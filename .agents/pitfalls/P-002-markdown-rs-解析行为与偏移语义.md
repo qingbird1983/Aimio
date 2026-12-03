@@ -26,12 +26,15 @@
 
 ## 坑 3：TableCell 范围含管道符，Code 的 value 无尾换行
 
-- 现象：表格单元格的 `position` 覆盖 `| c |`（含管道与空格），不是纯内容；围栏代码块的
-  `value` 是 `"fn main() {}"`，不带结尾换行。
+- 现象：表格单元格的 `position` 覆盖源码区域而非纯内容——非行末单元格是 `"| 列一 "`
+  （含前导管道、内容与尾随空格），行末单元格是 `"| 列二 |"`（还含尾部管道）；
+  围栏代码块的 `value` 是 `"fn main() {}"`，不带结尾换行。
 - 根因：mdast 的 position 是"源码区域"，单元格含分隔符；代码内容按构造规范去掉首尾换行。
-- 修复：需要纯内容范围时取单元格内的 `Text` 子节点（测试 `gfm_table_alignment_and_shape` 已锁）。
+- 修复：需要纯内容范围时取单元格内的 `Text` 子节点（`loommd-md` 测试
+  `gfm_table_alignment_and_shape`、`loommd-translate` 测试 `splits_into_leaf_blocks_in_source_order` 已锁）。
 - 预防：任何"取块内容"的逻辑都别假设 `slice(node)` 等于可见文字——先看节点种类，
-  行内样式段的可见文字在 `Text`/`InlineCode` 子节点里。
+  行内样式段的可见文字在 `Text`/`InlineCode` 子节点里；Q-004 的哈希键按源码切片算，
+  单元格键因此包含管道符（同一表格里内容相同、位置不同的单元格键不同——可接受，保守失效）。
 
 ## 坑 4：clippy 默认 deny 反序 range 字面量
 

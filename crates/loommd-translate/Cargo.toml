@@ -7,4 +7,9 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-# 依赖 `loommd-md`（块切分的输入）随 Q-004 落地时挂入。
+# Q-004：块切分的输入；依赖边界见 standards/01 §2（零 UI，网络只在本 crate 的 provider 层）。
+loommd-md = { workspace = true }
+# Q-004：译文缓存 JSON 落盘 + 稳定内容哈希键（准入见 standards/02 附录 A）。
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }

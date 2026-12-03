@@ -52,12 +52,14 @@
 | markdown | 1.0.0（`^1.0.0`，与 gpui-kit 同版本线） | `loommd-md`：CommonMark + GFM → mdast，AST + 原文偏移对照 | 与 gpui-kit 渲染同源（gpui-kit 内部即 `to_mdast` + `ParseOptions::gfm()`），块结构与 TextView 预览对齐 | MIT；wooorm/markdown-rs；MSRV 1.56（远低于本项目 1.100）；`no_std`；deps 仅 serde（可选）+ unicode-id；经 gpui-kit 传递引入已在树中，跟随 gpui-kit 版本线避免双份编译；**已知坑**：1.0.0 在部分输入 panic（wooorm/markdown-rs#275）→ 调用方必须 `catch_unwind` |
 | gpui-kit | ^0.12 | UI 组件库（组件/主题/编辑器/Markdown 渲染/虚拟列表/分割布局） | 项目指定技术栈 | Apache-2.0；内置 Lucide 图标（`assets` feature）；features 另开 `tree-sitter-markdown`（Q-002 起，Editor 的 Markdown 高亮）；上游 GPUI 快照由 gpui-kit 精确锁版（CI 强制校验），应用侧只跟随 gpui-kit 版本线；**0.x minor 可能破坏 API** |
 | gpui-fps | ^0.12 | 性能 HUD（FPS / 帧耗时 / GPU / 内存，读 GPUI 帧跟踪） | Q-002 滚动预算实测的量具；Q-008 `xtask bench` 预算判定同源 | Apache-2.0；与 gpui-kit 同步发版同版本线；Q-002 经实测后若不再需要可移除并在此表注销 |
+| serde | 1（`^1.0`，树中 1.0.229） | 译文缓存的序列化 | 缓存要落盘与重载；Rust 事实标准 | MIT OR Apache-2.0；MSRV 1.56；经 gpui-kit 传递引入已在树中；开 `derive` feature |
+| serde_json | 1（`^1.0`，树中 1.0.154） | 译文缓存文件格式 | 与 serde 配套；缓存是本地小文件，JSON 可读可手改 | MIT OR Apache-2.0；MSRV 1.71 |
+| sha2 | 0.10（`^0.10`，树中 0.10.9） | 块内容哈希键（SHA-256） | 缓存键必须跨版本 / 跨平台稳定，`std` 的 `DefaultHasher` 不作保证 | MIT OR Apache-2.0；RustCrypto；经 gpui-kit 传递引入已在树中 |
 
 计划引入（**开工前必须补齐本表的版本线与许可证**，再写入 `Cargo.toml`）：
 
 | 依赖 | 用途 | 何时引入 |
 |---|---|---|
-| serde / serde_json | 配置与译文缓存的序列化 | Q-004 |
 | HTTP 客户端：**ureq ^3**（Q-002 已定，见下方选型记录；引入前核对其 MSRV 与最新 minor） | 翻译 provider 调用（LLM SSE 流式） | Q-007 |
 | fluent-bundle / unic-langid | 界面文案多语言 | Q-008 |
 | 东南亚文字分词（icu_segmenter，可选） | 泰/老挝/高棉/缅甸按词折行 | 视需求（排版归 gpui-kit 后大概率不再需要） |
