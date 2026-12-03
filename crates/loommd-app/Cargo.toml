@@ -7,13 +7,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-# 架构边界（standards/01 §2）：组合 loommd-md / loommd-translate / loommd-config / loommd-i18n + gpui-kit。
-# gpui-kit 接触面收在本 crate（其余 crate 零框架依赖）。
-# 注意：gpui-kit 尚未在 lib 使用（lib 仍为骨架）——挂在下方 [dev-dependencies]（Q-002 原型用），
-# 避免 unused dependency 警告（cargo 1.88+）；Q-005 lib 真正装 UI 时挪回本段。
-
-[dev-dependencies]
-# Q-002 Windows 风险验证原型（examples/q002-probe）使用：
-# gpui-kit 本体 + gpui-fps 性能 HUD（滚动预算实测量具）。
+# Q-005：预览视图用 gpui-kit 的 `TextView` 渲染 Markdown——lib 真正使用后从
+# [dev-dependencies] 挪回本段（cargo 1.88+ 对未被 lib 使用的依赖发警告，见 P-001 坑 4）。
 gpui-kit.workspace = true
+# Q-005 验收读数：10 万字滚动帧耗预算（≤ 16.7ms，Q-002 定案）用性能 HUD 量。
 gpui-fps.workspace = true

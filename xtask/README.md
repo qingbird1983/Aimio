@@ -4,7 +4,10 @@
 
 ## 用途
 
-- `cargo xtask samples`：生成验收样本文档（中英混排、表格、代码块、任务列表、删除线、脚注、10 万字长文）——Q-005 交付。
+- `cargo xtask samples`：生成验收样本文档到 `tmp/samples/`（gitignore 的临时产物）。
+  - `sample.md`：中英混排、粗体 / 斜体 / 行内代码 / 链接 / 删除线、任务列表、表格（含对齐）、
+    围栏代码块、引用、脚注、图片（SVG 以 data URL 内联，样本自包含）。
+  - `long.md`：≥ 10 万字符的长文（重复的 GFM 块单元），用于滚动预算验收。
 - `cargo xtask bench`：性能预算判定（滚动 / 按键响应）——Q-008 交付。
 
 ## 安装 / 用法
@@ -19,7 +22,7 @@ cargo xtask bench
 ## 测试
 
 ```bash
-cargo test -p xtask            # 自动化工具本身零逻辑，随 workspace 全量测试跑通即可
+cargo test -p xtask            # 样本长度、覆盖块、base64 向量三项自检
 ```
 
 ## 依赖边界

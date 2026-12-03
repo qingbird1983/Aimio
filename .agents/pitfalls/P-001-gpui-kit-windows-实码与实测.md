@@ -39,3 +39,11 @@
   与该 handle hitbox 的边缘 case——**勿再盲试坐标**，真机手感以所有者为准。
 - 性能读数认 `gpui-fps` HUD 的 FRAME（帧耗时峰值，Window::draw 实测）；滚动停止后的
   INTERVAL/DROPS 是闲置数字，别当成滚动性能。
+- **截图 id 每次 `get_window_state` 都会换新**：坐标类动作（click / scroll / drag）必须在同一 cell 内
+  先取最新 state 再用它的 `screenshotId`；跨 cell 复用旧 id 会报 `unknown screenshotId`。
+  `scroll` 还要求先调过 `get_window_state`，否则报 `call get_window_state before issuing coordinate input`。
+- 批量滚动的写法：循环「`get_window_state`（不 emit 图）→ `scroll`」，最后 emit 一次截图读数——
+  逐次 emit 会把上下文撑爆。
+- 单次 `scrollY` 过大（如 50000）会被限幅；**滚到文档底部后继续注入滚动事件不会前进，且 HUD 的
+  DROP 会虚高**——这是"无内容可滚"，不是渲染缺陷，别误判成卡死。
+- gpui-kit `TextView` 不响应 `End` / `PageDown`（焦点不在滚动区），滚动一律用 `scroll` 注入。
