@@ -13,7 +13,7 @@
 |---|---|---|---|---|
 | Q-001 | 建立 cargo workspace 骨架并让 CI 可绿 | 根 `Cargo.toml`（members = `crates/*` + `xtask` + `loommd`）+ 各库 crate 的 `src/lib.rs` 空壳 + 入口 `loommd/src/main.rs` + `rust-toolchain.toml` + 每 crate README 说明书 | `cargo fmt --all --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace --locked` 三条全绿 | ✅ 完成（2026-12-04；三连 + `cargo xtask` alias + check-size/check-secrets 实测通过；gpui-kit 依赖随 Q-002/Q-005 真正使用时挂入） |
 | Q-002 | gpui-kit Windows 风险验证：IME 候选窗、中文粗体、长文滚动、三栏嵌套分割 | 基于 gpui-kit `examples/markdown` 改造的原型 + 结论（数据与判断写进本看板备注或方案文档） | 四项各有实测数据与明确结论；并回填 standards/02 HTTP 选型与 standards/10 token 字段；任一项不通过必须给出替代方案或修订方案 | ✅ 完成（2026-12-04，助手真机实测 release 版，三项全过 + 一项部分过：①IME——微软拼音组字串正确显示、**候选窗贴随光标**（组字串正下方，全屏截图核实）、选词上屏无重复丢字；②中文标题/粗体——多级标题、表格内 Bold/Regular 对比、行内粗体均为**真实字形加粗**；③10 万字滚动——103,994 字符 release 实测滚动帧耗峰值 11.4ms（预览）/ 13.1ms（编辑器含语法高亮），均低于 60FPS 帧预算 16.7ms；MEM 载入后 121→滚动 199MB 稳定无泄漏；双向滚动、分栏独立滚动正常、无白屏错位；④分割——嵌套 v_resizable 真拖动实测通过（位移吻合、面板宽度限制生效）、三栏渲染与约束正确，**外层 h_resizable 拖拽手感一项合成鼠标未能触发（自动化局限，非缺陷证据——同一拖拽机制在嵌套 handle 实测可用），留所有者日常首用时顺手确认**。预算修正已落方案 A2/A4；HTTP 选型 ureq 与 token 清单已回填 standards） |
-| Q-003 | Markdown 解析层：AST + 原文偏移对照 | `loommd-md` crate + 单元测试 | CommonMark + GFM（表格/任务列表/删除线/脚注）解析用例全过；文字偏移与原文偏移可双向定位 | 未开始 |
+| Q-003 | Markdown 解析层：AST + 原文偏移对照 | `loommd-md` crate + 单元测试 | CommonMark + GFM（表格/任务列表/删除线/脚注）解析用例全过；文字偏移与原文偏移可双向定位 | ✅ 完成（2026-12-04；解析库定 `markdown`（wooorm/markdown-rs 1.0.0，与 gpui-kit 渲染同源，见 §4 决策日志）；`Document::parse` 产出自有 AST（块 / 行内 / 样式段，每节点带原文字节范围），`blocks()` / `slice()` / `node_at()` / `block_at()` 覆盖双向定位；解析库 panic 以 `catch_unwind` 转 `ParseError::Panic`。自验：13 项集成 + 4 项单元 + 1 项 doctest 全绿——CommonMark（标题/段落/列表/引用/围栏代码/分隔线/HTML/链接定义 + 粗体/斜体/行内代码/链接/图片）、GFM 四项（表格对齐、任务列表 checked、删除线、脚注定义与引用）+ 字面自动链接；整树每个节点范围切片回原文一致；中文与 emoji 多字节偏移按字节正确；CRLF 源、空文档、panic 输入均有覆盖） |
 | Q-004 | 译文块映射层：块切分 + 内容哈希键 + 失效判定 + 译文缓存 | `loommd-translate` 映射层 + 单元测试 | 块切分与哈希键用例全过；原文改动后失效块判定可测；缓存命中可测 | 未开始 |
 | Q-005 | 只读预览视图：gpui-kit `TextView` 集成（M1 收口） | `loommd-app` 预览视图 + `xtask samples` 样本文档 | 打开样本文档渲染正确、可滚动；10 万字滚动达 Q-002 实测修正后的预算 | 未开始 |
 | Q-006 | 编辑器集成：gpui-kit `Editor`（等宽/行号/tree-sitter-markdown） | `loommd-app` 编辑器视图 | 撤销重做、等宽、行号、Markdown 语法高亮可用；按键响应达 Q-002 实测修正后的预算 | 未开始 |
@@ -56,6 +56,7 @@
 
 | 日期 | 决策 | 理由 | 难逆转? |
 |---|---|---|---|
+| 2026-12-04 | Markdown 解析库定 **`markdown`（wooorm/markdown-rs）1.0.0**，否决 pulldown-cmark | ① 与 gpui-kit 渲染同源——gpui-kit 内部即 `markdown::to_mdast` + `ParseOptions::gfm()`，块结构与 TextView 预览天然对齐（方案 §6 两要求之一）；② 已在依赖树（经 gpui-kit 传递引入，deps 仅 serde + unicode-id），零新增编译单元与版本冲突；③ `ParseOptions::gfm()` 一次覆盖表格 / 任务列表 / 删除线 / 脚注 / 字面自动链接；④ mdast 每节点自带 `position`（line / column / offset），满足偏移对照；⑤ MIT，不触 GPL 红线。pulldown-cmark 出局：事件流需自建树才得 AST，且与 TextView 渲染不同源、对齐需二次映射。风险与对策：1.0.0 在部分输入 panic（wooorm/markdown-rs#275，gpui-kit 亦以 `catch_unwind` 防护）→ `loommd-md` 同样包裹并降级为错误；offset 语义（字节 vs 字符）以测试锁定 | 是 |
 | 2026-12-04 | 全部自研，不复制 Winc 代码 | Winc 当前为 GPL-3.0-or-later（0.2.0 前为 Apache-2.0）；保留授权自由；其 AST 抽象围绕自身渲染层设计且缺"译文对照"维度 | 是 |
 | 2026-12-04 | 用高层 `cpui` 框架，不用 `cpui-render` 自建 UI 层（**已取代**，见下方框架重选型） | 自建 UI 层是 Winc 的量级（winc-app 单 crate 765 个 Rust 文件）；高层 cpui 提供 40+ 组件、主题、CJK 排版、IME、文件对话框 | 是 |
 | 2026-12-04 | 锁 `cpui = "^0.1.3"`（**已取代**，见下方框架重选型） | 官方版本策略：patch 兼容、minor 可能破坏 API；0.1.x 是首个发布系列 | 是 |

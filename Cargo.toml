@@ -12,6 +12,9 @@ publish = false        # T1 阶段不发布；LICENSE 现为"保留所有权利"
 # 仅登记"已被至少一个成员使用"的依赖（避免 unused workspace dependency 警告）；
 # 版本线与准入清单唯一来源是 standards/02 附录 A。
 loommd-app = { path = "crates/loommd-app" }
+# Q-003：Markdown 解析（wooorm/markdown-rs，mdast）。与 gpui-kit 内部解析同源；
+# 版本线与准入理由见 standards/02 附录 A。
+markdown = "1.0.0"
 # Q-002（Windows 风险验证）挂入：UI 框架本体 + 性能 HUD（滚动预算量具）。
 # "0.12" 语义即 ^0.12（>=0.12.0, <0.13.0）；tree-sitter-markdown 供 Editor 高亮 Markdown（Q-006 依赖项，一并列测）。
 gpui-kit = { version = "0.12", features = ["tree-sitter-markdown"] }

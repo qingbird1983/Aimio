@@ -42,13 +42,14 @@
 ## 附录 A：依赖准入表
 
 > 2026-12-04 框架重选型（cpui → gpui-kit）后整表重写。原 cpui / cpui-icons / pulldown-cmark / ropey /
-> unicode-segmentation / unicode-width 六项作废——rope、文本测量、折行由 gpui-kit 内部实现承接；
-> Markdown 解析库随 Q-003 选型后另行准入（候选：与 gpui-kit 渲染同源的 `markdown` crate 或 pulldown-cmark）。
+> unicode-segmentation / unicode-width 六项作废——rope、文本测量、折行由 gpui-kit 内部实现承接。
+> Markdown 解析库已于 Q-003 定为 `markdown`（wooorm/markdown-rs），见下方已准入表与 roadmap §4 决策日志。
 
 已准入：
 
 | 依赖 | 版本线 | 用途 | 为何必须 | 备注 |
 |---|---|---|---|---|
+| markdown | 1.0.0（`^1.0.0`，与 gpui-kit 同版本线） | `loommd-md`：CommonMark + GFM → mdast，AST + 原文偏移对照 | 与 gpui-kit 渲染同源（gpui-kit 内部即 `to_mdast` + `ParseOptions::gfm()`），块结构与 TextView 预览对齐 | MIT；wooorm/markdown-rs；MSRV 1.56（远低于本项目 1.100）；`no_std`；deps 仅 serde（可选）+ unicode-id；经 gpui-kit 传递引入已在树中，跟随 gpui-kit 版本线避免双份编译；**已知坑**：1.0.0 在部分输入 panic（wooorm/markdown-rs#275）→ 调用方必须 `catch_unwind` |
 | gpui-kit | ^0.12 | UI 组件库（组件/主题/编辑器/Markdown 渲染/虚拟列表/分割布局） | 项目指定技术栈 | Apache-2.0；内置 Lucide 图标（`assets` feature）；features 另开 `tree-sitter-markdown`（Q-002 起，Editor 的 Markdown 高亮）；上游 GPUI 快照由 gpui-kit 精确锁版（CI 强制校验），应用侧只跟随 gpui-kit 版本线；**0.x minor 可能破坏 API** |
 | gpui-fps | ^0.12 | 性能 HUD（FPS / 帧耗时 / GPU / 内存，读 GPUI 帧跟踪） | Q-002 滚动预算实测的量具；Q-008 `xtask bench` 预算判定同源 | Apache-2.0；与 gpui-kit 同步发版同版本线；Q-002 经实测后若不再需要可移除并在此表注销 |
 
@@ -56,7 +57,6 @@
 
 | 依赖 | 用途 | 何时引入 |
 |---|---|---|
-| Markdown 解析库（`markdown` 或 pulldown-cmark，二选一，Q-003 定） | `loommd-md`：AST + 原文偏移对照 | Q-003 |
 | serde / serde_json | 配置与译文缓存的序列化 | Q-004 |
 | HTTP 客户端：**ureq ^3**（Q-002 已定，见下方选型记录；引入前核对其 MSRV 与最新 minor） | 翻译 provider 调用（LLM SSE 流式） | Q-007 |
 | fluent-bundle / unic-langid | 界面文案多语言 | Q-008 |

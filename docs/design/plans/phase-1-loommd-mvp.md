@@ -102,5 +102,5 @@
 | 10 万字滚动预算需按 gpui-kit 实测重定 | 已定案 | 2026-12-04 Q-002 实测：滚动帧耗峰值 11.4~13.1 ms（103,994 字符 release），预算定为 ≤16.7 ms（A2）；原 2 ms/帧（cpui CPU 渲染所定）作废 |
 | LLM 翻译成本与限流 | 风险 | 块级缓存 + 手动触发 + 可中断；provider 抽象便于换更便宜的引擎 |
 | quiet-md 图标与品牌素材不可复制（Nucleo 商业授权） | 风险 | 图标一律走 gpui-kit 内置 Lucide 资产（`assets` feature）；只参考视觉参数（间距/圆角/配色），不提取素材文件 |
-| 解析库选型：与 gpui-kit 渲染同源（`markdown` crate mdast）还是独立（pulldown-cmark） | 待定 | Q-003 定：AST 的块结构与偏移（position）需同时满足"映射键"与"与 TextView 渲染结构对齐"两个要求，按实测选 |
+| 解析库选型：与 gpui-kit 渲染同源（`markdown` crate mdast）还是独立（pulldown-cmark） | 已定案 | 2026-12-04 Q-003 定 `markdown`（wooorm/markdown-rs 1.0.0）：与 gpui-kit 内部解析同源，块结构与 TextView 渲染天然对齐；mdast 节点自带 `position` 满足映射键与偏移对照（理由与风险见 roadmap §4 决策日志） |
 | 术语表 / "不翻译"标记 | 待定 | 进 backlog；触发条件：专有名词误译成为实际痛点 |

@@ -3964,6 +3964,9 @@ version = "0.1.0"
 [[package]]
 name = "loommd-md"
 version = "0.1.0"
+dependencies = [
+ "markdown",
+]
 
 [[package]]
 name = "loommd-translate"
