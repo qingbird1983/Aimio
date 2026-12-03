@@ -72,7 +72,7 @@ crate 划分（v2，2026-12-04 框架重选型后修订；按职责分层，UI �
 | crate | 职责 | 依赖边界 |
 |---|---|---|
 | `loommd-md` | Markdown → AST（块 / 行内 / 样式段 + 原文偏移对照） | 只依赖解析库 |
-| `loommd-translate` | 块切分与哈希键、原文块→译文块映射、provider 抽象、译文缓存、重试与限流 | 零 UI；**网络只在此 crate** |
+| `loommd-translate` | 块切分与哈希键、原文块→译文块映射、provider 抽象、译文缓存、重试与限流 | 零 UI；**网络只在此 crate**；界面文案取自 `loommd-i18n`（对照视图提示与 provider 错误） |
 | `loommd-config` | 配置与状态文件（配置目录、JSON 读写） | 零 UI；只依赖 serde / serde_json |
 | `loommd-i18n` | 界面文案（类型安全文案表，zh-CN / en-US） | 零 UI、零依赖 |
 | `loommd-app` | 窗口、gpui-kit 组件组装（Editor / TextView / resizable）、对照视图、预览、翻译界面 | 组合以上各 crate + gpui-kit |

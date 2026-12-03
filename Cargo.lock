@@ -3981,6 +3981,7 @@ dependencies = [
  "gpui-fps",
  "gpui-kit",
  "loommd-config",
+ "loommd-i18n",
  "loommd-md",
  "loommd-translate",
 ]
@@ -4008,6 +4009,7 @@ dependencies = [
 name = "loommd-translate"
 version = "0.1.0"
 dependencies = [
+ "loommd-i18n",
  "loommd-md",
  "serde",
  "serde_json",

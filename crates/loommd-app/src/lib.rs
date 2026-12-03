@@ -4,6 +4,7 @@
 //! 其余 crate 保持零框架依赖（升级 gpui-kit 时只核对本层，见方案 §6）。
 
 mod app;
+mod boot;
 mod translate;
 
-pub use app::run;
+pub use boot::run;

@@ -1,4 +1,239 @@
-//! 界面文案多语言。
+//! 界面文案多语言（Q-008）。
 //!
-//! 依赖边界（standards/01 §2）：零 UI（供 `loommd-app` 查询文案）。
-//! fluent-bundle / unic-langid 依赖随 Q-008 按 standards/02 附录 A 准入再加。
+//! 零依赖、零 UI。类型安全的文案表：`Text` 枚举穷尽全部界面文案，
+//! 每种语言一个穷尽 `match`——任何语言漏译都会在编译期报错，不需要运行时回退链。
+//!
+//! 带参数的文案在模板里写 `{name}` 占位符，由 [`fill`] 替换（语序由各语言自己决定）。
+
+/// 界面语言（只影响界面文案，不影响文档内容与译文目标语言）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Locale {
+    #[default]
+    ZhCn,
+    EnUs,
+}
+
+/// 声明文案变体：同时生成枚举与"全部变体"清单，两者永远一致。
+macro_rules! texts {
+    ($($variant:ident),* $(,)?) => {
+        /// 一条界面文案；变体按界面区域分组。
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum Text {
+            $($variant),*
+        }
+
+        /// 全部文案变体（一致性测试遍历用）。
+        pub const ALL: &[Text] = &[$(Text::$variant),*];
+    };
+}
+
+texts! {
+    // 顶栏：视图切换与动作
+    PanePreview,
+    PaneBoth,
+    PaneTranslationOnly,
+    PaneSourceOnly,
+    TranslateAll,
+    CancelTranslate,
+    ExportTranslation,
+    ThemeLight,
+    ThemeDark,
+    FpsOn,
+    FpsOff,
+
+    // 窗口标题与文档名
+    TitleReadFailed,
+    NoDocumentName,
+
+    // 状态栏
+    CharCount,
+    LayoutHint,
+    TranslateProgress,
+    TranslateFailures,
+    ProviderUnconfigured,
+    ProviderWhereConfigFile,
+    ProviderWhereEnv,
+    ConfigDirUnavailable,
+    ConfigReadFailed,
+    ConfigWriteFailed,
+    ThemeNotSaved,
+
+    // 空态与错误态
+    EmptyTitle,
+    EmptyHintOpen,
+    EmptyHintSamples,
+    ErrorTitle,
+    ErrorHintEncoding,
+    EditorPlaceholder,
+
+    // 翻译过程提示
+    NothingToTranslate,
+    Cancelling,
+    CancelledKept,
+    TranslateDone,
+    TranslateFinished,
+    CacheWriteFailed,
+    Exported,
+    ExportFailed,
+
+    // 对照视图
+    Untranslated,
+    TranslateThis,
+
+    // provider 错误
+    ErrCancelled,
+    ErrNotConfigured,
+    ErrHttp,
+    ErrProtocol,
+}
+
+/// 取文案。
+pub fn tr(locale: Locale, text: Text) -> &'static str {
+    match locale {
+        Locale::ZhCn => zh(text),
+        Locale::EnUs => en(text),
+    }
+}
+
+/// 把模板里的 `{name}` 占位符替换成实参；模板里没有的占位符原样保留。
+pub fn fill(template: &str, args: &[(&str, &str)]) -> String {
+    let mut out = template.to_owned();
+    for (name, value) in args {
+        out = out.replace(&format!("{{{name}}}"), value);
+    }
+    out
+}
+
+/// 模板里的占位符名（不含花括号），按出现顺序去重。
+pub fn placeholders(template: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    let mut rest = template;
+    while let Some(start) = rest.find('{') {
+        let after = &rest[start + 1..];
+        let Some(end) = after.find('}') else { break };
+        let name = &after[..end];
+        if !name.is_empty() && !names.iter().any(|known| known == name) {
+            names.push(name.to_owned());
+        }
+        rest = &after[end + 1..];
+    }
+    names
+}
+
+fn zh(text: Text) -> &'static str {
+    match text {
+        Text::PanePreview => "预览",
+        Text::PaneBoth => "逐段对照",
+        Text::PaneTranslationOnly => "仅译文",
+        Text::PaneSourceOnly => "仅原文",
+        Text::TranslateAll => "翻译全文",
+        Text::CancelTranslate => "中断翻译",
+        Text::ExportTranslation => "导出译文",
+        Text::ThemeLight => "主题：亮",
+        Text::ThemeDark => "主题：暗",
+        Text::FpsOn => "性能 HUD：开",
+        Text::FpsOff => "性能 HUD：关",
+
+        Text::TitleReadFailed => "（读取失败）",
+        Text::NoDocumentName => "未打开文档",
+
+        Text::CharCount => "{count} 字符",
+        Text::LayoutHint => "左栏编辑 · 右栏预览 / 译文",
+        Text::TranslateProgress => "翻译 {done}/{total}",
+        Text::TranslateFailures => "{count} 段失败：{reason}",
+        Text::ProviderUnconfigured => "未配置 provider：{where}，或用 --mock-translator 演示",
+        Text::ProviderWhereConfigFile => "在 {path} 填入 provider 的 base_url / model / api_key",
+        Text::ProviderWhereEnv => "设置 LOOMMD_API_KEY / LOOMMD_BASE_URL / LOOMMD_MODEL",
+        Text::ConfigDirUnavailable => {
+            "配置目录不可用（缺少 APPDATA / HOME 环境变量），已用内置默认值"
+        }
+        Text::ConfigReadFailed => "配置读取失败（已用内置默认值）：{error}",
+        Text::ConfigWriteFailed => "配置写入失败：{error}",
+        Text::ThemeNotSaved => "配置目录不可用，主题切换未保存",
+
+        Text::EmptyTitle => "尚未打开文档",
+        Text::EmptyHintOpen => "用 `loommd <文档.md>` 打开一个 Markdown 文件。",
+        Text::EmptyHintSamples => "没有现成文档时，先运行 `cargo xtask samples` 生成样例。",
+        Text::ErrorTitle => "无法读取文档",
+        Text::ErrorHintEncoding => "请确认路径存在，且文件是 UTF-8 编码的文本。",
+        Text::EditorPlaceholder => "在此输入 Markdown…",
+
+        Text::NothingToTranslate => "没有待译段落（已全部命中缓存）",
+        Text::Cancelling => "正在中断…",
+        Text::CancelledKept => "已中断，保留已译 {count} 段",
+        Text::TranslateDone => "翻译完成 {done}/{total} 段",
+        Text::TranslateFinished => "翻译结束：成功 {done} 段，失败 {failed} 段",
+        Text::CacheWriteFailed => "缓存写入失败：{error}",
+        Text::Exported => "已导出 {path}",
+        Text::ExportFailed => "导出失败：{error}",
+
+        Text::Untranslated => "未翻译",
+        Text::TranslateThis => "翻译此段",
+
+        Text::ErrCancelled => "已中断",
+        Text::ErrNotConfigured => "未配置 provider：{detail}",
+        Text::ErrHttp => "网络错误：{detail}",
+        Text::ErrProtocol => "响应格式错误：{detail}",
+    }
+}
+
+fn en(text: Text) -> &'static str {
+    match text {
+        Text::PanePreview => "Preview",
+        Text::PaneBoth => "Side by side",
+        Text::PaneTranslationOnly => "Translation only",
+        Text::PaneSourceOnly => "Source only",
+        Text::TranslateAll => "Translate all",
+        Text::CancelTranslate => "Cancel",
+        Text::ExportTranslation => "Export translation",
+        Text::ThemeLight => "Theme: Light",
+        Text::ThemeDark => "Theme: Dark",
+        Text::FpsOn => "Perf HUD: On",
+        Text::FpsOff => "Perf HUD: Off",
+
+        Text::TitleReadFailed => " (read failed)",
+        Text::NoDocumentName => "No document",
+
+        Text::CharCount => "{count} chars",
+        Text::LayoutHint => "Edit on the left · preview / translation on the right",
+        Text::TranslateProgress => "Translating {done}/{total}",
+        Text::TranslateFailures => "{count} failed: {reason}",
+        Text::ProviderUnconfigured => {
+            "Provider not configured: {where}, or run with --mock-translator"
+        }
+        Text::ProviderWhereConfigFile => "set provider base_url / model / api_key in {path}",
+        Text::ProviderWhereEnv => "set LOOMMD_API_KEY / LOOMMD_BASE_URL / LOOMMD_MODEL",
+        Text::ConfigDirUnavailable => {
+            "Config directory unavailable (no APPDATA / HOME), using built-in defaults"
+        }
+        Text::ConfigReadFailed => "Config read failed (using built-in defaults): {error}",
+        Text::ConfigWriteFailed => "Config write failed: {error}",
+        Text::ThemeNotSaved => "Config directory unavailable, theme change not saved",
+
+        Text::EmptyTitle => "No document open",
+        Text::EmptyHintOpen => "Open a Markdown file with `loommd <doc.md>`.",
+        Text::EmptyHintSamples => {
+            "No document at hand? Run `cargo xtask samples` to generate samples."
+        }
+        Text::ErrorTitle => "Cannot read document",
+        Text::ErrorHintEncoding => "Check that the path exists and the file is UTF-8 encoded text.",
+        Text::EditorPlaceholder => "Type Markdown here…",
+
+        Text::NothingToTranslate => "Nothing to translate (everything is cached)",
+        Text::Cancelling => "Cancelling…",
+        Text::CancelledKept => "Cancelled, kept {count} translated",
+        Text::TranslateDone => "Translated {done}/{total}",
+        Text::TranslateFinished => "Finished: {done} translated, {failed} failed",
+        Text::CacheWriteFailed => "Cache write failed: {error}",
+        Text::Exported => "Exported {path}",
+        Text::ExportFailed => "Export failed: {error}",
+
+        Text::Untranslated => "Not translated",
+        Text::TranslateThis => "Translate this block",
+
+        Text::ErrCancelled => "Cancelled",
+        Text::ErrNotConfigured => "Provider not configured: {detail}",
+        Text::ErrHttp => "Network error: {detail}",
+        Text::ErrProtocol => "Malformed response: {detail}",
+    }
+}

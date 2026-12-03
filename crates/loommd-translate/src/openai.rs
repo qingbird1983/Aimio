@@ -70,10 +70,8 @@ impl OpenAiCompatible {
         .filter_map(|(name, empty)| empty.then_some(name))
         .collect();
         if !missing.is_empty() {
-            return Err(ProviderError::NotConfigured(format!(
-                "缺少 {}（环境变量或配置文件）",
-                missing.join(" / ")
-            )));
+            // 只存字段名：语言相关的措辞由 `ProviderError::message` 按界面语言生成。
+            return Err(ProviderError::NotConfigured(missing.join(" / ")));
         }
         Ok(Self::new(base_url, api_key, model))
     }

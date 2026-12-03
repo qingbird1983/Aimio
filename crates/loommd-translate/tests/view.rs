@@ -1,5 +1,6 @@
 //! 对照视图与导出的对外契约。
 
+use loommd_i18n::Locale;
 use loommd_md::Document;
 use loommd_translate::{
     TRANSLATE_LINK_PREFIX, TranslationCache, ViewMode, export_translation, render_view, split_units,
@@ -31,7 +32,7 @@ fn both_mode_shows_source_then_quoted_translation() {
     cache.insert(units[0].key(), "标题译文");
     cache.insert(units[1].key(), "正文译文\n第二行");
 
-    let view = render_view(doc.source(), &units, &cache, ViewMode::Both);
+    let view = render_view(doc.source(), &units, &cache, ViewMode::Both, Locale::ZhCn);
 
     assert!(view.contains("# 标题\n\n> 标题译文"));
     assert!(view.contains("正文段落。\n\n> 正文译文\n> 第二行"));
@@ -43,7 +44,7 @@ fn both_mode_shows_source_then_quoted_translation() {
 fn both_mode_offers_translate_link_for_untranslated_unit() {
     let (doc, units, cache) = setup();
 
-    let view = render_view(doc.source(), &units, &cache, ViewMode::Both);
+    let view = render_view(doc.source(), &units, &cache, ViewMode::Both, Locale::ZhCn);
 
     assert!(view.contains("未翻译 · [翻译此段]("));
     assert!(view.contains(&format!("{TRANSLATE_LINK_PREFIX}{}", units[0].key())));
@@ -57,7 +58,13 @@ fn translation_only_replaces_translated_units_and_keeps_others() {
     let (doc, units, mut cache) = setup();
     cache.insert(units[1].key(), "正文译文");
 
-    let view = render_view(doc.source(), &units, &cache, ViewMode::TranslationOnly);
+    let view = render_view(
+        doc.source(),
+        &units,
+        &cache,
+        ViewMode::TranslationOnly,
+        Locale::ZhCn,
+    );
 
     assert!(view.contains("正文译文"));
     assert!(!view.contains("正文段落。"), "已译段落不再出现原文");
@@ -74,7 +81,13 @@ fn source_only_returns_the_document_unchanged() {
     cache.insert(units[0].key(), "标题译文");
 
     assert_eq!(
-        render_view(doc.source(), &units, &cache, ViewMode::SourceOnly),
+        render_view(
+            doc.source(),
+            &units,
+            &cache,
+            ViewMode::SourceOnly,
+            Locale::ZhCn
+        ),
         DOC
     );
 }
@@ -86,7 +99,13 @@ fn gaps_between_units_are_preserved() {
         cache.insert(unit.key(), "译文");
     }
 
-    let view = render_view(doc.source(), &units, &cache, ViewMode::TranslationOnly);
+    let view = render_view(
+        doc.source(),
+        &units,
+        &cache,
+        ViewMode::TranslationOnly,
+        Locale::ZhCn,
+    );
 
     // 单元之间的空行仍在，文档结构不被压平。
     assert!(view.contains("译文\n\n译文"));
@@ -98,13 +117,35 @@ fn export_is_translation_only_and_never_touches_the_source() {
     let (doc, units, mut cache) = setup();
     cache.insert(units[0].key(), "标题译文");
 
-    let exported = export_translation(doc.source(), &units, &cache);
+    let exported = export_translation(doc.source(), &units, &cache, Locale::ZhCn);
 
     assert_eq!(
         exported,
-        render_view(doc.source(), &units, &cache, ViewMode::TranslationOnly)
+        render_view(
+            doc.source(),
+            &units,
+            &cache,
+            ViewMode::TranslationOnly,
+            Locale::ZhCn
+        )
     );
     assert!(exported.contains("标题译文"));
     // 原文文档本身没有被改写。
     assert_eq!(doc.source(), DOC);
+}
+
+#[test]
+fn untranslated_hint_follows_the_locale() {
+    let (doc, units, cache) = setup();
+
+    let zh = render_view(doc.source(), &units, &cache, ViewMode::Both, Locale::ZhCn);
+    let en = render_view(doc.source(), &units, &cache, ViewMode::Both, Locale::EnUs);
+
+    assert!(zh.contains("未翻译 · [翻译此段]("), "{zh}");
+    assert!(
+        en.contains("Not translated · [Translate this block]("),
+        "{en}"
+    );
+    // 链接前缀与内容键不受语言影响。
+    assert!(en.contains(&format!("{TRANSLATE_LINK_PREFIX}{}", units[0].key())));
 }

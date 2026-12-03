@@ -2,6 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+use loommd_i18n::{Locale, Text, tr};
+
 use crate::cache::TranslationCache;
 use crate::unit::TranslationUnit;
 
@@ -20,11 +22,14 @@ pub enum ViewMode {
 pub const TRANSLATE_LINK_PREFIX: &str = "loommd://translate/";
 
 /// 按视图模式渲染：单元之间的原文间隙（空行等）原样保留，原样保留块（代码等）不动。
+///
+/// `locale` 只影响「未翻译 · 翻译此段」这条界面文案，不影响文档内容。
 pub fn render_view(
     source: &str,
     units: &[TranslationUnit],
     cache: &TranslationCache,
     mode: ViewMode,
+    locale: Locale,
 ) -> String {
     if mode == ViewMode::SourceOnly {
         return source.to_owned();
@@ -52,7 +57,11 @@ pub fn render_view(
             }
             (_, None) => {
                 out.push_str(unit.source());
-                out.push_str("\n\n> 未翻译 · [翻译此段](");
+                out.push_str("\n\n> ");
+                out.push_str(tr(locale, Text::Untranslated));
+                out.push_str(" · [");
+                out.push_str(tr(locale, Text::TranslateThis));
+                out.push_str("](");
                 out.push_str(TRANSLATE_LINK_PREFIX);
                 out.push_str(unit.key());
                 out.push(')');
@@ -70,8 +79,9 @@ pub fn export_translation(
     source: &str,
     units: &[TranslationUnit],
     cache: &TranslationCache,
+    locale: Locale,
 ) -> String {
-    render_view(source, units, cache, ViewMode::TranslationOnly)
+    render_view(source, units, cache, ViewMode::TranslationOnly, locale)
 }
 
 /// 译文导出路径：`doc.md` → `doc.zh.md`。

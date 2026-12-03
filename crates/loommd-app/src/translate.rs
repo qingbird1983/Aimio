@@ -1,6 +1,7 @@
 //! 翻译控制：单元重建、对照视图刷新、后台翻译任务与导出。
 
 use gpui_kit::gpui::Context;
+use loommd_i18n::{Text, fill, tr};
 use loommd_md::Document;
 use loommd_translate::{
     CancelToken, ProviderError, TranslationRequest, TranslationUnit, ViewMode, export_path,
@@ -39,7 +40,7 @@ impl App {
             RightPane::View(mode) => mode,
             RightPane::Preview => ViewMode::Both,
         };
-        let text = render_view(&self.source, &self.units, &self.cache, mode);
+        let text = render_view(&self.source, &self.units, &self.cache, mode, self.locale);
         self.view_state
             .update(cx, |state, cx| state.set_text(&text, cx));
         cx.notify();
@@ -73,7 +74,7 @@ impl App {
             }
         };
         if targets.is_empty() {
-            self.message = Some("没有待译段落（已全部命中缓存）".to_owned());
+            self.message = Some(tr(self.locale, Text::NothingToTranslate).to_owned());
             cx.notify();
             return;
         }
@@ -131,7 +132,8 @@ impl App {
             }
             Err(ProviderError::Cancelled) => {}
             Err(error) => {
-                self.failures.push((key, error.to_string()));
+                let reason = error.message(self.locale);
+                self.failures.push((key, reason));
                 if let Some((done, _)) = &mut self.progress {
                     *done += 1;
                 }
@@ -144,15 +146,27 @@ impl App {
         self.running = false;
         let (done, total) = self.progress.take().unwrap_or((0, 0));
         self.save_cache();
+        let locale = self.locale;
         self.message = Some(if self.cancel.is_cancelled() {
-            format!("已中断，保留已译 {done} 段")
+            fill(
+                tr(locale, Text::CancelledKept),
+                &[("count", &done.to_string())],
+            )
         } else if self.failures.is_empty() {
-            format!("翻译完成 {done}/{total} 段")
+            fill(
+                tr(locale, Text::TranslateDone),
+                &[("done", &done.to_string()), ("total", &total.to_string())],
+            )
         } else {
-            format!(
-                "翻译结束：成功 {} 段，失败 {} 段",
-                done.saturating_sub(self.failures.len()),
-                self.failures.len()
+            fill(
+                tr(locale, Text::TranslateFinished),
+                &[
+                    (
+                        "done",
+                        &done.saturating_sub(self.failures.len()).to_string(),
+                    ),
+                    ("failed", &self.failures.len().to_string()),
+                ],
             )
         });
         cx.notify();
@@ -163,7 +177,10 @@ impl App {
             return;
         };
         if let Err(error) = self.cache.save(path) {
-            self.message = Some(format!("缓存写入失败：{error}"));
+            self.message = Some(fill(
+                tr(self.locale, Text::CacheWriteFailed),
+                &[("error", &error.to_string())],
+            ));
         }
     }
 
@@ -173,10 +190,17 @@ impl App {
             return;
         };
         let target = export_path(&document_path);
-        let text = export_translation(&self.source, &self.units, &self.cache);
+        let text = export_translation(&self.source, &self.units, &self.cache, self.locale);
+        let locale = self.locale;
         self.message = Some(match std::fs::write(&target, text) {
-            Ok(()) => format!("已导出 {}", target.display()),
-            Err(error) => format!("导出失败：{error}"),
+            Ok(()) => fill(
+                tr(locale, Text::Exported),
+                &[("path", &target.display().to_string())],
+            ),
+            Err(error) => fill(
+                tr(locale, Text::ExportFailed),
+                &[("error", &error.to_string())],
+            ),
         });
         cx.notify();
     }

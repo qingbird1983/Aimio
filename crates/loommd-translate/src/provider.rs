@@ -3,6 +3,8 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use loommd_i18n::{Locale, Text, fill, tr};
+
 /// 取消令牌：UI 线程置位，后台翻译线程轮询。
 #[derive(Debug, Clone, Default)]
 pub struct CancelToken(Arc<AtomicBool>);
@@ -54,14 +56,25 @@ pub enum ProviderError {
     Protocol(String),
 }
 
+impl ProviderError {
+    /// 按界面语言给出错误文案。
+    pub fn message(&self, locale: Locale) -> String {
+        match self {
+            ProviderError::Cancelled => tr(locale, Text::ErrCancelled).to_owned(),
+            ProviderError::NotConfigured(detail) => {
+                fill(tr(locale, Text::ErrNotConfigured), &[("detail", detail)])
+            }
+            ProviderError::Http(detail) => fill(tr(locale, Text::ErrHttp), &[("detail", detail)]),
+            ProviderError::Protocol(detail) => {
+                fill(tr(locale, Text::ErrProtocol), &[("detail", detail)])
+            }
+        }
+    }
+}
+
 impl std::fmt::Display for ProviderError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            ProviderError::Cancelled => write!(f, "已中断"),
-            ProviderError::NotConfigured(detail) => write!(f, "未配置 provider：{detail}"),
-            ProviderError::Http(detail) => write!(f, "网络错误：{detail}"),
-            ProviderError::Protocol(detail) => write!(f, "响应格式错误：{detail}"),
-        }
+        write!(f, "{}", self.message(Locale::default()))
     }
 }
 

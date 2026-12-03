@@ -1,16 +1,16 @@
-//! 主窗口（Q-005 预览 + Q-006 编辑器 + Q-007 翻译与对照视图）。
+//! 主窗口（Q-005 预览 + Q-006 编辑器 + Q-007 翻译与对照视图 + Q-008 主题与多语言）。
 //!
 //! 视觉走 gpui-kit 主题 token（standards/10 §2）；状态按 §4 覆盖正常态、空态（未打开文档）、
 //! 错误态（读取失败）与"未配置 provider"（翻译入口禁用并引导）；加载是同步读文件，无加载态。
+//! 启动与配置在 `boot.rs`，翻译控制在 `translate.rs`。
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_fps::fps_monitor;
-use gpui_kit::assets::Assets;
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Sizable as _, Theme as KitTheme, ThemeMode,
+    ActiveTheme as _, Disableable as _, Sizable as _, Theme as KitTheme,
     button::{Button, ButtonVariants as _},
     h_flex,
     highlighter::Language,
@@ -21,21 +21,19 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::gpui::{
-    Anchor, AnyElement, Bounds, Context, Entity, Focusable as _, FontWeight, InteractiveElement,
-    IntoElement, ParentElement as _, Render, SharedString, Styled as _, Task, Window, WindowBounds,
-    WindowOptions, px, relative, size,
+    Anchor, AnyElement, Context, Entity, Focusable as _, FontWeight, InteractiveElement,
+    IntoElement, ParentElement as _, Render, SharedString, Styled as _, Task, Window, px, relative,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AppContext as _, gpui};
-use loommd_config::{Config, ProviderConfig, Theme};
+use loommd_config::{Config, Theme};
+use loommd_i18n::{Locale, Text, fill, tr};
 use loommd_translate::{
-    CancelToken, EchoProvider, OpenAiCompatible, TRANSLATE_LINK_PREFIX, TranslationCache,
-    TranslationProvider, TranslationUnit, ViewMode,
+    CancelToken, TRANSLATE_LINK_PREFIX, TranslationCache, TranslationProvider, TranslationUnit,
+    ViewMode,
 };
 
-/// 主窗口初始尺寸。
-const WINDOW_WIDTH: f32 = 1400.;
-const WINDOW_HEIGHT: f32 = 900.;
+use crate::boot::{ConfigFailure, Document, load, ui_locale, ui_theme_mode, window_title};
 
 /// 滚动帧耗预算（Q-002 定案：60FPS 一帧）。HUD 图表按此刻度分级，读数可直接对照预算。
 const FRAME_BUDGET: Duration = Duration::from_micros(16_700);
@@ -45,29 +43,6 @@ const FRAME_BUDGET: Duration = Duration::from_micros(16_700);
 /// 不防抖时每次按键都全量重解析——10 万字文档实测单帧 37ms、P95 91ms，超出 A4 的 33ms 预算。
 pub(crate) const PREVIEW_SYNC_DELAY: Duration = Duration::from_millis(200);
 
-/// 命令行参数。
-struct Args {
-    path: Option<PathBuf>,
-    /// 用假 provider 演示翻译闭环（无 API key 时端到端验证用）。
-    mock_translator: bool,
-}
-
-fn parse_args() -> Args {
-    let mut path = None;
-    let mut mock_translator = false;
-    for arg in std::env::args_os().skip(1) {
-        if arg == "--mock-translator" {
-            mock_translator = true;
-        } else if path.is_none() {
-            path = Some(PathBuf::from(arg));
-        }
-    }
-    Args {
-        path,
-        mock_translator,
-    }
-}
-
 /// 右侧栏显示什么。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RightPane {
@@ -75,111 +50,6 @@ pub(crate) enum RightPane {
     Preview,
     /// 译文视图（逐段对照 / 仅译文 / 仅原文）。
     View(ViewMode),
-}
-
-/// 载入的文档。
-enum Document {
-    Loaded { name: String, text: String },
-    Failed { name: String, error: String },
-    None,
-}
-
-/// 启动主窗口；命令行第一个非开关参数作为要打开的文档路径。
-pub fn run() {
-    let args = parse_args();
-    let (config, config_file, config_error) = load_config();
-    let provider = build_provider(args.mock_translator, &config.provider);
-    gpui_kit::application().with_assets(Assets).run(move |cx| {
-        gpui_kit::init(cx);
-        // gpui-kit 默认亮色；按配置切到暗色（全局切换会自动刷新所有窗口）。
-        KitTheme::change(ui_theme_mode(config.theme), None, cx);
-        cx.activate(true);
-
-        let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            ..WindowOptions::default()
-        };
-        let path = args.path.clone();
-        gpui_kit::open_window(options, cx, |window, cx| {
-            cx.new(|cx| {
-                App::new(
-                    path.clone(),
-                    config.clone(),
-                    config_file.clone(),
-                    config_error.clone(),
-                    provider.clone(),
-                    window,
-                    cx,
-                )
-            })
-        })
-        .expect("loommd: failed to open window");
-    });
-}
-
-/// 配置里的主题 → gpui-kit 的主题模式。
-fn ui_theme_mode(theme: Theme) -> ThemeMode {
-    match theme {
-        Theme::Light => ThemeMode::Light,
-        Theme::Dark => ThemeMode::Dark,
-    }
-}
-
-/// 读取配置：配置目录不可用或文件损坏时退回默认值，并把原因交给界面提示。
-fn load_config() -> (Config, Option<PathBuf>, Option<String>) {
-    let Some(path) = loommd_config::default_path() else {
-        return (
-            Config::default(),
-            None,
-            Some("配置目录不可用（缺少 APPDATA / HOME 环境变量），已用内置默认值".to_owned()),
-        );
-    };
-    match Config::load(&path) {
-        Ok(config) => (config, Some(path), None),
-        Err(error) => (
-            Config::default(),
-            Some(path),
-            Some(format!("配置读取失败（已用内置默认值）：{error}")),
-        ),
-    }
-}
-
-fn build_provider(mock: bool, provider: &ProviderConfig) -> Option<Arc<dyn TranslationProvider>> {
-    if mock {
-        return Some(Arc::new(EchoProvider::with_delay(Duration::from_millis(
-            120,
-        ))));
-    }
-    OpenAiCompatible::from_sources(
-        provider.base_url.as_deref(),
-        provider.api_key.as_deref(),
-        provider.model.as_deref(),
-    )
-    .ok()
-    .map(|provider| Arc::new(provider) as Arc<dyn TranslationProvider>)
-}
-
-fn load(path: Option<&Path>) -> Document {
-    let Some(path) = path else {
-        return Document::None;
-    };
-    let name = path.display().to_string();
-    match std::fs::read_to_string(path) {
-        Ok(text) => Document::Loaded { name, text },
-        Err(error) => Document::Failed {
-            name,
-            error: error.to_string(),
-        },
-    }
-}
-
-fn window_title(document: &Document) -> String {
-    match document {
-        Document::Loaded { name, .. } => format!("{name} — LoomMD"),
-        Document::Failed { name, .. } => format!("{name} — LoomMD（读取失败）"),
-        Document::None => "LoomMD".to_owned(),
-    }
 }
 
 pub(crate) struct App {
@@ -196,7 +66,9 @@ pub(crate) struct App {
     /// 配置与配置文件路径（主题 / 语言 / provider）。
     pub(crate) config: Config,
     pub(crate) config_file: Option<PathBuf>,
-    config_error: Option<String>,
+    config_error: Option<ConfigFailure>,
+    /// 界面文案语言（由 `config.language` 派生）。
+    pub(crate) locale: Locale,
     pub(crate) provider: Option<Arc<dyn TranslationProvider>>,
     pub(crate) cancel: CancelToken,
     pub(crate) running: bool,
@@ -212,15 +84,16 @@ pub(crate) struct App {
 }
 
 impl App {
-    fn new(
+    pub(crate) fn new(
         path: Option<PathBuf>,
         config: Config,
         config_file: Option<PathBuf>,
-        config_error: Option<String>,
+        config_error: Option<ConfigFailure>,
         provider: Option<Arc<dyn TranslationProvider>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let locale = ui_locale(config.language);
         let document = load(path.as_deref());
         let text = match &document {
             Document::Loaded { text, .. } => text.as_str(),
@@ -232,7 +105,7 @@ impl App {
             EditorState::new(window, cx)
                 .language(Language::Markdown)
                 .line_number(true)
-                .placeholder("在此输入 Markdown…")
+                .placeholder(tr(locale, Text::EditorPlaceholder))
                 .default_value(text)
         });
         let preview_state = cx.new(|cx| TextViewState::markdown(text, cx));
@@ -269,7 +142,7 @@ impl App {
         window.defer(cx, move |window, cx| {
             focus_handle.focus(window, cx);
         });
-        window.set_window_title(&window_title(&document));
+        window.set_window_title(&window_title(&document, locale));
 
         let mut app = Self {
             editor_state,
@@ -284,6 +157,7 @@ impl App {
             config,
             config_file,
             config_error,
+            locale,
             provider,
             cancel: CancelToken::new(),
             running: false,
@@ -299,10 +173,10 @@ impl App {
         app
     }
 
-    fn document_name(&self) -> &str {
+    fn document_name(&self) -> String {
         match &self.document {
-            Document::Loaded { name, .. } | Document::Failed { name, .. } => name,
-            Document::None => "未打开文档",
+            Document::Loaded { name, .. } | Document::Failed { name, .. } => name.clone(),
+            Document::None => tr(self.locale, Text::NoDocumentName).to_owned(),
         }
     }
 
@@ -315,46 +189,64 @@ impl App {
         KitTheme::change(ui_theme_mode(self.config.theme), None, cx);
         if let Some(path) = &self.config_file {
             if let Err(error) = self.config.save(path) {
-                self.message = Some(format!("配置写入失败：{error}"));
+                self.message = Some(fill(
+                    tr(self.locale, Text::ConfigWriteFailed),
+                    &[("error", &error.to_string())],
+                ));
             }
         } else {
-            self.message = Some("配置目录不可用，主题切换未保存".to_owned());
+            self.message = Some(tr(self.locale, Text::ThemeNotSaved).to_owned());
         }
         cx.notify();
     }
 
     fn status_hint(&self) -> String {
-        let mut parts = vec![format!("{} 字符", self.source.chars().count())];
+        let locale = self.locale;
+        let mut parts = vec![fill(
+            tr(locale, Text::CharCount),
+            &[("count", &self.source.chars().count().to_string())],
+        )];
         match &self.document {
-            Document::Loaded { .. } => parts.push("左栏编辑 · 右栏预览 / 译文".to_owned()),
+            Document::Loaded { .. } => parts.push(tr(locale, Text::LayoutHint).to_owned()),
             Document::Failed { .. } | Document::None => {}
         }
         if let Some((done, total)) = self.progress {
-            parts.push(format!("翻译 {done}/{total}"));
+            parts.push(fill(
+                tr(locale, Text::TranslateProgress),
+                &[("done", &done.to_string()), ("total", &total.to_string())],
+            ));
         }
         if !self.failures.is_empty() {
-            parts.push(format!(
-                "{} 段失败：{}",
-                self.failures.len(),
-                self.failures[0].1
+            parts.push(fill(
+                tr(locale, Text::TranslateFailures),
+                &[
+                    ("count", &self.failures.len().to_string()),
+                    ("reason", &self.failures[0].1),
+                ],
             ));
         }
         if let Some(message) = &self.message {
             parts.push(message.clone());
         }
-        if let Some(error) = &self.config_error {
-            parts.push(error.clone());
+        if let Some(failure) = &self.config_error {
+            parts.push(match failure {
+                ConfigFailure::DirUnavailable => tr(locale, Text::ConfigDirUnavailable).to_owned(),
+                ConfigFailure::Read(error) => {
+                    fill(tr(locale, Text::ConfigReadFailed), &[("error", error)])
+                }
+            });
         }
         if self.provider.is_none() {
             let where_to = match &self.config_file {
-                Some(path) => format!(
-                    "在 {} 填入 provider 的 base_url / model / api_key",
-                    path.display()
+                Some(path) => fill(
+                    tr(locale, Text::ProviderWhereConfigFile),
+                    &[("path", &path.display().to_string())],
                 ),
-                None => "设置 LOOMMD_API_KEY / LOOMMD_BASE_URL / LOOMMD_MODEL".to_owned(),
+                None => tr(locale, Text::ProviderWhereEnv).to_owned(),
             };
-            parts.push(format!(
-                "未配置 provider：{where_to}，或用 --mock-translator 演示"
+            parts.push(fill(
+                tr(locale, Text::ProviderUnconfigured),
+                &[("where", &where_to)],
             ));
         }
         parts.join(" · ")
@@ -379,7 +271,7 @@ impl App {
                 gpui::div()
                     .text_sm()
                     .text_color(cx.theme().muted_foreground)
-                    .child(self.document_name().to_owned()),
+                    .child(self.document_name()),
             )
             .child(gpui::div().flex_1())
             .child(self.render_pane_switch(cx))
@@ -388,7 +280,7 @@ impl App {
                 Button::new("export")
                     .outline()
                     .small()
-                    .label("导出译文")
+                    .label(tr(self.locale, Text::ExportTranslation))
                     .disabled(!matches!(self.document, Document::Loaded { .. }))
                     .on_click(cx.listener(|this, _, _, cx| this.export(cx))),
             )
@@ -396,22 +288,28 @@ impl App {
                 Button::new("toggle-theme")
                     .ghost()
                     .small()
-                    .label(if self.config.theme == Theme::Dark {
-                        "主题：暗"
-                    } else {
-                        "主题：亮"
-                    })
+                    .label(tr(
+                        self.locale,
+                        if self.config.theme == Theme::Dark {
+                            Text::ThemeDark
+                        } else {
+                            Text::ThemeLight
+                        },
+                    ))
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_theme(cx))),
             )
             .child(
                 Button::new("toggle-fps")
                     .ghost()
                     .small()
-                    .label(if self.show_fps {
-                        "性能 HUD：开"
-                    } else {
-                        "性能 HUD：关"
-                    })
+                    .label(tr(
+                        self.locale,
+                        if self.show_fps {
+                            Text::FpsOn
+                        } else {
+                            Text::FpsOff
+                        },
+                    ))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.show_fps = !this.show_fps;
                         cx.notify();
@@ -421,16 +319,20 @@ impl App {
 
     fn render_pane_switch(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let options = [
-            ("预览", RightPane::Preview),
-            ("逐段对照", RightPane::View(ViewMode::Both)),
-            ("仅译文", RightPane::View(ViewMode::TranslationOnly)),
-            ("仅原文", RightPane::View(ViewMode::SourceOnly)),
+            (Text::PanePreview, RightPane::Preview),
+            (Text::PaneBoth, RightPane::View(ViewMode::Both)),
+            (
+                Text::PaneTranslationOnly,
+                RightPane::View(ViewMode::TranslationOnly),
+            ),
+            (Text::PaneSourceOnly, RightPane::View(ViewMode::SourceOnly)),
         ];
-        h_flex().gap_1().children(options.map(|(label, pane)| {
+        let locale = self.locale;
+        h_flex().gap_1().children(options.map(|(text, pane)| {
             let selected = self.pane == pane;
-            Button::new(format!("pane-{label}"))
+            Button::new(format!("pane-{text:?}"))
                 .small()
-                .label(label)
+                .label(tr(locale, text))
                 .ghost()
                 .when(selected, |button| button.outline())
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -445,10 +347,10 @@ impl App {
             return Button::new("cancel-translate")
                 .danger()
                 .small()
-                .label("中断翻译")
+                .label(tr(self.locale, Text::CancelTranslate))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.cancel.cancel();
-                    this.message = Some("正在中断…".to_owned());
+                    this.message = Some(tr(this.locale, Text::Cancelling).to_owned());
                     cx.notify();
                 }))
                 .into_any_element();
@@ -456,7 +358,7 @@ impl App {
         Button::new("translate-all")
             .primary()
             .small()
-            .label("翻译全文")
+            .label(tr(self.locale, Text::TranslateAll))
             .disabled(self.provider.is_none() || !matches!(self.document, Document::Loaded { .. }))
             .on_click(cx.listener(|this, _, _, cx| this.start_translation(None, cx)))
             .into_any_element()
@@ -523,20 +425,16 @@ impl App {
                 )
                 .into_any_element(),
             Document::Failed { name, error } => {
-                let detail = [
-                    name.clone(),
-                    error.clone(),
-                    String::new(),
-                    "请确认路径存在，且文件是 UTF-8 编码的文本。".to_owned(),
-                ];
+                let hint = tr(self.locale, Text::ErrorHintEncoding);
+                let detail = [name.clone(), error.clone(), String::new(), hint.to_owned()];
                 let lines: Vec<&str> = detail.iter().map(String::as_str).collect();
-                self.notice("无法读取文档", &lines, cx)
+                self.notice(tr(self.locale, Text::ErrorTitle), &lines, cx)
             }
             Document::None => self.notice(
-                "尚未打开文档",
+                tr(self.locale, Text::EmptyTitle),
                 &[
-                    "用 `loommd <文档.md>` 打开一个 Markdown 文件。",
-                    "没有现成文档时，先运行 `cargo xtask samples` 生成样例。",
+                    tr(self.locale, Text::EmptyHintOpen),
+                    tr(self.locale, Text::EmptyHintSamples),
                 ],
                 cx,
             ),

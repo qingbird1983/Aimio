@@ -9,6 +9,8 @@ publish.workspace = true
 [dependencies]
 # Q-004：块切分的输入；依赖边界见 standards/01 §2（零 UI，网络只在本 crate 的 provider 层）。
 loommd-md = { workspace = true }
+# Q-008：对照视图提示与 provider 错误的界面文案（零依赖、零 UI）。
+loommd-i18n = { workspace = true }
 # Q-004：译文缓存 JSON 落盘 + 稳定内容哈希键（准入见 standards/02 附录 A）。
 serde = { workspace = true }
 serde_json = { workspace = true }
