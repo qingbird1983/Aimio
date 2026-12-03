@@ -4,12 +4,27 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use loommd_i18n::Locale;
+use loommd_md::Document;
+use loommd_translate::{TranslationCache, ViewMode, plan, render_view, split_units};
 
 /// 10 万字长文下限（Q-002 实测与 Q-005 滚动预算验收共用）。
 const LONG_SAMPLE_CHARS: usize = 100_000;
 
 /// 样本文档输出目录（临时产物，已 gitignore）。
 const SAMPLES_DIR: &str = "tmp/samples";
+
+/// bench 每项测量轮数：取中位数看典型耗时，取峰值做预算判定（偶发抖动不误报）。
+const ROUNDS: usize = 5;
+
+/// 纯逻辑链路预算：编辑停止后触发一次同步（解析 → 块切分 → 对照渲染），
+/// 纯逻辑必须落在一帧（16.7ms）内，给 TextView 的排版与绘制留出余量。
+const CHAIN_BUDGET: Duration = Duration::from_millis(16);
+
+/// 解析单项预算：链路里最重的一项，不得独占整条链路的预算。
+const PARSE_BUDGET: Duration = Duration::from_millis(10);
 
 /// 小样例模板：覆盖验收要求的全部块——中英混排、表格、代码块、任务列表、删除线、脚注，
 /// 图片用 `{{IMAGE}}` 占位（运行时填入 data URL，样本自包含、不依赖外部文件）。
@@ -94,12 +109,146 @@ fn main() {
                 std::process::exit(1);
             }
         }
-        Some("bench") => println!("TODO(Q-008, 2026-12-04): perf budget check not implemented yet"),
+        Some("bench") => {
+            if let Err(error) = bench() {
+                eprintln!("xtask bench: {error}");
+                std::process::exit(1);
+            }
+        }
         _ => {
             eprintln!("usage: cargo xtask <samples|bench>");
             std::process::exit(2);
         }
     }
+}
+
+/// 一项测量结果。
+struct Row {
+    name: &'static str,
+    median: Duration,
+    peak: Duration,
+    budget: Option<Duration>,
+}
+
+impl Row {
+    fn new(
+        name: &'static str,
+        (median, peak): (Duration, Duration),
+        budget: Option<Duration>,
+    ) -> Self {
+        Self {
+            name,
+            median,
+            peak,
+            budget,
+        }
+    }
+}
+
+/// 跑 [`ROUNDS`] 轮，返回（中位数，峰值）；结果经 `black_box` 防止被优化掉。
+fn measure<T>(mut run: impl FnMut() -> T) -> (Duration, Duration) {
+    let mut times = Vec::with_capacity(ROUNDS);
+    for _ in 0..ROUNDS {
+        let start = Instant::now();
+        std::hint::black_box(run());
+        times.push(start.elapsed());
+    }
+    times.sort_unstable();
+    (times[ROUNDS / 2], times[ROUNDS - 1])
+}
+
+fn ms(duration: Duration) -> f64 {
+    duration.as_secs_f64() * 1000.0
+}
+
+/// 打印全部测量行；全部在预算内返回 `true`。
+fn print_rows(rows: &[Row]) -> bool {
+    let mut ok = true;
+    for row in rows {
+        let (budget, verdict) = match row.budget {
+            Some(budget) if row.peak > budget => {
+                ok = false;
+                (format!("{:>6.2} ms", ms(budget)), "FAIL")
+            }
+            Some(budget) => (format!("{:>6.2} ms", ms(budget)), "PASS"),
+            None => ("      —".to_owned(), "—"),
+        };
+        println!(
+            "  {:<26} 中位数 {:>7.2} ms   峰值 {:>7.2} ms   预算 {}   {verdict}",
+            row.name,
+            ms(row.median),
+            ms(row.peak),
+            budget
+        );
+    }
+    ok
+}
+
+/// 纯逻辑预算判定：10 万字文档的解析 / 块切分 / 失效判定 / 对照渲染耗时。
+///
+/// UI 帧耗预算（滚动 ≤16.7ms、按键 ≤33ms）无法在 CLI 里量，需在真实窗口用性能 HUD 读数判定。
+fn bench() -> Result<(), Box<dyn std::error::Error>> {
+    let source = long_sample();
+    let doc = Document::parse(&source).map_err(|error| error.to_string())?;
+    let units = split_units(&doc);
+    let mut cache = TranslationCache::new();
+    for unit in &units {
+        if unit.is_translatable() {
+            cache.insert(unit.key(), format!("【译文】{}", unit.source()));
+        }
+    }
+
+    let rows = [
+        Row::new(
+            "to_mdast（解析库原始）",
+            measure(|| markdown::to_mdast(&source, &markdown::ParseOptions::gfm()).is_ok()),
+            None,
+        ),
+        Row::new(
+            "parse",
+            measure(|| Document::parse(&source).is_ok()),
+            Some(PARSE_BUDGET),
+        ),
+        Row::new("split_units", measure(|| split_units(&doc).len()), None),
+        Row::new("plan", measure(|| plan(&units, &cache).missing.len()), None),
+        Row::new(
+            "render_view（逐段对照）",
+            measure(|| render_view(&source, &units, &cache, ViewMode::Both, Locale::ZhCn).len()),
+            None,
+        ),
+        Row::new(
+            "链路：parse+split+render",
+            measure(|| {
+                let doc = Document::parse(&source).ok()?;
+                let units = split_units(&doc);
+                Some(render_view(&source, &units, &cache, ViewMode::Both, Locale::ZhCn).len())
+            }),
+            Some(CHAIN_BUDGET),
+        ),
+    ];
+
+    println!("xtask bench — 纯逻辑预算判定");
+    if cfg!(debug_assertions) {
+        println!(
+            "警告：当前是 debug 构建，预算按 release 性能设定，数字仅供参考（请用 `cargo xtask bench`）。"
+        );
+    }
+    println!(
+        "样本：10 万字长文模板（{} 字符，{} 个翻译单元），每项 {ROUNDS} 轮\n",
+        source.chars().count(),
+        units.len()
+    );
+    let ok = print_rows(&rows);
+
+    println!("\nUI 帧耗预算（滚动 ≤16.7ms、按键到出帧 ≤33ms，Q-002 定案）只能在真实窗口里量：");
+    println!("  cargo run --release -p loommd -- tmp/samples/long.md");
+    println!("  顶栏「性能 HUD：开」后滚动 / 输入，读 FRAME 与 P95。");
+
+    if !ok {
+        return Err("有预算项未通过".into());
+    }
+    println!("\n纯逻辑预算：全部通过");
+    Ok(())
 }
 
 fn samples() -> io::Result<()> {
@@ -212,5 +361,28 @@ mod tests {
         assert_eq!(base64(b"fo"), "Zm8=");
         assert_eq!(base64(b"foo"), "Zm9v");
         assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn measure_peak_is_never_below_median() {
+        let (median, peak) = measure(|| (0..10_000u64).sum::<u64>());
+        assert!(peak >= median);
+    }
+
+    #[test]
+    fn over_budget_row_fails_the_report() {
+        let over = [Row::new(
+            "over",
+            (Duration::from_millis(20), Duration::from_millis(20)),
+            Some(Duration::from_millis(10)),
+        )];
+        assert!(!print_rows(&over));
+
+        let within = [Row::new(
+            "within",
+            (Duration::from_millis(5), Duration::from_millis(5)),
+            Some(Duration::from_millis(10)),
+        )];
+        assert!(print_rows(&within));
     }
 }

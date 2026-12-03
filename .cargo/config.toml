@@ -1,3 +1,4 @@
 # `cargo xtask <cmd>` 直通到 xtask crate（standards/01 §2 开发自动化入口）
+# 固定 release：bench 的预算按 release 性能设定，debug 构建的数字没有参考意义。
 [alias]
-xtask = "run -p xtask --"
+xtask = "run --release -p xtask --"
