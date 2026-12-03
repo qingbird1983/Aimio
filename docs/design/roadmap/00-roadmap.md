@@ -49,6 +49,7 @@
 | macOS / Linux 验证与打包 | 待办 | 所有者拥有对应环境时（代码不写死平台） |
 | 许可证与开源方式 | 待办 | 对外发布前（LICENSE 现为"保留所有权利"占位） |
 | 应用内更新、系统托盘、原生菜单 | 待办 | MVP 阅读翻译主线验证后，评估 gpui-kit 生态现成能力的接入成本 |
+| 仓库换行归一化（`.gitattributes` `* text=auto eol=lf`） | 待办 | 门禁因 CRLF 误报、或换机 clone 后 fmt/clippy 异常时（当前 `core.autocrlf=true` 且无 `.gitattributes`） |
 
 ## 4. 决策日志（三行制；不满足 ADR 级别的小决策都记这里）
 
@@ -56,6 +57,7 @@
 
 | 日期 | 决策 | 理由 | 难逆转? |
 |---|---|---|---|
+| 2026-12-04 | 所有者授权：每轮自测合格（门禁三连 + check-size + check-secrets）后助手**主动提交**，不必逐次询问；推送 / 开 PR / 发布 / 改仓库设置仍须明确要求 | 减少往返；提交是本地可逆操作，共享状态操作仍需授权。已写入 AGENTS.md 授权边界 | 否 |
 | 2026-12-04 | Markdown 解析库定 **`markdown`（wooorm/markdown-rs）1.0.0**，否决 pulldown-cmark | ① 与 gpui-kit 渲染同源——gpui-kit 内部即 `markdown::to_mdast` + `ParseOptions::gfm()`，块结构与 TextView 预览天然对齐（方案 §6 两要求之一）；② 已在依赖树（经 gpui-kit 传递引入，deps 仅 serde + unicode-id），零新增编译单元与版本冲突；③ `ParseOptions::gfm()` 一次覆盖表格 / 任务列表 / 删除线 / 脚注 / 字面自动链接；④ mdast 每节点自带 `position`（line / column / offset），满足偏移对照；⑤ MIT，不触 GPL 红线。pulldown-cmark 出局：事件流需自建树才得 AST，且与 TextView 渲染不同源、对齐需二次映射。风险与对策：1.0.0 在部分输入 panic（wooorm/markdown-rs#275，gpui-kit 亦以 `catch_unwind` 防护）→ `loommd-md` 同样包裹并降级为错误；offset 语义（字节 vs 字符）以测试锁定 | 是 |
 | 2026-12-04 | 全部自研，不复制 Winc 代码 | Winc 当前为 GPL-3.0-or-later（0.2.0 前为 Apache-2.0）；保留授权自由；其 AST 抽象围绕自身渲染层设计且缺"译文对照"维度 | 是 |
 | 2026-12-04 | 用高层 `cpui` 框架，不用 `cpui-render` 自建 UI 层（**已取代**，见下方框架重选型） | 自建 UI 层是 Winc 的量级（winc-app 单 crate 765 个 Rust 文件）；高层 cpui 提供 40+ 组件、主题、CJK 排版、IME、文件对话框 | 是 |
