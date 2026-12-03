@@ -49,7 +49,8 @@
 
 | 依赖 | 版本线 | 用途 | 为何必须 | 备注 |
 |---|---|---|---|---|
-| gpui-kit | ^0.12 | UI 组件库（组件/主题/编辑器/Markdown 渲染/虚拟列表/分割布局） | 项目指定技术栈 | Apache-2.0；内置 Lucide 图标（`assets` feature）；上游 GPUI 快照由 gpui-kit 精确锁版（CI 强制校验），应用侧只跟随 gpui-kit 版本线；**0.x minor 可能破坏 API** |
+| gpui-kit | ^0.12 | UI 组件库（组件/主题/编辑器/Markdown 渲染/虚拟列表/分割布局） | 项目指定技术栈 | Apache-2.0；内置 Lucide 图标（`assets` feature）；features 另开 `tree-sitter-markdown`（Q-002 起，Editor 的 Markdown 高亮）；上游 GPUI 快照由 gpui-kit 精确锁版（CI 强制校验），应用侧只跟随 gpui-kit 版本线；**0.x minor 可能破坏 API** |
+| gpui-fps | ^0.12 | 性能 HUD（FPS / 帧耗时 / GPU / 内存，读 GPUI 帧跟踪） | Q-002 滚动预算实测的量具；Q-008 `xtask bench` 预算判定同源 | Apache-2.0；与 gpui-kit 同步发版同版本线；Q-002 经实测后若不再需要可移除并在此表注销 |
 
 计划引入（**开工前必须补齐本表的版本线与许可证**，再写入 `Cargo.toml`）：
 
@@ -57,10 +58,19 @@
 |---|---|---|
 | Markdown 解析库（`markdown` 或 pulldown-cmark，二选一，Q-003 定） | `loommd-md`：AST + 原文偏移对照 | Q-003 |
 | serde / serde_json | 配置与译文缓存的序列化 | Q-004 |
-| HTTP 客户端（reqwest 或 ureq，二选一，Q-002 定） | 翻译 provider 调用（LLM SSE 流式） | Q-007 |
+| HTTP 客户端：**ureq ^3**（Q-002 已定，见下方选型记录；引入前核对其 MSRV 与最新 minor） | 翻译 provider 调用（LLM SSE 流式） | Q-007 |
 | fluent-bundle / unic-langid | 界面文案多语言 | Q-008 |
 | 东南亚文字分词（icu_segmenter，可选） | 泰/老挝/高棉/缅甸按词折行 | 视需求（排版归 gpui-kit 后大概率不再需要） |
 
 > 选型约束：HTTP 客户端只允许一个（reqwest 与 ureq 不同时引入）；异步运行时**不引入 tokio**——
 > gpui-kit / GPUI 自带异步任务模型（`cx.spawn` + `BackgroundExecutor`），网络请求在后台任务或线程里跑、
-> 结果经 GPUI 事件回传；gpui-kit 依赖树已含 reqwest client（GPUI http 钩子用），选 reqwest 不新增同类栈。
+> 结果经 GPUI 事件回传。
+>
+> **HTTP 选型记录（2026-12-04，Q-002 产出）**：定 ureq ^3（MIT/Apache-2.0 双许可）。
+> 理由：① 网络调用固定放后台线程（红线：不用 tokio 做应用运行时）→ 同步客户端最贴 GPUI 模型，
+> 结果经事件回传；② SSE 流式用 `into_reader()` 逐行读，**中断 = drop reader**，天然满足 Q-007 可中断要求；
+> ③ 依赖树事实：reqwest 全家（改名包 `gpui-pre-reqwest`，锁 `=0.3.15`）已随 gpui-kit `assets` feature
+> 在树中（连带 tokio / tokio-rustls），但那是 gpui-kit 内部实现细节——应用直引 reqwest 要么与改名包
+> 双份编译，要么绑死 gpui-pre 发布节奏，均不可取；ureq 为标准包名、增量小（rustls 已在树中）。
+> tokio 传递依赖的存在不破红线：应用代码不出现任何 tokio API。
+> 修订触发：Q-007 若需 HTTP/2、SOCKS 代理或与 GPUI 内部 HTTP 栈深度复用，重开决策（roadmap 决策日志）。

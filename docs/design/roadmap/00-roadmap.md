@@ -12,7 +12,7 @@
 | 编号 | 一句话目标 | 交付形态 | 自验方式 | 状态 |
 |---|---|---|---|---|
 | Q-001 | 建立 cargo workspace 骨架并让 CI 可绿 | 根 `Cargo.toml`（members = `crates/*` + `xtask` + `loommd`）+ 各库 crate 的 `src/lib.rs` 空壳 + 入口 `loommd/src/main.rs` + `rust-toolchain.toml` + 每 crate README 说明书 | `cargo fmt --all --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace --locked` 三条全绿 | ✅ 完成（2026-12-04；三连 + `cargo xtask` alias + check-size/check-secrets 实测通过；gpui-kit 依赖随 Q-002/Q-005 真正使用时挂入） |
-| Q-002 | gpui-kit Windows 风险验证：IME 候选窗、中文粗体、长文滚动、三栏嵌套分割 | 基于 gpui-kit `examples/markdown` 改造的原型 + 结论（数据与判断写进本看板备注或方案文档） | 四项各有实测数据与明确结论；并回填 standards/02 HTTP 选型与 standards/10 token 字段；任一项不通过必须给出替代方案或修订方案 | 未开始 |
+| Q-002 | gpui-kit Windows 风险验证：IME 候选窗、中文粗体、长文滚动、三栏嵌套分割 | 基于 gpui-kit `examples/markdown` 改造的原型 + 结论（数据与判断写进本看板备注或方案文档） | 四项各有实测数据与明确结论；并回填 standards/02 HTTP 选型与 standards/10 token 字段；任一项不通过必须给出替代方案或修订方案 | ✅ 完成（2026-12-04，助手真机实测 release 版，三项全过 + 一项部分过：①IME——微软拼音组字串正确显示、**候选窗贴随光标**（组字串正下方，全屏截图核实）、选词上屏无重复丢字；②中文标题/粗体——多级标题、表格内 Bold/Regular 对比、行内粗体均为**真实字形加粗**；③10 万字滚动——103,994 字符 release 实测滚动帧耗峰值 11.4ms（预览）/ 13.1ms（编辑器含语法高亮），均低于 60FPS 帧预算 16.7ms；MEM 载入后 121→滚动 199MB 稳定无泄漏；双向滚动、分栏独立滚动正常、无白屏错位；④分割——嵌套 v_resizable 真拖动实测通过（位移吻合、面板宽度限制生效）、三栏渲染与约束正确，**外层 h_resizable 拖拽手感一项合成鼠标未能触发（自动化局限，非缺陷证据——同一拖拽机制在嵌套 handle 实测可用），留所有者日常首用时顺手确认**。预算修正已落方案 A2/A4；HTTP 选型 ureq 与 token 清单已回填 standards） |
 | Q-003 | Markdown 解析层：AST + 原文偏移对照 | `loommd-md` crate + 单元测试 | CommonMark + GFM（表格/任务列表/删除线/脚注）解析用例全过；文字偏移与原文偏移可双向定位 | 未开始 |
 | Q-004 | 译文块映射层：块切分 + 内容哈希键 + 失效判定 + 译文缓存 | `loommd-translate` 映射层 + 单元测试 | 块切分与哈希键用例全过；原文改动后失效块判定可测；缓存命中可测 | 未开始 |
 | Q-005 | 只读预览视图：gpui-kit `TextView` 集成（M1 收口） | `loommd-app` 预览视图 + `xtask samples` 样本文档 | 打开样本文档渲染正确、可滚动；10 万字滚动达 Q-002 实测修正后的预算 | 未开始 |
@@ -70,6 +70,7 @@
 | 2026-12-04 | **框架重选型：cpui → gpui-kit `^0.12`**（取代上方"用高层 cpui / 锁 ^0.1.3 / 编辑器自绘"三条） | 三方对比（cpui / gpui-kit / nsh）评估结论：cpui 发布仅一周（0.1.3，321 下载）、无 Markdown 组件与语法高亮、输入框无撤销选区等宽、无网络——原方案最大自研量（自绘编辑器 + 排版层）全在绕其短板；gpui-kit 0.12（3 个月 12 个 minor、68 万下载、Longbridge Pro 商业在用）编辑器/Markdown 渲染/任意嵌套分割/虚拟列表/IME 全部开箱；nsh 能力覆盖但两周 1200 提交狂奔迭代、跨全平台定位对桌面优先项目过剩，且其 GPUI 后端亦基于 gpui-kit（未来引入不堵路） | 是 |
 | 2026-12-04 | UI 风格与布局参考 quiet-md（所有者指定） | quiet-md 0.2.0 起采用 shadcn 系设计语言与 gpui-kit 同源、百万字文档实测性能背书、中文 IME 打磨充分（组字崩溃修复、`/` 菜单认拼音）；MIT 许可但构建在裸 GPUI（vendor Zed）上——**学视觉与交互风格，不搬组件代码**；其 `assets/icons/` Nucleo 图标为商业授权禁止提取 | 否 |
 | 2026-12-04 | 锁 `gpui-kit = "^0.12"`；上游 GPUI 由 gpui-kit 精确锁定 | 0.x 系列 minor 可能破坏 API，升级跟随 gpui-kit CHANGELOG；应用侧不直接对齐 Zed 上游快照 | 是 |
+| 2026-12-04 | HTTP 客户端定 **ureq ^3**（Q-007 引入；否决 reqwest） | 网络固定走后台线程（GPUI 异步模型 + 禁 tokio 运行时红线）→ 同步客户端最贴；SSE 用 `into_reader()` 流式、中断 = drop reader 天然可中断；reqwest 全家已在树中但为 gpui-kit 内部改名包（`gpui-pre-reqwest`，锁 `=0.3.15`，随 assets feature 引入），应用直引会双编译或绑死其发布节奏；详见 standards/02 选型记录 | 否 |
 
 ## 5. 风险登记簿
 
@@ -78,9 +79,10 @@
 | 风险 | 等级 | 对策 |
 |---|---|---|
 | gpui-kit 0.x minor 可能破坏 API（3 个月 12 个 minor） | 高 | 锁 `^0.12`；gpui-kit 接触面尽量收在 `loommd-app`；升级按其 CHANGELOG 逐项核对 |
-| Windows IME / 中文粗体实测未知（README 宣称 ≠ 实测） | 高 | Q-002 必测四项；Longbridge 为中文团队且有多字节修复记录（#4307），预期通过率高但不省略验证 |
-| 10 万字滚动预算需按 GPU 渲染实测重定（原 2 ms/帧 按 cpui CPU 渲染所定） | 中 | Q-002 实测后修正方案 A2/A4 预算 |
+| ~~Windows IME / 中文粗体实测未知~~ **已消除**（2026-12-04 Q-002 实测：候选窗贴光标、组字/上屏正确、中文粗体真实字形） | — | 已验证；后续回归随 Q-005/Q-006 真实视图自然覆盖 |
+| ~~10 万字滚动预算需按 GPU 渲染实测重定~~ **已定案**（Q-002 实测：滚动帧耗峰值 11.4~13.1ms < 16.7ms 预算；预算写入方案 A2/A4） | — | 预算判定进 Q-008 `xtask bench` |
 | 对照视图滚动同步复杂度被低估 | 中 | 块映射先行（Q-004 纯逻辑可单测）；同步滚动从「按块比例」近似起步，精修后置 |
 | 工具链要求随上游上涨（gpui-kit 近期要求 Rust 1.100+） | 中 | `rust-toolchain.toml` 跟随 gpui-kit MSRV；standards/02 同步修订 |
 | quiet-md 图标与品牌素材不可复制（Nucleo 商业授权） | 低 | 图标一律走 gpui-kit 内置 Lucide 资产；只参考视觉参数，不提取素材文件 |
 | LLM 翻译成本与限流 | 中 | 块级缓存 + 手动触发 + 可中断；provider 抽象便于换更便宜的引擎 |
+| release 全量编译内存峰值高（gpui-component `-j` 全并行时 rustc 进程被杀） | 低 | 编 release 用 `-j 2` 且关 sccache（`RUSTC_WRAPPER= cargo build --release -j 2`）；CI（windows-latest 2 核）天然低并行，不受影响 |

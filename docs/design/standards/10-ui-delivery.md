@@ -28,9 +28,29 @@
 
 - 颜色、字号、间距、圆角、阴影一律走 gpui-kit 主题系统的 token；**禁止裸 hex、裸 px 字号、临时灰阶**。
 - token 分层：基础值（色板 / 字号 / 间距刻度）→ 语义值（背景 / 文字 / 边框 / 状态）→ 组件类。
-  gpui-kit 语义 token 的具体字段名**以 `cargo doc` 核实后回填本节（Q-002 产出之一）**，
-  不在此处凭记忆写字段清单；quiet-md 的视觉参数（间距节奏、圆角半径、配色）作为 token 取值的参考基准。
-- 改主色时必须同步核对 hover / active / ring / selection 的联动 token（gpui-kit 的联动约定以文档为准）。
+  quiet-md 的视觉参数（间距节奏、圆角半径、配色）作为 token 取值的参考基准。
+- **gpui-kit 语义 token 字段清单**（Q-002 已按源码 `theme/theme_color.rs` / `theme/mod.rs` 核实回填；
+  使用入口 `cx.theme()`——`ActiveTheme` trait，`Theme` Deref 到 `ThemeColor`）：
+  - 基底：`background` `foreground` `muted` `muted_foreground` `secondary` `secondary_foreground`
+    `accent` `accent_foreground` `popover` `popover_foreground` `overlay`
+  - 边框与焦点：`border` `input` `ring`（焦点环）`selection` `drag_border` `window_border`（仅 Linux 生效）
+  - 侧栏：`sidebar` `sidebar_border` `sidebar_foreground` `sidebar_accent` `sidebar_accent_foreground`
+    `sidebar_primary` `sidebar_primary_foreground`
+  - 标题栏 / 状态栏：`title_bar` `title_bar_border` `status_bar` `status_bar_border`
+  - 列表：`list` `list_head` `list_even` `list_hover` `list_active` `list_active_border` `list_highlight_foreground`
+  - 表格：`table` `table_head` `table_head_foreground` `table_even` `table_hover` `table_active`
+    `table_active_border` `table_row_border` `table_foot` `table_foot_foreground`
+  - 状态色组：`primary` `primary_foreground` `primary_hover` `primary_active`；`danger` / `success` /
+    `warning` / `info` 各有 `*_foreground` `*_hover` `*_active` 四件套
+  - 基色：`red` `green` `blue` `yellow` `magenta` `cyan` 及各 `*_light`（共 12）
+  - 非颜色 token：`font_family`（默认 `.SystemUIFont`）`font_size`（16px）`mono_font_family`
+    （Windows 默认 Consolas）`mono_font_size`（13px）`radius` `radius_lg` `window_radius` `shadow`
+    `focus_ring` `scrollbar_mode`
+  - 深浅色机制：`Theme.mode`（ThemeMode）+ `light_theme` / `dark_theme`（`Rc<ThemeConfig>`）——切换由 token 驱动。
+  - `Theme.tokens`（ThemeTokens）是 legacy 兼容层，**新代码不读它**，直接读上面的语义字段。
+- 改主色（`primary`）时必须同步核对 `primary_hover` / `primary_active` / `primary_foreground`
+  与 `button_*` 组——按钮组字段未显式设置时自动 fallback 到对应语义色（如 `button_danger` → `danger`），
+  一旦显式设置即覆盖 fallback，改主色后要检查有无被钉死的按钮组字段。
 - 深浅色：走 gpui-kit 的 light / dark 主题机制；**禁止为深色单独写一套颜色**——主题切换由 token 驱动。
 - Markdown 正文排版的专属参数（正文宽度、行距、段落间距、标题字号比）定义在 `loommd-app` 的常量中，
   不散落进视图代码；行距通过 gpui-kit 的文本样式配置。
@@ -38,8 +58,11 @@
 ## 3. 组件一致性（通用铁则 + 项目细则回填）
 
 - **按钮分级**：主 / 次 / 文字三级；每个视图最多一个主动作；同级按钮同尺寸同风格。
-  主按钮用 gpui-kit `Button` 的 primary 变体；次 / 文字按钮的变体 API 名以 `cargo doc` 与
-  gpui-kit `story` 画廊为准，**Q-002 验证时补齐到本节**（不在此处凭记忆写 API 名）。
+  gpui-kit API（Q-002 已按源码 `button/button.rs` 核实）：变体 trait `ButtonVariants`——
+  `.primary()` `.secondary()` `.danger()` `.ghost()` `.link()` `.text()` `.custom(ButtonCustomVariant)`，
+  另有 `Button` 固有的 `.outline()`；尺寸 trait `Sizable`——`.with_size(Size)` 与便捷
+  `.xsmall()` `.small()` `.large()`。分级映射：主=`.primary()`；次=`.outline()` 或 `.secondary()`；
+  文字=`.ghost()`（动作）/ `.link()`（导航链接）；破坏性=`.danger()`（仍需确认弹窗）。
 - **表单**：同一表单 / 弹窗内控件同宽同高同圆角；标签位置统一——**标签在上**，控件高度统一走尺度 token。
 - **弹窗与反馈**：破坏性动作必须有确认；成功 / 失败 / 信息提示走统一出口——**默认用 Toast**
   （gpui-kit Toast 组件），错误态另在触发处给行内提示（禁止把错误只写进 console）。

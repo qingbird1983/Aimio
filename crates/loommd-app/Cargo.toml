@@ -8,4 +8,12 @@ publish.workspace = true
 
 [dependencies]
 # 架构边界（standards/01 §2）：组合 loommd-md / loommd-translate / loommd-config / loommd-i18n + gpui-kit。
-# 依赖随 Q-005 ~ Q-007 真正使用时挂入（空壳不挂未使用依赖）；gpui-kit 版本线登记在根 Cargo.toml。
+# gpui-kit 接触面收在本 crate（其余 crate 零框架依赖）。
+# 注意：gpui-kit 尚未在 lib 使用（lib 仍为骨架）——挂在下方 [dev-dependencies]（Q-002 原型用），
+# 避免 unused dependency 警告（cargo 1.88+）；Q-005 lib 真正装 UI 时挪回本段。
+
+[dev-dependencies]
+# Q-002 Windows 风险验证原型（examples/q002-probe）使用：
+# gpui-kit 本体 + gpui-fps 性能 HUD（滚动预算实测量具）。
+gpui-kit.workspace = true
+gpui-fps.workspace = true
