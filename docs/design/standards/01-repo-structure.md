@@ -73,10 +73,14 @@ crate 划分（v2，2026-12-04 框架重选型后修订；按职责分层，UI �
 |---|---|---|
 | `loommd-md` | Markdown → AST（块 / 行内 / 样式段 + 原文偏移对照） | 只依赖解析库 |
 | `loommd-translate` | 块切分与哈希键、原文块→译文块映射、provider 抽象、译文缓存、重试与限流 | 零 UI；**网络只在此 crate** |
-| `loommd-config` | 配置与状态文件 | 零 UI |
-| `loommd-i18n` | 界面文案 | 零 UI |
+| `loommd-config` | 配置与状态文件（配置目录、JSON 读写） | 零 UI；只依赖 serde / serde_json |
+| `loommd-i18n` | 界面文案（类型安全文案表，zh-CN / en-US） | 零 UI、零依赖 |
 | `loommd-app` | 窗口、gpui-kit 组件组装（Editor / TextView / resizable）、对照视图、预览、翻译界面 | 组合以上各 crate + gpui-kit |
 | `loommd` | 可执行入口 | 只调 `loommd-app` |
+
+> xtask 的依赖边界（2026-12-04，Q-008 补充）：xtask 是开发自动化工具，可以依赖**纯逻辑**产品 crate
+> （`loommd-md` / `loommd-translate`）做预算判定，但**不得依赖 `loommd-app` 或任何 UI / gpui-kit**——
+> UI 帧耗预算由 gpui-fps HUD 在真实窗口里读数判定，xtask 只管纯逻辑链路。
 
 > v2 变更：原 `loommd-core`（rope / 选区 / 编辑事务 / 撤销栈）与 `loommd-typeset`（排版 / 折行）
 > 取消——两者职责由 gpui-kit 的 `Editor` 与 `TextView` 内部实现（ropey + sum-tree、内置虚拟化）承接，

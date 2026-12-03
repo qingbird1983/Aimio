@@ -1,4 +1,155 @@
-//! 配置与状态文件：provider / API key / 模型 / 主题等持久化配置。
+//! 配置与状态文件：配置目录定位与 JSON 读写。
 //!
 //! 依赖边界（standards/01 §2）：零 UI、零网络。
-//! serde 依赖随 Q-004 按 standards/02 附录 A 准入再加。
+//! 密钥存配置目录（用户主目录下），永不进入仓库——收尾的 `scripts/check-secrets` 会拦。
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+/// 配置文件格式版本；读到其他版本即拒绝，避免按新格式误解旧文件。
+pub const FORMAT_VERSION: u32 = 1;
+
+/// 配置目录名（Windows 用 `LoomMD`，其余平台用小写 `loommd`）。
+const APP_DIR: &str = "LoomMD";
+
+/// 配置文件名。
+const FILE_NAME: &str = "config.json";
+
+/// 界面主题。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    #[default]
+    Light,
+    Dark,
+}
+
+/// 界面语言（只影响界面文案，不影响文档内容与译文目标语言）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Language {
+    #[default]
+    #[serde(rename = "zh-CN")]
+    ZhCn,
+    #[serde(rename = "en-US")]
+    EnUs,
+}
+
+/// 翻译 provider 的连接配置；三项齐备才能翻译。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProviderConfig {
+    /// 接口基址，形如 `https://api.openai.com/v1`。
+    pub base_url: Option<String>,
+    /// 模型名。
+    pub model: Option<String>,
+    /// API key（存配置目录，不入库）。
+    pub api_key: Option<String>,
+}
+
+/// 应用配置。字段全部带默认值，配置文件缺字段时按默认值补齐。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub version: u32,
+    pub theme: Theme,
+    pub language: Language,
+    pub provider: ProviderConfig,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            version: FORMAT_VERSION,
+            theme: Theme::default(),
+            language: Language::default(),
+            provider: ProviderConfig::default(),
+        }
+    }
+}
+
+/// 配置读写失败原因。
+#[derive(Debug)]
+pub enum ConfigError {
+    Io(std::io::Error),
+    Json(serde_json::Error),
+    Version { found: u32, expected: u32 },
+}
+
+impl std::fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ConfigError::Io(error) => write!(f, "读写配置文件失败：{error}"),
+            ConfigError::Json(error) => write!(f, "配置文件格式错误：{error}"),
+            ConfigError::Version { found, expected } => {
+                write!(f, "配置文件版本不符：读到 {found}，期望 {expected}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for ConfigError {}
+
+impl From<std::io::Error> for ConfigError {
+    fn from(error: std::io::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
+impl From<serde_json::Error> for ConfigError {
+    fn from(error: serde_json::Error) -> Self {
+        Self::Json(error)
+    }
+}
+
+impl Config {
+    /// 读取配置；文件不存在（首次运行）视为默认配置。
+    pub fn load(path: &Path) -> Result<Self, ConfigError> {
+        let text = match std::fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(Self::default());
+            }
+            Err(error) => return Err(ConfigError::Io(error)),
+        };
+        let config: Self = serde_json::from_str(&text)?;
+        if config.version != FORMAT_VERSION {
+            return Err(ConfigError::Version {
+                found: config.version,
+                expected: FORMAT_VERSION,
+            });
+        }
+        Ok(config)
+    }
+
+    /// 写入配置；父目录不存在时创建。写出的版本号恒为当前格式版本。
+    pub fn save(&self, path: &Path) -> Result<(), ConfigError> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let current = Self {
+            version: FORMAT_VERSION,
+            ..self.clone()
+        };
+        std::fs::write(path, serde_json::to_string_pretty(&current)?)?;
+        Ok(())
+    }
+}
+
+/// 配置目录：Windows 为 `%APPDATA%\LoomMD`，其余平台为 `$XDG_CONFIG_HOME/loommd`
+/// 或 `~/.config/loommd`。环境变量缺失时返回 `None`（调用方退回内置默认值）。
+pub fn config_dir() -> Option<PathBuf> {
+    if cfg!(windows) {
+        std::env::var_os("APPDATA").map(|base| PathBuf::from(base).join(APP_DIR))
+    } else if let Some(base) = std::env::var_os("XDG_CONFIG_HOME").filter(|value| !value.is_empty())
+    {
+        Some(PathBuf::from(base).join("loommd"))
+    } else {
+        std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config").join("loommd"))
+    }
+}
+
+/// 默认配置文件路径。
+pub fn default_path() -> Option<PathBuf> {
+    config_dir().map(|dir| dir.join(FILE_NAME))
+}

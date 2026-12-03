@@ -10,7 +10,7 @@ use std::time::Duration;
 use gpui_fps::fps_monitor;
 use gpui_kit::assets::Assets;
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Sizable as _,
+    ActiveTheme as _, Disableable as _, Sizable as _, Theme as KitTheme, ThemeMode,
     button::{Button, ButtonVariants as _},
     h_flex,
     highlighter::Language,
@@ -27,6 +27,7 @@ use gpui_kit::gpui::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AppContext as _, gpui};
+use loommd_config::{Config, ProviderConfig, Theme};
 use loommd_translate::{
     CancelToken, EchoProvider, OpenAiCompatible, TRANSLATE_LINK_PREFIX, TranslationCache,
     TranslationProvider, TranslationUnit, ViewMode,
@@ -86,9 +87,12 @@ enum Document {
 /// 启动主窗口；命令行第一个非开关参数作为要打开的文档路径。
 pub fn run() {
     let args = parse_args();
-    let provider = build_provider(args.mock_translator);
+    let (config, config_file, config_error) = load_config();
+    let provider = build_provider(args.mock_translator, &config.provider);
     gpui_kit::application().with_assets(Assets).run(move |cx| {
         gpui_kit::init(cx);
+        // gpui-kit 默认亮色；按配置切到暗色（全局切换会自动刷新所有窗口）。
+        KitTheme::change(ui_theme_mode(config.theme), None, cx);
         cx.activate(true);
 
         let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
@@ -98,21 +102,62 @@ pub fn run() {
         };
         let path = args.path.clone();
         gpui_kit::open_window(options, cx, |window, cx| {
-            cx.new(|cx| App::new(path.clone(), provider.clone(), window, cx))
+            cx.new(|cx| {
+                App::new(
+                    path.clone(),
+                    config.clone(),
+                    config_file.clone(),
+                    config_error.clone(),
+                    provider.clone(),
+                    window,
+                    cx,
+                )
+            })
         })
         .expect("loommd: failed to open window");
     });
 }
 
-fn build_provider(mock: bool) -> Option<Arc<dyn TranslationProvider>> {
+/// 配置里的主题 → gpui-kit 的主题模式。
+fn ui_theme_mode(theme: Theme) -> ThemeMode {
+    match theme {
+        Theme::Light => ThemeMode::Light,
+        Theme::Dark => ThemeMode::Dark,
+    }
+}
+
+/// 读取配置：配置目录不可用或文件损坏时退回默认值，并把原因交给界面提示。
+fn load_config() -> (Config, Option<PathBuf>, Option<String>) {
+    let Some(path) = loommd_config::default_path() else {
+        return (
+            Config::default(),
+            None,
+            Some("配置目录不可用（缺少 APPDATA / HOME 环境变量），已用内置默认值".to_owned()),
+        );
+    };
+    match Config::load(&path) {
+        Ok(config) => (config, Some(path), None),
+        Err(error) => (
+            Config::default(),
+            Some(path),
+            Some(format!("配置读取失败（已用内置默认值）：{error}")),
+        ),
+    }
+}
+
+fn build_provider(mock: bool, provider: &ProviderConfig) -> Option<Arc<dyn TranslationProvider>> {
     if mock {
         return Some(Arc::new(EchoProvider::with_delay(Duration::from_millis(
             120,
         ))));
     }
-    OpenAiCompatible::from_env()
-        .ok()
-        .map(|provider| Arc::new(provider) as Arc<dyn TranslationProvider>)
+    OpenAiCompatible::from_sources(
+        provider.base_url.as_deref(),
+        provider.api_key.as_deref(),
+        provider.model.as_deref(),
+    )
+    .ok()
+    .map(|provider| Arc::new(provider) as Arc<dyn TranslationProvider>)
 }
 
 fn load(path: Option<&Path>) -> Document {
@@ -148,6 +193,10 @@ pub(crate) struct App {
     pub(crate) units: Vec<TranslationUnit>,
     pub(crate) cache: TranslationCache,
     pub(crate) cache_file: Option<PathBuf>,
+    /// 配置与配置文件路径（主题 / 语言 / provider）。
+    pub(crate) config: Config,
+    pub(crate) config_file: Option<PathBuf>,
+    config_error: Option<String>,
     pub(crate) provider: Option<Arc<dyn TranslationProvider>>,
     pub(crate) cancel: CancelToken,
     pub(crate) running: bool,
@@ -165,6 +214,9 @@ pub(crate) struct App {
 impl App {
     fn new(
         path: Option<PathBuf>,
+        config: Config,
+        config_file: Option<PathBuf>,
+        config_error: Option<String>,
         provider: Option<Arc<dyn TranslationProvider>>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -229,6 +281,9 @@ impl App {
             units,
             cache,
             cache_file,
+            config,
+            config_file,
+            config_error,
             provider,
             cancel: CancelToken::new(),
             running: false,
@@ -251,6 +306,23 @@ impl App {
         }
     }
 
+    /// 明暗主题一键切换：立即生效并写回配置文件。
+    fn toggle_theme(&mut self, cx: &mut Context<Self>) {
+        self.config.theme = match self.config.theme {
+            Theme::Light => Theme::Dark,
+            Theme::Dark => Theme::Light,
+        };
+        KitTheme::change(ui_theme_mode(self.config.theme), None, cx);
+        if let Some(path) = &self.config_file {
+            if let Err(error) = self.config.save(path) {
+                self.message = Some(format!("配置写入失败：{error}"));
+            }
+        } else {
+            self.message = Some("配置目录不可用，主题切换未保存".to_owned());
+        }
+        cx.notify();
+    }
+
     fn status_hint(&self) -> String {
         let mut parts = vec![format!("{} 字符", self.source.chars().count())];
         match &self.document {
@@ -270,11 +342,20 @@ impl App {
         if let Some(message) = &self.message {
             parts.push(message.clone());
         }
+        if let Some(error) = &self.config_error {
+            parts.push(error.clone());
+        }
         if self.provider.is_none() {
-            parts.push(
-                "未配置 provider：设置 LOOMMD_API_KEY / LOOMMD_BASE_URL / LOOMMD_MODEL，或用 --mock-translator 演示"
-                    .to_owned(),
-            );
+            let where_to = match &self.config_file {
+                Some(path) => format!(
+                    "在 {} 填入 provider 的 base_url / model / api_key",
+                    path.display()
+                ),
+                None => "设置 LOOMMD_API_KEY / LOOMMD_BASE_URL / LOOMMD_MODEL".to_owned(),
+            };
+            parts.push(format!(
+                "未配置 provider：{where_to}，或用 --mock-translator 演示"
+            ));
         }
         parts.join(" · ")
     }
@@ -310,6 +391,17 @@ impl App {
                     .label("导出译文")
                     .disabled(!matches!(self.document, Document::Loaded { .. }))
                     .on_click(cx.listener(|this, _, _, cx| this.export(cx))),
+            )
+            .child(
+                Button::new("toggle-theme")
+                    .ghost()
+                    .small()
+                    .label(if self.config.theme == Theme::Dark {
+                        "主题：暗"
+                    } else {
+                        "主题：亮"
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_theme(cx))),
             )
             .child(
                 Button::new("toggle-fps")

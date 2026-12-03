@@ -18,7 +18,7 @@
 | Q-005 | 只读预览视图：gpui-kit `TextView` 集成（M1 收口） | `loommd-app` 预览视图 + `xtask samples` 样本文档 | 打开样本文档渲染正确、可滚动；10 万字滚动达 Q-002 实测修正后的预算 | ✅ 完成（2026-12-04；`loommd <文档.md>` 打开文档，gpui-kit `TextView` 渲染 CommonMark + GFM，可滚动、可选中；gpui-kit 从 `[dev-dependencies]` 挪回 `[dependencies]`；`xtask samples` 生成 `tmp/samples/sample.md`（GFM 全覆盖 + 内联 SVG 图片）与 `long.md`（104,006 字符）。真机实测（release 版，助手自动化 + 截图核实）：① 渲染——标题 / 粗体 / 斜体 / 行内代码 / 链接 / 删除线、任务列表三态、表格（左中右对齐）、围栏代码块（rust 高亮）、引用、内联 SVG 图片、脚注定义与引用全部正确；② 滚动——104,006 字符双向滚动正常，帧耗峰值 4.9~6.2ms、P95 ≤ 10.1ms，均低于 16.7ms 预算，MEM 161~164MB 稳定无泄漏；③ 状态——空态（未打开文档）与错误态（读取失败，给出原因与修复提示）均有下一步指引，窗口标题随之变化。实测发现并修复一处：性能 HUD 默认锚右上会遮挡顶栏开关按钮，已改锚右下并按 16.7ms 预算刻度显示。视觉等级按 standards/10 记 L1（**待所有者目测**，助手不代判） |
 | Q-006 | 编辑器集成：gpui-kit `Editor`（等宽/行号/tree-sitter-markdown） | `loommd-app` 编辑器视图 | 撤销重做、等宽、行号、Markdown 语法高亮可用；按键响应达 Q-002 实测修正后的预算 | ✅ 完成（2026-12-04；主窗口改为左编辑器（gpui-kit `Editor`：等宽 / 行号 / tree-sitter-markdown 高亮 / 内置撤销重做）右预览的 `h_resizable` 两栏，打开文档即焦点在编辑器。真机实测（release）：① 等宽、行号、Markdown 高亮（标题 / 链接 / 代码 / 删除线着色）目视正确；② 撤销 `Ctrl+Z`、重做 `Ctrl+Y`（Windows 键位）实测生效，内容与字符数正确回退 / 恢复；③ 输入、删除、中文输入（直通路径）生效且预览同步；④ 跨行选择与复制粘贴生效（选区可见、粘贴后内容与字符数变化；a11y 不暴露选中文本，精确语义未核验）；⑤ **按键性能**——863 字符文档 FRAME 2.7~2.8ms / P95 ≤ 5.0ms；**10 万字文档连按 20 键 FRAME 峰值 22.7ms（< 33ms 预算）但 P95 36.2ms、DROP 99%**。实测暴露并修复一处：预览每次按键全量重解析导致 10 万字 FRAME 37.2ms / P95 90.9ms 超预算 → 预览同步加 200ms 防抖（连按期间不同步，停止后同步一次）。IME 组字路径沿用 Q-002 结论，本轮未复测（computer-use 禁用 Windows 键切输入法）。视觉等级按 standards/10 记 L1（**待所有者目测**）。分屏两侧滚动同步未做（backlog） |
 | Q-007 | 翻译闭环：provider 抽象 + 翻译界面 + 对照视图 + 导出 | `loommd-app` 翻译界面与对照视图 | 手动译全文/当前段可中断；同段不重复翻译；逐段对照与滚动同步可用；可导出 `<文档>.zh.md`；原文不被改写 | ✅ 完成（2026-12-04；**滚动同步一项未做，已移入 backlog**——见 §3「分屏两侧滚动同步」）。交付：`loommd-translate` 新增 provider 抽象（`TranslationProvider` trait + `CancelToken` + `ProviderError`）、`OpenAiCompatible`（OpenAI 兼容 SSE 流式，环境变量 `LOOMMD_API_KEY` / `LOOMMD_BASE_URL` / `LOOMMD_MODEL`）、`EchoProvider`（假实现，`--mock-translator` 端到端验证用）、对照视图渲染 `render_view` 与导出；`loommd-app` 新增顶栏视图切换（预览 / 逐段对照 / 仅译文 / 仅原文）、翻译全文 / 中断、导出译文，「翻译此段」链接（`loommd://translate/<键>`）由 `on_link_click` 拦截；网络调用在 `background_executor` 里跑同步 provider，结果逐段回 UI 线程。真机实测（release + `--mock-translator`，截图核实）：① 翻译全文——16 段进度 1/16→16/16，完成提示「翻译完成 16/16 段」；② 中断——长文档 290 段运行中点击中断，提示「已中断，保留已译 29 段」且缓存落盘恰为 29 条；③ 缓存命中——全译后再点翻译全文提示「没有待译段落（已全部命中缓存）」，无重复请求；④ 失效粒度——改一段只失效该段（其余译文仍在），「翻译此段」只译该段（1/1）；⑤ 三种视图——仅译文把译文表格渲染为真表格、代码块原样保留；仅原文与原文一致；逐段对照在整表单元下表格结构完整、链接落在表格外；⑥ 导出——`<文档>.zh.md` 仅译文（代码块 / 列表 / 引用 / 脚注结构保留），原文文件大小与 mtime 未变。实测修复两处：进度把被取消的段也计入完成（提示比缓存多 1 段）；编辑后旧提示未失效、且编辑器的 observe 会因选区 / 焦点变化触发（内容未变也触发），导致修复后反而吞掉中断提示 → 改为仅在原文真的变化时重建并清提示。自验：门禁三连 + check-size + check-secrets 全绿；`loommd-translate` 19 项集成 + 4 项单元 + 1 项 doctest。**真实 provider 网络调用未验证（not run：需要 API key / 端点）**，SSE 解析与中断仅有单元级覆盖。视觉等级按 standards/10 记 L1（**待所有者目测**） |
-| Q-008 | 打磨：主题、配置、i18n、性能预算 | 配置/主题/i18n/`xtask bench` | light/dark 可切换；API key 存配置目录且不入库；`cargo xtask bench` 预算判定可跑 | 未开始 |
+| Q-008 | 打磨：主题、配置、i18n、性能预算 | 配置 / 主题 / i18n / `xtask bench` | light/dark 可切换；API key 存配置目录且不入库；`cargo xtask bench` 预算判定可跑 | 进行中（2026-12-04 开工；四切片依次落地并各自自测提交：①`loommd-config` 配置目录 + JSON 读写 + provider 改读配置（环境变量仍可覆盖）②主题：启动按配置应用、顶栏一键切换并写回 ③`loommd-i18n` 类型安全文案表（zh-CN / en-US），界面文案全部接入 ④`xtask bench` 纯逻辑预算判定。**不含 GUI 设置页**——见 §3 backlog「设置页」；语言通过配置文件切换） |
 
 状态取值：未开始 / 进行中 / ✅ 完成（日期）/ ⏳ 顺延（触发条件）/ 🚫 不做（理由，仅所有者明确否决时使用）。
 
@@ -48,6 +48,9 @@
 | 左右分栏对照视图 | 待办 | 逐段对照无法满足比对需求时 |
 | 逐段对照下表格译文以引用块呈现（格式退化为文本，表格原文完整） | 待办 | 所有者觉得表格译文难读时（改法：表格单元的译文不套引用块，直接渲染为表格） |
 | 翻译进度提示改用 Toast / 独立进度条 | 待办 | 状态栏一行提示不够醒目时（当前进度、失败数、完成 / 中断结论都在状态栏） |
+| GUI 设置页（provider / API key / 模型 / 语言） | 待办 | **Q-008 未做**（主题已有顶栏一键切换，其余走配置文件）。触发条件：所有者觉得手改 `config.json` 不便时；gpui-kit 已有 `setting` 模块（`Settings` / `SettingPage` / `SettingField::switch` / `input` / `dropdown`）可直接拼 |
+| 主题跟随系统外观（`ThemeMode::from(WindowAppearance)`） | 待办 | 所有者常在系统级切换明暗、需要应用自动跟随时（当前配置里只有 light / dark 两态） |
+| 译文目标语言可选（当前固定译为中文） | 待办 | 需要读非中文译文时（`TranslationRequest::to_chinese` 与缓存键均按中文目标设计，改动需同步缓存格式） |
 | macOS / Linux 验证与打包 | 待办 | 所有者拥有对应环境时（代码不写死平台） |
 | 许可证与开源方式 | 待办 | 对外发布前（LICENSE 现为"保留所有权利"占位） |
 | 应用内更新、系统托盘、原生菜单 | 待办 | MVP 阅读翻译主线验证后，评估 gpui-kit 生态现成能力的接入成本 |
@@ -61,6 +64,10 @@
 
 | 日期 | 决策 | 理由 | 难逆转? |
 |---|---|---|---|
+| 2026-12-04 | Q-008 配置目录与格式：Windows `%APPDATA%\LoomMD\config.json`（其他平台走 `XDG_CONFIG_HOME` / `~/.config`），JSON（`{"version":1,"theme":"light","language":"zh-CN","provider":{"base_url":…,"model":…,"api_key":…}}`）；`LOOMMD_API_KEY` / `LOOMMD_BASE_URL` / `LOOMMD_MODEL` 环境变量仍可覆盖 | 密钥必须存配置目录且不入库（A7）；JSON 复用已在树的 serde_json，不为配置再引 TOML；环境变量保留为覆盖项，兼容 Q-007 已有用法与 CI 场景 | 是 |
+| 2026-12-04 | Q-008 界面文案多语言**不引入 fluent-bundle / unic-langid**：`loommd-i18n` 用零依赖的类型安全文案表（`enum Text` + `tr(locale, text)`，zh-CN / en-US 两套） | 界面文案约 40 条、只有两种语言，fluent 的 ICU 数据与解析器属于"为小功能引入大依赖"（standards/02 §3）；枚举 key 让漏译在编译期暴露，不需要运行时回退链。**修订触发**：语言数超过 3 种、或需要复数 / 性别 / 变量插值的复杂文案时重开决策 | 是 |
+| 2026-12-04 | Q-008 `xtask bench` 判定**纯逻辑层**预算（10 万字文档的 parse / `split_units` / `plan` / `render_view` 耗时），UI 帧耗预算（滚动 ≤16.7ms、按键 ≤33ms）仍由 gpui-fps HUD 读数判定 | xtask 是 CLI，无法驱动窗口量帧耗；纯逻辑链路是"编辑 → 预览同步"的必要成本，可自动化回归。xtask 因此依赖 `loommd-md` / `loommd-translate`（仅纯逻辑 crate，不引入 UI） | 否 |
+| 2026-12-04 | Q-008 不做 GUI 设置页：主题走顶栏一键切换，provider / 语言通过配置文件设置 | roadmap Q-008 交付形态未列设置页，A7 验收只要求"light/dark 可切换 + 密钥存配置目录"；设置页涉及密钥输入、校验与落盘反馈，属独立 UI 工作量。**已记 backlog**，触发条件：所有者觉得手改配置不便时 | 否 |
 | 2026-12-04 | Q-007 翻译单元粒度修正：**整张表格是一个单元**（取代 Q-004 的"表格单元格"） | 按单元格切分时，对照视图会在单元格之间插入「翻译此段」链接，Markdown 表格结构被破坏（表格退化为段落）。整表送译后译文保留管道符与对齐行，才能拼回合法表格。代价：改一个单元格整表重译（token 换结构正确） | 是 |
 | 2026-12-04 | Q-007 provider 配置暂用环境变量（`LOOMMD_API_KEY` / `LOOMMD_BASE_URL` / `LOOMMD_MODEL`），未做配置目录与设置界面 | 先打通翻译闭环；配置目录、密钥存储与设置界面归 Q-008 | 否 |
 | 2026-12-04 | Q-007 派生文件与原文同目录：译文缓存 `<文档>.zh.cache.json`、导出译文 `<文档>.zh.md`；原文永不写入 | 缓存与译文都是"按文档路径"派生的，删文档时一并可见；原文是唯一真源 | 是 |

@@ -1,14 +1,44 @@
 # loommd-config
 
-配置与状态文件：provider / API key / 模型 / 主题等持久化。Q-008 交付（当前为 Q-001 空壳）。
+配置与状态文件：配置目录定位、JSON 读写。Q-008 交付。
 
 ## 用途
 
-- 读写配置目录下的配置文件；API key 只存配置目录，**绝不入库**（方案 §2、验收 A7）。
+- **配置目录**（`config_dir` / `default_path`）：Windows 为 `%APPDATA%\LoomMD\config.json`，
+  其余平台为 `$XDG_CONFIG_HOME/loommd/config.json` 或 `~/.config/loommd/config.json`。
+  密钥存这里，**不入库**（`scripts/check-secrets` 收尾必跑）。
+- **配置内容**（`Config`）：`theme`（`light` / `dark`）、`language`（`zh-CN` / `en-US`）、
+  `provider`（`base_url` / `model` / `api_key`）。字段全部带默认值，配置文件缺字段按默认值补齐。
+- **读写**（`Config::load` / `save`）：文件不存在视为默认配置（首次运行）；读到其他格式版本即拒绝；
+  `save` 会创建缺失的父目录，并始终写出当前格式版本。
+
+```json
+{
+  "version": 1,
+  "theme": "light",
+  "language": "zh-CN",
+  "provider": {
+    "base_url": "https://api.openai.com/v1",
+    "model": "gpt-4o-mini",
+    "api_key": "…"
+  }
+}
+```
 
 ## 安装 / 用法
 
 workspace 内依赖：`loommd-config = { workspace = true }`；单独构建 `cargo build -p loommd-config`。
+
+```rust
+use loommd_config::{Config, default_path};
+
+let path = default_path().expect("配置目录可用");
+let config = Config::load(&path).unwrap_or_default();
+println!("主题 {:?}，语言 {:?}", config.theme, config.language);
+```
+
+环境变量 `LOOMMD_API_KEY` / `LOOMMD_BASE_URL` / `LOOMMD_MODEL` 优先级高于配置文件
+（合并逻辑在 `loommd-translate::OpenAiCompatible::from_sources`）。
 
 ## 测试
 
@@ -18,4 +48,4 @@ cargo test -p loommd-config
 
 ## 依赖边界
 
-零 UI、零网络。serde / serde_json 随 Q-004 按 standards/02 附录 A 准入后再加。
+零 UI、零网络；只依赖 serde / serde_json。gpui-kit 接触面不进入本 crate（standards/01 §2）。

@@ -39,12 +39,28 @@ impl OpenAiCompatible {
     }
 
     /// 从环境变量读取配置；缺任何一项都返回 [`ProviderError::NotConfigured`]。
-    ///
-    /// Q-007 的临时入口——配置文件与设置页随 Q-008 落地。
     pub fn from_env() -> Result<Self, ProviderError> {
-        let api_key = std::env::var(ENV_API_KEY).unwrap_or_default();
-        let base_url = std::env::var(ENV_BASE_URL).unwrap_or_default();
-        let model = std::env::var(ENV_MODEL).unwrap_or_default();
+        Self::from_sources(None, None, None)
+    }
+
+    /// 环境变量优先，缺失项回落到配置文件给出的值；仍缺则 [`ProviderError::NotConfigured`]。
+    ///
+    /// 配置文件由 `loommd-config` 读写（Q-008）；环境变量保留为覆盖项。
+    pub fn from_sources(
+        base_url: Option<&str>,
+        api_key: Option<&str>,
+        model: Option<&str>,
+    ) -> Result<Self, ProviderError> {
+        let pick = |env: &str, fallback: Option<&str>| -> String {
+            std::env::var(env)
+                .ok()
+                .filter(|value| !value.is_empty())
+                .or_else(|| fallback.map(str::to_owned))
+                .unwrap_or_default()
+        };
+        let api_key = pick(ENV_API_KEY, api_key);
+        let base_url = pick(ENV_BASE_URL, base_url);
+        let model = pick(ENV_MODEL, model);
         let missing: Vec<&str> = [
             (ENV_API_KEY, api_key.is_empty()),
             (ENV_BASE_URL, base_url.is_empty()),
@@ -55,7 +71,7 @@ impl OpenAiCompatible {
         .collect();
         if !missing.is_empty() {
             return Err(ProviderError::NotConfigured(format!(
-                "缺少环境变量 {}",
+                "缺少 {}（环境变量或配置文件）",
                 missing.join(" / ")
             )));
         }

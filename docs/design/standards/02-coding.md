@@ -61,8 +61,12 @@
 
 | 依赖 | 用途 | 何时引入 |
 |---|---|---|
-| fluent-bundle / unic-langid | 界面文案多语言 | Q-008 |
 | 东南亚文字分词（icu_segmenter，可选） | 泰/老挝/高棉/缅甸按词折行 | 视需求（排版归 gpui-kit 后大概率不再需要） |
+
+> **已否决（2026-12-04，Q-008）**：fluent-bundle / unic-langid（界面文案多语言）——
+> 界面文案约 40 条、只有 zh-CN / en-US 两种语言，fluent 的 ICU 数据与解析器属"为小功能引入大依赖"；
+> `loommd-i18n` 改用零依赖的类型安全文案表（枚举 key，漏译编译期暴露）。
+> 修订触发：语言数超过 3 种、或需要复数 / 性别 / 变量插值时重开决策（roadmap §4 决策日志）。
 
 > 选型约束：HTTP 客户端只允许一个（reqwest 与 ureq 不同时引入）；异步运行时**不引入 tokio**——
 > gpui-kit / GPUI 自带异步任务模型（`cx.spawn` + `BackgroundExecutor`），网络请求在后台任务或线程里跑、

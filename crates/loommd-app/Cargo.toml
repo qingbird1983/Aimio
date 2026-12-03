@@ -10,6 +10,8 @@ publish.workspace = true
 # Q-007：翻译单元与对照视图的输入（块切分、缓存、provider、对照渲染）。
 loommd-md = { workspace = true }
 loommd-translate = { workspace = true }
+# Q-008：配置目录与 provider / 主题 / 语言配置。
+loommd-config = { workspace = true }
 # Q-005：预览视图用 gpui-kit 的 `TextView` 渲染 Markdown——lib 真正使用后从
 # [dev-dependencies] 挪回本段（cargo 1.88+ 对未被 lib 使用的依赖发警告，见 P-001 坑 4）。
 gpui-kit.workspace = true
