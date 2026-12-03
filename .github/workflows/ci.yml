@@ -1,0 +1,43 @@
+# CI —— T1 精简门禁（tier2 升级时替换为全门禁版，见模板 tier2/ci.yml）
+# 初始化时把「按语言替换」的步骤换成项目实际命令（与 docs/design/standards/02 §1 表格保持一致）。
+# T1 三连：格式化检查 / 测试 / check-size（体量哨兵）；lint/typecheck 随项目工具链补齐。
+#
+# 触发策略（初始化时二选一）：
+#   公共仓库（行动免费）→ 保持默认：push + pull_request 触发。
+#   私有仓库（分钟数计费）→ 建议仅 tag / 手动触发，本地小步 commit、按里程碑攒批 push：
+#     on:
+#       push:
+#         tags: ['v*']
+#       workflow_dispatch:
+#
+# 注意：Q-001（cargo workspace 骨架）完成前，仓库尚无 Cargo.toml，
+#       下面四条 cargo 命令必然失败——这是预期状态，不是配置错误。
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: windows-latest # 首轮 Windows 优先（roadmap §4 决策）；后续可加 macOS / Linux matrix
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 工具链（Rust stable + rustfmt/clippy）
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      # ── T1 三连 + Rust 工具链补齐 ─────────────────────────────
+      - name: fmt（格式化检查）
+        run: cargo fmt --all --check
+      - name: clippy（Lint，error 级门禁）
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: test
+        run: cargo test --workspace --locked
+      - name: check-size（体量哨兵）
+        run: bash scripts/check-size

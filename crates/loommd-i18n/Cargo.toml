@@ -1,0 +1,9 @@
+[package]
+name = "loommd-i18n"
+description = "界面文案多语言"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]

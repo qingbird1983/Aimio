@@ -1,0 +1,10 @@
+[package]
+name = "loommd-translate"
+description = "翻译域纯逻辑：块切分与哈希键、块映射、provider 抽象、译文缓存"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# 依赖 `loommd-md`（块切分的输入）随 Q-004 落地时挂入。

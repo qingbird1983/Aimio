@@ -1,0 +1,66 @@
+# 规范 02：代码规范（T1 精简版；T2 升级时替换为全文版）
+
+- 状态：定稿（§1 工具链表格初始化时填写；修订走 roadmap 决策日志或升级后 ADR）
+- 日期：2026-12-04
+- 何时读：写码、引依赖、配工具链前
+
+## 1. 工具链与硬门槛（初始化时回填；语言栈建议见模板 stacks/ 预设）
+
+> 原则：**每个坑位必须有自动化工序**；能机械化的纪律优先机械化，条文只管机器管不了的事。
+
+| 坑位 | 工具 | 命令 | CI 强度 |
+|---|---|---|---|
+| 格式化 | rustfmt | `cargo fmt --all --check` | check 挂门禁 |
+| Lint | clippy | `cargo clippy --workspace --all-targets -- -D warnings` | error 级挂门禁 |
+| 类型检查 | rustc（经 cargo） | `cargo check --workspace --all-targets` | 挂门禁 |
+| 测试 | cargo test | `cargo test --workspace --locked` | 挂门禁 |
+
+- 锁文件一律提交入库（`Cargo.lock`）；本项目语言：Rust（edition 2024）；运行时/编译器版本：跟随 gpui-kit 的
+  MSRV（2026-12 要求 Rust 1.100+，随其升级同步修订），`rust-toolchain.toml` 固定 stable 工具链入库。
+
+## 2. 注释与可读性
+
+- 注释写"为什么/约束"，不复述代码；**注释语言不设任何约束**。
+- 临时方案必须带 `TODO(说明+日期)`，禁止无主 TODO。
+- 源码与测试分目录（布局见 standards/01 §2）；monorepo 每包自带 README 说明书。
+
+## 3. 依赖准入
+
+- 少而稳：优先官方/主流维护包，同等功能不引入第二个；"为小功能引入大依赖"视为超标。
+- 新依赖**先登记**（本篇附录 A）后引入；禁止未审计的 git 直引依赖。
+- **许可证红线**：本项目全部自研，不复制 GPL 代码（决策见 roadmap §4）；引入依赖前核对许可证，
+  GPL/AGPL 类依赖需先写决策记录。
+
+## 4. 写码纪律（ponytail，vendored 技能）
+
+- 写任何代码前参照 `.agents/skills/ponytail/SKILL.md`（MIT，语言无关）：**最小完整改动**——
+  只写任务必需的代码，优先复用既有结构与依赖，不造没人要的抽象；修 bug 先 grep 全部调用方、在共享代码处修根因一次。
+- 但**绝不削减**：信任边界校验、防数据丢失的错误处理、安全、可访问性、用户明确要求的内容。
+- 新增非平凡逻辑必须附带一个小测试或断言式自检。
+- 本规范是硬门槛（必须过），ponytail 是工作纪律（怎么想）；冲突时以本规范为准。
+
+## 附录 A：依赖准入表
+
+> 2026-12-04 框架重选型（cpui → gpui-kit）后整表重写。原 cpui / cpui-icons / pulldown-cmark / ropey /
+> unicode-segmentation / unicode-width 六项作废——rope、文本测量、折行由 gpui-kit 内部实现承接；
+> Markdown 解析库随 Q-003 选型后另行准入（候选：与 gpui-kit 渲染同源的 `markdown` crate 或 pulldown-cmark）。
+
+已准入：
+
+| 依赖 | 版本线 | 用途 | 为何必须 | 备注 |
+|---|---|---|---|---|
+| gpui-kit | ^0.12 | UI 组件库（组件/主题/编辑器/Markdown 渲染/虚拟列表/分割布局） | 项目指定技术栈 | Apache-2.0；内置 Lucide 图标（`assets` feature）；上游 GPUI 快照由 gpui-kit 精确锁版（CI 强制校验），应用侧只跟随 gpui-kit 版本线；**0.x minor 可能破坏 API** |
+
+计划引入（**开工前必须补齐本表的版本线与许可证**，再写入 `Cargo.toml`）：
+
+| 依赖 | 用途 | 何时引入 |
+|---|---|---|
+| Markdown 解析库（`markdown` 或 pulldown-cmark，二选一，Q-003 定） | `loommd-md`：AST + 原文偏移对照 | Q-003 |
+| serde / serde_json | 配置与译文缓存的序列化 | Q-004 |
+| HTTP 客户端（reqwest 或 ureq，二选一，Q-002 定） | 翻译 provider 调用（LLM SSE 流式） | Q-007 |
+| fluent-bundle / unic-langid | 界面文案多语言 | Q-008 |
+| 东南亚文字分词（icu_segmenter，可选） | 泰/老挝/高棉/缅甸按词折行 | 视需求（排版归 gpui-kit 后大概率不再需要） |
+
+> 选型约束：HTTP 客户端只允许一个（reqwest 与 ureq 不同时引入）；异步运行时**不引入 tokio**——
+> gpui-kit / GPUI 自带异步任务模型（`cx.spawn` + `BackgroundExecutor`），网络请求在后台任务或线程里跑、
+> 结果经 GPUI 事件回传；gpui-kit 依赖树已含 reqwest client（GPUI http 钩子用），选 reqwest 不新增同类栈。

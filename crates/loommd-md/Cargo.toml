@@ -1,0 +1,10 @@
+[package]
+name = "loommd-md"
+description = "Markdown → AST（块 / 行内 / 样式段）+ 原文偏移对照"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# 解析库随 Q-003 选型后按 standards/02 附录 A 准入再加。

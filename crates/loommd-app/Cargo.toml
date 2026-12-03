@@ -1,0 +1,11 @@
+[package]
+name = "loommd-app"
+description = "窗口与 gpui-kit 组件组装：编辑器 / 预览 / 对照视图 / 翻译界面"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# 架构边界（standards/01 §2）：组合 loommd-md / loommd-translate / loommd-config / loommd-i18n + gpui-kit。
+# 依赖随 Q-005 ~ Q-007 真正使用时挂入（空壳不挂未使用依赖）；gpui-kit 版本线登记在根 Cargo.toml。

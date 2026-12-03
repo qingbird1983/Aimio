@@ -1,0 +1,3 @@
+# `cargo xtask <cmd>` 直通到 xtask crate（standards/01 §2 开发自动化入口）
+[alias]
+xtask = "run -p xtask --"

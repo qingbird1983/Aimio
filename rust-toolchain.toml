@@ -1,0 +1,4 @@
+# 固定 stable 工具链入库（standards/02 §1）；MSRV 要求见根 Cargo.toml 的 rust-version。
+# CI 的 components（rustfmt/clippy）由 dtolnay/rust-toolchain@stable 步骤安装。
+[toolchain]
+channel = "stable"
