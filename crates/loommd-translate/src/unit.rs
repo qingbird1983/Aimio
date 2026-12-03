@@ -11,7 +11,8 @@ use crate::key::content_key;
 pub enum UnitKind {
     Paragraph,
     Heading,
-    TableCell,
+    /// 整张表格：按单元格切分会让对照视图与导出无法拼回合法表格（管道符与对齐行会断）。
+    Table,
     /// 原样保留、不送译（代码块 / 数学 / HTML / 分隔线 / 链接定义）。
     Verbatim,
 }
@@ -75,14 +76,12 @@ fn collect(node: &Node, doc: &Document, out: &mut Vec<TranslationUnit>) {
     let kind = match node.kind() {
         NodeKind::Paragraph => Some(UnitKind::Paragraph),
         NodeKind::Heading { .. } => Some(UnitKind::Heading),
-        NodeKind::TableCell => Some(UnitKind::TableCell),
+        NodeKind::Table { .. } => Some(UnitKind::Table),
         // 容器：递归到叶子块。
         NodeKind::Root
         | NodeKind::Blockquote
         | NodeKind::List { .. }
         | NodeKind::ListItem { .. }
-        | NodeKind::Table { .. }
-        | NodeKind::TableRow
         | NodeKind::FootnoteDefinition { .. } => {
             for child in node.children() {
                 collect(child, doc, out);
@@ -96,7 +95,7 @@ fn collect(node: &Node, doc: &Document, out: &mut Vec<TranslationUnit>) {
         | NodeKind::ThematicBreak
         | NodeKind::Definition { .. }
         | NodeKind::Other => Some(UnitKind::Verbatim),
-        // 行内节点只会出现在叶子块内部，不单独成单元。
+        // 行内节点与表格内部节点（行 / 单元格）不单独成单元：表格整体是一个单元。
         _ => None,
     };
     if let Some(kind) = kind {

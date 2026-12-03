@@ -1,15 +1,16 @@
-//! 主窗口（Q-005 预览 + Q-006 编辑器）：打开文档 → 左栏源码编辑、右栏预览。
+//! 主窗口（Q-005 预览 + Q-006 编辑器 + Q-007 翻译与对照视图）。
 //!
-//! 视觉走 gpui-kit 主题 token（standards/10 §2）；状态按 §4 覆盖正常态、空态（未打开文档）
-//! 与错误态（读取失败）；加载是同步读文件，无加载态。
+//! 视觉走 gpui-kit 主题 token（standards/10 §2）；状态按 §4 覆盖正常态、空态（未打开文档）、
+//! 错误态（读取失败）与"未配置 provider"（翻译入口禁用并引导）；加载是同步读文件，无加载态。
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_fps::fps_monitor;
 use gpui_kit::assets::Assets;
 use gpui_kit::component::{
-    ActiveTheme as _, Sizable as _,
+    ActiveTheme as _, Disableable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     highlighter::Language,
@@ -26,6 +27,10 @@ use gpui_kit::gpui::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AppContext as _, gpui};
+use loommd_translate::{
+    CancelToken, EchoProvider, OpenAiCompatible, TRANSLATE_LINK_PREFIX, TranslationCache,
+    TranslationProvider, TranslationUnit, ViewMode,
+};
 
 /// 主窗口初始尺寸。
 const WINDOW_WIDTH: f32 = 1400.;
@@ -37,7 +42,39 @@ const FRAME_BUDGET: Duration = Duration::from_micros(16_700);
 /// 预览同步的防抖窗口：停止输入这么久之后才把整篇文档重新解析进预览。
 ///
 /// 不防抖时每次按键都全量重解析——10 万字文档实测单帧 37ms、P95 91ms，超出 A4 的 33ms 预算。
-const PREVIEW_SYNC_DELAY: Duration = Duration::from_millis(200);
+pub(crate) const PREVIEW_SYNC_DELAY: Duration = Duration::from_millis(200);
+
+/// 命令行参数。
+struct Args {
+    path: Option<PathBuf>,
+    /// 用假 provider 演示翻译闭环（无 API key 时端到端验证用）。
+    mock_translator: bool,
+}
+
+fn parse_args() -> Args {
+    let mut path = None;
+    let mut mock_translator = false;
+    for arg in std::env::args_os().skip(1) {
+        if arg == "--mock-translator" {
+            mock_translator = true;
+        } else if path.is_none() {
+            path = Some(PathBuf::from(arg));
+        }
+    }
+    Args {
+        path,
+        mock_translator,
+    }
+}
+
+/// 右侧栏显示什么。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RightPane {
+    /// 原文预览。
+    Preview,
+    /// 译文视图（逐段对照 / 仅译文 / 仅原文）。
+    View(ViewMode),
+}
 
 /// 载入的文档。
 enum Document {
@@ -46,9 +83,10 @@ enum Document {
     None,
 }
 
-/// 启动主窗口；命令行第一个参数作为要打开的文档路径。
+/// 启动主窗口；命令行第一个非开关参数作为要打开的文档路径。
 pub fn run() {
-    let path = std::env::args_os().nth(1).map(PathBuf::from);
+    let args = parse_args();
+    let provider = build_provider(args.mock_translator);
     gpui_kit::application().with_assets(Assets).run(move |cx| {
         gpui_kit::init(cx);
         cx.activate(true);
@@ -58,11 +96,23 @@ pub fn run() {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             ..WindowOptions::default()
         };
+        let path = args.path.clone();
         gpui_kit::open_window(options, cx, |window, cx| {
-            cx.new(|cx| App::new(path.clone(), window, cx))
+            cx.new(|cx| App::new(path.clone(), provider.clone(), window, cx))
         })
         .expect("loommd: failed to open window");
     });
+}
+
+fn build_provider(mock: bool) -> Option<Arc<dyn TranslationProvider>> {
+    if mock {
+        return Some(Arc::new(EchoProvider::with_delay(Duration::from_millis(
+            120,
+        ))));
+    }
+    OpenAiCompatible::from_env()
+        .ok()
+        .map(|provider| Arc::new(provider) as Arc<dyn TranslationProvider>)
 }
 
 fn load(path: Option<&Path>) -> Document {
@@ -87,26 +137,44 @@ fn window_title(document: &Document) -> String {
     }
 }
 
-struct App {
-    editor_state: Entity<EditorState>,
-    text_view: Entity<TextViewState>,
+pub(crate) struct App {
+    pub(crate) editor_state: Entity<EditorState>,
+    pub(crate) preview_state: Entity<TextViewState>,
+    pub(crate) view_state: Entity<TextViewState>,
     document: Document,
-    chars: usize,
+    pub(crate) document_path: Option<PathBuf>,
+    /// 当前原文（编辑器内容）。
+    pub(crate) source: String,
+    pub(crate) units: Vec<TranslationUnit>,
+    pub(crate) cache: TranslationCache,
+    pub(crate) cache_file: Option<PathBuf>,
+    pub(crate) provider: Option<Arc<dyn TranslationProvider>>,
+    pub(crate) cancel: CancelToken,
+    pub(crate) running: bool,
+    pub(crate) progress: Option<(usize, usize)>,
+    pub(crate) failures: Vec<(String, String)>,
+    pub(crate) message: Option<String>,
+    pub(crate) pane: RightPane,
     show_fps: bool,
     /// 尚未同步进预览的最新编辑器内容。
-    pending_text: Option<SharedString>,
+    pub(crate) pending_text: Option<SharedString>,
     /// 待触发的防抖同步任务；被新输入顶掉时 drop 即取消。
-    sync_task: Option<Task<()>>,
+    pub(crate) sync_task: Option<Task<()>>,
 }
 
 impl App {
-    fn new(path: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(
+        path: Option<PathBuf>,
+        provider: Option<Arc<dyn TranslationProvider>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let document = load(path.as_deref());
         let text = match &document {
             Document::Loaded { text, .. } => text.as_str(),
             Document::Failed { .. } | Document::None => "",
         };
-        let chars = text.chars().count();
+        let source = text.to_owned();
 
         let editor_state = cx.new(|cx| {
             EditorState::new(window, cx)
@@ -115,9 +183,20 @@ impl App {
                 .placeholder("在此输入 Markdown…")
                 .default_value(text)
         });
-        let text_view = cx.new(|cx| TextViewState::markdown(text, cx));
+        let preview_state = cx.new(|cx| TextViewState::markdown(text, cx));
+        let view_state = cx.new(|cx| TextViewState::markdown("", cx));
 
-        // 编辑器内容变化 → 防抖后同步预览：打字期间不重解析整篇文档（见 PREVIEW_SYNC_DELAY）。
+        let (units, cache, cache_file) = match &path {
+            Some(document_path) => {
+                let units = crate::translate::parse_units(&source);
+                let cache_file = loommd_translate::cache_path(document_path);
+                let cache = TranslationCache::load(&cache_file).unwrap_or_default();
+                (units, cache, Some(cache_file))
+            }
+            None => (Vec::new(), TranslationCache::new(), None),
+        };
+
+        // 编辑器内容变化 → 防抖后同步预览与对照视图（见 PREVIEW_SYNC_DELAY）。
         cx.observe(&editor_state, |this: &mut Self, editor, cx| {
             this.pending_text = Some(editor.read(cx).value());
             this.sync_task = None;
@@ -125,10 +204,7 @@ impl App {
                 cx.background_executor().timer(PREVIEW_SYNC_DELAY).await;
                 this.update(cx, |this, cx| {
                     if let Some(text) = this.pending_text.take() {
-                        this.chars = text.chars().count();
-                        this.text_view
-                            .update(cx, |state, cx| state.set_text(&text, cx));
-                        cx.notify();
+                        this.apply_source(text.to_string(), cx);
                     }
                 })
                 .ok();
@@ -143,15 +219,29 @@ impl App {
         });
         window.set_window_title(&window_title(&document));
 
-        Self {
+        let mut app = Self {
             editor_state,
-            text_view,
+            preview_state,
+            view_state,
             document,
-            chars,
+            document_path: path,
+            source,
+            units,
+            cache,
+            cache_file,
+            provider,
+            cancel: CancelToken::new(),
+            running: false,
+            progress: None,
+            failures: Vec::new(),
+            message: None,
+            pane: RightPane::Preview,
             show_fps: false,
             pending_text: None,
             sync_task: None,
-        }
+        };
+        app.refresh_view(cx);
+        app
     }
 
     fn document_name(&self) -> &str {
@@ -161,11 +251,32 @@ impl App {
         }
     }
 
-    fn status_hint(&self) -> &'static str {
+    fn status_hint(&self) -> String {
+        let mut parts = vec![format!("{} 字符", self.source.chars().count())];
         match &self.document {
-            Document::Loaded { .. } => "左栏编辑 · 右栏预览 · 拖动中缝调整宽度",
-            Document::Failed { .. } | Document::None => "",
+            Document::Loaded { .. } => parts.push("左栏编辑 · 右栏预览 / 译文".to_owned()),
+            Document::Failed { .. } | Document::None => {}
         }
+        if let Some((done, total)) = self.progress {
+            parts.push(format!("翻译 {done}/{total}"));
+        }
+        if !self.failures.is_empty() {
+            parts.push(format!(
+                "{} 段失败：{}",
+                self.failures.len(),
+                self.failures[0].1
+            ));
+        }
+        if let Some(message) = &self.message {
+            parts.push(message.clone());
+        }
+        if self.provider.is_none() {
+            parts.push(
+                "未配置 provider：设置 LOOMMD_API_KEY / LOOMMD_BASE_URL / LOOMMD_MODEL，或用 --mock-translator 演示"
+                    .to_owned(),
+            );
+        }
+        parts.join(" · ")
     }
 
     fn render_title_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -190,6 +301,16 @@ impl App {
                     .child(self.document_name().to_owned()),
             )
             .child(gpui::div().flex_1())
+            .child(self.render_pane_switch(cx))
+            .child(self.render_translate_button(cx))
+            .child(
+                Button::new("export")
+                    .outline()
+                    .small()
+                    .label("导出译文")
+                    .disabled(!matches!(self.document, Document::Loaded { .. }))
+                    .on_click(cx.listener(|this, _, _, cx| this.export(cx))),
+            )
             .child(
                 Button::new("toggle-fps")
                     .ghost()
@@ -206,6 +327,49 @@ impl App {
             )
     }
 
+    fn render_pane_switch(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let options = [
+            ("预览", RightPane::Preview),
+            ("逐段对照", RightPane::View(ViewMode::Both)),
+            ("仅译文", RightPane::View(ViewMode::TranslationOnly)),
+            ("仅原文", RightPane::View(ViewMode::SourceOnly)),
+        ];
+        h_flex().gap_1().children(options.map(|(label, pane)| {
+            let selected = self.pane == pane;
+            Button::new(format!("pane-{label}"))
+                .small()
+                .label(label)
+                .ghost()
+                .when(selected, |button| button.outline())
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.pane = pane;
+                    this.refresh_view(cx);
+                }))
+        }))
+    }
+
+    fn render_translate_button(&self, cx: &mut Context<Self>) -> AnyElement {
+        if self.running {
+            return Button::new("cancel-translate")
+                .danger()
+                .small()
+                .label("中断翻译")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.cancel.cancel();
+                    this.message = Some("正在中断…".to_owned());
+                    cx.notify();
+                }))
+                .into_any_element();
+        }
+        Button::new("translate-all")
+            .primary()
+            .small()
+            .label("翻译全文")
+            .disabled(self.provider.is_none() || !matches!(self.document, Document::Loaded { .. }))
+            .on_click(cx.listener(|this, _, _, cx| this.start_translation(None, cx)))
+            .into_any_element()
+    }
+
     fn render_editor(&self, cx: &mut Context<Self>) -> impl IntoElement {
         gpui::div()
             .id("loommd-editor")
@@ -218,6 +382,34 @@ impl App {
                     .p_0()
                     .border_0(),
             )
+    }
+
+    fn render_right_pane(&self, cx: &mut Context<Self>) -> AnyElement {
+        match self.pane {
+            RightPane::Preview => TextView::new(&self.preview_state)
+                .scrollable(true)
+                .selectable(true)
+                .px_5()
+                .h(relative(1.))
+                .into_any_element(),
+            RightPane::View(_) => {
+                let weak = cx.weak_entity();
+                TextView::new(&self.view_state)
+                    .scrollable(true)
+                    .selectable(true)
+                    .px_5()
+                    .h(relative(1.))
+                    .on_link_click(move |url, _event, _window, cx| {
+                        // 「翻译此段」入口：只拦截本应用自己的链接，其余交给系统处理。
+                        if let Some(key) = url.strip_prefix(TRANSLATE_LINK_PREFIX) {
+                            let key = key.to_owned();
+                            weak.update(cx, |this, cx| this.start_translation(Some(key), cx))
+                                .ok();
+                        }
+                    })
+                    .into_any_element()
+            }
+        }
     }
 
     fn render_body(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -235,15 +427,7 @@ impl App {
                                 .size_range(px(320.)..px(1000.))
                                 .child(self.render_editor(cx)),
                         )
-                        .child(
-                            resizable_panel().child(
-                                TextView::new(&self.text_view)
-                                    .scrollable(true)
-                                    .selectable(true)
-                                    .px_5()
-                                    .h(relative(1.)),
-                            ),
-                        ),
+                        .child(resizable_panel().child(self.render_right_pane(cx))),
                 )
                 .into_any_element(),
             Document::Failed { name, error } => {
@@ -302,14 +486,7 @@ impl Render for App {
                     .size_full()
                     .child(self.render_title_bar(cx))
                     .child(self.render_body(cx))
-                    .child(
-                        StatusBar::new().left(
-                            h_flex()
-                                .gap_2()
-                                .child(format!("{} 字符", self.chars))
-                                .child(self.status_hint()),
-                        ),
-                    ),
+                    .child(StatusBar::new().left(h_flex().gap_2().child(self.status_hint()))),
             )
             // HUD 锚在右下：默认的右上会盖住顶栏的开关按钮。
             .when(self.show_fps, |this| {

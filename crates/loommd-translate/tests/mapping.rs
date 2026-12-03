@@ -54,23 +54,22 @@ fn splits_into_leaf_blocks_in_source_order() {
             UnitKind::Paragraph, // 列表项一
             UnitKind::Paragraph, // 列表项二
             UnitKind::Paragraph, // 引用里的段落
-            UnitKind::TableCell,
-            UnitKind::TableCell,
-            UnitKind::TableCell,
-            UnitKind::TableCell,
-            UnitKind::Verbatim, // 围栏代码块
-            UnitKind::Verbatim, // 分隔线
-            UnitKind::Verbatim, // 链接定义
+            UnitKind::Table,     // 整张表格是一个单元
+            UnitKind::Verbatim,  // 围栏代码块
+            UnitKind::Verbatim,  // 分隔线
+            UnitKind::Verbatim,  // 链接定义
         ]
     );
     assert_eq!(units[0].source(), "# 标题");
     assert_eq!(units[1].source(), "正文段落，含 **粗体**。");
     assert_eq!(units[2].source(), "列表项一");
     assert_eq!(units[4].source(), "引用里的段落。");
-    // 单元格范围含前导管道与内容；行末单元格还含尾部管道（见 P-002 坑 3）。
-    assert_eq!(units[5].source(), "| 列一 ");
-    assert_eq!(units[8].source(), "| 内容 |");
-    assert_eq!(units[9].source(), "```rust\nfn main() {}\n```");
+    // 表格整块进单元：管道符与对齐行完整保留，译文才能拼回合法表格。
+    assert_eq!(
+        units[5].source(),
+        "| 列一 | 列二 |\n| --- | --- |\n| 单元格 | 内容 |"
+    );
+    assert_eq!(units[6].source(), "```rust\nfn main() {}\n```");
 }
 
 #[test]
@@ -81,9 +80,7 @@ fn translatable_flag_matches_kind() {
     let translatable: Vec<bool> = units.iter().map(|unit| unit.is_translatable()).collect();
     assert_eq!(
         translatable,
-        vec![
-            true, true, true, true, true, true, true, true, true, false, false, false
-        ]
+        vec![true, true, true, true, true, true, false, false, false]
     );
 }
 
@@ -119,7 +116,7 @@ fn empty_cache_marks_every_translatable_unit_missing() {
     let units = split_units(&doc);
 
     let first = plan(&units, &TranslationCache::new());
-    assert_eq!(first.missing, (0..9).collect::<Vec<_>>());
+    assert_eq!(first.missing, (0..6).collect::<Vec<_>>());
     assert!(first.hits.is_empty());
 }
 
@@ -133,7 +130,7 @@ fn cached_units_become_hits() {
 
     let plan = plan(&units, &cache);
     assert_eq!(plan.hits, vec![0, 1]);
-    assert_eq!(plan.missing, (2..9).collect::<Vec<_>>());
+    assert_eq!(plan.missing, (2..6).collect::<Vec<_>>());
     assert_eq!(cache.get(units[0].key()), Some("标题的译文"));
 }
 
@@ -154,7 +151,7 @@ fn editing_one_block_invalidates_only_that_block() {
 
     assert_eq!(plan.missing, vec![1]);
     assert_eq!(edited_units[1].source(), "改过的段落，含 **粗体**。");
-    assert_eq!(plan.hits, vec![0, 2, 3, 4, 5, 6, 7, 8]);
+    assert_eq!(plan.hits, vec![0, 2, 3, 4, 5]);
 }
 
 #[test]

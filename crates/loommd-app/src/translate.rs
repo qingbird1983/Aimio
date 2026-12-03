@@ -1,0 +1,183 @@
+//! 翻译控制：单元重建、对照视图刷新、后台翻译任务与导出。
+
+use gpui_kit::gpui::Context;
+use loommd_md::Document;
+use loommd_translate::{
+    CancelToken, ProviderError, TranslationRequest, TranslationUnit, ViewMode, export_path,
+    export_translation, plan, render_view, split_units,
+};
+
+use crate::app::{App, RightPane};
+
+/// 解析原文并切成翻译单元；解析失败时退回空列表（界面仍显示原文）。
+pub(crate) fn parse_units(source: &str) -> Vec<TranslationUnit> {
+    Document::parse(source)
+        .map(|doc| split_units(&doc))
+        .unwrap_or_default()
+}
+
+impl App {
+    /// 编辑器内容稳定后调用：更新原文、重建单元、同步预览与译文视图。
+    pub(crate) fn apply_source(&mut self, source: String, cx: &mut Context<Self>) {
+        // 编辑器的 observe 也会因选区、焦点变化触发；内容没变就什么都不做，
+        // 否则会顺手清掉刚设置的翻译提示。
+        if source == self.source {
+            return;
+        }
+        self.source = source;
+        self.units = parse_units(&self.source);
+        // 原文变了，上一轮的翻译结论（"已全部命中缓存"等）不再成立。
+        self.message = None;
+        self.preview_state
+            .update(cx, |state, cx| state.set_text(&self.source, cx));
+        self.refresh_view(cx);
+    }
+
+    /// 按当前视图模式重建右侧译文视图的文本。
+    pub(crate) fn refresh_view(&mut self, cx: &mut Context<Self>) {
+        let mode = match self.pane {
+            RightPane::View(mode) => mode,
+            RightPane::Preview => ViewMode::Both,
+        };
+        let text = render_view(&self.source, &self.units, &self.cache, mode);
+        self.view_state
+            .update(cx, |state, cx| state.set_text(&text, cx));
+        cx.notify();
+    }
+
+    /// 开始翻译：`only_key` 为 `Some` 时只译该段（「翻译此段」入口），否则译全部待译段落。
+    ///
+    /// 网络调用在后台执行器里跑（同步 provider），结果逐段回到 UI 线程写缓存并刷新视图。
+    pub(crate) fn start_translation(&mut self, only_key: Option<String>, cx: &mut Context<Self>) {
+        if self.running {
+            return;
+        }
+        let Some(provider) = self.provider.clone() else {
+            return;
+        };
+
+        let targets: Vec<TranslationUnit> = match &only_key {
+            Some(key) => self
+                .units
+                .iter()
+                .filter(|unit| unit.is_translatable() && unit.key() == key)
+                .cloned()
+                .collect(),
+            None => {
+                let round = plan(&self.units, &self.cache);
+                round
+                    .missing
+                    .iter()
+                    .map(|index| self.units[*index].clone())
+                    .collect()
+            }
+        };
+        if targets.is_empty() {
+            self.message = Some("没有待译段落（已全部命中缓存）".to_owned());
+            cx.notify();
+            return;
+        }
+
+        self.cancel = CancelToken::new();
+        let cancel = self.cancel.clone();
+        self.running = true;
+        self.progress = Some((0, targets.len()));
+        self.failures.clear();
+        self.message = None;
+        cx.notify();
+
+        cx.spawn(async move |this, cx| {
+            for unit in targets {
+                if cancel.is_cancelled() {
+                    break;
+                }
+                let provider = provider.clone();
+                let cancel = cancel.clone();
+                let source = unit.source().to_owned();
+                let key = unit.key().to_owned();
+                let result = cx
+                    .background_executor()
+                    .spawn(async move {
+                        provider.translate(
+                            &TranslationRequest::to_chinese(source),
+                            &cancel,
+                            &mut |_| {},
+                        )
+                    })
+                    .await;
+                let updated = this.update(cx, |this, cx| this.on_unit_done(key, result, cx));
+                if updated.is_err() {
+                    break;
+                }
+            }
+            this.update(cx, |this, cx| this.finish_translation(cx)).ok();
+        })
+        .detach();
+    }
+
+    fn on_unit_done(
+        &mut self,
+        key: String,
+        result: Result<String, ProviderError>,
+        cx: &mut Context<Self>,
+    ) {
+        // 被取消的段不算完成：进度与"保留已译 N 段"都要对得上缓存里的条数。
+        match result {
+            Ok(translation) => {
+                self.cache.insert(key, translation);
+                if let Some((done, _)) = &mut self.progress {
+                    *done += 1;
+                }
+            }
+            Err(ProviderError::Cancelled) => {}
+            Err(error) => {
+                self.failures.push((key, error.to_string()));
+                if let Some((done, _)) = &mut self.progress {
+                    *done += 1;
+                }
+            }
+        }
+        self.refresh_view(cx);
+    }
+
+    fn finish_translation(&mut self, cx: &mut Context<Self>) {
+        self.running = false;
+        let (done, total) = self.progress.take().unwrap_or((0, 0));
+        self.save_cache();
+        self.message = Some(if self.cancel.is_cancelled() {
+            format!("已中断，保留已译 {done} 段")
+        } else if self.failures.is_empty() {
+            format!("翻译完成 {done}/{total} 段")
+        } else {
+            format!(
+                "翻译结束：成功 {} 段，失败 {} 段",
+                done.saturating_sub(self.failures.len()),
+                self.failures.len()
+            )
+        });
+        cx.notify();
+    }
+
+    fn save_cache(&mut self) {
+        let Some(path) = &self.cache_file else {
+            return;
+        };
+        if let Err(error) = self.cache.save(path) {
+            self.message = Some(format!("缓存写入失败：{error}"));
+        }
+    }
+
+    /// 导出 `<文档>.zh.md`：仅译文，原样保留块与未译段落保留原文；原文文件不被改写。
+    pub(crate) fn export(&mut self, cx: &mut Context<Self>) {
+        let Some(document_path) = self.document_path.clone() else {
+            return;
+        };
+        let target = export_path(&document_path);
+        let text = export_translation(&self.source, &self.units, &self.cache);
+        self.message = Some(match std::fs::write(&target, text) {
+            Ok(()) => format!("已导出 {}", target.display()),
+            Err(error) => format!("导出失败：{error}"),
+        });
+        cx.notify();
+    }
+}

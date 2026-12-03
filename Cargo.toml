@@ -14,11 +14,15 @@ publish = false        # T1 阶段不发布；LICENSE 现为"保留所有权利"
 loommd-app = { path = "crates/loommd-app" }
 # Q-004：块切分的输入（loommd-translate 依赖）。
 loommd-md = { path = "crates/loommd-md" }
+# Q-007：翻译闭环的映射与缓存层（loommd-app 依赖）。
+loommd-translate = { path = "crates/loommd-translate" }
 # Q-004：译文缓存的序列化与落盘（JSON）+ 稳定内容哈希键。
 # 版本线与准入理由见 standards/02 附录 A。
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+# Q-007：翻译 provider 的 HTTP 调用（OpenAI 兼容接口 + SSE）；准入见 standards/02 附录 A。
+ureq = { version = "3.5", features = ["json"] }
 # Q-003：Markdown 解析（wooorm/markdown-rs，mdast）。与 gpui-kit 内部解析同源；
 # 版本线与准入理由见 standards/02 附录 A。
 markdown = "1.0.0"

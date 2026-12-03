@@ -13,3 +13,5 @@ loommd-md = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
+# Q-007：provider 实现层的 HTTP（网络只出现在本 crate，standards/01 §2）。
+ureq = { workspace = true }

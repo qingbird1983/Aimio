@@ -55,12 +55,12 @@
 | serde | 1（`^1.0`，树中 1.0.229） | 译文缓存的序列化 | 缓存要落盘与重载；Rust 事实标准 | MIT OR Apache-2.0；MSRV 1.56；经 gpui-kit 传递引入已在树中；开 `derive` feature |
 | serde_json | 1（`^1.0`，树中 1.0.154） | 译文缓存文件格式 | 与 serde 配套；缓存是本地小文件，JSON 可读可手改 | MIT OR Apache-2.0；MSRV 1.71 |
 | sha2 | 0.10（`^0.10`，树中 0.10.9） | 块内容哈希键（SHA-256） | 缓存键必须跨版本 / 跨平台稳定，`std` 的 `DefaultHasher` 不作保证 | MIT OR Apache-2.0；RustCrypto；经 gpui-kit 传递引入已在树中 |
+| ureq | 3.5（`^3.5`，最新 3.5.2） | 翻译 provider 的 HTTP 调用（OpenAI 兼容接口，SSE 流式） | 同步客户端最贴"后台线程 + 事件回传"的模型；SSE 用 `into_reader()` 逐行读，中断 = drop reader | MIT OR Apache-2.0；MSRV 1.85（低于本项目 1.100）；features 开 `json`；选型理由见下方选型记录；**修订触发**：需 HTTP/2、SOCKS 代理或与 GPUI 内部 HTTP 栈深度复用时重开决策 |
 
 计划引入（**开工前必须补齐本表的版本线与许可证**，再写入 `Cargo.toml`）：
 
 | 依赖 | 用途 | 何时引入 |
 |---|---|---|
-| HTTP 客户端：**ureq ^3**（Q-002 已定，见下方选型记录；引入前核对其 MSRV 与最新 minor） | 翻译 provider 调用（LLM SSE 流式） | Q-007 |
 | fluent-bundle / unic-langid | 界面文案多语言 | Q-008 |
 | 东南亚文字分词（icu_segmenter，可选） | 泰/老挝/高棉/缅甸按词折行 | 视需求（排版归 gpui-kit 后大概率不再需要） |
 

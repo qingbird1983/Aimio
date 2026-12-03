@@ -1,6 +1,6 @@
-//! 翻译域纯逻辑：块切分与内容哈希键、失效判定、译文缓存。
+//! 翻译域纯逻辑：块切分与内容哈希键、失效判定、译文缓存、provider 抽象、对照视图与导出。
 //!
-//! 依赖边界（standards/01 §2）：零 UI；网络只在本 crate 的 provider 层（Q-007 引入）。
+//! 依赖边界（standards/01 §2）：零 UI；**网络只在本 crate**（provider 实现层）。
 //!
 //! 典型流程（Q-007 翻译闭环在此之上组装）：
 //!
@@ -25,10 +25,22 @@
 
 mod cache;
 mod key;
+mod mock;
+mod openai;
 mod plan;
+mod provider;
 mod unit;
+mod view;
 
 pub use cache::{CacheError, TranslationCache};
 pub use key::content_key;
+pub use mock::EchoProvider;
+pub use openai::{ENV_API_KEY, ENV_BASE_URL, ENV_MODEL, OpenAiCompatible};
 pub use plan::{Plan, plan};
+pub use provider::{
+    CancelToken, ProviderError, SYSTEM_PROMPT, TranslationProvider, TranslationRequest,
+};
 pub use unit::{TranslationUnit, UnitKind, split_units};
+pub use view::{
+    TRANSLATE_LINK_PREFIX, ViewMode, cache_path, export_path, export_translation, render_view,
+};

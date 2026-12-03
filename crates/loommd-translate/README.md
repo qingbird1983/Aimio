@@ -4,11 +4,17 @@
 
 ## 用途
 
-- **块切分**（`split_units`）：把 `loommd-md` 的文档切成翻译单元——可翻译叶子块（段落 / 标题 / 表格单元格）
+- **块切分**（`split_units`）：把 `loommd-md` 的文档切成翻译单元——可翻译叶子块（段落 / 标题 / 整张表格）
   与原样保留块（代码块、数学、HTML、分隔线、链接定义），按原文顺序覆盖全文。
 - **内容哈希键**（`content_key`）：单元原文归一化（CRLF / CR → LF、去首尾空白）后的 SHA-256 hex。
 - **失效判定**（`plan`）：对照缓存给出 `hits`（直接用译文）与 `missing`（需送译，同内容键只出现一次）。
 - **译文缓存**（`TranslationCache`）：按键存取译文，JSON 落盘（格式带版本号，文件缺失视为空缓存）。
+- **翻译 provider**（Q-007）：`TranslationProvider` trait（`name` / `translate`，带 `CancelToken` 与流式回调）、
+  `OpenAiCompatible`（OpenAI 兼容接口，SSE 流式，环境变量 `LOOMMD_API_KEY` / `LOOMMD_BASE_URL` /
+  `LOOMMD_MODEL`）、`EchoProvider`（假实现，端到端验证用）。
+- **对照视图与导出**（Q-007）：`render_view`（逐段对照 / 仅译文 / 仅原文，未译段落给
+  `loommd://translate/<键>` 入口）、`export_translation`、`export_path`（`doc.md` → `doc.zh.md`）、
+  `cache_path`（`doc.zh.cache.json`）。
 
 ## 安装 / 用法
 
@@ -24,7 +30,7 @@ let units = split_units(&doc);
 // 首轮：全部待译
 let first = plan(&units, &TranslationCache::new());
 for index in &first.missing {
-    // Q-007 在这里调 provider 拿译文，然后写回缓存
+    // 调 provider 拿译文，然后写回缓存
     let _ = units[*index].key();
 }
 
@@ -47,6 +53,7 @@ cargo test -p loommd-translate
 
 ## 依赖边界
 
-依赖 `loommd-md`（块切分的输入）+ serde / serde_json（缓存落盘）+ sha2（稳定内容键）；
-零 UI；**网络只在本 crate 的 provider 层**（Q-007 引入 ureq）。
-设计决策见 roadmap §4 决策日志；解析库偏移语义见 `.agents/pitfalls/P-002-markdown-rs-解析行为与偏移语义.md`。
+依赖 `loommd-md`（块切分的输入）+ serde / serde_json（缓存落盘）+ sha2（稳定内容键）+ ureq（provider）；
+零 UI；**网络只在本 crate 的 provider 层**。
+设计决策见 roadmap §4 决策日志；解析库偏移语义见 `.agents/pitfalls/P-002-markdown-rs-解析行为与偏移语义.md`；
+翻译闭环的实测坑见 `.agents/pitfalls/P-004-翻译闭环实测与编辑器-observe-噪声.md`。
