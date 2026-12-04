@@ -213,6 +213,23 @@ pub startup: Startup,                              // LastDocument | LastWorkspa
 - 导航含「设置」标题与分区图标；外观分区新增「毛玻璃」开关与「不透明度」滑块（写回 `rail_glass` / `rail_opacity`）。
 - 六分区功能与 Q-015 **等价**（主题 / 语言 / 启动项 / provider 四项 / API key 遮罩 / 文档库增删 / 快捷键真实键位 / 关于）。
 
+**实现口径（2026-12-05 按 gpui-kit 0.12 源码核实后定案）：**
+
+- **模块拆分**：`settings_view.rs`（入口 / 导航 / 镜像 / setter）、`settings_pages.rs`（六分区内容）、
+  新增 `settings_widgets.rs`（自绘行 / segmented / 下拉 / 气泡）。单文件守 600 行硬上限。
+- **下拉不用 `Combobox`**：`ComboboxState` 的 items 存在实体里，界面语言切换后要 `set_items` 重建，
+  而该调用需要 `&mut Window` 参数、setter 链条拿不到；改用 `base::Popover::trigger_with` +
+  自绘选项列表，选项文案在 render 时读 `locale` 生成，语言切换自然更新。
+  搜索框：下拉内容顶部放共享 `InputState`，按当前 query 过滤选项。
+- **进出场**：Popover 进场用框架内置 150ms；出场框架明确不支持（关闭即移除），
+  本轮不伪造延迟关闭，记已知限制。
+- **说明气泡**：组件图标子集无 question-mark，用已登记的 `IconName::Info` 作问号位；
+  气泡用 `base::Popover`（max-width 320），只有说明超出一行才显示按钮。
+- **滑块**：不透明度用 `Slider` 组件 + `SliderState::new().min(40).max(100).step(1)`，
+  订阅 `SliderEvent::Change` 取 `value.end()` 写回 `config.rail_opacity`。
+- **导航选中态**：分区切换只换右侧内容，不改 `App` 的栏目实体；当前分区用 `App` 上的
+  `settings_page: SettingsPageId` 记录，重渲染时按它生成导航高亮。
+
 ### 10.4 Q-018 文档库宫格
 
 列数与卡片几何**照抄 quiet-md 公式**（`src/folder_page.rs:1049-1066`），不自创响应式规则：

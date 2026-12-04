@@ -1,10 +1,10 @@
-//! 设置页：入口、字段镜像与写回（六个分区的内容在 `settings_pages.rs`）。
+//! 设置页：入口、自绘导航、字段镜像与写回（六个分区的内容在 `settings_pages.rs`）。
 //!
-//! gpui-kit 的 `Settings` 字段是**受控**的：`value` 闭包在渲染期间被调用，那一刻不能再读
-//! `App` 实体（gpui 双重租借，P-010 坑 2）。所以每个字段的值另存一份镜像 [`SettingsMirror`]，
-//! 写回时才经 `WeakEntity<App>` 落到配置并重建 provider。
+//! 弃用 gpui-kit `Settings`：字段 `value` 闭包在渲染期间被调用，读 `App` 实体会双重租借
+//! panic（P-010 坑 2）。每个字段的值另存一份镜像 [`SettingsMirror`]，写回时才经
+//! `WeakEntity<App>::update` 落配置并重建 provider。
 //!
-//! 设置页整页替换主区（文档侧栏与顶栏都不画），左上角返回；分区导航宽度沿用文档侧栏。
+//! 设置页整页替换主区（文档侧栏与顶栏都不画），左上返回；导航沿用文档侧栏宽度。
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -12,20 +12,22 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui_kit::AppContext as _;
+use gpui_kit::StatefulInteractiveElement as _;
 use gpui_kit::actions;
+use gpui_kit::assets::IconName;
 use gpui_kit::base::InteractiveElementExt as _;
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{
-    ActiveTheme as _, IconName, Sizable as _, Theme as KitTheme,
+    ActiveTheme as _, Sizable as _, Theme as KitTheme,
     button::{Button, ButtonVariants as _},
-    group_box::GroupBoxVariant,
     h_flex,
     input::{InputEvent, InputState},
-    setting::Settings,
+    slider::SliderState,
     v_flex,
 };
 use gpui_kit::gpui::{
     AnyElement, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, SharedString, Styled as _, Window, WindowControlArea, div, px,
+    ParentElement as _, Styled as _, Window, WindowControlArea, div, px,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use loommd_config::{Config, DefaultLayout, DefaultTranslation, Language, Startup, Theme};
@@ -34,24 +36,40 @@ use loommd_translate::{OpenAiCompatible, TranslationProvider};
 
 use crate::app::{App, MainView};
 use crate::boot::{ui_locale, ui_theme_mode};
+use crate::settings_widgets::{CONTENT_WIDTH, ink, ink2, muted, subtle};
 use crate::sidebar::SIDEBAR_WIDTH;
 use crate::title_bar::window_controls;
 
 actions!([OpenSettings]);
 
-/// 下拉项的值：与 `config.json` 里写入的字面量一致，改动时两处一起改。
-pub(crate) const LANGUAGE_ZH: &str = "zh-CN";
-pub(crate) const LANGUAGE_EN: &str = "en-US";
-pub(crate) const THEME_LIGHT: &str = "light";
-pub(crate) const THEME_DARK: &str = "dark";
-pub(crate) const STARTUP_LAST_DOCUMENT: &str = "last_document";
-pub(crate) const STARTUP_LAST_WORKSPACE: &str = "last_workspace";
-pub(crate) const STARTUP_EMPTY: &str = "empty";
-pub(crate) const LAYOUT_SOURCE: &str = "source";
-pub(crate) const LAYOUT_SPLIT: &str = "split";
-pub(crate) const LAYOUT_PREVIEW: &str = "preview";
-pub(crate) const TRANSLATION_REPLACE: &str = "replace";
-pub(crate) const TRANSLATION_SIDE_BY_SIDE: &str = "side_by_side";
+/// 下拉 / segmented 选项写回哪一类配置。集中在这里避免把闭包类型透传到控件里。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ChoiceKey {
+    Language,
+    Startup,
+    Theme,
+    DefaultLayout,
+    DefaultTranslation,
+}
+
+/// 设置页当前分区。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SettingsPageId {
+    General,
+    Appearance,
+    Translation,
+    Library,
+    Shortcuts,
+    About,
+}
+
+/// 需要实时写回的文本输入框。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum InputKey {
+    Search,
+    BaseUrl,
+    Model,
+}
 
 /// provider 的文本字段。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,6 +78,8 @@ pub(crate) enum ProviderField {
     Model,
     ApiKey,
 }
+
+pub(crate) use crate::settings_values::*;
 
 /// 字段值的镜像：渲染期间可读，且不碰 `App` 实体。
 #[derive(Clone)]
@@ -70,6 +90,8 @@ pub(crate) struct SettingsMirror {
     pub(crate) default_layout: Rc<Cell<DefaultLayout>>,
     pub(crate) default_translation: Rc<Cell<DefaultTranslation>>,
     pub(crate) show_fps: Rc<Cell<bool>>,
+    pub(crate) rail_glass: Rc<Cell<bool>>,
+    pub(crate) rail_opacity: Rc<Cell<u8>>,
     pub(crate) disable_reasoning: Rc<Cell<bool>>,
     pub(crate) base_url: Rc<RefCell<String>>,
     pub(crate) model: Rc<RefCell<String>>,
@@ -87,6 +109,8 @@ impl SettingsMirror {
             default_layout: Rc::new(Cell::new(config.default_layout)),
             default_translation: Rc::new(Cell::new(config.default_translation)),
             show_fps: Rc::new(Cell::new(show_fps)),
+            rail_glass: Rc::new(Cell::new(config.rail_glass)),
+            rail_opacity: Rc::new(Cell::new(config.rail_opacity)),
             disable_reasoning: Rc::new(Cell::new(provider.disable_reasoning.unwrap_or(false))),
             base_url: Rc::new(RefCell::new(text_of(&provider.base_url))),
             model: Rc::new(RefCell::new(text_of(&provider.model))),
@@ -96,103 +120,31 @@ impl SettingsMirror {
     }
 }
 
-fn text_of(value: &Option<String>) -> String {
-    value.clone().unwrap_or_default()
-}
-
-pub(crate) fn language_value(language: Language) -> SharedString {
-    match language {
-        Language::ZhCn => LANGUAGE_ZH,
-        Language::EnUs => LANGUAGE_EN,
-    }
-    .into()
-}
-
-pub(crate) fn language_of(value: &str) -> Option<Language> {
-    match value {
-        LANGUAGE_ZH => Some(Language::ZhCn),
-        LANGUAGE_EN => Some(Language::EnUs),
-        _ => None,
-    }
-}
-
-pub(crate) fn theme_value(theme: Theme) -> SharedString {
-    match theme {
-        Theme::Light => THEME_LIGHT,
-        Theme::Dark => THEME_DARK,
-    }
-    .into()
-}
-
-pub(crate) fn theme_of(value: &str) -> Option<Theme> {
-    match value {
-        THEME_LIGHT => Some(Theme::Light),
-        THEME_DARK => Some(Theme::Dark),
-        _ => None,
-    }
-}
-
-pub(crate) fn startup_value(startup: Startup) -> SharedString {
-    match startup {
-        Startup::LastDocument => STARTUP_LAST_DOCUMENT,
-        Startup::LastWorkspace => STARTUP_LAST_WORKSPACE,
-        Startup::Empty => STARTUP_EMPTY,
-    }
-    .into()
-}
-
-pub(crate) fn startup_of(value: &str) -> Option<Startup> {
-    match value {
-        STARTUP_LAST_DOCUMENT => Some(Startup::LastDocument),
-        STARTUP_LAST_WORKSPACE => Some(Startup::LastWorkspace),
-        STARTUP_EMPTY => Some(Startup::Empty),
-        _ => None,
-    }
-}
-
-pub(crate) fn default_layout_value(layout: DefaultLayout) -> SharedString {
-    match layout {
-        DefaultLayout::Source => LAYOUT_SOURCE,
-        DefaultLayout::Split => LAYOUT_SPLIT,
-        DefaultLayout::Preview => LAYOUT_PREVIEW,
-    }
-    .into()
-}
-
-pub(crate) fn default_layout_of(value: &str) -> Option<DefaultLayout> {
-    match value {
-        LAYOUT_SOURCE => Some(DefaultLayout::Source),
-        LAYOUT_SPLIT => Some(DefaultLayout::Split),
-        LAYOUT_PREVIEW => Some(DefaultLayout::Preview),
-        _ => None,
-    }
-}
-
-pub(crate) fn default_translation_value(translation: DefaultTranslation) -> SharedString {
-    match translation {
-        DefaultTranslation::Replace => TRANSLATION_REPLACE,
-        DefaultTranslation::SideBySide => TRANSLATION_SIDE_BY_SIDE,
-    }
-    .into()
-}
-
-pub(crate) fn default_translation_of(value: &str) -> Option<DefaultTranslation> {
-    match value {
-        TRANSLATION_REPLACE => Some(DefaultTranslation::Replace),
-        TRANSLATION_SIDE_BY_SIDE => Some(DefaultTranslation::SideBySide),
-        _ => None,
-    }
-}
-
-/// 配置语言 → gpui-kit 自己的文案语言（它的键是 `zh-CN` / `en`）。
-pub(crate) fn kit_locale(language: Language) -> &'static str {
-    match language {
-        Language::ZhCn => "zh-CN",
-        Language::EnUs => "en",
-    }
-}
-
 impl App {
+    /// 新建需要实时写回的输入框：API key 遮罩版单独走 `new_api_key_input`。
+    pub(crate) fn new_setting_input(
+        key: InputKey,
+        value: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<InputState> {
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(text_of(&value)));
+        cx.subscribe(&input, move |this, input, event: &InputEvent, cx| {
+            if !matches!(event, InputEvent::Change) {
+                return;
+            }
+            let value = input.read(cx).value().to_string();
+            match key {
+                InputKey::Search => *this.settings_query.borrow_mut() = value,
+                InputKey::BaseUrl => this.set_provider_text(ProviderField::BaseUrl, value, cx),
+                InputKey::Model => this.set_provider_text(ProviderField::Model, value, cx),
+            }
+            cx.notify();
+        })
+        .detach();
+        input
+    }
+
     /// 新建 API key 输入框：遮罩显示，右侧带「显示 / 隐藏」按钮。
     pub(crate) fn new_api_key_input(
         key: Option<String>,
@@ -215,7 +167,19 @@ impl App {
         input
     }
 
+    /// 不透明度滑块：40~100 整步，初值取配置。
+    pub(crate) fn new_opacity_slider(value: u8, cx: &mut Context<Self>) -> Entity<SliderState> {
+        cx.new(|_| {
+            SliderState::new()
+                .min(40.)
+                .max(100.)
+                .step(1.)
+                .default_value(f32::from(value))
+        })
+    }
+
     pub(crate) fn set_theme(&mut self, theme: Theme, cx: &mut Context<Self>) {
+        self.seg_theme_from = theme_index(self.config.theme);
         self.config.theme = theme;
         self.mirror.theme.set(theme);
         KitTheme::change(ui_theme_mode(theme), None, cx);
@@ -241,6 +205,7 @@ impl App {
 
     /// 文档默认布局：只在下次打开文档时生效，不动当前窗口的布局。
     pub(crate) fn set_default_layout(&mut self, layout: DefaultLayout, cx: &mut Context<Self>) {
+        self.seg_layout_from = layout_index(self.config.default_layout);
         self.config.default_layout = layout;
         self.mirror.default_layout.set(layout);
         self.save_config(cx);
@@ -253,6 +218,7 @@ impl App {
         translation: DefaultTranslation,
         cx: &mut Context<Self>,
     ) {
+        self.seg_translation_from = translation_index(self.config.default_translation);
         self.config.default_translation = translation;
         self.mirror.default_translation.set(translation);
         self.save_config(cx);
@@ -262,6 +228,14 @@ impl App {
     pub(crate) fn set_show_fps(&mut self, on: bool, cx: &mut Context<Self>) {
         self.show_fps = on;
         self.mirror.show_fps.set(on);
+        cx.notify();
+    }
+
+    /// 侧栏毛玻璃开关：写回配置后侧栏下一次渲染即按新 alpha 绘制。
+    pub(crate) fn set_rail_glass(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.config.rail_glass = on;
+        self.mirror.rail_glass.set(on);
+        self.save_config(cx);
         cx.notify();
     }
 
@@ -297,7 +271,7 @@ impl App {
         self.apply_provider(cx);
     }
 
-    /// 按当前配置重建 provider；失败时保留旧 provider 并在状态栏给原因。
+    /// 按当前配置重建 provider；失败时保留旧 provider 并在顶栏给原因。
     fn apply_provider(&mut self, cx: &mut Context<Self>) {
         self.save_config(cx);
         if self.mock {
@@ -355,6 +329,14 @@ impl App {
     pub(crate) fn render_settings(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let locale = self.locale;
         let weak = cx.weak_entity();
+        let content = match self.settings_page {
+            SettingsPageId::General => self.general_page(locale, &weak, cx),
+            SettingsPageId::Appearance => self.appearance_page(locale, &weak, cx),
+            SettingsPageId::Translation => self.translation_page(locale, cx),
+            SettingsPageId::Library => self.library_page(locale, &weak, cx),
+            SettingsPageId::Shortcuts => self.shortcuts_page(locale, window, cx),
+            SettingsPageId::About => self.about_page(locale, cx),
+        };
         v_flex()
             .size_full()
             .min_h_0()
@@ -362,18 +344,115 @@ impl App {
             .text_color(cx.theme().foreground)
             .child(self.render_settings_header(locale, window, cx))
             .child(
-                Settings::new("loommd-settings")
-                    .sidebar_width(px(SIDEBAR_WIDTH))
-                    .with_group_variant(GroupBoxVariant::Outline)
-                    .pages(vec![
-                        self.general_page(locale, &weak),
-                        self.appearance_page(locale, &weak),
-                        self.translation_page(locale, &weak),
-                        self.library_page(locale, &weak),
-                        self.shortcuts_page(locale),
-                        self.about_page(locale),
-                    ]),
+                h_flex()
+                    .flex_1()
+                    .min_h_0()
+                    .child(self.render_settings_nav(locale, cx))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .overflow_y_scrollbar()
+                            .child(
+                                v_flex().w_full().items_center().child(
+                                    div()
+                                        .w(px(CONTENT_WIDTH))
+                                        .pt(px(40.))
+                                        .pb(px(60.))
+                                        .child(content),
+                                ),
+                            ),
+                    ),
             )
+            .into_any_element()
+    }
+
+    /// 左侧分区导航：含「设置」标题与六个分区图标，选中用圆角高亮块。
+    fn render_settings_nav(&self, locale: Locale, cx: &mut Context<Self>) -> AnyElement {
+        let pages = [
+            (
+                SettingsPageId::General,
+                Text::SettingsGeneral,
+                IconName::Settings,
+            ),
+            (
+                SettingsPageId::Appearance,
+                Text::SettingsAppearance,
+                IconName::Palette,
+            ),
+            (
+                SettingsPageId::Translation,
+                Text::SettingsTranslation,
+                IconName::Globe,
+            ),
+            (
+                SettingsPageId::Library,
+                Text::SettingsLibrary,
+                IconName::BookOpen,
+            ),
+            (
+                SettingsPageId::Shortcuts,
+                Text::SettingsShortcuts,
+                IconName::SquareTerminal,
+            ),
+            (SettingsPageId::About, Text::SettingsAbout, IconName::Info),
+        ];
+        let active_bg = cx.theme().muted.alpha(0.72);
+        let hover_bg = cx.theme().muted.alpha(0.4);
+        let text_color = ink2(cx);
+        v_flex()
+            .w(px(SIDEBAR_WIDTH))
+            .min_w(px(SIDEBAR_WIDTH))
+            .h_full()
+            .bg(cx.theme().sidebar)
+            .border_r_1()
+            .border_color(cx.theme().border)
+            .child(
+                div()
+                    .h(px(72.))
+                    .px(px(20.))
+                    .flex()
+                    .items_center()
+                    .text_size(px(18.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(ink(cx))
+                    .child(tr(locale, Text::Settings)),
+            )
+            .children(pages.into_iter().map(|(id, label, icon_name)| {
+                let selected = self.settings_page == id;
+                let icon_color = if selected { ink(cx) } else { muted(cx) };
+                h_flex()
+                    .id(format!("settings-nav-{id:?}"))
+                    .h(px(30.))
+                    .mx(px(14.))
+                    .px(px(10.))
+                    .rounded(px(9.))
+                    .items_center()
+                    .gap(px(10.))
+                    .when(selected, |this| this.bg(active_bg))
+                    .hover(move |this| this.bg(hover_bg))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.settings_page = id;
+                        cx.notify();
+                    }))
+                    .child(
+                        gpui_kit::component::Icon::new(icon_name)
+                            .size(px(18.))
+                            .text_color(icon_color),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .font_weight(if selected {
+                                FontWeight::MEDIUM
+                            } else {
+                                FontWeight::NORMAL
+                            })
+                            .text_color(if selected { ink(cx) } else { text_color })
+                            .child(tr(locale, label)),
+                    )
+            }))
             .into_any_element()
     }
 
@@ -388,9 +467,6 @@ impl App {
             .pl_3()
             .items_center()
             .gap_2()
-            .bg(cx.theme().title_bar)
-            .border_b_1()
-            .border_color(cx.theme().title_bar_border)
             .child(
                 Button::new("settings-back")
                     .ghost()
@@ -406,6 +482,7 @@ impl App {
                 div()
                     .text_sm()
                     .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(subtle(cx))
                     .child(tr(locale, Text::Settings)),
             )
             // 系统标题栏已隐藏：设置页没有文档顶栏，拖拽区与窗口控制按钮要在这里补上。

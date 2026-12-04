@@ -169,6 +169,13 @@ texts! {
     SettingsAboutLicense,
     SettingsAboutLicenseValue,
     SettingsAboutDescription,
+    // Q-017 自绘设置页新增
+    SettingsRailGlass,
+    SettingsRailGlassDesc,
+    SettingsRailOpacity,
+    SettingsRailOpacityDesc,
+    SettingsHelp,
+    SettingsSearchPlaceholder,
 }
 
 /// 取文案。
@@ -341,6 +348,16 @@ fn zh(text: Text) -> &'static str {
         Text::SettingsAboutLicense => "许可证",
         Text::SettingsAboutLicenseValue => "保留所有权利（见仓库 LICENSE）",
         Text::SettingsAboutDescription => "把外文 Markdown 文档翻译成中文来读的桌面阅读编辑器。",
+        Text::SettingsRailGlass => "侧栏毛玻璃",
+        Text::SettingsRailGlassDesc => {
+            "侧栏用半透明底色与发丝线（框架不支持真背景模糊）；关闭后侧栏恢复实色。"
+        }
+        Text::SettingsRailOpacity => "侧栏不透明度",
+        Text::SettingsRailOpacityDesc => {
+            "调整侧栏底色的不透明度，范围 40% 到 100%；毛玻璃关闭时此项不生效。"
+        }
+        Text::SettingsHelp => "说明",
+        Text::SettingsSearchPlaceholder => "搜索选项",
     }
 }
 
@@ -495,5 +512,15 @@ fn en(text: Text) -> &'static str {
         Text::SettingsAboutDescription => {
             "A desktop reader that translates foreign Markdown documents into Chinese."
         }
+        Text::SettingsRailGlass => "Sidebar glass",
+        Text::SettingsRailGlassDesc => {
+            "The sidebar uses a translucent fill and a hairline border (true background blur is unavailable); turn off for a solid fill."
+        }
+        Text::SettingsRailOpacity => "Sidebar opacity",
+        Text::SettingsRailOpacityDesc => {
+            "Adjust the sidebar fill opacity from 40% to 100%; ineffective when glass is off."
+        }
+        Text::SettingsHelp => "Details",
+        Text::SettingsSearchPlaceholder => "Search options",
     }
 }

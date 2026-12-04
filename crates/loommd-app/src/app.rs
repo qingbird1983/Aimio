@@ -7,8 +7,10 @@
 //! 侧栏在 `sidebar.rs`，顶栏在 `title_bar.rs`，文档视图在 `panes.rs`，翻译控制在 `translate.rs`，
 //! 保存在 `save.rs`。
 
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -17,6 +19,7 @@ use gpui_kit::component::{
     ActiveTheme as _, h_flex,
     highlighter::Language,
     input::{EditorState, InputState},
+    slider::SliderState,
     text::TextViewState,
     v_flex,
 };
@@ -33,7 +36,7 @@ use loommd_translate::{CancelToken, TranslationCache, TranslationProvider, Trans
 use crate::boot::{ConfigFailure, Engine, ui_locale};
 use crate::document::{Document, load, window_title};
 use crate::save::{Save, confirm_close};
-use crate::settings_view::{OpenSettings, SettingsMirror};
+use crate::settings_view::{InputKey, OpenSettings, SettingsMirror, SettingsPageId};
 use crate::sidebar::{AddFolder, ToggleSidebar};
 use crate::workspace::{self, Entry};
 
@@ -159,6 +162,23 @@ pub(crate) struct App {
     pub(crate) mirror: SettingsMirror,
     /// API key 输入框（遮罩显示）。
     pub(crate) api_key_input: Entity<InputState>,
+    /// 设置页：当前分区与自绘控件的状态（Q-017）。
+    pub(crate) settings_page: SettingsPageId,
+    /// 当前展开的下拉 id（同时只允许一个）。
+    pub(crate) settings_dropdown: Option<String>,
+    /// 下拉搜索框的当前查询（镜像，渲染期可读）。
+    pub(crate) settings_query: Rc<RefCell<String>>,
+    /// 下拉搜索框。
+    pub(crate) settings_search: Entity<InputState>,
+    /// 翻译分区的接口地址 / 模型输入框。
+    pub(crate) settings_base_url: Entity<InputState>,
+    pub(crate) settings_model: Entity<InputState>,
+    /// 外观分区的侧栏不透明度滑块。
+    pub(crate) opacity_slider: Entity<SliderState>,
+    /// segmented 滑块上一位置：切换时从这里滑到当前选中项。
+    pub(crate) seg_theme_from: usize,
+    pub(crate) seg_layout_from: usize,
+    pub(crate) seg_translation_from: usize,
     /// 是否以 `--mock-translator` 启动（此时设置页不重建 provider）。
     pub(crate) mock: bool,
 }
@@ -314,6 +334,20 @@ impl App {
 
         let mirror = SettingsMirror::new(&config, false);
         let api_key_input = Self::new_api_key_input(config.provider.api_key.clone(), window, cx);
+        let settings_search = Self::new_setting_input(InputKey::Search, None, window, cx);
+        let settings_base_url = Self::new_setting_input(
+            InputKey::BaseUrl,
+            config.provider.base_url.clone(),
+            window,
+            cx,
+        );
+        let settings_model =
+            Self::new_setting_input(InputKey::Model, config.provider.model.clone(), window, cx);
+        let opacity_slider = Self::new_opacity_slider(config.rail_opacity, cx);
+        let seg_theme_from = crate::settings_view::theme_index(config.theme);
+        let seg_layout_from = crate::settings_view::layout_index(config.default_layout);
+        let seg_translation_from =
+            crate::settings_view::translation_index(config.default_translation);
         let Engine { provider, mock } = engine;
 
         let mut app = Self {
@@ -359,8 +393,19 @@ impl App {
             main_view: MainView::Document,
             mirror,
             api_key_input,
+            settings_page: SettingsPageId::General,
+            settings_dropdown: None,
+            settings_query: Rc::new(RefCell::new(String::new())),
+            settings_search,
+            settings_base_url,
+            settings_model,
+            opacity_slider,
+            seg_theme_from,
+            seg_layout_from,
+            seg_translation_from,
             mock,
         };
+        app.watch_opacity(cx);
         // 整篇解析与目录扫描都放后台（Q-010 口径）：启动不阻塞 UI 线程。
         app.reparse_units(cx);
         app.rescan_workspaces(cx);
