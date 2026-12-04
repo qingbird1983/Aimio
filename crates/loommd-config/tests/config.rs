@@ -4,7 +4,8 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use loommd_config::{
-    Config, ConfigError, FORMAT_VERSION, Language, ProviderConfig, Theme, default_path,
+    Config, ConfigError, FORMAT_VERSION, Language, ProviderConfig, RECENT_LIMIT, RecentDocument,
+    Startup, Theme, default_path,
 };
 
 fn temp_path(name: &str) -> PathBuf {
@@ -41,6 +42,7 @@ fn config_round_trips_through_disk() {
             api_key: Some("secret".to_owned()),
             disable_reasoning: Some(true),
         },
+        ..Config::default()
     };
     config.save(&path).unwrap();
 
@@ -74,6 +76,10 @@ fn missing_fields_fall_back_to_defaults() {
     assert_eq!(config.theme, Theme::Dark);
     assert_eq!(config.language, Language::ZhCn);
     assert_eq!(config.provider, ProviderConfig::default());
+    // Q-012 新增字段：旧配置文件缺这三项时按默认值补齐（FORMAT_VERSION 不升）。
+    assert_eq!(config.workspaces, Vec::<String>::new());
+    assert_eq!(config.recent, Vec::<RecentDocument>::new());
+    assert_eq!(config.startup, Startup::LastDocument);
 
     std::fs::remove_file(&path).unwrap();
 }
@@ -142,4 +148,63 @@ fn default_path_points_at_config_json() {
     if let Some(path) = default_path() {
         assert_eq!(path.file_name().unwrap(), "config.json");
     }
+}
+
+#[test]
+fn remembered_documents_move_to_front_without_duplicates() {
+    let mut config = Config::default();
+
+    config.remember_document("a.md", 1);
+    config.remember_document("b.md", 2);
+    config.remember_document("a.md", 3);
+
+    let paths: Vec<&str> = config
+        .recent
+        .iter()
+        .map(|item| item.path.as_str())
+        .collect();
+    assert_eq!(paths, ["a.md", "b.md"]);
+    assert_eq!(config.recent[0].opened_at, 3);
+    assert_eq!(config.last_document().unwrap().path, "a.md");
+}
+
+#[test]
+fn remembered_documents_are_capped() {
+    let mut config = Config::default();
+
+    for index in 0..RECENT_LIMIT + 5 {
+        config.remember_document(&format!("doc-{index}.md"), index as u64);
+    }
+
+    assert_eq!(config.recent.len(), RECENT_LIMIT);
+    // 最新在前：最后写入的那篇排在首位。
+    assert_eq!(
+        config.recent[0].path,
+        format!("doc-{}.md", RECENT_LIMIT + 4)
+    );
+}
+
+#[test]
+fn workspaces_are_added_once_and_removed_by_path() {
+    let mut config = Config::default();
+
+    assert!(config.add_workspace("F:/docs"));
+    assert!(!config.add_workspace("F:/docs"));
+    assert!(config.add_workspace("F:/notes"));
+    assert_eq!(config.workspaces, ["F:/docs", "F:/notes"]);
+
+    assert!(config.remove_workspace("F:/docs"));
+    assert!(!config.remove_workspace("F:/docs"));
+    assert_eq!(config.workspaces, ["F:/notes"]);
+}
+
+#[test]
+fn startup_uses_stable_literals() {
+    let json = serde_json::to_string(&Config {
+        startup: Startup::LastWorkspace,
+        ..Config::default()
+    })
+    .unwrap();
+
+    assert!(json.contains(r#""startup":"last_workspace""#), "{json}");
 }

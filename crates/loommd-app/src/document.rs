@@ -1,0 +1,145 @@
+//! 文档载入与切换：当前打开的是哪一篇、切换时重置什么、有未保存改动时怎么拦。
+//!
+//! 切换文档与关闭窗口共用同一个「保存 / 不保存 / 取消」对话框（[`crate::save::confirm_unsaved`]），
+//! 只是确认后的落点不同：关闭 → 移除窗口；切换 → 载入另一篇。
+
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use gpui_kit::gpui::{Context, Window};
+use loommd_i18n::{Locale, Text, fill, tr};
+use loommd_translate::TranslationCache;
+
+use crate::app::{App, RightPane};
+use crate::save::confirm_unsaved;
+
+/// 载入的文档。
+pub(crate) enum Document {
+    Loaded { name: String, text: String },
+    Failed { name: String, error: String },
+    None,
+}
+
+/// 同步读入文档；路径为空或读取失败都只是状态，不 panic。
+pub(crate) fn load(path: Option<&Path>) -> Document {
+    let Some(path) = path else {
+        return Document::None;
+    };
+    let name = path.display().to_string();
+    match std::fs::read_to_string(path) {
+        Ok(text) => Document::Loaded { name, text },
+        Err(error) => Document::Failed {
+            name,
+            error: error.to_string(),
+        },
+    }
+}
+
+/// 窗口标题：文档名 + 应用名；读取失败时加后缀。
+pub(crate) fn window_title(document: &Document, locale: Locale) -> String {
+    match document {
+        Document::Loaded { name, .. } => format!("{name} — LoomMD"),
+        Document::Failed { name, .. } => {
+            format!("{name} — LoomMD{}", tr(locale, Text::TitleReadFailed))
+        }
+        Document::None => "LoomMD".to_owned(),
+    }
+}
+
+impl App {
+    /// 切换到另一篇文档；与当前文档相同时什么都不做。
+    ///
+    /// 有未保存改动时先弹确认：取消 → 留在原文档（仍脏）；保存 / 不保存 → 继续切换。
+    pub(crate) fn open_document(
+        &mut self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.document_path.as_deref() == Some(path.as_path()) {
+            return;
+        }
+        if !self.dirty {
+            self.switch_to(path, window, cx);
+            return;
+        }
+        let app = cx.weak_entity();
+        confirm_unsaved(
+            &app,
+            window,
+            cx,
+            self.locale,
+            self.document_name(),
+            Rc::new(
+                move |this: &mut App, window: &mut Window, cx: &mut Context<App>| {
+                    this.switch_to(path.clone(), window, cx);
+                },
+            ),
+        );
+    }
+
+    /// 真正切换：载入新文档并重置全部派生状态。
+    fn switch_to(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        // 上一篇的翻译任务可能还在跑：让它停下，并让它的结果失效——
+        // 否则它会把译文写进新文档的缓存文件。
+        self.session_generation += 1;
+        self.cancel.cancel();
+        // 收尾的 `finish_translation` 认 session，切换后不会再替上一篇落盘：
+        // 已译段落必须在换缓存之前自己存下来。
+        let cache_error = self.save_cache();
+
+        let document = load(Some(&path));
+        let text = match &document {
+            Document::Loaded { text, .. } => text.clone(),
+            Document::Failed { .. } | Document::None => String::new(),
+        };
+
+        let cache_file = loommd_translate::cache_path(&path);
+        self.cache = TranslationCache::load(&cache_file).unwrap_or_default();
+        self.cache_file = Some(cache_file);
+
+        self.document = document;
+        self.document_path = Some(path.clone());
+        self.source = text.clone();
+        self.saved_text = text.clone();
+        self.dirty = false;
+        self.running = false;
+        self.progress = None;
+        self.failures.clear();
+        self.message = cache_error.map(|error| {
+            fill(
+                tr(self.locale, Text::CacheWriteFailed),
+                &[("error", &error)],
+            )
+        });
+        self.pane = RightPane::Preview;
+        self.pending_text = None;
+        self.sync_task = None;
+        self.units = Vec::new();
+
+        // `set_value` 会清空撤销栈：换文档后 Ctrl+Z 不会撤回到上一篇的内容。
+        self.editor_state
+            .update(cx, |state, cx| state.set_value(text, window, cx));
+        self.view_state
+            .update(cx, |state, cx| state.set_text("", cx));
+        self.preview_state
+            .update(cx, |state, cx| state.set_text(&self.source, cx));
+
+        self.reparse_units(cx);
+        self.remember_document(&path, cx);
+        self.reveal_document(cx);
+        cx.notify();
+    }
+
+    /// 记入最近打开并写回配置（「启动时打开」与「最近访问」共用这份数据）。
+    fn remember_document(&mut self, path: &Path, cx: &mut Context<Self>) {
+        let opened_at = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_secs())
+            .unwrap_or(0);
+        self.config
+            .remember_document(&path.display().to_string(), opened_at);
+        self.save_config(cx);
+    }
+}

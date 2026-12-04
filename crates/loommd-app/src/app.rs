@@ -1,40 +1,44 @@
-//! 主窗口（Q-005 预览 + Q-006 编辑器 + Q-007 翻译与对照视图 + Q-008 主题与多语言）。
+//! 主窗口状态与组装（Q-005 预览 + Q-006 编辑器 + Q-007 翻译与对照视图 + Q-008 主题与多语言
+//! + Q-012 文件夹侧栏与多文档切换）。
 //!
 //! 视觉走 gpui-kit 主题 token（standards/10 §2）；状态按 §4 覆盖正常态、空态（未打开文档）、
 //! 错误态（读取失败）与"未配置 provider"（翻译入口禁用并引导）；加载是同步读文件，无加载态。
-//! 启动与配置在 `boot.rs`，翻译控制在 `translate.rs`。
+//! 本文件只留状态与组装：启动与配置在 `boot.rs`，文档载入与切换在 `document.rs`，
+//! 侧栏在 `sidebar.rs`，顶栏在 `title_bar.rs`，文档视图在 `panes.rs`，翻译控制在 `translate.rs`，
+//! 保存在 `save.rs`。
 
-use std::path::PathBuf;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_fps::fps_monitor;
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Sizable as _, Theme as KitTheme,
-    button::{Button, ButtonVariants as _},
-    h_flex,
+    ActiveTheme as _, Theme as KitTheme, h_flex,
     highlighter::Language,
-    input::{Editor, EditorState},
-    resizable::{h_resizable, resizable_panel},
+    input::EditorState,
     status_bar::StatusBar,
-    text::{TextView, TextViewState},
+    text::TextViewState,
+    tree::{TreeEvent, TreeState},
     v_flex,
 };
 use gpui_kit::gpui::{
-    Anchor, AnyElement, Context, Entity, Focusable as _, FontWeight, InteractiveElement,
-    IntoElement, ParentElement as _, Render, SharedString, Styled as _, Task, Window, px, relative,
+    Anchor, Context, Entity, Focusable as _, InteractiveElement, IntoElement, ParentElement as _,
+    Render, SharedString, Styled as _, Task, Window,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AppContext as _, gpui};
-use loommd_config::{Config, Theme};
+use loommd_config::{Config, RecentDocument, Startup, Theme};
 use loommd_i18n::{Locale, Text, fill, tr};
 use loommd_translate::{
-    CancelToken, TRANSLATE_LINK_PREFIX, TranslationCache, TranslationProvider, TranslationUnit,
-    ViewMode,
+    CancelToken, TranslationCache, TranslationProvider, TranslationUnit, ViewMode,
 };
 
-use crate::boot::{ConfigFailure, Document, load, ui_locale, ui_theme_mode, window_title};
+use crate::boot::{ConfigFailure, ui_locale, ui_theme_mode};
+use crate::document::{Document, load, window_title};
 use crate::save::{Save, confirm_close};
+use crate::sidebar::{AddFolder, ToggleSidebar};
+use crate::workspace::{self, Entry};
 
 /// 滚动帧耗预算（Q-002 定案：60FPS 一帧）。HUD 图表按此刻度分级，读数可直接对照预算。
 const FRAME_BUDGET: Duration = Duration::from_micros(16_700);
@@ -87,17 +91,31 @@ pub(crate) struct App {
     pub(crate) failures: Vec<(String, String)>,
     pub(crate) message: Option<String>,
     pub(crate) pane: RightPane,
-    show_fps: bool,
+    pub(crate) show_fps: bool,
     /// 尚未同步进预览的最新编辑器内容。
     pub(crate) pending_text: Option<SharedString>,
     /// 待触发的防抖同步任务；被新输入顶掉时 drop 即取消。
     pub(crate) sync_task: Option<Task<()>>,
+    /// 已添加的工作区文件夹（与 `config.workspaces` 同步）。
+    pub(crate) workspaces: Vec<PathBuf>,
+    /// 侧栏树。
+    pub(crate) tree_state: Entity<TreeState>,
+    /// 最近一次扫描结果；重建树时不必重扫磁盘。
+    pub(crate) scanned: Vec<(PathBuf, Vec<Entry>)>,
+    /// 用户展开的目录；重建树时保持展开态。
+    pub(crate) expanded: HashSet<PathBuf>,
+    /// 侧栏是否处于展开状态（窄窗口另按宽度判定）。
+    pub(crate) sidebar_open: bool,
+    /// 每次重扫自增；序号对不上的扫描结果丢弃。
+    pub(crate) scan_generation: u64,
+    /// 每次切换文档自增；上一篇的翻译任务据此作废（Q-012）。
+    pub(crate) session_generation: u64,
 }
 
 impl App {
     pub(crate) fn new(
         path: Option<PathBuf>,
-        config: Config,
+        mut config: Config,
         config_file: Option<PathBuf>,
         config_error: Option<ConfigFailure>,
         provider: Option<Arc<dyn TranslationProvider>>,
@@ -105,7 +123,64 @@ impl App {
         cx: &mut Context<Self>,
     ) -> Self {
         let locale = ui_locale(config.language);
-        let document = load(path.as_deref());
+
+        // 配置文件里的路径可能是正斜杠（早期写入）：统一成原生分隔符，
+        // 否则同一路径在窗口标题里会一半正斜杠一半反斜杠。
+        let mut config_changed = false;
+        let normalized: Vec<String> = config
+            .workspaces
+            .iter()
+            .map(|entry| workspace::native(Path::new(entry)).display().to_string())
+            .collect();
+        if normalized != config.workspaces {
+            config.workspaces = normalized;
+            config_changed = true;
+        }
+        // `recent` 同理：规范化后按路径去重（列表最新在前，保留先出现的那条）。
+        let mut seen = HashSet::new();
+        let normalized_recent: Vec<RecentDocument> = config
+            .recent
+            .iter()
+            .map(|item| RecentDocument {
+                path: workspace::native(Path::new(&item.path))
+                    .display()
+                    .to_string(),
+                opened_at: item.opened_at,
+            })
+            .filter(|item| seen.insert(item.path.clone()))
+            .collect();
+        if normalized_recent != config.recent {
+            config.recent = normalized_recent;
+            config_changed = true;
+        }
+
+        // 启动参数：文件夹 → 加为工作区；文件 → 打开它并把所在目录加为工作区；
+        // 没给参数 → 按「启动时打开」恢复上次文档。
+        let path = path.map(|path| workspace::native(&path));
+        let document_path = match path {
+            Some(path) if path.is_dir() => {
+                config_changed |= config.add_workspace(&path.display().to_string());
+                None
+            }
+            Some(path) => {
+                if let Some(parent) = path
+                    .parent()
+                    .filter(|parent| !parent.as_os_str().is_empty())
+                {
+                    config_changed |= config.add_workspace(&parent.display().to_string());
+                }
+                Some(path)
+            }
+            None => match config.startup {
+                Startup::LastDocument => config
+                    .last_document()
+                    .map(|recent| workspace::native(Path::new(&recent.path))),
+                Startup::LastWorkspace | Startup::Empty => None,
+            },
+        };
+        let workspaces: Vec<PathBuf> = config.workspaces.iter().map(PathBuf::from).collect();
+
+        let document = load(document_path.as_deref());
         let text = match &document {
             Document::Loaded { text, .. } => text.as_str(),
             Document::Failed { .. } | Document::None => "",
@@ -122,15 +197,20 @@ impl App {
         let preview_state = cx.new(|cx| TextViewState::markdown(text, cx));
         let view_state = cx.new(|cx| TextViewState::markdown("", cx));
 
-        let (units, cache, cache_file) = match &path {
+        let (cache, cache_file) = match &document_path {
             Some(document_path) => {
-                let units = crate::translate::parse_units(&source);
                 let cache_file = loommd_translate::cache_path(document_path);
                 let cache = TranslationCache::load(&cache_file).unwrap_or_default();
-                (units, cache, Some(cache_file))
+                (cache, Some(cache_file))
             }
-            None => (Vec::new(), TranslationCache::new(), None),
+            None => (TranslationCache::new(), None),
         };
+
+        let tree_state = cx.new(|cx| TreeState::new(cx));
+        cx.subscribe(&tree_state, |this: &mut Self, _, event: &TreeEvent, cx| {
+            this.on_tree_event(event, cx);
+        })
+        .detach();
 
         // 编辑器内容变化 → 防抖后同步预览与对照视图（见 PREVIEW_SYNC_DELAY）。
         cx.observe(&editor_state, |this: &mut Self, editor, cx| {
@@ -174,18 +254,18 @@ impl App {
             focus_handle.focus(window, cx);
         });
 
-        Self {
+        let mut app = Self {
             editor_state,
             preview_state,
             view_state,
             document,
-            document_path: path,
+            document_path,
             source: source.clone(),
             saved_text: source,
             dirty: false,
             last_title: String::new(),
-            units,
-            units_ready: true,
+            units: Vec::new(),
+            units_ready: false,
             units_generation: 0,
             cache,
             cache_file,
@@ -203,7 +283,21 @@ impl App {
             show_fps: false,
             pending_text: None,
             sync_task: None,
+            workspaces,
+            tree_state,
+            scanned: Vec::new(),
+            expanded: HashSet::new(),
+            sidebar_open: true,
+            scan_generation: 0,
+            session_generation: 0,
+        };
+        // 整篇解析与目录扫描都放后台（Q-010 口径）：启动不阻塞 UI 线程。
+        app.reparse_units(cx);
+        app.rescan_workspaces(cx);
+        if config_changed {
+            app.save_config(cx);
         }
+        app
     }
 
     pub(crate) fn document_name(&self) -> String {
@@ -224,21 +318,30 @@ impl App {
     }
 
     /// 明暗主题一键切换：立即生效并写回配置文件。
-    fn toggle_theme(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn toggle_theme(&mut self, cx: &mut Context<Self>) {
         self.config.theme = match self.config.theme {
             Theme::Light => Theme::Dark,
             Theme::Dark => Theme::Light,
         };
         KitTheme::change(ui_theme_mode(self.config.theme), None, cx);
-        if let Some(path) = &self.config_file {
-            if let Err(error) = self.config.save(path) {
-                self.message = Some(fill(
-                    tr(self.locale, Text::ConfigWriteFailed),
-                    &[("error", &error.to_string())],
-                ));
-            }
+        if self.config_file.is_some() {
+            self.save_config(cx);
         } else {
             self.message = Some(tr(self.locale, Text::ThemeNotSaved).to_owned());
+        }
+        cx.notify();
+    }
+
+    /// 写回配置文件；写入失败时在状态栏给原因（不中断当前操作）。
+    pub(crate) fn save_config(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = self.config_file.clone() else {
+            return;
+        };
+        if let Err(error) = self.config.save(&path) {
+            self.message = Some(fill(
+                tr(self.locale, Text::ConfigWriteFailed),
+                &[("error", &error.to_string())],
+            ));
         }
         cx.notify();
     }
@@ -300,233 +403,6 @@ impl App {
         }
         parts.join(" · ")
     }
-
-    fn render_title_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        h_flex()
-            .items_center()
-            .gap_2()
-            .px_3()
-            .py_2()
-            .bg(cx.theme().title_bar)
-            .border_b_1()
-            .border_color(cx.theme().title_bar_border)
-            .child(
-                gpui::div()
-                    .text_sm()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("LoomMD"),
-            )
-            .child(
-                gpui::div()
-                    .text_sm()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(self.document_name()),
-            )
-            .child(gpui::div().flex_1())
-            .child(self.render_pane_switch(cx))
-            .child(self.render_translate_button(cx))
-            .child(
-                Button::new("save")
-                    .outline()
-                    .small()
-                    .label(tr(self.locale, Text::Save))
-                    .disabled(!self.dirty)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.save(cx);
-                    })),
-            )
-            .child(
-                Button::new("export")
-                    .outline()
-                    .small()
-                    .label(tr(self.locale, Text::ExportTranslation))
-                    .disabled(
-                        !matches!(self.document, Document::Loaded { .. }) || !self.units_ready,
-                    )
-                    .on_click(cx.listener(|this, _, _, cx| this.export(cx))),
-            )
-            .child(
-                Button::new("toggle-theme")
-                    .ghost()
-                    .small()
-                    .label(tr(
-                        self.locale,
-                        if self.config.theme == Theme::Dark {
-                            Text::ThemeDark
-                        } else {
-                            Text::ThemeLight
-                        },
-                    ))
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_theme(cx))),
-            )
-            .child(
-                Button::new("toggle-fps")
-                    .ghost()
-                    .small()
-                    .label(tr(
-                        self.locale,
-                        if self.show_fps {
-                            Text::FpsOn
-                        } else {
-                            Text::FpsOff
-                        },
-                    ))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.show_fps = !this.show_fps;
-                        cx.notify();
-                    })),
-            )
-    }
-
-    fn render_pane_switch(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let options = [
-            (Text::PanePreview, RightPane::Preview),
-            (Text::PaneBoth, RightPane::View(ViewMode::Both)),
-            (
-                Text::PaneTranslationOnly,
-                RightPane::View(ViewMode::TranslationOnly),
-            ),
-            (Text::PaneSourceOnly, RightPane::View(ViewMode::SourceOnly)),
-        ];
-        let locale = self.locale;
-        h_flex().gap_1().children(options.map(|(text, pane)| {
-            let selected = self.pane == pane;
-            Button::new(format!("pane-{text:?}"))
-                .small()
-                .label(tr(locale, text))
-                .ghost()
-                .when(selected, |button| button.outline())
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.pane = pane;
-                    this.sync_visible_pane(cx);
-                }))
-        }))
-    }
-
-    fn render_translate_button(&self, cx: &mut Context<Self>) -> AnyElement {
-        if self.running {
-            return Button::new("cancel-translate")
-                .danger()
-                .small()
-                .label(tr(self.locale, Text::CancelTranslate))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.cancel.cancel();
-                    this.message = Some(tr(this.locale, Text::Cancelling).to_owned());
-                    cx.notify();
-                }))
-                .into_any_element();
-        }
-        Button::new("translate-all")
-            .primary()
-            .small()
-            .label(tr(self.locale, Text::TranslateAll))
-            .disabled(
-                self.provider.is_none()
-                    || !matches!(self.document, Document::Loaded { .. })
-                    || !self.units_ready,
-            )
-            .on_click(cx.listener(|this, _, _, cx| this.start_translation(None, cx)))
-            .into_any_element()
-    }
-
-    fn render_editor(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        gpui::div()
-            .id("loommd-editor")
-            .size_full()
-            .font_family(cx.theme().mono_font_family.clone())
-            .text_size(cx.theme().mono_font_size)
-            .child(
-                Editor::new(&self.editor_state)
-                    .h(relative(1.))
-                    .p_0()
-                    .border_0(),
-            )
-    }
-
-    fn render_right_pane(&self, cx: &mut Context<Self>) -> AnyElement {
-        match self.pane {
-            RightPane::Preview => TextView::new(&self.preview_state)
-                .scrollable(true)
-                .selectable(true)
-                .px_5()
-                .h(relative(1.))
-                .into_any_element(),
-            RightPane::View(_) => {
-                let weak = cx.weak_entity();
-                TextView::new(&self.view_state)
-                    .scrollable(true)
-                    .selectable(true)
-                    .px_5()
-                    .h(relative(1.))
-                    .on_link_click(move |url, _event, _window, cx| {
-                        // 「翻译此段」入口：只拦截本应用自己的链接，其余交给系统处理。
-                        if let Some(key) = url.strip_prefix(TRANSLATE_LINK_PREFIX) {
-                            let key = key.to_owned();
-                            weak.update(cx, |this, cx| this.start_translation(Some(key), cx))
-                                .ok();
-                        }
-                    })
-                    .into_any_element()
-            }
-        }
-    }
-
-    fn render_body(&self, cx: &mut Context<Self>) -> AnyElement {
-        match &self.document {
-            Document::Loaded { .. } => gpui::div()
-                .flex_1()
-                .min_h_0()
-                // overflow 包在外层普通 div 上：ResizablePanel 上加会裁掉拖拽手柄（P-001 坑 3）。
-                .overflow_hidden()
-                .child(
-                    h_resizable("loommd-main")
-                        .child(
-                            resizable_panel()
-                                .size(px(620.))
-                                .size_range(px(320.)..px(1000.))
-                                .child(self.render_editor(cx)),
-                        )
-                        .child(resizable_panel().child(self.render_right_pane(cx))),
-                )
-                .into_any_element(),
-            Document::Failed { name, error } => {
-                let hint = tr(self.locale, Text::ErrorHintEncoding);
-                let detail = [name.clone(), error.clone(), String::new(), hint.to_owned()];
-                let lines: Vec<&str> = detail.iter().map(String::as_str).collect();
-                self.notice(tr(self.locale, Text::ErrorTitle), &lines, cx)
-            }
-            Document::None => self.notice(
-                tr(self.locale, Text::EmptyTitle),
-                &[
-                    tr(self.locale, Text::EmptyHintOpen),
-                    tr(self.locale, Text::EmptyHintSamples),
-                ],
-                cx,
-            ),
-        }
-    }
-
-    fn notice(&self, title: &str, lines: &[&str], cx: &mut Context<Self>) -> AnyElement {
-        v_flex()
-            .flex_1()
-            .items_center()
-            .justify_center()
-            .gap_2()
-            .p_6()
-            .child(
-                gpui::div()
-                    .text_lg()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(title.to_owned()),
-            )
-            .children(lines.iter().map(|line| {
-                gpui::div()
-                    .text_sm()
-                    .text_color(cx.theme().muted_foreground)
-                    .child((*line).to_owned())
-            }))
-            .into_any_element()
-    }
 }
 
 impl Render for App {
@@ -545,12 +421,30 @@ impl Render for App {
             .on_action(cx.listener(|this, _: &Save, _, cx| {
                 this.save(cx);
             }))
+            .on_action(cx.listener(|this, _: &AddFolder, window, cx| {
+                this.add_workspace(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| {
+                this.sidebar_open = !this.sidebar_open;
+                cx.notify();
+            }))
             .child(
-                v_flex()
+                h_flex()
                     .size_full()
-                    .child(self.render_title_bar(cx))
-                    .child(self.render_body(cx))
-                    .child(StatusBar::new().left(h_flex().gap_2().child(self.status_hint()))),
+                    .when(self.sidebar_visible(window), |this| {
+                        this.child(self.render_sidebar(cx))
+                    })
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .child(self.render_title_bar(cx))
+                            .child(self.render_body(cx))
+                            .child(
+                                StatusBar::new().left(h_flex().gap_2().child(self.status_hint())),
+                            ),
+                    ),
             )
             // HUD 锚在右下：默认的右上会盖住顶栏的开关按钮。
             .when(self.show_fps, |this| {

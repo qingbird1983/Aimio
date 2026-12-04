@@ -53,6 +53,31 @@ pub struct ProviderConfig {
     pub disable_reasoning: Option<bool>,
 }
 
+/// 最近打开的文档条数上限。
+pub const RECENT_LIMIT: usize = 50;
+
+/// 启动时打开什么。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Startup {
+    /// 上次打开的文档；没有记录时停在空态。
+    #[default]
+    LastDocument,
+    /// 只展开上次添加的文件夹，不打开文档。
+    LastWorkspace,
+    /// 空态窗口。
+    Empty,
+}
+
+/// 最近打开的文档。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecentDocument {
+    /// 文档路径。
+    pub path: String,
+    /// 打开时刻（Unix 秒）。
+    pub opened_at: u64,
+}
+
 /// 应用配置。字段全部带默认值，配置文件缺字段时按默认值补齐。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -61,6 +86,12 @@ pub struct Config {
     pub theme: Theme,
     pub language: Language,
     pub provider: ProviderConfig,
+    /// 已添加的工作区文件夹（Q-012）。
+    pub workspaces: Vec<String>,
+    /// 最近打开的文档，最新在前（Q-012；「启动时打开」与「最近访问」共用）。
+    pub recent: Vec<RecentDocument>,
+    /// 启动时打开什么（Q-012）。
+    pub startup: Startup,
 }
 
 impl Default for Config {
@@ -70,6 +101,9 @@ impl Default for Config {
             theme: Theme::default(),
             language: Language::default(),
             provider: ProviderConfig::default(),
+            workspaces: Vec::new(),
+            recent: Vec::new(),
+            startup: Startup::default(),
         }
     }
 }
@@ -139,6 +173,40 @@ impl Config {
         };
         std::fs::write(path, serde_json::to_string_pretty(&current)?)?;
         Ok(())
+    }
+
+    /// 记一次打开：同路径去重、移到最前、超出上限截断。
+    pub fn remember_document(&mut self, path: &str, opened_at: u64) {
+        self.recent.retain(|item| item.path != path);
+        self.recent.insert(
+            0,
+            RecentDocument {
+                path: path.to_owned(),
+                opened_at,
+            },
+        );
+        self.recent.truncate(RECENT_LIMIT);
+    }
+
+    /// 添加工作区文件夹；已存在时返回 `false`。
+    pub fn add_workspace(&mut self, path: &str) -> bool {
+        if self.workspaces.iter().any(|item| item == path) {
+            return false;
+        }
+        self.workspaces.push(path.to_owned());
+        true
+    }
+
+    /// 移除工作区文件夹；不存在时返回 `false`。
+    pub fn remove_workspace(&mut self, path: &str) -> bool {
+        let before = self.workspaces.len();
+        self.workspaces.retain(|item| item != path);
+        self.workspaces.len() != before
+    }
+
+    /// 最近打开的文档。
+    pub fn last_document(&self) -> Option<&RecentDocument> {
+        self.recent.first()
     }
 }
 

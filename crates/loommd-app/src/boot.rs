@@ -1,8 +1,9 @@
-//! 启动与配置：命令行参数、配置读取、provider 构建、文档载入。
+//! 启动与配置：命令行参数、配置读取、provider 构建。
 //!
-//! 窗口与渲染在 `app.rs`；翻译控制在 `translate.rs`。
+//! 窗口与渲染在 `app.rs`；文档载入与切换在 `document.rs`；侧栏在 `sidebar.rs`；
+//! 翻译控制在 `translate.rs`。
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -11,11 +12,12 @@ use gpui_kit::assets::Assets;
 use gpui_kit::component::{Theme as KitTheme, ThemeMode};
 use gpui_kit::gpui::{Bounds, KeyBinding, WindowBounds, WindowOptions, px, size};
 use loommd_config::{Config, Language as UiLanguage, ProviderConfig, Theme};
-use loommd_i18n::{Locale, Text, tr};
+use loommd_i18n::Locale;
 use loommd_translate::{EchoProvider, OpenAiCompatible, TranslationProvider};
 
 use crate::app::App;
 use crate::save::Save;
+use crate::sidebar::{AddFolder, ToggleSidebar};
 
 /// 主窗口初始尺寸。
 const WINDOW_WIDTH: f32 = 1400.;
@@ -44,21 +46,18 @@ fn parse_args() -> Args {
     }
 }
 
-/// 载入的文档。
-pub(crate) enum Document {
-    Loaded { name: String, text: String },
-    Failed { name: String, error: String },
-    None,
-}
-
-/// 启动主窗口；命令行第一个非开关参数作为要打开的文档路径。
+/// 启动主窗口；命令行第一个非开关参数作为要打开的路径（Markdown 文件或文件夹）。
 pub fn run() {
     let args = parse_args();
     let (config, config_file, config_error) = load_config();
     let provider = build_provider(args.mock_translator, &config.provider);
     gpui_kit::application().with_assets(Assets).run(move |cx| {
         gpui_kit::init(cx);
-        cx.bind_keys([KeyBinding::new("ctrl-s", Save, None)]);
+        cx.bind_keys([
+            KeyBinding::new("ctrl-s", Save, None),
+            KeyBinding::new("ctrl-shift-o", AddFolder, None),
+            KeyBinding::new("ctrl-]", ToggleSidebar, None),
+        ]);
         // gpui-kit 默认亮色；按配置切到暗色（全局切换会自动刷新所有窗口）。
         KitTheme::change(ui_theme_mode(config.theme), None, cx);
         cx.activate(true);
@@ -139,30 +138,4 @@ fn build_provider(mock: bool, provider: &ProviderConfig) -> Option<Arc<dyn Trans
     )
     .ok()
     .map(|provider| Arc::new(provider) as Arc<dyn TranslationProvider>)
-}
-
-/// 同步读入文档；路径为空或读取失败都只是状态，不 panic。
-pub(crate) fn load(path: Option<&Path>) -> Document {
-    let Some(path) = path else {
-        return Document::None;
-    };
-    let name = path.display().to_string();
-    match std::fs::read_to_string(path) {
-        Ok(text) => Document::Loaded { name, text },
-        Err(error) => Document::Failed {
-            name,
-            error: error.to_string(),
-        },
-    }
-}
-
-/// 窗口标题：文档名 + 应用名；读取失败时加后缀。
-pub(crate) fn window_title(document: &Document, locale: Locale) -> String {
-    match document {
-        Document::Loaded { name, .. } => format!("{name} — LoomMD"),
-        Document::Failed { name, .. } => {
-            format!("{name} — LoomMD{}", tr(locale, Text::TitleReadFailed))
-        }
-        Document::None => "LoomMD".to_owned(),
-    }
 }

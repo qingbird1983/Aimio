@@ -4,6 +4,7 @@
 //! （见 roadmap §4 决策日志）。
 
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use gpui_kit::actions;
 use gpui_kit::component::{
@@ -12,10 +13,10 @@ use gpui_kit::component::{
     dialog::DialogFooter,
 };
 use gpui_kit::gpui::{Context, ParentElement as _, WeakEntity, Window};
-use loommd_i18n::{Text, fill, tr};
+use loommd_i18n::{Locale, Text, fill, tr};
 
 use crate::app::App;
-use crate::boot::Document;
+use crate::document::Document;
 
 actions!([Save]);
 
@@ -63,17 +64,24 @@ impl App {
     }
 }
 
-/// 关闭前确认：有未保存改动时给出「保存 / 不保存 / 取消」。
+/// 确认后要做什么：关闭 → 移除窗口；切换文档 → 载入另一篇。
+type Proceed = Rc<dyn Fn(&mut App, &mut Window, &mut Context<App>)>;
+
+/// 未保存改动的三选确认（保存 / 不保存 / 取消）。
 ///
-/// 调用方（`on_window_should_close`）返回 `false` 拦下关闭，由这里决定去留。
-pub(crate) fn confirm_close(app: &WeakEntity<App>, window: &mut Window, cx: &mut gpui_kit::App) {
-    let Some(entity) = app.upgrade() else {
-        return;
-    };
-    let (locale, name) = {
-        let this = entity.read(cx);
-        (this.locale, this.document_name())
-    };
+/// `proceed` 在「不保存」与「保存成功」两条路径上都会调用——关闭窗口与切换文档共用本对话框，
+/// 只是确认后的落点不同。调用方（`on_window_should_close` / `open_document`）负责在回调里返回
+/// `false` 拦下原本的动作。
+/// `locale` 与 `name` 由调用方传入：本函数可能在持有 `&mut App` 的 listener 里被调用，
+/// 此时再 `entity.read(cx)` 会触发 gpui 的双重租借 panic。
+pub(crate) fn confirm_unsaved(
+    app: &WeakEntity<App>,
+    window: &mut Window,
+    cx: &mut gpui_kit::App,
+    locale: Locale,
+    name: String,
+    proceed: Proceed,
+) {
     let app = app.clone();
 
     window.open_alert_dialog(cx, move |alert, _, _| {
@@ -90,32 +98,68 @@ pub(crate) fn confirm_close(app: &WeakEntity<App>, window: &mut Window, cx: &mut
                         Button::new("unsaved-cancel")
                             .ghost()
                             .label(tr(locale, Text::UnsavedCancel))
-                            .on_click(|_, window, cx| window.close_dialog(cx)),
+                            .on_click({
+                                let app = app.clone();
+                                move |_, window, cx| {
+                                    window.close_dialog(cx);
+                                    // 留在原文档：树的高亮也拉回当前文档。
+                                    app.update(cx, |this, cx| this.highlight_current(cx)).ok();
+                                }
+                            }),
                     )
                     .child(
                         Button::new("unsaved-discard")
                             .danger()
                             .label(tr(locale, Text::UnsavedDiscard))
-                            .on_click(|_, window, cx| {
-                                window.close_dialog(cx);
-                                window.remove_window();
+                            .on_click({
+                                let app = app.clone();
+                                let proceed = proceed.clone();
+                                move |_, window, cx| {
+                                    window.close_dialog(cx);
+                                    app.update(cx, |this, cx| proceed(this, window, cx)).ok();
+                                }
                             }),
                     )
                     .child(
                         Button::new("unsaved-save")
                             .primary()
                             .label(tr(locale, Text::Save))
-                            .on_click(move |_, window, cx| {
-                                let saved =
-                                    app.update(cx, |this, cx| this.save(cx)).unwrap_or(false);
-                                window.close_dialog(cx);
-                                if saved {
-                                    window.remove_window();
+                            .on_click({
+                                let app = app.clone();
+                                let proceed = proceed.clone();
+                                move |_, window, cx| {
+                                    let saved =
+                                        app.update(cx, |this, cx| this.save(cx)).unwrap_or(false);
+                                    window.close_dialog(cx);
+                                    if saved {
+                                        app.update(cx, |this, cx| proceed(this, window, cx)).ok();
+                                    }
                                 }
                             }),
                     ),
             )
     });
+}
+
+/// 关闭前确认：有未保存改动时给出「保存 / 不保存 / 取消」，确认后移除窗口。
+pub(crate) fn confirm_close(app: &WeakEntity<App>, window: &mut Window, cx: &mut gpui_kit::App) {
+    let Some(entity) = app.upgrade() else {
+        return;
+    };
+    // 关闭窗口的回调里没有持有 `&mut App`，可以安全读取。
+    let (locale, name) = {
+        let this = entity.read(cx);
+        (this.locale, this.document_name())
+    };
+    // `remove_window()` 不会再次触发关闭拦截，可安全用于确认后关闭。
+    confirm_unsaved(
+        app,
+        window,
+        cx,
+        locale,
+        name,
+        Rc::new(|_, window, _| window.remove_window()),
+    );
 }
 
 #[cfg(test)]

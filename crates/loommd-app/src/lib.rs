@@ -5,7 +5,12 @@
 
 mod app;
 mod boot;
+mod document;
+mod panes;
 mod save;
+mod sidebar;
+mod title_bar;
 mod translate;
+mod workspace;
 
 pub use boot::run;

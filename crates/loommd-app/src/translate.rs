@@ -28,10 +28,17 @@ impl App {
         self.source = source;
         // 原文变了，上一轮的翻译结论（"已全部命中缓存"等）不再成立。
         self.message = None;
+        self.reparse_units(cx);
+        self.sync_visible_pane(cx);
+        cx.notify();
+    }
+
+    /// 在后台重算翻译单元；序号对不上的结果直接丢弃（解析期间原文又变了）。
+    ///
+    /// 整篇解析在 10 万字文档上约 138ms，必须离开 UI 线程（Q-010）。
+    pub(crate) fn reparse_units(&mut self, cx: &mut Context<Self>) {
         self.units_generation += 1;
         self.units_ready = false;
-
-        // 整篇解析在 10 万字文档上约 138ms，必须离开 UI 线程（Q-010）。
         let generation = self.units_generation;
         let text = self.source.clone();
         cx.spawn(async move |this, cx| {
@@ -51,9 +58,6 @@ impl App {
             .ok();
         })
         .detach();
-
-        self.sync_visible_pane(cx);
-        cx.notify();
     }
 
     /// 按当前 pane 同步可见的那一侧；隐藏的一侧不刷新，省掉一次全量解析。
@@ -122,6 +126,7 @@ impl App {
 
         self.cancel = CancelToken::new();
         let cancel = self.cancel.clone();
+        let session = self.session_generation;
         self.running = true;
         self.progress = Some((0, targets.len()));
         self.failures.clear();
@@ -147,22 +152,29 @@ impl App {
                         )
                     })
                     .await;
-                let updated = this.update(cx, |this, cx| this.on_unit_done(key, result, cx));
+                let updated =
+                    this.update(cx, |this, cx| this.on_unit_done(session, key, result, cx));
                 if updated.is_err() {
                     break;
                 }
             }
-            this.update(cx, |this, cx| this.finish_translation(cx)).ok();
+            this.update(cx, |this, cx| this.finish_translation(session, cx))
+                .ok();
         })
         .detach();
     }
 
     fn on_unit_done(
         &mut self,
+        session: u64,
         key: String,
         result: Result<String, ProviderError>,
         cx: &mut Context<Self>,
     ) {
+        // 任务属于上一篇文档（期间切换过）：结论作废，不能写进新文档的缓存。
+        if session != self.session_generation {
+            return;
+        }
         // 被取消的段不算完成：进度与"保留已译 N 段"都要对得上缓存里的条数。
         match result {
             Ok(translation) => {
@@ -183,10 +195,13 @@ impl App {
         self.refresh_view(cx);
     }
 
-    fn finish_translation(&mut self, cx: &mut Context<Self>) {
+    fn finish_translation(&mut self, session: u64, cx: &mut Context<Self>) {
+        if session != self.session_generation {
+            return;
+        }
         self.running = false;
         let (done, total) = self.progress.take().unwrap_or((0, 0));
-        self.save_cache();
+        let cache_error = self.save_cache();
         let locale = self.locale;
         self.message = Some(if self.cancel.is_cancelled() {
             fill(
@@ -210,19 +225,19 @@ impl App {
                 ],
             )
         });
+        if let Some(error) = cache_error {
+            self.message = Some(fill(
+                tr(locale, Text::CacheWriteFailed),
+                &[("error", &error)],
+            ));
+        }
         cx.notify();
     }
 
-    fn save_cache(&mut self) {
-        let Some(path) = &self.cache_file else {
-            return;
-        };
-        if let Err(error) = self.cache.save(path) {
-            self.message = Some(fill(
-                tr(self.locale, Text::CacheWriteFailed),
-                &[("error", &error.to_string())],
-            ));
-        }
+    /// 把缓存写到 `cache_file`；返回失败原因（没有缓存文件或写入成功时为 `None`）。
+    pub(crate) fn save_cache(&mut self) -> Option<String> {
+        let path = self.cache_file.clone()?;
+        self.cache.save(&path).err().map(|error| error.to_string())
     }
 
     /// 导出 `<文档>.zh.md`：仅译文，原样保留块与未译段落保留原文；原文文件不被改写。

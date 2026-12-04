@@ -42,6 +42,13 @@ texts! {
     FpsOn,
     FpsOff,
 
+    // 侧栏与工作区
+    AddFolder,
+    AddFolderPrompt,
+    Settings,
+    SidebarEmptyTitle,
+    SidebarEmptyHint,
+
     // 窗口标题与文档名
     TitleReadFailed,
     NoDocumentName,
@@ -153,6 +160,12 @@ fn zh(text: Text) -> &'static str {
         Text::FpsOn => "性能 HUD：开",
         Text::FpsOff => "性能 HUD：关",
 
+        Text::AddFolder => "添加文件夹",
+        Text::AddFolderPrompt => "选择要添加的文件夹",
+        Text::Settings => "设置",
+        Text::SidebarEmptyTitle => "还没有文件夹",
+        Text::SidebarEmptyHint => "点上方按钮添加一个，或按 Ctrl+Shift+O。",
+
         Text::TitleReadFailed => "（读取失败）",
         Text::NoDocumentName => "未打开文档",
 
@@ -226,6 +239,12 @@ fn en(text: Text) -> &'static str {
         Text::ThemeDark => "Theme: Dark",
         Text::FpsOn => "Perf HUD: On",
         Text::FpsOff => "Perf HUD: Off",
+
+        Text::AddFolder => "Add folder",
+        Text::AddFolderPrompt => "Select a folder to add",
+        Text::Settings => "Settings",
+        Text::SidebarEmptyTitle => "No folders yet",
+        Text::SidebarEmptyHint => "Add one with the button above, or press Ctrl+Shift+O.",
 
         Text::TitleReadFailed => " (read failed)",
         Text::NoDocumentName => "No document",

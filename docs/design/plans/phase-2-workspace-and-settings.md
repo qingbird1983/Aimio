@@ -1,0 +1,163 @@
+# Phase 2：文档工作区（文件夹侧栏 + 多文档）与设置页
+
+- 状态：Q-012 已落地（2026-12-04）；Q-015 未开始
+- 日期：2026-12-04
+- 关联：[phase-1-loommd-mvp.md](phase-1-loommd-mvp.md)、[standards/10](../standards/10-ui-delivery.md)、[roadmap](../roadmap/00-roadmap.md)
+- 何时读：实现 Q-012 / Q-015 前；改动工作区模型、侧栏几何或设置页分区时
+
+## 1. 目标与来源
+
+所有者 2026-12-04 投料 `briefs/111/`（Quiet.md 0.2.1 全功能面 23 张截图），裁决三个方向：
+**文件夹侧栏 + 多文档**、**GUI 设置页**、**UI 页面布局参考 Quiet**。
+
+Phase 1 方案 §2「做」里本就列着「目录文件树侧栏」，Q-005 因范围裁剪未做（backlog）。
+本阶段把它与设置页一起收掉。
+
+## 2. 范围裁决（Quiet 是笔记应用，LoomMD 是阅读翻译工具）
+
+**做**（Q-012 / Q-015）：
+
+| 能力 | 说明 |
+|---|---|
+| 工作区文件夹 | 添加文件夹 → 侧栏树列出其中 `.md` 与子目录；可添加多个（Q-012）；**移除入口在设置页「文档库」分区（Q-015）** |
+| 多文档切换 | 点侧栏文件即切换当前文档；脏则确认；翻译中则中断 |
+| GUI 设置页 | 通用 / 外观 / 翻译 / 文档库 / 快捷键 / 关于 六分区 |
+| 命令行 | `loommd <文档.md 或 文件夹>`；无参数按「启动时打开」恢复 |
+
+**不做**（记 backlog，不顺手做）：
+
+| Quiet 能力 | 不做的理由 |
+|---|---|
+| 宫格 / 列表的文件夹总览视图 | 侧栏树已能浏览与打开；总览属增强，触发条件见 backlog |
+| 全局搜索面板（Ctrl+J） | 同上；侧栏树满足当前定位需求 |
+| 版本历史、回收站、置顶 | 笔记库生命周期管理，与阅读翻译主线无关 |
+| 画板 / 数据库 / 拖入文件 / 新窗口打开 / 批量管理 | 同上 |
+| 阅读 / 打字机 / 段落聚焦 / 专注模式、窗口置顶、打印 | backlog「阅读体验增强」已有条目，本轮未选 |
+| 文档主题（飞书 / Craft / Notion / Obsidian） | Markdown 排版主题属独立工作 |
+| 主题跟随系统外观 | backlog 已有条目；本轮外观分区只做浅 / 深 |
+| 匿名使用统计、自动检查更新、Agent skill 安装 | 与本地优先、零遥测的定位冲突 |
+| 文档内容缩略卡片 | 10 万字文档缩略渲染成本高，卡片只放文件名与时间 |
+
+## 3. 组件选型（gpui-kit 0.12，已按源码核实）
+
+| 能力 | 结论 | 用法 |
+|---|---|---|
+| 目录树 | ✅ 现成 | `component::tree::tree(&Entity<TreeState>, render_item)`；`TreeItem::{new, child, children, expanded}`；展开自动、`TreeEvent::{Expanded, Collapsed}`；**无内置搜索过滤**（自行过滤后 `set_items`）；图标靠 `render_item` 自绘；↑↓←→ 已在 `"Tree"` context 绑定 |
+| 设置页 | ✅ 现成 | `Settings` + `SettingSection` / `SettingPage` / `SettingGroup` / `SettingItem` / `SettingField::{switch, checkbox, input, dropdown, number_input, render}`；**值受控**（`set_value` 里自己写回 + `notify`）；自带搜索框与每页 Reset All；**无 segmented 字段**（用 `ToggleGroup::segmented()` 或 `render` 自绘）；**无内置关于页**（`SettingItem::render` 自绘） |
+| 列表 + 排序 | ✅ 现成 | `DataTable` + `TableDelegate::{columns_count, rows_count, column, perform_sort, render_td}` + `Column::sortable()` |
+| 宫格 | ❌ 无自适应网格 | `flex_wrap` + 固定宽卡片（本轮不做） |
+| 搜索面板 | ✅ 现成 | `command::Command` + `CommandState`（↑↓/Enter/Esc 内置；本轮不做） |
+| 基础控件 | ✅ 现成 | `Switch` / `Select` / `Button` / `ToggleGroup::segmented()` / `Input`，均有 `disabled` |
+| 文件对话框 | ❌ 无封装 | GPUI 原生 `cx.prompt_for_paths(PathPromptOptions { files: false, directories: true, .. })` |
+| 键位 | ✅ 现成 | `actions!` + `cx.bind_keys`（组合键用 `-`）；展示用 `Kbd::binding_for_action` |
+| 图标 | ✅ 现成 | Lucide `IconName` / `Icon`；需 `with_assets`（`boot.rs` 已注册） |
+
+## 4. 代码结构（单文件 ≤ 600 行、单函数 ≤ 60 行，standards/04 §4）
+
+`app.rs` 原 564 行，本阶段按职责拆（Q-012 落地后 `app.rs` 428 行）：
+
+| 文件 | 职责 | 状态 |
+|---|---|---|
+| `loommd-app/src/workspace.rs` | **纯逻辑**：扫描文件夹 → `Vec<Entry>`（目录在前、名称不区分大小写排序、只收 `.md`/`.markdown`、跳过点开头目录与 `node_modules`/`target`、不跟随符号链接、递归无 Markdown 的目录不列出）；路径分隔符归一（`native`）；带 `#[cfg(test)]` | ✅ Q-012（257 行 + 9 项单测） |
+| `loommd-app/src/sidebar.rs` | 侧栏：顶部按钮（收起 / 添加文件夹）、树、后台扫描与重建、高亮当前文档 | ✅ Q-012（332 行） |
+| `loommd-app/src/document.rs` | 文档载入与切换状态机（`Document` / `load` / `window_title` / `open_document` / `switch_to`） | ✅ Q-012（135 行） |
+| `loommd-app/src/title_bar.rs` | 顶栏：应用名与文档名、视图切换、翻译 / 保存 / 导出、主题与 HUD、侧栏展开入口 | ✅ Q-012（161 行） |
+| `loommd-app/src/panes.rs` | 文档视图：左编辑器 + 右栏（预览 / 译文视图）、空态与错误态 | ✅ Q-012（122 行） |
+| `loommd-app/src/app.rs` | 状态 + 主区组装（保持薄） | ✅ Q-012（428 行） |
+| `loommd-app/src/settings_view.rs` | 设置页六分区 | ⬜ Q-015 |
+| `loommd-i18n/src/lib.rs` | 文案表（枚举 + zh-CN / en-US）；超过 600 行再按语言拆文件 | ✅ Q-012 补 5 条 |
+| `loommd-config/src/lib.rs` | 新增 `workspaces` / `recent` / `startup` 字段（见 §5） | ✅ Q-012 |
+
+依赖边界不变：gpui-kit 只出现在 `loommd-app`；扫描与配置读写不引入网络。
+
+## 5. 状态模型
+
+`App` 现有单文档字段全部保留（`document` / `document_path` / `source` / `saved_text` / `dirty` /
+`units` / `cache` / `cache_file` / `pane` …），新增：
+
+```rust
+workspaces: Vec<PathBuf>,              // 已添加的文件夹（与 config 同步）
+tree_state: Entity<TreeState>,         // 侧栏树
+scanned: Vec<(PathBuf, Vec<Entry>)>,   // 最近一次扫描结果（重建树不必重扫磁盘）
+expanded: HashSet<PathBuf>,            // 用户展开的目录（重建树时保持展开态）
+sidebar_open: bool,                    // 侧栏展开态（窄窗口另按宽度判定）
+scan_generation: u64,                  // 扫描序号，对不上的结果丢弃
+session_generation: u64,               // 文档切换序号，上一篇的翻译任务据此作废
+```
+
+**文档切换状态机**（`open_document(path)`）：
+
+1. 同路径直接返回；`dirty` 则弹「保存 / 不保存 / 取消」，**取消则中止切换、留在原文档且仍脏**。
+2. `switch_to`：`session_generation += 1` + `cancel.cancel()`，然后**先 `save_cache()` 落盘上一篇已译段**——
+   收尾的 `finish_translation` 认 session，切换后不会再替上一篇保存，而此刻 `cache` / `cache_file` 即将换成新文档的。
+3. 载入新文档 → 整体替换编辑器内容并**重置撤销栈**（否则 `Ctrl+Z` 会撤回到上一篇）。
+4. 重置：`source` / `saved_text` / `dirty` / `units` / `units_ready` / `units_generation` /
+   `cache`（按新路径重新 `TranslationCache::load`）/ `cache_file` / `message` / `progress` /
+   `failures` / `running`；`pane` 回到预览；按新内容刷新可见一侧。
+5. 记入 `config.recent`（路径 + 时间戳，上限 50）并写回；`reveal_document` 让树高亮跟随。
+
+关闭窗口仍走 `on_window_should_close`（Q-009），两条路径共用同一个确认对话框。
+关窗路径不落盘进行中的翻译（记 backlog，见 roadmap §3）。
+
+**配置扩展**（`FORMAT_VERSION` 保持 1——`#[serde(default)]` 使旧文件缺字段时按默认值补齐）：
+
+```rust
+pub workspaces: Vec<String>,                       // 已添加的文件夹绝对路径
+pub recent: Vec<RecentDocument>,                   // { path: String, opened_at: u64 }
+pub startup: Startup,                              // LastDocument | LastWorkspace | Empty
+```
+
+「最近访问」列与「启动时打开」共用 `recent`，一处数据三处用。
+
+## 6. 交互
+
+| 动作 | 入口 | 键位 |
+|---|---|---|
+| 添加文件夹 | 侧栏顶部按钮 | `Ctrl+Shift+O` |
+| 收起 / 展开侧栏 | 侧栏顶部按钮 | `Ctrl+]` |
+| 打开设置 | 侧栏底部入口（设置页左上角返回） | `Ctrl+,` |
+| 切换文档 | 点侧栏文件 | — |
+| 保存 | 顶栏按钮 | `Ctrl+S` |
+
+- 同一动作只放一处：顶栏不再重复「打开文件夹 / 设置」（standards/10 §3；避免重复 chrome）。
+- 设置页**整页替换**主区（左侧换成设置分区导航，宽度沿用侧栏当前宽度，切换不跳变）。
+- 脏切换与脏关闭用同一对话框组件，仅「取消」的落点不同（一个关窗、一个中止切换）。
+- 侧栏**本轮固定 280**（不做拖拽），窗口 < 760px 自动隐藏；宽度拖拽记 backlog（roadmap §3）。
+
+## 7. 视觉参数（Quiet 基准 → gpui-kit token）
+
+几何照 Quiet；**颜色一律走 gpui-kit 语义 token，禁止裸 hex**（standards/10 §2）。
+
+| 元素 | Quiet 实测值 | LoomMD 落法 |
+|---|---|---|
+| 侧栏宽 | 280（min 240 / max 800 / 主区保底 540），可拖拽 | **本轮固定 280**；窗口 < 760px 自动隐藏；拖拽记 backlog |
+| 侧栏底 / 主区底 | `#EFF0F1` / `#FFFFFF` | `cx.theme().sidebar` / `cx.theme().background` |
+| 侧栏行 | 行高 30、行距 1、圆角 9、缩进 14/级 | 同 |
+| 侧栏图标 | 容器 20×20、图标 18px、文字左 padding 9 | 同（Lucide `IconName`） |
+| 侧栏文字 | 13px / 行高 30；分组标题 34px 行高、13px SEMIBOLD | 同 |
+| 选中 / hover | 黑 7.2% / 黑 4.5% 填充（**无边框**） | `sidebar_accent` 一档 / 更浅档；全侧栏统一用填充，不用描边 |
+| 顶栏 | 高 48、按钮 32、间距 2 | 现有顶栏按此校正 |
+| 设置导航 | 与侧栏同几何（行高 30、圆角 9、图标 18px） | 同 |
+| 设置内容列 | 最大宽 640（快捷键 760）、居中、左右 padding 32 | 同 |
+| 设置页标题 / 分组标题 | 22px/28 SEMIBOLD / 13px/18 SEMIBOLD，分组间距 32 | 同 |
+| 卡片与行 | 圆角 16；行内边距 16×14、最小高 48；行间 1px 分隔 | `Settings::with_group_variant(Outline)` 自带 |
+| 开关 / 下拉 | Switch 32×18；下拉高 32、圆角 10、最大宽 220 | gpui-kit 控件自带尺寸 |
+
+## 8. 切片与自验
+
+| 编号 | 切片 | 自验要点 |
+|---|---|---|
+| Q-012 | 工作区：文件夹侧栏 + 多文档切换 + 配置扩展 + 命令行文件夹参数 | ① 传文件夹 → 树多级、目录在前、只收 `.md`、跳过噪音目录 ② 点文件 → 主区切换，编辑器 / 预览 / 译文视图内容正确 ③ 脏切换三选结果正确（取消留在原文档且仍脏）④ 切换后 `Ctrl+Z` 不撤回到上一篇；译文缓存按新路径加载 ⑤ 翻译中切换 → 自动中断且已译段落盘 ⑥ 大目录扫描与切换不阻塞 UI 线程 ⑦ 侧栏固定 280、窄窗口自动隐藏（拖拽记 backlog）⑧ `workspace.rs` 单测覆盖排序 / 过滤 / 深度 / 符号链接 ⑨ 门禁三连 + check-size + check-secrets 绿 |
+| Q-015 | GUI 设置页六分区 | ① 主题 / 语言切换即时生效并写回 `config.json`，重启保持 ② provider 四项可改并写回，改后翻译可用；无效 key 给可读原因 ③ API key 输入遮罩（无原生支持时按替代方案并记录风险）④ 文档库分区添加 / 移除文件夹与侧栏同步 ⑤ 快捷键分区用 `Kbd` 列真实键位 ⑥ 关于分区显示版本与许可证 ⑦ 门禁三连 + check-size + check-secrets 绿 |
+
+## 9. 风险
+
+| 风险 | 对策 |
+|---|---|
+| `EditorState` 整体替换内容后撤销栈残留旧文档 | 已按源码核实：`set_value` 清空撤销栈且不发 Change 事件——换文档时直接 `set_value` 即可（Q-012 实测 `Ctrl+Z` 不回上一篇） |
+| API key 明文显示 | 实现前确认 `InputState` 是否有遮罩；无则用「显示 / 隐藏」切换并记录（Q-015） |
+| 大目录扫描阻塞 UI | 扫描与解析都放 `background_executor`，用递增序号丢弃过期结果（沿用 Q-010 模式）。Q-012 实测：5 万文件目录启动 395ms 内 UI 可交互，展开 500 个子目录 FRAME 1.7ms / P95 1.9ms |
+| **切换文档时上一篇已译段落丢失** | **实测暴露并已修**：收尾的 `finish_translation` 认 session，切换后直接返回不落盘，而 `switch_to` 已把缓存换成新文档的 → 改为 `switch_to` 在换缓存前先 `save_cache()`，`save_cache` 返回失败原因由调用方落状态栏 |
+| `Settings` 的 `set_value` 只有 `&mut App` | 用 `WeakEntity<App>::update` 写回并 `notify`；每个字段只写自己那一份配置（Q-015） |
+| 设置页改动 provider 后翻译入口仍指向旧 provider | 写回配置后重建 provider，失败时保留旧 provider 并在状态栏给原因（Q-015） |
+| 侧栏树与设置页导航宽度不一致 | 共用同一个侧栏宽度（当前固定 280），切换时沿用 |

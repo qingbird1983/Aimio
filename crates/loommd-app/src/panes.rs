@@ -1,0 +1,122 @@
+//! 文档视图：左编辑器 + 右栏（预览 / 译文视图），以及空态与错误态。
+//!
+//! 右栏的两侧互斥：预览与译文视图共用一个 `TextView`，切换时只同步可见的那一侧
+//! （Q-010 决策日志：隐藏的一侧不刷新，省掉一次全量解析）。
+
+use gpui_kit::component::{
+    ActiveTheme as _,
+    input::Editor,
+    resizable::{h_resizable, resizable_panel},
+    text::TextView,
+    v_flex,
+};
+use gpui_kit::gpui::{
+    AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
+    Styled as _, px, relative,
+};
+use loommd_i18n::{Text, tr};
+use loommd_translate::TRANSLATE_LINK_PREFIX;
+
+use crate::app::{App, RightPane};
+use crate::document::Document;
+
+impl App {
+    fn render_editor(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        gpui_kit::gpui::div()
+            .id("loommd-editor")
+            .size_full()
+            .font_family(cx.theme().mono_font_family.clone())
+            .text_size(cx.theme().mono_font_size)
+            .child(
+                Editor::new(&self.editor_state)
+                    .h(relative(1.))
+                    .p_0()
+                    .border_0(),
+            )
+    }
+
+    fn render_right_pane(&self, cx: &mut Context<Self>) -> AnyElement {
+        match self.pane {
+            RightPane::Preview => TextView::new(&self.preview_state)
+                .scrollable(true)
+                .selectable(true)
+                .px_5()
+                .h(relative(1.))
+                .into_any_element(),
+            RightPane::View(_) => {
+                let weak = cx.weak_entity();
+                TextView::new(&self.view_state)
+                    .scrollable(true)
+                    .selectable(true)
+                    .px_5()
+                    .h(relative(1.))
+                    .on_link_click(move |url, _event, _window, cx| {
+                        // 「翻译此段」入口：只拦截本应用自己的链接，其余交给系统处理。
+                        if let Some(key) = url.strip_prefix(TRANSLATE_LINK_PREFIX) {
+                            let key = key.to_owned();
+                            weak.update(cx, |this, cx| this.start_translation(Some(key), cx))
+                                .ok();
+                        }
+                    })
+                    .into_any_element()
+            }
+        }
+    }
+
+    pub(crate) fn render_body(&self, cx: &mut Context<Self>) -> AnyElement {
+        match &self.document {
+            Document::Loaded { .. } => gpui_kit::gpui::div()
+                .flex_1()
+                .min_h_0()
+                // overflow 包在外层普通 div 上：ResizablePanel 上加会裁掉拖拽手柄（P-001 坑 3）。
+                .overflow_hidden()
+                .child(
+                    h_resizable("loommd-main")
+                        .child(
+                            resizable_panel()
+                                .size(px(620.))
+                                .size_range(px(320.)..px(1000.))
+                                .child(self.render_editor(cx)),
+                        )
+                        .child(resizable_panel().child(self.render_right_pane(cx))),
+                )
+                .into_any_element(),
+            Document::Failed { name, error } => {
+                let hint = tr(self.locale, Text::ErrorHintEncoding);
+                let detail = [name.clone(), error.clone(), String::new(), hint.to_owned()];
+                let lines: Vec<&str> = detail.iter().map(String::as_str).collect();
+                self.notice(tr(self.locale, Text::ErrorTitle), &lines, cx)
+            }
+            Document::None => self.notice(
+                tr(self.locale, Text::EmptyTitle),
+                &[
+                    tr(self.locale, Text::EmptyHintOpen),
+                    tr(self.locale, Text::EmptyHintSamples),
+                ],
+                cx,
+            ),
+        }
+    }
+
+    fn notice(&self, title: &str, lines: &[&str], cx: &mut Context<Self>) -> AnyElement {
+        v_flex()
+            .flex_1()
+            .items_center()
+            .justify_center()
+            .gap_2()
+            .p_6()
+            .child(
+                gpui_kit::gpui::div()
+                    .text_lg()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(title.to_owned()),
+            )
+            .children(lines.iter().map(|line| {
+                gpui_kit::gpui::div()
+                    .text_sm()
+                    .text_color(cx.theme().muted_foreground)
+                    .child((*line).to_owned())
+            }))
+            .into_any_element()
+    }
+}

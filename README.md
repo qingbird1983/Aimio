@@ -2,8 +2,8 @@
 
 **把外文 Markdown 文档翻译成中文来读的桌面阅读编辑器——逐段对照，译文不覆盖原文。**
 
-> **当前状态：可运行的 MVP（Windows 优先）。** 打开 / 编辑 / 预览、翻译与逐段对照、导出译文、保存均已可用；
-> 已知不足与后续计划见 [docs/design/roadmap/00-roadmap.md](docs/design/roadmap/00-roadmap.md)。
+> **当前状态：可运行的 MVP（Windows 优先）。** 打开 / 编辑 / 预览、翻译与逐段对照、导出译文、保存、
+> 文件夹侧栏与多文档切换均已可用；已知不足与后续计划见 [docs/design/roadmap/00-roadmap.md](docs/design/roadmap/00-roadmap.md)。
 
 更新日志：[CHANGELOG.md](CHANGELOG.md) · 许可证：[LICENSE](LICENSE)
 
@@ -27,12 +27,16 @@
 
 ```bash
 cargo run --release -- <文档.md>                    # 打开一个 Markdown 文档
+cargo run --release -- <文件夹>                     # 打开一个文件夹：左侧列出其中的 Markdown 文件
 cargo run --release -- <文档.md> --mock-translator  # 没有 API key 时用内置演示引擎走通翻译流程
 ```
 
 打开文档后：
 
-- 左栏编辑源码、右栏实时预览；顶栏「翻译全文」逐段翻译并在状态栏显示进度，可随时「中断翻译」，已译段落保留。
+- 左侧是文件夹侧栏：点「添加文件夹」（或 `Ctrl+Shift+O`）选一个目录，树里列出其中的 Markdown 文件与子目录，
+  可逐级展开；点文件即切换到那篇文档（有未保存改动会先问一句，翻译进行中会自动中断）。
+  `Ctrl+]` 或侧栏顶部按钮可收起侧栏。不带参数启动时按配置里的「启动时打开」回到上次的文档。
+- 中间编辑源码、右侧实时预览；顶栏「翻译全文」逐段翻译并在状态栏显示进度，可随时「中断翻译」，已译段落保留。
 - 右栏可在「预览 / 逐段对照 / 仅译文 / 仅原文」间切换；逐段对照里每段原文下紧跟译文，未译段落可点「翻译此段」。
 - 「导出译文」写出 `<文档>.zh.md`（按「仅译文」视图导出，未译段落保留原文），译文缓存存在同目录的 `<文档>.zh.cache.json`；翻译与导出都不会改动原文。
 - 改了文档按 `Ctrl+S` 或点「保存」写回原文件；有未保存改动时关窗口会先问一句。
@@ -58,7 +62,8 @@ cargo run --release -- <文档.md> --mock-translator  # 没有 API key 时用内
 也可以改用环境变量 `LOOMMD_BASE_URL` / `LOOMMD_MODEL` / `LOOMMD_API_KEY`（优先于配置文件）；
 未配置时翻译入口是灰的、状态栏会提示怎么配。DeepSeek 的 `base_url` 不要加 `/v1`；模型默认开启思考模式，
 翻译用不上，可在 `provider` 里加 `"disable_reasoning": true` 关掉。界面语言由 `language`
-（`zh-CN` / `en-US`）决定。
+（`zh-CN` / `en-US`）决定。侧栏添加的文件夹与最近打开的文档记录在同一份配置文件的
+`workspaces` / `recent` / `startup` 字段里（`startup` 取 `last_document` / `last_workspace` / `empty`）。
 
 ## 更多文档
 
