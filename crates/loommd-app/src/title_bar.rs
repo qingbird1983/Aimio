@@ -15,16 +15,15 @@
 //! 主题与性能 HUD 的开关只在设置页：同一动作只放一处（standards/10 §2）。
 //! 侧栏收起后，顶栏给出唯一的展开入口（收起按钮在侧栏顶部）。
 
-use std::time::Duration;
+use std::rc::Rc;
 
 use gpui_kit::StatefulInteractiveElement as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::InteractiveElementExt as _;
 use gpui_kit::component::{ActiveTheme as _, Icon, h_flex, tooltip::Tooltip};
 use gpui_kit::gpui::{
-    Action, Animation, AnimationExt as _, AnyElement, Context, FontWeight, Hsla,
-    InteractiveElement as _, IntoElement, ParentElement as _, SharedString, Styled as _, Window,
-    WindowControlArea, div, ease_in_out, px, white,
+    Action, AnyElement, Context, FontWeight, Hsla, InteractiveElement as _, IntoElement,
+    ParentElement as _, SharedString, Styled as _, Window, WindowControlArea, div, px, white,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use loommd_i18n::{Locale, Text, tr};
@@ -32,6 +31,8 @@ use loommd_i18n::{Locale, Text, tr};
 use crate::app::{App, Layout};
 use crate::document::Document;
 use crate::save::Save;
+use crate::segmented::icon_option;
+use crate::settings_widgets::PickHandler;
 use crate::sidebar::{hover_fills, ink, ink2, muted};
 
 const TOPBAR_HEIGHT: f32 = 48.;
@@ -47,17 +48,6 @@ const WINDOW_BUTTON: f32 = 44.;
 const WINDOW_ICON: f32 = 16.;
 /// 顶栏里的提示文字（解析中 / 失败原因等），原状态栏内容。
 pub(crate) const NOTICE_TEXT: f32 = 12.;
-
-/// 视图切换的胶囊：外框内边距 2、按钮 32×28、滑块与按钮同宽。
-pub(crate) const SEG_PAD: f32 = 2.;
-pub(crate) const SEG_BUTTON: f32 = 32.;
-pub(crate) const SEG_BUTTON_HEIGHT: f32 = 28.;
-pub(crate) const SEG_RADIUS: f32 = 10.;
-pub(crate) const SEG_THUMB_RADIUS: f32 = 8.;
-/// 滑块滑动时长。
-pub(crate) const SEG_MOTION: Duration = Duration::from_millis(200);
-/// segmented 轨道底色透明度：加深为 0.85，主页与设置页共用。
-pub(crate) const SEG_TRACK_ALPHA: f32 = 0.85;
 
 pub(crate) fn icon(name: IconName, size: f32, color: Hsla) -> Icon {
     Icon::default()
@@ -211,95 +201,40 @@ impl App {
     }
 
     /// 布局切换：胶囊 + 滑动滑块（源码 / 分栏 / 预览）。
+    ///
+    /// 控件本身在 [`crate::segmented`]，与设置页各开关是同一份实现——两处共用，
+    /// 状态（悬停 / 选中 / 滑块动效）不可能再各自长成两样。
     fn render_pane_switch(&self, cx: &mut Context<Self>) -> AnyElement {
+        let locale = self.locale;
         let options = [
-            (IconName::FileText, Layout::Source, Text::LayoutSource),
-            (IconName::Columns2, Layout::Split, Text::LayoutSplit),
-            (IconName::Type, Layout::Preview, Text::PanePreview),
+            (
+                Layout::Source,
+                icon_option(IconName::FileText, tr(locale, Text::LayoutSource)),
+            ),
+            (
+                Layout::Split,
+                icon_option(IconName::Columns2, tr(locale, Text::LayoutSplit)),
+            ),
+            (
+                Layout::Preview,
+                icon_option(IconName::Type, tr(locale, Text::PanePreview)),
+            ),
         ];
         let to = options
             .iter()
-            .position(|(_, layout, _)| *layout == self.layout)
+            .position(|(layout, _)| *layout == self.layout)
             .unwrap_or(1);
         let from = self.layout_thumb_from.min(options.len() - 1);
-        let (hover, _) = hover_fills(cx);
-        let selected_color = ink(cx);
-        let normal_color = muted(cx);
-        let hover_text = ink2(cx);
-        let locale = self.locale;
-
-        div()
-            .relative()
-            .flex()
-            .items_center()
-            .p(px(SEG_PAD))
-            .rounded(px(SEG_RADIUS))
-            .bg(cx.theme().muted.alpha(SEG_TRACK_ALPHA))
-            .child(
-                div()
-                    .absolute()
-                    .top(px(SEG_PAD))
-                    .bottom(px(SEG_PAD))
-                    .w(px(SEG_BUTTON))
-                    .rounded(px(SEG_THUMB_RADIUS))
-                    .bg(cx.theme().background)
-                    .shadow_sm()
-                    .with_animation(
-                        SharedString::from(format!("pane-thumb-{from}-{to}")),
-                        Animation::new(SEG_MOTION).with_easing(ease_in_out),
-                        move |thumb, delta| {
-                            let index = from as f32 + (to as f32 - from as f32) * delta;
-                            thumb.left(px(SEG_PAD + index * SEG_BUTTON))
-                        },
-                    ),
-            )
-            .children(
-                options
-                    .into_iter()
-                    .enumerate()
-                    .map(|(index, (name, layout, label))| {
-                        let selected = index == to;
-                        let hint = tr(locale, label);
-                        div()
-                            .id(SharedString::from(format!("pane-{index}")))
-                            .relative()
-                            .w(px(SEG_BUTTON))
-                            .h(px(SEG_BUTTON_HEIGHT))
-                            .rounded(px(SEG_THUMB_RADIUS))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .text_color(if selected {
-                                selected_color
-                            } else {
-                                normal_color
-                            })
-                            .tooltip(move |window, cx| Tooltip::new(hint).build(window, cx))
-                            .hover(move |this| {
-                                if selected {
-                                    this
-                                } else {
-                                    this.bg(hover).text_color(hover_text)
-                                }
-                            })
-                            .child(icon(
-                                name,
-                                16.,
-                                if selected {
-                                    selected_color
-                                } else {
-                                    normal_color
-                                },
-                            ))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.layout_thumb_from = to;
-                                this.layout = layout;
-                                this.sync_visible_pane(cx);
-                            }))
-                            .into_any_element()
-                    }),
-            )
-            .into_any_element()
+        let weak = cx.weak_entity();
+        let pick: PickHandler<Layout> = Rc::new(move |layout, _, app| {
+            weak.update(app, |this, cx| {
+                this.layout_thumb_from = to;
+                this.layout = layout;
+                this.sync_visible_pane(cx);
+            })
+            .ok();
+        });
+        crate::segmented::segmented("pane", &options, self.layout, from, pick, cx)
     }
 }
 

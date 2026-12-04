@@ -344,7 +344,9 @@ impl App {
         let seg_translation_from =
             crate::settings_view::translation_index(config.default_translation);
         let Engine { provider, mock } = engine;
-        let applied_glass = Some(config.rail_glass);
+        // 先记 `None`：首帧一定要走一次 `glass::apply`，否则窗口创建时的 Blurred
+        // 与根表面底色清不掉（之前的初始化直接写成 `Some(..)`，首帧被跳过）。
+        let applied_glass = None;
 
         let mut app = Self {
             editor_state,
@@ -501,7 +503,7 @@ impl Render for App {
         // 主区铺不透明底色，只有侧栏的半透明底色透出模糊。
         let glass = self.config.rail_glass;
         if self.applied_glass != Some(glass) {
-            crate::glass::apply(window, glass);
+            crate::glass::apply(window, glass, cx);
             self.applied_glass = Some(glass);
         }
         let title = self.window_title();

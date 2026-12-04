@@ -24,13 +24,13 @@ use loommd_i18n::{Locale, Text, tr};
 
 use crate::app::App;
 use crate::save::Save;
+use crate::segmented::segmented;
 use crate::settings_view::{
     ChoiceKey, OpenSettings, default_layout_value, default_translation_value, language_value,
     startup_value, theme_of, theme_value,
 };
 use crate::settings_widgets::{
-    DropdownCurrent, PickHandler, ROW_PAD_X, card, group_title, muted, segmented, setting_row,
-    subtle,
+    DropdownCurrent, PickHandler, ROW_PAD_X, card, group_title, muted, setting_row, subtle,
 };
 use crate::sidebar::{AddFolder, ToggleSidebar};
 

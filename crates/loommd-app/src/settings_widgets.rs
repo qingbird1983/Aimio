@@ -6,22 +6,18 @@
 
 use std::rc::Rc;
 
-use gpui_kit::StatefulInteractiveElement as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::gpui::{
-    Anchor, Animation, AnimationExt as _, AnyElement, App as GpuiApp, Context, Div, ElementId,
-    Hsla, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, Styled as _,
-    WeakEntity, Window, div, ease_in_out, px,
+    Anchor, AnyElement, App as GpuiApp, Context, Div, ElementId, Hsla, InteractiveElement as _,
+    IntoElement, ParentElement as _, SharedString, Styled as _, WeakEntity, Window, div, px,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 
 use crate::app::App as MainApp;
 use crate::settings_view::{ChoiceKey, language_of, startup_of, theme_of};
 use crate::sidebar::hover_fills;
-use crate::title_bar::{
-    SEG_BUTTON_HEIGHT, SEG_MOTION, SEG_PAD, SEG_RADIUS, SEG_THUMB_RADIUS, SEG_TRACK_ALPHA, icon,
-};
+use crate::title_bar::icon;
 use crate::translate_group::{MENU_TEXT, MENU_WIDTH, menu_item};
 
 pub(crate) use crate::sidebar::{ink, ink2, muted};
@@ -179,91 +175,6 @@ fn help_button(id: String, text: SharedString) -> AnyElement {
                 .child(text.clone())
                 .into_any_element()
         })
-        .into_any_element()
-}
-
-/// segmented：几何 / 颜色 / 动效全部取主页 `title_bar::SEG_*`，仅按钮宽度按文案自适应
-/// （主页 segmented 是纯图标 32 宽，设置页是文字标签，放不下 32）。
-pub(crate) fn segmented<T: Clone + PartialEq + 'static>(
-    id: &'static str,
-    options: &[(T, SharedString)],
-    selected: T,
-    from: usize,
-    on_pick: PickHandler<T>,
-    cx: &GpuiApp,
-) -> AnyElement {
-    let to = options
-        .iter()
-        .position(|(value, _)| value == &selected)
-        .unwrap_or(0);
-    let btn_w = options
-        .iter()
-        .map(|(_, label)| label.chars().count())
-        .max()
-        .unwrap_or(2) as f32
-        * 13.
-        + 20.;
-    let (hover, _) = hover_fills(cx);
-    let thumb_bg = cx.theme().background;
-    let track_bg = cx.theme().muted.alpha(SEG_TRACK_ALPHA);
-    let selected_color = ink(cx);
-    let normal_color = muted(cx);
-    let hover_text = ink2(cx);
-    div()
-        .relative()
-        .flex()
-        .items_center()
-        .p(px(SEG_PAD))
-        .rounded(px(SEG_RADIUS))
-        .bg(track_bg)
-        .child(
-            div()
-                .absolute()
-                .top(px(SEG_PAD))
-                .bottom(px(SEG_PAD))
-                .left(px(SEG_PAD))
-                .w(px(btn_w))
-                .rounded(px(SEG_THUMB_RADIUS))
-                .bg(thumb_bg)
-                .shadow_sm()
-                .with_animation(
-                    SharedString::from(format!("seg-{id}-{from}-{to}")),
-                    Animation::new(SEG_MOTION).with_easing(ease_in_out),
-                    move |thumb, delta| {
-                        let index = from as f32 + (to as f32 - from as f32) * delta;
-                        thumb.left(px(SEG_PAD + index * btn_w))
-                    },
-                ),
-        )
-        .children(options.iter().enumerate().map(|(index, (value, label))| {
-            let is_selected = value == &selected;
-            let pick = on_pick.clone();
-            let value = value.clone();
-            div()
-                .id(SharedString::from(format!("seg-{id}-{index}")))
-                .relative()
-                .w(px(btn_w))
-                .h(px(SEG_BUTTON_HEIGHT))
-                .rounded(px(SEG_THUMB_RADIUS))
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_size(px(MENU_TEXT))
-                .text_color(if is_selected {
-                    selected_color
-                } else {
-                    normal_color
-                })
-                .hover(move |this| {
-                    if is_selected {
-                        this
-                    } else {
-                        this.bg(hover).text_color(hover_text)
-                    }
-                })
-                .on_click(move |_, window, app| pick(value.clone(), window, app))
-                .child(label.clone())
-        }))
         .into_any_element()
 }
 

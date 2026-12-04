@@ -35,7 +35,8 @@ use crate::app::{App, MainView};
 use crate::boot::{ui_locale, ui_theme_mode};
 use crate::settings_widgets::{CONTENT_PAD_BOTTOM, CONTENT_PAD_TOP, CONTENT_PAD_X, CONTENT_WIDTH};
 use crate::sidebar::{
-    RAIL_PAD, RAIL_TOP_HEIGHT, SIDEBAR_WIDTH, hover_fills, icon_button, ink2, rail_base,
+    RAIL_PAD, RAIL_TOP_HEIGHT, SIDEBAR_WIDTH, hover_fills, icon_button, ink2, rail_colors,
+    rail_frame,
 };
 use crate::title_bar::window_controls;
 
@@ -337,22 +338,21 @@ impl App {
         let main_bg = cx.theme().background;
         let glass = self.config.rail_glass;
         // 左栏与主页同一套可见性判定：窄窗口自动收起、拉宽自动展开（不改写 sidebar_open）。
-        let nav_visible = self.sidebar_visible(window);
-        let nav = nav_visible.then(|| self.render_settings_nav(locale, cx));
+        let nav_open = self.sidebar_visible(window);
         h_flex()
             .size_full()
             .min_h_0()
-            // 窗口为 Blurred 时根不能铺不透明底，否则会挡住 Acrylic；左栏叠半透明、
-            // 主区叠不透明，正好只让侧栏透出毛玻璃（与主页侧栏同构）。
+            // 窗口透明时根不能铺不透明底，否则会盖住合成器给出的模糊；左栏半透明、
+            // 主区不透明，正好只让左栏透出窗外（与主页侧栏同构）。
             .when(!glass, move |this| this.bg(main_bg))
-            .children(nav)
+            .child(self.render_settings_nav(nav_open, locale, cx))
             .child(
                 v_flex()
                     .flex_1()
                     .min_w_0()
                     .h_full()
                     .bg(main_bg)
-                    .child(self.render_settings_header(nav_visible, locale, window, cx))
+                    .child(self.render_settings_header(nav_open, locale, window, cx))
                     .child(
                         div().flex_1().min_h_0().overflow_y_scrollbar().child(
                             v_flex().w_full().items_center().child(
@@ -374,7 +374,12 @@ impl App {
 
     /// 左栏与文档侧栏同构：280 宽、`rail_base().alpha(rail_alpha)` 底色、48 顶区；
     /// 导航行直接调 `App::render_row`——30 行容器 + 28 高亮块，相邻高亮恒为 2px。
-    fn render_settings_nav(&self, locale: Locale, cx: &mut Context<Self>) -> AnyElement {
+    fn render_settings_nav(
+        &self,
+        open: bool,
+        locale: Locale,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let pages = [
             (
                 SettingsPageId::General,
@@ -404,9 +409,8 @@ impl App {
             (SettingsPageId::About, Text::SettingsAbout, IconName::Info),
         ];
         let alpha = self.config.rail_alpha();
+        let (rail_bg, rail_border) = rail_colors(cx, alpha);
         let (hover, _) = hover_fills(cx);
-        let rail_bg = rail_base(cx).alpha(alpha);
-        let rail_border = cx.theme().border.alpha(alpha);
         let title_color = ink2(cx);
         // 逐行借 `cx` 生成（map 惰性迭代会同时多次可变借用，编译不过）。
         let mut rows = Vec::with_capacity(pages.len());
@@ -425,65 +429,68 @@ impl App {
                 },
             ));
         }
-        v_flex()
-            .w(px(SIDEBAR_WIDTH))
-            .min_w(px(SIDEBAR_WIDTH))
-            .h_full()
-            .relative()
-            .bg(rail_bg)
-            .border_r_1()
-            .border_color(rail_border)
-            .child(
-                h_flex()
-                    .h(px(RAIL_TOP_HEIGHT))
-                    .px(px(RAIL_PAD))
-                    .items_center()
-                    .justify_end()
-                    .gap(px(3.))
-                    .child(icon_button(
-                        "settings-back-nav",
-                        IconName::ArrowLeft,
-                        hover,
-                        tr(locale, Text::SettingsBack),
-                        cx,
-                        |this, _, cx| {
-                            this.main_view = MainView::Document;
-                            cx.notify();
-                        },
-                    ))
-                    .child(icon_button(
-                        "settings-toggle-rail",
-                        IconName::PanelLeft,
-                        hover,
-                        tr(locale, Text::ToggleSidebar),
-                        cx,
-                        |this, _, cx| {
-                            this.sidebar_open = false;
-                            cx.notify();
-                        },
-                    )),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scrollbar()
-                    .px(px(RAIL_PAD))
-                    .child(
-                        v_flex()
-                            .child(
-                                div()
-                                    .px(px(4.))
-                                    .pb(px(6.))
-                                    .text_size(crate::typography::section())
-                                    .font_weight(crate::typography::HEADING_WEIGHT)
-                                    .text_color(title_color)
-                                    .child(tr(locale, Text::Settings)),
-                            )
-                            .children(rows),
-                    ),
-            )
-            .into_any_element()
+        rail_frame(
+            "settings-rail",
+            open,
+            rail_bg,
+            rail_border,
+            v_flex()
+                .w(px(SIDEBAR_WIDTH))
+                .min_w(px(SIDEBAR_WIDTH))
+                .h_full()
+                .relative()
+                .child(
+                    h_flex()
+                        .h(px(RAIL_TOP_HEIGHT))
+                        .px(px(RAIL_PAD))
+                        .items_center()
+                        .justify_end()
+                        .gap(px(3.))
+                        .child(icon_button(
+                            "settings-back-nav",
+                            IconName::ArrowLeft,
+                            hover,
+                            tr(locale, Text::SettingsBack),
+                            cx,
+                            |this, _, cx| {
+                                this.main_view = MainView::Document;
+                                cx.notify();
+                            },
+                        ))
+                        .child(icon_button(
+                            "settings-toggle-rail",
+                            IconName::PanelLeft,
+                            hover,
+                            tr(locale, Text::ToggleSidebar),
+                            cx,
+                            |this, _, cx| {
+                                this.sidebar_open = false;
+                                cx.notify();
+                            },
+                        )),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scrollbar()
+                        .px(px(RAIL_PAD))
+                        .child(
+                            v_flex()
+                                .child(
+                                    div()
+                                        .px(px(4.))
+                                        .pb(px(6.))
+                                        .text_size(crate::typography::section())
+                                        .font_weight(crate::typography::HEADING_WEIGHT)
+                                        .text_color(title_color)
+                                        .child(tr(locale, Text::Settings)),
+                                )
+                                .children(rows),
+                        ),
+                )
+                .into_any_element(),
+        )
     }
 
     /// 主区顶栏：只放拖拽区与窗口控制；返回入口在左栏顶部，与主页侧栏一致。
@@ -504,7 +511,7 @@ impl App {
             .when(!nav_visible, |this| {
                 this.child(icon_button(
                     "settings-show-rail",
-                    IconName::PanelLeft,
+                    IconName::PanelLeftOpen,
                     hover,
                     tr(locale, Text::ToggleSidebar),
                     cx,

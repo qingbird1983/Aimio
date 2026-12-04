@@ -2,84 +2,54 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-05（会话主题：**Q-017 三次返工：真窗口毛玻璃 + 返回动画 + 设置页布局**；看板 Q-001 ~ Q-012、Q-015、Q-016 全绿）
+- 更新：2026-12-05（会话主题：**Q-017 四次返工：毛玻璃真因定位 + 三处「一份实现」收敛**；看板 Q-001 ~ Q-012、Q-015、Q-016 全绿）
 
 ## 当前状态（对照 roadmap 看板）
 
-- **Q-001 ~ Q-012、Q-015、Q-016 ✅**；**Q-017 🔄 三次返工待所有者复验**（初版、一版、二版返工均目测不通过）。
+- **Q-001 ~ Q-012、Q-015、Q-016 ✅**；**Q-017 🔄 四次返工，待所有者复验**。
 - **Q-018 ⏳ 未开始**：文档库宫格（真实缩略图卡片 + 文件夹卡，公式见 phase-2 §10.4）。
 - 视觉等级：Q-005 / Q-006 / Q-007 / Q-009 / Q-012 / Q-015 / Q-016 / Q-017 均记 L1（**待所有者目测**）。
 - git：main，无远端。**提交无需再问**；推送 / 建分支 / 开 PR / 发布 / 改仓库设置仍须所有者明确要求。
 
 ## 本轮完成了什么
 
-- **① 真毛玻璃（第三次更正）**：删掉 `glass.rs` 里的壁纸贴图层，改回系统合成器（DWM Acrylic）。
-  根因不是 "DirectComposition 挡住"，而是场景里盖了不透明层：一次是根/主区铺底，一次是后来自己贴的壁纸图。
-  现在侧栏只铺 `rail_base().alpha(rail_alpha)` 一层，主区不透明；截图确认左栏透出壁纸的**模糊光带**。证据 P-016。
-- **② 返回主页无动画**：`with_animation` 的动画状态按元素挂载缓存，"跳过第一帧"下一帧会从 0 重播；
-  改用 `with_spring("rail-width", SpringConfig::new(576., 48., 1.))`——新挂载 `initial = target` 天然静止，
-  折叠/展开仍从当前宽度平滑过渡。`skip_rail_anim` 字段整条删除。
-- **③ 设置页布局收口到骨架**：`render_settings` 统一「左栏可见性 + 顶栏 + 内容列」；六个页面一律 `w_full()`，
-  不再各写 `w(px(CONTENT_WIDTH))`（正是窄窗口被裁切的根因）。内容列上限 720，更窄时占满可用宽度（24/40/60 内边距）。
-  左栏可见性复用主页 `sidebar_visible(window)`：窄于 760 自动隐藏、拉宽自动展开，不改写 `sidebar_open`。
-- **④ 设置页收起左栏不跳主页 + 分区归属**：`PanelLeft` 只置 `sidebar_open = false`（原来同时把 `main_view` 切回文档页）；
-  左栏不可见时顶栏左侧出现展开入口。「文档默认显示 / 翻译默认显示」从外观移到**通用**。
+根因一句话：**毛玻璃前三次"无效"，是因为 `gpui-component` 的 `Root` 插件给整窗表面铺了一层不透明主题底色，
+比应用根元素更底层**；设置页与主页"同属性不同观感"，是因为**只复用了常量，没有复用组件与状态机**。
+
+- **① 毛玻璃真正生效**（`glass.rs`）：`set_background_appearance(Blurred)` 之外，把 `Root` 的
+  `style().background` 覆盖为透明；渲染期间改 `Root` 会撞 `Entity` 租借，用 `cx.defer` 推到本轮末尾。
+  `App.applied_glass` 初值改 `None`（原来 `Some(config.rail_glass)` 会跳过首帧，窗口创建那次也没人清 Root）。
+  **像素取证**：同一区域桌面 std 25.7 / 高频 4.8 → 透过侧栏 10.0 / 0.9（42% 白覆盖只能解释 1.7 倍衰减，
+  实测 5.4 倍 ⇒ 模糊确实存在）。证据 P-017。
+- **② 左栏收放收敛为一份**：新增 `sidebar::rail_frame(id, open, bg, border, inner)`——宽度弹簧、底色、
+  右边框、`overflow_hidden` 全在这里；主页侧栏与设置页导航都调它，**「隐藏」只有一种表达**（宽度收到 0，
+  元素仍在）。设置页原来用 `nav_visible.then(|| ...)` 条件渲染，元素不复存在 → 没有状态 → 只能瞬变。
+  实测采样：280 → 263 → 237 → … → 2（≈300ms 弹簧）。
+- **③ 图标两态对齐**：设置页顶栏展开入口改用 `PanelLeftOpen`（与主页顶栏同一个），左栏内收起仍是 `PanelLeft`。
+- **④ 分段开关与图标按钮收敛**：新建 `segmented.rs`（`SegLabel::{Icon, Text}`），顶栏布局切换与设置页
+  「主题 / 文档默认显示 / 翻译默认方式」共用；滑块去掉 `shadow_sm`（那圈被当作"焦点边框"的就是它）。
+  `sidebar::icon_button` 改为委托 `title_bar::icon_button`，不再两份样式。
+- **⑤ 文档**：phase-2 §10.1 毛玻璃行 + §10.3 复用口径、roadmap 决策日志两条、CHANGELOG、P-017 新增、
+  P-016 标注被取代。
 
 ## 验收证据（分级，不混用）
 
-- **passed**：`cargo fmt --check`、clippy `-D warnings`、工作区 test、check-size、check-secrets。
-- **passed（截图）**：真机抓屏确认侧栏出现壁纸的模糊光带（放大后可辨斜向明暗带，不是清晰图案）。
-- **blocked**：设置页两条布局修复的交互复验——所有者正在用机，点击会抢鼠标/焦点，未强行操作；
-  逻辑改动明确（`max_w` + `when(!sidebar_open)`），待所有者目测。
-- **not run**：真机 `Ctrl+,` 组合键（工具局限，历史遗留）。
+- **passed**：`cargo fmt --check`、clippy `-D warnings`（全工作区）、`cargo test --workspace`、check-size、check-secrets。
+- **passed（截图 + 像素统计）**：文档页与设置页左栏都透出桌面模糊色彩；统计见上）。
+- **passed（采样）**：设置页收起左栏的宽度序列（弹簧中间值可读）。
+- **passed（人眼 + 截图）**：设置页收起后顶栏左侧出现展开图标、右栏内容完整不跳页；分段开关无描边/阴影。
+- **未做**：`Ctrl+,` 合成键（`keybd_event` 带扫描码也无效，工具局限，历史遗留）。
+
+## 架构要点（改动涉及的文件）
+
+- `crates/loommd-app/src/glass.rs`：窗口背景 + Root 表面底色。
+- `crates/loommd-app/src/sidebar.rs`：`rail_frame` / `rail_colors` / 行渲染 / `icon_button`（适配层）。
+- `crates/loommd-app/src/segmented.rs`：整仓唯一分段控件 + `SEG_*` 常量 + `SegLabel` / `icon_option`。
+- `crates/loommd-app/src/title_bar.rs`：`icon_button` 唯一实现、`Hint`、布局切换改为调 `segmented`。
+- `crates/loommd-app/src/settings_view.rs`：骨架（顶栏 + 内容列 + 左栏外框）、分区渲染。
+- `crates/loommd-app/src/settings_pages.rs` / `settings_widgets.rs`：页面内容与卡片 / 行 / 下拉（宽度一律 `w_full`）。
 
 ## 下一步（按优先级，注明阻塞项）
 
-1. **所有者复验 Q-017 三次返工**（非阻塞但不建议跳过）：毛玻璃透出程度（不透明度滑块 40~100 可调）、
-   返回是否还有划入、设置页拉窄是否裁切、收起左栏后是否还在设置页。
+1. **所有者复验 Q-017**：毛玻璃透出程度（不透明度 40~100）、收起有过渡、两个图标状态、分段开关无多余描边。
 2. **Q-018 文档库宫格**（无阻塞）：公式与卡片几何在 phase-2 §10.4；缩略图按 0.28 线性重排。
-3. **backlog 候选**（无阻塞）：编辑后长帧 P95 44~80ms、侧栏宽度拖拽、侧栏树虚拟化与键盘导航、
-   关窗时落盘进行中的翻译、自绘无边框窗口、下拉出场动效。
-
-## 未决问题
-
-- **Q-017 三次返工视觉验收 blocked**：待所有者目测（见上）。
-- 毛玻璃透出程度取决于桌面壁纸：壁纸本身是浅色时（左栏底色也浅）对比弱，深色/彩色壁纸更明显；
-  默认不透明度 72，觉得淡可往下调。
-- 下拉出场动效未做（gpui-kit Popover 关闭即移除），已记已知限制。
-- 侧栏树未虚拟化、无键盘导航 —— backlog。
-- `Ctrl+,` 的自动化按键验证未做（工具局限）——真实键盘待所有者确认。
-- 窗口标题不再显示在标题栏上；顶栏提示超长会被截断——已记为已知限制。
-- 未来的所见即所得编辑模式接入时，翻译冻结规则要按同一口径补上。
-- 编辑后长帧归属未定位 —— backlog。
-- 许可证与开源方式未定；远端未建（push 需另行授权）。
-
-## 关键提醒（坑/规范变更/易错点，链接 pitfalls 编号）
-
-- **P-016（本轮新增，最重要）**：① 毛玻璃必须"侧栏只有一层半透明、根不铺底、不贴图"，否则合成器的模糊被盖住；
-  ② 判定要看**模糊光带**，清晰图案 = 还在贴图；③ `with_animation` 的状态按挂载缓存，跳过一帧无效，用 `with_spring`；
-  ④ 抓屏验证：`Add-Type` 被拦时用 `New-Object System.Drawing.Bitmap` + `CopyFromScreen`，DPI 先 `SetProcessDPIAware`，
-  `SetWindowPos(TOPMOST)` 置顶截图后复原；⑤ 所有者用机时不要抢鼠标做交互验证，标 blocked。
-- **P-015**：坑 1（"DComp 挡住毛玻璃"）已作废，顶部有指路；坑 2 字号真源、坑 3 焦点环仍有效。
-- **P-014**：① 已有成型 UI 时新页面必须复用主页真源，禁止另造第二套几何 / 色阶 / 控件；
-  ② 「框架没有 X」要同时查元素级 API、窗口层 API、参考实现源码；
-  ③ 视觉硬指标（2px）落到结构（30/28 双层行），不靠常量凑；④ 下拉比较值与显示文案必须分离。
-- **P-013**：① `Styled::w/h/min_h` 收 `Length`，必须 `px(...)`；② `cx.subscribe` 回调 4 参数；
-  ③ `.on_click/.hover` 需 `StatefulInteractiveElement`；④ 返回 `impl IntoElement` 的辅助函数不能链式 `.child()`；
-  ⑤ `base::Popover::trigger_with` 是 FnOnce、`content` 是 Fn；⑥ 自绘 UI 及时拆分守 600 行。
-- **P-012**：① 类型路径——gpui 在 `gpui_kit::gpui`，`StatefulInteractiveElement` 在顶层，滚动在
-  `component::scroll::ScrollableElement`，`on_double_click` 在 `base::InteractiveElementExt`；
-  ② 动效不要凭单张截图判定；③ 像素级验收用原生分辨率；④ 颜色类设置项先量三档极值；
-  ⑤ 自绘下拉用 `base::Popover::trigger_with` + 受控 `.open(bool)`。
-- **P-011**：① 带 `&App` 的回调先问是否在 render 期间被调用；② 组件文案走组件自己 i18n 表；
-  ③ 键位用 `Kbd::binding_for_action`。
-- **P-010**：① 带 session 的后台任务作废与落盘分离；② 持有 `&mut App` 的 listener 里不能 `entity.read/update`；
-  ③ 路径经 `workspace::native()` / `absolute()` 归一。
-- **P-009**：改 README 前按代码核实；Edit 匹配含全角标点的长表格行偶发 0 匹配——换短锚点。
-- **P-008 ~ P-001**：见各文件（HUD MAX 陷阱 / 落盘取编辑器当前值 / 字节偏移 / release trait 等）。
-- 旧实例占用 `target/{debug,release}/loommd.exe` 会让链接失败——重编前 `taskkill //F //IM loommd.exe`。
-- `cargo xtask` alias 固定 release；gpui-fps HUD 锚右下并设 `frame_budget`。
-- gpui-kit 接触面收在 `loommd-app`；其余 crate 零框架依赖；不引入 tokio；网络只在 translate。
-- **Winc 是 GPL-3.0-or-later**：只读学习禁止复制；quiet-md 的 Nucleo 图标不可提取。
-- check-size / check-secrets：Git Bash 且 cwd 为项目根；管道（`| tail`）会吃真实 exit code。
-- 单文件 600 行是 check-size 硬上限：持续长大的模块按职责拆。

@@ -174,7 +174,7 @@ pub startup: Startup,                              // LastDocument | LastWorkspa
 
 | 需要 | 实际能力 | 落法 |
 |---|---|---|
-| 毛玻璃 | 元素级**没有** `backdrop_blur` / `filter`；窗口层有 `WindowBackgroundAppearance::{Blurred, MicaBackdrop, ...}`，Windows 后端 `Blurred` = DWM `set_window_composition_attribute(..., 4)`（ACCENT_ENABLE_ACRYLICBLURBEHIND），与 quiet-md 同一套。**2026-12-05 第三次真机核对（截图证据）**：合成链本身可透——`CreateSwapChainForComposition` 用 `DXGI_ALPHA_MODE_PREMULTIPLIED`，非 Opaque 清屏为全透明；前两次「无效」的真因是**场景里盖了不透明层**（根/主区铺底，以及后来自己加的壁纸贴图层），不是 DirectComposition 挡住。 | 侧栏只铺 `rail_base().alpha(rail_alpha)` 一层半透明底色，主区铺不透明保证正文可读；`glass.rs` 只负责 `set_background_appearance`，**不画任何壁纸贴图**（贴图会盖住合成器给出的真模糊）。证据见 P-016 |
+| 毛玻璃 | 元素级**没有** `backdrop_blur` / `filter`；窗口层走 `WindowBackgroundAppearance::Blurred`（Windows 后端 = `SetWindowCompositionAttribute(ACCENT_ENABLE_ACRYLICBLURBEHIND)`），交换链是 `DXGI_ALPHA_MODE_PREMULTIPLIED`，非 Opaque 时清屏全透明。**2026-12-05 第四次核对已定位真拦路层**：`gpui-component` 的 `WindowState` 插件在 `RootPlugin::style` 里给整窗表面精修 `.bg(theme.background)`，这层不透明底色盖在一切之上（比根元素铺底更底层），前三次「改根铺底 / 删贴图」都没动它，所以永远看到白底。| `glass.rs`：①`set_background_appearance(Blurred)`；②把 `Root` 的 `style().background` 覆盖为透明（渲染期间改会撞租借，故 `cx.defer` 到本轮末尾）；侧栏只铺 `rail_base().alpha(rail_alpha)` 一层。证据见 P-017 |
 | 子树 transform | **没有** `Styled::transform`（只有图片 / SVG 吃 `TransformationMatrix`） | 卡片 hover 上浮用 `EffectTransition::slide_y`（改布局位置），不能 scale |
 | 布局属性动画 | **有**：`with_animation(id, anim, \|el, d\| el.w(..))` 每帧先跑 animator 再 `request_layout`；另有 `EffectTransition`（`width` / `height` / `fade` / `slide_x` / `slide_y`）与 `spring(...)` | 侧栏收缩、折叠展开、segmented 滑块都用它 |
 | 缩略图 0.28 重排 | **可行**：`TextView` 的 `body_font_size` 继承祖先 `.text_size()`，标题按它等比缩放（`text/node.rs:3516-3549`） | `div().text_size(px(15. * 0.28)).child(TextView::new(&state).style(...))`，与 quiet-md 机制一致 |
@@ -220,14 +220,23 @@ pub startup: Startup,                              // LastDocument | LastWorkspa
 > **唯一基准是本项目自己已成型的主页面**；Quiet 截图只作参考。设置页不另造第二套几何 / 色阶 / 控件，
 > 能复用的直接调主页实现——所有者 2026-12-05 明确裁决「主页面已经成型，设置页套着走就行了」。
 
-- **左栏 = 文档侧栏**：宽 `SIDEBAR_WIDTH` 280；底色 `rail_base(cx).alpha(config.rail_alpha())` +
-  `border_r_1().border_color(border.alpha(alpha))`（毛玻璃 / 不透明度对设置页同样生效）；
+- **左栏 = 文档侧栏（同一份外框函数）**：`sidebar::rail_frame(id, open, bg, border, inner)` 同时供
+  主页侧栏与设置页导航使用——宽 `SIDEBAR_WIDTH`、底色 `rail_base().alpha(rail_alpha)`、右边框、
+  **宽度弹簧收放**（`with_spring`，0 ↔ 280）全在这一处。**「隐藏」只允许一种表达**：`open = false`
+  时宽度收到 0（元素仍在），不再用「条件渲染直接不画」——那是设置页上一版的做法，因为没有元素状态，
+  收缩只能瞬变，主页却是弹簧过渡，于是「同一属性」两页两种观感（所有者 2026-12-05 指出）。
   顶部 48px 区（同 `RAIL_TOP_HEIGHT`）、13px 文字。**可见性与主页同一函数** `sidebar_visible(window)`
   ——手动收起或窗口窄于 `SIDEBAR_HIDE_BELOW`（760）自动隐藏、拉宽自动展开，且不改写 `sidebar_open`
-  （窄窗口不算用户意图）；不可见时顶栏左侧留一个展开入口，点击留在设置页。导航行**直接调 `App::render_row`**——
+  （窄窗口不算用户意图）；不可见时顶栏左侧留展开入口（图标 `PanelLeftOpen`，与主页顶栏同一个），
+  点击留在设置页；可见时左栏顶部的收起图标 `PanelLeft`，也与主页侧栏同一个。导航行**直接调 `App::render_row`**——
   30 行容器 + 28 高亮块 + 圆角 9 + `hover_fills()` 统一色，因此**相邻高亮之间恒为 2px**
   （所有者硬要求，§10.2 同源）；选中 / hover / 图标 18 / 文字 13 / 字重与侧栏逐字段一致。
 - **色阶**：`ink` / `ink2` / `muted` / `hover_fills` 一律引用 `sidebar.rs`，设置页不定义第二套明暗。
+- **分段开关 = 顶栏布局切换**：整仓只有 `segmented.rs` 一份实现（`SegLabel::{Icon, Text}` 决定图标还是
+  文字），顶栏三个图标与设置页「主题 / 文档默认显示 / 翻译默认方式」共用；滑块不带描边与阴影，
+  轨道 `muted.alpha(0.85)`。上一版设置页另写了一份，滑块状态因此和主页对不上（所有者指出的「多一圈」）。
+- **图标按钮**：`title_bar::icon_button` 是唯一实现（32×32、圆角 8、图标 18、`ink2`、hover 换底色、
+  500ms 后弹气泡），`sidebar::icon_button` 只做参数适配，不再各写一套样式。
 - **下拉面板全局统一**：条目共用 `translate_group::menu_item`——30 高、圆角 7、hover 换底色，
   **左侧纯文字或「图标 + 文字」、右侧固定 16 宽 ✓ 勾位**；面板统一 `min_w 200` / `p 4` /
   圆角 10 / `popover` 底 + 1px 边框 + `shadow_lg`。主页翻译菜单与设置页下拉用同一个函数。

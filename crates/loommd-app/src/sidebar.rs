@@ -18,7 +18,7 @@ use gpui_kit::StatefulInteractiveElement as _;
 use gpui_kit::actions;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{ActiveTheme as _, Icon, ThemeMode, h_flex, tooltip::Tooltip, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, ThemeMode, h_flex, v_flex};
 use gpui_kit::gpui::{
     Animation, AnimationExt as _, AnyElement, App as GpuiApp, Context, FontWeight, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, SharedString,
@@ -48,8 +48,6 @@ pub(crate) const ROW_TEXT: f32 = crate::typography::TEXT;
 pub(crate) const RAIL_PAD: f32 = 14.;
 const RAIL_INSET: f32 = 10.;
 pub(crate) const RAIL_TOP_HEIGHT: f32 = 48.;
-const ICON_BUTTON: f32 = 32.;
-const ICON_BUTTON_RADIUS: f32 = 8.;
 
 /// 折叠 / 展开过渡时长，以及侧栏整体收缩的过渡时长。
 const FOLD_MOTION: Duration = Duration::from_millis(200);
@@ -94,6 +92,41 @@ pub(crate) fn rail_base(cx: &GpuiApp) -> Hsla {
         ThemeMode::Dark => cx.theme().sidebar,
         _ => Hsla::from(rgb(0xEFF0F1)),
     }
+}
+
+/// 左栏底色与右边框色（`alpha` 为不透明度 0..1）。两个调用方都在构造元素之前取一次，
+/// 避免把 `&App` 与 `&mut Context` 的借用同时塞进一次调用。
+pub(crate) fn rail_colors(cx: &GpuiApp, alpha: f32) -> (Hsla, Hsla) {
+    (rail_base(cx).alpha(alpha), cx.theme().border.alpha(alpha))
+}
+
+/// 左栏外框：宽度弹簧收放（0 ↔ 280）+ 半透明底色 + 右边框，**主页侧栏与设置页导航共用**。
+///
+/// 之所以必须共用：之前设置页用「条件渲染」表达隐藏（元素直接不画），主页用「宽度收到 0」，
+/// 同一个属性（左栏可见性）两套状态机，于是主页有过渡、设置页瞬间消失，图标两态也对不上。
+/// 现在「隐藏」只有一种表达：`open = false` 时宽度弹簧收到 0，内容裁掉但元素仍在。
+pub(crate) fn rail_frame(
+    id: &'static str,
+    open: bool,
+    bg: Hsla,
+    border: Hsla,
+    inner: AnyElement,
+) -> AnyElement {
+    div()
+        .id(id)
+        .h_full()
+        .flex_none()
+        .overflow_hidden()
+        .bg(bg)
+        .border_r_1()
+        .border_color(border)
+        .with_spring(
+            SharedString::from(id),
+            SpringAnimation::new(RAIL_SPRING).to(px(if open { SIDEBAR_WIDTH } else { 0. })),
+            |rail, width| rail.w(width),
+        )
+        .child(inner)
+        .into_any_element()
 }
 
 /// 展开后可见的行数（行高固定，动画目标高度可以精确算出来）。
@@ -221,94 +254,84 @@ impl App {
     pub(crate) fn render_sidebar(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let open = self.sidebar_visible(window);
         let alpha = self.config.rail_alpha();
-        let bg = rail_base(cx).alpha(alpha);
+        let (bg, border) = rail_colors(cx, alpha);
         let (hover, _) = hover_fills(cx);
         let locale = self.locale;
 
-        // 宽度过渡走弹簧（id 固定）：折叠 / 展开从当前宽度平滑过渡。
-        // 元素重新挂载时弹簧从目标值起步（gpui 的 `with_spring` 默认 initial = target），
-        // 因此从设置页返回主页不会重播一次「从左侧划入」。
-        div()
-            .id("rail")
-            .h_full()
-            .flex_none()
-            .overflow_hidden()
-            .bg(bg)
-            .border_r_1()
-            .border_color(cx.theme().border.alpha(alpha))
-            .with_spring(
-                "rail-width",
-                SpringAnimation::new(RAIL_SPRING).to(px(if open { SIDEBAR_WIDTH } else { 0. })),
-                |rail, width| rail.w(width),
-            )
-            .child(
-                // 内层固定宽度：外层收缩时内容不跟着压扁。
-                v_flex()
-                    .w(px(SIDEBAR_WIDTH))
-                    .h_full()
-                    .relative()
-                    .text_color(ink2(cx))
-                    .child(
-                        h_flex()
-                            .h(px(RAIL_TOP_HEIGHT))
-                            .px(px(RAIL_PAD))
-                            .items_center()
-                            .justify_end()
-                            .gap(px(3.))
-                            .child(icon_button(
-                                "add-folder",
-                                IconName::FolderPlus,
-                                hover,
-                                tr(locale, Text::AddFolder),
-                                cx,
-                                |this, window, cx| this.add_workspace(window, cx),
-                            ))
-                            .child(icon_button(
-                                "toggle-rail",
-                                IconName::PanelLeft,
-                                hover,
-                                tr(locale, Text::ToggleSidebar),
-                                cx,
-                                |this, _, cx| {
-                                    this.sidebar_open = false;
-                                    cx.notify();
-                                },
-                            )),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_h_0()
-                            .overflow_y_scrollbar()
-                            .px(px(RAIL_PAD))
-                            .child(if self.scanned.is_empty() {
-                                self.sidebar_empty(locale, cx).into_any_element()
-                            } else {
-                                v_flex()
-                                    .children(self.scanned.iter().enumerate().map(
-                                        |(index, (root, entries))| {
-                                            self.render_workspace(root, entries, index, cx)
-                                        },
-                                    ))
-                                    .into_any_element()
-                            }),
-                    )
-                    // 设置入口放侧栏底部：同一动作只放一处（顶栏不重复）。
-                    .child(div().px(px(RAIL_PAD)).pb(px(10.)).child(self.render_row(
-                        "open-settings",
-                        IconName::Settings,
-                        tr(locale, Text::Settings).into(),
-                        0,
-                        false,
-                        false,
-                        cx,
-                        |this, _, cx| {
-                            this.main_view = MainView::Settings;
-                            cx.notify();
-                        },
-                    ))),
-            )
-            .into_any_element()
+        // 外框（宽度弹簧 + 底色 + 右边框）与设置页左栏共用 `rail_frame`：
+        // 「隐藏」只有一种表达（宽度收到 0，元素仍在），两页因此不会各长一套动效。
+        rail_frame(
+            "rail",
+            open,
+            bg,
+            border,
+            // 内层固定宽度：外层收缩时内容不跟着压扁。
+            v_flex()
+                .w(px(SIDEBAR_WIDTH))
+                .h_full()
+                .relative()
+                .text_color(ink2(cx))
+                .child(
+                    h_flex()
+                        .h(px(RAIL_TOP_HEIGHT))
+                        .px(px(RAIL_PAD))
+                        .items_center()
+                        .justify_end()
+                        .gap(px(3.))
+                        .child(icon_button(
+                            "add-folder",
+                            IconName::FolderPlus,
+                            hover,
+                            tr(locale, Text::AddFolder),
+                            cx,
+                            |this, window, cx| this.add_workspace(window, cx),
+                        ))
+                        .child(icon_button(
+                            "toggle-rail",
+                            IconName::PanelLeft,
+                            hover,
+                            tr(locale, Text::ToggleSidebar),
+                            cx,
+                            |this, _, cx| {
+                                this.sidebar_open = false;
+                                cx.notify();
+                            },
+                        )),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scrollbar()
+                        .px(px(RAIL_PAD))
+                        .child(if self.scanned.is_empty() {
+                            self.sidebar_empty(locale, cx).into_any_element()
+                        } else {
+                            v_flex()
+                                .children(self.scanned.iter().enumerate().map(
+                                    |(index, (root, entries))| {
+                                        self.render_workspace(root, entries, index, cx)
+                                    },
+                                ))
+                                .into_any_element()
+                        }),
+                )
+                // 设置入口放侧栏底部：同一动作只放一处（顶栏不重复）。
+                .child(div().px(px(RAIL_PAD)).pb(px(10.)).child(self.render_row(
+                    "open-settings",
+                    IconName::Settings,
+                    tr(locale, Text::Settings).into(),
+                    0,
+                    false,
+                    false,
+                    cx,
+                    |this, _, cx| {
+                        this.main_view = MainView::Settings;
+                        cx.notify();
+                    },
+                )))
+                .into_any_element(),
+        )
     }
 
     /// 一个工作区：标题行（带两态箭头）+ 可折叠的子树。
@@ -541,20 +564,16 @@ pub(crate) fn icon_button(
     cx: &mut Context<App>,
     on_click: impl Fn(&mut App, &mut Window, &mut Context<App>) + 'static,
 ) -> AnyElement {
-    div()
-        .id(SharedString::from(id.to_owned()))
-        .w(px(ICON_BUTTON))
-        .h(px(ICON_BUTTON))
-        .rounded(px(ICON_BUTTON_RADIUS))
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_color(ink2(cx))
-        .tooltip(move |window, cx| Tooltip::new(hint).build(window, cx))
-        .hover(move |this| this.bg(hover))
-        .child(icon(icon_name, ROW_ICON, ink2(cx)))
-        .on_click(cx.listener(move |this, _, window, cx| {
-            on_click(this, window, cx);
-        }))
-        .into_any_element()
+    // 只做参数适配，样式与行为全在 `title_bar::icon_button` 那一份里：
+    // 两个页面共用一套按钮，不会一边 32/18 一边别的规格。
+    crate::title_bar::icon_button(
+        id,
+        icon_name,
+        ink2(cx),
+        hover,
+        false,
+        crate::title_bar::Hint::new(hint),
+        cx,
+        on_click,
+    )
 }

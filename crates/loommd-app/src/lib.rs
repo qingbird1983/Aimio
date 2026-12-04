@@ -9,6 +9,7 @@ mod document;
 mod glass;
 mod panes;
 mod save;
+mod segmented;
 mod settings_pages;
 mod settings_values;
 mod settings_view;
