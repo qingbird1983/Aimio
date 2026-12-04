@@ -164,7 +164,12 @@ impl TranslationProvider for OpenAiCompatible {
             .post(&self.endpoint())
             .header("Authorization", format!("Bearer {}", self.api_key))
             .send_json(&body)
-            .map_err(|error| ProviderError::Http(error.to_string()))?;
+            .map_err(|error| match error {
+                // 4xx / 5xx 由 ProviderError::Status 按状态码给出人话；
+                // 其余（连接失败、超时、DNS）保留底层描述。
+                ureq::Error::StatusCode(code) => ProviderError::Status { code },
+                other => ProviderError::Http(other.to_string()),
+            })?;
 
         // 逐行读 SSE；取消时直接返回，reader 随之 drop → 连接中断。
         let reader = response.into_body().into_reader();

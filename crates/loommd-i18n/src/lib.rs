@@ -85,6 +85,13 @@ texts! {
     ErrNotConfigured,
     ErrHttp,
     ErrProtocol,
+    ErrStatus401,
+    ErrStatus402,
+    ErrStatus403,
+    ErrStatus404,
+    ErrStatus429,
+    ErrStatus5xx,
+    ErrStatusOther,
 }
 
 /// 取文案。
@@ -174,6 +181,13 @@ fn zh(text: Text) -> &'static str {
         Text::ErrNotConfigured => "未配置 provider：{detail}",
         Text::ErrHttp => "网络错误：{detail}",
         Text::ErrProtocol => "响应格式错误：{detail}",
+        Text::ErrStatus401 => "API key 无效或已过期（HTTP {code}）",
+        Text::ErrStatus402 => "账户余额不足（HTTP {code}）",
+        Text::ErrStatus403 => "无权访问该模型（HTTP {code}）",
+        Text::ErrStatus404 => "接口地址或模型名不存在（HTTP {code}），检查 base_url 与 model",
+        Text::ErrStatus429 => "请求太频繁被限流，稍后重试（HTTP {code}）",
+        Text::ErrStatus5xx => "服务暂时不可用，稍后重试（HTTP {code}）",
+        Text::ErrStatusOther => "请求失败（HTTP {code}）",
     }
 }
 
@@ -235,5 +249,12 @@ fn en(text: Text) -> &'static str {
         Text::ErrNotConfigured => "Provider not configured: {detail}",
         Text::ErrHttp => "Network error: {detail}",
         Text::ErrProtocol => "Malformed response: {detail}",
+        Text::ErrStatus401 => "API key is invalid or expired (HTTP {code})",
+        Text::ErrStatus402 => "Insufficient account balance (HTTP {code})",
+        Text::ErrStatus403 => "No access to this model (HTTP {code})",
+        Text::ErrStatus404 => "Endpoint or model not found (HTTP {code}); check base_url and model",
+        Text::ErrStatus429 => "Rate limited, retry later (HTTP {code})",
+        Text::ErrStatus5xx => "Service temporarily unavailable, retry later (HTTP {code})",
+        Text::ErrStatusOther => "Request failed (HTTP {code})",
     }
 }
