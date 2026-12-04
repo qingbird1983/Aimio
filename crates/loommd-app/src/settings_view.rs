@@ -35,7 +35,7 @@ use crate::app::{App, MainView};
 use crate::boot::{ui_locale, ui_theme_mode};
 use crate::settings_widgets::CONTENT_WIDTH;
 use crate::sidebar::{
-    RAIL_PAD, RAIL_TOP_HEIGHT, ROW_TEXT, SIDEBAR_WIDTH, hover_fills, icon_button, ink2, rail_base,
+    RAIL_PAD, RAIL_TOP_HEIGHT, SIDEBAR_WIDTH, hover_fills, icon_button, ink2, rail_base,
 };
 use crate::title_bar::window_controls;
 
@@ -422,14 +422,22 @@ impl App {
             .w(px(SIDEBAR_WIDTH))
             .min_w(px(SIDEBAR_WIDTH))
             .h_full()
+            .relative()
             .bg(rail_bg)
             .border_r_1()
             .border_color(rail_border)
+            .child(crate::glass::layer(
+                self.wallpaper.clone(),
+                self.config.rail_glass,
+                alpha,
+                rail_bg.alpha(0.55),
+            ))
             .child(
                 h_flex()
                     .h(px(RAIL_TOP_HEIGHT))
                     .px(px(RAIL_PAD))
                     .items_center()
+                    .justify_end()
                     .gap(px(3.))
                     .child(icon_button(
                         "settings-back-nav",
@@ -438,16 +446,24 @@ impl App {
                         tr(locale, Text::SettingsBack),
                         cx,
                         |this, _, cx| {
+                            this.skip_rail_anim.set(true);
                             this.main_view = MainView::Document;
                             cx.notify();
                         },
                     ))
-                    .child(
-                        div()
-                            .text_size(px(ROW_TEXT))
-                            .text_color(title_color)
-                            .child(tr(locale, Text::Settings)),
-                    ),
+                    .child(icon_button(
+                        "settings-toggle-rail",
+                        IconName::PanelLeft,
+                        hover,
+                        tr(locale, Text::ToggleSidebar),
+                        cx,
+                        |this, _, cx| {
+                            this.skip_rail_anim.set(true);
+                            this.sidebar_open = !this.sidebar_open;
+                            this.main_view = MainView::Document;
+                            cx.notify();
+                        },
+                    )),
             )
             .child(
                 div()
@@ -455,7 +471,19 @@ impl App {
                     .min_h_0()
                     .overflow_y_scrollbar()
                     .px(px(RAIL_PAD))
-                    .child(v_flex().children(rows)),
+                    .child(
+                        v_flex()
+                            .child(
+                                div()
+                                    .px(px(4.))
+                                    .pb(px(6.))
+                                    .text_size(crate::typography::section())
+                                    .font_weight(crate::typography::HEADING_WEIGHT)
+                                    .text_color(title_color)
+                                    .child(tr(locale, Text::Settings)),
+                            )
+                            .children(rows),
+                    ),
             )
             .into_any_element()
     }

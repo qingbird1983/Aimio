@@ -31,7 +31,7 @@ pub(crate) const MENU_WIDTH: f32 = 200.;
 pub(crate) const MENU_ITEM_HEIGHT: f32 = 30.;
 pub(crate) const MENU_ITEM_RADIUS: f32 = 7.;
 pub(crate) const MENU_CHECK_WIDTH: f32 = 16.;
-pub(crate) const MENU_TEXT: f32 = 13.;
+pub(crate) const MENU_TEXT: f32 = crate::typography::TEXT;
 
 impl App {
     /// 翻译分组：进度（翻译中才出现）+「翻译」开关 + 显示方式下拉。

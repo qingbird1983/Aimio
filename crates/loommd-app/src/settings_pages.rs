@@ -305,7 +305,7 @@ impl App {
                             .gap(px(4.))
                             .child(
                                 div()
-                                    .text_size(px(12.))
+                                    .text_size(crate::typography::small())
                                     .text_color(muted(cx))
                                     .child(opacity_label),
                             )
@@ -333,8 +333,9 @@ impl App {
                         tr(locale, Text::SettingsBaseUrl),
                         tr(locale, Text::SettingsBaseUrlDesc),
                         Input::new(&base_url)
+                            .focus_bordered(false)
                             .w(px(360.))
-                            .text_size(px(13.))
+                            .text_size(crate::typography::text())
                             .into_any_element(),
                         cx,
                     ))
@@ -344,8 +345,9 @@ impl App {
                         tr(locale, Text::SettingsModel),
                         SharedString::from(""),
                         Input::new(&model)
+                            .focus_bordered(false)
                             .w(px(360.))
-                            .text_size(px(13.))
+                            .text_size(crate::typography::text())
                             .into_any_element(),
                         cx,
                     ))
@@ -355,9 +357,10 @@ impl App {
                         tr(locale, Text::SettingsApiKey),
                         tr(locale, Text::SettingsApiKeyDesc),
                         Input::new(&api_key)
+                            .focus_bordered(false)
                             .mask_toggle()
                             .w(px(360.))
-                            .text_size(px(13.))
+                            .text_size(crate::typography::text())
                             .into_any_element(),
                         cx,
                     ))
@@ -397,7 +400,7 @@ impl App {
                         div()
                             .px(px(ROW_PAD_X))
                             .py(px(17.))
-                            .text_size(px(13.))
+                            .text_size(crate::typography::text())
                             .text_color(desc_color)
                             .child(tr(locale, Text::SettingsLibraryDesc)),
                     )
@@ -406,7 +409,7 @@ impl App {
                             div()
                                 .px(px(ROW_PAD_X))
                                 .py(px(17.))
-                                .text_size(px(13.))
+                                .text_size(crate::typography::text())
                                 .text_color(desc_color)
                                 .child(tr(locale, Text::SettingsLibraryEmpty)),
                         )
@@ -427,7 +430,7 @@ impl App {
                                     .flex_1()
                                     .min_w_0()
                                     .truncate()
-                                    .text_size(px(13.))
+                                    .text_size(crate::typography::text())
                                     .child(path.clone()),
                             )
                             .child(
@@ -493,10 +496,15 @@ impl App {
                 .px(px(18.))
                 .items_center()
                 .justify_between()
-                .child(div().text_size(px(14.)).child(tr(locale, title)))
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(crate::typography::title())
+                        .font_weight(crate::typography::HEADING_WEIGHT)
+                        .child(tr(locale, title)),
+                )
+                .child(
+                    div()
+                        .text_size(crate::typography::text())
                         .text_color(subtle_color)
                         .child(value),
                 )

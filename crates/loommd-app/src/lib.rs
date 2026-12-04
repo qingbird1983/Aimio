@@ -6,6 +6,7 @@
 mod app;
 mod boot;
 mod document;
+mod glass;
 mod panes;
 mod save;
 mod settings_pages;
@@ -16,6 +17,7 @@ mod sidebar;
 mod title_bar;
 mod translate;
 mod translate_group;
+mod typography;
 mod workspace;
 
 pub use boot::run;

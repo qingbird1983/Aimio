@@ -7,6 +7,7 @@
 //! 侧栏在 `sidebar.rs`，顶栏在 `title_bar.rs`，文档视图在 `panes.rs`，翻译控制在 `translate.rs`，
 //! 保存在 `save.rs`。
 
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -150,6 +151,8 @@ pub(crate) struct App {
     pub(crate) collapsing: HashSet<PathBuf>,
     /// 侧栏是否处于展开状态（窄窗口另按宽度判定）。
     pub(crate) sidebar_open: bool,
+    /// 从设置页返回时跳过侧栏宽度动画：避免再次从左侧划入（Q-017 返工）。
+    pub(crate) skip_rail_anim: Cell<bool>,
     /// 每次重扫自增；序号对不上的扫描结果丢弃。
     pub(crate) scan_generation: u64,
     /// 每次切换文档自增；上一篇的翻译任务据此作废（Q-012）。
@@ -166,6 +169,8 @@ pub(crate) struct App {
     pub(crate) settings_dropdown: Option<String>,
     /// 已应用到窗口的毛玻璃状态；配置变化时才调 DWM，避免每帧调用。
     pub(crate) applied_glass: Option<bool>,
+    /// 桌面壁纸路径：毛玻璃可见背景层（启动时读一次）。
+    pub(crate) wallpaper: Option<PathBuf>,
     /// 翻译分区的接口地址 / 模型输入框。
     pub(crate) settings_base_url: Entity<InputState>,
     pub(crate) settings_model: Entity<InputState>,
@@ -345,6 +350,8 @@ impl App {
             crate::settings_view::translation_index(config.default_translation);
         let Engine { provider, mock } = engine;
         let applied_glass = Some(config.rail_glass);
+        let skip_rail_anim = Cell::new(false);
+        let wallpaper = crate::glass::wallpaper_path();
 
         let mut app = Self {
             editor_state,
@@ -384,6 +391,7 @@ impl App {
             expanded: HashSet::new(),
             collapsing: HashSet::new(),
             sidebar_open: true,
+            skip_rail_anim,
             scan_generation: 0,
             session_generation: 0,
             main_view: MainView::Document,
@@ -392,6 +400,7 @@ impl App {
             settings_page: SettingsPageId::General,
             settings_dropdown: None,
             applied_glass,
+            wallpaper,
             settings_base_url,
             settings_model,
             opacity_slider,

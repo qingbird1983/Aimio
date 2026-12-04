@@ -43,7 +43,7 @@ const HIGHLIGHT_HEIGHT: f32 = 28.;
 const ROW_RADIUS: f32 = 9.;
 const INDENT: f32 = 14.;
 const ROW_ICON: f32 = 18.;
-pub(crate) const ROW_TEXT: f32 = 13.;
+pub(crate) const ROW_TEXT: f32 = crate::typography::TEXT;
 /// 侧栏左右内边距，以及高亮块内文字的左内缩。
 pub(crate) const RAIL_PAD: f32 = 14.;
 const RAIL_INSET: f32 = 10.;
@@ -225,6 +225,8 @@ impl App {
         let locale = self.locale;
 
         // 宽度过渡：元素 id 随开关变化，重新挂载即重播动画。
+        // 从设置页返回时跳过这一帧，避免侧栏再次从左侧划入。
+        let skip_anim = self.skip_rail_anim.take();
         div()
             .id("rail")
             .h_full()
@@ -237,8 +239,12 @@ impl App {
                 SharedString::from(format!("rail-width-{open}")),
                 Animation::new(RAIL_MOTION).with_easing(ease_in_out),
                 move |rail, delta| {
-                    let ratio = if open { delta } else { 1. - delta };
-                    rail.w(px(SIDEBAR_WIDTH * ratio))
+                    if skip_anim {
+                        rail.w(px(SIDEBAR_WIDTH * if open { 1. } else { 0. }))
+                    } else {
+                        let ratio = if open { delta } else { 1. - delta };
+                        rail.w(px(SIDEBAR_WIDTH * ratio))
+                    }
                 },
             )
             .child(
@@ -246,7 +252,14 @@ impl App {
                 v_flex()
                     .w(px(SIDEBAR_WIDTH))
                     .h_full()
+                    .relative()
                     .text_color(ink2(cx))
+                    .child(crate::glass::layer(
+                        self.wallpaper.clone(),
+                        self.config.rail_glass,
+                        alpha,
+                        bg.alpha(0.55),
+                    ))
                     .child(
                         h_flex()
                             .h(px(RAIL_TOP_HEIGHT))

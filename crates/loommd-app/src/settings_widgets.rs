@@ -11,8 +11,8 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::gpui::{
     Anchor, Animation, AnimationExt as _, AnyElement, App as GpuiApp, Context, Div, ElementId,
-    FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    Styled as _, WeakEntity, Window, div, ease_in_out, px,
+    Hsla, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, Styled as _,
+    WeakEntity, Window, div, ease_in_out, px,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 
@@ -20,7 +20,7 @@ use crate::app::App as MainApp;
 use crate::settings_view::{ChoiceKey, language_of, startup_of, theme_of};
 use crate::sidebar::hover_fills;
 use crate::title_bar::{
-    SEG_BUTTON_HEIGHT, SEG_MOTION, SEG_PAD, SEG_RADIUS, SEG_THUMB_RADIUS, icon,
+    SEG_BUTTON_HEIGHT, SEG_MOTION, SEG_PAD, SEG_RADIUS, SEG_THUMB_RADIUS, SEG_TRACK_ALPHA, icon,
 };
 use crate::translate_group::{MENU_TEXT, MENU_WIDTH, menu_item};
 
@@ -40,9 +40,9 @@ pub(crate) const ROW_PAD_Y: f32 = 17.;
 /// 行最小高。
 pub(crate) const ROW_MIN_H: f32 = 62.;
 
-const GROUP_TITLE: f32 = 13.;
-const ROW_TITLE: f32 = 15.;
-const ROW_DESC: f32 = 13.;
+const GROUP_TITLE: f32 = crate::typography::SECTION;
+const ROW_TITLE: f32 = crate::typography::TEXT;
+const ROW_DESC: f32 = crate::typography::TEXT_SMALL;
 /// 超过这个字符数的说明带气泡（gpui 无法在 render 期测量文本宽度，按文案长度判定）。
 const HELP_THRESHOLD: usize = 32;
 const HELP_MAX_W: f32 = 320.;
@@ -65,7 +65,7 @@ pub(crate) type PickHandler<T> = Rc<dyn Fn(T, &mut Window, &mut GpuiApp) + 'stat
 pub(crate) fn group_title(text: impl Into<SharedString>, cx: &GpuiApp) -> impl IntoElement {
     div()
         .text_size(px(GROUP_TITLE))
-        .font_weight(FontWeight::SEMIBOLD)
+        .font_weight(crate::typography::HEADING_WEIGHT)
         .text_color(ink2(cx))
         .child(text.into())
 }
@@ -112,7 +112,7 @@ pub(crate) fn setting_row(
                 .child(
                     div()
                         .text_size(px(ROW_TITLE))
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .font_weight(crate::typography::ROW_WEIGHT)
                         .text_color(title_color)
                         .child(title),
                 )
@@ -200,7 +200,7 @@ pub(crate) fn segmented<T: Clone + PartialEq + 'static>(
         + 20.;
     let (hover, _) = hover_fills(cx);
     let thumb_bg = cx.theme().background;
-    let track_bg = cx.theme().muted.alpha(0.5);
+    let track_bg = cx.theme().muted.alpha(SEG_TRACK_ALPHA);
     let selected_color = ink(cx);
     let normal_color = muted(cx);
     let hover_text = ink2(cx);

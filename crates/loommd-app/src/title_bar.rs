@@ -56,6 +56,8 @@ pub(crate) const SEG_RADIUS: f32 = 10.;
 pub(crate) const SEG_THUMB_RADIUS: f32 = 8.;
 /// 滑块滑动时长。
 pub(crate) const SEG_MOTION: Duration = Duration::from_millis(200);
+/// segmented 轨道底色透明度：加深为 0.85，主页与设置页共用。
+pub(crate) const SEG_TRACK_ALPHA: f32 = 0.85;
 
 pub(crate) fn icon(name: IconName, size: f32, color: Hsla) -> Icon {
     Icon::default()
@@ -232,7 +234,7 @@ impl App {
             .items_center()
             .p(px(SEG_PAD))
             .rounded(px(SEG_RADIUS))
-            .bg(cx.theme().muted.alpha(0.5))
+            .bg(cx.theme().muted.alpha(SEG_TRACK_ALPHA))
             .child(
                 div()
                     .absolute()
