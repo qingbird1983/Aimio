@@ -22,7 +22,7 @@ use gpui_kit::component::{ActiveTheme as _, Icon, ThemeMode, h_flex, tooltip::To
 use gpui_kit::gpui::{
     Animation, AnimationExt as _, AnyElement, App as GpuiApp, Context, FontWeight, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, SharedString,
-    Styled as _, Window, div, ease_in_out, px, rgb,
+    SpringAnimation, SpringConfig, Styled as _, Window, div, ease_in_out, px, rgb,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use loommd_i18n::{Text, tr};
@@ -53,7 +53,8 @@ const ICON_BUTTON_RADIUS: f32 = 8.;
 
 /// 折叠 / 展开过渡时长，以及侧栏整体收缩的过渡时长。
 const FOLD_MOTION: Duration = Duration::from_millis(200);
-const RAIL_MOTION: Duration = Duration::from_millis(260);
+/// 侧栏宽度弹簧：临界阻尼（不过冲），固有频率按原 260ms 过渡折算。
+const RAIL_SPRING: SpringConfig = SpringConfig::new(576., 48., 1.);
 
 /// 文字与图标的四级明暗：ink > ink-2 > muted > subtle。
 pub(crate) fn ink(cx: &GpuiApp) -> Hsla {
@@ -224,9 +225,9 @@ impl App {
         let (hover, _) = hover_fills(cx);
         let locale = self.locale;
 
-        // 宽度过渡：元素 id 随开关变化，重新挂载即重播动画。
-        // 从设置页返回时跳过这一帧，避免侧栏再次从左侧划入。
-        let skip_anim = self.skip_rail_anim.take();
+        // 宽度过渡走弹簧（id 固定）：折叠 / 展开从当前宽度平滑过渡。
+        // 元素重新挂载时弹簧从目标值起步（gpui 的 `with_spring` 默认 initial = target），
+        // 因此从设置页返回主页不会重播一次「从左侧划入」。
         div()
             .id("rail")
             .h_full()
@@ -235,17 +236,10 @@ impl App {
             .bg(bg)
             .border_r_1()
             .border_color(cx.theme().border.alpha(alpha))
-            .with_animation(
-                SharedString::from(format!("rail-width-{open}")),
-                Animation::new(RAIL_MOTION).with_easing(ease_in_out),
-                move |rail, delta| {
-                    if skip_anim {
-                        rail.w(px(SIDEBAR_WIDTH * if open { 1. } else { 0. }))
-                    } else {
-                        let ratio = if open { delta } else { 1. - delta };
-                        rail.w(px(SIDEBAR_WIDTH * ratio))
-                    }
-                },
+            .with_spring(
+                "rail-width",
+                SpringAnimation::new(RAIL_SPRING).to(px(if open { SIDEBAR_WIDTH } else { 0. })),
+                |rail, width| rail.w(width),
             )
             .child(
                 // 内层固定宽度：外层收缩时内容不跟着压扁。
@@ -254,12 +248,6 @@ impl App {
                     .h_full()
                     .relative()
                     .text_color(ink2(cx))
-                    .child(crate::glass::layer(
-                        self.wallpaper.clone(),
-                        self.config.rail_glass,
-                        alpha,
-                        bg.alpha(0.55),
-                    ))
                     .child(
                         h_flex()
                             .h(px(RAIL_TOP_HEIGHT))

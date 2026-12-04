@@ -31,8 +31,13 @@ pub(crate) fn subtle(cx: &GpuiApp) -> Hsla {
     ink(cx).alpha(0.45)
 }
 
-/// 内容列宽（640 × 1.5），居中。
-pub(crate) const CONTENT_WIDTH: f32 = 960.;
+/// 内容列宽上限。**只给骨架用**：页面容器一律 `w_full()`，宽度由 `settings_shell` 统一决定，
+/// 否则窄窗口下页面自带的固定宽会溢出被裁切。
+pub(crate) const CONTENT_WIDTH: f32 = 720.;
+/// 内容列内边距与上下留白：骨架统一施加，页面不再各自加间距。
+pub(crate) const CONTENT_PAD_X: f32 = 24.;
+pub(crate) const CONTENT_PAD_TOP: f32 = 40.;
+pub(crate) const CONTENT_PAD_BOTTOM: f32 = 60.;
 /// 卡片圆角与行内边距。
 pub(crate) const CARD_RADIUS: f32 = 16.;
 pub(crate) const ROW_PAD_X: f32 = 18.;

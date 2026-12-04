@@ -33,7 +33,7 @@ use loommd_translate::{OpenAiCompatible, TranslationProvider};
 
 use crate::app::{App, MainView};
 use crate::boot::{ui_locale, ui_theme_mode};
-use crate::settings_widgets::CONTENT_WIDTH;
+use crate::settings_widgets::{CONTENT_PAD_BOTTOM, CONTENT_PAD_TOP, CONTENT_PAD_X, CONTENT_WIDTH};
 use crate::sidebar::{
     RAIL_PAD, RAIL_TOP_HEIGHT, SIDEBAR_WIDTH, hover_fills, icon_button, ink2, rail_base,
 };
@@ -336,27 +336,34 @@ impl App {
         };
         let main_bg = cx.theme().background;
         let glass = self.config.rail_glass;
+        // 左栏与主页同一套可见性判定：窄窗口自动收起、拉宽自动展开（不改写 sidebar_open）。
+        let nav_visible = self.sidebar_visible(window);
+        let nav = nav_visible.then(|| self.render_settings_nav(locale, cx));
         h_flex()
             .size_full()
             .min_h_0()
             // 窗口为 Blurred 时根不能铺不透明底，否则会挡住 Acrylic；左栏叠半透明、
             // 主区叠不透明，正好只让侧栏透出毛玻璃（与主页侧栏同构）。
             .when(!glass, move |this| this.bg(main_bg))
-            .child(self.render_settings_nav(locale, cx))
+            .children(nav)
             .child(
                 v_flex()
                     .flex_1()
                     .min_w_0()
                     .h_full()
                     .bg(main_bg)
-                    .child(self.render_settings_header(locale, window, cx))
+                    .child(self.render_settings_header(nav_visible, locale, window, cx))
                     .child(
                         div().flex_1().min_h_0().overflow_y_scrollbar().child(
                             v_flex().w_full().items_center().child(
                                 div()
-                                    .w(px(CONTENT_WIDTH))
-                                    .pt(px(40.))
-                                    .pb(px(60.))
+                                    // 内容列由骨架统一定宽：页面自身一律 w_full，不再自带宽度。
+                                    .w_full()
+                                    .max_w(px(CONTENT_WIDTH))
+                                    .min_w_0()
+                                    .px(px(CONTENT_PAD_X))
+                                    .pt(px(CONTENT_PAD_TOP))
+                                    .pb(px(CONTENT_PAD_BOTTOM))
                                     .child(content),
                             ),
                         ),
@@ -426,12 +433,6 @@ impl App {
             .bg(rail_bg)
             .border_r_1()
             .border_color(rail_border)
-            .child(crate::glass::layer(
-                self.wallpaper.clone(),
-                self.config.rail_glass,
-                alpha,
-                rail_bg.alpha(0.55),
-            ))
             .child(
                 h_flex()
                     .h(px(RAIL_TOP_HEIGHT))
@@ -446,7 +447,6 @@ impl App {
                         tr(locale, Text::SettingsBack),
                         cx,
                         |this, _, cx| {
-                            this.skip_rail_anim.set(true);
                             this.main_view = MainView::Document;
                             cx.notify();
                         },
@@ -458,9 +458,7 @@ impl App {
                         tr(locale, Text::ToggleSidebar),
                         cx,
                         |this, _, cx| {
-                            this.skip_rail_anim.set(true);
-                            this.sidebar_open = !this.sidebar_open;
-                            this.main_view = MainView::Document;
+                            this.sidebar_open = false;
                             cx.notify();
                         },
                     )),
@@ -491,15 +489,31 @@ impl App {
     /// 主区顶栏：只放拖拽区与窗口控制；返回入口在左栏顶部，与主页侧栏一致。
     fn render_settings_header(
         &self,
+        nav_visible: bool,
         locale: Locale,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let (hover, _) = hover_fills(cx);
         h_flex()
             .h(px(RAIL_TOP_HEIGHT))
             .pl_3()
             .items_center()
             .gap_2()
+            // 左栏不可见（手动收起或窗口太窄）时留出展开入口，始终留在设置页。
+            .when(!nav_visible, |this| {
+                this.child(icon_button(
+                    "settings-show-rail",
+                    IconName::PanelLeft,
+                    hover,
+                    tr(locale, Text::ToggleSidebar),
+                    cx,
+                    |this, _, cx| {
+                        this.sidebar_open = true;
+                        cx.notify();
+                    },
+                ))
+            })
             .child(
                 div()
                     .id("settings-drag")

@@ -29,7 +29,7 @@ use crate::settings_view::{
     startup_value, theme_of, theme_value,
 };
 use crate::settings_widgets::{
-    CONTENT_WIDTH, DropdownCurrent, ROW_PAD_X, card, group_title, muted, segmented, setting_row,
+    DropdownCurrent, PickHandler, ROW_PAD_X, card, group_title, muted, segmented, setting_row,
     subtle,
 };
 use crate::sidebar::{AddFolder, ToggleSidebar};
@@ -49,6 +49,39 @@ fn current_label(options: &[(SharedString, SharedString)], value: &SharedString)
 }
 
 impl App {
+    /// segmented 的写回回调：通用 / 外观两页共用，避免各写一份 `Rc<dyn Fn>`。
+    fn choice_seg(&self, key: ChoiceKey, weak: WeakEntity<Self>) -> PickHandler<SharedString> {
+        Rc::new(
+            move |value: SharedString, _window: &mut Window, app: &mut GpuiApp| {
+                weak.update(app, |this, cx| {
+                    match key {
+                        ChoiceKey::Theme => {
+                            if let Some(v) = theme_of(value.as_ref()) {
+                                this.set_theme(v, cx);
+                            }
+                        }
+                        ChoiceKey::DefaultLayout => {
+                            if let Some(v) = crate::settings_view::default_layout_of(value.as_ref())
+                            {
+                                this.set_default_layout(v, cx);
+                            }
+                        }
+                        ChoiceKey::DefaultTranslation => {
+                            if let Some(v) =
+                                crate::settings_view::default_translation_of(value.as_ref())
+                            {
+                                this.set_default_translation(v, cx);
+                            }
+                        }
+                        _ => {}
+                    }
+                    cx.notify();
+                })
+                .ok();
+            },
+        )
+    }
+
     pub(crate) fn general_page(
         &self,
         locale: Locale,
@@ -56,10 +89,12 @@ impl App {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let mirror = &self.mirror;
-        let (lang, startup, show_fps) = (
+        let (lang, startup, show_fps, layout, translation) = (
             mirror.language.get(),
             mirror.startup.get(),
             mirror.show_fps.get(),
+            mirror.default_layout.get(),
+            mirror.default_translation.get(),
         );
         let language_options = vec![
             (
@@ -110,8 +145,49 @@ impl App {
             weak,
             cx,
         );
+        // 「文档默认显示 / 翻译默认显示」是行为偏好，不是外观：归通用栏。
+        let layout_options: Vec<(SharedString, SharedString)> = vec![
+            (
+                default_layout_value(DefaultLayout::Source),
+                tr(locale, Text::LayoutSource).into(),
+            ),
+            (
+                default_layout_value(DefaultLayout::Split),
+                tr(locale, Text::LayoutSplit).into(),
+            ),
+            (
+                default_layout_value(DefaultLayout::Preview),
+                tr(locale, Text::PanePreview).into(),
+            ),
+        ];
+        let translation_options: Vec<(SharedString, SharedString)> = vec![
+            (
+                default_translation_value(DefaultTranslation::Replace),
+                tr(locale, Text::TranslationView).into(),
+            ),
+            (
+                default_translation_value(DefaultTranslation::SideBySide),
+                tr(locale, Text::TranslationSideBySideShort).into(),
+            ),
+        ];
+        let layout_seg = segmented(
+            "layout",
+            &layout_options,
+            default_layout_value(layout),
+            self.seg_layout_from,
+            self.choice_seg(ChoiceKey::DefaultLayout, weak.clone()),
+            cx,
+        );
+        let translation_seg = segmented(
+            "translation",
+            &translation_options,
+            default_translation_value(translation),
+            self.seg_translation_from,
+            self.choice_seg(ChoiceKey::DefaultTranslation, weak.clone()),
+            cx,
+        );
         v_flex()
-            .w(px(CONTENT_WIDTH))
+            .w_full()
             .gap_2()
             .child(group_title(tr(locale, Text::SettingsGeneral), cx))
             .child(
@@ -129,6 +205,22 @@ impl App {
                         tr(locale, Text::SettingsStartup),
                         tr(locale, Text::SettingsStartupDesc),
                         startup,
+                        cx,
+                    ))
+                    .child(divider(cx))
+                    .child(setting_row(
+                        "layout-row",
+                        tr(locale, Text::SettingsDefaultLayout),
+                        tr(locale, Text::SettingsDefaultLayoutDesc),
+                        layout_seg,
+                        cx,
+                    ))
+                    .child(divider(cx))
+                    .child(setting_row(
+                        "translation-row",
+                        tr(locale, Text::SettingsDefaultTranslation),
+                        tr(locale, Text::SettingsDefaultTranslationDesc),
+                        translation_seg,
                         cx,
                     ))
                     .child(divider(cx))
@@ -155,11 +247,7 @@ impl App {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let mirror = &self.mirror;
-        let (theme, layout, translation) = (
-            mirror.theme.get(),
-            mirror.default_layout.get(),
-            mirror.default_translation.get(),
-        );
+        let theme = mirror.theme.get();
         let (glass, opacity) = (mirror.rail_glass.get(), mirror.rail_opacity.get());
         let theme_options: Vec<(SharedString, SharedString)> = vec![
             (
@@ -171,90 +259,18 @@ impl App {
                 tr(locale, Text::ThemeOptionDark).into(),
             ),
         ];
-        let layout_options: Vec<(SharedString, SharedString)> = vec![
-            (
-                default_layout_value(DefaultLayout::Source),
-                tr(locale, Text::LayoutSource).into(),
-            ),
-            (
-                default_layout_value(DefaultLayout::Split),
-                tr(locale, Text::LayoutSplit).into(),
-            ),
-            (
-                default_layout_value(DefaultLayout::Preview),
-                tr(locale, Text::PanePreview).into(),
-            ),
-        ];
-        let translation_options: Vec<(SharedString, SharedString)> = vec![
-            (
-                default_translation_value(DefaultTranslation::Replace),
-                tr(locale, Text::TranslationView).into(),
-            ),
-            (
-                default_translation_value(DefaultTranslation::SideBySide),
-                tr(locale, Text::TranslationSideBySideShort).into(),
-            ),
-        ];
-        let seg = |key: ChoiceKey, weak: WeakEntity<Self>| {
-            Rc::new(
-                move |value: SharedString, _window: &mut Window, app: &mut GpuiApp| {
-                    weak.update(app, |this, cx| {
-                        match key {
-                            ChoiceKey::Theme => {
-                                if let Some(v) = theme_of(value.as_ref()) {
-                                    this.set_theme(v, cx);
-                                }
-                            }
-                            ChoiceKey::DefaultLayout => {
-                                if let Some(v) =
-                                    crate::settings_view::default_layout_of(value.as_ref())
-                                {
-                                    this.set_default_layout(v, cx);
-                                }
-                            }
-                            ChoiceKey::DefaultTranslation => {
-                                if let Some(v) =
-                                    crate::settings_view::default_translation_of(value.as_ref())
-                                {
-                                    this.set_default_translation(v, cx);
-                                }
-                            }
-                            _ => {}
-                        }
-                        cx.notify();
-                    })
-                    .ok();
-                },
-            ) as Rc<dyn Fn(SharedString, &mut Window, &mut GpuiApp)>
-        };
         let theme_seg = segmented(
             "theme",
             &theme_options,
             theme_value(theme),
             self.seg_theme_from,
-            seg(ChoiceKey::Theme, weak.clone()),
-            cx,
-        );
-        let layout_seg = segmented(
-            "layout",
-            &layout_options,
-            default_layout_value(layout),
-            self.seg_layout_from,
-            seg(ChoiceKey::DefaultLayout, weak.clone()),
-            cx,
-        );
-        let translation_seg = segmented(
-            "translation",
-            &translation_options,
-            default_translation_value(translation),
-            self.seg_translation_from,
-            seg(ChoiceKey::DefaultTranslation, weak.clone()),
+            self.choice_seg(ChoiceKey::Theme, weak.clone()),
             cx,
         );
         let opacity_slider = self.opacity_slider.clone();
         let opacity_label = format!("{opacity}%");
         v_flex()
-            .w(px(CONTENT_WIDTH))
+            .w_full()
             .gap_2()
             .child(group_title(tr(locale, Text::SettingsAppearance), cx))
             .child(
@@ -264,22 +280,6 @@ impl App {
                         tr(locale, Text::SettingsTheme),
                         tr(locale, Text::SettingsThemeDesc),
                         theme_seg,
-                        cx,
-                    ))
-                    .child(divider(cx))
-                    .child(setting_row(
-                        "layout-row",
-                        tr(locale, Text::SettingsDefaultLayout),
-                        tr(locale, Text::SettingsDefaultLayoutDesc),
-                        layout_seg,
-                        cx,
-                    ))
-                    .child(divider(cx))
-                    .child(setting_row(
-                        "translation-row",
-                        tr(locale, Text::SettingsDefaultTranslation),
-                        tr(locale, Text::SettingsDefaultTranslationDesc),
-                        translation_seg,
                         cx,
                     ))
                     .child(divider(cx))
@@ -323,7 +323,7 @@ impl App {
         let base_url = self.settings_base_url.clone();
         let model = self.settings_model.clone();
         v_flex()
-            .w(px(CONTENT_WIDTH))
+            .w_full()
             .gap_2()
             .child(group_title(tr(locale, Text::SettingsTranslation), cx))
             .child(
@@ -391,7 +391,7 @@ impl App {
         let empty = workspaces.is_empty();
         let desc_color = muted(cx);
         v_flex()
-            .w(px(CONTENT_WIDTH))
+            .w_full()
             .gap_2()
             .child(group_title(tr(locale, Text::SettingsLibrary), cx))
             .child(
@@ -466,7 +466,7 @@ impl App {
             (tr(locale, Text::Settings).into(), Box::new(OpenSettings)),
         ];
         v_flex()
-            .w(px(CONTENT_WIDTH))
+            .w_full()
             .gap_2()
             .child(group_title(tr(locale, Text::SettingsShortcuts), cx))
             .child(card(cx).children(rows.into_iter().map(|(label, action)| {
@@ -510,7 +510,7 @@ impl App {
                 )
         };
         v_flex()
-            .w(px(CONTENT_WIDTH))
+            .w_full()
             .gap_2()
             .child(group_title(tr(locale, Text::SettingsAbout), cx))
             .child(

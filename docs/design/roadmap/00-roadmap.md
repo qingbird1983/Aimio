@@ -159,7 +159,8 @@
 | 2026-12-05 | 下拉触发器显示**中文文案**，英文枚举值只用于比较 | 初版把 `language_value()` / `startup_value()` 的英文枚举（`zh-CN` / `last_document`）直接当当前值显示 | 是 |
 | 2026-12-05 | **毛玻璃改走窗口层 `WindowBackgroundAppearance::Blurred`**（Windows DWM Acrylic），推翻初版「做不出」结论 | 初版只 grep gpui-kit 元素级 `backdrop_blur` 就下结论，未查参考项目源码。quiet-md `gpui_windows/src/window.rs:1666` 用 DWM `set_window_composition_attribute(hwnd, Some((0,0,0,0)), 4)`；本项目底层 gpui-pre 0.3.15 同款枚举 + `Window::set_background_appearance` 运行时 API 齐备。窗口模糊后主区铺不透明底、侧栏半透明，仅侧栏透出模糊；初版窗口是 `Opaque`，侧栏 alpha 只能透出主区白底，故「对左栏一点反应都没有」 | 是 |
 | 2026-12-05 | 窗口背景只在 `config.rail_glass` 变化时调用 DWM（`App.applied_glass` 去重），且根元素在 Blurred 时不铺底 | 每帧调 DWM 有性能与闪烁风险；根铺不透明底会挡住 Acrylic，必须让主区各自铺底 | 否 |
-| 2026-12-05 | **毛玻璃再更正：DWM 窗口层在本机实测无效，改走壁纸贴图 + 半透明着色层** | 真机把窗口移到蓝色壁纸区仍见侧栏纯浅灰；DWM `Blurred` / `MicaBackdrop` / `DWMWA_USE_HOSTBACKDROPBRUSH` 均试过，被 gpui-pre DirectComposition 挡住。确定性方案：`glass.rs` 读系统壁纸，侧栏叠壁纸图 + `rail_base().alpha(0.55)` 着色，开关与滑块肉眼可见；窗口层 `Blurred` 保留，框架修复后自动叠加真模糊 | 是 |
+| 2026-12-05 | **毛玻璃第三次更正：改回 DWM 真模糊，删除壁纸贴图** | 截图取证：去掉贴图层后左栏透出桌面壁纸的模糊光带。真因是场景内有**不透明覆盖**（根/主区铺底、以及自己加的壁纸贴图层），合成链本身是 premultiplied alpha、可透；前两次「DComp 挡住」的结论作废。教训见 P-016 | 是 |
+| 2026-12-05 | 侧栏宽度过渡由 `with_animation` 改为 `with_spring`（id 固定） | `with_animation` 的状态按元素挂载缓存：从设置页返回时元素重新挂载，跳过一帧也会在下一帧继续播放。弹簧新挂载时 `initial = target`，天然不重播；折叠/展开仍平滑 | 是 |
 
 ## 5. 风险登记簿
 

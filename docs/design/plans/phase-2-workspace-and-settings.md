@@ -174,7 +174,7 @@ pub startup: Startup,                              // LastDocument | LastWorkspa
 
 | 需要 | 实际能力 | 落法 |
 |---|---|---|
-| 毛玻璃 | 元素级**没有** `backdrop_blur` / `filter`；窗口层有 `WindowBackgroundAppearance::{Blurred, MicaBackdrop, ...}`，Windows 后端 `Blurred` = DWM `set_window_composition_attribute(..., 4)`，与 quiet-md 同一套。**2026-12-05 真机实测**：在该 DWM 调用成功（窗口移到壁纸区）后，侧栏仍是纯色不透明——gpui-pre 0.3.15 的 DirectComposition 合成层把内容输出为不透明，DWM 背景透不出来（`GetWindowCompositionAttribute` 也拿不到有效 accent）。 | 保留窗口层 `Blurred` 调用（框架修复即自动叠加真模糊），**可见效果改走确定性方案**：`glass.rs` 启动时读一次系统壁纸，侧栏叠「壁纸贴图 + 半透明着色层」，开关与不透明度即时可见；主区保持不透明。初版「做不出」与二版「窗口层已解决」均被真机证伪，证据见 P-015 |
+| 毛玻璃 | 元素级**没有** `backdrop_blur` / `filter`；窗口层有 `WindowBackgroundAppearance::{Blurred, MicaBackdrop, ...}`，Windows 后端 `Blurred` = DWM `set_window_composition_attribute(..., 4)`（ACCENT_ENABLE_ACRYLICBLURBEHIND），与 quiet-md 同一套。**2026-12-05 第三次真机核对（截图证据）**：合成链本身可透——`CreateSwapChainForComposition` 用 `DXGI_ALPHA_MODE_PREMULTIPLIED`，非 Opaque 清屏为全透明；前两次「无效」的真因是**场景里盖了不透明层**（根/主区铺底，以及后来自己加的壁纸贴图层），不是 DirectComposition 挡住。 | 侧栏只铺 `rail_base().alpha(rail_alpha)` 一层半透明底色，主区铺不透明保证正文可读；`glass.rs` 只负责 `set_background_appearance`，**不画任何壁纸贴图**（贴图会盖住合成器给出的真模糊）。证据见 P-016 |
 | 子树 transform | **没有** `Styled::transform`（只有图片 / SVG 吃 `TransformationMatrix`） | 卡片 hover 上浮用 `EffectTransition::slide_y`（改布局位置），不能 scale |
 | 布局属性动画 | **有**：`with_animation(id, anim, \|el, d\| el.w(..))` 每帧先跑 animator 再 `request_layout`；另有 `EffectTransition`（`width` / `height` / `fade` / `slide_x` / `slide_y`）与 `spring(...)` | 侧栏收缩、折叠展开、segmented 滑块都用它 |
 | 缩略图 0.28 重排 | **可行**：`TextView` 的 `body_font_size` 继承祖先 `.text_size()`，标题按它等比缩放（`text/node.rs:3516-3549`） | `div().text_size(px(15. * 0.28)).child(TextView::new(&state).style(...))`，与 quiet-md 机制一致 |
@@ -204,13 +204,16 @@ pub startup: Startup,                              // LastDocument | LastWorkspa
 
 弃用 gpui-kit `Settings`（`list` + `px_4` 固定结构，插不进最大宽与居中，也没有滑动滑块与气泡）。
 
-- 内容列 **960px**（= 640 × 1.5，所有者要求"再加宽二分之一"）居中；页标题 22 SEMIBOLD、上边距 40；
+- **骨架唯一出口**（2026-12-05 三次返工定案）：`render_settings` 统一负责「左栏可见性 + 顶栏 + 内容列」，
+  页面函数只产出内容、一律 `w_full()`，**不自带宽度、不加页面级内边距**——页面各写 `w(960)` 正是窄窗口被裁切的根因。
+- 内容列上限 **720px**，窗口更窄时占满可用宽度（左右各 24、上 40、下 60）；页标题 22 SEMIBOLD；
   分组标题 13 SEMIBOLD ink-2；卡片圆角 16 + 1px border；行内边距 18 × 17、行最小高 62。
 - 行标题 15 SEMIBOLD ink；**二级说明 13 muted、强制一行**（`truncate`），超出时自动加 `circle-question-mark`
   按钮 → `Popover` 气泡（max-width 320）显示全文。文案全部压到一行内。
 - segmented 滑动滑块；开关用 `Switch`（弹簧滑动已内置）；下拉用 `Popover` + **全局统一菜单规格**。
 - 导航含「设置」标题与分区图标；外观分区新增「毛玻璃」开关与「不透明度」滑块（写回 `rail_glass` / `rail_opacity`）。
 - 六分区功能与 Q-015 **等价**（主题 / 语言 / 启动项 / provider 四项 / API key 遮罩 / 文档库增删 / 快捷键真实键位 / 关于）。
+- 分区归属：「文档默认显示 / 翻译默认显示」属**行为偏好**，归**通用**；外观分区只留主题 / 毛玻璃 / 不透明度。
 
 **实现口径（2026-12-05 所有者目测返工后定案）：**
 
@@ -219,7 +222,9 @@ pub startup: Startup,                              // LastDocument | LastWorkspa
 
 - **左栏 = 文档侧栏**：宽 `SIDEBAR_WIDTH` 280；底色 `rail_base(cx).alpha(config.rail_alpha())` +
   `border_r_1().border_color(border.alpha(alpha))`（毛玻璃 / 不透明度对设置页同样生效）；
-  顶部 48px 区（同 `RAIL_TOP_HEIGHT`）、13px 文字。导航行**直接调 `App::render_row`**——
+  顶部 48px 区（同 `RAIL_TOP_HEIGHT`）、13px 文字。**可见性与主页同一函数** `sidebar_visible(window)`
+  ——手动收起或窗口窄于 `SIDEBAR_HIDE_BELOW`（760）自动隐藏、拉宽自动展开，且不改写 `sidebar_open`
+  （窄窗口不算用户意图）；不可见时顶栏左侧留一个展开入口，点击留在设置页。导航行**直接调 `App::render_row`**——
   30 行容器 + 28 高亮块 + 圆角 9 + `hover_fills()` 统一色，因此**相邻高亮之间恒为 2px**
   （所有者硬要求，§10.2 同源）；选中 / hover / 图标 18 / 文字 13 / 字重与侧栏逐字段一致。
 - **色阶**：`ink` / `ink2` / `muted` / `hover_fills` 一律引用 `sidebar.rs`，设置页不定义第二套明暗。
