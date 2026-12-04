@@ -175,6 +175,8 @@ pub(crate) struct App {
     pub(crate) seg_theme_from: usize,
     pub(crate) seg_layout_from: usize,
     pub(crate) seg_translation_from: usize,
+    /// 正文宽度 segmented 的上一位置（Q-019）。
+    pub(crate) seg_body_width_from: usize,
     /// 是否以 `--mock-translator` 启动（此时设置页不重建 provider）。
     pub(crate) mock: bool,
 }
@@ -343,6 +345,7 @@ impl App {
         let seg_layout_from = crate::settings_view::layout_index(config.default_layout);
         let seg_translation_from =
             crate::settings_view::translation_index(config.default_translation);
+        let seg_body_width_from = crate::settings_view::body_width_index(config.body_width);
         let Engine { provider, mock } = engine;
         // 先记 `None`：首帧一定要走一次 `glass::apply`，否则窗口创建时的 Blurred
         // 与根表面底色清不掉（之前的初始化直接写成 `Some(..)`，首帧被跳过）。
@@ -400,6 +403,7 @@ impl App {
             seg_theme_from,
             seg_layout_from,
             seg_translation_from,
+            seg_body_width_from,
             mock,
         };
         app.watch_opacity(cx);
@@ -516,15 +520,20 @@ impl Render for App {
         let main = match self.main_view {
             MainView::Document => {
                 let rail_open = self.sidebar_visible(window);
+                let rail_motion = self.rail_motion(window);
                 gpui::div()
                     .relative()
                     .size_full()
                     .child(
                         h_flex()
                             .size_full()
-                            // 正文让位只算一次宽度（见 `rail_spacer`）：左栏收放不做逐帧宽度动画，
-                            // 否则长文档每一帧都要全文重排。
-                            .child(crate::sidebar::rail_spacer(rail_open))
+                            // 占位是否跟弹簧由 `rail_motion` 判定（Q-020）：能跟进时不重排、
+                            // 两边同步；不能跟进时一次让位，由面板补底色（见 `rail_spacer`）。
+                            .child(crate::rail::rail_spacer(
+                                "rail-spacer-doc",
+                                rail_open,
+                                rail_motion,
+                            ))
                             .child(
                                 v_flex()
                                     .flex_1()

@@ -68,6 +68,29 @@ impl App {
             .into_any_element()
     }
 
+    /// 单栏正文套列宽上限并居中（Q-019）；全宽档不套。
+    ///
+    /// 限宽放在 `TextView` 外层（而不是给它加内边距）：文本区域的宽度因此恒为上限，
+    /// 左栏收放时预览不必重新测量块——这正是 Q-020 让占位与面板同步的前提。
+    fn single_column(&self, pane: AnyElement) -> AnyElement {
+        let Some(cap) = crate::body_width::column_max(self.config.body_width) else {
+            return pane;
+        };
+        gpui_kit::gpui::div()
+            .size_full()
+            .flex()
+            .justify_center()
+            .child(
+                gpui_kit::gpui::div()
+                    .w_full()
+                    .max_w(px(cap))
+                    .min_w_0()
+                    .h_full()
+                    .child(pane),
+            )
+            .into_any_element()
+    }
+
     pub(crate) fn render_body(&self, cx: &mut Context<Self>) -> AnyElement {
         match &self.document {
             Document::Loaded { .. } => {
@@ -75,7 +98,9 @@ impl App {
                 let frame = || gpui_kit::gpui::div().flex_1().min_h_0().overflow_hidden();
                 match self.layout {
                     Layout::Source => frame().child(self.render_editor(cx)).into_any_element(),
-                    Layout::Preview => frame().child(self.render_right_pane(cx)).into_any_element(),
+                    Layout::Preview => frame()
+                        .child(self.single_column(self.render_right_pane(cx)))
+                        .into_any_element(),
                     Layout::Split => frame()
                         .child(
                             h_resizable("loommd-main")

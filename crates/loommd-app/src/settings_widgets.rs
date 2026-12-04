@@ -300,6 +300,8 @@ impl MainApp {
                                                 this.set_default_translation(v, cx);
                                             }
                                         }
+                                        // 正文宽度走 segmented，不会进下拉；留空以免将来加下拉时静默失效。
+                                        ChoiceKey::BodyWidth => {}
                                     }
                                     cx.notify();
                                 })

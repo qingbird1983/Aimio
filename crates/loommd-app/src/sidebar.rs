@@ -22,20 +22,18 @@ use gpui_kit::component::{ActiveTheme as _, Icon, ThemeMode, h_flex, v_flex};
 use gpui_kit::gpui::{
     Animation, AnimationExt as _, AnyElement, App as GpuiApp, Context, FontWeight, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, SharedString,
-    SpringAnimation, SpringConfig, Styled as _, Window, div, ease_in_out, px, rgb,
+    Styled as _, Window, div, ease_in_out, px,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use loommd_i18n::{Text, tr};
 
 use crate::app::{App, MainView};
+use crate::rail::{
+    RAIL_PAD, RAIL_TOP_HEIGHT, SIDEBAR_HIDE_BELOW, SIDEBAR_WIDTH, rail_colors, rail_panel,
+};
 use crate::workspace::{self, Entry, Kind};
 
 actions!([AddFolder, ToggleSidebar]);
-
-/// 侧栏宽度（Quiet 基准：默认 280）。
-pub(crate) const SIDEBAR_WIDTH: f32 = 280.;
-/// 窗口窄于这个宽度时自动隐藏侧栏（Quiet：文档区保底 480 + 侧栏 280）。
-const SIDEBAR_HIDE_BELOW: f32 = 760.;
 
 /// 树行几何。
 const ROW_HEIGHT: f32 = 30.;
@@ -44,20 +42,10 @@ const ROW_RADIUS: f32 = 9.;
 const INDENT: f32 = 14.;
 const ROW_ICON: f32 = 18.;
 pub(crate) const ROW_TEXT: f32 = crate::typography::TEXT;
-/// 侧栏左右内边距，以及高亮块内文字的左内缩。
-pub(crate) const RAIL_PAD: f32 = 14.;
 const RAIL_INSET: f32 = 10.;
-pub(crate) const RAIL_TOP_HEIGHT: f32 = 48.;
-/// 左栏收起后，各页顶栏第一个图标距窗口左沿的距离。
-///
-/// 文档页顶栏与设置页顶栏都从这里取：收起左栏时两个页面的展开图标必须落在同一位置，
-/// 否则切页时按钮会横向跳 16px（`TOPBAR_PAD_LEFT` 是左栏展开时的缩进，不适用于此）。
-pub(crate) const RAIL_HEADER_PAD: f32 = 12.;
 
 /// 折叠 / 展开过渡时长，以及侧栏整体收缩的过渡时长。
 const FOLD_MOTION: Duration = Duration::from_millis(200);
-/// 侧栏宽度弹簧：临界阻尼（不过冲），固有频率按原 260ms 过渡折算。
-const RAIL_SPRING: SpringConfig = SpringConfig::new(576., 48., 1.);
 
 /// 文字与图标的四级明暗：ink > ink-2 > muted > subtle。
 pub(crate) fn ink(cx: &GpuiApp) -> Hsla {
@@ -85,69 +73,6 @@ pub(crate) fn hover_fills(cx: &GpuiApp) -> (Hsla, Hsla) {
         ThemeMode::Dark => (ink.alpha(0.06), ink.alpha(0.10)),
         _ => (ink.alpha(0.045), ink.alpha(0.072)),
     }
-}
-
-/// 侧栏底色基准：Quiet 的 `#EFF0F1`。
-///
-/// 主题自带的 `sidebar` token 只比窗口背景浅 5 个色阶，半透明混合后几乎看不出变化
-/// （实测 40% / 72% / 100% 三档只差 3 个色阶），不透明度设置项等于没有。
-/// 亮色下改用 Quiet 基准色后三档跨度约 10 个色阶；暗色沿用主题 token（本来就够深）。
-pub(crate) fn rail_base(cx: &GpuiApp) -> Hsla {
-    match cx.theme().mode {
-        ThemeMode::Dark => cx.theme().sidebar,
-        _ => Hsla::from(rgb(0xEFF0F1)),
-    }
-}
-
-/// 左栏底色与右边框色（`alpha` 为不透明度 0..1）。两个调用方都在构造元素之前取一次，
-/// 避免把 `&App` 与 `&mut Context` 的借用同时塞进一次调用。
-pub(crate) fn rail_colors(cx: &GpuiApp, alpha: f32) -> (Hsla, Hsla) {
-    (rail_base(cx).alpha(alpha), cx.theme().border.alpha(alpha))
-}
-
-/// 左栏在布局里占的位置：**一次性**让出 / 收回 280px，不做逐帧动画。
-///
-/// 为什么动画不能放在这里：正文（预览是 `TextView`）的滚动列表在宽度变化时会
-/// 重新测量**全部**块（`ListState::measure_all`）。宽度若逐帧变化，6.7k 行的文档
-/// 每帧就要全文重排一次（实测 release 52ms/帧、debug 425ms/帧）——这不是渲染问题，
-/// 是布局 API 的复杂度问题，所以只能把「宽度变化」从动画里拿出来。
-pub(crate) fn rail_spacer(open: bool) -> AnyElement {
-    div()
-        .flex_none()
-        .h_full()
-        .w(px(if open { SIDEBAR_WIDTH } else { 0. }))
-        .into_any_element()
-}
-
-/// 左栏本体：绝对定位贴在窗口左侧，宽度弹簧收放（0 ↔ 280）+ 半透明底色 + 右边框，
-/// **主页侧栏与设置页导航共用**。
-///
-/// 它是浮层而不是布局参与者，所以宽度动画不会带动正文重排：收放期间正文只跟着
-/// [`rail_spacer`] 变一次宽度，面板自己滑。内层固定 280 宽，外框变窄时裁掉右侧，
-/// 观感与「面板从左边滑出」一致。
-pub(crate) fn rail_panel(
-    id: &'static str,
-    open: bool,
-    bg: Hsla,
-    border: Hsla,
-    inner: AnyElement,
-) -> AnyElement {
-    div()
-        .absolute()
-        .left_0()
-        .top_0()
-        .bottom_0()
-        .overflow_hidden()
-        .bg(bg)
-        .border_r_1()
-        .border_color(border)
-        .with_spring(
-            SharedString::from(id),
-            SpringAnimation::new(RAIL_SPRING).to(px(if open { SIDEBAR_WIDTH } else { 0. })),
-            |panel, width| panel.w(width),
-        )
-        .child(inner)
-        .into_any_element()
 }
 
 /// 展开后可见的行数（行高固定，动画目标高度可以精确算出来）。
@@ -274,6 +199,7 @@ impl App {
 
     pub(crate) fn render_sidebar(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let open = self.sidebar_visible(window);
+        let motion = self.rail_motion(window);
         let alpha = self.config.rail_alpha();
         let (bg, border) = rail_colors(cx, alpha);
         let (hover, _) = hover_fills(cx);
@@ -284,6 +210,7 @@ impl App {
         rail_panel(
             "rail",
             open,
+            motion,
             bg,
             border,
             // 内层固定宽度：外层收缩时内容不跟着压扁。

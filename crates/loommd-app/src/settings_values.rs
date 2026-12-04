@@ -2,7 +2,7 @@
 //! 从 `settings_view.rs` 拆出以守 600 行硬上限；`settings_view` 再 re-export 出去。
 
 use gpui_kit::gpui::SharedString;
-use loommd_config::{DefaultLayout, DefaultTranslation, Language, Startup, Theme};
+use loommd_config::{BodyWidth, DefaultLayout, DefaultTranslation, Language, Startup, Theme};
 
 /// 下拉项的值：与 `config.json` 里写入的字面量一致，改动时两处一起改。
 pub(crate) const LANGUAGE_ZH: &str = "zh-CN";
@@ -17,6 +17,9 @@ pub(crate) const LAYOUT_SPLIT: &str = "split";
 pub(crate) const LAYOUT_PREVIEW: &str = "preview";
 pub(crate) const TRANSLATION_REPLACE: &str = "replace";
 pub(crate) const TRANSLATION_SIDE_BY_SIDE: &str = "side_by_side";
+pub(crate) const BODY_STANDARD: &str = "standard";
+pub(crate) const BODY_WIDE: &str = "wide";
+pub(crate) const BODY_FULL: &str = "full";
 
 pub(crate) fn text_of(value: &Option<String>) -> String {
     value.clone().unwrap_or_default()
@@ -103,6 +106,32 @@ pub(crate) fn default_translation_of(value: &str) -> Option<DefaultTranslation> 
         TRANSLATION_REPLACE => Some(DefaultTranslation::Replace),
         TRANSLATION_SIDE_BY_SIDE => Some(DefaultTranslation::SideBySide),
         _ => None,
+    }
+}
+
+pub(crate) fn body_width_value(width: BodyWidth) -> SharedString {
+    match width {
+        BodyWidth::Standard => BODY_STANDARD,
+        BodyWidth::Wide => BODY_WIDE,
+        BodyWidth::Full => BODY_FULL,
+    }
+    .into()
+}
+
+pub(crate) fn body_width_of(value: &str) -> Option<BodyWidth> {
+    match value {
+        BODY_STANDARD => Some(BodyWidth::Standard),
+        BODY_WIDE => Some(BodyWidth::Wide),
+        BODY_FULL => Some(BodyWidth::Full),
+        _ => None,
+    }
+}
+
+pub(crate) fn body_width_index(width: BodyWidth) -> usize {
+    match width {
+        BodyWidth::Standard => 0,
+        BodyWidth::Wide => 1,
+        BodyWidth::Full => 2,
     }
 }
 

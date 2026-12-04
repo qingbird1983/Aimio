@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use loommd_config::{
-    Config, ConfigError, FORMAT_VERSION, Language, ProviderConfig, RAIL_OPACITY_DEFAULT,
+    BodyWidth, Config, ConfigError, FORMAT_VERSION, Language, ProviderConfig, RAIL_OPACITY_DEFAULT,
     RAIL_OPACITY_MAX, RAIL_OPACITY_MIN, RECENT_LIMIT, RecentDocument, Startup, Theme, default_path,
 };
 
@@ -248,6 +248,38 @@ fn rail_fields_round_trip_through_json() {
     let json = serde_json::to_string(&config).unwrap();
     assert!(json.contains(r#""rail_glass":false"#), "{json}");
     assert!(json.contains(r#""rail_opacity":55"#), "{json}");
+
+    let back: Config = serde_json::from_str(&json).unwrap();
+    assert_eq!(back, config);
+}
+
+#[test]
+fn body_width_defaults_to_standard_and_uses_stable_literals() {
+    // 缺字段（Q-019 之前写下的配置）按标准档补齐，不报错。
+    let json = r#"{"version":1,"theme":"light","language":"zh-CN"}"#;
+    let config: Config = serde_json::from_str(json).unwrap();
+    assert_eq!(config.body_width, BodyWidth::Standard);
+
+    // 三档字面量与 quiet-md 同名（standard / wide / full）。
+    for (literal, width) in [
+        ("standard", BodyWidth::Standard),
+        ("wide", BodyWidth::Wide),
+        ("full", BodyWidth::Full),
+    ] {
+        let json = format!(r#"{{"version":1,"body_width":"{literal}"}}"#);
+        let parsed: Config = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed.body_width, width, "{literal}");
+    }
+}
+
+#[test]
+fn body_width_round_trips_through_json() {
+    let config = Config {
+        body_width: BodyWidth::Wide,
+        ..Config::default()
+    };
+    let json = serde_json::to_string(&config).unwrap();
+    assert!(json.contains(r#""body_width":"wide""#), "{json}");
 
     let back: Config = serde_json::from_str(&json).unwrap();
     assert_eq!(back, config);

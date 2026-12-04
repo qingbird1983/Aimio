@@ -87,6 +87,22 @@ pub enum DefaultTranslation {
     SideBySide,
 }
 
+/// 单栏正文列宽（Q-019）：只作用于预览 / 仅译文 / 仅原文这三处单栏视图。
+///
+/// 档位与像素照参考项目 quiet-md `PageWidth`（`Standard` / `Wide` / `Full`，820 / 1020 / 铺满），
+/// 像素值本身在界面层（`loommd-app::body_width`）——本 crate 是零 UI 的，只存枚举。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BodyWidth {
+    /// 标准列宽（820）。
+    #[default]
+    Standard,
+    /// 较宽列宽（1020）。
+    Wide,
+    /// 铺满可用宽度。
+    Full,
+}
+
 /// 启动时打开什么。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -135,6 +151,8 @@ pub struct Config {
     pub default_layout: DefaultLayout,
     /// 译文视图的默认呈现方式（Q-016）。
     pub default_translation: DefaultTranslation,
+    /// 单栏正文列宽（Q-019）。分栏与逐段对照不套这个上限。
+    pub body_width: BodyWidth,
 }
 
 impl Default for Config {
@@ -151,6 +169,7 @@ impl Default for Config {
             rail_opacity: RAIL_OPACITY_DEFAULT,
             default_layout: DefaultLayout::default(),
             default_translation: DefaultTranslation::default(),
+            body_width: BodyWidth::default(),
         }
     }
 }

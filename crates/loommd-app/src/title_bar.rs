@@ -71,7 +71,7 @@ impl App {
             .pl(px(if self.sidebar_visible(window) {
                 TOPBAR_PAD_LEFT
             } else {
-                crate::sidebar::RAIL_HEADER_PAD
+                crate::rail::RAIL_HEADER_PAD
             }))
             .items_center()
             .gap(px(4.))

@@ -27,17 +27,19 @@ use gpui_kit::gpui::{
     Styled as _, Window, WindowControlArea, div, px,
 };
 use gpui_kit::prelude::FluentBuilder as _;
-use loommd_config::{Config, DefaultLayout, DefaultTranslation, Language, Startup, Theme};
+use loommd_config::{
+    BodyWidth, Config, DefaultLayout, DefaultTranslation, Language, Startup, Theme,
+};
 use loommd_i18n::{Locale, Text, fill, tr};
 use loommd_translate::{OpenAiCompatible, TranslationProvider};
 
 use crate::app::{App, MainView};
 use crate::boot::{ui_locale, ui_theme_mode};
-use crate::settings_widgets::{CONTENT_PAD_BOTTOM, CONTENT_PAD_TOP, CONTENT_PAD_X, CONTENT_WIDTH};
-use crate::sidebar::{
-    RAIL_PAD, RAIL_TOP_HEIGHT, SIDEBAR_WIDTH, hover_fills, icon_button, ink2, rail_colors,
-    rail_panel, rail_spacer,
+use crate::rail::{
+    RAIL_PAD, RAIL_TOP_HEIGHT, RailMotion, SIDEBAR_WIDTH, rail_colors, rail_panel, rail_spacer,
 };
+use crate::settings_widgets::{CONTENT_PAD_BOTTOM, CONTENT_PAD_TOP, CONTENT_PAD_X, CONTENT_WIDTH};
+use crate::sidebar::{hover_fills, icon_button, ink2};
 use crate::title_bar::window_controls;
 
 actions!([OpenSettings]);
@@ -50,6 +52,7 @@ pub(crate) enum ChoiceKey {
     Theme,
     DefaultLayout,
     DefaultTranslation,
+    BodyWidth,
 }
 
 /// 设置页当前分区。
@@ -88,6 +91,7 @@ pub(crate) struct SettingsMirror {
     pub(crate) startup: Rc<Cell<Startup>>,
     pub(crate) default_layout: Rc<Cell<DefaultLayout>>,
     pub(crate) default_translation: Rc<Cell<DefaultTranslation>>,
+    pub(crate) body_width: Rc<Cell<BodyWidth>>,
     pub(crate) show_fps: Rc<Cell<bool>>,
     pub(crate) rail_glass: Rc<Cell<bool>>,
     pub(crate) rail_opacity: Rc<Cell<u8>>,
@@ -107,6 +111,7 @@ impl SettingsMirror {
             startup: Rc::new(Cell::new(config.startup)),
             default_layout: Rc::new(Cell::new(config.default_layout)),
             default_translation: Rc::new(Cell::new(config.default_translation)),
+            body_width: Rc::new(Cell::new(config.body_width)),
             show_fps: Rc::new(Cell::new(show_fps)),
             rail_glass: Rc::new(Cell::new(config.rail_glass)),
             rail_opacity: Rc::new(Cell::new(config.rail_opacity)),
@@ -219,6 +224,15 @@ impl App {
         self.seg_translation_from = translation_index(self.config.default_translation);
         self.config.default_translation = translation;
         self.mirror.default_translation.set(translation);
+        self.save_config(cx);
+        cx.notify();
+    }
+
+    /// 正文宽度档位：只作用于单栏视图，立即生效并写回配置。
+    pub(crate) fn set_body_width(&mut self, width: BodyWidth, cx: &mut Context<Self>) {
+        self.seg_body_width_from = body_width_index(self.config.body_width);
+        self.config.body_width = width;
+        self.mirror.body_width.set(width);
         self.save_config(cx);
         cx.notify();
     }
@@ -351,7 +365,12 @@ impl App {
                 h_flex()
                     .size_full()
                     .min_h_0()
-                    .child(rail_spacer(nav_open))
+                    // 设置页内容不是 `TextView`，让位一律跟弹簧（Q-020：同步、无空档）。
+                    .child(rail_spacer(
+                        "rail-spacer-settings",
+                        nav_open,
+                        RailMotion::Synced,
+                    ))
                     .child(
                         v_flex()
                             .flex_1()
@@ -440,6 +459,7 @@ impl App {
         rail_panel(
             "settings-rail",
             open,
+            RailMotion::Synced,
             rail_bg,
             rail_border,
             v_flex()
@@ -513,7 +533,7 @@ impl App {
         h_flex()
             .h(px(RAIL_TOP_HEIGHT))
             // 与文档页顶栏收起态同一个缩进常量：两页的展开图标同 x。
-            .pl(px(crate::sidebar::RAIL_HEADER_PAD))
+            .pl(px(crate::rail::RAIL_HEADER_PAD))
             .items_center()
             .gap_2()
             // 左栏不可见（手动收起或窗口太窄）时留出展开入口，始终留在设置页。

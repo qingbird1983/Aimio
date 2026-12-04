@@ -151,6 +151,11 @@ texts! {
     SettingsDefaultLayoutDesc,
     SettingsDefaultTranslation,
     SettingsDefaultTranslationDesc,
+    SettingsBodyWidth,
+    SettingsBodyWidthDesc,
+    BodyWidthStandard,
+    BodyWidthWide,
+    BodyWidthFull,
     SettingsBaseUrl,
     SettingsBaseUrlDesc,
     SettingsModel,
@@ -326,6 +331,13 @@ fn zh(text: Text) -> &'static str {
         Text::SettingsDefaultLayoutDesc => "打开文档时正文默认怎么摆。",
         Text::SettingsDefaultTranslation => "翻译默认方式",
         Text::SettingsDefaultTranslationDesc => "译文视图里原文与译文怎么摆。",
+        Text::SettingsBodyWidth => "正文宽度",
+        Text::SettingsBodyWidthDesc => {
+            "只影响单栏视图（预览 / 仅译文 / 仅原文）；分栏与逐段对照不受影响。"
+        }
+        Text::BodyWidthStandard => "标准",
+        Text::BodyWidthWide => "较宽",
+        Text::BodyWidthFull => "全宽",
         Text::SettingsBaseUrl => "接口地址",
         Text::SettingsBaseUrlDesc => {
             "OpenAI 兼容接口的根地址；DeepSeek 用 https://api.deepseek.com（不加 /v1）。"
@@ -482,6 +494,13 @@ fn en(text: Text) -> &'static str {
         Text::SettingsDefaultLayoutDesc => "How the body is laid out when a document opens.",
         Text::SettingsDefaultTranslation => "Default translation view",
         Text::SettingsDefaultTranslationDesc => "How source and translation are arranged.",
+        Text::SettingsBodyWidth => "Text width",
+        Text::SettingsBodyWidthDesc => {
+            "Applies to single-column views (preview, translation, source); split view is unaffected."
+        }
+        Text::BodyWidthStandard => "Standard",
+        Text::BodyWidthWide => "Wide",
+        Text::BodyWidthFull => "Full width",
         Text::SettingsBaseUrl => "Endpoint",
         Text::SettingsBaseUrlDesc => {
             "Root URL of an OpenAI-compatible API; DeepSeek uses https://api.deepseek.com (no /v1)."

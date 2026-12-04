@@ -19,15 +19,15 @@ use gpui_kit::gpui::{
     Action, AnyElement, App as GpuiApp, Context, IntoElement, ParentElement as _, SharedString,
     Styled as _, WeakEntity, Window, div, px,
 };
-use loommd_config::{DefaultLayout, DefaultTranslation, Language, Startup, Theme};
+use loommd_config::{BodyWidth, DefaultLayout, DefaultTranslation, Language, Startup, Theme};
 use loommd_i18n::{Locale, Text, tr};
 
 use crate::app::App;
 use crate::save::Save;
 use crate::segmented::segmented;
 use crate::settings_view::{
-    ChoiceKey, OpenSettings, default_layout_value, default_translation_value, language_value,
-    startup_value, theme_of, theme_value,
+    ChoiceKey, OpenSettings, body_width_value, default_layout_value, default_translation_value,
+    language_value, startup_value, theme_of, theme_value,
 };
 use crate::settings_widgets::{
     DropdownCurrent, PickHandler, ROW_PAD_X, card, group_title, muted, setting_row, subtle,
@@ -73,6 +73,11 @@ impl App {
                                 this.set_default_translation(v, cx);
                             }
                         }
+                        ChoiceKey::BodyWidth => {
+                            if let Some(v) = crate::settings_view::body_width_of(value.as_ref()) {
+                                this.set_body_width(v, cx);
+                            }
+                        }
                         _ => {}
                     }
                     cx.notify();
@@ -89,12 +94,13 @@ impl App {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let mirror = &self.mirror;
-        let (lang, startup, show_fps, layout, translation) = (
+        let (lang, startup, show_fps, layout, translation, body_width) = (
             mirror.language.get(),
             mirror.startup.get(),
             mirror.show_fps.get(),
             mirror.default_layout.get(),
             mirror.default_translation.get(),
+            mirror.body_width.get(),
         );
         let language_options = vec![
             (
@@ -186,6 +192,29 @@ impl App {
             self.choice_seg(ChoiceKey::DefaultTranslation, weak.clone()),
             cx,
         );
+        // 正文宽度：三档像素照 quiet-md `PageWidth`，只作用于单栏视图（Q-019）。
+        let body_width_options: Vec<(SharedString, SharedString)> = vec![
+            (
+                body_width_value(BodyWidth::Standard),
+                tr(locale, Text::BodyWidthStandard).into(),
+            ),
+            (
+                body_width_value(BodyWidth::Wide),
+                tr(locale, Text::BodyWidthWide).into(),
+            ),
+            (
+                body_width_value(BodyWidth::Full),
+                tr(locale, Text::BodyWidthFull).into(),
+            ),
+        ];
+        let body_width_seg = segmented(
+            "body-width",
+            &body_width_options,
+            body_width_value(body_width),
+            self.seg_body_width_from,
+            self.choice_seg(ChoiceKey::BodyWidth, weak.clone()),
+            cx,
+        );
         v_flex()
             .w_full()
             .gap_2()
@@ -221,6 +250,14 @@ impl App {
                         tr(locale, Text::SettingsDefaultTranslation),
                         tr(locale, Text::SettingsDefaultTranslationDesc),
                         translation_seg,
+                        cx,
+                    ))
+                    .child(divider(cx))
+                    .child(setting_row(
+                        "body-width-row",
+                        tr(locale, Text::SettingsBodyWidth),
+                        tr(locale, Text::SettingsBodyWidthDesc),
+                        body_width_seg,
                         cx,
                     ))
                     .child(divider(cx))
