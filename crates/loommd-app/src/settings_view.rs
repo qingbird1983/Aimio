@@ -36,7 +36,7 @@ use crate::boot::{ui_locale, ui_theme_mode};
 use crate::settings_widgets::{CONTENT_PAD_BOTTOM, CONTENT_PAD_TOP, CONTENT_PAD_X, CONTENT_WIDTH};
 use crate::sidebar::{
     RAIL_PAD, RAIL_TOP_HEIGHT, SIDEBAR_WIDTH, hover_fills, icon_button, ink2, rail_colors,
-    rail_frame,
+    rail_panel, rail_spacer,
 };
 use crate::title_bar::window_controls;
 
@@ -339,36 +339,44 @@ impl App {
         let glass = self.config.rail_glass;
         // 左栏与主页同一套可见性判定：窄窗口自动收起、拉宽自动展开（不改写 sidebar_open）。
         let nav_open = self.sidebar_visible(window);
-        h_flex()
+        div()
+            .relative()
             .size_full()
             .min_h_0()
             // 窗口透明时根不能铺不透明底，否则会盖住合成器给出的模糊；左栏半透明、
             // 主区不透明，正好只让左栏透出窗外（与主页侧栏同构）。
             .when(!glass, move |this| this.bg(main_bg))
-            .child(self.render_settings_nav(nav_open, locale, cx))
+            // 正文让位只算一次宽度；左栏面板自己滑动（与主页同一份实现）。
             .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .bg(main_bg)
-                    .child(self.render_settings_header(nav_open, locale, window, cx))
+                h_flex()
+                    .size_full()
+                    .min_h_0()
+                    .child(rail_spacer(nav_open))
                     .child(
-                        div().flex_1().min_h_0().overflow_y_scrollbar().child(
-                            v_flex().w_full().items_center().child(
-                                div()
-                                    // 内容列由骨架统一定宽：页面自身一律 w_full，不再自带宽度。
-                                    .w_full()
-                                    .max_w(px(CONTENT_WIDTH))
-                                    .min_w_0()
-                                    .px(px(CONTENT_PAD_X))
-                                    .pt(px(CONTENT_PAD_TOP))
-                                    .pb(px(CONTENT_PAD_BOTTOM))
-                                    .child(content),
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .bg(main_bg)
+                            .child(self.render_settings_header(nav_open, locale, window, cx))
+                            .child(
+                                div().flex_1().min_h_0().overflow_y_scrollbar().child(
+                                    v_flex().w_full().items_center().child(
+                                        div()
+                                            // 内容列由骨架统一定宽：页面自身一律 w_full，不再自带宽度。
+                                            .w_full()
+                                            .max_w(px(CONTENT_WIDTH))
+                                            .min_w_0()
+                                            .px(px(CONTENT_PAD_X))
+                                            .pt(px(CONTENT_PAD_TOP))
+                                            .pb(px(CONTENT_PAD_BOTTOM))
+                                            .child(content),
+                                    ),
+                                ),
                             ),
-                        ),
                     ),
             )
+            .child(self.render_settings_nav(nav_open, locale, cx))
             .into_any_element()
     }
 
@@ -429,7 +437,7 @@ impl App {
                 },
             ));
         }
-        rail_frame(
+        rail_panel(
             "settings-rail",
             open,
             rail_bg,
@@ -504,7 +512,8 @@ impl App {
         let (hover, _) = hover_fills(cx);
         h_flex()
             .h(px(RAIL_TOP_HEIGHT))
-            .pl_3()
+            // 与文档页顶栏收起态同一个缩进常量：两页的展开图标同 x。
+            .pl(px(crate::sidebar::RAIL_HEADER_PAD))
             .items_center()
             .gap_2()
             // 左栏不可见（手动收起或窗口太窄）时留出展开入口，始终留在设置页。

@@ -514,21 +514,32 @@ impl Render for App {
 
         let main_bg = cx.theme().background;
         let main = match self.main_view {
-            MainView::Document => h_flex()
-                .size_full()
-                // 侧栏始终渲染：宽度靠过渡收放（0 ↔ 280），不靠增删元素。
-                .child(self.render_sidebar(window, cx))
-                .child(
-                    v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .h_full()
-                        // 毛玻璃窗口下主区必须不透明，只让侧栏透出模糊背景。
-                        .bg(main_bg)
-                        .child(self.render_title_bar(window, cx))
-                        .child(self.render_body(cx)),
-                )
-                .into_any_element(),
+            MainView::Document => {
+                let rail_open = self.sidebar_visible(window);
+                gpui::div()
+                    .relative()
+                    .size_full()
+                    .child(
+                        h_flex()
+                            .size_full()
+                            // 正文让位只算一次宽度（见 `rail_spacer`）：左栏收放不做逐帧宽度动画，
+                            // 否则长文档每一帧都要全文重排。
+                            .child(crate::sidebar::rail_spacer(rail_open))
+                            .child(
+                                v_flex()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .h_full()
+                                    // 毛玻璃窗口下主区必须不透明，只让侧栏透出模糊背景。
+                                    .bg(main_bg)
+                                    .child(self.render_title_bar(window, cx))
+                                    .child(self.render_body(cx)),
+                            ),
+                    )
+                    // 侧栏是贴边浮层：宽度弹簧收放，位置不参与正文布局。
+                    .child(self.render_sidebar(window, cx))
+                    .into_any_element()
+            }
             // 设置页整页替换主区：文档侧栏与顶栏都不画，返回入口在设置页自己的顶栏。
             MainView::Settings => self.render_settings(window, cx),
         };

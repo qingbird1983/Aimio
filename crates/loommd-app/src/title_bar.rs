@@ -66,7 +66,13 @@ impl App {
         h_flex()
             .h(px(TOPBAR_HEIGHT))
             .flex_none()
-            .pl(px(TOPBAR_PAD_LEFT))
+            // 左栏展开时按 28 缩进；收起后改用与设置页同一个 12，
+            // 两页的展开图标因此落在同一 x 上（否则切页会横跳 16px）。
+            .pl(px(if self.sidebar_visible(window) {
+                TOPBAR_PAD_LEFT
+            } else {
+                crate::sidebar::RAIL_HEADER_PAD
+            }))
             .items_center()
             .gap(px(4.))
             .when(!self.sidebar_visible(window), |this| {

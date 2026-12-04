@@ -48,6 +48,11 @@ pub(crate) const ROW_TEXT: f32 = crate::typography::TEXT;
 pub(crate) const RAIL_PAD: f32 = 14.;
 const RAIL_INSET: f32 = 10.;
 pub(crate) const RAIL_TOP_HEIGHT: f32 = 48.;
+/// 左栏收起后，各页顶栏第一个图标距窗口左沿的距离。
+///
+/// 文档页顶栏与设置页顶栏都从这里取：收起左栏时两个页面的展开图标必须落在同一位置，
+/// 否则切页时按钮会横向跳 16px（`TOPBAR_PAD_LEFT` 是左栏展开时的缩进，不适用于此）。
+pub(crate) const RAIL_HEADER_PAD: f32 = 12.;
 
 /// 折叠 / 展开过渡时长，以及侧栏整体收缩的过渡时长。
 const FOLD_MOTION: Duration = Duration::from_millis(200);
@@ -100,12 +105,27 @@ pub(crate) fn rail_colors(cx: &GpuiApp, alpha: f32) -> (Hsla, Hsla) {
     (rail_base(cx).alpha(alpha), cx.theme().border.alpha(alpha))
 }
 
-/// 左栏外框：宽度弹簧收放（0 ↔ 280）+ 半透明底色 + 右边框，**主页侧栏与设置页导航共用**。
+/// 左栏在布局里占的位置：**一次性**让出 / 收回 280px，不做逐帧动画。
 ///
-/// 之所以必须共用：之前设置页用「条件渲染」表达隐藏（元素直接不画），主页用「宽度收到 0」，
-/// 同一个属性（左栏可见性）两套状态机，于是主页有过渡、设置页瞬间消失，图标两态也对不上。
-/// 现在「隐藏」只有一种表达：`open = false` 时宽度弹簧收到 0，内容裁掉但元素仍在。
-pub(crate) fn rail_frame(
+/// 为什么动画不能放在这里：正文（预览是 `TextView`）的滚动列表在宽度变化时会
+/// 重新测量**全部**块（`ListState::measure_all`）。宽度若逐帧变化，6.7k 行的文档
+/// 每帧就要全文重排一次（实测 release 52ms/帧、debug 425ms/帧）——这不是渲染问题，
+/// 是布局 API 的复杂度问题，所以只能把「宽度变化」从动画里拿出来。
+pub(crate) fn rail_spacer(open: bool) -> AnyElement {
+    div()
+        .flex_none()
+        .h_full()
+        .w(px(if open { SIDEBAR_WIDTH } else { 0. }))
+        .into_any_element()
+}
+
+/// 左栏本体：绝对定位贴在窗口左侧，宽度弹簧收放（0 ↔ 280）+ 半透明底色 + 右边框，
+/// **主页侧栏与设置页导航共用**。
+///
+/// 它是浮层而不是布局参与者，所以宽度动画不会带动正文重排：收放期间正文只跟着
+/// [`rail_spacer`] 变一次宽度，面板自己滑。内层固定 280 宽，外框变窄时裁掉右侧，
+/// 观感与「面板从左边滑出」一致。
+pub(crate) fn rail_panel(
     id: &'static str,
     open: bool,
     bg: Hsla,
@@ -113,9 +133,10 @@ pub(crate) fn rail_frame(
     inner: AnyElement,
 ) -> AnyElement {
     div()
-        .id(id)
-        .h_full()
-        .flex_none()
+        .absolute()
+        .left_0()
+        .top_0()
+        .bottom_0()
         .overflow_hidden()
         .bg(bg)
         .border_r_1()
@@ -123,7 +144,7 @@ pub(crate) fn rail_frame(
         .with_spring(
             SharedString::from(id),
             SpringAnimation::new(RAIL_SPRING).to(px(if open { SIDEBAR_WIDTH } else { 0. })),
-            |rail, width| rail.w(width),
+            |panel, width| panel.w(width),
         )
         .child(inner)
         .into_any_element()
@@ -258,9 +279,9 @@ impl App {
         let (hover, _) = hover_fills(cx);
         let locale = self.locale;
 
-        // 外框（宽度弹簧 + 底色 + 右边框）与设置页左栏共用 `rail_frame`：
+        // 面板（弹簧 + 底色 + 右边框）与设置页左栏共用 `rail_panel`：
         // 「隐藏」只有一种表达（宽度收到 0，元素仍在），两页因此不会各长一套动效。
-        rail_frame(
+        rail_panel(
             "rail",
             open,
             bg,

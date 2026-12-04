@@ -220,15 +220,20 @@ pub startup: Startup,                              // LastDocument | LastWorkspa
 > **唯一基准是本项目自己已成型的主页面**；Quiet 截图只作参考。设置页不另造第二套几何 / 色阶 / 控件，
 > 能复用的直接调主页实现——所有者 2026-12-05 明确裁决「主页面已经成型，设置页套着走就行了」。
 
-- **左栏 = 文档侧栏（同一份外框函数）**：`sidebar::rail_frame(id, open, bg, border, inner)` 同时供
-  主页侧栏与设置页导航使用——宽 `SIDEBAR_WIDTH`、底色 `rail_base().alpha(rail_alpha)`、右边框、
-  **宽度弹簧收放**（`with_spring`，0 ↔ 280）全在这一处。**「隐藏」只允许一种表达**：`open = false`
-  时宽度收到 0（元素仍在），不再用「条件渲染直接不画」——那是设置页上一版的做法，因为没有元素状态，
-  收缩只能瞬变，主页却是弹簧过渡，于是「同一属性」两页两种观感（所有者 2026-12-05 指出）。
+- **左栏 = 文档侧栏（同一份实现，两块函数）**：`sidebar::rail_spacer(open)` 负责**在布局里让出 280px**
+  （一次性，不做动画），`sidebar::rail_panel(id, open, bg, border, inner)` 是**贴边浮层**：绝对定位、
+  宽 `SIDEBAR_WIDTH`、底色 `rail_base().alpha(rail_alpha)`、右边框，宽度弹簧收放（`with_spring`，0 ↔ 280）。
+  为什么必须拆成两块：预览用的 `TextView` 在**宽度变化时会重新测量全部块**（`ListState::measure_all`），
+  宽度若逐帧动画，6.7k 行的文档每帧都要全文重排——实测 release 52ms/帧、debug 425ms/帧，
+  展开一次要卡一秒多。改成「正文让位一次 + 面板自己滑」后，动画帧回到 7ms，
+  每次收放只留下一次重排（200KB 样例 0.2–0.4s，普通文档无感）。证据见 P-018。
+  **「隐藏」只允许一种表达**：`open = false` 时面板宽度收到 0（元素仍在），不再用「条件渲染直接不画」——
+  那是设置页上一版的做法，因为没有元素状态，收缩只能瞬变，主页却是弹簧过渡，于是「同一属性」两页两种观感。
   顶部 48px 区（同 `RAIL_TOP_HEIGHT`）、13px 文字。**可见性与主页同一函数** `sidebar_visible(window)`
   ——手动收起或窗口窄于 `SIDEBAR_HIDE_BELOW`（760）自动隐藏、拉宽自动展开，且不改写 `sidebar_open`
-  （窄窗口不算用户意图）；不可见时顶栏左侧留展开入口（图标 `PanelLeftOpen`，与主页顶栏同一个），
-  点击留在设置页；可见时左栏顶部的收起图标 `PanelLeft`，也与主页侧栏同一个。导航行**直接调 `App::render_row`**——
+  （窄窗口不算用户意图）；不可见时顶栏左侧留展开入口（图标 `PanelLeftOpen`，缩进统一取
+  `RAIL_HEADER_PAD`（12），**两页同一 x**），点击留在设置页；可见时左栏顶部的收起图标 `PanelLeft`，
+  也与主页侧栏同一个。导航行**直接调 `App::render_row`**——
   30 行容器 + 28 高亮块 + 圆角 9 + `hover_fills()` 统一色，因此**相邻高亮之间恒为 2px**
   （所有者硬要求，§10.2 同源）；选中 / hover / 图标 18 / 文字 13 / 字重与侧栏逐字段一致。
 - **色阶**：`ink` / `ink2` / `muted` / `hover_fills` 一律引用 `sidebar.rs`，设置页不定义第二套明暗。

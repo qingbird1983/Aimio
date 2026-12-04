@@ -34,3 +34,12 @@ markdown = "1.0.0"
 # "0.12" 语义即 ^0.12（>=0.12.0, <0.13.0）；tree-sitter-markdown 供 Editor 高亮 Markdown（Q-006 依赖项，一并列测）。
 gpui-kit = { version = "0.12", features = ["tree-sitter-markdown"] }
 gpui-fps = "0.12"
+
+# 调试构建也要能用：文本整形、布局、字体都在依赖里。依赖按 opt-level 0 编时，
+# 长文档一次重排要 400ms 以上（release 52ms），交互看上去像"卡死"，其实是没优化。
+# 依赖开 O3、本工程 O1：保留可读栈帧，增量编译只多几秒。
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
