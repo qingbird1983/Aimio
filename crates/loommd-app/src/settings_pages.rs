@@ -18,13 +18,14 @@ use gpui_kit::component::{
 use gpui_kit::gpui::{
     Action, IntoElement, ParentElement as _, SharedString, Styled as _, WeakEntity, div,
 };
-use loommd_config::{Language, Startup, Theme};
+use loommd_config::{DefaultLayout, DefaultTranslation, Language, Startup, Theme};
 use loommd_i18n::{Locale, Text, tr};
 
 use crate::app::App;
 use crate::save::Save;
 use crate::settings_view::{
-    OpenSettings, ProviderField, language_of, language_value, startup_of, startup_value, theme_of,
+    OpenSettings, ProviderField, default_layout_of, default_layout_value, default_translation_of,
+    default_translation_value, language_of, language_value, startup_of, startup_value, theme_of,
     theme_value,
 };
 use crate::sidebar::{AddFolder, ToggleSidebar};
@@ -147,6 +148,30 @@ impl App {
                 tr(locale, Text::ThemeOptionDark).into(),
             ),
         ];
+        let layout_options = vec![
+            (
+                default_layout_value(DefaultLayout::Source),
+                tr(locale, Text::LayoutSource).into(),
+            ),
+            (
+                default_layout_value(DefaultLayout::Split),
+                tr(locale, Text::LayoutSplit).into(),
+            ),
+            (
+                default_layout_value(DefaultLayout::Preview),
+                tr(locale, Text::PanePreview).into(),
+            ),
+        ];
+        let translation_options = vec![
+            (
+                default_translation_value(DefaultTranslation::Replace),
+                tr(locale, Text::TranslationView).into(),
+            ),
+            (
+                default_translation_value(DefaultTranslation::SideBySide),
+                tr(locale, Text::TranslationSideBySideShort).into(),
+            ),
+        ];
         SettingPage::new(tr(locale, Text::SettingsAppearance))
             .icon(IconName::Palette)
             .resettable(false)
@@ -176,6 +201,61 @@ impl App {
                             ),
                         )
                         .description(tr(locale, Text::SettingsThemeDesc)),
+                    )
+                    .item(
+                        SettingItem::new(
+                            tr(locale, Text::SettingsDefaultLayout),
+                            SettingField::dropdown(
+                                layout_options,
+                                {
+                                    let cell = mirror.default_layout.clone();
+                                    move |_| default_layout_value(cell.get())
+                                },
+                                {
+                                    let weak = weak.clone();
+                                    let cell = mirror.default_layout.clone();
+                                    move |value, cx| {
+                                        let Some(layout) = default_layout_of(&value) else {
+                                            return;
+                                        };
+                                        cell.set(layout);
+                                        weak.update(cx, |this, cx| {
+                                            this.set_default_layout(layout, cx)
+                                        })
+                                        .ok();
+                                    }
+                                },
+                            ),
+                        )
+                        .description(tr(locale, Text::SettingsDefaultLayoutDesc)),
+                    )
+                    .item(
+                        SettingItem::new(
+                            tr(locale, Text::SettingsDefaultTranslation),
+                            SettingField::dropdown(
+                                translation_options,
+                                {
+                                    let cell = mirror.default_translation.clone();
+                                    move |_| default_translation_value(cell.get())
+                                },
+                                {
+                                    let weak = weak.clone();
+                                    let cell = mirror.default_translation.clone();
+                                    move |value, cx| {
+                                        let Some(translation) = default_translation_of(&value)
+                                        else {
+                                            return;
+                                        };
+                                        cell.set(translation);
+                                        weak.update(cx, |this, cx| {
+                                            this.set_default_translation(translation, cx)
+                                        })
+                                        .ok();
+                                    }
+                                },
+                            ),
+                        )
+                        .description(tr(locale, Text::SettingsDefaultTranslationDesc)),
                     ),
             )
     }

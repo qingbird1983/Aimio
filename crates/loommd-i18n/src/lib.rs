@@ -32,7 +32,6 @@ texts! {
     PanePreview,
     LayoutSource,
     LayoutSplit,
-    PaneTranslation,
     TranslateAll,
     CancelTranslate,
     Save,
@@ -41,6 +40,12 @@ texts! {
     ThemeDark,
     FpsOn,
     FpsOff,
+
+    // 顶栏翻译分组：译文视图入口与呈现方式
+    TranslationView,
+    TranslationViewMode,
+    TranslationOff,
+    TranslationSideBySideShort,
 
     // 侧栏与工作区
     AddFolder,
@@ -142,6 +147,10 @@ texts! {
     SettingsThemeDesc,
     ThemeOptionLight,
     ThemeOptionDark,
+    SettingsDefaultLayout,
+    SettingsDefaultLayoutDesc,
+    SettingsDefaultTranslation,
+    SettingsDefaultTranslationDesc,
     SettingsBaseUrl,
     SettingsBaseUrlDesc,
     SettingsModel,
@@ -200,8 +209,7 @@ fn zh(text: Text) -> &'static str {
         Text::PanePreview => "预览",
         Text::LayoutSource => "源码",
         Text::LayoutSplit => "分栏",
-        Text::PaneTranslation => "译文对照",
-        Text::TranslateAll => "翻译全文",
+        Text::TranslateAll => "翻译",
         Text::CancelTranslate => "中断翻译",
         Text::Save => "保存",
         Text::ExportTranslation => "导出译文",
@@ -222,6 +230,11 @@ fn zh(text: Text) -> &'static str {
         Text::WindowMaximize => "最大化",
         Text::WindowRestore => "还原",
         Text::WindowClose => "关闭",
+
+        Text::TranslationView => "译文",
+        Text::TranslationViewMode => "显示方式",
+        Text::TranslationOff => "回原文",
+        Text::TranslationSideBySideShort => "对照",
 
         Text::TitleReadFailed => "（读取失败）",
         Text::NoDocumentName => "未打开文档",
@@ -302,6 +315,10 @@ fn zh(text: Text) -> &'static str {
         Text::SettingsThemeDesc => "立即生效并写回配置文件。",
         Text::ThemeOptionLight => "亮色",
         Text::ThemeOptionDark => "暗色",
+        Text::SettingsDefaultLayout => "文档默认显示",
+        Text::SettingsDefaultLayoutDesc => "打开文档时正文默认怎么摆。",
+        Text::SettingsDefaultTranslation => "翻译默认方式",
+        Text::SettingsDefaultTranslationDesc => "译文视图里原文与译文怎么摆。",
         Text::SettingsBaseUrl => "接口地址",
         Text::SettingsBaseUrlDesc => {
             "OpenAI 兼容接口的根地址；DeepSeek 用 https://api.deepseek.com（不加 /v1）。"
@@ -332,8 +349,7 @@ fn en(text: Text) -> &'static str {
         Text::PanePreview => "Preview",
         Text::LayoutSource => "Source",
         Text::LayoutSplit => "Split",
-        Text::PaneTranslation => "Translation",
-        Text::TranslateAll => "Translate all",
+        Text::TranslateAll => "Translate",
         Text::CancelTranslate => "Cancel",
         Text::Save => "Save",
         Text::ExportTranslation => "Export translation",
@@ -354,6 +370,11 @@ fn en(text: Text) -> &'static str {
         Text::WindowMaximize => "Maximize",
         Text::WindowRestore => "Restore",
         Text::WindowClose => "Close",
+
+        Text::TranslationView => "Translation",
+        Text::TranslationViewMode => "View mode",
+        Text::TranslationOff => "Show source",
+        Text::TranslationSideBySideShort => "Side by side",
 
         Text::TitleReadFailed => " (read failed)",
         Text::NoDocumentName => "No document",
@@ -440,6 +461,10 @@ fn en(text: Text) -> &'static str {
         Text::SettingsThemeDesc => "Applies immediately and is saved to the config file.",
         Text::ThemeOptionLight => "Light",
         Text::ThemeOptionDark => "Dark",
+        Text::SettingsDefaultLayout => "Default document layout",
+        Text::SettingsDefaultLayoutDesc => "How the body is laid out when a document opens.",
+        Text::SettingsDefaultTranslation => "Default translation view",
+        Text::SettingsDefaultTranslationDesc => "How source and translation are arranged.",
         Text::SettingsBaseUrl => "Endpoint",
         Text::SettingsBaseUrlDesc => {
             "Root URL of an OpenAI-compatible API; DeepSeek uses https://api.deepseek.com (no /v1)."

@@ -66,6 +66,17 @@ Q-016 自绘侧栏 / 顶栏时连续踩到四类问题（T1 阶段 / Windows / g
    需要快捷键就 `.action(&Save, None)`；`icon_button` 参数因此超过 7 个，加
    `#[allow(clippy::too_many_arguments)]`（与 `render_row` 同例）。
 
+7. **自绘下拉菜单**：组件版 `Popover::trigger` 要求 trigger 实现 `Selectable`，自绘按钮做不到；
+   用 `gpui_kit::base::Popover::new(id).anchor(Anchor::TopRight).open(bool).on_open_change(...)` +
+   **`.trigger_with(impl FnOnce(bool, &Window, &mut App) -> AnyElement)`** 传自绘 trigger。
+   content 签名 `FnOnce(&mut PopoverState, &mut Window, &mut Context<PopoverState>) -> E`。
+   菜单条目要「左图标 + 文字 + 右勾」时，勾选位固定宽度并 `justify_center`，未选中留空以保持文字对齐。
+   **菜单打开时不要在 trigger 上挂 tooltip**——气泡会盖住菜单右上角（用 `.when(!is_open, ...)` 包住）。
+8. **只读编辑器**：gpui-kit 的 `Editor` 是 `.readonly(bool)`（不是 `read_only` / `disabled`），
+   光标仍可移动但输入被拒——实测翻译进行中注入 `ZZZTEST` 无效。
+9. **状态维度别自己加**：本项目曾自作主张加了「右栏内容（预览 / 译文）」一维，与布局组职责重叠，
+   所有者指出「预览归布局组，翻译只管译文」——**新增状态维度前先问它属于哪个已有分组**。
+
 ## 预防
 
 - 写 gpui-kit 代码前先确认三件事：类型来自 `gpui_kit::gpui`（= crate 自身）、trait 在顶层 /
@@ -81,3 +92,4 @@ Q-016 自绘侧栏 / 顶栏时连续踩到四类问题（T1 阶段 / Windows / g
 ## （如复发）再次发生记录
 
 - 2026-12-04：首次记录（Q-016 侧栏 + 顶栏视觉基线重做）。
+- 2026-12-05：补充自绘 Popover 下拉、编辑器只读、状态维度归属（Q-016 翻译组重做）。

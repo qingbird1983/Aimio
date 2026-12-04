@@ -28,7 +28,7 @@ use gpui_kit::gpui::{
     ParentElement as _, SharedString, Styled as _, Window, WindowControlArea, div, px,
 };
 use gpui_kit::prelude::FluentBuilder as _;
-use loommd_config::{Config, Language, Startup, Theme};
+use loommd_config::{Config, DefaultLayout, DefaultTranslation, Language, Startup, Theme};
 use loommd_i18n::{Locale, Text, fill, tr};
 use loommd_translate::{OpenAiCompatible, TranslationProvider};
 
@@ -47,6 +47,11 @@ pub(crate) const THEME_DARK: &str = "dark";
 pub(crate) const STARTUP_LAST_DOCUMENT: &str = "last_document";
 pub(crate) const STARTUP_LAST_WORKSPACE: &str = "last_workspace";
 pub(crate) const STARTUP_EMPTY: &str = "empty";
+pub(crate) const LAYOUT_SOURCE: &str = "source";
+pub(crate) const LAYOUT_SPLIT: &str = "split";
+pub(crate) const LAYOUT_PREVIEW: &str = "preview";
+pub(crate) const TRANSLATION_REPLACE: &str = "replace";
+pub(crate) const TRANSLATION_SIDE_BY_SIDE: &str = "side_by_side";
 
 /// provider 的文本字段。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,6 +67,8 @@ pub(crate) struct SettingsMirror {
     pub(crate) theme: Rc<Cell<Theme>>,
     pub(crate) language: Rc<Cell<Language>>,
     pub(crate) startup: Rc<Cell<Startup>>,
+    pub(crate) default_layout: Rc<Cell<DefaultLayout>>,
+    pub(crate) default_translation: Rc<Cell<DefaultTranslation>>,
     pub(crate) show_fps: Rc<Cell<bool>>,
     pub(crate) disable_reasoning: Rc<Cell<bool>>,
     pub(crate) base_url: Rc<RefCell<String>>,
@@ -77,6 +84,8 @@ impl SettingsMirror {
             theme: Rc::new(Cell::new(config.theme)),
             language: Rc::new(Cell::new(config.language)),
             startup: Rc::new(Cell::new(config.startup)),
+            default_layout: Rc::new(Cell::new(config.default_layout)),
+            default_translation: Rc::new(Cell::new(config.default_translation)),
             show_fps: Rc::new(Cell::new(show_fps)),
             disable_reasoning: Rc::new(Cell::new(provider.disable_reasoning.unwrap_or(false))),
             base_url: Rc::new(RefCell::new(text_of(&provider.base_url))),
@@ -141,6 +150,40 @@ pub(crate) fn startup_of(value: &str) -> Option<Startup> {
     }
 }
 
+pub(crate) fn default_layout_value(layout: DefaultLayout) -> SharedString {
+    match layout {
+        DefaultLayout::Source => LAYOUT_SOURCE,
+        DefaultLayout::Split => LAYOUT_SPLIT,
+        DefaultLayout::Preview => LAYOUT_PREVIEW,
+    }
+    .into()
+}
+
+pub(crate) fn default_layout_of(value: &str) -> Option<DefaultLayout> {
+    match value {
+        LAYOUT_SOURCE => Some(DefaultLayout::Source),
+        LAYOUT_SPLIT => Some(DefaultLayout::Split),
+        LAYOUT_PREVIEW => Some(DefaultLayout::Preview),
+        _ => None,
+    }
+}
+
+pub(crate) fn default_translation_value(translation: DefaultTranslation) -> SharedString {
+    match translation {
+        DefaultTranslation::Replace => TRANSLATION_REPLACE,
+        DefaultTranslation::SideBySide => TRANSLATION_SIDE_BY_SIDE,
+    }
+    .into()
+}
+
+pub(crate) fn default_translation_of(value: &str) -> Option<DefaultTranslation> {
+    match value {
+        TRANSLATION_REPLACE => Some(DefaultTranslation::Replace),
+        TRANSLATION_SIDE_BY_SIDE => Some(DefaultTranslation::SideBySide),
+        _ => None,
+    }
+}
+
 /// 配置语言 → gpui-kit 自己的文案语言（它的键是 `zh-CN` / `en`）。
 pub(crate) fn kit_locale(language: Language) -> &'static str {
     match language {
@@ -192,6 +235,26 @@ impl App {
     pub(crate) fn set_startup(&mut self, startup: Startup, cx: &mut Context<Self>) {
         self.config.startup = startup;
         self.mirror.startup.set(startup);
+        self.save_config(cx);
+        cx.notify();
+    }
+
+    /// 文档默认布局：只在下次打开文档时生效，不动当前窗口的布局。
+    pub(crate) fn set_default_layout(&mut self, layout: DefaultLayout, cx: &mut Context<Self>) {
+        self.config.default_layout = layout;
+        self.mirror.default_layout.set(layout);
+        self.save_config(cx);
+        cx.notify();
+    }
+
+    /// 译文默认呈现方式：只在下次打开文档时生效，不动当前窗口的译文视图。
+    pub(crate) fn set_default_translation(
+        &mut self,
+        translation: DefaultTranslation,
+        cx: &mut Context<Self>,
+    ) {
+        self.config.default_translation = translation;
+        self.mirror.default_translation.set(translation);
         self.save_config(cx);
         cx.notify();
     }

@@ -26,7 +26,7 @@ use gpui_kit::gpui::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AppContext as _, gpui};
-use loommd_config::{Config, RecentDocument, Startup};
+use loommd_config::{Config, DefaultLayout, DefaultTranslation, RecentDocument, Startup};
 use loommd_i18n::{Locale, Text, fill, tr};
 use loommd_translate::{CancelToken, TranslationCache, TranslationProvider, TranslationUnit};
 
@@ -47,8 +47,7 @@ pub(crate) const PREVIEW_SYNC_DELAY: Duration = Duration::from_millis(200);
 
 /// 正文布局：决定编辑器与右栏谁在场。
 ///
-/// 早期版本只有「编辑器 + 右栏」一种布局，四个按钮只换右栏内容——编辑器恒在左侧，
-/// 所以无论怎么切看起来都是分栏。现在布局与右栏内容分成两个维度。
+/// 布局与翻译是两组互不隶属的状态：布局只管「谁在场」，翻译只管「右栏显示原文还是译文」。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Layout {
     /// 只编辑器（源码）。
@@ -59,13 +58,32 @@ pub(crate) enum Layout {
     Preview,
 }
 
-/// 右栏显示什么。
+/// 译文视图里原文与译文怎么摆。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum RightContent {
-    /// 原文的 Markdown 预览。
-    Preview,
-    /// 译文逐段对照。
-    Translation,
+pub(crate) enum TranslationMode {
+    /// 译文替换原文（只显示译文）。
+    Replace,
+    /// 原文 + 译文逐段对照。
+    SideBySide,
+}
+
+impl From<DefaultLayout> for Layout {
+    fn from(value: DefaultLayout) -> Self {
+        match value {
+            DefaultLayout::Source => Layout::Source,
+            DefaultLayout::Split => Layout::Split,
+            DefaultLayout::Preview => Layout::Preview,
+        }
+    }
+}
+
+impl From<DefaultTranslation> for TranslationMode {
+    fn from(value: DefaultTranslation) -> Self {
+        match value {
+            DefaultTranslation::Replace => TranslationMode::Replace,
+            DefaultTranslation::SideBySide => TranslationMode::SideBySide,
+        }
+    }
 }
 
 /// 主区显示什么：文档视图，或整页替换的设置页。
@@ -109,7 +127,11 @@ pub(crate) struct App {
     pub(crate) failures: Vec<(String, String)>,
     pub(crate) message: Option<String>,
     pub(crate) layout: Layout,
-    pub(crate) right_content: RightContent,
+    /// 译文是否已开启（顶栏「翻译」开关）。关闭时右栏显示原文预览。
+    pub(crate) translation_on: bool,
+    pub(crate) translation_mode: TranslationMode,
+    /// 译文呈现方式下拉是否展开（受控：点菜单项后由这里关掉）。
+    pub(crate) translation_menu_open: bool,
     /// 布局切换滑块的上一个位置：切换时从它滑到当前选中项。
     pub(crate) layout_thumb_from: usize,
     pub(crate) show_fps: bool,
@@ -235,6 +257,9 @@ impl App {
         });
         let preview_state = cx.new(|cx| TextViewState::markdown(text, cx));
         let view_state = cx.new(|cx| TextViewState::markdown("", cx));
+        // 配置里的默认值要在 `config` 被移进结构体之前取出来。
+        let default_layout: Layout = config.default_layout.into();
+        let default_translation: TranslationMode = config.default_translation.into();
 
         let (cache, cache_file) = match &document_path {
             Some(document_path) => {
@@ -316,8 +341,10 @@ impl App {
             progress: None,
             failures: Vec::new(),
             message: None,
-            layout: Layout::Split,
-            right_content: RightContent::Preview,
+            layout: default_layout,
+            translation_on: false,
+            translation_mode: default_translation,
+            translation_menu_open: false,
             layout_thumb_from: 0,
             show_fps: false,
             pending_text: None,
@@ -377,21 +404,15 @@ impl App {
         cx.notify();
     }
 
-    /// 顶栏提示：只放需要注意的事（解析中 / 翻译进度 / 失败原因 / 配置问题）。
+    /// 顶栏提示：只放需要注意的事（解析中 / 失败原因 / 配置问题）。
     ///
     /// 底部状态栏已移除：字符数与布局说明这类常驻信息不再显示，未保存状态由窗口标题的 `*`
-    /// 与「保存」按钮的可用性表达。
+    /// 与「保存」按钮的可用性表达。翻译进度不在这里——它跟着顶栏翻译分组走（同一状态只放一处）。
     pub(crate) fn topbar_notice(&self) -> Option<String> {
         let locale = self.locale;
         let mut parts = Vec::new();
         if !self.units_ready {
             parts.push(tr(locale, Text::Parsing).to_owned());
-        }
-        if let Some((done, total)) = self.progress {
-            parts.push(fill(
-                tr(locale, Text::TranslateProgress),
-                &[("done", &done.to_string()), ("total", &total.to_string())],
-            ));
         }
         if !self.failures.is_empty() {
             parts.push(fill(

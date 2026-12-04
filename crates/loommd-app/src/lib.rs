@@ -13,6 +13,7 @@ mod settings_view;
 mod sidebar;
 mod title_bar;
 mod translate;
+mod translate_group;
 mod workspace;
 
 pub use boot::run;

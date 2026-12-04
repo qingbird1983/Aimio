@@ -63,6 +63,30 @@ pub const RAIL_OPACITY_MAX: u8 = 100;
 /// 侧栏不透明度默认值（百分比）。
 pub const RAIL_OPACITY_DEFAULT: u8 = 72;
 
+/// 文档默认布局：打开文档时正文默认怎么摆。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DefaultLayout {
+    /// 只编辑器。
+    Source,
+    /// 编辑器 + 右栏。
+    #[default]
+    Split,
+    /// 只右栏。
+    Preview,
+}
+
+/// 译文默认呈现方式：译文视图里原文与译文怎么摆。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DefaultTranslation {
+    /// 译文替换原文（只显示译文）。
+    #[default]
+    Replace,
+    /// 原文 + 译文逐段对照。
+    SideBySide,
+}
+
 /// 启动时打开什么。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -105,6 +129,10 @@ pub struct Config {
     pub rail_glass: bool,
     /// 侧栏底色不透明度，百分比，范围 `RAIL_OPACITY_MIN..=RAIL_OPACITY_MAX`（Q-016）。
     pub rail_opacity: u8,
+    /// 打开文档时的默认布局（Q-016）。
+    pub default_layout: DefaultLayout,
+    /// 译文视图的默认呈现方式（Q-016）。
+    pub default_translation: DefaultTranslation,
 }
 
 impl Default for Config {
@@ -119,6 +147,8 @@ impl Default for Config {
             startup: Startup::default(),
             rail_glass: true,
             rail_opacity: RAIL_OPACITY_DEFAULT,
+            default_layout: DefaultLayout::default(),
+            default_translation: DefaultTranslation::default(),
         }
     }
 }

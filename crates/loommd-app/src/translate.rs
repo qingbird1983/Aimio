@@ -8,7 +8,7 @@ use loommd_translate::{
     export_translation, plan, render_view, split_units,
 };
 
-use crate::app::{App, RightContent};
+use crate::app::{App, TranslationMode};
 
 /// 解析原文并切成翻译单元；解析失败时退回空列表（界面仍显示原文）。
 pub(crate) fn parse_units(source: &str) -> Vec<TranslationUnit> {
@@ -60,34 +60,42 @@ impl App {
         .detach();
     }
 
-    /// 按当前右栏内容同步可见的那一侧；隐藏的一侧不刷新，省掉一次全量解析。
+    /// 按译文开关同步右栏：开启时画译文，关闭时画原文预览；隐藏的一侧不刷新。
     pub(crate) fn sync_visible_pane(&mut self, cx: &mut Context<Self>) {
-        match self.right_content {
-            RightContent::Preview => {
-                self.preview_state
-                    .update(cx, |state, cx| state.set_text(&self.source, cx));
-            }
-            RightContent::Translation => self.refresh_view(cx),
+        if self.translation_on {
+            self.refresh_view(cx);
+        } else {
+            self.preview_state
+                .update(cx, |state, cx| state.set_text(&self.source, cx));
         }
     }
 
-    /// 按当前右栏内容重建译文视图的文本（内容不是译文时什么都不做）。
+    /// 顶栏「翻译」开关：已开启就回原文，未开启就翻译全文并进入译文。
+    pub(crate) fn toggle_translation(&mut self, cx: &mut Context<Self>) {
+        if self.translation_on {
+            self.translation_on = false;
+            self.sync_visible_pane(cx);
+            cx.notify();
+            return;
+        }
+        self.start_translation(None, cx);
+    }
+
+    /// 重建译文视图的文本（译文没开启时什么都不做）。
     pub(crate) fn refresh_view(&mut self, cx: &mut Context<Self>) {
         cx.notify();
-        if self.right_content != RightContent::Translation {
+        if !self.translation_on {
             return;
         }
         // units 落后于原文时渲染会错位，等后台解析结果。
         if !self.units_ready {
             return;
         }
-        let text = render_view(
-            &self.source,
-            &self.units,
-            &self.cache,
-            ViewMode::Both,
-            self.locale,
-        );
+        let mode = match self.translation_mode {
+            TranslationMode::Replace => ViewMode::TranslationOnly,
+            TranslationMode::SideBySide => ViewMode::Both,
+        };
+        let text = render_view(&self.source, &self.units, &self.cache, mode, self.locale);
         self.view_state
             .update(cx, |state, cx| state.set_text(&text, cx));
     }
@@ -126,6 +134,9 @@ impl App {
         };
         if targets.is_empty() {
             self.message = Some(tr(self.locale, Text::NothingToTranslate).to_owned());
+            // 没有待译段落（全部命中缓存）：仍然进入译文视图，否则开关点了没反应。
+            self.translation_on = true;
+            self.sync_visible_pane(cx);
             cx.notify();
             return;
         }
@@ -137,8 +148,9 @@ impl App {
         self.progress = Some((0, targets.len()));
         self.failures.clear();
         self.message = None;
-        // 翻译一开始就把右栏切到译文对照：否则进度条在跑、右栏还停在预览。
-        self.right_content = RightContent::Translation;
+        // 翻译一开始就把右栏切到译文：否则进度在跑、右栏还停在原文预览。
+        self.translation_on = true;
+        self.sync_visible_pane(cx);
         cx.notify();
 
         cx.spawn(async move |this, cx| {

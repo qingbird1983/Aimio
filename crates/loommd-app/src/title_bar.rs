@@ -1,4 +1,4 @@
-//! 顶栏：面包屑、视图切换（滑动滑块）、翻译 / 保存 / 导出 / 更多。
+//! 顶栏：面包屑、布局切换（滑动滑块）、翻译分组、保存 / 导出、窗口控制。
 //!
 //! Quiet 基准：高 48、**无背景、无下边框、零文字按钮**——左侧面包屑（父级 muted、当前 ink，
 //! 中间 `chevron-right`），右侧图标组 + 1px 竖线。
@@ -8,6 +8,9 @@
 //! 随之由系统完成）、**最小化 / 最大化 / 关闭**（自绘按钮 + `Min` / `Max` / `Close` 区域）。
 //! 拖拽区只覆盖空白处：hit test 会遍历所有覆盖该点的 `window_control_area` hitbox 并返回先注册的
 //! 那个，整条顶栏都标 Drag 的话按钮会被父容器盖住而点不动。
+//!
+//! 翻译是独立分组，内容在 [`crate::translate_group`]：最左边是**翻译进度**（平时不占位，点翻译
+//! 才出现），然后是「翻译全文 / 中断」与「译文」主入口，呈现方式收在下拉里。
 //!
 //! 主题与性能 HUD 的开关只在设置页：同一动作只放一处（standards/10 §2）。
 //! 侧栏收起后，顶栏给出唯一的展开入口（收起按钮在侧栏顶部）。
@@ -33,8 +36,8 @@ use crate::sidebar::{hover_fills, ink, ink2, muted};
 
 const TOPBAR_HEIGHT: f32 = 48.;
 const TOPBAR_PAD_LEFT: f32 = 28.;
-const ICON_BUTTON: f32 = 32.;
-const ICON_BUTTON_RADIUS: f32 = 8.;
+pub(crate) const ICON_BUTTON: f32 = 32.;
+pub(crate) const ICON_BUTTON_RADIUS: f32 = 8.;
 const ICON_SIZE: f32 = 18.;
 const CRUMB_ICON: f32 = 12.;
 const CRUMB_TEXT: f32 = 13.;
@@ -42,8 +45,8 @@ const DIVIDER_HEIGHT: f32 = 20.;
 /// 窗口控制按钮：宽 44、占满顶栏高度。
 const WINDOW_BUTTON: f32 = 44.;
 const WINDOW_ICON: f32 = 16.;
-/// 顶栏里的提示文字（解析中 / 翻译进度 / 失败原因等），原状态栏内容。
-const NOTICE_TEXT: f32 = 12.;
+/// 顶栏里的提示文字（解析中 / 失败原因等），原状态栏内容。
+pub(crate) const NOTICE_TEXT: f32 = 12.;
 
 /// 视图切换的胶囊：外框内边距 2、按钮 32×28、滑块与按钮同宽。
 const SEG_PAD: f32 = 2.;
@@ -54,7 +57,7 @@ const SEG_THUMB_RADIUS: f32 = 8.;
 /// 滑块滑动时长。
 const SEG_MOTION: Duration = Duration::from_millis(200);
 
-fn icon(name: IconName, size: f32, color: Hsla) -> Icon {
+pub(crate) fn icon(name: IconName, size: f32, color: Hsla) -> Icon {
     Icon::default()
         .path(name.path())
         .size(px(size))
@@ -139,7 +142,7 @@ impl App {
                     .mx(px(6.))
                     .bg(cx.theme().border),
             )
-            .child(self.render_translate_button(hover, cx))
+            .child(self.render_translate_group(hover, cx))
             .child(icon_button(
                 "save",
                 IconName::Save,
@@ -296,57 +299,23 @@ impl App {
             )
             .into_any_element()
     }
-
-    /// 翻译全文 / 中断：运行中换成停止图标。
-    fn render_translate_button(&self, hover: Hsla, cx: &mut Context<Self>) -> AnyElement {
-        let locale = self.locale;
-        if self.running {
-            return icon_button(
-                "cancel-translate",
-                IconName::Square,
-                cx.theme().semantic_tokens().colors.destructive,
-                hover,
-                false,
-                Hint::new(tr(locale, Text::CancelTranslate)),
-                cx,
-                |this, _, cx| {
-                    this.cancel.cancel();
-                    this.message = Some(tr(this.locale, Text::Cancelling).to_owned());
-                    cx.notify();
-                },
-            );
-        }
-        icon_button(
-            "translate-all",
-            IconName::Sparkles,
-            cx.theme().primary,
-            hover,
-            self.provider.is_none()
-                || !matches!(self.document, Document::Loaded { .. })
-                || !self.units_ready,
-            Hint::new(tr(locale, Text::TranslateAll)),
-            cx,
-            |this, _, cx| this.start_translation(None, cx),
-        )
-        .into_any_element()
-    }
 }
 
 /// 图标按钮的悬停说明：文字 + 可选快捷键（快捷键从真实绑定读，不是写死的）。
-struct Hint {
+pub(crate) struct Hint {
     text: SharedString,
     action: Option<Box<dyn Action>>,
 }
 
 impl Hint {
-    fn new(text: impl Into<SharedString>) -> Self {
+    pub(crate) fn new(text: impl Into<SharedString>) -> Self {
         Self {
             text: text.into(),
             action: None,
         }
     }
 
-    fn with_action(mut self, action: &dyn Action) -> Self {
+    pub(crate) fn with_action(mut self, action: &dyn Action) -> Self {
         self.action = Some(action.boxed_clone());
         self
     }
@@ -356,7 +325,7 @@ impl Hint {
 ///
 /// 悬停超过 gpui 的默认延迟（500ms）后弹气泡说明——图标不带文字，含义只能靠气泡交代。
 #[allow(clippy::too_many_arguments)]
-fn icon_button(
+pub(crate) fn icon_button(
     id: &str,
     name: IconName,
     color: Hsla,
