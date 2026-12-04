@@ -3,6 +3,12 @@
 //! Quiet 基准：高 48、**无背景、无下边框、零文字按钮**——左侧面包屑（父级 muted、当前 ink，
 //! 中间 `chevron-right`），右侧图标组 + 1px 竖线。
 //!
+//! 系统标题栏已隐藏（`boot.rs` 的 `appears_transparent`），所以顶栏同时承担三件原属系统的事：
+//! **拖拽移动窗口**（空白区标记 `WindowControlArea::Drag` → 系统按 `HTCAPTION` 处理，双击最大化
+//! 随之由系统完成）、**最小化 / 最大化 / 关闭**（自绘按钮 + `Min` / `Max` / `Close` 区域）。
+//! 拖拽区只覆盖空白处：hit test 会遍历所有覆盖该点的 `window_control_area` hitbox 并返回先注册的
+//! 那个，整条顶栏都标 Drag 的话按钮会被父容器盖住而点不动。
+//!
 //! 主题与性能 HUD 的开关只在设置页：同一动作只放一处（standards/10 §2）。
 //! 侧栏收起后，顶栏给出唯一的展开入口（收起按钮在侧栏顶部）。
 
@@ -10,10 +16,12 @@ use std::time::Duration;
 
 use gpui_kit::StatefulInteractiveElement as _;
 use gpui_kit::assets::IconName;
+use gpui_kit::base::InteractiveElementExt as _;
 use gpui_kit::component::{ActiveTheme as _, Icon, h_flex};
 use gpui_kit::gpui::{
     Animation, AnimationExt as _, AnyElement, Context, FontWeight, Hsla, InteractiveElement as _,
-    IntoElement, ParentElement as _, SharedString, Styled as _, Window, div, ease_in_out, px,
+    IntoElement, ParentElement as _, SharedString, Styled as _, Window, WindowControlArea, div,
+    ease_in_out, px, white,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use loommd_i18n::{Text, tr};
@@ -25,13 +33,17 @@ use crate::sidebar::{hover_fills, ink, ink2, muted};
 
 const TOPBAR_HEIGHT: f32 = 48.;
 const TOPBAR_PAD_LEFT: f32 = 28.;
-const TOPBAR_PAD_RIGHT: f32 = 4.;
 const ICON_BUTTON: f32 = 32.;
 const ICON_BUTTON_RADIUS: f32 = 8.;
 const ICON_SIZE: f32 = 18.;
 const CRUMB_ICON: f32 = 12.;
 const CRUMB_TEXT: f32 = 13.;
 const DIVIDER_HEIGHT: f32 = 20.;
+/// 窗口控制按钮：宽 44、占满顶栏高度。
+const WINDOW_BUTTON: f32 = 44.;
+const WINDOW_ICON: f32 = 16.;
+/// 顶栏里的提示文字（解析中 / 翻译进度 / 失败原因等），原状态栏内容。
+const NOTICE_TEXT: f32 = 12.;
 
 /// 视图切换的胶囊：外框内边距 2、按钮 32×28、滑块与按钮同宽。
 const SEG_PAD: f32 = 2.;
@@ -59,7 +71,6 @@ impl App {
             .h(px(TOPBAR_HEIGHT))
             .flex_none()
             .pl(px(TOPBAR_PAD_LEFT))
-            .pr(px(TOPBAR_PAD_RIGHT))
             .items_center()
             .gap(px(4.))
             .when(!self.sidebar_visible(window), |this| {
@@ -77,23 +88,47 @@ impl App {
                 ))
             })
             .child(
+                // 面包屑 + 提示：整块是拖拽区——隐藏系统标题栏后窗口移动全靠这里，
+                // 双击最大化由系统按 `HTCAPTION` 处理（macOS 没有这套机制，显式补一次）。
                 h_flex()
+                    .id("topbar-drag")
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
                     .items_center()
-                    .gap(px(6.))
-                    .text_size(px(CRUMB_TEXT))
-                    .when_some(parent, |this, parent| {
-                        this.child(div().text_color(muted(cx)).child(parent))
-                            .child(icon(IconName::ChevronRight, CRUMB_ICON, subtle))
+                    .gap(px(12.))
+                    .window_control_area(WindowControlArea::Drag)
+                    .when(cfg!(target_os = "macos"), |this| {
+                        this.on_double_click(|_, window, _| window.titlebar_double_click())
                     })
                     .child(
-                        div()
-                            .text_color(ink(cx))
-                            .font_weight(FontWeight::MEDIUM)
-                            .truncate()
-                            .child(name),
-                    ),
+                        h_flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .text_size(px(CRUMB_TEXT))
+                            .when_some(parent, |this, parent| {
+                                this.child(div().text_color(muted(cx)).child(parent))
+                                    .child(icon(IconName::ChevronRight, CRUMB_ICON, subtle))
+                            })
+                            .child(
+                                div()
+                                    .text_color(ink(cx))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .truncate()
+                                    .child(name),
+                            ),
+                    )
+                    .when_some(self.topbar_notice(), |this, notice| {
+                        this.child(
+                            div()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(px(NOTICE_TEXT))
+                                .text_color(muted(cx))
+                                .child(notice),
+                        )
+                    }),
             )
-            .child(div().flex_1())
             .child(self.render_pane_switch(cx))
             .child(
                 div()
@@ -123,6 +158,7 @@ impl App {
                 cx,
                 |this, _, cx| this.export(cx),
             ))
+            .child(window_controls(window, cx))
             .into_any_element()
     }
 
@@ -311,5 +347,74 @@ fn icon_button(
                 .on_click(cx.listener(move |this, _, window, cx| on_click(this, window, cx)))
         })
         .child(icon(name, ICON_SIZE, text_color))
+        .into_any_element()
+}
+
+/// 窗口控制按钮组：最小化 / 最大化（已最大化时换成还原）/ 关闭。
+///
+/// 系统标题栏已隐藏，三个按钮自己画；点击与按下态不自己处理——标记 `WindowControlArea` 后
+/// 系统在 `WM_NCHITTEST` 里返回 `HTMINBUTTON` / `HTMAXBUTTON` / `HTCLOSE` 并负责动作，
+/// 这样关闭仍会走 `on_window_should_close`（未保存改动的确认不会被绕过）。
+pub(crate) fn window_controls(window: &Window, cx: &mut Context<App>) -> AnyElement {
+    let (hover, _) = hover_fills(cx);
+    let danger = cx.theme().semantic_tokens().colors.destructive;
+    let max_icon = if window.is_maximized() {
+        IconName::WindowRestore
+    } else {
+        IconName::WindowMaximize
+    };
+    h_flex()
+        .flex_none()
+        .h_full()
+        .ml(px(8.))
+        .child(control_button(
+            "win-minimize",
+            IconName::WindowMinimize,
+            WindowControlArea::Min,
+            hover,
+            cx,
+        ))
+        .child(control_button(
+            "win-maximize",
+            max_icon,
+            WindowControlArea::Max,
+            hover,
+            cx,
+        ))
+        .child(control_button(
+            "win-close",
+            IconName::WindowClose,
+            WindowControlArea::Close,
+            danger,
+            cx,
+        ))
+        .into_any_element()
+}
+
+/// 一个窗口控制按钮：44 宽、占满顶栏高度；关闭按钮悬停用危险色 + 白图标。
+fn control_button(
+    id: &str,
+    name: IconName,
+    area: WindowControlArea,
+    hover_bg: Hsla,
+    cx: &mut Context<App>,
+) -> AnyElement {
+    let close = matches!(area, WindowControlArea::Close);
+    let color = ink2(cx);
+    div()
+        .id(SharedString::from(id.to_owned()))
+        .w(px(WINDOW_BUTTON))
+        .h_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_color(color)
+        .hover(move |this| {
+            this.bg(hover_bg)
+                .text_color(if close { white() } else { color })
+        })
+        .window_control_area(area)
+        // 图标不显式设色：继承父级 `text_color`，悬停换色时跟着变。
+        .child(Icon::default().path(name.path()).size(px(WINDOW_ICON)))
         .into_any_element()
 }

@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use gpui_kit::AppContext as _;
 use gpui_kit::actions;
+use gpui_kit::base::InteractiveElementExt as _;
 use gpui_kit::component::{
     ActiveTheme as _, IconName, Sizable as _, Theme as KitTheme,
     button::{Button, ButtonVariants as _},
@@ -23,9 +24,10 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::gpui::{
-    AnyElement, Context, Entity, FontWeight, IntoElement, ParentElement as _, SharedString,
-    Styled as _, Window, div, px,
+    AnyElement, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, SharedString, Styled as _, Window, WindowControlArea, div, px,
 };
+use gpui_kit::prelude::FluentBuilder as _;
 use loommd_config::{Config, Language, Startup, Theme};
 use loommd_i18n::{Locale, Text, fill, tr};
 use loommd_translate::{OpenAiCompatible, TranslationProvider};
@@ -33,6 +35,7 @@ use loommd_translate::{OpenAiCompatible, TranslationProvider};
 use crate::app::{App, MainView};
 use crate::boot::{ui_locale, ui_theme_mode};
 use crate::sidebar::SIDEBAR_WIDTH;
+use crate::title_bar::window_controls;
 
 actions!([OpenSettings]);
 
@@ -286,15 +289,15 @@ impl App {
         *self.mirror.workspaces.borrow_mut() = self.config.workspaces.clone();
     }
 
-    pub(crate) fn render_settings(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn render_settings(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let locale = self.locale;
         let weak = cx.weak_entity();
         v_flex()
-            .flex_1()
+            .size_full()
             .min_h_0()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
-            .child(self.render_settings_header(locale, cx))
+            .child(self.render_settings_header(locale, window, cx))
             .child(
                 Settings::new("loommd-settings")
                     .sidebar_width(px(SIDEBAR_WIDTH))
@@ -311,10 +314,15 @@ impl App {
             .into_any_element()
     }
 
-    fn render_settings_header(&self, locale: Locale, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_settings_header(
+        &self,
+        locale: Locale,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         h_flex()
             .h(px(48.))
-            .px_3()
+            .pl_3()
             .items_center()
             .gap_2()
             .bg(cx.theme().title_bar)
@@ -337,5 +345,17 @@ impl App {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(tr(locale, Text::Settings)),
             )
+            // 系统标题栏已隐藏：设置页没有文档顶栏，拖拽区与窗口控制按钮要在这里补上。
+            .child(
+                div()
+                    .id("settings-drag")
+                    .flex_1()
+                    .h_full()
+                    .window_control_area(WindowControlArea::Drag)
+                    .when(cfg!(target_os = "macos"), |this| {
+                        this.on_double_click(|_, window, _| window.titlebar_double_click())
+                    }),
+            )
+            .child(window_controls(window, cx))
     }
 }

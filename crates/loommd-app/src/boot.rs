@@ -10,7 +10,7 @@ use std::time::Duration;
 use gpui_kit::AppContext as _;
 use gpui_kit::assets::AllAssets;
 use gpui_kit::component::{Theme as KitTheme, ThemeMode};
-use gpui_kit::gpui::{Bounds, KeyBinding, WindowBounds, WindowOptions, px, size};
+use gpui_kit::gpui::{Bounds, KeyBinding, TitlebarOptions, WindowBounds, WindowOptions, px, size};
 use loommd_config::{Config, Language as UiLanguage, ProviderConfig, Theme};
 use loommd_i18n::Locale;
 use loommd_translate::{EchoProvider, OpenAiCompatible, TranslationProvider};
@@ -73,6 +73,14 @@ pub fn run() {
             let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
+                // 隐藏系统标题栏：客户区铺满标题栏区域，窗口拖拽 / 双击最大化 / 最小化 /
+                // 最大化 / 关闭全部自绘（见 `title_bar.rs`）。这些区域靠 `window_control_area`
+                // 让系统在 `WM_NCHITTEST` 里认领——拖拽区返回 `HTCAPTION`，双击最大化由系统处理。
+                titlebar: Some(TitlebarOptions {
+                    appears_transparent: true,
+                    ..Default::default()
+                }),
+                app_owns_titlebar_drag: true,
                 ..WindowOptions::default()
             };
             let path = args.path.clone();

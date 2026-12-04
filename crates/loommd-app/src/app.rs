@@ -17,7 +17,6 @@ use gpui_kit::component::{
     ActiveTheme as _, h_flex,
     highlighter::Language,
     input::{EditorState, InputState},
-    status_bar::StatusBar,
     text::TextViewState,
     v_flex,
 };
@@ -364,19 +363,13 @@ impl App {
         cx.notify();
     }
 
-    fn status_hint(&self) -> String {
+    /// 顶栏提示：只放需要注意的事（解析中 / 翻译进度 / 失败原因 / 配置问题）。
+    ///
+    /// 底部状态栏已移除：字符数与布局说明这类常驻信息不再显示，未保存状态由窗口标题的 `*`
+    /// 与「保存」按钮的可用性表达。
+    pub(crate) fn topbar_notice(&self) -> Option<String> {
         let locale = self.locale;
-        let mut parts = vec![fill(
-            tr(locale, Text::CharCount),
-            &[("count", &self.source.chars().count().to_string())],
-        )];
-        match &self.document {
-            Document::Loaded { .. } => parts.push(tr(locale, Text::LayoutHint).to_owned()),
-            Document::Failed { .. } | Document::None => {}
-        }
-        if self.dirty {
-            parts.push(tr(locale, Text::Unsaved).to_owned());
-        }
+        let mut parts = Vec::new();
         if !self.units_ready {
             parts.push(tr(locale, Text::Parsing).to_owned());
         }
@@ -419,7 +412,11 @@ impl App {
                 &[("where", &where_to)],
             ));
         }
-        parts.join(" · ")
+        if parts.is_empty() {
+            None
+        } else {
+            Some(parts.join(" · "))
+        }
     }
 }
 
@@ -431,7 +428,6 @@ impl Render for App {
             self.last_title = title;
         }
 
-        let status_bar = StatusBar::new().left(h_flex().gap_2().child(self.status_hint()));
         let main = match self.main_view {
             MainView::Document => h_flex()
                 .size_full()
@@ -443,16 +439,11 @@ impl Render for App {
                         .min_w_0()
                         .h_full()
                         .child(self.render_title_bar(window, cx))
-                        .child(self.render_body(cx))
-                        .child(status_bar),
+                        .child(self.render_body(cx)),
                 )
                 .into_any_element(),
             // 设置页整页替换主区：文档侧栏与顶栏都不画，返回入口在设置页自己的顶栏。
-            MainView::Settings => v_flex()
-                .size_full()
-                .child(self.render_settings(cx))
-                .child(status_bar)
-                .into_any_element(),
+            MainView::Settings => self.render_settings(window, cx),
         };
 
         gpui::div()
