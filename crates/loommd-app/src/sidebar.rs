@@ -22,7 +22,7 @@ use gpui_kit::gpui::{
 };
 use loommd_i18n::{Text, tr};
 
-use crate::app::App;
+use crate::app::{App, MainView};
 use crate::workspace::{self, Entry, Kind};
 
 actions!([AddFolder, ToggleSidebar]);
@@ -205,6 +205,7 @@ impl App {
             return;
         }
         self.save_config(cx);
+        self.sync_workspace_mirror();
         self.workspaces = self
             .config
             .workspaces
@@ -277,6 +278,27 @@ impl App {
                         )
                         .into_any_element()
                     }),
+            )
+            // 设置入口放侧栏底部：同一动作只放一处（顶栏不重复）。
+            .child(
+                div().px(px(14.)).pb(px(10.)).child(
+                    ListItem::new("open-settings")
+                        .h(px(ROW_HEIGHT))
+                        .rounded(px(ROW_RADIUS))
+                        .child(
+                            h_flex()
+                                .h_full()
+                                .items_center()
+                                .gap(px(9.))
+                                .pl(px(6.))
+                                .child(Icon::new(IconName::Settings).size(px(ROW_ICON)))
+                                .child(div().text_size(px(13.)).child(tr(locale, Text::Settings))),
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.main_view = MainView::Settings;
+                            cx.notify();
+                        })),
+                ),
             )
             .into_any_element()
     }

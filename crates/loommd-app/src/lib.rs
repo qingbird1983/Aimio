@@ -8,6 +8,8 @@ mod boot;
 mod document;
 mod panes;
 mod save;
+mod settings_pages;
+mod settings_view;
 mod sidebar;
 mod title_bar;
 mod translate;

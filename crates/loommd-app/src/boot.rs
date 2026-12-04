@@ -17,6 +17,7 @@ use loommd_translate::{EchoProvider, OpenAiCompatible, TranslationProvider};
 
 use crate::app::App;
 use crate::save::Save;
+use crate::settings_view::{OpenSettings, kit_locale};
 use crate::sidebar::{AddFolder, ToggleSidebar};
 
 /// 主窗口初始尺寸。
@@ -50,16 +51,19 @@ fn parse_args() -> Args {
 pub fn run() {
     let args = parse_args();
     let (config, config_file, config_error) = load_config();
-    let provider = build_provider(args.mock_translator, &config.provider);
+    let engine = build_engine(args.mock_translator, &config.provider);
     gpui_kit::application().with_assets(Assets).run(move |cx| {
         gpui_kit::init(cx);
         cx.bind_keys([
             KeyBinding::new("ctrl-s", Save, None),
             KeyBinding::new("ctrl-shift-o", AddFolder, None),
             KeyBinding::new("ctrl-]", ToggleSidebar, None),
+            KeyBinding::new("ctrl-,", OpenSettings, None),
         ]);
         // gpui-kit 默认亮色；按配置切到暗色（全局切换会自动刷新所有窗口）。
         KitTheme::change(ui_theme_mode(config.theme), None, cx);
+        // 设置页组件自带的文案（搜索框、Reset All 等）走 gpui-kit 自己的语言表。
+        gpui_kit::component::set_locale(kit_locale(config.language));
         cx.activate(true);
 
         let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
@@ -68,6 +72,7 @@ pub fn run() {
             ..WindowOptions::default()
         };
         let path = args.path.clone();
+        let engine = engine.clone();
         gpui_kit::open_window(options, cx, |window, cx| {
             cx.new(|cx| {
                 App::new(
@@ -75,7 +80,7 @@ pub fn run() {
                     config.clone(),
                     config_file.clone(),
                     config_error.clone(),
-                    provider.clone(),
+                    engine.clone(),
                     window,
                     cx,
                 )
@@ -123,19 +128,32 @@ fn load_config() -> (Config, Option<PathBuf>, Option<ConfigFailure>) {
     }
 }
 
+/// 启动时构建好的翻译引擎，以及它是否来自 `--mock-translator`。
+#[derive(Clone)]
+pub(crate) struct Engine {
+    pub(crate) provider: Option<Arc<dyn TranslationProvider>>,
+    pub(crate) mock: bool,
+}
+
 /// 构建 provider：`--mock-translator` 用假实现，否则环境变量优先、配置文件回落。
-fn build_provider(mock: bool, provider: &ProviderConfig) -> Option<Arc<dyn TranslationProvider>> {
+fn build_engine(mock: bool, provider: &ProviderConfig) -> Engine {
     if mock {
-        return Some(Arc::new(EchoProvider::with_delay(Duration::from_millis(
-            120,
-        ))));
+        return Engine {
+            provider: Some(Arc::new(EchoProvider::with_delay(Duration::from_millis(
+                120,
+            )))),
+            mock: true,
+        };
     }
-    OpenAiCompatible::from_sources(
-        provider.base_url.as_deref(),
-        provider.api_key.as_deref(),
-        provider.model.as_deref(),
-        provider.disable_reasoning.unwrap_or(false),
-    )
-    .ok()
-    .map(|provider| Arc::new(provider) as Arc<dyn TranslationProvider>)
+    Engine {
+        provider: OpenAiCompatible::from_sources(
+            provider.base_url.as_deref(),
+            provider.api_key.as_deref(),
+            provider.model.as_deref(),
+            provider.disable_reasoning.unwrap_or(false),
+        )
+        .ok()
+        .map(|provider| Arc::new(provider) as Arc<dyn TranslationProvider>),
+        mock: false,
+    }
 }

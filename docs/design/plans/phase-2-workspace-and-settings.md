@@ -1,6 +1,6 @@
 # Phase 2：文档工作区（文件夹侧栏 + 多文档）与设置页
 
-- 状态：Q-012 已落地（2026-12-04）；Q-015 未开始
+- 状态：Q-012 与 Q-015 均已落地（2026-12-04）
 - 日期：2026-12-04
 - 关联：[phase-1-loommd-mvp.md](phase-1-loommd-mvp.md)、[standards/10](../standards/10-ui-delivery.md)、[roadmap](../roadmap/00-roadmap.md)
 - 何时读：实现 Q-012 / Q-015 前；改动工作区模型、侧栏几何或设置页分区时
@@ -64,8 +64,9 @@ Phase 1 方案 §2「做」里本就列着「目录文件树侧栏」，Q-005 �
 | `loommd-app/src/title_bar.rs` | 顶栏：应用名与文档名、视图切换、翻译 / 保存 / 导出、主题与 HUD、侧栏展开入口 | ✅ Q-012（161 行） |
 | `loommd-app/src/panes.rs` | 文档视图：左编辑器 + 右栏（预览 / 译文视图）、空态与错误态 | ✅ Q-012（122 行） |
 | `loommd-app/src/app.rs` | 状态 + 主区组装（保持薄） | ✅ Q-012（428 行） |
-| `loommd-app/src/settings_view.rs` | 设置页六分区 | ⬜ Q-015 |
-| `loommd-i18n/src/lib.rs` | 文案表（枚举 + zh-CN / en-US）；超过 600 行再按语言拆文件 | ✅ Q-012 补 5 条 |
+| `loommd-app/src/settings_view.rs` | 设置页入口：字段镜像 `SettingsMirror`、写回方法、provider 重建、返回顶栏 | ✅ Q-015（344 行） |
+| `loommd-app/src/settings_pages.rs` | 六个分区的页面内容（通用 / 外观 / 翻译 / 文档库 / 快捷键 / 关于） | ✅ Q-015（394 行） |
+| `loommd-i18n/src/lib.rs` | 文案表（枚举 + zh-CN / en-US）；超过 600 行再按语言拆文件 | ✅ Q-012 补 5 条、Q-015 补 39 条 |
 | `loommd-config/src/lib.rs` | 新增 `workspaces` / `recent` / `startup` 字段（见 §5） | ✅ Q-012 |
 
 依赖边界不变：gpui-kit 只出现在 `loommd-app`；扫描与配置读写不引入网络。
@@ -155,9 +156,10 @@ pub startup: Startup,                              // LastDocument | LastWorkspa
 | 风险 | 对策 |
 |---|---|
 | `EditorState` 整体替换内容后撤销栈残留旧文档 | 已按源码核实：`set_value` 清空撤销栈且不发 Change 事件——换文档时直接 `set_value` 即可（Q-012 实测 `Ctrl+Z` 不回上一篇） |
-| API key 明文显示 | 实现前确认 `InputState` 是否有遮罩；无则用「显示 / 隐藏」切换并记录（Q-015） |
+| API key 明文显示 | **原生支持**：`InputState::new(window, cx).masked(true)` + `Input::mask_toggle()`（右侧「显示 / 隐藏」按钮）；`value()` 仍返回真实文本，遮罩只影响渲染 |
 | 大目录扫描阻塞 UI | 扫描与解析都放 `background_executor`，用递增序号丢弃过期结果（沿用 Q-010 模式）。Q-012 实测：5 万文件目录启动 395ms 内 UI 可交互，展开 500 个子目录 FRAME 1.7ms / P95 1.9ms |
 | **切换文档时上一篇已译段落丢失** | **实测暴露并已修**：收尾的 `finish_translation` 认 session，切换后直接返回不落盘，而 `switch_to` 已把缓存换成新文档的 → 改为 `switch_to` 在换缓存前先 `save_cache()`，`save_cache` 返回失败原因由调用方落状态栏 |
-| `Settings` 的 `set_value` 只有 `&mut App` | 用 `WeakEntity<App>::update` 写回并 `notify`；每个字段只写自己那一份配置（Q-015） |
-| 设置页改动 provider 后翻译入口仍指向旧 provider | 写回配置后重建 provider，失败时保留旧 provider 并在状态栏给原因（Q-015） |
-| 侧栏树与设置页导航宽度不一致 | 共用同一个侧栏宽度（当前固定 280），切换时沿用 |
+| **`Settings` 字段的 `value` 闭包在渲染期间被调用，不能读 `App` 实体** | **实测确认**（与 P-010 坑 2 同源）：字段值另存一份镜像 `SettingsMirror`（`Rc<Cell>` / `Rc<RefCell>`），渲染期间读镜像；写回时才经 `WeakEntity<App>::update` 落配置并重建 provider |
+| 设置页改动 provider 后翻译入口仍指向旧 provider | 写回配置后立即 `OpenAiCompatible::from_sources` 重建；失败时保留旧 provider 并在状态栏给原因；`--mock-translator` 下不重建并明示 |
+| 侧栏树与设置页导航宽度不一致 | `Settings::sidebar_width(SIDEBAR_WIDTH)` 沿用文档侧栏的 280 |
+| 设置内容列宽 640（快捷键 760）、居中 | **未做**：`Settings` 组件自带的列表布局不可插入最大宽度约束，本轮用组件默认布局 |

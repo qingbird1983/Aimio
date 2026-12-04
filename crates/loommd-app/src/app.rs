@@ -16,7 +16,7 @@ use gpui_fps::fps_monitor;
 use gpui_kit::component::{
     ActiveTheme as _, Theme as KitTheme, h_flex,
     highlighter::Language,
-    input::EditorState,
+    input::{EditorState, InputState},
     status_bar::StatusBar,
     text::TextViewState,
     tree::{TreeEvent, TreeState},
@@ -34,9 +34,10 @@ use loommd_translate::{
     CancelToken, TranslationCache, TranslationProvider, TranslationUnit, ViewMode,
 };
 
-use crate::boot::{ConfigFailure, ui_locale, ui_theme_mode};
+use crate::boot::{ConfigFailure, Engine, ui_locale, ui_theme_mode};
 use crate::document::{Document, load, window_title};
 use crate::save::{Save, confirm_close};
+use crate::settings_view::{OpenSettings, SettingsMirror};
 use crate::sidebar::{AddFolder, ToggleSidebar};
 use crate::workspace::{self, Entry};
 
@@ -55,6 +56,13 @@ pub(crate) enum RightPane {
     Preview,
     /// 译文视图（逐段对照 / 仅译文 / 仅原文）。
     View(ViewMode),
+}
+
+/// 主区显示什么：文档视图，或整页替换的设置页。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MainView {
+    Document,
+    Settings,
 }
 
 pub(crate) struct App {
@@ -110,6 +118,14 @@ pub(crate) struct App {
     pub(crate) scan_generation: u64,
     /// 每次切换文档自增；上一篇的翻译任务据此作废（Q-012）。
     pub(crate) session_generation: u64,
+    /// 主区当前显示文档还是设置页（Q-015）。
+    pub(crate) main_view: MainView,
+    /// 设置页字段的镜像值（渲染期间读它，不读 `App`）。
+    pub(crate) mirror: SettingsMirror,
+    /// API key 输入框（遮罩显示）。
+    pub(crate) api_key_input: Entity<InputState>,
+    /// 是否以 `--mock-translator` 启动（此时设置页不重建 provider）。
+    pub(crate) mock: bool,
 }
 
 impl App {
@@ -118,7 +134,7 @@ impl App {
         mut config: Config,
         config_file: Option<PathBuf>,
         config_error: Option<ConfigFailure>,
-        provider: Option<Arc<dyn TranslationProvider>>,
+        engine: Engine,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -254,6 +270,10 @@ impl App {
             focus_handle.focus(window, cx);
         });
 
+        let mirror = SettingsMirror::new(&config, false);
+        let api_key_input = Self::new_api_key_input(config.provider.api_key.clone(), window, cx);
+        let Engine { provider, mock } = engine;
+
         let mut app = Self {
             editor_state,
             preview_state,
@@ -290,6 +310,10 @@ impl App {
             sidebar_open: true,
             scan_generation: 0,
             session_generation: 0,
+            main_view: MainView::Document,
+            mirror,
+            api_key_input,
+            mock,
         };
         // 整篇解析与目录扫描都放后台（Q-010 口径）：启动不阻塞 UI 线程。
         app.reparse_units(cx);
@@ -307,8 +331,11 @@ impl App {
         }
     }
 
-    /// 窗口标题：文档名 + 应用名；有未保存改动时加 `*` 前缀。
+    /// 窗口标题：文档名 + 应用名；有未保存改动时加 `*` 前缀；设置页只显示「设置」。
     fn window_title(&self) -> String {
+        if self.main_view == MainView::Settings {
+            return format!("{} — LoomMD", tr(self.locale, Text::Settings));
+        }
         let title = window_title(&self.document, self.locale);
         if self.dirty {
             format!("*{title}")
@@ -319,17 +346,19 @@ impl App {
 
     /// 明暗主题一键切换：立即生效并写回配置文件。
     pub(crate) fn toggle_theme(&mut self, cx: &mut Context<Self>) {
-        self.config.theme = match self.config.theme {
+        let next = match self.config.theme {
             Theme::Light => Theme::Dark,
             Theme::Dark => Theme::Light,
         };
-        KitTheme::change(ui_theme_mode(self.config.theme), None, cx);
-        if self.config_file.is_some() {
-            self.save_config(cx);
-        } else {
+        if self.config_file.is_none() {
+            self.config.theme = next;
+            self.mirror.theme.set(next);
+            KitTheme::change(ui_theme_mode(next), None, cx);
             self.message = Some(tr(self.locale, Text::ThemeNotSaved).to_owned());
+            cx.notify();
+            return;
         }
-        cx.notify();
+        self.set_theme(next, cx);
     }
 
     /// 写回配置文件；写入失败时在状态栏给原因（不中断当前操作）。
@@ -413,6 +442,31 @@ impl Render for App {
             self.last_title = title;
         }
 
+        let status_bar = StatusBar::new().left(h_flex().gap_2().child(self.status_hint()));
+        let main = match self.main_view {
+            MainView::Document => h_flex()
+                .size_full()
+                .when(self.sidebar_visible(window), |this| {
+                    this.child(self.render_sidebar(cx))
+                })
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .h_full()
+                        .child(self.render_title_bar(cx))
+                        .child(self.render_body(cx))
+                        .child(status_bar),
+                )
+                .into_any_element(),
+            // 设置页整页替换主区：文档侧栏与顶栏都不画，返回入口在设置页自己的顶栏。
+            MainView::Settings => v_flex()
+                .size_full()
+                .child(self.render_settings(cx))
+                .child(status_bar)
+                .into_any_element(),
+        };
+
         gpui::div()
             .relative()
             .size_full()
@@ -428,24 +482,11 @@ impl Render for App {
                 this.sidebar_open = !this.sidebar_open;
                 cx.notify();
             }))
-            .child(
-                h_flex()
-                    .size_full()
-                    .when(self.sidebar_visible(window), |this| {
-                        this.child(self.render_sidebar(cx))
-                    })
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .h_full()
-                            .child(self.render_title_bar(cx))
-                            .child(self.render_body(cx))
-                            .child(
-                                StatusBar::new().left(h_flex().gap_2().child(self.status_hint())),
-                            ),
-                    ),
-            )
+            .on_action(cx.listener(|this, _: &OpenSettings, _, cx| {
+                this.main_view = MainView::Settings;
+                cx.notify();
+            }))
+            .child(main)
             // HUD 锚在右下：默认的右上会盖住顶栏的开关按钮。
             .when(self.show_fps, |this| {
                 this.child(

@@ -46,6 +46,7 @@ texts! {
     AddFolder,
     AddFolderPrompt,
     Settings,
+    ToggleSidebar,
     SidebarEmptyTitle,
     SidebarEmptyHint,
 
@@ -110,6 +111,48 @@ texts! {
     ErrStatus429,
     ErrStatus5xx,
     ErrStatusOther,
+
+    // 设置页（Q-015）
+    SettingsBack,
+    SettingsGeneral,
+    SettingsAppearance,
+    SettingsTranslation,
+    SettingsLibrary,
+    SettingsShortcuts,
+    SettingsAbout,
+    SettingsLanguage,
+    SettingsLanguageDesc,
+    LanguageZhCn,
+    LanguageEnUs,
+    SettingsStartup,
+    SettingsStartupDesc,
+    StartupLastDocument,
+    StartupLastWorkspace,
+    StartupEmpty,
+    SettingsFpsHud,
+    SettingsFpsHudDesc,
+    SettingsTheme,
+    SettingsThemeDesc,
+    ThemeOptionLight,
+    ThemeOptionDark,
+    SettingsBaseUrl,
+    SettingsBaseUrlDesc,
+    SettingsModel,
+    SettingsApiKey,
+    SettingsApiKeyDesc,
+    SettingsDisableReasoning,
+    SettingsDisableReasoningDesc,
+    SettingsProviderSaved,
+    SettingsProviderInvalid,
+    SettingsProviderMock,
+    SettingsLibraryDesc,
+    SettingsLibraryEmpty,
+    SettingsRemoveFolder,
+    SettingsShortcutsDesc,
+    SettingsAboutVersion,
+    SettingsAboutLicense,
+    SettingsAboutLicenseValue,
+    SettingsAboutDescription,
 }
 
 /// 取文案。
@@ -163,6 +206,7 @@ fn zh(text: Text) -> &'static str {
         Text::AddFolder => "添加文件夹",
         Text::AddFolderPrompt => "选择要添加的文件夹",
         Text::Settings => "设置",
+        Text::ToggleSidebar => "收起 / 展开侧栏",
         Text::SidebarEmptyTitle => "还没有文件夹",
         Text::SidebarEmptyHint => "点上方按钮添加一个，或按 Ctrl+Shift+O。",
 
@@ -222,6 +266,51 @@ fn zh(text: Text) -> &'static str {
         Text::ErrStatus429 => "请求太频繁被限流，稍后重试（HTTP {code}）",
         Text::ErrStatus5xx => "服务暂时不可用，稍后重试（HTTP {code}）",
         Text::ErrStatusOther => "请求失败（HTTP {code}）",
+
+        Text::SettingsBack => "返回",
+        Text::SettingsGeneral => "通用",
+        Text::SettingsAppearance => "外观",
+        Text::SettingsTranslation => "翻译",
+        Text::SettingsLibrary => "文档库",
+        Text::SettingsShortcuts => "快捷键",
+        Text::SettingsAbout => "关于",
+        Text::SettingsLanguage => "界面语言",
+        Text::SettingsLanguageDesc => "只影响界面文案，不影响文档内容与译文。",
+        Text::LanguageZhCn => "简体中文",
+        Text::LanguageEnUs => "英语",
+        Text::SettingsStartup => "启动时打开",
+        Text::SettingsStartupDesc => "不带参数启动时打开什么。",
+        Text::StartupLastDocument => "上次的文档",
+        Text::StartupLastWorkspace => "上次的文件夹（不打开文档）",
+        Text::StartupEmpty => "空窗口",
+        Text::SettingsFpsHud => "性能 HUD",
+        Text::SettingsFpsHudDesc => "右下角显示帧耗时与掉帧统计。",
+        Text::SettingsTheme => "主题",
+        Text::SettingsThemeDesc => "立即生效并写回配置文件。",
+        Text::ThemeOptionLight => "亮色",
+        Text::ThemeOptionDark => "暗色",
+        Text::SettingsBaseUrl => "接口地址",
+        Text::SettingsBaseUrlDesc => {
+            "OpenAI 兼容接口的根地址；DeepSeek 用 https://api.deepseek.com（不加 /v1）。"
+        }
+        Text::SettingsModel => "模型",
+        Text::SettingsApiKey => "API key",
+        Text::SettingsApiKeyDesc => "只保存在本机配置目录；点右侧按钮显示或隐藏。",
+        Text::SettingsDisableReasoning => "关闭思考模式",
+        Text::SettingsDisableReasoningDesc => {
+            "DeepSeek 等模型默认开启推理，翻译用不上；其他服务不认识该参数时保持关闭。"
+        }
+        Text::SettingsProviderSaved => "翻译引擎配置已更新",
+        Text::SettingsProviderInvalid => "翻译引擎配置无效，仍在用之前的设置：{error}",
+        Text::SettingsProviderMock => "演示引擎（--mock-translator）下不重建翻译引擎",
+        Text::SettingsLibraryDesc => "侧栏列出的文件夹；移除后侧栏同步。",
+        Text::SettingsLibraryEmpty => "还没有添加文件夹。",
+        Text::SettingsRemoveFolder => "移除",
+        Text::SettingsShortcutsDesc => "键位取自当前实际绑定。",
+        Text::SettingsAboutVersion => "版本",
+        Text::SettingsAboutLicense => "许可证",
+        Text::SettingsAboutLicenseValue => "保留所有权利（见仓库 LICENSE）",
+        Text::SettingsAboutDescription => "把外文 Markdown 文档翻译成中文来读的桌面阅读编辑器。",
     }
 }
 
@@ -243,6 +332,7 @@ fn en(text: Text) -> &'static str {
         Text::AddFolder => "Add folder",
         Text::AddFolderPrompt => "Select a folder to add",
         Text::Settings => "Settings",
+        Text::ToggleSidebar => "Collapse / expand sidebar",
         Text::SidebarEmptyTitle => "No folders yet",
         Text::SidebarEmptyHint => "Add one with the button above, or press Ctrl+Shift+O.",
 
@@ -306,5 +396,60 @@ fn en(text: Text) -> &'static str {
         Text::ErrStatus429 => "Rate limited, retry later (HTTP {code})",
         Text::ErrStatus5xx => "Service temporarily unavailable, retry later (HTTP {code})",
         Text::ErrStatusOther => "Request failed (HTTP {code})",
+
+        Text::SettingsBack => "Back",
+        Text::SettingsGeneral => "General",
+        Text::SettingsAppearance => "Appearance",
+        Text::SettingsTranslation => "Translation",
+        Text::SettingsLibrary => "Library",
+        Text::SettingsShortcuts => "Shortcuts",
+        Text::SettingsAbout => "About",
+        Text::SettingsLanguage => "Interface language",
+        Text::SettingsLanguageDesc => {
+            "Affects interface text only, not document content or translations."
+        }
+        Text::LanguageZhCn => "Simplified Chinese",
+        Text::LanguageEnUs => "English",
+        Text::SettingsStartup => "Open on startup",
+        Text::SettingsStartupDesc => "What to open when launched without arguments.",
+        Text::StartupLastDocument => "Last document",
+        Text::StartupLastWorkspace => "Last folders (no document)",
+        Text::StartupEmpty => "Empty window",
+        Text::SettingsFpsHud => "Performance HUD",
+        Text::SettingsFpsHudDesc => "Shows frame time and dropped frames at the bottom right.",
+        Text::SettingsTheme => "Theme",
+        Text::SettingsThemeDesc => "Applies immediately and is saved to the config file.",
+        Text::ThemeOptionLight => "Light",
+        Text::ThemeOptionDark => "Dark",
+        Text::SettingsBaseUrl => "Endpoint",
+        Text::SettingsBaseUrlDesc => {
+            "Root URL of an OpenAI-compatible API; DeepSeek uses https://api.deepseek.com (no /v1)."
+        }
+        Text::SettingsModel => "Model",
+        Text::SettingsApiKey => "API key",
+        Text::SettingsApiKeyDesc => {
+            "Stored only in the local config directory; use the button to show or hide it."
+        }
+        Text::SettingsDisableReasoning => "Disable reasoning",
+        Text::SettingsDisableReasoningDesc => {
+            "Models like DeepSeek reason by default, which translation does not need; leave off for services that reject the parameter."
+        }
+        Text::SettingsProviderSaved => "Translation engine updated",
+        Text::SettingsProviderInvalid => {
+            "Translation engine settings are invalid, still using the previous ones: {error}"
+        }
+        Text::SettingsProviderMock => "The demo engine (--mock-translator) is not rebuilt",
+        Text::SettingsLibraryDesc => {
+            "Folders listed in the sidebar; removing one syncs the sidebar."
+        }
+        Text::SettingsLibraryEmpty => "No folders added yet.",
+        Text::SettingsRemoveFolder => "Remove",
+        Text::SettingsShortcutsDesc => "Keys come from the bindings actually in effect.",
+        Text::SettingsAboutVersion => "Version",
+        Text::SettingsAboutLicense => "License",
+        Text::SettingsAboutLicenseValue => "All rights reserved (see LICENSE in the repo)",
+        Text::SettingsAboutDescription => {
+            "A desktop reader that translates foreign Markdown documents into Chinese."
+        }
     }
 }
