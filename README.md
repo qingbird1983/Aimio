@@ -2,15 +2,15 @@
 
 **把外文 Markdown 文档翻译成中文来读的桌面阅读编辑器——逐段对照，译文不覆盖原文。**
 
-> **当前状态：方案设计阶段，尚无可运行产物。** 首批任务与里程碑见
-> [docs/design/roadmap/00-roadmap.md](docs/design/roadmap/00-roadmap.md) §1。
+> **当前状态：可运行的 MVP（Windows 优先）。** 打开 / 编辑 / 预览、翻译与逐段对照、导出译文、保存均已可用；
+> 已知不足与后续计划见 [docs/design/roadmap/00-roadmap.md](docs/design/roadmap/00-roadmap.md)。
 
 更新日志：[CHANGELOG.md](CHANGELOG.md) · 许可证：[LICENSE](LICENSE)
 
 ## 亮点
 
-- **逐段对照阅读**：每段原文下紧跟译文，视图可在「对照 / 仅译文 / 仅原文」之间切换——既能沉浸读中文，也能随时核对原文。
-- **译文不伤原文**：译文按块内容哈希缓存，同一段不重复翻译（省 token）；可导出独立的中文 MD；原文始终是唯一真源，译文永不写回。
+- **逐段对照阅读**：每段原文下紧跟译文，右栏可在「预览 / 逐段对照 / 仅译文 / 仅原文」之间切换——既能沉浸读中文，也能随时核对原文。
+- **译文不伤原文**：译文按块内容哈希缓存，同一段不重复翻译（省 token）；可导出独立的中文 MD；翻译与导出绝不改动原文，只有你按「保存」才会写回打开的那个文件。
 - **轻量原生**：Rust + GPUI（gpui-kit 组件库），GPU 加速原生绘制，无 Electron、无 WebView；中文排版、输入法、无障碍开箱可用。
 
 ## 安装
@@ -18,23 +18,47 @@
 <!-- 三步以内跑起来：获取 → 安装 → 最小验证。受阻情况链进文档，不在这里展开 -->
 
 1. 克隆本仓库（需要 Rust stable；`rust-toolchain.toml` 会自动选用工具链）
-2. `cargo build --release`
-3. `cargo run --release` —— 正常退出即安装成功（图形窗口随 Q-005 落地；打开文档从 Q-005 起支持）
+2. `cargo build --release` —— 内存吃紧的机器改用 `RUSTC_WRAPPER= cargo build --release -j 2`
+3. `cargo xtask samples` 生成样例文档，再 `cargo run --release -- tmp/samples/sample.md` —— 窗口打开并渲染出文档即安装成功
 
 ## 使用
 
 <!-- 最短上手路径：一个最小可用示例或入口命令；完整用法链进文档 -->
 
-> 项目处于骨架阶段（Q-001 完成）：图形界面尚未落地，以下为目标用法，随 Q-005 起逐项可用。
-
 ```bash
-cargo run --release -- <文档.md>     # 打开一个 Markdown 文档
-cargo run --release -- <目录>        # 打开目录（文件树）
+cargo run --release -- <文档.md>                    # 打开一个 Markdown 文档
+cargo run --release -- <文档.md> --mock-translator  # 没有 API key 时用内置演示引擎走通翻译流程
 ```
 
-打开文档后：左侧编辑源码、右侧实时预览；点「翻译全文」后每段原文下出现译文；
-视图可切换「对照 / 仅译文 / 仅原文」；译文可导出为 `<文档>.zh.md`。
-翻译引擎在设置页配置（OpenAI 兼容接口，可填 DeepSeek / 通义 / Kimi / 本地 Ollama 的地址与密钥）。
+打开文档后：
+
+- 左栏编辑源码、右栏实时预览；顶栏「翻译全文」逐段翻译并在状态栏显示进度，可随时「中断翻译」，已译段落保留。
+- 右栏可在「预览 / 逐段对照 / 仅译文 / 仅原文」间切换；逐段对照里每段原文下紧跟译文，未译段落可点「翻译此段」。
+- 「导出译文」写出 `<文档>.zh.md`（按「仅译文」视图导出，未译段落保留原文），译文缓存存在同目录的 `<文档>.zh.cache.json`；翻译与导出都不会改动原文。
+- 改了文档按 `Ctrl+S` 或点「保存」写回原文件；有未保存改动时关窗口会先问一句。
+- 顶栏可一键切换明暗主题与性能 HUD。
+
+翻译引擎走 OpenAI 兼容接口（DeepSeek / 通义 / Kimi / 本地 Ollama 等），在配置文件里填
+`base_url` / `model` / `api_key`（Windows 为 `%APPDATA%\LoomMD\config.json`，
+其他平台在 `$XDG_CONFIG_HOME/loommd/` 或 `~/.config/loommd/` 下）：
+
+```json
+{
+  "version": 1,
+  "theme": "light",
+  "language": "zh-CN",
+  "provider": {
+    "base_url": "https://api.deepseek.com",
+    "model": "deepseek-flash",
+    "api_key": "<你的 API key>"
+  }
+}
+```
+
+也可以改用环境变量 `LOOMMD_BASE_URL` / `LOOMMD_MODEL` / `LOOMMD_API_KEY`（优先于配置文件）；
+未配置时翻译入口是灰的、状态栏会提示怎么配。DeepSeek 的 `base_url` 不要加 `/v1`；模型默认开启思考模式，
+翻译用不上，可在 `provider` 里加 `"disable_reasoning": true` 关掉。界面语言由 `language`
+（`zh-CN` / `en-US`）决定。
 
 ## 更多文档
 
