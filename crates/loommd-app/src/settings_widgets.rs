@@ -1,17 +1,16 @@
-//! 自绘设置页的控件：卡片、设置行、说明气泡、segmented 滑动滑块、可搜索下拉。
+//! 设置页控件：卡片、设置行、说明气泡、segmented 滑动滑块、下拉面板。
 //!
-//! 纯控件不读 `App` 实体，值全部由调用方传入——渲染期间读实体会触发 gpui 双重租借
-//! panic（P-010 坑 2）。下拉需要 `App` 状态，经 `WeakEntity<App>` 写回。
+//! 几何与色阶一律复用**主页真源**，本文件不定义第二套规格：色阶取
+//! `sidebar::{ink, ink2, muted, hover_fills}`，segmented 几何取 `title_bar::SEG_*`，
+//! 下拉条目取 `translate_group::menu_item`（左文字或图标 + 文字、右 ✓ 勾位）。
 
 use std::rc::Rc;
-use std::time::Duration;
 
 use gpui_kit::StatefulInteractiveElement as _;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::input::Input;
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::gpui::{
-    Anchor, Animation, AnimationExt as _, AnyElement, App, App as GpuiApp, Context, Div, ElementId,
+    Anchor, Animation, AnimationExt as _, AnyElement, App as GpuiApp, Context, Div, ElementId,
     FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
     Styled as _, WeakEntity, Window, div, ease_in_out, px,
 };
@@ -19,7 +18,18 @@ use gpui_kit::prelude::FluentBuilder as _;
 
 use crate::app::App as MainApp;
 use crate::settings_view::{ChoiceKey, language_of, startup_of, theme_of};
-use crate::title_bar::icon;
+use crate::sidebar::hover_fills;
+use crate::title_bar::{
+    SEG_BUTTON_HEIGHT, SEG_MOTION, SEG_PAD, SEG_RADIUS, SEG_THUMB_RADIUS, icon,
+};
+use crate::translate_group::{MENU_TEXT, MENU_WIDTH, menu_item};
+
+pub(crate) use crate::sidebar::{ink, ink2, muted};
+
+/// 说明按钮的浅色：主页 `ink` 的派生，不另立色阶。
+pub(crate) fn subtle(cx: &GpuiApp) -> Hsla {
+    ink(cx).alpha(0.45)
+}
 
 /// 内容列宽（640 × 1.5），居中。
 pub(crate) const CONTENT_WIDTH: f32 = 960.;
@@ -36,31 +46,23 @@ const ROW_DESC: f32 = 13.;
 /// 超过这个字符数的说明带气泡（gpui 无法在 render 期测量文本宽度，按文案长度判定）。
 const HELP_THRESHOLD: usize = 32;
 const HELP_MAX_W: f32 = 320.;
-const SEG_PAD: f32 = 2.;
-const SEG_BTN_W: f32 = 88.;
-const SEG_BTN_H: f32 = 30.;
-const SEG_RADIUS: f32 = 9.;
-const SEG_MOTION: Duration = Duration::from_millis(180);
+/// 下拉触发器：§7 规格——高 32、圆角 10、最大宽 220。
+const TRIGGER_H: f32 = 32.;
+const TRIGGER_RADIUS: f32 = 10.;
+const TRIGGER_MAX_W: f32 = 220.;
+
+/// 下拉当前值：英文枚举（只用于比较）与界面文案（只用于显示）。
+#[derive(Clone)]
+pub(crate) struct DropdownCurrent {
+    pub(crate) value: SharedString,
+    pub(crate) label: SharedString,
+}
 
 /// segmented 的选中回调：需要 `Window` 与 `App` 才能经 `WeakEntity<App>` 写回配置。
-pub(crate) type PickHandler<T> = Rc<dyn Fn(T, &mut Window, &mut App) + 'static>;
-
-/// 四级文字明暗（语义 token 只有三级，subtle 由 foreground 降透明度得到）。
-pub(crate) fn ink(cx: &App) -> Hsla {
-    cx.theme().foreground
-}
-pub(crate) fn ink2(cx: &App) -> Hsla {
-    cx.theme().muted_foreground
-}
-pub(crate) fn muted(cx: &App) -> Hsla {
-    cx.theme().muted_foreground.alpha(0.75)
-}
-pub(crate) fn subtle(cx: &App) -> Hsla {
-    cx.theme().foreground.alpha(0.45)
-}
+pub(crate) type PickHandler<T> = Rc<dyn Fn(T, &mut Window, &mut GpuiApp) + 'static>;
 
 /// 分组标题：13 SEMIBOLD ink-2。
-pub(crate) fn group_title(text: impl Into<SharedString>, cx: &App) -> impl IntoElement {
+pub(crate) fn group_title(text: impl Into<SharedString>, cx: &GpuiApp) -> impl IntoElement {
     div()
         .text_size(px(GROUP_TITLE))
         .font_weight(FontWeight::SEMIBOLD)
@@ -69,7 +71,7 @@ pub(crate) fn group_title(text: impl Into<SharedString>, cx: &App) -> impl IntoE
 }
 
 /// 卡片容器：圆角 16 + 1px 边框，行之间由调用方插 1px 发丝线。
-pub(crate) fn card(cx: &App) -> Div {
+pub(crate) fn card(cx: &GpuiApp) -> Div {
     div()
         .w_full()
         .rounded(px(CARD_RADIUS))
@@ -84,7 +86,7 @@ pub(crate) fn setting_row(
     title: impl Into<SharedString>,
     description: impl Into<SharedString>,
     control: AnyElement,
-    cx: &App,
+    cx: &GpuiApp,
 ) -> impl IntoElement {
     let id: ElementId = id.into();
     let title: SharedString = title.into();
@@ -142,7 +144,7 @@ fn help_button(id: String, text: SharedString) -> AnyElement {
     gpui_kit::base::Popover::new(id)
         .anchor(Anchor::TopLeft)
         .trigger_with(move |_open, _window, cx| {
-            let hover_bg = cx.theme().muted.alpha(0.5);
+            let (hover_bg, _) = hover_fills(cx);
             let hover_ink = ink2(cx);
             let idle = subtle(cx);
             div()
@@ -175,26 +177,33 @@ fn help_button(id: String, text: SharedString) -> AnyElement {
         .into_any_element()
 }
 
-/// 自绘 segmented：容器 + 绝对定位 thumb + 每帧插值滑动。
-/// `from` 是上一位置，`selected` 决定目标位置——两者不同才播动画。
+/// segmented：几何 / 颜色 / 动效全部取主页 `title_bar::SEG_*`，仅按钮宽度按文案自适应
+/// （主页 segmented 是纯图标 32 宽，设置页是文字标签，放不下 32）。
 pub(crate) fn segmented<T: Clone + PartialEq + 'static>(
     id: &'static str,
     options: &[(T, SharedString)],
     selected: T,
     from: usize,
     on_pick: PickHandler<T>,
-    cx: &App,
+    cx: &GpuiApp,
 ) -> AnyElement {
     let to = options
         .iter()
         .position(|(value, _)| value == &selected)
         .unwrap_or(0);
-    let pick = on_pick;
+    let btn_w = options
+        .iter()
+        .map(|(_, label)| label.chars().count())
+        .max()
+        .unwrap_or(2) as f32
+        * 13.
+        + 20.;
+    let (hover, _) = hover_fills(cx);
     let thumb_bg = cx.theme().background;
     let track_bg = cx.theme().muted.alpha(0.5);
     let selected_color = ink(cx);
     let normal_color = muted(cx);
-    let hover_color = ink2(cx);
+    let hover_text = ink2(cx);
     div()
         .relative()
         .flex()
@@ -208,8 +217,8 @@ pub(crate) fn segmented<T: Clone + PartialEq + 'static>(
                 .top(px(SEG_PAD))
                 .bottom(px(SEG_PAD))
                 .left(px(SEG_PAD))
-                .w(px(SEG_BTN_W))
-                .rounded(px(SEG_RADIUS - SEG_PAD))
+                .w(px(btn_w))
+                .rounded(px(SEG_THUMB_RADIUS))
                 .bg(thumb_bg)
                 .shadow_sm()
                 .with_animation(
@@ -217,23 +226,24 @@ pub(crate) fn segmented<T: Clone + PartialEq + 'static>(
                     Animation::new(SEG_MOTION).with_easing(ease_in_out),
                     move |thumb, delta| {
                         let index = from as f32 + (to as f32 - from as f32) * delta;
-                        thumb.left(px(SEG_PAD + index * SEG_BTN_W))
+                        thumb.left(px(SEG_PAD + index * btn_w))
                     },
                 ),
         )
         .children(options.iter().enumerate().map(|(index, (value, label))| {
             let is_selected = value == &selected;
-            let pick = pick.clone();
+            let pick = on_pick.clone();
             let value = value.clone();
             div()
                 .id(SharedString::from(format!("seg-{id}-{index}")))
                 .relative()
-                .w(px(SEG_BTN_W))
-                .h(px(SEG_BTN_H))
+                .w(px(btn_w))
+                .h(px(SEG_BUTTON_HEIGHT))
+                .rounded(px(SEG_THUMB_RADIUS))
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_size(px(13.))
+                .text_size(px(MENU_TEXT))
                 .text_color(if is_selected {
                     selected_color
                 } else {
@@ -243,7 +253,7 @@ pub(crate) fn segmented<T: Clone + PartialEq + 'static>(
                     if is_selected {
                         this
                     } else {
-                        this.text_color(hover_color)
+                        this.bg(hover).text_color(hover_text)
                     }
                 })
                 .on_click(move |_, window, app| pick(value.clone(), window, app))
@@ -253,24 +263,26 @@ pub(crate) fn segmented<T: Clone + PartialEq + 'static>(
 }
 
 impl MainApp {
-    /// 自绘可搜索下拉。用 `base::Popover`（组件版 `trigger` 要求 trigger 实现 `Selectable`，
-    /// 自绘按钮做不到）；选项文案在 render 时读 `locale` 生成，语言切换自然更新。
+    /// 下拉：面板与主页翻译菜单**共用 `menu_item`**——左文字或图标 + 文字、右 ✓ 勾位，
+    /// 无搜索框、无点击焦点圈、无选中项高亮；`current_value` 是英文枚举（只用于比较），
+    /// `current_label` 是中文文案（只用于显示）。
     pub(crate) fn setting_dropdown(
         &self,
         id: &'static str,
-        current: SharedString,
+        current: DropdownCurrent,
         options: Vec<(SharedString, SharedString)>,
         key: ChoiceKey,
         weak: &WeakEntity<Self>,
         _cx: &mut Context<Self>,
     ) -> AnyElement {
         let open = self.settings_dropdown.as_deref() == Some(id);
-        let query = self.settings_query.clone();
-        let search = self.settings_search.clone();
-        let current_trigger = current.clone();
         let weak_content = weak.clone();
+        let DropdownCurrent {
+            value: current_value,
+            label: current_label,
+        } = current;
         gpui_kit::base::Popover::new(format!("settings-dropdown-{id}"))
-            .anchor(gpui_kit::gpui::Anchor::TopRight)
+            .anchor(Anchor::TopRight)
             .open(open)
             .on_open_change({
                 let weak = weak.clone();
@@ -278,89 +290,64 @@ impl MainApp {
                 move |next: &bool, _window: &mut Window, app: &mut GpuiApp| {
                     weak.update(app, |this, cx| {
                         this.settings_dropdown = if *next { Some(id.clone()) } else { None };
-                        if *next {
-                            *this.settings_query.borrow_mut() = String::new();
-                        }
                         cx.notify();
                     })
                     .ok();
                 }
             })
             .trigger_with(move |is_open, _window, cx| {
-                let border = cx.theme().border;
-                let bg = cx.theme().background;
+                let (hover, _) = hover_fills(cx);
                 div()
                     .id(format!("settings-dropdown-trigger-{id}"))
-                    .w(px(280.))
-                    .min_h(px(34.))
+                    .max_w(px(TRIGGER_MAX_W))
+                    .min_w(px(96.))
+                    .h(px(TRIGGER_H))
                     .px(px(12.))
-                    .rounded(px(8.))
+                    .rounded(px(TRIGGER_RADIUS))
                     .border_1()
-                    .border_color(border)
-                    .bg(bg)
+                    .border_color(cx.theme().border)
+                    .bg(cx.theme().background)
                     .flex()
                     .items_center()
                     .justify_between()
                     .gap(px(8.))
-                    .when(is_open, |this| this.border_color(ink2(cx)))
+                    .text_color(ink2(cx))
+                    // 打开态只换底色：不改边框颜色，避免点击后出现「一圈高亮」。
+                    .when(is_open, |this| this.bg(hover))
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(13.))
-                            .text_color(ink2(cx))
-                            .child(current_trigger.clone()),
+                            .text_size(px(MENU_TEXT))
+                            .child(current_label.clone()),
                     )
                     .child(icon(IconName::ChevronDown, 14., muted(cx)))
                     .into_any_element()
             })
             .content(move |_, _, cx| {
-                let filter = query.borrow().to_lowercase();
-                let matched: Vec<_> = options
-                    .iter()
-                    .filter(|(_, label)| label.to_lowercase().contains(&filter))
-                    .collect();
-                let border = cx.theme().border;
-                let popover_bg = cx.theme().popover;
-                let hover_bg = cx.theme().muted.alpha(0.5);
-                let ink_color = ink(cx);
-                let ink2_color = ink2(cx);
+                let (hover, _) = hover_fills(cx);
+                let color = ink2(cx);
                 v_flex()
-                    .w(px(280.))
-                    .max_h(px(300.))
+                    .min_w(px(MENU_WIDTH))
                     .p(px(4.))
-                    .gap(px(2.))
                     .rounded(px(10.))
-                    .bg(popover_bg)
+                    .bg(cx.theme().popover)
                     .border_1()
-                    .border_color(border)
+                    .border_color(cx.theme().border)
                     .shadow_lg()
-                    .child(
-                        div()
-                            .w_full()
-                            .px(px(8.))
-                            .py(px(6.))
-                            .child(Input::new(&search).w_full().text_size(px(13.))),
-                    )
-                    .children(matched.into_iter().map(|(value, label)| {
-                        let picked = value == &current;
+                    .children(options.iter().map(|(value, label)| {
+                        let checked = value == &current_value;
                         let weak = weak_content.clone();
                         let value = value.clone();
-                        let label = label.clone();
-                        div()
-                            .id(format!("dropdown-item-{id}-{label}"))
-                            .w_full()
-                            .min_h(px(30.))
-                            .px(px(8.))
-                            .rounded(px(7.))
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .text_size(px(13.))
-                            .text_color(if picked { ink_color } else { ink2_color })
-                            .hover(move |this| this.bg(hover_bg))
-                            .on_click(move |_, _, app| {
+                        menu_item(
+                            &format!("dropdown-{id}-{value}"),
+                            None,
+                            label.clone(),
+                            checked,
+                            hover,
+                            color,
+                            move |_, _, app| {
                                 weak.update(app, |this, cx| {
                                     this.settings_dropdown = None;
                                     match key {
@@ -401,11 +388,8 @@ impl MainApp {
                                     cx.notify();
                                 })
                                 .ok();
-                            })
-                            .child(label)
-                            .when(picked, |this| {
-                                this.child(icon(IconName::Check, 14., ink_color))
-                            })
+                            },
+                        )
                     }))
                     .into_any_element()
             })

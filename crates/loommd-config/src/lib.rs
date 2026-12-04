@@ -123,9 +123,11 @@ pub struct Config {
     pub recent: Vec<RecentDocument>,
     /// 启动时打开什么（Q-012）。
     pub startup: Startup,
-    /// 侧栏是否启用毛玻璃：半透明底色 + 发丝线 + 阴影（Q-016）。
+    /// 侧栏是否启用毛玻璃（Q-016；Q-017 返工改为窗口层真模糊）。
     ///
-    /// gpui 没有 `backdrop_blur`，这里的"毛玻璃"是半透明底色而非真模糊。
+    /// 窗口背景走 `WindowBackgroundAppearance::Blurred`（Windows DWM Acrylic，同 quiet-md 源码
+    /// `gpui_windows/src/window.rs::apply_background_appearance`）：系统模糊窗口背后的内容，
+    /// 主区铺不透明底色，只有侧栏用半透明底色叠上去透出模糊。关闭时窗口回到 `Opaque`。
     pub rail_glass: bool,
     /// 侧栏底色不透明度，百分比，范围 `RAIL_OPACITY_MIN..=RAIL_OPACITY_MAX`（Q-016）。
     pub rail_opacity: u8,

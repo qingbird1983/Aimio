@@ -7,10 +7,8 @@
 //! 侧栏在 `sidebar.rs`，顶栏在 `title_bar.rs`，文档视图在 `panes.rs`，翻译控制在 `translate.rs`，
 //! 保存在 `save.rs`。
 
-use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -25,7 +23,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::gpui::{
     Anchor, Context, Entity, Focusable as _, InteractiveElement, IntoElement, ParentElement as _,
-    Render, SharedString, Styled as _, Task, Window,
+    Render, SharedString, Styled as _, Task, Window, WindowBackgroundAppearance,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AppContext as _, gpui};
@@ -166,10 +164,8 @@ pub(crate) struct App {
     pub(crate) settings_page: SettingsPageId,
     /// 当前展开的下拉 id（同时只允许一个）。
     pub(crate) settings_dropdown: Option<String>,
-    /// 下拉搜索框的当前查询（镜像，渲染期可读）。
-    pub(crate) settings_query: Rc<RefCell<String>>,
-    /// 下拉搜索框。
-    pub(crate) settings_search: Entity<InputState>,
+    /// 已应用到窗口的毛玻璃状态；配置变化时才调 DWM，避免每帧调用。
+    pub(crate) applied_glass: Option<bool>,
     /// 翻译分区的接口地址 / 模型输入框。
     pub(crate) settings_base_url: Entity<InputState>,
     pub(crate) settings_model: Entity<InputState>,
@@ -334,7 +330,6 @@ impl App {
 
         let mirror = SettingsMirror::new(&config, false);
         let api_key_input = Self::new_api_key_input(config.provider.api_key.clone(), window, cx);
-        let settings_search = Self::new_setting_input(InputKey::Search, None, window, cx);
         let settings_base_url = Self::new_setting_input(
             InputKey::BaseUrl,
             config.provider.base_url.clone(),
@@ -349,6 +344,7 @@ impl App {
         let seg_translation_from =
             crate::settings_view::translation_index(config.default_translation);
         let Engine { provider, mock } = engine;
+        let applied_glass = Some(config.rail_glass);
 
         let mut app = Self {
             editor_state,
@@ -395,8 +391,7 @@ impl App {
             api_key_input,
             settings_page: SettingsPageId::General,
             settings_dropdown: None,
-            settings_query: Rc::new(RefCell::new(String::new())),
-            settings_search,
+            applied_glass,
             settings_base_url,
             settings_model,
             opacity_slider,
@@ -502,12 +497,24 @@ impl App {
 
 impl Render for App {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // 窗口层毛玻璃（同 quiet-md 的 Windows DWM Acrylic）：配置变化时才调一次 DWM。
+        // 主区铺不透明底色，只有侧栏的半透明底色透出模糊。
+        let glass = self.config.rail_glass;
+        if self.applied_glass != Some(glass) {
+            window.set_background_appearance(if glass {
+                WindowBackgroundAppearance::Blurred
+            } else {
+                WindowBackgroundAppearance::Opaque
+            });
+            self.applied_glass = Some(glass);
+        }
         let title = self.window_title();
         if title != self.last_title {
             window.set_window_title(&title);
             self.last_title = title;
         }
 
+        let main_bg = cx.theme().background;
         let main = match self.main_view {
             MainView::Document => h_flex()
                 .size_full()
@@ -518,6 +525,8 @@ impl Render for App {
                         .flex_1()
                         .min_w_0()
                         .h_full()
+                        // 毛玻璃窗口下主区必须不透明，只让侧栏透出模糊背景。
+                        .bg(main_bg)
                         .child(self.render_title_bar(window, cx))
                         .child(self.render_body(cx)),
                 )
@@ -529,7 +538,8 @@ impl Render for App {
         gpui::div()
             .relative()
             .size_full()
-            .bg(cx.theme().background)
+            // 窗口为 Blurred 时根不能铺不透明底，否则挡住 DWM Acrylic。
+            .when(!glass, |this| this.bg(main_bg))
             .text_color(cx.theme().foreground)
             .on_action(cx.listener(|this, _: &Save, _, cx| {
                 this.save(cx);

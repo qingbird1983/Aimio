@@ -49,13 +49,13 @@ const WINDOW_ICON: f32 = 16.;
 pub(crate) const NOTICE_TEXT: f32 = 12.;
 
 /// 视图切换的胶囊：外框内边距 2、按钮 32×28、滑块与按钮同宽。
-const SEG_PAD: f32 = 2.;
-const SEG_BUTTON: f32 = 32.;
-const SEG_BUTTON_HEIGHT: f32 = 28.;
-const SEG_RADIUS: f32 = 10.;
-const SEG_THUMB_RADIUS: f32 = 8.;
+pub(crate) const SEG_PAD: f32 = 2.;
+pub(crate) const SEG_BUTTON: f32 = 32.;
+pub(crate) const SEG_BUTTON_HEIGHT: f32 = 28.;
+pub(crate) const SEG_RADIUS: f32 = 10.;
+pub(crate) const SEG_THUMB_RADIUS: f32 = 8.;
 /// 滑块滑动时长。
-const SEG_MOTION: Duration = Duration::from_millis(200);
+pub(crate) const SEG_MOTION: Duration = Duration::from_millis(200);
 
 pub(crate) fn icon(name: IconName, size: f32, color: Hsla) -> Icon {
     Icon::default()

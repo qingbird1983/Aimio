@@ -10,7 +10,10 @@ use std::time::Duration;
 use gpui_kit::AppContext as _;
 use gpui_kit::assets::AllAssets;
 use gpui_kit::component::{Theme as KitTheme, ThemeMode};
-use gpui_kit::gpui::{Bounds, KeyBinding, TitlebarOptions, WindowBounds, WindowOptions, px, size};
+use gpui_kit::gpui::{
+    Bounds, KeyBinding, TitlebarOptions, WindowBackgroundAppearance, WindowBounds, WindowOptions,
+    px, size,
+};
 use loommd_config::{Config, Language as UiLanguage, ProviderConfig, Theme};
 use loommd_i18n::Locale;
 use loommd_translate::{EchoProvider, OpenAiCompatible, TranslationProvider};
@@ -81,6 +84,13 @@ pub fn run() {
                     ..Default::default()
                 }),
                 app_owns_titlebar_drag: true,
+                // 窗口层毛玻璃：同 quiet-md 的 Windows DWM Acrylic。运行时改设置由
+                // `App::render` 里的 `set_background_appearance` 即时切换。
+                window_background: if config.rail_glass {
+                    WindowBackgroundAppearance::Blurred
+                } else {
+                    WindowBackgroundAppearance::Opaque
+                },
                 ..WindowOptions::default()
             };
             let path = args.path.clone();

@@ -12,22 +12,19 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui_kit::AppContext as _;
-use gpui_kit::StatefulInteractiveElement as _;
 use gpui_kit::actions;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::InteractiveElementExt as _;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{
-    ActiveTheme as _, Sizable as _, Theme as KitTheme,
-    button::{Button, ButtonVariants as _},
-    h_flex,
+    ActiveTheme as _, Theme as KitTheme, h_flex,
     input::{InputEvent, InputState},
     slider::SliderState,
     v_flex,
 };
 use gpui_kit::gpui::{
-    AnyElement, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, Styled as _, Window, WindowControlArea, div, px,
+    AnyElement, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
+    Styled as _, Window, WindowControlArea, div, px,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use loommd_config::{Config, DefaultLayout, DefaultTranslation, Language, Startup, Theme};
@@ -36,8 +33,10 @@ use loommd_translate::{OpenAiCompatible, TranslationProvider};
 
 use crate::app::{App, MainView};
 use crate::boot::{ui_locale, ui_theme_mode};
-use crate::settings_widgets::{CONTENT_WIDTH, ink, ink2, muted, subtle};
-use crate::sidebar::SIDEBAR_WIDTH;
+use crate::settings_widgets::CONTENT_WIDTH;
+use crate::sidebar::{
+    RAIL_PAD, RAIL_TOP_HEIGHT, ROW_TEXT, SIDEBAR_WIDTH, hover_fills, icon_button, ink2, rail_base,
+};
 use crate::title_bar::window_controls;
 
 actions!([OpenSettings]);
@@ -66,7 +65,6 @@ pub(crate) enum SettingsPageId {
 /// 需要实时写回的文本输入框。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum InputKey {
-    Search,
     BaseUrl,
     Model,
 }
@@ -135,7 +133,6 @@ impl App {
             }
             let value = input.read(cx).value().to_string();
             match key {
-                InputKey::Search => *this.settings_query.borrow_mut() = value,
                 InputKey::BaseUrl => this.set_provider_text(ProviderField::BaseUrl, value, cx),
                 InputKey::Model => this.set_provider_text(ProviderField::Model, value, cx),
             }
@@ -337,38 +334,39 @@ impl App {
             SettingsPageId::Shortcuts => self.shortcuts_page(locale, window, cx),
             SettingsPageId::About => self.about_page(locale, cx),
         };
-        v_flex()
+        let main_bg = cx.theme().background;
+        let glass = self.config.rail_glass;
+        h_flex()
             .size_full()
             .min_h_0()
-            .bg(cx.theme().background)
-            .text_color(cx.theme().foreground)
-            .child(self.render_settings_header(locale, window, cx))
+            // 窗口为 Blurred 时根不能铺不透明底，否则会挡住 Acrylic；左栏叠半透明、
+            // 主区叠不透明，正好只让侧栏透出毛玻璃（与主页侧栏同构）。
+            .when(!glass, move |this| this.bg(main_bg))
+            .child(self.render_settings_nav(locale, cx))
             .child(
-                h_flex()
+                v_flex()
                     .flex_1()
-                    .min_h_0()
-                    .child(self.render_settings_nav(locale, cx))
+                    .min_w_0()
+                    .h_full()
+                    .bg(main_bg)
+                    .child(self.render_settings_header(locale, window, cx))
                     .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .h_full()
-                            .overflow_y_scrollbar()
-                            .child(
-                                v_flex().w_full().items_center().child(
-                                    div()
-                                        .w(px(CONTENT_WIDTH))
-                                        .pt(px(40.))
-                                        .pb(px(60.))
-                                        .child(content),
-                                ),
+                        div().flex_1().min_h_0().overflow_y_scrollbar().child(
+                            v_flex().w_full().items_center().child(
+                                div()
+                                    .w(px(CONTENT_WIDTH))
+                                    .pt(px(40.))
+                                    .pb(px(60.))
+                                    .child(content),
                             ),
+                        ),
                     ),
             )
             .into_any_element()
     }
 
-    /// 左侧分区导航：含「设置」标题与六个分区图标，选中用圆角高亮块。
+    /// 左栏与文档侧栏同构：280 宽、`rail_base().alpha(rail_alpha)` 底色、48 顶区；
+    /// 导航行直接调 `App::render_row`——30 行容器 + 28 高亮块，相邻高亮恒为 2px。
     fn render_settings_nav(&self, locale: Locale, cx: &mut Context<Self>) -> AnyElement {
         let pages = [
             (
@@ -398,64 +396,71 @@ impl App {
             ),
             (SettingsPageId::About, Text::SettingsAbout, IconName::Info),
         ];
-        let active_bg = cx.theme().muted.alpha(0.72);
-        let hover_bg = cx.theme().muted.alpha(0.4);
-        let text_color = ink2(cx);
+        let alpha = self.config.rail_alpha();
+        let (hover, _) = hover_fills(cx);
+        let rail_bg = rail_base(cx).alpha(alpha);
+        let rail_border = cx.theme().border.alpha(alpha);
+        let title_color = ink2(cx);
+        // 逐行借 `cx` 生成（map 惰性迭代会同时多次可变借用，编译不过）。
+        let mut rows = Vec::with_capacity(pages.len());
+        for (id, label, icon_name) in pages {
+            rows.push(self.render_row(
+                &format!("settings-nav-{id:?}"),
+                icon_name,
+                tr(locale, label).into(),
+                0,
+                self.settings_page == id,
+                false,
+                cx,
+                move |this, _, cx| {
+                    this.settings_page = id;
+                    cx.notify();
+                },
+            ));
+        }
         v_flex()
             .w(px(SIDEBAR_WIDTH))
             .min_w(px(SIDEBAR_WIDTH))
             .h_full()
-            .bg(cx.theme().sidebar)
+            .bg(rail_bg)
             .border_r_1()
-            .border_color(cx.theme().border)
+            .border_color(rail_border)
             .child(
-                div()
-                    .h(px(72.))
-                    .px(px(20.))
-                    .flex()
-                    .items_center()
-                    .text_size(px(18.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(ink(cx))
-                    .child(tr(locale, Text::Settings)),
-            )
-            .children(pages.into_iter().map(|(id, label, icon_name)| {
-                let selected = self.settings_page == id;
-                let icon_color = if selected { ink(cx) } else { muted(cx) };
                 h_flex()
-                    .id(format!("settings-nav-{id:?}"))
-                    .h(px(30.))
-                    .mx(px(14.))
-                    .px(px(10.))
-                    .rounded(px(9.))
+                    .h(px(RAIL_TOP_HEIGHT))
+                    .px(px(RAIL_PAD))
                     .items_center()
-                    .gap(px(10.))
-                    .when(selected, |this| this.bg(active_bg))
-                    .hover(move |this| this.bg(hover_bg))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.settings_page = id;
-                        cx.notify();
-                    }))
-                    .child(
-                        gpui_kit::component::Icon::new(icon_name)
-                            .size(px(18.))
-                            .text_color(icon_color),
-                    )
+                    .gap(px(3.))
+                    .child(icon_button(
+                        "settings-back-nav",
+                        IconName::ArrowLeft,
+                        hover,
+                        tr(locale, Text::SettingsBack),
+                        cx,
+                        |this, _, cx| {
+                            this.main_view = MainView::Document;
+                            cx.notify();
+                        },
+                    ))
                     .child(
                         div()
-                            .text_size(px(13.))
-                            .font_weight(if selected {
-                                FontWeight::MEDIUM
-                            } else {
-                                FontWeight::NORMAL
-                            })
-                            .text_color(if selected { ink(cx) } else { text_color })
-                            .child(tr(locale, label)),
-                    )
-            }))
+                            .text_size(px(ROW_TEXT))
+                            .text_color(title_color)
+                            .child(tr(locale, Text::Settings)),
+                    ),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scrollbar()
+                    .px(px(RAIL_PAD))
+                    .child(v_flex().children(rows)),
+            )
             .into_any_element()
     }
 
+    /// 主区顶栏：只放拖拽区与窗口控制；返回入口在左栏顶部，与主页侧栏一致。
     fn render_settings_header(
         &self,
         locale: Locale,
@@ -463,29 +468,10 @@ impl App {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         h_flex()
-            .h(px(48.))
+            .h(px(RAIL_TOP_HEIGHT))
             .pl_3()
             .items_center()
             .gap_2()
-            .child(
-                Button::new("settings-back")
-                    .ghost()
-                    .small()
-                    .icon(IconName::ArrowLeft)
-                    .label(tr(locale, Text::SettingsBack))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.main_view = MainView::Document;
-                        cx.notify();
-                    })),
-            )
-            .child(
-                div()
-                    .text_sm()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(subtle(cx))
-                    .child(tr(locale, Text::Settings)),
-            )
-            // 系统标题栏已隐藏：设置页没有文档顶栏，拖拽区与窗口控制按钮要在这里补上。
             .child(
                 div()
                     .id("settings-drag")

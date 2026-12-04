@@ -29,13 +29,23 @@ use crate::settings_view::{
     startup_value, theme_of, theme_value,
 };
 use crate::settings_widgets::{
-    CONTENT_WIDTH, ROW_PAD_X, card, group_title, muted, segmented, setting_row, subtle,
+    CONTENT_WIDTH, DropdownCurrent, ROW_PAD_X, card, group_title, muted, segmented, setting_row,
+    subtle,
 };
 use crate::sidebar::{AddFolder, ToggleSidebar};
 
 /// 卡片内的行分隔线。
 fn divider(cx: &GpuiApp) -> impl IntoElement {
     div().h(px(1.)).w_full().bg(cx.theme().border)
+}
+
+/// 当前选中值对应的界面文案（下拉触发器只显示文案，不显示英文枚举值）。
+fn current_label(options: &[(SharedString, SharedString)], value: &SharedString) -> SharedString {
+    options
+        .iter()
+        .find(|(candidate, _)| candidate == value)
+        .map(|(_, label)| label.clone())
+        .unwrap_or_else(|| value.clone())
 }
 
 impl App {
@@ -75,17 +85,26 @@ impl App {
                 tr(locale, Text::StartupEmpty).into(),
             ),
         ];
+        // 英文枚举值只用于比较；触发器显示的是当前 locale 下的中文/英文文案。
+        let language_current = language_value(lang);
         let language = self.setting_dropdown(
             "language",
-            language_value(lang),
+            DropdownCurrent {
+                value: language_current.clone(),
+                label: current_label(&language_options, &language_current),
+            },
             language_options,
             ChoiceKey::Language,
             weak,
             cx,
         );
+        let startup_current = startup_value(startup);
         let startup = self.setting_dropdown(
             "startup",
-            startup_value(startup),
+            DropdownCurrent {
+                value: startup_current.clone(),
+                label: current_label(&startup_options, &startup_current),
+            },
             startup_options,
             ChoiceKey::Startup,
             weak,

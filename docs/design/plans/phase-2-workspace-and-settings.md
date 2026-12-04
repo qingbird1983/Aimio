@@ -138,11 +138,11 @@ pub startup: Startup,                              // LastDocument | LastWorkspa
 | 侧栏文字 | 13px / 行高 30；分组标题 34px 行高、13px SEMIBOLD | 同 |
 | 选中 / hover | 黑 7.2% / 黑 4.5% 填充（**无边框**） | `sidebar_accent` 一档 / 更浅档；全侧栏统一用填充，不用描边 |
 | 顶栏 | 高 48、按钮 32、间距 2 | 现有顶栏按此校正 |
-| 设置导航 | 与侧栏同几何（行高 30、圆角 9、图标 18px） | 同 |
-| 设置内容列 | 最大宽 640（快捷键 760）、居中、左右 padding 32 | 同 |
+| 设置导航 | 与侧栏同几何（行 30 / **高亮块 28** → 相邻高亮 2px、圆角 9、图标 18px） | **直接调 `App::render_row`**；底色 `rail_base().alpha(rail_alpha)` 与 `hover_fills()` 同侧栏（§10.3 返工口径） |
+| 设置内容列 | 960（= 640 × 1.5，所有者要求），居中 | Q-017 自绘（弃用 `Settings` 固定布局）；取代本表原 640 / 760 |
 | 设置页标题 / 分组标题 | 22px/28 SEMIBOLD / 13px/18 SEMIBOLD，分组间距 32 | 同 |
-| 卡片与行 | 圆角 16；行内边距 16×14、最小高 48；行间 1px 分隔 | `Settings::with_group_variant(Outline)` 自带 |
-| 开关 / 下拉 | Switch 32×18；下拉高 32、圆角 10、最大宽 220 | gpui-kit 控件自带尺寸 |
+| 卡片与行 | 圆角 16 + 1px 边框；行内边距 18×17、最小高 62；行间 1px 分隔 | Q-017 自绘（`settings_widgets::card` / `setting_row`）；取代本表原 16×14 / 48 |
+| 开关 / 下拉 | Switch 32×18；下拉高 32、圆角 10、最大宽 220 | 开关用 gpui-kit `Switch`；下拉触发器自绘，**面板与主页 `menu_item` 全局统一**（左文字或图标 + 文字、右 ✓ 勾位、无搜索框、无焦点圈） |
 
 ## 8. 切片与自验
 
@@ -174,7 +174,7 @@ pub startup: Startup,                              // LastDocument | LastWorkspa
 
 | 需要 | 实际能力 | 落法 |
 |---|---|---|
-| 毛玻璃 | **没有** `backdrop_blur` / 元素级 `filter`（全量 grep 0 命中） | 半透明底色（`sidebar.alpha(rail_opacity)`）+ 右侧 1px 发丝线 + `shadow_lg`；「不透明度」设置项改 alpha，仍然有效 |
+| 毛玻璃 | 元素级**没有** `backdrop_blur` / `filter`；**窗口层有**：gpui-pre 0.3.15 `WindowBackgroundAppearance::{Blurred, MicaBackdrop, MicaAltBackdrop}`，Windows 后端 `Blurred` = `set_window_composition_attribute(hwnd, Some((0,0,0,0)), 4)`（Acrylic），与 quiet-md `gpui_windows/src/window.rs:1666 apply_background_appearance` 同一套；`Window::set_background_appearance` 支持**运行时切换** | `boot.rs` 按 `rail_glass` 设 `window_background: Blurred`；`App::render` 用 `applied_glass` 记住已应用状态，配置变化时才调一次 DWM（Opaque / Blurred）。窗口模糊 + **主区不透明** + 侧栏 `rail_base().alpha(rail_alpha())`，只有侧栏透出模糊；设置页左栏同构。**2026-12-05 返工更正**：初版只 grep 元素级 blur 就判定「做不出」，没查参考项目源码，导致设置项只是写配置、左栏无真模糊 |
 | 子树 transform | **没有** `Styled::transform`（只有图片 / SVG 吃 `TransformationMatrix`） | 卡片 hover 上浮用 `EffectTransition::slide_y`（改布局位置），不能 scale |
 | 布局属性动画 | **有**：`with_animation(id, anim, \|el, d\| el.w(..))` 每帧先跑 animator 再 `request_layout`；另有 `EffectTransition`（`width` / `height` / `fade` / `slide_x` / `slide_y`）与 `spring(...)` | 侧栏收缩、折叠展开、segmented 滑块都用它 |
 | 缩略图 0.28 重排 | **可行**：`TextView` 的 `body_font_size` 继承祖先 `.text_size()`，标题按它等比缩放（`text/node.rs:3516-3549`） | `div().text_size(px(15. * 0.28)).child(TextView::new(&state).style(...))`，与 quiet-md 机制一致 |
@@ -208,19 +208,35 @@ pub startup: Startup,                              // LastDocument | LastWorkspa
   分组标题 13 SEMIBOLD ink-2；卡片圆角 16 + 1px border；行内边距 18 × 17、行最小高 62。
 - 行标题 15 SEMIBOLD ink；**二级说明 13 muted、强制一行**（`truncate`），超出时自动加 `circle-question-mark`
   按钮 → `Popover` 气泡（max-width 320）显示全文。文案全部压到一行内。
-- segmented **自绘滑动滑块**（容器 + 绝对定位 thumb + `spring`）；开关用 `Switch`（弹簧滑动已内置）；
-  下拉用 `Popover` + 可搜索列表（进场内置、出场自绘）。
+- segmented 滑动滑块；开关用 `Switch`（弹簧滑动已内置）；下拉用 `Popover` + **全局统一菜单规格**。
 - 导航含「设置」标题与分区图标；外观分区新增「毛玻璃」开关与「不透明度」滑块（写回 `rail_glass` / `rail_opacity`）。
 - 六分区功能与 Q-015 **等价**（主题 / 语言 / 启动项 / provider 四项 / API key 遮罩 / 文档库增删 / 快捷键真实键位 / 关于）。
 
-**实现口径（2026-12-05 按 gpui-kit 0.12 源码核实后定案）：**
+**实现口径（2026-12-05 所有者目测返工后定案）：**
 
+> **唯一基准是本项目自己已成型的主页面**；Quiet 截图只作参考。设置页不另造第二套几何 / 色阶 / 控件，
+> 能复用的直接调主页实现——所有者 2026-12-05 明确裁决「主页面已经成型，设置页套着走就行了」。
+
+- **左栏 = 文档侧栏**：宽 `SIDEBAR_WIDTH` 280；底色 `rail_base(cx).alpha(config.rail_alpha())` +
+  `border_r_1().border_color(border.alpha(alpha))`（毛玻璃 / 不透明度对设置页同样生效）；
+  顶部 48px 区（同 `RAIL_TOP_HEIGHT`）、13px 文字。导航行**直接调 `App::render_row`**——
+  30 行容器 + 28 高亮块 + 圆角 9 + `hover_fills()` 统一色，因此**相邻高亮之间恒为 2px**
+  （所有者硬要求，§10.2 同源）；选中 / hover / 图标 18 / 文字 13 / 字重与侧栏逐字段一致。
+- **色阶**：`ink` / `ink2` / `muted` / `hover_fills` 一律引用 `sidebar.rs`，设置页不定义第二套明暗。
+- **下拉面板全局统一**：条目共用 `translate_group::menu_item`——30 高、圆角 7、hover 换底色，
+  **左侧纯文字或「图标 + 文字」、右侧固定 16 宽 ✓ 勾位**；面板统一 `min_w 200` / `p 4` /
+  圆角 10 / `popover` 底 + 1px 边框 + `shadow_lg`。主页翻译菜单与设置页下拉用同一个函数。
+  **不放搜索框**（`Input` 会带焦点环）、**不做点击后一圈焦点高亮**、**不给选中项加背景高亮或文字加亮**，
+  当前值只靠右侧 ✓ 表达；打开态只换底色，不改触发器边框颜色。
+- **触发器**：高 32、圆角 10、最大宽 220，显示**当前值的中文文案**；英文枚举值只用于比较、不显示。
+- **segmented**：几何 / 颜色 / 动效引用 `title_bar.rs` 的 `SEG_*`（`SEG_PAD` 2 / 高 28 / 圆角 10 + thumb 8 /
+  200ms），仅按钮宽度按文案长度自适应。
 - **模块拆分**：`settings_view.rs`（入口 / 导航 / 镜像 / setter）、`settings_pages.rs`（六分区内容）、
-  新增 `settings_widgets.rs`（自绘行 / segmented / 下拉 / 气泡）。单文件守 600 行硬上限。
+  `settings_widgets.rs`（行 / segmented / 下拉 / 气泡）、`settings_values.rs`（常量 + 值转换）。
+  单文件守 600 行硬上限。
 - **下拉不用 `Combobox`**：`ComboboxState` 的 items 存在实体里，界面语言切换后要 `set_items` 重建，
   而该调用需要 `&mut Window` 参数、setter 链条拿不到；改用 `base::Popover::trigger_with` +
-  自绘选项列表，选项文案在 render 时读 `locale` 生成，语言切换自然更新。
-  搜索框：下拉内容顶部放共享 `InputState`，按当前 query 过滤选项。
+  共享菜单条目，选项文案在 render 时读 `locale` 生成，语言切换自然更新。
 - **进出场**：Popover 进场用框架内置 150ms；出场框架明确不支持（关闭即移除），
   本轮不伪造延迟关闭，记已知限制。
 - **说明气泡**：组件图标子集无 question-mark，用已登记的 `IconName::Info` 作问号位；

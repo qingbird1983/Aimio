@@ -27,11 +27,11 @@ use crate::sidebar::{hover_fills, ink, ink2, muted};
 use crate::title_bar::{Hint, ICON_BUTTON, ICON_BUTTON_RADIUS, NOTICE_TEXT, icon, icon_button};
 
 /// 下拉菜单：面板最小宽、条目高、条目圆角、勾选位宽。
-const MENU_WIDTH: f32 = 200.;
-const MENU_ITEM_HEIGHT: f32 = 30.;
-const MENU_ITEM_RADIUS: f32 = 7.;
-const MENU_CHECK_WIDTH: f32 = 16.;
-const MENU_TEXT: f32 = 13.;
+pub(crate) const MENU_WIDTH: f32 = 200.;
+pub(crate) const MENU_ITEM_HEIGHT: f32 = 30.;
+pub(crate) const MENU_ITEM_RADIUS: f32 = 7.;
+pub(crate) const MENU_CHECK_WIDTH: f32 = 16.;
+pub(crate) const MENU_TEXT: f32 = 13.;
 
 impl App {
     /// 翻译分组：进度（翻译中才出现）+「翻译」开关 + 显示方式下拉。
@@ -206,8 +206,8 @@ impl App {
                         let weak = trigger_weak.clone();
                         menu_item(
                             &format!("menu-{label:?}"),
-                            item_icon,
-                            tr(locale, label),
+                            Some(item_icon),
+                            tr(locale, label).into(),
                             checked,
                             hover,
                             normal,
@@ -235,10 +235,10 @@ impl App {
 /// 下拉菜单条目：左图标 + 文字，右侧勾选位；30 高、圆角 7、悬停换底色。
 ///
 /// 未选中时勾选位留空，文字左边缘仍然对齐。
-fn menu_item(
+pub(crate) fn menu_item(
     id: &str,
-    name: IconName,
-    label: &'static str,
+    name: Option<IconName>,
+    label: SharedString,
     checked: bool,
     hover: Hsla,
     color: Hsla,
@@ -255,7 +255,7 @@ fn menu_item(
         .text_size(px(MENU_TEXT))
         .text_color(color)
         .hover(move |this| this.bg(hover))
-        .child(icon(name, 14., color))
+        .when_some(name, |this, n| this.child(icon(n, 14., color)))
         .child(div().flex_1().child(label))
         .child(
             div()

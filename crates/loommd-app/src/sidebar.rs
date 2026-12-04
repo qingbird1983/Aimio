@@ -43,11 +43,11 @@ const HIGHLIGHT_HEIGHT: f32 = 28.;
 const ROW_RADIUS: f32 = 9.;
 const INDENT: f32 = 14.;
 const ROW_ICON: f32 = 18.;
-const ROW_TEXT: f32 = 13.;
+pub(crate) const ROW_TEXT: f32 = 13.;
 /// 侧栏左右内边距，以及高亮块内文字的左内缩。
-const RAIL_PAD: f32 = 14.;
+pub(crate) const RAIL_PAD: f32 = 14.;
 const RAIL_INSET: f32 = 10.;
-const RAIL_TOP_HEIGHT: f32 = 48.;
+pub(crate) const RAIL_TOP_HEIGHT: f32 = 48.;
 const ICON_BUTTON: f32 = 32.;
 const ICON_BUTTON_RADIUS: f32 = 8.;
 
@@ -88,7 +88,7 @@ pub(crate) fn hover_fills(cx: &GpuiApp) -> (Hsla, Hsla) {
 /// 主题自带的 `sidebar` token 只比窗口背景浅 5 个色阶，半透明混合后几乎看不出变化
 /// （实测 40% / 72% / 100% 三档只差 3 个色阶），不透明度设置项等于没有。
 /// 亮色下改用 Quiet 基准色后三档跨度约 10 个色阶；暗色沿用主题 token（本来就够深）。
-fn rail_base(cx: &GpuiApp) -> Hsla {
+pub(crate) fn rail_base(cx: &GpuiApp) -> Hsla {
     match cx.theme().mode {
         ThemeMode::Dark => cx.theme().sidebar,
         _ => Hsla::from(rgb(0xEFF0F1)),
@@ -457,7 +457,7 @@ impl App {
 
     /// 一行：30px 行容器 + 28px 高亮块（相邻高亮之间正好 2px）。
     #[allow(clippy::too_many_arguments)]
-    fn render_row(
+    pub(crate) fn render_row(
         &self,
         id: &str,
         icon_name: IconName,
@@ -532,7 +532,7 @@ impl App {
 }
 
 /// 侧栏顶部的图标按钮：32×32、圆角 8、悬停换底色；悬停延迟后弹气泡说明。
-fn icon_button(
+pub(crate) fn icon_button(
     id: &str,
     icon_name: IconName,
     hover: Hsla,
