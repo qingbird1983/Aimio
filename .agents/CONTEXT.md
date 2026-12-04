@@ -8,8 +8,11 @@
 
 - **Q-001 ~ Q-006 ✅**（详见 roadmap 看板各行）。
 - **Q-007 ✅**：provider 抽象 + `OpenAiCompatible`（SSE）+ `EchoProvider` + 对照视图 + 导出；
-  真机实测（mock）：全文翻译、中断（29 段 = 缓存 29 条）、缓存命中、失效粒度、三视图、导出全部通过。
-  **真实 provider 联网未验证（not run：需要 API key / 端点）**；滚动同步未做（backlog）。
+  mock 真机实测（全文翻译、中断 29 段 = 缓存 29 条、缓存命中、失效粒度、三视图、导出）全部通过；
+  **真实 provider 已验证（2026-12-04，DeepSeek `deepseek-flash` + 关闭推理）**：单段与全文 14/14 完成、
+  Markdown 标记全部保留（导出文件逐项核对）、无效 key → 401 且失败段保留原文、长文档中断
+  「保留已译 49 段」= 缓存 49 条、续译只补未译段（12/241）。待办：HTTP 错误码是英文技术信息、
+  含行内代码的英文短语整体未译（提示词偏保守）——均已记 backlog。滚动同步未做（backlog）。
 - **Q-008 ✅**（四切片各自提交）：
   - `loommd-config`：配置目录（Windows `%APPDATA%\LoomMD\config.json`）+ JSON 读写 + 版本校验 +
     缺字段补默认；provider 改读配置，环境变量仍优先。
@@ -37,9 +40,9 @@
 
 ## 下一步（按优先级，注明阻塞项）
 
-1. **真实 provider 验证**（阻塞：需要所有者提供 API key / 端点）：配 `LOOMMD_API_KEY` /
-   `LOOMMD_BASE_URL` / `LOOMMD_MODEL` 或写进 `config.json`，跑一次真机翻译，核对 SSE 解析、
-   鉴权失败与限流报错、译文是否保留 Markdown 标记。
+1. **译文质量与错误提示**（真实 provider 实测暴露，均无阻塞）：① 改 `SYSTEM_PROMPT` 让模型
+   "翻译自然语言、只保留标记本身"（当前含行内代码的英文短语整体不译）；② HTTP 401 / 429 / 5xx
+   映射成人话。改完用真实语料回归——**注意每次回归都真实计费**。
 2. **解析性能**（bench 持续 FAIL）：候选方向见 backlog——`parse_units` 移后台线程、块级增量解析、
    评估更快解析器。是否开工由所有者定（当前 200ms 防抖已把成本收在"停止输入后的一次"）。
 3. 所有者顺手项（非阻塞）：对编辑器 / 预览 / 分屏 / 译文对照 / 主题切换做一次目测（standards/10 §5）；
@@ -58,6 +61,10 @@
 
 ## 关键提醒（坑/规范变更/易错点，链接 pitfalls 编号）
 
+- **P-006（真实 provider 轮新增）**：DeepSeek `base_url` 用 `https://api.deepseek.com`（**不加 `/v1`**，会 404）；
+  模型名 `deepseek-flash` / `deepseek-v4-pro`（`deepseek-chat` 已退役）；思考模式**默认开启**、
+  内容走 `reasoning_content`，翻译要发 `thinking: {"type": "disabled"}`——但该参数其他服务不认，
+  所以是配置项 `disable_reasoning`（缺省不发）；真实网络每段 0.2~0.5 秒，测中断必须用长文档。
 - **P-005（Q-008 新增）**：主题用 `Theme::change(mode, None, cx)`（全局、第二个参数被忽略）；
   不要 `Theme::global_mut`；界面一律读 token 不写死色值；`Language` 命名冲突用别名；
   单文件接近 600 行就拆；**bench 报 FAIL 是真实信号，不要改预算让它变绿**。

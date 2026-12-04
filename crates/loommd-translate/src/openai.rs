@@ -20,6 +20,8 @@ pub struct OpenAiCompatible {
     base_url: String,
     api_key: String,
     model: String,
+    /// 是否在请求里带上 `thinking: {"type": "disabled"}`。
+    disable_reasoning: bool,
     agent: ureq::Agent,
 }
 
@@ -34,13 +36,20 @@ impl OpenAiCompatible {
             base_url: base_url.into().trim_end_matches('/').to_owned(),
             api_key: api_key.into(),
             model: model.into(),
+            disable_reasoning: false,
             agent: ureq::Agent::new_with_defaults(),
         }
     }
 
+    /// 请求关闭模型的思考 / 推理模式（DeepSeek 等默认开启推理的服务需要）。
+    pub fn disable_reasoning(mut self, disable: bool) -> Self {
+        self.disable_reasoning = disable;
+        self
+    }
+
     /// 从环境变量读取配置；缺任何一项都返回 [`ProviderError::NotConfigured`]。
     pub fn from_env() -> Result<Self, ProviderError> {
-        Self::from_sources(None, None, None)
+        Self::from_sources(None, None, None, false)
     }
 
     /// 环境变量优先，缺失项回落到配置文件给出的值；仍缺则 [`ProviderError::NotConfigured`]。
@@ -50,6 +59,7 @@ impl OpenAiCompatible {
         base_url: Option<&str>,
         api_key: Option<&str>,
         model: Option<&str>,
+        disable_reasoning: bool,
     ) -> Result<Self, ProviderError> {
         let pick = |env: &str, fallback: Option<&str>| -> String {
             std::env::var(env)
@@ -73,7 +83,7 @@ impl OpenAiCompatible {
             // 只存字段名：语言相关的措辞由 `ProviderError::message` 按界面语言生成。
             return Err(ProviderError::NotConfigured(missing.join(" / ")));
         }
-        Ok(Self::new(base_url, api_key, model))
+        Ok(Self::new(base_url, api_key, model).disable_reasoning(disable_reasoning))
     }
 
     fn endpoint(&self) -> String {
@@ -86,6 +96,15 @@ struct ChatRequest<'a> {
     model: &'a str,
     stream: bool,
     messages: Vec<Message<'a>>,
+    /// 关闭思考模式；`None` 时不发送该字段（其他 OpenAI 兼容服务不认识它）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    thinking: Option<Thinking>,
+}
+
+#[derive(Serialize)]
+struct Thinking {
+    #[serde(rename = "type")]
+    kind: &'static str,
 }
 
 #[derive(Serialize)]
@@ -136,6 +155,9 @@ impl TranslationProvider for OpenAiCompatible {
                     content: &request.source,
                 },
             ],
+            thinking: self
+                .disable_reasoning
+                .then_some(Thinking { kind: "disabled" }),
         };
         let response = self
             .agent
@@ -220,5 +242,32 @@ mod tests {
             provider.endpoint(),
             "https://api.example.com/v1/chat/completions"
         );
+    }
+
+    #[test]
+    fn thinking_is_omitted_unless_reasoning_is_disabled() {
+        let request = |thinking| ChatRequest {
+            model: "deepseek-flash",
+            stream: true,
+            messages: Vec::new(),
+            thinking,
+        };
+
+        let disabled =
+            serde_json::to_string(&request(Some(Thinking { kind: "disabled" }))).unwrap();
+        assert!(
+            disabled.contains(r#""thinking":{"type":"disabled"}"#),
+            "{disabled}"
+        );
+
+        let default = serde_json::to_string(&request(None)).unwrap();
+        assert!(!default.contains("thinking"), "{default}");
+    }
+
+    #[test]
+    fn reasoning_flag_is_kept_on_the_provider() {
+        let provider = OpenAiCompatible::new("https://api.deepseek.com", "key", "deepseek-flash");
+        assert!(!provider.disable_reasoning);
+        assert!(provider.disable_reasoning(true).disable_reasoning);
     }
 }

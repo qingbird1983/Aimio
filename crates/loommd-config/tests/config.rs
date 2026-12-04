@@ -39,6 +39,7 @@ fn config_round_trips_through_disk() {
             base_url: Some("https://api.example.com/v1".to_owned()),
             model: Some("gpt-x".to_owned()),
             api_key: Some("secret".to_owned()),
+            disable_reasoning: Some(true),
         },
     };
     config.save(&path).unwrap();

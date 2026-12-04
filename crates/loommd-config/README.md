@@ -8,7 +8,8 @@
   其余平台为 `$XDG_CONFIG_HOME/loommd/config.json` 或 `~/.config/loommd/config.json`。
   密钥存这里，**不入库**（`scripts/check-secrets` 收尾必跑）。
 - **配置内容**（`Config`）：`theme`（`light` / `dark`）、`language`（`zh-CN` / `en-US`）、
-  `provider`（`base_url` / `model` / `api_key`）。字段全部带默认值，配置文件缺字段按默认值补齐。
+  `provider`（`base_url` / `model` / `api_key` / `disable_reasoning`）。字段全部带默认值，
+  配置文件缺字段按默认值补齐。
 - **读写**（`Config::load` / `save`）：文件不存在视为默认配置（首次运行）；读到其他格式版本即拒绝；
   `save` 会创建缺失的父目录，并始终写出当前格式版本。
 
@@ -18,12 +19,21 @@
   "theme": "light",
   "language": "zh-CN",
   "provider": {
-    "base_url": "https://api.openai.com/v1",
-    "model": "gpt-4o-mini",
-    "api_key": "…"
+    "base_url": "https://api.deepseek.com",
+    "model": "deepseek-flash",
+    "api_key": "…",
+    "disable_reasoning": true
   }
 }
 ```
+
+`disable_reasoning`：DeepSeek 等模型**默认开启思考**（内容走 `reasoning_content`），翻译不需要推理，
+设 `true` 会在请求里发 `thinking: {"type": "disabled"}`。其他 OpenAI 兼容服务不认识该参数，
+所以缺省不发送——只在明确需要时设 `true`。
+
+**DeepSeek 接入要点**（2026-12-04 核对官方文档）：`base_url` 用 `https://api.deepseek.com`
+（**不要加 `/v1`**，会 404）；模型名用 `deepseek-flash` / `deepseek-v4-pro`
+（`deepseek-chat` / `deepseek-reasoner` 旧名已退役）。
 
 ## 安装 / 用法
 

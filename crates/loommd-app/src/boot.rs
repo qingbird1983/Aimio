@@ -133,6 +133,7 @@ fn build_provider(mock: bool, provider: &ProviderConfig) -> Option<Arc<dyn Trans
         provider.base_url.as_deref(),
         provider.api_key.as_deref(),
         provider.model.as_deref(),
+        provider.disable_reasoning.unwrap_or(false),
     )
     .ok()
     .map(|provider| Arc::new(provider) as Arc<dyn TranslationProvider>)

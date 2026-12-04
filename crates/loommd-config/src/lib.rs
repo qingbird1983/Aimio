@@ -39,12 +39,18 @@ pub enum Language {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ProviderConfig {
-    /// 接口基址，形如 `https://api.openai.com/v1`。
+    /// 接口基址，形如 `https://api.openai.com/v1`（DeepSeek 为 `https://api.deepseek.com`，不带 `/v1`）。
     pub base_url: Option<String>,
     /// 模型名。
     pub model: Option<String>,
     /// API key（存配置目录，不入库）。
     pub api_key: Option<String>,
+    /// 是否请求关闭模型的思考 / 推理模式。
+    ///
+    /// DeepSeek 的 `deepseek-flash` 等模型默认开启思考（内容走 `reasoning_content`），
+    /// 翻译不需要推理，关掉可省 token 与等待时间。其他 OpenAI 兼容服务不认识该参数，
+    /// 所以缺省不发——只在明确需要时设 `true`。
+    pub disable_reasoning: Option<bool>,
 }
 
 /// 应用配置。字段全部带默认值，配置文件缺字段时按默认值补齐。
