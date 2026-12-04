@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use loommd_config::{
-    Config, ConfigError, FORMAT_VERSION, Language, ProviderConfig, RECENT_LIMIT, RecentDocument,
-    Startup, Theme, default_path,
+    Config, ConfigError, FORMAT_VERSION, Language, ProviderConfig, RAIL_OPACITY_DEFAULT,
+    RAIL_OPACITY_MAX, RAIL_OPACITY_MIN, RECENT_LIMIT, RecentDocument, Startup, Theme, default_path,
 };
 
 fn temp_path(name: &str) -> PathBuf {
@@ -207,4 +207,48 @@ fn startup_uses_stable_literals() {
     .unwrap();
 
     assert!(json.contains(r#""startup":"last_workspace""#), "{json}");
+}
+
+#[test]
+fn rail_opacity_is_clamped_and_glass_can_be_turned_off() {
+    let mut config = Config::default();
+    assert!(config.rail_glass);
+    assert_eq!(config.rail_opacity, RAIL_OPACITY_DEFAULT);
+    assert!((config.rail_alpha() - 0.72).abs() < f32::EPSILON);
+
+    config.set_rail_opacity(10);
+    assert_eq!(config.rail_opacity, RAIL_OPACITY_MIN);
+    assert!((config.rail_alpha() - 0.40).abs() < f32::EPSILON);
+
+    config.set_rail_opacity(250);
+    assert_eq!(config.rail_opacity, RAIL_OPACITY_MAX);
+    assert!((config.rail_alpha() - 1.0).abs() < f32::EPSILON);
+
+    config.set_rail_opacity(60);
+    config.rail_glass = false;
+    assert!((config.rail_alpha() - 1.0).abs() < f32::EPSILON);
+}
+
+#[test]
+fn config_without_rail_fields_falls_back_to_defaults() {
+    let json = r#"{"version":1,"theme":"dark","language":"zh-CN"}"#;
+    let config: Config = serde_json::from_str(json).unwrap();
+
+    assert!(config.rail_glass);
+    assert_eq!(config.rail_opacity, RAIL_OPACITY_DEFAULT);
+}
+
+#[test]
+fn rail_fields_round_trip_through_json() {
+    let config = Config {
+        rail_glass: false,
+        rail_opacity: 55,
+        ..Config::default()
+    };
+    let json = serde_json::to_string(&config).unwrap();
+    assert!(json.contains(r#""rail_glass":false"#), "{json}");
+    assert!(json.contains(r#""rail_opacity":55"#), "{json}");
+
+    let back: Config = serde_json::from_str(&json).unwrap();
+    assert_eq!(back, config);
 }

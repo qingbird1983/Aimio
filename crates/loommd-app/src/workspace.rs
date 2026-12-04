@@ -64,6 +64,23 @@ pub fn native(path: &Path) -> PathBuf {
     }
 }
 
+/// 把路径变成绝对路径：已是绝对则原样返回；相对路径按进程工作目录解析。
+///
+/// 工作区必须存绝对路径——相对路径的语义依赖启动目录，同一个目录会因为启动方式不同
+/// 解析到别处，侧栏于是出现两个同名工作区（实测：`tmp\samples` 与 `F:\...\tmp\samples` 并存）。
+/// 解析不到（路径不存在）时原样返回，交给调用方按"不存在"处理。
+pub fn absolute(path: &Path) -> PathBuf {
+    if path.is_absolute() {
+        return path.to_path_buf();
+    }
+    let Ok(resolved) = std::fs::canonicalize(path) else {
+        return path.to_path_buf();
+    };
+    // Windows 的 `canonicalize` 会加 `\\?\` 扩展前缀，去掉它保持路径可读。
+    let text = resolved.to_string_lossy();
+    PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(&text))
+}
+
 /// 扫描 `root` 的直接子项（目录递归展开）；`root` 不可读时返回空列表。
 pub fn scan(root: &Path) -> Vec<Entry> {
     read_dir(root)
@@ -276,5 +293,27 @@ mod tests {
         } else {
             assert_eq!(normalized, PathBuf::from("a/b/c.md"));
         }
+    }
+
+    #[test]
+    fn absolute_keeps_absolute_paths_and_resolves_relative_ones() {
+        let cwd = std::env::current_dir().expect("测试需要工作目录");
+        let absolute_in_cwd = cwd.join("Cargo.toml");
+        assert_eq!(absolute(&absolute_in_cwd), absolute_in_cwd);
+
+        // 相对路径解析到当前工作目录下，且不带 Windows 的 `\\?\` 扩展前缀。
+        let resolved = absolute(Path::new("Cargo.toml"));
+        assert!(resolved.is_absolute(), "{resolved:?}");
+        assert!(resolved.ends_with("Cargo.toml"), "{resolved:?}");
+        assert!(
+            !resolved.to_string_lossy().starts_with(r"\\?\"),
+            "{resolved:?}"
+        );
+    }
+
+    #[test]
+    fn absolute_returns_missing_paths_unchanged() {
+        let missing = Path::new("definitely-not-here-9f3a.md");
+        assert_eq!(absolute(missing), missing.to_path_buf());
     }
 }

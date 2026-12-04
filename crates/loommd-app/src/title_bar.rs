@@ -1,161 +1,315 @@
-//! 顶栏：应用名与文档名、视图切换、翻译 / 保存 / 导出、主题与性能 HUD 开关。
+//! 顶栏：面包屑、视图切换（滑动滑块）、翻译 / 保存 / 导出 / 更多。
 //!
-//! 侧栏收起后，顶栏给出唯一的展开入口（收起按钮在侧栏顶部）——同一动作只放一处。
+//! Quiet 基准：高 48、**无背景、无下边框、零文字按钮**——左侧面包屑（父级 muted、当前 ink，
+//! 中间 `chevron-right`），右侧图标组 + 1px 竖线。
+//!
+//! 主题与性能 HUD 的开关只在设置页：同一动作只放一处（standards/10 §2）。
+//! 侧栏收起后，顶栏给出唯一的展开入口（收起按钮在侧栏顶部）。
 
-use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, IconName, Sizable as _,
-    button::{Button, ButtonVariants as _},
-    h_flex,
-};
+use std::time::Duration;
+
+use gpui_kit::StatefulInteractiveElement as _;
+use gpui_kit::assets::IconName;
+use gpui_kit::component::{ActiveTheme as _, Icon, h_flex};
 use gpui_kit::gpui::{
-    AnyElement, Context, FontWeight, IntoElement, ParentElement as _, Styled as _, px,
+    Animation, AnimationExt as _, AnyElement, Context, FontWeight, Hsla, InteractiveElement as _,
+    IntoElement, ParentElement as _, SharedString, Styled as _, Window, div, ease_in_out, px,
 };
 use gpui_kit::prelude::FluentBuilder as _;
-use loommd_config::Theme;
 use loommd_i18n::{Text, tr};
 use loommd_translate::ViewMode;
 
 use crate::app::{App, RightPane};
 use crate::document::Document;
+use crate::sidebar::{hover_fills, ink, ink2, muted};
+
+const TOPBAR_HEIGHT: f32 = 48.;
+const TOPBAR_PAD_LEFT: f32 = 28.;
+const TOPBAR_PAD_RIGHT: f32 = 4.;
+const ICON_BUTTON: f32 = 32.;
+const ICON_BUTTON_RADIUS: f32 = 8.;
+const ICON_SIZE: f32 = 18.;
+const CRUMB_ICON: f32 = 12.;
+const CRUMB_TEXT: f32 = 13.;
+const DIVIDER_HEIGHT: f32 = 20.;
+
+/// 视图切换的胶囊：外框内边距 2、按钮 32×28、滑块与按钮同宽。
+const SEG_PAD: f32 = 2.;
+const SEG_BUTTON: f32 = 32.;
+const SEG_BUTTON_HEIGHT: f32 = 28.;
+const SEG_RADIUS: f32 = 10.;
+const SEG_THUMB_RADIUS: f32 = 8.;
+/// 滑块滑动时长。
+const SEG_MOTION: Duration = Duration::from_millis(200);
+
+fn icon(name: IconName, size: f32, color: Hsla) -> Icon {
+    Icon::default()
+        .path(name.path())
+        .size(px(size))
+        .text_color(color)
+}
 
 impl App {
-    pub(crate) fn render_title_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn render_title_bar(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let (parent, name) = self.breadcrumb();
+        let (hover, _) = hover_fills(cx);
+        let subtle = cx.theme().foreground.alpha(0.45);
+
         h_flex()
+            .h(px(TOPBAR_HEIGHT))
+            .flex_none()
+            .pl(px(TOPBAR_PAD_LEFT))
+            .pr(px(TOPBAR_PAD_RIGHT))
             .items_center()
-            .gap_2()
-            .h(px(48.))
-            .px_3()
-            .bg(cx.theme().title_bar)
-            .border_b_1()
-            .border_color(cx.theme().title_bar_border)
-            .when(!self.sidebar_open, |this| {
-                this.child(
-                    Button::new("show-sidebar")
-                        .ghost()
-                        .small()
-                        .icon(IconName::PanelLeft)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.sidebar_open = true;
-                            cx.notify();
-                        })),
-                )
+            .gap(px(4.))
+            .when(!self.sidebar_visible(window), |this| {
+                this.child(icon_button(
+                    "show-rail",
+                    IconName::PanelLeftOpen,
+                    ink2(cx),
+                    hover,
+                    false,
+                    cx,
+                    |this, _, cx| {
+                        this.sidebar_open = true;
+                        cx.notify();
+                    },
+                ))
             })
             .child(
-                gpui_kit::gpui::div()
-                    .text_sm()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("LoomMD"),
+                h_flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_size(px(CRUMB_TEXT))
+                    .when_some(parent, |this, parent| {
+                        this.child(div().text_color(muted(cx)).child(parent))
+                            .child(icon(IconName::ChevronRight, CRUMB_ICON, subtle))
+                    })
+                    .child(
+                        div()
+                            .text_color(ink(cx))
+                            .font_weight(FontWeight::MEDIUM)
+                            .truncate()
+                            .child(name),
+                    ),
             )
-            .child(
-                gpui_kit::gpui::div()
-                    .text_sm()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(self.document_name()),
-            )
-            .child(gpui_kit::gpui::div().flex_1())
+            .child(div().flex_1())
             .child(self.render_pane_switch(cx))
-            .child(self.render_translate_button(cx))
             .child(
-                Button::new("save")
-                    .outline()
-                    .small()
-                    .label(tr(self.locale, Text::Save))
-                    .disabled(!self.dirty)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.save(cx);
-                    })),
+                div()
+                    .w(px(1.))
+                    .h(px(DIVIDER_HEIGHT))
+                    .mx(px(6.))
+                    .bg(cx.theme().border),
             )
-            .child(
-                Button::new("export")
-                    .outline()
-                    .small()
-                    .label(tr(self.locale, Text::ExportTranslation))
-                    .disabled(
-                        !matches!(self.document, Document::Loaded { .. }) || !self.units_ready,
-                    )
-                    .on_click(cx.listener(|this, _, _, cx| this.export(cx))),
-            )
-            .child(
-                Button::new("toggle-theme")
-                    .ghost()
-                    .small()
-                    .label(tr(
-                        self.locale,
-                        if self.config.theme == Theme::Dark {
-                            Text::ThemeDark
-                        } else {
-                            Text::ThemeLight
-                        },
-                    ))
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_theme(cx))),
-            )
-            .child(
-                Button::new("toggle-fps")
-                    .ghost()
-                    .small()
-                    .label(tr(
-                        self.locale,
-                        if self.show_fps {
-                            Text::FpsOn
-                        } else {
-                            Text::FpsOff
-                        },
-                    ))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.show_fps = !this.show_fps;
-                        cx.notify();
-                    })),
-            )
+            .child(self.render_translate_button(hover, cx))
+            .child(icon_button(
+                "save",
+                IconName::Save,
+                ink2(cx),
+                hover,
+                !self.dirty,
+                cx,
+                |this, _, cx| {
+                    this.save(cx);
+                },
+            ))
+            .child(icon_button(
+                "export",
+                IconName::Download,
+                ink2(cx),
+                hover,
+                !matches!(self.document, Document::Loaded { .. }) || !self.units_ready,
+                cx,
+                |this, _, cx| this.export(cx),
+            ))
+            .into_any_element()
     }
 
-    fn render_pane_switch(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    /// 面包屑：父级（所属工作区或所在目录）+ 当前文档名。
+    fn breadcrumb(&self) -> (Option<String>, String) {
+        // 只显示文件名：`Document::Loaded.name` 存的是完整路径（窗口标题要用）。
+        let name = self
+            .document_path
+            .as_deref()
+            .and_then(|path| path.file_name())
+            .and_then(|name| name.to_str())
+            .map(str::to_owned)
+            .unwrap_or_else(|| self.document_name());
+        let root = self.document_path.as_deref().and_then(|path| {
+            self.workspaces
+                .iter()
+                .filter(|root| path.starts_with(root.as_path()))
+                .max_by_key(|root| root.as_os_str().len())
+        });
+        let parent = root
+            .and_then(|root| root.file_name())
+            .and_then(|name| name.to_str())
+            .map(str::to_owned)
+            .or_else(|| {
+                self.document_path
+                    .as_deref()
+                    .and_then(|path| path.parent())
+                    .and_then(|dir| dir.file_name())
+                    .and_then(|name| name.to_str())
+                    .map(str::to_owned)
+            });
+        (parent, name)
+    }
+
+    /// 视图切换：胶囊 + 滑动滑块（位置由索引算，切换时从上一个位置滑到新位置）。
+    fn render_pane_switch(&self, cx: &mut Context<Self>) -> AnyElement {
         let options = [
-            (Text::PanePreview, RightPane::Preview),
-            (Text::PaneBoth, RightPane::View(ViewMode::Both)),
+            (IconName::Type, RightPane::Preview),
+            (IconName::Columns2, RightPane::View(ViewMode::Both)),
             (
-                Text::PaneTranslationOnly,
+                IconName::Languages,
                 RightPane::View(ViewMode::TranslationOnly),
             ),
-            (Text::PaneSourceOnly, RightPane::View(ViewMode::SourceOnly)),
+            (IconName::FileText, RightPane::View(ViewMode::SourceOnly)),
         ];
-        let locale = self.locale;
-        h_flex().gap_1().children(options.map(|(text, pane)| {
-            let selected = self.pane == pane;
-            Button::new(format!("pane-{text:?}"))
-                .small()
-                .label(tr(locale, text))
-                .ghost()
-                .when(selected, |button| button.outline())
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.pane = pane;
-                    this.sync_visible_pane(cx);
-                }))
-        }))
+        let to = options
+            .iter()
+            .position(|(_, pane)| *pane == self.pane)
+            .unwrap_or(0);
+        let from = self.pane_thumb_from.min(options.len() - 1);
+        let (hover, _) = hover_fills(cx);
+        let selected_color = ink(cx);
+        let normal_color = muted(cx);
+        let hover_text = ink2(cx);
+
+        div()
+            .relative()
+            .flex()
+            .items_center()
+            .p(px(SEG_PAD))
+            .rounded(px(SEG_RADIUS))
+            .bg(cx.theme().muted.alpha(0.5))
+            .child(
+                div()
+                    .absolute()
+                    .top(px(SEG_PAD))
+                    .bottom(px(SEG_PAD))
+                    .w(px(SEG_BUTTON))
+                    .rounded(px(SEG_THUMB_RADIUS))
+                    .bg(cx.theme().background)
+                    .shadow_sm()
+                    .with_animation(
+                        SharedString::from(format!("pane-thumb-{from}-{to}")),
+                        Animation::new(SEG_MOTION).with_easing(ease_in_out),
+                        move |thumb, delta| {
+                            let index = from as f32 + (to as f32 - from as f32) * delta;
+                            thumb.left(px(SEG_PAD + index * SEG_BUTTON))
+                        },
+                    ),
+            )
+            .children(
+                options
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, (name, pane))| {
+                        let selected = index == to;
+                        div()
+                            .id(SharedString::from(format!("pane-{index}")))
+                            .relative()
+                            .w(px(SEG_BUTTON))
+                            .h(px(SEG_BUTTON_HEIGHT))
+                            .rounded(px(SEG_THUMB_RADIUS))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_color(if selected {
+                                selected_color
+                            } else {
+                                normal_color
+                            })
+                            .hover(move |this| {
+                                if selected {
+                                    this
+                                } else {
+                                    this.bg(hover).text_color(hover_text)
+                                }
+                            })
+                            .child(icon(
+                                name,
+                                16.,
+                                if selected {
+                                    selected_color
+                                } else {
+                                    normal_color
+                                },
+                            ))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.pane_thumb_from = to;
+                                this.pane = pane;
+                                this.sync_visible_pane(cx);
+                            }))
+                            .into_any_element()
+                    }),
+            )
+            .into_any_element()
     }
 
-    fn render_translate_button(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// 翻译全文 / 中断：运行中换成停止图标。
+    fn render_translate_button(&self, hover: Hsla, cx: &mut Context<Self>) -> AnyElement {
         if self.running {
-            return Button::new("cancel-translate")
-                .danger()
-                .small()
-                .label(tr(self.locale, Text::CancelTranslate))
-                .on_click(cx.listener(|this, _, _, cx| {
+            return icon_button(
+                "cancel-translate",
+                IconName::Square,
+                cx.theme().semantic_tokens().colors.destructive,
+                hover,
+                false,
+                cx,
+                |this, _, cx| {
                     this.cancel.cancel();
                     this.message = Some(tr(this.locale, Text::Cancelling).to_owned());
                     cx.notify();
-                }))
-                .into_any_element();
+                },
+            );
         }
-        Button::new("translate-all")
-            .primary()
-            .small()
-            .label(tr(self.locale, Text::TranslateAll))
-            .disabled(
-                self.provider.is_none()
-                    || !matches!(self.document, Document::Loaded { .. })
-                    || !self.units_ready,
-            )
-            .on_click(cx.listener(|this, _, _, cx| this.start_translation(None, cx)))
-            .into_any_element()
+        icon_button(
+            "translate-all",
+            IconName::Sparkles,
+            cx.theme().primary,
+            hover,
+            self.provider.is_none()
+                || !matches!(self.document, Document::Loaded { .. })
+                || !self.units_ready,
+            cx,
+            |this, _, cx| this.start_translation(None, cx),
+        )
+        .into_any_element()
     }
+}
+
+/// 顶栏图标按钮：32×32、圆角 8、悬停换底色；禁用时降到 subtle 且不响应。
+fn icon_button(
+    id: &str,
+    name: IconName,
+    color: Hsla,
+    hover: Hsla,
+    disabled: bool,
+    cx: &mut Context<App>,
+    on_click: impl Fn(&mut App, &mut Window, &mut Context<App>) + 'static,
+) -> AnyElement {
+    let text_color = if disabled {
+        cx.theme().foreground.alpha(0.3)
+    } else {
+        color
+    };
+    div()
+        .id(SharedString::from(id.to_owned()))
+        .w(px(ICON_BUTTON))
+        .h(px(ICON_BUTTON))
+        .rounded(px(ICON_BUTTON_RADIUS))
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_color(text_color)
+        .when(!disabled, |this| {
+            this.hover(move |this| this.bg(hover))
+                .on_click(cx.listener(move |this, _, window, cx| on_click(this, window, cx)))
+        })
+        .child(icon(name, ICON_SIZE, text_color))
+        .into_any_element()
 }

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::AppContext as _;
-use gpui_kit::assets::Assets;
+use gpui_kit::assets::AllAssets;
 use gpui_kit::component::{Theme as KitTheme, ThemeMode};
 use gpui_kit::gpui::{Bounds, KeyBinding, WindowBounds, WindowOptions, px, size};
 use loommd_config::{Config, Language as UiLanguage, ProviderConfig, Theme};
@@ -52,42 +52,46 @@ pub fn run() {
     let args = parse_args();
     let (config, config_file, config_error) = load_config();
     let engine = build_engine(args.mock_translator, &config.provider);
-    gpui_kit::application().with_assets(Assets).run(move |cx| {
-        gpui_kit::init(cx);
-        cx.bind_keys([
-            KeyBinding::new("ctrl-s", Save, None),
-            KeyBinding::new("ctrl-shift-o", AddFolder, None),
-            KeyBinding::new("ctrl-]", ToggleSidebar, None),
-            KeyBinding::new("ctrl-,", OpenSettings, None),
-        ]);
-        // gpui-kit 默认亮色；按配置切到暗色（全局切换会自动刷新所有窗口）。
-        KitTheme::change(ui_theme_mode(config.theme), None, cx);
-        // 设置页组件自带的文案（搜索框、Reset All 等）走 gpui-kit 自己的语言表。
-        gpui_kit::component::set_locale(kit_locale(config.language));
-        cx.activate(true);
+    // 完整图标目录（1830 个）：默认子集缺 languages / trash / save / download / ellipsis 等，
+    // 而顶栏与设置页都要用它们（Q-016）。
+    gpui_kit::application()
+        .with_assets(AllAssets)
+        .run(move |cx| {
+            gpui_kit::init(cx);
+            cx.bind_keys([
+                KeyBinding::new("ctrl-s", Save, None),
+                KeyBinding::new("ctrl-shift-o", AddFolder, None),
+                KeyBinding::new("ctrl-]", ToggleSidebar, None),
+                KeyBinding::new("ctrl-,", OpenSettings, None),
+            ]);
+            // gpui-kit 默认亮色；按配置切到暗色（全局切换会自动刷新所有窗口）。
+            KitTheme::change(ui_theme_mode(config.theme), None, cx);
+            // 设置页组件自带的文案（搜索框、Reset All 等）走 gpui-kit 自己的语言表。
+            gpui_kit::component::set_locale(kit_locale(config.language));
+            cx.activate(true);
 
-        let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            ..WindowOptions::default()
-        };
-        let path = args.path.clone();
-        let engine = engine.clone();
-        gpui_kit::open_window(options, cx, |window, cx| {
-            cx.new(|cx| {
-                App::new(
-                    path.clone(),
-                    config.clone(),
-                    config_file.clone(),
-                    config_error.clone(),
-                    engine.clone(),
-                    window,
-                    cx,
-                )
+            let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                ..WindowOptions::default()
+            };
+            let path = args.path.clone();
+            let engine = engine.clone();
+            gpui_kit::open_window(options, cx, |window, cx| {
+                cx.new(|cx| {
+                    App::new(
+                        path.clone(),
+                        config.clone(),
+                        config_file.clone(),
+                        config_error.clone(),
+                        engine.clone(),
+                        window,
+                        cx,
+                    )
+                })
             })
-        })
-        .expect("loommd: failed to open window");
-    });
+            .expect("loommd: failed to open window");
+        });
 }
 
 /// 配置里的主题 → gpui-kit 的主题模式。

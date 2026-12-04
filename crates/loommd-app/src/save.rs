@@ -98,13 +98,9 @@ pub(crate) fn confirm_unsaved(
                         Button::new("unsaved-cancel")
                             .ghost()
                             .label(tr(locale, Text::UnsavedCancel))
-                            .on_click({
-                                let app = app.clone();
-                                move |_, window, cx| {
-                                    window.close_dialog(cx);
-                                    // 留在原文档：树的高亮也拉回当前文档。
-                                    app.update(cx, |this, cx| this.highlight_current(cx)).ok();
-                                }
+                            .on_click(move |_, window, cx| {
+                                window.close_dialog(cx);
+                                // 留在原文档：自绘高亮按 `document_path` 判定，不需要拉回。
                             }),
                     )
                     .child(

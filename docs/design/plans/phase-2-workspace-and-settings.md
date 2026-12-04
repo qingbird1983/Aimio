@@ -163,3 +163,82 @@ pub startup: Startup,                              // LastDocument | LastWorkspa
 | 设置页改动 provider 后翻译入口仍指向旧 provider | 写回配置后立即 `OpenAiCompatible::from_sources` 重建；失败时保留旧 provider 并在状态栏给原因；`--mock-translator` 下不重建并明示 |
 | 侧栏树与设置页导航宽度不一致 | `Settings::sidebar_width(SIDEBAR_WIDTH)` 沿用文档侧栏的 280 |
 | 设置内容列宽 640（快捷键 760）、居中 | **未做**：`Settings` 组件自带的列表布局不可插入最大宽度约束，本轮用组件默认布局 |
+
+## 10. 视觉重做（Q-016 ~ Q-018）
+
+来源：所有者 2026-12-04 反馈「连 demo 玩具都不如」，裁定**几何与视觉以 Quiet 截图为准**（所有者「UI 强制法典」在冲突处让位），
+并给出九条硬要求；随后裁定**宫格的真实缩略图卡片 + 文件夹卡必须实现**。原型（`tmp/prototype/index.html`，不入库）
+已按 Quiet 截图与 quiet-md 源码逐项对齐，度量面板 54 项全绿，本节是把它落到 Rust 的设计。
+
+### 10.1 能力边界（按 gpui 0.3.15 / gpui-kit 0.12 源码核实，不是猜测）
+
+| 需要 | 实际能力 | 落法 |
+|---|---|---|
+| 毛玻璃 | **没有** `backdrop_blur` / 元素级 `filter`（全量 grep 0 命中） | 半透明底色（`sidebar.alpha(rail_opacity)`）+ 右侧 1px 发丝线 + `shadow_lg`；「不透明度」设置项改 alpha，仍然有效 |
+| 子树 transform | **没有** `Styled::transform`（只有图片 / SVG 吃 `TransformationMatrix`） | 卡片 hover 上浮用 `EffectTransition::slide_y`（改布局位置），不能 scale |
+| 布局属性动画 | **有**：`with_animation(id, anim, \|el, d\| el.w(..))` 每帧先跑 animator 再 `request_layout`；另有 `EffectTransition`（`width` / `height` / `fade` / `slide_x` / `slide_y`）与 `spring(...)` | 侧栏收缩、折叠展开、segmented 滑块都用它 |
+| 缩略图 0.28 重排 | **可行**：`TextView` 的 `body_font_size` 继承祖先 `.text_size()`，标题按它等比缩放（`text/node.rs:3516-3549`） | `div().text_size(px(15. * 0.28)).child(TextView::new(&state).style(...))`，与 quiet-md 机制一致 |
+| 大量卡片 | `v_virtual_list(view, id, item_sizes: Rc<Vec<Size<Pixels>>>, f)` | 宫格**每行一个 item**（size = (avail, card_h + gap)） |
+| 下拉动效 | `Popover` 内置**进场**（150ms `ease_out_cubic` + opacity + top），官方明确**无出场** | 进场复用内置；出场自绘（延迟关闭一帧 + `EffectTransition::fade`） |
+| 开关滑动 | `Switch` 的 thumb 已用 `spring(...)` 滑动 | 直接用组件，不自绘 |
+| 图标 | 默认子集 106 个缺 `languages` / `trash` / `save` / `download` / `ellipsis` 等；完整目录 1830 个（`AllAssets`） | 注册 `AllAssets`；两态图标用独立 SVG（`folder-closed` / `folder-open`、`chevron-down` / `chevron-right`、`eye` / `eye-off`、`panel-left` / `panel-left-open`、`sun` / `moon`），**不旋转同一图形** |
+| 4 级文字明暗 | 语义 token 只有 3 级（`foreground` / `muted_foreground` / `border`） | ink = `foreground`、ink-2 = `muted_foreground`、muted = `muted_foreground.alpha(0.75)`、subtle = `foreground.alpha(0.45)` |
+
+### 10.2 Q-016 侧栏 + 顶栏
+
+- **侧栏树改为自绘**（放弃 gpui-kit `tree`）：`tree()` 的 `render_item` 签名限定返回 `ListItem`，组件内部强制
+  `.selected(...)` 覆盖选中样式，且展开收起是**直接增删行**（无高度过渡）——三条都挡住本轮要求。
+  自绘后需要自己承担：扁平化可见节点、展开态、滚动。**虚拟化与键盘导航记 backlog**（触发条件：工作区大到侧栏卡顿）。
+- **行与高亮**：行 30px，高亮块 28px（上下各 1px）→ **相邻两个高亮之间正好 2px**（所有者硬要求）；
+  高亮是圆角 9 的填充、**无边框**；token 覆盖 `list_hover` = `rgba(0,0,0,.045)`、`list_active` = `rgba(0,0,0,.072)`，
+  并让 `active_highlight = true`（选中时只换底色、不改文字色，文字色由行自己控）。
+- **明暗**：未选中行文字 ink-2 + 图标 muted；hover 文字 ink + 图标 ink-2；选中文字 ink + 字重 500 + 图标 ink。
+- **图标两态**：目录展开 `folder-open` / 收起 `folder-closed`；工作区箭头 `chevron-down` / `chevron-right`；
+  侧栏开关 `panel-left` / `panel-left-open`。
+- **折叠展开**：容器 `height` 过渡 200ms；**侧栏收缩**：`width` 280 → 0 过渡 260ms。
+- **顶栏**：高 48、**无背景、无下边框、零文字按钮**；左面包屑（父级 muted、当前 ink，中间 `chevron-right`）；
+  右侧 pane segmented（纯图标）+ 1px 竖线 + 图标组（翻译 / 保存 / 导出 / 更多）。**移除顶栏的主题与 HUD 开关**
+  （设置页已有，同一动作只放一处）。窗口控制仍用系统标题栏（自绘无边框窗口记 backlog）。
+
+### 10.3 Q-017 自绘设置页
+
+弃用 gpui-kit `Settings`（`list` + `px_4` 固定结构，插不进最大宽与居中，也没有滑动滑块与气泡）。
+
+- 内容列 **960px**（= 640 × 1.5，所有者要求"再加宽二分之一"）居中；页标题 22 SEMIBOLD、上边距 40；
+  分组标题 13 SEMIBOLD ink-2；卡片圆角 16 + 1px border；行内边距 18 × 17、行最小高 62。
+- 行标题 15 SEMIBOLD ink；**二级说明 13 muted、强制一行**（`truncate`），超出时自动加 `circle-question-mark`
+  按钮 → `Popover` 气泡（max-width 320）显示全文。文案全部压到一行内。
+- segmented **自绘滑动滑块**（容器 + 绝对定位 thumb + `spring`）；开关用 `Switch`（弹簧滑动已内置）；
+  下拉用 `Popover` + 可搜索列表（进场内置、出场自绘）。
+- 导航含「设置」标题与分区图标；外观分区新增「毛玻璃」开关与「不透明度」滑块（写回 `rail_glass` / `rail_opacity`）。
+- 六分区功能与 Q-015 **等价**（主题 / 语言 / 启动项 / provider 四项 / API key 遮罩 / 文档库增删 / 快捷键真实键位 / 关于）。
+
+### 10.4 Q-018 文档库宫格
+
+列数与卡片几何**照抄 quiet-md 公式**（`src/folder_page.rs:1049-1066`），不自创响应式规则：
+
+```
+avail  = 视口宽 − 侧栏宽 − 48          // 左右各 24 padding
+gap    = 该层含纯文件夹 ? 24 : 16
+wide   = max(1, floor((avail + gap) / (200 + gap)))
+n      = wide >= 4 ? max(4, floor((avail + gap) / (240 + gap)))
+                 : clamp(floor((avail + gap) / (160 + gap)), 1, 3)
+col_w  = (avail − gap × (n − 1)) / n    // 唯一随窗口等比的量
+card_h = col_w × 1.2                    // 固定 5:6
+```
+
+- 缩略图 = `TextView` + `text_size(px(15 × 0.28))` 线性重排（正文 15→4.2px、标题 28→7.84px；
+  代码块字号 / 圆角 / 内边距、表格单元格内边距、引用块、段落间距都用 `TextViewStyle` 覆盖）。
+- 文档卡：圆角 32、0.5 发丝线、`drop(.035, 8, 22, −2)`、hover 环 3px、内边距 18、卡内标题 14 / 20 BOLD（不缩放）。
+- 文件夹卡：背板圆角 18 + tab（40% 宽 × 6% 高）+ 3 张纸（80% × 64%、圆角 10、位姿
+  `(0, .16, 0°)` `(.03, .135, 2.5°)` `(−.035, .115, −3°)`）+ 斜切前片 + 标签（15 / 22 SEMIBOLD + 12 / 18 计数）。
+- 承载：`v_virtual_list` 每行一个 item；窗口尺寸变化时重算 `n` / `col_w`（只改样式与 item_sizes，不重建内容）。
+- 侧栏点工作区 → 进宫格；点文档卡 → 进文档视图；点文件夹卡 → 进子目录。
+
+### 10.5 动效清单（统一缓动 `cubic-bezier(.2,.8,.2,1)`）
+
+| 对象 | 时长 |
+|---|---|
+| hover（按钮 / 行高亮 / 卡片边框） | 150ms |
+| 折叠展开、segmented 滑块、开关、下拉进出场 | 200ms |
+| 侧栏收缩、文件夹卡纸张抬升 | 260ms |

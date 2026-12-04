@@ -56,6 +56,13 @@ pub struct ProviderConfig {
 /// 最近打开的文档条数上限。
 pub const RECENT_LIMIT: usize = 50;
 
+/// 侧栏不透明度下限（百分比）：再低侧栏文字就压不住底下的内容。
+pub const RAIL_OPACITY_MIN: u8 = 40;
+/// 侧栏不透明度上限（百分比）。
+pub const RAIL_OPACITY_MAX: u8 = 100;
+/// 侧栏不透明度默认值（百分比）。
+pub const RAIL_OPACITY_DEFAULT: u8 = 72;
+
 /// 启动时打开什么。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -92,6 +99,12 @@ pub struct Config {
     pub recent: Vec<RecentDocument>,
     /// 启动时打开什么（Q-012）。
     pub startup: Startup,
+    /// 侧栏是否启用毛玻璃：半透明底色 + 发丝线 + 阴影（Q-016）。
+    ///
+    /// gpui 没有 `backdrop_blur`，这里的"毛玻璃"是半透明底色而非真模糊。
+    pub rail_glass: bool,
+    /// 侧栏底色不透明度，百分比，范围 `RAIL_OPACITY_MIN..=RAIL_OPACITY_MAX`（Q-016）。
+    pub rail_opacity: u8,
 }
 
 impl Default for Config {
@@ -104,6 +117,8 @@ impl Default for Config {
             workspaces: Vec::new(),
             recent: Vec::new(),
             startup: Startup::default(),
+            rail_glass: true,
+            rail_opacity: RAIL_OPACITY_DEFAULT,
         }
     }
 }
@@ -207,6 +222,19 @@ impl Config {
     /// 最近打开的文档。
     pub fn last_document(&self) -> Option<&RecentDocument> {
         self.recent.first()
+    }
+
+    /// 侧栏底色的 alpha（`0.40..=1.0`）；关掉毛玻璃时恒为 1。
+    pub fn rail_alpha(&self) -> f32 {
+        if !self.rail_glass {
+            return 1.;
+        }
+        f32::from(self.rail_opacity.clamp(RAIL_OPACITY_MIN, RAIL_OPACITY_MAX)) / 100.
+    }
+
+    /// 设置侧栏不透明度（越界值收敛到范围内）。
+    pub fn set_rail_opacity(&mut self, value: u8) {
+        self.rail_opacity = value.clamp(RAIL_OPACITY_MIN, RAIL_OPACITY_MAX);
     }
 }
 

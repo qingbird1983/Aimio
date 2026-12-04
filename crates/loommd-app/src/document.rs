@@ -128,7 +128,7 @@ impl App {
 
         self.reparse_units(cx);
         self.remember_document(&path, cx);
-        self.reveal_document(cx);
+        self.reveal_document();
         cx.notify();
     }
 

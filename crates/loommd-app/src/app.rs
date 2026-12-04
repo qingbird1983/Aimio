@@ -14,12 +14,11 @@ use std::time::Duration;
 
 use gpui_fps::fps_monitor;
 use gpui_kit::component::{
-    ActiveTheme as _, Theme as KitTheme, h_flex,
+    ActiveTheme as _, h_flex,
     highlighter::Language,
     input::{EditorState, InputState},
     status_bar::StatusBar,
     text::TextViewState,
-    tree::{TreeEvent, TreeState},
     v_flex,
 };
 use gpui_kit::gpui::{
@@ -28,13 +27,13 @@ use gpui_kit::gpui::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AppContext as _, gpui};
-use loommd_config::{Config, RecentDocument, Startup, Theme};
+use loommd_config::{Config, RecentDocument, Startup};
 use loommd_i18n::{Locale, Text, fill, tr};
 use loommd_translate::{
     CancelToken, TranslationCache, TranslationProvider, TranslationUnit, ViewMode,
 };
 
-use crate::boot::{ConfigFailure, Engine, ui_locale, ui_theme_mode};
+use crate::boot::{ConfigFailure, Engine, ui_locale};
 use crate::document::{Document, load, window_title};
 use crate::save::{Save, confirm_close};
 use crate::settings_view::{OpenSettings, SettingsMirror};
@@ -99,6 +98,8 @@ pub(crate) struct App {
     pub(crate) failures: Vec<(String, String)>,
     pub(crate) message: Option<String>,
     pub(crate) pane: RightPane,
+    /// 视图切换滑块的上一个位置：切换时从它滑到当前选中项。
+    pub(crate) pane_thumb_from: usize,
     pub(crate) show_fps: bool,
     /// 尚未同步进预览的最新编辑器内容。
     pub(crate) pending_text: Option<SharedString>,
@@ -106,12 +107,12 @@ pub(crate) struct App {
     pub(crate) sync_task: Option<Task<()>>,
     /// 已添加的工作区文件夹（与 `config.workspaces` 同步）。
     pub(crate) workspaces: Vec<PathBuf>,
-    /// 侧栏树。
-    pub(crate) tree_state: Entity<TreeState>,
-    /// 最近一次扫描结果；重建树时不必重扫磁盘。
+    /// 最近一次扫描结果；渲染侧栏树时不必重扫磁盘。
     pub(crate) scanned: Vec<(PathBuf, Vec<Entry>)>,
-    /// 用户展开的目录；重建树时保持展开态。
+    /// 用户展开的目录；渲染时按它决定哪些子树可见。
     pub(crate) expanded: HashSet<PathBuf>,
+    /// 正在播放收起过渡的目录：子行多渲染到过渡结束为止。
+    pub(crate) collapsing: HashSet<PathBuf>,
     /// 侧栏是否处于展开状态（窄窗口另按宽度判定）。
     pub(crate) sidebar_open: bool,
     /// 每次重扫自增；序号对不上的扫描结果丢弃。
@@ -140,14 +141,23 @@ impl App {
     ) -> Self {
         let locale = ui_locale(config.language);
 
-        // 配置文件里的路径可能是正斜杠（早期写入）：统一成原生分隔符，
-        // 否则同一路径在窗口标题里会一半正斜杠一半反斜杠。
+        // 工作区路径统一成绝对路径，并按真实目录去重、丢掉已不存在的目录。
+        // 相对路径的语义依赖启动目录：实测配置里残留的 `tmp\samples` 与
+        // `F:\...\tmp\samples` 并存时，侧栏会出现两个同名工作区。
         let mut config_changed = false;
-        let normalized: Vec<String> = config
-            .workspaces
-            .iter()
-            .map(|entry| workspace::native(Path::new(entry)).display().to_string())
-            .collect();
+        let mut keys: HashSet<PathBuf> = HashSet::new();
+        let mut normalized: Vec<String> = Vec::new();
+        for entry in &config.workspaces {
+            let path = workspace::absolute(&workspace::native(Path::new(entry)));
+            // `canonicalize` 既是存在性校验，也是去重键（同一目录的不同写法解析到同一个键）。
+            let Ok(key) = std::fs::canonicalize(&path) else {
+                continue;
+            };
+            if !keys.insert(key) {
+                continue;
+            }
+            normalized.push(path.display().to_string());
+        }
         if normalized != config.workspaces {
             config.workspaces = normalized;
             config_changed = true;
@@ -158,7 +168,7 @@ impl App {
             .recent
             .iter()
             .map(|item| RecentDocument {
-                path: workspace::native(Path::new(&item.path))
+                path: workspace::absolute(&workspace::native(Path::new(&item.path)))
                     .display()
                     .to_string(),
                 opened_at: item.opened_at,
@@ -172,7 +182,8 @@ impl App {
 
         // 启动参数：文件夹 → 加为工作区；文件 → 打开它并把所在目录加为工作区；
         // 没给参数 → 按「启动时打开」恢复上次文档。
-        let path = path.map(|path| workspace::native(&path));
+        // 参数可能是相对路径：必须先绝对化，否则同一个目录会以相对写法再进一次工作区。
+        let path = path.map(|path| workspace::absolute(&workspace::native(&path)));
         let document_path = match path {
             Some(path) if path.is_dir() => {
                 config_changed |= config.add_workspace(&path.display().to_string());
@@ -190,7 +201,7 @@ impl App {
             None => match config.startup {
                 Startup::LastDocument => config
                     .last_document()
-                    .map(|recent| workspace::native(Path::new(&recent.path))),
+                    .map(|recent| workspace::absolute(&workspace::native(Path::new(&recent.path)))),
                 Startup::LastWorkspace | Startup::Empty => None,
             },
         };
@@ -221,12 +232,6 @@ impl App {
             }
             None => (TranslationCache::new(), None),
         };
-
-        let tree_state = cx.new(|cx| TreeState::new(cx));
-        cx.subscribe(&tree_state, |this: &mut Self, _, event: &TreeEvent, cx| {
-            this.on_tree_event(event, cx);
-        })
-        .detach();
 
         // 编辑器内容变化 → 防抖后同步预览与对照视图（见 PREVIEW_SYNC_DELAY）。
         cx.observe(&editor_state, |this: &mut Self, editor, cx| {
@@ -300,13 +305,14 @@ impl App {
             failures: Vec::new(),
             message: None,
             pane: RightPane::Preview,
+            pane_thumb_from: 0,
             show_fps: false,
             pending_text: None,
             sync_task: None,
             workspaces,
-            tree_state,
             scanned: Vec::new(),
             expanded: HashSet::new(),
+            collapsing: HashSet::new(),
             sidebar_open: true,
             scan_generation: 0,
             session_generation: 0,
@@ -342,23 +348,6 @@ impl App {
         } else {
             title
         }
-    }
-
-    /// 明暗主题一键切换：立即生效并写回配置文件。
-    pub(crate) fn toggle_theme(&mut self, cx: &mut Context<Self>) {
-        let next = match self.config.theme {
-            Theme::Light => Theme::Dark,
-            Theme::Dark => Theme::Light,
-        };
-        if self.config_file.is_none() {
-            self.config.theme = next;
-            self.mirror.theme.set(next);
-            KitTheme::change(ui_theme_mode(next), None, cx);
-            self.message = Some(tr(self.locale, Text::ThemeNotSaved).to_owned());
-            cx.notify();
-            return;
-        }
-        self.set_theme(next, cx);
     }
 
     /// 写回配置文件；写入失败时在状态栏给原因（不中断当前操作）。
@@ -446,15 +435,14 @@ impl Render for App {
         let main = match self.main_view {
             MainView::Document => h_flex()
                 .size_full()
-                .when(self.sidebar_visible(window), |this| {
-                    this.child(self.render_sidebar(cx))
-                })
+                // 侧栏始终渲染：宽度靠过渡收放（0 ↔ 280），不靠增删元素。
+                .child(self.render_sidebar(window, cx))
                 .child(
                     v_flex()
                         .flex_1()
                         .min_w_0()
                         .h_full()
-                        .child(self.render_title_bar(cx))
+                        .child(self.render_title_bar(window, cx))
                         .child(self.render_body(cx))
                         .child(status_bar),
                 )
