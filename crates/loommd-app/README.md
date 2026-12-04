@@ -11,11 +11,14 @@
   翻译在 `background_executor` 里跑同步 provider，结果逐段回 UI 线程写缓存并刷新视图。
 - **对照视图**（Q-007）：右栏可切换 预览 / 逐段对照 / 仅译文 / 仅原文；未译段落给「翻译此段」链接
   （`loommd://translate/<键>`，由 `TextView::on_link_click` 拦截），只译该段。
+- **保存**（Q-009）：`Ctrl+S` 或顶栏「保存」把编辑器内容写回原文件；有未保存改动时窗口标题加 `*`、
+  状态栏显示「未保存」；关闭窗口时弹出「保存 / 不保存 / 取消」确认。保存是唯一会写原文的路径
+  （翻译与导出只产出派生文件）。
 - 状态：空态（未打开文档）与错误态（读取失败）都给出"下一步做什么"的提示，不崩不白屏；
   未配置 provider 时翻译入口禁用并在状态栏给出配置指引。
 - 后续：设置页（provider / 主题 / i18n）。
 - 模块：`boot.rs`（命令行参数、配置读取、provider 构建、文档载入）、`app.rs`（窗口与渲染）、
-  `translate.rs`（单元重建、对照视图刷新、后台翻译任务、导出）。
+  `save.rs`（保存、未保存判定、关闭前确认）、`translate.rs`（单元重建、对照视图刷新、后台翻译任务、导出）。
 
 ## 安装 / 用法
 
@@ -30,9 +33,10 @@ cargo run -p loommd -- tmp/samples/sample.md --mock-translator  # 无 API key �
 ```
 
 翻译需要 `LOOMMD_API_KEY` / `LOOMMD_BASE_URL` / `LOOMMD_MODEL`（OpenAI 兼容接口）；不配置时翻译入口禁用。
-派生文件与原文同目录：译文缓存 `<文档>.zh.cache.json`、导出译文 `<文档>.zh.md`；原文永不被改写。
+派生文件与原文同目录：译文缓存 `<文档>.zh.cache.json`、导出译文 `<文档>.zh.md`；翻译与导出永不写原文，
+只有「保存」（`Ctrl+S` / 顶栏按钮）会把你的编辑写回原文件。
 
-快捷键（Windows）：撤销 `Ctrl+Z`、重做 `Ctrl+Y`。顶栏的「性能 HUD」开关打开 `gpui-fps` 读数
+快捷键（Windows）：保存 `Ctrl+S`、撤销 `Ctrl+Z`、重做 `Ctrl+Y`。顶栏的「性能 HUD」开关打开 `gpui-fps` 读数
 （帧率 / 帧耗时 / GPU / 内存），用于滚动与按键预算验收（滚动 ≤ 16.7ms、按键到出帧 ≤ 33ms，Q-002 定案）。
 
 ## 测试

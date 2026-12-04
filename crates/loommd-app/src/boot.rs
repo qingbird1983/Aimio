@@ -9,12 +9,13 @@ use std::time::Duration;
 use gpui_kit::AppContext as _;
 use gpui_kit::assets::Assets;
 use gpui_kit::component::{Theme as KitTheme, ThemeMode};
-use gpui_kit::gpui::{Bounds, WindowBounds, WindowOptions, px, size};
+use gpui_kit::gpui::{Bounds, KeyBinding, WindowBounds, WindowOptions, px, size};
 use loommd_config::{Config, Language as UiLanguage, ProviderConfig, Theme};
 use loommd_i18n::{Locale, Text, tr};
 use loommd_translate::{EchoProvider, OpenAiCompatible, TranslationProvider};
 
 use crate::app::App;
+use crate::save::Save;
 
 /// 主窗口初始尺寸。
 const WINDOW_WIDTH: f32 = 1400.;
@@ -57,6 +58,7 @@ pub fn run() {
     let provider = build_provider(args.mock_translator, &config.provider);
     gpui_kit::application().with_assets(Assets).run(move |cx| {
         gpui_kit::init(cx);
+        cx.bind_keys([KeyBinding::new("ctrl-s", Save, None)]);
         // gpui-kit 默认亮色；按配置切到暗色（全局切换会自动刷新所有窗口）。
         KitTheme::change(ui_theme_mode(config.theme), None, cx);
         cx.activate(true);

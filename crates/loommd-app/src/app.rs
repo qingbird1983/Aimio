@@ -34,6 +34,7 @@ use loommd_translate::{
 };
 
 use crate::boot::{ConfigFailure, Document, load, ui_locale, ui_theme_mode, window_title};
+use crate::save::{Save, confirm_close};
 
 /// 滚动帧耗预算（Q-002 定案：60FPS 一帧）。HUD 图表按此刻度分级，读数可直接对照预算。
 const FRAME_BUDGET: Duration = Duration::from_micros(16_700);
@@ -56,10 +57,16 @@ pub(crate) struct App {
     pub(crate) editor_state: Entity<EditorState>,
     pub(crate) preview_state: Entity<TextViewState>,
     pub(crate) view_state: Entity<TextViewState>,
-    document: Document,
+    pub(crate) document: Document,
     pub(crate) document_path: Option<PathBuf>,
     /// 当前原文（编辑器内容）。
     pub(crate) source: String,
+    /// 磁盘基线：上次读入或写出的内容，用来判定有没有未保存改动。
+    pub(crate) saved_text: String,
+    /// 编辑器内容与磁盘基线不一致。
+    pub(crate) dirty: bool,
+    /// 上一次设给窗口的标题，避免每帧重复设置。
+    last_title: String,
     pub(crate) units: Vec<TranslationUnit>,
     pub(crate) cache: TranslationCache,
     pub(crate) cache_file: Option<PathBuf>,
@@ -123,7 +130,14 @@ impl App {
 
         // 编辑器内容变化 → 防抖后同步预览与对照视图（见 PREVIEW_SYNC_DELAY）。
         cx.observe(&editor_state, |this: &mut Self, editor, cx| {
-            this.pending_text = Some(editor.read(cx).value());
+            let text = editor.read(cx).value();
+            // 按内容比对而不是按事件计数：observe 也会因选区 / 焦点变化触发（P-004）。
+            let dirty = this.save_target().is_some() && text != this.saved_text;
+            if dirty != this.dirty {
+                this.dirty = dirty;
+                cx.notify();
+            }
+            this.pending_text = Some(text);
             this.sync_task = None;
             this.sync_task = Some(cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(PREVIEW_SYNC_DELAY).await;
@@ -137,12 +151,24 @@ impl App {
         })
         .detach();
 
+        // 有未保存改动时拦下关闭，交给确认对话框决定去留。
+        let weak = cx.weak_entity();
+        window.on_window_should_close(cx, move |window, cx| {
+            let Some(app) = weak.upgrade() else {
+                return true;
+            };
+            if !app.read(cx).dirty {
+                return true;
+            }
+            confirm_close(&app.downgrade(), window, cx);
+            false
+        });
+
         // 焦点给编辑器：打开即可输入，IME 不用先点一下。
         let focus_handle = editor_state.focus_handle(cx);
         window.defer(cx, move |window, cx| {
             focus_handle.focus(window, cx);
         });
-        window.set_window_title(&window_title(&document, locale));
 
         let mut app = Self {
             editor_state,
@@ -150,7 +176,10 @@ impl App {
             view_state,
             document,
             document_path: path,
-            source,
+            source: source.clone(),
+            saved_text: source,
+            dirty: false,
+            last_title: String::new(),
             units,
             cache,
             cache_file,
@@ -173,10 +202,20 @@ impl App {
         app
     }
 
-    fn document_name(&self) -> String {
+    pub(crate) fn document_name(&self) -> String {
         match &self.document {
             Document::Loaded { name, .. } | Document::Failed { name, .. } => name.clone(),
             Document::None => tr(self.locale, Text::NoDocumentName).to_owned(),
+        }
+    }
+
+    /// 窗口标题：文档名 + 应用名；有未保存改动时加 `*` 前缀。
+    fn window_title(&self) -> String {
+        let title = window_title(&self.document, self.locale);
+        if self.dirty {
+            format!("*{title}")
+        } else {
+            title
         }
     }
 
@@ -209,6 +248,9 @@ impl App {
         match &self.document {
             Document::Loaded { .. } => parts.push(tr(locale, Text::LayoutHint).to_owned()),
             Document::Failed { .. } | Document::None => {}
+        }
+        if self.dirty {
+            parts.push(tr(locale, Text::Unsaved).to_owned());
         }
         if let Some((done, total)) = self.progress {
             parts.push(fill(
@@ -276,6 +318,16 @@ impl App {
             .child(gpui::div().flex_1())
             .child(self.render_pane_switch(cx))
             .child(self.render_translate_button(cx))
+            .child(
+                Button::new("save")
+                    .outline()
+                    .small()
+                    .label(tr(self.locale, Text::Save))
+                    .disabled(!self.dirty)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.save(cx);
+                    })),
+            )
             .child(
                 Button::new("export")
                     .outline()
@@ -466,11 +518,20 @@ impl App {
 
 impl Render for App {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let title = self.window_title();
+        if title != self.last_title {
+            window.set_window_title(&title);
+            self.last_title = title;
+        }
+
         gpui::div()
             .relative()
             .size_full()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
+            .on_action(cx.listener(|this, _: &Save, _, cx| {
+                this.save(cx);
+            }))
             .child(
                 v_flex()
                     .size_full()

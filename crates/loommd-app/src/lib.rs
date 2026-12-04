@@ -5,6 +5,7 @@
 
 mod app;
 mod boot;
+mod save;
 mod translate;
 
 pub use boot::run;

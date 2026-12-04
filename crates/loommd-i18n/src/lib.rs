@@ -35,6 +35,7 @@ texts! {
     PaneSourceOnly,
     TranslateAll,
     CancelTranslate,
+    Save,
     ExportTranslation,
     ThemeLight,
     ThemeDark,
@@ -48,6 +49,7 @@ texts! {
     // 状态栏
     CharCount,
     LayoutHint,
+    Unsaved,
     TranslateProgress,
     TranslateFailures,
     ProviderUnconfigured,
@@ -75,6 +77,14 @@ texts! {
     CacheWriteFailed,
     Exported,
     ExportFailed,
+
+    // 保存与关闭前确认
+    Saved,
+    SaveFailed,
+    UnsavedTitle,
+    UnsavedDescription,
+    UnsavedDiscard,
+    UnsavedCancel,
 
     // 对照视图
     Untranslated,
@@ -135,6 +145,7 @@ fn zh(text: Text) -> &'static str {
         Text::PaneSourceOnly => "仅原文",
         Text::TranslateAll => "翻译全文",
         Text::CancelTranslate => "中断翻译",
+        Text::Save => "保存",
         Text::ExportTranslation => "导出译文",
         Text::ThemeLight => "主题：亮",
         Text::ThemeDark => "主题：暗",
@@ -146,6 +157,7 @@ fn zh(text: Text) -> &'static str {
 
         Text::CharCount => "{count} 字符",
         Text::LayoutHint => "左栏编辑 · 右栏预览 / 译文",
+        Text::Unsaved => "未保存",
         Text::TranslateProgress => "翻译 {done}/{total}",
         Text::TranslateFailures => "{count} 段失败：{reason}",
         Text::ProviderUnconfigured => "未配置 provider：{where}，或用 --mock-translator 演示",
@@ -174,6 +186,13 @@ fn zh(text: Text) -> &'static str {
         Text::Exported => "已导出 {path}",
         Text::ExportFailed => "导出失败：{error}",
 
+        Text::Saved => "已保存",
+        Text::SaveFailed => "保存失败：{error}",
+        Text::UnsavedTitle => "保存改动？",
+        Text::UnsavedDescription => "「{name}」有未保存的改动。",
+        Text::UnsavedDiscard => "不保存",
+        Text::UnsavedCancel => "取消",
+
         Text::Untranslated => "未翻译",
         Text::TranslateThis => "翻译此段",
 
@@ -199,6 +218,7 @@ fn en(text: Text) -> &'static str {
         Text::PaneSourceOnly => "Source only",
         Text::TranslateAll => "Translate all",
         Text::CancelTranslate => "Cancel",
+        Text::Save => "Save",
         Text::ExportTranslation => "Export translation",
         Text::ThemeLight => "Theme: Light",
         Text::ThemeDark => "Theme: Dark",
@@ -210,6 +230,7 @@ fn en(text: Text) -> &'static str {
 
         Text::CharCount => "{count} chars",
         Text::LayoutHint => "Edit on the left · preview / translation on the right",
+        Text::Unsaved => "Unsaved",
         Text::TranslateProgress => "Translating {done}/{total}",
         Text::TranslateFailures => "{count} failed: {reason}",
         Text::ProviderUnconfigured => {
@@ -241,6 +262,13 @@ fn en(text: Text) -> &'static str {
         Text::CacheWriteFailed => "Cache write failed: {error}",
         Text::Exported => "Exported {path}",
         Text::ExportFailed => "Export failed: {error}",
+
+        Text::Saved => "Saved",
+        Text::SaveFailed => "Save failed: {error}",
+        Text::UnsavedTitle => "Save changes?",
+        Text::UnsavedDescription => "{name} has unsaved changes.",
+        Text::UnsavedDiscard => "Don't save",
+        Text::UnsavedCancel => "Cancel",
 
         Text::Untranslated => "Not translated",
         Text::TranslateThis => "Translate this block",
