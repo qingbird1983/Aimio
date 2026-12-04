@@ -28,11 +28,11 @@ macro_rules! texts {
 }
 
 texts! {
-    // 顶栏：视图切换与动作
+    // 顶栏：布局切换与动作
     PanePreview,
-    PaneBoth,
-    PaneTranslationOnly,
-    PaneSourceOnly,
+    LayoutSource,
+    LayoutSplit,
+    PaneTranslation,
     TranslateAll,
     CancelTranslate,
     Save,
@@ -49,6 +49,13 @@ texts! {
     ToggleSidebar,
     SidebarEmptyTitle,
     SidebarEmptyHint,
+
+    // 图标气泡说明（悬停延迟弹出）
+    TooltipShowSidebar,
+    WindowMinimize,
+    WindowMaximize,
+    WindowRestore,
+    WindowClose,
 
     // 窗口标题与文档名
     TitleReadFailed,
@@ -191,9 +198,9 @@ pub fn placeholders(template: &str) -> Vec<String> {
 fn zh(text: Text) -> &'static str {
     match text {
         Text::PanePreview => "预览",
-        Text::PaneBoth => "逐段对照",
-        Text::PaneTranslationOnly => "仅译文",
-        Text::PaneSourceOnly => "仅原文",
+        Text::LayoutSource => "源码",
+        Text::LayoutSplit => "分栏",
+        Text::PaneTranslation => "译文对照",
         Text::TranslateAll => "翻译全文",
         Text::CancelTranslate => "中断翻译",
         Text::Save => "保存",
@@ -209,6 +216,12 @@ fn zh(text: Text) -> &'static str {
         Text::ToggleSidebar => "收起 / 展开侧栏",
         Text::SidebarEmptyTitle => "还没有文件夹",
         Text::SidebarEmptyHint => "点上方按钮添加一个，或按 Ctrl+Shift+O。",
+
+        Text::TooltipShowSidebar => "展开侧栏",
+        Text::WindowMinimize => "最小化",
+        Text::WindowMaximize => "最大化",
+        Text::WindowRestore => "还原",
+        Text::WindowClose => "关闭",
 
         Text::TitleReadFailed => "（读取失败）",
         Text::NoDocumentName => "未打开文档",
@@ -317,9 +330,9 @@ fn zh(text: Text) -> &'static str {
 fn en(text: Text) -> &'static str {
     match text {
         Text::PanePreview => "Preview",
-        Text::PaneBoth => "Side by side",
-        Text::PaneTranslationOnly => "Translation only",
-        Text::PaneSourceOnly => "Source only",
+        Text::LayoutSource => "Source",
+        Text::LayoutSplit => "Split",
+        Text::PaneTranslation => "Translation",
         Text::TranslateAll => "Translate all",
         Text::CancelTranslate => "Cancel",
         Text::Save => "Save",
@@ -335,6 +348,12 @@ fn en(text: Text) -> &'static str {
         Text::ToggleSidebar => "Collapse / expand sidebar",
         Text::SidebarEmptyTitle => "No folders yet",
         Text::SidebarEmptyHint => "Add one with the button above, or press Ctrl+Shift+O.",
+
+        Text::TooltipShowSidebar => "Show sidebar",
+        Text::WindowMinimize => "Minimize",
+        Text::WindowMaximize => "Maximize",
+        Text::WindowRestore => "Restore",
+        Text::WindowClose => "Close",
 
         Text::TitleReadFailed => " (read failed)",
         Text::NoDocumentName => "No document",

@@ -17,18 +17,18 @@ use std::time::Duration;
 use gpui_kit::StatefulInteractiveElement as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::InteractiveElementExt as _;
-use gpui_kit::component::{ActiveTheme as _, Icon, h_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, h_flex, tooltip::Tooltip};
 use gpui_kit::gpui::{
-    Animation, AnimationExt as _, AnyElement, Context, FontWeight, Hsla, InteractiveElement as _,
-    IntoElement, ParentElement as _, SharedString, Styled as _, Window, WindowControlArea, div,
-    ease_in_out, px, white,
+    Action, Animation, AnimationExt as _, AnyElement, Context, FontWeight, Hsla,
+    InteractiveElement as _, IntoElement, ParentElement as _, SharedString, Styled as _, Window,
+    WindowControlArea, div, ease_in_out, px, white,
 };
 use gpui_kit::prelude::FluentBuilder as _;
-use loommd_i18n::{Text, tr};
-use loommd_translate::ViewMode;
+use loommd_i18n::{Locale, Text, tr};
 
-use crate::app::{App, RightPane};
+use crate::app::{App, Layout};
 use crate::document::Document;
+use crate::save::Save;
 use crate::sidebar::{hover_fills, ink, ink2, muted};
 
 const TOPBAR_HEIGHT: f32 = 48.;
@@ -66,6 +66,7 @@ impl App {
         let (parent, name) = self.breadcrumb();
         let (hover, _) = hover_fills(cx);
         let subtle = cx.theme().foreground.alpha(0.45);
+        let locale = self.locale;
 
         h_flex()
             .h(px(TOPBAR_HEIGHT))
@@ -80,6 +81,7 @@ impl App {
                     ink2(cx),
                     hover,
                     false,
+                    Hint::new(tr(locale, Text::TooltipShowSidebar)),
                     cx,
                     |this, _, cx| {
                         this.sidebar_open = true;
@@ -144,6 +146,7 @@ impl App {
                 ink2(cx),
                 hover,
                 !self.dirty,
+                Hint::new(tr(locale, Text::Save)).with_action(&Save),
                 cx,
                 |this, _, cx| {
                     this.save(cx);
@@ -155,10 +158,19 @@ impl App {
                 ink2(cx),
                 hover,
                 !matches!(self.document, Document::Loaded { .. }) || !self.units_ready,
+                Hint::new(tr(locale, Text::ExportTranslation)),
                 cx,
                 |this, _, cx| this.export(cx),
             ))
-            .child(window_controls(window, cx))
+            // 图标组与窗口控制按钮之间的分隔：两组分属不同职责（文档动作 / 窗口动作）。
+            .child(
+                div()
+                    .w(px(1.))
+                    .h(px(DIVIDER_HEIGHT))
+                    .mx(px(6.))
+                    .bg(cx.theme().border),
+            )
+            .child(window_controls(window, locale, cx))
             .into_any_element()
     }
 
@@ -193,26 +205,23 @@ impl App {
         (parent, name)
     }
 
-    /// 视图切换：胶囊 + 滑动滑块（位置由索引算，切换时从上一个位置滑到新位置）。
+    /// 布局切换：胶囊 + 滑动滑块（源码 / 分栏 / 预览）。
     fn render_pane_switch(&self, cx: &mut Context<Self>) -> AnyElement {
         let options = [
-            (IconName::Type, RightPane::Preview),
-            (IconName::Columns2, RightPane::View(ViewMode::Both)),
-            (
-                IconName::Languages,
-                RightPane::View(ViewMode::TranslationOnly),
-            ),
-            (IconName::FileText, RightPane::View(ViewMode::SourceOnly)),
+            (IconName::FileText, Layout::Source, Text::LayoutSource),
+            (IconName::Columns2, Layout::Split, Text::LayoutSplit),
+            (IconName::Type, Layout::Preview, Text::PanePreview),
         ];
         let to = options
             .iter()
-            .position(|(_, pane)| *pane == self.pane)
-            .unwrap_or(0);
-        let from = self.pane_thumb_from.min(options.len() - 1);
+            .position(|(_, layout, _)| *layout == self.layout)
+            .unwrap_or(1);
+        let from = self.layout_thumb_from.min(options.len() - 1);
         let (hover, _) = hover_fills(cx);
         let selected_color = ink(cx);
         let normal_color = muted(cx);
         let hover_text = ink2(cx);
+        let locale = self.locale;
 
         div()
             .relative()
@@ -243,8 +252,9 @@ impl App {
                 options
                     .into_iter()
                     .enumerate()
-                    .map(|(index, (name, pane))| {
+                    .map(|(index, (name, layout, label))| {
                         let selected = index == to;
+                        let hint = tr(locale, label);
                         div()
                             .id(SharedString::from(format!("pane-{index}")))
                             .relative()
@@ -259,6 +269,7 @@ impl App {
                             } else {
                                 normal_color
                             })
+                            .tooltip(move |window, cx| Tooltip::new(hint).build(window, cx))
                             .hover(move |this| {
                                 if selected {
                                     this
@@ -276,8 +287,8 @@ impl App {
                                 },
                             ))
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                this.pane_thumb_from = to;
-                                this.pane = pane;
+                                this.layout_thumb_from = to;
+                                this.layout = layout;
                                 this.sync_visible_pane(cx);
                             }))
                             .into_any_element()
@@ -288,6 +299,7 @@ impl App {
 
     /// 翻译全文 / 中断：运行中换成停止图标。
     fn render_translate_button(&self, hover: Hsla, cx: &mut Context<Self>) -> AnyElement {
+        let locale = self.locale;
         if self.running {
             return icon_button(
                 "cancel-translate",
@@ -295,6 +307,7 @@ impl App {
                 cx.theme().semantic_tokens().colors.destructive,
                 hover,
                 false,
+                Hint::new(tr(locale, Text::CancelTranslate)),
                 cx,
                 |this, _, cx| {
                     this.cancel.cancel();
@@ -311,6 +324,7 @@ impl App {
             self.provider.is_none()
                 || !matches!(self.document, Document::Loaded { .. })
                 || !self.units_ready,
+            Hint::new(tr(locale, Text::TranslateAll)),
             cx,
             |this, _, cx| this.start_translation(None, cx),
         )
@@ -318,13 +332,37 @@ impl App {
     }
 }
 
+/// 图标按钮的悬停说明：文字 + 可选快捷键（快捷键从真实绑定读，不是写死的）。
+struct Hint {
+    text: SharedString,
+    action: Option<Box<dyn Action>>,
+}
+
+impl Hint {
+    fn new(text: impl Into<SharedString>) -> Self {
+        Self {
+            text: text.into(),
+            action: None,
+        }
+    }
+
+    fn with_action(mut self, action: &dyn Action) -> Self {
+        self.action = Some(action.boxed_clone());
+        self
+    }
+}
+
 /// 顶栏图标按钮：32×32、圆角 8、悬停换底色；禁用时降到 subtle 且不响应。
+///
+/// 悬停超过 gpui 的默认延迟（500ms）后弹气泡说明——图标不带文字，含义只能靠气泡交代。
+#[allow(clippy::too_many_arguments)]
 fn icon_button(
     id: &str,
     name: IconName,
     color: Hsla,
     hover: Hsla,
     disabled: bool,
+    hint: Hint,
     cx: &mut Context<App>,
     on_click: impl Fn(&mut App, &mut Window, &mut Context<App>) + 'static,
 ) -> AnyElement {
@@ -333,6 +371,7 @@ fn icon_button(
     } else {
         color
     };
+    let Hint { text, action } = hint;
     div()
         .id(SharedString::from(id.to_owned()))
         .w(px(ICON_BUTTON))
@@ -342,6 +381,13 @@ fn icon_button(
         .items_center()
         .justify_center()
         .text_color(text_color)
+        .tooltip(move |window, cx| {
+            let tip = Tooltip::new(text.clone());
+            match &action {
+                Some(action) => tip.action(action.as_ref(), None).build(window, cx),
+                None => tip.build(window, cx),
+            }
+        })
         .when(!disabled, |this| {
             this.hover(move |this| this.bg(hover))
                 .on_click(cx.listener(move |this, _, window, cx| on_click(this, window, cx)))
@@ -355,23 +401,27 @@ fn icon_button(
 /// 系统标题栏已隐藏，三个按钮自己画；点击与按下态不自己处理——标记 `WindowControlArea` 后
 /// 系统在 `WM_NCHITTEST` 里返回 `HTMINBUTTON` / `HTMAXBUTTON` / `HTCLOSE` 并负责动作，
 /// 这样关闭仍会走 `on_window_should_close`（未保存改动的确认不会被绕过）。
-pub(crate) fn window_controls(window: &Window, cx: &mut Context<App>) -> AnyElement {
+pub(crate) fn window_controls(
+    window: &Window,
+    locale: Locale,
+    cx: &mut Context<App>,
+) -> AnyElement {
     let (hover, _) = hover_fills(cx);
     let danger = cx.theme().semantic_tokens().colors.destructive;
-    let max_icon = if window.is_maximized() {
-        IconName::WindowRestore
+    let (max_icon, max_label) = if window.is_maximized() {
+        (IconName::WindowRestore, Text::WindowRestore)
     } else {
-        IconName::WindowMaximize
+        (IconName::WindowMaximize, Text::WindowMaximize)
     };
     h_flex()
         .flex_none()
         .h_full()
-        .ml(px(8.))
         .child(control_button(
             "win-minimize",
             IconName::WindowMinimize,
             WindowControlArea::Min,
             hover,
+            tr(locale, Text::WindowMinimize),
             cx,
         ))
         .child(control_button(
@@ -379,6 +429,7 @@ pub(crate) fn window_controls(window: &Window, cx: &mut Context<App>) -> AnyElem
             max_icon,
             WindowControlArea::Max,
             hover,
+            tr(locale, max_label),
             cx,
         ))
         .child(control_button(
@@ -386,6 +437,7 @@ pub(crate) fn window_controls(window: &Window, cx: &mut Context<App>) -> AnyElem
             IconName::WindowClose,
             WindowControlArea::Close,
             danger,
+            tr(locale, Text::WindowClose),
             cx,
         ))
         .into_any_element()
@@ -397,6 +449,7 @@ fn control_button(
     name: IconName,
     area: WindowControlArea,
     hover_bg: Hsla,
+    hint: &'static str,
     cx: &mut Context<App>,
 ) -> AnyElement {
     let close = matches!(area, WindowControlArea::Close);
@@ -409,6 +462,7 @@ fn control_button(
         .items_center()
         .justify_center()
         .text_color(color)
+        .tooltip(move |window, cx| Tooltip::new(hint).build(window, cx))
         .hover(move |this| {
             this.bg(hover_bg)
                 .text_color(if close { white() } else { color })

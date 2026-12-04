@@ -11,7 +11,7 @@ use gpui_kit::gpui::{Context, Window};
 use loommd_i18n::{Locale, Text, fill, tr};
 use loommd_translate::TranslationCache;
 
-use crate::app::{App, RightPane};
+use crate::app::{App, Layout, RightContent};
 use crate::save::confirm_unsaved;
 
 /// 载入的文档。
@@ -113,7 +113,8 @@ impl App {
                 &[("error", &error)],
             )
         });
-        self.pane = RightPane::Preview;
+        self.layout = Layout::Split;
+        self.right_content = RightContent::Preview;
         self.pending_text = None;
         self.sync_task = None;
         self.units = Vec::new();

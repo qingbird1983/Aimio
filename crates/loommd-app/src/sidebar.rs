@@ -18,7 +18,7 @@ use gpui_kit::StatefulInteractiveElement as _;
 use gpui_kit::actions;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{ActiveTheme as _, Icon, ThemeMode, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, ThemeMode, h_flex, tooltip::Tooltip, v_flex};
 use gpui_kit::gpui::{
     Animation, AnimationExt as _, AnyElement, App as GpuiApp, Context, FontWeight, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, SharedString,
@@ -258,6 +258,7 @@ impl App {
                                 "add-folder",
                                 IconName::FolderPlus,
                                 hover,
+                                tr(locale, Text::AddFolder),
                                 cx,
                                 |this, window, cx| this.add_workspace(window, cx),
                             ))
@@ -265,6 +266,7 @@ impl App {
                                 "toggle-rail",
                                 IconName::PanelLeft,
                                 hover,
+                                tr(locale, Text::ToggleSidebar),
                                 cx,
                                 |this, _, cx| {
                                     this.sidebar_open = false;
@@ -529,11 +531,12 @@ impl App {
     }
 }
 
-/// 侧栏顶部的图标按钮：32×32、圆角 8、悬停换底色。
+/// 侧栏顶部的图标按钮：32×32、圆角 8、悬停换底色；悬停延迟后弹气泡说明。
 fn icon_button(
     id: &str,
     icon_name: IconName,
     hover: Hsla,
+    hint: &'static str,
     cx: &mut Context<App>,
     on_click: impl Fn(&mut App, &mut Window, &mut Context<App>) + 'static,
 ) -> AnyElement {
@@ -546,6 +549,7 @@ fn icon_button(
         .items_center()
         .justify_center()
         .text_color(ink2(cx))
+        .tooltip(move |window, cx| Tooltip::new(hint).build(window, cx))
         .hover(move |this| this.bg(hover))
         .child(icon(icon_name, ROW_ICON, ink2(cx)))
         .on_click(cx.listener(move |this, _, window, cx| {

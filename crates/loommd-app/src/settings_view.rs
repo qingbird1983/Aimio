@@ -356,6 +356,6 @@ impl App {
                         this.on_double_click(|_, window, _| window.titlebar_double_click())
                     }),
             )
-            .child(window_controls(window, cx))
+            .child(window_controls(window, locale, cx))
     }
 }

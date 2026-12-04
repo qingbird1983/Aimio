@@ -10,6 +10,7 @@ Q-016 自绘侧栏 / 顶栏时连续踩到四类问题（T1 阶段 / Windows / g
 3. computer-use 没有 `hover` / `move_mouse`，无法让两行同时出现高亮去量 2px 间隙。
 4. 侧栏不透明度三档（40 / 72 / 100）实测只差 3 个色阶，设置项等于没有。
 5. 隐藏系统标题栏后，自绘的最小化 / 最大化 / 关闭按钮点不动（如果整条顶栏都标了拖拽区）。
+6. 图标没有悬停说明；`gpui-component` 的 `ManagedTooltipExt` 是 `pub(crate)`，外部挂不上 tooltip。
 
 ## 根因
 
@@ -33,6 +34,12 @@ Q-016 自绘侧栏 / 顶栏时连续踩到四类问题（T1 阶段 / Windows / g
    `window_control_hitboxes`（注册顺序 = 元素树顺序，父先子后），返回**第一个**覆盖该点的区域。
    整条顶栏标 `WindowControlArea::Drag` 的话，子按钮即使自己标了 `Min` / `Max` / `Close` 也会被父容器
    的 Drag 抢先 → 系统当成 `HTCAPTION`，按钮点不动。
+6. **tooltip 用 gpui 原生 API**：`InteractiveElement::tooltip(build)`（`build: Fn(&mut Window, &mut App)
+   -> AnyView`）+ `tooltip_show_delay(Duration)`，默认延迟 `DEFAULT_TOOLTIP_SHOW_DELAY = 500ms`。
+   内容用 `gpui_component::tooltip::Tooltip::new(text).build(window, cx)`，要显示真实快捷键就
+   `.action(&Save, None)`（内部走 `Kbd::binding_for_action` 读实际绑定）。
+   `gpui-component` 的 `ManagedTooltipExt` 是 `pub(crate)`，只有组件自己的 `Button::tooltip()` 可用——
+   自绘按钮不要为了 tooltip 换成 `Button`（会丢掉 Quiet 几何）。
 
 ## 修复
 
@@ -55,6 +62,9 @@ Q-016 自绘侧栏 / 顶栏时连续踩到四类问题（T1 阶段 / Windows / g
    设置页整页替换主区（没有文档顶栏），拖拽区与控制按钮要在它的顶栏里补一份。
    实测：拖拽窗口位移与注入量一致、双击最大化到 2816×1248、双击还原、最小化 `IsIconic` 为真、
    关闭弹出「保存改动？」。
+6. **图标气泡**：自绘按钮直接挂原生 `.tooltip(|window, cx| Tooltip::new(text).build(window, cx))`，
+   需要快捷键就 `.action(&Save, None)`；`icon_button` 参数因此超过 7 个，加
+   `#[allow(clippy::too_many_arguments)]`（与 `render_row` 同例）。
 
 ## 预防
 

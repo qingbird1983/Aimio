@@ -4,11 +4,11 @@ use gpui_kit::gpui::Context;
 use loommd_i18n::{Text, fill, tr};
 use loommd_md::Document;
 use loommd_translate::{
-    CancelToken, ProviderError, TranslationRequest, TranslationUnit, export_path,
+    CancelToken, ProviderError, TranslationRequest, TranslationUnit, ViewMode, export_path,
     export_translation, plan, render_view, split_units,
 };
 
-use crate::app::{App, RightPane};
+use crate::app::{App, RightContent};
 
 /// 解析原文并切成翻译单元；解析失败时退回空列表（界面仍显示原文）。
 pub(crate) fn parse_units(source: &str) -> Vec<TranslationUnit> {
@@ -60,28 +60,34 @@ impl App {
         .detach();
     }
 
-    /// 按当前 pane 同步可见的那一侧；隐藏的一侧不刷新，省掉一次全量解析。
+    /// 按当前右栏内容同步可见的那一侧；隐藏的一侧不刷新，省掉一次全量解析。
     pub(crate) fn sync_visible_pane(&mut self, cx: &mut Context<Self>) {
-        match self.pane {
-            RightPane::Preview => {
+        match self.right_content {
+            RightContent::Preview => {
                 self.preview_state
                     .update(cx, |state, cx| state.set_text(&self.source, cx));
             }
-            RightPane::View(_) => self.refresh_view(cx),
+            RightContent::Translation => self.refresh_view(cx),
         }
     }
 
-    /// 按当前视图模式重建右侧译文视图的文本。
+    /// 按当前右栏内容重建译文视图的文本（内容不是译文时什么都不做）。
     pub(crate) fn refresh_view(&mut self, cx: &mut Context<Self>) {
         cx.notify();
-        let RightPane::View(mode) = self.pane else {
+        if self.right_content != RightContent::Translation {
             return;
-        };
+        }
         // units 落后于原文时渲染会错位，等后台解析结果。
         if !self.units_ready {
             return;
         }
-        let text = render_view(&self.source, &self.units, &self.cache, mode, self.locale);
+        let text = render_view(
+            &self.source,
+            &self.units,
+            &self.cache,
+            ViewMode::Both,
+            self.locale,
+        );
         self.view_state
             .update(cx, |state, cx| state.set_text(&text, cx));
     }
@@ -131,6 +137,8 @@ impl App {
         self.progress = Some((0, targets.len()));
         self.failures.clear();
         self.message = None;
+        // 翻译一开始就把右栏切到译文对照：否则进度条在跑、右栏还停在预览。
+        self.right_content = RightContent::Translation;
         cx.notify();
 
         cx.spawn(async move |this, cx| {

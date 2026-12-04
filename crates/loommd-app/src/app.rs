@@ -28,9 +28,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AppContext as _, gpui};
 use loommd_config::{Config, RecentDocument, Startup};
 use loommd_i18n::{Locale, Text, fill, tr};
-use loommd_translate::{
-    CancelToken, TranslationCache, TranslationProvider, TranslationUnit, ViewMode,
-};
+use loommd_translate::{CancelToken, TranslationCache, TranslationProvider, TranslationUnit};
 
 use crate::boot::{ConfigFailure, Engine, ui_locale};
 use crate::document::{Document, load, window_title};
@@ -47,13 +45,27 @@ const FRAME_BUDGET: Duration = Duration::from_micros(16_700);
 /// 不防抖时每次按键都全量重解析——10 万字文档实测单帧 37ms、P95 91ms，超出 A4 的 33ms 预算。
 pub(crate) const PREVIEW_SYNC_DELAY: Duration = Duration::from_millis(200);
 
-/// 右侧栏显示什么。
+/// 正文布局：决定编辑器与右栏谁在场。
+///
+/// 早期版本只有「编辑器 + 右栏」一种布局，四个按钮只换右栏内容——编辑器恒在左侧，
+/// 所以无论怎么切看起来都是分栏。现在布局与右栏内容分成两个维度。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum RightPane {
-    /// 原文预览。
+pub(crate) enum Layout {
+    /// 只编辑器（源码）。
+    Source,
+    /// 编辑器 + 右栏（分栏）。
+    Split,
+    /// 只右栏（预览）。
     Preview,
-    /// 译文视图（逐段对照 / 仅译文 / 仅原文）。
-    View(ViewMode),
+}
+
+/// 右栏显示什么。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RightContent {
+    /// 原文的 Markdown 预览。
+    Preview,
+    /// 译文逐段对照。
+    Translation,
 }
 
 /// 主区显示什么：文档视图，或整页替换的设置页。
@@ -96,9 +108,10 @@ pub(crate) struct App {
     pub(crate) progress: Option<(usize, usize)>,
     pub(crate) failures: Vec<(String, String)>,
     pub(crate) message: Option<String>,
-    pub(crate) pane: RightPane,
-    /// 视图切换滑块的上一个位置：切换时从它滑到当前选中项。
-    pub(crate) pane_thumb_from: usize,
+    pub(crate) layout: Layout,
+    pub(crate) right_content: RightContent,
+    /// 布局切换滑块的上一个位置：切换时从它滑到当前选中项。
+    pub(crate) layout_thumb_from: usize,
     pub(crate) show_fps: bool,
     /// 尚未同步进预览的最新编辑器内容。
     pub(crate) pending_text: Option<SharedString>,
@@ -303,8 +316,9 @@ impl App {
             progress: None,
             failures: Vec::new(),
             message: None,
-            pane: RightPane::Preview,
-            pane_thumb_from: 0,
+            layout: Layout::Split,
+            right_content: RightContent::Preview,
+            layout_thumb_from: 0,
             show_fps: false,
             pending_text: None,
             sync_task: None,
