@@ -19,12 +19,12 @@ const SAMPLES_DIR: &str = "tmp/samples";
 /// bench 每项测量轮数：取中位数看典型耗时，取峰值做预算判定（偶发抖动不误报）。
 const ROUNDS: usize = 5;
 
-/// 纯逻辑链路预算：编辑停止后触发一次同步（解析 → 块切分 → 对照渲染），
-/// 纯逻辑必须落在一帧（16.7ms）内，给 TextView 的排版与绘制留出余量。
+/// UI 线程链路预算：编辑停止后 UI 线程承担的纯逻辑（块切分 → 失效判定 → 对照渲染），
+/// 必须落在一帧（16.7ms）内，给 TextView 的排版与绘制留出余量。
+///
+/// 整篇解析自 Q-010 起在后台线程执行，不占 UI 线程预算——它仍照旧测量并打印（无预算），
+/// 以便回归时看得见；口径修订见 roadmap §4 决策日志。
 const CHAIN_BUDGET: Duration = Duration::from_millis(16);
-
-/// 解析单项预算：链路里最重的一项，不得独占整条链路的预算。
-const PARSE_BUDGET: Duration = Duration::from_millis(10);
 
 /// 小样例模板：覆盖验收要求的全部块——中英混排、表格、代码块、任务列表、删除线、脚注，
 /// 图片用 `{{IMAGE}}` 占位（运行时填入 data URL，样本自包含、不依赖外部文件）。
@@ -186,6 +186,7 @@ fn print_rows(rows: &[Row]) -> bool {
 
 /// 纯逻辑预算判定：10 万字文档的解析 / 块切分 / 失效判定 / 对照渲染耗时。
 ///
+/// 预算只判 UI 线程链路（Q-010 起整篇解析在后台线程执行）；解析成本照旧测量打印，不设预算。
 /// UI 帧耗预算（滚动 ≤16.7ms、按键 ≤33ms）无法在 CLI 里量，需在真实窗口用性能 HUD 读数判定。
 fn bench() -> Result<(), Box<dyn std::error::Error>> {
     let source = long_sample();
@@ -205,9 +206,9 @@ fn bench() -> Result<(), Box<dyn std::error::Error>> {
             None,
         ),
         Row::new(
-            "parse",
+            "parse（后台线程）",
             measure(|| Document::parse(&source).is_ok()),
-            Some(PARSE_BUDGET),
+            None,
         ),
         Row::new("split_units", measure(|| split_units(&doc).len()), None),
         Row::new("plan", measure(|| plan(&units, &cache).missing.len()), None),
@@ -217,13 +218,22 @@ fn bench() -> Result<(), Box<dyn std::error::Error>> {
             None,
         ),
         Row::new(
-            "链路：parse+split+render",
+            "UI 线程链路：split+plan+render",
+            measure(|| {
+                let units = split_units(&doc);
+                let missing = plan(&units, &cache).missing.len();
+                render_view(&source, &units, &cache, ViewMode::Both, Locale::ZhCn).len() + missing
+            }),
+            Some(CHAIN_BUDGET),
+        ),
+        Row::new(
+            "后台链路：parse+split+render",
             measure(|| {
                 let doc = Document::parse(&source).ok()?;
                 let units = split_units(&doc);
                 Some(render_view(&source, &units, &cache, ViewMode::Both, Locale::ZhCn).len())
             }),
-            Some(CHAIN_BUDGET),
+            None,
         ),
     ];
 
@@ -240,7 +250,8 @@ fn bench() -> Result<(), Box<dyn std::error::Error>> {
     );
     let ok = print_rows(&rows);
 
-    println!("\nUI 帧耗预算（滚动 ≤16.7ms、按键到出帧 ≤33ms，Q-002 定案）只能在真实窗口里量：");
+    println!("\n整篇解析自 Q-010 起在后台线程执行，不占 UI 线程预算——成本仍在上表打印以便回归。");
+    println!("UI 帧耗预算（滚动 ≤16.7ms、按键到出帧 ≤33ms，Q-002 定案）只能在真实窗口里量：");
     println!("  cargo run --release -p loommd -- tmp/samples/long.md");
     println!("  顶栏「性能 HUD：开」后滚动 / 输入，读 FRAME 与 P95。");
 

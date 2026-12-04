@@ -50,6 +50,7 @@ texts! {
     CharCount,
     LayoutHint,
     Unsaved,
+    Parsing,
     TranslateProgress,
     TranslateFailures,
     ProviderUnconfigured,
@@ -158,6 +159,7 @@ fn zh(text: Text) -> &'static str {
         Text::CharCount => "{count} 字符",
         Text::LayoutHint => "左栏编辑 · 右栏预览 / 译文",
         Text::Unsaved => "未保存",
+        Text::Parsing => "解析中…",
         Text::TranslateProgress => "翻译 {done}/{total}",
         Text::TranslateFailures => "{count} 段失败：{reason}",
         Text::ProviderUnconfigured => "未配置 provider：{where}，或用 --mock-translator 演示",
@@ -231,6 +233,7 @@ fn en(text: Text) -> &'static str {
         Text::CharCount => "{count} chars",
         Text::LayoutHint => "Edit on the left · preview / translation on the right",
         Text::Unsaved => "Unsaved",
+        Text::Parsing => "Parsing…",
         Text::TranslateProgress => "Translating {done}/{total}",
         Text::TranslateFailures => "{count} failed: {reason}",
         Text::ProviderUnconfigured => {

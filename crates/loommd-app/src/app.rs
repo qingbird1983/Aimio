@@ -68,6 +68,10 @@ pub(crate) struct App {
     /// 上一次设给窗口的标题，避免每帧重复设置。
     last_title: String,
     pub(crate) units: Vec<TranslationUnit>,
+    /// `units` 是否与当前 `source` 同步——后台解析完成前为 `false`。
+    pub(crate) units_ready: bool,
+    /// 每次原文变化自增；后台解析结果回来时序号对不上就丢弃。
+    pub(crate) units_generation: u64,
     pub(crate) cache: TranslationCache,
     pub(crate) cache_file: Option<PathBuf>,
     /// 配置与配置文件路径（主题 / 语言 / provider）。
@@ -170,7 +174,7 @@ impl App {
             focus_handle.focus(window, cx);
         });
 
-        let mut app = Self {
+        Self {
             editor_state,
             preview_state,
             view_state,
@@ -181,6 +185,8 @@ impl App {
             dirty: false,
             last_title: String::new(),
             units,
+            units_ready: true,
+            units_generation: 0,
             cache,
             cache_file,
             config,
@@ -197,9 +203,7 @@ impl App {
             show_fps: false,
             pending_text: None,
             sync_task: None,
-        };
-        app.refresh_view(cx);
-        app
+        }
     }
 
     pub(crate) fn document_name(&self) -> String {
@@ -251,6 +255,9 @@ impl App {
         }
         if self.dirty {
             parts.push(tr(locale, Text::Unsaved).to_owned());
+        }
+        if !self.units_ready {
+            parts.push(tr(locale, Text::Parsing).to_owned());
         }
         if let Some((done, total)) = self.progress {
             parts.push(fill(
@@ -333,7 +340,9 @@ impl App {
                     .outline()
                     .small()
                     .label(tr(self.locale, Text::ExportTranslation))
-                    .disabled(!matches!(self.document, Document::Loaded { .. }))
+                    .disabled(
+                        !matches!(self.document, Document::Loaded { .. }) || !self.units_ready,
+                    )
                     .on_click(cx.listener(|this, _, _, cx| this.export(cx))),
             )
             .child(
@@ -389,7 +398,7 @@ impl App {
                 .when(selected, |button| button.outline())
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.pane = pane;
-                    this.refresh_view(cx);
+                    this.sync_visible_pane(cx);
                 }))
         }))
     }
@@ -411,7 +420,11 @@ impl App {
             .primary()
             .small()
             .label(tr(self.locale, Text::TranslateAll))
-            .disabled(self.provider.is_none() || !matches!(self.document, Document::Loaded { .. }))
+            .disabled(
+                self.provider.is_none()
+                    || !matches!(self.document, Document::Loaded { .. })
+                    || !self.units_ready,
+            )
             .on_click(cx.listener(|this, _, _, cx| this.start_translation(None, cx)))
             .into_any_element()
     }

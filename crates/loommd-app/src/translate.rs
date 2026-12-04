@@ -4,7 +4,7 @@ use gpui_kit::gpui::Context;
 use loommd_i18n::{Text, fill, tr};
 use loommd_md::Document;
 use loommd_translate::{
-    CancelToken, ProviderError, TranslationRequest, TranslationUnit, ViewMode, export_path,
+    CancelToken, ProviderError, TranslationRequest, TranslationUnit, export_path,
     export_translation, plan, render_view, split_units,
 };
 
@@ -18,7 +18,7 @@ pub(crate) fn parse_units(source: &str) -> Vec<TranslationUnit> {
 }
 
 impl App {
-    /// 编辑器内容稳定后调用：更新原文、重建单元、同步预览与译文视图。
+    /// 编辑器内容稳定后调用：更新原文、在后台重算翻译单元、同步可见的那一侧视图。
     pub(crate) fn apply_source(&mut self, source: String, cx: &mut Context<Self>) {
         // 编辑器的 observe 也会因选区、焦点变化触发；内容没变就什么都不做，
         // 否则会顺手清掉刚设置的翻译提示。
@@ -26,24 +26,60 @@ impl App {
             return;
         }
         self.source = source;
-        self.units = parse_units(&self.source);
         // 原文变了，上一轮的翻译结论（"已全部命中缓存"等）不再成立。
         self.message = None;
-        self.preview_state
-            .update(cx, |state, cx| state.set_text(&self.source, cx));
-        self.refresh_view(cx);
+        self.units_generation += 1;
+        self.units_ready = false;
+
+        // 整篇解析在 10 万字文档上约 138ms，必须离开 UI 线程（Q-010）。
+        let generation = self.units_generation;
+        let text = self.source.clone();
+        cx.spawn(async move |this, cx| {
+            let units = cx
+                .background_executor()
+                .spawn(async move { parse_units(&text) })
+                .await;
+            this.update(cx, |this, cx| {
+                // 解析期间原文又变了：这份结果已经过期，丢弃（更新的任务会接手）。
+                if this.units_generation != generation {
+                    return;
+                }
+                this.units = units;
+                this.units_ready = true;
+                this.sync_visible_pane(cx);
+            })
+            .ok();
+        })
+        .detach();
+
+        self.sync_visible_pane(cx);
+        cx.notify();
+    }
+
+    /// 按当前 pane 同步可见的那一侧；隐藏的一侧不刷新，省掉一次全量解析。
+    pub(crate) fn sync_visible_pane(&mut self, cx: &mut Context<Self>) {
+        match self.pane {
+            RightPane::Preview => {
+                self.preview_state
+                    .update(cx, |state, cx| state.set_text(&self.source, cx));
+            }
+            RightPane::View(_) => self.refresh_view(cx),
+        }
     }
 
     /// 按当前视图模式重建右侧译文视图的文本。
     pub(crate) fn refresh_view(&mut self, cx: &mut Context<Self>) {
-        let mode = match self.pane {
-            RightPane::View(mode) => mode,
-            RightPane::Preview => ViewMode::Both,
+        cx.notify();
+        let RightPane::View(mode) = self.pane else {
+            return;
         };
+        // units 落后于原文时渲染会错位，等后台解析结果。
+        if !self.units_ready {
+            return;
+        }
         let text = render_view(&self.source, &self.units, &self.cache, mode, self.locale);
         self.view_state
             .update(cx, |state, cx| state.set_text(&text, cx));
-        cx.notify();
     }
 
     /// 开始翻译：`only_key` 为 `Some` 时只译该段（「翻译此段」入口），否则译全部待译段落。
@@ -51,6 +87,11 @@ impl App {
     /// 网络调用在后台执行器里跑（同步 provider），结果逐段回到 UI 线程写缓存并刷新视图。
     pub(crate) fn start_translation(&mut self, only_key: Option<String>, cx: &mut Context<Self>) {
         if self.running {
+            return;
+        }
+        if !self.units_ready {
+            self.message = Some(tr(self.locale, Text::Parsing).to_owned());
+            cx.notify();
             return;
         }
         let Some(provider) = self.provider.clone() else {
@@ -189,6 +230,11 @@ impl App {
         let Some(document_path) = self.document_path.clone() else {
             return;
         };
+        if !self.units_ready {
+            self.message = Some(tr(self.locale, Text::Parsing).to_owned());
+            cx.notify();
+            return;
+        }
         let target = export_path(&document_path);
         let text = export_translation(&self.source, &self.units, &self.cache, self.locale);
         let locale = self.locale;
