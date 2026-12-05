@@ -46,7 +46,14 @@ impl TranslationProvider for EchoProvider {
         on_chunk: &mut dyn FnMut(&str),
     ) -> Result<String, ProviderError> {
         // 按字符分片推送，便于界面观察流式增量；每片之间检查取消。
-        let translation = format!("【译文】{}", request.source);
+        // 标题把前缀插在 `#` 之后，保持标题标记仍在行首（否则演示时标题会退化成段落）。
+        let marker_len = request.source.len() - request.source.trim_start_matches('#').len();
+        let (marker, body) = request.source.split_at(marker_len);
+        let translation = if !marker.is_empty() && !body.trim().is_empty() {
+            format!("{marker} 【译文】{}", body.trim_start())
+        } else {
+            format!("【译文】{}", request.source)
+        };
         for chunk in translation.chars().collect::<Vec<_>>().chunks(8) {
             if cancel.is_cancelled() {
                 return Err(ProviderError::Cancelled);
@@ -83,6 +90,20 @@ mod tests {
 
         assert_eq!(translation, "【译文】Hello");
         assert_eq!(chunks.concat(), translation);
+    }
+
+    #[test]
+    fn heading_prefix_stays_after_the_markers() {
+        let provider = EchoProvider::new();
+        let cancel = CancelToken::new();
+        let translation = provider
+            .translate(
+                &TranslationRequest::to_chinese("## 标题"),
+                &cancel,
+                &mut |_| {},
+            )
+            .unwrap();
+        assert_eq!(translation, "## 【译文】标题");
     }
 
     #[test]

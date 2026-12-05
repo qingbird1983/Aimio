@@ -16,7 +16,8 @@ use gpui_kit::gpui::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use loommd_i18n::{Text, tr};
-use loommd_md::Heading;
+use loommd_md::{Document, Heading};
+use loommd_translate::UnitKind;
 
 use crate::app::{App, Layout};
 use crate::sidebar::{hover_fills, ink2, muted};
@@ -40,7 +41,11 @@ impl App {
         }
 
         let open = self.outline_open;
-        let outline = self.outline.clone();
+        let outline = if open {
+            self.outline_entries()
+        } else {
+            Vec::new()
+        };
         let weak = cx.weak_entity();
         let on_open_change = {
             let weak = weak.clone();
@@ -139,12 +144,81 @@ impl App {
             cx.notify();
         }
     }
+
+    /// 大纲条目：标题显示**当前译到哪就用哪的译文**，未译时保留原文。
+    ///
+    /// 译文缓存按标题单元的内容哈希命中；正在流式生成的那个标题直接用部分译文，
+    /// 所以文档译到哪，大纲就同步到哪，不会出现「文档译了十块、大纲还是原文」。
+    fn outline_entries(&self) -> Vec<OutlineEntry> {
+        self.outline
+            .iter()
+            .map(|heading| OutlineEntry {
+                depth: heading.depth,
+                text: self.outline_title(heading),
+                range: heading.range.clone(),
+            })
+            .collect()
+    }
+
+    fn outline_title(&self, heading: &Heading) -> String {
+        let Some(unit) = heading_unit(&self.units, heading) else {
+            return heading.text.clone();
+        };
+        if let Some(stream) = &self.translation.streaming
+            && stream.key == unit.key()
+            && let Ok(partial) = stream.text.lock()
+            && !partial.trim().is_empty()
+            && let Some(text) = heading_plain(&partial)
+        {
+            return text;
+        }
+        display_heading(heading, self.cache.get(unit.key()))
+    }
+}
+
+/// 标题对应的翻译单元：按源范围匹配（大纲与单元来自同一次解析）。
+fn heading_unit<'a>(
+    units: &'a [loommd_translate::TranslationUnit],
+    heading: &Heading,
+) -> Option<&'a loommd_translate::TranslationUnit> {
+    units
+        .iter()
+        .find(|unit| unit.kind() == UnitKind::Heading && unit.range() == heading.range)
+}
+
+/// 有译文用译文的纯文本，没有就保留原文标题。
+fn display_heading(heading: &Heading, translated: Option<&str>) -> String {
+    translated
+        .and_then(heading_plain)
+        .unwrap_or_else(|| heading.text.clone())
+}
+
+/// 大纲里显示的一行：层级、纯文本标题、原文范围。
+struct OutlineEntry {
+    depth: u8,
+    text: String,
+    range: Range<usize>,
+}
+
+/// 标题译文转纯文本：取第一行，去掉前导 `#`，再按行内 Markdown 解析一次去标记。
+fn heading_plain(markdown: &str) -> Option<String> {
+    let line = markdown.lines().find(|line| !line.trim().is_empty())?;
+    let source = line.trim_start().trim_start_matches('#').trim();
+    if source.is_empty() {
+        return None;
+    }
+    Document::parse(&format!("# {source}"))
+        .ok()
+        .and_then(|doc| loommd_md::outline(&doc).into_iter().next())
+        .map(|heading| heading.text)
+        .filter(|text| !text.is_empty())
+        .or_else(|| Some(source.to_owned()))
 }
 
 /// 浮层里的一行标题：按层级缩进，整行可点，点击后关面板并滚动。
 fn outline_item(
     index: usize,
-    heading: &Heading,
+    heading: &OutlineEntry,
     normal: Hsla,
     dim: Hsla,
     hover: Hsla,
@@ -179,4 +253,48 @@ fn outline_item(
         })
         .child(div().flex_1().min_w_0().truncate().child(text))
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use loommd_translate::split_units;
+
+    #[test]
+    fn heading_plain_strips_prefix_and_inline_markup() {
+        assert_eq!(
+            heading_plain("## 中文**标题**").as_deref(),
+            Some("中文标题")
+        );
+        assert_eq!(
+            heading_plain("中文 `代码` 标题").as_deref(),
+            Some("中文 代码 标题")
+        );
+        assert_eq!(heading_plain("###   "), None);
+    }
+
+    #[test]
+    fn heading_unit_matches_nested_headings_by_source_range() {
+        let source = "# 一\n\n正文\n\n> ## 二\n\n> 引用\n";
+        let doc = Document::parse(source).expect("parse");
+        let units = split_units(&doc);
+        let headings = loommd_md::outline(&doc);
+        assert_eq!(headings.len(), 2);
+        for heading in &headings {
+            let unit = heading_unit(&units, heading).expect("heading unit");
+            assert_eq!(unit.kind(), UnitKind::Heading);
+            assert_eq!(unit.range(), heading.range);
+        }
+    }
+
+    #[test]
+    fn display_heading_falls_back_to_source_when_untranslated() {
+        let doc = Document::parse("# 原始标题\n").expect("parse");
+        let heading = loommd_md::outline(&doc).remove(0);
+        assert_eq!(display_heading(&heading, None), "原始标题");
+        assert_eq!(
+            display_heading(&heading, Some("## 中文**标题**")),
+            "中文标题"
+        );
+    }
 }

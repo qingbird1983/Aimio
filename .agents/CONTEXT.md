@@ -28,7 +28,8 @@
   不存在后块先回填。并发化时必须按索引缓冲、前序完成后再提交（`render_blocks` 文档已写）。
 - **滚动**：`translation.list.logical_scroll_top().item_ix` 直接是顶层块索引，窗口映射退化为
   1:1；刷新只 `remeasure_items` 变化的行，不 `reset`。
-- **大纲**：标题按源范围找所属顶层块 → `scroll_to_reveal_item`；不再用渲染字节锚点。
+- **大纲**：标题按源范围找所属标题单元，优先用流式部分译文、其次缓存译文，转纯文本后显示；
+  未译标题保留原文。跳转用 `scroll_to_reveal_item` 按顶层块定位。
 - **状态收拢**：新增 `translate_view.rs`（`TranslationView { list, rows, streaming, drawn }`），
   `app.rs` / `translate.rs` 因此回到 600 行以内。
 
@@ -37,8 +38,11 @@
 - **passed（真机 mock，2026-12-06）**：`tmp/samples/sample.md`——首段部分译文从
   「本段 8 字」长到 64 字，块 1→2→3 依次出现；`long.md`——流式期间滚到第 1/2 组，
   连续多次 150ms 刷新后视图停在原地不跳顶；滚动后顶栏显示新窗口「翻译完成 1/1 段」。
+  `q037-sections.md`——首窗译完后打开大纲：标题 01–05 显示译文，标题 06 起仍原文。
 - **passed（单测）**：`render_blocks_keeps_one_row_per_top_level_block`、
-  `render_blocks_replaces_only_the_streaming_unit`。
+  `render_blocks_replaces_only_the_streaming_unit`、`heading_plain_strips_prefix_and_inline_markup`、
+  `heading_unit_matches_nested_headings_by_source_range`、
+  `display_heading_falls_back_to_source_when_untranslated`。
 - **passed（门禁）**：fmt、clippy `--all-targets -D warnings`、`cargo test --workspace --locked`、
   check-size、check-secrets。
 - **not run**：真实 provider 的流式（mock 按 8 字/120ms 分片，已验证节流与顺序；
@@ -53,8 +57,10 @@
 ## 下一步（按优先级，注明阻塞项）
 
 1. **等所有者给模型配置页的细调意见**（他说会告诉怎么改；不要自作主张继续改）。
-2. **所有者手验**：Q-031 另存为 / 导出到；Q-027 品牌图标目测；Q-037 可顺手看一眼手感。
-3. Q-037 后续可选：并排模式真机、流式节奏（150ms / mock 120ms）与真实网络下的观感。
+2. **翻译并发 / 速度实测（backlog）**：先给当前串行一个真实基线（每段首字延迟、总耗时），
+   再评估 3 路或可配置并发；并发也必须按块索引缓冲、顺序提交。
+3. **所有者手验**：Q-031 另存为 / 导出到；Q-027 品牌图标目测；Q-037 可顺手看一眼手感。
+4. Q-037 后续可选：并排模式真机、流式节奏（150ms / mock 120ms）与真实网络下的观感。
 
 ## 坑与注意
 
@@ -71,5 +77,9 @@
 - **行高变化要 remeasure**：片段变化后 `remeasure_items(ix..ix+1)`；行数变化才 `reset`。
 - **Q-035 配置页**：底部下拉有命中区问题（P-022），已把「可用模型」上移；所有者还要细调。
 - **设置页消息行**：出现/消失让卡片跳 ~25px，自动化点击前先截图确认坐标。
+- **顶栏进度文本会把图标挤左**：流式时「本段 N 字」越来越长，右侧图标组随之左移；
+  自动化点右上角按钮前先看当下截图，别用固定坐标。
+- **大纲标题与文档同步**：`outline_title` 优先读流式部分译文，其次缓存；未译保留原文；
+  不要把大纲文本在解析时快照死。
 - **系统文件对话框不要靠 UIA / SendKeys 做验收**：模态栈元素 `IsEnabled=False`。
 - **临时真机探针**：`--mock-translator` 不花 token（mock 默认 8 字/120ms）；用完删 `tmp/q0*`。
