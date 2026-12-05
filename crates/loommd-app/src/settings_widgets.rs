@@ -15,10 +15,10 @@ use gpui_kit::gpui::{
 use gpui_kit::prelude::FluentBuilder as _;
 
 use crate::app::App as MainApp;
+use crate::more_menu::{MENU_TEXT, MENU_WIDTH, menu_item};
 use crate::settings_view::{ChoiceKey, language_of, startup_of, theme_of};
 use crate::sidebar::hover_fills;
 use crate::title_bar::icon;
-use crate::translate_group::{MENU_TEXT, MENU_WIDTH, menu_item};
 
 pub(crate) use crate::sidebar::{ink, ink2, muted};
 

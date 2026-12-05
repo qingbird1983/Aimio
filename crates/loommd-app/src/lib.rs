@@ -8,6 +8,7 @@ mod body_width;
 mod boot;
 mod document;
 mod glass;
+mod more_menu;
 mod panes;
 mod rail;
 mod save;

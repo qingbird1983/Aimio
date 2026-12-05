@@ -47,6 +47,10 @@ texts! {
     TranslationOff,
     TranslationSideBySideShort,
 
+    // 顶栏「更多」菜单（Q-021）
+    More,
+    MenuPageSetup,
+
     // 侧栏与工作区
     AddFolder,
     AddFolderPrompt,
@@ -247,6 +251,8 @@ fn zh(text: Text) -> &'static str {
         Text::TranslationViewMode => "显示方式",
         Text::TranslationOff => "回原文",
         Text::TranslationSideBySideShort => "对照",
+        Text::More => "更多",
+        Text::MenuPageSetup => "页面设置",
 
         Text::TitleReadFailed => "（读取失败）",
         Text::NoDocumentName => "未打开文档",
@@ -404,6 +410,8 @@ fn en(text: Text) -> &'static str {
         Text::TranslationViewMode => "View mode",
         Text::TranslationOff => "Show source",
         Text::TranslationSideBySideShort => "Side by side",
+        Text::More => "More",
+        Text::MenuPageSetup => "Page setup",
 
         Text::TitleReadFailed => " (read failed)",
         Text::NoDocumentName => "No document",

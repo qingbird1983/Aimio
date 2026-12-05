@@ -131,8 +131,10 @@ pub(crate) struct App {
     /// 译文是否已开启（顶栏「翻译」开关）。关闭时右栏显示原文预览。
     pub(crate) translation_on: bool,
     pub(crate) translation_mode: TranslationMode,
-    /// 译文呈现方式下拉是否展开（受控：点菜单项后由这里关掉）。
-    pub(crate) translation_menu_open: bool,
+    /// 顶栏「更多」面板是否展开（受控：点条目后由这里关掉）。
+    pub(crate) more_menu_open: bool,
+    /// 「更多」面板里的二级面板（页面设置 → 正文宽度三档）是否展开。
+    pub(crate) more_submenu_open: bool,
     /// 布局切换滑块的上一个位置：切换时从它滑到当前选中项。
     pub(crate) layout_thumb_from: usize,
     pub(crate) show_fps: bool,
@@ -379,7 +381,8 @@ impl App {
             layout: default_layout,
             translation_on: false,
             translation_mode: default_translation,
-            translation_menu_open: false,
+            more_menu_open: false,
+            more_submenu_open: false,
             layout_thumb_from: 0,
             show_fps: false,
             pending_text: None,

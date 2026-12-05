@@ -1,4 +1,4 @@
-//! 顶栏：面包屑、布局切换（滑动滑块）、翻译分组、保存 / 导出、窗口控制。
+//! 顶栏：面包屑、布局切换（滑动滑块）、翻译分组、「更多」面板、窗口控制。
 //!
 //! Quiet 基准：高 48、**无背景、无下边框、零文字按钮**——左侧面包屑（父级 muted、当前 ink，
 //! 中间 `chevron-right`），右侧图标组 + 1px 竖线。
@@ -10,7 +10,8 @@
 //! 那个，整条顶栏都标 Drag 的话按钮会被父容器盖住而点不动。
 //!
 //! 翻译是独立分组，内容在 [`crate::translate_group`]：最左边是**翻译进度**（平时不占位，点翻译
-//! 才出现），然后是「翻译全文 / 中断」与「译文」主入口，呈现方式收在下拉里。
+//! 才出现），然后是「翻译全文 / 中断」开关，最后是「更多」入口（[`crate::more_menu`]）——
+//! 页面设置 / 译文 / 对比 / 保存 / 导出都收在那一块面板里。
 //!
 //! 主题与性能 HUD 的开关只在设置页：同一动作只放一处（standards/10 §2）。
 //! 侧栏收起后，顶栏给出唯一的展开入口（收起按钮在侧栏顶部）。
@@ -22,15 +23,13 @@ use gpui_kit::assets::IconName;
 use gpui_kit::base::InteractiveElementExt as _;
 use gpui_kit::component::{ActiveTheme as _, Icon, h_flex, tooltip::Tooltip};
 use gpui_kit::gpui::{
-    Action, AnyElement, Context, FontWeight, Hsla, InteractiveElement as _, IntoElement,
+    AnyElement, Context, FontWeight, Hsla, InteractiveElement as _, IntoElement,
     ParentElement as _, SharedString, Styled as _, Window, WindowControlArea, div, px, white,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use loommd_i18n::{Locale, Text, tr};
 
 use crate::app::{App, Layout};
-use crate::document::Document;
-use crate::save::Save;
 use crate::segmented::icon_option;
 use crate::settings_widgets::PickHandler;
 use crate::sidebar::{hover_fills, ink, ink2, muted};
@@ -140,29 +139,9 @@ impl App {
                     .mx(px(6.))
                     .bg(cx.theme().border),
             )
+            // 翻译组末尾就是「更多」入口：保存 / 导出 / 页面设置 / 译文 / 对比都收在那个面板里
+            // （Q-021：顶栏不再为低频动作各占一个图标位）。
             .child(self.render_translate_group(hover, cx))
-            .child(icon_button(
-                "save",
-                IconName::Save,
-                ink2(cx),
-                hover,
-                !self.dirty,
-                Hint::new(tr(locale, Text::Save)).with_action(&Save),
-                cx,
-                |this, _, cx| {
-                    this.save(cx);
-                },
-            ))
-            .child(icon_button(
-                "export",
-                IconName::Download,
-                ink2(cx),
-                hover,
-                !matches!(self.document, Document::Loaded { .. }) || !self.units_ready,
-                Hint::new(tr(locale, Text::ExportTranslation)),
-                cx,
-                |this, _, cx| this.export(cx),
-            ))
             // 图标组与窗口控制按钮之间的分隔：两组分属不同职责（文档动作 / 窗口动作）。
             .child(
                 div()
@@ -244,23 +223,14 @@ impl App {
     }
 }
 
-/// 图标按钮的悬停说明：文字 + 可选快捷键（快捷键从真实绑定读，不是写死的）。
+/// 图标按钮的悬停说明（Q-021 起只剩纯文字：带快捷键的那两个按钮已收进「更多」面板）。
 pub(crate) struct Hint {
     text: SharedString,
-    action: Option<Box<dyn Action>>,
 }
 
 impl Hint {
     pub(crate) fn new(text: impl Into<SharedString>) -> Self {
-        Self {
-            text: text.into(),
-            action: None,
-        }
-    }
-
-    pub(crate) fn with_action(mut self, action: &dyn Action) -> Self {
-        self.action = Some(action.boxed_clone());
-        self
+        Self { text: text.into() }
     }
 }
 
@@ -283,7 +253,7 @@ pub(crate) fn icon_button(
     } else {
         color
     };
-    let Hint { text, action } = hint;
+    let Hint { text } = hint;
     div()
         .id(SharedString::from(id.to_owned()))
         .w(px(ICON_BUTTON))
@@ -293,13 +263,7 @@ pub(crate) fn icon_button(
         .items_center()
         .justify_center()
         .text_color(text_color)
-        .tooltip(move |window, cx| {
-            let tip = Tooltip::new(text.clone());
-            match &action {
-                Some(action) => tip.action(action.as_ref(), None).build(window, cx),
-                None => tip.build(window, cx),
-            }
-        })
+        .tooltip(move |window, cx| Tooltip::new(text.clone()).build(window, cx))
         .when(!disabled, |this| {
             this.hover(move |this| this.bg(hover))
                 .on_click(cx.listener(move |this, _, window, cx| on_click(this, window, cx)))
