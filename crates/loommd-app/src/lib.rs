@@ -8,6 +8,7 @@ mod body_width;
 mod boot;
 mod document;
 mod gallery;
+mod gallery_card;
 mod gallery_geometry;
 mod gallery_paint;
 mod gallery_thumb;

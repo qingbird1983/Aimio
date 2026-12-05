@@ -14,15 +14,22 @@ pub(crate) const FOLDER_RADIUS: f32 = 18.;
 pub(crate) const FOLDER_TAB: f32 = 0.06;
 
 /// 纸张姿态（后 → 前）：`(dx, top, tilt°)`。纸张数量少时只取最后几张，前纸恒不倾斜。
-const PAPER_POSES: [(f32, f32, f32); 3] =
+const PAPER_REST: [(f32, f32, f32); 3] =
     [(-0.035, 0.115, -3.0), (0.03, 0.135, 2.5), (0.0, 0.16, 0.0)];
+/// 悬停：纸张逐张抬起、向两侧散开，前纸抬得最高（照 quiet-md 的 hover 姿态）。
+const PAPER_HOVER: [(f32, f32, f32); 3] =
+    [(-0.03, 0.065, -2.5), (0.03, 0.08, 2.0), (0.0, 0.09, 0.0)];
 
 /// 文件夹卡底层：背板 + `papers` 张纸（0 张 = 空文件夹；最多 3 张）。
+/// `paper_t` 是每张纸的悬停进度（后 → 前），`lift` 是整体抬升进度（前片同步）。
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn paint_folder(
     o: Point<Pixels>,
     w: f32,
     h: f32,
     papers: usize,
+    paper_t: [f32; 3],
+    lift: f32,
     colors: [Hsla; 7],
     window: &mut Window,
 ) {
@@ -30,10 +37,17 @@ pub(crate) fn paint_folder(
     back_plate(o, w, h, plate, window);
 
     let (pw, ph) = (w * 0.8, h * 0.64);
-    let papers = papers.min(PAPER_POSES.len());
-    for (dx, top, tilt) in PAPER_POSES.iter().skip(PAPER_POSES.len() - papers) {
+    let papers = papers.min(PAPER_REST.len());
+    let rise = -5.0 * lift;
+    for index in (PAPER_REST.len() - papers)..PAPER_REST.len() {
+        let t = paper_t[index];
+        let (rdx, rtop, rtilt) = PAPER_REST[index];
+        let (hdx, htop, htilt) = PAPER_HOVER[index];
+        let dx = rdx + (hdx - rdx) * t;
+        let top = rtop + (htop - rtop) * t;
+        let tilt = rtilt + (htilt - rtilt) * t;
         let cx = w / 2. + dx * w;
-        let cy = top * h + ph / 2.;
+        let cy = top * h + ph / 2. + rise;
         let bounds = Bounds::new(
             o + point(px(cx - pw / 2.), px(cy - ph / 2.)),
             size(px(pw), px(ph)),
@@ -43,31 +57,43 @@ pub(crate) fn paint_folder(
             Corners::all(px(10.)),
             &[BoxShadow {
                 color: shadow,
-                offset: point(px(0.), px(3.)),
-                blur_radius: px(10.),
+                offset: point(px(0.), px(3. + 3. * t)),
+                blur_radius: px(10. + 6. * t),
                 spread_radius: px(0.),
                 inset: false,
             }],
         );
-        if let Some(path) = rounded_path(o, cx, cy, pw + 1., ph + 1., 10.5, *tilt) {
+        if let Some(path) = rounded_path(o, cx, cy, pw + 1., ph + 1., 10.5, tilt) {
             window.paint_path(path, edge);
         }
-        if let Some(path) = rounded_path(o, cx, cy, pw, ph, 10., *tilt) {
+        if let Some(path) = rounded_path(o, cx, cy, pw, ph, 10., tilt) {
             window.paint_path(path, paper);
         }
     }
 }
 
 /// 文件夹卡上层：玻璃前片（单独一次 canvas，前纸内容画在两层之间）。
+/// `front` 是前片悬停进度：前缘向下、向外张开（照 quiet-md 的 lean / inset）。
 pub(crate) fn paint_glass(
     o: Point<Pixels>,
     w: f32,
     h: f32,
+    front: f32,
     colors: [Hsla; 7],
     window: &mut Window,
 ) {
     let [_, _, edge, _, glass_top, glass_bottom, highlight] = colors;
-    glass(o, w, h, glass_top, glass_bottom, edge, highlight, window);
+    glass(
+        o,
+        w,
+        h,
+        front,
+        glass_top,
+        glass_bottom,
+        edge,
+        highlight,
+        window,
+    );
 }
 
 /// 背板：左上角凸起的 tab + 圆角主体。
@@ -100,6 +126,7 @@ fn glass(
     o: Point<Pixels>,
     w: f32,
     h: f32,
+    hover: f32,
     top: Hsla,
     bottom: Hsla,
     edge: Hsla,
@@ -107,7 +134,9 @@ fn glass(
     window: &mut Window,
 ) {
     let r = FOLDER_RADIUS;
-    let (yl, yr) = (0.49 * h, 0.545 * h);
+    let lean = 0.03 * h * hover;
+    let (yl, yr) = (0.49 * h + lean, 0.545 * h + lean);
+    let i = -3.0 * hover;
     let step = 0.44 * w;
     let at = |x: f32, y: f32| o + point(px(x), px(y));
     let build = |stroke: Option<Pixels>| -> Option<GPath> {
@@ -115,16 +144,16 @@ fn glass(
             Some(width) => PathBuilder::stroke(width),
             None => PathBuilder::fill(),
         };
-        pb.move_to(at(0., yl + r));
-        pb.curve_to(at(r, yl), at(0., yl));
+        pb.move_to(at(i, yl + r));
+        pb.curve_to(at(i + r, yl), at(i, yl));
         pb.line_to(at(step - 16., yl));
         pb.cubic_bezier_to(at(step + 26., yr), at(step + 6., yl), at(step + 6., yr));
-        pb.line_to(at(w - r, yr));
-        pb.curve_to(at(w, yr + r), at(w, yr));
-        pb.line_to(at(w, h - r));
-        pb.curve_to(at(w - r, h), at(w, h));
-        pb.line_to(at(r, h));
-        pb.curve_to(at(0., h - r), at(0., h));
+        pb.line_to(at(w - i - r, yr));
+        pb.curve_to(at(w - i, yr + r), at(w - i, yr));
+        pb.line_to(at(w - i, h - r));
+        pb.curve_to(at(w - i - r, h), at(w - i, h));
+        pb.line_to(at(i + r, h));
+        pb.curve_to(at(i, h - r), at(i, h));
         pb.close();
         pb.build().ok()
     };
@@ -143,8 +172,8 @@ fn glass(
     }
     // 顶边高光：玻璃前沿的一条亮线。
     let mut lit = PathBuilder::stroke(px(1.5));
-    lit.move_to(at(0., yl + r));
-    lit.curve_to(at(r, yl), at(0., yl));
+    lit.move_to(at(i, yl + r));
+    lit.curve_to(at(i + r, yl), at(i, yl));
     lit.line_to(at(step - 16., yl));
     lit.cubic_bezier_to(at(step + 26., yr), at(step + 6., yl), at(step + 6., yr));
     if let Ok(path) = lit.build() {

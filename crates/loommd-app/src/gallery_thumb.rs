@@ -1,41 +1,27 @@
-//! 宫格卡片：缩略图读 8KB 前缀，卡片行是独立实体（滚动缓存的最小粒度）。
+//! 宫格数据层：8KB 缩略前缀、缩略清洗、缩略状态缓存，以及「行 → 卡片实体」的布局。
 //!
-//! 视觉照 quiet-md 的文件夹页：文档卡是「文件名标题 + 整页 0.28 缩略」的一整张白纸；
-//! 文件夹卡是背板 + tab + 三张倾斜纸 + 玻璃前片（canvas 自绘——元素级 transform 不存在）。
-//!
-//! Q-024 实测：不把一行卡片包成独立实体、用 `AnyView::cached` 复用渲染结果时，
-//! 4 张可见卡每帧全量重排要 42ms（8KB 前缀）；缓存后 P95 8.5ms。
+//! 行本身不缓存，每张卡是独立实体并用 `AnyView::cached` 复用：滚动时行重建但卡片复用，
+//! 悬停动效只让那一张卡重绘（见 `gallery_card.rs`）。
 
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use gpui_kit::component::{
-    ActiveTheme as _, h_flex,
-    text::{TextView, TextViewState},
-    v_flex,
-};
+use gpui_kit::component::{h_flex, text::TextViewState};
 use gpui_kit::gpui::{
-    AnyElement, AppContext as _, BoxShadow, Context as GpuiContext, Entity, FontWeight,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, canvas, div, hsla, point, px,
+    AnyView, AppContext as _, Entity, IntoElement, ParentElement as _, Render, StyleRefinement,
+    Styled as _, Window, div, px,
 };
-use loommd_i18n::{Locale, Text, fill, tr};
 
 use crate::app::App;
+use crate::gallery_card::GalleryCard;
 use crate::gallery_geometry::Grid;
-use crate::sidebar::{ink, muted};
 
 /// 缩略图只读文档前 8KB：填满 260×312 卡片所需的量级（Q-024）。
 pub(crate) const EXCERPT_BYTES: usize = 8 * 1024;
 /// 缩略图实体缓存上限：超过就整表清空重建（足够覆盖来回翻目录）。
 const THUMB_CACHE_LIMIT: usize = 128;
-/// 缩略图字号系数（正文 15 × 0.28）。
-const SCALE: f32 = 0.28;
-/// 文档卡圆角：参考是 squircle 32，视觉半径约为卡宽 6%（≈18）；gpui 没有超椭圆，
-/// 用普通圆角 18 对齐观感（32 的普通圆角会明显比参考更圆）。
-const CARD_RADIUS: f32 = 18.;
 
 /// 读文档前 8KB（在 UTF-8 字符边界处截断），去掉开头的 H1——文件名会是卡片标题，
 /// 不再重复文档自己的标题；读不到返回 `None`。
@@ -47,6 +33,37 @@ pub(crate) fn excerpt(path: &Path) -> Option<String> {
     Some(sanitize_for_thumb(&strip_leading_heading(&decode_prefix(
         &buf,
     ))))
+}
+
+/// 把字节前缀解码为字符串；末尾不完整的 UTF-8 序列丢弃。
+pub(crate) fn decode_prefix(bytes: &[u8]) -> String {
+    for trim in 0..=3.min(bytes.len()) {
+        let end = bytes.len() - trim;
+        if let Ok(text) = std::str::from_utf8(&bytes[..end]) {
+            return text.to_owned();
+        }
+    }
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+/// 去掉文档开头的第一个 H1（`# `）与其后空行；卡片标题用文件名。
+pub(crate) fn strip_leading_heading(text: &str) -> String {
+    let mut lines = text.lines().peekable();
+    while matches!(lines.peek(), Some(line) if line.trim().is_empty()) {
+        lines.next();
+    }
+    if matches!(lines.peek(), Some(line) if line.trim_start().starts_with("# ")) {
+        lines.next();
+        while matches!(lines.peek(), Some(line) if line.trim().is_empty()) {
+            lines.next();
+        }
+    }
+    let mut out = String::new();
+    for line in lines {
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
 }
 
 /// 缩略图预处理：去掉在 0.28 字号下会错位的东西。
@@ -132,37 +149,6 @@ fn strip_html_images(text: &str) -> String {
     out
 }
 
-/// 把字节前缀解码为字符串；末尾不完整的 UTF-8 序列丢弃。
-pub(crate) fn decode_prefix(bytes: &[u8]) -> String {
-    for trim in 0..=3.min(bytes.len()) {
-        let end = bytes.len() - trim;
-        if let Ok(text) = std::str::from_utf8(&bytes[..end]) {
-            return text.to_owned();
-        }
-    }
-    String::from_utf8_lossy(bytes).into_owned()
-}
-
-/// 去掉文档开头的第一个 H1（`# `）与其后空行；卡片标题用文件名。
-pub(crate) fn strip_leading_heading(text: &str) -> String {
-    let mut lines = text.lines().peekable();
-    while matches!(lines.peek(), Some(line) if line.trim().is_empty()) {
-        lines.next();
-    }
-    if matches!(lines.peek(), Some(line) if line.trim_start().starts_with("# ")) {
-        lines.next();
-        while matches!(lines.peek(), Some(line) if line.trim().is_empty()) {
-            lines.next();
-        }
-    }
-    let mut out = String::new();
-    for line in lines {
-        out.push_str(line);
-        out.push('\n');
-    }
-    out
-}
-
 fn modified(path: &Path) -> u64 {
     std::fs::metadata(path)
         .and_then(|meta| meta.modified())
@@ -186,238 +172,24 @@ pub(crate) struct Card {
     pub(crate) state: Option<Entity<TextViewState>>,
 }
 
-/// 一行卡片；整行是一个实体，渲染结果由 `AnyView::cached` 复用。
+/// 一行卡片：只负责布局；每张卡是独立实体（悬停动效互不牵连）。
 pub(crate) struct GalleryRow {
-    cards: Vec<Card>,
+    cards: Vec<Entity<GalleryCard>>,
     grid: Grid,
-    locale: Locale,
-    app: WeakEntity<App>,
 }
 
 impl GalleryRow {
-    pub(crate) fn new(cards: Vec<Card>, grid: Grid, locale: Locale, app: WeakEntity<App>) -> Self {
-        Self {
-            cards,
-            grid,
-            locale,
-            app,
-        }
-    }
-
-    fn card(&self, card: &Card, cx: &mut GpuiContext<Self>) -> AnyElement {
-        let weak = self.app.clone();
-        let path = card.path.clone();
-        let id = SharedString::from(format!("gallery-card-{}", path.display()));
-        match card.folder_items {
-            Some(items) => self
-                .folder_card(card, items, cx)
-                .id(id)
-                .on_click(move |_, _, cx| {
-                    let path = path.clone();
-                    let _ = weak.update(cx, move |app, cx| {
-                        app.open_gallery_dir(path, cx);
-                    });
-                })
-                .into_any_element(),
-            None => self
-                .document_card(card, cx)
-                .id(id)
-                .on_click(move |_, _, cx| {
-                    // 打开文档要过未保存确认、要窗口；卡片实体拿不到窗口。
-                    // 把路径交给 App，下一帧 render 开头消费（那里有 window）。
-                    let path = path.clone();
-                    let _ = weak.update(cx, move |app, cx| {
-                        app.pending_gallery_document = Some(path);
-                        cx.notify();
-                    });
-                })
-                .into_any_element(),
-        }
-    }
-
-    /// 文档卡：一整张白纸，左上角是文件名（去 `.md`），下面是 0.28 的整页缩略。
-    fn document_card(&self, card: &Card, cx: &mut GpuiContext<Self>) -> gpui_kit::gpui::Div {
-        let theme = cx.theme();
-        let border = theme.border;
-        let hover = theme.foreground.alpha(0.22);
-        let mut el = v_flex()
-            .w(px(self.grid.col_w))
-            .h(px(self.grid.card_h))
-            .flex_none()
-            .rounded(px(CARD_RADIUS))
-            .border_1()
-            .border_color(border)
-            .bg(theme.background)
-            .overflow_hidden()
-            .cursor_pointer()
-            .p(px(18.))
-            .shadow(vec![BoxShadow {
-                color: hsla(
-                    0.,
-                    0.,
-                    0.,
-                    if cx.theme().background.l < 0.5 {
-                        0.3
-                    } else {
-                        0.05
-                    },
-                ),
-                offset: point(px(0.), px(2.)),
-                blur_radius: px(8.),
-                spread_radius: px(0.),
-                inset: false,
-            }])
-            .hover(move |this| this.border_color(hover))
-            .child(
-                // 文件名就是缩略页的首行标题（隐藏扩展名，不缩放）。
-                div()
-                    .flex_none()
-                    .mb(px(8.))
-                    .text_size(px(14.))
-                    .line_height(px(20.))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(ink(cx))
-                    .truncate()
-                    .child(SharedString::from(card.name.clone())),
-            );
-        if let Some(state) = &card.state {
-            el = el.child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_hidden()
-                    .text_size(px(15. * SCALE))
-                    .child(TextView::new(state).max_lines(36)),
-            );
-        }
-        el
-    }
-
-    /// 文件夹卡：背板 + tab + 按子文档数铺 0–3 张纸 + 玻璃前片（两层 canvas），
-    /// 前纸画第一份子文档的缩略，标签压在玻璃上。
-    fn folder_card(
-        &self,
-        card: &Card,
-        items: usize,
-        cx: &mut GpuiContext<Self>,
-    ) -> gpui_kit::gpui::Div {
-        let theme = cx.theme();
-        let (w, h) = (self.grid.col_w, self.grid.card_h);
-        let dark = theme.background.l < 0.5;
-        // 亮色背板取 border（#E4E4E7），暗色取 muted：与参考的深浅两级对应。
-        let plate = if dark { theme.muted } else { theme.border };
-        let paper = theme.background;
-        let edge = theme.border;
-        let shadow = hsla(0., 0., 0., if dark { 0.35 } else { 0.08 });
-        // 玻璃前片在暗色下比背板再亮一档（参考 #303133 > 背板 #2A2B2D）。
-        let glass_base = if dark { theme.border } else { theme.background };
-        let glass_top = glass_base.opacity(0.78);
-        let glass_bottom = glass_base.opacity(0.97);
-        let highlight = hsla(0., 0., 1., if dark { 0.12 } else { 0.85 });
-        let colors = [
-            plate,
-            paper,
-            edge,
-            shadow,
-            glass_top,
-            glass_bottom,
-            highlight,
-        ];
-        let count = fill(
-            tr(self.locale, Text::GalleryItemCount),
-            &[("count", &items.to_string())],
-        );
-        let papers = card.papers;
-
-        let mut el = div()
-            .w(px(w))
-            .h(px(h))
-            .flex_none()
-            .relative()
-            .cursor_pointer()
-            .child(
-                canvas(
-                    |_, _, _| {},
-                    move |bounds, _, window, _| {
-                        crate::gallery_paint::paint_folder(
-                            bounds.origin,
-                            w,
-                            h,
-                            papers,
-                            colors,
-                            window,
-                        );
-                    },
-                )
-                .absolute()
-                .size_full(),
-            );
-        // 前纸内容：真实缩略；夹在两层 canvas 之间，让玻璃前片盖住下半。
-        if let (Some(title), Some(state)) = (&card.front_title, &card.front_state) {
-            el = el.child(
-                div()
-                    .absolute()
-                    .left(px(w * 0.1 + 12.))
-                    .top(px(h * 0.16 + 10.))
-                    .w(px(w * 0.8 - 24.))
-                    .overflow_hidden()
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .line_height(px(16.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(ink(cx))
-                            .truncate()
-                            .child(SharedString::from(title.clone())),
-                    )
-                    .child(
-                        div()
-                            .mt(px(8.))
-                            .max_h(px(h * 0.64 - 30.))
-                            .overflow_hidden()
-                            .text_size(px(15. * SCALE))
-                            .child(TextView::new(state).max_lines(20)),
-                    ),
-            );
-        }
-        el.child(
-            canvas(
-                |_, _, _| {},
-                move |bounds, _, window, _| {
-                    crate::gallery_paint::paint_glass(bounds.origin, w, h, colors, window);
-                },
-            )
-            .absolute()
-            .size_full(),
-        )
-        .child(
-            div()
-                .absolute()
-                .left(px(16.))
-                .right(px(14.))
-                .bottom(px(14.))
-                .child(
-                    div()
-                        .text_size(px(15.))
-                        .line_height(px(22.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(ink(cx))
-                        .truncate()
-                        .child(SharedString::from(card.name.clone())),
-                )
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .line_height(px(18.))
-                        .text_color(muted(cx))
-                        .child(count),
-                ),
-        )
+    pub(crate) fn new(cards: Vec<Entity<GalleryCard>>, grid: Grid) -> Self {
+        Self { cards, grid }
     }
 }
 
 impl Render for GalleryRow {
-    fn render(&mut self, _window: &mut Window, cx: &mut GpuiContext<Self>) -> impl IntoElement {
+    fn render(
+        &mut self,
+        _window: &mut Window,
+        _cx: &mut gpui_kit::gpui::Context<Self>,
+    ) -> impl IntoElement {
         let width = self.grid.col_w * self.cards.len() as f32
             + self.grid.gap * (self.cards.len().saturating_sub(1) as f32);
         h_flex()
@@ -425,7 +197,15 @@ impl Render for GalleryRow {
             .h(px(self.grid.card_h))
             .flex_none()
             .gap(px(self.grid.gap))
-            .children(self.cards.iter().map(|card| self.card(card, cx)))
+            .children(self.cards.iter().map(|card| {
+                let view: AnyView = card.clone().into();
+                // cached 视图本身不带布局尺寸：外面套一个定尺寸的槽位，卡片才排得开。
+                div()
+                    .w(px(self.grid.col_w))
+                    .h(px(self.grid.card_h))
+                    .flex_none()
+                    .child(view.cached(StyleRefinement::default()))
+            }))
     }
 }
 
@@ -436,7 +216,11 @@ pub(crate) struct Thumbs {
 }
 
 impl Thumbs {
-    pub(crate) fn get(&mut self, path: &Path, cx: &mut GpuiContext<App>) -> Entity<TextViewState> {
+    pub(crate) fn get(
+        &mut self,
+        path: &Path,
+        cx: &mut gpui_kit::gpui::Context<App>,
+    ) -> Entity<TextViewState> {
         let mtime = modified(path);
         if let Some((time, state)) = self.entries.get(path)
             && *time == mtime

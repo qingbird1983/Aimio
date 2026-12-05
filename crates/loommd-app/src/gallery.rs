@@ -1,20 +1,20 @@
 //! 文档库宫格：状态、目录装配与虚拟列表渲染。
 //!
 //! 数据直接取侧栏已有的扫描结果（`App.scanned`），按 `stack` 向下找当前目录，不重扫盘。
-//! 行是缓存单位（[`gallery_thumb::GalleryRow`] + `AnyView::cached`）——Q-024 实测，
-//! 不缓存时滚动每帧重排可见卡会超帧预算。
+//! 行只做布局，每张卡是独立实体并 `AnyView::cached`：滚动时卡片复用，悬停动效只重绘一张卡。
 
 use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui_kit::component::{ActiveTheme as _, VirtualListScrollHandle, v_virtual_list};
 use gpui_kit::gpui::{
-    AnyElement, AnyView, AppContext as _, Context, Entity, IntoElement as _, ParentElement as _,
-    StyleRefinement, Styled as _, Window, div, point, px,
+    AnyElement, AppContext as _, Context, Entity, IntoElement as _, ParentElement as _,
+    Styled as _, Window, div, point, px,
 };
 use loommd_i18n::Text;
 
 use crate::app::{App, MainView};
+use crate::gallery_card::GalleryCard;
 use crate::gallery_geometry;
 use crate::gallery_thumb::{Card, GalleryRow, Thumbs};
 use crate::workspace::{Entry, Kind};
@@ -169,33 +169,35 @@ impl App {
 
         let weak = cx.weak_entity();
         let locale = self.locale;
-        let mut rows = Vec::with_capacity(nodes.len().div_ceil(grid.columns));
-        for chunk in nodes.chunks(grid.columns) {
-            let cards = chunk
-                .iter()
-                .map(|node| Card {
-                    path: node.path.clone(),
-                    name: node.name.clone(),
-                    folder_items: node.is_dir.then_some(node.count),
-                    papers: node.papers,
-                    front_title: node.front.as_ref().map(|path| {
-                        path.file_stem()
-                            .and_then(|stem| stem.to_str())
-                            .unwrap_or_default()
-                            .to_owned()
-                    }),
-                    front_state: if node.is_dir {
-                        node.front
-                            .as_ref()
-                            .map(|path| self.gallery.thumbs.get(path, cx))
-                    } else {
-                        None
-                    },
-                    state: (!node.is_dir).then(|| self.gallery.thumbs.get(&node.path, cx)),
-                })
-                .collect();
-            rows.push(cx.new(|_| GalleryRow::new(cards, grid, locale, weak.clone())));
+        // 每张卡一个独立实体；行只负责布局（滚动时卡片实体被 cached 复用）。
+        let mut cards = Vec::with_capacity(nodes.len());
+        for node in &nodes {
+            let model = Card {
+                path: node.path.clone(),
+                name: node.name.clone(),
+                folder_items: node.is_dir.then_some(node.count),
+                papers: node.papers,
+                front_title: node.front.as_ref().map(|path| {
+                    path.file_stem()
+                        .and_then(|stem| stem.to_str())
+                        .unwrap_or_default()
+                        .to_owned()
+                }),
+                front_state: if node.is_dir {
+                    node.front
+                        .as_ref()
+                        .map(|path| self.gallery.thumbs.get(path, cx))
+                } else {
+                    None
+                },
+                state: (!node.is_dir).then(|| self.gallery.thumbs.get(&node.path, cx)),
+            };
+            cards.push(cx.new(|_| GalleryCard::new(model, grid, locale, weak.clone())));
         }
+        let rows: Vec<_> = cards
+            .chunks(grid.columns)
+            .map(|chunk| cx.new(|_| GalleryRow::new(chunk.to_vec(), grid)))
+            .collect();
         self.gallery.item_sizes = Rc::new(
             rows.iter()
                 .map(|_| gpui_kit::gpui::size(px(grid.avail), px(grid.card_h + grid.gap)))
@@ -204,7 +206,7 @@ impl App {
         self.gallery.rows = rows;
     }
 
-    /// 宫格主体：虚拟列表每行一个缓存实体。
+    /// 宫格主体：虚拟列表每行一个 item（卡片实体各自缓存）。
     pub(crate) fn render_gallery_body(&self, cx: &mut Context<Self>) -> AnyElement {
         let locale = self.locale;
         if self.gallery.root.is_none() {
@@ -225,10 +227,7 @@ impl App {
                     self.gallery.item_sizes.clone(),
                     move |this, range, _window, _cx| {
                         range
-                            .map(|row| {
-                                let view: AnyView = this.gallery.rows[row].clone().into();
-                                view.cached(StyleRefinement::default())
-                            })
+                            .map(|row| this.gallery.rows[row].clone().into_any_element())
                             .collect::<Vec<_>>()
                     },
                 )
