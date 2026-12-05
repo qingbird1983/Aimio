@@ -39,6 +39,7 @@ use crate::file_dialog::{ExportTo, OpenFile, SaveAs};
 use crate::save::{Save, confirm_close};
 use crate::settings_view::{InputKey, OpenSettings, SettingsMirror, SettingsPageId};
 use crate::sidebar::{AddFolder, ToggleSidebar};
+use crate::translate_view::TranslationView;
 use crate::workspace::{self, Entry};
 
 /// 滚动帧耗预算（Q-002 定案：60FPS 一帧）。HUD 图表按此刻度分级，读数可直接对照预算。
@@ -101,7 +102,8 @@ pub(crate) enum MainView {
 pub(crate) struct App {
     pub(crate) editor_state: Entity<EditorState>,
     pub(crate) preview_state: Entity<TextViewState>,
-    pub(crate) view_state: Entity<TextViewState>,
+    /// 译文视图：块级列表 + 流式回填状态（Q-037）。
+    pub(crate) translation: TranslationView,
     pub(crate) document: Document,
     pub(crate) document_path: Option<PathBuf>,
     /// 当前原文（编辑器内容）。
@@ -273,7 +275,6 @@ impl App {
                 .default_value(text)
         });
         let preview_state = cx.new(|cx| TextViewState::markdown(text, cx));
-        let view_state = cx.new(|cx| TextViewState::markdown("", cx));
         // 配置里的默认值要在 `config` 被移进结构体之前取出来。
         let default_layout: Layout = config.default_layout.into();
         let default_translation: TranslationMode = config.default_translation.into();
@@ -359,7 +360,7 @@ impl App {
         let mut app = Self {
             editor_state,
             preview_state,
-            view_state,
+            translation: TranslationView::default(),
             document,
             document_path,
             source: source.clone(),

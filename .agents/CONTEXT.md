@@ -2,73 +2,74 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-06（会话主题：**Q-035 内置模型商 + 拉取模型 + 测试连接**；Q-037 待做）
+- 更新：2026-12-06（会话主题：**Q-037 译文原地流式回填**；按文档顺序）
 
 ## 当前状态（对照 roadmap 看板）
 
-- **Q-035 ✅ 真机验证通过**：DeepSeek / OpenCode Go / 智谱 GLM 三家预设；拉取模型列出可选，
-  测试连接显示模型数与延迟；关闭思考模式沿用 `thinking.type = disabled`。
-- **Q-036 ✅**：窗口化翻译（首屏 8 段、滚到哪译到哪）。
-- **Q-034 ✅**：缓存迁到 `%APPDATA%\LoomMD\cache\<hash>.json`，设置页可清除。
-- **Q-033 / Q-032 / Q-030 ✅**；**Q-031 代码收口，另存为 / 导出到待手验**；**Q-027 待目测**。
-- **Q-037 未开始**：流式回填，所有者已选**原地逐块回填**（方案 B，架构级）。
+- **Q-037 ✅ 真机验证通过**：译文右栏改为块级列表；当前段在**原位置**逐字增长，
+  严格按文档顺序；流式刷新不打断滚动；滚动后继续窗口翻译。
+- **Q-036 ✅**：窗口化翻译（首屏优先、滚到哪译到哪）。
+- **Q-035 ✅**：内置 DeepSeek / OpenCode Go / 智谱 GLM，拉取模型与测试连接已真机验证。
+  **所有者说配置页还需要细调，等他给意见**——先别继续改这块，除非他明确说。
+- **Q-034 ✅**；**Q-033 / Q-032 / Q-030 ✅**；**Q-031 待手验**；**Q-027 待目测**。
 - git：main，无远端。**提交无需再问**；推送 / 建分支 / 开 PR / 发布 / 改仓库设置仍须所有者明确要求。
 
-## 本轮完成了什么（Q-035）
+## 本轮完成了什么（Q-037）
 
-- **预设**：`loommd-config` 新增 `ProviderKind { DeepSeek, OpenCodeGo, ZhipuGlm, Custom }`
-  与 `preset()`；配置里 `provider.kind` 落盘。默认模型依据官方文档：
-  DeepSeek `deepseek-flash`（`/models` 实测存在）、OpenCode Go `deepseek-v4-pro`
-  （`https://opencode.ai/zen/go/v1`）、智谱 `glm-5.2`（GLM-5.3 起 `thinking.type=disabled` 会报错）。
-- **接口**：`TranslationProvider::list_models()` 默认返回 `ProviderError::Unsupported`；
-  `OpenAiCompatible` 请求 `GET {base_url}/models` 解析 `data[].id`。
-- **设置页**：模型商下拉（`ChoiceKey::Provider`）→ 写入 base_url / 模型并同步输入框；
-  「拉取模型」成功后填第一个模型 + 显示「可用模型」下拉（`ChoiceKey::FetchedModel`）；
-  「测试连接」显示 `{count} 个模型，{ms} ms` 或失败原因；顶部一行显示结果消息。
-- **状态**：`App.fetched_models` 仅在本次会话有效；换模型商清空。
-- **拆分**：`settings_view.rs` 超过 600 行，provider 写回/拉取/测试处理移到
-  `settings_provider.rs`（check-size 恢复通过）。
-- **i18n**：新增 15 条中英文案；品牌名（DeepSeek / OpenCode Go）列入允许同文清单。
+- **渲染层**：`loommd-translate::render_blocks(source, units, blocks, cache, mode, locale,
+  partial)`——每个顶层块一段 Markdown；块内单元间隙（列表符号、引用前缀）原样保留；
+  `partial = Some((unit_key, text))` 只替换正在生成的单元。
+- **视图层**：右栏译文从「整篇一个 TextView」改为 `gpui::list`（可变行高、虚拟化）：
+  一行一个顶层块，每行 `TextView::markdown("translation-block-{i}", 片段)`。
+  行内容增长时 TextView 走追加解析，不会触发全量替换/滚动重置。
+- **流式**：后台 `on_chunk` 只写 `Arc<Mutex<String>>`；UI 每 150ms 读一次——变长才重建
+  片段并 `remeasure_items` 当前行。完成时最终译文以部分译文为前缀，仍是追加。
+- **顺序**：翻译任务逐段串行，`streaming` 只指向当前最早未完成的单元；窗口批次按块索引。
+  不存在后块先回填。并发化时必须按索引缓冲、前序完成后再提交（`render_blocks` 文档已写）。
+- **滚动**：`translation.list.logical_scroll_top().item_ix` 直接是顶层块索引，窗口映射退化为
+  1:1；刷新只 `remeasure_items` 变化的行，不 `reset`。
+- **大纲**：标题按源范围找所属顶层块 → `scroll_to_reveal_item`；不再用渲染字节锚点。
+- **状态收拢**：新增 `translate_view.rs`（`TranslationView { list, rows, streaming, drawn }`），
+  `app.rs` / `translate.rs` 因此回到 600 行以内。
 
 ## 验收证据（分级，不混用）
 
-- **passed（真机，2026-12-06，真实 DeepSeek）**：切到 DeepSeek 后 base_url 自动填
-  `https://api.deepseek.com`、模型 `deepseek-flash`；「拉取模型」返回 2 个
-  （`deepseek-flash` / `deepseek-v4-pro`），消息「已获取 2 个模型，已填入 deepseek-flash」，
-  出现「可用模型」下拉；选 `deepseek-v4-pro` 后模型框与下拉同步更新；
-  「测试连接」显示「连接正常：2 个模型，106 ms」。
-- **passed（单测）**：`builtin_provider_presets_fill_endpoint_and_model`（三家非空、自定义空）。
+- **passed（真机 mock，2026-12-06）**：`tmp/samples/sample.md`——首段部分译文从
+  「本段 8 字」长到 64 字，块 1→2→3 依次出现；`long.md`——流式期间滚到第 1/2 组，
+  连续多次 150ms 刷新后视图停在原地不跳顶；滚动后顶栏显示新窗口「翻译完成 1/1 段」。
+- **passed（单测）**：`render_blocks_keeps_one_row_per_top_level_block`、
+  `render_blocks_replaces_only_the_streaming_unit`。
 - **passed（门禁）**：fmt、clippy `--all-targets -D warnings`、`cargo test --workspace --locked`、
   check-size、check-secrets。
-- **not run**：OpenCode Go / 智谱 GLM 的真实请求（无对应 key）；关闭思考模式未在真实翻译中
-  观察 token/时延变化（仅确认请求体会带 `thinking`）。
-- **not run（UI）**：设置页「消息行」出现/消失会让下方卡片整体上下跳动约 25px（测试点击坐标
-  因此漂移）；功能不受影响，未改布局。
+- **not run**：真实 provider 的流式（mock 按 8 字/120ms 分片，已验证节流与顺序；
+  真实 SSE 的块大小与网络抖动可能让 150ms 节奏不同）；并排对照模式的长文真机；
+  跨块选择复制；10 万字全量 60fps 预算（只验证了可滚动、不跳顶）。
 
-## 上一轮（Q-036）
+## 上一轮（Q-035）
 
-- 窗口化翻译：`visible_source_blocks` 纯函数 + 400ms 轮询 `ListState::logical_scroll_top()`；
-  原文视图 1:1，译文视图按渲染块比例 + 前后各一块；失败段不自动重试。
+- 模型商预设、`list_models()`、设置页模型商下拉 / 拉取模型 / 测试连接；
+  `settings_view.rs` 拆分出 `settings_provider.rs`。所有者认为配置页仍需细调，暂缓。
 
 ## 下一步（按优先级，注明阻塞项）
 
-1. **Q-037 流式回填（原地逐块）**：所有者已选方案 B。右栏从「整篇一个 TextView」改为
-   块级渲染（每块独立实体），流式只更新当前块；滚动、选择、宽度变化、缓存复用都要重建。
-   建议先做探针：单块 TextView 的创建/更新成本、块列表滚动同步。
-2. **所有者手验**：Q-031 另存为 / 导出到；Q-027 品牌图标目测。
-3. 模型商清单后续可再补；当前三家已按所有者指定实现。
+1. **等所有者给模型配置页的细调意见**（他说会告诉怎么改；不要自作主张继续改）。
+2. **所有者手验**：Q-031 另存为 / 导出到；Q-027 品牌图标目测；Q-037 可顺手看一眼手感。
+3. Q-037 后续可选：并排模式真机、流式节奏（150ms / mock 120ms）与真实网络下的观感。
 
 ## 坑与注意
 
-- **Popover 在卡片底部会被窗口边缘夹住**：设置页最下方那行下拉打开后，菜单看得见但点击
-  落在内容区会被当作「点外部」直接关掉；把「可用模型」行上移到「模型」行下方后正常。
-  新增靠近底部的下拉时，优先放在卡片上半部，或复测点击。
-- **设置页顶部消息行使布局跳动**：出现/消失约 25px；自动化点击前先截图确认坐标。
-- **`thinking.type = disabled` 不是所有模型都收**：智谱 GLM-5.3 及以上会报错，预设因此用
-  `glm-5.2`；DeepSeek `deepseek-flash` 官方支持。
-- **`/models` 失败不阻断手填**：部分兼容服务没有该接口，返回 `Unsupported`。
-- **拉取结果只在会话内**：不写配置；重启后需重新拉取（模型名本身已落盘）。
-- **环境变量覆盖仍优先**：`OPENAI_*` 等覆盖项存在时，设置页会提示，和配置文件不一致属预期。
-- **Q-036 窗口映射**：TextView 块数 == Markdown 顶层块数；不要按翻译单元索引映射。
+- **整篇 TextView 不能做流式**：`set_text` 非追加替换会让列表 reset → 滚动顶回顶部（P-023）。
+  流式必须让「当前块」的内容只追加；块列表 + 每行独立 TextView 是可行路径。
+- **块间空行不进入片段**：`render_blocks` 每块独立，块间间距由行 `.pb(12.)` 提供；
+  不要指望片段里保留跨块空行。
+- **容器结构**：列表 / 引用块内部的单元必须留在同一顶层块片段里渲染，否则列表符号与
+  `> ` 前缀会丢；`render_block` 保留了块内间隙。
+- **固有代价**：跨块拖选复制不可用；脚注 / 链接引用定义跨块解析不到；滚出再滚回的块会重新解析。
+- **顺序保证靠串行**：`spawn_translation` 逐段 `await`；`pump_window_translation` 只在
+  `!running` 时启动下一批。别把 `streaming` 同时指向多个单元。
+- **流式文本不进缓存**：只有 `on_unit_done` 的完整结果写缓存；部分文本只在行片段里。
+- **行高变化要 remeasure**：片段变化后 `remeasure_items(ix..ix+1)`；行数变化才 `reset`。
+- **Q-035 配置页**：底部下拉有命中区问题（P-022），已把「可用模型」上移；所有者还要细调。
+- **设置页消息行**：出现/消失让卡片跳 ~25px，自动化点击前先截图确认坐标。
 - **系统文件对话框不要靠 UIA / SendKeys 做验收**：模态栈元素 `IsEnabled=False`。
-- **临时真机探针**：`--mock-translator` 不花 token；截图 `CopyFromScreen`；用完删 `tmp/q0*`。
+- **临时真机探针**：`--mock-translator` 不花 token（mock 默认 8 字/120ms）；用完删 `tmp/q0*`。

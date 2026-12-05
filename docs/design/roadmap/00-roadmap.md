@@ -46,7 +46,7 @@
 | Q-034 | 译文缓存迁到用户数据目录 + 设置页清除缓存 | `loommd-config` `cache_dir()`；`loommd-translate` `cache_path(cache_dir, doc)` / `legacy_cache_path` / `load_cache`（4 条单测）；`save_cache` 前 `create_dir_all`；`translate.rs` 清除确认 + `settings_pages.rs` 一行 + i18n 9 条；设计见 [phase-4-cache-windowed-models.md](../plans/phase-4-cache-windowed-models.md) | 缓存写入 `%APPDATA%\LoomMD\cache\<hash>.json`、文档目录无 `.zh.cache.json`；旧位置缓存读取兼容；清除后目录为空且当前视图回原文；重启后同文档命中 | ✅ 2026-12-05（真机：翻译后缓存落在用户目录、文档目录干净；设置页「清除缓存…」确认后目录清空、正文回原文；单测 4 条） |
 | Q-035 | 内置常用模型商 + 拉取可用模型 + 测试连接 | `loommd-config` `ProviderKind` 预设；`TranslationProvider::list_models`；设置页模型商下拉、「拉取模型」「测试连接」 | 切模型商自动填 base_url / 默认模型；拉取模型成功填下拉、失败给原因；测试连接成功显示延迟、失败显示原因 | ✅ 2026-12-06（真机 DeepSeek：切模型商自动填 `api.deepseek.com` / `deepseek-flash`；拉取 2 个模型并出现「可用模型」下拉，选中写回模型框；测试连接「2 个模型，106 ms」；单测 1 条） |
 | Q-036 | 窗口化翻译：按视口优先、窗口下暂停 | 探针（`list_state.item_count` vs `units.len`、`set_scroll_handler`）→ 可视优先队列 + 滚动停止 150ms 调度 | 滚到哪译到哪、滚动中不逐位置发请求、窗口以下不发请求 | ✅ 2026-12-05（探针：四个文档 TextView 块数 == Markdown 顶层块数；真机 long.md 点翻译只译首屏 8 段、滚动到第 23 组继续译，缓存共 13 段而非 2258） |
-| Q-037 | 译文流式回填 | 方案 A 流式预览卡片 / 方案 B 逐块渲染；先定呈现方式 | 当前段文字随生成增长，完成后合入整篇 | 未开始（方案待定） |
+| Q-037 | 译文流式回填（按序） | `loommd-translate` `render_blocks`（每顶层块一段）；右栏改为块级虚拟列表（`ListState` + 每行 `TextView`）；当前段部分译文按 150ms 合入 | 当前段文字随生成在原位置增长；回填严格按文档顺序；滚动位置不被刷新打断；完成后整块合入 | ✅ 2026-12-06（真机 mock：`sample.md` 首段从 8 字长到 64 字、逐块回填；`long.md` 滚动后继续窗口翻译且不跳回顶部；单测 2 条） |
 
 状态取值：未开始 / 进行中 / ✅ 完成（日期）/ ⏳ 顺延（触发条件）/ 🚫 不做（理由，仅所有者明确否决时使用）。
 本表**只记结论与去向**：一行一个任务，状态列写「开没开工、哪天完的、遗留去哪」；证据（命令输出、字节数、截图、逐项实测）不写进表——过程证据在 git 历史、CHANGELOG、pitfalls 与 CONTEXT，用户可见影响在 CHANGELOG。

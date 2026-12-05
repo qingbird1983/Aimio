@@ -17,9 +17,8 @@ use gpui_kit::gpui::{
 use gpui_kit::prelude::FluentBuilder as _;
 use loommd_i18n::{Text, tr};
 use loommd_md::Heading;
-use loommd_translate::{ViewMode, render_view_anchored};
 
-use crate::app::{App, Layout, TranslationMode};
+use crate::app::{App, Layout};
 use crate::sidebar::{hover_fills, ink2, muted};
 use crate::title_bar::{Hint, ICON_BUTTON, ICON_BUTTON_RADIUS, icon, icon_button};
 
@@ -131,19 +130,13 @@ impl App {
             });
             return;
         }
-        let mode = match self.translation_mode {
-            TranslationMode::Replace => ViewMode::TranslationOnly,
-            TranslationMode::SideBySide => ViewMode::Both,
-        };
-        let (_, anchors) =
-            render_view_anchored(&self.source, &self.units, &self.cache, mode, self.locale);
-        if let Some(anchor) = anchors
-            .into_iter()
-            .find(|anchor| anchor.source == source_range)
-        {
-            self.view_state.update(cx, |state, cx| {
-                let _ = state.reveal_range(anchor.rendered, cx);
-            });
+        // 块级列表：一行就是一个顶层块，找到标题所在块直接滚过去。
+        let ix = self
+            .block_ranges
+            .partition_point(|block| block.end <= source_range.start);
+        if ix < self.block_ranges.len() {
+            self.translation.list.scroll_to_reveal_item(ix);
+            cx.notify();
         }
     }
 }

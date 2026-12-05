@@ -140,8 +140,10 @@ impl App {
         // `set_value` 会清空撤销栈：换文档后 Ctrl+Z 不会撤回到上一篇的内容。
         self.editor_state
             .update(cx, |state, cx| state.set_value(text, window, cx));
-        self.view_state
-            .update(cx, |state, cx| state.set_text("", cx));
+        self.translation.list.reset(0);
+        self.translation.rows.borrow_mut().clear();
+        self.translation.streaming = None;
+        self.translation.drawn = 0;
         self.preview_state
             .update(cx, |state, cx| state.set_text(&self.source, cx));
 

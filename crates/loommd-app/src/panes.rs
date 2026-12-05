@@ -53,22 +53,29 @@ impl App {
                 .h(relative(1.))
                 .into_any_element()
         } else {
+            // 块级列表：一行一个顶层块，流式回填只改当前块（Q-037）。
+            let rows = self.translation.rows.clone();
             let weak = cx.weak_entity();
-            TextView::new(&self.view_state)
-                .scrollable(true)
-                .selectable(true)
-                .px_5()
-                .pb(px(24.))
-                .h(relative(1.))
-                .on_link_click(move |url, _event, _window, cx| {
-                    // 「翻译此段」入口：只拦截本应用自己的链接，其余交给系统处理。
-                    if let Some(key) = url.strip_prefix(TRANSLATE_LINK_PREFIX) {
-                        let key = key.to_owned();
-                        weak.update(cx, |this, cx| this.start_translation(Some(vec![key]), cx))
-                            .ok();
-                    }
-                })
-                .into_any_element()
+            gpui_kit::gpui::list(self.translation.list.clone(), move |ix, _window, _cx| {
+                let text = rows.borrow().get(ix).cloned().unwrap_or_default();
+                let weak = weak.clone();
+                TextView::markdown(format!("translation-block-{ix}"), text)
+                    .selectable(true)
+                    .pb(px(12.))
+                    .on_link_click(move |url, _event, _window, cx| {
+                        // 「翻译此段」入口：只拦截本应用自己的链接，其余交给系统处理。
+                        if let Some(key) = url.strip_prefix(TRANSLATE_LINK_PREFIX) {
+                            let key = key.to_owned();
+                            weak.update(cx, |this, cx| this.start_translation(Some(vec![key]), cx))
+                                .ok();
+                        }
+                    })
+                    .into_any_element()
+            })
+            .px_5()
+            .pb(px(24.))
+            .h(relative(1.))
+            .into_any_element()
         };
 
         let background = cx.theme().background;

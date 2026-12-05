@@ -2,6 +2,7 @@
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -15,10 +16,11 @@ use loommd_i18n::{Text, fill, tr};
 use loommd_md::Document;
 use loommd_translate::{
     CancelToken, MAX_CACHE_ENTRIES_PER_SCOPE, ProviderError, TranslationCache, TranslationRequest,
-    TranslationUnit, ViewMode, export_path, export_translation, plan, render_view, split_units,
+    TranslationUnit, export_path, export_translation, plan, split_units,
 };
 
-use crate::app::{App, TranslationMode};
+use crate::app::App;
+use crate::translate_view::StreamingBlock;
 
 /// 翻译目标：`Some(keys)` 只取这些单元（「翻译此段」/「重试失败段」），
 /// `None` 取全部缓存未命中的待译单元。原文改动后失效的 key 自然被过滤掉。
@@ -117,25 +119,6 @@ impl App {
         }
     }
 
-    /// 重建译文视图的文本（译文没开启时什么都不做）。
-    pub(crate) fn refresh_view(&mut self, cx: &mut Context<Self>) {
-        cx.notify();
-        if !self.translation_on {
-            return;
-        }
-        // units 落后于原文时渲染会错位，等后台解析结果。
-        if !self.units_ready {
-            return;
-        }
-        let mode = match self.translation_mode {
-            TranslationMode::Replace => ViewMode::TranslationOnly,
-            TranslationMode::SideBySide => ViewMode::Both,
-        };
-        let text = render_view(&self.source, &self.units, &self.cache, mode, self.locale);
-        self.view_state
-            .update(cx, |state, cx| state.set_text(&text, cx));
-    }
-
     /// 重试失败段：只重译顶栏列出的失败单元，不扩散到其它未译段。
     ///
     /// 原文在失败后又被编辑时，旧 key 可能已不在 units 里——`start_translation`
@@ -205,16 +188,16 @@ impl App {
         self.sync_visible_pane(cx);
         cx.notify();
 
-        // 段内进度：每 200ms 重绘一次顶栏；计数在后台 `on_chunk` 里原子累加，
-        // 这里只负责让界面把它读出来。`running` 变 false 即退出。
+        // 段内进度与流式回填：每 150ms 读一次后台追加的字符，重绘顶栏并刷新当前块。
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor()
-                    .timer(Duration::from_millis(200))
+                    .timer(Duration::from_millis(150))
                     .await;
                 let running = this
                     .update(cx, |this, cx| {
                         if this.running {
+                            this.refresh_stream_view(cx);
                             cx.notify();
                         }
                         this.running
@@ -238,6 +221,20 @@ impl App {
                 let streamed = streamed.clone();
                 let source = unit.source().to_owned();
                 let key = unit.key().to_owned();
+                // 当前段的部分译文：后台只追加，UI 每 150ms 取一次。
+                let partial = Arc::new(std::sync::Mutex::new(String::new()));
+                if this
+                    .update(cx, |this, _| {
+                        this.translation.streaming = Some(StreamingBlock {
+                            key: key.clone(),
+                            text: partial.clone(),
+                        });
+                        this.translation.drawn = 0;
+                    })
+                    .is_err()
+                {
+                    break;
+                }
                 let result = cx
                     .background_executor()
                     .spawn(async move {
@@ -245,9 +242,12 @@ impl App {
                             &TranslationRequest::to_chinese(source),
                             &cancel,
                             &mut |chunk| {
-                                // 只累计字符数给顶栏看；增量本身不写进右栏——
-                                // TextView 每次 set_text 都全量重排，流式刷新会卡死大文档。
+                                // 顶栏计数与块内回填各取所需：增量只进缓冲区，
+                                // 由 UI 线程节流合入当前块。
                                 streamed.fetch_add(chunk.chars().count(), Ordering::Relaxed);
+                                if let Ok(mut buffer) = partial.lock() {
+                                    buffer.push_str(chunk);
+                                }
                             },
                         )
                     })
@@ -279,6 +279,8 @@ impl App {
         if session != self.session_generation {
             return;
         }
+        self.translation.streaming = None;
+        self.translation.drawn = 0;
         self.streamed.store(0, Ordering::Relaxed);
         // 被取消的段不算完成：进度与"保留已译 N 段"都要对得上缓存里的条数。
         match result {
@@ -306,6 +308,8 @@ impl App {
         }
         self.running = false;
         self.streamed.store(0, Ordering::Relaxed);
+        self.translation.streaming = None;
+        self.translation.drawn = 0;
         let (done, total) = self.progress.take().unwrap_or((0, 0));
         let cache_error = self.save_cache();
         let locale = self.locale;

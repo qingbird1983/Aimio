@@ -72,71 +72,145 @@ pub fn render_view_anchored(
             continue;
         }
         let heading = unit.kind() == UnitKind::Heading;
-        match (mode, cache.get(unit.key())) {
-            (ViewMode::TranslationOnly, Some(translation)) => {
-                let start = out.len();
-                out.push_str(translation);
-                if heading {
-                    anchors.push(HeadingAnchor {
-                        source: range.clone(),
-                        rendered: start..out.len(),
-                    });
-                }
-            }
-            (ViewMode::TranslationOnly, None) => {
-                let start = out.len();
-                out.push_str(unit.source());
-                if heading {
-                    anchors.push(HeadingAnchor {
-                        source: range.clone(),
-                        rendered: start..out.len(),
-                    });
-                }
-            }
-            (_, Some(translation)) => {
-                let start = out.len();
-                out.push_str(unit.source());
-                let end = out.len();
-                out.push_str("\n\n");
-                // 表格译文不套引用块：`> |` 会把表头 / 分隔行拆成引用里的文本，
-                // 整张表退化成段落（Q-030）。原文表 + 译文表并排即可，结构都合法。
-                if unit.kind() == UnitKind::Table {
-                    out.push_str(translation);
-                } else {
-                    push_quote(&mut out, translation);
-                }
-                if heading {
-                    anchors.push(HeadingAnchor {
-                        source: range.clone(),
-                        rendered: start..end,
-                    });
-                }
-            }
-            (_, None) => {
-                let start = out.len();
-                out.push_str(unit.source());
-                let end = out.len();
-                out.push_str("\n\n> ");
-                out.push_str(tr(locale, Text::Untranslated));
-                out.push_str(" · [");
-                out.push_str(tr(locale, Text::TranslateThis));
-                out.push_str("](");
-                out.push_str(TRANSLATE_LINK_PREFIX);
-                out.push_str(unit.key());
-                out.push(')');
-                if heading {
-                    anchors.push(HeadingAnchor {
-                        source: range.clone(),
-                        rendered: start..end,
-                    });
-                }
-            }
+        let rendered = push_rendered_unit(&mut out, unit, cache.get(unit.key()), mode, locale);
+        if heading {
+            anchors.push(HeadingAnchor {
+                source: range.clone(),
+                rendered,
+            });
         }
     }
     if cursor < source.len() {
         out.push_str(&source[cursor..]);
     }
     (out, anchors)
+}
+
+/// 把单元按视图模式写进 `out`，返回该单元自身内容的渲染范围（标题锚点用）。
+///
+/// 对照模式的译文引用块不算在返回范围里：大纲只跳到原文标题那一行。
+fn push_rendered_unit(
+    out: &mut String,
+    unit: &TranslationUnit,
+    translation: Option<&str>,
+    mode: ViewMode,
+    locale: Locale,
+) -> Range<usize> {
+    let start = out.len();
+    match (mode, translation) {
+        (ViewMode::TranslationOnly, Some(translation)) => {
+            out.push_str(translation);
+            start..out.len()
+        }
+        (ViewMode::TranslationOnly, None) => {
+            out.push_str(unit.source());
+            start..out.len()
+        }
+        (_, Some(translation)) => {
+            out.push_str(unit.source());
+            let end = out.len();
+            out.push_str("\n\n");
+            // 表格译文不套引用块：`> |` 会把表头 / 分隔行拆成引用里的文本，
+            // 整张表退化成段落（Q-030）。原文表 + 译文表并排即可，结构都合法。
+            if unit.kind() == UnitKind::Table {
+                out.push_str(translation);
+            } else {
+                push_quote(out, translation);
+            }
+            start..end
+        }
+        (_, None) => {
+            out.push_str(unit.source());
+            let end = out.len();
+            out.push_str("\n\n> ");
+            out.push_str(tr(locale, Text::Untranslated));
+            out.push_str(" · [");
+            out.push_str(tr(locale, Text::TranslateThis));
+            out.push_str("](");
+            out.push_str(TRANSLATE_LINK_PREFIX);
+            out.push_str(unit.key());
+            out.push(')');
+            start..end
+        }
+    }
+}
+
+/// 按**顶层块**逐块渲染译文：每块一段 Markdown，供块级视图原地流式回填（Q-037）。
+///
+/// 输出的第 i 项对应 `blocks[i]`；块内单元之间的原文（列表符号、引用前缀等）原样保留，
+/// 块与块之间的空行由视图的行间距代替。`partial = Some((unit_key, text))` 时，
+/// 该单元用这份尚未完成的译文渲染——只有正在生成的那一块会变化。
+///
+/// 顺序由调用方保证：`partial` 只给当前最早未完成的单元，完成结果按文档顺序写入缓存，
+/// 不存在后块先回填。
+pub fn render_blocks(
+    source: &str,
+    units: &[TranslationUnit],
+    blocks: &[Range<usize>],
+    cache: &TranslationCache,
+    mode: ViewMode,
+    locale: Locale,
+    partial: Option<(&str, &str)>,
+) -> Vec<String> {
+    let mut rows = Vec::with_capacity(blocks.len());
+    if mode == ViewMode::SourceOnly {
+        rows.extend(blocks.iter().map(|block| source[block.clone()].to_owned()));
+        return rows;
+    }
+    let mut next_unit = 0;
+    for block in blocks {
+        while next_unit < units.len() && units[next_unit].range().end <= block.start {
+            next_unit += 1;
+        }
+        let first = next_unit;
+        while next_unit < units.len() && units[next_unit].range().start < block.end {
+            next_unit += 1;
+        }
+        rows.push(render_block(
+            source,
+            &units[first..next_unit],
+            block,
+            cache,
+            mode,
+            locale,
+            partial,
+        ));
+    }
+    rows
+}
+
+/// 单个顶层块的渲染（空行不跨块，块内间隙原样保留）。
+fn render_block(
+    source: &str,
+    units: &[TranslationUnit],
+    block: &Range<usize>,
+    cache: &TranslationCache,
+    mode: ViewMode,
+    locale: Locale,
+    partial: Option<(&str, &str)>,
+) -> String {
+    let mut out = String::new();
+    let mut cursor = block.start;
+    for unit in units {
+        let range = unit.range();
+        if range.start > cursor {
+            out.push_str(&source[cursor..range.start]);
+        }
+        cursor = range.end;
+        if !unit.is_translatable() {
+            out.push_str(unit.source());
+            continue;
+        }
+        let translation = match partial {
+            Some((key, text)) if key == unit.key() => Some(text),
+            _ => cache.get(unit.key()),
+        };
+        push_rendered_unit(&mut out, unit, translation, mode, locale);
+    }
+    if cursor < block.end {
+        out.push_str(&source[cursor..block.end]);
+    }
+    out
 }
 
 /// 导出译文文档：仅译文，原样保留块与未译段落保留原文。
@@ -296,6 +370,51 @@ mod tests {
             !out.lines().any(|line| line.starts_with("> |")),
             "table must not be quoted:\n{out}"
         );
+    }
+
+    #[test]
+    fn render_blocks_keeps_one_row_per_top_level_block() {
+        let source = "# 标题\n\n第一段。\n\n第二段。\n";
+        let doc = loommd_md::Document::parse(source).expect("parse");
+        let units = crate::unit::split_units(&doc);
+        let blocks: Vec<Range<usize>> = doc.blocks().iter().map(|block| block.range()).collect();
+        let rows = render_blocks(
+            source,
+            &units,
+            &blocks,
+            &TranslationCache::new(),
+            ViewMode::Both,
+            Locale::ZhCn,
+            None,
+        );
+        assert_eq!(rows.len(), blocks.len());
+        assert!(rows[0].starts_with("# 标题"), "{:?}", rows[0]);
+        assert!(rows[1].starts_with("第一段。"), "{:?}", rows[1]);
+        assert!(rows[2].starts_with("第二段。"), "{:?}", rows[2]);
+    }
+
+    #[test]
+    fn render_blocks_replaces_only_the_streaming_unit() {
+        let source = "第一段。\n\n第二段。\n";
+        let doc = loommd_md::Document::parse(source).expect("parse");
+        let units = crate::unit::split_units(&doc);
+        let blocks: Vec<Range<usize>> = doc.blocks().iter().map(|block| block.range()).collect();
+        let mut cache = TranslationCache::new();
+        let first = &units[0];
+        cache.insert(first.key(), "第一段译文。");
+        let streaming = units[1].key();
+
+        let rows = render_blocks(
+            source,
+            &units,
+            &blocks,
+            &cache,
+            ViewMode::TranslationOnly,
+            Locale::ZhCn,
+            Some((streaming, "第二段正在")),
+        );
+        assert_eq!(rows[0], "第一段译文。");
+        assert_eq!(rows[1], "第二段正在");
     }
 
     #[test]

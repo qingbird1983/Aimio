@@ -1,8 +1,7 @@
 //! 窗口化翻译：可见块 → 顶层块窗口 → 只译窗口内段落。
 //!
-//! 探针结论（2026-12-05）：`TextView.list_state().item_count()` 等于 Markdown 顶层块数，
-//! 所以窗口按顶层块索引映射；原文视图 1:1，译文视图按渲染块 / 源块比例近似。
-//! `TextView` 的滚轮不触发 `ListState::set_scroll_handler`，可见位置用 400ms 轮询。
+//! 原文预览与译文列表的 `item_count()` 都等于 Markdown 顶层块数（译文列表就是按顶层块
+//! 建的），所以窗口按顶层块索引直接映射；可见位置用 400ms 轮询。
 
 use std::ops::Range;
 use std::time::Duration;
@@ -61,14 +60,12 @@ impl App {
         }
         let (render_total, visible) = if self.translation_on {
             (
-                self.view_state.read(cx).list_state().item_count(),
+                self.translation.list.item_count(),
                 self.visible_blocks.clone(),
             )
         } else {
-            (
-                self.preview_state.read(cx).list_state().item_count(),
-                self.visible_blocks.clone(),
-            )
+            let list = self.preview_state.read(cx).list_state();
+            (list.item_count(), self.visible_blocks.clone())
         };
         let blocks = visible_source_blocks(render_total, source_total, visible.as_ref());
         if blocks.is_empty() {
@@ -114,7 +111,7 @@ impl App {
 
     fn refresh_visible_window(&mut self, cx: &mut Context<Self>) {
         let (top, total) = if self.translation_on {
-            let list = self.view_state.read(cx).list_state();
+            let list = &self.translation.list;
             (list.logical_scroll_top().item_ix, list.item_count())
         } else {
             let list = self.preview_state.read(cx).list_state();
@@ -135,8 +132,8 @@ impl App {
 
 /// 可见渲染块范围 → 顶层块范围（含前后各一块预取）。
 ///
-/// 原文视图的渲染块与顶层块一一对应（探针已验证），比例就是 1:1；译文视图的渲染块更多
-/// （原文 + 译文交替），用比例近似映射，预取一块覆盖误差。
+/// 原文预览与译文列表的渲染块都与顶层块一一对应，比例通常是 1:1；这里保留比例换算
+/// 作为总数不一致时的兜底，预取一块覆盖误差。
 fn visible_source_blocks(
     render_total: usize,
     source_total: usize,
