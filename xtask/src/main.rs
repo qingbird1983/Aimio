@@ -115,8 +115,14 @@ fn main() {
                 std::process::exit(1);
             }
         }
+        Some("gallery-bench") => {
+            if let Err(error) = gallery_bench() {
+                eprintln!("xtask gallery-bench: {error}");
+                std::process::exit(1);
+            }
+        }
         _ => {
-            eprintln!("usage: cargo xtask <samples|bench>");
+            eprintln!("usage: cargo xtask <samples|bench|gallery-bench>");
             std::process::exit(2);
         }
     }
@@ -262,6 +268,47 @@ fn bench() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// 宫格缩略图前缀候选：卡片 0.28 字号约显示 40 行，2–4KB 字符即填满可视区；
+/// 取 4 / 8 / 16KB 看解析成本随前缀的增长（Q-024）。
+const GALLERY_PREFIX_CHARS: [usize; 3] = [4_096, 8_192, 16_384];
+
+/// 缩略图截断预算（Q-024）：量「只解析每卡前缀」的解析成本。
+///
+/// 宫格不为每张卡解析整篇文档——10 万字整篇 138ms、20 卡就是 2.7s 首屏。
+/// 卡片只显示前几十行，读文件时只取前缀（实装计划 8KB）再交给 TextView 排版。
+fn gallery_bench() -> Result<(), Box<dyn std::error::Error>> {
+    let full = long_sample();
+    println!("xtask gallery-bench — 宫格缩略图截断预算（Q-024）");
+    println!("完整长文 {} 字符\n", full.chars().count());
+    println!(
+        "  {:<12} {:<16} {:<16}",
+        "前缀字符", "parse 中位", "to_mdast 中位"
+    );
+    for chars in GALLERY_PREFIX_CHARS {
+        let prefix = take_chars(&full, chars);
+        let (parse, _) = measure(|| Document::parse(prefix).is_ok());
+        let (mdast, _) =
+            measure(|| markdown::to_mdast(prefix, &markdown::ParseOptions::gfm()).is_ok());
+        println!(
+            "  {:<12} {:>8.2} ms       {:>8.2} ms",
+            prefix.chars().count(),
+            ms(parse),
+            ms(mdast)
+        );
+    }
+    println!("\n实装：读文件只取 8KB 前缀（UTF-8 边界处截断）→ 每卡成本与文档总长解耦；");
+    println!("卡片可视区见视觉重做 §4.1，整篇解析仍只在打开文档时执行一次。");
+    Ok(())
+}
+
+/// 取前 `chars` 个字符（不切开 UTF-8）。
+fn take_chars(source: &str, chars: usize) -> &str {
+    match source.char_indices().nth(chars) {
+        Some((offset, _)) => &source[..offset],
+        None => source,
+    }
+}
+
 fn samples() -> io::Result<()> {
     let dir = project_root().join(SAMPLES_DIR);
     fs::create_dir_all(&dir)?;
@@ -363,6 +410,13 @@ mod tests {
             assert!(sample.contains(marker), "sample must cover {marker}");
         }
         assert!(!sample.contains("{{IMAGE}}"));
+    }
+
+    #[test]
+    fn take_chars_stops_on_a_character_boundary() {
+        assert_eq!(take_chars("中文abc", 2), "中文");
+        assert_eq!(take_chars("abc", 10), "abc");
+        assert_eq!(take_chars("", 3), "");
     }
 
     #[test]
