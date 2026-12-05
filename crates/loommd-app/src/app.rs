@@ -87,10 +87,11 @@ impl From<DefaultTranslation> for TranslationMode {
     }
 }
 
-/// 主区显示什么：文档视图，或整页替换的设置页。
+/// 主区显示什么：文档视图、文档库宫格，或整页替换的设置页。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum MainView {
     Document,
+    Gallery,
     Settings,
 }
 
@@ -118,7 +119,7 @@ pub(crate) struct App {
     /// 配置与配置文件路径（主题 / 语言 / provider）。
     pub(crate) config: Config,
     pub(crate) config_file: Option<PathBuf>,
-    config_error: Option<ConfigFailure>,
+    pub(crate) config_error: Option<ConfigFailure>,
     /// 界面文案语言（由 `config.language` 派生）。
     pub(crate) locale: Locale,
     pub(crate) provider: Option<Arc<dyn TranslationProvider>>,
@@ -164,6 +165,10 @@ pub(crate) struct App {
     pub(crate) session_generation: u64,
     /// 主区当前显示文档还是设置页（Q-015）。
     pub(crate) main_view: MainView,
+    /// 文档库宫格状态（Q-018）。
+    pub(crate) gallery: crate::gallery::GalleryState,
+    /// 宫格卡点击待打开的文档；由根视图的 `OpenGalleryDocument` 动作消费。
+    pub(crate) pending_gallery_document: Option<PathBuf>,
     /// 设置页字段的镜像值（渲染期间读它，不读 `App`）。
     pub(crate) mirror: SettingsMirror,
     /// API key 输入框（遮罩显示）。
@@ -373,6 +378,8 @@ impl App {
             scan_generation: 0,
             session_generation: 0,
             main_view: MainView::Document,
+            gallery: crate::gallery::GalleryState::default(),
+            pending_gallery_document: None,
             mirror,
             api_key_input,
             settings_page: SettingsPageId::General,
@@ -432,60 +439,18 @@ impl App {
         }
         cx.notify();
     }
-
-    /// 顶栏提示：只放需要注意的事（解析中 / 失败原因 / 配置问题）。
-    ///
-    /// 底部状态栏已移除：字符数与布局说明这类常驻信息不再显示，未保存状态由窗口标题的 `*`
-    /// 与「保存」按钮的可用性表达。翻译进度不在这里——它跟着顶栏翻译分组走（同一状态只放一处）。
-    pub(crate) fn topbar_notice(&self) -> Option<String> {
-        let locale = self.locale;
-        let mut parts = Vec::new();
-        if !self.units_ready {
-            parts.push(tr(locale, Text::Parsing).to_owned());
-        }
-        if !self.failures.is_empty() {
-            parts.push(fill(
-                tr(locale, Text::TranslateFailures),
-                &[
-                    ("count", &self.failures.len().to_string()),
-                    ("reason", &self.failures[0].1),
-                ],
-            ));
-        }
-        if let Some(message) = &self.message {
-            parts.push(message.clone());
-        }
-        if let Some(failure) = &self.config_error {
-            parts.push(match failure {
-                ConfigFailure::DirUnavailable => tr(locale, Text::ConfigDirUnavailable).to_owned(),
-                ConfigFailure::Read(error) => {
-                    fill(tr(locale, Text::ConfigReadFailed), &[("error", error)])
-                }
-            });
-        }
-        if self.provider.is_none() {
-            let where_to = match &self.config_file {
-                Some(path) => fill(
-                    tr(locale, Text::ProviderWhereConfigFile),
-                    &[("path", &path.display().to_string())],
-                ),
-                None => tr(locale, Text::ProviderWhereEnv).to_owned(),
-            };
-            parts.push(fill(
-                tr(locale, Text::ProviderUnconfigured),
-                &[("where", &where_to)],
-            ));
-        }
-        if parts.is_empty() {
-            None
-        } else {
-            Some(parts.join(" · "))
-        }
-    }
 }
 
 impl Render for App {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // 宫格卡点击只登记路径（卡片实体拿不到窗口）；放到本轮渲染结束后处理，
+        // 避免在 render 里弹未保存确认 / 切换编辑器内容。
+        if let Some(path) = self.pending_gallery_document.take() {
+            let entity = cx.entity();
+            window.defer(cx, move |window, cx| {
+                entity.update(cx, |app, cx| app.open_gallery_document(path, window, cx));
+            });
+        }
         // 窗口层毛玻璃（同 quiet-md 的 Windows DWM Acrylic）：配置变化时才调一次 DWM。
         // 主区铺不透明底色，只有侧栏的半透明底色透出模糊。
         let glass = self.config.rail_glass;
@@ -501,10 +466,25 @@ impl Render for App {
 
         let main_bg = cx.theme().background;
         let main = match self.main_view {
-            MainView::Document => {
+            MainView::Document | MainView::Gallery => {
+                let gallery = self.main_view == MainView::Gallery;
+                // 宫格的行实体随目录 / 列宽 / 语言变化重建；文档页没有这一步。
+                if gallery {
+                    self.ensure_gallery(window, cx);
+                }
                 let rail_open = self.sidebar_visible(window);
                 let rail_motion = self.rail_motion(window);
                 let rail_width = self.rail_width();
+                let bar = if gallery {
+                    self.render_gallery_title_bar(window, cx)
+                } else {
+                    self.render_title_bar(window, cx)
+                };
+                let body = if gallery {
+                    self.render_gallery_body(cx)
+                } else {
+                    self.render_body(cx)
+                };
                 gpui::div()
                     .relative()
                     .size_full()
@@ -526,8 +506,8 @@ impl Render for App {
                                     .h_full()
                                     // 毛玻璃窗口下主区必须不透明，只让侧栏透出模糊背景。
                                     .bg(main_bg)
-                                    .child(self.render_title_bar(window, cx))
-                                    .child(self.render_body(cx)),
+                                    .child(bar)
+                                    .child(body),
                             ),
                     )
                     // 侧栏是贴边浮层：宽度弹簧收放，位置不参与正文布局。

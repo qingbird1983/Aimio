@@ -1,0 +1,266 @@
+//! 文档库宫格：状态、目录装配与虚拟列表渲染。
+//!
+//! 数据直接取侧栏已有的扫描结果（`App.scanned`），按 `stack` 向下找当前目录，不重扫盘。
+//! 行是缓存单位（[`gallery_thumb::GalleryRow`] + `AnyView::cached`）——Q-024 实测，
+//! 不缓存时滚动每帧重排可见卡会超帧预算。
+
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use gpui_kit::component::{ActiveTheme as _, VirtualListScrollHandle, v_virtual_list};
+use gpui_kit::gpui::{
+    AnyElement, AnyView, AppContext as _, Context, Entity, IntoElement as _, ParentElement as _,
+    StyleRefinement, Styled as _, Window, div, point, px,
+};
+use loommd_i18n::Text;
+
+use crate::app::{App, MainView};
+use crate::gallery_geometry;
+use crate::gallery_thumb::{Card, GalleryRow, Thumbs};
+use crate::workspace::{Entry, Kind};
+
+/// 当前目录的直接子项摘要（不 clone 整棵 Entry 子树）。
+pub(crate) struct Node {
+    pub(crate) path: PathBuf,
+    pub(crate) name: String,
+    pub(crate) is_dir: bool,
+    pub(crate) count: usize,
+}
+
+#[derive(PartialEq)]
+struct RebuildKey {
+    dir: PathBuf,
+    items: usize,
+    columns: usize,
+    col_w: i32,
+    locale: loommd_i18n::Locale,
+}
+
+pub(crate) struct GalleryState {
+    pub(crate) root: Option<PathBuf>,
+    /// 目录栈：`[root, 子目录, …]`；末项是当前目录。
+    pub(crate) stack: Vec<PathBuf>,
+    pub(crate) rows: Vec<Entity<GalleryRow>>,
+    item_sizes: Rc<Vec<gpui_kit::gpui::Size<gpui_kit::gpui::Pixels>>>,
+    key: Option<RebuildKey>,
+    pub(crate) scroll: VirtualListScrollHandle,
+    thumbs: Thumbs,
+}
+
+impl Default for GalleryState {
+    fn default() -> Self {
+        Self {
+            root: None,
+            stack: Vec::new(),
+            rows: Vec::new(),
+            item_sizes: Rc::new(Vec::new()),
+            key: None,
+            scroll: VirtualListScrollHandle::new(),
+            thumbs: Thumbs::default(),
+        }
+    }
+}
+
+impl App {
+    /// 侧栏点工作区：进入它的宫格根目录。
+    pub(crate) fn open_gallery(&mut self, root: PathBuf, cx: &mut Context<Self>) {
+        self.gallery.root = Some(root.clone());
+        self.gallery.stack = vec![root];
+        self.gallery.key = None;
+        self.reset_gallery_scroll();
+        self.main_view = MainView::Gallery;
+        cx.notify();
+    }
+
+    /// 宫格点文件夹卡：进子目录。
+    pub(crate) fn open_gallery_dir(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.gallery.stack.push(path);
+        self.gallery.key = None;
+        self.reset_gallery_scroll();
+        cx.notify();
+    }
+
+    /// 面包屑点上级：回到 `depth`（0 = 工作区根）。
+    pub(crate) fn open_gallery_up_to(&mut self, depth: usize, cx: &mut Context<Self>) {
+        if depth + 1 < self.gallery.stack.len() {
+            self.gallery.stack.truncate(depth + 1);
+            self.gallery.key = None;
+            self.reset_gallery_scroll();
+            cx.notify();
+        }
+    }
+
+    /// 宫格点文档卡：切回文档视图并打开它（脏文档走保存确认）。
+    pub(crate) fn open_gallery_document(
+        &mut self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.main_view = MainView::Document;
+        self.open_document(path, window, cx);
+    }
+
+    /// 当前文档所属的工作区；没有工作区或文档不在其中时返回 `None`。
+    pub(crate) fn gallery_root_for_document(&self) -> Option<PathBuf> {
+        let path = self.document_path.as_deref()?;
+        self.workspaces
+            .iter()
+            .filter(|root| path.starts_with(root.as_path()))
+            .max_by_key(|root| root.as_os_str().len())
+            .cloned()
+    }
+
+    fn reset_gallery_scroll(&self) {
+        self.gallery.scroll.set_offset(point(px(0.), px(0.)));
+    }
+
+    /// 当前目录的直接子项；工作区/目录不在扫描结果里时为空。
+    fn gallery_nodes(&self) -> Vec<Node> {
+        let Some(root) = self.gallery.root.as_deref() else {
+            return Vec::new();
+        };
+        let Some((_, children)) = self.scanned.iter().find(|(path, _)| path == root) else {
+            return Vec::new();
+        };
+        let mut nodes = children;
+        for dir in self.gallery.stack.iter().skip(1) {
+            let Some(entry) = nodes
+                .iter()
+                .find(|entry| entry.kind == Kind::Directory && &entry.path == dir)
+            else {
+                return Vec::new();
+            };
+            nodes = &entry.children;
+        }
+        summarize(nodes)
+    }
+
+    /// 目录、列数、语言或窗口/侧栏宽度变化时重建行实体；否则直接复用。
+    pub(crate) fn ensure_gallery(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let Some(root) = self.gallery.root.clone() else {
+            self.gallery.rows.clear();
+            self.gallery.item_sizes = Rc::new(Vec::new());
+            self.gallery.key = None;
+            return;
+        };
+        let nodes = self.gallery_nodes();
+        let has_folders = nodes.iter().any(|node| node.is_dir);
+        let grid = gallery_geometry::grid(
+            f32::from(window.viewport_size().width),
+            self.rail_width(),
+            has_folders,
+        );
+        let key = RebuildKey {
+            dir: root,
+            items: nodes.len(),
+            columns: grid.columns,
+            col_w: (grid.col_w * 10.).round() as i32,
+            locale: self.locale,
+        };
+        if self.gallery.key.as_ref() == Some(&key) {
+            return;
+        }
+        self.gallery.key = Some(key);
+
+        let weak = cx.weak_entity();
+        let locale = self.locale;
+        let mut rows = Vec::with_capacity(nodes.len().div_ceil(grid.columns));
+        for chunk in nodes.chunks(grid.columns) {
+            let cards = chunk
+                .iter()
+                .map(|node| Card {
+                    path: node.path.clone(),
+                    name: node.name.clone(),
+                    folder_items: node.is_dir.then_some(node.count),
+                    state: (!node.is_dir).then(|| self.gallery.thumbs.get(&node.path, cx)),
+                })
+                .collect();
+            rows.push(cx.new(|_| GalleryRow::new(cards, grid, locale, weak.clone())));
+        }
+        self.gallery.item_sizes = Rc::new(
+            rows.iter()
+                .map(|_| gpui_kit::gpui::size(px(grid.avail), px(grid.card_h + grid.gap)))
+                .collect(),
+        );
+        self.gallery.rows = rows;
+    }
+
+    /// 宫格主体：虚拟列表每行一个缓存实体。
+    pub(crate) fn render_gallery_body(&self, cx: &mut Context<Self>) -> AnyElement {
+        let locale = self.locale;
+        if self.gallery.root.is_none() {
+            return notice(loommd_i18n::tr(locale, Text::GalleryPickWorkspace), cx);
+        }
+        if self.gallery.rows.is_empty() {
+            return notice(loommd_i18n::tr(locale, Text::GalleryEmpty), cx);
+        }
+        let entity = cx.entity();
+        div()
+            .size_full()
+            .px(px(24.))
+            .py(px(24.))
+            .child(
+                v_virtual_list(
+                    entity,
+                    "gallery-grid",
+                    self.gallery.item_sizes.clone(),
+                    move |this, range, _window, _cx| {
+                        range
+                            .map(|row| {
+                                let view: AnyView = this.gallery.rows[row].clone().into();
+                                view.cached(StyleRefinement::default())
+                            })
+                            .collect::<Vec<_>>()
+                    },
+                )
+                .track_scroll(&self.gallery.scroll),
+            )
+            .into_any_element()
+    }
+}
+
+fn notice(text: &str, cx: &mut Context<App>) -> AnyElement {
+    div()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_color(cx.theme().muted_foreground)
+        .child(text.to_owned())
+        .into_any_element()
+}
+
+fn summarize(children: &[Entry]) -> Vec<Node> {
+    children
+        .iter()
+        .map(|entry| Node {
+            path: entry.path.clone(),
+            name: entry.name.clone(),
+            is_dir: entry.kind == Kind::Directory,
+            count: entry.children.len(),
+        })
+        .collect()
+}
+
+/// 宫格顶栏面包屑：`[(显示名, 深度)]`，深度 0 = 工作区根。
+pub(crate) fn gallery_trail(app: &App) -> Vec<(String, usize)> {
+    let Some(root) = app.gallery.root.as_deref() else {
+        return Vec::new();
+    };
+    let name = root
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(str::to_owned)
+        .unwrap_or_else(|| root.display().to_string());
+    let mut trail = vec![(name, 0)];
+    for (depth, dir) in app.gallery.stack.iter().enumerate().skip(1) {
+        let name = dir
+            .file_name()
+            .and_then(|name| name.to_str())
+            .map(str::to_owned)
+            .unwrap_or_else(|| dir.display().to_string());
+        trail.push((name, depth));
+    }
+    trail
+}

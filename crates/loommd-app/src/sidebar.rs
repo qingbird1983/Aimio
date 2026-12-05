@@ -279,7 +279,11 @@ impl App {
         let root_path = root.to_path_buf();
         let height =
             workspace::visible_rows(entries, &self.expanded, &self.collapsing) as f32 * ROW_HEIGHT;
-        let (hover, _) = hover_fills(cx);
+        let (hover, active) = hover_fills(cx);
+        let selected =
+            self.main_view == MainView::Gallery && self.gallery.root.as_deref() == Some(root);
+        let gallery_root = root_path.clone();
+        let fold_root = root_path.clone();
 
         v_flex()
             .child(
@@ -294,22 +298,40 @@ impl App {
                         .text_size(px(ROW_TEXT))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(ink(cx))
-                        .cursor_pointer()
-                        .hover(move |this| this.bg(hover))
                         .rounded(px(ROW_RADIUS))
-                        .child(div().truncate().child(name))
-                        .child(icon(
-                            if open {
-                                IconName::ChevronDown
-                            } else {
-                                IconName::ChevronRight
-                            },
-                            14.,
-                            muted(cx),
-                        ))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.toggle_directory(root_path.clone(), cx);
-                        })),
+                        .when(selected, |this| this.bg(active))
+                        .hover(move |this| this.bg(hover))
+                        // 名称区 → 进该工作区的宫格；箭头区 → 折叠 / 展开（原行为）。
+                        .child(
+                            div()
+                                .id(SharedString::from(format!("ws-open-{index}")))
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.open_gallery(gallery_root.clone(), cx);
+                                }))
+                                .child(name),
+                        )
+                        .child(
+                            div()
+                                .id(SharedString::from(format!("ws-fold-{index}")))
+                                .flex_none()
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.toggle_directory(fold_root.clone(), cx);
+                                }))
+                                .child(icon(
+                                    if open {
+                                        IconName::ChevronDown
+                                    } else {
+                                        IconName::ChevronRight
+                                    },
+                                    14.,
+                                    muted(cx),
+                                )),
+                        ),
                 ),
             )
             .child(self.render_kids(

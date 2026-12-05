@@ -1,9 +1,9 @@
 # Q-018 文档库宫格：缩略图 / 几何 / 导航
 
-- 状态：Q-024 探针完成（2026-12-05，路线可行：TextView + 行级 `AnyView::cached`）；Q-018 待实装
+- 状态：Q-024 探针完成（2026-12-05）；Q-018 **已实装**（2026-12-05，待所有者目测升 L2）
 - 日期：2026-12-05
 - 关联：[phase-2-visual-redo.md](phase-2-visual-redo.md)（视觉基准与动效清单）· [roadmap](../roadmap/00-roadmap.md) · [standards/10](../standards/10-ui-delivery.md)
-- 何时读：实现或复验宫格前；本文件取代视觉重做原 §4
+- 何时读：维护或复验宫格前；本文件取代视觉重做原 §4
 
 ## 1. 缩略图路线（Q-024 实测，release 构建）
 
@@ -27,6 +27,11 @@
   落法：`div().text_size(px(15. * 0.28))` 包 `TextView`，`max_lines(40)` + `overflow_hidden`。
 
 替代路线（未采用）：不缓存的实时排版（4 张卡就 42ms）；预渲染快照（成本最高，仅在缓存失效时考虑）。
+
+**实装落点**：`gallery_thumb.rs` 的 `GalleryRow` 是缓存实体，`gallery.rs` 渲染时 `AnyView::cached`；
+行实体只在目录 / 列宽 / 语言变化时重建。点击路径例外——卡片实体拿不到窗口，文档卡先把路径
+写进 `App.pending_gallery_document`，`App::render` 用 `window.defer` 在渲染结束后打开（未保存
+确认与编辑器切换都需要窗口）。
 
 ## 2. 卡片与几何
 
@@ -65,10 +70,16 @@ card_h = col_w × 1.2                    // 固定 5:6
 
 ## 4. 实装清单与风险
 
-- 文件拆分：`gallery.rs`（视图与卡片）、`gallery_geometry.rs`（公式 + 单测）、
-  `gallery_thumb.rs`（行实体缓存 / 前缀截断），单文件守 600 行。
-- 缓存失效：mtime 变化、列宽变化、目录切换时 notify / 重建；LRU 上限 48 行（可见 + 邻域）。
-- 风险：行首次进入时 4 卡排版占一帧（探针未见大帧，但样本仅 20 卡；40+ 卡目录需复验）。
-  若出现卡顿，优先降前缀到 4KB，再考虑预取一行。
-- 自验：1440 / 1180 列数与 1.2 卡高单测；真实工作区点进 / 返回；滚动 P95 ≤ 16.7ms（HUD）；
+- 文件：`gallery.rs`（状态 / 目录装配 / 虚拟列表）、`gallery_geometry.rs`（公式 + 3 组单测）、
+  `gallery_thumb.rs`（8KB 前缀 / 行实体 / 缩略缓存）；`app.rs` 只加 `MainView::Gallery` 与入口，
+  `title_bar.rs` 是宫格顶栏与文档页的宫格图标，`sidebar.rs` 拆名称区 / 箭头区。
+- 缓存失效：目录 / 列宽 / 语言变化时重建行，mtime 变化才重建单卡缩略图。
+  shortcut：缩略实体上限 128，超出整体清空（不是 LRU）；单目录几十张卡够用。
+- 点击：目录卡直接 `open_gallery_dir`；文档卡经 `pending_gallery_document` + `window.defer`
+  （卡片实体拿不到窗口，`WeakEntity::update_in` 在根视图上实测返回 “no current window”）。
+- 已知偏差：文件夹卡只做「背板 + 三张错位纸」，没做 quiet-md 的倾斜 / 斜切前片 / hover 抬升
+  （元素级 transform 不存在，需 canvas 自绘）；文档卡标题在底部、缩略占满上部。
+- **未验证**：40+ 卡真实目录的滚动帧耗（探针样本 20 卡）；脏文档从宫格切到另一篇时的确认对话框
+  （手动输入未触发出 dirty，留待目测时顺带看）。
+- 自验：1440 / 1180 列数与 1.2 卡高单测；真实工作区点进 / 返回；面包屑逐级返回；滚动 P95 ≤ 16.7ms（HUD）；
   窗口缩放列数变化无跳变；0.28 截图对比。

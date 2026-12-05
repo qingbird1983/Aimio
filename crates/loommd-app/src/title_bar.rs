@@ -27,9 +27,10 @@ use gpui_kit::gpui::{
     ParentElement as _, SharedString, Styled as _, Window, WindowControlArea, div, px, white,
 };
 use gpui_kit::prelude::FluentBuilder as _;
-use loommd_i18n::{Locale, Text, tr};
+use loommd_i18n::{Locale, Text, fill, tr};
 
-use crate::app::{App, Layout};
+use crate::app::{App, Layout, MainView};
+use crate::boot::ConfigFailure;
 use crate::segmented::icon_option;
 use crate::settings_widgets::PickHandler;
 use crate::sidebar::{hover_fills, ink, ink2, muted};
@@ -56,6 +57,57 @@ pub(crate) fn icon(name: IconName, size: f32, color: Hsla) -> Icon {
 }
 
 impl App {
+    /// 顶栏提示：只放需要注意的事（解析中 / 失败原因 / 配置问题）。
+    ///
+    /// 底部状态栏已移除：字符数与布局说明这类常驻信息不再显示，未保存状态由窗口标题的 `*`
+    /// 与「保存」按钮的可用性表达。翻译进度不在这里——它跟着顶栏翻译分组走（同一状态只放一处）。
+    pub(crate) fn topbar_notice(&self) -> Option<String> {
+        let locale = self.locale;
+        let mut parts = Vec::new();
+        if !self.units_ready {
+            parts.push(tr(locale, Text::Parsing).to_owned());
+        }
+        if !self.failures.is_empty() {
+            parts.push(fill(
+                tr(locale, Text::TranslateFailures),
+                &[
+                    ("count", &self.failures.len().to_string()),
+                    ("reason", &self.failures[0].1),
+                ],
+            ));
+        }
+        if let Some(message) = &self.message {
+            parts.push(message.clone());
+        }
+        if let Some(failure) = &self.config_error {
+            parts.push(match failure {
+                ConfigFailure::DirUnavailable => tr(locale, Text::ConfigDirUnavailable).to_owned(),
+                ConfigFailure::Read(error) => fill(
+                    tr(locale, Text::ConfigReadFailed),
+                    &[("error", error.as_str())],
+                ),
+            });
+        }
+        if self.provider.is_none() {
+            let where_to = match &self.config_file {
+                Some(path) => fill(
+                    tr(locale, Text::ProviderWhereConfigFile),
+                    &[("path", &path.display().to_string())],
+                ),
+                None => tr(locale, Text::ProviderWhereEnv).to_owned(),
+            };
+            parts.push(fill(
+                tr(locale, Text::ProviderUnconfigured),
+                &[("where", &where_to)],
+            ));
+        }
+        if parts.is_empty() {
+            None
+        } else {
+            Some(parts.join(" · "))
+        }
+    }
+
     pub(crate) fn render_title_bar(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let (parent, name) = self.breadcrumb();
         let (hover, _) = hover_fills(cx);
@@ -131,6 +183,19 @@ impl App {
                         )
                     }),
             )
+            // 文档页的宫格入口：当前文档所属工作区；没有工作区时不出现。
+            .when_some(self.gallery_root_for_document(), |this, root| {
+                this.child(icon_button(
+                    "open-gallery",
+                    IconName::LayoutGrid,
+                    ink2(cx),
+                    hover,
+                    false,
+                    Hint::new(tr(locale, Text::TooltipGallery)),
+                    cx,
+                    move |this, _, cx| this.open_gallery(root.clone(), cx),
+                ))
+            })
             .child(self.render_pane_switch(cx))
             .child(
                 div()
@@ -143,6 +208,123 @@ impl App {
             // （Q-021：顶栏不再为低频动作各占一个图标位）。
             .child(self.render_translate_group(hover, cx))
             // 图标组与窗口控制按钮之间的分隔：两组分属不同职责（文档动作 / 窗口动作）。
+            .child(
+                div()
+                    .w(px(1.))
+                    .h(px(DIVIDER_HEIGHT))
+                    .mx(px(6.))
+                    .bg(cx.theme().border),
+            )
+            .child(window_controls(window, locale, cx))
+            .into_any_element()
+    }
+
+    /// 宫格顶栏：面包屑（工作区 › 子目录，上级可点返回）+ 回文档 + 窗口控制。
+    ///
+    /// 宫格没有布局 / 翻译 / 保存这些文档动作，所以右侧不放布局组与翻译组。
+    pub(crate) fn render_gallery_title_bar(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let (hover, _) = hover_fills(cx);
+        let locale = self.locale;
+        let subtle = cx.theme().foreground.alpha(0.45);
+        let hover_text = ink2(cx);
+        let trail = crate::gallery::gallery_trail(self);
+        let can_document = !matches!(self.document, crate::document::Document::None);
+
+        let mut crumbs: Vec<AnyElement> = Vec::with_capacity(trail.len() * 2 + 1);
+        for (index, (name, depth)) in trail.iter().enumerate() {
+            if index > 0 {
+                crumbs.push(icon(IconName::ChevronRight, CRUMB_ICON, subtle).into_any_element());
+            }
+            let last = index + 1 == trail.len();
+            if last {
+                crumbs.push(
+                    div()
+                        .text_color(ink(cx))
+                        .font_weight(FontWeight::MEDIUM)
+                        .truncate()
+                        .child(name.clone())
+                        .into_any_element(),
+                );
+            } else {
+                let depth = *depth;
+                crumbs.push(
+                    div()
+                        .id(SharedString::from(format!("gallery-crumb-{index}")))
+                        .text_color(muted(cx))
+                        .cursor_pointer()
+                        .truncate()
+                        .hover(move |this| this.text_color(hover_text))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.open_gallery_up_to(depth, cx);
+                        }))
+                        .child(name.clone())
+                        .into_any_element(),
+                );
+            }
+        }
+
+        h_flex()
+            .h(px(TOPBAR_HEIGHT))
+            .flex_none()
+            .pl(px(if self.sidebar_visible(window) {
+                TOPBAR_PAD_LEFT
+            } else {
+                crate::rail::RAIL_HEADER_PAD
+            }))
+            .items_center()
+            .gap(px(4.))
+            .when(!self.sidebar_visible(window), |this| {
+                this.child(icon_button(
+                    "show-rail",
+                    IconName::PanelLeftOpen,
+                    ink2(cx),
+                    hover,
+                    false,
+                    Hint::new(tr(locale, Text::TooltipShowSidebar)),
+                    cx,
+                    |this, _, cx| {
+                        this.sidebar_open = true;
+                        cx.notify();
+                    },
+                ))
+            })
+            .child(
+                // 面包屑可点（上级返回），所以不能整块标 Drag——hit test 父区会盖住子元素。
+                // 拖拽交给面包屑右侧的空白区。
+                h_flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_size(px(CRUMB_TEXT))
+                    .flex_none()
+                    .children(crumbs),
+            )
+            .child(
+                div()
+                    .id("topbar-drag")
+                    .flex_1()
+                    .h_full()
+                    .window_control_area(WindowControlArea::Drag)
+                    .when(cfg!(target_os = "macos"), |this| {
+                        this.on_double_click(|_, window, _| window.titlebar_double_click())
+                    }),
+            )
+            .child(icon_button(
+                "gallery-document",
+                IconName::FileText,
+                ink2(cx),
+                hover,
+                !can_document,
+                Hint::new(tr(locale, Text::TooltipDocument)),
+                cx,
+                |this, _, cx| {
+                    this.main_view = MainView::Document;
+                    cx.notify();
+                },
+            ))
             .child(
                 div()
                     .w(px(1.))
