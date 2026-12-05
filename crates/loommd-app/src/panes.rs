@@ -16,7 +16,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::gpui::{
     AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    Styled as _, px, relative,
+    Styled as _, linear_color_stop, linear_gradient, px, relative,
 };
 use loommd_i18n::{Text, tr};
 use loommd_translate::TRANSLATE_LINK_PREFIX;
@@ -43,28 +43,53 @@ impl App {
 
     /// 右栏正文：原文预览或译文视图（切换入口在顶栏翻译分组）。
     fn render_right_pane(&self, cx: &mut Context<Self>) -> AnyElement {
-        if !self.translation_on {
-            return TextView::new(&self.preview_state)
+        let body = if !self.translation_on {
+            TextView::new(&self.preview_state)
                 .scrollable(true)
                 .selectable(true)
                 .px_5()
+                // 滚动视口底部留白：滚到文末时内容不贴着窗口下沿。
+                .pb(px(24.))
                 .h(relative(1.))
-                .into_any_element();
-        }
-        let weak = cx.weak_entity();
-        TextView::new(&self.view_state)
-            .scrollable(true)
-            .selectable(true)
-            .px_5()
-            .h(relative(1.))
-            .on_link_click(move |url, _event, _window, cx| {
-                // 「翻译此段」入口：只拦截本应用自己的链接，其余交给系统处理。
-                if let Some(key) = url.strip_prefix(TRANSLATE_LINK_PREFIX) {
-                    let key = key.to_owned();
-                    weak.update(cx, |this, cx| this.start_translation(Some(key), cx))
-                        .ok();
-                }
-            })
+                .into_any_element()
+        } else {
+            let weak = cx.weak_entity();
+            TextView::new(&self.view_state)
+                .scrollable(true)
+                .selectable(true)
+                .px_5()
+                .pb(px(24.))
+                .h(relative(1.))
+                .on_link_click(move |url, _event, _window, cx| {
+                    // 「翻译此段」入口：只拦截本应用自己的链接，其余交给系统处理。
+                    if let Some(key) = url.strip_prefix(TRANSLATE_LINK_PREFIX) {
+                        let key = key.to_owned();
+                        weak.update(cx, |this, cx| this.start_translation(Some(key), cx))
+                            .ok();
+                    }
+                })
+                .into_any_element()
+        };
+
+        let background = cx.theme().background;
+        gpui_kit::gpui::div()
+            .relative()
+            .size_full()
+            .child(body)
+            // 底部渐隐：阅读中的内容在视口下沿淡出，滚到文末时也不会硬裁切。
+            .child(
+                gpui_kit::gpui::div()
+                    .absolute()
+                    .left(px(0.))
+                    .right(px(0.))
+                    .bottom(px(0.))
+                    .h(px(16.))
+                    .bg(linear_gradient(
+                        180.,
+                        linear_color_stop(background.opacity(0.), 0.),
+                        linear_color_stop(background, 1.),
+                    )),
+            )
             .into_any_element()
     }
 
