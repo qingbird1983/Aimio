@@ -109,10 +109,58 @@ impl App {
     }
 
     pub(crate) fn render_title_bar(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let (parent, name) = self.breadcrumb();
+        let trail = match self.document_path.as_deref() {
+            Some(path) => crate::document_trail::document_trail(path, &self.workspaces),
+            None => vec![(self.document_name(), None)],
+        };
+        let root = trail.first().and_then(|(_, dir)| dir.clone());
         let (hover, _) = hover_fills(cx);
         let subtle = cx.theme().foreground.alpha(0.45);
+        let hover_text = ink2(cx);
         let locale = self.locale;
+
+        // 文档页面包屑显示完整路径；目录级可点，进入该目录的宫格（宫格面包屑保留整条链）。
+        let mut crumbs: Vec<AnyElement> = Vec::with_capacity(trail.len() * 2);
+        for (index, (label, target)) in trail.iter().enumerate() {
+            if index > 0 {
+                crumbs.push(icon(IconName::ChevronRight, CRUMB_ICON, subtle).into_any_element());
+            }
+            let last = index + 1 == trail.len();
+            if last {
+                crumbs.push(
+                    div()
+                        .text_color(ink(cx))
+                        .font_weight(FontWeight::MEDIUM)
+                        .truncate()
+                        .child(label.clone())
+                        .into_any_element(),
+                );
+            } else if let (Some(dir), Some(root)) = (target, root.as_ref()) {
+                let root = root.clone();
+                let dir = dir.clone();
+                crumbs.push(
+                    div()
+                        .id(SharedString::from(format!("document-crumb-{index}")))
+                        .text_color(muted(cx))
+                        .cursor_pointer()
+                        .truncate()
+                        .hover(move |this| this.text_color(hover_text))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.open_gallery_to(root.clone(), dir.clone(), cx);
+                        }))
+                        .child(label.clone())
+                        .into_any_element(),
+                );
+            } else {
+                crumbs.push(
+                    div()
+                        .text_color(muted(cx))
+                        .truncate()
+                        .child(label.clone())
+                        .into_any_element(),
+                );
+            }
+        }
 
         h_flex()
             .h(px(TOPBAR_HEIGHT))
@@ -142,39 +190,32 @@ impl App {
                 ))
             })
             .child(
-                // 面包屑 + 提示：整块是拖拽区——隐藏系统标题栏后窗口移动全靠这里，
-                // 双击最大化由系统按 `HTCAPTION` 处理（macOS 没有这套机制，显式补一次）。
+                // 面包屑可点（分级进目录宫格），不能标 Drag——父区的 hitbox 会盖住子元素；
+                // 窗口拖拽交给面包屑右侧的空白区。
+                h_flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_size(px(CRUMB_TEXT))
+                    .flex_none()
+                    .children(crumbs),
+            )
+            .child(
+                // 提示 + 窗口拖拽区：隐藏系统标题栏后窗口移动全靠这里，双击最大化由系统按
+                // `HTCAPTION` 处理（macOS 没有这套机制，显式补一次）。
                 h_flex()
                     .id("topbar-drag")
                     .flex_1()
                     .min_w_0()
                     .h_full()
                     .items_center()
-                    .gap(px(12.))
                     .window_control_area(WindowControlArea::Drag)
                     .when(cfg!(target_os = "macos"), |this| {
                         this.on_double_click(|_, window, _| window.titlebar_double_click())
                     })
-                    .child(
-                        h_flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .text_size(px(CRUMB_TEXT))
-                            .when_some(parent, |this, parent| {
-                                this.child(div().text_color(muted(cx)).child(parent))
-                                    .child(icon(IconName::ChevronRight, CRUMB_ICON, subtle))
-                            })
-                            .child(
-                                div()
-                                    .text_color(ink(cx))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .truncate()
-                                    .child(name),
-                            ),
-                    )
                     .when_some(self.topbar_notice(), |this, notice| {
                         this.child(
                             div()
+                                .pl(px(12.))
                                 .min_w_0()
                                 .truncate()
                                 .text_size(px(NOTICE_TEXT))
@@ -183,19 +224,6 @@ impl App {
                         )
                     }),
             )
-            // 文档页的宫格入口：当前文档所属工作区；没有工作区时不出现。
-            .when_some(self.gallery_root_for_document(), |this, root| {
-                this.child(icon_button(
-                    "open-gallery",
-                    IconName::LayoutGrid,
-                    ink2(cx),
-                    hover,
-                    false,
-                    Hint::new(tr(locale, Text::TooltipGallery)),
-                    cx,
-                    move |this, _, cx| this.open_gallery(root.clone(), cx),
-                ))
-            })
             .child(self.render_pane_switch(cx))
             .child(
                 div()
@@ -334,37 +362,6 @@ impl App {
             )
             .child(window_controls(window, locale, cx))
             .into_any_element()
-    }
-
-    /// 面包屑：父级（所属工作区或所在目录）+ 当前文档名。
-    fn breadcrumb(&self) -> (Option<String>, String) {
-        // 只显示文件名：`Document::Loaded.name` 存的是完整路径（窗口标题要用）。
-        let name = self
-            .document_path
-            .as_deref()
-            .and_then(|path| path.file_name())
-            .and_then(|name| name.to_str())
-            .map(str::to_owned)
-            .unwrap_or_else(|| self.document_name());
-        let root = self.document_path.as_deref().and_then(|path| {
-            self.workspaces
-                .iter()
-                .filter(|root| path.starts_with(root.as_path()))
-                .max_by_key(|root| root.as_os_str().len())
-        });
-        let parent = root
-            .and_then(|root| root.file_name())
-            .and_then(|name| name.to_str())
-            .map(str::to_owned)
-            .or_else(|| {
-                self.document_path
-                    .as_deref()
-                    .and_then(|path| path.parent())
-                    .and_then(|dir| dir.file_name())
-                    .and_then(|name| name.to_str())
-                    .map(str::to_owned)
-            });
-        (parent, name)
     }
 
     /// 布局切换：胶囊 + 滑动滑块（源码 / 分栏 / 预览）。

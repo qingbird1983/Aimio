@@ -7,6 +7,7 @@ mod app;
 mod body_width;
 mod boot;
 mod document;
+mod document_trail;
 mod file_icons;
 mod gallery;
 mod gallery_card;

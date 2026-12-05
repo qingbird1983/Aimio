@@ -76,6 +76,24 @@ impl App {
         cx.notify();
     }
 
+    /// 文档页面包屑点某一级目录：进入它的宫格，同时保留从工作区根起的完整面包屑链。
+    pub(crate) fn open_gallery_to(&mut self, root: PathBuf, dir: PathBuf, cx: &mut Context<Self>) {
+        let mut stack = vec![root.clone()];
+        if let Ok(relative) = dir.strip_prefix(&root) {
+            let mut current = root.clone();
+            for component in relative.components() {
+                current.push(component);
+                stack.push(current.clone());
+            }
+        }
+        self.gallery.root = Some(root);
+        self.gallery.stack = stack;
+        self.gallery.key = None;
+        self.reset_gallery_scroll();
+        self.main_view = MainView::Gallery;
+        cx.notify();
+    }
+
     /// 宫格点文件夹卡：进子目录。
     pub(crate) fn open_gallery_dir(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         self.gallery.stack.push(path);
@@ -103,16 +121,6 @@ impl App {
     ) {
         self.main_view = MainView::Document;
         self.open_document(path, window, cx);
-    }
-
-    /// 当前文档所属的工作区；没有工作区或文档不在其中时返回 `None`。
-    pub(crate) fn gallery_root_for_document(&self) -> Option<PathBuf> {
-        let path = self.document_path.as_deref()?;
-        self.workspaces
-            .iter()
-            .filter(|root| path.starts_with(root.as_path()))
-            .max_by_key(|root| root.as_os_str().len())
-            .cloned()
     }
 
     fn reset_gallery_scroll(&self) {

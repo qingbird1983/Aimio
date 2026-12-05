@@ -63,7 +63,6 @@ texts! {
 
     // 图标气泡说明（悬停延迟弹出）
     TooltipShowSidebar,
-    TooltipGallery,
     TooltipDocument,
     WindowMinimize,
     WindowMaximize,
@@ -246,7 +245,6 @@ fn zh(text: Text) -> &'static str {
         Text::GalleryItemCount => "{count} 项",
 
         Text::TooltipShowSidebar => "展开侧栏",
-        Text::TooltipGallery => "文档库",
         Text::TooltipDocument => "文档",
         Text::WindowMinimize => "最小化",
         Text::WindowMaximize => "最大化",
@@ -408,7 +406,6 @@ fn en(text: Text) -> &'static str {
         Text::GalleryItemCount => "{count} items",
 
         Text::TooltipShowSidebar => "Show sidebar",
-        Text::TooltipGallery => "Library",
         Text::TooltipDocument => "Document",
         Text::WindowMinimize => "Minimize",
         Text::WindowMaximize => "Maximize",
