@@ -2,87 +2,64 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-06（会话主题：**Q-037 译文原地流式回填**；按文档顺序）
+- 更新：2026-12-06（会话主题：**Q-038 模型商配置产品化重做（方案待确认）**）
 
 ## 当前状态（对照 roadmap 看板）
 
-- **Q-037 ✅ 真机验证通过**：译文右栏改为块级列表；当前段在**原位置**逐字增长，
-  严格按文档顺序；流式刷新不打断滚动；滚动后继续窗口翻译。
-- **Q-036 ✅**：窗口化翻译（首屏优先、滚到哪译到哪）。
-- **Q-035 ✅**：内置 DeepSeek / OpenCode Go / 智谱 GLM，拉取模型与测试连接已真机验证。
-  **所有者说配置页还需要细调，等他给意见**——先别继续改这块，除非他明确说。
-- **Q-034 ✅**；**Q-033 / Q-032 / Q-030 ✅**；**Q-031 待手验**；**Q-027 待目测**。
+- **Q-038 进行中（方案文档）**：`docs/design/plans/phase-5-model-providers.md` 已写好，
+  待所有者确认 §9 两个点（入口是否独立「模型」页；首个商是否自动设默认）后实施。
+- **Q-037 ✅**：译文原地流式回填、按序、大纲标题同步译文；真机 mock 验证。
+- **Q-036 / Q-034 / Q-033 / Q-032 / Q-030 ✅**；Q-031 待手验；Q-027 待目测。
+- **Q-035 v1 已落地，但被判定半成品**：配置页按 Q-038 重做，勿在旧三输入框上继续补。
+- **串行翻译基线已测**：DeepSeek flash，6 个短单元 22.3s，单段 2.7–5.2s（平均 3.7s）。
+  并发（3 路 / 可配置）在 backlog，顺序提交约束见 roadmap。
 - git：main，无远端。**提交无需再问**；推送 / 建分支 / 开 PR / 发布 / 改仓库设置仍须所有者明确要求。
 
-## 本轮完成了什么（Q-037）
+## 本轮完成了什么
 
-- **渲染层**：`loommd-translate::render_blocks(source, units, blocks, cache, mode, locale,
-  partial)`——每个顶层块一段 Markdown；块内单元间隙（列表符号、引用前缀）原样保留；
-  `partial = Some((unit_key, text))` 只替换正在生成的单元。
-- **视图层**：右栏译文从「整篇一个 TextView」改为 `gpui::list`（可变行高、虚拟化）：
-  一行一个顶层块，每行 `TextView::markdown("translation-block-{i}", 片段)`。
-  行内容增长时 TextView 走追加解析，不会触发全量替换/滚动重置。
-- **流式**：后台 `on_chunk` 只写 `Arc<Mutex<String>>`；UI 每 150ms 读一次——变长才重建
-  片段并 `remeasure_items` 当前行。完成时最终译文以部分译文为前缀，仍是追加。
-- **顺序**：翻译任务逐段串行，`streaming` 只指向当前最早未完成的单元；窗口批次按块索引。
-  不存在后块先回填。并发化时必须按索引缓冲、前序完成后再提交（`render_blocks` 文档已写）。
-- **滚动**：`translation.list.logical_scroll_top().item_ix` 直接是顶层块索引，窗口映射退化为
-  1:1；刷新只 `remeasure_items` 变化的行，不 `reset`。
-- **大纲**：标题按源范围找所属标题单元，优先用流式部分译文、其次缓存译文，转纯文本后显示；
-  未译标题保留原文。跳转用 `scroll_to_reveal_item` 按顶层块定位。
-- **状态收拢**：新增 `translate_view.rs`（`TranslationView { list, rows, streaming, drawn }`），
-  `app.rs` / `translate.rs` 因此回到 600 行以内。
+- **大纲同步**：`outline_title` 按标题单元的缓存 / 流式部分译文显示纯文本，未译保留原文；
+  文档译到哪，大纲到哪。跳转仍按顶层块 `scroll_to_reveal_item`。
+- **串行实测**：真实 DeepSeek flash，6 段短文档整窗 22.3s；每段耗时逐条记录后已删除临时日志。
+- **产品原则**：`standards/00 §2` 新增「产品流程先行」；记忆同步更新。
+- **Q-038 方案**：数据模型（Provider / Model / DefaultModel，config v2 + v1 迁移）、
+  设置页「模型」分区、新建 / 编辑弹窗、拉取模型子弹窗、默认模型级联、缓存作用域、
+  验收与实施拆分，见 `phase-5-model-providers.md`。
+- **关键澄清（所有者）**：内置商不是单例——同一预设可建多个实例
+  （DeepSeek-1 / DeepSeek-2 各用不同账号 key）；名称唯一可改，内部 ID 自动后缀；
+  每实例的 key / 模型 / 缓存独立。
 
 ## 验收证据（分级，不混用）
 
-- **passed（真机 mock，2026-12-06）**：`tmp/samples/sample.md`——首段部分译文从
-  「本段 8 字」长到 64 字，块 1→2→3 依次出现；`long.md`——流式期间滚到第 1/2 组，
-  连续多次 150ms 刷新后视图停在原地不跳顶；滚动后顶栏显示新窗口「翻译完成 1/1 段」。
-  `q037-sections.md`——首窗译完后打开大纲：标题 01–05 显示译文，标题 06 起仍原文。
-- **passed（单测）**：`render_blocks_keeps_one_row_per_top_level_block`、
-  `render_blocks_replaces_only_the_streaming_unit`、`heading_plain_strips_prefix_and_inline_markup`、
-  `heading_unit_matches_nested_headings_by_source_range`、
-  `display_heading_falls_back_to_source_when_untranslated`。
-- **passed（门禁）**：fmt、clippy `--all-targets -D warnings`、`cargo test --workspace --locked`、
+- **passed（真机 mock）**：`q037-sections.md` 首窗译完后大纲前 5 个标题为译文、
+  第 6 个起仍原文；`sample.md` 首段 8→64 字原位增长；`long.md` 流式期间滚动不跳顶。
+- **passed（真实 provider 基线）**：DeepSeek flash，6 段 22.3s；单段 2.7–5.2s。
+- **passed（单测）**：`render_blocks` 2 条、大纲纯文本 / 单元匹配 / 未译回退 3 条、
+  mock 标题前缀 1 条。
+- **passed（门禁）**：fmt、clippy `-D warnings`、`cargo test --workspace --locked`、
   check-size、check-secrets。
-- **passed（真实 provider 串行基线，2026-12-06）**：DeepSeek `deepseek-flash`，6 个短单元的
-  整窗串行共 **22.3s**；单段 2.7–5.2s（平均 3.7s）。这是并发改造前的基线：3 路并使总耗时
-  接近 1/3，但首字延迟和 provider 并发限制要另测。
-- **not run**：并排对照模式的长文真机；跨块选择复制；10 万字全量 60fps 预算
-  （只验证了可滚动、不跳顶）；真实 SSE 的逐块节奏（只测了完整批次耗时）。
+- **not run**：Q-038 的实现（方案未确认）；并排对照长文；跨块选择复制；10 万字 60fps 预算。
 
-## 上一轮（Q-035）
+## 下一步
 
-- 模型商预设、`list_models()`、设置页模型商下拉 / 拉取模型 / 测试连接；
-  `settings_view.rs` 拆分出 `settings_provider.rs`。所有者认为配置页仍需细调，暂缓。
-
-## 下一步（按优先级，注明阻塞项）
-
-1. **等所有者给模型配置页的细调意见**（他说会告诉怎么改；不要自作主张继续改）。
-2. **翻译并发 / 速度实测（backlog）**：串行基线已测（6 段 22.3s，平均 3.7s/段，DeepSeek
-   flash）。下一步评估 3 路或可配置并发；并发也必须按块索引缓冲、顺序提交，并复测总耗时、
-   首字延迟、取消与失败行为。
-3. **所有者手验**：Q-031 另存为 / 导出到；Q-027 品牌图标目测；Q-037 可顺手看一眼手感。
-4. Q-037 后续可选：并排模式真机、流式节奏（150ms / mock 120ms）与真实网络下的观感。
+1. **所有者确认 Q-038 方案**（§9）：入口位置、首个商是否自动设默认。
+2. 按方案 §8 实施：config v2 + 迁移 → 运行时 / 缓存 scope → 「模型」页 → 弹窗 →
+   拉取子弹窗 → 编辑删除 → 真机验收。
+3. 所有者手验：Q-031 另存为 / 导出到；Q-027 图标；Q-037 手感。
+4. 并发翻译（backlog）：3 路 / 可配置，必须按块索引缓冲、顺序提交。
 
 ## 坑与注意
 
-- **整篇 TextView 不能做流式**：`set_text` 非追加替换会让列表 reset → 滚动顶回顶部（P-023）。
-  流式必须让「当前块」的内容只追加；块列表 + 每行独立 TextView 是可行路径。
-- **块间空行不进入片段**：`render_blocks` 每块独立，块间间距由行 `.pb(12.)` 提供；
-  不要指望片段里保留跨块空行。
-- **容器结构**：列表 / 引用块内部的单元必须留在同一顶层块片段里渲染，否则列表符号与
-  `> ` 前缀会丢；`render_block` 保留了块内间隙。
-- **固有代价**：跨块拖选复制不可用；脚注 / 链接引用定义跨块解析不到；滚出再滚回的块会重新解析。
-- **顺序保证靠串行**：`spawn_translation` 逐段 `await`；`pump_window_translation` 只在
-  `!running` 时启动下一批。别把 `streaming` 同时指向多个单元。
-- **流式文本不进缓存**：只有 `on_unit_done` 的完整结果写缓存；部分文本只在行片段里。
-- **行高变化要 remeasure**：片段变化后 `remeasure_items(ix..ix+1)`；行数变化才 `reset`。
-- **Q-035 配置页**：底部下拉有命中区问题（P-022），已把「可用模型」上移；所有者还要细调。
-- **设置页消息行**：出现/消失让卡片跳 ~25px，自动化点击前先截图确认坐标。
-- **顶栏进度文本会把图标挤左**：流式时「本段 N 字」越来越长，右侧图标组随之左移；
-  自动化点右上角按钮前先看当下截图，别用固定坐标。
-- **大纲标题与文档同步**：`outline_title` 优先读流式部分译文，其次缓存；未译保留原文；
-  不要把大纲文本在解析时快照死。
+- **整篇 TextView 不能做流式**：非追加替换会重置滚动（P-023）；流式必须让当前块只追加，
+  块级列表 + 每行独立 TextView 是可行路径。
+- **大纲标题不能快照死**：必须按标题单元实时读缓存 / 流式部分，否则出现「正文译了、大纲没译」。
+- **顶栏进度文本会把图标挤左**：流式时「本段 N 字」变长，右上角按钮随之移动；
+  自动化点击前先看当下截图，别用固定坐标。
+- **设置页消息行**：出现/消失让卡片跳 ~25px，点击前先截图。
+- **模型配置页的教训**：数据模型装不下产品实体时先改模型，不在旧结构上补；
+  同一内置商要允许建多个实例（不同账号 key）。
+- **默认模型下拉选的是实例**：DeepSeek-1 / DeepSeek-2 是两行；同名模型缓存按 provider
+  作用域隔离。
+- **旧 config 迁移**：v1 单 provider → v2 Provider + Model + default；保存写 v2；
+  旧缓存用旧作用域只读回退，避免升级后整库重译。
 - **系统文件对话框不要靠 UIA / SendKeys 做验收**：模态栈元素 `IsEnabled=False`。
-- **临时真机探针**：`--mock-translator` 不花 token（mock 默认 8 字/120ms）；用完删 `tmp/q0*`。
+- **临时真机探针**：`--mock-translator` 不花 token（mock 8 字/120ms）；用完删 `tmp/q0*`。
