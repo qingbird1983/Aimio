@@ -143,6 +143,7 @@ where
                         } else {
                             normal_color
                         })
+                        .cursor_pointer()
                         .when_some(hint_of(&label), |this, hint| {
                             this.tooltip(move |window, cx| {
                                 Tooltip::new(hint.clone()).build(window, cx)

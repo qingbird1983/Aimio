@@ -5,7 +5,7 @@
 //! 「视图」与「动作」分开：
 //!
 //! ```text
-//! 页面设置 ›      ← 悬停向左展开二级面板：标准 / 较宽 / 全宽
+//! 页面设置 ‹      ← 悬停向左展开二级面板：三张小预览卡片（标准 / 较宽 / 全宽）
 //! ─────────
 //! 译文            ← 勾选态；点已勾选的那项 = 回原文
 //! 对比
@@ -14,8 +14,9 @@
 //! 导出
 //! ```
 //!
-//! 二级面板里的三档与**设置页 › 通用 › 正文宽度是同一个设置**：都读写 `config.body_width`
-//! （`BodyWidth`），像素只在 [`crate::body_width`]。两处入口、一份状态。
+//! 二级面板里的三张卡片与**设置页 › 通用 › 正文宽度是同一个设置**：都读写 `config.body_width`
+//! （`BodyWidth`），像素只在 [`crate::body_width`]。两处入口、一份状态。卡片画的是缩小版面
+//! （纸宽随档位变 + 四条线），当前档用 2px 深边框标出。
 //!
 //! 将来加功能先问一句「该不该进这个面板」：低频、单一动作、不必常驻可见的进这里；
 //! 高频动作仍占顶栏图标位（同一动作只放一处，standards/10 §2）。
@@ -38,13 +39,23 @@ use crate::document::Document;
 use crate::sidebar::{hover_fills, ink2, muted};
 use crate::title_bar::{ICON_BUTTON, ICON_BUTTON_RADIUS, icon};
 
-/// 面板最小宽、条目高、条目圆角、勾选位宽、二级面板宽。
+/// 面板宽、条目高、条目圆角、勾选位宽；二级面板宽与三张页宽卡片的几何。
 pub(crate) const MENU_WIDTH: f32 = 208.;
 pub(crate) const MENU_ITEM_HEIGHT: f32 = 30.;
 pub(crate) const MENU_ITEM_RADIUS: f32 = 7.;
 pub(crate) const MENU_CHECK_WIDTH: f32 = 16.;
-pub(crate) const SUBMENU_WIDTH: f32 = 176.;
 pub(crate) const MENU_TEXT: f32 = crate::typography::TEXT;
+
+/// 页宽卡片：62×72，圆角 10，间距 10；面板 = 3 卡 + 2 缝 + 左右各 8 = 222。
+pub(crate) const CARD_WIDTH: f32 = 62.;
+pub(crate) const CARD_HEIGHT: f32 = 72.;
+pub(crate) const CARD_RADIUS: f32 = 10.;
+pub(crate) const CARD_GAP: f32 = 10.;
+pub(crate) const CARD_LABEL: f32 = 11.;
+/// 卡片里那块「纸」的基准尺寸；档位决定它的实际宽度（见 [`sheet_width`]）。
+pub(crate) const SHEET_WIDTH: f32 = 46.;
+pub(crate) const SHEET_HEIGHT: f32 = 30.;
+pub(crate) const SUBMENU_WIDTH: f32 = CARD_WIDTH * 3. + CARD_GAP * 2. + 16.;
 
 impl App {
     /// 「更多」入口：三横杠图标 + 悬停气泡「更多」，点开是上面那个面板。
@@ -94,6 +105,7 @@ impl App {
                     .items_center()
                     .justify_center()
                     .text_color(ink2(cx))
+                    .cursor_pointer()
                     .when(is_open, |this| this.bg(hover))
                     .hover(move |this| this.bg(hover))
                     .when(!is_open, |this| {
@@ -267,7 +279,9 @@ impl App {
 
 /// 二级面板：正文宽度三档，贴着「页面设置」往左展开。
 ///
-/// 三个条目是单选（右侧勾选位），与设置页 › 通用用的是同一份 `config.body_width`。
+/// 三档画成**小预览卡片**（一张纸 + 四条线，纸宽随档位变），不做文字单选行：页宽是"看起来
+/// 多宽"的事，用一张缩小的版面示意比读"标准 / 较宽 / 全宽"三个词更快，也让人一眼看出当前选中。
+/// 三张卡片与设置页 › 通用用的是同一份 `config.body_width`。
 fn page_width_panel(
     current: BodyWidth,
     locale: Locale,
@@ -275,27 +289,7 @@ fn page_width_panel(
     weak: WeakEntity<App>,
     cx: &mut GpuiApp,
 ) -> AnyElement {
-    let normal = tone.ink;
-    let mut panel = div()
-        // 与菜单本体并排：自己占一列，右侧留 8 的缝（这段缝也在 popover 的内容区里）。
-        .w(px(SUBMENU_WIDTH))
-        .mr(px(8.))
-        .p(px(4.))
-        .rounded(px(10.))
-        .bg(cx.theme().popover)
-        .border_1()
-        .border_color(cx.theme().border)
-        .shadow_lg()
-        // 小标题：面板离开父条目后仍能自述「这三个是什么」。
-        .child(
-            div()
-                .px(px(8.))
-                .pt(px(4.))
-                .pb(px(2.))
-                .text_size(px(11.))
-                .text_color(muted(cx))
-                .child(tr(locale, Text::SettingsBodyWidth)),
-        );
+    let mut cards = h_flex().gap(px(CARD_GAP));
 
     for (tier, id, label) in [
         (
@@ -307,13 +301,13 @@ fn page_width_panel(
         (BodyWidth::Full, "more-bw-full", Text::BodyWidthFull),
     ] {
         let item_weak = weak.clone();
-        panel = panel.child(row(
+        cards = cards.child(width_card(
+            tier,
             id,
-            None,
             tr(locale, label).into(),
-            Some(check_slot(tier == current, normal)),
-            false,
+            tier == current,
             tone,
+            cx,
             move |_, _window, cx| {
                 item_weak
                     .update(cx, |this, cx| {
@@ -325,7 +319,102 @@ fn page_width_panel(
             },
         ));
     }
-    panel.into_any_element()
+
+    div()
+        // 与菜单本体并排：自己占一列，右侧留 8 的缝（这段缝也在 popover 的内容区里）。
+        .w(px(SUBMENU_WIDTH))
+        .mr(px(8.))
+        .p(px(8.))
+        .rounded(px(10.))
+        .bg(cx.theme().popover)
+        .border_1()
+        .border_color(cx.theme().border)
+        .shadow_lg()
+        // 小标题：面板离开父条目后仍能自述「这三张是什么」。
+        .child(
+            div()
+                .px(px(2.))
+                .pb(px(8.))
+                .text_size(px(CARD_LABEL))
+                .text_color(muted(cx))
+                .child(tr(locale, Text::SettingsBodyWidth)),
+        )
+        .child(cards)
+        .into_any_element()
+}
+
+/// 页宽卡片：一块「纸」的缩略 + 档位名，整张可点。
+///
+/// 纸宽 = 基准宽 × 档位系数（0.66 / 0.84 / 1.0），纸上四条线跟着变长——标准档两侧留白最多、
+/// 全宽档铺到卡片边缘，正是三档在正文里的差别。选中卡片换成 2px 深边框，**用内边距补齐**
+/// （未选 `border_1 + p(1)`、选中 `border_2`，内容盒都是 58×68），切换时文字不跳 1px。
+fn width_card(
+    tier: BodyWidth,
+    id: &'static str,
+    label: SharedString,
+    selected: bool,
+    tone: Tone,
+    cx: &GpuiApp,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut GpuiApp) + 'static,
+) -> Stateful<gpui_kit::gpui::Div> {
+    let sheet = sheet_width(tier);
+    // 纸上的线：纸越窄线越短，长度还递减，才像一段落而不是四条等长的横杠。
+    let line_color = if selected { tone.ink } else { tone.dim };
+    let mut paper = v_flex()
+        .w(px(sheet))
+        .h(px(SHEET_HEIGHT))
+        .rounded(px(4.))
+        .bg(tone.hover)
+        .justify_center()
+        .items_center()
+        .gap(px(3.));
+    for ratio in [1., 1., 0.88, 0.62] {
+        paper = paper.child(
+            div()
+                .w(px((sheet - 8.) * ratio))
+                .h(px(2.))
+                .rounded(px(1.))
+                .bg(line_color),
+        );
+    }
+
+    div()
+        .id(id)
+        .w(px(CARD_WIDTH))
+        .h(px(CARD_HEIGHT))
+        .rounded(px(CARD_RADIUS))
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap(px(7.))
+        .bg(cx.theme().background)
+        .cursor_pointer()
+        .hover(move |this| this.bg(tone.hover))
+        .when(selected, |this| {
+            this.border_2().border_color(tone.ink.alpha(0.45))
+        })
+        .when(!selected, |this| {
+            this.border_1().border_color(cx.theme().border).p(px(1.))
+        })
+        .child(paper)
+        .child(
+            div()
+                .text_size(px(CARD_LABEL))
+                .text_color(if selected { tone.ink } else { muted(cx) })
+                .child(label),
+        )
+        .on_click(on_click)
+}
+
+/// 纸宽：标准档最窄（左右留白最多）、较宽档居中、全宽档铺满预览区。
+fn sheet_width(tier: BodyWidth) -> f32 {
+    SHEET_WIDTH
+        * match tier {
+            BodyWidth::Standard => 0.66,
+            BodyWidth::Wide => 0.84,
+            BodyWidth::Full => 1.,
+        }
 }
 
 /// 面板里的一行用到的三种色：悬停底、正文、禁用灰。
@@ -370,7 +459,8 @@ pub(crate) fn row(
         .text_size(px(MENU_TEXT))
         .text_color(color)
         .when(!disabled, |this| {
-            this.hover(move |this| this.bg(tone.hover))
+            // 可点的行给手指光标（Q-021 后统一：所有可点位置都不是默认箭头）。
+            this.cursor_pointer().hover(move |this| this.bg(tone.hover))
         })
         .when_some(name, |this, n| this.child(icon(n, 14., color)))
         .child(div().flex_1().min_w_0().truncate().child(label))

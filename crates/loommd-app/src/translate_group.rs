@@ -102,7 +102,8 @@ impl App {
             .text_color(tone)
             .when(on && !frozen, |this| this.bg(hover))
             .when(!disabled, |this| {
-                this.hover(move |this| this.bg(hover))
+                this.cursor_pointer()
+                    .hover(move |this| this.bg(hover))
                     .on_click(cx.listener(|this, _, _window, cx| this.toggle_translation(cx)))
                     .tooltip(move |window, cx| Tooltip::new(tr(locale, hint)).build(window, cx))
             })

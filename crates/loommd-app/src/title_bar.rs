@@ -265,7 +265,8 @@ pub(crate) fn icon_button(
         .text_color(text_color)
         .tooltip(move |window, cx| Tooltip::new(text.clone()).build(window, cx))
         .when(!disabled, |this| {
-            this.hover(move |this| this.bg(hover))
+            this.cursor_pointer()
+                .hover(move |this| this.bg(hover))
                 .on_click(cx.listener(move |this, _, window, cx| on_click(this, window, cx)))
         })
         .child(icon(name, ICON_SIZE, text_color))

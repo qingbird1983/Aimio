@@ -157,6 +157,7 @@ fn help_button(id: String, text: SharedString) -> AnyElement {
                 .justify_center()
                 .rounded_full()
                 .text_color(idle)
+                .cursor_pointer()
                 .hover(move |this| this.bg(hover_bg).text_color(hover_ink))
                 .child(icon(IconName::Info, 13., idle))
                 .into_any_element()
@@ -228,6 +229,7 @@ impl MainApp {
                     .justify_between()
                     .gap(px(8.))
                     .text_color(ink2(cx))
+                    .cursor_pointer()
                     // 打开态只换底色：不改边框颜色，避免点击后出现「一圈高亮」。
                     .when(is_open, |this| this.bg(hover))
                     .child(

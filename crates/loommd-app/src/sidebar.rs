@@ -314,6 +314,7 @@ impl App {
                         .text_size(px(ROW_TEXT))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(ink(cx))
+                        .cursor_pointer()
                         .hover(move |this| this.bg(hover))
                         .rounded(px(ROW_RADIUS))
                         .child(div().truncate().child(name))
@@ -458,6 +459,7 @@ impl App {
                     .gap(px(9.))
                     .text_size(px(ROW_TEXT))
                     .text_color(text_color)
+                    .cursor_pointer()
                     .when(selected, |this| {
                         this.bg(active).font_weight(FontWeight::MEDIUM)
                     })
