@@ -17,7 +17,7 @@ use gpui_kit::StatefulInteractiveElement as _;
 use gpui_kit::actions;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{ActiveTheme as _, ThemeMode, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, ThemeMode, h_flex, v_flex};
 use gpui_kit::gpui::{
     Animation, AnimationExt as _, AnyElement, App as GpuiApp, Context, FontWeight, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, SharedString,
@@ -27,6 +27,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use loommd_i18n::{Text, tr};
 
 use crate::app::{App, MainView};
+use crate::file_icons::{RowIcon, file_icon};
 use crate::rail::{RAIL_PAD, RAIL_TOP_HEIGHT, SIDEBAR_HIDE_BELOW, rail_colors, rail_panel};
 use crate::title_bar::icon;
 use crate::workspace::{self, Entry, Kind};
@@ -246,7 +247,7 @@ impl App {
                 // 设置入口放侧栏底部：同一动作只放一处（顶栏不重复）。
                 .child(div().px(px(RAIL_PAD)).pb(px(10.)).child(self.render_row(
                     "open-settings",
-                    IconName::Settings,
+                    IconName::Settings.into(),
                     tr(locale, Text::Settings).into(),
                     0,
                     false,
@@ -361,14 +362,28 @@ impl App {
         if !open && !collapsing {
             return div().into_any_element();
         }
+        // 展开时从父目录图标中心向下拉一条竖线，层级一眼可辨（depth 0 是工作区根，没有图标）。
+        let guide = (depth > 0).then(|| {
+            let left = RAIL_INSET + INDENT * (depth as f32 - 1.) + ROW_ICON / 2.;
+            div()
+                .absolute()
+                .top(px(0.))
+                .bottom(px(0.))
+                .left(px(left))
+                .w(px(1.))
+                .bg(ink(cx).alpha(0.10))
+        });
         div()
             .id(SharedString::from(format!("kids-{key}-{open}")))
+            .relative()
             .overflow_y_scrollbar()
             .children(
                 entries
                     .iter()
                     .map(|entry| self.render_entry(entry, depth, cx)),
             )
+            // 放在子行之后：1px 线要压在高亮底色上，否则被行背景盖住。
+            .when_some(guide, |this, guide| this.child(guide))
             .with_animation(
                 SharedString::from(format!("fold-{key}-{open}")),
                 Animation::new(FOLD_MOTION).with_easing(ease_in_out),
@@ -386,16 +401,17 @@ impl App {
         let open = is_dir && self.expanded.contains(&entry.path);
         let collapsing = is_dir && self.collapsing.contains(&entry.path);
         let selected = !is_dir && self.document_path.as_deref() == Some(entry.path.as_path());
-        let icon = if is_dir {
-            if open {
-                IconName::FolderOpen
-            } else {
-                IconName::FolderClosed
-            }
-        } else {
-            IconName::FileText
+        let hovered = is_dir && self.hovered_dir.as_deref() == Some(entry.path.as_path());
+        // 悬停目录时换成三角：告诉用户这一行可展开 / 可收起。
+        let icon: RowIcon = match (is_dir, hovered, open) {
+            (false, ..) => file_icon(&entry.path),
+            (true, true, true) => IconName::ChevronDown.into(),
+            (true, true, false) => IconName::ChevronRight.into(),
+            (true, false, true) => IconName::FolderOpen.into(),
+            (true, false, false) => IconName::FolderClosed.into(),
         };
         let path = entry.path.clone();
+        let hover_path = entry.path.clone();
         let row = self.render_row(
             &format!("row-{}", entry.path.display()),
             icon,
@@ -415,6 +431,24 @@ impl App {
         if !is_dir {
             return row;
         }
+        // 目录行记录悬停，图标据此在文件夹与三角之间切换。
+        let row = div()
+            .id(SharedString::from(format!(
+                "hover-{}",
+                entry.path.display()
+            )))
+            .on_hover(cx.listener(move |this, on, _, cx| {
+                let is_current = this.hovered_dir.as_deref() == Some(hover_path.as_path());
+                if *on && !is_current {
+                    this.hovered_dir = Some(hover_path.clone());
+                    cx.notify();
+                } else if !*on && is_current {
+                    this.hovered_dir = None;
+                    cx.notify();
+                }
+            }))
+            .child(row)
+            .into_any_element();
         let height = workspace::visible_rows(&entry.children, &self.expanded, &self.collapsing)
             as f32
             * ROW_HEIGHT;
@@ -437,7 +471,7 @@ impl App {
     pub(crate) fn render_row(
         &self,
         id: &str,
-        icon_name: IconName,
+        icon: RowIcon,
         label: SharedString,
         depth: usize,
         selected: bool,
@@ -448,7 +482,9 @@ impl App {
         let (hover, active) = hover_fills(cx);
         let text_color = if selected { ink(cx) } else { ink2(cx) };
         let hover_text = ink2(cx);
-        let icon_color = if selected { ink(cx) } else { muted(cx) };
+        let icon_color = icon
+            .tint
+            .unwrap_or(if selected { ink(cx) } else { muted(cx) });
         div()
             .h(px(ROW_HEIGHT))
             .child(
@@ -475,7 +511,12 @@ impl App {
                             this.bg(hover).text_color(hover_text)
                         }
                     })
-                    .child(icon(icon_name, ROW_ICON, icon_color))
+                    .child(
+                        Icon::default()
+                            .path(icon.path)
+                            .size(px(ROW_ICON))
+                            .text_color(icon_color),
+                    )
                     .child(div().truncate().child(label))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         on_click(this, window, cx);

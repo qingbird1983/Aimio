@@ -466,7 +466,7 @@ impl App {
         for (id, label, icon_name) in pages {
             rows.push(self.render_row(
                 &format!("settings-nav-{id:?}"),
-                icon_name,
+                icon_name.into(),
                 tr(locale, label).into(),
                 0,
                 self.settings_page == id,

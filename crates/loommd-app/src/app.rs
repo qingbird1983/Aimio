@@ -151,6 +151,8 @@ pub(crate) struct App {
     pub(crate) expanded: HashSet<PathBuf>,
     /// 正在播放收起过渡的目录：子行多渲染到过渡结束为止。
     pub(crate) collapsing: HashSet<PathBuf>,
+    /// 鼠标停住的目录行：悬停时文件夹图标换成三角。
+    pub(crate) hovered_dir: Option<PathBuf>,
     /// 侧栏是否处于展开状态（窄窗口另按宽度判定）。
     pub(crate) sidebar_open: bool,
     /// 正在拖侧栏右边缘：(按下时的指针横坐标, 按下时的栏宽)。松手即清空（Q-022）。
@@ -371,6 +373,7 @@ impl App {
             scanned: Vec::new(),
             expanded: HashSet::new(),
             collapsing: HashSet::new(),
+            hovered_dir: None,
             sidebar_open: true,
             rail_drag: None,
             rail_save_task: None,

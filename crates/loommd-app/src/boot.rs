@@ -7,12 +7,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use std::borrow::Cow;
+
 use gpui_kit::AppContext as _;
 use gpui_kit::assets::AllAssets;
 use gpui_kit::component::{Theme as KitTheme, ThemeMode};
 use gpui_kit::gpui::{
-    Bounds, KeyBinding, TitlebarOptions, WindowBackgroundAppearance, WindowBounds, WindowOptions,
-    px, size,
+    AssetSource, Bounds, KeyBinding, Result as AssetResult, SharedString, TitlebarOptions,
+    WindowBackgroundAppearance, WindowBounds, WindowOptions, px, size,
 };
 use loommd_config::{Config, Language as UiLanguage, ProviderConfig, Theme};
 use loommd_i18n::Locale;
@@ -26,6 +28,31 @@ use crate::sidebar::{AddFolder, ToggleSidebar};
 /// 主窗口初始尺寸。
 const WINDOW_WIDTH: f32 = 1400.;
 const WINDOW_HEIGHT: f32 = 900.;
+
+/// Markdown 文件图标：lucide 目录里没有 M↓ 专用图标，随应用内嵌。
+const MARKDOWN_ICON: &str = "icons/markdown.svg";
+
+/// 应用资产：gpui-kit 的完整 lucide 目录 + 自家图标。
+struct AppAssets;
+
+impl AssetSource for AppAssets {
+    fn load(&self, path: &str) -> AssetResult<Option<Cow<'static, [u8]>>> {
+        if path == MARKDOWN_ICON {
+            return Ok(Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/markdown.svg"
+            ))));
+        }
+        AllAssets.load(path)
+    }
+
+    fn list(&self, path: &str) -> AssetResult<Vec<SharedString>> {
+        let mut paths = AllAssets.list(path)?;
+        if MARKDOWN_ICON.starts_with(path) {
+            paths.push(MARKDOWN_ICON.into());
+        }
+        Ok(paths)
+    }
+}
 
 /// 命令行参数。
 struct Args {
@@ -60,9 +87,9 @@ pub fn run() {
     let (config, config_file, config_error) = load_config();
     let engine = build_engine(args.mock_translator, &config.provider);
     // 完整图标目录（1830 个）：默认子集缺 languages / trash / save / download / ellipsis 等，
-    // 而顶栏与设置页都要用它们（Q-016）。
+    // 而顶栏与设置页都要用它们（Q-016）。`AppAssets` 再叠应用自己的图标。
     gpui_kit::application()
-        .with_assets(AllAssets)
+        .with_assets(AppAssets)
         .run(move |cx| {
             gpui_kit::init(cx);
             cx.bind_keys([
