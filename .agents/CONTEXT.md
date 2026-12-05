@@ -6,7 +6,7 @@
 
 ## 当前状态（对照 roadmap 看板）
 
-- **Q-028 ✅ 真机截图验证通过（2026-12-05）**：工作区根行整行可展开 / 收起；点目录宫格跳到该目录；
+- **Q-028 ✅ 所有者验收通过（2026-12-05）**：工作区根行整行可展开 / 收起；点目录宫格跳到该目录；
   宫格卡 / 面包屑导航时侧栏展开路径并收起路径外目录；点文档右栏打开并切回文档视图。
 - **Q-027 品牌图标：资产已交付，待所有者目测**：`crates/loommd-app/assets/brand/`（SVG ×2、PNG ×8、ICO ×7 帧）；
   接线（窗口图标 / 打包资源 / README 引用）在 backlog。
@@ -38,6 +38,7 @@
   启动文档页路径展开 → 点根行整行：收起 + 宫格根 → 再点：展开 + 宫格根 → 点 docs：展开 + 宫格 docs
   → 宫格点 guide 卡：宫格 guide、侧栏展开到 guide → 点面包屑 docs：宫格 docs、侧栏 guide 收起
   → 点侧栏 docs（已展开）：折叠 + 宫格 docs → 点 notes.md：文档页打开并高亮。逐张截图核对。
+- **passed（所有者目测，2026-12-05）**：整行点击、目录跳宫格、面包屑回退收侧栏、点文档切回均确认通过。
 - **passed（门禁）**：fmt、clippy `--all-targets -D warnings`、`cargo test --workspace --locked` 全过
   （135 个测试，本轮无新增单测——改动是交互接线；`workspace_root_for` 由既有 document_trail 单测覆盖）、
   check-size（sidebar.rs 回到 600 内）、check-secrets（Git Bash 绝对路径）。
