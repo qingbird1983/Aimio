@@ -19,6 +19,7 @@ use loommd_i18n::{Locale, Text, fill, tr};
 
 use crate::app::App;
 use crate::gallery_geometry::Grid;
+use crate::gallery_paint::{FOLDER_RADIUS, front_paper_top};
 use crate::gallery_thumb::Card;
 use crate::sidebar::{ink, muted};
 
@@ -26,6 +27,11 @@ use crate::sidebar::{ink, muted};
 const SCALE: f32 = 0.28;
 /// 文档卡圆角：参考是 squircle 32，视觉半径约为卡宽 6%（≈18）。
 const CARD_RADIUS: f32 = 18.;
+/// `…` 按钮直径与「同心圆」内缩：按钮圆心就是卡片圆角弧的圆心，
+/// 所以按钮距相邻两边的距离 = 圆角半径 − 按钮半径（不靠目测）。
+const MORE_BUTTON: f32 = 24.;
+const DOC_MORE_INSET: f32 = CARD_RADIUS - MORE_BUTTON / 2.;
+const FOLDER_MORE_INSET: f32 = FOLDER_RADIUS - MORE_BUTTON / 2.;
 /// 每帧推进的间隔。
 const FRAME: Duration = Duration::from_millis(16);
 /// 纸张弹簧（后 → 前）：刚度 / 阻尼照 quiet-md `folder_card.rs`；欠阻尼带一点回弹。
@@ -173,16 +179,20 @@ impl GalleryCard {
         let plate = if dark { theme.muted } else { theme.border };
         let paper = theme.background;
         let edge = theme.border;
-        let shadow = hsla(0., 0., 0., if dark { 0.35 } else { 0.08 });
-        // 玻璃前片在暗色下比背板再亮一档（参考 #303133 > 背板 #2A2B2D）。
-        let glass_base = if dark { theme.border } else { theme.background };
+        let shadow = hsla(0., 0., 0., if dark { 0.28 } else { 0.05 });
+        // 玻璃基色照 quiet-md 的 `raised(bg_body)`：亮色为底色白，暗色固定 #2C2C2E。
+        let glass_face = if dark {
+            hsla(240., 0.04, 0.18, 1.)
+        } else {
+            theme.background
+        };
         let colors = [
             plate,
             paper,
             edge,
             shadow,
-            glass_base.opacity(0.78),
-            glass_base.opacity(0.97),
+            glass_face,
+            glass_face,
             hsla(0., 0., 1., if dark { 0.12 } else { 0.85 }),
         ];
         let papers = self.model.papers;
@@ -229,7 +239,7 @@ impl GalleryCard {
                 div()
                     .absolute()
                     .left(px(w * 0.1 + 12.))
-                    .top(px(h * 0.16 + 10. - lift))
+                    .top(px(front_paper_top(paper_t[2]) * h + 10.))
                     .w(px(w * 0.8 - 24.))
                     .overflow_hidden()
                     .child(
@@ -265,7 +275,11 @@ impl GalleryCard {
             div()
                 .absolute()
                 .left(px(16.))
-                .right(px(if button_t > 0.01 { 68. } else { 14. }))
+                .right(px(if button_t > 0.01 {
+                    FOLDER_MORE_INSET + MORE_BUTTON + 8.
+                } else {
+                    14.
+                }))
                 .bottom(px(14. + lift))
                 .child(
                     div()
@@ -284,7 +298,7 @@ impl GalleryCard {
                         .child(count),
                 ),
         )
-        .child(self.more_button(true, 14., 10., cx))
+        .child(self.more_button(true, FOLDER_MORE_INSET, cx))
         .into_any_element()
     }
 
@@ -324,7 +338,7 @@ impl GalleryCard {
                 div()
                     .flex_none()
                     .mb(px(8.))
-                    .pr(px(26.))
+                    .pr(px(MORE_BUTTON + DOC_MORE_INSET))
                     .text_size(px(14.))
                     .line_height(px(20.))
                     .font_weight(FontWeight::BOLD)
@@ -342,18 +356,13 @@ impl GalleryCard {
                     .child(TextView::new(state).max_lines(36)),
             );
         }
-        el.child(self.more_button(false, 10., 10., cx))
+        el.child(self.more_button(false, DOC_MORE_INSET, cx))
             .into_any_element()
     }
 
     /// 右下（文件夹）或右上（文档）的 `…` 操作按钮：随悬停淡入。
-    fn more_button(
-        &self,
-        bottom: bool,
-        side: f32,
-        top: f32,
-        cx: &mut GpuiContext<Self>,
-    ) -> AnyElement {
+    /// `inset` 由圆角半径与按钮半径算出（同心圆）。
+    fn more_button(&self, bottom: bool, inset: f32, cx: &mut GpuiContext<Self>) -> AnyElement {
         let theme = cx.theme();
         let path = self.model.path.clone();
         let fade = self.button.p.clamp(0., 1.);
@@ -363,11 +372,11 @@ impl GalleryCard {
                 path.display()
             )))
             .absolute()
-            .right(px(if bottom { 14. } else { side }))
-            .when(bottom, |this| this.bottom(px(top)))
-            .when(!bottom, |this| this.top(px(top)))
-            .w(px(30.))
-            .h(px(30.))
+            .right(px(inset))
+            .when(bottom, |this| this.bottom(px(inset)))
+            .when(!bottom, |this| this.top(px(inset)))
+            .w(px(MORE_BUTTON))
+            .h(px(MORE_BUTTON))
             .rounded_full()
             .border_1()
             .border_color(theme.border)
@@ -385,7 +394,7 @@ impl GalleryCard {
             .child(
                 gpui_kit::component::Icon::default()
                     .path(IconName::Ellipsis.path())
-                    .size(px(16.))
+                    .size(px(14.))
                     .text_color(ink(cx)),
             );
         button.into_any_element()

@@ -5,7 +5,7 @@
 //! 玻璃前片上缘左高（49%）右低（54.5%），半透明白从 78% 渐变到 97%。
 
 use gpui_kit::gpui::{
-    Bounds, BoxShadow, Corners, Hsla, Path as GPath, PathBuilder, Pixels, Point, Window,
+    Bounds, BoxShadow, Corners, Hsla, Path as GPath, PathBuilder, Pixels, Point, Window, hsla,
     linear_color_stop, linear_gradient, point, px, size,
 };
 
@@ -19,6 +19,11 @@ const PAPER_REST: [(f32, f32, f32); 3] =
 /// 悬停：纸张逐张抬起、向两侧散开，前纸抬得最高（照 quiet-md 的 hover 姿态）。
 const PAPER_HOVER: [(f32, f32, f32); 3] =
     [(-0.03, 0.065, -2.5), (0.03, 0.08, 2.0), (0.0, 0.09, 0.0)];
+
+/// 前纸在悬停进度 `t` 时的顶部位置（占卡高的比例）。前纸内容要跟着它走。
+pub(crate) fn front_paper_top(t: f32) -> f32 {
+    PAPER_REST[2].1 + (PAPER_HOVER[2].1 - PAPER_REST[2].1) * t
+}
 
 /// 文件夹卡底层：背板 + `papers` 张纸（0 张 = 空文件夹；最多 3 张）。
 /// `paper_t` 是每张纸的悬停进度（后 → 前），`lift` 是整体抬升进度（前片同步）。
@@ -63,6 +68,7 @@ pub(crate) fn paint_folder(
                 inset: false,
             }],
         );
+        // 纸张描边：亮色是极淡的 hairline（line_sheet 0.14 黑），与参考一致。
         if let Some(path) = rounded_path(o, cx, cy, pw + 1., ph + 1., 10.5, tilt) {
             window.paint_path(path, edge);
         }
@@ -82,18 +88,8 @@ pub(crate) fn paint_glass(
     colors: [Hsla; 7],
     window: &mut Window,
 ) {
-    let [_, _, edge, _, glass_top, glass_bottom, highlight] = colors;
-    glass(
-        o,
-        w,
-        h,
-        front,
-        glass_top,
-        glass_bottom,
-        edge,
-        highlight,
-        window,
-    );
+    let [_, _, edge, _, face, _, highlight] = colors;
+    glass(o, w, h, front, face, edge, highlight, window);
 }
 
 /// 背板：左上角凸起的 tab + 圆角主体。
@@ -120,15 +116,16 @@ fn back_plate(o: Point<Pixels>, w: f32, h: f32, fill: Hsla, window: &mut Window)
     }
 }
 
-/// 玻璃前片：上缘左高右低的斜前缘，半透明白盖住纸张下半，顶边高光。
+/// 玻璃前片：上缘左高右低的斜前缘，乳白玻璃盖住纸张下半，顶边高光。
+/// 参数照 quiet-md `folder_card.rs` 的 `glass`：`face` 78%→97% 在 42% 高度处变实，
+/// 再叠一层 1.2%→3.5% 的冷调（黑）让玻璃与纯白纸张分开。
 #[allow(clippy::too_many_arguments)]
 fn glass(
     o: Point<Pixels>,
     w: f32,
     h: f32,
     hover: f32,
-    top: Hsla,
-    bottom: Hsla,
+    face: Hsla,
     edge: Hsla,
     highlight: Hsla,
     window: &mut Window,
@@ -158,24 +155,36 @@ fn glass(
         pb.build().ok()
     };
     if let Some(path) = build(None) {
+        // 乳白玻璃：顶部 78% 不透明，到 42% 高度已 97%，之后保持。
+        window.paint_path(
+            path.clone(),
+            linear_gradient(
+                180.,
+                linear_color_stop(face.opacity(0.78), 0.),
+                linear_color_stop(face.opacity(0.97), 0.42),
+            ),
+        );
+        // 极淡冷调：始终叠在整块玻璃上，避免与纯白纸张糊在一起。
         window.paint_path(
             path,
             linear_gradient(
                 180.,
-                linear_color_stop(top, 0.),
-                linear_color_stop(bottom, 1.),
+                linear_color_stop(hsla(0., 0., 0., 0.012), 0.),
+                linear_color_stop(hsla(0., 0., 0., 0.035), 1.),
             ),
         );
     }
     if let Some(path) = build(Some(px(1.))) {
         window.paint_path(path, edge);
     }
-    // 顶边高光：玻璃前沿的一条亮线。
+    // 顶边高光：玻璃前沿的一条亮线，左段、斜过渡、右段都要有。
     let mut lit = PathBuilder::stroke(px(1.5));
     lit.move_to(at(i, yl + r));
     lit.curve_to(at(i + r, yl), at(i, yl));
     lit.line_to(at(step - 16., yl));
     lit.cubic_bezier_to(at(step + 26., yr), at(step + 6., yl), at(step + 6., yr));
+    lit.line_to(at(w - i - r, yr));
+    lit.curve_to(at(w - i, yr + r), at(w - i, yr));
     if let Ok(path) = lit.build() {
         window.paint_path(path, highlight);
     }
