@@ -206,6 +206,15 @@ fn sort(entries: &mut [Entry]) {
     });
 }
 
+/// 路径所属的工作区根：最长前缀匹配（嵌套工作区时取最深的那个）。
+pub fn workspace_root_for(path: &Path, workspaces: &[PathBuf]) -> Option<PathBuf> {
+    workspaces
+        .iter()
+        .filter(|root| path.starts_with(root.as_path()))
+        .max_by_key(|root| root.as_os_str().len())
+        .cloned()
+}
+
 /// 侧栏树里当前可见的行数（行高固定，动画目标高度可以精确算出来）。
 ///
 /// 收起过渡中的目录（`collapsing`）的子行**仍计入**：父容器的高度目标此刻还没变小，

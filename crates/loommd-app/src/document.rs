@@ -58,6 +58,9 @@ impl App {
         cx: &mut Context<Self>,
     ) {
         if self.document_path.as_deref() == Some(path.as_path()) {
+            // 同一篇文档在宫格视图下点击时，只切回文档视图。
+            self.main_view = crate::app::MainView::Document;
+            cx.notify();
             return;
         }
         if !self.dirty {
@@ -81,6 +84,7 @@ impl App {
 
     /// 真正切换：载入新文档并重置全部派生状态。
     fn switch_to(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        self.main_view = crate::app::MainView::Document;
         // 上一篇的翻译任务可能还在跑：让它停下，并让它的结果失效——
         // 否则它会把译文写进新文档的缓存文件。
         self.session_generation += 1;

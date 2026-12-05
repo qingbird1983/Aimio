@@ -3,6 +3,7 @@
 //! 数据直接取侧栏已有的扫描结果（`App.scanned`），按 `stack` 向下找当前目录，不重扫盘。
 //! 行只做布局，每张卡是独立实体并 `AnyView::cached`：滚动时卡片复用，悬停动效只重绘一张卡。
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -66,17 +67,43 @@ impl Default for GalleryState {
 }
 
 impl App {
-    /// 侧栏点工作区：进入它的宫格根目录。
-    pub(crate) fn open_gallery(&mut self, root: PathBuf, cx: &mut Context<Self>) {
-        self.gallery.root = Some(root.clone());
-        self.gallery.stack = vec![root];
-        self.gallery.key = None;
-        self.reset_gallery_scroll();
-        self.main_view = MainView::Gallery;
+    /// 侧栏点目录：进入该目录的宫格（面包屑第 0 级仍是它所属的工作区根）。
+    pub(crate) fn open_gallery_for_dir(&mut self, dir: PathBuf, cx: &mut Context<Self>) {
+        let Some(root) = crate::workspace::workspace_root_for(&dir, &self.workspaces) else {
+            return;
+        };
+        self.open_gallery_to(root, dir, cx);
+    }
+
+    /// 侧栏展开状态跟随宫格当前目录：展开整条路径，路径外的目录收起（带收起动画）。
+    pub(crate) fn sync_sidebar_to_gallery(&mut self, cx: &mut Context<Self>) {
+        let keep: HashSet<PathBuf> = self.gallery.stack.iter().cloned().collect();
+        if self.expanded == keep {
+            return;
+        }
+        let stale: Vec<PathBuf> = self.expanded.difference(&keep).cloned().collect();
+        self.expanded = keep.clone();
+        self.collapsing.retain(|dir| !keep.contains(dir));
+        self.collapsing.extend(stale.iter().cloned());
+        if !stale.is_empty() {
+            cx.spawn(async move |this, cx| {
+                cx.background_executor()
+                    .timer(crate::sidebar::FOLD_MOTION)
+                    .await;
+                this.update(cx, |this, cx| {
+                    for dir in stale {
+                        this.collapsing.remove(&dir);
+                    }
+                    cx.notify();
+                })
+                .ok();
+            })
+            .detach();
+        }
         cx.notify();
     }
 
-    /// 文档页面包屑点某一级目录：进入它的宫格，同时保留从工作区根起的完整面包屑链。
+    /// 文档页面包屑 / 侧栏目录：进入它的宫格，同时保留从工作区根起的完整面包屑链。
     pub(crate) fn open_gallery_to(&mut self, root: PathBuf, dir: PathBuf, cx: &mut Context<Self>) {
         let mut stack = vec![root.clone()];
         if let Ok(relative) = dir.strip_prefix(&root) {
@@ -91,6 +118,7 @@ impl App {
         self.gallery.key = None;
         self.reset_gallery_scroll();
         self.main_view = MainView::Gallery;
+        self.sync_sidebar_to_gallery(cx);
         cx.notify();
     }
 
@@ -99,6 +127,7 @@ impl App {
         self.gallery.stack.push(path);
         self.gallery.key = None;
         self.reset_gallery_scroll();
+        self.sync_sidebar_to_gallery(cx);
         cx.notify();
     }
 
@@ -108,6 +137,7 @@ impl App {
             self.gallery.stack.truncate(depth + 1);
             self.gallery.key = None;
             self.reset_gallery_scroll();
+            self.sync_sidebar_to_gallery(cx);
             cx.notify();
         }
     }

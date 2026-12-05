@@ -44,7 +44,7 @@ pub(crate) const ROW_TEXT: f32 = crate::typography::TEXT;
 const RAIL_INSET: f32 = 10.;
 
 /// 折叠 / 展开过渡时长，以及侧栏整体收缩的过渡时长。
-const FOLD_MOTION: Duration = Duration::from_millis(200);
+pub(crate) const FOLD_MOTION: Duration = Duration::from_millis(200);
 
 /// 文字与图标的四级明暗：ink > ink-2 > muted > subtle。
 pub(crate) fn ink(cx: &GpuiApp) -> Hsla {
@@ -281,9 +281,9 @@ impl App {
         let height =
             workspace::visible_rows(entries, &self.expanded, &self.collapsing) as f32 * ROW_HEIGHT;
         let (hover, active) = hover_fills(cx);
-        let selected =
-            self.main_view == MainView::Gallery && self.gallery.root.as_deref() == Some(root);
-        let gallery_root = root_path.clone();
+        let selected = self.main_view == MainView::Gallery
+            && self.gallery.stack.len() == 1
+            && self.gallery.stack.first().map(|path| path.as_path()) == Some(root);
         let fold_root = root_path.clone();
 
         v_flex()
@@ -302,37 +302,25 @@ impl App {
                         .rounded(px(ROW_RADIUS))
                         .when(selected, |this| this.bg(active))
                         .hover(move |this| this.bg(hover))
-                        // 名称区 → 进该工作区的宫格；箭头区 → 折叠 / 展开（原行为）。
-                        .child(
-                            div()
-                                .id(SharedString::from(format!("ws-open-{index}")))
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .cursor_pointer()
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.open_gallery(gallery_root.clone(), cx);
-                                }))
-                                .child(name),
-                        )
-                        .child(
-                            div()
-                                .id(SharedString::from(format!("ws-fold-{index}")))
-                                .flex_none()
-                                .cursor_pointer()
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.toggle_directory(fold_root.clone(), cx);
-                                }))
-                                .child(icon(
-                                    if open {
-                                        IconName::ChevronDown
-                                    } else {
-                                        IconName::ChevronRight
-                                    },
-                                    14.,
-                                    muted(cx),
-                                )),
-                        ),
+                        .cursor_pointer()
+                        // 整行可点：展开 / 收起该工作区，并让宫格跳到它的根目录。
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let was_open = this.expanded.contains(&fold_root);
+                            this.open_gallery_to(root_path.clone(), root_path.clone(), cx);
+                            if was_open {
+                                this.toggle_directory(fold_root.clone(), cx);
+                            }
+                        }))
+                        .child(div().flex_1().min_w_0().truncate().child(name))
+                        .child(icon(
+                            if open {
+                                IconName::ChevronDown
+                            } else {
+                                IconName::ChevronRight
+                            },
+                            14.,
+                            muted(cx),
+                        )),
                 ),
             )
             .child(self.render_kids(
@@ -400,7 +388,11 @@ impl App {
         let is_dir = entry.kind == Kind::Directory;
         let open = is_dir && self.expanded.contains(&entry.path);
         let collapsing = is_dir && self.collapsing.contains(&entry.path);
-        let selected = !is_dir && self.document_path.as_deref() == Some(entry.path.as_path());
+        let gallery_here = is_dir
+            && self.main_view == MainView::Gallery
+            && self.gallery.stack.last().map(|path| path.as_path()) == Some(entry.path.as_path());
+        let selected = gallery_here
+            || (!is_dir && self.document_path.as_deref() == Some(entry.path.as_path()));
         let hovered = is_dir && self.hovered_dir.as_deref() == Some(entry.path.as_path());
         // 悬停目录时换成三角：告诉用户这一行可展开 / 可收起。
         let icon: RowIcon = match (is_dir, hovered, open) {
@@ -422,7 +414,12 @@ impl App {
             cx,
             move |this, window, cx| {
                 if is_dir {
-                    this.toggle_directory(path.clone(), cx);
+                    // 整行可点：展开 / 收起，同时宫格跳到这个目录。
+                    let was_open = this.expanded.contains(&path);
+                    this.open_gallery_for_dir(path.clone(), cx);
+                    if was_open {
+                        this.toggle_directory(path.clone(), cx);
+                    }
                 } else {
                     this.open_document(path.clone(), window, cx);
                 }

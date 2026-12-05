@@ -15,11 +15,7 @@ pub(crate) fn document_trail(
         .map(str::to_owned)
         .unwrap_or_else(|| document.display().to_string());
 
-    let Some(root) = workspaces
-        .iter()
-        .filter(|root| document.starts_with(root.as_path()))
-        .max_by_key(|root| root.as_os_str().len())
-    else {
+    let Some(root) = crate::workspace::workspace_root_for(document, workspaces) else {
         let parent = document.parent().and_then(|dir| dir.file_name());
         let mut trail = Vec::with_capacity(2);
         if let Some(label) = parent.and_then(|name| name.to_str()) {
@@ -35,7 +31,7 @@ pub(crate) fn document_trail(
         .map(str::to_owned)
         .unwrap_or_else(|| root.display().to_string());
     let mut trail = vec![(root_label, Some(root.clone()))];
-    let Ok(relative) = document.strip_prefix(root) else {
+    let Ok(relative) = document.strip_prefix(&root) else {
         return trail;
     };
     let components: Vec<_> = relative.components().collect();
