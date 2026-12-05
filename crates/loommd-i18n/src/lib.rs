@@ -109,6 +109,9 @@ texts! {
     CacheWriteFailed,
     Exported,
     ExportFailed,
+    ExportOverwriteTitle,
+    ExportOverwriteDescription,
+    ExportConfirm,
 
     // 保存与关闭前确认
     Saved,
@@ -303,6 +306,9 @@ fn zh(text: Text) -> &'static str {
         Text::CacheWriteFailed => "缓存写入失败：{error}",
         Text::Exported => "已导出 {path}",
         Text::ExportFailed => "导出失败：{error}",
+        Text::ExportOverwriteTitle => "覆盖导出文件？",
+        Text::ExportOverwriteDescription => "「{name}」已存在，导出会覆盖它。",
+        Text::ExportConfirm => "覆盖",
 
         Text::Saved => "已保存",
         Text::SaveFailed => "保存失败：{error}",
@@ -476,6 +482,9 @@ fn en(text: Text) -> &'static str {
         Text::CacheWriteFailed => "Cache write failed: {error}",
         Text::Exported => "Exported {path}",
         Text::ExportFailed => "Export failed: {error}",
+        Text::ExportOverwriteTitle => "Overwrite export file?",
+        Text::ExportOverwriteDescription => "“{name}” already exists. Exporting will overwrite it.",
+        Text::ExportConfirm => "Overwrite",
 
         Text::Saved => "Saved",
         Text::SaveFailed => "Save failed: {error}",

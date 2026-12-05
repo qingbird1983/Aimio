@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use gpui_kit::actions;
 use gpui_kit::gpui::{Context, PathPromptOptions, Window};
 use loommd_i18n::{Text, fill, tr};
-use loommd_translate::{cache_path, export_path, export_translation};
+use loommd_translate::{cache_path, export_path};
 
 use crate::app::App;
 use crate::document::Document;
@@ -144,22 +144,9 @@ impl App {
         }
     }
 
-    /// 导出到指定路径的落点。
+    /// 导出到指定路径的落点（覆盖确认由系统保存对话框承担）。
     fn export_to(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        let path = with_md_extension(path);
-        let text = export_translation(&self.source, &self.units, &self.cache, self.locale);
-        let locale = self.locale;
-        self.message = Some(match write_document(&path, &text) {
-            Ok(()) => fill(
-                tr(locale, Text::Exported),
-                &[("path", &path.display().to_string())],
-            ),
-            Err(error) => fill(
-                tr(locale, Text::ExportFailed),
-                &[("error", &error.to_string())],
-            ),
-        });
-        cx.notify();
+        self.export_now(with_md_extension(path), cx);
     }
 }
 

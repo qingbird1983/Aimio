@@ -32,7 +32,7 @@ mod provider;
 mod unit;
 mod view;
 
-pub use cache::{CacheError, TranslationCache};
+pub use cache::{CacheError, MAX_CACHE_ENTRIES_PER_SCOPE, TranslationCache};
 pub use key::content_key;
 pub use mock::EchoProvider;
 pub use openai::{ENV_API_KEY, ENV_BASE_URL, ENV_MODEL, OpenAiCompatible, env_overrides};

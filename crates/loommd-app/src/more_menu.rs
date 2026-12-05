@@ -271,12 +271,12 @@ impl App {
                     None,
                     !can_export,
                     tone,
-                    move |_, _window, cx| {
+                    move |_, window, cx| {
                         export_weak
                             .update(cx, |this, cx| {
                                 this.more_menu_open = false;
                                 this.more_submenu_open = false;
-                                this.export(cx);
+                                this.export(window, cx);
                             })
                             .ok();
                     },

@@ -1,14 +1,20 @@
 //! 翻译控制：单元重建、对照视图刷新、后台翻译任务与导出。
 
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use gpui_kit::gpui::Context;
+use gpui_kit::component::{
+    WindowExt as _,
+    button::{Button, ButtonVariants as _},
+    dialog::DialogFooter,
+};
+use gpui_kit::gpui::{Context, ParentElement as _, Window};
 use loommd_i18n::{Text, fill, tr};
 use loommd_md::Document;
 use loommd_translate::{
-    CancelToken, ProviderError, TranslationCache, TranslationRequest, TranslationUnit, ViewMode,
-    export_path, export_translation, plan, render_view, split_units,
+    CancelToken, MAX_CACHE_ENTRIES_PER_SCOPE, ProviderError, TranslationCache, TranslationRequest,
+    TranslationUnit, ViewMode, export_path, export_translation, plan, render_view, split_units,
 };
 
 use crate::app::{App, TranslationMode};
@@ -322,11 +328,18 @@ impl App {
     /// 把缓存写到 `cache_file`；返回失败原因（没有缓存文件或写入成功时为 `None`）。
     pub(crate) fn save_cache(&mut self) -> Option<String> {
         let path = self.cache_file.clone()?;
+        // 保存前按 scope 裁剪历史残留；当前文档正在用的键全保留（超上限也不删）。
+        let keep: Vec<String> = self
+            .units
+            .iter()
+            .map(|unit| unit.key().to_owned())
+            .collect();
+        self.cache.prune(&keep, MAX_CACHE_ENTRIES_PER_SCOPE);
         self.cache.save(&path).err().map(|error| error.to_string())
     }
 
-    /// 导出 `<文档>.zh.md`：仅译文，原样保留块与未译段落保留原文；原文文件不被改写。
-    pub(crate) fn export(&mut self, cx: &mut Context<Self>) {
+    /// 导出 `<文档>.zh.md`：目标已存在且不是本次会话刚导出的同一文件时先确认。
+    pub(crate) fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(document_path) = self.document_path.clone() else {
             return;
         };
@@ -336,13 +349,88 @@ impl App {
             return;
         }
         let target = export_path(&document_path);
+        if target.exists() && !self.export_is_expected(&target) {
+            self.confirm_export_overwrite(target, window, cx);
+            return;
+        }
+        self.export_now(target, cx);
+    }
+
+    /// 目标是不是本次会话刚导出、且之后没被外部改过的文件（是则不重复确认）。
+    fn export_is_expected(&self, target: &Path) -> bool {
+        let Some((path, stamp)) = &self.last_export else {
+            return false;
+        };
+        path == target
+            && std::fs::metadata(target)
+                .and_then(|meta| meta.modified())
+                .ok()
+                .as_ref()
+                == Some(stamp)
+    }
+
+    /// 覆盖确认：默认导出遇到已存在的文件时弹「覆盖 / 取消」。
+    fn confirm_export_overwrite(
+        &self,
+        target: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let app = cx.weak_entity();
+        let locale = self.locale;
+        let name = target
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default()
+            .to_owned();
+        window.open_alert_dialog(cx, move |alert, _, _| {
+            let app = app.clone();
+            let target = target.clone();
+            alert
+                .title(tr(locale, Text::ExportOverwriteTitle))
+                .description(fill(
+                    tr(locale, Text::ExportOverwriteDescription),
+                    &[("name", &name)],
+                ))
+                .footer(
+                    DialogFooter::new()
+                        .child(
+                            Button::new("export-cancel")
+                                .ghost()
+                                .label(tr(locale, Text::UnsavedCancel))
+                                .on_click(|_, window, cx| {
+                                    window.close_dialog(cx);
+                                }),
+                        )
+                        .child(
+                            Button::new("export-confirm")
+                                .primary()
+                                .label(tr(locale, Text::ExportConfirm))
+                                .on_click(move |_, window, cx| {
+                                    window.close_dialog(cx);
+                                    app.update(cx, |this, cx| this.export_now(target.clone(), cx))
+                                        .ok();
+                                }),
+                        ),
+                )
+        });
+    }
+
+    /// 真正写译文（默认导出与「导出到」共用）。
+    pub(crate) fn export_now(&mut self, target: PathBuf, cx: &mut Context<Self>) {
         let text = export_translation(&self.source, &self.units, &self.cache, self.locale);
         let locale = self.locale;
         self.message = Some(match crate::save::write_document(&target, &text) {
-            Ok(()) => fill(
-                tr(locale, Text::Exported),
-                &[("path", &target.display().to_string())],
-            ),
+            Ok(()) => {
+                self.last_export = std::fs::metadata(&target)
+                    .and_then(|meta| meta.modified())
+                    .ok()
+                    .map(|stamp| (target.clone(), stamp));
+                fill(
+                    tr(locale, Text::Exported),
+                    &[("path", &target.display().to_string())],
+                )
+            }
             Err(error) => fill(
                 tr(locale, Text::ExportFailed),
                 &[("error", &error.to_string())],

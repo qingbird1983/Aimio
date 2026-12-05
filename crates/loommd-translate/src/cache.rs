@@ -1,6 +1,6 @@
 //! 译文缓存：按内容键存取译文，JSON 落盘。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::path::Path;
 
@@ -8,6 +8,9 @@ use serde::{Deserialize, Serialize};
 
 /// 落盘格式版本；读到别的版本直接拒绝加载，避免误读旧格式。
 const FORMAT_VERSION: u32 = 1;
+
+/// 每个 scope 默认保留的条目上限。当前文档正在用的键不受此限。
+pub const MAX_CACHE_ENTRIES_PER_SCOPE: usize = 1000;
 
 /// 作用域分隔符：真实键 = `{scope}\u{1}{key}`。`\u{1}` 不出现在哈希键（hex）里，不会歧义。
 const SCOPE_SEPARATOR: char = '\u{1}';
@@ -105,6 +108,37 @@ impl TranslationCache {
         let key = key.into();
         let scoped = self.scoped(&key);
         self.entries.insert(scoped, translation.into());
+    }
+
+    /// 按 scope 裁剪：每个 scope 最多 `max_per_scope` 条；`keep_keys` 对应的条目
+    /// （当前文档正在用的）无论多少都保留。不同 scope 互不挤占。
+    ///
+    /// 只约束历史残留，不约束正在显示的译文——所以当前文档超过上限时也不会被删。
+    pub fn prune(&mut self, keep_keys: &[String], max_per_scope: usize) {
+        if self.entries.len() <= max_per_scope {
+            return;
+        }
+        let keep: HashSet<String> = keep_keys.iter().map(|key| self.scoped(key)).collect();
+        let mut grouped: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+        for (scoped, value) in std::mem::take(&mut self.entries) {
+            let scope = scoped
+                .split_once(SCOPE_SEPARATOR)
+                .map(|(scope, _)| scope.to_owned())
+                .unwrap_or_default();
+            grouped.entry(scope).or_default().push((scoped, value));
+        }
+        for entries in grouped.into_values() {
+            let keep_count = entries.iter().filter(|(key, _)| keep.contains(key)).count();
+            let mut allowed_others = max_per_scope.max(keep_count) - keep_count;
+            for (key, value) in entries {
+                if keep.contains(&key) {
+                    self.entries.insert(key, value);
+                } else if allowed_others > 0 {
+                    allowed_others -= 1;
+                    self.entries.insert(key, value);
+                }
+            }
+        }
     }
 
     /// 条目数（所有作用域合计）。
@@ -229,6 +263,52 @@ mod tests {
         // 换回来：旧作用域的条目仍在，命中不重译。
         cache.set_scope("model-a\u{1}1");
         assert_eq!(cache.get("k"), Some("A 的译文"));
+    }
+
+    #[test]
+    fn prune_limits_each_scope_independently() {
+        let mut cache = TranslationCache::new();
+        for scope in ["a", "b"] {
+            cache.set_scope(scope);
+            for index in 0..15 {
+                cache.insert(format!("k{index}"), format!("v{index}"));
+            }
+        }
+        cache.prune(&[], 10);
+        assert_eq!(cache.len(), 20);
+        cache.set_scope("a");
+        assert_eq!(cache.get("k0"), Some("v0"));
+        cache.set_scope("b");
+        assert_eq!(cache.get("k0"), Some("v0"));
+    }
+
+    #[test]
+    fn prune_keeps_in_use_keys_beyond_the_limit() {
+        let mut cache = TranslationCache::new();
+        let mut keep = Vec::new();
+        for index in 0..15 {
+            let key = format!("k{index:02}");
+            cache.insert(key.clone(), format!("v{index}"));
+            if index >= 13 {
+                keep.push(key);
+            }
+        }
+        cache.prune(&keep, 10);
+        assert_eq!(cache.len(), 10);
+        assert!(keep.iter().all(|key| cache.get(key).is_some()));
+    }
+
+    #[test]
+    fn prune_keeps_every_in_use_key_even_over_the_limit() {
+        let mut cache = TranslationCache::new();
+        let mut keep = Vec::new();
+        for index in 0..15 {
+            let key = format!("k{index:02}");
+            cache.insert(key.clone(), format!("v{index}"));
+            keep.push(key);
+        }
+        cache.prune(&keep, 10);
+        assert_eq!(cache.len(), 15);
     }
 
     #[test]

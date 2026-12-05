@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use gpui_fps::fps_monitor;
 use gpui_kit::component::{
@@ -135,6 +135,8 @@ pub(crate) struct App {
     /// 当前段已接收的字符数（provider 的流式增量）；只给顶栏进度做"还在生成"的信号。
     pub(crate) streamed: Arc<AtomicUsize>,
     pub(crate) failures: Vec<(String, String)>,
+    /// 本次会话最近一次成功导出的文件（路径 + 导出后的 mtime）；用于区分预期覆盖与外部改动。
+    pub(crate) last_export: Option<(PathBuf, SystemTime)>,
     pub(crate) message: Option<String>,
     pub(crate) layout: Layout,
     /// 译文是否已开启（顶栏「翻译」开关）。关闭时右栏显示原文预览。
@@ -370,6 +372,7 @@ impl App {
             progress: None,
             streamed: Arc::new(AtomicUsize::new(0)),
             failures: Vec::new(),
+            last_export: None,
             message: None,
             layout: default_layout,
             translation_on: false,
