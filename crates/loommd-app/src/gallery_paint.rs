@@ -13,28 +13,25 @@ use gpui_kit::gpui::{
 pub(crate) const FOLDER_RADIUS: f32 = 18.;
 pub(crate) const FOLDER_TAB: f32 = 0.06;
 
-/// 文件夹卡的整块画布：背板 → 三张纸 → 玻璃前片。
+/// 纸张姿态（后 → 前）：`(dx, top, tilt°)`。纸张数量少时只取最后几张，前纸恒不倾斜。
+const PAPER_POSES: [(f32, f32, f32); 3] =
+    [(-0.035, 0.115, -3.0), (0.03, 0.135, 2.5), (0.0, 0.16, 0.0)];
+
+/// 文件夹卡底层：背板 + `papers` 张纸（0 张 = 空文件夹；最多 3 张）。
 pub(crate) fn paint_folder(
     o: Point<Pixels>,
     w: f32,
     h: f32,
+    papers: usize,
     colors: [Hsla; 7],
     window: &mut Window,
 ) {
-    let [
-        plate,
-        paper,
-        edge,
-        shadow,
-        glass_top,
-        glass_bottom,
-        highlight,
-    ] = colors;
+    let [plate, paper, edge, shadow, ..] = colors;
     back_plate(o, w, h, plate, window);
 
     let (pw, ph) = (w * 0.8, h * 0.64);
-    // (dx, top, tilt°)：后二前一，前纸不倾斜。
-    for (dx, top, tilt) in [(-0.035, 0.115, -3.0), (0.03, 0.135, 2.5), (0.0, 0.16, 0.0)] {
+    let papers = papers.min(PAPER_POSES.len());
+    for (dx, top, tilt) in PAPER_POSES.iter().skip(PAPER_POSES.len() - papers) {
         let cx = w / 2. + dx * w;
         let cy = top * h + ph / 2.;
         let bounds = Bounds::new(
@@ -52,13 +49,24 @@ pub(crate) fn paint_folder(
                 inset: false,
             }],
         );
-        if let Some(path) = rounded_path(o, cx, cy, pw + 1., ph + 1., 10.5, tilt) {
+        if let Some(path) = rounded_path(o, cx, cy, pw + 1., ph + 1., 10.5, *tilt) {
             window.paint_path(path, edge);
         }
-        if let Some(path) = rounded_path(o, cx, cy, pw, ph, 10., tilt) {
+        if let Some(path) = rounded_path(o, cx, cy, pw, ph, 10., *tilt) {
             window.paint_path(path, paper);
         }
     }
+}
+
+/// 文件夹卡上层：玻璃前片（单独一次 canvas，前纸内容画在两层之间）。
+pub(crate) fn paint_glass(
+    o: Point<Pixels>,
+    w: f32,
+    h: f32,
+    colors: [Hsla; 7],
+    window: &mut Window,
+) {
+    let [_, _, edge, _, glass_top, glass_bottom, highlight] = colors;
     glass(o, w, h, glass_top, glass_bottom, edge, highlight, window);
 }
 

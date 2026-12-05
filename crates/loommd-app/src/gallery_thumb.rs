@@ -33,9 +33,9 @@ pub(crate) const EXCERPT_BYTES: usize = 8 * 1024;
 const THUMB_CACHE_LIMIT: usize = 128;
 /// 缩略图字号系数（正文 15 × 0.28）。
 const SCALE: f32 = 0.28;
-/// 文档卡圆角：参考是 squircle 32，视觉半径约为卡宽的 5%（≈14）；gpui 没有超椭圆，
-/// 用普通圆角 14 对齐观感（32 的普通圆角会明显比参考更圆）。
-const CARD_RADIUS: f32 = 14.;
+/// 文档卡圆角：参考是 squircle 32，视觉半径约为卡宽 6%（≈18）；gpui 没有超椭圆，
+/// 用普通圆角 18 对齐观感（32 的普通圆角会明显比参考更圆）。
+const CARD_RADIUS: f32 = 18.;
 
 /// 读文档前 8KB（在 UTF-8 字符边界处截断），去掉开头的 H1——文件名会是卡片标题，
 /// 不再重复文档自己的标题；读不到返回 `None`。
@@ -178,8 +178,11 @@ pub(crate) struct Card {
     pub(crate) name: String,
     /// `Some(项数)` 表示文件夹卡。
     pub(crate) folder_items: Option<usize>,
-    /// 文件夹卡第一张纸上的标题（第一个子项）。
-    pub(crate) front: Option<String>,
+    /// 文件夹卡的纸张数（子文档数，最多 3；0 = 空文件夹）。
+    pub(crate) papers: usize,
+    /// 前纸显示的第一份子文档：标题与缩略状态。
+    pub(crate) front_title: Option<String>,
+    pub(crate) front_state: Option<Entity<TextViewState>>,
     pub(crate) state: Option<Entity<TextViewState>>,
 }
 
@@ -249,7 +252,16 @@ impl GalleryRow {
             .cursor_pointer()
             .p(px(18.))
             .shadow(vec![BoxShadow {
-                color: hsla(0., 0., 0., 0.05),
+                color: hsla(
+                    0.,
+                    0.,
+                    0.,
+                    if cx.theme().background.l < 0.5 {
+                        0.3
+                    } else {
+                        0.05
+                    },
+                ),
                 offset: point(px(0.), px(2.)),
                 blur_radius: px(8.),
                 spread_radius: px(0.),
@@ -281,7 +293,8 @@ impl GalleryRow {
         el
     }
 
-    /// 文件夹卡：背板 + tab + 三张倾斜纸 + 玻璃前片（canvas），标签压在玻璃上。
+    /// 文件夹卡：背板 + tab + 按子文档数铺 0–3 张纸 + 玻璃前片（两层 canvas），
+    /// 前纸画第一份子文档的缩略，标签压在玻璃上。
     fn folder_card(
         &self,
         card: &Card,
@@ -290,17 +303,31 @@ impl GalleryRow {
     ) -> gpui_kit::gpui::Div {
         let theme = cx.theme();
         let (w, h) = (self.grid.col_w, self.grid.card_h);
-        let plate = theme.muted;
+        let dark = theme.background.l < 0.5;
+        // 亮色背板取 border（#E4E4E7），暗色取 muted：与参考的深浅两级对应。
+        let plate = if dark { theme.muted } else { theme.border };
         let paper = theme.background;
         let edge = theme.border;
-        let shadow = hsla(0., 0., 0., 0.08);
-        let glass_top = theme.background.opacity(0.78);
-        let glass_bottom = theme.background.opacity(0.97);
-        let highlight = hsla(0., 0., 1., 0.85);
+        let shadow = hsla(0., 0., 0., if dark { 0.35 } else { 0.08 });
+        // 玻璃前片在暗色下比背板再亮一档（参考 #303133 > 背板 #2A2B2D）。
+        let glass_base = if dark { theme.border } else { theme.background };
+        let glass_top = glass_base.opacity(0.78);
+        let glass_bottom = glass_base.opacity(0.97);
+        let highlight = hsla(0., 0., 1., if dark { 0.12 } else { 0.85 });
+        let colors = [
+            plate,
+            paper,
+            edge,
+            shadow,
+            glass_top,
+            glass_bottom,
+            highlight,
+        ];
         let count = fill(
             tr(self.locale, Text::GalleryItemCount),
             &[("count", &items.to_string())],
         );
+        let papers = card.papers;
 
         let mut el = div()
             .w(px(w))
@@ -316,15 +343,8 @@ impl GalleryRow {
                             bounds.origin,
                             w,
                             h,
-                            [
-                                plate,
-                                paper,
-                                edge,
-                                shadow,
-                                glass_top,
-                                glass_bottom,
-                                highlight,
-                            ],
+                            papers,
+                            colors,
                             window,
                         );
                     },
@@ -332,13 +352,15 @@ impl GalleryRow {
                 .absolute()
                 .size_full(),
             );
-        if let Some(front) = &card.front {
+        // 前纸内容：真实缩略；夹在两层 canvas 之间，让玻璃前片盖住下半。
+        if let (Some(title), Some(state)) = (&card.front_title, &card.front_state) {
             el = el.child(
                 div()
                     .absolute()
                     .left(px(w * 0.1 + 12.))
                     .top(px(h * 0.16 + 10.))
                     .w(px(w * 0.8 - 24.))
+                    .overflow_hidden()
                     .child(
                         div()
                             .text_size(px(12.))
@@ -346,19 +368,29 @@ impl GalleryRow {
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(ink(cx))
                             .truncate()
-                            .child(SharedString::from(front.clone())),
+                            .child(SharedString::from(title.clone())),
                     )
                     .child(
-                        v_flex()
+                        div()
                             .mt(px(8.))
-                            .gap(px(5.))
-                            .child(sketch_line(0.9, w * 0.8 - 24., cx))
-                            .child(sketch_line(0.7, w * 0.8 - 24., cx))
-                            .child(sketch_line(0.5, w * 0.8 - 24., cx)),
+                            .max_h(px(h * 0.64 - 30.))
+                            .overflow_hidden()
+                            .text_size(px(15. * SCALE))
+                            .child(TextView::new(state).max_lines(20)),
                     ),
             );
         }
         el.child(
+            canvas(
+                |_, _, _| {},
+                move |bounds, _, window, _| {
+                    crate::gallery_paint::paint_glass(bounds.origin, w, h, colors, window);
+                },
+            )
+            .absolute()
+            .size_full(),
+        )
+        .child(
             div()
                 .absolute()
                 .left(px(16.))
@@ -382,15 +414,6 @@ impl GalleryRow {
                 ),
         )
     }
-}
-
-/// 纸张上的一条模拟文字线（宽度是纸宽的 `share`）。
-fn sketch_line(share: f32, max: f32, cx: &mut GpuiContext<GalleryRow>) -> impl IntoElement {
-    div()
-        .h(px(3.))
-        .w(px(max * share))
-        .rounded(px(1.5))
-        .bg(cx.theme().foreground.alpha(0.09))
 }
 
 impl Render for GalleryRow {

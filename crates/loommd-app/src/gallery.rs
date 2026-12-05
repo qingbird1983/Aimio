@@ -25,8 +25,10 @@ pub(crate) struct Node {
     pub(crate) name: String,
     pub(crate) is_dir: bool,
     pub(crate) count: usize,
-    /// 文件夹卡第一张纸上的标题（第一个子项）。
-    pub(crate) first_child: Option<String>,
+    /// 文件夹卡：子文档数（0 = 空文件夹；最多画 3 张纸）。
+    pub(crate) papers: usize,
+    /// 文件夹卡前纸显示的第一份子文档。
+    pub(crate) front: Option<PathBuf>,
 }
 
 #[derive(PartialEq)]
@@ -175,7 +177,20 @@ impl App {
                     path: node.path.clone(),
                     name: node.name.clone(),
                     folder_items: node.is_dir.then_some(node.count),
-                    front: node.first_child.clone(),
+                    papers: node.papers,
+                    front_title: node.front.as_ref().map(|path| {
+                        path.file_stem()
+                            .and_then(|stem| stem.to_str())
+                            .unwrap_or_default()
+                            .to_owned()
+                    }),
+                    front_state: if node.is_dir {
+                        node.front
+                            .as_ref()
+                            .map(|path| self.gallery.thumbs.get(path, cx))
+                    } else {
+                        None
+                    },
                     state: (!node.is_dir).then(|| self.gallery.thumbs.get(&node.path, cx)),
                 })
                 .collect();
@@ -239,15 +254,18 @@ fn summarize(children: &[Entry]) -> Vec<Node> {
         .iter()
         .map(|entry| {
             let is_dir = entry.kind == Kind::Directory;
+            let docs: Vec<&Entry> = entry
+                .children
+                .iter()
+                .filter(|child| child.kind == Kind::File)
+                .collect();
             Node {
                 path: entry.path.clone(),
                 name: display_name(&entry.path, &entry.name),
                 is_dir,
                 count: entry.children.len(),
-                first_child: entry
-                    .children
-                    .first()
-                    .map(|child| display_name(&child.path, &child.name)),
+                papers: docs.len().min(3),
+                front: docs.first().map(|child| child.path.clone()),
             }
         })
         .collect()
