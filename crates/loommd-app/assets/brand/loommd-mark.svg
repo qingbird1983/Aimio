@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="LoomMD">
+  <!-- 透明底单色版（浅色背景用）：L 用强调色，M 用深墨 -->
+  <path d="M120 124V388H392" fill="none" stroke="#42A5F5" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M228 388V124L310 244L392 124V388" fill="none" stroke="#12151B" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
