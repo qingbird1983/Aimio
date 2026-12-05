@@ -21,6 +21,7 @@ use loommd_i18n::Locale;
 use loommd_translate::{EchoProvider, OpenAiCompatible, TranslationProvider};
 
 use crate::app::App;
+use crate::file_dialog::{OpenFile, SaveAs};
 use crate::save::Save;
 use crate::settings_view::{OpenSettings, kit_locale};
 use crate::sidebar::{AddFolder, ToggleSidebar};
@@ -94,6 +95,8 @@ pub fn run() {
             gpui_kit::init(cx);
             cx.bind_keys([
                 KeyBinding::new("ctrl-s", Save, None),
+                KeyBinding::new("ctrl-shift-s", SaveAs, None),
+                KeyBinding::new("ctrl-o", OpenFile, None),
                 KeyBinding::new("ctrl-shift-o", AddFolder, None),
                 KeyBinding::new("ctrl-]", ToggleSidebar, None),
                 KeyBinding::new("ctrl-,", OpenSettings, None),

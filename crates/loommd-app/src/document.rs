@@ -155,7 +155,7 @@ impl App {
     }
 
     /// 记入最近打开并写回配置（「启动时打开」与「最近访问」共用这份数据）。
-    fn remember_document(&mut self, path: &Path, cx: &mut Context<Self>) {
+    pub(crate) fn remember_document(&mut self, path: &Path, cx: &mut Context<Self>) {
         let opened_at = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|elapsed| elapsed.as_secs())

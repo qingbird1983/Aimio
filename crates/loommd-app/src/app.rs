@@ -34,6 +34,7 @@ use loommd_translate::{CancelToken, TranslationCache, TranslationProvider, Trans
 
 use crate::boot::{ConfigFailure, Engine, ui_locale};
 use crate::document::{Document, load, window_title};
+use crate::file_dialog::{ExportTo, OpenFile, SaveAs};
 use crate::save::{Save, confirm_close};
 use crate::settings_view::{InputKey, OpenSettings, SettingsMirror, SettingsPageId};
 use crate::sidebar::{AddFolder, ToggleSidebar};
@@ -538,6 +539,15 @@ impl Render for App {
             .text_color(cx.theme().foreground)
             .on_action(cx.listener(|this, _: &Save, _, cx| {
                 this.save(cx);
+            }))
+            .on_action(cx.listener(|this, _: &SaveAs, window, cx| {
+                this.prompt_save_as(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &OpenFile, window, cx| {
+                this.prompt_open_file(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ExportTo, window, cx| {
+                this.prompt_export_to(window, cx);
             }))
             .on_action(cx.listener(|this, _: &AddFolder, window, cx| {
                 this.add_workspace(window, cx);

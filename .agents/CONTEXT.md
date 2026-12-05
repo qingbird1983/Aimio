@@ -2,82 +2,75 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-05（会话主题：**Q-030 翻译体验补完**；看板 Q-001~Q-030 全绿）
+- 更新：2026-12-05（会话主题：**Q-030 代验 + Q-031 文件对话框**；看板 Q-001~Q-031 全绿）
 
 ## 当前状态（对照 roadmap 看板）
 
-- **Q-030 ✅ 真机验证通过（2026-12-05）**：顶栏段内「本段 N 字」；失败段单独重试；
-  对照视图表格译文直出为表格。
-- **Q-029 ✅ 所有者验收通过**：阅读区文末 24px 留白 + 底部 16px 渐隐。
-- **Q-028 ✅ 所有者验收通过**：侧栏树 / 宫格 / 面包屑三者联动。
-- **Q-027 品牌图标：资产已交付，待所有者目测**：`crates/loommd-app/assets/brand/`（SVG ×2、PNG ×8、ICO ×7 帧）；
-  窗口图标（需把 ICO 以资源 ID 1 嵌入 exe）/ 打包资源 / README 引用仍在 backlog。
+- **Q-031 ✅ 代码与门禁收口，验收部分待手验**：打开文件（`Ctrl+O`）真机通过；
+  另存为（`Ctrl+Shift+S`）/ 导出到（更多面板）对话框与建议名正确，最终落盘在自动化环境未能完成。
+- **Q-030 ✅ 助手代验（所有者 2026-12-05 授权）**：亮 / 暗色下段内「本段 N 字」、失败重试按钮、
+  表格译文直出均已验证。
+- **Q-027 品牌图标：资产已交付，待所有者目测**（窗口图标 / 打包 / README 引用仍在 backlog）。
 - git：main，无远端。**提交无需再问**；推送 / 建分支 / 开 PR / 发布 / 改仓库设置仍须所有者明确要求。
 
-## 本轮完成了什么（Q-030）
+## 本轮完成了什么（Q-031 + Q-030 暗色复验）
 
-- **段内进度**：`App.streamed: Arc<AtomicUsize>`，provider 的 `on_chunk` 里按 `chars().count()`
-  原子累加；翻译期间每 200ms 轮询一次 `cx.notify()`，`running=false` 自动退出。顶栏文案在
-  `streamed > 0` 时切到「翻译 {done}/{total} · 本段 {chars} 字」。段完成 / 结束 / 取消都清零。
-- **失败段重试**：`start_translation` 入参改为 `only_keys: Option<Vec<String>>`（`None` = 全部未译）；
-  「翻译此段」传 `Some(vec![key])`；翻译组在 `!running && !failures.is_empty()` 时渲染
-  `RotateCcw` 按钮，`retry_failed` 取 failures 的 key 走同一条链路。目标选择抽成纯函数
-  `translation_targets`（2 条单测：只取匹配 key / 失效 key 被跳过）。
-- **表格译文直出**：`render_view` 的对照分支里 `UnitKind::Table` 命中缓存时原文表 + 空行 + 译文表
-  直接并排，不套 `> `；其余单元保持引用块。`view.rs` 单测锁定「两张合法表、无 `> |`」。
-- **文档**：方案 `docs/design/plans/phase-3-translation-polish.md`；roadmap Q-030 + 决策日志 2 条；
-  CHANGELOG 一节；pages.md 两行；本卡重写。
+- **打开文件**：`file_dialog.rs` 的 `prompt_open_file`；`Ctrl+O` 与「更多 › 打开文件…」两个入口。
+  平台没有初始目录参数，选完文件后把父目录加入工作区再 `open_document`（未保存确认走原链路）。
+- **另存为**：`prompt_save_as` + `save_as`；无扩展名补 `.md`（`with_md_extension` 单测）；
+  成功后路径 / `Document::Loaded.name` / `saved_text` / `dirty` / 译文缓存文件 / recent / 工作区一起切新路径。
+- **导出到**：`prompt_export_to` + `export_to`；默认名 `<stem>.zh.md`，覆盖确认由系统保存对话框承担。
+- **入口**：更多面板新增三行（打开文件 / 另存为 / 导出到），设置页快捷键表加两行；无文档时另存为与
+  导出（含导出到）灰掉，打开文件恒可用。
+- **Q-030 暗色复验**：暗色下段内字数（「翻译 1/4 · 本段 228 字」）、失败提示、重试按钮均清晰可读；
+  重试后「翻译完成 1/1 段」，服务日志确认只发失败段 1 个请求。
 
 ## 验收证据（分级，不混用）
 
-- **passed（真机，2026-12-05）**：真实 DeepSeek，`tmp/q030-translate-test.md`（8 段含长段落与表格）——
-  截到顶栏「翻译 4/8 · 本段 3 字」；完成后切对照，原文表（Setting/Meaning）与译文表（设置/含义）
-  并排且可读，无引用退化。
-- **passed（真机失败 + 重试，2026-12-05）**：本地 HTTP 探针（RETRY-ME 段首次返回 500）——
-  顶栏「1 段失败：服务暂时不可用…（HTTP 500）」，翻译组出现重试按钮；点击后「翻译完成 1/1 段」，
-  服务日志 6 行确认重试只发了失败段 1 个请求（首译 4 段 + 重试 1 段）。
+- **passed（真机，Q-031 打开文件）**：`Ctrl+O` → 系统「打开」对话框（按钮文案「打开 Markdown 文件」）→
+  选 `phase-3-translation-polish.md` → 标题 / 面包屑切换、侧栏 `design › plans` 展开并高亮、父目录进工作区。
+- **passed（真机顺带，Q-031 默认导出）**：点「更多 › 导出译文」→ 顶栏「已导出 …phase-3-file-dialogs.zh.md」。
+- **passed（真机，Q-030 暗色）**：段内字数、失败提示、重试按钮在深色主题下可读且可用。
+- **partial（真机，Q-031 另存为 / 导出到）**：保存对话框弹出、初始目录与建议名正确；
+  点保存时系统弹出「确认另存为 … 已存在，要替换吗」→ 覆盖确认链路由平台承担。
+  **最终落盘与路径切换未完成**：自动化环境里 UIA / 键盘对模态文件对话框输入不稳定
+  （文件名框被列表选择覆盖、Enter 只导航不确认），留待所有者手验。
 - **passed（门禁）**：fmt、clippy `--all-targets -D warnings`、`cargo test --workspace --locked`
-  （136 个测试，本轮新增 3：表格直出 / 仅 key 过滤 / 失效 key 跳过）、check-size、check-secrets。
-- **not run**：暗色主题下的段内字数与重试按钮观感（同一套 token，未单独截图）；
-  慢速真实模型下字数的持续增长观感（DeepSeek 段生成快，只截到 3 字瞬间）。
+  （137 个测试，本轮新增 1：`with_md_extension`）、check-size、check-secrets。
+- **not run**：无文档启动时三项的禁用态截图（代码条件为 `Document::Loaded` 判断，未单独截图）。
 
-## 上一轮（Q-029 / Q-028 / Q-027 / Q-026）
+## 上一轮（Q-030 主体）
 
-- **Q-029**：`render_right_pane` 两处 `TextView` 加 `.pb(px(24.))`；外层 `relative` 叠 16px
-  主题背景色渐变遮罩。
-- **Q-028**：侧栏根行整行点击、目录行展开 + 跳宫格、`sync_sidebar_to_gallery`、`switch_to` 切回文档。
-- **Q-027**：品牌图标 L+M 连字，SVG / PNG / ICO + `scripts/export-icons.mjs`。
-- **Q-026**：`document_trail.rs` 完整路径链，面包屑逐级可点。
+- 段内进度：`App.streamed: Arc<AtomicUsize>` + provider `on_chunk` 计数 + 200ms 轮询，顶栏「本段 N 字」。
+- 失败重试：`start_translation(only_keys)` + 翻译组 `RotateCcw` 按钮，重试只发失败 key。
+- 表格直出：对照模式 `UnitKind::Table` 不套引用块，原文表 + 译文表并排；`view.rs` 单测锁定。
+- 详见 `docs/design/plans/phase-3-translation-polish.md`。
 
 ## 下一步（按优先级，注明阻塞项）
 
-1. **等所有者目测 Q-027 品牌图标**；认可后再决定窗口图标 / 打包资源 / README 接线
-   （窗口图标：gpui-pre 0.3.15 在 Windows 上从 exe 资源 ID 1 加载 ICO，需要 build.rs + 资源编译依赖）。
-2. 可选（均有触发条件，不主动做）：缓存淘汰、流式进度改独立进度条、失败自动重试、
-   DPAPI、导出覆盖确认、大纲导航、列表视图、`+` 新建 / 拖拽、40+ 卡滚动压测。
-3. 模型侧：单词级漏译（术语表）等所有者觉得影响阅读时再做。
+1. **所有者手验 Q-031 的另存为 / 导出到**：点一次，确认新文件内容、标题切新路径、原文件不动、
+   覆盖确认只出现一次。
+2. **所有者目测 Q-027 品牌图标**；认可后再接窗口图标 / 打包 / README。
+3. 可选（均有触发条件，不主动做）：缓存淘汰、独立进度条、失败自动重试、DPAPI、导出覆盖确认
+   （现已由系统对话框承担）、大纲导航、列表视图、`+` 新建 / 拖拽、40+ 卡压测。
+4. README「使用」段仍写旧交互（状态栏 / 四视图），已记 backlog，等所有者要求改 README 时一并收。
 
 ## 坑与注意
 
-- **流式计数不能从 `on_chunk` 直接碰 UI**：回调在 background executor 线程，只能写
-  `Arc<AtomicUsize>`；界面靠 200ms 轮询 `cx.background_executor().timer(...)` + `cx.notify()` 读。
-  不要借机在回调里 `this.update`——每 token 一次跨线程更新会把 UI 线程打满。
-- **流式增量不要写进右栏**：`TextView` 每次 `set_text` 全量重排（P-018），每 token 刷新会卡死
-  长文档；本期只做顶栏字数。
-- **表格译文不能套引用块**：`> |` 会把表头与分隔行拆成引用文本、整表退化为段落；
-  对照模式下原文表 + 空行 + 译文表并排才是两张合法表。
-- **段内计数要清零**：段完成（成功 / 失败 / 取消）与 `finish_translation` 都 `store(0)`，
-  否则下一段开始前会显示上一段的字数。
-- **`start_translation` 现在是 `Option<Vec<String>>`**：`None` 走 `plan().missing`；
-  `Some` 直接按 key 过滤 units，失效 key 自然跳过（重试旧失败段时原文可能已改）。
-- **重试按钮与进度同位**：`render_translate_group` 里进度先渲染、重试按钮紧随其后；
-  只在 `!running && !failures.is_empty()` 出现，避免与停止按钮抢位置。
-- **`TextView` 的 `.pb()` 是视口内边距**：不随内容滚动，只缩短滚动视口；要文末留白正合适。
-- **底部渐隐要盖在滚动内容上**：外层 `relative` + `absolute bottom 0`，高度 16px。
-- **GPUI 渐变背景**：`linear_gradient(180., stop(...))`，颜色用主题 token 才跟随亮 / 暗。
+- **系统文件对话框不要靠 UIA / SendKeys 自动化做验收**：模态栈里元素会 `IsEnabled=False`，
+  `ValuePattern.SetValue` 失败；`SendKeys` 的焦点可能落在文件列表，输入变成增量搜索、文件名框被选中项
+  覆盖；Enter 在完整路径上通常只导航不确认。真机验收必须由人点最后一下。
+- **gpui-pre 的打开对话框没有初始目录**（`PathPromptOptions` 只有 files / directories / multiple / prompt）；
+  保存对话框有 `prompt_for_new_path(directory, suggested_name)`，且 Windows 端默认带 `FOS_OVERWRITEPROMPT`。
+- **切换文档会写空缓存文件**：`switch_to` 先 `save_cache()` 写上一篇的缓存；上一篇还没翻译时会留下
+  `*.zh.cache.json`（空 entries）。是既有行为，不是本轮引入。
+- **流式计数不能从 `on_chunk` 直接碰 UI**：回调在 background executor 线程，只能写 `Arc<AtomicUsize>`；
+  界面靠 200ms 轮询 `cx.background_executor().timer(...)` + `cx.notify()` 读。
+- **流式增量不要写进右栏**：`TextView` 每次 `set_text` 全量重排（P-018）。
+- **表格译文不能套引用块**：`> |` 会把表头与分隔行拆成引用文本、整表退化为段落。
+- **`start_translation` 是 `Option<Vec<String>>`**：`None` 走 `plan().missing`；`Some` 按 key 过滤 units。
+- **重试按钮与进度同位**：只在 `!frozen && !running && !failures.is_empty()` 渲染。
 - **顶栏 `WindowControlArea::Drag` 会吃掉子元素点击**：可点元素必须放在 Drag 区之外。
-- **GPUI 的 SVG 是单色描画**：带颜色的文件图标必须把颜色放进 `RowIcon.tint`。
-- **`gpui_kit::div()` 不是 flex 容器**：要 `v_flex()` / `h_flex()` 才能让 `flex_1` 生效。
-- **临时真机探针**：用 `python` 起本地 SSE 服务，`LOOMMD_BASE_URL` / `LOOMMD_API_KEY` /
-  `LOOMMD_MODEL` 覆盖配置；截图用 PowerShell `CopyFromScreen`，点击用 `mouse_event`；
-  用完删 `tmp/q030-*` 并停掉进程。
+- **gpui-kit 的 SVG 是单色描画**：带颜色的文件图标必须把颜色放进 `RowIcon.tint`。
+- **临时真机探针**：`python` 起本地 SSE 服务 + `LOOMMD_*` 环境变量覆盖配置；截图用 PowerShell
+  `CopyFromScreen`；用完删 `tmp/q0*` 并停进程。

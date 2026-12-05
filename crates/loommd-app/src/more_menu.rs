@@ -74,6 +74,7 @@ impl App {
         let frozen = self.layout == Layout::Source;
         let dirty = self.dirty;
         let can_export = matches!(self.document, Document::Loaded { .. }) && self.units_ready;
+        let can_save_as = matches!(self.document, Document::Loaded { .. });
 
         let on_open_change = {
             let weak = weak.clone();
@@ -205,6 +206,25 @@ impl App {
 
                 lower = lower.child(hairline(cx));
 
+                let open_weak = content_weak.clone();
+                lower = lower.child(row(
+                    "more-open-file",
+                    Some(IconName::FolderOpen),
+                    tr(locale, Text::OpenFile).into(),
+                    None,
+                    false,
+                    tone,
+                    move |_, window, cx| {
+                        open_weak
+                            .update(cx, |this, cx| {
+                                this.more_menu_open = false;
+                                this.more_submenu_open = false;
+                                this.prompt_open_file(window, cx);
+                            })
+                            .ok();
+                    },
+                ));
+
                 let save_weak = content_weak.clone();
                 lower = lower.child(row(
                     "more-save",
@@ -224,6 +244,25 @@ impl App {
                     },
                 ));
 
+                let save_as_weak = content_weak.clone();
+                lower = lower.child(row(
+                    "more-save-as",
+                    Some(IconName::SavePlus),
+                    tr(locale, Text::SaveAs).into(),
+                    None,
+                    !can_save_as,
+                    tone,
+                    move |_, window, cx| {
+                        save_as_weak
+                            .update(cx, |this, cx| {
+                                this.more_menu_open = false;
+                                this.more_submenu_open = false;
+                                this.prompt_save_as(window, cx);
+                            })
+                            .ok();
+                    },
+                ));
+
                 let export_weak = content_weak.clone();
                 lower = lower.child(row(
                     "more-export",
@@ -238,6 +277,25 @@ impl App {
                                 this.more_menu_open = false;
                                 this.more_submenu_open = false;
                                 this.export(cx);
+                            })
+                            .ok();
+                    },
+                ));
+
+                let export_to_weak = content_weak.clone();
+                lower = lower.child(row(
+                    "more-export-to",
+                    Some(IconName::FileOutput),
+                    tr(locale, Text::ExportTo).into(),
+                    None,
+                    !can_export,
+                    tone,
+                    move |_, window, cx| {
+                        export_to_weak
+                            .update(cx, |this, cx| {
+                                this.more_menu_open = false;
+                                this.more_submenu_open = false;
+                                this.prompt_export_to(window, cx);
                             })
                             .ok();
                     },

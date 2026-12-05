@@ -23,6 +23,7 @@ use loommd_config::{BodyWidth, DefaultLayout, DefaultTranslation, Language, Star
 use loommd_i18n::{Locale, Text, tr};
 
 use crate::app::App;
+use crate::file_dialog::{OpenFile, SaveAs};
 use crate::save::Save;
 use crate::segmented::segmented;
 use crate::settings_view::{
@@ -498,6 +499,8 @@ impl App {
     ) -> AnyElement {
         let rows: Vec<(SharedString, Box<dyn Action>)> = vec![
             (tr(locale, Text::Save).into(), Box::new(Save)),
+            (tr(locale, Text::SaveAs).into(), Box::new(SaveAs)),
+            (tr(locale, Text::OpenFile).into(), Box::new(OpenFile)),
             (tr(locale, Text::AddFolder).into(), Box::new(AddFolder)),
             (
                 tr(locale, Text::ToggleSidebar).into(),
