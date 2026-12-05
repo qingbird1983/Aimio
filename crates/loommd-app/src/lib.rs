@@ -31,6 +31,7 @@ mod sidebar;
 mod title_bar;
 mod translate;
 mod translate_group;
+mod translate_window;
 mod typography;
 mod workspace;
 

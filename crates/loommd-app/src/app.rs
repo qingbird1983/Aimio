@@ -8,6 +8,7 @@
 //! 保存在 `save.rs`。
 
 use std::collections::HashSet;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
@@ -33,7 +34,7 @@ use loommd_i18n::{Locale, Text, fill, tr};
 use loommd_translate::{CancelToken, TranslationCache, TranslationProvider, TranslationUnit};
 
 use crate::boot::{ConfigFailure, Engine, ui_locale};
-use crate::document::{Document, load, window_title};
+use crate::document::{Document, load};
 use crate::file_dialog::{ExportTo, OpenFile, SaveAs};
 use crate::save::{Save, confirm_close};
 use crate::settings_view::{InputKey, OpenSettings, SettingsMirror, SettingsPageId};
@@ -112,6 +113,12 @@ pub(crate) struct App {
     /// 上一次设给窗口的标题，避免每帧重复设置。
     last_title: String,
     pub(crate) units: Vec<TranslationUnit>,
+    /// 顶层块范围（与 TextView 的块一一对应，探针已验证四个文档全部吻合）。
+    pub(crate) block_ranges: Vec<Range<usize>>,
+    /// 当前活跃视图最新的可见渲染块范围（滚动事件）。
+    pub(crate) visible_blocks: Option<Range<usize>>,
+    /// 滚动位置轮询任务：进入译文后每 400ms 读一次可见块，变化就调度窗口翻译。
+    pub(crate) scroll_watch: Option<Task<()>>,
     /// 大纲：标题树（随 `units` 一起在后台解析）。
     pub(crate) outline: Vec<loommd_md::Heading>,
     /// 大纲浮层是否展开。
@@ -358,6 +365,9 @@ impl App {
             dirty: false,
             last_title: String::new(),
             units: Vec::new(),
+            block_ranges: Vec::new(),
+            visible_blocks: None,
+            scroll_watch: None,
             outline: Vec::new(),
             outline_open: false,
             units_ready: false,
@@ -423,26 +433,6 @@ impl App {
             app.save_config(cx);
         }
         app
-    }
-
-    pub(crate) fn document_name(&self) -> String {
-        match &self.document {
-            Document::Loaded { name, .. } | Document::Failed { name, .. } => name.clone(),
-            Document::None => tr(self.locale, Text::NoDocumentName).to_owned(),
-        }
-    }
-
-    /// 窗口标题：文档名 + 应用名；有未保存改动时加 `*` 前缀；设置页只显示「设置」。
-    fn window_title(&self) -> String {
-        if self.main_view == MainView::Settings {
-            return format!("{} — LoomMD", tr(self.locale, Text::Settings));
-        }
-        let title = window_title(&self.document, self.locale);
-        if self.dirty {
-            format!("*{title}")
-        } else {
-            title
-        }
     }
 
     /// 写回配置文件；写入失败时在状态栏给原因（不中断当前操作）。

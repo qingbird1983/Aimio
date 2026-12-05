@@ -2,70 +2,75 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-05（会话主题：**Q-034 缓存目录与清除**；Q-035~Q-037 已建单）
+- 更新：2026-12-05（会话主题：**Q-036 窗口化翻译**；Q-037 原地逐块回填待做）
 
 ## 当前状态（对照 roadmap 看板）
 
-- **Q-034 ✅ 真机验证通过**：缓存写入 `%APPDATA%\LoomMD\cache\<hash>.json`，文档目录不再产生
-  `*.zh.cache.json`；设置页「清除缓存…」确认后清空目录、当前视图回原文；旧位置缓存只读兼容。
-- **Q-033 ✅**：缓存按 scope 限额 + 默认导出覆盖确认。
-- **Q-032 ✅**：大纲导航；**Q-031 ✅ 代码收口，另存为 / 导出到待手验**；
-  **Q-030 ✅ 代验**；**Q-027 品牌图标待目测**。
-- **Q-035 未开始**：内置模型商 / 拉取模型 / 测试连接（设计见 phase-4 方案）。
-- **Q-036 未开始**：窗口化翻译（探针先行）。
-- **Q-037 未开始**：流式回填（方案 A 预览卡片 / B 逐块渲染待定）。
+- **Q-036 ✅ 真机验证通过**：点「翻译」只译当前窗口（首屏 8 段），滚动到哪译到哪，
+  窗口外暂停；十万字文档缓存从 2258 段降到首屏 + 滚动过的 13 段。
+- **Q-034 ✅**：缓存迁到 `%APPDATA%\LoomMD\cache\<hash>.json`，设置页可清除。
+- **Q-033 / Q-032 / Q-030 ✅**；**Q-031 代码收口，另存为 / 导出到待手验**；**Q-027 待目测**。
+- **Q-035 未开始**：内置模型商（所有者说最后给清单）——先不排期。
+- **Q-037 未开始**：流式回填，所有者已选**原地逐块回填**（方案 B，架构级）。
 - git：main，无远端。**提交无需再问**；推送 / 建分支 / 开 PR / 发布 / 改仓库设置仍须所有者明确要求。
 
-## 本轮完成了什么（Q-034）
+## 本轮完成了什么（Q-036）
 
-- **缓存位置**：`loommd-config::cache_dir()` = 配置目录下 `cache/`；
-  `loommd-translate::cache_path(cache_dir, doc)` 用文档路径 SHA-256 前 16 位命名。
-  `load_cache` 先读新位置，空则读旧位置（文档同目录），返回的始终是新路径——之后只写新位置。
-- **目录创建**：`TranslationCache::save` 写盘前 `create_dir_all(parent)`（首次翻译时缓存目录可能不存在）。
-- **清除缓存**：设置页 › 翻译 ›「清除缓存…」→ 确认对话框（`clear_translation_cache`）→
-  删除缓存目录下全部 `*.json`，内存缓存重置并按当前模型重建 scope，`sync_visible_pane` 回原文。
-  无配置目录时回退删除当前文档的旧缓存文件。
-- **文案**：9 条（清除缓存行 / 确认 / 完成 / 失败等）。
-- **规划**：`phase-4-cache-windowed-models.md` 覆盖 Q-035（模型商）、Q-036（窗口化）、Q-037（流式回填）。
+- **探针**：四个文档（roadmap / phase-2-gallery / sample / long）的
+  `TextView.list_state().item_count()` 分别等于 `Document::blocks().len()`
+  （17/17、17/17、15/15、1976/1976）——窗口可以按顶层块索引直接映射。
+- **数据**：`parse_units` 额外返回 `block_ranges`（顶层块原文范围），`reparse_units` 写入
+  `App.block_ranges`；切换文档时清空。
+- **窗口**：`visible_source_blocks(render_total, source_total, visible)` 纯函数（3 条单测）：
+  原文视图 1:1；译文视图按渲染块 / 源块比例映射，前后各预取一块；无滚动事件时取前 8 块。
+- **调度**：`toggle_translation` 进入译文后启动 400ms 轮询（`scroll_watch`），读
+  `ListState::logical_scroll_top().item_ix` → `visible_blocks` 变化 → `pump_window_translation`；
+  每批译完也 pump，窗口内无未译段就停。失败段不自动重试（有失败就暂停）。
+- **行为变化**：`start_translation(None)` 不再译全文，而是按窗口取目标；重试 / 单段仍走
+  `Some(keys)` 精确路径。
 
 ## 验收证据（分级，不混用）
 
-- **passed（真机，Q-034）**：mock 翻译 3 段后 `%APPDATA%\LoomMD\cache\26c9636b8c51c60f.json`
-  出现（507B），`tmp` 下无 `*.zh.cache.json`；设置页清除确认后缓存目录 json 数为 0，
-  顶栏「已清除译文缓存」、正文回原文。
-- **passed（单测，Q-034）**：`cache_path` 在缓存目录、`legacy_cache_path` 旧位置、
-  `load_cache` 旧→新优先级、`prune` 3 条。
+- **passed（探针，2026-12-05）**：四个文档 TextView 块数 == Markdown 顶层块数（见上）。
+- **passed（真机，Q-036）**：`tmp/samples/long.md` + mock——点翻译显示「翻译 4/8」，
+  完成「8/8」后停在首屏；滚动到第 23 组后出现「翻译完成 1/1 段」，该处内容为译文；
+  用户缓存共 13 条（非 2258），证明窗口外没有全量发请求。
+- **passed（单测）**：`visible_source_blocks` 3 条（原文 1:1 / 译文比例 / 无事件首屏）。
 - **passed（门禁）**：fmt、clippy `--all-targets -D warnings`、`cargo test --workspace --locked`、
   check-size、check-secrets。
-- **not run**：无配置目录时的回退删除（自动化环境有 APPDATA）；旧缓存文件自动迁移后的首次保存
-  （读取兼容有单测，保存写新位置逻辑同一路径）。
+- **not run**：真实 provider 下的窗口化（mock 验证调度；真实请求量按窗口应更省 token）；
+  快速滚动经过区域的请求合并（当前轮询间隔内每次位置变化都会触发一批）。
 
-## 上一轮（Q-031~Q-033）
+## 上一轮（Q-034）
 
-- Q-031 文件对话框（打开 / 另存为 / 导出到，待手验）；Q-032 大纲导航；Q-033 缓存限额与导出确认。
+- 缓存目录迁移、清除缓存、旧缓存兼容；i18n 拆 `zh.rs` / `en.rs`、设置页翻译分区拆
+  `settings_translation.rs`（check-size 三文件超限的拆分）。
 
 ## 下一步（按优先级，注明阻塞项）
 
-1. **Q-035 模型商**：`ProviderKind` 预设 + 设置页下拉 + `GET /models` 拉取 + 测试连接。
-2. **Q-036 窗口化翻译**：先探针——`list_state.item_count()` 与 `units.len()` 是否一致、
-   `set_scroll_handler` 能否拿到滚动位置；通过后做可视优先队列。
-3. **Q-037 流式回填**：先定呈现方式（预览卡片 vs 逐块渲染）。
-4. **所有者手验**：Q-031 另存为 / 导出到；Q-027 品牌图标目测。
+1. **Q-037 流式回填（原地逐块）**：所有者已选方案 B。需要把右栏从「整篇一个 TextView」改为
+   块级渲染（每块独立实体），流式只更新当前块；滚动、选择、宽度变化、缓存复用都要重建。
+   建议先做探针：单块 TextView 的创建/更新成本、块列表滚动同步。
+2. **Q-035 模型商**：等所有者给内置清单后再做（设计已写）。
+3. **所有者手验**：Q-031 另存为 / 导出到；Q-027 品牌图标目测。
 
 ## 坑与注意
 
-- **缓存路径依赖文档绝对路径**：`cache_path` 的哈希输入是 `document.display()`；文档以相对路径
-  传入会与绝对路径产生两份缓存。调用方（open/switch_to/save_as）都传绝对路径。
-- **`load_cache` 返回的路径永远是新的**：旧缓存命中后第一次保存才写新位置；不要用旧路径回写。
-- **首次写缓存目录不存在**：`TranslationCache::save` 自己 `create_dir_all`；调用方不要假设目录存在。
-- **清除缓存是破坏性动作**：必须走确认对话框；清空后当前 `cache` 要重建 scope，否则后续翻译
-  写进旧 scope 的键。
-- **窗口化翻译的块索引**：TextView 的 `ListState` 是它的块粒度，和 `split_units` 不一定一一对应；
-  Q-036 先用真实文档比对 `item_count` 与 `units.len()`，不要直接按索引映射。
-- **流式回填不能每 token 刷新整篇**：`TextView::set_text` 全量重排（P-018）；方案 A 用独立预览卡片，
-  方案 B 才做逐块。
+- **`TextView` 的滚动回调不触发**：`ListState::set_scroll_handler` 对滚轮滚动实测不回调
+  （只走内部 `scroll` 路径）；窗口位置改用 400ms 轮询 `logical_scroll_top().item_ix`。
+- **窗口按顶层块映射**：TextView 的块数 == Markdown 顶层块数（探针已验证）；不要按翻译单元
+  索引映射（units 会把引用块 / 列表内部展开，数量对不上）。
+- **译文视图的块数更多**：渲染文本是「原文 + 译文」交替，用比例近似 + 预取一块；
+  原文视图是 1:1 精确。
+- **失败段不自动重试**：`pump_window_translation` 在 `failures` 非空时直接返回，等用户
+  点「重试失败段」或重新点翻译。
+- **「翻译」按钮现在是窗口模式**：不是全文；短文档一屏能放下时等价于全文。
+- **轮询任务要替换**：`scroll_watch` 每次进入译文重新赋值，旧任务 drop 即取消；
+  回原文时置 `None`。
+- **缓存路径依赖文档绝对路径**：`cache_path` 用 `document.display()` 的 SHA-256；
+  相对路径会产生第二份缓存。
+- **`load_cache` 返回新路径**：旧缓存命中后第一次保存才写新位置。
+- **清理缓存是破坏性动作**：确认对话框 + 清空后重建 scope。
 - **系统文件对话框不要靠 UIA / SendKeys 做验收**：模态栈元素 `IsEnabled=False`。
-- **大纲跳转**：`reveal_range` 的范围是当前 TextView 文本的字节偏移；译文视图要用锚点换算。
-- **导出确认靠 mtime**：同一文件连续导出不弹；外部改过（mtime 变）才弹。
-- **流式计数**：`Arc<AtomicUsize>` + 200ms 轮询，不在 `on_chunk` 里碰 UI。
+- **流式计数**：`Arc<AtomicUsize>` + 200ms 轮询；`on_chunk` 不碰 UI。
 - **临时真机探针**：`--mock-translator` 不花 token；截图 `CopyFromScreen`；用完删 `tmp/q0*`。

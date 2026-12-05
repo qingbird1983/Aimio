@@ -1,5 +1,6 @@
 //! 翻译控制：单元重建、对照视图刷新、后台翻译任务与导出。
 
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -43,11 +44,21 @@ fn translation_targets(
     }
 }
 
-/// 解析原文并切成翻译单元、收集大纲；解析失败时两者都为空（界面仍显示原文）。
-pub(crate) fn parse_units(source: &str) -> (Vec<TranslationUnit>, Vec<loommd_md::Heading>) {
+/// 解析原文并切成翻译单元、收集大纲与顶层块范围；解析失败时都为空。
+pub(crate) fn parse_units(
+    source: &str,
+) -> (
+    Vec<TranslationUnit>,
+    Vec<loommd_md::Heading>,
+    Vec<Range<usize>>,
+) {
     match Document::parse(source) {
-        Ok(doc) => (split_units(&doc), loommd_md::outline(&doc)),
-        Err(_) => (Vec::new(), Vec::new()),
+        Ok(doc) => (
+            split_units(&doc),
+            loommd_md::outline(&doc),
+            doc.blocks().iter().map(|block| block.range()).collect(),
+        ),
+        Err(_) => (Vec::new(), Vec::new(), Vec::new()),
     }
 }
 
@@ -76,7 +87,7 @@ impl App {
         let generation = self.units_generation;
         let text = self.source.clone();
         cx.spawn(async move |this, cx| {
-            let (units, outline) = cx
+            let (units, outline, blocks) = cx
                 .background_executor()
                 .spawn(async move { parse_units(&text) })
                 .await;
@@ -87,6 +98,7 @@ impl App {
                 }
                 this.units = units;
                 this.outline = outline;
+                this.block_ranges = blocks;
                 this.units_ready = true;
                 this.sync_visible_pane(cx);
             })
@@ -103,17 +115,6 @@ impl App {
             self.preview_state
                 .update(cx, |state, cx| state.set_text(&self.source, cx));
         }
-    }
-
-    /// 顶栏「翻译」开关：已开启就回原文，未开启就翻译全文并进入译文。
-    pub(crate) fn toggle_translation(&mut self, cx: &mut Context<Self>) {
-        if self.translation_on {
-            self.translation_on = false;
-            self.sync_visible_pane(cx);
-            cx.notify();
-            return;
-        }
-        self.start_translation(None, cx);
     }
 
     /// 重建译文视图的文本（译文没开启时什么都不做）。
@@ -147,8 +148,8 @@ impl App {
         self.start_translation(Some(keys), cx);
     }
 
-    /// 开始翻译：`only_keys` 为 `Some` 时只译这些段（「翻译此段」/「重试失败段」），
-    /// 为 `None` 时译全部待译段落。
+    /// 开始翻译：`Some(keys)` 只译这些段（「翻译此段」/「重试失败段」）；
+    /// `None` 按当前窗口取未译段（窗口化翻译）。
     ///
     /// 网络调用在后台执行器里跑（同步 provider），结果逐段回到 UI 线程写缓存并刷新视图。
     pub(crate) fn start_translation(
@@ -164,12 +165,22 @@ impl App {
             cx.notify();
             return;
         }
+        let targets = match only_keys {
+            Some(keys) => translation_targets(&self.units, &self.cache, Some(&keys)),
+            None => self.window_targets(cx),
+        };
+        self.spawn_translation(targets, cx);
+    }
+
+    /// 真正启动一批翻译（窗口批次 / 重试 / 单段共用）。
+    pub(crate) fn spawn_translation(
+        &mut self,
+        targets: Vec<TranslationUnit>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(provider) = self.provider.clone() else {
             return;
         };
-
-        let targets: Vec<TranslationUnit> =
-            translation_targets(&self.units, &self.cache, only_keys.as_deref());
         if targets.is_empty() {
             // 重试时旧失败段的 key 可能已随原文改动失效，此时没有目标可译，旧失败记录也失去意义。
             self.failures.clear();
@@ -247,8 +258,12 @@ impl App {
                     break;
                 }
             }
-            this.update(cx, |this, cx| this.finish_translation(session, cx))
-                .ok();
+            this.update(cx, |this, cx| {
+                this.finish_translation(session, cx);
+                // 本批译完后，窗口内若还有未译段就继续；否则暂停等滚动。
+                this.pump_window_translation(cx);
+            })
+            .ok();
         })
         .detach();
     }

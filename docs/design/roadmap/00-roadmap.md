@@ -45,7 +45,7 @@
 | Q-033 | 缓存淘汰（按 scope 限额）与默认导出覆盖确认 | `cache.rs` `prune`（3 条单测）+ `translate.rs` 的 `save_cache` 调用 + `export` 拆 `export_now` / 覆盖确认对话框 + `App.last_export` + i18n 2 条；设计见 [phase-3-cache-and-export-safety.md](../plans/phase-3-cache-and-export-safety.md) | 每 scope 超 1000 条时裁剪旧键、在用键全保留；同文档二次导出不弹、外部改过文件后导出弹确认；取消后文件不变 | ✅ 2026-12-05（真机：首次导出直接写；二次导出不弹且 mtime 更新；外部改文件后导出弹「覆盖导出文件？」、取消保留改动、确认后覆盖；缓存条目保留；单测 3 条） |
 | Q-034 | 译文缓存迁到用户数据目录 + 设置页清除缓存 | `loommd-config` `cache_dir()`；`loommd-translate` `cache_path(cache_dir, doc)` / `legacy_cache_path` / `load_cache`（4 条单测）；`save_cache` 前 `create_dir_all`；`translate.rs` 清除确认 + `settings_pages.rs` 一行 + i18n 9 条；设计见 [phase-4-cache-windowed-models.md](../plans/phase-4-cache-windowed-models.md) | 缓存写入 `%APPDATA%\LoomMD\cache\<hash>.json`、文档目录无 `.zh.cache.json`；旧位置缓存读取兼容；清除后目录为空且当前视图回原文；重启后同文档命中 | ✅ 2026-12-05（真机：翻译后缓存落在用户目录、文档目录干净；设置页「清除缓存…」确认后目录清空、正文回原文；单测 4 条） |
 | Q-035 | 内置常用模型商 + 拉取可用模型 + 测试连接 | `loommd-config` `ProviderKind` 预设；`TranslationProvider::list_models`；设置页模型商下拉、「拉取模型」「测试连接」 | 切模型商自动填 base_url / 默认模型；拉取模型成功填下拉、失败给原因；测试连接成功显示延迟、失败显示原因 | 未开始 |
-| Q-036 | 窗口化翻译：按视口优先、窗口下暂停 | 探针（`list_state.item_count` vs `units.len`、`set_scroll_handler`）→ 可视优先队列 + 滚动停止 150ms 调度 | 滚到哪译到哪、滚动中不逐位置发请求、窗口以下不发请求 | 未开始（探针先行） |
+| Q-036 | 窗口化翻译：按视口优先、窗口下暂停 | 探针（`list_state.item_count` vs `units.len`、`set_scroll_handler`）→ 可视优先队列 + 滚动停止 150ms 调度 | 滚到哪译到哪、滚动中不逐位置发请求、窗口以下不发请求 | ✅ 2026-12-05（探针：四个文档 TextView 块数 == Markdown 顶层块数；真机 long.md 点翻译只译首屏 8 段、滚动到第 23 组继续译，缓存共 13 段而非 2258） |
 | Q-037 | 译文流式回填 | 方案 A 流式预览卡片 / 方案 B 逐块渲染；先定呈现方式 | 当前段文字随生成增长，完成后合入整篇 | 未开始（方案待定） |
 
 状态取值：未开始 / 进行中 / ✅ 完成（日期）/ ⏳ 顺延（触发条件）/ 🚫 不做（理由，仅所有者明确否决时使用）。
@@ -109,6 +109,9 @@
 
 | 日期 | 决策 | 理由 | 难逆转? |
 |---|---|---|---|
+| 2026-12-05 | 「翻译」按钮语义从「译全文」改为「译当前窗口」：只译视口内 + 前后各一块预取，滚动时继续，窗口外暂停 | 所有者要求长文档按窗口翻译（滚到哪译到哪）。十万字 2258 段全量发请求既慢又贵；窗口化后首屏 8 段、滚动继续，已译段落仍命中缓存 | 是 |
+| 2026-12-05 | 窗口位置用 400ms 轮询 `ListState::logical_scroll_top()`，不用 `set_scroll_handler` | 实测 `TextView` 的滚轮滚动不触发 `ListState` 的 scroll handler（handler 只在内部的 `scroll` 路径回调）；轮询 `logical_scroll_top().item_ix` 是唯一稳定的可见块来源，400ms 成本可忽略 | 否 |
+| 2026-12-05 | 译文视图的可见块 → 源块用比例近似映射（渲染块数 / 顶层块数），预取一块覆盖误差 | 译文视图的渲染块是「原文 + 译文」交替，块数与源顶层块不同；按顶层块逐块解析输出再映射需要额外整篇解析（138ms/次）。比例映射配合预取足够触发窗口翻译，原文视图则是 1:1 精确 | 否 |
 | 2026-12-05 | 译文缓存从文档同目录迁到用户数据目录 `%APPDATA%\LoomMD\cache\<文档路径哈希>.json`；清除缓存放设置页 | 缓存是派生数据，不该污染用户的文档目录（文档目录进版本库会被一并提交）；按文档路径哈希命名避免同名文档冲突。旧位置只读兼容一次，之后只写新位置 | 是 |
 | 2026-12-05 | Q-032 大纲跳转用 `TextViewState::reveal_range`，不自算像素；对照 / 仅译文用 `render_view_anchored` 把原文范围映射到渲染文本 | `reveal_range` 是组件自带的 Markdown 定位能力（异步、最新请求生效、文本变化自动丢弃），自算像素会随排版/缩放漂移；译文视图的文本是拼接结果，必须按标题锚点换算 | 否 |
 | 2026-12-05 | Q-032 大纲只作用于右栏（预览 / 译文），源码布局按钮禁用 | `Editor` 的滚动定位与 `TextView` 不是同一套 API，编辑器跳转属独立工作量；大纲的阅读场景在右栏 | 否 |

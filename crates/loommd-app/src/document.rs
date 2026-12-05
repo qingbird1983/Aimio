@@ -133,6 +133,9 @@ impl App {
         self.units = Vec::new();
         self.outline = Vec::new();
         self.outline_open = false;
+        self.block_ranges = Vec::new();
+        self.visible_blocks = None;
+        self.scroll_watch = None;
 
         // `set_value` 会清空撤销栈：换文档后 Ctrl+Z 不会撤回到上一篇的内容。
         self.editor_state
@@ -161,6 +164,26 @@ impl App {
                 .unwrap_or("unconfigured")
         };
         format!("{model}/prompt-v{PROMPT_VERSION}")
+    }
+
+    pub(crate) fn document_name(&self) -> String {
+        match &self.document {
+            Document::Loaded { name, .. } | Document::Failed { name, .. } => name.clone(),
+            Document::None => tr(self.locale, Text::NoDocumentName).to_owned(),
+        }
+    }
+
+    /// 窗口标题：文档名 + 应用名；有未保存改动时加 `*` 前缀；设置页只显示「设置」。
+    pub(crate) fn window_title(&self) -> String {
+        if self.main_view == crate::app::MainView::Settings {
+            return format!("{} — LoomMD", tr(self.locale, Text::Settings));
+        }
+        let title = window_title(&self.document, self.locale);
+        if self.dirty {
+            format!("*{title}")
+        } else {
+            title
+        }
     }
 
     /// 记入最近打开并写回配置（「启动时打开」与「最近访问」共用这份数据）。
