@@ -124,6 +124,8 @@ impl App {
         self.pending_text = None;
         self.sync_task = None;
         self.units = Vec::new();
+        self.outline = Vec::new();
+        self.outline_open = false;
 
         // `set_value` 会清空撤销栈：换文档后 Ctrl+Z 不会撤回到上一篇的内容。
         self.editor_state

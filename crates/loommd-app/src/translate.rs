@@ -37,11 +37,12 @@ fn translation_targets(
     }
 }
 
-/// 解析原文并切成翻译单元；解析失败时退回空列表（界面仍显示原文）。
-pub(crate) fn parse_units(source: &str) -> Vec<TranslationUnit> {
-    Document::parse(source)
-        .map(|doc| split_units(&doc))
-        .unwrap_or_default()
+/// 解析原文并切成翻译单元、收集大纲；解析失败时两者都为空（界面仍显示原文）。
+pub(crate) fn parse_units(source: &str) -> (Vec<TranslationUnit>, Vec<loommd_md::Heading>) {
+    match Document::parse(source) {
+        Ok(doc) => (split_units(&doc), loommd_md::outline(&doc)),
+        Err(_) => (Vec::new(), Vec::new()),
+    }
 }
 
 impl App {
@@ -69,7 +70,7 @@ impl App {
         let generation = self.units_generation;
         let text = self.source.clone();
         cx.spawn(async move |this, cx| {
-            let units = cx
+            let (units, outline) = cx
                 .background_executor()
                 .spawn(async move { parse_units(&text) })
                 .await;
@@ -79,6 +80,7 @@ impl App {
                     return;
                 }
                 this.units = units;
+                this.outline = outline;
                 this.units_ready = true;
                 this.sync_visible_pane(cx);
             })

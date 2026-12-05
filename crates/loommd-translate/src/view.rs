@@ -1,5 +1,6 @@
 //! 对照视图与导出：按视图模式把"原文 + 译文"渲染成一份 Markdown。
 
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use loommd_i18n::{Locale, Text, tr};
@@ -21,6 +22,16 @@ pub enum ViewMode {
 /// 「翻译此段」链接前缀；界面拦截以该前缀开头的链接点击。
 pub const TRANSLATE_LINK_PREFIX: &str = "loommd://translate/";
 
+/// 标题锚点：原文范围 → 该标题在渲染文本里的范围（大纲跳转用）。
+///
+/// 对照模式只覆盖原文标题那一行（不含后面的译文引用块）；仅译文模式覆盖译文
+/// （未译时是原文）。`SourceOnly` 不需要锚点。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeadingAnchor {
+    pub source: Range<usize>,
+    pub rendered: Range<usize>,
+}
+
 /// 按视图模式渲染：单元之间的原文间隙（空行等）原样保留，原样保留块（代码等）不动。
 ///
 /// `locale` 只影响「未翻译 · 翻译此段」这条界面文案，不影响文档内容。
@@ -31,10 +42,22 @@ pub fn render_view(
     mode: ViewMode,
     locale: Locale,
 ) -> String {
+    render_view_anchored(source, units, cache, mode, locale).0
+}
+
+/// 与 [`render_view`] 相同，同时返回每个标题的渲染范围（大纲跳转用）。
+pub fn render_view_anchored(
+    source: &str,
+    units: &[TranslationUnit],
+    cache: &TranslationCache,
+    mode: ViewMode,
+    locale: Locale,
+) -> (String, Vec<HeadingAnchor>) {
     if mode == ViewMode::SourceOnly {
-        return source.to_owned();
+        return (source.to_owned(), Vec::new());
     }
     let mut out = String::with_capacity(source.len());
+    let mut anchors = Vec::new();
     let mut cursor = 0;
     for unit in units {
         let range = unit.range();
@@ -47,11 +70,32 @@ pub fn render_view(
             out.push_str(unit.source());
             continue;
         }
+        let heading = unit.kind() == UnitKind::Heading;
         match (mode, cache.get(unit.key())) {
-            (ViewMode::TranslationOnly, Some(translation)) => out.push_str(translation),
-            (ViewMode::TranslationOnly, None) => out.push_str(unit.source()),
-            (_, Some(translation)) => {
+            (ViewMode::TranslationOnly, Some(translation)) => {
+                let start = out.len();
+                out.push_str(translation);
+                if heading {
+                    anchors.push(HeadingAnchor {
+                        source: range.clone(),
+                        rendered: start..out.len(),
+                    });
+                }
+            }
+            (ViewMode::TranslationOnly, None) => {
+                let start = out.len();
                 out.push_str(unit.source());
+                if heading {
+                    anchors.push(HeadingAnchor {
+                        source: range.clone(),
+                        rendered: start..out.len(),
+                    });
+                }
+            }
+            (_, Some(translation)) => {
+                let start = out.len();
+                out.push_str(unit.source());
+                let end = out.len();
                 out.push_str("\n\n");
                 // 表格译文不套引用块：`> |` 会把表头 / 分隔行拆成引用里的文本，
                 // 整张表退化成段落（Q-030）。原文表 + 译文表并排即可，结构都合法。
@@ -60,9 +104,17 @@ pub fn render_view(
                 } else {
                     push_quote(&mut out, translation);
                 }
+                if heading {
+                    anchors.push(HeadingAnchor {
+                        source: range.clone(),
+                        rendered: start..end,
+                    });
+                }
             }
             (_, None) => {
+                let start = out.len();
                 out.push_str(unit.source());
+                let end = out.len();
                 out.push_str("\n\n> ");
                 out.push_str(tr(locale, Text::Untranslated));
                 out.push_str(" · [");
@@ -71,13 +123,19 @@ pub fn render_view(
                 out.push_str(TRANSLATE_LINK_PREFIX);
                 out.push_str(unit.key());
                 out.push(')');
+                if heading {
+                    anchors.push(HeadingAnchor {
+                        source: range.clone(),
+                        rendered: start..end,
+                    });
+                }
             }
         }
     }
     if cursor < source.len() {
         out.push_str(&source[cursor..]);
     }
-    out
+    (out, anchors)
 }
 
 /// 导出译文文档：仅译文，原样保留块与未译段落保留原文。
@@ -169,5 +227,44 @@ mod tests {
             !out.lines().any(|line| line.starts_with("> |")),
             "table must not be quoted:\n{out}"
         );
+    }
+
+    #[test]
+    fn heading_anchor_points_at_the_source_heading() {
+        let source = "# 标题\n\n正文。\n";
+        let doc = loommd_md::Document::parse(source).expect("parse");
+        let units = crate::unit::split_units(&doc);
+
+        let (rendered, anchors) = render_view_anchored(
+            source,
+            &units,
+            &TranslationCache::new(),
+            ViewMode::Both,
+            Locale::ZhCn,
+        );
+        assert_eq!(anchors.len(), 1);
+        assert_eq!(&rendered[anchors[0].rendered.clone()], "# 标题");
+    }
+
+    #[test]
+    fn translated_heading_anchor_points_at_its_translation() {
+        let source = "# 标题\n\n正文。\n";
+        let doc = loommd_md::Document::parse(source).expect("parse");
+        let units = crate::unit::split_units(&doc);
+        let mut cache = TranslationCache::new();
+        for unit in &units {
+            if unit.kind() == UnitKind::Heading {
+                cache.insert(unit.key(), "标题译文");
+            }
+        }
+
+        let (rendered, anchors) = render_view_anchored(
+            source,
+            &units,
+            &cache,
+            ViewMode::TranslationOnly,
+            Locale::ZhCn,
+        );
+        assert_eq!(&rendered[anchors[0].rendered.clone()], "标题译文");
     }
 }

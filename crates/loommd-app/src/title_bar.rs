@@ -225,6 +225,7 @@ impl App {
                     }),
             )
             .child(self.render_pane_switch(cx))
+            .child(self.render_outline_button(hover, cx))
             .child(
                 div()
                     .w(px(1.))

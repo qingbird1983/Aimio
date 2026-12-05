@@ -43,5 +43,6 @@ pub use provider::{
 };
 pub use unit::{TranslationUnit, UnitKind, split_units};
 pub use view::{
-    TRANSLATE_LINK_PREFIX, ViewMode, cache_path, export_path, export_translation, render_view,
+    HeadingAnchor, TRANSLATE_LINK_PREFIX, ViewMode, cache_path, export_path, export_translation,
+    render_view, render_view_anchored,
 };

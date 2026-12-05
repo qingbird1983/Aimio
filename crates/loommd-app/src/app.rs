@@ -112,6 +112,10 @@ pub(crate) struct App {
     /// 上一次设给窗口的标题，避免每帧重复设置。
     last_title: String,
     pub(crate) units: Vec<TranslationUnit>,
+    /// 大纲：标题树（随 `units` 一起在后台解析）。
+    pub(crate) outline: Vec<loommd_md::Heading>,
+    /// 大纲浮层是否展开。
+    pub(crate) outline_open: bool,
     /// `units` 是否与当前 `source` 同步——后台解析完成前为 `false`。
     pub(crate) units_ready: bool,
     /// 每次原文变化自增；后台解析结果回来时序号对不上就丢弃。
@@ -350,6 +354,8 @@ impl App {
             dirty: false,
             last_title: String::new(),
             units: Vec::new(),
+            outline: Vec::new(),
+            outline_open: false,
             units_ready: false,
             units_generation: 0,
             cache,

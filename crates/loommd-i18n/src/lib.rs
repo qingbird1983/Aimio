@@ -49,6 +49,8 @@ texts! {
     TranslationView,
     TranslationOff,
     TranslationSideBySideShort,
+    Outline,
+    OutlineEmpty,
 
     // 顶栏「更多」菜单（Q-021）
     More,
@@ -264,6 +266,8 @@ fn zh(text: Text) -> &'static str {
         Text::TranslationView => "译文",
         Text::TranslationOff => "回原文",
         Text::TranslationSideBySideShort => "对照",
+        Text::Outline => "大纲",
+        Text::OutlineEmpty => "本文档没有标题",
         Text::More => "更多",
         Text::MenuPageSetup => "页面设置",
 
@@ -431,6 +435,8 @@ fn en(text: Text) -> &'static str {
         Text::TranslationView => "Translation",
         Text::TranslationOff => "Show source",
         Text::TranslationSideBySideShort => "Side by side",
+        Text::Outline => "Outline",
+        Text::OutlineEmpty => "This document has no headings",
         Text::More => "More",
         Text::MenuPageSetup => "Page setup",
 

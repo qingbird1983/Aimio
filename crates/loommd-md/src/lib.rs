@@ -18,6 +18,7 @@
 //! ```
 
 mod node;
+mod outline;
 
 use std::any::Any;
 use std::fmt;
@@ -26,6 +27,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use markdown::ParseOptions;
 
 pub use node::{Align, Node, NodeKind};
+pub use outline::{Heading, outline};
 
 /// 解析失败。
 #[derive(Debug, Clone, PartialEq, Eq)]
