@@ -117,7 +117,7 @@ impl App {
                 self.saved_text = text;
                 self.dirty = false;
                 // 译文缓存迁到新文档路径；失败只提示，不回滚已经写好的原文。
-                let cache_file = cache_path(&path);
+                let cache_file = cache_path(&crate::document::cache_dir_for(&path), &path);
                 let cache_error = self
                     .cache
                     .save(&cache_file)

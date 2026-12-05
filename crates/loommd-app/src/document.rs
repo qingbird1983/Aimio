@@ -9,10 +9,17 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use gpui_kit::gpui::{Context, Window};
 use loommd_i18n::{Locale, Text, fill, tr};
-use loommd_translate::{PROMPT_VERSION, TranslationCache};
+use loommd_translate::PROMPT_VERSION;
 
 use crate::app::App;
 use crate::save::confirm_unsaved;
+
+/// 译文缓存目录：配置目录下的 `cache/`；配置目录不可用时退回文档同目录（旧行为）。
+pub(crate) fn cache_dir_for(document: &Path) -> PathBuf {
+    loommd_config::cache_dir()
+        .or_else(|| document.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| PathBuf::from("."))
+}
 
 /// 载入的文档。
 pub(crate) enum Document {
@@ -99,8 +106,8 @@ impl App {
             Document::Failed { .. } | Document::None => String::new(),
         };
 
-        let cache_file = loommd_translate::cache_path(&path);
-        self.cache = TranslationCache::load(&cache_file).unwrap_or_default();
+        let (cache, cache_file) = loommd_translate::load_cache(&cache_dir_for(&path), &path);
+        self.cache = cache;
         // 换缓存后按当前模型重建作用域：旧文档缓存文件里的键带自己的 scope，互不串扰。
         self.cache.set_scope(self.cache_scope());
         self.cache_file = Some(cache_file);

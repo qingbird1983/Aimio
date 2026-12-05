@@ -271,8 +271,10 @@ impl App {
 
         let (cache, cache_file) = match &document_path {
             Some(document_path) => {
-                let cache_file = loommd_translate::cache_path(document_path);
-                let cache = TranslationCache::load(&cache_file).unwrap_or_default();
+                let (cache, cache_file) = loommd_translate::load_cache(
+                    &crate::document::cache_dir_for(document_path),
+                    document_path,
+                );
                 (cache, Some(cache_file))
             }
             None => (TranslationCache::new(), None),

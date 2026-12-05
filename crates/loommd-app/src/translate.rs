@@ -416,6 +416,77 @@ impl App {
         });
     }
 
+    /// 清除译文缓存前的确认（破坏性动作，standards/10 §3）。
+    pub(crate) fn confirm_clear_cache(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let app = cx.weak_entity();
+        let locale = self.locale;
+        window.open_alert_dialog(cx, move |alert, _, _| {
+            let app = app.clone();
+            alert
+                .title(tr(locale, Text::ClearCacheTitle))
+                .description(tr(locale, Text::ClearCacheDesc))
+                .footer(
+                    DialogFooter::new()
+                        .child(
+                            Button::new("clear-cache-cancel")
+                                .ghost()
+                                .label(tr(locale, Text::UnsavedCancel))
+                                .on_click(|_, window, cx| {
+                                    window.close_dialog(cx);
+                                }),
+                        )
+                        .child(
+                            Button::new("clear-cache-confirm")
+                                .danger()
+                                .label(tr(locale, Text::ClearCacheConfirm))
+                                .on_click(move |_, window, cx| {
+                                    window.close_dialog(cx);
+                                    app.update(cx, |this, cx| this.clear_translation_cache(cx))
+                                        .ok();
+                                }),
+                        ),
+                )
+        });
+    }
+
+    /// 删除用户数据目录里的全部译文缓存，并清空内存缓存（当前视图回到未翻译）。
+    fn clear_translation_cache(&mut self, cx: &mut Context<Self>) {
+        let locale = self.locale;
+        let result = match loommd_config::cache_dir() {
+            Some(dir) if dir.exists() => clear_cache_directory(&dir),
+            Some(_) => Ok(()),
+            None => match &self.document_path {
+                Some(document) => std::fs::remove_file(loommd_translate::legacy_cache_path(
+                    document,
+                ))
+                .or_else(|error| {
+                    if error.kind() == std::io::ErrorKind::NotFound {
+                        Ok(())
+                    } else {
+                        Err(error)
+                    }
+                }),
+                None => Ok(()),
+            },
+        };
+        match result {
+            Ok(()) => {
+                self.cache = TranslationCache::default();
+                self.cache.set_scope(self.cache_scope());
+                self.failures.clear();
+                self.message = Some(tr(locale, Text::ClearCacheDone).to_owned());
+                self.sync_visible_pane(cx);
+            }
+            Err(error) => {
+                self.message = Some(fill(
+                    tr(locale, Text::ClearCacheFailed),
+                    &[("error", &error.to_string())],
+                ));
+            }
+        }
+        cx.notify();
+    }
+
     /// 真正写译文（默认导出与「导出到」共用）。
     pub(crate) fn export_now(&mut self, target: PathBuf, cx: &mut Context<Self>) {
         let text = export_translation(&self.source, &self.units, &self.cache, self.locale);
@@ -438,6 +509,17 @@ impl App {
         });
         cx.notify();
     }
+}
+
+/// 删除缓存目录里的 `.json` 文件（保留目录本身）。
+fn clear_cache_directory(dir: &Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.extension().and_then(|extension| extension.to_str()) == Some("json") {
+            std::fs::remove_file(path)?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -9,7 +9,6 @@ use gpui_kit::component::{
     ActiveTheme as _, Sizable as _,
     button::{Button, ButtonVariants as _},
     h_flex,
-    input::Input,
     kbd::Kbd,
     slider::{Slider, SliderEvent},
     switch::Switch,
@@ -36,7 +35,7 @@ use crate::settings_widgets::{
 use crate::sidebar::{AddFolder, ToggleSidebar};
 
 /// 卡片内的行分隔线。
-fn divider(cx: &GpuiApp) -> impl IntoElement {
+pub(crate) fn divider(cx: &GpuiApp) -> impl IntoElement {
     div().h(px(1.)).w_full().bg(cx.theme().border)
 }
 
@@ -350,71 +349,6 @@ impl App {
                                     .child(opacity_label),
                             )
                             .child(Slider::new(&opacity_slider).w(px(280.)))
-                            .into_any_element(),
-                        cx,
-                    )),
-            )
-            .into_any_element()
-    }
-
-    pub(crate) fn translation_page(&self, locale: Locale, cx: &mut Context<Self>) -> AnyElement {
-        let disable_reasoning = self.mirror.disable_reasoning.get();
-        let api_key = self.api_key_input.clone();
-        let base_url = self.settings_base_url.clone();
-        let model = self.settings_model.clone();
-        v_flex()
-            .w_full()
-            .gap_2()
-            .child(group_title(tr(locale, Text::SettingsTranslation), cx))
-            .child(
-                card(cx)
-                    .child(setting_row(
-                        "base-url-row",
-                        tr(locale, Text::SettingsBaseUrl),
-                        tr(locale, Text::SettingsBaseUrlDesc),
-                        Input::new(&base_url)
-                            .focus_bordered(false)
-                            .w(px(360.))
-                            .text_size(crate::typography::text())
-                            .into_any_element(),
-                        cx,
-                    ))
-                    .child(divider(cx))
-                    .child(setting_row(
-                        "model-row",
-                        tr(locale, Text::SettingsModel),
-                        SharedString::from(""),
-                        Input::new(&model)
-                            .focus_bordered(false)
-                            .w(px(360.))
-                            .text_size(crate::typography::text())
-                            .into_any_element(),
-                        cx,
-                    ))
-                    .child(divider(cx))
-                    .child(setting_row(
-                        "api-key-row",
-                        tr(locale, Text::SettingsApiKey),
-                        tr(locale, Text::SettingsApiKeyDesc),
-                        Input::new(&api_key)
-                            .focus_bordered(false)
-                            .mask_toggle()
-                            .w(px(360.))
-                            .text_size(crate::typography::text())
-                            .into_any_element(),
-                        cx,
-                    ))
-                    .child(divider(cx))
-                    .child(setting_row(
-                        "reasoning-row",
-                        tr(locale, Text::SettingsDisableReasoning),
-                        tr(locale, Text::SettingsDisableReasoningDesc),
-                        Switch::new("settings-reasoning")
-                            .checked(disable_reasoning)
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, checked: &bool, _, cx| {
-                                this.set_disable_reasoning(*checked, cx);
-                            }))
                             .into_any_element(),
                         cx,
                     )),

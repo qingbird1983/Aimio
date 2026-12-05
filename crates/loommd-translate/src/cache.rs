@@ -175,6 +175,10 @@ impl TranslationCache {
 
     /// 写入文件（覆盖）。落盘走原子写：写一半崩溃不留半截缓存文件。
     pub fn save(&self, path: &Path) -> Result<(), CacheError> {
+        // 缓存目录可能还没建（首次翻译）；顺手创建，否则原子写会因父目录不存在失败。
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
         let file = CacheFile {
             version: FORMAT_VERSION,
             entries: self.entries.clone(),

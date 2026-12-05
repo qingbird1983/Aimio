@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use loommd_i18n::{Locale, Text, tr};
 
 use crate::cache::TranslationCache;
+use crate::key::content_key;
 use crate::unit::{TranslationUnit, UnitKind};
 
 /// 视图模式。
@@ -158,14 +159,39 @@ pub fn export_path(document: &Path) -> PathBuf {
     document.with_file_name(name)
 }
 
-/// 译文缓存路径：与文档同目录的 `doc.zh.cache.json`（原文永不被改写）。
-pub fn cache_path(document: &Path) -> PathBuf {
+/// 译文缓存路径：用户数据目录 `cache/<文档路径哈希>.json`（不再写进文档目录）。
+///
+/// 文件名取文档绝对路径的 SHA-256 前 16 位，避免同名文档互相覆盖。
+pub fn cache_path(cache_dir: &Path, document: &Path) -> PathBuf {
+    let key = content_key(&document.display().to_string());
+    cache_dir.join(format!("{}.json", &key[..16]))
+}
+
+/// 旧版缓存位置（文档同目录的 `doc.zh.cache.json`），只用于兼容读取。
+pub fn legacy_cache_path(document: &Path) -> PathBuf {
     let mut name = document
         .file_stem()
         .map(|stem| stem.to_os_string())
         .unwrap_or_default();
     name.push(".zh.cache.json");
     document.with_file_name(name)
+}
+
+/// 载入文档缓存：优先新位置；新位置没有时读一次旧位置（旧版本留下的文件）。
+/// 返回缓存与**新**缓存文件路径——保存总是写新位置。
+pub fn load_cache(cache_dir: &Path, document: &Path) -> (TranslationCache, PathBuf) {
+    let path = cache_path(cache_dir, document);
+    if let Ok(cache) = TranslationCache::load(&path)
+        && !cache.is_empty()
+    {
+        return (cache, path);
+    }
+    if let Ok(legacy) = TranslationCache::load(&legacy_cache_path(document))
+        && !legacy.is_empty()
+    {
+        return (legacy, path);
+    }
+    (TranslationCache::default(), path)
 }
 
 fn push_quote(out: &mut String, text: &str) {
@@ -195,11 +221,54 @@ mod tests {
     }
 
     #[test]
-    fn cache_path_sits_next_to_document() {
+    fn cache_path_lives_in_the_cache_directory() {
+        let path = cache_path(Path::new("cache"), Path::new("docs/readme.md"));
+        assert_eq!(path.parent(), Some(Path::new("cache")));
+        let name = path.file_name().and_then(|name| name.to_str()).unwrap();
+        assert_eq!(name.len(), 21);
+        assert!(name.ends_with(".json"));
+    }
+
+    #[test]
+    fn legacy_cache_path_sits_next_to_document() {
         assert_eq!(
-            cache_path(Path::new("docs/readme.md")),
+            legacy_cache_path(Path::new("docs/readme.md")),
             PathBuf::from("docs/readme.zh.cache.json")
         );
+    }
+
+    #[test]
+    fn load_cache_prefers_new_location_and_falls_back_to_legacy() {
+        let dir = std::env::temp_dir().join(format!(
+            "loommd-cache-move-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let document = dir.join("doc.md");
+        let cache_dir = dir.join("cache");
+
+        let mut legacy = TranslationCache::new();
+        legacy.insert("k", "旧译文");
+        legacy
+            .save(&legacy_cache_path(&document))
+            .expect("save legacy");
+
+        let (cache, path) = load_cache(&cache_dir, &document);
+        assert_eq!(cache.get("k"), Some("旧译文"));
+        assert_eq!(path, cache_path(&cache_dir, &document));
+
+        std::fs::create_dir_all(&cache_dir).expect("cache dir");
+        let mut new = TranslationCache::new();
+        new.insert("k", "新译文");
+        new.save(&path).expect("save new");
+
+        let (cache, _) = load_cache(&cache_dir, &document);
+        assert_eq!(cache.get("k"), Some("新译文"));
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

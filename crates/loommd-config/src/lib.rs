@@ -346,3 +346,8 @@ pub fn config_dir() -> Option<PathBuf> {
 pub fn default_path() -> Option<PathBuf> {
     config_dir().map(|dir| dir.join(FILE_NAME))
 }
+
+/// 译文缓存目录（配置目录下的 `cache/`）；配置目录不可用时返回 `None`。
+pub fn cache_dir() -> Option<PathBuf> {
+    config_dir().map(|dir| dir.join("cache"))
+}

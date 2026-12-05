@@ -8,7 +8,7 @@
 ## 1. 任务看板（本表是**唯一进度看板**）
 
 > 一行一个任务；**状态列只写结论与去向**（开没开工 / 哪天完的 / 遗留去哪），证据不进表。
-> 状态变更同步 CHANGELOG（里程碑条目）与 `.agents/CONTEXT.md`。**最近更新：2026-12-05（Q-033 缓存淘汰与导出确认）。**
+> 状态变更同步 CHANGELOG（里程碑条目）与 `.agents/CONTEXT.md`。**最近更新：2026-12-05（Q-034 缓存目录与清除；Q-035~Q-037 已建单）。**
 
 | 编号 | 一句话目标 | 交付形态 | 自验方式 | 状态 |
 |---|---|---|---|---|
@@ -43,6 +43,10 @@
 | Q-031 | 文件对话框：打开 / 另存为 / 导出到 | `file_dialog.rs`（`Ctrl+O`、`Ctrl+Shift+S`、三个对话框方法、`with_md_extension` 纯函数）+ `more_menu.rs` 三行 + i18n 4 条 + 设置页快捷键两行；设计见 [phase-3-file-dialogs.md](../plans/phase-3-file-dialogs.md) | `Ctrl+O` 打开文件并切文档；另存为写新路径且标题 / 缓存 / recent 跟着走；导出到指定路径；无文档时另存为 / 导出禁用 | ✅ 2026-12-05（代码与门禁收口；自动验收：打开文件真机通过、默认导出顺带通过；另存为 / 导出到的系统对话框最终落盘未能在自动化环境完成 → 待所有者手验） |
 | Q-032 | 大纲导航：标题树、右栏浮层面板与滚动定位 | `loommd-md/src/outline.rs`（递归标题树 + 4 条单测）+ `loommd-translate` `render_view_anchored`（标题源范围 → 渲染范围 + 2 条单测）+ `outline.rs`（面板与跳转）/ 顶栏大纲按钮 + i18n 3 条；设计见 [phase-3-outline-navigation.md](../plans/phase-3-outline-navigation.md) | 长文档点大纲 → 标题列表缩进正确；点标题右栏滚到该节；译文视图同样可跳；源码布局禁用；无标题显示空态 | ✅ 2026-12-05（真机：面板列出 6 个标题且缩进正确；点「3. Backlog」右栏滚到该节（译文视图锚点）；源码布局按钮灰；无标题空态；单测 6 条） |
 | Q-033 | 缓存淘汰（按 scope 限额）与默认导出覆盖确认 | `cache.rs` `prune`（3 条单测）+ `translate.rs` 的 `save_cache` 调用 + `export` 拆 `export_now` / 覆盖确认对话框 + `App.last_export` + i18n 2 条；设计见 [phase-3-cache-and-export-safety.md](../plans/phase-3-cache-and-export-safety.md) | 每 scope 超 1000 条时裁剪旧键、在用键全保留；同文档二次导出不弹、外部改过文件后导出弹确认；取消后文件不变 | ✅ 2026-12-05（真机：首次导出直接写；二次导出不弹且 mtime 更新；外部改文件后导出弹「覆盖导出文件？」、取消保留改动、确认后覆盖；缓存条目保留；单测 3 条） |
+| Q-034 | 译文缓存迁到用户数据目录 + 设置页清除缓存 | `loommd-config` `cache_dir()`；`loommd-translate` `cache_path(cache_dir, doc)` / `legacy_cache_path` / `load_cache`（4 条单测）；`save_cache` 前 `create_dir_all`；`translate.rs` 清除确认 + `settings_pages.rs` 一行 + i18n 9 条；设计见 [phase-4-cache-windowed-models.md](../plans/phase-4-cache-windowed-models.md) | 缓存写入 `%APPDATA%\LoomMD\cache\<hash>.json`、文档目录无 `.zh.cache.json`；旧位置缓存读取兼容；清除后目录为空且当前视图回原文；重启后同文档命中 | ✅ 2026-12-05（真机：翻译后缓存落在用户目录、文档目录干净；设置页「清除缓存…」确认后目录清空、正文回原文；单测 4 条） |
+| Q-035 | 内置常用模型商 + 拉取可用模型 + 测试连接 | `loommd-config` `ProviderKind` 预设；`TranslationProvider::list_models`；设置页模型商下拉、「拉取模型」「测试连接」 | 切模型商自动填 base_url / 默认模型；拉取模型成功填下拉、失败给原因；测试连接成功显示延迟、失败显示原因 | 未开始 |
+| Q-036 | 窗口化翻译：按视口优先、窗口下暂停 | 探针（`list_state.item_count` vs `units.len`、`set_scroll_handler`）→ 可视优先队列 + 滚动停止 150ms 调度 | 滚到哪译到哪、滚动中不逐位置发请求、窗口以下不发请求 | 未开始（探针先行） |
+| Q-037 | 译文流式回填 | 方案 A 流式预览卡片 / 方案 B 逐块渲染；先定呈现方式 | 当前段文字随生成增长，完成后合入整篇 | 未开始（方案待定） |
 
 状态取值：未开始 / 进行中 / ✅ 完成（日期）/ ⏳ 顺延（触发条件）/ 🚫 不做（理由，仅所有者明确否决时使用）。
 本表**只记结论与去向**：一行一个任务，状态列写「开没开工、哪天完的、遗留去哪」；证据（命令输出、字节数、截图、逐项实测）不写进表——过程证据在 git 历史、CHANGELOG、pitfalls 与 CONTEXT，用户可见影响在 CHANGELOG。
@@ -105,6 +109,7 @@
 
 | 日期 | 决策 | 理由 | 难逆转? |
 |---|---|---|---|
+| 2026-12-05 | 译文缓存从文档同目录迁到用户数据目录 `%APPDATA%\LoomMD\cache\<文档路径哈希>.json`；清除缓存放设置页 | 缓存是派生数据，不该污染用户的文档目录（文档目录进版本库会被一并提交）；按文档路径哈希命名避免同名文档冲突。旧位置只读兼容一次，之后只写新位置 | 是 |
 | 2026-12-05 | Q-032 大纲跳转用 `TextViewState::reveal_range`，不自算像素；对照 / 仅译文用 `render_view_anchored` 把原文范围映射到渲染文本 | `reveal_range` 是组件自带的 Markdown 定位能力（异步、最新请求生效、文本变化自动丢弃），自算像素会随排版/缩放漂移；译文视图的文本是拼接结果，必须按标题锚点换算 | 否 |
 | 2026-12-05 | Q-032 大纲只作用于右栏（预览 / 译文），源码布局按钮禁用 | `Editor` 的滚动定位与 `TextView` 不是同一套 API，编辑器跳转属独立工作量；大纲的阅读场景在右栏 | 否 |
 | 2026-12-05 | Q-031 保存 / 导出到的覆盖确认**交给系统 `IFileSaveDialog`**，应用不再弹第二个确认框 | gpui-pre 的 Windows 实现未显式 `SetOptions`，默认带 `FOS_OVERWRITEPROMPT`；实测保存同名文件时系统弹「确认另存为 / 要替换吗」。自绘确认会变成两次确认（standards/10 §3 只要求"有确认"，不要求两处） | 否 |

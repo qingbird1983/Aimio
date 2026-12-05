@@ -2,77 +2,70 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-05（会话主题：**Q-033 缓存淘汰与导出确认**；看板 Q-001~Q-033 全绿）
+- 更新：2026-12-05（会话主题：**Q-034 缓存目录与清除**；Q-035~Q-037 已建单）
 
 ## 当前状态（对照 roadmap 看板）
 
-- **Q-033 ✅ 真机验证通过**：缓存按 scope 限额（1000/scope，在用键全保留）；
-  默认导出覆盖确认（首次直接写、二次不弹、外部改文件后弹确认、取消保留改动）。
-- **Q-032 ✅ 真机验证通过**：大纲导航（标题树 + 译文锚点 + `reveal_range`）。
-- **Q-031 ✅ 代码与门禁收口，验收部分待手验**：打开文件真机通过；另存为 / 导出到的最终落盘
-  在自动化环境未能完成（系统对话框），待所有者手验。
-- **Q-030 ✅ 助手代验**；**Q-027 品牌图标待所有者目测**（窗口图标 / 打包 / README 在 backlog）。
-- Q-023 审查遗留四条：流式增量 → Q-030 收；缓存淘汰、导出确认 → Q-033 收；
-  **DPAPI 仍在 backlog**（建议单独一轮：新增平台依赖 + 明文迁移，先定口径）。
+- **Q-034 ✅ 真机验证通过**：缓存写入 `%APPDATA%\LoomMD\cache\<hash>.json`，文档目录不再产生
+  `*.zh.cache.json`；设置页「清除缓存…」确认后清空目录、当前视图回原文；旧位置缓存只读兼容。
+- **Q-033 ✅**：缓存按 scope 限额 + 默认导出覆盖确认。
+- **Q-032 ✅**：大纲导航；**Q-031 ✅ 代码收口，另存为 / 导出到待手验**；
+  **Q-030 ✅ 代验**；**Q-027 品牌图标待目测**。
+- **Q-035 未开始**：内置模型商 / 拉取模型 / 测试连接（设计见 phase-4 方案）。
+- **Q-036 未开始**：窗口化翻译（探针先行）。
+- **Q-037 未开始**：流式回填（方案 A 预览卡片 / B 逐块渲染待定）。
 - git：main，无远端。**提交无需再问**；推送 / 建分支 / 开 PR / 发布 / 改仓库设置仍须所有者明确要求。
 
-## 本轮完成了什么（Q-033）
+## 本轮完成了什么（Q-034）
 
-- **缓存限额**：`TranslationCache::prune(keep_keys, max_per_scope)` 按 scope 分组，
-  当前文档在用键全保留，其余按 BTreeMap 顺序补到每 scope 1000 条（`MAX_CACHE_ENTRIES_PER_SCOPE`）；
-  `App::save_cache` 在写盘前调用。不同 scope 互不挤占，换回旧模型仍能在自己的限额内命中。
-- **导出确认**：`export` 拆出 `export_now`；默认导出前若目标存在且不是
-  `App.last_export` 记录的「路径 + mtime」同一文件，弹「覆盖导出文件？」（取消 / 覆盖）。
-  「导出到…」仍由系统保存对话框确认，不重复弹。
-- **i18n**：`ExportOverwriteTitle` / `ExportOverwriteDescription` / `ExportConfirm`。
-- **文档**：方案 `phase-3-cache-and-export-safety.md`；roadmap Q-033 + backlog 三行结单；
-  CHANGELOG 一节；本卡重写。
+- **缓存位置**：`loommd-config::cache_dir()` = 配置目录下 `cache/`；
+  `loommd-translate::cache_path(cache_dir, doc)` 用文档路径 SHA-256 前 16 位命名。
+  `load_cache` 先读新位置，空则读旧位置（文档同目录），返回的始终是新路径——之后只写新位置。
+- **目录创建**：`TranslationCache::save` 写盘前 `create_dir_all(parent)`（首次翻译时缓存目录可能不存在）。
+- **清除缓存**：设置页 › 翻译 ›「清除缓存…」→ 确认对话框（`clear_translation_cache`）→
+  删除缓存目录下全部 `*.json`，内存缓存重置并按当前模型重建 scope，`sync_visible_pane` 回原文。
+  无配置目录时回退删除当前文档的旧缓存文件。
+- **文案**：9 条（清除缓存行 / 确认 / 完成 / 失败等）。
+- **规划**：`phase-4-cache-windowed-models.md` 覆盖 Q-035（模型商）、Q-036（窗口化）、Q-037（流式回填）。
 
 ## 验收证据（分级，不混用）
 
-- **passed（真机，Q-033 导出）**：同一文档连续导出两次——第二次 mtime 更新且无弹窗（预期覆盖）；
-  外部 `Add-Content` 改导出文件后点导出——弹出「覆盖导出文件？」，取消后外部内容仍在，
-  再导出点「覆盖」后外部内容消失、顶栏「已导出 …」。
-- **passed（单测，Q-033 缓存）**：`prune` 3 条——按 scope 分别限额、在用键超限保留、跨 scope 不挤占。
-- **passed（真机，缓存不误删）**：翻译 3 段后缓存文件仍保留条目，正常命中。
-- **passed（门禁）**：fmt、clippy `--all-targets -D warnings`、`cargo test --workspace --locked`
-  （146 个测试：Q-033 +3）、check-size、check-secrets。
-- **not run**：1000+ 条真实缓存的裁剪（构造用例由单测覆盖）；缓存裁剪后旧文档重译的耗时（未测）。
+- **passed（真机，Q-034）**：mock 翻译 3 段后 `%APPDATA%\LoomMD\cache\26c9636b8c51c60f.json`
+  出现（507B），`tmp` 下无 `*.zh.cache.json`；设置页清除确认后缓存目录 json 数为 0，
+  顶栏「已清除译文缓存」、正文回原文。
+- **passed（单测，Q-034）**：`cache_path` 在缓存目录、`legacy_cache_path` 旧位置、
+  `load_cache` 旧→新优先级、`prune` 3 条。
+- **passed（门禁）**：fmt、clippy `--all-targets -D warnings`、`cargo test --workspace --locked`、
+  check-size、check-secrets。
+- **not run**：无配置目录时的回退删除（自动化环境有 APPDATA）；旧缓存文件自动迁移后的首次保存
+  （读取兼容有单测，保存写新位置逻辑同一路径）。
 
-## 上一轮（Q-031 / Q-032）
+## 上一轮（Q-031~Q-033）
 
-- **Q-032 大纲**：`loommd-md::outline` 递归标题树；`render_view_anchored` 映射译文范围；
-  顶栏 Popover 面板、按 depth 缩进、源码布局禁用、空态。详见 `phase-3-outline-navigation.md`。
-- **Q-031 文件对话框**：`Ctrl+O` / `Ctrl+Shift+S` / 导出到；平台原生对话框；另存为切路径与缓存。
-  详见 `phase-3-file-dialogs.md`（另存为 / 导出到待手验）。
+- Q-031 文件对话框（打开 / 另存为 / 导出到，待手验）；Q-032 大纲导航；Q-033 缓存限额与导出确认。
 
 ## 下一步（按优先级，注明阻塞项）
 
-1. **所有者手验 Q-031 的另存为 / 导出到**：确认新文件内容、标题切新路径、原文件不动。
-2. **所有者目测 Q-027 品牌图标**；认可后再接窗口图标 / 打包 / README。
-3. **DPAPI**（Q-023 最后一条）：所有者 2026-12-05 看过「回退明文 / 严格模式」两种口径后
-   **选择暂不做**，留到对外发布前再议（backlog 已注明）。
-4. 可选：大纲当前章节高亮 / 折叠子树、列表视图、`+` 新建 / 拖拽、独立进度条、
-   代码块语言高亮、README 旧交互对齐（已记 backlog）。
+1. **Q-035 模型商**：`ProviderKind` 预设 + 设置页下拉 + `GET /models` 拉取 + 测试连接。
+2. **Q-036 窗口化翻译**：先探针——`list_state.item_count()` 与 `units.len()` 是否一致、
+   `set_scroll_handler` 能否拿到滚动位置；通过后做可视优先队列。
+3. **Q-037 流式回填**：先定呈现方式（预览卡片 vs 逐块渲染）。
+4. **所有者手验**：Q-031 另存为 / 导出到；Q-027 品牌图标目测。
 
 ## 坑与注意
 
-- **缓存限额只约束历史残留**：`prune` 的 `keep_keys` 必须传当前文档 units 的 key；
-  `save_cache` 的三个调用路径（翻译结束 / 切文档 / 关窗）都依赖它。切文档时调用点在替换
-  `units` 之前，传的是上一篇的 key——这是有意的（保存的是上一篇缓存）。
-- **导出确认靠 mtime 判定**：外部改动会改 mtime → 弹确认；同一文件连续导出记录的是
-  上次写后的 mtime → 不弹。App 重启后 `last_export` 为空 → 首次覆盖会弹（正确）。
-- **`export_now` 是唯一写导出文件的入口**：默认导出与「导出到」都走它，`last_export` 才不会漏记。
-- **系统文件对话框不要靠 UIA / SendKeys 做验收**：模态栈元素 `IsEnabled=False`，焦点会落到文件列表；
-  最终确认只能由人点。
-- **大纲跳转**：`reveal_range` 的范围是**当前 TextView 文本**的字节偏移；译文视图必须用
-  `render_view_anchored` 的锚点换算。
-- **`Heading` 文本从文本叶子拼**（Text / InlineCode / InlineMath），不要切片后去标记。
-- **`switch_to` 写空缓存**：切换文档先 `save_cache()`，上一篇未翻译时会留下空 `*.zh.cache.json`。
-- **流式计数不能从 `on_chunk` 直接碰 UI**：只写 `Arc<AtomicUsize>`，UI 用 200ms 轮询读。
-- **流式增量不要写进右栏**：`TextView` 每次 `set_text` 全量重排（P-018）。
-- **表格译文不能套引用块**：`> |` 会把表头与分隔行拆成引用文本。
-- **`start_translation` 是 `Option<Vec<String>>`**：`None` 走 `plan().missing`；`Some` 按 key 过滤。
-- **顶栏 `WindowControlArea::Drag` 会吃掉子元素点击**：可点元素必须放在 Drag 区之外。
-- **临时真机探针**：mock provider（`--mock-translator`）不花 token；截图 `CopyFromScreen`；
-  用完删 `tmp/q0*` 与 `*.zh.cache.json` 测试产物。
+- **缓存路径依赖文档绝对路径**：`cache_path` 的哈希输入是 `document.display()`；文档以相对路径
+  传入会与绝对路径产生两份缓存。调用方（open/switch_to/save_as）都传绝对路径。
+- **`load_cache` 返回的路径永远是新的**：旧缓存命中后第一次保存才写新位置；不要用旧路径回写。
+- **首次写缓存目录不存在**：`TranslationCache::save` 自己 `create_dir_all`；调用方不要假设目录存在。
+- **清除缓存是破坏性动作**：必须走确认对话框；清空后当前 `cache` 要重建 scope，否则后续翻译
+  写进旧 scope 的键。
+- **窗口化翻译的块索引**：TextView 的 `ListState` 是它的块粒度，和 `split_units` 不一定一一对应；
+  Q-036 先用真实文档比对 `item_count` 与 `units.len()`，不要直接按索引映射。
+- **流式回填不能每 token 刷新整篇**：`TextView::set_text` 全量重排（P-018）；方案 A 用独立预览卡片，
+  方案 B 才做逐块。
+- **系统文件对话框不要靠 UIA / SendKeys 做验收**：模态栈元素 `IsEnabled=False`。
+- **大纲跳转**：`reveal_range` 的范围是当前 TextView 文本的字节偏移；译文视图要用锚点换算。
+- **导出确认靠 mtime**：同一文件连续导出不弹；外部改过（mtime 变）才弹。
+- **流式计数**：`Arc<AtomicUsize>` + 200ms 轮询，不在 `on_chunk` 里碰 UI。
+- **临时真机探针**：`--mock-translator` 不花 token；截图 `CopyFromScreen`；用完删 `tmp/q0*`。
