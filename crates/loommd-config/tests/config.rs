@@ -5,7 +5,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use loommd_config::{
     BodyWidth, Config, ConfigError, FORMAT_VERSION, Language, ProviderConfig, RAIL_OPACITY_DEFAULT,
-    RAIL_OPACITY_MAX, RAIL_OPACITY_MIN, RECENT_LIMIT, RecentDocument, Startup, Theme, default_path,
+    RAIL_OPACITY_MAX, RAIL_OPACITY_MIN, RECENT_LIMIT, RecentDocument, SIDEBAR_WIDTH_DEFAULT,
+    SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN, Startup, Theme, default_path,
 };
 
 fn temp_path(name: &str) -> PathBuf {
@@ -283,4 +284,49 @@ fn body_width_round_trips_through_json() {
 
     let back: Config = serde_json::from_str(&json).unwrap();
     assert_eq!(back, config);
+}
+
+#[test]
+fn sidebar_width_defaults_to_280_and_survives_a_round_trip() {
+    // 缺字段（Q-022 之前写下的配置）按 280 补齐，不报错。
+    let json = r#"{"version":1,"theme":"light"}"#;
+    let config: Config = serde_json::from_str(json).unwrap();
+    assert_eq!(config.sidebar_width, SIDEBAR_WIDTH_DEFAULT);
+
+    let config = Config {
+        sidebar_width: 360,
+        ..Config::default()
+    };
+    let json = serde_json::to_string(&config).unwrap();
+    assert!(json.contains(r#""sidebar_width":360"#), "{json}");
+
+    let back: Config = serde_json::from_str(&json).unwrap();
+    assert_eq!(back, config);
+}
+
+#[test]
+fn sidebar_width_read_from_disk_is_clamped_into_range() {
+    // 手改配置写歪了：读进来按 240..=800 收一次，界面不会因为越界值破相。
+    for (written, expected) in [
+        (10, SIDEBAR_WIDTH_MIN),
+        (SIDEBAR_WIDTH_MIN, SIDEBAR_WIDTH_MIN),
+        (520, 520),
+        (SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MAX),
+        (4000, SIDEBAR_WIDTH_MAX),
+    ] {
+        let path = temp_path(&format!("clamp-{written}"));
+        std::fs::write(
+            &path,
+            format!(r#"{{"version":1,"sidebar_width":{written}}}"#),
+        )
+        .unwrap();
+
+        assert_eq!(
+            Config::load(&path).unwrap().sidebar_width,
+            expected,
+            "{written}"
+        );
+
+        std::fs::remove_file(&path).unwrap();
+    }
 }

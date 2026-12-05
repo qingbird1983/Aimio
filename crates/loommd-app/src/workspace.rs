@@ -10,7 +10,10 @@
 //!
 //! 读取失败（权限、路径消失）一律跳过该条目，不 panic——工作区少一个目录不该让窗口起不来。
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+
+use loommd_config::{Config, RecentDocument};
 
 /// 不进入的目录：构建产物与依赖目录，对文档阅读没有意义且体量巨大。
 const IGNORED_DIRS: &[&str] = &["node_modules", "target"];
@@ -79,6 +82,54 @@ pub fn absolute(path: &Path) -> PathBuf {
     // Windows 的 `canonicalize` 会加 `\\?\` 扩展前缀，去掉它保持路径可读。
     let text = resolved.to_string_lossy();
     PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(&text))
+}
+
+/// 把配置里的路径全部规范化成绝对路径：工作区与最近文档各来一遍。
+///
+/// 相对路径的语义依赖启动目录，同一个目录会以不同写法在侧栏出现两次；
+/// 规范化既统一写法也去重（同一目录的不同写法解析到同一个键）。
+/// 列表有变化时返回 `true`，调用方据此把配置写回盘。
+pub fn normalize_config_paths(config: &mut Config) -> bool {
+    let mut changed = false;
+    let mut keys = HashSet::new();
+    let normalized: Vec<String> = config
+        .workspaces
+        .iter()
+        .filter_map(|entry| {
+            let path = absolute(&native(Path::new(entry)));
+            // `canonicalize` 既是存在性校验，也是去重键。
+            let Ok(key) = std::fs::canonicalize(&path) else {
+                return None;
+            };
+            if !keys.insert(key) {
+                return None;
+            }
+            Some(path.display().to_string())
+        })
+        .collect();
+    if normalized != config.workspaces {
+        config.workspaces = normalized;
+        changed = true;
+    }
+
+    // `recent` 同理：规范化后按路径去重（列表最新在前，保留先出现的那条）。
+    let mut seen = HashSet::new();
+    let normalized_recent: Vec<RecentDocument> = config
+        .recent
+        .iter()
+        .map(|item| RecentDocument {
+            path: absolute(&native(Path::new(&item.path)))
+                .display()
+                .to_string(),
+            opened_at: item.opened_at,
+        })
+        .filter(|item| seen.insert(item.path.clone()))
+        .collect();
+    if normalized_recent != config.recent {
+        config.recent = normalized_recent;
+        changed = true;
+    }
+    changed
 }
 
 /// 扫描 `root` 的直接子项（目录递归展开）；`root` 不可读时返回空列表。

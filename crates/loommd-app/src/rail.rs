@@ -2,16 +2,20 @@
 //!
 //! 主页侧栏与设置页导航共用这一份实现——「隐藏」只有一种表达（宽度收到 0，元素仍在），
 //! 两页因此不会各长一套动效（Q-017 决策）。收放走哪条路径见 [`RailMotion`]（Q-020）。
+//! 主页侧栏的宽度可拖拽调整（Q-022），设置页左栏仍固定 [`SIDEBAR_WIDTH`]。
 
-use gpui_kit::component::{ActiveTheme as _, ThemeMode};
+use gpui_kit::AppContext as _;
+use gpui_kit::component::{ActiveTheme as _, ThemeMode, resizable::resize_handle};
 use gpui_kit::gpui::{
-    AnimationExt as _, AnyElement, App as GpuiApp, Hsla, IntoElement, ParentElement as _,
-    SharedString, SpringAnimation, SpringConfig, Styled as _, Window, div, px, rgb,
+    AnimationExt as _, AnyElement, App as GpuiApp, Axis, Context, Hsla, InteractiveElement as _,
+    IntoElement, MouseButton, MouseDownEvent, ParentElement as _, Render, SharedString,
+    SpringAnimation, SpringConfig, Styled as _, Window, div, px, rgb,
 };
+use loommd_config::{BODY_WIDTH_MIN, SIDEBAR_WIDTH_MAX};
 
 use crate::app::{App, Layout, TranslationMode};
 
-/// 侧栏宽度（Quiet 基准：默认 280）。
+/// 侧栏默认宽度（Quiet 基准：280）。设置页左栏恒用这个值，页面上不提供拖拽。
 pub(crate) const SIDEBAR_WIDTH: f32 = 280.;
 /// 窗口窄于这个宽度时自动隐藏侧栏（Quiet：文档区保底 480 + 侧栏 280）。
 pub(crate) const SIDEBAR_HIDE_BELOW: f32 = 760.;
@@ -27,6 +31,9 @@ pub(crate) const RAIL_HEADER_PAD: f32 = 12.;
 
 /// 侧栏宽度弹簧：临界阻尼（不过冲），固有频率按原 260ms 过渡折算。
 const RAIL_SPRING: SpringConfig = SpringConfig::new(576., 48., 1.);
+
+/// 拖完侧栏后静置多久落盘：手停下来的那一瞬就是「松手」，不必等 `mouse_up`。
+const RAIL_SAVE_IDLE: std::time::Duration = std::time::Duration::from_millis(350);
 
 /// 侧栏底色基准：Quiet 的 `#EFF0F1`。
 ///
@@ -65,8 +72,13 @@ pub(crate) enum RailMotion {
 /// （实测 release 52ms/帧、debug 425ms/帧）——这不是渲染问题，是布局 API 的复杂度问题。
 /// 所以只有 [`RailMotion::Synced`]（让位不影响正文宽度）才让它跟弹簧，
 /// 其余情形一次让位（[`RailMotion::Yielding`]，由 [`rail_panel`] 补上底色避免空档）。
-pub(crate) fn rail_spacer(id: &'static str, open: bool, motion: RailMotion) -> AnyElement {
-    let target = px(if open { SIDEBAR_WIDTH } else { 0. });
+pub(crate) fn rail_spacer(
+    id: &'static str,
+    open: bool,
+    motion: RailMotion,
+    width: f32,
+) -> AnyElement {
+    let target = px(if open { width } else { 0. });
     match motion {
         RailMotion::Synced => div()
             .flex_none()
@@ -81,7 +93,7 @@ pub(crate) fn rail_spacer(id: &'static str, open: bool, motion: RailMotion) -> A
     }
 }
 
-/// 左栏本体：绝对定位贴在窗口左侧，宽度弹簧收放（0 ↔ 280）+ 半透明底色 + 右边框，
+/// 左栏本体：绝对定位贴在窗口左侧，宽度弹簧收放（0 ↔ `width`）+ 半透明底色 + 右边框，
 /// **主页侧栏与设置页导航共用**。
 ///
 /// 它是浮层而不是布局参与者，所以宽度动画不会带动正文重排。
@@ -92,11 +104,12 @@ pub(crate) fn rail_panel(
     id: &'static str,
     open: bool,
     motion: RailMotion,
+    width: f32,
     bg: Hsla,
     border: Hsla,
     inner: AnyElement,
 ) -> AnyElement {
-    let target = px(if open { SIDEBAR_WIDTH } else { 0. });
+    let target = px(if open { width } else { 0. });
     match motion {
         RailMotion::Synced => div()
             .absolute()
@@ -134,8 +147,8 @@ pub(crate) fn rail_panel(
                         SpringAnimation::new(RAIL_SPRING).to(target),
                         |layer, width| layer.w(width),
                     )
-                    // 行内容固定 280 宽：裁剪层变窄时内容被裁掉右侧，观感是「从左边滑出」。
-                    .child(div().h_full().w(px(SIDEBAR_WIDTH)).child(inner)),
+                    // 行内容固定为当前栏宽：裁剪层变窄时内容被裁掉右侧，观感是「从左边滑出」。
+                    .child(div().h_full().w(px(width)).child(inner)),
             )
             .into_any_element(),
     }
@@ -146,7 +159,123 @@ fn id_row_layer(id: &'static str) -> SharedString {
     SharedString::from(format!("{id}-rows"))
 }
 
+/// 侧栏拖拽的载荷类型。
+///
+/// 只用它给拖拽「贴类型标签」：gpui 靠载荷类型区分不同拖拽，落点（`on_drag_move`）据此认领。
+/// 载荷本身不携带数据——按下位置与起始栏宽记在 `App::rail_drag`（见 [`App::drag_rail_to`]）：
+/// `on_drag` 构造器拿到的指针偏移只喂给拖拽预览，落点读到的是渲染时那份原始载荷，改不了。
+#[derive(Clone, Copy)]
+pub(crate) struct RailDrag;
+
+impl Render for RailDrag {
+    /// 空实现：拖拽期间 gpui 会把它当「跟着指针的预览」渲染一次，这里什么都不画。
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+    }
+}
+
+/// 侧栏右边缘的拖拽把手：与分栏分隔条同一个把手（`resizable::resize_handle`）。
+///
+/// 外观不必自己画——设计系统的渲染器就是「一条发丝线 + 悬停时冒出的小胶囊」，
+/// 胶囊随 Idle → 悬停 → 按住 → 拖拽逐档变长变实，过渡也由它做（Q-022）。
+/// 命中带、光标与这套状态机都在把手内部；这里只负责把它摆到边界上。
+///
+/// 摆在侧栏**外侧**：把手横跨边界（默认跨骑，不 `inside`），一半压在侧栏里、
+/// 一半探到正文那边。压在侧栏里的那半会被滚动条吃掉（滚动条 deferred 绘制、
+/// 悬停即浮现），探出去的那半才是真能按下的地方——所以整只把手跟着栏宽走，
+/// 而不是塞进侧栏内部。
+///
+/// 上面再盖一层**不遮挡**的透明探测层：把手带自己遮挡（`occlude`），祖先的
+/// 按下监听在按下点判定 `is_hovered` 为假，收不到按下；而这层在把手之上且不
+/// 遮挡别人，自己收得到，把手也不受影响——于是按下位置（见 [`App::begin_rail_drag`]）
+/// 就是真正的按下位置，不差一个拖拽阈值。
+pub(crate) fn rail_edge(width: f32, cx: &mut Context<App>) -> AnyElement {
+    // 把手带自己按「左沿 -4、宽 9」跨骑在容器上，所以容器左沿放到边框右一像素，
+    // 带子就正好横跨边界：线压在侧栏右边框上，内外各探出 4px。
+    div()
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .left(px(width - 1.))
+        .w(px(9.))
+        .child(
+            resize_handle::<RailDrag, RailDrag>("rail-edge", Axis::Horizontal)
+                .on_drag(RailDrag, |_, _, _, cx| cx.new(|_| RailDrag)),
+        )
+        // 探测层在把手之后：不遮挡（把手照样 hover、照样启动拖拽），自己却拿得到按下。
+        .child(div().absolute().inset_0().on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                this.begin_rail_drag(f32::from(event.position.x), cx);
+            }),
+        ))
+        .into_any_element()
+}
+
+/// 把「拖了多少」换算成侧栏宽度：起点宽度 + 位移，再按两条上限与一条下限收一次。
+///
+/// - 静态范围 240..=800（`loommd-config`）：窄于 240 文件名只剩省略号，宽于 800 挤正文；
+/// - 正文保底 540：侧栏是浮层，宽度直接决定正文起点，不设这条保底就能把正文挤到零宽。
+pub(crate) fn rail_width_for(start: f32, delta: f32, viewport: f32) -> u32 {
+    let room = viewport - BODY_WIDTH_MIN as f32;
+    let requested = (start + delta)
+        .min(SIDEBAR_WIDTH_MAX as f32)
+        .min(room)
+        .max(loommd_config::SIDEBAR_WIDTH_MIN as f32);
+    requested.round() as u32
+}
+
 impl App {
+    /// 侧栏当前宽度（像素）：配置值按静态范围收一次，界面不会因为手改配置而破相。
+    pub(crate) fn rail_width(&self) -> f32 {
+        loommd_config::clamp_sidebar_width(self.config.sidebar_width) as f32
+    }
+
+    /// 拖到横坐标 `x`：宽度 = 起点宽度 + 位移，再按「正文保底」与静态范围收一次。
+    ///
+    /// 起点记在 `self.rail_drag`（[`rail_edge`] 的探测层在按下时报给
+    /// [`App::begin_rail_drag`]）；万一探测层没接住，这里也会兜底记一次，
+    /// 误差只差一个拖拽阈值（几像素）。
+    ///
+    /// 上限除了 800 还有「窗口宽 − 正文保底」：侧栏是浮层，宽度直接决定正文起点，
+    /// 不设这条保底就能把正文挤到零宽。拖动期间不写盘（每帧写文件没有意义）：
+    /// 静置 350ms 才落盘——松手那一下不一定能收到（可能落在窗口外，或被拖拽机制吃掉），
+    /// 所以不靠 `mouse_up`，靠「最后一次移动之后停下来了」。
+    pub(crate) fn drag_rail_to(&mut self, x: f32, window: &Window, cx: &mut Context<Self>) {
+        let (origin, start) = match self.rail_drag {
+            Some(anchor) => anchor,
+            None => {
+                let width = self.rail_width();
+                self.rail_drag = Some((x, width));
+                (x, width)
+            }
+        };
+        let width = rail_width_for(start, x - origin, window.viewport_size().width.into());
+        if width != self.config.sidebar_width {
+            self.config.sidebar_width = width;
+            cx.notify();
+        }
+        // 换掉待落盘的任务即取消上一个（drop 取消），停手 350ms 后才真正写文件。
+        self.rail_save_task = None;
+        self.rail_save_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(RAIL_SAVE_IDLE).await;
+            this.update(cx, |this, cx| this.finish_rail_drag(cx)).ok();
+        }));
+    }
+
+    /// 按下把手：记下「按下位置 + 此刻的栏宽」。之后的每次移动都按这个锚点换算宽度。
+    pub(crate) fn begin_rail_drag(&mut self, x: f32, cx: &mut Context<Self>) {
+        self.rail_drag = Some((x, self.rail_width()));
+        cx.notify();
+    }
+
+    /// 松手：结束拖拽并把宽度写回配置。
+    pub(crate) fn finish_rail_drag(&mut self, cx: &mut Context<Self>) {
+        if self.rail_drag.take().is_some() {
+            self.save_config(cx);
+        }
+    }
+
     /// 左栏收放走哪条路径（Q-020）：只有「让位不改变正文宽度」时才让占位跟弹簧。
     ///
     /// 判据三条同时成立：单栏视图（预览 / 仅译文 / 仅原文）、档位有上限、
@@ -159,10 +288,40 @@ impl App {
             single_column,
             crate::body_width::column_max(self.config.body_width),
         ) {
-            (true, Some(cap)) if window.viewport_size().width > px(SIDEBAR_WIDTH + cap) => {
+            (true, Some(cap)) if window.viewport_size().width > px(self.rail_width() + cap) => {
                 RailMotion::Synced
             }
             _ => RailMotion::Yielding,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rail_width_for;
+
+    #[test]
+    fn drag_follows_the_pointer_within_range() {
+        // 正常拖动：起点宽度 + 位移，按像素取整。
+        assert_eq!(rail_width_for(280., 100.3, 1416.), 380);
+        assert_eq!(rail_width_for(280., -40., 1416.), 240);
+    }
+
+    #[test]
+    fn drag_stops_at_the_static_range() {
+        // 往右拖到底：800 是静态上限（Quiet 基准）。
+        assert_eq!(rail_width_for(280., 5000., 2400.), 800);
+        // 往左拖到底：240 是下限，再窄文件名就只剩省略号。
+        assert_eq!(rail_width_for(280., -5000., 2400.), 240);
+    }
+
+    #[test]
+    fn drag_keeps_the_body_above_its_floor() {
+        // 窗口只有 1100：正文保底 540 → 侧栏最多 560，比静态上限更早生效。
+        assert_eq!(rail_width_for(280., 5000., 1100.), 560);
+        // 已在这一档时，往左拖仍然正常工作。
+        assert_eq!(rail_width_for(560., -100., 1100.), 460);
+        // 窗口窄于「下限 + 保底」时，下限优先——侧栏不能无限缩。
+        assert_eq!(rail_width_for(280., 5000., 700.), 240);
     }
 }

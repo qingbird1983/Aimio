@@ -370,6 +370,7 @@ impl App {
                         "rail-spacer-settings",
                         nav_open,
                         RailMotion::Synced,
+                        SIDEBAR_WIDTH,
                     ))
                     .child(
                         v_flex()
@@ -460,6 +461,7 @@ impl App {
             "settings-rail",
             open,
             RailMotion::Synced,
+            SIDEBAR_WIDTH,
             rail_bg,
             rail_border,
             v_flex()

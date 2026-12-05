@@ -56,6 +56,16 @@ pub struct ProviderConfig {
 /// 最近打开的文档条数上限。
 pub const RECENT_LIMIT: usize = 50;
 
+/// 侧栏宽度（Q-022）：默认、下限、上限（像素）。
+///
+/// 上限 800 与下限 240 照 Quiet 基准；再宽就挤正文，再窄侧栏里的深层文件名只剩省略号。
+pub const SIDEBAR_WIDTH_DEFAULT: u32 = 280;
+pub const SIDEBAR_WIDTH_MIN: u32 = 240;
+pub const SIDEBAR_WIDTH_MAX: u32 = 800;
+
+/// 主区保底宽度：侧栏拖到再宽也不能把正文挤得比这个更窄。
+pub const BODY_WIDTH_MIN: u32 = 540;
+
 /// 侧栏不透明度下限（百分比）：再低侧栏文字就压不住底下的内容。
 pub const RAIL_OPACITY_MIN: u8 = 40;
 /// 侧栏不透明度上限（百分比）。
@@ -153,6 +163,9 @@ pub struct Config {
     pub default_translation: DefaultTranslation,
     /// 单栏正文列宽（Q-019）。分栏与逐段对照不套这个上限。
     pub body_width: BodyWidth,
+    /// 侧栏宽度（像素，Q-022）：拖拽右边缘调整，范围 `SIDEBAR_WIDTH_MIN..=SIDEBAR_WIDTH_MAX`，
+    /// 且始终为正文留出 `BODY_WIDTH_MIN`。读到范围外的值按范围收进来。
+    pub sidebar_width: u32,
 }
 
 impl Default for Config {
@@ -170,6 +183,7 @@ impl Default for Config {
             default_layout: DefaultLayout::default(),
             default_translation: DefaultTranslation::default(),
             body_width: BodyWidth::default(),
+            sidebar_width: SIDEBAR_WIDTH_DEFAULT,
         }
     }
 }
@@ -208,6 +222,11 @@ impl From<serde_json::Error> for ConfigError {
     }
 }
 
+/// 侧栏宽度的静态范围：手改配置写歪了也不至于把界面挤坏。
+pub fn clamp_sidebar_width(width: u32) -> u32 {
+    width.clamp(SIDEBAR_WIDTH_MIN, SIDEBAR_WIDTH_MAX)
+}
+
 impl Config {
     /// 读取配置；文件不存在（首次运行）视为默认配置。
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
@@ -218,13 +237,14 @@ impl Config {
             }
             Err(error) => return Err(ConfigError::Io(error)),
         };
-        let config: Self = serde_json::from_str(&text)?;
+        let mut config: Self = serde_json::from_str(&text)?;
         if config.version != FORMAT_VERSION {
             return Err(ConfigError::Version {
                 found: config.version,
                 expected: FORMAT_VERSION,
             });
         }
+        config.sidebar_width = clamp_sidebar_width(config.sidebar_width);
         Ok(config)
     }
 

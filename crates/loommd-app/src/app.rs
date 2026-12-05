@@ -22,12 +22,12 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::gpui::{
-    Anchor, Context, Entity, Focusable as _, InteractiveElement, IntoElement, ParentElement as _,
-    Render, SharedString, Styled as _, Task, Window,
+    Anchor, Context, DragMoveEvent, Entity, Focusable as _, InteractiveElement, IntoElement,
+    MouseButton, ParentElement as _, Render, SharedString, Styled as _, Task, Window,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AppContext as _, gpui};
-use loommd_config::{Config, DefaultLayout, DefaultTranslation, RecentDocument, Startup};
+use loommd_config::{Config, DefaultLayout, DefaultTranslation, Startup};
 use loommd_i18n::{Locale, Text, fill, tr};
 use loommd_translate::{CancelToken, TranslationCache, TranslationProvider, TranslationUnit};
 
@@ -152,6 +152,10 @@ pub(crate) struct App {
     pub(crate) collapsing: HashSet<PathBuf>,
     /// 侧栏是否处于展开状态（窄窗口另按宽度判定）。
     pub(crate) sidebar_open: bool,
+    /// 正在拖侧栏右边缘：(按下时的指针横坐标, 按下时的栏宽)。松手即清空（Q-022）。
+    pub(crate) rail_drag: Option<(f32, f32)>,
+    /// 侧栏宽度的待落盘任务：手停下来 350ms 才写配置，期间每次移动都换掉它。
+    pub(crate) rail_save_task: Option<Task<()>>,
     /// 每次重扫自增；序号对不上的扫描结果丢弃。
     pub(crate) scan_generation: u64,
     /// 每次切换文档自增；上一篇的翻译任务据此作废（Q-012）。
@@ -195,44 +199,9 @@ impl App {
     ) -> Self {
         let locale = ui_locale(config.language);
 
-        // 工作区路径统一成绝对路径，并按真实目录去重、丢掉已不存在的目录。
-        // 相对路径的语义依赖启动目录：实测配置里残留的 `tmp\samples` 与
-        // `F:\...\tmp\samples` 并存时，侧栏会出现两个同名工作区。
-        let mut config_changed = false;
-        let mut keys: HashSet<PathBuf> = HashSet::new();
-        let mut normalized: Vec<String> = Vec::new();
-        for entry in &config.workspaces {
-            let path = workspace::absolute(&workspace::native(Path::new(entry)));
-            // `canonicalize` 既是存在性校验，也是去重键（同一目录的不同写法解析到同一个键）。
-            let Ok(key) = std::fs::canonicalize(&path) else {
-                continue;
-            };
-            if !keys.insert(key) {
-                continue;
-            }
-            normalized.push(path.display().to_string());
-        }
-        if normalized != config.workspaces {
-            config.workspaces = normalized;
-            config_changed = true;
-        }
-        // `recent` 同理：规范化后按路径去重（列表最新在前，保留先出现的那条）。
-        let mut seen = HashSet::new();
-        let normalized_recent: Vec<RecentDocument> = config
-            .recent
-            .iter()
-            .map(|item| RecentDocument {
-                path: workspace::absolute(&workspace::native(Path::new(&item.path)))
-                    .display()
-                    .to_string(),
-                opened_at: item.opened_at,
-            })
-            .filter(|item| seen.insert(item.path.clone()))
-            .collect();
-        if normalized_recent != config.recent {
-            config.recent = normalized_recent;
-            config_changed = true;
-        }
+        // 工作区与最近文档统一成绝对路径并去重：相对路径的语义依赖启动目录，
+        // 实测配置里残留的 `tmp\samples` 与 `F:\...\tmp\samples` 并存时，侧栏会出现两个同名工作区。
+        let mut config_changed = workspace::normalize_config_paths(&mut config);
 
         // 启动参数：文件夹 → 加为工作区；文件 → 打开它并把所在目录加为工作区；
         // 没给参数 → 按「启动时打开」恢复上次文档。
@@ -392,6 +361,8 @@ impl App {
             expanded: HashSet::new(),
             collapsing: HashSet::new(),
             sidebar_open: true,
+            rail_drag: None,
+            rail_save_task: None,
             scan_generation: 0,
             session_generation: 0,
             main_view: MainView::Document,
@@ -524,6 +495,7 @@ impl Render for App {
             MainView::Document => {
                 let rail_open = self.sidebar_visible(window);
                 let rail_motion = self.rail_motion(window);
+                let rail_width = self.rail_width();
                 gpui::div()
                     .relative()
                     .size_full()
@@ -536,6 +508,7 @@ impl Render for App {
                                 "rail-spacer-doc",
                                 rail_open,
                                 rail_motion,
+                                rail_width,
                             ))
                             .child(
                                 v_flex()
@@ -550,6 +523,11 @@ impl Render for App {
                     )
                     // 侧栏是贴边浮层：宽度弹簧收放，位置不参与正文布局。
                     .child(self.render_sidebar(window, cx))
+                    // 侧栏的拖拽把手骑在边界外侧（Q-022）：放在这里而不是侧栏内部，
+                    // 是为了躲开侧栏滚动条的命中带（它悬停即浮现，会吃掉边界上的按下）。
+                    .when(rail_open, |this| {
+                        this.child(crate::rail::rail_edge(rail_width, cx))
+                    })
                     .into_any_element()
             }
             // 设置页整页替换主区：文档侧栏与顶栏都不画，返回入口在设置页自己的顶栏。
@@ -576,6 +554,20 @@ impl Render for App {
                 this.main_view = MainView::Settings;
                 cx.notify();
             }))
+            // 侧栏拖拽（Q-022）：指针会被拖出把手带，只有根节点始终在指针底下，
+            // 所以位移在根上接（`on_drag_move` 走 capture 阶段，根先于子收到）。
+            // 按下位置在把手容器的 `on_mouse_down` 里记（见 `rail_edge`）。
+            .on_drag_move(cx.listener(
+                |this, event: &DragMoveEvent<crate::rail::RailDrag>, window, cx| {
+                    this.drag_rail_to(f32::from(event.event.position.x), window, cx);
+                },
+            ))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.finish_rail_drag(cx);
+                }),
+            )
             .child(main)
             // HUD 锚在右下：默认的右上会盖住顶栏的开关按钮。
             .when(self.show_fps, |this| {

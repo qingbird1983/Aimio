@@ -28,9 +28,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use loommd_i18n::{Text, tr};
 
 use crate::app::{App, MainView};
-use crate::rail::{
-    RAIL_PAD, RAIL_TOP_HEIGHT, SIDEBAR_HIDE_BELOW, SIDEBAR_WIDTH, rail_colors, rail_panel,
-};
+use crate::rail::{RAIL_PAD, RAIL_TOP_HEIGHT, SIDEBAR_HIDE_BELOW, rail_colors, rail_panel};
 use crate::workspace::{self, Entry, Kind};
 
 actions!([AddFolder, ToggleSidebar]);
@@ -200,6 +198,7 @@ impl App {
     pub(crate) fn render_sidebar(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let open = self.sidebar_visible(window);
         let motion = self.rail_motion(window);
+        let width = self.rail_width();
         let alpha = self.config.rail_alpha();
         let (bg, border) = rail_colors(cx, alpha);
         let (hover, _) = hover_fills(cx);
@@ -211,11 +210,12 @@ impl App {
             "rail",
             open,
             motion,
+            width,
             bg,
             border,
             // 内层固定宽度：外层收缩时内容不跟着压扁。
             v_flex()
-                .w(px(SIDEBAR_WIDTH))
+                .w(px(width))
                 .h_full()
                 .relative()
                 .text_color(ink2(cx))
@@ -361,7 +361,7 @@ impl App {
         }
         div()
             .id(SharedString::from(format!("kids-{key}-{open}")))
-            .overflow_hidden()
+            .overflow_y_scrollbar()
             .children(
                 entries
                     .iter()
