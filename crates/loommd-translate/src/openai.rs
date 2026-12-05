@@ -102,6 +102,10 @@ impl OpenAiCompatible {
     fn endpoint(&self) -> String {
         format!("{}/chat/completions", self.base_url)
     }
+
+    fn models_url(&self) -> String {
+        format!("{}/models", self.base_url)
+    }
 }
 
 /// 当前设置了哪些 `LOOMMD_*` 环境变量（它们优先于配置文件生效）。
@@ -151,6 +155,16 @@ struct Choice {
 #[derive(Deserialize)]
 struct Delta {
     content: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ModelsResponse {
+    data: Vec<ModelEntry>,
+}
+
+#[derive(Deserialize)]
+struct ModelEntry {
+    id: String,
 }
 
 impl TranslationProvider for OpenAiCompatible {
@@ -211,6 +225,23 @@ impl TranslationProvider for OpenAiCompatible {
         }
         Ok(translation)
     }
+
+    fn list_models(&self) -> Result<Vec<String>, ProviderError> {
+        let response = self
+            .agent
+            .get(&self.models_url())
+            .header("Authorization", format!("Bearer {}", self.api_key))
+            .call()
+            .map_err(|error| match error {
+                ureq::Error::StatusCode(code) => ProviderError::Status { code },
+                other => ProviderError::Http(other.to_string()),
+            })?;
+        let body: ModelsResponse = response
+            .into_body()
+            .read_json()
+            .map_err(|error| ProviderError::Protocol(error.to_string()))?;
+        Ok(body.data.into_iter().map(|entry| entry.id).collect())
+    }
 }
 
 /// 解析一行 SSE：返回该行携带的增量文本。
@@ -236,6 +267,14 @@ pub(crate) fn parse_sse_data(line: &str) -> Result<Option<String>, ProviderError
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_model_list() {
+        let body: ModelsResponse =
+            serde_json::from_str(r#"{"data":[{"id":"a"},{"id":"b"}]}"#).unwrap();
+        let ids: Vec<_> = body.data.into_iter().map(|entry| entry.id).collect();
+        assert_eq!(ids, ["a", "b"]);
+    }
 
     #[test]
     fn parses_delta_content() {

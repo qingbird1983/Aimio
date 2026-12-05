@@ -18,7 +18,11 @@ fn every_text_has_both_languages() {
 #[test]
 fn translations_differ_between_languages() {
     // 品牌名 / 纯符号 / 技术术语类文案可以相同，但整表逐条相同说明英文表没接上。
-    const SHARED_TERMS: &[Text] = &[Text::SettingsApiKey];
+    const SHARED_TERMS: &[Text] = &[
+        Text::SettingsApiKey,
+        Text::ProviderDeepSeek,
+        Text::ProviderOpenCodeGo,
+    ];
     let same: Vec<Text> = ALL
         .iter()
         .copied()

@@ -4,9 +4,9 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use loommd_config::{
-    BodyWidth, Config, ConfigError, FORMAT_VERSION, Language, ProviderConfig, RAIL_OPACITY_DEFAULT,
-    RAIL_OPACITY_MAX, RAIL_OPACITY_MIN, RECENT_LIMIT, RecentDocument, SIDEBAR_WIDTH_DEFAULT,
-    SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN, Startup, Theme, default_path,
+    BodyWidth, Config, ConfigError, FORMAT_VERSION, Language, ProviderConfig, ProviderKind,
+    RAIL_OPACITY_DEFAULT, RAIL_OPACITY_MAX, RAIL_OPACITY_MIN, RECENT_LIMIT, RecentDocument,
+    SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN, Startup, Theme, default_path,
 };
 
 fn temp_path(name: &str) -> PathBuf {
@@ -31,6 +31,21 @@ fn missing_file_loads_defaults() {
 }
 
 #[test]
+fn builtin_provider_presets_fill_endpoint_and_model() {
+    for kind in [
+        ProviderKind::DeepSeek,
+        ProviderKind::OpenCodeGo,
+        ProviderKind::ZhipuGlm,
+    ] {
+        let preset = kind.preset();
+        assert!(preset.base_url.starts_with("https://"), "{kind:?}");
+        assert!(!preset.model.is_empty(), "{kind:?}");
+    }
+    let custom = ProviderKind::Custom.preset();
+    assert!(custom.base_url.is_empty() && custom.model.is_empty());
+}
+
+#[test]
 fn config_round_trips_through_disk() {
     let path = temp_path("round-trip");
     let config = Config {
@@ -38,6 +53,7 @@ fn config_round_trips_through_disk() {
         theme: Theme::Dark,
         language: Language::EnUs,
         provider: ProviderConfig {
+            kind: ProviderKind::OpenCodeGo,
             base_url: Some("https://api.example.com/v1".to_owned()),
             model: Some("gpt-x".to_owned()),
             api_key: Some("secret".to_owned()),

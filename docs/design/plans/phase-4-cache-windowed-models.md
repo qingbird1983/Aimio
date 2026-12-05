@@ -1,6 +1,6 @@
 # Phase 4：缓存目录、窗口化翻译、流式回填与多模型商
 
-- 状态：Q-034 已实装（2026-12-05）；Q-035 待实施（等所有者给内置模型商清单）；Q-036 已实装；Q-037 待实施（原地逐块回填）
+- 状态：Q-034 已实装（2026-12-05）；Q-035 已实装（2026-12-06）；Q-036 已实装；Q-037 待实施（原地逐块回填）
 - 日期：2026-12-05
 - 关联：[roadmap](../roadmap/00-roadmap.md) · [phase-3-translation-polish.md](phase-3-translation-polish.md)
 - 何时读：改动翻译调度、缓存位置或设置页 provider 前
@@ -10,7 +10,7 @@
 | 需求 | 任务 | 状态 |
 |---|---|---|
 | 缓存移出文档目录、可清除、二次翻译命中 | Q-034 | ✅ 已实装 |
-| 内置常用模型商、填 key、拉取可用模型、测试连接 | Q-035 | 设计完成 |
+| 内置常用模型商、填 key、拉取可用模型、测试连接 | Q-035 | ✅ 已实装 |
 | 长文档按窗口翻译：滚到哪译到哪，窗口以下暂停 | Q-036 | 探针待做 |
 | 译文流式回填 | Q-037 | 方案待定（见 §4） |
 
@@ -25,22 +25,21 @@
 - 缓存目录不可用时（无 APPDATA/HOME）退回文档同目录，保持旧行为。
 - 保存缓存时顺手 `create_dir_all` 缓存目录（首次翻译目录还不存在）。
 
-## 3. Q-035 多模型商（设计）
+## 3. Q-035 多模型商（已实装）
 
-`loommd-config` 新增 `ProviderKind`（DeepSeek / OpenAI / 通义千问 / Moonshot / Ollama / 自定义）：
+`loommd-config` 新增 `ProviderKind`（DeepSeek / OpenCode Go / 智谱 GLM / 自定义）：
 
-| 预设 | base_url | 默认模型 | key |
+| 预设 | base_url | 默认模型 | 关闭思考 |
 |---|---|---|---|
-| DeepSeek | `https://api.deepseek.com` | `deepseek-flash` | 需要 |
-| OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini` | 需要 |
-| 通义千问 | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` | 需要 |
-| Moonshot | `https://api.moonshot.cn/v1` | `moonshot-v1-8k` | 需要 |
-| Ollama（本地） | `http://localhost:11434/v1` | `qwen2.5` | 可空 |
-| 自定义 | 手填 | 手填 | 可空 |
+| DeepSeek | `https://api.deepseek.com` | `deepseek-flash` | `thinking.type = disabled`（官方支持） |
+| OpenCode Go | `https://opencode.ai/zen/go/v1` | `deepseek-v4-pro` | 网关透传；不认识时保持关闭开关 |
+| 智谱 GLM | `https://open.bigmodel.cn/api/paas/v4` | `glm-5.2` | `thinking.type = disabled`（GLM-5.3 起不再支持，故默认取 5.2） |
+| 自定义 | 手填 | 手填 | 按开关发送 |
 
 - 设置页：模型商下拉（选中即填 base_url / 默认模型），base_url 与模型仍可手改（自定义）。
-- 「拉取模型」：后台 `GET {base_url}/models`（OpenAI 兼容），解析 `data[].id`，填模型下拉；
-  失败给行内原因。
+- 「拉取模型」：后台 `GET {base_url}/models`（OpenAI 兼容），解析 `data[].id`；
+  成功后填入第一个模型，并多出一行「可用模型」下拉，选中即写回模型框。
+  换模型商会清空这份列表（它属于上一个服务）。
 - 「测试连接」：同一请求 + 现有三层超时；成功显示延迟与模型数，失败显示原因。
 - 缓存 scope 已含模型名：换模型/模型商后旧译文不命中，互不冒充。
 - provider 接口扩展：`list_models() -> Result<Vec<String>, ProviderError>`（`TranslationProvider`
@@ -93,6 +92,8 @@
 ## 6. 验收
 
 - Q-034：已真机验证（缓存写入用户目录、文档目录无缓存、清除后目录为空且视图回原文）。
-- Q-035：门禁 + 真机（切模型商 → base_url 自动填；拉取模型成功；测试连接成功/失败两类）。
+- Q-035：已真机验证（DeepSeek `/models` 返回 `deepseek-flash` / `deepseek-v4-pro`；
+  「拉取模型」填入第一个并出现「可用模型」下拉；选 `deepseek-v4-pro` 写回模型框；
+  「测试连接」显示「2 个模型，106 ms」）。
 - Q-036：探针数据先入库；真机验证"滚到哪译到哪、窗口下暂停"。
 - Q-037：按选定方案验收（A：卡片逐字增长；B：原位置逐字增长）。

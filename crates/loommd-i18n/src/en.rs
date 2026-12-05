@@ -109,6 +109,9 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::ErrNotConfigured => "Provider not configured: {detail}",
         Text::ErrHttp => "Network error: {detail}",
         Text::ErrProtocol => "Malformed response: {detail}",
+        Text::ErrUnsupported => {
+            "This service does not support that operation (no /models endpoint)"
+        }
         Text::ErrStatus401 => "API key is invalid or expired (HTTP {code})",
         Text::ErrStatus402 => "Insufficient account balance (HTTP {code})",
         Text::ErrStatus403 => "No access to this model (HTTP {code})",
@@ -153,6 +156,24 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::BodyWidthWide => "Wide",
         Text::BodyWidthFull => "Full width",
         Text::SettingsBaseUrl => "Endpoint",
+        Text::SettingsProvider => "Provider",
+        Text::SettingsProviderDesc => "Fills the endpoint and default model; both remain editable",
+        Text::ProviderDeepSeek => "DeepSeek",
+        Text::ProviderOpenCodeGo => "OpenCode Go",
+        Text::ProviderZhipuGlm => "Zhipu GLM",
+        Text::ProviderCustom => "Custom",
+        Text::FetchModels => "Fetch models",
+        Text::FetchModelsDesc => "Reads /models from the service and fills the first one",
+        Text::FetchModelsDone => "Fetched {count} models; filled {model}",
+        Text::FetchModelsEmpty => "The service returned no models",
+        Text::FetchModelsFailed => "Failed to fetch models: {error}",
+        Text::SettingsModelList => "Available models",
+        Text::SettingsModelListDesc => {
+            "Pick one from the fetched list to fill the model field above"
+        }
+        Text::TestConnection => "Test connection",
+        Text::TestConnectionOk => "Connected: {count} models, {ms} ms",
+        Text::TestConnectionFailed => "Connection failed: {error}",
         Text::SettingsBaseUrlDesc => {
             "Root URL of an OpenAI-compatible API; DeepSeek uses https://api.deepseek.com (no /v1)."
         }

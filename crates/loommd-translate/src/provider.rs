@@ -56,6 +56,8 @@ pub enum ProviderError {
     Http(String),
     /// 响应格式不符合协议。
     Protocol(String),
+    /// 当前 provider 不支持该能力（例如没有 `/models` 接口）。
+    Unsupported,
 }
 
 impl ProviderError {
@@ -82,6 +84,7 @@ impl ProviderError {
             ProviderError::Protocol(detail) => {
                 fill(tr(locale, Text::ErrProtocol), &[("detail", detail)])
             }
+            ProviderError::Unsupported => tr(locale, Text::ErrUnsupported).to_owned(),
         }
     }
 }
@@ -106,6 +109,13 @@ pub trait TranslationProvider: Send + Sync {
         cancel: &CancelToken,
         on_chunk: &mut dyn FnMut(&str),
     ) -> Result<String, ProviderError>;
+
+    /// 列出服务端可用模型（OpenAI 兼容的 `GET /models`）。
+    ///
+    /// 默认不支持；设置页的「拉取模型」「测试连接」用它。
+    fn list_models(&self) -> Result<Vec<String>, ProviderError> {
+        Err(ProviderError::Unsupported)
+    }
 }
 
 /// 系统提示词版本号：`SYSTEM_PROMPT` 措辞有实质变更时 +1，

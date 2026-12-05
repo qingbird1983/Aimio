@@ -40,7 +40,10 @@ pub(crate) fn divider(cx: &GpuiApp) -> impl IntoElement {
 }
 
 /// 当前选中值对应的界面文案（下拉触发器只显示文案，不显示英文枚举值）。
-fn current_label(options: &[(SharedString, SharedString)], value: &SharedString) -> SharedString {
+pub(crate) fn current_label(
+    options: &[(SharedString, SharedString)],
+    value: &SharedString,
+) -> SharedString {
     options
         .iter()
         .find(|(candidate, _)| candidate == value)

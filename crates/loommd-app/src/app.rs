@@ -201,6 +201,8 @@ pub(crate) struct App {
     /// 翻译分区的接口地址 / 模型输入框。
     pub(crate) settings_base_url: Entity<InputState>,
     pub(crate) settings_model: Entity<InputState>,
+    /// 最近一次「拉取模型」的结果；非空时设置页显示可选模型下拉。
+    pub(crate) fetched_models: Vec<String>,
     /// 外观分区的侧栏不透明度滑块。
     pub(crate) opacity_slider: Entity<SliderState>,
     /// segmented 滑块上一位置：切换时从这里滑到当前选中项。
@@ -416,6 +418,7 @@ impl App {
             applied_glass,
             settings_base_url,
             settings_model,
+            fetched_models: Vec::new(),
             opacity_slider,
             seg_theme_from,
             seg_layout_from,

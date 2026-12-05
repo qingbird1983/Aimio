@@ -23,6 +23,7 @@ mod rail;
 mod save;
 mod segmented;
 mod settings_pages;
+mod settings_provider;
 mod settings_translation;
 mod settings_values;
 mod settings_view;

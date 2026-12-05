@@ -9,8 +9,6 @@
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::Arc;
-use std::time::Duration;
 
 use gpui_kit::AppContext as _;
 use gpui_kit::actions;
@@ -29,10 +27,9 @@ use gpui_kit::gpui::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use loommd_config::{
-    BodyWidth, Config, DefaultLayout, DefaultTranslation, Language, Startup, Theme,
+    BodyWidth, Config, DefaultLayout, DefaultTranslation, Language, ProviderKind, Startup, Theme,
 };
-use loommd_i18n::{Locale, Text, fill, tr};
-use loommd_translate::{OpenAiCompatible, TranslationProvider};
+use loommd_i18n::{Locale, Text, tr};
 
 use crate::app::{App, MainView};
 use crate::boot::{ui_locale, ui_theme_mode};
@@ -54,6 +51,24 @@ pub(crate) enum ChoiceKey {
     DefaultLayout,
     DefaultTranslation,
     BodyWidth,
+    Provider,
+    FetchedModel,
+}
+
+/// 模型商在设置页下拉里的英文值（只用于比较，不显示）。
+pub(crate) fn provider_kind_value(kind: ProviderKind) -> &'static str {
+    match kind {
+        ProviderKind::DeepSeek => "deep_seek",
+        ProviderKind::OpenCodeGo => "open_code_go",
+        ProviderKind::ZhipuGlm => "zhipu_glm",
+        ProviderKind::Custom => "custom",
+    }
+}
+
+pub(crate) fn provider_kind_of(value: &str) -> Option<ProviderKind> {
+    ProviderKind::ALL
+        .into_iter()
+        .find(|kind| provider_kind_value(*kind) == value)
 }
 
 /// 设置页当前分区。
@@ -252,88 +267,6 @@ impl App {
         cx.notify();
     }
 
-    /// provider 的文本字段变了：更新内存并重建 provider；落盘走防抖
-    /// （`Change` 逐键触发，每敲一个字符同步写一次配置文件没有意义）。
-    pub(crate) fn set_provider_text(
-        &mut self,
-        field: ProviderField,
-        value: String,
-        cx: &mut Context<Self>,
-    ) {
-        let trimmed = value.trim().to_owned();
-        let next = (!trimmed.is_empty()).then_some(trimmed);
-        let slot = match field {
-            ProviderField::BaseUrl => &mut self.config.provider.base_url,
-            ProviderField::Model => &mut self.config.provider.model,
-            ProviderField::ApiKey => &mut self.config.provider.api_key,
-        };
-        if *slot == next {
-            return;
-        }
-        *slot = next;
-        match field {
-            ProviderField::BaseUrl => *self.mirror.base_url.borrow_mut() = value,
-            ProviderField::Model => *self.mirror.model.borrow_mut() = value,
-            ProviderField::ApiKey => *self.mirror.api_key.borrow_mut() = value,
-        }
-        self.apply_provider(cx);
-        self.schedule_settings_save(cx);
-    }
-
-    pub(crate) fn set_disable_reasoning(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.config.provider.disable_reasoning = Some(on);
-        self.mirror.disable_reasoning.set(on);
-        self.apply_provider(cx);
-        self.schedule_settings_save(cx);
-    }
-
-    /// provider 改动的防抖落盘：停止改动 300ms 后才写配置文件，期间再改就重置计时。
-    pub(crate) fn schedule_settings_save(&mut self, cx: &mut Context<Self>) {
-        const SETTINGS_SAVE_IDLE: Duration = Duration::from_millis(300);
-        self.settings_save_task = None;
-        self.settings_save_task = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(SETTINGS_SAVE_IDLE).await;
-            this.update(cx, |this, cx| this.save_config(cx)).ok();
-        }));
-    }
-
-    /// 按当前配置重建 provider；失败时保留旧 provider 并在顶栏给原因。
-    fn apply_provider(&mut self, cx: &mut Context<Self>) {
-        if self.mock {
-            self.message = Some(tr(self.locale, Text::SettingsProviderMock).to_owned());
-            cx.notify();
-            return;
-        }
-        let provider = &self.config.provider;
-        let built = OpenAiCompatible::from_sources(
-            provider.base_url.as_deref(),
-            provider.api_key.as_deref(),
-            provider.model.as_deref(),
-            provider.disable_reasoning.unwrap_or(false),
-        );
-        match built {
-            Ok(provider) => {
-                self.provider = Some(Arc::new(provider) as Arc<dyn TranslationProvider>);
-                // 环境变量优先于配置文件（Q-008 决策）：有覆盖项时「已保存」会误导——
-                // 用户以为改好了模型，运行时仍是环境变量的值。
-                self.message = Some(match loommd_translate::env_overrides() {
-                    Some(names) => fill(
-                        tr(self.locale, Text::SettingsProviderEnvOverride),
-                        &[("names", &names)],
-                    ),
-                    None => tr(self.locale, Text::SettingsProviderSaved).to_owned(),
-                });
-            }
-            Err(error) => {
-                self.message = Some(fill(
-                    tr(self.locale, Text::SettingsProviderInvalid),
-                    &[("error", &error.message(self.locale))],
-                ));
-            }
-        }
-        cx.notify();
-    }
-
     /// 从文档库移除一个文件夹；侧栏同步重扫。
     pub(crate) fn remove_workspace(&mut self, path: &str, cx: &mut Context<Self>) {
         if !self.config.remove_workspace(path) {
@@ -400,6 +333,14 @@ impl App {
                             .h_full()
                             .bg(main_bg)
                             .child(self.render_settings_header(nav_open, locale, window, cx))
+                            .children(self.message.clone().map(|message| {
+                                div()
+                                    .px(px(CONTENT_PAD_X))
+                                    .pt(px(10.))
+                                    .text_size(px(12.))
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(message)
+                            }))
                             .child(
                                 div().flex_1().min_h_0().overflow_y_scrollbar().child(
                                     v_flex().w_full().items_center().child(

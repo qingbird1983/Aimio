@@ -265,7 +265,7 @@ impl MainApp {
                             checked,
                             hover,
                             color,
-                            move |_, _, app| {
+                            move |_, window, app| {
                                 weak.update(app, |this, cx| {
                                     this.settings_dropdown = None;
                                     match key {
@@ -304,6 +304,25 @@ impl MainApp {
                                         }
                                         // 正文宽度走 segmented，不会进下拉；留空以免将来加下拉时静默失效。
                                         ChoiceKey::BodyWidth => {}
+                                        ChoiceKey::Provider => {
+                                            if let Some(kind) =
+                                                crate::settings_view::provider_kind_of(
+                                                    value.as_ref(),
+                                                )
+                                            {
+                                                this.set_provider_kind(kind, window, cx);
+                                            }
+                                        }
+                                        ChoiceKey::FetchedModel => {
+                                            this.settings_model.update(cx, |state, cx| {
+                                                state.set_value(value.as_ref(), window, cx)
+                                            });
+                                            this.set_provider_text(
+                                                crate::settings_view::ProviderField::Model,
+                                                value.to_string(),
+                                                cx,
+                                            );
+                                        }
                                     }
                                     cx.notify();
                                 })
