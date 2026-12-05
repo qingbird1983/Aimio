@@ -227,6 +227,26 @@ pub fn clamp_sidebar_width(width: u32) -> u32 {
     width.clamp(SIDEBAR_WIDTH_MIN, SIDEBAR_WIDTH_MAX)
 }
 
+/// 原子写：先写同目录临时文件（fsync 落盘）再改名覆盖目标。
+///
+/// 直接 `fs::write` 是先截断再写入——写一半崩溃 / 断电 / 磁盘满会把原文件留在半截状态；
+/// 临时文件 + 改名让目标要么是旧内容、要么是完整新内容。失败时清理临时文件。
+fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let tmp = path.with_extension("loommd-tmp");
+    let result = (|| -> std::io::Result<()> {
+        let mut file = std::fs::File::create(&tmp)?;
+        use std::io::Write as _;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&tmp, path)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
+}
+
 impl Config {
     /// 读取配置；文件不存在（首次运行）视为默认配置。
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
@@ -257,7 +277,7 @@ impl Config {
             version: FORMAT_VERSION,
             ..self.clone()
         };
-        std::fs::write(path, serde_json::to_string_pretty(&current)?)?;
+        write_atomic(path, serde_json::to_string_pretty(&current)?.as_bytes())?;
         Ok(())
     }
 

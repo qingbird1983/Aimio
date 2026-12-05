@@ -38,8 +38,12 @@ fn parse_args() -> Args {
     let mut path = None;
     let mut mock_translator = false;
     for arg in std::env::args_os().skip(1) {
-        if arg == "--mock-translator" {
+        if arg == std::ffi::OsStr::new("--mock-translator") {
             mock_translator = true;
+        } else if arg == std::ffi::OsStr::new("--help") || arg == std::ffi::OsStr::new("-h") {
+            println!("用法: loommd [文档.md 或 文件夹] [--mock-translator]");
+            println!("  不带参数时按配置里的「启动时打开」恢复上次状态。");
+            std::process::exit(0);
         } else if path.is_none() {
             path = Some(PathBuf::from(arg));
         }
@@ -140,13 +144,26 @@ fn load_config() -> (Config, Option<PathBuf>, Option<ConfigFailure>) {
     let Some(path) = loommd_config::default_path() else {
         return (Config::default(), None, Some(ConfigFailure::DirUnavailable));
     };
-    match Config::load(&path) {
-        Ok(config) => (config, Some(path), None),
-        Err(error) => (
-            Config::default(),
-            Some(path),
-            Some(ConfigFailure::Read(error.to_string())),
-        ),
+    load_config_from(&path)
+}
+
+/// 按给定路径读配置。读取失败时退回默认值，但**不覆盖坏文件**：
+/// 先把它改名为 `config.json.bad` 保留现场（供事后排查 / 手工恢复）；改名失败
+/// （如文件被占用）则本次会话不写盘——否则一次普通操作（切文档就写配置）就会用
+/// 默认配置把坏文件盖掉，API key / 工作区 / 最近文档全部丢失且不可恢复。
+fn load_config_from(path: &std::path::Path) -> (Config, Option<PathBuf>, Option<ConfigFailure>) {
+    match Config::load(path) {
+        Ok(config) => (config, Some(path.to_path_buf()), None),
+        Err(error) => {
+            let bad = path.with_extension("json.bad");
+            let _ = std::fs::rename(path, &bad);
+            let writable = !path.exists();
+            (
+                Config::default(),
+                writable.then(|| path.to_path_buf()),
+                Some(ConfigFailure::Read(error.to_string())),
+            )
+        }
     }
 }
 
@@ -177,5 +194,77 @@ fn build_engine(mock: bool, provider: &ProviderConfig) -> Engine {
         .ok()
         .map(|provider| Arc::new(provider) as Arc<dyn TranslationProvider>),
         mock: false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    /// 自清理的临时目录：测试结束即删，不留残留。
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new(name: &str) -> Self {
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .expect("system time")
+                .as_nanos();
+            let path = std::env::temp_dir()
+                .join(format!("loommd-boot-{}-{name}-{nanos}", std::process::id()));
+            fs::create_dir_all(&path).expect("create temp dir");
+            Self(path)
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            fs::remove_dir_all(&self.0).ok();
+        }
+    }
+
+    #[test]
+    fn broken_config_is_preserved_and_path_stays_writable() {
+        let temp = TempDir::new("bad-config");
+        let path = temp.0.join("config.json");
+        fs::write(&path, "{not json").expect("seed");
+
+        let (config, file, error) = load_config_from(&path);
+
+        // 退回默认值并给出原因；坏文件改名为 .bad 保留现场，原路径可安全写。
+        assert_eq!(config, Config::default());
+        assert!(error.is_some(), "失败原因要交给界面提示");
+        assert_eq!(file.as_deref(), Some(path.as_path()));
+        assert!(temp.0.join("config.json.bad").exists(), "坏文件保留供恢复");
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn unrenamable_broken_config_blocks_writes_for_this_session() {
+        // `.bad` 被目录占住 → rename 失败 → 原文件还在 → 本次会话禁止写盘，
+        // 否则一次切文档就会用默认配置覆盖掉原文件（API key / 工作区全丢）。
+        let temp = TempDir::new("locked-config");
+        let path = temp.0.join("config.json");
+        fs::write(&path, "{not json").expect("seed");
+        fs::create_dir(temp.0.join("config.json.bad")).expect("blocker");
+
+        let (_, file, _) = load_config_from(&path);
+
+        assert_eq!(file, None, "改不了名就不许写盘");
+        assert!(path.exists(), "坏文件原地保留");
+    }
+
+    #[test]
+    fn missing_config_is_a_clean_first_run() {
+        let temp = TempDir::new("first-run");
+        let path = temp.0.join("config.json");
+
+        let (config, file, error) = load_config_from(&path);
+
+        assert_eq!(config, Config::default());
+        assert_eq!(file.as_deref(), Some(path.as_path()));
+        assert!(error.is_none());
     }
 }

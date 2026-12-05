@@ -20,9 +20,24 @@ use crate::document::Document;
 
 actions!([Save]);
 
-/// 把 `text` 写回 `path`。
+/// 把 `text` 写到 `path`。保存原文与导出译文共用。
+///
+/// 走原子写（同目录临时文件 → fsync → 改名覆盖）：直接 `fs::write` 先截断再写入，
+/// 写一半崩溃 / 断电 / 磁盘满会把原文件留在半截状态——保存是唯一写原文的路径，不能冒这个险。
 pub(crate) fn write_document(path: &Path, text: &str) -> std::io::Result<()> {
-    std::fs::write(path, text)
+    let tmp = path.with_extension("loommd-tmp");
+    let result = (|| -> std::io::Result<()> {
+        let mut file = std::fs::File::create(&tmp)?;
+        use std::io::Write as _;
+        file.write_all(text.as_bytes())?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&tmp, path)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
 }
 
 impl App {
@@ -60,6 +75,18 @@ impl App {
                 cx.notify();
                 false
             }
+        }
+    }
+
+    /// 关窗前的最后一次落盘：译文缓存与配置。
+    ///
+    /// 翻译不改原文所以通常不脏，关窗拦截会直接放行——已译段落只在内存里，
+    /// 不落盘就随窗口一起没了（切换文档路径已处理，关窗是漏网的对称路径）。
+    /// 侧栏拖宽有 350ms 防抖，静置没到点就关窗会吞掉最后一次改动，一并 flush。
+    pub(crate) fn flush_before_close(&mut self, cx: &mut Context<Self>) {
+        let _ = self.save_cache();
+        if self.rail_save_task.take().is_some() {
+            self.save_config(cx);
         }
     }
 }
@@ -181,6 +208,21 @@ mod tests {
         std::fs::write(&path, "old\r\n").expect("seed");
         write_document(&path, "new\r\nline\n").expect("write");
         assert_eq!(std::fs::read(&path).expect("read"), b"new\r\nline\n");
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn atomic_write_leaves_no_temporary_behind() {
+        let path = temp_path("no-tmp");
+        write_document(&path, "content").expect("write");
+
+        let dir = path.parent().expect("parent");
+        let leftovers: Vec<_> = std::fs::read_dir(dir)
+            .expect("read dir")
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| entry.file_name().to_string_lossy().ends_with(".loommd-tmp"))
+            .collect();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
         std::fs::remove_file(&path).ok();
     }
 

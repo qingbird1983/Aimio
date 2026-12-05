@@ -10,7 +10,6 @@
 //!
 //! 高亮与行距：行高 30、高亮块 28（上下各留 1px）→ 相邻两个高亮之间正好 2px。
 
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -18,7 +17,7 @@ use gpui_kit::StatefulInteractiveElement as _;
 use gpui_kit::actions;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{ActiveTheme as _, Icon, ThemeMode, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, ThemeMode, h_flex, v_flex};
 use gpui_kit::gpui::{
     Animation, AnimationExt as _, AnyElement, App as GpuiApp, Context, FontWeight, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, SharedString,
@@ -29,6 +28,7 @@ use loommd_i18n::{Text, tr};
 
 use crate::app::{App, MainView};
 use crate::rail::{RAIL_PAD, RAIL_TOP_HEIGHT, SIDEBAR_HIDE_BELOW, rail_colors, rail_panel};
+use crate::title_bar::icon;
 use crate::workspace::{self, Entry, Kind};
 
 actions!([AddFolder, ToggleSidebar]);
@@ -56,14 +56,6 @@ pub(crate) fn muted(cx: &GpuiApp) -> Hsla {
     cx.theme().muted_foreground
 }
 
-/// 图标：走完整图标目录（默认子集缺 `folder-plus` / `languages` / `ellipsis` 等）。
-fn icon(name: IconName, size: f32, color: Hsla) -> Icon {
-    Icon::default()
-        .path(name.path())
-        .size(px(size))
-        .text_color(color)
-}
-
 /// 悬停与选中的填充：Quiet 是黑 4.5% / 7.2%，暗色下换成白 6% / 10%。
 pub(crate) fn hover_fills(cx: &GpuiApp) -> (Hsla, Hsla) {
     let ink = cx.theme().foreground;
@@ -71,19 +63,6 @@ pub(crate) fn hover_fills(cx: &GpuiApp) -> (Hsla, Hsla) {
         ThemeMode::Dark => (ink.alpha(0.06), ink.alpha(0.10)),
         _ => (ink.alpha(0.045), ink.alpha(0.072)),
     }
-}
-
-/// 展开后可见的行数（行高固定，动画目标高度可以精确算出来）。
-fn visible_rows(entries: &[Entry], expanded: &HashSet<PathBuf>) -> usize {
-    entries
-        .iter()
-        .map(|entry| match entry.kind {
-            Kind::Directory if expanded.contains(&entry.path) => {
-                1 + visible_rows(&entry.children, expanded)
-            }
-            _ => 1,
-        })
-        .sum()
 }
 
 impl App {
@@ -298,7 +277,8 @@ impl App {
         let open = self.expanded.contains(root);
         let collapsing = self.collapsing.contains(root);
         let root_path = root.to_path_buf();
-        let height = visible_rows(entries, &self.expanded) as f32 * ROW_HEIGHT;
+        let height =
+            workspace::visible_rows(entries, &self.expanded, &self.collapsing) as f32 * ROW_HEIGHT;
         let (hover, _) = hover_fills(cx);
 
         v_flex()
@@ -413,7 +393,9 @@ impl App {
         if !is_dir {
             return row;
         }
-        let height = visible_rows(&entry.children, &self.expanded) as f32 * ROW_HEIGHT;
+        let height = workspace::visible_rows(&entry.children, &self.expanded, &self.collapsing)
+            as f32
+            * ROW_HEIGHT;
         v_flex()
             .child(row)
             .child(self.render_kids(

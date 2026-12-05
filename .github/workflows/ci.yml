@@ -32,12 +32,16 @@ jobs:
         with:
           components: rustfmt, clippy
 
-      # ── T1 三连 + Rust 工具链补齐 ─────────────────────────────
+      # ── T1 三连 + Rust 工具链补齐（standards/02 §1 门禁表）──
       - name: fmt（格式化检查）
         run: cargo fmt --all --check
+      - name: check（类型检查门禁）
+        run: cargo check --workspace --all-targets
       - name: clippy（Lint，error 级门禁）
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: test
         run: cargo test --workspace --locked
       - name: check-size（体量哨兵）
         run: bash scripts/check-size
+      - name: check-secrets（密钥红线）
+        run: bash scripts/check-secrets

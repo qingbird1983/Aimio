@@ -156,6 +156,8 @@ pub(crate) struct App {
     pub(crate) rail_drag: Option<(f32, f32)>,
     /// 侧栏宽度的待落盘任务：手停下来 350ms 才写配置，期间每次移动都换掉它。
     pub(crate) rail_save_task: Option<Task<()>>,
+    /// 设置页 provider 改动的待落盘任务：停止输入 300ms 才写配置，期间每次改动都换掉它。
+    pub(crate) settings_save_task: Option<Task<()>>,
     /// 每次重扫自增；序号对不上的扫描结果丢弃。
     pub(crate) scan_generation: u64,
     /// 每次切换文档自增；上一篇的翻译任务据此作废（Q-012）。
@@ -288,6 +290,10 @@ impl App {
             let Some(app) = weak.upgrade() else {
                 return true;
             };
+            // 关窗前把内存里的派生数据落盘：进行中翻译的已译段落（缓存）与还没到
+            // 350ms 防抖的侧栏宽度（配置）。放在确认对话框之前：点「取消」留在窗口时
+            // 多落一次盘无害；「不保存」与 dirty 直通两条关闭路径的数据已经安全。
+            app.update(cx, |this, cx| this.flush_before_close(cx));
             if !app.read(cx).dirty {
                 return true;
             }
@@ -363,6 +369,7 @@ impl App {
             sidebar_open: true,
             rail_drag: None,
             rail_save_task: None,
+            settings_save_task: None,
             scan_generation: 0,
             session_generation: 0,
             main_view: MainView::Document,
@@ -381,6 +388,8 @@ impl App {
             mock,
         };
         app.watch_opacity(cx);
+        // 缓存作用域在结构体成型后设置（依赖 `mock` 与配置里的模型名）。
+        app.cache.set_scope(app.cache_scope());
         // 整篇解析与目录扫描都放后台（Q-010 口径）：启动不阻塞 UI 线程。
         app.reparse_units(cx);
         app.rescan_workspaces(cx);

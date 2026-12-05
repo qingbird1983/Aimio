@@ -108,6 +108,10 @@ pub trait TranslationProvider: Send + Sync {
     ) -> Result<String, ProviderError>;
 }
 
+/// 系统提示词版本号：`SYSTEM_PROMPT` 措辞有实质变更时 +1，
+/// 配合缓存作用域让旧提示词产出的译文不再命中（`loommd-app` 组装 scope 时使用）。
+pub const PROMPT_VERSION: u32 = 1;
+
 /// 系统提示词：译文保留 Markdown 标记，代码与 URL 原样不动。
 ///
 /// 译文要保留标记是 Q-004 哈希键含标记的前提（标记变了译文就该重译）。

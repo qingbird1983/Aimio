@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use gpui_kit::gpui::{Context, Window};
 use loommd_i18n::{Locale, Text, fill, tr};
-use loommd_translate::TranslationCache;
+use loommd_translate::{PROMPT_VERSION, TranslationCache};
 
 use crate::app::App;
 use crate::save::confirm_unsaved;
@@ -97,6 +97,8 @@ impl App {
 
         let cache_file = loommd_translate::cache_path(&path);
         self.cache = TranslationCache::load(&cache_file).unwrap_or_default();
+        // 换缓存后按当前模型重建作用域：旧文档缓存文件里的键带自己的 scope，互不串扰。
+        self.cache.set_scope(self.cache_scope());
         self.cache_file = Some(cache_file);
 
         self.document = document;
@@ -131,6 +133,21 @@ impl App {
         self.remember_document(&path, cx);
         self.reveal_document();
         cx.notify();
+    }
+
+    /// 缓存作用域：模型名 + 提示词版本。换模型或改提示词后旧译文不再命中，
+    /// 也不会互相冒充；mock provider 用独立作用域，演示产物不污染真实模型的缓存。
+    pub(crate) fn cache_scope(&self) -> String {
+        let model = if self.mock {
+            "mock"
+        } else {
+            self.config
+                .provider
+                .model
+                .as_deref()
+                .unwrap_or("unconfigured")
+        };
+        format!("{model}/prompt-v{PROMPT_VERSION}")
     }
 
     /// 记入最近打开并写回配置（「启动时打开」与「最近访问」共用这份数据）。

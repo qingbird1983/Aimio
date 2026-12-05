@@ -1,6 +1,7 @@
 //! OpenAI 兼容接口的 provider 实现（DeepSeek / 通义 / Kimi / 本地 Ollama 同协议）。
 
 use std::io::{BufRead, BufReader};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -27,17 +28,29 @@ pub struct OpenAiCompatible {
 
 impl OpenAiCompatible {
     /// 构造 provider；`base_url` 不要带结尾斜杠。
+    ///
+    /// agent 带三层超时兜底（`ureq` 默认全部无超时，一个 stall 的连接会让后台任务
+    /// 永久阻塞在「读一行」上，取消令牌只在两行之间检查，救不了阻塞中的读）：
+    /// - 连接 15 秒：连不上的服务尽早失败；
+    /// - 首字节 60 秒：服务器收到请求必须开始回复；
+    /// - 单次读 120 秒：流式两块之间的最大间隔——本地 Ollama 慢生成只要持续有输出就不会触发，
+    ///   真正的 stall 超时后该段进失败列表，任务继续下一段而不是卡死整个翻译。
     pub fn new(
         base_url: impl Into<String>,
         api_key: impl Into<String>,
         model: impl Into<String>,
     ) -> Self {
+        let config = ureq::Agent::config_builder()
+            .timeout_connect(Some(Duration::from_secs(15)))
+            .timeout_recv_response(Some(Duration::from_secs(60)))
+            .timeout_per_read(Some(Duration::from_secs(120)))
+            .build();
         Self {
             base_url: base_url.into().trim_end_matches('/').to_owned(),
             api_key: api_key.into(),
             model: model.into(),
             disable_reasoning: false,
-            agent: ureq::Agent::new_with_defaults(),
+            agent: ureq::Agent::new_with_config(config),
         }
     }
 
@@ -89,6 +102,18 @@ impl OpenAiCompatible {
     fn endpoint(&self) -> String {
         format!("{}/chat/completions", self.base_url)
     }
+}
+
+/// 当前设置了哪些 `LOOMMD_*` 环境变量（它们优先于配置文件生效）。
+///
+/// 设置页保存 provider 时据此提示「正被环境变量覆盖」——否则界面显示「已保存」，
+/// 用户却看不到改动生效（环境变量赢了）。返回逗号分隔的变量名；没有则 `None`。
+pub fn env_overrides() -> Option<String> {
+    let names: Vec<&str> = [ENV_API_KEY, ENV_BASE_URL, ENV_MODEL]
+        .into_iter()
+        .filter(|name| std::env::var(name).is_ok_and(|value| !value.is_empty()))
+        .collect();
+    (!names.is_empty()).then(|| names.join(" / "))
 }
 
 #[derive(Serialize)]

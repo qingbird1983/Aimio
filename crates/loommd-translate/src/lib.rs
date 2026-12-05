@@ -35,10 +35,11 @@ mod view;
 pub use cache::{CacheError, TranslationCache};
 pub use key::content_key;
 pub use mock::EchoProvider;
-pub use openai::{ENV_API_KEY, ENV_BASE_URL, ENV_MODEL, OpenAiCompatible};
+pub use openai::{ENV_API_KEY, ENV_BASE_URL, ENV_MODEL, OpenAiCompatible, env_overrides};
 pub use plan::{Plan, plan};
 pub use provider::{
-    CancelToken, ProviderError, SYSTEM_PROMPT, TranslationProvider, TranslationRequest,
+    CancelToken, PROMPT_VERSION, ProviderError, SYSTEM_PROMPT, TranslationProvider,
+    TranslationRequest,
 };
 pub use unit::{TranslationUnit, UnitKind, split_units};
 pub use view::{

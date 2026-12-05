@@ -88,23 +88,24 @@ pub fn absolute(path: &Path) -> PathBuf {
 ///
 /// 相对路径的语义依赖启动目录，同一个目录会以不同写法在侧栏出现两次；
 /// 规范化既统一写法也去重（同一目录的不同写法解析到同一个键）。
+/// 解析**失败**的条目原样保留、按原字符串去重——网络盘离线、移动硬盘未挂载只是
+/// 暂时的，静默删掉会让用户下次启动找不到工作区，还得重新添加一遍。
 /// 列表有变化时返回 `true`，调用方据此把配置写回盘。
 pub fn normalize_config_paths(config: &mut Config) -> bool {
     let mut changed = false;
-    let mut keys = HashSet::new();
+
+    // 工作区：可达的规范化写法 + 按解析键去重；暂不可达的原样保留 + 按字符串去重。
+    let mut resolved = HashSet::new();
+    let mut unresolved = HashSet::new();
     let normalized: Vec<String> = config
         .workspaces
         .iter()
         .filter_map(|entry| {
             let path = absolute(&native(Path::new(entry)));
-            // `canonicalize` 既是存在性校验，也是去重键。
-            let Ok(key) = std::fs::canonicalize(&path) else {
-                return None;
-            };
-            if !keys.insert(key) {
-                return None;
+            match std::fs::canonicalize(&path) {
+                Ok(key) => resolved.insert(key).then(|| path.display().to_string()),
+                Err(_) => unresolved.insert(entry.clone()).then(|| entry.clone()),
             }
-            Some(path.display().to_string())
         })
         .collect();
     if normalized != config.workspaces {
@@ -112,18 +113,28 @@ pub fn normalize_config_paths(config: &mut Config) -> bool {
         changed = true;
     }
 
-    // `recent` 同理：规范化后按路径去重（列表最新在前，保留先出现的那条）。
-    let mut seen = HashSet::new();
+    // `recent` 同理（列表最新在前，保留先出现的那条）；可达条目按解析键去重——
+    // `F:\a.md` 与 `f:\a.md` 在 Windows 上是同一文件，不该在列表里并存两条。
+    let mut resolved = HashSet::new();
+    let mut unresolved = HashSet::new();
     let normalized_recent: Vec<RecentDocument> = config
         .recent
         .iter()
-        .map(|item| RecentDocument {
-            path: absolute(&native(Path::new(&item.path)))
-                .display()
-                .to_string(),
-            opened_at: item.opened_at,
+        .filter_map(|item| {
+            let path = absolute(&native(Path::new(&item.path)));
+            match std::fs::canonicalize(&path) {
+                Ok(key) => resolved.insert(key).then(|| RecentDocument {
+                    path: path.display().to_string(),
+                    opened_at: item.opened_at,
+                }),
+                Err(_) => unresolved
+                    .insert(item.path.clone())
+                    .then(|| RecentDocument {
+                        path: item.path.clone(),
+                        opened_at: item.opened_at,
+                    }),
+            }
         })
-        .filter(|item| seen.insert(item.path.clone()))
         .collect();
     if normalized_recent != config.recent {
         config.recent = normalized_recent;
@@ -193,6 +204,104 @@ fn sort(entries: &mut [Entry]) {
             .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
             .then_with(|| a.name.cmp(&b.name))
     });
+}
+
+/// 侧栏树里当前可见的行数（行高固定，动画目标高度可以精确算出来）。
+///
+/// 收起过渡中的目录（`collapsing`）的子行**仍计入**：父容器的高度目标此刻还没变小，
+/// 子行要留在树里把高度过渡播完——只按 `expanded` 数会把它们瞬间裁掉，
+/// 收起动效就只剩「工作区根」这一层还成立。
+pub(crate) fn visible_rows(
+    entries: &[Entry],
+    expanded: &HashSet<PathBuf>,
+    collapsing: &HashSet<PathBuf>,
+) -> usize {
+    entries
+        .iter()
+        .map(|entry| match entry.kind {
+            Kind::Directory
+                if expanded.contains(&entry.path) || collapsing.contains(&entry.path) =>
+            {
+                1 + visible_rows(&entry.children, expanded, collapsing)
+            }
+            _ => 1,
+        })
+        .sum()
+}
+
+#[cfg(test)]
+mod row_visibility_tests {
+    use super::*;
+
+    fn file(path: &str) -> Entry {
+        Entry {
+            path: PathBuf::from(path),
+            name: path.to_owned(),
+            kind: Kind::File,
+            children: Vec::new(),
+        }
+    }
+
+    fn dir(path: &str, children: Vec<Entry>) -> Entry {
+        Entry {
+            path: PathBuf::from(path),
+            name: path.to_owned(),
+            kind: Kind::Directory,
+            children,
+        }
+    }
+
+    #[test]
+    fn counts_only_expanded_subtrees() {
+        let tree = [dir(
+            "ws",
+            vec![dir("docs", vec![file("docs/a.md")]), file("b.md")],
+        )];
+        let expanded: HashSet<PathBuf> = HashSet::new();
+
+        assert_eq!(visible_rows(&tree, &expanded, &HashSet::new()), 1);
+    }
+
+    #[test]
+    fn expanded_directory_counts_its_subtree() {
+        let tree = [dir(
+            "ws",
+            vec![dir("docs", vec![file("docs/a.md")]), file("b.md")],
+        )];
+        let mut expanded = HashSet::new();
+        expanded.insert(PathBuf::from("ws"));
+
+        // ws 展开：ws + docs + b.md = 3（docs 还没展开，它的子行不算）。
+        assert_eq!(visible_rows(&tree, &expanded, &HashSet::new()), 3);
+    }
+
+    #[test]
+    fn collapsing_directory_keeps_its_rows_until_the_transition_ends() {
+        let tree = [dir(
+            "ws",
+            vec![dir("docs", vec![file("docs/a.md")]), file("b.md")],
+        )];
+        let mut expanded = HashSet::new();
+        expanded.insert(PathBuf::from("ws"));
+        // 收起 docs：`expanded` 里已经移除，但 200ms 过渡期间子行仍要占高度——
+        // 否则父容器高度目标立刻变小，过渡中的子行被瞬间裁掉（收起动效失效）。
+        let mut collapsing = HashSet::new();
+        collapsing.insert(PathBuf::from("docs"));
+
+        assert_eq!(visible_rows(&tree, &expanded, &collapsing), 4);
+    }
+
+    #[test]
+    fn collapsed_directory_after_transition_drops_its_rows() {
+        let tree = [dir(
+            "ws",
+            vec![dir("docs", vec![file("docs/a.md")]), file("b.md")],
+        )];
+        let mut expanded = HashSet::new();
+        expanded.insert(PathBuf::from("ws"));
+        // 过渡结束：collapsing 清空，高度落到收起后的目标。
+        assert_eq!(visible_rows(&tree, &expanded, &HashSet::new()), 3);
+    }
 }
 
 #[cfg(test)]
@@ -366,5 +475,94 @@ mod tests {
     fn absolute_returns_missing_paths_unchanged() {
         let missing = Path::new("definitely-not-here-9f3a.md");
         assert_eq!(absolute(missing), missing.to_path_buf());
+    }
+
+    #[test]
+    fn normalize_keeps_unreachable_workspaces_instead_of_dropping_them() {
+        let temp = TempDir::new("normalize");
+        temp.dir("real");
+        let missing = "definitely-offline-9f3a";
+
+        let mut config = Config {
+            workspaces: vec![
+                temp.0.join("real").display().to_string(),
+                missing.to_owned(),
+            ],
+            ..Config::default()
+        };
+
+        normalize_config_paths(&mut config);
+        // 可达的保留；不可达的（网络盘离线等）也保留——静默删掉会让用户重找目录。
+        assert_eq!(config.workspaces.len(), 2, "{:?}", config.workspaces);
+        assert!(
+            config.workspaces.iter().any(|entry| entry.contains("real")),
+            "{:?}",
+            config.workspaces
+        );
+        assert!(config.workspaces.contains(&missing.to_owned()));
+
+        // 第二遍：已收敛，不再有变化。
+        assert!(!normalize_config_paths(&mut config));
+    }
+
+    #[test]
+    fn normalize_deduplicates_workspaces_by_resolution() {
+        let temp = TempDir::new("dedupe");
+        temp.dir("real");
+        let real = temp.0.join("real").display().to_string();
+
+        let mut config = Config {
+            workspaces: vec![real.clone(), real.clone()],
+            ..Config::default()
+        };
+        normalize_config_paths(&mut config);
+        assert_eq!(config.workspaces, vec![real]);
+    }
+
+    #[test]
+    fn normalize_keeps_unreachable_recent_entries() {
+        let missing = "definitely-offline-9f3a\\doc.md";
+
+        let mut config = Config {
+            recent: vec![RecentDocument {
+                path: missing.to_owned(),
+                opened_at: 1,
+            }],
+            ..Config::default()
+        };
+
+        normalize_config_paths(&mut config);
+        assert_eq!(config.recent.len(), 1, "{:?}", config.recent);
+        assert_eq!(config.recent[0].path, missing);
+    }
+
+    #[test]
+    fn normalize_deduplicates_recent_by_resolution() {
+        let temp = TempDir::new("recent-dedupe");
+        temp.file("doc.md");
+        let real = temp.0.join("doc.md");
+        let upper = real.display().to_string().to_uppercase();
+        let lower = real.display().to_string().to_lowercase();
+
+        let mut config = Config {
+            recent: vec![
+                RecentDocument {
+                    path: upper,
+                    opened_at: 2,
+                },
+                RecentDocument {
+                    path: lower,
+                    opened_at: 1,
+                },
+            ],
+            ..Config::default()
+        };
+
+        normalize_config_paths(&mut config);
+
+        // Windows 路径大小写不敏感：两条指同一文件，保留最新的那条。
+        // （其他平台上两条算不同文件，都保留。）
+        let expected = if cfg!(windows) { 1 } else { 2 };
+        assert_eq!(config.recent.len(), expected, "{:?}", config.recent);
     }
 }

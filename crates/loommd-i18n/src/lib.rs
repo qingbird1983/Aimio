@@ -43,7 +43,6 @@ texts! {
 
     // 顶栏翻译分组：译文视图入口与呈现方式
     TranslationView,
-    TranslationViewMode,
     TranslationOff,
     TranslationSideBySideShort,
 
@@ -70,10 +69,7 @@ texts! {
     TitleReadFailed,
     NoDocumentName,
 
-    // 状态栏
-    CharCount,
-    LayoutHint,
-    Unsaved,
+    // 顶栏提示（原状态栏内容，状态栏已移除）
     Parsing,
     TranslateProgress,
     TranslateFailures,
@@ -83,7 +79,6 @@ texts! {
     ConfigDirUnavailable,
     ConfigReadFailed,
     ConfigWriteFailed,
-    ThemeNotSaved,
 
     // 空态与错误态
     EmptyTitle,
@@ -168,6 +163,7 @@ texts! {
     SettingsDisableReasoning,
     SettingsDisableReasoningDesc,
     SettingsProviderSaved,
+    SettingsProviderEnvOverride,
     SettingsProviderInvalid,
     SettingsProviderMock,
     SettingsLibraryDesc,
@@ -248,7 +244,6 @@ fn zh(text: Text) -> &'static str {
         Text::WindowClose => "关闭",
 
         Text::TranslationView => "译文",
-        Text::TranslationViewMode => "显示方式",
         Text::TranslationOff => "回原文",
         Text::TranslationSideBySideShort => "对照",
         Text::More => "更多",
@@ -257,9 +252,6 @@ fn zh(text: Text) -> &'static str {
         Text::TitleReadFailed => "（读取失败）",
         Text::NoDocumentName => "未打开文档",
 
-        Text::CharCount => "{count} 字符",
-        Text::LayoutHint => "左栏编辑 · 右栏预览 / 译文",
-        Text::Unsaved => "未保存",
         Text::Parsing => "解析中…",
         Text::TranslateProgress => "翻译 {done}/{total}",
         Text::TranslateFailures => "{count} 段失败：{reason}",
@@ -271,7 +263,6 @@ fn zh(text: Text) -> &'static str {
         }
         Text::ConfigReadFailed => "配置读取失败（已用内置默认值）：{error}",
         Text::ConfigWriteFailed => "配置写入失败：{error}",
-        Text::ThemeNotSaved => "配置目录不可用，主题切换未保存",
 
         Text::EmptyTitle => "尚未打开文档",
         Text::EmptyHintOpen => "用 `loommd <文档.md>` 打开一个 Markdown 文件。",
@@ -356,6 +347,9 @@ fn zh(text: Text) -> &'static str {
             "DeepSeek 等模型默认开启推理，翻译用不上；其他服务不认识该参数时保持关闭。"
         }
         Text::SettingsProviderSaved => "翻译引擎配置已更新",
+        Text::SettingsProviderEnvOverride => {
+            "配置已保存，但 {names} 环境变量优先于配置文件，实际生效以环境变量为准"
+        }
         Text::SettingsProviderInvalid => "翻译引擎配置无效，仍在用之前的设置：{error}",
         Text::SettingsProviderMock => "演示引擎（--mock-translator）下不重建翻译引擎",
         Text::SettingsLibraryDesc => "侧栏列出的文件夹；移除后侧栏同步。",
@@ -407,7 +401,6 @@ fn en(text: Text) -> &'static str {
         Text::WindowClose => "Close",
 
         Text::TranslationView => "Translation",
-        Text::TranslationViewMode => "View mode",
         Text::TranslationOff => "Show source",
         Text::TranslationSideBySideShort => "Side by side",
         Text::More => "More",
@@ -416,9 +409,6 @@ fn en(text: Text) -> &'static str {
         Text::TitleReadFailed => " (read failed)",
         Text::NoDocumentName => "No document",
 
-        Text::CharCount => "{count} chars",
-        Text::LayoutHint => "Edit on the left · preview / translation on the right",
-        Text::Unsaved => "Unsaved",
         Text::Parsing => "Parsing…",
         Text::TranslateProgress => "Translating {done}/{total}",
         Text::TranslateFailures => "{count} failed: {reason}",
@@ -432,7 +422,6 @@ fn en(text: Text) -> &'static str {
         }
         Text::ConfigReadFailed => "Config read failed (using built-in defaults): {error}",
         Text::ConfigWriteFailed => "Config write failed: {error}",
-        Text::ThemeNotSaved => "Config directory unavailable, theme change not saved",
 
         Text::EmptyTitle => "No document open",
         Text::EmptyHintOpen => "Open a Markdown file with `loommd <doc.md>`.",
@@ -523,6 +512,9 @@ fn en(text: Text) -> &'static str {
             "Models like DeepSeek reason by default, which translation does not need; leave off for services that reject the parameter."
         }
         Text::SettingsProviderSaved => "Translation engine updated",
+        Text::SettingsProviderEnvOverride => {
+            "Settings saved, but the {names} environment variables take precedence over the config file"
+        }
         Text::SettingsProviderInvalid => {
             "Translation engine settings are invalid, still using the previous ones: {error}"
         }

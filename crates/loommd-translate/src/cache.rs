@@ -9,6 +9,9 @@ use serde::{Deserialize, Serialize};
 /// 落盘格式版本；读到别的版本直接拒绝加载，避免误读旧格式。
 const FORMAT_VERSION: u32 = 1;
 
+/// 作用域分隔符：真实键 = `{scope}\u{1}{key}`。`\u{1}` 不出现在哈希键（hex）里，不会歧义。
+const SCOPE_SEPARATOR: char = '\u{1}';
+
 /// 缓存读写失败。
 #[derive(Debug)]
 pub enum CacheError {
@@ -55,9 +58,14 @@ impl From<serde_json::Error> for CacheError {
 ///
 /// 键由 `content_key` 生成，值是译文文本（保留 Markdown 标记）。用 `BTreeMap` 让落盘内容
 /// 按键排序，重复保存不产生无意义 diff。
+///
+/// 缓存带**作用域**（模型名 + 提示词版本，见 [`TranslationCache::set_scope`]）：
+/// 同一段原文在不同模型下的译文分别存取，换模型后旧译文不再冒充新模型的产物；
+/// 旧作用域的条目保留在文件里，换回来仍命中（省 token）。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TranslationCache {
     entries: BTreeMap<String, String>,
+    scope: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -67,22 +75,39 @@ struct CacheFile {
 }
 
 impl TranslationCache {
-    /// 空缓存。
+    /// 空缓存（空作用域：键原样使用，兼容无作用域的旧文件）。
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// 设置作用域（如 `deepseek-flash` + 提示词版本）。之后的每次存取都用
+    /// `{scope}{分隔}{key}` 作为真实键；作用域不同互不命中。
+    pub fn set_scope(&mut self, scope: impl Into<String>) {
+        self.scope = scope.into();
+    }
+
+    /// 作用域化的真实键。
+    fn scoped(&self, key: &str) -> String {
+        if self.scope.is_empty() {
+            key.to_owned()
+        } else {
+            format!("{}{}{}", self.scope, SCOPE_SEPARATOR, key)
+        }
+    }
+
     /// 取译文；未命中返回 `None`。
     pub fn get(&self, key: &str) -> Option<&str> {
-        self.entries.get(key).map(String::as_str)
+        self.entries.get(&self.scoped(key)).map(String::as_str)
     }
 
     /// 写入（或覆盖）一条译文。
     pub fn insert(&mut self, key: impl Into<String>, translation: impl Into<String>) {
-        self.entries.insert(key.into(), translation.into());
+        let key = key.into();
+        let scoped = self.scoped(&key);
+        self.entries.insert(scoped, translation.into());
     }
 
-    /// 条目数。
+    /// 条目数（所有作用域合计）。
     pub fn len(&self) -> usize {
         self.entries.len()
     }
@@ -110,16 +135,127 @@ impl TranslationCache {
         }
         Ok(Self {
             entries: file.entries,
+            scope: String::new(),
         })
     }
 
-    /// 写入文件（覆盖）。
+    /// 写入文件（覆盖）。落盘走原子写：写一半崩溃不留半截缓存文件。
     pub fn save(&self, path: &Path) -> Result<(), CacheError> {
         let file = CacheFile {
             version: FORMAT_VERSION,
             entries: self.entries.clone(),
         };
-        std::fs::write(path, serde_json::to_string(&file)?)?;
+        write_atomic(path, serde_json::to_string(&file)?.as_bytes())?;
         Ok(())
+    }
+}
+
+/// 原子写：先写同目录临时文件（fsync 落盘）再改名覆盖目标。
+///
+/// 直接 `fs::write` 是先截断再写入——写一半崩溃 / 断电 / 磁盘满会把原文件留在半截状态；
+/// 临时文件 + 改名让目标要么是旧内容、要么是完整新内容。失败时清理临时文件。
+fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), std::io::Error> {
+    let tmp = path.with_extension("loommd-tmp");
+    let result = (|| -> std::io::Result<()> {
+        let mut file = std::fs::File::create(&tmp)?;
+        use std::io::Write as _;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&tmp, path)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_path(name: &str) -> std::path::PathBuf {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system time")
+            .as_nanos();
+        std::env::temp_dir().join(format!(
+            "loommd-cache-{}-{name}-{nanos}.json",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn round_trips_entries() {
+        let path = temp_path("roundtrip");
+        let mut cache = TranslationCache::new();
+        cache.insert("aaa", "第一段译文");
+        cache.save(&path).expect("save");
+
+        let loaded = TranslationCache::load(&path).expect("load");
+        assert_eq!(loaded.get("aaa"), Some("第一段译文"));
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn save_leaves_no_temporary_behind() {
+        let path = temp_path("no-tmp");
+        let mut cache = TranslationCache::new();
+        cache.insert("k", "v");
+        cache.save(&path).expect("save");
+
+        let dir = path.parent().expect("parent");
+        let leftovers: Vec<_> = std::fs::read_dir(dir)
+            .expect("read dir")
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| entry.file_name().to_string_lossy().ends_with(".loommd-tmp"))
+            .collect();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn scopes_do_not_hit_each_others_entries() {
+        let mut cache = TranslationCache::new();
+        cache.set_scope("model-a\u{1}1");
+        cache.insert("k", "A 的译文");
+        assert_eq!(cache.get("k"), Some("A 的译文"));
+
+        // 换模型：同一段原文的键不再命中——旧译文不能冒充新模型的产物。
+        cache.set_scope("model-b\u{1}1");
+        assert_eq!(cache.get("k"), None);
+        cache.insert("k", "B 的译文");
+
+        // 换回来：旧作用域的条目仍在，命中不重译。
+        cache.set_scope("model-a\u{1}1");
+        assert_eq!(cache.get("k"), Some("A 的译文"));
+    }
+
+    #[test]
+    fn empty_scope_keeps_keys_verbatim() {
+        let mut cache = TranslationCache::new();
+        cache.insert("k", "v");
+        assert_eq!(cache.entries.get("k").map(String::as_str), Some("v"));
+    }
+
+    #[test]
+    fn missing_file_loads_as_empty() {
+        let cache = TranslationCache::load(Path::new("definitely-not-here-8f3a.json"));
+        assert!(cache.expect("empty").is_empty());
+    }
+
+    #[test]
+    fn rejects_other_format_versions() {
+        let path = temp_path("version");
+        std::fs::write(&path, r#"{"version":99,"entries":{}}"#).expect("seed");
+        let error = TranslationCache::load(&path).expect_err("version mismatch");
+        assert!(matches!(
+            error,
+            CacheError::Version {
+                found: 99,
+                expected: 1
+            }
+        ));
+        std::fs::remove_file(&path).ok();
     }
 }

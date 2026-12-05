@@ -273,7 +273,7 @@ impl App {
         let target = export_path(&document_path);
         let text = export_translation(&self.source, &self.units, &self.cache, self.locale);
         let locale = self.locale;
-        self.message = Some(match std::fs::write(&target, text) {
+        self.message = Some(match crate::save::write_document(&target, &text) {
             Ok(()) => fill(
                 tr(locale, Text::Exported),
                 &[("path", &target.display().to_string())],

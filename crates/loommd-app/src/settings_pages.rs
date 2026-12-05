@@ -572,12 +572,17 @@ impl App {
     pub(crate) fn watch_opacity(&self, cx: &mut Context<Self>) {
         let slider = self.opacity_slider.clone();
         cx.subscribe(&slider, |this, _slider, event: &SliderEvent, cx| {
-            if let SliderEvent::Change(value) = event {
-                let next = value.end().round() as u8;
-                this.config.set_rail_opacity(next);
-                this.mirror.rail_opacity.set(this.config.rail_opacity);
-                this.save_config(cx);
-                cx.notify();
+            match event {
+                // 拖动中：只更新内存并实时预览——`Change` 每动一格发一次，
+                // 一次手势几十次同步写盘没有意义。
+                SliderEvent::Change(value) => {
+                    let next = value.end().round() as u8;
+                    this.config.set_rail_opacity(next);
+                    this.mirror.rail_opacity.set(this.config.rail_opacity);
+                    cx.notify();
+                }
+                // 松手（或键盘 / 辅助技术步进后）：一次动作落盘一次。
+                SliderEvent::Release(_) => this.save_config(cx),
             }
         })
         .detach();

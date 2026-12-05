@@ -10,6 +10,7 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui_kit::AppContext as _;
 use gpui_kit::actions;
@@ -251,7 +252,8 @@ impl App {
         cx.notify();
     }
 
-    /// provider 的文本字段变了：写回配置并重建 provider。
+    /// provider 的文本字段变了：更新内存并重建 provider；落盘走防抖
+    /// （`Change` 逐键触发，每敲一个字符同步写一次配置文件没有意义）。
     pub(crate) fn set_provider_text(
         &mut self,
         field: ProviderField,
@@ -275,17 +277,28 @@ impl App {
             ProviderField::ApiKey => *self.mirror.api_key.borrow_mut() = value,
         }
         self.apply_provider(cx);
+        self.schedule_settings_save(cx);
     }
 
     pub(crate) fn set_disable_reasoning(&mut self, on: bool, cx: &mut Context<Self>) {
         self.config.provider.disable_reasoning = Some(on);
         self.mirror.disable_reasoning.set(on);
         self.apply_provider(cx);
+        self.schedule_settings_save(cx);
+    }
+
+    /// provider 改动的防抖落盘：停止改动 300ms 后才写配置文件，期间再改就重置计时。
+    pub(crate) fn schedule_settings_save(&mut self, cx: &mut Context<Self>) {
+        const SETTINGS_SAVE_IDLE: Duration = Duration::from_millis(300);
+        self.settings_save_task = None;
+        self.settings_save_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SETTINGS_SAVE_IDLE).await;
+            this.update(cx, |this, cx| this.save_config(cx)).ok();
+        }));
     }
 
     /// 按当前配置重建 provider；失败时保留旧 provider 并在顶栏给原因。
     fn apply_provider(&mut self, cx: &mut Context<Self>) {
-        self.save_config(cx);
         if self.mock {
             self.message = Some(tr(self.locale, Text::SettingsProviderMock).to_owned());
             cx.notify();
@@ -301,7 +314,15 @@ impl App {
         match built {
             Ok(provider) => {
                 self.provider = Some(Arc::new(provider) as Arc<dyn TranslationProvider>);
-                self.message = Some(tr(self.locale, Text::SettingsProviderSaved).to_owned());
+                // 环境变量优先于配置文件（Q-008 决策）：有覆盖项时「已保存」会误导——
+                // 用户以为改好了模型，运行时仍是环境变量的值。
+                self.message = Some(match loommd_translate::env_overrides() {
+                    Some(names) => fill(
+                        tr(self.locale, Text::SettingsProviderEnvOverride),
+                        &[("names", &names)],
+                    ),
+                    None => tr(self.locale, Text::SettingsProviderSaved).to_owned(),
+                });
             }
             Err(error) => {
                 self.message = Some(fill(

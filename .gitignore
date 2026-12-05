@@ -91,3 +91,6 @@ tmp/
 
 # 大文件二进制资产须先写 ADR 方可入库（standards/08）
 # 构建产物目录一律不入库（名称按项目布局回填，如 target/、dist/、out/）
+
+# 驱动运行残留（NVIDIA umdlogs 等）——与本仓库无关，一律不入库
+NVIDIA Corporation/
