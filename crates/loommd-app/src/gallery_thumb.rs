@@ -1,24 +1,25 @@
 //! 宫格卡片：缩略图读 8KB 前缀，卡片行是独立实体（滚动缓存的最小粒度）。
 //!
+//! 视觉照 quiet-md 的文件夹页：文档卡是「文件名标题 + 整页 0.28 缩略」的一整张白纸；
+//! 文件夹卡是背板 + tab + 三张倾斜纸 + 玻璃前片（canvas 自绘——元素级 transform 不存在）。
+//!
 //! Q-024 实测：不把一行卡片包成独立实体、用 `AnyView::cached` 复用渲染结果时，
 //! 4 张可见卡每帧全量重排要 42ms（8KB 前缀）；缓存后 P95 8.5ms。
-//! 因此**行是缓存单位**：滚动时行内容不变，直接复用上一帧。
 
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use gpui_kit::assets::IconName;
 use gpui_kit::component::{
     ActiveTheme as _, h_flex,
     text::{TextView, TextViewState},
     v_flex,
 };
 use gpui_kit::gpui::{
-    AnyElement, AppContext as _, Entity, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _,
-    WeakEntity, Window, div, px,
+    AnyElement, AppContext as _, BoxShadow, Context as GpuiContext, Entity, FontWeight,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
+    StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, canvas, div, hsla, point, px,
 };
 use loommd_i18n::{Locale, Text, fill, tr};
 
@@ -32,19 +33,107 @@ pub(crate) const EXCERPT_BYTES: usize = 8 * 1024;
 const THUMB_CACHE_LIMIT: usize = 128;
 /// 缩略图字号系数（正文 15 × 0.28）。
 const SCALE: f32 = 0.28;
+/// 文档卡圆角：参考是 squircle 32，视觉半径约为卡宽的 5%（≈14）；gpui 没有超椭圆，
+/// 用普通圆角 14 对齐观感（32 的普通圆角会明显比参考更圆）。
+const CARD_RADIUS: f32 = 14.;
 
-/// 读文档前 8KB（在 UTF-8 字符边界处截断）；读不到返回 `None`。
+/// 读文档前 8KB（在 UTF-8 字符边界处截断），去掉开头的 H1——文件名会是卡片标题，
+/// 不再重复文档自己的标题；读不到返回 `None`。
 pub(crate) fn excerpt(path: &Path) -> Option<String> {
     let mut file = std::fs::File::open(path).ok()?;
     let mut buf = vec![0u8; EXCERPT_BYTES];
     let read = file.read(&mut buf).ok()?;
     buf.truncate(read);
-    Some(decode_prefix(&buf))
+    Some(sanitize_for_thumb(&strip_leading_heading(&decode_prefix(
+        &buf,
+    ))))
+}
+
+/// 缩略图预处理：去掉在 0.28 字号下会错位的东西。
+///
+/// - 任务列表的 `[x]` / `[ ]`：TextView 的勾选图标不随字号缩放，在小缩略里会
+///   变成一大块黑图标把文字挤走；缩略里按普通列表显示。
+/// - 图片：内联 SVG / data URL 在极小字号下尺寸与定位都不可靠，用 alt 文本代替。
+///   代码块内的内容原样保留。
+pub(crate) fn sanitize_for_thumb(text: &str) -> String {
+    let mut out = String::new();
+    let mut fenced = false;
+    for line in text.lines() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            fenced = !fenced;
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        }
+        if fenced {
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        }
+        out.push_str(&strip_inline_images(&strip_task_marker(line)));
+        out.push('\n');
+    }
+    out
+}
+
+/// `- [x] done` → `- done`（保留列表符号与缩进）。
+fn strip_task_marker(line: &str) -> String {
+    let indent = line.len() - line.trim_start().len();
+    let (pad, rest) = line.split_at(indent);
+    for marker in ["- ", "* ", "+ "] {
+        if let Some(item) = rest.strip_prefix(marker) {
+            let item = item.trim_start();
+            for boxed in ["[ ]", "[x]", "[X]"] {
+                if let Some(after) = item.strip_prefix(boxed) {
+                    return format!("{pad}{marker}{}", after.trim_start());
+                }
+            }
+        }
+    }
+    line.to_owned()
+}
+
+/// `![alt](url)` → `alt`；`<img …>` 删除。
+fn strip_inline_images(line: &str) -> String {
+    let mut out = String::new();
+    let mut rest = line;
+    while let Some(start) = rest.find("![") {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 2..];
+        let Some(close) = after.find("](") else {
+            out.push_str(&rest[start..]);
+            return strip_html_images(&out);
+        };
+        let alt = &after[..close];
+        let tail = &after[close + 2..];
+        let Some(paren) = tail.find(')') else {
+            out.push_str(&rest[start..]);
+            return strip_html_images(&out);
+        };
+        out.push_str(alt);
+        rest = &tail[paren + 1..];
+    }
+    out.push_str(rest);
+    strip_html_images(&out)
+}
+
+fn strip_html_images(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("<img") {
+        out.push_str(&rest[..start]);
+        let Some(end) = rest[start..].find('>') else {
+            return out;
+        };
+        rest = &rest[start + end + 1..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// 把字节前缀解码为字符串；末尾不完整的 UTF-8 序列丢弃。
 pub(crate) fn decode_prefix(bytes: &[u8]) -> String {
-    // 正常文档只有末尾最多 3 字节不完整；从后往前试几个边界即可。
     for trim in 0..=3.min(bytes.len()) {
         let end = bytes.len() - trim;
         if let Ok(text) = std::str::from_utf8(&bytes[..end]) {
@@ -52,6 +141,26 @@ pub(crate) fn decode_prefix(bytes: &[u8]) -> String {
         }
     }
     String::from_utf8_lossy(bytes).into_owned()
+}
+
+/// 去掉文档开头的第一个 H1（`# `）与其后空行；卡片标题用文件名。
+pub(crate) fn strip_leading_heading(text: &str) -> String {
+    let mut lines = text.lines().peekable();
+    while matches!(lines.peek(), Some(line) if line.trim().is_empty()) {
+        lines.next();
+    }
+    if matches!(lines.peek(), Some(line) if line.trim_start().starts_with("# ")) {
+        lines.next();
+        while matches!(lines.peek(), Some(line) if line.trim().is_empty()) {
+            lines.next();
+        }
+    }
+    let mut out = String::new();
+    for line in lines {
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
 }
 
 fn modified(path: &Path) -> u64 {
@@ -69,6 +178,8 @@ pub(crate) struct Card {
     pub(crate) name: String,
     /// `Some(项数)` 表示文件夹卡。
     pub(crate) folder_items: Option<usize>,
+    /// 文件夹卡第一张纸上的标题（第一个子项）。
+    pub(crate) front: Option<String>,
     pub(crate) state: Option<Entity<TextViewState>>,
 }
 
@@ -90,7 +201,7 @@ impl GalleryRow {
         }
     }
 
-    fn card(&self, card: &Card, cx: &mut gpui_kit::gpui::Context<Self>) -> AnyElement {
+    fn card(&self, card: &Card, cx: &mut GpuiContext<Self>) -> AnyElement {
         let weak = self.app.clone();
         let path = card.path.clone();
         let id = SharedString::from(format!("gallery-card-{}", path.display()));
@@ -100,10 +211,9 @@ impl GalleryRow {
                 .id(id)
                 .on_click(move |_, _, cx| {
                     let path = path.clone();
-                    weak.update(cx, move |app, cx| {
+                    let _ = weak.update(cx, move |app, cx| {
                         app.open_gallery_dir(path, cx);
-                    })
-                    .ok();
+                    });
                 })
                 .into_any_element(),
             None => self
@@ -122,135 +232,169 @@ impl GalleryRow {
         }
     }
 
-    fn document_card(
-        &self,
-        card: &Card,
-        cx: &mut gpui_kit::gpui::Context<Self>,
-    ) -> gpui_kit::gpui::Div {
+    /// 文档卡：一整张白纸，左上角是文件名（去 `.md`），下面是 0.28 的整页缩略。
+    fn document_card(&self, card: &Card, cx: &mut GpuiContext<Self>) -> gpui_kit::gpui::Div {
         let theme = cx.theme();
         let border = theme.border;
         let hover = theme.foreground.alpha(0.22);
-        let mut card_el = v_flex()
+        let mut el = v_flex()
             .w(px(self.grid.col_w))
             .h(px(self.grid.card_h))
             .flex_none()
-            .rounded(px(32.))
+            .rounded(px(CARD_RADIUS))
             .border_1()
             .border_color(border)
             .bg(theme.background)
             .overflow_hidden()
             .cursor_pointer()
-            .hover(move |this| this.border_color(hover));
-        if let Some(state) = &card.state {
-            card_el = card_el.child(
+            .p(px(18.))
+            .shadow(vec![BoxShadow {
+                color: hsla(0., 0., 0., 0.05),
+                offset: point(px(0.), px(2.)),
+                blur_radius: px(8.),
+                spread_radius: px(0.),
+                inset: false,
+            }])
+            .hover(move |this| this.border_color(hover))
+            .child(
+                // 文件名就是缩略页的首行标题（隐藏扩展名，不缩放）。
                 div()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_hidden()
-                    .p(px(18.))
-                    .pb(px(10.))
-                    // 0.28 靠祖先字号继承，TextView 的标题 / 正文按它等比缩放。
-                    .text_size(px(15. * SCALE))
-                    .child(TextView::new(state).max_lines(38)),
-            );
-        }
-        card_el.child(
-            div().px(px(18.)).pb(px(14.)).child(
-                div()
+                    .flex_none()
+                    .mb(px(8.))
                     .text_size(px(14.))
                     .line_height(px(20.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(ink(cx))
                     .truncate()
                     .child(SharedString::from(card.name.clone())),
-            ),
-        )
+            );
+        if let Some(state) = &card.state {
+            el = el.child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_hidden()
+                    .text_size(px(15. * SCALE))
+                    .child(TextView::new(state).max_lines(36)),
+            );
+        }
+        el
     }
 
+    /// 文件夹卡：背板 + tab + 三张倾斜纸 + 玻璃前片（canvas），标签压在玻璃上。
     fn folder_card(
         &self,
         card: &Card,
         items: usize,
-        cx: &mut gpui_kit::gpui::Context<Self>,
+        cx: &mut GpuiContext<Self>,
     ) -> gpui_kit::gpui::Div {
         let theme = cx.theme();
         let (w, h) = (self.grid.col_w, self.grid.card_h);
-        let paper = |dx: f32, top: f32| {
-            div()
-                .absolute()
-                .left(px((w - w * 0.8) / 2. + dx * w))
-                .top(px(h * top))
-                .w(px(w * 0.8))
-                .h(px(h * 0.64))
-                .rounded(px(10.))
-                .border_1()
-                .border_color(theme.border)
-                .bg(theme.background)
-        };
+        let plate = theme.muted;
+        let paper = theme.background;
+        let edge = theme.border;
+        let shadow = hsla(0., 0., 0., 0.08);
+        let glass_top = theme.background.opacity(0.78);
+        let glass_bottom = theme.background.opacity(0.97);
+        let highlight = hsla(0., 0., 1., 0.85);
         let count = fill(
             tr(self.locale, Text::GalleryItemCount),
             &[("count", &items.to_string())],
         );
-        div()
+
+        let mut el = div()
             .w(px(w))
             .h(px(h))
             .flex_none()
             .relative()
-            .rounded(px(18.))
-            .bg(theme.muted)
-            .overflow_hidden()
             .cursor_pointer()
-            // 三张错位纸（quiet-md 的倾斜 / 斜切前片在 gpui 里要 canvas 自绘，
-            // 第一版先做错位堆叠；偏差见 phase-2-gallery.md §2）。
-            .child(paper(-0.035, 0.115))
-            .child(paper(0.03, 0.135))
             .child(
-                paper(0.0, 0.16).child(
-                    div()
-                        .size_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(
-                            gpui_kit::component::Icon::default()
-                                .path(IconName::FolderClosed.path())
-                                .size(px(40.))
-                                .text_color(muted(cx)),
-                        ),
-                ),
-            )
-            .child(
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, _, window, _| {
+                        crate::gallery_paint::paint_folder(
+                            bounds.origin,
+                            w,
+                            h,
+                            [
+                                plate,
+                                paper,
+                                edge,
+                                shadow,
+                                glass_top,
+                                glass_bottom,
+                                highlight,
+                            ],
+                            window,
+                        );
+                    },
+                )
+                .absolute()
+                .size_full(),
+            );
+        if let Some(front) = &card.front {
+            el = el.child(
                 div()
                     .absolute()
-                    .left(px(16.))
-                    .right(px(14.))
-                    .bottom(px(14.))
-                    .child(
-                        div()
-                            .text_size(px(15.))
-                            .line_height(px(22.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(ink(cx))
-                            .truncate()
-                            .child(SharedString::from(card.name.clone())),
-                    )
+                    .left(px(w * 0.1 + 12.))
+                    .top(px(h * 0.16 + 10.))
+                    .w(px(w * 0.8 - 24.))
                     .child(
                         div()
                             .text_size(px(12.))
-                            .line_height(px(18.))
-                            .text_color(muted(cx))
-                            .child(count),
+                            .line_height(px(16.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(ink(cx))
+                            .truncate()
+                            .child(SharedString::from(front.clone())),
+                    )
+                    .child(
+                        v_flex()
+                            .mt(px(8.))
+                            .gap(px(5.))
+                            .child(sketch_line(0.9, w * 0.8 - 24., cx))
+                            .child(sketch_line(0.7, w * 0.8 - 24., cx))
+                            .child(sketch_line(0.5, w * 0.8 - 24., cx)),
                     ),
-            )
+            );
+        }
+        el.child(
+            div()
+                .absolute()
+                .left(px(16.))
+                .right(px(14.))
+                .bottom(px(14.))
+                .child(
+                    div()
+                        .text_size(px(15.))
+                        .line_height(px(22.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(ink(cx))
+                        .truncate()
+                        .child(SharedString::from(card.name.clone())),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .line_height(px(18.))
+                        .text_color(muted(cx))
+                        .child(count),
+                ),
+        )
     }
 }
 
+/// 纸张上的一条模拟文字线（宽度是纸宽的 `share`）。
+fn sketch_line(share: f32, max: f32, cx: &mut GpuiContext<GalleryRow>) -> impl IntoElement {
+    div()
+        .h(px(3.))
+        .w(px(max * share))
+        .rounded(px(1.5))
+        .bg(cx.theme().foreground.alpha(0.09))
+}
+
 impl Render for GalleryRow {
-    fn render(
-        &mut self,
-        _window: &mut Window,
-        cx: &mut gpui_kit::gpui::Context<Self>,
-    ) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut GpuiContext<Self>) -> impl IntoElement {
         let width = self.grid.col_w * self.cards.len() as f32
             + self.grid.gap * (self.cards.len().saturating_sub(1) as f32);
         h_flex()
@@ -269,11 +413,7 @@ pub(crate) struct Thumbs {
 }
 
 impl Thumbs {
-    pub(crate) fn get(
-        &mut self,
-        path: &Path,
-        cx: &mut gpui_kit::gpui::Context<App>,
-    ) -> Entity<TextViewState> {
+    pub(crate) fn get(&mut self, path: &Path, cx: &mut GpuiContext<App>) -> Entity<TextViewState> {
         let mtime = modified(path);
         if let Some((time, state)) = self.entries.get(path)
             && *time == mtime
@@ -303,5 +443,33 @@ mod tests {
         assert_eq!(decode_prefix(&full.as_bytes()[..4]), "中");
         assert_eq!(decode_prefix(b"abc"), "abc");
         assert_eq!(decode_prefix(b""), "");
+    }
+
+    #[test]
+    fn leading_h1_becomes_the_card_title() {
+        assert_eq!(strip_leading_heading("# Title\n\nBody\n"), "Body\n");
+        assert_eq!(strip_leading_heading("\n\n# Title\nBody"), "Body\n");
+        // 没有标题、或标题不在开头时原样保留。
+        assert_eq!(strip_leading_heading("Body\n# Later"), "Body\n# Later\n");
+        assert_eq!(strip_leading_heading("## H2\nBody"), "## H2\nBody\n");
+    }
+
+    #[test]
+    fn thumb_strips_unscaled_widgets() {
+        // 任务框与图片在 0.28 缩略里都会错位：换成普通列表与 alt 文本。
+        assert_eq!(
+            sanitize_for_thumb("- [x] done\n- [ ] todo\n"),
+            "- done\n- todo\n"
+        );
+        assert_eq!(
+            sanitize_for_thumb("![图](data:image/png;base64,AAA)\n"),
+            "图\n"
+        );
+        assert_eq!(sanitize_for_thumb("x <img src=\"a.png\"> y\n"), "x  y\n");
+        // 代码块里的内容不动。
+        assert_eq!(
+            sanitize_for_thumb("```\n![keep](x)\n- [x] keep\n```\n"),
+            "```\n![keep](x)\n- [x] keep\n```\n"
+        );
     }
 }

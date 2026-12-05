@@ -25,6 +25,8 @@ pub(crate) struct Node {
     pub(crate) name: String,
     pub(crate) is_dir: bool,
     pub(crate) count: usize,
+    /// 文件夹卡第一张纸上的标题（第一个子项）。
+    pub(crate) first_child: Option<String>,
 }
 
 #[derive(PartialEq)]
@@ -173,6 +175,7 @@ impl App {
                     path: node.path.clone(),
                     name: node.name.clone(),
                     folder_items: node.is_dir.then_some(node.count),
+                    front: node.first_child.clone(),
                     state: (!node.is_dir).then(|| self.gallery.thumbs.get(&node.path, cx)),
                 })
                 .collect();
@@ -234,13 +237,28 @@ fn notice(text: &str, cx: &mut Context<App>) -> AnyElement {
 fn summarize(children: &[Entry]) -> Vec<Node> {
     children
         .iter()
-        .map(|entry| Node {
-            path: entry.path.clone(),
-            name: entry.name.clone(),
-            is_dir: entry.kind == Kind::Directory,
-            count: entry.children.len(),
+        .map(|entry| {
+            let is_dir = entry.kind == Kind::Directory;
+            Node {
+                path: entry.path.clone(),
+                name: display_name(&entry.path, &entry.name),
+                is_dir,
+                count: entry.children.len(),
+                first_child: entry
+                    .children
+                    .first()
+                    .map(|child| display_name(&child.path, &child.name)),
+            }
         })
         .collect()
+}
+
+/// 卡片标题：文档用文件名去掉扩展名（`sample.zh.md` → `sample.zh`），文件夹用原名。
+fn display_name(path: &std::path::Path, fallback: &str) -> String {
+    path.file_stem()
+        .and_then(|stem| stem.to_str())
+        .map(str::to_owned)
+        .unwrap_or_else(|| fallback.to_owned())
 }
 
 /// 宫格顶栏面包屑：`[(显示名, 深度)]`，深度 0 = 工作区根。

@@ -9,6 +9,7 @@ mod boot;
 mod document;
 mod gallery;
 mod gallery_geometry;
+mod gallery_paint;
 mod gallery_thumb;
 mod glass;
 mod more_menu;
