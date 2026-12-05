@@ -64,7 +64,7 @@ impl App {
                     // 「翻译此段」入口：只拦截本应用自己的链接，其余交给系统处理。
                     if let Some(key) = url.strip_prefix(TRANSLATE_LINK_PREFIX) {
                         let key = key.to_owned();
-                        weak.update(cx, |this, cx| this.start_translation(Some(key), cx))
+                        weak.update(cx, |this, cx| this.start_translation(Some(vec![key]), cx))
                             .ok();
                     }
                 })

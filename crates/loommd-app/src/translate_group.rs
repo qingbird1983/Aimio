@@ -12,6 +12,8 @@
 //! 源码布局下整组冻结：翻译只对右栏有意义，编辑页不翻译（未来的所见即所得模式同理）。
 //! 进度放在这组最左边，**平时不渲染**（不占位），翻译中才出现。
 
+use std::sync::atomic::Ordering;
+
 use gpui_kit::StatefulInteractiveElement as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme as _, h_flex, tooltip::Tooltip};
@@ -36,18 +38,54 @@ impl App {
             .items_center()
             .gap(px(2.))
             .children(self.progress.map(|(done, total)| {
+                let streamed = self.streamed.load(Ordering::Relaxed);
+                let text = if self.running && streamed > 0 {
+                    fill(
+                        tr(locale, Text::TranslateProgressStreaming),
+                        &[
+                            ("done", &done.to_string()),
+                            ("total", &total.to_string()),
+                            ("chars", &streamed.to_string()),
+                        ],
+                    )
+                } else {
+                    fill(
+                        tr(locale, Text::TranslateProgress),
+                        &[("done", &done.to_string()), ("total", &total.to_string())],
+                    )
+                };
                 div()
                     .mr(px(4.))
                     .text_size(px(NOTICE_TEXT))
                     .text_color(muted(cx))
-                    .child(fill(
-                        tr(locale, Text::TranslateProgress),
-                        &[("done", &done.to_string()), ("total", &total.to_string())],
-                    ))
+                    .child(text)
             }))
+            .children(self.render_retry_button(hover, frozen, cx))
             .child(self.render_translate_button(hover, frozen, cx))
             .child(self.render_more_menu(hover, cx))
             .into_any_element()
+    }
+
+    /// 「重试失败段」：只在有失败且没在翻译时出现，重译失败段而不再整篇扫一遍。
+    fn render_retry_button(
+        &self,
+        hover: Hsla,
+        frozen: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if frozen || self.running || self.failures.is_empty() {
+            return None;
+        }
+        Some(icon_button(
+            "retry-translate",
+            IconName::RotateCcw,
+            ink2(cx),
+            hover,
+            false,
+            Hint::new(tr(self.locale, Text::RetryFailed)),
+            cx,
+            |this, _, cx| this.retry_failed(cx),
+        ))
     }
 
     /// 「翻译」开关：未开启时点它开始翻译，翻译中换成停止按钮，已开启时再点回原文。

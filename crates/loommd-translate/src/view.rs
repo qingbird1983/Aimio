@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use loommd_i18n::{Locale, Text, tr};
 
 use crate::cache::TranslationCache;
-use crate::unit::TranslationUnit;
+use crate::unit::{TranslationUnit, UnitKind};
 
 /// 视图模式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,7 +53,13 @@ pub fn render_view(
             (_, Some(translation)) => {
                 out.push_str(unit.source());
                 out.push_str("\n\n");
-                push_quote(&mut out, translation);
+                // 表格译文不套引用块：`> |` 会把表头 / 分隔行拆成引用里的文本，
+                // 整张表退化成段落（Q-030）。原文表 + 译文表并排即可，结构都合法。
+                if unit.kind() == UnitKind::Table {
+                    out.push_str(translation);
+                } else {
+                    push_quote(&mut out, translation);
+                }
             }
             (_, None) => {
                 out.push_str(unit.source());
@@ -143,5 +149,25 @@ mod tests {
         let mut out = String::new();
         push_quote(&mut out, "第一行\n第二行");
         assert_eq!(out, "> 第一行\n> 第二行");
+    }
+
+    #[test]
+    fn table_translation_is_rendered_as_a_table_not_a_quote() {
+        let source = "| Name | Value |\n|---|---|\n| a | 1 |\n";
+        let doc = loommd_md::Document::parse(source).expect("parse table");
+        let units = crate::unit::split_units(&doc);
+        let mut cache = TranslationCache::new();
+        for unit in &units {
+            if unit.kind() == UnitKind::Table {
+                cache.insert(unit.key(), "| 名称 | 数值 |\n|---|---|\n| 甲 | 一 |");
+            }
+        }
+
+        let out = render_view(source, &units, &cache, ViewMode::Both, Locale::ZhCn);
+        assert!(out.contains("| 名称 | 数值 |"), "{out}");
+        assert!(
+            !out.lines().any(|line| line.starts_with("> |")),
+            "table must not be quoted:\n{out}"
+        );
     }
 }

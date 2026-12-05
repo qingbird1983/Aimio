@@ -76,7 +76,9 @@ texts! {
     // 顶栏提示（原状态栏内容，状态栏已移除）
     Parsing,
     TranslateProgress,
+    TranslateProgressStreaming,
     TranslateFailures,
+    RetryFailed,
     ProviderUnconfigured,
     ProviderWhereConfigFile,
     ProviderWhereEnv,
@@ -262,7 +264,9 @@ fn zh(text: Text) -> &'static str {
 
         Text::Parsing => "解析中…",
         Text::TranslateProgress => "翻译 {done}/{total}",
+        Text::TranslateProgressStreaming => "翻译 {done}/{total} · 本段 {chars} 字",
         Text::TranslateFailures => "{count} 段失败：{reason}",
+        Text::RetryFailed => "重试失败段",
         Text::ProviderUnconfigured => "未配置 provider：{where}，或用 --mock-translator 演示",
         Text::ProviderWhereConfigFile => "在 {path} 填入 provider 的 base_url / model / api_key",
         Text::ProviderWhereEnv => "设置 LOOMMD_API_KEY / LOOMMD_BASE_URL / LOOMMD_MODEL",
@@ -423,7 +427,9 @@ fn en(text: Text) -> &'static str {
 
         Text::Parsing => "Parsing…",
         Text::TranslateProgress => "Translating {done}/{total}",
+        Text::TranslateProgressStreaming => "Translating {done}/{total} · {chars} chars this block",
         Text::TranslateFailures => "{count} failed: {reason}",
+        Text::RetryFailed => "Retry failed blocks",
         Text::ProviderUnconfigured => {
             "Provider not configured: {where}, or run with --mock-translator"
         }

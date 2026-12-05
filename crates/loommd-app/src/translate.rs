@@ -1,14 +1,41 @@
 //! 翻译控制：单元重建、对照视图刷新、后台翻译任务与导出。
 
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
 use gpui_kit::gpui::Context;
 use loommd_i18n::{Text, fill, tr};
 use loommd_md::Document;
 use loommd_translate::{
-    CancelToken, ProviderError, TranslationRequest, TranslationUnit, ViewMode, export_path,
-    export_translation, plan, render_view, split_units,
+    CancelToken, ProviderError, TranslationCache, TranslationRequest, TranslationUnit, ViewMode,
+    export_path, export_translation, plan, render_view, split_units,
 };
 
 use crate::app::{App, TranslationMode};
+
+/// 翻译目标：`Some(keys)` 只取这些单元（「翻译此段」/「重试失败段」），
+/// `None` 取全部缓存未命中的待译单元。原文改动后失效的 key 自然被过滤掉。
+fn translation_targets(
+    units: &[TranslationUnit],
+    cache: &TranslationCache,
+    only_keys: Option<&[String]>,
+) -> Vec<TranslationUnit> {
+    match only_keys {
+        Some(keys) => units
+            .iter()
+            .filter(|unit| unit.is_translatable() && keys.iter().any(|key| key == unit.key()))
+            .cloned()
+            .collect(),
+        None => {
+            let round = plan(units, cache);
+            round
+                .missing
+                .iter()
+                .map(|index| units[*index].clone())
+                .collect()
+        }
+    }
+}
 
 /// 解析原文并切成翻译单元；解析失败时退回空列表（界面仍显示原文）。
 pub(crate) fn parse_units(source: &str) -> Vec<TranslationUnit> {
@@ -100,10 +127,27 @@ impl App {
             .update(cx, |state, cx| state.set_text(&text, cx));
     }
 
-    /// 开始翻译：`only_key` 为 `Some` 时只译该段（「翻译此段」入口），否则译全部待译段落。
+    /// 重试失败段：只重译顶栏列出的失败单元，不扩散到其它未译段。
+    ///
+    /// 原文在失败后又被编辑时，旧 key 可能已不在 units 里——`start_translation`
+    /// 按 key 过滤，找不到的直接跳过。
+    pub(crate) fn retry_failed(&mut self, cx: &mut Context<Self>) {
+        if self.running || self.failures.is_empty() {
+            return;
+        }
+        let keys: Vec<String> = self.failures.iter().map(|(key, _)| key.clone()).collect();
+        self.start_translation(Some(keys), cx);
+    }
+
+    /// 开始翻译：`only_keys` 为 `Some` 时只译这些段（「翻译此段」/「重试失败段」），
+    /// 为 `None` 时译全部待译段落。
     ///
     /// 网络调用在后台执行器里跑（同步 provider），结果逐段回到 UI 线程写缓存并刷新视图。
-    pub(crate) fn start_translation(&mut self, only_key: Option<String>, cx: &mut Context<Self>) {
+    pub(crate) fn start_translation(
+        &mut self,
+        only_keys: Option<Vec<String>>,
+        cx: &mut Context<Self>,
+    ) {
         if self.running {
             return;
         }
@@ -116,23 +160,11 @@ impl App {
             return;
         };
 
-        let targets: Vec<TranslationUnit> = match &only_key {
-            Some(key) => self
-                .units
-                .iter()
-                .filter(|unit| unit.is_translatable() && unit.key() == key)
-                .cloned()
-                .collect(),
-            None => {
-                let round = plan(&self.units, &self.cache);
-                round
-                    .missing
-                    .iter()
-                    .map(|index| self.units[*index].clone())
-                    .collect()
-            }
-        };
+        let targets: Vec<TranslationUnit> =
+            translation_targets(&self.units, &self.cache, only_keys.as_deref());
         if targets.is_empty() {
+            // 重试时旧失败段的 key 可能已随原文改动失效，此时没有目标可译，旧失败记录也失去意义。
+            self.failures.clear();
             self.message = Some(tr(self.locale, Text::NothingToTranslate).to_owned());
             // 没有待译段落（全部命中缓存）：仍然进入译文视图，否则开关点了没反应。
             self.translation_on = true;
@@ -147,12 +179,36 @@ impl App {
         self.running = true;
         self.progress = Some((0, targets.len()));
         self.failures.clear();
+        self.streamed.store(0, Ordering::Relaxed);
         self.message = None;
         // 翻译一开始就把右栏切到译文：否则进度在跑、右栏还停在原文预览。
         self.translation_on = true;
         self.sync_visible_pane(cx);
         cx.notify();
 
+        // 段内进度：每 200ms 重绘一次顶栏；计数在后台 `on_chunk` 里原子累加，
+        // 这里只负责让界面把它读出来。`running` 变 false 即退出。
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(200))
+                    .await;
+                let running = this
+                    .update(cx, |this, cx| {
+                        if this.running {
+                            cx.notify();
+                        }
+                        this.running
+                    })
+                    .unwrap_or(false);
+                if !running {
+                    break;
+                }
+            }
+        })
+        .detach();
+
+        let streamed = self.streamed.clone();
         cx.spawn(async move |this, cx| {
             for unit in targets {
                 if cancel.is_cancelled() {
@@ -160,6 +216,7 @@ impl App {
                 }
                 let provider = provider.clone();
                 let cancel = cancel.clone();
+                let streamed = streamed.clone();
                 let source = unit.source().to_owned();
                 let key = unit.key().to_owned();
                 let result = cx
@@ -168,7 +225,11 @@ impl App {
                         provider.translate(
                             &TranslationRequest::to_chinese(source),
                             &cancel,
-                            &mut |_| {},
+                            &mut |chunk| {
+                                // 只累计字符数给顶栏看；增量本身不写进右栏——
+                                // TextView 每次 set_text 都全量重排，流式刷新会卡死大文档。
+                                streamed.fetch_add(chunk.chars().count(), Ordering::Relaxed);
+                            },
                         )
                     })
                     .await;
@@ -195,6 +256,7 @@ impl App {
         if session != self.session_generation {
             return;
         }
+        self.streamed.store(0, Ordering::Relaxed);
         // 被取消的段不算完成：进度与"保留已译 N 段"都要对得上缓存里的条数。
         match result {
             Ok(translation) => {
@@ -220,6 +282,7 @@ impl App {
             return;
         }
         self.running = false;
+        self.streamed.store(0, Ordering::Relaxed);
         let (done, total) = self.progress.take().unwrap_or((0, 0));
         let cache_error = self.save_cache();
         let locale = self.locale;
@@ -284,5 +347,41 @@ impl App {
             ),
         });
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn units(source: &str) -> Vec<TranslationUnit> {
+        split_units(&Document::parse(source).expect("parse"))
+    }
+
+    #[test]
+    fn only_keys_narrow_targets_to_matching_units() {
+        let units = units("# 标题\n\n第一段。\n\n```\ncode\n```\n\n第二段。\n");
+        let second = units
+            .iter()
+            .find(|unit| unit.source().contains("第二段"))
+            .expect("second paragraph");
+        let targets = translation_targets(
+            &units,
+            &TranslationCache::new(),
+            Some(&[second.key().to_owned()]),
+        );
+        assert_eq!(targets.len(), 1);
+        assert!(targets[0].source().contains("第二段"));
+    }
+
+    #[test]
+    fn stale_keys_are_skipped_not_substituted() {
+        let units = units("第一段。\n");
+        let targets = translation_targets(
+            &units,
+            &TranslationCache::new(),
+            Some(&["not-a-real-key".to_owned()]),
+        );
+        assert!(targets.is_empty());
     }
 }

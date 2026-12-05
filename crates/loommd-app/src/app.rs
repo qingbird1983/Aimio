@@ -10,6 +10,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
 use std::time::Duration;
 
 use gpui_fps::fps_monitor;
@@ -126,6 +127,8 @@ pub(crate) struct App {
     pub(crate) cancel: CancelToken,
     pub(crate) running: bool,
     pub(crate) progress: Option<(usize, usize)>,
+    /// 当前段已接收的字符数（provider 的流式增量）；只给顶栏进度做"还在生成"的信号。
+    pub(crate) streamed: Arc<AtomicUsize>,
     pub(crate) failures: Vec<(String, String)>,
     pub(crate) message: Option<String>,
     pub(crate) layout: Layout,
@@ -358,6 +361,7 @@ impl App {
             cancel: CancelToken::new(),
             running: false,
             progress: None,
+            streamed: Arc::new(AtomicUsize::new(0)),
             failures: Vec::new(),
             message: None,
             layout: default_layout,
