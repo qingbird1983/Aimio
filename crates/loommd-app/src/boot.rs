@@ -121,6 +121,94 @@ const PROVIDER_LOGOS: &[(&str, &[u8])] = &[
     ),
 ];
 
+/// KaTeX 字体（MIT，来源见 `assets/fonts/katex/LICENSE`），公式排版用。
+const KATEX_FONTS: &[(&str, &[u8])] = &[
+    (
+        "fonts/katex/KaTeX_AMS-Regular.ttf",
+        include_bytes!("../assets/fonts/katex/KaTeX_AMS-Regular.ttf"),
+    ),
+    (
+        "fonts/katex/KaTeX_Caligraphic-Bold.ttf",
+        include_bytes!("../assets/fonts/katex/KaTeX_Caligraphic-Bold.ttf"),
+    ),
+    (
+        "fonts/katex/KaTeX_Caligraphic-Regular.ttf",
+        include_bytes!("../assets/fonts/katex/KaTeX_Caligraphic-Regular.ttf"),
+    ),
+    (
+        "fonts/katex/KaTeX_Fraktur-Bold.ttf",
+        include_bytes!("../assets/fonts/katex/KaTeX_Fraktur-Bold.ttf"),
+    ),
+    (
+        "fonts/katex/KaTeX_Fraktur-Regular.ttf",
+        include_bytes!("../assets/fonts/katex/KaTeX_Fraktur-Regular.ttf"),
+    ),
+    (
+        "fonts/katex/KaTeX_Main-Bold.ttf",
+        include_bytes!("../assets/fonts/katex/KaTeX_Main-Bold.ttf"),
+    ),
+    (
+        "fonts/katex/KaTeX_Main-BoldItalic.ttf",
+        include_bytes!("../assets/fonts/katex/KaTeX_Main-BoldItalic.ttf"),
+    ),
+    (
+        "fonts/katex/KaTeX_Main-Italic.ttf",
+        include_bytes!("../assets/fonts/katex/KaTeX_Main-Italic.ttf"),
+    ),
+    (
+        "fonts/katex/KaTeX_Main-Regular.ttf",
+        include_bytes!("../assets/fonts/katex/KaTeX_Main-Regular.ttf"),
+    ),
+    (
+        "fonts/katex/KaTeX_Math-BoldItalic.ttf",
+        include_bytes!("../assets/fonts/katex/KaTeX_Math-BoldItalic.ttf"),
+    ),
+    (
+        "fonts/katex/KaTeX_Math-Italic.ttf",
+        include_bytes!("../assets/fonts/katex/KaTeX_Math-Italic.ttf"),
+    ),
+    (
+        "fonts/katex/KaTeX_SansSerif-Bold.ttf",
+        include_bytes!("../assets/fonts/katex/KaTeX_SansSerif-Bold.ttf"),
+    ),
+    (
+        "fonts/katex/KaTeX_SansSerif-Italic.ttf",
+        include_bytes!("../assets/fonts/katex/KaTeX_SansSerif-Italic.ttf"),
+    ),
+    (
+        "fonts/katex/KaTeX_SansSerif-Regular.ttf",
+        include_bytes!("../assets/fonts/katex/KaTeX_SansSerif-Regular.ttf"),
+    ),
+    (
+        "fonts/katex/KaTeX_Script-Regular.ttf",
+        include_bytes!("../assets/fonts/katex/KaTeX_Script-Regular.ttf"),
+    ),
+    (
+        "fonts/katex/KaTeX_Size1-Regular.ttf",
+        include_bytes!("../assets/fonts/katex/KaTeX_Size1-Regular.ttf"),
+    ),
+    (
+        "fonts/katex/KaTeX_Size2-Regular.ttf",
+        include_bytes!("../assets/fonts/katex/KaTeX_Size2-Regular.ttf"),
+    ),
+    (
+        "fonts/katex/KaTeX_Size3-Regular.ttf",
+        include_bytes!("../assets/fonts/katex/KaTeX_Size3-Regular.ttf"),
+    ),
+    (
+        "fonts/katex/KaTeX_Size4-Regular.ttf",
+        include_bytes!("../assets/fonts/katex/KaTeX_Size4-Regular.ttf"),
+    ),
+    (
+        "fonts/katex/KaTeX_Typewriter-Regular.ttf",
+        include_bytes!("../assets/fonts/katex/KaTeX_Typewriter-Regular.ttf"),
+    ),
+];
+
+pub(crate) fn katex_fonts() -> &'static [(&'static str, &'static [u8])] {
+    KATEX_FONTS
+}
+
 /// 应用资产：gpui-kit 的完整 lucide 目录 + 自家图标。
 struct AppAssets;
 
@@ -132,6 +220,12 @@ impl AssetSource for AppAssets {
             ))));
         }
         if let Some((_, bytes)) = PROVIDER_LOGOS.iter().find(|(name, _)| *name == path) {
+            return Ok(Some(Cow::Borrowed(*bytes)));
+        }
+        if let Some(bytes) = crate::math::svg_asset(path) {
+            return Ok(Some(Cow::Owned(bytes)));
+        }
+        if let Some((_, bytes)) = KATEX_FONTS.iter().find(|(name, _)| *name == path) {
             return Ok(Some(Cow::Borrowed(*bytes)));
         }
         AllAssets.load(path)
@@ -189,6 +283,8 @@ pub fn run() {
         .with_assets(AppAssets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            // 公式字体要在第一次排版前注册（KaTeX 家族名由 ttf 自带）。
+            crate::math::load_fonts(cx);
             cx.bind_keys([
                 KeyBinding::new("ctrl-s", Save, None),
                 KeyBinding::new("ctrl-shift-s", SaveAs, None),
@@ -199,6 +295,8 @@ pub fn run() {
             ]);
             // gpui-kit 默认亮色；按配置切到暗色（全局切换会自动刷新所有窗口）。
             KitTheme::change(ui_theme_mode(config.theme), None, cx);
+            // 文档主题（飞书）的链接色在主题 token 上，切主题会重载默认值，所以每次切完再覆写。
+            crate::document_theme::apply(cx);
             // 设置页组件自带的文案（搜索框、Reset All 等）走 gpui-kit 自己的语言表。
             gpui_kit::component::set_locale(kit_locale(config.language));
             cx.activate(true);

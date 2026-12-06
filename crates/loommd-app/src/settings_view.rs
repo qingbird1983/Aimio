@@ -121,6 +121,7 @@ impl App {
         self.config.theme = theme;
         self.mirror.theme.set(theme);
         KitTheme::change(ui_theme_mode(theme), None, cx);
+        crate::document_theme::apply(cx);
         self.save_config(cx);
         cx.notify();
     }

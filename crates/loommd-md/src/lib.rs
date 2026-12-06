@@ -2,8 +2,9 @@
 //!
 //! 依赖边界（standards/01 §2）：只依赖 Markdown 解析库；零 UI、零网络、零框架依赖。
 //!
-//! 解析范围：CommonMark + GFM（表格 / 任务列表 / 删除线 / 脚注 / 字面自动链接），
-//! 与 gpui-kit 的 `TextView` 渲染同源（同一解析库、同一 `ParseOptions::gfm()`）。
+//! 解析范围：CommonMark + GFM（表格 / 任务列表 / 删除线 / 脚注 / 字面自动链接）
+//! 加 YAML frontmatter（文首元数据块），与 gpui-kit 的 `TextView` 渲染同源
+//! （同一解析库、同一 `ParseOptions::gfm()`）。
 //!
 //! ```
 //! use loommd_md::{Document, NodeKind};
@@ -61,7 +62,9 @@ impl Document {
     ///
     /// 解析库的 panic 被拦在此处并转成 [`ParseError::Panic`]——文档来自外部，不该让进程崩掉。
     pub fn parse(source: &str) -> Result<Self, ParseError> {
-        let options = ParseOptions::gfm();
+        let mut options = ParseOptions::gfm();
+        // 文首 `---` 元数据块：翻译单元据此原样保留（见 loommd-translate 的 unit.rs）。
+        options.constructs.frontmatter = true;
         let parsed = catch_unwind(AssertUnwindSafe(|| markdown::to_mdast(source, &options)));
         let root = match parsed {
             Ok(Ok(root)) => root,

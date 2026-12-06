@@ -88,8 +88,9 @@ fn collect(node: &Node, doc: &Document, out: &mut Vec<TranslationUnit>) {
             }
             None
         }
-        // 原样保留：代码、公式、HTML、分隔线、链接定义都不能被翻译改写。
+        // 原样保留：代码、公式、HTML、分隔线、链接定义、文首元数据都不能被翻译改写。
         NodeKind::Code { .. }
+        | NodeKind::Yaml { .. }
         | NodeKind::Math { .. }
         | NodeKind::Html { .. }
         | NodeKind::ThematicBreak

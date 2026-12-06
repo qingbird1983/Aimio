@@ -290,3 +290,30 @@ fn crlf_source_keeps_offsets_on_source_bytes() {
     assert_eq!(doc.blocks().len(), 2);
     assert_eq!(doc.slice(&doc.blocks()[1]), "正文");
 }
+
+#[test]
+fn frontmatter_is_its_own_block() {
+    let source = "---\ntitle: 示例\ntags: a, b\n---\n\n# 标题\n";
+    let doc = Document::parse(source).unwrap();
+
+    assert!(matches!(
+        doc.blocks()[0].kind(),
+        NodeKind::Yaml { value } if value == "title: 示例\ntags: a, b"
+    ));
+    assert_eq!(
+        doc.slice(&doc.blocks()[0]),
+        "---\ntitle: 示例\ntags: a, b\n---"
+    );
+    assert!(matches!(
+        doc.blocks()[1].kind(),
+        NodeKind::Heading { depth: 1 }
+    ));
+}
+
+#[test]
+fn html_img_parses_as_html_block() {
+    let doc = Document::parse("<img src=\"Icon.png\" alt=\"图标\" width=\"240\">").unwrap();
+    let kinds: Vec<_> = doc.blocks().iter().map(Node::kind).collect();
+    println!("{kinds:?}");
+    assert!(matches!(kinds[0], NodeKind::Html { .. }));
+}

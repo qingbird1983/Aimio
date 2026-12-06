@@ -39,6 +39,10 @@ pub enum NodeKind {
         lang: Option<String>,
         value: String,
     },
+    /// 文首 YAML frontmatter（`---` 之间的元数据）。
+    Yaml {
+        value: String,
+    },
     Math {
         value: String,
     },
@@ -161,6 +165,7 @@ impl Node {
                 Vec::new(),
             ),
             mdast::Node::Math(x) => (NodeKind::Math { value: x.value }, Vec::new()),
+            mdast::Node::Yaml(x) => (NodeKind::Yaml { value: x.value }, Vec::new()),
             mdast::Node::ThematicBreak(_) => (NodeKind::ThematicBreak, Vec::new()),
             mdast::Node::Html(x) => (NodeKind::Html { value: x.value }, Vec::new()),
             mdast::Node::Table(x) => (

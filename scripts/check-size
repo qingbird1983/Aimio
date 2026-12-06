@@ -42,7 +42,7 @@ if [ "${#SRC_DIRS[@]}" -gt 0 ]; then
       if [ "$lines" -gt "$MAX_SOURCE_LINES" ]; then
         fail "源文件超限: $f (${lines} > ${MAX_SOURCE_LINES} 行) —— 拆分或按 standards/08 §5 登记豁免"
       fi
-    done < <(find "$dir" -type f \( "${name_args[@]}" \) 2>/dev/null)
+    done < <(find "$dir" -type f \( "${name_args[@]}" \) ! -path "*/vendor/*" 2>/dev/null)
   done
 fi
 

@@ -7,11 +7,13 @@
 //!
 //! 翻译中编辑器只读：编辑与翻译互斥（翻译状态下冻结编辑，编辑状态下冻结翻译）。
 
+use std::path::{Path, PathBuf};
+
 use gpui_kit::component::{
     ActiveTheme as _,
     input::Editor,
     resizable::{h_resizable, resizable_panel},
-    text::TextView,
+    text::{MarkdownExtensions, TextView},
     v_flex,
 };
 use gpui_kit::gpui::{
@@ -25,6 +27,28 @@ use crate::app::{App, Layout};
 use crate::document::Document;
 
 impl App {
+    /// 文档所在目录：frontmatter 插件的图片相对路径基准。
+    fn document_base(&self) -> PathBuf {
+        self.document_path
+            .as_deref()
+            .and_then(Path::parent)
+            .map(Path::to_path_buf)
+            .unwrap_or_default()
+    }
+
+    /// 阅读区的 Markdown 扩展：GFM 之外加 frontmatter 元数据表与 HTML `<img>`。
+    fn markdown_extensions(&self) -> MarkdownExtensions {
+        let base = self.document_base();
+        MarkdownExtensions::default()
+            .frontmatter()
+            .plugin(crate::frontmatter::FrontmatterPlugin)
+            .plugin(crate::html_img::HtmlImagePlugin::block(base.clone()))
+            .plugin(crate::html_img::HtmlImagePlugin::inline(base))
+            .plugin(crate::math_plugin::MathPlugin)
+            .plugin(crate::math_plugin::InlineMathPlugin)
+            .plugin(crate::mermaid::MermaidPlugin)
+    }
+
     fn render_editor(&self, cx: &mut Context<Self>) -> impl IntoElement {
         gpui_kit::gpui::div()
             .id("loommd-editor")
@@ -43,8 +67,20 @@ impl App {
 
     /// 右栏正文：原文预览或译文视图（切换入口在顶栏翻译分组）。
     fn render_right_pane(&self, cx: &mut Context<Self>) -> AnyElement {
+        let dark = cx.theme().is_dark();
+        let extensions = self.markdown_extensions();
+        let image_base = self.document_base();
         let body = if !self.translation_on {
+            let image_base = image_base.clone();
             TextView::new(&self.preview_state)
+                .markdown_extensions(extensions)
+                .style(crate::document_theme::text_style(dark))
+                .inline_code_style(crate::document_theme::inline_code(dark))
+                .list_style(crate::document_theme::list_marker(dark))
+                .blockquote_style(crate::document_theme::blockquote(dark))
+                .text_size(px(crate::document_theme::BODY))
+                .line_height(px(crate::document_theme::LINE_HEIGHT))
+                .image_source(move |uri| crate::html_img::image_source(&image_base, uri.as_ref()))
                 .scrollable(true)
                 .selectable(true)
                 .px_5()
@@ -59,7 +95,18 @@ impl App {
             gpui_kit::gpui::list(self.translation.list.clone(), move |ix, _window, _cx| {
                 let text = rows.borrow().get(ix).cloned().unwrap_or_default();
                 let weak = weak.clone();
+                let image_base = image_base.clone();
                 TextView::markdown(format!("translation-block-{ix}"), text)
+                    .markdown_extensions(extensions.clone())
+                    .style(crate::document_theme::text_style(dark))
+                    .inline_code_style(crate::document_theme::inline_code(dark))
+                    .list_style(crate::document_theme::list_marker(dark))
+                    .blockquote_style(crate::document_theme::blockquote(dark))
+                    .text_size(px(crate::document_theme::BODY))
+                    .line_height(px(crate::document_theme::LINE_HEIGHT))
+                    .image_source(move |uri| {
+                        crate::html_img::image_source(&image_base, uri.as_ref())
+                    })
                     .selectable(true)
                     .pb(px(12.))
                     .on_link_click(move |url, _event, _window, cx| {
