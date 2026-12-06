@@ -144,6 +144,11 @@ impl Render for ProviderEditor {
                         Button::new("advanced-toggle")
                             .ghost()
                             .small()
+                            .icon(if self.show_advanced {
+                                IconName::ChevronDown
+                            } else {
+                                IconName::ChevronRight
+                            })
                             .label(tr(locale, Text::SettingsAdvanced))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.show_advanced = !this.show_advanced;
