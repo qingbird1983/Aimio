@@ -82,42 +82,38 @@ impl Render for ProviderEditor {
                     )
                     .child(div()),
             )
-            // API key：测试连接是框内眼睛后面的图标。
+            // API key：标签在输入框左上角，输入框占满整行；测试连接是框内眼睛后面的图标。
             .child(
-                h_flex()
+                v_flex()
                     .w_full()
-                    .items_center()
-                    .gap(px(8.))
+                    .gap(px(4.))
                     .child(
                         div()
-                            .w(px(LABEL_WIDTH))
-                            .flex_shrink_0()
-                            .text_size(typography::text())
+                            .text_size(typography::small())
+                            .text_color(muted(cx))
                             .child(tr(locale, Text::SettingsApiKey)),
                     )
                     .child(
-                        div().flex_1().min_w_0().child(
-                            Input::new(&self.api_key)
-                                .focus_bordered(false)
-                                .mask_toggle()
-                                .suffix(crate::settings_widgets::input_action(
-                                    "test-connection",
-                                    IconName::Play,
-                                    tr(locale, Text::TestConnection).into(),
-                                    cx,
-                                    cx.listener(|this, _, _, cx| {
-                                        this.test_connection(cx);
-                                    }),
-                                ))
-                                .w_full()
-                                .text_size(typography::text()),
-                        ),
+                        Input::new(&self.api_key)
+                            .focus_bordered(false)
+                            .mask_toggle()
+                            .suffix(crate::settings_widgets::input_action(
+                                "test-connection",
+                                IconName::Play,
+                                tr(locale, Text::TestConnection).into(),
+                                cx,
+                                cx.listener(|this, _, _, cx| {
+                                    this.test_connection(cx);
+                                }),
+                            ))
+                            .w_full()
+                            .text_size(typography::text()),
                     ),
             )
             .when_some(self.test_result.clone(), |this, result| {
                 this.child(
                     div()
-                        .pl(px(LABEL_WIDTH + 8.))
+                        .pt(px(6.))
                         .text_size(typography::small())
                         .text_color(match &result {
                             Ok(_) => success,

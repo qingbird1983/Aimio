@@ -3,7 +3,9 @@
 //! 引擎与具体服务分开：分段开关只决定用哪一类，两类各自记住选择（Q-039）。
 //! 模型商本身在「模型」页管理；这里只决定当前翻译用谁。
 
-use gpui_kit::component::{ActiveTheme as _, button::Button, h_flex, switch::Switch, v_flex};
+use gpui_kit::component::{
+    ActiveTheme as _, FocusableExt as _, button::Button, h_flex, switch::Switch, v_flex,
+};
 use gpui_kit::gpui::{
     AnyElement, Context, IntoElement, ParentElement as _, SharedString, Styled as _, WeakEntity,
     div, px,
@@ -56,6 +58,7 @@ impl App {
                             tr(locale, Text::SettingsDisableThinkingDesc),
                             Switch::new("disable-thinking")
                                 .checked(self.disable_reasoning())
+                                .focus_ring(false)
                                 .cursor_pointer()
                                 .on_click(cx.listener(|this, checked: &bool, _, cx| {
                                     this.set_disable_reasoning(*checked, cx);
@@ -68,14 +71,6 @@ impl App {
                 }
             }
         }
-        service = service.child(
-            div()
-                .px(px(ROW_PAD_X))
-                .py(px(14.))
-                .text_size(typography::small())
-                .text_color(muted(cx))
-                .child(tr(locale, Text::SettingsTranslationModelsHint)),
-        );
 
         v_flex()
             .w_full()
@@ -190,17 +185,30 @@ impl App {
             .filter(|provider| {
                 provider.is_enabled() && provider.models.iter().any(|model| model.is_enabled())
             })
-            .map(|provider| DropdownOption::new(provider.id.clone(), provider.name.clone()))
+            .map(|provider| DropdownOption::provider(provider, provider.name.clone()))
             .collect();
-        let current = selection
-            .map(|(provider, _)| provider.id.clone())
-            .unwrap_or_default();
-        let label = selection
-            .map(|(provider, _)| provider.name.clone())
-            .unwrap_or_else(|| tr(locale, Text::SettingsDefaultModelEmpty).to_owned());
+        let (current, label, leading) = match selection {
+            Some((provider, _)) => (
+                provider.id.clone(),
+                provider.name.clone(),
+                Leading::Provider {
+                    name: provider.name.clone().into(),
+                    base_url: provider.base_url.clone().into(),
+                },
+            ),
+            None => (
+                String::new(),
+                tr(locale, Text::SettingsDefaultModelEmpty).to_owned(),
+                Leading::None,
+            ),
+        };
         let control = self.setting_dropdown(
             "model-provider",
-            DropdownCurrent::new(current, label),
+            DropdownCurrent {
+                value: current.into(),
+                label: label.into(),
+                leading,
+            },
             options,
             ChoiceKey::DefaultProvider,
             weak,

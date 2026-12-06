@@ -73,11 +73,15 @@ impl DropdownCurrent {
     }
 }
 
-/// 下拉条目的前置标识；免费源直接用内置彩色服务商图标。
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// 下拉条目的前置标识；免费源与模型商都直接用内置彩色服务商图标。
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) enum Leading {
     None,
     Free(FreeSource),
+    Provider {
+        name: SharedString,
+        base_url: SharedString,
+    },
 }
 
 /// 一个下拉选项：值（比较用）、文案（显示用）、可选前置图标。
@@ -104,12 +108,30 @@ impl DropdownOption {
             leading: Leading::Free(source),
         }
     }
+
+    /// 模型商选项：值 = 实例 ID，前置品牌图标。
+    pub(crate) fn provider(
+        provider: &loommd_config::ProviderProfile,
+        label: impl Into<SharedString>,
+    ) -> Self {
+        Self {
+            value: provider.id.clone().into(),
+            label: label.into(),
+            leading: Leading::Provider {
+                name: provider.name.clone().into(),
+                base_url: provider.base_url.clone().into(),
+            },
+        }
+    }
 }
 
-fn leading_element(leading: Leading) -> AnyElement {
+fn leading_element(leading: &Leading, cx: &GpuiApp) -> AnyElement {
     match leading {
         Leading::None => div().into_any_element(),
-        Leading::Free(source) => free_source_logo(source, 16.),
+        Leading::Free(source) => free_source_logo(*source, 16.),
+        Leading::Provider { name, base_url } => {
+            crate::provider_logo::logo_from(name, base_url, None, 16., cx)
+        }
     }
 }
 
@@ -194,30 +216,28 @@ pub(crate) fn setting_row(
                 .min_w_0()
                 .gap(px(3.))
                 .child(
-                    div()
-                        .text_size(px(ROW_TITLE))
-                        .font_weight(crate::typography::ROW_WEIGHT)
-                        .text_color(title_color)
-                        .child(title),
-                )
-                .child(
                     h_flex()
-                        .w_full()
-                        .min_w_0()
                         .items_center()
                         .gap(px(6.))
                         .child(
                             div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_size(px(ROW_DESC))
-                                .text_color(desc_color)
-                                .child(description),
+                                .text_size(px(ROW_TITLE))
+                                .font_weight(crate::typography::ROW_WEIGHT)
+                                .text_color(title_color)
+                                .child(title),
                         )
                         .when(long, |this| {
                             this.child(help_button(help_id.clone(), help_text.clone()))
                         }),
+                )
+                .child(
+                    div()
+                        .w_full()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(ROW_DESC))
+                        .text_color(desc_color)
+                        .child(description),
                 ),
         )
         .child(div().flex_shrink_0().child(control))
@@ -352,7 +372,7 @@ impl MainApp {
                             .items_center()
                             .gap(px(8.))
                             .when(current_leading != Leading::None, |this| {
-                                this.child(leading_element(current_leading))
+                                this.child(leading_element(&current_leading, cx))
                             })
                             .child(
                                 div()
@@ -382,9 +402,9 @@ impl MainApp {
                         let weak = weak_content.clone();
                         let value = option.value.clone();
                         let label = option.label.clone();
-                        let leading = match option.leading {
+                        let leading = match &option.leading {
                             Leading::None => None,
-                            Leading::Free(_) => Some(leading_element(option.leading)),
+                            leading => Some(leading_element(leading, cx)),
                         };
                         dropdown_item(
                             &format!("dropdown-{id}-{value}"),

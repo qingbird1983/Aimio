@@ -252,9 +252,6 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsRemoveModel => "Remove",
         Text::SettingsProviderUrlInvalid => "The endpoint must start with http:// or https://",
         Text::SettingsProviderKeyMissing => "Enter an API key first",
-        Text::SettingsTranslationModelsHint => {
-            "Manage providers and API keys on the Models page; free services need no setup."
-        }
         Text::SettingsDeleteTitle => "Delete provider?",
         Text::SettingsDeleteDesc => {
             "This deletes “{name}”, its models and its key. Translation cache is not affected."

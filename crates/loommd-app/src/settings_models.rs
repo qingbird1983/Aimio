@@ -7,7 +7,7 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::base::Popover;
 use gpui_kit::component::{
-    ActiveTheme as _,
+    ActiveTheme as _, FocusableExt as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     switch::Switch,
@@ -113,6 +113,7 @@ impl App {
                             .child(
                                 Switch::new(format!("provider-toggle-{}", provider.id))
                                     .checked(enabled)
+                                    .focus_ring(false)
                                     .cursor_pointer()
                                     .on_click(cx.listener({
                                         let id = provider.id.clone();

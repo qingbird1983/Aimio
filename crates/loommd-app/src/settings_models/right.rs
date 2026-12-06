@@ -1,7 +1,7 @@
 //! 编辑弹窗右侧：已添加模型与逐个参数面板。
 
 use gpui_kit::component::{
-    ActiveTheme as _, Sizable as _,
+    ActiveTheme as _, FocusableExt as _, Sizable as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     input::Input,
@@ -96,6 +96,7 @@ impl ProviderEditor {
                 .child(
                     Switch::new(format!("model-toggle-{id}"))
                         .checked(enabled)
+                        .focus_ring(false)
                         .cursor_pointer()
                         .on_click(cx.listener(move |this, checked: &bool, _, cx| {
                             this.update_model(&toggle_id, |model| {
@@ -280,6 +281,7 @@ impl ProviderEditor {
             .gap(px(8.))
             .pl(px(36.))
             .pr(px(8.))
+            .pt(px(2.))
             .pb(px(10.))
             .child(
                 h_flex()

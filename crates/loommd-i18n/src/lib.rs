@@ -255,7 +255,6 @@ texts! {
     SettingsRemoveModel,
     SettingsProviderUrlInvalid,
     SettingsProviderKeyMissing,
-    SettingsTranslationModelsHint,
     SettingsDeleteTitle,
     SettingsDeleteDesc,
     SettingsDeleteConfirm,

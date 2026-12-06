@@ -6,7 +6,7 @@
 use std::rc::Rc;
 
 use gpui_kit::component::{
-    ActiveTheme as _, Sizable as _,
+    ActiveTheme as _, FocusableExt as _, Sizable as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     kbd::Kbd,
@@ -273,6 +273,7 @@ impl App {
                         tr(locale, Text::SettingsFpsHudDesc),
                         Switch::new("settings-fps")
                             .checked(show_fps)
+                            .focus_ring(false)
                             .cursor_pointer()
                             .on_click(cx.listener(|this, checked: &bool, _, cx| {
                                 this.set_show_fps(*checked, cx);
@@ -333,6 +334,7 @@ impl App {
                         tr(locale, Text::SettingsRailGlassDesc),
                         Switch::new("settings-glass")
                             .checked(glass)
+                            .focus_ring(false)
                             .cursor_pointer()
                             .on_click(cx.listener(|this, checked: &bool, _, cx| {
                                 this.set_rail_glass(*checked, cx);

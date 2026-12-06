@@ -226,9 +226,6 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsRemoveModel => "移除",
         Text::SettingsProviderUrlInvalid => "接口地址必须以 http:// 或 https:// 开头",
         Text::SettingsProviderKeyMissing => "请先填写 API key",
-        Text::SettingsTranslationModelsHint => {
-            "模型商与 API key 在「模型」页管理；免费服务无需任何配置。"
-        }
         Text::SettingsDeleteTitle => "删除模型商？",
         Text::SettingsDeleteDesc => "将删除「{name}」及其模型与 key。已翻译的缓存不受影响。",
         Text::SettingsDeleteConfirm => "删除",

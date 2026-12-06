@@ -62,6 +62,9 @@
   - 免费源下拉 Microsoft / Google 均带彩色图标；Google 翻译短文档后标题 / 列表 /
     表格 / 行内代码 / 链接结构保留；缓存 scope `translation/free/google/fmt-v1`。
   - 切模型再切回免费源，免费源与模型选择都保留。
+  - 设置页打磨：翻译页提示行已移除；模型商下拉带品牌图标；帮助图标移到分类标题后；
+    模型编辑弹窗 API key 标签在框左上角、输入框整行；上下文窗口与模型行留出间距；
+    所有设置页 Switch 点击后不再出现焦点环。
 - **passed（单测）**：结构保护 10 条、Google 字节切分 2 条、Microsoft 实体 3 条、
   config v3 / v4 / v5 → v6 迁移 4 条、功能参数优先于模型默认 1 条、缓存多级回退。
 - **passed（门禁）**：fmt、clippy `-D warnings`、`cargo test --workspace --locked`、
@@ -84,6 +87,9 @@
   `[["译文","en"]]`（也兼容纯字符串）。端点是非公开接口，可能随时变化。
 - **免费源只能保证块结构**：行内强调（`**` / `*` / `_`）随文本送译，可能丢失；
   标题 / 列表 / 表格 / 代码 / 链接目标由模板保留。
+- **设置页 Switch 不要焦点环**：`Switch` 默认 `focus_ring(true)`，点击后获得焦点会画一圈
+  高亮包裹；设置页所有开关都加 `.focus_ring(false)`，状态由滑块位置表达。
+- **帮助图标挂在标题后**：`setting_row` 的超长说明气泡按钮在标题行尾，不再放在说明行尾。
 - **`LegacyConfig` 缺字段要用 v6 默认值**：迁移读取结构不能 `derive(Default)`——bool 默认
   false、u8 默认 0 会把旧配置缺的 `rail_glass` / `rail_opacity` 重置；手写 Default 与
   `Config` 对齐（true / 72）。
