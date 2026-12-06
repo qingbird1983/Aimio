@@ -188,6 +188,11 @@ pub(crate) struct App {
     pub(crate) pending_gallery_document: Option<PathBuf>,
     /// 设置页字段的镜像值（渲染期间读它，不读 `App`）。
     pub(crate) mirror: SettingsMirror,
+    /// models.dev 目录（手动更新；启动只读缓存）。
+    pub(crate) catalog: loommd_translate::Catalog,
+    pub(crate) catalog_path: Option<PathBuf>,
+    pub(crate) catalog_loading: bool,
+    pub(crate) catalog_error: Option<String>,
     /// 设置页：当前分区与自绘控件的状态（Q-017）。
     pub(crate) settings_page: SettingsPageId,
     /// 当前展开的下拉 id（同时只允许一个）。
@@ -326,6 +331,11 @@ impl App {
         });
 
         let mirror = SettingsMirror::new(&config, false);
+        let catalog_path = loommd_config::cache_dir().map(|dir| dir.join("models-dev.json"));
+        let catalog = catalog_path
+            .as_deref()
+            .map(loommd_translate::load_catalog_cache)
+            .unwrap_or_default();
         let opacity_slider = Self::new_opacity_slider(config.rail_opacity, cx);
         let seg_theme_from = crate::settings_view::theme_index(config.theme);
         let seg_layout_from = crate::settings_view::layout_index(config.default_layout);
@@ -393,6 +403,10 @@ impl App {
             gallery: crate::gallery::GalleryState::default(),
             pending_gallery_document: None,
             mirror,
+            catalog,
+            catalog_path,
+            catalog_loading: false,
+            catalog_error: None,
             settings_page: SettingsPageId::General,
             settings_dropdown: None,
             applied_glass,

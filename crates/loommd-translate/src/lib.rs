@@ -24,6 +24,7 @@
 //! ```
 
 mod cache;
+mod catalog;
 mod key;
 mod mock;
 mod openai;
@@ -33,6 +34,11 @@ mod unit;
 mod view;
 
 pub use cache::{CacheError, MAX_CACHE_ENTRIES_PER_SCOPE, TranslationCache};
+pub use catalog::{
+    CATALOG_STALE_SECS, CATALOG_URL, Catalog, CatalogError, CatalogModel, fetch as fetch_catalog,
+    find_model as find_catalog_model, load_cache as load_catalog_cache,
+    save_cache as save_catalog_cache,
+};
 pub use key::content_key;
 pub use mock::EchoProvider;
 pub use openai::{ENV_API_KEY, ENV_BASE_URL, ENV_MODEL, OpenAiCompatible, env_overrides};

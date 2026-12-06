@@ -7,19 +7,24 @@ use gpui_kit::gpui::{
     div, px,
 };
 use gpui_kit::prelude::FluentBuilder as _;
-use loommd_config::{ModelProfile, ProviderKind, ProviderProfile};
+use loommd_config::{ModelProfile, Protocol, ProviderKind, ProviderProfile};
 use loommd_i18n::{Locale, Text, tr};
 
 use super::LABEL_WIDTH;
 use crate::app::App;
 use crate::settings_widgets::muted;
 use crate::typography;
+
 /// 新建 / 编辑弹窗的独立实体；关闭弹窗即丢弃。
 pub(crate) struct ProviderEditor {
     pub(crate) app: WeakEntity<App>,
     pub(crate) locale: Locale,
     pub(crate) editing: bool,
     pub(crate) kind: ProviderKind,
+    /// 编辑已有实例时保留的字段；新建时取默认值。
+    pub(crate) protocol: Protocol,
+    pub(crate) enabled: Option<bool>,
+    pub(crate) key_env: Option<String>,
     pub(crate) id: String,
     pub(crate) name: Entity<InputState>,
     pub(crate) base_url: Entity<InputState>,
@@ -45,6 +50,9 @@ impl ProviderEditor {
         locale: Locale,
         editing: bool,
         kind: ProviderKind,
+        protocol: Protocol,
+        enabled: Option<bool>,
+        key_env: Option<String>,
         id: String,
         name: String,
         base_url: String,
@@ -58,6 +66,9 @@ impl ProviderEditor {
             locale,
             editing,
             kind,
+            protocol,
+            enabled,
+            key_env,
             id,
             name: Self::input(name, window, cx),
             base_url: Self::input(base_url, window, cx),
@@ -188,10 +199,12 @@ impl ProviderEditor {
             id: self.id.clone(),
             name,
             kind: self.kind,
+            protocol: self.protocol,
+            enabled: self.enabled,
+            key_env: self.key_env.clone(),
             base_url,
             api_key,
             models: self.models.clone(),
-            ..ProviderProfile::default()
         };
         app.update(cx, |app, cx| app.save_provider_profile(profile, cx));
         window.close_dialog(cx);

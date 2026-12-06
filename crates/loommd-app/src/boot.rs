@@ -33,6 +33,86 @@ const WINDOW_HEIGHT: f32 = 900.;
 /// Markdown 文件图标：lucide 目录里没有 M↓ 专用图标，随应用内嵌。
 const MARKDOWN_ICON: &str = "icons/markdown.svg";
 
+/// 模型商彩色标志（Simple Icons，CC0；来源见 `assets/provider-logos/LICENSE.md`）。
+const PROVIDER_LOGOS: &[(&str, &[u8])] = &[
+    (
+        "provider-logos/alibabacloud.svg",
+        include_bytes!("../assets/provider-logos/alibabacloud.svg"),
+    ),
+    (
+        "provider-logos/anthropic.svg",
+        include_bytes!("../assets/provider-logos/anthropic.svg"),
+    ),
+    (
+        "provider-logos/baidu.svg",
+        include_bytes!("../assets/provider-logos/baidu.svg"),
+    ),
+    (
+        "provider-logos/bytedance.svg",
+        include_bytes!("../assets/provider-logos/bytedance.svg"),
+    ),
+    (
+        "provider-logos/cloudflare.svg",
+        include_bytes!("../assets/provider-logos/cloudflare.svg"),
+    ),
+    (
+        "provider-logos/deepseek.svg",
+        include_bytes!("../assets/provider-logos/deepseek.svg"),
+    ),
+    (
+        "provider-logos/googlegemini.svg",
+        include_bytes!("../assets/provider-logos/googlegemini.svg"),
+    ),
+    (
+        "provider-logos/meta.svg",
+        include_bytes!("../assets/provider-logos/meta.svg"),
+    ),
+    (
+        "provider-logos/minimax.svg",
+        include_bytes!("../assets/provider-logos/minimax.svg"),
+    ),
+    (
+        "provider-logos/mistralai.svg",
+        include_bytes!("../assets/provider-logos/mistralai.svg"),
+    ),
+    (
+        "provider-logos/modelscope.svg",
+        include_bytes!("../assets/provider-logos/modelscope.svg"),
+    ),
+    (
+        "provider-logos/moonshotai.svg",
+        include_bytes!("../assets/provider-logos/moonshotai.svg"),
+    ),
+    (
+        "provider-logos/nvidia.svg",
+        include_bytes!("../assets/provider-logos/nvidia.svg"),
+    ),
+    (
+        "provider-logos/ollama.svg",
+        include_bytes!("../assets/provider-logos/ollama.svg"),
+    ),
+    (
+        "provider-logos/openai.svg",
+        include_bytes!("../assets/provider-logos/openai.svg"),
+    ),
+    (
+        "provider-logos/opencode.svg",
+        include_bytes!("../assets/provider-logos/opencode.svg"),
+    ),
+    (
+        "provider-logos/openrouter.svg",
+        include_bytes!("../assets/provider-logos/openrouter.svg"),
+    ),
+    (
+        "provider-logos/perplexity.svg",
+        include_bytes!("../assets/provider-logos/perplexity.svg"),
+    ),
+    (
+        "provider-logos/qwen.svg",
+        include_bytes!("../assets/provider-logos/qwen.svg"),
+    ),
+];
+
 /// 应用资产：gpui-kit 的完整 lucide 目录 + 自家图标。
 struct AppAssets;
 
@@ -43,6 +123,9 @@ impl AssetSource for AppAssets {
                 "../assets/icons/markdown.svg"
             ))));
         }
+        if let Some((_, bytes)) = PROVIDER_LOGOS.iter().find(|(name, _)| *name == path) {
+            return Ok(Some(Cow::Borrowed(*bytes)));
+        }
         AllAssets.load(path)
     }
 
@@ -50,6 +133,11 @@ impl AssetSource for AppAssets {
         let mut paths = AllAssets.list(path)?;
         if MARKDOWN_ICON.starts_with(path) {
             paths.push(MARKDOWN_ICON.into());
+        }
+        for (name, _) in PROVIDER_LOGOS {
+            if name.starts_with(path) {
+                paths.push((*name).into());
+            }
         }
         Ok(paths)
     }

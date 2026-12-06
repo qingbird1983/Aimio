@@ -10,13 +10,14 @@ use serde::{Deserialize, Serialize};
 mod model;
 
 use model::ConfigV1;
-pub use model::{ModelParams, ModelProfile, ModelRef, Protocol, ProviderProfile};
+pub use model::{Attachments, ModelParams, ModelProfile, ModelRef, Protocol, ProviderProfile};
 
 /// 配置文件格式版本；读到其他版本即拒绝，避免按新格式误解旧文件。
 ///
 /// v2（Q-038）：单 provider 扁平结构 → `providers` 列表 + `default_model` 引用；
-/// 读到 v1 时在 [`Config::load`] 里迁移，保存一律写 v2。
-pub const FORMAT_VERSION: u32 = 2;
+/// v3（Q-038 对齐 Loom）：每个模型增加启用开关与参数（上下文 / 输出 / 推理 / 附件）；
+/// 读到 v1 / v2 时在 [`Config::load`] 里迁移，保存一律写当前版本。
+pub const FORMAT_VERSION: u32 = 3;
 
 /// 配置目录名（Windows 用 `LoomMD`，其余平台用小写 `loommd`）。
 const APP_DIR: &str = "LoomMD";
@@ -325,6 +326,13 @@ impl Config {
                 migrated
             }
             FORMAT_VERSION => serde_json::from_value::<Config>(value)?,
+            // v2 只缺新字段（启用 / 参数），serde 默认补齐后立即写回当前版本。
+            2 => {
+                let mut migrated: Config = serde_json::from_value(value)?;
+                migrated.version = FORMAT_VERSION;
+                let _ = migrated.save(path);
+                migrated
+            }
             found => {
                 return Err(ConfigError::Version {
                     found,
@@ -333,6 +341,8 @@ impl Config {
             }
         };
         config.sidebar_width = clamp_sidebar_width(config.sidebar_width);
+        // 手改配置 / 停用默认承载商后，引用可能失效：读入时回退到第一个启用模型。
+        config.ensure_default_model();
         Ok(config)
     }
 

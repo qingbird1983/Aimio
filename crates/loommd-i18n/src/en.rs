@@ -266,5 +266,14 @@ pub(crate) fn text(text: Text) -> &'static str {
         }
         Text::SettingsDeleteConfirm => "Delete",
         Text::SettingsConfirm => "OK",
+        Text::SettingsAddProvider => "Add provider",
+        Text::SettingsProviderDisabled => "Disabled",
+        Text::SettingsCatalogEmpty => "Catalog: models.dev · not updated",
+        Text::SettingsCatalogLine => "Catalog: models.dev · {count} models",
+        Text::SettingsCatalogToday => "updated today",
+        Text::SettingsCatalogUpdated => "updated {days} days ago",
+        Text::SettingsCatalogUpdate => "Update model catalog",
+        Text::SettingsCatalogUpdating => "Updating…",
+        Text::SettingsCatalogFailed => "Catalog update failed: {error}",
     }
 }

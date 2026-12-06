@@ -263,6 +263,15 @@ texts! {
     SettingsDeleteDesc,
     SettingsDeleteConfirm,
     SettingsConfirm,
+    SettingsAddProvider,
+    SettingsProviderDisabled,
+    SettingsCatalogEmpty,
+    SettingsCatalogLine,
+    SettingsCatalogToday,
+    SettingsCatalogUpdated,
+    SettingsCatalogUpdate,
+    SettingsCatalogUpdating,
+    SettingsCatalogFailed,
 }
 
 /// 取文案。

@@ -64,12 +64,165 @@ impl App {
         self.after_models_changed(cx);
     }
 
-    /// 模型配置变化后的统一收尾：缓存作用域 → 运行时 provider → 防抖落盘。
+    /// 模型配置变化后的统一收尾：默认模型有效性 → 缓存作用域 → 运行时 provider → 防抖落盘。
     fn after_models_changed(&mut self, cx: &mut Context<Self>) {
+        self.config.ensure_default_model();
         self.apply_cache_scope();
         self.apply_provider(cx);
         self.schedule_settings_save(cx);
         cx.notify();
+    }
+
+    /// 启用 / 停用整个模型商；停用默认承载商会让默认模型回退到其余可用项。
+    pub(crate) fn set_provider_enabled(&mut self, id: &str, on: bool, cx: &mut Context<Self>) {
+        let Some(provider) = self
+            .config
+            .providers
+            .iter_mut()
+            .find(|provider| provider.id == id)
+        else {
+            return;
+        };
+        provider.enabled = Some(on);
+        self.after_models_changed(cx);
+    }
+
+    /// 启用 / 停用单个模型（默认模型下拉只列启用的模型）。
+    /// 列表页暂不展开模型；编辑弹窗的逐模型设置下一轮接入。
+    #[allow(dead_code)]
+    pub(crate) fn set_model_enabled(
+        &mut self,
+        provider_id: &str,
+        model_id: &str,
+        on: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(model) = self
+            .config
+            .providers
+            .iter_mut()
+            .find(|provider| provider.id == provider_id)
+            .and_then(|provider| {
+                provider
+                    .models
+                    .iter_mut()
+                    .find(|model| model.id == model_id)
+            })
+        else {
+            return;
+        };
+        model.enabled = Some(on);
+        self.after_models_changed(cx);
+    }
+
+    /// 从实例里移除一个模型；默认模型落在它身上时回退。
+    /// 列表页暂不展开模型；下一轮接入编辑弹窗的模型管理。
+    #[allow(dead_code)]
+    pub(crate) fn remove_model(
+        &mut self,
+        provider_id: &str,
+        model_id: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(provider) = self
+            .config
+            .providers
+            .iter_mut()
+            .find(|provider| provider.id == provider_id)
+        else {
+            return;
+        };
+        let before = provider.models.len();
+        provider.models.retain(|model| model.id != model_id);
+        if provider.models.len() == before {
+            return;
+        }
+        self.config.ensure_default_model();
+        self.after_models_changed(cx);
+    }
+
+    /// 测试某个实例的连接（不影响默认模型）：后台 `GET /models`。
+    pub(crate) fn test_provider(&mut self, id: &str, cx: &mut Context<Self>) {
+        let Some(provider) = self.config.provider(id) else {
+            return;
+        };
+        let base_url = provider.base_url.clone();
+        let api_key = provider.api_key.clone();
+        let model = provider
+            .models
+            .first()
+            .map(|model| model.id.clone())
+            .unwrap_or_else(|| "test".to_owned());
+        let client = Arc::new(OpenAiCompatible::new(base_url, api_key, model));
+        let locale = self.locale;
+        let started = std::time::Instant::now();
+        cx.spawn(async move |this, cx| {
+            let task = cx
+                .background_executor()
+                .spawn(async move { client.list_models() });
+            let result = task.await;
+            this.update(cx, |this, cx| {
+                this.message = Some(match result {
+                    Ok(models) => fill(
+                        tr(locale, Text::TestConnectionOk),
+                        &[
+                            ("count", &models.len().to_string()),
+                            ("ms", &started.elapsed().as_millis().to_string()),
+                        ],
+                    ),
+                    Err(error) => fill(
+                        tr(locale, Text::TestConnectionFailed),
+                        &[("error", &error.message(locale))],
+                    ),
+                });
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// 手动更新 models.dev 目录（拉取 → 解析 → 写用户目录缓存）。
+    pub(crate) fn refresh_catalog(&mut self, cx: &mut Context<Self>) {
+        if self.catalog_loading {
+            return;
+        }
+        self.catalog_loading = true;
+        self.catalog_error = None;
+        cx.notify();
+        let path = self.catalog_path.clone();
+        cx.spawn(async move |this, cx| {
+            let task = cx
+                .background_executor()
+                .spawn(async { loommd_translate::fetch_catalog() });
+            let result = task.await;
+            this.update(cx, |this, cx| {
+                this.catalog_loading = false;
+                match result {
+                    Ok((catalog, raw, _)) => {
+                        if let Some(path) = path.as_deref() {
+                            let _ = loommd_translate::save_catalog_cache(path, &catalog, &raw);
+                        }
+                        this.catalog = catalog;
+                        this.catalog_error = None;
+                    }
+                    Err(error) => this.catalog_error = Some(error.to_string()),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// 目录距今多少天；没有缓存时为 `None`。
+    pub(crate) fn catalog_age_days(&self) -> Option<u64> {
+        let fetched = self.catalog.fetched_at?;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()?
+            .as_secs();
+        Some(now.saturating_sub(fetched) / 86_400)
     }
 
     /// provider 改动的防抖落盘：停止改动 300ms 后才写配置文件，期间再改就重置计时。

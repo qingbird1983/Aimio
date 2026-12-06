@@ -19,6 +19,7 @@ mod glass;
 mod more_menu;
 mod outline;
 mod panes;
+mod provider_logo;
 mod rail;
 mod save;
 mod segmented;

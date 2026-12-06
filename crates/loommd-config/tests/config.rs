@@ -47,6 +47,80 @@ fn builtin_provider_presets_fill_endpoint_and_model() {
 }
 
 #[test]
+fn v2_config_gains_model_parameters_and_enabled_flags() {
+    let path = temp_path("migrate-v2");
+    std::fs::write(
+        &path,
+        r#"{
+            "version": 2,
+            "providers": [{
+                "id": "deepseek",
+                "name": "DeepSeek",
+                "kind": "deep_seek",
+                "base_url": "https://api.deepseek.com",
+                "protocol": "openai",
+                "api_key": "sk-old",
+                "models": [{
+                    "id": "deepseek-flash",
+                    "name": "deepseek-flash",
+                    "params": { "disable_reasoning": true }
+                }]
+            }],
+            "default_model": { "provider_id": "deepseek", "model_id": "deepseek-flash" }
+        }"#,
+    )
+    .unwrap();
+
+    let config = Config::load(&path).unwrap();
+
+    assert_eq!(config.version, FORMAT_VERSION);
+    let provider = &config.providers[0];
+    assert!(provider.is_enabled());
+    let model = &provider.models[0];
+    assert!(model.is_enabled());
+    assert_eq!(model.context_window, None);
+    assert_eq!(model.max_output, None);
+    assert!(model.reasoning.is_empty());
+    assert_eq!(model.attachments, loommd_config::Attachments::default());
+    assert_eq!(model.params.disable_reasoning, Some(true));
+
+    // 迁移即落盘为当前版本。
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("\"version\": 3"), "{text}");
+
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn disabled_models_are_skipped_for_the_default_and_can_fall_back() {
+    let mut config = Config::default();
+    let mut disabled = ModelProfile::new("a-model");
+    disabled.enabled = Some(false);
+    config.upsert_provider(ProviderProfile {
+        id: "a".to_owned(),
+        name: "A".to_owned(),
+        models: vec![disabled],
+        ..ProviderProfile::default()
+    });
+    config.upsert_provider(ProviderProfile {
+        id: "b".to_owned(),
+        name: "B".to_owned(),
+        models: vec![ModelProfile::new("b-model")],
+        ..ProviderProfile::default()
+    });
+
+    // A 的唯一模型被禁用，默认落到 B。
+    assert_eq!(config.default_model.as_ref().unwrap().provider_id, "b");
+    assert!(!config.set_default_model("a", "a-model"));
+    assert!(config.set_default_model("b", "b-model"));
+
+    // 把 B 也禁用：默认引用失效，回退不到任何可用模型。
+    config.providers[1].enabled = Some(false);
+    assert!(config.ensure_default_model());
+    assert_eq!(config.default_model, None);
+}
+
+#[test]
 fn config_round_trips_through_disk() {
     let path = temp_path("round-trip");
     let config = Config {
@@ -61,6 +135,7 @@ fn config_round_trips_through_disk() {
             protocol: Protocol::OpenAi,
             api_key: "secret".to_owned(),
             models: vec![ModelProfile::new("deepseek-flash")],
+            ..ProviderProfile::default()
         }],
         default_model: Some(ModelRef {
             provider_id: "deepseek-2".to_owned(),

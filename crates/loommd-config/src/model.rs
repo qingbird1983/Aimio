@@ -16,6 +16,18 @@ pub enum Protocol {
     #[default]
     #[serde(rename = "openai", alias = "open_ai")]
     OpenAi,
+    #[serde(rename = "anthropic")]
+    Anthropic,
+}
+
+/// 模型支持的附件类型（本期只落数据，UI 后续开放）。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Attachments {
+    pub image: bool,
+    pub pdf: bool,
+    pub video: bool,
+    pub audio: bool,
 }
 
 impl ProviderKind {
@@ -54,8 +66,18 @@ pub struct ModelParams {
 pub struct ModelProfile {
     /// 请求里使用的模型 ID（如 `deepseek-flash`），同一模型商内唯一。
     pub id: String,
-    /// 显示名；默认等于 `id`，本期不单独编辑。
+    /// 显示名；默认等于 `id`。
     pub name: String,
+    /// 是否出现在默认模型下拉里；缺省为 `true`。
+    pub enabled: Option<bool>,
+    /// 上下文窗口（token）；`None` 表示按目录 / 服务端默认。
+    pub context_window: Option<u32>,
+    /// 最大输出（token）。
+    pub max_output: Option<u32>,
+    /// 可选推理等级（如 `low` / `medium` / `high` / `max`）；空表示不区分。
+    pub reasoning: Vec<String>,
+    /// 支持的附件类型。
+    pub attachments: Attachments,
     pub params: ModelParams,
 }
 
@@ -65,8 +87,12 @@ impl ModelProfile {
         Self {
             name: id.clone(),
             id,
-            params: ModelParams::default(),
+            ..Self::default()
         }
+    }
+
+    pub fn is_enabled(&self) -> bool {
+        self.enabled.unwrap_or(true)
     }
 }
 
@@ -88,6 +114,10 @@ pub struct ProviderProfile {
     pub protocol: Protocol,
     /// API key（存配置目录，不入库）。
     pub api_key: String,
+    /// 环境变量名（如 `DEEPSEEK_API_KEY`）；本期只落数据，运行时仍用全局 `LOOMMD_*`。
+    pub key_env: Option<String>,
+    /// 整个实例是否启用；缺省为 `true`。禁用后不参与默认模型选择。
+    pub enabled: Option<bool>,
     /// 该实例下已选的模型。
     pub models: Vec<ModelProfile>,
 }
@@ -99,6 +129,10 @@ impl ProviderProfile {
 
     pub fn has_model(&self, id: &str) -> bool {
         self.model(id).is_some()
+    }
+
+    pub fn is_enabled(&self) -> bool {
+        self.enabled.unwrap_or(true)
     }
 }
 
@@ -204,9 +238,9 @@ impl Config {
             name,
             kind: old.kind,
             base_url: base_url.trim_end_matches('/').to_owned(),
-            protocol: Protocol::default(),
             api_key,
             models: Vec::new(),
+            ..ProviderProfile::default()
         };
         if !model.is_empty() {
             let mut profile = ModelProfile::new(model);
@@ -227,19 +261,26 @@ impl Config {
         self.providers.iter().find(|provider| provider.id == id)
     }
 
-    /// 默认模型的实例与模型；引用失效（实例 / 模型被删）时为 `None`。
+    /// 默认模型的实例与模型；实例 / 模型被删或被禁用时为 `None`。
     pub fn default_selection(&self) -> Option<(&ProviderProfile, &ModelProfile)> {
         let reference = self.default_model.as_ref()?;
         let provider = self.provider(&reference.provider_id)?;
+        if !provider.is_enabled() {
+            return None;
+        }
         let model = provider.model(&reference.model_id)?;
-        Some((provider, model))
+        model.is_enabled().then_some((provider, model))
     }
 
-    /// 设置默认模型；实例或模型不存在时返回 `false` 且不改配置。
+    /// 设置默认模型；实例或模型不存在 / 被禁用时返回 `false` 且不改配置。
     pub fn set_default_model(&mut self, provider_id: &str, model_id: &str) -> bool {
-        if !self
-            .provider(provider_id)
-            .is_some_and(|provider| provider.has_model(model_id))
+        let Some(provider) = self.provider(provider_id) else {
+            return false;
+        };
+        if !provider.is_enabled()
+            || !provider
+                .model(model_id)
+                .is_some_and(ModelProfile::is_enabled)
         {
             return false;
         }
@@ -250,17 +291,25 @@ impl Config {
         true
     }
 
-    /// 默认引用失效时回退到第一个可用模型；返回是否改了配置。
+    /// 默认引用失效时回退到第一个启用的可用模型；返回是否改了配置。
     pub fn ensure_default_model(&mut self) -> bool {
         if self.default_selection().is_some() {
             return false;
         }
-        let next = self.providers.iter().find_map(|provider| {
-            provider.models.first().map(|model| ModelRef {
-                provider_id: provider.id.clone(),
-                model_id: model.id.clone(),
-            })
-        });
+        let next = self
+            .providers
+            .iter()
+            .filter(|provider| provider.is_enabled())
+            .find_map(|provider| {
+                provider
+                    .models
+                    .iter()
+                    .find(|model| model.is_enabled())
+                    .map(|model| ModelRef {
+                        provider_id: provider.id.clone(),
+                        model_id: model.id.clone(),
+                    })
+            });
         let changed = self.default_model != next;
         self.default_model = next;
         changed

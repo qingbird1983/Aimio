@@ -236,5 +236,14 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsDeleteDesc => "将删除「{name}」及其模型与 key。已翻译的缓存不受影响。",
         Text::SettingsDeleteConfirm => "删除",
         Text::SettingsConfirm => "确定",
+        Text::SettingsAddProvider => "添加供应商",
+        Text::SettingsProviderDisabled => "已停用",
+        Text::SettingsCatalogEmpty => "目录：models.dev · 未更新",
+        Text::SettingsCatalogLine => "目录：models.dev · {count} 个模型",
+        Text::SettingsCatalogToday => "今天更新",
+        Text::SettingsCatalogUpdated => "{days} 天前更新",
+        Text::SettingsCatalogUpdate => "更新模型目录",
+        Text::SettingsCatalogUpdating => "正在更新…",
+        Text::SettingsCatalogFailed => "更新目录失败：{error}",
     }
 }
