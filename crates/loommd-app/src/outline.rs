@@ -5,15 +5,13 @@
 //! 跳转用 `TextViewState::reveal_range`。源码布局没有右栏，按钮禁用。
 
 use std::ops::Range;
-use std::time::Duration;
 
 use gpui_kit::StatefulInteractiveElement as _;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{ActiveTheme as _, tooltip::Tooltip, v_flex};
 use gpui_kit::gpui::{
-    AnyElement, Context, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, Styled as _, WeakEntity, Window, div, px,
+    AnyElement, Context, Hsla, InteractiveElement as _, IntoElement, ListAlignment, ListState,
+    ParentElement as _, SharedString, Styled as _, WeakEntity, Window, div, px,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use loommd_config::OutlineSide;
@@ -25,14 +23,57 @@ use crate::app::{App, Layout};
 use crate::sidebar::{ink, ink2, muted};
 use crate::title_bar::{Hint, ICON_BUTTON, ICON_BUTTON_RADIUS, icon, icon_button};
 
-/// 大纲面板占栏宽度。
+/// 目录面板宽度（所有者指定 240）。
 pub(crate) const PANEL_WIDTH: f32 = 240.;
-/// 主区可用宽低于这个值时改为悬浮面板。
-const FLOATING_BREAKPOINT: f32 = 1150.;
-/// 面板滑入 / 滑出的时长（与左栏弹簧的观感对齐）。
-pub(crate) const OUTLINE_SLIDE: Duration = Duration::from_millis(260);
-/// 关闭后多留一点时间再卸载面板，保证滑出动画播完。
-const OUTLINE_SETTLE: Duration = Duration::from_millis(320);
+/// 页边距：正文列与窗边至少留这么宽（quiet-md `PAD`）。
+const PAGE_PAD: f32 = 66.;
+/// 目录与正文之间的空隙（quiet-md `GAP`，放得下块手柄）。
+const PANEL_GAP: f32 = 52.;
+/// 跟随正文滚动的轮询间隔；与窗口化翻译同一量级，肉眼几乎无延迟。
+const OUTLINE_POLL: std::time::Duration = std::time::Duration::from_millis(220);
+/// 悬浮时距窗边的内缩（quiet-md `FLOAT_X`）。
+pub(crate) const FLOAT_X: f32 = 8.;
+/// 悬浮时距窗口底部的内缩：给滚动留出呼吸空间，别贴着窗口裁掉。
+pub(crate) const FLOAT_BOTTOM: f32 = 26.;
+/// 页边停靠时距窗口底部的留白：与正文视口的底部留白一致。
+pub(crate) const PAGE_BOTTOM: f32 = 20.;
+/// 面板距标题栏下沿的距离。
+pub(crate) const PANEL_TOP: f32 = 8.;
+/// 目录条目行高（含 8 的内距）。
+const ROW_HEIGHT: f32 = 28.;
+
+/// 目录列表的滚动状态：固定行高；条目数变化时 reset，当前项变化时滚到该项。
+#[derive(Clone)]
+pub(crate) struct OutlineList {
+    state: ListState,
+}
+
+impl Default for OutlineList {
+    fn default() -> Self {
+        Self {
+            state: ListState::new(0, ListAlignment::Top, px(800.)),
+        }
+    }
+}
+
+impl OutlineList {
+    pub(crate) fn state(&self) -> ListState {
+        self.state.clone()
+    }
+
+    fn sync(&self, count: usize) {
+        if self.state.item_count() != count {
+            self.state.reset(count);
+        }
+    }
+
+    fn scroll_to(&self, index: usize) {
+        self.state.scroll_to(gpui_kit::gpui::ListOffset {
+            item_ix: index,
+            offset_in_item: px(0.),
+        });
+    }
+}
 
 impl App {
     /// 顶栏「大纲」按钮：源码布局下禁用，其余布局开关侧边面板。
@@ -81,40 +122,88 @@ impl App {
             .into_any_element()
     }
 
-    /// 打开目录：取消关闭动画、清掉待卸载任务。
+    /// 打开目录；同时启动滚动跟随（轮询正文的可见块，更新当前项）。
     pub(crate) fn open_outline(&mut self, cx: &mut Context<Self>) {
-        self.outline_close_task = None;
         self.outline_open = true;
+        // 先按当前滚动位置定一次当前项，面板一出现就是对的，不用等第一轮轮询。
+        self.sync_outline_active(cx);
+        if self.outline_watch.is_none() {
+            self.outline_watch = Some(cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(OUTLINE_POLL).await;
+                    let keep = this
+                        .update(cx, |this, cx| {
+                            if !this.outline_open {
+                                return false;
+                            }
+                            this.sync_outline_active(cx);
+                            true
+                        })
+                        .unwrap_or(false);
+                    if !keep {
+                        break;
+                    }
+                }
+            }));
+        }
         cx.notify();
     }
 
-    /// 关闭目录的滑出动画是否还在播（面板仍占位）。
-    pub(crate) fn outline_closing(&self) -> bool {
-        self.outline_close_task.is_some()
-    }
-
-    /// 关闭目录：先播滑出（面板仍占位 `OUTLINE_SETTLE`），到点再卸载。
+    /// 关闭目录：面板常驻，宽度弹簧收回到 0，动画自然播完。
     pub(crate) fn close_outline(&mut self, cx: &mut Context<Self>) {
         if !self.outline_open {
             return;
         }
         self.outline_open = false;
         self.outline_active = None;
-        self.outline_close_task = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(OUTLINE_SETTLE).await;
-            this.update(cx, |this, cx| {
-                this.outline_close_task = None;
-                cx.notify();
-            })
-            .ok();
-        }));
+        self.outline_watch = None;
         cx.notify();
     }
 
-    /// 大纲面板：占栏（`floating = false`）或悬浮（`floating = true`）。
-    pub(crate) fn outline_panel(&self, floating: bool, cx: &mut Context<Self>) -> AnyElement {
+    /// 把正文滚动位置换算成当前的标题项（quiet-md 的 scroll-spy）。
+    ///
+    /// `TextView` 不派发滚动事件，`ListState::logical_scroll_top()` 是唯一稳定的位置来源
+    /// （窗口化翻译已经在用同一个轮询口径）；渲染块与顶层块通常 1:1，数量不一致时
+    /// 按比例折算。当前项变化才 `notify`，避免每 220ms 白重绘。
+    fn sync_outline_active(&mut self, cx: &mut Context<Self>) {
+        if self.outline.is_empty() || self.block_ranges.is_empty() {
+            return;
+        }
+        let (top, total) = if self.translation_on {
+            let list = &self.translation.list;
+            (list.logical_scroll_top().item_ix, list.item_count())
+        } else {
+            let list = self.preview_state.read(cx).list_state();
+            (list.logical_scroll_top().item_ix, list.item_count())
+        };
+        if total == 0 {
+            return;
+        }
+        let blocks = self.block_ranges.len();
+        let block = if total == blocks {
+            top
+        } else {
+            (top.saturating_mul(blocks) / total).min(blocks - 1)
+        };
+        let offset = self.block_ranges[block].start;
+        let active = self
+            .outline
+            .iter()
+            .rposition(|heading| heading.range.start <= offset);
+        if active != self.outline_active {
+            self.outline_active = active;
+            if let Some(index) = active {
+                self.outline_list.scroll_to(index);
+            }
+            cx.notify();
+        }
+    }
+
+    /// 目录列表本体；背景与悬浮样式由调用方按「页边 / 悬浮」决定。
+    pub(crate) fn outline_panel(&self, cx: &mut Context<Self>) -> AnyElement {
         let locale = self.locale;
         let entries = self.outline_entries();
+        let active_index = self.outline_active;
         let normal = ink2(cx);
         let active = ink(cx);
         let dim = muted(cx);
@@ -125,16 +214,6 @@ impl App {
             .h_full()
             .flex_none()
             .overflow_hidden();
-
-        if floating {
-            panel = panel
-                .rounded(px(10.))
-                .bg(cx.theme().popover.opacity(0.92))
-                .border_1()
-                .border_color(cx.theme().border)
-                .shadow_lg();
-        }
-        // 占栏时不铺底色、不画竖线：面板与正文同一底色，仅靠列宽与缩进区分。
 
         let close_weak = weak.clone();
         let flip_weak = weak.clone();
@@ -197,23 +276,23 @@ impl App {
                     .child(tr(locale, Text::OutlineEmpty)),
             );
         } else {
-            let mut list = v_flex()
+            self.outline_list.sync(entries.len());
+            let entries = std::rc::Rc::new(entries);
+            let rows = entries.clone();
+            let list =
+                gpui_kit::gpui::list(self.outline_list.state(), move |index, _window, _cx| {
+                    outline_item(
+                        index,
+                        &rows[index],
+                        active_index == Some(index),
+                        normal,
+                        active,
+                        weak.clone(),
+                    )
+                })
                 .flex_1()
                 .min_h_0()
-                .overflow_y_scrollbar()
-                .pt(px(4.))
-                // 与正文滚到底的留白一致：最后一项不贴窗口下沿。
-                .pb(px(24.));
-            for (index, heading) in entries.iter().enumerate() {
-                list = list.child(outline_item(
-                    index,
-                    heading,
-                    self.outline_active == Some(index),
-                    normal,
-                    active,
-                    weak.clone(),
-                ));
-            }
+                .pt(px(4.));
             panel = panel.child(list);
         }
         panel.into_any_element()
@@ -232,14 +311,22 @@ impl App {
         cx.notify();
     }
 
-    /// 主区可用宽不足时，大纲改成悬浮面板。
-    pub(crate) fn outline_floating(&self, window: &Window) -> bool {
+    /// 目录能不能放进页边：只有居中的单栏、宽度有上限、且页边放得下「面板 + 间隙」时才算。
+    /// 放不下就悬浮（quiet-md `CatMode::Forced` 的判据）。
+    pub(crate) fn outline_docked(&self, window: &Window, capped: bool) -> bool {
+        if !capped {
+            return false;
+        }
+        let Some(cap) = crate::body_width::column_max(self.config.body_width) else {
+            return false;
+        };
         let rail = if self.sidebar_visible(window) {
             self.rail_width()
         } else {
             0.
         };
-        f32::from(window.viewport_size().width) - rail < FLOATING_BREAKPOINT
+        let width = f32::from(window.viewport_size().width) - rail;
+        ((width - cap) / 2.).max(PAGE_PAD) >= PANEL_WIDTH + PANEL_GAP
     }
 
     /// 点击大纲项：按当前右栏内容定位并滚动（译文视图需要把原文范围映射到渲染范围）。
@@ -351,7 +438,7 @@ fn outline_item(
     let indent = if heading.depth >= 3 { 12. } else { 0. };
     div()
         .id(SharedString::from(format!("outline-item-{index}")))
-        .h(px(28.))
+        .h(px(ROW_HEIGHT))
         .pl(px(10. + indent))
         .pr(px(8.))
         .flex()
@@ -363,6 +450,7 @@ fn outline_item(
         .on_click(move |_, _, cx| {
             weak.update(cx, |this, cx| {
                 this.outline_active = Some(index);
+                this.outline_list.scroll_to(index);
                 this.reveal_heading(range.clone(), cx);
                 cx.notify();
             })

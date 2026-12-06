@@ -104,24 +104,23 @@ pub(crate) struct App {
     pub(crate) document_path: Option<PathBuf>,
     /// 当前原文（编辑器内容）。
     pub(crate) source: String,
-    /// 磁盘基线：上次读入或写出的内容，用来判定有没有未保存改动。
+    /// 磁盘基线（上次读入或写出的内容）；与编辑器内容不一致即 `dirty`。
     pub(crate) saved_text: String,
-    /// 编辑器内容与磁盘基线不一致。
     pub(crate) dirty: bool,
     /// 上一次设给窗口的标题，避免每帧重复设置。
     last_title: String,
     pub(crate) units: Vec<TranslationUnit>,
     /// 顶层块范围（与 TextView 的块一一对应，探针已验证四个文档全部吻合）。
     pub(crate) block_ranges: Vec<Range<usize>>,
-    /// 当前活跃视图最新的可见渲染块范围（滚动事件）。
+    /// 译文窗口化：当前可见渲染块与滚动轮询任务（400ms）。
     pub(crate) visible_blocks: Option<Range<usize>>,
-    /// 滚动位置轮询任务：进入译文后每 400ms 读一次可见块，变化就调度窗口翻译。
     pub(crate) scroll_watch: Option<Task<()>>,
-    /// 目录标题树与面板状态；`outline_close_task` 在关闭滑出期间保持 Some。
+    /// 目录状态：标题树、开关、当前项；`outline_watch` 轮询滚动，`outline_list` 是列表状态。
     pub(crate) outline: Vec<loommd_md::Heading>,
     pub(crate) outline_open: bool,
     pub(crate) outline_active: Option<usize>,
-    pub(crate) outline_close_task: Option<Task<()>>,
+    pub(crate) outline_watch: Option<Task<()>>,
+    pub(crate) outline_list: crate::outline::OutlineList,
     /// `units` 是否与当前 `source` 同步——后台解析完成前为 `false`。
     pub(crate) units_ready: bool,
     /// 每次原文变化自增；后台解析结果回来时序号对不上就丢弃。
@@ -177,7 +176,6 @@ pub(crate) struct App {
     pub(crate) rail_save_task: Option<Task<()>>,
     /// 设置页 provider 改动的待落盘任务：停止输入 300ms 才写配置，期间每次改动都换掉它。
     pub(crate) settings_save_task: Option<Task<()>>,
-    /// 每次重扫自增；序号对不上的扫描结果丢弃。
     pub(crate) scan_generation: u64,
     /// 每次切换文档自增；上一篇的翻译任务据此作废（Q-012）。
     pub(crate) session_generation: u64,
@@ -196,7 +194,6 @@ pub(crate) struct App {
     pub(crate) catalog_error: Option<String>,
     /// 设置页：当前分区与自绘控件的状态（Q-017）。
     pub(crate) settings_page: SettingsPageId,
-    /// 当前展开的下拉 id（同时只允许一个）。
     pub(crate) settings_dropdown: Option<String>,
     /// 全局消息面板：上一次显示的内容与自动消失任务。
     pub(crate) last_notice: Option<String>,
@@ -372,7 +369,8 @@ impl App {
             outline: Vec::new(),
             outline_open: false,
             outline_active: None,
-            outline_close_task: None,
+            outline_watch: None,
+            outline_list: crate::outline::OutlineList::default(),
             units_ready: false,
             units_generation: 0,
             cache,

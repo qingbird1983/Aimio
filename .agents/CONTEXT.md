@@ -6,11 +6,11 @@
 
 ## 当前状态（对照 roadmap 看板）
 
-- **Q-044 ✅ 2026-12-07**：目录从顶栏 Popover 改成**侧边面板**：宽窗口占一栏（240），
-  可用宽 < 1150 时变悬浮（92% 不透明、圆角 10、阴影）；可左右切换（配置 `outline_side`，
-  重启保留），header 两个控件按侧别镜像；设置 › 外观新增「目录默认停靠位置」
-  （左侧 / 右侧）；条目最多一级缩进（H1/H2 不缩进，H3+ 缩进 12）；默认 `ink2`，
-  点击项 `ink`；无选中背景；点击把原文 / 译文滚到对应标题。**待所有者手验。**
+- **Q-044 ✅ 2026-12-07**：目录从顶栏 Popover 改成**页边浮层**（照 quiet-md `catalogue.rs`）：
+  排在正文页边、正文列不移动；页边放不下 / 分栏 / 全宽时改悬浮玻璃层（底边距窗口 26）；
+  可左右切换并写配置（设置 › 外观「目录默认停靠位置」同源），header 控件按侧别镜像；
+  条目最多一级缩进；默认 `ink2`、当前项 `ink`，无选中背景；**当前项跟随正文滚动**
+  （250ms 轮询可见块，目录列表同步滚到该项）。**待所有者手验。**
 - **Q-040~Q-043 ✅ 2026-12-07（所有者验收通过）**：阅读区飞书文档主题（亮 / 暗）、
   frontmatter 元数据表（默认折叠）、代码高亮、数学公式（行内基线对齐）、Mermaid、图片。
 - **Q-039 ✅**：内置免费源 / 模型分段配置；**待所有者手验**。
@@ -20,50 +20,54 @@
 
 ## 本轮完成了什么（Q-044）
 
-- **`outline.rs`**：`render_outline_button` 改成开关（源码布局禁用）；`outline_panel(floating)`
-  画面板（占栏与正文同底色、无竖线、列表底部留白 24；悬浮才铺半透明底 + 圆角；
-  header 按侧别镜像：停左 `«`+`⇆`，停右 `⇆`+`»`）；`open_outline` / `close_outline`
-  管开关与关闭动画（关闭后 320ms 才卸载）；`outline_floating(viewport)`
-  用 `视口宽 - 侧栏宽 < 1150` 判定悬浮；`outline_item` 一级缩进 + 颜色规则。
+- **`outline.rs`**：`render_outline_button` 改成开关（源码布局禁用）；`outline_panel(cx)`
+  画面板（页边与正文同底色、无竖线；header 按侧别镜像：停左 `«`+`⇆`，停右 `⇆`+`»`）；
+  `outline_docked(window, capped)` 用 quiet 的页边判据（`max((宽-上限)/2,66) >= 240+52`）；
+  `open_outline` 起滚动跟随（220ms 轮询 `logical_scroll_top`），`close_outline` 停轮询；
+  `OutlineList`（`ListState`）在 `sync` 条目数后 `scroll_to(当前项)` 置顶。
   界面文案「大纲」统一改称「目录」（`Text::Outline`，英文 Contents）。
-- **`panes.rs`**：占栏宽度用 `rail::RAIL_SPRING` 弹簧（安全时占位一起滑，否则内容裁剪滑入
-  滑出）；悬浮 260ms 位移 + 淡入淡出，关闭反向。
-- **`panes.rs`**：`reading_with_outline(window, capped)` 把面板贴在**阅读栏**一侧（不是整页），
-  Split 下夹在右栏里，不挤压编辑器；悬浮用 relative 容器 + absolute 覆盖层。
-  `render_body` 改为接收 `window`。
+- **`panes.rs`**：`reading(window, capped)` 返回“正文 + 目录层”的相对容器；目录是绝对定位
+  浮层，不参与正文布局，Split 下只盖预览；`outline_layer` 用 `rail::RAIL_SPRING`
+  动画宽度 0↔240，悬浮额外按宽度淡入淡出。**底部留白统一**：源码页 20、阅读栏 20、
+  目录底边 20（悬浮 26），三种布局最后一行不再贴窗口。
 - **`loommd-config`**：`OutlineSide { Left, Right }`（默认 Left，serde snake_case）；
   `Config.outline_side` 有默认值，旧配置自动补齐；切边后 `save_config` 立即落盘。
 - **设置项**：设置 › 外观 ›「目录默认停靠位置」（左侧 / 右侧 segmented），读写同一个
   `outline_side`；`⇆` 也会同步 `SettingsMirror.outline_side` 与滑块起点。
-- **`app.rs`**：新增 `outline_active: Option<usize>`（点击项加深；收面板时清空）与
-  `seg_outline_from`。
+- **`app.rs`**：`outline_active`（当前项）、`outline_watch`（滚动轮询任务）、
+  `outline_list`（目录列表 ListState）、`seg_outline_from`。
 - **设计文档**：`docs/design/plans/phase-8-outline-panel.md`（形态、数据、验收、限制）。
 
 ## 验收证据（分级，不混用）
 
-- **passed（真机，`排版语法演示.md`）**：宽窗口占栏（左 / 右两种侧别，与正文同底色、
-  无竖线、底部留白一致）；窄窗口悬浮（半透明 + 圆角 + 阴影，正文不被挤窄）；
-  `«` / `»` 关闭与 `⇆` 换边的位置镜像；设置 › 外观「目录默认停靠位置」立即写盘并在
-  `config.json` 核对；H1/H2 不缩进、H3+ 一级；点击标题滚动；顶栏 tooltip 显示「目录」；
-  占栏展开 / 收起弹簧、悬浮滑入淡入与反向滑出（动画中途截图确认）。
+- **passed（真机，`排版语法演示.md`）**：页边停靠（左 / 右两种侧别，正文不动、同底色、
+  无竖线）；页边放不下 / 分栏悬浮（玻璃 + 圆角 + 阴影，底边 26，正文不被挤窄）；
+  `«` / `»` 关闭与 `⇆` 换边的位置镜像；设置项写盘并在 `config.json` 核对；
+  H1/H2 不缩进、H3+ 一级；点击标题滚动且目录列表跟随；
+  **滚动正文时当前项加深、目录列表同步滚到当前项**；源码 / 预览 / 分栏底部留白一致；
+  展开 / 收起宽度弹簧（中途截图确认）。
 - **passed（门禁）**：fmt；clippy `-D warnings`；`cargo test --workspace --locked`；
   `check-size`（软提醒）；`check-secrets`。
 - **not run**：暗色主题下的面板观感；macOS / Linux；超长目录滚动性能。
 
 ## 下一步
 
-1. **所有者手验 Q-044**：宽 / 窄窗口两种形态、左右切换、颜色与缩进。
+1. **所有者手验 Q-044**：页边 / 悬浮两种形态、滚动跟随、底部留白。
 2. Q-038 目录联动收尾；Q-039 / Q-031 手验。
-3. 大纲的**滚动跟随**未做（当前项只跟点击）：`TextViewState::scroll_offset` 是私有，
-   `list_state()` 公开但 item→heading 映射未做；要做得先给上游加只读滚动偏移或映射。
+3. 滚动跟随靠轮询（≤220ms 延迟，`TextView` 不派发滚动事件）；全宽档 / 分栏直接悬浮
+   （不学 quiet 收窄正文）；目录列表置顶而非居中——都记在 phase-8 §7。
 4. Markdown 渲染遗留按需收：脚注上标、`==高亮==`、嵌套字母编号（上游）、超大图片
    max-width、Mermaid 首次绘制移后台、行内大分式的上边界。
 5. 视觉类任务开工先读 `docs/design/ui/visual-baseline.md`（AGENTS 已挂在必经流程）。
 
 ## 坑与注意
 
-- **面板贴在阅读栏里，不套整页**：占栏套整页会挤掉 Split 的预览栏（真机验证过）；悬浮则
-  反过来必须挂在 `render_body` 的整页容器上，否则被窄右栏裁掉。改布局时保持这两个挂点。
+- **目录是页边浮层，不占正文布局**：默认停靠时正文列不移动；`reading` = content + layer，
+  Split 下只盖预览。三种布局底部统一 `PAGE_BOTTOM`（20），悬浮面板底边 26。
+- **滚动跟随靠轮询**：`TextView` 不派发滚动事件，`logical_scroll_top()` 是唯一稳定来源
+  （与窗口化翻译同口径）；目录列表用 `ListState::scroll_to(ListOffset)` 置顶，
+  不要用 `scroll_to_reveal_item`（依赖已测量项，打开瞬间会丢）。
+- **`outline_list` 换文档要 reset**：`document.rs` 里重建 `OutlineList`，否则旧条目数残留。
 - **2026-12-07 界面字重门槛**：UI 与文档一致，标题 / 行标题最高 500（MEDIUM），
   不用 600/700（中文发虚发黑）；视觉基准 §1 已写明。
 - **视觉基准（P-025）**：视觉任务不照参考实现的 CSS 字面值，按实物与 112 稿逐项对照；

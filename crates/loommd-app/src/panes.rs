@@ -18,9 +18,9 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::gpui::{
-    Animation, AnimationExt as _, AnyElement, Context, FontWeight, InteractiveElement as _,
-    IntoElement, ParentElement as _, SharedString, SpringAnimation, Styled as _, Window,
-    ease_in_out, linear_color_stop, linear_gradient, px, relative,
+    AnimationExt as _, AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, SharedString, SpringAnimation, Styled as _, Window, linear_color_stop,
+    linear_gradient, px, relative,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use loommd_config::OutlineSide;
@@ -29,7 +29,7 @@ use loommd_translate::TRANSLATE_LINK_PREFIX;
 
 use crate::app::{App, Layout};
 use crate::document::Document;
-use crate::outline::{OUTLINE_SLIDE, PANEL_WIDTH};
+use crate::outline::{FLOAT_BOTTOM, FLOAT_X, PAGE_BOTTOM, PANEL_TOP, PANEL_WIDTH};
 use crate::rail::RAIL_SPRING;
 
 impl App {
@@ -171,135 +171,84 @@ impl App {
             .into_any_element()
     }
 
-    /// 阅读栏 + 目录面板：面板贴在阅读栏一侧（`capped` 时阅读栏仍居中限宽）。
-    /// 占栏宽度用与左栏相同的弹簧收放；悬浮形态由 [`Self::render_body`] 盖一层。
-    fn reading_with_outline(
-        &self,
-        window: &Window,
-        capped: bool,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    /// 阅读栏 + 目录层：目录是页边上的浮层（quiet-md 的 catalogue），不参与正文布局，
+    /// 所以开关和切换形态都不会重排正文；页边放不下时改悬浮（半透明玻璃层）。
+    fn reading(&self, window: &Window, capped: bool, cx: &mut Context<Self>) -> AnyElement {
         let pane = self.render_right_pane(cx);
-        let content = gpui_kit::gpui::div()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .child(if capped {
-                self.single_column(pane)
-            } else {
-                pane
-            });
-        if self.outline_floating(window) {
-            return content.into_any_element();
-        }
+        let content = if capped {
+            self.single_column(pane)
+        } else {
+            pane
+        };
+        gpui_kit::gpui::div()
+            .relative()
+            .size_full()
+            // 底部留白与目录共用同一条线：正文视口、目录都停在窗口上方 `PAGE_BOTTOM`。
+            .pb(px(PAGE_BOTTOM))
+            .child(content)
+            .child(self.outline_layer(window, capped, cx))
+            .into_any_element()
+    }
+
+    /// 目录层：页边上的浮层（quiet-md 的 catalogue），不参与正文布局；
+    /// 页边放不下时改悬浮（半透明玻璃层）。开关与两侧切换都只动这一层。
+    fn outline_layer(&self, window: &Window, capped: bool, cx: &mut Context<Self>) -> AnyElement {
         let side = self.config.outline_side;
+        let docked = self.outline_docked(window, capped);
         let target = px(if self.outline_open { PANEL_WIDTH } else { 0. });
+        let inset = px(if docked { 0. } else { FLOAT_X });
+        let bottom = px(if docked { PAGE_BOTTOM } else { FLOAT_BOTTOM });
         let panel = gpui_kit::gpui::div()
             .h_full()
             .w(px(PANEL_WIDTH))
-            .child(self.outline_panel(false, cx));
-        // 正文列宽有上限且空间足够时，宽度变化只挪列的位置、不重排全文，占位可以跟弹簧；
-        // 否则占位一次到位，用裁剪层让内容滑入 / 滑出（与左栏 `RailMotion::Yielding` 同款）。
-        let cap = crate::body_width::column_max(self.config.body_width);
-        let rail = if self.sidebar_visible(window) {
-            self.rail_width()
-        } else {
-            0.
-        };
-        let slides_layout = capped
-            && cap.is_some_and(|cap| {
-                f32::from(window.viewport_size().width) - rail - PANEL_WIDTH >= cap
-            });
-        let slot = if slides_layout {
-            gpui_kit::gpui::div()
-                .flex_none()
-                .h_full()
-                .overflow_hidden()
-                .when(side == OutlineSide::Right, |this| this.flex().justify_end())
-                .with_spring(
-                    SharedString::from("outline-dock"),
-                    SpringAnimation::new(RAIL_SPRING).to(target).from(px(0.)),
-                    |slot, width| slot.w(width),
-                )
-                .child(panel)
-                .into_any_element()
-        } else {
-            gpui_kit::gpui::div()
-                .flex_none()
-                .h_full()
-                .overflow_hidden()
-                .w(px(if self.outline_open || self.outline_closing() {
-                    PANEL_WIDTH
-                } else {
-                    0.
-                }))
-                .when(side == OutlineSide::Right, |this| this.flex().justify_end())
-                .child(
-                    gpui_kit::gpui::div()
-                        .h_full()
-                        .overflow_hidden()
-                        .when(side == OutlineSide::Right, |this| this.flex().justify_end())
-                        .with_spring(
-                            SharedString::from("outline-dock-clip"),
-                            SpringAnimation::new(RAIL_SPRING).to(target).from(px(0.)),
-                            |layer, width| layer.w(width),
-                        )
-                        .child(panel),
-                )
-                .into_any_element()
-        };
-        let row = gpui_kit::gpui::div().size_full().flex();
-        match side {
-            OutlineSide::Left => row.child(slot).child(content),
-            OutlineSide::Right => row.child(content).child(slot),
-        }
-        .into_any_element()
-    }
-
-    /// 窄窗口时目录悬浮在整个文档区上（Split 下也能盖住编辑器一侧，不被右栏裁掉）。
-    /// 从面板所在的边滑入并淡入，关闭时反向滑出；时长与左栏弹簧一致。
-    fn floating_outline(&self, cx: &mut Context<Self>) -> AnyElement {
-        let side = self.config.outline_side;
-        let open = self.outline_open;
-        let slide = if side == OutlineSide::Left { -24. } else { 24. };
-        let panel = gpui_kit::gpui::div()
-            .child(self.outline_panel(true, cx))
-            .with_animation(
-                SharedString::from(if open {
-                    "outline-float-in"
-                } else {
-                    "outline-float-out"
-                }),
-                Animation::new(OUTLINE_SLIDE).with_easing(ease_in_out),
-                move |this, delta| {
-                    if open {
-                        this.opacity(delta).ml(px(slide * (1. - delta)))
-                    } else {
-                        this.opacity(1. - delta).ml(px(slide * delta))
-                    }
-                },
-            );
+            .child(self.outline_panel(cx));
+        // 面板常驻：宽度 0 ↔ 240 用左栏同一条弹簧，开 / 收都有动画；页边放得下时不铺底色，
+        // 放不下时才铺半透明底、圆角与阴影（悬浮）。
         gpui_kit::gpui::div()
             .absolute()
-            .top(px(8.))
-            .bottom(px(8.))
-            .when(side == OutlineSide::Left, |this| this.left(px(8.)))
-            .when(side == OutlineSide::Right, |this| this.right(px(8.)))
+            .top(px(PANEL_TOP))
+            .bottom(bottom)
+            .when(side == OutlineSide::Left, |this| this.left(inset))
+            .when(side == OutlineSide::Right, |this| this.right(inset))
+            .flex()
+            .when(side == OutlineSide::Right, |this| this.justify_end())
+            .overflow_hidden()
+            .when(!docked, |this| {
+                this.rounded(px(10.))
+                    .bg(cx.theme().popover.opacity(0.95))
+                    .shadow_lg()
+            })
+            .with_spring(
+                SharedString::from("outline-dock"),
+                SpringAnimation::new(RAIL_SPRING).to(target).from(px(0.)),
+                move |this, width| {
+                    let this = this.w(width);
+                    if docked {
+                        this
+                    } else {
+                        // 悬浮层随宽度淡入淡出，滑出时不会剩下一块空玻璃。
+                        this.opacity(f32::from(width) / PANEL_WIDTH)
+                    }
+                },
+            )
             .child(panel)
             .into_any_element()
     }
 
-    /// 文档区：正文 + 大纲面板（Q-044）。面板贴在阅读栏一侧；宽窗口占一栏，
-    /// 窄窗口悬浮在文档区上方（不占正文宽度）。
+    /// 文档区：正文（源码 / 预览 / 分栏）+ 目录。三种布局共用同一条底部留白；
+    /// 目录挂在阅读栏上（分栏时只盖预览，不盖编辑器），页边放不下时悬浮。
     pub(crate) fn render_body(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let content = match &self.document {
+        match &self.document {
             Document::Loaded { .. } => {
                 // overflow 包在外层普通 div 上：ResizablePanel 上加会裁掉拖拽手柄（P-001 坑 3）。
                 let frame = || gpui_kit::gpui::div().flex_1().min_h_0().overflow_hidden();
                 match self.layout {
-                    Layout::Source => frame().child(self.render_editor(cx)).into_any_element(),
+                    Layout::Source => frame()
+                        .pb(px(PAGE_BOTTOM))
+                        .child(self.render_editor(cx))
+                        .into_any_element(),
                     Layout::Preview => frame()
-                        .child(self.reading_with_outline(window, true, cx))
+                        .child(self.reading(window, true, cx))
                         .into_any_element(),
                     Layout::Split => frame()
                         .child(
@@ -308,12 +257,14 @@ impl App {
                                     resizable_panel()
                                         .size(px(620.))
                                         .size_range(px(320.)..px(1000.))
-                                        .child(self.render_editor(cx)),
+                                        .child(
+                                            gpui_kit::gpui::div()
+                                                .size_full()
+                                                .pb(px(PAGE_BOTTOM))
+                                                .child(self.render_editor(cx)),
+                                        ),
                                 )
-                                .child(
-                                    resizable_panel()
-                                        .child(self.reading_with_outline(window, false, cx)),
-                                ),
+                                .child(resizable_panel().child(self.reading(window, false, cx))),
                         )
                         .into_any_element(),
                 }
@@ -332,18 +283,7 @@ impl App {
                 ],
                 cx,
             ),
-        };
-        if !((self.outline_open || self.outline_closing()) && self.outline_floating(window)) {
-            return content;
         }
-        gpui_kit::gpui::div()
-            .relative()
-            .size_full()
-            .flex()
-            .flex_col()
-            .child(content)
-            .child(self.floating_outline(cx))
-            .into_any_element()
     }
 
     fn notice(&self, title: &str, lines: &[&str], cx: &mut Context<Self>) -> AnyElement {
