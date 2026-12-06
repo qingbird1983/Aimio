@@ -42,9 +42,9 @@
   `scripts/check-size` 也排除 `*/vendor/*`。
 - **设计文档**：`docs/design/plans/phase-7-markdown-rendering.md`（§12 验收证据）。
 
-- **界面字体与文档一致**：`boot.rs` 显式把 Kit 主题字体设为 `.SystemUIFont`；侧栏 /
-  分组 / 页面标题字重统一 500（`typography::HEADING_WEIGHT` 与 `ROW_WEIGHT` 都是 MEDIUM），
-  不再用 600/700。视觉基准 §1 已写明。
+- **界面字体与文档一致**（所有者 2026-12-07 验收通过）：`boot.rs` 显式把 Kit 主题字体设为
+  `.SystemUIFont`；侧栏 / 分组 / 页面标题字重统一 500（`typography::HEADING_WEIGHT` 与
+  `ROW_WEIGHT` 都是 MEDIUM），不再用 600/700。视觉基准 §1 已写明。
 
 ## 验收证据（分级，不混用）
 
