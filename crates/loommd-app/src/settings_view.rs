@@ -24,7 +24,7 @@ use gpui_kit::gpui::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use loommd_config::{
-    BodyWidth, Config, DefaultLayout, DefaultTranslation, Language, Startup, Theme,
+    BodyWidth, Config, DefaultLayout, DefaultTranslation, Language, OutlineSide, Startup, Theme,
 };
 use loommd_i18n::{Locale, Text, tr};
 
@@ -48,6 +48,8 @@ pub(crate) enum ChoiceKey {
     DefaultLayout,
     DefaultTranslation,
     BodyWidth,
+    /// 目录默认停靠侧（segmented）。
+    OutlineSide,
     /// 翻译服务类型：`free` / `model`（segmented）。
     EngineKind,
     /// 免费源下拉（值 = `free:<id>`）。
@@ -81,6 +83,7 @@ pub(crate) struct SettingsMirror {
     pub(crate) default_layout: Rc<Cell<DefaultLayout>>,
     pub(crate) default_translation: Rc<Cell<DefaultTranslation>>,
     pub(crate) body_width: Rc<Cell<BodyWidth>>,
+    pub(crate) outline_side: Rc<Cell<OutlineSide>>,
     pub(crate) show_fps: Rc<Cell<bool>>,
     pub(crate) rail_glass: Rc<Cell<bool>>,
     pub(crate) rail_opacity: Rc<Cell<u8>>,
@@ -96,6 +99,7 @@ impl SettingsMirror {
             default_layout: Rc::new(Cell::new(config.default_layout)),
             default_translation: Rc::new(Cell::new(config.default_translation)),
             body_width: Rc::new(Cell::new(config.body_width)),
+            outline_side: Rc::new(Cell::new(config.outline_side)),
             show_fps: Rc::new(Cell::new(show_fps)),
             rail_glass: Rc::new(Cell::new(config.rail_glass)),
             rail_opacity: Rc::new(Cell::new(config.rail_opacity)),
@@ -169,6 +173,15 @@ impl App {
         self.seg_body_width_from = body_width_index(self.config.body_width);
         self.config.body_width = width;
         self.mirror.body_width.set(width);
+        self.save_config(cx);
+        cx.notify();
+    }
+
+    /// 目录默认停靠侧：立即生效（面板若开着就换边）并写回配置。
+    pub(crate) fn set_outline_side(&mut self, side: OutlineSide, cx: &mut Context<Self>) {
+        self.seg_outline_from = outline_side_index(self.config.outline_side);
+        self.config.outline_side = side;
+        self.mirror.outline_side.set(side);
         self.save_config(cx);
         cx.notify();
     }

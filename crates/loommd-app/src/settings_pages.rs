@@ -18,7 +18,9 @@ use gpui_kit::gpui::{
     Action, AnyElement, App as GpuiApp, Context, IntoElement, ParentElement as _, SharedString,
     Styled as _, WeakEntity, Window, div, px,
 };
-use loommd_config::{BodyWidth, DefaultLayout, DefaultTranslation, Language, Startup, Theme};
+use loommd_config::{
+    BodyWidth, DefaultLayout, DefaultTranslation, Language, OutlineSide, Startup, Theme,
+};
 use loommd_i18n::{Locale, Text, tr};
 
 use crate::app::App;
@@ -27,7 +29,7 @@ use crate::save::Save;
 use crate::segmented::segmented;
 use crate::settings_view::{
     ChoiceKey, OpenSettings, body_width_value, default_layout_value, default_translation_value,
-    language_value, startup_value, theme_of, theme_value,
+    language_value, outline_side_value, startup_value, theme_of, theme_value,
 };
 use crate::settings_widgets::{
     DropdownCurrent, DropdownOption, PickHandler, ROW_PAD_X, card, group_title, muted, setting_row,
@@ -81,6 +83,11 @@ impl App {
                         ChoiceKey::BodyWidth => {
                             if let Some(v) = crate::settings_view::body_width_of(value.as_ref()) {
                                 this.set_body_width(v, cx);
+                            }
+                        }
+                        ChoiceKey::OutlineSide => {
+                            if let Some(v) = crate::settings_view::outline_side_of(value.as_ref()) {
+                                this.set_outline_side(v, cx);
                             }
                         }
                         ChoiceKey::EngineKind => this.set_engine_kind(value.as_ref(), cx),
@@ -312,6 +319,25 @@ impl App {
             self.choice_seg(ChoiceKey::Theme, weak.clone()),
             cx,
         );
+        let outline_side = mirror.outline_side.get();
+        let outline_options: Vec<(SharedString, SharedString)> = vec![
+            (
+                outline_side_value(OutlineSide::Left),
+                tr(locale, Text::OutlineSideLeft).into(),
+            ),
+            (
+                outline_side_value(OutlineSide::Right),
+                tr(locale, Text::OutlineSideRight).into(),
+            ),
+        ];
+        let outline_seg = segmented(
+            "outline-side",
+            &outline_options,
+            outline_side_value(outline_side),
+            self.seg_outline_from,
+            self.choice_seg(ChoiceKey::OutlineSide, weak.clone()),
+            cx,
+        );
         let opacity_slider = self.opacity_slider.clone();
         let opacity_label = format!("{opacity}%");
         v_flex()
@@ -325,6 +351,14 @@ impl App {
                         tr(locale, Text::SettingsTheme),
                         tr(locale, Text::SettingsThemeDesc),
                         theme_seg,
+                        cx,
+                    ))
+                    .child(divider(cx))
+                    .child(setting_row(
+                        "outline-side-row",
+                        tr(locale, Text::SettingsOutlineSide),
+                        tr(locale, Text::SettingsOutlineSideDesc),
+                        outline_seg,
                         cx,
                     ))
                     .child(divider(cx))

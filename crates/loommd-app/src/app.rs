@@ -203,15 +203,13 @@ pub(crate) struct App {
     pub(crate) notice_task: Option<Task<()>>,
     /// 已应用到窗口的毛玻璃状态；配置变化时才调 DWM，避免每帧调用。
     pub(crate) applied_glass: Option<bool>,
-    /// 外观分区的侧栏不透明度滑块。
     pub(crate) opacity_slider: Entity<SliderState>,
     /// segmented 滑块上一位置：切换时从这里滑到当前选中项。
     pub(crate) seg_theme_from: usize,
     pub(crate) seg_layout_from: usize,
     pub(crate) seg_translation_from: usize,
-    /// 正文宽度 segmented 的上一位置（Q-019）。
     pub(crate) seg_body_width_from: usize,
-    /// 翻译服务 segmented（免费源 / 大模型）的上一位置（Q-039）。
+    pub(crate) seg_outline_from: usize,
     pub(crate) seg_engine_from: usize,
     /// 翻译页「测试连接」的最近结果：`None` 未测试。
     pub(crate) engine_test: Option<crate::settings_provider::EngineTest>,
@@ -350,6 +348,7 @@ impl App {
         let seg_translation_from =
             crate::settings_view::translation_index(config.default_translation);
         let seg_body_width_from = crate::settings_view::body_width_index(config.body_width);
+        let seg_outline_from = crate::settings_view::outline_side_index(config.outline_side);
         let seg_engine_from =
             crate::settings_view::engine_index(config.features.translation.engine);
         let Engine { provider, mock } = engine;
@@ -428,6 +427,7 @@ impl App {
             seg_layout_from,
             seg_translation_from,
             seg_body_width_from,
+            seg_outline_from,
             seg_engine_from,
             engine_test: None,
             mock,

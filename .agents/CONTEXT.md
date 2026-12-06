@@ -6,10 +6,11 @@
 
 ## 当前状态（对照 roadmap 看板）
 
-- **Q-044 ✅ 2026-12-07**：大纲从顶栏 Popover 改成**侧边面板**：宽窗口占一栏（240），
+- **Q-044 ✅ 2026-12-07**：目录从顶栏 Popover 改成**侧边面板**：宽窗口占一栏（240），
   可用宽 < 1150 时变悬浮（92% 不透明、圆角 10、阴影）；可左右切换（配置 `outline_side`，
-  重启保留）；条目最多一级缩进（H1/H2 不缩进，H3+ 缩进 12）；默认 `ink2`，点击项 `ink`；
-  无选中背景；点击把原文 / 译文滚到对应标题。**待所有者手验。**
+  重启保留），header 两个控件按侧别镜像；设置 › 外观新增「目录默认停靠位置」
+  （左侧 / 右侧）；条目最多一级缩进（H1/H2 不缩进，H3+ 缩进 12）；默认 `ink2`，
+  点击项 `ink`；无选中背景；点击把原文 / 译文滚到对应标题。**待所有者手验。**
 - **Q-040~Q-043 ✅ 2026-12-07（所有者验收通过）**：阅读区飞书文档主题（亮 / 暗）、
   frontmatter 元数据表（默认折叠）、代码高亮、数学公式（行内基线对齐）、Mermaid、图片。
 - **Q-039 ✅**：内置免费源 / 模型分段配置；**待所有者手验**。
@@ -20,21 +21,27 @@
 ## 本轮完成了什么（Q-044）
 
 - **`outline.rs`**：`render_outline_button` 改成开关（源码布局禁用）；`outline_panel(floating)`
-  画面板（header：`«` 关闭、`⇆` 换边；列表滚动）；`outline_floating(viewport)` 用
-  `视口宽 - 侧栏宽 < 1150` 判定悬浮；`outline_item` 一级缩进 + 颜色规则。
+  画面板（占栏与正文同底色、无竖线、列表底部留白 24；悬浮才铺半透明底 + 圆角；
+  header 按侧别镜像：停左 `«`+`⇆`，停右 `⇆`+`»`）；`outline_floating(viewport)`
+  用 `视口宽 - 侧栏宽 < 1150` 判定悬浮；`outline_item` 一级缩进 + 颜色规则。
+  界面文案「大纲」统一改称「目录」（`Text::Outline`，英文 Contents）。
 - **`panes.rs`**：`reading_with_outline(window, capped)` 把面板贴在**阅读栏**一侧（不是整页），
   Split 下夹在右栏里，不挤压编辑器；悬浮用 relative 容器 + absolute 覆盖层。
   `render_body` 改为接收 `window`。
 - **`loommd-config`**：`OutlineSide { Left, Right }`（默认 Left，serde snake_case）；
   `Config.outline_side` 有默认值，旧配置自动补齐；切边后 `save_config` 立即落盘。
-- **`app.rs`**：新增 `outline_active: Option<usize>`（点击项加深；收面板时清空）。
+- **设置项**：设置 › 外观 ›「目录默认停靠位置」（左侧 / 右侧 segmented），读写同一个
+  `outline_side`；`⇆` 也会同步 `SettingsMirror.outline_side` 与滑块起点。
+- **`app.rs`**：新增 `outline_active: Option<usize>`（点击项加深；收面板时清空）与
+  `seg_outline_from`。
 - **设计文档**：`docs/design/plans/phase-8-outline-panel.md`（形态、数据、验收、限制）。
 
 ## 验收证据（分级，不混用）
 
-- **passed（真机，`排版语法演示.md`）**：宽窗口占栏（左 / 右两种侧别）；窄窗口悬浮
-  （半透明 + 圆角 + 阴影，正文不被挤窄）；`«` 关闭；`⇆` 换边并写入配置
-  （`config.json` 里 `"outline_side"` 已核对）；H1/H2 不缩进、H3+ 一级；点击标题滚动。
+- **passed（真机，`排版语法演示.md`）**：宽窗口占栏（左 / 右两种侧别，与正文同底色、
+  无竖线、底部留白一致）；窄窗口悬浮（半透明 + 圆角 + 阴影，正文不被挤窄）；
+  `«` / `»` 关闭与 `⇆` 换边的位置镜像；设置 › 外观「目录默认停靠位置」立即写盘并在
+  `config.json` 核对；H1/H2 不缩进、H3+ 一级；点击标题滚动；顶栏 tooltip 显示「目录」。
 - **passed（门禁）**：fmt；clippy `-D warnings`；`cargo test --workspace --locked`；
   `check-size`（软提醒）；`check-secrets`。
 - **not run**：暗色主题下的面板观感；macOS / Linux；超长大纲滚动性能。

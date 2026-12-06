@@ -38,7 +38,7 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::TranslationView => "Translation",
         Text::TranslationOff => "Show source",
         Text::TranslationSideBySideShort => "Side by side",
-        Text::Outline => "Outline",
+        Text::Outline => "Contents",
         Text::OutlineEmpty => "This document has no headings",
         Text::More => "More",
         Text::MenuPageSetup => "Page setup",
@@ -155,6 +155,12 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsBodyWidthDesc => {
             "Applies to single-column views (preview, translation, source); split view is unaffected."
         }
+        Text::SettingsOutlineSide => "Contents dock",
+        Text::SettingsOutlineSideDesc => {
+            "Side the contents panel opens on; the ⇆ button switches it any time."
+        }
+        Text::OutlineSideLeft => "Left",
+        Text::OutlineSideRight => "Right",
         Text::BodyWidthStandard => "Standard",
         Text::BodyWidthWide => "Wide",
         Text::BodyWidthFull => "Full width",

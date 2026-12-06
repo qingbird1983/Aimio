@@ -3,7 +3,8 @@
 
 use gpui_kit::gpui::SharedString;
 use loommd_config::{
-    BodyWidth, DefaultLayout, DefaultTranslation, Language, Startup, Theme, TranslationEngine,
+    BodyWidth, DefaultLayout, DefaultTranslation, Language, OutlineSide, Startup, Theme,
+    TranslationEngine,
 };
 
 /// 下拉项的值：与 `config.json` 里写入的字面量一致，改动时两处一起改。
@@ -22,6 +23,8 @@ pub(crate) const TRANSLATION_SIDE_BY_SIDE: &str = "side_by_side";
 pub(crate) const BODY_STANDARD: &str = "standard";
 pub(crate) const BODY_WIDE: &str = "wide";
 pub(crate) const BODY_FULL: &str = "full";
+pub(crate) const OUTLINE_LEFT: &str = "left";
+pub(crate) const OUTLINE_RIGHT: &str = "right";
 
 pub(crate) fn language_value(language: Language) -> SharedString {
     match language {
@@ -130,6 +133,29 @@ pub(crate) fn body_width_index(width: BodyWidth) -> usize {
         BodyWidth::Standard => 0,
         BodyWidth::Wide => 1,
         BodyWidth::Full => 2,
+    }
+}
+
+pub(crate) fn outline_side_value(side: OutlineSide) -> SharedString {
+    match side {
+        OutlineSide::Left => OUTLINE_LEFT,
+        OutlineSide::Right => OUTLINE_RIGHT,
+    }
+    .into()
+}
+
+pub(crate) fn outline_side_of(value: &str) -> Option<OutlineSide> {
+    match value {
+        OUTLINE_LEFT => Some(OutlineSide::Left),
+        OUTLINE_RIGHT => Some(OutlineSide::Right),
+        _ => None,
+    }
+}
+
+pub(crate) fn outline_side_index(side: OutlineSide) -> usize {
+    match side {
+        OutlineSide::Left => 0,
+        OutlineSide::Right => 1,
     }
 }
 

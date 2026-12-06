@@ -450,8 +450,10 @@ impl MainApp {
                                                     this.set_default_translation(v, cx);
                                                 }
                                             }
-                                            // 正文宽度走 segmented，不会进下拉；留空以免将来加下拉时静默失效。
-                                            ChoiceKey::BodyWidth | ChoiceKey::EngineKind => {}
+                                            // 正文宽度、目录停靠侧走 segmented，不会进下拉；留空以免将来加下拉时静默失效。
+                                            ChoiceKey::BodyWidth
+                                            | ChoiceKey::OutlineSide
+                                            | ChoiceKey::EngineKind => {}
                                             ChoiceKey::FreeSource => {
                                                 if let Some(source) =
                                                     FreeSource::from_id(value.as_ref())

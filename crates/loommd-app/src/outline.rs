@@ -98,60 +98,62 @@ impl App {
                 .border_1()
                 .border_color(cx.theme().border)
                 .shadow_lg();
-        } else {
-            panel = panel
-                .bg(cx.theme().sidebar)
-                .when(self.config.outline_side == OutlineSide::Left, |this| {
-                    this.border_r_1().border_color(cx.theme().border)
-                })
-                .when(self.config.outline_side == OutlineSide::Right, |this| {
-                    this.border_l_1().border_color(cx.theme().border)
-                });
         }
+        // 占栏时不铺底色、不画竖线：面板与正文同一底色，仅靠列宽与缩进区分。
 
         let close_weak = weak.clone();
         let flip_weak = weak.clone();
+        let side = self.config.outline_side;
+        let close: AnyElement = div()
+            .id("outline-close")
+            .cursor_pointer()
+            .text_size(px(15.))
+            .text_color(dim)
+            .hover(move |this| this.text_color(normal))
+            .on_click(move |_, _, cx| {
+                close_weak
+                    .update(cx, |this, cx| {
+                        this.outline_open = false;
+                        this.outline_active = None;
+                        cx.notify();
+                    })
+                    .ok();
+            })
+            // 收起箭头朝面板外侧：停左 `«`、停右 `»`。
+            .child(if side == OutlineSide::Left {
+                "«"
+            } else {
+                "»"
+            })
+            .into_any_element();
+        let flip: AnyElement = div()
+            .id("outline-flip")
+            .cursor_pointer()
+            .text_size(px(13.))
+            .text_color(dim)
+            .hover(move |this| this.text_color(normal))
+            .on_click(move |_, _, cx| {
+                flip_weak
+                    .update(cx, |this, cx| {
+                        this.toggle_outline_side(cx);
+                    })
+                    .ok();
+            })
+            .child("⇆")
+            .into_any_element();
         let header = div()
             .flex()
             .flex_row()
             .items_center()
             .justify_between()
             .h(px(32.))
-            .px(px(10.))
-            .child(
-                div()
-                    .id("outline-close")
-                    .cursor_pointer()
-                    .text_size(px(15.))
-                    .text_color(dim)
-                    .hover(move |this| this.text_color(normal))
-                    .on_click(move |_, _, cx| {
-                        close_weak
-                            .update(cx, |this, cx| {
-                                this.outline_open = false;
-                                this.outline_active = None;
-                                cx.notify();
-                            })
-                            .ok();
-                    })
-                    .child("«"),
-            )
-            .child(
-                div()
-                    .id("outline-flip")
-                    .cursor_pointer()
-                    .text_size(px(13.))
-                    .text_color(dim)
-                    .hover(move |this| this.text_color(normal))
-                    .on_click(move |_, _, cx| {
-                        flip_weak
-                            .update(cx, |this, cx| {
-                                this.toggle_outline_side(cx);
-                            })
-                            .ok();
-                    })
-                    .child("⇆"),
-            );
+            .px(px(10.));
+        // 两个控件按面板侧别镜像：停左「收起在左、切换在右」，停右反过来。
+        let header = if side == OutlineSide::Left {
+            header.child(close).child(flip)
+        } else {
+            header.child(flip).child(close)
+        };
         panel = panel.child(header);
 
         if entries.is_empty() {
@@ -168,7 +170,9 @@ impl App {
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scrollbar()
-                .py(px(4.));
+                .pt(px(4.))
+                // 与正文滚到底的留白一致：最后一项不贴窗口下沿。
+                .pb(px(24.));
             for (index, heading) in entries.iter().enumerate() {
                 list = list.child(outline_item(
                     index,
@@ -184,12 +188,15 @@ impl App {
         panel.into_any_element()
     }
 
-    /// 左 / 右切换大纲面板，写回配置。
+    /// 左 / 右切换目录面板，写回配置（设置页也读同一份镜像）。
     pub(crate) fn toggle_outline_side(&mut self, cx: &mut Context<Self>) {
         self.config.outline_side = match self.config.outline_side {
             OutlineSide::Left => OutlineSide::Right,
             OutlineSide::Right => OutlineSide::Left,
         };
+        self.seg_outline_from =
+            crate::settings_values::outline_side_index(self.config.outline_side);
+        self.mirror.outline_side.set(self.config.outline_side);
         self.save_config(cx);
         cx.notify();
     }
