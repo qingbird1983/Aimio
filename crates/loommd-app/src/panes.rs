@@ -9,11 +9,12 @@
 
 use std::path::{Path, PathBuf};
 
+use gpui_kit::base::text::TextView;
 use gpui_kit::component::{
     ActiveTheme as _,
     input::Editor,
     resizable::{h_resizable, resizable_panel},
-    text::{MarkdownExtensions, TextView},
+    text::MarkdownExtensions,
     v_flex,
 };
 use gpui_kit::gpui::{
@@ -43,7 +44,8 @@ impl App {
             .frontmatter()
             .plugin(crate::frontmatter::FrontmatterPlugin)
             .plugin(crate::html_img::HtmlImagePlugin::block(base.clone()))
-            .plugin(crate::html_img::HtmlImagePlugin::inline(base))
+            .plugin(crate::html_img::HtmlImagePlugin::inline(base.clone()))
+            .plugin(crate::html_img::MarkdownImagePlugin::new(base))
             .plugin(crate::math_plugin::MathPlugin)
             .plugin(crate::math_plugin::InlineMathPlugin)
             .plugin(crate::mermaid::MermaidPlugin)
@@ -75,9 +77,6 @@ impl App {
             TextView::new(&self.preview_state)
                 .markdown_extensions(extensions)
                 .style(crate::document_theme::text_style(dark))
-                .inline_code_style(crate::document_theme::inline_code(dark))
-                .list_style(crate::document_theme::list_marker(dark))
-                .blockquote_style(crate::document_theme::blockquote(dark))
                 .text_size(px(crate::document_theme::BODY))
                 .line_height(px(crate::document_theme::LINE_HEIGHT))
                 .image_source(move |uri| crate::html_img::image_source(&image_base, uri.as_ref()))
@@ -99,9 +98,6 @@ impl App {
                 TextView::markdown(format!("translation-block-{ix}"), text)
                     .markdown_extensions(extensions.clone())
                     .style(crate::document_theme::text_style(dark))
-                    .inline_code_style(crate::document_theme::inline_code(dark))
-                    .list_style(crate::document_theme::list_marker(dark))
-                    .blockquote_style(crate::document_theme::blockquote(dark))
                     .text_size(px(crate::document_theme::BODY))
                     .line_height(px(crate::document_theme::LINE_HEIGHT))
                     .image_source(move |uri| {

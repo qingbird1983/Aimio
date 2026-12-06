@@ -7,13 +7,17 @@
 
 use std::path::{Path, PathBuf};
 
+use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::text::{
     InlineElement, InlineRenderContext, MarkdownNode, MarkdownParseContext, MarkdownPlugin,
     markdown_ast as mdast,
 };
-use gpui_kit::gpui::{App, ImageSource, IntoElement, Styled as _, Window, img, px};
+use gpui_kit::gpui::{
+    App, ImageSource, IntoElement, ParentElement as _, Styled as _, Window, div, img, px,
+};
 
 const NODE_NAME: &str = "loommd-html-image";
+const MD_IMAGE: &str = "loommd-md-image";
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct HtmlImage {
@@ -69,9 +73,25 @@ impl MarkdownPlugin for HtmlImagePlugin {
         )
     }
 
-    fn render(&self, node: &MarkdownNode, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(&self, node: &MarkdownNode, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let image = node.data::<HtmlImage>().expect("html image data");
-        self.render_image(image).into_any_element()
+        let mut column = div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .py(px(8.))
+            .child(self.render_image(image));
+        if !image.alt.trim().is_empty() {
+            column = column.child(
+                div()
+                    .mt(px(6.))
+                    .text_size(px(12.))
+                    .text_color(crate::document_theme::muted_color(cx.theme().is_dark()))
+                    .child(image.alt.clone()),
+            );
+        }
+        column
     }
 
     fn render_inline(
@@ -96,6 +116,79 @@ pub(crate) fn image_source(base: &Path, src: &str) -> ImageSource {
         return ImageSource::from(src.to_owned());
     }
     ImageSource::from(base.join(src))
+}
+
+#[derive(Clone)]
+pub(crate) struct MarkdownImagePlugin {
+    base: PathBuf,
+}
+
+impl MarkdownImagePlugin {
+    pub(crate) fn new(base: PathBuf) -> Self {
+        Self { base }
+    }
+}
+
+impl MarkdownPlugin for MarkdownImagePlugin {
+    fn is_block(&self) -> bool {
+        true
+    }
+
+    fn name(&self) -> &str {
+        MD_IMAGE
+    }
+
+    fn parse(&self, node: &mdast::Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
+        let mdast::Node::Paragraph(paragraph) = node else {
+            return None;
+        };
+        let mut images = paragraph.children.iter().filter_map(|child| match child {
+            mdast::Node::Image(image) => Some(image),
+            _ => None,
+        });
+        let image = images.next()?;
+        if images.next().is_some() {
+            return None;
+        }
+        // 图片与文字混排的段落保持行内图片，不做块级接管。
+        if paragraph.children.iter().any(|child| {
+            !matches!(child, mdast::Node::Image(_))
+                && !matches!(child, mdast::Node::Text(text) if text.value.trim().is_empty())
+        }) {
+            return None;
+        }
+        let data = HtmlImage {
+            src: image.url.clone(),
+            alt: image.alt.clone(),
+            width: None,
+        };
+        Some(
+            MarkdownNode::new(NODE_NAME, data.clone())
+                .text(data.alt.clone())
+                .markdown(cx.node_source(node).unwrap_or(image.url.as_str())),
+        )
+    }
+
+    fn render(&self, node: &MarkdownNode, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let image = node.data::<HtmlImage>().expect("markdown image data");
+        let mut column = div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .py(px(8.))
+            .child(img(image_source(&self.base, &image.src)));
+        if !image.alt.trim().is_empty() {
+            column = column.child(
+                div()
+                    .mt(px(6.))
+                    .text_size(px(12.))
+                    .text_color(crate::document_theme::muted_color(cx.theme().is_dark()))
+                    .child(image.alt.clone()),
+            );
+        }
+        column
+    }
 }
 
 /// 从 `<img ...>` 里取 src / alt / width；不是完整的 `<img>` 标签则返回 `None`。

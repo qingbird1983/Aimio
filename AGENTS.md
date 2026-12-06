@@ -21,6 +21,7 @@
 | 体量预算 | [standards/04](docs/design/standards/04-size-control.md)（精简版；执行器：`scripts/check-size`） |
 | 开发过程区（design/ 里有什么） | [docs/design/README.md](docs/design/README.md)——roadmap / standards 等一切开发阶段产物 |
 | 写码纪律（写代码时的默认工作方式） | [.agents/skills/ponytail/](.agents/skills/ponytail/SKILL.md)——最小完整改动（MIT，vendored，语言无关） |
+| 视觉基准（字体 / 字号 / 字重 / 圆角 / 图片 / Mermaid） | [docs/design/ui/visual-baseline.md](docs/design/ui/visual-baseline.md)——视觉类任务开工先读，按实物逐项对照 |
 | 升级治理级别（T1→T2→T3） | 用户级治理套件（技能 `govern`）的 `upgrade` 命令——铺增量包后机械执行 UPGRADE.md（技能不随项目分发） |
 | 查参考实现的源码 | `local/paths.md`（本机路径表，不入库）——提到已登记的参考项目时**先查这里**，不要重新问路径 |
 | 读所有者的参考/建议材料 | [briefs/](briefs/README.md)——本地输入区（不入库）；对齐后结论必须沉淀 |
@@ -30,6 +31,9 @@
 - **开工**：先清点债务（backlog + CONTEXT 未决 + 上轮移交），能收的收、不能收的移交并注明去向；
   然后任务先行——在看板建 Q 行（目标 / 交付形态 / 自验方式，缺一不成行）。
 - **干活**：设计有变更先改文档再改代码；修 bug 先写复现测试；超出任务单的事记 backlog（疏导通道），不顺手做。
+  **视觉 / 交互类**（字体、配色、间距、圆角、图片、图表）：先读
+  [visual-baseline](docs/design/ui/visual-baseline.md)，按参考实物与基准图逐项对照——
+  不照参考实现的 CSS 字面值，也不以"能渲染"为完成。
 - **验收**：按 Q 行声明的交付形态验证——检查绿 ≠ 完成，行为类交付按真实使用方式跑一遍。
 - **收尾**：重写 CONTEXT、沉淀 pitfalls/skills（教训当轮提取）、跑 `bash scripts/check-size` 与
   `bash scripts/check-secrets`；交接报告按证据分级：`passed / failed / skipped / blocked / not run`，

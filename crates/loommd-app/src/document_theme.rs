@@ -3,10 +3,11 @@
 //! 只管阅读区的排版与配色，不碰侧栏 / 按钮等应用界面。亮 / 暗两套 token
 //! 跟随界面主题切换，版式不变。
 
+use gpui_kit::base::text::TextViewStyle;
 use gpui_kit::component::Theme as KitTheme;
-use gpui_kit::component::highlighter::HighlightTheme;
-use gpui_kit::component::text::TextViewStyle;
-use gpui_kit::gpui::{App, HighlightStyle, StyleRefinement, Styled as _, px, rems, rgb};
+use gpui_kit::gpui::{
+    App, FontWeight, HighlightStyle, StyleRefinement, Styled as _, px, rems, rgb,
+};
 
 /// 正文 16（feishu `.page` 的 font-size）。
 pub(crate) const BODY: f32 = 16.;
@@ -69,19 +70,30 @@ pub(crate) fn apply(cx: &mut App) {
     });
 }
 
-/// 阅读区文字样式：正文 16 / 标题 26-22-20-18-16 / 段间距 8。
+/// 阅读区文字样式：正文 16 / 标题 26-22-20-18-16（字重 500）/ 段间距 8。
 pub(crate) fn text_style(is_dark: bool) -> TextViewStyle {
     let palette = palette(is_dark);
-    let mut style = TextViewStyle::default()
-        .paragraph_gap(rems(0.5))
-        .heading_font_size(|level, _| match level {
-            1 => px(26.),
-            2 => px(22.),
-            3 => px(20.),
-            4 => px(18.),
-            _ => px(BODY),
+    TextViewStyle::default()
+        .with_foreground(rgb(palette.text).into())
+        .with_muted_foreground(rgb(palette.caption).into())
+        .with_link(rgb(palette.link).into())
+        .with_link_hover(rgb(palette.link_hover).into())
+        .with_selection(rgb(palette.link).opacity(0.25).into())
+        .with_border(rgb(palette.border).into())
+        .with_code_background(rgb(palette.code_bg).into())
+        .with_paragraph_gap(rems(0.5))
+        .with_heading(|level| {
+            StyleRefinement::default()
+                .text_size(px(match level {
+                    1 => 26.,
+                    2 => 22.,
+                    3 => 20.,
+                    4 => 18.,
+                    _ => BODY,
+                }))
+                .font_weight(FontWeight(500.))
         })
-        .code_block(
+        .with_code_block(
             StyleRefinement::default()
                 .bg(rgb(palette.code_bg))
                 .border_1()
@@ -89,61 +101,50 @@ pub(crate) fn text_style(is_dark: bool) -> TextViewStyle {
                 .rounded(px(8.))
                 .text_size(px(14.)),
         )
-        .table(
+        .with_table(
             StyleRefinement::default()
                 .border_1()
                 .border_color(rgb(palette.divider))
-                .rounded(px(0.))
+                .rounded(px(8.))
                 .text_size(px(14.)),
         )
-        .table_head(
+        .with_table_head(
             StyleRefinement::default()
                 .bg(rgb(palette.table_head))
                 .text_color(rgb(palette.text))
                 .text_size(px(14.)),
         )
-        .table_cell(StyleRefinement::default().text_size(px(14.)))
-        .inline_code(HighlightStyle {
+        .with_table_cell(StyleRefinement::default().text_size(px(14.)))
+        .with_inline_code_style(
+            StyleRefinement::default()
+                .bg(rgb(palette.code_bg))
+                .border_1()
+                .border_color(rgb(palette.border))
+                .rounded(px(4.))
+                .px(px(3.)),
+        )
+        .with_inline_code(HighlightStyle {
             background_color: Some(rgb(palette.code_bg).into()),
             ..Default::default()
-        });
-    style.is_dark = is_dark;
-    style.highlight_theme = if is_dark {
-        HighlightTheme::default_dark()
-    } else {
-        HighlightTheme::default_light()
-    };
-    style
-}
-
-/// 行内代码：浅灰底 + 细边框 + 4px 圆角。
-pub(crate) fn inline_code(is_dark: bool) -> StyleRefinement {
-    let palette = palette(is_dark);
-    StyleRefinement::default()
-        .bg(rgb(palette.code_bg))
-        .border_1()
-        .border_color(rgb(palette.border))
-        .rounded(px(4.))
-        .px(px(3.))
-}
-
-/// 引用：2px 左边框、灰字。
-pub(crate) fn blockquote(is_dark: bool) -> StyleRefinement {
-    let palette = palette(is_dark);
-    StyleRefinement::default()
-        .border_l(px(2.))
-        .border_color(rgb(palette.quote_border))
-        .text_color(rgb(palette.quote_text))
-}
-
-/// 列表标记：飞书蓝。
-pub(crate) fn list_marker(is_dark: bool) -> StyleRefinement {
-    StyleRefinement::default().text_color(rgb(palette(is_dark).marker))
+        })
+        .with_list_style(StyleRefinement::default().text_color(rgb(palette.marker)))
+        .with_blockquote_style(
+            StyleRefinement::default()
+                .border_l(px(2.))
+                .border_color(rgb(palette.quote_border))
+                .text_color(rgb(palette.quote_text)),
+        )
+        .with_dark(is_dark)
 }
 
 /// 正文色（公式等自定义绘制用）。
 pub(crate) fn text_color(is_dark: bool) -> gpui_kit::gpui::Hsla {
     rgb(palette(is_dark).text).into()
+}
+
+/// 次要文字色（图片题注等）。
+pub(crate) fn muted_color(is_dark: bool) -> gpui_kit::gpui::Hsla {
+    rgb(palette(is_dark).caption).into()
 }
 
 /// Mermaid 图用的颜色（飞书色板）。
@@ -167,9 +168,9 @@ pub(crate) fn diagram_colors(is_dark: bool) -> DiagramColors {
         fg: palette.text,
         muted: palette.caption,
         line: palette.caption,
-        surface: palette.code_bg,
+        surface: if is_dark { 0x2b2f36 } else { 0xf0f4ff },
         surface_alt: palette.table_head,
-        border: palette.border,
+        border: if is_dark { 0x3a5a9a } else { 0xbacefd },
         accent: palette.link,
         critical: 0xf54a45,
         series: [

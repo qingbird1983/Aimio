@@ -16,23 +16,26 @@
 ## 本轮完成了什么（Q-040~Q-043）
 
 - **文档主题**：`crates/loommd-app/src/document_theme.rs`
-  - 飞书 token（正文 16/26、标题 26/22/20/18/16、链接 #336df4、引用 2px、列表蓝、表格 14/22），
-    亮 / 暗两套；`KitTheme::update` 覆写 `link`，启动与切主题后各重放一次。
-  - 预览与译文块共享同一套 `TextViewStyle` + `inline_code_style` / `list_style` / `blockquote_style`。
+  - 飞书 token（正文 16/26、标题 26/22/20/18/16 **字重 500**、链接 #336df4、引用 2px、
+    列表蓝、表格 14/22 **圆角 8**），亮 / 暗两套；`KitTheme::update` 覆写 `link`，
+    启动与切主题后各重放一次。**视觉基准见 `docs/design/ui/visual-baseline.md`。**
+  - 改用 gpui-base 底层 `TextView` + `TextViewStyle`（组件 facade 不暴露 heading 字重、
+    link、正文色），预览与译文块共享同一套样式。
 - **frontmatter**：`loommd-md` 打开 `constructs.frontmatter`，新增 `NodeKind::Yaml`
   （翻译层归 Verbatim）；`loommd-app/src/frontmatter.rs` 解析简单 YAML 并渲染两列元数据表
   （112 稿：key 列 8rem 灰底、行分隔线、圆角 8、14px）。
 - **图片**：`html_img.rs`（HTML `<img src alt width>` 解析 + 插件，块级 / 行内）；
-  `image_source` 相对路径按文档目录解析。
+  `image_source` 相对路径按文档目录解析；块级图片**水平居中**，`alt` 作 12px 灰色题注。
 - **代码高亮**：根 `Cargo.toml` 的 gpui-kit 加 tree-sitter-javascript / typescript / python /
   rust / bash / sql；`document_theme` 按亮暗设置 `HighlightTheme`。
 - **数学**：`math/`（`mod.rs` / `dom.rs` / `engine.rs` / `engine_paint.rs`，移植 quiet-md
   math.rs，MIT）+ `math_plugin.rs`（`$…$` 行内、`$$…$$` 块级）；KaTeX 字体 20 个 ttf 在
   `assets/fonts/katex/`，启动时 `math::load_fonts`，SVG 片段由 `AppAssets` 提供。
 - **Mermaid**：`mermaid.rs`（移植 quiet-md mermaid.rs，MIT）+ vendored `vendor/pele-rs`
-  （MIT/Apache-2.0/BSD-3-Clause/0BSD，含 NOTICE）；同步绘制 + 按源码/宽度/主题缓存，
-  失败显示原因与源码。根 `Cargo.toml` 的 `exclude` 已把 vendor 排除出 workspace
-  （不参与 lint / 测试），`scripts/check-size` 也排除 `*/vendor/*`。
+  （MIT/Apache-2.0/BSD-3-Clause/0BSD，含 NOTICE）；同步绘制 + 按源码/宽度/主题缓存；
+  飞书配色（节点浅蓝底/边、箭头蓝，`themeVariables` 传系列色），失败显示原因与源码。
+  根 `Cargo.toml` 的 `exclude` 已把 vendor 排除出 workspace（不参与 lint / 测试），
+  `scripts/check-size` 也排除 `*/vendor/*`。
 - **设计文档**：`docs/design/plans/phase-7-markdown-rendering.md`（§12 验收证据）。
 
 ## 验收证据（分级，不混用）
@@ -53,6 +56,9 @@
 
 ## 坑与注意
 
+- **P-025（新）**：视觉任务不要照参考实现的 CSS 字面值/最小连通实现。开工先读
+  `docs/design/ui/visual-baseline.md`，按实物与 112 稿逐项对照；表格圆角 8、标题 500、
+  图片居中 + alt 题注、Mermaid 彩色都在基准里写死。
 - **P-024（新）**：多个 tree-sitter 语言 feature 后 rustc 命令行超 Windows 限制，sccache
   spawn 失败；构建时 `$env:RUSTC_WRAPPER=""`。见 `.agents/pitfalls/P-024-sccache-tree-sitter-feature.md`。
 - **vendor 不参与门禁**：pele-rs 放 `crates/loommd-app/vendor/`，根 Cargo.toml `exclude`

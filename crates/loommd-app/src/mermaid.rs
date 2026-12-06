@@ -33,6 +33,7 @@ pub(crate) struct Diagram {
 
 struct Style {
     palette: pele_rs::Palette,
+    fills: [String; 8],
     font: String,
     mono: String,
 }
@@ -54,6 +55,7 @@ fn style(is_dark: bool) -> Style {
             critical: hex(colors.critical),
             series: series.clone(),
         },
+        fills: series,
         font: theme_font(),
         mono: theme_mono(),
     }
@@ -175,6 +177,7 @@ fn draw_inner(
         links: false,
         images: false,
         palette: Some(style.palette.clone()),
+        config: Some(series_config(&style.fills, &style.palette.series)),
         measurer: Some(Box::new(measurer)),
         ..Default::default()
     };
@@ -228,6 +231,21 @@ fn draw_inner(
 fn pixel_scale((w, h): (f64, f64), width: f64) -> f64 {
     const PIXELS: f64 = 4096. * 4096.;
     (2. * (width / w).min(1.)).min((PIXELS / (w * h)).sqrt())
+}
+
+/// Mermaid 的 themeVariables：饼图 / git / xyChart 的系列色（Pele 不读 CSS 变量）。
+fn series_config(series: &[String; 8], lines: &[String; 8]) -> String {
+    let mut vars = serde_json::Map::new();
+    for (i, (color, line)) in series.iter().zip(lines).enumerate() {
+        vars.insert(format!("pie{}", i + 1), color.as_str().into());
+        vars.insert(format!("git{i}"), line.as_str().into());
+        vars.insert(format!("cScale{i}"), color.as_str().into());
+    }
+    vars.insert(
+        "xyChart".into(),
+        serde_json::json!({ "plotColorPalette": lines.join(",") }),
+    );
+    serde_json::json!({ "themeVariables": vars }).to_string()
 }
 
 fn sized(svg: &str, (w, h): (f64, f64), scale: f64, font: &str) -> Option<String> {

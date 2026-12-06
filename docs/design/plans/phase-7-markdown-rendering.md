@@ -37,8 +37,10 @@
   同步切到暗色版（同一套 token 的暗色值）。
 - 文首 frontmatter 渲染为**元数据表**（112 稿）：两列、key 列灰底、行分隔线、圆角容器。
 - 代码块按语言着色（常见语言开箱可用）。
-- 图片：标准 Markdown 相对路径图片按文档目录加载；**HTML `<img>` 也识别**（含 `width`）。
-- 数学公式（行内 + 块级）与 Mermaid 图（流程图 / 序列图等）可读。
+- **图片**：标准 Markdown 相对路径图片按文档目录加载；**HTML `<img>` 也识别**（含 `width`），
+  块级图片水平居中、`alt` 显示为下方 12px 灰色题注。
+- 数学公式（行内 + 块级）与 Mermaid 图（流程图 / 序列图等）可读；Mermaid 使用飞书的
+  节点 / 箭头配色（不是默认灰）。
 - 「渲染覆盖文档」逐项可验收；渲染层与翻译视图共用同一套文档主题。
 
 **非目标（本期不做）**
@@ -79,7 +81,7 @@ frontmatter 不参与翻译（元数据原样保留）。
 | 元素 | 规格 | 来源 `feishu.css` |
 |---|---|---|
 | 正文 | 16px / 行高 26 | `.page` |
-| 标题 | H1 26 / H2 22 / H3 20 / H4 18 / H5/H6 16，字重 500 | `h1..h6` |
+| 标题 | H1 26 / H2 22 / H3 20 / H4 18 / H5/H6 16，**字重 500** | `h1..h6` |
 | 正文色 | `#1f2329` | `.page` |
 | 链接 | `#336df4`，hover `#245bdb`，无下划线 | `a` |
 | 行内代码 | 背景 `#f5f6f7`、边框 `#dee0e3`、圆角 4、左右内距 2-3 | `code` |
@@ -88,9 +90,14 @@ frontmatter 不参与翻译（元数据原样保留）。
 | 列表标记 | `#1456f0` | `li::marker` |
 | 任务勾选 | `#336df4` | `.task:checked` |
 | 分割线 | 1px `#1f232926` | `hr` |
-| 表格 | 14/22，表头背景 `#f2f3f5`，边框 `#00000017`，圆角 0 | `table / th` |
+| 表格 | 14/22，表头背景 `#f2f3f5`，边框 `#00000017`，**圆角 8** | `table / th` + 实物 |
+| 图片 | 块级居中，`alt` 作 12px 灰色题注 | 实物 |
+| Mermaid | 节点浅蓝底 / 边、箭头蓝，系列色走 `themeVariables` | 实物 + `series_config` |
 | 元数据表 | 见 §6.2（112 稿：key 列灰底、行分隔线、圆角容器） | 112.png |
 | 正文宽度 | 820 上限（已有 Q-019 三档） | `.page max-width` |
+
+> **口径**：上表以参考实物与 `docs/design/ui/visual-baseline.md` 为准；CSS 字面值与实物
+> 冲突时（如 `feishu.css` 写 `table { border-radius: 0 }`），按实物。
 
 **暗色文档主题**（界面暗色时启用；亮色 token 的暗色对应值，按飞书暗色文档的观感取值）：
 
@@ -254,13 +261,11 @@ frontmatter 不参与翻译（元数据原样保留）。
 
 ## 10. 风险与待定
 
-1. **翻译视图一致性**：译文块也是逐块 `TextView`，挂同一套扩展与样式（已实现）。
-2. **性能**：frontmatter 只一个块；代码高亮有组件缓存；公式 / 图表各自缓存；Mermaid 首次
-   绘制在主线程。仍需在 `long.md` 上复测滚动 P95 ≤ 16.7ms（本轮未跑）。
-3. **行内公式基线**：`InlineElement` 已能承载，中文混排行距略紧，未逐像素调。
-4. **Mermaid 体积与编译时间**：pele-rs 3.3 MB 源码；已 vendor 并排除出门禁。
-5. **暗色文档主题**：按现有 token 取值，未与设计稿逐项比对。
-6. **frontmatter 语法边界**：只保证顶层简单映射与块标量；复杂 YAML 回退代码块。
+1. **性能**：Mermaid 首次绘制在主线程（有缓存）；需在 `long.md` 复测滚动 P95（本轮未跑）。
+2. **行内公式**：`InlineElement` 已能承载，中文混排行距略紧，未逐像素调。
+3. **Mermaid 体积**：pele-rs 3.3 MB 源码；已 vendor 并排除出门禁。
+4. **暗色文档主题**：按现有 token 取值，未与设计稿逐项比对。
+5. **frontmatter 边界**：只保证顶层简单映射与块标量；复杂 YAML 回退代码块。
 
 ## 11. 已定决策
 
@@ -289,12 +294,5 @@ frontmatter 不参与翻译（元数据原样保留）。
 - `loommd-md`：frontmatter 解析为独立块、偏移切片回原文（15 条解析测试）。
 - `loommd-app`：frontmatter 解析（简单映射 / 块标量 / 拒绝嵌套与复合值）、HTML img 属性
   与相对路径（54 条单测）。
-- `cargo test --workspace --locked` 全绿；clippy `-D warnings`；fmt；check-size（3 项软提醒）；
-  check-secrets。
-
-**known / not run**
-
-- 行内公式与中文混排的行距略紧（公式 18px、正文 16px），未做逐像素微调。
-- 脚注引用仍是 `[^label]` 原文；嵌套有序列表第二层起仍是 `A. / a.`（均为上游行为）。
-- Mermaid 首次绘制在主线程（同步 + 缓存）；超长图未压测。
-- 暗色文档主题按现有 token 取值，未与设计稿逐项比对。
+- `cargo test --workspace --locked` 全绿；clippy `-D warnings`；fmt；check-size（软提醒）；
+  check-secrets。视觉项按 `docs/design/ui/visual-baseline.md` 真机逐项对照（亮 / 暗）。
