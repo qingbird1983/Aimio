@@ -106,6 +106,7 @@ texts! {
     // 翻译过程提示
     NothingToTranslate,
     Cancelling,
+    TranslateNeedsProvider,
     CancelledKept,
     TranslateDone,
     TranslateFinished,

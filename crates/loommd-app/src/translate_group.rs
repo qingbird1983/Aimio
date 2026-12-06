@@ -119,10 +119,7 @@ impl App {
             Text::TranslateAll
         };
         let disabled = frozen
-            || (!on
-                && (self.provider.is_none()
-                    || !matches!(self.document, Document::Loaded { .. })
-                    || !self.units_ready));
+            || (!on && (!matches!(self.document, Document::Loaded { .. }) || !self.units_ready));
         let color = if on { ink(cx) } else { ink2(cx) };
         let tone = if disabled {
             cx.theme().foreground.alpha(0.3)

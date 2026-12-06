@@ -27,10 +27,9 @@ use gpui_kit::gpui::{
     ParentElement as _, SharedString, Styled as _, Window, WindowControlArea, div, px, white,
 };
 use gpui_kit::prelude::FluentBuilder as _;
-use loommd_i18n::{Locale, Text, fill, tr};
+use loommd_i18n::{Locale, Text, tr};
 
 use crate::app::{App, Layout, MainView};
-use crate::boot::ConfigFailure;
 use crate::segmented::icon_option;
 use crate::settings_widgets::PickHandler;
 use crate::sidebar::{hover_fills, ink, ink2, muted};
@@ -57,57 +56,6 @@ pub(crate) fn icon(name: IconName, size: f32, color: Hsla) -> Icon {
 }
 
 impl App {
-    /// 顶栏提示：只放需要注意的事（解析中 / 失败原因 / 配置问题）。
-    ///
-    /// 底部状态栏已移除：字符数与布局说明这类常驻信息不再显示，未保存状态由窗口标题的 `*`
-    /// 与「保存」按钮的可用性表达。翻译进度不在这里——它跟着顶栏翻译分组走（同一状态只放一处）。
-    pub(crate) fn topbar_notice(&self) -> Option<String> {
-        let locale = self.locale;
-        let mut parts = Vec::new();
-        if !self.units_ready {
-            parts.push(tr(locale, Text::Parsing).to_owned());
-        }
-        if !self.failures.is_empty() {
-            parts.push(fill(
-                tr(locale, Text::TranslateFailures),
-                &[
-                    ("count", &self.failures.len().to_string()),
-                    ("reason", &self.failures[0].1),
-                ],
-            ));
-        }
-        if let Some(message) = &self.message {
-            parts.push(message.clone());
-        }
-        if let Some(failure) = &self.config_error {
-            parts.push(match failure {
-                ConfigFailure::DirUnavailable => tr(locale, Text::ConfigDirUnavailable).to_owned(),
-                ConfigFailure::Read(error) => fill(
-                    tr(locale, Text::ConfigReadFailed),
-                    &[("error", error.as_str())],
-                ),
-            });
-        }
-        if self.provider.is_none() {
-            let where_to = match &self.config_file {
-                Some(path) => fill(
-                    tr(locale, Text::ProviderWhereConfigFile),
-                    &[("path", &path.display().to_string())],
-                ),
-                None => tr(locale, Text::ProviderWhereEnv).to_owned(),
-            };
-            parts.push(fill(
-                tr(locale, Text::ProviderUnconfigured),
-                &[("where", &where_to)],
-            ));
-        }
-        if parts.is_empty() {
-            None
-        } else {
-            Some(parts.join(" · "))
-        }
-    }
-
     pub(crate) fn render_title_bar(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let trail = match self.document_path.as_deref() {
             Some(path) => crate::document_trail::document_trail(path, &self.workspaces),
@@ -201,7 +149,8 @@ impl App {
             )
             .child(
                 // 提示 + 窗口拖拽区：隐藏系统标题栏后窗口移动全靠这里，双击最大化由系统按
-                // `HTCAPTION` 处理（macOS 没有这套机制，显式补一次）。
+                // `HTCAPTION` 处理（macOS 没有这套机制，显式补一次）。消息统一走页面中上
+                // 的全局消息面板，这里只保留拖拽区。
                 h_flex()
                     .id("topbar-drag")
                     .flex_1()
@@ -211,17 +160,6 @@ impl App {
                     .window_control_area(WindowControlArea::Drag)
                     .when(cfg!(target_os = "macos"), |this| {
                         this.on_double_click(|_, window, _| window.titlebar_double_click())
-                    })
-                    .when_some(self.topbar_notice(), |this, notice| {
-                        this.child(
-                            div()
-                                .pl(px(12.))
-                                .min_w_0()
-                                .truncate()
-                                .text_size(px(NOTICE_TEXT))
-                                .text_color(muted(cx))
-                                .child(notice),
-                        )
                     }),
             )
             .child(self.render_pane_switch(cx))

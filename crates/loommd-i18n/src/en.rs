@@ -73,6 +73,9 @@ pub(crate) fn text(text: Text) -> &'static str {
 
         Text::NothingToTranslate => "Nothing to translate (everything is cached)",
         Text::Cancelling => "Cancelling…",
+        Text::TranslateNeedsProvider => {
+            "No translation model yet. Add a service in Settings › Models and pick a default model"
+        }
         Text::CancelledKept => "Cancelled, kept {count} translated",
         Text::TranslateDone => "Translated {done}/{total}",
         Text::TranslateFinished => "Finished: {done} translated, {failed} failed",

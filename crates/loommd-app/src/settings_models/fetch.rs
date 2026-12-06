@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Instant;
 
+use gpui_kit::assets::IconName;
 use gpui_kit::component::{
     ActiveTheme as _, Sizable as _,
     button::{Button, ButtonVariants as _},
@@ -218,27 +219,23 @@ impl ProviderEditor {
             .min_w_0()
             .gap(px(8.))
             .child(
-                h_flex()
-                    .w_full()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .text_size(typography::text())
-                            .font_weight(typography::ROW_WEIGHT)
-                            .child(tr(locale, Text::SettingsServiceModels)),
-                    )
-                    .child(
-                        Button::new("fetch-models")
-                            .outline()
-                            .small()
-                            .label(tr(locale, Text::FetchModels))
-                            .on_click(cx.listener(|this, _, _, cx| this.fetch_models(cx))),
-                    ),
+                h_flex().w_full().items_center().child(
+                    div()
+                        .text_size(typography::text())
+                        .font_weight(typography::ROW_WEIGHT)
+                        .child(tr(locale, Text::SettingsServiceModels)),
+                ),
             )
             .child(
                 Input::new(&self.query)
                     .focus_bordered(false)
+                    .suffix(crate::settings_widgets::input_action(
+                        "fetch-models",
+                        IconName::RefreshCw,
+                        tr(locale, Text::FetchModels).into(),
+                        cx,
+                        cx.listener(|this, _, _, cx| this.fetch_models(cx)),
+                    ))
                     .w_full()
                     .text_size(typography::text()),
             )
@@ -291,26 +288,23 @@ impl ProviderEditor {
                     .child(v_flex().w_full().gap(px(2.)).children(rows)),
             )
             .child(
-                h_flex()
-                    .w_full()
-                    .gap(px(8.))
-                    .child(
-                        div().flex_1().min_w_0().child(
-                            Input::new(&self.manual_model)
-                                .focus_bordered(false)
-                                .w_full()
-                                .text_size(typography::text()),
-                        ),
-                    )
-                    .child(
-                        Button::new("add-model")
-                            .outline()
-                            .small()
-                            .label(tr(locale, Text::SettingsAddModel))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.add_manual_model(window, cx);
-                            })),
+                h_flex().w_full().gap(px(8.)).child(
+                    div().flex_1().min_w_0().child(
+                        Input::new(&self.manual_model)
+                            .focus_bordered(false)
+                            .suffix(crate::settings_widgets::input_action(
+                                "add-model",
+                                IconName::Plus,
+                                tr(locale, Text::SettingsAddModel).into(),
+                                cx,
+                                cx.listener(|this, _, window, cx| {
+                                    this.add_manual_model(window, cx);
+                                }),
+                            ))
+                            .w_full()
+                            .text_size(typography::text()),
                     ),
+                ),
             )
             .when(self.fetching, |this| {
                 this.child(

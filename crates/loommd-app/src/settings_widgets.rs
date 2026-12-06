@@ -7,10 +7,11 @@
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, h_flex, tooltip::Tooltip, v_flex};
 use gpui_kit::gpui::{
-    Anchor, AnyElement, App as GpuiApp, Context, Div, ElementId, Hsla, InteractiveElement as _,
-    IntoElement, ParentElement as _, SharedString, Styled as _, WeakEntity, Window, div, px,
+    Anchor, AnyElement, App as GpuiApp, ClickEvent, Context, Div, ElementId, Hsla,
+    InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, div, px,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 
@@ -138,6 +139,35 @@ pub(crate) fn setting_row(
                 ),
         )
         .child(div().flex_shrink_0().child(control))
+}
+
+/// 输入框内的图标动作（测试连接 / 添加）：放在 `Input::suffix` 里，尺寸与框内眼睛图标一致。
+/// 点击不抢输入焦点，悬浮出提示。
+pub(crate) fn input_action(
+    id: impl Into<ElementId>,
+    name: IconName,
+    hint: SharedString,
+    cx: &GpuiApp,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut GpuiApp) + 'static,
+) -> AnyElement {
+    let (hover, _) = hover_fills(cx);
+    let idle = muted(cx);
+    let active = ink2(cx);
+    div()
+        .id(id)
+        .w(px(20.))
+        .h(px(20.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(5.))
+        .text_color(idle)
+        .cursor_pointer()
+        .hover(move |this| this.bg(hover).text_color(active))
+        .child(icon(name, 14., idle))
+        .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
+        .on_click(on_click)
+        .into_any_element()
 }
 
 /// 说明气泡按钮：只有超长说明才出现。用 `Info` 图标（图标子集无 question-mark）。

@@ -22,6 +22,11 @@ impl App {
             cx.notify();
             return;
         }
+        if self.provider.is_none() {
+            self.message = Some(tr(self.locale, Text::TranslateNeedsProvider).to_owned());
+            cx.notify();
+            return;
+        }
         self.translation_on = true;
         self.visible_blocks = None;
         self.sync_visible_pane(cx);

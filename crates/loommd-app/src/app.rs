@@ -197,6 +197,9 @@ pub(crate) struct App {
     pub(crate) settings_page: SettingsPageId,
     /// 当前展开的下拉 id（同时只允许一个）。
     pub(crate) settings_dropdown: Option<String>,
+    /// 全局消息面板：上一次显示的内容与自动消失任务。
+    pub(crate) last_notice: Option<String>,
+    pub(crate) notice_task: Option<Task<()>>,
     /// 已应用到窗口的毛玻璃状态；配置变化时才调 DWM，避免每帧调用。
     pub(crate) applied_glass: Option<bool>,
     /// 外观分区的侧栏不透明度滑块。
@@ -409,6 +412,8 @@ impl App {
             catalog_error: None,
             settings_page: SettingsPageId::General,
             settings_dropdown: None,
+            last_notice: None,
+            notice_task: None,
             applied_glass,
             opacity_slider,
             seg_theme_from,
@@ -461,6 +466,7 @@ impl Render for App {
             crate::glass::apply(window, glass, cx);
             self.applied_glass = Some(glass);
         }
+        self.tick_notice(cx);
         let title = self.window_title();
         if title != self.last_title {
             window.set_window_title(&title);
@@ -570,6 +576,8 @@ impl Render for App {
                 }),
             )
             .child(main)
+            // 全局消息面板：页面中上，位于标题栏下方，不挡拖拽 / 双击最大化。
+            .child(self.render_notice(cx))
             // HUD 锚在右下：默认的右上会盖住顶栏的开关按钮。
             .when(self.show_fps, |this| {
                 this.child(

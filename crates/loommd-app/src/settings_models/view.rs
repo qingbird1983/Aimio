@@ -1,3 +1,4 @@
+use gpui_kit::assets::IconName;
 use gpui_kit::component::{
     ActiveTheme as _, Sizable as _, WindowExt as _,
     button::{Button, ButtonVariants as _},
@@ -6,10 +7,9 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::gpui::{
-    AnyElement, Context, IntoElement, ParentElement as _, Render, Styled as _, Window, div, px,
+    Context, IntoElement, ParentElement as _, Render, Styled as _, Window, div, px,
 };
 use gpui_kit::prelude::FluentBuilder as _;
-use loommd_config::ProviderKind;
 use loommd_i18n::{Text, fill, tr};
 
 use super::LABEL_WIDTH;
@@ -36,33 +36,6 @@ impl Render for ProviderEditor {
             LOGO_SIZE + 8.,
             cx,
         );
-
-        let mut presets: Vec<AnyElement> = Vec::with_capacity(ProviderKind::ALL.len());
-        if !self.editing {
-            for kind in ProviderKind::ALL {
-                let label = match kind {
-                    ProviderKind::DeepSeek => Text::ProviderDeepSeek,
-                    ProviderKind::OpenCodeGo => Text::ProviderOpenCodeGo,
-                    ProviderKind::ZhipuGlm => Text::ProviderZhipuGlm,
-                    ProviderKind::Custom => Text::ProviderCustom,
-                };
-                let selected = self.kind == kind;
-                let button = if selected {
-                    Button::new(format!("preset-{kind:?}")).primary()
-                } else {
-                    Button::new(format!("preset-{kind:?}")).outline()
-                };
-                presets.push(
-                    button
-                        .small()
-                        .label(tr(locale, label))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.kind_changed(kind, window, cx);
-                        }))
-                        .into_any_element(),
-                );
-            }
-        }
 
         let name_hint = self
             .name_error
@@ -107,10 +80,9 @@ impl Render for ProviderEditor {
                                     .child(base_url.clone()),
                             ),
                     )
-                    .child(div())
-                    .children(presets),
+                    .child(div()),
             )
-            // API key + 测试连接。
+            // API key：测试连接是框内眼睛后面的图标。
             .child(
                 h_flex()
                     .w_full()
@@ -128,18 +100,18 @@ impl Render for ProviderEditor {
                             Input::new(&self.api_key)
                                 .focus_bordered(false)
                                 .mask_toggle()
+                                .suffix(crate::settings_widgets::input_action(
+                                    "test-connection",
+                                    IconName::Play,
+                                    tr(locale, Text::TestConnection).into(),
+                                    cx,
+                                    cx.listener(|this, _, _, cx| {
+                                        this.test_connection(cx);
+                                    }),
+                                ))
                                 .w_full()
                                 .text_size(typography::text()),
                         ),
-                    )
-                    .child(
-                        Button::new("test-connection")
-                            .outline()
-                            .small()
-                            .label(tr(locale, Text::TestConnection))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.test_connection(cx);
-                            })),
                     ),
             )
             .when_some(self.test_result.clone(), |this, result| {
@@ -266,9 +238,10 @@ impl Render for ProviderEditor {
             .child(
                 h_flex()
                     .w_full()
-                    .items_start()
+                    .items_stretch()
                     .gap(px(16.))
                     .child(self.render_left(cx))
+                    .child(div().w(px(1.)).bg(cx.theme().border))
                     .child(self.render_right(cx)),
             )
             .child(

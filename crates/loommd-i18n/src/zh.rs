@@ -69,6 +69,9 @@ pub(crate) fn text(text: Text) -> &'static str {
 
         Text::NothingToTranslate => "没有待译段落（已全部命中缓存）",
         Text::Cancelling => "正在中断…",
+        Text::TranslateNeedsProvider => {
+            "还没有可用的翻译模型，请在「设置 › 模型」里添加服务并选择默认模型"
+        }
         Text::CancelledKept => "已中断，保留已译 {count} 段",
         Text::TranslateDone => "翻译完成 {done}/{total} 段",
         Text::TranslateFinished => "翻译结束：成功 {done} 段，失败 {failed} 段",

@@ -56,8 +56,8 @@ impl App {
         let catalog = loommd_translate::catalog_models_for(&self.catalog, &name, &base_url);
         let editor = cx.new(|cx| {
             ProviderEditor::new(
-                app_weak, locale, editing, kind, protocol, enabled, key_env, id, name, base_url,
-                api_key, models, catalog, window, cx,
+                app_weak, locale, kind, protocol, enabled, key_env, id, name, base_url, api_key,
+                models, catalog, window, cx,
             )
         });
         let title = if editing {
@@ -104,7 +104,6 @@ impl App {
             ProviderEditor::new(
                 app_weak,
                 locale,
-                false,
                 kind,
                 Protocol::default(),
                 None,

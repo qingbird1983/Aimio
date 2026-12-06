@@ -17,6 +17,7 @@ mod gallery_paint;
 mod gallery_thumb;
 mod glass;
 mod more_menu;
+mod notice;
 mod outline;
 mod panes;
 mod provider_logo;

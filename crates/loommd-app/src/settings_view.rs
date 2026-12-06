@@ -249,14 +249,6 @@ impl App {
                             .h_full()
                             .bg(main_bg)
                             .child(self.render_settings_header(nav_open, locale, window, cx))
-                            .children(self.message.clone().map(|message| {
-                                div()
-                                    .px(px(CONTENT_PAD_X))
-                                    .pt(px(10.))
-                                    .text_size(px(12.))
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child(message)
-                            }))
                             .child(
                                 div().flex_1().min_h_0().overflow_y_scrollbar().child(
                                     v_flex().w_full().items_center().child(

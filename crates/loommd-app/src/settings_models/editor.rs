@@ -22,7 +22,6 @@ use crate::typography;
 pub(crate) struct ProviderEditor {
     pub(crate) app: WeakEntity<App>,
     pub(crate) locale: Locale,
-    pub(crate) editing: bool,
     pub(crate) kind: ProviderKind,
     /// 编辑已有实例时保留的字段；新建时取默认值。
     pub(crate) protocol: Protocol,
@@ -59,7 +58,6 @@ impl ProviderEditor {
     pub(crate) fn new(
         app: WeakEntity<App>,
         locale: Locale,
-        editing: bool,
         kind: ProviderKind,
         protocol: Protocol,
         enabled: Option<bool>,
@@ -111,7 +109,6 @@ impl ProviderEditor {
         Self {
             app,
             locale,
-            editing,
             kind,
             protocol,
             enabled,
@@ -274,55 +271,6 @@ impl ProviderEditor {
         }
         self.manual_model
             .update(cx, |state, cx| state.set_value("", window, cx));
-        cx.notify();
-    }
-
-    pub(crate) fn kind_changed(
-        &mut self,
-        kind: ProviderKind,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.editing || self.kind == kind {
-            return;
-        }
-        self.kind = kind;
-        let preset = kind.preset();
-        let Some(app) = self.app.upgrade() else {
-            return;
-        };
-        let (id, name, catalog) = {
-            let app = app.read(cx);
-            (
-                app.config.next_provider_id(kind),
-                app.config.unique_provider_name(kind.preset_name()),
-                loommd_translate::catalog_models_for(
-                    &app.catalog,
-                    kind.preset_name(),
-                    preset.base_url,
-                ),
-            )
-        };
-        self.id = id;
-        self.catalog = catalog;
-        self.name
-            .update(cx, |state, cx| state.set_value(name, window, cx));
-        self.base_url
-            .update(cx, |state, cx| state.set_value(preset.base_url, window, cx));
-        self.available = self
-            .catalog
-            .iter()
-            .map(|entry| entry.id.clone())
-            .chain(self.models.iter().map(|model| model.id.clone()))
-            .fold(Vec::new(), |mut list, id| {
-                if !list.contains(&id) {
-                    list.push(id);
-                }
-                list
-            });
-        self.name_error = false;
-        self.url_error = false;
-        self.key_error = false;
         cx.notify();
     }
 
