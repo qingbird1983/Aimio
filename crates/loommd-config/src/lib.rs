@@ -226,6 +226,15 @@ pub struct RecentDocument {
     pub opened_at: u64,
 }
 
+/// 大纲面板靠哪一侧（Q-044）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OutlineSide {
+    #[default]
+    Left,
+    Right,
+}
+
 /// 应用配置。字段全部带默认值，配置文件缺字段时按默认值补齐。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -260,6 +269,8 @@ pub struct Config {
     /// 侧栏宽度（像素，Q-022）：拖拽右边缘调整，范围 `SIDEBAR_WIDTH_MIN..=SIDEBAR_WIDTH_MAX`，
     /// 且始终为正文留出 `BODY_WIDTH_MIN`。读到范围外的值按范围收进来。
     pub sidebar_width: u32,
+    /// 大纲面板靠左 / 靠右（Q-044）。
+    pub outline_side: OutlineSide,
 }
 
 impl Default for Config {
@@ -279,6 +290,7 @@ impl Default for Config {
             default_translation: DefaultTranslation::default(),
             body_width: BodyWidth::default(),
             sidebar_width: SIDEBAR_WIDTH_DEFAULT,
+            outline_side: OutlineSide::default(),
         }
     }
 }
@@ -440,6 +452,7 @@ impl Config {
             default_translation: legacy.default_translation,
             body_width: legacy.body_width,
             sidebar_width: clamp_sidebar_width(legacy.sidebar_width),
+            outline_side: OutlineSide::default(),
         }
     }
 

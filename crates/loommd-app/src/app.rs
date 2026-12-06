@@ -119,8 +119,9 @@ pub(crate) struct App {
     pub(crate) scroll_watch: Option<Task<()>>,
     /// 大纲：标题树（随 `units` 一起在后台解析）。
     pub(crate) outline: Vec<loommd_md::Heading>,
-    /// 大纲浮层是否展开。
+    /// 大纲面板是否展开；`outline_active` 是当前点击的标题（只加深文字，不铺背景）。
     pub(crate) outline_open: bool,
+    pub(crate) outline_active: Option<usize>,
     /// `units` 是否与当前 `source` 同步——后台解析完成前为 `false`。
     pub(crate) units_ready: bool,
     /// 每次原文变化自增；后台解析结果回来时序号对不上就丢弃。
@@ -372,6 +373,7 @@ impl App {
             scroll_watch: None,
             outline: Vec::new(),
             outline_open: false,
+            outline_active: None,
             units_ready: false,
             units_generation: 0,
             cache,
@@ -500,7 +502,7 @@ impl Render for App {
                 let body = if gallery {
                     self.render_gallery_body(cx)
                 } else {
-                    self.render_body(cx)
+                    self.render_body(window, cx)
                 };
                 gpui::div()
                     .relative()

@@ -2,85 +2,66 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-06（会话主题：**Q-040~Q-043 Markdown 渲染覆盖与飞书文档主题**）
+- 更新：2026-12-07（会话主题：**Q-044 大纲侧边面板**）
 
 ## 当前状态（对照 roadmap 看板）
 
+- **Q-044 ✅ 2026-12-07**：大纲从顶栏 Popover 改成**侧边面板**：宽窗口占一栏（240），
+  可用宽 < 1150 时变悬浮（92% 不透明、圆角 10、阴影）；可左右切换（配置 `outline_side`，
+  重启保留）；条目最多一级缩进（H1/H2 不缩进，H3+ 缩进 12）；默认 `ink2`，点击项 `ink`；
+  无选中背景；点击把原文 / 译文滚到对应标题。**待所有者手验。**
 - **Q-040~Q-043 ✅ 2026-12-07（所有者验收通过）**：阅读区飞书文档主题（亮 / 暗）、
-  frontmatter 元数据表（默认折叠）、代码高亮、数学公式（行内基线对齐）、Mermaid、图片
-  （相对路径 + HTML img、居中 + 题注）。
+  frontmatter 元数据表（默认折叠）、代码高亮、数学公式（行内基线对齐）、Mermaid、图片。
 - **Q-039 ✅**：内置免费源 / 模型分段配置；**待所有者手验**。
 - **Q-038 🔄**：剩目录联动收尾（模型别名、按模型连通性、「从其他工具导入」按需）。
 - Q-037 / Q-036 / Q-034 / Q-033 / Q-032 / Q-030 ✅；Q-031 待手验；Q-027 待目测。
 - git：main，无远端。**提交无需再问**；推送 / 建分支 / 开 PR / 发布 / 改仓库设置仍须所有者明确要求。
 
-## 本轮完成了什么（Q-040~Q-043）
+## 本轮完成了什么（Q-044）
 
-- **文档主题**：`crates/loommd-app/src/document_theme.rs`
-  - 飞书 token（正文 16/26、标题 26/22/20/18/16 **字重 500**、链接 #336df4、引用 2px、
-    列表蓝、表格 14/22 **圆角 8**），亮 / 暗两套；`KitTheme::update` 覆写 `link`，
-    启动与切主题后各重放一次。**视觉基准见 `docs/design/ui/visual-baseline.md`。**
-  - 改用 gpui-base 底层 `TextView` + `TextViewStyle`（组件 facade 不暴露 heading 字重、
-    link、正文色），预览与译文块共享同一套样式。
-- **frontmatter**：`loommd-md` 打开 `constructs.frontmatter`，新增 `NodeKind::Yaml`
-  （翻译层归 Verbatim）；`loommd-app/src/frontmatter.rs` 解析简单 YAML 并渲染元数据表
-  （112 稿：key 列 8rem 灰底、行分隔线、圆角 8、14px）。**默认折叠为一行**（title +
-  「展开」），点击展开 / 收起；状态用 `window.use_keyed_state` 按文档位置存，
-  注意 header 元素 id 必须与 keyed-state id 不同（同 id 会让点击失效）。
-- **图片**：`html_img.rs`（HTML `<img src alt width>` 解析 + 插件，块级 / 行内）；
-  `image_source` 相对路径按文档目录解析；块级图片**水平居中**，`alt` 作 12px 灰色题注。
-- **代码高亮**：根 `Cargo.toml` 的 gpui-kit 加 tree-sitter-javascript / typescript / python /
-  rust / bash / sql；`document_theme` 按亮暗设置 `HighlightTheme`。
-- **数学**：`math/`（`mod.rs` / `dom.rs` / `engine.rs` / `engine_paint.rs`，移植 quiet-md
-  math.rs，MIT）+ `math_plugin.rs`（`$…$` 行内、`$$…$$` 块级）；KaTeX 字体 20 个 ttf 在
-  `assets/fonts/katex/`，启动时 `math::load_fonts`，SVG 片段由 `AppAssets` 提供。
-  行内公式高度固定为正文行高、基线对齐正文字基线（`math::inline_view`），不撑行。
-- **Mermaid**：`mermaid.rs`（移植 quiet-md mermaid.rs，MIT）+ vendored `vendor/pele-rs`
-  （MIT/Apache-2.0/BSD-3-Clause/0BSD，含 NOTICE）；同步绘制 + 按源码/宽度/主题缓存；
-  飞书配色（节点浅蓝底/边、箭头蓝，`themeVariables` 传系列色），失败显示原因与源码。
-  根 `Cargo.toml` 的 `exclude` 已把 vendor 排除出 workspace（不参与 lint / 测试），
-  `scripts/check-size` 也排除 `*/vendor/*`。
-- **设计文档**：`docs/design/plans/phase-7-markdown-rendering.md`（§12 验收证据）。
-
-- **界面字体与文档一致**（所有者 2026-12-07 验收通过）：`boot.rs` 显式把 Kit 主题字体设为
-  `.SystemUIFont`；侧栏 / 分组 / 页面标题字重统一 500（`typography::HEADING_WEIGHT` 与
-  `ROW_WEIGHT` 都是 MEDIUM），不再用 600/700。视觉基准 §1 已写明。
+- **`outline.rs`**：`render_outline_button` 改成开关（源码布局禁用）；`outline_panel(floating)`
+  画面板（header：`«` 关闭、`⇆` 换边；列表滚动）；`outline_floating(viewport)` 用
+  `视口宽 - 侧栏宽 < 1150` 判定悬浮；`outline_item` 一级缩进 + 颜色规则。
+- **`panes.rs`**：`reading_with_outline(window, capped)` 把面板贴在**阅读栏**一侧（不是整页），
+  Split 下夹在右栏里，不挤压编辑器；悬浮用 relative 容器 + absolute 覆盖层。
+  `render_body` 改为接收 `window`。
+- **`loommd-config`**：`OutlineSide { Left, Right }`（默认 Left，serde snake_case）；
+  `Config.outline_side` 有默认值，旧配置自动补齐；切边后 `save_config` 立即落盘。
+- **`app.rs`**：新增 `outline_active: Option<usize>`（点击项加深；收面板时清空）。
+- **设计文档**：`docs/design/plans/phase-8-outline-panel.md`（形态、数据、验收、限制）。
 
 ## 验收证据（分级，不混用）
 
-- **passed（真机，`排版语法演示.md`）**：亮色主题全项；暗色主题（临时 APPDATA）；
-  frontmatter 五种字段；8 种语言高亮；行内 3 + 块级 3 公式；flowchart + sequence；
-  `<img src="Icon.png" width="240">` 按 240 宽显示。
-- **passed（单测 / 门禁）**：`cargo test --workspace --locked` 全绿（loommd-md 15 条解析、
-  loommd-app 54 条）；clippy `-D warnings`；fmt；check-size（3 项软提醒）；check-secrets。
-- **not run**：行内公式与中文混排的逐像素调距；脚注上标；嵌套有序列表字母编号；
-  超长 Mermaid 图性能；暗色主题与设计稿逐项比对；macOS / Linux。
+- **passed（真机，`排版语法演示.md`）**：宽窗口占栏（左 / 右两种侧别）；窄窗口悬浮
+  （半透明 + 圆角 + 阴影，正文不被挤窄）；`«` 关闭；`⇆` 换边并写入配置
+  （`config.json` 里 `"outline_side"` 已核对）；H1/H2 不缩进、H3+ 一级；点击标题滚动。
+- **passed（门禁）**：fmt；clippy `-D warnings`；`cargo test --workspace --locked`；
+  `check-size`（软提醒）；`check-secrets`。
+- **not run**：暗色主题下的面板观感；macOS / Linux；超长大纲滚动性能。
 
 ## 下一步
 
-1. Q-038 目录联动收尾；Q-039 / Q-031 手验。
-2. Markdown 渲染的已知差异按需收：脚注上标、`==高亮==`、嵌套字母编号（上游）、
-   超大图片 max-width、Mermaid 首次绘制移后台、行内大分式的上边界。
-3. 视觉类任务开工先读 `docs/design/ui/visual-baseline.md`（AGENTS 已挂在必经流程）。
+1. **所有者手验 Q-044**：宽 / 窄窗口两种形态、左右切换、颜色与缩进。
+2. Q-038 目录联动收尾；Q-039 / Q-031 手验。
+3. 大纲的**滚动跟随**未做（当前项只跟点击）：`TextViewState::scroll_offset` 是私有，
+   `list_state()` 公开但 item→heading 映射未做；要做得先给上游加只读滚动偏移或映射。
+4. Markdown 渲染遗留按需收：脚注上标、`==高亮==`、嵌套字母编号（上游）、超大图片
+   max-width、Mermaid 首次绘制移后台、行内大分式的上边界。
+5. 视觉类任务开工先读 `docs/design/ui/visual-baseline.md`（AGENTS 已挂在必经流程）。
 
 ## 坑与注意
 
-- **P-025（新）**：视觉任务不要照参考实现的 CSS 字面值/最小连通实现。开工先读
-  `docs/design/ui/visual-baseline.md`，按实物与 112 稿逐项对照；表格圆角 8、标题 500、
-  图片居中 + alt 题注、Mermaid 彩色都在基准里写死。
-- **P-024（新）**：多个 tree-sitter 语言 feature 后 rustc 命令行超 Windows 限制，sccache
-  spawn 失败；构建时 `$env:RUSTC_WRAPPER=""`。见 `.agents/pitfalls/P-024-sccache-tree-sitter-feature.md`。
-- **vendor 不参与门禁**：pele-rs 放 `crates/loommd-app/vendor/`，根 Cargo.toml `exclude`
-  + check-size 排除 `*/vendor/*`；新增 vendor 依赖时照此办。
-- **frontmatter 解析是自研轻量版**：只认顶层简单映射与 `>-` / `|-` 块标量；复杂 YAML
-  会回退成代码块（与 gpui-kit 插件同口径）。改它时同步 `loommd-md` 的 `NodeKind::Yaml`。
+- **面板贴在阅读栏里，不套整页**：占栏套整页会挤掉 Split 的预览栏（真机验证过）；悬浮则
+  反过来必须挂在 `render_body` 的整页容器上，否则被窄右栏裁掉。改布局时保持这两个挂点。
+- **2026-12-07 界面字重门槛**：UI 与文档一致，标题 / 行标题最高 500（MEDIUM），
+  不用 600/700（中文发虚发黑）；视觉基准 §1 已写明。
+- **视觉基准（P-025）**：视觉任务不照参考实现的 CSS 字面值，按实物与 112 稿逐项对照；
+  表格圆角 8、标题 500、图片居中 + alt 题注、Mermaid 彩色都在基准里写死。
+- **P-024**：多个 tree-sitter 语言 feature 后 rustc 命令行超 Windows 限制，sccache
+  spawn 失败；构建时 `$env:RUSTC_WRAPPER=""`。
+- **frontmatter 解析是自研轻量版**：只认顶层简单映射与 `>-` / `|-` 块标量；折叠表的
+  header 元素 id 必须与 keyed-state id 不同（同 id 点击失效）。
 - **插件是每帧重建的**：`panes.rs::markdown_extensions()` 每帧构造一次；gpui-base 用
   parser configuration 比较避免重解析，不要在插件里放昂贵状态。
-- **公式 / Mermaid 都在 render 时绘制**：Mermaid 首次同步绘制（有缓存）；不要在热路径
-  再加无缓存绘制。
-- **frontmatter key 列宽 8rem**：容纳 `description` 不换行；改窄会折行。
-- **图片宽度**：HTML `width` 只作显示宽度；没有 max-width，超宽图片会按原尺寸撑出列宽
-  （大图后续加限制，记 backlog）。
-- **暗色文档主题是独立 token**：不要直接复用界面 `foreground` 以外的颜色猜；改色改
-  `document_theme` 的 `DARK` 表。
-- **tmp 探针**：用完删 `tmp/mdshot`、`tmp/dark-appdata`。
+- **暗色文档主题是独立 token**：改色改 `document_theme` 的 `DARK` 表，不要猜。
+- **tmp 探针**：用完删本轮截图目录（`tmp/outline`）。

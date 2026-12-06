@@ -19,8 +19,9 @@ use gpui_kit::component::{
 };
 use gpui_kit::gpui::{
     AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    Styled as _, linear_color_stop, linear_gradient, px, relative,
+    Styled as _, Window, linear_color_stop, linear_gradient, px, relative,
 };
+use gpui_kit::prelude::FluentBuilder as _;
 use loommd_i18n::{Text, tr};
 use loommd_translate::TRANSLATE_LINK_PREFIX;
 
@@ -166,15 +167,69 @@ impl App {
             .into_any_element()
     }
 
-    pub(crate) fn render_body(&self, cx: &mut Context<Self>) -> AnyElement {
-        match &self.document {
+    /// 阅读栏 + 大纲面板：面板贴在阅读栏一侧（`capped` 时阅读栏仍居中限宽）。
+    /// 悬浮形态由 [`Self::render_body`] 在整页上盖一层，这里只处理占栏。
+    fn reading_with_outline(
+        &self,
+        window: &Window,
+        capped: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let pane = self.render_right_pane(cx);
+        if !self.outline_open || self.outline_floating(window) {
+            return if capped {
+                self.single_column(pane)
+            } else {
+                pane
+            };
+        }
+        let panel = self.outline_panel(false, cx);
+        let content = gpui_kit::gpui::div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .child(if capped {
+                self.single_column(pane)
+            } else {
+                pane
+            });
+        let row = gpui_kit::gpui::div().size_full().flex();
+        match self.config.outline_side {
+            loommd_config::OutlineSide::Left => row.child(panel).child(content),
+            loommd_config::OutlineSide::Right => row.child(content).child(panel),
+        }
+        .into_any_element()
+    }
+
+    /// 窄窗口时大纲悬浮在整个文档区上（Split 下也能盖住编辑器一侧，不被右栏裁掉）。
+    fn floating_outline(&self, cx: &mut Context<Self>) -> AnyElement {
+        let overlay = gpui_kit::gpui::div()
+            .absolute()
+            .top(px(8.))
+            .bottom(px(8.))
+            .when(
+                self.config.outline_side == loommd_config::OutlineSide::Left,
+                |this| this.left(px(8.)),
+            )
+            .when(
+                self.config.outline_side == loommd_config::OutlineSide::Right,
+                |this| this.right(px(8.)),
+            )
+            .child(self.outline_panel(true, cx));
+        overlay.into_any_element()
+    }
+
+    /// 文档区：正文 + 大纲面板（Q-044）。面板贴在阅读栏一侧；宽窗口占一栏，
+    /// 窄窗口悬浮在文档区上方（不占正文宽度）。
+    pub(crate) fn render_body(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let content = match &self.document {
             Document::Loaded { .. } => {
                 // overflow 包在外层普通 div 上：ResizablePanel 上加会裁掉拖拽手柄（P-001 坑 3）。
                 let frame = || gpui_kit::gpui::div().flex_1().min_h_0().overflow_hidden();
                 match self.layout {
                     Layout::Source => frame().child(self.render_editor(cx)).into_any_element(),
                     Layout::Preview => frame()
-                        .child(self.single_column(self.render_right_pane(cx)))
+                        .child(self.reading_with_outline(window, true, cx))
                         .into_any_element(),
                     Layout::Split => frame()
                         .child(
@@ -185,7 +240,10 @@ impl App {
                                         .size_range(px(320.)..px(1000.))
                                         .child(self.render_editor(cx)),
                                 )
-                                .child(resizable_panel().child(self.render_right_pane(cx))),
+                                .child(
+                                    resizable_panel()
+                                        .child(self.reading_with_outline(window, false, cx)),
+                                ),
                         )
                         .into_any_element(),
                 }
@@ -204,7 +262,18 @@ impl App {
                 ],
                 cx,
             ),
+        };
+        if !(self.outline_open && self.outline_floating(window)) {
+            return content;
         }
+        gpui_kit::gpui::div()
+            .relative()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(content)
+            .child(self.floating_outline(cx))
+            .into_any_element()
     }
 
     fn notice(&self, title: &str, lines: &[&str], cx: &mut Context<Self>) -> AnyElement {

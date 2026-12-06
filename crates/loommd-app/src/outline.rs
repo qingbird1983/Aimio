@@ -1,30 +1,36 @@
-//! 大纲导航：顶栏按钮 + 右侧浮层，点击标题让右栏滚到对应段落。
+//! 大纲导航：顶栏按钮开关 + 侧边面板（Q-044），点击标题让右栏滚到对应段落。
 //!
-//! 标题树随 `reparse_units` 在后台解析；跳转用 `TextViewState::reveal_range`。
-//! 源码布局没有右栏（编辑器滚动不在本期），按钮禁用。
+//! 宽窗口上面板占一栏（240），可用宽不足时改为悬浮面板（半透明、圆角、阴影）；
+//! 可靠左 / 靠右切换（配置 `outline_side`）。标题树随 `reparse_units` 在后台解析；
+//! 跳转用 `TextViewState::reveal_range`。源码布局没有右栏，按钮禁用。
 
 use std::ops::Range;
 
 use gpui_kit::StatefulInteractiveElement as _;
 use gpui_kit::assets::IconName;
-use gpui_kit::base::Popover;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{ActiveTheme as _, tooltip::Tooltip, v_flex};
 use gpui_kit::gpui::{
-    Anchor, AnyElement, App as GpuiApp, Context, Hsla, InteractiveElement as _, IntoElement,
-    ParentElement as _, SharedString, Styled as _, WeakEntity, Window, div, px,
+    AnyElement, Context, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
+    SharedString, Styled as _, WeakEntity, Window, div, px,
 };
 use gpui_kit::prelude::FluentBuilder as _;
+use loommd_config::OutlineSide;
 use loommd_i18n::{Text, tr};
 use loommd_md::{Document, Heading};
 use loommd_translate::UnitKind;
 
 use crate::app::{App, Layout};
-use crate::sidebar::{hover_fills, ink2, muted};
+use crate::sidebar::{ink, ink2, muted};
 use crate::title_bar::{Hint, ICON_BUTTON, ICON_BUTTON_RADIUS, icon, icon_button};
 
+/// 大纲面板占栏宽度。
+pub(crate) const PANEL_WIDTH: f32 = 240.;
+/// 主区可用宽低于这个值时改为悬浮面板。
+const FLOATING_BREAKPOINT: f32 = 1150.;
+
 impl App {
-    /// 顶栏「大纲」按钮：源码布局下禁用，其余布局点开右侧标题浮层。
+    /// 顶栏「大纲」按钮：源码布局下禁用，其余布局开关侧边面板。
     pub(crate) fn render_outline_button(&self, hover: Hsla, cx: &mut Context<Self>) -> AnyElement {
         let locale = self.locale;
         if self.layout == Layout::Source {
@@ -41,87 +47,161 @@ impl App {
         }
 
         let open = self.outline_open;
-        let outline = if open {
-            self.outline_entries()
-        } else {
-            Vec::new()
-        };
         let weak = cx.weak_entity();
-        let on_open_change = {
-            let weak = weak.clone();
-            move |open: &bool, _window: &mut Window, cx: &mut GpuiApp| {
+        let hint = tr(locale, Text::Outline);
+        div()
+            .id("outline-trigger")
+            .w(px(ICON_BUTTON))
+            .h(px(ICON_BUTTON))
+            .rounded(px(ICON_BUTTON_RADIUS))
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_color(ink2(cx))
+            .cursor_pointer()
+            .when(open, |this| this.bg(hover))
+            .hover(move |this| this.bg(hover))
+            .tooltip(move |window, cx| Tooltip::new(hint).build(window, cx))
+            .child(icon(IconName::ListTree, 18., ink2(cx)))
+            .on_click(move |_, _, cx| {
                 weak.update(cx, |this, cx| {
-                    this.outline_open = *open;
+                    this.outline_open = !this.outline_open;
+                    if !this.outline_open {
+                        this.outline_active = None;
+                    }
                     cx.notify();
                 })
                 .ok();
-            }
-        };
-        let content_weak = weak.clone();
-
-        Popover::new("outline-menu")
-            .anchor(Anchor::BottomRight)
-            .open(open)
-            .on_open_change(on_open_change)
-            .trigger_with(move |is_open, _window, cx| {
-                let hint = tr(locale, Text::Outline);
-                div()
-                    .id("outline-trigger")
-                    .w(px(ICON_BUTTON))
-                    .h(px(ICON_BUTTON))
-                    .rounded(px(ICON_BUTTON_RADIUS))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_color(ink2(cx))
-                    .cursor_pointer()
-                    .when(is_open, |this| this.bg(hover))
-                    .hover(move |this| this.bg(hover))
-                    .when(!is_open, |this| {
-                        this.tooltip(move |window, cx| Tooltip::new(hint).build(window, cx))
-                    })
-                    .child(icon(IconName::ListTree, 18., ink2(cx)))
-                    .into_any_element()
-            })
-            .content(move |_state, _window, cx| {
-                let hover = hover_fills(cx).0;
-                let normal = ink2(cx);
-                let dim = muted(cx);
-                let mut panel = v_flex()
-                    .w(px(240.))
-                    .max_h(px(420.))
-                    .overflow_y_scrollbar()
-                    .p(px(4.))
-                    .rounded(px(10.))
-                    .bg(cx.theme().popover)
-                    .border_1()
-                    .border_color(cx.theme().border)
-                    .shadow_lg();
-
-                if outline.is_empty() {
-                    panel = panel.child(
-                        div()
-                            .px(px(8.))
-                            .py(px(8.))
-                            .text_size(px(13.))
-                            .text_color(dim)
-                            .child(tr(locale, Text::OutlineEmpty)),
-                    );
-                } else {
-                    for (index, heading) in outline.iter().enumerate() {
-                        panel = panel.child(outline_item(
-                            index,
-                            heading,
-                            normal,
-                            dim,
-                            hover,
-                            content_weak.clone(),
-                        ));
-                    }
-                }
-                panel.into_any_element()
             })
             .into_any_element()
+    }
+
+    /// 大纲面板：占栏（`floating = false`）或悬浮（`floating = true`）。
+    pub(crate) fn outline_panel(&self, floating: bool, cx: &mut Context<Self>) -> AnyElement {
+        let locale = self.locale;
+        let entries = self.outline_entries();
+        let normal = ink2(cx);
+        let active = ink(cx);
+        let dim = muted(cx);
+        let weak = cx.weak_entity();
+
+        let mut panel = v_flex()
+            .w(px(PANEL_WIDTH))
+            .h_full()
+            .flex_none()
+            .overflow_hidden();
+
+        if floating {
+            panel = panel
+                .rounded(px(10.))
+                .bg(cx.theme().popover.opacity(0.92))
+                .border_1()
+                .border_color(cx.theme().border)
+                .shadow_lg();
+        } else {
+            panel = panel
+                .bg(cx.theme().sidebar)
+                .when(self.config.outline_side == OutlineSide::Left, |this| {
+                    this.border_r_1().border_color(cx.theme().border)
+                })
+                .when(self.config.outline_side == OutlineSide::Right, |this| {
+                    this.border_l_1().border_color(cx.theme().border)
+                });
+        }
+
+        let close_weak = weak.clone();
+        let flip_weak = weak.clone();
+        let header = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .h(px(32.))
+            .px(px(10.))
+            .child(
+                div()
+                    .id("outline-close")
+                    .cursor_pointer()
+                    .text_size(px(15.))
+                    .text_color(dim)
+                    .hover(move |this| this.text_color(normal))
+                    .on_click(move |_, _, cx| {
+                        close_weak
+                            .update(cx, |this, cx| {
+                                this.outline_open = false;
+                                this.outline_active = None;
+                                cx.notify();
+                            })
+                            .ok();
+                    })
+                    .child("«"),
+            )
+            .child(
+                div()
+                    .id("outline-flip")
+                    .cursor_pointer()
+                    .text_size(px(13.))
+                    .text_color(dim)
+                    .hover(move |this| this.text_color(normal))
+                    .on_click(move |_, _, cx| {
+                        flip_weak
+                            .update(cx, |this, cx| {
+                                this.toggle_outline_side(cx);
+                            })
+                            .ok();
+                    })
+                    .child("⇆"),
+            );
+        panel = panel.child(header);
+
+        if entries.is_empty() {
+            panel = panel.child(
+                div()
+                    .px(px(10.))
+                    .py(px(8.))
+                    .text_size(px(13.))
+                    .text_color(dim)
+                    .child(tr(locale, Text::OutlineEmpty)),
+            );
+        } else {
+            let mut list = v_flex()
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scrollbar()
+                .py(px(4.));
+            for (index, heading) in entries.iter().enumerate() {
+                list = list.child(outline_item(
+                    index,
+                    heading,
+                    self.outline_active == Some(index),
+                    normal,
+                    active,
+                    weak.clone(),
+                ));
+            }
+            panel = panel.child(list);
+        }
+        panel.into_any_element()
+    }
+
+    /// 左 / 右切换大纲面板，写回配置。
+    pub(crate) fn toggle_outline_side(&mut self, cx: &mut Context<Self>) {
+        self.config.outline_side = match self.config.outline_side {
+            OutlineSide::Left => OutlineSide::Right,
+            OutlineSide::Right => OutlineSide::Left,
+        };
+        self.save_config(cx);
+        cx.notify();
+    }
+
+    /// 主区可用宽不足时，大纲改成悬浮面板。
+    pub(crate) fn outline_floating(&self, window: &Window) -> bool {
+        let rail = if self.sidebar_visible(window) {
+            self.rail_width()
+        } else {
+            0.
+        };
+        f32::from(window.viewport_size().width) - rail < FLOATING_BREAKPOINT
     }
 
     /// 点击大纲项：按当前右栏内容定位并滚动（译文视图需要把原文范围映射到渲染范围）。
@@ -215,39 +295,38 @@ fn heading_plain(markdown: &str) -> Option<String> {
         .or_else(|| Some(source.to_owned()))
 }
 
-/// 浮层里的一行标题：按层级缩进，整行可点，点击后关面板并滚动。
+/// 面板里的一行：最多一级缩进（H1/H2 不缩进，H3+ 缩进 12），淡色，当前项加深。
 fn outline_item(
     index: usize,
     heading: &OutlineEntry,
+    selected: bool,
     normal: Hsla,
-    dim: Hsla,
-    hover: Hsla,
+    active: Hsla,
     weak: WeakEntity<App>,
 ) -> AnyElement {
     let range = heading.range.clone();
-    let color = if heading.depth <= 1 { normal } else { dim };
     let text = if heading.text.is_empty() {
         "—".to_owned()
     } else {
         heading.text.clone()
     };
-    let indent = 8. + f32::from(heading.depth.saturating_sub(1)) * 12.;
+    let indent = if heading.depth >= 3 { 12. } else { 0. };
     div()
         .id(SharedString::from(format!("outline-item-{index}")))
-        .h(px(30.))
-        .pl(px(indent))
+        .h(px(28.))
+        .pl(px(10. + indent))
         .pr(px(8.))
-        .rounded(px(7.))
         .flex()
         .items_center()
         .text_size(px(13.))
-        .text_color(color)
+        .text_color(if selected { active } else { normal })
         .cursor_pointer()
-        .hover(move |this| this.bg(hover))
+        .hover(move |this| this.text_color(active))
         .on_click(move |_, _, cx| {
             weak.update(cx, |this, cx| {
-                this.outline_open = false;
+                this.outline_active = Some(index);
                 this.reveal_heading(range.clone(), cx);
+                cx.notify();
             })
             .ok();
         })

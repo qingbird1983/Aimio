@@ -220,6 +220,7 @@ impl Config {
             default_translation: v1.default_translation,
             body_width: v1.body_width,
             sidebar_width: clamp_sidebar_width(v1.sidebar_width),
+            outline_side: crate::OutlineSide::default(),
         };
 
         let old = v1.provider;

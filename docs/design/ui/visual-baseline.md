@@ -1,7 +1,7 @@
 # 文档渲染视觉基准（飞书）
 
 - 状态：定稿（2026-12-06）
-- 关联：Q-040~Q-043 · [phase-7](../plans/phase-7-markdown-rendering.md) · quiet-md `assets/themes/feishu.css`
+- 关联：Q-040~Q-044 · [phase-7](../plans/phase-7-markdown-rendering.md) · [phase-8](../plans/phase-8-outline-panel.md) · quiet-md `assets/themes/feishu.css`
 - 何时读：改阅读区字体、字号、字重、表格、图片、Mermaid、frontmatter 之前；视觉类验收前
 - 基准实物：`briefs/LoomMD验收/112.png`（元数据表）、quiet-md 实机打开同一份 `排版语法演示.md`
 
@@ -37,7 +37,18 @@
 - 系列色（饼图 / git / xyChart）走 `themeVariables`，不是默认灰；
 - 图整体在正文列内居中。
 
-## 4. 验收方式
+## 4. 界面：大纲面板
+
+| 元素 | 基准 |
+|---|---|
+| 占栏 | 宽 240；`sidebar` 底色 + 单边 1px 边框；整页高 |
+| 悬浮（可用宽 < 1150） | 同宽；`popover` 底色 **92% 不透明**、圆角 10、阴影；四边内缩 8 |
+| 条目 | 13px；默认 `ink2`（比正文淡一级），**点击项 `ink`**；无选中背景，hover 只加深文字 |
+| 缩进 | **最多一级**：H1/H2 不缩进，H3 及更深统一 12px |
+| 行高 | 28 |
+| header | 左 `«` 关闭、右 `⇆` 左右切换（`⇆` 写配置并持久化） |
+
+## 5. 验收方式
 
 1. 用 `loommd.exe "briefs/LoomMD验收/排版语法演示.md"` 打开，按上表逐项对照。
 2. 亮 / 暗两套都要看一遍。
