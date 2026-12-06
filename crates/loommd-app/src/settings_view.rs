@@ -16,10 +16,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::base::InteractiveElementExt as _;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{
-    ActiveTheme as _, Theme as KitTheme, h_flex,
-    input::{InputEvent, InputState},
-    slider::SliderState,
-    v_flex,
+    ActiveTheme as _, Theme as KitTheme, h_flex, slider::SliderState, v_flex,
 };
 use gpui_kit::gpui::{
     AnyElement, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
@@ -27,7 +24,7 @@ use gpui_kit::gpui::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use loommd_config::{
-    BodyWidth, Config, DefaultLayout, DefaultTranslation, Language, ProviderKind, Startup, Theme,
+    BodyWidth, Config, DefaultLayout, DefaultTranslation, Language, Startup, Theme,
 };
 use loommd_i18n::{Locale, Text, tr};
 
@@ -51,24 +48,10 @@ pub(crate) enum ChoiceKey {
     DefaultLayout,
     DefaultTranslation,
     BodyWidth,
-    Provider,
-    FetchedModel,
-}
-
-/// 模型商在设置页下拉里的英文值（只用于比较，不显示）。
-pub(crate) fn provider_kind_value(kind: ProviderKind) -> &'static str {
-    match kind {
-        ProviderKind::DeepSeek => "deep_seek",
-        ProviderKind::OpenCodeGo => "open_code_go",
-        ProviderKind::ZhipuGlm => "zhipu_glm",
-        ProviderKind::Custom => "custom",
-    }
-}
-
-pub(crate) fn provider_kind_of(value: &str) -> Option<ProviderKind> {
-    ProviderKind::ALL
-        .into_iter()
-        .find(|kind| provider_kind_value(*kind) == value)
+    /// 默认翻译模型的模型商（值 = 实例 ID）。
+    DefaultProvider,
+    /// 默认翻译模型的模型（值 = 模型 ID）。
+    DefaultModel,
 }
 
 /// 设置页当前分区。
@@ -76,25 +59,11 @@ pub(crate) fn provider_kind_of(value: &str) -> Option<ProviderKind> {
 pub(crate) enum SettingsPageId {
     General,
     Appearance,
+    Models,
     Translation,
     Library,
     Shortcuts,
     About,
-}
-
-/// 需要实时写回的文本输入框。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum InputKey {
-    BaseUrl,
-    Model,
-}
-
-/// provider 的文本字段。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ProviderField {
-    BaseUrl,
-    Model,
-    ApiKey,
 }
 
 pub(crate) use crate::settings_values::*;
@@ -111,16 +80,11 @@ pub(crate) struct SettingsMirror {
     pub(crate) show_fps: Rc<Cell<bool>>,
     pub(crate) rail_glass: Rc<Cell<bool>>,
     pub(crate) rail_opacity: Rc<Cell<u8>>,
-    pub(crate) disable_reasoning: Rc<Cell<bool>>,
-    pub(crate) base_url: Rc<RefCell<String>>,
-    pub(crate) model: Rc<RefCell<String>>,
-    pub(crate) api_key: Rc<RefCell<String>>,
     pub(crate) workspaces: Rc<RefCell<Vec<String>>>,
 }
 
 impl SettingsMirror {
     pub(crate) fn new(config: &Config, show_fps: bool) -> Self {
-        let provider = &config.provider;
         Self {
             theme: Rc::new(Cell::new(config.theme)),
             language: Rc::new(Cell::new(config.language)),
@@ -131,61 +95,12 @@ impl SettingsMirror {
             show_fps: Rc::new(Cell::new(show_fps)),
             rail_glass: Rc::new(Cell::new(config.rail_glass)),
             rail_opacity: Rc::new(Cell::new(config.rail_opacity)),
-            disable_reasoning: Rc::new(Cell::new(provider.disable_reasoning.unwrap_or(false))),
-            base_url: Rc::new(RefCell::new(text_of(&provider.base_url))),
-            model: Rc::new(RefCell::new(text_of(&provider.model))),
-            api_key: Rc::new(RefCell::new(text_of(&provider.api_key))),
             workspaces: Rc::new(RefCell::new(config.workspaces.clone())),
         }
     }
 }
 
 impl App {
-    /// 新建需要实时写回的输入框：API key 遮罩版单独走 `new_api_key_input`。
-    pub(crate) fn new_setting_input(
-        key: InputKey,
-        value: Option<String>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Entity<InputState> {
-        let input = cx.new(|cx| InputState::new(window, cx).default_value(text_of(&value)));
-        cx.subscribe(&input, move |this, input, event: &InputEvent, cx| {
-            if !matches!(event, InputEvent::Change) {
-                return;
-            }
-            let value = input.read(cx).value().to_string();
-            match key {
-                InputKey::BaseUrl => this.set_provider_text(ProviderField::BaseUrl, value, cx),
-                InputKey::Model => this.set_provider_text(ProviderField::Model, value, cx),
-            }
-            cx.notify();
-        })
-        .detach();
-        input
-    }
-
-    /// 新建 API key 输入框：遮罩显示，右侧带「显示 / 隐藏」按钮。
-    pub(crate) fn new_api_key_input(
-        key: Option<String>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Entity<InputState> {
-        let input = cx.new(|cx| {
-            InputState::new(window, cx)
-                .masked(true)
-                .default_value(text_of(&key))
-        });
-        cx.subscribe(&input, |this: &mut Self, input, event: &InputEvent, cx| {
-            if !matches!(event, InputEvent::Change) {
-                return;
-            }
-            let value = input.read(cx).value().to_string();
-            this.set_provider_text(ProviderField::ApiKey, value, cx);
-        })
-        .detach();
-        input
-    }
-
     /// 不透明度滑块：40~100 整步，初值取配置。
     pub(crate) fn new_opacity_slider(value: u8, cx: &mut Context<Self>) -> Entity<SliderState> {
         cx.new(|_| {
@@ -298,6 +213,7 @@ impl App {
         let content = match self.settings_page {
             SettingsPageId::General => self.general_page(locale, &weak, cx),
             SettingsPageId::Appearance => self.appearance_page(locale, &weak, cx),
+            SettingsPageId::Models => self.models_page(locale, &weak, cx),
             SettingsPageId::Translation => self.translation_page(locale, cx),
             SettingsPageId::Library => self.library_page(locale, &weak, cx),
             SettingsPageId::Shortcuts => self.shortcuts_page(locale, window, cx),
@@ -381,6 +297,7 @@ impl App {
                 Text::SettingsAppearance,
                 IconName::Palette,
             ),
+            (SettingsPageId::Models, Text::SettingsModels, IconName::Bot),
             (
                 SettingsPageId::Translation,
                 Text::SettingsTranslation,

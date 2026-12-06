@@ -108,8 +108,8 @@ impl App {
 
         let (cache, cache_file) = loommd_translate::load_cache(&cache_dir_for(&path), &path);
         self.cache = cache;
-        // 换缓存后按当前模型重建作用域：旧文档缓存文件里的键带自己的 scope，互不串扰。
-        self.cache.set_scope(self.cache_scope());
+        // 换缓存后按当前默认模型重建作用域：旧文档缓存文件里的键带自己的 scope，互不串扰。
+        self.apply_cache_scope();
         self.cache_file = Some(cache_file);
 
         self.document = document;
@@ -153,19 +153,39 @@ impl App {
         cx.notify();
     }
 
-    /// 缓存作用域：模型名 + 提示词版本。换模型或改提示词后旧译文不再命中，
-    /// 也不会互相冒充；mock provider 用独立作用域，演示产物不污染真实模型的缓存。
+    /// 缓存作用域：`{provider_id}/{model_id}/prompt-v{N}`。
+    ///
+    /// 带上实例 ID，同预设的两个账号即使模型同名也互不命中；mock provider 用独立作用域，
+    /// 演示产物不污染真实模型的缓存。
     pub(crate) fn cache_scope(&self) -> String {
-        let model = if self.mock {
-            "mock"
-        } else {
-            self.config
-                .provider
-                .model
-                .as_deref()
-                .unwrap_or("unconfigured")
-        };
-        format!("{model}/prompt-v{PROMPT_VERSION}")
+        if self.mock {
+            return format!("mock/prompt-v{PROMPT_VERSION}");
+        }
+        match self.config.default_selection() {
+            Some((provider, model)) => {
+                format!("{}/{}/prompt-v{PROMPT_VERSION}", provider.id, model.id)
+            }
+            None => format!("unconfigured/prompt-v{PROMPT_VERSION}"),
+        }
+    }
+
+    /// v1 迁移来的默认模型额外读旧作用域 `{model}/prompt-v{N}`（只读回退）。
+    /// 只有当前默认引用正好是这个迁移模型时才生效，别的实例不继承。
+    pub(crate) fn legacy_cache_scope(&self) -> Option<String> {
+        if self.mock {
+            return None;
+        }
+        let legacy = self.config.legacy_scope_model.as_ref()?;
+        if self.config.default_model.as_ref() != Some(legacy) {
+            return None;
+        }
+        Some(format!("{}/prompt-v{PROMPT_VERSION}", legacy.model_id))
+    }
+
+    /// 按当前默认模型重设缓存作用域（启动、切文档、切换默认模型后调用）。
+    pub(crate) fn apply_cache_scope(&mut self) {
+        self.cache.set_scope(self.cache_scope());
+        self.cache.set_fallback_scope(self.legacy_cache_scope());
     }
 
     pub(crate) fn document_name(&self) -> String {

@@ -7,8 +7,16 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+mod model;
+
+use model::ConfigV1;
+pub use model::{ModelParams, ModelProfile, ModelRef, Protocol, ProviderProfile};
+
 /// 配置文件格式版本；读到其他版本即拒绝，避免按新格式误解旧文件。
-pub const FORMAT_VERSION: u32 = 1;
+///
+/// v2（Q-038）：单 provider 扁平结构 → `providers` 列表 + `default_model` 引用；
+/// 读到 v1 时在 [`Config::load`] 里迁移，保存一律写 v2。
+pub const FORMAT_VERSION: u32 = 2;
 
 /// 配置目录名（Windows 用 `LoomMD`，其余平台用小写 `loommd`）。
 const APP_DIR: &str = "LoomMD";
@@ -86,26 +94,6 @@ impl ProviderKind {
             },
         }
     }
-}
-
-/// 翻译 provider 的连接配置；三项齐备才能翻译。
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ProviderConfig {
-    /// 选中的内置模型商（只影响设置页预设与下拉显示，不改写已有地址）。
-    pub kind: ProviderKind,
-    /// 接口基址，形如 `https://api.openai.com/v1`（DeepSeek 为 `https://api.deepseek.com`，不带 `/v1`）。
-    pub base_url: Option<String>,
-    /// 模型名。
-    pub model: Option<String>,
-    /// API key（存配置目录，不入库）。
-    pub api_key: Option<String>,
-    /// 是否请求关闭模型的思考 / 推理模式。
-    ///
-    /// DeepSeek 的 `deepseek-flash` 等模型默认开启思考（内容走 `reasoning_content`），
-    /// 翻译不需要推理，关掉可省 token 与等待时间。其他 OpenAI 兼容服务不认识该参数，
-    /// 所以缺省不发——只在明确需要时设 `true`。
-    pub disable_reasoning: Option<bool>,
 }
 
 /// 最近打开的文档条数上限。
@@ -197,7 +185,13 @@ pub struct Config {
     pub version: u32,
     pub theme: Theme,
     pub language: Language,
-    pub provider: ProviderConfig,
+    /// 已保存的模型商实例（Q-038）。
+    pub providers: Vec<ProviderProfile>,
+    /// 默认翻译模型；引用 `providers` 里的实例与模型。
+    pub default_model: Option<ModelRef>,
+    /// v1 迁移出来的那个默认模型：只有它额外读旧缓存作用域（`{model}/prompt-v{N}`）。
+    /// 用户后来切换默认模型也不清除，切回来仍命中旧缓存。
+    pub legacy_scope_model: Option<ModelRef>,
     /// 已添加的工作区文件夹（Q-012）。
     pub workspaces: Vec<String>,
     /// 最近打开的文档，最新在前（Q-012；「启动时打开」与「最近访问」共用）。
@@ -229,7 +223,9 @@ impl Default for Config {
             version: FORMAT_VERSION,
             theme: Theme::default(),
             language: Language::default(),
-            provider: ProviderConfig::default(),
+            providers: Vec::new(),
+            default_model: None,
+            legacy_scope_model: None,
             workspaces: Vec::new(),
             recent: Vec::new(),
             startup: Startup::default(),
@@ -304,6 +300,8 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 impl Config {
     /// 读取配置；文件不存在（首次运行）视为默认配置。
+    ///
+    /// v1（Q-038 之前的单 provider 结构）在这里迁移成 v2；其他版本拒绝。
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
         let text = match std::fs::read_to_string(path) {
             Ok(text) => text,
@@ -312,13 +310,28 @@ impl Config {
             }
             Err(error) => return Err(ConfigError::Io(error)),
         };
-        let mut config: Self = serde_json::from_str(&text)?;
-        if config.version != FORMAT_VERSION {
-            return Err(ConfigError::Version {
-                found: config.version,
-                expected: FORMAT_VERSION,
-            });
-        }
+        let value: serde_json::Value = serde_json::from_str(&text)?;
+        // 缺 version 的老文件按 v1 处理（v1 之前写出的文件都带 version，这里只是兜底）。
+        let version = value
+            .get("version")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(1) as u32;
+        let mut config = match version {
+            1 => {
+                let migrated = Config::from_v1(serde_json::from_value::<ConfigV1>(value)?);
+                // 迁移后立即落盘为 v2：下次启动不必再走一遍。写失败不阻塞本次会话
+                // （只读文件系统下内存配置仍可用，下次保存时再试）。
+                let _ = migrated.save(path);
+                migrated
+            }
+            FORMAT_VERSION => serde_json::from_value::<Config>(value)?,
+            found => {
+                return Err(ConfigError::Version {
+                    found,
+                    expected: FORMAT_VERSION,
+                });
+            }
+        };
         config.sidebar_width = clamp_sidebar_width(config.sidebar_width);
         Ok(config)
     }

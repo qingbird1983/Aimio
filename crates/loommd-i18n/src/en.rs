@@ -216,5 +216,55 @@ pub(crate) fn text(text: Text) -> &'static str {
         }
         Text::SettingsHelp => "Details",
         Text::SettingsSearchPlaceholder => "Search options",
+        Text::SettingsModels => "Models",
+        Text::SettingsDefaultModel => "Default translation model",
+        Text::SettingsDefaultModelDesc => {
+            "Pick a provider instance and model; changes affect later translations only."
+        }
+        Text::SettingsDefaultModelEmpty => "No model configured",
+        Text::SettingsNoProviders => "No providers yet",
+        Text::SettingsNoProvidersDesc => {
+            "Create a provider, add a key and fetch its models to start translating."
+        }
+        Text::SettingsNewProvider => "New provider",
+        Text::SettingsEdit => "Edit",
+        Text::SettingsDelete => "Delete",
+        Text::SettingsProviderModelsCount => "{count} models",
+        Text::SettingsProviderNoModels => "No models",
+        Text::SettingsProviderDefaultBadge => "Default",
+        Text::SettingsProviderEditorNew => "New provider",
+        Text::SettingsProviderEditorEdit => "Edit provider",
+        Text::SettingsProviderName => "Name",
+        Text::SettingsProviderNameDesc => {
+            "Tells this instance apart from others of the same provider; names must be unique."
+        }
+        Text::SettingsProviderNameTaken => "The name cannot be empty or already in use",
+        Text::SettingsProtocol => "Protocol",
+        Text::SettingsProtocolOpenAi => "OpenAI compatible",
+        Text::SettingsProtocolOnly => "Only OpenAI-compatible APIs are supported for now",
+        Text::SettingsProviderModels => "Models",
+        Text::SettingsProviderModelsDesc => {
+            "Fetch available models and tick them, or add a model ID."
+        }
+        Text::SettingsFetchLoading => "Fetching available models…",
+        Text::SettingsFetchRetry => "Retry",
+        Text::SettingsSelectAll => "Select all",
+        Text::SettingsSelectNone => "Clear",
+        Text::SettingsSelectedCount => "{selected} of {total} selected",
+        Text::SettingsSearchModels => "Search model ID…",
+        Text::SettingsAddModel => "Add",
+        Text::SettingsAddModelPlaceholder => "Model ID",
+        Text::SettingsRemoveModel => "Remove",
+        Text::SettingsProviderUrlInvalid => "The endpoint must start with http:// or https://",
+        Text::SettingsProviderKeyMissing => "Enter an API key first",
+        Text::SettingsTranslationModelsHint => {
+            "Providers and the default model are configured on the Models page."
+        }
+        Text::SettingsDeleteTitle => "Delete provider?",
+        Text::SettingsDeleteDesc => {
+            "This deletes “{name}”, its models and its key. Translation cache is not affected."
+        }
+        Text::SettingsDeleteConfirm => "Delete",
+        Text::SettingsConfirm => "OK",
     }
 }

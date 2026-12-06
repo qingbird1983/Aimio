@@ -69,6 +69,9 @@ impl From<serde_json::Error> for CacheError {
 pub struct TranslationCache {
     entries: BTreeMap<String, String>,
     scope: String,
+    /// 只读回退作用域：v1 迁移来的模型额外读旧键（`{model}/prompt-v{N}`）。
+    /// 只参与 `get`，新译文永远写当前 `scope`。
+    fallback_scope: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -89,18 +92,35 @@ impl TranslationCache {
         self.scope = scope.into();
     }
 
-    /// 作用域化的真实键。
-    fn scoped(&self, key: &str) -> String {
-        if self.scope.is_empty() {
+    /// 设置只读回退作用域（Q-038 旧缓存兼容）。命中回退条目时不搬移、不覆盖；
+    /// 新译文仍写主作用域，因此切走后旧条目不会被改写。
+    pub fn set_fallback_scope(&mut self, scope: Option<String>) {
+        self.fallback_scope = scope;
+    }
+
+    /// 指定作用域下的真实键。
+    fn scoped_in(scope: &str, key: &str) -> String {
+        if scope.is_empty() {
             key.to_owned()
         } else {
-            format!("{}{}{}", self.scope, SCOPE_SEPARATOR, key)
+            format!("{scope}{SCOPE_SEPARATOR}{key}")
         }
     }
 
-    /// 取译文；未命中返回 `None`。
+    /// 作用域化的真实键。
+    fn scoped(&self, key: &str) -> String {
+        Self::scoped_in(&self.scope, key)
+    }
+
+    /// 取译文；先查当前作用域，再查只读回退作用域；未命中返回 `None`。
     pub fn get(&self, key: &str) -> Option<&str> {
-        self.entries.get(&self.scoped(key)).map(String::as_str)
+        if let Some(value) = self.entries.get(&self.scoped(key)) {
+            return Some(value);
+        }
+        let fallback = self.fallback_scope.as_deref()?;
+        self.entries
+            .get(&Self::scoped_in(fallback, key))
+            .map(String::as_str)
     }
 
     /// 写入（或覆盖）一条译文。
@@ -170,6 +190,7 @@ impl TranslationCache {
         Ok(Self {
             entries: file.entries,
             scope: String::new(),
+            fallback_scope: None,
         })
     }
 
@@ -320,6 +341,44 @@ mod tests {
         let mut cache = TranslationCache::new();
         cache.insert("k", "v");
         assert_eq!(cache.entries.get("k").map(String::as_str), Some("v"));
+    }
+
+    #[test]
+    fn fallback_scope_reads_old_entries_without_writing_them() {
+        let mut cache = TranslationCache::new();
+        cache.set_scope("deepseek-flash/prompt-v1");
+        cache.insert("k", "旧译文");
+
+        // 升级到带 provider 的新作用域：旧键仍命中。
+        cache.set_scope("deepseek/deepseek-flash/prompt-v1");
+        cache.set_fallback_scope(Some("deepseek-flash/prompt-v1".to_owned()));
+        assert_eq!(cache.get("k"), Some("旧译文"));
+
+        // 新译文写主作用域；主作用域优先，不被旧值盖住。
+        cache.insert("k2", "新译文");
+        assert_eq!(cache.get("k2"), Some("新译文"));
+        assert!(
+            cache
+                .entries
+                .contains_key("deepseek/deepseek-flash/prompt-v1\u{1}k2")
+        );
+
+        cache.insert("k", "新译文");
+        assert_eq!(cache.get("k"), Some("新译文"));
+        assert_eq!(
+            cache.entries.get("deepseek-flash/prompt-v1\u{1}k"),
+            Some(&"旧译文".to_owned())
+        );
+    }
+
+    #[test]
+    fn without_a_fallback_scope_old_entries_stay_hidden() {
+        let mut cache = TranslationCache::new();
+        cache.set_scope("deepseek-flash/prompt-v1");
+        cache.insert("k", "旧译文");
+
+        cache.set_scope("deepseek-2/deepseek-flash/prompt-v1");
+        assert_eq!(cache.get("k"), None);
     }
 
     #[test]

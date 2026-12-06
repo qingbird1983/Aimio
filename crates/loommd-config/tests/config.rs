@@ -4,9 +4,10 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use loommd_config::{
-    BodyWidth, Config, ConfigError, FORMAT_VERSION, Language, ProviderConfig, ProviderKind,
-    RAIL_OPACITY_DEFAULT, RAIL_OPACITY_MAX, RAIL_OPACITY_MIN, RECENT_LIMIT, RecentDocument,
-    SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN, Startup, Theme, default_path,
+    BodyWidth, Config, ConfigError, FORMAT_VERSION, Language, ModelProfile, ModelRef, Protocol,
+    ProviderKind, ProviderProfile, RAIL_OPACITY_DEFAULT, RAIL_OPACITY_MAX, RAIL_OPACITY_MIN,
+    RECENT_LIMIT, RecentDocument, SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN,
+    Startup, Theme, default_path,
 };
 
 fn temp_path(name: &str) -> PathBuf {
@@ -52,13 +53,19 @@ fn config_round_trips_through_disk() {
         version: FORMAT_VERSION,
         theme: Theme::Dark,
         language: Language::EnUs,
-        provider: ProviderConfig {
-            kind: ProviderKind::OpenCodeGo,
-            base_url: Some("https://api.example.com/v1".to_owned()),
-            model: Some("gpt-x".to_owned()),
-            api_key: Some("secret".to_owned()),
-            disable_reasoning: Some(true),
-        },
+        providers: vec![ProviderProfile {
+            id: "deepseek-2".to_owned(),
+            name: "DeepSeek-2".to_owned(),
+            kind: ProviderKind::DeepSeek,
+            base_url: "https://api.deepseek.com".to_owned(),
+            protocol: Protocol::OpenAi,
+            api_key: "secret".to_owned(),
+            models: vec![ModelProfile::new("deepseek-flash")],
+        }],
+        default_model: Some(ModelRef {
+            provider_id: "deepseek-2".to_owned(),
+            model_id: "deepseek-flash".to_owned(),
+        }),
         ..Config::default()
     };
     config.save(&path).unwrap();
@@ -66,6 +73,157 @@ fn config_round_trips_through_disk() {
     assert_eq!(Config::load(&path).unwrap(), config);
 
     std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn v1_single_provider_is_migrated_without_losing_settings() {
+    let path = temp_path("migrate-v1");
+    std::fs::write(
+        &path,
+        r#"{
+            "version": 1,
+            "theme": "dark",
+            "provider": {
+                "kind": "open_code_go",
+                "base_url": "https://opencode.ai/zen/go/v1/",
+                "model": "deepseek-v4-pro",
+                "api_key": "sk-old",
+                "disable_reasoning": true
+            },
+            "sidebar_width": 320
+        }"#,
+    )
+    .unwrap();
+
+    let config = Config::load(&path).unwrap();
+
+    assert_eq!(config.version, FORMAT_VERSION);
+    assert_eq!(config.theme, Theme::Dark);
+    assert_eq!(config.sidebar_width, 320);
+    assert_eq!(config.providers.len(), 1);
+    let provider = &config.providers[0];
+    assert_eq!(provider.id, "opencode-go");
+    assert_eq!(provider.name, "OpenCode Go");
+    assert_eq!(provider.base_url, "https://opencode.ai/zen/go/v1");
+    assert_eq!(provider.api_key, "sk-old");
+    assert_eq!(provider.models.len(), 1);
+    assert_eq!(provider.models[0].id, "deepseek-v4-pro");
+    assert_eq!(provider.models[0].params.disable_reasoning, Some(true));
+    assert_eq!(
+        config.default_model,
+        Some(ModelRef {
+            provider_id: "opencode-go".to_owned(),
+            model_id: "deepseek-v4-pro".to_owned(),
+        })
+    );
+    // 旧缓存作用域只读回退只登记迁移出来的默认模型。
+    assert_eq!(config.legacy_scope_model, config.default_model);
+
+    // 迁移结果再存一次就是 v2，且内容稳定。
+    config.save(&path).unwrap();
+    assert_eq!(Config::load(&path).unwrap(), config);
+
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn empty_v1_provider_does_not_create_a_phantom_instance() {
+    let path = temp_path("migrate-empty");
+    std::fs::write(&path, r#"{"version":1}"#).unwrap();
+
+    let config = Config::load(&path).unwrap();
+
+    assert!(config.providers.is_empty());
+    assert_eq!(config.default_model, None);
+    assert_eq!(config.legacy_scope_model, None);
+
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn same_preset_can_be_added_twice_with_distinct_ids_and_names() {
+    let mut config = Config::default();
+    let first = ProviderProfile {
+        id: "deepseek".to_owned(),
+        name: "DeepSeek-1".to_owned(),
+        kind: ProviderKind::DeepSeek,
+        base_url: "https://api.deepseek.com".to_owned(),
+        api_key: "key-a".to_owned(),
+        models: vec![ModelProfile::new("deepseek-flash")],
+        ..ProviderProfile::default()
+    };
+    config.upsert_provider(first);
+
+    assert_eq!(
+        config.next_provider_id(ProviderKind::DeepSeek),
+        "deepseek-2"
+    );
+    assert_eq!(config.unique_provider_name("DeepSeek-1"), "DeepSeek-1 2");
+
+    let second = ProviderProfile {
+        id: config.next_provider_id(ProviderKind::DeepSeek),
+        name: "DeepSeek-2".to_owned(),
+        kind: ProviderKind::DeepSeek,
+        base_url: "https://api.deepseek.com".to_owned(),
+        api_key: "key-b".to_owned(),
+        models: vec![ModelProfile::new("deepseek-flash")],
+        ..ProviderProfile::default()
+    };
+    config.upsert_provider(second);
+
+    assert_eq!(config.providers.len(), 2);
+    assert_eq!(config.providers[0].api_key, "key-a");
+    assert_eq!(config.providers[1].api_key, "key-b");
+    // 第一个含模型的实例自动成为默认；第二个不抢。
+    assert_eq!(
+        config.default_model.as_ref().unwrap().provider_id,
+        "deepseek"
+    );
+}
+
+#[test]
+fn provider_names_are_unique_ignoring_case_and_spaces() {
+    let mut config = Config::default();
+    config.upsert_provider(ProviderProfile {
+        id: "deepseek".to_owned(),
+        name: "  DeepSeek  ".to_owned(),
+        kind: ProviderKind::DeepSeek,
+        ..ProviderProfile::default()
+    });
+
+    assert!(config.name_taken("deepseek", None));
+    assert!(config.name_taken("  DEEPSEEK ", None));
+    assert!(!config.name_taken("deepseek", Some("deepseek")));
+    assert!(!config.name_taken("DeepSeek-2", None));
+    assert!(!config.name_taken("", None));
+}
+
+#[test]
+fn removing_the_default_provider_falls_back_to_another_model() {
+    let mut config = Config::default();
+    for (id, name) in [("deepseek", "DeepSeek-1"), ("deepseek-2", "DeepSeek-2")] {
+        config.upsert_provider(ProviderProfile {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            kind: ProviderKind::DeepSeek,
+            models: vec![ModelProfile::new("deepseek-flash")],
+            ..ProviderProfile::default()
+        });
+    }
+    assert_eq!(
+        config.default_model.as_ref().unwrap().provider_id,
+        "deepseek"
+    );
+
+    assert!(config.remove_provider("deepseek"));
+    assert_eq!(
+        config.default_model.as_ref().unwrap().provider_id,
+        "deepseek-2"
+    );
+
+    assert!(config.remove_provider("deepseek-2"));
+    assert_eq!(config.default_model, None);
+    assert!(!config.remove_provider("missing"));
 }
 
 #[test]
@@ -92,7 +250,8 @@ fn missing_fields_fall_back_to_defaults() {
 
     assert_eq!(config.theme, Theme::Dark);
     assert_eq!(config.language, Language::ZhCn);
-    assert_eq!(config.provider, ProviderConfig::default());
+    assert!(config.providers.is_empty());
+    assert_eq!(config.default_model, None);
     // Q-012 新增字段：旧配置文件缺这三项时按默认值补齐（FORMAT_VERSION 不升）。
     assert_eq!(config.workspaces, Vec::<String>::new());
     assert_eq!(config.recent, Vec::<RecentDocument>::new());

@@ -16,7 +16,7 @@ use gpui_kit::gpui::{
     AssetSource, Bounds, KeyBinding, Result as AssetResult, SharedString, TitlebarOptions,
     WindowBackgroundAppearance, WindowBounds, WindowOptions, px, size,
 };
-use loommd_config::{Config, Language as UiLanguage, ProviderConfig, Theme};
+use loommd_config::{Config, Language as UiLanguage, Theme};
 use loommd_i18n::Locale;
 use loommd_translate::{EchoProvider, OpenAiCompatible, TranslationProvider};
 
@@ -86,7 +86,7 @@ fn parse_args() -> Args {
 pub fn run() {
     let args = parse_args();
     let (config, config_file, config_error) = load_config();
-    let engine = build_engine(args.mock_translator, &config.provider);
+    let engine = build_engine(args.mock_translator, &config);
     // 完整图标目录（1830 个）：默认子集缺 languages / trash / save / download / ellipsis 等，
     // 而顶栏与设置页都要用它们（Q-016）。`AppAssets` 再叠应用自己的图标。
     gpui_kit::application()
@@ -204,8 +204,8 @@ pub(crate) struct Engine {
     pub(crate) mock: bool,
 }
 
-/// 构建 provider：`--mock-translator` 用假实现，否则环境变量优先、配置文件回落。
-fn build_engine(mock: bool, provider: &ProviderConfig) -> Engine {
+/// 构建 provider：`--mock-translator` 用假实现，否则环境变量优先、默认模型回落。
+fn build_engine(mock: bool, config: &Config) -> Engine {
     if mock {
         return Engine {
             provider: Some(Arc::new(EchoProvider::with_delay(Duration::from_millis(
@@ -214,15 +214,20 @@ fn build_engine(mock: bool, provider: &ProviderConfig) -> Engine {
             mock: true,
         };
     }
+    let built = match config.default_selection() {
+        Some((provider, model)) => OpenAiCompatible::from_sources(
+            Some(&provider.base_url),
+            Some(&provider.api_key),
+            Some(&model.id),
+            model.params.disable_reasoning.unwrap_or(false),
+        ),
+        // 没有默认模型时仍允许纯环境变量启动（旧行为 / 无配置文件场景）。
+        None => OpenAiCompatible::from_sources(None, None, None, false),
+    };
     Engine {
-        provider: OpenAiCompatible::from_sources(
-            provider.base_url.as_deref(),
-            provider.api_key.as_deref(),
-            provider.model.as_deref(),
-            provider.disable_reasoning.unwrap_or(false),
-        )
-        .ok()
-        .map(|provider| Arc::new(provider) as Arc<dyn TranslationProvider>),
+        provider: built
+            .ok()
+            .map(|provider| Arc::new(provider) as Arc<dyn TranslationProvider>),
         mock: false,
     }
 }

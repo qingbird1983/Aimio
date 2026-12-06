@@ -21,10 +21,6 @@ pub(crate) const BODY_STANDARD: &str = "standard";
 pub(crate) const BODY_WIDE: &str = "wide";
 pub(crate) const BODY_FULL: &str = "full";
 
-pub(crate) fn text_of(value: &Option<String>) -> String {
-    value.clone().unwrap_or_default()
-}
-
 pub(crate) fn language_value(language: Language) -> SharedString {
     match language {
         Language::ZhCn => LANGUAGE_ZH,

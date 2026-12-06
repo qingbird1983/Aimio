@@ -22,6 +22,7 @@ mod panes;
 mod rail;
 mod save;
 mod segmented;
+mod settings_models;
 mod settings_pages;
 mod settings_provider;
 mod settings_translation;

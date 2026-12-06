@@ -16,12 +16,8 @@ use std::time::{Duration, SystemTime};
 
 use gpui_fps::fps_monitor;
 use gpui_kit::component::{
-    ActiveTheme as _, h_flex,
-    highlighter::Language,
-    input::{EditorState, InputState},
-    slider::SliderState,
-    text::TextViewState,
-    v_flex,
+    ActiveTheme as _, h_flex, highlighter::Language, input::EditorState, slider::SliderState,
+    text::TextViewState, v_flex,
 };
 use gpui_kit::gpui::{
     Anchor, Context, DragMoveEvent, Entity, Focusable as _, InteractiveElement, IntoElement,
@@ -37,7 +33,7 @@ use crate::boot::{ConfigFailure, Engine, ui_locale};
 use crate::document::{Document, load};
 use crate::file_dialog::{ExportTo, OpenFile, SaveAs};
 use crate::save::{Save, confirm_close};
-use crate::settings_view::{InputKey, OpenSettings, SettingsMirror, SettingsPageId};
+use crate::settings_view::{OpenSettings, SettingsMirror, SettingsPageId};
 use crate::sidebar::{AddFolder, ToggleSidebar};
 use crate::translate_view::TranslationView;
 use crate::workspace::{self, Entry};
@@ -192,19 +188,12 @@ pub(crate) struct App {
     pub(crate) pending_gallery_document: Option<PathBuf>,
     /// 设置页字段的镜像值（渲染期间读它，不读 `App`）。
     pub(crate) mirror: SettingsMirror,
-    /// API key 输入框（遮罩显示）。
-    pub(crate) api_key_input: Entity<InputState>,
     /// 设置页：当前分区与自绘控件的状态（Q-017）。
     pub(crate) settings_page: SettingsPageId,
     /// 当前展开的下拉 id（同时只允许一个）。
     pub(crate) settings_dropdown: Option<String>,
     /// 已应用到窗口的毛玻璃状态；配置变化时才调 DWM，避免每帧调用。
     pub(crate) applied_glass: Option<bool>,
-    /// 翻译分区的接口地址 / 模型输入框。
-    pub(crate) settings_base_url: Entity<InputState>,
-    pub(crate) settings_model: Entity<InputState>,
-    /// 最近一次「拉取模型」的结果；非空时设置页显示可选模型下拉。
-    pub(crate) fetched_models: Vec<String>,
     /// 外观分区的侧栏不透明度滑块。
     pub(crate) opacity_slider: Entity<SliderState>,
     /// segmented 滑块上一位置：切换时从这里滑到当前选中项。
@@ -337,15 +326,6 @@ impl App {
         });
 
         let mirror = SettingsMirror::new(&config, false);
-        let api_key_input = Self::new_api_key_input(config.provider.api_key.clone(), window, cx);
-        let settings_base_url = Self::new_setting_input(
-            InputKey::BaseUrl,
-            config.provider.base_url.clone(),
-            window,
-            cx,
-        );
-        let settings_model =
-            Self::new_setting_input(InputKey::Model, config.provider.model.clone(), window, cx);
         let opacity_slider = Self::new_opacity_slider(config.rail_opacity, cx);
         let seg_theme_from = crate::settings_view::theme_index(config.theme);
         let seg_layout_from = crate::settings_view::layout_index(config.default_layout);
@@ -413,13 +393,9 @@ impl App {
             gallery: crate::gallery::GalleryState::default(),
             pending_gallery_document: None,
             mirror,
-            api_key_input,
             settings_page: SettingsPageId::General,
             settings_dropdown: None,
             applied_glass,
-            settings_base_url,
-            settings_model,
-            fetched_models: Vec::new(),
             opacity_slider,
             seg_theme_from,
             seg_layout_from,
@@ -428,8 +404,8 @@ impl App {
             mock,
         };
         app.watch_opacity(cx);
-        // 缓存作用域在结构体成型后设置（依赖 `mock` 与配置里的模型名）。
-        app.cache.set_scope(app.cache_scope());
+        // 缓存作用域在结构体成型后设置（依赖 `mock` 与默认模型）。
+        app.apply_cache_scope();
         // 整篇解析与目录扫描都放后台（Q-010 口径）：启动不阻塞 UI 线程。
         app.reparse_units(cx);
         app.rescan_workspaces(cx);

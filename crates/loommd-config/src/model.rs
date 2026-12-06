@@ -1,0 +1,348 @@
+//! 模型商 / 模型数据模型与 v1 → v2 迁移（Q-038）。
+//!
+//! 从 `lib.rs` 拆出以守 600 行硬上限；对外类型经 `lib.rs` re-export，路径不变。
+
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    BodyWidth, Config, DefaultLayout, DefaultTranslation, FORMAT_VERSION, Language, ProviderKind,
+    RAIL_OPACITY_DEFAULT, RAIL_OPACITY_MAX, RAIL_OPACITY_MIN, RecentDocument,
+    SIDEBAR_WIDTH_DEFAULT, Startup, Theme, clamp_sidebar_width,
+};
+
+/// 模型商接口协议。当前只支持 OpenAI 兼容；字段先落盘，后续加协议不必再改结构。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Protocol {
+    #[default]
+    #[serde(rename = "openai", alias = "open_ai")]
+    OpenAi,
+}
+
+impl ProviderKind {
+    /// 内部 ID 前缀：内置商固定，自定义商也用它生成实例 ID。
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::DeepSeek => "deepseek",
+            Self::OpenCodeGo => "opencode-go",
+            Self::ZhipuGlm => "zhipu-glm",
+            Self::Custom => "custom",
+        }
+    }
+
+    /// 新建实例时的建议显示名（品牌名不随界面语言变化）。
+    pub fn preset_name(self) -> &'static str {
+        match self {
+            Self::DeepSeek => "DeepSeek",
+            Self::OpenCodeGo => "OpenCode Go",
+            Self::ZhipuGlm => "Zhipu GLM",
+            Self::Custom => "Custom",
+        }
+    }
+}
+
+/// 单个模型的可调参数。本期 UI 不暴露，只承接 v1 配置迁移来的「关闭推理」。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ModelParams {
+    /// 是否请求关闭模型的思考 / 推理模式（`thinking: {type: disabled}`）。
+    pub disable_reasoning: Option<bool>,
+}
+
+/// 模型商下的一个模型。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ModelProfile {
+    /// 请求里使用的模型 ID（如 `deepseek-flash`），同一模型商内唯一。
+    pub id: String,
+    /// 显示名；默认等于 `id`，本期不单独编辑。
+    pub name: String,
+    pub params: ModelParams,
+}
+
+impl ModelProfile {
+    pub fn new(id: impl Into<String>) -> Self {
+        let id = id.into();
+        Self {
+            name: id.clone(),
+            id,
+            params: ModelParams::default(),
+        }
+    }
+}
+
+/// 一个模型商实例。
+///
+/// **预设不是单例**：同一内置商可以建多个实例（如两个 DeepSeek 账号各用各的 key），
+/// `kind` 相同但 `id` / `name` / key / 模型清单互相独立。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProviderProfile {
+    /// 内部稳定标识：内置商取预设 slug（`deepseek`），第二个实例自动加 `-2`；不可编辑。
+    pub id: String,
+    /// 用户看到的名称；全表唯一、可改。默认模型下拉用它识别实例。
+    pub name: String,
+    /// 预设来源，只用于展示与新建时回填。
+    pub kind: ProviderKind,
+    /// 接口基址，不带结尾斜杠。
+    pub base_url: String,
+    pub protocol: Protocol,
+    /// API key（存配置目录，不入库）。
+    pub api_key: String,
+    /// 该实例下已选的模型。
+    pub models: Vec<ModelProfile>,
+}
+
+impl ProviderProfile {
+    pub fn model(&self, id: &str) -> Option<&ModelProfile> {
+        self.models.iter().find(|model| model.id == id)
+    }
+
+    pub fn has_model(&self, id: &str) -> bool {
+        self.model(id).is_some()
+    }
+}
+
+/// 默认翻译模型的引用；改名不影响引用，删模型才失效。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModelRef {
+    pub provider_id: String,
+    pub model_id: String,
+}
+
+/// v1 配置里的单 provider 结构，只用于读旧文件迁移（Q-038）。
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+struct ProviderConfigV1 {
+    kind: ProviderKind,
+    base_url: Option<String>,
+    model: Option<String>,
+    api_key: Option<String>,
+    disable_reasoning: Option<bool>,
+}
+
+/// v1 配置文件结构；字段与 v2 相同，区别只在 `provider`。
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub(crate) struct ConfigV1 {
+    #[allow(dead_code)]
+    version: u32,
+    theme: Theme,
+    language: Language,
+    provider: ProviderConfigV1,
+    workspaces: Vec<String>,
+    recent: Vec<RecentDocument>,
+    startup: Startup,
+    rail_glass: bool,
+    rail_opacity: u8,
+    default_layout: DefaultLayout,
+    default_translation: DefaultTranslation,
+    body_width: BodyWidth,
+    sidebar_width: u32,
+}
+
+impl Default for ConfigV1 {
+    fn default() -> Self {
+        Self {
+            version: 1,
+            theme: Theme::default(),
+            language: Language::default(),
+            provider: ProviderConfigV1::default(),
+            workspaces: Vec::new(),
+            recent: Vec::new(),
+            startup: Startup::default(),
+            rail_glass: true,
+            rail_opacity: RAIL_OPACITY_DEFAULT,
+            default_layout: DefaultLayout::default(),
+            default_translation: DefaultTranslation::default(),
+            body_width: BodyWidth::default(),
+            sidebar_width: SIDEBAR_WIDTH_DEFAULT,
+        }
+    }
+}
+
+/// 名称唯一性比较口径：去首尾空格、忽略 ASCII 大小写。
+fn normalize_provider_name(name: &str) -> String {
+    name.trim().to_ascii_lowercase()
+}
+
+impl Config {
+    /// v1 迁移：一个扁平 provider → 一个实例 + 一个模型 + 默认引用。
+    ///
+    /// 旧字段全空时不凭空造实例（首次运行写下的默认配置就是这种）。
+    /// `legacy_scope_model` 记住迁移出来的默认模型，只有它读旧缓存作用域。
+    pub(crate) fn from_v1(v1: ConfigV1) -> Self {
+        let mut config = Self {
+            version: FORMAT_VERSION,
+            theme: v1.theme,
+            language: v1.language,
+            providers: Vec::new(),
+            default_model: None,
+            legacy_scope_model: None,
+            workspaces: v1.workspaces,
+            recent: v1.recent,
+            startup: v1.startup,
+            rail_glass: v1.rail_glass,
+            rail_opacity: v1.rail_opacity.clamp(RAIL_OPACITY_MIN, RAIL_OPACITY_MAX),
+            default_layout: v1.default_layout,
+            default_translation: v1.default_translation,
+            body_width: v1.body_width,
+            sidebar_width: clamp_sidebar_width(v1.sidebar_width),
+        };
+
+        let old = v1.provider;
+        let base_url = old.base_url.unwrap_or_default().trim().to_owned();
+        let api_key = old.api_key.unwrap_or_default();
+        let model = old.model.unwrap_or_default().trim().to_owned();
+        if base_url.is_empty() && api_key.is_empty() && model.is_empty() {
+            return config;
+        }
+
+        let id = config.next_provider_id(old.kind);
+        let name = config.unique_provider_name(old.kind.preset_name());
+        let mut provider = ProviderProfile {
+            id: id.clone(),
+            name,
+            kind: old.kind,
+            base_url: base_url.trim_end_matches('/').to_owned(),
+            protocol: Protocol::default(),
+            api_key,
+            models: Vec::new(),
+        };
+        if !model.is_empty() {
+            let mut profile = ModelProfile::new(model);
+            profile.params.disable_reasoning = old.disable_reasoning;
+            provider.models.push(profile);
+            let reference = ModelRef {
+                provider_id: id,
+                model_id: provider.models[0].id.clone(),
+            };
+            config.default_model = Some(reference.clone());
+            config.legacy_scope_model = Some(reference);
+        }
+        config.providers.push(provider);
+        config
+    }
+
+    pub fn provider(&self, id: &str) -> Option<&ProviderProfile> {
+        self.providers.iter().find(|provider| provider.id == id)
+    }
+
+    /// 默认模型的实例与模型；引用失效（实例 / 模型被删）时为 `None`。
+    pub fn default_selection(&self) -> Option<(&ProviderProfile, &ModelProfile)> {
+        let reference = self.default_model.as_ref()?;
+        let provider = self.provider(&reference.provider_id)?;
+        let model = provider.model(&reference.model_id)?;
+        Some((provider, model))
+    }
+
+    /// 设置默认模型；实例或模型不存在时返回 `false` 且不改配置。
+    pub fn set_default_model(&mut self, provider_id: &str, model_id: &str) -> bool {
+        if !self
+            .provider(provider_id)
+            .is_some_and(|provider| provider.has_model(model_id))
+        {
+            return false;
+        }
+        self.default_model = Some(ModelRef {
+            provider_id: provider_id.to_owned(),
+            model_id: model_id.to_owned(),
+        });
+        true
+    }
+
+    /// 默认引用失效时回退到第一个可用模型；返回是否改了配置。
+    pub fn ensure_default_model(&mut self) -> bool {
+        if self.default_selection().is_some() {
+            return false;
+        }
+        let next = self.providers.iter().find_map(|provider| {
+            provider.models.first().map(|model| ModelRef {
+                provider_id: provider.id.clone(),
+                model_id: model.id.clone(),
+            })
+        });
+        let changed = self.default_model != next;
+        self.default_model = next;
+        changed
+    }
+
+    /// 实例 / 模型是否被占用（名称全表唯一，去首尾空格、忽略 ASCII 大小写）。
+    pub fn name_taken(&self, name: &str, except_id: Option<&str>) -> bool {
+        let target = normalize_provider_name(name);
+        !target.is_empty()
+            && self.providers.iter().any(|provider| {
+                Some(provider.id.as_str()) != except_id
+                    && normalize_provider_name(&provider.name) == target
+            })
+    }
+
+    /// 新建实例的内部 ID：预设 slug，重名时追加 `-2`、`-3`。
+    pub fn next_provider_id(&self, kind: ProviderKind) -> String {
+        let base = kind.slug();
+        if self.provider(base).is_none() {
+            return base.to_owned();
+        }
+        let mut index = 2;
+        loop {
+            let candidate = format!("{base}-{index}");
+            if self.provider(&candidate).is_none() {
+                return candidate;
+            }
+            index += 1;
+        }
+    }
+
+    /// 新建实例的建议显示名：预设名，重名时追加「 2」「 3」。
+    pub fn unique_provider_name(&self, base: &str) -> String {
+        let base = base.trim();
+        if !self.name_taken(base, None) {
+            return base.to_owned();
+        }
+        let mut index = 2;
+        loop {
+            let candidate = format!("{base} {index}");
+            if !self.name_taken(&candidate, None) {
+                return candidate;
+            }
+            index += 1;
+        }
+    }
+
+    /// 新增或覆盖一个实例（按 `id` 匹配）。
+    pub fn upsert_provider(&mut self, profile: ProviderProfile) {
+        match self
+            .providers
+            .iter_mut()
+            .find(|provider| provider.id == profile.id)
+        {
+            Some(existing) => *existing = profile,
+            None => self.providers.push(profile),
+        }
+        self.ensure_default_model();
+    }
+
+    /// 删除实例；默认模型落在它身上时回退到其余实例的第一个模型。
+    pub fn remove_provider(&mut self, id: &str) -> bool {
+        let before = self.providers.len();
+        self.providers.retain(|provider| provider.id != id);
+        if self.providers.len() == before {
+            return false;
+        }
+        if self
+            .default_model
+            .as_ref()
+            .is_some_and(|reference| reference.provider_id == id)
+        {
+            self.default_model = None;
+            self.ensure_default_model();
+        }
+        if self
+            .legacy_scope_model
+            .as_ref()
+            .is_some_and(|reference| reference.provider_id == id)
+        {
+            self.legacy_scope_model = None;
+        }
+        true
+    }
+}
