@@ -186,9 +186,6 @@ pub(crate) fn text(text: Text) -> &'static str {
             "Stored only in the local config directory; use the button to show or hide it."
         }
         Text::SettingsDisableReasoning => "Disable reasoning",
-        Text::SettingsDisableReasoningDesc => {
-            "Models like DeepSeek reason by default, which translation does not need; leave off for services that reject the parameter."
-        }
         Text::SettingsProviderSaved => "Translation engine updated",
         Text::SettingsProviderEnvOverride => {
             "Settings saved, but the {names} environment variables take precedence over the config file"
@@ -220,10 +217,6 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsHelp => "Details",
         Text::SettingsSearchPlaceholder => "Search options",
         Text::SettingsModels => "Models",
-        Text::SettingsDefaultModel => "Default translation model",
-        Text::SettingsDefaultModelDesc => {
-            "Pick a provider instance and model; changes affect later translations only."
-        }
         Text::SettingsDefaultModelEmpty => "No model configured",
         Text::SettingsNoProviders => "No providers yet",
         Text::SettingsNoProvidersDesc => {
@@ -234,7 +227,6 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsDelete => "Delete",
         Text::SettingsProviderModelsCount => "{count} models",
         Text::SettingsProviderNoModels => "No models",
-        Text::SettingsProviderDefaultBadge => "Default",
         Text::SettingsProviderEditorNew => "New provider",
         Text::SettingsProviderEditorEdit => "Edit provider",
         Text::SettingsProviderName => "Name",
@@ -325,7 +317,9 @@ pub(crate) fn text(text: Text) -> &'static str {
             "Translation does not need reasoning; only services that support the parameter are affected."
         }
         Text::SettingsTestModelDesc => "Check the provider with one model-list request.",
-        Text::SettingsModelDesc => "The default model; switching affects later translations only.",
+        Text::SettingsModelDesc => {
+            "The model used for translation; switching affects later translations only."
+        }
         Text::SettingsModelProviderDesc => "The model provider currently in use.",
     }
 }

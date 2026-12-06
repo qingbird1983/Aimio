@@ -172,9 +172,6 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsApiKey => "API key",
         Text::SettingsApiKeyDesc => "只保存在本机配置目录；点右侧按钮显示或隐藏。",
         Text::SettingsDisableReasoning => "关闭思考模式",
-        Text::SettingsDisableReasoningDesc => {
-            "DeepSeek 等模型默认开启推理，翻译用不上；其他服务不认识该参数时保持关闭。"
-        }
         Text::SettingsProviderSaved => "翻译引擎配置已更新",
         Text::SettingsProviderEnvOverride => {
             "配置已保存，但 {names} 环境变量优先于配置文件，实际生效以环境变量为准"
@@ -200,10 +197,6 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsHelp => "说明",
         Text::SettingsSearchPlaceholder => "搜索选项",
         Text::SettingsModels => "模型",
-        Text::SettingsDefaultModel => "翻译默认模型",
-        Text::SettingsDefaultModelDesc => {
-            "选择模型商实例与模型；切换后只影响之后的翻译，已显示的译文不变。"
-        }
         Text::SettingsDefaultModelEmpty => "未配置模型",
         Text::SettingsNoProviders => "还没有模型商",
         Text::SettingsNoProvidersDesc => "新建一个模型商，填入 key 并拉取模型后即可翻译。",
@@ -212,7 +205,6 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsDelete => "删除",
         Text::SettingsProviderModelsCount => "{count} 个模型",
         Text::SettingsProviderNoModels => "未配置模型",
-        Text::SettingsProviderDefaultBadge => "默认",
         Text::SettingsProviderEditorNew => "新建模型商",
         Text::SettingsProviderEditorEdit => "编辑模型商",
         Text::SettingsProviderName => "名称",
@@ -291,7 +283,7 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsNoModelHint => "还没有可用的模型商；先去「模型」页添加模型商与 key。",
         Text::SettingsDisableThinkingDesc => "翻译不需要思考；仅对支持该参数的服务生效。",
         Text::SettingsTestModelDesc => "用一次模型列表请求验证模型商是否可用。",
-        Text::SettingsModelDesc => "当前默认模型；切换后只影响之后的翻译。",
+        Text::SettingsModelDesc => "翻译使用的模型；切换后只影响之后的翻译。",
         Text::SettingsModelProviderDesc => "当前使用的大模型服务商。",
     }
 }

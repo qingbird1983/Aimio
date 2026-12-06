@@ -443,7 +443,12 @@ impl MainApp {
                                                 this.set_default_provider(value.as_ref(), cx);
                                             }
                                             ChoiceKey::DefaultModel => {
-                                                let provider = this.config.default_model.clone();
+                                                let provider = this
+                                                    .config
+                                                    .features
+                                                    .translation
+                                                    .model
+                                                    .clone();
                                                 if let Some(reference) = provider {
                                                     this.set_default_model(
                                                         &reference.provider_id,

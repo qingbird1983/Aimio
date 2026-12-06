@@ -349,7 +349,8 @@ impl App {
         let seg_translation_from =
             crate::settings_view::translation_index(config.default_translation);
         let seg_body_width_from = crate::settings_view::body_width_index(config.body_width);
-        let seg_engine_from = crate::settings_view::engine_index(config.translation_engine);
+        let seg_engine_from =
+            crate::settings_view::engine_index(config.features.translation.engine);
         let Engine { provider, mock } = engine;
         // 先记 `None`：首帧一定要走一次 `glass::apply`，否则窗口创建时的 Blurred
         // 与根表面底色清不掉（之前的初始化直接写成 `Some(..)`，首帧被跳过）。

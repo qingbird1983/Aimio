@@ -5,8 +5,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    BodyWidth, Config, DefaultLayout, DefaultTranslation, FORMAT_VERSION, Language, ProviderKind,
-    RAIL_OPACITY_DEFAULT, RAIL_OPACITY_MAX, RAIL_OPACITY_MIN, RecentDocument,
+    BodyWidth, Config, DefaultLayout, DefaultTranslation, FORMAT_VERSION, Features, Language,
+    ProviderKind, RAIL_OPACITY_DEFAULT, RAIL_OPACITY_MAX, RAIL_OPACITY_MIN, RecentDocument,
     SIDEBAR_WIDTH_DEFAULT, Startup, Theme, TranslationEngine, clamp_sidebar_width,
 };
 
@@ -200,20 +200,17 @@ fn normalize_provider_name(name: &str) -> String {
 }
 
 impl Config {
-    /// v1 迁移：一个扁平 provider → 一个实例 + 一个模型 + 默认引用。
+    /// v1 迁移：一个扁平 provider → 一个实例 + 一个模型 + 翻译功能的模型引用。
     ///
     /// 旧字段全空时不凭空造实例（首次运行写下的默认配置就是这种）。
-    /// `legacy_scope_model` 记住迁移出来的默认模型，只有它读旧缓存作用域。
+    /// `legacy_scope_model` 记住迁移出来的模型，只有它读旧缓存作用域。
     pub(crate) fn from_v1(v1: ConfigV1) -> Self {
         let mut config = Self {
             version: FORMAT_VERSION,
             theme: v1.theme,
             language: v1.language,
             providers: Vec::new(),
-            translation_engine: TranslationEngine::Free,
-            default_model: None,
-            free_translation: None,
-            legacy_scope_model: None,
+            features: Features::default(),
             workspaces: v1.workspaces,
             recent: v1.recent,
             startup: v1.startup,
@@ -247,14 +244,16 @@ impl Config {
         if !model.is_empty() {
             let mut profile = ModelProfile::new(model);
             profile.params.disable_reasoning = old.disable_reasoning;
+            let disable_reasoning = profile.params.disable_reasoning;
             provider.models.push(profile);
             let reference = ModelRef {
                 provider_id: id,
                 model_id: provider.models[0].id.clone(),
             };
-            config.default_model = Some(reference.clone());
-            config.legacy_scope_model = Some(reference);
-            config.translation_engine = TranslationEngine::Model;
+            config.features.translation.model = Some(reference.clone());
+            config.features.translation.legacy_scope_model = Some(reference);
+            config.features.translation.engine = TranslationEngine::Model;
+            config.features.translation.disable_reasoning = disable_reasoning;
         }
         config.providers.push(provider);
         config
@@ -264,9 +263,9 @@ impl Config {
         self.providers.iter().find(|provider| provider.id == id)
     }
 
-    /// 默认模型的实例与模型；实例 / 模型被删或被禁用时为 `None`。
-    pub fn default_selection(&self) -> Option<(&ProviderProfile, &ModelProfile)> {
-        let reference = self.default_model.as_ref()?;
+    /// 翻译使用的实例与模型；实例 / 模型被删或被禁用时为 `None`。
+    pub fn translation_selection(&self) -> Option<(&ProviderProfile, &ModelProfile)> {
+        let reference = self.features.translation.model.as_ref()?;
         let provider = self.provider(&reference.provider_id)?;
         if !provider.is_enabled() {
             return None;
@@ -275,8 +274,8 @@ impl Config {
         model.is_enabled().then_some((provider, model))
     }
 
-    /// 设置默认模型；实例或模型不存在 / 被禁用时返回 `false` 且不改配置。
-    pub fn set_default_model(&mut self, provider_id: &str, model_id: &str) -> bool {
+    /// 设置翻译使用的模型；实例或模型不存在 / 被禁用时返回 `false` 且不改配置。
+    pub fn set_translation_model(&mut self, provider_id: &str, model_id: &str) -> bool {
         let Some(provider) = self.provider(provider_id) else {
             return false;
         };
@@ -287,16 +286,16 @@ impl Config {
         {
             return false;
         }
-        self.default_model = Some(ModelRef {
+        self.features.translation.model = Some(ModelRef {
             provider_id: provider_id.to_owned(),
             model_id: model_id.to_owned(),
         });
         true
     }
 
-    /// 默认引用失效时回退到第一个启用的可用模型；返回是否改了配置。
-    pub fn ensure_default_model(&mut self) -> bool {
-        if self.default_selection().is_some() {
+    /// 翻译的模型引用失效时回退到第一个启用的可用模型；返回是否改了配置。
+    pub fn ensure_translation_model(&mut self) -> bool {
+        if self.translation_selection().is_some() {
             return false;
         }
         let next = self
@@ -313,9 +312,21 @@ impl Config {
                         model_id: model.id.clone(),
                     })
             });
-        let changed = self.default_model != next;
-        self.default_model = next;
+        let changed = self.features.translation.model != next;
+        self.features.translation.model = next;
         changed
+    }
+
+    /// 翻译是否关闭思考模式：功能设置优先，其次模型默认，最后 `false`。
+    pub fn translation_disable_reasoning(&self) -> bool {
+        self.features
+            .translation
+            .disable_reasoning
+            .or_else(|| {
+                self.translation_selection()
+                    .and_then(|(_, model)| model.params.disable_reasoning)
+            })
+            .unwrap_or(false)
     }
 
     /// 实例 / 模型是否被占用（名称全表唯一，去首尾空格、忽略 ASCII 大小写）。
@@ -370,10 +381,10 @@ impl Config {
             Some(existing) => *existing = profile,
             None => self.providers.push(profile),
         }
-        self.ensure_default_model();
+        self.ensure_translation_model();
     }
 
-    /// 删除实例；默认模型落在它身上时回退到其余实例的第一个模型。
+    /// 删除实例；翻译的模型引用落在它身上时回退到其余实例的第一个模型。
     pub fn remove_provider(&mut self, id: &str) -> bool {
         let before = self.providers.len();
         self.providers.retain(|provider| provider.id != id);
@@ -381,19 +392,23 @@ impl Config {
             return false;
         }
         if self
-            .default_model
+            .features
+            .translation
+            .model
             .as_ref()
             .is_some_and(|reference| reference.provider_id == id)
         {
-            self.default_model = None;
-            self.ensure_default_model();
+            self.features.translation.model = None;
+            self.ensure_translation_model();
         }
         if self
+            .features
+            .translation
             .legacy_scope_model
             .as_ref()
             .is_some_and(|reference| reference.provider_id == id)
         {
-            self.legacy_scope_model = None;
+            self.features.translation.legacy_scope_model = None;
         }
         true
     }

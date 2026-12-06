@@ -163,34 +163,54 @@ impl App {
             return format!("mock/prompt-v{PROMPT_VERSION}");
         }
         if let Some(source) = self.free_source() {
-            return format!("free/{}/fmt-v{FREE_FORMAT_VERSION}", source.id());
+            return format!(
+                "translation/free/{}/fmt-v{FREE_FORMAT_VERSION}",
+                source.id()
+            );
         }
-        match self.config.default_selection() {
-            Some((provider, model)) => {
-                format!("{}/{}/prompt-v{PROMPT_VERSION}", provider.id, model.id)
-            }
-            None => format!("unconfigured/prompt-v{PROMPT_VERSION}"),
+        match self.config.translation_selection() {
+            Some((provider, model)) => format!(
+                "translation/{}/{}/prompt-v{PROMPT_VERSION}",
+                provider.id, model.id
+            ),
+            None => format!("translation/unconfigured/prompt-v{PROMPT_VERSION}"),
         }
     }
 
-    /// v1 迁移来的默认模型额外读旧作用域 `{model}/prompt-v{N}`（只读回退）。
-    /// 只有当前默认引用正好是这个迁移模型时才生效，别的实例不继承。
+    /// 迁移前的旧作用域，只读回退（新译文仍写当前作用域）：
+    /// - 免费源：`free/{id}/fmt-v{N}`；
+    /// - 模型：`{provider}/{model}/prompt-v{N}` 与 v1 的 `{model}/prompt-v{N}`。
+    ///
     /// 选免费源时不回退旧模型缓存——不能拿模型译文冒充免费源译文。
-    pub(crate) fn legacy_cache_scope(&self) -> Option<String> {
-        if self.mock || self.config.translation_engine != TranslationEngine::Model {
-            return None;
+    pub(crate) fn legacy_cache_scopes(&self) -> Vec<String> {
+        if self.mock {
+            return Vec::new();
         }
-        let legacy = self.config.legacy_scope_model.as_ref()?;
-        if self.config.default_model.as_ref() != Some(legacy) {
-            return None;
+        let mut scopes = Vec::new();
+        if self.config.features.translation.engine == TranslationEngine::Free {
+            if let Some(source) = self.free_source() {
+                scopes.push(format!("free/{}/fmt-v{FREE_FORMAT_VERSION}", source.id()));
+            }
+            return scopes;
         }
-        Some(format!("{}/prompt-v{PROMPT_VERSION}", legacy.model_id))
+        if let Some((provider, model)) = self.config.translation_selection() {
+            scopes.push(format!(
+                "{}/{}/prompt-v{PROMPT_VERSION}",
+                provider.id, model.id
+            ));
+        }
+        if let Some(legacy) = self.config.features.translation.legacy_scope_model.as_ref()
+            && self.config.features.translation.model.as_ref() == Some(legacy)
+        {
+            scopes.push(format!("{}/prompt-v{PROMPT_VERSION}", legacy.model_id));
+        }
+        scopes
     }
 
-    /// 按当前默认模型重设缓存作用域（启动、切文档、切换默认模型后调用）。
+    /// 按当前翻译引擎 / 模型重设缓存作用域（启动、切文档、切换配置后调用）。
     pub(crate) fn apply_cache_scope(&mut self) {
         self.cache.set_scope(self.cache_scope());
-        self.cache.set_fallback_scope(self.legacy_cache_scope());
+        self.cache.set_fallback_scopes(self.legacy_cache_scopes());
     }
 
     pub(crate) fn document_name(&self) -> String {

@@ -310,9 +310,11 @@ fn build_engine(mock: bool, config: &Config) -> Engine {
             mock: true,
         };
     }
-    if config.translation_engine == TranslationEngine::Free {
+    if config.features.translation.engine == TranslationEngine::Free {
         let source = config
-            .free_translation
+            .features
+            .translation
+            .free_source
             .as_deref()
             .and_then(FreeSource::from_id)
             .unwrap_or(FreeSource::ALL[0]);
@@ -323,12 +325,13 @@ fn build_engine(mock: bool, config: &Config) -> Engine {
             mock: false,
         };
     }
-    let built = match config.default_selection() {
+    let disable_reasoning = config.translation_disable_reasoning();
+    let built = match config.translation_selection() {
         Some((provider, model)) => OpenAiCompatible::from_sources(
             Some(&provider.base_url),
             Some(&provider.api_key),
             Some(&model.id),
-            model.params.disable_reasoning.unwrap_or(false),
+            disable_reasoning,
         ),
         // 没有默认模型时仍允许纯环境变量启动（旧行为 / 无配置文件场景）。
         None => OpenAiCompatible::from_sources(None, None, None, false),

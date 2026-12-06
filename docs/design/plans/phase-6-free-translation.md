@@ -28,6 +28,8 @@
 - 首期内置两个匿名免费源：**Microsoft Edge 翻译**、**Google 翻译**（Chrome 词典协议）。
 - 免费源对 Markdown 单元做**结构保护**：标题、列表、引用、表格、代码、链接目标不被破坏。
 - 免费 / 模型各自独立缓存作用域：切回旧引擎仍命中旧译文。
+- **模型基座与功能配置分离**：模型页只管理“有哪些模型、能做什么”；翻译等每个功能
+  各自挂模型并决定调用参数（是否思考），功能选择不写回模型。
 - 「翻译默认模型」从「模型」页移到「翻译」页；模型页只保留模型商（服务基座）管理。
 
 **非目标（本期不做）**
@@ -37,6 +39,7 @@
 - 免费源的 API key 模式、配额统计、请求间隔设置。
 - Google / Yandex / MyMemory / 火山 / DeepL 等其余源（记 backlog；均为非公开接口或需 key）。
 - 多目标语言（仍固定简体中文）。
+- 润色等其他功能本期不实现，只把 `features` 结构预留成可扩展形态。
 
 ## 3. 用户操作流程（产品形态）
 
@@ -70,8 +73,8 @@
 1. **分段选择互斥**：「翻译服务」右侧是左右滑块（免费源 / 大模型）。选免费源时
    **只显示免费源分支**（翻译源下拉、测试连接）；选大模型时**只显示模型分支**
    （模型商、模型、测试连接、关闭思考模式）。不相关的设置不出现。
-2. **两类选择各自记忆**：免费源选择存在 `free_translation`，模型选择存在
-   `default_model`；来回切换不丢之前的选择，也不会把一类选择清空。
+2. **两类选择各自记忆**：免费源选择存在 `features.translation.free_source`，模型选择存在
+   `features.translation.model`；来回切换不丢之前的选择，也不会把一类选择清空。
 3. **首次使用开箱即用**：没有模型的新用户默认落在「免费源」，默认 Microsoft 翻译，
    不需要任何配置就能翻译。已有默认模型的老用户迁移后仍落在「大模型」。
 4. **服务商图标**：免费源下拉的每一行和触发器都显示彩色服务商图标
@@ -81,9 +84,9 @@
      失败显示原因；不写译文缓存。
    - 大模型：复用「模型」页的测试连接（`GET /models`），成功显示模型数与延迟。
    - 结果**行内显示**在按钮行下方；切换引擎 / 服务时清空。
-6. **关闭思考模式**：只在大模型分支出现，绑定当前默认模型；切换立即写配置并重建
-   运行时 provider。默认关闭该开关（不发送 `thinking` 字段），因为并非所有兼容服务
-   都接受该字段；说明文案写明「仅对支持该参数的服务生效」。
+6. **关闭思考模式**：只在大模型分支出现，属于**翻译功能自己的调用参数**；切换立即写配置
+   并重建运行时 provider，不改模型基座的默认参数。默认关闭该开关（不发送 `thinking`
+   字段），因为并非所有兼容服务都接受该字段；说明文案写明「仅对支持该参数的服务生效」。
 7. **模型为空**：大模型分支不渲染空下拉，显示「还没有可用的模型商」+「去模型页」
    按钮；有模型商但没有启用模型时，模型下拉为空并提示「未配置模型」。
 8. **切换即时生效**：任何选择都立即写配置并重建 provider；已显示的译文不变，
@@ -91,33 +94,51 @@
 9. **失败**：免费源 429 / 网络 / 协议变化只让该段进失败列表，可重试或切换引擎；
    不崩溃、不写坏缓存。
 
-## 4. 数据模型（config v5）
+## 4. 数据模型（config v6）
+
+**模型基座与功能配置分离**：`providers` 是全局基座，只回答“有哪些模型、能做什么”；
+`features` 下每个功能保存自己的模型引用与调用参数。未来润色、摘要等功能挂同一个基座，
+各用各的模型和参数，互不覆盖。
 
 ```json
 {
-  "version": 5,
-  "translation_engine": "free",
-  "free_translation": "microsoft",
-  "default_model": { "provider_id": "deepseek", "model_id": "deepseek-flash" }
+  "version": 6,
+  "providers": [ /* 模型商实例 + 模型 + 能力 */ ],
+  "features": {
+    "translation": {
+      "engine": "free",
+      "free_source": "microsoft",
+      "model": { "provider_id": "deepseek", "model_id": "deepseek-flash" },
+      "disable_reasoning": true,
+      "legacy_scope_model": null
+    }
+  }
 }
 ```
 
-- `translation_engine`：当前生效的引擎（`free` / `model`）。**引擎选择与具体服务选择分开**，
-  切到大模型不清空免费源选择，切回免费源也不清空模型选择。
-- `free_translation: Option<String>`：记住免费源；为空时运行时回退第一个内置源，
-  不把默认值写进配置。
-- `default_model: Option<ModelRef>`：模型选择；语义与现有版本一致。
-- 默认值：`translation_engine = free`、`free_translation = None`、`default_model = None`
-  ——新用户开箱即用免费源；有模型的老用户按迁移规则落到 `model`。
+- `TranslationSettings`
+  - `engine`：当前生效的引擎（`free` / `model`）。引擎选择与具体服务选择分开，
+    切到大模型不清空免费源，切回免费源也不清空模型。
+  - `free_source: Option<String>`：记住免费源；为空时运行时回退第一个内置源。
+  - `model: Option<ModelRef>`：翻译使用的模型；与基座里的模型清单是引用关系。
+  - `disable_reasoning: Option<bool>`：翻译自己的调用参数；`None` = 用模型默认，
+    `Some(false)` 可覆盖模型默认的“关闭思考”。
+  - `legacy_scope_model`：v1 迁移的旧缓存回退模型（只读）。
+- 调用参数优先级：**功能设置 > 模型默认（`ModelProfile.params`）> false**。
+- 模型基座不再有“默认模型”；模型编辑弹窗只描述能力（上下文 / 输出 / 推理等级 / 附件），
+  **不再提供“关闭思考”开关**——是否思考由功能决定。
 - 迁移：
-  - v4：`free_translation` 有值 → `free`；否则 `default_model` 有值 → `model`；
-    两者都空 → `free`（新装空配置）。
-  - v1–v3：迁移出 `default_model` 则有模型 → `model`；没有 → `free`。
-  - 迁移后立即写回 v5。
-- 缓存作用域按**当前引擎**：
-  - 免费：`free/<id>/fmt-v1`；
-  - 模型：`{provider_id}/{model_id}/prompt-vN`；
-  - 选免费源时不回退旧模型缓存（不能拿模型译文冒充免费源译文）。
+  - v5：`translation_engine` / `default_model` / `free_translation` 搬进
+    `features.translation`；`default_model` 对应模型的 `params.disable_reasoning`
+    作为翻译功能的初始值（模型参数保留作默认）。
+  - v4：有 `free_translation` → `free`；否则有 `default_model` → `model`；都空 → `free`。
+  - v1–v3：迁移出模型 → `model`；没有 → `free`。
+  - 迁移后立即写回 v6。
+- 缓存作用域按**当前功能与引擎**：
+  - 翻译免费：`translation/free/<id>/fmt-v1`；
+  - 翻译模型：`translation/{provider_id}/{model_id}/prompt-vN`；
+  - 迁移前的 `free/<id>/fmt-v1`、`{provider}/{model}/prompt-vN`、`{model}/prompt-vN`
+    作为只读回退（新译文写新 scope）。
 - 环境变量 `LOOMMD_*` 只覆盖模型侧；选免费源时不看它们。
 
 ## 5. 免费源清单与协议（首期两项）
@@ -167,16 +188,19 @@
   - 下方保留「译文缓存」卡片（清除缓存）。
 - **模型页**删除「翻译默认模型」卡片；标题行下方加一行说明：
   「这里管理可用的模型商；当前使用哪个翻译服务在『翻译』页选择。」
+  模型编辑弹窗只保留能力信息（上下文 / 输出 / 推理等级 / 附件），**移除关闭思考开关**；
+  模型卡片也不再显示“默认”标记——基座没有默认模型。
 - 免费源是内置常量，翻译页的免费源分支永远有可选项；模型页原有空状态不变。
 - 切换写配置 → `apply_provider()` → 缓存作用域同步变化。
 - 测试结果不落盘：只在本会话内显示，切换引擎 / 服务或离开页面后清空。
 
 ## 8. 迁移与兼容
 
-- config v4 → v5：补 `translation_engine`（按 §4 规则）并立即写回。
-- v1–v3 迁移路径不变，最终落到 v5；有模型的老用户仍是 `model`，行为不变。
+- config v5 → v6：`translation_engine` / `default_model` / `free_translation` 搬进
+  `features.translation`；模型上的 `params.disable_reasoning` 作为翻译功能初始值并保留模型默认。
+- v1–v4 迁移路径不变，最终落到 v6；有模型的老用户仍是 `model`，行为不变。
 - 首次运行 / 空配置默认 `free`，新用户不配置模型也能翻译。
-- `legacy_scope_model` 旧缓存回退只在 `translation_engine = model` 时生效。
+- `legacy_scope_model` 旧缓存回退只在 `features.translation.engine = model` 时生效。
 - 免费源不读 `SYSTEM_PROMPT`；`PROMPT_VERSION` 只影响模型作用域。
 
 ## 9. 错误与边界
@@ -188,24 +212,27 @@
 
 ## 10. 实施拆分
 
-1. `loommd-config`：v5 字段（engine / free / model 三者分开）、迁移、往返测试。
+1. `loommd-config`：v6 结构（模型基座 `providers` + `features.translation`）、迁移、往返测试。
 2. `loommd-translate`：`free/` 模块（Microsoft、Google、结构保护 + 单测）。
-3. `loommd-app`：引擎判定、缓存 scope、`apply_provider`、启动构建、测试连接。
-4. 设置页：翻译服务分段 + 两个分支、免费源彩色图标、模型页移除默认模型卡、i18n。
+3. `loommd-app`：翻译功能配置判定、缓存 scope（含多级旧 scope 回退）、`apply_provider`、
+   启动构建、测试连接。
+4. 设置页：翻译服务分段 + 两个分支、免费源彩色图标、模型页移除默认模型卡与思考开关、i18n。
 5. 门禁 + 真机验收。
 
 ## 11. 验收
 
 1. 新用户空配置：默认落在「免费源」，无需任何配置即可翻译。
-2. v3 / v4 迁移 → v5：有默认模型的老用户仍落在「大模型」；v4 已选免费源的落到「免费源」。
+2. v3 / v4 / v5 迁移 → v6：有模型的用户翻译模型引用仍在；v4 已选免费源的保留；
+   v5 模型上的“关闭思考”搬到翻译功能，模型基座参数保留作默认。
 3. 分段互斥：选免费源只显示翻译源 + 测试连接；选大模型只显示模型商 + 模型 +
    测试连接 + 关闭思考模式。
 4. 免费源下拉与触发器带彩色服务商图标；模型分支沿用品牌标识。
 5. 测试连接：免费源成功显示译文、失败显示原因；模型成功显示模型数与延迟、失败显示原因；
    结果行内显示、切换时清空。
-6. 关闭思考模式：切换立即写配置并重建 provider。
+6. 关闭思考模式：只存在于翻译功能，切换写功能配置并重建 provider；模型页不再有该开关。
 7. 类型记忆：切到模型再切回免费源，免费源选择仍在；反之模型选择仍在。
-8. 缓存作用域：免费 `free/<id>/fmt-v1`；模型沿用原作用域；两边互不命中，切回仍命中旧译文。
+8. 缓存作用域：`translation/free/<id>/fmt-v1` / `translation/{provider}/{model}/prompt-vN`；
+   旧 scope 只读回退；两边互不命中，切回仍命中旧译文。
 9. 门禁：fmt / clippy `-D warnings` / test / check-size / check-secrets。
 
 **验收结果（2026-12-06）**
@@ -216,23 +243,31 @@
   - 切「大模型」且无模型商：显示「还没有可用的模型商…」+「去模型页」按钮，不再弹
     「配置无效」错误；有模型商时显示模型商 / 模型 / 测试连接 / 关闭思考模式四行。
   - 假 key 测试模型连接：行内红色「连接失败：API key 无效或已过期（HTTP 401）」。
-  - 关闭思考模式开关：打开后 `config.json` 写入 `"disable_reasoning": true`。
+  - v5 → v6 迁移：`features.translation` 得到 engine / model / free_source /
+    `disable_reasoning: true`（从模型参数搬来）；模型基座的 `params` 保留；
+    `rail_glass` / `rail_opacity` 等缺省字段按默认值补齐。
+  - 模型页：卡片无“默认”标记；编辑弹窗展开后只有上下文 / 输出 / 推理等级 / 附件，
+    没有关闭思考开关。
+  - 翻译页关闭思考开关：写入 `features.translation.disable_reasoning = false`，
+    模型基座的 `params.disable_reasoning` 仍为 `true`（功能覆盖默认，不污染基座）。
   - 免费源下拉：Microsoft / Google 两项均带彩色图标；选中 Google 后触发器同步图标与名称。
   - Google 源翻译短文档：标题 / 列表 / 表格 / 行内代码 / 链接结构全部保留；
-    缓存 scope 为 `free/google/fmt-v1`。
-  - 切到模型再切回免费源：`free_translation` 与 `default_model` 都保留。
+    缓存 scope 为 `translation/free/google/fmt-v1`。
+  - 切到模型再切回免费源：免费源与模型选择都保留。
 - **passed（单测）**：结构保护 10 条（标题 / 列表 / 嵌套前缀 / 行内代码 / 链接 / URL /
   表格 / 超长切分 / 协议错误）；Google 字节切分 2 条；Microsoft HTML 实体 3 条；
-  config v3 / v4 → v5 迁移与往返 4 条。
+  config v3 / v4 / v5 → v6 迁移 4 条；功能参数优先于模型默认 1 条；缓存多回退作用域。
 - **not run**：真实模型的翻译（本轮只有假 key，验证到 401）；长文档整篇质量；
   免费源真实限流行为；macOS / Linux。
 
 ## 12. 已定的产品决策
 
-1. **首期两个免费源（Microsoft + Google）**；腾讯（证书过期）、Yandex 等其余源放 backlog。
-2. **分段互斥**：免费源 / 大模型两个分支只显示各自相关设置，不混在一起。
-3. **默认免费源**：新用户开箱即用；有模型的老用户迁移后仍用模型。
-4. **测试连接行内显示**，不弹全局消息；切换引擎 / 服务时清空。
-5. **关闭思考模式默认关**（不发送 `thinking` 字段）：并非所有兼容服务都接受该字段，
-   由用户按需开启。
-6. 免费源失败**不自动回退**模型 —— 避免悄悄消耗 token；由用户自己切。
+1. **模型基座与功能配置分离**：模型页只描述“有哪些模型、能做什么”；翻译 / 润色等功能
+   各自选择模型与调用参数，功能选择不写回模型。模型页不提供“关闭思考”开关。
+2. **首期两个免费源（Microsoft + Google）**；腾讯（证书过期）、Yandex 等其余源放 backlog。
+3. **分段互斥**：免费源 / 大模型两个分支只显示各自相关设置，不混在一起。
+4. **默认免费源**：新用户开箱即用；有模型的老用户迁移后仍用模型。
+5. **测试连接行内显示**，不弹全局消息；切换引擎 / 服务时清空。
+6. **关闭思考模式默认关**（不发送 `thinking` 字段）：并非所有兼容服务都接受该字段，
+   由用户按需开启；参数存在功能配置里，模型默认值只作兜底。
+7. 免费源失败**不自动回退**模型 —— 避免悄悄消耗 token；由用户自己切。

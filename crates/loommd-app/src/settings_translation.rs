@@ -30,7 +30,7 @@ impl App {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let mut service = card(cx).child(self.engine_row(locale, weak, cx));
-        match self.config.translation_engine {
+        match self.config.features.translation.engine {
             TranslationEngine::Free => {
                 service = service
                     .child(divider(cx))
@@ -117,7 +117,7 @@ impl App {
                 tr(locale, Text::SettingsEngineModel).into(),
             ),
         ];
-        let current: SharedString = match self.config.translation_engine {
+        let current: SharedString = match self.config.features.translation.engine {
             TranslationEngine::Free => "free".into(),
             TranslationEngine::Model => "model".into(),
         };
@@ -182,7 +182,7 @@ impl App {
         weak: &WeakEntity<Self>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let selection = self.config.default_selection();
+        let selection = self.config.translation_selection();
         let options: Vec<DropdownOption> = self
             .config
             .providers
@@ -223,7 +223,7 @@ impl App {
         weak: &WeakEntity<Self>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let selection = self.config.default_selection();
+        let selection = self.config.translation_selection();
         let options: Vec<DropdownOption> = selection
             .map(|(provider, _)| {
                 provider
@@ -278,7 +278,7 @@ impl App {
                     TranslationEngine::Model => this.test_current_model(cx),
                 }))
         };
-        let description = match self.config.translation_engine {
+        let description = match self.config.features.translation.engine {
             TranslationEngine::Free => Text::SettingsTestFreeDesc,
             TranslationEngine::Model => Text::SettingsTestModelDesc,
         };

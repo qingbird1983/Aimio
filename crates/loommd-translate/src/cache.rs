@@ -69,9 +69,9 @@ impl From<serde_json::Error> for CacheError {
 pub struct TranslationCache {
     entries: BTreeMap<String, String>,
     scope: String,
-    /// 只读回退作用域：v1 迁移来的模型额外读旧键（`{model}/prompt-v{N}`）。
+    /// 只读回退作用域：旧版本的缓存键（如迁移前的 `{provider}/{model}/prompt-v{N}`）。
     /// 只参与 `get`，新译文永远写当前 `scope`。
-    fallback_scope: Option<String>,
+    fallback_scopes: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -92,10 +92,15 @@ impl TranslationCache {
         self.scope = scope.into();
     }
 
-    /// 设置只读回退作用域（Q-038 旧缓存兼容）。命中回退条目时不搬移、不覆盖；
+    /// 设置只读回退作用域（兼容迁移前的旧缓存）。命中回退条目时不搬移、不覆盖；
     /// 新译文仍写主作用域，因此切走后旧条目不会被改写。
+    pub fn set_fallback_scopes(&mut self, scopes: impl IntoIterator<Item = String>) {
+        self.fallback_scopes = scopes.into_iter().collect();
+    }
+
+    /// 单个回退作用域的便捷入口（旧调用点与测试用）。
     pub fn set_fallback_scope(&mut self, scope: Option<String>) {
-        self.fallback_scope = scope;
+        self.set_fallback_scopes(scope);
     }
 
     /// 指定作用域下的真实键。
@@ -112,15 +117,17 @@ impl TranslationCache {
         Self::scoped_in(&self.scope, key)
     }
 
-    /// 取译文；先查当前作用域，再查只读回退作用域；未命中返回 `None`。
+    /// 取译文；先查当前作用域，再依次查只读回退作用域；未命中返回 `None`。
     pub fn get(&self, key: &str) -> Option<&str> {
         if let Some(value) = self.entries.get(&self.scoped(key)) {
             return Some(value);
         }
-        let fallback = self.fallback_scope.as_deref()?;
-        self.entries
-            .get(&Self::scoped_in(fallback, key))
-            .map(String::as_str)
+        for scope in &self.fallback_scopes {
+            if let Some(value) = self.entries.get(&Self::scoped_in(scope, key)) {
+                return Some(value);
+            }
+        }
+        None
     }
 
     /// 写入（或覆盖）一条译文。
@@ -190,7 +197,7 @@ impl TranslationCache {
         Ok(Self {
             entries: file.entries,
             scope: String::new(),
-            fallback_scope: None,
+            fallback_scopes: Vec::new(),
         })
     }
 

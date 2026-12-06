@@ -8,8 +8,8 @@
 
 - **Q-039 ✅ 2026-12-06**：内置 Microsoft / Google 免费源；翻译页「翻译服务」分段
   （免费源 / 大模型）；免费源带彩色图标下拉 + 测试连接；模型分支 = 模型商 / 模型 /
-  测试连接 / 关闭思考模式；「翻译默认模型」从模型页移走；config v5。
-- **Q-038 🔄**：模型页四轮切片与打磨已完成；默认模型选择已移到 Q-039 翻译页。
+  测试连接 / 翻译的关闭思考模式；模型页只做模型基座；config v6（`features.translation`）。
+- **Q-038 🔄**：模型页四轮切片与打磨已完成；默认模型已改为翻译功能配置（Q-039）。
   剩余：目录联动收尾（模型别名、按模型连通性、「从其他工具导入」按需）。
 - **Q-037 ✅**：译文原地流式回填、按序、大纲标题同步译文。
 - **Q-036 / Q-035（v1，被 Q-038 取代）/ Q-034 / Q-033 / Q-032 / Q-030 ✅**；
@@ -19,9 +19,12 @@
 
 ## 本轮完成了什么（Q-039）
 
-- **config v5**：`translation_engine`（free/model）+ `free_translation`（记住免费源）+
-  `default_model`（记住模型），三者独立。v1–v4 迁移：v4 有免费源 → free，否则有模型 →
-  model，都空 → free；有模型的老用户行为不变。新装默认 free（开箱即用）。
+- **架构：模型基座与功能配置分离（config v6）**：
+  - `providers` 是全局基座（模型商 / 模型 / 能力），不再有“默认模型”。
+  - `features.translation` 存翻译自己的引擎、免费源、模型引用与 `disable_reasoning`。
+  - 调用参数优先级：功能设置 > 模型默认（`ModelProfile.params`）> false。
+  - 模型页移除“关闭思考”开关与卡片“默认”标记；模型编辑弹窗只描述能力。
+  - 未来润色等功能挂同一基座，各用各的模型与参数，互不覆盖。
 - **免费源**：`loommd-translate/free/`：
   - `microsoft.rs`：Edge 匿名接口，POST JSON 字符串数组，HTML 转义/实体解码。
   - `google.rs`：`clients5.google.com` 词典协议，GET 每个 `q` 一段，按 UTF-8 字节切分。
@@ -34,14 +37,14 @@
   - 选大模型：只显示「模型商」+「模型」+「测试连接」+「关闭思考模式」；无模型商时
     显示空态与「去模型页」，不再弹「配置无效」；
   - 测试结果行内显示（成功绿 / 失败红），切换引擎或服务时清空。
-- **模型页**：删除「翻译默认模型」卡片；标题下加一行「模型商是翻译服务的基座；
-  当前使用哪个在『翻译』页选择」。
-- **运行时**：`free_source()` 按引擎返回；缓存 scope 免费 `free/<id>/fmt-v1`、
-  模型沿用原 scope；`legacy_scope_model` 只在 model 引擎回退；启动与 `apply_provider`
-  都按引擎构建。
+- **模型页**：删除「翻译默认模型」卡片与思考开关；标题下说明“模型商是基座；
+  当前使用哪个在『翻译』页选择”。
+- **运行时**：`free_source()` 按引擎返回；缓存 scope 为
+  `translation/free/<id>/fmt-v1` 与 `translation/{provider}/{model}/prompt-vN`；
+  迁移前的旧 scope 作为多级只读回退；启动与 `apply_provider` 都按翻译功能配置构建。
 - **测试连接**：免费源发 `Hello, world.` 短翻译；模型复用 `GET /models`（模型页的
   `test_provider` 保留，行内结果用 `test_current_model`）。
-- **关闭思考模式**：绑定当前默认模型 `params.disable_reasoning`，立即重建 provider；
+- **关闭思考模式**：写 `features.translation.disable_reasoning`，不碰模型参数；
   默认关（不发送 `thinking` 字段，兼容不支持该字段的服务）。
 
 ## 验收证据（分级，不混用）
@@ -51,12 +54,16 @@
     「测试通过：你好，世界。」。
   - 切「大模型」无模型：空态 +「去模型页」，无错误弹窗；有模型时四行齐全。
   - 假 key 模型测试：行内红色「连接失败：API key 无效或已过期（HTTP 401）」。
-  - 关闭思考模式打开后 `config.json` 写入 `"disable_reasoning": true`。
+  - v5 → v6 迁移：翻译的 engine / model / free_source / disable_reasoning 全部就位；
+    模型基座 params 保留；缺省字段按默认值补齐（rail_glass / opacity）。
+  - 模型页：卡片无默认标记；编辑弹窗只有上下文 / 输出 / 推理等级 / 附件，无思考开关。
+  - 翻译页关闭思考：写 `features.translation.disable_reasoning = false`，模型基座
+    `params.disable_reasoning` 仍为 true（功能覆盖默认，不污染基座）。
   - 免费源下拉 Microsoft / Google 均带彩色图标；Google 翻译短文档后标题 / 列表 /
-    表格 / 行内代码 / 链接结构保留；缓存 scope `free/google/fmt-v1`。
-  - 切模型再切回免费源，`free_translation` 与 `default_model` 都保留。
+    表格 / 行内代码 / 链接结构保留；缓存 scope `translation/free/google/fmt-v1`。
+  - 切模型再切回免费源，免费源与模型选择都保留。
 - **passed（单测）**：结构保护 10 条、Google 字节切分 2 条、Microsoft 实体 3 条、
-  config v3/v4 → v5 迁移与往返 4 条。
+  config v3 / v4 / v5 → v6 迁移 4 条、功能参数优先于模型默认 1 条、缓存多级回退。
 - **passed（门禁）**：fmt、clippy `-D warnings`、`cargo test --workspace --locked`、
   check-size、check-secrets。
 - **not run**：真实模型的翻译（只有假 key，验证到 401）；长文档整篇质量；免费源
@@ -77,6 +84,15 @@
   `[["译文","en"]]`（也兼容纯字符串）。端点是非公开接口，可能随时变化。
 - **免费源只能保证块结构**：行内强调（`**` / `*` / `_`）随文本送译，可能丢失；
   标题 / 列表 / 表格 / 代码 / 链接目标由模板保留。
+- **`LegacyConfig` 缺字段要用 v6 默认值**：迁移读取结构不能 `derive(Default)`——bool 默认
+  false、u8 默认 0 会把旧配置缺的 `rail_glass` / `rail_opacity` 重置；手写 Default 与
+  `Config` 对齐（true / 72）。
+- **功能参数不写模型**：`set_disable_reasoning` 只写 `features.translation`；
+  `ModelProfile.params.disable_reasoning` 只作模型默认值，功能设置优先。模型页不再暴露
+  该开关，否则两处会互相打脸。
+- **缓存 scope 带功能前缀**：`translation/free/<id>/fmt-v1` 与
+  `translation/{provider}/{model}/prompt-vN`；迁移前的旧 scope 通过
+  `TranslationCache::set_fallback_scopes` 多级只读回退。
 - **segmented 的 `from` 是上一位置**：`seg_engine_from` 在切换前读取旧索引；首次挂载
   `from == to`，不播动画。别在切换后重算。
 - **测试结果不能挂在分支末尾**：必须紧跟「测试连接」行，否则会跑到关闭思考开关之后。

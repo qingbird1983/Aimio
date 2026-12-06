@@ -184,7 +184,6 @@ impl ProviderEditor {
         let context = model.context_window;
         let output = model.max_output;
         let reasoning = model.reasoning.clone();
-        let disable_reasoning = model.params.disable_reasoning.unwrap_or(false);
         let attachments = model.attachments.clone();
 
         let mut context_chips: Vec<AnyElement> = Vec::with_capacity(CONTEXT_PRESETS.len());
@@ -276,7 +275,6 @@ impl ProviderEditor {
             );
         }
 
-        let toggle_id = model_id.clone();
         v_flex()
             .w_full()
             .gap(px(8.))
@@ -322,17 +320,6 @@ impl ProviderEditor {
                             .text_size(typography::small())
                             .text_color(muted(cx))
                             .child(tr(locale, Text::SettingsReasoning)),
-                    )
-                    .child(
-                        Switch::new(format!("reasoning-toggle-{model_id}"))
-                            .checked(!disable_reasoning)
-                            .cursor_pointer()
-                            .on_click(cx.listener(move |this, checked: &bool, _, cx| {
-                                this.update_model(&toggle_id, |model| {
-                                    model.params.disable_reasoning = Some(!*checked);
-                                });
-                                cx.notify();
-                            })),
                     )
                     .children(reasoning_tags),
             )

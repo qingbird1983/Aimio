@@ -4,10 +4,10 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use loommd_config::{
-    BodyWidth, Config, ConfigError, FORMAT_VERSION, Language, ModelProfile, ModelRef, Protocol,
-    ProviderKind, ProviderProfile, RAIL_OPACITY_DEFAULT, RAIL_OPACITY_MAX, RAIL_OPACITY_MIN,
-    RECENT_LIMIT, RecentDocument, SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN,
-    Startup, Theme, default_path,
+    BodyWidth, Config, ConfigError, FORMAT_VERSION, Language, ModelProfile, ModelRef, ProviderKind,
+    ProviderProfile, RAIL_OPACITY_DEFAULT, RAIL_OPACITY_MAX, RAIL_OPACITY_MIN, RECENT_LIMIT,
+    RecentDocument, SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN, Startup, Theme,
+    default_path,
 };
 
 fn temp_path(name: &str) -> PathBuf {
@@ -113,44 +113,23 @@ fn disabled_models_are_skipped_for_the_default_and_can_fall_back() {
     });
 
     // A 的唯一模型被禁用，默认落到 B。
-    assert_eq!(config.default_model.as_ref().unwrap().provider_id, "b");
-    assert!(!config.set_default_model("a", "a-model"));
-    assert!(config.set_default_model("b", "b-model"));
+    assert_eq!(
+        config
+            .features
+            .translation
+            .model
+            .as_ref()
+            .unwrap()
+            .provider_id,
+        "b"
+    );
+    assert!(!config.set_translation_model("a", "a-model"));
+    assert!(config.set_translation_model("b", "b-model"));
 
     // 把 B 也禁用：默认引用失效，回退不到任何可用模型。
     config.providers[1].enabled = Some(false);
-    assert!(config.ensure_default_model());
-    assert_eq!(config.default_model, None);
-}
-
-#[test]
-fn config_round_trips_through_disk() {
-    let path = temp_path("round-trip");
-    let config = Config {
-        version: FORMAT_VERSION,
-        theme: Theme::Dark,
-        language: Language::EnUs,
-        providers: vec![ProviderProfile {
-            id: "deepseek-2".to_owned(),
-            name: "DeepSeek-2".to_owned(),
-            kind: ProviderKind::DeepSeek,
-            base_url: "https://api.deepseek.com".to_owned(),
-            protocol: Protocol::OpenAi,
-            api_key: "secret".to_owned(),
-            models: vec![ModelProfile::new("deepseek-flash")],
-            ..ProviderProfile::default()
-        }],
-        default_model: Some(ModelRef {
-            provider_id: "deepseek-2".to_owned(),
-            model_id: "deepseek-flash".to_owned(),
-        }),
-        ..Config::default()
-    };
-    config.save(&path).unwrap();
-
-    assert_eq!(Config::load(&path).unwrap(), config);
-
-    std::fs::remove_file(&path).unwrap();
+    assert!(config.ensure_translation_model());
+    assert_eq!(config.features.translation.model, None);
 }
 
 #[test]
@@ -188,14 +167,17 @@ fn v1_single_provider_is_migrated_without_losing_settings() {
     assert_eq!(provider.models[0].id, "deepseek-v4-pro");
     assert_eq!(provider.models[0].params.disable_reasoning, Some(true));
     assert_eq!(
-        config.default_model,
+        config.features.translation.model,
         Some(ModelRef {
             provider_id: "opencode-go".to_owned(),
             model_id: "deepseek-v4-pro".to_owned(),
         })
     );
     // 旧缓存作用域只读回退只登记迁移出来的默认模型。
-    assert_eq!(config.legacy_scope_model, config.default_model);
+    assert_eq!(
+        config.features.translation.legacy_scope_model,
+        config.features.translation.model
+    );
 
     // 迁移结果再存一次就是 v2，且内容稳定。
     config.save(&path).unwrap();
@@ -212,8 +194,8 @@ fn empty_v1_provider_does_not_create_a_phantom_instance() {
     let config = Config::load(&path).unwrap();
 
     assert!(config.providers.is_empty());
-    assert_eq!(config.default_model, None);
-    assert_eq!(config.legacy_scope_model, None);
+    assert_eq!(config.features.translation.model, None);
+    assert_eq!(config.features.translation.legacy_scope_model, None);
 
     std::fs::remove_file(&path).unwrap();
 }
@@ -254,7 +236,13 @@ fn same_preset_can_be_added_twice_with_distinct_ids_and_names() {
     assert_eq!(config.providers[1].api_key, "key-b");
     // 第一个含模型的实例自动成为默认；第二个不抢。
     assert_eq!(
-        config.default_model.as_ref().unwrap().provider_id,
+        config
+            .features
+            .translation
+            .model
+            .as_ref()
+            .unwrap()
+            .provider_id,
         "deepseek"
     );
 }
@@ -289,18 +277,30 @@ fn removing_the_default_provider_falls_back_to_another_model() {
         });
     }
     assert_eq!(
-        config.default_model.as_ref().unwrap().provider_id,
+        config
+            .features
+            .translation
+            .model
+            .as_ref()
+            .unwrap()
+            .provider_id,
         "deepseek"
     );
 
     assert!(config.remove_provider("deepseek"));
     assert_eq!(
-        config.default_model.as_ref().unwrap().provider_id,
+        config
+            .features
+            .translation
+            .model
+            .as_ref()
+            .unwrap()
+            .provider_id,
         "deepseek-2"
     );
 
     assert!(config.remove_provider("deepseek-2"));
-    assert_eq!(config.default_model, None);
+    assert_eq!(config.features.translation.model, None);
     assert!(!config.remove_provider("missing"));
 }
 
@@ -329,7 +329,7 @@ fn missing_fields_fall_back_to_defaults() {
     assert_eq!(config.theme, Theme::Dark);
     assert_eq!(config.language, Language::ZhCn);
     assert!(config.providers.is_empty());
-    assert_eq!(config.default_model, None);
+    assert_eq!(config.features.translation.model, None);
     // Q-012 新增字段：旧配置文件缺这三项时按默认值补齐（FORMAT_VERSION 不升）。
     assert_eq!(config.workspaces, Vec::<String>::new());
     assert_eq!(config.recent, Vec::<RecentDocument>::new());

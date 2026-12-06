@@ -22,37 +22,40 @@ pub(crate) enum EngineTest {
 }
 
 impl App {
-    /// 保存一个实例（新建或编辑）：写配置、必要时设默认模型、重建运行时。
+    /// 保存一个实例（新建或编辑）：写配置、必要时给翻译选上第一个模型、重建运行时。
     ///
-    /// 唯一一次自动默认：保存前还没有默认模型、且这个实例有模型时，把它的第一个模型设为默认。
+    /// 唯一一次自动选择：保存前翻译还没有模型、且这个实例有模型时，选它的第一个模型；
+    /// 不改当前引擎（用户可能只想先把基座配好，翻译仍用免费源）。
     pub(crate) fn save_provider_profile(
         &mut self,
         profile: ProviderProfile,
         cx: &mut Context<Self>,
     ) {
-        let had_default = self.config.default_model.is_some();
+        let had_model = self.config.features.translation.model.is_some();
         let first_model = profile.models.first().map(|model| model.id.clone());
         let provider_id = profile.id.clone();
         self.config.upsert_provider(profile);
-        if !had_default && let Some(model_id) = first_model {
-            self.config.set_default_model(&provider_id, &model_id);
+        if !had_model && let Some(model_id) = first_model {
+            self.config.set_translation_model(&provider_id, &model_id);
         }
         self.after_models_changed(cx);
     }
 
     /// 当前生效的引擎。
     pub(crate) fn engine_kind(&self) -> TranslationEngine {
-        self.config.translation_engine
+        self.config.features.translation.engine
     }
 
     /// 当前选中的免费翻译源；只有引擎 = 免费时才返回（未显式选择时回退第一个内置源）。
     pub(crate) fn free_source(&self) -> Option<FreeSource> {
-        if self.config.translation_engine != TranslationEngine::Free {
+        if self.config.features.translation.engine != TranslationEngine::Free {
             return None;
         }
         Some(
             self.config
-                .free_translation
+                .features
+                .translation
+                .free_source
                 .as_deref()
                 .and_then(FreeSource::from_id)
                 .unwrap_or(FreeSource::ALL[0]),
@@ -61,10 +64,11 @@ impl App {
 
     /// 翻译服务类型开关：`free` / `model`。两类选择各自保留，不清空。
     pub(crate) fn set_engine_kind(&mut self, kind: &str, cx: &mut Context<Self>) {
-        self.seg_engine_from = crate::settings_view::engine_index(self.config.translation_engine);
+        self.seg_engine_from =
+            crate::settings_view::engine_index(self.config.features.translation.engine);
         match kind {
-            "free" => self.config.translation_engine = TranslationEngine::Free,
-            "model" => self.config.translation_engine = TranslationEngine::Model,
+            "free" => self.config.features.translation.engine = TranslationEngine::Free,
+            "model" => self.config.features.translation.engine = TranslationEngine::Model,
             _ => return,
         }
         self.engine_test = None;
@@ -73,13 +77,13 @@ impl App {
 
     /// 选择免费翻译源（同时把引擎切到免费）。
     pub(crate) fn set_free_source(&mut self, source: FreeSource, cx: &mut Context<Self>) {
-        self.config.free_translation = Some(source.id().to_owned());
-        self.config.translation_engine = TranslationEngine::Free;
+        self.config.features.translation.free_source = Some(source.id().to_owned());
+        self.config.features.translation.engine = TranslationEngine::Free;
         self.engine_test = None;
         self.after_models_changed(cx);
     }
 
-    /// 切换默认模型的模型商：落到该实例第一个启用的模型，同时把引擎切到模型。
+    /// 切换翻译模型的模型商：落到该实例第一个启用的模型，同时把引擎切到模型。
     pub(crate) fn set_default_provider(&mut self, provider_id: &str, cx: &mut Context<Self>) {
         let model_id = self
             .config
@@ -91,56 +95,33 @@ impl App {
         }
     }
 
-    /// 切换默认模型；实例或模型不存在时什么都不做。
+    /// 切换翻译使用的模型；实例或模型不存在时什么都不做。
     pub(crate) fn set_default_model(
         &mut self,
         provider_id: &str,
         model_id: &str,
         cx: &mut Context<Self>,
     ) {
-        if !self.config.set_default_model(provider_id, model_id) {
+        if !self.config.set_translation_model(provider_id, model_id) {
             return;
         }
-        self.config.translation_engine = TranslationEngine::Model;
+        self.config.features.translation.engine = TranslationEngine::Model;
         self.engine_test = None;
         self.after_models_changed(cx);
     }
 
-    /// 当前默认模型是否关闭思考模式（翻译不需要思考；默认关闭该开关）。
+    /// 翻译是否关闭思考模式：功能设置优先，其次模型默认。
     pub(crate) fn disable_reasoning(&self) -> bool {
-        self.config
-            .default_selection()
-            .is_some_and(|(_, model)| model.params.disable_reasoning.unwrap_or(false))
+        self.config.translation_disable_reasoning()
     }
 
-    /// 设置当前默认模型是否请求关闭思考模式。
+    /// 设置翻译功能是否请求关闭思考模式；只写功能配置，不改模型基座。
     pub(crate) fn set_disable_reasoning(&mut self, on: bool, cx: &mut Context<Self>) {
-        let Some((provider_id, model_id)) = self
-            .config
-            .default_selection()
-            .map(|(provider, model)| (provider.id.clone(), model.id.clone()))
-        else {
-            return;
-        };
-        let Some(model) = self
-            .config
-            .providers
-            .iter_mut()
-            .find(|provider| provider.id == provider_id)
-            .and_then(|provider| {
-                provider
-                    .models
-                    .iter_mut()
-                    .find(|model| model.id == model_id)
-            })
-        else {
-            return;
-        };
-        model.params.disable_reasoning = Some(on);
+        self.config.features.translation.disable_reasoning = Some(on);
         self.after_models_changed(cx);
     }
 
-    /// 删除实例；默认模型回退到其余实例第一个可用模型（没有就清空）。
+    /// 删除实例；翻译的模型引用落在它身上时回退到其余实例第一个可用模型。
     pub(crate) fn remove_provider(&mut self, id: &str, cx: &mut Context<Self>) {
         if !self.config.remove_provider(id) {
             return;
@@ -148,9 +129,9 @@ impl App {
         self.after_models_changed(cx);
     }
 
-    /// 模型配置变化后的统一收尾：默认模型有效性 → 缓存作用域 → 运行时 provider → 防抖落盘。
+    /// 模型配置变化后的统一收尾：翻译模型引用有效性 → 缓存作用域 → 运行时 provider → 防抖落盘。
     fn after_models_changed(&mut self, cx: &mut Context<Self>) {
-        self.config.ensure_default_model();
+        self.config.ensure_translation_model();
         self.apply_cache_scope();
         self.apply_provider(cx);
         self.schedule_settings_save(cx);
@@ -221,7 +202,7 @@ impl App {
         if provider.models.len() == before {
             return;
         }
-        self.config.ensure_default_model();
+        self.config.ensure_translation_model();
         self.after_models_changed(cx);
     }
 
@@ -263,15 +244,18 @@ impl App {
         .detach();
     }
 
-    /// 测试当前默认模型商：复用模型页的 `GET /models`，结果写进行内测试状态。
+    /// 测试当前翻译使用的模型商：复用模型页的 `GET /models`，结果写进行内测试状态。
     pub(crate) fn test_current_model(&mut self, cx: &mut Context<Self>) {
-        let target = self.config.default_selection().map(|(provider, model)| {
-            (
-                provider.base_url.clone(),
-                provider.api_key.clone(),
-                model.id.clone(),
-            )
-        });
+        let target = self
+            .config
+            .translation_selection()
+            .map(|(provider, model)| {
+                (
+                    provider.base_url.clone(),
+                    provider.api_key.clone(),
+                    model.id.clone(),
+                )
+            });
         let Some((base_url, api_key, model)) = target else {
             self.engine_test = Some(EngineTest::Done {
                 ok: false,
@@ -420,20 +404,21 @@ impl App {
         }
         let locale = self.locale;
         let free_source = self.free_source();
-        let model_missing = self.config.translation_engine == TranslationEngine::Model
-            && self.config.default_selection().is_none();
+        let model_missing = self.config.features.translation.engine == TranslationEngine::Model
+            && self.config.translation_selection().is_none();
+        let disable_reasoning = self.config.translation_disable_reasoning();
         let built: Result<Arc<dyn TranslationProvider>, loommd_translate::ProviderError> =
             if let Some(source) = free_source {
                 Ok(Arc::from(loommd_translate::build_free(source)))
             } else {
-                let built = match self.config.default_selection() {
+                let built = match self.config.translation_selection() {
                     Some((provider, model)) => OpenAiCompatible::from_sources(
                         Some(&provider.base_url),
                         Some(&provider.api_key),
                         Some(&model.id),
-                        model.params.disable_reasoning.unwrap_or(false),
+                        disable_reasoning,
                     ),
-                    // 没有默认模型时仍允许纯环境变量（旧行为）。
+                    // 没有翻译模型时仍允许纯环境变量（旧行为）。
                     None => OpenAiCompatible::from_sources(None, None, None, false),
                 };
                 built.map(|provider| Arc::new(provider) as Arc<dyn TranslationProvider>)

@@ -45,13 +45,11 @@ impl App {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let config = &self.config;
-        let selection = config.default_selection();
 
         let mut rows: Vec<AnyElement> = Vec::with_capacity(config.providers.len());
         for provider in &config.providers {
             let id = provider.id.clone();
             let name = provider.name.clone();
-            let is_default = selection.is_some_and(|(selected, _)| selected.id == provider.id);
             let enabled = provider.is_enabled();
             let model_count = provider.models.len();
 
@@ -62,24 +60,13 @@ impl App {
                 .gap(px(2.))
                 .cursor_pointer()
                 .child(
-                    h_flex()
-                        .gap(px(8.))
-                        .items_center()
-                        .child(
-                            div()
-                                .truncate()
-                                .text_size(typography::text())
-                                .font_weight(typography::ROW_WEIGHT)
-                                .child(name.clone()),
-                        )
-                        .when(is_default, |this| {
-                            this.child(
-                                div()
-                                    .text_size(typography::small())
-                                    .text_color(cx.theme().primary)
-                                    .child(tr(locale, Text::SettingsProviderDefaultBadge)),
-                            )
-                        }),
+                    h_flex().gap(px(8.)).items_center().child(
+                        div()
+                            .truncate()
+                            .text_size(typography::text())
+                            .font_weight(typography::ROW_WEIGHT)
+                            .child(name.clone()),
+                    ),
                 )
                 .child(
                     div()

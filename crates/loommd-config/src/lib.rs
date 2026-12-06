@@ -17,9 +17,11 @@ pub use model::{Attachments, ModelParams, ModelProfile, ModelRef, Protocol, Prov
 /// v2（Q-038）：单 provider 扁平结构 → `providers` 列表 + `default_model` 引用；
 /// v3（Q-038 对齐 Loom）：每个模型增加启用开关与参数（上下文 / 输出 / 推理 / 附件）；
 /// v4（Q-039）：新增 `free_translation`（免费翻译源）；
-/// v5（Q-039）：新增 `translation_engine`（免费源 / 大模型），引擎与具体服务选择分开。
+/// v5（Q-039）：新增 `translation_engine`（免费源 / 大模型）；
+/// v6（Q-039）：模型基座与功能配置分离——`providers` 是基座，`features.translation`
+/// 保存翻译自己的引擎 / 免费源 / 模型引用 / 调用参数。
 /// 读到旧版本时在 [`Config::load`] 里迁移，保存一律写当前版本。
-pub const FORMAT_VERSION: u32 = 5;
+pub const FORMAT_VERSION: u32 = 6;
 
 /// 配置目录名（Windows 用 `LoomMD`，其余平台用小写 `loommd`）。
 const APP_DIR: &str = "LoomMD";
@@ -183,6 +185,38 @@ pub enum TranslationEngine {
     Model,
 }
 
+/// 一个功能的模型调用设置（基座之上的消费者配置）。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FeatureSettings {
+    /// 该功能使用的模型；引用 `providers` 里的实例与模型。
+    pub model: Option<ModelRef>,
+    /// 该功能是否请求关闭思考模式；`None` = 用模型默认（Q-039）。
+    pub disable_reasoning: Option<bool>,
+}
+
+/// 翻译功能：引擎 + 免费源 + 模型调用设置。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TranslationSettings {
+    pub engine: TranslationEngine,
+    /// 记住的免费源 id；为空时运行时回退第一个内置源。
+    pub free_source: Option<String>,
+    /// 翻译使用的模型；与免费源选择互不覆盖。
+    pub model: Option<ModelRef>,
+    /// 翻译是否关闭思考；`None` = 用模型默认。
+    pub disable_reasoning: Option<bool>,
+    /// v1 迁移出来的模型：只有它额外读旧缓存作用域（`{model}/prompt-v{N}`）。
+    pub legacy_scope_model: Option<ModelRef>,
+}
+
+/// 各功能的配置。模型基座在 [`Config::providers`]；功能只引用它并决定调用方式。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Features {
+    pub translation: TranslationSettings,
+}
+
 /// 最近打开的文档。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecentDocument {
@@ -199,18 +233,10 @@ pub struct Config {
     pub version: u32,
     pub theme: Theme,
     pub language: Language,
-    /// 已保存的模型商实例（Q-038）。
+    /// 模型商基座：已保存的模型商实例与模型（Q-038）。
     pub providers: Vec<ProviderProfile>,
-    /// 当前生效的翻译引擎；与下面的具体选择分开，切换引擎不丢选择。
-    pub translation_engine: TranslationEngine,
-    /// 默认翻译模型；引用 `providers` 里的实例与模型。
-    pub default_model: Option<ModelRef>,
-    /// 记住的免费翻译源 id（内置常量，见 `loommd-translate` 的 free 模块）。
-    /// 为空时运行时回退第一个内置源；切到大模型时不清空。
-    pub free_translation: Option<String>,
-    /// v1 迁移出来的那个默认模型：只有它额外读旧缓存作用域（`{model}/prompt-v{N}`）。
-    /// 用户后来切换默认模型也不清除，切回来仍命中旧缓存。
-    pub legacy_scope_model: Option<ModelRef>,
+    /// 各功能自己的模型引用与调用参数（Q-039）；不写回模型基座。
+    pub features: Features,
     /// 已添加的工作区文件夹（Q-012）。
     pub workspaces: Vec<String>,
     /// 最近打开的文档，最新在前（Q-012；「启动时打开」与「最近访问」共用）。
@@ -243,7 +269,55 @@ impl Default for Config {
             theme: Theme::default(),
             language: Language::default(),
             providers: Vec::new(),
-            translation_engine: TranslationEngine::Free,
+            features: Features::default(),
+            workspaces: Vec::new(),
+            recent: Vec::new(),
+            startup: Startup::default(),
+            rail_glass: true,
+            rail_opacity: RAIL_OPACITY_DEFAULT,
+            default_layout: DefaultLayout::default(),
+            default_translation: DefaultTranslation::default(),
+            body_width: BodyWidth::default(),
+            sidebar_width: SIDEBAR_WIDTH_DEFAULT,
+        }
+    }
+}
+
+/// v2–v5 配置结构（迁移读取用）：字段是旧版本的超集，缺字段按 v6 的默认值补齐。
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+struct LegacyConfig {
+    version: u32,
+    theme: Theme,
+    language: Language,
+    providers: Vec<ProviderProfile>,
+    /// v5 才有；v2–v4 缺失时按下面的规则推断。
+    translation_engine: Option<TranslationEngine>,
+    /// v2–v5 的“默认模型”，实际只服务翻译。
+    default_model: Option<ModelRef>,
+    /// v4–v5 的免费源选择。
+    free_translation: Option<String>,
+    /// v1 迁移出来的旧缓存回退模型。
+    legacy_scope_model: Option<ModelRef>,
+    workspaces: Vec<String>,
+    recent: Vec<RecentDocument>,
+    startup: Startup,
+    rail_glass: bool,
+    rail_opacity: u8,
+    default_layout: DefaultLayout,
+    default_translation: DefaultTranslation,
+    body_width: BodyWidth,
+    sidebar_width: u32,
+}
+
+impl Default for LegacyConfig {
+    fn default() -> Self {
+        Self {
+            version: 0,
+            theme: Theme::default(),
+            language: Language::default(),
+            providers: Vec::new(),
+            translation_engine: None,
             default_model: None,
             free_translation: None,
             legacy_scope_model: None,
@@ -320,9 +394,58 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 impl Config {
+    /// v2–v5 → v6：把全局的 `default_model` / `translation_engine` / `free_translation`
+    /// 搬进 `features.translation`；模型基座本身不动。
+    fn from_legacy(legacy: LegacyConfig) -> Self {
+        let engine = legacy.translation_engine.unwrap_or_else(|| {
+            if legacy.free_translation.is_some() {
+                TranslationEngine::Free
+            } else if legacy.default_model.is_some() {
+                TranslationEngine::Model
+            } else {
+                TranslationEngine::Free
+            }
+        });
+        // 旧的模型级“关闭思考”只迁移一次，变成翻译功能的初始值；模型参数保留作默认。
+        let disable_reasoning = legacy.default_model.as_ref().and_then(|reference| {
+            legacy
+                .providers
+                .iter()
+                .find(|provider| provider.id == reference.provider_id)
+                .and_then(|provider| provider.model(&reference.model_id))
+                .and_then(|model| model.params.disable_reasoning)
+        });
+        Self {
+            version: FORMAT_VERSION,
+            theme: legacy.theme,
+            language: legacy.language,
+            providers: legacy.providers,
+            features: Features {
+                translation: TranslationSettings {
+                    engine,
+                    free_source: legacy.free_translation,
+                    model: legacy.default_model,
+                    disable_reasoning,
+                    legacy_scope_model: legacy.legacy_scope_model,
+                },
+            },
+            workspaces: legacy.workspaces,
+            recent: legacy.recent,
+            startup: legacy.startup,
+            rail_glass: legacy.rail_glass,
+            rail_opacity: legacy
+                .rail_opacity
+                .clamp(RAIL_OPACITY_MIN, RAIL_OPACITY_MAX),
+            default_layout: legacy.default_layout,
+            default_translation: legacy.default_translation,
+            body_width: legacy.body_width,
+            sidebar_width: clamp_sidebar_width(legacy.sidebar_width),
+        }
+    }
+
     /// 读取配置；文件不存在（首次运行）视为默认配置。
     ///
-    /// v1（Q-038 之前的单 provider 结构）在这里迁移成 v2；其他版本拒绝。
+    /// v1–v5 在这里迁移成 v6；其他版本拒绝。
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
         let text = match std::fs::read_to_string(path) {
             Ok(text) => text,
@@ -339,8 +462,8 @@ impl Config {
             .unwrap_or(1) as u32;
         let mut config = match version {
             1 => Config::from_v1(serde_json::from_value::<ConfigV1>(value)?),
-            // v2 / v3 / v4 只缺新字段，serde 默认补齐；引擎与迁移写回在下面统一处理。
-            2..=4 => serde_json::from_value::<Config>(value)?,
+            // v2–v5：旧结构读取后搬进功能配置；引擎 / 模型归属在 `from_legacy` 里判断。
+            2..=5 => Config::from_legacy(serde_json::from_value::<LegacyConfig>(value)?),
             FORMAT_VERSION => serde_json::from_value::<Config>(value)?,
             found => {
                 return Err(ConfigError::Version {
@@ -350,20 +473,11 @@ impl Config {
             }
         };
         config.sidebar_width = clamp_sidebar_width(config.sidebar_width);
-        // 手改配置 / 停用默认承载商后，引用可能失效：读入时回退到第一个启用模型。
-        config.ensure_default_model();
+        // 手改配置 / 停用模型后，翻译的模型引用可能失效：读入时回退到第一个启用模型。
+        config.ensure_translation_model();
         if version < FORMAT_VERSION {
-            config.version = FORMAT_VERSION;
-            // 旧版本迁移：免费源选择优先；否则有默认模型就用模型；两者都空时落到免费源
-            // （新用户开箱即用，不配置模型也能翻译）。
-            config.translation_engine = if config.free_translation.is_some() {
-                TranslationEngine::Free
-            } else if config.default_model.is_some() {
-                TranslationEngine::Model
-            } else {
-                TranslationEngine::Free
-            };
             // 迁移后立即落盘为当前版本：下次启动不必再走一遍。写失败不阻塞本次会话。
+            config.version = FORMAT_VERSION;
             let _ = config.save(path);
         }
         Ok(config)
