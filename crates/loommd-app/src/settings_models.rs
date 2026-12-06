@@ -35,8 +35,8 @@ use crate::sidebar::hover_fills;
 use crate::title_bar::icon;
 use crate::typography;
 
-/// 弹窗宽度：容纳地址 / key 与模型列表，又不至于占满窗口。
-const EDITOR_WIDTH: f32 = 620.;
+/// 弹窗宽度：左右两栏（可用模型 / 已添加模型）需要更宽。
+const EDITOR_WIDTH: f32 = 960.;
 /// 表单左侧标签列宽。
 const LABEL_WIDTH: f32 = 92.;
 /// 服务卡片的品牌标识尺寸。
@@ -482,10 +482,11 @@ impl App {
                 }
             };
         let app_weak = cx.weak_entity();
+        let catalog = loommd_translate::catalog_models_for(&self.catalog, &name, &base_url);
         let editor = cx.new(|cx| {
             ProviderEditor::new(
                 app_weak, locale, editing, kind, protocol, enabled, key_env, id, name, base_url,
-                api_key, models, window, cx,
+                api_key, models, catalog, window, cx,
             )
         });
         let title = if editing {
@@ -553,6 +554,7 @@ fn provider_host(provider: &ProviderProfile) -> String {
 
 mod editor;
 mod fetch;
+mod right;
 mod view;
 
 use editor::ProviderEditor;

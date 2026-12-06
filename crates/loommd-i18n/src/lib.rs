@@ -272,6 +272,22 @@ texts! {
     SettingsCatalogUpdate,
     SettingsCatalogUpdating,
     SettingsCatalogFailed,
+    SettingsServiceModels,
+    SettingsAddedModels,
+    SettingsSearchAdded,
+    SettingsContextWindow,
+    SettingsMaxOutput,
+    SettingsContextWindowShort,
+    SettingsMaxOutputShort,
+    SettingsReasoning,
+    SettingsAttachments,
+    SettingsAttachmentImage,
+    SettingsAttachmentPdf,
+    SettingsAttachmentAudio,
+    SettingsAttachmentVideo,
+    SettingsAdvanced,
+    SettingsKeyEnv,
+    SettingsCatalogFallback,
 }
 
 /// 取文案。

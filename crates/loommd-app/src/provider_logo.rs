@@ -67,14 +67,26 @@ const NAME_ALIASES: &[(&str, &str)] = &[
     ("tongyi", "qwen"),
 ];
 
-pub(crate) fn provider_logo(provider: &ProviderProfile, size: f32, _cx: &GpuiApp) -> AnyElement {
-    let slug = slug_for(provider);
+pub(crate) fn provider_logo(provider: &ProviderProfile, size: f32, cx: &GpuiApp) -> AnyElement {
+    let model_hint = provider.models.first().map(|model| model.id.as_str());
+    logo_from(&provider.name, &provider.base_url, model_hint, size, cx)
+}
+
+/// 弹窗里还没保存成 `ProviderProfile` 时用：按当前输入的名称 / 地址 / 模型 ID 取图标。
+pub(crate) fn logo_from(
+    name: &str,
+    base_url: &str,
+    model_hint: Option<&str>,
+    size: f32,
+    _cx: &GpuiApp,
+) -> AnyElement {
+    let slug = slug_for_parts(name, base_url, model_hint);
     let mark: AnyElement = match slug {
         Some(slug) => img(SharedString::from(format!("provider-logos/{slug}.svg")))
             .w(px(size * 0.78))
             .h(px(size * 0.78))
             .into_any_element(),
-        None => monogram(provider, size),
+        None => monogram(name, base_url, size),
     };
     // 浅色底保证 OpenAI / Anthropic 这类深色标志在暗色主题下仍可见。
     div()
@@ -91,14 +103,13 @@ pub(crate) fn provider_logo(provider: &ProviderProfile, size: f32, _cx: &GpuiApp
 }
 
 /// 首字母块（无品牌资产时）。
-fn monogram(provider: &ProviderProfile, size: f32) -> AnyElement {
-    let initial = provider
-        .name
+fn monogram(name: &str, base_url: &str, size: f32) -> AnyElement {
+    let initial = name
         .chars()
         .find(|ch| ch.is_alphanumeric())
         .map(|ch| ch.to_uppercase().to_string())
         .unwrap_or_else(|| "?".to_owned());
-    let color = brand_color(provider);
+    let color = brand_color(name, base_url);
     div()
         .w(px(size))
         .h(px(size))
@@ -114,8 +125,8 @@ fn monogram(provider: &ProviderProfile, size: f32) -> AnyElement {
         .into_any_element()
 }
 
-fn brand_color(provider: &ProviderProfile) -> Hsla {
-    let key = format!("{} {}", provider.name, provider.base_url).to_ascii_lowercase();
+fn brand_color(name: &str, base_url: &str) -> Hsla {
+    let key = format!("{name} {base_url}").to_ascii_lowercase();
     if key.contains("deepseek") {
         hsla(220. / 360., 0.98, 0.67, 1.)
     } else if key.contains("openai") || key.contains("chatgpt") {
@@ -138,10 +149,10 @@ fn brand_color(provider: &ProviderProfile) -> Hsla {
 }
 
 /// 匹配品牌图标；识别不到返回 `None`。
-pub(crate) fn slug_for(provider: &ProviderProfile) -> Option<&'static str> {
-    by_name(&provider.name)
-        .or_else(|| by_name(&provider.base_url))
-        .or_else(|| provider.models.iter().find_map(|model| by_name(&model.id)))
+fn slug_for_parts(name: &str, base_url: &str, model_hint: Option<&str>) -> Option<&'static str> {
+    by_name(name)
+        .or_else(|| by_name(base_url))
+        .or_else(|| model_hint.and_then(by_name))
 }
 
 fn by_name(value: &str) -> Option<&'static str> {

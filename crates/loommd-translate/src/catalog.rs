@@ -253,6 +253,31 @@ pub fn save_cache(path: &Path, catalog: &Catalog, raw: &Value) -> Result<(), Cat
     result.map_err(CatalogError::Io)
 }
 
+/// 按服务商名称 / 地址筛出目录里的模型。
+///
+/// 编辑弹窗打开时用一次：左侧“该服务的模型”优先展示这里的条目，
+/// 每行的上下文 / 输出 / 推理 / 附件也取自同一份目录。
+pub fn vendor_models(catalog: &Catalog, vendor_name: &str, base_url: &str) -> Vec<CatalogModel> {
+    let name = normalize(vendor_name);
+    let base = normalize(base_url);
+    catalog
+        .models
+        .iter()
+        .filter(|entry| {
+            let name_hit = !name.is_empty()
+                && (normalize(&entry.vendor_key) == name || normalize(&entry.vendor_name) == name);
+            let base_hit = !base.is_empty()
+                && entry.base_url.as_deref().is_some_and(|entry_base| {
+                    let entry_base = normalize(entry_base);
+                    !entry_base.is_empty()
+                        && (base.contains(&entry_base) || entry_base.contains(&base))
+                });
+            name_hit || base_hit
+        })
+        .cloned()
+        .collect()
+}
+
 /// 按模型 ID 找目录条目：全 ID 精确 > 叶子精确，再按供应商名称 / 地址加分。
 ///
 /// 同一个模型可能出现在聚合站和官方目录里；带上供应商锚点避免选错元数据。
