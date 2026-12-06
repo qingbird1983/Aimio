@@ -5,6 +5,7 @@
 //! 跳转用 `TextViewState::reveal_range`。源码布局没有右栏，按钮禁用。
 
 use std::ops::Range;
+use std::time::Duration;
 
 use gpui_kit::StatefulInteractiveElement as _;
 use gpui_kit::assets::IconName;
@@ -28,6 +29,10 @@ use crate::title_bar::{Hint, ICON_BUTTON, ICON_BUTTON_RADIUS, icon, icon_button}
 pub(crate) const PANEL_WIDTH: f32 = 240.;
 /// 主区可用宽低于这个值时改为悬浮面板。
 const FLOATING_BREAKPOINT: f32 = 1150.;
+/// 面板滑入 / 滑出的时长（与左栏弹簧的观感对齐）。
+pub(crate) const OUTLINE_SLIDE: Duration = Duration::from_millis(260);
+/// 关闭后多留一点时间再卸载面板，保证滑出动画播完。
+const OUTLINE_SETTLE: Duration = Duration::from_millis(320);
 
 impl App {
     /// 顶栏「大纲」按钮：源码布局下禁用，其余布局开关侧边面板。
@@ -65,15 +70,45 @@ impl App {
             .child(icon(IconName::ListTree, 18., ink2(cx)))
             .on_click(move |_, _, cx| {
                 weak.update(cx, |this, cx| {
-                    this.outline_open = !this.outline_open;
-                    if !this.outline_open {
-                        this.outline_active = None;
+                    if this.outline_open {
+                        this.close_outline(cx);
+                    } else {
+                        this.open_outline(cx);
                     }
-                    cx.notify();
                 })
                 .ok();
             })
             .into_any_element()
+    }
+
+    /// 打开目录：取消关闭动画、清掉待卸载任务。
+    pub(crate) fn open_outline(&mut self, cx: &mut Context<Self>) {
+        self.outline_close_task = None;
+        self.outline_open = true;
+        cx.notify();
+    }
+
+    /// 关闭目录的滑出动画是否还在播（面板仍占位）。
+    pub(crate) fn outline_closing(&self) -> bool {
+        self.outline_close_task.is_some()
+    }
+
+    /// 关闭目录：先播滑出（面板仍占位 `OUTLINE_SETTLE`），到点再卸载。
+    pub(crate) fn close_outline(&mut self, cx: &mut Context<Self>) {
+        if !self.outline_open {
+            return;
+        }
+        self.outline_open = false;
+        self.outline_active = None;
+        self.outline_close_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(OUTLINE_SETTLE).await;
+            this.update(cx, |this, cx| {
+                this.outline_close_task = None;
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
     }
 
     /// 大纲面板：占栏（`floating = false`）或悬浮（`floating = true`）。
@@ -112,11 +147,7 @@ impl App {
             .hover(move |this| this.text_color(normal))
             .on_click(move |_, _, cx| {
                 close_weak
-                    .update(cx, |this, cx| {
-                        this.outline_open = false;
-                        this.outline_active = None;
-                        cx.notify();
-                    })
+                    .update(cx, |this, cx| this.close_outline(cx))
                     .ok();
             })
             // 收起箭头朝面板外侧：停左 `«`、停右 `»`。

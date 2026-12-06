@@ -117,11 +117,11 @@ pub(crate) struct App {
     pub(crate) visible_blocks: Option<Range<usize>>,
     /// 滚动位置轮询任务：进入译文后每 400ms 读一次可见块，变化就调度窗口翻译。
     pub(crate) scroll_watch: Option<Task<()>>,
-    /// 大纲：标题树（随 `units` 一起在后台解析）。
+    /// 目录标题树与面板状态；`outline_close_task` 在关闭滑出期间保持 Some。
     pub(crate) outline: Vec<loommd_md::Heading>,
-    /// 大纲面板是否展开；`outline_active` 是当前点击的标题（只加深文字，不铺背景）。
     pub(crate) outline_open: bool,
     pub(crate) outline_active: Option<usize>,
+    pub(crate) outline_close_task: Option<Task<()>>,
     /// `units` 是否与当前 `source` 同步——后台解析完成前为 `false`。
     pub(crate) units_ready: bool,
     /// 每次原文变化自增；后台解析结果回来时序号对不上就丢弃。
@@ -352,8 +352,7 @@ impl App {
         let seg_engine_from =
             crate::settings_view::engine_index(config.features.translation.engine);
         let Engine { provider, mock } = engine;
-        // 先记 `None`：首帧一定要走一次 `glass::apply`，否则窗口创建时的 Blurred
-        // 与根表面底色清不掉（之前的初始化直接写成 `Some(..)`，首帧被跳过）。
+        // 首帧必须走一次 glass::apply，否则 Blurred 与根表面底色清不掉。
         let applied_glass = None;
 
         let mut app = Self {
@@ -373,6 +372,7 @@ impl App {
             outline: Vec::new(),
             outline_open: false,
             outline_active: None,
+            outline_close_task: None,
             units_ready: false,
             units_generation: 0,
             cache,

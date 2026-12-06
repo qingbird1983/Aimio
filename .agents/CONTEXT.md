@@ -22,9 +22,12 @@
 
 - **`outline.rs`**：`render_outline_button` 改成开关（源码布局禁用）；`outline_panel(floating)`
   画面板（占栏与正文同底色、无竖线、列表底部留白 24；悬浮才铺半透明底 + 圆角；
-  header 按侧别镜像：停左 `«`+`⇆`，停右 `⇆`+`»`）；`outline_floating(viewport)`
+  header 按侧别镜像：停左 `«`+`⇆`，停右 `⇆`+`»`）；`open_outline` / `close_outline`
+  管开关与关闭动画（关闭后 320ms 才卸载）；`outline_floating(viewport)`
   用 `视口宽 - 侧栏宽 < 1150` 判定悬浮；`outline_item` 一级缩进 + 颜色规则。
   界面文案「大纲」统一改称「目录」（`Text::Outline`，英文 Contents）。
+- **`panes.rs`**：占栏宽度用 `rail::RAIL_SPRING` 弹簧（安全时占位一起滑，否则内容裁剪滑入
+  滑出）；悬浮 260ms 位移 + 淡入淡出，关闭反向。
 - **`panes.rs`**：`reading_with_outline(window, capped)` 把面板贴在**阅读栏**一侧（不是整页），
   Split 下夹在右栏里，不挤压编辑器；悬浮用 relative 容器 + absolute 覆盖层。
   `render_body` 改为接收 `window`。
@@ -41,10 +44,11 @@
 - **passed（真机，`排版语法演示.md`）**：宽窗口占栏（左 / 右两种侧别，与正文同底色、
   无竖线、底部留白一致）；窄窗口悬浮（半透明 + 圆角 + 阴影，正文不被挤窄）；
   `«` / `»` 关闭与 `⇆` 换边的位置镜像；设置 › 外观「目录默认停靠位置」立即写盘并在
-  `config.json` 核对；H1/H2 不缩进、H3+ 一级；点击标题滚动；顶栏 tooltip 显示「目录」。
+  `config.json` 核对；H1/H2 不缩进、H3+ 一级；点击标题滚动；顶栏 tooltip 显示「目录」；
+  占栏展开 / 收起弹簧、悬浮滑入淡入与反向滑出（动画中途截图确认）。
 - **passed（门禁）**：fmt；clippy `-D warnings`；`cargo test --workspace --locked`；
   `check-size`（软提醒）；`check-secrets`。
-- **not run**：暗色主题下的面板观感；macOS / Linux；超长大纲滚动性能。
+- **not run**：暗色主题下的面板观感；macOS / Linux；超长目录滚动性能。
 
 ## 下一步
 

@@ -30,7 +30,7 @@ pub(crate) const RAIL_TOP_HEIGHT: f32 = 48.;
 pub(crate) const RAIL_HEADER_PAD: f32 = 12.;
 
 /// 侧栏宽度弹簧：临界阻尼（不过冲），固有频率按原 260ms 过渡折算。
-const RAIL_SPRING: SpringConfig = SpringConfig::new(576., 48., 1.);
+pub(crate) const RAIL_SPRING: SpringConfig = SpringConfig::new(576., 48., 1.);
 
 /// 拖完侧栏后静置多久落盘：手停下来的那一瞬就是「松手」，不必等 `mouse_up`。
 const RAIL_SAVE_IDLE: std::time::Duration = std::time::Duration::from_millis(350);

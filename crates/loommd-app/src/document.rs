@@ -135,6 +135,7 @@ impl App {
         self.outline = Vec::new();
         self.outline_open = false;
         self.outline_active = None;
+        self.outline_close_task = None;
         self.block_ranges = Vec::new();
         self.visible_blocks = None;
         self.scroll_watch = None;
