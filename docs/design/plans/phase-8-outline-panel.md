@@ -70,6 +70,8 @@
   关闭时弹簧收回，不卸载；悬浮额外按宽度比例淡入淡出。
 - **滚动跟随**：轮询 `logical_scroll_top()` → 源块偏移 → 标题序号 → `outline_active`；
   变化时 `OutlineList::scroll_to(ix)`（`ListState` 置顶），目录列表与正文同步。
+- **滚动条 / 指针隔离**：目录列表挂与正文同一套 `Scrollbar`（`gpui_base`，默认悬停淡入、
+  不常显）；目录层 `occlude()`，滚轮与点击不会穿透到下面的正文。
 - **点击**：设 `outline_active`、滚目录列表到该项，再 `preview_state.reveal_range` /
   译文列表 `scroll_to_reveal_item`。
 

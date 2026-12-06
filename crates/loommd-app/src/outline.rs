@@ -279,20 +279,35 @@ impl App {
             self.outline_list.sync(entries.len());
             let entries = std::rc::Rc::new(entries);
             let rows = entries.clone();
-            let list =
-                gpui_kit::gpui::list(self.outline_list.state(), move |index, _window, _cx| {
-                    outline_item(
-                        index,
-                        &rows[index],
-                        active_index == Some(index),
-                        normal,
-                        active,
-                        weak.clone(),
-                    )
-                })
+            let state = self.outline_list.state();
+            let list = gpui_kit::gpui::list(state.clone(), move |index, _window, _cx| {
+                outline_item(
+                    index,
+                    &rows[index],
+                    active_index == Some(index),
+                    normal,
+                    active,
+                    weak.clone(),
+                )
+            })
+            .flex_1()
+            .min_h_0()
+            .pt(px(4.));
+            // 目录列表自带滚动条（与正文同一套）：悬浮时也能看出还有多少条目。
+            let list = div()
+                .relative()
+                .flex()
+                .flex_col()
                 .flex_1()
                 .min_h_0()
-                .pt(px(4.));
+                .child(list)
+                .child(
+                    div().absolute().inset_0().child(
+                        gpui_kit::base::Scrollbar::vertical(&state)
+                            .id("outline-scrollbar")
+                            .viewport_from_layout(),
+                    ),
+                );
             panel = panel.child(list);
         }
         panel.into_any_element()

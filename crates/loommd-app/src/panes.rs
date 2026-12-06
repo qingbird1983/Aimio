@@ -194,6 +194,8 @@ impl App {
             .flex()
             .when(side == OutlineSide::Right, |this| this.justify_end())
             .overflow_hidden()
+            // 整块面板挡住指针：滚轮/点击不会穿透到下面的正文（悬浮时尤其明显）。
+            .occlude()
             .when(!docked, |this| {
                 this.rounded(px(10.))
                     .bg(cx.theme().popover.opacity(0.95))

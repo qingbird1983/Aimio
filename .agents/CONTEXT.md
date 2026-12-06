@@ -74,6 +74,8 @@
 - **滚动跟随靠轮询**：`TextView` 不派发滚动事件，`logical_scroll_top()` 是唯一稳定来源
   （与窗口化翻译同口径）；目录列表用 `ListState::scroll_to(ListOffset)` 置顶，
   不要用 `scroll_to_reveal_item`（依赖已测量项，打开瞬间会丢）。
+- **目录滚动条用全局那套**：`gpui_base::Scrollbar`（默认悬停淡入、不常显），不要另做常显；
+  目录层 `occlude()` 才能挡住滚轮穿透。
 - **`outline_list` 换文档要 reset**：`document.rs` 里重建 `OutlineList`，否则旧条目数残留。
 - **2026-12-07 界面字重门槛**：UI 与文档一致，标题 / 行标题最高 500（MEDIUM），
   不用 600/700（中文发虚发黑）；视觉基准 §1 已写明。
