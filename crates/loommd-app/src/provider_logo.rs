@@ -144,7 +144,7 @@ fn monogram(name: &str, base_url: &str, size: f32) -> AnyElement {
         .justify_center()
         .bg(color)
         .text_size(px(size * 0.5))
-        .font_weight(gpui_kit::gpui::FontWeight::SEMIBOLD)
+        .font_weight(gpui_kit::gpui::FontWeight::MEDIUM)
         .text_color(hsla(0., 0., 1., 1.))
         .child(initial)
         .into_any_element()

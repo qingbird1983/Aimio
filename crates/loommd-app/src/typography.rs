@@ -18,8 +18,8 @@ pub(crate) const TITLE: f32 = 22.;
 
 /// 行标题：只比正文重一档，避免中文字体在 SEMIBOLD 下发虚发黑。
 pub(crate) const ROW_WEIGHT: FontWeight = FontWeight::MEDIUM;
-/// 分组 / 页面标题。
-pub(crate) const HEADING_WEIGHT: FontWeight = FontWeight::SEMIBOLD;
+/// 分组 / 页面标题：与文档标题一致 500，不用 600/700。
+pub(crate) const HEADING_WEIGHT: FontWeight = FontWeight::MEDIUM;
 
 pub(crate) fn text() -> Pixels {
     px(TEXT)

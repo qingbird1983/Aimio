@@ -246,7 +246,7 @@ impl GalleryCard {
                         div()
                             .text_size(px(12.))
                             .line_height(px(16.))
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .font_weight(FontWeight::MEDIUM)
                             .text_color(ink(cx))
                             .truncate()
                             .child(SharedString::from(title.clone())),
@@ -285,7 +285,7 @@ impl GalleryCard {
                     div()
                         .text_size(px(15.))
                         .line_height(px(22.))
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .font_weight(FontWeight::MEDIUM)
                         .text_color(ink(cx))
                         .truncate()
                         .child(SharedString::from(self.model.name.clone())),
@@ -341,7 +341,7 @@ impl GalleryCard {
                     .pr(px(MORE_BUTTON + DOC_MORE_INSET))
                     .text_size(px(14.))
                     .line_height(px(20.))
-                    .font_weight(FontWeight::BOLD)
+                    .font_weight(FontWeight::MEDIUM)
                     .text_color(ink(cx))
                     .truncate()
                     .child(SharedString::from(self.model.name.clone())),

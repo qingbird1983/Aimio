@@ -295,6 +295,10 @@ pub fn run() {
             ]);
             // gpui-kit 默认亮色；按配置切到暗色（全局切换会自动刷新所有窗口）。
             KitTheme::change(ui_theme_mode(config.theme), None, cx);
+            // 界面字体与文档一致：系统 UI 字体（文档主题正文也是这套）。
+            KitTheme::update(cx, |theme| {
+                theme.font_family = ".SystemUIFont".into();
+            });
             // 文档主题（飞书）的链接色在主题 token 上，切主题会重载默认值，所以每次切完再覆写。
             crate::document_theme::apply(cx);
             // 设置页组件自带的文案（搜索框、Reset All 等）走 gpui-kit 自己的语言表。

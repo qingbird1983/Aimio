@@ -297,7 +297,7 @@ impl App {
                         .items_center()
                         .gap(px(4.))
                         .text_size(px(ROW_TEXT))
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .font_weight(FontWeight::MEDIUM)
                         .text_color(ink(cx))
                         .rounded(px(ROW_RADIUS))
                         .when(selected, |this| this.bg(active))
@@ -500,7 +500,7 @@ impl App {
                     .when(selected, |this| {
                         this.bg(active).font_weight(FontWeight::MEDIUM)
                     })
-                    .when(bold, |this| this.font_weight(FontWeight::SEMIBOLD))
+                    .when(bold, |this| this.font_weight(FontWeight::MEDIUM))
                     .hover(move |this| {
                         if selected {
                             this
@@ -535,7 +535,7 @@ impl App {
             .child(
                 div()
                     .text_size(px(ROW_TEXT))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_weight(FontWeight::MEDIUM)
                     .child(tr(locale, Text::SidebarEmptyTitle)),
             )
             .child(

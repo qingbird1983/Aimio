@@ -217,7 +217,7 @@ impl App {
             .child(
                 gpui_kit::gpui::div()
                     .text_lg()
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_weight(FontWeight::MEDIUM)
                     .child(title.to_owned()),
             )
             .children(lines.iter().map(|line| {
