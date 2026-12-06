@@ -166,18 +166,15 @@ pub(crate) struct App {
     pub(crate) expanded: HashSet<PathBuf>,
     /// 正在播放收起过渡的目录：子行多渲染到过渡结束为止。
     pub(crate) collapsing: HashSet<PathBuf>,
-    /// 鼠标停住的目录行：悬停时文件夹图标换成三角。
     pub(crate) hovered_dir: Option<PathBuf>,
-    /// 侧栏是否处于展开状态（窄窗口另按宽度判定）。
+    /// 侧栏是否处于展开状态（窄窗口另按宽度判定，带滞回）。
     pub(crate) sidebar_open: bool,
+    pub(crate) sidebar_auto_hidden: bool,
     /// 正在拖侧栏右边缘：(按下时的指针横坐标, 按下时的栏宽)。松手即清空（Q-022）。
     pub(crate) rail_drag: Option<(f32, f32)>,
-    /// 侧栏宽度的待落盘任务：手停下来 350ms 才写配置，期间每次移动都换掉它。
     pub(crate) rail_save_task: Option<Task<()>>,
-    /// 设置页 provider 改动的待落盘任务：停止输入 300ms 才写配置，期间每次改动都换掉它。
     pub(crate) settings_save_task: Option<Task<()>>,
     pub(crate) scan_generation: u64,
-    /// 每次切换文档自增；上一篇的翻译任务据此作废（Q-012）。
     pub(crate) session_generation: u64,
     /// 主区当前显示文档还是设置页（Q-015）。
     pub(crate) main_view: MainView,
@@ -402,6 +399,7 @@ impl App {
             collapsing: HashSet::new(),
             hovered_dir: None,
             sidebar_open: true,
+            sidebar_auto_hidden: false,
             rail_drag: None,
             rail_save_task: None,
             settings_save_task: None,
@@ -459,6 +457,8 @@ impl App {
 
 impl Render for App {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // 窄窗自动收起带滞回：避免窗口在阈值附近拉宽/拉窄时反复收放（文件树闪）。
+        self.sync_sidebar_auto_hide(window);
         // 宫格卡点击只登记路径（卡片实体拿不到窗口）；放到本轮渲染结束后处理，
         // 避免在 render 里弹未保存确认 / 切换编辑器内容。
         if let Some(path) = self.pending_gallery_document.take() {

@@ -110,34 +110,38 @@ pub(crate) fn rail_panel(
     inner: AnyElement,
 ) -> AnyElement {
     let target = px(if open { width } else { 0. });
+    // 两种动效共用同一棵子树（同 id 路径）：窗口跨过「让位会不会重排正文」的阈值时，
+    // 文件树/设置导航不会被重新挂载，避免那一帧闪一下。
+    let panel = div()
+        .absolute()
+        .left_0()
+        .top_0()
+        .bottom_0()
+        .overflow_hidden()
+        .bg(bg)
+        .border_r_1()
+        .border_color(border);
+    // 行内容固定为当前栏宽：裁剪层变窄时内容被裁掉右侧，观感是「从左边滑出」。
+    let rows = div().h_full().w(px(width)).child(inner);
     match motion {
-        RailMotion::Synced => div()
-            .absolute()
-            .left_0()
-            .top_0()
-            .bottom_0()
-            .overflow_hidden()
-            .bg(bg)
-            .border_r_1()
-            .border_color(border)
+        RailMotion::Synced => panel
             .with_spring(
-                SharedString::from(id),
+                id,
                 SpringAnimation::new(RAIL_SPRING).to(target),
                 |panel, width| panel.w(width),
             )
-            .child(inner)
+            .child(
+                div()
+                    .id(id_row_layer(id))
+                    .h_full()
+                    .overflow_hidden()
+                    .w(target)
+                    .child(rows),
+            )
             .into_any_element(),
-        RailMotion::Yielding => div()
-            .absolute()
-            .left_0()
-            .top_0()
-            .bottom_0()
-            .overflow_hidden()
-            // 底色与边框一次到位：占位已经让开，这一层必须立刻补上宽度。
+        RailMotion::Yielding => panel
+            .id(id)
             .w(target)
-            .bg(bg)
-            .border_r_1()
-            .border_color(border)
             .child(
                 div()
                     .h_full()
@@ -147,8 +151,7 @@ pub(crate) fn rail_panel(
                         SpringAnimation::new(RAIL_SPRING).to(target),
                         |layer, width| layer.w(width),
                     )
-                    // 行内容固定为当前栏宽：裁剪层变窄时内容被裁掉右侧，观感是「从左边滑出」。
-                    .child(div().h_full().w(px(width)).child(inner)),
+                    .child(rows),
             )
             .into_any_element(),
     }

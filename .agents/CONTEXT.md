@@ -29,7 +29,9 @@
 - **`panes.rs`**：`reading(window, capped)` 返回“正文 + 目录层”的相对容器；目录是绝对定位
   浮层，不参与正文布局，Split 下只盖预览；`outline_layer` 用 `rail::RAIL_SPRING`
   动画宽度 0↔240，悬浮额外按宽度淡入淡出。**底部留白统一**：源码页 20、阅读栏 20、
-  目录底边 20（悬浮 26），三种布局最后一行不再贴窗口。
+  目录底边 20（悬浮 26）；预览原来的 24 内容留白 + 16 渐隐已删。
+- **`rail.rs`**：两种 `RailMotion` 共用同一棵子树与 id 路径（跨阈值不重挂文件树）；
+  `sidebar.rs` 的窄窗自动收起加 40px 滞回（760 ↔ 800），避免临界反复收放。
 - **`loommd-config`**：`OutlineSide { Left, Right }`（默认 Left，serde snake_case）；
   `Config.outline_side` 有默认值，旧配置自动补齐；切边后 `save_config` 立即落盘。
 - **设置项**：设置 › 外观 ›「目录默认停靠位置」（左侧 / 右侧 segmented），读写同一个
@@ -64,6 +66,11 @@
 
 - **目录是页边浮层，不占正文布局**：默认停靠时正文列不移动；`reading` = content + layer，
   Split 下只盖预览。三种布局底部统一 `PAGE_BOTTOM`（20），悬浮面板底边 26。
+- **预览不再有自己的底部留白**：页面统一 20；不要再给 `TextView` 加 `pb` 或底部渐隐，
+  否则分栏时预览会比源码多出一截。
+- **左栏动效阈值会重挂文件树**：`RailMotion::Synced/Yielding` 必须共用同一棵子树与 id 路径
+  （`rail` → `rail-rows`），否则窗口跨过 `侧栏宽 + 正文上限`（默认 1100 DIP）时文件树闪；
+  窄窗自动收起有 40px 滞回（760 收起 / 800 恢复）。
 - **滚动跟随靠轮询**：`TextView` 不派发滚动事件，`logical_scroll_top()` 是唯一稳定来源
   （与窗口化翻译同口径）；目录列表用 `ListState::scroll_to(ListOffset)` 置顶，
   不要用 `scroll_to_reveal_item`（依赖已测量项，打开瞬间会丢）。

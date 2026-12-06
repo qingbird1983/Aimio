@@ -19,8 +19,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::gpui::{
     AnimationExt as _, AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, SharedString, SpringAnimation, Styled as _, Window, linear_color_stop,
-    linear_gradient, px, relative,
+    ParentElement as _, SharedString, SpringAnimation, Styled as _, Window, px, relative,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use loommd_config::OutlineSide;
@@ -88,8 +87,6 @@ impl App {
                 .scrollable(true)
                 .selectable(true)
                 .px_5()
-                // 滚动视口底部留白：滚到文末时内容不贴着窗口下沿。
-                .pb(px(24.))
                 .h(relative(1.))
                 .into_any_element()
         } else {
@@ -121,30 +118,14 @@ impl App {
                     .into_any_element()
             })
             .px_5()
-            .pb(px(24.))
             .h(relative(1.))
             .into_any_element()
         };
 
-        let background = cx.theme().background;
         gpui_kit::gpui::div()
             .relative()
             .size_full()
             .child(body)
-            // 底部渐隐：阅读中的内容在视口下沿淡出，滚到文末时也不会硬裁切。
-            .child(
-                gpui_kit::gpui::div()
-                    .absolute()
-                    .left(px(0.))
-                    .right(px(0.))
-                    .bottom(px(0.))
-                    .h(px(16.))
-                    .bg(linear_gradient(
-                        180.,
-                        linear_color_stop(background.opacity(0.), 0.),
-                        linear_color_stop(background, 1.),
-                    )),
-            )
             .into_any_element()
     }
 
