@@ -15,7 +15,7 @@ use gpui_kit::gpui::{
 };
 use loommd_i18n::{Locale, Text, tr};
 
-use super::ProviderEditor;
+use super::editor::ProviderEditor;
 use super::fetch::format_tokens;
 use crate::settings_widgets::muted;
 use crate::typography;

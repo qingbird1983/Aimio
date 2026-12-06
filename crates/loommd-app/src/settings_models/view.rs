@@ -12,7 +12,9 @@ use gpui_kit::prelude::FluentBuilder as _;
 use loommd_config::ProviderKind;
 use loommd_i18n::{Text, fill, tr};
 
-use super::{LABEL_WIDTH, LOGO_SIZE, ProviderEditor};
+use super::LABEL_WIDTH;
+use super::LOGO_SIZE;
+use super::editor::ProviderEditor;
 use crate::provider_logo::logo_from;
 use crate::settings_pages::divider;
 use crate::settings_widgets::muted;

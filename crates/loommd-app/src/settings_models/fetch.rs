@@ -21,7 +21,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use loommd_i18n::{Text, fill, tr};
 use loommd_translate::{OpenAiCompatible, TranslationProvider};
 
-use super::ProviderEditor;
+use super::editor::ProviderEditor;
 use crate::settings_widgets::muted;
 use crate::typography;
 
