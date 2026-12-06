@@ -34,7 +34,8 @@
 - **顶栏收缩顺序**：面包屑按可用宽度只保留最后一段（「… › 文件名」）；动作组从最左的
   布局切换开始整组让位（布局组 → 目录 → 翻译），左栏切换与窗口控制固定不缩。
 - **`rail.rs`**：两种 `RailMotion` 共用同一棵子树与 id 路径（跨阈值不重挂文件树）；
-  `sidebar.rs` 的窄窗自动收起加 40px 滞回（760 ↔ 800），避免临界反复收放。
+  左栏几何里 `sidebar_need()`（左栏宽 + 480，默认 750）统一可见 / 自动收起 / 扩窗阈值，
+  +40 滞回；窗口在最小宽度展开左栏时 `open_sidebar` 自动把窗口向右扩到 need。
 - **`loommd-config`**：`OutlineSide { Left, Right }`（默认 Left，serde snake_case）；
   `Config.outline_side` 有默认值，旧配置自动补齐；切边后 `save_config` 立即落盘。
 - **设置项**：设置 › 外观 ›「目录默认停靠位置」（左侧 / 右侧 segmented），读写同一个
@@ -54,6 +55,9 @@
 - **passed（门禁）**：fmt；clippy `-D warnings`；`cargo test --workspace --locked`；
   `check-size`（软提醒）；`check-secrets`。
 - **not run**：暗色主题下的面板观感；macOS / Linux；超长目录滚动性能。
+- **passed（真机，Q-047）**：窗口 480×520 时点顶栏展开左栏 → 窗口向右扩到 750
+  （左栏 270 + 正文 480），侧栏正常显示；`sidebar_visible` 与展开阈值同为
+  `sidebar_need()`（左栏宽 + 480）。
 
 ## 下一步
 
@@ -73,11 +77,14 @@
   否则分栏时预览会比源码多出一截。
 - **窗口最小尺寸 480×480**：与 quiet-md 一致；窗口再窄顶栏按此顺序让位：面包屑只留
   最后一段 → 布局组 → 目录 → 翻译；左栏切换与窗口控制始终保留。
+- **展开左栏会扩窗**：`open_sidebar` 在窗口 < `sidebar_need()` 时 `window.resize`；
+  `sidebar_visible`、自动收起与扩窗必须共用 `sidebar_need()`，否则把左栏拖窄后
+  阈值不一致，点了展开却不显示。
 - **宫格列宽按可见侧栏算**：`ensure_gallery` 用 `sidebar_visible` 决定 rail 占位，
   侧栏自动隐藏时必须是 0；否则最窄窗口会掉成 1 列并右侧留白。
 - **左栏动效阈值会重挂文件树**：`RailMotion::Synced/Yielding` 必须共用同一棵子树与 id 路径
   （`rail` → `rail-rows`），否则窗口跨过 `侧栏宽 + 正文上限`（默认 1100 DIP）时文件树闪；
-  窄窗自动收起有 40px 滞回（760 收起 / 800 恢复）。
+  窄窗自动收起有 40px 滞回（`sidebar_need()` 收起，+40 恢复；need = 左栏宽 + 480）。
 - **滚动跟随靠轮询**：`TextView` 不派发滚动事件，`logical_scroll_top()` 是唯一稳定来源
   （与窗口化翻译同口径）；目录列表用 `ListState::scroll_to(ListOffset)` 置顶，
   不要用 `scroll_to_reveal_item`（依赖已测量项，打开瞬间会丢）。

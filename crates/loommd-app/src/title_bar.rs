@@ -161,9 +161,8 @@ impl App {
                     false,
                     Hint::new(tr(locale, Text::TooltipShowSidebar)),
                     cx,
-                    |this, _, cx| {
-                        this.sidebar_open = true;
-                        cx.notify();
+                    |this, window, cx| {
+                        this.open_sidebar(window, cx);
                     },
                 ))
             })
@@ -294,9 +293,8 @@ impl App {
                     false,
                     Hint::new(tr(locale, Text::TooltipShowSidebar)),
                     cx,
-                    |this, _, cx| {
-                        this.sidebar_open = true;
-                        cx.notify();
+                    |this, window, cx| {
+                        this.open_sidebar(window, cx);
                     },
                 ))
             })

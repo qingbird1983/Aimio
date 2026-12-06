@@ -28,7 +28,7 @@ use loommd_i18n::{Text, tr};
 
 use crate::app::{App, MainView};
 use crate::file_icons::{RowIcon, file_icon};
-use crate::rail::{RAIL_PAD, RAIL_TOP_HEIGHT, SIDEBAR_HIDE_BELOW, rail_colors, rail_panel};
+use crate::rail::{RAIL_PAD, RAIL_TOP_HEIGHT, rail_colors, rail_panel};
 use crate::title_bar::icon;
 use crate::workspace::{self, Entry, Kind};
 
@@ -168,23 +168,6 @@ impl App {
         self.expanded.insert(path);
         self.rescan_workspaces(cx);
         cx.notify();
-    }
-
-    /// 侧栏当前是否显示：用户没收起，窗口不是窄到放不下，且没被窄窗自动收起。
-    pub(crate) fn sidebar_visible(&self, window: &Window) -> bool {
-        self.sidebar_open
-            && !self.sidebar_auto_hidden
-            && window.viewport_size().width >= px(SIDEBAR_HIDE_BELOW)
-    }
-
-    /// 窄窗自动收起带 40px 滞回：760 以下收起，800 以上才恢复，避免阈值附近反复收放。
-    pub(crate) fn sync_sidebar_auto_hide(&mut self, window: &Window) {
-        let width = f32::from(window.viewport_size().width);
-        if width < SIDEBAR_HIDE_BELOW {
-            self.sidebar_auto_hidden = true;
-        } else if width > SIDEBAR_HIDE_BELOW + 40. {
-            self.sidebar_auto_hidden = false;
-        }
     }
 
     pub(crate) fn render_sidebar(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {

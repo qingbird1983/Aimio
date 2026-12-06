@@ -561,9 +561,8 @@ impl Render for App {
             .on_action(cx.listener(|this, _: &AddFolder, window, cx| {
                 this.add_workspace(window, cx);
             }))
-            .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| {
-                this.sidebar_open = !this.sidebar_open;
-                cx.notify();
+            .on_action(cx.listener(|this, _: &ToggleSidebar, window, cx| {
+                this.toggle_sidebar(window, cx);
             }))
             .on_action(cx.listener(|this, _: &OpenSettings, _, cx| {
                 this.main_view = MainView::Settings;

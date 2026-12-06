@@ -30,7 +30,7 @@ use crate::sidebar::{AddFolder, ToggleSidebar};
 const WINDOW_WIDTH: f32 = 1400.;
 const WINDOW_HEIGHT: f32 = 900.;
 /// 窗口最小尺寸：与 quiet-md 一致（480×480）。
-const WINDOW_MIN_WIDTH: f32 = 480.;
+pub(crate) const WINDOW_MIN_WIDTH: f32 = 480.;
 const WINDOW_MIN_HEIGHT: f32 = 480.;
 
 /// Markdown 文件图标：lucide 目录里没有 M↓ 专用图标，随应用内嵌。

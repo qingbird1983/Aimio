@@ -9,7 +9,7 @@ use gpui_kit::component::{ActiveTheme as _, ThemeMode, resizable::resize_handle}
 use gpui_kit::gpui::{
     AnimationExt as _, AnyElement, App as GpuiApp, Axis, Context, Hsla, InteractiveElement as _,
     IntoElement, MouseButton, MouseDownEvent, ParentElement as _, Render, SharedString,
-    SpringAnimation, SpringConfig, Styled as _, Window, div, px, rgb,
+    SpringAnimation, SpringConfig, Styled as _, Window, div, px, rgb, size,
 };
 use loommd_config::{BODY_WIDTH_MIN, SIDEBAR_WIDTH_MAX};
 
@@ -17,8 +17,6 @@ use crate::app::{App, Layout, TranslationMode};
 
 /// 侧栏默认宽度（Quiet 基准：280）。设置页左栏恒用这个值，页面上不提供拖拽。
 pub(crate) const SIDEBAR_WIDTH: f32 = 280.;
-/// 窗口窄于这个宽度时自动隐藏侧栏（Quiet：文档区保底 480 + 侧栏 280）。
-pub(crate) const SIDEBAR_HIDE_BELOW: f32 = 760.;
 
 /// 侧栏左右内边距，以及高亮块内文字的左内缩。
 pub(crate) const RAIL_PAD: f32 = 14.;
@@ -232,6 +230,55 @@ impl App {
     /// 侧栏当前宽度（像素）：配置值按静态范围收一次，界面不会因为手改配置而破相。
     pub(crate) fn rail_width(&self) -> f32 {
         loommd_config::clamp_sidebar_width(self.config.sidebar_width) as f32
+    }
+
+    /// 侧栏要占的窗口宽度：正文保底（窗口最小宽 480）+ 当前左栏宽度。
+    /// 默认 280 → 760，与 quiet-md 的「文档区 480 + 侧栏 280」同口径；
+    /// 左栏拖宽后阈值随之变大，不会把正文压到 480 以下。
+    pub(crate) fn sidebar_need(&self) -> f32 {
+        self.rail_width() + crate::boot::WINDOW_MIN_WIDTH
+    }
+
+    /// 侧栏当前是否显示：用户没收起，窗口不是窄到放不下，且没被窄窗自动收起。
+    pub(crate) fn sidebar_visible(&self, window: &Window) -> bool {
+        self.sidebar_open
+            && !self.sidebar_auto_hidden
+            && window.viewport_size().width >= px(self.sidebar_need())
+    }
+
+    /// 窄窗自动收起带 40px 滞回：need 以下收起，need + 40 以上才恢复，
+    /// 避免阈值附近反复收放。
+    pub(crate) fn sync_sidebar_auto_hide(&mut self, window: &Window) {
+        let width = f32::from(window.viewport_size().width);
+        let need = self.sidebar_need();
+        if width < need {
+            self.sidebar_auto_hidden = true;
+        } else if width > need + 40. {
+            self.sidebar_auto_hidden = false;
+        }
+    }
+
+    /// 展开侧栏：窗口窄到正文会小于最小宽时，先把窗口向右加宽（左栏 + 480），
+    /// 而不是把正文压扁；同时清掉窄窗自动收起标记（否则点了也看不见侧栏）。
+    pub(crate) fn open_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sidebar_open = true;
+        self.sidebar_auto_hidden = false;
+        let need = self.sidebar_need();
+        let current = window.viewport_size();
+        if !window.is_fullscreen() && f32::from(current.width) < need - 0.5 {
+            window.resize(size(px(need), current.height));
+        }
+        cx.notify();
+    }
+
+    /// 快捷键切换侧栏：可见就收起，否则展开（窄窗会自动加宽窗口）。
+    pub(crate) fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.sidebar_visible(window) {
+            self.sidebar_open = false;
+            cx.notify();
+        } else {
+            self.open_sidebar(window, cx);
+        }
     }
 
     /// 拖到横坐标 `x`：宽度 = 起点宽度 + 位移，再按「正文保底」与静态范围收一次。
