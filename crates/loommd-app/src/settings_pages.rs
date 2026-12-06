@@ -30,7 +30,8 @@ use crate::settings_view::{
     language_value, startup_value, theme_of, theme_value,
 };
 use crate::settings_widgets::{
-    DropdownCurrent, PickHandler, ROW_PAD_X, card, group_title, muted, setting_row, subtle,
+    DropdownCurrent, DropdownOption, PickHandler, ROW_PAD_X, card, group_title, muted, setting_row,
+    subtle,
 };
 use crate::sidebar::{AddFolder, ToggleSidebar};
 
@@ -40,20 +41,21 @@ pub(crate) fn divider(cx: &GpuiApp) -> impl IntoElement {
 }
 
 /// 当前选中值对应的界面文案（下拉触发器只显示文案，不显示英文枚举值）。
-pub(crate) fn current_label(
-    options: &[(SharedString, SharedString)],
-    value: &SharedString,
-) -> SharedString {
+pub(crate) fn current_label(options: &[DropdownOption], value: &SharedString) -> SharedString {
     options
         .iter()
-        .find(|(candidate, _)| candidate == value)
-        .map(|(_, label)| label.clone())
+        .find(|option| option.value == *value)
+        .map(|option| option.label.clone())
         .unwrap_or_else(|| value.clone())
 }
 
 impl App {
     /// segmented 的写回回调：通用 / 外观两页共用，避免各写一份 `Rc<dyn Fn>`。
-    fn choice_seg(&self, key: ChoiceKey, weak: WeakEntity<Self>) -> PickHandler<SharedString> {
+    pub(crate) fn choice_seg(
+        &self,
+        key: ChoiceKey,
+        weak: WeakEntity<Self>,
+    ) -> PickHandler<SharedString> {
         Rc::new(
             move |value: SharedString, _window: &mut Window, app: &mut GpuiApp| {
                 weak.update(app, |this, cx| {
@@ -81,6 +83,7 @@ impl App {
                                 this.set_body_width(v, cx);
                             }
                         }
+                        ChoiceKey::EngineKind => this.set_engine_kind(value.as_ref(), cx),
                         _ => {}
                     }
                     cx.notify();
@@ -106,37 +109,37 @@ impl App {
             mirror.body_width.get(),
         );
         let language_options = vec![
-            (
+            DropdownOption::new(
                 language_value(Language::ZhCn),
-                tr(locale, Text::LanguageZhCn).into(),
+                tr(locale, Text::LanguageZhCn),
             ),
-            (
+            DropdownOption::new(
                 language_value(Language::EnUs),
-                tr(locale, Text::LanguageEnUs).into(),
+                tr(locale, Text::LanguageEnUs),
             ),
         ];
         let startup_options = vec![
-            (
+            DropdownOption::new(
                 startup_value(Startup::LastDocument),
-                tr(locale, Text::StartupLastDocument).into(),
+                tr(locale, Text::StartupLastDocument),
             ),
-            (
+            DropdownOption::new(
                 startup_value(Startup::LastWorkspace),
-                tr(locale, Text::StartupLastWorkspace).into(),
+                tr(locale, Text::StartupLastWorkspace),
             ),
-            (
+            DropdownOption::new(
                 startup_value(Startup::Empty),
-                tr(locale, Text::StartupEmpty).into(),
+                tr(locale, Text::StartupEmpty),
             ),
         ];
         // 英文枚举值只用于比较；触发器显示的是当前 locale 下的中文/英文文案。
         let language_current = language_value(lang);
         let language = self.setting_dropdown(
             "language",
-            DropdownCurrent {
-                value: language_current.clone(),
-                label: current_label(&language_options, &language_current),
-            },
+            DropdownCurrent::new(
+                language_current.clone(),
+                current_label(&language_options, &language_current),
+            ),
             language_options,
             ChoiceKey::Language,
             weak,
@@ -145,10 +148,10 @@ impl App {
         let startup_current = startup_value(startup);
         let startup = self.setting_dropdown(
             "startup",
-            DropdownCurrent {
-                value: startup_current.clone(),
-                label: current_label(&startup_options, &startup_current),
-            },
+            DropdownCurrent::new(
+                startup_current.clone(),
+                current_label(&startup_options, &startup_current),
+            ),
             startup_options,
             ChoiceKey::Startup,
             weak,

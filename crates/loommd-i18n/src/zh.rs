@@ -234,7 +234,9 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsRemoveModel => "移除",
         Text::SettingsProviderUrlInvalid => "接口地址必须以 http:// 或 https:// 开头",
         Text::SettingsProviderKeyMissing => "请先填写 API key",
-        Text::SettingsTranslationModelsHint => "模型商与默认模型在「模型」页配置。",
+        Text::SettingsTranslationModelsHint => {
+            "模型商与 API key 在「模型」页管理；免费服务无需任何配置。"
+        }
         Text::SettingsDeleteTitle => "删除模型商？",
         Text::SettingsDeleteDesc => "将删除「{name}」及其模型与 key。已翻译的缓存不受影响。",
         Text::SettingsDeleteConfirm => "删除",
@@ -268,5 +270,28 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsFilterServices => "筛选服务",
         Text::SettingsApiKeySection => "用 API KEY 连接",
         Text::SettingsCustomEndpoint => "自定义端点",
+        Text::SettingsTranslationService => "翻译服务",
+        Text::SettingsTranslationServiceDesc => {
+            "免费服务无需 API key，适合快速阅读；需要更高质量的译文时切换为模型。"
+        }
+        Text::SettingsTranslationServiceEmpty => "还没有可用的翻译服务",
+        Text::SettingsModelsHint => "这里管理可用的模型商；当前使用哪个翻译服务在「翻译」页选择。",
+        Text::FreeSourceMicrosoft => "Microsoft 翻译",
+        Text::FreeSourceGoogle => "Google 翻译",
+        Text::SettingsFreeBadge => "免费",
+        Text::SettingsEngineSwitched => "已切换为 {name}。",
+        Text::SettingsEngineFree => "免费源",
+        Text::SettingsEngineModel => "大模型",
+        Text::SettingsFreeSource => "翻译源",
+        Text::SettingsFreeSourceDesc => "内置免费服务，无需 API key。",
+        Text::SettingsTestFreeDesc => "用一句示例文本验证服务是否可用。",
+        Text::SettingsTesting => "测试中…",
+        Text::TestFreeOk => "测试通过：{text}",
+        Text::SettingsGoModels => "去模型页",
+        Text::SettingsNoModelHint => "还没有可用的模型商；先去「模型」页添加模型商与 key。",
+        Text::SettingsDisableThinkingDesc => "翻译不需要思考；仅对支持该参数的服务生效。",
+        Text::SettingsTestModelDesc => "用一次模型列表请求验证模型商是否可用。",
+        Text::SettingsModelDesc => "当前默认模型；切换后只影响之后的翻译。",
+        Text::SettingsModelProviderDesc => "当前使用的大模型服务商。",
     }
 }

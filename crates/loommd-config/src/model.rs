@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     BodyWidth, Config, DefaultLayout, DefaultTranslation, FORMAT_VERSION, Language, ProviderKind,
     RAIL_OPACITY_DEFAULT, RAIL_OPACITY_MAX, RAIL_OPACITY_MIN, RecentDocument,
-    SIDEBAR_WIDTH_DEFAULT, Startup, Theme, clamp_sidebar_width,
+    SIDEBAR_WIDTH_DEFAULT, Startup, Theme, TranslationEngine, clamp_sidebar_width,
 };
 
 /// 模型商接口协议。当前只支持 OpenAI 兼容；字段先落盘，后续加协议不必再改结构。
@@ -210,7 +210,9 @@ impl Config {
             theme: v1.theme,
             language: v1.language,
             providers: Vec::new(),
+            translation_engine: TranslationEngine::Free,
             default_model: None,
+            free_translation: None,
             legacy_scope_model: None,
             workspaces: v1.workspaces,
             recent: v1.recent,
@@ -252,6 +254,7 @@ impl Config {
             };
             config.default_model = Some(reference.clone());
             config.legacy_scope_model = Some(reference);
+            config.translation_engine = TranslationEngine::Model;
         }
         config.providers.push(provider);
         config

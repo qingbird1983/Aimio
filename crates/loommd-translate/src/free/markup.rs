@@ -1,0 +1,514 @@
+//! 免费翻译源的结构保护层：只把自然语言送译，Markdown 结构由本层保留。
+//!
+//! 免费源返回纯文本译文，直接送整段会改坏标题、列表、表格与代码。这里把单元拆成
+//! 「保留段」（块前缀、管道、行内代码、URL、链接目标、HTML、转义）与「待译段」，
+//! 译文回来后按原模板拼回。已验证的取舍：行内强调符号随文本送译，免费源可能保留也可能
+//! 丢失——只影响加粗 / 斜体，不破坏块结构。
+
+use crate::provider::ProviderError;
+
+/// 单个待译段的长度上限；超过按标点 / 空白切分，避免免费源单请求过大。
+const MAX_TEXT_CHARS: usize = 1800;
+
+/// 单元里的一个片段：原样保留，或指向 `Prepared::texts` 的待译段。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Segment {
+    Keep(String),
+    Translate(usize),
+}
+
+/// 一个单元的送译模板。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Prepared {
+    lines: Vec<Vec<Segment>>,
+    texts: Vec<String>,
+}
+
+impl Prepared {
+    /// 送译的自然语言片段，按原文顺序。
+    pub fn texts(&self) -> &[String] {
+        &self.texts
+    }
+
+    /// 把译文按模板拼回；段数不符或空译文视为协议失败（不写缓存）。
+    pub fn restore(&self, translations: &[String]) -> Result<String, ProviderError> {
+        if translations.len() != self.texts.len() {
+            return Err(ProviderError::Protocol(format!(
+                "free source returned {} of {} segments",
+                translations.len(),
+                self.texts.len()
+            )));
+        }
+        let mut out = String::new();
+        for line in &self.lines {
+            for segment in line {
+                match segment {
+                    Segment::Keep(text) => out.push_str(text),
+                    Segment::Translate(index) => {
+                        let text = translations[*index].trim();
+                        if text.is_empty() {
+                            return Err(ProviderError::Protocol(
+                                "free source returned an empty segment".to_owned(),
+                            ));
+                        }
+                        out.push_str(text);
+                    }
+                }
+            }
+        }
+        Ok(out)
+    }
+}
+
+/// 把 Markdown 单元拆成送译模板。
+pub fn prepare(source: &str) -> Prepared {
+    let mut lines = Vec::new();
+    let mut texts = Vec::new();
+    for line in source.split_inclusive('\n') {
+        let (body, ending) = split_ending(line);
+        let mut segments = Vec::new();
+        if body.is_empty() || is_table_alignment(body) {
+            push_keep(&mut segments, body);
+        } else if is_table_row(body) {
+            prepare_table_row(body, &mut segments, &mut texts);
+        } else {
+            prepare_text_line(body, &mut segments, &mut texts);
+        }
+        push_keep(&mut segments, ending);
+        lines.push(segments);
+    }
+    Prepared { lines, texts }
+}
+
+fn split_ending(line: &str) -> (&str, &str) {
+    if let Some(body) = line.strip_suffix("\r\n") {
+        (body, "\r\n")
+    } else if let Some(body) = line.strip_suffix('\n') {
+        (body, "\n")
+    } else {
+        (line, "")
+    }
+}
+
+fn prepare_text_line(body: &str, out: &mut Vec<Segment>, texts: &mut Vec<String>) {
+    let prefix = block_prefix_len(body);
+    push_keep(out, &body[..prefix]);
+    prepare_inline(&body[prefix..], out, texts);
+}
+
+/// 行首块前缀的字节长度：缩进 + 引用 / 标题 / 列表符号（可叠加）。
+fn block_prefix_len(line: &str) -> usize {
+    let bytes = line.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() && matches!(bytes[i], b' ' | b'\t') {
+        i += 1;
+    }
+    loop {
+        let before = i;
+        if bytes.get(i) == Some(&b'>') {
+            i += 1;
+            if bytes.get(i) == Some(&b' ') {
+                i += 1;
+            }
+        } else if bytes.get(i) == Some(&b'#') {
+            let mut j = i;
+            while bytes.get(j) == Some(&b'#') {
+                j += 1;
+            }
+            if (1..=6).contains(&(j - i)) && bytes.get(j) == Some(&b' ') {
+                i = j + 1;
+            }
+        } else if matches!(bytes.get(i), Some(b'-' | b'*' | b'+'))
+            && bytes.get(i + 1) == Some(&b' ')
+        {
+            i += 2;
+        } else if bytes.get(i).is_some_and(u8::is_ascii_digit) {
+            let mut j = i;
+            while bytes.get(j).is_some_and(u8::is_ascii_digit) {
+                j += 1;
+            }
+            if matches!(bytes.get(j), Some(b'.' | b')')) && bytes.get(j + 1) == Some(&b' ') {
+                i = j + 2;
+            }
+        }
+        if i == before {
+            break;
+        }
+    }
+    i
+}
+
+fn is_table_row(body: &str) -> bool {
+    let trimmed = body.trim();
+    trimmed.contains('|') && (trimmed.starts_with('|') || trimmed.ends_with('|'))
+}
+
+fn is_table_alignment(body: &str) -> bool {
+    let trimmed = body.trim();
+    !trimmed.is_empty()
+        && trimmed.contains('-')
+        && trimmed
+            .chars()
+            .all(|ch| matches!(ch, '|' | '-' | ':' | ' ' | '\t'))
+        && trimmed.contains('|')
+}
+
+fn prepare_table_row(body: &str, out: &mut Vec<Segment>, texts: &mut Vec<String>) {
+    let mut cell = String::new();
+    let mut i = 0;
+    while i < body.len() {
+        let ch = body[i..].chars().next().expect("char boundary");
+        if ch == '\\' {
+            cell.push(ch);
+            i += ch.len_utf8();
+            if i < body.len() {
+                let next = body[i..].chars().next().expect("char boundary");
+                cell.push(next);
+                i += next.len_utf8();
+            }
+        } else if ch == '|' {
+            prepare_inline(&cell, out, texts);
+            cell.clear();
+            push_keep(out, "|");
+            i += 1;
+        } else {
+            cell.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    prepare_inline(&cell, out, texts);
+}
+
+/// 行内扫描：保护必须原样保留的结构，其余自然语言进入待译段。
+fn prepare_inline(text: &str, out: &mut Vec<Segment>, texts: &mut Vec<String>) {
+    let mut pending = String::new();
+    let mut i = 0;
+    while i < text.len() {
+        let ch = text[i..].chars().next().expect("char boundary");
+        match ch {
+            '`' => {
+                if let Some(end) = inline_code_end(text, i) {
+                    flush(&mut pending, out, texts);
+                    push_keep(out, &text[i..end]);
+                    i = end;
+                } else {
+                    pending.push(ch);
+                    i += 1;
+                }
+            }
+            '[' => {
+                if let Some((label_end, end)) = link_end(text, i) {
+                    flush(&mut pending, out, texts);
+                    push_keep(out, "[");
+                    prepare_inline(&text[i + 1..label_end], out, texts);
+                    push_keep(out, &text[label_end..end]);
+                    i = end;
+                } else {
+                    pending.push(ch);
+                    i += 1;
+                }
+            }
+            'h' if text[i..].starts_with("http://") || text[i..].starts_with("https://") => {
+                let end = url_end(text, i);
+                flush(&mut pending, out, texts);
+                push_keep(out, &text[i..end]);
+                i = end;
+            }
+            '<' => {
+                if let Some(offset) = text[i..].find('>') {
+                    let end = i + offset + 1;
+                    if !text[i..end].contains('\n') {
+                        flush(&mut pending, out, texts);
+                        push_keep(out, &text[i..end]);
+                        i = end;
+                        continue;
+                    }
+                }
+                pending.push(ch);
+                i += 1;
+            }
+            '\\' => {
+                flush(&mut pending, out, texts);
+                let end = i
+                    + ch.len_utf8()
+                    + text[i + ch.len_utf8()..]
+                        .chars()
+                        .next()
+                        .map_or(0, char::len_utf8);
+                push_keep(out, &text[i..end]);
+                i = end;
+            }
+            '$' => {
+                if let Some(end) = inline_math_end(text, i) {
+                    flush(&mut pending, out, texts);
+                    push_keep(out, &text[i..end]);
+                    i = end;
+                } else {
+                    pending.push(ch);
+                    i += 1;
+                }
+            }
+            _ => {
+                pending.push(ch);
+                i += ch.len_utf8();
+            }
+        }
+    }
+    flush(&mut pending, out, texts);
+}
+
+/// 成对反引号（支持多重反引号）；找不到闭合返回 `None`。
+fn inline_code_end(text: &str, start: usize) -> Option<usize> {
+    let mut ticks = 0;
+    for ch in text[start..].chars() {
+        if ch == '`' {
+            ticks += 1;
+        } else {
+            break;
+        }
+    }
+    let delim = "`".repeat(ticks);
+    let after = start + ticks;
+    let offset = text[after..].find(&delim)?;
+    Some(after + offset + ticks)
+}
+
+/// `[文字](地址)`：返回（`]` 的位置，`)` 之后的位置）；`[` 本身不包含在内。
+fn link_end(text: &str, start: usize) -> Option<(usize, usize)> {
+    let label_start = start + 1;
+    let close = text[label_start..]
+        .find(']')
+        .map(|offset| label_start + offset)?;
+    if text.as_bytes().get(close + 1) != Some(&b'(') {
+        return None;
+    }
+    let mut depth = 1;
+    let mut i = close + 2;
+    while i < text.len() {
+        let ch = text[i..].chars().next()?;
+        match ch {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some((close, i + 1));
+                }
+            }
+            '\n' => return None,
+            _ => {}
+        }
+        i += ch.len_utf8();
+    }
+    None
+}
+
+fn url_end(text: &str, start: usize) -> usize {
+    let mut end = start;
+    for (offset, ch) in text[start..].char_indices() {
+        if ch.is_whitespace() || matches!(ch, '<' | '>' | ')' | ']' | '"' | '\'') {
+            return start + offset;
+        }
+        end = start + offset + ch.len_utf8();
+    }
+    end
+}
+
+fn inline_math_end(text: &str, start: usize) -> Option<usize> {
+    let rest = &text[start + 1..];
+    let offset = rest.find('$')?;
+    let end = start + 1 + offset + 1;
+    (!text[start + 1..end - 1].contains('\n') && end - start <= 200).then_some(end)
+}
+
+fn flush(pending: &mut String, out: &mut Vec<Segment>, texts: &mut Vec<String>) {
+    if pending.is_empty() {
+        return;
+    }
+    if pending.trim().is_empty() {
+        push_keep(out, pending);
+        pending.clear();
+        return;
+    }
+    let leading = pending.len() - pending.trim_start().len();
+    let trailing = pending.trim_end().len();
+    let leading_text = pending[..leading].to_owned();
+    let trailing_text = pending[trailing..].to_owned();
+    let core = pending[leading..trailing].to_owned();
+    pending.clear();
+
+    push_keep(out, &leading_text);
+    // 纯标点 / 符号不单独送译：紧跟上一段时并进去，否则原样保留。
+    if !core.chars().any(char::is_alphanumeric) {
+        match out.last_mut() {
+            Some(Segment::Translate(index)) => texts[*index].push_str(&core),
+            _ => push_keep(out, &core),
+        }
+    } else {
+        for piece in split_long(&core) {
+            texts.push(piece.to_owned());
+            out.push(Segment::Translate(texts.len() - 1));
+        }
+    }
+    push_keep(out, &trailing_text);
+}
+
+/// 超长文本按标点 / 空白切分，尽量避免把一句话硬切两半。
+fn split_long(text: &str) -> Vec<&str> {
+    if text.chars().count() <= MAX_TEXT_CHARS {
+        return vec![text];
+    }
+    let mut pieces = Vec::new();
+    let mut start = 0;
+    let mut count = 0;
+    let mut last_break = None;
+    for (offset, ch) in text.char_indices() {
+        count += 1;
+        if ch.is_whitespace()
+            || matches!(
+                ch,
+                '。' | '！' | '？' | '，' | '；' | '.' | '!' | '?' | ',' | ';'
+            )
+        {
+            last_break = Some(offset + ch.len_utf8());
+        }
+        if count >= MAX_TEXT_CHARS {
+            let end = last_break
+                .filter(|end| *end > start)
+                .unwrap_or(offset + ch.len_utf8());
+            pieces.push(&text[start..end]);
+            start = end;
+            count = 0;
+            last_break = None;
+        }
+    }
+    if start < text.len() {
+        pieces.push(&text[start..]);
+    }
+    pieces
+}
+
+fn push_keep(out: &mut Vec<Segment>, text: &str) {
+    if text.is_empty() {
+        return;
+    }
+    if let Some(Segment::Keep(last)) = out.last_mut() {
+        last.push_str(text);
+    } else {
+        out.push(Segment::Keep(text.to_owned()));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn round_trip(source: &str, translated: &[&str]) -> String {
+        let prepared = prepare(source);
+        assert_eq!(
+            prepared.texts().len(),
+            translated.len(),
+            "segments: {:?}",
+            prepared.texts()
+        );
+        let owned: Vec<String> = translated.iter().map(|text| (*text).to_owned()).collect();
+        prepared.restore(&owned).expect("restore")
+    }
+
+    #[test]
+    fn heading_keeps_the_hash_prefix_out_of_translation() {
+        let prepared = prepare("# Hello **world**\n");
+        assert_eq!(prepared.texts(), ["Hello **world**"]);
+        assert_eq!(round_trip("# Hello\n", &["你好"]), "# 你好\n");
+    }
+
+    #[test]
+    fn list_and_quote_prefixes_are_kept() {
+        assert_eq!(
+            round_trip("- item one\n> quoted\n", &["项目一", "引用"]),
+            "- 项目一\n> 引用\n"
+        );
+        assert_eq!(
+            round_trip("1. first\n2) second\n", &["第一", "第二"]),
+            "1. 第一\n2) 第二\n"
+        );
+    }
+
+    #[test]
+    fn nested_prefixes_survive() {
+        assert_eq!(round_trip("> - nested\n", &["嵌套"]), "> - 嵌套\n");
+    }
+
+    #[test]
+    fn inline_code_and_links_are_protected() {
+        let prepared = prepare("Use `code()` in [guide](https://example.com/a).\n");
+        assert_eq!(prepared.texts(), ["Use", "in", "guide"]);
+        assert_eq!(
+            round_trip(
+                "Use `code()` in [guide](https://example.com/a).\n",
+                &["使用", "在", "指南"]
+            ),
+            "使用 `code()` 在 [指南](https://example.com/a).\n"
+        );
+    }
+
+    #[test]
+    fn bare_urls_and_escapes_are_protected() {
+        let prepared = prepare("See https://example.com/x and \\*literal\\*.\n");
+        assert_eq!(prepared.texts(), ["See", "and", "literal"]);
+        assert_eq!(
+            round_trip(
+                "See https://example.com/x and \\*literal\\*.\n",
+                &["见", "与", "字面"]
+            ),
+            "见 https://example.com/x 与 \\*字面\\*.\n"
+        );
+    }
+
+    #[test]
+    fn table_pipes_and_alignment_row_are_kept() {
+        let source = "| Name | Value |\n|---|---|\n| a | 1 |\n";
+        let prepared = prepare(source);
+        assert_eq!(prepared.texts(), ["Name", "Value", "a", "1"]);
+        assert_eq!(
+            round_trip(source, &["名称", "数值", "甲", "一"]),
+            "| 名称 | 数值 |\n|---|---|\n| 甲 | 一 |\n"
+        );
+    }
+
+    #[test]
+    fn long_segments_are_split_but_reassembled() {
+        let source = format!("{}\n", "a ".repeat(1200));
+        let prepared = prepare(&source);
+        assert!(prepared.texts().len() > 1);
+        let filled: Vec<String> = prepared.texts().iter().map(|_| "字".to_owned()).collect();
+        let restored = prepared.restore(&filled).expect("restore");
+        assert!(restored.trim_end().starts_with('字'), "{restored}");
+        assert!(restored.trim_end().ends_with('字'), "{restored}");
+    }
+
+    #[test]
+    fn mismatched_segment_count_is_a_protocol_error() {
+        let prepared = prepare("a b\n");
+        let err = prepared.restore(&[]).unwrap_err();
+        assert!(matches!(err, ProviderError::Protocol(_)));
+    }
+
+    #[test]
+    fn empty_translation_is_a_protocol_error() {
+        let prepared = prepare("hello\n");
+        let err = prepared.restore(&["   ".to_owned()]).unwrap_err();
+        assert!(matches!(err, ProviderError::Protocol(_)));
+    }
+
+    #[test]
+    fn plain_text_without_markup_round_trips_whole() {
+        let prepared = prepare("This is a plain sentence.\n");
+        assert_eq!(prepared.texts(), ["This is a plain sentence."]);
+        assert_eq!(
+            prepared
+                .restore(&["这是一句话。".to_owned()])
+                .expect("restore"),
+            "这是一句话。\n"
+        );
+    }
+}

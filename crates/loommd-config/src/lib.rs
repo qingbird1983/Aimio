@@ -16,8 +16,10 @@ pub use model::{Attachments, ModelParams, ModelProfile, ModelRef, Protocol, Prov
 ///
 /// v2（Q-038）：单 provider 扁平结构 → `providers` 列表 + `default_model` 引用；
 /// v3（Q-038 对齐 Loom）：每个模型增加启用开关与参数（上下文 / 输出 / 推理 / 附件）；
-/// 读到 v1 / v2 时在 [`Config::load`] 里迁移，保存一律写当前版本。
-pub const FORMAT_VERSION: u32 = 3;
+/// v4（Q-039）：新增 `free_translation`（免费翻译源）；
+/// v5（Q-039）：新增 `translation_engine`（免费源 / 大模型），引擎与具体服务选择分开。
+/// 读到旧版本时在 [`Config::load`] 里迁移，保存一律写当前版本。
+pub const FORMAT_VERSION: u32 = 5;
 
 /// 配置目录名（Windows 用 `LoomMD`，其余平台用小写 `loommd`）。
 const APP_DIR: &str = "LoomMD";
@@ -170,6 +172,17 @@ pub enum Startup {
     Empty,
 }
 
+/// 当前生效的翻译引擎。具体免费源 / 模型的选择另存，切换引擎不丢。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TranslationEngine {
+    /// 内置免费源（开箱即用）。
+    #[default]
+    Free,
+    /// 用户配置的大模型。
+    Model,
+}
+
 /// 最近打开的文档。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecentDocument {
@@ -188,8 +201,13 @@ pub struct Config {
     pub language: Language,
     /// 已保存的模型商实例（Q-038）。
     pub providers: Vec<ProviderProfile>,
+    /// 当前生效的翻译引擎；与下面的具体选择分开，切换引擎不丢选择。
+    pub translation_engine: TranslationEngine,
     /// 默认翻译模型；引用 `providers` 里的实例与模型。
     pub default_model: Option<ModelRef>,
+    /// 记住的免费翻译源 id（内置常量，见 `loommd-translate` 的 free 模块）。
+    /// 为空时运行时回退第一个内置源；切到大模型时不清空。
+    pub free_translation: Option<String>,
     /// v1 迁移出来的那个默认模型：只有它额外读旧缓存作用域（`{model}/prompt-v{N}`）。
     /// 用户后来切换默认模型也不清除，切回来仍命中旧缓存。
     pub legacy_scope_model: Option<ModelRef>,
@@ -225,7 +243,9 @@ impl Default for Config {
             theme: Theme::default(),
             language: Language::default(),
             providers: Vec::new(),
+            translation_engine: TranslationEngine::Free,
             default_model: None,
+            free_translation: None,
             legacy_scope_model: None,
             workspaces: Vec::new(),
             recent: Vec::new(),
@@ -318,21 +338,10 @@ impl Config {
             .and_then(serde_json::Value::as_u64)
             .unwrap_or(1) as u32;
         let mut config = match version {
-            1 => {
-                let migrated = Config::from_v1(serde_json::from_value::<ConfigV1>(value)?);
-                // 迁移后立即落盘为 v2：下次启动不必再走一遍。写失败不阻塞本次会话
-                // （只读文件系统下内存配置仍可用，下次保存时再试）。
-                let _ = migrated.save(path);
-                migrated
-            }
+            1 => Config::from_v1(serde_json::from_value::<ConfigV1>(value)?),
+            // v2 / v3 / v4 只缺新字段，serde 默认补齐；引擎与迁移写回在下面统一处理。
+            2..=4 => serde_json::from_value::<Config>(value)?,
             FORMAT_VERSION => serde_json::from_value::<Config>(value)?,
-            // v2 只缺新字段（启用 / 参数），serde 默认补齐后立即写回当前版本。
-            2 => {
-                let mut migrated: Config = serde_json::from_value(value)?;
-                migrated.version = FORMAT_VERSION;
-                let _ = migrated.save(path);
-                migrated
-            }
             found => {
                 return Err(ConfigError::Version {
                     found,
@@ -343,6 +352,20 @@ impl Config {
         config.sidebar_width = clamp_sidebar_width(config.sidebar_width);
         // 手改配置 / 停用默认承载商后，引用可能失效：读入时回退到第一个启用模型。
         config.ensure_default_model();
+        if version < FORMAT_VERSION {
+            config.version = FORMAT_VERSION;
+            // 旧版本迁移：免费源选择优先；否则有默认模型就用模型；两者都空时落到免费源
+            // （新用户开箱即用，不配置模型也能翻译）。
+            config.translation_engine = if config.free_translation.is_some() {
+                TranslationEngine::Free
+            } else if config.default_model.is_some() {
+                TranslationEngine::Model
+            } else {
+                TranslationEngine::Free
+            };
+            // 迁移后立即落盘为当前版本：下次启动不必再走一遍。写失败不阻塞本次会话。
+            let _ = config.save(path);
+        }
         Ok(config)
     }
 

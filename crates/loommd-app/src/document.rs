@@ -8,8 +8,9 @@ use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use gpui_kit::gpui::{Context, Window};
+use loommd_config::TranslationEngine;
 use loommd_i18n::{Locale, Text, fill, tr};
-use loommd_translate::PROMPT_VERSION;
+use loommd_translate::{FREE_FORMAT_VERSION, PROMPT_VERSION};
 
 use crate::app::App;
 use crate::save::confirm_unsaved;
@@ -153,13 +154,16 @@ impl App {
         cx.notify();
     }
 
-    /// 缓存作用域：`{provider_id}/{model_id}/prompt-v{N}`。
+    /// 缓存作用域：免费源 `free/{id}/fmt-v{N}`；模型 `{provider_id}/{model_id}/prompt-v{N}`。
     ///
     /// 带上实例 ID，同预设的两个账号即使模型同名也互不命中；mock provider 用独立作用域，
-    /// 演示产物不污染真实模型的缓存。
+    /// 演示产物不污染真实模型的缓存。免费源与模型各自独立，切回旧引擎仍命中旧译文。
     pub(crate) fn cache_scope(&self) -> String {
         if self.mock {
             return format!("mock/prompt-v{PROMPT_VERSION}");
+        }
+        if let Some(source) = self.free_source() {
+            return format!("free/{}/fmt-v{FREE_FORMAT_VERSION}", source.id());
         }
         match self.config.default_selection() {
             Some((provider, model)) => {
@@ -171,8 +175,9 @@ impl App {
 
     /// v1 迁移来的默认模型额外读旧作用域 `{model}/prompt-v{N}`（只读回退）。
     /// 只有当前默认引用正好是这个迁移模型时才生效，别的实例不继承。
+    /// 选免费源时不回退旧模型缓存——不能拿模型译文冒充免费源译文。
     pub(crate) fn legacy_cache_scope(&self) -> Option<String> {
-        if self.mock {
+        if self.mock || self.config.translation_engine != TranslationEngine::Model {
             return None;
         }
         let legacy = self.config.legacy_scope_model.as_ref()?;

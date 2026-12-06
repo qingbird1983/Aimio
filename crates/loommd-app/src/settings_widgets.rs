@@ -16,10 +16,12 @@ use gpui_kit::gpui::{
 use gpui_kit::prelude::FluentBuilder as _;
 
 use crate::app::App as MainApp;
-use crate::more_menu::{MENU_TEXT, MENU_WIDTH, menu_item};
+use crate::more_menu::{MENU_ITEM_HEIGHT, MENU_ITEM_RADIUS, MENU_TEXT, MENU_WIDTH, check_slot};
+use crate::provider_logo::free_source_logo;
 use crate::settings_view::{ChoiceKey, language_of, startup_of, theme_of};
 use crate::sidebar::hover_fills;
 use crate::title_bar::icon;
+use loommd_translate::FreeSource;
 
 pub(crate) use crate::sidebar::{ink, ink2, muted};
 
@@ -58,6 +60,86 @@ const TRIGGER_MAX_W: f32 = 220.;
 pub(crate) struct DropdownCurrent {
     pub(crate) value: SharedString,
     pub(crate) label: SharedString,
+    pub(crate) leading: Leading,
+}
+
+impl DropdownCurrent {
+    pub(crate) fn new(value: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
+        Self {
+            value: value.into(),
+            label: label.into(),
+            leading: Leading::None,
+        }
+    }
+}
+
+/// 下拉条目的前置标识；免费源直接用内置彩色服务商图标。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Leading {
+    None,
+    Free(FreeSource),
+}
+
+/// 一个下拉选项：值（比较用）、文案（显示用）、可选前置图标。
+#[derive(Clone)]
+pub(crate) struct DropdownOption {
+    pub(crate) value: SharedString,
+    pub(crate) label: SharedString,
+    pub(crate) leading: Leading,
+}
+
+impl DropdownOption {
+    pub(crate) fn new(value: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
+        Self {
+            value: value.into(),
+            label: label.into(),
+            leading: Leading::None,
+        }
+    }
+
+    pub(crate) fn free(source: FreeSource, label: impl Into<SharedString>) -> Self {
+        Self {
+            value: format!("free:{}", source.id()).into(),
+            label: label.into(),
+            leading: Leading::Free(source),
+        }
+    }
+}
+
+fn leading_element(leading: Leading) -> AnyElement {
+    match leading {
+        Leading::None => div().into_any_element(),
+        Leading::Free(source) => free_source_logo(source, 16.),
+    }
+}
+
+/// 下拉条目：与 `menu_item` 同形，左侧可放任意元素（服务商彩色图标）。
+fn dropdown_item(
+    id: &str,
+    leading: Option<AnyElement>,
+    label: SharedString,
+    checked: bool,
+    hover: Hsla,
+    color: Hsla,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut GpuiApp) + 'static,
+) -> AnyElement {
+    div()
+        .id(id.to_owned())
+        .h(px(MENU_ITEM_HEIGHT))
+        .px(px(8.))
+        .rounded(px(MENU_ITEM_RADIUS))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .text_size(px(MENU_TEXT))
+        .text_color(color)
+        .cursor_pointer()
+        .hover(move |this| this.bg(hover))
+        .when_some(leading, |this, element| this.child(element))
+        .child(div().flex_1().min_w_0().truncate().child(label))
+        .child(check_slot(checked, color))
+        .on_click(on_click)
+        .into_any_element()
 }
 
 /// segmented 的选中回调：需要 `Window` 与 `App` 才能经 `WeakEntity<App>` 写回配置。
@@ -217,7 +299,7 @@ impl MainApp {
         &self,
         id: &'static str,
         current: DropdownCurrent,
-        options: Vec<(SharedString, SharedString)>,
+        options: Vec<DropdownOption>,
         key: ChoiceKey,
         weak: &WeakEntity<Self>,
         _cx: &mut Context<Self>,
@@ -227,6 +309,7 @@ impl MainApp {
         let DropdownCurrent {
             value: current_value,
             label: current_label,
+            leading: current_leading,
         } = current;
         gpui_kit::base::Popover::new(format!("settings-dropdown-{id}"))
             .anchor(Anchor::TopRight)
@@ -263,12 +346,22 @@ impl MainApp {
                     // 打开态只换底色：不改边框颜色，避免点击后出现「一圈高亮」。
                     .when(is_open, |this| this.bg(hover))
                     .child(
-                        div()
+                        h_flex()
                             .flex_1()
                             .min_w_0()
-                            .truncate()
-                            .text_size(px(MENU_TEXT))
-                            .child(current_label.clone()),
+                            .items_center()
+                            .gap(px(8.))
+                            .when(current_leading != Leading::None, |this| {
+                                this.child(leading_element(current_leading))
+                            })
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(px(MENU_TEXT))
+                                    .child(current_label.clone()),
+                            ),
                     )
                     .child(icon(IconName::ChevronDown, 14., muted(cx)))
                     .into_any_element()
@@ -284,74 +377,85 @@ impl MainApp {
                     .border_1()
                     .border_color(cx.theme().border)
                     .shadow_lg()
-                    .children(options.iter().map(|(value, label)| {
-                        let checked = value == &current_value;
+                    .children(options.iter().map(|option| {
+                        let checked = option.value == current_value;
                         let weak = weak_content.clone();
-                        let value = value.clone();
-                        menu_item(
+                        let value = option.value.clone();
+                        let label = option.label.clone();
+                        let leading = match option.leading {
+                            Leading::None => None,
+                            Leading::Free(_) => Some(leading_element(option.leading)),
+                        };
+                        dropdown_item(
                             &format!("dropdown-{id}-{value}"),
-                            None,
-                            label.clone(),
+                            leading,
+                            label,
                             checked,
                             hover,
                             color,
                             move |_, _window, app| {
                                 weak.update(app, |this, cx| {
-                                    this.settings_dropdown = None;
-                                    match key {
-                                        ChoiceKey::Language => {
-                                            if let Some(v) = language_of(value.as_ref()) {
-                                                this.set_language(v, cx);
+                                        this.settings_dropdown = None;
+                                        match key {
+                                            ChoiceKey::Language => {
+                                                if let Some(v) = language_of(value.as_ref()) {
+                                                    this.set_language(v, cx);
+                                                }
+                                            }
+                                            ChoiceKey::Startup => {
+                                                if let Some(v) = startup_of(value.as_ref()) {
+                                                    this.set_startup(v, cx);
+                                                }
+                                            }
+                                            ChoiceKey::Theme => {
+                                                if let Some(v) = theme_of(value.as_ref()) {
+                                                    this.set_theme(v, cx);
+                                                }
+                                            }
+                                            ChoiceKey::DefaultLayout => {
+                                                if let Some(v) =
+                                                    crate::settings_view::default_layout_of(
+                                                        value.as_ref(),
+                                                    )
+                                                {
+                                                    this.set_default_layout(v, cx);
+                                                }
+                                            }
+                                            ChoiceKey::DefaultTranslation => {
+                                                if let Some(v) =
+                                                    crate::settings_view::default_translation_of(
+                                                        value.as_ref(),
+                                                    )
+                                                {
+                                                    this.set_default_translation(v, cx);
+                                                }
+                                            }
+                                            // 正文宽度走 segmented，不会进下拉；留空以免将来加下拉时静默失效。
+                                            ChoiceKey::BodyWidth | ChoiceKey::EngineKind => {}
+                                            ChoiceKey::FreeSource => {
+                                                if let Some(source) =
+                                                    FreeSource::from_id(value.as_ref())
+                                                {
+                                                    this.set_free_source(source, cx);
+                                                }
+                                            }
+                                            ChoiceKey::DefaultProvider => {
+                                                this.set_default_provider(value.as_ref(), cx);
+                                            }
+                                            ChoiceKey::DefaultModel => {
+                                                let provider = this.config.default_model.clone();
+                                                if let Some(reference) = provider {
+                                                    this.set_default_model(
+                                                        &reference.provider_id,
+                                                        value.as_ref(),
+                                                        cx,
+                                                    );
+                                                }
                                             }
                                         }
-                                        ChoiceKey::Startup => {
-                                            if let Some(v) = startup_of(value.as_ref()) {
-                                                this.set_startup(v, cx);
-                                            }
-                                        }
-                                        ChoiceKey::Theme => {
-                                            if let Some(v) = theme_of(value.as_ref()) {
-                                                this.set_theme(v, cx);
-                                            }
-                                        }
-                                        ChoiceKey::DefaultLayout => {
-                                            if let Some(v) =
-                                                crate::settings_view::default_layout_of(
-                                                    value.as_ref(),
-                                                )
-                                            {
-                                                this.set_default_layout(v, cx);
-                                            }
-                                        }
-                                        ChoiceKey::DefaultTranslation => {
-                                            if let Some(v) =
-                                                crate::settings_view::default_translation_of(
-                                                    value.as_ref(),
-                                                )
-                                            {
-                                                this.set_default_translation(v, cx);
-                                            }
-                                        }
-                                        // 正文宽度走 segmented，不会进下拉；留空以免将来加下拉时静默失效。
-                                        ChoiceKey::BodyWidth => {}
-                                        ChoiceKey::DefaultProvider => {
-                                            this.set_default_provider(value.as_ref(), cx);
-                                        }
-                                        ChoiceKey::DefaultModel => {
-                                            if let Some(reference) =
-                                                this.config.default_model.clone()
-                                            {
-                                                this.set_default_model(
-                                                    &reference.provider_id,
-                                                    value.as_ref(),
-                                                    cx,
-                                                );
-                                            }
-                                        }
-                                    }
-                                    cx.notify();
-                                })
-                                .ok();
+                                        cx.notify();
+                                    })
+                                    .ok();
                             },
                         )
                     }))

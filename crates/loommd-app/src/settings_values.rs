@@ -2,7 +2,9 @@
 //! 从 `settings_view.rs` 拆出以守 600 行硬上限；`settings_view` 再 re-export 出去。
 
 use gpui_kit::gpui::SharedString;
-use loommd_config::{BodyWidth, DefaultLayout, DefaultTranslation, Language, Startup, Theme};
+use loommd_config::{
+    BodyWidth, DefaultLayout, DefaultTranslation, Language, Startup, Theme, TranslationEngine,
+};
 
 /// 下拉项的值：与 `config.json` 里写入的字面量一致，改动时两处一起改。
 pub(crate) const LANGUAGE_ZH: &str = "zh-CN";
@@ -150,6 +152,13 @@ pub(crate) fn translation_index(translation: DefaultTranslation) -> usize {
     match translation {
         DefaultTranslation::Replace => 0,
         DefaultTranslation::SideBySide => 1,
+    }
+}
+
+pub(crate) fn engine_index(engine: TranslationEngine) -> usize {
+    match engine {
+        TranslationEngine::Free => 0,
+        TranslationEngine::Model => 1,
     }
 }
 

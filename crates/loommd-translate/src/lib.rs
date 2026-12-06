@@ -25,6 +25,7 @@
 
 mod cache;
 mod catalog;
+mod free;
 mod key;
 mod mock;
 mod openai;
@@ -39,6 +40,7 @@ pub use catalog::{
     find_model as find_catalog_model, load_cache as load_catalog_cache,
     save_cache as save_catalog_cache, vendor_models as catalog_models_for,
 };
+pub use free::{FREE_FORMAT_VERSION, FreeSource, Prepared, Segment, build as build_free, prepare};
 pub use key::content_key;
 pub use mock::EchoProvider;
 pub use openai::{ENV_API_KEY, ENV_BASE_URL, ENV_MODEL, OpenAiCompatible, env_overrides};

@@ -261,7 +261,7 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsProviderUrlInvalid => "The endpoint must start with http:// or https://",
         Text::SettingsProviderKeyMissing => "Enter an API key first",
         Text::SettingsTranslationModelsHint => {
-            "Providers and the default model are configured on the Models page."
+            "Manage providers and API keys on the Models page; free services need no setup."
         }
         Text::SettingsDeleteTitle => "Delete provider?",
         Text::SettingsDeleteDesc => {
@@ -298,5 +298,34 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsFilterServices => "Filter services",
         Text::SettingsApiKeySection => "Connect with an API key",
         Text::SettingsCustomEndpoint => "Custom endpoint",
+        Text::SettingsTranslationService => "Translation service",
+        Text::SettingsTranslationServiceDesc => {
+            "Free services need no API key and are fine for quick reading; switch to a model when you need higher quality."
+        }
+        Text::SettingsTranslationServiceEmpty => "No translation service available yet",
+        Text::SettingsModelsHint => {
+            "Manage model providers here; choose which translation service to use on the Translation page."
+        }
+        Text::FreeSourceMicrosoft => "Microsoft Translator",
+        Text::FreeSourceGoogle => "Google Translate",
+        Text::SettingsFreeBadge => "Free",
+        Text::SettingsEngineSwitched => "Switched to {name}.",
+        Text::SettingsEngineFree => "Free source",
+        Text::SettingsEngineModel => "Model",
+        Text::SettingsFreeSource => "Source",
+        Text::SettingsFreeSourceDesc => "Built-in free services need no API key.",
+        Text::SettingsTestFreeDesc => "Send a short sample to check the service.",
+        Text::SettingsTesting => "Testing…",
+        Text::TestFreeOk => "Passed: {text}",
+        Text::SettingsGoModels => "Go to Models",
+        Text::SettingsNoModelHint => {
+            "No model provider is available yet. Add one on the Models page first."
+        }
+        Text::SettingsDisableThinkingDesc => {
+            "Translation does not need reasoning; only services that support the parameter are affected."
+        }
+        Text::SettingsTestModelDesc => "Check the provider with one model-list request.",
+        Text::SettingsModelDesc => "The default model; switching affects later translations only.",
+        Text::SettingsModelProviderDesc => "The model provider currently in use.",
     }
 }

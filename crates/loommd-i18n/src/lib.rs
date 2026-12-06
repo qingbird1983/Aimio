@@ -293,6 +293,28 @@ texts! {
     SettingsFilterServices,
     SettingsApiKeySection,
     SettingsCustomEndpoint,
+    // Q-039 免费翻译源与「翻译服务」
+    SettingsTranslationService,
+    SettingsTranslationServiceDesc,
+    SettingsTranslationServiceEmpty,
+    SettingsModelsHint,
+    FreeSourceMicrosoft,
+    FreeSourceGoogle,
+    SettingsFreeBadge,
+    SettingsEngineSwitched,
+    SettingsEngineFree,
+    SettingsEngineModel,
+    SettingsFreeSource,
+    SettingsFreeSourceDesc,
+    SettingsTestFreeDesc,
+    SettingsTesting,
+    TestFreeOk,
+    SettingsGoModels,
+    SettingsNoModelHint,
+    SettingsDisableThinkingDesc,
+    SettingsTestModelDesc,
+    SettingsModelDesc,
+    SettingsModelProviderDesc,
 }
 
 /// 取文案。

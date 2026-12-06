@@ -527,7 +527,7 @@ pub(crate) fn row(
 }
 
 /// 勾选位：**始终占 16 宽**，未勾选时留空，文字左边缘因此不会跳动。
-fn check_slot(checked: bool, color: Hsla) -> AnyElement {
+pub(crate) fn check_slot(checked: bool, color: Hsla) -> AnyElement {
     div()
         .w(px(MENU_CHECK_WIDTH))
         .flex()

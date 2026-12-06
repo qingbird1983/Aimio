@@ -6,11 +6,20 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::gpui::Context;
-use loommd_config::ProviderProfile;
+use loommd_config::{ProviderProfile, TranslationEngine};
 use loommd_i18n::{Text, fill, tr};
-use loommd_translate::{OpenAiCompatible, TranslationProvider};
+use loommd_translate::{
+    CancelToken, FreeSource, OpenAiCompatible, TranslationProvider, TranslationRequest,
+};
 
 use crate::app::App;
+
+/// 翻译页「测试连接」的当前状态。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum EngineTest {
+    Running,
+    Done { ok: bool, message: String },
+}
 
 impl App {
     /// 保存一个实例（新建或编辑）：写配置、必要时设默认模型、重建运行时。
@@ -31,6 +40,57 @@ impl App {
         self.after_models_changed(cx);
     }
 
+    /// 当前生效的引擎。
+    pub(crate) fn engine_kind(&self) -> TranslationEngine {
+        self.config.translation_engine
+    }
+
+    /// 当前选中的免费翻译源；只有引擎 = 免费时才返回（未显式选择时回退第一个内置源）。
+    pub(crate) fn free_source(&self) -> Option<FreeSource> {
+        if self.config.translation_engine != TranslationEngine::Free {
+            return None;
+        }
+        Some(
+            self.config
+                .free_translation
+                .as_deref()
+                .and_then(FreeSource::from_id)
+                .unwrap_or(FreeSource::ALL[0]),
+        )
+    }
+
+    /// 翻译服务类型开关：`free` / `model`。两类选择各自保留，不清空。
+    pub(crate) fn set_engine_kind(&mut self, kind: &str, cx: &mut Context<Self>) {
+        self.seg_engine_from = crate::settings_view::engine_index(self.config.translation_engine);
+        match kind {
+            "free" => self.config.translation_engine = TranslationEngine::Free,
+            "model" => self.config.translation_engine = TranslationEngine::Model,
+            _ => return,
+        }
+        self.engine_test = None;
+        self.after_models_changed(cx);
+    }
+
+    /// 选择免费翻译源（同时把引擎切到免费）。
+    pub(crate) fn set_free_source(&mut self, source: FreeSource, cx: &mut Context<Self>) {
+        self.config.free_translation = Some(source.id().to_owned());
+        self.config.translation_engine = TranslationEngine::Free;
+        self.engine_test = None;
+        self.after_models_changed(cx);
+    }
+
+    /// 切换默认模型的模型商：落到该实例第一个启用的模型，同时把引擎切到模型。
+    pub(crate) fn set_default_provider(&mut self, provider_id: &str, cx: &mut Context<Self>) {
+        let model_id = self
+            .config
+            .provider(provider_id)
+            .and_then(|provider| provider.models.iter().find(|model| model.is_enabled()))
+            .map(|model| model.id.clone());
+        if let Some(model_id) = model_id {
+            self.set_default_model(provider_id, &model_id, cx);
+        }
+    }
+
     /// 切换默认模型；实例或模型不存在时什么都不做。
     pub(crate) fn set_default_model(
         &mut self,
@@ -41,19 +101,43 @@ impl App {
         if !self.config.set_default_model(provider_id, model_id) {
             return;
         }
+        self.config.translation_engine = TranslationEngine::Model;
+        self.engine_test = None;
         self.after_models_changed(cx);
     }
 
-    /// 切换默认模型商：默认模型落在该实例的第一个有模型上。
-    pub(crate) fn set_default_provider(&mut self, provider_id: &str, cx: &mut Context<Self>) {
-        let model_id = self
+    /// 当前默认模型是否关闭思考模式（翻译不需要思考；默认关闭该开关）。
+    pub(crate) fn disable_reasoning(&self) -> bool {
+        self.config
+            .default_selection()
+            .is_some_and(|(_, model)| model.params.disable_reasoning.unwrap_or(false))
+    }
+
+    /// 设置当前默认模型是否请求关闭思考模式。
+    pub(crate) fn set_disable_reasoning(&mut self, on: bool, cx: &mut Context<Self>) {
+        let Some((provider_id, model_id)) = self
             .config
-            .provider(provider_id)
-            .and_then(|provider| provider.models.first())
-            .map(|model| model.id.clone());
-        if let Some(model_id) = model_id {
-            self.set_default_model(provider_id, &model_id, cx);
-        }
+            .default_selection()
+            .map(|(provider, model)| (provider.id.clone(), model.id.clone()))
+        else {
+            return;
+        };
+        let Some(model) = self
+            .config
+            .providers
+            .iter_mut()
+            .find(|provider| provider.id == provider_id)
+            .and_then(|provider| {
+                provider
+                    .models
+                    .iter_mut()
+                    .find(|model| model.id == model_id)
+            })
+        else {
+            return;
+        };
+        model.params.disable_reasoning = Some(on);
+        self.after_models_changed(cx);
     }
 
     /// 删除实例；默认模型回退到其余实例第一个可用模型（没有就清空）。
@@ -139,6 +223,98 @@ impl App {
         }
         self.config.ensure_default_model();
         self.after_models_changed(cx);
+    }
+
+    /// 测试免费源：发一句短翻译，结果写进行内测试状态（不写译文缓存）。
+    pub(crate) fn test_free_source(&mut self, source: FreeSource, cx: &mut Context<Self>) {
+        let provider = loommd_translate::build_free(source);
+        let locale = self.locale;
+        self.engine_test = Some(EngineTest::Running);
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    provider.translate(
+                        &TranslationRequest::to_chinese("Hello, world."),
+                        &CancelToken::new(),
+                        &mut |_| {},
+                    )
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                this.engine_test = Some(match result {
+                    Ok(text) => EngineTest::Done {
+                        ok: true,
+                        message: fill(tr(locale, Text::TestFreeOk), &[("text", text.trim())]),
+                    },
+                    Err(error) => EngineTest::Done {
+                        ok: false,
+                        message: fill(
+                            tr(locale, Text::TestConnectionFailed),
+                            &[("error", &error.message(locale))],
+                        ),
+                    },
+                });
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// 测试当前默认模型商：复用模型页的 `GET /models`，结果写进行内测试状态。
+    pub(crate) fn test_current_model(&mut self, cx: &mut Context<Self>) {
+        let target = self.config.default_selection().map(|(provider, model)| {
+            (
+                provider.base_url.clone(),
+                provider.api_key.clone(),
+                model.id.clone(),
+            )
+        });
+        let Some((base_url, api_key, model)) = target else {
+            self.engine_test = Some(EngineTest::Done {
+                ok: false,
+                message: tr(self.locale, Text::SettingsNoProviders).to_owned(),
+            });
+            cx.notify();
+            return;
+        };
+        let client = Arc::new(OpenAiCompatible::new(base_url, api_key, model));
+        let locale = self.locale;
+        let started = std::time::Instant::now();
+        self.engine_test = Some(EngineTest::Running);
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { client.list_models() })
+                .await;
+            this.update(cx, |this, cx| {
+                this.engine_test = Some(match result {
+                    Ok(models) => EngineTest::Done {
+                        ok: true,
+                        message: fill(
+                            tr(locale, Text::TestConnectionOk),
+                            &[
+                                ("count", &models.len().to_string()),
+                                ("ms", &started.elapsed().as_millis().to_string()),
+                            ],
+                        ),
+                    },
+                    Err(error) => EngineTest::Done {
+                        ok: false,
+                        message: fill(
+                            tr(locale, Text::TestConnectionFailed),
+                            &[("error", &error.message(locale))],
+                        ),
+                    },
+                });
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// 测试某个实例的连接（不影响默认模型）：后台 `GET /models`。
@@ -235,41 +411,60 @@ impl App {
         }));
     }
 
-    /// 按默认模型重建 provider；失败时保留旧 provider 并在顶栏给原因。
+    /// 按当前翻译服务重建 provider；失败时保留旧 provider 并在顶栏给原因。
     pub(crate) fn apply_provider(&mut self, cx: &mut Context<Self>) {
         if self.mock {
             self.message = Some(tr(self.locale, Text::SettingsProviderMock).to_owned());
             cx.notify();
             return;
         }
-        let built = match self.config.default_selection() {
-            Some((provider, model)) => OpenAiCompatible::from_sources(
-                Some(&provider.base_url),
-                Some(&provider.api_key),
-                Some(&model.id),
-                model.params.disable_reasoning.unwrap_or(false),
-            ),
-            // 没有默认模型时仍允许纯环境变量（旧行为）。
-            None => OpenAiCompatible::from_sources(None, None, None, false),
-        };
+        let locale = self.locale;
+        let free_source = self.free_source();
+        let model_missing = self.config.translation_engine == TranslationEngine::Model
+            && self.config.default_selection().is_none();
+        let built: Result<Arc<dyn TranslationProvider>, loommd_translate::ProviderError> =
+            if let Some(source) = free_source {
+                Ok(Arc::from(loommd_translate::build_free(source)))
+            } else {
+                let built = match self.config.default_selection() {
+                    Some((provider, model)) => OpenAiCompatible::from_sources(
+                        Some(&provider.base_url),
+                        Some(&provider.api_key),
+                        Some(&model.id),
+                        model.params.disable_reasoning.unwrap_or(false),
+                    ),
+                    // 没有默认模型时仍允许纯环境变量（旧行为）。
+                    None => OpenAiCompatible::from_sources(None, None, None, false),
+                };
+                built.map(|provider| Arc::new(provider) as Arc<dyn TranslationProvider>)
+            };
         match built {
             Ok(provider) => {
-                self.provider = Some(Arc::new(provider) as Arc<dyn TranslationProvider>);
-                // 环境变量优先于配置文件（Q-008 决策）：有覆盖项时「已保存」会误导——
-                // 用户以为改好了模型，运行时仍是环境变量的值。
-                self.message = Some(match loommd_translate::env_overrides() {
-                    Some(names) => fill(
-                        tr(self.locale, Text::SettingsProviderEnvOverride),
-                        &[("names", &names)],
-                    ),
-                    None => tr(self.locale, Text::SettingsProviderSaved).to_owned(),
+                self.provider = Some(provider);
+                let service_name = free_source.map(|source| source.label(locale).to_owned());
+                self.message = Some(match service_name {
+                    Some(name) => {
+                        fill(tr(locale, Text::SettingsEngineSwitched), &[("name", &name)])
+                    }
+                    None => match loommd_translate::env_overrides() {
+                        Some(names) => fill(
+                            tr(locale, Text::SettingsProviderEnvOverride),
+                            &[("names", &names)],
+                        ),
+                        None => tr(locale, Text::SettingsProviderSaved).to_owned(),
+                    },
                 });
             }
             Err(error) => {
-                self.message = Some(fill(
-                    tr(self.locale, Text::SettingsProviderInvalid),
-                    &[("error", &error.message(self.locale))],
-                ));
+                if model_missing {
+                    // 页面已经显示「还没有可用的模型商」空态并给出入口，不重复弹错误。
+                    self.provider = None;
+                } else {
+                    self.message = Some(fill(
+                        tr(locale, Text::SettingsProviderInvalid),
+                        &[("error", &error.message(locale))],
+                    ));
+                }
             }
         }
         cx.notify();

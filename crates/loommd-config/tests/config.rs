@@ -86,7 +86,10 @@ fn v2_config_gains_model_parameters_and_enabled_flags() {
 
     // 迁移即落盘为当前版本。
     let text = std::fs::read_to_string(&path).unwrap();
-    assert!(text.contains("\"version\": 3"), "{text}");
+    assert!(
+        text.contains(&format!("\"version\": {FORMAT_VERSION}")),
+        "{text}"
+    );
 
     std::fs::remove_file(&path).unwrap();
 }

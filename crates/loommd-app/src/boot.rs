@@ -16,9 +16,9 @@ use gpui_kit::gpui::{
     AssetSource, Bounds, KeyBinding, Result as AssetResult, SharedString, TitlebarOptions,
     WindowBackgroundAppearance, WindowBounds, WindowOptions, px, size,
 };
-use loommd_config::{Config, Language as UiLanguage, Theme};
+use loommd_config::{Config, Language as UiLanguage, Theme, TranslationEngine};
 use loommd_i18n::Locale;
-use loommd_translate::{EchoProvider, OpenAiCompatible, TranslationProvider};
+use loommd_translate::{EchoProvider, FreeSource, OpenAiCompatible, TranslationProvider};
 
 use crate::app::App;
 use crate::file_dialog::{OpenFile, SaveAs};
@@ -64,8 +64,16 @@ const PROVIDER_LOGOS: &[(&str, &[u8])] = &[
         include_bytes!("../assets/provider-logos/googlegemini.svg"),
     ),
     (
+        "provider-logos/google.svg",
+        include_bytes!("../assets/provider-logos/google.svg"),
+    ),
+    (
         "provider-logos/meta.svg",
         include_bytes!("../assets/provider-logos/meta.svg"),
+    ),
+    (
+        "provider-logos/microsoft.svg",
+        include_bytes!("../assets/provider-logos/microsoft.svg"),
     ),
     (
         "provider-logos/minimax.svg",
@@ -292,7 +300,7 @@ pub(crate) struct Engine {
     pub(crate) mock: bool,
 }
 
-/// 构建 provider：`--mock-translator` 用假实现，否则环境变量优先、默认模型回落。
+/// 构建 provider：`--mock-translator` 用假实现；否则优先免费源，其次环境变量 / 默认模型。
 fn build_engine(mock: bool, config: &Config) -> Engine {
     if mock {
         return Engine {
@@ -300,6 +308,19 @@ fn build_engine(mock: bool, config: &Config) -> Engine {
                 120,
             )))),
             mock: true,
+        };
+    }
+    if config.translation_engine == TranslationEngine::Free {
+        let source = config
+            .free_translation
+            .as_deref()
+            .and_then(FreeSource::from_id)
+            .unwrap_or(FreeSource::ALL[0]);
+        let provider: Arc<dyn TranslationProvider> =
+            Arc::from(loommd_translate::build_free(source));
+        return Engine {
+            provider: Some(provider),
+            mock: false,
         };
     }
     let built = match config.default_selection() {

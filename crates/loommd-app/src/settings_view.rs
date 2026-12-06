@@ -48,9 +48,13 @@ pub(crate) enum ChoiceKey {
     DefaultLayout,
     DefaultTranslation,
     BodyWidth,
-    /// 默认翻译模型的模型商（值 = 实例 ID）。
+    /// 翻译服务类型：`free` / `model`（segmented）。
+    EngineKind,
+    /// 免费源下拉（值 = `free:<id>`）。
+    FreeSource,
+    /// 默认模型的模型商（值 = 实例 ID）。
     DefaultProvider,
-    /// 默认翻译模型的模型（值 = 模型 ID）。
+    /// 默认模型的模型（值 = 模型 ID）。
     DefaultModel,
 }
 
@@ -214,7 +218,7 @@ impl App {
             SettingsPageId::General => self.general_page(locale, &weak, cx),
             SettingsPageId::Appearance => self.appearance_page(locale, &weak, cx),
             SettingsPageId::Models => self.models_page(locale, &weak, cx),
-            SettingsPageId::Translation => self.translation_page(locale, cx),
+            SettingsPageId::Translation => self.translation_page(locale, &weak, cx),
             SettingsPageId::Library => self.library_page(locale, &weak, cx),
             SettingsPageId::Shortcuts => self.shortcuts_page(locale, window, cx),
             SettingsPageId::About => self.about_page(locale, cx),

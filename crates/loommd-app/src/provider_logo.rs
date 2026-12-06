@@ -8,6 +8,7 @@ use gpui_kit::gpui::{
     div, hsla, img, px,
 };
 use loommd_config::ProviderProfile;
+use loommd_translate::FreeSource;
 
 /// 与 `assets/provider-logos/` 下的文件一一对应。
 const SLUGS: &[&str] = &[
@@ -17,8 +18,10 @@ const SLUGS: &[&str] = &[
     "bytedance",
     "cloudflare",
     "deepseek",
+    "google",
     "googlegemini",
     "meta",
+    "microsoft",
     "minimax",
     "mistralai",
     "modelscope",
@@ -48,11 +51,12 @@ const NAME_ALIASES: &[(&str, &str)] = &[
     ("cloudflare", "cloudflare"),
     ("deepseek", "deepseek"),
     ("gemini", "googlegemini"),
-    ("google", "googlegemini"),
+    ("google", "google"),
     ("kimi", "moonshotai"),
     ("moonshot", "moonshotai"),
     ("meta", "meta"),
     ("llama", "meta"),
+    ("microsoft", "microsoft"),
     ("minimax", "minimax"),
     ("mistral", "mistralai"),
     ("modelscope", "modelscope"),
@@ -72,6 +76,15 @@ pub(crate) fn provider_logo(provider: &ProviderProfile, size: f32, cx: &GpuiApp)
     logo_from(&provider.name, &provider.base_url, model_hint, size, cx)
 }
 
+/// 内置免费翻译源的服务商标识（Microsoft / Google）。
+pub(crate) fn free_source_logo(source: FreeSource, size: f32) -> AnyElement {
+    let slug = match source {
+        FreeSource::Microsoft => "microsoft",
+        FreeSource::Google => "google",
+    };
+    logo_slug(slug, size)
+}
+
 /// 弹窗里还没保存成 `ProviderProfile` 时用：按当前输入的名称 / 地址 / 模型 ID 取图标。
 pub(crate) fn logo_from(
     name: &str,
@@ -80,15 +93,23 @@ pub(crate) fn logo_from(
     size: f32,
     _cx: &GpuiApp,
 ) -> AnyElement {
-    let slug = slug_for_parts(name, base_url, model_hint);
-    let mark: AnyElement = match slug {
-        Some(slug) => img(SharedString::from(format!("provider-logos/{slug}.svg")))
-            .w(px(size * 0.78))
-            .h(px(size * 0.78))
+    match slug_for_parts(name, base_url, model_hint) {
+        Some(slug) => logo_slug(slug, size),
+        None => div()
+            .w(px(size))
+            .h(px(size))
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(5.))
+            .child(monogram(name, base_url, size))
             .into_any_element(),
-        None => monogram(name, base_url, size),
-    };
-    // 浅色底保证 OpenAI / Anthropic 这类深色标志在暗色主题下仍可见。
+    }
+}
+
+/// 已知 slug 的彩色标志：浅色圆角底保证深色标志在暗色主题下仍可见。
+fn logo_slug(slug: &str, size: f32) -> AnyElement {
     div()
         .w(px(size))
         .h(px(size))
@@ -98,7 +119,11 @@ pub(crate) fn logo_from(
         .justify_center()
         .rounded(px(5.))
         .bg(hsla(0., 0., 1., 0.94))
-        .child(mark)
+        .child(
+            img(SharedString::from(format!("provider-logos/{slug}.svg")))
+                .w(px(size * 0.78))
+                .h(px(size * 0.78)),
+        )
         .into_any_element()
 }
 

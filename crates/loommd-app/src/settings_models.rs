@@ -15,7 +15,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::gpui::{
     Anchor, AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, WeakEntity, div, px,
+    StatefulInteractiveElement as _, Styled as _, WeakEntity, div, px,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use loommd_config::ProviderProfile;
@@ -24,9 +24,7 @@ use loommd_i18n::{Locale, Text, fill, tr};
 use crate::app::App;
 use crate::more_menu::{MENU_WIDTH, menu_item};
 use crate::provider_logo::provider_logo;
-use crate::settings_pages::current_label;
-use crate::settings_view::ChoiceKey;
-use crate::settings_widgets::{DropdownCurrent, card, group_title, muted, setting_row};
+use crate::settings_widgets::{card, group_title, muted};
 use crate::sidebar::hover_fills;
 use crate::title_bar::icon;
 use crate::typography;
@@ -48,66 +46,6 @@ impl App {
     ) -> AnyElement {
         let config = &self.config;
         let selection = config.default_selection();
-        let provider_options: Vec<(SharedString, SharedString)> = config
-            .providers
-            .iter()
-            .filter(|provider| {
-                provider.is_enabled() && provider.models.iter().any(|model| model.is_enabled())
-            })
-            .map(|provider| (provider.id.clone().into(), provider.name.clone().into()))
-            .collect();
-        let provider_current: SharedString = selection
-            .map(|(provider, _)| provider.id.clone())
-            .unwrap_or_default()
-            .into();
-        let default_provider: AnyElement = if provider_options.is_empty() {
-            div()
-                .text_size(typography::text())
-                .text_color(muted(cx))
-                .child(tr(locale, Text::SettingsDefaultModelEmpty))
-                .into_any_element()
-        } else {
-            self.setting_dropdown(
-                "default-provider",
-                DropdownCurrent {
-                    value: provider_current.clone(),
-                    label: current_label(&provider_options, &provider_current),
-                },
-                provider_options,
-                ChoiceKey::DefaultProvider,
-                weak,
-                cx,
-            )
-        };
-        let model_options: Vec<(SharedString, SharedString)> = selection
-            .map(|(provider, _)| {
-                provider
-                    .models
-                    .iter()
-                    .filter(|model| model.is_enabled())
-                    .map(|model| (model.id.clone().into(), model.id.clone().into()))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let model_value: SharedString = selection
-            .map(|(_, model)| model.id.clone())
-            .unwrap_or_default()
-            .into();
-        let default_model: AnyElement = if model_options.is_empty() {
-            div().into_any_element()
-        } else {
-            self.setting_dropdown(
-                "default-model",
-                DropdownCurrent {
-                    value: model_value.clone(),
-                    label: current_label(&model_options, &model_value),
-                },
-                model_options,
-                ChoiceKey::DefaultModel,
-                weak,
-                cx,
-            )
-        };
 
         let mut rows: Vec<AnyElement> = Vec::with_capacity(config.providers.len());
         for provider in &config.providers {
@@ -282,17 +220,12 @@ impl App {
                     ),
             )
             .child(
-                card(cx).child(setting_row(
-                    "default-model-row",
-                    tr(locale, Text::SettingsDefaultModel),
-                    tr(locale, Text::SettingsDefaultModelDesc),
-                    h_flex()
-                        .gap(px(8.))
-                        .child(default_provider)
-                        .child(default_model)
-                        .into_any_element(),
-                    cx,
-                )),
+                div()
+                    .px(px(16.))
+                    .pb(px(4.))
+                    .text_size(typography::small())
+                    .text_color(muted(cx))
+                    .child(tr(locale, Text::SettingsModelsHint)),
             )
             .when(rows.is_empty(), |this| {
                 this.child(
