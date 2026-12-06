@@ -8,7 +8,7 @@
 ## 1. 任务看板（本表是**唯一进度看板**）
 
 > 一行一个任务；**状态列只写结论与去向**（开没开工 / 哪天完的 / 遗留去哪），证据不进表。
-> 状态变更同步 CHANGELOG（里程碑条目）与 `.agents/CONTEXT.md`。**最近更新：2026-12-06（Q-040~Q-043 Markdown 渲染覆盖与飞书文档主题，设计草案）。**
+> 状态变更同步 CHANGELOG（里程碑条目）与 `.agents/CONTEXT.md`。**最近更新：2026-12-07（Q-040~Q-043 Markdown 渲染与飞书文档主题，所有者验收通过）。**
 
 | 编号 | 一句话目标 | 交付形态 | 自验方式 | 状态 |
 |---|---|---|---|---|
@@ -49,10 +49,10 @@
 | Q-037 | 译文流式回填（按序） | `loommd-translate` `render_blocks`（每顶层块一段）；右栏改为块级虚拟列表（`ListState` + 每行 `TextView`）；当前段部分译文按 150ms 合入；大纲标题跟随缓存 / 流式译文 | 当前段文字随生成在原位置增长；回填严格按文档顺序；滚动位置不被刷新打断；完成后整块合入；大纲与文档译到同一段 | ✅ 2026-12-06（真机 mock：`sample.md` 首段从 8 字长到 64 字、逐块回填；`long.md` 滚动后继续窗口翻译且不跳回顶部；`q037-sections.md` 首窗译完后大纲前 5 个标题为译文、第 6 个起仍原文；单测 5 条） |
 | Q-038 | 模型商配置产品化重做：多实例 / 多模型 / 默认模型（对齐参考产品，分轮） | `ProviderProfile` / `ModelProfile` / `default_model` / `enabled` / 模型参数（config v3 + v1/v2 迁移 + 迁移即写回）；设置页「模型」分区：服务卡片（彩色品牌标识、开关、「…」菜单）+ 默认模型级联 + models.dev 目录手动更新；编辑弹窗左右两栏（目录模型 / 已添加模型 + 参数）；添加服务网格；全局消息面板（页面中上，避开标题栏拖拽区）；缓存作用域含 provider；同一预设可建多个实例；设计见 [phase-5-model-providers.md](../plans/phase-5-model-providers.md) | 服务卡片 / 开关停用回退 / 彩色 logo / 目录更新 / 编辑弹窗 / 添加服务 / 消息面板；后续：目录联动收尾（别名、按模型连通性） | 🔄 2026-12-06 三切片 + 打磨轮完成（真机：彩色标识、停用回退、… 菜单、目录 9887 个模型、编辑弹窗左右两栏 + 参数回填、添加服务网格、框内图标与竖分割线、未配置时消息面板提示；手工配置 provider 后翻译实际走配置并返回 401）。剩余见方案 §10.2；「翻译默认模型」选择已移至 Q-039「翻译」页 |
 | Q-039 | 内置免费翻译源 + 翻译服务配置（免费源 / 大模型） | `loommd-translate/free/`（Microsoft / Google + Markdown 结构保护）；config v6（模型基座 + `features.translation`：引擎 / 免费源 / 模型 / 思考参数）；翻译页分段开关：免费源分支（彩色图标下拉 + 测试连接）与模型分支（模型商 / 模型 / 测试连接 / 翻译的关闭思考）、模型页移除默认模型卡与思考开关；设计见 [phase-6-free-translation.md](plans/phase-6-free-translation.md) | 默认免费源开箱即用；分段互斥；测试连接行内结果；缓存 scope 隔离；门禁三连 + check-size + check-secrets | ✅ 2026-12-06（真机：默认免费源测试通过、Google 翻译结构保留、scope `translation/free/google/fmt-v1`、模型空态与 401 行内提示、翻译的关闭思考写功能配置且模型参数不变；单测与门禁绿；真实模型翻译 / 长文档质量 / 免费源限流未跑） |
-| Q-040 | 阅读区文档主题（飞书亮 / 暗）+ frontmatter 元数据表 + 图片（相对路径 + HTML img） | `document_theme.rs`（飞书 token / TextViewStyle / 元素级样式 / link token 覆写）+ `loommd-md` 开 frontmatter 与 `NodeKind::Yaml` + 预览/译文注册元数据表插件（112 稿）+ `image_source` 相对路径 + HTML `<img>` 插件；设计见 [phase-7-markdown-rendering.md](plans/phase-7-markdown-rendering.md) §4/§6.1/§6.2/§6.4 | 覆盖文档 #1、2、3、5-12、14、17-19；112 稿对照；亮 / 暗两套真机截图；long.md 滚动预算不回归 | ✅ 2026-12-06（亮 / 暗真机通过；frontmatter / 图片 / 链接 / 列表 / 表格 / 引用符合主题；脚注上标与行内间距遗留 → phase-7 §12） |
-| Q-041 | 代码块语法高亮 | gpui-kit 开 tree-sitter 语言 feature（js / ts / python / rust / bash / sql）+ 亮暗高亮主题；设计见 phase-7 §6.3 | 覆盖文档 #13：8 种语言着色；未知语言纯文本；滚动预算不回归 | ✅ 2026-12-06（8 种语言真机着色；sccache 命令行长坑见 P-024） |
-| Q-042 | 数学公式（行内 + 块级，借 quiet-md） | `katex-rs` + KaTeX 字体 + 移植 quiet-md `math.rs` 布局器（拆 `math/` 四个文件）为 Markdown 插件；设计见 phase-7 §6.5 | 覆盖文档 #15：行内 3 例、块级 3 例（aligned / 矩阵）；行内基线可读 | ✅ 2026-12-06（行内 3 + 块级 3 真机通过；中文混排行距略紧，未逐像素调） |
-| Q-043 | Mermaid 图表（借 quiet-md） | vendor `pele-rs` + 移植 quiet-md `mermaid.rs` 为 Markdown 插件（同步绘制 + 按源码/宽度缓存）；设计见 phase-7 §6.6 | 覆盖文档 #16：flowchart + sequence 渲染；坏图回退代码块 | ✅ 2026-12-06（flowchart / sequence 真机通过；首次绘制在主线程，未压测超长图） |
+| Q-040 | 阅读区文档主题（飞书亮 / 暗）+ frontmatter 元数据表 + 图片（相对路径 + HTML img） | `document_theme.rs`（飞书 token / TextViewStyle / 元素级样式 / link token 覆写）+ `loommd-md` 开 frontmatter 与 `NodeKind::Yaml` + 预览/译文注册元数据表插件（112 稿）+ `image_source` 相对路径 + HTML `<img>` 插件；设计见 [phase-7-markdown-rendering.md](plans/phase-7-markdown-rendering.md) §4/§6.1/§6.2/§6.4 | 覆盖文档 #1、2、3、5-12、14、17-19；112 稿对照；亮 / 暗两套真机截图；long.md 滚动预算不回归 | ✅ 2026-12-07（**所有者验收通过**；元数据表默认折叠、图片居中 + 题注、表格圆角 8；脚注上标遗留 → phase-7 §12） |
+| Q-041 | 代码块语法高亮 | gpui-kit 开 tree-sitter 语言 feature（js / ts / python / rust / bash / sql）+ 亮暗高亮主题；设计见 phase-7 §6.3 | 覆盖文档 #13：8 种语言着色；未知语言纯文本；滚动预算不回归 | ✅ 2026-12-07（**所有者验收通过**；8 种语言真机着色；sccache 命令行长坑见 P-024） |
+| Q-042 | 数学公式（行内 + 块级，借 quiet-md） | `katex-rs` + KaTeX 字体 + 移植 quiet-md `math.rs` 布局器（拆 `math/` 四个文件）为 Markdown 插件；设计见 phase-7 §6.5 | 覆盖文档 #15：行内 3 例、块级 3 例（aligned / 矩阵）；行内基线可读 | ✅ 2026-12-07（**所有者验收通过**；行内 3 + 块级 3；行内公式固定行高 + 基线对齐） |
+| Q-043 | Mermaid 图表（借 quiet-md） | vendor `pele-rs` + 移植 quiet-md `mermaid.rs` 为 Markdown 插件（同步绘制 + 按源码/宽度缓存）；设计见 phase-7 §6.6 | 覆盖文档 #16：flowchart + sequence 渲染；坏图回退代码块 | ✅ 2026-12-07（**所有者验收通过**；flowchart / sequence 飞书配色；首次绘制在主线程，未压测超长图） |
 
 状态取值：未开始 / 进行中 / ✅ 完成（日期）/ ⏳ 顺延（触发条件）/ 🚫 不做（理由，仅所有者明确否决时使用）。
 本表**只记结论与去向**：一行一个任务，状态列写「开没开工、哪天完的、遗留去哪」；证据（命令输出、字节数、截图、逐项实测）不写进表——过程证据在 git 历史、CHANGELOG、pitfalls 与 CONTEXT，用户可见影响在 CHANGELOG。
