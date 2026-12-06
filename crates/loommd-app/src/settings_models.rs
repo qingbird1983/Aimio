@@ -17,7 +17,7 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::gpui::{
-    Anchor, AnyElement, Context, Focusable as _, InteractiveElement as _, IntoElement,
+    Anchor, AnyElement, Context, Entity, Focusable as _, InteractiveElement as _, IntoElement,
     ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, WeakEntity,
     Window, div, px,
 };
@@ -281,7 +281,7 @@ impl App {
                             .primary()
                             .label(tr(locale, Text::SettingsAddProvider))
                             .on_click(cx.listener(|this, _, window, cx| {
-                                this.open_provider_editor(None, window, cx);
+                                this.open_service_picker(window, cx);
                             })),
                     ),
             )
@@ -494,6 +494,76 @@ impl App {
         } else {
             tr(locale, Text::SettingsProviderEditorNew)
         };
+        self.present_editor(editor, title, window, cx);
+    }
+
+    /// 打开「添加服务」弹窗（筛选预设服务的网格）。
+    pub(crate) fn open_service_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let locale = self.locale;
+        let app_weak = cx.weak_entity();
+        let picker = cx.new(|cx| ServicePicker::new(app_weak, locale, window, cx));
+        window.open_dialog(cx, move |dialog, _, _| {
+            dialog
+                .title(tr(locale, Text::SettingsAddService))
+                .w(px(760.))
+                .child(picker.clone())
+        });
+    }
+
+    /// 从「添加服务」选中一个预设：新建实例并直接进入编辑弹窗。
+    pub(crate) fn open_provider_editor_from_preset(
+        &mut self,
+        name: String,
+        base_url: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let locale = self.locale;
+        let kind = match name.as_str() {
+            "DeepSeek" => ProviderKind::DeepSeek,
+            "OpenCode Go" => ProviderKind::OpenCodeGo,
+            "智谱 GLM" => ProviderKind::ZhipuGlm,
+            _ => ProviderKind::Custom,
+        };
+        let id = self.config.next_provider_id(kind);
+        let name = self.config.unique_provider_name(&name);
+        let catalog = loommd_translate::catalog_models_for(&self.catalog, &name, &base_url);
+        let app_weak = cx.weak_entity();
+        let editor = cx.new(|cx| {
+            ProviderEditor::new(
+                app_weak,
+                locale,
+                false,
+                kind,
+                Protocol::default(),
+                None,
+                None,
+                id,
+                name,
+                base_url,
+                String::new(),
+                Vec::new(),
+                catalog,
+                window,
+                cx,
+            )
+        });
+        self.present_editor(
+            editor,
+            tr(locale, Text::SettingsProviderEditorNew),
+            window,
+            cx,
+        );
+    }
+
+    /// 统一的弹窗呈现：标题、宽度、首帧焦点落在 API key。
+    fn present_editor(
+        &self,
+        editor: Entity<ProviderEditor>,
+        title: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let first_frame = Cell::new(true);
         window.open_dialog(cx, move |dialog, window, cx| {
             if first_frame.replace(false) {
@@ -554,7 +624,9 @@ fn provider_host(provider: &ProviderProfile) -> String {
 
 mod editor;
 mod fetch;
+mod picker;
 mod right;
 mod view;
 
 use editor::ProviderEditor;
+use picker::ServicePicker;

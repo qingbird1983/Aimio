@@ -236,7 +236,7 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsDeleteDesc => "将删除「{name}」及其模型与 key。已翻译的缓存不受影响。",
         Text::SettingsDeleteConfirm => "删除",
         Text::SettingsConfirm => "确定",
-        Text::SettingsAddProvider => "添加供应商",
+        Text::SettingsAddProvider => "添加服务",
         Text::SettingsProviderDisabled => "已停用",
         Text::SettingsCatalogEmpty => "目录：models.dev · 未更新",
         Text::SettingsCatalogLine => "目录：models.dev · {count} 个模型",
@@ -261,5 +261,9 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsAdvanced => "高级设置",
         Text::SettingsKeyEnv => "环境变量名",
         Text::SettingsCatalogFallback => "无法连接服务，已使用本地模型目录",
+        Text::SettingsAddService => "添加服务",
+        Text::SettingsFilterServices => "筛选服务",
+        Text::SettingsApiKeySection => "用 API KEY 连接",
+        Text::SettingsCustomEndpoint => "自定义端点",
     }
 }

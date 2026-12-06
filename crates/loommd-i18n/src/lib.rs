@@ -288,6 +288,10 @@ texts! {
     SettingsAdvanced,
     SettingsKeyEnv,
     SettingsCatalogFallback,
+    SettingsAddService,
+    SettingsFilterServices,
+    SettingsApiKeySection,
+    SettingsCustomEndpoint,
 }
 
 /// 取文案。

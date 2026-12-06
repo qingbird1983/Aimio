@@ -266,7 +266,7 @@ pub(crate) fn text(text: Text) -> &'static str {
         }
         Text::SettingsDeleteConfirm => "Delete",
         Text::SettingsConfirm => "OK",
-        Text::SettingsAddProvider => "Add provider",
+        Text::SettingsAddProvider => "Add service",
         Text::SettingsProviderDisabled => "Disabled",
         Text::SettingsCatalogEmpty => "Catalog: models.dev · not updated",
         Text::SettingsCatalogLine => "Catalog: models.dev · {count} models",
@@ -291,5 +291,9 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsAdvanced => "Advanced",
         Text::SettingsKeyEnv => "API key env var",
         Text::SettingsCatalogFallback => "Service unreachable; using the local model catalog",
+        Text::SettingsAddService => "Add service",
+        Text::SettingsFilterServices => "Filter services",
+        Text::SettingsApiKeySection => "Connect with an API key",
+        Text::SettingsCustomEndpoint => "Custom endpoint",
     }
 }
