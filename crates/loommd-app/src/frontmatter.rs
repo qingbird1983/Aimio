@@ -8,9 +8,9 @@ use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::text::{
     MarkdownNode, MarkdownParseContext, MarkdownPlugin, markdown_ast as mdast,
 };
-use gpui_kit::gpui::prelude::FluentBuilder as _;
 use gpui_kit::gpui::{
-    App, IntoElement, ParentElement as _, SharedString, Styled as _, Window, div, px, rems, rgb,
+    App, ElementId, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _,
+    SharedString, Styled as _, Window, div, px, rems, rgb,
 };
 
 use crate::document_theme;
@@ -62,11 +62,58 @@ impl MarkdownPlugin for FrontmatterPlugin {
         )
     }
 
-    fn render(&self, node: &MarkdownNode, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(&self, node: &MarkdownNode, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let frontmatter = node.data::<Frontmatter>().expect("frontmatter node data");
         let colors = document_theme::meta_colors(cx.theme().is_dark());
 
-        div()
+        // 折叠状态按文档内位置做 key：切换文档不会串状态。
+        let key = format!(
+            "frontmatter-{}",
+            node.source_range().map(|range| range.start).unwrap_or(0)
+        );
+        let expanded =
+            window.use_keyed_state(ElementId::Name(key.clone().into()), cx, |_, _| false);
+        let is_open = *expanded.read(cx);
+        let toggle = expanded.clone();
+
+        let summary = frontmatter
+            .entries
+            .iter()
+            .find(|entry| entry.key == "title")
+            .map(|entry| entry.value.clone())
+            .unwrap_or_else(|| SharedString::from("文档信息"));
+
+        let header = div()
+            .id(ElementId::Name(format!("{key}-toggle").into()))
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .px(px(12.))
+            .py(px(8.))
+            .cursor_pointer()
+            .hover(|this| this.bg(rgb(colors.key_bg)))
+            .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                toggle.update(cx, |open, cx| {
+                    *open = !*open;
+                    cx.notify();
+                });
+                cx.refresh_windows();
+            })
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .text_color(rgb(colors.key_text))
+                    .child(summary),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(colors.key_text))
+                    .child(if is_open { "收起 ▴" } else { "展开 ▾" }),
+            );
+
+        let mut table = div()
             .flex()
             .flex_col()
             .rounded(px(8.))
@@ -74,13 +121,14 @@ impl MarkdownPlugin for FrontmatterPlugin {
             .border_color(rgb(colors.border))
             .overflow_hidden()
             .mb(px(24.))
-            .children(frontmatter.entries.iter().enumerate().map(|(ix, entry)| {
+            .child(header);
+        if is_open {
+            table = table.children(frontmatter.entries.iter().map(|entry| {
                 div()
                     .flex()
                     .flex_row()
-                    .when(ix > 0, |this| {
-                        this.border_t_1().border_color(rgb(colors.border))
-                    })
+                    .border_t_1()
+                    .border_color(rgb(colors.border))
                     .child(
                         div()
                             .w(rems(8.))
@@ -102,7 +150,9 @@ impl MarkdownPlugin for FrontmatterPlugin {
                             .py(px(12.))
                             .child(entry.value.clone()),
                     )
-            }))
+            }));
+        }
+        table
     }
 }
 

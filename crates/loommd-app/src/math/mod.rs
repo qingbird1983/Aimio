@@ -225,14 +225,32 @@ fn render_html(src: &str, display: bool) -> Option<String> {
     })
 }
 
+/// 行内公式：把公式基线对到正文基线，行高保持正文行高（不把行撑开）。
+pub fn inline_view(math: Rc<Math>, line_height: f32, baseline: f32) -> impl IntoElement {
+    let width = px(math.width);
+    let height = px(line_height);
+    let dy = baseline;
+    div().w(width).h(height).flex_none().child(
+        canvas(
+            |_, _, _| (),
+            move |bounds, (), window, cx| {
+                math.paint(point(bounds.origin.x, bounds.origin.y + px(dy)), window, cx);
+            },
+        )
+        .w(width)
+        .h(height),
+    )
+}
+
 pub fn view(math: Rc<Math>) -> impl IntoElement {
     let width = px(math.width);
     let height = px(math.ascent + math.depth);
-    canvas(
-        |_, _, _| (),
-        move |bounds, (), window, cx| math.paint(bounds.origin, window, cx),
+    div().w(width).h(height).flex_none().child(
+        canvas(
+            |_, _, _| (),
+            move |bounds, (), window, cx| math.paint(bounds.origin, window, cx),
+        )
+        .w(width)
+        .h(height),
     )
-    .w(width)
-    .h(height)
-    .flex_none()
 }

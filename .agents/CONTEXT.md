@@ -22,8 +22,10 @@
   - 改用 gpui-base 底层 `TextView` + `TextViewStyle`（组件 facade 不暴露 heading 字重、
     link、正文色），预览与译文块共享同一套样式。
 - **frontmatter**：`loommd-md` 打开 `constructs.frontmatter`，新增 `NodeKind::Yaml`
-  （翻译层归 Verbatim）；`loommd-app/src/frontmatter.rs` 解析简单 YAML 并渲染两列元数据表
-  （112 稿：key 列 8rem 灰底、行分隔线、圆角 8、14px）。
+  （翻译层归 Verbatim）；`loommd-app/src/frontmatter.rs` 解析简单 YAML 并渲染元数据表
+  （112 稿：key 列 8rem 灰底、行分隔线、圆角 8、14px）。**默认折叠为一行**（title +
+  「展开」），点击展开 / 收起；状态用 `window.use_keyed_state` 按文档位置存，
+  注意 header 元素 id 必须与 keyed-state id 不同（同 id 会让点击失效）。
 - **图片**：`html_img.rs`（HTML `<img src alt width>` 解析 + 插件，块级 / 行内）；
   `image_source` 相对路径按文档目录解析；块级图片**水平居中**，`alt` 作 12px 灰色题注。
 - **代码高亮**：根 `Cargo.toml` 的 gpui-kit 加 tree-sitter-javascript / typescript / python /
@@ -31,6 +33,7 @@
 - **数学**：`math/`（`mod.rs` / `dom.rs` / `engine.rs` / `engine_paint.rs`，移植 quiet-md
   math.rs，MIT）+ `math_plugin.rs`（`$…$` 行内、`$$…$$` 块级）；KaTeX 字体 20 个 ttf 在
   `assets/fonts/katex/`，启动时 `math::load_fonts`，SVG 片段由 `AppAssets` 提供。
+  行内公式高度固定为正文行高、基线对齐正文字基线（`math::inline_view`），不撑行。
 - **Mermaid**：`mermaid.rs`（移植 quiet-md mermaid.rs，MIT）+ vendored `vendor/pele-rs`
   （MIT/Apache-2.0/BSD-3-Clause/0BSD，含 NOTICE）；同步绘制 + 按源码/宽度/主题缓存；
   飞书配色（节点浅蓝底/边、箭头蓝，`themeVariables` 传系列色），失败显示原因与源码。

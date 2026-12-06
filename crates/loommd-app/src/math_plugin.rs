@@ -13,6 +13,7 @@ use crate::math;
 const BLOCK: &str = "loommd-math";
 const INLINE: &str = "loommd-inline-math";
 const FONT_PX: f32 = 18.;
+const INLINE_FONT_PX: f32 = 16.;
 
 #[derive(Clone, Debug, PartialEq)]
 struct Formula(String);
@@ -95,8 +96,12 @@ impl MarkdownPlugin for InlineMathPlugin {
     ) -> Option<InlineElement> {
         let Formula(source) = node.data::<Formula>().expect("formula data");
         let color = document_theme::text_color(cx.theme().is_dark());
-        let math = math::layout(source, false, FONT_PX, color, 0, window)?;
-        let baseline = px(math.ascent);
-        Some(InlineElement::new(math::view(math)).with_baseline(baseline))
+        let math = math::layout(source, false, INLINE_FONT_PX, color, 0, window)?;
+        let line_height = f32::from(_context.line_height());
+        let baseline = line_height * 0.7;
+        Some(
+            InlineElement::new(math::inline_view(math, line_height, baseline))
+                .with_baseline(px(baseline)),
+        )
     }
 }

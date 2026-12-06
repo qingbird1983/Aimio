@@ -166,9 +166,10 @@ frontmatter 不参与翻译（元数据原样保留）。
 - 预览 / 译文：`MarkdownExtensions::default().frontmatter().plugin(...)` 注册自定义插件。
 - 插件解析照 gpui-kit `FrontmatterPlugin`（Apache-2.0/MIT，保留文件头来源声明）：
   顶层简单映射、`>-` / `|-` 块标量、拒绝嵌套/引号/注释等无法保真的语法（回退 YAML 代码块）。
-- 渲染自研（112 稿）：圆角 8 容器、1px `#dee0e3` 边框、每行 key 列 7rem 灰底
-  `#f5f6f7` + `#646a73` 14px，值列 14px `#1f2329`，行间 1px 分隔线、上下内距 10。
-  比组件 `DescriptionList` 的 12rem label 与默认密度更贴近参考稿。
+- 渲染自研（112 稿）：圆角 8 容器、1px 浅灰 `#e5e6eb` 边框、每行 key 列 8rem 灰底
+  `#f5f6f7` + `#646a73` 14px，值列 14px `#1f2329`，行间 1px 分隔线、上下内距 12。
+- **默认折叠**：只显示一行摘要（`title` 的值 + 「展开 ▾」）；点击该行展开完整字段，
+  再点收起。折叠状态按文档内位置做 key，切换文档不串。
 
 ### 6.3 代码高亮（Q-041）
 
@@ -196,8 +197,9 @@ frontmatter 不参与翻译（元数据原样保留）。
   GPUI 绘制字形 / 边框 / SVG 路径）；去掉 `crate::theme` / `crate::assets` 依赖，
   改接 `document_theme` 与 `AppAssets`。
 - 接入：`MarkdownPlugin`（block）匹配 `Node::Math`；inline 插件匹配 `Node::InlineMath`，
-  通过 `InlineElement` 参与基线排版（先块级闭环，行内按 `InlineElement` 支持度验证）。
-- 公式固定 18px、`\displaystyle` 前缀（quiet-md 口径）。
+  通过 `InlineElement` 参与排版：元素高度固定为正文行高、基线用正文基线（约 0.7 × 行高），
+  公式基线直接落在该位置——行高不被公式撑开，与中文同一基线。
+- 公式固定 18px（块级）/ 16px（行内），`\displaystyle` 前缀（quiet-md 口径）。
 
 ### 6.6 Mermaid（Q-043，借 quiet-md）
 
