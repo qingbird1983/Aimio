@@ -58,11 +58,14 @@
 - **passed（真机，Q-047）**：窗口 480×520 时点顶栏展开左栏 → 窗口向右扩到 750
   （左栏 270 + 正文 480），侧栏正常显示；`sidebar_visible` 与展开阈值同为
   `sidebar_need()`（左栏宽 + 480）。
+- **passed（磁盘，Q-048）**：`target/` 32.7 GB → 17.0 GB（PDB 与本地 crate 旧产物，
+  依赖编译缓存保留）；sccache 20 GB → 8 GB（用户环境变量 `SCCACHE_CACHE_SIZE=8G`）；
+  `scripts/clean-cache` 复跑生效。
 
 ## 下一步
 
-1. **所有者手验 Q-044**：页边 / 悬浮两种形态、滚动跟随、底部留白。
-2. Q-038 目录联动收尾；Q-039 / Q-031 手验。
+1. 所有者已验收 Q-044 / Q-045 / Q-046 / Q-047，本轮收工；下一轮开工先清点 backlog。
+2. 未验证：暗色主题下的目录观感；macOS / Linux；超长目录滚动性能。
 3. 滚动跟随靠轮询（≤220ms 延迟，`TextView` 不派发滚动事件）；全宽档 / 分栏直接悬浮
    （不学 quiet 收窄正文）；目录列表置顶而非居中——都记在 phase-8 §7。
 4. Markdown 渲染遗留按需收：脚注上标、`==高亮==`、嵌套字母编号（上游）、超大图片
@@ -103,3 +106,6 @@
   parser configuration 比较避免重解析，不要在插件里放昂贵状态。
 - **暗色文档主题是独立 token**：改色改 `document_theme` 的 `DARK` 表，不要猜。
 - **tmp 探针**：用完删本轮截图目录（`tmp/outline`）。
+- **构建缓存会悄悄长到几十 GB**：Windows dev 构建每个测试 / 示例产物带 400–500 MB PDB，
+  cargo 不清理旧 hash 目录。`bash scripts/clean-cache` 只删 PDB 与本地 crate 产物，
+  依赖缓存保留；sccache 上限已在用户环境变量设 8 GiB（`SCCACHE_CACHE_SIZE`）。

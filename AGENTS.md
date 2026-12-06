@@ -18,7 +18,7 @@
 | 受众分离 / 仓库结构与命名 / 文档元数据 | [standards/01](docs/design/standards/01-repo-structure.md)（含 docs 双层结构与 local/ 要求） |
 | 写码与依赖 | [standards/02](docs/design/standards/02-coding.md)（精简版） |
 | 安全红线 | [standards/03](docs/design/standards/03-security.md)（执行器：`scripts/check-secrets`） |
-| 体量预算 | [standards/04](docs/design/standards/04-size-control.md)（精简版；执行器：`scripts/check-size`） |
+| 体量预算 | [standards/04](docs/design/standards/04-size-control.md)（精简版；执行器：`scripts/check-size`、`scripts/clean-cache`） |
 | 开发过程区（design/ 里有什么） | [docs/design/README.md](docs/design/README.md)——roadmap / standards 等一切开发阶段产物 |
 | 写码纪律（写代码时的默认工作方式） | [.agents/skills/ponytail/](.agents/skills/ponytail/SKILL.md)——最小完整改动（MIT，vendored，语言无关） |
 | 视觉基准（字体 / 字号 / 字重 / 圆角 / 图片 / Mermaid） | [docs/design/ui/visual-baseline.md](docs/design/ui/visual-baseline.md)——视觉类任务开工先读，按实物逐项对照 |

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# 构建缓存清理（standards/04 §6）：回收 target 里的 Windows 调试符号与本地 crate 产物，
+# 重启 sccache 让它按上限淘汰。依赖的编译产物保留，下一次构建不会全量重编。
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+before=$(du -sm target 2>/dev/null | cut -f1 || echo 0)
+find target -type f -name '*.pdb' -delete 2>/dev/null || true
+for crate in loommd loommd-app loommd-config loommd-i18n loommd-md loommd-translate xtask; do
+  rm -rf "target/debug/build/$crate"
+done
+if command -v sccache >/dev/null 2>&1; then
+  # 上限与 standards/04 §6 一致；旧 shell 里的旧值也按 8G 处理。
+  export SCCACHE_CACHE_SIZE=8G
+  sccache --stop-server >/dev/null 2>&1 || true
+  sccache --start-server >/dev/null 2>&1 || true
+fi
+after=$(du -sm target 2>/dev/null | cut -f1 || echo 0)
+echo "clean-cache: target ${before} MB -> ${after} MB（sccache 上限 ${SCCACHE_CACHE_SIZE:-沿用环境}）"

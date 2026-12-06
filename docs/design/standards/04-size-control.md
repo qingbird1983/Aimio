@@ -3,7 +3,7 @@
 - 状态：定稿
 - 日期：【YYYY-MM-DD】
 - 关联：.agents/README.md §3（.agents 预算权威）；standards/01 §1（local/ 与 tmp/）
-- 何时读：新增文档或依赖、疑似超标、登记豁免时（执行器：scripts/check-size）
+- 何时读：新增文档或依赖、疑似超标、登记豁免、磁盘紧张时（执行器：scripts/check-size、scripts/clean-cache）
 
 ## 0. 目的
 
@@ -53,3 +53,20 @@ pitfalls/skills 为长期账本不计目录上限（单篇 80/120 行 + 新增�
 - 复查到期仍未解除：当轮解除，或重新登记（写明新理由）。
 - 同一规则被豁免 ≥2 次 = 该规则有问题，当轮修订规则（升级 T2 后走 standards/09 复查流程）。
 - 重大豁免事件可在 CHANGELOG 记一笔（当日登记口径）；但登记与到期核对只认 CONTEXT。
+
+## 6. 构建缓存（开发机磁盘，不入库）
+
+`target/` 与 sccache 是开发机磁盘占用的大头：Windows 上 dev 构建每个测试 / 示例产物带
+400–500 MB 的 PDB，cargo 又不清理旧 hash 目录，会悄悄累积到几十 GB。它们不入库，
+但会拖垮磁盘与备份。
+
+| 对象 | 上限 | 说明 |
+|---|---|---|
+| `target/` | ≤ 20 GB | 超过时跑清理脚本 |
+| sccache | ≤ 8 GiB | 用户环境变量 `SCCACHE_CACHE_SIZE` |
+
+- **清理**：磁盘紧张或阶段收尾时跑 `bash scripts/clean-cache`——删 target 内 PDB 与本地
+  crate 的 build 产物、重启 sccache 按上限淘汰。依赖的编译产物保留，下一次构建不会全量重编。
+- **不要**把 `target/` 当资产备份；也不要手工删 `target/debug/build` 里的依赖目录
+  （会强制依赖全量重编）。
+

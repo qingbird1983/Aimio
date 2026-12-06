@@ -11,6 +11,13 @@
 
 ## [Unreleased]
 
+### 仓库与构建缓存瘦身（2026-12-07）
+
+- **磁盘回收**：`target/` 32.7 GB → 17.0 GB（清掉 Windows 调试符号 PDB 与本地 crate 的
+  旧构建产物，依赖编译缓存保留）；sccache 20 GB → 8 GB，上限同步降到 8 GiB。
+- **可重复清理**：新增 `bash scripts/clean-cache`；规范 04 §6 写明 target ≤ 20 GB、
+  sccache ≤ 8 GiB 与清理时机。
+
 ### 窗口最小尺寸（Q-045，2026-12-07）
 
 - **最小 480×480**：与 quiet-md 完全一致；拖到极限不会再把窗口缩到内容挤乱。
