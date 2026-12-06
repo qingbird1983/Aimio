@@ -77,4 +77,11 @@ mod tests {
         assert_eq!(tiny.columns, 1);
         assert!(tiny.col_w > 0.);
     }
+
+    #[test]
+    fn minimum_window_keeps_two_columns_without_the_rail() {
+        // 最小窗口 480：侧栏自动隐藏（占位 0），两侧各 24 后仍有 432，两列。
+        assert_eq!(grid(480., 0., false).columns, 2);
+        assert_eq!(grid(480., 0., true).columns, 2);
+    }
 }

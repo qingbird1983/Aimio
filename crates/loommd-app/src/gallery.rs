@@ -188,11 +188,14 @@ impl App {
         };
         let nodes = self.gallery_nodes();
         let has_folders = nodes.iter().any(|node| node.is_dir);
-        let grid = gallery_geometry::grid(
-            f32::from(window.viewport_size().width),
-            self.rail_width(),
-            has_folders,
-        );
+        // 侧栏收窄到自动隐藏时不再占位：宫格吃满窗口，最窄也要排两列。
+        let rail = if self.sidebar_visible(window) {
+            self.rail_width()
+        } else {
+            0.
+        };
+        let grid =
+            gallery_geometry::grid(f32::from(window.viewport_size().width), rail, has_folders);
         let key = RebuildKey {
             dir: root,
             items: nodes.len(),
