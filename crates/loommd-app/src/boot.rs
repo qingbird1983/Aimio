@@ -29,9 +29,8 @@ use crate::sidebar::{AddFolder, ToggleSidebar};
 /// 主窗口初始尺寸。
 const WINDOW_WIDTH: f32 = 1400.;
 const WINDOW_HEIGHT: f32 = 900.;
-/// 窗口最小尺寸：高度照 quiet-md（480）；宽度取 720——顶栏比 quiet 多了布局切换、
-/// 目录、翻译与窗口控制，低于这个值关闭按钮会被挤出可视区。
-const WINDOW_MIN_WIDTH: f32 = 720.;
+/// 窗口最小尺寸：与 quiet-md 一致（480×480）。
+const WINDOW_MIN_WIDTH: f32 = 480.;
 const WINDOW_MIN_HEIGHT: f32 = 480.;
 
 /// Markdown 文件图标：lucide 目录里没有 M↓ 专用图标，随应用内嵌。

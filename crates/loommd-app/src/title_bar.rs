@@ -67,11 +67,38 @@ impl App {
         let hover_text = ink2(cx);
         let locale = self.locale;
 
-        // 文档页面包屑显示完整路径；目录级可点，进入该目录的宫格（宫格面包屑保留整条链）。
+        // 面包屑按可用宽度截断：先丢最远的路径段，保留最后的文件名（从远到近收缩）。
+        let available = f32::from(window.viewport_size().width)
+            - if self.sidebar_visible(window) {
+                self.rail_width()
+            } else {
+                0.
+            };
+        let keep = if available >= 1260. {
+            usize::MAX
+        } else if available >= 900. {
+            2
+        } else {
+            1
+        };
+        let start = trail.len().saturating_sub(keep);
+
         let mut crumbs: Vec<AnyElement> = Vec::with_capacity(trail.len() * 2);
-        for (index, (label, target)) in trail.iter().enumerate() {
-            if index > 0 {
-                crumbs.push(icon(IconName::ChevronRight, CRUMB_ICON, subtle).into_any_element());
+        if start > 0 {
+            crumbs.push(div().text_color(muted(cx)).child("…").into_any_element());
+            crumbs.push(
+                icon(IconName::ChevronRight, CRUMB_ICON, subtle)
+                    .flex_none()
+                    .into_any_element(),
+            );
+        }
+        for (index, (label, target)) in trail.iter().enumerate().skip(start) {
+            if index > start {
+                crumbs.push(
+                    icon(IconName::ChevronRight, CRUMB_ICON, subtle)
+                        .flex_none()
+                        .into_any_element(),
+                );
             }
             let last = index + 1 == trail.len();
             if last {
@@ -80,6 +107,7 @@ impl App {
                         .text_color(ink(cx))
                         .font_weight(FontWeight::MEDIUM)
                         .truncate()
+                        .max_w(px(200.))
                         .child(label.clone())
                         .into_any_element(),
                 );
@@ -92,6 +120,7 @@ impl App {
                         .text_color(muted(cx))
                         .cursor_pointer()
                         .truncate()
+                        .max_w(px(140.))
                         .hover(move |this| this.text_color(hover_text))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.open_gallery_to(root.clone(), dir.clone(), cx);
@@ -104,6 +133,7 @@ impl App {
                     div()
                         .text_color(muted(cx))
                         .truncate()
+                        .max_w(px(140.))
                         .child(label.clone())
                         .into_any_element(),
                 );
@@ -162,26 +192,8 @@ impl App {
                         this.on_double_click(|_, window, _| window.titlebar_double_click())
                     }),
             )
-            .child(self.render_pane_switch(cx))
-            .child(self.render_outline_button(hover, cx))
-            .child(
-                div()
-                    .w(px(1.))
-                    .h(px(DIVIDER_HEIGHT))
-                    .mx(px(6.))
-                    .bg(cx.theme().border),
-            )
-            // 翻译组末尾就是「更多」入口：保存 / 导出 / 页面设置 / 译文 / 对比都收在那个面板里
-            // （Q-021：顶栏不再为低频动作各占一个图标位）。
-            .child(self.render_translate_group(hover, cx))
-            // 图标组与窗口控制按钮之间的分隔：两组分属不同职责（文档动作 / 窗口动作）。
-            .child(
-                div()
-                    .w(px(1.))
-                    .h(px(DIVIDER_HEIGHT))
-                    .mx(px(6.))
-                    .bg(cx.theme().border),
-            )
+            // 动作组按宽度从右往左保留；窗口控制始终在最右。
+            .child(self.render_title_actions(window, hover, cx))
             .child(window_controls(window, locale, cx))
             .into_any_element()
     }
@@ -201,10 +213,37 @@ impl App {
         let trail = crate::gallery::gallery_trail(self);
         let can_document = !matches!(self.document, crate::document::Document::None);
 
+        let available = f32::from(window.viewport_size().width)
+            - if self.sidebar_visible(window) {
+                self.rail_width()
+            } else {
+                0.
+            };
+        let keep = if available >= 1260. {
+            usize::MAX
+        } else if available >= 900. {
+            2
+        } else {
+            1
+        };
+        let start = trail.len().saturating_sub(keep);
+
         let mut crumbs: Vec<AnyElement> = Vec::with_capacity(trail.len() * 2 + 1);
-        for (index, (name, depth)) in trail.iter().enumerate() {
-            if index > 0 {
-                crumbs.push(icon(IconName::ChevronRight, CRUMB_ICON, subtle).into_any_element());
+        if start > 0 {
+            crumbs.push(div().text_color(muted(cx)).child("…").into_any_element());
+            crumbs.push(
+                icon(IconName::ChevronRight, CRUMB_ICON, subtle)
+                    .flex_none()
+                    .into_any_element(),
+            );
+        }
+        for (index, (name, depth)) in trail.iter().enumerate().skip(start) {
+            if index > start {
+                crumbs.push(
+                    icon(IconName::ChevronRight, CRUMB_ICON, subtle)
+                        .flex_none()
+                        .into_any_element(),
+                );
             }
             let last = index + 1 == trail.len();
             if last {
@@ -213,6 +252,7 @@ impl App {
                         .text_color(ink(cx))
                         .font_weight(FontWeight::MEDIUM)
                         .truncate()
+                        .max_w(px(200.))
                         .child(name.clone())
                         .into_any_element(),
                 );
@@ -224,6 +264,7 @@ impl App {
                         .text_color(muted(cx))
                         .cursor_pointer()
                         .truncate()
+                        .max_w(px(140.))
                         .hover(move |this| this.text_color(hover_text))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.open_gallery_up_to(depth, cx);
@@ -279,7 +320,7 @@ impl App {
                         this.on_double_click(|_, window, _| window.titlebar_double_click())
                     }),
             )
-            .child(icon_button(
+            .child(div().flex_none().child(icon_button(
                 "gallery-document",
                 IconName::FileText,
                 ink2(cx),
@@ -291,9 +332,10 @@ impl App {
                     this.main_view = MainView::Document;
                     cx.notify();
                 },
-            ))
+            )))
             .child(
                 div()
+                    .flex_none()
                     .w(px(1.))
                     .h(px(DIVIDER_HEIGHT))
                     .mx(px(6.))
@@ -301,6 +343,61 @@ impl App {
             )
             .child(window_controls(window, locale, cx))
             .into_any_element()
+    }
+
+    /// 顶栏动作组：按可用宽度从右往左保留（窗口控制先占，再是翻译 / 目录 / 布局组），
+    /// 面包屑留出文件名宽度，最后才是动作让位；左栏切换与窗口控制永不收缩。
+    fn render_title_actions(
+        &self,
+        window: &Window,
+        hover: Hsla,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let sidebar = self.sidebar_visible(window);
+        let available =
+            f32::from(window.viewport_size().width) - if sidebar { self.rail_width() } else { 0. };
+        let pad = if sidebar {
+            TOPBAR_PAD_LEFT
+        } else {
+            crate::rail::RAIL_HEADER_PAD
+        };
+        let mut budget = available - pad - 40. - 132. - 168.;
+        if !sidebar {
+            budget -= ICON_BUTTON;
+        }
+        let show_translate = budget >= 64.;
+        let show_outline = budget >= 64. + 13. + ICON_BUTTON;
+        let show_pane = budget >= 64. + 13. + ICON_BUTTON + 13. + 100.;
+        let actions = show_pane || show_outline || show_translate;
+
+        let divider = {
+            let border = cx.theme().border;
+            move || {
+                div()
+                    .flex_none()
+                    .w(px(1.))
+                    .h(px(DIVIDER_HEIGHT))
+                    .mx(px(6.))
+                    .bg(border)
+            }
+        };
+        let mut row = h_flex().h_full().items_center().gap(px(4.)).flex_none();
+        if show_pane {
+            row = row.child(self.render_pane_switch(cx));
+        }
+        if show_outline {
+            row = row.child(self.render_outline_button(hover, cx));
+        }
+        if show_outline && show_translate {
+            row = row.child(divider());
+        }
+        if show_translate {
+            row = row.child(self.render_translate_group(hover, cx));
+        }
+        if actions {
+            row = row.child(divider());
+        }
+        row.into_any_element()
     }
 
     /// 布局切换：胶囊 + 滑动滑块（源码 / 分栏 / 预览）。
