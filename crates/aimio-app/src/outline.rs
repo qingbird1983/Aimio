@@ -12,16 +12,16 @@ use aimio_md::{Document, Heading};
 use aimio_translate::UnitKind;
 use gpui_kit::StatefulInteractiveElement as _;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{ActiveTheme as _, Icon, tooltip::Tooltip, v_flex};
+use gpui_kit::component::{Icon, tooltip::Tooltip, v_flex};
 use gpui_kit::gpui::{
     AnyElement, Context, Hsla, InteractiveElement as _, IntoElement, ListAlignment, ListState,
-    ParentElement as _, SharedString, Styled as _, WeakEntity, Window, div, px,
+    ParentElement as _, SharedString, Size, Styled as _, Transformation, WeakEntity, Window, div,
+    px,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 
 use crate::app::{App, Layout};
 use crate::sidebar::{ink, ink2, muted};
-use crate::title_bar::{Hint, ICON_BUTTON, ICON_BUTTON_RADIUS, icon, icon_button};
 
 /// 目录面板宽度（所有者指定 240）。
 pub(crate) const PANEL_WIDTH: f32 = 240.;
@@ -76,49 +76,64 @@ impl OutlineList {
 }
 
 impl App {
-    /// 顶栏「大纲」按钮：源码布局下禁用，其余布局开关侧边面板。
-    pub(crate) fn render_outline_button(&self, hover: Hsla, cx: &mut Context<Self>) -> AnyElement {
-        let locale = self.locale;
-        if self.layout == Layout::Source {
-            return icon_button(
-                "outline-disabled",
-                IconName::ListTree,
-                cx.theme().foreground.alpha(0.3),
-                hover,
-                true,
-                Hint::new(tr(locale, Text::Outline)),
-                cx,
-                |_, _, _| {},
-            );
+    /// 目录面板关闭时浮在正文右上 / 左上角（与面板里的收起按钮同一条线）的开目录按钮。
+    ///
+    /// 平时贴窗口边；鼠标进入后前移 10px，正好落在面板收起按钮的位置上。
+    /// 面板展开后收起按钮自己会露出来，这颗就隐藏；左右位置与图标方向跟着停靠侧镜像。
+    /// 用绝对定位画在正文之上，正文滚到边上也不会盖住它。
+    pub(crate) fn outline_trigger(
+        &self,
+        window: &Window,
+        capped: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        if self.outline_open {
+            return div().into_any_element();
         }
-
-        let open = self.outline_open;
-        let weak = cx.weak_entity();
-        let hint = tr(locale, Text::Outline);
+        let side = self.config.outline_side;
+        let left = side == OutlineSide::Left;
+        let docked = self.outline_docked(window, capped);
+        let inset = if docked { 0. } else { FLOAT_X };
+        // 图标在左侧时水平翻转：列表树默认朝向右侧。
+        let icon = Icon::default()
+            .path(IconName::ListTree.path())
+            .size(px(20.));
+        let icon = if left {
+            icon.transform(Transformation::scale(Size {
+                width: -1.,
+                height: 1.,
+            }))
+        } else {
+            icon
+        };
         div()
-            .id("outline-trigger")
-            .w(px(ICON_BUTTON))
-            .h(px(ICON_BUTTON))
-            .rounded(px(ICON_BUTTON_RADIUS))
-            .flex()
-            .items_center()
-            .justify_center()
-            .text_color(ink2(cx))
-            .cursor_pointer()
-            .when(open, |this| this.bg(hover))
-            .hover(move |this| this.bg(hover))
-            .tooltip(move |window, cx| Tooltip::new(hint).build(window, cx))
-            .child(icon(IconName::ListTree, 18., ink2(cx)))
-            .on_click(move |_, _, cx| {
-                weak.update(cx, |this, cx| {
-                    if this.outline_open {
-                        this.close_outline(cx);
-                    } else {
-                        this.open_outline(cx);
-                    }
-                })
-                .ok();
-            })
+            .absolute()
+            .top(px(PANEL_TOP + 2.))
+            .when(left, |this| this.left(px(inset)))
+            .when(!left, |this| this.right(px(inset)))
+            .group("outline-open")
+            .child(
+                // 38 宽：贴边的 28 + 前移的 10，整段都算触发区，移到中途不会闪回。
+                div()
+                    .w(px(38.))
+                    .h(px(28.))
+                    .flex()
+                    .when(!left, |this| this.justify_end())
+                    .group_hover("outline-open", move |style| {
+                        if left {
+                            style.ml(px(10.))
+                        } else {
+                            style.mr(px(10.))
+                        }
+                    })
+                    .child(panel_control(
+                        "outline-open",
+                        tr(self.locale, Text::Outline),
+                        icon.into_any_element(),
+                        cx,
+                        |app, cx| app.open_outline(cx),
+                    )),
+            )
             .into_any_element()
     }
 
@@ -215,63 +230,34 @@ impl App {
             .flex_none()
             .overflow_hidden();
 
-        let close_weak = weak.clone();
-        let flip_weak = weak.clone();
         let side = self.config.outline_side;
-        let (hover_bg, _) = crate::sidebar::hover_fills(cx);
         let close_hint = tr(locale, Text::TooltipOutlineClose);
         let flip_hint = tr(locale, Text::TooltipOutlineFlip);
-        let close: AnyElement = div()
-            .id("outline-close")
-            .w(px(28.))
-            .h(px(28.))
-            .rounded(px(7.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .cursor_pointer()
-            .text_size(px(22.))
-            .text_color(dim)
-            .tooltip(move |window, cx| Tooltip::new(close_hint).build(window, cx))
-            .hover(move |this| this.bg(hover_bg).text_color(normal))
-            .on_click(move |_, _, cx| {
-                close_weak
-                    .update(cx, |this, cx| this.close_outline(cx))
-                    .ok();
-            })
-            // 收起箭头朝面板外侧：停左 `«`、停右 `»`。
-            .child(if side == OutlineSide::Left {
-                "«"
-            } else {
-                "»"
-            })
-            .into_any_element();
-        let flip: AnyElement = div()
-            .id("outline-flip")
-            .w(px(28.))
-            .h(px(28.))
-            .rounded(px(7.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .cursor_pointer()
-            .text_color(dim)
-            .tooltip(move |window, cx| Tooltip::new(flip_hint).build(window, cx))
-            .hover(move |this| this.bg(hover_bg).text_color(normal))
-            .on_click(move |_, _, cx| {
-                flip_weak
-                    .update(cx, |this, cx| {
-                        this.toggle_outline_side(cx);
-                    })
-                    .ok();
-            })
-            // 图标不显式设色：继承父级 text_color，悬停换色时跟着变。
-            .child(
-                Icon::default()
-                    .path(IconName::FlipHorizontal2.path())
-                    .size(px(20.)),
-            )
-            .into_any_element();
+        // 收起箭头朝面板外侧：停左 `«`、停右 `»`。
+        let close = panel_control(
+            "outline-close",
+            close_hint,
+            div()
+                .text_size(px(22.))
+                .child(if side == OutlineSide::Left {
+                    "«"
+                } else {
+                    "»"
+                })
+                .into_any_element(),
+            cx,
+            |app, cx| app.close_outline(cx),
+        );
+        let flip = panel_control(
+            "outline-flip",
+            flip_hint,
+            Icon::default()
+                .path(IconName::FlipHorizontal2.path())
+                .size(px(20.))
+                .into_any_element(),
+            cx,
+            |app, cx| app.toggle_outline_side(cx),
+        );
         let header = div()
             .flex()
             .flex_row()
@@ -493,6 +479,35 @@ fn outline_item(
             .ok();
         })
         .child(div().flex_1().min_w_0().truncate().child(text))
+        .into_any_element()
+}
+
+/// 目录面板头部控件（收起 / 左右切换 / 开目录）：28×28、圆角 7、悬停底色与气泡。
+fn panel_control(
+    id: &'static str,
+    hint: impl Into<SharedString>,
+    content: AnyElement,
+    cx: &mut Context<App>,
+    on_click: impl Fn(&mut App, &mut Context<App>) + 'static,
+) -> AnyElement {
+    let (hover_bg, _) = crate::sidebar::hover_fills(cx);
+    let dim = muted(cx);
+    let normal = ink2(cx);
+    let hint = hint.into();
+    div()
+        .id(SharedString::from(id))
+        .w(px(28.))
+        .h(px(28.))
+        .rounded(px(7.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .text_color(dim)
+        .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
+        .hover(move |this| this.bg(hover_bg).text_color(normal))
+        .on_click(cx.listener(move |this, _, _, cx| on_click(this, cx)))
+        .child(content)
         .into_any_element()
 }
 

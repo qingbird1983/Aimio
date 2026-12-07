@@ -381,9 +381,8 @@ impl App {
             budget -= ICON_BUTTON;
         }
         let show_translate = budget >= 64.;
-        let show_outline = budget >= 64. + 13. + ICON_BUTTON;
-        let show_pane = budget >= 64. + 13. + ICON_BUTTON + 13. + 100.;
-        let actions = show_pane || show_outline || show_translate;
+        let show_pane = budget >= 64. + 13. + 100.;
+        let actions = show_pane || show_translate;
 
         let divider = {
             let border = cx.theme().border;
@@ -400,10 +399,7 @@ impl App {
         if show_pane {
             row = row.child(self.render_pane_switch(cx));
         }
-        if show_outline {
-            row = row.child(self.render_outline_button(hover, cx));
-        }
-        if show_outline && show_translate {
+        if show_pane && show_translate {
             row = row.child(divider());
         }
         if show_translate {

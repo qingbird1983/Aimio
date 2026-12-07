@@ -168,6 +168,7 @@ impl App {
             .pb(px(PAGE_BOTTOM))
             .child(content)
             .child(self.outline_layer(window, capped, cx))
+            .child(self.outline_trigger(window, capped, cx))
             .into_any_element()
     }
 
