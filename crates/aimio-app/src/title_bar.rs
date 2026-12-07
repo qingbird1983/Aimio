@@ -420,7 +420,7 @@ impl App {
         let options = [
             (
                 Layout::Source,
-                icon_option(IconName::FileText, tr(locale, Text::LayoutSource)),
+                icon_option(IconName::CodeXml, tr(locale, Text::LayoutSource)),
             ),
             (
                 Layout::Split,
@@ -428,7 +428,7 @@ impl App {
             ),
             (
                 Layout::Preview,
-                icon_option(IconName::Type, tr(locale, Text::PanePreview)),
+                icon_option(IconName::Eye, tr(locale, Text::PanePreview)),
             ),
         ];
         let to = options

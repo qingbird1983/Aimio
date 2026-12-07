@@ -112,7 +112,7 @@ impl App {
                     .when(!is_open, |this| {
                         this.tooltip(move |window, cx| Tooltip::new(hint).build(window, cx))
                     })
-                    .child(icon(IconName::Menu, 16., ink2(cx)))
+                    .child(icon(IconName::Ellipsis, 16., ink2(cx)))
                     .into_any_element()
             })
             .content(move |_state, _window, cx| {
