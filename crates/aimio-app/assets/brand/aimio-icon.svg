@@ -8,7 +8,7 @@
   <text x="168" y="210" font-family="Segoe UI, Arial, sans-serif" font-size="48" font-weight="600" fill="#12151B">Aimio</text>
   <!-- 纸面内容线 -->
   <path d="M198 300h116M198 350h76" stroke="#DCE3EA" stroke-width="22" stroke-linecap="round"/>
-  <!-- 羽毛笔：整片羽叶 + 曲线羽轴 -->
-  <path d="M432 138c30 12 40 44 26 76-14 32-40 60-76 86l-72 52 14-58c10-38 30-72 56-102 16-20 32-38 52-54z" fill="#42A5F5"/>
-  <path d="M428 150C404 196 366 260 318 338" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/>
+  <!-- 羽毛笔：瘦长羽叶 + 白色羽轴贯穿到笔尖 -->
+  <path d="M436 134c16 4 24 20 22 42-4 30-24 66-54 98l-88 66 16-54c10-36 30-70 54-100 14-18 30-36 50-52z" fill="#42A5F5"/>
+  <path d="M430 146C398 202 360 280 314 352" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/>
 </svg>
