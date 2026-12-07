@@ -9,6 +9,6 @@
   <!-- 纸面内容线 -->
   <path d="M198 300h116M198 350h76" stroke="#DCE3EA" stroke-width="22" stroke-linecap="round"/>
   <!-- 羽毛笔：瘦长羽叶 + 白色羽轴贯穿到笔尖 -->
-  <path d="M436 134c16 4 24 20 22 42-4 30-24 66-54 98l-88 66 16-54c10-36 30-70 54-100 14-18 30-36 50-52z" fill="#42A5F5"/>
-  <path d="M430 146C398 202 360 280 314 352" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/>
+  <path d="M415 134c10 4 16 20 14 42-3 30-16 66-35 98l-57 66 10-54c7-36 20-70 35-100 9-18 20-36 31-52z" fill="#42A5F5"/>
+  <path d="M412 146C391 202 366 280 336 352" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/>
 </svg>
