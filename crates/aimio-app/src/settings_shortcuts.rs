@@ -10,8 +10,8 @@ use gpui_kit::component::{
     ActiveTheme as _, h_flex, input::Input, kbd::Kbd, tooltip::Tooltip, v_flex,
 };
 use gpui_kit::gpui::{
-    AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    Styled as _, div, px,
+    AnyElement, Context, InteractiveElement as _, IntoElement, Keystroke, ParentElement as _,
+    SharedString, Styled as _, div, px,
 };
 
 use crate::app::App;
@@ -148,7 +148,7 @@ impl App {
                     .child(tr(locale, Text::ShortcutRecording)),
             )
         } else if let Some(stroke) = self.shortcut(def.id) {
-            key_button.child(Kbd::new(stroke))
+            key_button.child(stroke_caps(&stroke))
         } else {
             key_button.child(div().text_size(px(12.)).text_color(subtle).child("—"))
         };
@@ -189,4 +189,23 @@ impl App {
             .child(tail.child(key_button))
             .into_any_element()
     }
+}
+
+/// 键位拆成一排小键帽（Ctrl / Shift / K），与参考产品的快捷键页一致。
+fn stroke_caps(stroke: &Keystroke) -> AnyElement {
+    let mut row = h_flex().items_center().gap(px(4.));
+    if stroke.modifiers.control {
+        row = row.child(Kbd::label("Ctrl"));
+    }
+    if stroke.modifiers.alt {
+        row = row.child(Kbd::label("Alt"));
+    }
+    if stroke.modifiers.shift {
+        row = row.child(Kbd::label("Shift"));
+    }
+    if stroke.modifiers.platform {
+        row = row.child(Kbd::label("Win"));
+    }
+    row.child(Kbd::label(stroke.key.to_uppercase()))
+        .into_any_element()
 }
