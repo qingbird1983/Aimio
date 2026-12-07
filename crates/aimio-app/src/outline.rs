@@ -12,7 +12,7 @@ use aimio_md::{Document, Heading};
 use aimio_translate::UnitKind;
 use gpui_kit::StatefulInteractiveElement as _;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{ActiveTheme as _, tooltip::Tooltip, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, tooltip::Tooltip, v_flex};
 use gpui_kit::gpui::{
     AnyElement, Context, Hsla, InteractiveElement as _, IntoElement, ListAlignment, ListState,
     ParentElement as _, SharedString, Styled as _, WeakEntity, Window, div, px,
@@ -223,14 +223,14 @@ impl App {
         let flip_hint = tr(locale, Text::TooltipOutlineFlip);
         let close: AnyElement = div()
             .id("outline-close")
-            .w(px(24.))
-            .h(px(24.))
-            .rounded(px(6.))
+            .w(px(28.))
+            .h(px(28.))
+            .rounded(px(7.))
             .flex()
             .items_center()
             .justify_center()
             .cursor_pointer()
-            .text_size(px(18.))
+            .text_size(px(22.))
             .text_color(dim)
             .tooltip(move |window, cx| Tooltip::new(close_hint).build(window, cx))
             .hover(move |this| this.bg(hover_bg).text_color(normal))
@@ -248,14 +248,13 @@ impl App {
             .into_any_element();
         let flip: AnyElement = div()
             .id("outline-flip")
-            .w(px(24.))
-            .h(px(24.))
-            .rounded(px(6.))
+            .w(px(28.))
+            .h(px(28.))
+            .rounded(px(7.))
             .flex()
             .items_center()
             .justify_center()
             .cursor_pointer()
-            .text_size(px(16.))
             .text_color(dim)
             .tooltip(move |window, cx| Tooltip::new(flip_hint).build(window, cx))
             .hover(move |this| this.bg(hover_bg).text_color(normal))
@@ -266,7 +265,12 @@ impl App {
                     })
                     .ok();
             })
-            .child("⇆")
+            // 图标不显式设色：继承父级 text_color，悬停换色时跟着变。
+            .child(
+                Icon::default()
+                    .path(IconName::FlipHorizontal2.path())
+                    .size(px(20.)),
+            )
             .into_any_element();
         let header = div()
             .flex()
