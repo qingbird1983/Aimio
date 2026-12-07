@@ -1,12 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Aimio">
-  <!-- 小尺寸版（16 / 24 / 32px）：整词在这个尺度会糊掉，用两条文字线表示纸面内容 -->
+  <!-- 小尺寸版（16 / 24 / 32px）：同方案 A 构图，不放整词 -->
   <rect x="1" y="1" width="510" height="510" rx="96" fill="#12151B" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="2"/>
-  <path d="M144 112h168l72 72v200a16 16 0 0 1-16 16H144a16 16 0 0 1-16-16V128a16 16 0 0 1 16-16z" fill="#FFFFFF"/>
-  <path d="M312 112 384 184h-72z" fill="#B9C4D0"/>
-  <path d="M196 262h120M196 312h80" stroke="#DCE3EA" stroke-width="18" stroke-linecap="round"/>
-  <g transform="translate(410 225) rotate(25)">
-    <ellipse cx="0" cy="-48" rx="26" ry="62" fill="#42A5F5"/>
-    <path d="M0 14 L-13 44 L13 44 Z" fill="#42A5F5"/>
-    <path d="M0 -110 L0 40" stroke="#1E6FB8" stroke-width="5" opacity="0.4"/>
-  </g>
+  <path d="M128 112h184l72 72v216H128z" fill="#FFFFFF"/>
+  <path d="M312 112 384 184h-72z" fill="#C9D2DC"/>
+  <path d="M198 300h116M198 350h76" stroke="#DCE3EA" stroke-width="22" stroke-linecap="round"/>
+  <path d="M352 168c34-26 62-30 74-18 10 12-2 40-28 66l-52 52-40-40z" fill="#42A5F5"/>
+  <path d="M352 168l-58 116 78-78" fill="#1E6FB8" opacity="0.5"/>
+  <path d="M300 320l-32 32 12-44z" fill="#42A5F5"/>
 </svg>
