@@ -74,6 +74,15 @@ impl GalleryState {
 }
 
 impl App {
+    /// 宫格当前目录（面包屑末项）；没进过宫格时退回工作区根。
+    pub(crate) fn gallery_current_dir(&self) -> Option<PathBuf> {
+        self.gallery
+            .stack
+            .last()
+            .cloned()
+            .or_else(|| self.gallery.root.clone())
+    }
+
     /// 侧栏点目录：进入该目录的宫格（面包屑第 0 级仍是它所属的工作区根）。
     pub(crate) fn open_gallery_for_dir(&mut self, dir: PathBuf, cx: &mut Context<Self>) {
         let Some(root) = crate::workspace::workspace_root_for(&dir, &self.workspaces) else {

@@ -29,7 +29,8 @@ use gpui_kit::gpui::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 
-use crate::app::{App, Layout, MainView};
+use crate::app::{App, Layout};
+use crate::menu::MenuTarget;
 use crate::segmented::icon_option;
 use crate::settings_widgets::PickHandler;
 use crate::sidebar::{hover_fills, ink, ink2, muted};
@@ -210,7 +211,6 @@ impl App {
         let subtle = cx.theme().foreground.alpha(0.45);
         let hover_text = ink2(cx);
         let trail = crate::gallery::gallery_trail(self);
-        let can_document = !matches!(self.document, crate::document::Document::None);
 
         let available = f32::from(window.viewport_size().width)
             - if self.sidebar_visible(window) {
@@ -319,16 +319,33 @@ impl App {
                     }),
             )
             .child(div().flex_none().child(icon_button(
-                "gallery-document",
-                IconName::FileText,
+                "gallery-new-document",
+                IconName::Plus,
                 ink2(cx),
                 hover,
-                !can_document,
-                Hint::new(tr(locale, Text::TooltipDocument)),
+                false,
+                Hint::new(tr(locale, Text::MenuNewDocument)),
                 cx,
-                |this, _, cx| {
-                    this.main_view = MainView::Document;
-                    cx.notify();
+                |this, window, cx| {
+                    if let Some(dir) = this.gallery_current_dir() {
+                        this.create_document_menu(dir, window, cx);
+                    }
+                },
+            )))
+            .child(div().flex_none().child(icon_button(
+                "gallery-folder-menu",
+                IconName::Ellipsis,
+                ink2(cx),
+                hover,
+                false,
+                Hint::new(tr(locale, Text::More)),
+                cx,
+                |this, window, cx| {
+                    let Some(dir) = this.gallery_current_dir() else {
+                        return;
+                    };
+                    let at = window.mouse_position();
+                    this.open_menu_at(MenuTarget::Folder(dir), at, None, window, cx);
                 },
             )))
             .child(
