@@ -4,16 +4,18 @@
 //! 名称随之上移；文档卡的边框 / 阴影随悬停进度过渡，右下角浮出 `…` 操作按钮。
 //! 过渡是**阻尼弹簧**（刚度 / 阻尼照 quiet-md `folder_card.rs`），逐帧积分，不是一个 notify 硬跳。
 
-use std::path::Path;
+use std::cell::Cell;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use aimio_i18n::{Locale, Text, fill, tr};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme as _, text::TextView, v_flex};
 use gpui_kit::gpui::{
-    AnyElement, BoxShadow, Context as GpuiContext, FontWeight, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
-    Styled as _, WeakEntity, Window, canvas, div, hsla, point, px,
+    AnyElement, App as GpuiApp, Bounds, BoxShadow, Context as GpuiContext, FontWeight,
+    InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, ParentElement as _, Render,
+    SharedString, StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, canvas, div,
+    hsla, point, px,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 
@@ -21,6 +23,7 @@ use crate::app::App;
 use crate::gallery_geometry::Grid;
 use crate::gallery_paint::{FOLDER_RADIUS, front_paper_top};
 use crate::gallery_thumb::Card;
+use crate::menu::MenuTarget;
 use crate::sidebar::{ink, muted};
 
 /// 缩略图字号系数（正文 15 × 0.28）。
@@ -95,6 +98,8 @@ pub(crate) struct GalleryCard {
     button: Spring,
     last: Instant,
     animating: bool,
+    /// 卡片在本帧的窗口 bounds：行尾「…」区域的点击判定用。
+    bounds: Rc<Cell<Option<Bounds<gpui_kit::gpui::Pixels>>>>,
 }
 
 impl GalleryCard {
@@ -114,6 +119,7 @@ impl GalleryCard {
             button: Spring::new(BUTTON_SPRING),
             last: Instant::now(),
             animating: false,
+            bounds: Rc::new(Cell::new(None)),
         }
     }
 
@@ -362,15 +368,20 @@ impl GalleryCard {
 
     /// 右下（文件夹）或右上（文档）的 `…` 操作按钮：随悬停淡入。
     /// `inset` 由圆角半径与按钮半径算出（同心圆）。
+    ///
+    /// 点它打开与右键同一份菜单（Q-051）：菜单从指针处展开，按钮保持高亮。
     fn more_button(&self, bottom: bool, inset: f32, cx: &mut GpuiContext<Self>) -> AnyElement {
         let theme = cx.theme();
         let path = self.model.path.clone();
+        let key = format!("gallery-more-{}", path.display());
+        let open = self
+            .app
+            .upgrade()
+            .map(|app| app.read(cx).menu_open_from(&key))
+            .unwrap_or(false);
         let fade = self.button.p.clamp(0., 1.);
         let button = div()
-            .id(SharedString::from(format!(
-                "gallery-more-{}",
-                path.display()
-            )))
+            .id(SharedString::from(key.clone()))
             .absolute()
             .right(px(inset))
             .when(bottom, |this| this.bottom(px(inset)))
@@ -384,13 +395,9 @@ impl GalleryCard {
             .flex()
             .items_center()
             .justify_center()
-            .opacity(fade)
-            .when(fade > 0.05, |this| {
-                this.cursor_pointer().on_click(move |_, _, cx| {
-                    cx.stop_propagation();
-                    reveal(&path);
-                })
-            })
+            .opacity(if open { 1. } else { fade })
+            .when(open, |this| this.border_color(theme.foreground.alpha(0.22)))
+            .when(fade > 0.05 || open, |this| this.cursor_pointer())
             .child(
                 gpui_kit::component::Icon::default()
                     .path(IconName::Ellipsis.path())
@@ -406,11 +413,19 @@ impl Render for GalleryCard {
         let weak = self.app.clone();
         let path = self.model.path.clone();
         let folder = self.model.folder_items.is_some();
+        let (w, h) = (self.grid.col_w, self.grid.card_h);
+        let bounds = self.bounds.clone();
         let card = if folder {
             self.folder(cx)
         } else {
             self.document(cx)
         };
+        let right_app = self.app.clone();
+        let right_path = self.model.path.clone();
+        let more_app = self.app.clone();
+        let more_path = self.model.path.clone();
+        let more_bounds = self.bounds.clone();
+        let more_key = format!("gallery-more-{}", path.display());
         div()
             .id(SharedString::from(format!(
                 "gallery-card-{}",
@@ -419,7 +434,69 @@ impl Render for GalleryCard {
             .on_hover(cx.listener(move |this, on, _, cx| {
                 this.set_hover(*on, cx);
             }))
+            // 右键与「…」同一份菜单（Q-051）：不打开文档，也不改选中。
+            .on_mouse_down(
+                MouseButton::Right,
+                move |event: &MouseDownEvent, window, cx: &mut GpuiApp| {
+                    cx.stop_propagation();
+                    let target = if folder {
+                        MenuTarget::Folder(right_path.clone())
+                    } else {
+                        MenuTarget::Document(right_path.clone())
+                    };
+                    right_app
+                        .update(cx, |app, cx| {
+                            app.open_menu_at(target, event.position, None, window, cx)
+                        })
+                        .ok();
+                },
+            )
+            // 「…」区域（文档卡右上、文件夹卡右下）的点击在卡级判定：
+            // 按钮自己的点击会被卡片的打开动作覆盖（与侧栏行同一问题）。
+            .on_mouse_down(
+                MouseButton::Left,
+                move |event: &MouseDownEvent, window, cx: &mut GpuiApp| {
+                    let Some(origin) = more_bounds.get() else {
+                        return;
+                    };
+                    let lx = f32::from(event.position.x - origin.origin.x);
+                    let ly = f32::from(event.position.y - origin.origin.y);
+                    let hit = if folder {
+                        lx > w - FOLDER_MORE_INSET - MORE_BUTTON
+                            && ly > h - FOLDER_MORE_INSET - MORE_BUTTON
+                    } else {
+                        lx > w - DOC_MORE_INSET - MORE_BUTTON && ly < DOC_MORE_INSET + MORE_BUTTON
+                    };
+                    if !hit {
+                        return;
+                    }
+                    cx.stop_propagation();
+                    let target = if folder {
+                        MenuTarget::Folder(more_path.clone())
+                    } else {
+                        MenuTarget::Document(more_path.clone())
+                    };
+                    more_app
+                        .update(cx, |app, cx| {
+                            app.open_menu_at(
+                                target,
+                                event.position,
+                                Some(more_key.clone().into()),
+                                window,
+                                cx,
+                            )
+                        })
+                        .ok();
+                },
+            )
             .on_click(move |_, _, cx| {
+                // 点「…」打开菜单的那一次 click 不再打开卡片。
+                if weak
+                    .upgrade()
+                    .is_some_and(|app| app.read(cx).menu_just_opened())
+                {
+                    return;
+                }
                 cx.stop_propagation();
                 if folder {
                     let path = path.clone();
@@ -434,29 +511,15 @@ impl Render for GalleryCard {
                     });
                 }
             })
+            // 卡片本帧 bounds：卡级「…」区域判定用（滚动后位置每帧变化）。
+            .child(
+                canvas(
+                    move |recorded, _, _| bounds.set(Some(recorded)),
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0(),
+            )
             .child(card)
     }
-}
-
-/// 在系统文件管理器里打开这个路径（`…` 按钮）。
-fn reveal(path: &Path) {
-    #[cfg(target_os = "windows")]
-    let mut command = {
-        let mut command = std::process::Command::new("explorer");
-        command.arg(path);
-        command
-    };
-    #[cfg(target_os = "macos")]
-    let mut command = {
-        let mut command = std::process::Command::new("open");
-        command.arg("-R").arg(path);
-        command
-    };
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-    let mut command = {
-        let mut command = std::process::Command::new("xdg-open");
-        command.arg(path);
-        command
-    };
-    let _ = command.spawn();
 }

@@ -18,16 +18,17 @@ use gpui_kit::StatefulInteractiveElement as _;
 use gpui_kit::actions;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{ActiveTheme as _, Icon, ThemeMode, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, ThemeMode, h_flex, v_flex};
 use gpui_kit::gpui::{
     Animation, AnimationExt as _, AnyElement, App as GpuiApp, Context, FontWeight, Hsla,
-    InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, SharedString,
-    Styled as _, Window, div, ease_in_out, px,
+    InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, ParentElement as _,
+    PathPromptOptions, SharedString, Styled as _, Window, div, ease_in_out, px,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 
 use crate::app::{App, MainView};
 use crate::file_icons::{RowIcon, file_icon};
+use crate::menu::MenuTarget;
 use crate::rail::{RAIL_PAD, RAIL_TOP_HEIGHT, rail_colors, rail_panel};
 use crate::title_bar::icon;
 use crate::workspace::{self, Entry, Kind};
@@ -35,13 +36,13 @@ use crate::workspace::{self, Entry, Kind};
 actions!([AddFolder, ToggleSidebar]);
 
 /// 树行几何。
-const ROW_HEIGHT: f32 = 30.;
-const HIGHLIGHT_HEIGHT: f32 = 28.;
-const ROW_RADIUS: f32 = 9.;
-const INDENT: f32 = 14.;
-const ROW_ICON: f32 = 18.;
+pub(crate) const ROW_HEIGHT: f32 = 30.;
+pub(crate) const HIGHLIGHT_HEIGHT: f32 = 28.;
+pub(crate) const ROW_RADIUS: f32 = 9.;
+pub(crate) const INDENT: f32 = 14.;
+pub(crate) const ROW_ICON: f32 = 18.;
 pub(crate) const ROW_TEXT: f32 = crate::typography::TEXT;
-const RAIL_INSET: f32 = 10.;
+pub(crate) const RAIL_INSET: f32 = 10.;
 
 /// 折叠 / 展开过渡时长，以及侧栏整体收缩的过渡时长。
 pub(crate) const FOLD_MOTION: Duration = Duration::from_millis(200);
@@ -247,6 +248,7 @@ impl App {
                     0,
                     false,
                     false,
+                    None,
                     cx,
                     |this, _, cx| {
                         this.main_view = MainView::Settings;
@@ -280,6 +282,11 @@ impl App {
             && self.gallery.stack.len() == 1
             && self.gallery.stack.first().map(|path| path.as_path()) == Some(root);
         let fold_root = root_path.clone();
+        let root_menu = MenuTarget::Workspace(root_path.clone());
+        let hover_key = format!("ws-{index}");
+        let menu_key = SharedString::from(hover_key.clone());
+        let edge = self.rail_width() - 34.;
+        let dots = self.menu_dots(&hover_key, cx);
 
         v_flex()
             .child(
@@ -298,24 +305,76 @@ impl App {
                         .when(selected, |this| this.bg(active))
                         .hover(move |this| this.bg(hover))
                         .cursor_pointer()
+                        // 悬停记录：「…」按它加深（与树行同一套）。
+                        .on_hover(cx.listener(move |this, on, _, cx| {
+                            this.hover_row(&hover_key, *on, cx);
+                        }))
+                        // 右键与行尾「…」是同一份工作区菜单（Q-051）。
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener({
+                                let root_menu = root_menu.clone();
+                                move |this, event: &MouseDownEvent, window, cx| {
+                                    this.open_menu_at(
+                                        root_menu.clone(),
+                                        event.position,
+                                        None,
+                                        window,
+                                        cx,
+                                    );
+                                    cx.stop_propagation();
+                                }
+                            }),
+                        )
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener({
+                                let root_menu = root_menu.clone();
+                                move |this, event: &MouseDownEvent, window, cx| {
+                                    if f32::from(event.position.x) < edge {
+                                        return;
+                                    }
+                                    this.open_menu_at(
+                                        root_menu.clone(),
+                                        event.position,
+                                        Some(menu_key.clone()),
+                                        window,
+                                        cx,
+                                    );
+                                    cx.stop_propagation();
+                                }
+                            }),
+                        )
                         // 整行可点：展开 / 收起该工作区，并让宫格跳到它的根目录。
-                        .on_click(cx.listener(move |this, _, _, cx| {
+                        .on_click(cx.listener(move |this, _, _window, cx| {
+                            // 点行尾开菜单的那一次 click 不再折叠 / 进宫格。
+                            if this.menu_just_opened() {
+                                return;
+                            }
                             let was_open = this.expanded.contains(&fold_root);
                             this.open_gallery_to(root_path.clone(), root_path.clone(), cx);
                             if was_open {
                                 this.toggle_directory(fold_root.clone(), cx);
                             }
                         }))
-                        .child(div().flex_1().min_w_0().truncate().child(name))
-                        .child(icon(
-                            if open {
-                                IconName::ChevronDown
-                            } else {
-                                IconName::ChevronRight
-                            },
-                            14.,
-                            muted(cx),
-                        )),
+                        // 名称 + 折叠三角紧挨着（三角跟名字走），剩余空间留给行尾「…」。
+                        .child(
+                            h_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .gap(px(4.))
+                                .child(div().min_w_0().truncate().child(name))
+                                .child(icon(
+                                    if open {
+                                        IconName::ChevronDown
+                                    } else {
+                                        IconName::ChevronRight
+                                    },
+                                    14.,
+                                    muted(cx),
+                                )),
+                        )
+                        .child(dots),
                 ),
             )
             .child(self.render_kids(
@@ -399,6 +458,11 @@ impl App {
         };
         let path = entry.path.clone();
         let hover_path = entry.path.clone();
+        let menu = if is_dir {
+            MenuTarget::Folder(entry.path.clone())
+        } else {
+            MenuTarget::Document(entry.path.clone())
+        };
         let row = self.render_row(
             &format!("row-{}", entry.path.display()),
             icon,
@@ -406,6 +470,7 @@ impl App {
             depth,
             selected,
             false,
+            Some(menu),
             cx,
             move |this, window, cx| {
                 if is_dir {
@@ -455,65 +520,6 @@ impl App {
                 height,
                 cx,
             ))
-            .into_any_element()
-    }
-
-    /// 一行：30px 行容器 + 28px 高亮块（相邻高亮之间正好 2px）。
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn render_row(
-        &self,
-        id: &str,
-        icon: RowIcon,
-        label: SharedString,
-        depth: usize,
-        selected: bool,
-        bold: bool,
-        cx: &mut Context<Self>,
-        on_click: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
-    ) -> AnyElement {
-        let (hover, active) = hover_fills(cx);
-        let text_color = if selected { ink(cx) } else { ink2(cx) };
-        let hover_text = ink2(cx);
-        let icon_color = icon
-            .tint
-            .unwrap_or(if selected { ink(cx) } else { muted(cx) });
-        div()
-            .h(px(ROW_HEIGHT))
-            .child(
-                div()
-                    .id(SharedString::from(id.to_owned()))
-                    .h(px(HIGHLIGHT_HEIGHT))
-                    .rounded(px(ROW_RADIUS))
-                    .pl(px(RAIL_INSET + INDENT * depth as f32))
-                    .pr(px(6.))
-                    .flex()
-                    .items_center()
-                    .gap(px(9.))
-                    .text_size(px(ROW_TEXT))
-                    .text_color(text_color)
-                    .cursor_pointer()
-                    .when(selected, |this| {
-                        this.bg(active).font_weight(FontWeight::MEDIUM)
-                    })
-                    .when(bold, |this| this.font_weight(FontWeight::MEDIUM))
-                    .hover(move |this| {
-                        if selected {
-                            this
-                        } else {
-                            this.bg(hover).text_color(hover_text)
-                        }
-                    })
-                    .child(
-                        Icon::default()
-                            .path(icon.path)
-                            .size(px(ROW_ICON))
-                            .text_color(icon_color),
-                    )
-                    .child(div().truncate().child(label))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        on_click(this, window, cx);
-                    })),
-            )
             .into_any_element()
     }
 

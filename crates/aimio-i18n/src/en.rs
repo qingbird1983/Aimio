@@ -324,5 +324,43 @@ pub(crate) fn text(text: Text) -> &'static str {
             "The model used for translation; switching affects later translations only."
         }
         Text::SettingsModelProviderDesc => "The model provider currently in use.",
+        Text::MenuOpenInGallery => "Open in Gallery",
+        Text::MenuRefresh => "Refresh",
+        Text::MenuNewDocument => "New Document",
+        Text::MenuNewFolder => "New Folder",
+        Text::MenuReveal => "Show in File Explorer",
+        Text::MenuCopyPath => "Copy Path",
+        Text::MenuRemoveWorkspace => "Remove from Sidebar",
+        Text::MenuOpen => "Open",
+        Text::MenuTranslateDocument => "Translate This Document",
+        Text::MenuRename => "Rename",
+        Text::MenuDuplicate => "Duplicate",
+        Text::MenuMoveTo => "Move to…",
+        Text::MenuDelete => "Delete",
+        Text::MenuCancel => "Cancel",
+        Text::RenamePlaceholder => "File name",
+        Text::RenameEmpty => "The name cannot be empty.",
+        Text::RenameInvalid => {
+            "A name cannot contain < > : \" / \\ | ? * or end with a space or a dot."
+        }
+        Text::RenameExists => "A file or folder with that name already exists.",
+        Text::RenameFailed => "Rename failed: {error}",
+        Text::DeleteDescription => "Move “{name}” to the Recycle Bin?",
+        Text::DeleteFolderDescription => "Move “{name}” and everything in it to the Recycle Bin?",
+        Text::DeleteConfirm => "Move to Recycle Bin",
+        Text::DeleteFailed => "Delete failed: {error}",
+        Text::MoveEmpty => "Another folder in the workspace is required.",
+        Text::MoveFailed => "Move failed: {error}",
+        Text::MoveExists => "The target folder already has an item with that name.",
+        Text::MoveCrossDevice => {
+            "Moving across drives is not supported yet; copy it to the other drive first."
+        }
+        Text::NewFailed => "Could not create: {error}",
+        Text::DuplicateFailed => "Could not duplicate: {error}",
+        Text::PathCopied => "Path copied.",
+        Text::DeletedToTrash => "Moved to the Recycle Bin.",
+        Text::UntitledDocument => "Untitled",
+        Text::NewFolderDefault => "New Folder",
+        Text::DuplicateSuffix => "Copy",
     }
 }

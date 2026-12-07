@@ -66,6 +66,13 @@ impl Default for GalleryState {
     }
 }
 
+impl GalleryState {
+    /// 路径迁移 / 删除后让下一帧重建行（Q-052 与菜单共用）。
+    pub(crate) fn invalidate(&mut self) {
+        self.key = None;
+    }
+}
+
 impl App {
     /// 侧栏点目录：进入该目录的宫格（面包屑第 0 级仍是它所属的工作区根）。
     pub(crate) fn open_gallery_for_dir(&mut self, dir: PathBuf, cx: &mut Context<Self>) {

@@ -540,7 +540,7 @@ pub(crate) fn check_slot(checked: bool, color: Hsla) -> AnyElement {
 }
 
 /// 发丝线：左右各留 8，**两头不到边**（Quiet 基准里分组线不贴面板边缘）。
-fn hairline(cx: &GpuiApp) -> AnyElement {
+pub(crate) fn hairline(cx: &GpuiApp) -> AnyElement {
     div()
         .flex_none()
         .h(px(1.))

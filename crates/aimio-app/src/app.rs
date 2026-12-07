@@ -209,6 +209,7 @@ pub(crate) struct App {
     pub(crate) engine_test: Option<crate::settings_provider::EngineTest>,
     /// 是否以 `--mock-translator` 启动（此时设置页不重建 provider）。
     pub(crate) mock: bool,
+    pub(crate) menu_ui: crate::menu::MenuUi,
 }
 
 impl App {
@@ -427,6 +428,7 @@ impl App {
             seg_engine_from,
             engine_test: None,
             mock,
+            menu_ui: crate::menu::MenuUi::new(cx),
         };
         app.watch_opacity(cx);
         // 缓存作用域在结构体成型后设置（依赖 `mock` 与默认模型）。
@@ -585,6 +587,7 @@ impl Render for App {
             .child(main)
             // 全局消息面板：页面中上，位于标题栏下方，不挡拖拽 / 双击最大化。
             .child(self.render_notice(cx))
+            .children(self.render_menu_layer(cx))
             // HUD 锚在右下：默认的右上会盖住顶栏的开关按钮。
             .when(self.show_fps, |this| {
                 this.child(

@@ -1,6 +1,6 @@
 # Phase 9：行与卡片的右键菜单 + 文件操作（Q-051 / Q-052）
 
-- 状态：**设计定稿，待实施**（2026-12-07；Q-051 + Q-052 同轮）
+- 状态：**已实施**（2026-12-07；Q-051 + Q-052 同轮；门禁绿，待所有者真机验收）
 - 日期：2026-12-07
 - 关联：[roadmap Q-051 / Q-052](../roadmap/00-roadmap.md) · [visual-baseline](../ui/visual-baseline.md) · 参考截图 `briefs/111/`
 - 何时读：加行级动作、改菜单项集合、调菜单定位、做重命名 / 删除 / 新建 / 移动 / 副本时
@@ -15,6 +15,7 @@ Aimio 只有一个菜单：顶栏「更多」（`more_menu.rs`，挂在触发按
 
 quiet-md 机制（`render_row_menu` / `folder_row_menu` / `card_more`）：一个
 `RowMenu { id, pos, corner, from }` 状态；右键 = 指针 + `TopLeft`，「…」= 按钮 bounds + 上下翻转；
+（Aimio 实测行内子按钮的点击会被行 / 卡的打开动作吃掉，改为行尾 / 卡片角区域判定，见 §7）
 渲染按目标类型分派三套菜单；浮层 `deferred(anchored().snap_to_window_with_margin(8))`。
 **只借机制，不借菜单项**——quiet 的置顶 / 批量管理 / 下载 / 多窗口在 Aimio 没有对应能力，
 照搬就是一排点了没反应的按钮（standards/10 §2）。
@@ -26,7 +27,7 @@ quiet-md 机制（`render_row_menu` / `folder_row_menu` / `card_more`）：一�
 - 三类目标（`Workspace` / `Folder` / `Document`）、四个入口（侧栏右键 / 侧栏「…」/
   宫格卡右键 / 宫格卡「…」）共用一份菜单定义。
 - 同一目标在侧栏与宫格**逐项相同**（顺序、图标、可用性、分组）。
-- 右键在指针处；「…」挂按钮下方，下方不够高时上翻；贴窗口边 8px。
+- 右键与「…」都在指针处展开（TopLeft）；浮层贴窗口边 8px（snap_to_window_with_margin）。
 - 关闭：点外、`Esc`、点任一项、再点同一「…」；打开另一个是替换。
 - 视觉复用「更多」面板：宽 208、项高 30、圆角 7、发丝线、手指光标、危险项红字。
 - 文件操作：重命名、新建文档 / 文件夹、移动到工作区内目录、文档副本、删除到系统回收站。
@@ -133,13 +134,13 @@ quiet-md 机制（`render_row_menu` / `folder_row_menu` / `card_more`）：一�
 ## 6. 数据与接口
 
 ```rust
-pub(crate) enum MenuTarget { Workspace { root: PathBuf }, Folder { path: PathBuf }, Document { path: PathBuf } }
+pub(crate) enum MenuTarget { Workspace(PathBuf), Folder(PathBuf), Document(PathBuf) }
 
 pub(crate) struct RowMenu {
     pub(crate) target: MenuTarget,
-    pub(crate) origin: Point<Pixels>,      // 菜单锚点
-    pub(crate) corner: Anchor,             // 锚点对应菜单的哪个角
-    pub(crate) from: Option<SharedString>, // Some(「…」id)：按钮保持选中态
+    pub(crate) origin: Point<Pixels>,      // 菜单锚点（指针位置）
+    pub(crate) corner: Anchor,             // 固定 TopLeft：从指针右下展开
+    pub(crate) from: Option<SharedString>, // Some(「…」id)：按钮保持高亮
 }
 
 pub(crate) enum MenuAction {
@@ -153,34 +154,32 @@ pub(crate) struct MenuEntry { action: MenuAction, label: Text, icon: IconName,
     enabled: bool, danger: bool, divider_after: bool }
 
 pub(crate) struct MenuState { current_document: Option<PathBuf>, units_ready: bool,
-    has_provider: bool, can_move: bool }
+    has_provider: bool, dir_count: usize, workspace_count: usize }
 
 pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState) -> Vec<MenuEntry>;
 ```
 
-- `App` 新增 `menu: Option<RowMenu>` 与 `prompt: Option<Prompt>`：
-  `Prompt::Rename { path, input } | Delete { path } | MoveTo { path, target }`。
+- `App` 新增 `menu_ui: MenuUi`（打开中的菜单、最近悬停行、刚打开菜单的时刻、菜单焦点）。
+  对话框不存状态：动作触发时用 `window.open_dialog` / `open_alert_dialog` 直接进入窗口的
+  dialog 层（重命名输入、删除确认、移动目录列表；见 `prompts.rs`）。
 - `App::render` 末尾追加 `deferred(anchored().anchor(corner).position(origin)
-  .snap_to_window_with_margin(px(8.)))` 一层（同「更多」优先级 2），根节点 `occlude()`
-  + `.on_mouse_down_out`，滚轮与点击不穿透。
-- 四个入口只写 `self.menu = Some(..)`；动作统一走 `menu_action(action, window, cx)`，
-  执行前先 `self.menu = None`。
-- 「…」位置：宫格卡用 `canvas` 记 bounds，侧栏新增 `menu_bounds`；锚点用纯函数
-
-```rust
-/// 菜单挂按钮下方；下方不足 menu_h + 8 时翻到上方。
-fn menu_origin(bounds: Bounds<Pixels>, menu_h: f32, window_h: f32) -> (Point<Pixels>, Anchor);
-```
-
-  宫格「…」在右下，菜单右缘对齐按钮（`Align::End`）；侧栏行用 `Align::Start`。
+  .snap_to_window_with_margin(px(8.)))` 一层（同「更多」优先级 2），根节点
+  `.on_mouse_down_out`：点外关闭。
+- 四个入口都走 `open_menu_at(target, 指针位置, from, ..)`；动作统一走
+  `menu_action(action, window, cx)`，执行前先 `close_menu`（把焦点还给编辑器）。
+- **「…」不挂按钮**：侧栏行尾 44px、宫格卡右上 / 右下角 24px 是判定区域，命中就在指针处
+  展开菜单。原因见 §10（子元素按钮的点击会被行 / 卡的打开动作吃掉）。
 
 ## 7. 交互细节
 
 - 右键：`on_mouse_down(Right)` → `stop_propagation`，不改选中、不打开文档；
   锚点 `ev.position`、`corner = TopLeft`。
-- 「…」：按下先 `stop_propagation`；`on_click` 时若已由本按钮打开则关闭（避免
-  「点外已关掉又被 click 重开」），否则按 bounds 挂菜单。
-- 只存在一个 `menu`，打开即替换；对话框关闭后焦点回原行 / 卡。
+- 「…」区域（侧栏行尾 44px / 宫格卡右上或右下角）：左键按下命中即开菜单并
+  `stop_propagation`；紧跟着的那次 click 由 `menu_just_opened()`（300ms 内）抑制，
+  不会顺带打开文档 / 目录。
+- 「…」平时隐藏，鼠标进入该行（hovered_row）或按钮本身（按钮自带 .hover）时显示；
+  按钮始终渲染（opacity 0），所以鼠标直接落在行尾也能点。
+- 只存在一个 `menu`，打开即替换；点外 / `Esc` / 点任一项关闭，焦点还给编辑器。
 - 删除用 `AlertDialog`，改名 / 移动用 `Dialog`；`Esc` 取消、`Enter` 确认。
 - 所有磁盘失败走 `notice`（顶栏一行），不静默、不重试。
 
@@ -188,17 +187,22 @@ fn menu_origin(bounds: Bounds<Pixels>, menu_h: f32, window_h: f32) -> (Point<Pix
 
 | 文件 | 改动 |
 |---|---|
-| `menu.rs`（新） | 上述类型 + `menu_items` / `menu_origin` / `menu_action` / `map_path`；`reveal` 从 `gallery_card.rs` 移入 |
-| `file_ops.rs`（新） | 名称生成、重名 / 扩展名校验、改名 / 删除 / 新建 / 移动 / 副本执行器 |
-| `app.rs` | `menu` / `prompt` 字段；`render` 挂层；`rewrite_path_prefix` / `drop_path_prefix` |
-| `sidebar.rs` | 行悬停「…」+ bounds；右键；选中态 |
-| `gallery_card.rs` | 「…」改为打开菜单；卡片右键 |
-| `aimio-i18n` | 约 22 条双语文案（菜单项 + 对话框 + 失败原因） |
-| `Cargo.toml` | 新增 `trash`（§10） |
+| `menu.rs`（新） | 类型 / `menu_items` / `map_path` / `MenuUi` / 打开与关闭 |
+| `menu_view.rs`（新） | 菜单浮层渲染（从 `menu.rs` 拆出，守 600 行） |
+| `menu_actions.rs`（新） | 导航类动作 + `reveal`（从 `menu.rs` 拆出） |
+| `file_ops.rs`（新） | 名称生成、重名校验、改名 / 删除 / 新建 / 移动 / 副本执行、路径迁移 |
+| `prompts.rs`（新） | 重命名输入、删除确认、移动目录列表（`window.open_dialog`） |
+| `sidebar_row.rs`（新） | 行渲染、行尾「…」与行尾点击判定，从 `sidebar.rs` 拆出 |
+| `sidebar.rs` / `gallery_card.rs` | 右键入口；行尾 / 卡片角判定；`reveal` 迁出 |
+| `document.rs` | `clear_document`：删除当前文档后回空态 |
+| `gallery.rs` | `GalleryState::invalidate`（路径变化后重建行） |
+| `app.rs` | `menu_ui` 字段 + `render` 挂层 |
+| `aimio-i18n` | 32 条双语文案（菜单项 + 对话框 + 失败原因） |
+| `Cargo.toml` / standards/02 附录 A | 新增 `trash 5`（已登记） |
 
 ## 9. 验收（真机）
 
-1. 侧栏文档行右键 / 「…」→ 菜单项与 §4 一致；两入口逐项相同；行在窗口底部时菜单上翻不越界。
+1. 侧栏文档行右键 / 「…」→ 菜单项与 §4 一致；两入口逐项相同；靠窗口底部的行点「…」时菜单贴边（snap 8px）。
 2. 宫格文档卡右键 / 「…」→ 与侧栏同一文档逐项相同；文件夹卡 / 行给文件夹组；工作区根给根组。
 3. 点外 / `Esc` / 再点同一「…」关闭；打开另一行是替换；菜单打开时滚轮不穿透。
 4. 复制路径可粘贴；资源管理器定位并选中；「从侧栏移除」后 `config.json` 同步。
@@ -210,13 +214,15 @@ fn menu_origin(bounds: Bounds<Pixels>, menu_h: f32, window_h: f32) -> (Point<Pix
 8. 移动：状态迁移正确；同名冲突与跨盘各有提示；只读 / 占用 / 重名失败给原因且原文件不动。
 9. 创建副本名称递增、字节一致、不自动打开。
 10. 门禁：fmt / clippy `-D warnings` / `test --workspace --locked` / `check-size` /
-    `check-secrets`；单测覆盖 `menu_items`（三类 × 当前文档与否）、`menu_origin`、`map_path`、
+    `check-secrets`；单测覆盖 `menu_items`（三类 × 当前文档与否）、`map_path`、
     名称生成、重名校验。
 
 ## 10. 风险、依赖与取舍
 
 - **`trash` 依赖**（Windows 走 `IFileOperation`）：需过 standards/02 附录 A；备选
   `windows-sys` + `SHFileOperationW`。若不允许新增依赖，删除项降级为「在资源管理器中显示」。
+- **gpui 行内子按钮收不到点击**（父元素的打开动作先命中）：所以「…」用行尾 / 卡片角区域判定，
+  不做按钮自身的 on_click；点击后 300ms 抑制行 / 卡的打开动作（menu_just_opened）。
 - **路径前缀迁移是主要风险**：一个状态漏迁移就出现旧路径；单测锁 `map_path`，验收第 5–8 条逐条看。
 - 回收站不可用（网络盘等）只报错，不做永久删除兜底；跨盘移动不做「复制 + 删除」。
 - 不做：行内改名、文件夹副本、撤销栈、应用内回收站、菜单键盘导航与子菜单。

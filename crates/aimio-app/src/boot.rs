@@ -22,6 +22,7 @@ use gpui_kit::gpui::{
 
 use crate::app::App;
 use crate::file_dialog::{OpenFile, SaveAs};
+use crate::menu::DismissMenu;
 use crate::save::Save;
 use crate::settings_view::{OpenSettings, kit_locale};
 use crate::sidebar::{AddFolder, ToggleSidebar};
@@ -295,6 +296,8 @@ pub fn run() {
                 KeyBinding::new("ctrl-shift-o", AddFolder, None),
                 KeyBinding::new("ctrl-]", ToggleSidebar, None),
                 KeyBinding::new("ctrl-,", OpenSettings, None),
+                // 菜单打开时焦点在菜单上（key_context 见 `menu.rs`），Esc 只关菜单。
+                KeyBinding::new("escape", DismissMenu, Some("aimio-menu")),
             ]);
             // gpui-kit 默认亮色；按配置切到暗色（全局切换会自动刷新所有窗口）。
             KitTheme::change(ui_theme_mode(config.theme), None, cx);

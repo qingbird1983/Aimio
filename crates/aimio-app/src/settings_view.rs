@@ -339,6 +339,7 @@ impl App {
                 0,
                 self.settings_page == id,
                 false,
+                None,
                 cx,
                 move |this, _, cx| {
                     this.settings_page = id;

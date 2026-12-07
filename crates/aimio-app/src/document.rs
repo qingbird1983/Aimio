@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use aimio_config::TranslationEngine;
 use aimio_i18n::{Locale, Text, fill, tr};
-use aimio_translate::{FREE_FORMAT_VERSION, PROMPT_VERSION};
+use aimio_translate::{FREE_FORMAT_VERSION, PROMPT_VERSION, TranslationCache};
 use gpui_kit::gpui::{Context, Window};
 
 use crate::app::App;
@@ -154,6 +154,50 @@ impl App {
         self.reparse_units(cx);
         self.remember_document(&path, cx);
         self.reveal_document();
+        cx.notify();
+    }
+
+    /// 清空到「未打开文档」：删除当前文档后回到空态（Q-052）。
+    ///
+    /// 与 [`Self::switch_to`] 的重置是同一组派生状态；这里没有新文档，
+    /// 所以不再 `remember_document`，也不请求译文缓存。
+    pub(crate) fn clear_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.main_view = crate::app::MainView::Document;
+        self.session_generation += 1;
+        self.cancel.cancel();
+        self.document = Document::None;
+        self.document_path = None;
+        self.source.clear();
+        self.saved_text.clear();
+        self.dirty = false;
+        self.running = false;
+        self.progress = None;
+        self.failures.clear();
+        self.message = None;
+        self.cache = TranslationCache::new();
+        self.cache_file = None;
+        self.layout = self.config.default_layout.into();
+        self.translation_on = false;
+        self.pending_text = None;
+        self.sync_task = None;
+        self.units.clear();
+        self.units_ready = false;
+        self.block_ranges.clear();
+        self.outline.clear();
+        self.outline_open = false;
+        self.outline_active = None;
+        self.outline_watch = None;
+        self.outline_list = crate::outline::OutlineList::default();
+        self.visible_blocks = None;
+        self.scroll_watch = None;
+        self.editor_state
+            .update(cx, |state, cx| state.set_value("", window, cx));
+        self.translation.list.reset(0);
+        self.translation.rows.borrow_mut().clear();
+        self.translation.streaming = None;
+        self.translation.drawn = 0;
+        self.preview_state
+            .update(cx, |state, cx| state.set_text("", cx));
         cx.notify();
     }
 
