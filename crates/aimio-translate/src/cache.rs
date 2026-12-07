@@ -265,19 +265,23 @@ mod tests {
 
     #[test]
     fn save_leaves_no_temporary_behind() {
-        let path = temp_path("no-tmp");
+        // 独立子目录：系统临时目录里并行测试（models.dev 目录缓存等）也会写 `.aimio-tmp`，
+        // 扫描整层会把别人的文件当成本测试的残留。
+        let dir = std::env::temp_dir().join(format!("aimio-cache-tmp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("cache.json");
         let mut cache = TranslationCache::new();
         cache.insert("k", "v");
         cache.save(&path).expect("save");
 
-        let dir = path.parent().expect("parent");
-        let leftovers: Vec<_> = std::fs::read_dir(dir)
+        let leftovers: Vec<_> = std::fs::read_dir(&dir)
             .expect("read dir")
             .filter_map(|entry| entry.ok())
             .filter(|entry| entry.file_name().to_string_lossy().ends_with(".aimio-tmp"))
             .collect();
         assert!(leftovers.is_empty(), "{leftovers:?}");
-        std::fs::remove_file(&path).ok();
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
