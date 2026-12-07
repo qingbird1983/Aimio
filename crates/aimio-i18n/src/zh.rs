@@ -321,5 +321,7 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::NewFolderDefault => "新建文件夹",
         Text::DuplicateSuffix => "副本",
         Text::MenuNew => "新建",
+        Text::TooltipOutlineClose => "收起目录",
+        Text::TooltipOutlineFlip => "切换目录左右位置",
     }
 }

@@ -350,6 +350,8 @@ texts! {
     NewFolderDefault,
     DuplicateSuffix,
     MenuNew,
+    TooltipOutlineClose,
+    TooltipOutlineFlip,
 }
 
 /// 取文案。

@@ -218,12 +218,22 @@ impl App {
         let close_weak = weak.clone();
         let flip_weak = weak.clone();
         let side = self.config.outline_side;
+        let (hover_bg, _) = crate::sidebar::hover_fills(cx);
+        let close_hint = tr(locale, Text::TooltipOutlineClose);
+        let flip_hint = tr(locale, Text::TooltipOutlineFlip);
         let close: AnyElement = div()
             .id("outline-close")
+            .w(px(24.))
+            .h(px(24.))
+            .rounded(px(6.))
+            .flex()
+            .items_center()
+            .justify_center()
             .cursor_pointer()
-            .text_size(px(15.))
+            .text_size(px(18.))
             .text_color(dim)
-            .hover(move |this| this.text_color(normal))
+            .tooltip(move |window, cx| Tooltip::new(close_hint).build(window, cx))
+            .hover(move |this| this.bg(hover_bg).text_color(normal))
             .on_click(move |_, _, cx| {
                 close_weak
                     .update(cx, |this, cx| this.close_outline(cx))
@@ -238,10 +248,17 @@ impl App {
             .into_any_element();
         let flip: AnyElement = div()
             .id("outline-flip")
+            .w(px(24.))
+            .h(px(24.))
+            .rounded(px(6.))
+            .flex()
+            .items_center()
+            .justify_center()
             .cursor_pointer()
-            .text_size(px(13.))
+            .text_size(px(16.))
             .text_color(dim)
-            .hover(move |this| this.text_color(normal))
+            .tooltip(move |window, cx| Tooltip::new(flip_hint).build(window, cx))
+            .hover(move |this| this.bg(hover_bg).text_color(normal))
             .on_click(move |_, _, cx| {
                 flip_weak
                     .update(cx, |this, cx| {

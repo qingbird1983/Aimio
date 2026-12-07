@@ -363,5 +363,7 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::NewFolderDefault => "New Folder",
         Text::DuplicateSuffix => "Copy",
         Text::MenuNew => "New",
+        Text::TooltipOutlineClose => "Hide Contents",
+        Text::TooltipOutlineFlip => "Move Contents to the Other Side",
     }
 }
