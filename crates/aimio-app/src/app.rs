@@ -19,8 +19,8 @@ use aimio_i18n::{Locale, Text, fill, tr};
 use aimio_translate::{CancelToken, TranslationCache, TranslationProvider, TranslationUnit};
 use gpui_fps::fps_monitor;
 use gpui_kit::component::{
-    ActiveTheme as _, h_flex, highlighter::Language, input::EditorState, slider::SliderState,
-    text::TextViewState, v_flex,
+    ActiveTheme as _, h_flex, highlighter::Language, input::EditorState, input::InputState,
+    slider::SliderState, text::TextViewState, v_flex,
 };
 use gpui_kit::gpui::{
     Anchor, Context, DragMoveEvent, Entity, Focusable as _, InteractiveElement, IntoElement,
@@ -132,6 +132,8 @@ pub(crate) struct App {
     pub(crate) shortcut_capture: Option<&'static str>,
     /// 设置页的焦点：录制时按键沿它冒泡到根节点。
     pub(crate) shortcut_focus: gpui_kit::gpui::FocusHandle,
+    /// 设置 › 快捷键的搜索框。
+    pub(crate) shortcut_query: Entity<InputState>,
     pub(crate) config_error: Option<ConfigFailure>,
     /// 界面文案语言（由 `config.language` 派生）。
     pub(crate) locale: Locale,
@@ -379,6 +381,9 @@ impl App {
             config_file,
             shortcut_capture: None,
             shortcut_focus: cx.focus_handle(),
+            shortcut_query: cx.new(|cx| {
+                InputState::new(window, cx).placeholder(tr(locale, Text::SettingsShortcutsSearch))
+            }),
             config_error,
             locale,
             provider,

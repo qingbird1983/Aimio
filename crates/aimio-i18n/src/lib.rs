@@ -356,6 +356,12 @@ texts! {
     ShortcutReset,
     ShortcutConflict,
     ShortcutNeedsModifier,
+    SettingsShortcutsApp,
+    SettingsShortcutsDocument,
+    SettingsShortcutsView,
+    SettingsShortcutsTranslation,
+    SettingsShortcutsEmpty,
+    SettingsShortcutsSearch,
 }
 
 /// 取文案。

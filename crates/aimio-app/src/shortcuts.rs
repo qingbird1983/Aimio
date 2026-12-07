@@ -25,90 +25,124 @@ actions!([
     TranslationSideBySide,
 ]);
 
-/// 一个可绑定的动作：稳定的 id（写进配置）、界面文案、默认键、构造函数。
+/// 设置页的分组。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Group {
+    App,
+    Document,
+    View,
+    Translation,
+}
+
+impl Group {
+    pub(crate) fn label(self) -> Text {
+        match self {
+            Group::App => Text::SettingsShortcutsApp,
+            Group::Document => Text::SettingsShortcutsDocument,
+            Group::View => Text::SettingsShortcutsView,
+            Group::Translation => Text::SettingsShortcutsTranslation,
+        }
+    }
+}
+
+/// 一个可绑定的动作：稳定的 id（写进配置）、界面文案、默认键、构造函数、分组。
 pub(crate) struct Def {
     pub(crate) id: &'static str,
     pub(crate) label: Text,
     pub(crate) default: &'static str,
     pub(crate) action: fn() -> Box<dyn Action>,
+    pub(crate) group: Group,
 }
 
 /// 全部可绑定动作（顺序即设置页的显示顺序）。
 pub(crate) const DEFS: &[Def] = &[
     Def {
         id: "save",
+        group: Group::Document,
         label: Text::Save,
         default: "ctrl-s",
         action: || Box::new(crate::save::Save),
     },
     Def {
         id: "save_as",
+        group: Group::Document,
         label: Text::SaveAs,
         default: "ctrl-shift-s",
         action: || Box::new(crate::file_dialog::SaveAs),
     },
     Def {
         id: "open_file",
+        group: Group::Document,
         label: Text::OpenFile,
         default: "ctrl-o",
         action: || Box::new(crate::file_dialog::OpenFile),
     },
     Def {
         id: "new_document",
+        group: Group::App,
         label: Text::MenuNewDocument,
         default: "ctrl-shift-n",
         action: || Box::new(NewDocument),
     },
     Def {
         id: "add_folder",
+        group: Group::Document,
         label: Text::AddFolder,
         default: "ctrl-shift-o",
         action: || Box::new(crate::sidebar::AddFolder),
     },
     Def {
         id: "toggle_sidebar",
+        group: Group::App,
         label: Text::ToggleSidebar,
         default: "ctrl-]",
         action: || Box::new(crate::sidebar::ToggleSidebar),
     },
     Def {
         id: "settings",
+        group: Group::App,
         label: Text::Settings,
         default: "ctrl-,",
         action: || Box::new(crate::settings_view::OpenSettings),
     },
     Def {
         id: "layout_source",
+        group: Group::View,
         label: Text::LayoutSource,
         default: "ctrl-1",
         action: || Box::new(SetLayoutSource),
     },
     Def {
         id: "layout_split",
+        group: Group::View,
         label: Text::LayoutSplit,
         default: "ctrl-2",
         action: || Box::new(SetLayoutSplit),
     },
     Def {
         id: "layout_preview",
+        group: Group::View,
         label: Text::PanePreview,
         default: "ctrl-3",
         action: || Box::new(SetLayoutPreview),
     },
     Def {
         id: "translate",
+        group: Group::Translation,
         label: Text::TranslateAll,
         default: "ctrl-t",
         action: || Box::new(ToggleTranslation),
     },
     Def {
         id: "translation_replace",
+        group: Group::Translation,
         label: Text::TranslationView,
         default: "ctrl-shift-1",
         action: || Box::new(TranslationReplace),
     },
     Def {
         id: "translation_side_by_side",
+        group: Group::Translation,
         label: Text::TranslationSideBySideShort,
         default: "ctrl-shift-2",
         action: || Box::new(TranslationSideBySide),

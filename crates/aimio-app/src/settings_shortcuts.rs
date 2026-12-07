@@ -6,7 +6,9 @@
 use aimio_i18n::{Locale, Text, tr};
 use gpui_kit::StatefulInteractiveElement as _;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{ActiveTheme as _, h_flex, kbd::Kbd, tooltip::Tooltip, v_flex};
+use gpui_kit::component::{
+    ActiveTheme as _, h_flex, input::Input, kbd::Kbd, tooltip::Tooltip, v_flex,
+};
 use gpui_kit::gpui::{
     AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
     Styled as _, div, px,
@@ -17,17 +19,76 @@ use crate::settings_widgets::{card, group_title, muted};
 
 impl App {
     pub(crate) fn shortcuts_page(&self, locale: Locale, cx: &mut Context<Self>) -> AnyElement {
+        let query = self.shortcut_query.read(cx).value().trim().to_lowercase();
+        let matches = |def: &crate::shortcuts::Def| {
+            query.is_empty() || tr(locale, def.label).to_lowercase().contains(&query)
+        };
+
+        let mut groups: Vec<AnyElement> = Vec::new();
+        let mut shown = 0usize;
+        for group in [
+            crate::shortcuts::Group::App,
+            crate::shortcuts::Group::Document,
+            crate::shortcuts::Group::View,
+            crate::shortcuts::Group::Translation,
+        ] {
+            let defs: Vec<&'static crate::shortcuts::Def> = crate::shortcuts::DEFS
+                .iter()
+                .filter(|def| def.group == group && matches(def))
+                .collect();
+            if defs.is_empty() {
+                continue;
+            }
+            shown += defs.len();
+            // 行与行之间一条发丝线（左右内缩 18，与文字对齐；最后一行不加）。
+            let mut rows: Vec<AnyElement> = Vec::with_capacity(defs.len() * 2);
+            for (index, def) in defs.iter().enumerate() {
+                if index > 0 {
+                    rows.push(
+                        div()
+                            .h(px(1.))
+                            .mx(px(18.))
+                            .bg(cx.theme().border)
+                            .into_any_element(),
+                    );
+                }
+                rows.push(self.shortcut_row(def, locale, cx));
+            }
+            groups.push(
+                v_flex()
+                    .w_full()
+                    .gap_2()
+                    .child(group_title(tr(locale, group.label()), cx))
+                    .child(card(cx).children(rows))
+                    .into_any_element(),
+            );
+        }
+
+        if shown == 0 {
+            groups.push(
+                card(cx)
+                    .child(
+                        div()
+                            .px(px(18.))
+                            .py(px(16.))
+                            .text_size(px(13.))
+                            .text_color(muted(cx))
+                            .child(tr(locale, Text::SettingsShortcutsEmpty)),
+                    )
+                    .into_any_element(),
+            );
+        }
+
         v_flex()
             .w_full()
             .gap_2()
-            .child(group_title(tr(locale, Text::SettingsShortcuts), cx))
             .child(
-                card(cx).children(
-                    crate::shortcuts::DEFS
-                        .iter()
-                        .map(|def| self.shortcut_row(def, locale, cx)),
-                ),
+                h_flex()
+                    .w_full()
+                    .justify_end()
+                    .child(div().w(px(260.)).child(Input::new(&self.shortcut_query))),
             )
+            .children(groups)
             .into_any_element()
     }
 

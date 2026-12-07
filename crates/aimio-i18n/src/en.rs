@@ -369,5 +369,11 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::ShortcutReset => "Restore Default",
         Text::ShortcutConflict => "{action} already uses this shortcut",
         Text::ShortcutNeedsModifier => "Include Ctrl, Alt, or Cmd",
+        Text::SettingsShortcutsApp => "App & Window",
+        Text::SettingsShortcutsDocument => "Document",
+        Text::SettingsShortcutsView => "View",
+        Text::SettingsShortcutsTranslation => "Translation",
+        Text::SettingsShortcutsEmpty => "No matching shortcuts",
+        Text::SettingsShortcutsSearch => "Search shortcuts",
     }
 }
