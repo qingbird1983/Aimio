@@ -1,9 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Aimio">
-  <!-- 小尺寸版（16 / 24 / 32px）：同方案 A 构图，不放整词 -->
-  <rect x="1" y="1" width="510" height="510" rx="96" fill="#12151B" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="2"/>
-  <path d="M128 112h184l72 72v216H128z" fill="#FFFFFF"/>
-  <path d="M312 112 384 184h-72z" fill="#C9D2DC"/>
-  <path d="M198 300h116M198 350h76" stroke="#DCE3EA" stroke-width="22" stroke-linecap="round"/>
-  <path d="M415 134c10 4 16 20 14 42-3 30-16 66-35 98l-57 66 10-54c7-36 20-70 35-100 9-18 20-36 31-52z" fill="#42A5F5"/>
-  <path d="M412 146C391 202 366 280 336 352" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Aimio">
+  <defs>
+    <filter id="rim" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+  </defs>
+  <!-- 小尺寸版（16 / 24 / 32px）：笔画加粗、保留外缘高光 -->
+  <rect x="2" y="2" width="1020" height="1020" rx="196" fill="#101C33"/>
+  <rect x="10" y="10" width="1004" height="1004" rx="188" fill="none" stroke="#9FBBDD" stroke-width="24" filter="url(#rim)" opacity="0.6"/>
+  <rect x="10" y="10" width="1004" height="1004" rx="188" fill="none" stroke="#6D87A8" stroke-width="8"/>
+  <rect x="5" y="5" width="1014" height="1014" rx="193" fill="none" stroke="#000000" stroke-width="5" opacity="0.4"/>
+  <g transform="translate(-16 -13)">
+    <path d="M536 749 686 274 846 784" fill="none" stroke="#4C9BFF" stroke-width="124" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M210 780 380 270 520 745" fill="none" stroke="#FFFFFF" stroke-width="124" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M300 618h36" stroke="#FFFFFF" stroke-width="124" stroke-linecap="round"/>
+  </g>
 </svg>

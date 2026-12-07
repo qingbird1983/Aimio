@@ -59,7 +59,7 @@
 | Q-047 | 最小窗口展开左栏时窗口向右加宽 | `rail.rs` `open_sidebar`（needs = 左栏宽 + 480，`window.resize`）；`sidebar_need()` 统一可见 / 自动收起 / 扩窗阈值 | 480 宽点展开 → 窗口扩到「左栏 + 480」，正文保持 480；左栏拖窄后阈值同步 | ✅ 2026-12-07（真机：480 → 750，左栏 270 + 正文 480） |
 | Q-048 | 构建缓存治理（target / sccache） | `scripts/clean-cache`；standards/04 §6 定 target ≤ 20 GB、sccache ≤ 8 GiB | 清理后 target 明显回落；依赖缓存保留，下一次构建不全量重编 | ✅ 2026-12-07（target 32.7 → 17.0 GB，sccache 20 → 8 GB） |
 | Q-049 | 项目更名为 Aimio | 6 个 crate 目录与包名改 `aimio-*`、入口 `aimio.exe`、窗口标题、配置目录 `%APPDATA%\Aimio` / `~/.config/aimio`、环境变量 `AIMIO_*`、图标文件名、活文档；`CHANGELOG` 顶部登记；旧 `%APPDATA%\LoomMD` 不自动迁移 | 门禁三连 + check-size + check-secrets；`aimio.exe` 可启动并正常关闭 | ✅ 2026-12-07（未验：配置文件读写、翻译缓存命中；图标换成 Q-050） |
-| Q-050 | Aimio 新图标：纸页 + Aimio 字标 + 羽毛笔 | `assets/brand/aimio-icon.svg`（主图标）+ `aimio-icon-small.svg`（16–32px 去整词）+ `aimio-mark.svg`（透明底）+ 8 档 PNG + `aimio.ico` 七帧；`scripts/export-icons.mjs` 按尺寸选源 | 512 / 128 / 64 / 48 能读出 Aimio，32 / 24 / 16 纸页与蓝羽可辨；ICO 七帧与 PNG 对齐 | ✅ 2026-12-07（`Segoe UI` 字标，导出须在 Windows 上做；窗口图标仍未接线） |
+| Q-050 | Aimio 新图标：AM 连字 + 外缘高光 | `assets/brand/aimio-icon.svg`（主图标）+ `aimio-icon-small.svg`（16–32px 笔画加粗）+ `aimio-mark.svg`（透明底）+ 8 档 PNG + `aimio.ico` 七帧；纸页方案保留在 `alternate/paper/` | 512 / 128 / 64 / 48 能读出 AM，32 / 24 / 16 连字仍可辨；ICO 七帧与 PNG 对齐 | ✅ 2026-12-07（纯矢量、无字体依赖；窗口图标仍未接线） |
 
 状态取值：未开始 / 进行中 / ✅ 完成（日期）/ ⏳ 顺延（触发条件）/ 🚫 不做（理由，仅所有者明确否决时使用）。
 本表**只记结论与去向**：一行一个任务，状态列写「开没开工、哪天完的、遗留去哪」；证据（命令输出、字节数、截图、逐项实测）不写进表——过程证据在 git 历史、CHANGELOG、pitfalls 与 CONTEXT，用户可见影响在 CHANGELOG。

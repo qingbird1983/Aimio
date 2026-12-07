@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Aimio">
+  <!-- 小尺寸版（16 / 24 / 32px）：同方案 A 构图，不放整词 -->
+  <rect x="1" y="1" width="510" height="510" rx="96" fill="#12151B" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="2"/>
+  <path d="M128 112h184l72 72v216H128z" fill="#FFFFFF"/>
+  <path d="M312 112 384 184h-72z" fill="#C9D2DC"/>
+  <path d="M198 300h116M198 350h76" stroke="#DCE3EA" stroke-width="22" stroke-linecap="round"/>
+  <path d="M415 134c10 4 16 20 14 42-3 30-16 66-35 98l-57 66 10-54c7-36 20-70 35-100 9-18 20-36 31-52z" fill="#42A5F5"/>
+  <path d="M412 146C391 202 366 280 336 352" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/>
+</svg>

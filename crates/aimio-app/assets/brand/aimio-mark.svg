@@ -1,9 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Aimio">
-  <!-- 透明底版（浅色背景用）：纸页描深墨边，字标深墨，羽毛蓝 -->
-  <path d="M128 112h184l72 72v216H128z" fill="#FFFFFF" stroke="#12151B" stroke-width="10" stroke-linejoin="round"/>
-  <path d="M312 112 384 184h-72z" fill="#C9D2DC"/>
-  <text x="168" y="210" font-family="Segoe UI, Arial, sans-serif" font-size="48" font-weight="600" fill="#12151B">Aimio</text>
-  <path d="M198 300h116M198 350h76" stroke="#DCE3EA" stroke-width="22" stroke-linecap="round"/>
-  <path d="M415 134c10 4 16 20 14 42-3 30-16 66-35 98l-57 66 10-54c7-36 20-70 35-100 9-18 20-36 31-52z" fill="#42A5F5"/>
-  <path d="M412 146C391 202 366 280 336 352" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Aimio">
+  <!-- 透明底版（浅色背景用）：A 深墨，M 蓝 -->
+  <g transform="translate(-16 -13)">
+    <path d="M536 749 686 274 846 784" fill="none" stroke="#4C9BFF" stroke-width="92" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M210 780 380 270 520 745" fill="none" stroke="#101C33" stroke-width="92" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M300 618h70" stroke="#101C33" stroke-width="92" stroke-linecap="round"/>
+  </g>
 </svg>
