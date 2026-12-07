@@ -352,6 +352,10 @@ texts! {
     MenuNew,
     TooltipOutlineClose,
     TooltipOutlineFlip,
+    ShortcutRecording,
+    ShortcutReset,
+    ShortcutConflict,
+    ShortcutNeedsModifier,
 }
 
 /// 取文案。

@@ -5,12 +5,12 @@
 //! 菜单与气泡自动跟着变——不各自硬编码「Ctrl+S」。
 
 use aimio_config::Config;
-use aimio_i18n::Text;
+use aimio_i18n::{Text, fill, tr};
 use gpui_kit::actions;
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::gpui::{
     Action, AnyElement, App as GpuiApp, Context, InteractiveElement as _, IntoElement, KeyBinding,
-    Keystroke, OperatingSystem, Window,
+    KeyDownEvent, Keystroke, OperatingSystem, Window,
 };
 
 use crate::app::{App, Layout, TranslationMode};
@@ -234,6 +234,149 @@ impl App {
             self.create_document_menu(dir, window, cx);
         }
     }
+
+    /// 进入录制（设置页点键帽）。
+    pub(crate) fn begin_shortcut_capture(&mut self, id: &'static str, cx: &mut Context<Self>) {
+        self.shortcut_capture = Some(id);
+        cx.notify();
+    }
+
+    /// 恢复默认：删掉配置覆盖并重绑；录制中按 Backspace 也走这里。
+    pub(crate) fn reset_shortcut(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.config.shortcuts.remove(id);
+        self.shortcut_capture = None;
+        rebind(&self.config, cx);
+        self.save_config(cx);
+        cx.notify();
+    }
+
+    /// 根节点的 key down：录制态把按下的组合变成新键位。
+    ///
+    /// 录制期间动作 handler 全部空转（见 [`guarded`]），所以按 Ctrl+S 不会先保存。
+    pub(crate) fn on_shortcut_key(
+        &mut self,
+        event: &KeyDownEvent,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(id) = self.shortcut_capture else {
+            return;
+        };
+        let pressed = &event.keystroke;
+        let key = pressed.key.to_ascii_lowercase();
+        // 单按 Esc 取消；Backspace / Delete 恢复默认（与参考产品一致）。
+        if key == "escape" && !pressed.modifiers.modified() {
+            self.shortcut_capture = None;
+            cx.notify();
+            return;
+        }
+        if (key == "backspace" || key == "delete") && !pressed.modifiers.modified() {
+            self.reset_shortcut(id, cx);
+            return;
+        }
+        // 纯修饰键继续等下一个键。
+        if key.is_empty()
+            || matches!(
+                key.as_str(),
+                "shift" | "control" | "alt" | "fn" | "cmd" | "platform" | "meta"
+            )
+        {
+            return;
+        }
+        // 全局快捷键必须带 Ctrl / Alt / Cmd，避免把单个字母变成全局热键。
+        if !(pressed.modifiers.control || pressed.modifiers.alt || pressed.modifiers.platform) {
+            self.message = Some(tr(self.locale, Text::ShortcutNeedsModifier).into());
+            cx.notify();
+            return;
+        }
+        // Shift 会把 key 变成上档符号（Shift+9 → "("），存下来就成 `ctrl-(`。
+        // 这里还原成基准键并补上 Shift，保存为 `ctrl-shift-9`，显示与匹配都正常。
+        let mut normalized = pressed.clone();
+        let base = base_key(&pressed.key);
+        if base != pressed.key {
+            normalized.key = base;
+            normalized.modifiers.shift = true;
+        }
+        let new = normalized.unparse(host_os());
+        if let Some(other) = DEFS.iter().find(|def| {
+            def.id != id
+                && stroke(&self.config, def.id)
+                    .is_some_and(|current| current.eq_ignore_ascii_case(&new))
+        }) {
+            self.message = Some(fill(
+                tr(self.locale, Text::ShortcutConflict),
+                &[("action", tr(self.locale, other.label))],
+            ));
+            cx.notify();
+            return;
+        }
+        self.config.shortcuts.insert(id.to_owned(), new);
+        self.shortcut_capture = None;
+        rebind(&self.config, cx);
+        self.save_config(cx);
+        cx.notify();
+    }
+}
+
+/// Shift + 基准键在事件里是上档字符；存配置前还原成主键。
+fn base_key(key: &str) -> String {
+    let base = match key {
+        "!" => "1",
+        "@" => "2",
+        "#" => "3",
+        "$" => "4",
+        "%" => "5",
+        "^" => "6",
+        "&" => "7",
+        "*" => "8",
+        "(" => "9",
+        ")" => "0",
+        "_" => "-",
+        "+" => "=",
+        "{" => "[",
+        "}" => "]",
+        "|" => "\\",
+        ":" => ";",
+        "\"" => "'",
+        "<" => ",",
+        ">" => ".",
+        "?" => "/",
+        "~" => "`",
+        other => other,
+    };
+    base.to_lowercase()
+}
+
+/// 重新注册全部快捷键：先摘掉我们的旧绑定，再加新的。
+///
+/// gpui 的 keymap 只能追加，没有按 action 删除的接口；直接 `clear()` 会连组件库的
+/// 输入框绑定一起清掉，所以取出现有绑定、过滤掉本表动作，再整体写回。
+pub(crate) fn rebind(config: &Config, cx: &mut GpuiApp) {
+    let ours: Vec<&'static str> = DEFS.iter().map(|def| (def.action)().name()).collect();
+    let keymap = cx.key_bindings();
+    let kept: Vec<KeyBinding> = keymap
+        .borrow()
+        .bindings()
+        .filter(|binding| !ours.contains(&binding.action().name()))
+        .cloned()
+        .collect();
+    keymap.borrow_mut().clear();
+    cx.bind_keys(kept);
+    cx.bind_keys(bindings(config, cx));
+}
+
+/// 根节点上的动作注册：录制快捷键时空转，避免触发原动作。
+fn guarded<A: Action>(
+    root: gpui_kit::gpui::Div,
+    cx: &mut Context<App>,
+    handler: impl Fn(&mut App, &mut Window, &mut Context<App>) + 'static,
+) -> gpui_kit::gpui::Div {
+    root.on_action(cx.listener(move |this, _: &A, window, cx| {
+        if this.shortcut_capture.is_some() {
+            return;
+        }
+        handler(this, window, cx);
+    }))
 }
 
 /// 全部动作在根节点上的注册（原在 `app.rs`，为守住 600 行上限挪出来）。
@@ -241,59 +384,47 @@ pub(crate) fn attach_actions(
     root: gpui_kit::gpui::Div,
     cx: &mut Context<App>,
 ) -> gpui_kit::gpui::Div {
-    root.on_action(cx.listener(|this, _: &crate::save::Save, _, cx| {
+    let root = guarded::<crate::save::Save>(root, cx, |this, _, cx| {
         this.save(cx);
-    }))
-    .on_action(
-        cx.listener(|this, _: &crate::file_dialog::SaveAs, window, cx| {
-            this.prompt_save_as(window, cx);
-        }),
-    )
-    .on_action(
-        cx.listener(|this, _: &crate::file_dialog::OpenFile, window, cx| {
-            this.prompt_open_file(window, cx);
-        }),
-    )
-    .on_action(
-        cx.listener(|this, _: &crate::file_dialog::ExportTo, window, cx| {
-            this.prompt_export_to(window, cx);
-        }),
-    )
-    .on_action(
-        cx.listener(|this, _: &crate::sidebar::AddFolder, window, cx| {
-            this.add_workspace(window, cx);
-        }),
-    )
-    .on_action(
-        cx.listener(|this, _: &crate::sidebar::ToggleSidebar, window, cx| {
-            this.toggle_sidebar(window, cx);
-        }),
-    )
-    .on_action(
-        cx.listener(|this, _: &crate::settings_view::OpenSettings, _, cx| {
-            this.main_view = crate::app::MainView::Settings;
-            cx.notify();
-        }),
-    )
-    .on_action(
-        cx.listener(|this, _: &SetLayoutSource, _, cx| this.switch_layout(Layout::Source, cx)),
-    )
-    .on_action(cx.listener(|this, _: &SetLayoutSplit, _, cx| this.switch_layout(Layout::Split, cx)))
-    .on_action(
-        cx.listener(|this, _: &SetLayoutPreview, _, cx| this.switch_layout(Layout::Preview, cx)),
-    )
-    .on_action(cx.listener(|this, _: &ToggleTranslation, _, cx| {
-        this.switch_translation(cx);
-    }))
-    .on_action(cx.listener(|this, _: &TranslationReplace, _, cx| {
-        this.switch_translation_mode(TranslationMode::Replace, cx);
-    }))
-    .on_action(cx.listener(|this, _: &TranslationSideBySide, _, cx| {
-        this.switch_translation_mode(TranslationMode::SideBySide, cx);
-    }))
-    .on_action(cx.listener(|this, _: &NewDocument, window, cx| {
-        this.new_document_here(window, cx);
-    }))
+    });
+    let root = guarded::<crate::file_dialog::SaveAs>(root, cx, |this, window, cx| {
+        this.prompt_save_as(window, cx)
+    });
+    let root = guarded::<crate::file_dialog::OpenFile>(root, cx, |this, window, cx| {
+        this.prompt_open_file(window, cx)
+    });
+    let root = guarded::<crate::file_dialog::ExportTo>(root, cx, |this, window, cx| {
+        this.prompt_export_to(window, cx)
+    });
+    let root = guarded::<crate::sidebar::AddFolder>(root, cx, |this, window, cx| {
+        this.add_workspace(window, cx)
+    });
+    let root = guarded::<crate::sidebar::ToggleSidebar>(root, cx, |this, window, cx| {
+        this.toggle_sidebar(window, cx)
+    });
+    let root = guarded::<crate::settings_view::OpenSettings>(root, cx, |this, _, cx| {
+        this.main_view = crate::app::MainView::Settings;
+        cx.notify();
+    });
+    let root = guarded::<SetLayoutSource>(root, cx, |this, _, cx| {
+        this.switch_layout(Layout::Source, cx)
+    });
+    let root = guarded::<SetLayoutSplit>(root, cx, |this, _, cx| {
+        this.switch_layout(Layout::Split, cx)
+    });
+    let root = guarded::<SetLayoutPreview>(root, cx, |this, _, cx| {
+        this.switch_layout(Layout::Preview, cx)
+    });
+    let root = guarded::<ToggleTranslation>(root, cx, |this, _, cx| this.switch_translation(cx));
+    let root = guarded::<TranslationReplace>(root, cx, |this, _, cx| {
+        this.switch_translation_mode(TranslationMode::Replace, cx)
+    });
+    let root = guarded::<TranslationSideBySide>(root, cx, |this, _, cx| {
+        this.switch_translation_mode(TranslationMode::SideBySide, cx)
+    });
+    guarded::<NewDocument>(root, cx, |this, window, cx| {
+        this.new_document_here(window, cx)
+    })
 }
 
 #[cfg(test)]
@@ -319,6 +450,13 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(total, ids.len(), "动作 id 必须唯一（配置按 id 覆盖）");
+    }
+
+    #[test]
+    fn shift_symbols_map_back_to_base_keys() {
+        assert_eq!(base_key("("), "9");
+        assert_eq!(base_key("S"), "s");
+        assert_eq!(base_key("k"), "k");
     }
 
     #[test]

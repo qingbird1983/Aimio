@@ -365,5 +365,9 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::MenuNew => "New",
         Text::TooltipOutlineClose => "Hide Contents",
         Text::TooltipOutlineFlip => "Move Contents to the Other Side",
+        Text::ShortcutRecording => "Press a new shortcut…",
+        Text::ShortcutReset => "Restore Default",
+        Text::ShortcutConflict => "{action} already uses this shortcut",
+        Text::ShortcutNeedsModifier => "Include Ctrl, Alt, or Cmd",
     }
 }

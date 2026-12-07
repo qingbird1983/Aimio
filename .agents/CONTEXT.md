@@ -95,7 +95,8 @@
 - **`outline_list` 换文档要 reset**：`document.rs` 重建 `OutlineList`，否则旧条目数残留。
 - **快捷键唯一来源**：`shortcuts.rs` 的 `DEFS`（动作 id / 文案 / 默认键 / 动作构造），
   `config.shortcuts` 覆盖默认；菜单、气泡、设置页都经 `App::shortcut`，改键不会三处不同步。
-  新键位先在编辑器里试——编辑器上下文会吞 Ctrl+N 一类（默认因此用 Ctrl+Shift+N）。
+  设置页点键帽录制，保存后 `rebind`（过滤旧绑定再整体写回）；录制时空转所有动作 handler，
+  否则 Ctrl+S 会先保存。新键位先在编辑器里试——编辑器上下文会吞 Ctrl+N 一类。
 - **视觉基准**：UI 与文档标题最高 500（MEDIUM），不用 600/700；视觉任务先读
   `docs/design/ui/visual-baseline.md`。
 - **构建**：多重 tree-sitter feature 时 `$env:RUSTC_WRAPPER=""`（P-024）；

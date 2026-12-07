@@ -13,7 +13,6 @@ use gpui_kit::component::{
     ActiveTheme as _, FocusableExt as _, Sizable as _,
     button::{Button, ButtonVariants as _},
     h_flex,
-    kbd::Kbd,
     slider::{Slider, SliderEvent},
     switch::Switch,
     v_flex,
@@ -461,35 +460,6 @@ impl App {
                             )
                     })),
             )
-            .into_any_element()
-    }
-
-    pub(crate) fn shortcuts_page(&self, locale: Locale, cx: &mut Context<Self>) -> AnyElement {
-        // 一张表列出全部可绑定动作（Q-053）；键位从配置读，菜单 / 气泡与这里同源。
-        let rows: Vec<(SharedString, AnyElement)> = crate::shortcuts::DEFS
-            .iter()
-            .map(|def| {
-                let kbd = match self.shortcut(def.id) {
-                    Some(stroke) => Kbd::new(stroke).into_any_element(),
-                    None => div().into_any_element(),
-                };
-                (tr(locale, def.label).into(), kbd)
-            })
-            .collect();
-        v_flex()
-            .w_full()
-            .gap_2()
-            .child(group_title(tr(locale, Text::SettingsShortcuts), cx))
-            .child(card(cx).children(rows.into_iter().map(|(label, kbd)| {
-                h_flex()
-                    .w_full()
-                    .min_h(px(52.))
-                    .px(px(18.))
-                    .items_center()
-                    .justify_between()
-                    .child(div().text_size(px(14.)).child(label))
-                    .child(kbd)
-            })))
             .into_any_element()
     }
 

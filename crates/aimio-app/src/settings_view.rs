@@ -245,6 +245,8 @@ impl App {
             .relative()
             .size_full()
             .min_h_0()
+            // 快捷键录制：点键位后焦点落在这里，按键沿 handle 冒泡到根节点。
+            .track_focus(&self.shortcut_focus)
             // 窗口透明时根不能铺不透明底，否则会盖住合成器给出的模糊；左栏半透明、
             // 主区不透明，正好只让左栏透出窗外（与主页侧栏同构）。
             .when(!glass, move |this| this.bg(main_bg))

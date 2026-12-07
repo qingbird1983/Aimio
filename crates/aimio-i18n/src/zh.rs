@@ -323,5 +323,9 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::MenuNew => "新建",
         Text::TooltipOutlineClose => "收起目录",
         Text::TooltipOutlineFlip => "切换目录左右位置",
+        Text::ShortcutRecording => "按下新的快捷键…",
+        Text::ShortcutReset => "恢复默认",
+        Text::ShortcutConflict => "「{action}」已经用了这个组合",
+        Text::ShortcutNeedsModifier => "请带上 Ctrl、Alt 或 Cmd",
     }
 }

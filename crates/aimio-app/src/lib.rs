@@ -38,6 +38,7 @@ mod segmented;
 mod settings_models;
 mod settings_pages;
 mod settings_provider;
+mod settings_shortcuts;
 mod settings_translation;
 mod settings_values;
 mod settings_view;

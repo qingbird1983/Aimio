@@ -24,7 +24,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::gpui::{
     Anchor, Context, DragMoveEvent, Entity, Focusable as _, InteractiveElement, IntoElement,
-    MouseButton, ParentElement as _, Render, SharedString, Styled as _, Task, Window,
+    KeyDownEvent, MouseButton, ParentElement as _, Render, SharedString, Styled as _, Task, Window,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AppContext as _, gpui};
@@ -128,6 +128,10 @@ pub(crate) struct App {
     /// 配置与配置文件路径（主题 / 语言 / provider）。
     pub(crate) config: Config,
     pub(crate) config_file: Option<PathBuf>,
+    /// 正在录制的快捷键动作 id（设置页等你按键时非空）。
+    pub(crate) shortcut_capture: Option<&'static str>,
+    /// 设置页的焦点：录制时按键沿它冒泡到根节点。
+    pub(crate) shortcut_focus: gpui_kit::gpui::FocusHandle,
     pub(crate) config_error: Option<ConfigFailure>,
     /// 界面文案语言（由 `config.language` 派生）。
     pub(crate) locale: Locale,
@@ -373,6 +377,8 @@ impl App {
             cache_file,
             config,
             config_file,
+            shortcut_capture: None,
+            shortcut_focus: cx.focus_handle(),
             config_error,
             locale,
             provider,
@@ -560,6 +566,10 @@ impl Render for App {
                     this.finish_rail_drag(cx);
                 }),
             )
+            // 录制快捷键时，按键在这里变成新键位（动作 handler 已空转）。
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                this.on_shortcut_key(event, window, cx);
+            }))
             .child(main)
             // 全局消息面板：页面中上，位于标题栏下方，不挡拖拽 / 双击最大化。
             .child(self.render_notice(cx))
