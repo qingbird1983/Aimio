@@ -182,7 +182,7 @@ fn content_of(
         normal_color
     };
     match label {
-        SegLabel::Icon(name, _) => icon(name, 16., color).into_any_element(),
+        SegLabel::Icon(name, _) => icon(name, 14., color).into_any_element(),
         SegLabel::Text(text) => div()
             .text_size(px(crate::typography::TEXT))
             .child(text)

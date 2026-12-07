@@ -39,13 +39,13 @@ const TOPBAR_HEIGHT: f32 = 48.;
 const TOPBAR_PAD_LEFT: f32 = 28.;
 pub(crate) const ICON_BUTTON: f32 = 32.;
 pub(crate) const ICON_BUTTON_RADIUS: f32 = 8.;
-const ICON_SIZE: f32 = 18.;
-const CRUMB_ICON: f32 = 12.;
+const ICON_SIZE: f32 = 16.;
+const CRUMB_ICON: f32 = 10.;
 const CRUMB_TEXT: f32 = 13.;
 const DIVIDER_HEIGHT: f32 = 20.;
 /// 窗口控制按钮：宽 44、占满顶栏高度。
 const WINDOW_BUTTON: f32 = 44.;
-const WINDOW_ICON: f32 = 16.;
+const WINDOW_ICON: f32 = 14.;
 /// 顶栏里的提示文字（解析中 / 失败原因等），原状态栏内容。
 pub(crate) const NOTICE_TEXT: f32 = 12.;
 

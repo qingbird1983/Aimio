@@ -142,7 +142,7 @@ impl App {
                     .on_click(cx.listener(|this, _, _window, cx| this.toggle_translation(cx)))
                     .tooltip(move |window, cx| Tooltip::new(tr(locale, hint)).build(window, cx))
             })
-            .child(icon(IconName::Languages, 18., tone))
+            .child(icon(IconName::Languages, 16., tone))
             .into_any_element()
     }
 }
