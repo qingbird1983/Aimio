@@ -86,7 +86,13 @@ impl App {
                 h_flex()
                     .w_full()
                     .justify_end()
-                    .child(div().w(px(260.)).child(Input::new(&self.shortcut_query))),
+                    .child(div().w(px(260.)).child(
+                        Input::new(&self.shortcut_query).prefix(crate::title_bar::icon(
+                            IconName::Search,
+                            14.,
+                            muted(cx),
+                        )),
+                    )),
             )
             .children(groups)
             .into_any_element()
