@@ -10,7 +10,7 @@
   crate 目录与包名改 `aimio-*`、入口 `aimio.exe`、窗口标题、配置目录 `%APPDATA%\Aimio` /
   `~/.config/aimio`、环境变量 `AIMIO_*`、图标文件名、活文档全部切换；`CHANGELOG` 顶部有记录。
   **旧 `%APPDATA%\LoomMD` 不自动迁移**（需要时手动改名）；图标已换新标（见 Q-050：
-  纸页 + 手写 Aimio + 羽毛笔，16–32px 用去整词的小尺寸版）。
+  纸页 + Aimio 字标 + 羽毛笔，16–32px 用去整词的小尺寸版）。
   历史档案（CHANGELOG 旧条目 / `docs/design/plans/` / `.agents/pitfalls/`）保留原名。
 - **Q-044 ✅ 2026-12-07**：目录从顶栏 Popover 改成**页边浮层**（照 quiet-md `catalogue.rs`）：
   排在正文页边、正文列不移动；页边放不下 / 分栏 / 全宽时改悬浮玻璃层（底边距窗口 26）；

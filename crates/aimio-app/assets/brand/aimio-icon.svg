@@ -1,12 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Aimio">
   <!-- 底板：深墨圆角方块（1px 极淡内描边，深色环境下保住轮廓） -->
   <rect x="1" y="1" width="510" height="510" rx="96" fill="#12151B" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="2"/>
-  <!-- 纸页：白色圆角，右下折角 -->
-  <path d="M152 124h208a28 28 0 0 1 28 28v148l-64 64H152a28 28 0 0 1-28-28V152a28 28 0 0 1 28-28z" fill="#FFFFFF"/>
-  <path d="M388 300 324 364h64z" fill="#A9B6C4"/>
-  <!-- 手写 Aimio（Segoe Script，导出时由系统字体渲染成位图） -->
-  <text x="256" y="288" font-family="Segoe Script" font-size="78" text-anchor="middle" fill="#12151B">Aimio</text>
-  <!-- 羽毛笔：右上角外侧，蓝色羽片 + 中脉 -->
-  <path d="M458 70c28 18 32 52 16 82-14 26-36 46-62 58l-28 12 4-26c6-24 18-46 34-66 12-16 24-34 36-60z" fill="#42A5F5"/>
-  <path d="M458 70 388 222" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" opacity="0.9"/>
+  <!-- 纸页：白色，右上折角 -->
+  <path d="M144 112h168l72 72v200a16 16 0 0 1-16 16H144a16 16 0 0 1-16-16V128a16 16 0 0 1 16-16z" fill="#FFFFFF"/>
+  <path d="M312 112 384 184h-72z" fill="#B9C4D0"/>
+  <!-- 文字：打印体 Aimio -->
+  <text x="256" y="306" font-family="Segoe UI, Arial, sans-serif" font-size="56" font-weight="600" letter-spacing="1" text-anchor="middle" fill="#12151B">Aimio</text>
+  <!-- 羽毛笔：右上角外侧，笔尖只轻触纸边 -->
+  <g transform="translate(410 225) rotate(25)">
+    <ellipse cx="0" cy="-48" rx="26" ry="62" fill="#42A5F5"/>
+    <path d="M-19 -85H19M-25 -55H25M-24 -25H24M-13 5H13" stroke="#FFFFFF" stroke-width="3" opacity="0.28"/>
+    <path d="M0 14 L-13 44 L13 44 Z" fill="#42A5F5"/>
+    <path d="M0 -110 L0 40" stroke="#1E6FB8" stroke-width="5" opacity="0.4"/>
+  </g>
 </svg>
