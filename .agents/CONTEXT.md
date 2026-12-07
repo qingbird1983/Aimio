@@ -2,10 +2,15 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-07（会话主题：**Q-044 大纲侧边面板**）
+- 更新：2026-12-07（会话主题：**Q-049 项目更名为 Aimio**）
 
 ## 当前状态（对照 roadmap 看板）
 
+- **Q-049 ✅ 2026-12-07**：项目更名 **Aimio**（读音 /eɪˈmiːəʊ/，中文名「艾米欧」）。
+  crate 目录与包名改 `aimio-*`、入口 `aimio.exe`、窗口标题、配置目录 `%APPDATA%\Aimio` /
+  `~/.config/aimio`、环境变量 `AIMIO_*`、图标文件名、活文档全部切换；`CHANGELOG` 顶部有记录。
+  **旧 `%APPDATA%\LoomMD` 不自动迁移**（需要时手动改名）；**图标图形仍是旧 L/M 连字**，新标待设计。
+  历史档案（CHANGELOG 旧条目 / `docs/design/plans/` / `.agents/pitfalls/`）保留原名。
 - **Q-044 ✅ 2026-12-07**：目录从顶栏 Popover 改成**页边浮层**（照 quiet-md `catalogue.rs`）：
   排在正文页边、正文列不移动；页边放不下 / 分栏 / 全宽时改悬浮玻璃层（底边距窗口 26）；
   可左右切换并写配置（设置 › 外观「目录默认停靠位置」同源），header 控件按侧别镜像；
@@ -18,7 +23,7 @@
 - Q-037 / Q-036 / Q-034 / Q-033 / Q-032 / Q-030 ✅；Q-031 待手验；Q-027 待目测。
 - git：main，无远端。**提交无需再问**；推送 / 建分支 / 开 PR / 发布 / 改仓库设置仍须所有者明确要求。
 
-## 本轮完成了什么（Q-044）
+## 上一轮完成了什么（Q-044）
 
 - **`outline.rs`**：`render_outline_button` 改成开关（源码布局禁用）；`outline_panel(cx)`
   画面板（页边与正文同底色、无竖线；header 按侧别镜像：停左 `«`+`⇆`，停右 `⇆`+`»`）；
@@ -36,7 +41,7 @@
 - **`rail.rs`**：两种 `RailMotion` 共用同一棵子树与 id 路径（跨阈值不重挂文件树）；
   左栏几何里 `sidebar_need()`（左栏宽 + 480，默认 750）统一可见 / 自动收起 / 扩窗阈值，
   +40 滞回；窗口在最小宽度展开左栏时 `open_sidebar` 自动把窗口向右扩到 need。
-- **`loommd-config`**：`OutlineSide { Left, Right }`（默认 Left，serde snake_case）；
+- **`aimio-config`**：`OutlineSide { Left, Right }`（默认 Left，serde snake_case）；
   `Config.outline_side` 有默认值，旧配置自动补齐；切边后 `save_config` 立即落盘。
 - **设置项**：设置 › 外观 ›「目录默认停靠位置」（左侧 / 右侧 segmented），读写同一个
   `outline_side`；`⇆` 也会同步 `SettingsMirror.outline_side` 与滑块起点。

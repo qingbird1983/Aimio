@@ -1,0 +1,10 @@
+[package]
+name = "aimio"
+description = "Aimio 可执行入口（薄壳，只调 aimio-app）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+aimio-app = { workspace = true }

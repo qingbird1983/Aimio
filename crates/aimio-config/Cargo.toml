@@ -1,0 +1,11 @@
+[package]
+name = "aimio-config"
+description = "配置与状态文件：provider / API key / 模型 / 主题持久化"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }

@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 
 before=$(du -sm target 2>/dev/null | cut -f1 || echo 0)
 find target -type f -name '*.pdb' -delete 2>/dev/null || true
-for crate in loommd loommd-app loommd-config loommd-i18n loommd-md loommd-translate xtask; do
+for crate in aimio aimio-app aimio-config aimio-i18n aimio-md aimio-translate xtask; do
   rm -rf "target/debug/build/$crate"
 done
 if command -v sccache >/dev/null 2>&1; then

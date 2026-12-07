@@ -6,9 +6,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use loommd_i18n::Locale;
-use loommd_md::Document;
-use loommd_translate::{TranslationCache, ViewMode, plan, render_view, split_units};
+use aimio_i18n::Locale;
+use aimio_md::Document;
+use aimio_translate::{TranslationCache, ViewMode, plan, render_view, split_units};
 
 /// 10 万字长文下限（Q-002 实测与 Q-005 滚动预算验收共用）。
 const LONG_SAMPLE_CHARS: usize = 100_000;
@@ -28,7 +28,7 @@ const CHAIN_BUDGET: Duration = Duration::from_millis(16);
 
 /// 小样例模板：覆盖验收要求的全部块——中英混排、表格、代码块、任务列表、删除线、脚注，
 /// 图片用 `{{IMAGE}}` 占位（运行时填入 data URL，样本自包含、不依赖外部文件）。
-const SAMPLE_TEMPLATE: &str = r#"# LoomMD 预览样本文档
+const SAMPLE_TEMPLATE: &str = r#"# Aimio 预览样本文档
 
 这是一段中英混排的正文：The quick brown fox jumps over the lazy dog，
 混有 **中文粗体**、*斜体*、`inline_code()`、[链接](https://example.com) 与 ~~删除线~~。
@@ -50,7 +50,7 @@ const SAMPLE_TEMPLATE: &str = r#"# LoomMD 预览样本文档
 
 ```rust
 fn main() {
-    println!("Hello, LoomMD");
+    println!("Hello, Aimio");
 }
 ```
 
@@ -72,7 +72,7 @@ fn main() {
 /// 样例图片（内联进 data URL；gpui-kit 的 TextView 会内联解码 SVG）。
 const SAMPLE_IMAGE_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120" viewBox="0 0 320 120">
   <rect width="320" height="120" rx="12" fill="#e5e7eb"/>
-  <text x="160" y="68" font-size="20" text-anchor="middle" fill="#374151">LoomMD sample image</text>
+  <text x="160" y="68" font-size="20" text-anchor="middle" fill="#374151">Aimio sample image</text>
 </svg>"##;
 
 /// 长文档的重复单元：中文段落 + 粗体 + 行内代码 + 中英混排 + 列表 + 表格 + 代码块 + 引用，
@@ -258,7 +258,7 @@ fn bench() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("\n整篇解析自 Q-010 起在后台线程执行，不占 UI 线程预算——成本仍在上表打印以便回归。");
     println!("UI 帧耗预算（滚动 ≤16.7ms、按键到出帧 ≤33ms，Q-002 定案）只能在真实窗口里量：");
-    println!("  cargo run --release -p loommd -- tmp/samples/long.md");
+    println!("  cargo run --release -p aimio -- tmp/samples/long.md");
     println!("  顶栏「性能 HUD：开」后滚动 / 输入，读 FRAME 与 P95。");
 
     if !ok {

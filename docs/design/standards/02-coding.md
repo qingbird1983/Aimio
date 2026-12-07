@@ -49,7 +49,7 @@
 
 | 依赖 | 版本线 | 用途 | 为何必须 | 备注 |
 |---|---|---|---|---|
-| markdown | 1.0.0（`^1.0.0`，与 gpui-kit 同版本线） | `loommd-md`：CommonMark + GFM → mdast，AST + 原文偏移对照 | 与 gpui-kit 渲染同源（gpui-kit 内部即 `to_mdast` + `ParseOptions::gfm()`），块结构与 TextView 预览对齐 | MIT；wooorm/markdown-rs；MSRV 1.56（远低于本项目 1.100）；`no_std`；deps 仅 serde（可选）+ unicode-id；经 gpui-kit 传递引入已在树中，跟随 gpui-kit 版本线避免双份编译；**已知坑**：1.0.0 在部分输入 panic（wooorm/markdown-rs#275）→ 调用方必须 `catch_unwind` |
+| markdown | 1.0.0（`^1.0.0`，与 gpui-kit 同版本线） | `aimio-md`：CommonMark + GFM → mdast，AST + 原文偏移对照 | 与 gpui-kit 渲染同源（gpui-kit 内部即 `to_mdast` + `ParseOptions::gfm()`），块结构与 TextView 预览对齐 | MIT；wooorm/markdown-rs；MSRV 1.56（远低于本项目 1.100）；`no_std`；deps 仅 serde（可选）+ unicode-id；经 gpui-kit 传递引入已在树中，跟随 gpui-kit 版本线避免双份编译；**已知坑**：1.0.0 在部分输入 panic（wooorm/markdown-rs#275）→ 调用方必须 `catch_unwind` |
 | gpui-kit | ^0.12 | UI 组件库（组件/主题/编辑器/Markdown 渲染/虚拟列表/分割布局） | 项目指定技术栈 | Apache-2.0；内置 Lucide 图标（`assets` feature）；features 另开 `tree-sitter-markdown`（Q-002 起，Editor 的 Markdown 高亮）；上游 GPUI 快照由 gpui-kit 精确锁版（CI 强制校验），应用侧只跟随 gpui-kit 版本线；**0.x minor 可能破坏 API** |
 | gpui-fps | ^0.12 | 性能 HUD（FPS / 帧耗时 / GPU / 内存，读 GPUI 帧跟踪） | Q-002 滚动预算实测的量具；Q-008 `xtask bench` 预算判定同源 | Apache-2.0；与 gpui-kit 同步发版同版本线；Q-002 经实测后若不再需要可移除并在此表注销 |
 | serde | 1（`^1.0`，树中 1.0.229） | 译文缓存的序列化 | 缓存要落盘与重载；Rust 事实标准 | MIT OR Apache-2.0；MSRV 1.56；经 gpui-kit 传递引入已在树中；开 `derive` feature |
@@ -65,7 +65,7 @@
 
 > **已否决（2026-12-04，Q-008）**：fluent-bundle / unic-langid（界面文案多语言）——
 > 界面文案约 40 条、只有 zh-CN / en-US 两种语言，fluent 的 ICU 数据与解析器属"为小功能引入大依赖"；
-> `loommd-i18n` 改用零依赖的类型安全文案表（枚举 key，漏译编译期暴露）。
+> `aimio-i18n` 改用零依赖的类型安全文案表（枚举 key，漏译编译期暴露）。
 > 修订触发：语言数超过 3 种、或需要复数 / 性别 / 变量插值时重开决策（roadmap §4 决策日志）。
 
 > 选型约束：HTTP 客户端只允许一个（reqwest 与 ureq 不同时引入）；异步运行时**不引入 tokio**——

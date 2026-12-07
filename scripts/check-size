@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 QUIET="${1:-}"
 
 # ───── 配置（与 standards/08 T1 版对齐）────────────────────────
-SRC_DIRS=(crates xtask loommd)    # 源码目录，初始化时回填（可多个，空格分隔；无代码项目置空数组即可）
+SRC_DIRS=(crates xtask aimio)    # 源码目录，初始化时回填（可多个，空格分隔；无代码项目置空数组即可）
 SOURCE_EXTS=(rs ts tsx js py go java c cpp h hpp)   # 计入行数统计的扩展名
 MAX_SOURCE_LINES=600              # 单源文件上限（standards/08 §4）
 MAX_DOC_LINES=300                 # docs 单篇上限（§2）

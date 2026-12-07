@@ -1,4 +1,4 @@
-// export-icons —— 由 assets/brand/loommd-icon.svg 导出多尺寸 PNG 与 Windows .ico
+// export-icons —— 由 assets/brand/aimio-icon.svg 导出多尺寸 PNG 与 Windows .ico
 // 依赖：sharp（临时安装，不入库）：npm i --no-save sharp
 // 用法：node scripts/export-icons.mjs [--preview]
 //   --preview 额外在 tmp/icon-preview.png 生成浅 / 深底各一行的多尺寸目测图
@@ -8,8 +8,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const brand = path.join(root, 'crates/loommd-app/assets/brand');
-const svg = await fs.readFile(path.join(brand, 'loommd-icon.svg'));
+const brand = path.join(root, 'crates/aimio-app/assets/brand');
+const svg = await fs.readFile(path.join(brand, 'aimio-icon.svg'));
 const sizes = [16, 24, 32, 48, 64, 128, 256, 512];
 const icoSizes = [16, 24, 32, 48, 64, 128, 256];
 
@@ -18,7 +18,7 @@ const png = new Map();
 for (const s of sizes) {
   const buf = await sharp(svg, { density: 384 }).resize(s, s).png().toBuffer();
   png.set(s, buf);
-  await fs.writeFile(path.join(brand, 'png', `loommd-icon-${s}.png`), buf);
+  await fs.writeFile(path.join(brand, 'png', `aimio-icon-${s}.png`), buf);
 }
 
 // ICO（Vista+ 允许直接内嵌 PNG）：6 字节头 + 每帧 16 字节目录项 + 图像数据
@@ -38,7 +38,7 @@ icoSizes.forEach((s, i) => {
   offset += png.get(s).length;
 });
 await fs.writeFile(
-  path.join(brand, 'loommd.ico'),
+  path.join(brand, 'aimio.ico'),
   Buffer.concat([header, dir, ...icoSizes.map((s) => png.get(s))]),
 );
 

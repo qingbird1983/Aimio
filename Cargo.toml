@@ -1,8 +1,8 @@
 [workspace]
 resolver = "2"
-members = ["crates/*", "xtask", "loommd"]
+members = ["crates/*", "xtask", "aimio"]
 # vendored 第三方 crate 不参与工作区 lint / 测试；只作为路径依赖编译。
-exclude = ["crates/loommd-app/vendor/pele-rs"]
+exclude = ["crates/aimio-app/vendor/pele-rs"]
 
 [workspace.package]
 version = "0.1.0"
@@ -13,15 +13,15 @@ publish = false        # T1 阶段不发布；LICENSE 现为"保留所有权利"
 [workspace.dependencies]
 # 仅登记"已被至少一个成员使用"的依赖（避免 unused workspace dependency 警告）；
 # 版本线与准入清单唯一来源是 standards/02 附录 A。
-loommd-app = { path = "crates/loommd-app" }
-# Q-008：配置目录与 JSON 读写（loommd-app 依赖）。
-loommd-config = { path = "crates/loommd-config" }
-# Q-008：界面文案多语言（loommd-app 与 loommd-translate 依赖）。
-loommd-i18n = { path = "crates/loommd-i18n" }
-# Q-004：块切分的输入（loommd-translate 依赖）。
-loommd-md = { path = "crates/loommd-md" }
-# Q-007：翻译闭环的映射与缓存层（loommd-app 依赖）。
-loommd-translate = { path = "crates/loommd-translate" }
+aimio-app = { path = "crates/aimio-app" }
+# Q-008：配置目录与 JSON 读写（aimio-app 依赖）。
+aimio-config = { path = "crates/aimio-config" }
+# Q-008：界面文案多语言（aimio-app 与 aimio-translate 依赖）。
+aimio-i18n = { path = "crates/aimio-i18n" }
+# Q-004：块切分的输入（aimio-translate 依赖）。
+aimio-md = { path = "crates/aimio-md" }
+# Q-007：翻译闭环的映射与缓存层（aimio-app 依赖）。
+aimio-translate = { path = "crates/aimio-translate" }
 # Q-004：译文缓存的序列化与落盘（JSON）+ 稳定内容哈希键。
 # 版本线与准入理由见 standards/02 附录 A。
 serde = { version = "1", features = ["derive"] }

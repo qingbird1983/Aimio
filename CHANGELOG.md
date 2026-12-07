@@ -11,6 +11,17 @@
 
 ## [Unreleased]
 
+### 项目更名为 Aimio（2026-12-07）
+
+- **名称**：项目从 LoomMD 更名为 **Aimio**（读音 /eɪˈmiːəʊ/，中文名「艾米欧」）。
+- **影响面**：可执行文件 `aimio.exe`；crate 名 `aimio` / `aimio-app` / `aimio-config` /
+  `aimio-i18n` / `aimio-md` / `aimio-translate`；配置目录 `%APPDATA%\Aimio`
+  （其余平台 `~/.config/aimio`）；环境变量 `AIMIO_API_KEY` / `AIMIO_BASE_URL` / `AIMIO_MODEL`；
+  图标文件名 `aimio-icon.svg` / `aimio.ico`。
+- **旧数据**：旧 `%APPDATA%\LoomMD` 下的配置与翻译缓存不再自动读取；需要时手动把整个目录
+  改名为 `Aimio` 即可继续用。
+- **图标**：图形仍是原 L/M 连字，`Aimio` 新标待设计（文件名已切换，导出链不变）。
+
 ### 仓库与构建缓存瘦身（2026-12-07）
 
 - **磁盘回收**：`target/` 32.7 GB → 17.0 GB（清掉 Windows 调试符号 PDB 与本地 crate 的

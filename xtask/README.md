@@ -34,7 +34,7 @@ cargo xtask bench
 优化方向与触发条件见 roadmap §3 backlog「解析性能」。
 
 **UI 帧耗预算**（滚动 ≤16.7ms、按键到出帧 ≤33ms）无法在 CLI 里量，bench 只打印判定指引：
-`cargo run --release -p loommd -- tmp/samples/long.md` → 顶栏「性能 HUD：开」后读 FRAME 与 P95。
+`cargo run --release -p aimio -- tmp/samples/long.md` → 顶栏「性能 HUD：开」后读 FRAME 与 P95。
 
 ## 测试
 
@@ -44,5 +44,5 @@ cargo test -p xtask            # 样本长度、覆盖块、base64 向量、benc
 
 ## 依赖边界
 
-依赖**纯逻辑**产品 crate（`loommd-md` / `loommd-translate` / `loommd-i18n`）做预算判定；
-**不依赖 `loommd-app` 或任何 UI / gpui-kit**（standards/01 §2）。
+依赖**纯逻辑**产品 crate（`aimio-md` / `aimio-translate` / `aimio-i18n`）做预算判定；
+**不依赖 `aimio-app` 或任何 UI / gpui-kit**（standards/01 §2）。

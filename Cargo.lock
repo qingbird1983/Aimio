@@ -214,6 +214,60 @@ dependencies = [
 ]
 
 [[package]]
+name = "aimio"
+version = "0.1.0"
+dependencies = [
+ "aimio-app",
+]
+
+[[package]]
+name = "aimio-app"
+version = "0.1.0"
+dependencies = [
+ "aimio-config",
+ "aimio-i18n",
+ "aimio-md",
+ "aimio-translate",
+ "gpui-fps",
+ "gpui-kit",
+ "katex-rs",
+ "pele-rs",
+ "quick-xml 0.37.5",
+ "serde_json",
+]
+
+[[package]]
+name = "aimio-config"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "aimio-i18n"
+version = "0.1.0"
+
+[[package]]
+name = "aimio-md"
+version = "0.1.0"
+dependencies = [
+ "markdown",
+]
+
+[[package]]
+name = "aimio-translate"
+version = "0.1.0"
+dependencies = [
+ "aimio-i18n",
+ "aimio-md",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "ureq",
+]
+
+[[package]]
 name = "aligned"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4052,60 +4106,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 dependencies = [
  "serde_core",
-]
-
-[[package]]
-name = "loommd"
-version = "0.1.0"
-dependencies = [
- "loommd-app",
-]
-
-[[package]]
-name = "loommd-app"
-version = "0.1.0"
-dependencies = [
- "gpui-fps",
- "gpui-kit",
- "katex-rs",
- "loommd-config",
- "loommd-i18n",
- "loommd-md",
- "loommd-translate",
- "pele-rs",
- "quick-xml 0.37.5",
- "serde_json",
-]
-
-[[package]]
-name = "loommd-config"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "loommd-i18n"
-version = "0.1.0"
-
-[[package]]
-name = "loommd-md"
-version = "0.1.0"
-dependencies = [
- "markdown",
-]
-
-[[package]]
-name = "loommd-translate"
-version = "0.1.0"
-dependencies = [
- "loommd-i18n",
- "loommd-md",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "ureq",
 ]
 
 [[package]]
@@ -8773,9 +8773,9 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 name = "xtask"
 version = "0.1.0"
 dependencies = [
- "loommd-i18n",
- "loommd-md",
- "loommd-translate",
+ "aimio-i18n",
+ "aimio-md",
+ "aimio-translate",
  "markdown",
 ]
 

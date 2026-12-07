@@ -1,8 +1,8 @@
-# standards/10 · UI 交付（LoomMD）
+# standards/10 · UI 交付（Aimio）
 
 - 状态：定稿
 - 日期：2026-12-04
-- 适用范围：本项目全部用户界面——`loommd-app` 渲染层（基于 gpui-kit 的桌面窗口：编辑器、预览、译文对照、设置、对话框）
+- 适用范围：本项目全部用户界面——`aimio-app` 渲染层（基于 gpui-kit 的桌面窗口：编辑器、预览、译文对照、设置、对话框）
 - 视觉真源：gpui-kit 主题系统（`Theme` / `init` 的语义 token）+ **UI 风格参考 quiet-md**（shadcn 系设计语言，
   与 gpui-kit 同源：安静的阅读排版密度、侧栏 + 主区骨架、克制的配色与圆角；学风格不搬代码——它构建在裸 GPUI 上，
   组件代码与 gpui-kit API 不同；`assets/icons/` Nucleo 图标为商业授权禁止提取）+ 本篇；
@@ -52,7 +52,7 @@
   与 `button_*` 组——按钮组字段未显式设置时自动 fallback 到对应语义色（如 `button_danger` → `danger`），
   一旦显式设置即覆盖 fallback，改主色后要检查有无被钉死的按钮组字段。
 - 深浅色：走 gpui-kit 的 light / dark 主题机制；**禁止为深色单独写一套颜色**——主题切换由 token 驱动。
-- Markdown 正文排版的专属参数（正文宽度、行距、段落间距、标题字号比）定义在 `loommd-app` 的常量中，
+- Markdown 正文排版的专属参数（正文宽度、行距、段落间距、标题字号比）定义在 `aimio-app` 的常量中，
   不散落进视图代码；行距通过 gpui-kit 的文本样式配置。
 
 ## 3. 组件一致性（通用铁则 + 项目细则回填）

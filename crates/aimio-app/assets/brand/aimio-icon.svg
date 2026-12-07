@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Aimio">
+  <!-- 底板：深墨圆角方块（1px 极淡内描边，深色环境下保住轮廓） -->
+  <rect x="1" y="1" width="510" height="510" rx="96" fill="#12151B" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="2"/>
+  <!-- L：左竖 + 贯穿到底的横（强调色） -->
+  <path d="M120 124V388H392" fill="none" stroke="#42A5F5" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- M：两竖 + V，立在 L 的横上 -->
+  <path d="M228 388V124L310 244L392 124V388" fill="none" stroke="#FFFFFF" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

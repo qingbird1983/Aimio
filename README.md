@@ -1,4 +1,6 @@
-# LoomMD
+# Aimio（艾米欧）
+
+> 读音：/eɪˈmiːəʊ/ ｜ 中文名：艾米欧
 
 **把外文 Markdown 文档翻译成中文来读的桌面阅读编辑器——逐段对照，译文不覆盖原文。**
 
@@ -45,8 +47,8 @@ cargo run --release -- <文档.md> --mock-translator  # 没有 API key 时用内
 - 顶栏可一键切换明暗主题与性能 HUD。
 
 翻译引擎走 OpenAI 兼容接口（DeepSeek / 通义 / Kimi / 本地 Ollama 等），在配置文件里填
-`base_url` / `model` / `api_key`（Windows 为 `%APPDATA%\LoomMD\config.json`，
-其他平台在 `$XDG_CONFIG_HOME/loommd/` 或 `~/.config/loommd/` 下）：
+`base_url` / `model` / `api_key`（Windows 为 `%APPDATA%\Aimio\config.json`，
+其他平台在 `$XDG_CONFIG_HOME/aimio/` 或 `~/.config/aimio/` 下）：
 
 ```json
 {
@@ -61,7 +63,7 @@ cargo run --release -- <文档.md> --mock-translator  # 没有 API key 时用内
 }
 ```
 
-也可以改用环境变量 `LOOMMD_BASE_URL` / `LOOMMD_MODEL` / `LOOMMD_API_KEY`（优先于配置文件）；
+也可以改用环境变量 `AIMIO_BASE_URL` / `AIMIO_MODEL` / `AIMIO_API_KEY`（优先于配置文件）；
 未配置时翻译入口是灰的、状态栏会提示怎么配。DeepSeek 的 `base_url` 不要加 `/v1`；模型默认开启思考模式，
 翻译用不上，可在 `provider` 里加 `"disable_reasoning": true` 关掉。界面语言由 `language`
 （`zh-CN` / `en-US`）决定。侧栏添加的文件夹与最近打开的文档记录在同一份配置文件的

@@ -57,7 +57,7 @@
 
 ## 5. 验收方式
 
-1. 用 `loommd.exe "briefs/LoomMD验收/排版语法演示.md"` 打开，按上表逐项对照。
+1. 用 `aimio.exe "briefs/LoomMD验收/排版语法演示.md"` 打开，按上表逐项对照。
 2. 亮 / 暗两套都要看一遍。
 3. **不照 CSS 字面值**：参考实现里的 CSS 值（如 `table { border-radius: 0 }`）与实物不一致时，
    以实物与基准图为准。
