@@ -93,6 +93,9 @@
 - **滚动跟随靠轮询**：`TextView` 不派发滚动事件，`logical_scroll_top()` 是唯一稳定来源
   （目录 220ms / 窗口化翻译 400ms）。
 - **`outline_list` 换文档要 reset**：`document.rs` 重建 `OutlineList`，否则旧条目数残留。
+- **快捷键唯一来源**：`shortcuts.rs` 的 `DEFS`（动作 id / 文案 / 默认键 / 动作构造），
+  `config.shortcuts` 覆盖默认；菜单、气泡、设置页都经 `App::shortcut`，改键不会三处不同步。
+  新键位先在编辑器里试——编辑器上下文会吞 Ctrl+N 一类（默认因此用 Ctrl+Shift+N）。
 - **视觉基准**：UI 与文档标题最高 500（MEDIUM），不用 600/700；视觉任务先读
   `docs/design/ui/visual-baseline.md`。
 - **构建**：多重 tree-sitter feature 时 `$env:RUSTC_WRAPPER=""`（P-024）；

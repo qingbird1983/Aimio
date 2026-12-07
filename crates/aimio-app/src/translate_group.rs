@@ -27,7 +27,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use crate::app::{App, Layout};
 use crate::document::Document;
 use crate::sidebar::{ink, ink2, muted};
-use crate::title_bar::{Hint, ICON_BUTTON, ICON_BUTTON_RADIUS, NOTICE_TEXT, icon, icon_button};
+use crate::title_bar::{ICON_BUTTON, ICON_BUTTON_RADIUS, NOTICE_TEXT, icon};
+use crate::toolbar_button::{Hint, icon_button};
 
 impl App {
     /// 翻译分组：进度（翻译中才出现）+「翻译」开关 +「更多」入口。

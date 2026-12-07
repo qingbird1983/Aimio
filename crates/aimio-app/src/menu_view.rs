@@ -49,11 +49,12 @@ impl App {
                 base
             };
             let item_weak = weak.clone();
+            let trailing = entry.shortcut.and_then(|id| self.shortcut_cap(id));
             panel = panel.child(row(
                 SharedString::from(format!("menu-item-{index}")),
                 Some(entry.icon),
                 tr(locale, entry.label).into(),
-                None,
+                trailing,
                 !entry.enabled,
                 tone,
                 move |_, window, cx| {

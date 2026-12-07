@@ -19,23 +19,20 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::gpui::{
-    Action, AnyElement, App as GpuiApp, Context, IntoElement, ParentElement as _, SharedString,
+    AnyElement, App as GpuiApp, Context, IntoElement, ParentElement as _, SharedString,
     Styled as _, WeakEntity, Window, div, px,
 };
 
 use crate::app::App;
-use crate::file_dialog::{OpenFile, SaveAs};
-use crate::save::Save;
 use crate::segmented::segmented;
 use crate::settings_view::{
-    ChoiceKey, OpenSettings, body_width_value, default_layout_value, default_translation_value,
-    language_value, outline_side_value, startup_value, theme_of, theme_value,
+    ChoiceKey, body_width_value, default_layout_value, default_translation_value, language_value,
+    outline_side_value, startup_value, theme_of, theme_value,
 };
 use crate::settings_widgets::{
     DropdownCurrent, DropdownOption, PickHandler, ROW_PAD_X, card, group_title, muted, setting_row,
     subtle,
 };
-use crate::sidebar::{AddFolder, ToggleSidebar};
 
 /// 卡片内的行分隔线。
 pub(crate) fn divider(cx: &GpuiApp) -> impl IntoElement {
@@ -467,41 +464,31 @@ impl App {
             .into_any_element()
     }
 
-    pub(crate) fn shortcuts_page(
-        &self,
-        locale: Locale,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let rows: Vec<(SharedString, Box<dyn Action>)> = vec![
-            (tr(locale, Text::Save).into(), Box::new(Save)),
-            (tr(locale, Text::SaveAs).into(), Box::new(SaveAs)),
-            (tr(locale, Text::OpenFile).into(), Box::new(OpenFile)),
-            (tr(locale, Text::AddFolder).into(), Box::new(AddFolder)),
-            (
-                tr(locale, Text::ToggleSidebar).into(),
-                Box::new(ToggleSidebar),
-            ),
-            (tr(locale, Text::Settings).into(), Box::new(OpenSettings)),
-        ];
+    pub(crate) fn shortcuts_page(&self, locale: Locale, cx: &mut Context<Self>) -> AnyElement {
+        // 一张表列出全部可绑定动作（Q-053）；键位从配置读，菜单 / 气泡与这里同源。
+        let rows: Vec<(SharedString, AnyElement)> = crate::shortcuts::DEFS
+            .iter()
+            .map(|def| {
+                let kbd = match self.shortcut(def.id) {
+                    Some(stroke) => Kbd::new(stroke).into_any_element(),
+                    None => div().into_any_element(),
+                };
+                (tr(locale, def.label).into(), kbd)
+            })
+            .collect();
         v_flex()
             .w_full()
             .gap_2()
             .child(group_title(tr(locale, Text::SettingsShortcuts), cx))
-            .child(card(cx).children(rows.into_iter().map(|(label, action)| {
+            .child(card(cx).children(rows.into_iter().map(|(label, kbd)| {
                 h_flex()
                     .w_full()
                     .min_h(px(52.))
                     .px(px(18.))
                     .items_center()
                     .justify_between()
-                    .child(div().text_size(px(14.)).child(label.clone()))
-                    .child(
-                        match Kbd::binding_for_action(action.as_ref(), None, window) {
-                            Some(kbd) => kbd.into_any_element(),
-                            None => div().into_any_element(),
-                        },
-                    )
+                    .child(div().text_size(px(14.)).child(label))
+                    .child(kbd)
             })))
             .into_any_element()
     }

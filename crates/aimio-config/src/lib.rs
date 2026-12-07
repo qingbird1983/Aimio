@@ -3,6 +3,7 @@
 //! 依赖边界（standards/01 §2）：零 UI、零网络。
 //! 密钥存配置目录（用户主目录下），永不进入仓库——收尾的 `scripts/check-secrets` 会拦。
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -271,6 +272,8 @@ pub struct Config {
     pub sidebar_width: u32,
     /// 大纲面板靠左 / 靠右（Q-044）。
     pub outline_side: OutlineSide,
+    /// 自定义快捷键：动作 id → keystroke（如 `"ctrl-s"`）；缺省用 `aimio-app` 的默认表（Q-053）。
+    pub shortcuts: BTreeMap<String, String>,
 }
 
 impl Default for Config {
@@ -291,6 +294,7 @@ impl Default for Config {
             body_width: BodyWidth::default(),
             sidebar_width: SIDEBAR_WIDTH_DEFAULT,
             outline_side: OutlineSide::default(),
+            shortcuts: BTreeMap::new(),
         }
     }
 }
@@ -453,6 +457,7 @@ impl Config {
             body_width: legacy.body_width,
             sidebar_width: clamp_sidebar_width(legacy.sidebar_width),
             outline_side: OutlineSide::default(),
+            shortcuts: BTreeMap::new(),
         }
     }
 

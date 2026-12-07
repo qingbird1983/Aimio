@@ -234,7 +234,7 @@ impl App {
             SettingsPageId::Models => self.models_page(locale, &weak, cx),
             SettingsPageId::Translation => self.translation_page(locale, &weak, cx),
             SettingsPageId::Library => self.library_page(locale, &weak, cx),
-            SettingsPageId::Shortcuts => self.shortcuts_page(locale, window, cx),
+            SettingsPageId::Shortcuts => self.shortcuts_page(locale, cx),
             SettingsPageId::About => self.about_page(locale, cx),
         };
         let main_bg = cx.theme().background;
@@ -370,7 +370,7 @@ impl App {
                             "settings-back-nav",
                             IconName::ArrowLeft,
                             hover,
-                            tr(locale, Text::SettingsBack),
+                            crate::toolbar_button::Hint::new(tr(locale, Text::SettingsBack)),
                             cx,
                             |this, _, cx| {
                                 this.main_view = MainView::Document;
@@ -381,7 +381,8 @@ impl App {
                             "settings-toggle-rail",
                             IconName::PanelLeft,
                             hover,
-                            tr(locale, Text::ToggleSidebar),
+                            crate::toolbar_button::Hint::new(tr(locale, Text::ToggleSidebar))
+                                .keys(self.shortcut("toggle_sidebar")),
                             cx,
                             |this, _, cx| {
                                 this.sidebar_open = false;
@@ -434,7 +435,8 @@ impl App {
                     "settings-show-rail",
                     IconName::PanelLeftOpen,
                     hover,
-                    tr(locale, Text::ToggleSidebar),
+                    crate::toolbar_button::Hint::new(tr(locale, Text::ToggleSidebar))
+                        .keys(self.shortcut("toggle_sidebar")),
                     cx,
                     |this, window, cx| {
                         this.open_sidebar(window, cx);

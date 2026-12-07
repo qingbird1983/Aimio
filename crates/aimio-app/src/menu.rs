@@ -75,6 +75,8 @@ pub(crate) struct MenuEntry {
     pub(crate) enabled: bool,
     pub(crate) danger: bool,
     pub(crate) divider_after: bool,
+    /// 有快捷键的动作填 shortcuts::DEFS 的 id（菜单行尾画键帽）。
+    pub(crate) shortcut: Option<&'static str>,
 }
 
 /// 决定项集合的少数事实（其余都从目标路径得出）——纯数据，单测不需要窗口。
@@ -243,6 +245,7 @@ pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState, new_only: bool)
             if current {
                 items.push(MenuEntry {
                     enabled: state.has_provider,
+                    shortcut: Some("translate"),
                     ..item(
                         MenuAction::TranslateCurrent,
                         Text::MenuTranslateDocument,
@@ -256,7 +259,12 @@ pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState, new_only: bool)
                         IconName::Download,
                     ));
                 }
-                items.push(item(MenuAction::SaveAs, Text::SaveAs, IconName::SavePlus));
+                items.push(item_with_shortcut(
+                    MenuAction::SaveAs,
+                    Text::SaveAs,
+                    IconName::SavePlus,
+                    "save_as",
+                ));
             } else {
                 items.push(item(
                     MenuAction::OpenDocument(path.clone()),
@@ -315,6 +323,20 @@ fn item(action: MenuAction, label: Text, icon: IconName) -> MenuEntry {
         enabled: true,
         danger: false,
         divider_after: false,
+        shortcut: None,
+    }
+}
+
+/// 带快捷键的条目。
+fn item_with_shortcut(
+    action: MenuAction,
+    label: Text,
+    icon: IconName,
+    shortcut: &'static str,
+) -> MenuEntry {
+    MenuEntry {
+        shortcut: Some(shortcut),
+        ..item(action, label, icon)
     }
 }
 

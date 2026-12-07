@@ -21,11 +21,8 @@ use gpui_kit::gpui::{
 };
 
 use crate::app::App;
-use crate::file_dialog::{OpenFile, SaveAs};
 use crate::menu::DismissMenu;
-use crate::save::Save;
-use crate::settings_view::{OpenSettings, kit_locale};
-use crate::sidebar::{AddFolder, ToggleSidebar};
+use crate::settings_view::kit_locale;
 
 /// 主窗口初始尺寸。
 const WINDOW_WIDTH: f32 = 1400.;
@@ -289,16 +286,11 @@ pub fn run() {
             gpui_kit::init(cx);
             // 公式字体要在第一次排版前注册（KaTeX 家族名由 ttf 自带）。
             crate::math::load_fonts(cx);
-            cx.bind_keys([
-                KeyBinding::new("ctrl-s", Save, None),
-                KeyBinding::new("ctrl-shift-s", SaveAs, None),
-                KeyBinding::new("ctrl-o", OpenFile, None),
-                KeyBinding::new("ctrl-shift-o", AddFolder, None),
-                KeyBinding::new("ctrl-]", ToggleSidebar, None),
-                KeyBinding::new("ctrl-,", OpenSettings, None),
-                // 菜单打开时焦点在菜单上（key_context 见 `menu.rs`），Esc 只关菜单。
-                KeyBinding::new("escape", DismissMenu, Some("aimio-menu")),
-            ]);
+            // 快捷键由 `shortcuts::DEFS` 统一生成（Q-053）：默认键 + 配置覆盖。
+            let mut keys = crate::shortcuts::bindings(&config, &*cx);
+            // 菜单打开时焦点在菜单上（key_context 见 `menu.rs`），Esc 只关菜单。
+            keys.push(KeyBinding::new("escape", DismissMenu, Some("aimio-menu")));
+            cx.bind_keys(keys);
             // gpui-kit 默认亮色；按配置切到暗色（全局切换会自动刷新所有窗口）。
             KitTheme::change(ui_theme_mode(config.theme), None, cx);
             // 界面字体与文档一致：系统 UI 字体（文档主题正文也是这套）。

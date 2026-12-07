@@ -206,7 +206,8 @@ impl App {
                             "add-folder",
                             IconName::FolderPlus,
                             hover,
-                            tr(locale, Text::AddFolder),
+                            crate::toolbar_button::Hint::new(tr(locale, Text::AddFolder))
+                                .keys(self.shortcut("add_folder")),
                             cx,
                             |this, window, cx| this.add_workspace(window, cx),
                         ))
@@ -214,7 +215,8 @@ impl App {
                             "toggle-rail",
                             IconName::PanelLeft,
                             hover,
-                            tr(locale, Text::ToggleSidebar),
+                            crate::toolbar_button::Hint::new(tr(locale, Text::ToggleSidebar))
+                                .keys(self.shortcut("toggle_sidebar")),
                             cx,
                             |this, _, cx| {
                                 this.sidebar_open = false;
@@ -568,20 +570,11 @@ pub(crate) fn icon_button(
     id: &str,
     icon_name: IconName,
     hover: Hsla,
-    hint: &'static str,
+    hint: crate::toolbar_button::Hint,
     cx: &mut Context<App>,
     on_click: impl Fn(&mut App, &mut Window, &mut Context<App>) + 'static,
 ) -> AnyElement {
     // 只做参数适配，样式与行为全在 `title_bar::icon_button` 那一份里：
     // 两个页面共用一套按钮，不会一边 32/18 一边别的规格。
-    crate::title_bar::icon_button(
-        id,
-        icon_name,
-        ink2(cx),
-        hover,
-        false,
-        crate::title_bar::Hint::new(hint),
-        cx,
-        on_click,
-    )
+    crate::toolbar_button::icon_button(id, icon_name, ink2(cx), hover, false, hint, cx, on_click)
 }

@@ -221,6 +221,7 @@ impl Config {
             body_width: v1.body_width,
             sidebar_width: clamp_sidebar_width(v1.sidebar_width),
             outline_side: crate::OutlineSide::default(),
+            shortcuts: std::collections::BTreeMap::new(),
         };
 
         let old = v1.provider;

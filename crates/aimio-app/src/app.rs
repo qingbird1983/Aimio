@@ -31,10 +31,8 @@ use gpui_kit::{AppContext as _, gpui};
 
 use crate::boot::{ConfigFailure, Engine, ui_locale};
 use crate::document::{Document, load};
-use crate::file_dialog::{ExportTo, OpenFile, SaveAs};
-use crate::save::{Save, confirm_close};
-use crate::settings_view::{OpenSettings, SettingsMirror, SettingsPageId};
-use crate::sidebar::{AddFolder, ToggleSidebar};
+use crate::save::confirm_close;
+use crate::settings_view::{SettingsMirror, SettingsPageId};
 use crate::translate_view::TranslationView;
 use crate::workspace::{self, Entry};
 
@@ -542,34 +540,12 @@ impl Render for App {
             MainView::Settings => self.render_settings(window, cx),
         };
 
-        gpui::div()
+        let root = gpui::div()
             .relative()
             .size_full()
             // 窗口为 Blurred 时根不能铺不透明底，否则挡住 DWM Acrylic。
             .when(!glass, |this| this.bg(main_bg))
             .text_color(cx.theme().foreground)
-            .on_action(cx.listener(|this, _: &Save, _, cx| {
-                this.save(cx);
-            }))
-            .on_action(cx.listener(|this, _: &SaveAs, window, cx| {
-                this.prompt_save_as(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &OpenFile, window, cx| {
-                this.prompt_open_file(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &ExportTo, window, cx| {
-                this.prompt_export_to(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &AddFolder, window, cx| {
-                this.add_workspace(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &ToggleSidebar, window, cx| {
-                this.toggle_sidebar(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &OpenSettings, _, cx| {
-                this.main_view = MainView::Settings;
-                cx.notify();
-            }))
             // 侧栏拖拽（Q-022）：指针会被拖出把手带，只有根节点始终在指针底下，
             // 所以位移在根上接（`on_drag_move` 走 capture 阶段，根先于子收到）。
             // 按下位置在把手容器的 `on_mouse_down` 里记（见 `rail_edge`）。
@@ -595,6 +571,8 @@ impl Render for App {
                         .anchor(Anchor::BottomRight)
                         .frame_budget(FRAME_BUDGET),
                 )
-            })
+            });
+        // 全部快捷键动作在 `shortcuts.rs` 注册（app.rs 有 600 行上限）。
+        crate::shortcuts::attach_actions(root, cx)
     }
 }

@@ -34,12 +34,13 @@ use crate::menu::MenuTarget;
 use crate::segmented::icon_option;
 use crate::settings_widgets::PickHandler;
 use crate::sidebar::{hover_fills, ink, ink2, muted};
+use crate::toolbar_button::{Hint, icon_button};
 
 const TOPBAR_HEIGHT: f32 = 48.;
 const TOPBAR_PAD_LEFT: f32 = 28.;
 pub(crate) const ICON_BUTTON: f32 = 32.;
 pub(crate) const ICON_BUTTON_RADIUS: f32 = 8.;
-const ICON_SIZE: f32 = 16.;
+pub(crate) const ICON_SIZE: f32 = 16.;
 const CRUMB_ICON: f32 = 10.;
 const CRUMB_TEXT: f32 = 13.;
 const DIVIDER_HEIGHT: f32 = 20.;
@@ -160,7 +161,8 @@ impl App {
                     ink2(cx),
                     hover,
                     false,
-                    Hint::new(tr(locale, Text::TooltipShowSidebar)),
+                    Hint::new(tr(locale, Text::TooltipShowSidebar))
+                        .keys(self.shortcut("toggle_sidebar")),
                     cx,
                     |this, window, cx| {
                         this.open_sidebar(window, cx);
@@ -291,7 +293,8 @@ impl App {
                     ink2(cx),
                     hover,
                     false,
-                    Hint::new(tr(locale, Text::TooltipShowSidebar)),
+                    Hint::new(tr(locale, Text::TooltipShowSidebar))
+                        .keys(self.shortcut("toggle_sidebar")),
                     cx,
                     |this, window, cx| {
                         this.open_sidebar(window, cx);
@@ -324,7 +327,7 @@ impl App {
                 ink2(cx),
                 hover,
                 false,
-                Hint::new(tr(locale, Text::MenuNewDocument)),
+                Hint::new(tr(locale, Text::MenuNewDocument)).keys(self.shortcut("new_document")),
                 cx,
                 |this, window, cx| {
                     if let Some(dir) = this.gallery_current_dir() {
@@ -417,18 +420,26 @@ impl App {
     /// 状态（悬停 / 选中 / 滑块动效）不可能再各自长成两样。
     fn render_pane_switch(&self, cx: &mut Context<Self>) -> AnyElement {
         let locale = self.locale;
+        // 气泡带当前键位（Ctrl+1/2/3）；键盘切换走同一组动作。
+        let hint = |text: Text, id: &str| -> SharedString {
+            let name = tr(locale, text);
+            match crate::shortcuts::label(&self.config, id) {
+                Some(keys) => format!("{name}  {keys}").into(),
+                None => name.into(),
+            }
+        };
         let options = [
             (
                 Layout::Source,
-                icon_option(IconName::CodeXml, tr(locale, Text::LayoutSource)),
+                icon_option(IconName::CodeXml, hint(Text::LayoutSource, "layout_source")),
             ),
             (
                 Layout::Split,
-                icon_option(IconName::Columns2, tr(locale, Text::LayoutSplit)),
+                icon_option(IconName::Columns2, hint(Text::LayoutSplit, "layout_split")),
             ),
             (
                 Layout::Preview,
-                icon_option(IconName::Eye, tr(locale, Text::PanePreview)),
+                icon_option(IconName::Eye, hint(Text::PanePreview, "layout_preview")),
             ),
         ];
         let to = options
@@ -447,56 +458,6 @@ impl App {
         });
         crate::segmented::segmented("pane", &options, self.layout, from, pick, cx)
     }
-}
-
-/// 图标按钮的悬停说明（Q-021 起只剩纯文字：带快捷键的那两个按钮已收进「更多」面板）。
-pub(crate) struct Hint {
-    text: SharedString,
-}
-
-impl Hint {
-    pub(crate) fn new(text: impl Into<SharedString>) -> Self {
-        Self { text: text.into() }
-    }
-}
-
-/// 顶栏图标按钮：32×32、圆角 8、悬停换底色；禁用时降到 subtle 且不响应。
-///
-/// 悬停超过 gpui 的默认延迟（500ms）后弹气泡说明——图标不带文字，含义只能靠气泡交代。
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn icon_button(
-    id: &str,
-    name: IconName,
-    color: Hsla,
-    hover: Hsla,
-    disabled: bool,
-    hint: Hint,
-    cx: &mut Context<App>,
-    on_click: impl Fn(&mut App, &mut Window, &mut Context<App>) + 'static,
-) -> AnyElement {
-    let text_color = if disabled {
-        cx.theme().foreground.alpha(0.3)
-    } else {
-        color
-    };
-    let Hint { text } = hint;
-    div()
-        .id(SharedString::from(id.to_owned()))
-        .w(px(ICON_BUTTON))
-        .h(px(ICON_BUTTON))
-        .rounded(px(ICON_BUTTON_RADIUS))
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_color(text_color)
-        .tooltip(move |window, cx| Tooltip::new(text.clone()).build(window, cx))
-        .when(!disabled, |this| {
-            this.cursor_pointer()
-                .hover(move |this| this.bg(hover))
-                .on_click(cx.listener(move |this, _, window, cx| on_click(this, window, cx)))
-        })
-        .child(icon(name, ICON_SIZE, text_color))
-        .into_any_element()
 }
 
 /// 窗口控制按钮组：最小化 / 最大化（已最大化时换成还原）/ 关闭。

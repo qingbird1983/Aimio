@@ -26,11 +26,11 @@ use aimio_i18n::{Locale, Text, tr};
 use gpui_kit::StatefulInteractiveElement as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::Popover;
-use gpui_kit::component::{ActiveTheme as _, h_flex, tooltip::Tooltip, v_flex};
+use gpui_kit::component::{ActiveTheme as _, h_flex, kbd::Kbd, tooltip::Tooltip, v_flex};
 use gpui_kit::gpui::{
     Anchor, AnyElement, App as GpuiApp, ClickEvent, Context, Hsla, InteractiveElement as _,
-    IntoElement, ParentElement as _, SharedString, Stateful, Styled as _, WeakEntity, Window, div,
-    px,
+    IntoElement, Keystroke, ParentElement as _, SharedString, Stateful, Styled as _, WeakEntity,
+    Window, div, px,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 
@@ -75,6 +75,12 @@ impl App {
         let dirty = self.dirty;
         let can_export = matches!(self.document, Document::Loaded { .. }) && self.units_ready;
         let can_save_as = matches!(self.document, Document::Loaded { .. });
+
+        let open_key = self.shortcut("open_file");
+        let save_key = self.shortcut("save");
+        let save_as_key = self.shortcut("save_as");
+        let replace_key = self.shortcut("translation_replace");
+        let side_key = self.shortcut("translation_side_by_side");
 
         let on_open_change = {
             let weak = weak.clone();
@@ -177,12 +183,24 @@ impl App {
                         }
                     };
                     let checked = translation_on && mode == item_mode;
+                    // 勾选位 + 键帽：两样都靠右，勾选的排前面。
+                    let item_key = match item_mode {
+                        TranslationMode::Replace => replace_key.clone(),
+                        TranslationMode::SideBySide => side_key.clone(),
+                    };
+                    let mut tail = h_flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(check_slot(checked, normal));
+                    if let Some(stroke) = item_key {
+                        tail = tail.child(Kbd::new(stroke));
+                    }
                     let item_weak = content_weak.clone();
                     lower = lower.child(row(
                         id,
                         Some(name),
                         tr(locale, label).into(),
-                        Some(check_slot(checked, normal)),
+                        Some(tail.into_any_element()),
                         frozen,
                         tone,
                         move |_, _window, cx| {
@@ -211,7 +229,7 @@ impl App {
                     "more-open-file",
                     Some(IconName::FolderOpen),
                     tr(locale, Text::OpenFile).into(),
-                    None,
+                    key_cap(open_key.clone()),
                     false,
                     tone,
                     move |_, window, cx| {
@@ -230,7 +248,7 @@ impl App {
                     "more-save",
                     Some(IconName::Save),
                     tr(locale, Text::Save).into(),
-                    None,
+                    key_cap(save_key.clone()),
                     !dirty,
                     tone,
                     move |_, _window, cx| {
@@ -249,7 +267,7 @@ impl App {
                     "more-save-as",
                     Some(IconName::SavePlus),
                     tr(locale, Text::SaveAs).into(),
-                    None,
+                    key_cap(save_as_key.clone()),
                     !can_save_as,
                     tone,
                     move |_, window, cx| {
@@ -333,6 +351,11 @@ impl App {
             })
             .into_any_element()
     }
+}
+
+/// 键帽：菜单行尾显示快捷键；没有键位（不该发生）时不占位。
+fn key_cap(stroke: Option<Keystroke>) -> Option<AnyElement> {
+    stroke.map(|stroke| Kbd::new(stroke).into_any_element())
 }
 
 /// 二级面板：正文宽度三档，贴着「页面设置」往左展开。
