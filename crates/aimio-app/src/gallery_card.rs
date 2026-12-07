@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use aimio_i18n::{Locale, Text, fill, tr};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{ActiveTheme as _, text::TextView, v_flex};
+use gpui_kit::component::{ActiveTheme as _, text::TextView, tooltip::Tooltip, v_flex};
 use gpui_kit::gpui::{
     AnyElement, App as GpuiApp, Bounds, BoxShadow, Context as GpuiContext, FontWeight,
     InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, ParentElement as _, Render,
@@ -282,7 +282,7 @@ impl GalleryCard {
                 .absolute()
                 .left(px(16.))
                 .right(px(if button_t > 0.01 {
-                    FOLDER_MORE_INSET + MORE_BUTTON + 8.
+                    FOLDER_MORE_INSET + 2. * MORE_BUTTON + 12.
                 } else {
                     14.
                 }))
@@ -304,7 +304,8 @@ impl GalleryCard {
                         .child(count),
                 ),
         )
-        .child(self.more_button(true, FOLDER_MORE_INSET, cx))
+        .child(self.more_button(true, FOLDER_MORE_INSET + MORE_BUTTON + 4., cx))
+        .child(self.plus_button(true, FOLDER_MORE_INSET, cx))
         .into_any_element()
     }
 
@@ -406,6 +407,46 @@ impl GalleryCard {
             );
         button.into_any_element()
     }
+
+    /// 文件夹卡右下角的「+」：与「…」同一套显隐，点开只有「新建文档 / 新建文件夹」。
+    fn plus_button(&self, bottom: bool, inset: f32, cx: &mut GpuiContext<Self>) -> AnyElement {
+        let theme = cx.theme();
+        let path = self.model.path.clone();
+        let key = format!("gallery-new-{}", path.display());
+        let open = self
+            .app
+            .upgrade()
+            .map(|app| app.read(cx).menu_open_from(&key))
+            .unwrap_or(false);
+        let fade = self.button.p.clamp(0., 1.);
+        let hint = tr(self.locale, Text::MenuNew);
+        div()
+            .id(SharedString::from(key.clone()))
+            .absolute()
+            .right(px(inset))
+            .when(bottom, |this| this.bottom(px(inset)))
+            .when(!bottom, |this| this.top(px(inset)))
+            .w(px(MORE_BUTTON))
+            .h(px(MORE_BUTTON))
+            .rounded_full()
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.background)
+            .flex()
+            .items_center()
+            .justify_center()
+            .opacity(if open { 1. } else { fade })
+            .when(open, |this| this.border_color(theme.foreground.alpha(0.22)))
+            .when(fade > 0.05 || open, |this| this.cursor_pointer())
+            .tooltip(move |window, cx| Tooltip::new(hint).build(window, cx))
+            .child(
+                gpui_kit::component::Icon::default()
+                    .path(IconName::Plus.path())
+                    .size(px(14.))
+                    .text_color(ink(cx)),
+            )
+            .into_any_element()
+    }
 }
 
 impl Render for GalleryCard {
@@ -426,6 +467,7 @@ impl Render for GalleryCard {
         let more_path = self.model.path.clone();
         let more_bounds = self.bounds.clone();
         let more_key = format!("gallery-more-{}", path.display());
+        let new_key = format!("gallery-new-{}", path.display());
         div()
             .id(SharedString::from(format!(
                 "gallery-card-{}",
@@ -461,13 +503,18 @@ impl Render for GalleryCard {
                     };
                     let lx = f32::from(event.position.x - origin.origin.x);
                     let ly = f32::from(event.position.y - origin.origin.y);
-                    let hit = if folder {
-                        lx > w - FOLDER_MORE_INSET - MORE_BUTTON
-                            && ly > h - FOLDER_MORE_INSET - MORE_BUTTON
+                    let bottom_band = ly > h - FOLDER_MORE_INSET - MORE_BUTTON;
+                    // 文件夹卡右下角两个按钮：最右「+」，左邻「…」。
+                    let plus_hit =
+                        folder && bottom_band && lx > w - FOLDER_MORE_INSET - MORE_BUTTON;
+                    let dots_hit = if folder {
+                        bottom_band
+                            && lx > w - FOLDER_MORE_INSET - 2. * MORE_BUTTON - 4.
+                            && lx <= w - FOLDER_MORE_INSET - MORE_BUTTON
                     } else {
                         lx > w - DOC_MORE_INSET - MORE_BUTTON && ly < DOC_MORE_INSET + MORE_BUTTON
                     };
-                    if !hit {
+                    if !(plus_hit || dots_hit) {
                         return;
                     }
                     cx.stop_propagation();
@@ -476,15 +523,30 @@ impl Render for GalleryCard {
                     } else {
                         MenuTarget::Document(more_path.clone())
                     };
+                    let key = if plus_hit {
+                        new_key.clone()
+                    } else {
+                        more_key.clone()
+                    };
                     more_app
                         .update(cx, |app, cx| {
-                            app.open_menu_at(
-                                target,
-                                event.position,
-                                Some(more_key.clone().into()),
-                                window,
-                                cx,
-                            )
+                            if plus_hit {
+                                app.open_new_menu_at(
+                                    target,
+                                    event.position,
+                                    Some(key.into()),
+                                    window,
+                                    cx,
+                                );
+                            } else {
+                                app.open_menu_at(
+                                    target,
+                                    event.position,
+                                    Some(key.into()),
+                                    window,
+                                    cx,
+                                );
+                            }
                         })
                         .ok();
                 },

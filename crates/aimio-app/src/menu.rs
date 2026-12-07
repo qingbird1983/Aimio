@@ -43,6 +43,8 @@ pub(crate) struct RowMenu {
     pub(crate) origin: Point<Pixels>,
     pub(crate) corner: Anchor,
     pub(crate) from: Option<SharedString>,
+    /// `true`：只显示「新建文档 / 新建文件夹」（文件夹行的「+」）。
+    pub(crate) new_only: bool,
 }
 
 /// 菜单动作。导航类在这里执行；碰磁盘的委托给 `file_ops.rs`。
@@ -107,7 +109,31 @@ impl MenuUi {
 }
 
 /// 菜单项集合：三类目标三套，同类型在侧栏与宫格完全一致。
-pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState) -> Vec<MenuEntry> {
+///
+/// `new_only` 为真时只给「新建文档 / 新建文件夹」（文件夹行 / 卡上的「+」）。
+pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState, new_only: bool) -> Vec<MenuEntry> {
+    if new_only {
+        let dir = match target {
+            MenuTarget::Workspace(path) | MenuTarget::Folder(path) => path.clone(),
+            // 文档没有「新建」；调用方不会走到这里，防御性退回目录本身。
+            MenuTarget::Document(path) => path
+                .parent()
+                .map(Path::to_path_buf)
+                .unwrap_or_else(|| path.clone()),
+        };
+        return vec![
+            item(
+                MenuAction::NewDocument(dir.clone()),
+                Text::MenuNewDocument,
+                IconName::FilePlus,
+            ),
+            item(
+                MenuAction::NewFolder(dir),
+                Text::MenuNewFolder,
+                IconName::FolderPlus,
+            ),
+        ];
+    }
     let mut items = Vec::new();
     let divider = |items: &mut Vec<MenuEntry>| {
         if let Some(last) = items.last_mut() {
@@ -346,11 +372,36 @@ impl App {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.open_menu(target, at, from, false, window, cx);
+    }
+
+    /// 文件夹行 / 卡上的「+」：只开「新建文档 / 新建文件夹」两项。
+    pub(crate) fn open_new_menu_at(
+        &mut self,
+        target: MenuTarget,
+        at: Point<Pixels>,
+        from: Option<SharedString>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_menu(target, at, from, true, window, cx);
+    }
+
+    fn open_menu(
+        &mut self,
+        target: MenuTarget,
+        at: Point<Pixels>,
+        from: Option<SharedString>,
+        new_only: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.menu_ui.menu = Some(RowMenu {
             target,
             origin: at,
             corner: Anchor::TopLeft,
             from,
+            new_only,
         });
         self.menu_ui.opened = Some(std::time::Instant::now());
         window.focus(&self.menu_ui.focus, cx);
@@ -408,6 +459,7 @@ mod tests {
         let items = menu_items(
             &MenuTarget::Workspace(PathBuf::from("C:/work")),
             &state(None, 0),
+            false,
         );
         let actions = actions(&items);
         assert!(actions.contains(&MenuAction::OpenInGallery(PathBuf::from("C:/work"))));
@@ -422,10 +474,12 @@ mod tests {
         let folder = menu_items(
             &MenuTarget::Folder(PathBuf::from("C:/work/docs")),
             &state(None, 3),
+            false,
         );
         let document = menu_items(
             &MenuTarget::Document(PathBuf::from("C:/work/docs/a.md")),
             &state(Some("C:/work/docs/a.md"), 3),
+            false,
         );
         let folder_actions = actions(&folder);
         let document_actions = actions(&document);
@@ -447,6 +501,7 @@ mod tests {
         let items = menu_items(
             &MenuTarget::Document(PathBuf::from("C:/work/b.md")),
             &state(Some("C:/work/a.md"), 0),
+            false,
         );
         let actions = actions(&items);
         assert!(actions.contains(&MenuAction::OpenDocument(PathBuf::from("C:/work/b.md"))));
@@ -459,6 +514,7 @@ mod tests {
         let items = menu_items(
             &MenuTarget::Document(PathBuf::from("C:/work/a.md")),
             &state(Some("C:/work/a.md"), 0),
+            false,
         );
         assert!(
             !actions(&items)
@@ -471,12 +527,33 @@ mod tests {
     fn disabled_translate_stays_visible_for_discoverability() {
         let mut state = state(Some("C:/work/a.md"), 0);
         state.has_provider = false;
-        let items = menu_items(&MenuTarget::Document(PathBuf::from("C:/work/a.md")), &state);
+        let items = menu_items(
+            &MenuTarget::Document(PathBuf::from("C:/work/a.md")),
+            &state,
+            false,
+        );
         let translate = items
             .iter()
             .find(|entry| entry.action == MenuAction::TranslateCurrent)
             .expect("translate entry");
         assert!(!translate.enabled);
+    }
+
+    #[test]
+    fn new_menu_only_offers_generation() {
+        let items = menu_items(
+            &MenuTarget::Folder(PathBuf::from("C:/work/docs")),
+            &state(None, 3),
+            true,
+        );
+        let actions = actions(&items);
+        assert_eq!(
+            actions,
+            vec![
+                MenuAction::NewDocument(PathBuf::from("C:/work/docs")),
+                MenuAction::NewFolder(PathBuf::from("C:/work/docs")),
+            ]
+        );
     }
 
     #[test]

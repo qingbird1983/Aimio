@@ -362,5 +362,6 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::UntitledDocument => "Untitled",
         Text::NewFolderDefault => "New Folder",
         Text::DuplicateSuffix => "Copy",
+        Text::MenuNew => "New",
     }
 }

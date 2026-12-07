@@ -320,5 +320,6 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::UntitledDocument => "未命名",
         Text::NewFolderDefault => "新建文件夹",
         Text::DuplicateSuffix => "副本",
+        Text::MenuNew => "新建",
     }
 }

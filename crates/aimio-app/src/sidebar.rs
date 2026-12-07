@@ -285,8 +285,12 @@ impl App {
         let root_menu = MenuTarget::Workspace(root_path.clone());
         let hover_key = format!("ws-{index}");
         let menu_key = SharedString::from(hover_key.clone());
-        let edge = self.rail_width() - 34.;
+        let new_key = SharedString::from(format!("{hover_key}-new"));
+        let rail = self.rail_width();
+        let plus_edge = rail - 34.;
+        let dots_edge = rail - 68.;
         let dots = self.menu_dots(&hover_key, cx);
+        let plus = self.menu_plus(&hover_key, &format!("{hover_key}-new"), cx);
 
         v_flex()
             .child(
@@ -331,16 +335,26 @@ impl App {
                             cx.listener({
                                 let root_menu = root_menu.clone();
                                 move |this, event: &MouseDownEvent, window, cx| {
-                                    if f32::from(event.position.x) < edge {
+                                    let x = f32::from(event.position.x);
+                                    if x >= plus_edge {
+                                        this.open_new_menu_at(
+                                            root_menu.clone(),
+                                            event.position,
+                                            Some(new_key.clone()),
+                                            window,
+                                            cx,
+                                        );
+                                    } else if x >= dots_edge {
+                                        this.open_menu_at(
+                                            root_menu.clone(),
+                                            event.position,
+                                            Some(menu_key.clone()),
+                                            window,
+                                            cx,
+                                        );
+                                    } else {
                                         return;
                                     }
-                                    this.open_menu_at(
-                                        root_menu.clone(),
-                                        event.position,
-                                        Some(menu_key.clone()),
-                                        window,
-                                        cx,
-                                    );
                                     cx.stop_propagation();
                                 }
                             }),
@@ -374,7 +388,8 @@ impl App {
                                     muted(cx),
                                 )),
                         )
-                        .child(dots),
+                        .child(dots)
+                        .child(plus),
                 ),
             )
             .child(self.render_kids(

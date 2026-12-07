@@ -349,6 +349,7 @@ texts! {
     UntitledDocument,
     NewFolderDefault,
     DuplicateSuffix,
+    MenuNew,
 }
 
 /// 取文案。

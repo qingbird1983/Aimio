@@ -17,7 +17,7 @@ impl App {
     pub(crate) fn render_menu_layer(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let menu = self.menu_ui.menu.clone()?;
         let state = self.menu_state();
-        let entries = menu_items(&menu.target, &state);
+        let entries = menu_items(&menu.target, &state, menu.new_only);
         if entries.is_empty() {
             return None;
         }
