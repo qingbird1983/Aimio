@@ -304,7 +304,12 @@ impl GalleryCard {
                         .child(count),
                 ),
         )
-        .child(self.more_button(true, FOLDER_MORE_INSET + MORE_BUTTON + 4., cx))
+        .child(self.more_button(
+            true,
+            FOLDER_MORE_INSET + MORE_BUTTON + 4.,
+            FOLDER_MORE_INSET,
+            cx,
+        ))
         .child(self.plus_button(true, FOLDER_MORE_INSET, cx))
         .into_any_element()
     }
@@ -363,15 +368,22 @@ impl GalleryCard {
                     .child(TextView::new(state).max_lines(36)),
             );
         }
-        el.child(self.more_button(false, DOC_MORE_INSET, cx))
+        el.child(self.more_button(false, DOC_MORE_INSET, DOC_MORE_INSET, cx))
             .into_any_element()
     }
 
     /// 右下（文件夹）或右上（文档）的 `…` 操作按钮：随悬停淡入。
-    /// `inset` 由圆角半径与按钮半径算出（同心圆）。
+    /// `right` / `edge` 是距卡片右缘与上 / 下缘的同心圆内缩（两个方向分开传：
+    /// 文件夹卡右下角的「…」为了给「+」让位，右缘要额外内缩，垂直位置不动）。
     ///
     /// 点它打开与右键同一份菜单（Q-051）：菜单从指针处展开，按钮保持高亮。
-    fn more_button(&self, bottom: bool, inset: f32, cx: &mut GpuiContext<Self>) -> AnyElement {
+    fn more_button(
+        &self,
+        bottom: bool,
+        right: f32,
+        edge: f32,
+        cx: &mut GpuiContext<Self>,
+    ) -> AnyElement {
         let theme = cx.theme();
         let path = self.model.path.clone();
         let key = format!("gallery-more-{}", path.display());
@@ -384,9 +396,9 @@ impl GalleryCard {
         let button = div()
             .id(SharedString::from(key.clone()))
             .absolute()
-            .right(px(inset))
-            .when(bottom, |this| this.bottom(px(inset)))
-            .when(!bottom, |this| this.top(px(inset)))
+            .right(px(right))
+            .when(bottom, |this| this.bottom(px(edge)))
+            .when(!bottom, |this| this.top(px(edge)))
             .w(px(MORE_BUTTON))
             .h(px(MORE_BUTTON))
             .rounded_full()
