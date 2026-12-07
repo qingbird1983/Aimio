@@ -9,14 +9,18 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const brand = path.join(root, 'crates/aimio-app/assets/brand');
-const svg = await fs.readFile(path.join(brand, 'aimio-icon.svg'));
+const svgLarge = await fs.readFile(path.join(brand, 'aimio-icon.svg'));
+const svgSmall = await fs.readFile(path.join(brand, 'aimio-icon-small.svg'));
 const sizes = [16, 24, 32, 48, 64, 128, 256, 512];
 const icoSizes = [16, 24, 32, 48, 64, 128, 256];
+// 16–32 用不带整词的小尺寸版，其余用主图标
+const smallMax = 32;
 
 await fs.mkdir(path.join(brand, 'png'), { recursive: true });
 const png = new Map();
 for (const s of sizes) {
-  const buf = await sharp(svg, { density: 384 }).resize(s, s).png().toBuffer();
+  const source = s <= smallMax ? svgSmall : svgLarge;
+  const buf = await sharp(source, { density: 384 }).resize(s, s).png().toBuffer();
   png.set(s, buf);
   await fs.writeFile(path.join(brand, 'png', `aimio-icon-${s}.png`), buf);
 }

@@ -20,7 +20,8 @@
   图标文件名 `aimio-icon.svg` / `aimio.ico`。
 - **旧数据**：旧 `%APPDATA%\LoomMD` 下的配置与翻译缓存不再自动读取；需要时手动把整个目录
   改名为 `Aimio` 即可继续用。
-- **图标**：图形仍是原 L/M 连字，`Aimio` 新标待设计（文件名已切换，导出链不变）。
+- **图标**：新标为「白纸 + 手写 Aimio + 蓝色羽毛笔」；16–32px 用去整词的小尺寸版；
+  `aimio-icon.svg` / `aimio-icon-small.svg` / `aimio-mark.svg` 与 8 档 PNG + `aimio.ico` 已重出（见 Q-050）。
 
 ### 仓库与构建缓存瘦身（2026-12-07）
 

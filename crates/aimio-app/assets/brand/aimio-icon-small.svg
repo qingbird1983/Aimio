@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Aimio">
+  <!-- 小尺寸版（16 / 24 / 32px）：整词在这个尺度会糊成一条灰线，改用两行手写笔迹暗示书写 -->
+  <rect x="1" y="1" width="510" height="510" rx="96" fill="#12151B" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="2"/>
+  <path d="M152 124h208a28 28 0 0 1 28 28v148l-64 64H152a28 28 0 0 1-28-28V152a28 28 0 0 1 28-28z" fill="#FFFFFF"/>
+  <path d="M388 300 324 364h64z" fill="#A9B6C4"/>
+  <!-- 手写笔迹：两行起伏的线 -->
+  <path d="M178 234c16-14 32-14 44 0s30 14 42 0 26-14 36 0" fill="none" stroke="#12151B" stroke-width="16" stroke-linecap="round"/>
+  <path d="M178 296c12-12 24-12 34 0s22 12 30 0" fill="none" stroke="#12151B" stroke-width="16" stroke-linecap="round"/>
+  <path d="M458 70c28 18 32 52 16 82-14 26-36 46-62 58l-28 12 4-26c6-24 18-46 34-66 12-16 24-34 36-60z" fill="#42A5F5"/>
+  <path d="M458 70 388 222" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" opacity="0.9"/>
+</svg>
