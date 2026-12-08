@@ -37,6 +37,8 @@
 - **正式版不弹控制台**：release 构建隐藏黑色终端窗口；debug 构建仍保留，方便看日志。
 - **安装包**：`dist/aimio-0.1.0-setup.exe`（Inno Setup），装到 `Program Files\Aimio`，
   开始菜单快捷方式 + 可选桌面快捷方式 + 卸载项。
+- **.md 文件关联**：安装后 `.md` 的右键菜单「打开方式」与「属性 → 更改」里会出现 Aimio
+  （注册 ProgID 与 OpenWithProgids，不抢系统默认；卸载时清理）。
 
 ### 全局快捷键（Q-053，2026-12-08）
 
