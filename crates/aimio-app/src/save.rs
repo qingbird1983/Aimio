@@ -213,17 +213,20 @@ mod tests {
 
     #[test]
     fn atomic_write_leaves_no_temporary_behind() {
-        let path = temp_path("no-tmp");
+        // 独立子目录：系统临时目录里并行测试也写 `.aimio-tmp`，扫整层会误判成残留。
+        let dir = std::env::temp_dir().join(format!("aimio-app-save-tmp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("doc.md");
         write_document(&path, "content").expect("write");
 
-        let dir = path.parent().expect("parent");
-        let leftovers: Vec<_> = std::fs::read_dir(dir)
+        let leftovers: Vec<_> = std::fs::read_dir(&dir)
             .expect("read dir")
             .filter_map(|entry| entry.ok())
             .filter(|entry| entry.file_name().to_string_lossy().ends_with(".aimio-tmp"))
             .collect();
         assert!(leftovers.is_empty(), "{leftovers:?}");
-        std::fs::remove_file(&path).ok();
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
