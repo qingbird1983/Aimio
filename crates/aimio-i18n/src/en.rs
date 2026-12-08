@@ -375,5 +375,9 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsShortcutsTranslation => "Translation",
         Text::SettingsShortcutsEmpty => "No matching shortcuts",
         Text::SettingsShortcutsSearch => "Search shortcuts",
+        Text::SettingsGroupInterface => "Interface",
+        Text::SettingsGroupDocument => "Document",
+        Text::SettingsGroupTranslationEngine => "Translation Engine",
+        Text::SettingsGroupTranslationGlobal => "Translation Global",
     }
 }

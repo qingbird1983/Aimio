@@ -3,7 +3,7 @@
 //! 引擎与具体服务分开：分段开关只决定用哪一类，两类各自记住选择（Q-039）。
 //! 模型商本身在「模型」页管理；这里只决定当前翻译用谁。
 
-use aimio_config::TranslationEngine;
+use aimio_config::{DefaultTranslation, TranslationEngine};
 use aimio_i18n::{Locale, Text, tr};
 use aimio_translate::FreeSource;
 use gpui_kit::component::{
@@ -18,9 +18,11 @@ use crate::app::App;
 use crate::segmented::segmented;
 use crate::settings_pages::divider;
 use crate::settings_provider::EngineTest;
+use crate::settings_values::default_translation_value;
 use crate::settings_view::{ChoiceKey, SettingsPageId};
 use crate::settings_widgets::{
-    DropdownCurrent, DropdownOption, Leading, ROW_PAD_X, card, muted, page_title, setting_row,
+    DropdownCurrent, DropdownOption, Leading, ROW_PAD_X, card, group_title, muted, page_title,
+    setting_row,
 };
 use crate::typography;
 
@@ -31,6 +33,27 @@ impl App {
         weak: &WeakEntity<Self>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        // 默认呈现方式（译文 / 对照）从通用页挪到这里：属于翻译偏好。
+        let translation = self.mirror.default_translation.get();
+        let translation_options: Vec<(SharedString, SharedString)> = vec![
+            (
+                default_translation_value(DefaultTranslation::Replace),
+                tr(locale, Text::TranslationView).into(),
+            ),
+            (
+                default_translation_value(DefaultTranslation::SideBySide),
+                tr(locale, Text::TranslationSideBySideShort).into(),
+            ),
+        ];
+        let translation_seg = segmented(
+            "translation",
+            &translation_options,
+            default_translation_value(translation),
+            self.seg_translation_from,
+            self.choice_seg(ChoiceKey::DefaultTranslation, weak.clone()),
+            cx,
+        );
+
         let mut service = card(cx).child(self.engine_row(locale, weak, cx));
         match self.config.features.translation.engine {
             TranslationEngine::Free => {
@@ -76,21 +99,48 @@ impl App {
             .w_full()
             .gap_2()
             .child(page_title(tr(locale, Text::SettingsTranslation), cx))
-            .child(service)
             .child(
-                card(cx).child(setting_row(
-                    "clear-cache-row",
-                    tr(locale, Text::ClearCache),
-                    tr(locale, Text::ClearCacheRowDesc),
-                    Button::new("clear-cache")
-                        .outline()
-                        .label(tr(locale, Text::ClearCacheButton))
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.confirm_clear_cache(window, cx);
-                        }))
-                        .into_any_element(),
-                    cx,
-                )),
+                v_flex()
+                    .w_full()
+                    .gap_2()
+                    .child(group_title(
+                        tr(locale, Text::SettingsGroupTranslationEngine),
+                        cx,
+                    ))
+                    .child(service),
+            )
+            .child(
+                v_flex()
+                    .w_full()
+                    .gap_2()
+                    .child(group_title(
+                        tr(locale, Text::SettingsGroupTranslationGlobal),
+                        cx,
+                    ))
+                    .child(
+                        card(cx)
+                            .child(setting_row(
+                                "default-translation-row",
+                                tr(locale, Text::SettingsDefaultTranslation),
+                                tr(locale, Text::SettingsDefaultTranslationDesc),
+                                translation_seg,
+                                cx,
+                            ))
+                            .child(divider(cx))
+                            .child(setting_row(
+                                "clear-cache-row",
+                                tr(locale, Text::ClearCache),
+                                tr(locale, Text::ClearCacheRowDesc),
+                                Button::new("clear-cache")
+                                    .outline()
+                                    .label(tr(locale, Text::ClearCacheButton))
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.confirm_clear_cache(window, cx);
+                                    }))
+                                    .into_any_element(),
+                                cx,
+                            )),
+                    ),
             )
             .into_any_element()
     }

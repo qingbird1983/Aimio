@@ -362,6 +362,10 @@ texts! {
     SettingsShortcutsTranslation,
     SettingsShortcutsEmpty,
     SettingsShortcutsSearch,
+    SettingsGroupInterface,
+    SettingsGroupDocument,
+    SettingsGroupTranslationEngine,
+    SettingsGroupTranslationGlobal,
 }
 
 /// 取文案。

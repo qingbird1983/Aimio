@@ -333,5 +333,9 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsShortcutsTranslation => "翻译",
         Text::SettingsShortcutsEmpty => "没有匹配的快捷键",
         Text::SettingsShortcutsSearch => "搜索快捷键",
+        Text::SettingsGroupInterface => "界面",
+        Text::SettingsGroupDocument => "文档",
+        Text::SettingsGroupTranslationEngine => "翻译引擎",
+        Text::SettingsGroupTranslationGlobal => "翻译全局",
     }
 }

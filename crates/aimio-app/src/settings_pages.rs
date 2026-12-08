@@ -5,9 +5,7 @@
 
 use std::rc::Rc;
 
-use aimio_config::{
-    BodyWidth, DefaultLayout, DefaultTranslation, Language, OutlineSide, Startup, Theme,
-};
+use aimio_config::{BodyWidth, DefaultLayout, Language, OutlineSide, Startup, Theme};
 use aimio_i18n::{Locale, Text, tr};
 use gpui_kit::component::{
     ActiveTheme as _, FocusableExt as _, Sizable as _,
@@ -25,12 +23,12 @@ use gpui_kit::gpui::{
 use crate::app::App;
 use crate::segmented::segmented;
 use crate::settings_view::{
-    ChoiceKey, body_width_value, default_layout_value, default_translation_value, language_value,
-    outline_side_value, startup_value, theme_of, theme_value,
+    ChoiceKey, body_width_value, default_layout_value, language_value, outline_side_value,
+    startup_value, theme_of, theme_value,
 };
 use crate::settings_widgets::{
-    DropdownCurrent, DropdownOption, PickHandler, ROW_PAD_X, card, muted, page_title, setting_row,
-    subtle,
+    DropdownCurrent, DropdownOption, PickHandler, ROW_PAD_X, card, group_title, muted, page_title,
+    setting_row, subtle,
 };
 
 /// 卡片内的行分隔线：左右各缩 18，**两头不到卡片边缘**（与快捷键页一致）。
@@ -103,14 +101,7 @@ impl App {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let mirror = &self.mirror;
-        let (lang, startup, show_fps, layout, translation, body_width) = (
-            mirror.language.get(),
-            mirror.startup.get(),
-            mirror.show_fps.get(),
-            mirror.default_layout.get(),
-            mirror.default_translation.get(),
-            mirror.body_width.get(),
-        );
+        let (lang, startup) = (mirror.language.get(), mirror.startup.get());
         let language_options = vec![
             DropdownOption::new(
                 language_value(Language::ZhCn),
@@ -160,70 +151,6 @@ impl App {
             weak,
             cx,
         );
-        // 「文档默认显示 / 翻译默认显示」是行为偏好，不是外观：归通用栏。
-        let layout_options: Vec<(SharedString, SharedString)> = vec![
-            (
-                default_layout_value(DefaultLayout::Source),
-                tr(locale, Text::LayoutSource).into(),
-            ),
-            (
-                default_layout_value(DefaultLayout::Split),
-                tr(locale, Text::LayoutSplit).into(),
-            ),
-            (
-                default_layout_value(DefaultLayout::Preview),
-                tr(locale, Text::PanePreview).into(),
-            ),
-        ];
-        let translation_options: Vec<(SharedString, SharedString)> = vec![
-            (
-                default_translation_value(DefaultTranslation::Replace),
-                tr(locale, Text::TranslationView).into(),
-            ),
-            (
-                default_translation_value(DefaultTranslation::SideBySide),
-                tr(locale, Text::TranslationSideBySideShort).into(),
-            ),
-        ];
-        let layout_seg = segmented(
-            "layout",
-            &layout_options,
-            default_layout_value(layout),
-            self.seg_layout_from,
-            self.choice_seg(ChoiceKey::DefaultLayout, weak.clone()),
-            cx,
-        );
-        let translation_seg = segmented(
-            "translation",
-            &translation_options,
-            default_translation_value(translation),
-            self.seg_translation_from,
-            self.choice_seg(ChoiceKey::DefaultTranslation, weak.clone()),
-            cx,
-        );
-        // 正文宽度：三档像素照 quiet-md `PageWidth`，只作用于单栏视图（Q-019）。
-        let body_width_options: Vec<(SharedString, SharedString)> = vec![
-            (
-                body_width_value(BodyWidth::Standard),
-                tr(locale, Text::BodyWidthStandard).into(),
-            ),
-            (
-                body_width_value(BodyWidth::Wide),
-                tr(locale, Text::BodyWidthWide).into(),
-            ),
-            (
-                body_width_value(BodyWidth::Full),
-                tr(locale, Text::BodyWidthFull).into(),
-            ),
-        ];
-        let body_width_seg = segmented(
-            "body-width",
-            &body_width_options,
-            body_width_value(body_width),
-            self.seg_body_width_from,
-            self.choice_seg(ChoiceKey::BodyWidth, weak.clone()),
-            cx,
-        );
         v_flex()
             .w_full()
             .gap_2()
@@ -243,45 +170,6 @@ impl App {
                         tr(locale, Text::SettingsStartup),
                         tr(locale, Text::SettingsStartupDesc),
                         startup,
-                        cx,
-                    ))
-                    .child(divider(cx))
-                    .child(setting_row(
-                        "layout-row",
-                        tr(locale, Text::SettingsDefaultLayout),
-                        tr(locale, Text::SettingsDefaultLayoutDesc),
-                        layout_seg,
-                        cx,
-                    ))
-                    .child(divider(cx))
-                    .child(setting_row(
-                        "translation-row",
-                        tr(locale, Text::SettingsDefaultTranslation),
-                        tr(locale, Text::SettingsDefaultTranslationDesc),
-                        translation_seg,
-                        cx,
-                    ))
-                    .child(divider(cx))
-                    .child(setting_row(
-                        "body-width-row",
-                        tr(locale, Text::SettingsBodyWidth),
-                        tr(locale, Text::SettingsBodyWidthDesc),
-                        body_width_seg,
-                        cx,
-                    ))
-                    .child(divider(cx))
-                    .child(setting_row(
-                        "fps-row",
-                        tr(locale, Text::SettingsFpsHud),
-                        tr(locale, Text::SettingsFpsHudDesc),
-                        Switch::new("settings-fps")
-                            .checked(show_fps)
-                            .focus_ring(false)
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, checked: &bool, _, cx| {
-                                this.set_show_fps(*checked, cx);
-                            }))
-                            .into_any_element(),
                         cx,
                     )),
             )
@@ -334,6 +222,52 @@ impl App {
             self.choice_seg(ChoiceKey::OutlineSide, weak.clone()),
             cx,
         );
+        let layout = mirror.default_layout.get();
+        let body_width = mirror.body_width.get();
+        let layout_options: Vec<(SharedString, SharedString)> = vec![
+            (
+                default_layout_value(DefaultLayout::Source),
+                tr(locale, Text::LayoutSource).into(),
+            ),
+            (
+                default_layout_value(DefaultLayout::Split),
+                tr(locale, Text::LayoutSplit).into(),
+            ),
+            (
+                default_layout_value(DefaultLayout::Preview),
+                tr(locale, Text::PanePreview).into(),
+            ),
+        ];
+        let layout_seg = segmented(
+            "layout",
+            &layout_options,
+            default_layout_value(layout),
+            self.seg_layout_from,
+            self.choice_seg(ChoiceKey::DefaultLayout, weak.clone()),
+            cx,
+        );
+        let body_width_options: Vec<(SharedString, SharedString)> = vec![
+            (
+                body_width_value(BodyWidth::Standard),
+                tr(locale, Text::BodyWidthStandard).into(),
+            ),
+            (
+                body_width_value(BodyWidth::Wide),
+                tr(locale, Text::BodyWidthWide).into(),
+            ),
+            (
+                body_width_value(BodyWidth::Full),
+                tr(locale, Text::BodyWidthFull).into(),
+            ),
+        ];
+        let body_width_seg = segmented(
+            "body-width",
+            &body_width_options,
+            body_width_value(body_width),
+            self.seg_body_width_from,
+            self.choice_seg(ChoiceKey::BodyWidth, weak.clone()),
+            cx,
+        );
         let opacity_slider = self.opacity_slider.clone();
         let opacity_label = format!("{opacity}%");
         v_flex()
@@ -341,55 +275,85 @@ impl App {
             .gap_2()
             .child(page_title(tr(locale, Text::SettingsAppearance), cx))
             .child(
-                card(cx)
-                    .child(setting_row(
-                        "theme-row",
-                        tr(locale, Text::SettingsTheme),
-                        tr(locale, Text::SettingsThemeDesc),
-                        theme_seg,
-                        cx,
-                    ))
-                    .child(divider(cx))
-                    .child(setting_row(
-                        "outline-side-row",
-                        tr(locale, Text::SettingsOutlineSide),
-                        tr(locale, Text::SettingsOutlineSideDesc),
-                        outline_seg,
-                        cx,
-                    ))
-                    .child(divider(cx))
-                    .child(setting_row(
-                        "glass-row",
-                        tr(locale, Text::SettingsRailGlass),
-                        tr(locale, Text::SettingsRailGlassDesc),
-                        Switch::new("settings-glass")
-                            .checked(glass)
-                            .focus_ring(false)
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, checked: &bool, _, cx| {
-                                this.set_rail_glass(*checked, cx);
-                            }))
-                            .into_any_element(),
-                        cx,
-                    ))
-                    .child(divider(cx))
-                    .child(setting_row(
-                        "opacity-row",
-                        tr(locale, Text::SettingsRailOpacity),
-                        tr(locale, Text::SettingsRailOpacityDesc),
-                        v_flex()
-                            .w(px(280.))
-                            .gap(px(4.))
-                            .child(
-                                div()
-                                    .text_size(crate::typography::small())
-                                    .text_color(muted(cx))
-                                    .child(opacity_label),
-                            )
-                            .child(Slider::new(&opacity_slider).w(px(280.)))
-                            .into_any_element(),
-                        cx,
-                    )),
+                v_flex()
+                    .w_full()
+                    .gap_2()
+                    .child(group_title(tr(locale, Text::SettingsGroupInterface), cx))
+                    .child(
+                        card(cx)
+                            .child(setting_row(
+                                "theme-row",
+                                tr(locale, Text::SettingsTheme),
+                                tr(locale, Text::SettingsThemeDesc),
+                                theme_seg,
+                                cx,
+                            ))
+                            .child(divider(cx))
+                            .child(setting_row(
+                                "glass-row",
+                                tr(locale, Text::SettingsRailGlass),
+                                tr(locale, Text::SettingsRailGlassDesc),
+                                Switch::new("settings-glass")
+                                    .checked(glass)
+                                    .focus_ring(false)
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                                        this.set_rail_glass(*checked, cx);
+                                    }))
+                                    .into_any_element(),
+                                cx,
+                            ))
+                            .child(divider(cx))
+                            .child(setting_row(
+                                "opacity-row",
+                                tr(locale, Text::SettingsRailOpacity),
+                                tr(locale, Text::SettingsRailOpacityDesc),
+                                v_flex()
+                                    .w(px(280.))
+                                    .gap(px(4.))
+                                    .child(
+                                        div()
+                                            .text_size(crate::typography::small())
+                                            .text_color(muted(cx))
+                                            .child(opacity_label),
+                                    )
+                                    .child(Slider::new(&opacity_slider).w(px(280.)))
+                                    .into_any_element(),
+                                cx,
+                            )),
+                    ),
+            )
+            .child(
+                v_flex()
+                    .w_full()
+                    .gap_2()
+                    .child(group_title(tr(locale, Text::SettingsGroupDocument), cx))
+                    .child(
+                        card(cx)
+                            .child(setting_row(
+                                "outline-side-row",
+                                tr(locale, Text::SettingsOutlineSide),
+                                tr(locale, Text::SettingsOutlineSideDesc),
+                                outline_seg,
+                                cx,
+                            ))
+                            .child(divider(cx))
+                            .child(setting_row(
+                                "layout-row",
+                                tr(locale, Text::SettingsDefaultLayout),
+                                tr(locale, Text::SettingsDefaultLayoutDesc),
+                                layout_seg,
+                                cx,
+                            ))
+                            .child(divider(cx))
+                            .child(setting_row(
+                                "body-width-row",
+                                tr(locale, Text::SettingsBodyWidth),
+                                tr(locale, Text::SettingsBodyWidthDesc),
+                                body_width_seg,
+                                cx,
+                            )),
+                    ),
             )
             .into_any_element()
     }
@@ -474,8 +438,8 @@ impl App {
                 .justify_between()
                 .child(
                     div()
-                        .text_size(crate::typography::title())
-                        .font_weight(crate::typography::HEADING_WEIGHT)
+                        .text_size(crate::typography::text())
+                        .font_weight(crate::typography::ROW_WEIGHT)
                         .child(tr(locale, title)),
                 )
                 .child(
@@ -485,6 +449,28 @@ impl App {
                         .child(value),
                 )
         };
+        // 调试开关（性能 HUD）放这里：日常不可见，属于开发者信息。
+        let fps = h_flex()
+            .w_full()
+            .min_h(px(52.))
+            .px(px(18.))
+            .items_center()
+            .justify_between()
+            .child(
+                div()
+                    .text_size(crate::typography::text())
+                    .font_weight(crate::typography::ROW_WEIGHT)
+                    .child(tr(locale, Text::SettingsFpsHud)),
+            )
+            .child(
+                Switch::new("settings-fps")
+                    .checked(self.mirror.show_fps.get())
+                    .focus_ring(false)
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                        this.set_show_fps(*checked, cx);
+                    })),
+            );
         v_flex()
             .w_full()
             .gap_2()
@@ -499,7 +485,9 @@ impl App {
                     .child(row(
                         Text::SettingsAboutLicense,
                         tr(locale, Text::SettingsAboutLicenseValue).into(),
-                    )),
+                    ))
+                    .child(divider(cx))
+                    .child(fps),
             )
             .into_any_element()
     }
