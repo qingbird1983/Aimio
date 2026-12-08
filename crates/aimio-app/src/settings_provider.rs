@@ -14,13 +14,6 @@ use gpui_kit::gpui::Context;
 
 use crate::app::App;
 
-/// 翻译页「测试连接」的当前状态。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum EngineTest {
-    Running,
-    Done { ok: bool, message: String },
-}
-
 impl App {
     /// 保存一个实例（新建或编辑）：写配置、必要时给翻译选上第一个模型、重建运行时。
     ///
@@ -71,7 +64,7 @@ impl App {
             "model" => self.config.features.translation.engine = TranslationEngine::Model,
             _ => return,
         }
-        self.engine_test = None;
+        self.testing = false;
         self.after_models_changed(cx);
     }
 
@@ -79,7 +72,7 @@ impl App {
     pub(crate) fn set_free_source(&mut self, source: FreeSource, cx: &mut Context<Self>) {
         self.config.features.translation.free_source = Some(source.id().to_owned());
         self.config.features.translation.engine = TranslationEngine::Free;
-        self.engine_test = None;
+        self.testing = false;
         self.after_models_changed(cx);
     }
 
@@ -106,7 +99,7 @@ impl App {
             return;
         }
         self.config.features.translation.engine = TranslationEngine::Model;
-        self.engine_test = None;
+        self.testing = false;
         self.after_models_changed(cx);
     }
 
@@ -206,11 +199,11 @@ impl App {
         self.after_models_changed(cx);
     }
 
-    /// 测试免费源：发一句短翻译，结果写进行内测试状态（不写译文缓存）。
+    /// 测试免费源：发一句短翻译，结果推到全局通知面板（不写译文缓存）。
     pub(crate) fn test_free_source(&mut self, source: FreeSource, cx: &mut Context<Self>) {
         let provider = aimio_translate::build_free(source);
         let locale = self.locale;
-        self.engine_test = Some(EngineTest::Running);
+        self.testing = true;
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -224,27 +217,27 @@ impl App {
                 })
                 .await;
             this.update(cx, |this, cx| {
-                this.engine_test = Some(match result {
-                    Ok(text) => EngineTest::Done {
-                        ok: true,
-                        message: fill(tr(locale, Text::TestFreeOk), &[("text", text.trim())]),
-                    },
-                    Err(error) => EngineTest::Done {
-                        ok: false,
-                        message: fill(
+                this.testing = false;
+                match result {
+                    Ok(text) => this.notify_success(
+                        fill(tr(locale, Text::TestFreeOk), &[("text", text.trim())]),
+                        cx,
+                    ),
+                    Err(error) => this.notify_error(
+                        fill(
                             tr(locale, Text::TestConnectionFailed),
                             &[("error", &error.message(locale))],
                         ),
-                    },
-                });
-                cx.notify();
+                        cx,
+                    ),
+                }
             })
             .ok();
         })
         .detach();
     }
 
-    /// 测试当前翻译使用的模型商：复用模型页的 `GET /models`，结果写进行内测试状态。
+    /// 测试当前翻译使用的模型商：复用模型页的 `GET /models`，结果推到通知面板。
     pub(crate) fn test_current_model(&mut self, cx: &mut Context<Self>) {
         let target = self
             .config
@@ -257,17 +250,13 @@ impl App {
                 )
             });
         let Some((base_url, api_key, model)) = target else {
-            self.engine_test = Some(EngineTest::Done {
-                ok: false,
-                message: tr(self.locale, Text::SettingsNoProviders).to_owned(),
-            });
-            cx.notify();
+            self.notify_error(tr(self.locale, Text::SettingsNoProviders).to_owned(), cx);
             return;
         };
         let client = Arc::new(OpenAiCompatible::new(base_url, api_key, model));
         let locale = self.locale;
         let started = std::time::Instant::now();
-        self.engine_test = Some(EngineTest::Running);
+        self.testing = true;
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -275,26 +264,26 @@ impl App {
                 .spawn(async move { client.list_models() })
                 .await;
             this.update(cx, |this, cx| {
-                this.engine_test = Some(match result {
-                    Ok(models) => EngineTest::Done {
-                        ok: true,
-                        message: fill(
+                this.testing = false;
+                match result {
+                    Ok(models) => this.notify_success(
+                        fill(
                             tr(locale, Text::TestConnectionOk),
                             &[
                                 ("count", &models.len().to_string()),
                                 ("ms", &started.elapsed().as_millis().to_string()),
                             ],
                         ),
-                    },
-                    Err(error) => EngineTest::Done {
-                        ok: false,
-                        message: fill(
+                        cx,
+                    ),
+                    Err(error) => this.notify_error(
+                        fill(
                             tr(locale, Text::TestConnectionFailed),
                             &[("error", &error.message(locale))],
                         ),
-                    },
-                });
-                cx.notify();
+                        cx,
+                    ),
+                }
             })
             .ok();
         })
@@ -321,21 +310,24 @@ impl App {
                 .background_executor()
                 .spawn(async move { client.list_models() });
             let result = task.await;
-            this.update(cx, |this, cx| {
-                this.message = Some(match result {
-                    Ok(models) => fill(
+            this.update(cx, |this, cx| match result {
+                Ok(models) => this.notify_success(
+                    fill(
                         tr(locale, Text::TestConnectionOk),
                         &[
                             ("count", &models.len().to_string()),
                             ("ms", &started.elapsed().as_millis().to_string()),
                         ],
                     ),
-                    Err(error) => fill(
+                    cx,
+                ),
+                Err(error) => this.notify_error(
+                    fill(
                         tr(locale, Text::TestConnectionFailed),
                         &[("error", &error.message(locale))],
                     ),
-                });
-                cx.notify();
+                    cx,
+                ),
             })
             .ok();
         })

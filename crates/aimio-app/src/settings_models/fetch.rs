@@ -27,14 +27,25 @@ use crate::settings_widgets::muted;
 use crate::typography;
 
 impl ProviderEditor {
+    /// 测试结果走全局通知面板，不再占弹窗里的行。
+    fn report_test(&self, result: Result<String, String>, cx: &mut Context<Self>) {
+        let Some(app) = self.app.upgrade() else {
+            return;
+        };
+        app.update(cx, |app, cx| match result {
+            Ok(text) => app.notify_success(text, cx),
+            Err(text) => app.notify_error(text, cx),
+        });
+    }
+
     pub(crate) fn test_connection(&mut self, cx: &mut Context<Self>) {
         let base_url = self.base_url.read(cx).value().trim().to_owned();
         let api_key = self.api_key.read(cx).value().trim().to_owned();
         if base_url.is_empty() || api_key.is_empty() {
-            self.test_result = Some(Err(
-                tr(self.locale, Text::SettingsProviderKeyMissing).to_owned()
-            ));
-            cx.notify();
+            self.report_test(
+                Err(tr(self.locale, Text::SettingsProviderKeyMissing).to_owned()),
+                cx,
+            );
             return;
         }
         let locale = self.locale;
@@ -46,11 +57,22 @@ impl ProviderEditor {
                 .spawn(async move { provider.list_models() });
             let result = task.await;
             this.update(cx, |this, cx| {
-                this.test_result = Some(match result {
-                    Ok(models) => Ok((models.len(), started.elapsed().as_millis())),
-                    Err(error) => Err(error.message(locale)),
-                });
-                cx.notify();
+                this.report_test(
+                    match result {
+                        Ok(models) => Ok(fill(
+                            tr(locale, Text::TestConnectionOk),
+                            &[
+                                ("count", &models.len().to_string()),
+                                ("ms", &started.elapsed().as_millis().to_string()),
+                            ],
+                        )),
+                        Err(error) => Err(fill(
+                            tr(locale, Text::TestConnectionFailed),
+                            &[("error", &error.message(locale))],
+                        )),
+                    },
+                    cx,
+                );
             })
             .ok();
         })

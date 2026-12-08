@@ -1,4 +1,4 @@
-use aimio_i18n::{Text, fill, tr};
+use aimio_i18n::{Text, tr};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
     ActiveTheme as _, Sizable as _, WindowExt as _,
@@ -23,10 +23,6 @@ use crate::typography;
 impl Render for ProviderEditor {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let locale = self.locale;
-        let (danger, success) = {
-            let theme = cx.theme();
-            (theme.danger, theme.success)
-        };
         let name = self.name.read(cx).value().to_string();
         let base_url = self.base_url.read(cx).value().to_string();
         let logo = logo_from(
@@ -110,26 +106,6 @@ impl Render for ProviderEditor {
                             .text_size(typography::text()),
                     ),
             )
-            .when_some(self.test_result.clone(), |this, result| {
-                this.child(
-                    div()
-                        .pt(px(6.))
-                        .text_size(typography::small())
-                        .text_color(match &result {
-                            Ok(_) => success,
-                            Err(_) => danger,
-                        })
-                        .child(match result {
-                            Ok((count, millis)) => fill(
-                                tr(locale, Text::TestConnectionOk),
-                                &[("count", &count.to_string()), ("ms", &millis.to_string())],
-                            ),
-                            Err(error) => {
-                                fill(tr(locale, Text::TestConnectionFailed), &[("error", &error)])
-                            }
-                        }),
-                )
-            })
             // 高级设置：名称 / 地址 / 协议 / 环境变量名。
             .child(
                 h_flex()

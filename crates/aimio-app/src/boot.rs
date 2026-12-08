@@ -16,7 +16,7 @@ use gpui_kit::AppContext as _;
 use gpui_kit::assets::AllAssets;
 use gpui_kit::component::{Theme as KitTheme, ThemeMode};
 use gpui_kit::gpui::{
-    AssetSource, Bounds, KeyBinding, Result as AssetResult, SharedString, TitlebarOptions,
+    Anchor, AssetSource, Bounds, KeyBinding, Result as AssetResult, SharedString, TitlebarOptions,
     WindowBackgroundAppearance, WindowBounds, WindowOptions, px, size,
 };
 
@@ -296,6 +296,9 @@ pub fn run() {
             // 界面字体与文档一致：系统 UI 字体（文档主题正文也是这套）。
             KitTheme::update(cx, |theme| {
                 theme.font_family = ".SystemUIFont".into();
+                // 通知贴窗口底部居中；滑动进场与多条堆叠由通知组件自带。
+                theme.notification.placement = Anchor::BottomCenter;
+                theme.notification.margins.bottom = px(16.);
             });
             // 文档主题（飞书）的链接色在主题 token 上，切主题会重载默认值，所以每次切完再覆写。
             crate::document_theme::apply(cx);

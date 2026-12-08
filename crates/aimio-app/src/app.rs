@@ -196,9 +196,8 @@ pub(crate) struct App {
     /// 设置页：当前分区与自绘控件的状态（Q-017）。
     pub(crate) settings_page: SettingsPageId,
     pub(crate) settings_dropdown: Option<String>,
-    /// 全局消息面板：上一次显示的内容与自动消失任务。
-    pub(crate) last_notice: Option<String>,
-    pub(crate) notice_task: Option<Task<()>>,
+    /// 全局通知面板（列表 / 待发队列 / 常驻条目都在 `notice.rs`）。
+    pub(crate) notice: crate::notice::NoticeState,
     /// 已应用到窗口的毛玻璃状态；配置变化时才调 DWM，避免每帧调用。
     pub(crate) applied_glass: Option<bool>,
     pub(crate) opacity_slider: Entity<SliderState>,
@@ -209,8 +208,8 @@ pub(crate) struct App {
     pub(crate) seg_body_width_from: usize,
     pub(crate) seg_outline_from: usize,
     pub(crate) seg_engine_from: usize,
-    /// 翻译页「测试连接」的最近结果：`None` 未测试。
-    pub(crate) engine_test: Option<crate::settings_provider::EngineTest>,
+    /// 翻译页「测试连接」是否在跑（结果走通知面板）。
+    pub(crate) testing: bool,
     /// 是否以 `--mock-translator` 启动（此时设置页不重建 provider）。
     pub(crate) mock: bool,
     pub(crate) menu_ui: crate::menu::MenuUi,
@@ -425,8 +424,7 @@ impl App {
             catalog_error: None,
             settings_page: SettingsPageId::General,
             settings_dropdown: None,
-            last_notice: None,
-            notice_task: None,
+            notice: crate::notice::NoticeState::new(window, cx),
             applied_glass,
             opacity_slider,
             seg_theme_from,
@@ -435,7 +433,7 @@ impl App {
             seg_body_width_from,
             seg_outline_from,
             seg_engine_from,
-            engine_test: None,
+            testing: false,
             mock,
             menu_ui: crate::menu::MenuUi::new(cx),
         };
@@ -485,7 +483,7 @@ impl Render for App {
             crate::glass::apply(window, glass, cx);
             self.applied_glass = Some(glass);
         }
-        self.tick_notice(cx);
+        crate::notice::tick(self, window, cx);
         let title = self.window_title();
         if title != self.last_title {
             window.set_window_title(&title);
@@ -576,8 +574,7 @@ impl Render for App {
                 this.on_shortcut_key(event, window, cx);
             }))
             .child(main)
-            // 全局消息面板：页面中上，位于标题栏下方，不挡拖拽 / 双击最大化。
-            .child(self.render_notice(cx))
+            .child(crate::notice::layer(self))
             .children(self.render_menu_layer(cx))
             // HUD 锚在右下：默认的右上会盖住顶栏的开关按钮。
             .when(self.show_fps, |this| {

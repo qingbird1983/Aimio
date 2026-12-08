@@ -6,9 +6,7 @@
 use aimio_config::{DefaultTranslation, TranslationEngine};
 use aimio_i18n::{Locale, Text, tr};
 use aimio_translate::FreeSource;
-use gpui_kit::component::{
-    ActiveTheme as _, FocusableExt as _, button::Button, h_flex, switch::Switch, v_flex,
-};
+use gpui_kit::component::{FocusableExt as _, button::Button, h_flex, switch::Switch, v_flex};
 use gpui_kit::gpui::{
     AnyElement, Context, IntoElement, ParentElement as _, SharedString, Styled as _, WeakEntity,
     div, px,
@@ -17,7 +15,6 @@ use gpui_kit::gpui::{
 use crate::app::App;
 use crate::segmented::segmented;
 use crate::settings_pages::divider;
-use crate::settings_provider::EngineTest;
 use crate::settings_values::default_translation_value;
 use crate::settings_view::{ChoiceKey, SettingsPageId};
 use crate::settings_widgets::{
@@ -61,8 +58,7 @@ impl App {
                     .child(divider(cx))
                     .child(self.free_source_row(locale, weak, cx))
                     .child(divider(cx))
-                    .child(self.test_row(locale, cx))
-                    .children(self.engine_test_row(cx));
+                    .child(self.test_row(locale, cx));
             }
             TranslationEngine::Model => {
                 service = service.child(divider(cx));
@@ -73,7 +69,6 @@ impl App {
                         .child(self.model_row(locale, weak, cx))
                         .child(divider(cx))
                         .child(self.test_row(locale, cx))
-                        .children(self.engine_test_row(cx))
                         .child(divider(cx))
                         .child(setting_row(
                             "disable-thinking-row",
@@ -318,7 +313,7 @@ impl App {
 
     /// 测试连接行：免费源测一次短翻译，模型测 `GET /models`。
     fn test_row(&self, locale: Locale, cx: &mut Context<Self>) -> AnyElement {
-        let running = matches!(self.engine_test, Some(EngineTest::Running));
+        let running = self.testing;
         let button = if running {
             Button::new("test-connection")
                 .outline()
@@ -348,30 +343,6 @@ impl App {
             cx,
         )
         .into_any_element()
-    }
-
-    /// 测试结果：只在有结果时显示；成功 / 失败用不同色。
-    fn engine_test_row(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let (color, message) = match self.engine_test.as_ref()? {
-            EngineTest::Running => (muted(cx), tr(self.locale, Text::SettingsTesting).to_owned()),
-            EngineTest::Done { ok, message } => (
-                if *ok {
-                    cx.theme().success
-                } else {
-                    cx.theme().danger
-                },
-                message.clone(),
-            ),
-        };
-        Some(
-            div()
-                .px(px(ROW_PAD_X))
-                .pb(px(14.))
-                .text_size(typography::small())
-                .text_color(color)
-                .child(message)
-                .into_any_element(),
-        )
     }
 
     /// 大模型分支但没有任何可用模型商：空态 + 去模型页。

@@ -48,7 +48,6 @@ pub(crate) struct ProviderEditor {
     pub(crate) name_error: bool,
     pub(crate) url_error: bool,
     pub(crate) key_error: bool,
-    pub(crate) test_result: Option<Result<(usize, u128), String>>,
     pub(crate) fetching: bool,
     pub(crate) fetch_error: Option<String>,
 }
@@ -148,7 +147,6 @@ impl ProviderEditor {
             name_error: false,
             url_error: false,
             key_error: false,
-            test_result: None,
             fetching: false,
             fetch_error: None,
         }
