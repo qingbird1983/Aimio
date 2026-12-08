@@ -2,7 +2,7 @@
 
 - 状态：**已实施**（2026-12-06）；真机验收与未验项见 §7
 - 日期：2026-12-06
-- 关联：[roadmap Q-038](../roadmap/00-roadmap.md) · Q-035 返工 · [standards/00 §2 产品流程先行](../standards/00-lite-governance.md)
+- 关联：[roadmap Q-038](../roadmap/00-roadmap.md) · Q-035 返工 · [standards/08 §3 产品流程先行](../standards/08-ai-collaboration.md)
 - 何时读：改动设置页模型配置、`ProviderProfile` / `config.json` 结构、翻译缓存作用域之前
 
 ## 1. 背景与结论
@@ -17,7 +17,7 @@ Q-035 的现状是**半成品**：设置页只有一组「接口地址 / 模型 
 - 没有模型级参数，`disable_reasoning` 只能是全局开关；
 - 没有列表、编辑、删除、空状态与旧配置迁移，后续每加一个能力都要在旧表单上打补丁。
 
-因此按 [standards/00 §2](../standards/00-lite-governance.md) 的「产品流程先行」重做，不补丁。
+因此按 [standards/08 §3](../standards/08-ai-collaboration.md) 的「产品流程先行」重做，不补丁。
 
 ## 2. 目标与非目标
 

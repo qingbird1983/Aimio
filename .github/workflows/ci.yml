@@ -1,17 +1,8 @@
-# CI —— T1 精简门禁（tier2 升级时替换为全门禁版，见模板 tier2/ci.yml）
-# 初始化时把「按语言替换」的步骤换成项目实际命令（与 docs/design/standards/02 §1 表格保持一致）。
-# T1 三连：格式化检查 / 测试 / check-size（体量哨兵）；lint/typecheck 随项目工具链补齐。
+# CI —— 全门禁流水线（tier2 全文版）
+# 与 docs/design/standards/02 §1、05 §1 的门禁表保持一致。
+# 门禁组合：格式化检查 / 类型检查 / lint(-D warnings) / 测试 / check-size（体量哨兵） / check-secrets（安全扫描）。
 #
-# 触发策略（初始化时二选一）：
-#   公共仓库（行动免费）→ 保持默认：push + pull_request 触发。
-#   私有仓库（分钟数计费）→ 建议仅 tag / 手动触发，本地小步 commit、按里程碑攒批 push：
-#     on:
-#       push:
-#         tags: ['v*']
-#       workflow_dispatch:
-#
-# 注意：Q-001（cargo workspace 骨架）完成前，仓库尚无 Cargo.toml，
-#       下面四条 cargo 命令必然失败——这是预期状态，不是配置错误。
+# 触发策略：公共仓库（push + pull_request 触发）。
 
 name: CI
 
@@ -23,7 +14,7 @@ on:
 
 jobs:
   check:
-    runs-on: windows-latest # 首轮 Windows 优先（roadmap §4 决策）；后续可加 macOS / Linux matrix
+    runs-on: windows-latest # 首轮 Windows 优先；后续可加 macOS / Linux matrix
     steps:
       - uses: actions/checkout@v4
 
@@ -32,7 +23,7 @@ jobs:
         with:
           components: rustfmt, clippy
 
-      # ── T1 三连 + Rust 工具链补齐（standards/02 §1 门禁表）──
+      # ── 门禁全连（standards/02 §1 + 03 + 04）──
       - name: fmt（格式化检查）
         run: cargo fmt --all --check
       - name: check（类型检查门禁）
@@ -43,5 +34,5 @@ jobs:
         run: cargo test --workspace --locked
       - name: check-size（体量哨兵）
         run: bash scripts/check-size
-      - name: check-secrets（密钥红线）
+      - name: check-secrets（安全扫描，standards/03）
         run: bash scripts/check-secrets

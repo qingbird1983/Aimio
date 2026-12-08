@@ -1,18 +1,21 @@
 # design —— 开发过程区
 
-- 何时读：协作者接手工作、查过程规则/计划/设计/决策时；对外访客通常不需要进入本区（standards/01 §5）。
+- 状态：定稿
+- 日期：2026-12-08
+- 关联：[docs/README.md](../README.md) · [docs/AGENTS.md](../AGENTS.md) · [standards/06 §3](standards/06-documentation.md)
+- 何时读：协作者接手工作、查过程规则/计划/设计/决策时；对外访客通常不需要进入本区（[standards/01 §5](standards/01-repo-structure.md)）。
 
-本区收容**一切开发阶段的产物**，按产物性质分四类 + 两账本，受众是协作者（人与 AI）。对外文档在 docs/ 直属分区
-（随软件进度渐进建立，不预建骨架）；判据：描述"系统是什么/怎么用"→ docs/ 直属，记录"我们怎么走到这里"→ 本区。
-本区子区同样**渐进建立**：roadmap/ 与 standards/ 随项目出厂，其余跟着实际工作出现，不预建空目录。
+本区收容**一切开发阶段的产物**，按产物性质分类，受众是协作者（人与 AI）。对外文档在 `docs/` 直属分区
+（随软件进度渐进建立，不预建骨架）；判据：描述"系统是什么/怎么用"→ `docs/` 直属，记录"我们怎么走到这里"→ 本区。
 
 | 子区 | 是什么 |
 |---|---|
-| [roadmap/](roadmap/00-roadmap.md) | **看板（面对非程序员）**：唯一进度看板——Q 任务 / backlog / 决策日志 / 风险簿 |
-| [standards/](standards/00-lite-governance.md) | **治理规范**：怎么做事——治理一页纸 + 结构 / 写码 / 安全 / 体量 |
-| plans/ | **方案与实施计划**：`phase-N-短主题.md`——方案谈定后建立（T1 渐进子区，骨架由治理套件的 `plan` 命令取件）；Phase 轨启用（T2）后升级为范围合同 |
-| specs/ | **设计稿**：阶段详细设计与方案；进度报告随阶段 specs/phase-N/report.md |
-| adr/ | 决策账本（INDEX + 立项门槛，T2 起） |
-| research/ | 调研账本（T2 起） |
+| [roadmap/](roadmap/00-roadmap.md) | **看板（面对非程序员）**：唯一进度看板——Phase/Q 任务 / backlog / 决策日志 / 风险簿 |
+| [standards/](standards/00-governance-index.md) | **治理规范**：怎么做事——治理总览（00）+ 完整规范（01~10） |
+| [plans/](plans/) | **实施计划**：`phase-N-短主题.md`——Phase 范围合同（模板见 `plans/_phase-template.md`） |
+| [specs/](specs/) | **设计稿与进度报告**：阶段详细设计与收尾《阶段进度报告》（`specs/phase-N/report.md`） |
+| [ui/](ui/pages.md) | **界面资产**：界面清单与完成度（`pages.md`）及视觉基准（`visual-baseline.md`） |
+| [adr/](adr/README.md) | **决策账本**（只增）：满足立项门槛的架构与产品决策，INDEX 见 `adr/README.md` |
+| [research/](research/) | **调研账本**（只增）：事实与数据沉淀，决策的依据 |
 
-> 归属表与各子区规则见 standards/06 §3；新增子区时同步登记三处（README「更多文档」表 / docs/AGENTS.md / docs/README.md）。
+> 归属表与各子区规则见 [standards/06 §3](standards/06-documentation.md)；新增/删除子区时同步登记三处（根 `README.md`「更多文档」表 / `docs/AGENTS.md` / `docs/README.md`）。

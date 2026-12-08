@@ -1,24 +1,26 @@
 #!/usr/bin/env bash
-# check-size —— 体量哨兵（T1 精简版；standards/08 精简版的机器执行版。tier2 升级时替换为全文版）
-# 用途：核对 docs / .agents 工作文件 / 源码的防膨胀预算，核对豁免登记的复查到期，超标即非零退出（CI 可挂门禁）。
+# check-size —— 体量哨兵（standards/04 全文版的机器执行版；tier2 起使用）
+# 用途：核对活文档 / 账本 / .agents 工作文件 / 源码的防膨胀预算，核对豁免复查到期，超标即非零退出（CI 可挂门禁）。
 # 依赖：bash + wc + find（Git Bash / Linux / macOS 均可）。
 # 用法：bash scripts/check-size [--quiet]
-# 初始化时按项目回填 SRC_DIRS 与 SOURCE_EXTS；预算数字与 standards/08（T1 精简版）保持一致。
+# 预算数字与 docs/design/standards/04-size-control.md 保持一致。
 
 set -u
 cd "$(dirname "$0")/.."
 
 QUIET="${1:-}"
 
-# ───── 配置（与 standards/08 T1 版对齐）────────────────────────
-SRC_DIRS=(crates xtask aimio)    # 源码目录，初始化时回填（可多个，空格分隔；无代码项目置空数组即可）
+# ───── 配置（与 standards/04 对齐）──────────────────────────────
+SRC_DIRS=(crates xtask aimio)     # 源码目录（与 Cargo workspace 一致）
 SOURCE_EXTS=(rs ts tsx js py go java c cpp h hpp)   # 计入行数统计的扩展名
-MAX_SOURCE_LINES=600              # 单源文件上限（standards/08 §4）
-MAX_DOC_LINES=300                 # docs 单篇上限（§2）
-MAX_CONTEXT_LINES=150             # .agents/CONTEXT.md 上限（.agents/README §3）
+MAX_SOURCE_LINES=600              # 单源文件上限（standards/04 §4）
+MAX_DOC_LINES=300                 # 活文档/调研单篇上限（§2.1/§2.2）
+MAX_DESIGN_LINES=500              # phase/design 设计稿单篇上限（§2.1）
+MAX_ADR_LINES=100                 # 单篇 ADR 上限（§2.2）
+MAX_CONTEXT_LINES=150             # .agents/CONTEXT.md 上限（权威见 .agents/README §3）
 MAX_AGENTS_WORKFILES=10           # .agents 工作文件（CONTEXT+README+handoff/*）合计上限（§3）
-DOCS_SOFT_LIMIT=20                # docs 总篇数软上限（§2）——超标 WARN（持续增长 = 该考虑升级 T2）
-TMP_WARN_FILES=20                 # tmp/ 文件数提醒阈值（§4）
+DOCS_SOFT_LIMIT=150               # 活文档总数软上限（§2.1）——超标 WARN（账本不计入）
+TMP_WARN_FILES=20                 # tmp/ 文件数提醒阈值（§6）
 # ───────────────────────────────────────────────────────────────
 
 fails=0
@@ -28,7 +30,7 @@ say() { [ "$QUIET" = "--quiet" ] || echo "$1"; }
 fail() { echo "FAIL: $1"; fails=$((fails + 1)); }
 warn() { echo "WARN: $1"; warns=$((warns + 1)); }
 
-# 1) 源码单文件行数
+# 1) 源码单文件行数（跳过 vendor/）
 if [ "${#SRC_DIRS[@]}" -gt 0 ]; then
   name_args=()
   for ext in "${SOURCE_EXTS[@]}"; do
@@ -40,28 +42,50 @@ if [ "${#SRC_DIRS[@]}" -gt 0 ]; then
     while IFS= read -r f; do
       lines=$(wc -l < "$f")
       if [ "$lines" -gt "$MAX_SOURCE_LINES" ]; then
-        fail "源文件超限: $f (${lines} > ${MAX_SOURCE_LINES} 行) —— 拆分或按 standards/08 §5 登记豁免"
+        fail "源文件超限: $f (${lines} > ${MAX_SOURCE_LINES} 行) —— 拆分或按 standards/04 §4 登记豁免"
       fi
     done < <(find "$dir" -type f \( "${name_args[@]}" \) ! -path "*/vendor/*" 2>/dev/null)
   done
 fi
 
-# 2) docs 单篇行数与总数（模板文件跳过）
-doc_total=0
+# 2) 活文档（账本目录 adr/、research/ 不计入总数；design/plans 与 design/specs 用 500 上限；模板跳过）
+living_total=0
 while IFS= read -r f; do
   [ -f "$f" ] || continue
-  doc_total=$((doc_total + 1))
+  case "$f" in *adr/*|*research/*) continue ;; esac
+  living_total=$((living_total + 1))
   lines=$(wc -l < "$f")
-  if [ "$lines" -gt "$MAX_DOC_LINES" ]; then
-    fail "文档超限: $f (${lines} > ${MAX_DOC_LINES} 行) —— 精炼或拆分（standards/08 §2）"
+  case "$f" in
+    docs/design/*) limit=$MAX_DESIGN_LINES ;;
+    *)             limit=$MAX_DOC_LINES ;;
+  esac
+  if [ "$lines" -gt "$limit" ]; then
+    fail "活文档超限: $f (${lines} > ${limit} 行) —— 拆分或精炼（standards/04 §2.1）"
   fi
-done < <(find docs -type f -name '*.md' ! -name '_*' ! -name '*template*' 2>/dev/null)
-say "INFO: docs 文档总数 ${doc_total} 篇（软上限 ${DOCS_SOFT_LIMIT}，standards/08 §2）"
-if [ "$doc_total" -gt "$DOCS_SOFT_LIMIT" ]; then
-  warn "docs 总数超软上限 (${doc_total} > ${DOCS_SOFT_LIMIT}) —— 整合文档；持续增长 = 该考虑升级 T2（standards/00 §4）"
+done < <(find docs -type f -name '*.md' ! -name '_*' ! -name '*template*' ! -name 'README.md' 2>/dev/null)
+say "INFO: 活文档总数 ${living_total} 篇（软上限 ${DOCS_SOFT_LIMIT}，账本类不计入，standards/04 §2.1）"
+if [ "$living_total" -gt "$DOCS_SOFT_LIMIT" ]; then
+  warn "活文档总数超软上限 (${living_total} > ${DOCS_SOFT_LIMIT}) —— 触发整合评审"
 fi
 
-# 3) .agents 预算（工作文件 ≤10；pitfalls/skills 为账本只报 INFO）
+# 3) 账本：ADR（单篇 ≤100 行；篇数只报 INFO）与 research（≤300 行）
+ledger_total=0
+for f in docs/design/adr/ADR-*.md docs/design/research/*.md docs/adr/ADR-*.md docs/research/*.md; do
+  [ -f "$f" ] || continue
+  case "$f" in *TEMPLATE*|*template*) continue ;; esac
+  ledger_total=$((ledger_total + 1))
+  lines=$(wc -l < "$f")
+  case "$f" in
+    *adr/*) limit=$MAX_ADR_LINES ;;
+    *)      limit=$MAX_DOC_LINES ;;
+  esac
+  if [ "$lines" -gt "$limit" ]; then
+    fail "账本单篇超限: $f (${lines} > ${limit} 行) —— standards/04 §2.2"
+  fi
+done
+say "INFO: 账本（adr+research）共 ${ledger_total} 篇（不计上限；ADR INDEX 已更新？人工核对）"
+
+# 4) .agents 预算（工作文件 ≤10；pitfalls/skills 为账本只报 INFO）
 if [ -f .agents/CONTEXT.md ]; then
   lines=$(wc -l < .agents/CONTEXT.md)
   if [ "$lines" -gt "$MAX_CONTEXT_LINES" ]; then
@@ -86,47 +110,48 @@ if [ -d .agents ]; then
   fi
   ledger_a=0
   [ -d .agents/pitfalls ] && ledger_a=$((ledger_a + $(find .agents/pitfalls -type f ! -name '_TEMPLATE.md' 2>/dev/null | wc -l)))
-  say "INFO: .agents 账本（pitfalls）${ledger_a} 篇（不计上限）"
+  [ -d .agents/skills ] && ledger_a=$((ledger_a + $(find .agents/skills -type f ! -name '_TEMPLATE.md' ! -name 'README.md' 2>/dev/null | grep -v -E '^\.agents/skills/[^/]+/' | wc -l)))
+  say "INFO: .agents 账本（pitfalls+skills）${ledger_a} 篇（不计上限）"
 fi
 
-# 4) briefs 本地输入区（软预算 → 仅提醒：堆着不沉淀 = 该开对齐会话）
+# 5) briefs 本地输入区（软预算 → 仅提醒：堆着不沉淀 = 该开对齐会话）
 if [ -d briefs ]; then
   brief_count=$(find briefs -type f ! -name '_TEMPLATE.md' ! -name 'README.md' 2>/dev/null | wc -l)
   say "INFO: briefs 文件数 ${brief_count}（软上限 30，本地目录）"
   if [ "$brief_count" -gt 30 ]; then
-    warn "briefs 超软上限 (${brief_count} > 30) —— 沉淀进 docs/ 后清理（briefs/README.md）"
+    warn "briefs 超软上限 (${brief_count} > 30) —— 该开一轮对齐会话，沉淀进 docs/ 后清理（briefs/README.md）"
   fi
 fi
 
-# 5) tmp/ 临时产物（>20 文件提醒清理）
+# 6) tmp/ 临时产物（>20 文件提醒清理）
 if [ -d tmp ]; then
   tmp_count=$(find tmp -type f 2>/dev/null | wc -l)
   if [ "$tmp_count" -gt "$TMP_WARN_FILES" ]; then
-    warn "tmp/ 文件数 ${tmp_count} > ${TMP_WARN_FILES} —— 清理临时产物（standards/08 §4）"
+    warn "tmp/ 文件数 ${tmp_count} > ${TMP_WARN_FILES} —— 清理临时产物（standards/04 §6）"
   else
     say "INFO: tmp/ 文件数 ${tmp_count}"
   fi
 fi
 
-# 6) 豁免到期核对（standards/08 §5：自毁式豁免——覆盖式 CONTEXT 是天然到期机制，复查日期是显式闹钟）
+# 7) 豁免到期核对（standards/04 §5：自毁式豁免——覆盖式 CONTEXT 是天然到期机制，复查日期是显式闹钟）
 today=$(date +%F)
 if [ -f .agents/CONTEXT.md ]; then
   while IFS= read -r due; do
     [ -n "$due" ] || continue
     if [[ "$due" < "$today" ]]; then
-      fail "豁免过期: 复查日期 ${due} 已过 —— 解除豁免或重新登记（standards/08 §5）"
+      fail "豁免过期: 复查日期 ${due} 已过 —— 解除豁免或重新登记（standards/04 §5）"
     fi
   done < <(grep -Eo '复查[:：][[:space:]]*[0-9]{4}-[0-9]{2}-[0-9]{2}' .agents/CONTEXT.md 2>/dev/null | grep -Eo '[0-9]{4}-[0-9]{2}-[0-9]{2}')
   exempt_n=$(grep -cE '豁免' .agents/CONTEXT.md 2>/dev/null || true); exempt_n=${exempt_n:-0}
   due_n=$(grep -cE '复查[:：]' .agents/CONTEXT.md 2>/dev/null || true); due_n=${due_n:-0}
   if [ "$exempt_n" -gt "$due_n" ]; then
-    warn "CONTEXT 有 ${exempt_n} 处豁免登记但只有 ${due_n} 个复查日期 —— 按 standards/08 §5 格式补登记"
+    warn "CONTEXT 有 ${exempt_n} 处豁免登记但只有 ${due_n} 个复查日期 —— 按 standards/04 §5 格式补登记"
   fi
 fi
 
 echo "──────────────────────────────"
 if [ "$fails" -gt 0 ]; then
-  echo "check-size: ${fails} 项超限，${warns} 项提醒 —— 阻断收尾（standards/08）"
+  echo "check-size: ${fails} 项超限，${warns} 项提醒 —— 阻断收尾（standards/04）"
   exit 1
 fi
 echo "check-size: 全部通过${warns:+（${warns} 项提醒）}"

@@ -76,14 +76,19 @@ cargo run --release -- <文档.md> --mock-translator  # 没有 API key 时用内
 
 | 分区 | 内容 |
 |---|---|
-| 路线图与任务看板 | [docs/design/roadmap/00-roadmap.md](docs/design/roadmap/00-roadmap.md) |
-| 做事规则（规范） | [docs/design/standards/](docs/design/standards/00-lite-governance.md) |
-| 方案设计 | [docs/design/plans/](docs/design/plans/) |
-| 界面清单与完成度 | [docs/design/ui/pages.md](docs/design/ui/pages.md) |
+| 文档地图 | [docs/README.md](docs/README.md)（从这里进入全部文档） |
+| 架构设计 | [docs/architecture/](docs/architecture/)——系统是什么样、关键约束（对外直属） |
+| 调研沉淀 | [docs/design/research/](docs/design/research/)——事实与数据，决策的依据 |
+| 决策记录（ADR） | [docs/design/adr/](docs/design/adr/README.md)——为什么这么做（INDEX 见 `adr/README.md`） |
+| 路线图与看板 | [docs/design/roadmap/00-roadmap.md](docs/design/roadmap/00-roadmap.md)（协作者入口） |
+| 仓库规范 | [docs/design/standards/](docs/design/standards/00-governance-index.md)——怎么做事的规则（00~10） |
+| 方案设计 | [docs/design/plans/](docs/design/plans/)——阶段实施计划与范围合同 |
+| 界面清单与视觉基准 | [docs/design/ui/pages.md](docs/design/ui/pages.md) · [visual-baseline.md](docs/design/ui/visual-baseline.md) |
+| 术语表 | [docs/glossary.md](docs/glossary.md) |
 
-> T1 阶段 docs/ 下只有 `design/`（开发过程区，协作者受众）。对外文档**随软件进度渐进产出、不预建骨架**：
-> 有可安装的产物建 start/，有第一个值得讲的功能建 guides/，有命令/配置面建 reference/，架构成形建
-> internals/architecture——按 standards/01 §5 建立并登记进本表；空壳分区比没有分区更糟，宁可小而真。
+> 开发过程区在 `docs/design/`（看板 / 规范 / ADR / 调研 / 阶段设计稿，协作者受众）。对外正文分区
+> （`start/` · `guides/` · `reference/` · `internals/`）随软件进度渐进产出并登记进本表，不预建空壳骨架
+> （[standards/01 §5](docs/design/standards/01-repo-structure.md)）。
 
 ## 许可证
 
