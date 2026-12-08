@@ -16,6 +16,6 @@
 | [specs/](specs/) | **设计稿与进度报告**：阶段详细设计与收尾《阶段进度报告》（`specs/phase-N/report.md`） |
 | [ui/](ui/pages.md) | **界面资产**：界面清单与完成度（`pages.md`）及视觉基准（`visual-baseline.md`） |
 | [adr/](adr/README.md) | **决策账本**（只增）：满足立项门槛的架构与产品决策，INDEX 见 `adr/README.md` |
-| [research/](research/) | **调研账本**（只增）：事实与数据沉淀，决策的依据 |
+| [research/](research/) | **调研账本**（只增）：事实与数据沉淀，决策的依据（[01-v0.1.0 全仓代码审查](research/01-v0.1.0-code-audit.md)） |
 
 > 归属表与各子区规则见 [standards/06 §3](standards/06-documentation.md)；新增/删除子区时同步登记三处（根 `README.md`「更多文档」表 / `docs/AGENTS.md` / `docs/README.md`）。
