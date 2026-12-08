@@ -14,6 +14,7 @@
 ## [0.1.0] - 2026-12-08
 
 首个对外版本：Windows 桌面版 Markdown 阅读器（安装包 `aimio-0.1.0-setup.exe`）。
+已发布到 GitHub Release（https://github.com/qingbird1983/Aimio/releases/tag/v0.1.0），CI 全绿后打 annotated tag `v0.1.0`。
 
 ### 目录图标与选中提示（Q-057，2026-12-08）
 
