@@ -11,7 +11,6 @@ use aimio_i18n::{Text, tr};
 use aimio_md::{Document, Heading};
 use aimio_translate::UnitKind;
 use gpui_kit::StatefulInteractiveElement as _;
-use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, tooltip::Tooltip, v_flex};
 use gpui_kit::gpui::{
     AnyElement, Context, Hsla, InteractiveElement as _, IntoElement, ListAlignment, ListState,
@@ -22,6 +21,28 @@ use gpui_kit::prelude::FluentBuilder as _;
 
 use crate::app::{App, Layout};
 use crate::sidebar::{ink, ink2, muted};
+
+/// 目录图标：lucide `text-align-start`（即参考图里的 AlignLeft）。
+const OUTLINE_ICON: &str = "icons/text-align-start.svg";
+/// 目录左右切换：lucide `repeat`（参考图里的 Repeat）。
+const OUTLINE_FLIP_ICON: &str = "icons/repeat.svg";
+/// 目录按钮图标尺寸：比面板操作图标小一档。
+const OUTLINE_ICON_SIZE: f32 = 18.;
+
+/// 目录图标随停靠侧镜像：停左是 AlignLeft，停右翻成 AlignRight。
+fn outline_icon(side: OutlineSide) -> Icon {
+    let icon = Icon::default()
+        .path(OUTLINE_ICON)
+        .size(px(OUTLINE_ICON_SIZE));
+    if side == OutlineSide::Right {
+        icon.transform(Transformation::scale(Size {
+            width: -1.,
+            height: 1.,
+        }))
+    } else {
+        icon
+    }
+}
 
 /// 目录面板宽度（所有者指定 240）。
 pub(crate) const PANEL_WIDTH: f32 = 240.;
@@ -76,11 +97,10 @@ impl OutlineList {
 }
 
 impl App {
-    /// 目录面板关闭时浮在正文右上 / 左上角（与面板里的收起按钮同一条线）的开目录按钮。
+    /// 目录面板关闭时浮在正文右上 / 左上角的开目录按钮。
     ///
-    /// 平时贴窗口边；鼠标进入后前移 10px，正好落在面板收起按钮的位置上。
-    /// 面板展开后收起按钮自己会露出来，这颗就隐藏；左右位置与图标方向跟着停靠侧镜像。
-    /// 用绝对定位画在正文之上，正文滚到边上也不会盖住它。
+    /// 与面板头部的收起按钮共用同一个图标，中心线对齐（面板贴边 / 悬浮两种内缩）：
+    /// 打开、收起、左右切换时图标都不移动。
     pub(crate) fn outline_trigger(
         &self,
         window: &Window,
@@ -93,47 +113,20 @@ impl App {
         let side = self.config.outline_side;
         let left = side == OutlineSide::Left;
         let docked = self.outline_docked(window, capped);
-        let inset = if docked { 0. } else { FLOAT_X };
-        // 图标在左侧时水平翻转：列表树默认朝向右侧。
-        let icon = Icon::default()
-            .path(IconName::ListTree.path())
-            .size(px(20.));
-        let icon = if left {
-            icon.transform(Transformation::scale(Size {
-                width: -1.,
-                height: 1.,
-            }))
-        } else {
-            icon
-        };
+        // 面板头部的按钮中心 = 面板内缩 + 头部 10px + 按钮半宽 14。
+        let inset = if docked { 10. } else { FLOAT_X + 10. };
         div()
             .absolute()
             .top(px(PANEL_TOP + 2.))
             .when(left, |this| this.left(px(inset)))
             .when(!left, |this| this.right(px(inset)))
-            .group("outline-open")
-            .child(
-                // 38 宽：贴边的 28 + 前移的 10，整段都算触发区，移到中途不会闪回。
-                div()
-                    .w(px(38.))
-                    .h(px(28.))
-                    .flex()
-                    .when(!left, |this| this.justify_end())
-                    .group_hover("outline-open", move |style| {
-                        if left {
-                            style.ml(px(10.))
-                        } else {
-                            style.mr(px(10.))
-                        }
-                    })
-                    .child(panel_control(
-                        "outline-open",
-                        tr(self.locale, Text::Outline),
-                        icon.into_any_element(),
-                        cx,
-                        |app, cx| app.open_outline(cx),
-                    )),
-            )
+            .child(panel_control(
+                "outline-open",
+                tr(self.locale, Text::Outline),
+                outline_icon(side).into_any_element(),
+                cx,
+                |app, cx| app.open_outline(cx),
+            ))
             .into_any_element()
     }
 
@@ -233,18 +226,11 @@ impl App {
         let side = self.config.outline_side;
         let close_hint = tr(locale, Text::TooltipOutlineClose);
         let flip_hint = tr(locale, Text::TooltipOutlineFlip);
-        // 收起箭头朝面板外侧：停左 `«`、停右 `»`。
+        // 收起用与打开按钮同一个图标（随停靠侧镜像）；左右用 Repeat，两个中心都不动。
         let close = panel_control(
             "outline-close",
             close_hint,
-            div()
-                .text_size(px(22.))
-                .child(if side == OutlineSide::Left {
-                    "«"
-                } else {
-                    "»"
-                })
-                .into_any_element(),
+            outline_icon(side).into_any_element(),
             cx,
             |app, cx| app.close_outline(cx),
         );
@@ -252,8 +238,8 @@ impl App {
             "outline-flip",
             flip_hint,
             Icon::default()
-                .path(IconName::FlipHorizontal2.path())
-                .size(px(20.))
+                .path(OUTLINE_FLIP_ICON)
+                .size(px(OUTLINE_ICON_SIZE))
                 .into_any_element(),
             cx,
             |app, cx| app.toggle_outline_side(cx),
@@ -478,6 +464,18 @@ fn outline_item(
             })
             .ok();
         })
+        .child(
+            // 固定宽度的圆点槽：选中才画点，未选中留空，切换时不推动文字。
+            div()
+                .w(px(14.))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .when(selected, |this| {
+                    this.child(div().size(px(4.)).rounded(px(2.)).bg(active))
+                }),
+        )
         .child(div().flex_1().min_w_0().truncate().child(text))
         .into_any_element()
 }
@@ -492,7 +490,7 @@ fn panel_control(
 ) -> AnyElement {
     let (hover_bg, _) = crate::sidebar::hover_fills(cx);
     let dim = muted(cx);
-    let normal = ink2(cx);
+    let normal = ink(cx);
     let hint = hint.into();
     div()
         .id(SharedString::from(id))

@@ -2,7 +2,7 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-08（会话主题：**Q-055 通知组件化 + Q-056 单独打开文档行为**）
+- 更新：2026-12-08（会话主题：**Q-055 通知组件化 + Q-056 单文档行为 + Q-057 目录图标/圆点**）
 
 ## 当前状态（对照 roadmap 看板）
 
@@ -11,6 +11,8 @@
   滑动进出场与多条层叠由组件自带；测试连接不再在设置页占行。
 - **Q-056 ✅ 2026-12-08**：双击 / 命令行单独打开文档时不再把其所在目录加进工作区；
   默认收起侧栏；设置 › 通用新增「单独打开文档时收起侧栏」开关（`opened_file_hides_sidebar`，默认开）。
+- **Q-057 ✅ 2026-12-08**：目录面板的打开 / 收起图标换成 AlignLeft（18px、随左右停靠镜像），
+  左右切换换成 Repeat；打开按钮与收起按钮同一中心、不再 hover 平移；当前段落左侧加圆点。
 - Q-051 / Q-052 ✅（右键菜单 + 文件操作，所有者验收通过）。
 - Q-040~Q-044 ✅（飞书文档主题、frontmatter、代码高亮、公式、Mermaid、目录浮层）。
 - Q-039 ✅ 待所有者手验免费源真实翻译；Q-038 🔄 余项（模型别名、按模型连通性）；
@@ -19,7 +21,7 @@
 - git：main 已推送到 `origin`（GitHub `qingbird1983/Aimio`，HTTPS）。
   **提交无需再问**；推送 / 建分支 / 开 PR / 发布 / 改仓库设置仍须所有者明确要求。
 
-## 本轮完成了什么（Q-055 / Q-056）
+## 本轮完成了什么（Q-055 / Q-056 / Q-057）
 
 - **通知组件化（Q-055）**：`notice.rs` 的 `NoticeState` + `tick` / `layer`；位置由
   `boot.rs` 的 `theme.notification` 设为底部居中；测试连接结果经 `App::notify_success/error`
@@ -28,6 +30,10 @@
   `launch_file && config.opened_file_hides_sidebar` 时 `sidebar_open=false`；
   `Config` 加 `opened_file_hides_sidebar`（默认 true，旧配置缺字段自动取默认）；
   设置 › 通用加 Switch 行 + 中英文案；`SettingsMirror` 加镜像与 `set_*` 写回。
+- **目录图标与圆点（Q-057）**：`outline.rs` 用完整 lucide 资源
+  `icons/text-align-start.svg`（参考图 AlignLeft）与 `icons/repeat.svg`；图标 18px，
+  停右时水平镜像；触发按钮固定内缩 10px（悬浮 +8），与面板头部按钮同一中心；
+  `panel_control` hover 色从 ink2 提到 ink；`outline_item` 固定 14px 圆点槽。
 
 ## 验收证据（分级，不混用）
 
@@ -36,7 +42,9 @@
 - **passed（真机截图，2026-12-08）**：Temp 目录单文档启动后 `workspaces` 仍 4 个（未新增 Temp）、
   侧栏收起；设置 › 通用出现开关；关闭开关后重启单文档，侧栏展开；开关写回
   `config.json` 的 `opened_file_hides_sidebar=false`。测试后已还原所有者配置。
-- **not run**：暗色主题下的通知；多条通知层叠截图；macOS / Linux。
+- **passed（真机截图，2026-12-08）**：目录面板左停靠显示 AlignLeft + Repeat；右停靠时
+  AlignLeft 镜像为 AlignRight；打开与收起图标同一位置；选中首项左侧有 4px 圆点。
+- **not run**：暗色主题下的通知与目录；多条通知层叠截图；macOS / Linux。
 - **flaky（已知）**：`cargo test --workspace` 偶尔让 `save::tests::atomic_write_*`
   失败，单测 / 重跑即过（并发测试共享临时目录），与本轮无关。
 
@@ -60,6 +68,11 @@
   不要在异步回调里直接构造 `NotificationList::push`。
 - **文件参数 ≠ 工作区**：启动参数是文件时只打开，绝不 `add_workspace`；只有目录参数
   与用户点「添加文件夹」才进工作区。
+- **目录图标用完整 lucide 资源**：`align-left` 在 lucide 新版叫 `text-align-start`；
+  路径 `icons/...` 直接经 `AppAssets`→`AllAssets` 加载，不必新增依赖。
+  图标随 `outline_side` 水平镜像；按钮内图标 18px，与 28px 按钮同心。
+- **打开 / 收起按钮同心**：触发按钮的内缩 = 面板内缩 + 头部 padding 10 + 半宽 14；
+  改头部 padding 或按钮尺寸时两处必须一起改，否则开关瞬间会跳。
 - **开关默认值与迁移**：`Config` 的 `#[serde(default)]` 让旧配置缺新字段时取
   `Config::default()`；新增字段要同步补 `from_v1` / `LegacyConfig` 的构造。
 - **右键与「…」只差锚点**：新增入口只写 `menu_ui.menu`，项集合只在 `menu_items`。
