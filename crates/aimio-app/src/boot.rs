@@ -436,12 +436,15 @@ fn build_engine(mock: bool, config: &Config) -> Engine {
     }
     let disable_reasoning = config.translation_disable_reasoning();
     let built = match config.translation_selection() {
-        Some((provider, model)) => OpenAiCompatible::from_sources(
-            Some(&provider.base_url),
-            Some(&provider.api_key),
-            Some(&model.id),
-            disable_reasoning,
-        ),
+        Some((provider, model)) => {
+            let api_key = provider.effective_api_key();
+            OpenAiCompatible::from_sources(
+                Some(&provider.base_url),
+                Some(&api_key),
+                Some(&model.id),
+                disable_reasoning,
+            )
+        }
         // 没有默认模型时仍允许纯环境变量启动（旧行为 / 无配置文件场景）。
         None => OpenAiCompatible::from_sources(None, None, None, false),
     };

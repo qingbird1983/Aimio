@@ -14,8 +14,6 @@ use serde_json::Value;
 pub const CATALOG_URL: &str = "https://models.dev/api.json";
 /// 响应大小上限：全量约 6MB，留到 8MB。
 pub const MAX_CATALOG_BYTES: usize = 8 * 1024 * 1024;
-/// 缓存的滚动窗口：超过 30 天时界面提示可更新（不阻止使用）。
-pub const CATALOG_STALE_SECS: u64 = 30 * 24 * 60 * 60;
 
 /// 目录读写 / 拉取失败。
 #[derive(Debug)]
@@ -266,62 +264,6 @@ pub fn vendor_models(catalog: &Catalog, vendor_name: &str, base_url: &str) -> Ve
         .collect()
 }
 
-/// 按模型 ID 找目录条目：全 ID 精确 > 叶子精确，再按供应商名称 / 地址加分。
-///
-/// 同一个模型可能出现在聚合站和官方目录里；带上供应商锚点避免选错元数据。
-pub fn find_model<'a>(
-    catalog: &'a Catalog,
-    model_id: &str,
-    vendor_hint: Option<&str>,
-    base_url: Option<&str>,
-) -> Option<&'a CatalogModel> {
-    let leaf = model_leaf(model_id);
-    let hint = vendor_hint.map(normalize);
-    let mut best: Option<(&CatalogModel, u32)> = None;
-    for entry in &catalog.models {
-        let mut score = 0;
-        if entry.id == model_id {
-            score += 100;
-        } else if !leaf.is_empty() && model_leaf(&entry.id) == leaf {
-            score += 40;
-        } else {
-            continue;
-        }
-        if let Some(hint) = &hint
-            && (normalize(&entry.vendor_key) == *hint || normalize(&entry.vendor_name) == *hint)
-        {
-            score += 60;
-        }
-        if let (Some(base_url), Some(entry_base)) = (base_url, entry.base_url.as_deref()) {
-            let base = normalize(base_url);
-            let entry_base = normalize(entry_base);
-            if !base.is_empty()
-                && !entry_base.is_empty()
-                && (base.contains(&entry_base) || entry_base.contains(&base))
-            {
-                score += 80;
-            }
-        }
-        if best.is_none_or(|(_, best_score)| score > best_score) {
-            best = Some((entry, score));
-        }
-    }
-    best.map(|(entry, _)| entry)
-}
-
-/// 模型 ID 叶段：最后一个 `/` 或 `:` 之后的部分。
-pub fn model_leaf(model_id: &str) -> &str {
-    let index = model_id
-        .rfind('/')
-        .into_iter()
-        .chain(model_id.rfind(':'))
-        .max();
-    match index {
-        Some(index) => &model_id[index + 1..],
-        None => model_id,
-    }
-}
-
 /// 归一化供应商 / 地址：小写、去非字母数字。
 fn normalize(value: &str) -> String {
     value
@@ -424,27 +366,17 @@ mod tests {
         let catalog = parse(&sample()).unwrap();
         assert_eq!(catalog.len(), 2);
         assert_eq!(catalog.vendor_count, 1);
-        let flash = find_model(&catalog, "deepseek-flash", Some("DeepSeek"), None).unwrap();
+        let deepseek = vendor_models(&catalog, "DeepSeek", "https://api.deepseek.com");
+        let flash = deepseek
+            .iter()
+            .find(|entry| entry.id == "deepseek-flash")
+            .unwrap();
         assert_eq!(flash.name.as_deref(), Some("DeepSeek V4.1 Flash 1017"));
         assert_eq!(flash.context_window, Some(1_050_000));
         assert_eq!(flash.max_output, Some(393_216));
         assert_eq!(flash.reasoning, ["low", "medium", "high", "max"]);
         assert!(flash.supports_image());
         assert!(flash.supports_pdf());
-    }
-
-    #[test]
-    fn lookup_uses_leaf_and_vendor_anchor() {
-        let catalog = parse(&sample()).unwrap();
-        let hit = find_model(
-            &catalog,
-            "openrouter/deepseek-flash",
-            Some("deepseek"),
-            None,
-        );
-        assert_eq!(hit.unwrap().vendor_key, "deepseek");
-        assert_eq!(model_leaf("openrouter/deepseek-flash"), "deepseek-flash");
-        assert!(find_model(&catalog, "missing-model", None, None).is_none());
     }
 
     #[test]

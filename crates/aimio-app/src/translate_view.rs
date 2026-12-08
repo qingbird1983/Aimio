@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use gpui_kit::gpui::{Context, ListAlignment, ListState, px};
 
-use aimio_translate::{ViewMode, render_blocks};
+use aimio_translate::{ViewMode, render_blocks, render_blocks_for_key};
 
 use crate::app::{App, TranslationMode};
 
@@ -93,11 +93,11 @@ impl App {
         cx.notify();
     }
 
-    /// 流式刷新：后台只追加字符；这里按节流把当前段的最新文本合入对应块。
-    ///
-    /// 只有 `streaming` 指向的那个单元会带 `partial`，而翻译任务按文档顺序逐段执行，
-    /// 所以不会出现后面的块先回填。
+    /// 流式刷新：后台只追加字符；这里按节流把当前段的最新文本局部合入命中块。
     pub(crate) fn refresh_stream_view(&mut self, cx: &mut Context<Self>) {
+        if !self.translation_on || !self.units_ready {
+            return;
+        }
         let Some((key, text)) = self.translation.streaming.as_ref().and_then(|stream| {
             let text = stream.text.lock().ok()?.clone();
             Some((stream.key.clone(), text))
@@ -108,7 +108,31 @@ impl App {
             return;
         }
         self.translation.drawn = text.len();
-        let rows = self.render_rows(Some((&key, &text)));
-        self.apply_rows(rows, cx);
+        if self.translation.rows.borrow().len() != self.block_ranges.len() {
+            let rows = self.render_rows(Some((&key, &text)));
+            self.apply_rows(rows, cx);
+            return;
+        }
+        let updates = render_blocks_for_key(
+            &self.source,
+            &self.units,
+            &self.block_ranges,
+            &self.cache,
+            self.view_mode(),
+            self.locale,
+            &key,
+            &text,
+        );
+        let mut rows = self.translation.rows.borrow_mut();
+        for (ix, rendered) in updates {
+            if let Some(slot) = rows.get_mut(ix)
+                && *slot != rendered
+            {
+                *slot = rendered;
+                self.translation.list.remeasure_items(ix..ix + 1);
+            }
+        }
+        drop(rows);
+        cx.notify();
     }
 }

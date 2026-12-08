@@ -3,6 +3,7 @@
 //! 原文预览与译文列表的 `item_count()` 都等于 Markdown 顶层块数（译文列表就是按顶层块
 //! 建的），所以窗口按顶层块索引直接映射；可见位置用 400ms 轮询。
 
+use std::collections::HashSet;
 use std::ops::Range;
 use std::time::Duration;
 
@@ -103,15 +104,7 @@ impl App {
             return Vec::new();
         }
         let span = self.block_ranges[blocks.start].start..self.block_ranges[blocks.end - 1].end;
-        self.units
-            .iter()
-            .filter(|unit| {
-                unit.is_translatable()
-                    && self.cache.get(unit.key()).is_none()
-                    && span.contains(&unit.range().start)
-            })
-            .cloned()
-            .collect()
+        select_window_targets(&self.units, &self.cache, span)
     }
 
     /// 进入译文后启动滚动轮询：每 400ms 读当前视图的可见块，变化就调度窗口翻译。
@@ -159,6 +152,25 @@ impl App {
         self.visible_blocks = Some(visible);
         self.pump_window_translation(cx);
     }
+}
+
+/// 选出窗口范围内未命中缓存的待译单元（按内容键去重，同段不重复送译）。
+fn select_window_targets(
+    units: &[TranslationUnit],
+    cache: &aimio_translate::TranslationCache,
+    span: Range<usize>,
+) -> Vec<TranslationUnit> {
+    let mut seen = HashSet::new();
+    units
+        .iter()
+        .filter(|unit| {
+            unit.is_translatable()
+                && cache.get(unit.key()).is_none()
+                && span.contains(&unit.range().start)
+                && seen.insert(unit.key())
+        })
+        .cloned()
+        .collect()
 }
 
 /// 是否允许自动续译当前窗口（停止或有失败段时必须暂停，等用户显式重开）。
@@ -222,5 +234,18 @@ mod tests {
     fn cancelled_translation_does_not_auto_pump() {
         assert!(!should_pump_window(true, false, true, false, true));
         assert!(should_pump_window(true, false, true, false, false));
+    }
+
+    #[test]
+    fn window_targets_deduplicates_identical_units() {
+        let source = "Repeated.\n\nRepeated.\n";
+        let doc = aimio_md::Document::parse(source).expect("parse");
+        let units = aimio_translate::split_units(&doc);
+        let targets = select_window_targets(
+            &units,
+            &aimio_translate::TranslationCache::new(),
+            0..source.len(),
+        );
+        assert_eq!(targets.len(), 1);
     }
 }

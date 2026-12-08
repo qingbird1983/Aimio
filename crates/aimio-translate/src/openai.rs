@@ -60,14 +60,9 @@ impl OpenAiCompatible {
         self
     }
 
-    /// 从环境变量读取配置；缺任何一项都返回 [`ProviderError::NotConfigured`]。
-    pub fn from_env() -> Result<Self, ProviderError> {
-        Self::from_sources(None, None, None, false)
-    }
-
     /// 环境变量优先，缺失项回落到配置文件给出的值；仍缺则 [`ProviderError::NotConfigured`]。
     ///
-    /// 配置文件由 `aimio-config` 读写（Q-008）；环境变量保留为覆盖项。
+    /// 本地端点（`localhost` / `127.0.0.1` / `[::1]`，如 Ollama）允许无 API key。
     pub fn from_sources(
         base_url: Option<&str>,
         api_key: Option<&str>,
@@ -84,8 +79,9 @@ impl OpenAiCompatible {
         let api_key = pick(ENV_API_KEY, api_key);
         let base_url = pick(ENV_BASE_URL, base_url);
         let model = pick(ENV_MODEL, model);
+        let require_key = !is_local_endpoint(&base_url);
         let missing: Vec<&str> = [
-            (ENV_API_KEY, api_key.is_empty()),
+            (ENV_API_KEY, require_key && api_key.is_empty()),
             (ENV_BASE_URL, base_url.is_empty()),
             (ENV_MODEL, model.is_empty()),
         ]
@@ -106,6 +102,24 @@ impl OpenAiCompatible {
     fn models_url(&self) -> String {
         format!("{}/models", self.base_url)
     }
+}
+
+/// 判断接口地址是否指向本机服务（如 Ollama / LM Studio）：这类服务通常不需要 API key。
+pub fn is_local_endpoint(base_url: &str) -> bool {
+    let trimmed = base_url.trim();
+    let Some(rest) = trimmed
+        .strip_prefix("http://")
+        .or_else(|| trimmed.strip_prefix("https://"))
+    else {
+        return false;
+    };
+    let authority = rest.split('/').next().unwrap_or("");
+    let host = if let Some(bracketed) = authority.strip_prefix('[') {
+        bracketed.split(']').next().unwrap_or("")
+    } else {
+        authority.split(':').next().unwrap_or("")
+    };
+    host.eq_ignore_ascii_case("localhost") || matches!(host, "127.0.0.1" | "::1" | "0.0.0.0")
 }
 
 /// 当前设置了哪些 `AIMIO_*` 环境变量（它们优先于配置文件生效）。
@@ -198,17 +212,16 @@ impl TranslationProvider for OpenAiCompatible {
                 .disable_reasoning
                 .then_some(Thinking { kind: "disabled" }),
         };
-        let response = self
-            .agent
-            .post(&self.endpoint())
-            .header("Authorization", format!("Bearer {}", self.api_key))
-            .send_json(&body)
-            .map_err(|error| match error {
-                // 4xx / 5xx 由 ProviderError::Status 按状态码给出人话；
-                // 其余（连接失败、超时、DNS）保留底层描述。
-                ureq::Error::StatusCode(code) => ProviderError::Status { code },
-                other => ProviderError::Http(other.to_string()),
-            })?;
+        let mut post = self.agent.post(&self.endpoint());
+        if !self.api_key.is_empty() {
+            post = post.header("Authorization", format!("Bearer {}", self.api_key));
+        }
+        let response = post.send_json(&body).map_err(|error| match error {
+            // 4xx / 5xx 由 ProviderError::Status 按状态码给出人话；
+            // 其余（连接失败、超时、DNS）保留底层描述。
+            ureq::Error::StatusCode(code) => ProviderError::Status { code },
+            other => ProviderError::Http(other.to_string()),
+        })?;
 
         // 逐行读 SSE；取消时直接返回，reader 随之 drop → 连接中断。
         let reader = response.into_body().into_reader();
@@ -216,15 +229,14 @@ impl TranslationProvider for OpenAiCompatible {
     }
 
     fn list_models(&self) -> Result<Vec<String>, ProviderError> {
-        let response = self
-            .agent
-            .get(&self.models_url())
-            .header("Authorization", format!("Bearer {}", self.api_key))
-            .call()
-            .map_err(|error| match error {
-                ureq::Error::StatusCode(code) => ProviderError::Status { code },
-                other => ProviderError::Http(other.to_string()),
-            })?;
+        let mut get = self.agent.get(&self.models_url());
+        if !self.api_key.is_empty() {
+            get = get.header("Authorization", format!("Bearer {}", self.api_key));
+        }
+        let response = get.call().map_err(|error| match error {
+            ureq::Error::StatusCode(code) => ProviderError::Status { code },
+            other => ProviderError::Http(other.to_string()),
+        })?;
         let body: ModelsResponse = response
             .into_body()
             .read_json()
@@ -383,5 +395,16 @@ mod tests {
         cancel.cancel();
         let cancelled = read_sse_stream(std::io::Cursor::new(body), &cancel, &mut |_| {});
         assert!(matches!(cancelled, Err(ProviderError::Cancelled)));
+    }
+
+    #[test]
+    fn local_endpoint_allows_empty_api_key() {
+        let local = OpenAiCompatible::from_sources(
+            Some("http://localhost:11434/v1"),
+            Some(""),
+            Some("qwen2.5"),
+            false,
+        );
+        assert!(local.is_ok(), "local ollama should not require api_key");
     }
 }

@@ -67,9 +67,9 @@ impl MarkdownPlugin for FrontmatterPlugin {
         let colors = document_theme::meta_colors(cx.theme().is_dark());
 
         // 折叠状态按文档内位置做 key：切换文档不会串状态。
-        let key = format!(
-            "frontmatter-{}",
-            node.source_range().map(|range| range.start).unwrap_or(0)
+        let key = frontmatter_state_key(
+            node.source_range().map(|range| range.start).unwrap_or(0),
+            &frontmatter.text(),
         );
         let expanded =
             window.use_keyed_state(ElementId::Name(key.clone().into()), cx, |_, _| false);
@@ -154,6 +154,14 @@ impl MarkdownPlugin for FrontmatterPlugin {
         }
         table
     }
+}
+
+fn frontmatter_state_key(start: usize, content: &str) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    start.hash(&mut hasher);
+    content.hash(&mut hasher);
+    format!("frontmatter-{start}-{:016x}", hasher.finish())
 }
 
 /// 解析顶层简单映射与 `>-` / `|-` 块标量。
@@ -368,5 +376,13 @@ mod tests {
     fn empty_mapping_is_not_frontmatter() {
         assert!(parse_frontmatter("").is_none());
         assert!(parse_frontmatter("# only a comment").is_none());
+    }
+
+    #[test]
+    fn distinct_frontmatters_at_offset_zero_have_distinct_state_keys() {
+        assert_ne!(
+            frontmatter_state_key(0, "title: Doc A"),
+            frontmatter_state_key(0, "title: Doc B")
+        );
     }
 }

@@ -261,6 +261,7 @@ impl App {
     pub(crate) fn apply_cache_scope(&mut self) {
         self.cache.set_scope(self.cache_scope());
         self.cache.set_fallback_scopes(self.legacy_cache_scopes());
+        self.outline_list.invalidate();
     }
 
     pub(crate) fn document_name(&self) -> String {

@@ -37,6 +37,8 @@ pub fn load_fonts(cx: &App) {
     let _ = cx.text_system().add_fonts(fonts);
 }
 
+const MAX_SVG_CACHE: usize = 2000;
+
 static SVGS: LazyLock<Mutex<HashMap<String, Vec<u8>>>> = LazyLock::new(Default::default);
 
 pub fn svg_asset(path: &str) -> Option<Vec<u8>> {
@@ -49,6 +51,9 @@ pub(super) fn register_svg(markup: String) -> SharedString {
     markup.hash(&mut h);
     let key = format!("{SVG_PREFIX}{:016x}.svg", h.finish());
     if let Ok(mut m) = SVGS.lock() {
+        if m.len() >= MAX_SVG_CACHE && !m.contains_key(&key) {
+            m.clear();
+        }
         m.entry(key.clone()).or_insert_with(|| markup.into_bytes());
     }
     key.into()

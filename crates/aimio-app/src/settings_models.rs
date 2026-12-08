@@ -258,10 +258,11 @@ impl App {
             .anchor(Anchor::TopRight)
             .trigger_with({
                 let color = muted(cx);
+                let trigger_id = format!("provider-menu-trigger-{}", provider.id);
                 move |_open, _window, cx| {
                     let (hover, _) = hover_fills(cx);
                     div()
-                        .id("provider-menu-trigger")
+                        .id(trigger_id.clone())
                         .w(px(28.))
                         .h(px(28.))
                         .flex()

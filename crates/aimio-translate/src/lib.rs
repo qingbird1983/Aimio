@@ -36,14 +36,16 @@ mod view;
 
 pub use cache::{CacheError, MAX_CACHE_ENTRIES_PER_SCOPE, TranslationCache};
 pub use catalog::{
-    CATALOG_STALE_SECS, CATALOG_URL, Catalog, CatalogError, CatalogModel, fetch as fetch_catalog,
-    find_model as find_catalog_model, load_cache as load_catalog_cache,
-    save_cache as save_catalog_cache, vendor_models as catalog_models_for,
+    CATALOG_URL, Catalog, CatalogError, CatalogModel, fetch as fetch_catalog,
+    load_cache as load_catalog_cache, save_cache as save_catalog_cache,
+    vendor_models as catalog_models_for,
 };
 pub use free::{FREE_FORMAT_VERSION, FreeSource, Prepared, Segment, build as build_free, prepare};
 pub use key::content_key;
 pub use mock::EchoProvider;
-pub use openai::{ENV_API_KEY, ENV_BASE_URL, ENV_MODEL, OpenAiCompatible, env_overrides};
+pub use openai::{
+    ENV_API_KEY, ENV_BASE_URL, ENV_MODEL, OpenAiCompatible, env_overrides, is_local_endpoint,
+};
 pub use plan::{Plan, plan};
 pub use provider::{
     CancelToken, PROMPT_VERSION, ProviderError, SYSTEM_PROMPT, TranslationProvider,
@@ -51,6 +53,6 @@ pub use provider::{
 };
 pub use unit::{TranslationUnit, UnitKind, split_units};
 pub use view::{
-    HeadingAnchor, TRANSLATE_LINK_PREFIX, ViewMode, cache_path, export_path, export_translation,
-    legacy_cache_path, load_cache, render_blocks, render_view, render_view_anchored,
+    TRANSLATE_LINK_PREFIX, ViewMode, cache_path, export_path, export_translation,
+    legacy_cache_path, load_cache, render_blocks, render_blocks_for_key, render_view,
 };

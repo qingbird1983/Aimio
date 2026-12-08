@@ -286,6 +286,7 @@ pub(crate) fn input_action(
 
 /// 说明气泡按钮：只有超长说明才出现。用 `Info` 图标（图标子集无 question-mark）。
 fn help_button(id: String, text: SharedString) -> AnyElement {
+    let trigger_id = format!("{id}-trigger");
     gpui_kit::base::Popover::new(id)
         .anchor(Anchor::TopLeft)
         .trigger_with(move |_open, _window, cx| {
@@ -293,7 +294,7 @@ fn help_button(id: String, text: SharedString) -> AnyElement {
             let hover_ink = ink2(cx);
             let idle = subtle(cx);
             div()
-                .id("help-trigger")
+                .id(trigger_id.clone())
                 .w(px(16.))
                 .h(px(16.))
                 .flex()

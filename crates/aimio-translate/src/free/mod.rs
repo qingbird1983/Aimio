@@ -44,14 +44,6 @@ impl FreeSource {
             Self::Google => tr(locale, Text::FreeSourceGoogle),
         }
     }
-
-    /// 目标语言代码（当前固定译简体中文）。
-    pub fn target_code(self) -> &'static str {
-        match self {
-            Self::Microsoft => "zh-Hans",
-            Self::Google => "zh-CN",
-        }
-    }
 }
 
 /// 按 id 构造 provider；未知 id 返回 `None`（调用方回退模型）。

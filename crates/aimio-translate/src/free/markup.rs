@@ -215,14 +215,11 @@ fn prepare_inline(text: &str, out: &mut Vec<Segment>, texts: &mut Vec<String>) {
                 i = end;
             }
             '<' => {
-                if let Some(offset) = text[i..].find('>') {
-                    let end = i + offset + 1;
-                    if !text[i..end].contains('\n') {
-                        flush(&mut pending, out, texts);
-                        push_keep(out, &text[i..end]);
-                        i = end;
-                        continue;
-                    }
+                if let Some(end) = html_tag_end(text, i) {
+                    flush(&mut pending, out, texts);
+                    push_keep(out, &text[i..end]);
+                    i = end;
+                    continue;
                 }
                 pending.push(ch);
                 i += 1;
@@ -313,11 +310,41 @@ fn url_end(text: &str, start: usize) -> usize {
     end
 }
 
+/// HTML 标签 / 注释 / 自动链接：仅接受 `<` 后紧跟 ASCII 字母、`/` 或 `!` 的同行片段，
+/// 避免把 `a < b and c > d` 这类普通比较式吞掉不译。
+fn html_tag_end(text: &str, start: usize) -> Option<usize> {
+    let next = text[start + 1..].chars().next()?;
+    if !(next.is_ascii_alphabetic() || matches!(next, '/' | '!')) {
+        return None;
+    }
+    let offset = text[start..].find('>')?;
+    let end = start + offset + 1;
+    (!text[start..end].contains('\n')).then_some(end)
+}
+
+/// 行内数学公式 `$...$`：开 `$` 后非空白、闭 `$` 前非空白、闭 `$` 后非数字（避免误吞 `$10 or $99`）。
 fn inline_math_end(text: &str, start: usize) -> Option<usize> {
     let rest = &text[start + 1..];
+    if rest.starts_with('$') || rest.chars().next().is_none_or(char::is_whitespace) {
+        return None;
+    }
     let offset = rest.find('$')?;
+    let inner = &rest[..offset];
+    if inner.is_empty()
+        || inner.contains('\n')
+        || inner.chars().next_back().is_none_or(char::is_whitespace)
+    {
+        return None;
+    }
     let end = start + 1 + offset + 1;
-    (!text[start + 1..end - 1].contains('\n') && end - start <= 200).then_some(end)
+    if text[end..]
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_digit())
+    {
+        return None;
+    }
+    (end - start <= 200).then_some(end)
 }
 
 fn flush(pending: &mut String, out: &mut Vec<Segment>, texts: &mut Vec<String>) {
@@ -377,7 +404,8 @@ fn split_long(text: &str) -> Vec<&str> {
                 .unwrap_or(offset + ch.len_utf8());
             pieces.push(&text[start..end]);
             start = end;
-            count = 0;
+            // 回退切分后剩余已扫描字符仍在下一块里，必须计入长度避免单块膨胀超限。
+            count = text[start..offset + ch.len_utf8()].chars().count();
             last_break = None;
         }
     }
@@ -510,5 +538,39 @@ mod tests {
                 .expect("restore"),
             "这是一句话。\n"
         );
+    }
+
+    #[test]
+    fn angle_brackets_in_comparisons_are_translated_while_html_tags_stay_kept() {
+        let cmp = prepare("Check a < b and c > d here.\n");
+        assert_eq!(cmp.texts(), ["Check a < b and c > d here."]);
+
+        let html = prepare("Click <b>here</b> now.\n");
+        assert_eq!(html.texts(), ["Click", "here", "now."]);
+    }
+
+    #[test]
+    fn currency_dollars_are_translated_while_inline_math_is_kept() {
+        let money = prepare("It costs $10 or $99 today.\n");
+        assert_eq!(money.texts(), ["It costs $10 or $99 today."]);
+
+        let math = prepare("Let $x + 1$ be positive.\n");
+        assert_eq!(math.texts(), ["Let", "be positive."]);
+    }
+
+    #[test]
+    fn split_long_respects_max_chars_after_fallback_break() {
+        // 前部有空白随后连续 3000 个无空白字符：回退切分后若清零计数，第二段会膨胀到 3000 字。
+        let text = format!("hello {}", "w".repeat(3000));
+        let pieces = split_long(&text);
+        assert_eq!(pieces.concat(), text);
+        for piece in &pieces {
+            assert!(
+                piece.chars().count() <= MAX_TEXT_CHARS,
+                "piece length {} exceeded {}",
+                piece.chars().count(),
+                MAX_TEXT_CHARS
+            );
+        }
     }
 }

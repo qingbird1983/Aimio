@@ -145,60 +145,6 @@ impl App {
         self.after_models_changed(cx);
     }
 
-    /// 启用 / 停用单个模型（默认模型下拉只列启用的模型）。
-    /// 列表页暂不展开模型；编辑弹窗的逐模型设置下一轮接入。
-    #[allow(dead_code)]
-    pub(crate) fn set_model_enabled(
-        &mut self,
-        provider_id: &str,
-        model_id: &str,
-        on: bool,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(model) = self
-            .config
-            .providers
-            .iter_mut()
-            .find(|provider| provider.id == provider_id)
-            .and_then(|provider| {
-                provider
-                    .models
-                    .iter_mut()
-                    .find(|model| model.id == model_id)
-            })
-        else {
-            return;
-        };
-        model.enabled = Some(on);
-        self.after_models_changed(cx);
-    }
-
-    /// 从实例里移除一个模型；默认模型落在它身上时回退。
-    /// 列表页暂不展开模型；下一轮接入编辑弹窗的模型管理。
-    #[allow(dead_code)]
-    pub(crate) fn remove_model(
-        &mut self,
-        provider_id: &str,
-        model_id: &str,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(provider) = self
-            .config
-            .providers
-            .iter_mut()
-            .find(|provider| provider.id == provider_id)
-        else {
-            return;
-        };
-        let before = provider.models.len();
-        provider.models.retain(|model| model.id != model_id);
-        if provider.models.len() == before {
-            return;
-        }
-        self.config.ensure_translation_model();
-        self.after_models_changed(cx);
-    }
-
     /// 测试免费源：发一句短翻译，结果推到全局通知面板（不写译文缓存）。
     pub(crate) fn test_free_source(&mut self, source: FreeSource, cx: &mut Context<Self>) {
         let provider = aimio_translate::build_free(source);
@@ -245,7 +191,7 @@ impl App {
             .map(|(provider, model)| {
                 (
                     provider.base_url.clone(),
-                    provider.api_key.clone(),
+                    provider.effective_api_key(),
                     model.id.clone(),
                 )
             });
@@ -296,7 +242,7 @@ impl App {
             return;
         };
         let base_url = provider.base_url.clone();
-        let api_key = provider.api_key.clone();
+        let api_key = provider.effective_api_key();
         let model = provider
             .models
             .first()
@@ -404,12 +350,15 @@ impl App {
                 Ok(Arc::from(aimio_translate::build_free(source)))
             } else {
                 let built = match self.config.translation_selection() {
-                    Some((provider, model)) => OpenAiCompatible::from_sources(
-                        Some(&provider.base_url),
-                        Some(&provider.api_key),
-                        Some(&model.id),
-                        disable_reasoning,
-                    ),
+                    Some((provider, model)) => {
+                        let api_key = provider.effective_api_key();
+                        OpenAiCompatible::from_sources(
+                            Some(&provider.base_url),
+                            Some(&api_key),
+                            Some(&model.id),
+                            disable_reasoning,
+                        )
+                    }
                     // 没有翻译模型时仍允许纯环境变量（旧行为）。
                     None => OpenAiCompatible::from_sources(None, None, None, false),
                 };

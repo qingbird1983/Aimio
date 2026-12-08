@@ -75,23 +75,7 @@ impl MarkdownPlugin for HtmlImagePlugin {
 
     fn render(&self, node: &MarkdownNode, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let image = node.data::<HtmlImage>().expect("html image data");
-        let mut column = div()
-            .w_full()
-            .flex()
-            .flex_col()
-            .items_center()
-            .py(px(8.))
-            .child(self.render_image(image));
-        if !image.alt.trim().is_empty() {
-            column = column.child(
-                div()
-                    .mt(px(6.))
-                    .text_size(px(12.))
-                    .text_color(crate::document_theme::muted_color(cx.theme().is_dark()))
-                    .child(image.alt.clone()),
-            );
-        }
-        column
+        render_block_image(&self.base, image, cx)
     }
 
     fn render_inline(
@@ -163,7 +147,7 @@ impl MarkdownPlugin for MarkdownImagePlugin {
             width: None,
         };
         Some(
-            MarkdownNode::new(NODE_NAME, data.clone())
+            MarkdownNode::new(MD_IMAGE, data.clone())
                 .text(data.alt.clone())
                 .markdown(cx.node_source(node).unwrap_or(image.url.as_str())),
         )
@@ -171,24 +155,33 @@ impl MarkdownPlugin for MarkdownImagePlugin {
 
     fn render(&self, node: &MarkdownNode, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let image = node.data::<HtmlImage>().expect("markdown image data");
-        let mut column = div()
-            .w_full()
-            .flex()
-            .flex_col()
-            .items_center()
-            .py(px(8.))
-            .child(img(image_source(&self.base, &image.src)));
-        if !image.alt.trim().is_empty() {
-            column = column.child(
-                div()
-                    .mt(px(6.))
-                    .text_size(px(12.))
-                    .text_color(crate::document_theme::muted_color(cx.theme().is_dark()))
-                    .child(image.alt.clone()),
-            );
-        }
-        column
+        render_block_image(&self.base, image, cx)
     }
+}
+
+/// 块级图片居中 + 可选图注渲染（HTML `<img>` 与独立成段的 Markdown 图片共用）。
+fn render_block_image(base: &Path, image: &HtmlImage, cx: &App) -> impl IntoElement {
+    let mut element = img(image_source(base, &image.src));
+    if let Some(width) = image.width {
+        element = element.w(px(width));
+    }
+    let mut column = div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .items_center()
+        .py(px(8.))
+        .child(element);
+    if !image.alt.trim().is_empty() {
+        column = column.child(
+            div()
+                .mt(px(6.))
+                .text_size(px(12.))
+                .text_color(crate::document_theme::muted_color(cx.theme().is_dark()))
+                .child(image.alt.clone()),
+        );
+    }
+    column
 }
 
 /// 从 `<img ...>` 里取 src / alt / width；不是完整的 `<img>` 标签则返回 `None`。

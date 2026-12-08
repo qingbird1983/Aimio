@@ -51,6 +51,7 @@ mod sidebar_row;
 mod title_bar;
 mod toolbar_button;
 mod translate;
+mod translate_export;
 mod translate_group;
 mod translate_view;
 mod translate_window;

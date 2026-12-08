@@ -23,16 +23,6 @@ pub enum ViewMode {
 /// 「翻译此段」链接前缀；界面拦截以该前缀开头的链接点击。
 pub const TRANSLATE_LINK_PREFIX: &str = "aimio://translate/";
 
-/// 标题锚点：原文范围 → 该标题在渲染文本里的范围（大纲跳转用）。
-///
-/// 对照模式只覆盖原文标题那一行（不含后面的译文引用块）；仅译文模式覆盖译文
-/// （未译时是原文）。`SourceOnly` 不需要锚点。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HeadingAnchor {
-    pub source: Range<usize>,
-    pub rendered: Range<usize>,
-}
-
 /// 按视图模式渲染：单元之间的原文间隙（空行等）原样保留，原样保留块（代码等）不动。
 ///
 /// `locale` 只影响「未翻译 · 翻译此段」这条界面文案，不影响文档内容。
@@ -43,22 +33,10 @@ pub fn render_view(
     mode: ViewMode,
     locale: Locale,
 ) -> String {
-    render_view_anchored(source, units, cache, mode, locale).0
-}
-
-/// 与 [`render_view`] 相同，同时返回每个标题的渲染范围（大纲跳转用）。
-pub fn render_view_anchored(
-    source: &str,
-    units: &[TranslationUnit],
-    cache: &TranslationCache,
-    mode: ViewMode,
-    locale: Locale,
-) -> (String, Vec<HeadingAnchor>) {
     if mode == ViewMode::SourceOnly {
-        return (source.to_owned(), Vec::new());
+        return source.to_owned();
     }
     let mut out = String::with_capacity(source.len());
-    let mut anchors = Vec::new();
     let mut cursor = 0;
     for unit in units {
         let range = unit.range();
@@ -71,44 +49,27 @@ pub fn render_view_anchored(
             out.push_str(unit.source());
             continue;
         }
-        let heading = unit.kind() == UnitKind::Heading;
-        let rendered = push_rendered_unit(&mut out, unit, cache.get(unit.key()), mode, locale);
-        if heading {
-            anchors.push(HeadingAnchor {
-                source: range.clone(),
-                rendered,
-            });
-        }
+        push_rendered_unit(&mut out, unit, cache.get(unit.key()), mode, locale);
     }
     if cursor < source.len() {
         out.push_str(&source[cursor..]);
     }
-    (out, anchors)
+    out
 }
 
-/// 把单元按视图模式写进 `out`，返回该单元自身内容的渲染范围（标题锚点用）。
-///
-/// 对照模式的译文引用块不算在返回范围里：大纲只跳到原文标题那一行。
+/// 把单元按视图模式写进 `out`。
 fn push_rendered_unit(
     out: &mut String,
     unit: &TranslationUnit,
     translation: Option<&str>,
     mode: ViewMode,
     locale: Locale,
-) -> Range<usize> {
-    let start = out.len();
+) {
     match (mode, translation) {
-        (ViewMode::TranslationOnly, Some(translation)) => {
-            out.push_str(translation);
-            start..out.len()
-        }
-        (ViewMode::TranslationOnly, None) => {
-            out.push_str(unit.source());
-            start..out.len()
-        }
+        (ViewMode::TranslationOnly, Some(translation)) => out.push_str(translation),
+        (ViewMode::TranslationOnly, None) => out.push_str(unit.source()),
         (_, Some(translation)) => {
             out.push_str(unit.source());
-            let end = out.len();
             out.push_str("\n\n");
             // 表格译文不套引用块：`> |` 会把表头 / 分隔行拆成引用里的文本，
             // 整张表退化成段落（Q-030）。原文表 + 译文表并排即可，结构都合法。
@@ -117,11 +78,9 @@ fn push_rendered_unit(
             } else {
                 push_quote(out, translation);
             }
-            start..end
         }
         (_, None) => {
             out.push_str(unit.source());
-            let end = out.len();
             out.push_str("\n\n> ");
             out.push_str(tr(locale, Text::Untranslated));
             out.push_str(" · [");
@@ -130,7 +89,6 @@ fn push_rendered_unit(
             out.push_str(TRANSLATE_LINK_PREFIX);
             out.push_str(unit.key());
             out.push(')');
-            start..end
         }
     }
 }
@@ -177,6 +135,51 @@ pub fn render_blocks(
         ));
     }
     rows
+}
+
+/// 局部渲染：只重渲染包含 `key` 单元的顶层块，返回 `(块索引, 新 Markdown)`。
+///
+/// 流式刷新每 150ms 调用一次；长文档有数千顶层块时只重渲染命中的那几块（通常仅 1 块）。
+#[allow(clippy::too_many_arguments)]
+pub fn render_blocks_for_key(
+    source: &str,
+    units: &[TranslationUnit],
+    blocks: &[Range<usize>],
+    cache: &TranslationCache,
+    mode: ViewMode,
+    locale: Locale,
+    key: &str,
+    partial: &str,
+) -> Vec<(usize, String)> {
+    if mode == ViewMode::SourceOnly || blocks.is_empty() {
+        return Vec::new();
+    }
+    let mut updated = Vec::new();
+    let mut last_block: Option<usize> = None;
+    for unit in units {
+        if !unit.is_translatable() || unit.key() != key {
+            continue;
+        }
+        let ix = blocks.partition_point(|block| block.end <= unit.range().start);
+        if ix >= blocks.len() || last_block == Some(ix) {
+            continue;
+        }
+        last_block = Some(ix);
+        let block = &blocks[ix];
+        let first = units.partition_point(|u| u.range().end <= block.start);
+        let end = units.partition_point(|u| u.range().start < block.end);
+        let rendered = render_block(
+            source,
+            &units[first..end],
+            block,
+            cache,
+            mode,
+            locale,
+            Some((key, partial)),
+        );
+        updated.push((ix, rendered));
+    }
+    updated
 }
 
 /// 单个顶层块的渲染（空行不跨块，块内间隙原样保留）。
@@ -415,44 +418,17 @@ mod tests {
         );
         assert_eq!(rows[0], "第一段译文。");
         assert_eq!(rows[1], "第二段正在");
-    }
 
-    #[test]
-    fn heading_anchor_points_at_the_source_heading() {
-        let source = "# 标题\n\n正文。\n";
-        let doc = aimio_md::Document::parse(source).expect("parse");
-        let units = crate::unit::split_units(&doc);
-
-        let (rendered, anchors) = render_view_anchored(
+        let partial = render_blocks_for_key(
             source,
             &units,
-            &TranslationCache::new(),
-            ViewMode::Both,
-            Locale::ZhCn,
-        );
-        assert_eq!(anchors.len(), 1);
-        assert_eq!(&rendered[anchors[0].rendered.clone()], "# 标题");
-    }
-
-    #[test]
-    fn translated_heading_anchor_points_at_its_translation() {
-        let source = "# 标题\n\n正文。\n";
-        let doc = aimio_md::Document::parse(source).expect("parse");
-        let units = crate::unit::split_units(&doc);
-        let mut cache = TranslationCache::new();
-        for unit in &units {
-            if unit.kind() == UnitKind::Heading {
-                cache.insert(unit.key(), "标题译文");
-            }
-        }
-
-        let (rendered, anchors) = render_view_anchored(
-            source,
-            &units,
+            &blocks,
             &cache,
             ViewMode::TranslationOnly,
             Locale::ZhCn,
+            streaming,
+            "第二段正在",
         );
-        assert_eq!(&rendered[anchors[0].rendered.clone()], "标题译文");
+        assert_eq!(partial, vec![(1, "第二段正在".to_owned())]);
     }
 }

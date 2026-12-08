@@ -272,6 +272,22 @@ impl ProviderEditor {
         cx.notify();
     }
 
+    /// 当前编辑态生效的 API key：输入框优先，空则按 `key_env` 读环境变量。
+    pub(crate) fn resolved_api_key(&self, cx: &Context<Self>) -> String {
+        let direct = self.api_key.read(cx).value().trim().to_owned();
+        if !direct.is_empty() {
+            return direct;
+        }
+        let env_name = self.key_env_input.read(cx).value().trim().to_owned();
+        if env_name.is_empty() {
+            return String::new();
+        }
+        std::env::var(env_name)
+            .ok()
+            .map(|value| value.trim().to_owned())
+            .unwrap_or_default()
+    }
+
     pub(crate) fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let name = self.name.read(cx).value().trim().to_owned();
         let base_url = self
@@ -283,6 +299,7 @@ impl ProviderEditor {
             .to_owned();
         let api_key = self.api_key.read(cx).value().trim().to_owned();
         let key_env = self.key_env_input.read(cx).value().trim().to_owned();
+        let effective_key = self.resolved_api_key(cx);
         let Some(app) = self.app.upgrade() else {
             return;
         };
@@ -292,7 +309,7 @@ impl ProviderEditor {
         };
         self.name_error = name.is_empty() || name_taken;
         self.url_error = !(base_url.starts_with("https://") || base_url.starts_with("http://"));
-        self.key_error = api_key.is_empty();
+        self.key_error = effective_key.is_empty() && !aimio_translate::is_local_endpoint(&base_url);
         if self.name_error || self.url_error {
             self.show_advanced = true;
         }

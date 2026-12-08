@@ -114,7 +114,7 @@ pub struct ProviderProfile {
     pub protocol: Protocol,
     /// API key（存配置目录，不入库）。
     pub api_key: String,
-    /// 环境变量名（如 `DEEPSEEK_API_KEY`）；本期只落数据，运行时仍用全局 `AIMIO_*`。
+    /// 环境变量名（如 `DEEPSEEK_API_KEY`）；当 `api_key` 为空时从该环境变量读取。
     pub key_env: Option<String>,
     /// 整个实例是否启用；缺省为 `true`。禁用后不参与默认模型选择。
     pub enabled: Option<bool>,
@@ -127,8 +127,18 @@ impl ProviderProfile {
         self.models.iter().find(|model| model.id == id)
     }
 
-    pub fn has_model(&self, id: &str) -> bool {
-        self.model(id).is_some()
+    /// 实际生效的 API key：已填写的 `api_key` 优先，为空时按 `key_env` 读环境变量。
+    pub fn effective_api_key(&self) -> String {
+        if !self.api_key.trim().is_empty() {
+            return self.api_key.trim().to_owned();
+        }
+        self.key_env
+            .as_deref()
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .and_then(|name| std::env::var(name).ok())
+            .map(|value| value.trim().to_owned())
+            .unwrap_or_default()
     }
 
     pub fn is_enabled(&self) -> bool {

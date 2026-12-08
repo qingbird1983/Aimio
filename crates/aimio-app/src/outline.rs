@@ -4,7 +4,9 @@
 //! 可靠左 / 靠右切换（配置 `outline_side`）。标题树随 `reparse_units` 在后台解析；
 //! 跳转用 `TextViewState::reveal_range`。源码布局没有右栏，按钮禁用。
 
+use std::collections::HashMap;
 use std::ops::Range;
+use std::rc::Rc;
 use std::time::Duration;
 
 use aimio_config::OutlineSide;
@@ -13,8 +15,8 @@ use aimio_md::{Document, Heading};
 use aimio_translate::UnitKind;
 use gpui_kit::component::{ActiveTheme as _, v_flex};
 use gpui_kit::gpui::{
-    AnyElement, Context, IntoElement, ListAlignment, ListOffset, ListState, ParentElement as _,
-    Pixels, Styled as _, Window, div, px,
+    AnyElement, Context, IntoElement, ListOffset, ListState, ParentElement as _, Pixels,
+    Styled as _, Window, div, px,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 
@@ -22,6 +24,7 @@ use crate::app::{App, Layout};
 use crate::outline_view::{
     OutlineEntry, collapse_icon, flip_icon, outline_icon, outline_item, panel_control,
 };
+pub(crate) use crate::outline_view::{OutlineList, float_height};
 use crate::sidebar::{ink, ink2, muted};
 
 /// 目录面板宽度（固定 240）。
@@ -46,42 +49,6 @@ pub(crate) const PANEL_TOP: f32 = 8.;
 pub(crate) const FLOAT_TOP: f32 = PANEL_TOP + 8.;
 /// 目录条目行高（含 8 的内距）。
 pub(crate) const ROW_HEIGHT: f32 = 28.;
-
-/// 悬浮卡片按内容收缩后的高度：头部 40 + 列表顶部 4 + 条目 + 底部 4，
-/// 条目多时不超过可用高度；空态固定给一行提示的高度。
-pub(crate) fn float_height(rows: usize, available: f32) -> f32 {
-    if rows == 0 {
-        return 96.;
-    }
-    let content = 40. + 4. + rows as f32 * ROW_HEIGHT + 4.;
-    content.min(available.max(96.))
-}
-
-/// 目录列表的滚动状态：固定行高；条目数变化时 reset，当前项变化时滚到该项。
-#[derive(Clone)]
-pub(crate) struct OutlineList {
-    state: ListState,
-}
-
-impl Default for OutlineList {
-    fn default() -> Self {
-        Self {
-            state: ListState::new(0, ListAlignment::Top, px(800.)),
-        }
-    }
-}
-
-impl OutlineList {
-    pub(crate) fn state(&self) -> ListState {
-        self.state.clone()
-    }
-
-    fn sync(&self, count: usize) {
-        if self.state.item_count() != count {
-            self.state.reset(count);
-        }
-    }
-}
 
 impl App {
     /// 目录面板关闭时浮在正文右上 / 左上角的开目录按钮。
@@ -201,7 +168,12 @@ impl App {
     /// 目录列表本体；背景与悬浮样式由调用方按「页边 / 悬浮」决定。
     pub(crate) fn outline_panel(&self, cx: &mut Context<Self>) -> AnyElement {
         let locale = self.locale;
-        let entries = self.outline_entries();
+        // 面板关闭时直接复用上次缓存（保留收起弹簧动画内容），不做扫描与 Markdown 解析。
+        let entries = if !self.outline_open {
+            self.outline_list.cached().unwrap_or_default()
+        } else {
+            self.resolve_outline_entries()
+        };
         let active_index = self.outline_active;
         let normal = ink2(cx);
         let hover = ink(cx);
@@ -259,7 +231,6 @@ impl App {
             );
         } else {
             self.outline_list.sync(entries.len());
-            let entries = std::rc::Rc::new(entries);
             let rows = entries.clone();
             let state = self.outline_list.state();
             let list = gpui_kit::gpui::list(state.clone(), move |index, _window, _cx| {
@@ -418,25 +389,63 @@ impl App {
         }));
     }
 
-    /// 大纲条目：标题显示**当前译到哪就用哪的译文**，未译时保留原文。
-    ///
-    /// 译文缓存按标题单元的内容哈希命中；正在流式生成的那个标题直接用部分译文，
-    /// 所以文档译到哪，大纲就同步到哪，不会出现「文档译了十块、大纲还是原文」。
-    fn outline_entries(&self) -> Vec<OutlineEntry> {
+    /// 取出或重建大纲条目缓存：原文模式直接显示原文标题；译文模式用 `HashMap` 单次映射。
+    fn resolve_outline_entries(&self) -> Rc<Vec<OutlineEntry>> {
+        let streaming_heading = self.translation_on
+            && self.translation.streaming.as_ref().is_some_and(|stream| {
+                self.units
+                    .iter()
+                    .any(|unit| unit.kind() == UnitKind::Heading && unit.key() == stream.key)
+            });
+        if !streaming_heading && let Some(cached) = self.outline_list.cached() {
+            return cached;
+        }
+        let entries = Rc::new(self.build_outline_entries());
+        if !streaming_heading {
+            self.outline_list.store(entries.clone());
+        }
+        entries
+    }
+
+    fn build_outline_entries(&self) -> Vec<OutlineEntry> {
+        if !self.translation_on {
+            return self
+                .outline
+                .iter()
+                .map(|heading| OutlineEntry {
+                    depth: heading.depth,
+                    text: heading.text.clone(),
+                    range: heading.range.clone(),
+                })
+                .collect();
+        }
+        let by_range: HashMap<Range<usize>, &aimio_translate::TranslationUnit> = self
+            .units
+            .iter()
+            .filter(|unit| unit.kind() == UnitKind::Heading)
+            .map(|unit| (unit.range(), unit))
+            .collect();
         self.outline
             .iter()
-            .map(|heading| OutlineEntry {
-                depth: heading.depth,
-                text: self.outline_title(heading),
-                range: heading.range.clone(),
+            .map(|heading| {
+                let text = by_range
+                    .get(&heading.range)
+                    .map(|unit| self.outline_title_for_unit(heading, unit))
+                    .unwrap_or_else(|| heading.text.clone());
+                OutlineEntry {
+                    depth: heading.depth,
+                    text,
+                    range: heading.range.clone(),
+                }
             })
             .collect()
     }
 
-    fn outline_title(&self, heading: &Heading) -> String {
-        let Some(unit) = heading_unit(&self.units, heading) else {
-            return heading.text.clone();
-        };
+    fn outline_title_for_unit(
+        &self,
+        heading: &Heading,
+        unit: &aimio_translate::TranslationUnit,
+    ) -> String {
         if let Some(stream) = &self.translation.streaming
             && stream.key == unit.key()
             && let Ok(partial) = stream.text.lock()
@@ -458,7 +467,8 @@ fn scroll_top_to_block(top: usize, total: usize, blocks: usize) -> usize {
     }
 }
 
-/// 标题对应的翻译单元：按源范围匹配（大纲与单元来自同一次解析）。
+/// 标题对应的翻译单元：按源范围匹配（测试辅助）。
+#[cfg(test)]
 fn heading_unit<'a>(
     units: &'a [aimio_translate::TranslationUnit],
     heading: &Heading,

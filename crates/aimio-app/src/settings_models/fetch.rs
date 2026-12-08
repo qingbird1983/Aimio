@@ -40,8 +40,10 @@ impl ProviderEditor {
 
     pub(crate) fn test_connection(&mut self, cx: &mut Context<Self>) {
         let base_url = self.base_url.read(cx).value().trim().to_owned();
-        let api_key = self.api_key.read(cx).value().trim().to_owned();
-        if base_url.is_empty() || api_key.is_empty() {
+        let api_key = self.resolved_api_key(cx);
+        if base_url.is_empty()
+            || (api_key.is_empty() && !aimio_translate::is_local_endpoint(&base_url))
+        {
             self.report_test(
                 Err(tr(self.locale, Text::SettingsProviderKeyMissing).to_owned()),
                 cx,
@@ -81,8 +83,10 @@ impl ProviderEditor {
 
     pub(crate) fn fetch_models(&mut self, cx: &mut Context<Self>) {
         let base_url = self.base_url.read(cx).value().trim().to_owned();
-        let api_key = self.api_key.read(cx).value().trim().to_owned();
-        if base_url.is_empty() || api_key.is_empty() {
+        let api_key = self.resolved_api_key(cx);
+        if base_url.is_empty()
+            || (api_key.is_empty() && !aimio_translate::is_local_endpoint(&base_url))
+        {
             self.fetch_error = Some(tr(self.locale, Text::SettingsProviderKeyMissing).to_owned());
             cx.notify();
             return;

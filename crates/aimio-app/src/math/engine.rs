@@ -156,10 +156,17 @@ impl Engine<'_> {
         if t.is_empty() {
             return;
         }
+        let fallbacks = if cfg!(target_os = "windows") {
+            vec!["Microsoft YaHei".into(), "PingFang SC".into()]
+        } else if cfg!(target_os = "macos") {
+            vec!["PingFang SC".into()]
+        } else {
+            vec!["Noto Sans CJK SC".into(), "PingFang SC".into()]
+        };
         let font = Font {
             family: cx.family.into(),
             features: FontFeatures::default(),
-            fallbacks: Some(FontFallbacks::from_fonts(vec!["PingFang SC".into()])),
+            fallbacks: Some(FontFallbacks::from_fonts(fallbacks)),
             weight: if cx.bold {
                 FontWeight::BOLD
             } else {

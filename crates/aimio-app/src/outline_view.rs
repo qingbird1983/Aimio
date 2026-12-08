@@ -1,13 +1,15 @@
 //! 目录面板的视图零件：图标、头部按钮与条目行（数据与跳转仍在 `outline.rs`）。
 
+use std::cell::RefCell;
 use std::ops::Range;
+use std::rc::Rc;
 
 use aimio_config::OutlineSide;
 use gpui_kit::component::{Icon, tooltip::Tooltip};
 use gpui_kit::gpui::{
-    AnyElement, Context, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, Size, StatefulInteractiveElement as _, Styled as _, Transformation, WeakEntity,
-    div, px,
+    AnyElement, Context, Hsla, InteractiveElement as _, IntoElement, ListAlignment, ListState,
+    ParentElement as _, SharedString, Size, StatefulInteractiveElement as _, Styled as _,
+    Transformation, WeakEntity, div, px,
 };
 
 use crate::app::App;
@@ -60,6 +62,56 @@ pub(crate) struct OutlineEntry {
     pub(crate) depth: u8,
     pub(crate) text: String,
     pub(crate) range: Range<usize>,
+}
+
+/// 悬浮卡片按内容收缩后的高度：头部 40 + 列表顶部 4 + 条目 + 底部 4，
+/// 条目多时不超过可用高度；空态固定给一行提示的高度。
+pub(crate) fn float_height(rows: usize, available: f32) -> f32 {
+    if rows == 0 {
+        return 96.;
+    }
+    let content = 40. + 4. + rows as f32 * ROW_HEIGHT + 4.;
+    content.min(available.max(96.))
+}
+
+/// 目录列表的滚动状态与条目缓存：固定行高，避免收起态或普通帧反复扫描重建条目。
+#[derive(Clone)]
+pub(crate) struct OutlineList {
+    state: ListState,
+    entries: Rc<RefCell<Option<Rc<Vec<OutlineEntry>>>>>,
+}
+
+impl Default for OutlineList {
+    fn default() -> Self {
+        Self {
+            state: ListState::new(0, ListAlignment::Top, px(800.)),
+            entries: Rc::new(RefCell::new(None)),
+        }
+    }
+}
+
+impl OutlineList {
+    pub(crate) fn state(&self) -> ListState {
+        self.state.clone()
+    }
+
+    pub(crate) fn invalidate(&self) {
+        *self.entries.borrow_mut() = None;
+    }
+
+    pub(crate) fn cached(&self) -> Option<Rc<Vec<OutlineEntry>>> {
+        self.entries.borrow().clone()
+    }
+
+    pub(crate) fn store(&self, entries: Rc<Vec<OutlineEntry>>) {
+        *self.entries.borrow_mut() = Some(entries);
+    }
+
+    pub(crate) fn sync(&self, count: usize) {
+        if self.state.item_count() != count {
+            self.state.reset(count);
+        }
+    }
 }
 
 /// 面板里的一行：最多一级缩进（H1/H2 不缩进，H3+ 缩进 12），淡色，当前项加深。

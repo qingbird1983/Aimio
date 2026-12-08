@@ -188,16 +188,6 @@ pub enum TranslationEngine {
     Model,
 }
 
-/// 一个功能的模型调用设置（基座之上的消费者配置）。
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct FeatureSettings {
-    /// 该功能使用的模型；引用 `providers` 里的实例与模型。
-    pub model: Option<ModelRef>,
-    /// 该功能是否请求关闭思考模式；`None` = 用模型默认（Q-039）。
-    pub disable_reasoning: Option<bool>,
-}
-
 /// 翻译功能：引擎 + 免费源 + 模型调用设置。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
