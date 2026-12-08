@@ -29,7 +29,7 @@ use crate::settings_view::{
     outline_side_value, startup_value, theme_of, theme_value,
 };
 use crate::settings_widgets::{
-    DropdownCurrent, DropdownOption, PickHandler, ROW_PAD_X, card, group_title, muted, setting_row,
+    DropdownCurrent, DropdownOption, PickHandler, ROW_PAD_X, card, muted, page_title, setting_row,
     subtle,
 };
 
@@ -227,7 +227,7 @@ impl App {
         v_flex()
             .w_full()
             .gap_2()
-            .child(group_title(tr(locale, Text::SettingsGeneral), cx))
+            .child(page_title(tr(locale, Text::SettingsGeneral), cx))
             .child(
                 card(cx)
                     .child(setting_row(
@@ -339,7 +339,7 @@ impl App {
         v_flex()
             .w_full()
             .gap_2()
-            .child(group_title(tr(locale, Text::SettingsAppearance), cx))
+            .child(page_title(tr(locale, Text::SettingsAppearance), cx))
             .child(
                 card(cx)
                     .child(setting_row(
@@ -406,7 +406,7 @@ impl App {
         v_flex()
             .w_full()
             .gap_2()
-            .child(group_title(tr(locale, Text::SettingsLibrary), cx))
+            .child(page_title(tr(locale, Text::SettingsLibrary), cx))
             .child(
                 card(cx)
                     .child(
@@ -488,7 +488,7 @@ impl App {
         v_flex()
             .w_full()
             .gap_2()
-            .child(group_title(tr(locale, Text::SettingsAbout), cx))
+            .child(page_title(tr(locale, Text::SettingsAbout), cx))
             .child(
                 card(cx)
                     .child(row(

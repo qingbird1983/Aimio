@@ -20,7 +20,7 @@ use crate::settings_pages::divider;
 use crate::settings_provider::EngineTest;
 use crate::settings_view::{ChoiceKey, SettingsPageId};
 use crate::settings_widgets::{
-    DropdownCurrent, DropdownOption, Leading, ROW_PAD_X, card, group_title, muted, setting_row,
+    DropdownCurrent, DropdownOption, Leading, ROW_PAD_X, card, muted, page_title, setting_row,
 };
 use crate::typography;
 
@@ -75,7 +75,7 @@ impl App {
         v_flex()
             .w_full()
             .gap_2()
-            .child(group_title(tr(locale, Text::SettingsTranslation), cx))
+            .child(page_title(tr(locale, Text::SettingsTranslation), cx))
             .child(service)
             .child(
                 card(cx).child(setting_row(

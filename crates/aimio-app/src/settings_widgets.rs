@@ -44,8 +44,10 @@ pub(crate) const ROW_PAD_Y: f32 = 17.;
 /// 行最小高。
 pub(crate) const ROW_MIN_H: f32 = 62.;
 
-/// 分组标题：比正文（14）大一档，作为各详细设置页左上的小标题。
+/// 分组标题：页面标题下一级的小标题（快捷键页的「应用与窗口」等）。
 const GROUP_TITLE: f32 = 15.;
+/// 页面标题：各详细设置页顶部的大标题（「通用」「外观」「快捷键」…）。
+const PAGE_TITLE: f32 = 20.;
 const ROW_TITLE: f32 = crate::typography::TEXT;
 const ROW_DESC: f32 = crate::typography::TEXT_SMALL;
 /// 超过这个字符数的说明带气泡（gpui 无法在 render 期测量文本宽度，按文案长度判定）。
@@ -170,8 +172,17 @@ pub(crate) type PickHandler<T> = Rc<dyn Fn(T, &mut Window, &mut GpuiApp) + 'stat
 
 /// 分组标题：13 SEMIBOLD ink-2。
 pub(crate) fn group_title(text: impl Into<SharedString>, cx: &GpuiApp) -> impl IntoElement {
+    title_at(GROUP_TITLE, text, cx)
+}
+
+/// 页面大标题（各详细设置页顶部，与分组标题同一套颜色与字重）。
+pub(crate) fn page_title(text: impl Into<SharedString>, cx: &GpuiApp) -> impl IntoElement {
+    title_at(PAGE_TITLE, text, cx)
+}
+
+fn title_at(size: f32, text: impl Into<SharedString>, cx: &GpuiApp) -> impl IntoElement {
     div()
-        .text_size(px(GROUP_TITLE))
+        .text_size(px(size))
         .font_weight(crate::typography::HEADING_WEIGHT)
         .text_color(ink2(cx))
         .child(text.into())

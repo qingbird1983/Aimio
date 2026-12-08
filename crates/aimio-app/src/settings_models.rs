@@ -24,7 +24,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use crate::app::App;
 use crate::more_menu::{MENU_WIDTH, menu_item};
 use crate::provider_logo::provider_logo;
-use crate::settings_widgets::{card, group_title, muted};
+use crate::settings_widgets::{card, muted, page_title};
 use crate::sidebar::hover_fills;
 use crate::title_bar::icon;
 use crate::typography;
@@ -197,7 +197,7 @@ impl App {
                     .w_full()
                     .items_center()
                     .justify_between()
-                    .child(group_title(tr(locale, Text::SettingsModels), cx))
+                    .child(page_title(tr(locale, Text::SettingsModels), cx))
                     .child(
                         Button::new("new-provider")
                             .primary()

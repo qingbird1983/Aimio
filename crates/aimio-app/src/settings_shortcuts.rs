@@ -15,7 +15,7 @@ use gpui_kit::gpui::{
 };
 
 use crate::app::App;
-use crate::settings_widgets::{card, group_title, muted};
+use crate::settings_widgets::{card, group_title, muted, page_title};
 
 impl App {
     pub(crate) fn shortcuts_page(&self, locale: Locale, cx: &mut Context<Self>) -> AnyElement {
@@ -81,12 +81,7 @@ impl App {
                     .w_full()
                     .items_center()
                     .justify_between()
-                    .child(
-                        div()
-                            .text_size(px(20.))
-                            .font_weight(crate::typography::HEADING_WEIGHT)
-                            .child(tr(locale, Text::SettingsShortcuts)),
-                    )
+                    .child(page_title(tr(locale, Text::SettingsShortcuts), cx))
                     .child(div().w(px(260.)).child(
                         Input::new(&self.shortcut_query).prefix(crate::title_bar::icon(
                             IconName::Search,
