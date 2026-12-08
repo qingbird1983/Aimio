@@ -212,18 +212,7 @@ impl TranslationProvider for OpenAiCompatible {
 
         // 逐行读 SSE；取消时直接返回，reader 随之 drop → 连接中断。
         let reader = response.into_body().into_reader();
-        let mut translation = String::new();
-        for line in BufReader::new(reader).lines() {
-            if cancel.is_cancelled() {
-                return Err(ProviderError::Cancelled);
-            }
-            let line = line.map_err(|error| ProviderError::Http(error.to_string()))?;
-            if let Some(delta) = parse_sse_data(&line)? {
-                on_chunk(&delta);
-                translation.push_str(&delta);
-            }
-        }
-        Ok(translation)
+        read_sse_stream(BufReader::new(reader), cancel, on_chunk)
     }
 
     fn list_models(&self) -> Result<Vec<String>, ProviderError> {
@@ -242,6 +231,29 @@ impl TranslationProvider for OpenAiCompatible {
             .map_err(|error| ProviderError::Protocol(error.to_string()))?;
         Ok(body.data.into_iter().map(|entry| entry.id).collect())
     }
+}
+
+/// 逐行读取 SSE 流并拼出完整译文。
+fn read_sse_stream<R: BufRead>(
+    reader: R,
+    cancel: &CancelToken,
+    on_chunk: &mut dyn FnMut(&str),
+) -> Result<String, ProviderError> {
+    let mut translation = String::new();
+    for line in reader.lines() {
+        if cancel.is_cancelled() {
+            return Err(ProviderError::Cancelled);
+        }
+        let line = line.map_err(|error| ProviderError::Http(error.to_string()))?;
+        if let Some(delta) = parse_sse_data(&line)? {
+            on_chunk(&delta);
+            translation.push_str(&delta);
+        }
+    }
+    if translation.trim().is_empty() {
+        return Err(ProviderError::Protocol("empty translation".into()));
+    }
+    Ok(translation)
 }
 
 /// 解析一行 SSE：返回该行携带的增量文本。
@@ -338,5 +350,38 @@ mod tests {
         let provider = OpenAiCompatible::new("https://api.deepseek.com", "key", "deepseek-flash");
         assert!(!provider.disable_reasoning);
         assert!(provider.disable_reasoning(true).disable_reasoning);
+    }
+
+    #[test]
+    fn empty_sse_stream_returns_protocol_error() {
+        let cancel = CancelToken::new();
+        let body = "data: {\"choices\":[{\"delta\":{}}]}\n\ndata: [DONE]\n";
+        let result = read_sse_stream(std::io::Cursor::new(body), &cancel, &mut |_| {});
+        assert!(matches!(result, Err(ProviderError::Protocol(_))));
+
+        let whitespace = "data: {\"choices\":[{\"delta\":{\"content\":\"   \"}}]}\n";
+        let result = read_sse_stream(std::io::Cursor::new(whitespace), &cancel, &mut |_| {});
+        assert!(matches!(result, Err(ProviderError::Protocol(_))));
+    }
+
+    #[test]
+    fn sse_stream_collects_chunks_and_respects_cancel() {
+        let cancel = CancelToken::new();
+        let body = concat!(
+            "data: {\"choices\":[{\"delta\":{\"content\":\"你好\"}}]}\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"世界\"}}]}\n",
+            "data: [DONE]\n",
+        );
+        let mut seen = Vec::new();
+        let out = read_sse_stream(std::io::Cursor::new(body), &cancel, &mut |c| {
+            seen.push(c.to_owned());
+        })
+        .unwrap();
+        assert_eq!(out, "你好世界");
+        assert_eq!(seen, ["你好", "世界"]);
+
+        cancel.cancel();
+        let cancelled = read_sse_stream(std::io::Cursor::new(body), &cancel, &mut |_| {});
+        assert!(matches!(cancelled, Err(ProviderError::Cancelled)));
     }
 }

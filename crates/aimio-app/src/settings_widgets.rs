@@ -106,7 +106,7 @@ impl DropdownOption {
 
     pub(crate) fn free(source: FreeSource, label: impl Into<SharedString>) -> Self {
         Self {
-            value: format!("free:{}", source.id()).into(),
+            value: source.id().into(),
             label: label.into(),
             leading: Leading::Free(source),
         }
@@ -501,5 +501,18 @@ impl MainApp {
                     .into_any_element()
             })
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn free_dropdown_option_values_round_trip_with_free_source() {
+        for source in FreeSource::ALL {
+            let option = DropdownOption::free(source, source.id());
+            assert_eq!(FreeSource::from_id(option.value.as_ref()), Some(source));
+        }
     }
 }

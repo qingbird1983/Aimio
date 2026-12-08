@@ -186,11 +186,7 @@ impl App {
             return;
         }
         let blocks = self.block_ranges.len();
-        let block = if total == blocks {
-            top
-        } else {
-            (top.saturating_mul(blocks) / total).min(blocks - 1)
-        };
+        let block = scroll_top_to_block(top, total, blocks);
         let offset = self.block_ranges[block].start;
         let active = self
             .outline
@@ -453,6 +449,15 @@ impl App {
     }
 }
 
+/// 把渲染列表滚动顶行换算为顶层块索引（始终收界在 `0..blocks`）。
+fn scroll_top_to_block(top: usize, total: usize, blocks: usize) -> usize {
+    if total == blocks {
+        top.min(blocks - 1)
+    } else {
+        (top.saturating_mul(blocks) / total).min(blocks - 1)
+    }
+}
+
 /// 标题对应的翻译单元：按源范围匹配（大纲与单元来自同一次解析）。
 fn heading_unit<'a>(
     units: &'a [aimio_translate::TranslationUnit],
@@ -526,5 +531,12 @@ mod tests {
             display_heading(&heading, Some("## 中文**标题**")),
             "中文标题"
         );
+    }
+
+    #[test]
+    fn scroll_top_at_end_clamps_to_last_block() {
+        assert_eq!(scroll_top_to_block(10, 10, 10), 9);
+        assert_eq!(scroll_top_to_block(12, 10, 10), 9);
+        assert_eq!(scroll_top_to_block(0, 10, 10), 0);
     }
 }

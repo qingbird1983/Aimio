@@ -101,11 +101,17 @@ fn chunks(text: &str, max_bytes: usize) -> Vec<&str> {
         while end > start && !text.is_char_boundary(end) {
             end -= 1;
         }
+        if end == start {
+            end = start + text[start..].chars().next().map_or(1, char::len_utf8);
+        }
         if end < text.len()
-            && let Some(offset) = text[start..end].rfind(char::is_whitespace)
+            && let Some((offset, ch)) = text[start..end]
+                .char_indices()
+                .rev()
+                .find(|(_, ch)| ch.is_whitespace())
             && offset > (end - start) / 2
         {
-            end = start + offset + 1;
+            end = start + offset + ch.len_utf8();
         }
         chunks.push(&text[start..end]);
         start = end;
@@ -130,5 +136,16 @@ mod tests {
         assert!(pieces.iter().all(|piece| piece.len() <= 1600));
         assert_eq!(pieces.concat(), text);
         assert!(pieces.iter().all(|piece| !piece.is_empty()));
+    }
+
+    #[test]
+    fn long_text_with_multibyte_whitespace_does_not_panic() {
+        for space in ["\u{3000}", "\u{00A0}"] {
+            let text = format!("这是一段包含多字节空白的文本{space}").repeat(120);
+            let pieces = chunks(&text, MAX_TEXT_BYTES);
+            assert!(pieces.len() > 1);
+            assert!(pieces.iter().all(|piece| piece.len() <= MAX_TEXT_BYTES));
+            assert_eq!(pieces.concat(), text);
+        }
     }
 }

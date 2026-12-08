@@ -260,8 +260,10 @@ impl App {
             }
             this.update(cx, |this, cx| {
                 this.finish_translation(session, cx);
-                // 本批译完后，窗口内若还有未译段就继续；否则暂停等滚动。
-                this.pump_window_translation(cx);
+                // 本批译完后，若用户未点停止且窗口内还有未译段就继续；否则暂停等滚动。
+                if !this.cancel.is_cancelled() {
+                    this.pump_window_translation(cx);
+                }
             })
             .ok();
         })
@@ -530,10 +532,13 @@ impl App {
     }
 }
 
-/// 删除缓存目录里的 `.json` 文件（保留目录本身）。
+/// 删除缓存目录里的译文 `.json` 文件（保留目录本身与 models.dev 模型目录缓存）。
 fn clear_cache_directory(dir: &Path) -> std::io::Result<()> {
     for entry in std::fs::read_dir(dir)? {
         let path = entry?.path();
+        if path.file_name() == Some(std::ffi::OsStr::new("models-dev.json")) {
+            continue;
+        }
         if path.extension().and_then(|extension| extension.to_str()) == Some("json") {
             std::fs::remove_file(path)?;
         }
@@ -574,5 +579,18 @@ mod tests {
             Some(&["not-a-real-key".to_owned()]),
         );
         assert!(targets.is_empty());
+    }
+
+    #[test]
+    fn clear_cache_directory_preserves_model_catalog() {
+        let dir = std::env::temp_dir().join(format!("aimio-clear-cache-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        std::fs::write(dir.join("models-dev.json"), "{}").expect("catalog");
+        std::fs::write(dir.join("doc-hash.json"), "{}").expect("translation");
+        clear_cache_directory(&dir).expect("clear");
+        assert!(dir.join("models-dev.json").exists());
+        assert!(!dir.join("doc-hash.json").exists());
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

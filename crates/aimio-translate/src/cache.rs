@@ -1,8 +1,10 @@
 //! 译文缓存：按内容键存取译文，JSON 落盘。
 
 use std::collections::{BTreeMap, HashSet};
+use std::ffi::OsString;
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
@@ -216,12 +218,26 @@ impl TranslationCache {
     }
 }
 
-/// 原子写：先写同目录临时文件（fsync 落盘）再改名覆盖目标。
+fn temp_path_for(path: &Path) -> PathBuf {
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+    let mut name = OsString::from(".");
+    match path.file_name() {
+        Some(file) => name.push(file),
+        None => name.push("aimio"),
+    }
+    name.push(format!(".{}.{seq}.aimio-tmp", std::process::id()));
+    match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.join(name),
+        _ => PathBuf::from(name),
+    }
+}
+
+/// 原子写：先写同目录唯一临时文件（fsync 落盘）再改名覆盖目标。
 ///
-/// 直接 `fs::write` 是先截断再写入——写一半崩溃 / 断电 / 磁盘满会把原文件留在半截状态；
-/// 临时文件 + 改名让目标要么是旧内容、要么是完整新内容。失败时清理临时文件。
-fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), std::io::Error> {
-    let tmp = path.with_extension("aimio-tmp");
+/// 供译文缓存与模型目录缓存共用；唯一临时名避免多窗口并发保存时互相截断。
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), std::io::Error> {
+    let tmp = temp_path_for(path);
     let result = (|| -> std::io::Result<()> {
         let mut file = std::fs::File::create(&tmp)?;
         use std::io::Write as _;

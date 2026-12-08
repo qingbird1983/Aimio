@@ -97,6 +97,7 @@ impl App {
         // 否则它会把译文写进新文档的缓存文件。
         self.session_generation += 1;
         self.cancel.cancel();
+        self.cancel = aimio_translate::CancelToken::new();
         // 收尾的 `finish_translation` 认 session，切换后不会再替上一篇落盘：
         // 已译段落必须在换缓存之前自己存下来。
         let cache_error = self.save_cache();
@@ -165,6 +166,7 @@ impl App {
         self.main_view = crate::app::MainView::Document;
         self.session_generation += 1;
         self.cancel.cancel();
+        self.cancel = aimio_translate::CancelToken::new();
         self.document = Document::None;
         self.document_path = None;
         self.source.clear();

@@ -238,19 +238,7 @@ pub fn save_cache(path: &Path, catalog: &Catalog, raw: &Value) -> Result<(), Cat
         raw: raw.clone(),
     };
     let bytes = serde_json::to_vec(&file)?;
-    let tmp = path.with_extension("aimio-tmp");
-    let result = (|| -> std::io::Result<()> {
-        use std::io::Write as _;
-        let mut handle = std::fs::File::create(&tmp)?;
-        handle.write_all(&bytes)?;
-        handle.sync_all()?;
-        drop(handle);
-        std::fs::rename(&tmp, path)
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
-    result.map_err(CatalogError::Io)
+    crate::cache::write_atomic(path, &bytes).map_err(CatalogError::Io)
 }
 
 /// 按服务商名称 / 地址筛出目录里的模型。

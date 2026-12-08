@@ -8,8 +8,10 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+mod atomic;
 mod model;
 
+pub use atomic::write_atomic;
 use model::ConfigV1;
 pub use model::{Attachments, ModelParams, ModelProfile, ModelRef, Protocol, ProviderProfile};
 
@@ -390,26 +392,6 @@ impl From<serde_json::Error> for ConfigError {
 /// 侧栏宽度的静态范围：手改配置写歪了也不至于把界面挤坏。
 pub fn clamp_sidebar_width(width: u32) -> u32 {
     width.clamp(SIDEBAR_WIDTH_MIN, SIDEBAR_WIDTH_MAX)
-}
-
-/// 原子写：先写同目录临时文件（fsync 落盘）再改名覆盖目标。
-///
-/// 直接 `fs::write` 是先截断再写入——写一半崩溃 / 断电 / 磁盘满会把原文件留在半截状态；
-/// 临时文件 + 改名让目标要么是旧内容、要么是完整新内容。失败时清理临时文件。
-fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let tmp = path.with_extension("aimio-tmp");
-    let result = (|| -> std::io::Result<()> {
-        let mut file = std::fs::File::create(&tmp)?;
-        use std::io::Write as _;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        drop(file);
-        std::fs::rename(&tmp, path)
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
-    result
 }
 
 impl Config {

@@ -22,22 +22,10 @@ actions!([Save]);
 
 /// 把 `text` 写到 `path`。保存原文与导出译文共用。
 ///
-/// 走原子写（同目录临时文件 → fsync → 改名覆盖）：直接 `fs::write` 先截断再写入，
-/// 写一半崩溃 / 断电 / 磁盘满会把原文件留在半截状态——保存是唯一写原文的路径，不能冒这个险。
+/// 走 `aimio_config::write_atomic`（同目录唯一临时文件 → fsync → 改名覆盖）：
+/// 保存是唯一写原文的路径，不能先截断再写，也不能多窗口共用固定临时名。
 pub(crate) fn write_document(path: &Path, text: &str) -> std::io::Result<()> {
-    let tmp = path.with_extension("aimio-tmp");
-    let result = (|| -> std::io::Result<()> {
-        let mut file = std::fs::File::create(&tmp)?;
-        use std::io::Write as _;
-        file.write_all(text.as_bytes())?;
-        file.sync_all()?;
-        drop(file);
-        std::fs::rename(&tmp, path)
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
-    result
+    aimio_config::write_atomic(path, text.as_bytes())
 }
 
 impl App {

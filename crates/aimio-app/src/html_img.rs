@@ -217,6 +217,9 @@ fn parse_img_tag(html: &str) -> Option<HtmlImage> {
         let name_end = rest
             .find(|c: char| c.is_whitespace() || c == '=' || c == '>' || c == '/')
             .unwrap_or(rest.len());
+        if name_end == 0 {
+            return None;
+        }
         let name = rest[..name_end].to_ascii_lowercase();
         rest = rest[name_end..].trim_start();
         if !rest.starts_with('=') {
@@ -285,6 +288,14 @@ mod tests {
         assert!(parse_img_tag("<div>hi</div>").is_none());
         assert!(parse_img_tag("<img>").is_none());
         assert!(parse_img_tag("<img alt=\"x\">").is_none());
+    }
+
+    #[test]
+    fn rejects_malformed_img_without_hanging() {
+        assert!(parse_img_tag("<img src=\"a.png\" / >").is_none());
+        assert!(parse_img_tag("<img / src=\"a.png\">").is_none());
+        assert!(parse_img_tag("<img =1>").is_none());
+        assert!(parse_img_tag("<img />").is_none());
     }
 
     #[test]

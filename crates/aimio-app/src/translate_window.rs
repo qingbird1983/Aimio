@@ -7,7 +7,7 @@ use std::ops::Range;
 use std::time::Duration;
 
 use aimio_i18n::{Text, tr};
-use aimio_translate::TranslationUnit;
+use aimio_translate::{CancelToken, TranslationUnit};
 use gpui_kit::gpui::Context;
 
 use crate::app::App;
@@ -27,6 +27,7 @@ impl App {
             cx.notify();
             return;
         }
+        self.cancel = CancelToken::new();
         self.translation_on = true;
         self.visible_blocks = None;
         self.sync_visible_pane(cx);
@@ -48,7 +49,13 @@ impl App {
     /// 滚动 / 一批译完后：窗口内还有未译段就继续，否则暂停。
     pub(crate) fn pump_window_translation(&mut self, cx: &mut Context<Self>) {
         // 失败段不自动重试（Q-023 决策）：等用户点「重试失败段」或重新点翻译。
-        if !self.translation_on || self.running || !self.units_ready || !self.failures.is_empty() {
+        if !should_pump_window(
+            self.translation_on,
+            self.running,
+            self.units_ready,
+            !self.failures.is_empty(),
+            self.cancel.is_cancelled(),
+        ) {
             return;
         }
         let targets = self.window_targets(cx);
@@ -135,6 +142,17 @@ impl App {
     }
 }
 
+/// 是否允许自动续译当前窗口（停止或有失败段时必须暂停，等用户显式重开）。
+fn should_pump_window(
+    translation_on: bool,
+    running: bool,
+    units_ready: bool,
+    has_failures: bool,
+    cancelled: bool,
+) -> bool {
+    translation_on && !running && units_ready && !has_failures && !cancelled
+}
+
 /// 可见渲染块范围 → 顶层块范围（含前后各一块预取）。
 ///
 /// 原文预览与译文列表的渲染块都与顶层块一一对应，比例通常是 1:1；这里保留比例换算
@@ -179,5 +197,11 @@ mod tests {
     fn source_window_falls_back_to_the_first_blocks() {
         assert_eq!(visible_source_blocks(0, 100, None), 0..8);
         assert_eq!(visible_source_blocks(10, 3, None), 0..3);
+    }
+
+    #[test]
+    fn cancelled_translation_does_not_auto_pump() {
+        assert!(!should_pump_window(true, false, true, false, true));
+        assert!(should_pump_window(true, false, true, false, false));
     }
 }

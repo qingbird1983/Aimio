@@ -196,7 +196,7 @@ impl App {
         let control = self.setting_dropdown(
             "free-source",
             DropdownCurrent {
-                value: format!("free:{}", source.id()).into(),
+                value: source.id().into(),
                 label: label(source).into(),
                 leading: Leading::Free(source),
             },
