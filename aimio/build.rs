@@ -3,6 +3,7 @@
 //! 图标源与窗口图标同一份 `crates/aimio-app/assets/brand/aimio.ico`（Q-027 的产物）。
 
 fn main() {
+    println!("cargo:rerun-if-changed=../crates/aimio-app/assets/brand/aimio.ico");
     #[cfg(windows)]
     {
         let mut res = winresource::WindowsResource::new();

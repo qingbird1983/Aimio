@@ -11,8 +11,8 @@
   <rect x="10" y="10" width="1004" height="1004" rx="188" fill="none" stroke="#5E7899" stroke-width="5"/>
   <rect x="18" y="18" width="988" height="988" rx="180" fill="none" stroke="#CFE0F0" stroke-width="3" opacity="0.45"/>
   <rect x="5" y="5" width="1014" height="1014" rx="193" fill="none" stroke="#000000" stroke-width="4" opacity="0.4"/>
-  <!-- 连字：M 蓝在后，A 白在前，横杠右端断开 -->
-  <g transform="translate(-16 -13)">
+  <!-- 连字：M 蓝在后，A 白在前，横杠右端断开；居中缩至 78% 留出精致呼吸边距 -->
+  <g transform="translate(512 512) scale(0.78) translate(-512 -512) translate(-16 -13)">
     <path d="M536 749 686 274 846 784" fill="none" stroke="#4C9BFF" stroke-width="92" stroke-linecap="round" stroke-linejoin="round"/>
     <path d="M210 780 380 270 520 745" fill="none" stroke="#FFFFFF" stroke-width="92" stroke-linecap="round" stroke-linejoin="round"/>
     <path d="M300 618h70" stroke="#FFFFFF" stroke-width="92" stroke-linecap="round"/>
