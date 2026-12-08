@@ -210,21 +210,29 @@ impl App {
         cx.notify();
     }
 
-    /// 从文档库移除一个文件夹；侧栏同步重扫。
+    /// 从文档库移除一个文件夹（侧栏右键菜单与设置页共用）：只改配置，不动磁盘；
+    /// 若宫格正展示该工作区则清空宫格，在宫格视图下退回文档视图。
     pub(crate) fn remove_workspace(&mut self, path: &str, cx: &mut Context<Self>) {
         if !self.config.remove_workspace(path) {
             return;
         }
-        self.mirror
-            .workspaces
-            .borrow_mut()
-            .retain(|item| item != path);
+        self.sync_workspace_mirror();
         self.workspaces = self
             .config
             .workspaces
             .iter()
             .map(PathBuf::from)
             .collect::<Vec<_>>();
+        let target = PathBuf::from(path);
+        if self.gallery.root.as_deref() == Some(target.as_path()) {
+            self.gallery.root = None;
+            self.gallery.stack.clear();
+            self.gallery.rows.clear();
+            self.gallery.invalidate();
+            if self.main_view == MainView::Gallery {
+                self.main_view = MainView::Document;
+            }
+        }
         self.save_config(cx);
         self.rescan_workspaces(cx);
         cx.notify();

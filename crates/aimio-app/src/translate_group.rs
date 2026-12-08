@@ -106,11 +106,7 @@ impl App {
                 false,
                 Hint::new(tr(locale, Text::CancelTranslate)),
                 cx,
-                |this, _, cx| {
-                    this.cancel.cancel();
-                    this.message = Some(tr(this.locale, Text::Cancelling).to_owned());
-                    cx.notify();
-                },
+                |this, _, cx| this.cancel_translation(cx),
             );
         }
         let on = self.translation_on;

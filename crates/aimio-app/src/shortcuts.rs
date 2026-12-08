@@ -149,23 +149,20 @@ pub(crate) const DEFS: &[Def] = &[
     },
 ];
 
-/// 动作当前生效的 keystroke 字符串（配置覆盖优先，否则默认）。
+/// 动作当前生效的 keystroke 字符串（配置覆盖合法时优先，否则回退默认）。
 pub(crate) fn stroke<'a>(config: &'a Config, id: &str) -> Option<&'a str> {
     let def = DEFS.iter().find(|def| def.id == id)?;
-    Some(
-        config
-            .shortcuts
-            .get(id)
-            .map(String::as_str)
-            .unwrap_or(def.default),
-    )
+    let custom = config
+        .shortcuts
+        .get(id)
+        .map(String::as_str)
+        .filter(|s| Keystroke::parse_with_os(s, host_os()).is_ok());
+    Some(custom.unwrap_or(def.default))
 }
 
 /// 动作当前生效的键位；配置里写了非法值时退回默认。
 pub(crate) fn keystroke(config: &Config, id: &str) -> Option<Keystroke> {
-    let def = DEFS.iter().find(|def| def.id == id)?;
-    let parsed = stroke(config, id).and_then(|s| Keystroke::parse_with_os(s, host_os()).ok());
-    parsed.or_else(|| Keystroke::parse_with_os(def.default, host_os()).ok())
+    stroke(config, id).and_then(|s| Keystroke::parse_with_os(s, host_os()).ok())
 }
 
 /// `ctrl-shift-s` → `Ctrl+Shift+S`（纯文本气泡用；菜单与菜单气泡用键帽）。
@@ -191,12 +188,14 @@ pub(crate) fn cap(config: &Config, id: &str) -> Option<AnyElement> {
     keystroke(config, id).map(|stroke| Kbd::new(stroke).into_any_element())
 }
 
-/// 启动时注册的全部绑定（`secondary-` 已按宿主平台解析）。
+/// 启动时注册的全部绑定（`secondary-` 已按宿主平台解析；非法覆盖回退默认键位）。
 pub(crate) fn bindings(config: &Config, cx: &GpuiApp) -> Vec<KeyBinding> {
     DEFS.iter()
         .filter_map(|def| {
-            let stroke = stroke(config, def.id)?;
-            KeyBinding::load(stroke, (def.action)(), None, false, None, cx).ok()
+            let effective = stroke(config, def.id).unwrap_or(def.default);
+            KeyBinding::load(effective, (def.action)(), None, false, None, cx)
+                .or_else(|_| KeyBinding::load(def.default, (def.action)(), None, false, None, cx))
+                .ok()
         })
         .collect()
 }
@@ -235,23 +234,27 @@ impl App {
         cx.notify();
     }
 
-    /// 翻译开关：开 = 按当前模式显示译文，关 = 回原文。
+    /// 翻译开关（`Ctrl+T` / 菜单）：复用 `toggle_translation` 完整闭环。
     pub(crate) fn switch_translation(&mut self, cx: &mut Context<Self>) {
-        self.translation_on = !self.translation_on;
-        self.sync_visible_pane(cx);
-        cx.notify();
+        self.toggle_translation(cx);
     }
 
-    /// 切到某种译文呈现方式（译文 / 双语）；关着译文时顺便打开。
+    /// 切到某种译文呈现方式（译文 / 双语）；关着译文时顺便启动窗口翻译，源码布局下忽略。
     pub(crate) fn switch_translation_mode(
         &mut self,
         mode: TranslationMode,
         cx: &mut Context<Self>,
     ) {
+        if self.layout == Layout::Source {
+            return;
+        }
         self.translation_mode = mode;
-        self.translation_on = true;
-        self.sync_visible_pane(cx);
-        cx.notify();
+        if !self.translation_on {
+            self.toggle_translation(cx);
+        } else {
+            self.sync_visible_pane(cx);
+            cx.notify();
+        }
     }
 
     /// 在当前目录（宫格 > 文档所在目录 > 第一个工作区）新建空白文档。
@@ -502,5 +505,15 @@ mod tests {
         assert_eq!(stroke(&config, "save"), Some("ctrl-alt-s"));
         assert_eq!(stroke(&config, "open_file"), Some("ctrl-o"));
         assert_eq!(label(&config, "save").as_deref(), Some("Ctrl+Alt+S"));
+    }
+
+    #[test]
+    fn invalid_config_shortcut_falls_back_to_default() {
+        let mut config = Config::default();
+        config
+            .shortcuts
+            .insert("save".to_owned(), "ctrl-not-a-real-key---".to_owned());
+        assert_eq!(stroke(&config, "save"), Some("ctrl-s"));
+        assert_eq!(label(&config, "save").as_deref(), Some("Ctrl+S"));
     }
 }

@@ -217,13 +217,14 @@ impl App {
                 source.id()
             );
         }
-        match self.config.translation_selection() {
-            Some((provider, model)) => format!(
-                "translation/{}/{}/prompt-v{PROMPT_VERSION}",
-                provider.id, model.id
-            ),
-            None => format!("translation/unconfigured/prompt-v{PROMPT_VERSION}"),
-        }
+        let selection = self
+            .config
+            .translation_selection()
+            .map(|(provider, model)| (provider.id.as_str(), model.id.as_str()));
+        let env_model = std::env::var(aimio_translate::ENV_MODEL)
+            .ok()
+            .filter(|value| !value.is_empty());
+        model_cache_scope(selection, env_model.as_deref())
     }
 
     /// 迁移前的旧作用域，只读回退（新译文仍写当前作用域）：
@@ -291,5 +292,32 @@ impl App {
         self.config
             .remember_document(&path.display().to_string(), opened_at);
         self.save_config(cx);
+    }
+}
+
+fn model_cache_scope(selection: Option<(&str, &str)>, env_model: Option<&str>) -> String {
+    let env_model = env_model.filter(|model| !model.is_empty());
+    match (selection, env_model) {
+        (Some((provider_id, _)), Some(model_id)) => {
+            format!("translation/{provider_id}/{model_id}/prompt-v{PROMPT_VERSION}")
+        }
+        (None, Some(model_id)) => format!("translation/env/{model_id}/prompt-v{PROMPT_VERSION}"),
+        (Some((provider_id, model_id)), None) => {
+            format!("translation/{provider_id}/{model_id}/prompt-v{PROMPT_VERSION}")
+        }
+        (None, None) => format!("translation/unconfigured/prompt-v{PROMPT_VERSION}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn env_model_override_changes_cache_scope() {
+        let with_cfg = model_cache_scope(Some(("deepseek", "deepseek-flash")), Some("custom-m"));
+        assert!(with_cfg.contains("custom-m"), "{with_cfg}");
+        let env_only = model_cache_scope(None, Some("custom-m"));
+        assert!(env_only.contains("custom-m"), "{env_only}");
     }
 }

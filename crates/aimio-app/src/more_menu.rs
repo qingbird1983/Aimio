@@ -208,14 +208,12 @@ impl App {
                                 .update(cx, |this, cx| {
                                     this.more_menu_open = false;
                                     this.more_submenu_open = false;
-                                    // 点已勾选的那项 = 关掉译文回到原文（与原来下拉一致）。
+                                    // 点已勾选的那项 = 关掉译文回到原文，未勾选则切入并启动窗口翻译。
                                     if this.translation_on && this.translation_mode == item_mode {
-                                        this.translation_on = false;
+                                        this.switch_translation(cx);
                                     } else {
-                                        this.translation_mode = item_mode;
-                                        this.translation_on = true;
+                                        this.switch_translation_mode(item_mode, cx);
                                     }
-                                    this.sync_visible_pane(cx);
                                 })
                                 .ok();
                         },

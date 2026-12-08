@@ -34,10 +34,7 @@ impl App {
             window
                 .update(|window, cx| {
                     view.update(cx, |this, cx| {
-                        // 与命令行打开一致：父目录进工作区，侧栏才看得到这篇文档。
-                        if let Some(parent) = path.parent() {
-                            this.add_workspace_path(parent.to_path_buf(), cx);
-                        }
+                        // 与单文档打开规则一致：只打开文档，不自动把父目录写入工作区。
                         this.open_document(path, window, cx);
                     })
                 })
@@ -125,8 +122,9 @@ impl App {
                     .map(|error| error.to_string());
                 self.cache_file = Some(cache_file);
                 self.remember_document(&path, cx);
-                if let Some(parent) = path.parent() {
-                    self.add_workspace_path(parent.to_path_buf(), cx);
+                // 落在已有工作区内时刷新侧栏，但不把新目录静默加进工作区。
+                if self.workspaces.iter().any(|root| path.starts_with(root)) {
+                    self.rescan_workspaces(cx);
                 }
                 self.message = Some(match cache_error {
                     Some(error) => fill(tr(locale, Text::CacheWriteFailed), &[("error", &error)]),

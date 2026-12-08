@@ -16,11 +16,12 @@ use aimio_translate::TranslationCache;
 use gpui_kit::gpui::{Context, Window};
 
 use crate::app::App;
+use crate::file_ops_fs::{
+    is_cross_device, markdown_targets, migrate_caches_in, next_path, rename_case_only_with,
+    valid_component,
+};
 use crate::menu::map_path;
 use crate::workspace::{Entry, Kind};
-
-/// 文件名上限：Windows 组件上限 255 字节，中文 3 字节/字，这里按字符数给一个保守值。
-const NAME_MAX_CHARS: usize = 100;
 
 impl App {
     /// 工作区根 + 所有子目录的数量（菜单据此决定「移动到…」是否出现）。
@@ -161,9 +162,13 @@ impl App {
             return;
         }
         let renamed = if same_ignore_case {
-            // Windows 不区分大小写：先前改名到临时名，否则 `rename` 会报「已存在」。
-            let temp = parent.join(format!(".aimio-rename-{}", std::process::id()));
-            std::fs::rename(&path, &temp).and_then(|()| std::fs::rename(&temp, &target))
+            // Windows 不区分大小写：先改到空闲临时名，第二步失败自动回滚到原名。
+            let temp = next_path(
+                parent,
+                &format!(".aimio-rename-{}", std::process::id()),
+                None,
+            );
+            rename_case_only_with(&path, &target, &temp, |from, to| std::fs::rename(from, to))
         } else {
             std::fs::rename(&path, &target)
         };
@@ -230,10 +235,12 @@ impl App {
         cx: &mut Context<Self>,
     ) {
         let locale = self.locale;
+        // 目录进回收站前先收集子文档路径，成功后再清理对应缓存。
+        let docs = markdown_targets(&path);
         match trash::delete(&path) {
             Ok(()) => {
                 self.drop_path_prefix(&path, window, cx);
-                self.drop_cache_file(&path);
+                self.drop_cache_files(&docs);
                 self.message = Some(tr(locale, Text::DeletedToTrash).to_owned());
                 self.rescan_workspaces(cx);
                 cx.notify();
@@ -376,29 +383,28 @@ impl App {
         }
     }
 
-    /// 改名 / 移动后把该文档的译文缓存文件换到新路径哈希；失败只意味着重译一次。
+    /// 改名 / 移动后迁移文档或目录内全部子文档的译文缓存，并同步当前文档的 `cache_file`。
     fn migrate_cache_file(&mut self, from: &Path, to: &Path) {
-        let (_, old_file) =
-            aimio_translate::load_cache(&crate::document::cache_dir_for(from), from);
-        let (_, new_file) = aimio_translate::load_cache(&crate::document::cache_dir_for(to), to);
-        if old_file != new_file && old_file.exists() {
-            if let Some(parent) = new_file.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-            let _ = std::fs::rename(&old_file, &new_file);
-        }
-        if self.cache_file.as_deref() == Some(old_file.as_path()) {
-            self.cache_file = Some(new_file);
+        migrate_caches_in(None, from, to);
+        if let Some(doc) = self.document_path.as_deref()
+            && (doc == to || doc.starts_with(to))
+        {
+            self.cache_file = Some(aimio_translate::cache_path(
+                &crate::document::cache_dir_for(doc),
+                doc,
+            ));
         }
     }
 
-    /// 删除该路径的译文缓存文件。
-    fn drop_cache_file(&mut self, path: &Path) {
-        let (_, file) = aimio_translate::load_cache(&crate::document::cache_dir_for(path), path);
-        let _ = std::fs::remove_file(&file);
-        if self.cache_file.as_deref() == Some(file.as_path()) {
-            self.cache_file = None;
-            self.cache = TranslationCache::new();
+    /// 删除指定文档列表对应的译文缓存文件（不读取缓存 JSON）。
+    fn drop_cache_files(&mut self, docs: &[PathBuf]) {
+        for doc in docs {
+            let file = aimio_translate::cache_path(&crate::document::cache_dir_for(doc), doc);
+            let _ = std::fs::remove_file(&file);
+            if self.cache_file.as_deref() == Some(file.as_path()) {
+                self.cache_file = None;
+                self.cache = TranslationCache::new();
+            }
         }
     }
 
@@ -432,82 +438,4 @@ fn remap(
     paths
         .map(|path| map_path(&path, from, to).unwrap_or(path))
         .collect()
-}
-
-/// 取第一个不存在的名字：`base`、`base 2`、`base 3`…（`ext` 为 `None` 时不加扩展名）。
-fn next_path(dir: &Path, base: &str, ext: Option<&str>) -> PathBuf {
-    for count in 1.. {
-        let name = if count == 1 {
-            base.to_owned()
-        } else {
-            format!("{base} {count}")
-        };
-        let file_name = match ext {
-            Some(ext) => format!("{name}.{ext}"),
-            None => name,
-        };
-        let path = dir.join(file_name);
-        if !path.exists() {
-            return path;
-        }
-    }
-    unreachable!("an unused name always exists")
-}
-
-/// 文件名合法性：非空、不含 Windows 保留字符与控制字符、不以空格 / 点结尾。
-fn valid_component(name: &str) -> bool {
-    !name.is_empty()
-        && name.chars().count() <= NAME_MAX_CHARS
-        && !name.ends_with(' ')
-        && !name.ends_with('.')
-        && !name.chars().any(|ch| {
-            matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || ch.is_control()
-        })
-}
-
-fn is_cross_device(error: &std::io::Error) -> bool {
-    // EXDEV（Unix 18）/ ERROR_NOT_SAME_DEVICE（Windows 17）；ErrorKind 在 1.85 起有稳定变体。
-    if matches!(error.kind(), std::io::ErrorKind::CrossesDevices) {
-        return true;
-    }
-    matches!(error.raw_os_error(), Some(17) | Some(18))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn names_are_rejected_when_they_could_break_a_path() {
-        assert!(valid_component("notes"));
-        assert!(valid_component("笔记 2"));
-        assert!(!valid_component(""));
-        assert!(!valid_component("a/b"));
-        assert!(!valid_component("a\\b"));
-        assert!(!valid_component("a:b"));
-        assert!(!valid_component("name."));
-        assert!(!valid_component("name "));
-        assert!(!valid_component("a\nb"));
-    }
-
-    #[test]
-    fn next_path_skips_taken_names() {
-        let dir = std::env::temp_dir().join(format!("aimio-file-ops-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("temp dir");
-        let first = next_path(&dir, "未命名", Some("md"));
-        assert_eq!(first.file_name().unwrap(), "未命名.md");
-        std::fs::write(&first, "").expect("seed");
-        let second = next_path(&dir, "未命名", Some("md"));
-        assert_eq!(second.file_name().unwrap(), "未命名 2.md");
-        std::fs::remove_dir_all(&dir).ok();
-    }
-
-    #[test]
-    fn cross_device_is_recognised_by_os_code() {
-        let error = std::io::Error::from_raw_os_error(17);
-        assert!(is_cross_device(&error));
-        let error = std::io::Error::other("boom");
-        assert!(!is_cross_device(&error));
-    }
 }

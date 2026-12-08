@@ -12,6 +12,7 @@ mod document_trail;
 mod file_dialog;
 mod file_icons;
 mod file_ops;
+mod file_ops_fs;
 mod frontmatter;
 mod gallery;
 mod gallery_card;

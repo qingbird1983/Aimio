@@ -10,16 +10,35 @@ use aimio_i18n::{Text, tr};
 use aimio_translate::{CancelToken, TranslationUnit};
 use gpui_kit::gpui::Context;
 
-use crate::app::App;
+use crate::app::{App, Layout};
+use crate::document::Document;
 
 impl App {
-    /// 顶栏「翻译」开关：已开启就回原文；未开启进入译文并按**当前窗口**翻译。
+    /// 取消进行中的翻译（顶栏停止按钮与快捷键 `Ctrl+T` 共用）。
+    pub(crate) fn cancel_translation(&mut self, cx: &mut Context<Self>) {
+        self.cancel.cancel();
+        self.message = Some(tr(self.locale, Text::Cancelling).to_owned());
+        cx.notify();
+    }
+
+    /// 顶栏「翻译」开关 / 快捷键 `Ctrl+T`：运行中则中断；已开启回原文；
+    /// 未开启则在有右栏且已加载文档时进入译文并按**当前窗口**翻译。
     pub(crate) fn toggle_translation(&mut self, cx: &mut Context<Self>) {
+        if self.running {
+            self.cancel_translation(cx);
+            return;
+        }
+        if self.layout == Layout::Source {
+            return;
+        }
         if self.translation_on {
             self.translation_on = false;
             self.scroll_watch = None;
             self.sync_visible_pane(cx);
             cx.notify();
+            return;
+        }
+        if !matches!(self.document, Document::Loaded { .. }) {
             return;
         }
         if self.provider.is_none() {

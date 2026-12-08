@@ -293,6 +293,9 @@ impl ProviderEditor {
         self.name_error = name.is_empty() || name_taken;
         self.url_error = !(base_url.starts_with("https://") || base_url.starts_with("http://"));
         self.key_error = api_key.is_empty();
+        if self.name_error || self.url_error {
+            self.show_advanced = true;
+        }
         if self.name_error || self.url_error || self.key_error {
             cx.notify();
             return;

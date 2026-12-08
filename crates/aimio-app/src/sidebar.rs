@@ -91,6 +91,7 @@ impl App {
                     return;
                 }
                 this.scanned = scanned;
+                this.gallery.invalidate();
                 // 扫描结果里可能就有当前文档：展开它的各级祖先目录。
                 this.reveal_document();
                 cx.notify();

@@ -35,6 +35,7 @@ pub(crate) struct Node {
 #[derive(PartialEq)]
 struct RebuildKey {
     dir: PathBuf,
+    scan: u64,
     items: usize,
     columns: usize,
     col_w: i32,
@@ -213,7 +214,8 @@ impl App {
         let grid =
             gallery_geometry::grid(f32::from(window.viewport_size().width), rail, has_folders);
         let key = RebuildKey {
-            dir: root,
+            dir: self.gallery_current_dir().unwrap_or(root),
+            scan: self.scan_generation,
             items: nodes.len(),
             columns: grid.columns,
             col_w: (grid.col_w * 10.).round() as i32,
@@ -317,7 +319,7 @@ fn summarize(children: &[Entry]) -> Vec<Node> {
                 .collect();
             Node {
                 path: entry.path.clone(),
-                name: display_name(&entry.path, &entry.name),
+                name: display_name(&entry.path, &entry.name, is_dir),
                 is_dir,
                 count: entry.children.len(),
                 papers: docs.len().min(3),
@@ -327,8 +329,11 @@ fn summarize(children: &[Entry]) -> Vec<Node> {
         .collect()
 }
 
-/// 卡片标题：文档用文件名去掉扩展名（`sample.zh.md` → `sample.zh`），文件夹用原名。
-fn display_name(path: &std::path::Path, fallback: &str) -> String {
+/// 卡片标题：文档用文件名去掉扩展名（`sample.zh.md` → `sample.zh`），文件夹原样保留。
+fn display_name(path: &std::path::Path, fallback: &str, is_dir: bool) -> String {
+    if is_dir {
+        return fallback.to_owned();
+    }
     path.file_stem()
         .and_then(|stem| stem.to_str())
         .map(str::to_owned)
@@ -355,4 +360,25 @@ pub(crate) fn gallery_trail(app: &App) -> Vec<(String, usize)> {
         trail.push((name, depth));
     }
     trail
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn display_name_keeps_dots_for_directories_and_strips_ext_for_files() {
+        assert_eq!(
+            display_name(std::path::Path::new("C:/docs/v0.1.0"), "v0.1.0", true),
+            "v0.1.0"
+        );
+        assert_eq!(
+            display_name(
+                std::path::Path::new("C:/docs/sample.zh.md"),
+                "sample.zh.md",
+                false
+            ),
+            "sample.zh"
+        );
+    }
 }

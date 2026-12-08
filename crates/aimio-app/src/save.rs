@@ -70,10 +70,12 @@ impl App {
     ///
     /// 翻译不改原文所以通常不脏，关窗拦截会直接放行——已译段落只在内存里，
     /// 不落盘就随窗口一起没了（切换文档路径已处理，关窗是漏网的对称路径）。
-    /// 侧栏拖宽有 350ms 防抖，静置没到点就关窗会吞掉最后一次改动，一并 flush。
+    /// 侧栏拖宽（350ms）与设置页编辑（300ms）均有防抖，关窗前一并 flush。
     pub(crate) fn flush_before_close(&mut self, cx: &mut Context<Self>) {
         let _ = self.save_cache();
-        if self.rail_save_task.take().is_some() {
+        let pending =
+            self.rail_save_task.take().is_some() | self.settings_save_task.take().is_some();
+        if pending {
             self.save_config(cx);
         }
     }
