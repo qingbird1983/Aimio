@@ -15,12 +15,13 @@ use aimio_md::{Document, Heading};
 use aimio_translate::UnitKind;
 use gpui_kit::component::{ActiveTheme as _, v_flex};
 use gpui_kit::gpui::{
-    AnyElement, Context, IntoElement, ListOffset, ListState, ParentElement as _, Pixels,
-    Styled as _, Window, div, px,
+    AnyElement, Context, IntoElement, ListOffset, ListState, ParentElement as _, Styled as _,
+    Window, div, px,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 
 use crate::app::{App, Layout};
+use crate::outline_scroll::{ScrollFrame, scroll_frame};
 use crate::outline_view::{
     OutlineEntry, collapse_icon, flip_icon, outline_icon, outline_item, panel_control,
 };
@@ -339,7 +340,8 @@ impl App {
         }
     }
 
-    /// 平滑滚到目标块：每帧 `scroll_by` 推进像素（不是按块跳），末段减速。
+    /// 平滑滚到目标块：每帧按像素推进、末段减速；步长被「距目标块顶的像素距离」钳住，
+    /// 不滚过目标行，也就不需要回头修正（判定细节在 [`crate::outline_scroll`]）。
     fn smooth_scroll(&mut self, list: ListState, target_ix: usize, cx: &mut Context<Self>) {
         let start = list.logical_scroll_top();
         if start.item_ix == target_ix && start.offset_in_item <= px(0.5) {
@@ -348,39 +350,40 @@ impl App {
         let down = target_ix > start.item_ix;
         self.outline_scroll_task = None;
         self.outline_scroll_task = Some(cx.spawn(async move |this, cx| {
-            let mut last: Option<(usize, Pixels)> = None;
+            let settle = |this: &mut App, cx: &mut Context<App>| {
+                list.scroll_to(ListOffset {
+                    item_ix: target_ix,
+                    offset_in_item: px(0.),
+                });
+                let finished = this.outline_scroll_task.take();
+                this.sync_outline_active(cx);
+                drop(finished);
+            };
             loop {
                 cx.background_executor().timer(SMOOTH_SCROLL_STEP).await;
                 let keep = this
                     .update(cx, |this, cx| {
                         let top = list.logical_scroll_top();
-                        let cur = top.item_ix;
-                        let dist = cur.abs_diff(target_ix);
-                        let done = if down {
-                            cur > target_ix || (cur == target_ix && top.offset_in_item <= px(0.5))
+                        // 向下时用目标块的实测位置算「还差多少像素」；`bounds_for_item` 只覆盖
+                        // 当前行及下方（预览列表全量测量恒可用，译文列表进入 overdraw 后可用）。
+                        let dy = if down {
+                            list.bounds_for_item(target_ix)
+                                .map(|bounds| bounds.top() - list.viewport_bounds().top())
                         } else {
-                            cur < target_ix || (cur == target_ix && top.offset_in_item <= px(0.5))
+                            None
                         };
-                        // 到边界时 scroll_by 不再移动，停住并尝试精确对齐。
-                        let stalled = last == Some((cur, top.offset_in_item));
-                        if done || stalled {
-                            list.scroll_to(ListOffset {
-                                item_ix: target_ix,
-                                offset_in_item: px(0.),
-                            });
-                            let finished = this.outline_scroll_task.take();
-                            this.sync_outline_active(cx);
-                            drop(finished);
+                        match scroll_frame(down, top.item_ix, target_ix, dy, top.offset_in_item) {
+                            ScrollFrame::Settle => {
+                                settle(this, cx);
+                                return false;
+                            }
+                            ScrollFrame::Advance(step) => list.scroll_by(step),
+                        }
+                        // 已到滚动边界时 scroll_by 不再移动：精确对齐并收尾。
+                        if list.logical_scroll_top() == top {
+                            settle(this, cx);
                             return false;
                         }
-                        // 距离越远步子越大，最后两个块约 750px/s 收尾。
-                        let step = if dist <= 1 {
-                            12.
-                        } else {
-                            (16. + dist as f32 * 1.2).min(96.)
-                        };
-                        list.scroll_by(px(if down { step } else { -step }));
-                        last = Some((cur, top.offset_in_item));
                         cx.notify();
                         true
                     })

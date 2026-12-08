@@ -30,6 +30,7 @@ mod mermaid;
 mod more_menu;
 mod notice;
 mod outline;
+mod outline_scroll;
 mod outline_view;
 mod panes;
 mod prompts;
