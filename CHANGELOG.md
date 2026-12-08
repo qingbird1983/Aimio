@@ -11,6 +11,11 @@
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-09
+
+Windows 桌面版更新体验修复与全局网络代理发布（安装包 `aimio-0.1.2-setup.exe`）。
+已发布到 GitHub Release（https://github.com/qingbird1983/Aimio/releases/tag/v0.1.2）；本地全量门禁全绿（本次小版本发布经所有者确认跳过远端 CI）后打 annotated tag `v0.1.2`。
+
 ### 启动自动更新弹窗修复与全局网络代理（Q-064，2026-12-09）
 
 - **修复启动自动检查更新不弹对话框**：根因是窗口根视图为 `gpui_kit::base::Root` 而非 `App`，原代码 `window_handle().downcast::<App>()` 恒返回 `None` 导致启动检查提前退出；改为保留 `AnyWindowHandle` 回窗内弹窗，启动检测到新版本后可正常弹出更新对话框；
