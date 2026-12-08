@@ -36,7 +36,7 @@ use crate::settings_widgets::PickHandler;
 use crate::sidebar::{hover_fills, ink, ink2, muted};
 use crate::toolbar_button::{Hint, icon_button};
 
-const TOPBAR_HEIGHT: f32 = 48.;
+pub(crate) const TOPBAR_HEIGHT: f32 = 48.;
 const TOPBAR_PAD_LEFT: f32 = 28.;
 pub(crate) const ICON_BUTTON: f32 = 32.;
 pub(crate) const ICON_BUTTON_RADIUS: f32 = 8.;

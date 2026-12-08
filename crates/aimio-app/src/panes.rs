@@ -28,8 +28,11 @@ use gpui_kit::prelude::FluentBuilder as _;
 
 use crate::app::{App, Layout};
 use crate::document::Document;
-use crate::outline::{FLOAT_BOTTOM, FLOAT_X, PAGE_BOTTOM, PANEL_TOP, PANEL_WIDTH};
+use crate::outline::{
+    FLOAT_BOTTOM, FLOAT_TOP, FLOAT_X, PAGE_BOTTOM, PANEL_TOP, PANEL_WIDTH, float_height,
+};
 use crate::rail::RAIL_SPRING;
+use crate::title_bar::TOPBAR_HEIGHT;
 
 impl App {
     /// 文档所在目录：frontmatter 插件的图片相对路径基准。
@@ -179,17 +182,23 @@ impl App {
         let docked = self.outline_docked(window, capped);
         let target = px(if self.outline_open { PANEL_WIDTH } else { 0. });
         let inset = px(if docked { 0. } else { FLOAT_X });
+        let top = if docked { PANEL_TOP } else { FLOAT_TOP };
         let bottom = px(if docked { PAGE_BOTTOM } else { FLOAT_BOTTOM });
+        // 悬浮卡片按内容收缩：条目少时是一张小卡片，多时到可用高度后内部滚动。
+        let available =
+            f32::from(window.viewport_size().height) - TOPBAR_HEIGHT - top - f32::from(bottom);
+        let float_h = float_height(self.outline.len(), available);
         let panel = gpui_kit::gpui::div()
             .h_full()
             .w(px(PANEL_WIDTH))
             .child(self.outline_panel(cx));
         // 面板常驻：宽度 0 ↔ 240 用左栏同一条弹簧，开 / 收都有动画；页边放得下时不铺底色，
-        // 放不下时才铺半透明底、圆角与阴影（悬浮）。
+        // 放不下时才铺半透明底、圆角、发丝线与阴影（悬浮）。
         gpui_kit::gpui::div()
             .absolute()
-            .top(px(PANEL_TOP))
-            .bottom(bottom)
+            .top(px(top))
+            .when(docked, |this| this.bottom(bottom))
+            .when(!docked, |this| this.h(px(float_h)))
             .when(side == OutlineSide::Left, |this| this.left(inset))
             .when(side == OutlineSide::Right, |this| this.right(inset))
             .flex()
@@ -199,6 +208,8 @@ impl App {
             .occlude()
             .when(!docked, |this| {
                 this.rounded(px(10.))
+                    .border_1()
+                    .border_color(cx.theme().border)
                     .bg(cx.theme().popover.opacity(0.95))
                     .shadow_lg()
             })

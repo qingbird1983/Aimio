@@ -11,7 +11,7 @@ use aimio_i18n::{Text, tr};
 use aimio_md::{Document, Heading};
 use aimio_translate::UnitKind;
 use gpui_kit::StatefulInteractiveElement as _;
-use gpui_kit::component::{Icon, tooltip::Tooltip, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, tooltip::Tooltip, v_flex};
 use gpui_kit::gpui::{
     AnyElement, Context, Hsla, InteractiveElement as _, IntoElement, ListAlignment, ListState,
     ParentElement as _, SharedString, Size, Styled as _, Transformation, WeakEntity, Window, div,
@@ -27,7 +27,7 @@ const OUTLINE_ICON: &str = "icons/text-align-start.svg";
 /// 目录左右切换：lucide `repeat`（参考图里的 Repeat）。
 const OUTLINE_FLIP_ICON: &str = "icons/repeat.svg";
 /// 目录按钮图标尺寸：比面板操作图标小一档。
-const OUTLINE_ICON_SIZE: f32 = 18.;
+const OUTLINE_ICON_SIZE: f32 = 16.;
 
 /// 目录图标随停靠侧镜像：停左是 AlignLeft，停右翻成 AlignRight。
 fn outline_icon(side: OutlineSide) -> Icon {
@@ -44,7 +44,7 @@ fn outline_icon(side: OutlineSide) -> Icon {
     }
 }
 
-/// 目录面板宽度（所有者指定 240）。
+/// 目录面板宽度（固定 240）。
 pub(crate) const PANEL_WIDTH: f32 = 240.;
 /// 页边距：正文列与窗边至少留这么宽（quiet-md `PAD`）。
 const PAGE_PAD: f32 = 66.;
@@ -60,8 +60,20 @@ pub(crate) const FLOAT_BOTTOM: f32 = 26.;
 pub(crate) const PAGE_BOTTOM: f32 = 20.;
 /// 面板距标题栏下沿的距离。
 pub(crate) const PANEL_TOP: f32 = 8.;
+/// 悬浮卡片整体再下移一点，给头部图标上方留出呼吸空间。
+pub(crate) const FLOAT_TOP: f32 = PANEL_TOP + 8.;
 /// 目录条目行高（含 8 的内距）。
-const ROW_HEIGHT: f32 = 28.;
+pub(crate) const ROW_HEIGHT: f32 = 28.;
+
+/// 悬浮卡片按内容收缩后的高度：头部 32 + 列表顶部 4 + 条目 + 底部 4，
+/// 条目多时不超过可用高度；空态固定给一行提示的高度。
+pub(crate) fn float_height(rows: usize, available: f32) -> f32 {
+    if rows == 0 {
+        return 96.;
+    }
+    let content = 32. + 4. + rows as f32 * ROW_HEIGHT + 4.;
+    content.min(available.max(96.))
+}
 
 /// 目录列表的滚动状态：固定行高；条目数变化时 reset，当前项变化时滚到该项。
 #[derive(Clone)]
@@ -214,6 +226,7 @@ impl App {
         let active_index = self.outline_active;
         let normal = ink2(cx);
         let active = ink(cx);
+        let dot = cx.theme().info;
         let dim = muted(cx);
         let weak = cx.weak_entity();
 
@@ -280,6 +293,7 @@ impl App {
                     active_index == Some(index),
                     normal,
                     active,
+                    dot,
                     weak.clone(),
                 )
             })
@@ -293,6 +307,7 @@ impl App {
                 .flex_col()
                 .flex_1()
                 .min_h_0()
+                .min_w_0()
                 .child(list)
                 .child(
                     div().absolute().inset_0().child(
@@ -435,6 +450,7 @@ fn outline_item(
     selected: bool,
     normal: Hsla,
     active: Hsla,
+    dot: Hsla,
     weak: WeakEntity<App>,
 ) -> AnyElement {
     let range = heading.range.clone();
@@ -446,9 +462,13 @@ fn outline_item(
     let indent = if heading.depth >= 3 { 12. } else { 0. };
     div()
         .id(SharedString::from(format!("outline-item-{index}")))
+        .relative()
+        .w_full()
+        .min_w_0()
         .h(px(ROW_HEIGHT))
-        .pl(px(10. + indent))
-        .pr(px(8.))
+        .pl(px(14. + indent))
+        // 右侧留给悬浮滚动条，长标题在这里截断而不是贴着卡片边被硬裁。
+        .pr(px(16.))
         .flex()
         .items_center()
         .text_size(px(13.))
@@ -464,18 +484,18 @@ fn outline_item(
             })
             .ok();
         })
-        .child(
-            // 固定宽度的圆点槽：选中才画点，未选中留空，切换时不推动文字。
-            div()
-                .w(px(14.))
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .when(selected, |this| {
-                    this.child(div().size(px(4.)).rounded(px(2.)).bg(active))
-                }),
-        )
+        // 圆点画在左侧留白里（绝对定位），不占文字宽度，切换选中不会把文字挤动。
+        .when(selected, |this| {
+            this.child(
+                div()
+                    .absolute()
+                    .left(px(14. + indent - 8.))
+                    .top(px((ROW_HEIGHT - 4.) / 2.))
+                    .size(px(4.))
+                    .rounded(px(2.))
+                    .bg(dot),
+            )
+        })
         .child(div().flex_1().min_w_0().truncate().child(text))
         .into_any_element()
 }
