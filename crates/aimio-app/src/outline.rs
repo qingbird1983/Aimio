@@ -5,56 +5,24 @@
 //! 跳转用 `TextViewState::reveal_range`。源码布局没有右栏，按钮禁用。
 
 use std::ops::Range;
+use std::time::Duration;
 
 use aimio_config::OutlineSide;
 use aimio_i18n::{Text, tr};
 use aimio_md::{Document, Heading};
 use aimio_translate::UnitKind;
-use gpui_kit::StatefulInteractiveElement as _;
-use gpui_kit::component::{ActiveTheme as _, Icon, tooltip::Tooltip, v_flex};
+use gpui_kit::component::{ActiveTheme as _, v_flex};
 use gpui_kit::gpui::{
-    AnyElement, Context, Hsla, InteractiveElement as _, IntoElement, ListAlignment, ListState,
-    ParentElement as _, SharedString, Size, Styled as _, Transformation, WeakEntity, Window, div,
-    px,
+    AnyElement, Context, IntoElement, ListAlignment, ListOffset, ListState, ParentElement as _,
+    Styled as _, Window, div, px,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 
 use crate::app::{App, Layout};
+use crate::outline_view::{
+    OutlineEntry, collapse_icon, flip_icon, outline_icon, outline_item, panel_control,
+};
 use crate::sidebar::{ink, ink2, muted};
-
-/// 目录图标：lucide `text-align-start`（即参考图里的 AlignLeft）。
-const OUTLINE_ICON: &str = "icons/text-align-start.svg";
-/// 目录左右切换：lucide `repeat`（参考图里的 Repeat）。
-const OUTLINE_FLIP_ICON: &str = "icons/repeat.svg";
-/// 收起按钮：双箭头朝面板外侧（停左 `«`、停右 `»`）。
-const OUTLINE_COLLAPSE_LEFT: &str = "icons/chevrons-left.svg";
-const OUTLINE_COLLAPSE_RIGHT: &str = "icons/chevrons-right.svg";
-/// 目录按钮图标尺寸：比面板操作图标小一档。
-const OUTLINE_ICON_SIZE: f32 = 16.;
-
-/// 目录图标随停靠侧镜像：停左是 AlignLeft，停右翻成 AlignRight。
-fn outline_icon(side: OutlineSide) -> Icon {
-    let icon = Icon::default()
-        .path(OUTLINE_ICON)
-        .size(px(OUTLINE_ICON_SIZE));
-    if side == OutlineSide::Right {
-        icon.transform(Transformation::scale(Size {
-            width: -1.,
-            height: 1.,
-        }))
-    } else {
-        icon
-    }
-}
-
-/// 收起按钮的双箭头：停左朝左、停右朝右。
-fn collapse_icon(side: OutlineSide) -> Icon {
-    let path = match side {
-        OutlineSide::Left => OUTLINE_COLLAPSE_LEFT,
-        OutlineSide::Right => OUTLINE_COLLAPSE_RIGHT,
-    };
-    Icon::default().path(path).size(px(OUTLINE_ICON_SIZE))
-}
 
 /// 目录面板宽度（固定 240）。
 pub(crate) const PANEL_WIDTH: f32 = 240.;
@@ -64,6 +32,8 @@ const PAGE_PAD: f32 = 66.;
 const PANEL_GAP: f32 = 52.;
 /// 跟随正文滚动的轮询间隔；与窗口化翻译同一量级，肉眼几乎无延迟。
 const OUTLINE_POLL: std::time::Duration = std::time::Duration::from_millis(220);
+/// 平滑滚动的帧间隔（约 60fps）。
+const SMOOTH_SCROLL_STEP: Duration = Duration::from_millis(16);
 /// 悬浮时距窗边的内缩（quiet-md `FLOAT_X`）。
 pub(crate) const FLOAT_X: f32 = 8.;
 /// 悬浮时距窗口底部的内缩：给滚动留出呼吸空间，别贴着窗口裁掉。
@@ -110,13 +80,6 @@ impl OutlineList {
         if self.state.item_count() != count {
             self.state.reset(count);
         }
-    }
-
-    fn scroll_to(&self, index: usize) {
-        self.state.scroll_to(gpui_kit::gpui::ListOffset {
-            item_ix: index,
-            offset_in_item: px(0.),
-        });
     }
 }
 
@@ -195,6 +158,7 @@ impl App {
         self.outline_open = false;
         self.outline_active = None;
         self.outline_watch = None;
+        self.outline_scroll_task = None;
         cx.notify();
     }
 
@@ -204,6 +168,10 @@ impl App {
     /// （窗口化翻译已经在用同一个轮询口径）；渲染块与顶层块通常 1:1，数量不一致时
     /// 按比例折算。当前项变化才 `notify`，避免每 220ms 白重绘。
     fn sync_outline_active(&mut self, cx: &mut Context<Self>) {
+        // 平滑跳转期间以点击目标为准，不让轮询把选中项拉回起点。
+        if self.outline_scroll_task.is_some() {
+            return;
+        }
         if self.outline.is_empty() || self.block_ranges.is_empty() {
             return;
         }
@@ -230,9 +198,6 @@ impl App {
             .rposition(|heading| heading.range.start <= offset);
         if active != self.outline_active {
             self.outline_active = active;
-            if let Some(index) = active {
-                self.outline_list.scroll_to(index);
-            }
             cx.notify();
         }
     }
@@ -243,8 +208,8 @@ impl App {
         let entries = self.outline_entries();
         let active_index = self.outline_active;
         let normal = ink2(cx);
-        let active = ink(cx);
-        let dot = cx.theme().info;
+        let hover = ink(cx);
+        let dot = cx.theme().link;
         let dim = muted(cx);
         let weak = cx.weak_entity();
 
@@ -268,10 +233,7 @@ impl App {
         let flip = panel_control(
             "outline-flip",
             flip_hint,
-            Icon::default()
-                .path(OUTLINE_FLIP_ICON)
-                .size(px(OUTLINE_ICON_SIZE))
-                .into_any_element(),
+            flip_icon().into_any_element(),
             cx,
             |app, cx| app.toggle_outline_side(cx),
         );
@@ -310,7 +272,7 @@ impl App {
                     &rows[index],
                     active_index == Some(index),
                     normal,
-                    active,
+                    hover,
                     dot,
                     weak.clone(),
                 )
@@ -370,25 +332,82 @@ impl App {
         ((width - cap) / 2.).max(PAGE_PAD) >= PANEL_WIDTH + PANEL_GAP
     }
 
-    /// 点击大纲项：按当前右栏内容定位并滚动（译文视图需要把原文范围映射到渲染范围）。
-    fn reveal_heading(&mut self, source_range: Range<usize>, cx: &mut Context<Self>) {
+    /// 点击大纲项：按当前右栏内容定位并平滑滚动（译文视图需要把原文范围映射到渲染范围）。
+    pub(crate) fn reveal_heading(&mut self, source_range: Range<usize>, cx: &mut Context<Self>) {
         if self.layout == Layout::Source {
             return;
         }
         if !self.translation_on {
-            self.preview_state.update(cx, |state, cx| {
-                let _ = state.reveal_range(source_range, cx);
-            });
+            // 标题所在的顶层块换算成列表行（与 scroll-spy 同一口径）。
+            let ix = self
+                .block_ranges
+                .partition_point(|block| block.end <= source_range.start);
+            let blocks = self.block_ranges.len();
+            if blocks == 0 {
+                return;
+            }
+            let list = self.preview_state.read(cx).list_state().clone();
+            let total = list.item_count();
+            if total == 0 {
+                return;
+            }
+            let item_ix = if total == blocks {
+                ix
+            } else {
+                ix.saturating_mul(total) / blocks
+            };
+            self.smooth_scroll(list, item_ix.min(total - 1), cx);
             return;
         }
-        // 块级列表：一行就是一个顶层块，找到标题所在块直接滚过去。
+        // 块级列表：一行就是一个顶层块，找到标题所在块滚过去。
         let ix = self
             .block_ranges
             .partition_point(|block| block.end <= source_range.start);
         if ix < self.block_ranges.len() {
-            self.translation.list.scroll_to_reveal_item(ix);
-            cx.notify();
+            let list = self.translation.list.clone();
+            self.smooth_scroll(list, ix, cx);
         }
+    }
+
+    /// 平滑滚到目标块：每帧按剩余距离收敛（约 16 帧），避免整页瞬移。
+    fn smooth_scroll(&mut self, list: ListState, target_ix: usize, cx: &mut Context<Self>) {
+        self.outline_scroll_task = None;
+        self.outline_scroll_task = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(SMOOTH_SCROLL_STEP).await;
+                let keep = this
+                    .update(cx, |this, cx| {
+                        let top = list.logical_scroll_top().item_ix;
+                        let dist = top.abs_diff(target_ix);
+                        if dist == 0 {
+                            list.scroll_to(ListOffset {
+                                item_ix: target_ix,
+                                offset_in_item: px(0.),
+                            });
+                            let finished = this.outline_scroll_task.take();
+                            this.sync_outline_active(cx);
+                            drop(finished);
+                            return false;
+                        }
+                        let step = dist.div_ceil(16).max(1);
+                        let next = if top < target_ix {
+                            (top + step).min(target_ix)
+                        } else {
+                            top.saturating_sub(step)
+                        };
+                        list.scroll_to(ListOffset {
+                            item_ix: next,
+                            offset_in_item: px(0.),
+                        });
+                        cx.notify();
+                        true
+                    })
+                    .unwrap_or(false);
+                if !keep {
+                    break;
+                }
+            }
+        }));
     }
 
     /// 大纲条目：标题显示**当前译到哪就用哪的译文**，未译时保留原文。
@@ -439,13 +458,6 @@ fn display_heading(heading: &Heading, translated: Option<&str>) -> String {
         .unwrap_or_else(|| heading.text.clone())
 }
 
-/// 大纲里显示的一行：层级、纯文本标题、原文范围。
-struct OutlineEntry {
-    depth: u8,
-    text: String,
-    range: Range<usize>,
-}
-
 /// 标题译文转纯文本：取第一行，去掉前导 `#`，再按行内 Markdown 解析一次去标记。
 fn heading_plain(markdown: &str) -> Option<String> {
     let line = markdown.lines().find(|line| !line.trim().is_empty())?;
@@ -459,92 +471,6 @@ fn heading_plain(markdown: &str) -> Option<String> {
         .map(|heading| heading.text)
         .filter(|text| !text.is_empty())
         .or_else(|| Some(source.to_owned()))
-}
-
-/// 面板里的一行：最多一级缩进（H1/H2 不缩进，H3+ 缩进 12），淡色，当前项加深。
-fn outline_item(
-    index: usize,
-    heading: &OutlineEntry,
-    selected: bool,
-    normal: Hsla,
-    active: Hsla,
-    dot: Hsla,
-    weak: WeakEntity<App>,
-) -> AnyElement {
-    let range = heading.range.clone();
-    let text = if heading.text.is_empty() {
-        "—".to_owned()
-    } else {
-        heading.text.clone()
-    };
-    let indent = if heading.depth >= 3 { 12. } else { 0. };
-    div()
-        .id(SharedString::from(format!("outline-item-{index}")))
-        .relative()
-        .w_full()
-        .min_w_0()
-        .h(px(ROW_HEIGHT))
-        .pl(px(22. + indent))
-        // 右侧留给悬浮滚动条，长标题在这里截断而不是贴着卡片边被硬裁。
-        .pr(px(16.))
-        .flex()
-        .items_center()
-        .text_size(px(13.))
-        .text_color(if selected { active } else { normal })
-        .cursor_pointer()
-        .hover(move |this| this.text_color(active))
-        .on_click(move |_, _, cx| {
-            weak.update(cx, |this, cx| {
-                this.outline_active = Some(index);
-                this.outline_list.scroll_to(index);
-                this.reveal_heading(range.clone(), cx);
-                cx.notify();
-            })
-            .ok();
-        })
-        // 圆点画在左侧留白里（绝对定位），不占文字宽度，切换选中不会把文字挤动。
-        .when(selected, |this| {
-            this.child(
-                div()
-                    .absolute()
-                    .left(px(14. + indent))
-                    .top(px((ROW_HEIGHT - 4.) / 2.))
-                    .size(px(4.))
-                    .rounded(px(2.))
-                    .bg(dot),
-            )
-        })
-        .child(div().flex_1().min_w_0().truncate().child(text))
-        .into_any_element()
-}
-
-/// 目录面板头部控件（收起 / 左右切换 / 开目录）：28×28、圆角 7、悬停底色与气泡。
-fn panel_control(
-    id: &'static str,
-    hint: impl Into<SharedString>,
-    content: AnyElement,
-    cx: &mut Context<App>,
-    on_click: impl Fn(&mut App, &mut Context<App>) + 'static,
-) -> AnyElement {
-    let (hover_bg, _) = crate::sidebar::hover_fills(cx);
-    let dim = muted(cx);
-    let normal = ink(cx);
-    let hint = hint.into();
-    div()
-        .id(SharedString::from(id))
-        .w(px(28.))
-        .h(px(28.))
-        .rounded(px(7.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .cursor_pointer()
-        .text_color(dim)
-        .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
-        .hover(move |this| this.bg(hover_bg).text_color(normal))
-        .on_click(cx.listener(move |this, _, _, cx| on_click(this, cx)))
-        .child(content)
-        .into_any_element()
 }
 
 #[cfg(test)]

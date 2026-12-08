@@ -29,6 +29,7 @@ mod mermaid;
 mod more_menu;
 mod notice;
 mod outline;
+mod outline_view;
 mod panes;
 mod prompts;
 mod provider_logo;

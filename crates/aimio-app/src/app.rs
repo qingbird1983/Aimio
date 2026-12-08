@@ -117,7 +117,9 @@ pub(crate) struct App {
     pub(crate) outline: Vec<aimio_md::Heading>,
     pub(crate) outline_open: bool,
     pub(crate) outline_active: Option<usize>,
+    /// 目录滚动跟随与平滑跳转的任务。
     pub(crate) outline_watch: Option<Task<()>>,
+    pub(crate) outline_scroll_task: Option<Task<()>>,
     pub(crate) outline_list: crate::outline::OutlineList,
     /// `units` 是否与当前 `source` 同步——后台解析完成前为 `false`。
     pub(crate) units_ready: bool,
@@ -366,6 +368,7 @@ impl App {
             outline_open: false,
             outline_active: None,
             outline_watch: None,
+            outline_scroll_task: None,
             outline_list: crate::outline::OutlineList::default(),
             units_ready: false,
             units_generation: 0,

@@ -79,6 +79,13 @@
   按钮尺寸时两处必须一起改，否则开关瞬间会跳。
 - **悬浮卡片高度必须显式给**：列表是虚拟列表，父高 auto 会塌；`float_height` 按条目数算，
   超过可用高度才交给列表滚动。行右侧留 16px，否则滚动条盖住标题末尾。
+- **目录跳转别用 `reveal_range`**：传源文档偏移会返回 `InvalidRange`（长文档实测）；
+  用 `block_ranges.partition_point` 找标题所在顶层块，再按 item_count / blocks 比例
+  映射到预览 `ListState`；`smooth_scroll` 每 16ms 按剩余距离 1/16 步进（约 16 帧），
+  期间 `outline_scroll_task` 抑制 scroll-spy 覆盖选中项。目录列表不再自动 `scroll_to`，
+  点击时保持原位置。
+- **目录提示色**：未选中默认 `ink2`，悬停用 `ink`（只加深一点黑）；选中用 `theme.link`（完整蓝），
+  选中行不再挂 hover 变色，蓝点只在 `selected` 显示。
 - **开关默认值与迁移**：`Config` 的 `#[serde(default)]` 让旧配置缺新字段时取
   `Config::default()`；新增字段要同步补 `from_v1` / `LegacyConfig` 的构造。
 - **右键与「…」只差锚点**：新增入口只写 `menu_ui.menu`，项集合只在 `menu_items`。
