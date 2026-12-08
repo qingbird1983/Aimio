@@ -215,7 +215,7 @@ dependencies = [
 
 [[package]]
 name = "aimio"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aimio-app",
  "winresource",
@@ -223,7 +223,7 @@ dependencies = [
 
 [[package]]
 name = "aimio-app"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aimio-config",
  "aimio-i18n",
@@ -242,7 +242,7 @@ dependencies = [
 
 [[package]]
 name = "aimio-config"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -250,18 +250,18 @@ dependencies = [
 
 [[package]]
 name = "aimio-i18n"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "aimio-md"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "markdown",
 ]
 
 [[package]]
 name = "aimio-translate"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aimio-i18n",
  "aimio-md",
@@ -273,7 +273,7 @@ dependencies = [
 
 [[package]]
 name = "aimio-update"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde_json",
  "sha2 0.10.9",
@@ -8819,7 +8819,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aimio-i18n",
  "aimio-md",

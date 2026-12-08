@@ -37,8 +37,8 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
-; 应用内更新（ADR-0012）：覆盖升级前自动关闭运行中的 Aimio，
-; 配合静默参数 /RESTARTAPPLICATIONS 完成升级后自动重启应用。
+; 应用内更新（ADR-0012）：覆盖升级前自动关闭仍在运行的 Aimio；
+; 静默升级时旧进程通常在启动安装器后已自行退出，新版由 [Run] 的 skipifnotsilent 项按原用户权限重启。
 CloseApplications=yes
 RestartApplications=yes
 
@@ -68,3 +68,6 @@ Name: "{autodesktop}\Aimio"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopic
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "启动 Aimio"; Flags: nowait postinstall skipifsilent
+; 应用内静默升级（/VERYSILENT）时旧进程已在启动安装器后立即退出，Restart Manager
+; 不会登记旧进程；用 runasoriginaluser 以原登录用户普通权限重新拉起新版 Aimio。
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser skipifnotsilent

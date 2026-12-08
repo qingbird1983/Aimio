@@ -12,8 +12,8 @@ v0.1.0 已通过 GitHub Release 分发 Inno Setup 安装包，但应用内没有
 ## 决策
 
 1. **更新源唯一为 GitHub Releases API** `https://api.github.com/repos/qingbird1983/Aimio/releases/latest`（自动排除 draft/prerelease）；tag `vX.Y.Z` 是版本真源，不自建更新服务器与清单文件。
-2. **安装资产命名约定 `aimio-{version}-setup.exe`**：客户端按此模式在 assets 中定位下载目标；`installer/aimio.iss` 版本号改为 `GetVersionNumbersString()` 从 exe 自动读取，消除硬编码同步。
-3. **升级方式 = 应用内下载 + Inno 静默覆盖安装**：下载到临时目录并按 GitHub assets 的 `digest`（sha256）校验，用户确认后 spawn `aimio-{ver}-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /RESTARTAPPLICATIONS /NORESTART` 并退出应用；iss 显式 `CloseApplications=yes`。UAC 提权由 setup.exe 自带 manifest 触发（`PrivilegesRequired=admin`）。
+2. **安装资产命名约定 `aimio-{version}-setup.exe`**：客户端按此模式在 assets 中定位下载目标；`installer/aimio.iss` 版本号改为 `GetVersionComponents()` 从 exe 读取前三段（Major.Minor.Revision）拼出 semver，消除硬编码同步。
+3. **升级方式 = 应用内下载 + Inno 静默覆盖安装**：下载到临时目录并按 GitHub assets 的 `digest`（sha256）校验，用户确认后 spawn `aimio-{ver}-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /RESTARTAPPLICATIONS /NORESTART` 并退出应用；iss 显式 `CloseApplications=yes`，并在 `[Run]` 增设 `nowait runasoriginaluser skipifnotsilent` 确保应用先退出后静默升级完成仍以原用户权限自动重启。UAC 提权由 Inno 外壳（`asInvoker`）内部提权触发（`PrivilegesRequired=admin`）。
 4. **启动自动检查默认开启**：可关（设置→关于开关）、debug 构建不自动查、检查失败完全静默；发现新版且未被用户跳过时弹对话框（立即更新 / 跳过此版本 / 下次再说，`skip_version` 持久化记忆）；「设置→关于」始终有手动检查按钮与行内结果展示。
 5. **网络边界修订**：新增零 UI crate `crates/aimio-update`（协议 / 比较 / 下载 / 启动安装器），网络 crate 从「只在 aimio-translate」扩为「aimio-translate 与 aimio-update 各管其域」；依赖仅 ureq / serde_json / sha2（均在 workspace 准入清单内），版本比较手写实现不引 semver crate。
 
