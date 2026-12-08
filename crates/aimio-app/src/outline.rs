@@ -161,6 +161,9 @@ impl App {
             .rposition(|heading| heading.range.start <= offset);
         if active != self.outline_active {
             self.outline_active = active;
+            if let Some(index) = active {
+                self.outline_list.reveal(index);
+            }
             cx.notify();
         }
     }

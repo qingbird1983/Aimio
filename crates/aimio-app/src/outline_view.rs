@@ -112,6 +112,13 @@ impl OutlineList {
             self.state.reset(count);
         }
     }
+
+    /// 让当前激活的目录项滚入可视区，避免蓝点随正文向下滚出目录窗口底部。
+    pub(crate) fn reveal(&self, index: usize) {
+        if index < self.state.item_count() {
+            self.state.scroll_to_reveal_item(index);
+        }
+    }
 }
 
 /// 面板里的一行：最多一级缩进（H1/H2 不缩进，H3+ 缩进 12），淡色，当前项加深。

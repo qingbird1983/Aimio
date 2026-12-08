@@ -8,7 +8,10 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use gpui_kit::component::{h_flex, text::TextViewState};
+use gpui_kit::component::{
+    h_flex,
+    text::{TextView, TextViewState},
+};
 use gpui_kit::gpui::{
     AnyView, AppContext as _, Entity, IntoElement, ParentElement as _, Render, StyleRefinement,
     Styled as _, Window, div, px,
@@ -207,6 +210,18 @@ impl Render for GalleryRow {
                     .child(view.cached(StyleRefinement::default()))
             }))
     }
+}
+
+/// 宫格卡片里的缩略 `TextView`：统一套用按 `scale` 等比缩放的代码块 / 表格样式。
+pub(crate) fn thumb_text_view(
+    state: &Entity<TextViewState>,
+    dark: bool,
+    scale: f32,
+    max_lines: usize,
+) -> TextView {
+    TextView::new(state)
+        .style(crate::document_theme::thumb_style(dark, scale))
+        .max_lines(max_lines)
 }
 
 /// 缩略图状态缓存：路径 → (修改时间, 实体)。mtime 变化才重建。

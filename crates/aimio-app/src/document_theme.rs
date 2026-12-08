@@ -137,6 +137,41 @@ pub(crate) fn text_style(is_dark: bool) -> TextViewStyle {
         .with_dark(is_dark)
 }
 
+/// 宫格缩略图文字样式：代码块、表格与段间距按 `scale` 等比缩小。
+///
+/// `gpui-component` 的 `TextView` 默认给代码块套用固定像素字号与内边距，
+/// 不显式覆盖就不会继承外层的缩略字号，导致代码块在卡片里显得极大。
+pub(crate) fn thumb_style(is_dark: bool, scale: f32) -> gpui_kit::component::text::TextViewStyle {
+    let palette = palette(is_dark);
+    let mut style = gpui_kit::component::text::TextViewStyle::default()
+        .paragraph_gap(rems(0.5 * scale))
+        .code_block(
+            StyleRefinement::default()
+                .bg(rgb(palette.code_bg))
+                .border_1()
+                .border_color(rgb(palette.border))
+                .rounded(px(8. * scale))
+                .p(px(12. * scale))
+                .text_size(px(14. * scale)),
+        )
+        .table(
+            StyleRefinement::default()
+                .border_1()
+                .border_color(rgb(palette.divider))
+                .rounded(px(8. * scale))
+                .text_size(px(14. * scale)),
+        )
+        .table_head(
+            StyleRefinement::default()
+                .bg(rgb(palette.table_head))
+                .text_color(rgb(palette.text))
+                .text_size(px(14. * scale)),
+        )
+        .table_cell(StyleRefinement::default().text_size(px(14. * scale)));
+    style.is_dark = is_dark;
+    style
+}
+
 /// 正文色（公式等自定义绘制用）。
 pub(crate) fn text_color(is_dark: bool) -> gpui_kit::gpui::Hsla {
     rgb(palette(is_dark).text).into()

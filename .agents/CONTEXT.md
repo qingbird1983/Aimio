@@ -2,7 +2,7 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-08（会话主题：**v0.1.0 全仓代码审查缺陷三批全量修复 Q-059 ~ Q-061**）
+- 更新：2026-12-08（会话主题：**3 处 UI/交互 Bug 修复：宫格代码块缩放、目录自动跟随滚动、侧栏拖拽跟手**）
 
 ## 当前状态（对照 roadmap 看板）
 
@@ -17,9 +17,11 @@
 
 ## 本轮完成了什么
 
-- **Q-059（第 1 批高危止血 `#01`–`#08`，commit `abcfe88`）**：停止翻译防 `pump_window_translation` 立刻重启并清理换文档残留取消态；去 `"free:"` 前缀修通免费源切换；修复 `parse_img_tag` 孤立 `/` 死循环；修复 Google 长文按多字节空白切分 panic；在 `aimio-config::write_atomic` 与 `aimio-translate` 统一进程唯一临时名并消除重复；清译文缓存跳过 `models-dev.json`；大模型 SSE 空正文报 `ProviderError::Protocol` 不入缓存；大纲滚动顶行索引收界防越界。
-- **Q-060（第 2 批文件与交互闭环 `#09`–`#14`、`#19` + `M1`/`M3`/`M4`/`M6`，commit `221b0e4`）**：拆出 `file_ops_fs.rs` 实现目录改名/移动/删除同步子文档缓存（纯路径不白读 JSON）及 Windows 仅改大小写第二步失败回滚；`flush_before_close` 一并刷 `settings_save_task`；快捷键与「更多」菜单切译文统一走 `toggle_translation`；宫格 `rescan_workspaces` 失效缓存且 `RebuildKey` 纳入 `scan_generation` 与当前目录、保留带点文件夹名；「打开文件 / 另存为」不再把目录写入工作区；合并单工作区移除逻辑；高级设置校验出错自动展开、`AIMIO_MODEL` 进 `cache_scope`、非法快捷键配置统一回退默认绑定。
-- **Q-061（第 3 批长文档性能、免费源保护与瘦身 `#15`–`#18`、`#20` + `M2`/`M5`/`M7`/`M8`，commit `522a1df`）**：大纲条目加入 `OutlineList` 缓存且关闭态不重建、原文模式直出原文标题；新增 `render_blocks_for_key` 实现 150ms 流式刷新仅重渲命中块；窗口与定向翻译按 `unit.key()` 去重；修复免费源保护器 `<...>` / `$10...$99` 误吞与 `split_long` 回退字数重置；清理零调用死代码与 `MarkdownImagePlugin` 死分支，拆出 `translate_export.rs` 守住 600 行单文件线；接通 `ProviderProfile::effective_api_key`（`key_env` 生效）与本地端点（`localhost`/`127.0.0.1`）免 API Key，并补齐公式 SVG 缓存上限/Windows 中文字体回退、设置页唯一元素 ID 及 Frontmatter 内容哈希状态键。
+- **3 处 UI/交互 Bug 修复**：
+  1. **宫格缩略图代码块缩放**：在 `document_theme.rs` 新增 `thumb_style(is_dark, scale)`，将代码块 / 表格字号、内边距、圆角与段间距按 `SCALE (0.28)` 等比缩放，通过 `gallery_thumb::thumb_text_view` 统一套用到文档卡与文件夹卡前纸；
+  2. **目录蓝点随正文自动滚入可视区**：在 `outline_view.rs` 为 `OutlineList` 新增 `reveal(index)`（调用 `ListState::scroll_to_reveal_item`），在 `outline.rs::sync_outline_active` 切换活跃标题时自动滚出目标条目；
+  3. **侧栏拖拽全视图跟手**：在 `rail.rs` 新增 `RailMotion::Direct`，`rail_motion()` 在 `self.rail_drag.is_some()` 时返回 `Direct`，拖拽期间 `rail_spacer` 与 `rail_panel` 均直接 `.w(target)` 不走弹簧动画，消除空白页 / 宫格页 / 单栏预览页下发丝线先跑、页面滞后现象。
+- **前序批次（同日已入主线）**：Q-059（`abcfe88`）、Q-060（`221b0e4`）、Q-061（`522a1df`）全量闭环。
 
 ## 验收证据（分级，不混用）
 

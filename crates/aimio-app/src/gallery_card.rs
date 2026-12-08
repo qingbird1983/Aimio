@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use aimio_i18n::{Locale, Text, fill, tr};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{ActiveTheme as _, text::TextView, tooltip::Tooltip, v_flex};
+use gpui_kit::component::{ActiveTheme as _, tooltip::Tooltip, v_flex};
 use gpui_kit::gpui::{
     AnyElement, App as GpuiApp, Bounds, BoxShadow, Context as GpuiContext, FontWeight,
     InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, ParentElement as _, Render,
@@ -22,7 +22,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use crate::app::App;
 use crate::gallery_geometry::Grid;
 use crate::gallery_paint::{FOLDER_RADIUS, front_paper_top};
-use crate::gallery_thumb::Card;
+use crate::gallery_thumb::{Card, thumb_text_view};
 use crate::menu::MenuTarget;
 use crate::sidebar::{ink, muted};
 
@@ -263,7 +263,7 @@ impl GalleryCard {
                             .max_h(px(h * 0.64 - 30.))
                             .overflow_hidden()
                             .text_size(px(15. * SCALE))
-                            .child(TextView::new(state).max_lines(20)),
+                            .child(thumb_text_view(state, dark, SCALE, 20)),
                     ),
             );
         }
@@ -365,7 +365,7 @@ impl GalleryCard {
                     .min_h_0()
                     .overflow_hidden()
                     .text_size(px(15. * SCALE))
-                    .child(TextView::new(state).max_lines(36)),
+                    .child(thumb_text_view(state, dark, SCALE, 36)),
             );
         }
         el.child(self.more_button(false, DOC_MORE_INSET, DOC_MORE_INSET, cx))

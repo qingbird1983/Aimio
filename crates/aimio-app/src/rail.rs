@@ -61,6 +61,9 @@ pub(crate) enum RailMotion {
     /// （见 [`rail_spacer`] 的说明）；此时让左栏底色与右边框先到位、行内容按弹簧宽度滑入，
     /// 于是看不到「右栏已让位、左栏还没到」的那条未绘制带子。
     Yielding,
+    /// 正在拖拽侧栏边缘：占位、面板与行内容全部直接跟手到位，不走弹簧动画，
+    /// 避免发丝线先跑、侧栏与页面滞后追赶。
+    Direct,
 }
 
 /// 左栏在布局里占的位置。
@@ -87,7 +90,9 @@ pub(crate) fn rail_spacer(
                 |bar, width| bar.w(width),
             )
             .into_any_element(),
-        RailMotion::Yielding => div().flex_none().h_full().w(target).into_any_element(),
+        RailMotion::Yielding | RailMotion::Direct => {
+            div().flex_none().h_full().w(target).into_any_element()
+        }
     }
 }
 
@@ -149,6 +154,18 @@ pub(crate) fn rail_panel(
                         SpringAnimation::new(RAIL_SPRING).to(target),
                         |layer, width| layer.w(width),
                     )
+                    .child(rows),
+            )
+            .into_any_element(),
+        RailMotion::Direct => panel
+            .id(id)
+            .w(target)
+            .child(
+                div()
+                    .id(id_row_layer(id))
+                    .h_full()
+                    .overflow_hidden()
+                    .w(target)
                     .child(rows),
             )
             .into_any_element(),
@@ -332,6 +349,9 @@ impl App {
     /// 窗口宽度减掉左栏仍大于该上限。满足时收放前后正文列宽完全相同，
     /// 逐帧改占位也不会让预览重新测量（P-018 坑 1），于是两边能真同步。
     pub(crate) fn rail_motion(&self, window: &Window) -> RailMotion {
+        if self.rail_drag.is_some() {
+            return RailMotion::Direct;
+        }
         let single_column = self.layout == Layout::Preview
             && !(self.translation_on && self.translation_mode == TranslationMode::SideBySide);
         match (
