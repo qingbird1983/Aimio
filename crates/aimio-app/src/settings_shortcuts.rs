@@ -40,17 +40,11 @@ impl App {
                 continue;
             }
             shown += defs.len();
-            // 行与行之间一条发丝线（左右内缩 18，与文字对齐；最后一行不加）。
+            // 行与行之间一条发丝线（与设置页其它卡片同一条：左右各缩 18，两头不到边）。
             let mut rows: Vec<AnyElement> = Vec::with_capacity(defs.len() * 2);
             for (index, def) in defs.iter().enumerate() {
                 if index > 0 {
-                    rows.push(
-                        div()
-                            .h(px(1.))
-                            .mx(px(18.))
-                            .bg(cx.theme().border)
-                            .into_any_element(),
-                    );
+                    rows.push(crate::settings_pages::divider(cx).into_any_element());
                 }
                 rows.push(self.shortcut_row(def, locale, cx));
             }
@@ -85,7 +79,14 @@ impl App {
             .child(
                 h_flex()
                     .w_full()
-                    .justify_end()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_size(px(20.))
+                            .font_weight(crate::typography::HEADING_WEIGHT)
+                            .child(tr(locale, Text::SettingsShortcuts)),
+                    )
                     .child(div().w(px(260.)).child(
                         Input::new(&self.shortcut_query).prefix(crate::title_bar::icon(
                             IconName::Search,

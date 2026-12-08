@@ -33,9 +33,9 @@ use crate::settings_widgets::{
     subtle,
 };
 
-/// 卡片内的行分隔线。
+/// 卡片内的行分隔线：左右各缩 18，**两头不到卡片边缘**（与快捷键页一致）。
 pub(crate) fn divider(cx: &GpuiApp) -> impl IntoElement {
-    div().h(px(1.)).w_full().bg(cx.theme().border)
+    div().h(px(1.)).mx(px(18.)).bg(cx.theme().border)
 }
 
 /// 当前选中值对应的界面文案（下拉触发器只显示文案，不显示英文枚举值）。

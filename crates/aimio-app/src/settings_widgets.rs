@@ -44,7 +44,8 @@ pub(crate) const ROW_PAD_Y: f32 = 17.;
 /// 行最小高。
 pub(crate) const ROW_MIN_H: f32 = 62.;
 
-const GROUP_TITLE: f32 = crate::typography::SECTION;
+/// 分组标题：比正文（14）大一档，作为各详细设置页左上的小标题。
+const GROUP_TITLE: f32 = 15.;
 const ROW_TITLE: f32 = crate::typography::TEXT;
 const ROW_DESC: f32 = crate::typography::TEXT_SMALL;
 /// 超过这个字符数的说明带气泡（gpui 无法在 render 期测量文本宽度，按文案长度判定）。
