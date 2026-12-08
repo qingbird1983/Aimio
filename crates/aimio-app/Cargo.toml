@@ -12,6 +12,8 @@ aimio-md = { workspace = true }
 aimio-translate = { workspace = true }
 # Q-008：配置目录与 provider / 主题 / 语言配置。
 aimio-config = { workspace = true }
+# Q-062：应用内更新通道（GitHub Releases 查询 / 下载 / 启动安装器，ADR-0012）。
+aimio-update = { workspace = true }
 # Q-008：界面文案（类型安全文案表，zh-CN / en-US）。
 aimio-i18n = { workspace = true }
 # Q-005：预览视图用 gpui-kit 的 `TextView` 渲染 Markdown——lib 真正使用后从

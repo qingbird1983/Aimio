@@ -341,5 +341,36 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsGroupDocument => "文档",
         Text::SettingsGroupTranslationEngine => "翻译引擎",
         Text::SettingsGroupTranslationGlobal => "翻译全局",
+        // Q-062 / Q-063 应用内更新
+        Text::SettingsGroupUpdates => "应用更新",
+        Text::SettingsUpdateAutoCheck => "启动时自动检查更新",
+        Text::SettingsUpdateAutoCheckDesc => {
+            "只向 GitHub 发送一次匿名检查请求，失败不打扰；关闭后仍可在下方手动检查。"
+        }
+        Text::SettingsUpdateCheck => "检查更新",
+        Text::SettingsUpdateChecking => "正在检查更新…",
+        Text::SettingsUpdateUpToDate => "已是最新版本",
+        Text::SettingsUpdateAvailable => "发现新版本 {version}",
+        Text::SettingsUpdateDownloadBtn => "下载 v{version} 安装包",
+        Text::SettingsUpdateDownloading => "正在下载… {received} / {total}",
+        Text::SettingsUpdateInstallReady => "安装包已就绪（{size}），可立即安装",
+        Text::SettingsUpdateInstallBtn => "立即安装并重启",
+        Text::SettingsUpdateInstalling => "安装器已启动，Aimio 即将退出…",
+        Text::SettingsUpdateRetry => "重试",
+        Text::SettingsUpdateFailed => "检查更新失败：{reason}",
+        Text::SettingsUpdateSkipped => "已跳过 v{version}，可在设置里重新检查",
+        Text::SettingsUpdateDialogTitle => "发现新版本 v{version}",
+        Text::SettingsUpdateDialogCurrent => "当前版本 v{current}",
+        Text::SettingsUpdateDialogNotes => "更新内容",
+        Text::SettingsUpdateInstallNow => "立即更新",
+        Text::SettingsUpdateSkipVersion => "跳过此版本",
+        Text::SettingsUpdateRemindLater => "下次再说",
+        Text::SettingsUpdateDownloadedReady => {
+            "下载完成（{size}），安装时会请求管理员权限并自动重启。"
+        }
+        Text::SettingsUpdateNoNotes => "本次更新暂无说明。",
+        Text::SettingsUpdateNeverChecked => "尚未检查更新",
+        Text::SettingsUpdateCancelDownload => "取消下载",
+        Text::SettingsUpdateDirtyDoc => "有未保存的修改，请先保存再安装更新。",
     }
 }

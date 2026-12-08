@@ -1,0 +1,224 @@
+//! 安装包下载（Q-062，ADR-0012）。
+//!
+//! 流式写盘 + sha256 增量哈希 + 进度回调 + 协作式取消；
+//! 下载完成按 GitHub assets 的 `digest` 校验，不一致即删文件报错。
+
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
+
+use sha2::{Digest, Sha256};
+
+use crate::github::MAX_INSTALLER_BYTES;
+use crate::{UpdateError, github};
+
+/// 单读缓冲：64KB——进度粒度足够细，又不至于频繁回调。
+const READ_BUF_BYTES: usize = 64 * 1024;
+
+/// 协作式取消令牌：下载循环每读一块检查一次。
+#[derive(Debug, Clone, Default)]
+pub struct CancelToken {
+    cancelled: Arc<AtomicBool>,
+}
+
+impl CancelToken {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn cancel(&self) {
+        self.cancelled.store(true, AtomicOrdering::Relaxed);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.load(AtomicOrdering::Relaxed)
+    }
+}
+
+/// 下载进度：已接收字节数与总字节数（服务端未给 Content-Length 时 total 为 0）。
+pub type Progress = (u64, u64);
+
+/// 下载安装包到 `dest_dir`（文件名用资产名），完成后按 `asset.sha256` 校验。
+///
+/// 返回落盘路径；取消时删除半成品并返回 [`UpdateError::Cancelled`]。
+pub fn download(
+    asset: &github::InstallerAsset,
+    dest_dir: &Path,
+    cancel: &CancelToken,
+    mut on_progress: impl FnMut(Progress),
+) -> Result<PathBuf, UpdateError> {
+    if cancel.is_cancelled() {
+        return Err(UpdateError::Cancelled);
+    }
+    if asset.size > MAX_INSTALLER_BYTES {
+        return Err(UpdateError::TooLarge);
+    }
+    std::fs::create_dir_all(dest_dir)?;
+    let dest = dest_dir.join(&asset.name);
+
+    let agent = github::http_agent();
+    let response = agent
+        .get(&asset.url)
+        .header("accept", "application/octet-stream")
+        .header("user-agent", crate::user_agent())
+        .call()
+        .map_err(|error| UpdateError::Http(error.to_string()))?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(UpdateError::HttpStatus(status.as_u16()));
+    }
+    let total = response
+        .headers()
+        .get("content-length")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse().ok())
+        .filter(|&size| size <= MAX_INSTALLER_BYTES)
+        .unwrap_or(asset.size);
+
+    let mut file = std::fs::File::create(&dest)?;
+    let mut reader = response.into_body().into_reader();
+    let mut hasher = Sha256::new();
+    let result = pump(&mut reader, &mut file, &mut hasher, cancel, |received| {
+        on_progress((received, total))
+    });
+    drop(file);
+    match result {
+        Ok(received) => {
+            if let Some(expected) = &asset.sha256 {
+                let actual = format!("{:x}", hasher.finalize());
+                if actual != *expected {
+                    let _ = std::fs::remove_file(&dest);
+                    return Err(UpdateError::DigestMismatch {
+                        expected: expected.clone(),
+                        actual,
+                    });
+                }
+            }
+            on_progress((received, received.max(total)));
+            Ok(dest)
+        }
+        Err(error) => {
+            let _ = std::fs::remove_file(&dest);
+            Err(error)
+        }
+    }
+}
+
+/// 流式搬运：读一块 → 写一块 → 哈希一块 → 回调一次；读到 EOF 返回累计字节。
+/// 抽成泛型函数是为了用内存 reader 单测，不发真实网络请求。
+fn pump<R: Read, W: Write>(
+    reader: &mut R,
+    writer: &mut W,
+    hasher: &mut Sha256,
+    cancel: &CancelToken,
+    mut on_progress: impl FnMut(u64),
+) -> Result<u64, UpdateError> {
+    let mut buf = vec![0u8; READ_BUF_BYTES];
+    let mut received: u64 = 0;
+    loop {
+        if cancel.is_cancelled() {
+            return Err(UpdateError::Cancelled);
+        }
+        let read = reader.read(&mut buf)?;
+        if read == 0 {
+            return Ok(received);
+        }
+        hasher.update(&buf[..read]);
+        writer.write_all(&buf[..read])?;
+        received += read as u64;
+        if received > MAX_INSTALLER_BYTES {
+            return Err(UpdateError::TooLarge);
+        }
+        on_progress(received);
+    }
+}
+
+/// 校验下载文件的实际 sha256 与期望一致（供“已下载”状态复核用）。
+pub fn verify_file_sha256(path: &Path, expected_hex: &str) -> Result<(), UpdateError> {
+    let mut file = std::fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let cancel = CancelToken::new();
+    let mut sink = std::io::sink();
+    let mut reader = std::io::BufReader::new(&mut file);
+    pump(&mut reader, &mut sink, &mut hasher, &cancel, |_| {})?;
+    let actual = format!("{:x}", hasher.finalize());
+    if actual != expected_hex.to_ascii_lowercase() {
+        return Err(UpdateError::DigestMismatch {
+            expected: expected_hex.to_owned(),
+            actual,
+        });
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    const PAYLOAD: &[u8] = b"aimio-fake-installer-payload-0123456789";
+
+    fn sha256_hex(data: &[u8]) -> String {
+        let mut hasher = Sha256::new();
+        hasher.update(data);
+        format!("{:x}", hasher.finalize())
+    }
+
+    #[test]
+    fn pumps_stream_with_progress_and_hash() {
+        let mut hasher = Sha256::new();
+        let mut dest = Vec::new();
+        let mut progress = Vec::new();
+        let received = pump(
+            &mut Cursor::new(PAYLOAD),
+            &mut dest,
+            &mut hasher,
+            &CancelToken::new(),
+            |received| progress.push(received),
+        )
+        .unwrap();
+        assert_eq!(received, PAYLOAD.len() as u64);
+        assert_eq!(dest, PAYLOAD);
+        assert_eq!(format!("{:x}", hasher.finalize()), sha256_hex(PAYLOAD));
+        assert_eq!(progress.last().copied(), Some(PAYLOAD.len() as u64));
+    }
+
+    #[test]
+    fn cancel_stops_pump() {
+        let mut hasher = Sha256::new();
+        let mut dest = Vec::new();
+        let cancel = CancelToken::new();
+        cancel.cancel();
+        assert!(matches!(
+            pump(
+                &mut Cursor::new(PAYLOAD),
+                &mut dest,
+                &mut hasher,
+                &cancel,
+                |_| {}
+            ),
+            Err(UpdateError::Cancelled)
+        ));
+        assert!(dest.is_empty(), "取消后不写目标");
+    }
+
+    #[test]
+    fn verify_matches_and_rejects_wrong_digest() {
+        let path = std::env::temp_dir().join(format!(
+            "aimio-download-test-{}-{}.bin",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::write(&path, PAYLOAD).unwrap();
+        verify_file_sha256(&path, &sha256_hex(PAYLOAD)).unwrap();
+        assert!(matches!(
+            verify_file_sha256(&path, &"0".repeat(64)),
+            Err(UpdateError::DigestMismatch { .. })
+        ));
+        std::fs::remove_file(&path).ok();
+    }
+}

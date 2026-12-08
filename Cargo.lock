@@ -229,6 +229,7 @@ dependencies = [
  "aimio-i18n",
  "aimio-md",
  "aimio-translate",
+ "aimio-update",
  "gpui-fps",
  "gpui-kit",
  "image",
@@ -265,6 +266,15 @@ dependencies = [
  "aimio-i18n",
  "aimio-md",
  "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "ureq",
+]
+
+[[package]]
+name = "aimio-update"
+version = "0.1.0"
+dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "ureq",

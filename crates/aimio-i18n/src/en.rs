@@ -383,5 +383,38 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsGroupDocument => "Document",
         Text::SettingsGroupTranslationEngine => "Translation Engine",
         Text::SettingsGroupTranslationGlobal => "Translation Global",
+        // Q-062 / Q-063 in-app updates
+        Text::SettingsGroupUpdates => "App Updates",
+        Text::SettingsUpdateAutoCheck => "Check for updates on startup",
+        Text::SettingsUpdateAutoCheckDesc => {
+            "Sends one anonymous request to GitHub per launch; failures stay silent. Manual check remains available below."
+        }
+        Text::SettingsUpdateCheck => "Check for updates",
+        Text::SettingsUpdateChecking => "Checking for updates…",
+        Text::SettingsUpdateUpToDate => "You're up to date",
+        Text::SettingsUpdateAvailable => "New version {version} available",
+        Text::SettingsUpdateDownloadBtn => "Download v{version} installer",
+        Text::SettingsUpdateDownloading => "Downloading… {received} / {total}",
+        Text::SettingsUpdateInstallReady => "Installer ready ({size}) — install now",
+        Text::SettingsUpdateInstallBtn => "Install now and restart",
+        Text::SettingsUpdateInstalling => "Installer started; Aimio will exit…",
+        Text::SettingsUpdateRetry => "Retry",
+        Text::SettingsUpdateFailed => "Update check failed: {reason}",
+        Text::SettingsUpdateSkipped => "Skipped v{version}; check again anytime in Settings",
+        Text::SettingsUpdateDialogTitle => "New version v{version} available",
+        Text::SettingsUpdateDialogCurrent => "Current version v{current}",
+        Text::SettingsUpdateDialogNotes => "What's new",
+        Text::SettingsUpdateInstallNow => "Update now",
+        Text::SettingsUpdateSkipVersion => "Skip this version",
+        Text::SettingsUpdateRemindLater => "Remind me later",
+        Text::SettingsUpdateDownloadedReady => {
+            "Download complete ({size}). Installing requires administrator permission and restarts Aimio."
+        }
+        Text::SettingsUpdateNoNotes => "No release notes for this update.",
+        Text::SettingsUpdateNeverChecked => "Not checked yet",
+        Text::SettingsUpdateCancelDownload => "Cancel download",
+        Text::SettingsUpdateDirtyDoc => {
+            "Unsaved changes detected. Save before installing the update."
+        }
     }
 }

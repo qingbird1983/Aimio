@@ -22,6 +22,8 @@ aimio-i18n = { path = "crates/aimio-i18n" }
 aimio-md = { path = "crates/aimio-md" }
 # Q-007：翻译闭环的映射与缓存层（aimio-app 依赖）。
 aimio-translate = { path = "crates/aimio-translate" }
+# Q-062：应用内更新通道（ADR-0012；aimio-app 依赖）。
+aimio-update = { path = "crates/aimio-update" }
 # Q-004：译文缓存的序列化与落盘（JSON）+ 稳定内容哈希键。
 # 版本线与准入理由见 standards/02 附录 A。
 serde = { version = "1", features = ["derive"] }

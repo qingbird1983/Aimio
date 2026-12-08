@@ -28,7 +28,7 @@ use crate::settings_view::{
 };
 use crate::settings_widgets::{
     DropdownCurrent, DropdownOption, PickHandler, ROW_PAD_X, card, group_title, muted, page_title,
-    setting_row, subtle,
+    setting_row,
 };
 
 /// 卡片内的行分隔线：左右各缩 18，**两头不到卡片边缘**（与快捷键页一致）。
@@ -439,71 +439,6 @@ impl App {
                                     }),
                             )
                     })),
-            )
-            .into_any_element()
-    }
-
-    pub(crate) fn about_page(&self, locale: Locale, cx: &mut Context<Self>) -> AnyElement {
-        let subtle_color = subtle(cx);
-        let row = |title: Text, value: SharedString| {
-            h_flex()
-                .w_full()
-                .min_h(px(52.))
-                .px(px(18.))
-                .items_center()
-                .justify_between()
-                .child(
-                    div()
-                        .text_size(crate::typography::text())
-                        .font_weight(crate::typography::ROW_WEIGHT)
-                        .child(tr(locale, title)),
-                )
-                .child(
-                    div()
-                        .text_size(crate::typography::text())
-                        .text_color(subtle_color)
-                        .child(value),
-                )
-        };
-        // 调试开关（性能 HUD）放这里：日常不可见，属于开发者信息。
-        let fps = h_flex()
-            .w_full()
-            .min_h(px(52.))
-            .px(px(18.))
-            .items_center()
-            .justify_between()
-            .child(
-                div()
-                    .text_size(crate::typography::text())
-                    .font_weight(crate::typography::ROW_WEIGHT)
-                    .child(tr(locale, Text::SettingsFpsHud)),
-            )
-            .child(
-                Switch::new("settings-fps")
-                    .checked(self.mirror.show_fps.get())
-                    .focus_ring(false)
-                    .cursor_pointer()
-                    .on_click(cx.listener(|this, checked: &bool, _, cx| {
-                        this.set_show_fps(*checked, cx);
-                    })),
-            );
-        v_flex()
-            .w_full()
-            .gap_2()
-            .child(page_title(tr(locale, Text::SettingsAbout), cx))
-            .child(
-                card(cx)
-                    .child(row(
-                        Text::SettingsAboutVersion,
-                        env!("CARGO_PKG_VERSION").into(),
-                    ))
-                    .child(divider(cx))
-                    .child(row(
-                        Text::SettingsAboutLicense,
-                        tr(locale, Text::SettingsAboutLicenseValue).into(),
-                    ))
-                    .child(divider(cx))
-                    .child(fps),
             )
             .into_any_element()
     }

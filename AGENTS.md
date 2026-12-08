@@ -39,6 +39,7 @@
 | `crates/aimio-app/`：GPUI 应用层（侧栏/宫格/预览编辑/译文/设置/目录/菜单/快捷键） | [crates/aimio-app/AGENTS.md](crates/aimio-app/AGENTS.md) |
 | `crates/aimio-md/`：Markdown 解析（CommonMark+GFM → AST + 原文偏移 + 目录树） | [crates/aimio-md/README.md](crates/aimio-md/README.md) |
 | `crates/aimio-translate/`：译文块切分、内容哈希缓存与作用域、LLM/免费翻译源 | [crates/aimio-translate/README.md](crates/aimio-translate/README.md) |
+| `crates/aimio-update/`：应用内更新通道（GitHub Releases 查询、版本比较、安装包下载校验，ADR-0012） | [crates/aimio-update/README.md](crates/aimio-update/README.md) |
 | `crates/aimio-config/`：配置结构（v1→v6 迁移）、路径与缓存目录 | [crates/aimio-config/README.md](crates/aimio-config/README.md) |
 | `crates/aimio-i18n/`：零依赖类型安全中英文文案表 | [crates/aimio-i18n/README.md](crates/aimio-i18n/README.md) |
 | `xtask/`：本地样本文档生成与性能基准（`samples` / `bench` / `gallery-bench`） | [xtask/README.md](xtask/README.md) |

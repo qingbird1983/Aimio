@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicU64, AtomicUsize};
 use std::time::{Duration, SystemTime};
 
 use aimio_config::{Config, DefaultLayout, DefaultTranslation, Startup};
@@ -198,6 +198,11 @@ pub(crate) struct App {
     /// 设置页：当前分区与自绘控件的状态（Q-017）。
     pub(crate) settings_page: SettingsPageId,
     pub(crate) settings_dropdown: Option<String>,
+    /// 应用内更新（Q-063，ADR-0012）：状态机、后台下载进度与取消令牌。
+    /// 状态与全部方法在 `update.rs`；这里只存字段。
+    pub(crate) update: crate::update::UpdateState,
+    pub(crate) update_progress: Arc<AtomicU64>,
+    pub(crate) update_cancel: aimio_update::CancelToken,
     /// 全局通知面板（列表 / 待发队列 / 常驻条目都在 `notice.rs`）。
     pub(crate) notice: crate::notice::NoticeState,
     /// 已应用到窗口的毛玻璃状态；配置变化时才调 DWM，避免每帧调用。
@@ -422,6 +427,9 @@ impl App {
             catalog_error: None,
             settings_page: SettingsPageId::General,
             settings_dropdown: None,
+            update: crate::update::UpdateState::Idle,
+            update_progress: Arc::new(AtomicU64::new(0)),
+            update_cancel: aimio_update::CancelToken::new(),
             notice: crate::notice::NoticeState::new(window, cx),
             applied_glass,
             opacity_slider,
@@ -441,6 +449,8 @@ impl App {
         // 整篇解析与目录扫描都放后台（Q-010 口径）：启动不阻塞 UI 线程。
         app.reparse_units(cx);
         app.rescan_workspaces(cx);
+        // 启动自动检查更新（release 构建 + 配置开启才发请求；Q-063）。
+        app.schedule_startup_update_check(window, cx);
         if config_changed {
             app.save_config(cx);
         }

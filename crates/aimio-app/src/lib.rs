@@ -37,6 +37,7 @@ mod provider_logo;
 mod rail;
 mod save;
 mod segmented;
+mod settings_about;
 mod settings_models;
 mod settings_pages;
 mod settings_provider;
@@ -56,6 +57,7 @@ mod translate_group;
 mod translate_view;
 mod translate_window;
 mod typography;
+mod update;
 mod workspace;
 
 pub use boot::run;

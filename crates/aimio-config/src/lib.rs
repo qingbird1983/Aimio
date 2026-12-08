@@ -228,6 +228,24 @@ pub enum OutlineSide {
     Right,
 }
 
+/// 应用内更新的用户偏好（Q-062，ADR-0012）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateSettings {
+    /// 启动时自动检查更新；debug 构建不自动查，设置页可手动检查。
+    pub auto_check: bool,
+    /// 用户选择「跳过此版本」的版本号（如 `"0.2.0"`）；该版本不再提示。
+    pub skip_version: Option<String>,
+}
+
+impl Default for UpdateSettings {
+    fn default() -> Self {
+        Self {
+            auto_check: true,
+            skip_version: None,
+        }
+    }
+}
+
 /// 应用配置。字段全部带默认值，配置文件缺字段时按默认值补齐。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -268,6 +286,8 @@ pub struct Config {
     pub shortcuts: BTreeMap<String, String>,
     /// 单独打开文档（命令行 / 文件关联双击）时收起侧栏；侧栏工作区只记录用户主动添加的目录。
     pub opened_file_hides_sidebar: bool,
+    /// 应用内更新偏好（Q-062；缺字段按默认值补齐，不升格式版本）。
+    pub updates: UpdateSettings,
 }
 
 impl Default for Config {
@@ -290,6 +310,7 @@ impl Default for Config {
             outline_side: OutlineSide::default(),
             shortcuts: BTreeMap::new(),
             opened_file_hides_sidebar: true,
+            updates: UpdateSettings::default(),
         }
     }
 }
@@ -434,6 +455,7 @@ impl Config {
             outline_side: OutlineSide::default(),
             shortcuts: BTreeMap::new(),
             opened_file_hides_sidebar: true,
+            updates: UpdateSettings::default(),
         }
     }
 

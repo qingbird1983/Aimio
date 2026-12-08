@@ -1,0 +1,259 @@
+//! GitHub Releases 更新清单查询（Q-062，ADR-0012）。
+//!
+//! 只读公开 `/latest`（自动排除 draft 与 prerelease），匿名 GET、带 UA，
+//! 不携带任何用户数据。安装资产按命名约定 `aimio-{version}-setup.exe` 定位。
+
+use std::time::Duration;
+
+use serde_json::Value;
+
+use crate::UpdateError;
+use crate::version;
+
+/// 更新清单地址（`{owner}/{repo}` 固定为本仓库）。
+pub const RELEASES_API_URL: &str =
+    "https://api.github.com/repos/qingbird1983/Aimio/releases/latest";
+
+/// 安装包资产命名约定（installer/aimio.iss 的 OutputBaseFilename）。
+pub const INSTALLER_ASSET_SUFFIX: &str = "-setup.exe";
+
+/// 安装包下载体积上限：给到 200MB 防异常响应拖死磁盘。
+pub const MAX_INSTALLER_BYTES: u64 = 200 * 1024 * 1024;
+
+/// 当前安装包资产（GitHub Releases assets 条目的子集）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InstallerAsset {
+    pub name: String,
+    /// `browser_download_url`。
+    pub url: String,
+    /// 字节数（来自 assets.size，用于进度条与上限校验）。
+    pub size: u64,
+    /// assets.digest（`sha256:hex`）的 hex 部分；API 未提供时为 None（跳过校验）。
+    pub sha256: Option<String>,
+}
+
+/// 一次“有新版本”判定所需的发布信息。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReleaseInfo {
+    /// 发布 tag（如 `v0.2.0`）。
+    pub tag: String,
+    /// 剥掉 `v` 前缀的版本号（如 `0.2.0`）。
+    pub version: String,
+    /// 发布标题。
+    pub title: Option<String>,
+    /// 发布说明（Markdown 原文，由 UI 层决定怎么展示）。
+    pub notes: Option<String>,
+    pub asset: InstallerAsset,
+}
+
+impl ReleaseInfo {
+    /// `tag` 是否比 `current` 更新；tag 怪异时保守返回 false。
+    pub fn is_newer_than(&self, current: &str) -> bool {
+        version::is_newer(&self.tag, current)
+    }
+}
+
+/// 拉取最新发布信息：GET + JSON 解析 + 定位安装资产。
+pub fn fetch_latest() -> Result<ReleaseInfo, UpdateError> {
+    let agent = http_agent();
+    let response = agent
+        .get(RELEASES_API_URL)
+        .header("accept", "application/vnd.github+json")
+        .header("user-agent", crate::user_agent())
+        .call()
+        .map_err(|error| UpdateError::Http(error.to_string()))?;
+    let status = response.status();
+    let body = response
+        .into_body()
+        .read_to_string()
+        .map_err(|error| UpdateError::Http(error.to_string()))?;
+    if !status.is_success() {
+        return Err(UpdateError::HttpStatus(status.as_u16()));
+    }
+    let raw: Value = serde_json::from_str(&body).map_err(UpdateError::Json)?;
+    parse_release(&raw)
+}
+
+/// 从 `/latest` 响应解析发布信息（单测用 fixture 不联网）。
+pub fn parse_release(raw: &Value) -> Result<ReleaseInfo, UpdateError> {
+    let tag = raw
+        .get("tag_name")
+        .and_then(Value::as_str)
+        .ok_or(UpdateError::MissingField("tag_name"))?
+        .trim()
+        .to_owned();
+    if tag.is_empty() {
+        return Err(UpdateError::MissingField("tag_name"));
+    }
+    let version = tag.strip_prefix('v').unwrap_or(&tag).to_owned();
+    let asset = raw
+        .get("assets")
+        .and_then(Value::as_array)
+        .and_then(|assets| {
+            assets
+                .iter()
+                .find(|asset| is_installer(asset.get("name").and_then(Value::as_str).unwrap_or("")))
+        })
+        .ok_or(UpdateError::NoInstallerAsset)?;
+    let name = asset
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let url = asset
+        .get("browser_download_url")
+        .and_then(Value::as_str)
+        .ok_or(UpdateError::MissingField("browser_download_url"))?;
+    let size = asset.get("size").and_then(Value::as_u64).unwrap_or(0);
+    let sha256 = asset
+        .get("digest")
+        .and_then(Value::as_str)
+        .and_then(digest_sha256);
+
+    Ok(ReleaseInfo {
+        tag,
+        version: version.clone(),
+        title: raw.get("name").and_then(Value::as_str).map(str::to_owned),
+        notes: raw.get("body").and_then(Value::as_str).map(str::to_owned),
+        asset: InstallerAsset {
+            name: name.to_owned(),
+            url: url.to_owned(),
+            size,
+            sha256,
+        },
+    })
+}
+
+/// 是否安装包资产：按命名约定 `aimio-{version}-setup.exe` 匹配，版本段须可解析。
+pub fn is_installer(asset_name: &str) -> bool {
+    let lower = asset_name.to_ascii_lowercase();
+    let Some(stem) = lower.strip_suffix(INSTALLER_ASSET_SUFFIX) else {
+        return false;
+    };
+    let Some(version) = stem.strip_prefix("aimio-") else {
+        return false;
+    };
+    version::parse(version).is_some()
+}
+
+/// 把 GitHub `digest`（`sha256:hex`）剥成 hex；其他算法返回 None。
+pub fn digest_sha256(digest: &str) -> Option<String> {
+    let hex = digest.strip_prefix("sha256:")?;
+    let hex = hex.trim();
+    if hex.len() == 64 && hex.chars().all(|ch| ch.is_ascii_hexdigit()) {
+        Some(hex.to_ascii_lowercase())
+    } else {
+        None
+    }
+}
+
+/// 共享的 HTTP 客户端配置：三层超时（连接 / 响应 / 单读），与翻译 provider 同基准。
+pub(crate) fn http_agent() -> ureq::Agent {
+    ureq::Agent::new_with_config(
+        ureq::Agent::config_builder()
+            .timeout_connect(Some(Duration::from_secs(15)))
+            .timeout_recv_response(Some(Duration::from_secs(30)))
+            .timeout_per_read(Some(Duration::from_secs(60)))
+            .build(),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::UpdateError;
+
+    fn release_fixture() -> Value {
+        serde_json::json!({
+            "tag_name": "v0.2.0",
+            "name": "Aimio v0.2.0",
+            "body": "## 更新内容\n- 应用内更新",
+            "draft": false,
+            "prerelease": false,
+            "assets": [
+                {
+                    "name": "aimio-0.2.0-setup.exe",
+                    "browser_download_url": "https://github.com/qingbird1983/Aimio/releases/download/v0.2.0/aimio-0.2.0-setup.exe",
+                    "size": 20971520,
+                    "digest": "sha256:ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789",
+                    "content_type": "application/octet-stream"
+                },
+                {
+                    "name": "RELEASES.md",
+                    "browser_download_url": "https://example.com/RELEASES.md",
+                    "size": 1024
+                }
+            ]
+        })
+    }
+
+    #[test]
+    fn parses_release_and_locates_installer() {
+        let info = parse_release(&release_fixture()).unwrap();
+        assert_eq!(info.tag, "v0.2.0");
+        assert_eq!(info.version, "0.2.0");
+        assert_eq!(info.title.as_deref(), Some("Aimio v0.2.0"));
+        assert!(info.notes.unwrap().contains("应用内更新"));
+        assert_eq!(info.asset.name, "aimio-0.2.0-setup.exe");
+        assert_eq!(info.asset.size, 20_971_520);
+        assert_eq!(
+            info.asset.sha256.as_deref(),
+            Some("abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789")
+        );
+        assert_eq!(
+            info.asset.url.rsplit('/').next(),
+            Some("aimio-0.2.0-setup.exe")
+        );
+    }
+
+    #[test]
+    fn newer_tag_compares_against_current() {
+        let info = parse_release(&release_fixture()).unwrap();
+        assert!(info.is_newer_than("0.1.0"));
+        assert!(!info.is_newer_than("0.2.0"));
+        assert!(!info.is_newer_than("1.0.0"));
+    }
+
+    #[test]
+    fn rejects_release_without_installer_asset() {
+        let mut raw = release_fixture();
+        raw["assets"] = serde_json::json!([
+            { "name": "RELEASES.md", "browser_download_url": "https://example.com/x.md", "size": 1 }
+        ]);
+        assert!(matches!(
+            parse_release(&raw),
+            Err(UpdateError::NoInstallerAsset)
+        ));
+
+        assert!(matches!(
+            parse_release(&serde_json::json!({})),
+            Err(UpdateError::MissingField("tag_name"))
+        ));
+    }
+
+    #[test]
+    fn installer_asset_matching_follows_convention() {
+        assert!(is_installer("aimio-0.2.0-setup.exe"));
+        assert!(is_installer("Aimio-0.2.0-Setup.exe"));
+        assert!(!is_installer("aimio-setup.exe"), "缺版本号段");
+        assert!(!is_installer("aimio-latest-setup.exe"), "版本段须可解析");
+        assert!(!is_installer("aimio-0.2.0.zip"));
+        assert!(!is_installer("RELEASES.md"));
+        assert!(!is_installer(""));
+    }
+
+    #[test]
+    fn digest_requires_sha256_hex() {
+        assert!(
+            digest_sha256(
+                "sha256:ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789"
+            )
+            .is_some()
+        );
+        assert!(digest_sha256("sha256:short").is_none());
+        assert!(
+            digest_sha256("md5:ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789")
+                .is_none()
+        );
+        assert!(digest_sha256("sha256:zzzz").is_none());
+    }
+}

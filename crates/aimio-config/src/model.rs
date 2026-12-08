@@ -233,6 +233,7 @@ impl Config {
             outline_side: crate::OutlineSide::default(),
             shortcuts: std::collections::BTreeMap::new(),
             opened_file_hides_sidebar: true,
+            updates: crate::UpdateSettings::default(),
         };
 
         let old = v1.provider;

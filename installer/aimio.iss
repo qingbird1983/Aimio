@@ -1,9 +1,21 @@
 ; Aimio 安装包（Inno Setup 6）。
 ; 构建：ISCC.exe installer\aimio.iss（先 cargo build --release -p aimio）
-; 产物：dist\aimio-0.1.0-setup.exe
+; 产物：dist\aimio-{版本}-setup.exe
 
+; 版本号自动从编译产物 exe 的版本资源读取（aimio/build.rs 由 workspace Cargo.toml 注入），
+; 免除每次发版手动同步；资产命名约定 aimio-{版本}-setup.exe 是应用内更新的定位依据（ADR-0012）。
+; 版本资源恒为四段（0.1.0.0），GetVersionComponents 取前三段（Major/Minor/Revision）拼 semver。
+#define ExePath "..\target\release\aimio.exe"
+#define VerA
+#define VerB
+#define VerC
+#define VerD
+#define VerOK GetVersionComponents(ExePath, VerA, VerB, VerC, VerD)
+#if VerOK == ""
+  #error "未能读取 aimio.exe 的版本资源：请先执行 cargo build --release -p aimio"
+#endif
+#define MyAppVersion Str(VerA) + "." + Str(VerB) + "." + Str(VerC)
 #define MyAppName "Aimio"
-#define MyAppVersion "0.1.0"
 #define MyAppPublisher "Aimio"
 #define MyAppExeName "aimio.exe"
 
@@ -25,6 +37,10 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
+; 应用内更新（ADR-0012）：覆盖升级前自动关闭运行中的 Aimio，
+; 配合静默参数 /RESTARTAPPLICATIONS 完成升级后自动重启应用。
+CloseApplications=yes
+RestartApplications=yes
 
 [Languages]
 Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"

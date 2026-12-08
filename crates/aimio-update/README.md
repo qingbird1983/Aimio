@@ -1,0 +1,44 @@
+# aimio-update
+
+应用内更新通道（Q-062，ADR-0012）：GitHub Releases 查询、语义版本比较、安装包下载与校验、静默启动升级。
+
+## 用途
+
+- 查询 `GET /releases/latest`（匿名、带 UA；GitHub 自动排除 draft / prerelease）。
+- 版本比较：tag `vX.Y.Z` 三段整数 + 可选 `-prerelease`，手写实现（不引 semver crate）。
+- 下载 `aimio-{version}-setup.exe` 到 `%TEMP%\Aimio-update`：流式写盘 + 进度回调 + 取消令牌，
+  完成后按 assets `digest`（sha256）校验，不一致即删。
+- 一键升级：spawn 安装器 `/VERYSILENT /SUPPRESSMSGBOXES /RESTARTAPPLICATIONS /NORESTART`
+  并由调用方退出应用；UAC 由 setup.exe 的 requireAdministrator manifest 触发。
+
+## 安装 / 用法
+
+workspace 内依赖：`aimio-update = { workspace = true }`；单独构建 `cargo build -p aimio-update`。
+
+```rust
+use aimio_update::{fetch_latest, is_newer, current_version, download, CancelToken};
+
+if let Ok(release) = fetch_latest() {
+    if release.is_newer_than(current_version()) {
+        let cancel = CancelToken::new();
+        let path = download(&release.asset, &aimio_update::default_download_dir(),
+            &cancel, |(received, total)| { /* 进度条 */ });
+        // aimio_update::run_installer(&path?) 后退出应用
+    }
+}
+```
+
+阻塞调用（ureq），由 `aimio-app` 用 `background_executor().spawn` 放后台跑。
+
+## 测试
+
+```bash
+cargo test -p aimio-update
+```
+
+测试全部离线：解析用内置 fixture，下载用内存 reader 的 `pump` 泛型函数。
+
+## 依赖边界
+
+只依赖 `ureq` / `serde_json` / `sha2`（均在 workspace，准入理由见 standards/02 附录 A）；
+零 UI、零 tokio；更新网络只在本 crate（standards/01 §2，ADR-0012）。
