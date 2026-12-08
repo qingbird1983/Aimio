@@ -13,6 +13,9 @@ use gpui_kit::gpui::{
 pub(crate) const BODY: f32 = 16.;
 /// 正文行高 26。
 pub(crate) const LINE_HEIGHT: f32 = 26.;
+/// 更新对话框发布说明的紧凑正文与行高。
+pub(crate) const DIALOG_NOTES_BODY: f32 = 13.;
+pub(crate) const DIALOG_NOTES_LINE_HEIGHT: f32 = 21.;
 
 struct Palette {
     text: u32,
@@ -135,6 +138,45 @@ pub(crate) fn text_style(is_dark: bool) -> TextViewStyle {
                 .text_color(rgb(palette.quote_text)),
         )
         .with_dark(is_dark)
+}
+
+/// 更新对话框发布说明用的紧凑 Markdown 样式（复用飞书色板，缩放标题 / 代码块 / 表格）。
+pub(crate) fn dialog_notes_style(is_dark: bool) -> TextViewStyle {
+    let palette = palette(is_dark);
+    text_style(is_dark)
+        .with_paragraph_gap(rems(0.35))
+        .with_heading(|level| {
+            StyleRefinement::default()
+                .text_size(px(match level {
+                    1 => 16.,
+                    2 => 14.5,
+                    3 => 13.5,
+                    _ => DIALOG_NOTES_BODY,
+                }))
+                .font_weight(FontWeight(600.))
+        })
+        .with_code_block(
+            StyleRefinement::default()
+                .bg(rgb(palette.code_bg))
+                .border_1()
+                .border_color(rgb(palette.border))
+                .rounded(px(6.))
+                .text_size(px(12.)),
+        )
+        .with_table(
+            StyleRefinement::default()
+                .border_1()
+                .border_color(rgb(palette.divider))
+                .rounded(px(6.))
+                .text_size(px(12.)),
+        )
+        .with_table_head(
+            StyleRefinement::default()
+                .bg(rgb(palette.table_head))
+                .text_color(rgb(palette.text))
+                .text_size(px(12.)),
+        )
+        .with_table_cell(StyleRefinement::default().text_size(px(12.)))
 }
 
 /// 宫格缩略图文字样式：代码块、表格与段间距按 `scale` 等比缩小。

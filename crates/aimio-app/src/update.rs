@@ -11,17 +11,20 @@ use std::time::Duration;
 
 use aimio_i18n::{Locale, Text, fill, tr};
 use aimio_update::{CancelToken, ReleaseInfo, UpdateError};
-use gpui_kit::component::v_flex;
+use gpui_kit::AppContext as _;
+use gpui_kit::base::text::TextView;
 use gpui_kit::component::{
-    WindowExt as _,
+    ActiveTheme as _, WindowExt as _,
     button::{Button, ButtonVariants as _},
     dialog::DialogFooter,
     progress::Progress,
     scroll::ScrollableElement as _,
+    text::TextViewState,
+    v_flex,
 };
 use gpui_kit::gpui::{
-    Context, Entity, InteractiveElement as _, ParentElement as _, SharedString, Styled as _,
-    WeakEntity, Window, div, px,
+    AnyElement, Context, Entity, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    Styled as _, WeakEntity, Window, div, px,
 };
 
 use crate::app::App;
@@ -367,7 +370,10 @@ impl App {
         let app: Entity<Self> = cx.entity();
         let weak: WeakEntity<Self> = cx.weak_entity();
         let version = release.version.clone();
-        let notes = release.notes.clone().unwrap_or_default();
+        // 对话框闭包每帧重渲，Markdown 解析状态必须在弹窗打开前一次性建好。
+        let notes_md = release.notes.as_deref().unwrap_or("").trim();
+        let notes_state: Option<Entity<TextViewState>> =
+            (!notes_md.is_empty()).then(|| cx.new(|cx| TextViewState::markdown(notes_md, cx)));
         let current = aimio_update::current_version().to_owned();
         window.open_dialog(cx, move |dialog, _, cx| {
             let state = app.read(cx).update.clone();
@@ -404,7 +410,7 @@ impl App {
                                         .update(cx, |this, cx| this.start_update_download(cx));
                                 }),
                         );
-                    update_dialog_notes(locale, &notes, &current, cx)
+                    update_dialog_notes(locale, notes_state.as_ref(), &current, cx)
                 }
                 UpdateState::Downloading { received, total } => {
                     let app_for_cancel = app.clone();
@@ -500,18 +506,26 @@ impl App {
     }
 }
 
-/// 对话框正文：版本对齐 + 发布说明（Markdown 原文纯文本展示，过长滚动）。
+/// 对话框正文：版本对齐 + 发布说明（Markdown 预览渲染，过长滚动）。
 fn update_dialog_notes(
     locale: Locale,
-    notes: &str,
+    notes: Option<&Entity<TextViewState>>,
     current: &str,
     cx: &gpui_kit::gpui::App,
 ) -> gpui_kit::gpui::Div {
-    let trimmed = notes.trim();
-    let notes_text: SharedString = if trimmed.is_empty() {
-        tr(locale, Text::SettingsUpdateNoNotes).into()
-    } else {
-        trimmed.into()
+    let dark = cx.theme().is_dark();
+    let content: AnyElement = match notes {
+        Some(state) => TextView::new(state)
+            .style(crate::document_theme::dialog_notes_style(dark))
+            .text_size(px(crate::document_theme::DIALOG_NOTES_BODY))
+            .line_height(px(crate::document_theme::DIALOG_NOTES_LINE_HEIGHT))
+            .selectable(true)
+            .into_any_element(),
+        None => div()
+            .text_size(px(crate::document_theme::DIALOG_NOTES_BODY))
+            .text_color(subtle(cx))
+            .child(tr(locale, Text::SettingsUpdateNoNotes))
+            .into_any_element(),
     };
     v_flex()
         .gap_2()
@@ -528,9 +542,10 @@ fn update_dialog_notes(
         .child(
             v_flex()
                 .id("update-notes")
-                .max_h(px(240.))
+                .max_h(px(260.))
+                .pr(px(8.))
                 .overflow_y_scrollbar()
-                .child(div().text_size(px(12.5)).child(notes_text)),
+                .child(content),
         )
 }
 
