@@ -14,7 +14,7 @@ use aimio_translate::UnitKind;
 use gpui_kit::component::{ActiveTheme as _, v_flex};
 use gpui_kit::gpui::{
     AnyElement, Context, IntoElement, ListAlignment, ListOffset, ListState, ParentElement as _,
-    Styled as _, Window, div, px,
+    Pixels, Styled as _, Window, div, px,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 
@@ -369,17 +369,31 @@ impl App {
         }
     }
 
-    /// 平滑滚到目标块：每帧按剩余距离收敛（约 16 帧），避免整页瞬移。
+    /// 平滑滚到目标块：每帧 `scroll_by` 推进像素（不是按块跳），末段减速。
     fn smooth_scroll(&mut self, list: ListState, target_ix: usize, cx: &mut Context<Self>) {
+        let start = list.logical_scroll_top();
+        if start.item_ix == target_ix && start.offset_in_item <= px(0.5) {
+            return;
+        }
+        let down = target_ix > start.item_ix;
         self.outline_scroll_task = None;
         self.outline_scroll_task = Some(cx.spawn(async move |this, cx| {
+            let mut last: Option<(usize, Pixels)> = None;
             loop {
                 cx.background_executor().timer(SMOOTH_SCROLL_STEP).await;
                 let keep = this
                     .update(cx, |this, cx| {
-                        let top = list.logical_scroll_top().item_ix;
-                        let dist = top.abs_diff(target_ix);
-                        if dist == 0 {
+                        let top = list.logical_scroll_top();
+                        let cur = top.item_ix;
+                        let dist = cur.abs_diff(target_ix);
+                        let done = if down {
+                            cur > target_ix || (cur == target_ix && top.offset_in_item <= px(0.5))
+                        } else {
+                            cur < target_ix || (cur == target_ix && top.offset_in_item <= px(0.5))
+                        };
+                        // 到边界时 scroll_by 不再移动，停住并尝试精确对齐。
+                        let stalled = last == Some((cur, top.offset_in_item));
+                        if done || stalled {
                             list.scroll_to(ListOffset {
                                 item_ix: target_ix,
                                 offset_in_item: px(0.),
@@ -389,16 +403,14 @@ impl App {
                             drop(finished);
                             return false;
                         }
-                        let step = dist.div_ceil(16).max(1);
-                        let next = if top < target_ix {
-                            (top + step).min(target_ix)
+                        // 距离越远步子越大，最后两个块约 750px/s 收尾。
+                        let step = if dist <= 1 {
+                            12.
                         } else {
-                            top.saturating_sub(step)
+                            (16. + dist as f32 * 1.2).min(96.)
                         };
-                        list.scroll_to(ListOffset {
-                            item_ix: next,
-                            offset_in_item: px(0.),
-                        });
+                        list.scroll_by(px(if down { step } else { -step }));
+                        last = Some((cur, top.offset_in_item));
                         cx.notify();
                         true
                     })
