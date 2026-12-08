@@ -29,8 +29,8 @@ aimio-update = { path = "crates/aimio-update" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
-# Q-007：翻译 provider 的 HTTP 调用（OpenAI 兼容接口 + SSE）；准入见 standards/02 附录 A。
-ureq = { version = "3.5", features = ["json"] }
+# Q-007：翻译 provider 的 HTTP 调用（OpenAI 兼容接口 + SSE）；Q-064 开启 socks-proxy（零新 crate）支持全局代理；准入见 standards/02 附录 A。
+ureq = { version = "3.5", features = ["json", "socks-proxy"] }
 # Q-003：Markdown 解析（wooorm/markdown-rs，mdast）。与 gpui-kit 内部解析同源；
 # 版本线与准入理由见 standards/02 附录 A。
 markdown = "1.0.0"

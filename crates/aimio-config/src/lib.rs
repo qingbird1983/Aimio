@@ -10,10 +10,12 @@ use serde::{Deserialize, Serialize};
 
 mod atomic;
 mod model;
+mod proxy;
 
 pub use atomic::write_atomic;
 use model::ConfigV1;
 pub use model::{Attachments, ModelParams, ModelProfile, ModelRef, Protocol, ProviderProfile};
+pub use proxy::{ProxyAddressError, ProxyMode, ProxySettings, normalize_proxy_address};
 
 /// 配置文件格式版本；读到其他版本即拒绝，避免按新格式误解旧文件。
 ///
@@ -288,6 +290,8 @@ pub struct Config {
     pub opened_file_hides_sidebar: bool,
     /// 应用内更新偏好（Q-062；缺字段按默认值补齐，不升格式版本）。
     pub updates: UpdateSettings,
+    /// 全局网络代理设置（Q-064；缺字段按默认值补齐，不升格式版本）。
+    pub proxy: ProxySettings,
 }
 
 impl Default for Config {
@@ -311,6 +315,7 @@ impl Default for Config {
             shortcuts: BTreeMap::new(),
             opened_file_hides_sidebar: true,
             updates: UpdateSettings::default(),
+            proxy: ProxySettings::default(),
         }
     }
 }
@@ -456,6 +461,7 @@ impl Config {
             shortcuts: BTreeMap::new(),
             opened_file_hides_sidebar: true,
             updates: UpdateSettings::default(),
+            proxy: ProxySettings::default(),
         }
     }
 

@@ -14,11 +14,13 @@
 pub mod download;
 pub mod github;
 pub mod install;
+pub mod proxy;
 pub mod version;
 
 pub use download::{CancelToken, Progress, download, verify_file_sha256};
 pub use github::{InstallerAsset, RELEASES_API_URL, ReleaseInfo, fetch_latest, parse_release};
 pub use install::run_installer;
+pub use proxy::{DetectedProxy, ProxySource, detect_local_proxy, parse_windows_proxy_server};
 pub use version::{Version, compare, is_newer, parse};
 
 /// 当前应用版本（workspace 单源：根 Cargo.toml 的 `version`）。

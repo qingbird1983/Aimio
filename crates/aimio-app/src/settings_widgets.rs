@@ -492,6 +492,7 @@ impl MainApp {
                                                     );
                                                 }
                                             }
+                                            ChoiceKey::ProxyMode => {}
                                         }
                                         cx.notify();
                                     })

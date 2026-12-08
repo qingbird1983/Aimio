@@ -58,6 +58,8 @@ pub(crate) enum ChoiceKey {
     DefaultProvider,
     /// 默认模型的模型（值 = 模型 ID）。
     DefaultModel,
+    /// 全局代理模式：`auto` / `manual`（segmented）。
+    ProxyMode,
 }
 
 /// 设置页当前分区。

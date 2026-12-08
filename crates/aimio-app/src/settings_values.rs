@@ -2,7 +2,7 @@
 //! 从 `settings_view.rs` 拆出以守 600 行硬上限；`settings_view` 再 re-export 出去。
 
 use aimio_config::{
-    BodyWidth, DefaultLayout, DefaultTranslation, Language, OutlineSide, Startup, Theme,
+    BodyWidth, DefaultLayout, DefaultTranslation, Language, OutlineSide, ProxyMode, Startup, Theme,
     TranslationEngine,
 };
 use gpui_kit::gpui::SharedString;
@@ -25,6 +25,8 @@ pub(crate) const BODY_WIDE: &str = "wide";
 pub(crate) const BODY_FULL: &str = "full";
 pub(crate) const OUTLINE_LEFT: &str = "left";
 pub(crate) const OUTLINE_RIGHT: &str = "right";
+pub(crate) const PROXY_AUTO: &str = "auto";
+pub(crate) const PROXY_MANUAL: &str = "manual";
 
 pub(crate) fn language_value(language: Language) -> SharedString {
     match language {
@@ -185,6 +187,29 @@ pub(crate) fn engine_index(engine: TranslationEngine) -> usize {
     match engine {
         TranslationEngine::Free => 0,
         TranslationEngine::Model => 1,
+    }
+}
+
+pub(crate) fn proxy_mode_value(mode: ProxyMode) -> SharedString {
+    match mode {
+        ProxyMode::Auto => PROXY_AUTO,
+        ProxyMode::Manual => PROXY_MANUAL,
+    }
+    .into()
+}
+
+pub(crate) fn proxy_mode_of(value: &str) -> Option<ProxyMode> {
+    match value {
+        PROXY_AUTO => Some(ProxyMode::Auto),
+        PROXY_MANUAL => Some(ProxyMode::Manual),
+        _ => None,
+    }
+}
+
+pub(crate) fn proxy_mode_index(mode: ProxyMode) -> usize {
+    match mode {
+        ProxyMode::Auto => 0,
+        ProxyMode::Manual => 1,
     }
 }
 

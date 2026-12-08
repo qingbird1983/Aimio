@@ -54,8 +54,11 @@ impl ReleaseInfo {
 }
 
 /// 拉取最新发布信息：GET + JSON 解析 + 定位安装资产。
-pub fn fetch_latest() -> Result<ReleaseInfo, UpdateError> {
-    let agent = http_agent();
+///
+/// `proxy` 为规范代理 URL（如 `http://127.0.0.1:7890` / `socks5h://127.0.0.1:10808`）；
+/// `None` 表示明确直连。
+pub fn fetch_latest(proxy: Option<&str>) -> Result<ReleaseInfo, UpdateError> {
+    let agent = http_agent(proxy);
     let response = agent
         .get(RELEASES_API_URL)
         .header("accept", "application/vnd.github+json")
@@ -146,15 +149,13 @@ pub fn digest_sha256(digest: &str) -> Option<String> {
     }
 }
 
-/// 共享的 HTTP 客户端配置：三层超时（连接 / 响应 / 单读），与翻译 provider 同基准。
-pub(crate) fn http_agent() -> ureq::Agent {
-    ureq::Agent::new_with_config(
-        ureq::Agent::config_builder()
-            .timeout_connect(Some(Duration::from_secs(15)))
-            .timeout_recv_response(Some(Duration::from_secs(30)))
-            .timeout_per_read(Some(Duration::from_secs(60)))
-            .build(),
-    )
+/// 共享的 HTTP 客户端配置：三层超时（连接 / 响应 / 单读），并显式应用代理设置。
+pub(crate) fn http_agent(proxy: Option<&str>) -> ureq::Agent {
+    let builder = ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(15)))
+        .timeout_recv_response(Some(Duration::from_secs(30)))
+        .timeout_per_read(Some(Duration::from_secs(60)));
+    ureq::Agent::new_with_config(crate::proxy::apply_proxy(builder, proxy).build())
 }
 
 #[cfg(test)]

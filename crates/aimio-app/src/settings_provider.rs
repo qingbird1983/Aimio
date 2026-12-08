@@ -147,7 +147,8 @@ impl App {
 
     /// 测试免费源：发一句短翻译，结果推到全局通知面板（不写译文缓存）。
     pub(crate) fn test_free_source(&mut self, source: FreeSource, cx: &mut Context<Self>) {
-        let provider = aimio_translate::build_free(source);
+        let proxy = self.effective_proxy();
+        let provider = aimio_translate::build_free(source, proxy.as_deref());
         let locale = self.locale;
         self.testing = true;
         cx.notify();
@@ -199,7 +200,9 @@ impl App {
             self.notify_error(tr(self.locale, Text::SettingsNoProviders).to_owned(), cx);
             return;
         };
-        let client = Arc::new(OpenAiCompatible::new(base_url, api_key, model));
+        let proxy = self.effective_proxy();
+        let client =
+            Arc::new(OpenAiCompatible::new(base_url, api_key, model).with_proxy(proxy.as_deref()));
         let locale = self.locale;
         let started = std::time::Instant::now();
         self.testing = true;
@@ -248,7 +251,9 @@ impl App {
             .first()
             .map(|model| model.id.clone())
             .unwrap_or_else(|| "test".to_owned());
-        let client = Arc::new(OpenAiCompatible::new(base_url, api_key, model));
+        let proxy = self.effective_proxy();
+        let client =
+            Arc::new(OpenAiCompatible::new(base_url, api_key, model).with_proxy(proxy.as_deref()));
         let locale = self.locale;
         let started = std::time::Instant::now();
         cx.spawn(async move |this, cx| {
@@ -289,10 +294,11 @@ impl App {
         self.catalog_error = None;
         cx.notify();
         let path = self.catalog_path.clone();
+        let proxy = self.effective_proxy();
         cx.spawn(async move |this, cx| {
             let task = cx
                 .background_executor()
-                .spawn(async { aimio_translate::fetch_catalog() });
+                .spawn(async move { aimio_translate::fetch_catalog(proxy.as_deref()) });
             let result = task.await;
             this.update(cx, |this, cx| {
                 this.catalog_loading = false;
@@ -333,6 +339,46 @@ impl App {
         }));
     }
 
+    fn build_runtime_provider(
+        &self,
+    ) -> Result<Arc<dyn TranslationProvider>, aimio_translate::ProviderError> {
+        let proxy = self.effective_proxy();
+        if let Some(source) = self.free_source() {
+            return Ok(Arc::from(aimio_translate::build_free(
+                source,
+                proxy.as_deref(),
+            )));
+        }
+        let disable_reasoning = self.config.translation_disable_reasoning();
+        let built = match self.config.translation_selection() {
+            Some((provider, model)) => {
+                let api_key = provider.effective_api_key();
+                OpenAiCompatible::from_sources(
+                    Some(&provider.base_url),
+                    Some(&api_key),
+                    Some(&model.id),
+                    disable_reasoning,
+                )
+            }
+            // 没有翻译模型时仍允许纯环境变量（旧行为）。
+            None => OpenAiCompatible::from_sources(None, None, None, false),
+        };
+        built.map(|provider| {
+            Arc::new(provider.with_proxy(proxy.as_deref())) as Arc<dyn TranslationProvider>
+        })
+    }
+
+    /// 代理配置变化后静默重建运行时 provider，不弹多余的翻译切换提示。
+    pub(crate) fn refresh_provider_proxy(&mut self, cx: &mut Context<Self>) {
+        if self.mock {
+            return;
+        }
+        if let Ok(provider) = self.build_runtime_provider() {
+            self.provider = Some(provider);
+            cx.notify();
+        }
+    }
+
     /// 按当前翻译服务重建 provider；失败时保留旧 provider 并在顶栏给原因。
     pub(crate) fn apply_provider(&mut self, cx: &mut Context<Self>) {
         if self.mock {
@@ -344,26 +390,7 @@ impl App {
         let free_source = self.free_source();
         let model_missing = self.config.features.translation.engine == TranslationEngine::Model
             && self.config.translation_selection().is_none();
-        let disable_reasoning = self.config.translation_disable_reasoning();
-        let built: Result<Arc<dyn TranslationProvider>, aimio_translate::ProviderError> =
-            if let Some(source) = free_source {
-                Ok(Arc::from(aimio_translate::build_free(source)))
-            } else {
-                let built = match self.config.translation_selection() {
-                    Some((provider, model)) => {
-                        let api_key = provider.effective_api_key();
-                        OpenAiCompatible::from_sources(
-                            Some(&provider.base_url),
-                            Some(&api_key),
-                            Some(&model.id),
-                            disable_reasoning,
-                        )
-                    }
-                    // 没有翻译模型时仍允许纯环境变量（旧行为）。
-                    None => OpenAiCompatible::from_sources(None, None, None, false),
-                };
-                built.map(|provider| Arc::new(provider) as Arc<dyn TranslationProvider>)
-            };
+        let built = self.build_runtime_provider();
         match built {
             Ok(provider) => {
                 self.provider = Some(provider);

@@ -45,6 +45,7 @@ pub type Progress = (u64, u64);
 pub fn download(
     asset: &github::InstallerAsset,
     dest_dir: &Path,
+    proxy: Option<&str>,
     cancel: &CancelToken,
     mut on_progress: impl FnMut(Progress),
 ) -> Result<PathBuf, UpdateError> {
@@ -57,7 +58,7 @@ pub fn download(
     std::fs::create_dir_all(dest_dir)?;
     let dest = dest_dir.join(&asset.name);
 
-    let agent = github::http_agent();
+    let agent = github::http_agent(proxy);
     let response = agent
         .get(&asset.url)
         .header("accept", "application/octet-stream")

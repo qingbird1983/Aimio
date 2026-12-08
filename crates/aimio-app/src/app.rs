@@ -198,11 +198,11 @@ pub(crate) struct App {
     /// 设置页：当前分区与自绘控件的状态（Q-017）。
     pub(crate) settings_page: SettingsPageId,
     pub(crate) settings_dropdown: Option<String>,
-    /// 应用内更新（Q-063，ADR-0012）：状态机、后台下载进度与取消令牌。
-    /// 状态与全部方法在 `update.rs`；这里只存字段。
+    /// 应用内更新与全局网络代理（状态与方法分别在 `update.rs` / `settings_proxy.rs`）。
     pub(crate) update: crate::update::UpdateState,
     pub(crate) update_progress: Arc<AtomicU64>,
     pub(crate) update_cancel: aimio_update::CancelToken,
+    pub(crate) proxy_ui: crate::settings_proxy::ProxyUi,
     /// 全局通知面板（列表 / 待发队列 / 常驻条目都在 `notice.rs`）。
     pub(crate) notice: crate::notice::NoticeState,
     /// 已应用到窗口的毛玻璃状态；配置变化时才调 DWM，避免每帧调用。
@@ -351,9 +351,8 @@ impl App {
         let seg_outline_from = crate::settings_view::outline_side_index(config.outline_side);
         let seg_engine_from =
             crate::settings_view::engine_index(config.features.translation.engine);
+        let proxy_ui = crate::settings_proxy::ProxyUi::new(&config, locale, window, cx);
         let Engine { provider, mock } = engine;
-        // 首帧必须走一次 glass::apply，否则 Blurred 与根表面底色清不掉。
-        let applied_glass = None;
 
         let mut app = Self {
             editor_state,
@@ -430,8 +429,9 @@ impl App {
             update: crate::update::UpdateState::Idle,
             update_progress: Arc::new(AtomicU64::new(0)),
             update_cancel: aimio_update::CancelToken::new(),
+            proxy_ui,
             notice: crate::notice::NoticeState::new(window, cx),
-            applied_glass,
+            applied_glass: None,
             opacity_slider,
             seg_theme_from,
             seg_layout_from,
@@ -444,12 +444,10 @@ impl App {
             menu_ui: crate::menu::MenuUi::new(cx),
         };
         app.watch_opacity(cx);
-        // 缓存作用域在结构体成型后设置（依赖 `mock` 与默认模型）。
+        app.init_proxy(cx);
         app.apply_cache_scope();
-        // 整篇解析与目录扫描都放后台（Q-010 口径）：启动不阻塞 UI 线程。
         app.reparse_units(cx);
         app.rescan_workspaces(cx);
-        // 启动自动检查更新（release 构建 + 配置开启才发请求；Q-063）。
         app.schedule_startup_update_check(window, cx);
         if config_changed {
             app.save_config(cx);

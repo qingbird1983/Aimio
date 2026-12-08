@@ -51,7 +51,12 @@ impl ProviderEditor {
             return;
         }
         let locale = self.locale;
-        let provider = Arc::new(OpenAiCompatible::new(base_url, api_key, "test"));
+        let proxy = self
+            .app
+            .upgrade()
+            .and_then(|app| app.read(cx).effective_proxy());
+        let provider =
+            Arc::new(OpenAiCompatible::new(base_url, api_key, "test").with_proxy(proxy.as_deref()));
         let started = Instant::now();
         cx.spawn(async move |this, cx| {
             let task = cx
@@ -92,7 +97,12 @@ impl ProviderEditor {
             return;
         }
         let locale = self.locale;
-        let provider = Arc::new(OpenAiCompatible::new(base_url, api_key, "test"));
+        let proxy = self
+            .app
+            .upgrade()
+            .and_then(|app| app.read(cx).effective_proxy());
+        let provider =
+            Arc::new(OpenAiCompatible::new(base_url, api_key, "test").with_proxy(proxy.as_deref()));
         self.fetching = true;
         self.fetch_error = None;
         cx.notify();

@@ -85,6 +85,11 @@ impl App {
                             }
                         }
                         ChoiceKey::EngineKind => this.set_engine_kind(value.as_ref(), cx),
+                        ChoiceKey::ProxyMode => {
+                            if let Some(v) = crate::settings_view::proxy_mode_of(value.as_ref()) {
+                                this.set_proxy_mode(v, cx);
+                            }
+                        }
                         _ => {}
                     }
                     cx.notify();
@@ -189,6 +194,7 @@ impl App {
                         cx,
                     )),
             )
+            .child(self.proxy_section(locale, weak, cx))
             .into_any_element()
     }
 

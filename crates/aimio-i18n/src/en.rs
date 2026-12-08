@@ -416,5 +416,33 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsUpdateDirtyDoc => {
             "Unsaved changes detected. Save before installing the update."
         }
+        // Q-064 global network proxy
+        Text::SettingsGroupProxy => "Network Proxy",
+        Text::SettingsProxyEnabled => "Use proxy",
+        Text::SettingsProxyEnabledDesc => {
+            "Used for app updates, translation, and model catalog fetches; local endpoints such as Ollama stay direct."
+        }
+        Text::SettingsProxyMode => "Proxy mode",
+        Text::SettingsProxyModeDesc => {
+            "Auto-detect a running local proxy, or enter a port / URL manually."
+        }
+        Text::SettingsProxyModeAuto => "Auto-detect",
+        Text::SettingsProxyModeManual => "Manual",
+        Text::SettingsProxyDetecting => "Detecting local proxy…",
+        Text::SettingsProxyDetected => "Detected: {url} ({source})",
+        Text::SettingsProxyNotFound => {
+            "No running local proxy found. Start your proxy app and re-detect, or switch to manual."
+        }
+        Text::SettingsProxyRedetect => "Re-detect",
+        Text::SettingsProxySourceSystem => "System proxy",
+        Text::SettingsProxySourceEnv => "Environment",
+        Text::SettingsProxySourceLocalPort => "Local port",
+        Text::SettingsProxyAddress => "Proxy port or address",
+        Text::SettingsProxyAddressPlaceholder => "7890 or http://127.0.0.1:7890",
+        Text::SettingsProxyAddressResolved => "Effective URL: {url}",
+        Text::SettingsProxyAddressEmpty => "Enter a port (e.g. 7890) or full URL (HTTP / SOCKS5).",
+        Text::SettingsProxyAddressInvalid => {
+            "Invalid proxy address. Enter a port number or http:// / socks5:// URL."
+        }
     }
 }

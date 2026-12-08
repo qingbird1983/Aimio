@@ -395,6 +395,26 @@ texts! {
     SettingsUpdateNeverChecked,
     SettingsUpdateCancelDownload,
     SettingsUpdateDirtyDoc,
+    // Q-064 全局网络代理
+    SettingsGroupProxy,
+    SettingsProxyEnabled,
+    SettingsProxyEnabledDesc,
+    SettingsProxyMode,
+    SettingsProxyModeDesc,
+    SettingsProxyModeAuto,
+    SettingsProxyModeManual,
+    SettingsProxyDetecting,
+    SettingsProxyDetected,
+    SettingsProxyNotFound,
+    SettingsProxyRedetect,
+    SettingsProxySourceSystem,
+    SettingsProxySourceEnv,
+    SettingsProxySourceLocalPort,
+    SettingsProxyAddress,
+    SettingsProxyAddressPlaceholder,
+    SettingsProxyAddressResolved,
+    SettingsProxyAddressEmpty,
+    SettingsProxyAddressInvalid,
 }
 
 /// 取文案。

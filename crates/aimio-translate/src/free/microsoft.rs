@@ -18,8 +18,10 @@ pub struct MicrosoftFree {
 }
 
 impl MicrosoftFree {
-    pub fn new() -> Self {
-        Self { agent: agent() }
+    pub fn new(proxy: Option<&str>) -> Self {
+        Self {
+            agent: agent(proxy),
+        }
     }
 
     fn translate_batch(&self, texts: &[String]) -> Result<Vec<String>, ProviderError> {
@@ -55,7 +57,7 @@ impl MicrosoftFree {
 
 impl Default for MicrosoftFree {
     fn default() -> Self {
-        Self::new()
+        Self::new(None)
     }
 }
 

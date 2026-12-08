@@ -113,14 +113,12 @@ struct CacheFile {
 }
 
 /// 拉取并解析目录；失败时不覆盖旧缓存。
-pub fn fetch() -> Result<(Catalog, Value, u64), CatalogError> {
-    let agent = ureq::Agent::new_with_config(
-        ureq::Agent::config_builder()
-            .timeout_connect(Some(Duration::from_secs(15)))
-            .timeout_recv_response(Some(Duration::from_secs(30)))
-            .timeout_per_read(Some(Duration::from_secs(60)))
-            .build(),
-    );
+pub fn fetch(proxy: Option<&str>) -> Result<(Catalog, Value, u64), CatalogError> {
+    let builder = ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(15)))
+        .timeout_recv_response(Some(Duration::from_secs(30)))
+        .timeout_per_read(Some(Duration::from_secs(60)));
+    let agent = ureq::Agent::new_with_config(crate::apply_proxy(builder, proxy).build());
     let response = agent
         .get(CATALOG_URL)
         .header("accept", "application/json")

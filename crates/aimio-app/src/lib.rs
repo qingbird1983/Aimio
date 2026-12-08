@@ -41,6 +41,7 @@ mod settings_about;
 mod settings_models;
 mod settings_pages;
 mod settings_provider;
+mod settings_proxy;
 mod settings_shortcuts;
 mod settings_translation;
 mod settings_values;

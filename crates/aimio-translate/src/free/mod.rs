@@ -46,22 +46,21 @@ impl FreeSource {
     }
 }
 
-/// 按 id 构造 provider；未知 id 返回 `None`（调用方回退模型）。
-pub fn build(source: FreeSource) -> Box<dyn TranslationProvider> {
+/// 按 id 构造 provider；`proxy` 为规范代理 URL，`None` 表示直连。
+pub fn build(source: FreeSource, proxy: Option<&str>) -> Box<dyn TranslationProvider> {
     match source {
-        FreeSource::Microsoft => Box::new(microsoft::MicrosoftFree::new()),
-        FreeSource::Google => Box::new(google::GoogleFree::new()),
+        FreeSource::Microsoft => Box::new(microsoft::MicrosoftFree::new(proxy)),
+        FreeSource::Google => Box::new(google::GoogleFree::new(proxy)),
     }
 }
 
-/// 免费源共用的 HTTP agent：连接 / 首字节 / 单次读三层超时，避免卡死翻译任务。
-fn agent() -> ureq::Agent {
-    let config = ureq::Agent::config_builder()
+/// 免费源共用的 HTTP agent：连接 / 首字节 / 单次读三层超时，并按设置应用代理。
+fn agent(proxy: Option<&str>) -> ureq::Agent {
+    let builder = ureq::Agent::config_builder()
         .timeout_connect(Some(std::time::Duration::from_secs(10)))
         .timeout_recv_response(Some(std::time::Duration::from_secs(30)))
-        .timeout_per_read(Some(std::time::Duration::from_secs(60)))
-        .build();
-    ureq::Agent::new_with_config(config)
+        .timeout_per_read(Some(std::time::Duration::from_secs(60)));
+    ureq::Agent::new_with_config(crate::apply_proxy(builder, proxy).build())
 }
 
 fn http_error(error: ureq::Error) -> ProviderError {

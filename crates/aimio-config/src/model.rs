@@ -234,6 +234,7 @@ impl Config {
             shortcuts: std::collections::BTreeMap::new(),
             opened_file_hides_sidebar: true,
             updates: crate::UpdateSettings::default(),
+            proxy: crate::ProxySettings::default(),
         };
 
         let old = v1.provider;

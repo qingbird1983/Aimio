@@ -66,24 +66,63 @@ impl App {
         if cfg!(debug_assertions) || self.mock || !self.config.updates.auto_check {
             return;
         }
-        let Some(handle) = window.window_handle().downcast::<Self>() else {
-            return;
-        };
-        cx.spawn(async move |_, cx| {
+        // `gpui_kit::open_window` 的窗口根视图是 `Root` 而非 `App`（Q-064 根因）：
+        // 必须保留 `AnyWindowHandle`，不能 `.downcast::<App>()`，否则恒为 None。
+        let window_handle = window.window_handle();
+        cx.spawn(async move |this, cx| {
             cx.background_executor().timer(STARTUP_CHECK_DELAY).await;
-            let result = cx
-                .background_executor()
-                .spawn(async move { aimio_update::fetch_latest() })
-                .await;
-            // 弹对话框需要 window：借窗口句柄回窗内（窗口已关则安静放弃）。
-            handle
-                .update(cx, |this, window, cx| {
-                    if let Some(release) = this.apply_check_result(result, false, cx) {
-                        this.prompt_update_dialog(&release, window, cx);
-                    }
+            let Some((proxy, need_detect)) = this
+                .update(cx, |this, _| {
+                    let proxy = this.effective_proxy();
+                    let need_detect = this.config.proxy.enabled
+                        && this.config.proxy.mode == aimio_config::ProxyMode::Auto
+                        && proxy.is_none();
+                    (proxy, need_detect)
+                })
+                .ok()
+            else {
+                return;
+            };
+            let proxy = if need_detect {
+                let detected = cx
+                    .background_executor()
+                    .spawn(async move { aimio_update::detect_local_proxy() })
+                    .await;
+                let url = detected.as_ref().map(|item| item.url.clone());
+                this.update(cx, |this, cx| {
+                    this.proxy_ui.detected = detected;
+                    this.refresh_provider_proxy(cx);
                     cx.notify();
                 })
                 .ok();
+                url
+            } else {
+                proxy
+            };
+            let result = cx
+                .background_executor()
+                .spawn(async move { aimio_update::fetch_latest(proxy.as_deref()) })
+                .await;
+            let release = this
+                .update(cx, |this, cx| {
+                    let release = this.apply_check_result(result, false, cx);
+                    cx.notify();
+                    release
+                })
+                .ok()
+                .flatten();
+            // 弹对话框需要 window：通过 `AnyWindowHandle` 回窗内再借 `App`（窗口已关则放弃）。
+            if let Some(release) = release {
+                window_handle
+                    .update(cx, |_, window, cx| {
+                        this.update(cx, |this, cx| {
+                            this.prompt_update_dialog(&release, window, cx);
+                            cx.notify();
+                        })
+                        .ok();
+                    })
+                    .ok();
+            }
         })
         .detach();
     }
@@ -97,11 +136,12 @@ impl App {
             return;
         }
         self.update = UpdateState::Checking;
+        let proxy = self.effective_proxy();
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move { aimio_update::fetch_latest() })
+                .spawn(async move { aimio_update::fetch_latest(proxy.as_deref()) })
                 .await;
             this.update(cx, |this, cx| {
                 this.apply_check_result(result, true, cx);
@@ -170,6 +210,7 @@ impl App {
         };
         let asset = release.asset.clone();
         let dest_dir = aimio_update::default_download_dir();
+        let proxy = self.effective_proxy();
         let cancel = self.update_cancel.clone();
         let progress = self.update_progress.clone();
         progress.store(0, AtomicOrdering::Relaxed);
@@ -183,9 +224,15 @@ impl App {
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    aimio_update::download(&asset, &dest_dir, &cancel, |(received, _)| {
-                        progress.store(received, AtomicOrdering::Relaxed);
-                    })
+                    aimio_update::download(
+                        &asset,
+                        &dest_dir,
+                        proxy.as_deref(),
+                        &cancel,
+                        |(received, _)| {
+                            progress.store(received, AtomicOrdering::Relaxed);
+                        },
+                    )
                 })
                 .await;
             this.update(cx, |this, cx| {

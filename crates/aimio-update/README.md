@@ -4,25 +4,27 @@
 
 ## 用途
 
-- 查询 `GET /releases/latest`（匿名、带 UA；GitHub 自动排除 draft / prerelease）。
+- 查询 `GET /releases/latest`（匿名、带 UA；GitHub 自动排除 draft / prerelease），支持可选 HTTP / SOCKS 代理。
+- 本地代理自动识别（`detect_local_proxy`）：按「Windows 系统代理 → 环境变量 → 常见本地代理端口并行探测」返回可用代理地址与来源。
 - 版本比较：tag `vX.Y.Z` 三段整数 + 可选 `-prerelease`，手写实现（不引 semver crate）。
 - 下载 `aimio-{version}-setup.exe` 到 `%TEMP%\Aimio-update`：流式写盘 + 进度回调 + 取消令牌，
   完成后按 assets `digest`（sha256）校验，不一致即删。
 - 一键升级：spawn 安装器 `/VERYSILENT /SUPPRESSMSGBOXES /RESTARTAPPLICATIONS /NORESTART`
-  并由调用方退出应用；UAC 由 setup.exe 的 requireAdministrator manifest 触发。
+  并由调用方退出应用；静默升级后由安装脚本 `[Run]` 按原用户权限重新拉起新版。
 
 ## 安装 / 用法
 
 workspace 内依赖：`aimio-update = { workspace = true }`；单独构建 `cargo build -p aimio-update`。
 
 ```rust
-use aimio_update::{fetch_latest, is_newer, current_version, download, CancelToken};
+use aimio_update::{fetch_latest, current_version, detect_local_proxy, download, CancelToken};
 
-if let Ok(release) = fetch_latest() {
+let proxy = detect_local_proxy().map(|item| item.url);
+if let Ok(release) = fetch_latest(proxy.as_deref()) {
     if release.is_newer_than(current_version()) {
         let cancel = CancelToken::new();
         let path = download(&release.asset, &aimio_update::default_download_dir(),
-            &cancel, |(received, total)| { /* 进度条 */ });
+            proxy.as_deref(), &cancel, |(received, total)| { /* 进度条 */ });
         // aimio_update::run_installer(&path?) 后退出应用
     }
 }

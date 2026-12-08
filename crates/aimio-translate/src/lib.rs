@@ -56,3 +56,15 @@ pub use view::{
     TRANSLATE_LINK_PREFIX, ViewMode, cache_path, export_path, export_translation,
     legacy_cache_path, load_cache, render_blocks, render_blocks_for_key, render_view,
 };
+
+/// 为 `ureq` 构建器显式应用代理；`None` 时强制直连（不偷偷吃进程环境变量）。
+pub(crate) fn apply_proxy(
+    builder: ureq::config::ConfigBuilder<ureq::typestate::AgentScope>,
+    proxy: Option<&str>,
+) -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
+    let parsed = proxy
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .and_then(|url| ureq::Proxy::new(url).ok());
+    builder.proxy(parsed)
+}

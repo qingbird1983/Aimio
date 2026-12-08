@@ -40,18 +40,35 @@ impl OpenAiCompatible {
         api_key: impl Into<String>,
         model: impl Into<String>,
     ) -> Self {
-        let config = ureq::Agent::config_builder()
-            .timeout_connect(Some(Duration::from_secs(15)))
-            .timeout_recv_response(Some(Duration::from_secs(60)))
-            .timeout_per_read(Some(Duration::from_secs(120)))
-            .build();
+        let base_url = base_url.into().trim_end_matches('/').to_owned();
+        let agent = Self::build_agent(&base_url, None);
         Self {
-            base_url: base_url.into().trim_end_matches('/').to_owned(),
+            base_url,
             api_key: api_key.into(),
             model: model.into(),
             disable_reasoning: false,
-            agent: ureq::Agent::new_with_config(config),
+            agent,
         }
+    }
+
+    /// 配置 HTTP/SOCKS 代理；指向本机服务（`localhost` / `127.0.0.1` / `[::1]`）的端点
+    /// 自动直连，避免本地 Ollama 被全局代理拦截。
+    pub fn with_proxy(mut self, proxy: Option<&str>) -> Self {
+        self.agent = Self::build_agent(&self.base_url, proxy);
+        self
+    }
+
+    fn build_agent(base_url: &str, proxy: Option<&str>) -> ureq::Agent {
+        let effective = if is_local_endpoint(base_url) {
+            None
+        } else {
+            proxy
+        };
+        let builder = ureq::Agent::config_builder()
+            .timeout_connect(Some(Duration::from_secs(15)))
+            .timeout_recv_response(Some(Duration::from_secs(60)))
+            .timeout_per_read(Some(Duration::from_secs(120)));
+        ureq::Agent::new_with_config(crate::apply_proxy(builder, effective).build())
     }
 
     /// 请求关闭模型的思考 / 推理模式（DeepSeek 等默认开启推理的服务需要）。
@@ -406,5 +423,29 @@ mod tests {
             false,
         );
         assert!(local.is_ok(), "local ollama should not require api_key");
+    }
+
+    #[test]
+    fn local_endpoint_bypasses_proxy_while_remote_uses_it() {
+        let remote = OpenAiCompatible::new("https://api.openai.com/v1", "k", "gpt")
+            .with_proxy(Some("http://127.0.0.1:7890"));
+        assert!(
+            remote.agent.config().proxy().is_some(),
+            "remote provider should route through configured proxy"
+        );
+
+        let local = OpenAiCompatible::new("http://localhost:11434/v1", "", "qwen2.5")
+            .with_proxy(Some("http://127.0.0.1:7890"));
+        assert!(
+            local.agent.config().proxy().is_none(),
+            "local ollama endpoint must bypass proxy"
+        );
+
+        let direct =
+            OpenAiCompatible::new("https://api.openai.com/v1", "k", "gpt").with_proxy(None);
+        assert!(
+            direct.agent.config().proxy().is_none(),
+            "disabling proxy must stay direct"
+        );
     }
 }

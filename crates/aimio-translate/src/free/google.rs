@@ -17,8 +17,10 @@ pub struct GoogleFree {
 }
 
 impl GoogleFree {
-    pub fn new() -> Self {
-        Self { agent: agent() }
+    pub fn new(proxy: Option<&str>) -> Self {
+        Self {
+            agent: agent(proxy),
+        }
     }
 
     /// 请求一段文本；过长时由调用方先切分。
@@ -53,7 +55,7 @@ impl GoogleFree {
 
 impl Default for GoogleFree {
     fn default() -> Self {
-        Self::new()
+        Self::new(None)
     }
 }
 

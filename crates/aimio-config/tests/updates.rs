@@ -48,3 +48,32 @@ fn update_settings_persist_user_choice() {
 
     std::fs::remove_file(&path).unwrap();
 }
+
+#[test]
+fn proxy_settings_fill_defaults_and_round_trip() {
+    // Q-064：旧配置没有 `proxy` 字段——读入默认关闭、自动识别模式、地址为空。
+    let path = temp_path("proxy-default");
+    std::fs::write(&path, r#"{"version":6,"theme":"light"}"#).unwrap();
+
+    let config = Config::load(&path).unwrap();
+    assert!(!config.proxy.enabled);
+    assert_eq!(config.proxy.mode, aimio_config::ProxyMode::Auto);
+    assert!(config.proxy.address.is_empty());
+
+    let updated = Config {
+        proxy: aimio_config::ProxySettings {
+            enabled: true,
+            mode: aimio_config::ProxyMode::Manual,
+            address: "7890".into(),
+        },
+        ..config
+    };
+    updated.save(&path).unwrap();
+
+    let back = Config::load(&path).unwrap();
+    assert!(back.proxy.enabled);
+    assert_eq!(back.proxy.mode, aimio_config::ProxyMode::Manual);
+    assert_eq!(back.proxy.address, "7890");
+
+    std::fs::remove_file(&path).unwrap();
+}

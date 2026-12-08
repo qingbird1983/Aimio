@@ -372,5 +372,33 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsUpdateNeverChecked => "尚未检查更新",
         Text::SettingsUpdateCancelDownload => "取消下载",
         Text::SettingsUpdateDirtyDoc => "有未保存的修改，请先保存再安装更新。",
+        // Q-064 全局网络代理
+        Text::SettingsGroupProxy => "网络代理",
+        Text::SettingsProxyEnabled => "使用代理",
+        Text::SettingsProxyEnabledDesc => {
+            "用于应用更新、翻译与模型目录拉取；本地模型服务（如 Ollama）自动直连。"
+        }
+        Text::SettingsProxyMode => "代理方式",
+        Text::SettingsProxyModeDesc => "自动识别本机已运行的代理，或手动指定端口 / 地址。",
+        Text::SettingsProxyModeAuto => "自动识别",
+        Text::SettingsProxyModeManual => "手动设置",
+        Text::SettingsProxyDetecting => "正在检测本地代理…",
+        Text::SettingsProxyDetected => "已识别：{url}（{source}）",
+        Text::SettingsProxyNotFound => {
+            "未检测到运行中的本地代理，可开启代理软件后重新检测或切换手动设置。"
+        }
+        Text::SettingsProxyRedetect => "重新检测",
+        Text::SettingsProxySourceSystem => "系统代理",
+        Text::SettingsProxySourceEnv => "环境变量",
+        Text::SettingsProxySourceLocalPort => "本地端口",
+        Text::SettingsProxyAddress => "代理端口或地址",
+        Text::SettingsProxyAddressPlaceholder => "7890 或 http://127.0.0.1:7890",
+        Text::SettingsProxyAddressResolved => "生效地址：{url}",
+        Text::SettingsProxyAddressEmpty => {
+            "输入端口号（如 7890）或完整地址（支持 HTTP / SOCKS5）。"
+        }
+        Text::SettingsProxyAddressInvalid => {
+            "地址格式无效，请输入端口号或 http:// / socks5:// 地址。"
+        }
     }
 }

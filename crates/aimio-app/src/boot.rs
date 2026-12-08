@@ -420,6 +420,7 @@ fn build_engine(mock: bool, config: &Config) -> Engine {
             mock: true,
         };
     }
+    let proxy = crate::settings_proxy::static_proxy_from_config(&config.proxy);
     if config.features.translation.engine == TranslationEngine::Free {
         let source = config
             .features
@@ -428,7 +429,8 @@ fn build_engine(mock: bool, config: &Config) -> Engine {
             .as_deref()
             .and_then(FreeSource::from_id)
             .unwrap_or(FreeSource::ALL[0]);
-        let provider: Arc<dyn TranslationProvider> = Arc::from(aimio_translate::build_free(source));
+        let provider: Arc<dyn TranslationProvider> =
+            Arc::from(aimio_translate::build_free(source, proxy.as_deref()));
         return Engine {
             provider: Some(provider),
             mock: false,
@@ -449,9 +451,9 @@ fn build_engine(mock: bool, config: &Config) -> Engine {
         None => OpenAiCompatible::from_sources(None, None, None, false),
     };
     Engine {
-        provider: built
-            .ok()
-            .map(|provider| Arc::new(provider) as Arc<dyn TranslationProvider>),
+        provider: built.ok().map(|provider| {
+            Arc::new(provider.with_proxy(proxy.as_deref())) as Arc<dyn TranslationProvider>
+        }),
         mock: false,
     }
 }
