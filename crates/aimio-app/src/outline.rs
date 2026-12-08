@@ -26,6 +26,9 @@ use crate::sidebar::{ink, ink2, muted};
 const OUTLINE_ICON: &str = "icons/text-align-start.svg";
 /// 目录左右切换：lucide `repeat`（参考图里的 Repeat）。
 const OUTLINE_FLIP_ICON: &str = "icons/repeat.svg";
+/// 收起按钮：双箭头朝面板外侧（停左 `«`、停右 `»`）。
+const OUTLINE_COLLAPSE_LEFT: &str = "icons/chevrons-left.svg";
+const OUTLINE_COLLAPSE_RIGHT: &str = "icons/chevrons-right.svg";
 /// 目录按钮图标尺寸：比面板操作图标小一档。
 const OUTLINE_ICON_SIZE: f32 = 16.;
 
@@ -42,6 +45,15 @@ fn outline_icon(side: OutlineSide) -> Icon {
     } else {
         icon
     }
+}
+
+/// 收起按钮的双箭头：停左朝左、停右朝右。
+fn collapse_icon(side: OutlineSide) -> Icon {
+    let path = match side {
+        OutlineSide::Left => OUTLINE_COLLAPSE_LEFT,
+        OutlineSide::Right => OUTLINE_COLLAPSE_RIGHT,
+    };
+    Icon::default().path(path).size(px(OUTLINE_ICON_SIZE))
 }
 
 /// 目录面板宽度（固定 240）。
@@ -65,13 +77,13 @@ pub(crate) const FLOAT_TOP: f32 = PANEL_TOP + 8.;
 /// 目录条目行高（含 8 的内距）。
 pub(crate) const ROW_HEIGHT: f32 = 28.;
 
-/// 悬浮卡片按内容收缩后的高度：头部 32 + 列表顶部 4 + 条目 + 底部 4，
+/// 悬浮卡片按内容收缩后的高度：头部 40 + 列表顶部 4 + 条目 + 底部 4，
 /// 条目多时不超过可用高度；空态固定给一行提示的高度。
 pub(crate) fn float_height(rows: usize, available: f32) -> f32 {
     if rows == 0 {
         return 96.;
     }
-    let content = 32. + 4. + rows as f32 * ROW_HEIGHT + 4.;
+    let content = 40. + 4. + rows as f32 * ROW_HEIGHT + 4.;
     content.min(available.max(96.))
 }
 
@@ -127,9 +139,15 @@ impl App {
         let docked = self.outline_docked(window, capped);
         // 面板头部的按钮中心 = 面板内缩 + 头部 10px + 按钮半宽 14。
         let inset = if docked { 10. } else { FLOAT_X + 10. };
+        // 头部加高 8px 给图标上边留白；打开按钮跟着下移，开关瞬间图标不跳。
+        let top = if docked {
+            PANEL_TOP + 6.
+        } else {
+            FLOAT_TOP + 6.
+        };
         div()
             .absolute()
-            .top(px(PANEL_TOP + 2.))
+            .top(px(top))
             .when(left, |this| this.left(px(inset)))
             .when(!left, |this| this.right(px(inset)))
             .child(panel_control(
@@ -239,11 +257,11 @@ impl App {
         let side = self.config.outline_side;
         let close_hint = tr(locale, Text::TooltipOutlineClose);
         let flip_hint = tr(locale, Text::TooltipOutlineFlip);
-        // 收起用与打开按钮同一个图标（随停靠侧镜像）；左右用 Repeat，两个中心都不动。
+        // 收起用双箭头（朝面板外侧），打开按钮用 AlignLeft；两颗中心对齐。
         let close = panel_control(
             "outline-close",
             close_hint,
-            outline_icon(side).into_any_element(),
+            collapse_icon(side).into_any_element(),
             cx,
             |app, cx| app.close_outline(cx),
         );
@@ -262,7 +280,7 @@ impl App {
             .flex_row()
             .items_center()
             .justify_between()
-            .h(px(32.))
+            .h(px(40.))
             .px(px(10.));
         // 两个控件按面板侧别镜像：停左「收起在左、切换在右」，停右反过来。
         let header = if side == OutlineSide::Left {
@@ -466,7 +484,7 @@ fn outline_item(
         .w_full()
         .min_w_0()
         .h(px(ROW_HEIGHT))
-        .pl(px(14. + indent))
+        .pl(px(22. + indent))
         // 右侧留给悬浮滚动条，长标题在这里截断而不是贴着卡片边被硬裁。
         .pr(px(16.))
         .flex()
@@ -489,7 +507,7 @@ fn outline_item(
             this.child(
                 div()
                     .absolute()
-                    .left(px(14. + indent - 8.))
+                    .left(px(14. + indent))
                     .top(px((ROW_HEIGHT - 4.) / 2.))
                     .size(px(4.))
                     .rounded(px(2.))

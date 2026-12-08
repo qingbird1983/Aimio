@@ -32,11 +32,11 @@
   `Config` 加 `opened_file_hides_sidebar`（默认 true，旧配置缺字段自动取默认）；
   设置 › 通用加 Switch 行 + 中英文案；`SettingsMirror` 加镜像与 `set_*` 写回。
 - **目录图标与圆点（Q-057）**：`outline.rs` 用完整 lucide 资源
-  `icons/text-align-start.svg`（参考图 AlignLeft）与 `icons/repeat.svg`；图标 16px，
-  停右时水平镜像；触发按钮固定内缩 10px（悬浮 +8），与面板头部按钮同一中心；
-  `panel_control` hover 色从 ink2 提到 ink；当前项蓝点在左侧留白绝对定位；
-  悬浮卡片高 `float_height(rows, available)`（头部 32 + 4 + 行高 28 + 4，上限可用高度），
-  卡片 1px 边框，长标题 `.truncate()` + 右侧 16px 给滚动条。
+  `icons/text-align-start.svg`（打开）、`chevrons-left/right.svg`（收起）、`repeat.svg`（切换）；
+  图标 16px，停右时打开图标水平镜像；头部 40px 高（图标上边留白），列表条目 pl 22（整体右移），
+  打开按钮固定内缩 10px、top 跟随头部中心，与收起按钮同一中心；`panel_control` hover 色从
+  ink2 提到 ink；当前项蓝点在 `left: 14+indent` 的留白里；悬浮卡片高 `float_height(rows, available)`
+  （头部 40 + 4 + 行高 28 + 4），卡片 1px 边框，长标题 `.truncate()` + 右侧 16px 给滚动条。
 
 ## 验收证据（分级，不混用）
 
@@ -74,8 +74,9 @@
 - **目录图标用完整 lucide 资源**：`align-left` 在 lucide 新版叫 `text-align-start`；
   路径 `icons/...` 直接经 `AppAssets`→`AllAssets` 加载，不必新增依赖。
   图标随 `outline_side` 水平镜像；按钮内图标 16px，与 28px 按钮同心。
-- **打开 / 收起按钮同心**：触发按钮的内缩 = 面板内缩 + 头部 padding 10 + 半宽 14；
-  改头部 padding 或按钮尺寸时两处必须一起改，否则开关瞬间会跳。
+- **打开 / 收起按钮同心**：触发按钮的内缩 = 面板内缩 + 头部 padding 10 + 半宽 14，
+  垂直 top = 面板 top（贴边 8 / 悬浮 16）+ 6（头部 40 高、按钮 28 居中）；改头部高度或
+  按钮尺寸时两处必须一起改，否则开关瞬间会跳。
 - **悬浮卡片高度必须显式给**：列表是虚拟列表，父高 auto 会塌；`float_height` 按条目数算，
   超过可用高度才交给列表滚动。行右侧留 16px，否则滚动条盖住标题末尾。
 - **开关默认值与迁移**：`Config` 的 `#[serde(default)]` 让旧配置缺新字段时取
