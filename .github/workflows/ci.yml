@@ -2,13 +2,20 @@
 # 与 docs/design/standards/02 §1、05 §1 的门禁表保持一致。
 # 门禁组合：格式化检查 / 类型检查 / lint(-D warnings) / 测试 / check-size（体量哨兵） / check-secrets（安全扫描）。
 #
-# 触发策略：公共仓库（push + pull_request 触发）。
+# 触发策略（ADR-0011 / standards/05 §1）：
+# 平时向 main 的小推送不自动触发远端 CI（本地仍须跑全量门禁）；
+# 仅在需要发布版本前显式触发远端 CI：
+#   1) 手动触发：gh workflow run ci.yml --ref main（或网页 Actions → CI → Run workflow）
+#   2) 发布分支：推送 release/** 分支
+#   3) 合并审查：面向 main 的 Pull Request
 
 name: CI
 
 on:
+  workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - 'release/**'
   pull_request:
     branches: [main]
 

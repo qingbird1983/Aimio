@@ -2,15 +2,16 @@
 
 - 状态：定稿
 - 日期：2026-12-08
-- 关联：[standards/03](03-security.md) · [standards/04](04-size-control.md)
-- 何时读：建分支、写提交信息、打里程碑 tag、更新 CHANGELOG 前
+- 关联：[standards/03](03-security.md) · [standards/04](04-size-control.md) · [ADR-0011](../adr/ADR-0011-release-gated-remote-ci.md)
+- 何时读：建分支、写提交信息、触发远端 CI、打里程碑 tag、更新 CHANGELOG 前
 
-## 1. 分支模型
+## 1. 分支与远端 CI 策略
 
-- `main`：常绿分支，任何时候 CI 应可通过。
-- 一切变更（含文档）经 feature 分支合并入 main；禁止直接 push 到 main（建分支与推送属授权动作，见 `AGENTS.md` 授权边界）。
-- 分支生命周期短平快：一个分支对应一个可独立描述的变更集；完成即合并，不长期滞留。
-- 私有远端仓库（分钟数计费类）允许攒批 push：本地小步 commit、按里程碑批次推送；合并前必须已推送。
+- `main`：常绿分支，本地每次提交前须过对应门禁全连（Rust 变更跑 `fmt / check / clippy / test`，所有变更跑 `check-size / check-secrets`）。
+- 建分支与推送属授权动作（见 `AGENTS.md` 授权边界）；复杂或并行特性走短生命周期 feature 分支合并入 `main`。
+- **远端 CI 触发规则（[ADR-0011](../adr/ADR-0011-release-gated-remote-ci.md)，2026-12-08 修订）**：
+  - **平时小推送不开启远端 CI**：直接向 `main` 推送日常提交不会触发 GitHub Actions（`.github/workflows/ci.yml` 已移除 `push: branches: [main]`），省去单次约 28 分钟的重复远端构建。
+  - **仅发布版本前开启远端 CI**：准备对外发布版本时，推送 `main` 后显式运行 `gh workflow run ci.yml --ref main`（或在 Actions 页面手动 Run workflow），或走 `release/**` 分支 / PR 自动触发 CI；**必须等远端 CI 全绿后**才允许打 `vX.Y.Z` tag 与发布 Release。
 
 ## 2. 提交信息（Conventional Commits）
 
