@@ -10,7 +10,7 @@
 - **v0.1.0 已发布**：annotated tag `v0.1.0` → `ac5d44b`（远端 CI run 48047595056 全绿），
   GitHub Release `https://github.com/qingbird1983/Aimio/releases/tag/v0.1.0`（资产 `aimio-0.1.0-setup.exe`）。
 - **远端 CI 策略（`ADR-0011`）**：平时向 `main` 的小推送不触发远端 CI；仅发布版本前通过 `gh workflow run ci.yml --ref main`（或 `release/**` / PR）运行远端 CI，全绿后再打 tag 发版。
-- **审查缺陷全量闭环**：`docs/design/research/01-v0.1.0-code-audit.md` 记录的全部 13 项必须修复、7 项应该修复与 8 项次要瑕疵已通过 `Q-059`（`abcfe88`）、`Q-060`（`221b0e4`）、`Q-061`（`522a1df`）全部修复并入本地主线（未推送）。
+- **审查缺陷全量闭环**：`docs/design/research/01-v0.1.0-code-audit.md` 记录的全部 13 项必须修复、7 项应该修复与 8 项次要瑕疵已通过 `Q-059`（`abcfe88`）、`Q-060`（`221b0e4`）、`Q-061`（`522a1df`）全部修复并入主线（已随 2026-12-08 批量推送至 `origin/main`，暂不发布版本）。
 - **看板状态（`docs/design/roadmap/00-roadmap.md`）**：`v0.2.0` / Unreleased 已完成 Q-059、Q-060、Q-061 三单；现存 25 条 Backlog、12 条轻量决策、9 条活跃风险。
 - 遗留手验：Q-031（另存为 / 导出到系统落盘）、Q-039（免费源限流表现与真实模型长文翻译质量）、以及本轮 Q-059~Q-061 的桌面 GUI 交互手验（停止翻译、免费源切换、宫格重命名、快捷键切译文、本地 Ollama 连接）。
 - git：本地提交在自测合格后主动执行（所有者 2026-12-04 授权）；建分支 / 推送 / 开 PR / 发布 / 改仓库设置仍须所有者明确要求。
