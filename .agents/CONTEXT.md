@@ -25,8 +25,9 @@
 
 ## 验收证据（分级，不混用）
 
-- **passed（本轮机器验收）**：`cargo fmt --all --check`、`cargo check --workspace --all-targets`、`cargo clippy --workspace --all-targets -- -D warnings` 全零警告；`cargo test --workspace --locked` 共 236 项单测 + 2 项 doctest 全绿（较基线 211 项净增 25 项复现与回归测试）；`bash scripts/check-size` 与 `bash scripts/check-secrets` 全过（含新增文件单文件 ≤ 600 行）。
-- **not run**：未运行 GUI 真实窗口手工交互（停止翻译、设置页切换免费源、宫格改名刷新、`Ctrl+T` 切译文、本地 Ollama 实连）、真实联网请求、`cargo build --release` 与 Inno Setup 打包。
+- **passed（本轮机器验收）**：`cargo fmt --all`、`cargo clippy --workspace --all-targets -- -D warnings` 全零警告；`cargo test --workspace --locked` 236 项单测 + 2 项 doctest 全绿；`bash scripts/check-size` 与 `bash scripts/check-secrets` 全过；`cargo build --release -p aimio` 与 Inno Setup（6.7.3）打包成功，产物 `dist\aimio-0.1.0-setup.exe`。
+- **passed（所有者目测，安装版实测 2026-12-08）**：本轮三处修复——宫格缩略图代码块等比缩放、目录蓝点随正文滚入可视区、空白/宫格/单栏预览页侧栏拖拽跟手。
+- **not run**：Q-059~Q-061 其余交互手验（停止翻译、免费源切换、宫格改名、`Ctrl+T` 切译文、本地 Ollama 实连）、真实联网请求、Q-031（另存为落盘）、Q-039（免费源限流）。
 
 ## 下一步
 
