@@ -58,6 +58,8 @@
 | ureq | 3.5（`^3.5`，最新 3.5.2） | 翻译 provider 的 HTTP 调用（OpenAI 兼容接口，SSE 流式） | 同步客户端最贴"后台线程 + 事件回传"的模型；SSE 用 `into_reader()` 逐行读，中断 = drop reader | MIT OR Apache-2.0；MSRV 1.85（低于本项目 1.100）；features 开 `json`；选型理由见下方选型记录；**修订触发**：需 HTTP/2、SOCKS 代理或与 GPUI 内部 HTTP 栈深度复用时重开决策 |
 | trash | 5（`^5`，落 5.4.0） | Q-052：删除菜单项把文件 / 目录移入系统回收站 | Aimio 没有版本历史，`fs::remove_file` 不可恢复；`trash` 在 Windows 走 `IFileOperation`、在 macOS / Linux 走各自回收站，比自写 FFI 少一半代码 | MIT；跨平台（Windows / macOS / Linux）；新增传递依赖 `urlencoding`；**修订触发**：需要「永久删除 / 清空回收站」或跨平台行为不一致时重开决策 |
 
+| image | 0.25（`^0.25`，树中 0.25.10） | Q-054：窗口图标（PNG 转 RGBA） | gpui 的 `WindowOptions.icon` 只接受 `RgbaImage`；`image` 已在 gpui 依赖树中，同版本线不新增重复编译 | MIT OR Apache-2.0；只开 `png` feature。**修订触发**：gpui 换掉 `image` 或窗口图标改用其他格式 |
+| winresource | 0.1（`^0.1`，落 0.1.34） | Q-054：构建期把 `.ico` 与版本信息嵌进 exe（Windows） | 没有它，exe 在资源管理器 / 任务栏里是默认图标；只在 Windows 的 build-dependency 里 | MIT；仅构建期依赖，不进运行时；**修订触发**：改用其他资源工具或跨平台打包链 |
 计划引入（**开工前必须补齐本表的版本线与许可证**，再写入 `Cargo.toml`）：
 
 | 依赖 | 用途 | 何时引入 |

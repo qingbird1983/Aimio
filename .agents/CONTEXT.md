@@ -101,3 +101,7 @@
   `docs/design/ui/visual-baseline.md`。
 - **构建**：多重 tree-sitter feature 时 `$env:RUSTC_WRAPPER=""`（P-024）；
   `bash scripts/check-size` 在本机要用 Git Bash（`C:\Program Files\Git\bin\bash.exe`）。
+- **发行包**：`cargo build --release -p aimio` 后跑
+  `C:\Users\42527\AppData\Local\Programs\Inno Setup 6\ISCC.exe installer\aimio.iss`，
+  产物 `dist/aimio-<版本>-setup.exe`（dist/ 不入库）。release 用 `windows_subsystem` 隐藏控制台，
+  debug 保留；exe 图标与版本由 `aimio/build.rs`（winresource）嵌入。

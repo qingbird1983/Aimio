@@ -17,6 +17,8 @@ aimio-i18n = { workspace = true }
 # Q-005：预览视图用 gpui-kit 的 `TextView` 渲染 Markdown——lib 真正使用后从
 # [dev-dependencies] 挪回本段（cargo 1.88+ 对未被 lib 使用的依赖发警告，见 P-001 坑 4）。
 gpui-kit.workspace = true
+# Q-054：窗口图标从 PNG 解码（版本与 gpui 依赖树里的 image 一致，不新增重复版本）。
+image = { version = "0.25", default-features = false, features = ["png"] }
 # Q-043：Mermaid themeVariables（系列色）拼 JSON。
 serde_json.workspace = true
 # Q-042：公式排版（KaTeX HTML → 自绘），移植自 quiet-md（MIT）。

@@ -83,6 +83,9 @@ local/
 # 临时产物（验收演练/运行残留/一次性导出）——check-size 对 >20 文件提醒清理（standards/08 §4）
 tmp/
 
+# 发行产物（安装包 / 便携版），由 installer/aimio.iss 生成
+dist/
+
 # AI 工具的本地记忆目录——工具自带记忆 ≠ 项目记录，一切交接以 .agents/ 为准
 .zcode/
 .claude/

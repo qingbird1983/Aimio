@@ -8,3 +8,7 @@ publish.workspace = true
 
 [dependencies]
 aimio-app = { workspace = true }
+
+[target.'cfg(windows)'.build-dependencies]
+# Q-054：exe 图标与版本资源（build.rs 里嵌入 .ico）。
+winresource = "0.1"

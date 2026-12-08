@@ -21,6 +21,7 @@ docs/                  文档（唯一事实来源），**双层结构**（§5�
                        docs/design/ 必须有区入口 README；分区登记与元数据规则见 docs/AGENTS.md（T2 起）
 docs/assets/           长期入库的图片/二进制资产（>1MB 入库须先写决策记录）
 scripts/               构建/检查脚本（CI 用，如 check-size）
+installer/             安装包定义（Inno Setup .iss 与中文语言文件），产物进 dist/（不入库）
 fixtures/              测试夹具（无则删除本目录）
 examples/              示例代码（无则删除本目录）
 .github/workflows/    CI 流水线

@@ -304,7 +304,13 @@ pub fn run() {
             cx.activate(true);
 
             let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
+            // 窗口图标：任务栏与 Alt+Tab 用同一张品牌图标（与 exe 资源同源）。
+            let icon =
+                image::load_from_memory(include_bytes!("../assets/brand/png/aimio-icon-256.png"))
+                    .ok()
+                    .map(|image| Arc::new(image.to_rgba8()));
             let options = WindowOptions {
+                icon,
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(WINDOW_MIN_WIDTH), px(WINDOW_MIN_HEIGHT))),
                 // 隐藏系统标题栏：客户区铺满标题栏区域，窗口拖拽 / 双击最大化 / 最小化 /
