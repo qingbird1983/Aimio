@@ -128,6 +128,10 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::LanguageEnUs => "英语",
         Text::SettingsStartup => "启动时打开",
         Text::SettingsStartupDesc => "不带参数启动时打开什么。",
+        Text::SettingsOpenedFileHidesSidebar => "单独打开文档时收起侧栏",
+        Text::SettingsOpenedFileHidesSidebarDesc => {
+            "从文件管理器双击打开文档时不加入工作区；开启时侧栏也收起，把窗口留给阅读。"
+        }
         Text::StartupLastDocument => "上次的文档",
         Text::StartupLastWorkspace => "上次的文件夹（不打开文档）",
         Text::StartupEmpty => "空窗口",

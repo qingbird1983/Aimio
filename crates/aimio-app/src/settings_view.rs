@@ -86,6 +86,7 @@ pub(crate) struct SettingsMirror {
     pub(crate) outline_side: Rc<Cell<OutlineSide>>,
     pub(crate) show_fps: Rc<Cell<bool>>,
     pub(crate) rail_glass: Rc<Cell<bool>>,
+    pub(crate) opened_file_hides_sidebar: Rc<Cell<bool>>,
     pub(crate) rail_opacity: Rc<Cell<u8>>,
     pub(crate) workspaces: Rc<RefCell<Vec<String>>>,
 }
@@ -102,6 +103,7 @@ impl SettingsMirror {
             outline_side: Rc::new(Cell::new(config.outline_side)),
             show_fps: Rc::new(Cell::new(show_fps)),
             rail_glass: Rc::new(Cell::new(config.rail_glass)),
+            opened_file_hides_sidebar: Rc::new(Cell::new(config.opened_file_hides_sidebar)),
             rail_opacity: Rc::new(Cell::new(config.rail_opacity)),
             workspaces: Rc::new(RefCell::new(config.workspaces.clone())),
         }
@@ -142,6 +144,14 @@ impl App {
     pub(crate) fn set_startup(&mut self, startup: Startup, cx: &mut Context<Self>) {
         self.config.startup = startup;
         self.mirror.startup.set(startup);
+        self.save_config(cx);
+        cx.notify();
+    }
+
+    /// 单独打开文档时是否收起侧栏（下次从文件管理器打开时生效）。
+    pub(crate) fn set_opened_file_hides_sidebar(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.config.opened_file_hides_sidebar = on;
+        self.mirror.opened_file_hides_sidebar.set(on);
         self.save_config(cx);
         cx.notify();
     }

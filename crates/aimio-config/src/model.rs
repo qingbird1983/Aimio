@@ -222,6 +222,7 @@ impl Config {
             sidebar_width: clamp_sidebar_width(v1.sidebar_width),
             outline_side: crate::OutlineSide::default(),
             shortcuts: std::collections::BTreeMap::new(),
+            opened_file_hides_sidebar: true,
         };
 
         let old = v1.provider;

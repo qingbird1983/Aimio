@@ -138,6 +138,10 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::LanguageEnUs => "English",
         Text::SettingsStartup => "Open on startup",
         Text::SettingsStartupDesc => "What to open when launched without arguments.",
+        Text::SettingsOpenedFileHidesSidebar => "Hide the sidebar for a single document",
+        Text::SettingsOpenedFileHidesSidebarDesc => {
+            "A document opened from the file manager is not added to workspaces; with this on, the sidebar is also hidden."
+        }
         Text::StartupLastDocument => "Last document",
         Text::StartupLastWorkspace => "Last folders (no document)",
         Text::StartupEmpty => "Empty window",

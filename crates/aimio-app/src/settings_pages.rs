@@ -102,6 +102,7 @@ impl App {
     ) -> AnyElement {
         let mirror = &self.mirror;
         let (lang, startup) = (mirror.language.get(), mirror.startup.get());
+        let opened_file_hides_sidebar = mirror.opened_file_hides_sidebar.get();
         let language_options = vec![
             DropdownOption::new(
                 language_value(Language::ZhCn),
@@ -170,6 +171,21 @@ impl App {
                         tr(locale, Text::SettingsStartup),
                         tr(locale, Text::SettingsStartupDesc),
                         startup,
+                        cx,
+                    ))
+                    .child(divider(cx))
+                    .child(setting_row(
+                        "opened-file-sidebar-row",
+                        tr(locale, Text::SettingsOpenedFileHidesSidebar),
+                        tr(locale, Text::SettingsOpenedFileHidesSidebarDesc),
+                        Switch::new("settings-opened-file-sidebar")
+                            .checked(opened_file_hides_sidebar)
+                            .focus_ring(false)
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                                this.set_opened_file_hides_sidebar(*checked, cx);
+                            }))
+                            .into_any_element(),
                         cx,
                     )),
             )

@@ -274,6 +274,8 @@ pub struct Config {
     pub outline_side: OutlineSide,
     /// 自定义快捷键：动作 id → keystroke（如 `"ctrl-s"`）；缺省用 `aimio-app` 的默认表（Q-053）。
     pub shortcuts: BTreeMap<String, String>,
+    /// 单独打开文档（命令行 / 文件关联双击）时收起侧栏；侧栏工作区只记录用户主动添加的目录。
+    pub opened_file_hides_sidebar: bool,
 }
 
 impl Default for Config {
@@ -295,6 +297,7 @@ impl Default for Config {
             sidebar_width: SIDEBAR_WIDTH_DEFAULT,
             outline_side: OutlineSide::default(),
             shortcuts: BTreeMap::new(),
+            opened_file_hides_sidebar: true,
         }
     }
 }
@@ -458,6 +461,7 @@ impl Config {
             sidebar_width: clamp_sidebar_width(legacy.sidebar_width),
             outline_side: OutlineSide::default(),
             shortcuts: BTreeMap::new(),
+            opened_file_hides_sidebar: true,
         }
     }
 

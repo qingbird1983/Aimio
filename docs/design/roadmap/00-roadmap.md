@@ -8,7 +8,7 @@
 ## 1. 任务看板（本表是**唯一进度看板**）
 
 > 一行一个任务；**状态列只写结论与去向**（开没开工 / 哪天完的 / 遗留去哪），证据不进表。
-> 状态变更同步 CHANGELOG（里程碑条目）与 `.agents/CONTEXT.md`。**最近更新：2026-12-08（Q-055 全局通知改用 gpui-kit 通知组件；Q-044~Q-050 收口；Phase 9 右键菜单 + 文件操作实现（Q-051 / Q-052））。**
+> 状态变更同步 CHANGELOG（里程碑条目）与 `.agents/CONTEXT.md`。**最近更新：2026-12-08（Q-055 全局通知改用 gpui-kit 通知组件；Q-056 单独打开文档不记工作区、侧栏收起 + 设置开关）。**
 
 | 编号 | 一句话目标 | 交付形态 | 自验方式 | 状态 |
 |---|---|---|---|---|
@@ -65,6 +65,7 @@
 | Q-053 | 全局快捷键：主要动作可绑定，菜单与气泡显示当前键位 | `shortcuts.rs`（`DEFS` 13 项：动作 / 文案 / 默认键 / 构造函数；`bindings` 从配置生成；`cap` / `label` 供菜单与气泡）、`boot.rs`（改用注册表）、`config.shortcuts`（动作 id → keystroke 覆盖）、`more_menu.rs` / `menu_view.rs` / `menu.rs`（行尾键帽）、`toolbar_button.rs`（`Hint` 带键帽，从 title_bar 拆出）、设置页快捷键页从注册表生成；设计见 [phase-10-shortcuts.md](../plans/phase-10-shortcuts.md) | Ctrl+1/2/3 切源码 / 分栏 / 预览；Ctrl+T 翻译；Ctrl+Shift+1/2 译文 / 对照；Ctrl+Shift+N 新建文档；菜单与气泡显示当前键位；设置页列 13 项 | ✅ 2026-12-08（真机：Ctrl+2 / Ctrl+T / Ctrl+Shift+N / Ctrl+Shift+2；布局气泡「源码  Ctrl+1」；更多面板与右键菜单键帽；设置页 13 行；单测 4 条；设置页录制（点键帽 → 按键 → 即时重绑）、冲突提示、垃圾桶恢复默认真机通过） |
 | Q-054 | 首个安装版本 v0.1.0：图标接线 + 安装包 + 正式版无控制台 | `aimio/src/main.rs`（release 加 `windows_subsystem`）、`aimio/build.rs` + `winresource`（exe 图标与版本资源）、`aimio-app/src/boot.rs`（窗口图标）、`installer/aimio.iss`（Inno Setup 6）；依赖登记 standards/02 附录 A | release exe 在资源管理器 / 任务栏显示 Aimio 图标、窗口与任务栏同一图标；启动不弹黑色控制台；`dist\aimio-0.1.0-setup.exe` 可安装、开始菜单与卸载可用 | ✅ 2026-12-08（release exe 资源：ProductName/版本 0.1.0/图标可提取；任务栏显示 AM 图标；启动前后 conhost 数量不变（无黑窗）；`dist\aimio-0.1.0-setup.exe` 12.4MB 生成成功。安装与卸载所有者已验证；新增 .md 文件关联（OpenWithProgids + Applications，不抢默认）所有者已验收：装 / 卸、打开方式、属性选择均通过） |
 | Q-055 | 全局通知统一走 gpui-kit 通知组件：底部居中、滑动进场、多条层叠 | `notice.rs`（`NoticeState` / `tick` / `layer`）、`boot.rs`（`theme.notification` 位置与边距）、`app.rs` 挂通知层；删除自绘 `render_notice`；模型页编辑弹窗 / 「…」菜单与翻译页测试连接结果改推通知（行内结果移除，`EngineTest` / `ProviderEditor.test_result` 删除） | 保存与测试连接结果在窗口底部居中弹出、可点关闭；解析中 / 翻译失败 / 配置错误仍常驻；门禁三连 + check-size + check-secrets | ✅ 2026-12-08（真机：保存「已保存」与免费源「测试通过」通知，位置 / 图标 / 6 秒消失正确；多条层叠由组件默认 sonner 动效；暗色与多条层叠未单独截图） |
+| Q-056 | 单独打开文档不改工作区、默认收起侧栏，并加设置开关 | `app.rs`（文件参数只打开、不 `add_workspace`；启动文件默认 `sidebar_open=false`）、`aimio-config` `opened_file_hides_sidebar`（默认开）、设置 › 通用开关行 + i18n 2 条 | 任意目录双击文档启动后侧栏工作区不新增、侧栏收起；设置关闭后重启单文档侧栏保持展开；开关写盘；门禁三连 + check-size + check-secrets | ✅ 2026-12-08（真机：Temp 目录文档启动后 workspaces 仍 4 个、侧栏收起；设置开关关闭后重启侧栏展开；开关写回 `config.json`） |
 
 状态取值：未开始 / 进行中 / ✅ 完成（日期）/ ⏳ 顺延（触发条件）/ 🚫 不做（理由，仅所有者明确否决时使用）。
 本表**只记结论与去向**：一行一个任务，状态列写「开没开工、哪天完的、遗留去哪」；证据（命令输出、字节数、截图、逐项实测）不写进表——过程证据在 git 历史、CHANGELOG、pitfalls 与 CONTEXT，用户可见影响在 CHANGELOG。

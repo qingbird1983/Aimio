@@ -231,24 +231,17 @@ impl App {
         // 实测配置里残留的 `tmp\samples` 与 `F:\...\tmp\samples` 并存时，侧栏会出现两个同名工作区。
         let mut config_changed = workspace::normalize_config_paths(&mut config);
 
-        // 启动参数：文件夹 → 加为工作区；文件 → 打开它并把所在目录加为工作区；
-        // 没给参数 → 按「启动时打开」恢复上次文档。
+        // 启动参数：文件夹 → 加为工作区；文件 → 只打开它（外部双击属于临时阅读，
+        // 不把所在目录记进工作区）；没给参数 → 按「启动时打开」恢复上次文档。
         // 参数可能是相对路径：必须先绝对化，否则同一个目录会以相对写法再进一次工作区。
         let path = path.map(|path| workspace::absolute(&workspace::native(&path)));
+        let launch_file = path.as_ref().is_some_and(|path| !path.is_dir());
         let document_path = match path {
             Some(path) if path.is_dir() => {
                 config_changed |= config.add_workspace(&path.display().to_string());
                 None
             }
-            Some(path) => {
-                if let Some(parent) = path
-                    .parent()
-                    .filter(|parent| !parent.as_os_str().is_empty())
-                {
-                    config_changed |= config.add_workspace(&parent.display().to_string());
-                }
-                Some(path)
-            }
+            Some(path) => Some(path),
             None => match config.startup {
                 Startup::LastDocument => config
                     .last_document()
@@ -257,6 +250,8 @@ impl App {
             },
         };
         let workspaces: Vec<PathBuf> = config.workspaces.iter().map(PathBuf::from).collect();
+        // 单独打开文档（文件关联 / 命令行）默认收起侧栏，把窗口还给阅读区。
+        let hide_sidebar = launch_file && config.opened_file_hides_sidebar;
 
         let document = load(document_path.as_deref());
         let text = match &document {
@@ -407,7 +402,7 @@ impl App {
             expanded: HashSet::new(),
             collapsing: HashSet::new(),
             hovered_dir: None,
-            sidebar_open: true,
+            sidebar_open: !hide_sidebar,
             sidebar_auto_hidden: false,
             rail_drag: None,
             rail_save_task: None,

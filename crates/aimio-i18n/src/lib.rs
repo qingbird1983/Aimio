@@ -165,6 +165,8 @@ texts! {
     LanguageEnUs,
     SettingsStartup,
     SettingsStartupDesc,
+    SettingsOpenedFileHidesSidebar,
+    SettingsOpenedFileHidesSidebarDesc,
     StartupLastDocument,
     StartupLastWorkspace,
     StartupEmpty,
