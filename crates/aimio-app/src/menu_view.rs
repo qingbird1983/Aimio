@@ -28,6 +28,10 @@ impl App {
         let danger = cx.theme().danger;
         let mut panel = v_flex()
             .id("row-menu")
+            // 组件版 Popover 的 content 也这么挂（gpui-kit popover.rs）：浮层必须遮挡下层
+            // hitbox，否则点菜单项的这一次 click 会同时命中被压住的行 / 卡，触发「复制路径
+            // 却打开文档」「点刷新乱跳」「新建文件夹后视图跳走找不到结果」。
+            .occlude()
             .w(px(MENU_WIDTH))
             .p(px(4.))
             .rounded(px(10.))

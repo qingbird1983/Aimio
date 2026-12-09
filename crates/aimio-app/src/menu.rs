@@ -191,11 +191,8 @@ pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState, new_only: bool)
                 Text::MenuOpenInGallery,
                 IconName::FolderOpen,
             ));
-            items.push(item(
-                MenuAction::Rescan,
-                Text::MenuRefresh,
-                IconName::RefreshCw,
-            ));
+            // 子目录不提供「刷新」：rescan 是全工作区重扫，点了整棵树跳动；
+            // 目录内容的变化（新建 / 删除）本来就会触发重扫，这个入口没有独立价值。
             items.push(item(
                 MenuAction::NewDocument(path.clone()),
                 Text::MenuNewDocument,
@@ -506,6 +503,8 @@ mod tests {
         let folder_actions = actions(&folder);
         let document_actions = actions(&document);
         assert!(folder_actions.contains(&MenuAction::NewFolder(PathBuf::from("C:/work/docs"))));
+        // 子目录不提供「刷新」：全量重扫会让树乱跳（Q-052 反馈）。
+        assert!(!folder_actions.contains(&MenuAction::Rescan));
         assert!(!folder_actions.contains(&MenuAction::Duplicate(PathBuf::from("C:/work/docs"))));
         assert!(
             !document_actions.contains(&MenuAction::NewDocument(PathBuf::from("C:/work/docs")))
