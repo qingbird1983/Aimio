@@ -2,8 +2,8 @@
 //!
 //! 规则：
 //! - 只收 `.md` / `.markdown` 文件（扩展名不区分大小写）；
-//! - 目录只在**递归含有 Markdown 文件**时才列出——树里每个目录都必然有内容，
-//!   展开不会出现空节点，gpui-kit `TreeItem::is_folder()`（= `!children.is_empty()`）因此恒为真；
+//! - 目录一律列出（含暂无 Markdown 的空目录）——「新建文件夹」必须立刻在树 / 宫格出现，
+//!   否则动作看起来无效（Q-052 反馈）；用户接着往里新建文档即可；
 //! - 跳过点开头的目录（`.git` / `.idea` 等）与 `node_modules` / `target`；
 //! - **不跟随符号链接**：避免目录环与指向工作区外的分支；
 //! - 排序：目录在前、文件在后，同组按名称不区分大小写。
@@ -174,10 +174,8 @@ fn read_dir(dir: &Path) -> Vec<Entry> {
             if name.starts_with('.') || IGNORED_DIRS.contains(&name.as_str()) {
                 continue;
             }
+            // 空目录也保留：新建文件夹要立刻可见（Q-052）。
             let children = read_dir(&path);
-            if children.is_empty() {
-                continue;
-            }
             entries.push(Entry::directory(path, name, children));
         } else if file_type.is_file() && is_markdown(&path) {
             entries.push(Entry::file(path, name));
@@ -394,15 +392,31 @@ mod tests {
     }
 
     #[test]
-    fn directories_without_markdown_are_dropped() {
+    fn empty_directories_stay_visible_for_new_folders() {
         let temp = TempDir::new("empty");
         temp.file("top.md");
         temp.dir("images");
         temp.dir("nested/deeper");
         temp.file("assets/logo.txt");
 
-        // `images` 与 `assets` 递归都没有 Markdown，不占树里的位置。
-        assert_eq!(names(&scan(&temp.0)), ["top.md"]);
+        // 空目录保留（Q-052）：「新建文件夹」必须立刻出现在树 / 宫格里；
+        // 纯非 Markdown 的目录（assets/logo.txt）同样保留目录行。
+        assert_eq!(
+            names(&scan(&temp.0)),
+            ["assets", "images", "nested", "top.md"]
+        );
+        assert_eq!(
+            names(entries_children(&scan(&temp.0), "nested")),
+            ["deeper"]
+        );
+    }
+
+    fn entries_children<'a>(entries: &'a [Entry], name: &str) -> &'a [Entry] {
+        entries
+            .iter()
+            .find(|entry| entry.name == name)
+            .map(|entry| entry.children.as_slice())
+            .unwrap_or(&[])
     }
 
     #[test]

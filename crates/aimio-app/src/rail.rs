@@ -364,6 +364,17 @@ impl App {
             _ => RailMotion::Yielding,
         }
     }
+
+    /// 宫格永远一次让位（P-027）：行几何按 `rail_width()` 目标值算，弹簧中间帧的占位
+    /// 比目标窄，行会比容器宽、右侧被裁掉一竖条；宫格重排是 canvas 卡片，没有
+    /// 预览页全文重排的代价，不必换中间态。
+    pub(crate) fn rail_motion_for_view(&self, gallery: bool, window: &Window) -> RailMotion {
+        if gallery {
+            RailMotion::Yielding
+        } else {
+            self.rail_motion(window)
+        }
+    }
 }
 
 #[cfg(test)]

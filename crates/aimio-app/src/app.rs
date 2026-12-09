@@ -505,7 +505,7 @@ impl Render for App {
                     self.ensure_gallery(window, cx);
                 }
                 let rail_open = self.sidebar_visible(window);
-                let rail_motion = self.rail_motion(window);
+                let rail_motion = self.rail_motion_for_view(gallery, window);
                 let rail_width = self.rail_width();
                 let bar = if gallery {
                     self.render_gallery_title_bar(window, cx)

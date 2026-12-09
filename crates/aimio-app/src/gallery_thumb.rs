@@ -193,12 +193,12 @@ impl Render for GalleryRow {
         _window: &mut Window,
         _cx: &mut gpui_kit::gpui::Context<Self>,
     ) -> impl IntoElement {
-        let width = self.grid.col_w * self.cards.len() as f32
-            + self.grid.gap * (self.cards.len().saturating_sub(1) as f32);
         h_flex()
-            .w(px(width))
+            // 行宽随列表视口（quiet-md 的行级模式）：边距长在行上，不假设容器可用宽。
+            .w_full()
             .h(px(self.grid.card_h))
             .flex_none()
+            .px(px(crate::gallery_geometry::ROW_PAD))
             .gap(px(self.grid.gap))
             .children(self.cards.iter().map(|card| {
                 let view: AnyView = card.clone().into();

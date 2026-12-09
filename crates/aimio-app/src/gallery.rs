@@ -277,7 +277,8 @@ impl App {
         let entity = cx.entity();
         div()
             .size_full()
-            .px(px(24.))
+            // 水平边距在行上（`gallery_geometry::ROW_PAD`），这里只留上下；列表视口即主区宽，
+            // 行 `w_full` 自适应，瞬时宽度不匹配也不会把卡片挤出右侧。
             .py(px(24.))
             .child(
                 v_virtual_list(

@@ -5,8 +5,12 @@
 
 /// 卡片高宽比（固定 5:6 反过来：高 = 宽 × 1.2）。
 pub(crate) const CARD_RATIO: f32 = 1.2;
-/// 宫格左右留白（各 24）。
-const GRID_PADDING: f32 = 48.;
+/// 宫格**一行**的左右内边距（quiet-md 的行级 `px(24)`）：边距长在行上，列表视口多宽
+/// 行就多宽，卡片组永远从左 24 开始，右侧余量随视口伸缩——瞬时宽度不匹配时也不会把
+/// 卡片挤出可视区（Q-052 反馈的右侧裁切）。
+pub(crate) const ROW_PAD: f32 = 24.;
+/// 宫格左右留白合计，参与可用宽公式。
+const GRID_PADDING: f32 = ROW_PAD * 2.;
 /// 含纯文件夹层时的列间距；纯文档层用 16。
 const FOLDER_GAP: f32 = 24.;
 const DOCUMENT_GAP: f32 = 16.;
