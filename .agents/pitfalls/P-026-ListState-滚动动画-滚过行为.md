@@ -30,10 +30,30 @@ gpui `ListState`（gpui-pre `elements/list.rs`）的两个非显然行为叠加�
 - `outline.rs::smooth_scroll` 改为消费该决策，停判定不再依赖「滚过目标行」；
 - 模拟测试（块高数组复刻 `scroll_by` 换算）固化「向下全程不越过目标行 / 向上块内零跨行」。
 
+##（Q-066 追加，2026-12-09）固定时长动效的正确姿势
+
+像素距离收敛版仍有缺陷：时长 = 距离 ÷ 步长，跨段越多滚得越慢。改固定总时长
+（参考 ArcMD `internal/editor/outline.go` 的 `outlineJump`：320ms + easeOutCubic 绝对插值）时：
+
+- **`ListState` 没有可读写的绝对滚动坐标**，ArcMD 式 `from + (to-from)·e(t)` 插值不可照抄。
+  等效做法是**时间差分**：测得起点视口顶到目标块顶的有向距离 `d0`（向下正、向上负），
+  每帧推进 `d0 × [e(t) − e(t_prev)]`——曲线单调且 `e(1)=1`，差分累计恰好走满 `d0`，
+  永不越过目标；时长与距离解耦。
+- **向上测距用同帧往返探测**：`bounds_for_item` 对视口上方项恒 `None`。先
+  `scroll_to(target)` 把锚点临时放到目标块顶（此时起点行在视口下方转为可测），读
+  `bounds_for_item(start_ix)` 后立刻 `scroll_to(start)` 恢复。全程同步、不 `notify`，
+  不触发渲染，肉眼无感；由此拿到精确 `d0`，无需按平均块高估计。
+- **动画时长用真实时钟**（`Instant::now()` 累计），`dt` 取帧间实测并钳制——`timer(16ms)`
+  有抖动，按帧数近似会让曲线随帧率变形。
+- **动画期间手动滚动必须让位**：按帧内锚点变化检测（同块比像素偏差、跨行只比方向），
+  参考 ArcMD `stepJump` 的打断逻辑。
+
 ## 预防
 
-- 写任何「每帧 scroll_by 收敛到某行」的动画：停止判定用像素距离（`bounds_for_item` /
-  `offset_in_item`），不要用行号越过与否；决策提纯为纯函数 + 模拟测试（参照 `outline_scroll`）。
+- 写任何「每帧 scroll_by 收敛到某行」的动画：停止判定用像素距离或**时间差分**
+  （参照 `outline_scroll`），不要用行号越过与否；决策提纯为纯函数 + 模拟测试。
+- 需要总时长恒定的动效（跳转、长距离滚动），优先固定时长 + easeOutCubic 时间差分，
+  距离只进 `d0`，不进帧步长。
 - 需要「滚到某行顶」而无需动画时直接 `scroll_to(ListOffset { item_ix, offset_in_item: px(0.) })`，
   或上游 `scroll_to_reveal_item`（语义是整块可见，非块顶对齐）。
 

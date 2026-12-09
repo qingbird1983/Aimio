@@ -1,13 +1,12 @@
 //! 大纲导航：顶栏按钮开关 + 侧边面板（Q-044），点击标题让右栏滚到对应段落。
 //!
 //! 宽窗口上面板占一栏（240），可用宽不足时改为悬浮面板（半透明、圆角、阴影）；
-//! 可靠左 / 靠右切换（配置 `outline_side`）。标题树随 `reparse_units` 在后台解析；
-//! 跳转用 `TextViewState::reveal_range`。源码布局没有右栏，按钮禁用。
+//! 可靠左 / 靠右切换（配置 `outline_side`）。标题树随 `reparse_units` 在后台解析。
+//! 跳转的定位与动画在 [`crate::outline_jump`]。源码布局没有右栏，按钮禁用。
 
 use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
-use std::time::Duration;
 
 use aimio_config::OutlineSide;
 use aimio_i18n::{Text, tr};
@@ -15,13 +14,11 @@ use aimio_md::{Document, Heading};
 use aimio_translate::UnitKind;
 use gpui_kit::component::{ActiveTheme as _, v_flex};
 use gpui_kit::gpui::{
-    AnyElement, Context, IntoElement, ListOffset, ListState, ParentElement as _, Styled as _,
-    Window, div, px,
+    AnyElement, Context, IntoElement, ParentElement as _, Styled as _, Window, div, px,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 
-use crate::app::{App, Layout};
-use crate::outline_scroll::{ScrollFrame, scroll_frame};
+use crate::app::App;
 use crate::outline_view::{
     OutlineEntry, collapse_icon, flip_icon, outline_icon, outline_item, panel_control,
 };
@@ -36,8 +33,6 @@ const PAGE_PAD: f32 = 66.;
 const PANEL_GAP: f32 = 52.;
 /// 跟随正文滚动的轮询间隔；与窗口化翻译同一量级，肉眼几乎无延迟。
 const OUTLINE_POLL: std::time::Duration = std::time::Duration::from_millis(220);
-/// 平滑滚动的帧间隔（约 60fps）。
-const SMOOTH_SCROLL_STEP: Duration = Duration::from_millis(16);
 /// 悬浮时距窗边的内缩（quiet-md `FLOAT_X`）。
 pub(crate) const FLOAT_X: f32 = 8.;
 /// 悬浮时距窗口底部的内缩：给滚动留出呼吸空间，别贴着窗口裁掉。
@@ -135,7 +130,7 @@ impl App {
     /// `TextView` 不派发滚动事件，`ListState::logical_scroll_top()` 是唯一稳定的位置来源
     /// （窗口化翻译已经在用同一个轮询口径）；渲染块与顶层块通常 1:1，数量不一致时
     /// 按比例折算。当前项变化才 `notify`，避免每 220ms 白重绘。
-    fn sync_outline_active(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn sync_outline_active(&mut self, cx: &mut Context<Self>) {
         // 平滑跳转期间以点击目标为准，不让轮询把选中项拉回起点。
         if self.outline_scroll_task.is_some() {
             return;
@@ -301,98 +296,6 @@ impl App {
         };
         let width = f32::from(window.viewport_size().width) - rail;
         ((width - cap) / 2.).max(PAGE_PAD) >= PANEL_WIDTH + PANEL_GAP
-    }
-
-    /// 点击大纲项：按当前右栏内容定位并平滑滚动（译文视图需要把原文范围映射到渲染范围）。
-    pub(crate) fn reveal_heading(&mut self, source_range: Range<usize>, cx: &mut Context<Self>) {
-        if self.layout == Layout::Source {
-            return;
-        }
-        if !self.translation_on {
-            // 标题所在的顶层块换算成列表行（与 scroll-spy 同一口径）。
-            let ix = self
-                .block_ranges
-                .partition_point(|block| block.end <= source_range.start);
-            let blocks = self.block_ranges.len();
-            if blocks == 0 {
-                return;
-            }
-            let list = self.preview_state.read(cx).list_state().clone();
-            let total = list.item_count();
-            if total == 0 {
-                return;
-            }
-            let item_ix = if total == blocks {
-                ix
-            } else {
-                ix.saturating_mul(total) / blocks
-            };
-            self.smooth_scroll(list, item_ix.min(total - 1), cx);
-            return;
-        }
-        // 块级列表：一行就是一个顶层块，找到标题所在块滚过去。
-        let ix = self
-            .block_ranges
-            .partition_point(|block| block.end <= source_range.start);
-        if ix < self.block_ranges.len() {
-            let list = self.translation.list.clone();
-            self.smooth_scroll(list, ix, cx);
-        }
-    }
-
-    /// 平滑滚到目标块：每帧按像素推进、末段减速；步长被「距目标块顶的像素距离」钳住，
-    /// 不滚过目标行，也就不需要回头修正（判定细节在 [`crate::outline_scroll`]）。
-    fn smooth_scroll(&mut self, list: ListState, target_ix: usize, cx: &mut Context<Self>) {
-        let start = list.logical_scroll_top();
-        if start.item_ix == target_ix && start.offset_in_item <= px(0.5) {
-            return;
-        }
-        let down = target_ix > start.item_ix;
-        self.outline_scroll_task = None;
-        self.outline_scroll_task = Some(cx.spawn(async move |this, cx| {
-            let settle = |this: &mut App, cx: &mut Context<App>| {
-                list.scroll_to(ListOffset {
-                    item_ix: target_ix,
-                    offset_in_item: px(0.),
-                });
-                let finished = this.outline_scroll_task.take();
-                this.sync_outline_active(cx);
-                drop(finished);
-            };
-            loop {
-                cx.background_executor().timer(SMOOTH_SCROLL_STEP).await;
-                let keep = this
-                    .update(cx, |this, cx| {
-                        let top = list.logical_scroll_top();
-                        // 向下时用目标块的实测位置算「还差多少像素」；`bounds_for_item` 只覆盖
-                        // 当前行及下方（预览列表全量测量恒可用，译文列表进入 overdraw 后可用）。
-                        let dy = if down {
-                            list.bounds_for_item(target_ix)
-                                .map(|bounds| bounds.top() - list.viewport_bounds().top())
-                        } else {
-                            None
-                        };
-                        match scroll_frame(down, top.item_ix, target_ix, dy, top.offset_in_item) {
-                            ScrollFrame::Settle => {
-                                settle(this, cx);
-                                return false;
-                            }
-                            ScrollFrame::Advance(step) => list.scroll_by(step),
-                        }
-                        // 已到滚动边界时 scroll_by 不再移动：精确对齐并收尾。
-                        if list.logical_scroll_top() == top {
-                            settle(this, cx);
-                            return false;
-                        }
-                        cx.notify();
-                        true
-                    })
-                    .unwrap_or(false);
-                if !keep {
-                    break;
-                }
-            }
-        }));
     }
 
     /// 取出或重建大纲条目缓存：原文模式直接显示原文标题；译文模式用 `HashMap` 单次映射。

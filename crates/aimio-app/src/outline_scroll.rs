@@ -1,94 +1,92 @@
 //! 目录跳转的平滑滚动决策（纯逻辑，供 `outline.rs` 每帧调用）。
 //!
-//! 旧实现靠「滚到 / 滚过目标行」判断停止：向下每帧固定步长，滚进目标标题块后还要把整块
-//! 滚完、跨进下一行才 `scroll_to` 弹回，肉眼可见「过头一行再回落」；向上则靠跨行兜底，
-//! 过冲最多一帧步长。这里改为按像素距离收敛，两个方向都不滚过目标块顶：
-//! - 向下：`bounds_for_item` 给出目标块顶到视口顶的实测像素距离，步长被距离钳住；
-//! - 向上：进入目标块后按块内偏移直接收敛到 0，不再靠跨行判断；
-//! - 目标尚无实测位置（远距离粗滚）时按行距取步长，一步跨过目标也只回弹一步。
+//! 固定总时长模型（参考 ArcMD `internal/editor/outline.go` 的 `outlineJump`：
+//! `jumpDuration = 320ms` + easeOutCubic 绝对插值）：动画时长是常量，距离只改变
+//! 速度曲线的陡度——跳 200px 与跳 8000px 同样约 320ms 收尾，长距离不再「越长越慢」。
+//!
+//! GPUI `ListState` 没有可读写的绝对滚动坐标，用等效的时间差分实现：先测得起点
+//! 视口顶到目标块顶的有向距离 `d0`（向上时由 `smooth_scroll` 的往返探测得到），
+//! 每帧推进 `d0 × [e(t) − e(t_prev)]`（`e` 为 easeOutCubic）。曲线单调且
+//! `e(1) = 1`，差分累计恰好走满 `d0`，全程不会越过目标块顶；终点由 `scroll_to`
+//! 精确对齐块顶收尾。动画期间手动滚动按帧内锚点变化检测打断。
 
 use std::cmp::Ordering;
 
-use gpui_kit::gpui::{Pixels, px};
+use gpui_kit::gpui::{ListOffset, Pixels, px};
 
-/// 末段减速区：目标距离小于它时按「距离折半、至少 [`SETTLE_MIN_STEP`]」推进，平滑停住而非撞停。
-const SETTLE_ZONE: Pixels = px(36.);
-/// 末段最小步长：距离很近时每帧至少推进这么多，收敛不拖沓。
-const SETTLE_MIN_STEP: Pixels = px(3.);
-/// 向上进入目标块后，按块内偏移收敛到块顶的每帧上限。
-const SETTLE_IN_ITEM_STEP: Pixels = px(12.);
-/// 到位判定：行内偏移不超过它视为已对齐块顶（与 `smooth_scroll` 的起点早退同一口径）。
+/// 跳转动画总时长（秒），固定常量、与跨距无关（参考 ArcMD `jumpDuration`）。
+pub(crate) const JUMP_DURATION: f64 = 0.32;
+/// 到位判定：有向距离绝对值不超过它视为已对齐块顶（与 `smooth_scroll` 的起点早退同一口径）。
 const SETTLED_OFFSET: Pixels = px(0.5);
+/// 手动滚动打断容差：帧内同块实际位移与计划步长偏差超过它，视为用户正在滚动正文，
+/// 立即放弃动画把滚动权交还用户（参考 ArcMD `stepJump` 的打断检测）。
+const INTERRUPT_TOLERANCE: Pixels = px(64.);
 
-/// 一帧平滑滚动的决策。
+/// 一帧跳转动效的决策。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum ScrollFrame {
-    /// 已到位（或一步跨过了目标）：`scroll_to` 精确对齐块顶并结束动画。
+    /// 已到时长终点（或距离可忽略）：`scroll_to` 精确对齐块顶并结束动画。
     Settle,
-    /// 本帧推进的像素（带方向）。
+    /// 本帧推进的像素（带方向，直接交给 `scroll_by`）。
     Advance(Pixels),
 }
 
-/// 粗滚步长：距离越远步子越大（远距离封顶约 9000px/s，所有者 2026-12-09 要求跨多段时更快），
-/// 最后两个块约 750px/s 收尾。
-fn coarse_step(dist: usize) -> Pixels {
-    if dist <= 1 {
-        px(12.)
-    } else {
-        px((18. + dist as f32 * 1.8).min(144.))
-    }
+/// easeOutCubic：归一化进度 `t ∈ [0,1]` → 已走比例。起步最快、末段渐缓，
+/// 长距离的前段足够快，短距离也不会显得拖沓。
+fn ease_out_cubic(t: f64) -> f64 {
+    let u = 1. - t;
+    1. - u * u * u
 }
 
-/// 平滑滚动的一帧决策；`cur` / `target` 是当前与目标行，`offset_in_item` 是当前行内偏移。
+/// 跳转动画的一帧决策；`elapsed` / `dt` 是动画累计时间与帧间隔（秒），
+/// `d0` 是起点视口顶到目标块顶的有向总距离（向下为正、向上为负）。
 ///
-/// - 向下且目标块可实测（`dy_to_target` = 块顶到视口顶的像素距离）：步长被距离钳住，
-///   永不滚进目标块；`dy <= 0` 说明已越过块顶（一步跨过了矮块），直接对齐。
-/// - 向上：越过目标（`cur < target`）直接对齐；已在目标行则按行内偏移收敛到块顶。
-/// - 其余（目标尚未实测、远距离粗滚）按行距取步长。
-pub(crate) fn scroll_frame(
-    down: bool,
-    cur: usize,
-    target: usize,
-    dy_to_target: Option<Pixels>,
-    offset_in_item: Pixels,
-) -> ScrollFrame {
-    if let Some(dy) = dy_to_target.filter(|_| down) {
-        if dy <= SETTLED_OFFSET {
-            return ScrollFrame::Settle;
-        }
-        let step = if dy < SETTLE_ZONE {
-            (dy / 2.).max(SETTLE_MIN_STEP)
-        } else {
-            coarse_step(cur.abs_diff(target))
-        };
-        return ScrollFrame::Advance(step.min(dy));
+/// 每帧推进 = `d0 × [e(t) − e(t_prev)]`：按时间进度对总距离做 easeOutCubic 差分，
+/// 与绝对插值逐帧等价；`t ≥ 1` 后曲线已走满，交由 [`ScrollFrame::Settle`] 精确落位。
+pub(crate) fn scroll_frame(elapsed: f64, dt: f64, d0: Pixels) -> ScrollFrame {
+    if f32::from(d0).abs() <= f32::from(SETTLED_OFFSET) || elapsed >= JUMP_DURATION {
+        return ScrollFrame::Settle;
     }
-    if down {
-        if cur >= target {
-            return ScrollFrame::Settle;
+    let t_prev = (((elapsed - dt) / JUMP_DURATION).clamp(0., 1.)) as f32;
+    let t_now = ((elapsed / JUMP_DURATION).clamp(0., 1.)) as f32;
+    let step =
+        f32::from(d0) * (ease_out_cubic(t_now as f64) - ease_out_cubic(t_prev as f64)) as f32;
+    ScrollFrame::Advance(px(step))
+}
+
+/// 动画期间手动滚动打断判定：`before` / `after` 是本帧 `scroll_by` 前后的滚动锚点，
+/// `planned` 是计划步长（带方向），`up` 标记动画方向向上。
+///
+/// 同块内可以精确比较像素位移；跨行时块高不可知，只比较方向——锚点朝动画反方向
+/// 移动即为用户在滚动。
+pub(crate) fn interrupted(
+    up: bool,
+    planned: Pixels,
+    before: ListOffset,
+    after: ListOffset,
+) -> bool {
+    match after.item_ix.cmp(&before.item_ix) {
+        Ordering::Equal => {
+            let moved = f32::from(after.offset_in_item) - f32::from(before.offset_in_item);
+            (moved - f32::from(planned)).abs() > f32::from(INTERRUPT_TOLERANCE)
         }
-        return ScrollFrame::Advance(coarse_step(target - cur));
-    }
-    match cur.cmp(&target) {
-        Ordering::Less => ScrollFrame::Settle,
-        Ordering::Equal if offset_in_item <= SETTLED_OFFSET => ScrollFrame::Settle,
-        // 按块内偏移收敛：滚这么多正好落在块顶（`scroll_by` 在块边界按 Bias::Right 取本块）。
-        Ordering::Equal => ScrollFrame::Advance(-offset_in_item.min(SETTLE_IN_ITEM_STEP)),
-        Ordering::Greater => ScrollFrame::Advance(-coarse_step(cur - target)),
+        Ordering::Greater => up,
+        Ordering::Less => !up,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui_kit::gpui::ListOffset;
+
+    const DT: f64 = 1. / 60.;
 
     /// 按块高数组把锚点推进 `delta` 像素：复刻 `ListState::scroll_by` 的内容坐标换算
     /// （落在块边界时按 Bias::Right 停在右侧块、行内偏移归 0）。
-    fn advance(offset: ListOffset, delta: Pixels, heights: &[f32]) -> ListOffset {
+    fn advance(offset: ListOffset, delta: f32, heights: &[f32]) -> ListOffset {
         let top: f32 =
             heights[..offset.item_ix].iter().sum::<f32>() + f32::from(offset.offset_in_item);
-        let next = (top + f32::from(delta)).max(0.);
+        let next = (top + delta).max(0.);
         let (mut ix, mut acc) = (0., 0.);
         while ix as usize + 1 < heights.len() && acc + heights[ix as usize] <= next {
             acc += heights[ix as usize];
@@ -100,197 +98,206 @@ mod tests {
         }
     }
 
-    /// 跑完一轮向下动画：目标块实测位置恒可用（预览列表 `measure_all` 全量测量）。
-    /// 断言每帧步长不超过距块顶的距离（永不滚进目标块），并返回最终锚点。
-    fn simulate_down(heights: &[f32], target: usize, start: ListOffset) -> ListOffset {
+    /// 跑完一轮跳转动画：`d0` 按真实探测口径计算（起点视口顶到目标块顶的有向距离）。
+    /// 断言动画全程单调逼近目标（位置始终留在起点与目标块顶之间，不越过），
+    /// 返回 (最终锚点，Settle 时帧数)。
+    fn simulate(heights: &[f32], target: usize, start: ListOffset) -> (ListOffset, usize) {
+        let start_top: f32 =
+            heights[..start.item_ix].iter().sum::<f32>() + f32::from(start.offset_in_item);
+        let target_top: f32 = heights[..target].iter().sum::<f32>();
+        let d0 = px(target_top - start_top);
+        let (lo, hi) = if target_top >= start_top {
+            (start_top, target_top)
+        } else {
+            (target_top, start_top)
+        };
         let mut offset = start;
-        for _ in 0..200 {
-            let scroll: f32 =
-                heights[..offset.item_ix].iter().sum::<f32>() + f32::from(offset.offset_in_item);
-            let dy = px(heights[..target].iter().sum::<f32>() - scroll);
-            match scroll_frame(
-                true,
-                offset.item_ix,
-                target,
-                Some(dy),
-                offset.offset_in_item,
-            ) {
-                ScrollFrame::Settle => {
-                    return ListOffset {
-                        item_ix: target,
-                        offset_in_item: px(0.),
-                    };
-                }
-                ScrollFrame::Advance(step) => {
-                    assert!(
-                        f32::from(step) <= f32::from(dy) + 1e-3,
-                        "step {} exceeds distance-to-target {}",
-                        f32::from(step),
-                        f32::from(dy)
-                    );
-                    offset = advance(offset, step, heights);
-                }
-            }
-        }
-        panic!("down animation did not settle within 200 frames");
-    }
-
-    /// 跑完一轮向上动画：目标块在视口上方，`bounds_for_item` 不可用（`dy` = None）。
-    /// 返回 (最终锚点, 是否越过了目标行)。
-    fn simulate_up(heights: &[f32], target: usize, start: ListOffset) -> (ListOffset, bool) {
-        let mut offset = start;
-        let mut crossed = false;
-        for _ in 0..200 {
-            match scroll_frame(false, offset.item_ix, target, None, offset.offset_in_item) {
+        for frames in 1..=24 {
+            match scroll_frame(frames as f64 * DT, DT, d0) {
                 ScrollFrame::Settle => {
                     return (
                         ListOffset {
                             item_ix: target,
                             offset_in_item: px(0.),
                         },
-                        crossed,
+                        frames,
                     );
                 }
                 ScrollFrame::Advance(step) => {
-                    offset = advance(offset, step, heights);
-                    crossed |= offset.item_ix < target;
+                    offset = advance(offset, f32::from(step), heights);
+                    let top: f32 = heights[..offset.item_ix].iter().sum::<f32>()
+                        + f32::from(offset.offset_in_item);
+                    assert!(
+                        top >= lo - 1e-3 && top <= hi + 1e-3,
+                        "frame {frames}: position {top} left [{lo}, {hi}]"
+                    );
                 }
             }
         }
-        panic!("up animation did not settle within 200 frames");
+        panic!("jump animation did not settle within 24 frames");
     }
 
-    /// 复现旧缺陷的场景：向下跳到 5 行，滚进目标块内时旧实现会继续滚过整块、跨到
-    /// 第 6 行才停下再弹回；现在步长被距离钳住，必须全程不越过目标行且精确停在块顶。
+    /// 核心诉求（所有者 2026-12-09）：总时长固定——跳 5 行与跳 200 行在同一帧数收尾，
+    /// 距离只改变每帧步长，不改变时长。
     #[test]
-    fn down_animation_never_overshoots_target_block() {
-        let heights = [40.; 10];
-        let end = simulate_down(
+    fn jump_duration_is_constant_regardless_of_distance() {
+        let heights = [40.; 220];
+        let near = simulate(
+            &heights,
+            5,
+            ListOffset {
+                item_ix: 0,
+                offset_in_item: px(0.),
+            },
+        )
+        .1;
+        let far = simulate(
+            &heights,
+            200,
+            ListOffset {
+                item_ix: 0,
+                offset_in_item: px(0.),
+            },
+        )
+        .1;
+        assert!(
+            (near as i32 - far as i32).abs() <= 1,
+            "near {near} vs far {far}"
+        );
+        assert!(near <= 21, "jump took {near} frames (expect ≈0.32s ≈ 20)");
+    }
+
+    /// 向下（块高 37 非步长整除）：全程不越过目标块顶，终点精确停在块顶偏移 0。
+    #[test]
+    fn down_jump_lands_exactly_at_target_block_top() {
+        let heights = [37.; 10];
+        let (end, _) = simulate(
             &heights,
             5,
             ListOffset {
                 item_ix: 2,
-                offset_in_item: px(0.),
+                offset_in_item: px(12.),
             },
         );
-        assert_eq!(end.item_ix, 5);
-        assert_eq!(end.offset_in_item, px(0.));
+        assert_eq!(
+            end,
+            ListOffset {
+                item_ix: 5,
+                offset_in_item: px(0.)
+            }
+        );
     }
 
+    /// 向上：全程不越过目标块顶（不跨进上一行再回弹），终点精确对齐块顶。
     #[test]
-    fn down_animation_settles_from_half_block_away() {
+    fn up_jump_lands_exactly_at_target_block_top() {
         let heights = [37.; 10];
-        let end = simulate_down(
+        let (end, frames) = simulate(
             &heights,
             5,
             ListOffset {
-                item_ix: 4,
-                offset_in_item: px(20.),
-            },
-        );
-        assert_eq!(end.item_ix, 5);
-        assert_eq!(end.offset_in_item, px(0.));
-    }
-
-    /// 向上：旧实现在块高不是步长整数倍时会一步跨过块顶落进上一行再弹回；
-    /// 新实现按块内偏移收敛，全程不越过目标行。
-    #[test]
-    fn up_animation_converges_inside_target_block() {
-        let heights = [37.; 10];
-        let (end, crossed) = simulate_up(
-            &heights,
-            5,
-            ListOffset {
-                item_ix: 7,
+                item_ix: 8,
                 offset_in_item: px(10.),
             },
         );
-        assert!(!crossed, "crossed above the target block");
-        assert_eq!(end.item_ix, 5);
-        assert_eq!(end.offset_in_item, px(0.));
+        assert_eq!(
+            end,
+            ListOffset {
+                item_ix: 5,
+                offset_in_item: px(0.)
+            }
+        );
+        assert!(frames <= 21, "up jump took {frames} frames");
     }
 
-    /// 矮块（高度 < 一帧步长）一步跨过目标时立即对齐收尾，回弹只剩一步之内。
+    /// 同块内的向上收敛（点击当前段落标题）：从块内偏移处收敛到块顶。
     #[test]
-    fn up_crossing_short_block_settles_immediately() {
-        let heights = [10.; 10];
-        let (end, crossed) = simulate_up(
+    fn same_block_up_jump_converges_to_block_top() {
+        let heights = [37.; 6];
+        let (end, _) = simulate(
             &heights,
-            5,
+            3,
             ListOffset {
-                item_ix: 6,
-                offset_in_item: px(0.),
+                item_ix: 3,
+                offset_in_item: px(2.),
             },
         );
+        assert_eq!(
+            end,
+            ListOffset {
+                item_ix: 3,
+                offset_in_item: px(0.)
+            }
+        );
+    }
+
+    /// 起步帧推进总距离的 ~14.8%：`t = dt/时长 ≈ 0.052`，`e(t) = 1-(1-t)³ ≈ 0.1483`，
+    /// 起步速度为全程最大（零延迟感，同 ArcMD 触发帧的即时响应）。
+    #[test]
+    fn first_frame_step_matches_ease_out_cubic() {
+        let frame = scroll_frame(DT, DT, px(1000.));
         assert!(
-            crossed,
-            "expected the short block to be crossed in one step"
-        );
-        assert_eq!(end.item_ix, 5);
-        assert_eq!(end.offset_in_item, px(0.));
-    }
-
-    #[test]
-    fn down_frame_settles_when_already_inside_target_block() {
-        // 滚进目标块 5px（旧实现此时会继续往下滚完整块）。
-        assert_eq!(
-            scroll_frame(true, 5, 5, Some(px(-5.)), px(5.)),
-            ScrollFrame::Settle
-        );
-        assert_eq!(
-            scroll_frame(true, 5, 5, Some(px(0.)), px(0.)),
-            ScrollFrame::Settle
+            matches!(
+                frame,
+                ScrollFrame::Advance(step) if (f32::from(step) - 148.25).abs() < 0.5
+            ),
+            "unexpected first frame {frame:?}"
         );
     }
 
     #[test]
-    fn down_frame_settle_zone_halves_the_distance() {
+    fn settle_triggers_when_duration_reached_or_distance_tiny() {
         assert_eq!(
-            scroll_frame(true, 4, 5, Some(px(30.)), px(0.)),
-            ScrollFrame::Advance(px(15.))
-        );
-        // 距离小于最小步长时钳到距离本身，不越过块顶。
-        assert_eq!(
-            scroll_frame(true, 4, 5, Some(px(1.)), px(0.)),
-            ScrollFrame::Advance(px(1.))
-        );
-        assert_eq!(
-            scroll_frame(true, 4, 5, Some(px(0.3)), px(0.)),
+            scroll_frame(JUMP_DURATION, DT, px(1000.)),
             ScrollFrame::Settle
         );
-    }
-
-    #[test]
-    fn far_target_coasts_by_row_distance_until_measured() {
-        // 目标未实测（译文列表远距离）：按行距粗滚（coarse_step = min(18 + 48*1.8, 144) ≈ 104.4）。
         assert!(matches!(
-            scroll_frame(true, 2, 50, None, px(0.)),
-            ScrollFrame::Advance(step) if (f32::from(step) - 104.4).abs() < 1e-2
+            scroll_frame(JUMP_DURATION - DT, DT, px(1000.)),
+            ScrollFrame::Advance(_)
         ));
-        // 一步跨过目标行：立即对齐，不再继续滚。
-        assert_eq!(
-            scroll_frame(true, 51, 50, None, px(0.)),
-            ScrollFrame::Settle
-        );
-        assert_eq!(
-            scroll_frame(false, 49, 50, None, px(0.)),
-            ScrollFrame::Settle
-        );
+        assert_eq!(scroll_frame(0., DT, px(0.4)), ScrollFrame::Settle);
     }
 
     #[test]
-    fn up_frame_advance_is_clamped_to_offset_in_item() {
-        assert_eq!(
-            scroll_frame(false, 5, 5, None, px(30.)),
-            ScrollFrame::Advance(px(-12.))
-        );
-        assert_eq!(
-            scroll_frame(false, 5, 5, None, px(8.)),
-            ScrollFrame::Advance(px(-8.))
-        );
-        assert_eq!(
-            scroll_frame(false, 5, 5, None, px(0.3)),
-            ScrollFrame::Settle
-        );
+    fn interrupted_when_same_block_offset_deviates_from_plan() {
+        let before = ListOffset {
+            item_ix: 4,
+            offset_in_item: px(10.),
+        };
+        // 计划 +50：实际 +50 正常；偏差超出容差（±64）即打断。
+        assert!(!interrupted(
+            false,
+            px(50.),
+            before,
+            ListOffset {
+                item_ix: 4,
+                offset_in_item: px(60.)
+            }
+        ));
+        assert!(interrupted(
+            false,
+            px(50.),
+            before,
+            ListOffset {
+                item_ix: 4,
+                offset_in_item: px(174.)
+            }
+        ));
+    }
+
+    #[test]
+    fn interrupted_when_anchor_moves_against_animation() {
+        let before = ListOffset {
+            item_ix: 4,
+            offset_in_item: px(10.),
+        };
+        let after = ListOffset {
+            item_ix: 3,
+            offset_in_item: px(0.),
+        };
+        // 向下动画锚点上移一格：用户在向上滚，打断。
+        assert!(interrupted(false, px(100.), before, after));
+        // 向上动画锚点同向推进：正常（跨行时块高不可知，只比方向）。
+        assert!(!interrupted(true, px(-100.), before, after));
     }
 }
