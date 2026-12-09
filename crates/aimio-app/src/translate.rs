@@ -1,21 +1,14 @@
-//! 翻译控制：单元重建、对照视图刷新、后台翻译任务与导出。
+//! 翻译控制：单元重建、目标选取与会话入口（并发执行在 `translate_run.rs`，导出在 `translate_export.rs`）。
 
 use std::collections::HashSet;
 use std::ops::Range;
-use std::sync::Arc;
-use std::sync::atomic::Ordering;
-use std::time::Duration;
 
-use aimio_i18n::{Text, fill, tr};
+use aimio_i18n::{Text, tr};
 use aimio_md::Document;
-use aimio_translate::{
-    CancelToken, MAX_CACHE_ENTRIES_PER_SCOPE, ProviderError, TranslationCache, TranslationRequest,
-    TranslationUnit, plan, split_units,
-};
+use aimio_translate::{TranslationCache, TranslationUnit, plan, split_units};
 use gpui_kit::gpui::Context;
 
 use crate::app::App;
-use crate::translate_view::StreamingBlock;
 
 /// 翻译目标：`Some(keys)` 只取这些单元（「翻译此段」/「重试失败段」），
 /// `None` 取全部缓存未命中的待译单元。原文改动后失效的 key 自然被过滤掉。
@@ -121,6 +114,8 @@ impl App {
             self.preview_state
                 .update(cx, |state, cx| state.set_text(&self.source, cx));
         }
+        // 布局 / 文档 / 翻译开关都经过这里：分屏时顺手把滚动同步轮询拉起来（Q-069）。
+        self.ensure_scroll_sync(cx);
     }
 
     /// 重试失败段：只重译顶栏列出的失败单元，不扩散到其它未译段。
@@ -138,7 +133,8 @@ impl App {
     /// 开始翻译：`Some(keys)` 只译这些段（「翻译此段」/「重试失败段」）；
     /// `None` 按当前窗口取未译段（窗口化翻译）。
     ///
-    /// 网络调用在后台执行器里跑（同步 provider），结果逐段回到 UI 线程写缓存并刷新视图。
+    /// 网络调用在后台执行器里跑（同步 provider，见 `translate_run.rs` 的并发调度），
+    /// 结果按块序回到 UI 线程写缓存并刷新视图。
     pub(crate) fn start_translation(
         &mut self,
         only_keys: Option<Vec<String>>,
@@ -157,211 +153,6 @@ impl App {
             None => self.window_targets(cx),
         };
         self.spawn_translation(targets, cx);
-    }
-
-    /// 真正启动一批翻译（窗口批次 / 重试 / 单段共用）。
-    pub(crate) fn spawn_translation(
-        &mut self,
-        targets: Vec<TranslationUnit>,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(provider) = self.provider.clone() else {
-            return;
-        };
-        if targets.is_empty() {
-            // 重试时旧失败段的 key 可能已随原文改动失效，此时没有目标可译，旧失败记录也失去意义。
-            self.failures.clear();
-            self.message = Some(tr(self.locale, Text::NothingToTranslate).to_owned());
-            // 没有待译段落（全部命中缓存）：仍然进入译文视图，否则开关点了没反应。
-            self.translation_on = true;
-            self.sync_visible_pane(cx);
-            cx.notify();
-            return;
-        }
-
-        self.cancel = CancelToken::new();
-        let cancel = self.cancel.clone();
-        let session = self.session_generation;
-        self.running = true;
-        self.progress = Some((0, targets.len()));
-        self.failures.clear();
-        self.streamed.store(0, Ordering::Relaxed);
-        self.message = None;
-        // 翻译一开始就把右栏切到译文：否则进度在跑、右栏还停在原文预览。
-        self.translation_on = true;
-        self.sync_visible_pane(cx);
-        cx.notify();
-
-        // 段内进度与流式回填：每 150ms 读一次后台追加的字符，重绘顶栏并刷新当前块。
-        cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor()
-                    .timer(Duration::from_millis(150))
-                    .await;
-                let running = this
-                    .update(cx, |this, cx| {
-                        if this.running {
-                            this.refresh_stream_view(cx);
-                            cx.notify();
-                        }
-                        this.running
-                    })
-                    .unwrap_or(false);
-                if !running {
-                    break;
-                }
-            }
-        })
-        .detach();
-
-        let streamed = self.streamed.clone();
-        cx.spawn(async move |this, cx| {
-            for unit in targets {
-                if cancel.is_cancelled() {
-                    break;
-                }
-                let provider = provider.clone();
-                let cancel = cancel.clone();
-                let streamed = streamed.clone();
-                let source = unit.source().to_owned();
-                let key = unit.key().to_owned();
-                // 当前段的部分译文：后台只追加，UI 每 150ms 取一次。
-                let partial = Arc::new(std::sync::Mutex::new(String::new()));
-                if this
-                    .update(cx, |this, _| {
-                        this.translation.streaming = Some(StreamingBlock {
-                            key: key.clone(),
-                            text: partial.clone(),
-                        });
-                        this.translation.drawn = 0;
-                    })
-                    .is_err()
-                {
-                    break;
-                }
-                let result = cx
-                    .background_executor()
-                    .spawn(async move {
-                        provider.translate(
-                            &TranslationRequest::to_chinese(source),
-                            &cancel,
-                            &mut |chunk| {
-                                // 顶栏计数与块内回填各取所需：增量只进缓冲区，
-                                // 由 UI 线程节流合入当前块。
-                                streamed.fetch_add(chunk.chars().count(), Ordering::Relaxed);
-                                if let Ok(mut buffer) = partial.lock() {
-                                    buffer.push_str(chunk);
-                                }
-                            },
-                        )
-                    })
-                    .await;
-                let updated =
-                    this.update(cx, |this, cx| this.on_unit_done(session, key, result, cx));
-                if updated.is_err() {
-                    break;
-                }
-            }
-            this.update(cx, |this, cx| {
-                this.finish_translation(session, cx);
-                // 本批译完后，若用户未点停止且窗口内还有未译段就继续；否则暂停等滚动。
-                if !this.cancel.is_cancelled() {
-                    this.pump_window_translation(cx);
-                }
-            })
-            .ok();
-        })
-        .detach();
-    }
-
-    fn on_unit_done(
-        &mut self,
-        session: u64,
-        key: String,
-        result: Result<String, ProviderError>,
-        cx: &mut Context<Self>,
-    ) {
-        // 任务属于上一篇文档（期间切换过）：结论作废，不能写进新文档的缓存。
-        if session != self.session_generation {
-            return;
-        }
-        self.translation.streaming = None;
-        self.translation.drawn = 0;
-        self.streamed.store(0, Ordering::Relaxed);
-        // 被取消的段不算完成：进度与"保留已译 N 段"都要对得上缓存里的条数。
-        match result {
-            Ok(translation) => {
-                self.cache.insert(key, translation);
-                if let Some((done, _)) = &mut self.progress {
-                    *done += 1;
-                }
-            }
-            Err(ProviderError::Cancelled) => {}
-            Err(error) => {
-                let reason = error.message(self.locale);
-                self.failures.push((key, reason));
-                if let Some((done, _)) = &mut self.progress {
-                    *done += 1;
-                }
-            }
-        }
-        self.outline_list.invalidate();
-        self.refresh_view(cx);
-    }
-
-    fn finish_translation(&mut self, session: u64, cx: &mut Context<Self>) {
-        if session != self.session_generation {
-            return;
-        }
-        self.running = false;
-        self.streamed.store(0, Ordering::Relaxed);
-        self.translation.streaming = None;
-        self.translation.drawn = 0;
-        let (done, total) = self.progress.take().unwrap_or((0, 0));
-        let cache_error = self.save_cache();
-        let locale = self.locale;
-        self.message = Some(if self.cancel.is_cancelled() {
-            fill(
-                tr(locale, Text::CancelledKept),
-                &[("count", &done.to_string())],
-            )
-        } else if self.failures.is_empty() {
-            fill(
-                tr(locale, Text::TranslateDone),
-                &[("done", &done.to_string()), ("total", &total.to_string())],
-            )
-        } else {
-            fill(
-                tr(locale, Text::TranslateFinished),
-                &[
-                    (
-                        "done",
-                        &done.saturating_sub(self.failures.len()).to_string(),
-                    ),
-                    ("failed", &self.failures.len().to_string()),
-                ],
-            )
-        });
-        if let Some(error) = cache_error {
-            self.message = Some(fill(
-                tr(locale, Text::CacheWriteFailed),
-                &[("error", &error)],
-            ));
-        }
-        cx.notify();
-    }
-
-    /// 把缓存写到 `cache_file`；返回失败原因（没有缓存文件或写入成功时为 `None`）。
-    pub(crate) fn save_cache(&mut self) -> Option<String> {
-        let path = self.cache_file.clone()?;
-        // 保存前按 scope 裁剪历史残留；当前文档正在用的键全保留（超上限也不删）。
-        let keep: Vec<String> = self
-            .units
-            .iter()
-            .map(|unit| unit.key().to_owned())
-            .collect();
-        self.cache.prune(&keep, MAX_CACHE_ENTRIES_PER_SCOPE);
-        self.cache.save(&path).err().map(|error| error.to_string())
     }
 }
 

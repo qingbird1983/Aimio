@@ -26,9 +26,10 @@ use gpui_kit::gpui::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 
-use crate::app::{App, MainView};
+use crate::app::App;
 use crate::file_icons::{RowIcon, file_icon};
 use crate::menu::MenuTarget;
+use crate::panes::MainView;
 use crate::rail::{RAIL_PAD, RAIL_TOP_HEIGHT, rail_colors, rail_panel};
 use crate::title_bar::icon;
 use crate::workspace::{self, Entry, Kind};

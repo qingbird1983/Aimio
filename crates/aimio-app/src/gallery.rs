@@ -14,10 +14,11 @@ use gpui_kit::gpui::{
     Styled as _, Window, div, point, px,
 };
 
-use crate::app::{App, MainView};
+use crate::app::App;
 use crate::gallery_card::GalleryCard;
 use crate::gallery_geometry;
 use crate::gallery_thumb::{Card, GalleryRow, Thumbs};
+use crate::panes::MainView;
 use crate::workspace::{Entry, Kind};
 
 /// 当前目录的直接子项摘要（不 clone 整棵 Entry 子树）。

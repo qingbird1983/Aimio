@@ -28,8 +28,9 @@ use gpui_kit::gpui::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 
-use crate::app::{App, MainView};
+use crate::app::App;
 use crate::boot::{ui_locale, ui_theme_mode};
+use crate::panes::MainView;
 use crate::rail::{
     RAIL_PAD, RAIL_TOP_HEIGHT, RailMotion, SIDEBAR_WIDTH, rail_colors, rail_panel, rail_spacer,
 };
@@ -60,6 +61,8 @@ pub(crate) enum ChoiceKey {
     DefaultModel,
     /// 全局代理模式：`auto` / `manual`（segmented）。
     ProxyMode,
+    /// 并发翻译段数：`"1"` / `"2"` / `"3"` / `"4"` / `"8"`（segmented，Q-068）。
+    Concurrency,
 }
 
 /// 设置页当前分区。
@@ -176,6 +179,21 @@ impl App {
         self.seg_translation_from = translation_index(self.config.default_translation);
         self.config.default_translation = translation;
         self.mirror.default_translation.set(translation);
+        self.save_config(cx);
+        cx.notify();
+    }
+
+    /// 并发翻译段数：下批翻译生效（进行中的批次不中断），立即写回配置。
+    pub(crate) fn set_concurrency(&mut self, concurrency: u32, cx: &mut Context<Self>) {
+        self.seg_concurrency_from = concurrency_index(self.config.translation_concurrency());
+        self.config.features.translation.concurrency = Some(concurrency);
+        self.save_config(cx);
+        cx.notify();
+    }
+
+    /// 分屏滚动同步开关（Q-069）：立即生效（轮询按开关自启自停），写回配置。
+    pub(crate) fn set_scroll_sync(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        self.config.scroll_sync = Some(enabled);
         self.save_config(cx);
         cx.notify();
     }

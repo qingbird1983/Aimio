@@ -334,6 +334,14 @@ fn missing_fields_fall_back_to_defaults() {
     assert_eq!(config.workspaces, Vec::<String>::new());
     assert_eq!(config.recent, Vec::<RecentDocument>::new());
     assert_eq!(config.startup, Startup::LastDocument);
+    // Q-068 并发段数：缺字段默认 3，越界值在读取侧钳到 1~8。
+    assert_eq!(config.features.translation.concurrency, None);
+    assert_eq!(config.translation_concurrency(), 3);
+    let mut config = config;
+    config.features.translation.concurrency = Some(99);
+    assert_eq!(config.translation_concurrency(), 8);
+    config.features.translation.concurrency = Some(0);
+    assert_eq!(config.translation_concurrency(), 1);
 
     std::fs::remove_file(&path).unwrap();
 }

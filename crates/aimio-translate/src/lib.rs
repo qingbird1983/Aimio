@@ -25,6 +25,7 @@
 
 mod cache;
 mod catalog;
+mod commit;
 mod free;
 mod key;
 mod mock;
@@ -40,6 +41,7 @@ pub use catalog::{
     load_cache as load_catalog_cache, save_cache as save_catalog_cache,
     vendor_models as catalog_models_for,
 };
+pub use commit::OrderedCommitter;
 pub use free::{FREE_FORMAT_VERSION, FreeSource, Prepared, Segment, build as build_free, prepare};
 pub use key::content_key;
 pub use mock::EchoProvider;

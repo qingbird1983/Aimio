@@ -9,8 +9,9 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::gpui::{Context, ListOffset, ListState, Pixels, px};
 
-use crate::app::{App, Layout};
+use crate::app::App;
 use crate::outline_scroll::{ScrollFrame, interrupted, scroll_frame};
+use crate::panes::Layout;
 
 /// 平滑滚动的轮询帧间隔（约 60fps）；进度按真实时钟累计，不受帧率抖动影响。
 const SMOOTH_SCROLL_STEP: Duration = Duration::from_millis(16);

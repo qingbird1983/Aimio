@@ -29,8 +29,9 @@ use gpui_kit::gpui::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 
-use crate::app::{App, Layout};
+use crate::app::App;
 use crate::menu::MenuTarget;
+use crate::panes::Layout;
 use crate::segmented::icon_option;
 use crate::settings_widgets::PickHandler;
 use crate::sidebar::{hover_fills, ink, ink2, muted};

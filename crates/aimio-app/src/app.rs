@@ -7,16 +7,18 @@
 //! 侧栏在 `sidebar.rs`，顶栏在 `title_bar.rs`，文档视图在 `panes.rs`，翻译控制在 `translate.rs`，
 //! 保存在 `save.rs`。
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize};
 use std::time::{Duration, SystemTime};
 
-use aimio_config::{Config, DefaultLayout, DefaultTranslation, Startup};
+use aimio_config::{Config, Startup};
 use aimio_i18n::{Locale, Text, fill, tr};
-use aimio_translate::{CancelToken, TranslationCache, TranslationProvider, TranslationUnit};
+use aimio_translate::{
+    CancelToken, OrderedCommitter, TranslationCache, TranslationProvider, TranslationUnit,
+};
 use gpui_fps::fps_monitor;
 use gpui_kit::component::{
     ActiveTheme as _, h_flex, highlighter::Language, input::EditorState, input::InputState,
@@ -31,9 +33,10 @@ use gpui_kit::{AppContext as _, gpui};
 
 use crate::boot::{ConfigFailure, Engine, ui_locale};
 use crate::document::{Document, load};
+use crate::panes::{Layout, MainView, TranslationMode};
 use crate::save::confirm_close;
 use crate::settings_view::{SettingsMirror, SettingsPageId};
-use crate::translate_view::TranslationView;
+use crate::translate_view::{StreamingBlock, TranslationView};
 use crate::workspace::{self, Entry};
 
 /// 滚动帧耗预算（Q-002 定案：60FPS 一帧）。HUD 图表按此刻度分级，读数可直接对照预算。
@@ -43,55 +46,6 @@ const FRAME_BUDGET: Duration = Duration::from_micros(16_700);
 ///
 /// 不防抖时每次按键都全量重解析——10 万字文档实测单帧 37ms、P95 91ms，超出 A4 的 33ms 预算。
 pub(crate) const PREVIEW_SYNC_DELAY: Duration = Duration::from_millis(200);
-
-/// 正文布局：决定编辑器与右栏谁在场。
-///
-/// 布局与翻译是两组互不隶属的状态：布局只管「谁在场」，翻译只管「右栏显示原文还是译文」。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Layout {
-    /// 只编辑器（源码）。
-    Source,
-    /// 编辑器 + 右栏（分栏）。
-    Split,
-    /// 只右栏（预览）。
-    Preview,
-}
-
-/// 译文视图里原文与译文怎么摆。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum TranslationMode {
-    /// 译文替换原文（只显示译文）。
-    Replace,
-    /// 原文 + 译文逐段对照。
-    SideBySide,
-}
-
-impl From<DefaultLayout> for Layout {
-    fn from(value: DefaultLayout) -> Self {
-        match value {
-            DefaultLayout::Source => Layout::Source,
-            DefaultLayout::Split => Layout::Split,
-            DefaultLayout::Preview => Layout::Preview,
-        }
-    }
-}
-
-impl From<DefaultTranslation> for TranslationMode {
-    fn from(value: DefaultTranslation) -> Self {
-        match value {
-            DefaultTranslation::Replace => TranslationMode::Replace,
-            DefaultTranslation::SideBySide => TranslationMode::SideBySide,
-        }
-    }
-}
-
-/// 主区显示什么：文档视图、文档库宫格，或整页替换的设置页。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum MainView {
-    Document,
-    Gallery,
-    Settings,
-}
 
 pub(crate) struct App {
     pub(crate) editor_state: Entity<EditorState>,
@@ -113,6 +67,9 @@ pub(crate) struct App {
     /// 译文窗口化：当前可见渲染块与滚动轮询任务（400ms）。
     pub(crate) visible_blocks: Option<Range<usize>>,
     pub(crate) scroll_watch: Option<Task<()>>,
+    /// 分屏滚动同步（Q-069）：轮询任务与两侧锚点（`scroll_sync.rs`）。
+    pub(crate) scroll_sync_task: Option<Task<()>>,
+    pub(crate) sync_anchor: crate::scroll_sync::ScrollSyncAnchor,
     /// 目录状态：标题树、开关、当前项；`outline_watch` 轮询滚动，`outline_list` 是列表状态。
     pub(crate) outline: Vec<aimio_md::Heading>,
     pub(crate) outline_open: bool,
@@ -143,8 +100,14 @@ pub(crate) struct App {
     pub(crate) cancel: CancelToken,
     pub(crate) running: bool,
     pub(crate) progress: Option<(usize, usize)>,
-    /// 当前段已接收的字符数（provider 的流式增量）；只给顶栏进度做"还在生成"的信号。
+    /// 本批已接收的字符数（provider 的流式增量合计）；只给顶栏进度做"还在生成"的信号。
     pub(crate) streamed: Arc<AtomicUsize>,
+    /// 在飞段注册表（Q-068）：序号 → 流式块；`translation.streaming` 恒指向序最小者。
+    pub(crate) stream_units: BTreeMap<usize, StreamingBlock>,
+    /// 按块序提交缓冲（Q-068）：乱序完成的结果在这里等前缀解锁（见 `translate_run.rs`）。
+    pub(crate) commit_queue: OrderedCommitter<crate::translate_run::UnitResult>,
+    /// 进行中的「翻译选区」任务（Q-070，`editor_commands.rs`）；同刻只允许一个。
+    pub(crate) selection_translation: Option<Task<()>>,
     pub(crate) failures: Vec<(String, String)>,
     /// 本次会话最近一次成功导出的文件（路径 + 导出后的 mtime）；用于区分预期覆盖与外部改动。
     pub(crate) last_export: Option<(PathBuf, SystemTime)>,
@@ -215,6 +178,7 @@ pub(crate) struct App {
     pub(crate) seg_body_width_from: usize,
     pub(crate) seg_outline_from: usize,
     pub(crate) seg_engine_from: usize,
+    pub(crate) seg_concurrency_from: usize,
     /// 翻译页「测试连接」是否在跑（结果走通知面板）。
     pub(crate) testing: bool,
     /// 是否以 `--mock-translator` 启动（此时设置页不重建 provider）。
@@ -271,6 +235,8 @@ impl App {
             EditorState::new(window, cx)
                 .language(Language::Markdown)
                 .line_number(true)
+                // 编辑器内置查找替换面板（Q-070）：Ctrl+F 查找、Ctrl+H 展开替换。
+                .searchable(true)
                 .placeholder(tr(locale, Text::EditorPlaceholder))
                 .default_value(text)
         });
@@ -351,6 +317,8 @@ impl App {
         let seg_outline_from = crate::settings_view::outline_side_index(config.outline_side);
         let seg_engine_from =
             crate::settings_view::engine_index(config.features.translation.engine);
+        let seg_concurrency_from =
+            crate::settings_view::concurrency_index(config.translation_concurrency());
         let proxy_ui = crate::settings_proxy::ProxyUi::new(&config, locale, window, cx);
         let Engine { provider, mock } = engine;
 
@@ -368,6 +336,8 @@ impl App {
             block_ranges: Vec::new(),
             visible_blocks: None,
             scroll_watch: None,
+            scroll_sync_task: None,
+            sync_anchor: crate::scroll_sync::ScrollSyncAnchor::default(),
             outline: Vec::new(),
             outline_open: false,
             outline_active: None,
@@ -392,6 +362,9 @@ impl App {
             running: false,
             progress: None,
             streamed: Arc::new(AtomicUsize::new(0)),
+            stream_units: BTreeMap::new(),
+            commit_queue: OrderedCommitter::new(),
+            selection_translation: None,
             failures: Vec::new(),
             last_export: None,
             message: None,
@@ -439,6 +412,7 @@ impl App {
             seg_body_width_from,
             seg_outline_from,
             seg_engine_from,
+            seg_concurrency_from,
             testing: false,
             mock,
             menu_ui: crate::menu::MenuUi::new(cx),

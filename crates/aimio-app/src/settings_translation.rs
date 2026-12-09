@@ -15,7 +15,7 @@ use gpui_kit::gpui::{
 use crate::app::App;
 use crate::segmented::segmented;
 use crate::settings_pages::divider;
-use crate::settings_values::default_translation_value;
+use crate::settings_values::{CONCURRENCY_CHOICES, default_translation_value};
 use crate::settings_view::{ChoiceKey, SettingsPageId};
 use crate::settings_widgets::{
     DropdownCurrent, DropdownOption, Leading, ROW_PAD_X, card, group_title, muted, page_title,
@@ -48,6 +48,29 @@ impl App {
             default_translation_value(translation),
             self.seg_translation_from,
             self.choice_seg(ChoiceKey::DefaultTranslation, weak.clone()),
+            cx,
+        );
+
+        // 并发段数（Q-068）：固定档位走 segmented；`1` 即串行。
+        let concurrency = self.config.translation_concurrency();
+        let serial = tr(locale, Text::SettingsConcurrencySerial);
+        let concurrency_options: Vec<(SharedString, SharedString)> = CONCURRENCY_CHOICES
+            .iter()
+            .map(|choice| {
+                let label = if *choice == 1 {
+                    serial.into()
+                } else {
+                    SharedString::from(choice.to_string())
+                };
+                (SharedString::from(choice.to_string()), label)
+            })
+            .collect();
+        let concurrency_seg = segmented(
+            "concurrency",
+            &concurrency_options,
+            SharedString::from(concurrency.to_string()),
+            self.seg_concurrency_from,
+            self.choice_seg(ChoiceKey::Concurrency, weak.clone()),
             cx,
         );
 
@@ -119,6 +142,14 @@ impl App {
                                 tr(locale, Text::SettingsDefaultTranslation),
                                 tr(locale, Text::SettingsDefaultTranslationDesc),
                                 translation_seg,
+                                cx,
+                            ))
+                            .child(divider(cx))
+                            .child(setting_row(
+                                "concurrency-row",
+                                tr(locale, Text::SettingsConcurrency),
+                                tr(locale, Text::SettingsConcurrencyDesc),
+                                concurrency_seg,
                                 cx,
                             ))
                             .child(divider(cx))

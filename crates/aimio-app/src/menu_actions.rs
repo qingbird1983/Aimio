@@ -5,8 +5,9 @@ use std::path::Path;
 use aimio_i18n::{Text, tr};
 use gpui_kit::gpui::{ClipboardItem, Context, Window};
 
-use crate::app::{App, Layout};
+use crate::app::App;
 use crate::menu::MenuAction;
+use crate::panes::Layout;
 
 impl App {
     /// 菜单动作的统一入口：导航类在这里，碰磁盘的委托 `file_ops.rs`。
@@ -38,7 +39,7 @@ impl App {
             MenuAction::OpenDocument(path) => self.open_gallery_document(path, window, cx),
             MenuAction::TranslateCurrent => {
                 // 源码布局没有右栏：先切到预览，再进入译文（与顶栏翻译的行为一致）。
-                self.main_view = crate::app::MainView::Document;
+                self.main_view = crate::panes::MainView::Document;
                 if self.layout == Layout::Source {
                     self.layout = Layout::Preview;
                 }

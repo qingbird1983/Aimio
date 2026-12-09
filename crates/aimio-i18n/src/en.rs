@@ -155,6 +155,11 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsDefaultLayoutDesc => "How the body is laid out when a document opens.",
         Text::SettingsDefaultTranslation => "Default translation view",
         Text::SettingsDefaultTranslationDesc => "How source and translation are arranged.",
+        Text::SettingsConcurrency => "Concurrent segments",
+        Text::SettingsConcurrencyDesc => {
+            "Segments translated in parallel; higher is faster but may hit rate limits."
+        }
+        Text::SettingsConcurrencySerial => "Serial",
         Text::SettingsBodyWidth => "Text width",
         Text::SettingsBodyWidthDesc => {
             "Applies to single-column views (preview, translation, source); split view is unaffected."
@@ -165,6 +170,16 @@ pub(crate) fn text(text: Text) -> &'static str {
         }
         Text::OutlineSideLeft => "Left",
         Text::OutlineSideRight => "Right",
+        Text::SettingsScrollSync => "Split-view scroll sync",
+        Text::SettingsScrollSyncDesc => {
+            "Keep the editor and the right pane (preview / translation) scrolling together."
+        }
+        Text::EditorSelectionBold => "Bold",
+        Text::EditorSelectionCode => "Inline code",
+        Text::EditorSelectionLink => "Insert link",
+        Text::TranslateSelection => "Translate selection",
+        Text::TranslateSelectionEmpty => "Select the text to translate first.",
+        Text::TranslateSelectionDone => "Translation inserted.",
         Text::BodyWidthStandard => "Standard",
         Text::BodyWidthWide => "Wide",
         Text::BodyWidthFull => "Full width",

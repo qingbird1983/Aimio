@@ -201,6 +201,8 @@ pub struct TranslationSettings {
     pub model: Option<ModelRef>,
     /// 翻译是否关闭思考；`None` = 用模型默认。
     pub disable_reasoning: Option<bool>,
+    /// 并发翻译段数；`None` = 默认 3（见 [`Config::translation_concurrency`]），`1` 即串行。
+    pub concurrency: Option<u32>,
     /// v1 迁移出来的模型：只有它额外读旧缓存作用域（`{model}/prompt-v{N}`）。
     pub legacy_scope_model: Option<ModelRef>,
 }
@@ -288,6 +290,8 @@ pub struct Config {
     pub shortcuts: BTreeMap<String, String>,
     /// 单独打开文档（命令行 / 文件关联双击）时收起侧栏；侧栏工作区只记录用户主动添加的目录。
     pub opened_file_hides_sidebar: bool,
+    /// 分屏时编辑 ↔ 预览/译文 双向滚动跟随（Q-069；缺字段按默认值补齐，不升格式版本）。
+    pub scroll_sync: Option<bool>,
     /// 应用内更新偏好（Q-062；缺字段按默认值补齐，不升格式版本）。
     pub updates: UpdateSettings,
     /// 全局网络代理设置（Q-064；缺字段按默认值补齐，不升格式版本）。
@@ -314,6 +318,7 @@ impl Default for Config {
             outline_side: OutlineSide::default(),
             shortcuts: BTreeMap::new(),
             opened_file_hides_sidebar: true,
+            scroll_sync: None,
             updates: UpdateSettings::default(),
             proxy: ProxySettings::default(),
         }
@@ -443,6 +448,7 @@ impl Config {
                     free_source: legacy.free_translation,
                     model: legacy.default_model,
                     disable_reasoning,
+                    concurrency: None,
                     legacy_scope_model: legacy.legacy_scope_model,
                 },
             },
@@ -460,6 +466,7 @@ impl Config {
             outline_side: OutlineSide::default(),
             shortcuts: BTreeMap::new(),
             opened_file_hides_sidebar: true,
+            scroll_sync: None,
             updates: UpdateSettings::default(),
             proxy: ProxySettings::default(),
         }

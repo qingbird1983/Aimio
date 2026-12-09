@@ -233,6 +233,7 @@ impl Config {
             outline_side: crate::OutlineSide::default(),
             shortcuts: std::collections::BTreeMap::new(),
             opened_file_hides_sidebar: true,
+            scroll_sync: None,
             updates: crate::UpdateSettings::default(),
             proxy: crate::ProxySettings::default(),
         };
@@ -342,6 +343,20 @@ impl Config {
                     .and_then(|(_, model)| model.params.disable_reasoning)
             })
             .unwrap_or(false)
+    }
+
+    /// 并发翻译段数：配置值钳到 1~8，缺省 3；`1` 即逐段串行。
+    pub fn translation_concurrency(&self) -> u32 {
+        self.features
+            .translation
+            .concurrency
+            .unwrap_or(3)
+            .clamp(1, 8)
+    }
+
+    /// 分屏滚动同步开关（Q-069）：缺字段默认开。
+    pub fn scroll_sync_enabled(&self) -> bool {
+        self.scroll_sync.unwrap_or(true)
     }
 
     /// 实例 / 模型是否被占用（名称全表唯一，去首尾空格、忽略 ASCII 大小写）。

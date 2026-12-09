@@ -112,6 +112,23 @@ pub(crate) fn default_translation_of(value: &str) -> Option<DefaultTranslation> 
     }
 }
 
+/// 并发段数的可选集合（Q-068）：与设置页 segmented 的段位一一对应，缺省 3。
+pub(crate) const CONCURRENCY_CHOICES: [u32; 5] = [1, 2, 3, 4, 8];
+
+pub(crate) fn concurrency_index(concurrency: u32) -> usize {
+    CONCURRENCY_CHOICES
+        .iter()
+        .position(|choice| *choice >= concurrency)
+        .unwrap_or(CONCURRENCY_CHOICES.len() - 1)
+}
+
+pub(crate) fn concurrency_of(value: &str) -> Option<u32> {
+    CONCURRENCY_CHOICES
+        .iter()
+        .find(|choice| choice.to_string() == value)
+        .copied()
+}
+
 pub(crate) fn body_width_value(width: BodyWidth) -> SharedString {
     match width {
         BodyWidth::Standard => BODY_STANDARD,

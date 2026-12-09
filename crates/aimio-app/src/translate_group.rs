@@ -24,8 +24,9 @@ use gpui_kit::gpui::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 
-use crate::app::{App, Layout};
+use crate::app::App;
 use crate::document::Document;
+use crate::panes::Layout;
 use crate::sidebar::{ink, ink2, muted};
 use crate::title_bar::{ICON_BUTTON, ICON_BUTTON_RADIUS, NOTICE_TEXT, icon};
 use crate::toolbar_button::{Hint, icon_button};

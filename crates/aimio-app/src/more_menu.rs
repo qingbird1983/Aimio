@@ -34,8 +34,9 @@ use gpui_kit::gpui::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 
-use crate::app::{App, Layout, TranslationMode};
+use crate::app::App;
 use crate::document::Document;
+use crate::panes::{Layout, TranslationMode};
 use crate::sidebar::{hover_fills, ink2, muted};
 use crate::title_bar::{ICON_BUTTON, ICON_BUTTON_RADIUS, icon};
 

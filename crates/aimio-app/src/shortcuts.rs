@@ -13,7 +13,8 @@ use gpui_kit::gpui::{
     KeyDownEvent, Keystroke, OperatingSystem, Window,
 };
 
-use crate::app::{App, Layout, TranslationMode};
+use crate::app::App;
+use crate::panes::{Layout, TranslationMode};
 
 actions!([
     NewDocument,
@@ -23,6 +24,10 @@ actions!([
     ToggleTranslation,
     TranslationReplace,
     TranslationSideBySide,
+    SelectionBold,
+    SelectionCode,
+    SelectionLink,
+    TranslateSelection,
 ]);
 
 /// 设置页的分组。
@@ -92,6 +97,27 @@ pub(crate) const DEFS: &[Def] = &[
         action: || Box::new(crate::sidebar::AddFolder),
     },
     Def {
+        id: "selection_bold",
+        group: Group::Document,
+        label: Text::EditorSelectionBold,
+        default: "ctrl-b",
+        action: || Box::new(SelectionBold),
+    },
+    Def {
+        id: "selection_code",
+        group: Group::Document,
+        label: Text::EditorSelectionCode,
+        default: "ctrl-`",
+        action: || Box::new(SelectionCode),
+    },
+    Def {
+        id: "selection_link",
+        group: Group::Document,
+        label: Text::EditorSelectionLink,
+        default: "ctrl-k",
+        action: || Box::new(SelectionLink),
+    },
+    Def {
         id: "toggle_sidebar",
         group: Group::App,
         label: Text::ToggleSidebar,
@@ -146,6 +172,13 @@ pub(crate) const DEFS: &[Def] = &[
         label: Text::TranslationSideBySideShort,
         default: "ctrl-shift-2",
         action: || Box::new(TranslationSideBySide),
+    },
+    Def {
+        id: "translate_selection",
+        group: Group::Translation,
+        label: Text::TranslateSelection,
+        default: "ctrl-shift-t",
+        action: || Box::new(TranslateSelection),
     },
 ];
 
@@ -440,7 +473,7 @@ pub(crate) fn attach_actions(
         this.toggle_sidebar(window, cx)
     });
     let root = guarded::<crate::settings_view::OpenSettings>(root, cx, |this, _, cx| {
-        this.main_view = crate::app::MainView::Settings;
+        this.main_view = crate::panes::MainView::Settings;
         cx.notify();
     });
     let root = guarded::<SetLayoutSource>(root, cx, |this, _, cx| {
@@ -458,6 +491,18 @@ pub(crate) fn attach_actions(
     });
     let root = guarded::<TranslationSideBySide>(root, cx, |this, _, cx| {
         this.switch_translation_mode(TranslationMode::SideBySide, cx)
+    });
+    let root = guarded::<SelectionBold>(root, cx, |this, window, cx| {
+        this.toggle_selection_wrap("**", window, cx)
+    });
+    let root = guarded::<SelectionCode>(root, cx, |this, window, cx| {
+        this.toggle_selection_wrap("`", window, cx)
+    });
+    let root = guarded::<SelectionLink>(root, cx, |this, window, cx| {
+        this.insert_selection_link(window, cx)
+    });
+    let root = guarded::<TranslateSelection>(root, cx, |this, window, cx| {
+        this.translate_selection(window, cx)
     });
     guarded::<NewDocument>(root, cx, |this, window, cx| {
         this.new_document_here(window, cx)

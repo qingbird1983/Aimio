@@ -1,7 +1,8 @@
 //! 译文视图的块级渲染与流式回填（Q-037）。
 //!
 //! 右栏译文是一行一个顶层块的列表：每个块单独一个 `TextView`，流式生成时只更新
-//! 当前块的片段。翻译任务按文档顺序逐段执行，所以回填天然按序；这里只负责把
+//! 当前块的片段。并发翻译（Q-068）的回填按块序提交（`translate_run.rs`），所以这里
+//! 看到的仍然是「文档前缀逐段完成」；流式主角恒为序最小的在飞段。这里只负责把
 //! 后台追加的字符合入对应块。
 
 use std::cell::RefCell;
@@ -12,9 +13,11 @@ use gpui_kit::gpui::{Context, ListAlignment, ListState, px};
 
 use aimio_translate::{ViewMode, render_blocks, render_blocks_for_key};
 
-use crate::app::{App, TranslationMode};
+use crate::app::App;
+use crate::panes::TranslationMode;
 
 /// 正在流式生成的单元：后台线程只往 `text` 追加，UI 线程按节流读取。
+#[derive(Clone)]
 pub(crate) struct StreamingBlock {
     pub(crate) key: String,
     pub(crate) text: Arc<Mutex<String>>,

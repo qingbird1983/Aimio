@@ -1,7 +1,7 @@
 //! 文档视图：编辑器与右栏（原文预览 / 译文视图），以及空态与错误态。
 //!
 //! 布局（[`Layout`]）与翻译开关是两个互不隶属的维度：布局决定编辑器与右栏谁在场，
-//! 翻译开关决定右栏画原文预览还是译文（[`crate::app::TranslationMode`] 再决定译文怎么摆）。
+//! 翻译开关决定右栏画原文预览还是译文（[`TranslationMode`] 再决定译文怎么摆）。
 //! 右栏的两侧互斥：预览与译文共用一个 `TextView`，切换时只同步可见的那一侧
 //! （Q-010 决策日志：隐藏的一侧不刷新，省掉一次全量解析）。
 //!
@@ -9,7 +9,7 @@
 
 use std::path::{Path, PathBuf};
 
-use aimio_config::OutlineSide;
+use aimio_config::{DefaultLayout, DefaultTranslation, OutlineSide};
 use aimio_i18n::{Text, tr};
 use aimio_translate::TRANSLATE_LINK_PREFIX;
 use gpui_kit::base::text::TextView;
@@ -26,13 +26,62 @@ use gpui_kit::gpui::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 
-use crate::app::{App, Layout};
+use crate::app::App;
 use crate::document::Document;
 use crate::outline::{
     FLOAT_BOTTOM, FLOAT_TOP, FLOAT_X, PAGE_BOTTOM, PANEL_TOP, PANEL_WIDTH, float_height,
 };
 use crate::rail::RAIL_SPRING;
 use crate::title_bar::TOPBAR_HEIGHT;
+
+/// 正文布局：决定编辑器与右栏谁在场。
+///
+/// 布局与翻译是两组互不隶属的状态：布局只管「谁在场」，翻译只管「右栏显示原文还是译文」。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Layout {
+    /// 只编辑器（源码）。
+    Source,
+    /// 编辑器 + 右栏（分栏）。
+    Split,
+    /// 只右栏（预览）。
+    Preview,
+}
+
+/// 译文视图里原文与译文怎么摆。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TranslationMode {
+    /// 译文替换原文（只显示译文）。
+    Replace,
+    /// 原文 + 译文逐段对照。
+    SideBySide,
+}
+
+/// 主区显示什么：文档视图、文档库宫格，或整页替换的设置页。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MainView {
+    Document,
+    Gallery,
+    Settings,
+}
+
+impl From<DefaultLayout> for Layout {
+    fn from(value: DefaultLayout) -> Self {
+        match value {
+            DefaultLayout::Source => Layout::Source,
+            DefaultLayout::Split => Layout::Split,
+            DefaultLayout::Preview => Layout::Preview,
+        }
+    }
+}
+
+impl From<DefaultTranslation> for TranslationMode {
+    fn from(value: DefaultTranslation) -> Self {
+        match value {
+            DefaultTranslation::Replace => TranslationMode::Replace,
+            DefaultTranslation::SideBySide => TranslationMode::SideBySide,
+        }
+    }
+}
 
 impl App {
     /// 文档所在目录：frontmatter 插件的图片相对路径基准。
@@ -59,6 +108,8 @@ impl App {
     }
 
     fn render_editor(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        // 右键菜单与快捷键共用同一组动作（Q-070）：闭包只捕获 locale，动作经根节点分发。
+        let locale = self.locale;
         gpui_kit::gpui::div()
             .id("aimio-editor")
             .size_full()
@@ -69,6 +120,25 @@ impl App {
                     .h(relative(1.))
                     .p_0()
                     .border_0()
+                    .context_menu(move |menu, _window, _cx| {
+                        menu.menu(
+                            gpui_kit::SharedString::from(tr(locale, Text::EditorSelectionBold)),
+                            Box::new(crate::shortcuts::SelectionBold),
+                        )
+                        .menu(
+                            gpui_kit::SharedString::from(tr(locale, Text::EditorSelectionCode)),
+                            Box::new(crate::shortcuts::SelectionCode),
+                        )
+                        .menu(
+                            gpui_kit::SharedString::from(tr(locale, Text::EditorSelectionLink)),
+                            Box::new(crate::shortcuts::SelectionLink),
+                        )
+                        .separator()
+                        .menu(
+                            gpui_kit::SharedString::from(tr(locale, Text::TranslateSelection)),
+                            Box::new(crate::shortcuts::TranslateSelection),
+                        )
+                    })
                     // 翻译进行中冻结编辑：译文与编辑不同时进行。
                     .readonly(self.running),
             )

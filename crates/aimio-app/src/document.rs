@@ -67,7 +67,7 @@ impl App {
     ) {
         if self.document_path.as_deref() == Some(path.as_path()) {
             // 同一篇文档在宫格视图下点击时，只切回文档视图。
-            self.main_view = crate::app::MainView::Document;
+            self.main_view = crate::panes::MainView::Document;
             cx.notify();
             return;
         }
@@ -92,7 +92,7 @@ impl App {
 
     /// 真正切换：载入新文档并重置全部派生状态。
     fn switch_to(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        self.main_view = crate::app::MainView::Document;
+        self.main_view = crate::panes::MainView::Document;
         // 上一篇的翻译任务可能还在跑：让它停下，并让它的结果失效——
         // 否则它会把译文写进新文档的缓存文件。
         self.session_generation += 1;
@@ -163,7 +163,7 @@ impl App {
     /// 与 [`Self::switch_to`] 的重置是同一组派生状态；这里没有新文档，
     /// 所以不再 `remember_document`，也不请求译文缓存。
     pub(crate) fn clear_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.main_view = crate::app::MainView::Document;
+        self.main_view = crate::panes::MainView::Document;
         self.session_generation += 1;
         self.cancel.cancel();
         self.cancel = aimio_translate::CancelToken::new();
@@ -274,7 +274,7 @@ impl App {
 
     /// 窗口标题：文档名 + 应用名；有未保存改动时加 `*` 前缀；设置页只显示「设置」。
     pub(crate) fn window_title(&self) -> String {
-        if self.main_view == crate::app::MainView::Settings {
+        if self.main_view == crate::panes::MainView::Settings {
             return format!("{} — Aimio", tr(self.locale, Text::Settings));
         }
         let title = window_title(&self.document, self.locale);

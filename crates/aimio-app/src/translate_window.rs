@@ -11,8 +11,9 @@ use aimio_i18n::{Text, tr};
 use aimio_translate::{CancelToken, TranslationUnit};
 use gpui_kit::gpui::Context;
 
-use crate::app::{App, Layout};
+use crate::app::App;
 use crate::document::Document;
+use crate::panes::Layout;
 
 impl App {
     /// 取消进行中的翻译（顶栏停止按钮与快捷键 `Ctrl+T` 共用）。

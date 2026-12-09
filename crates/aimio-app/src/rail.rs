@@ -13,7 +13,8 @@ use gpui_kit::gpui::{
     SpringAnimation, SpringConfig, Styled as _, Window, div, px, rgb, size,
 };
 
-use crate::app::{App, Layout, TranslationMode};
+use crate::app::App;
+use crate::panes::{Layout, TranslationMode};
 
 /// 侧栏默认宽度（Quiet 基准：280）。设置页左栏恒用这个值，页面上不提供拖拽。
 pub(crate) const SIDEBAR_WIDTH: f32 = 280.;

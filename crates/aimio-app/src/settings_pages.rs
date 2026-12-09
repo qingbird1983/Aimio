@@ -90,6 +90,11 @@ impl App {
                                 this.set_proxy_mode(v, cx);
                             }
                         }
+                        ChoiceKey::Concurrency => {
+                            if let Some(v) = crate::settings_view::concurrency_of(value.as_ref()) {
+                                this.set_concurrency(v, cx);
+                            }
+                        }
                         _ => {}
                     }
                     cx.notify();
@@ -373,6 +378,21 @@ impl App {
                                 tr(locale, Text::SettingsBodyWidth),
                                 tr(locale, Text::SettingsBodyWidthDesc),
                                 body_width_seg,
+                                cx,
+                            ))
+                            .child(divider(cx))
+                            .child(setting_row(
+                                "scroll-sync-row",
+                                tr(locale, Text::SettingsScrollSync),
+                                tr(locale, Text::SettingsScrollSyncDesc),
+                                Switch::new("settings-scroll-sync")
+                                    .checked(self.config.scroll_sync_enabled())
+                                    .focus_ring(false)
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                                        this.set_scroll_sync(*checked, cx);
+                                    }))
+                                    .into_any_element(),
                                 cx,
                             )),
                     ),
