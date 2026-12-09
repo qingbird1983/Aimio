@@ -5,7 +5,7 @@ members = ["crates/*", "xtask", "aimio"]
 exclude = ["crates/aimio-app/vendor/pele-rs"]
 
 [workspace.package]
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 rust-version = "1.100" # 跟随 gpui-kit MSRV（standards/02 §1）；升级时同步修订
 publish = false        # T1 阶段不发布；LICENSE 现为"保留所有权利"占位
