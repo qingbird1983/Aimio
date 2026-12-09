@@ -183,7 +183,8 @@ impl App {
         self.pending_text = None;
         self.sync_task = None;
         self.units.clear();
-        self.units_ready = false;
+        // 空文档没有要解析的内容：置 ready，否则「解析中…」常驻通知没有解析任务来关掉它。
+        self.units_ready = true;
         self.block_ranges.clear();
         self.outline.clear();
         self.outline_open = false;

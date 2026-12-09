@@ -237,11 +237,20 @@ impl App {
         let locale = self.locale;
         // 目录进回收站前先收集子文档路径，成功后再清理对应缓存。
         let docs = markdown_targets(&path);
+        // 删的是当前文档（或包含它的目录）时，删完回到所在目录的宫格，不落空白页。
+        let was_current = self
+            .document_path
+            .as_deref()
+            .is_some_and(|current| current == path || current.starts_with(&path));
         match trash::delete(&path) {
             Ok(()) => {
                 self.drop_path_prefix(&path, window, cx);
                 self.drop_cache_files(&docs);
                 self.message = Some(tr(locale, Text::DeletedToTrash).to_owned());
+                if was_current && let Some(parent) = path.parent() {
+                    // 文档不属于任何工作区时这里自动退回空态（`workspace_root_for` 找不到根）。
+                    self.open_gallery_for_dir(parent.to_path_buf(), cx);
+                }
                 self.rescan_workspaces(cx);
                 cx.notify();
             }
@@ -326,7 +335,8 @@ impl App {
         self.gallery.invalidate();
     }
 
-    /// 删除后，把命中该子树的状态全部移除；当前文档被删则回到空态。
+    /// 删除后，把命中该子树的状态全部移除；当前文档被删则清空到空态
+    /// （最终落在哪个视图由 [`Self::perform_delete`] 决定：所在目录的宫格）。
     pub(crate) fn drop_path_prefix(
         &mut self,
         path: &Path,
