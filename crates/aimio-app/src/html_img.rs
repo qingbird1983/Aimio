@@ -231,6 +231,12 @@ impl MarkdownPlugin for MarkdownImagePlugin {
 /// 块级图片渲染（HTML `<img>` 与独立成段的 Markdown 图片共用）：默认居中，
 /// 容器 `align="right"` 时右对齐；宽图按正文列宽收缩（Q-071）。
 ///
+/// gpui 的 img 在图片加载后会把 Auto 高度改写成**原始像素高**（`img.rs` 的
+/// request_layout），`max_w_full` 只钳宽度，于是宽图会留下「按原始高预留」的
+/// 大空白（P-031）。修法：读图片头拿真实宽高，外层 div 用 `aspect_ratio` 定框、
+/// img 填满框内（Contain）——布局与绘制都贴合。图片头读不到（下载中/格式
+/// 不识别）时退回旧行为，等下载完成刷新后自然带上比例。
+///
 /// `<picture>` 有深色 source 时按当前主题即时选源，亮暗切换无需重新解析。
 pub(crate) fn render_block_image(base: &Path, image: &HtmlImage, cx: &mut App) -> impl IntoElement {
     let dark = cx.theme().is_dark();
@@ -239,19 +245,25 @@ pub(crate) fn render_block_image(base: &Path, image: &HtmlImage, cx: &mut App) -
     } else {
         &image.src
     };
-    let mut element = img(image_source_for(base, src, cx))
-        .max_w_full()
-        .object_fit(ObjectFit::ScaleDown);
+    let source = image_source_for(base, src, cx);
+    let mut column = div().w_full().flex().flex_col().items_center().py(px(8.));
     if let Some(width) = image.width {
-        element = element.w(px(width));
+        // 写明了宽度的图：gpui 会按该宽度推导比例高度，无需干预。
+        column = column.child(img(source).w(px(width)).object_fit(ObjectFit::Contain));
+    } else {
+        let element = match image_dimensions_of(base, src) {
+            Some((w, h)) if w > 0. && h > 0. => div()
+                .w_full()
+                .aspect_ratio(w / h)
+                .child(img(source).w_full().h_full().object_fit(ObjectFit::Contain)),
+            // 尺寸未知（下载中/不识别的格式）：不设高度约束，img 加载后按
+            // 原始尺寸渲染——可能短暂留白，刷新拿到尺寸后自然贴合。
+            _ => div()
+                .w_full()
+                .child(img(source).max_w_full().object_fit(ObjectFit::ScaleDown)),
+        };
+        column = column.child(element);
     }
-    let mut column = div()
-        .w_full()
-        .flex()
-        .flex_col()
-        .items_center()
-        .py(px(8.))
-        .child(element);
     if image.align == Align::Right {
         column = column.items_end();
     }
@@ -265,6 +277,77 @@ pub(crate) fn render_block_image(base: &Path, image: &HtmlImage, cx: &mut App) -
         );
     }
     column
+}
+
+/// 读图片的真实宽高（逻辑像素）：位图走 `image::image_dimensions`（只读文件
+/// 头不解码）；SVG 是文本格式，手写解析根节点的 width/height 或 viewBox。
+/// `src` 是远程 URL 且尚未缓存时返回 `None`（下载完成刷新后重试）。
+pub(crate) fn image_dimensions_of(base: &Path, src: &str) -> Option<(f32, f32)> {
+    let path = if crate::remote_image::is_remote(src) {
+        crate::remote_image::cache_path(src)?
+    } else if Path::new(src).is_absolute() {
+        PathBuf::from(src)
+    } else {
+        base.join(src)
+    };
+    if !path.is_file() {
+        return None;
+    }
+    if src.to_ascii_lowercase().ends_with(".svg") {
+        return svg_size(&path);
+    }
+    let (w, h) = image::image_dimensions(&path).ok()?;
+    (w > 0 && h > 0).then_some((w as f32, h as f32))
+}
+
+/// 从 SVG 文本里提取画布尺寸：`width`/`height` 属性（px 单位或无单位），
+/// 缺失时按 `viewBox` 的宽高比。
+fn svg_size(path: &Path) -> Option<(f32, f32)> {
+    let head = std::fs::read_to_string(path).ok()?;
+    let lower = head.to_ascii_lowercase();
+    let start = lower.find("<svg")?;
+    let end = lower[start..].find('>')? + start;
+    let tag = &head[start..end];
+    let parse_px = |raw: &str| -> Option<f32> {
+        let raw = raw.trim().trim_end_matches("px").trim();
+        raw.parse::<f32>().ok().filter(|v| v.is_finite() && *v > 0.)
+    };
+    let width = find_attr(tag, "width").and_then(|v| parse_px(&v));
+    let height = find_attr(tag, "height").and_then(|v| parse_px(&v));
+    if let (Some(w), Some(h)) = (width, height) {
+        return Some((w, h));
+    }
+    // viewBox="min-x min-y w h"：只有比例时按 800 宽基准推导显示高度。
+    let view_box = find_attr(tag, "viewbox")?;
+    let nums: Vec<f32> = view_box
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .filter_map(|part| part.trim().parse::<f32>().ok())
+        .collect();
+    if nums.len() == 4 && nums[2] > 0. && nums[3] > 0. {
+        let w = width.unwrap_or(800.);
+        return Some((w, w * nums[3] / nums[2]));
+    }
+    None
+}
+
+/// 从标签属性串里取一个属性值（引号或裸值；`find_attr` 对大小写不敏感由
+/// 调用方传入原文标签、此处按小写名匹配，属性名本身在 SVG 里常为小写）。
+fn find_attr(tag: &str, name: &str) -> Option<String> {
+    let lower = tag.to_ascii_lowercase();
+    let pos = lower.find(name)?;
+    let rest = &tag[pos + name.len()..];
+    let rest = rest.trim_start();
+    let rest = rest.strip_prefix('=')?.trim_start();
+    let quote = rest.chars().next()?;
+    if quote == '"' || quote == '\'' {
+        let body = &rest[1..];
+        let end = body.find(quote)?;
+        return Some(body[..end].to_owned());
+    }
+    let end = rest
+        .find(|c: char| c.is_whitespace() || c == '>')
+        .unwrap_or(rest.len());
+    Some(rest[..end].to_owned())
 }
 
 /// 从 `<img ...>` 里取 src / alt / width；不是完整的 `<img>` 标签则返回 `None`。
@@ -381,5 +464,59 @@ mod tests {
             image_source(&base, "https://example.com/a.png"),
             ImageSource::Resource(_)
         ));
+    }
+}
+
+#[cfg(test)]
+mod svg_size_tests {
+    use super::*;
+
+    fn probe(svg: &str) -> Option<(f32, f32)> {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static SEQ: AtomicU32 = AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!("aimio-svg-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).ok();
+        let path = dir.join(format!("probe-{}.svg", SEQ.fetch_add(1, Ordering::Relaxed)));
+        std::fs::write(&path, svg).ok();
+        let result = svg_size(&path);
+        let _ = std::fs::remove_file(&path);
+        result
+    }
+
+    #[test]
+    fn svg_width_height_attrs() {
+        assert_eq!(
+            probe(r#"<svg xmlns="a" width="200" height="64"><circle/></svg>"#),
+            Some((200., 64.))
+        );
+        assert_eq!(
+            probe(r#"<svg width="200px" height="64px"><rect/></svg>"#),
+            Some((200., 64.))
+        );
+    }
+
+    #[test]
+    fn svg_view_box_only_falls_back_to_ratio() {
+        let size = probe(r#"<svg viewBox="0 0 2000 500"><rect/></svg>"#).expect("viewBox size");
+        assert_eq!(size.0, 800.);
+        assert!((size.1 - 200.).abs() < 0.01, "500/2000 * 800 = 200");
+    }
+
+    #[test]
+    fn svg_missing_or_malformed_is_none() {
+        assert_eq!(probe("not an svg"), None);
+        assert_eq!(probe(r#"<svg><g/></svg>"#), None);
+    }
+
+    #[test]
+    fn attr_reader_is_case_insensitive_on_name() {
+        assert_eq!(
+            find_attr(r#"<svg Width="10" HEIGHT="20">"#, "width"),
+            Some("10".into())
+        );
+        assert_eq!(
+            find_attr(r#"<svg data-width="9">"#, "width"),
+            Some("9".into())
+        );
     }
 }

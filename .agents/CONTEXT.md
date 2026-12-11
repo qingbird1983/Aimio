@@ -30,6 +30,10 @@
 - **两次关键实测反转**：① resvg 渲染 contrib.rocks 复杂 SVG（pattern+内嵌 JPEG）完全正常——
   渲染器无罪，真根因是 gpui 默认 `NullHttpClient`（未注入，恒失败）；② 接管的行内 custom 节点
   回退渲染会显形原文——行内交给 gpui 默认丢弃才是隐藏。详见 P-030。
+- **验收后所有者复测又抓出图片下大空白**（P-031）：gpui img 加载后把 Auto 高度改写成
+  原始像素高，`max_w_full` 只钳宽度——宽图下方留出「原始高 − 显示高」的空白。修法：
+  块级图读图片头（`image::image_dimensions` + SVG 手写解析，image features 补 jpeg/gif/webp）
+  → 外层 div `aspect_ratio` 定框 → img 填满（Contain）；行内 `kbd` 键帽/`<br/>` 换行记已知差异。
 - **验收**（分级）：`cargo fmt --check`、`clippy --workspace --all-targets -D warnings`、
   `cargo test --workspace --locked` 全绿（app 117 / update 18）；`check-size`（briefs 提醒见下）、
   `check-secrets` 通过。真机（CUA）：对照文档与 lobe-mygo README 走查——裁切消失、徽章横排渲染、
