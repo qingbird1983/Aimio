@@ -2,70 +2,65 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-09（会话主题：**Q-068/069/070 三功能交付 → 所有者验收通过 → `v0.1.3` 发布并推送**）
+- 更新：2026-12-11（会话主题：**Q-071/072/073 图片与 HTML 渲染三连修 → 真机验收通过 → 门禁全绿待提交**）
 
 ## 当前状态（对照 roadmap 看板）
 
-- **治理级别：T2（标准）· 模板版本：v2.1**。
-- **最新发布：`v0.1.3`**（2026-12-09，tag `v0.1.3`，GitHub Release 带安装包；SHA256 `04b61e3f0bf6…`）。
-  本地与远端已同步（`main` + tag 已推送）；本次小版本经所有者确认跳过远端 CI。
-- **看板**：§1.1（v0.2.0）空置待立项；Q-065~070 已折叠进 §1.2 `v0.1.3` 摘要；
-  现存 22 条 Backlog、15 条轻量决策、9 条活跃风险。
-- **遗留手验**：Q-031（另存为落盘）、Q-039（免费源限流）；v0.1.3 新增：翻译并发提速比例（真实模型）、
-  查找「替换/全部替换」、滚动同步的译文列表侧与设置开关、翻译选区译文质量（详见 roadmap §1.1 注记）。
-- git：本地提交在自测合格后主动执行（所有者 2026-12-04 授权）；建分支 / 推送 / 开 PR / 发布仍须明确要求
-  （本轮推送与发布经所有者明确要求）。
+- **治理级别：T2（标准）· 模板版本：v2.1**。最新发布仍为 `v0.1.3`（2026-12-09）。
+- **看板**：§1.1（v0.2.0）本轮落三行 Q-071/072/073 全部 ✅；现存 Backlog 22 条、轻量决策 +1 条（2026-12-11）、
+  风险簿 9 条。**门禁全绿已就绪，本轮尚未提交**（提交授权范围内，收尾即可提交）。
+- **遗留手验**：Q-031（另存为落盘）、Q-039（免费源限流）、v0.1.3 三项（并发提速比例等，见 §1.1 注记）不变。
+- git：main 干净起步，本轮改动未提交（见下）。
 
-## 本轮完成了什么（三个 backlog 大条目一次收掉）
+## 本轮完成了什么（lobe-mygo README 渲染追平的三连修）
 
-- **Q-068 翻译并发**：`spawn_translation` 改 N 路工作队列（默认 3、设置页「并发翻译段数」串行/2/3/4/8）；
-  回填顺序由新 `aimio-translate::OrderedCommitter` 强制块序（乱序完成只放行连续前缀），下游假设不变；
-  流式视图只挂「序最小在飞段」（`stream_units` BTreeMap，提交时交接）。provider 接口与缓存零改动。
-- **Q-069 分屏滚动同步**：新 `scroll_sync.rs`——Split 布局 150ms 轮询、两侧读数统一为进度比例、
-  锚点吸收防回弹（被动侧锚点记**写入目标**）、手动滚动即夺回主导；`Config.scroll_sync`（默认开）+
-  外观设置开关。接入点在 `sync_visible_pane`（布局/文档/翻译开关都会经过）。
-- **Q-070 查找替换与选区命令**：编辑器 `searchable(true)` 启用 gpui-kit 内置查找替换面板（Ctrl+F/H）；
-  新 `editor_commands.rs`——加粗/行内代码（toggle 包裹）、链接（`[选区]()`）、翻译选区（独立后台任务
-  直调 provider、译文插选区后、不进块缓存）；四条快捷键入 DEFS（ctrl-b / ctrl-\` / ctrl-k / ctrl-shift-t）
-  + 编辑器右键菜单（`Editor::context_menu`，闭包只捕获 locale、动作走根节点分发）。
-- **结构**：`Layout/TranslationMode/MainView` 三枚举从 app.rs 挪到 `panes.rs`（app.rs 596→560 行，
-  为新字段腾出红线空间）；`spawn_translation/on_unit_done/finish_translation/save_cache` 从 translate.rs
-  挪到新 `translate_run.rs`。i18n 新增 11 条文案；pitfalls 新增 P-028/P-029。
-
-## 验收证据（分级，不混用）
-
-- **passed（机器验收）**：`cargo fmt --all --check`、`cargo clippy --workspace --all-targets -- -D warnings`
-  零警告；`cargo test --workspace --locked` 全绿（app 104 / translate 27 含 OrderedCommitter 3 项 /
-  scroll_sync 7 项 / editor_commands 6 项）；`check-size`、`check-secrets` 通过（app.rs 560 行）。
-- **passed（release 构建 + CUA 场景实测）**：分屏滚动同步（10 万字 long.md，滚预览→编辑器跟随到对应
-  源码行、滚编辑器→预览跟随到对应组，日志读数收敛小数 9 位恒定无回弹）；右键菜单四项齐全、双击选词
-  加粗成 `**Install**`（撤销栈进、标题带 *、预览同步）；Ctrl+F 面板自动带入选区、计数 1/1、导航可用；
-  免费源翻译 8/8 段译文从上到下按序回填、代码块/公式原样保留、「翻译完成 8/8」Toast。
-- **实测抓出并修复 3 个 bug**（P-029 详录）：编辑器滚动坐标向下为负（进度/写入都要取负）；
-  两处死区单位错配（读数归一成比例后死区仍是像素/块位量级——长文档上 5% 死区吞掉全部小滚动）。
-- **skipped / 留给所有者**：并发提速比例（需真实模型计时）；查找的「替换/全部替换」按钮；
-  滚动同步在译文列表侧与设置开关关闭路径；翻译选区的真实模型翻译质量。
+- **背景**：所有者拿 lobe-mygo README 对照别家阅读器，反馈「排版乱 / 图片裁切 / 很多图显示不出来」。
+  先诊断后立项（Q-071/072/073），期间两次大反转都有实测证据（见 P-030）。
+- **Q-071 图片裁切**：块级与行内图统一 `max_w_full + ObjectFit::ScaleDown`
+  （`html_img.rs`），2000px banner / 1.6MB 头像墙真机等比收缩无裁切。
+- **Q-072 HTML 子集渲染**：新 `html_render.rs`——块级白名单接管（注释/锚点/details-summary 隐藏、
+  `div/p align` 经 `AlignStack` 共享状态栈影响块级图与标题、h1-h6 复用 Markdown 标题字号字重、
+  `picture/source` 深色即时选源、`a` 包 `img`）；**行内一律不接管**（gpui 默认丢弃即隐藏）。
+  `MarkdownImagePlugin` 读对齐栈（`div align="right"` 里 back-to-top 右对齐）。
+  已知差异：行内 `kbd` 键帽、`<br/>` 换行（markdown-rs 把它们拆成独立行内节点，接管会显形原文）。
+- **Q-073 远程图通道**：新 `remote_image.rs`——URL FNV-1a 哈希落盘 `cache/remote-images/`、
+  `aimio_update::image_agent`（20s 全局超时 + 5 重定向 + Q-064 代理，`github.rs` 新 pub 入口）、
+  后台执行器下载完成后 `cx.notify()` 刷新、会话内失败不重试、缓存治理（30 天/200MB LRU/残片 1h）。
+  `panes.rs` 渲染入口 `bind_refresh + flush`（行内闭包拿不到 App，只入队）。
+- **两次关键实测反转**：① resvg 渲染 contrib.rocks 复杂 SVG（pattern+内嵌 JPEG）完全正常——
+  渲染器无罪，真根因是 gpui 默认 `NullHttpClient`（未注入，恒失败）；② 接管的行内 custom 节点
+  回退渲染会显形原文——行内交给 gpui 默认丢弃才是隐藏。详见 P-030。
+- **验收**（分级）：`cargo fmt --check`、`clippy --workspace --all-targets -D warnings`、
+  `cargo test --workspace --locked` 全绿（app 117 / update 18）；`check-size`（briefs 提醒见下）、
+  `check-secrets` 通过。真机（CUA）：对照文档与 lobe-mygo README 走查——裁切消失、徽章横排渲染、
+  锚点/容器/注释干净、TOC 展开、标题居中；代理路径实测经 Clash 7890 下载 raw 大图成功。
+- **验收中抓出的额外坑**：gpui 图片缓存按源为键**缓存失败态**（path 未就绪就当图片键会永不重试，
+  改为 `PENDING_KEY` 占位、文件就绪后 path 才首次作键）；`request` 在渲染链里 `weak.read(cx)` 会
+  panic（App 实体 update 期间），代理改由 `bind_refresh` 快照注入。
 
 ## 下一步
 
-1. **v0.2.0 立项**（roadmap §1.1 空置）；安装内更新通道（GitHub Releases /latest）发布后即会对 0.1.2 用户生效。
-2. **文档债**（未动）：`docs/design/ui/pages.md` 滞后（仅记到 Q-032，本轮三个 UI 功能也未登记）；
-  `README.md` 滞后。
-3. **清理债务**：`briefs/`（89>30）与 `tmp/`（超 20）超软上限；下一轮开工先裁决。
-4. 发布轮后 `target/` 与 `dist/` 含 0.1.0~0.1.3 四代安装包；确认 0.1.3 安装无误后旧包可按需清理。
+1. **提交本轮改动**（门禁全绿，授权范围内）：`crates/aimio-app`（html_img/html_render/remote_image/
+   panes/document_theme/lib）+ `crates/aimio-update`（image_agent）+ roadmap/visual-baseline/P-030。
+2. v0.2.0 立项仍是空位；若收渲染类继续，Backlog「文档渲染细节补完」可并。
+3. **文档债**：`pages.md` 仍滞后；README 滞后（均未动）。
+4. **债务提醒**：`briefs/` 89>30 软上限（本地输入区不入库，须所有者对齐后清理）；`tmp/` 本轮已清。
 
-## 坑与注意
+## 坑与注意（新增标 ◆）
 
-- **gpui 编辑器滚动坐标向下为负**：`scroll_y_f64()` 恒 `<= 0`、`set_scroll_y_f64` 正值被钳 0——
-  做进度/同步一律取负（P-029）。
-- **容差/阈值单位必须跟读数货币一致**：读数归一成比例后，死区也要换算成比例（P-029 两例教训）。
-- **gpui 高阶闭包**：`context_menu` 等回调内联在 builder 调用处且参数不写类型注解，否则
-  `Fn not general enough`（P-028）。
-- **CUA 合成拖选对 GPUI 编辑器不可靠**（拖了没选上），双击选词可靠；合成 `Ctrl+F` 按键这次生效了
-  （与 Q-067「部分快捷键不生效」并存——逐个实测别想当然）。
-- **CUA 帧缓存坑**：杀进程重建实例后，bound app 对象携带的旧 raster 会让 click 报
-  `app_ref for frame_id … does not match`；先 `get_app_state(include_screenshot:true)` 生成新帧再用。
-- 旧坑仍有效：deferred 浮层必须 `occlude()`（P-027）、ListState 滚动动画（P-026）、TextView 样式、
-  `open_window` 根实体、`ureq` 代理、600 行硬卡。
-- **release 构建**：`RUSTC_WRAPPER= cargo build --release -p aimio -j 2`（exe 被占用先 `taskkill //IM aimio.exe //F`）；
-  安装包 `ISCC.exe installer/aimio.iss`。
+- ◆ **gpui 默认 NullHttpClient**：`gpui_kit::application()` 全链不注入 HTTP client，远程图/任何
+  gpui 内部下载恒失败；本仓已改走 `remote_image.rs`，勿回用 `ImageSource::from(url字符串)`。
+- ◆ **gpui 图片缓存记住失败态**：以源为键，失败不再重试——异步就绪的文件必须「就绪后才首次
+  用作图片键」（`remote_image::PENDING_KEY` 占位模式）。
+- ◆ **渲染链（App update 期间）禁止 `entity.read(cx)`**：会 panic（entity_map 借用检查）；
+  跨层需要的数据用快照注入（`bind_refresh` 模式）。
+- ◆ **行内 custom 节点的回退渲染显形原文**：接管行内 HTML 得不偿失，gpui 默认丢弃就是隐藏；
+  `MarkdownNode.text/markdown` 字段都会进回退路径。
+- ◆ **markdown-rs 把行内 HTML 标签拆成独立节点**（`<kbd>x</kbd>` → `<kbd>`+Text+`</kbd>`），
+  白名单判断要看节点形态不是「完整标签」。
+- 旧坑仍有效：编辑器滚动坐标为负（P-029）、gpui 高阶闭包内联（P-028）、deferred 浮层 occlude（P-027）、
+  ListState 动画（P-026）、TextView 样式、`ureq` 代理、600 行硬卡。
+- **release 构建**：`RUSTC_WRAPPER= cargo build --release -p aimio -j 2`（exe 被占用先
+  `taskkill //IM aimio.exe //F`）；安装包 `ISCC.exe installer/aimio.iss`。
+- **CUA 实测 Aimio**：`getApp("aimio")` 会拉起**安装版**——必须按 pid 绑 release 实例；
+  绑定后先 `getAXStateAndScreenshot` 刷新帧再操作（旧帧报 frame_id 不匹配）。

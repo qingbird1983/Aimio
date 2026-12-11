@@ -150,12 +150,25 @@ pub fn digest_sha256(digest: &str) -> Option<String> {
 }
 
 /// 共享的 HTTP 客户端配置：三层超时（连接 / 响应 / 单读），并显式应用代理设置。
-pub(crate) fn http_agent(proxy: Option<&str>) -> ureq::Agent {
+pub fn http_agent(proxy: Option<&str>) -> ureq::Agent {
     let builder = ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_recv_response(Some(Duration::from_secs(30)))
         .timeout_per_read(Some(Duration::from_secs(60)));
     ureq::Agent::new_with_config(crate::proxy::apply_proxy(builder, proxy).build())
+}
+
+/// 远程图片下载用的客户端（Q-073）：全局 20s 超时兜底 + 5 次重定向上限 + 可选代理。
+///
+/// 图片 URL 来自任意文档，比更新/翻译请求更不可信：全局超时防止慢站拖住线程，
+/// 重定向上限防止跳转链失控。
+pub fn image_agent(proxy: Option<&str>) -> ureq::Agent {
+    let builder = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(20)))
+        .max_redirects(5);
+    crate::proxy::apply_proxy(builder, proxy)
+        .build()
+        .new_agent()
 }
 
 #[cfg(test)]

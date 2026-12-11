@@ -93,15 +93,25 @@ impl App {
             .unwrap_or_default()
     }
 
-    /// 阅读区的 Markdown 扩展：GFM 之外加 frontmatter 元数据表与 HTML `<img>`。
+    /// 阅读区的 Markdown 扩展：GFM 之外加 frontmatter 元数据表、HTML `<img>`
+    /// 与 GitHub 常用 HTML 子集（Q-072，容器对齐经共享状态栈传递）。
     fn markdown_extensions(&self) -> MarkdownExtensions {
         let base = self.document_base();
+        let align = crate::html_img::AlignStack::default();
         MarkdownExtensions::default()
             .frontmatter()
             .plugin(crate::frontmatter::FrontmatterPlugin)
             .plugin(crate::html_img::HtmlImagePlugin::block(base.clone()))
             .plugin(crate::html_img::HtmlImagePlugin::inline(base.clone()))
-            .plugin(crate::html_img::MarkdownImagePlugin::new(base))
+            .plugin(crate::html_img::MarkdownImagePlugin::new(
+                base.clone(),
+                align.clone(),
+            ))
+            .plugin(crate::html_render::HtmlBlockPlugin::new(
+                align.clone(),
+                base.clone(),
+            ))
+            .plugin(crate::html_render::HtmlInlinePlugin)
             .plugin(crate::math_plugin::MathPlugin)
             .plugin(crate::math_plugin::InlineMathPlugin)
             .plugin(crate::mermaid::MermaidPlugin)
@@ -149,6 +159,11 @@ impl App {
         let dark = cx.theme().is_dark();
         let extensions = self.markdown_extensions();
         let image_base = self.document_base();
+        // 远程图通道（Q-073）：绑定刷新目标与代理快照，并补发行内闭包入队的新 URL。
+        let weak = cx.weak_entity();
+        let proxy = self.effective_proxy();
+        crate::remote_image::bind_refresh(cx, weak, proxy);
+        crate::remote_image::flush(cx);
         let body = if !self.translation_on {
             let image_base = image_base.clone();
             TextView::new(&self.preview_state)
@@ -156,7 +171,22 @@ impl App {
                 .style(crate::document_theme::text_style(dark))
                 .text_size(px(crate::document_theme::BODY))
                 .line_height(px(crate::document_theme::LINE_HEIGHT))
-                .image_source(move |uri| crate::html_img::image_source(&image_base, uri.as_ref()))
+                .image_source(move |uri| {
+                    let src = uri.as_ref();
+                    if crate::remote_image::is_remote(src) {
+                        // 行内闭包拿不到 App：入队交给入口 flush；path 作为图片键
+                        // 只在文件就绪后首次使用（失败态会被 gpui 图片缓存记住）。
+                        crate::remote_image::queue(src);
+                        return gpui_kit::gpui::ImageSource::from(
+                            crate::remote_image::cache_path(src)
+                                .filter(|path| path.is_file())
+                                .unwrap_or_else(|| {
+                                    std::path::PathBuf::from(crate::remote_image::PENDING_KEY)
+                                }),
+                        );
+                    }
+                    crate::html_img::image_source(&image_base, src)
+                })
                 .scrollable(true)
                 .selectable(true)
                 .px_5()
@@ -176,7 +206,18 @@ impl App {
                     .text_size(px(crate::document_theme::BODY))
                     .line_height(px(crate::document_theme::LINE_HEIGHT))
                     .image_source(move |uri| {
-                        crate::html_img::image_source(&image_base, uri.as_ref())
+                        let src = uri.as_ref();
+                        if crate::remote_image::is_remote(src) {
+                            crate::remote_image::queue(src);
+                            return gpui_kit::gpui::ImageSource::from(
+                                crate::remote_image::cache_path(src)
+                                    .filter(|path| path.is_file())
+                                    .unwrap_or_else(|| {
+                                        std::path::PathBuf::from(crate::remote_image::PENDING_KEY)
+                                    }),
+                            );
+                        }
+                        crate::html_img::image_source(&image_base, src)
                     })
                     .selectable(true)
                     .pb(px(12.))

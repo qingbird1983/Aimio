@@ -18,7 +18,9 @@ pub mod proxy;
 pub mod version;
 
 pub use download::{CancelToken, Progress, download, verify_file_sha256};
-pub use github::{InstallerAsset, RELEASES_API_URL, ReleaseInfo, fetch_latest, parse_release};
+pub use github::{
+    InstallerAsset, RELEASES_API_URL, ReleaseInfo, fetch_latest, image_agent, parse_release,
+};
 pub use install::run_installer;
 pub use proxy::{DetectedProxy, ProxySource, detect_local_proxy, parse_windows_proxy_server};
 pub use version::{Version, compare, is_newer, parse};
