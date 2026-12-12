@@ -8,10 +8,8 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use gpui_kit::component::{
-    h_flex,
-    text::{TextView, TextViewState},
-};
+use gpui_kit::base::text::TextView;
+use gpui_kit::component::{h_flex, text::TextViewState};
 use gpui_kit::gpui::{
     AnyView, AppContext as _, Entity, IntoElement, ParentElement as _, Render, StyleRefinement,
     Styled as _, Window, div, px,
@@ -69,12 +67,14 @@ pub(crate) fn strip_leading_heading(text: &str) -> String {
     out
 }
 
-/// 缩略图预处理：去掉在 0.28 字号下会错位的东西。
+/// 缩略图预处理：去掉 gpui 内置不随缩放链路缩放的元素（Q-074 链路规则见
+/// visual-baseline §6）。
 ///
-/// - 任务列表的 `[x]` / `[ ]`：TextView 的勾选图标不随字号缩放，在小缩略里会
-///   变成一大块黑图标把文字挤走；缩略里按普通列表显示。
-/// - 图片：内联 SVG / data URL 在极小字号下尺寸与定位都不可靠，用 alt 文本代替。
-///   代码块内的内容原样保留。
+/// - 任务列表的 `[x]` / `[ ]`：勾选图标由 gpui 内置固定像素渲染，不在缩放
+///   链路内，小缩略里会变成一大块黑图标把文字挤走；缩略里按普通列表显示
+///   （Q-024 回避，登记为已知缺口）。
+/// - 图片保留（Q-074）：徽标 / 图片是文档的识别特征，随 `RenderEnv` 进
+///   缩放链路按卡片 scale 微缩，比例与预览一致。代码块内的内容原样保留。
 pub(crate) fn sanitize_for_thumb(text: &str) -> String {
     let mut out = String::new();
     let mut fenced = false;
@@ -91,7 +91,7 @@ pub(crate) fn sanitize_for_thumb(text: &str) -> String {
             out.push('\n');
             continue;
         }
-        out.push_str(&strip_inline_images(&strip_task_marker(line)));
+        out.push_str(&strip_task_marker(line));
         out.push('\n');
     }
     out
@@ -112,44 +112,6 @@ fn strip_task_marker(line: &str) -> String {
         }
     }
     line.to_owned()
-}
-
-/// `![alt](url)` → `alt`；`<img …>` 删除。
-fn strip_inline_images(line: &str) -> String {
-    let mut out = String::new();
-    let mut rest = line;
-    while let Some(start) = rest.find("![") {
-        out.push_str(&rest[..start]);
-        let after = &rest[start + 2..];
-        let Some(close) = after.find("](") else {
-            out.push_str(&rest[start..]);
-            return strip_html_images(&out);
-        };
-        let alt = &after[..close];
-        let tail = &after[close + 2..];
-        let Some(paren) = tail.find(')') else {
-            out.push_str(&rest[start..]);
-            return strip_html_images(&out);
-        };
-        out.push_str(alt);
-        rest = &tail[paren + 1..];
-    }
-    out.push_str(rest);
-    strip_html_images(&out)
-}
-
-fn strip_html_images(text: &str) -> String {
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(start) = rest.find("<img") {
-        out.push_str(&rest[..start]);
-        let Some(end) = rest[start..].find('>') else {
-            return out;
-        };
-        rest = &rest[start + end + 1..];
-    }
-    out.push_str(rest);
-    out
 }
 
 fn modified(path: &Path) -> u64 {
@@ -212,14 +174,39 @@ impl Render for GalleryRow {
     }
 }
 
-/// 宫格卡片里的缩略 `TextView`：统一套用按 `scale` 等比缩放的代码块 / 表格样式。
+/// 宫格卡片里的缩略 `TextView`：统一套用按 `scale` 等比缩放的代码块 / 表格样式；
+/// 挂图片扩展链与 `image_source`（`base` 是文档自身目录，Q-074）——远程图走
+/// Q-073 通道，未就绪时占位，本地相对路径按文档目录解析；图片显示尺寸进同一
+/// 套 `scale` 微缩体系（Q-074）。
 pub(crate) fn thumb_text_view(
     state: &Entity<TextViewState>,
+    base: &Path,
     dark: bool,
     scale: f32,
     max_lines: usize,
 ) -> TextView {
+    let base = base.to_path_buf();
     TextView::new(state)
+        .markdown_extensions(crate::html_img::document_extensions(
+            crate::document_theme::RenderEnv::scaled(base.clone(), scale),
+            false,
+        ))
+        .image_source(move |uri| {
+            let src = uri.as_ref();
+            if crate::remote_image::is_remote(src) {
+                // 行内闭包拿不到 App：入队交给渲染入口 flush；path 作为图片键
+                // 只在文件就绪后首次使用（失败态会被 gpui 图片缓存记住）。
+                crate::remote_image::queue(src);
+                return gpui_kit::gpui::ImageSource::from(
+                    crate::remote_image::cache_path(src)
+                        .filter(|path| path.is_file())
+                        .unwrap_or_else(|| {
+                            std::path::PathBuf::from(crate::remote_image::PENDING_KEY)
+                        }),
+                );
+            }
+            crate::html_img::image_source(&base, src)
+        })
         .style(crate::document_theme::thumb_style(dark, scale))
         .max_lines(max_lines)
 }
@@ -244,6 +231,8 @@ impl Thumbs {
         }
         let text = excerpt(path).unwrap_or_default();
         let state = cx.new(|cx| TextViewState::markdown(&text, cx));
+        // 缩略图挂了图片链（Q-074）：登记为远程图下载完成的刷新目标。
+        crate::remote_image::bind_thumb(cx, state.downgrade());
         // shortcut: 缓存只做整体清空，不做 LRU；单目录几十张卡够用，超出时重建即可。
         if self.entries.len() >= THUMB_CACHE_LIMIT {
             self.entries.clear();
@@ -278,16 +267,19 @@ mod tests {
 
     #[test]
     fn thumb_strips_unscaled_widgets() {
-        // 任务框与图片在 0.28 缩略里都会错位：换成普通列表与 alt 文本。
+        // 任务框在 0.28 缩略里会错位：换成普通列表；图片保留（Q-074）。
         assert_eq!(
             sanitize_for_thumb("- [x] done\n- [ ] todo\n"),
             "- done\n- todo\n"
         );
         assert_eq!(
             sanitize_for_thumb("![图](data:image/png;base64,AAA)\n"),
-            "图\n"
+            "![图](data:image/png;base64,AAA)\n"
         );
-        assert_eq!(sanitize_for_thumb("x <img src=\"a.png\"> y\n"), "x  y\n");
+        assert_eq!(
+            sanitize_for_thumb("x <img src=\"a.png\"> y\n"),
+            "x <img src=\"a.png\"> y\n"
+        );
         // 代码块里的内容不动。
         assert_eq!(
             sanitize_for_thumb("```\n![keep](x)\n- [x] keep\n```\n"),

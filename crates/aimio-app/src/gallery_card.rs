@@ -263,7 +263,8 @@ impl GalleryCard {
                             .max_h(px(h * 0.64 - 30.))
                             .overflow_hidden()
                             .text_size(px(15. * SCALE))
-                            .child(thumb_text_view(state, dark, SCALE, 20)),
+                            // 前纸缩略的是文件夹里的子文档，图片相对路径以文件夹为基准。
+                            .child(thumb_text_view(state, &self.model.path, dark, SCALE, 20)),
                     ),
             );
         }
@@ -365,7 +366,17 @@ impl GalleryCard {
                     .min_h_0()
                     .overflow_hidden()
                     .text_size(px(15. * SCALE))
-                    .child(thumb_text_view(state, dark, SCALE, 36)),
+                    // 图片相对路径以文档自身目录为基准（Q-074）。
+                    .child(thumb_text_view(
+                        state,
+                        self.model
+                            .path
+                            .parent()
+                            .unwrap_or(self.model.path.as_path()),
+                        dark,
+                        SCALE,
+                        36,
+                    )),
             );
         }
         el.child(self.more_button(false, DOC_MORE_INSET, DOC_MORE_INSET, cx))

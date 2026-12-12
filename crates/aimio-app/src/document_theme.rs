@@ -2,11 +2,18 @@
 //!
 //! 只管阅读区的排版与配色，不碰侧栏 / 按钮等应用界面。亮 / 暗两套 token
 //! 跟随界面主题切换，版式不变。
+//!
+//! **缩放链路（Q-074）**：文档渲染的一切显式像素都必须来自本模块的单一源——
+//! 文字与容器样式走 [`text_style`] / [`thumb_style`]（一套样式表按 `scale`
+//! 微缩），插件自绘内容走 [`RenderEnv`]。任何直接写死的 `px(n)` 都会让该
+//! 语法在宫格缩略里比例失控（任务图标 Q-024 回避、图片 Q-074 同一根因）。
+
+use std::path::PathBuf;
 
 use gpui_kit::base::text::TextViewStyle;
 use gpui_kit::component::Theme as KitTheme;
 use gpui_kit::gpui::{
-    App, FontWeight, HighlightStyle, StyleRefinement, Styled as _, px, rems, rgb,
+    App, FontWeight, HighlightStyle, Pixels, StyleRefinement, Styled as _, px, rems, rgb,
 };
 
 /// 正文 16（feishu `.page` 的 font-size）。
@@ -16,6 +23,46 @@ pub(crate) const LINE_HEIGHT: f32 = 26.;
 /// 更新对话框发布说明的紧凑正文与行高。
 pub(crate) const DIALOG_NOTES_BODY: f32 = 13.;
 pub(crate) const DIALOG_NOTES_LINE_HEIGHT: f32 = 21.;
+
+/// 标题字号（预览基准，飞书）：H1 26 / H2 22 / H3 20 / H4 18 / H5-H6 16。
+/// Markdown 标题（[`text_style`]）与 HTML `h1`-`h6`（html_render）共用本表。
+pub(crate) fn heading_size(level: u8) -> f32 {
+    match level {
+        1 => 26.,
+        2 => 22.,
+        3 => 20.,
+        4 => 18.,
+        _ => BODY,
+    }
+}
+
+/// 文档渲染环境（Q-074 链路）：插件自绘内容的一切显式尺寸必须经
+/// [`RenderEnv::px`] 换算——预览 `scale = 1.0`，宫格缩略传卡片 scale，
+/// 整套内容按同一比例微缩。
+#[derive(Clone, Debug)]
+pub(crate) struct RenderEnv {
+    /// 图片 / 资源的相对路径基准（文档所在目录）。
+    pub(crate) base: PathBuf,
+    /// 尺寸缩放系数（1.0 = 预览全尺寸）。
+    pub(crate) scale: f32,
+}
+
+impl RenderEnv {
+    /// 预览环境：全尺寸渲染。
+    pub(crate) fn full(base: PathBuf) -> Self {
+        Self { base, scale: 1. }
+    }
+
+    /// 缩略环境：整套内容按 `scale` 微缩。
+    pub(crate) fn scaled(base: PathBuf, scale: f32) -> Self {
+        Self { base, scale }
+    }
+
+    /// 显式尺寸换算：`n` 为预览像素值，返回乘过 scale 的实际像素。
+    pub(crate) fn px(&self, n: f32) -> Pixels {
+        px(n * self.scale)
+    }
+}
 
 struct Palette {
     text: u32,
@@ -73,8 +120,22 @@ pub(crate) fn apply(cx: &mut App) {
     });
 }
 
-/// 阅读区文字样式：正文 16 / 标题 26-22-20-18-16（字重 500）/ 段间距 8。
+/// 阅读区文字样式（预览全尺寸）：正文 16 / 标题 26-22-20-18-16（字重 500）/ 段间距 8。
 pub(crate) fn text_style(is_dark: bool) -> TextViewStyle {
+    document_style(is_dark, 1., false)
+}
+
+/// 宫格缩略文字样式（Q-074 链路）：与预览同一张样式表按 `scale` 微缩——
+/// 标题字号、代码块 / 表格 / 行内代码 / 引用边线全部进同一比例。新增内容
+/// 样式只改 [`document_style`] 一处，预览与缩略两个尺度同时生效。
+pub(crate) fn thumb_style(is_dark: bool, scale: f32) -> TextViewStyle {
+    document_style(is_dark, scale, true)
+}
+
+/// 飞书样式表的唯一实现。`scale` 微缩全部显式像素；`thumb` 只保留微缩场景
+/// 的专有修正（gpui 内置代码块内边距 px_4 / pt14 是预览尺度，微缩下相对
+/// 过大，改按比例另设）。
+fn document_style(is_dark: bool, scale: f32, thumb: bool) -> TextViewStyle {
     let palette = palette(is_dark);
     TextViewStyle::default()
         .with_foreground(rgb(palette.text).into())
@@ -84,48 +145,52 @@ pub(crate) fn text_style(is_dark: bool) -> TextViewStyle {
         .with_selection(rgb(palette.link).opacity(0.25).into())
         .with_border(rgb(palette.border).into())
         .with_code_background(rgb(palette.code_bg).into())
-        .with_paragraph_gap(rems(0.5))
-        .with_heading(|level| {
+        .with_paragraph_gap(rems(0.5 * scale))
+        .with_heading(move |level| {
             StyleRefinement::default()
-                .text_size(px(match level {
-                    1 => 26.,
-                    2 => 22.,
-                    3 => 20.,
-                    4 => 18.,
-                    _ => BODY,
-                }))
+                .text_size(px(heading_size(level) * scale))
                 .font_weight(FontWeight(500.))
         })
-        .with_code_block(
-            StyleRefinement::default()
+        .with_code_block({
+            let mut refinement = StyleRefinement::default()
                 .bg(rgb(palette.code_bg))
                 .border_1()
                 .border_color(rgb(palette.border))
-                .rounded(px(8.))
-                .text_size(px(14.)),
-        )
+                .rounded(px(8. * scale))
+                .text_size(px(14. * scale));
+            if thumb {
+                refinement = refinement.p(px(12. * scale));
+            }
+            refinement
+        })
         .with_table(
             StyleRefinement::default()
                 .border_1()
                 .border_color(rgb(palette.divider))
-                .rounded(px(8.))
-                .text_size(px(14.)),
+                .rounded(px(8. * scale))
+                .text_size(px(14. * scale)),
         )
         .with_table_head(
             StyleRefinement::default()
                 .bg(rgb(palette.table_head))
                 .text_color(rgb(palette.text))
-                .text_size(px(14.)),
+                .text_size(px(14. * scale)),
         )
-        .with_table_cell(StyleRefinement::default().text_size(px(14.)))
-        .with_inline_code_style(
-            StyleRefinement::default()
+        .with_table_cell(StyleRefinement::default().text_size(px(14. * scale)))
+        .with_inline_code_style({
+            // 预览的行内代码字号此前未显式设置（跟随内置默认）——scale=1 保持
+            // 现状；微缩时按基准 14 显式给出，进入同一比例。
+            let mut refinement = StyleRefinement::default()
                 .bg(rgb(palette.code_bg))
                 .border_1()
                 .border_color(rgb(palette.border))
-                .rounded(px(4.))
-                .px(px(3.)),
-        )
+                .rounded(px(4. * scale))
+                .px(px(3. * scale));
+            if thumb {
+                refinement = refinement.text_size(px(14. * scale));
+            }
+            refinement
+        })
         .with_inline_code(HighlightStyle {
             background_color: Some(rgb(palette.code_bg).into()),
             ..Default::default()
@@ -133,7 +198,7 @@ pub(crate) fn text_style(is_dark: bool) -> TextViewStyle {
         .with_list_style(StyleRefinement::default().text_color(rgb(palette.marker)))
         .with_blockquote_style(
             StyleRefinement::default()
-                .border_l(px(2.))
+                .border_l(px(2. * scale))
                 .border_color(rgb(palette.quote_border))
                 .text_color(rgb(palette.quote_text)),
         )
@@ -177,41 +242,6 @@ pub(crate) fn dialog_notes_style(is_dark: bool) -> TextViewStyle {
                 .text_size(px(12.)),
         )
         .with_table_cell(StyleRefinement::default().text_size(px(12.)))
-}
-
-/// 宫格缩略图文字样式：代码块、表格与段间距按 `scale` 等比缩小。
-///
-/// `gpui-component` 的 `TextView` 默认给代码块套用固定像素字号与内边距，
-/// 不显式覆盖就不会继承外层的缩略字号，导致代码块在卡片里显得极大。
-pub(crate) fn thumb_style(is_dark: bool, scale: f32) -> gpui_kit::component::text::TextViewStyle {
-    let palette = palette(is_dark);
-    let mut style = gpui_kit::component::text::TextViewStyle::default()
-        .paragraph_gap(rems(0.5 * scale))
-        .code_block(
-            StyleRefinement::default()
-                .bg(rgb(palette.code_bg))
-                .border_1()
-                .border_color(rgb(palette.border))
-                .rounded(px(8. * scale))
-                .p(px(12. * scale))
-                .text_size(px(14. * scale)),
-        )
-        .table(
-            StyleRefinement::default()
-                .border_1()
-                .border_color(rgb(palette.divider))
-                .rounded(px(8. * scale))
-                .text_size(px(14. * scale)),
-        )
-        .table_head(
-            StyleRefinement::default()
-                .bg(rgb(palette.table_head))
-                .text_color(rgb(palette.text))
-                .text_size(px(14. * scale)),
-        )
-        .table_cell(StyleRefinement::default().text_size(px(14. * scale)));
-    style.is_dark = is_dark;
-    style
 }
 
 /// 正文色（公式等自定义绘制用）。

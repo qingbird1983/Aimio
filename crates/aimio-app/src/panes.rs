@@ -93,28 +93,13 @@ impl App {
             .unwrap_or_default()
     }
 
-    /// 阅读区的 Markdown 扩展：GFM 之外加 frontmatter 元数据表、HTML `<img>`
-    /// 与 GitHub 常用 HTML 子集（Q-072，容器对齐经共享状态栈传递）。
+    /// 阅读区的 Markdown 扩展：统一构造点挂全量（frontmatter / 图片 / HTML
+    /// 子集 / 公式 / Mermaid），预览环境全尺寸（Q-074 链路）。
     fn markdown_extensions(&self) -> MarkdownExtensions {
-        let base = self.document_base();
-        let align = crate::html_img::AlignStack::default();
-        MarkdownExtensions::default()
-            .frontmatter()
-            .plugin(crate::frontmatter::FrontmatterPlugin)
-            .plugin(crate::html_img::HtmlImagePlugin::block(base.clone()))
-            .plugin(crate::html_img::HtmlImagePlugin::inline(base.clone()))
-            .plugin(crate::html_img::MarkdownImagePlugin::new(
-                base.clone(),
-                align.clone(),
-            ))
-            .plugin(crate::html_render::HtmlBlockPlugin::new(
-                align.clone(),
-                base.clone(),
-            ))
-            .plugin(crate::html_render::HtmlInlinePlugin)
-            .plugin(crate::math_plugin::MathPlugin)
-            .plugin(crate::math_plugin::InlineMathPlugin)
-            .plugin(crate::mermaid::MermaidPlugin)
+        crate::html_img::document_extensions(
+            crate::document_theme::RenderEnv::full(self.document_base()),
+            true,
+        )
     }
 
     fn render_editor(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -155,15 +140,13 @@ impl App {
     }
 
     /// 右栏正文：原文预览或译文视图（切换入口在顶栏翻译分组）。
+    ///
+    /// 远程图通道的 bind_refresh / flush 在 `App::render` 顶层入口统一执行
+    /// （Q-074：宫格视图也要补发行内图的下载请求）。
     fn render_right_pane(&self, cx: &mut Context<Self>) -> AnyElement {
         let dark = cx.theme().is_dark();
         let extensions = self.markdown_extensions();
         let image_base = self.document_base();
-        // 远程图通道（Q-073）：绑定刷新目标与代理快照，并补发行内闭包入队的新 URL。
-        let weak = cx.weak_entity();
-        let proxy = self.effective_proxy();
-        crate::remote_image::bind_refresh(cx, weak, proxy);
-        crate::remote_image::flush(cx);
         let body = if !self.translation_on {
             let image_base = image_base.clone();
             TextView::new(&self.preview_state)

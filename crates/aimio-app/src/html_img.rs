@@ -10,13 +10,15 @@ use std::sync::{Arc, Mutex};
 
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::text::{
-    InlineElement, InlineRenderContext, MarkdownNode, MarkdownParseContext, MarkdownPlugin,
-    markdown_ast as mdast,
+    InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, MarkdownParseContext,
+    MarkdownPlugin, markdown_ast as mdast,
 };
 use gpui_kit::gpui::{
     App, ImageSource, IntoElement, ObjectFit, ParentElement as _, Styled as _, StyledImage as _,
-    Window, div, img, px,
+    Window, div, img,
 };
+
+use crate::document_theme::RenderEnv;
 
 const NODE_NAME: &str = "aimio-html-image";
 const MD_IMAGE: &str = "aimio-md-image";
@@ -61,6 +63,42 @@ impl AlignStack {
     }
 }
 
+/// 文档 Markdown 扩展的唯一构造点（Q-074 链路）：预览窗格与宫格缩略图都从
+/// 这里拿插件链，[`RenderEnv`] 携带尺寸体系与资源基准——新语法插件在此接线
+/// 一次即获得完整缩放能力，插件渲染里的显式尺寸一律 `env.px(n)`，直接写死
+/// `px(n)` 会让该语法在缩略里比例失控。
+///
+/// `full = false`（宫格缩略）不挂渲染成本高的语法（frontmatter / 数学 /
+/// Mermaid）：它们在缩略里降级为默认渲染（公式、代码块是纯文字，自然跟随
+/// 外层字号缩放）；`full = true`（预览）挂全量。
+pub(crate) fn document_extensions(env: RenderEnv, full: bool) -> MarkdownExtensions {
+    let align = AlignStack::default();
+    let mut extensions = MarkdownExtensions::default()
+        .plugin(HtmlImagePlugin {
+            env: env.clone(),
+            block: true,
+        })
+        .plugin(HtmlImagePlugin {
+            env: env.clone(),
+            block: false,
+        })
+        .plugin(MarkdownImagePlugin {
+            env: env.clone(),
+            align: align.clone(),
+        })
+        .plugin(crate::html_render::HtmlBlockPlugin::new(env.clone(), align));
+    if full {
+        extensions = extensions
+            .frontmatter()
+            .plugin(crate::frontmatter::FrontmatterPlugin)
+            .plugin(crate::html_render::HtmlInlinePlugin)
+            .plugin(crate::math_plugin::MathPlugin)
+            .plugin(crate::math_plugin::InlineMathPlugin)
+            .plugin(crate::mermaid::MermaidPlugin);
+    }
+    extensions
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct HtmlImage {
     pub src: String,
@@ -87,26 +125,22 @@ impl HtmlImage {
 /// 块级（`<img>` 单独成段）与行内两种插件，共用同一套解析与渲染。
 #[derive(Clone)]
 pub(crate) struct HtmlImagePlugin {
-    base: PathBuf,
+    env: RenderEnv,
     block: bool,
 }
 
 impl HtmlImagePlugin {
-    pub(crate) fn block(base: PathBuf) -> Self {
-        Self { base, block: true }
-    }
-
-    pub(crate) fn inline(base: PathBuf) -> Self {
-        Self { base, block: false }
-    }
-
     fn render_image(&self, image: &HtmlImage, cx: &mut App) -> impl IntoElement {
         // 行内图也按容器宽收缩（Q-071）：写明宽度且超宽时不裁切、不撑破排版。
-        let mut element = img(image_source_for(&self.base, &image.src, cx))
+        // 尺寸进缩放链路（Q-074）：原始尺寸 × scale 定框，读不到头（下载中）
+        // 保持 ScaleDown 原样，就绪刷新后自然带上比例。
+        let mut element = img(image_source_for(&self.env.base, &image.src, cx))
             .max_w_full()
             .object_fit(ObjectFit::ScaleDown);
         if let Some(width) = image.width {
-            element = element.w(px(width));
+            element = element.w(self.env.px(width));
+        } else if let Some((w, h)) = image_dimensions_of(&self.env.base, &image.src) {
+            element = element.w(self.env.px(w)).h(self.env.px(h));
         }
         element
     }
@@ -135,7 +169,7 @@ impl MarkdownPlugin for HtmlImagePlugin {
 
     fn render(&self, node: &MarkdownNode, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let image = node.data::<HtmlImage>().expect("html image data");
-        render_block_image(&self.base, image, cx)
+        render_block_image(&self.env, image, cx)
     }
 
     fn render_inline(
@@ -175,14 +209,8 @@ pub(crate) fn image_source_for(base: &Path, src: &str, cx: &mut App) -> ImageSou
 
 #[derive(Clone)]
 pub(crate) struct MarkdownImagePlugin {
-    base: PathBuf,
+    env: RenderEnv,
     align: AlignStack,
-}
-
-impl MarkdownImagePlugin {
-    pub(crate) fn new(base: PathBuf, align: AlignStack) -> Self {
-        Self { base, align }
-    }
 }
 
 impl MarkdownPlugin for MarkdownImagePlugin {
@@ -224,12 +252,13 @@ impl MarkdownPlugin for MarkdownImagePlugin {
 
     fn render(&self, node: &MarkdownNode, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let image = node.data::<HtmlImage>().expect("markdown image data");
-        render_block_image(&self.base, image, cx)
+        render_block_image(&self.env, image, cx)
     }
 }
 
 /// 块级图片渲染（HTML `<img>` 与独立成段的 Markdown 图片共用）：默认居中，
-/// 容器 `align="right"` 时右对齐；宽图按正文列宽收缩（Q-071）。
+/// 容器 `align="right"` 时右对齐；宽图按正文列宽收缩（Q-071）；显示尺寸经
+/// [`RenderEnv`] 进缩放链路（预览全尺寸，宫格缩略微缩，Q-074）。
 ///
 /// gpui 的 img 在图片加载后会把 Auto 高度改写成**原始像素高**（`img.rs` 的
 /// request_layout），`max_w_full` 只钳宽度，于是宽图会留下「按原始高预留」的
@@ -238,22 +267,37 @@ impl MarkdownPlugin for MarkdownImagePlugin {
 /// 不识别）时退回旧行为，等下载完成刷新后自然带上比例。
 ///
 /// `<picture>` 有深色 source 时按当前主题即时选源，亮暗切换无需重新解析。
-pub(crate) fn render_block_image(base: &Path, image: &HtmlImage, cx: &mut App) -> impl IntoElement {
+pub(crate) fn render_block_image(
+    env: &RenderEnv,
+    image: &HtmlImage,
+    cx: &mut App,
+) -> impl IntoElement {
     let dark = cx.theme().is_dark();
     let src = if dark {
         image.dark.as_deref().unwrap_or(&image.src)
     } else {
         &image.src
     };
-    let source = image_source_for(base, src, cx);
-    let mut column = div().w_full().flex().flex_col().items_center().py(px(8.));
+    let source = image_source_for(&env.base, src, cx);
+    let mut column = div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .items_center()
+        .py(env.px(8.));
     if let Some(width) = image.width {
         // 写明了宽度的图：gpui 会按该宽度推导比例高度，无需干预。
-        column = column.child(img(source).w(px(width)).object_fit(ObjectFit::Contain));
+        column = column.child(
+            img(source)
+                .w(env.px(width))
+                .max_w_full()
+                .object_fit(ObjectFit::Contain),
+        );
     } else {
-        let element = match image_dimensions_of(base, src) {
+        let element = match image_dimensions_of(&env.base, src) {
             Some((w, h)) if w > 0. && h > 0. => div()
-                .w_full()
+                .max_w_full()
+                .w(env.px(w))
                 .aspect_ratio(w / h)
                 .child(img(source).w_full().h_full().object_fit(ObjectFit::Contain)),
             // 尺寸未知（下载中/不识别的格式）：不设高度约束，img 加载后按
@@ -270,8 +314,8 @@ pub(crate) fn render_block_image(base: &Path, image: &HtmlImage, cx: &mut App) -
     if !image.alt.trim().is_empty() {
         column = column.child(
             div()
-                .mt(px(6.))
-                .text_size(px(12.))
+                .mt(env.px(6.))
+                .text_size(env.px(12.))
                 .text_color(crate::document_theme::muted_color(dark))
                 .child(image.alt.clone()),
         );

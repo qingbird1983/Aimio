@@ -14,8 +14,6 @@
 //! 其余 HTML 维持默认原样显示（`parse` 返回 `None` 不接管），作为已知差异。
 //! 属性解析沿用 [`crate::html_img`] 的手写扫描器，不引入 HTML 解析依赖。
 
-use std::path::PathBuf;
-
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::text::{
     InlineElement, InlineRenderContext, MarkdownNode, MarkdownParseContext, MarkdownPlugin,
@@ -25,22 +23,11 @@ use gpui_kit::gpui::{
     App, FontWeight, IntoElement, ParentElement as _, Styled as _, Window, div, px,
 };
 
-use crate::document_theme;
+use crate::document_theme::{self, RenderEnv, heading_size};
 use crate::html_img::{Align, AlignStack, HtmlImage, parse_img_tag, render_block_image};
 
 const BLOCK: &str = "aimio-html-block";
 const INLINE: &str = "aimio-html-inline";
-
-/// 标题字号（与 `document_theme` 的 Markdown heading 一致，飞书基准）。
-fn heading_size(level: u8) -> f32 {
-    match level {
-        1 => 26.,
-        2 => 22.,
-        3 => 20.,
-        4 => 18.,
-        _ => document_theme::BODY,
-    }
-}
 
 /// 块级 HTML 白名单节点数据。
 #[derive(Clone, Debug, PartialEq)]
@@ -59,13 +46,13 @@ enum BlockHtml {
 
 /// 块级 HTML 白名单插件：只接 `mdast::Node::Html` 的顶层块。
 pub(crate) struct HtmlBlockPlugin {
+    env: RenderEnv,
     align: AlignStack,
-    base: PathBuf,
 }
 
 impl HtmlBlockPlugin {
-    pub(crate) fn new(align: AlignStack, base: PathBuf) -> Self {
-        Self { align, base }
+    pub(crate) fn new(env: RenderEnv, align: AlignStack) -> Self {
+        Self { env, align }
     }
 }
 
@@ -99,7 +86,7 @@ impl MarkdownPlugin for HtmlBlockPlugin {
     fn render(&self, node: &MarkdownNode, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         match node.data::<BlockHtml>().expect("html block data") {
             BlockHtml::Hidden => div().w_full().h(px(0.)).into_any_element(),
-            BlockHtml::Spacer => div().w_full().h(px(10.)).into_any_element(),
+            BlockHtml::Spacer => div().w_full().h(self.env.px(10.)).into_any_element(),
             BlockHtml::Heading { level, text, align } => {
                 let dark = cx.theme().is_dark();
                 let mut row = div()
@@ -107,7 +94,7 @@ impl MarkdownPlugin for HtmlBlockPlugin {
                     .flex()
                     .flex_col()
                     .items_center()
-                    .text_size(px(heading_size(*level)))
+                    .text_size(self.env.px(heading_size(*level)))
                     .font_weight(FontWeight(500.))
                     .text_color(document_theme::text_color(dark))
                     .child(text.clone());
@@ -116,7 +103,7 @@ impl MarkdownPlugin for HtmlBlockPlugin {
                 }
                 row.into_any_element()
             }
-            BlockHtml::Image(image) => render_block_image(&self.base, image, cx).into_any_element(),
+            BlockHtml::Image(image) => render_block_image(&self.env, image, cx).into_any_element(),
         }
     }
 }

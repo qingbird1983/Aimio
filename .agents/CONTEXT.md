@@ -2,69 +2,74 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-11（会话主题：**Q-071/072/073 图片与 HTML 渲染三连修 → 真机验收通过 → 门禁全绿待提交**）
+- 更新：2026-12-12（会话主题：**Q-074 宫格缩略图显示图片/徽标 + 缩略缩放链路立规 → 真机验收通过**）
 
 ## 当前状态（对照 roadmap 看板）
 
 - **治理级别：T2（标准）· 模板版本：v2.1**。最新发布仍为 `v0.1.3`（2026-12-09）。
-- **看板**：§1.1（v0.2.0）本轮落三行 Q-071/072/073 全部 ✅；现存 Backlog 22 条、轻量决策 +1 条（2026-12-11）、
-  风险簿 9 条。**门禁全绿已就绪，本轮尚未提交**（提交授权范围内，收尾即可提交）。
-- **遗留手验**：Q-031（另存为落盘）、Q-039（免费源限流）、v0.1.3 三项（并发提速比例等，见 §1.1 注记）不变。
-- git：main 干净起步，本轮改动未提交（见下）。
+- **看板**：§1.1（v0.2.0）本轮完成 Q-074 ✅（含缩放链路决策）；Backlog 22 条、轻量决策 +1（2026-12-12）、
+  风险簿 9 条。**本轮改动已提交**。
+- **遗留手验**：Q-031（另存为落盘）、Q-039（免费源限流）、v0.1.3 三项（见 §1.1 注记）不变；
+  新增：缩略暗色主题目测（图片管线亮暗同源，预期无回归）。
+- git：main，本轮两个提交（Q-074 功能 + 缩放链路重构合并为一个逻辑变更集，见 git log）。
 
-## 本轮完成了什么（lobe-mygo README 渲染追平的三连修）
+## 本轮完成了什么（Q-074：宫格缩略图显示图片与徽标 + 缩放链路）
 
-- **背景**：所有者拿 lobe-mygo README 对照别家阅读器，反馈「排版乱 / 图片裁切 / 很多图显示不出来」。
-  先诊断后立项（Q-071/072/073），期间两次大反转都有实测证据（见 P-030）。
-- **Q-071 图片裁切**：块级与行内图统一 `max_w_full + ObjectFit::ScaleDown`
-  （`html_img.rs`），2000px banner / 1.6MB 头像墙真机等比收缩无裁切。
-- **Q-072 HTML 子集渲染**：新 `html_render.rs`——块级白名单接管（注释/锚点/details-summary 隐藏、
-  `div/p align` 经 `AlignStack` 共享状态栈影响块级图与标题、h1-h6 复用 Markdown 标题字号字重、
-  `picture/source` 深色即时选源、`a` 包 `img`）；**行内一律不接管**（gpui 默认丢弃即隐藏）。
-  `MarkdownImagePlugin` 读对齐栈（`div align="right"` 里 back-to-top 右对齐）。
-  已知差异：行内 `kbd` 键帽、`<br/>` 换行（markdown-rs 把它们拆成独立行内节点，接管会显形原文）。
-- **Q-073 远程图通道**：新 `remote_image.rs`——URL FNV-1a 哈希落盘 `cache/remote-images/`、
-  `aimio_update::image_agent`（20s 全局超时 + 5 重定向 + Q-064 代理，`github.rs` 新 pub 入口）、
-  后台执行器下载完成后 `cx.notify()` 刷新、会话内失败不重试、缓存治理（30 天/200MB LRU/残片 1h）。
-  `panes.rs` 渲染入口 `bind_refresh + flush`（行内闭包拿不到 App，只入队）。
-- **两次关键实测反转**：① resvg 渲染 contrib.rocks 复杂 SVG（pattern+内嵌 JPEG）完全正常——
-  渲染器无罪，真根因是 gpui 默认 `NullHttpClient`（未注入，恒失败）；② 接管的行内 custom 节点
-  回退渲染会显形原文——行内交给 gpui 默认丢弃才是隐藏。详见 P-030。
-- **验收后所有者复测又抓出图片下大空白**（P-031）：gpui img 加载后把 Auto 高度改写成
-  原始像素高，`max_w_full` 只钳宽度——宽图下方留出「原始高 − 显示高」的空白。修法：
-  块级图读图片头（`image::image_dimensions` + SVG 手写解析，image features 补 jpeg/gif/webp）
-  → 外层 div `aspect_ratio` 定框 → img 填满（Contain）；行内 `kbd` 键帽/`<br/>` 换行记已知差异。
+- **背景**：所有者报告「文档内图片类/徽标类信息在宫格缩略图卡片上没有显示」。根因两层：
+  Q-024 时期的 `sanitize_for_thumb` 主动剥图 + 缩略 TextView 未挂图片插件链/远程图通道。
+- **第一遍实现（图片显示）**：停剥图片（`![alt]` 与 `<img>`/`<picture>` 保留）；`thumb_text_view`
+  挂图片扩展与 `image_source`（复用 Q-071/072/073 全部管线）；`remote_image` 增加缩略图实体
+  刷新目标列表（`bind_thumb`，下载完成逐个 notify——卡片是 cached 独立实体，App 刷新带不动）；
+  行内图队列的 flush 从 `render_right_pane` 提升到 `App::render` 顶层入口（宫格/无文档视图
+  右栏渲染不跑，行内下载请求滞留队列——P-032）。
+- **所有者复测抓出比例失控**：图片/徽标以原始像素显示，文字 0.28×，整卡比例错乱。
+  根因是**结构性的**：缩放系数靠逐点手工接线（Q-024 剥任务图标、thumb_style 手乘代码块、
+  图片漏乘——三次同一根因），没有「所有渲染必须经过」的链路。所有者明确要求重构规则：
+  「渲染出的任何内容都必须经过这条链路，不逐语法打补丁」。
+- **缩放链路立规（visual-baseline §6）**：
+  - `document_theme::RenderEnv { base, scale }`——插件自绘内容的唯一缩放源，`env.px(n)`
+    （n 为预览像素值）；预览 scale=1.0 恒等。
+  - `document_style(is_dark, scale, thumb)`——文字/标题/行内代码/代码块/表格/引用的
+    单源样式表；`text_style`（预览薄壳）与 `thumb_style`（缩略薄壳）都从它派生；
+    补齐此前漏网的 with_heading / inline_code_style。
+  - `html_img::document_extensions(env, full)`——插件链唯一构造点；`full=false`（缩略）
+    不挂 frontmatter/公式/Mermaid（降级默认渲染，文字自然跟随字号）。
+  - 图片插件全部持 env：块级图（含 picture/div 包图）与行内图尺寸、题注、间距全过 `env.px`；
+    HTML 标题字号、Spacer 同步 env 化。
 - **验收**（分级）：`cargo fmt --check`、`clippy --workspace --all-targets -D warnings`、
-  `cargo test --workspace --locked` 全绿（app 117 / update 18）；`check-size`（briefs 提醒见下）、
-  `check-secrets` 通过。真机（CUA）：对照文档与 lobe-mygo README 走查——裁切消失、徽章横排渲染、
-  锚点/容器/注释干净、TOC 展开、标题居中；代理路径实测经 Clash 7890 下载 raw 大图成功。
-- **验收中抓出的额外坑**：gpui 图片缓存按源为键**缓存失败态**（path 未就绪就当图片键会永不重试，
-  改为 `PENDING_KEY` 占位、文件就绪后 path 才首次作键）；`request` 在渲染链里 `weak.read(cx)` 会
-  panic（App 实体 update 期间），代理改由 `bind_refresh` 快照注入。
+  `cargo test --workspace --locked` 全绿（app 121）；`check-secrets` 通过；check-size 仅
+  briefs 89>30 既有债务。真机（CUA）：thumb-verify 三样本 + LoomMD验收 + Winc README——
+  徽章横排（含 logo 徽章）、picture 选源、div 居中+题注、本地相对路径图全部微缩显示，
+  逐元素比例与预览一致；预览（scale=1）标题/代码块/表格/引用/列表/Mermaid 逐项过目无回归。
+  新 URL 冷启动下载→notify→缩略自动显形验证通过。
+- **已知缺口**（登记，不冒充已链路化）：任务列表勾选图标 gpui 内置固定像素，缩略仍按
+  Q-024 剥除标记；gpui 内置代码块内边距（px_4/pt14）为预览尺度，`document_style` 的
+  thumb 参数按比例另设。
 
 ## 下一步
 
-1. **提交本轮改动**（门禁全绿，授权范围内）：`crates/aimio-app`（html_img/html_render/remote_image/
-   panes/document_theme/lib）+ `crates/aimio-update`（image_agent）+ roadmap/visual-baseline/P-030。
-2. v0.2.0 立项仍是空位；若收渲染类继续，Backlog「文档渲染细节补完」可并。
-3. **文档债**：`pages.md` 仍滞后；README 滞后（均未动）。
-4. **债务提醒**：`briefs/` 89>30 软上限（本地输入区不入库，须所有者对齐后清理）；`tmp/` 本轮已清。
+1. v0.2.0 立项仍是空位；Backlog「文档渲染细节补完」可并（缩略暗色目测顺手做）。
+2. **文档债**：`pages.md` 滞后；README 滞后（均未动）。
+3. **债务提醒**：`briefs/` 89>30 软上限（check-size 阻断项，须所有者对齐后清理）；
+   `tmp/thumb-verify/` 是本轮验证样本（不入库，所有者过目后可删）。
 
 ## 坑与注意（新增标 ◆）
 
-- ◆ **gpui 默认 NullHttpClient**：`gpui_kit::application()` 全链不注入 HTTP client，远程图/任何
-  gpui 内部下载恒失败；本仓已改走 `remote_image.rs`，勿回用 `ImageSource::from(url字符串)`。
-- ◆ **gpui 图片缓存记住失败态**：以源为键，失败不再重试——异步就绪的文件必须「就绪后才首次
-  用作图片键」（`remote_image::PENDING_KEY` 占位模式）。
-- ◆ **渲染链（App update 期间）禁止 `entity.read(cx)`**：会 panic（entity_map 借用检查）；
-  跨层需要的数据用快照注入（`bind_refresh` 模式）。
-- ◆ **行内 custom 节点的回退渲染显形原文**：接管行内 HTML 得不偿失，gpui 默认丢弃就是隐藏；
-  `MarkdownNode.text/markdown` 字段都会进回退路径。
-- ◆ **markdown-rs 把行内 HTML 标签拆成独立节点**（`<kbd>x</kbd>` → `<kbd>`+Text+`</kbd>`），
-  白名单判断要看节点形态不是「完整标签」。
-- 旧坑仍有效：编辑器滚动坐标为负（P-029）、gpui 高阶闭包内联（P-028）、deferred 浮层 occlude（P-027）、
-  ListState 动画（P-026）、TextView 样式、`ureq` 代理、600 行硬卡。
+- ◆ **缩放链路是唯一出口**：文档渲染插件里写死 `px(n)` = 该语法在缩略里比例失控；
+  新插件接线只在 `document_extensions`（拿 env），显式尺寸只写 `env.px(n)`；文字类样式
+  只改 `document_style`（预览缩略同源）。规则全文：visual-baseline §6。
+- ◆ **gpui 默认 NullHttpClient**：远程图/任何 gpui 内部下载恒失败；本仓走 `remote_image.rs`。
+- ◆ **gpui 图片缓存记住失败态**：path 只在文件就绪后首次作图片键（`PENDING_KEY` 占位）。
+- ◆ **渲染链（App update 期间）禁止 `entity.read(cx)`**：会 panic；跨层数据用快照注入。
+- ◆ **行内 custom 节点回退渲染显形原文**：行内 HTML 交给 gpui 默认丢弃；`markdown-rs`
+  把行内标签拆成独立节点，白名单判断看节点形态。
+- ◆ **任何视图局部的「渲染入口补发」都会在别的视图失联**（P-032）：队列的生产者是全局的，
+  flush/bind 必须挂 `App::render` 顶层；「换个视图再回来就好了」= 某条链路只在特定视图活着。
+- 旧坑仍有效：编辑器滚动坐标为负（P-029）、gpui 高阶闭包内联+move（P-028）、deferred 浮层
+  occlude（P-027）、TextView 样式（`with_*` 整体替换不是合并；compat/base 两个 TextView
+  的 `.style()` 类型不同）、`ureq` 代理、600 行硬卡。
 - **release 构建**：`RUSTC_WRAPPER= cargo build --release -p aimio -j 2`（exe 被占用先
   `taskkill //IM aimio.exe //F`）；安装包 `ISCC.exe installer/aimio.iss`。
-- **CUA 实测 Aimio**：`getApp("aimio")` 会拉起**安装版**——必须按 pid 绑 release 实例；
-  绑定后先 `getAXStateAndScreenshot` 刷新帧再操作（旧帧报 frame_id 不匹配）。
+- **CUA 实测 Aimio**：必须按 pid 绑 release 实例（`getApp("aimio")` 拉起安装版）；绑定后
+  先 `getAXStateAndScreenshot` 刷新帧再操作；侧栏条目位置随展开状态漂移，每次点击前
+  以最新帧坐标为准。

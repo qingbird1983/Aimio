@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, Once};
 use std::time::{Duration, SystemTime};
 
+use gpui_kit::component::text::TextViewState;
 use gpui_kit::gpui::{App, Global, ImageSource, WeakEntity};
 
 use crate::app::App as AimioApp;
@@ -63,6 +64,9 @@ pub(crate) struct RemoteImageStore {
     in_flight: Mutex<HashSet<String>>,
     failed: Mutex<HashSet<String>>,
     weak: Mutex<Option<WeakEntity<AimioApp>>>,
+    /// 缩略图实体的刷新目标（Q-074）：下载完成后逐个 notify，让宫格卡片
+    /// 里的图片显形。实体被丢弃（缓存清空 / 换目录）后 upgrade 失败即剔除。
+    thumbs: Mutex<Vec<WeakEntity<TextViewState>>>,
     proxy: Mutex<Option<String>>,
 }
 
@@ -73,6 +77,29 @@ pub(crate) fn bind_refresh(cx: &mut App, weak: WeakEntity<AimioApp>, proxy: Opti
     let store = cx.default_global::<RemoteImageStore>();
     *store.weak.lock().unwrap_or_else(|e| e.into_inner()) = Some(weak);
     *store.proxy.lock().unwrap_or_else(|e| e.into_inner()) = proxy;
+}
+
+/// 登记一个缩略图实体为刷新目标（`Thumbs` 新建实体时调用，按实体去重）。
+pub(crate) fn bind_thumb(cx: &mut App, weak: WeakEntity<TextViewState>) {
+    let store = cx.default_global::<RemoteImageStore>();
+    let mut thumbs = store.thumbs.lock().unwrap_or_else(|e| e.into_inner());
+    let id = weak.entity_id();
+    if thumbs.iter().all(|t| t.entity_id() != id) {
+        thumbs.push(weak);
+    }
+}
+
+/// 通知所有还活着的缩略图实体重绘（下载完成后调用；失效目标顺手剔除）。
+fn notify_thumbs(cx: &mut App) {
+    let targets = {
+        let store = cx.default_global::<RemoteImageStore>();
+        let mut thumbs = store.thumbs.lock().unwrap_or_else(|e| e.into_inner());
+        thumbs.retain(|weak| weak.upgrade().is_some());
+        thumbs.clone()
+    };
+    for weak in targets {
+        let _ = weak.update(cx, |_, cx| cx.notify());
+    }
 }
 
 /// 行内闭包发现的新 URL 队列：闭包拿不到 `&mut App`，入队后由 [`flush`] 补发。
@@ -187,6 +214,9 @@ pub(crate) fn request(cx: &mut App, url: &str) {
             if let Some(weak) = refresh {
                 let _ = weak.update(cx, |_, cx| cx.notify());
             }
+            // 缩略图实体是独立的（宫格卡片 cached 复用），App 刷新带不动它们，
+            // 单独逐个通知（Q-074）。
+            notify_thumbs(cx);
         });
     })
     .detach();
