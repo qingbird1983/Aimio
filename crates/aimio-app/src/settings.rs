@@ -197,9 +197,7 @@ fn content(app: &mut App, ui: &mut Ui<'_>) {
                         }
                         Section::Appearance => render_appearance(app, ui),
                         Section::Models => crate::settings_provider::render_models(app, ui),
-                        Section::Translation => {
-                            crate::settings_provider::render_translation(app, ui)
-                        }
+                        Section::Translation => crate::settings_translation::render(app, ui),
                         Section::Library => render_library(app, ui),
                         Section::Shortcuts => render_shortcuts(app, ui),
                         Section::About => render_about(app, ui),

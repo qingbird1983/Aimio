@@ -97,6 +97,8 @@ fn main() {
     for name in &clicks {
         if let Some(label) = name.strip_prefix('@') {
             harness.click(cpui_test::Role::Label, label);
+        } else if let Some(label) = name.strip_prefix("radio:") {
+            harness.click(cpui_test::Role::RadioButton, label);
         } else {
             harness.click(cpui_test::Role::Button, name);
         }

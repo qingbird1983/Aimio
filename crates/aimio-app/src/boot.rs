@@ -300,6 +300,26 @@ pub(crate) fn offscreen(
                 "model" => crate::settings::Section::Models,
                 "models" => crate::settings::Section::Models,
                 "translation" => crate::settings::Section::Translation,
+                // 自检:翻译页「大模型」分支要一个可用基座(本地端点,不联网)。
+                "translation-model" => {
+                    app.config.providers.push(aimio_config::ProviderProfile {
+                        id: "demo".to_owned(),
+                        name: "本地 Ollama".to_owned(),
+                        kind: aimio_config::ProviderKind::Custom,
+                        base_url: "http://127.0.0.1:11434/v1".to_owned(),
+                        protocol: aimio_config::Protocol::OpenAi,
+                        api_key: String::new(),
+                        key_env: None,
+                        enabled: Some(true),
+                        models: vec![
+                            aimio_config::ModelProfile::new("llama3.2"),
+                            aimio_config::ModelProfile::new("qwen2.5"),
+                        ],
+                    });
+                    app.config.set_translation_model("demo", "llama3.2");
+                    app.config.features.translation.engine = TranslationEngine::Model;
+                    crate::settings::Section::Translation
+                }
                 "library" => crate::settings::Section::Library,
                 "shortcuts" => crate::settings::Section::Shortcuts,
                 "about" => crate::settings::Section::About,

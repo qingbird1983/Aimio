@@ -25,6 +25,8 @@ pub(crate) enum ProbeEvent {
     },
     /// models.dev 目录更新(后台已写缓存)。
     Catalog(Result<aimio_translate::Catalog, String>),
+    /// 免费源测试:一句短翻译的结果(成功给译文,失败给原因)。
+    Free(Result<String, String>),
 }
 
 /// 目录缓存文件:`{cache_dir}/models-dev.json`(清除译文缓存时保留)。
@@ -43,7 +45,11 @@ pub(crate) fn catalog_age_days(catalog: &aimio_translate::Catalog) -> Option<u64
 }
 
 /// 起一个后台探测线程并登记结果通道(旧的在途结果由 target 校验丢弃)。
-fn spawn(app: &mut App, ui: &mut cpui::Ui<'_>, work: impl FnOnce() -> ProbeEvent + Send + 'static) {
+pub(crate) fn spawn(
+    app: &mut App,
+    ui: &mut cpui::Ui<'_>,
+    work: impl FnOnce() -> ProbeEvent + Send + 'static,
+) {
     let (tx, rx) = std::sync::mpsc::channel();
     app.probe_rx = Some(rx);
     let waker = ui.waker();
@@ -125,6 +131,27 @@ pub(crate) fn refresh_catalog(app: &mut App, ui: &mut cpui::Ui<'_>) {
     });
 }
 
+/// 测试免费源(翻译页):发一句短翻译,结果写通知行(不写译文缓存)。
+pub(crate) fn test_free_source(
+    app: &mut App,
+    ui: &mut cpui::Ui<'_>,
+    source: aimio_translate::FreeSource,
+) {
+    let proxy = crate::boot::static_proxy_from_config(&app.config.proxy);
+    let locale = app.locale;
+    spawn(app, ui, move || {
+        let provider = aimio_translate::build_free(source, proxy.as_deref());
+        let request = aimio_translate::TranslationRequest::to_chinese("Hello, world.");
+        let cancel = aimio_translate::CancelToken::new();
+        ProbeEvent::Free(
+            provider
+                .translate(&request, &cancel, &mut |_| {})
+                .map(|text| text.trim().to_owned())
+                .map_err(|error| error.message(locale)),
+        )
+    });
+}
+
 /// 每帧收割探测结果。
 pub(crate) fn poll(app: &mut App) {
     let Some(rx) = app.probe_rx.as_ref() else {
@@ -167,6 +194,19 @@ pub(crate) fn poll(app: &mut App) {
                     Ok((count, ms)) => aimio_i18n::fill(
                         aimio_i18n::tr(locale, Text::TestConnectionOk),
                         &[("count", &count.to_string()), ("ms", &ms.to_string())],
+                    ),
+                    Err(error) => aimio_i18n::fill(
+                        aimio_i18n::tr(locale, Text::TestConnectionFailed),
+                        &[("error", &error)],
+                    ),
+                });
+            }
+            ProbeEvent::Free(result) => {
+                let locale = app.locale;
+                app.message = Some(match result {
+                    Ok(text) => aimio_i18n::fill(
+                        aimio_i18n::tr(locale, Text::TestFreeOk),
+                        &[("text", &text)],
                     ),
                     Err(error) => aimio_i18n::fill(
                         aimio_i18n::tr(locale, Text::TestConnectionFailed),

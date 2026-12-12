@@ -1,14 +1,13 @@
-//! 设置页 · 模型 / 翻译分区的数据与列表(原版 `settings_models.rs` + `settings_translation.rs`)。
+//! 设置页 · 模型页的数据与列表(原版 `settings_models.rs`)。
 //!
-//! 模型页:提示、服务列表、models.dev 目录状态、添加服务与编辑对话框;
-//! 翻译页:引擎 / 免费源 / 并发 + 模型基座 + 默认翻译模型。
+//! 提示、服务列表、models.dev 目录状态、添加服务与编辑对话框。
 
-use aimio_config::{ModelProfile, ProviderKind, ProviderProfile};
+use aimio_config::{ProviderKind, ProviderProfile};
 use aimio_i18n::{Text, fill};
 use cpui::{IconName, Ui};
 
 use crate::app::App;
-use crate::components::{card, group_label, row_divider, setting_row};
+use crate::components::{card, row_divider};
 use crate::config_store::save_config;
 use crate::tokens::{SETTINGS_ROW_MIN_H, SETTINGS_ROW_PAD_X, SETTINGS_ROW_PAD_Y, SPACE_2, SPACE_3};
 
@@ -24,99 +23,6 @@ pub(crate) fn render_models(app: &mut App, ui: &mut Ui<'_>) {
     catalog_card(app, ui);
     crate::settings_editor::render(app, ui);
     render_add_dialog(app, ui);
-}
-
-/// 翻译分区:引擎 / 免费源 / 并发 + 模型基座 + 默认模型 + 呈现方式。
-pub(crate) fn render_translation(app: &mut App, ui: &mut Ui<'_>) {
-    group_label(ui, app.tr(Text::SettingsGroupTranslationEngine));
-    card(ui, |ui| render_engine(app, ui));
-    // 模型基座:分组标题 + 添加按钮 + 列表(原版翻译页)。
-    ui.row().w_fill().items_center().children(|ui| {
-        group_label(ui, app.tr(Text::SettingsProviders));
-        ui.spacer();
-        if ui
-            .button(app.tr(Text::SettingsProviderAdd))
-            .small()
-            .icon(IconName::Plus)
-            .clicked()
-        {
-            app.settings_add_open = true;
-            app.settings_add_filter.clear();
-        }
-    });
-    render_providers(app, ui);
-    group_label(ui, app.tr(Text::SettingsDefaultModel));
-    card(ui, |ui| render_default_model(app, ui));
-    crate::settings_editor::render(app, ui);
-    render_add_dialog(app, ui);
-}
-
-/// 引擎 / 免费源 / 并发(临时变量改完赋回,避免与渲染闭包借 app 冲突)。
-fn render_engine(app: &mut App, ui: &mut Ui<'_>) {
-    let engine_label = app.tr(Text::SettingsTranslationEngine);
-    let engine_desc = app.tr(Text::SettingsTranslationEngineDesc);
-    let (free_label, model_label) = (
-        app.tr(Text::SettingsEngineFree),
-        app.tr(Text::SettingsEngineModel),
-    );
-    let source_label = app.tr(Text::SettingsFreeSource);
-    let concurrency_label = app.tr(Text::SettingsConcurrency);
-    let concurrency_desc = app.tr(Text::SettingsConcurrencyDesc);
-
-    let engine = app.config.features.translation.engine;
-    let free_source = app
-        .config
-        .features
-        .translation
-        .free_source
-        .clone()
-        .unwrap_or_else(|| aimio_translate::FreeSource::ALL[0].id().to_owned());
-    let concurrency = app.config.features.translation.concurrency.unwrap_or(3);
-
-    setting_row(ui, engine_label, engine_desc, |ui| {
-        let mut value = engine;
-        ui.segmented(&mut value).children(|group| {
-            group.item(aimio_config::TranslationEngine::Free, free_label);
-            group.item(aimio_config::TranslationEngine::Model, model_label);
-        });
-        if value != engine {
-            app.config.features.translation.engine = value;
-            save_config(app);
-        }
-    });
-
-    if engine == aimio_config::TranslationEngine::Free {
-        setting_row(ui, source_label, "", |ui| {
-            let mut value = free_source.clone();
-            ui.select(
-                &mut value,
-                &[
-                    (
-                        aimio_translate::FreeSource::Microsoft.id().to_owned(),
-                        "Microsoft Edge",
-                    ),
-                    (
-                        aimio_translate::FreeSource::Google.id().to_owned(),
-                        "Google",
-                    ),
-                ],
-            )
-            .w(200);
-            if value != free_source {
-                app.config.features.translation.free_source = Some(value);
-                save_config(app);
-            }
-        });
-    }
-
-    setting_row(ui, concurrency_label, concurrency_desc, |ui| {
-        let mut value = concurrency;
-        ui.number_input(&mut value, 1..=8).w(120);
-        if value != concurrency {
-            app.config.features.translation.concurrency = Some(value);
-            save_config(app);
-        }
-    });
 }
 
 /// 服务列表:卡片内每行 name / host · N 个模型 / 启用开关 / ⋯(编辑、测试、删除)。
@@ -406,88 +312,6 @@ fn preset_kind(name: &str) -> ProviderKind {
         "智谱 GLM" => ProviderKind::ZhipuGlm,
         _ => ProviderKind::Custom,
     }
-}
-
-/// 默认模型:基座 → 模型两级 select(写 features.translation.model)。
-fn render_default_model(app: &mut App, ui: &mut Ui<'_>) {
-    setting_row(
-        ui,
-        app.tr(Text::SettingsDefaultModel),
-        app.tr(Text::SettingsDefaultModelDesc),
-        |ui| {
-            ui.column().gap(SPACE_2).children(|ui| {
-                let providers = app.config.providers.clone();
-                let current = app
-                    .config
-                    .features
-                    .translation
-                    .model
-                    .as_ref()
-                    .map(|reference| reference.provider_id.clone())
-                    .unwrap_or_default();
-                let mut selected_provider = current.clone();
-                ui.select(
-                    &mut selected_provider,
-                    &providers
-                        .iter()
-                        .filter(|provider| provider.is_enabled())
-                        .map(|provider| (provider.id.clone(), provider.name.clone()))
-                        .collect::<Vec<_>>(),
-                )
-                .w(220);
-                if selected_provider != current && !selected_provider.is_empty() {
-                    let models = models_of(&app.config.providers, &selected_provider);
-                    if let Some(model) = models.first() {
-                        app.config
-                            .set_translation_model(&selected_provider, &model.id);
-                        save_config(app);
-                    }
-                }
-
-                if let Some(reference) = app.config.features.translation.model.clone()
-                    && let Some(provider) = app.config.provider(&reference.provider_id)
-                {
-                    let models = provider.models.clone();
-                    let mut selected_model = reference.model_id.clone();
-                    ui.select(
-                        &mut selected_model,
-                        &models
-                            .iter()
-                            .filter(|model| model.is_enabled())
-                            .map(|model| (model.id.clone(), model.id.clone()))
-                            .collect::<Vec<_>>(),
-                    )
-                    .w(220);
-                    if selected_model != reference.model_id {
-                        app.config
-                            .set_translation_model(&reference.provider_id, &selected_model);
-                        save_config(app);
-                    }
-                    let mut disable = app.config.translation_disable_reasoning();
-                    ui.switch(&mut disable, app.tr(Text::SettingsDisableReasoning));
-                    if disable != app.config.translation_disable_reasoning()
-                        && let Some(model) = app
-                            .config
-                            .provider_mut(&reference.provider_id)
-                            .and_then(|provider| provider.model_mut(&reference.model_id))
-                    {
-                        model.params.disable_reasoning = Some(disable);
-                        save_config(app);
-                    }
-                }
-            });
-        },
-    );
-    let _ = ModelProfile::new("");
-}
-
-/// 指定基座下的模型列表(不存在时为空)。
-fn models_of(providers: &[ProviderProfile], id: &str) -> Vec<ModelProfile> {
-    providers
-        .iter()
-        .find(|provider| provider.id == id)
-        .map(|provider| provider.models.clone())
-        .unwrap_or_default()
 }
 
 /// models.dev 目录状态 + 手动更新(原版模型页底部卡片)。

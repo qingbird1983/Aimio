@@ -154,3 +154,38 @@ fn provider_editor_blocks_save_without_key_and_closes_on_cancel() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn translation_page_switches_branches_and_links_to_models() {
+    let root = workspace("settings-translation");
+    // 大模型分支:注入一个本地基座(offscreen 专用变体)。
+    let mut harness = Harness::with(
+        Setup::new().size(1200, 800),
+        aimio_app::offscreen(
+            "settings/translation-model",
+            None,
+            Some(root.clone()),
+            false,
+        ),
+    );
+    harness.settle();
+    harness.get(Role::Label, "关闭思考模式");
+    harness.get(Role::Button, "测试连接");
+    harness.click(Role::RadioButton, "免费源");
+    harness.settle();
+    harness.get(Role::Label, "翻译源");
+
+    // 无可用基座:大模型分支给空态,「去模型页」切到模型分区。
+    let mut empty = Harness::with(
+        Setup::new().size(1200, 800),
+        aimio_app::offscreen("settings/translation", None, Some(root.clone()), false),
+    );
+    empty.settle();
+    empty.click(Role::RadioButton, "大模型");
+    empty.settle();
+    empty.click(Role::Button, "去模型页");
+    empty.settle();
+    empty.get(Role::Button, "添加服务");
+
+    let _ = fs::remove_dir_all(&root);
+}
