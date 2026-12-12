@@ -206,7 +206,7 @@ fn content(app: &mut App, ui: &mut Ui<'_>) {
         });
     });
 }
-/// 通用:界面语言 / 启动时打开 / 自动检查更新。
+/// 通用:界面语言 / 启动时打开 / 打开文档时收起侧栏(+ 网络代理分组)。
 fn render_general(app: &mut App, ui: &mut Ui<'_>) {
     group_label(ui, app.tr(Text::SettingsGroupInterface));
     card(ui, |ui| {
@@ -234,6 +234,7 @@ fn render_general(app: &mut App, ui: &mut Ui<'_>) {
             },
         );
 
+        row_divider(ui);
         setting_row(
             ui,
             app.tr(Text::SettingsStartup),
@@ -251,20 +252,6 @@ fn render_general(app: &mut App, ui: &mut Ui<'_>) {
                 .w(200);
                 if startup != app.config.startup {
                     app.config.startup = startup;
-                    save_config(app);
-                }
-            },
-        );
-
-        setting_row(
-            ui,
-            app.tr(Text::SettingsUpdateAuto),
-            app.tr(Text::SettingsUpdateAutoDesc),
-            |ui| {
-                let mut auto_check = app.config.updates.auto_check;
-                ui.switch(&mut auto_check, "");
-                if auto_check != app.config.updates.auto_check {
-                    app.config.updates.auto_check = auto_check;
                     save_config(app);
                 }
             },
@@ -543,19 +530,33 @@ fn render_shortcuts(app: &mut App, ui: &mut Ui<'_>) {
     });
 }
 
-/// 关于:应用名、版本、许可证占位。
+/// 关于:版本 / 许可证 / 自动检查更新(原版 about_page 的信息卡;
+/// 更新检查与 FPS HUD 随更新通道与 HUD 接入再补)。
 fn render_about(app: &mut App, ui: &mut Ui<'_>) {
-    group_label(ui, app.tr(Text::SettingsAbout));
+    let version = env!("CARGO_PKG_VERSION").to_owned();
     card(ui, |ui| {
-        ui.column().gap(SPACE_2).p(SPACE_4).children(|ui| {
-            ui.row().gap(SPACE_2).children(|ui| {
-                ui.icon(IconName::FileText);
-                ui.text(crate::document::APP_NAME).font_bold();
-                ui.text(env!("CARGO_PKG_VERSION")).muted();
-            });
-            ui.text("Rust + cpui(CPU 渲染)· 逻辑层自 Aimio v0.1.4 迁入")
-                .muted();
-            ui.text("License: 保留所有权利(未定)").muted();
+        let muted = ui.theme().muted_foreground;
+        setting_row(ui, app.tr(Text::SettingsAboutVersion), "", |ui| {
+            ui.text(version.clone()).text_color(muted);
         });
+        row_divider(ui);
+        let license = app.tr(Text::SettingsAboutLicenseValue).to_owned();
+        setting_row(ui, app.tr(Text::SettingsAboutLicense), "", |ui| {
+            ui.text(license).text_color(muted);
+        });
+        row_divider(ui);
+        setting_row(
+            ui,
+            app.tr(Text::SettingsUpdateAutoCheck),
+            app.tr(Text::SettingsUpdateAutoCheckDesc),
+            |ui| {
+                let mut auto_check = app.config.updates.auto_check;
+                ui.switch(&mut auto_check, "");
+                if auto_check != app.config.updates.auto_check {
+                    app.config.updates.auto_check = auto_check;
+                    save_config(app);
+                }
+            },
+        );
     });
 }
