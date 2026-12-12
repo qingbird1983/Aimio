@@ -147,15 +147,12 @@ fn render_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
 }
 
-/// 工作区区:当前工作区行(高亮)+ 内容树(缩进一级)+ 其他工作区根行。
+/// 工作区区:当前工作区行(高亮)+ 顶层目录/文件列表 + 其他工作区根行。
 fn render_workspaces(app: &mut App, ui: &mut cpui::Ui<'_>) {
     ui.scroll().w_fill().h_fill().children(|ui| {
         ui.column().w_fill().gap(1.).p(SPACE_1).children(|ui| {
             render_active_header(app, ui);
-            // 内容树缩进一级(原版:目录/文件比工作区行深 14)。
-            ui.column().w_fill().pl(14.).children(|ui| {
-                render_tree(app, ui);
-            });
+            render_entries(app, ui);
             render_other_workspaces(app, ui);
         });
     });
@@ -249,41 +246,46 @@ fn render_footer(app: &mut App, ui: &mut cpui::Ui<'_>) {
     });
 }
 
-/// 当前工作区的内容树:文件行点击收集后统一打开;右键菜单命中的动作渲染完统一执行。
-fn render_tree(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    let locale = app.locale;
+/// 当前工作区文件树(递归展开):目录行点击展开/收起,文件行点击打开。
+/// 规格(原版):行高 30 / 高亮 28 / 圆角 9 / 每级缩进 14 / 图标 18;
+/// 文件图标主题蓝、目录图标灰(cpui tree 的常量改不了,故自绘)。
+fn render_entries(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    let Some(active) = app.active_workspace.clone() else {
+        return;
+    };
+    let Some(entries) = app
+        .scanned
+        .iter()
+        .find(|(root, _)| root == &active)
+        .map(|(_, entries)| entries.clone())
+    else {
+        return;
+    };
     let menu_state = menu::MenuState {
         dir_count: app.dir_count(),
     };
+    let locale = app.locale;
+    let selected = app.sidebar_selected.clone();
+    let expanded = app.expanded.clone();
     let mut open_doc: Option<PathBuf> = None;
+    let mut toggle: Option<PathBuf> = None;
     let mut actions: Vec<MenuAction> = Vec::new();
+    render_entries_at(
+        ui,
+        &entries,
+        0,
+        &expanded,
+        selected.as_deref(),
+        &mut open_doc,
+        &mut toggle,
+        &mut actions,
+        &menu_state,
+        locale,
+    );
+    if let Some(path) = toggle
+        && !app.expanded.remove(&path)
     {
-        // 解构出树的借用面:树持有 selected/expanded,闭包只读 scanned,三者互不相交。
-        let App {
-            sidebar_selected,
-            expanded,
-            scanned,
-            active_workspace,
-            ..
-        } = app;
-        let Some(active) = active_workspace.as_ref() else {
-            return;
-        };
-        let Some((_, entries)) = scanned.iter().find(|(root, _)| root == active) else {
-            return;
-        };
-        ui.tree(sidebar_selected)
-            .expanded(expanded)
-            .children(|tree| {
-                render_entries(
-                    tree,
-                    entries,
-                    &mut open_doc,
-                    &mut actions,
-                    &menu_state,
-                    locale,
-                );
-            });
+        app.expanded.insert(path);
     }
     if let Some(path) = open_doc {
         app.sidebar_selected = Some(path.clone());
@@ -292,6 +294,117 @@ fn render_tree(app: &mut App, ui: &mut cpui::Ui<'_>) {
     for action in actions {
         app.menu_action(action, ui);
     }
+}
+
+/// 递归一层:目录展开时继续渲染子项(depth 控制缩进)。
+#[allow(clippy::too_many_arguments)]
+fn render_entries_at(
+    ui: &mut cpui::Ui<'_>,
+    entries: &[Entry],
+    depth: usize,
+    expanded: &std::collections::BTreeSet<PathBuf>,
+    selected: Option<&Path>,
+    open_doc: &mut Option<PathBuf>,
+    toggle: &mut Option<PathBuf>,
+    actions: &mut Vec<MenuAction>,
+    menu_state: &menu::MenuState,
+    locale: aimio_i18n::Locale,
+) {
+    for entry in entries {
+        let is_dir = entry.kind == Kind::Directory;
+        let is_expanded = is_dir && expanded.contains(&entry.path);
+        let is_selected = !is_dir && selected == Some(entry.path.as_path());
+        let response = entry_row(ui, entry, depth, is_expanded, is_selected);
+        if response.clicked() {
+            if is_dir {
+                *toggle = Some(entry.path.clone());
+            } else {
+                *open_doc = Some(entry.path.clone());
+            }
+        }
+        if is_expanded {
+            render_entries_at(
+                ui,
+                &entry.children,
+                depth + 1,
+                expanded,
+                selected,
+                open_doc,
+                toggle,
+                actions,
+                menu_state,
+                locale,
+            );
+        }
+        let target = if is_dir {
+            MenuTarget::Folder(entry.path.clone())
+        } else {
+            MenuTarget::Document(entry.path.clone())
+        };
+        for item in menu::menu_items(&target, menu_state) {
+            push_menu(ui, &response, item, actions, locale);
+        }
+    }
+}
+
+/// 一行目录 / 文件:箭头(目录)+ 图标 18 + 名称;高亮 28 圆角 9、缩进 14/级。
+fn entry_row(
+    ui: &mut cpui::Ui<'_>,
+    entry: &Entry,
+    depth: usize,
+    is_expanded: bool,
+    selected: bool,
+) -> cpui::Response {
+    let theme = ui.theme();
+    let (icon, color) = match entry.kind {
+        Kind::Directory => (
+            if is_expanded {
+                IconName::FolderOpen
+            } else {
+                IconName::Folder
+            },
+            theme.muted_foreground,
+        ),
+        Kind::File => (IconName::FileText, theme.accent),
+    };
+    let arrow = match entry.kind {
+        Kind::Directory if is_expanded => Some(IconName::ChevronDown),
+        Kind::Directory => Some(IconName::ChevronRight),
+        Kind::File => None,
+    };
+    let row = ui
+        .row()
+        .w_fill()
+        .h(theme.row_height)
+        .items_center()
+        .pl(14. + 14. * depth as f32)
+        .pr(4.);
+    row.children_with_response(|ui| {
+        let inner = ui
+            .row()
+            .w_fill()
+            .h(theme.row_height - 2.)
+            .items_center()
+            .gap(4.)
+            .px(6.)
+            .rounded(RADIUS_ITEM);
+        let inner = if selected {
+            inner.bg(theme.secondary)
+        } else {
+            inner
+        };
+        inner.children(|ui| {
+            if let Some(arrow) = arrow {
+                ui.icon(arrow).size(12.).text_color(theme.muted_foreground);
+            } else {
+                // 文件行留出箭头宽度,名称与目录行对齐。
+                ui.column().w(12.);
+            }
+            ui.icon(icon).size(18.).text_color(color);
+            ui.text(entry.name.clone()).truncate();
+        });
+    })
+    .1
 }
 
 /// 行右键菜单:cpui `context_menu` 挂在行 response 上;命中的动作收集待执行。
@@ -314,47 +427,6 @@ fn push_menu(
             ui.menu_separator();
         }
     });
-}
-
-/// 递归渲染目录树;文件行点击收集到 `open_doc`,目录行挂右键菜单。
-fn render_entries(
-    tree: &mut cpui::TreeUi<'_, '_, PathBuf>,
-    entries: &[Entry],
-    open_doc: &mut Option<PathBuf>,
-    actions: &mut Vec<MenuAction>,
-    menu_state: &menu::MenuState,
-    locale: aimio_i18n::Locale,
-) {
-    for entry in entries {
-        match entry.kind {
-            Kind::Directory => {
-                let children = entry.children.clone();
-                let path = entry.path.clone();
-                let response = tree
-                    .item(path.clone(), entry.name.clone())
-                    .icon(IconName::Folder)
-                    .children(|tree| {
-                        render_entries(tree, &children, open_doc, actions, menu_state, locale)
-                    });
-                for item in menu::menu_items(&MenuTarget::Folder(path), menu_state) {
-                    push_menu(tree.ui(), &response, item, actions, locale);
-                }
-            }
-            Kind::File => {
-                let response = tree
-                    .item(entry.path.clone(), entry.name.clone())
-                    .icon(IconName::FileText)
-                    .show();
-                if response.clicked() {
-                    *open_doc = Some(entry.path.clone());
-                }
-                for item in menu::menu_items(&MenuTarget::Document(entry.path.clone()), menu_state)
-                {
-                    push_menu(tree.ui(), &response, item, actions, locale);
-                }
-            }
-        }
-    }
 }
 
 /// 侧栏宽度钳位(拖宽边界;配置与运行时共用)。

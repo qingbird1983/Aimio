@@ -161,7 +161,7 @@ impl App {
         if self.config.opened_file_hides_sidebar {
             self.sidebar_open = false;
         }
-        // 侧栏 reveal:高亮当前文档,切到它所在的工作区并展开父链(原版口径)。
+        // 侧栏:切到文档所在工作区、高亮该文件并展开父链(文件树 reveal)。
         self.sidebar_selected = Some(path.clone());
         if let Some(root) = self
             .workspaces
