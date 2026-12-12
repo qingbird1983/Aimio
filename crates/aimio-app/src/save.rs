@@ -51,6 +51,43 @@ impl App {
             }
         }
     }
+
+    /// 另存为:写新文件并把它作为当前文档(原版 `save_as` 口径)。
+    ///
+    /// 内容取编辑器当前值;扩展名不是 markdown 时补 `.md`。
+    pub(crate) fn save_as(&mut self, path: PathBuf) {
+        let mut path = path;
+        let markdown = path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| {
+                ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown")
+            });
+        if !markdown {
+            path.set_extension("md");
+        }
+        let text = self.editor.clone();
+        let locale = self.locale;
+        match write_document(&path, &text) {
+            Ok(()) => {
+                self.document = Document::Loaded {
+                    name: path.display().to_string(),
+                    text: text.clone(),
+                };
+                self.document_path = Some(path);
+                self.saved_text = text;
+                self.dirty = false;
+                self.reparse_units();
+                self.message = Some(tr(locale, Text::Saved).to_owned());
+            }
+            Err(error) => {
+                self.message = Some(fill(
+                    tr(locale, Text::SaveFailed),
+                    &[("error", &error.to_string())],
+                ));
+            }
+        }
+    }
 }
 
 /// 关窗拦截:`close_requested` 回调。

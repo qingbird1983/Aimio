@@ -25,6 +25,20 @@ impl App {
         self.message = Some(tr(self.locale, Text::Cancelling).to_owned());
     }
 
+    /// 更多菜单里的「译文 / 对照」:点已勾选的模式回原文,否则切入该模式。
+    pub(crate) fn set_translation_view(&mut self, side: bool, ui: &mut cpui::Ui<'_>) {
+        if self.translation_on && self.translation_side_by_side == side {
+            self.translation_on = false;
+            self.visible_blocks = None;
+            return;
+        }
+        let was_on = self.translation_on;
+        self.translation_side_by_side = side;
+        if !was_on {
+            self.toggle_translation(ui);
+        }
+    }
+
     /// 顶栏「翻译」开关 / 快捷键 Ctrl+T:运行中则中断;已开启回原文;
     /// 未开启则在有右栏且已加载文档时进入译文并按**当前窗口**翻译。
     pub(crate) fn toggle_translation(&mut self, ui: &mut cpui::Ui<'_>) {

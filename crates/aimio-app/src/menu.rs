@@ -27,6 +27,8 @@ pub(crate) enum MenuTarget {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum MenuAction {
     Rescan,
+    /// 进入该目录的宫格(工作区根或子目录)。
+    OpenInGallery(PathBuf),
     Reveal(PathBuf),
     CopyPath(PathBuf),
     RemoveWorkspace(PathBuf),
@@ -77,6 +79,11 @@ pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState) -> Vec<MenuEntr
     match target {
         MenuTarget::Workspace(root) => {
             items.push(item(
+                MenuAction::OpenInGallery(root.clone()),
+                Text::MenuOpenInGallery,
+                IconName::FolderOpen,
+            ));
+            items.push(item(
                 MenuAction::Rescan,
                 Text::MenuRefresh,
                 IconName::Refresh,
@@ -110,6 +117,11 @@ pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState) -> Vec<MenuEntr
             ));
         }
         MenuTarget::Folder(path) => {
+            items.push(item(
+                MenuAction::OpenInGallery(path.clone()),
+                Text::MenuOpenInGallery,
+                IconName::FolderOpen,
+            ));
             // 子目录不提供「刷新」:rescan 是全工作区重扫,点了整棵树跳动;
             // 目录内容的变化(新建 / 删除)本来就会触发重扫,这个入口没有独立价值。
             items.push(item(

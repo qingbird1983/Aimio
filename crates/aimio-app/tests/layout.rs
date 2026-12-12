@@ -156,6 +156,36 @@ fn provider_editor_blocks_save_without_key_and_closes_on_cancel() {
 }
 
 #[test]
+fn more_menu_has_page_setup_views_and_document_actions() {
+    let root = workspace("more-menu");
+    let file = root.join("doc.md");
+    std::fs::write(&file, "# Title\n\nBody.\n").expect("doc");
+    let mut harness = Harness::with(
+        Setup::new().size(1300, 820),
+        aimio_app::offscreen("document", Some(file), Some(root.clone()), false),
+    );
+    harness.settle();
+    // 顶栏「更多」是图标按钮(没有可见文字),按位置点开。
+    harness.click_at((1099., 23.));
+    harness.settle();
+    for label in [
+        "页面设置",
+        "打开文件…",
+        "保存",
+        "另存为…",
+        "导出译文",
+        "导出到…",
+    ] {
+        harness.get(Role::MenuItem, label);
+    }
+    // 译文 / 对照带勾选态(未勾选时也是 CheckBox 角色)。
+    harness.get(Role::MenuItemCheckBox, "译文");
+    harness.get(Role::MenuItemCheckBox, "对照");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn translation_page_switches_branches_and_links_to_models() {
     let root = workspace("settings-translation");
     // 大模型分支:注入一个本地基座(offscreen 专用变体)。

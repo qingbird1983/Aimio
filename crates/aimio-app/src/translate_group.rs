@@ -1,6 +1,6 @@
-//! 顶栏翻译:进度文字(翻译中才显示)+「更多」菜单里的重试 / 翻译开关 / 导出。
+//! 顶栏翻译组:进度(翻译中才显示)+ 重试失败段(有失败时)+ 翻译开关。
 //!
-//! 原版把翻译动作收在「更多」面板里;顶栏只留进度,避免一排文字按钮挤占标题栏。
+//! 更多菜单里的「译文 / 对照」只切换呈现方式;顶栏这个按钮负责进入 / 退出翻译与中断。
 
 use aimio_i18n::Text;
 use cpui::IconName;
@@ -25,38 +25,41 @@ pub(crate) fn progress(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
 }
 
-/// 「更多」菜单项:重试失败段 / 翻译开关 / 导出译文。
-pub(crate) fn menu_items(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    if !app.failures.is_empty()
-        && !app.running
-        && ui
-            .menu_item(app.tr(Text::RetryFailed))
-            .icon(IconName::RotateCcw)
-            .clicked()
+/// 重试失败段(只有存在失败段且没在跑时出现;原版顶栏口径)。
+pub(crate) fn retry_button(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    if app.failures.is_empty() || app.running {
+        return;
+    }
+    let hint = app.tr(Text::RetryFailed);
+    if ui
+        .button("")
+        .ghost()
+        .icon(IconName::RotateCcw)
+        .icon_only()
+        .tooltip(hint)
+        .clicked()
     {
         app.retry_failed(ui);
-        ui.close_popover();
     }
+}
 
-    let (icon, label) = if app.running {
+/// 翻译开关:未开启进入译文并翻译当前窗口;已开启回原文;运行中改为中断。
+pub(crate) fn toggle_button(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    let (icon, hint) = if app.running {
         (IconName::Stop, app.tr(Text::CancelTranslate))
     } else if app.translation_on {
         (IconName::Undo, app.tr(Text::TranslationOff))
     } else {
         (IconName::Globe, app.tr(Text::TranslateAll))
     };
-    if ui.menu_item(label).icon(icon).clicked() {
-        app.toggle_translation(ui);
-        ui.close_popover();
-    }
-
-    if app.document_path.is_some()
-        && ui
-            .menu_item(app.tr(Text::ExportTranslation))
-            .icon(IconName::Download)
-            .clicked()
+    if ui
+        .button("")
+        .ghost()
+        .icon(icon)
+        .icon_only()
+        .tooltip(hint)
+        .clicked()
     {
-        app.export();
-        ui.close_popover();
+        app.toggle_translation(ui);
     }
 }

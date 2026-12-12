@@ -20,6 +20,7 @@ fn main() {
     let mut workspace: Option<PathBuf> = None;
     let mut out = PathBuf::from("tmp/shots/shot.png");
     let mut hover: Option<(f32, f32)> = None;
+    let mut click_ats: Vec<(f32, f32)> = Vec::new();
     let mut clicks: Vec<String> = Vec::new();
     let tree = std::env::args().any(|arg| arg == "--tree");
 
@@ -61,6 +62,14 @@ fn main() {
                     hover = Some((x.parse().unwrap_or(0.0), y.parse().unwrap_or(0.0)));
                 }
             }
+            "--clickat" => {
+                if let Some((x, y)) = value(index, &args)
+                    .as_deref()
+                    .and_then(|s| s.split_once(','))
+                {
+                    click_ats.push((x.parse().unwrap_or(0.0), y.parse().unwrap_or(0.0)));
+                }
+            }
             "--click" => {
                 if let Some(value) = value(index, &args) {
                     clicks.extend(value.split(',').map(str::to_owned));
@@ -83,6 +92,7 @@ fn main() {
                 | "--out"
                 | "--hover"
                 | "--click"
+                | "--clickat"
         )) + 1;
     }
 
@@ -102,6 +112,10 @@ fn main() {
         } else {
             harness.click(cpui_test::Role::Button, name);
         }
+        harness.settle();
+    }
+    for at in click_ats {
+        harness.click_at(at);
         harness.settle();
     }
     if let Some(at) = hover {

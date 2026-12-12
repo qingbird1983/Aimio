@@ -132,7 +132,7 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
     // 先舍布局分段,再舍翻译组;窗控与面包屑优先。
     let pad = if sidebar { 28. } else { 12. };
     let available = window_width - if sidebar { app.sidebar_width } else { 0. };
-    let mut budget = available - pad - 40. - 132. - 168.;
+    let mut budget = available - pad - 40. - 132. - 200.;
     if !sidebar {
         budget -= 32.;
     }
@@ -167,6 +167,8 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 }
                 if show_translate {
                     crate::translate_group::progress(app, ui);
+                    crate::translate_group::retry_button(app, ui);
+                    crate::translate_group::toggle_button(app, ui);
                     more_menu(app, ui);
                     divider(ui);
                 }
@@ -346,8 +348,12 @@ fn layout_segment(app: &mut App, ui: &mut cpui::Ui<'_>) {
     });
 }
 
-/// 更多(…):打开、宫格、设置、翻译与导出(原版收在「更多」面板里)。
+/// 更多(…):页面设置(页宽三档)/ 译文·对照 / 打开文件 / 保存·另存为 / 导出。
+///
+/// 结构取自原版 `more_menu.rs`:两条发丝线把「视图」「文档动作」分开;
+/// 低频入口(添加文件夹、设置)留在侧栏,不重复进这里。
 fn more_menu(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    use aimio_config::BodyWidth;
     let more_hint = app.tr(Text::More);
     let trigger = ui
         .button("")
@@ -356,14 +362,62 @@ fn more_menu(app: &mut App, ui: &mut cpui::Ui<'_>) {
         .icon_only()
         .tooltip(more_hint)
         .response();
-    let (open_file, add_folder, library, settings) = (
+    let (page_setup, translation, side_by_side, open_file) = (
+        app.tr(Text::MenuPageSetup),
+        app.tr(Text::TranslationView),
+        app.tr(Text::TranslationSideBySideShort),
         app.tr(Text::OpenFile),
-        app.tr(Text::AddFolder),
-        app.tr(Text::SettingsLibrary),
-        app.tr(Text::Settings),
     );
-    let document = app.main_view == MainView::Document && app.document_path.is_some();
+    let (save_label, save_as_label) = (app.tr(Text::Save), app.tr(Text::SaveAs));
+    let (export_label, export_to_label) = (app.tr(Text::ExportTranslation), app.tr(Text::ExportTo));
+    let side = app.translation_side_by_side;
+    let translation_on = app.translation_on;
+    let frozen = app.layout == Layout::Source;
+    let dirty = app.dirty;
+    let can_save_as = app.document_path.is_some();
+    let can_export = can_save_as && app.units_ready;
+
     ui.popover(&trigger).children(|ui| {
+        // 页面设置:二级菜单选页宽三档(与设置 › 外观 › 正文宽度同一份配置)。
+        ui.submenu(page_setup).children(|ui| {
+            let current = app.config.body_width;
+            for (tier, label) in [
+                (BodyWidth::Standard, Text::BodyWidthStandard),
+                (BodyWidth::Wide, Text::BodyWidthWide),
+                (BodyWidth::Full, Text::BodyWidthFull),
+            ] {
+                if ui
+                    .menu_item(app.tr(label))
+                    .checked(tier == current)
+                    .clicked()
+                {
+                    app.config.body_width = tier;
+                    crate::config_store::save_config(app);
+                }
+            }
+        });
+        ui.menu_separator();
+        if ui
+            .menu_item(translation)
+            .icon(IconName::Globe)
+            .checked(translation_on && !side)
+            .disabled(frozen)
+            .clicked()
+        {
+            app.set_translation_view(false, ui);
+            ui.close_popover();
+        }
+        if ui
+            .menu_item(side_by_side)
+            .icon(IconName::Compare)
+            .checked(translation_on && side)
+            .disabled(frozen)
+            .clicked()
+        {
+            app.set_translation_view(true, ui);
+            ui.close_popover();
+        }
+        ui.menu_separator();
         if ui.menu_item(open_file).icon(IconName::FolderOpen).clicked() {
             ui.show_file_dialog(
                 "open-file",
@@ -372,36 +426,72 @@ fn more_menu(app: &mut App, ui: &mut cpui::Ui<'_>) {
             ui.close_popover();
         }
         if ui
-            .menu_item(add_folder)
-            .icon(IconName::FolderPlus)
+            .menu_item(save_label)
+            .icon(IconName::Save)
+            .disabled(!dirty)
             .clicked()
         {
-            ui.show_file_dialog("open-folder", cpui::FileDialog::open_folder());
+            app.save();
             ui.close_popover();
         }
-        ui.menu_separator();
-        if ui.menu_item(library).icon(IconName::Modules).clicked() {
-            crate::gallery::show(app);
+        if ui
+            .menu_item(save_as_label)
+            .icon(IconName::FilePlus)
+            .disabled(!can_save_as)
+            .clicked()
+        {
+            if let Some(path) = app.document_path.clone() {
+                let name = path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("untitled.md")
+                    .to_owned();
+                ui.show_file_dialog(
+                    "save-as",
+                    cpui::FileDialog::save_file()
+                        .filter("Markdown", &["md", "markdown"])
+                        .file_name(name),
+                );
+            }
             ui.close_popover();
         }
-        if ui.menu_item(settings).icon(IconName::Settings).clicked() {
-            app.main_view = if app.main_view == MainView::Settings {
-                MainView::Document
-            } else {
-                MainView::Settings
-            };
+        if ui
+            .menu_item(export_label)
+            .icon(IconName::Download)
+            .disabled(!can_export)
+            .clicked()
+        {
+            app.export();
             ui.close_popover();
         }
-        if document {
-            ui.menu_separator();
-            crate::translate_group::menu_items(app, ui);
+        if ui
+            .menu_item(export_to_label)
+            .icon(IconName::DownloadLine)
+            .disabled(!can_export)
+            .clicked()
+        {
+            if let Some(path) = app.document_path.clone() {
+                let name = aimio_translate::export_path(&path);
+                let suggested = name
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("translation.zh.md")
+                    .to_owned();
+                ui.show_file_dialog(
+                    "export-to",
+                    cpui::FileDialog::save_file()
+                        .filter("Markdown", &["md", "markdown"])
+                        .file_name(suggested),
+                );
+            }
+            ui.close_popover();
         }
     });
     // 系统文件对话框结果(菜单里触发,收割在主区)。
     collect_dialogs(app, ui);
 }
 
-/// 对话框结果收割:打开文件 / 打开文件夹。
+/// 对话框结果收割:打开文件 / 打开文件夹 / 另存为 / 导出到。
 fn collect_dialogs(app: &mut App, ui: &mut cpui::Ui<'_>) {
     if let Some(paths) = ui.file_dialog_result("open-file")
         && let Some(path) = paths.first()
@@ -412,6 +502,16 @@ fn collect_dialogs(app: &mut App, ui: &mut cpui::Ui<'_>) {
         && let Some(path) = paths.first()
     {
         crate::sidebar::add_workspace(app, path.clone());
+    }
+    if let Some(paths) = ui.file_dialog_result("save-as")
+        && let Some(path) = paths.first()
+    {
+        app.save_as(path.clone());
+    }
+    if let Some(paths) = ui.file_dialog_result("export-to")
+        && let Some(path) = paths.first()
+    {
+        app.export_now(path.clone());
     }
 }
 

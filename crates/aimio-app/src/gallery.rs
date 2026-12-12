@@ -50,20 +50,6 @@ pub(crate) fn open(app: &mut App, dir: PathBuf) {
     app.main_view = MainView::Gallery;
 }
 
-/// 宫格入口(侧栏 / 顶栏共用):栈空时从当前工作区根开始,否则回到原目录。
-pub(crate) fn show(app: &mut App) {
-    if app.gallery_stack.is_empty()
-        && let Some(root) = app
-            .active_workspace
-            .clone()
-            .or_else(|| app.workspaces.first().cloned())
-    {
-        open(app, root);
-        return;
-    }
-    app.main_view = MainView::Gallery;
-}
-
 /// 当前宫格目录(栈顶;空栈 = 第一工作区根)。
 fn current_dir(app: &App) -> Option<PathBuf> {
     app.gallery_stack.last().cloned()
