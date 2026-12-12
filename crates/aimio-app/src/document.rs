@@ -87,6 +87,14 @@ pub(crate) enum ConfigFailure {
 }
 
 impl App {
+    /// 「打开文件」系统对话框(结果在顶栏 `collect_dialogs` 收割)。
+    pub(crate) fn prompt_open_file(&mut self, ui: &mut cpui::Ui<'_>) {
+        ui.show_file_dialog(
+            "open-file",
+            cpui::FileDialog::open_file().filter("Markdown", &["md", "markdown"]),
+        );
+    }
+
     /// 切换到另一篇文档;与当前文档相同时什么都不做。
     ///
     /// 有未保存改动时先挂起确认(对话框在下一帧由 `save::render_unsaved` 声明):

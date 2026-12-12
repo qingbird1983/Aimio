@@ -8,6 +8,29 @@ use aimio_translate::{TranslationCache, export_path, export_translation};
 use crate::app::App;
 
 impl App {
+    /// 「导出到…」的系统保存对话框(结果在顶栏 `collect_dialogs` 收割)。
+    pub(crate) fn prompt_export_to(&mut self, ui: &mut cpui::Ui<'_>) {
+        let Some(path) = self.document_path.clone() else {
+            return;
+        };
+        if !self.units_ready {
+            self.message = Some(tr(self.locale, Text::Parsing).to_owned());
+            return;
+        }
+        let target = export_path(&path);
+        let suggested = target
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("translation.zh.md")
+            .to_owned();
+        ui.show_file_dialog(
+            "export-to",
+            cpui::FileDialog::save_file()
+                .filter("Markdown", &["md", "markdown"])
+                .file_name(suggested),
+        );
+    }
+
     /// 导出 `<文档>.zh.md`:目标已存在且不是本次会话刚导出的同一文件时先确认。
     pub(crate) fn export(&mut self) {
         let Some(document_path) = self.document_path.clone() else {

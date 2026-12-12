@@ -419,10 +419,7 @@ fn more_menu(app: &mut App, ui: &mut cpui::Ui<'_>) {
         }
         ui.menu_separator();
         if ui.menu_item(open_file).icon(IconName::FolderOpen).clicked() {
-            ui.show_file_dialog(
-                "open-file",
-                cpui::FileDialog::open_file().filter("Markdown", &["md", "markdown"]),
-            );
+            app.prompt_open_file(ui);
             ui.close_popover();
         }
         if ui
@@ -440,19 +437,7 @@ fn more_menu(app: &mut App, ui: &mut cpui::Ui<'_>) {
             .disabled(!can_save_as)
             .clicked()
         {
-            if let Some(path) = app.document_path.clone() {
-                let name = path
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .unwrap_or("untitled.md")
-                    .to_owned();
-                ui.show_file_dialog(
-                    "save-as",
-                    cpui::FileDialog::save_file()
-                        .filter("Markdown", &["md", "markdown"])
-                        .file_name(name),
-                );
-            }
+            app.prompt_save_as(ui);
             ui.close_popover();
         }
         if ui
@@ -470,20 +455,7 @@ fn more_menu(app: &mut App, ui: &mut cpui::Ui<'_>) {
             .disabled(!can_export)
             .clicked()
         {
-            if let Some(path) = app.document_path.clone() {
-                let name = aimio_translate::export_path(&path);
-                let suggested = name
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .unwrap_or("translation.zh.md")
-                    .to_owned();
-                ui.show_file_dialog(
-                    "export-to",
-                    cpui::FileDialog::save_file()
-                        .filter("Markdown", &["md", "markdown"])
-                        .file_name(suggested),
-                );
-            }
+            app.prompt_export_to(ui);
             ui.close_popover();
         }
     });

@@ -156,6 +156,25 @@ fn provider_editor_blocks_save_without_key_and_closes_on_cancel() {
 }
 
 #[test]
+fn shortcut_page_records_a_new_stroke() {
+    let root = workspace("shortcuts");
+    let mut harness = Harness::with(
+        Setup::new().size(1200, 820),
+        aimio_app::offscreen("settings/shortcuts", None, Some(root.clone()), false),
+    );
+    harness.settle();
+
+    // 点键位按钮进入录制,下一键写入配置并回到普通态。
+    harness.click(Role::Button, "Ctrl+N");
+    harness.settle();
+    harness.key(cpui::Key::F5);
+    harness.settle();
+    harness.get(Role::Button, "F5");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn editor_context_menu_offers_selection_commands() {
     let root = workspace("editor-menu");
     let file = root.join("doc.md");

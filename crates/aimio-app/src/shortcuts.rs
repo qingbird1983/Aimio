@@ -1,107 +1,306 @@
-//! 全局快捷键:动作表 DEFS 单一真源(原版 shortcuts.rs 口径)。
+//! 全局快捷键:动作表 DEFS 单一真源(原版 shortcuts.rs 口径);分组供设置页快捷键表。
 //!
-//! M1 先落 `Save` / `AddFolder` / `ToggleSidebar`;其余动作(查找/导出/切换视图…)
-//! 随对应里程碑在此登记。键位录制与配置覆盖(`config.shortcuts` → `Keymap::with_overrides`)
-//! 随 M5 设置页接入。
+//! 动作 id 即配置覆盖表的键(`config.shortcuts`);录制与恢复默认在设置 › 快捷键。
+//! 与原版动作表的差异:补 `find` / `replace`(cpui 文本域没有内置查找,查找条是本仓实现),
+//! 暂不注册「翻译选区」(依赖单段直调 provider,随选区翻译块补)。
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
-use cpui::Keymap;
+use aimio_i18n::Text;
+use cpui::{Keymap, Ui};
 
-use crate::app::App;
+use crate::app::{App, Layout};
 
 cpui::actions! {
     /// Aimio-MD 的全局动作(动作 id 进配置 `shortcuts` 覆盖表)。
     pub enum Action {
         /// 保存当前文档(Ctrl+S)。
         Save = "save",
+        /// 另存为(Ctrl+Shift+S)。
+        SaveAs = "save-as",
+        /// 打开文件(Ctrl+O)。
+        OpenFile = "open-file",
+        /// 新建文档(Ctrl+N)。
+        NewDocument = "new-document",
         /// 添加工作区文件夹(Ctrl+Shift+O)。
         AddFolder = "add-folder",
-        /// 收起 / 展开侧栏(Ctrl+])。
-        ToggleSidebar = "toggle-sidebar",
-        /// 查找(Ctrl+F;编辑器)。
-        Find = "find",
-        /// 查找替换(Ctrl+H;编辑器)。
-        Replace = "replace",
         /// 加粗选区(Ctrl+B;编辑器)。
         Bold = "bold",
         /// 行内代码(`` Ctrl+` ``;编辑器)。
         InlineCode = "inline-code",
         /// 链接选区(Ctrl+K;编辑器)。
         Link = "link",
+        /// 收起 / 展开侧栏(Ctrl+])。
+        ToggleSidebar = "toggle-sidebar",
+        /// 打开设置(Ctrl+,)。
+        Settings = "settings",
+        /// 源码布局(Ctrl+1)。
+        LayoutSource = "layout-source",
+        /// 分栏布局(Ctrl+2)。
+        LayoutSplit = "layout-split",
+        /// 预览布局(Ctrl+3)。
+        LayoutPreview = "layout-preview",
+        /// 翻译开关(Ctrl+T)。
+        Translate = "translate",
+        /// 译文视图(Ctrl+Shift+1)。
+        TranslationReplace = "translation-replace",
+        /// 对照视图(Ctrl+Shift+2)。
+        TranslationSideBySide = "translation-side-by-side",
+        /// 查找(Ctrl+F;编辑器)。
+        Find = "find",
+        /// 查找替换(Ctrl+H;编辑器)。
+        Replace = "replace",
     }
 }
 
-/// 动作默认键位(DEFS;M5 录制后按 `config.shortcuts` 覆盖)。
-const DEFS: &[(Action, &str)] = &[
-    (Action::Save, "mod-s"),
-    (Action::AddFolder, "mod-shift-o"),
-    (Action::ToggleSidebar, "mod-]"),
-    (Action::Find, "mod-f"),
-    (Action::Replace, "mod-h"),
-    (Action::Bold, "mod-b"),
-    (Action::InlineCode, "mod-`"),
-    (Action::Link, "mod-k"),
+/// 快捷键页的分组(顺序即展示顺序)。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Group {
+    App,
+    Document,
+    View,
+    Translation,
+}
+
+impl Group {
+    pub(crate) const ALL: [Self; 4] = [Self::App, Self::Document, Self::View, Self::Translation];
+
+    pub(crate) fn label(self) -> Text {
+        match self {
+            Self::App => Text::SettingsShortcutsApp,
+            Self::Document => Text::SettingsShortcutsDocument,
+            Self::View => Text::SettingsShortcutsView,
+            Self::Translation => Text::SettingsShortcutsTranslation,
+        }
+    }
+}
+
+/// 一条动作:配置键 / 界面名称 / 分组 / 默认键位 / 动作。
+pub(crate) struct Def {
+    pub(crate) id: &'static str,
+    pub(crate) label: Text,
+    pub(crate) group: Group,
+    pub(crate) default: &'static str,
+    pub(crate) action: Action,
+}
+
+/// 动作默认键位(DEFS;录制后按 `config.shortcuts` 覆盖)。
+pub(crate) const DEFS: &[Def] = &[
+    Def {
+        id: "save",
+        label: Text::Save,
+        group: Group::Document,
+        default: "mod-s",
+        action: Action::Save,
+    },
+    Def {
+        id: "save_as",
+        label: Text::SaveAs,
+        group: Group::Document,
+        default: "mod-shift-s",
+        action: Action::SaveAs,
+    },
+    Def {
+        id: "open_file",
+        label: Text::OpenFile,
+        group: Group::Document,
+        default: "mod-o",
+        action: Action::OpenFile,
+    },
+    Def {
+        id: "add_folder",
+        label: Text::AddFolder,
+        group: Group::Document,
+        default: "mod-shift-o",
+        action: Action::AddFolder,
+    },
+    Def {
+        id: "find",
+        label: Text::ShortcutFind,
+        group: Group::Document,
+        default: "mod-f",
+        action: Action::Find,
+    },
+    Def {
+        id: "replace",
+        label: Text::ShortcutReplace,
+        group: Group::Document,
+        default: "mod-h",
+        action: Action::Replace,
+    },
+    Def {
+        id: "bold",
+        label: Text::EditorSelectionBold,
+        group: Group::Document,
+        default: "mod-b",
+        action: Action::Bold,
+    },
+    Def {
+        id: "inline_code",
+        label: Text::EditorSelectionCode,
+        group: Group::Document,
+        default: "mod-`",
+        action: Action::InlineCode,
+    },
+    Def {
+        id: "link",
+        label: Text::EditorSelectionLink,
+        group: Group::Document,
+        default: "mod-k",
+        action: Action::Link,
+    },
+    Def {
+        id: "new_document",
+        label: Text::MenuNewDocument,
+        group: Group::App,
+        default: "mod-n",
+        action: Action::NewDocument,
+    },
+    Def {
+        id: "toggle_sidebar",
+        label: Text::ToggleSidebar,
+        group: Group::App,
+        default: "mod-]",
+        action: Action::ToggleSidebar,
+    },
+    Def {
+        id: "settings",
+        label: Text::Settings,
+        group: Group::App,
+        default: "mod-,",
+        action: Action::Settings,
+    },
+    Def {
+        id: "layout_source",
+        label: Text::LayoutSource,
+        group: Group::View,
+        default: "mod-1",
+        action: Action::LayoutSource,
+    },
+    Def {
+        id: "layout_split",
+        label: Text::LayoutSplit,
+        group: Group::View,
+        default: "mod-2",
+        action: Action::LayoutSplit,
+    },
+    Def {
+        id: "layout_preview",
+        label: Text::PanePreview,
+        group: Group::View,
+        default: "mod-3",
+        action: Action::LayoutPreview,
+    },
+    Def {
+        id: "translate",
+        label: Text::TranslateAll,
+        group: Group::Translation,
+        default: "mod-t",
+        action: Action::Translate,
+    },
+    Def {
+        id: "translation_replace",
+        label: Text::TranslationView,
+        group: Group::Translation,
+        default: "mod-shift-1",
+        action: Action::TranslationReplace,
+    },
+    Def {
+        id: "translation_side_by_side",
+        label: Text::TranslationSideBySideShort,
+        group: Group::Translation,
+        default: "mod-shift-2",
+        action: Action::TranslationSideBySide,
+    },
 ];
 
-/// 动作默认键位表(设置页只读展示用)。
-pub(crate) fn defs() -> &'static [(Action, &'static str)] {
+/// 动作默认键位表(设置页只读展示用;录制后以 `stroke` 为准)。
+pub(crate) fn defs() -> &'static [Def] {
     DEFS
 }
 
-/// 动作的界面名称(设置页快捷键表;文案在 aimio-i18n)。
-pub(crate) fn label(locale: aimio_i18n::Locale, action: Action) -> &'static str {
-    use aimio_i18n::{Text, tr};
-    let text = match action {
-        Action::Save => Text::ShortcutSave,
-        Action::AddFolder => Text::ShortcutAddFolder,
-        Action::ToggleSidebar => Text::ShortcutToggleSidebar,
-        Action::Find => Text::ShortcutFind,
-        Action::Replace => Text::ShortcutReplace,
-        Action::Bold => Text::ShortcutBold,
-        Action::InlineCode => Text::ShortcutInlineCode,
-        Action::Link => Text::ShortcutLink,
-    };
-    tr(locale, text)
+/// 动作当前生效的 keystroke 文本:配置覆盖合法时优先,否则回退默认。
+pub(crate) fn stroke<'a>(config: &'a aimio_config::Config, id: &str) -> Option<&'a str> {
+    let def = DEFS.iter().find(|def| def.id == id)?;
+    Some(
+        config
+            .shortcuts
+            .get(id)
+            .map(String::as_str)
+            .unwrap_or(def.default),
+    )
 }
 
 /// 构建键位表:默认键 + 配置覆盖(动作名 → keystroke 文本;覆盖项解析失败则忽略,
 /// 保持原版「坏键位不崩」口径)。
 pub(crate) fn keymap(shortcuts: &BTreeMap<String, String>) -> Keymap {
     let mut keymap = Keymap::new();
-    for (action, keystroke) in DEFS {
-        keymap = keymap.bind(keystroke, *action);
+    for def in DEFS {
+        keymap = keymap.bind(def.default, def.action);
     }
     if shortcuts.is_empty() {
         return keymap;
     }
-    // 配置覆盖:转成 `name = key` 文本交给 cpui 的 override 通道;
-    // 解析不了的行被忽略(`problems`),保持默认键位——坏键位不崩,原版口径。
     let text: String = shortcuts
         .iter()
-        .map(|(name, key)| {
-            format!(
-                "{name} = {key}
-"
-            )
-        })
+        .map(|(name, key)| format!("{name} = {key}\n"))
         .collect();
     let (overridden, _problems) = keymap.with_overrides::<Action>(&text);
-    // 坏键位不崩(原版口径):解析失败项被忽略,保留默认键。
     overridden
 }
 
 /// 每帧处理动作(`ui.action()` 消费快捷键)。
-pub(crate) fn handle_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
+pub(crate) fn handle_actions(app: &mut App, ui: &mut Ui<'_>) {
     if ui.action(Action::Save) {
         app.save();
+    }
+    if ui.action(Action::SaveAs) {
+        app.prompt_save_as(ui);
+    }
+    if ui.action(Action::OpenFile) {
+        app.prompt_open_file(ui);
+    }
+    if ui.action(Action::NewDocument)
+        && let Some(dir) = app.active_workspace.clone().or_else(|| {
+            app.document_path
+                .as_deref()
+                .and_then(Path::parent)
+                .map(Path::to_path_buf)
+        })
+    {
+        app.create_document(dir);
+    }
+    if ui.action(Action::AddFolder) {
+        ui.show_file_dialog("add-folder", cpui::FileDialog::open_folder());
     }
     if ui.action(Action::ToggleSidebar) {
         app.sidebar_open = !app.sidebar_open;
     }
-    // 添加文件夹走系统目录选择器(对话框结果在侧栏收割)。
-    if ui.action(Action::AddFolder) {
-        ui.show_file_dialog("add-folder", cpui::FileDialog::open_folder());
+    if ui.action(Action::Settings) {
+        app.main_view = if app.main_view == crate::app::MainView::Settings {
+            crate::app::MainView::Document
+        } else {
+            crate::app::MainView::Settings
+        };
+    }
+    if ui.action(Action::LayoutSource) {
+        app.layout = Layout::Source;
+    }
+    if ui.action(Action::LayoutSplit) {
+        app.layout = Layout::Split;
+    }
+    if ui.action(Action::LayoutPreview) {
+        app.layout = Layout::Preview;
+    }
+    if ui.action(Action::Translate) {
+        app.toggle_translation(ui);
+    }
+    if ui.action(Action::TranslationReplace) {
+        app.set_translation_view(false, ui);
+    }
+    if ui.action(Action::TranslationSideBySide) {
+        app.set_translation_view(true, ui);
     }
     // 编辑器命令:作用于上一帧渲染的 textarea response(见 editor_commands)。
     if ui.action(Action::Find) {
@@ -119,4 +318,24 @@ pub(crate) fn handle_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
     if ui.action(Action::Link) {
         app.insert_selection_link(ui);
     }
+}
+
+/// 录制:/点击键位按钮后,下一组按键写入配置并重建键位表;Escape 取消。
+pub(crate) fn handle_capture(app: &mut App, ui: &mut Ui<'_>) {
+    let Some(id) = app.shortcut_capture else {
+        return;
+    };
+    if ui.take_key(cpui::Key::Escape) {
+        app.shortcut_capture = None;
+        return;
+    }
+    let Some(shortcut) = ui.input().shortcuts.first().copied() else {
+        return;
+    };
+    app.config
+        .shortcuts
+        .insert(id.to_owned(), shortcut.to_string());
+    ui.set_keymap(keymap(&app.config.shortcuts));
+    app.shortcut_capture = None;
+    crate::config_store::save_config(app);
 }

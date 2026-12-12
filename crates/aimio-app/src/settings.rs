@@ -14,7 +14,7 @@ use crate::components::{card, group_label, row_divider, setting_row};
 use crate::config_store::save_config;
 use crate::tokens::{
     SETTINGS_CONTENT_WIDTH, SETTINGS_NAV_WIDTH, SETTINGS_PAD_BOTTOM, SETTINGS_PAD_TOP,
-    SETTINGS_PAD_X, SPACE_2, SPACE_4,
+    SETTINGS_PAD_X, SPACE_2,
 };
 
 /// 设置分区(左侧导航;选中态存 App,跨帧持久)。原版 7 项。
@@ -189,6 +189,13 @@ fn content(app: &mut App, ui: &mut Ui<'_>) {
                             app.settings_add_open = true;
                             app.settings_add_filter.clear();
                         }
+                        // 快捷键页:标题行右侧搜索框(原版 shortcuts_page)。
+                        if app.settings_section == Section::Shortcuts {
+                            let hint = app.tr(Text::SettingsShortcutsSearch);
+                            ui.text_input(&mut app.shortcut_query)
+                                .placeholder(hint)
+                                .w(260.);
+                        }
                     });
                     match app.settings_section {
                         Section::General => {
@@ -199,7 +206,7 @@ fn content(app: &mut App, ui: &mut Ui<'_>) {
                         Section::Models => crate::settings_provider::render_models(app, ui),
                         Section::Translation => crate::settings_translation::render(app, ui),
                         Section::Library => render_library(app, ui),
-                        Section::Shortcuts => render_shortcuts(app, ui),
+                        Section::Shortcuts => crate::settings_shortcuts::render(app, ui),
                         Section::About => render_about(app, ui),
                     }
                 });
@@ -506,26 +513,6 @@ fn render_proxy(app: &mut App, ui: &mut Ui<'_>) {
                     },
                 );
             }
-        }
-    });
-}
-
-/// 快捷键:只读表(动作 → 键位);录制随精修阶段(原版可录制)。
-fn render_shortcuts(app: &mut App, ui: &mut Ui<'_>) {
-    let locale = app.locale;
-    group_label(ui, app.tr(Text::SettingsShortcutsApp));
-    card(ui, |ui| {
-        for (action, keystroke) in crate::shortcuts::defs() {
-            ui.row()
-                .w_fill()
-                .items_center()
-                .gap(SPACE_4)
-                .px(SPACE_4)
-                .py(SPACE_2)
-                .children(|ui| {
-                    ui.text(crate::shortcuts::label(locale, *action)).w_fill();
-                    ui.kbd(keystroke);
-                });
         }
     });
 }

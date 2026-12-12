@@ -29,6 +29,7 @@ mod settings_editor;
 mod settings_editor_models;
 mod settings_probe;
 mod settings_provider;
+mod settings_shortcuts;
 mod settings_translation;
 mod shortcuts;
 mod sidebar;

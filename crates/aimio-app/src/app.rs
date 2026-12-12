@@ -161,6 +161,10 @@ pub(crate) struct App {
     pub(crate) settings_add_open: bool,
     /// 添加服务对话框的筛选词。
     pub(crate) settings_add_filter: String,
+    /// 快捷键录制中(动作 id);下一组按键写入配置。
+    pub(crate) shortcut_capture: Option<&'static str>,
+    /// 快捷键页搜索词。
+    pub(crate) shortcut_query: String,
     /// models.dev 目录(启动只读缓存,不自动联网;设置·模型页手动更新)。
     pub(crate) catalog: aimio_translate::Catalog,
     pub(crate) catalog_loading: bool,
@@ -251,6 +255,8 @@ impl App {
             settings_section: crate::settings::Section::default(),
             settings_add_open: false,
             settings_add_filter: String::new(),
+            shortcut_capture: None,
+            shortcut_query: String::new(),
             catalog,
             catalog_loading: false,
             catalog_error: None,
@@ -358,7 +364,11 @@ impl cpui::App for App {
 
         // 根界面:顶栏 + 正文(侧栏列 + 内容区);对话框与通知在根层之上。
         crate::title_bar::root(self, ui);
-        crate::shortcuts::handle_actions(self, ui);
+        // 录制中不消费动作键:否则录制 Ctrl+S 会先存盘。
+        if self.shortcut_capture.is_none() {
+            crate::shortcuts::handle_actions(self, ui);
+        }
+        crate::shortcuts::handle_capture(self, ui);
     }
 
     /// 关窗拦截:有未保存改动先确认;否则落盘缓存与防抖中的配置后放行。

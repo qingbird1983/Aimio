@@ -19,6 +19,24 @@ pub(crate) fn write_document(path: &Path, text: &str) -> std::io::Result<()> {
 }
 
 impl App {
+    /// 「另存为」的系统保存对话框(结果在顶栏 `collect_dialogs` 收割)。
+    pub(crate) fn prompt_save_as(&mut self, ui: &mut cpui::Ui<'_>) {
+        let Some(path) = self.document_path.clone() else {
+            return;
+        };
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("untitled.md")
+            .to_owned();
+        ui.show_file_dialog(
+            "save-as",
+            cpui::FileDialog::save_file()
+                .filter("Markdown", &["md", "markdown"])
+                .file_name(name),
+        );
+    }
+
     /// 保存目标:只有成功读入的文档才有——读取失败时保存等于用空内容覆盖原文件。
     pub(crate) fn save_target(&self) -> Option<PathBuf> {
         match (&self.document, &self.document_path) {
