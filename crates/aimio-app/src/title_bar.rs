@@ -19,10 +19,29 @@ pub(crate) const BAR_HEIGHT: f32 = 48.;
 /// 侧栏拖宽落盘防抖(350ms 无变化即写配置;原版 rail 口径)。
 const SIDEBAR_SAVE_DEBOUNCE: f64 = 0.35;
 
-/// 根界面:侧栏(全高)+ 主区(顶栏 + 正文);设置页不显示侧栏。
+/// 根界面:侧栏(全高,内含 4px 抓取区)+ 1px 发丝线 + 主区;设置页不显示侧栏。
 pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
     if app.sidebar_open && app.main_view != MainView::Settings {
-        render_with_sidebar(app, ui);
+        ui.row().w_fill().h_fill().children(|ui| {
+            // 抓取区放在侧栏右缘内侧:侧栏灰底、抓取区、1px 线、主区紧贴,无白缝。
+            ui.column()
+                .w(app.sidebar_width - SPLIT_GRAB)
+                .h_fill()
+                .children(|ui| {
+                    crate::sidebar::render(app, ui);
+                });
+            let grab = ui
+                .column()
+                .w(SPLIT_GRAB)
+                .h_fill()
+                .bg_muted()
+                .children_with_response(|_| {})
+                .1;
+            sidebar_drag(app, ui, &grab);
+            ui.column().w_fill().h_fill().children(|ui| {
+                main_column(app, ui);
+            });
+        });
     } else {
         main_column(app, ui);
     }
@@ -44,24 +63,33 @@ fn main_column(app: &mut App, ui: &mut cpui::Ui<'_>) {
     });
 }
 
-/// 侧栏 + 主区:侧栏占满窗口高度,拖宽 240..=800,350ms 无变化落盘。
-fn render_with_sidebar(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    let mut width = app.sidebar_width;
-    ui.resizable(&mut width)
-        .min(crate::sidebar::SIDEBAR_WIDTH_MIN)
-        .max(crate::sidebar::SIDEBAR_WIDTH_MAX)
-        .first(|ui| crate::sidebar::render(app, ui))
-        .second(|ui| main_column(app, ui));
-    if width != app.sidebar_width {
-        app.sidebar_width = width;
-        app.sidebar_width_changed_at = Some(ui.elapsed().as_secs_f64());
-        return;
+/// 侧栏分隔抓取区宽度(放在侧栏右缘内侧,线贴边)。
+const SPLIT_GRAB: f32 = 4.;
+
+/// 侧栏拖宽:按下抓取区后以指针 x 定宽,释放后 350ms 落盘。
+fn sidebar_drag(app: &mut App, ui: &mut cpui::Ui<'_>, response: &cpui::Response) {
+    let input = ui.input();
+    if response.hovered() && input.pressed {
+        app.sidebar_dragging = true;
     }
-    if let Some(changed_at) = app.sidebar_width_changed_at
+    if !input.down {
+        app.sidebar_dragging = false;
+    }
+    if app.sidebar_dragging
+        && let Some((x, _)) = ui.pointer()
+    {
+        let width = crate::sidebar::clamp_width(x + SPLIT_GRAB / 2.);
+        if width != app.sidebar_width {
+            app.sidebar_width = width;
+            app.sidebar_width_changed_at = Some(ui.elapsed().as_secs_f64());
+        }
+    }
+    if !app.sidebar_dragging
+        && let Some(changed_at) = app.sidebar_width_changed_at
         && ui.elapsed().as_secs_f64() - changed_at > SIDEBAR_SAVE_DEBOUNCE
     {
         app.sidebar_width_changed_at = None;
-        let width = crate::sidebar::clamp_width(width);
+        let width = crate::sidebar::clamp_width(app.sidebar_width);
         if (app.config.sidebar_width as f32) != width {
             app.config.sidebar_width = width as u32;
             crate::config_store::save_config(app);

@@ -178,6 +178,8 @@ pub(crate) struct App {
     pub(crate) scan_rx: Option<ScanResults>,
     /// 侧栏宽度最近一次变化的时间(elapsed 秒);350ms 无变化即落盘配置。
     pub(crate) sidebar_width_changed_at: Option<f64>,
+    /// 正在拖动侧栏分隔条。
+    pub(crate) sidebar_dragging: bool,
 
     // ===== 消息与通知(原版 notice 的单条镜像;toast 在 M6 接入) =====
     pub(crate) message: Option<String>,
@@ -266,6 +268,7 @@ impl App {
             scan_generation: 0,
             scan_rx: None,
             sidebar_width_changed_at: None,
+            sidebar_dragging: false,
             message: None,
         }
     }

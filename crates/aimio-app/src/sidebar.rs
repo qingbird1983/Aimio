@@ -98,15 +98,13 @@ fn root_label(root: &Path) -> String {
 }
 
 /// 侧栏:全高、纯色底分层;头部 + 工作区区(滚动)+ 底部设置。
+/// 右侧发丝线由 `title_bar::sidebar_split` 画在侧栏边界上(不在这里画,避免错位)。
 pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    let height = ui.window_size().1;
-    ui.column().h(height).w_fill().bg_muted().children(|ui| {
+    ui.column().w_fill().h_fill().bg_muted().children(|ui| {
         render_header(app, ui);
         render_workspaces(app, ui);
         render_footer(app, ui);
     });
-    // 侧栏与内容区的分隔线(cpui 无逐边 border,用独立分隔件)。
-    ui.vertical_separator();
 }
 
 /// 头部(高 48,与主区顶栏对齐):右侧添加文件夹 / 收起两个图标。
@@ -158,7 +156,7 @@ fn render_workspaces(app: &mut App, ui: &mut cpui::Ui<'_>) {
     });
 }
 
-/// 当前工作区行:高亮胶囊 + 文件夹图标 + 名称 + ∨。
+/// 当前工作区行:与树行同一网格(12 箭头槽 + 图标 18 + 名称),高亮 28 圆角 9。
 fn render_active_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let Some(active) = app.active_workspace.clone() else {
         return;
@@ -173,15 +171,23 @@ fn render_active_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
         .row()
         .w_fill()
         .h(row_height)
-        .items_center()
-        .gap(6.)
-        .px(SPACE_2)
-        .rounded(RADIUS_ITEM)
-        .bg(selected)
+        .pr(4.)
         .children_with_response(|ui| {
-            ui.icon(IconName::FolderOpen);
-            ui.text(label).w_fill().truncate();
-            ui.icon(IconName::ChevronDown).size(12.).text_color(chevron);
+            ui.row()
+                .w_fill()
+                .h(row_height - 2.)
+                .items_center()
+                .gap(4.)
+                .px(6.)
+                .rounded(RADIUS_ITEM)
+                .bg(selected)
+                .children(|ui| {
+                    // 与树行对齐的箭头槽(工作区行没有展开动作)。
+                    ui.column().w(12.);
+                    ui.icon(IconName::FolderOpen).size(18.);
+                    ui.text(label).w_fill().truncate();
+                    ui.icon(IconName::ChevronDown).size(12.).text_color(chevron);
+                });
         })
         .1;
     // 工作区右键菜单(刷新 / 移除)。
@@ -226,17 +232,29 @@ fn render_other_workspaces(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
 }
 
-/// 底部:设置入口(齿轮 + 文案;再次点击回文档)。
+/// 底部:设置入口(左对齐,与树行同一网格;原版齿轮 + 文字在左下)。
 fn render_footer(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let settings = app.tr(Text::Settings);
-    ui.column().w_fill().p(SPACE_2).children(|ui| {
-        if ui
-            .button(settings)
-            .ghost()
-            .icon(IconName::Settings)
+    let (row_height, icon, muted) = (
+        ui.theme().row_height,
+        IconName::Settings,
+        ui.theme().muted_foreground,
+    );
+    ui.column().w_fill().p(SPACE_1).children(|ui| {
+        let response = ui
+            .row()
             .w_fill()
-            .clicked()
-        {
+            .h(row_height)
+            .items_center()
+            .gap(6.)
+            .px(8.)
+            .rounded(RADIUS_ITEM)
+            .children_with_response(|ui| {
+                ui.icon(icon).size(16.).text_color(muted);
+                ui.text(settings).muted();
+            })
+            .1;
+        if response.clicked() {
             app.main_view = if app.main_view == MainView::Settings {
                 MainView::Document
             } else {
@@ -377,7 +395,7 @@ fn entry_row(
         .w_fill()
         .h(theme.row_height)
         .items_center()
-        .pl(14. + 14. * depth as f32)
+        .pl(14. * depth as f32)
         .pr(4.);
     row.children_with_response(|ui| {
         let inner = ui
