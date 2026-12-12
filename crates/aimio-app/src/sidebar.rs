@@ -167,6 +167,10 @@ fn render_active_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
         ui.theme().muted_foreground,
         ui.theme().secondary,
     );
+    let locale = app.locale;
+    let hovered = ui.local_mut(("ws-hover", &active), || false, |state| *state);
+    let mut dots = None;
+    let mut plus = None;
     let response = ui
         .row()
         .w_fill()
@@ -187,9 +191,17 @@ fn render_active_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
                     ui.icon(IconName::FolderOpen).size(18.);
                     ui.text(label).w_fill().truncate();
                     ui.icon(IconName::ChevronDown).size(12.).text_color(chevron);
+                    // 行尾「…」与「+」:悬停出现(原版工作区行口径)。
+                    dots = dots_button(ui, hovered, locale);
+                    plus = plus_button(ui, hovered, locale);
                 });
         })
         .1;
+    ui.local_mut(
+        ("ws-hover", &active),
+        || false,
+        |state| *state = response.hovered(),
+    );
     // 点当前工作区行:进入它的宫格,展开中的树同时收起(原版 sidebar.rs 口径)。
     if response.clicked() {
         if app.expanded.contains(&active) {
@@ -197,13 +209,28 @@ fn render_active_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
         }
         crate::gallery::open(app, active.clone());
     }
-    // 工作区右键菜单(刷新 / 移除)。
+    // 工作区菜单(刷新 / 新建 / 移除),右键、行尾「…」与「+」共用一份数据。
     let mut actions: Vec<MenuAction> = Vec::new();
     let menu_state = menu::MenuState {
         dir_count: app.dir_count(),
     };
-    let locale = app.locale;
     let items = menu::menu_items(&MenuTarget::Workspace(active), &menu_state);
+    if let Some(dots) = dots {
+        popover_menu(ui, &dots, &items, &mut actions, locale);
+    }
+    if let Some(plus) = plus {
+        let created: Vec<menu::MenuEntry> = items
+            .iter()
+            .filter(|item| {
+                matches!(
+                    item.action,
+                    MenuAction::NewDocument(_) | MenuAction::NewFolder(_)
+                )
+            })
+            .cloned()
+            .collect();
+        popover_menu(ui, &plus, &created, &mut actions, locale);
+    }
     push_menu(ui, &response, &items, &mut actions, locale);
     for action in actions {
         app.menu_action(action, ui);
@@ -379,24 +406,7 @@ fn render_entries_at(
         let items = menu::menu_items(&target, menu_state);
         // 行尾「…」与右键共用同一份菜单(原版 sidebar_row 口径)。
         if let Some(dots) = dots {
-            ui.popover(&dots).children(|ui| {
-                for item in &items {
-                    let label = aimio_i18n::tr(locale, item.label);
-                    let entry_item = ui.menu_item(label).icon(item.icon).disabled(!item.enabled);
-                    let entry_item = if item.danger {
-                        entry_item.danger()
-                    } else {
-                        entry_item
-                    };
-                    if entry_item.clicked() {
-                        actions.push(item.action.clone());
-                        ui.close_popover();
-                    }
-                    if item.divider_after {
-                        ui.menu_separator();
-                    }
-                }
-            });
+            popover_menu(ui, &dots, &items, actions, locale);
         }
         push_menu(ui, &response, &items, actions, locale);
     }
@@ -471,21 +481,8 @@ fn entry_row(
                 ui.icon(icon).size(18.).text_color(color);
                 ui.text(entry.name.clone()).truncate();
                 ui.spacer();
-                // 行尾「…」入口:悬停 / 选中时出现(原版 sidebar_row 口径),点击展开同一份菜单。
-                if hovered || selected {
-                    let trigger = ui
-                        .button("")
-                        .ghost()
-                        .small()
-                        .icon(IconName::More)
-                        .icon_only()
-                        .tooltip(aimio_i18n::tr(locale, Text::More))
-                        .response();
-                    dots = Some(trigger);
-                } else {
-                    // 非悬停时留出按钮位,名称不被挤压。
-                    ui.column().w(24.);
-                }
+                // 行尾「…」入口:悬停 / 选中时出现(原版 sidebar_row 口径)。
+                dots = dots_button(ui, hovered || selected, locale);
             });
         })
         .1;
@@ -495,6 +492,75 @@ fn entry_row(
         |state| *state = response.hovered(),
     );
     (response, dots)
+}
+
+/// 行尾「…」入口:悬浮或选中时出现,点击展开与右键同一份菜单。
+///
+/// 按钮占位与非悬停时等宽,名称不被挤压;原版是行级横坐标判定,这里用按钮的点击区。
+fn dots_button(
+    ui: &mut cpui::Ui<'_>,
+    visible: bool,
+    locale: aimio_i18n::Locale,
+) -> Option<cpui::Response> {
+    if !visible {
+        ui.column().w(24.);
+        return None;
+    }
+    Some(
+        ui.button("")
+            .ghost()
+            .small()
+            .icon(IconName::More)
+            .icon_only()
+            .tooltip(aimio_i18n::tr(locale, Text::More))
+            .response(),
+    )
+}
+
+/// 文件夹行并列的「+」:与「…」同一套显隐,只含「新建文档 / 新建文件夹」。
+fn plus_button(
+    ui: &mut cpui::Ui<'_>,
+    visible: bool,
+    locale: aimio_i18n::Locale,
+) -> Option<cpui::Response> {
+    if !visible {
+        ui.column().w(24.);
+        return None;
+    }
+    let hint = aimio_i18n::tr(locale, Text::MenuNew);
+    Some(
+        ui.button("")
+            .ghost()
+            .small()
+            .icon(IconName::Plus)
+            .icon_only()
+            .tooltip(hint)
+            .response(),
+    )
+}
+
+/// 把一组菜单条目渲染进 popover(与右键菜单同一份数据)。
+fn popover_menu(
+    ui: &mut cpui::Ui<'_>,
+    trigger: &cpui::Response,
+    items: &[menu::MenuEntry],
+    actions: &mut Vec<MenuAction>,
+    locale: aimio_i18n::Locale,
+) {
+    ui.popover(trigger).children(|ui| {
+        for item in items {
+            let label = aimio_i18n::tr(locale, item.label);
+            let entry = ui.menu_item(label).icon(item.icon).disabled(!item.enabled);
+            let entry = if item.danger { entry.danger() } else { entry };
+            if entry.clicked() {
+                actions.push(item.action.clone());
+                ui.close_popover();
+            }
+            if item.divider_after {
+                ui.menu_separator();
+            }
+        }
+    });
 }
 
 /// 行右键菜单:一次注册整组条目(原版是同一份菜单从指针处展开)。

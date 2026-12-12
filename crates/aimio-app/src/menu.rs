@@ -41,6 +41,7 @@ pub(crate) enum MenuAction {
 }
 
 /// 一条菜单项(纯数据;渲染层按 icon / danger / divider 组装)。
+#[derive(Clone)]
 pub(crate) struct MenuEntry {
     pub(crate) action: MenuAction,
     pub(crate) label: Text,

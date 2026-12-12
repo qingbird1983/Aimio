@@ -156,6 +156,32 @@ fn provider_editor_blocks_save_without_key_and_closes_on_cancel() {
 }
 
 #[test]
+fn workspace_plus_button_offers_only_creation() {
+    let root = workspace("rail-plus");
+    let mut harness = Harness::with(
+        Setup::new().size(1300, 820),
+        aimio_app::offscreen(
+            "document",
+            Some(root.join("a.md")),
+            Some(root.clone()),
+            false,
+        ),
+    );
+    harness.settle();
+
+    // 悬停工作区行,行尾「+」出现;点开只有新建两项(原版工作区行的「+」)。
+    harness.move_to((100., 68.));
+    harness.settle();
+    harness.click_at((231., 68.));
+    harness.settle();
+    harness.get(Role::MenuItem, "新建文档");
+    harness.get(Role::MenuItem, "新建文件夹");
+    assert!(harness.find(Role::MenuItem, "删除").is_none());
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn sidebar_row_menu_lists_all_actions() {
     let root = workspace("rail-menu");
     let mut harness = Harness::with(
