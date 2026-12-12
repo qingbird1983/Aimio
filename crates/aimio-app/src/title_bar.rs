@@ -67,18 +67,33 @@ fn render_resizable_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
 }
 
-/// 顶栏一行。
+/// 顶栏一行:面包屑 + 拖拽区 + 文档动作组(布局分段 / 翻译)+ 图标组 + 窗口控制。
+///
+/// 分组节奏(原版):左侧面包屑(父级 muted、当前 500);动作组之间 1px 竖线,
+/// 图标组内部间距 2;窗口控制贴右边缘。设置 / 宫格不显示文档动作组。
 fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    let document = app.main_view == crate::app::MainView::Document;
+    // 有文档才显示分段 / 翻译组(空态没有可操作对象;原版空态顶栏也只有图标组)。
+    let actions = document && app.document_path.is_some();
+    // 原版口径:侧栏展开时左缩进 28,收起后 12,切页时展开图标不横跳。
+    let left = if document && app.sidebar_open {
+        28.
+    } else {
+        12.
+    };
     ui.row()
         .w_fill()
         .h(BAR_HEIGHT)
         .items_center()
-        .px(8)
-        .gap(6)
+        .gap(4.)
+        .pl(left)
         .bg_surface()
         .children(|ui| {
-            // 侧栏收起时给一个展开按钮;开着时侧栏自带收起按钮。
-            if !app.sidebar_open && ui.button("").ghost().icon(IconName::Sidebar).clicked() {
+            // 侧栏收起时给唯一的展开入口(文档视图)。
+            if document
+                && !app.sidebar_open
+                && ui.button("").ghost().icon(IconName::Sidebar).clicked()
+            {
                 app.sidebar_open = true;
             }
 
@@ -87,46 +102,104 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
             // 空白区交给系统拖拽(双击最大化由系统处理;原版 WindowControlArea::Drag 口径)。
             ui.column().h_fill().w_fill().drag_window();
 
-            layout_segment(app, ui);
-            crate::translate_group::render(app, ui);
-            theme_toggle(app, ui);
-            open_buttons(app, ui);
+            if actions {
+                layout_segment(app, ui);
+                divider(ui);
+                crate::translate_group::render(app, ui);
+                divider(ui);
+            }
+            icon_group(app, ui);
+            divider(ui);
             window_controls(app, ui);
         });
 }
 
-/// 面包屑:工作区根 → 各级目录(可点,M6 进宫格;M1 暂只展示)→ 文件名。
+/// 组间竖线(1px × 20,左右 6;原版顶栏分组节奏)。
+fn divider(ui: &mut cpui::Ui<'_>) {
+    let color = ui.theme().border;
+    ui.column().w(1.).h(20.).mx(6.).bg(color);
+}
+
+/// 面包屑:工作区根 → 各级目录 → 文件名;父级 muted,当前项 500。
+/// 设置 / 宫格显示当前视图名(原版顶栏不放文档动作)。
 fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    let size = ui.theme().font_size_sm + 1.;
+    match app.main_view {
+        crate::app::MainView::Settings => {
+            ui.text(app.tr(Text::Settings))
+                .font_medium()
+                .text_size(size);
+            return;
+        }
+        crate::app::MainView::Gallery => {
+            ui.text(app.tr(Text::SettingsLibrary))
+                .font_medium()
+                .text_size(size);
+            return;
+        }
+        crate::app::MainView::Document => {}
+    }
     let Some(path) = app.document_path.clone() else {
-        ui.text(app.tr(Text::NoDocumentName)).muted();
+        ui.text(app.tr(Text::NoDocumentName))
+            .muted()
+            .text_size(size);
         return;
     };
     let trail = document_trail(&path, &app.workspaces);
-    ui.row().gap(4).items_center().children(|ui| {
-        let last = trail.len().saturating_sub(1);
-        for (index, (label, _dir)) in trail.iter().enumerate() {
-            if index > 0 {
-                ui.icon(IconName::ChevronRight);
+    let chevron = ui.theme().border_strong;
+    ui.row()
+        .gap(2.)
+        .items_center()
+        .text_size(size)
+        .children(|ui| {
+            let last = trail.len().saturating_sub(1);
+            for (index, (label, _dir)) in trail.iter().enumerate() {
+                if index > 0 {
+                    ui.icon(IconName::ChevronRight)
+                        .size(10.)
+                        .text_color(chevron);
+                }
+                let text = ui.text(label.clone()).truncate();
+                if index == last {
+                    text.font_medium();
+                } else {
+                    text.muted();
+                }
             }
-            ui.text(label.clone())
-                .truncate()
-                .when(index != last, |text| text.muted());
-        }
-    });
+        });
 }
 
-/// 布局分段:源码 / 分栏 / 预览(M1 切值;分栏与预览的内容随 M2/M4 填充)。
+/// 布局分段:源码 / 分栏 / 预览(图标 + tooltip;原版 icon-only 形态)。
 fn layout_segment(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    // 文案先取出(segmented 借走 layout 后闭包不能再读 app)。
     let (source, split, preview) = (
         app.tr(Text::LayoutSource),
         app.tr(Text::LayoutSplit),
         app.tr(Text::PanePreview),
     );
-    ui.segmented(&mut app.layout).small().children(|group| {
-        group.item(Layout::Source, source);
-        group.item(Layout::Split, split);
-        group.item(Layout::Preview, preview);
+    ui.segmented(&mut app.layout).children(|group| {
+        group
+            .item(Layout::Source, source)
+            .icon(IconName::Code)
+            .icon_only()
+            .tooltip(source);
+        group
+            .item(Layout::Split, split)
+            .icon(IconName::SplitView)
+            .icon_only()
+            .tooltip(split);
+        group
+            .item(Layout::Preview, preview)
+            .icon(IconName::Eye)
+            .icon_only()
+            .tooltip(preview);
+    });
+}
+
+/// 右侧图标组:主题 / 打开 / 宫格 / 设置(组内间距 2)。
+fn icon_group(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    ui.row().items_center().gap(2.).children(|ui| {
+        theme_toggle(app, ui);
+        open_buttons(app, ui);
     });
 }
 
@@ -203,25 +276,27 @@ fn open_buttons(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
 }
 
-/// 窗口控制:最小化 / 最大化还原 / 关闭(关闭走 close_requested 拦截)。
+/// 窗口控制:最小化 / 最大化还原 / 关闭(贴右边缘,按钮间无间隔;关闭走 close_requested 拦截)。
 fn window_controls(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    if ui.button("").ghost().icon(IconName::Minus).clicked() {
-        ui.minimize_window();
-    }
-    let maximized = ui.window_maximized();
-    let restore_icon = if maximized {
-        IconName::Shrink
-    } else {
-        IconName::WindowMaximize
-    };
-    if ui.button("").ghost().icon(restore_icon).clicked() {
-        ui.set_window_maximized(!maximized);
-    }
-    if ui.button("").ghost().icon(IconName::Close).clicked() {
-        crate::save::handle_close_request(app);
-        // 拦下时挂起三选确认;放行时真正关窗。
-        if !app.dirty && app.unsaved.is_none() {
-            ui.request_close();
+    ui.row().items_center().gap(0.).children(|ui| {
+        if ui.button("").ghost().icon(IconName::Minus).clicked() {
+            ui.minimize_window();
         }
-    }
+        let maximized = ui.window_maximized();
+        let restore_icon = if maximized {
+            IconName::Shrink
+        } else {
+            IconName::WindowMaximize
+        };
+        if ui.button("").ghost().icon(restore_icon).clicked() {
+            ui.set_window_maximized(!maximized);
+        }
+        if ui.button("").ghost().icon(IconName::Close).clicked() {
+            crate::save::handle_close_request(app);
+            // 拦下时挂起三选确认;放行时真正关窗。
+            if !app.dirty && app.unsaved.is_none() {
+                ui.request_close();
+            }
+        }
+    });
 }
