@@ -156,6 +156,54 @@ fn provider_editor_blocks_save_without_key_and_closes_on_cancel() {
 }
 
 #[test]
+fn sidebar_row_menu_lists_all_actions() {
+    let root = workspace("rail-menu");
+    let mut harness = Harness::with(
+        Setup::new().size(1300, 820),
+        aimio_app::offscreen(
+            "document",
+            Some(root.join("a.md")),
+            Some(root.clone()),
+            false,
+        ),
+    );
+    harness.settle();
+
+    // 右键目录行:整组菜单一次展开(不是只有最后一项)。
+    harness.secondary_click(Role::Label, "sub");
+    harness.settle();
+    for label in ["新建文档", "新建文件夹", "重命名", "复制路径", "删除"] {
+        harness.get(Role::MenuItem, label);
+    }
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn sidebar_folder_click_expands_and_opens_gallery() {
+    let root = workspace("rail-gallery");
+    let mut harness = Harness::with(
+        Setup::new().size(1300, 820),
+        aimio_app::offscreen(
+            "document",
+            Some(root.join("a.md")),
+            Some(root.clone()),
+            false,
+        ),
+    );
+    harness.settle();
+    // 收起状态下不渲染子项。
+    assert!(harness.find(Role::Label, "b.md").is_none());
+
+    // 点目录行:进宫格并展开该目录(原版 sidebar.rs 的整行点击)。
+    harness.click(Role::Label, "sub");
+    harness.settle();
+    harness.get(Role::Label, "b.md");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn outline_panel_opens_and_lists_headings() {
     let root = workspace("outline");
     let file = root.join("doc.md");

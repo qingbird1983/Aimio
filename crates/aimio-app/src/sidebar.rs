@@ -190,15 +190,21 @@ fn render_active_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 });
         })
         .1;
+    // 点当前工作区行:进入它的宫格,展开中的树同时收起(原版 sidebar.rs 口径)。
+    if response.clicked() {
+        if app.expanded.contains(&active) {
+            app.expanded.remove(&active);
+        }
+        crate::gallery::open(app, active.clone());
+    }
     // 工作区右键菜单(刷新 / 移除)。
     let mut actions: Vec<MenuAction> = Vec::new();
     let menu_state = menu::MenuState {
         dir_count: app.dir_count(),
     };
     let locale = app.locale;
-    for item in menu::menu_items(&MenuTarget::Workspace(active), &menu_state) {
-        push_menu(ui, &response, item, &mut actions, locale);
-    }
+    let items = menu::menu_items(&MenuTarget::Workspace(active), &menu_state);
+    push_menu(ui, &response, &items, &mut actions, locale);
     for action in actions {
         app.menu_action(action, ui);
     }
@@ -227,8 +233,9 @@ fn render_other_workspaces(app: &mut App, ui: &mut cpui::Ui<'_>) {
     if current.as_ref() != Some(&active)
         && let Some(new) = current
     {
+        // 点根行:切到该工作区并进入它的宫格(原版根行行为)。
+        crate::gallery::open(app, new.clone());
         app.active_workspace = Some(new);
-        app.gallery_stack.clear();
     }
 }
 
@@ -286,6 +293,7 @@ fn render_entries(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let selected = app.sidebar_selected.clone();
     let expanded = app.expanded.clone();
     let mut open_doc: Option<PathBuf> = None;
+    let mut open_gallery: Option<PathBuf> = None;
     let mut toggle: Option<PathBuf> = None;
     let mut actions: Vec<MenuAction> = Vec::new();
     render_entries_at(
@@ -295,19 +303,24 @@ fn render_entries(app: &mut App, ui: &mut cpui::Ui<'_>) {
         &expanded,
         selected.as_deref(),
         &mut open_doc,
+        &mut open_gallery,
         &mut toggle,
         &mut actions,
         &menu_state,
         locale,
     );
+    if let Some(path) = open_doc {
+        app.sidebar_selected = Some(path.clone());
+        app.open_document(path);
+    }
     if let Some(path) = toggle
         && !app.expanded.remove(&path)
     {
         app.expanded.insert(path);
     }
-    if let Some(path) = open_doc {
-        app.sidebar_selected = Some(path.clone());
-        app.open_document(path);
+    // 目录整行点击:进入该目录宫格(原版 sidebar.rs 口径),并切换树的展开状态。
+    if let Some(path) = open_gallery {
+        crate::gallery::open(app, path);
     }
     for action in actions {
         app.menu_action(action, ui);
@@ -323,6 +336,7 @@ fn render_entries_at(
     expanded: &std::collections::BTreeSet<PathBuf>,
     selected: Option<&Path>,
     open_doc: &mut Option<PathBuf>,
+    open_gallery: &mut Option<PathBuf>,
     toggle: &mut Option<PathBuf>,
     actions: &mut Vec<MenuAction>,
     menu_state: &menu::MenuState,
@@ -332,9 +346,11 @@ fn render_entries_at(
         let is_dir = entry.kind == Kind::Directory;
         let is_expanded = is_dir && expanded.contains(&entry.path);
         let is_selected = !is_dir && selected == Some(entry.path.as_path());
-        let response = entry_row(ui, entry, depth, is_expanded, is_selected);
+        let (response, dots) = entry_row(ui, entry, depth, is_expanded, is_selected, locale);
         if response.clicked() {
             if is_dir {
+                // 整行可点:宫格跳到这个目录(原版口径),同时切换树的展开状态。
+                *open_gallery = Some(entry.path.clone());
                 *toggle = Some(entry.path.clone());
             } else {
                 *open_doc = Some(entry.path.clone());
@@ -348,6 +364,7 @@ fn render_entries_at(
                 expanded,
                 selected,
                 open_doc,
+                open_gallery,
                 toggle,
                 actions,
                 menu_state,
@@ -359,9 +376,29 @@ fn render_entries_at(
         } else {
             MenuTarget::Document(entry.path.clone())
         };
-        for item in menu::menu_items(&target, menu_state) {
-            push_menu(ui, &response, item, actions, locale);
+        let items = menu::menu_items(&target, menu_state);
+        // 行尾「…」与右键共用同一份菜单(原版 sidebar_row 口径)。
+        if let Some(dots) = dots {
+            ui.popover(&dots).children(|ui| {
+                for item in &items {
+                    let label = aimio_i18n::tr(locale, item.label);
+                    let entry_item = ui.menu_item(label).icon(item.icon).disabled(!item.enabled);
+                    let entry_item = if item.danger {
+                        entry_item.danger()
+                    } else {
+                        entry_item
+                    };
+                    if entry_item.clicked() {
+                        actions.push(item.action.clone());
+                        ui.close_popover();
+                    }
+                    if item.divider_after {
+                        ui.menu_separator();
+                    }
+                }
+            });
         }
+        push_menu(ui, &response, &items, actions, locale);
     }
 }
 
@@ -372,7 +409,8 @@ fn entry_row(
     depth: usize,
     is_expanded: bool,
     selected: bool,
-) -> cpui::Response {
+    locale: aimio_i18n::Locale,
+) -> (cpui::Response, Option<cpui::Response>) {
     let theme = ui.theme();
     // 上一帧的悬停态(自绘行没有内置 hover 样式)。
     let hovered = ui.local_mut(entry.path.as_os_str(), || false, |hovered| *hovered);
@@ -405,6 +443,7 @@ fn entry_row(
         .items_center()
         .pl(14. * depth as f32)
         .pr(4.);
+    let mut dots: Option<cpui::Response> = None;
     let response = row
         .children_with_response(|ui| {
             let inner = ui
@@ -431,6 +470,22 @@ fn entry_row(
                 }
                 ui.icon(icon).size(18.).text_color(color);
                 ui.text(entry.name.clone()).truncate();
+                ui.spacer();
+                // 行尾「…」入口:悬停 / 选中时出现(原版 sidebar_row 口径),点击展开同一份菜单。
+                if hovered || selected {
+                    let trigger = ui
+                        .button("")
+                        .ghost()
+                        .small()
+                        .icon(IconName::More)
+                        .icon_only()
+                        .tooltip(aimio_i18n::tr(locale, Text::More))
+                        .response();
+                    dots = Some(trigger);
+                } else {
+                    // 非悬停时留出按钮位,名称不被挤压。
+                    ui.column().w(24.);
+                }
             });
         })
         .1;
@@ -439,27 +494,29 @@ fn entry_row(
         || false,
         |state| *state = response.hovered(),
     );
-    response
+    (response, dots)
 }
 
-/// 行右键菜单:cpui `context_menu` 挂在行 response 上;命中的动作收集待执行。
+/// 行右键菜单:一次注册整组条目(原版是同一份菜单从指针处展开)。
 fn push_menu(
     ui: &mut cpui::Ui<'_>,
     response: &cpui::Response,
-    entry: menu::MenuEntry,
+    items: &[menu::MenuEntry],
     actions: &mut Vec<MenuAction>,
     locale: aimio_i18n::Locale,
 ) {
-    let label = aimio_i18n::tr(locale, entry.label);
     ui.context_menu(response).children(|ui| {
-        let item = ui.menu_item(label).icon(entry.icon);
-        let item = if entry.danger { item.danger() } else { item };
-        let item = item.disabled(!entry.enabled);
-        if item.clicked() {
-            actions.push(entry.action);
-        }
-        if entry.divider_after {
-            ui.menu_separator();
+        for entry in items {
+            let label = aimio_i18n::tr(locale, entry.label);
+            let item = ui.menu_item(label).icon(entry.icon);
+            let item = if entry.danger { item.danger() } else { item };
+            let item = item.disabled(!entry.enabled);
+            if item.clicked() {
+                actions.push(entry.action.clone());
+            }
+            if entry.divider_after {
+                ui.menu_separator();
+            }
         }
     });
 }
