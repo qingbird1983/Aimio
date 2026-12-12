@@ -42,5 +42,11 @@ Taffy 布局时 `max_width: 100%` 只钳**宽度**到容器宽，`height` 是显
   Auto + max 组合，要么显式宽度（gpui 会算对比例高），要么外层容器用 `aspect_ratio` 定框。
 - `image::image_dimensions` 只读头不解码，代价极低；对应格式必须开 feature（本仓
   aimio-app 的 image 依赖补了 jpeg/gif/webp）。
+- **SVG 要按文件内容嗅探，不能按扩展名分流**（Q-074 复测追加）：远程徽章 URL 普遍
+  无 `.svg` 后缀、磁盘缓存统一 `.img`，按扩展名判断会把 SVG 文本喂给
+  `image::image_dimensions`（不认 SVG）→ 读不到尺寸 → 图片掉进「未知尺寸」分支按
+  原始像素渲染，缩放链路对徽标整体失效（`<svg width="200" height="28">` 的 social
+  徽章、`800×144` 横幅实测）。修法：`image_dimensions_of` 读文件头嗅探
+  `<svg` / `<?xml` 再分发给 `svg_size`。
 - 测试写临时文件：同进程并行测试会互踩同名文件（probe.svg 被另一测试覆盖/删除导致
   断言随机失败）——文件名带原子序号（CONTEXT 测试隔离规则的具体化）。
