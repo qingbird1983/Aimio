@@ -2,48 +2,50 @@
 
 > 模板文件:每轮会话收尾**整体重写**本卡(覆盖式,不追加),≤ 150 行(规则见 `.agents/README.md`)。
 
-- 更新:2026-12-13(会话主题:**W6 宫格重做完成;下会话从 W7 设置页 provider 对话框开工**)
+- 更新:2026-12-13(会话主题:**设置三页与文档顶栏按源码落地;下一步文档正文与设置剩余细节**)
 
 ## 当前状态(对照 roadmap 看板)
 
-- **治理级别:T2(标准)· 模板版本:v2.1**。Phase-1 进行中(W1~W6 完成,W3/W5/W6 按实物返工)。
-- **窗口壳/顶栏/侧栏口径**(briefs/111 实物):侧栏全高、自带头部;顶栏只覆盖主区。
-  顶栏 = 面包屑 + 布局分段 + 主题 + 更多(…)+ 窗口控制;打开/文件夹、宫格、设置、翻译、导出在「更多」。
-- **侧栏**:顶部两图标 + 当前工作区行 + 自绘展开文件树(行高 30/高亮 28/圆角 9/缩进 14/图标 18)
-  + 其他工作区根行 + 底部设置。分隔 = 侧栏右缘内 4px 抓取区 + 编辑器自身边框(无双线、无白缝)。
-- **宫格(W6 新口径)**:canvas 全自绘卡片。文件夹 = 顶部标签 + 灰背板 + 三张朝右上错开的叠纸
-  + 名称/N 项;文档卡 = 白纸 + 标题 + 排版缩略(标题/列表点/引用竖线/代码底,文件头 4KB、mtime 缓存)。
-  4 列自适应、卡宽高比 1.2、页边 24、间距 20;悬停 `ui.animate` 抬升 2px(文件卡阴影 + accent 边,
-  文件夹纸张上浮放大 + 纸下投影 + 背板加深);暗色下纸比背板亮一档;面包屑并入顶栏。
+- **治理级别:T2(标准)· 模板版本:v2.1**。Phase-1 进行中;W1~W6 完成,本轮把设置页与顶栏按源码重做。
+- 设置页已是**整页视图**:导航 280(与侧栏同宽、同一 `sidebar_visible` 判定)+ 内容列 720/24/40/60;
+  7 区分组:通用 / 外观 / 模型 / 翻译 / 文档库 / 快捷键 / 关于。
+- 模型页:提示 + 服务卡(名称 / `host · N 个模型` / 开关 / ⋯ 编辑·测试连接·删除)+ models.dev 目录卡
+  (启动只读 `{cache_dir}/models-dev.json`,手动更新);「添加服务」13 预设 + 筛选 → 编辑对话框
+  (API key + 测试连接、高级设置折叠、该服务的模型、已添加模型与参数、取消/保存)。
+- 翻译页 = 引擎卡(免费源分支 / 大模型分支 / 空态去模型页)+ 全局卡(默认呈现方式、并发、清除缓存)。
+- 文档顶栏翻译组 = 进度 + 重试(有失败)+ 翻译开关 + 更多;更多菜单 = 页面设置(页宽二级)+
+  译文/对照 + 打开文件 / 保存 / 另存为 / 导出译文 / 导出到。宫格入口在右键「在宫格中打开」。
 - 门禁全绿:`fmt` / `clippy --all-targets -D warnings` / `test --locked` / `check-size` /
   `check-secrets`。版本控制:本地 git(main);无远端;无 tag。
 
 ## 上一轮完成了什么(3~5 条)
 
-- W6 宫格从「图标 + 名」改为 canvas 自绘:文件夹造型(标签/背板/叠纸)、文档卡排版缩略、
-  N 项、4 列 1.2 比例;缩略解析按 Markdown 块类型分层并缓存 mtime。
-- 放弃 `ui.grid`:实测 `aspect_ratio` 在 wrap 单元内不生效(卡高塌成内容高),
-  改为自算列数/卡宽/卡高,并修 `available_width` 与实际视口的 6px 偏差。
-- `subtree_for` 改用 `same_path`(相对/绝对路径归一),修「点进子目录后宫格为空」。
-- 宫格面包屑移入顶栏(目录链可点回退),页内不再重复一行。
-- `tests/layout.rs` 增加宫格几何测试:同行 y、统一宽高、1.2 比例、列距 20、4 列不出窗、
-  下钻后卡宽一致;两个测试改用独立临时目录(并发不再互删)。
+- `settings_provider` 拆出 `settings_editor` / `settings_editor_models` / `settings_probe`:
+  编辑对话框按源码字段与流程重建;测试/拉取/目录更新走 thread + mpsc + waker,每帧收割。
+- 模型页补目录卡与服务菜单「测试连接」;保存校验名称唯一、http(s)、key 或本地端点。
+- 翻译页按 `settings_translation.rs` 重建分支(免费源测试 / 模型测试 / 关闭思考 / 清除缓存)。
+- 顶栏翻译组补重试与开关;更多菜单按 `more_menu.rs` 重排(页宽二级、译文/对照、文档动作),
+  新增 `save_as`;宫格入口恢复为右键菜单项(工作区根与目录)。
+- `tests/layout.rs` 增至 6 项:添加服务 → 预设 → 编辑;无 key 保存被拦 + 取消;翻译分支与去模型页;
+  更多菜单条目;侧栏列对齐;宫格几何。
 
-## 下一步(下会话从这里开工;按合同 §2 顺序)
+## 下一步(下会话从这里开工)
 
-1. **W7 设置页收尾**(第一动作):provider 三件对话框(新增/编辑/删除)与并发 chip 组;
-   先按 briefs/111 原版设置页逐项对照(briefs/111 的 2054xx~2056xx 一组)。
-2. W8 编辑器(行号 + 高亮是渲染升级,先做视觉骨架)→ W9 对话框/空态 → W10 收尾(HUD/README/报告)。
-3. 每轮开工步骤 0:债务清点(backlog + 本卡未决 + 上轮移交)。
+1. **设置剩余细节逐项核对源码**:通用页(语言/启动/更新/收起侧栏/代理)文案与顺序;外观页
+   (主题分组、目录停靠、默认布局、正文宽度、滚动同步;毛玻璃/不透明度按所有者决定跳过)。
+2. **文档正文与预览页按源码**(`panes.rs` / `editor` / `preview`):布局分段与译文呈现、页宽生效、
+   行号与高亮(渲染升级)。
+3. **侧栏与源码对齐**(`rail.rs`):工作区行/目录行点击语义、展开动画、底部设置按钮态。
+4. 每轮开工步骤 0:债务清点(backlog + 本卡未决 + 上轮移交)。
 
 ## 未决问题
 
-- **W1~W6 视觉待所有者目测**(L2 判据只在所有者,P-001)。
-- 宫格已知缺口:原版是整页排版快照(现为文本缩略,ADR-0001 降级)、目录间缩放过场、
-  卡片悬浮时的 +/⋯ 快捷按钮(右键菜单已覆盖功能)。
-- 侧栏剩余差异:当前工作区行终态、拖宽手感实机确认。
-- 预览已知缺口:SVG data URL 图片按链接占位、表格列宽由内容决定、大纲面板本体未实现。
-- briefs 阶段截图 20 张 + 111 的 18 张,超 check-size 软上限;W10 清理(shot 可重生成)。
+- **真实环境未跑**:测试连接 / 拉取模型 / 更新模型目录(网络)、另存为 / 导出到(系统对话框)、
+  译文/对照切换后的流式视图 —— 均只在离屏截图/测试里验证过,需所有者实机确认。
+- models.dev 目录首次为空(未更新过),编辑器左侧初始只有已添加模型;更新一次后才有目录列表。
+- 更多菜单页宽二级是**文字行**(cpui submenu 只能放菜单行),不是源码的三张预览卡。
+- 设置页「通用 · 网络代理」沿用旧实现,未按源码逐项核对。
+- 侧栏、宫格、预览的既有差异项(见 backlog)未变。
 
 ## 偏差登记(按 standards/04 §5 自毁式流程)
 
@@ -52,23 +54,20 @@
 
 ## 关键提醒(坑/规范变更/易错点,链接 pitfalls 编号)
 
-- **实物复核纪律**:research/03 的文字描述会失真。开页前把 briefs/111 的**原版半屏裁出来**
-  (System.Drawing 裁右半到 tmp/audit)逐项对照;自检用 shot + 逐像素取色,不整图目测。
-- **canvas 是精修页面的主力**:`ui.canvas(w, h).paint(|p| …)`,`p.size()` 给实际尺寸,
-  `p.rounded/rect/text(Font::ui(n).bold())/measure` 齐全;文字按估算宽度截断——
-  `measure` 对中文走回退字体偏窄,按它截会压出纸边。
-- **cpui 布局陷阱**:`aspect_ratio` 在 grid/wrap 单元内不生效(卡高塌陷);`available_width`
-  与实际视口差几像素,自算网格要留余量;`children_with_response` 返回 `(值, Response)`,
-  容器的 Response 不一定有 hover(bg 才命中),拿子元素(如 canvas)的 response 更稳。
-- **cpui `tree` 组件不要用于精修页面**:图标色/尺寸、缩进、高亮圆角都是内部常量。
-  彩色图标本身不受限(`ui.icon(...).size(18).text_color(...)`);同类限制优先自绘小组件。
-- **窗口壳**:侧栏全高、顶栏只在主区;分隔用侧栏内 4px 抓取区 + 编辑器自身边框,不用 `ui.resizable`。
+- **cpui 对话框固定宽**:`ui.dialog` 宽 = `theme.wider(DIALOG_WIDTH)`(约 512),不能指定;
+  内容超出时面板整体滚动。原版 960 的左右两栏要改上下两段。
+- **cpui `menu_item` 点击会关掉整个 popover**:需要「展开后继续留在面板里」的入口用
+  `ui.submenu(...)`,不要用 menu_item 自管展开状态。
+- **cpui `text_input` 没有可访问名**:placeholder 不进快照 name,Harness 无法按名点输入框;
+  输入类交互只在截图里人工确认,布局测试不点输入框。`segmented` 项是 `RadioButton`。
+- **图标集限制**:`IconName` 来自 cpui-icons,没有的语义用等价图标(Languages→Globe、
+  Columns2→Compare、SavePlus→FilePlus、FileOutput→DownloadLine、Frame→PanelRight)。
+- **后台纪律**:网络/长任务 = `std::thread` + `mpsc` + `ui.waker()`,每帧收割;
+  探针结果按 target 校验,旧结果丢弃(`settings_probe`)。
+- **视觉复核**:实物与源码是唯一依据;cpui 组件尺寸不同不强行对齐,但操作链要一比一。
 - **token 单一真源**:界面 token 在 `tokens.rs`,文档阅读区在 `document_theme.rs`。
-- shot:`cargo run -p aimio-app --example shot -- --page gallery --path . --workspace .
-  --size 1440x900 --hover 430,200 --out tmp/shots/x.png`(pages: empty/document/preview/
-  settings[/分区]/gallery;`--hover x,y` 拍悬停态)。
-- UI 交付循环:AI 先对照实物 + shot 自检 → 修 → 所有者目测(唯一 L2 判据,P-001)。
-- 参考边界:Winc(GPL)只读禁复制;plinth(Apache-2.0)可复制留声明,本轮只参考思路未搬码;
-  quiet-md 学风格不搬码。
-- 收尾三件套:重写 CONTEXT + 沉淀 pitfalls + `bash scripts/check-size` / `check-secrets`
+- shot:`cargo run -p aimio-app --example shot -- --page <page> --size WxH --click <name|@label|radio:label>
+  --clickat x,y --hover x,y --out tmp/shots/x.png`;页面 `empty/document/preview/settings[/分区]/gallery`,
+  自检变体 `settings/translation-model`(注入本地基座)。
+- **收尾三件套**:重写 CONTEXT + 沉淀 pitfalls + `bash scripts/check-size` / `check-secrets`
   (Windows 用 `C:\Program Files\Git\bin\bash.exe`)。
