@@ -40,7 +40,7 @@ const DEFS: &[(Action, &str)] = &[
     (Action::Find, "mod-f"),
     (Action::Replace, "mod-h"),
     (Action::Bold, "mod-b"),
-    (Action::InlineCode, "mod-backquote"),
+    (Action::InlineCode, "mod-`"),
     (Action::Link, "mod-k"),
 ];
 
@@ -86,11 +86,8 @@ pub(crate) fn keymap(shortcuts: &BTreeMap<String, String>) -> Keymap {
             )
         })
         .collect();
-    let (overridden, problems) = keymap.with_overrides::<Action>(&text);
-    debug_assert!(
-        problems.is_empty(),
-        "unusable shortcut overrides: {problems:?}"
-    );
+    let (overridden, _problems) = keymap.with_overrides::<Action>(&text);
+    // 坏键位不崩(原版口径):解析失败项被忽略,保留默认键。
     overridden
 }
 

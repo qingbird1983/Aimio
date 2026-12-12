@@ -43,8 +43,9 @@
 
 ## 未决问题
 
-- **W1/W3/W5 实机验证待所有者目测**(`cargo run -p aimio-md`):系统标题栏消失、边缘缩放、
-  最大化/贴靠、侧栏拖宽、工作区切换只能实机看(A2 一票否决项)。
+- **W1/W3/W5 实机验证待所有者目测**(`cargo run -p aimio-md` 或桌面 `Start-Aimio-Dev.bat`):
+  系统标题栏消失、边缘缩放、最大化/贴靠、侧栏拖宽、工作区切换只能实机看(A2 一票否决项)。
+  2026-12-12 已修启动 panic 并实机起窗一次(空态窗口),其余交互仍待目测。
 - 宫格页当前无侧栏(原版有)——W6 的窗口壳调整一并做。
 - 预览已知缺口:SVG data URL 图片按链接占位;表格列宽由内容决定;大纲面板本体未实现。
 - 顶栏"未激活变淡"、窗口控制 44×48 满高未做(cpui button 固定 32);W10 润色评估。
@@ -63,7 +64,9 @@
 - **token 单一真源**:界面 token 在 `tokens.rs`,文档阅读区在 `document_theme.rs`。
 - **cpui API 陷阱**(research/02 §3):`integrated_title_bar` 仅 macOS;多行段落禁定高;
   `ui.title` 是绘制、`ui.set_title` 才是窗口标题;图片 `size()` 不保比例;
-  `ui.available_width()` 取容器宽;`ui.local` 做帧间状态;`items_stretch` 让竖线撑满。
+  `ui.available_width()` 取容器宽;`ui.local` 做帧间状态;`items_stretch` 让竖线撑满;
+  **快捷键键名**只认命名表与单字符(反引号要写成 mod- 加一个反引号字符,不能写 backquote),
+  离屏不解析 keymap,真实启动才会崩。
 - **树规格**:行高 30 / 高亮 28 由 theme.row_height,圆角/缩进/图标是 cpui tree 常量(不可调)。
 - shot:`cargo run -p aimio-app --example shot -- --page document --path tmp/samples/sample.md
   --workspace tmp/samples --size 1440x900 --out tmp/shots/x.png`;样本先

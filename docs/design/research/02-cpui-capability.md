@@ -62,6 +62,10 @@
 12. **窗口标题 ≠ `ui.title`**:`ui.title("…")` 绘制页面顶部的大标题元素;设置窗口标题用
    `ui.set_title(…)`(W1 修双标题栏时发现:误用曾在界面顶部多出一行全路径标题)。
    窗口标题文案只取文件名(`Path::file_name`),完整路径仍留在 `Document.name` 供改名映射。
+13. **快捷键键名必须能被 `Shortcut::parse` 解析**:命名键表(backspace / delete / left… /
+   enter / tab / space / escape / f1~f12)+ 单字符键;`mod-backquote` 这类长名非法,
+   反引号写作 `` mod-` ``。`Keymap::bind` 在 debug 构建对非法键直接 `debug_assert` panic——
+   **离屏 Harness 不解析 keymap,只有真实窗口启动才触发**(W5 后首次实机启动即崩)。
 
 ## 4. 与 gpui-kit 的映射速查
 

@@ -41,6 +41,10 @@
 
 ### Fixed
 
+- 真实窗口启动 panic(2026-12-12):`InlineCode` 的默认键位写成 `mod-backquote`,cpui 键名表里
+  没有该名(`Shortcut::parse` 只认命名键表与单字符),`Keymap::bind` 在 debug 构建直接
+  `debug_assert` panic——表现为双击启动闪退。改为 `` mod-` ``;配置里的坏键位覆盖改为忽略
+  (原版「坏键位不崩」口径),不再 debug 断言。离屏 shot 不解析 keymap,所以此前未暴露。
 - Phase-1 W1 硬 bug(2026-12-12):双标题栏——`Options::integrated_title_bar` 仅 macOS 生效,
   Windows 改用 `decorations(false)` + 已就位的自绘顶栏/窗口按钮,系统标题栏消失;
   预览多行段落文字重叠——根因是段落容器 `.h(LINE_HEIGHT)` 定高,改由 `rich_text.line_height(26)`
