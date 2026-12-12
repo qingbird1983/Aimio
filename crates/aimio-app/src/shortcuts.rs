@@ -19,6 +19,16 @@ cpui::actions! {
         AddFolder = "add-folder",
         /// 收起 / 展开侧栏(Ctrl+])。
         ToggleSidebar = "toggle-sidebar",
+        /// 查找(Ctrl+F;编辑器)。
+        Find = "find",
+        /// 查找替换(Ctrl+H;编辑器)。
+        Replace = "replace",
+        /// 加粗选区(Ctrl+B;编辑器)。
+        Bold = "bold",
+        /// 行内代码(`` Ctrl+` ``;编辑器)。
+        InlineCode = "inline-code",
+        /// 链接选区(Ctrl+K;编辑器)。
+        Link = "link",
     }
 }
 
@@ -27,6 +37,11 @@ const DEFS: &[(Action, &str)] = &[
     (Action::Save, "mod-s"),
     (Action::AddFolder, "mod-shift-o"),
     (Action::ToggleSidebar, "mod-]"),
+    (Action::Find, "mod-f"),
+    (Action::Replace, "mod-h"),
+    (Action::Bold, "mod-b"),
+    (Action::InlineCode, "mod-backquote"),
+    (Action::Link, "mod-k"),
 ];
 
 /// 构建键位表:默认键 + 配置覆盖(动作名 → keystroke 文本;覆盖项解析失败则忽略,
@@ -69,5 +84,21 @@ pub(crate) fn handle_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
     // 添加文件夹走系统目录选择器(对话框结果在侧栏收割)。
     if ui.action(Action::AddFolder) {
         ui.show_file_dialog("add-folder", cpui::FileDialog::open_folder());
+    }
+    // 编辑器命令:作用于上一帧渲染的 textarea response(见 editor_commands)。
+    if ui.action(Action::Find) {
+        app.toggle_find();
+    }
+    if ui.action(Action::Replace) {
+        app.toggle_replace();
+    }
+    if ui.action(Action::Bold) {
+        app.toggle_selection_wrap(ui, "**");
+    }
+    if ui.action(Action::InlineCode) {
+        app.toggle_selection_wrap(ui, "`");
+    }
+    if ui.action(Action::Link) {
+        app.insert_selection_link(ui);
     }
 }

@@ -374,6 +374,16 @@ texts! {
     SettingsShortcutsView,
     SettingsShortcutsTranslation,
     SettingsShortcutsEmpty,
+    // 查找面板:搜索框占位(Ctrl+F)。
+    Search,
+    // 查找面板:上一个命中。
+    SearchPrevious,
+    // 查找面板:下一个命中。
+    SearchNext,
+    // 替换框占位(Ctrl+H)。
+    ReplaceWith,
+    // 替换面板:全部替换。
+    ReplaceAll,
     SettingsShortcutsSearch,
     SettingsGroupInterface,
     SettingsGroupDocument,

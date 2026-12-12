@@ -71,6 +71,10 @@ pub(crate) struct App {
     pub(crate) unsaved: Option<UnsavedProceed>,
     /// 文件操作对话框(重命名 / 移动 / 删除确认),prompts.rs 每帧渲染。
     pub(crate) prompt: Option<crate::prompts::Prompt>,
+    /// 查找替换状态(编辑器渲染处消费)。
+    pub(crate) find: crate::find_replace::FindState,
+    /// 上一帧编辑器的 response(选区命令与查找替换的当帧操作对象)。
+    pub(crate) editor_response: Option<cpui::Response>,
 
     // ===== 视图 =====
     pub(crate) layout: Layout,
@@ -131,6 +135,8 @@ impl App {
             dirty,
             unsaved: None,
             prompt: None,
+            find: crate::find_replace::FindState::default(),
+            editor_response: None,
             layout,
             workspaces,
             scanned: Vec::new(),

@@ -11,6 +11,7 @@ mod app;
 mod boot;
 mod config_store;
 mod document;
+mod editor_commands;
 mod file_ops;
 mod menu;
 mod menu_actions;
@@ -25,6 +26,7 @@ mod title_bar;
 // body_width 随 M4 布局接线再声明。
 mod document_trail;
 mod file_ops_fs;
+mod find_replace;
 mod workspace;
 
 /// 对外唯一入口(原版约定:lib.rs 只导出 `boot::run`)。

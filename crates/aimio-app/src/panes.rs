@@ -78,10 +78,19 @@ fn render_failed(app: &mut App, ui: &mut cpui::Ui<'_>, error: &str) {
     });
 }
 
-/// 编辑器:mono 文本域,占满正文;改动即时比对置 dirty(原版内容比对口径)。
+/// 编辑器:查找条(开时)+ mono 文本域,占满正文。
+///
+/// 改动即时比对置 dirty(原版内容比对口径);response 存进 App 供选区命令与
+/// 查找替换在当帧后续步骤(快捷键处理)使用。
 fn render_editor(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    let response = ui.textarea(&mut app.editor).mono().h_fill().w_fill();
-    if response.changed() {
-        app.dirty = app.editor != app.saved_text;
-    }
+    ui.column().w_fill().h_fill().children(|ui| {
+        let element = ui.textarea(&mut app.editor).mono().h_fill().w_fill();
+        let element = crate::find_replace::highlight_current(&app.find, element);
+        let response = element.response();
+        if response.changed() {
+            app.dirty = app.editor != app.saved_text;
+        }
+        app.editor_response = Some(response);
+        crate::find_replace::render_bar(app, ui, &response);
+    });
 }

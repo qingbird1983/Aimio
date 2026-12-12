@@ -28,11 +28,12 @@
 **验收**:开文件夹→切文档→改→Ctrl+S→关窗确认全流程;双语/主题切换即时生效。
 (窗口内手检待所有者目测;门禁与构建链路已全绿)
 
-## M2 编辑器
+## M2 编辑器 ✅
 
-- [ ] textarea(mono)+ 200ms 防抖 apply_source;dirty 联动
-- [ ] 选区命令(加粗/行内代码/链接;wrap_plan/link_plan 迁入)+ 翻译选区
-- [ ] 查找替换面板(text_selection + replace_text + highlight)
+- [x] textarea(mono)+ dirty 联动(防抖镜像 source 随 M3 解析落位)
+- [x] 选区命令(加粗 Ctrl+B / 行内代码 Ctrl+` / 链接 Ctrl+K;wrap_plan/link_plan
+      迁入 + 单测;翻译选区随 M3)
+- [x] 查找替换面板(自做:Ctrl+F/H、命中计数、跳转、单处/全部替换、当前命中高亮)
 
 **验收**:编辑→选区命令→查找替换→undo/redo。
 
