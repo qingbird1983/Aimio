@@ -365,7 +365,7 @@ fn render_entries_at(
     }
 }
 
-/// 一行目录 / 文件:箭头(目录)+ 图标 18 + 名称;高亮 28 圆角 9、缩进 14/级。
+/// 一行目录 / 文件:箭头(目录,悬停才显现)+ 图标 18 + 名称;高亮 28 圆角 9、缩进 14/级。
 fn entry_row(
     ui: &mut cpui::Ui<'_>,
     entry: &Entry,
@@ -374,6 +374,8 @@ fn entry_row(
     selected: bool,
 ) -> cpui::Response {
     let theme = ui.theme();
+    // 上一帧的悬停态(自绘行没有内置 hover 样式)。
+    let hovered = ui.local_mut(entry.path.as_os_str(), || false, |hovered| *hovered);
     let (icon, color) = match entry.kind {
         Kind::Directory => (
             if is_expanded {
@@ -390,6 +392,12 @@ fn entry_row(
         Kind::Directory => Some(IconName::ChevronRight),
         Kind::File => None,
     };
+    // 目录箭头:展开时常显(∨),收起时悬停/选中才显现;原版静态截图里看不到收起目录的箭头。
+    let arrow_color = if is_expanded || hovered || selected {
+        theme.muted_foreground
+    } else {
+        theme.muted
+    };
     let row = ui
         .row()
         .w_fill()
@@ -397,32 +405,41 @@ fn entry_row(
         .items_center()
         .pl(14. * depth as f32)
         .pr(4.);
-    row.children_with_response(|ui| {
-        let inner = ui
-            .row()
-            .w_fill()
-            .h(theme.row_height - 2.)
-            .items_center()
-            .gap(4.)
-            .px(6.)
-            .rounded(RADIUS_ITEM);
-        let inner = if selected {
-            inner.bg(theme.secondary)
-        } else {
-            inner
-        };
-        inner.children(|ui| {
-            if let Some(arrow) = arrow {
-                ui.icon(arrow).size(12.).text_color(theme.muted_foreground);
+    let response = row
+        .children_with_response(|ui| {
+            let inner = ui
+                .row()
+                .w_fill()
+                .h(theme.row_height - 2.)
+                .items_center()
+                .gap(4.)
+                .px(6.)
+                .rounded(RADIUS_ITEM);
+            let inner = if selected {
+                inner.bg(theme.secondary)
+            } else if hovered {
+                inner.bg(theme.secondary.alpha(0.5))
             } else {
-                // 文件行留出箭头宽度,名称与目录行对齐。
-                ui.column().w(12.);
-            }
-            ui.icon(icon).size(18.).text_color(color);
-            ui.text(entry.name.clone()).truncate();
-        });
-    })
-    .1
+                inner
+            };
+            inner.children(|ui| {
+                if let Some(arrow) = arrow {
+                    ui.icon(arrow).size(12.).text_color(arrow_color);
+                } else {
+                    // 文件行留出箭头宽度,名称与目录行对齐。
+                    ui.column().w(12.);
+                }
+                ui.icon(icon).size(18.).text_color(color);
+                ui.text(entry.name.clone()).truncate();
+            });
+        })
+        .1;
+    ui.local_mut(
+        entry.path.as_os_str(),
+        || false,
+        |state| *state = response.hovered(),
+    );
+    response
 }
 
 /// 行右键菜单:cpui `context_menu` 挂在行 response 上;命中的动作收集待执行。

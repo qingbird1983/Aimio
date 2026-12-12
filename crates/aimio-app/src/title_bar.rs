@@ -125,17 +125,19 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 divider(ui);
             }
             crate::translate_group::progress(app, ui);
-            theme_toggle(app, ui);
-            more_menu(app, ui);
+            ui.row().items_center().gap(0.).children(|ui| {
+                theme_toggle(app, ui);
+                more_menu(app, ui);
+            });
             divider(ui);
             window_controls(app, ui);
         });
 }
 
-/// 组间竖线(1px × 20,左右 6)。
+/// 组间竖线(1px × 20,左右 8;原版顶栏分组节奏)。
 fn divider(ui: &mut cpui::Ui<'_>) {
     let color = ui.theme().border;
-    ui.column().w(1.).h(20.).mx(6.).bg(color);
+    ui.column().w(1.).h(20.).mx(8.).bg(color);
 }
 
 /// 面包屑:工作区根 → 各级目录 → 文件名;父级 muted,当前项 500。
@@ -221,7 +223,19 @@ fn theme_toggle(app: &mut App, ui: &mut cpui::Ui<'_>) {
     } else {
         IconName::Sun
     };
-    if ui.button("").ghost().icon(icon).clicked() {
+    let theme_hint = if to_dark {
+        app.tr(Text::ThemeLight)
+    } else {
+        app.tr(Text::ThemeDark)
+    };
+    if ui
+        .button("")
+        .ghost()
+        .icon(icon)
+        .icon_only()
+        .tooltip(theme_hint)
+        .clicked()
+    {
         app.config.theme = if to_dark {
             ConfigTheme::Dark
         } else {
@@ -234,7 +248,14 @@ fn theme_toggle(app: &mut App, ui: &mut cpui::Ui<'_>) {
 
 /// 更多(…):打开、宫格、设置、翻译与导出(原版收在「更多」面板里)。
 fn more_menu(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    let trigger = ui.button("").ghost().icon(IconName::More).response();
+    let more_hint = app.tr(Text::More);
+    let trigger = ui
+        .button("")
+        .ghost()
+        .icon(IconName::More)
+        .icon_only()
+        .tooltip(more_hint)
+        .response();
     let (open_file, add_folder, library, settings) = (
         app.tr(Text::OpenFile),
         app.tr(Text::AddFolder),
@@ -294,22 +315,23 @@ fn collect_dialogs(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
 }
 
-/// 窗口控制:最小化 / 最大化还原 / 关闭(贴右边缘;关闭走 close_requested 拦截)。
+/// 窗口控制:最小化 / 最大化还原 / 关闭。44×48 满高按钮(原版),悬停铺满,
+/// 关闭悬停用危险色;关闭仍走 close_requested 拦截。
 fn window_controls(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    let maximized = ui.window_maximized();
     ui.row().items_center().gap(0.).children(|ui| {
-        if ui.button("").ghost().icon(IconName::Minus).clicked() {
+        if control_button(ui, "win-min", IconName::Minus, false) {
             ui.minimize_window();
         }
-        let maximized = ui.window_maximized();
-        let restore_icon = if maximized {
+        let icon = if maximized {
             IconName::Shrink
         } else {
             IconName::WindowMaximize
         };
-        if ui.button("").ghost().icon(restore_icon).clicked() {
+        if control_button(ui, "win-max", icon, false) {
             ui.set_window_maximized(!maximized);
         }
-        if ui.button("").ghost().icon(IconName::Close).clicked() {
+        if control_button(ui, "win-close", IconName::Close, true) {
             crate::save::handle_close_request(app);
             // 拦下时挂起三选确认;放行时真正关窗。
             if !app.dirty && app.unsaved.is_none() {
@@ -317,4 +339,43 @@ fn window_controls(app: &mut App, ui: &mut cpui::Ui<'_>) {
             }
         }
     });
+}
+
+/// 一个窗口控制按钮:44 宽、48 高(占满顶栏)、图标 14 居中;悬停背景铺满。
+fn control_button(ui: &mut cpui::Ui<'_>, key: &'static str, icon: IconName, danger: bool) -> bool {
+    const BUTTON_W: f32 = 44.;
+    const ICON: f32 = 14.;
+    let theme = ui.theme();
+    let hovered = ui.local_mut(("win-control", key), || false, |hovered| *hovered);
+    let background = if hovered {
+        if danger {
+            theme.danger
+        } else {
+            theme.secondary
+        }
+    } else {
+        theme.surface
+    };
+    let color = if hovered && danger {
+        theme.danger_foreground
+    } else {
+        theme.foreground
+    };
+    let response = ui
+        .row()
+        .w(BUTTON_W)
+        .h(BAR_HEIGHT)
+        .items_center()
+        .justify_center()
+        .bg(background)
+        .children_with_response(|ui| {
+            ui.icon(icon).size(ICON).text_color(color);
+        })
+        .1;
+    ui.local_mut(
+        ("win-control", key),
+        || false,
+        |state| *state = response.hovered(),
+    );
+    response.clicked()
 }
