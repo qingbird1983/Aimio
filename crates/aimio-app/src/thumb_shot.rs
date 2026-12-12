@@ -53,6 +53,9 @@ const SNAPSHOT_MAX_FILES: usize = 600;
 /// JPEG 编码质量：缩略场景（贴卡片再 1:2 下采样）下 75 即视觉无差，
 /// 约 PNG 的 1/3~1/2（q85 实测均值 82KB，q75 预期 ~55KB）。
 const SNAPSHOT_JPEG_Q: u8 = 75;
+/// 快照管线版本：掺进文件名。渲染管线本身变化（如 v1 把文档完整路径当相对
+/// 路径基准、本地图片全挂）时 +1，旧文件由孤儿清理迁出、快照自然全量重生成。
+const SNAPSHOT_VERSION: u32 = 2;
 
 fn shot_title(slot: usize) -> String {
     format!("{SHOT_TITLE} #{slot}")
@@ -60,16 +63,18 @@ fn shot_title(slot: usize) -> String {
 
 // ---------------------------------------------------------------- 存储
 
-/// 快照文件：`cache/thumbs/<fnv64(内容)>-{l|d}.jpg`。
+/// 快照文件：`cache/thumbs/<fnv64(内容)>-v<管线版本>-{l|d}.jpg`。
 ///
-/// 编码选 JPEG q85 而非 PNG：快照是「文字 + 纯色背景」的渲染帧，PNG 压不动
+/// 编码选 JPEG q75 而非 PNG：快照是「文字 + 纯色背景」的渲染帧，PNG 压不动
 /// （实测均值 ~120KB/张），JPEG 有损在同场景约 1/4；贴到卡片还有 1:2 下采样，
 /// 压缩伪影不可见。WebP 有损需要 libwebp 绑定（image crate 只能写无损），
 /// AVIF/JXL 依赖更重，都不值得为一个缩略缓存引入。
 fn snapshot_path(hash: u64, dark: bool) -> Option<PathBuf> {
     aimio_config::cache_dir().map(|dir| {
-        dir.join("thumbs")
-            .join(format!("{hash:016x}-{}.jpg", if dark { 'd' } else { 'l' }))
+        dir.join("thumbs").join(format!(
+            "{hash:016x}-v{SNAPSHOT_VERSION}-{}.jpg",
+            if dark { 'd' } else { 'l' }
+        ))
     })
 }
 
@@ -131,8 +136,9 @@ pub(crate) fn lookup(path: &Path, dark: bool) -> Option<PathBuf> {
     file.is_file().then_some(file)
 }
 
-/// 快照目录治理（进程首轮生成前一次）：① 迁出旧格式的孤儿文件（换编码后
-/// 旧扩展名不会再被命中，留着只占盘）；② 文件数超上限时按修改时间从最旧删。
+/// 快照目录治理（进程首轮生成前一次）：① 迁出旧版本/旧格式的孤儿文件（文件名
+/// 不含当前管线版本标记的不会再被 `snapshot_path` 命中，留着只占盘——编码与
+/// 渲染管线的升级都靠它迁移）；② 文件数超上限时按修改时间从最旧删。
 fn clean_snapshots() {
     static CLEANED: std::sync::Once = std::sync::Once::new();
     CLEANED.call_once(|| {
@@ -142,11 +148,15 @@ fn clean_snapshots() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
             return;
         };
+        let version_tag = format!("-v{SNAPSHOT_VERSION}-");
         let mut files: Vec<(PathBuf, std::time::SystemTime)> = Vec::new();
         for entry in entries.flatten() {
             let path = entry.path();
-            // 非 .jpg（如历史版本的 .png）：删；当前快照登记进上限治理。
-            if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("jpg")) {
+            // 当前管线版本的快照（<hash>-vN-{l|d}.jpg）登记进上限治理，其余删。
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("jpg"))
+                && name.contains(&version_tag)
+            {
                 let Ok(meta) = entry.metadata() else {
                     continue;
                 };
@@ -328,7 +338,11 @@ async fn generate_one(
     let view = ensure_window(cx, slot).await?;
     let dark = cx.update(|cx| gpui_kit::component::ActiveTheme::theme(cx).is_dark());
     let prefix = crate::gallery_thumb::excerpt(path).unwrap_or_default();
-    view.update(cx, |view, cx| view.load(path.to_path_buf(), prefix, cx));
+    // base 必须是文档所在目录（RenderEnv / image_source 按「相对文档目录」解析
+    // 相对路径）——曾误传文档完整路径，join 出 `README.md\docs\x.png` 这样的
+    // 死路径，快照里本地相对图全部挂掉（远程徽章走下载通道不受影响）。
+    let dir = path.parent().unwrap_or(path).to_path_buf();
+    view.update(cx, |view, cx| view.load(dir, prefix, cx));
     align_window_below_main();
     // 双帧稳定检测：相邻两帧像素一致才认定渲染完成（远程图陆续就绪时多等几轮）；
     // 多轮仍不稳定（如远程图持续下载）也以最后一帧落盘，避免永不收敛。
@@ -396,6 +410,8 @@ async fn save_snapshot(
 /// 快照渲染窗的根视图：主题底色铺满 + 文档前缀的预览排版（与预览窗格同源）。
 struct SnapshotView {
     state: Option<Entity<TextViewState>>,
+    /// 图片相对路径基准：文档所在**目录**（`RenderEnv` / `image_source` 的约定，
+    /// 误传文档完整路径会让本地相对图全部挂掉，见 `generate_one`）。
     base: PathBuf,
 }
 
