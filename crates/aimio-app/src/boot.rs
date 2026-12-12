@@ -277,6 +277,8 @@ fn parse_args() -> Args {
 pub fn run() {
     let args = parse_args();
     let (config, config_file, config_error) = load_config();
+    // 缓存目录布局迁移（Q-076）：纯文件 IO，赶在应用启动前跑一次（幂等）。
+    crate::document::migrate_cache_layout();
     let engine = build_engine(args.mock_translator, &config);
     // 完整图标目录（1830 个）：默认子集缺 languages / trash / save / download / ellipsis 等，
     // 而顶栏与设置页都要用它们（Q-016）。`AppAssets` 再叠应用自己的图标。

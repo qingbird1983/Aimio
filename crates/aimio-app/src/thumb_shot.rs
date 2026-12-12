@@ -21,8 +21,7 @@
 //! 曾用 PrintWindow + HWND_BOTTOM 置底遮挡，被「抓完不退窗 / 主窗最小化露出」
 //! 困扰，v3 起退役。
 
-use std::collections::{HashMap, HashSet};
-use std::io::Read;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
@@ -36,7 +35,11 @@ use gpui_kit::gpui::{
 };
 
 use crate::app::App as AimioApp;
+use crate::thumb_shot_store::{clean_snapshots, snapshot_path, SNAPSHOT_JPEG_Q};
 use crate::workspace::{Entry, Kind};
+
+// 存储层接口对外保持原路径可用（gallery 等模块经 `thumb_shot::` 取用）。
+pub(crate) use crate::thumb_shot_store::{content_hash, lookup};
 
 /// 快照窗标题（并行路各一窗一号：`Aimio Snapshot #0`）。不再用于 HWND 定位
 /// （抓帧走离屏回读），仅留给调试工具（spy++ / 截图）辨认窗口。
@@ -50,141 +53,44 @@ const SHOT_H: f32 = 624.;
 const SETTLE: Duration = Duration::from_millis(700);
 /// 双帧稳定检测上限（远程图陆续就绪时帧间有差异，最多再等这么多轮）。
 const SETTLE_MAX_ROUNDS: usize = 3;
-/// 快照目录文件数上限（超过按修改时间从最旧删；总量控制随 backlog）。
-const SNAPSHOT_MAX_FILES: usize = 600;
-/// JPEG 编码质量：缩略场景（贴卡片再 1:2 下采样）下 75 即视觉无差，
-/// 约 PNG 的 1/3~1/2（q85 实测均值 82KB，q75 预期 ~55KB）。
-const SNAPSHOT_JPEG_Q: u8 = 75;
-/// 快照管线版本：掺进文件名。渲染管线本身变化时 +1，旧文件由孤儿清理迁出、
-/// 快照自然全量重生成。v1→v2：修 base（相对图全挂）；v2→v3：PrintWindow 抓屏
-/// 换 gpui 离屏渲染回读（无窗后台化，输出尺寸随窗口边框样式变化）。
-const SNAPSHOT_VERSION: u32 = 3;
 
 fn shot_title(slot: usize) -> String {
     format!("{SHOT_TITLE} #{slot}")
 }
 
-// ---------------------------------------------------------------- 存储
-
-/// 快照文件：`cache/thumbs/<fnv64(内容)>-v<管线版本>-{l|d}.jpg`。
-///
-/// 编码选 JPEG q75 而非 PNG：快照是「文字 + 纯色背景」的渲染帧，PNG 压不动
-/// （实测均值 ~120KB/张），JPEG 有损在同场景约 1/4；贴到卡片还有 1:2 下采样，
-/// 压缩伪影不可见。WebP 有损需要 libwebp 绑定（image crate 只能写无损），
-/// AVIF/JXL 依赖更重，都不值得为一个缩略缓存引入。
-fn snapshot_path(hash: u64, dark: bool) -> Option<PathBuf> {
-    aimio_config::cache_dir().map(|dir| {
-        dir.join("thumbs").join(format!(
-            "{hash:016x}-v{SNAPSHOT_VERSION}-{}.jpg",
-            if dark { 'd' } else { 'l' }
-        ))
-    })
-}
-
-/// 哈希缓存键：(mtime 纳秒, 文件长度)。mtime 变了或长度变了才算失效——
-/// 宫格每次重建都会对全部节点 lookup（主线程渲染路径），无缓存时每次
-/// 重建都要把整个目录的文档重读一遍。
-type Stamp = (u64, u64);
-
-static HASH_CACHE: LazyLock<Mutex<HashMap<PathBuf, (Stamp, u64)>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
-
-/// 文档内容哈希（FNV-1a 64，全文件流式读；变动检测以内容为准而非 mtime）。
-/// 带 (mtime, len) 会话缓存：同一次会话里未变更的文档只读一次盘。
-pub(crate) fn content_hash(path: &Path) -> Option<u64> {
-    let meta = std::fs::metadata(path).ok()?;
-    let nanos = meta
-        .modified()
-        .ok()?
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()?
-        .as_nanos() as u64;
-    let stamp: Stamp = (nanos, meta.len());
+/// 删除该文档的全部快照（任意管线版本 / 主题键；移除工作区时调用，Q-076）。
+/// 同时把该路径出队（pending / queued）：purge 由主线程调用，与 worker 抢同一
+/// 把锁——已排队未取出的任务当场作废。已取出在途的由 `generate_one` 落盘前的
+/// 工作区归属校验兜住。文档还在盘上（移除工作区不删用户文件），内容哈希可
+/// 正常计算；算不出（文档已被外部删掉）时无从定位键，留给孤儿清理兜底。
+pub(crate) fn purge(path: &Path) {
     {
-        let cache = HASH_CACHE.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((cached, hash)) = cache.get(path)
-            && *cached == stamp
-        {
-            return Some(*hash);
+        let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+        queue.pending.retain(|p| p != path);
+        queue.queued.remove(path);
+    }
+    let Some(hash) = content_hash(path) else {
+        return;
+    };
+    let Some(dir) = aimio_config::cache_dir().map(|d| d.join("thumbs")) else {
+        return;
+    };
+    let prefix = format!("{hash:016x}-");
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        if name.to_string_lossy().starts_with(&prefix) {
+            let _ = std::fs::remove_file(entry.path());
         }
     }
-    let hash = hash_file(path)?;
-    HASH_CACHE
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(path.to_path_buf(), (stamp, hash));
-    Some(hash)
-}
-
-fn hash_file(path: &Path) -> Option<u64> {
-    let mut file = std::fs::File::open(path).ok()?;
-    let mut buf = [0u8; 16 * 1024];
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    loop {
-        let read = file.read(&mut buf).ok()?;
-        if read == 0 {
-            break;
-        }
-        for &b in &buf[..read] {
-            hash = (hash ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
-        }
-    }
-    Some(hash)
-}
-
-/// 该文档当前可用的快照文件（内容哈希 + 主题都匹配且文件存在）。
-pub(crate) fn lookup(path: &Path, dark: bool) -> Option<PathBuf> {
-    let hash = content_hash(path)?;
-    let file = snapshot_path(hash, dark)?;
-    file.is_file().then_some(file)
-}
-
-/// 快照目录治理（进程首轮生成前一次）：① 迁出旧版本/旧格式的孤儿文件（文件名
-/// 不含当前管线版本标记的不会再被 `snapshot_path` 命中，留着只占盘——编码与
-/// 渲染管线的升级都靠它迁移）；② 文件数超上限时按修改时间从最旧删。
-fn clean_snapshots() {
-    static CLEANED: std::sync::Once = std::sync::Once::new();
-    CLEANED.call_once(|| {
-        let Some(dir) = aimio_config::cache_dir().map(|d| d.join("thumbs")) else {
-            return;
-        };
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            return;
-        };
-        let version_tag = format!("-v{SNAPSHOT_VERSION}-");
-        let mut files: Vec<(PathBuf, std::time::SystemTime)> = Vec::new();
-        for entry in entries.flatten() {
-            let path = entry.path();
-            // 当前管线版本的快照（<hash>-vN-{l|d}.jpg）登记进上限治理，其余删。
-            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("jpg"))
-                && name.contains(&version_tag)
-            {
-                let Ok(meta) = entry.metadata() else {
-                    continue;
-                };
-                if let Ok(modified) = meta.modified() {
-                    files.push((path, modified));
-                }
-            } else {
-                let _ = std::fs::remove_file(&path);
-            }
-        }
-        if files.len() <= SNAPSHOT_MAX_FILES {
-            return;
-        }
-        files.sort_by_key(|(_, modified)| *modified);
-        let excess = files.len() - SNAPSHOT_MAX_FILES;
-        for (path, _) in files.into_iter().take(excess) {
-            let _ = std::fs::remove_file(path);
-        }
-    });
 }
 
 // ---------------------------------------------------------------- 队列与泵
 
 /// 快照生成队列：待生成文档、各路 worker 在跑标志（与渲染窗一一对应）、
-/// 快照代数（宫格重建信号）、App 刷新目标。
+/// 快照代数（宫格重建信号）、App 刷新目标、当前工作区根集合。
 struct Queue {
     pending: Vec<PathBuf>,
     queued: HashSet<PathBuf>,
@@ -193,6 +99,10 @@ struct Queue {
     busy: [bool; PARALLEL],
     revision: u64,
     app: Option<gpui_kit::gpui::WeakEntity<AimioApp>>,
+    /// 当前文档库的全部工作区根。worker 取出任务时校验文档仍归属某个根——
+    /// 工作区被移除后，其在途/滞留任务直接跳过，不再把已清掉的快照抓回来
+    /// （Q-076 移除清理的竞态兜底，真机抓到过）。
+    roots: Vec<PathBuf>,
 }
 
 impl Default for Queue {
@@ -203,6 +113,7 @@ impl Default for Queue {
             busy: [false; PARALLEL],
             revision: 0,
             app: None,
+            roots: Vec::new(),
         }
     }
 }
@@ -219,10 +130,24 @@ pub(crate) fn bind_app(weak: gpui_kit::gpui::WeakEntity<AimioApp>) {
     QUEUE.lock().unwrap_or_else(|e| e.into_inner()).app = Some(weak);
 }
 
+/// 更新工作区根集合（每次重扫落地时调用，先于 `enqueue_workspace`）。
+pub(crate) fn set_roots(roots: Vec<PathBuf>) {
+    QUEUE.lock().unwrap_or_else(|e| e.into_inner()).roots = roots;
+}
+
+/// 同步移除一个工作区根（移除工作区时立即调用，**不等异步重扫落地**——
+/// 否则在途 worker 在扫描落地前的窗口里落盘时，归属校验还拿着旧集合，
+/// 会把刚清掉的快照写回；真机复现过）。
+pub(crate) fn remove_root(root: &Path) {
+    let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+    queue.roots.retain(|r| r != root);
+}
+
 /// 工作区扫描落地后的**主动抓取**入口（ADR-0013 后台管线）：整棵树的所有文档
 /// 一次性入队，不等用户进目录。重扫全量入队是刻意的——文档变更后这里就是
 /// 重新生成快照的触发点；未变更的由 worker 取出时按内容哈希查缓存跳过。
 pub(crate) fn enqueue_workspace(scanned: &[(PathBuf, Vec<Entry>)], cx: &mut App) {
+    set_roots(scanned.iter().map(|(root, _)| root.clone()).collect());
     let mut paths = Vec::new();
     for (_, entries) in scanned {
         collect_documents(entries, &mut paths);
@@ -307,6 +232,18 @@ fn spawn_worker(cx: &mut App, slot: usize) {
                 // 任务栏，对用户不可见，无需收尾。
                 break;
             };
+            // 工作区归属校验（Q-076）：文档已不属于任何工作区（工作区被移除、
+            // 清理刚跑过）时跳过，否则在途任务会把刚删掉的快照抓回来。集合为空
+            // 表示还没完成过扫描（启动早期），不判定以免误伤入队任务。
+            let orphaned = {
+                let queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+                !queue.roots.is_empty() && !queue.roots.iter().any(|root| path.starts_with(root))
+            };
+            if orphaned {
+                let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+                queue.queued.remove(&path);
+                continue;
+            }
             let dark = cx.update(|cx| gpui_kit::component::ActiveTheme::theme(cx).is_dark());
             // 全量入队下大量文档已有快照：取出时按内容哈希查缓存直接跳过，
             // 不开窗不抓帧。已跳过的不递增代数（宫格本就在用这张贴图）。
@@ -352,6 +289,16 @@ async fn generate_one(
     let mut last: Option<image::RgbaImage> = None;
     for _ in 0..=SETTLE_MAX_ROUNDS {
         cx.background_executor().timer(SETTLE).await;
+        // 落盘前再校验一次工作区归属：取出任务发生在抓帧（秒级 settle）之前，
+        // 期间工作区可能已被移除、purge 刚清过盘——不拦的话在途帧会把刚删掉的
+        // 快照原样写回（真机复现过）。
+        let orphaned = {
+            let queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+            !queue.roots.is_empty() && !queue.roots.iter().any(|root| path.starts_with(root))
+        };
+        if orphaned {
+            return Err("document left all workspaces".into());
+        }
         let frame = match handle.update(cx, |_view, window, _cx| window.render_to_image()) {
             Ok(Ok(frame)) => Some(frame),
             // 窗被销毁而实体还挂在 VIEW 上：不清掉的话这一路永远拿旧实体
@@ -390,6 +337,7 @@ async fn save_snapshot(
         return Err("cache dir unavailable".into());
     };
     let frame = frame.clone();
+    let doc = path.to_path_buf();
     cx.background_executor()
         .spawn(async move {
             if let Some(dir) = target.parent() {
@@ -409,7 +357,19 @@ async fn save_snapshot(
                     jpeg_encoder::ColorType::Rgb,
                 )
                 .map_err(|e| format!("encode jpeg: {e}"))?;
-            aimio_config::write_atomic(&target, &bytes).map_err(|e| e.to_string())
+            aimio_config::write_atomic(&target, &bytes).map_err(|e| e.to_string())?;
+            // 移除竞态的最后一道闸（Q-076）：落盘前的归属校验与写盘之间隔着
+            // JPEG 编码（秒级 settle + 后台编码），purge 可能恰好落在中间——
+            // 删掉的文件被这里的 write_atomic 原样写回（真机复现）。写盘后复查：
+            // 无论 purge 循环先于还是晚于写盘，任一交错的终态都是「文件不存在」。
+            let orphaned = {
+                let queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+                !queue.roots.is_empty() && !queue.roots.iter().any(|root| doc.starts_with(root))
+            };
+            if orphaned {
+                let _ = std::fs::remove_file(&target);
+            }
+            Ok(())
         })
         .await
 }

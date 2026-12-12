@@ -23,7 +23,12 @@ fn temp_path_for(path: &Path) -> PathBuf {
 ///
 /// 直接 `fs::write` 是先截断再写入——写一半崩溃 / 断电 / 磁盘满会把原文件留在半截状态；
 /// 每个调用用独立临时文件名，避免多窗口并发保存或同目录 `README` / `README.md` 互踩。
+/// 父目录自动创建（幂等）：缓存分类布局后写入点落在 `translation/`、`models/` 等
+/// 子目录，首次写入时目录还不存在（Q-076）。
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
     let tmp = temp_path_for(path);
     let result = (|| -> std::io::Result<()> {
         let mut file = std::fs::File::create(&tmp)?;

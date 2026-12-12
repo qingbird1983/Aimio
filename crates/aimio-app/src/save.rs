@@ -224,7 +224,15 @@ mod tests {
 
     #[test]
     fn reports_error_when_target_cannot_be_opened() {
-        let path = temp_path("missing-dir").join("doc.md");
+        let base = std::env::temp_dir().join(format!("aimio-save-fail-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        // write_document 会自动建父目录（write_atomic，Q-076），「父目录不存在」
+        // 不再是失败场景；改为目标位置被同名目录占住——临时文件写得进 base，
+        // 改名覆盖到已存在目录上必败。
+        let path = base.join("doc.md");
+        std::fs::create_dir(&path).unwrap();
         assert!(write_document(&path, "text").is_err());
+        std::fs::remove_dir_all(&base).ok();
     }
 }

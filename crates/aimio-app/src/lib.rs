@@ -58,6 +58,7 @@ mod shortcuts;
 mod sidebar;
 mod sidebar_row;
 mod thumb_shot;
+mod thumb_shot_store;
 mod title_bar;
 mod toolbar_button;
 mod translate;

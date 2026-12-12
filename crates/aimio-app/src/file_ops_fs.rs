@@ -173,8 +173,9 @@ mod tests {
         let old_doc = old_dir.join("sub").join("note.md");
         std::fs::write(&old_doc, "# hi").unwrap();
         let old_cache = aimio_translate::cache_path(&cache_dir, &old_doc);
-        std::fs::create_dir_all(&cache_dir).unwrap();
-        std::fs::write(&old_cache, r#"{"version":1,"entries":{}}"#).unwrap();
+        // 缓存文件用真实写入路径建（write_atomic 自动建父目录，Q-076 起在
+        // translation/ 子目录下）。
+        aimio_config::write_atomic(&old_cache, br#"{"version":1,"entries":{}}"#).unwrap();
 
         std::fs::rename(&old_dir, &new_dir).unwrap();
         migrate_caches_in(Some(&cache_dir), &old_dir, &new_dir);

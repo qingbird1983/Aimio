@@ -303,7 +303,9 @@ impl App {
         });
 
         let mirror = SettingsMirror::new(&config, false);
-        let catalog_path = aimio_config::cache_dir().map(|dir| dir.join("models-dev.json"));
+        // 模型目录缓存归 `cache/models/` 子目录（Q-076 布局；旧位置文件由启动迁移搬运）。
+        let catalog_path =
+            aimio_config::cache_dir().map(|dir| dir.join("models").join("models-dev.json"));
         let catalog = catalog_path
             .as_deref()
             .map(aimio_translate::load_catalog_cache)

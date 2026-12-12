@@ -236,12 +236,14 @@ pub fn export_path(document: &Path) -> PathBuf {
     document.with_file_name(name)
 }
 
-/// 译文缓存路径：用户数据目录 `cache/<文档路径哈希>.json`（不再写进文档目录）。
+/// 译文缓存路径：用户数据目录 `cache/translation/<文档路径哈希>.json`
+/// （不再写进文档目录；`translation/` 子目录与 thumbs / remote-images / models
+/// 各归其位，Q-076 布局——旧版 `cache/` 根下的散落文件由启动迁移搬运）。
 ///
 /// 文件名取文档绝对路径的 SHA-256 前 16 位，避免同名文档互相覆盖。
 pub fn cache_path(cache_dir: &Path, document: &Path) -> PathBuf {
     let key = content_key(&document.display().to_string());
-    cache_dir.join(format!("{}.json", &key[..16]))
+    cache_dir.join("translation").join(format!("{}.json", &key[..16]))
 }
 
 /// 旧版缓存位置（文档同目录的 `doc.zh.cache.json`），只用于兼容读取。

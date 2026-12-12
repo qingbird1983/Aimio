@@ -230,8 +230,9 @@ impl App {
         cx.notify();
     }
 
-    /// 从文档库移除一个文件夹（侧栏右键菜单与设置页共用）：只改配置，不动磁盘；
-    /// 若宫格正展示该工作区则清空宫格，在宫格视图下退回文档视图。
+    /// 从文档库移除一个文件夹（侧栏右键菜单与设置页共用）：只改配置与缓存，
+    /// 不动磁盘上的用户文档；若宫格正展示该工作区则清空宫格，在宫格视图下退回
+    /// 文档视图。
     pub(crate) fn remove_workspace(&mut self, path: &str, cx: &mut Context<Self>) {
         if !self.config.remove_workspace(path) {
             return;
@@ -244,6 +245,13 @@ impl App {
             .map(PathBuf::from)
             .collect::<Vec<_>>();
         let target = PathBuf::from(path);
+        // 连带清理该工作区派生的缓存（Q-076，防缓存目录随移除只增不减）：先
+        // 同步摘根（在途抓帧立即失效），再按上轮扫描树逐文档删译文缓存与快照。
+        // 树还没扫到就先移除的尽力而为——清不到的留给治理上限（thumbs 600 /
+        // translation 500 / remote-images LRU）。
+        if let Some((root, entries)) = self.scanned.iter().find(|(root, _)| root == &target) {
+            crate::document::purge_workspace_cache(root, entries);
+        }
         if self.gallery.root.as_deref() == Some(target.as_path()) {
             self.gallery.root = None;
             self.gallery.stack.clear();

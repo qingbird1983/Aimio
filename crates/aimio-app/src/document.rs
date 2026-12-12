@@ -22,6 +22,104 @@ pub(crate) fn cache_dir_for(document: &Path) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
+/// 译文缓存文件数上限：唯一此前无治理的缓存类（thumbs 600 文件上限、
+/// remote-images 30 天/200MB LRU），超限按 mtime 从最旧删。
+const TRANSLATION_CACHE_MAX_FILES: usize = 500;
+
+/// 缓存目录布局迁移（启动时跑一次，幂等；Q-076）：`cache/` 根只留四个分类
+/// 子目录——散落的译文缓存 json（`<16位十六进制>.json`）搬进 `translation/`，
+/// `models-dev.json` 搬进 `models/`。旧位置与新布局的读取路径不一致，不搬会被
+/// 当作缓存丢失。迁移完顺带给 `translation/` 做数量上限治理。
+pub(crate) fn migrate_cache_layout() {
+    let Some(cache) = aimio_config::cache_dir() else {
+        return;
+    };
+    // models-dev.json → models/（重命名失败按复制兜底没有必要：同盘 rename 只在
+    // 目标占用时失败，此时下一次启动会再试）。
+    let legacy_catalog = cache.join("models-dev.json");
+    if legacy_catalog.is_file() {
+        let _ = std::fs::create_dir_all(cache.join("models"));
+        let _ = std::fs::rename(&legacy_catalog, cache.join("models").join("models-dev.json"));
+    }
+    let Ok(entries) = std::fs::read_dir(&cache) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_str().unwrap_or("");
+        // 旧译文缓存文件名 = 16 位十六进制 + ".json"（共 21 字节，纯 ASCII）。
+        // 先验 ASCII 再切片，避免多字节文件名切出字符边界 panic。
+        if !name.is_ascii() || name.len() != 21 || !name.ends_with(".json") {
+            continue;
+        }
+        if !name[..16].chars().all(|c| c.is_ascii_hexdigit()) {
+            continue;
+        }
+        let target = cache.join("translation").join(name);
+        let _ = std::fs::create_dir_all(cache.join("translation"));
+        if target.exists() {
+            // 新位置已存在（少见：迁移过又留下旧文件）——保留新位置，清掉旧文件。
+            let _ = std::fs::remove_file(entry.path());
+        } else {
+            let _ = std::fs::rename(entry.path(), &target);
+        }
+    }
+    prune_translation_cache(&cache);
+}
+
+/// 译文缓存数量治理：超上限按修改时间从最旧删（近期翻译过的留存）。
+fn prune_translation_cache(cache: &Path) {
+    let Ok(entries) = std::fs::read_dir(cache.join("translation")) else {
+        return;
+    };
+    let mut files: Vec<(PathBuf, SystemTime)> = Vec::new();
+    for entry in entries.flatten() {
+        if entry.path().extension().is_some_and(|e| e.eq_ignore_ascii_case("json"))
+            && let Ok(modified) = entry.metadata().and_then(|m| m.modified())
+        {
+            files.push((entry.path(), modified));
+        }
+    }
+    if files.len() <= TRANSLATION_CACHE_MAX_FILES {
+        return;
+    }
+    files.sort_by_key(|(_, modified)| *modified);
+    let excess = files.len() - TRANSLATION_CACHE_MAX_FILES;
+    for (path, _) in files.into_iter().take(excess) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+/// 移除工作区时连带清理它派生的全部缓存（Q-076）：先同步摘除工作区根（在途
+/// worker 的落盘前归属校验立即生效，不等异步重扫），再逐文档删除译文缓存
+/// （文档路径哈希键）与宫格快照（内容哈希键，顺带出队）。磁盘上的文档本身
+/// （用户文件）不动；remote-images 按 URL 哈希存取、与工作区无键关联，由其
+/// 自身 LRU 治理。尽力而为：扫描树里没有的文档清不到（移除前还没扫完），
+/// 由治理上限兜底。
+pub(crate) fn purge_workspace_cache(root: &Path, entries: &[crate::workspace::Entry]) {
+    crate::thumb_shot::remove_root(root);
+    let Some(cache) = aimio_config::cache_dir() else {
+        return;
+    };
+    let mut docs = Vec::new();
+    collect_documents(entries, &mut docs);
+    for doc in docs {
+        let _ = std::fs::remove_file(aimio_translate::cache_path(&cache, &doc));
+        crate::thumb_shot::purge(&doc);
+    }
+}
+
+/// 递归收集树里的全部文档路径（工作区移除清理用）。
+fn collect_documents(entries: &[crate::workspace::Entry], out: &mut Vec<PathBuf>) {
+    for entry in entries {
+        if entry.kind == crate::workspace::Kind::File {
+            out.push(entry.path.clone());
+        } else {
+            collect_documents(&entry.children, out);
+        }
+    }
+}
+
 /// 载入的文档。
 pub(crate) enum Document {
     Loaded { name: String, text: String },
@@ -321,5 +419,74 @@ mod tests {
         assert!(with_cfg.contains("custom-m"), "{with_cfg}");
         let env_only = model_cache_scope(None, Some("custom-m"));
         assert!(env_only.contains("custom-m"), "{env_only}");
+    }
+
+    /// Q-076 移除清理的核心闭环：工作区下每份文档的译文缓存（路径哈希键）与
+    /// 宫格快照（内容哈希键，亮暗两键）都被删，隔壁工作区的缓存毫发无损。
+    /// `APPDATA` 指向临时目录——`aimio_config::cache_dir()` 每次现读环境变量。
+    #[test]
+    fn purge_workspace_removes_translation_and_snapshot_caches() {
+        let base = std::env::temp_dir().join(format!("aimio-purge-ws-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let appdata = base.join("AppData").join("Roaming");
+        // SAFETY: 测试进程刚启动、其余测试不并发读 APPDATA；cache_dir() 每次现读，
+        // 不改这里就无法把缓存指到临时目录。
+        unsafe { std::env::set_var("APPDATA", &appdata) };
+
+        let ws_a = base.join("ws-a");
+        let ws_b = base.join("ws-b");
+        std::fs::create_dir_all(&ws_a).unwrap();
+        std::fs::create_dir_all(&ws_b).unwrap();
+        let doc_a = ws_a.join("note.md");
+        std::fs::write(&doc_a, "# alpha").unwrap();
+        let doc_b = ws_b.join("other.md");
+        std::fs::write(&doc_b, "# beta").unwrap();
+
+        let fnv = |data: &[u8]| -> String {
+            let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+            for &b in data {
+                hash = (hash ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+            }
+            format!("{hash:016x}")
+        };
+
+        let cache = aimio_config::cache_dir().unwrap();
+        let thumbs = cache.join("thumbs");
+        std::fs::create_dir_all(&thumbs).unwrap();
+        // 工作区 A：亮暗两键 + 译文缓存；工作区 B（对照组）：同构一套。
+        let files = [
+            (thumbs.join(format!("{}-v3-l.jpg", fnv(b"# alpha"))), b"a-l".to_vec()),
+            (thumbs.join(format!("{}-v3-d.jpg", fnv(b"# alpha"))), b"a-d".to_vec()),
+            (
+                aimio_translate::cache_path(&cache, &doc_a),
+                br#"{"version":1,"entries":{}}"#.to_vec(),
+            ),
+            (thumbs.join(format!("{}-v3-l.jpg", fnv(b"# beta"))), b"b-l".to_vec()),
+            (thumbs.join(format!("{}-v3-d.jpg", fnv(b"# beta"))), b"b-d".to_vec()),
+            (
+                aimio_translate::cache_path(&cache, &doc_b),
+                br#"{"version":1,"entries":{}}"#.to_vec(),
+            ),
+        ];
+        for (path, bytes) in &files {
+            aimio_config::write_atomic(path, bytes).unwrap();
+        }
+
+        let entries_a = vec![crate::workspace::Entry {
+            path: doc_a.clone(),
+            name: "note.md".into(),
+            kind: crate::workspace::Kind::File,
+            children: Vec::new(),
+        }];
+        purge_workspace_cache(&ws_a, &entries_a);
+
+        for (path, _) in files.iter().take(3) {
+            assert!(!path.exists(), "workspace A cache should be removed: {path:?}");
+        }
+        for (path, _) in files.iter().skip(3) {
+            assert!(path.exists(), "workspace B cache must survive: {path:?}");
+        }
+        // 快照 purge 顺带出队：再次入队同一路径会重新入队（queued 已清）。
+        std::fs::remove_dir_all(&base).ok();
     }
 }
