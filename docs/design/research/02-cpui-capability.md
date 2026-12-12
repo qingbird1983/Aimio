@@ -20,7 +20,7 @@
 | 图片 | `Bitmap::from_png/from_jpeg`(Result);`ui.local_mut` 帧间缓存 | ✅ 已用 |
 | 编辑器 | `textarea`(mono/placeholder/read_only/replace_text/select_text) | ⚠ 基础级(无高亮/行号) |
 | 主题/语言 | `ui.set_theme(Theme::light()/dark())`;`ui.set_locale(Locale::zh_cn()/en())`(i18n feature) | ✅ 已用 |
-| 窗口 | `integrated_title_bar` / `drag_window` / `minimize_window` / `set_window_maximized` / `window_maximized` / `request_close` / `close_requested` | ⚠ 集成有 bug(research/03 §2.1) |
+| 窗口 | 单标题栏 = `Options::decorations(false)` + 自绘顶栏(非 macOS);`drag_window` / `minimize_window` / `set_window_maximized` / `window_maximized` / `window_focused` / `request_close` / `close_requested` | ✅ 用法已核实(research/02 §3 纪律 10;`integrated_title_bar` 仅 macOS) |
 | 文件对话框 | `show_file_dialog` + `file_dialog_result` | ✅ 已用 |
 | 快捷键 | `actions!` + keymap `with_overrides`(可序列化→录制可持久化) | ✅ 已用 |
 | 后台 | `std::thread` + `mpsc` + `ui.waker()`;节拍 `request_repaint_after` | ✅ 已用 |
@@ -52,6 +52,16 @@
 8. sidebar_item 签名 `(current: &mut V, value: V, label)`——点击即改选中,当帧生效。
 9. 变高列表用 `estimated_row_height`(会自动长高);固定 `h()` 会截断多行文本——
    **多行段落禁止手动定高**(research/03 的文字重叠根因即此类)。
+10. **单标题栏(W1 核实)**:`Options::integrated_title_bar` **仅 macOS 生效**,其他平台保留系统
+   标题栏;Windows/Linux 要单标题栏必须 `Options::decorations(false)` + 自绘顶栏
+   (`.drag_window()` 拖动、`ui.minimize_window()` / `set_window_maximized` / `request_close` 自绘按钮)。
+   关装饰后窗口仍可边缘缩放(Windows 缩放在窗口外侧)、有系统阴影与 Win11 圆角;
+   `title_bar_insets` 非 macOS 返回 0。examples/overlay.rs 是官方用法样本。
+11. **段落行高用文字自身**:`ui.rich_text(...).line_height(26)`——rich_text 默认 wrap,按行数
+   自动长高;容器层 `.h(26)` 会把多行段落压成一行高度导致行间重叠(W1 修复方式)。
+12. **窗口标题 ≠ `ui.title`**:`ui.title("…")` 绘制页面顶部的大标题元素;设置窗口标题用
+   `ui.set_title(…)`(W1 修双标题栏时发现:误用曾在界面顶部多出一行全路径标题)。
+   窗口标题文案只取文件名(`Path::file_name`),完整路径仍留在 `Document.name` 供改名映射。
 
 ## 4. 与 gpui-kit 的映射速查
 

@@ -38,7 +38,8 @@ pub fn run() -> Result<(), cpui::Error> {
         .min_size(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT)
         .centered()
         // 自绘标题栏(顶栏面包屑 + 拖拽区),与原 Aimio 的窗口形态一致。
-        .integrated_title_bar(true)
+        // `integrated_title_bar` 仅 macOS 生效,其他平台必须关系统装饰边框(Windows 保留边缘缩放)。
+        .decorations(false)
         // 启动主题按配置;运行时切换在顶栏(M1)。
         .theme(match config.theme {
             Theme::Light => cpui::Theme::light(),
@@ -170,8 +171,7 @@ fn build_provider(mock: bool, config: &Config) -> Option<Arc<dyn TranslationProv
     })
 }
 
-/// 首帧启动恢复:命令行路径 → 文件夹加工作区 / 文档直接打开;无效路径与无参数走
-/// `config.startup` 的「启动时打开」。只跑一次(`startup_path` 置位即视为已处理)。
+/// 首帧启动恢复:命令行路径 → 文件夹加工作区 / 文档直接打开;无效路径与无参数走/// `config.startup` 的「启动时打开」。只跑一次(`startup_path` 置位即视为已处理)。
 pub(crate) fn apply_startup(app: &mut App, _ui: &mut cpui::Ui<'_>) {
     // 启动期一次性:配置里的路径规范化(workspaces/recent),有变化写回。
     normalize_and_save(app);
@@ -251,4 +251,31 @@ pub(crate) fn normalize_and_save(app: &mut App) {
     if changed {
         save_config(app);
     }
+}
+
+/// 离屏自检(`examples/shot.rs`)用的 App:默认配置 + mock provider,不读不写真实配置。
+/// `page`:`empty` / `document` / `preview` / `settings` / `gallery`;
+/// `path` 对 document/preview 是文档、对 gallery 是目录。`dark` 同时决定 cpui 主题与文档色板。
+pub(crate) fn offscreen(page: &str, path: Option<PathBuf>, dark: bool) -> App {
+    let config = Config {
+        theme: if dark { Theme::Dark } else { Theme::Light },
+        ..Config::default()
+    };
+    let provider = build_provider(true, &config);
+    let startup = match page {
+        "document" | "preview" => path.clone(),
+        _ => None,
+    };
+    let mut app = App::new(startup, true, config, None, None, provider);
+    match page {
+        "preview" => app.layout = crate::app::Layout::Preview,
+        "settings" => app.main_view = crate::app::MainView::Settings,
+        "gallery" => {
+            if let Some(dir) = path {
+                crate::gallery::open(&mut app, dir);
+            }
+        }
+        _ => {}
+    }
+    app
 }

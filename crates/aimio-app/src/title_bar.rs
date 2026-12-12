@@ -1,6 +1,7 @@
 //! 顶栏(48px):面包屑、布局分段、主题切换、打开按钮、窗口控制与拖拽区。
 //!
-//! 原 Aimio 隐藏系统标题栏自绘;cpui 用 `integrated_title_bar(true)` 达成同一形态:
+//! 原 Aimio 隐藏系统标题栏自绘;cpui 用 `decorations(false)` 达成同一形态
+//! (`integrated_title_bar` 仅 macOS 生效):
 //! 拖拽区标 `.drag_window()`(系统接管拖拽/双击最大化),窗口按钮调
 //! [`cpui::Ui::minimize_window`] / [`cpui::Ui::set_window_maximized`] / [`cpui::Ui::request_close`]
 //! ——关闭仍走 `close_requested` 拦截,未保存确认不被绕过(原版口径)。

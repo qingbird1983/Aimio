@@ -53,7 +53,7 @@ pub(crate) fn render_block(
 ) {
     match node.kind() {
         NodeKind::Paragraph => {
-            ui.column().w_fill().h(LINE_HEIGHT).children(|ui| {
+            ui.column().w_fill().children(|ui| {
                 render_runs_paragraph(ui, doc, node, colors);
             });
         }
@@ -129,7 +129,15 @@ fn render_runs_paragraph(
     node: &Node,
     colors: &DocumentColors,
 ) {
-    render_runs_weighted_paragraph(ui, doc, node, colors, None);
+    // 行高交给文字自身:wrap 后按行数长高;手动给容器定高会把多行段落压成一行。
+    let element = ui
+        .rich_text::<String>(|t| {
+            render_runs_weighted(t, doc, node, colors, None);
+        })
+        .line_height(LINE_HEIGHT);
+    if let Some(url) = element.selectable().clicked_key() {
+        open_in_browser(&url);
+    }
 }
 
 /// 同上,整段套显式字重(标题 500)。

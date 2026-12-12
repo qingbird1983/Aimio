@@ -18,3 +18,8 @@ aimio-config = { workspace = true }
 aimio-i18n = { workspace = true }
 # Q-052：删除只走系统回收站（Windows = IFileOperation），不做不可恢复的硬删除。
 trash = "5"
+
+[dev-dependencies]
+# examples/shot.rs：离屏渲染自检（ADR-0002）。只进 dev target，正式产物零新增依赖。
+cpui-test = { workspace = true }
+cpui-render = { workspace = true }

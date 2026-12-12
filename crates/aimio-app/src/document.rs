@@ -49,10 +49,22 @@ pub(crate) fn load(path: Option<&Path>) -> Document {
 
 /// 窗口标题:文档名 + 应用名;读取失败时加后缀;脏标记加 `*` 前缀。
 pub(crate) fn window_title(document: &Document, locale: Locale, dirty: bool) -> String {
+    // `name` 存的是完整路径(改名映射用);标题只显示文件名。
+    let label = |name: &str| {
+        Path::new(name)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or(name)
+            .to_owned()
+    };
     let title = match document {
-        Document::Loaded { name, .. } => format!("{name} — {APP_NAME}"),
+        Document::Loaded { name, .. } => format!("{} — {APP_NAME}", label(name)),
         Document::Failed { name, .. } => {
-            format!("{name} — {APP_NAME}{}", tr(locale, Text::TitleReadFailed))
+            format!(
+                "{} — {APP_NAME}{}",
+                label(name),
+                tr(locale, Text::TitleReadFailed)
+            )
         }
         Document::None => APP_NAME.to_owned(),
     };

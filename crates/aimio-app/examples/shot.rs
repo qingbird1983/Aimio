@@ -1,0 +1,104 @@
+//! 离屏自检截图:无窗口渲染一页 → PNG(ADR-0002;Phase-1 交付循环的前置)。
+//!
+//! 用法:
+//! `cargo run -p aimio-app --example shot -- --page settings --size 1400x900 --theme dark
+//!  --out tmp/shots/settings.png`
+//!
+//! 页面:`empty` / `document` / `preview` / `settings` / `gallery`。
+//! `--path` 对 document/preview 指定 Markdown 文件,对 gallery 指定目录。
+//! 字体用机器字体集:中文可显示;自检只求观感对照,不求跨机器逐像素一致。
+
+use std::path::PathBuf;
+
+fn main() {
+    let mut page = String::from("empty");
+    let mut width = 1400.0f32;
+    let mut height = 900.0f32;
+    let mut dark = false;
+    let mut path: Option<PathBuf> = None;
+    let mut out = PathBuf::from("tmp/shots/shot.png");
+    let tree = std::env::args().any(|arg| arg == "--tree");
+
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut index = 0;
+    while index < args.len() {
+        let arg = args[index].as_str();
+        let value = |index: usize, args: &[String]| args.get(index + 1).cloned();
+        match arg {
+            "--page" => {
+                if let Some(value) = value(index, &args) {
+                    page = value;
+                }
+            }
+            "--size" => {
+                if let Some((w, h)) = value(index, &args)
+                    .as_deref()
+                    .and_then(|s| s.split_once('x'))
+                {
+                    width = w.parse().unwrap_or(width);
+                    height = h.parse().unwrap_or(height);
+                }
+            }
+            "--theme" => {
+                dark = value(index, &args).is_some_and(|theme| theme == "dark");
+            }
+            "--path" => path = value(index, &args).map(PathBuf::from),
+            "--out" => {
+                if let Some(value) = value(index, &args) {
+                    out = PathBuf::from(value);
+                }
+            }
+            "--tree" => {}
+            other => {
+                eprintln!("未知参数 {other}");
+                std::process::exit(2);
+            }
+        }
+        // 每个带值参数都跳过它的值。
+        index += usize::from(matches!(
+            arg,
+            "--page" | "--size" | "--theme" | "--path" | "--out"
+        )) + 1;
+    }
+
+    let theme = if dark {
+        cpui::Theme::dark()
+    } else {
+        cpui::Theme::light()
+    };
+    let setup = cpui_test::Setup::new()
+        .size(width, height)
+        .theme(theme)
+        .fonts(cpui::FontSet::default());
+    let mut harness = cpui_test::Harness::with(setup, aimio_app::offscreen(&page, path, dark));
+    harness.settle();
+
+    if tree {
+        for role in [cpui_test::Role::Heading, cpui_test::Role::Label] {
+            for element in harness.all(role) {
+                println!("{role:?}: {:?}", element.name());
+            }
+        }
+    }
+
+    let image = harness.snapshot();
+    let rgba: Vec<u8> = image
+        .pixels
+        .iter()
+        .flat_map(|&pixel| [(pixel >> 16) as u8, (pixel >> 8) as u8, pixel as u8, 0xff])
+        .collect();
+    if let Some(parent) = out.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let png = cpui_render::png::encode(image.width, image.height, &rgba);
+    if let Err(error) = std::fs::write(&out, png) {
+        eprintln!("写入 {} 失败:{error}", out.display());
+        std::process::exit(1);
+    }
+    println!(
+        "{page} {}x{} → {}",
+        image.width,
+        image.height,
+        out.display()
+    );
+}

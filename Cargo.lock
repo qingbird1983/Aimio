@@ -164,6 +164,8 @@ dependencies = [
  "aimio-translate",
  "cpui",
  "cpui-icons",
+ "cpui-render",
+ "cpui-test",
  "trash",
 ]
 
@@ -761,6 +763,14 @@ dependencies = [
  "winit",
  "yeslogic-fontconfig-sys",
  "zeno",
+]
+
+[[package]]
+name = "cpui-test"
+version = "0.3.0"
+dependencies = [
+ "cpui",
+ "cpui-render",
 ]
 
 [[package]]

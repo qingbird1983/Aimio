@@ -43,3 +43,10 @@ mod workspace;
 
 /// 对外唯一入口(原版约定:lib.rs 只导出 `boot::run`)。
 pub use boot::run;
+
+/// 离屏自检入口(`examples/shot.rs`,ADR-0002):按页面名构造无窗口 App。
+/// 不属于对外 API;正式产物不使用。
+#[doc(hidden)]
+pub fn offscreen(page: &str, path: Option<std::path::PathBuf>, dark: bool) -> impl cpui::App {
+    boot::offscreen(page, path, dark)
+}

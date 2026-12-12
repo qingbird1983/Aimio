@@ -7,6 +7,11 @@
 
 ### Added
 
+- Phase-1 W1b 离屏自检工具(2026-12-12):`cargo run -p aimio-app --example shot -- --page
+  settings --size 1400x900 --theme dark --out tmp/shots/settings.png`——cpui-test Harness 无窗口
+  渲染任意页面为 PNG(empty/document/preview/settings/gallery,`--path` 指定文档或目录,
+  `--tree` 打印可访问性元素树);cpui-test / cpui-render 只进 aimio-app dev-dependencies。
+  AI 自检截图成为每页交付循环的前置(ADR-0002)。
 - Phase-1 立项(2026-12-12):UI 精修重做合同定稿(plans/phase-1-ui-rebuild.md,W1 硬 bug →
   W1b 离屏自检工具 → W2 组件层 → W3~W9 逐页 → W10 收尾,目标 L2,验收 = 逐页对照
   briefs/111 所有者目测 + 逻辑链路零回归)。
@@ -14,6 +19,14 @@
   cpui 官方测试 crate cpui-test 提供无窗口渲染——ADR-0002 采用其做 AI 自检工具(shot)
   与宫格真快照管线,ADR-0001 的快照降级项升级;调研沉淀 research/04,
   research/02「无离屏渲染」结论已修正。
+
+### Fixed
+
+- Phase-1 W1 硬 bug(2026-12-12):双标题栏——`Options::integrated_title_bar` 仅 macOS 生效,
+  Windows 改用 `decorations(false)` + 已就位的自绘顶栏/窗口按钮,系统标题栏消失;
+  预览多行段落文字重叠——根因是段落容器 `.h(LINE_HEIGHT)` 定高,改由 `rich_text.line_height(26)`
+  自动换行长高;窗口标题误用 `ui.title`(会画成页面顶部大标题)改 `ui.set_title`,且标题只显示
+  文件名而非全路径。cpui 用法核实结论沉淀 research/02 §3 纪律 10/11。
 
 - 治理对齐(2026-12-12):T2 治理体系装机——standards 00~10、.agents 交接中枢、ADR 制、
   Phase/Q 双轨看板、UI 视觉基准与页面清单、check-size/check-secrets 执行器;

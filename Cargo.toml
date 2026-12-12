@@ -23,6 +23,9 @@ aimio-i18n = { path = "crates/aimio-i18n" }
 # 转正式依赖时切 crates.io 版本线并在 standards 附录 A 登记准入。
 cpui = { path = "F:/Warehouse/Github/cpui/crates/cpui", features = ["jpeg", "webp"] }
 cpui-icons = { path = "F:/Warehouse/Github/cpui/crates/cpui-icons" }
+# 离屏渲染(仅 examples/shot.rs 与后续宫格快照管线;正式产物不链接,ADR-0002)。
+cpui-test = { path = "F:/Warehouse/Github/cpui/crates/cpui-test" }
+cpui-render = { path = "F:/Warehouse/Github/cpui/crates/cpui-render" }
 # 配置与译文缓存的序列化 + 稳定内容哈希键（继承自 Aimio 准入清单）。
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

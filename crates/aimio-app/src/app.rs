@@ -288,7 +288,7 @@ impl cpui::App for App {
         self.poll_scroll_window(ui);
 
         // 窗口标题:文档名 + 应用名,脏标记加 `*`(原版 window_title 口径)。
-        ui.title(crate::document::window_title(
+        ui.set_title(crate::document::window_title(
             &self.document,
             self.locale,
             self.dirty,
