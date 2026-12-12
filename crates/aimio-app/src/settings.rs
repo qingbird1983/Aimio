@@ -5,76 +5,209 @@
 //! 分区:通用 / 外观 / 翻译(provider 管理在 `settings_provider`)/ 代理 /
 //! 快捷键(只读表)/ 关于。容器与行控件走 W2 组件层(`components`)。
 
-use aimio_config::{DefaultTranslation, Language, ProxyMode, Startup};
+use aimio_config::{Language, ProxyMode, Startup};
 use aimio_i18n::Text;
 use cpui::{IconName, Ui};
 
 use crate::app::App;
-use crate::components::{card, group_label, setting_row};
+use crate::components::{card, group_label, row_divider, setting_row};
 use crate::config_store::save_config;
-use crate::tokens::{SETTINGS_NAV_WIDTH, SPACE_1, SPACE_2, SPACE_4, SPACE_6};
+use crate::tokens::{
+    SETTINGS_CONTENT_WIDTH, SETTINGS_NAV_WIDTH, SETTINGS_PAD_BOTTOM, SETTINGS_PAD_TOP,
+    SETTINGS_PAD_X, SPACE_2, SPACE_4,
+};
 
-/// 设置分区(左侧导航;选中态存 App,跨帧持久)。
+/// 设置分区(左侧导航;选中态存 App,跨帧持久)。原版 7 项。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum Section {
     #[default]
     General,
     Appearance,
+    Models,
     Translation,
-    Proxy,
+    Library,
     Shortcuts,
     About,
 }
 
-/// 整页渲染:左导航列 + 右内容。
+impl Section {
+    /// 导航顺序(原版口径)。
+    const ALL: [Section; 7] = [
+        Section::General,
+        Section::Appearance,
+        Section::Models,
+        Section::Translation,
+        Section::Library,
+        Section::Shortcuts,
+        Section::About,
+    ];
+
+    /// 导航与页面标题共用的文案。
+    fn label(self, app: &App) -> &'static str {
+        match self {
+            Section::General => app.tr(Text::SettingsGeneral),
+            Section::Appearance => app.tr(Text::SettingsAppearance),
+            Section::Models => app.tr(Text::SettingsModel),
+            Section::Translation => app.tr(Text::SettingsTranslation),
+            Section::Library => app.tr(Text::SettingsLibrary),
+            Section::Shortcuts => app.tr(Text::SettingsShortcuts),
+            Section::About => app.tr(Text::SettingsAbout),
+        }
+    }
+
+    /// 导航行图标(原版 Settings / Palette / Bot / Globe / BookOpen / SquareTerminal / Info,
+    /// cpui 图标集用最接近的等价图标)。
+    fn icon(self) -> IconName {
+        match self {
+            Section::General => IconName::Settings,
+            Section::Appearance => IconName::Palette,
+            Section::Models => IconName::Server,
+            Section::Translation => IconName::Globe,
+            Section::Library => IconName::FolderOpen,
+            Section::Shortcuts => IconName::Keyboard,
+            Section::About => IconName::Info,
+        }
+    }
+}
+
+/// 设置页整页:导航全高(含顶部 48 区按钮)+ 主区(顶栏 + 内容列)。
 ///
-/// `sidebar_item(&mut current, value, label)` 点击即改选中,当帧生效。
+/// 原版 settings_view.rs 结构:导航与文档侧栏同宽(280)、同一份可见性判定;
+/// 内容列在滚动区内水平居中,页面自带顶栏(不画文档顶栏)。
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
-    ui.row().w_fill().h_fill().children(|ui| {
-        // 左导航(窄列;原版 sidebar_item 形态)。
-        ui.column()
-            .w(SETTINGS_NAV_WIDTH)
-            .h_fill()
-            .p(SPACE_2)
-            .gap(SPACE_1)
-            .children(|ui| {
-                let labels = [
-                    app.tr(Text::SettingsGroupInterface),
-                    app.tr(Text::SettingsGroupDocument),
-                    app.tr(Text::SettingsGroupTranslationEngine),
-                    app.tr(Text::SettingsGroupProxy),
-                    app.tr(Text::SettingsShortcutsApp),
-                    app.tr(Text::SettingsAbout),
-                ];
-                let targets = [
-                    Section::General,
-                    Section::Appearance,
-                    Section::Translation,
-                    Section::Proxy,
-                    Section::Shortcuts,
-                    Section::About,
-                ];
-                for (target, label) in targets.into_iter().zip(labels) {
-                    ui.sidebar_item(&mut app.settings_section, target, label);
-                }
-            });
-        ui.vertical_separator();
-        // 右内容(滚动)。
-        ui.scroll().w_fill().h_fill().children(|ui| {
-            ui.column().w_fill().p(SPACE_6).gap(SPACE_4).children(|ui| {
-                match app.settings_section {
-                    Section::General => render_general(app, ui),
-                    Section::Appearance => render_appearance(app, ui),
-                    Section::Translation => crate::settings_provider::render(app, ui),
-                    Section::Proxy => render_proxy(app, ui),
-                    Section::Shortcuts => render_shortcuts(app, ui),
-                    Section::About => render_about(app, ui),
-                }
+    let nav = app.sidebar_visible(ui.window_size().0);
+    let background = ui.theme().background;
+    ui.column().w_fill().h_fill().bg(background).children(|ui| {
+        ui.row().w_fill().h_fill().children(|ui| {
+            if nav {
+                nav_column(app, ui);
+            }
+            ui.column().w_fill().h_fill().children(|ui| {
+                ui.row()
+                    .w_fill()
+                    .h(crate::title_bar::BAR_HEIGHT)
+                    .items_center()
+                    .gap(4.)
+                    .pl(if nav { 28. } else { 12. })
+                    .pr(16.)
+                    .children(|ui| {
+                        if !nav && ui.button("").ghost().icon(IconName::Sidebar).clicked() {
+                            app.sidebar_open = true;
+                        }
+                        ui.column().h_fill().w_fill().drag_window();
+                        crate::title_bar::window_controls(app, ui);
+                    });
+                content(app, ui);
             });
         });
     });
 }
 
+/// 左导航 rail(280,与文档侧栏同宽):顶部 48 区两个按钮 + 「设置」标题 + 7 行。
+fn nav_column(app: &mut App, ui: &mut Ui<'_>) {
+    let panel = ui.theme().muted;
+    ui.column()
+        .w(SETTINGS_NAV_WIDTH)
+        .h_fill()
+        .bg(panel)
+        .children(|ui| {
+            // 顶部 48 区:右对齐 [返回文档, 收起侧栏](原版 render_settings_nav)。
+            ui.row()
+                .w_fill()
+                .h(crate::title_bar::BAR_HEIGHT)
+                .items_center()
+                .justify_end()
+                .gap(4.)
+                .px(14.)
+                .children(|ui| {
+                    let back = app.tr(Text::SettingsBack);
+                    if ui
+                        .button("")
+                        .ghost()
+                        .icon(IconName::ArrowLeft)
+                        .icon_only()
+                        .tooltip(back)
+                        .clicked()
+                    {
+                        app.main_view = crate::app::MainView::Document;
+                    }
+                    let toggle = app.tr(Text::ToggleSidebar);
+                    if ui
+                        .button("")
+                        .ghost()
+                        .icon(IconName::Sidebar)
+                        .icon_only()
+                        .tooltip(toggle)
+                        .clicked()
+                    {
+                        app.sidebar_open = false;
+                    }
+                });
+            // 导航行(30 行 / 28 高亮,sidebar_item)。
+            ui.scroll().w_fill().h_fill().children(|ui| {
+                ui.column().w_fill().px(14.).children(|ui| {
+                    ui.text(app.tr(Text::Settings))
+                        .text_size(15.)
+                        .font_medium()
+                        .mx(4.)
+                        .mb(6.);
+                    let labels: [&'static str; 7] = Section::ALL.map(|section| section.label(app));
+                    for (section, label) in Section::ALL.into_iter().zip(labels) {
+                        ui.sidebar_item(&mut app.settings_section, section, label)
+                            .icon(section.icon());
+                    }
+                });
+            });
+        });
+}
+
+/// 内容列:滚动 + max 720 居中 + 24/40/60 内边距;顶部页面标题。
+fn content(app: &mut App, ui: &mut Ui<'_>) {
+    ui.scroll().w_fill().h_fill().children(|ui| {
+        ui.column().w_fill().items_center().children(|ui| {
+            ui.column()
+                .w_fill()
+                .max_w(SETTINGS_CONTENT_WIDTH)
+                .px(SETTINGS_PAD_X)
+                .pt(SETTINGS_PAD_TOP)
+                .pb(SETTINGS_PAD_BOTTOM)
+                .gap(SPACE_2)
+                .children(|ui| {
+                    ui.row().w_fill().items_center().children(|ui| {
+                        ui.text(app.settings_section.label(app))
+                            .text_size(20.)
+                            .font_medium();
+                        ui.spacer();
+                        // 模型页:标题行右侧「添加服务」(原版 models_page)。
+                        if app.settings_section == Section::Models
+                            && ui
+                                .button(app.tr(Text::SettingsAddProvider))
+                                .primary()
+                                .icon(IconName::Plus)
+                                .clicked()
+                        {
+                            app.settings_add_open = true;
+                            app.settings_add_filter.clear();
+                        }
+                    });
+                    match app.settings_section {
+                        Section::General => {
+                            render_general(app, ui);
+                            render_proxy(app, ui);
+                        }
+                        Section::Appearance => render_appearance(app, ui),
+                        Section::Models => crate::settings_provider::render_models(app, ui),
+                        Section::Translation => {
+                            crate::settings_provider::render_translation(app, ui)
+                        }
+                        Section::Library => render_library(app, ui),
+                        Section::Shortcuts => render_shortcuts(app, ui),
+                        Section::About => render_about(app, ui),
+                    }
+                });
+        });
+    });
+}
 /// 通用:界面语言 / 启动时打开 / 自动检查更新。
 fn render_general(app: &mut App, ui: &mut Ui<'_>) {
     group_label(ui, app.tr(Text::SettingsGroupInterface));
@@ -138,13 +271,75 @@ fn render_general(app: &mut App, ui: &mut Ui<'_>) {
                 }
             },
         );
+
+        row_divider(ui);
+        setting_row(
+            ui,
+            app.tr(Text::SettingsOpenHidesSidebar),
+            app.tr(Text::SettingsOpenHidesSidebarDesc),
+            |ui| {
+                let mut hides = app.config.opened_file_hides_sidebar;
+                ui.switch(&mut hides, "");
+                if hides != app.config.opened_file_hides_sidebar {
+                    app.config.opened_file_hides_sidebar = hides;
+                    save_config(app);
+                }
+            },
+        );
     });
 }
 
-/// 外观:默认布局 / 默认译文模式 / 页宽 / 打开文档收起侧栏。
+/// 外观:界面(主题)+ 文档(目录停靠 / 默认显示 / 正文宽度 / 滚动同步)。
 fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
+    group_label(ui, app.tr(Text::SettingsGroupInterface));
+    card(ui, |ui| {
+        setting_row(
+            ui,
+            app.tr(Text::SettingsTheme),
+            app.tr(Text::SettingsThemeDesc),
+            |ui| {
+                let mut dark = matches!(app.config.theme, aimio_config::Theme::Dark);
+                ui.segmented(&mut dark).children(|group| {
+                    group.item(false, app.tr(Text::ThemeOptionLight));
+                    group.item(true, app.tr(Text::ThemeOptionDark));
+                });
+                if dark != matches!(app.config.theme, aimio_config::Theme::Dark) {
+                    app.config.theme = if dark {
+                        aimio_config::Theme::Dark
+                    } else {
+                        aimio_config::Theme::Light
+                    };
+                    ui.set_theme(crate::tokens::app_theme(dark));
+                    save_config(app);
+                }
+            },
+        );
+    });
     group_label(ui, app.tr(Text::SettingsGroupDocument));
     card(ui, |ui| {
+        setting_row(
+            ui,
+            app.tr(Text::SettingsOutlineSide),
+            app.tr(Text::SettingsOutlineSideDesc),
+            |ui| {
+                let mut side = app.config.outline_side;
+                ui.segmented(&mut side).children(|group| {
+                    group.item(
+                        aimio_config::OutlineSide::Left,
+                        app.tr(Text::OutlineSideLeft),
+                    );
+                    group.item(
+                        aimio_config::OutlineSide::Right,
+                        app.tr(Text::OutlineSideRight),
+                    );
+                });
+                if side != app.config.outline_side {
+                    app.config.outline_side = side;
+                    save_config(app);
+                }
+            },
+        );
+        row_divider(ui);
         setting_row(
             ui,
             app.tr(Text::SettingsDefaultLayout),
@@ -173,29 +368,7 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
             },
         );
 
-        setting_row(
-            ui,
-            app.tr(Text::SettingsDefaultTranslation),
-            app.tr(Text::SettingsDefaultTranslationDesc),
-            |ui| {
-                let mut mode = app.config.default_translation;
-                ui.segmented(&mut mode).children(|group| {
-                    group.item(
-                        DefaultTranslation::Replace,
-                        app.tr(Text::SettingsTranslationReplace),
-                    );
-                    group.item(
-                        DefaultTranslation::SideBySide,
-                        app.tr(Text::SettingsTranslationSide),
-                    );
-                });
-                if mode != app.config.default_translation {
-                    app.config.default_translation = mode;
-                    app.translation_side_by_side = mode == DefaultTranslation::SideBySide;
-                    save_config(app);
-                }
-            },
-        );
+        row_divider(ui);
 
         setting_row(
             ui,
@@ -224,15 +397,16 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
             },
         );
 
+        row_divider(ui);
         setting_row(
             ui,
-            app.tr(Text::SettingsOpenHidesSidebar),
-            app.tr(Text::SettingsOpenHidesSidebarDesc),
+            app.tr(Text::SettingsScrollSync),
+            app.tr(Text::SettingsScrollSyncDesc),
             |ui| {
-                let mut hides = app.config.opened_file_hides_sidebar;
-                ui.switch(&mut hides, "");
-                if hides != app.config.opened_file_hides_sidebar {
-                    app.config.opened_file_hides_sidebar = hides;
+                let mut sync = app.config.scroll_sync.unwrap_or(true);
+                ui.switch(&mut sync, "");
+                if app.config.scroll_sync != Some(sync) {
+                    app.config.scroll_sync = Some(sync);
                     save_config(app);
                 }
             },
@@ -240,7 +414,63 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
     });
 }
 
-/// 代理:启用 / 模式 / 地址(翻译、更新、模型目录共用;原版 proxy 分区)。
+/// 文档库:说明 + 工作区根列表(每行路径 + 移除;原版 library_page)。
+fn render_library(app: &mut App, ui: &mut Ui<'_>) {
+    let roots: Vec<std::path::PathBuf> = app.workspaces.clone();
+    let empty = roots.is_empty();
+    let mut remove: Option<std::path::PathBuf> = None;
+    card(ui, |ui| {
+        let description = app.tr(Text::SettingsLibraryDesc);
+        let muted = ui.theme().muted_foreground;
+        let size = ui.theme().font_size;
+        ui.row()
+            .w_fill()
+            .px(crate::tokens::SETTINGS_ROW_PAD_X)
+            .py(17.)
+            .children(|ui| {
+                ui.text(description).text_size(size).text_color(muted);
+            });
+        if empty {
+            let empty_text = app.tr(Text::SettingsLibraryEmpty);
+            ui.row()
+                .w_fill()
+                .px(crate::tokens::SETTINGS_ROW_PAD_X)
+                .py(17.)
+                .children(|ui| {
+                    ui.text(empty_text).text_size(size).text_color(muted);
+                });
+        }
+        for root in &roots {
+            let path = root.display().to_string();
+            let response = ui
+                .row()
+                .w_fill()
+                .min_h(52.)
+                .items_center()
+                .gap(12.)
+                .px(crate::tokens::SETTINGS_ROW_PAD_X)
+                .children_with_response(|ui| {
+                    ui.text(path.clone()).text_size(size).truncate();
+                    ui.spacer();
+                    if ui
+                        .button(app.tr(Text::SettingsRemoveFolder))
+                        .ghost()
+                        .small()
+                        .clicked()
+                    {
+                        remove = Some(root.clone());
+                    }
+                })
+                .1;
+            let _ = response;
+        }
+    });
+    if let Some(root) = remove {
+        crate::sidebar::remove_workspace(app, &root);
+    }
+}
+
+/// 代理:启用 / 模式 / 地址(翻译、更新、模型目录共用;原版 proxy 分组)。
 fn render_proxy(app: &mut App, ui: &mut Ui<'_>) {
     group_label(ui, app.tr(Text::SettingsGroupProxy));
     card(ui, |ui| {

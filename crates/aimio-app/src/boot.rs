@@ -297,8 +297,10 @@ pub(crate) fn offscreen(
             app.main_view = crate::app::MainView::Settings;
             app.settings_section = match section {
                 "appearance" => crate::settings::Section::Appearance,
+                "model" => crate::settings::Section::Models,
+                "models" => crate::settings::Section::Models,
                 "translation" => crate::settings::Section::Translation,
-                "proxy" => crate::settings::Section::Proxy,
+                "library" => crate::settings::Section::Library,
                 "shortcuts" => crate::settings::Section::Shortcuts,
                 "about" => crate::settings::Section::About,
                 _ => crate::settings::Section::General,

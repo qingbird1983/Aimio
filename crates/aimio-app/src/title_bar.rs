@@ -74,14 +74,18 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
     crate::notice::render(app, ui);
 }
 
-/// 主区:顶栏 + 当前视图内容。
+/// 主区:顶栏 + 当前视图内容;设置页整页替换(自带顶栏,不画文档顶栏)。
 fn main_column(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    if app.main_view == MainView::Settings {
+        crate::settings::render(app, ui);
+        return;
+    }
     ui.column().w_fill().h_fill().children(|ui| {
         bar(app, ui);
         match app.main_view {
             MainView::Document => crate::panes::render_body(app, ui),
             MainView::Gallery => crate::gallery::render(app, ui),
-            MainView::Settings => crate::settings::render(app, ui),
+            MainView::Settings => {}
         }
     });
 }
@@ -413,7 +417,7 @@ fn collect_dialogs(app: &mut App, ui: &mut cpui::Ui<'_>) {
 
 /// 窗口控制:最小化 / 最大化还原 / 关闭。44×48 满高按钮(原版),悬停铺满,
 /// 关闭悬停用危险色;关闭仍走 close_requested 拦截。
-fn window_controls(app: &mut App, ui: &mut cpui::Ui<'_>) {
+pub(crate) fn window_controls(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let maximized = ui.window_maximized();
     ui.row().items_center().gap(0.).children(|ui| {
         if control_button(ui, "win-min", IconName::Minus, false) {

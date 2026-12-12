@@ -103,3 +103,27 @@ fn gallery_cards_keep_ratio_columns_and_gap() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn add_service_picker_lists_presets_and_opens_editor() {
+    let root = workspace("settings");
+    let mut harness = Harness::with(
+        Setup::new().size(1200, 800),
+        aimio_app::offscreen("settings/model", None, Some(root.clone()), false),
+    );
+    harness.settle();
+
+    // 模型页标题行的「添加服务」打开预设网格。
+    harness.click(Role::Button, "添加服务");
+    harness.settle();
+    let deepseek = harness.get(Role::Label, "DeepSeek");
+    assert!(deepseek.rect().w > 0.0);
+    harness.get(Role::Label, "自定义端点");
+
+    // 选中预设 → 进入编辑对话框(有「保存」)。
+    harness.click(Role::Label, "DeepSeek");
+    harness.settle();
+    harness.get(Role::Button, "保存");
+
+    let _ = fs::remove_dir_all(&root);
+}

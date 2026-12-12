@@ -157,6 +157,10 @@ pub(crate) struct App {
     pub(crate) main_view: MainView,
     /// 设置页当前分区(导航;进设置页持久)。
     pub(crate) settings_section: crate::settings::Section,
+    /// 「添加服务」对话框打开中(设置·模型页)。
+    pub(crate) settings_add_open: bool,
+    /// 添加服务对话框的筛选词。
+    pub(crate) settings_add_filter: String,
     /// 宫格的目录栈(栈顶 = 当前目录;面包屑可回退)。
     pub(crate) gallery_stack: Vec<PathBuf>,
     /// 宫格卡片预览(文件路径 → 修改时间 + 正文行);mtime 不变就复用。
@@ -235,6 +239,8 @@ impl App {
             gallery_stack: Vec::new(),
             gallery_previews: HashMap::new(),
             settings_section: crate::settings::Section::default(),
+            settings_add_open: false,
+            settings_add_filter: String::new(),
             find: crate::find_replace::FindState::default(),
             editor_response: None,
             source: String::new(),

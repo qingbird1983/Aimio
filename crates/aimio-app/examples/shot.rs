@@ -20,6 +20,7 @@ fn main() {
     let mut workspace: Option<PathBuf> = None;
     let mut out = PathBuf::from("tmp/shots/shot.png");
     let mut hover: Option<(f32, f32)> = None;
+    let mut clicks: Vec<String> = Vec::new();
     let tree = std::env::args().any(|arg| arg == "--tree");
 
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -60,6 +61,11 @@ fn main() {
                     hover = Some((x.parse().unwrap_or(0.0), y.parse().unwrap_or(0.0)));
                 }
             }
+            "--click" => {
+                if let Some(value) = value(index, &args) {
+                    clicks.extend(value.split(',').map(str::to_owned));
+                }
+            }
             "--tree" => {}
             other => {
                 eprintln!("未知参数 {other}");
@@ -69,7 +75,14 @@ fn main() {
         // 每个带值参数都跳过它的值。
         index += usize::from(matches!(
             arg,
-            "--page" | "--size" | "--theme" | "--path" | "--workspace" | "--out" | "--hover"
+            "--page"
+                | "--size"
+                | "--theme"
+                | "--path"
+                | "--workspace"
+                | "--out"
+                | "--hover"
+                | "--click"
         )) + 1;
     }
 
@@ -81,6 +94,14 @@ fn main() {
     let mut harness =
         cpui_test::Harness::with(setup, aimio_app::offscreen(&page, path, workspace, dark));
     harness.settle();
+    for name in &clicks {
+        if let Some(label) = name.strip_prefix('@') {
+            harness.click(cpui_test::Role::Label, label);
+        } else {
+            harness.click(cpui_test::Role::Button, name);
+        }
+        harness.settle();
+    }
     if let Some(at) = hover {
         harness.move_to(at);
         harness.settle();

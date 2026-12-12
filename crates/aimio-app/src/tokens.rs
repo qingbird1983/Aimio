@@ -6,18 +6,29 @@
 
 use cpui::{Color, Theme};
 
-/// 间距刻度:4 / 8 / 12 / 16 / 24(页面 24,卡片行 12~16,控件间 4~8)。
+/// 间距刻度:4 / 8 / 12 / 16(页面 24 见设置页常量,卡片行 12~16,控件间 4~8)。
 pub(crate) const SPACE_1: f32 = 4.;
 pub(crate) const SPACE_2: f32 = 8.;
 pub(crate) const SPACE_3: f32 = 12.;
 pub(crate) const SPACE_4: f32 = 16.;
-pub(crate) const SPACE_6: f32 = 24.;
 
 /// 侧栏工作区行 / 树高亮选中胶囊圆角(原版 9;卡片走 `theme.radius_lg` = 12)。
 pub(crate) const RADIUS_ITEM: f32 = 9.;
 
-/// 设置页左导航列宽(原版约 200)。
-pub(crate) const SETTINGS_NAV_WIDTH: f32 = 200.;
+/// 设置页左导航列宽(原版与文档侧栏同构:SIDEBAR_WIDTH = 280)。
+pub(crate) const SETTINGS_NAV_WIDTH: f32 = 280.;
+
+/// 设置内容列(原版 settings_widgets:最大宽 720,水平居中,内边距 24/40/60)。
+pub(crate) const SETTINGS_CONTENT_WIDTH: f32 = 720.;
+pub(crate) const SETTINGS_PAD_X: f32 = 24.;
+pub(crate) const SETTINGS_PAD_TOP: f32 = 40.;
+pub(crate) const SETTINGS_PAD_BOTTOM: f32 = 60.;
+
+/// 设置卡片 / 行(原版:圆角 16,行内边距 18/17,行最小高 62)。
+pub(crate) const SETTINGS_CARD_RADIUS: f32 = 16.;
+pub(crate) const SETTINGS_ROW_PAD_X: f32 = 18.;
+pub(crate) const SETTINGS_ROW_PAD_Y: f32 = 17.;
+pub(crate) const SETTINGS_ROW_MIN_H: f32 = 62.;
 
 /// 应用主题:cpui 亮 / 暗基底 + 原版差异项。
 ///
