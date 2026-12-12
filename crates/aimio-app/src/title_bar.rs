@@ -151,9 +151,7 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>) {
             return;
         }
         MainView::Gallery => {
-            ui.text(app.tr(Text::SettingsLibrary))
-                .font_medium()
-                .text_size(size);
+            crate::gallery::breadcrumb(app, ui);
             return;
         }
         MainView::Document => {}

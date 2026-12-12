@@ -1,4 +1,4 @@
-//! 侧栏布局锁定(W5):同层图标/文字同列,子级缩进 14/级。
+//! 布局锁定:侧栏行网格(W5)+ 宫格卡片几何(W6)。
 //!
 //! 用 cpui-test Harness 的 rect 断言,不靠截图目测——偏离 1px 测试就红。
 
@@ -7,20 +7,23 @@ use std::path::PathBuf;
 
 use cpui_test::{Harness, Role, Setup};
 
-/// 临时工作区:workspace/a.md、c.md、sub/b.md。
-fn workspace() -> PathBuf {
-    let root = std::env::temp_dir().join(format!("aimio-layout-{}", std::process::id()));
+/// 临时工作区:workspace/a.md、c.md、d.md、sub/b.md。
+///
+/// 每个测试用独立目录(并发跑时同进程共享 pid,不能只靠 pid 区分)。
+fn workspace(tag: &str) -> PathBuf {
+    let root = std::env::temp_dir().join(format!("aimio-layout-{}-{tag}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(root.join("sub")).unwrap();
     fs::write(root.join("a.md"), "# A\n").unwrap();
     fs::write(root.join("c.md"), "# C\n").unwrap();
+    fs::write(root.join("d.md"), "# D\n").unwrap();
     fs::write(root.join("sub/b.md"), "# B\n").unwrap();
     root
 }
 
 #[test]
 fn sidebar_rows_align_on_one_column() {
-    let root = workspace();
+    let root = workspace("sidebar");
     let name = root.file_name().unwrap().to_string_lossy().into_owned();
     let mut harness = Harness::with(
         Setup::new().size(1440, 900),
@@ -52,6 +55,51 @@ fn sidebar_rows_align_on_one_column() {
     harness.settle();
     let child = harness.get(Role::Label, "b.md").rect();
     assert_eq!(child.x, top_file.x + 14.0, "child indent");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn gallery_cards_keep_ratio_columns_and_gap() {
+    let root = workspace("gallery");
+    let mut harness = Harness::with(
+        Setup::new().size(1440, 900),
+        aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+    );
+    harness.settle();
+
+    // 宽屏 4 列:四个卡片同一行,卡片宽高比 1.2,列距 20。
+    let a = harness.get(Role::Button, "a").rect();
+    let c = harness.get(Role::Button, "c").rect();
+    let d = harness.get(Role::Button, "d").rect();
+    let sub = harness.get(Role::Button, "sub").rect();
+
+    assert_eq!(sub.y, a.y, "first row shares y");
+    assert_eq!(a.y, c.y, "first row shares y");
+    assert_eq!(c.y, d.y, "first row shares y");
+    assert!((a.w - d.w).abs() <= 1.0, "uniform card width");
+    assert!((a.h - sub.h).abs() <= 1.0, "uniform card height");
+    assert!(
+        (a.h / a.w - 1.2).abs() < 0.02,
+        "card ratio 1.2, got {}",
+        a.h / a.w
+    );
+    assert!(
+        ((c.x - a.x) - (a.w + 20.0)).abs() <= 1.0,
+        "column gap 20, got {}",
+        c.x - a.x - a.w
+    );
+    assert!(
+        ((a.x - sub.x) - (a.w + 20.0)).abs() <= 1.0,
+        "dir and file share the row grid"
+    );
+    assert!(d.x + d.w <= 1440.0, "last column stays inside the window");
+
+    // 点目录卡进入下一层,宫格换成该目录的内容。
+    harness.click_at((sub.x + sub.w / 2., sub.y + sub.h / 2.));
+    harness.settle();
+    let b = harness.get(Role::Button, "b").rect();
+    assert!((b.w - a.w).abs() <= 1.0, "same card width one level down");
 
     let _ = fs::remove_dir_all(&root);
 }

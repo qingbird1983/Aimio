@@ -4,7 +4,7 @@
 //! 每帧由 [`cpui::App::ui`] 重新声明界面。状态分组与原 Aimio `app.rs` 对齐,
 //! 随里程碑逐段落位:翻译(M3)→ 预览渲染(M4)→ 配置镜像(M5)→ 宫格(M6)。
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -17,6 +17,7 @@ use aimio_translate::{
 };
 
 use crate::document::{self, Document};
+use crate::gallery::PreviewLine;
 use crate::workspace::Entry;
 
 /// 在途解析的结果:代次 + 解析后的文档与派生数据。
@@ -155,6 +156,9 @@ pub(crate) struct App {
     pub(crate) settings_section: crate::settings::Section,
     /// 宫格的目录栈(栈顶 = 当前目录;面包屑可回退)。
     pub(crate) gallery_stack: Vec<PathBuf>,
+    /// 宫格卡片预览(文件路径 → 修改时间 + 正文行);mtime 不变就复用。
+    pub(crate) gallery_previews:
+        HashMap<PathBuf, (Option<std::time::SystemTime>, Vec<PreviewLine>)>,
     pub(crate) layout: Layout,
     /// 分栏右栏宽度(320..1000;拖动不落盘,原版只存内存)。
     pub(crate) split_pane: f32,
@@ -224,6 +228,7 @@ impl App {
             prompt: None,
             main_view: MainView::default(),
             gallery_stack: Vec::new(),
+            gallery_previews: HashMap::new(),
             settings_section: crate::settings::Section::default(),
             find: crate::find_replace::FindState::default(),
             editor_response: None,
