@@ -1,6 +1,6 @@
 # Phase 1:UI 精修重做(UI 层 L0 → L2)
 
-- 状态:草稿(待所有者定稿;定稿即约束实现,动代码后范围变更须走本文件修订)
+- 状态:定稿(2026-12-12 所有者确认;定稿即约束实现,范围变更须修订本文件并经所有者确认)
 - 日期:2026-12-12
 - 关联:[00-roadmap.md](00-roadmap.md) §1.1 · [research/03 UI 差距审计](../research/03-ui-gap-audit-2026-12-12.md) · [research/04 离屏渲染](../research/04-offscreen-render.md) · [visual-baseline](../ui/visual-baseline.md) · [pages.md](../ui/pages.md) · ADR-0001 · [ADR-0002](../adr/ADR-0002-offscreen-via-cpui-test.md) · [standards/10](../standards/10-ui-delivery.md)
 - 何时读:Phase-1 全程;每个工作单元开工前重读对应节与 research/03 对应小节

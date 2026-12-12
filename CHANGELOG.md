@@ -7,8 +7,9 @@
 
 ### Added
 
-- Phase-1 立项(2026-12-12):UI 精修重做合同草稿(plans/phase-1-ui-rebuild.md,W1 硬 bug →
-  W1b 离屏自检工具 → W2 组件层 → W3~W9 逐页 → W10 收尾,目标 L2),待所有者定稿。
+- Phase-1 立项(2026-12-12):UI 精修重做合同定稿(plans/phase-1-ui-rebuild.md,W1 硬 bug →
+  W1b 离屏自检工具 → W2 组件层 → W3~W9 逐页 → W10 收尾,目标 L2,验收 = 逐页对照
+  briefs/111 所有者目测 + 逻辑链路零回归)。
 - 离屏渲染能力确认(2026-12-12):rune(MIT)调研定调「不移植代码、参考工作流」;
   cpui 官方测试 crate cpui-test 提供无窗口渲染——ADR-0002 采用其做 AI 自检工具(shot)
   与宫格真快照管线,ADR-0001 的快照降级项升级;调研沉淀 research/04,
