@@ -52,6 +52,8 @@ impl App {
                 self.saved_text = text;
                 self.dirty = false;
                 self.message = Some(tr(locale, Text::Saved).to_owned());
+                // 内容变了：首页快照已过期，重新入队后台静默生成（Q-075）。
+                crate::thumb_shot::enqueue(cx, vec![path.clone()]);
                 cx.notify();
                 true
             }

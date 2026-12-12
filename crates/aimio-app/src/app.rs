@@ -451,8 +451,10 @@ impl Render for App {
         // 缩略图行内图的下载请求会滞留队列。
         let weak = cx.weak_entity();
         let proxy = self.effective_proxy();
-        crate::remote_image::bind_refresh(cx, weak, proxy);
+        crate::remote_image::bind_refresh(cx, weak.clone(), proxy);
         crate::remote_image::flush(cx);
+        // 快照管线（Q-075）：生成完成后经 weak 通知宫格重建贴图。
+        crate::thumb_shot::bind_app(weak);
         // 窄窗自动收起带滞回：避免窗口在阈值附近拉宽/拉窄时反复收放（文件树闪）。
         self.sync_sidebar_auto_hide(window);
         // 宫格卡点击只登记路径（卡片实体拿不到窗口）；放到本轮渲染结束后处理，

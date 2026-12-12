@@ -13,9 +13,9 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme as _, tooltip::Tooltip, v_flex};
 use gpui_kit::gpui::{
     AnyElement, App as GpuiApp, Bounds, BoxShadow, Context as GpuiContext, FontWeight,
-    InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, ParentElement as _, Render,
-    SharedString, StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, canvas, div,
-    hsla, point, px,
+    InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, ObjectFit,
+    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _,
+    StyledImage as _, WeakEntity, Window, canvas, div, hsla, img, point, px,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 
@@ -359,7 +359,20 @@ impl GalleryCard {
                     .truncate()
                     .child(SharedString::from(self.model.name.clone())),
             );
-        if let Some(state) = &self.model.state {
+        if let Some(snapshot) = &self.model.snapshot {
+            // 快照命中（Q-075）：直接贴文档首页栅格图，比例与预览同源（结构正确）。
+            // 图片源必须是 ImageSource::from(PathBuf)（文件系统路径）；字符串会被
+            // 当作资源 URI 交给资产系统，加载失败显示空白。
+            el = el.child(
+                div().flex_1().min_h_0().overflow_hidden().child(
+                    img(gpui_kit::gpui::ImageSource::from(snapshot.clone()))
+                        .max_w_full()
+                        .max_h_full()
+                        .object_fit(ObjectFit::ScaleDown),
+                ),
+            );
+        } else if let Some(state) = &self.model.state {
+            // 兜底：快照未生成时沿用文本微缩（Q-074 链路）。
             el = el.child(
                 div()
                     .flex_1()

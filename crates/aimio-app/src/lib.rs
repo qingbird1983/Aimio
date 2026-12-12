@@ -56,6 +56,7 @@ mod settings_widgets;
 mod shortcuts;
 mod sidebar;
 mod sidebar_row;
+mod thumb_shot;
 mod title_bar;
 mod toolbar_button;
 mod translate;

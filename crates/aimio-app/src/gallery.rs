@@ -41,6 +41,8 @@ struct RebuildKey {
     columns: usize,
     col_w: i32,
     locale: aimio_i18n::Locale,
+    /// 快照代数（Q-075）：后台每生成一份快照 +1，触发卡片重建贴图。
+    snapshots: u64,
 }
 
 pub(crate) struct GalleryState {
@@ -221,6 +223,7 @@ impl App {
             columns: grid.columns,
             col_w: (grid.col_w * 10.).round() as i32,
             locale: self.locale,
+            snapshots: crate::thumb_shot::generation(),
         };
         if self.gallery.key.as_ref() == Some(&key) {
             return;
@@ -229,14 +232,35 @@ impl App {
 
         let weak = cx.weak_entity();
         let locale = self.locale;
+        let dark = cx.theme().is_dark();
+        // 快照扫描（Q-075）：命中的直接贴图；缺失的进后台空闲队列静默生成。
+        let mut missing = Vec::new();
+        let mut snapshots: Vec<Option<PathBuf>> = Vec::with_capacity(nodes.len());
+        for node in &nodes {
+            snapshots.push(if node.is_dir {
+                None
+            } else {
+                match crate::thumb_shot::lookup(&node.path, dark) {
+                    Some(file) => Some(file),
+                    None => {
+                        missing.push(node.path.clone());
+                        None
+                    }
+                }
+            });
+        }
+        if !missing.is_empty() {
+            crate::thumb_shot::enqueue(cx, missing);
+        }
         // 每张卡一个独立实体；行只负责布局（滚动时卡片实体被 cached 复用）。
         let mut cards = Vec::with_capacity(nodes.len());
-        for node in &nodes {
+        for (node, snapshot) in nodes.iter().zip(snapshots) {
             let model = Card {
                 path: node.path.clone(),
                 name: node.name.clone(),
                 folder_items: node.is_dir.then_some(node.count),
                 papers: node.papers,
+                snapshot,
                 front_title: node.front.as_ref().map(|path| {
                     path.file_stem()
                         .and_then(|stem| stem.to_str())

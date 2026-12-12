@@ -131,6 +131,8 @@ pub(crate) struct Card {
     pub(crate) folder_items: Option<usize>,
     /// 文件夹卡的纸张数（子文档数，最多 3；0 = 空文件夹）。
     pub(crate) papers: usize,
+    /// 文档首页快照（Q-075）：命中时卡片直接贴图，文本微缩退为兜底。
+    pub(crate) snapshot: Option<PathBuf>,
     /// 前纸显示的第一份子文档：标题与缩略状态。
     pub(crate) front_title: Option<String>,
     pub(crate) front_state: Option<Entity<TextViewState>>,
