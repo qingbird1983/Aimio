@@ -7,6 +7,14 @@
 
 ### Added
 
+- M3 翻译闭环:全文与窗口化翻译、N 路并发 + 按序回填、流式进度、中断与失败重试、
+  块哈希缓存(作用域隔离)、免费源(Microsoft/Google)与 mock 演示引擎、导出 `.zh.md`。
+- M4 渲染:Markdown 基础渲染(标题/段落/列表/引用/代码块/表格/本地图片/
+  frontmatter)、逐段对照虚拟列表(翻译此段)、源码/分栏/单栏三布局、明暗文档主题。
+- M5 设置页:通用/外观/翻译/代理/快捷键/关于;provider 基座管理与默认模型;
+  语言与主题即时切换。
+- M6 宫格:目录栈下钻 + 卡片网格 + 右键菜单同源;通知层 toast 化。
+
 - M0 骨架:Rust workspace(eight members)、逻辑层五 crate 自 Aimio v0.1.4 迁入
   (aimio-md / aimio-translate / aimio-config / aimio-i18n / aimio-update)、xtask。
 - 应用身份隔离:配置目录 `%APPDATA%\Aimio-MD`(XDG:`aimio-md`)、环境变量前缀

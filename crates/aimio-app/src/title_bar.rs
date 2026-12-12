@@ -17,20 +17,22 @@ const BAR_HEIGHT: f32 = 48.;
 /// 侧栏拖宽落盘防抖(350ms 无变化即写配置;原版 rail 口径)。
 const SIDEBAR_SAVE_DEBOUNCE: f64 = 0.35;
 
-/// 根界面组装:顶栏 + 正文(侧栏 pane 可拖宽 + 内容区)+ 模态层(未保存确认 / 文件操作)。
+/// 根界面组装:顶栏 + 正文(按主视图分发)+ 模态层(未保存确认 / 文件操作)。
 pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
     ui.column().w_fill().h_fill().children(|ui| {
         bar(app, ui);
-        if app.main_view == crate::app::MainView::Settings {
-            crate::settings::render(app, ui);
-        } else {
-            ui.row().w_fill().h_fill().children(|ui| {
-                if app.sidebar_open {
-                    render_resizable_body(app, ui);
-                } else {
-                    crate::panes::render_body(app, ui);
-                }
-            });
+        match app.main_view {
+            crate::app::MainView::Settings => crate::settings::render(app, ui),
+            crate::app::MainView::Gallery => crate::gallery::render(app, ui),
+            crate::app::MainView::Document => {
+                ui.row().w_fill().h_fill().children(|ui| {
+                    if app.sidebar_open {
+                        render_resizable_body(app, ui);
+                    } else {
+                        crate::panes::render_body(app, ui);
+                    }
+                });
+            }
         }
     });
     crate::document::render_unsaved(app, ui);
@@ -166,6 +168,28 @@ fn open_buttons(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
     if ui.button("").ghost().icon(IconName::FolderPlus).clicked() {
         ui.show_file_dialog("open-folder", cpui::FileDialog::open_folder());
+    }
+    // 宫格 ↔ 文档切换(原版顶栏宫格图标口径)。
+    if ui
+        .button("")
+        .ghost()
+        .icon(if app.main_view == crate::app::MainView::Gallery {
+            IconName::FileText
+        } else {
+            IconName::Modules
+        })
+        .clicked()
+    {
+        app.main_view = if app.main_view == crate::app::MainView::Gallery {
+            crate::app::MainView::Document
+        } else if app.gallery_stack.is_empty()
+            && let Some(root) = app.workspaces.first()
+        {
+            crate::gallery::open(app, root.clone());
+            crate::app::MainView::Gallery
+        } else {
+            crate::app::MainView::Gallery
+        };
     }
     // 设置页入口(齿轮);再次点击回文档。
     if ui.button("").ghost().icon(IconName::Settings).clicked() {

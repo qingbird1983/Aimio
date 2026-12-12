@@ -14,6 +14,7 @@ mod document;
 mod document_theme;
 mod editor_commands;
 mod file_ops;
+mod gallery;
 mod md_inline;
 mod md_view;
 mod menu;

@@ -25,11 +25,12 @@ pub(crate) type ParseOutcome = crate::translate::Parsed;
 /// 在途扫描的结果:代次 + (工作区根, 扫描树) 列表。
 pub(crate) type ScanResults = std::sync::mpsc::Receiver<(u64, Vec<(PathBuf, Vec<Entry>)>)>;
 
-/// 主视图:文档 / 设置。宫格(M6)随宫格阶段加入。
+/// 主视图:文档 / 宫格 / 设置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum MainView {
     #[default]
     Document,
+    Gallery,
     Settings,
 }
 
@@ -152,6 +153,8 @@ pub(crate) struct App {
     pub(crate) main_view: MainView,
     /// 设置页当前分区(导航;进设置页持久)。
     pub(crate) settings_section: crate::settings::Section,
+    /// 宫格的目录栈(栈顶 = 当前目录;面包屑可回退)。
+    pub(crate) gallery_stack: Vec<PathBuf>,
     pub(crate) layout: Layout,
     /// 分栏右栏宽度(320..1000;拖动不落盘,原版只存内存)。
     pub(crate) split_pane: f32,
@@ -215,6 +218,7 @@ impl App {
             unsaved: None,
             prompt: None,
             main_view: MainView::default(),
+            gallery_stack: Vec::new(),
             settings_section: crate::settings::Section::default(),
             find: crate::find_replace::FindState::default(),
             editor_response: None,
