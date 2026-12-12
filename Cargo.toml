@@ -35,9 +35,9 @@ ureq = { version = "3.5", features = ["json", "socks-proxy"] }
 # 版本线与准入理由见 standards/02 附录 A。
 markdown = "1.0.0"
 # Q-002（Windows 风险验证）挂入：UI 框架本体 + 性能 HUD（滚动预算量具）。
-# "0.12" 语义即 ^0.12（>=0.12.0, <0.13.0）；tree-sitter-markdown 供 Editor 高亮 Markdown（Q-006 依赖项，一并列测）。
+# "0.13" 语义即 ^0.13（>=0.13.0, <0.14.0）；gpui-base 0.13 含折行切断多字节字符的 panic 修复（gpui-kit #4307/#4309）；tree-sitter-markdown 供 Editor 高亮 Markdown（Q-006 依赖项，一并列测）。
 # Q-041：代码块语法高亮走 tree-sitter，按语法覆盖文档用到的语言（json 随基础 feature）。
-gpui-kit = { version = "0.12", features = [
+gpui-kit = { version = "0.13", features = [
     "tree-sitter-markdown",
     "tree-sitter-javascript",
     "tree-sitter-typescript",
@@ -46,7 +46,7 @@ gpui-kit = { version = "0.12", features = [
     "tree-sitter-bash",
     "tree-sitter-sql",
 ] }
-gpui-fps = "0.12"
+gpui-fps = "0.13"
 
 # 调试构建也要能用：文本整形、布局、字体都在依赖里。依赖按 opt-level 0 编时，
 # 长文档一次重排要 400ms 以上（release 52ms），交互看上去像"卡死"，其实是没优化。

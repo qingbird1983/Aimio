@@ -6,7 +6,7 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use aimio_i18n::{Locale, Text, fill, tr};
 use gpui_kit::assets::IconName;
@@ -22,6 +22,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use crate::app::App;
 use crate::gallery_geometry::Grid;
 use crate::gallery_paint::{FOLDER_RADIUS, front_paper_top};
+use crate::gallery_spring::{BUTTON_SPRING, FRAME, FRONT_SPRING, PAPER_SPRING, Spring};
 use crate::gallery_thumb::{Card, thumb_text_view};
 use crate::menu::MenuTarget;
 use crate::sidebar::{ink, muted};
@@ -35,53 +36,6 @@ const CARD_RADIUS: f32 = 18.;
 const MORE_BUTTON: f32 = 24.;
 const DOC_MORE_INSET: f32 = CARD_RADIUS - MORE_BUTTON / 2.;
 const FOLDER_MORE_INSET: f32 = FOLDER_RADIUS - MORE_BUTTON / 2.;
-/// 每帧推进的间隔。
-const FRAME: Duration = Duration::from_millis(16);
-/// 纸张弹簧（后 → 前）：刚度 / 阻尼照 quiet-md `folder_card.rs`；欠阻尼带一点回弹。
-const PAPER_SPRING: [(f32, f32); 3] = [(170., 15.5), (230., 18.), (320., 21.)];
-/// 玻璃前片的弹簧（quiet-md 的 open）。
-const FRONT_SPRING: (f32, f32) = (260., 21.);
-/// `…` 按钮淡入（quiet-md 的 QUICK）。
-const BUTTON_SPRING: (f32, f32) = (520., 46.);
-
-/// 一维阻尼弹簧：`k` 刚度、`c` 阻尼；每帧切 4 个子步积分。
-#[derive(Clone, Copy)]
-struct Spring {
-    p: f32,
-    v: f32,
-    to: f32,
-    k: f32,
-    c: f32,
-}
-
-impl Spring {
-    const fn new((k, c): (f32, f32)) -> Self {
-        Self {
-            p: 0.,
-            v: 0.,
-            to: 0.,
-            k,
-            c,
-        }
-    }
-
-    fn step(&mut self, dt: f32) -> bool {
-        if self.p == self.to && self.v == 0. {
-            return false;
-        }
-        for _ in 0..4 {
-            self.v += (self.k * (self.to - self.p) - self.c * self.v) * dt / 4.;
-            self.p += self.v * dt / 4.;
-        }
-        if (self.p - self.to).abs() < 0.002 && self.v.abs() < 0.02 {
-            self.p = self.to;
-            self.v = 0.;
-            false
-        } else {
-            true
-        }
-    }
-}
 
 /// 一张卡的可变状态；`Card` 是它展示的数据。
 pub(crate) struct GalleryCard {
@@ -239,8 +193,33 @@ impl GalleryCard {
                 .absolute()
                 .size_full(),
             );
-        // 前纸内容：真实缩略；夹在两层 canvas 之间，让玻璃前片盖住下半。
-        if let (Some(title), Some(state)) = (&self.model.front_title, &self.model.front_state) {
+        // 前纸内容：第一份子文档的首页快照（与文档卡同源同规则，Q-075 补齐）；
+        // 快照未生成期间兜底文本微缩。夹在两层 canvas 之间，让玻璃前片盖住下半。
+        if let Some(title) = &self.model.front_title {
+            let body = match (&self.model.front_snapshot, &self.model.front_state) {
+                (Some(snapshot), _) => div()
+                    .mt(px(8.))
+                    .h(px(h * 0.64 - 30.))
+                    .overflow_hidden()
+                    // 图片源必须是 ImageSource::from(PathBuf)：字符串会被当资源
+                    // URI 交给资产系统，加载失败显示空白。
+                    .child(
+                        img(gpui_kit::gpui::ImageSource::from(snapshot.clone()))
+                            .max_w_full()
+                            .max_h_full()
+                            .object_fit(ObjectFit::ScaleDown),
+                    ),
+                (_, Some(state)) => div()
+                    .mt(px(8.))
+                    .h(px(h * 0.64 - 30.))
+                    .overflow_hidden()
+                    .text_size(px(15. * SCALE))
+                    // 兜底文本微缩；前纸缩略的是文件夹里的子文档，
+                    // 图片相对路径以文件夹为基准。
+                    .child(thumb_text_view(state, &self.model.path, dark, SCALE, 20)),
+                // 没有快照也没有缩略状态：前纸只留标题。
+                _ => div().mt(px(8.)).h(px(h * 0.64 - 30.)).overflow_hidden(),
+            };
             el = el.child(
                 div()
                     .absolute()
@@ -257,15 +236,7 @@ impl GalleryCard {
                             .truncate()
                             .child(SharedString::from(title.clone())),
                     )
-                    .child(
-                        div()
-                            .mt(px(8.))
-                            .max_h(px(h * 0.64 - 30.))
-                            .overflow_hidden()
-                            .text_size(px(15. * SCALE))
-                            // 前纸缩略的是文件夹里的子文档，图片相对路径以文件夹为基准。
-                            .child(thumb_text_view(state, &self.model.path, dark, SCALE, 20)),
-                    ),
+                    .child(body),
             );
         }
         el.child(

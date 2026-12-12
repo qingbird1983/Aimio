@@ -95,6 +95,9 @@ impl App {
                 this.gallery.invalidate();
                 // 扫描结果里可能就有当前文档：展开它的各级祖先目录。
                 this.reveal_document();
+                // 快照主动抓取（ADR-0013）：扫描一落地就把整棵树的文档交给后台
+                // 并行队列，不等用户进目录；未变更的由 worker 按内容哈希跳过。
+                crate::thumb_shot::enqueue_workspace(&this.scanned, cx);
                 cx.notify();
             })
             .ok();

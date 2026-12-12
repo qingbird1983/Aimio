@@ -335,7 +335,9 @@ pub fn run() {
             };
             let path = args.path.clone();
             let engine = engine.clone();
-            gpui_kit::open_window(options, cx, |window, cx| {
+            // 0.13 起窗口异步打开：返回 Task，落位后 resolve。主窗开不出来
+            // 等同启动失败，保持原 `.expect` 语义——等待结果，失败即 panic。
+            let opened = gpui_kit::open_window(options, cx, move |window, cx| {
                 cx.new(|cx| {
                     App::new(
                         path.clone(),
@@ -347,8 +349,13 @@ pub fn run() {
                         cx,
                     )
                 })
+            });
+            cx.spawn(async move |_| {
+                if opened.await.is_err() {
+                    panic!("aimio: failed to open window");
+                }
             })
-            .expect("aimio: failed to open window");
+            .detach();
         });
 }
 

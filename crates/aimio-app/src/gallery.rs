@@ -43,6 +43,8 @@ struct RebuildKey {
     locale: aimio_i18n::Locale,
     /// 快照代数（Q-075）：后台每生成一份快照 +1，触发卡片重建贴图。
     snapshots: u64,
+    /// 亮暗主题（Q-075）：快照按主题分键，切换主题要重查另一套贴图。
+    dark: bool,
 }
 
 pub(crate) struct GalleryState {
@@ -216,6 +218,7 @@ impl App {
         };
         let grid =
             gallery_geometry::grid(f32::from(window.viewport_size().width), rail, has_folders);
+        let dark = cx.theme().is_dark();
         let key = RebuildKey {
             dir: self.gallery_current_dir().unwrap_or(root),
             scan: self.scan_generation,
@@ -224,6 +227,7 @@ impl App {
             col_w: (grid.col_w * 10.).round() as i32,
             locale: self.locale,
             snapshots: crate::thumb_shot::generation(),
+            dark,
         };
         if self.gallery.key.as_ref() == Some(&key) {
             return;
@@ -232,25 +236,29 @@ impl App {
 
         let weak = cx.weak_entity();
         let locale = self.locale;
-        let dark = cx.theme().is_dark();
-        // 快照扫描（Q-075）：命中的直接贴图；缺失的进后台空闲队列静默生成。
+        // 快照扫描（Q-075）：命中的直接贴图；缺失的插队首交后台并行生成
+        // （正在看的目录优先于全量扫描尾队）。
         let mut missing = Vec::new();
         let mut snapshots: Vec<Option<PathBuf>> = Vec::with_capacity(nodes.len());
         for node in &nodes {
-            snapshots.push(if node.is_dir {
-                None
+            // 文档卡贴自身首页快照；文件夹卡前纸贴第一份子文档的首页快照。
+            let target = if node.is_dir {
+                node.front.as_ref()
             } else {
-                match crate::thumb_shot::lookup(&node.path, dark) {
-                    Some(file) => Some(file),
-                    None => {
-                        missing.push(node.path.clone());
-                        None
+                Some(&node.path)
+            };
+            snapshots.push(match target.and_then(|path| crate::thumb_shot::lookup(path, dark)) {
+                Some(file) => Some(file),
+                None => {
+                    if let Some(path) = target {
+                        missing.push(path.clone());
                     }
+                    None
                 }
             });
         }
         if !missing.is_empty() {
-            crate::thumb_shot::enqueue(cx, missing);
+            crate::thumb_shot::enqueue(cx, missing, true);
         }
         // 每张卡一个独立实体；行只负责布局（滚动时卡片实体被 cached 复用）。
         let mut cards = Vec::with_capacity(nodes.len());
@@ -260,6 +268,8 @@ impl App {
                 name: node.name.clone(),
                 folder_items: node.is_dir.then_some(node.count),
                 papers: node.papers,
+                // 文件夹卡的前纸快照就是上面查到的那张（第一份子文档的首页）。
+                front_snapshot: if node.is_dir { snapshot.clone() } else { None },
                 snapshot,
                 front_title: node.front.as_ref().map(|path| {
                     path.file_stem()

@@ -133,6 +133,8 @@ pub(crate) struct Card {
     pub(crate) papers: usize,
     /// 文档首页快照（Q-075）：命中时卡片直接贴图，文本微缩退为兜底。
     pub(crate) snapshot: Option<PathBuf>,
+    /// 文件夹卡前纸贴的第一份子文档首页快照（Q-075 补齐）；文档卡为 None。
+    pub(crate) front_snapshot: Option<PathBuf>,
     /// 前纸显示的第一份子文档：标题与缩略状态。
     pub(crate) front_title: Option<String>,
     pub(crate) front_state: Option<Entity<TextViewState>>,

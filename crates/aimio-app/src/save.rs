@@ -53,7 +53,8 @@ impl App {
                 self.dirty = false;
                 self.message = Some(tr(locale, Text::Saved).to_owned());
                 // 内容变了：首页快照已过期，重新入队后台静默生成（Q-075）。
-                crate::thumb_shot::enqueue(cx, vec![path.clone()]);
+                // 刚保存的文档用户正盯着，插队首。
+                crate::thumb_shot::enqueue(cx, vec![path.clone()], true);
                 cx.notify();
                 true
             }

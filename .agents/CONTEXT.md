@@ -2,62 +2,63 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-12（会话主题：**Q-074 缩放链路 → 像素对账打脸 → Q-075 预览快照管线（ADR-0013）落地**）
+- 更新：2026-12-12（会话主题：**Q-075 复测返工——文件夹卡快照 + 泵卡死修复 + 主动全量并行抓取 + gpui-kit 0.13**）
 
 ## 当前状态（对照 roadmap 看板）
 
 - **治理级别：T2（标准）· 模板版本：v2.1**。最新发布仍为 `v0.1.3`（2026-12-09）。
-- **看板**：§1.1 完成 Q-074 ✅（缩放链路）+ Q-075 ✅（快照管线，ADR-0013）；Backlog +1 条
-  （快照生成期主窗最小化露出）、轻量决策 +1（2026-12-12）、风险簿 9 条。**全部已提交**。
-- **遗留手验**：Q-031（另存为落盘）、Q-039（免费源限流）、v0.1.3 三项不变；新增：暗色主题下的
-  快照观感（快照亮暗分键，切主题后需重开目录触发重生成）。
-- **安装包**：`dist/aimio-0.1.3-setup.exe` 已随 Q-075 重出（本地构建未发布）。
+- **看板**：Q-075 行已补记二轮返工（文件夹卡接快照 / 泵 generating 卡死修复 / 主动全量抓取 /
+  gpui-kit 0.12→0.13）；Backlog 不变（快照生成期主窗最小化露出、LRU 总量控制）。**全部已提交**。
+- **遗留手验**：Q-031（另存落盘）、Q-039（免费源限流）、v0.1.3 三项不变；新增：**暗色主题下的
+  快照观感**（切主题会按 RebuildKey.dark 重新入队生成另一套键，需目测）。
+- **安装包**：`dist/` 仍为 Q-075 一轮的 0.1.3 setup（本轮未重出；发布前需用最新构建重出）。
 
-## 本轮主线（为什么从「缩放链路」转向「快照管线」）
+## 本轮主线（所有者复测报两点 → 返工中发现启动崩溃 → 依赖升级）
 
-- **Q-074（文本微缩链路）**：停剥图、挂预览同源图片插件链、`RenderEnv`/`document_style`/
-  `document_extensions` 三处单源、SVG 按内容嗅探——全部仍有效，但现在**降级为快照未生成时的
-  兜底**（visual-baseline §6 保留）。
-- 所有者两轮复测抓出比例问题（SVG 尺寸嗅探缺失、贴图比例仍不对），并指出根本问题：
-  「渲染出的任何内容都必须经过链路，不逐语法打补丁」；随后提出**栅格化快照方案**
-  （宫格卡片贴文档第一页的照片，内容变动后台静默重生成）→ ADR-0013 定案落地。
-- 所有者明确要求**像素对账验收**（不许目测）→ 本轮建立了 `tmp/measure.ps1` 像素测量脚手架
-  （PowerShell LockBits 扫指定色 bbox），对账数字见 roadmap Q-075 行。
+- 所有者报：① 宫格文件夹卡纸张内容还是老渲染（文本微缩）② 抓取窗口卡死不动。
+- **根因三个**：文件夹卡根本没接快照（`ensure_gallery` 对 `is_dir` 直接 `None`）；泵循环退出不复位
+  `generating` → 首批之后所有入队被当「正在生成」丢弃（快照全灭，`revision` 也不再动）；
+  快照窗生成完永不关闭/不再对齐，主窗移位后从底下露出停在原地。
+- **所有者同时定调**：快照要**后台主动全量抓取**——「不等用户点，工作区添加后马上抓，串行改并行」。
+- 返工中途真机发现**启动即崩**：gpui-base 0.12 `inline_flow::hanging_len` 折行按字节切进
+  中文字符 panic（#4307）——被全量抓取暴露（启动即装载所有文档），0.12 版跑到的「102 张收敛」
+  实为崩溃时刻进度。升级 gpui-kit 0.13 修复（upstream 带回归测试）。
 
-## Q-075 快照管线（本轮核心交付）
+## 快照管线现状（ADR-0013 二轮形态）
 
-- **原理**：辅助渲染窗（卡片 2× 尺寸、无 chrome、与预览同一条 TextView 管线）装载文档前缀，
-  双帧稳定后 `PrintWindow(PW_RENDERFULLCONTENT)` 抓客户区存 PNG（`cache/thumbs/<fnv64>-{l|d}.png`）；
-  宫格扫描按内容哈希比对贴图，缺失入队后台静默生成（保存文档也会重新入队）；
-  快照窗 `HWND_BOTTOM` 置底 + 对齐主窗中心被完全遮挡（用户无感）。
-- **关键坑**：快照窗必须 `set_window_title("Aimio Snapshot")`——EnumWindows 按 pid+标题定位
-  HWND，没标题就找不到窗（首轮真机抓瞎的原因）；`img()` 贴图必须传
-  `ImageSource::from(PathBuf)`，传字符串会走资产 URI 加载失败显示空白；
-  `PrintWindow` 在 windows-sys 0.59 里归在 `Win32_Storage_Xps` feature。
-- **像素对账**（CUA 截图 factor 0.904，全 1× 渲染环境）：预览↔快照 404 徽章 101.8↔101px、
-  H2 字形 19.9↔20px、绿段 48.7↔51px（≤4% 边界差）= 同源渲染验证；贴图缩放 0.416 ≈ 预期
-  0.431（卡片内容区 224 / 快照 520）。三环闭环。
-
-## 下一步
-
-1. v0.2.0 立项空位；「文档渲染细节补完」可并入（快照方案下大部分文本微缩细节不再紧迫）。
-2. **快照缓存总量控制**（LRU/上限）与「主窗最小化暂停泵」在 backlog，出现实际困扰再做。
-3. 文档债：`pages.md`、README 滞后；`briefs/` 89>30（check-size 阻断项，待所有者清理）；
-   `tmp/` 的测量脚本（measure.ps1 / spike-printwindow.ps1）与截图样本留在本地供复用。
+- **触发**：`rescan_workspaces` 落地 → `thumb_shot::enqueue_workspace` 整树全量入队（启动 /
+  添加工作区 / 保存文档都汇于此）；进目录缺失走 `enqueue(…, front=true)` 插队首。每次重扫全量
+  入队是刻意设计：worker 取出时按内容哈希 `lookup` 跳过已有（真机：二次启动零重生成）。
+- **并行**：`PARALLEL=3` 路渲染窗（标题 `Aimio Snapshot #N`，`busy[slot]` 与窗一一绑定）；
+  worker 锁内原子「弹出队首 / 队列空则复位 busy」；PNG 编码+落盘在 background executor；
+  队列清空时把全部快照窗重新对齐主窗置底（防主窗移位后遗留露出）。
+- **性能**：`content_hash` 加 (mtime,len) 会话缓存（宫格每次重建全节点 lookup 不再全量重读盘）；
+  真机吞吐约 1 张/秒级，10 工作区 429 张文档全部生成后收敛，全程无感（3 窗齐对主窗遮挡）。
+- **文件夹卡**：前纸贴第一份子文档的首页快照（`Card.front_snapshot`），无快照兜底文本微缩；
+  直接子项无 md 的文件夹（如 `crates/`）合理留白。
 
 ## 坑与注意（新增标 ◆）
 
-- ◆ **像素对账是验收标准，不是可选动作**（所有者明令）：UI 尺寸类交付必须「预览截图 → 按系数
-  计算预期像素 → 实测比对」，目测一律不算数。脚手架：`tmp/measure.ps1 <png> <x0 y0 x1 y1 R G B tol>`。
-- ◆ **gpui（本环境）全按 1× 渲染**：px 即物理像素；CUA 截图 factor ≈0.904（1416 物理→1280 截图），
-  CUA bounds 是逻辑（物理/2.016）。测量前先校准 factor（用已知 pt 的元素反推）。
-- ◆ **gpui 离屏渲染不可用**：Windows `render_to_image` 被 test-support 锁死且 pub(crate)；
-  headless 无文本系统；隐藏窗口无 DWM 表面抓不到——快照只能走「可见窗 + 遮挡 + PrintWindow」。
-- ◆ **PrintWindow 归属**：windows-sys 0.59 里在 `Win32_Storage_Xps`（不是 Gdi/WAM）。
-- ◆ **gpui img 的源类型**：`ImageSource::from(PathBuf)` = 文件系统；字符串 = 资产 URI（加载失败
-  显示空白）。贴本地文件一律 PathBuf。
-- ◆ **后台泵类模块的定位锚点要先建**：快照窗标题、refresh weak、队列代数——窗没标题时
-  EnumWindows 找不到，整个管线静默失败（错误被吞）。后台失败要留诊断口子。
-- 旧坑仍有效：gpui 默认 NullHttpClient、图片缓存记住失败态、渲染链禁 `entity.read(cx)`、
-  flush 挂全局入口（P-032）、SVG 按内容嗅探（P-031 追加）、TextView `with_*` 整体替换、
-  compat/base 两个 TextView 的 `.style()` 类型不同、闭包 move、release 构建与 CUA 按 pid 绑定。
+- ◆ **泵退出必须复位 busy 标志且与取队原子**：复位与 enqueue 补位要同一把锁，否则新文档
+  挤进缝隙就永远没人处理（本轮主 bug 的变体还会以「部分生成后全灭」形式出现）。
+- ◆ **快照窗标题不得以 "Aimio" 结尾**：`find_main_window` 靠该后缀认主窗；并行路标题带 `#N`。
+- ◆ **gpui-kit 0.13 `open_window` 返回 `Task<Result<..>>`**（异步开窗，drop 即取消）：await 后
+  解构；build 闭包必须 `move`（'static）；smol 原生 Task 没有 `.map`，await 后再处理 Result；
+  boot.rs / examples 旧 `.expect` 模式已全部改 `spawn + await + panic`。
+- ◆ **gpui-kit 0.12 折行切断多字节字符 panic**（#4307）：已升 0.13；再遇「启动即崩、
+  panic 指向 gpui inline_flow」先查依赖版本。
+- ◆ **本机 sccache 对部分 crate 必崩**（exit 0xfffffffe，重启 server 无效）：构建一律
+  `RUSTC_WRAPPER="" cargo …`；见 "sccache … didn't exit successfully" 直接归因环境。
+- ◆ **手动删单张快照不会立即补**：缺失在「入队时刻」才被发现（切目录 / rescan / 保存触发），
+  属设计内——缓存缺失只退化为兜底，不值得为它常驻监听。
+- 旧坑仍有效：快照窗必须设标题（EnumWindows 锚点）、img 必须 `ImageSource::from(PathBuf)`、
+  PrintWindow 归 `Win32_Storage_Xps`、像素对账是验收标准（所有者明令）、gpui 1× 渲染 /
+  CUA factor 0.904、渲染链禁 `entity.read(cx)`、flush 挂全局入口（P-032）、闭包 move。
+
+## 下一步
+
+1. v0.2.0 立项空位（「文档渲染细节补完」已并入快照方案）；发布前用最新构建重出 setup。
+2. Backlog：主窗最小化暂停泵（最小化时 GetWindowRect 是 -32000，对齐会把快照窗挪出屏幕）、
+   快照缓存 LRU/上限（现为 600 文件数上限 + Once 清理）。
+3. 文档债：`pages.md`、README 滞后；`briefs/` 89>30（check-size 提醒项，待所有者清理）；
+   `tmp/` 测量脚本留存供复用。

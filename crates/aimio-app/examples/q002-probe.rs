@@ -316,9 +316,15 @@ fn main() {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             ..WindowOptions::default()
         };
-        gpui_kit::open_window(options, cx, |window, cx| {
+        // 0.13 起窗口异步打开：探测窗开不出来等同失败，等结果、错即 panic。
+        let opened = gpui_kit::open_window(options, cx, move |window, cx| {
             cx.new(|cx| Q002Probe::new(window, cx))
+        });
+        cx.spawn(async move |_| {
+            if opened.await.is_err() {
+                panic!("q002-probe: failed to open window");
+            }
         })
-        .expect("q002-probe: failed to open window");
+        .detach();
     });
 }

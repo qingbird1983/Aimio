@@ -1,21 +1,24 @@
 //! 宫格缩略快照管线（ADR-0013 / Q-075）。
 //!
-//! 卡片缩略显示文档第一页的**栅格化快照**：一个卡片比例的辅助渲染窗（与预览
+//! 卡片缩略显示文档第一页的**栅格化快照**：卡片比例的辅助渲染窗（与预览
 //! 同一条 TextView 管线、正常 16pt 字号）装载文档前缀，帧稳定后用 Windows
 //! `PrintWindow(PW_RENDERFULLCONTENT)` 抓客户区，存 PNG。快照与预览是同一次
 //! 渲染的产物，只差整体缩放——比例正确性由同源渲染结构性保证，不再随新语法
 //! 逐个打缩放补丁。
 //!
 //! - **存储**：`cache/thumbs/<fnv64(文档内容)>-{l|d}.png`，亮暗主题分键；
-//! - **更新**：进入目录扫描时按内容哈希比对，只有缺失 / 变动的文档进后台空闲
-//!   队列逐个重生成（静默，用户无感）；
+//! - **触发**：**主动**——工作区扫描一落地就把整棵树的文档全量入队（`enqueue_workspace`），
+//!   不等用户进目录；每次重扫同样全量入队，未变更的由 worker 按内容哈希查缓存跳过。
+//!   进入目录时缺失的以 `enqueue(…, front=true)` 插队首（正在看的优先）；
+//! - **并行**：`PARALLEL` 路渲染窗各配一个 worker，`SETTLE` 等待互相重叠，
+//!   抓帧 / 装载 / 编码仍串行落主线程（每步都很短）；
 //! - **兜底**：快照未生成期间，卡片沿用文本微缩（`gallery_thumb`，Q-074 链路）。
 //!
 //! 渲染窗必须可见（参与 DWM 合成才有可抓表面），靠 `HWND_BOTTOM` 置底被主窗
 //! 完全遮挡实现「后台无感」；窗体被用户直接看到属可接受风险（生成瞬时、不抢
 //! 焦点，且主窗最小化时才会露出）。
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
@@ -30,9 +33,14 @@ use gpui_kit::gpui::{
 };
 
 use crate::app::App as AimioApp;
+use crate::workspace::{Entry, Kind};
 
-/// 快照窗标题（EnumWindows 按 pid + 标题定位 HWND；须与主窗标题区分开）。
+/// 快照窗标题前缀（EnumWindows 按 pid + 标题定位 HWND；须与主窗标题区分开）。
+/// 并行路各一窗一号：`Aimio Snapshot #0`。标题不得以 "Aimio" 结尾——
+/// `find_main_window` 靠这个后缀区分主窗。
 const SHOT_TITLE: &str = "Aimio Snapshot";
+/// 并行抓取路数：每路一个独立渲染窗 + worker；SETTLE 等待互相重叠。
+const PARALLEL: usize = 3;
 /// 快照窗逻辑尺寸 = 卡片 (260×312) 的 2×；PNG 按此分辨率存盘（贴到卡片为 1:2 超采样）。
 const SHOT_W: f32 = 520.;
 const SHOT_H: f32 = 624.;
@@ -42,6 +50,10 @@ const SETTLE: Duration = Duration::from_millis(700);
 const SETTLE_MAX_ROUNDS: usize = 3;
 /// 快照目录文件数上限（超过按修改时间从最旧删；总量控制随 backlog）。
 const SNAPSHOT_MAX_FILES: usize = 600;
+
+fn shot_title(slot: usize) -> String {
+    format!("{SHOT_TITLE} #{slot}")
+}
 
 // ---------------------------------------------------------------- 存储
 
@@ -53,8 +65,42 @@ fn snapshot_path(hash: u64, dark: bool) -> Option<PathBuf> {
     })
 }
 
+/// 哈希缓存键：(mtime 纳秒, 文件长度)。mtime 变了或长度变了才算失效——
+/// 宫格每次重建都会对全部节点 lookup（主线程渲染路径），无缓存时每次
+/// 重建都要把整个目录的文档重读一遍。
+type Stamp = (u64, u64);
+
+static HASH_CACHE: LazyLock<Mutex<HashMap<PathBuf, (Stamp, u64)>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
 /// 文档内容哈希（FNV-1a 64，全文件流式读；变动检测以内容为准而非 mtime）。
+/// 带 (mtime, len) 会话缓存：同一次会话里未变更的文档只读一次盘。
 pub(crate) fn content_hash(path: &Path) -> Option<u64> {
+    let meta = std::fs::metadata(path).ok()?;
+    let nanos = meta
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_nanos() as u64;
+    let stamp: Stamp = (nanos, meta.len());
+    {
+        let cache = HASH_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((cached, hash)) = cache.get(path)
+            && *cached == stamp
+        {
+            return Some(*hash);
+        }
+    }
+    let hash = hash_file(path)?;
+    HASH_CACHE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(path.to_path_buf(), (stamp, hash));
+    Some(hash)
+}
+
+fn hash_file(path: &Path) -> Option<u64> {
     let mut file = std::fs::File::open(path).ok()?;
     let mut buf = [0u8; 16 * 1024];
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
@@ -107,14 +153,28 @@ fn clean_snapshots() {
 
 // ---------------------------------------------------------------- 队列与泵
 
-/// 快照生成队列：待生成文档、快照代数（宫格重建信号）、App 刷新目标。
-#[derive(Default)]
+/// 快照生成队列：待生成文档、各路 worker 在跑标志（与渲染窗一一对应）、
+/// 快照代数（宫格重建信号）、App 刷新目标。
 struct Queue {
     pending: Vec<PathBuf>,
     queued: HashSet<PathBuf>,
-    generating: bool,
+    /// 每路并行 worker 的在跑标志；`busy[slot]` 与渲染窗 `#slot` 绑定，
+    /// 一个 slot 同时最多一个 worker（否则两路会往同一窗装载不同文档）。
+    busy: [bool; PARALLEL],
     revision: u64,
     app: Option<gpui_kit::gpui::WeakEntity<AimioApp>>,
+}
+
+impl Default for Queue {
+    fn default() -> Self {
+        Self {
+            pending: Vec::new(),
+            queued: HashSet::new(),
+            busy: [false; PARALLEL],
+            revision: 0,
+            app: None,
+        }
+    }
 }
 
 static QUEUE: LazyLock<Mutex<Queue>> = LazyLock::new(|| Mutex::new(Queue::default()));
@@ -129,15 +189,41 @@ pub(crate) fn bind_app(weak: gpui_kit::gpui::WeakEntity<AimioApp>) {
     QUEUE.lock().unwrap_or_else(|e| e.into_inner()).app = Some(weak);
 }
 
-/// 把缺失快照的文档入队并启动后台泵（幂等：已排队 / 正在生成的跳过）。
-pub(crate) fn enqueue(cx: &mut App, paths: Vec<PathBuf>) {
+/// 工作区扫描落地后的**主动抓取**入口（ADR-0013 后台管线）：整棵树的所有文档
+/// 一次性入队，不等用户进目录。重扫全量入队是刻意的——文档变更后这里就是
+/// 重新生成快照的触发点；未变更的由 worker 取出时按内容哈希查缓存跳过。
+pub(crate) fn enqueue_workspace(scanned: &[(PathBuf, Vec<Entry>)], cx: &mut App) {
+    let mut paths = Vec::new();
+    for (_, entries) in scanned {
+        collect_documents(entries, &mut paths);
+    }
+    enqueue(cx, paths, false);
+}
+
+fn collect_documents(entries: &[Entry], out: &mut Vec<PathBuf>) {
+    for entry in entries {
+        if entry.kind == Kind::File {
+            out.push(entry.path.clone());
+        } else {
+            collect_documents(&entry.children, out);
+        }
+    }
+}
+
+/// 把缺失快照的文档入队并启动后台泵（幂等：已排队 / 已有快照的跳过）。
+/// `front` 为真时插队首（用户正在看的目录优先于全量后台扫描）。
+pub(crate) fn enqueue(cx: &mut App, paths: Vec<PathBuf>, front: bool) {
     clean_snapshots();
     let mut need = false;
     {
         let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
         for path in paths {
             if queue.queued.insert(path.clone()) {
-                queue.pending.push(path);
+                if front {
+                    queue.pending.insert(0, path);
+                } else {
+                    queue.pending.push(path);
+                }
                 need = true;
             }
         }
@@ -147,35 +233,63 @@ pub(crate) fn enqueue(cx: &mut App, paths: Vec<PathBuf>) {
     }
 }
 
+/// 把空闲 worker 补到 `min(PARALLEL, 待生成数)`；每路绑定自己的渲染窗。
 fn start_pump(cx: &mut App) {
-    let already = {
+    let slots: Vec<usize> = {
         let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
-        if queue.generating {
-            true
-        } else {
-            queue.generating = true;
-            false
+        let running = queue.busy.iter().filter(|slot| **slot).count();
+        let want = queue.pending.len().min(PARALLEL - running);
+        let mut slots = Vec::new();
+        for (slot, busy) in queue.busy.iter_mut().enumerate() {
+            if slots.len() == want {
+                break;
+            }
+            if !*busy {
+                *busy = true;
+                slots.push(slot);
+            }
         }
+        slots
     };
-    if already {
-        return;
+    for slot in slots {
+        spawn_worker(cx, slot);
     }
+}
+
+fn spawn_worker(cx: &mut App, slot: usize) {
     cx.spawn(async move |cx| {
         loop {
-            let next = QUEUE
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .pending
-                .first()
-                .cloned();
-            let Some(path) = next else { break };
-            // 失败的文档本轮跳过（不无限重试；下次目录扫描仍会再次入队）。
-            let ok = generate_one(cx, &path).await.is_ok();
+            // 「弹出下一份 / 队列空则归还 slot」必须同一锁内原子完成：
+            // 弹出（而非 peek）才不会两路 worker 领到同一份；归还与
+            // start_pump 的补位在同一把锁下，enqueue 挤不进出题缝隙
+            // （否则队列空刚 break、新文档入队却看到忙标志，永远没人处理）。
+            let next = {
+                let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+                if queue.pending.is_empty() {
+                    queue.busy[slot] = false;
+                    None
+                } else {
+                    Some(queue.pending.remove(0))
+                }
+            };
+            let Some(path) = next else {
+                // 队列清空：把快照窗压回主窗底下。主窗若被移过位，
+                // 遗留窗会从底下露出来停在原地（看起来像卡死）。
+                align_window_below_main();
+                break;
+            };
+            let dark = cx.update(|cx| gpui_kit::component::ActiveTheme::theme(cx).is_dark());
+            // 全量入队下大量文档已有快照：取出时按内容哈希查缓存直接跳过，
+            // 不开窗不抓帧。已跳过的不递增代数（宫格本就在用这张贴图）。
+            let (ok, fresh) = if lookup(&path, dark).is_some() {
+                (true, false)
+            } else {
+                (generate_one(cx, slot, &path).await.is_ok(), true)
+            };
             {
                 let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
-                queue.pending.remove(0);
                 queue.queued.remove(&path);
-                if ok {
+                if ok && fresh {
                     queue.revision += 1;
                 }
             }
@@ -188,8 +302,13 @@ fn start_pump(cx: &mut App) {
 }
 
 /// 生成一份快照：确保渲染窗 → 装载文档前缀 → 等帧稳定 → 抓客户区 → 存 PNG。
-async fn generate_one(cx: &mut gpui_kit::gpui::AsyncApp, path: &Path) -> Result<(), String> {
-    let view = ensure_window(cx).await?;
+/// `slot` 指定用哪一路渲染窗（并行 worker 与窗一一对应）。
+async fn generate_one(
+    cx: &mut gpui_kit::gpui::AsyncApp,
+    slot: usize,
+    path: &Path,
+) -> Result<(), String> {
+    let view = ensure_window(cx, slot).await?;
     let dark = cx.update(|cx| gpui_kit::component::ActiveTheme::theme(cx).is_dark());
     let prefix = crate::gallery_thumb::excerpt(path).unwrap_or_default();
     view.update(cx, |view, cx| view.load(path.to_path_buf(), prefix, cx));
@@ -199,36 +318,53 @@ async fn generate_one(cx: &mut gpui_kit::gpui::AsyncApp, path: &Path) -> Result<
     let mut last: Option<image::RgbaImage> = None;
     for _ in 0..=SETTLE_MAX_ROUNDS {
         cx.background_executor().timer(SETTLE).await;
-        let frame = capture_client(find_hwnd(SHOT_TITLE).ok_or("snapshot window gone")?)?;
+        let Some(hwnd) = win32::find_hwnd(&shot_title(slot)) else {
+            // 窗被销毁而实体还挂在 VIEW 上：不清掉的话这一路永远拿旧实体
+            // 开不出新窗（每份文档都"window gone"）。交还缓存下次重建。
+            VIEW.lock().unwrap_or_else(|e| e.into_inner())[slot] = None;
+            return Err("snapshot window gone".into());
+        };
+        let frame = win32::capture_client(hwnd)?;
         if let Some(prev) = &last
             && prev.as_raw() == frame.as_raw()
         {
-            return save_snapshot(&frame, path, dark);
+            return save_snapshot(cx, &frame, path, dark).await;
         }
         last = Some(frame);
     }
     match last {
-        Some(frame) => save_snapshot(&frame, path, dark),
+        Some(frame) => save_snapshot(cx, &frame, path, dark).await,
         None => Err("snapshot settle loop produced no frame".into()),
     }
 }
 
-fn save_snapshot(frame: &image::RgbaImage, path: &Path, dark: bool) -> Result<(), String> {
+/// 编码 PNG 与落盘是纯 CPU/IO：交给后台执行器，主线程只做装载与抓帧。
+async fn save_snapshot(
+    cx: &gpui_kit::gpui::AsyncApp,
+    frame: &image::RgbaImage,
+    path: &Path,
+    dark: bool,
+) -> Result<(), String> {
     let hash = content_hash(path).ok_or("unreadable document")?;
     let Some(target) = snapshot_path(hash, dark) else {
         return Err("cache dir unavailable".into());
     };
-    if let Some(dir) = target.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    }
-    let mut bytes = Vec::new();
-    frame
-        .write_to(
-            &mut std::io::Cursor::new(&mut bytes),
-            image::ImageFormat::Png,
-        )
-        .map_err(|e| format!("encode png: {e}"))?;
-    aimio_config::write_atomic(&target, &bytes).map_err(|e| e.to_string())
+    let frame = frame.clone();
+    cx.background_executor()
+        .spawn(async move {
+            if let Some(dir) = target.parent() {
+                std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            }
+            let mut bytes = Vec::new();
+            frame
+                .write_to(
+                    &mut std::io::Cursor::new(&mut bytes),
+                    image::ImageFormat::Png,
+                )
+                .map_err(|e| format!("encode png: {e}"))?;
+            aimio_config::write_atomic(&target, &bytes).map_err(|e| e.to_string())
+        })
+        .await
 }
 
 // ---------------------------------------------------------------- 渲染窗
@@ -288,14 +424,20 @@ impl Render for SnapshotView {
     }
 }
 
-/// 快照窗根视图的进程内引用（一个应用只有一个快照窗）。
-static VIEW: LazyLock<Mutex<Option<Entity<SnapshotView>>>> = LazyLock::new(|| Mutex::new(None));
+/// 快照窗根视图的进程内引用：每路并行 worker 一个窗（`VIEW[slot]`）。
+static VIEW: LazyLock<Mutex<Vec<Option<Entity<SnapshotView>>>>> =
+    LazyLock::new(|| Mutex::new((0..PARALLEL).map(|_| None).collect()));
 
-/// 确保快照渲染窗存在；返回其根视图实体。
-async fn ensure_window(cx: &mut gpui_kit::gpui::AsyncApp) -> Result<Entity<SnapshotView>, String> {
-    if let Some(view) = VIEW.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+/// 确保第 `slot` 路快照渲染窗存在；返回其根视图实体。
+async fn ensure_window(
+    cx: &mut gpui_kit::gpui::AsyncApp,
+    slot: usize,
+) -> Result<Entity<SnapshotView>, String> {
+    if let Some(view) = VIEW.lock().unwrap_or_else(|e| e.into_inner())[slot].clone() {
         return Ok(view);
     }
+    // 0.13 起窗口异步打开：返回 Task，窗口落位后 resolve（丢弃会取消），
+    // 这里 await 等它开完再抓 HWND。
     let created = cx.update(|cx| {
         let bounds = gpui_kit::gpui::Bounds::new(
             gpui_kit::gpui::point(px(100.), px(100.)),
@@ -307,247 +449,35 @@ async fn ensure_window(cx: &mut gpui_kit::gpui::AsyncApp) -> Result<Entity<Snaps
             show: true,
             ..WindowOptions::default()
         };
-        gpui_kit::open_window(options, cx, |window, cx| {
-            // 标题是 EnumWindows 定位 HWND 的锚点（PrintWindow / 置底都靠它）。
-            window.set_window_title(SHOT_TITLE);
+        gpui_kit::open_window(options, cx, move |window, cx| {
+            // 标题是 EnumWindows 定位 HWND 的锚点（PrintWindow / 置底都靠它）；
+            // 并行路各带 slot 号，且不以 "Aimio" 结尾（find_main_window 的主窗判据）。
+            window.set_window_title(&shot_title(slot));
             cx.new(|_| SnapshotView {
                 state: None,
                 base: PathBuf::new(),
             })
         })
-        .map(|(_, view)| view)
-        .map_err(|e| format!("open snapshot window: {e}"))
     });
-    let view = created?;
-    *VIEW.lock().unwrap_or_else(|e| e.into_inner()) = Some(view.clone());
+    let (_, view) = created.await.map_err(|e| format!("open snapshot window: {e}"))?;
+    VIEW.lock().unwrap_or_else(|e| e.into_inner())[slot] = Some(view.clone());
     // 窗口落位后压到主窗之下；每轮装载还会再次对齐 + 置底。
     align_window_below_main();
     Ok(view)
 }
 
 // ---------------------------------------------------------------- Win32 抓屏与置底
+// 实现见 `thumb_shot_win32`（PrintWindow 抓帧 / EnumWindows 定位 / HWND_BOTTOM 遮挡）。
 
-#[cfg(windows)]
-mod win32 {
-    use std::mem;
-    use std::ptr;
-
-    use windows_sys::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
-    use windows_sys::Win32::Graphics::Gdi::{
-        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, ClientToScreen, CreateCompatibleDC, CreateDIBSection,
-        DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, ReleaseDC, SelectObject,
-    };
-    use windows_sys::Win32::Storage::Xps::PrintWindow;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetClientRect, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
-        GetWindowThreadProcessId, HWND_BOTTOM, IsWindowVisible, PW_RENDERFULLCONTENT,
-        SWP_NOACTIVATE, SWP_NOSIZE, SetWindowPos,
-    };
-
-    /// 按 pid + 精确标题找本进程的顶层窗口（快照窗 / 主窗）。
-    pub(super) fn find_window(target_pid: u32, title: &str) -> Option<HWND> {
-        struct Ctx {
-            pid: u32,
-            title: Vec<u16>,
-            found: Option<HWND>,
-        }
-        unsafe extern "system" fn proc_fn(hwnd: HWND, lparam: LPARAM) -> i32 {
-            unsafe {
-                let ctx = &mut *(lparam as *mut Ctx);
-                let mut win_pid = 0u32;
-                GetWindowThreadProcessId(hwnd, &mut win_pid);
-                if win_pid != ctx.pid || IsWindowVisible(hwnd) == 0 {
-                    return 1;
-                }
-                if GetWindowTextLengthW(hwnd) + 1 == ctx.title.len() as i32 {
-                    let mut buf = [0u16; 128];
-                    let len = GetWindowTextW(hwnd, buf.as_mut_ptr(), 128) as usize;
-                    if len + 1 == ctx.title.len() && buf[..len] == ctx.title[..len] {
-                        ctx.found = Some(hwnd);
-                        return 0;
-                    }
-                }
-                1
-            }
-        }
-        let mut ctx = Ctx {
-            pid: target_pid,
-            title: {
-                let mut t = title.encode_utf16().collect::<Vec<_>>();
-                t.push(0);
-                t
-            },
-            found: None,
-        };
-        let proc: unsafe extern "system" fn(HWND, LPARAM) -> i32 = proc_fn;
-        unsafe { EnumWindows(Some(proc), &mut ctx as *mut Ctx as LPARAM) };
-        ctx.found
-    }
-
-    fn find_main_window(target_pid: u32, exclude: HWND) -> Option<HWND> {
-        struct Ctx {
-            pid: u32,
-            exclude: HWND,
-            found: Option<HWND>,
-        }
-        unsafe extern "system" fn proc_fn(hwnd: HWND, lparam: LPARAM) -> i32 {
-            unsafe {
-                let ctx = &mut *(lparam as *mut Ctx);
-                let mut win_pid = 0u32;
-                GetWindowThreadProcessId(hwnd, &mut win_pid);
-                if win_pid != ctx.pid || IsWindowVisible(hwnd) == 0 || hwnd == ctx.exclude {
-                    return 1;
-                }
-                // 主窗标题以 "Aimio" 结尾（`路径 — Aimio` 或 `Aimio`）；快照窗被 exclude 排除。
-                let mut buf = [0u16; 128];
-                let len = GetWindowTextW(hwnd, buf.as_mut_ptr(), 128) as usize;
-                let tail: Vec<u16> = "Aimio".encode_utf16().collect();
-                if len >= tail.len() && buf[len - tail.len()..len] == tail[..] {
-                    ctx.found = Some(hwnd);
-                    return 0;
-                }
-                1
-            }
-        }
-        let mut ctx = Ctx {
-            pid: target_pid,
-            exclude,
-            found: None,
-        };
-        let proc: unsafe extern "system" fn(HWND, LPARAM) -> i32 = proc_fn;
-        unsafe { EnumWindows(Some(proc), &mut ctx as *mut Ctx as LPARAM) };
-        ctx.found
-    }
-
-    /// 把快照窗压到 z 序底部、对齐主窗中心（生成期间被主窗完全遮挡）。
-    pub(super) fn align_below_main(shot: HWND) {
-        let Some(main) = find_main_window(std::process::id(), shot) else {
-            return;
-        };
-        let mut main_rect = zeroed_rect();
-        unsafe { GetWindowRect(main, &mut main_rect) };
-        let mut shot_rect = zeroed_rect();
-        unsafe { GetWindowRect(shot, &mut shot_rect) };
-        let shot_w = shot_rect.right - shot_rect.left;
-        let shot_h = shot_rect.bottom - shot_rect.top;
-        let x = (main_rect.left + main_rect.right) / 2 - shot_w / 2;
-        let y = (main_rect.top + main_rect.bottom) / 2 - shot_h / 2;
-        unsafe {
-            SetWindowPos(shot, HWND_BOTTOM, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
-        }
-    }
-
-    fn zeroed_rect() -> RECT {
-        unsafe { mem::zeroed() }
-    }
-
-    /// 抓窗口客户区为 RGBA 图（PrintWindow 全窗后按客户区偏移裁掉边框）。
-    pub(super) fn capture_client(hwnd: HWND) -> Result<image::RgbaImage, String> {
-        unsafe {
-            let mut win = zeroed_rect();
-            if GetWindowRect(hwnd, &mut win) == 0 {
-                return Err("GetWindowRect failed".into());
-            }
-            let mut cli = zeroed_rect();
-            if GetClientRect(hwnd, &mut cli) == 0 {
-                return Err("GetClientRect failed".into());
-            }
-            let win_w = (win.right - win.left).max(1);
-            let win_h = (win.bottom - win.top).max(1);
-            let cli_w = (cli.right - cli.left).max(1);
-            let cli_h = (cli.bottom - cli.top).max(1);
-
-            let hdc_window = GetDC(ptr::null_mut());
-            let hdc_mem = CreateCompatibleDC(hdc_window);
-            let mut bmi: BITMAPINFO = mem::zeroed();
-            let mut header: BITMAPINFOHEADER = mem::zeroed();
-            header.biSize = mem::size_of::<BITMAPINFOHEADER>() as u32;
-            header.biWidth = win_w;
-            header.biHeight = -win_h; // top-down
-            header.biPlanes = 1;
-            header.biBitCount = 32;
-            header.biCompression = BI_RGB;
-            bmi.bmiHeader = header;
-            let mut bits: *mut core::ffi::c_void = ptr::null_mut();
-            let hbmp =
-                CreateDIBSection(hdc_mem, &bmi, DIB_RGB_COLORS, &mut bits, ptr::null_mut(), 0);
-            if hbmp.is_null() || bits.is_null() {
-                ReleaseDC(ptr::null_mut(), hdc_window);
-                DeleteDC(hdc_mem);
-                return Err("CreateDIBSection failed".into());
-            }
-            let old = SelectObject(hdc_mem, hbmp);
-            let printed = PrintWindow(hwnd, hdc_mem, PW_RENDERFULLCONTENT);
-            let stride = (win_w as usize) * 4;
-            let full: Vec<u8> =
-                std::slice::from_raw_parts(bits as *const u8, stride * win_h as usize).to_vec();
-            SelectObject(hdc_mem, old);
-            DeleteObject(hbmp);
-            DeleteDC(hdc_mem);
-            ReleaseDC(ptr::null_mut(), hdc_window);
-            if printed == 0 {
-                return Err("PrintWindow failed (content not rendered?)".into());
-            }
-
-            // 客户区原点相对窗口左上角的偏移（窗口边框宽度）。
-            let mut origin = POINT { x: 0, y: 0 };
-            ClientToScreen(hwnd, &mut origin);
-            let dx = (origin.x - win.left).clamp(0, win_w - cli_w);
-            let dy = (origin.y - win.top).clamp(0, win_h - cli_h);
-
-            let mut out = image::RgbaImage::new(cli_w as u32, cli_h as u32);
-            for row in 0..cli_h as usize {
-                let src = &full[(row + dy as usize) * stride + (dx as usize) * 4..]
-                    [..(cli_w as usize) * 4];
-                for (col, px) in src.as_chunks::<4>().0.iter().enumerate() {
-                    // BGRA → RGBA
-                    out.put_pixel(
-                        col as u32,
-                        row as u32,
-                        image::Rgba([px[2], px[1], px[0], px[3]]),
-                    );
-                }
-            }
-            Ok(out)
-        }
-    }
-}
-
-#[cfg(windows)]
-fn find_hwnd(title: &str) -> Option<windows_sys::Win32::Foundation::HWND> {
-    win32::find_window(std::process::id(), title)
-}
-
-#[cfg(windows)]
+/// 把全部并行路的快照窗压回主窗底下（每轮装载与队列清空时调用）。
 fn align_window_below_main() {
-    let Some(shot) = find_hwnd(SHOT_TITLE) else {
-        return;
-    };
-    win32::align_below_main(shot);
-}
-
-#[cfg(windows)]
-fn capture_client(hwnd: windows_sys::Win32::Foundation::HWND) -> Result<image::RgbaImage, String> {
-    win32::capture_client(hwnd)
-}
-
-#[cfg(not(windows))]
-mod placeholders {
-    /// 非 Windows 平台暂无快照管线：调用一律报错（aimio 只发布 Windows 版）。
-    pub(crate) fn unavailable() -> String {
-        "thumbnails snapshot requires Windows".into()
+    // 并行路一窗一号（`Aimio Snapshot #N`），逐路找齐一起压底。
+    for slot in 0..PARALLEL {
+        if let Some(shot) = win32::find_hwnd(&shot_title(slot)) {
+            win32::align_below_main(shot);
+        }
     }
 }
 
-#[cfg(not(windows))]
-fn find_hwnd(_title: &str) -> Option<core::convert::Infallible> {
-    None
-}
+use crate::thumb_shot_win32 as win32;
 
-#[cfg(not(windows))]
-fn align_window_below_main() {}
-
-#[cfg(not(windows))]
-fn capture_client(_hwnd: core::convert::Infallible) -> Result<image::RgbaImage, String> {
-    Err(placeholders::unavailable())
-}

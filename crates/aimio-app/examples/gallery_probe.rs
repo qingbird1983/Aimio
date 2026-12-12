@@ -307,9 +307,16 @@ fn main() {
             })),
             ..WindowOptions::default()
         };
-        gpui_kit::open_window(options, cx, |window, cx| {
+        // 0.13 起窗口异步打开：探测窗开不出来等同失败，等结果、错即 panic。
+        let excerpts = excerpts.clone();
+        let opened = gpui_kit::open_window(options, cx, move |window, cx| {
             cx.new(|cx| Probe::new(&excerpts, hold, window, cx))
+        });
+        cx.spawn(async move |_| {
+            if opened.await.is_err() {
+                panic!("open probe window");
+            }
         })
-        .expect("open probe window");
+        .detach();
     });
 }
