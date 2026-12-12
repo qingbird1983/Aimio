@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# check-size —— 体量哨兵（standards/08 全文版的机器执行版；tier2 起使用，替换 T1 精简版）
+# 用途：核对活文档 / 账本 / .agents 工作文件 / 源码的防膨胀预算，超标即非零退出（CI 可挂门禁）。
+# 依赖：bash + wc + find（Git Bash / Linux / macOS 均可）。
+# 用法：bash scripts/check-size [--quiet]
+# 初始化时按项目回填 SRC_DIRS 与 SOURCE_EXTS；预算数字与 standards/08 保持一致。
+
+set -u
+cd "$(dirname "$0")/.."
+
+QUIET="${1:-}"
+
+# ───── 配置（与 standards/08 对齐）──────────────────────────────
+SRC_DIRS=(aimio-md/src crates/*/src xtask/src)   # cargo workspace 全部源码目录
+SOURCE_EXTS=(rs ts tsx js py go java c cpp h hpp)   # 计入行数统计的扩展名
+MAX_SOURCE_LINES=600              # 单源文件上限（standards/08 §4）
+MAX_DOC_LINES=300                 # 活文档/调研单篇上限（§2.1/§2.2）
+MAX_DESIGN_LINES=500              # phase/design 设计稿单篇上限（§2.1）
+MAX_ADR_LINES=100                 # 单篇 ADR 上限（§2.2）
+MAX_CONTEXT_LINES=150             # .agents/CONTEXT.md 上限（权威见 .agents/README §3）
+MAX_AGENTS_WORKFILES=10           # .agents 工作文件（CONTEXT+README+handoff/*）合计上限（§3）
+DOCS_SOFT_LIMIT=150               # 活文档总数软上限（§2.1）——超标 WARN（账本不计入）
+TMP_WARN_FILES=20                 # tmp/ 文件数提醒阈值（§6）
+# ───────────────────────────────────────────────────────────────
+
+fails=0
+warns=0
+
+say() { [ "$QUIET" = "--quiet" ] || echo "$1"; }
+fail() { echo "FAIL: $1"; fails=$((fails + 1)); }
+warn() { echo "WARN: $1"; warns=$((warns + 1)); }
+
+# 1) 源码单文件行数
+name_args=()
+for ext in "${SOURCE_EXTS[@]}"; do
+  name_args+=(-name "*.${ext}" -o)
+done
+unset 'name_args[${#name_args[@]}-1]'   # 去掉末尾 -o
+for dir in "${SRC_DIRS[@]}"; do
+  [ -d "$dir" ] || continue
+  while IFS= read -r f; do
+    lines=$(wc -l < "$f")
+    if [ "$lines" -gt "$MAX_SOURCE_LINES" ]; then
+      fail "源文件超限: $f (${lines} > ${MAX_SOURCE_LINES} 行) —— 拆分或按 standards/08 §4 登记豁免"
+    fi
+  done < <(find "$dir" -type f \( "${name_args[@]}" \) 2>/dev/null)
+done
+
+# 2) 活文档（账本目录 adr/、research/ 不计入总数；design 用 500 上限；模板跳过）
+living_total=0
+while IFS= read -r f; do
+  [ -f "$f" ] || continue
+  case "$f" in *adr/*|*research/*) continue ;; esac
+  living_total=$((living_total + 1))
+  lines=$(wc -l < "$f")
+  case "$f" in
+    docs/design/*) limit=$MAX_DESIGN_LINES ;;
+    *)             limit=$MAX_DOC_LINES ;;
+  esac
+  if [ "$lines" -gt "$limit" ]; then
+    fail "活文档超限: $f (${lines} > ${limit} 行) —— 拆分或精炼（standards/08 §2.1）"
+  fi
+done < <(find docs -type f -name '*.md' ! -name '_*' ! -name '*template*' ! -name 'README.md' 2>/dev/null)
+say "INFO: 活文档总数 ${living_total} 篇（软上限 ${DOCS_SOFT_LIMIT}，账本类不计入，standards/08 §2.1）"
+if [ "$living_total" -gt "$DOCS_SOFT_LIMIT" ]; then
+  warn "活文档总数超软上限 (${living_total} > ${DOCS_SOFT_LIMIT}) —— 触发整合评审"
+fi
+
+# 3) 账本：ADR（单篇 ≤100 行；篇数只报 INFO）与 research（≤300 行）
+ledger_total=0
+for f in docs/adr/ADR-*.md docs/research/*.md; do
+  [ -f "$f" ] || continue
+  case "$f" in *TEMPLATE*|*template*) continue ;; esac
+  ledger_total=$((ledger_total + 1))
+  lines=$(wc -l < "$f")
+  case "$f" in
+    *adr/*) limit=$MAX_ADR_LINES ;;
+    *)      limit=$MAX_DOC_LINES ;;
+  esac
+  if [ "$lines" -gt "$limit" ]; then
+    fail "账本单篇超限: $f (${lines} > ${limit} 行) —— standards/08 §2.2"
+  fi
+done
+say "INFO: 账本（adr+research）共 ${ledger_total} 篇（不计上限；ADR INDEX 已更新？人工核对）"
+
+# 4) .agents 预算（工作文件 ≤10；pitfalls/skills 为账本只报 INFO）
+if [ -f .agents/CONTEXT.md ]; then
+  lines=$(wc -l < .agents/CONTEXT.md)
+  if [ "$lines" -gt "$MAX_CONTEXT_LINES" ]; then
+    fail ".agents/CONTEXT.md 超限 (${lines} > ${MAX_CONTEXT_LINES} 行) —— 该沉淀的没沉淀（.agents/README.md §3）"
+  fi
+fi
+if [ -d .agents ]; then
+  work_count=0
+  [ -f .agents/CONTEXT.md ] && work_count=$((work_count + 1))
+  [ -f .agents/README.md ] && work_count=$((work_count + 1))
+  if [ -d .agents/handoff ]; then
+    hc=$(find .agents/handoff -type f ! -name '_TEMPLATE.md' 2>/dev/null | wc -l)
+    work_count=$((work_count + hc))
+    if [ "$hc" -gt 5 ]; then
+      warn "handoff 存档 ${hc} 份（滚动保留 5 份）—— 清理更早的（.agents/README.md §3）"
+    fi
+  fi
+  if [ "$work_count" -gt "$MAX_AGENTS_WORKFILES" ]; then
+    fail ".agents 工作文件超限 (${work_count} > ${MAX_AGENTS_WORKFILES}) —— .agents/README.md §3"
+  else
+    say "OK: .agents 工作文件 ${work_count}/${MAX_AGENTS_WORKFILES}"
+  fi
+  ledger_a=0
+  [ -d .agents/pitfalls ] && ledger_a=$((ledger_a + $(find .agents/pitfalls -type f ! -name '_TEMPLATE.md' 2>/dev/null | wc -l)))
+  [ -d .agents/skills ] && ledger_a=$((ledger_a + $(find .agents/skills -type f ! -name '_TEMPLATE.md' ! -name 'README.md' 2>/dev/null | grep -v -E '^\.agents/skills/[^/]+/' | wc -l)))
+  say "INFO: .agents 账本（pitfalls+skills）${ledger_a} 篇（不计上限）"
+fi
+
+# 5) briefs 本地输入区（软预算 → 仅提醒：堆着不沉淀 = 该开对齐会话）
+if [ -d briefs ]; then
+  brief_count=$(find briefs -type f ! -name '_TEMPLATE.md' ! -name 'README.md' 2>/dev/null | wc -l)
+  say "INFO: briefs 文件数 ${brief_count}（软上限 30，本地目录）"
+  if [ "$brief_count" -gt 30 ]; then
+    warn "briefs 超软上限 (${brief_count} > 30) —— 该开一轮对齐会话，沉淀进 docs/ 后清理（briefs/README.md）"
+  fi
+fi
+
+# 6) tmp/ 临时产物（>20 文件提醒清理）
+if [ -d tmp ]; then
+  tmp_count=$(find tmp -type f 2>/dev/null | wc -l)
+  if [ "$tmp_count" -gt "$TMP_WARN_FILES" ]; then
+    warn "tmp/ 文件数 ${tmp_count} > ${TMP_WARN_FILES} —— 清理临时产物（standards/08 §6）"
+  else
+    say "INFO: tmp/ 文件数 ${tmp_count}"
+  fi
+fi
+
+# 7) 豁免到期核对（standards/08 §5：自毁式豁免——覆盖式 CONTEXT 是天然到期机制，复查日期是显式闹钟）
+today=$(date +%F)
+if [ -f .agents/CONTEXT.md ]; then
+  while IFS= read -r due; do
+    [ -n "$due" ] || continue
+    if [[ "$due" < "$today" ]]; then
+      fail "豁免过期: 复查日期 ${due} 已过 —— 解除豁免或重新登记（standards/08 §5）"
+    fi
+  done < <(grep -Eo '复查[:：][[:space:]]*[0-9]{4}-[0-9]{2}-[0-9]{2}' .agents/CONTEXT.md 2>/dev/null | grep -Eo '[0-9]{4}-[0-9]{2}-[0-9]{2}')
+  exempt_n=$(grep -cE '豁免' .agents/CONTEXT.md 2>/dev/null || true); exempt_n=${exempt_n:-0}
+  due_n=$(grep -cE '复查[:：]' .agents/CONTEXT.md 2>/dev/null || true); due_n=${due_n:-0}
+  if [ "$exempt_n" -gt "$due_n" ]; then
+    warn "CONTEXT 有 ${exempt_n} 处豁免登记但只有 ${due_n} 个复查日期 —— 按 standards/08 §5 格式补登记"
+  fi
+fi
+
+echo "──────────────────────────────"
+if [ "$fails" -gt 0 ]; then
+  echo "check-size: ${fails} 项超限，${warns} 项提醒 —— 阻断收尾（standards/08）"
+  exit 1
+fi
+echo "check-size: 全部通过${warns:+（${warns} 项提醒）}"
+exit 0

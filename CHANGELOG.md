@@ -7,6 +7,10 @@
 
 ### Added
 
+- 治理对齐(2026-12-12):T2 治理体系装机——standards 00~10、.agents 交接中枢、ADR 制、
+  Phase/Q 双轨看板、UI 视觉基准与页面清单、check-size/check-secrets 执行器;
+  工作方式立规「先设计文档后代码」。UI 验收未过的差距审计沉淀 research/03。
+
 - M3 翻译闭环:全文与窗口化翻译、N 路并发 + 按序回填、流式进度、中断与失败重试、
   块哈希缓存(作用域隔离)、免费源(Microsoft/Google)与 mock 演示引擎、导出 `.zh.md`。
 - M4 渲染:Markdown 基础渲染(标题/段落/列表/引用/代码块/表格/本地图片/

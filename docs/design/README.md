@@ -1,0 +1,21 @@
+# design —— 开发过程区
+
+- 状态：定稿
+- 日期：2026-12-12
+- 关联：[docs/README.md](../README.md) · [docs/AGENTS.md](../AGENTS.md) · [standards/06 §3](standards/06-documentation.md)
+- 何时读：协作者接手工作、查过程规则/计划/设计/决策时；对外访客通常不需要进入本区（[standards/01 §5](standards/01-repo-structure.md)）。
+
+本区收容**一切开发阶段的产物**，按产物性质分类，受众是协作者（人与 AI）。对外文档在 `docs/` 直属分区
+（随软件进度渐进建立，不预建骨架）；判据：描述"系统是什么/怎么用"→ `docs/` 直属，记录"我们怎么走到这里"→ 本区。
+
+| 子区 | 是什么 |
+|---|---|
+| [roadmap/](roadmap/00-roadmap.md) | **看板（面对非程序员）**：唯一进度看板——Phase/Q 任务 / backlog / 决策日志 / 风险簿 |
+| [standards/](standards/00-governance-index.md) | **治理规范**：怎么做事——治理总览（00）+ 完整规范（01~10） |
+| [plans/](plans/) | **实施计划**：`phase-N-短主题.md`——Phase 范围合同（模板见 `plans/_phase-template.md`） |
+| [specs/](specs/) | **设计稿与进度报告**：阶段详细设计与收尾《阶段进度报告》（`specs/phase-N/report.md`） |
+| [ui/](ui/pages.md) | **界面资产**：界面清单与完成度（`pages.md`）及视觉基准（`visual-baseline.md`） |
+| [adr/](adr/README.md) | **决策账本**（只增）：满足立项门槛的架构与产品决策，INDEX 见 `adr/README.md` |
+| [research/](research/) | **调研账本**（只增）：事实与数据沉淀，决策的依据（[01 架构审计 / 02 cpui 能力 / 03 UI 差距审计](research/)） |
+
+> 归属表与各子区规则见 [standards/06 §3](standards/06-documentation.md)；新增/删除子区时同步登记三处（根 `README.md`「更多文档」表 / `docs/AGENTS.md` / `docs/README.md`）。

@@ -1,0 +1,69 @@
+# 02 — cpui 0.3 能力矩阵与 GPUI→cpui 映射
+
+- 状态:定稿
+- 日期:2026-12-12
+- 关联:[ADR-0001](../adr/ADR-0001-cpui-replatform.md) · [03 UI 差距审计](03-ui-gap-audit-2026-12-12.md) · cpui 源码 `F:\Warehouse\Github\cpui`(路径见 `local/paths.md`)
+- 何时读:写 UI 层代码前;遇到「原版有而 cpui 没有」的能力判断时;查 cpui API 正确用法时
+
+## 1. 能力清单(实测过、可在本仓直接用)
+
+| 能力 | cpui API | 状态 |
+|---|---|---|
+| immediate-mode 骨架 | `App` trait 每帧 `ui()`;状态平铺 struct | ✅ 已用 |
+| 元素树 | `column/row/text/icon/button/image/scroll/grid/resizable/segmented/separator` | ✅ 已用 |
+| 元素显示 | 链尾 Drop 自动 show;`children_with_response` 拿 Response(点击/右键) | ✅ 已用 |
+| 树/虚拟列表 | `tree`(展开态可程序控制)/ KeyedList 变高 | ✅ tree 已用 |
+| 弹层 | `dialog` / `alert_dialog` / `context_menu` / `menu_item` / popover | ✅ 已用 |
+| 反馈 | `ui.toast(message).key(...).duration(...)` | ✅ 已用 |
+| 富文本 | `rich_text` + TextRun(粗/斜/删/行内码/链接,`FontWeight(u16)`,`Color::hex`) | ✅ 已用 |
+| 表格 | `ui.table(&TableColumn[..], rows)` + `row_height` | ⚠ 已用(样式待修,research/03) |
+| 图片 | `Bitmap::from_png/from_jpeg`(Result);`ui.local_mut` 帧间缓存 | ✅ 已用 |
+| 编辑器 | `textarea`(mono/placeholder/read_only/replace_text/select_text) | ⚠ 基础级(无高亮/行号) |
+| 主题/语言 | `ui.set_theme(Theme::light()/dark())`;`ui.set_locale(Locale::zh_cn()/en())`(i18n feature) | ✅ 已用 |
+| 窗口 | `integrated_title_bar` / `drag_window` / `minimize_window` / `set_window_maximized` / `window_maximized` / `request_close` / `close_requested` | ⚠ 集成有 bug(research/03 §2.1) |
+| 文件对话框 | `show_file_dialog` + `file_dialog_result` | ✅ 已用 |
+| 快捷键 | `actions!` + keymap `with_overrides`(可序列化→录制可持久化) | ✅ 已用 |
+| 后台 | `std::thread` + `mpsc` + `ui.waker()`;节拍 `request_repaint_after` | ✅ 已用 |
+| 帧间状态 | `ui.local_mut(id, init, f)` | ✅ 已用(图片缓存) |
+| 动效 | `ui.animate` + Motion | 未用(Phase-1) |
+
+## 2. 已确认缺口(与原版能力对照;降级决策见 ADR-0001)
+
+| 缺口 | 影响 | 对策 |
+|---|---|---|
+| 无 Markdown 渲染器 | 预览需自建 | md_view(已做基础版;样式差距见 research/03) |
+| 无离屏渲染 | 宫格快照不可做 | 文本微缩卡降级;后续研究渲染到内存 Frame |
+| 无窗口模糊(DWM acrylic) | 侧栏毛玻璃 | 纯色降级 |
+| 无富文本编辑器(高亮/行号) | 编辑器降级 | textarea;自定义编辑器后续(参考 plinth-editor) |
+| 无 FPS HUD | 性能预算量具 | 自做帧耗时(Phase-1 backlog) |
+| 无逐边 border(border_r/border_b) | 细节样式 | separator / vertical_separator 组合 |
+| `Container::children` 返回 () | 拿不到 Response | 用 `children_with_response` |
+
+## 3. API 使用纪律(实测陷阱,新代码必读)
+
+1. **链尾 Drop 即 show**:不 `show()` 会消失;但闭包内先取文案再构建(cpui 元素借用冲突)。
+2. `Color::rgb8` 不存在 → `Color::hex(0xRRGGBB)`;`FontWeight` 是 `u16` 包装(500 中黑,不是 700)。
+3. `spinner().size()` 收像素(`.size(14.)`),不是枚举。
+4. `ui.table` 第二参是 usize 行数;`TableColumn::new` 需 `&str`(enumerate + as_str)。
+5. `read_only()` 无参 → `.when(running, |t| t.read_only())`。
+6. `Bitmap::from_png` 返回 `Result` → `.ok()`;`IconName` 命名与 gpui-kit 不同
+   (Close/Refresh/Edit/FolderOpen/Modules/WindowMaximize/Shrink/FileImage 等)。
+7. `texts!` 宏不支持 `///` doc 注释 → 用普通 `//`。
+8. sidebar_item 签名 `(current: &mut V, value: V, label)`——点击即改选中,当帧生效。
+9. 变高列表用 `estimated_row_height`(会自动长高);固定 `h()` 会截断多行文本——
+   **多行段落禁止手动定高**(research/03 的文字重叠根因即此类)。
+
+## 4. 与 gpui-kit 的映射速查
+
+| gpui-kit | cpui 对应 |
+|---|---|
+| `Entity<T>` 状态体 | App struct `&mut self` |
+| `cx.spawn` / Task | `std::thread` + mpsc + `ui.waker()` |
+| `Editor`(高亮+行号) | textarea(降级) |
+| `TextView`(Markdown) | 自建 md_view |
+| `Theme` 语义 token | `ui.theme()` + document_theme 常量(token 纪律同 standards/10) |
+| ListState 轮询滚动 | scroll_metrics / request_repaint_after 节拍 |
+| Toast / Dialog / ContextMenu / Tree / resizable | 同名能力 ✅ |
+
+> 结论:cpui 面积足够支撑复刻(弹层/虚拟化/主题/快捷键/后台模式齐);缺的三样(离屏/模糊/富编辑器)
+> 都有可用降级形态。UI 返工的关键不在框架能力,在**组件层与视觉纪律**(research/03)。

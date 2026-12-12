@@ -1,97 +1,81 @@
-# 路线图与看板
+# 路线图:总览
 
-里程碑即验收:每级全绿(门禁 + 手动验收清单)才算完成。工程约定见根 `AGENTS.md`。
+- 状态:维护中(唯一进度看板)
+- 日期:2026-12-12
+- 关联:[ADR 索引](../adr/README.md) · [standards/08](../standards/08-ai-collaboration.md) · [CHANGELOG](../../../CHANGELOG.md)
+- 何时读:接手工作、领任务、查待办 / 轻量决策 / 活跃风险时——本表是唯一进度看板
 
-## M0 骨架与逻辑层移植 ✅
+## 1. 任务看板(本表是**唯一进度看板**)
 
-- [x] git 仓库、workspace(eight members)、rust-toolchain、.gitignore/.editorconfig
-- [x] 逻辑层五 crate 迁入(含集成测试 1,654 行)
-- [x] 身份隔离:配置目录 Aimio-MD / env 前缀 AIMIO_MD_* / bin aimio-md.exe
-- [x] UI 层窗口空壳(1400×900、自绘标题栏)
-- [x] AGENTS.md / README / CHANGELOG / docs 骨架
-- [x] 门禁全绿(fmt / clippy -D warnings / check / test)
+> **防流水账规则(里程碑折叠制)**:上方「当前里程碑」只保留本轮未完成与本里程碑内新完成的任务;
+> **状态列只写结论与去向**,不写文件清单、命令输出、截图或逐项实测(过程证据在 git 历史与 CONTEXT,
+> 用户可见变更在 [CHANGELOG](../../../CHANGELOG.md))。里程碑发布(打 tag)后,已发布批次整体折叠进 §1.2。
 
-**验收**:窗口打开显示占位内容;`cargo test --locked` 全绿(191 通过)。
+### 1.1 当前里程碑(`v0.1.0` / Unreleased)
 
-## M1 文档与文件 ✅
+| 范围 | 能力摘要 | 设计文档 | 状态 / 遗留去向 |
+|---|---|---|---|
+| M0~M6 基础版(5 提交) | 骨架与逻辑层五 crate 迁入、文档/文件全流程、编辑器(查找替换/选区命令)、翻译闭环(mock+免费源+并发+窗口化)、Markdown 基础渲染与对照、设置六分区、宫格基础卡 | [ADR-0001](../adr/ADR-0001-cpui-replatform.md) | ❌ **UI 侧所有者验收未过(2026-12-12,briefs/111 截图对照)**:双标题栏、预览文字重叠、整页停在 L0 默认样式、宫格不可用——UI 层判定返工;逻辑层/翻译编排/门禁资产保留。差距审计沉淀 [research/03](../research/03-ui-gap-audit-2026-12-12.md) |
+| 治理对齐 | T2 治理体系装机(standards 00~10 / .agents 中枢 / ADR 制 / 看板 / 视觉基准 / 调研沉淀),工作方式立规「先设计文档后代码」 | [standards/00](../standards/00-governance-index.md) | ✅ 完成(2026-12-12) |
+| **Phase-1:UI 精修重做**(待立项) | 窗口壳(单标题栏)、组件层(token+卡片/设置行/chip)、逐页重做(顶栏/侧栏/渲染/设置/宫格),按 [visual-baseline](../ui/visual-baseline.md) 对照原版 | 待写 `plans/phase-1-ui-rebuild.md` 并定稿 | 未开始(先文档后代码;合同定稿是开工前置) |
 
-- [x] `document.rs`:载入/切换/未保存拦截;`save.rs` 原子写;dirty 判定(内容比对)
-- [x] 文件对话框(打开文档/文件夹);命令行参数(文档/文件夹/--mock-translator);启动恢复
-- [x] 侧栏:cpui `tree` 文件树(workspace.rs 扫描规则迁入)、添加文件夹、拖宽(resizable
-      + 350ms 防抖落盘)、收起/展开
-- [x] 右键菜单与文件操作(重命名/回收站删除/移动/新建/副本;rewrite_path_prefix 迁入;
-      菜单单一真源 menu.rs)
-- [x] 顶栏:面包屑、布局分段(源码/分栏/预览)、主题切换、打开按钮、窗口控制与拖拽区
-- [x] 未保存三选对话框(通用 dialog 三按钮 + close_requested 拦截)
-- [x] 启动状态提示(配置错误 / provider 未配置指引)
+状态取值:`未开始` / `进行中` / `✅ 完成(日期 + 结论)` / `❌ 未过验收(原因 + 去向)` / `⏳ 顺延(触发条件)` / `🚫 不做(理由,仅所有者明确否决时使用)`。
 
-**验收**:开文件夹→切文档→改→Ctrl+S→关窗确认全流程;双语/主题切换即时生效。
-(窗口内手检待所有者目测;门禁与构建链路已全绿)
+### 1.2 已发布里程碑摘要
 
-## M2 编辑器 ✅
+- 无(项目尚未发布任何版本)。
 
-- [x] textarea(mono)+ dirty 联动(防抖镜像 source 随 M3 解析落位)
-- [x] 选区命令(加粗 Ctrl+B / 行内代码 Ctrl+` / 链接 Ctrl+K;wrap_plan/link_plan
-      迁入 + 单测;翻译选区随 M3)
-- [x] 查找替换面板(自做:Ctrl+F/H、命中计数、跳转、单处/全部替换、当前命中高亮)
+## 2. 工作单元:双轨(判定标准,详见 [standards/08 §2](../standards/08-ai-collaboration.md))
 
-**验收**:编辑→选区命令→查找替换→undo/redo。
+**判定**:满足任一 → 必须 **Phase**(架构级变更 / 高风险 / 新依赖引入 / 跨阶段影响);其余所有者指派任务 → 默认 **Q**。
 
-## M3 翻译闭环(核心)✅
+### 2.1 Phase 轨(重流程)
 
-- [x] 后台 parse_units(units_generation 代次 + mpsc 收割);plan() 缓存对照
-- [x] N 路并发(默认 3,游标领段)+ OrderedCommitter 按序回填;
-      gpui spawn → std::thread + mpsc 事件通道(切换文档清通道 = 原版代次失效)
-- [x] 流式:on_chunk 进本段缓冲,UI 150ms 节拍(request_repaint_after);进度文案;
-      中断 CancelToken;失败列表 + 重试(顶栏翻译分组)
-- [x] 窗口化翻译(可见块 ±1 预取/滚动续译节拍/失败暂停;纯函数迁入含单测)
-- [x] mock(EchoProvider)与免费源(Microsoft/Google + markup 结构保护层)接线
-- [x] 导出 .zh.md + 覆盖确认;清译文缓存确认;未配置启动提示
+1. **文档定稿**:phase 合同(`plans/phase-N-短主题.md`,模板见 [_phase-template.md](../plans/_phase-template.md))与设计稿(`specs/`)定稿;满足 ADR 门槛的取舍写 ADR([adr/README.md](../adr/README.md))。
+2. **实现**:遵守 `standards/02`、`05`、`06` 与「产品流程先行」([standards/08 §3](../standards/08-ai-collaboration.md))。
+3. **验收**:逐条执行验收场景,结果写入《阶段进度报告》(`specs/phase-N/report.md`);UI 交付过 [standards/10](../standards/10-ui-delivery.md) 走查。
+4. **收尾**:进度报告(含体量核对与 [standards/09](../standards/09-standards-review.md) 规范复查)→ 更新本看板 → CHANGELOG 里程碑条目 → tag(须授权)。
 
-**验收**:`--mock-translator` 端到端(翻译/中断/缓存/导出);真 key 抽验流式并发。
-(手检待所有者目测;编译链路已全绿)
+### 2.2 Q 轨(快迭代,轻流程)
 
-## M4 Markdown 基础渲染与对照视图 ✅
+- **建单**:在 §1.1 建行即任务单(一句话目标 + 交付形态 + 自验方式);设计有变更先改文档再改码。
+- **结单**:状态格只写「✅ 日期(一句结论 / 遗留去向)」,不复述过程;收获进 CHANGELOG,教训进 pitfalls。
+- **每轮开工步骤 0 = 债务清点**:过一遍 §3 Backlog + CONTEXT 未决 + 上轮移交,逐条裁决本轮收或移交去向。
+- **收尾**:重写 CONTEXT、沉淀 pitfalls/skills、跑 `bash scripts/check-size` 与 `bash scripts/check-secrets`。
 
-- [x] md_view:标题(字重 500)/段落/列表(任务)/引用(左线)/代码块(mono)/表格
-      (cpui table)/分隔线/frontmatter 元数据表/本地图片(相对路径+解码缓存);
-      document_theme 飞书配色(亮/暗);行内 rich_text(粗/斜/删/行内码/链接开浏览器)
-- [x] 逐段对照虚拟列表(变高行;未译段「翻译此段」;流式块展示);仅译文/对照两模式;
-      三布局(源码/分栏可拖/单栏套页宽居中);翻译中编辑器冻结
-- [ ] 大纲面板(停靠/悬浮/跳转)——数据(outline)已就绪,面板随 M5 精修阶段补
-- [ ] 分屏滚动同步——随大纲与对照视图精修阶段补
+## 3. Backlog(现役待办唯一通道,升格架构级立项先写 ADR)
 
-**验收**:samples 文档渲染对照 visual-baseline 手检(待所有者目测;编译链路已全绿)。
+> **只保留尚未实现的条目**。**暂缓 ≠ 否决**:所有者说"以后再说"记 `⏳ 顺延`(附触发条件);仅明确否决才记 `🚫 不做`(附理由)。
 
-**调整记录**:代码块 tree-sitter 高亮随「渲染升级」阶段一并做(参考 plinth-syntax),
-基础版先 mono 无高亮;KaTeX/Mermaid/HTML 白名单维持后续阶段不变。
+| 分类 | 条目 | 状态 | 触发条件 / 说明 |
+|---|---|---|---|
+| 渲染 | KaTeX / Mermaid / HTML 白名单 / 远程图片缓存 | 待办 | 渲染升级阶段;参考 plinth(Apache-2.0 可复制),Winc 只读;ADR-0001 降级项 |
+| 渲染 | 代码块 tree-sitter 语法高亮 | 待办 | 渲染升级阶段(基础版 mono 无高亮) |
+| 编辑器 | 自定义富编辑器(高亮 + 行号)与快捷键录制 UI | 待办 | 参考 plinth-editor;cpui textarea 能力不足时立项 |
+| 宫格 | 缩略快照(离屏渲染)与缩放过场动效 | 待办 | 研究 cpui 离屏能力;文本微缩卡为降级形态(ADR-0001) |
+| 宫格 | 卡片拖拽、列表视图、40+ 卡压测 | 待办 | 对齐原版 backlog 条目;宫格重做后评估 |
+| 阅读 | 大纲面板(停靠/悬浮/跳转)与分屏滚动同步 | 待办 | 数据(outline)已就绪;Phase-1 UI 重做排期内 |
+| 性能 | 帧耗时 HUD 与滚动预算量具 | 待办 | 替代 gpui-fps;Phase-1 收尾前建立 |
+| 发布 | Inno 安装包与 `.md` 文件关联、应用内更新 UI(aimio-update 已就位) | 待办 | Phase-1 之后的发布阶段 |
+| 治理 | 每包 README 补齐(crate 说明书:用途/安装/用法/测试命令/依赖边界) | 待办 | standards/01 §2;Phase-1 收尾核对 |
+| 治理 | `.github/workflows/ci.yml` 触发策略确认(远端仓库就绪后) | ⏳ 顺延 | 本地门禁先行;建远端时按 ADR-0011(原工程)口径配置 |
 
-## M5 设置与配置 ✅
+## 4. 轻量决策日志(仅保留现行有效、未够 ADR 门槛的小决策)
 
-- [x] 六分区设置页(通用/外观/翻译/代理/快捷键只读表/关于);文档库分区随 M6 宫格补
-- [x] provider 基座管理(列表/启停/编辑对话框/删除+确认回退)、默认模型两级 select、
-      关闭推理开关;预设回填沿用 ProviderKind::preset()
-- [x] 翻译引擎/免费源/并发(1..=8);代理(启用/模式/地址);页宽三档;默认布局与译文模式;
-      语言切换(cpui set_locale 同步组件文案);启动行为
-- [x] 坏配置 .bad 保护与启动恢复(boot.rs,单测随迁)
-- [ ] 快捷键录制(Keymap with_overrides 通道已就绪,录制 UI 随精修阶段)
+> 架构级 / 难逆转决策统一在 **[ADR 索引](../adr/README.md)** 维护,本表不重复。
 
-**验收**:改配置→重启生效(设置页改动即写盘,原子写)。
+| 日期 | 决策 | 理由 |
+|---|---|---|
+| 2026-12-12 | **UI 交付失败返工,工作方式立规「先设计文档后代码」**:所有者裁定 M0~M6 的 UI 交付物不合格(差距审计见 research/03);后续 UI 工作按 Phase 轨——phase 合同 + 视觉基准对照定稿后才动代码;严禁"能跑就交"。教训入 [P-001](../../../.agents/pitfalls/P-001-复刻UI直用框架默认样式停在L0.md) | 复刻项目的验收口径是「逐项对照原版实物」,不是「功能可跑」;先文档后代码保证任意会话都能对齐(所有者 2026-12-12 指示) |
+| 2026-12-12 | 治理体系 T2 装机(govern 技能装配,模板 v2.1);Aimio-MD 沿用原工程全部治理规范,工具链回填为本仓实际(cpui path 依赖 / rust 1.89 / check-size bash 版) | 所有者指示对齐原仓库治理,避免会话间重复调研(标准 08 冷启动原则) |
+| 2026-12-12 | 编译门禁四件套 + check-size + check-secrets 为提交前置;UI 交付一律走 standards/10 完成度分级,页面清单逐页登记 | 原工程惯例沿用;「检查绿 ≠ 完成」立为硬规则 |
 
-## M6 宫格与收尾 ✅(基础版)
+## 5. 风险登记簿(仅保留活跃风险)
 
-- [x] 宫格页:目录栈下钻 + 文档 / 文件夹卡(整卡点击 + 右键菜单同源)+
-      面包屑;数据复用扫描树不重扫盘
-- [x] 通知层换 cpui toast(duration 自动消失、同类 key 替换)
-- [ ] 性能 HUD(帧耗时)——精修阶段
-- [ ] 应用内更新 UI——aimio-update crate 已就位,UI 随精修阶段
-- [ ] 宫格正文微缩预览 / 缩放过场动效——精修阶段(ADR-0001 降级决策)
-
-**验收**:宫格浏览→下钻→点卡打开全流程(手检待所有者目测)。
-
-## 后续(待参考项目/深研)
-
-- 渲染升级:KaTeX / Mermaid / HTML 白名单 / 远程图片缓存(参考 plinth;Winc 只读)
-- 自定义富编辑器(tree-sitter 高亮 + 行号;参考 plinth-editor)
-- 离屏缩略快照(研究 cpui-render 渲染到内存 Frame)
-- Inno 安装包与文件关联
+| 风险 | 等级 | 对策 |
+|---|---|---|
+| cpui 0.x 迭代快、API 可能破坏(当前 path 依赖) | 高 | 接触面收在 `aimio-app` 一层;升级窗口化、独立提交;关键用法以官方 doctest 为准并沉淀 pitfalls |
+| cpui 能力缺口(离屏渲染 / 窗口模糊 / 富编辑器)影响复刻保真度 | 中 | 已在 ADR-0001 逐项登记降级形态;缺口收敛条件写入 backlog 触发条件;渲染升级参考 plinth(Winc 只读) |
+| UI 返工工作量(整层 L0→L2) | 中 | Phase-1 先合同后实现,按页面清单逐页推进;组件层先行避免逐页拼原子元素;每页过所有者目测再进下一页 |
+| Winc GPL-3.0 传染红线 | 低 | 只读禁止复制;plinth/quiet-md 引用按许可证纪律保留声明(standards/03) |
+| 逻辑层与原版漂移(双仓并行演化) | 低 | 迁入即冻结;跨仓同步走显式 diff 而非记忆;漂移处在本仓 ADR 登记 |

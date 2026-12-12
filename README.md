@@ -2,41 +2,40 @@
 
 **把外文 Markdown 文档翻译成中文来读的桌面阅读编辑器——逐段对照,译文不覆盖原文。**
 
-Aimio-MD 是 [Aimio](../Aimio)(GPUI 版)在 **cpui 0.3** 上的复刻实现:cpui 是 CPU 渲染的
-immediate-mode Rust UI 框架,无 GPU、无 Electron、无 WebView。功能基线与逻辑层源自
-Aimio v0.1.4;UI 层按 cpui 重写。
+Aimio-MD 是 Aimio(GPUI 版 Markdown 翻译阅读编辑器;原工程路径见 local/paths.md,不入库)在 **cpui 0.3** 上的复刻实现:cpui 是 CPU 渲染的 immediate-mode Rust UI 框架,无 GPU、无 Electron、无 WebView。功能基线与逻辑层源自 Aimio v0.1.4;UI 层按 cpui 重写。
 
-> 当前状态:**M0~M6 里程碑全部落地(基础版)**——打开/编辑/保存、侧栏文件树、
-> 逐段对照翻译(并发/流式/窗口化/缓存/导出/免费源/mock)、Markdown 基础渲染、
-> 设置页、文档库宫格均可用;精修项(KaTeX/Mermaid/编辑器高亮/宫格快照)见
-> [docs/design/roadmap/00-roadmap.md](docs/design/roadmap/00-roadmap.md)。
+> 当前状态:开发中。功能链路(打开/编辑/保存、侧栏文件树、逐段对照翻译、Markdown 基础渲染、
+> 设置、文档库宫格)已连通,UI 层正在按原版基准精修重做——进度见
+> [docs/design/roadmap/00-roadmap.md](docs/design/roadmap/00-roadmap.md)(唯一看板)。
 
-## 阶段路线
+## 亮点
 
-| 里程碑 | 内容 | 状态 |
-|---|---|---|
-| M0 | 骨架与逻辑层移植 | ✅ |
-| M1 | 文档与文件(打开/保存/未保存确认/侧栏树/顶栏) | ✅ |
-| M2 | 编辑器(textarea + 选区命令 + 查找替换) | ✅ |
-| M3 | 翻译闭环(并发/流式/窗口化/缓存/导出/免费源/mock) | ✅ |
-| M4 | Markdown 基础渲染 + 逐段对照视图 | ✅ |
-| M5 | 设置页六分区 + provider 管理 | ✅ |
-| M6 | 宫格与通知(基础版) | ✅ |
-
-Markdown 渲染升级(KaTeX 公式 / Mermaid 图 / HTML 子集 / 自定义富编辑器)为后续阶段,
-参考 plinth(Apache-2.0,可复制)与 Winc(GPL-3.0,只读借鉴,禁止复制)。
+- **逐段对照翻译**:块级切分 + 内容哈希缓存,窗口化翻译(只译可见段)、N 路并发、流式回填、失败重试;
+  内置免费翻译源(开箱即用)与 OpenAI 兼容大模型接口。
+- **原文不可变**:译文只进对照视图与导出文件(`.zh.md`),原文仅由「保存」写回。
+- **纯 Rust 桌面端**:CPU 渲染,无 Electron/WebView;配置与缓存集中在用户目录,与应用完全隔离。
 
 ## 构建
 
 ```bash
 cargo build --release
-cargo run --release --bin aimio-md
+cargo run --release --bin aimio-md          # 演示翻译链路可加 --mock-translator
 ```
 
 ## 工程约定
 
-见 [AGENTS.md](AGENTS.md):分层红线(cpui 只在 aimio-app、网络只在 translate/update、
-禁 tokio)、单文件 ≤600 行、写盘全原子化、门禁清单、参考项目许可证边界。
+见 [AGENTS.md](AGENTS.md):分层红线(cpui 只在 aimio-app、网络只在 translate/update、禁 tokio)、
+单文件 ≤600 行、写盘全原子化、门禁清单、参考项目许可证边界。
+
+## 更多文档
+
+| 文档 | 内容 |
+|---|---|
+| [docs/README.md](docs/README.md) | 文档地图(全部文档的唯一入口清单) |
+| [docs/architecture/overview.md](docs/architecture/overview.md) | 架构总览与分层约束 |
+| [docs/design/roadmap/00-roadmap.md](docs/design/roadmap/00-roadmap.md) | 进度看板(任务 / backlog / 决策 / 风险) |
+| [docs/design/standards/00-governance-index.md](docs/design/standards/00-governance-index.md) | 治理规范索引(怎么做事) |
+| [CHANGELOG.md](CHANGELOG.md) | 变更流水 |
 
 ## 许可证
 

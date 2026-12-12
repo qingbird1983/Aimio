@@ -1,7 +1,8 @@
 # ADR-0001:UI 栈换 cpui——GPUI→cpui 的映射与降级决策
 
-- 状态:采纳(2026-12-12)
-- 关联:原 Aimio ADR-0002(UI 栈,当时从 cpui 重选型到 gpui-kit);本 ADR 是反向迁移。
+- 状态:生效
+- 日期:2026-12-12
+- 关联:[research/01 架构迁移基线](../research/01-architecture-migration.md) · [research/02 cpui 能力矩阵](../research/02-cpui-capability.md) · 原工程 ADR-0002(UI 栈,当时从 cpui 重选型到 gpui-kit);本 ADR 是反向迁移
 
 ## 背景
 
