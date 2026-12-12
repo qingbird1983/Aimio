@@ -28,18 +28,49 @@ pub(crate) const QUOTE_PAD: f32 = 10.;
 /// 图片最大宽(正文列内)。
 const IMAGE_MAX_W: f32 = 680.;
 
+/// 目录定位结果:标题块相对内容顶的 y(滚动跟随)与跳转目标的相对 y。
+pub(crate) struct OutlineMap {
+    /// (顶层块索引, 相对内容顶的 y),只收标题块。
+    pub(crate) tops: Vec<(usize, f32)>,
+    /// 跳转目标块相对内容顶的 y。
+    pub(crate) jump: Option<f32>,
+}
+
 /// 渲染整篇(预览 / 仅译文视图共用):顶层块序列。
+///
+/// `jump_to` 给定时记下该顶层块的相对 y(供目录跳转滚动);相对值不受滚动位置影响。
 pub(crate) fn render_document(
     ui: &mut cpui::Ui<'_>,
     base: &Path,
     doc: &Document,
     colors: &DocumentColors,
-) {
+    jump_to: Option<usize>,
+) -> OutlineMap {
+    let mut map = OutlineMap {
+        tops: Vec::new(),
+        jump: None,
+    };
+    let mut content_top: Option<f32> = None;
     ui.column().w_fill().gap(BLOCK_GAP).children(|ui| {
-        for block in doc.blocks() {
-            render_block(ui, base, doc, block, colors, 0);
+        for (index, block) in doc.blocks().iter().enumerate() {
+            let response = ui
+                .column()
+                .w_fill()
+                .children_with_response(|ui| {
+                    render_block(ui, base, doc, block, colors, 0);
+                })
+                .1;
+            let y = response.rect().y;
+            let top = *content_top.get_or_insert(y);
+            if matches!(block.kind(), NodeKind::Heading { .. }) {
+                map.tops.push((index, y - top));
+            }
+            if jump_to == Some(index) {
+                map.jump = Some(y - top);
+            }
         }
     });
+    map
 }
 
 /// 渲染一个顶层块(逐段对照视图按块调用;`depth` 供嵌套容器递归缩进)。

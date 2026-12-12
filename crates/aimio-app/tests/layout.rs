@@ -156,6 +156,41 @@ fn provider_editor_blocks_save_without_key_and_closes_on_cancel() {
 }
 
 #[test]
+fn outline_panel_opens_and_lists_headings() {
+    let root = workspace("outline");
+    let file = root.join("doc.md");
+    std::fs::write(
+        &file,
+        "# 一\n\n正文。\n\n## 二\n\n正文。\n\n## 三\n\n正文。\n",
+    )
+    .expect("doc");
+    let mut harness = Harness::with(
+        Setup::new().size(1300, 820),
+        aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
+    );
+    harness.settle();
+
+    // 预览页左上角的开目录按钮(图标无名,按位置点)。
+    harness.click_at((310., 81.));
+    harness.settle();
+    // 面板条目与正文标题同名:每个标题在快照里出现两次(正文 + 目录)。
+    let labels: Vec<String> = harness
+        .all(Role::Label)
+        .iter()
+        .filter_map(|element| element.name().map(str::to_owned))
+        .collect();
+    for heading in ["一", "二", "三"] {
+        let count = labels.iter().filter(|label| *label == heading).count();
+        assert!(
+            count >= 2,
+            "{heading} should appear in the body and the panel"
+        );
+    }
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn shortcut_page_records_a_new_stroke() {
     let root = workspace("shortcuts");
     let mut harness = Harness::with(

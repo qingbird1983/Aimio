@@ -14,23 +14,44 @@ enum BodyState {
     Loaded,
 }
 
-/// 正文渲染:按文档状态给空态 / 错误态 / 三布局内容。
+/// 正文渲染:按文档状态给空态 / 错误态 / 三布局内容;目录层挂在文档区之上。
 pub(crate) fn render_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let state = match &app.document {
         Document::None => BodyState::None,
         Document::Failed { error, .. } => BodyState::Failed(error.clone()),
         Document::Loaded { .. } => BodyState::Loaded,
     };
-    match state {
-        BodyState::None => render_empty(app, ui),
-        BodyState::Failed(error) => render_failed(app, ui, &error),
-        BodyState::Loaded => match app.layout {
-            Layout::Source => render_editor_pane(app, ui),
-            // 分栏:编辑器 | 右栏(预览或译文),中缝可拖宽(320..1000,原版口径)。
-            Layout::Split => render_split(app, ui),
-            Layout::Preview => render_page(app, ui),
-        },
-    }
+    let layout = app.layout;
+    let loaded = matches!(state, BodyState::Loaded);
+    ui.column().w_fill().h_fill().children(|ui| {
+        match state {
+            BodyState::None => render_empty(app, ui),
+            BodyState::Failed(error) => render_failed(app, ui, &error),
+            BodyState::Loaded => match layout {
+                Layout::Source => render_editor_pane(app, ui),
+                // 分栏:编辑器 | 右栏(预览或译文),中缝可拖宽(320..1000,原版口径)。
+                Layout::Split => render_split(app, ui),
+                Layout::Preview => render_page(app, ui),
+            },
+        }
+        // 目录层:预览挂整栏,分栏挂右栏(相对文档区左移);源码布局没有阅读栏,不挂。
+        if loaded && layout != Layout::Source {
+            let window = ui.window_size().0;
+            let rail = if app.sidebar_visible(window) {
+                app.sidebar_width
+            } else {
+                0.
+            };
+            let available = window - rail;
+            let (capped, offset) = match layout {
+                Layout::Preview => (true, 0.),
+                Layout::Split => (false, (available - app.split_pane).max(0.)),
+                Layout::Source => (false, 0.),
+            };
+            crate::outline::layer(app, ui, capped, offset);
+            crate::outline::trigger(app, ui, capped, offset);
+        }
+    });
 }
 
 /// 分栏:左右两栏,右栏宽度可拖(320..1000)。
@@ -41,40 +62,70 @@ fn render_split(app: &mut App, ui: &mut cpui::Ui<'_>) {
         .min(320.)
         .max(1000.)
         .first(|ui| render_editor_pane(app, ui))
-        .second(|ui| render_right_pane(app, ui));
+        .second(|ui| reading(app, ui, false));
     if pane != app.split_pane {
         app.split_pane = pane;
     }
 }
 
-/// 单栏页:预览 / 译文视图,按配置的正文列宽居中(body_width 三档)。
+/// 单栏页:阅读栏(正文列宽上限居中)+ 目录层。
+/// 单栏页:阅读栏(正文列宽上限居中)。
 fn render_page(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    let window_w = ui.window_size().0;
-    ui.column().w_fill().h_fill().items_center().children(|ui| {
-        let width = body_width(app);
-        ui.column()
-            .w(width.min(window_w - 48.))
-            .h_fill()
-            .children(|ui| {
-                render_right_pane(app, ui);
-            });
-    });
+    reading(app, ui, true);
 }
 
-/// 右栏内容:译文视图(开启时)或原文预览。页边 20、块间距 12(原版 `px_5` / `pb` 口径)。
-fn render_right_pane(app: &mut App, ui: &mut cpui::Ui<'_>) {
+/// 阅读栏:正文(scroll);capped = 单栏(套列宽上限)。
+fn reading(app: &mut App, ui: &mut cpui::Ui<'_>, capped: bool) {
+    if capped {
+        let window_w = ui.window_size().0;
+        let width = body_width(app);
+        ui.column().w_fill().h_fill().items_center().children(|ui| {
+            ui.column()
+                .w(width.min(window_w - 48.))
+                .h_fill()
+                .children(|ui| reading_body(app, ui));
+        });
+    } else {
+        reading_body(app, ui);
+    }
+}
+/// 阅读正文:译文视图(开启时)或原文预览;页边 20、块尾 12(原版 `px_5` / `pb` 口径)。
+fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    let target = app
+        .outline_target
+        .and_then(|index| app.outline_blocks.get(index).copied());
     let is_dark = ui.theme().is_dark();
     let colors = crate::document_theme::colors(is_dark);
     let base = app.image_base.clone();
-    ui.scroll().w_fill().h_fill().children(|ui| {
-        ui.column().w_fill().px(20.).pb(12.).children(|ui| {
-            if app.translation_on {
-                crate::translate_view::render(app, ui, &base, &colors);
-            } else if let Some(doc) = app.source_doc.as_ref() {
-                crate::md_view::render_document(ui, &base, doc, &colors);
-            }
-        });
-    });
+    let mut jump = None;
+    let mut tops = Vec::new();
+    let scroll = ui
+        .scroll()
+        .w_fill()
+        .h_fill()
+        .children_with_response(|ui| {
+            ui.column().w_fill().px(20.).pb(12.).children(|ui| {
+                if app.translation_on {
+                    crate::translate_view::render(app, ui, &base, &colors);
+                    // 译文视图没有块映射:清掉待跳转目标,避免切回原文时突然滚动。
+                    app.outline_target = None;
+                } else if let Some(doc) = app.source_doc.as_ref() {
+                    let map = crate::md_view::render_document(ui, &base, doc, &colors, target);
+                    jump = map.jump;
+                    tops = map.tops;
+                }
+            });
+        })
+        .1;
+    if !tops.is_empty() {
+        app.outline_tops = tops;
+    }
+    if let Some(target) = jump {
+        // 相对内容顶的 y 即目标滚动偏移(不受当前滚动位置影响)。
+        ui.set_scroll_offset(&scroll, target);
+        app.outline_target = None;
+    }
+    crate::outline::sync_active(app, ui.scroll_offset(&scroll));
 }
 
 /// 单栏视图的正文列宽(三档;body_width.rs 是唯一真源,Full = 铺满)。

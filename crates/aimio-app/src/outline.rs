@@ -1,0 +1,258 @@
+//! 目录面板(原版 `outline.rs`):页边浮层 / 悬浮两种形态、左右两侧、开合与点击跳转。
+//!
+//! 开合是宽度 0 ↔ 240 的平滑过渡;页边放得下时占一栏(单栏预览),否则悬浮成半透明卡片。
+//! 点击条目只记目标项(`App::outline_target`),预览渲染下一帧滚动到对应顶层块。
+
+use aimio_config::OutlineSide;
+use aimio_i18n::Text;
+use cpui::{IconName, Ui};
+
+use crate::app::App;
+
+/// 面板宽度(固定 240)。
+pub(crate) const PANEL_WIDTH: f32 = 240.;
+/// 页边停靠时距窗口底部的留白(与正文视口一致)。
+pub(crate) const PAGE_BOTTOM: f32 = 20.;
+/// 正文列与窗边至少留这么宽。
+const PAGE_PAD: f32 = 66.;
+/// 目录与正文之间的空隙。
+const PANEL_GAP: f32 = 52.;
+/// 悬浮时距窗边的内缩。
+const FLOAT_X: f32 = 8.;
+/// 悬浮时距窗口底部的内缩。
+const FLOAT_BOTTOM: f32 = 26.;
+/// 面板距标题栏下沿的距离。
+const PANEL_TOP: f32 = 8.;
+/// 悬浮卡片再下移一点。
+const FLOAT_TOP: f32 = PANEL_TOP + 8.;
+/// 条目行高。
+const ROW_HEIGHT: f32 = 28.;
+/// 头部高度。
+const HEADER_HEIGHT: f32 = 40.;
+
+/// 目录能不能放进页边:只有单栏(调用方保证)且有列宽上限、页边放得下「面板 + 间隙」时才算。
+pub(crate) fn docked(app: &App, window_width: f32) -> bool {
+    let Some(cap) = crate::body_width::column_width(app.config.body_width) else {
+        return false;
+    };
+    let rail = if app.sidebar_visible(window_width) {
+        app.sidebar_width
+    } else {
+        0.
+    };
+    let width = window_width - rail;
+    ((width - cap) / 2.).max(PAGE_PAD) >= PANEL_WIDTH + PANEL_GAP
+}
+
+/// 面板层:常驻(宽度动画),按侧别贴左 / 贴右;页边停靠或悬浮卡片。
+///
+/// `left_offset` 是文档区左侧到阅读栏起点的距离(分栏时 = 右栏起点;单栏为 0)。
+pub(crate) fn layer(app: &mut App, ui: &mut Ui<'_>, capped: bool, left_offset: f32) {
+    let dock = capped && docked(app, ui.window_size().0);
+    let side = app.config.outline_side;
+    let width = ui.animate(
+        ("outline-panel", 0u8),
+        if app.outline_open { PANEL_WIDTH } else { 0. },
+    );
+    let inset = if dock { 0. } else { FLOAT_X };
+    let top = if dock { PANEL_TOP } else { FLOAT_TOP };
+    let bottom = if dock { PAGE_BOTTOM } else { FLOAT_BOTTOM };
+    // 悬浮高度按条目数收缩:头部 + 行 + 内边距,最多到可用高度(超出时列表内部滚动)。
+    let rows = app.outline.len().min(16) as f32;
+    let float_h = (HEADER_HEIGHT + rows * ROW_HEIGHT + 12.).min(ui.window_size().1 - top - bottom);
+    let background = ui.theme().surface;
+    let border = ui.theme().border;
+    let popover = !dock;
+
+    ui.column()
+        .absolute()
+        .top(top)
+        .when(dock, |this| this.bottom(bottom))
+        .when(!dock, |this| this.h(float_h))
+        .when(side == OutlineSide::Left, |this| {
+            this.left(left_offset + inset)
+        })
+        .when(side == OutlineSide::Right, |this| this.right(inset))
+        .w(width)
+        .overflow_hidden()
+        .when(popover, |this| {
+            this.rounded(10.)
+                .border(1, border)
+                .bg(background)
+                .shadow_lg()
+        })
+        .children(|ui| panel(app, ui));
+}
+
+/// 面板本体:头部(收起 / 切换侧别)+ 条目列表或空态。
+fn panel(app: &mut App, ui: &mut Ui<'_>) {
+    let side = app.config.outline_side;
+    let (close_hint, flip_hint) = (
+        app.tr(Text::TooltipOutlineClose),
+        app.tr(Text::TooltipOutlineFlip),
+    );
+    // 收起朝面板外侧;切换是左右箭头。工具栏按侧别镜像。
+    let close_icon = match side {
+        OutlineSide::Left => IconName::ChevronsLeft,
+        OutlineSide::Right => IconName::ChevronsRight,
+    };
+    let mut close = false;
+    let mut flip = false;
+    ui.row()
+        .w_fill()
+        .h(HEADER_HEIGHT)
+        .items_center()
+        .justify_between()
+        .px(10.)
+        .children(|ui| {
+            let mut controls = |ui: &mut Ui<'_>| {
+                if ui
+                    .button("")
+                    .ghost()
+                    .small()
+                    .icon(close_icon)
+                    .icon_only()
+                    .tooltip(close_hint)
+                    .clicked()
+                {
+                    close = true;
+                }
+                if ui
+                    .button("")
+                    .ghost()
+                    .small()
+                    .icon(IconName::ArrowLeftRight)
+                    .icon_only()
+                    .tooltip(flip_hint)
+                    .clicked()
+                {
+                    flip = true;
+                }
+            };
+            match side {
+                OutlineSide::Left => controls(ui),
+                OutlineSide::Right => controls(ui),
+            }
+        });
+    if close {
+        app.outline_open = false;
+        app.outline_active = None;
+        app.outline_target = None;
+    }
+    if flip {
+        app.config.outline_side = match side {
+            OutlineSide::Left => OutlineSide::Right,
+            OutlineSide::Right => OutlineSide::Left,
+        };
+        crate::config_store::save_config(app);
+    }
+
+    if app.outline.is_empty() {
+        let empty = app.tr(Text::OutlineEmpty);
+        let muted = ui.theme().muted_foreground;
+        ui.column().w_fill().px(10.).py(8.).children(|ui| {
+            ui.text(empty).text_size(13.).text_color(muted);
+        });
+        return;
+    }
+
+    let size = 13.;
+    let active_bg = ui.theme().secondary;
+    let rows: Vec<(usize, u8, String, bool)> = app
+        .outline
+        .iter()
+        .enumerate()
+        .map(|(index, heading)| {
+            (
+                index,
+                heading.depth,
+                heading.text.clone(),
+                app.outline_active == Some(index),
+            )
+        })
+        .collect();
+    ui.scroll().w_fill().h_fill().children(|ui| {
+        ui.column().w_fill().gap(1.).children(|ui| {
+            for (index, depth, text, active) in rows {
+                let indent = 10. + (depth.saturating_sub(1)).min(4) as f32 * 14.;
+                let response = ui
+                    .row()
+                    .w_fill()
+                    .h(ROW_HEIGHT)
+                    .items_center()
+                    .pl(indent)
+                    .pr(8.)
+                    .rounded(6.)
+                    .when(active, |this| this.bg(active_bg))
+                    .children_with_response(|ui| {
+                        ui.text(text).text_size(size).truncate();
+                    })
+                    .1;
+                if response.clicked() {
+                    app.outline_target = Some(index);
+                    app.outline_active = Some(index);
+                }
+            }
+        });
+    });
+}
+
+/// 面板关闭时浮在阅读栏角上的开目录按钮(与面板头部按钮中心对齐)。
+pub(crate) fn trigger(app: &mut App, ui: &mut Ui<'_>, capped: bool, left_offset: f32) {
+    if app.outline_open {
+        return;
+    }
+    let dock = capped && docked(app, ui.window_size().0);
+    let side = app.config.outline_side;
+    let inset = if dock { 10. } else { FLOAT_X + 10. };
+    let top = if dock { PANEL_TOP + 6. } else { FLOAT_TOP + 6. };
+    let icon = match side {
+        OutlineSide::Left => IconName::AlignLeft,
+        OutlineSide::Right => IconName::AlignRight,
+    };
+    let hint = app.tr(Text::Outline);
+    let mut open = false;
+    ui.column()
+        .absolute()
+        .top(top)
+        .when(side == OutlineSide::Left, |this| {
+            this.left(left_offset + inset)
+        })
+        .when(side == OutlineSide::Right, |this| this.right(inset))
+        .children(|ui| {
+            if ui
+                .button("")
+                .ghost()
+                .small()
+                .icon(icon)
+                .icon_only()
+                .tooltip(hint)
+                .clicked()
+            {
+                open = true;
+            }
+        });
+    if open {
+        app.outline_open = true;
+    }
+}
+
+/// 滚动跟随:按阅读栏当前滚动位置算当前标题,变化才更新。
+pub(crate) fn sync_active(app: &mut App, offset: f32) {
+    if !app.outline_open || app.outline_tops.is_empty() {
+        return;
+    }
+    let threshold = offset + 48.;
+    let block = app
+        .outline_tops
+        .iter()
+        .rfind(|(_, top)| *top <= threshold)
+        .map(|(index, _)| *index);
+    let Some(block) = block else {
+        return;
+    };
+    let active = app.outline_blocks.iter().rposition(|item| *item <= block);
+    if active != app.outline_active {
+        app.outline_active = active;
+    }
+}

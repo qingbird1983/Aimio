@@ -46,6 +46,8 @@ pub(crate) struct Parsed {
     pub(crate) doc: Document,
     pub(crate) units: Vec<TranslationUnit>,
     pub(crate) outline: Vec<aimio_md::Heading>,
+    /// 每个大纲标题所在的顶层块索引(与 `outline` 平行;目录跳转与滚动跟随用)。
+    pub(crate) outline_blocks: Vec<usize>,
     pub(crate) block_ranges: Vec<Range<usize>>,
 }
 
@@ -55,11 +57,24 @@ pub(crate) fn parse_units(source: &str) -> Parsed {
         Ok(doc) => {
             let units = split_units(&doc);
             let outline = aimio_md::outline(&doc);
-            let block_ranges = doc.blocks().iter().map(|block| block.range()).collect();
+            let block_ranges: Vec<Range<usize>> =
+                doc.blocks().iter().map(|block| block.range()).collect();
+            let outline_blocks = outline
+                .iter()
+                .map(|heading| {
+                    block_ranges
+                        .iter()
+                        .position(|range| {
+                            range.start <= heading.range.start && heading.range.start < range.end
+                        })
+                        .unwrap_or(0)
+                })
+                .collect();
             Parsed {
                 doc,
                 units,
                 outline,
+                outline_blocks,
                 block_ranges,
             }
         }
@@ -67,6 +82,7 @@ pub(crate) fn parse_units(source: &str) -> Parsed {
             doc: Document::parse("").expect("empty source parses"),
             units: Vec::new(),
             outline: Vec::new(),
+            outline_blocks: Vec::new(),
             block_ranges: Vec::new(),
         },
     }
@@ -117,6 +133,7 @@ impl App {
         }
         self.units = parsed.units;
         self.outline = parsed.outline;
+        self.outline_blocks = parsed.outline_blocks;
         self.block_ranges = parsed.block_ranges;
         self.source_doc = Some(parsed.doc);
         self.units_ready = true;
@@ -191,6 +208,14 @@ const SOURCE_DEBOUNCE: f64 = 0.2;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn outline_maps_headings_to_top_level_blocks() {
+        let parsed = parse_units("# A\n\npara\n\n## B\n\npara2\n");
+        assert_eq!(parsed.outline.len(), 2);
+        assert_eq!(parsed.outline_blocks, vec![0, 2]);
+        assert_eq!(parsed.block_ranges.len(), 4);
+    }
 
     fn units(source: &str) -> Vec<TranslationUnit> {
         split_units(&Document::parse(source).expect("parse"))

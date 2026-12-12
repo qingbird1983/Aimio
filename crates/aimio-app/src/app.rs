@@ -113,6 +113,16 @@ pub(crate) struct App {
     pub(crate) units: Vec<TranslationUnit>,
     pub(crate) block_ranges: Vec<Range<usize>>,
     pub(crate) outline: Vec<aimio_md::Heading>,
+    /// 每个大纲标题所在的顶层块索引(与 `outline` 平行;目录跳转与滚动跟随用)。
+    pub(crate) outline_blocks: Vec<usize>,
+    /// 目录面板开合 / 当前项 / 待跳转项。
+    pub(crate) outline_open: bool,
+    /// 当前高亮的大纲项(滚动跟随写入)。
+    pub(crate) outline_active: Option<usize>,
+    /// 待跳转的大纲项(点击条目写入;预览渲染滚动后清空)。
+    pub(crate) outline_target: Option<usize>,
+    /// 本帧标题块的(顶层块索引, 屏幕 y),由预览渲染写入。
+    pub(crate) outline_tops: Vec<(usize, f32)>,
     pub(crate) units_ready: bool,
     /// 原文代次:编辑器内容一变就 +1,作废全部在途解析与翻译。
     pub(crate) units_generation: u64,
@@ -272,6 +282,11 @@ impl App {
             units: Vec::new(),
             block_ranges: Vec::new(),
             outline: Vec::new(),
+            outline_blocks: Vec::new(),
+            outline_open: false,
+            outline_active: None,
+            outline_target: None,
+            outline_tops: Vec::new(),
             units_ready: true,
             units_generation: 0,
             parse_rx: None,
