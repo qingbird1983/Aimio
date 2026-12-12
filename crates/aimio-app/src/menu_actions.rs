@@ -21,9 +21,9 @@ impl App {
             MenuAction::OpenInGallery(path) => {
                 let is_root = self.workspaces.iter().any(|root| root == &path);
                 if is_root {
-                    self.open_gallery_to(path.clone(), path, cx);
+                    self.open_gallery_to(path.clone(), path, window, cx);
                 } else {
-                    self.open_gallery_for_dir(path, cx);
+                    self.open_gallery_for_dir(path, window, cx);
                 }
             }
             MenuAction::Rescan => self.rescan_workspaces(cx),

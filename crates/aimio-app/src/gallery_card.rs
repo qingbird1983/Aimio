@@ -463,6 +463,7 @@ impl Render for GalleryCard {
         let folder = self.model.folder_items.is_some();
         let (w, h) = (self.grid.col_w, self.grid.card_h);
         let bounds = self.bounds.clone();
+        let click_bounds = self.bounds.clone();
         let card = if folder {
             self.folder(cx)
         } else {
@@ -558,7 +559,7 @@ impl Render for GalleryCard {
                         .ok();
                 },
             )
-            .on_click(move |_, _, cx| {
+            .on_click(move |_, window, cx| {
                 // 点「…」打开菜单的那一次 click 不再打开卡片。
                 if weak
                     .upgrade()
@@ -569,8 +570,10 @@ impl Render for GalleryCard {
                 cx.stop_propagation();
                 if folder {
                     let path = path.clone();
+                    // 进入子目录的缩放锚点：被点卡片中心（Q-078）。
+                    let anchor = click_bounds.get().map(|bounds| bounds.center());
                     let _ = weak.update(cx, move |app, cx| {
-                        app.open_gallery_dir(path, cx);
+                        app.open_gallery_dir(path, anchor, window, cx);
                     });
                 } else {
                     let path = path.clone();

@@ -125,8 +125,8 @@ impl App {
                         .truncate()
                         .max_w(px(140.))
                         .hover(move |this| this.text_color(hover_text))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.open_gallery_to(root.clone(), dir.clone(), cx);
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.open_gallery_to(root.clone(), dir.clone(), window, cx);
                         }))
                         .child(label.clone())
                         .into_any_element(),
@@ -268,8 +268,8 @@ impl App {
                         .truncate()
                         .max_w(px(140.))
                         .hover(move |this| this.text_color(hover_text))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.open_gallery_up_to(depth, cx);
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.open_gallery_up_to(depth, window, cx);
                         }))
                         .child(name.clone())
                         .into_any_element(),

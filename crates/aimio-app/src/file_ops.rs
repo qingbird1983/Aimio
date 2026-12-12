@@ -249,7 +249,7 @@ impl App {
                 self.message = Some(tr(locale, Text::DeletedToTrash).to_owned());
                 if was_current && let Some(parent) = path.parent() {
                     // 文档不属于任何工作区时这里自动退回空态（`workspace_root_for` 找不到根）。
-                    self.open_gallery_for_dir(parent.to_path_buf(), cx);
+                    self.open_gallery_for_dir(parent.to_path_buf(), window, cx);
                 }
                 self.rescan_workspaces(cx);
                 cx.notify();

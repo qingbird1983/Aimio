@@ -149,6 +149,10 @@ pub(crate) struct App {
     pub(crate) main_view: MainView,
     /// 文档库宫格状态（Q-018）。
     pub(crate) gallery: crate::gallery::GalleryState,
+    /// 宫格导航缩放过场（Q-078）：上一帧主区快照与动画时钟。
+    pub(crate) gallery_snap: Option<crate::gallery_transition::Snapshot>,
+    /// 过渡代次：快速连点时旧动画循环看到代次变化即退出。
+    pub(crate) gallery_gen: u64,
     /// 宫格卡点击待打开的文档；由根视图的 `OpenGalleryDocument` 动作消费。
     pub(crate) pending_gallery_document: Option<PathBuf>,
     /// 设置页字段的镜像值（渲染期间读它，不读 `App`）。
@@ -393,6 +397,8 @@ impl App {
             session_generation: 0,
             main_view: MainView::Document,
             gallery: crate::gallery::GalleryState::default(),
+            gallery_snap: None,
+            gallery_gen: 0,
             pending_gallery_document: None,
             mirror,
             catalog,

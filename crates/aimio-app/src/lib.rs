@@ -21,6 +21,7 @@ mod gallery_geometry;
 mod gallery_paint;
 mod gallery_spring;
 mod gallery_thumb;
+mod gallery_transition;
 mod glass;
 mod html_img;
 mod html_render;

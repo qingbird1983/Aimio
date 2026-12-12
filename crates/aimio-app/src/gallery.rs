@@ -10,8 +10,8 @@ use std::rc::Rc;
 use aimio_i18n::Text;
 use gpui_kit::component::{ActiveTheme as _, VirtualListScrollHandle, v_virtual_list};
 use gpui_kit::gpui::{
-    AnyElement, AppContext as _, Context, Entity, IntoElement as _, ParentElement as _,
-    Styled as _, Window, div, point, px,
+    AnyElement, AppContext as _, Bounds, Context, Entity, IntoElement as _, ParentElement as _,
+    Pixels, Point, Styled as _, Window, canvas, div, point, px, size,
 };
 
 use crate::app::App;
@@ -90,11 +90,16 @@ impl App {
     }
 
     /// 侧栏点目录：进入该目录的宫格（面包屑第 0 级仍是它所属的工作区根）。
-    pub(crate) fn open_gallery_for_dir(&mut self, dir: PathBuf, cx: &mut Context<Self>) {
+    pub(crate) fn open_gallery_for_dir(
+        &mut self,
+        dir: PathBuf,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(root) = crate::workspace::workspace_root_for(&dir, &self.workspaces) else {
             return;
         };
-        self.open_gallery_to(root, dir, cx);
+        self.open_gallery_to(root, dir, window, cx);
     }
 
     /// 侧栏展开状态跟随宫格当前目录：展开整条路径，路径外的目录收起（带收起动画）。
@@ -126,7 +131,20 @@ impl App {
     }
 
     /// 文档页面包屑 / 侧栏目录：进入它的宫格，同时保留从工作区根起的完整面包屑链。
-    pub(crate) fn open_gallery_to(&mut self, root: PathBuf, dir: PathBuf, cx: &mut Context<Self>) {
+    pub(crate) fn open_gallery_to(
+        &mut self,
+        root: PathBuf,
+        dir: PathBuf,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        // 从文档 / 设置切进宫格是「进入」；已在宫格时按前后目录关系定方向。
+        let nav = if self.main_view == MainView::Gallery {
+            crate::gallery_transition::Dir::between(self.gallery_current_dir().as_deref(), &dir)
+        } else {
+            crate::gallery_transition::Dir::Switch
+        };
+        self.begin_gallery_transition(nav, None, window, cx);
         let mut stack = vec![root.clone()];
         if let Ok(relative) = dir.strip_prefix(&root) {
             let mut current = root.clone();
@@ -145,7 +163,18 @@ impl App {
     }
 
     /// 宫格点文件夹卡：进子目录。
-    pub(crate) fn open_gallery_dir(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+    pub(crate) fn open_gallery_dir(
+        &mut self,
+        path: PathBuf,
+        anchor: Option<Point<Pixels>>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let nav = crate::gallery_transition::Dir::between(
+            self.gallery_current_dir().as_deref(),
+            &path,
+        );
+        self.begin_gallery_transition(nav, anchor, window, cx);
         self.gallery.stack.push(path);
         self.gallery.key = None;
         self.reset_gallery_scroll();
@@ -154,8 +183,19 @@ impl App {
     }
 
     /// 面包屑点上级：回到 `depth`（0 = 工作区根）。
-    pub(crate) fn open_gallery_up_to(&mut self, depth: usize, cx: &mut Context<Self>) {
+    pub(crate) fn open_gallery_up_to(
+        &mut self,
+        depth: usize,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         if depth + 1 < self.gallery.stack.len() {
+            let target = self.gallery.stack[depth].clone();
+            let nav = crate::gallery_transition::Dir::between(
+                self.gallery_current_dir().as_deref(),
+                &target,
+            );
+            self.begin_gallery_transition(nav, None, window, cx);
             self.gallery.stack.truncate(depth + 1);
             self.gallery.key = None;
             self.reset_gallery_scroll();
@@ -171,12 +211,82 @@ impl App {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // 过场进行中打开文档：直接结束动画，不让快照留在下一轮宫格上。
+        self.gallery_snap = None;
+        self.gallery_gen += 1;
         self.main_view = MainView::Document;
         self.open_document(path, window, cx);
     }
 
     fn reset_gallery_scroll(&self) {
         self.gallery.scroll.set_offset(point(px(0.), px(0.)));
+    }
+
+    /// 宫格主区（顶栏下、侧栏右）的逻辑矩形：快照裁剪与绘制共用。
+    fn main_area(&self, window: &Window) -> Bounds<Pixels> {
+        let rail = if self.sidebar_visible(window) {
+            self.rail_width()
+        } else {
+            0.
+        };
+        let viewport = window.viewport_size();
+        let top = crate::title_bar::TOPBAR_HEIGHT;
+        Bounds::new(
+            point(px(rail), px(top)),
+            size(
+                px(f32::from(viewport.width) - rail),
+                px(f32::from(viewport.height) - top),
+            ),
+        )
+    }
+
+    /// 抓导航前的上一帧主区，起缩放过场；抓帧失败时静默降级为直接切换。
+    fn begin_gallery_transition(
+        &mut self,
+        dir: crate::gallery_transition::Dir,
+        anchor: Option<Point<Pixels>>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let area = self.main_area(window);
+        let anchor = anchor.unwrap_or_else(|| area.center());
+        let Some(image) = crate::gallery_transition::capture(window, area) else {
+            self.gallery_snap = None;
+            return;
+        };
+        self.gallery_gen += 1;
+        let generation = self.gallery_gen;
+        self.gallery_snap = Some(crate::gallery_transition::Snapshot::new(
+            image, area, anchor, dir,
+        ));
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(16))
+                    .await;
+                let done = this
+                    .update(cx, |this, cx| {
+                        if this.gallery_gen != generation {
+                            return true;
+                        }
+                        // 旧画面 36% 后不再绘制、新宫格 50% 已全显，之后停表。
+                        if this
+                            .gallery_snap
+                            .as_ref()
+                            .is_none_or(|snap| snap.progress() >= 0.5)
+                        {
+                            this.gallery_snap = None;
+                        }
+                        cx.notify();
+                        this.gallery_gen != generation || this.gallery_snap.is_none()
+                    })
+                    .unwrap_or(true);
+                if done {
+                    break;
+                }
+            }
+        })
+        .detach();
     }
 
     /// 当前目录的直接子项；工作区/目录不在扫描结果里时为空。
@@ -303,33 +413,63 @@ impl App {
     /// 宫格主体：虚拟列表每行一个 item（卡片实体各自缓存）。
     pub(crate) fn render_gallery_body(&self, cx: &mut Context<Self>) -> AnyElement {
         let locale = self.locale;
-        if self.gallery.root.is_none() {
-            return notice(aimio_i18n::tr(locale, Text::GalleryPickWorkspace), cx);
-        }
-        if self.gallery.rows.is_empty() {
-            return notice(aimio_i18n::tr(locale, Text::GalleryEmpty), cx);
-        }
-        let entity = cx.entity();
-        div()
-            .size_full()
-            // 水平边距在行上（`gallery_geometry::ROW_PAD`），这里只留上下；列表视口即主区宽，
-            // 行 `w_full` 自适应，瞬时宽度不匹配也不会把卡片挤出右侧。
-            .py(px(24.))
-            .child(
-                v_virtual_list(
-                    entity,
-                    "gallery-grid",
-                    self.gallery.item_sizes.clone(),
-                    move |this, range, _window, _cx| {
-                        range
-                            .map(|row| this.gallery.rows[row].clone().into_any_element())
-                            .collect::<Vec<_>>()
-                    },
+        let body = if self.gallery.root.is_none() {
+            notice(aimio_i18n::tr(locale, Text::GalleryPickWorkspace), cx)
+        } else if self.gallery.rows.is_empty() {
+            notice(aimio_i18n::tr(locale, Text::GalleryEmpty), cx)
+        } else {
+            let entity = cx.entity();
+            div()
+                .size_full()
+                // 水平边距在行上（`gallery_geometry::ROW_PAD`），这里只留上下；列表视口即主区宽，
+                // 行 `w_full` 自适应，瞬时宽度不匹配也不会把卡片挤出右侧。
+                .py(px(24.))
+                .child(
+                    v_virtual_list(
+                        entity,
+                        "gallery-grid",
+                        self.gallery.item_sizes.clone(),
+                        move |this, range, _window, _cx| {
+                            range
+                                .map(|row| this.gallery.rows[row].clone().into_any_element())
+                                .collect::<Vec<_>>()
+                        },
+                    )
+                    .track_scroll(&self.gallery.scroll),
                 )
-                .track_scroll(&self.gallery.scroll),
-            )
+                .into_any_element()
+        };
+        // 过场（Q-078）：旧画面在上层缩放淡出，新宫格在下层淡入；快照 36% 后自停。
+        let fade = self.gallery_snap.as_ref().map_or(1., |snap| {
+            crate::gallery_transition::stage(snap.progress(), 0.06, 0.5)
+        });
+        let layer = self.gallery_snap.as_ref().map(snapshot_layer);
+        div()
+            .relative()
+            .size_full()
+            .child(div().size_full().opacity(fade).child(body))
+            .children(layer)
             .into_any_element()
     }
+}
+
+/// 上一帧主区快照层：外层 div 承担透明度（canvas 自身不消费 `.opacity()`），
+/// canvas 只负责画缩放后的位图。
+fn snapshot_layer(snap: &crate::gallery_transition::Snapshot) -> AnyElement {
+    let paint = snap.clone();
+    let opacity = snap.opacity();
+    div()
+        .absolute()
+        .inset_0()
+        .opacity(opacity)
+        .child(
+            canvas(
+                |_, _, _| {},
+                move |bounds, _, window, _| paint.paint(bounds, window),
+            )
+            .size_full(),
+        )
+        .into_any_element()
 }
 
 fn notice(text: &str, cx: &mut Context<App>) -> AnyElement {

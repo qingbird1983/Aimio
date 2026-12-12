@@ -367,13 +367,13 @@ impl App {
                             }),
                         )
                         // 整行可点：展开 / 收起该工作区，并让宫格跳到它的根目录。
-                        .on_click(cx.listener(move |this, _, _window, cx| {
+                        .on_click(cx.listener(move |this, _, window, cx| {
                             // 点行尾开菜单的那一次 click 不再折叠 / 进宫格。
                             if this.menu_just_opened() {
                                 return;
                             }
                             let was_open = this.expanded.contains(&fold_root);
-                            this.open_gallery_to(root_path.clone(), root_path.clone(), cx);
+                            this.open_gallery_to(root_path.clone(), root_path.clone(), window, cx);
                             if was_open {
                                 this.toggle_directory(fold_root.clone(), cx);
                             }
@@ -498,7 +498,7 @@ impl App {
                 if is_dir {
                     // 整行可点：展开 / 收起，同时宫格跳到这个目录。
                     let was_open = this.expanded.contains(&path);
-                    this.open_gallery_for_dir(path.clone(), cx);
+                    this.open_gallery_for_dir(path.clone(), window, cx);
                     if was_open {
                         this.toggle_directory(path.clone(), cx);
                     }
