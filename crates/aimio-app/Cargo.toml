@@ -1,0 +1,20 @@
+[package]
+name = "aimio-app"
+description = "UI 层——唯一 cpui 接触面：窗口、组件组装与界面编排"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# cpui 接触面只在本 crate（standards/01 §2：换 UI 框架只重写这一层）。
+cpui = { workspace = true }
+cpui-icons = { workspace = true }
+# 逻辑层：文档解析与块模型 / 翻译闭环 / 配置读写 / 界面文案。
+# aimio-update（应用内更新）随 M6 接入再登记，避免 unused。
+aimio-md = { workspace = true }
+aimio-translate = { workspace = true }
+aimio-config = { workspace = true }
+aimio-i18n = { workspace = true }
+# Q-052：删除只走系统回收站（Windows = IFileOperation），不做不可恢复的硬删除。
+trash = "5"

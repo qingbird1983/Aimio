@@ -1,0 +1,254 @@
+//! 启动:命令行参数 → 配置 → 翻译引擎 → 窗口选项 → cpui 运行 → 首帧启动恢复。
+//!
+//! 逻辑与原 Aimio `boot.rs` 对齐;资产注册(provider logo / KaTeX 字体)随 M5/M4
+//! 渲染阶段按 cpui 的方式落位。
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use aimio_config::{
+    Config, Language as UiLanguage, ProxyMode, ProxySettings, Theme, TranslationEngine,
+};
+use aimio_i18n::tr;
+use aimio_translate::{EchoProvider, FreeSource, OpenAiCompatible, TranslationProvider};
+
+use crate::app::App;
+use crate::config_store::save_config;
+use crate::document::ConfigFailure;
+
+/// 主窗口初始尺寸(与原 Aimio 一致)。
+const WINDOW_WIDTH: f64 = 1400.;
+const WINDOW_HEIGHT: f64 = 900.;
+/// 窗口最小尺寸(480×480,原版口径)。
+const WINDOW_MIN_WIDTH: f64 = 480.;
+const WINDOW_MIN_HEIGHT: f64 = 480.;
+
+/// 启动主窗口;命令行第一个非开关参数作为要打开的路径(Markdown 文件或文件夹)。
+///
+/// # 错误
+/// 窗口系统或渲染器初始化失败时返回 [`cpui::Error`]。
+pub fn run() -> Result<(), cpui::Error> {
+    let args = parse_args();
+    let (config, config_file, config_error) = load_config();
+    let provider = build_provider(args.mock_translator, &config);
+
+    let options = cpui::Options::new(crate::document::APP_NAME)
+        .size(WINDOW_WIDTH, WINDOW_HEIGHT)
+        .min_size(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT)
+        .centered()
+        // 自绘标题栏(顶栏面包屑 + 拖拽区),与原 Aimio 的窗口形态一致。
+        .integrated_title_bar(true)
+        // 启动主题按配置;运行时切换在顶栏(M1)。
+        .theme(match config.theme {
+            Theme::Light => cpui::Theme::light(),
+            Theme::Dark => cpui::Theme::dark(),
+        })
+        // cpui 组件自带文案(编辑菜单、日历等)跟随界面语言。
+        .locale(match config.language {
+            UiLanguage::ZhCn => cpui::Locale::zh_cn(),
+            UiLanguage::EnUs => cpui::Locale::en(),
+        })
+        // 快捷键:DEFS 默认键 + 配置覆盖(shortcuts.rs 单一真源)。
+        .keymap(crate::shortcuts::keymap(&config.shortcuts));
+    let app = App::new(
+        args.path,
+        args.mock_translator,
+        config,
+        config_file,
+        config_error,
+        provider,
+    );
+    cpui::run(options, app)
+}
+
+/// 命令行参数。
+struct Args {
+    path: Option<PathBuf>,
+    /// 用假 provider 演示翻译闭环(无 API key 时端到端验证用)。
+    mock_translator: bool,
+}
+
+fn parse_args() -> Args {
+    let mut path = None;
+    let mut mock_translator = false;
+    for arg in std::env::args_os().skip(1) {
+        if arg == std::ffi::OsStr::new("--mock-translator") {
+            mock_translator = true;
+        } else if arg == std::ffi::OsStr::new("--help") || arg == std::ffi::OsStr::new("-h") {
+            println!("用法: aimio-md [文档.md 或 文件夹] [--mock-translator]");
+            println!("  不带参数时按配置里的「启动时打开」恢复上次状态。");
+            std::process::exit(0);
+        } else if path.is_none() {
+            path = Some(PathBuf::from(arg));
+        }
+    }
+    Args {
+        path,
+        mock_translator,
+    }
+}
+
+/// 读取配置:配置目录不可用或文件损坏时退回默认值,并把原因交给界面提示。
+fn load_config() -> (Config, Option<PathBuf>, Option<ConfigFailure>) {
+    let Some(path) = aimio_config::default_path() else {
+        return (Config::default(), None, Some(ConfigFailure::DirUnavailable));
+    };
+    load_config_from(&path)
+}
+
+/// 按给定路径读配置。读取失败时退回默认值,但**不覆盖坏文件**:
+/// 先把它改名为 `config.json.bad` 保留现场(供事后排查 / 手工恢复);改名失败
+/// (如文件被占用)则本次会话不写盘——否则一次普通操作(切文档就写配置)就会用
+/// 默认配置把坏文件盖掉,API key / 工作区 / 最近文档全部丢失且不可恢复。
+pub(crate) fn load_config_from(
+    path: &std::path::Path,
+) -> (Config, Option<PathBuf>, Option<ConfigFailure>) {
+    match Config::load(path) {
+        Ok(config) => (config, Some(path.to_path_buf()), None),
+        Err(error) => {
+            let bad = path.with_extension("json.bad");
+            let _ = std::fs::rename(path, &bad);
+            let writable = !path.exists();
+            (
+                Config::default(),
+                writable.then(|| path.to_path_buf()),
+                Some(ConfigFailure::Read(error.to_string())),
+            )
+        }
+    }
+}
+
+/// 配置里的手动代理 URL(自动探测随 M5 设置页;启动期只认手动)。
+pub(crate) fn static_proxy_from_config(proxy: &ProxySettings) -> Option<String> {
+    if !proxy.enabled || proxy.mode != ProxyMode::Manual {
+        return None;
+    }
+    aimio_config::normalize_proxy_address(&proxy.address).ok()
+}
+
+/// 构建 provider:`--mock-translator` 用假实现;否则优先免费源,其次环境变量 / 默认模型。
+///
+/// 与原版 `build_engine` 一致;返回值同时携带 mock 标志会重复 `App.mock`,
+/// 所以这里只返回 provider(mock 标志由调用方直接传递)。
+fn build_provider(mock: bool, config: &Config) -> Option<Arc<dyn TranslationProvider>> {
+    if mock {
+        return Some(Arc::new(EchoProvider::with_delay(Duration::from_millis(
+            120,
+        ))));
+    }
+    let proxy = static_proxy_from_config(&config.proxy);
+    if config.features.translation.engine == TranslationEngine::Free {
+        let source = config
+            .features
+            .translation
+            .free_source
+            .as_deref()
+            .and_then(FreeSource::from_id)
+            .unwrap_or(FreeSource::ALL[0]);
+        return Some(Arc::from(aimio_translate::build_free(
+            source,
+            proxy.as_deref(),
+        )));
+    }
+    let disable_reasoning = config.translation_disable_reasoning();
+    let built = match config.translation_selection() {
+        Some((provider, model)) => {
+            let api_key = provider.effective_api_key();
+            OpenAiCompatible::from_sources(
+                Some(&provider.base_url),
+                Some(&api_key),
+                Some(&model.id),
+                disable_reasoning,
+            )
+        }
+        // 没有默认模型时仍允许纯环境变量启动(旧行为 / 无配置文件场景)。
+        None => OpenAiCompatible::from_sources(None, None, None, false),
+    };
+    built.ok().map(|provider| {
+        Arc::new(provider.with_proxy(proxy.as_deref())) as Arc<dyn TranslationProvider>
+    })
+}
+
+/// 首帧启动恢复:命令行路径 → 文件夹加工作区 / 文档直接打开;无效路径与无参数走
+/// `config.startup` 的「启动时打开」。只跑一次(`startup_path` 置位即视为已处理)。
+pub(crate) fn apply_startup(app: &mut App, _ui: &mut cpui::Ui<'_>) {
+    // 启动期一次性:配置里的路径规范化(workspaces/recent),有变化写回。
+    normalize_and_save(app);
+    startup_notice(app);
+    let Some(path) = app.startup_path.take() else {
+        return;
+    };
+    let path = crate::workspace::absolute(&crate::workspace::native(&path));
+    if path.is_dir() {
+        crate::sidebar::add_workspace(app, path);
+        return;
+    }
+    if path.is_file() {
+        app.switch_to(path);
+        return;
+    }
+    apply_startup_policy(app);
+}
+
+/// 启动状态提示(原版口径):配置错误优先;其次 provider 未配置给出指引
+/// (配置文件路径 / 环境变量),mock 模式不打扰。
+fn startup_notice(app: &mut App) {
+    use aimio_i18n::{Text, fill};
+    if let Some(failure) = &app.config_error {
+        app.message = Some(match failure {
+            ConfigFailure::DirUnavailable => tr(app.locale, Text::ConfigDirUnavailable).to_owned(),
+            ConfigFailure::Read(error) => {
+                fill(tr(app.locale, Text::ConfigReadFailed), &[("error", error)])
+            }
+        });
+        return;
+    }
+    if app.provider.is_none() && !app.mock {
+        let where_text = match aimio_translate::env_overrides() {
+            Some(_) => tr(app.locale, Text::ProviderWhereEnv).to_owned(),
+            None => match aimio_config::default_path() {
+                Some(path) => fill(
+                    tr(app.locale, Text::ProviderWhereConfigFile),
+                    &[("path", &path.display().to_string())],
+                ),
+                None => tr(app.locale, Text::ProviderWhereEnv).to_owned(),
+            },
+        };
+        app.message = Some(fill(
+            tr(app.locale, Text::ProviderUnconfigured),
+            &[("where", &where_text)],
+        ));
+    }
+}
+
+/// 按 `config.startup` 恢复:last_document → 最近文档;last_workspace → 最近工作区;
+/// empty → 空态。不可达条目原样保留(网络盘离线不静默删,原版口径)。
+fn apply_startup_policy(app: &mut App) {
+    use aimio_config::Startup;
+    match app.config.startup {
+        Startup::Empty => {}
+        Startup::LastDocument => {
+            if let Some(recent) = app.config.recent.first() {
+                let path = PathBuf::from(&recent.path);
+                if path.is_file() {
+                    app.switch_to(path);
+                }
+            }
+        }
+        Startup::LastWorkspace => {
+            if let Some(root) = app.workspaces.first().filter(|root| root.is_dir()) {
+                crate::sidebar::add_workspace(app, root.clone());
+            }
+        }
+    }
+}
+
+/// 启动期把配置里的路径规范化(原版 `App::new` 里 normalize_config_paths 的落位);
+/// 有变化时写回。
+pub(crate) fn normalize_and_save(app: &mut App) {
+    let changed = crate::workspace::normalize_config_paths(&mut app.config);
+    if changed {
+        save_config(app);
+    }
+}

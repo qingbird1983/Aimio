@@ -1,0 +1,55 @@
+[workspace]
+resolver = "2"
+members = ["aimio-md", "crates/*", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+# 跟随 cpui 0.3 的 MSRV（1.89）；逻辑层自 Aimio 迁入，实测在该线内编译。
+rust-version = "1.89"
+publish = false        # 实验项目；LICENSE 现为"保留所有权利"占位
+
+[workspace.dependencies]
+# UI 层（唯一 cpui 接触面）与入口薄壳。
+aimio-app = { path = "crates/aimio-app" }
+# 逻辑层（自 Aimio v0.1.4 迁入，见 docs/design/adr/0001-cpui-replatform.md）。
+# aimio-update（应用内更新）随 M6 接入再登记——只登记已被使用的依赖。
+aimio-md = { path = "crates/aimio-md" }
+aimio-translate = { path = "crates/aimio-translate" }
+aimio-config = { path = "crates/aimio-config" }
+aimio-i18n = { path = "crates/aimio-i18n" }
+# UI 框架：cpui 0.3（CPU 渲染，immediate-mode）。
+# path 依赖本机仓库：cpui 处于高频迭代期（0.2→0.3 两天内发版），便于调试与上游联动；
+# 转正式依赖时切 crates.io 版本线并在 standards 附录 A 登记准入。
+cpui = { path = "F:/Warehouse/Github/cpui/crates/cpui", features = ["jpeg", "webp"] }
+cpui-icons = { path = "F:/Warehouse/Github/cpui/crates/cpui-icons" }
+# 配置与译文缓存的序列化 + 稳定内容哈希键（继承自 Aimio 准入清单）。
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+# 翻译 provider 的 HTTP（OpenAI 兼容接口 + SSE）与更新通道；socks-proxy 支持全局代理。
+# 本项目禁 tokio：HTTP 走同步 ureq + 后台线程 + Waker 唤醒（cpui 官方后台工作模式）。
+ureq = { version = "3.5", features = ["json", "socks-proxy"] }
+# Markdown 解析（wooorm/markdown-rs，mdast）。
+markdown = "1.0.0"
+
+# 调试构建也要能用：cpui 的文本整形、布局、CPU 像素合成都在依赖里；本工程 O1 保留可读栈帧。
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+# CPU 渲染器逐像素合成是 dev 构建交互流畅度的命门。
+[profile.dev.package.cpui-render]
+opt-level = 3
+
+[profile.release]
+opt-level = 2
+lto = "fat"
+codegen-units = 1
+strip = true
+# 不设 panic="abort"：aimio-md 用 catch_unwind 兜底 markdown 解析库的已知 panic
+# （wooorm/markdown-rs#275），必须保留 unwind。

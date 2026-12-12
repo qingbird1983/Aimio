@@ -1,0 +1,49 @@
+# ===== 通用（任何项目都建议保留）=====
+
+# 环境变量与密钥——永不入库（standards/06）
+.env
+.env.*
+!.env.example
+
+# 操作系统杂项
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 编辑器 / IDE（可共享的配置另用 ! 排除）
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+*~
+
+# 日志与临时文件
+*.log
+.cache/
+
+# ===== Rust =====
+
+target/
+**/*.rs.bk
+
+# ===== 项目约定 =====
+
+# 本机私有权：参考项目路径登记表 / 本地脚本 / 不入库的个人材料
+# —— 全仓唯一允许出现个人绝对路径的位置（standards/01 §1）
+local/
+
+# 临时产物（验收演练/运行残留/一次性导出）
+tmp/
+
+# 发行产物（安装包 / 便携版）
+dist/
+
+# AI 工具的本地记忆目录——工具自带记忆 ≠ 项目记录，一切交接以 .agents/ 为准
+.zcode/
+.claude/
+.workbuddy/
+.copilot/
+
+# 驱动运行残留——与本仓库无关，一律不入库
+NVIDIA Corporation/

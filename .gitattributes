@@ -1,0 +1,7 @@
+# 仓库内统一 LF(.editorconfig 同口径);Windows 工作区由编辑器/工具自理。
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.ttf binary

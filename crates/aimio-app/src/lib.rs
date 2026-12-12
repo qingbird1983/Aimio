@@ -1,0 +1,31 @@
+//! Aimio-MD 的 UI 层——整个工程唯一接触 cpui 的 crate(分层红线,standards/01 §2)。
+//!
+//! 逻辑层(`aimio-md` / `aimio-translate` / `aimio-config` / `aimio-i18n` /
+//! `aimio-update`)全部零 UI 依赖;本 crate 只做窗口、组件组装与界面编排。
+//! UI 框架是 immediate-mode:状态直接放在 [`app::App`] 结构体上,
+//! 每帧由 [`cpui::App::ui`] 重新声明整个界面。
+//!
+//! 模块职责与文件行数上限(≤600 行)见 `AGENTS.md`。
+
+mod app;
+mod boot;
+mod config_store;
+mod document;
+mod file_ops;
+mod menu;
+mod menu_actions;
+mod notice;
+mod panes;
+mod prompts;
+mod save;
+mod shortcuts;
+mod sidebar;
+mod title_bar;
+// 纯逻辑迁入(原 aimio-app 同名文件,零 UI 依赖)。
+// body_width 随 M4 布局接线再声明。
+mod document_trail;
+mod file_ops_fs;
+mod workspace;
+
+/// 对外唯一入口(原版约定:lib.rs 只导出 `boot::run`)。
+pub use boot::run;

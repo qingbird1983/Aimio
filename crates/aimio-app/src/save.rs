@@ -1,0 +1,69 @@
+//! 保存:把编辑器内容写回原文件、判定未保存改动、关闭前确认。
+//!
+//! 保存是所有者显式动作,也是唯一会写原文的路径——翻译与导出只产出派生文件
+//! (见 roadmap §4 决策日志;与原 Aimio 口径一致)。
+
+use std::path::{Path, PathBuf};
+
+use aimio_i18n::{Text, fill, tr};
+
+use crate::app::App;
+use crate::document::Document;
+
+/// 把 `text` 写到 `path`。保存原文与导出译文共用。
+///
+/// 走 `aimio_config::write_atomic`(同目录唯一临时文件 → fsync → 改名覆盖):
+/// 保存是唯一写原文的路径,不能先截断再写,也不能多窗口共用固定临时名。
+pub(crate) fn write_document(path: &Path, text: &str) -> std::io::Result<()> {
+    aimio_config::write_atomic(path, text.as_bytes())
+}
+
+impl App {
+    /// 保存目标:只有成功读入的文档才有——读取失败时保存等于用空内容覆盖原文件。
+    pub(crate) fn save_target(&self) -> Option<PathBuf> {
+        match (&self.document, &self.document_path) {
+            (Document::Loaded { .. }, Some(path)) => Some(path.clone()),
+            _ => None,
+        }
+    }
+
+    /// 保存:把编辑器当前内容写回原文件,成功返回 `true`。
+    pub(crate) fn save(&mut self) -> bool {
+        let Some(path) = self.save_target() else {
+            return false;
+        };
+        // 编辑器值即当前值(cpui textarea 直接绑定;M2 落位防抖镜像时保持同一口径)。
+        let text = self.editor.clone();
+        let locale = self.locale;
+        match write_document(&path, &text) {
+            Ok(()) => {
+                self.saved_text = text;
+                self.dirty = false;
+                self.message = Some(tr(locale, Text::Saved).to_owned());
+                true
+            }
+            Err(error) => {
+                self.message = Some(fill(
+                    tr(locale, Text::SaveFailed),
+                    &[("error", &error.to_string())],
+                ));
+                false
+            }
+        }
+    }
+}
+
+/// 关窗拦截:`close_requested` 回调。
+///
+/// 有未保存改动时挂起三选确认(`render_unsaved` 声明)并返回 `false` 拦下;
+/// 不脏则直接放行(翻译不写原文,通常不脏;译文缓存落盘随 M3 补)。
+pub(crate) fn handle_close_request(app: &mut App) -> bool {
+    if app.dirty {
+        // 已有挂起确认(如切换文档的三选)时不覆盖落点,让现对话框继续处理。
+        if app.unsaved.is_none() {
+            app.unsaved = Some(crate::app::UnsavedProceed::CloseWindow);
+        }
+        return false;
+    }
+    true
+}

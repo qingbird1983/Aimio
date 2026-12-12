@@ -1,0 +1,54 @@
+# 架构总览
+
+Aimio-MD 把外文 Markdown 翻译成中文阅读:逐段对照,译文不覆盖原文。
+分层与逻辑行为完全沿用原 Aimio;唯一的大变更是 **UI 栈:gpui-kit 0.13 → cpui 0.3**。
+
+## Crate 分层
+
+```
+aimio (exe 薄壳,产物 aimio-md.exe)
+ └─ aimio-app ──┬─ cpui + cpui-icons (UI 框架,唯一接触面)
+                ├─ aimio-md          Markdown → AST(块/行内)+ 原文偏移 + 大纲
+                ├─ aimio-translate   切分/哈希键/失效计划/缓存/provider/免费源/视图导出(网络)
+                ├─ aimio-config      配置 v6/读写/原子写/代理
+                ├─ aimio-update      GitHub Releases 更新(网络)
+                └─ aimio-i18n        界面文案 zh/en 穷举表(零依赖)
+xtask ── aimio-md / aimio-translate / aimio-i18n(纯逻辑,无 UI)
+```
+
+红线:cpui 只在 `aimio-app`;网络只在 `aimio-translate` / `aimio-update`;禁 tokio;
+`xtask`/`scripts` 不碰 UI。
+
+## GPUI → cpui 关键映射
+
+| 原实现(gpui-kit) | 复刻实现(cpui 0.3) |
+|---|---|
+| `Entity<T>` 状态体 + Render | immediate-mode:`App` struct `&mut self`,每帧重声明 |
+| `cx.spawn` / `Task` 后台 | `std::thread` + `mpsc` + `ui.waker()` 唤醒 |
+| gpui-kit `Editor`(rope+tree-sitter+行号) | M2 先 `textarea`(mono,内置 undo/IME);自定义编辑器为后续阶段 |
+| gpui-kit `TextView`(Markdown 渲染) | 自建 `md_view`:column 块级 + `rich_text` 行内 + canvas(表格/代码底)+ 虚拟 list |
+| 树 / 虚拟列表 / 分段 / 菜单 / 对话框 / Toast | cpui `tree` / `list(KeyedList)` / `segmented` / `context_menu`+`dropdown_menu` / `alert_dialog` / `toast` |
+| actions + `KeyBinding` | `actions!` + `Keymap`(`with_overrides` → 快捷键录制与持久化) |
+| 通知层 notice.rs | `ui.toast`(tone/duration/key 同类替换) |
+| DWM Acrylic 毛玻璃 + 侧栏动效 | 降级纯色(配置项保留);动效 `ui.animate` + `Motion` |
+| 离屏缩略快照 `render_to_image` | 降级文本微缩卡(原版回退路径);离屏渲染待研究 |
+| gpui-fps 性能 HUD | 自做简版:帧耗时 + 16.7ms 预算刻度 |
+| 窗口化翻译 400ms 滚动轮询 | `scroll_metrics` 每帧可读:offset 对比 + 400ms 兜底 |
+
+## 翻译数据流(不变量)
+
+编辑器内容(200ms 防抖)→ `Document::parse` → `split_units`(带 range+key)
+→ `plan()` 对照缓存 → 目标段 → N 路并发 provider 调用(`std::thread` 共享游标领段)
+→ `OrderedCommitter` 按块序回填 → 缓存 + 视图 + 进度。
+
+- 已回填译文恒为文档前缀(乱序结果等前缀解锁);取消段不计进度。
+- 原文一变(`units_generation`+)全部在途解析/翻译结论作废(会话代次)。
+- 译文键 = `{scope}\u{1}{SHA-256(归一化块)}`;scope = 模型/免费源 + 提示词版本。
+- 一切写盘原子化;原文仅由「保存」写回。
+
+## 与原版的已知差异
+
+1. **渲染降级项**:侧栏毛玻璃(cpui 无模糊)→ 纯色;宫格缩略快照(无离屏渲染 API)→
+   文本微缩卡;编辑器 tree-sitter 高亮(textarea 无富文本)→ 后续自定义编辑器阶段。
+2. **环境变量/目录**:前缀 `AIMIO_MD_*`;配置目录 `Aimio-MD`。
+3. 其余功能面(翻译/缓存/导出/文件操作/配置 schema/i18n 文案)与原版一致。

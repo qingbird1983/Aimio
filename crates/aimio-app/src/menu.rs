@@ -1,0 +1,207 @@
+//! 行与卡片的右键菜单(Q-051 / Q-052)。
+//!
+//! 三类目标(工作区根 / 文件夹 / 文档)× 多个入口(侧栏右键;宫格卡随 M6)共用**一份**
+//! 菜单定义:纯函数 [`menu_items`]。菜单项只放真的能执行的动作:不满足条件的项不生成,
+//! 而不是画灰(standards/10 §2)。
+//!
+//! 与原版的差异:`TranslateCurrent` / `ExportTranslationTo` / `SaveAs` / `OpenInGallery`
+//! 随 M3(翻译)与 M6(宫格)落位再加,避免生成画灰项。
+
+use std::path::{Path, PathBuf};
+
+use aimio_i18n::Text;
+use cpui::IconName;
+
+/// 菜单作用于什么。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum MenuTarget {
+    /// 侧栏的工作区根行。
+    Workspace(PathBuf),
+    /// 侧栏目录行。
+    Folder(PathBuf),
+    /// 侧栏文档行。
+    Document(PathBuf),
+}
+
+/// 菜单动作。导航类在 `menu_actions` 执行;碰磁盘的委托 `file_ops`。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum MenuAction {
+    Rescan,
+    Reveal(PathBuf),
+    CopyPath(PathBuf),
+    RemoveWorkspace(PathBuf),
+    NewDocument(PathBuf),
+    NewFolder(PathBuf),
+    Rename(PathBuf),
+    Duplicate(PathBuf),
+    MoveTo(PathBuf),
+    Delete(PathBuf),
+}
+
+/// 一条菜单项(纯数据;渲染层按 icon / danger / divider 组装)。
+pub(crate) struct MenuEntry {
+    pub(crate) action: MenuAction,
+    pub(crate) label: Text,
+    pub(crate) icon: IconName,
+    pub(crate) enabled: bool,
+    pub(crate) danger: bool,
+    /// 该项之后画分隔线(原版 divider_after 口径)。
+    pub(crate) divider_after: bool,
+}
+
+/// 决定项集合的少数事实(其余都从目标路径得出)——纯数据,单测不需要窗口。
+pub(crate) struct MenuState {
+    /// 工作区根 + 所有子目录的数量(0 = 没有工作区)。
+    pub(crate) dir_count: usize,
+}
+
+fn item(action: MenuAction, label: Text, icon: IconName) -> MenuEntry {
+    MenuEntry {
+        action,
+        label,
+        icon,
+        enabled: true,
+        danger: false,
+        divider_after: false,
+    }
+}
+
+/// 菜单项集合:三类目标三套,同一类型在侧栏与宫格完全一致(M6 接宫格入口)。
+pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState) -> Vec<MenuEntry> {
+    let mut items = Vec::new();
+    let divider = |items: &mut Vec<MenuEntry>| {
+        if let Some(last) = items.last_mut() {
+            last.divider_after = true;
+        }
+    };
+    match target {
+        MenuTarget::Workspace(root) => {
+            items.push(item(
+                MenuAction::Rescan,
+                Text::MenuRefresh,
+                IconName::Refresh,
+            ));
+            items.push(item(
+                MenuAction::NewDocument(root.clone()),
+                Text::MenuNewDocument,
+                IconName::FilePlus,
+            ));
+            items.push(item(
+                MenuAction::NewFolder(root.clone()),
+                Text::MenuNewFolder,
+                IconName::FolderPlus,
+            ));
+            divider(&mut items);
+            items.push(item(
+                MenuAction::Reveal(root.clone()),
+                Text::MenuReveal,
+                IconName::ExternalLink,
+            ));
+            items.push(item(
+                MenuAction::CopyPath(root.clone()),
+                Text::MenuCopyPath,
+                IconName::Copy,
+            ));
+            divider(&mut items);
+            items.push(item(
+                MenuAction::RemoveWorkspace(root.clone()),
+                Text::MenuRemoveWorkspace,
+                IconName::Close,
+            ));
+        }
+        MenuTarget::Folder(path) => {
+            // 子目录不提供「刷新」:rescan 是全工作区重扫,点了整棵树跳动;
+            // 目录内容的变化(新建 / 删除)本来就会触发重扫,这个入口没有独立价值。
+            items.push(item(
+                MenuAction::NewDocument(path.clone()),
+                Text::MenuNewDocument,
+                IconName::FilePlus,
+            ));
+            items.push(item(
+                MenuAction::NewFolder(path.clone()),
+                Text::MenuNewFolder,
+                IconName::FolderPlus,
+            ));
+            divider(&mut items);
+            items.push(item(
+                MenuAction::Rename(path.clone()),
+                Text::MenuRename,
+                IconName::Edit,
+            ));
+            if state.dir_count > 1 {
+                items.push(item(
+                    MenuAction::MoveTo(path.clone()),
+                    Text::MenuMoveTo,
+                    IconName::FolderOpen,
+                ));
+            }
+            divider(&mut items);
+            items.push(item(
+                MenuAction::Reveal(path.clone()),
+                Text::MenuReveal,
+                IconName::ExternalLink,
+            ));
+            items.push(item(
+                MenuAction::CopyPath(path.clone()),
+                Text::MenuCopyPath,
+                IconName::Copy,
+            ));
+            divider(&mut items);
+            items.push(MenuEntry {
+                danger: true,
+                ..item(
+                    MenuAction::Delete(path.clone()),
+                    Text::MenuDelete,
+                    IconName::Trash,
+                )
+            });
+        }
+        MenuTarget::Document(path) => {
+            items.push(item(
+                MenuAction::Rename(path.clone()),
+                Text::MenuRename,
+                IconName::Edit,
+            ));
+            items.push(item(
+                MenuAction::Duplicate(path.clone()),
+                Text::MenuDuplicate,
+                IconName::Copy,
+            ));
+            if state.dir_count > 1 {
+                items.push(item(
+                    MenuAction::MoveTo(path.clone()),
+                    Text::MenuMoveTo,
+                    IconName::FolderOpen,
+                ));
+            }
+            divider(&mut items);
+            items.push(item(
+                MenuAction::Reveal(path.clone()),
+                Text::MenuReveal,
+                IconName::ExternalLink,
+            ));
+            items.push(item(
+                MenuAction::CopyPath(path.clone()),
+                Text::MenuCopyPath,
+                IconName::Copy,
+            ));
+            divider(&mut items);
+            items.push(MenuEntry {
+                danger: true,
+                ..item(
+                    MenuAction::Delete(path.clone()),
+                    Text::MenuDelete,
+                    IconName::Trash,
+                )
+            });
+        }
+    }
+    items
+}
+
+/// 路径改名 / 移动后的映射:`from` 前缀换 `to`,不命中时返回 `None`(纯函数,迁自原版)。
+pub(crate) fn map_path(path: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
+    path.strip_prefix(from)
+        .ok()
+        .map(|relative| to.join(relative))
+}
