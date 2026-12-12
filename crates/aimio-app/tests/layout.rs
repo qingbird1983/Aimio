@@ -299,6 +299,7 @@ fn editor_context_menu_offers_selection_commands() {
     harness.get(Role::MenuItem, "加粗");
     harness.get(Role::MenuItem, "行内代码");
     harness.get(Role::MenuItem, "插入链接");
+    harness.get(Role::MenuItem, "翻译选区");
 
     let _ = fs::remove_dir_all(&root);
 }

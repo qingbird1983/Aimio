@@ -203,6 +203,15 @@ fn render_editor_pane(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 app.insert_selection_link(ui);
                 ui.close_popover();
             }
+            ui.menu_separator();
+            if ui
+                .menu_item(app.tr(Text::TranslateSelection))
+                .icon(IconName::Globe)
+                .clicked()
+            {
+                app.translate_selection(ui);
+                ui.close_popover();
+            }
         });
         crate::find_replace::render_bar(app, ui, &response);
     });

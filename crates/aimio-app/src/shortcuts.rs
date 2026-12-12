@@ -47,6 +47,8 @@ cpui::actions! {
         TranslationReplace = "translation-replace",
         /// 对照视图(Ctrl+Shift+2)。
         TranslationSideBySide = "translation-side-by-side",
+        /// 翻译选区(Ctrl+Shift+T;编辑器)。
+        TranslateSelection = "translate-selection",
         /// 查找(Ctrl+F;编辑器)。
         Find = "find",
         /// 查找替换(Ctrl+H;编辑器)。
@@ -213,6 +215,13 @@ pub(crate) const DEFS: &[Def] = &[
         default: "mod-shift-2",
         action: Action::TranslationSideBySide,
     },
+    Def {
+        id: "translate_selection",
+        label: Text::TranslateSelection,
+        group: Group::Translation,
+        default: "mod-shift-t",
+        action: Action::TranslateSelection,
+    },
 ];
 
 /// 动作默认键位表(设置页只读展示用;录制后以 `stroke` 为准)。
@@ -301,6 +310,9 @@ pub(crate) fn handle_actions(app: &mut App, ui: &mut Ui<'_>) {
     }
     if ui.action(Action::TranslationSideBySide) {
         app.set_translation_view(true, ui);
+    }
+    if ui.action(Action::TranslateSelection) {
+        app.translate_selection(ui);
     }
     // 编辑器命令:作用于上一帧渲染的 textarea response(见 editor_commands)。
     if ui.action(Action::Find) {

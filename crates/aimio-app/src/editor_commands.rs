@@ -9,6 +9,7 @@
 
 use std::ops::Range;
 
+use aimio_i18n::Text;
 use cpui::Ui;
 
 use crate::app::App;
@@ -94,6 +95,80 @@ impl App {
         ui.replace_text(&response, range, &text);
         ui.select_text(&response, restored);
     }
+
+    /// 翻译选区:选中文本直调 provider,译文插到选区之后(原文保留;原版 `translate_selection`)。
+    ///
+    /// 独立于全文批次:不冻结编辑器、不写块缓存;同一时刻只跑一个选区翻译。
+    pub(crate) fn translate_selection(&mut self, ui: &mut Ui<'_>) {
+        if self.running || self.selection_rx.is_some() {
+            return;
+        }
+        let locale = self.locale;
+        let Some(response) = self.editor_response else {
+            return;
+        };
+        let selection = ui
+            .text_selection(&response)
+            .map(|selected| selected.range())
+            .unwrap_or(0..0);
+        let text = self
+            .editor
+            .get(selection.clone())
+            .unwrap_or_default()
+            .to_owned();
+        if text.trim().is_empty() {
+            self.message = Some(aimio_i18n::tr(locale, Text::TranslateSelectionEmpty).to_owned());
+            return;
+        }
+        let Some(provider) = self.provider.clone() else {
+            self.message = Some(aimio_i18n::tr(locale, Text::TranslateNeedsProvider).to_owned());
+            return;
+        };
+        let tail = selection.end;
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.selection_rx = Some(rx);
+        let waker = ui.waker();
+        std::thread::spawn(move || {
+            let request = aimio_translate::TranslationRequest::to_chinese(text);
+            let cancel = aimio_translate::CancelToken::new();
+            let result = provider
+                .translate(&request, &cancel, &mut |_| {})
+                .map_err(|error| error.message(locale));
+            let _ = tx.send((tail, result));
+            waker.wake();
+        });
+    }
+
+    /// 每帧收割选区译文:插入到发起时的选区尾(文档变过则退到末尾)。
+    pub(crate) fn poll_selection(&mut self) {
+        let Some(rx) = self.selection_rx.as_ref() else {
+            return;
+        };
+        let (tail, result) = match rx.try_recv() {
+            Ok(value) => value,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.selection_rx = None;
+                return;
+            }
+        };
+        self.selection_rx = None;
+        let locale = self.locale;
+        match result {
+            Ok(translation) => {
+                let at = if self.editor.is_char_boundary(tail) {
+                    tail
+                } else {
+                    self.editor.len()
+                };
+                self.editor.insert_str(at, &format!("\n\n{translation}"));
+                self.dirty = self.editor != self.saved_text;
+                self.message =
+                    Some(aimio_i18n::tr(locale, Text::TranslateSelectionDone).to_owned());
+            }
+            Err(error) => self.message = Some(error),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -152,6 +227,27 @@ mod tests {
         assert_eq!(range, 0..0);
         assert_eq!(text, "[]()");
         assert_eq!(cursor, 1..1);
+    }
+
+    #[test]
+    fn selection_translation_appends_after_the_selection_tail() {
+        let mut app = crate::app::App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        app.editor = "Hello".to_owned();
+        app.saved_text = String::new();
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.selection_rx = Some(rx);
+        tx.send((5, Ok("你好".to_owned()))).expect("send");
+        app.poll_selection();
+        assert_eq!(app.editor, "Hello\n\n你好");
+        assert!(app.dirty);
+        assert!(app.selection_rx.is_none());
     }
 
     #[test]

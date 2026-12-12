@@ -128,6 +128,8 @@ pub(crate) struct App {
     pub(crate) units_generation: u64,
     /// 在途解析的结果通道(单工作线程;收割后置 None)。
     pub(crate) parse_rx: Option<std::sync::mpsc::Receiver<(u64, ParseOutcome)>>,
+    /// 选区翻译的在途结果:(发起时的选区尾, 译文或失败原因)。
+    pub(crate) selection_rx: Option<std::sync::mpsc::Receiver<(usize, Result<String, String>)>>,
     /// 译文缓存与当前文档的缓存文件(配置目录按文档路径哈希)。
     pub(crate) cache: TranslationCache,
     pub(crate) cache_file: Option<PathBuf>,
@@ -290,6 +292,7 @@ impl App {
             units_ready: true,
             units_generation: 0,
             parse_rx: None,
+            selection_rx: None,
             cache: TranslationCache::new(),
             cache_file: None,
             translation_on: false,
@@ -364,6 +367,7 @@ impl cpui::App for App {
         crate::settings_probe::poll(self);
         // 后台解析结果落地 + 编辑器 200ms 防抖 apply_source。
         self.poll_parse();
+        self.poll_selection();
         self.debounce_source(ui);
         // 翻译事件收割(批次进行中挂 150ms 流式节拍)。
         self.poll_translation(ui);

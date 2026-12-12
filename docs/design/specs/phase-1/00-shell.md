@@ -182,14 +182,15 @@ relative(size_full)
 - 分栏：左编辑器 620（320..1000 可拖）+ 右阅读列；左右都停在窗口上方 20。
 - 目录层（原版 `outline_layer`：页边浮层，宽 0↔240，页边不足时改悬浮玻璃卡、底部对齐 20）：
   **本轮不做**，目录数据已有（`app.outline`），面板 UI 单列一块。
-- 翻译选区（右键「翻译选区」）：依赖单段直调 provider，随选区翻译块补；本轮菜单只放三项。
+- 翻译选区（右键「翻译选区」/ Ctrl+Shift+T）：选中文本直调 provider，译文插到选区之后
+  （原文保留），独立于全文批次、不写块缓存；发起时记录选区尾，文档变过则回退到末尾。
 
 ### 13. 设置 · 快捷键（shortcuts.rs + settings_shortcuts.rs）
 
-- 动作表 `DEFS` 是单一真源：18 个动作，四组（应用与窗口 / 文档 / 视图 / 翻译），
+- 动作表 `DEFS` 是单一真源：19 个动作，四组（应用与窗口 / 文档 / 视图 / 翻译），
   默认键位与源码一致（保存 Ctrl+S、另存为 Ctrl+Shift+S、打开 Ctrl+O、新建 Ctrl+N、
   添加文件夹 Ctrl+Shift+O、加粗/代码/链接、收侧栏 Ctrl+]、设置 Ctrl+,、布局 Ctrl+1/2/3、
-  翻译 Ctrl+T、译文 Ctrl+Shift+1、对照 Ctrl+Shift+2）。
+  翻译 Ctrl+T、译文 Ctrl+Shift+1、对照 Ctrl+Shift+2、翻译选区 Ctrl+Shift+T）。
 - 覆盖表是 `config.shortcuts`（动作 id → keystroke）；启动时构建 Keymap，
   录制后立即 `ui.set_keymap` 重建。
 - 快捷键页：标题行搜索框 + 分组卡 + 每行「动作名 / 恢复默认（自定义时）/ 键位按钮」；
