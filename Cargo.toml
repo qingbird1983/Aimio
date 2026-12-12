@@ -45,6 +45,10 @@ gpui-kit = { version = "0.13", features = [
     "tree-sitter-rust",
     "tree-sitter-bash",
     "tree-sitter-sql",
+    # 宫格快照离屏抓帧（Q-075）：gpui-fast 的 Window::render_to_image 被该
+    # feature 门控（Windows 后端 = D3D11 渲染到离屏 target + staging 回读，
+    # 窗口无需可见、不经 PrintWindow/DWM）。纯编译门，运行时行为不变。
+    "test-support",
 ] }
 gpui-fps = "0.13"
 

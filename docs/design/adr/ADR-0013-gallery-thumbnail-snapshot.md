@@ -45,3 +45,21 @@ readback）被 `test-support` feature 锁死且 `pub(crate)`，生产不可用�
 - 像素对账义务：交付必须含「预览截图 vs 缩略贴图」的像素级比值验证（SCALE 语义由链路常量
   变为贴图缩放系数），不得目测验收。
 - 触发重新评估：若 gpui 未来提供生产可用的离屏渲染 API，可去掉辅助窗直渲染（存取格式不变）。
+
+## 修订（2026-12-12 三轮，v3：离屏渲染回读）
+
+上文「触发重新评估」的条件命中：gpui-fast 0.1.22 起，Windows 后端（D3D11）自带
+`Window::render_to_image()`——渲染到离屏 target + staging 纹理回读，官方注释明言窗口
+无需可见；实现为 `pub`，仅被 `test-support` feature 门控（纯编译门，无运行时行为差异，
+gpui-kit 的同名 feature 向下传递）。与 rune 项目（自研 wgpu 栈的 headless offscreen +
+readback，AI 驱动 UI 检查）同款思路。抓帧通道据此升级，**决策第 1/3/4 条（同源快照、
+存储键、兜底）不变**，第 2 条的抓帧实现更新为：
+
+- 辅助渲染窗改为**屏幕外隐形窗**：`WindowKind::PopUp`（`WS_EX_TOOLWINDOW`，任务栏 /
+  Alt-Tab 排除）+ `focus: false` + build 闭包内 `SetWindowPos(-20000)` 停靠屏幕外
+  （首帧前执行，窗口从未出现在屏上）。`HWND_BOTTOM` 置底遮挡与 `PrintWindow` 退役，
+  `thumb_shot_win32.rs` 删除；「生成完隐藏」义务与 DPI 坐标换算义务随之消失。
+- 初始 bounds 必须是屏内合法位置（gpui-fast 的 `initial_placement` 只认中心点在显示器上
+  的 bounds，屏外坐标回退默认尺寸）；停靠在窗口首帧前完成，系统不会回拉用户 SetWindowPos。
+- 快照版本掺键 v2 → v3，旧缓存由孤儿清理迁移、全量重生成（429 张 / 28.5MB 实测收敛，
+  与 v2 持平）。

@@ -1,8 +1,8 @@
 //! 宫格缩略快照管线（ADR-0013 / Q-075）。
 //!
 //! 卡片缩略显示文档第一页的**栅格化快照**：卡片比例的辅助渲染窗（与预览
-//! 同一条 TextView 管线、正常 16pt 字号）装载文档前缀，帧稳定后用 Windows
-//! `PrintWindow(PW_RENDERFULLCONTENT)` 抓客户区，存 JPEG。快照与预览是同一次
+//! 同一条 TextView 管线、正常 16pt 字号）装载文档前缀，帧稳定后用 gpui 的
+//! `Window::render_to_image()` 离屏读回像素，存 JPEG。快照与预览是同一次
 //! 渲染的产物，只差整体缩放——比例正确性由同源渲染结构性保证，不再随新语法
 //! 逐个打缩放补丁。
 //!
@@ -14,9 +14,12 @@
 //!   抓帧 / 装载 / 编码仍串行落主线程（每步都很短）；
 //! - **兜底**：快照未生成期间，卡片沿用文本微缩（`gallery_thumb`，Q-074 链路）。
 //!
-//! 渲染窗必须可见（参与 DWM 合成才有可抓表面），靠 `HWND_BOTTOM` 置底被主窗
-//! 完全遮挡实现「后台无感」；窗体被用户直接看到属可接受风险（生成瞬时、不抢
-//! 焦点，且主窗最小化时才会露出）。
+//! 渲染窗**完全不可见**：`WindowKind::PopUp`（`WS_EX_TOOLWINDOW`，不进任务栏 /
+//! Alt-Tab）+ 窗口定位在屏幕外 (-10000,-10000) + 不抢焦点——抓帧走 D3D11 离屏
+//! target 回读，不依赖 DWM 屏幕表面（参考 rune 的 headless offscreen 思路；
+//! gpui Windows 后端内置同款能力，经 `test-support` feature 解锁）。
+//! 曾用 PrintWindow + HWND_BOTTOM 置底遮挡，被「抓完不退窗 / 主窗最小化露出」
+//! 困扰，v3 起退役。
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
@@ -28,16 +31,15 @@ use gpui_kit::base::text::TextView;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::text::TextViewState;
 use gpui_kit::gpui::{
-    App, AppContext as _, Entity, IntoElement, ParentElement as _, Render, Styled as _, Window,
-    WindowBounds, WindowOptions, div, px, size,
+    AnyWindowHandle, App, AppContext as _, Entity, IntoElement, ParentElement as _, Render,
+    Styled as _, Window, WindowBounds, WindowKind, WindowOptions, div, px, size,
 };
 
 use crate::app::App as AimioApp;
 use crate::workspace::{Entry, Kind};
 
-/// 快照窗标题前缀（EnumWindows 按 pid + 标题定位 HWND；须与主窗标题区分开）。
-/// 并行路各一窗一号：`Aimio Snapshot #0`。标题不得以 "Aimio" 结尾——
-/// `find_main_window` 靠这个后缀区分主窗。
+/// 快照窗标题（并行路各一窗一号：`Aimio Snapshot #0`）。不再用于 HWND 定位
+/// （抓帧走离屏回读），仅留给调试工具（spy++ / 截图）辨认窗口。
 const SHOT_TITLE: &str = "Aimio Snapshot";
 /// 并行抓取路数：每路一个独立渲染窗 + worker；SETTLE 等待互相重叠。
 const PARALLEL: usize = 3;
@@ -53,9 +55,10 @@ const SNAPSHOT_MAX_FILES: usize = 600;
 /// JPEG 编码质量：缩略场景（贴卡片再 1:2 下采样）下 75 即视觉无差，
 /// 约 PNG 的 1/3~1/2（q85 实测均值 82KB，q75 预期 ~55KB）。
 const SNAPSHOT_JPEG_Q: u8 = 75;
-/// 快照管线版本：掺进文件名。渲染管线本身变化（如 v1 把文档完整路径当相对
-/// 路径基准、本地图片全挂）时 +1，旧文件由孤儿清理迁出、快照自然全量重生成。
-const SNAPSHOT_VERSION: u32 = 2;
+/// 快照管线版本：掺进文件名。渲染管线本身变化时 +1，旧文件由孤儿清理迁出、
+/// 快照自然全量重生成。v1→v2：修 base（相对图全挂）；v2→v3：PrintWindow 抓屏
+/// 换 gpui 离屏渲染回读（无窗后台化，输出尺寸随窗口边框样式变化）。
+const SNAPSHOT_VERSION: u32 = 3;
 
 fn shot_title(slot: usize) -> String {
     format!("{SHOT_TITLE} #{slot}")
@@ -300,9 +303,8 @@ fn spawn_worker(cx: &mut App, slot: usize) {
                 }
             };
             let Some(path) = next else {
-                // 队列清空：把快照窗压回主窗底下。主窗若被移过位，
-                // 遗留窗会从底下露出来停在原地（看起来像卡死）。
-                align_window_below_main();
+                // 队列清空：worker 归还 slot 即退出。快照窗常驻屏幕外且不进
+                // 任务栏，对用户不可见，无需收尾。
                 break;
             };
             let dark = cx.update(|cx| gpui_kit::component::ActiveTheme::theme(cx).is_dark());
@@ -328,14 +330,14 @@ fn spawn_worker(cx: &mut App, slot: usize) {
     .detach();
 }
 
-/// 生成一份快照：确保渲染窗 → 装载文档前缀 → 等帧稳定 → 抓客户区 → 存 JPEG。
+/// 生成一份快照：确保渲染窗 → 装载文档前缀 → 等帧稳定 → 离屏读回 → 存 JPEG。
 /// `slot` 指定用哪一路渲染窗（并行 worker 与窗一一对应）。
 async fn generate_one(
     cx: &mut gpui_kit::gpui::AsyncApp,
     slot: usize,
     path: &Path,
 ) -> Result<(), String> {
-    let view = ensure_window(cx, slot).await?;
+    let (handle, view) = ensure_window(cx, slot).await?;
     let dark = cx.update(|cx| gpui_kit::component::ActiveTheme::theme(cx).is_dark());
     let prefix = crate::gallery_thumb::excerpt(path).unwrap_or_default();
     // base 必须是文档所在目录（RenderEnv / image_source 按「相对文档目录」解析
@@ -343,19 +345,26 @@ async fn generate_one(
     // 死路径，快照里本地相对图全部挂掉（远程徽章走下载通道不受影响）。
     let dir = path.parent().unwrap_or(path).to_path_buf();
     view.update(cx, |view, cx| view.load(dir, prefix, cx));
-    align_window_below_main();
     // 双帧稳定检测：相邻两帧像素一致才认定渲染完成（远程图陆续就绪时多等几轮）；
     // 多轮仍不稳定（如远程图持续下载）也以最后一帧落盘，避免永不收敛。
+    // 抓帧 = `Window::render_to_image()`：D3D11 把当前 scene 画到离屏 target
+    // 再 staging 回读，不经 DWM / PrintWindow——窗口在不在屏幕上都能拿全帧。
     let mut last: Option<image::RgbaImage> = None;
     for _ in 0..=SETTLE_MAX_ROUNDS {
         cx.background_executor().timer(SETTLE).await;
-        let Some(hwnd) = win32::find_hwnd(&shot_title(slot)) else {
+        let frame = match handle.update(cx, |_view, window, _cx| window.render_to_image()) {
+            Ok(Ok(frame)) => Some(frame),
             // 窗被销毁而实体还挂在 VIEW 上：不清掉的话这一路永远拿旧实体
             // 开不出新窗（每份文档都"window gone"）。交还缓存下次重建。
-            VIEW.lock().unwrap_or_else(|e| e.into_inner())[slot] = None;
-            return Err("snapshot window gone".into());
+            Err(_) | Ok(Err(_)) => {
+                VIEW.lock().unwrap_or_else(|e| e.into_inner())[slot] = None;
+                return Err("snapshot window gone".into());
+            }
         };
-        let frame = win32::capture_client(hwnd)?;
+        let Some(frame) = frame else {
+            last = None;
+            continue;
+        };
         if let Some(prev) = &last
             && prev.as_raw() == frame.as_raw()
         {
@@ -464,21 +473,64 @@ impl Render for SnapshotView {
     }
 }
 
-/// 快照窗根视图的进程内引用：每路并行 worker 一个窗（`VIEW[slot]`）。
-static VIEW: LazyLock<Mutex<Vec<Option<Entity<SnapshotView>>>>> =
+/// 快照窗引用：窗口句柄 + 根视图实体（`VIEW[slot]`）。
+type ShotWindow = (AnyWindowHandle, Entity<SnapshotView>);
+
+/// 快照窗的进程内引用：每路并行 worker 一个窗。窗口常驻复用（屏幕外 PopUp，
+/// 用户不可见），免每份文档重建窗口的开销。
+static VIEW: LazyLock<Mutex<Vec<Option<ShotWindow>>>> =
     LazyLock::new(|| Mutex::new((0..PARALLEL).map(|_| None).collect()));
 
-/// 确保第 `slot` 路快照渲染窗存在；返回其根视图实体。
+/// 把快照窗挪到屏幕外（窗口保持「已显示」状态：WM_PAINT 照常投递，paint 循环
+/// 与离屏抓帧链照常运转；Windows 不会回拉用户自主 SetWindowPos 的位置）。
+#[cfg(windows)]
+fn park_window_offscreen(window: &gpui_kit::gpui::Window) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        SetWindowPos, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
+    };
+    // `Window` 有同名的固有 `window_handle()`（返回 AnyWindowHandle），
+    // trait 方法须显式消歧调用。
+    let Ok(handle) = HasWindowHandle::window_handle(window) else {
+        return;
+    };
+    let RawWindowHandle::Win32(win) = handle.as_raw() else {
+        return;
+    };
+    let hwnd: HWND = win.hwnd.get() as _;
+    unsafe {
+        SetWindowPos(
+            hwnd,
+            std::ptr::null_mut(),
+            -20000,
+            -20000,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+    }
+}
+
+/// 非 Windows 平台无屏外停靠（Aimio 仅发 Windows 桌面版，此分支仅为可编译性）。
+#[cfg(not(windows))]
+fn park_window_offscreen(_window: &gpui_kit::gpui::Window) {}
+
+/// 确保第 `slot` 路快照渲染窗存在；返回其（窗口句柄, 根视图实体）。
 async fn ensure_window(
     cx: &mut gpui_kit::gpui::AsyncApp,
     slot: usize,
-) -> Result<Entity<SnapshotView>, String> {
-    if let Some(view) = VIEW.lock().unwrap_or_else(|e| e.into_inner())[slot].clone() {
-        return Ok(view);
+) -> Result<(AnyWindowHandle, Entity<SnapshotView>), String> {
+    if let Some(shot) = VIEW.lock().unwrap_or_else(|e| e.into_inner())[slot].clone() {
+        return Ok(shot);
     }
-    // 0.13 起窗口异步打开：返回 Task，窗口落位后 resolve（丢弃会取消），
-    // 这里 await 等它开完再抓 HWND。
+    // 0.13 起窗口异步打开：返回 Task，窗口落位后 resolve（丢弃会取消）。
     let created = cx.update(|cx| {
+        // 初始 bounds 必须是屏内合法位置：gpui-fast 的 initial_placement 只认
+        // 「中心点落在显示器上」的 bounds，否则回退显示器默认尺寸（窗尺寸会
+        // 错）。屏内 (100,100) 创建 → build 阶段立即整体挪到屏幕外（见
+        // `park_window_offscreen`，ShowWindow 前执行，窗口从未在屏上出现）。
+        // PopUp = WS_EX_TOOLWINDOW：不进任务栏 / Alt-Tab；focus:false 不抢焦点。
         let bounds = gpui_kit::gpui::Bounds::new(
             gpui_kit::gpui::point(px(100.), px(100.)),
             size(px(SHOT_W), px(SHOT_H)),
@@ -487,37 +539,25 @@ async fn ensure_window(
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             focus: false,
             show: true,
+            kind: WindowKind::PopUp,
             ..WindowOptions::default()
         };
         gpui_kit::open_window(options, cx, move |window, cx| {
-            // 标题是 EnumWindows 定位 HWND 的锚点（PrintWindow / 置底都靠它）；
-            // 并行路各带 slot 号，且不以 "Aimio" 结尾（find_main_window 的主窗判据）。
+            // 标题仅供调试辨认；并行路各带 slot 号。
             window.set_window_title(&shot_title(slot));
+            // 在窗口首帧前挪到屏幕外：初始 bounds 必须给合法屏内位置（gpui-fast
+            // 的 initial_placement 会把中心点不在显示器上的 bounds 回退到默认
+            // 屏幕位置），但用户代码的 SetWindowPos 不会被系统回拉。挪走发生在
+            // ShowWindow 之前，窗口从未在屏幕上出现过。
+            park_window_offscreen(window);
             cx.new(|_| SnapshotView {
                 state: None,
                 base: PathBuf::new(),
             })
         })
     });
-    let (_, view) = created.await.map_err(|e| format!("open snapshot window: {e}"))?;
-    VIEW.lock().unwrap_or_else(|e| e.into_inner())[slot] = Some(view.clone());
-    // 窗口落位后压到主窗之下；每轮装载还会再次对齐 + 置底。
-    align_window_below_main();
-    Ok(view)
+    let (handle, view) = created.await.map_err(|e| format!("open snapshot window: {e}"))?;
+    VIEW.lock().unwrap_or_else(|e| e.into_inner())[slot] = Some((handle, view.clone()));
+    Ok((handle, view))
 }
-
-// ---------------------------------------------------------------- Win32 抓屏与置底
-// 实现见 `thumb_shot_win32`（PrintWindow 抓帧 / EnumWindows 定位 / HWND_BOTTOM 遮挡）。
-
-/// 把全部并行路的快照窗压回主窗底下（每轮装载与队列清空时调用）。
-fn align_window_below_main() {
-    // 并行路一窗一号（`Aimio Snapshot #N`），逐路找齐一起压底。
-    for slot in 0..PARALLEL {
-        if let Some(shot) = win32::find_hwnd(&shot_title(slot)) {
-            win32::align_below_main(shot);
-        }
-    }
-}
-
-use crate::thumb_shot_win32 as win32;
 

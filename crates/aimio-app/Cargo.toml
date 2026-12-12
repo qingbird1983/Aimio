@@ -50,13 +50,12 @@ pele-rs = { path = "vendor/pele-rs", default-features = false, features = [
 gpui-fps.workspace = true
 # Q-052 删除进系统回收站（Windows 走 IFileOperation）；不用 fs::remove_file，删除必须可恢复。
 trash = "5"
-# Q-075（ADR-0013）：宫格缩略快照——PrintWindow 抓辅助渲染窗（GDI/user32 原语），
-# 仅 Windows 桌面用；std::process 已依赖 Win32，未引入运行时框架。
+# Q-075 v3：快照窗停靠屏幕外（SetWindowPos，首帧前调用）；抓帧本体已换 gpui
+# 离屏渲染回读，不再用 PrintWindow/GDI。
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
     "Win32_UI_WindowsAndMessaging",
-    "Win32_Graphics_Gdi",
-    # PrintWindow 在 windows-sys 0.59 里归到 Xps 模块（Q-075 抓帧用）。
-    "Win32_Storage_Xps",
 ] }
+# 快照窗拿原生 HWND（HasWindowHandle）；版本随 gpui 依赖树。
+raw-window-handle = "0.6"
