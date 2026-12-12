@@ -3,6 +3,7 @@
 - 状态:生效
 - 日期:2026-12-12
 - 关联:[research/01 架构迁移基线](../research/01-architecture-migration.md) · [research/02 cpui 能力矩阵](../research/02-cpui-capability.md) · 原工程 ADR-0002(UI 栈,当时从 cpui 重选型到 gpui-kit);本 ADR 是反向迁移
+- 修订:[ADR-0002](ADR-0002-offscreen-via-cpui-test.md)(2026-12-12)——本 ADR 降级清单中的「宫格缩略快照」项升级为真快照管线,其余降级不变
 
 ## 背景
 

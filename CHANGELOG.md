@@ -7,6 +7,13 @@
 
 ### Added
 
+- Phase-1 立项(2026-12-12):UI 精修重做合同草稿(plans/phase-1-ui-rebuild.md,W1 硬 bug →
+  W1b 离屏自检工具 → W2 组件层 → W3~W9 逐页 → W10 收尾,目标 L2),待所有者定稿。
+- 离屏渲染能力确认(2026-12-12):rune(MIT)调研定调「不移植代码、参考工作流」;
+  cpui 官方测试 crate cpui-test 提供无窗口渲染——ADR-0002 采用其做 AI 自检工具(shot)
+  与宫格真快照管线,ADR-0001 的快照降级项升级;调研沉淀 research/04,
+  research/02「无离屏渲染」结论已修正。
+
 - 治理对齐(2026-12-12):T2 治理体系装机——standards 00~10、.agents 交接中枢、ADR 制、
   Phase/Q 双轨看板、UI 视觉基准与页面清单、check-size/check-secrets 执行器;
   工作方式立规「先设计文档后代码」。UI 验收未过的差距审计沉淀 research/03。

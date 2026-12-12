@@ -32,7 +32,7 @@
 | 缺口 | 影响 | 对策 |
 |---|---|---|
 | 无 Markdown 渲染器 | 预览需自建 | md_view(已做基础版;样式差距见 research/03) |
-| 无离屏渲染 | 宫格快照不可做 | 文本微缩卡降级;后续研究渲染到内存 Frame |
+| ~~无离屏渲染~~ → **2026-12-12 修正:cpui-test Harness 提供官方无窗口渲染**(尺寸/主题/字体可设、脚本输入、`snapshot()` 公开帧像素、`png::encode`) | 宫格快照可做真快照管线;AI 可离屏自检 UI | 快照管线 + 自检工具 shot([research/04](04-offscreen-render.md) / [ADR-0002](../adr/ADR-0002-offscreen-via-cpui-test.md)) |
 | 无窗口模糊(DWM acrylic) | 侧栏毛玻璃 | 纯色降级 |
 | 无富文本编辑器(高亮/行号) | 编辑器降级 | textarea;自定义编辑器后续(参考 plinth-editor) |
 | 无 FPS HUD | 性能预算量具 | 自做帧耗时(Phase-1 backlog) |
@@ -65,5 +65,6 @@
 | ListState 轮询滚动 | scroll_metrics / request_repaint_after 节拍 |
 | Toast / Dialog / ContextMenu / Tree / resizable | 同名能力 ✅ |
 
-> 结论:cpui 面积足够支撑复刻(弹层/虚拟化/主题/快捷键/后台模式齐);缺的三样(离屏/模糊/富编辑器)
-> 都有可用降级形态。UI 返工的关键不在框架能力,在**组件层与视觉纪律**(research/03)。
+> 结论:cpui 面积足够支撑复刻(弹层/虚拟化/主题/快捷键/后台模式齐);「离屏渲染」缺口已被
+> research/04 修正(cpui-test Harness);模糊与富编辑器维持降级形态。UI 返工的关键不在框架能力,
+> 在**组件层与视觉纪律**(research/03)。
