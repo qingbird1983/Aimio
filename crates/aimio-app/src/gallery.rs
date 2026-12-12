@@ -66,6 +66,18 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         let mut open: Option<(bool, PathBuf)> = None;
         let mut actions: Vec<MenuAction> = Vec::new();
 
+        if cards.is_empty() {
+            ui.column()
+                .w_fill()
+                .h_fill()
+                .items_center()
+                .justify_center()
+                .children(|ui| {
+                    ui.text(app.tr(aimio_i18n::Text::GalleryEmpty)).muted();
+                });
+            return;
+        }
+
         ui.scroll().w_fill().h_fill().children(|ui| {
             // 网格几何自算:列数由最小列宽决定,卡片高 = 宽 × 1.2(原版比例)。
             // 留 6px 余量:available_width 与滚动视口差几个像素,直接算会挤出最后一列。
