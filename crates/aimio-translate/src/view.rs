@@ -300,9 +300,10 @@ mod tests {
     }
 
     #[test]
-    fn cache_path_lives_in_the_cache_directory() {
+    fn cache_path_lives_in_the_translation_cache_directory() {
         let path = cache_path(Path::new("cache"), Path::new("docs/readme.md"));
-        assert_eq!(path.parent(), Some(Path::new("cache")));
+        // Q-076 分类布局：译文缓存落在 `cache/translation/` 子目录。
+        assert_eq!(path.parent(), Some(Path::new("cache/translation")));
         let name = path.file_name().and_then(|name| name.to_str()).unwrap();
         assert_eq!(name.len(), 21);
         assert!(name.ends_with(".json"));
