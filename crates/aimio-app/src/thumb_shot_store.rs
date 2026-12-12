@@ -8,13 +8,19 @@ use std::sync::{LazyLock, Mutex};
 
 /// 快照目录文件数上限（超过按修改时间从最旧删）。
 pub(crate) const SNAPSHOT_MAX_FILES: usize = 600;
+/// 存盘分辨率（卡片 260×312 的 2× 超采样）：渲染窗按正常阅读宽度排版，
+/// 帧在此分辨率下采样落盘——排版真实性与文件体积解耦（Q-077）。
+pub(crate) const SNAPSHOT_W: u32 = 520;
+pub(crate) const SNAPSHOT_H: u32 = 624;
 /// JPEG 编码质量：缩略场景（贴卡片再 1:2 下采样）下 75 即视觉无差，
 /// 约 PNG 的 1/3~1/2（q85 实测均值 82KB，q75 预期 ~55KB）。
 pub(crate) const SNAPSHOT_JPEG_Q: u8 = 75;
 /// 快照管线版本：掺进文件名。渲染管线本身变化时 +1，旧文件由孤儿清理迁出、
 /// 快照自然全量重生成。v1→v2：修 base（相对图全挂）；v2→v3：PrintWindow 抓屏
-/// 换 gpui 离屏渲染回读（无窗后台化，输出尺寸随窗口边框样式变化）。
-pub(crate) const SNAPSHOT_VERSION: u32 = 3;
+/// 换 gpui 离屏渲染回读（无窗后台化，输出尺寸随窗口边框样式变化）；
+/// v3→v4：渲染窗从卡片尺寸改正常阅读宽度（窄列换行与真实阅读不符，Q-077），
+/// 帧下采样到存盘分辨率。
+pub(crate) const SNAPSHOT_VERSION: u32 = 4;
 
 /// 快照文件：`cache/thumbs/<fnv64(内容)>-v<管线版本>-{l|d}.jpg`。
 ///

@@ -1,10 +1,12 @@
-//! 宫格缩略快照管线（ADR-0013 / Q-075）。
+//! 宫格缩略快照管线（ADR-0013 / Q-075 / Q-077）。
 //!
-//! 卡片缩略显示文档第一页的**栅格化快照**：卡片比例的辅助渲染窗（与预览
-//! 同一条 TextView 管线、正常 16pt 字号）装载文档前缀，帧稳定后用 gpui 的
-//! `Window::render_to_image()` 离屏读回像素，存 JPEG。快照与预览是同一次
-//! 渲染的产物，只差整体缩放——比例正确性由同源渲染结构性保证，不再随新语法
-//! 逐个打缩放补丁。
+//! 卡片缩略显示文档第一页的**栅格化快照**：辅助渲染窗（与预览同一条
+//! TextView 管线、正常 16pt 字号）装载文档前缀，帧稳定后用 gpui 的
+//! `Window::render_to_image()` 离屏读回像素，下采样存 JPEG。渲染窗按**正常
+//! 阅读宽度**（`body_width::STANDARD`，与单栏预览同源）排版，存盘时才缩到
+//! 卡片分辨率——换行密度与真实阅读窗一致（Q-077：此前按卡片窄列排版，
+//! 缩略里的换行是「假」的）。快照与预览是同一次渲染的产物——比例正确性
+//! 由同源渲染结构性保证，不再随新语法逐个打缩放补丁。
 //!
 //! - **存储**：`cache/thumbs/<fnv64(文档内容)>-{l|d}.jpg`，亮暗主题分键；
 //! - **触发**：**主动**——工作区扫描一落地就把整棵树的文档全量入队（`enqueue_workspace`），
@@ -35,7 +37,9 @@ use gpui_kit::gpui::{
 };
 
 use crate::app::App as AimioApp;
-use crate::thumb_shot_store::{clean_snapshots, snapshot_path, SNAPSHOT_JPEG_Q};
+use crate::thumb_shot_store::{
+    clean_snapshots, snapshot_path, SNAPSHOT_H, SNAPSHOT_JPEG_Q, SNAPSHOT_W,
+};
 use crate::workspace::{Entry, Kind};
 
 // 存储层接口对外保持原路径可用（gallery 等模块经 `thumb_shot::` 取用）。
@@ -46,9 +50,11 @@ pub(crate) use crate::thumb_shot_store::{content_hash, lookup};
 const SHOT_TITLE: &str = "Aimio Snapshot";
 /// 并行抓取路数：每路一个独立渲染窗 + worker；SETTLE 等待互相重叠。
 const PARALLEL: usize = 3;
-/// 快照窗逻辑尺寸 = 卡片 (260×312) 的 2×；JPEG 按此分辨率存盘（贴到卡片为 1:2 超采样）。
-const SHOT_W: f32 = 520.;
-const SHOT_H: f32 = 624.;
+/// 快照窗逻辑宽度 = 正常阅读列宽（单栏预览标准档，`body_width::STANDARD`
+/// 单源）：换行密度与真实阅读窗一致（Q-077）。
+const READ_W: f32 = crate::body_width::STANDARD;
+/// 快照窗逻辑高度：保持卡片纵横比（260×312 = 5:6），整屏内容缩小后贴卡。
+const READ_H: f32 = READ_W * 312. / 260.;
 /// 装载文档后的渲染稳定等待：TextViewState 后台解析 8KB 前缀 + 远程图首帧。
 const SETTLE: Duration = Duration::from_millis(700);
 /// 双帧稳定检测上限（远程图陆续就绪时帧间有差异，最多再等这么多轮）。
@@ -343,6 +349,15 @@ async fn save_snapshot(
             if let Some(dir) = target.parent() {
                 std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
             }
+            // 阅读宽帧缩到存盘分辨率（卡片 2×）：Lanczos3 缩小文字边缘锐利
+            // 无锯齿。物理帧与目标同为 5:6，无纵横失真；缩放在后台执行器做
+            // （千级像素 × 60 万级像素，毫秒级但不在主线程做）。
+            let frame = image::imageops::resize(
+                &frame,
+                SNAPSHOT_W,
+                SNAPSHOT_H,
+                image::imageops::FilterType::Lanczos3,
+            );
             // JPEG 无 alpha 通道：RGBA 帧先转 RGB8；4:2:0 色度下采样（缩略贴卡片
             // 还有 1:2 下采样，色度减半不可见）。
             let rgb = image::DynamicImage::ImageRgba8(frame).to_rgb8();
@@ -493,7 +508,7 @@ async fn ensure_window(
         // PopUp = WS_EX_TOOLWINDOW：不进任务栏 / Alt-Tab；focus:false 不抢焦点。
         let bounds = gpui_kit::gpui::Bounds::new(
             gpui_kit::gpui::point(px(100.), px(100.)),
-            size(px(SHOT_W), px(SHOT_H)),
+            size(px(READ_W), px(READ_H)),
         );
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
