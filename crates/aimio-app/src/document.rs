@@ -161,6 +161,25 @@ impl App {
         if self.config.opened_file_hides_sidebar {
             self.sidebar_open = false;
         }
+        // 侧栏 reveal:高亮当前文档,切到它所在的工作区并展开父链(原版口径)。
+        self.sidebar_selected = Some(path.clone());
+        if let Some(root) = self
+            .workspaces
+            .iter()
+            .filter(|root| path.starts_with(root))
+            .max_by_key(|root| root.components().count())
+            .cloned()
+        {
+            self.active_workspace = Some(root.clone());
+            let mut ancestor = path.parent();
+            while let Some(dir) = ancestor {
+                self.expanded.insert(dir.to_path_buf());
+                if dir == root {
+                    break;
+                }
+                ancestor = dir.parent();
+            }
+        }
         self.remember_document(&path);
     }
 

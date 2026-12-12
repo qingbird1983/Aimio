@@ -5,7 +5,8 @@
 //!  --out tmp/shots/settings.png`
 //!
 //! 页面:`empty` / `document` / `preview` / `settings` / `settings/translation` 等分区 /
-//! `gallery`。`--path` 对 document/preview 指定 Markdown 文件,对 gallery 指定目录。
+//! `gallery`。`--path` 对 document/preview 指定 Markdown 文件,对 gallery 指定目录;
+//! `--workspace` 给侧栏准备一个工作区(离屏下同步扫描)。
 //! 字体用机器字体集:中文可显示;自检只求观感对照,不求跨机器逐像素一致。
 
 use std::path::PathBuf;
@@ -16,6 +17,7 @@ fn main() {
     let mut height = 900.0f32;
     let mut dark = false;
     let mut path: Option<PathBuf> = None;
+    let mut workspace: Option<PathBuf> = None;
     let mut out = PathBuf::from("tmp/shots/shot.png");
     let tree = std::env::args().any(|arg| arg == "--tree");
 
@@ -43,6 +45,7 @@ fn main() {
                 dark = value(index, &args).is_some_and(|theme| theme == "dark");
             }
             "--path" => path = value(index, &args).map(PathBuf::from),
+            "--workspace" => workspace = value(index, &args).map(PathBuf::from),
             "--out" => {
                 if let Some(value) = value(index, &args) {
                     out = PathBuf::from(value);
@@ -57,7 +60,7 @@ fn main() {
         // 每个带值参数都跳过它的值。
         index += usize::from(matches!(
             arg,
-            "--page" | "--size" | "--theme" | "--path" | "--out"
+            "--page" | "--size" | "--theme" | "--path" | "--workspace" | "--out"
         )) + 1;
     }
 
@@ -66,7 +69,8 @@ fn main() {
         .size(width, height)
         .theme(theme)
         .fonts(cpui::FontSet::default());
-    let mut harness = cpui_test::Harness::with(setup, aimio_app::offscreen(&page, path, dark));
+    let mut harness =
+        cpui_test::Harness::with(setup, aimio_app::offscreen(&page, path, workspace, dark));
     harness.settle();
 
     if tree {

@@ -49,8 +49,13 @@ pub use boot::run;
 /// 离屏自检入口(`examples/shot.rs`,ADR-0002):按页面名构造无窗口 App。
 /// 不属于对外 API;正式产物不使用。
 #[doc(hidden)]
-pub fn offscreen(page: &str, path: Option<std::path::PathBuf>, dark: bool) -> impl cpui::App {
-    boot::offscreen(page, path, dark)
+pub fn offscreen(
+    page: &str,
+    path: Option<std::path::PathBuf>,
+    workspace: Option<std::path::PathBuf>,
+    dark: bool,
+) -> impl cpui::App {
+    boot::offscreen(page, path, workspace, dark)
 }
 
 /// 应用主题(离屏自检与实机同一套 token,截图才可信)。

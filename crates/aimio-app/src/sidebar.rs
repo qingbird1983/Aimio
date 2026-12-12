@@ -1,8 +1,9 @@
-//! 文件夹侧栏:工作区扫描(后台线程)、树渲染(cpui tree)、添加/移除工作区。
+//! 文件夹侧栏:工作区切换、树渲染(cpui tree)、添加/移除工作区、底部设置入口。
 //!
 //! 扫描规则在 [`crate::workspace::scan`](纯逻辑迁自原版);后台扫描用
 //! `std::thread` + `mpsc`(cpui 官方后台模式),代次丢弃过期结果。
-//! 侧栏动效(弹簧收放/毛玻璃)随 M6 精修;M1 先立列布局与功能。
+//! 视觉规格:侧栏纯色底(`bg_muted`)与主区分层;行高 30 / 高亮 28(there 主题),
+//! 图标 18 的差异见 W5 报告(cpui tree 固定 `font_size + 2`)。
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -10,9 +11,10 @@ use std::sync::mpsc;
 use aimio_i18n::Text;
 use cpui::IconName;
 
-use crate::app::App;
+use crate::app::{App, MainView};
 use crate::config_store::save_config;
 use crate::menu::{self, MenuAction, MenuTarget};
+use crate::tokens::{SPACE_1, SPACE_2};
 use crate::workspace::{self, Entry, Kind};
 
 /// 侧栏宽度上限(与配置钳位一致;原版 rail 常量)。
@@ -30,7 +32,10 @@ pub(crate) fn add_workspace(app: &mut App, root: PathBuf) {
         app.config.workspaces.push(root.display().to_string());
         save_config(app);
     }
-    // 新工作区默认展开到根,树里立刻可见。
+    // 第一个工作区自动成为当前显示;新工作区默认展开到根。
+    if app.active_workspace.is_none() {
+        app.active_workspace = Some(root.clone());
+    }
     app.expanded.insert(root.clone());
     rescan(app);
 }
@@ -42,6 +47,10 @@ pub(crate) fn remove_workspace(app: &mut App, root: &PathBuf) {
         .workspaces
         .retain(|entry| Path::new(entry) != root.as_path());
     app.scanned.retain(|(entry, _)| entry != root);
+    if app.active_workspace.as_ref() == Some(root) {
+        app.active_workspace = app.workspaces.first().cloned();
+    }
+    app.gallery_stack.clear();
     save_config(app);
 }
 
@@ -78,7 +87,7 @@ pub(crate) fn poll_scan(app: &mut App) {
     }
 }
 
-/// 工作区根名(树的第一层)。
+/// 工作区根名(下拉项与面包屑共用)。
 fn root_label(root: &Path) -> String {
     root.file_name()
         .and_then(|name| name.to_str())
@@ -86,37 +95,61 @@ fn root_label(root: &Path) -> String {
         .unwrap_or_else(|| root.display().to_string())
 }
 
-/// 侧栏渲染:顶部动作行 + 工作区树。宽度由根布局的列宽控制(拖宽随 M1 后半)。
+/// 侧栏:顶部工作区下拉与入口、工作区树、底部设置。
 pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    ui.column().h_fill().w_fill().bg_surface().children(|ui| {
-        render_actions(app, ui);
+    // `h_fill` 在 resizable 的第一栏里不铺满(cpui 布局),按窗口高显式给高。
+    let height = ui.window_size().1 - crate::title_bar::BAR_HEIGHT;
+    ui.column().h(height).w_fill().bg_muted().children(|ui| {
+        render_header(app, ui);
         render_tree(app, ui);
+        // 底部设置贴底(原版侧栏底部入口)。
+        ui.spacer();
+        render_footer(app, ui);
     });
     // 侧栏与内容区的分隔线(cpui 无逐边 border,用独立分隔件)。
     ui.vertical_separator();
 }
 
-/// 顶部动作行:添加文件夹(系统目录选择器)+ 收起。
-fn render_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    ui.row().p(8).gap(6).children(|ui| {
-        if ui
-            .button(app.tr(Text::AddFolder))
-            .small()
-            .w_fill()
-            .clicked()
-        {
-            ui.show_file_dialog("add-folder", cpui::FileDialog::open_folder());
-        }
-        if ui
-            .button("")
-            .small()
-            .ghost()
-            .icon(IconName::SidebarCollapsed)
-            .clicked()
-        {
-            app.sidebar_open = false;
-        }
-    });
+/// 顶部:工作区下拉 + 添加文件夹 / 宫格 / 收起(全部图标按钮,不再裸文字)。
+fn render_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    let (add_label, library_label) = (app.tr(Text::AddFolder), app.tr(Text::SettingsLibrary));
+    ui.row()
+        .w_fill()
+        .items_center()
+        .gap(SPACE_1)
+        .p(SPACE_2)
+        .children(|ui| {
+            workspace_switcher(app, ui);
+            if ui
+                .button("")
+                .ghost()
+                .small()
+                .icon(IconName::FolderPlus)
+                .tooltip(add_label)
+                .clicked()
+            {
+                ui.show_file_dialog("add-folder", cpui::FileDialog::open_folder());
+            }
+            if ui
+                .button("")
+                .ghost()
+                .small()
+                .icon(IconName::Modules)
+                .tooltip(library_label)
+                .clicked()
+            {
+                crate::gallery::show(app);
+            }
+            if ui
+                .button("")
+                .ghost()
+                .small()
+                .icon(IconName::SidebarCollapsed)
+                .clicked()
+            {
+                app.sidebar_open = false;
+            }
+        });
     if let Some(paths) = ui.file_dialog_result("add-folder")
         && let Some(root) = paths.first()
     {
@@ -124,7 +157,62 @@ fn render_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
 }
 
-/// 工作区树。文件行点击收集后统一打开;右键菜单命中的动作渲染完统一执行
+/// 工作区下拉:切换当前显示的工作区(宫格栈回到新工作区根)。
+fn workspace_switcher(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    let Some(active) = app.active_workspace.clone() else {
+        ui.text(app.tr(Text::AddFolder)).muted();
+        return;
+    };
+    let mut selected = active.clone();
+    let options: Vec<(PathBuf, String)> = app
+        .workspaces
+        .iter()
+        .map(|root| (root.clone(), root_label(root)))
+        .collect();
+    let response = ui
+        .select(&mut selected, &options)
+        .small()
+        .w_fill()
+        .response();
+    if selected != active {
+        app.active_workspace = Some(selected);
+        app.gallery_stack.clear();
+    }
+    // 工作区右键菜单(刷新 / 移除):根行不再显示,入口挂在下拉上。
+    let mut actions: Vec<MenuAction> = Vec::new();
+    let menu_state = menu::MenuState {
+        dir_count: app.dir_count(),
+    };
+    let locale = app.locale;
+    for item in menu::menu_items(&MenuTarget::Workspace(active), &menu_state) {
+        push_menu(ui, &response, item, &mut actions, locale);
+    }
+    for action in actions {
+        app.menu_action(action, ui);
+    }
+}
+
+/// 底部:设置入口(齿轮 + 文案;再次点击回文档)。
+fn render_footer(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    let settings = app.tr(Text::Settings);
+    ui.column().w_fill().p(SPACE_2).children(|ui| {
+        if ui
+            .button(settings)
+            .ghost()
+            .icon(IconName::Settings)
+            .w_fill()
+            .clicked()
+        {
+            app.main_view = if app.main_view == MainView::Settings {
+                MainView::Document
+            } else {
+                MainView::Settings
+            };
+        }
+    });
+}
+
+/// 工作区树(只显示当前工作区):文件行点击收集后统一打开;右键菜单命中的动作渲染完统一执行
 /// (闭包借用结束再动 app,避免借用交叠)。
 fn render_tree(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let locale = app.locale;
@@ -139,32 +227,26 @@ fn render_tree(app: &mut App, ui: &mut cpui::Ui<'_>) {
             sidebar_selected,
             expanded,
             scanned,
+            active_workspace,
             ..
         } = app;
+        let Some(active) = active_workspace.as_ref() else {
+            return;
+        };
+        let Some((_, entries)) = scanned.iter().find(|(root, _)| root == active) else {
+            return;
+        };
         ui.tree(sidebar_selected)
             .expanded(expanded)
             .children(|tree| {
-                for (root, entries) in scanned.iter() {
-                    let label = root_label(root);
-                    let response = tree
-                        .item(root.clone(), label)
-                        .icon(IconName::Folder)
-                        .children(|tree| {
-                            render_entries(
-                                tree,
-                                entries,
-                                &mut open_doc,
-                                &mut actions,
-                                &menu_state,
-                                locale,
-                            )
-                        });
-                    for item in menu::menu_items(&MenuTarget::Workspace(root.clone()), &menu_state)
-                    {
-                        // 树的行在 TreeUi 里:context_menu 也走它的 ui 句柄。
-                        push_menu(tree.ui(), &response, item, &mut actions, locale);
-                    }
-                }
+                render_entries(
+                    tree,
+                    entries,
+                    &mut open_doc,
+                    &mut actions,
+                    &menu_state,
+                    locale,
+                );
             });
     }
     if let Some(path) = open_doc {

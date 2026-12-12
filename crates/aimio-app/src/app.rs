@@ -161,6 +161,8 @@ pub(crate) struct App {
 
     // ===== 侧栏(sidebar) =====
     pub(crate) workspaces: Vec<PathBuf>,
+    /// 侧栏当前显示的工作区(顶部下拉切换;空 = 无工作区)。
+    pub(crate) active_workspace: Option<PathBuf>,
     /// (工作区根, 扫描树)。后台扫描落地后替换;代次丢弃过期结果。
     pub(crate) scanned: Vec<(PathBuf, Vec<Entry>)>,
     /// 展开的目录(cpui tree 程序化控制;原版 HashSet 口径改 BTreeSet 以接 tree API)。
@@ -199,6 +201,7 @@ impl App {
             .iter()
             .map(std::path::PathBuf::from)
             .collect();
+        let active_workspace = workspaces.first().cloned();
         let dirty = false;
         let layout = config.default_layout.into();
         let sidebar_width = config.sidebar_width as f32;
@@ -254,6 +257,7 @@ impl App {
             layout,
             split_pane: 560.,
             workspaces,
+            active_workspace,
             scanned: Vec::new(),
             expanded: BTreeSet::new(),
             sidebar_selected: None,

@@ -255,8 +255,14 @@ pub(crate) fn normalize_and_save(app: &mut App) {
 
 /// 离屏自检(`examples/shot.rs`)用的 App:默认配置 + mock provider,不读不写真实配置。
 /// `page`:`empty` / `document` / `preview` / `settings[.分区]` / `gallery`;
-/// `path` 对 document/preview 是文档、对 gallery 是目录。`dark` 同时决定 cpui 主题与文档色板。
-pub(crate) fn offscreen(page: &str, path: Option<PathBuf>, dark: bool) -> App {
+/// `path` 对 document/preview 是文档、对 gallery 是目录。`workspace` 给侧栏准备一个工作区
+/// (离屏下同步扫描,不走后台线程)。`dark` 同时决定 cpui 主题与文档色板。
+pub(crate) fn offscreen(
+    page: &str,
+    path: Option<PathBuf>,
+    workspace: Option<PathBuf>,
+    dark: bool,
+) -> App {
     let (page, section) = page.split_once('/').unwrap_or((page, ""));
     let config = Config {
         theme: if dark { Theme::Dark } else { Theme::Light },
@@ -266,6 +272,8 @@ pub(crate) fn offscreen(page: &str, path: Option<PathBuf>, dark: bool) -> App {
         } else {
             aimio_config::DefaultLayout::Split
         },
+        // 自检时侧栏保持可见(实机默认打开文档收起侧栏)。
+        opened_file_hides_sidebar: false,
         ..Config::default()
     };
     let provider = build_provider(true, &config);
@@ -274,6 +282,16 @@ pub(crate) fn offscreen(page: &str, path: Option<PathBuf>, dark: bool) -> App {
         _ => None,
     };
     let mut app = App::new(startup, true, config, None, None, provider);
+    if let Some(dir) = workspace {
+        crate::sidebar::add_workspace(&mut app, dir);
+        // 离屏没有后台线程的调度,直接同步扫描一次。
+        app.scanned = app
+            .workspaces
+            .iter()
+            .map(|root| (root.clone(), crate::workspace::scan(root)))
+            .collect();
+        app.scan_rx = None;
+    }
     match page {
         "settings" => {
             app.main_view = crate::app::MainView::Settings;

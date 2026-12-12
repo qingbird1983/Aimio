@@ -13,7 +13,7 @@ use crate::app::{App, Layout};
 use crate::document_trail::document_trail;
 
 /// 顶栏高度(原版 title_bar 口径)。
-const BAR_HEIGHT: f32 = 48.;
+pub(crate) const BAR_HEIGHT: f32 = 48.;
 
 /// 侧栏拖宽落盘防抖(350ms 无变化即写配置;原版 rail 口径)。
 const SIDEBAR_SAVE_DEBOUNCE: f64 = 0.35;
@@ -239,7 +239,7 @@ fn open_buttons(app: &mut App, ui: &mut cpui::Ui<'_>) {
     if ui.button("").ghost().icon(IconName::FolderPlus).clicked() {
         ui.show_file_dialog("open-folder", cpui::FileDialog::open_folder());
     }
-    // 宫格 ↔ 文档切换(原版顶栏宫格图标口径)。
+    // 宫格 ↔ 文档切换(原版顶栏宫格图标口径;侧栏顶部也有同一入口)。
     if ui
         .button("")
         .ghost()
@@ -250,16 +250,11 @@ fn open_buttons(app: &mut App, ui: &mut cpui::Ui<'_>) {
         })
         .clicked()
     {
-        app.main_view = if app.main_view == crate::app::MainView::Gallery {
-            crate::app::MainView::Document
-        } else if app.gallery_stack.is_empty()
-            && let Some(root) = app.workspaces.first()
-        {
-            crate::gallery::open(app, root.clone());
-            crate::app::MainView::Gallery
+        if app.main_view == crate::app::MainView::Gallery {
+            app.main_view = crate::app::MainView::Document;
         } else {
-            crate::app::MainView::Gallery
-        };
+            crate::gallery::show(app);
+        }
     }
     // 设置页入口(齿轮);再次点击回文档。
     if ui.button("").ghost().icon(IconName::Settings).clicked() {
