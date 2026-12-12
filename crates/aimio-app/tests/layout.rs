@@ -156,6 +156,26 @@ fn provider_editor_blocks_save_without_key_and_closes_on_cancel() {
 }
 
 #[test]
+fn editor_context_menu_offers_selection_commands() {
+    let root = workspace("editor-menu");
+    let file = root.join("doc.md");
+    std::fs::write(&file, "# Title\n\nBody text.\n").expect("doc");
+    let mut harness = Harness::with(
+        Setup::new().size(1300, 820),
+        aimio_app::offscreen("document", Some(file), Some(root.clone()), false),
+    );
+    harness.settle();
+    // 分栏下编辑器的右击菜单:加粗 / 行内代码 / 链接(源码 editor context_menu)。
+    harness.secondary_click_at((500., 300.));
+    harness.settle();
+    harness.get(Role::MenuItem, "加粗");
+    harness.get(Role::MenuItem, "行内代码");
+    harness.get(Role::MenuItem, "插入链接");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn more_menu_has_page_setup_views_and_document_actions() {
     let root = workspace("more-menu");
     let file = root.join("doc.md");

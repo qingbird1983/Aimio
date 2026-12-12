@@ -287,7 +287,7 @@ impl App {
             settings_edit: None,
             clear_cache_confirm: false,
             layout,
-            split_pane: 560.,
+            split_pane: 620.,
             workspaces,
             active_workspace,
             scanned: Vec::new(),

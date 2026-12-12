@@ -61,18 +61,19 @@ fn render_page(app: &mut App, ui: &mut cpui::Ui<'_>) {
     });
 }
 
-/// 右栏内容:译文视图(开启时)或原文预览。
+/// 右栏内容:译文视图(开启时)或原文预览。页边 20、块间距 12(原版 `px_5` / `pb` 口径)。
 fn render_right_pane(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let is_dark = ui.theme().is_dark();
     let colors = crate::document_theme::colors(is_dark);
+    let base = app.image_base.clone();
     ui.scroll().w_fill().h_fill().children(|ui| {
-        if app.translation_on {
-            let base = app.image_base.clone();
-            crate::translate_view::render(app, ui, &base, &colors);
-        } else if let Some(doc) = app.source_doc.as_ref() {
-            let base = app.image_base.clone();
-            crate::md_view::render_document(ui, &base, doc, &colors);
-        }
+        ui.column().w_fill().px(20.).pb(12.).children(|ui| {
+            if app.translation_on {
+                crate::translate_view::render(app, ui, &base, &colors);
+            } else if let Some(doc) = app.source_doc.as_ref() {
+                crate::md_view::render_document(ui, &base, doc, &colors);
+            }
+        });
     });
 }
 
@@ -99,13 +100,18 @@ fn render_empty(app: &mut App, ui: &mut cpui::Ui<'_>) {
     });
 }
 
-/// 错误态:读取失败给原因(不 panic,原版口径)。
+/// 错误态:读取失败给原因与编码提示(不 panic,原版口径)。
 fn render_failed(app: &mut App, ui: &mut cpui::Ui<'_>, error: &str) {
     let title = app.tr(Text::TitleReadFailed);
+    let hint = app.tr(Text::ErrorHintEncoding);
+    let muted = ui.theme().muted_foreground;
+    let size = ui.theme().font_size;
     ui.column().w_fill().h_fill().center().children(|ui| {
-        ui.empty(title)
-            .icon(IconName::Alert)
-            .description(error.to_owned());
+        ui.column().items_center().gap(6.).children(|ui| {
+            ui.empty(title).icon(IconName::Alert);
+            ui.text(error.to_owned()).text_color(muted).text_size(size);
+            ui.text(hint).text_color(muted).text_size(size);
+        });
     });
 }
 
@@ -114,7 +120,7 @@ fn render_failed(app: &mut App, ui: &mut cpui::Ui<'_>, error: &str) {
 /// 改动即时比对置 dirty(原版内容比对口径);response 存进 App 供选区命令与
 /// 查找替换在当帧后续步骤(快捷键处理)使用。
 fn render_editor_pane(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    ui.column().w_fill().h_fill().children(|ui| {
+    ui.column().w_fill().h_fill().pb(20.).children(|ui| {
         let element = ui
             .textarea(&mut app.editor)
             .mono()
@@ -127,6 +133,26 @@ fn render_editor_pane(app: &mut App, ui: &mut cpui::Ui<'_>) {
             app.dirty = app.editor != app.saved_text;
         }
         app.editor_response = Some(response);
+        // 选区命令的右键入口(原版编辑器右键菜单:加粗 / 代码 / 链接)。
+        let (bold, code, link) = (
+            app.tr(Text::EditorSelectionBold),
+            app.tr(Text::EditorSelectionCode),
+            app.tr(Text::EditorSelectionLink),
+        );
+        ui.context_menu(&response).children(|ui| {
+            if ui.menu_item(bold).icon(IconName::Bold).clicked() {
+                app.toggle_selection_wrap(ui, "**");
+                ui.close_popover();
+            }
+            if ui.menu_item(code).icon(IconName::Code).clicked() {
+                app.toggle_selection_wrap(ui, "`");
+                ui.close_popover();
+            }
+            if ui.menu_item(link).icon(IconName::ExternalLink).clicked() {
+                app.insert_selection_link(ui);
+                ui.close_popover();
+            }
+        });
         crate::find_replace::render_bar(app, ui, &response);
     });
 }
