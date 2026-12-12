@@ -22,6 +22,8 @@ mod notice;
 mod panes;
 mod prompts;
 mod save;
+mod settings;
+mod settings_provider;
 mod shortcuts;
 mod sidebar;
 mod title_bar;

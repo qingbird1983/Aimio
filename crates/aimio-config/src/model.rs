@@ -144,6 +144,11 @@ impl ProviderProfile {
     pub fn is_enabled(&self) -> bool {
         self.enabled.unwrap_or(true)
     }
+
+    /// 可变访问指定模型(设置页调参用)。
+    pub fn model_mut(&mut self, id: &str) -> Option<&mut ModelProfile> {
+        self.models.iter_mut().find(|model| model.id == id)
+    }
 }
 
 /// 默认翻译模型的引用；改名不影响引用，删模型才失效。
@@ -273,6 +278,11 @@ impl Config {
         }
         config.providers.push(provider);
         config
+    }
+
+    /// 可变访问指定基座(设置页编辑用)。
+    pub fn provider_mut(&mut self, id: &str) -> Option<&mut ProviderProfile> {
+        self.providers.iter_mut().find(|provider| provider.id == id)
     }
 
     pub fn provider(&self, id: &str) -> Option<&ProviderProfile> {

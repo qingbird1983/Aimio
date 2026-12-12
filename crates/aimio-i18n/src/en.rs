@@ -458,6 +458,33 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsProxySourceEnv => "Environment",
         Text::SettingsProxySourceLocalPort => "Local port",
         Text::SettingsProxyAddress => "Proxy port or address",
+        Text::SettingsTranslationEngine => "Translation engine",
+        Text::SettingsTranslationEngineDesc => {
+            "Built-in free sources need no API key; models use an OpenAI-compatible API."
+        }
+        Text::SettingsProviders => "Provider profiles",
+        Text::SettingsProviderAdd => "Add provider",
+        Text::SettingsDefaultModel => "Default translation model",
+        Text::SettingsDefaultModelDesc => "Translation batches and cache scopes follow this model.",
+        Text::SettingsProviderEdit => "Edit provider",
+        Text::SettingsProviderBaseUrl => "Base URL (no trailing slash)",
+        Text::SettingsProviderApiKey => "API key",
+        Text::SettingsProviderKeyEnv => "Env var name for the key (empty = use the key above)",
+        Text::SettingsProxyAuto => "Auto-detect",
+        Text::SettingsProxyManual => "Manual",
+        Text::SettingsUpdateAuto => "Check updates on startup",
+        Text::SettingsUpdateAutoDesc => {
+            "Query GitHub Releases for new versions; you can still check manually."
+        }
+        Text::SettingsTranslationReplace => "Translation only",
+        Text::SettingsTranslationSide => "Side by side",
+        Text::SettingsWidthStandard => "Standard",
+        Text::SettingsWidthWide => "Wide",
+        Text::SettingsWidthFull => "Full",
+        Text::SettingsOpenHidesSidebar => "Hide sidebar when opening a document",
+        Text::SettingsOpenHidesSidebarDesc => {
+            "Collapse the sidebar when a single document is opened from the CLI or a dialog."
+        }
         Text::SettingsProxyAddressPlaceholder => "7890 or http://127.0.0.1:7890",
         Text::SettingsProxyAddressResolved => "Effective URL: {url}",
         Text::SettingsProxyAddressEmpty => "Enter a port (e.g. 7890) or full URL (HTTP / SOCKS5).",

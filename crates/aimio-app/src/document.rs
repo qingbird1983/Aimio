@@ -137,6 +137,7 @@ impl App {
         });
         self.layout = self.config.default_layout.into();
         self.translation_on = false;
+        self.main_view = crate::app::MainView::Document;
         self.units.clear();
         self.block_ranges.clear();
         self.outline.clear();

@@ -44,6 +44,11 @@ const DEFS: &[(Action, &str)] = &[
     (Action::Link, "mod-k"),
 ];
 
+/// 动作默认键位表(设置页只读展示用)。
+pub(crate) fn defs() -> &'static [(Action, &'static str)] {
+    DEFS
+}
+
 /// 构建键位表:默认键 + 配置覆盖(动作名 → keystroke 文本;覆盖项解析失败则忽略,
 /// 保持原版「坏键位不崩」口径)。
 pub(crate) fn keymap(shortcuts: &BTreeMap<String, String>) -> Keymap {

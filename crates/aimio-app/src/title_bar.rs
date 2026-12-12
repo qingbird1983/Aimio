@@ -21,13 +21,17 @@ const SIDEBAR_SAVE_DEBOUNCE: f64 = 0.35;
 pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
     ui.column().w_fill().h_fill().children(|ui| {
         bar(app, ui);
-        ui.row().w_fill().h_fill().children(|ui| {
-            if app.sidebar_open {
-                render_resizable_body(app, ui);
-            } else {
-                crate::panes::render_body(app, ui);
-            }
-        });
+        if app.main_view == crate::app::MainView::Settings {
+            crate::settings::render(app, ui);
+        } else {
+            ui.row().w_fill().h_fill().children(|ui| {
+                if app.sidebar_open {
+                    render_resizable_body(app, ui);
+                } else {
+                    crate::panes::render_body(app, ui);
+                }
+            });
+        }
     });
     crate::document::render_unsaved(app, ui);
     crate::prompts::render(app, ui);
@@ -162,6 +166,14 @@ fn open_buttons(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
     if ui.button("").ghost().icon(IconName::FolderPlus).clicked() {
         ui.show_file_dialog("open-folder", cpui::FileDialog::open_folder());
+    }
+    // 设置页入口(齿轮);再次点击回文档。
+    if ui.button("").ghost().icon(IconName::Settings).clicked() {
+        app.main_view = if app.main_view == crate::app::MainView::Settings {
+            crate::app::MainView::Document
+        } else {
+            crate::app::MainView::Settings
+        };
     }
     if let Some(paths) = ui.file_dialog_result("open-folder")
         && let Some(path) = paths.first()

@@ -25,6 +25,14 @@ pub(crate) type ParseOutcome = crate::translate::Parsed;
 /// 在途扫描的结果:代次 + (工作区根, 扫描树) 列表。
 pub(crate) type ScanResults = std::sync::mpsc::Receiver<(u64, Vec<(PathBuf, Vec<Entry>)>)>;
 
+/// 主视图:文档 / 设置。宫格(M6)随宫格阶段加入。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum MainView {
+    #[default]
+    Document,
+    Settings,
+}
+
 /// 布局三态:源码 / 分栏 / 预览。与配置 `default_layout` 对应(M1 起用)。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum Layout {
@@ -135,10 +143,15 @@ pub(crate) struct App {
     pub(crate) last_export: Option<(PathBuf, std::time::SystemTime)>,
     /// 导出覆盖确认挂起(目标已存在时)。
     pub(crate) export_overwrite: Option<PathBuf>,
+    /// 设置页·基座编辑对话框草稿。
+    pub(crate) settings_edit: Option<crate::settings_provider::ProviderEdit>,
     /// 清除译文缓存确认挂起。
     pub(crate) clear_cache_confirm: bool,
 
     // ===== 视图 =====
+    pub(crate) main_view: MainView,
+    /// 设置页当前分区(导航;进设置页持久)。
+    pub(crate) settings_section: crate::settings::Section,
     pub(crate) layout: Layout,
     /// 分栏右栏宽度(320..1000;拖动不落盘,原版只存内存)。
     pub(crate) split_pane: f32,
@@ -201,6 +214,8 @@ impl App {
             dirty,
             unsaved: None,
             prompt: None,
+            main_view: MainView::default(),
+            settings_section: crate::settings::Section::default(),
             find: crate::find_replace::FindState::default(),
             editor_response: None,
             source: String::new(),
@@ -230,6 +245,7 @@ impl App {
             visible_blocks: None,
             last_export: None,
             export_overwrite: None,
+            settings_edit: None,
             clear_cache_confirm: false,
             layout,
             split_pane: 560.,
