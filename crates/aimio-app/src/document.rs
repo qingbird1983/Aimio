@@ -5,15 +5,15 @@
 //! 关闭 → 关闭窗口;切换 → 载入另一篇。
 //!
 //! 与原 Aimio 的差异只有一处:窗口标题的应用名(Aimio → Aimio-MD)。
-//! 翻译字段(units / cache / 代次)随 M3 落位,迁移时保持原版口径。
 
 use std::path::{Path, PathBuf};
 
 use aimio_config::Language as UiLanguage;
 use aimio_i18n::{Locale, Text, fill, tr};
+use aimio_translate::{FREE_FORMAT_VERSION, PROMPT_VERSION};
 
-use crate::app::App;
-use crate::app::UnsavedProceed;
+use crate::app::{App, UnsavedProceed};
+use crate::config_store::save_config;
 
 /// 应用显示名(窗口标题、任务栏;与配置目录同名)。
 pub(crate) const APP_NAME: &str = "Aimio-MD";
@@ -90,20 +90,60 @@ impl App {
         self.unsaved = Some(UnsavedProceed::Switch(path));
     }
 
-    /// 真正切换:载入新文档并重置全部派生状态(M1 口径;翻译/解析字段随 M3 扩)。
+    /// 真正切换:载入新文档并重置全部派生状态。
     pub(crate) fn switch_to(&mut self, path: PathBuf) {
+        // 上一篇的翻译任务可能还在跑:让它停下,并让它的结果失效——
+        // 否则它会把译文写进新文档的缓存文件。
+        self.session_generation += 1;
+        self.cancel.cancel();
+        self.cancel = aimio_translate::CancelToken::new();
+        self.translate_rx = None;
+        // 收尾的 `finish_translation` 认 session,切换后不会再替上一篇落盘:
+        // 已译段落必须在换缓存之前自己存下来。
+        let cache_error = self.save_cache();
+
         let document = load(Some(&path));
         let text = match &document {
             Document::Loaded { text, .. } => text.clone(),
             Document::Failed { .. } | Document::None => String::new(),
         };
+
+        let (cache, cache_file) = aimio_translate::load_cache(&cache_dir_for(&path), &path);
+        self.cache = cache;
+        // 换缓存后按当前默认模型重建作用域:旧文档缓存文件里的键带自己的 scope,互不串扰。
+        self.apply_cache_scope();
+        self.cache_file = Some(cache_file);
+
         self.document = document;
         self.document_path = Some(path.clone());
+        // 图片相对路径基准 = 文档所在目录(预览的本地图片解析)。
+        self.image_base = path.parent().map(Path::to_path_buf).unwrap_or_default();
+        self.source = text.clone();
         self.editor = text.clone();
         self.saved_text = text;
         self.dirty = false;
-        self.message = None;
+        self.running = false;
+        self.progress = None;
+        self.failures.clear();
+        self.stream_units.clear();
+        self.commit_queue = aimio_translate::OrderedCommitter::new();
+        self.visible_blocks = None;
+        self.source_dirty_at = None;
+        self.message = cache_error.map(|error| {
+            fill(
+                tr(self.locale, Text::CacheWriteFailed),
+                &[("error", &error)],
+            )
+        });
         self.layout = self.config.default_layout.into();
+        self.translation_on = false;
+        self.units.clear();
+        self.block_ranges.clear();
+        self.outline.clear();
+        self.units_ready = false;
+        self.units_generation += 1;
+        self.reparse_units();
+
         // 打开文档时收起侧栏(配置开关;原版 opened_file_hides_sidebar 口径)。
         if self.config.opened_file_hides_sidebar {
             self.sidebar_open = false;
@@ -112,14 +152,36 @@ impl App {
     }
 
     /// 清空到「未打开文档」:删除当前文档后回到空态。
+    ///
+    /// 与 [`Self::switch_to`] 的重置是同一组派生状态;这里没有新文档,
+    /// 所以不再 `remember_document`。
     pub(crate) fn clear_document(&mut self) {
+        self.session_generation += 1;
+        self.cancel.cancel();
+        self.cancel = aimio_translate::CancelToken::new();
+        self.translate_rx = None;
         self.document = Document::None;
         self.document_path = None;
+        self.source.clear();
         self.editor.clear();
         self.saved_text.clear();
         self.dirty = false;
+        self.running = false;
+        self.progress = None;
+        self.failures.clear();
         self.message = None;
+        self.cache = aimio_translate::TranslationCache::new();
+        self.cache_file = None;
         self.layout = self.config.default_layout.into();
+        self.translation_on = false;
+        self.units.clear();
+        // 空文档没有要解析的内容:置 ready,否则「解析中…」常驻通知没有解析任务来关掉它。
+        self.units_ready = true;
+        self.block_ranges.clear();
+        self.outline.clear();
+        self.visible_blocks = None;
+        self.stream_units.clear();
+        self.source_dirty_at = None;
     }
 
     pub(crate) fn document_name(&self) -> String {
@@ -137,7 +199,97 @@ impl App {
             .unwrap_or(0);
         self.config
             .remember_document(&path.display().to_string(), opened_at);
-        crate::config_store::save_config(self);
+        save_config(self);
+    }
+
+    /// 缓存作用域:免费源 `free/{id}/fmt-v{N}`;模型 `{provider_id}/{model_id}/prompt-v{N}`。
+    ///
+    /// 带上实例 ID,同预设的两个账号即使模型同名也互不命中;mock provider 用独立作用域,
+    /// 演示产物不污染真实模型的缓存。免费源与模型各自独立,切回旧引擎仍命中旧译文。
+    pub(crate) fn cache_scope(&self) -> String {
+        if self.mock {
+            return format!("mock/prompt-v{PROMPT_VERSION}");
+        }
+        if let Some(source) = self.free_source() {
+            return format!(
+                "translation/free/{}/fmt-v{FREE_FORMAT_VERSION}",
+                source.id()
+            );
+        }
+        let selection = self
+            .config
+            .translation_selection()
+            .map(|(provider, model)| (provider.id.as_str(), model.id.as_str()));
+        let env_model = std::env::var(aimio_translate::ENV_MODEL)
+            .ok()
+            .filter(|value| !value.is_empty());
+        model_cache_scope(selection, env_model.as_deref())
+    }
+
+    /// 当前选择的免费源(配置;M5 设置页可改)。
+    fn free_source(&self) -> Option<aimio_translate::FreeSource> {
+        use aimio_config::TranslationEngine;
+        if self.config.features.translation.engine != TranslationEngine::Free {
+            return None;
+        }
+        self.config
+            .features
+            .translation
+            .free_source
+            .as_deref()
+            .and_then(aimio_translate::FreeSource::from_id)
+    }
+
+    /// 迁移前的旧作用域,只读回退(新译文仍写当前作用域):
+    /// - 免费源:`free/{id}/fmt-v{N}`;
+    /// - 模型:`{provider}/{model}/prompt-v{N}` 与 v1 的 `{model}/prompt-v{N}`。
+    ///
+    /// 选免费源时不回退旧模型缓存——不能拿模型译文冒充免费源译文。
+    pub(crate) fn legacy_cache_scopes(&self) -> Vec<String> {
+        use aimio_config::TranslationEngine;
+        if self.mock {
+            return Vec::new();
+        }
+        let mut scopes = Vec::new();
+        if self.config.features.translation.engine == TranslationEngine::Free {
+            if let Some(source) = self.free_source() {
+                scopes.push(format!("free/{}/fmt-v{FREE_FORMAT_VERSION}", source.id()));
+            }
+            return scopes;
+        }
+        if let Some((provider, model)) = self.config.translation_selection() {
+            scopes.push(format!(
+                "{}/{}/prompt-v{PROMPT_VERSION}",
+                provider.id, model.id
+            ));
+        }
+        if let Some(legacy) = self.config.features.translation.legacy_scope_model.as_ref()
+            && self.config.features.translation.model.as_ref() == Some(legacy)
+        {
+            scopes.push(format!("{}/prompt-v{PROMPT_VERSION}", legacy.model_id));
+        }
+        scopes
+    }
+
+    /// 按当前翻译引擎 / 模型重设缓存作用域(启动、切文档、切换配置后调用)。
+    pub(crate) fn apply_cache_scope(&mut self) {
+        self.cache.set_scope(self.cache_scope());
+        self.cache.set_fallback_scopes(self.legacy_cache_scopes());
+    }
+}
+
+/// 模型作用域:env 模型覆盖时进 `env/` 段(与配置模型隔离;原版口径)。
+fn model_cache_scope(selection: Option<(&str, &str)>, env_model: Option<&str>) -> String {
+    let env_model = env_model.filter(|model| !model.is_empty());
+    match (selection, env_model) {
+        (Some((provider_id, _)), Some(model_id)) => {
+            format!("translation/{provider_id}/{model_id}/prompt-v{PROMPT_VERSION}")
+        }
+        (None, Some(model_id)) => format!("translation/env/{model_id}/prompt-v{PROMPT_VERSION}"),
+        (Some((provider_id, model_id)), None) => {
+            format!("translation/{provider_id}/{model_id}/prompt-v{PROMPT_VERSION}")
+        }
+        (None, None) => format!("translation/unconfigured/prompt-v{PROMPT_VERSION}"),
     }
 }
 
@@ -198,5 +350,77 @@ pub(crate) fn render_unsaved(app: &mut App, ui: &mut cpui::Ui<'_>) {
             ui.request_close();
         }
         None => {}
+    }
+}
+
+/// 翻译确认对话框(导出覆盖 / 清缓存)的根层渲染。
+pub(crate) fn render_translate_prompts(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    let locale = app.locale;
+    if let Some(target) = app.export_overwrite.clone() {
+        let name = target
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default()
+            .to_owned();
+        if ui.dialog_dismissed("export-overwrite") {
+            app.export_overwrite = None;
+            return;
+        }
+        if !ui.is_dialog_open("export-overwrite") {
+            ui.open_dialog("export-overwrite");
+        }
+        let confirmed = ui
+            .alert_dialog("export-overwrite", tr(locale, Text::ExportOverwriteTitle))
+            .description(fill(
+                tr(locale, Text::ExportOverwriteDescription),
+                &[("name", &name)],
+            ))
+            .cancel(tr(locale, Text::UnsavedCancel))
+            .confirm(tr(locale, Text::ExportConfirm))
+            .confirmed();
+        if confirmed {
+            app.export_overwrite = None;
+            app.export_now(target);
+        }
+        return;
+    }
+    if app.clear_cache_confirm {
+        if ui.dialog_dismissed("clear-cache") {
+            app.clear_cache_confirm = false;
+            return;
+        }
+        if !ui.is_dialog_open("clear-cache") {
+            ui.open_dialog("clear-cache");
+        }
+        let confirmed = ui
+            .alert_dialog("clear-cache", tr(locale, Text::ClearCacheTitle))
+            .description(tr(locale, Text::ClearCacheDesc))
+            .cancel(tr(locale, Text::UnsavedCancel))
+            .confirm(tr(locale, Text::ClearCacheConfirm))
+            .danger()
+            .confirmed();
+        if confirmed {
+            app.clear_cache_confirm = false;
+            app.clear_translation_cache();
+        }
+    }
+}
+
+#[cfg(test)]
+mod scope_tests {
+    use super::*;
+
+    #[test]
+    fn env_model_override_changes_cache_scope() {
+        let with_cfg = model_cache_scope(Some(("deepseek", "deepseek-flash")), Some("custom-m"));
+        assert!(with_cfg.contains("custom-m"), "{with_cfg}");
+        let env_only = model_cache_scope(None, Some("custom-m"));
+        assert!(env_only.contains("custom-m"), "{env_only}");
+    }
+
+    #[test]
+    fn unconfigured_scope_is_isolated() {
+        let scope = model_cache_scope(None, None);
+        assert!(scope.contains("unconfigured"), "{scope}");
     }
 }

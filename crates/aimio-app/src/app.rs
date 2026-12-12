@@ -4,16 +4,23 @@
 //! 每帧由 [`cpui::App::ui`] 重新声明界面。状态分组与原 Aimio `app.rs` 对齐,
 //! 随里程碑逐段落位:翻译(M3)→ 预览渲染(M4)→ 配置镜像(M5)→ 宫格(M6)。
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
 
 use aimio_config::Config;
 use aimio_i18n::Locale;
-use aimio_translate::TranslationProvider;
+use aimio_translate::{
+    CancelToken, OrderedCommitter, TranslationCache, TranslationProvider, TranslationUnit,
+};
 
 use crate::document::{self, Document};
 use crate::workspace::Entry;
+
+/// 在途解析的结果:代次 + 解析后的文档与派生数据。
+pub(crate) type ParseOutcome = crate::translate::Parsed;
 
 /// 在途扫描的结果:代次 + (工作区根, 扫描树) 列表。
 pub(crate) type ScanResults = std::sync::mpsc::Receiver<(u64, Vec<(PathBuf, Vec<Entry>)>)>;
@@ -76,8 +83,65 @@ pub(crate) struct App {
     /// 上一帧编辑器的 response(选区命令与查找替换的当帧操作对象)。
     pub(crate) editor_response: Option<cpui::Response>,
 
+    // ===== 翻译(translate;M3) =====
+    /// 编辑器内容的镜像:200ms 防抖后 apply_source,解析/预览/导出都以它为准。
+    pub(crate) source: String,
+    /// 镜像的解析结果(预览与对照视图共用;原文一变就由后台重解析)。
+    pub(crate) source_doc: Option<aimio_md::Document>,
+    /// 每个顶层块的译文行(对照/仅译文视图;缓存或单元变化时重建)。
+    pub(crate) translation_rows: Vec<crate::translate_view::TranslationRow>,
+    /// 译文呈现方式:替换(仅译文)或上下对照(与配置 default_translation 对应,设置页可改)。
+    pub(crate) translation_side_by_side: bool,
+    /// 图片相对路径基准(当前文档所在目录)。
+    pub(crate) image_base: PathBuf,
+    /// 编辑器值与镜像不一致的起始时刻(elapsed 秒);防抖期满即 apply_source。
+    pub(crate) source_dirty_at: Option<f64>,
+    /// 翻译单元(带 range + key)、顶层块范围、标题大纲(后台解析落地)。
+    pub(crate) units: Vec<TranslationUnit>,
+    pub(crate) block_ranges: Vec<Range<usize>>,
+    pub(crate) outline: Vec<aimio_md::Heading>,
+    pub(crate) units_ready: bool,
+    /// 原文代次:编辑器内容一变就 +1,作废全部在途解析与翻译。
+    pub(crate) units_generation: u64,
+    /// 在途解析的结果通道(单工作线程;收割后置 None)。
+    pub(crate) parse_rx: Option<std::sync::mpsc::Receiver<(u64, ParseOutcome)>>,
+    /// 译文缓存与当前文档的缓存文件(配置目录按文档路径哈希)。
+    pub(crate) cache: TranslationCache,
+    pub(crate) cache_file: Option<PathBuf>,
+    /// 译文视图开关(进入译文 / 回原文)。
+    pub(crate) translation_on: bool,
+    /// 批次进行中(编辑器冻结)。
+    pub(crate) running: bool,
+    /// (已完成, 本批总数)。
+    pub(crate) progress: Option<(usize, usize)>,
+    /// 全批流式字符合计(后台累加;顶栏计数读取)。
+    pub(crate) streamed: Arc<AtomicUsize>,
+    /// 失败段:(内容键, 原因文案)。
+    pub(crate) failures: Vec<(String, String)>,
+    /// 当前批次的取消令牌。
+    pub(crate) cancel: CancelToken,
+    /// 会话代次:切换文档 +1;旧代次的回写一律丢弃。
+    pub(crate) session_generation: u64,
+    /// 并发结果按序回填缓冲(复用逻辑层)。
+    pub(crate) commit_queue: OrderedCommitter<crate::translate_run::UnitResult>,
+    /// 在飞段注册表(按序);首项是流式视图消费的「当前块」。
+    pub(crate) stream_units: BTreeMap<usize, crate::translate_view::StreamingBlock>,
+    /// 翻译事件通道(worker 线程 → UI 线程)。
+    pub(crate) translate_rx:
+        Option<std::sync::mpsc::Receiver<crate::translate_run::TranslateEvent>>,
+    /// 可见渲染块范围(滚动视图写入;窗口化翻译消费)。
+    pub(crate) visible_blocks: Option<Range<usize>>,
+    /// 最近一次导出:(目标, 导出后 mtime);重复导出不重复确认。
+    pub(crate) last_export: Option<(PathBuf, std::time::SystemTime)>,
+    /// 导出覆盖确认挂起(目标已存在时)。
+    pub(crate) export_overwrite: Option<PathBuf>,
+    /// 清除译文缓存确认挂起。
+    pub(crate) clear_cache_confirm: bool,
+
     // ===== 视图 =====
     pub(crate) layout: Layout,
+    /// 分栏右栏宽度(320..1000;拖动不落盘,原版只存内存)。
+    pub(crate) split_pane: f32,
 
     // ===== 侧栏(sidebar) =====
     pub(crate) workspaces: Vec<PathBuf>,
@@ -112,6 +176,8 @@ impl App {
         provider: Option<Arc<dyn TranslationProvider>>,
     ) -> Self {
         let locale = document::ui_locale(config.language);
+        let side_by_side =
+            config.default_translation == aimio_config::DefaultTranslation::SideBySide;
         let workspaces: Vec<PathBuf> = config
             .workspaces
             .iter()
@@ -137,7 +203,36 @@ impl App {
             prompt: None,
             find: crate::find_replace::FindState::default(),
             editor_response: None,
+            source: String::new(),
+            source_doc: None,
+            translation_rows: Vec::new(),
+            translation_side_by_side: side_by_side,
+            image_base: PathBuf::new(),
+            source_dirty_at: None,
+            units: Vec::new(),
+            block_ranges: Vec::new(),
+            outline: Vec::new(),
+            units_ready: true,
+            units_generation: 0,
+            parse_rx: None,
+            cache: TranslationCache::new(),
+            cache_file: None,
+            translation_on: false,
+            running: false,
+            progress: None,
+            streamed: Arc::new(AtomicUsize::new(0)),
+            failures: Vec::new(),
+            cancel: CancelToken::new(),
+            session_generation: 0,
+            commit_queue: OrderedCommitter::new(),
+            stream_units: BTreeMap::new(),
+            translate_rx: None,
+            visible_blocks: None,
+            last_export: None,
+            export_overwrite: None,
+            clear_cache_confirm: false,
             layout,
+            split_pane: 560.,
             workspaces,
             scanned: Vec::new(),
             expanded: BTreeSet::new(),
@@ -164,6 +259,13 @@ impl cpui::App for App {
 
         // 侧栏扫描结果落地(每帧收割一次后台扫描)。
         crate::sidebar::poll_scan(self);
+        // 后台解析结果落地 + 编辑器 200ms 防抖 apply_source。
+        self.poll_parse();
+        self.debounce_source(ui);
+        // 翻译事件收割(批次进行中挂 150ms 流式节拍)。
+        self.poll_translation(ui);
+        // 窗口化翻译的滚动轮询节拍(进入译文期间)。
+        self.poll_scroll_window(ui);
 
         // 窗口标题:文档名 + 应用名,脏标记加 `*`(原版 window_title 口径)。
         ui.title(crate::document::window_title(

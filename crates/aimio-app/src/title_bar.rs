@@ -31,6 +31,7 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
     });
     crate::document::render_unsaved(app, ui);
     crate::prompts::render(app, ui);
+    crate::document::render_translate_prompts(app, ui);
     crate::notice::render(app, ui);
 }
 
@@ -80,6 +81,7 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
             ui.column().h_fill().w_fill().drag_window();
 
             layout_segment(app, ui);
+            crate::translate_group::render(app, ui);
             theme_toggle(app, ui);
             open_buttons(app, ui);
             window_controls(app, ui);

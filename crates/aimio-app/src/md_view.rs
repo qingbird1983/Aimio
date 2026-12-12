@@ -1,0 +1,371 @@
+//! Markdown 块级渲染(M4 基础版):AST 顶层块 → cpui 组件树。
+//!
+//! 版式沿用 document_theme 的飞书口径:正文 16/行高 26、标题 26/22/20/18、
+//! 代码块与表格 14、引用左线、块间距 8。行内节点交 [`crate::md_inline::render_runs`]。
+//!
+//! 基础版范围:标题 / 段落 / 列表(任务)/ 引用 / 代码块(mono,语法高亮随渲染升级)/
+//! 表格(cpui table)/ 分隔线 / frontmatter 元数据表 / 本地图片(帧间缓存)。
+//! HTML 白名单子集、KaTeX、Mermaid 随渲染升级阶段(参考 plinth;ADR-0001)。
+//!
+//! 本模块不持有 `App`:图片解码缓存用 cpui 的帧间 `local` 状态,
+//! 渲染期间不整体借用应用状态(对照视图的列表闭包同样受益)。
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use aimio_md::{Align as MdAlign, Document, Node, NodeKind};
+use cpui::{IconName, TableColumn};
+
+use crate::document_theme::{self, DocumentColors, LINE_HEIGHT};
+use crate::md_inline::{plain_text, render_runs_weighted, resolve_image};
+
+/// 正文区块间距(块间 8,飞书段距口径)。
+pub(crate) const BLOCK_GAP: f32 = 8.;
+/// 引用左线宽(2)。
+pub(crate) const QUOTE_BAR: f32 = 2.;
+/// 引用内容左距(10)。
+pub(crate) const QUOTE_PAD: f32 = 10.;
+/// 图片最大宽(正文列内)。
+const IMAGE_MAX_W: f32 = 680.;
+
+/// 渲染整篇(预览 / 仅译文视图共用):顶层块序列。
+pub(crate) fn render_document(
+    ui: &mut cpui::Ui<'_>,
+    base: &Path,
+    doc: &Document,
+    colors: &DocumentColors,
+) {
+    ui.column().w_fill().gap(BLOCK_GAP).children(|ui| {
+        for block in doc.blocks() {
+            render_block(ui, base, doc, block, colors, 0);
+        }
+    });
+}
+
+/// 渲染一个顶层块(逐段对照视图按块调用;`depth` 供嵌套容器递归缩进)。
+pub(crate) fn render_block(
+    ui: &mut cpui::Ui<'_>,
+    base: &Path,
+    doc: &Document,
+    node: &Node,
+    colors: &DocumentColors,
+    depth: usize,
+) {
+    match node.kind() {
+        NodeKind::Paragraph => {
+            ui.column().w_fill().h(LINE_HEIGHT).children(|ui| {
+                render_runs_paragraph(ui, doc, node, colors);
+            });
+        }
+        NodeKind::Heading { depth: level } => {
+            let size = document_theme::heading_size(*level);
+            ui.column().w_fill().text_size(size).children(|ui| {
+                render_runs_weighted_paragraph(
+                    ui,
+                    doc,
+                    node,
+                    colors,
+                    Some(document_theme::HEADING_WEIGHT),
+                );
+            });
+        }
+        NodeKind::Blockquote => {
+            render_quote(ui, base, doc, node, colors, depth);
+        }
+        NodeKind::List { ordered, start, .. } => {
+            let marker = if *ordered {
+                ListMarker::Ordered { start: *start }
+            } else {
+                ListMarker::Unordered
+            };
+            render_list(ui, base, doc, node, colors, marker, depth);
+        }
+        NodeKind::Code { value, .. } => {
+            render_code(ui, value, colors);
+        }
+        NodeKind::Yaml { value } => {
+            render_frontmatter(ui, value, colors);
+        }
+        NodeKind::ThematicBreak => {
+            ui.separator();
+        }
+        NodeKind::Table { align } => {
+            render_table(ui, node, colors, align);
+        }
+        NodeKind::Html { value } => {
+            // HTML 白名单子集随渲染升级;基础版原样呈现等宽文本。
+            render_code(ui, value, colors);
+        }
+        NodeKind::Math { value } => {
+            // KaTeX 自绘排版随渲染升级;基础版原样呈现。
+            render_code(ui, value, colors);
+        }
+        NodeKind::Image { alt, url, .. } => {
+            render_image(ui, base, url, alt, colors);
+        }
+        NodeKind::FootnoteDefinition { label, .. } => {
+            ui.row().w_fill().gap(6).children(|ui| {
+                ui.text(label.clone().unwrap_or_default()).muted();
+                ui.column().w_fill().children(|ui| {
+                    render_runs_paragraph(ui, doc, node, colors);
+                });
+            });
+        }
+        NodeKind::Definition { .. } => {}
+        // 其他(解析库产出未建模):原文切片原样呈现。
+        _ => {
+            let raw = doc.slice(node).trim_end().to_owned();
+            if !raw.is_empty() {
+                ui.text(raw).text_color(colors.text);
+            }
+        }
+    }
+}
+
+/// 行内 runs 段落;链接点击直接打开浏览器。
+fn render_runs_paragraph(
+    ui: &mut cpui::Ui<'_>,
+    doc: &Document,
+    node: &Node,
+    colors: &DocumentColors,
+) {
+    render_runs_weighted_paragraph(ui, doc, node, colors, None);
+}
+
+/// 同上,整段套显式字重(标题 500)。
+fn render_runs_weighted_paragraph(
+    ui: &mut cpui::Ui<'_>,
+    doc: &Document,
+    node: &Node,
+    colors: &DocumentColors,
+    weight: Option<u16>,
+) {
+    let element = ui.rich_text::<String>(|t| {
+        render_runs_weighted(t, doc, node, colors, weight);
+    });
+    if let Some(url) = element.selectable().clicked_key() {
+        open_in_browser(&url);
+    }
+}
+
+/// 引用:左竖线 + 次要色内容,内部递归(嵌套引用加深)。
+fn render_quote(
+    ui: &mut cpui::Ui<'_>,
+    base: &Path,
+    doc: &Document,
+    node: &Node,
+    colors: &DocumentColors,
+    depth: usize,
+) {
+    ui.row().w_fill().gap(QUOTE_PAD).children(|ui| {
+        ui.column().w(QUOTE_BAR).bg(colors.quote_border);
+        ui.column().w_fill().gap(4).children(|ui| {
+            for child in node.children() {
+                render_block(ui, base, doc, child, colors, depth + 1);
+            }
+        });
+    });
+}
+
+/// 列表的编号方式(决定行首标记)。
+enum ListMarker {
+    /// 有序:`1.`、`2.`…(从 `start` 或 1 计数)。
+    Ordered { start: Option<u32> },
+    /// 无序圆点;任务勾选由 item 的 checked 覆盖。
+    Unordered,
+}
+
+/// 列表:有序编号 / 无序圆点 / 任务勾选;嵌套子列表缩进。
+fn render_list(
+    ui: &mut cpui::Ui<'_>,
+    base: &Path,
+    doc: &Document,
+    node: &Node,
+    colors: &DocumentColors,
+    marker: ListMarker,
+    depth: usize,
+) {
+    let indent = 16. * depth as f32;
+    ui.column().w_fill().gap(4).pl(indent).children(|ui| {
+        for (index, item) in node.children().iter().enumerate() {
+            let marker = match item.kind() {
+                NodeKind::ListItem { checked, .. } => match checked {
+                    Some(true) => "☑ ".to_owned(),
+                    Some(false) => "☐ ".to_owned(),
+                    None => match marker {
+                        ListMarker::Ordered { start } => {
+                            let number = start.unwrap_or(1).saturating_add(index as u32);
+                            format!("{number}. ")
+                        }
+                        ListMarker::Unordered => "• ".to_owned(),
+                    },
+                },
+                _ => "• ".to_owned(),
+            };
+            ui.row().w_fill().children(|ui| {
+                ui.text(marker).text_color(colors.marker);
+                ui.column().w_fill().gap(4).children(|ui| {
+                    for part in item.children() {
+                        render_block(ui, base, doc, part, colors, depth + 1);
+                    }
+                });
+            });
+        }
+    });
+}
+
+/// 代码块:mono 底色块(基础版无语法高亮;tree-sitter → rich_text 随渲染升级)。
+fn render_code(ui: &mut cpui::Ui<'_>, value: &str, colors: &DocumentColors) {
+    ui.column()
+        .w_fill()
+        .bg(colors.code_bg)
+        .border(1, colors.border)
+        .rounded(8.)
+        .p(12)
+        .children(|ui| {
+            ui.text(value.to_owned())
+                .mono()
+                .text_size(document_theme::MONO_BODY)
+                .text_color(colors.text);
+        });
+}
+
+/// frontmatter 元数据表:`key: value` 行(原版 frontmatter.rs 的元数据表简化版)。
+fn render_frontmatter(ui: &mut cpui::Ui<'_>, value: &str, colors: &DocumentColors) {
+    ui.column()
+        .w_fill()
+        .bg(colors.code_bg)
+        .border(1, colors.border)
+        .rounded(8.)
+        .p(12)
+        .gap(2)
+        .children(|ui| {
+            for line in value.lines() {
+                let Some((key, val)) = line.split_once(':') else {
+                    continue;
+                };
+                ui.row().w_fill().gap(8).children(|ui| {
+                    ui.text(key.trim().to_owned()).text_color(colors.caption);
+                    ui.text(val.trim().to_owned()).text_color(colors.text);
+                });
+            }
+        });
+}
+
+/// 表格:cpui 虚拟 table(表头 = 第一行;列对齐按 GFM align)。
+fn render_table(ui: &mut cpui::Ui<'_>, node: &Node, colors: &DocumentColors, align: &[MdAlign]) {
+    let rows: Vec<Vec<String>> = node
+        .children()
+        .iter()
+        .map(|row| row.children().iter().map(plain_text).collect())
+        .collect();
+    let Some(header) = rows.first() else {
+        return;
+    };
+    let columns: Vec<TableColumn> = header
+        .iter()
+        .enumerate()
+        .map(|(index, label)| {
+            let mut column = TableColumn::new(label.as_str());
+            if let Some(cell_align) = align.get(index) {
+                column = match cell_align {
+                    MdAlign::Center => column.align(cpui::Align::Center),
+                    MdAlign::Right => column.align(cpui::Align::End),
+                    MdAlign::None | MdAlign::Left => column,
+                };
+            }
+            column
+        })
+        .collect();
+    let body: &[Vec<String>] = rows.get(1..).unwrap_or(&[]);
+    ui.table(&columns, body.len())
+        .row_height(32.)
+        .show(|row, index| {
+            if let Some(cells) = body.get(index) {
+                for cell in cells {
+                    row.text(cell.clone()).text_size(document_theme::MONO_BODY);
+                }
+            }
+        });
+    let _ = colors;
+}
+
+/// 本地图片:相对路径解析 + 解码缓存(cpui 的帧间 `local` 状态,不进 App);
+/// 远程图片随渲染升级(磁盘缓存管线)。
+fn render_image(ui: &mut cpui::Ui<'_>, base: &Path, url: &str, alt: &str, colors: &DocumentColors) {
+    let Some(path) = resolve_image(base, url) else {
+        ui.text(format!("🔗 {url}")).muted();
+        return;
+    };
+    let loaded = ui.local_mut(
+        "aimio-md-image-cache",
+        HashMap::<PathBuf, Option<cpui::Bitmap>>::new,
+        |cache| match cache.get(&path) {
+            Some(bitmap) => bitmap.clone(),
+            None => {
+                let decoded = load_bitmap(&path);
+                cache.insert(path.clone(), decoded.clone());
+                decoded
+            }
+        },
+    );
+    match loaded {
+        Some(bitmap) => {
+            ui.image(&bitmap).w(IMAGE_MAX_W).alt(alt.to_owned());
+        }
+        None => {
+            ui.row().gap(6).children(|ui| {
+                ui.icon(IconName::FileImage);
+                ui.text(format!(
+                    "{}({url})",
+                    if alt.is_empty() { "图片" } else { alt }
+                ))
+                .text_color(colors.caption);
+            });
+        }
+    }
+}
+
+/// 解码:按扩展名选 png / jpeg(webp/gif 的解码随渲染升级接 cpui feature)。
+fn load_bitmap(path: &PathBuf) -> Option<cpui::Bitmap> {
+    let bytes = std::fs::read(path).ok()?;
+    if path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
+    {
+        cpui::Bitmap::from_png(&bytes).ok()
+    } else if path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("jpg"))
+        || path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("jpeg"))
+    {
+        cpui::Bitmap::from_jpeg(&bytes).ok()
+    } else {
+        None
+    }
+}
+
+/// 链接点击:系统默认浏览器打开(Windows `start`;macOS `open`;Linux `xdg-open`)。
+pub(crate) fn open_in_browser(url: &str) {
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        let mut command = std::process::Command::new("cmd");
+        command.args(["/c", "start", "", url]);
+        command
+    };
+    #[cfg(target_os = "macos")]
+    let mut command = {
+        let mut command = std::process::Command::new("open");
+        command.arg(url);
+        command
+    };
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let mut command = {
+        let mut command = std::process::Command::new("xdg-open");
+        command.arg(url);
+        command
+    };
+    let _ = command.spawn();
+}

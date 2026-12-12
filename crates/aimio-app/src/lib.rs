@@ -11,8 +11,11 @@ mod app;
 mod boot;
 mod config_store;
 mod document;
+mod document_theme;
 mod editor_commands;
 mod file_ops;
+mod md_inline;
+mod md_view;
 mod menu;
 mod menu_actions;
 mod notice;
@@ -22,8 +25,14 @@ mod save;
 mod shortcuts;
 mod sidebar;
 mod title_bar;
+mod translate;
+mod translate_export;
+mod translate_group;
+mod translate_run;
+mod translate_view;
+mod translate_window;
 // 纯逻辑迁入(原 aimio-app 同名文件,零 UI 依赖)。
-// body_width 随 M4 布局接线再声明。
+mod body_width;
 mod document_trail;
 mod file_ops_fs;
 mod find_replace;

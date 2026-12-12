@@ -1,0 +1,234 @@
+//! 翻译控制:单元重建、目标选取与会话入口(并发执行在 `translate_run.rs`,
+//! 导出在 `translate_export.rs`,窗口化在 `translate_window.rs`)。
+
+use std::collections::HashSet;
+use std::ops::Range;
+
+use aimio_i18n::{Text, tr};
+use aimio_md::Document;
+use aimio_translate::{TranslationCache, TranslationUnit, plan, split_units};
+
+use crate::app::App;
+
+/// 翻译目标:`Some(keys)` 只取这些单元(「翻译此段」/「重试失败段」),
+/// `None` 取全部缓存未命中的待译单元。原文改动后失效的 key 自然被过滤掉。
+pub(crate) fn translation_targets(
+    units: &[TranslationUnit],
+    cache: &TranslationCache,
+    only_keys: Option<&[String]>,
+) -> Vec<TranslationUnit> {
+    match only_keys {
+        Some(keys) => {
+            let mut seen = HashSet::new();
+            units
+                .iter()
+                .filter(|unit| {
+                    unit.is_translatable()
+                        && keys.iter().any(|key| key == unit.key())
+                        && seen.insert(unit.key())
+                })
+                .cloned()
+                .collect()
+        }
+        None => {
+            let round = plan(units, cache);
+            round
+                .missing
+                .iter()
+                .map(|index| units[*index].clone())
+                .collect()
+        }
+    }
+}
+
+/// 一次后台解析的全部产物(文档本体供预览/对照渲染)。
+pub(crate) struct Parsed {
+    pub(crate) doc: Document,
+    pub(crate) units: Vec<TranslationUnit>,
+    pub(crate) outline: Vec<aimio_md::Heading>,
+    pub(crate) block_ranges: Vec<Range<usize>>,
+}
+
+/// 解析原文:文档、翻译单元、大纲与顶层块范围;解析失败时派生数据都为空。
+pub(crate) fn parse_units(source: &str) -> Parsed {
+    match Document::parse(source) {
+        Ok(doc) => {
+            let units = split_units(&doc);
+            let outline = aimio_md::outline(&doc);
+            let block_ranges = doc.blocks().iter().map(|block| block.range()).collect();
+            Parsed {
+                doc,
+                units,
+                outline,
+                block_ranges,
+            }
+        }
+        Err(_) => Parsed {
+            doc: Document::parse("").expect("empty source parses"),
+            units: Vec::new(),
+            outline: Vec::new(),
+            block_ranges: Vec::new(),
+        },
+    }
+}
+
+impl App {
+    /// 编辑器内容稳定后调用(200ms 防抖期满):更新原文、在后台重算翻译单元。
+    ///
+    /// cpui 版由每帧防抖检查触发(`debounce_source`),替代原版的编辑器 observe。
+    pub(crate) fn apply_source(&mut self, source: String) {
+        // 内容没变就什么都不做,否则会顺手清掉刚设置的翻译提示。
+        if source == self.source {
+            return;
+        }
+        self.source = source;
+        // 原文变了,上一轮的翻译结论("已全部命中缓存"等)不再成立。
+        self.message = None;
+        self.reparse_units();
+    }
+
+    /// 在后台重算翻译单元;序号对不上的结果直接丢弃(解析期间原文又变了)。
+    ///
+    /// 整篇解析在 10 万字文档上约 138ms,必须离开 UI 线程(Q-010 口径)。
+    pub(crate) fn reparse_units(&mut self) {
+        self.units_generation += 1;
+        self.units_ready = false;
+        let generation = self.units_generation;
+        let text = self.source.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.parse_rx = Some(rx);
+        std::thread::spawn(move || {
+            let outcome = parse_units(&text);
+            let _ = tx.send((generation, outcome));
+        });
+    }
+
+    /// 每帧收割解析结果(代次不匹配则丢弃)。
+    pub(crate) fn poll_parse(&mut self) {
+        let Some(rx) = self.parse_rx.as_ref() else {
+            return;
+        };
+        let Ok((generation, parsed)) = rx.try_recv() else {
+            return;
+        };
+        self.parse_rx = None;
+        if self.units_generation != generation {
+            return;
+        }
+        self.units = parsed.units;
+        self.outline = parsed.outline;
+        self.block_ranges = parsed.block_ranges;
+        self.source_doc = Some(parsed.doc);
+        self.units_ready = true;
+        self.rebuild_translation_rows();
+    }
+
+    /// 重建每个顶层块的译文行(对照/仅译文视图的数据面):
+    /// 无可译单元 → Verbatim;全命中缓存 → Translated(拼接);否则 Pending(首个未译键)。
+    pub(crate) fn rebuild_translation_rows(&mut self) {
+        self.translation_rows =
+            crate::translate_view::build_rows(&self.block_ranges, &self.units, &self.cache);
+    }
+
+    /// 编辑器防抖:编辑器值与镜像不一致时启动计时,200ms 无变化即 apply_source
+    /// (原版 PREVIEW_SYNC_DELAY 口径)。返回内容是否更新(供 dirty/预览联动)。
+    pub(crate) fn debounce_source(&mut self, ui: &mut cpui::Ui<'_>) -> bool {
+        if self.editor == self.source {
+            self.source_dirty_at = None;
+            return false;
+        }
+        let now = ui.elapsed().as_secs_f64();
+        let started = *self.source_dirty_at.get_or_insert(now);
+        if now - started < SOURCE_DEBOUNCE {
+            // 防抖期内请求下一帧继续检查。
+            ui.request_repaint_after(std::time::Duration::from_millis(
+                ((SOURCE_DEBOUNCE - (now - started)) * 1000.0).ceil() as u64,
+            ));
+            return false;
+        }
+        self.source_dirty_at = None;
+        let text = self.editor.clone();
+        self.apply_source(text);
+        true
+    }
+
+    /// 重试失败段:只重译顶栏列出的失败单元,不扩散到其它未译段。
+    ///
+    /// 原文在失败后又被编辑时,旧 key 可能已不在 units 里——按 key 过滤,找不到的直接跳过。
+    pub(crate) fn retry_failed(&mut self, ui: &mut cpui::Ui<'_>) {
+        if self.running || self.failures.is_empty() {
+            return;
+        }
+        let keys: Vec<String> = self.failures.iter().map(|(key, _)| key.clone()).collect();
+        self.start_translation(Some(keys), ui);
+    }
+
+    /// 开始翻译:`Some(keys)` 只译这些段(「翻译此段」/「重试失败段」);
+    /// `None` 按当前窗口取未译段(窗口化翻译)。
+    pub(crate) fn start_translation(
+        &mut self,
+        only_keys: Option<Vec<String>>,
+        ui: &mut cpui::Ui<'_>,
+    ) {
+        if self.running {
+            return;
+        }
+        if !self.units_ready {
+            self.message = Some(tr(self.locale, Text::Parsing).to_owned());
+            return;
+        }
+        let targets = match only_keys {
+            Some(keys) => translation_targets(&self.units, &self.cache, Some(&keys)),
+            None => self.window_targets(),
+        };
+        self.spawn_translation(targets, ui);
+    }
+}
+
+/// 编辑器内容防抖(200ms;原版 PREVIEW_SYNC_DELAY 口径)。
+const SOURCE_DEBOUNCE: f64 = 0.2;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn units(source: &str) -> Vec<TranslationUnit> {
+        split_units(&Document::parse(source).expect("parse"))
+    }
+
+    #[test]
+    fn only_keys_narrow_targets_to_matching_units() {
+        let units = units("# 标题\n\n第一段。\n\n```\ncode\n```\n\n第二段。\n");
+        let second = units
+            .iter()
+            .find(|unit| unit.source().contains("第二段"))
+            .expect("second paragraph");
+        let targets = translation_targets(
+            &units,
+            &TranslationCache::new(),
+            Some(&[second.key().to_owned()]),
+        );
+        assert_eq!(targets.len(), 1);
+        assert!(targets[0].source().contains("第二段"));
+    }
+
+    #[test]
+    fn stale_keys_are_skipped_not_substituted() {
+        let units = units("第一段。\n");
+        let targets = translation_targets(
+            &units,
+            &TranslationCache::new(),
+            Some(&["not-a-real-key".to_owned()]),
+        );
+        assert!(targets.is_empty());
+    }
+
+    #[test]
+    fn only_keys_deduplicates_identical_units() {
+        let units = units("Same line.\n\nSame line.\n");
+        assert_eq!(units.len(), 2);
+        let key = units[0].key().to_owned();
+        let targets = translation_targets(&units, &TranslationCache::new(), Some(&[key]));
+        assert_eq!(targets.len(), 1);
+    }
+}

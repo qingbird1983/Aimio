@@ -37,25 +37,34 @@
 
 **验收**:编辑→选区命令→查找替换→undo/redo。
 
-## M3 翻译闭环(核心)
+## M3 翻译闭环(核心)✅
 
-- [ ] 后台 parse_units(units_generation 代次);plan() 缓存对照
-- [ ] N 路并发(默认 3,游标领段)+ OrderedCommitter 按序回填 + 会话代次失效
-- [ ] 流式:on_chunk+mpsc 缓冲,UI 150ms 节流回填;进度文案;中断;失败列表+重试
-- [ ] 窗口化翻译(可见块 ±1 预取/滚动续译/失败暂停)
-- [ ] mock(EchoProvider)与免费源(Microsoft/Google + markup 结构保护层)
-- [ ] 导出 .zh.md + 覆盖确认;清译文缓存确认;未配置置灰
+- [x] 后台 parse_units(units_generation 代次 + mpsc 收割);plan() 缓存对照
+- [x] N 路并发(默认 3,游标领段)+ OrderedCommitter 按序回填;
+      gpui spawn → std::thread + mpsc 事件通道(切换文档清通道 = 原版代次失效)
+- [x] 流式:on_chunk 进本段缓冲,UI 150ms 节拍(request_repaint_after);进度文案;
+      中断 CancelToken;失败列表 + 重试(顶栏翻译分组)
+- [x] 窗口化翻译(可见块 ±1 预取/滚动续译节拍/失败暂停;纯函数迁入含单测)
+- [x] mock(EchoProvider)与免费源(Microsoft/Google + markup 结构保护层)接线
+- [x] 导出 .zh.md + 覆盖确认;清译文缓存确认;未配置启动提示
 
 **验收**:`--mock-translator` 端到端(翻译/中断/缓存/导出);真 key 抽验流式并发。
+(手检待所有者目测;编译链路已全绿)
 
-## M4 Markdown 基础渲染与对照视图
+## M4 Markdown 基础渲染与对照视图 ✅
 
-- [ ] md_view:标题/段落/列表(任务)/引用/代码块(tree-sitter→rich_text 多色)/表格/
-      分隔线/本地图片/frontmatter 元数据表;document_theme 飞书配色
-- [ ] 逐段对照虚拟列表(未译段「翻译此段」);四视图 × 三布局;分栏 resizable;滚动同步
-- [ ] 大纲面板(停靠/悬浮/跳转)
+- [x] md_view:标题(字重 500)/段落/列表(任务)/引用(左线)/代码块(mono)/表格
+      (cpui table)/分隔线/frontmatter 元数据表/本地图片(相对路径+解码缓存);
+      document_theme 飞书配色(亮/暗);行内 rich_text(粗/斜/删/行内码/链接开浏览器)
+- [x] 逐段对照虚拟列表(变高行;未译段「翻译此段」;流式块展示);仅译文/对照两模式;
+      三布局(源码/分栏可拖/单栏套页宽居中);翻译中编辑器冻结
+- [ ] 大纲面板(停靠/悬浮/跳转)——数据(outline)已就绪,面板随 M5 精修阶段补
+- [ ] 分屏滚动同步——随大纲与对照视图精修阶段补
 
-**验收**:samples 文档渲染对照 visual-baseline 手检。
+**验收**:samples 文档渲染对照 visual-baseline 手检(待所有者目测;编译链路已全绿)。
+
+**调整记录**:代码块 tree-sitter 高亮随「渲染升级」阶段一并做(参考 plinth-syntax),
+基础版先 mono 无高亮;KaTeX/Mermaid/HTML 白名单维持后续阶段不变。
 
 ## M5 设置与配置
 

@@ -14,8 +14,8 @@ pub(crate) const STANDARD: f32 = 820.;
 /// 较宽档列宽。
 pub(crate) const WIDE: f32 = 1020.;
 
-/// 正文列宽上限；`None` = 铺满可用宽度（全宽档）。
-pub(crate) fn column_max(width: BodyWidth) -> Option<f32> {
+/// 单栏视图的正文列宽；`None` = 铺满可用宽度（全宽档）。
+pub(crate) fn column_width(width: BodyWidth) -> Option<f32> {
     match width {
         BodyWidth::Standard => Some(STANDARD),
         BodyWidth::Wide => Some(WIDE),
