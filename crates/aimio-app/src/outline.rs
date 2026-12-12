@@ -166,7 +166,7 @@ fn panel(app: &mut App, ui: &mut Ui<'_>) {
             (
                 index,
                 heading.depth,
-                heading.text.clone(),
+                outline_title(app, heading),
                 app.outline_active == Some(index),
             )
         })
@@ -237,6 +237,34 @@ pub(crate) fn trigger(app: &mut App, ui: &mut Ui<'_>, capped: bool, left_offset:
     }
 }
 
+/// 目录标题:原文模式用原文;译文模式有该标题的译文时显示译文纯文本(原版口径)。
+fn outline_title(app: &App, heading: &aimio_md::Heading) -> String {
+    if !app.translation_on {
+        return heading.text.clone();
+    }
+    let unit = app.units.iter().find(|unit| {
+        unit.kind() == aimio_translate::UnitKind::Heading && unit.range() == heading.range
+    });
+    let Some(translated) = unit.and_then(|unit| app.cache.get(unit.key())) else {
+        return heading.text.clone();
+    };
+    heading_plain(translated).unwrap_or_else(|| heading.text.clone())
+}
+
+/// 标题译文转纯文本:取第一行,去掉前导 `#`,再按行内 Markdown 解析去标记。
+fn heading_plain(markdown: &str) -> Option<String> {
+    let line = markdown.lines().find(|line| !line.trim().is_empty())?;
+    let source = line.trim_start().trim_start_matches('#').trim();
+    if source.is_empty() {
+        return None;
+    }
+    aimio_md::Document::parse(&format!("# {source}"))
+        .ok()
+        .and_then(|doc| aimio_md::outline(&doc).into_iter().next())
+        .map(|heading| heading.text)
+        .filter(|text| !text.is_empty())
+}
+
 /// 滚动跟随:按阅读栏当前滚动位置算当前标题,变化才更新。
 pub(crate) fn sync_active(app: &mut App, offset: f32) {
     if !app.outline_open || app.outline_tops.is_empty() {
@@ -254,5 +282,19 @@ pub(crate) fn sync_active(app: &mut App, offset: f32) {
     let active = app.outline_blocks.iter().rposition(|item| *item <= block);
     if active != app.outline_active {
         app.outline_active = active;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn heading_plain_strips_prefix_and_inline_markup() {
+        assert_eq!(
+            heading_plain("## 中文**标题**").as_deref(),
+            Some("中文标题")
+        );
+        assert_eq!(heading_plain("###   "), None);
     }
 }
