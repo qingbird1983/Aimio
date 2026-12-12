@@ -24,7 +24,8 @@ pub(crate) fn app_theme(dark: bool) -> Theme {
     let base = if dark { Theme::dark() } else { Theme::light() };
     Theme {
         secondary: Color::hex(if dark { 0x2a2a2e } else { 0xf4f4f5 }),
-        radius_sm: 6.,
+        // 原版:控件 8、卡片 12、小控件与行内码 4(飞书行内码圆角 4)。
+        radius_sm: 4.,
         radius: 8.,
         radius_lg: 12.,
         row_height: 30.,

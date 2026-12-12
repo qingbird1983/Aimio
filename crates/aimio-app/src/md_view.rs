@@ -53,6 +53,13 @@ pub(crate) fn render_block(
 ) {
     match node.kind() {
         NodeKind::Paragraph => {
+            // 独立成块的图片(mdast 里图片总在段落内):按块级图片渲染并居中。
+            if let [only] = node.children()
+                && let NodeKind::Image { alt, url, .. } = only.kind()
+            {
+                render_image(ui, base, url, alt, colors);
+                return;
+            }
             ui.column().w_fill().children(|ui| {
                 render_runs_paragraph(ui, doc, node, colors);
             });
@@ -87,7 +94,8 @@ pub(crate) fn render_block(
             render_frontmatter(ui, value, colors);
         }
         NodeKind::ThematicBreak => {
-            ui.separator();
+            // 飞书分割线 1px #1f232926(暗色 #3a3f45);块距自带 8,上下再各 4。
+            ui.column().w_fill().h(1.).my(4.).bg(colors.divider);
         }
         NodeKind::Table { align } => {
             render_table(ui, node, colors, align);
@@ -165,14 +173,19 @@ fn render_quote(
     colors: &DocumentColors,
     depth: usize,
 ) {
-    ui.row().w_fill().gap(QUOTE_PAD).children(|ui| {
-        ui.column().w(QUOTE_BAR).bg(colors.quote_border);
-        ui.column().w_fill().gap(4).children(|ui| {
-            for child in node.children() {
-                render_block(ui, base, doc, child, colors, depth + 1);
-            }
+    // items_stretch:左竖线随内容高度撑满(否则空列高度为 0,看不见)。
+    ui.row()
+        .w_fill()
+        .items_stretch()
+        .gap(QUOTE_PAD)
+        .children(|ui| {
+            ui.column().w(QUOTE_BAR).bg(colors.quote_border);
+            ui.column().w_fill().gap(4).children(|ui| {
+                for child in node.children() {
+                    render_block(ui, base, doc, child, colors, depth + 1);
+                }
+            });
         });
-    });
 }
 
 /// 列表的编号方式(决定行首标记)。
@@ -238,8 +251,41 @@ fn render_code(ui: &mut cpui::Ui<'_>, value: &str, colors: &DocumentColors) {
         });
 }
 
-/// frontmatter 元数据表:`key: value` 行(原版 frontmatter.rs 的元数据表简化版)。
+/// frontmatter 元数据表:默认折叠为一行(首行摘要 + 展开/收起),展开后 `key: value` 列表。
 fn render_frontmatter(ui: &mut cpui::Ui<'_>, value: &str, colors: &DocumentColors) {
+    let open = ui.local_mut("aimio-frontmatter-open", || false, |open| *open);
+    let summary = value
+        .lines()
+        .find(|line| line.trim_start().starts_with("title:"))
+        .or_else(|| value.lines().next())
+        .unwrap_or("")
+        .trim()
+        .to_owned();
+    ui.row().w_fill().items_center().gap(4).children(|ui| {
+        if ui
+            .button("")
+            .ghost()
+            .small()
+            .icon(if open {
+                IconName::ChevronDown
+            } else {
+                IconName::ChevronRight
+            })
+            .clicked()
+        {
+            ui.local_mut(
+                "aimio-frontmatter-open",
+                || false,
+                |open| {
+                    *open = !*open;
+                },
+            );
+        }
+        ui.text(summary).text_color(colors.caption);
+    });
+    if !open {
+        return;
+    }
     ui.column()
         .w_fill()
         .bg(colors.code_bg)
@@ -287,7 +333,7 @@ fn render_table(ui: &mut cpui::Ui<'_>, node: &Node, colors: &DocumentColors, ali
         .collect();
     let body: &[Vec<String>] = rows.get(1..).unwrap_or(&[]);
     ui.table(&columns, body.len())
-        .row_height(32.)
+        .row_height(36.)
         .show(|row, index| {
             if let Some(cells) = body.get(index) {
                 for cell in cells {
@@ -319,7 +365,20 @@ fn render_image(ui: &mut cpui::Ui<'_>, base: &Path, url: &str, alt: &str, colors
     );
     match loaded {
         Some(bitmap) => {
-            ui.image(&bitmap).w(IMAGE_MAX_W).alt(alt.to_owned());
+            // 飞书基准:块级图片水平居中,按正文列宽等比收缩(只缩小不放大),alt 作 12px 题注。
+            let available = ui.available_width();
+            let (bw, bh) = bitmap.size();
+            let max = IMAGE_MAX_W.min(available);
+            let scale = (max / bw as f32).min(1.0);
+            let caption = ui.theme().font_size_sm;
+            ui.column().w_fill().items_center().gap(6).children(|ui| {
+                ui.image(&bitmap)
+                    .size(bw as f32 * scale, bh as f32 * scale)
+                    .alt(alt.to_owned());
+                if !alt.is_empty() {
+                    ui.text(alt.to_owned()).muted().text_size(caption);
+                }
+            });
         }
         None => {
             ui.row().gap(6).children(|ui| {

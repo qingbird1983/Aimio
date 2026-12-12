@@ -260,6 +260,12 @@ pub(crate) fn offscreen(page: &str, path: Option<PathBuf>, dark: bool) -> App {
     let (page, section) = page.split_once('/').unwrap_or((page, ""));
     let config = Config {
         theme: if dark { Theme::Dark } else { Theme::Light },
+        // 打开文档会按 config.default_layout 重置布局,所以预览页要在配置里指定。
+        default_layout: if page == "preview" {
+            aimio_config::DefaultLayout::Preview
+        } else {
+            aimio_config::DefaultLayout::Split
+        },
         ..Config::default()
     };
     let provider = build_provider(true, &config);
@@ -269,7 +275,6 @@ pub(crate) fn offscreen(page: &str, path: Option<PathBuf>, dark: bool) -> App {
     };
     let mut app = App::new(startup, true, config, None, None, provider);
     match page {
-        "preview" => app.layout = crate::app::Layout::Preview,
         "settings" => {
             app.main_view = crate::app::MainView::Settings;
             app.settings_section = match section {
