@@ -13,6 +13,9 @@ pub(crate) const SPACE_3: f32 = 12.;
 pub(crate) const SPACE_4: f32 = 16.;
 pub(crate) const SPACE_6: f32 = 24.;
 
+/// 侧栏工作区行 / 树高亮选中胶囊圆角(原版 9;卡片走 `theme.radius_lg` = 12)。
+pub(crate) const RADIUS_ITEM: f32 = 9.;
+
 /// 设置页左导航列宽(原版约 200)。
 pub(crate) const SETTINGS_NAV_WIDTH: f32 = 200.;
 

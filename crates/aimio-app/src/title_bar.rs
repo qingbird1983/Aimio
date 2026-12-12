@@ -1,15 +1,16 @@
-//! 顶栏(48px):面包屑、布局分段、主题切换、打开按钮、窗口控制与拖拽区。
+//! 窗口壳与顶栏:侧栏全高(含自己的头部),顶栏只覆盖主区。
 //!
 //! 原 Aimio 隐藏系统标题栏自绘;cpui 用 `decorations(false)` 达成同一形态
-//! (`integrated_title_bar` 仅 macOS 生效):
-//! 拖拽区标 `.drag_window()`(系统接管拖拽/双击最大化),窗口按钮调
-//! [`cpui::Ui::minimize_window`] / [`cpui::Ui::set_window_maximized`] / [`cpui::Ui::request_close`]
-//! ——关闭仍走 `close_requested` 拦截,未保存确认不被绕过(原版口径)。
+//! (`integrated_title_bar` 仅 macOS 生效):拖拽区标 `.drag_window()`,
+//! 窗口按钮调 `minimize_window` / `set_window_maximized` / `request_close`。
+//!
+//! 顶栏动作对齐原版:文档页 = 面包屑 + 布局分段 + 主题 + 更多(…)+ 窗口控制;
+//! 打开文件/文件夹、宫格、设置、翻译与导出收进「更多」,不再铺满顶栏。
 
 use aimio_i18n::Text;
 use cpui::IconName;
 
-use crate::app::{App, Layout};
+use crate::app::{App, Layout, MainView};
 use crate::document_trail::document_trail;
 
 /// 顶栏高度(原版 title_bar 口径)。
@@ -18,38 +19,39 @@ pub(crate) const BAR_HEIGHT: f32 = 48.;
 /// 侧栏拖宽落盘防抖(350ms 无变化即写配置;原版 rail 口径)。
 const SIDEBAR_SAVE_DEBOUNCE: f64 = 0.35;
 
-/// 根界面组装:顶栏 + 正文(按主视图分发)+ 模态层(未保存确认 / 文件操作)。
+/// 根界面:侧栏(全高)+ 主区(顶栏 + 正文);设置页不显示侧栏。
 pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    ui.column().w_fill().h_fill().children(|ui| {
-        bar(app, ui);
-        match app.main_view {
-            crate::app::MainView::Settings => crate::settings::render(app, ui),
-            crate::app::MainView::Gallery => crate::gallery::render(app, ui),
-            crate::app::MainView::Document => {
-                ui.row().w_fill().h_fill().children(|ui| {
-                    if app.sidebar_open {
-                        render_resizable_body(app, ui);
-                    } else {
-                        crate::panes::render_body(app, ui);
-                    }
-                });
-            }
-        }
-    });
+    if app.sidebar_open && app.main_view != MainView::Settings {
+        render_with_sidebar(app, ui);
+    } else {
+        main_column(app, ui);
+    }
     crate::document::render_unsaved(app, ui);
     crate::prompts::render(app, ui);
     crate::document::render_translate_prompts(app, ui);
     crate::notice::render(app, ui);
 }
 
-/// 正文双栏:侧栏(可拖宽,240..=800;350ms 无变化落盘,原版 rail 口径)+ 内容区。
-fn render_resizable_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
+/// 主区:顶栏 + 当前视图内容。
+fn main_column(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    ui.column().w_fill().h_fill().children(|ui| {
+        bar(app, ui);
+        match app.main_view {
+            MainView::Document => crate::panes::render_body(app, ui),
+            MainView::Gallery => crate::gallery::render(app, ui),
+            MainView::Settings => crate::settings::render(app, ui),
+        }
+    });
+}
+
+/// 侧栏 + 主区:侧栏占满窗口高度,拖宽 240..=800,350ms 无变化落盘。
+fn render_with_sidebar(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let mut width = app.sidebar_width;
     ui.resizable(&mut width)
         .min(crate::sidebar::SIDEBAR_WIDTH_MIN)
         .max(crate::sidebar::SIDEBAR_WIDTH_MAX)
         .first(|ui| crate::sidebar::render(app, ui))
-        .second(|ui| crate::panes::render_body(app, ui));
+        .second(|ui| main_column(app, ui));
     if width != app.sidebar_width {
         app.sidebar_width = width;
         app.sidebar_width_changed_at = Some(ui.elapsed().as_secs_f64());
@@ -67,31 +69,19 @@ fn render_resizable_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
 }
 
-/// 顶栏一行:面包屑 + 拖拽区 + 文档动作组(布局分段 / 翻译)+ 图标组 + 窗口控制。
-///
-/// 分组节奏(原版):左侧面包屑(父级 muted、当前 500);动作组之间 1px 竖线,
-/// 图标组内部间距 2;窗口控制贴右边缘。设置 / 宫格不显示文档动作组。
+/// 主区顶栏:面包屑 + 拖拽区 + 分段 | 主题 … | 窗口控制。
 fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    let document = app.main_view == crate::app::MainView::Document;
-    // 有文档才显示分段 / 翻译组(空态没有可操作对象;原版空态顶栏也只有图标组)。
-    let actions = document && app.document_path.is_some();
-    // 原版口径:侧栏展开时左缩进 28,收起后 12,切页时展开图标不横跳。
-    let left = if document && app.sidebar_open {
-        28.
-    } else {
-        12.
-    };
     ui.row()
         .w_fill()
         .h(BAR_HEIGHT)
         .items_center()
         .gap(4.)
-        .pl(left)
+        .px(16.)
         .bg_surface()
         .children(|ui| {
-            // 侧栏收起时给唯一的展开入口(文档视图)。
-            if document
-                && !app.sidebar_open
+            // 侧栏收起时给唯一的展开入口(设置页除外)。
+            if !app.sidebar_open
+                && app.main_view != MainView::Settings
                 && ui.button("").ghost().icon(IconName::Sidebar).clicked()
             {
                 app.sidebar_open = true;
@@ -99,45 +89,44 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
 
             breadcrumb(app, ui);
 
-            // 空白区交给系统拖拽(双击最大化由系统处理;原版 WindowControlArea::Drag 口径)。
+            // 空白区交给系统拖拽(双击最大化由系统处理)。
             ui.column().h_fill().w_fill().drag_window();
 
-            if actions {
+            if app.main_view == MainView::Document {
                 layout_segment(app, ui);
                 divider(ui);
-                crate::translate_group::render(app, ui);
-                divider(ui);
             }
-            icon_group(app, ui);
+            crate::translate_group::progress(app, ui);
+            theme_toggle(app, ui);
+            more_menu(app, ui);
             divider(ui);
             window_controls(app, ui);
         });
 }
 
-/// 组间竖线(1px × 20,左右 6;原版顶栏分组节奏)。
+/// 组间竖线(1px × 20,左右 6)。
 fn divider(ui: &mut cpui::Ui<'_>) {
     let color = ui.theme().border;
     ui.column().w(1.).h(20.).mx(6.).bg(color);
 }
 
 /// 面包屑:工作区根 → 各级目录 → 文件名;父级 muted,当前项 500。
-/// 设置 / 宫格显示当前视图名(原版顶栏不放文档动作)。
 fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let size = ui.theme().font_size_sm + 1.;
     match app.main_view {
-        crate::app::MainView::Settings => {
+        MainView::Settings => {
             ui.text(app.tr(Text::Settings))
                 .font_medium()
                 .text_size(size);
             return;
         }
-        crate::app::MainView::Gallery => {
+        MainView::Gallery => {
             ui.text(app.tr(Text::SettingsLibrary))
                 .font_medium()
                 .text_size(size);
             return;
         }
-        crate::app::MainView::Document => {}
+        MainView::Document => {}
     }
     let Some(path) = app.document_path.clone() else {
         ui.text(app.tr(Text::NoDocumentName))
@@ -169,7 +158,7 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>) {
         });
 }
 
-/// 布局分段:源码 / 分栏 / 预览(图标 + tooltip;原版 icon-only 形态)。
+/// 布局分段:源码 / 分栏 / 预览(图标 + tooltip)。
 fn layout_segment(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let (source, split, preview) = (
         app.tr(Text::LayoutSource),
@@ -195,14 +184,6 @@ fn layout_segment(app: &mut App, ui: &mut cpui::Ui<'_>) {
     });
 }
 
-/// 右侧图标组:主题 / 打开 / 宫格 / 设置(组内间距 2)。
-fn icon_group(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    ui.row().items_center().gap(2.).children(|ui| {
-        theme_toggle(app, ui);
-        open_buttons(app, ui);
-    });
-}
-
 /// 明暗主题切换(即时生效,写回配置)。
 fn theme_toggle(app: &mut App, ui: &mut cpui::Ui<'_>) {
     use aimio_config::Theme as ConfigTheme;
@@ -223,46 +204,60 @@ fn theme_toggle(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
 }
 
-/// 打开文档 / 打开文件夹(系统对话框)。
-fn open_buttons(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    if ui.button("").ghost().icon(IconName::FolderOpen).clicked() {
-        ui.show_file_dialog(
-            "open-file",
-            cpui::FileDialog::open_file().filter("Markdown", &["md", "markdown"]),
-        );
-    }
+/// 更多(…):打开、宫格、设置、翻译与导出(原版收在「更多」面板里)。
+fn more_menu(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    let trigger = ui.button("").ghost().icon(IconName::More).response();
+    let (open_file, add_folder, library, settings) = (
+        app.tr(Text::OpenFile),
+        app.tr(Text::AddFolder),
+        app.tr(Text::SettingsLibrary),
+        app.tr(Text::Settings),
+    );
+    let document = app.main_view == MainView::Document && app.document_path.is_some();
+    ui.popover(&trigger).children(|ui| {
+        if ui.menu_item(open_file).icon(IconName::FolderOpen).clicked() {
+            ui.show_file_dialog(
+                "open-file",
+                cpui::FileDialog::open_file().filter("Markdown", &["md", "markdown"]),
+            );
+            ui.close_popover();
+        }
+        if ui
+            .menu_item(add_folder)
+            .icon(IconName::FolderPlus)
+            .clicked()
+        {
+            ui.show_file_dialog("open-folder", cpui::FileDialog::open_folder());
+            ui.close_popover();
+        }
+        ui.menu_separator();
+        if ui.menu_item(library).icon(IconName::Modules).clicked() {
+            crate::gallery::show(app);
+            ui.close_popover();
+        }
+        if ui.menu_item(settings).icon(IconName::Settings).clicked() {
+            app.main_view = if app.main_view == MainView::Settings {
+                MainView::Document
+            } else {
+                MainView::Settings
+            };
+            ui.close_popover();
+        }
+        if document {
+            ui.menu_separator();
+            crate::translate_group::menu_items(app, ui);
+        }
+    });
+    // 系统文件对话框结果(菜单里触发,收割在主区)。
+    collect_dialogs(app, ui);
+}
+
+/// 对话框结果收割:打开文件 / 打开文件夹。
+fn collect_dialogs(app: &mut App, ui: &mut cpui::Ui<'_>) {
     if let Some(paths) = ui.file_dialog_result("open-file")
         && let Some(path) = paths.first()
     {
         app.open_document(path.clone());
-    }
-    if ui.button("").ghost().icon(IconName::FolderPlus).clicked() {
-        ui.show_file_dialog("open-folder", cpui::FileDialog::open_folder());
-    }
-    // 宫格 ↔ 文档切换(原版顶栏宫格图标口径;侧栏顶部也有同一入口)。
-    if ui
-        .button("")
-        .ghost()
-        .icon(if app.main_view == crate::app::MainView::Gallery {
-            IconName::FileText
-        } else {
-            IconName::Modules
-        })
-        .clicked()
-    {
-        if app.main_view == crate::app::MainView::Gallery {
-            app.main_view = crate::app::MainView::Document;
-        } else {
-            crate::gallery::show(app);
-        }
-    }
-    // 设置页入口(齿轮);再次点击回文档。
-    if ui.button("").ghost().icon(IconName::Settings).clicked() {
-        app.main_view = if app.main_view == crate::app::MainView::Settings {
-            crate::app::MainView::Document
-        } else {
-            crate::app::MainView::Settings
-        };
     }
     if let Some(paths) = ui.file_dialog_result("open-folder")
         && let Some(path) = paths.first()
@@ -271,7 +266,7 @@ fn open_buttons(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
 }
 
-/// 窗口控制:最小化 / 最大化还原 / 关闭(贴右边缘,按钮间无间隔;关闭走 close_requested 拦截)。
+/// 窗口控制:最小化 / 最大化还原 / 关闭(贴右边缘;关闭走 close_requested 拦截)。
 fn window_controls(app: &mut App, ui: &mut cpui::Ui<'_>) {
     ui.row().items_center().gap(0.).children(|ui| {
         if ui.button("").ghost().icon(IconName::Minus).clicked() {

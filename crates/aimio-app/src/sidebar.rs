@@ -1,9 +1,11 @@
-//! 文件夹侧栏:工作区切换、树渲染(cpui tree)、添加/移除工作区、底部设置入口。
+//! 文件夹侧栏:当前工作区树 + 其他工作区根行、添加工作区、底部设置入口。
+//!
+//! 结构对齐原版实物(briefs/111):侧栏占满窗口高度、自带头部;顶部右侧两个图标
+//! (添加文件夹 / 收起);下面是当前工作区行(高亮、∨)+ 其内容树(缩进一级),
+//! 其他工作区以根行列在内容之后(点行切换);底部齿轮「设置」。
 //!
 //! 扫描规则在 [`crate::workspace::scan`](纯逻辑迁自原版);后台扫描用
 //! `std::thread` + `mpsc`(cpui 官方后台模式),代次丢弃过期结果。
-//! 视觉规格:侧栏纯色底(`bg_muted`)与主区分层;行高 30 / 高亮 28(there 主题),
-//! 图标 18 的差异见 W5 报告(cpui tree 固定 `font_size + 2`)。
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -14,7 +16,7 @@ use cpui::IconName;
 use crate::app::{App, MainView};
 use crate::config_store::save_config;
 use crate::menu::{self, MenuAction, MenuTarget};
-use crate::tokens::{SPACE_1, SPACE_2};
+use crate::tokens::{RADIUS_ITEM, SPACE_1, SPACE_2};
 use crate::workspace::{self, Entry, Kind};
 
 /// 侧栏宽度上限(与配置钳位一致;原版 rail 常量)。
@@ -87,7 +89,7 @@ pub(crate) fn poll_scan(app: &mut App) {
     }
 }
 
-/// 工作区根名(下拉项与面包屑共用)。
+/// 工作区根名(行标签与面包屑共用)。
 fn root_label(root: &Path) -> String {
     root.file_name()
         .and_then(|name| name.to_str())
@@ -95,31 +97,29 @@ fn root_label(root: &Path) -> String {
         .unwrap_or_else(|| root.display().to_string())
 }
 
-/// 侧栏:顶部工作区下拉与入口、工作区树、底部设置。
+/// 侧栏:全高、纯色底分层;头部 + 工作区区(滚动)+ 底部设置。
 pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    // `h_fill` 在 resizable 的第一栏里不铺满(cpui 布局),按窗口高显式给高。
-    let height = ui.window_size().1 - crate::title_bar::BAR_HEIGHT;
+    let height = ui.window_size().1;
     ui.column().h(height).w_fill().bg_muted().children(|ui| {
         render_header(app, ui);
-        render_tree(app, ui);
-        // 底部设置贴底(原版侧栏底部入口)。
-        ui.spacer();
+        render_workspaces(app, ui);
         render_footer(app, ui);
     });
     // 侧栏与内容区的分隔线(cpui 无逐边 border,用独立分隔件)。
     ui.vertical_separator();
 }
 
-/// 顶部:工作区下拉 + 添加文件夹 / 宫格 / 收起(全部图标按钮,不再裸文字)。
+/// 头部(高 48,与主区顶栏对齐):右侧添加文件夹 / 收起两个图标。
 fn render_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    let (add_label, library_label) = (app.tr(Text::AddFolder), app.tr(Text::SettingsLibrary));
+    let add_label = app.tr(Text::AddFolder);
     ui.row()
         .w_fill()
+        .h(crate::title_bar::BAR_HEIGHT)
         .items_center()
+        .justify_end()
         .gap(SPACE_1)
-        .p(SPACE_2)
+        .px(SPACE_2)
         .children(|ui| {
-            workspace_switcher(app, ui);
             if ui
                 .button("")
                 .ghost()
@@ -129,16 +129,6 @@ fn render_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 .clicked()
             {
                 ui.show_file_dialog("add-folder", cpui::FileDialog::open_folder());
-            }
-            if ui
-                .button("")
-                .ghost()
-                .small()
-                .icon(IconName::Modules)
-                .tooltip(library_label)
-                .clicked()
-            {
-                crate::gallery::show(app);
             }
             if ui
                 .button("")
@@ -157,28 +147,47 @@ fn render_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
 }
 
-/// 工作区下拉:切换当前显示的工作区(宫格栈回到新工作区根)。
-fn workspace_switcher(app: &mut App, ui: &mut cpui::Ui<'_>) {
+/// 工作区区:当前工作区行(高亮)+ 内容树(缩进一级)+ 其他工作区根行。
+fn render_workspaces(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    ui.scroll().w_fill().h_fill().children(|ui| {
+        ui.column().w_fill().gap(1.).p(SPACE_1).children(|ui| {
+            render_active_header(app, ui);
+            // 内容树缩进一级(原版:目录/文件比工作区行深 14)。
+            ui.column().w_fill().pl(14.).children(|ui| {
+                render_tree(app, ui);
+            });
+            render_other_workspaces(app, ui);
+        });
+    });
+}
+
+/// 当前工作区行:高亮胶囊 + 文件夹图标 + 名称 + ∨。
+fn render_active_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let Some(active) = app.active_workspace.clone() else {
-        ui.text(app.tr(Text::AddFolder)).muted();
         return;
     };
-    let mut selected = active.clone();
-    let options: Vec<(PathBuf, String)> = app
-        .workspaces
-        .iter()
-        .map(|root| (root.clone(), root_label(root)))
-        .collect();
+    let label = root_label(&active);
+    let (row_height, chevron, selected) = (
+        ui.theme().row_height,
+        ui.theme().muted_foreground,
+        ui.theme().secondary,
+    );
     let response = ui
-        .select(&mut selected, &options)
-        .small()
+        .row()
         .w_fill()
-        .response();
-    if selected != active {
-        app.active_workspace = Some(selected);
-        app.gallery_stack.clear();
-    }
-    // 工作区右键菜单(刷新 / 移除):根行不再显示,入口挂在下拉上。
+        .h(row_height)
+        .items_center()
+        .gap(6.)
+        .px(SPACE_2)
+        .rounded(RADIUS_ITEM)
+        .bg(selected)
+        .children_with_response(|ui| {
+            ui.icon(IconName::FolderOpen);
+            ui.text(label).w_fill().truncate();
+            ui.icon(IconName::ChevronDown).size(12.).text_color(chevron);
+        })
+        .1;
+    // 工作区右键菜单(刷新 / 移除)。
     let mut actions: Vec<MenuAction> = Vec::new();
     let menu_state = menu::MenuState {
         dir_count: app.dir_count(),
@@ -189,6 +198,34 @@ fn workspace_switcher(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
     for action in actions {
         app.menu_action(action, ui);
+    }
+}
+
+/// 其他工作区根行:点行切换当前工作区(原版根行列表)。
+fn render_other_workspaces(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    let Some(active) = app.active_workspace.clone() else {
+        return;
+    };
+    let others: Vec<PathBuf> = app
+        .workspaces
+        .iter()
+        .filter(|root| **root != active)
+        .cloned()
+        .collect();
+    if others.is_empty() {
+        return;
+    }
+    let mut current = Some(active.clone());
+    for root in others {
+        let label = root_label(&root);
+        ui.sidebar_item(&mut current, Some(root.clone()), label)
+            .icon(IconName::Folder);
+    }
+    if current.as_ref() != Some(&active)
+        && let Some(new) = current
+    {
+        app.active_workspace = Some(new);
+        app.gallery_stack.clear();
     }
 }
 
@@ -212,8 +249,7 @@ fn render_footer(app: &mut App, ui: &mut cpui::Ui<'_>) {
     });
 }
 
-/// 工作区树(只显示当前工作区):文件行点击收集后统一打开;右键菜单命中的动作渲染完统一执行
-/// (闭包借用结束再动 app,避免借用交叠)。
+/// 当前工作区的内容树:文件行点击收集后统一打开;右键菜单命中的动作渲染完统一执行。
 fn render_tree(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let locale = app.locale;
     let menu_state = menu::MenuState {

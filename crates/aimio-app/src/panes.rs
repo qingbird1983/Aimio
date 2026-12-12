@@ -81,44 +81,22 @@ fn body_width(app: &App) -> f32 {
     crate::body_width::column_width(app.config.body_width).unwrap_or(f32::MAX)
 }
 
-/// 空态:引导打开文档 / 文件夹(原版 empty-state 口径)。
+/// 空态:与原版一致——居中标题 + 两行说明,不放图标和按钮(打开入口在「更多」菜单)。
 fn render_empty(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    // 文案先取出(空态组件构建期间闭包不再读 app)。
-    let (title, hint, open, add_folder) = (
-        app.tr(Text::NoDocumentName),
+    let (title, hint, samples) = (
+        app.tr(Text::EmptyTitle),
         app.tr(Text::EmptyHintOpen),
-        app.tr(Text::OpenFile),
-        app.tr(Text::AddFolder),
+        app.tr(Text::EmptyHintSamples),
     );
+    let heading = ui.theme().font_size_heading;
+    let body = ui.theme().font_size;
     ui.column().w_fill().h_fill().center().children(|ui| {
-        ui.empty(title)
-            .icon(IconName::FileText)
-            .description(hint)
-            .children(|ui| {
-                ui.row().gap(8).children(|ui| {
-                    if ui.button(open).primary().clicked() {
-                        ui.show_file_dialog(
-                            "open-file",
-                            cpui::FileDialog::open_file().filter("Markdown", &["md", "markdown"]),
-                        );
-                    }
-                    if ui.button(add_folder).clicked() {
-                        ui.show_file_dialog("open-folder", cpui::FileDialog::open_folder());
-                    }
-                });
-            });
+        ui.column().items_center().gap(6.).children(|ui| {
+            ui.text(title).text_size(heading).font_medium();
+            ui.text(hint).muted().text_size(body);
+            ui.text(samples).muted().text_size(body);
+        });
     });
-    // 与顶栏同 key 的对话框结果统一在这里收割(空态时顶栏入口不可见)。
-    if let Some(paths) = ui.file_dialog_result("open-file")
-        && let Some(path) = paths.first()
-    {
-        app.open_document(path.clone());
-    }
-    if let Some(paths) = ui.file_dialog_result("open-folder")
-        && let Some(path) = paths.first()
-    {
-        crate::sidebar::add_workspace(app, path.clone());
-    }
 }
 
 /// 错误态:读取失败给原因(不 panic,原版口径)。
