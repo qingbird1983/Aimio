@@ -12,6 +12,7 @@
 ## [0.1.4] - 2026-12-12
 
 宫格预览快照、远程图片与 HTML 排版发布（安装包 `aimio-0.1.4-setup.exe`）。
+已发布到 GitHub Release（https://github.com/qingbird1983/Aimio/releases/tag/v0.1.4）；本地全量门禁全绿后打 annotated tag `v0.1.4`。
 
 ### 宫格：真实排版的文档预览（Q-074/075/077）
 
