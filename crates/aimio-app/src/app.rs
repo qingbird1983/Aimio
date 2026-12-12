@@ -20,6 +20,9 @@ use crate::document::{self, Document};
 use crate::gallery::PreviewLine;
 use crate::workspace::Entry;
 
+/// 侧栏可见所需的最小主区宽(原版 WINDOW_MIN_WIDTH = 480)。
+const SIDEBAR_MIN_MAIN: f32 = 480.;
+
 /// 在途解析的结果:代次 + 解析后的文档与派生数据。
 pub(crate) type ParseOutcome = crate::translate::Parsed;
 
@@ -176,6 +179,8 @@ pub(crate) struct App {
     pub(crate) sidebar_open: bool,
     /// 侧栏宽度(240..=800;拖动 350ms 防抖落盘,原版口径)。
     pub(crate) sidebar_width: f32,
+    /// 窄窗自动收起(不回写用户开关;宽于 need+40 才恢复,原版回差)。
+    pub(crate) sidebar_auto_hidden: bool,
     /// 扫描代次:工作区增删后 +1,丢弃在途扫描结果。
     pub(crate) scan_generation: u64,
     /// 在途扫描的结果通道(单工作线程;收割后置 None)。
@@ -270,6 +275,7 @@ impl App {
             sidebar_selected: None,
             sidebar_open: true,
             sidebar_width,
+            sidebar_auto_hidden: false,
             scan_generation: 0,
             scan_rx: None,
             sidebar_width_changed_at: None,
@@ -282,10 +288,32 @@ impl App {
     pub(crate) fn tr(&self, text: aimio_i18n::Text) -> &'static str {
         aimio_i18n::tr(self.locale, text)
     }
+
+    /// 侧栏是否可见:用户开着、没被窄窗收起、且窗口宽够放下侧栏 + 最小主区。
+    /// (原版 `sidebar_visible`:need = rail_width + WINDOW_MIN_WIDTH)
+    pub(crate) fn sidebar_visible(&self, window_width: f32) -> bool {
+        self.sidebar_open
+            && !self.sidebar_auto_hidden
+            && window_width >= self.sidebar_width + SIDEBAR_MIN_MAIN
+    }
+
+    /// 窄窗自动收起:宽 < need 收起;宽 > need + 40 恢复(回差防抖)。
+    /// 不改写 `sidebar_open`(原版口径,用户开关不被自动逻辑修改)。
+    fn sync_sidebar_auto_hide(&mut self, window_width: f32) {
+        let need = self.sidebar_width + SIDEBAR_MIN_MAIN;
+        if window_width < need {
+            self.sidebar_auto_hidden = true;
+        } else if window_width > need + 40. {
+            self.sidebar_auto_hidden = false;
+        }
+    }
 }
 
 impl cpui::App for App {
     fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
+        // 窄窗自动收起侧栏(need = 侧栏宽 + 最小窗宽;宽于 need+40 才恢复)。
+        self.sync_sidebar_auto_hide(ui.window_size().0);
+
         // 启动恢复 / 命令行打开:只跑一次(用 startup_path 是否已清空判定)。
         crate::boot::apply_startup(self, ui);
 

@@ -9,6 +9,7 @@
 
 use aimio_i18n::Text;
 use cpui::IconName;
+use std::path::PathBuf;
 
 use crate::app::{App, Layout, MainView};
 use crate::document_trail::document_trail;
@@ -19,32 +20,54 @@ pub(crate) const BAR_HEIGHT: f32 = 48.;
 /// 侧栏拖宽落盘防抖(350ms 无变化即写配置;原版 rail 口径)。
 const SIDEBAR_SAVE_DEBOUNCE: f64 = 0.35;
 
-/// 根界面:侧栏(全高,内含 4px 抓取区)+ 1px 发丝线 + 主区;设置页不显示侧栏。
+/// 根界面:侧栏 = 流内占位 + 左侧浮层面板 + 边界外侧拖拽把手;
+/// 设置页整页替换主区(不画文档侧栏与顶栏)。
 pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    if app.sidebar_open && app.main_view != MainView::Settings {
+    let width = ui.window_size().0;
+    let sidebar = app.main_view != MainView::Settings && app.sidebar_visible(width);
+    ui.column().w_fill().h_fill().children(|ui| {
+        // 主区(占位让位,与侧栏同宽)。
         ui.row().w_fill().h_fill().children(|ui| {
-            // 抓取区放在侧栏右缘内侧:侧栏灰底、抓取区、1px 线、主区紧贴,无白缝。
+            if sidebar {
+                ui.column().w(app.sidebar_width).h_fill().children(|_| {});
+            }
             ui.column()
-                .w(app.sidebar_width - SPLIT_GRAB)
+                .w_fill()
                 .h_fill()
+                .children(|ui| main_column(app, ui));
+        });
+        if sidebar {
+            // 浮层面板:底色 + 右缘 1px 线,盖在占位之上(宽度由状态定,拖动即改)。
+            let panel_width = app.sidebar_width;
+            let panel_background = ui.theme().muted;
+            let border = ui.theme().border;
+            ui.row()
+                .absolute()
+                .left(0.)
+                .top(0.)
+                .bottom(0.)
+                .w(panel_width)
                 .children(|ui| {
-                    crate::sidebar::render(app, ui);
+                    ui.column()
+                        .w_fill()
+                        .h_fill()
+                        .bg(panel_background)
+                        .children(|ui| crate::sidebar::render(app, ui));
+                    ui.column().w(1.).h_fill().bg(border).children(|_| {});
                 });
+            // 把手在侧栏边界外侧(躲开侧栏滚动条的命中带)。
             let grab = ui
                 .column()
+                .absolute()
+                .left(panel_width)
+                .top(0.)
+                .bottom(0.)
                 .w(SPLIT_GRAB)
-                .h_fill()
-                .bg_muted()
                 .children_with_response(|_| {})
                 .1;
             sidebar_drag(app, ui, &grab);
-            ui.column().w_fill().h_fill().children(|ui| {
-                main_column(app, ui);
-            });
-        });
-    } else {
-        main_column(app, ui);
-    }
+        }
+    });
     crate::document::render_unsaved(app, ui);
     crate::prompts::render(app, ui);
     crate::document::render_translate_prompts(app, ui);
@@ -97,21 +120,31 @@ fn sidebar_drag(app: &mut App, ui: &mut cpui::Ui<'_>, response: &cpui::Response)
     }
 }
 
-/// 主区顶栏:面包屑 + 拖拽区 + 分段 | 主题 … | 窗口控制。
+/// 主区顶栏:展开侧栏(仅侧栏不可见) + 面包屑 + 拖拽区 + 动作组 + 窗口控制。
 fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    let window_width = ui.window_size().0;
+    let sidebar = app.sidebar_visible(window_width);
+    // 动作按可用宽度预算逐级让位(原版 render_title_actions 口径):
+    // 先舍布局分段,再舍翻译组;窗控与面包屑优先。
+    let pad = if sidebar { 28. } else { 12. };
+    let available = window_width - if sidebar { app.sidebar_width } else { 0. };
+    let mut budget = available - pad - 40. - 132. - 168.;
+    if !sidebar {
+        budget -= 32.;
+    }
+    let show_translate = app.main_view == MainView::Document && budget >= 64.;
+    let show_pane = app.main_view == MainView::Document && budget >= 64. + 13. + 100.;
     ui.row()
         .w_fill()
         .h(BAR_HEIGHT)
         .items_center()
         .gap(4.)
-        .px(16.)
+        .pl(pad)
+        .pr(16.)
         .bg_surface()
         .children(|ui| {
-            // 侧栏收起时给唯一的展开入口(设置页除外)。
-            if !app.sidebar_open
-                && app.main_view != MainView::Settings
-                && ui.button("").ghost().icon(IconName::Sidebar).clicked()
-            {
+            // 侧栏不可见(手动收起或窄窗)时给唯一的展开入口。
+            if !sidebar && ui.button("").ghost().icon(IconName::Sidebar).clicked() {
                 app.sidebar_open = true;
             }
 
@@ -120,16 +153,15 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
             // 空白区交给系统拖拽(双击最大化由系统处理)。
             ui.column().h_fill().w_fill().drag_window();
 
-            if app.main_view == MainView::Document {
+            if show_pane {
                 layout_segment(app, ui);
                 divider(ui);
             }
-            crate::translate_group::progress(app, ui);
-            ui.row().items_center().gap(0.).children(|ui| {
-                theme_toggle(app, ui);
+            if show_translate {
+                crate::translate_group::progress(app, ui);
                 more_menu(app, ui);
-            });
-            divider(ui);
+                divider(ui);
+            }
             window_controls(app, ui);
         });
 }
@@ -141,6 +173,9 @@ fn divider(ui: &mut cpui::Ui<'_>) {
 }
 
 /// 面包屑:工作区根 → 各级目录 → 文件名;父级 muted,当前项 500。
+///
+/// 按可用宽度截断(≥1260 全显 / ≥900 两段 / 否则一段,截断前置 「… ›」);
+/// 中间目录段可点,进入该目录的宫格(原版 title_bar 口径)。
 fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let size = ui.theme().font_size_sm + 1.;
     match app.main_view {
@@ -163,27 +198,65 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>) {
         return;
     };
     let trail = document_trail(&path, &app.workspaces);
+    let sidebar = app.sidebar_visible(ui.window_size().0);
+    let available = ui.window_size().0 - if sidebar { app.sidebar_width } else { 0. };
+    let keep = if available >= 1260. {
+        usize::MAX
+    } else if available >= 900. {
+        2
+    } else {
+        1
+    };
+    let start = trail.len().saturating_sub(keep);
     let chevron = ui.theme().border_strong;
+    let last = trail.len().saturating_sub(1);
+    let mut open_dir: Option<PathBuf> = None;
     ui.row()
-        .gap(2.)
+        .gap(6.)
         .items_center()
         .text_size(size)
         .children(|ui| {
-            let last = trail.len().saturating_sub(1);
-            for (index, (label, _dir)) in trail.iter().enumerate() {
-                if index > 0 {
+            if start > 0 {
+                ui.text("…").muted();
+                ui.icon(IconName::ChevronRight)
+                    .size(10.)
+                    .text_color(chevron);
+            }
+            for (index, (label, dir)) in trail.iter().enumerate().skip(start) {
+                if index > start {
                     ui.icon(IconName::ChevronRight)
                         .size(10.)
                         .text_color(chevron);
                 }
-                let text = ui.text(label.clone()).truncate();
                 if index == last {
-                    text.font_medium();
+                    ui.text(label.clone()).font_medium().truncate();
+                } else if let Some(dir) = dir {
+                    // 中间目录段:可点进宫格(1 帧 hover 变色,与原版 hover 同义)。
+                    let key = ("crumb", dir.clone());
+                    let hovered = ui.local_mut(&key, || false, |state| *state);
+                    let color = if hovered {
+                        ui.theme().foreground
+                    } else {
+                        ui.theme().muted_foreground
+                    };
+                    let response = ui
+                        .row()
+                        .children_with_response(|ui| {
+                            ui.text(label.clone()).text_color(color).truncate();
+                        })
+                        .1;
+                    ui.local_mut(&key, || false, |state| *state = response.hovered());
+                    if response.clicked() {
+                        open_dir = Some(dir.clone());
+                    }
                 } else {
-                    text.muted();
+                    ui.text(label.clone()).muted().truncate();
                 }
             }
         });
+    if let Some(dir) = open_dir {
+        crate::gallery::open(app, dir);
+    }
 }
 
 /// 布局分段:源码 / 分栏 / 预览(图标 + tooltip)。
@@ -210,38 +283,6 @@ fn layout_segment(app: &mut App, ui: &mut cpui::Ui<'_>) {
             .icon_only()
             .tooltip(preview);
     });
-}
-
-/// 明暗主题切换(即时生效,写回配置)。
-fn theme_toggle(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    use aimio_config::Theme as ConfigTheme;
-    let to_dark = app.config.theme == ConfigTheme::Light;
-    let icon = if to_dark {
-        IconName::Moon
-    } else {
-        IconName::Sun
-    };
-    let theme_hint = if to_dark {
-        app.tr(Text::ThemeLight)
-    } else {
-        app.tr(Text::ThemeDark)
-    };
-    if ui
-        .button("")
-        .ghost()
-        .icon(icon)
-        .icon_only()
-        .tooltip(theme_hint)
-        .clicked()
-    {
-        app.config.theme = if to_dark {
-            ConfigTheme::Dark
-        } else {
-            ConfigTheme::Light
-        };
-        ui.set_theme(crate::tokens::app_theme(to_dark));
-        crate::config_store::save_config(app);
-    }
 }
 
 /// 更多(…):打开、宫格、设置、翻译与导出(原版收在「更多」面板里)。
