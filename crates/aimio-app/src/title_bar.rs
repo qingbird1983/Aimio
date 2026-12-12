@@ -153,17 +153,74 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
             // 空白区交给系统拖拽(双击最大化由系统处理)。
             ui.column().h_fill().w_fill().drag_window();
 
-            if show_pane {
-                layout_segment(app, ui);
+            if app.main_view == MainView::Gallery {
+                gallery_actions(app, ui);
                 divider(ui);
-            }
-            if show_translate {
-                crate::translate_group::progress(app, ui);
-                more_menu(app, ui);
-                divider(ui);
+            } else if app.main_view == MainView::Document {
+                if show_pane {
+                    layout_segment(app, ui);
+                    divider(ui);
+                }
+                if show_translate {
+                    crate::translate_group::progress(app, ui);
+                    more_menu(app, ui);
+                    divider(ui);
+                }
             }
             window_controls(app, ui);
         });
+}
+
+/// 宫格顶栏动作:新建文档(+)与当前目录菜单(⋯);宫格没有布局/翻译动作。
+fn gallery_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    let Some(dir) = app.gallery_stack.last().cloned() else {
+        return;
+    };
+    let new_hint = app.tr(Text::MenuNewDocument);
+    if ui
+        .button("")
+        .ghost()
+        .icon(IconName::Plus)
+        .icon_only()
+        .tooltip(new_hint)
+        .clicked()
+    {
+        app.create_document(dir.clone());
+    }
+    let more_hint = app.tr(Text::More);
+    let trigger = ui
+        .button("")
+        .ghost()
+        .icon(IconName::More)
+        .icon_only()
+        .tooltip(more_hint)
+        .response();
+    let dir_count = app.dir_count();
+    let target = crate::menu::MenuTarget::Folder(dir);
+    let state = crate::menu::MenuState { dir_count };
+    let mut actions: Vec<crate::menu::MenuAction> = Vec::new();
+    ui.popover(&trigger).children(|ui| {
+        for item in crate::menu::menu_items(&target, &state) {
+            let element = ui
+                .menu_item(aimio_i18n::tr(app.locale, item.label))
+                .icon(item.icon);
+            let element = if item.danger {
+                element.danger()
+            } else {
+                element
+            };
+            let element = element.disabled(!item.enabled);
+            if element.clicked() {
+                actions.push(item.action);
+            }
+            if item.divider_after {
+                ui.menu_separator();
+            }
+        }
+    });
+    for action in actions {
+        app.menu_action(action, ui);
+    }
 }
 
 /// 组间竖线(1px × 20,左右 8;原版顶栏分组节奏)。

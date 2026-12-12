@@ -206,9 +206,11 @@ fn sort(entries: &mut [Entry]) {
 
 /// 路径所属的工作区根：最长前缀匹配（嵌套工作区时取最深的那个）。
 pub fn workspace_root_for(path: &Path, workspaces: &[PathBuf]) -> Option<PathBuf> {
+    // 两侧都规范化:配置里可能是相对路径("."),调用方的路径可能已是绝对路径。
+    let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     workspaces
         .iter()
-        .filter(|root| path.starts_with(root.as_path()))
+        .map(|root| root.canonicalize().unwrap_or_else(|_| root.clone()))
+        .filter(|root| path.starts_with(root))
         .max_by_key(|root| root.as_os_str().len())
-        .cloned()
 }

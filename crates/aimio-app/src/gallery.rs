@@ -27,12 +27,26 @@ const PREVIEW_LINES: usize = 24;
 const CARD_RADIUS: f32 = 12.;
 const HOVER_LIFT: f32 = 2.;
 
-/// 进入某个目录的宫格(目录栈下钻;根 = 工作区根)。
+/// 进入某个目录的宫格:栈从工作区根起逐级到该目录(面包屑完整,原版 open_gallery_to)。
 pub(crate) fn open(app: &mut App, dir: PathBuf) {
-    // 统一绝对路径:宫格栈与扫描树的路径才能对上。
     let dir = dir.canonicalize().unwrap_or(dir);
     app.gallery_stack.clear();
-    app.gallery_stack.push(dir);
+    match crate::workspace::workspace_root_for(&dir, &app.workspaces) {
+        Some(root) => {
+            let root = root.canonicalize().unwrap_or(root);
+            app.gallery_stack.push(root.clone());
+            if let Ok(relative) = dir.strip_prefix(&root) {
+                let mut current = root;
+                for component in relative.components() {
+                    if let std::path::Component::Normal(part) = component {
+                        current.push(part);
+                        app.gallery_stack.push(current.clone());
+                    }
+                }
+            }
+        }
+        None => app.gallery_stack.push(dir),
+    }
     app.main_view = MainView::Gallery;
 }
 
@@ -155,11 +169,28 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
         return;
     }
     let chevron = ui.theme().border_strong;
+    // 按可用宽度截断(与原版同一规则:≥1260 全显 / ≥900 两段 / 否则一段)。
+    let sidebar = app.sidebar_visible(ui.window_size().0);
+    let available = ui.window_size().0 - if sidebar { app.sidebar_width } else { 0. };
+    let keep = if available >= 1260. {
+        usize::MAX
+    } else if available >= 900. {
+        2
+    } else {
+        1
+    };
+    let start = app.gallery_stack.len().saturating_sub(keep);
     let last = app.gallery_stack.len() - 1;
     let mut back_to: Option<usize> = None;
-    ui.row().gap(2.).items_center().children(|ui| {
-        for (index, dir) in app.gallery_stack.iter().enumerate() {
-            if index > 0 {
+    ui.row().gap(6.).items_center().children(|ui| {
+        if start > 0 {
+            ui.text("…").muted().text_size(size);
+            ui.icon(IconName::ChevronRight)
+                .size(10.)
+                .text_color(chevron);
+        }
+        for (index, dir) in app.gallery_stack.iter().enumerate().skip(start) {
+            if index > start {
                 ui.icon(IconName::ChevronRight)
                     .size(10.)
                     .text_color(chevron);
