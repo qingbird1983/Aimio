@@ -325,6 +325,10 @@ pub(crate) fn render_block_image(
 
 /// 读图片的真实宽高（逻辑像素）：位图走 `image::image_dimensions`（只读文件
 /// 头不解码）；SVG 是文本格式，手写解析根节点的 width/height 或 viewBox。
+/// SVG 按**文件内容嗅探**判定（Q-074 复测修正）：远程徽章的 URL 普遍没有
+/// `.svg` 后缀、磁盘缓存统一是 `.img`，按扩展名分流会把 SVG 文本喂给
+/// `image::image_dimensions`（不认 SVG）→ 读不到尺寸 → 图片按原始像素渲染，
+/// 缩放链路整体失效。
 /// `src` 是远程 URL 且尚未缓存时返回 `None`（下载完成刷新后重试）。
 pub(crate) fn image_dimensions_of(base: &Path, src: &str) -> Option<(f32, f32)> {
     let path = if crate::remote_image::is_remote(src) {
@@ -337,11 +341,26 @@ pub(crate) fn image_dimensions_of(base: &Path, src: &str) -> Option<(f32, f32)> 
     if !path.is_file() {
         return None;
     }
-    if src.to_ascii_lowercase().ends_with(".svg") {
+    if is_svg_file(&path) {
         return svg_size(&path);
     }
     let (w, h) = image::image_dimensions(&path).ok()?;
     (w > 0 && h > 0).then_some((w as f32, h as f32))
+}
+
+/// 按文件头判定 SVG 文本：`<svg` 直开或 `<?xml` 声明（判定交给 [`svg_size`]，
+/// 嗅探过宽返回 `None` 走位图分支也无害——XML 图片只有 SVG 一种）。
+fn is_svg_file(path: &Path) -> bool {
+    use std::io::Read as _;
+    let mut head = [0u8; 5];
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let Ok(read) = file.read(&mut head) else {
+        return false;
+    };
+    let head = head[..read].to_ascii_lowercase();
+    head.starts_with(b"<svg") || head == *b"<?xml"
 }
 
 /// 从 SVG 文本里提取画布尺寸：`width`/`height` 属性（px 单位或无单位），
