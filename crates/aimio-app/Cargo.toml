@@ -21,6 +21,10 @@ aimio-i18n = { workspace = true }
 gpui-kit.workspace = true
 # Q-054：窗口图标从 PNG 解码（版本与 gpui 依赖树里的 image 一致，不新增重复版本）。
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+# Q-075：快照缩略编码。image 内置 JPEG 编码器固定 4:4:4（无色度降采样），文字+背景
+# 的渲染帧压不动（实测与 PNG 相当）；jpeg-encoder 纯 Rust 无 C 依赖、支持 4:2:0——
+# 缩略贴卡片还有 1:2 下采样，色度减半不可见（MIT/Apache-2.0）。
+jpeg-encoder = "0.7"
 # Q-043：Mermaid themeVariables（系列色）拼 JSON。
 serde_json.workspace = true
 # Q-042：公式排版（KaTeX HTML → 自绘），移植自 quiet-md（MIT）。

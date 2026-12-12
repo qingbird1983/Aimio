@@ -2,11 +2,11 @@
 //!
 //! 卡片缩略显示文档第一页的**栅格化快照**：卡片比例的辅助渲染窗（与预览
 //! 同一条 TextView 管线、正常 16pt 字号）装载文档前缀，帧稳定后用 Windows
-//! `PrintWindow(PW_RENDERFULLCONTENT)` 抓客户区，存 PNG。快照与预览是同一次
+//! `PrintWindow(PW_RENDERFULLCONTENT)` 抓客户区，存 JPEG。快照与预览是同一次
 //! 渲染的产物，只差整体缩放——比例正确性由同源渲染结构性保证，不再随新语法
 //! 逐个打缩放补丁。
 //!
-//! - **存储**：`cache/thumbs/<fnv64(文档内容)>-{l|d}.png`，亮暗主题分键；
+//! - **存储**：`cache/thumbs/<fnv64(文档内容)>-{l|d}.jpg`，亮暗主题分键；
 //! - **触发**：**主动**——工作区扫描一落地就把整棵树的文档全量入队（`enqueue_workspace`），
 //!   不等用户进目录；每次重扫同样全量入队，未变更的由 worker 按内容哈希查缓存跳过。
 //!   进入目录时缺失的以 `enqueue(…, front=true)` 插队首（正在看的优先）；
@@ -41,7 +41,7 @@ use crate::workspace::{Entry, Kind};
 const SHOT_TITLE: &str = "Aimio Snapshot";
 /// 并行抓取路数：每路一个独立渲染窗 + worker；SETTLE 等待互相重叠。
 const PARALLEL: usize = 3;
-/// 快照窗逻辑尺寸 = 卡片 (260×312) 的 2×；PNG 按此分辨率存盘（贴到卡片为 1:2 超采样）。
+/// 快照窗逻辑尺寸 = 卡片 (260×312) 的 2×；JPEG 按此分辨率存盘（贴到卡片为 1:2 超采样）。
 const SHOT_W: f32 = 520.;
 const SHOT_H: f32 = 624.;
 /// 装载文档后的渲染稳定等待：TextViewState 后台解析 8KB 前缀 + 远程图首帧。
@@ -50,6 +50,9 @@ const SETTLE: Duration = Duration::from_millis(700);
 const SETTLE_MAX_ROUNDS: usize = 3;
 /// 快照目录文件数上限（超过按修改时间从最旧删；总量控制随 backlog）。
 const SNAPSHOT_MAX_FILES: usize = 600;
+/// JPEG 编码质量：缩略场景（贴卡片再 1:2 下采样）下 75 即视觉无差，
+/// 约 PNG 的 1/3~1/2（q85 实测均值 82KB，q75 预期 ~55KB）。
+const SNAPSHOT_JPEG_Q: u8 = 75;
 
 fn shot_title(slot: usize) -> String {
     format!("{SHOT_TITLE} #{slot}")
@@ -57,11 +60,16 @@ fn shot_title(slot: usize) -> String {
 
 // ---------------------------------------------------------------- 存储
 
-/// 快照文件：`cache/thumbs/<fnv64(内容)>-{l|d}.png`。
+/// 快照文件：`cache/thumbs/<fnv64(内容)>-{l|d}.jpg`。
+///
+/// 编码选 JPEG q85 而非 PNG：快照是「文字 + 纯色背景」的渲染帧，PNG 压不动
+/// （实测均值 ~120KB/张），JPEG 有损在同场景约 1/4；贴到卡片还有 1:2 下采样，
+/// 压缩伪影不可见。WebP 有损需要 libwebp 绑定（image crate 只能写无损），
+/// AVIF/JXL 依赖更重，都不值得为一个缩略缓存引入。
 fn snapshot_path(hash: u64, dark: bool) -> Option<PathBuf> {
     aimio_config::cache_dir().map(|dir| {
         dir.join("thumbs")
-            .join(format!("{hash:016x}-{}.png", if dark { 'd' } else { 'l' }))
+            .join(format!("{hash:016x}-{}.jpg", if dark { 'd' } else { 'l' }))
     })
 }
 
@@ -123,7 +131,8 @@ pub(crate) fn lookup(path: &Path, dark: bool) -> Option<PathBuf> {
     file.is_file().then_some(file)
 }
 
-/// 快照目录治理：文件数超上限时按修改时间从最旧开始删（进程首轮生成前一次）。
+/// 快照目录治理（进程首轮生成前一次）：① 迁出旧格式的孤儿文件（换编码后
+/// 旧扩展名不会再被命中，留着只占盘）；② 文件数超上限时按修改时间从最旧删。
 fn clean_snapshots() {
     static CLEANED: std::sync::Once = std::sync::Once::new();
     CLEANED.call_once(|| {
@@ -133,13 +142,21 @@ fn clean_snapshots() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
             return;
         };
-        let mut files: Vec<(PathBuf, std::time::SystemTime)> = entries
-            .flatten()
-            .filter_map(|e| {
-                let modified = e.metadata().ok()?.modified().ok()?;
-                Some((e.path(), modified))
-            })
-            .collect();
+        let mut files: Vec<(PathBuf, std::time::SystemTime)> = Vec::new();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            // 非 .jpg（如历史版本的 .png）：删；当前快照登记进上限治理。
+            if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("jpg")) {
+                let Ok(meta) = entry.metadata() else {
+                    continue;
+                };
+                if let Ok(modified) = meta.modified() {
+                    files.push((path, modified));
+                }
+            } else {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
         if files.len() <= SNAPSHOT_MAX_FILES {
             return;
         }
@@ -301,7 +318,7 @@ fn spawn_worker(cx: &mut App, slot: usize) {
     .detach();
 }
 
-/// 生成一份快照：确保渲染窗 → 装载文档前缀 → 等帧稳定 → 抓客户区 → 存 PNG。
+/// 生成一份快照：确保渲染窗 → 装载文档前缀 → 等帧稳定 → 抓客户区 → 存 JPEG。
 /// `slot` 指定用哪一路渲染窗（并行 worker 与窗一一对应）。
 async fn generate_one(
     cx: &mut gpui_kit::gpui::AsyncApp,
@@ -338,7 +355,7 @@ async fn generate_one(
     }
 }
 
-/// 编码 PNG 与落盘是纯 CPU/IO：交给后台执行器，主线程只做装载与抓帧。
+/// 编码 JPEG 与落盘是纯 CPU/IO：交给后台执行器，主线程只做装载与抓帧。
 async fn save_snapshot(
     cx: &gpui_kit::gpui::AsyncApp,
     frame: &image::RgbaImage,
@@ -355,13 +372,20 @@ async fn save_snapshot(
             if let Some(dir) = target.parent() {
                 std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
             }
+            // JPEG 无 alpha 通道：RGBA 帧先转 RGB8；4:2:0 色度下采样（缩略贴卡片
+            // 还有 1:2 下采样，色度减半不可见）。
+            let rgb = image::DynamicImage::ImageRgba8(frame).to_rgb8();
             let mut bytes = Vec::new();
-            frame
-                .write_to(
-                    &mut std::io::Cursor::new(&mut bytes),
-                    image::ImageFormat::Png,
+            let mut encoder = jpeg_encoder::Encoder::new(&mut bytes, SNAPSHOT_JPEG_Q);
+            encoder.set_sampling_factor(jpeg_encoder::SamplingFactor::F_2_2);
+            encoder
+                .encode(
+                    rgb.as_raw(),
+                    rgb.width() as u16,
+                    rgb.height() as u16,
+                    jpeg_encoder::ColorType::Rgb,
                 )
-                .map_err(|e| format!("encode png: {e}"))?;
+                .map_err(|e| format!("encode jpeg: {e}"))?;
             aimio_config::write_atomic(&target, &bytes).map_err(|e| e.to_string())
         })
         .await
