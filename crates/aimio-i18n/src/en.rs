@@ -393,6 +393,14 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsShortcutsView => "View",
         Text::SettingsShortcutsTranslation => "Translation",
         Text::SettingsShortcutsEmpty => "No matching shortcuts",
+        Text::ShortcutSave => "Save document",
+        Text::ShortcutAddFolder => "Add folder",
+        Text::ShortcutToggleSidebar => "Toggle sidebar",
+        Text::ShortcutFind => "Find",
+        Text::ShortcutReplace => "Find and replace",
+        Text::ShortcutBold => "Bold selection",
+        Text::ShortcutInlineCode => "Inline code",
+        Text::ShortcutLink => "Insert link",
         Text::Search => "Find",
         Text::SearchPrevious => "Previous match",
         Text::SearchNext => "Next match",
@@ -464,6 +472,9 @@ pub(crate) fn text(text: Text) -> &'static str {
         }
         Text::SettingsProviders => "Provider profiles",
         Text::SettingsProviderAdd => "Add provider",
+        Text::SettingsProviderEmpty => {
+            "No provider profiles yet. Use \u{201c}Add provider\u{201d} at the top right."
+        }
         Text::SettingsDefaultModel => "Default translation model",
         Text::SettingsDefaultModelDesc => "Translation batches and cache scopes follow this model.",
         Text::SettingsProviderEdit => "Edit provider",

@@ -9,6 +9,7 @@
 
 mod app;
 mod boot;
+mod components;
 mod config_store;
 mod document;
 mod document_theme;
@@ -28,6 +29,7 @@ mod settings_provider;
 mod shortcuts;
 mod sidebar;
 mod title_bar;
+mod tokens;
 mod translate;
 mod translate_export;
 mod translate_group;
@@ -49,4 +51,10 @@ pub use boot::run;
 #[doc(hidden)]
 pub fn offscreen(page: &str, path: Option<std::path::PathBuf>, dark: bool) -> impl cpui::App {
     boot::offscreen(page, path, dark)
+}
+
+/// 应用主题(离屏自检与实机同一套 token,截图才可信)。
+#[doc(hidden)]
+pub fn theme(dark: bool) -> cpui::Theme {
+    tokens::app_theme(dark)
 }

@@ -7,6 +7,11 @@
 
 ### Added
 
+- Phase-1 W2 组件层(2026-12-12):`tokens.rs` 成为界面视觉唯一真源——间距刻度 4/8/12/16/24、
+  设置导航宽、主题覆盖(次按钮底色、控件 8 / 小控件 6 / 卡片 12 圆角、行高 30);
+  `components.rs` 提供分组卡片 Card、设置行 SettingRow、分组标题,已接入设置页全部六个分区
+  (通用/外观/翻译/代理/快捷键/关于)与 provider 基座列表。按钮/开关/分段/对话框直接用 cpui 控件,
+  Chip 组以 `segmented().small()`、导航胶囊以 `sidebar_item` 落地(不重复包装)。
 - Phase-1 W1b 离屏自检工具(2026-12-12):`cargo run -p aimio-app --example shot -- --page
   settings --size 1400x900 --theme dark --out tmp/shots/settings.png`——cpui-test Harness 无窗口
   渲染任意页面为 PNG(empty/document/preview/settings/gallery,`--path` 指定文档或目录,

@@ -374,6 +374,15 @@ texts! {
     SettingsShortcutsView,
     SettingsShortcutsTranslation,
     SettingsShortcutsEmpty,
+    // 快捷键动作名(设置页 · 快捷键;录制与冲突提示共用)。
+    ShortcutSave,
+    ShortcutAddFolder,
+    ShortcutToggleSidebar,
+    ShortcutFind,
+    ShortcutReplace,
+    ShortcutBold,
+    ShortcutInlineCode,
+    ShortcutLink,
     // 查找面板:搜索框占位(Ctrl+F)。
     Search,
     // 查找面板:上一个命中。
@@ -435,6 +444,7 @@ texts! {
     SettingsTranslationEngineDesc,
     SettingsProviders,
     SettingsProviderAdd,
+    SettingsProviderEmpty,
     SettingsDefaultModel,
     SettingsDefaultModelDesc,
     SettingsProviderEdit,

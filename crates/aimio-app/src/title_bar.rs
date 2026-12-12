@@ -145,11 +145,7 @@ fn theme_toggle(app: &mut App, ui: &mut cpui::Ui<'_>) {
         } else {
             ConfigTheme::Light
         };
-        ui.set_theme(if to_dark {
-            cpui::Theme::dark()
-        } else {
-            cpui::Theme::light()
-        });
+        ui.set_theme(crate::tokens::app_theme(to_dark));
         crate::config_store::save_config(app);
     }
 }

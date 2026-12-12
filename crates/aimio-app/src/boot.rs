@@ -41,10 +41,10 @@ pub fn run() -> Result<(), cpui::Error> {
         // `integrated_title_bar` 仅 macOS 生效,其他平台必须关系统装饰边框(Windows 保留边缘缩放)。
         .decorations(false)
         // 启动主题按配置;运行时切换在顶栏(M1)。
-        .theme(match config.theme {
-            Theme::Light => cpui::Theme::light(),
-            Theme::Dark => cpui::Theme::dark(),
-        })
+        .theme(crate::tokens::app_theme(matches!(
+            config.theme,
+            Theme::Dark
+        )))
         // cpui 组件自带文案(编辑菜单、日历等)跟随界面语言。
         .locale(match config.language {
             UiLanguage::ZhCn => cpui::Locale::zh_cn(),
@@ -254,9 +254,10 @@ pub(crate) fn normalize_and_save(app: &mut App) {
 }
 
 /// 离屏自检(`examples/shot.rs`)用的 App:默认配置 + mock provider,不读不写真实配置。
-/// `page`:`empty` / `document` / `preview` / `settings` / `gallery`;
+/// `page`:`empty` / `document` / `preview` / `settings[.分区]` / `gallery`;
 /// `path` 对 document/preview 是文档、对 gallery 是目录。`dark` 同时决定 cpui 主题与文档色板。
 pub(crate) fn offscreen(page: &str, path: Option<PathBuf>, dark: bool) -> App {
+    let (page, section) = page.split_once('/').unwrap_or((page, ""));
     let config = Config {
         theme: if dark { Theme::Dark } else { Theme::Light },
         ..Config::default()
@@ -269,7 +270,17 @@ pub(crate) fn offscreen(page: &str, path: Option<PathBuf>, dark: bool) -> App {
     let mut app = App::new(startup, true, config, None, None, provider);
     match page {
         "preview" => app.layout = crate::app::Layout::Preview,
-        "settings" => app.main_view = crate::app::MainView::Settings,
+        "settings" => {
+            app.main_view = crate::app::MainView::Settings;
+            app.settings_section = match section {
+                "appearance" => crate::settings::Section::Appearance,
+                "translation" => crate::settings::Section::Translation,
+                "proxy" => crate::settings::Section::Proxy,
+                "shortcuts" => crate::settings::Section::Shortcuts,
+                "about" => crate::settings::Section::About,
+                _ => crate::settings::Section::General,
+            };
+        }
         "gallery" => {
             if let Some(dir) = path {
                 crate::gallery::open(&mut app, dir);

@@ -4,8 +4,8 @@
 //! `cargo run -p aimio-app --example shot -- --page settings --size 1400x900 --theme dark
 //!  --out tmp/shots/settings.png`
 //!
-//! 页面:`empty` / `document` / `preview` / `settings` / `gallery`。
-//! `--path` 对 document/preview 指定 Markdown 文件,对 gallery 指定目录。
+//! 页面:`empty` / `document` / `preview` / `settings` / `settings/translation` 等分区 /
+//! `gallery`。`--path` 对 document/preview 指定 Markdown 文件,对 gallery 指定目录。
 //! 字体用机器字体集:中文可显示;自检只求观感对照,不求跨机器逐像素一致。
 
 use std::path::PathBuf;
@@ -61,11 +61,7 @@ fn main() {
         )) + 1;
     }
 
-    let theme = if dark {
-        cpui::Theme::dark()
-    } else {
-        cpui::Theme::light()
-    };
+    let theme = aimio_app::theme(dark);
     let setup = cpui_test::Setup::new()
         .size(width, height)
         .theme(theme)

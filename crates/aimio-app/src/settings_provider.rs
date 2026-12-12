@@ -9,7 +9,9 @@ use aimio_i18n::{Text, tr};
 use cpui::{IconName, Ui};
 
 use crate::app::App;
+use crate::components::{card, group_label, setting_row};
 use crate::config_store::save_config;
+use crate::tokens::{SPACE_1, SPACE_2, SPACE_3, SPACE_4};
 
 /// 编辑中的基座草稿(对话框内容;确认后 upsert 回配置)。
 pub(crate) struct ProviderEdit {
@@ -24,15 +26,12 @@ pub(crate) struct ProviderEdit {
 
 /// 翻译分区渲染。
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
-    ui.text(app.tr(Text::SettingsGroupTranslationEngine))
-        .font_bold();
-    render_engine(app, ui);
-    ui.spacer();
-    ui.vertical_separator();
+    group_label(ui, app.tr(Text::SettingsGroupTranslationEngine));
+    card(ui, |ui| render_engine(app, ui));
+    // 基座列表自带标题行(标题 + 添加按钮)。
     render_providers(app, ui);
-    ui.spacer();
-    ui.vertical_separator();
-    render_default_model(app, ui);
+    group_label(ui, app.tr(Text::SettingsDefaultModel));
+    card(ui, |ui| render_default_model(app, ui));
 
     // 编辑对话框(模态;有草稿时每帧声明)。
     render_edit_dialog(app, ui);
@@ -60,11 +59,7 @@ fn render_engine(app: &mut App, ui: &mut Ui<'_>) {
         .unwrap_or_else(|| aimio_translate::FreeSource::ALL[0].id().to_owned());
     let concurrency = app.config.features.translation.concurrency.unwrap_or(3);
 
-    ui.row().w_fill().items_center().gap(16).children(|ui| {
-        ui.column().w_fill().gap(2).children(|ui| {
-            ui.text(engine_label).text_size(14.);
-            ui.text(engine_desc).muted().text_size(13.);
-        });
+    setting_row(ui, engine_label, engine_desc, |ui| {
         let mut value = engine;
         ui.segmented(&mut value).children(|group| {
             group.item(aimio_config::TranslationEngine::Free, free_label);
@@ -77,10 +72,7 @@ fn render_engine(app: &mut App, ui: &mut Ui<'_>) {
     });
 
     if engine == aimio_config::TranslationEngine::Free {
-        ui.row().w_fill().items_center().gap(16).children(|ui| {
-            ui.column().w_fill().gap(2).children(|ui| {
-                ui.text(source_label).text_size(14.);
-            });
+        setting_row(ui, source_label, "", |ui| {
             let mut value = free_source.clone();
             ui.select(
                 &mut value,
@@ -103,11 +95,7 @@ fn render_engine(app: &mut App, ui: &mut Ui<'_>) {
         });
     }
 
-    ui.row().w_fill().items_center().gap(16).children(|ui| {
-        ui.column().w_fill().gap(2).children(|ui| {
-            ui.text(concurrency_label).text_size(14.);
-            ui.text(concurrency_desc).muted().text_size(13.);
-        });
+    setting_row(ui, concurrency_label, concurrency_desc, |ui| {
         let mut value = concurrency;
         ui.number_input(&mut value, 1..=8).w(120);
         if value != concurrency {
@@ -117,12 +105,11 @@ fn render_engine(app: &mut App, ui: &mut Ui<'_>) {
     });
 }
 
-/// 基座列表:每行 name / base_url / 启用开关 / 编辑 / 删除。
+/// 基座列表:标题行(添加按钮)+ 卡片内每行 name / base_url / 启用开关 / 编辑 / 删除。
 fn render_providers(app: &mut App, ui: &mut Ui<'_>) {
-    ui.row().w_fill().items_center().gap(8).children(|ui| {
-        ui.text(app.tr(Text::SettingsProviders))
-            .text_size(14.)
-            .w_fill();
+    ui.row().w_fill().items_center().children(|ui| {
+        group_label(ui, app.tr(Text::SettingsProviders));
+        ui.spacer();
         if ui
             .button(app.tr(Text::SettingsProviderAdd))
             .small()
@@ -152,43 +139,52 @@ fn render_providers(app: &mut App, ui: &mut Ui<'_>) {
     });
 
     let mut remove: Option<String> = None;
-    for provider in app.config.providers.clone() {
-        ui.row()
-            .w_fill()
-            .items_center()
-            .gap(12)
-            .pb(6)
-            .children(|ui| {
-                let mut enabled = provider.is_enabled();
-                ui.switch(&mut enabled, "");
-                if enabled != provider.is_enabled()
-                    && let Some(slot) = app
-                        .config
-                        .providers
-                        .iter_mut()
-                        .find(|slot| slot.id == provider.id)
-                {
-                    slot.enabled = Some(enabled);
-                    save_config(app);
-                }
-                ui.column().w_fill().gap(1).children(|ui| {
-                    ui.text(provider.name.clone());
-                    ui.text(provider.base_url.clone()).muted().text_size(13.);
+    card(ui, |ui| {
+        for provider in app.config.providers.clone() {
+            ui.row()
+                .w_fill()
+                .items_center()
+                .gap(SPACE_2)
+                .px(SPACE_4)
+                .py(SPACE_3)
+                .children(|ui| {
+                    let mut enabled = provider.is_enabled();
+                    ui.switch(&mut enabled, "");
+                    if enabled != provider.is_enabled()
+                        && let Some(slot) = app
+                            .config
+                            .providers
+                            .iter_mut()
+                            .find(|slot| slot.id == provider.id)
+                    {
+                        slot.enabled = Some(enabled);
+                        save_config(app);
+                    }
+                    ui.column().w_fill().gap(SPACE_1).children(|ui| {
+                        ui.text(provider.name.clone());
+                        let small = ui.theme().font_size_sm;
+                        ui.text(provider.base_url.clone()).muted().text_size(small);
+                    });
+                    if ui.button("").ghost().small().icon(IconName::Edit).clicked() {
+                        app.settings_edit = Some(new_edit(Some(&provider.id), app));
+                    }
+                    if ui
+                        .button("")
+                        .ghost()
+                        .small()
+                        .icon(IconName::Trash)
+                        .clicked()
+                    {
+                        remove = Some(provider.id.clone());
+                    }
                 });
-                if ui.button("").ghost().small().icon(IconName::Edit).clicked() {
-                    app.settings_edit = Some(new_edit(Some(&provider.id), app));
-                }
-                if ui
-                    .button("")
-                    .ghost()
-                    .small()
-                    .icon(IconName::Trash)
-                    .clicked()
-                {
-                    remove = Some(provider.id.clone());
-                }
+        }
+        if app.config.providers.is_empty() {
+            ui.column().w_fill().p(SPACE_4).children(|ui| {
+                ui.text(app.tr(Text::SettingsProviderEmpty)).muted();
             });
-    }
+        }
+    });
     if let Some(id) = remove {
         let _ = app.config.remove_provider(&id);
         // 被删基座若是默认模型来源,清掉引用。
@@ -199,75 +195,74 @@ fn render_providers(app: &mut App, ui: &mut Ui<'_>) {
 
 /// 默认模型:基座 → 模型两级 select(写 features.translation.model)。
 fn render_default_model(app: &mut App, ui: &mut Ui<'_>) {
-    ui.row().w_fill().items_center().gap(16).children(|ui| {
-        ui.column().w_fill().gap(2).children(|ui| {
-            ui.text(app.tr(Text::SettingsDefaultModel)).text_size(14.);
-            ui.text(app.tr(Text::SettingsDefaultModelDesc))
-                .muted()
-                .text_size(13.);
-        });
-        ui.column().gap(6).children(|ui| {
-            let providers = app.config.providers.clone();
-            let current = app
-                .config
-                .features
-                .translation
-                .model
-                .as_ref()
-                .map(|reference| reference.provider_id.clone())
-                .unwrap_or_default();
-            let mut selected_provider = current.clone();
-            ui.select(
-                &mut selected_provider,
-                &providers
-                    .iter()
-                    .filter(|provider| provider.is_enabled())
-                    .map(|provider| (provider.id.clone(), provider.name.clone()))
-                    .collect::<Vec<_>>(),
-            )
-            .w(220);
-            if selected_provider != current && !selected_provider.is_empty() {
-                let models = models_of(&app.config.providers, &selected_provider);
-                if let Some(model) = models.first() {
-                    app.config
-                        .set_translation_model(&selected_provider, &model.id);
-                    save_config(app);
-                }
-            }
-
-            if let Some(reference) = app.config.features.translation.model.clone()
-                && let Some(provider) = app.config.provider(&reference.provider_id)
-            {
-                let models = provider.models.clone();
-                let mut selected_model = reference.model_id.clone();
+    setting_row(
+        ui,
+        app.tr(Text::SettingsDefaultModel),
+        app.tr(Text::SettingsDefaultModelDesc),
+        |ui| {
+            ui.column().gap(SPACE_2).children(|ui| {
+                let providers = app.config.providers.clone();
+                let current = app
+                    .config
+                    .features
+                    .translation
+                    .model
+                    .as_ref()
+                    .map(|reference| reference.provider_id.clone())
+                    .unwrap_or_default();
+                let mut selected_provider = current.clone();
                 ui.select(
-                    &mut selected_model,
-                    &models
+                    &mut selected_provider,
+                    &providers
                         .iter()
-                        .filter(|model| model.is_enabled())
-                        .map(|model| (model.id.clone(), model.id.clone()))
+                        .filter(|provider| provider.is_enabled())
+                        .map(|provider| (provider.id.clone(), provider.name.clone()))
                         .collect::<Vec<_>>(),
                 )
                 .w(220);
-                if selected_model != reference.model_id {
-                    app.config
-                        .set_translation_model(&reference.provider_id, &selected_model);
-                    save_config(app);
+                if selected_provider != current && !selected_provider.is_empty() {
+                    let models = models_of(&app.config.providers, &selected_provider);
+                    if let Some(model) = models.first() {
+                        app.config
+                            .set_translation_model(&selected_provider, &model.id);
+                        save_config(app);
+                    }
                 }
-                let mut disable = app.config.translation_disable_reasoning();
-                ui.switch(&mut disable, app.tr(Text::SettingsDisableReasoning));
-                if disable != app.config.translation_disable_reasoning()
-                    && let Some(model) = app
-                        .config
-                        .provider_mut(&reference.provider_id)
-                        .and_then(|provider| provider.model_mut(&reference.model_id))
+
+                if let Some(reference) = app.config.features.translation.model.clone()
+                    && let Some(provider) = app.config.provider(&reference.provider_id)
                 {
-                    model.params.disable_reasoning = Some(disable);
-                    save_config(app);
+                    let models = provider.models.clone();
+                    let mut selected_model = reference.model_id.clone();
+                    ui.select(
+                        &mut selected_model,
+                        &models
+                            .iter()
+                            .filter(|model| model.is_enabled())
+                            .map(|model| (model.id.clone(), model.id.clone()))
+                            .collect::<Vec<_>>(),
+                    )
+                    .w(220);
+                    if selected_model != reference.model_id {
+                        app.config
+                            .set_translation_model(&reference.provider_id, &selected_model);
+                        save_config(app);
+                    }
+                    let mut disable = app.config.translation_disable_reasoning();
+                    ui.switch(&mut disable, app.tr(Text::SettingsDisableReasoning));
+                    if disable != app.config.translation_disable_reasoning()
+                        && let Some(model) = app
+                            .config
+                            .provider_mut(&reference.provider_id)
+                            .and_then(|provider| provider.model_mut(&reference.model_id))
+                    {
+                        model.params.disable_reasoning = Some(disable);
+                        save_config(app);
+                    }
                 }
-            }
-        });
-    });
+            });
+        },
+    );
     let _ = ModelProfile::new("");
 }
 
@@ -333,7 +328,7 @@ fn render_edit_dialog(app: &mut App, ui: &mut Ui<'_>) {
     );
     let mut commit = false;
     ui.dialog("provider-edit").title(title).children(|ui| {
-        ui.column().w_fill().gap(10).children(|ui| {
+        ui.column().w_fill().gap(SPACE_3).children(|ui| {
             ui.text_input(&mut edit.name)
                 .placeholder(name_label)
                 .w_fill();
@@ -348,7 +343,7 @@ fn render_edit_dialog(app: &mut App, ui: &mut Ui<'_>) {
                 .placeholder(env_label)
                 .w_fill();
 
-            ui.row().justify_end().gap(8).children(|ui| {
+            ui.row().justify_end().gap(SPACE_2).children(|ui| {
                 if ui.button(cancel_label).ghost().clicked() {
                     ui.close_dialog("provider-edit");
                 }

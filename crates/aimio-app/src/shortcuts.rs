@@ -49,6 +49,22 @@ pub(crate) fn defs() -> &'static [(Action, &'static str)] {
     DEFS
 }
 
+/// 动作的界面名称(设置页快捷键表;文案在 aimio-i18n)。
+pub(crate) fn label(locale: aimio_i18n::Locale, action: Action) -> &'static str {
+    use aimio_i18n::{Text, tr};
+    let text = match action {
+        Action::Save => Text::ShortcutSave,
+        Action::AddFolder => Text::ShortcutAddFolder,
+        Action::ToggleSidebar => Text::ShortcutToggleSidebar,
+        Action::Find => Text::ShortcutFind,
+        Action::Replace => Text::ShortcutReplace,
+        Action::Bold => Text::ShortcutBold,
+        Action::InlineCode => Text::ShortcutInlineCode,
+        Action::Link => Text::ShortcutLink,
+    };
+    tr(locale, text)
+}
+
 /// 构建键位表:默认键 + 配置覆盖(动作名 → keystroke 文本;覆盖项解析失败则忽略,
 /// 保持原版「坏键位不崩」口径)。
 pub(crate) fn keymap(shortcuts: &BTreeMap<String, String>) -> Keymap {
