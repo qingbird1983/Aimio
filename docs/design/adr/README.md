@@ -46,3 +46,4 @@ ADR 记录**一次重大决策**的背景、决定、理由与后果——回答
 | [ADR-0010](ADR-0010-gallery-card-caching-and-geometry.md) | 2026-12-05 | 文档库宫格几何公式与卡片级缩略图缓存 | 生效 | 沿用 quiet-md 宫格公式，0.28 重排 + 单卡独立实体 `AnyView::cached` |
 | [ADR-0011](ADR-0011-release-gated-remote-ci.md) | 2026-12-08 | 远端 CI 改为发版前触发（平时小推送不跑远端 CI） | 生效 | 移除 `push main` 自动 CI；平时靠本地门禁，发版前经 `workflow_dispatch` / `release/**` / PR 跑远端 CI 全绿再发版 |
 | [ADR-0012](ADR-0012-update-via-github-releases.md) | 2026-12-08 | 应用内更新锁定 GitHub Releases 通道与应用内一键升级 | 生效 | `/latest` 查询 + `aimio-{ver}-setup.exe` 资产约定 + 下载 sha256 校验 + Inno 静默覆盖升级；自动检查默认开可关；新 crate aimio-update |
+| [ADR-0013](ADR-0013-gallery-thumbnail-snapshot.md) | 2026-12-12 | 宫格缩略改为预览快照管线（栅格化贴图） | 生效 | 卡片贴文档第一页快照（辅助渲染窗 + PrintWindow 抓帧 + 内容哈希缓存），文本微缩降级为兜底；比例正确性由同源渲染结构性保证，终结逐语法打缩放补丁 |
