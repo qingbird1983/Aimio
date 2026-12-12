@@ -149,7 +149,7 @@ pub(crate) struct App {
     /// 导出覆盖确认挂起(目标已存在时)。
     pub(crate) export_overwrite: Option<PathBuf>,
     /// 设置页·基座编辑对话框草稿。
-    pub(crate) settings_edit: Option<crate::settings_provider::ProviderEdit>,
+    pub(crate) settings_edit: Option<crate::settings_editor::ProviderEdit>,
     /// 清除译文缓存确认挂起。
     pub(crate) clear_cache_confirm: bool,
 
@@ -161,6 +161,12 @@ pub(crate) struct App {
     pub(crate) settings_add_open: bool,
     /// 添加服务对话框的筛选词。
     pub(crate) settings_add_filter: String,
+    /// models.dev 目录(启动只读缓存,不自动联网;设置·模型页手动更新)。
+    pub(crate) catalog: aimio_translate::Catalog,
+    pub(crate) catalog_loading: bool,
+    pub(crate) catalog_error: Option<String>,
+    /// 设置页后台探测(测试连接 / 拉取模型 / 更新目录)的结果通道;每帧收割。
+    pub(crate) probe_rx: Option<std::sync::mpsc::Receiver<crate::settings_probe::ProbeEvent>>,
     /// 宫格的目录栈(栈顶 = 当前目录;面包屑可回退)。
     pub(crate) gallery_stack: Vec<PathBuf>,
     /// 宫格卡片预览(文件路径 → 修改时间 + 正文行);mtime 不变就复用。
@@ -220,6 +226,10 @@ impl App {
         let dirty = false;
         let layout = config.default_layout.into();
         let sidebar_width = config.sidebar_width as f32;
+        // models.dev 目录:启动只读缓存(原版同口径,不自动联网)。
+        let catalog = crate::settings_probe::catalog_path()
+            .map(|path| aimio_translate::load_catalog_cache(&path))
+            .unwrap_or_default();
         Self {
             startup_path,
             mock,
@@ -241,6 +251,10 @@ impl App {
             settings_section: crate::settings::Section::default(),
             settings_add_open: false,
             settings_add_filter: String::new(),
+            catalog,
+            catalog_loading: false,
+            catalog_error: None,
+            probe_rx: None,
             find: crate::find_replace::FindState::default(),
             editor_response: None,
             source: String::new(),
@@ -325,6 +339,8 @@ impl cpui::App for App {
 
         // 侧栏扫描结果落地(每帧收割一次后台扫描)。
         crate::sidebar::poll_scan(self);
+        // 设置页后台探测结果(测试连接 / 拉取模型 / 目录更新)。
+        crate::settings_probe::poll(self);
         // 后台解析结果落地 + 编辑器 200ms 防抖 apply_source。
         self.poll_parse();
         self.debounce_source(ui);

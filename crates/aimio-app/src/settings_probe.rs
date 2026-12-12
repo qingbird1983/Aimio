@@ -1,0 +1,209 @@
+//! 设置页后台探测:测试连接 / 服务端模型列表 / models.dev 目录更新。
+//!
+//! 网络只在后台线程(禁 tokio);结果走 mpsc,`ui.waker()` 唤醒,每帧收割。
+
+use std::time::Instant;
+
+use aimio_i18n::Text;
+use aimio_translate::{OpenAiCompatible, TranslationProvider};
+
+use crate::app::App;
+
+/// 编辑草稿的探测目标名(与已存基座 id 区分)。
+pub(crate) const DRAFT: &str = "draft";
+
+pub(crate) enum ProbeEvent {
+    /// 服务端模型列表(编辑对话框左侧列表;仅草稿使用)。
+    Models {
+        target: String,
+        result: Result<Vec<String>, String>,
+    },
+    /// 测试连接:成功给模型数与耗时,失败给文案(写进通知行)。
+    Test {
+        target: String,
+        result: Result<(usize, u128), String>,
+    },
+    /// models.dev 目录更新(后台已写缓存)。
+    Catalog(Result<aimio_translate::Catalog, String>),
+}
+
+/// 目录缓存文件:`{cache_dir}/models-dev.json`(清除译文缓存时保留)。
+pub(crate) fn catalog_path() -> Option<std::path::PathBuf> {
+    aimio_config::cache_dir().map(|dir| dir.join("models-dev.json"))
+}
+
+/// 目录距今的天数(无时间戳时 None)。
+pub(crate) fn catalog_age_days(catalog: &aimio_translate::Catalog) -> Option<u64> {
+    let fetched = catalog.fetched_at?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+    Some(now.saturating_sub(fetched) / 86_400)
+}
+
+/// 起一个后台探测线程并登记结果通道(旧的在途结果由 target 校验丢弃)。
+fn spawn(app: &mut App, ui: &mut cpui::Ui<'_>, work: impl FnOnce() -> ProbeEvent + Send + 'static) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.probe_rx = Some(rx);
+    let waker = ui.waker();
+    std::thread::spawn(move || {
+        let event = work();
+        let _ = tx.send(event);
+        waker.wake();
+    });
+}
+
+/// 拉取服务端模型列表(编辑对话框「拉取模型」)。
+pub(crate) fn fetch_models(
+    app: &mut App,
+    ui: &mut cpui::Ui<'_>,
+    target: &str,
+    base_url: String,
+    api_key: String,
+) {
+    let target = target.to_owned();
+    let proxy = crate::boot::static_proxy_from_config(&app.config.proxy);
+    spawn(app, ui, move || {
+        let provider =
+            OpenAiCompatible::new(base_url, api_key, "test").with_proxy(proxy.as_deref());
+        ProbeEvent::Models {
+            target,
+            result: provider
+                .list_models()
+                .map_err(|error| error.message(aimio_i18n::Locale::ZhCn)),
+        }
+    });
+}
+
+/// 测试连接(服务行菜单 / 编辑对话框);结果只写通知行。
+pub(crate) fn test_connection(
+    app: &mut App,
+    ui: &mut cpui::Ui<'_>,
+    target: &str,
+    base_url: String,
+    api_key: String,
+) {
+    let target = target.to_owned();
+    let proxy = crate::boot::static_proxy_from_config(&app.config.proxy);
+    spawn(app, ui, move || {
+        let provider =
+            OpenAiCompatible::new(base_url, api_key, "test").with_proxy(proxy.as_deref());
+        let started = Instant::now();
+        ProbeEvent::Test {
+            target,
+            result: provider
+                .list_models()
+                .map(|models| (models.len(), started.elapsed().as_millis()))
+                .map_err(|error| error.message(aimio_i18n::Locale::ZhCn)),
+        }
+    });
+}
+
+/// 更新 models.dev 目录(模型页底部按钮)。
+pub(crate) fn refresh_catalog(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    if app.catalog_loading {
+        return;
+    }
+    app.catalog_loading = true;
+    app.catalog_error = None;
+    let proxy = crate::boot::static_proxy_from_config(&app.config.proxy);
+    let path = catalog_path();
+    spawn(app, ui, move || {
+        match aimio_translate::fetch_catalog(proxy.as_deref()) {
+            Ok((catalog, raw, _)) => {
+                if let Some(path) = &path {
+                    if let Some(dir) = path.parent() {
+                        let _ = std::fs::create_dir_all(dir);
+                    }
+                    let _ = aimio_translate::save_catalog_cache(path, &catalog, &raw);
+                }
+                ProbeEvent::Catalog(Ok(catalog))
+            }
+            Err(error) => ProbeEvent::Catalog(Err(error.to_string())),
+        }
+    });
+}
+
+/// 每帧收割探测结果。
+pub(crate) fn poll(app: &mut App) {
+    let Some(rx) = app.probe_rx.as_ref() else {
+        return;
+    };
+    let mut events = Vec::new();
+    loop {
+        match rx.try_recv() {
+            Ok(event) => events.push(event),
+            Err(std::sync::mpsc::TryRecvError::Empty) => break,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                app.probe_rx = None;
+                break;
+            }
+        }
+    }
+    for event in events {
+        match event {
+            ProbeEvent::Models { target, result } => {
+                let Some(edit) = app.settings_edit.as_mut() else {
+                    continue;
+                };
+                if target != DRAFT {
+                    continue;
+                }
+                edit.busy = false;
+                match result {
+                    Ok(ids) => merged_available(edit, ids),
+                    Err(error) => edit.error = Some(error),
+                }
+            }
+            ProbeEvent::Test { target, result } => {
+                if let Some(edit) = app.settings_edit.as_mut()
+                    && target == DRAFT
+                {
+                    edit.busy = false;
+                }
+                let locale = app.locale;
+                app.message = Some(match result {
+                    Ok((count, ms)) => aimio_i18n::fill(
+                        aimio_i18n::tr(locale, Text::TestConnectionOk),
+                        &[("count", &count.to_string()), ("ms", &ms.to_string())],
+                    ),
+                    Err(error) => aimio_i18n::fill(
+                        aimio_i18n::tr(locale, Text::TestConnectionFailed),
+                        &[("error", &error)],
+                    ),
+                });
+            }
+            ProbeEvent::Catalog(result) => {
+                app.catalog_loading = false;
+                match result {
+                    Ok(catalog) => {
+                        app.catalog = catalog;
+                        app.catalog_error = None;
+                    }
+                    Err(error) => app.catalog_error = Some(error),
+                }
+            }
+        }
+    }
+}
+
+/// 拉取结果并入左侧可选列表:目录 ∪ 拉取 ∪ 已添加,去重保序。
+fn merged_available(edit: &mut crate::settings_editor::ProviderEdit, ids: Vec<String>) {
+    let mut next: Vec<String> = Vec::with_capacity(edit.available.len() + ids.len());
+    for id in edit.available.iter().chain(ids.iter()) {
+        if !next.contains(id) {
+            next.push(id.clone());
+        }
+    }
+    for model in &edit.models {
+        if !next.contains(&model.id) {
+            next.push(model.id.clone());
+        }
+    }
+    edit.available = next;
+    if edit.available.is_empty() {
+        edit.error =
+            Some(aimio_i18n::tr(aimio_i18n::Locale::ZhCn, Text::FetchModelsEmpty).to_owned());
+    }
+}

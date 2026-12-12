@@ -127,3 +127,30 @@ fn add_service_picker_lists_presets_and_opens_editor() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn provider_editor_blocks_save_without_key_and_closes_on_cancel() {
+    let root = workspace("settings-editor");
+    let mut harness = Harness::with(
+        Setup::new().size(1200, 900),
+        aimio_app::offscreen("settings/model", None, Some(root.clone()), false),
+    );
+    harness.settle();
+    harness.click(Role::Button, "添加服务");
+    harness.settle();
+    harness.click(Role::Label, "DeepSeek");
+    harness.settle();
+
+    // 无 key 保存被拦:对话框保持打开,高级设置展开(出现「接口地址」)。
+    harness.click(Role::Button, "保存");
+    harness.settle();
+    harness.get(Role::Button, "保存");
+    harness.get(Role::Label, "接口地址");
+
+    // 取消:对话框关闭。
+    harness.click(Role::Button, "取消");
+    harness.settle();
+    assert!(harness.find(Role::Button, "保存").is_none());
+
+    let _ = fs::remove_dir_all(&root);
+}

@@ -1,11 +1,10 @@
-//! 设置页·翻译分区:翻译引擎、免费源、并发与模型商基座(provider)管理。
+//! 设置页 · 模型 / 翻译分区的数据与列表(原版 `settings_models.rs` + `settings_translation.rs`)。
 //!
-//! 与原版 settings_provider + settings_models 系列同一职责,cpui 组件精简复刻:
-//! 基座列表(name/启用/基址摘要)→ 编辑对话框(name/base_url/api_key)→
-//! 默认模型(基座 → 模型两级 select)。预设回填沿用 `ProviderKind::preset()`。
+//! 模型页:提示、服务列表、models.dev 目录状态、添加服务与编辑对话框;
+//! 翻译页:引擎 / 免费源 / 并发 + 模型基座 + 默认翻译模型。
 
-use aimio_config::{ModelProfile, Protocol, ProviderKind, ProviderProfile};
-use aimio_i18n::{Text, tr};
+use aimio_config::{ModelProfile, ProviderKind, ProviderProfile};
+use aimio_i18n::{Text, fill};
 use cpui::{IconName, Ui};
 
 use crate::app::App;
@@ -13,26 +12,17 @@ use crate::components::{card, group_label, row_divider, setting_row};
 use crate::config_store::save_config;
 use crate::tokens::{SETTINGS_ROW_MIN_H, SETTINGS_ROW_PAD_X, SETTINGS_ROW_PAD_Y, SPACE_2, SPACE_3};
 
-/// 编辑中的基座草稿(对话框内容;确认后 upsert 回配置)。
-pub(crate) struct ProviderEdit {
-    /// 已有基座的 id(编辑);None = 新建。
-    id: Option<String>,
-    kind: ProviderKind,
-    name: String,
-    base_url: String,
-    api_key: String,
-    key_env: String,
-}
-
-/// 模型分区:提示行 + 服务列表(原版「模型」页:标题行已有添加服务按钮)。
+/// 模型分区:提示行 + 服务列表 + 目录状态(标题行的添加服务由页面层给)。
 pub(crate) fn render_models(app: &mut App, ui: &mut Ui<'_>) {
     let hint = app.tr(Text::SettingsModelsHint);
     let small = ui.theme().font_size_sm;
+    let muted = ui.theme().muted_foreground;
     ui.row().w_fill().px(SETTINGS_ROW_PAD_X).children(|ui| {
-        ui.text(hint).muted().text_size(small);
+        ui.text(hint).text_size(small).text_color(muted);
     });
     render_providers(app, ui);
-    render_edit_dialog(app, ui);
+    catalog_card(app, ui);
+    crate::settings_editor::render(app, ui);
     render_add_dialog(app, ui);
 }
 
@@ -57,7 +47,7 @@ pub(crate) fn render_translation(app: &mut App, ui: &mut Ui<'_>) {
     render_providers(app, ui);
     group_label(ui, app.tr(Text::SettingsDefaultModel));
     card(ui, |ui| render_default_model(app, ui));
-    render_edit_dialog(app, ui);
+    crate::settings_editor::render(app, ui);
     render_add_dialog(app, ui);
 }
 
@@ -129,47 +119,84 @@ fn render_engine(app: &mut App, ui: &mut Ui<'_>) {
     });
 }
 
-/// 服务列表:每行 logo / 名称 / host · N 个模型 / 启用开关 / ⋯(编辑、删除)。
-///
-/// 原版 settings_models.rs 的行口径;标题与「添加服务」按钮由页面层给。
+/// 服务列表:卡片内每行 name / host · N 个模型 / 启用开关 / ⋯(编辑、测试、删除)。
 fn render_providers(app: &mut App, ui: &mut Ui<'_>) {
+    let providers = app.config.providers.clone();
     let mut remove: Option<String> = None;
+    let mut edit: Option<String> = None;
+    let mut toggle: Option<(String, bool)> = None;
+    // (id, base_url, effective key) —— 与源码菜单里的「测试连接」对应。
+    let mut test: Option<(String, String, String)> = None;
     card(ui, |ui| {
-        let providers = app.config.providers.clone();
         for (index, provider) in providers.iter().enumerate() {
             if index > 0 {
                 row_divider(ui);
             }
-            row(app, ui, provider, &mut remove);
+            row(
+                app,
+                ui,
+                provider,
+                &mut edit,
+                &mut remove,
+                &mut toggle,
+                &mut test,
+            );
         }
         if providers.is_empty() {
-            let empty = app.tr(Text::SettingsProviderEmpty);
-            ui.row()
+            let empty = app.tr(Text::SettingsNoProviders);
+            let empty_desc = app.tr(Text::SettingsNoProvidersDesc);
+            let small = ui.theme().font_size_sm;
+            let muted = ui.theme().muted_foreground;
+            let title_size = ui.theme().font_size + 2.;
+            ui.column()
                 .w_fill()
+                .items_center()
+                .gap(6.)
                 .px(SETTINGS_ROW_PAD_X)
-                .py(SETTINGS_ROW_PAD_Y)
+                .py(28.)
                 .children(|ui| {
-                    ui.text(empty).muted();
+                    ui.text(empty).text_size(title_size).font_medium();
+                    ui.text(empty_desc).text_size(small).text_color(muted);
                 });
         }
     });
+    if let Some((id, enabled)) = toggle
+        && let Some(slot) = app.config.providers.iter_mut().find(|slot| slot.id == id)
+    {
+        slot.enabled = Some(enabled);
+        save_config(app);
+    }
+    if let Some(id) = edit {
+        app.settings_edit = Some(crate::settings_editor::ProviderEdit::open(Some(&id), app));
+    }
     if let Some(id) = remove {
         let _ = app.config.remove_provider(&id);
         // 被删基座若是默认模型来源,清掉引用。
         app.config.ensure_translation_model();
         save_config(app);
     }
+    if let Some((id, base_url, key)) = test {
+        crate::settings_probe::test_connection(app, ui, &id, base_url, key);
+    }
 }
 
 /// 一个服务行。
-fn row(app: &mut App, ui: &mut Ui<'_>, provider: &ProviderProfile, remove: &mut Option<String>) {
+fn row(
+    app: &App,
+    ui: &mut Ui<'_>,
+    provider: &ProviderProfile,
+    edit: &mut Option<String>,
+    remove: &mut Option<String>,
+    toggle: &mut Option<(String, bool)>,
+    test: &mut Option<(String, String, String)>,
+) {
     let small = ui.theme().font_size_sm;
     let muted = ui.theme().muted_foreground;
     let size = ui.theme().font_size;
     let summary = format!(
         "{} · {}",
         provider_host(provider),
-        aimio_i18n::fill(
+        fill(
             app.tr(Text::SettingsProviderModelsCount),
             &[("count", &provider.models.len().to_string())]
         )
@@ -177,6 +204,11 @@ fn row(app: &mut App, ui: &mut Ui<'_>, provider: &ProviderProfile, remove: &mut 
     let title = provider.name.clone();
     let enabled = provider.is_enabled();
     let id = provider.id.clone();
+    let test_target = (
+        id.clone(),
+        provider.base_url.clone(),
+        provider.effective_api_key(),
+    );
     ui.row()
         .w_fill()
         .min_h(SETTINGS_ROW_MIN_H)
@@ -200,17 +232,13 @@ fn row(app: &mut App, ui: &mut Ui<'_>, provider: &ProviderProfile, remove: &mut 
                 })
                 .1;
             if identity.clicked() {
-                app.settings_edit = Some(new_edit(Some(&id), app));
+                *edit = Some(id.clone());
             }
             let mut checked = enabled;
-            ui.switch(&mut checked, "");
-            if checked != enabled
-                && let Some(slot) = app.config.providers.iter_mut().find(|slot| slot.id == id)
-            {
-                slot.enabled = Some(checked);
-                save_config(app);
+            if ui.switch(&mut checked, "").changed() {
+                *toggle = Some((id.clone(), checked));
             }
-            // ⋯ 菜单:编辑 / 删除。
+            // ⋯ 菜单:编辑 / 测试连接 / 删除。
             let more = app.tr(Text::More);
             let trigger = ui
                 .button("")
@@ -220,11 +248,16 @@ fn row(app: &mut App, ui: &mut Ui<'_>, provider: &ProviderProfile, remove: &mut 
                 .icon_only()
                 .tooltip(more)
                 .response();
-            let edit = app.tr(Text::SettingsProviderEdit);
+            let edit_label = app.tr(Text::SettingsProviderEdit);
+            let test_label = app.tr(Text::TestConnection);
             let delete = app.tr(Text::SettingsRemoveFolder);
             ui.popover(&trigger).children(|ui| {
-                if ui.menu_item(edit).icon(IconName::Edit).clicked() {
-                    app.settings_edit = Some(new_edit(Some(&id), app));
+                if ui.menu_item(edit_label).icon(IconName::Edit).clicked() {
+                    *edit = Some(id.clone());
+                    ui.close_popover();
+                }
+                if ui.menu_item(test_label).icon(IconName::Play).clicked() {
+                    *test = Some(test_target.clone());
                     ui.close_popover();
                 }
                 if ui
@@ -352,7 +385,12 @@ fn render_add_dialog(app: &mut App, ui: &mut Ui<'_>) {
     if let Some((name, base_url)) = chosen {
         ui.close_dialog("provider-add");
         app.settings_add_open = false;
-        app.settings_edit = Some(new_edit_preset(name, base_url, app));
+        app.settings_edit = Some(crate::settings_editor::ProviderEdit::open_preset(
+            name,
+            base_url,
+            preset_kind(name),
+            app,
+        ));
     }
     if cancelled {
         ui.close_dialog("provider-add");
@@ -360,21 +398,13 @@ fn render_add_dialog(app: &mut App, ui: &mut Ui<'_>) {
     }
 }
 
-/// 新建草稿:预设名称 + 基址回填(原版 open_provider_editor_from_preset)。
-fn new_edit_preset(name: &str, base_url: &str, app: &App) -> ProviderEdit {
-    let kind = match name {
+/// 预设名 → 基座种类(前三家有专属预置模型,其余走自定义端点)。
+fn preset_kind(name: &str) -> ProviderKind {
+    match name {
         "DeepSeek" => ProviderKind::DeepSeek,
         "OpenCode Go" => ProviderKind::OpenCodeGo,
         "智谱 GLM" => ProviderKind::ZhipuGlm,
         _ => ProviderKind::Custom,
-    };
-    ProviderEdit {
-        id: None,
-        kind,
-        name: app.config.unique_provider_name(name),
-        base_url: base_url.to_owned(),
-        api_key: String::new(),
-        key_env: String::new(),
     }
 }
 
@@ -460,127 +490,73 @@ fn models_of(providers: &[ProviderProfile], id: &str) -> Vec<ModelProfile> {
         .unwrap_or_default()
 }
 
-/// 打开编辑对话框:已有基座读当前值;新建(无 id)用预设回填。
-fn new_edit(id: Option<&str>, app: &App) -> ProviderEdit {
-    match id.and_then(|id| app.config.provider(id)) {
-        Some(provider) => ProviderEdit {
-            id: Some(provider.id.clone()),
-            kind: provider.kind,
-            name: provider.name.clone(),
-            base_url: provider.base_url.clone(),
-            api_key: provider.api_key.clone(),
-            key_env: provider.key_env.clone().unwrap_or_default(),
-        },
-        None => ProviderEdit {
-            id: None,
-            kind: ProviderKind::Custom,
-            name: String::new(),
-            base_url: String::new(),
-            api_key: String::new(),
-            key_env: String::new(),
-        },
-    }
-}
-
-/// 编辑对话框:name / base_url / api_key / key_env;确认 = upsert + 写盘。
-///
-/// take-then-restore:草稿从 `App.settings_edit` 取出避免闭包借用,
-/// 本帧未提交则放回下一帧继续(与 prompts.rs 同一模式)。
-fn render_edit_dialog(app: &mut App, ui: &mut Ui<'_>) {
-    let Some(mut edit) = app.settings_edit.take() else {
-        return;
-    };
-    if ui.dialog_dismissed("provider-edit") {
-        app.settings_edit = None;
-        return;
-    }
-    if !ui.is_dialog_open("provider-edit") {
-        ui.open_dialog("provider-edit");
-    }
-    let locale = app.locale;
-    let title = if edit.id.is_some() {
-        tr(locale, Text::SettingsProviderEdit)
+/// models.dev 目录状态 + 手动更新(原版模型页底部卡片)。
+fn catalog_card(app: &mut App, ui: &mut Ui<'_>) {
+    let small = ui.theme().font_size_sm;
+    let muted = ui.theme().muted_foreground;
+    let danger = ui.theme().danger;
+    let line = if app.catalog.is_empty() {
+        app.tr(Text::SettingsCatalogEmpty).to_owned()
     } else {
-        tr(locale, Text::SettingsProviderAdd)
+        let base = fill(
+            app.tr(Text::SettingsCatalogLine),
+            &[("count", &app.catalog.len().to_string())],
+        );
+        match crate::settings_probe::catalog_age_days(&app.catalog) {
+            Some(0) => format!("{base} · {}", app.tr(Text::SettingsCatalogToday)),
+            Some(days) => format!(
+                "{base} · {}",
+                fill(
+                    app.tr(Text::SettingsCatalogUpdated),
+                    &[("days", &days.to_string())]
+                )
+            ),
+            None => base,
+        }
     };
-    let (name_label, base_label, key_label, env_label, cancel_label, save_label) = (
-        tr(locale, Text::SettingsProviderName),
-        tr(locale, Text::SettingsProviderBaseUrl),
-        tr(locale, Text::SettingsProviderApiKey),
-        tr(locale, Text::SettingsProviderKeyEnv),
-        tr(locale, Text::UnsavedCancel),
-        tr(locale, Text::Save),
-    );
-    let mut commit = false;
-    ui.dialog("provider-edit").title(title).children(|ui| {
-        ui.column().w_fill().gap(SPACE_3).children(|ui| {
-            ui.text_input(&mut edit.name)
-                .placeholder(name_label)
-                .w_fill();
-            ui.text_input(&mut edit.base_url)
-                .placeholder(base_label)
-                .w_fill();
-            ui.text_input(&mut edit.api_key)
-                .password()
-                .placeholder(key_label)
-                .w_fill();
-            ui.text_input(&mut edit.key_env)
-                .placeholder(env_label)
-                .w_fill();
-
-            ui.row().justify_end().gap(SPACE_2).children(|ui| {
-                if ui.button(cancel_label).ghost().clicked() {
-                    ui.close_dialog("provider-edit");
-                }
-                if ui.button(save_label).primary().clicked() {
-                    ui.close_dialog("provider-edit");
-                    commit = true;
+    let update = if app.catalog_loading {
+        app.tr(Text::SettingsCatalogUpdating)
+    } else {
+        app.tr(Text::SettingsCatalogUpdate)
+    };
+    let error = app.catalog_error.clone();
+    let mut refresh = false;
+    card(ui, |ui| {
+        ui.row()
+            .w_fill()
+            .min_h(54.)
+            .items_center()
+            .gap(SPACE_3)
+            .px(SETTINGS_ROW_PAD_X)
+            .children(|ui| {
+                ui.text(line).text_size(small).text_color(muted).truncate();
+                ui.spacer();
+                if ui
+                    .button(update)
+                    .outline()
+                    .small()
+                    .disabled(app.catalog_loading)
+                    .clicked()
+                {
+                    refresh = true;
                 }
             });
-        });
+        if let Some(error) = error {
+            ui.row()
+                .w_fill()
+                .px(SETTINGS_ROW_PAD_X)
+                .pb(10.)
+                .children(|ui| {
+                    ui.text(fill(
+                        app.tr(Text::SettingsCatalogFailed),
+                        &[("error", &error)],
+                    ))
+                    .text_size(small)
+                    .text_color(danger);
+                });
+        }
     });
-    if commit {
-        // name 唯一化(原版 unique_provider_name 口径);base_url 去结尾斜杠。
-        let mut name = edit.name.trim().to_owned();
-        if name.is_empty() {
-            name = edit.kind.preset_name().to_owned();
-        }
-        name = app.config.unique_provider_name(&name);
-        let base_url = edit.base_url.trim().trim_end_matches('/').to_owned();
-        if let Some(id) = edit.id.clone()
-            && let Some(existing) = app.config.provider(&id).cloned()
-        {
-            let mut profile = existing;
-            profile.name = name;
-            profile.base_url = base_url;
-            profile.api_key = edit.api_key.trim().to_owned();
-            profile.key_env =
-                (!edit.key_env.trim().is_empty()).then(|| edit.key_env.trim().to_owned());
-            app.config.upsert_provider(profile);
-        } else {
-            let id = app.config.next_provider_id(edit.kind);
-            let mut profile = ProviderProfile {
-                id,
-                name,
-                kind: edit.kind,
-                base_url,
-                protocol: Protocol::OpenAi,
-                api_key: edit.api_key.trim().to_owned(),
-                key_env: (!edit.key_env.trim().is_empty()).then(|| edit.key_env.trim().to_owned()),
-                enabled: Some(true),
-                models: Vec::new(),
-            };
-            // 预设基座自带默认模型(DeepSeek/Zhipu/OpenCode Go)。
-            let preset = edit.kind.preset();
-            if !preset.model.is_empty() {
-                profile.models.push(ModelProfile::new(preset.model));
-            }
-            app.config.upsert_provider(profile);
-        }
-        app.config.ensure_translation_model();
-        save_config(app);
-        app.settings_edit = None;
-    } else {
-        app.settings_edit = Some(edit);
+    if refresh {
+        crate::settings_probe::refresh_catalog(app, ui);
     }
 }
