@@ -29,11 +29,12 @@ const HOVER_LIFT: f32 = 2.;
 
 /// 进入某个目录的宫格:栈从工作区根起逐级到该目录(面包屑完整,原版 open_gallery_to)。
 pub(crate) fn open(app: &mut App, dir: PathBuf) {
-    let dir = dir.canonicalize().unwrap_or(dir);
+    // 统一成去掉 `\\?\` 的绝对路径:宫格栈与侧栏树用同一种写法。
+    let dir = crate::workspace::plain(&dir);
     app.gallery_stack.clear();
     match crate::workspace::workspace_root_for(&dir, &app.workspaces) {
         Some(root) => {
-            let root = root.canonicalize().unwrap_or(root);
+            let root = crate::workspace::plain(&root);
             app.gallery_stack.push(root.clone());
             if let Ok(relative) = dir.strip_prefix(&root) {
                 let mut current = root;
@@ -48,6 +49,14 @@ pub(crate) fn open(app: &mut App, dir: PathBuf) {
         None => app.gallery_stack.push(dir),
     }
     app.main_view = MainView::Gallery;
+    sync_tree(app);
+}
+
+/// 目录栈变化后让侧栏树跟随(展开到当前目录并高亮它)。
+fn sync_tree(app: &mut App) {
+    if let Some(dir) = app.gallery_stack.last().cloned() {
+        crate::sidebar::sync_to(app, &dir);
+    }
 }
 
 /// 当前宫格目录(栈顶;空栈 = 第一工作区根)。
@@ -131,7 +140,10 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         });
 
         match open {
-            Some((true, dir)) => app.gallery_stack.push(dir),
+            Some((true, dir)) => {
+                app.gallery_stack.push(dir);
+                sync_tree(app);
+            }
             Some((false, path)) => {
                 // 先回文档视图,再走打开(未保存确认在 open_document 里)。
                 app.main_view = MainView::Document;
@@ -197,6 +209,7 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
     });
     if let Some(index) = back_to {
         app.gallery_stack.truncate(index + 1);
+        sync_tree(app);
     }
 }
 

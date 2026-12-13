@@ -136,13 +136,30 @@ fn render_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
 }
 
-/// 工作区区:当前工作区行(高亮)+ 顶层目录/文件列表 + 其他工作区根行。
+/// 工作区区:工作区根行按添加顺序固定排列;当前工作区行高亮,树跟在它下面,
+/// 点其他行只切当前工作区,不移动行的位置。
 fn render_workspaces(app: &mut App, ui: &mut cpui::Ui<'_>) {
     ui.scroll().w_fill().h_fill().children(|ui| {
         ui.column().w_fill().p(SPACE_1).children(|ui| {
-            render_active_header(app, ui);
-            render_entries(app, ui);
-            render_other_workspaces(app, ui);
+            let roots = app.workspaces.clone();
+            let mut current = app.active_workspace.clone();
+            for root in &roots {
+                if Some(root) == app.active_workspace.as_ref() {
+                    render_active_header(app, ui);
+                    render_entries(app, ui);
+                } else {
+                    let label = root_label(root);
+                    ui.sidebar_item(&mut current, Some(root.clone()), label)
+                        .icon(IconName::Folder);
+                }
+            }
+            if current != app.active_workspace
+                && let Some(new) = current
+            {
+                // 点其他工作区行:切为当前工作区并进入它的宫格(原版根行行为)。
+                app.active_workspace = Some(new.clone());
+                crate::gallery::open(app, new);
+            }
         });
     });
 }
@@ -238,33 +255,34 @@ fn render_active_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
 }
 
-/// 其他工作区根行:点行切换当前工作区(原版根行列表)。
-fn render_other_workspaces(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    let Some(active) = app.active_workspace.clone() else {
-        return;
-    };
-    let others: Vec<PathBuf> = app
+/// 宫格目录变化后让树跟随:展开到当前目录并高亮它,本工作区内其余展开项收起
+/// (面包屑回退逐级收叠);其他工作区的展开状态不受影响。
+pub(crate) fn sync_to(app: &mut App, dir: &Path) {
+    // 宫格栈存 canonicalize 过的路径;树与工作区用去掉 `\\?\` 前缀的普通绝对路径。
+    let dir = crate::workspace::absolute(dir);
+    let Some(root) = app
         .workspaces
         .iter()
-        .filter(|root| **root != active)
+        .filter(|root| dir.starts_with(root))
+        .max_by_key(|root| root.as_os_str().len())
         .cloned()
-        .collect();
-    if others.is_empty() {
+    else {
         return;
+    };
+    // 当前路径:工作区根 → 当前目录。
+    let mut path = vec![dir.clone()];
+    let mut current = dir.parent();
+    while let Some(at) = current {
+        path.push(at.to_path_buf());
+        if at == root.as_path() {
+            break;
+        }
+        current = at.parent();
     }
-    let mut current = Some(active.clone());
-    for root in others {
-        let label = root_label(&root);
-        ui.sidebar_item(&mut current, Some(root.clone()), label)
-            .icon(IconName::Folder);
-    }
-    if current.as_ref() != Some(&active)
-        && let Some(new) = current
-    {
-        // 点根行:切到该工作区并进入它的宫格(原版根行行为)。
-        crate::gallery::open(app, new.clone());
-        app.active_workspace = Some(new);
-    }
+    app.expanded
+        .retain(|open| !open.starts_with(&root) || path.contains(open));
+    app.expanded.extend(path);
+    app.sidebar_selected = Some(dir);
 }
 
 /// 底部:设置入口(左对齐,与树行同一网格;原版齿轮 + 文字在左下)。
@@ -335,7 +353,6 @@ fn render_entries(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let expanded = app.expanded.clone();
     let mut open_doc: Option<PathBuf> = None;
     let mut open_gallery: Option<PathBuf> = None;
-    let mut toggle: Option<PathBuf> = None;
     let mut actions: Vec<MenuAction> = Vec::new();
     let row_height = ui.theme().row_height;
     let total = visible_rows(&entries, &expanded) as f32 * row_height;
@@ -352,7 +369,6 @@ fn render_entries(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 selected.as_deref(),
                 &mut open_doc,
                 &mut open_gallery,
-                &mut toggle,
                 &mut actions,
                 &menu_state,
                 locale,
@@ -362,12 +378,7 @@ fn render_entries(app: &mut App, ui: &mut cpui::Ui<'_>) {
         app.sidebar_selected = Some(path.clone());
         app.open_document(path);
     }
-    if let Some(path) = toggle
-        && !app.expanded.remove(&path)
-    {
-        app.expanded.insert(path);
-    }
-    // 目录整行点击:进入该目录宫格(原版 sidebar.rs 口径),并切换树的展开状态。
+    // 目录整行点击:进入该目录宫格(树由宫格同步展开到该目录)。
     if let Some(path) = open_gallery {
         crate::gallery::open(app, path);
     }
@@ -401,7 +412,6 @@ fn render_entries_at(
     selected: Option<&Path>,
     open_doc: &mut Option<PathBuf>,
     open_gallery: &mut Option<PathBuf>,
-    toggle: &mut Option<PathBuf>,
     actions: &mut Vec<MenuAction>,
     menu_state: &menu::MenuState,
     locale: aimio_i18n::Locale,
@@ -409,13 +419,13 @@ fn render_entries_at(
     for entry in entries {
         let is_dir = entry.kind == Kind::Directory;
         let is_expanded = is_dir && expanded.contains(&entry.path);
-        let is_selected = !is_dir && selected == Some(entry.path.as_path());
+        // 宫格当前目录与当前文档都用同一个选中高亮。
+        let is_selected = selected == Some(entry.path.as_path());
         let (response, dots) = entry_row(ui, entry, depth, is_expanded, is_selected, locale);
         if response.clicked() {
             if is_dir {
-                // 整行可点:宫格跳到这个目录(原版口径),同时切换树的展开状态。
+                // 整行可点:宫格跳到这个目录(树由宫格同步展开到该目录)。
                 *open_gallery = Some(entry.path.clone());
-                *toggle = Some(entry.path.clone());
             } else {
                 *open_doc = Some(entry.path.clone());
             }
@@ -439,7 +449,6 @@ fn render_entries_at(
                             selected,
                             open_doc,
                             open_gallery,
-                            toggle,
                             actions,
                             menu_state,
                             locale,

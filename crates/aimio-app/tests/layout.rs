@@ -112,6 +112,40 @@ fn workspace_row_folds_the_tree_to_one_line() {
 }
 
 #[test]
+fn gallery_and_tree_follow_each_other() {
+    let root = workspace("follow");
+    let name = root.file_name().unwrap().to_string_lossy().into_owned();
+    let mut harness = Harness::with(
+        Setup::new().size(1440, 900),
+        aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+    );
+    harness.settle();
+    let has = |harness: &Harness<_>, label: &str| {
+        harness
+            .all(Role::Label)
+            .into_iter()
+            .any(|element| element.name() == Some(label))
+    };
+
+    // 宫格点卡片进 sub:树跟着展开到 sub,子文件出现。
+    harness.click(Role::Button, "sub");
+    harness.settle();
+    assert!(has(&harness, "b.md"), "tree follows the gallery");
+
+    // 面包屑回退到根:树收起 sub。
+    harness.click(Role::Button, &name);
+    harness.settle();
+    assert!(!has(&harness, "b.md"), "breadcrumb folds the tree");
+
+    // 树上点 sub:宫格进 sub(卡片 b 出现)。
+    harness.click(Role::Label, "sub");
+    harness.settle();
+    harness.get(Role::Button, "b");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn gallery_cards_keep_ratio_columns_and_gap() {
     let root = workspace("gallery");
     let mut harness = Harness::with(

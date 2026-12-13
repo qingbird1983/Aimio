@@ -74,13 +74,19 @@ pub fn native(path: &Path) -> PathBuf {
 /// 解析不到（路径不存在）时原样返回，交给调用方按"不存在"处理。
 pub fn absolute(path: &Path) -> PathBuf {
     if path.is_absolute() {
-        return path.to_path_buf();
+        return plain(path);
     }
     let Ok(resolved) = std::fs::canonicalize(path) else {
         return path.to_path_buf();
     };
     // Windows 的 `canonicalize` 会加 `\\?\` 扩展前缀，去掉它保持路径可读。
-    let text = resolved.to_string_lossy();
+    plain(&resolved)
+}
+
+/// 去掉 Windows `canonicalize` 的 `\\?\` 扩展前缀（不做 IO），
+/// 让宫格栈、侧栏树与工作区配置用同一种写法比较。
+pub fn plain(path: &Path) -> PathBuf {
+    let text = path.to_string_lossy();
     PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(&text))
 }
 

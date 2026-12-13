@@ -324,7 +324,11 @@ pub(crate) fn offscreen(
     app.translation_side_by_side = both;
     app.debug_translate = run_translate;
     if let Some(dir) = workspace {
-        crate::sidebar::add_workspace(&mut app, dir);
+        // 自检可以给多个工作区(分号分隔),验证多行布局;实机由文件对话框逐个添加。
+        let list = dir.to_string_lossy().to_string();
+        for root in list.split(';').filter(|part| !part.is_empty()) {
+            crate::sidebar::add_workspace(&mut app, PathBuf::from(root));
+        }
         // 离屏没有后台线程的调度,直接同步扫描一次。
         app.scanned = app
             .workspaces
