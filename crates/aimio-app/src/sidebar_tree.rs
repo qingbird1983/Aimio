@@ -18,9 +18,6 @@ const INDENT: f32 = 14.;
 const PAD: f32 = 4.;
 const ICON: f32 = 18.;
 const BUTTON: f32 = 24.;
-/// 折叠三角的线宽与半长。
-const CHEVRON_WIDTH: f32 = 1.4;
-const CHEVRON_RADIUS: f32 = 3.4;
 
 /// 一行树项(只带绘制/点击需要的字段,不复制子树)。
 struct TreeRow {
@@ -93,25 +90,18 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     };
     let row_height = ui.theme().row_height;
     let (hover_fill, selected_fill) = row_fills(&ui.theme());
-    let (ink, muted, font_size) = {
+    let (ink, muted, faint, font_size) = {
         let theme = ui.theme();
-        (theme.foreground, theme.muted_foreground, theme.font_size)
+        (
+            theme.foreground,
+            theme.muted_foreground,
+            theme.muted,
+            theme.font_size,
+        )
     };
     let selected = app.sidebar_selected.clone();
     let hover = app.tree_hover.clone();
     let menu_path = app.tree_menu.clone();
-    // 折叠三角的转动:收起 0(指向右) → 展开 90°(指向下)。
-    let angles: Vec<f32> = rows
-        .iter()
-        .map(|row| {
-            if row.dir {
-                crate::motion::fold(ui, ("tree-chevron", &row.path), row.open)
-                    * std::f32::consts::FRAC_PI_2
-            } else {
-                0.
-            }
-        })
-        .collect();
     let height = (rows.len() as f32 * row_height).max(1.);
     let canvas = ui.scroll().w_fill().h_fill().children(|ui| {
         ui.canvas(Sizing::FILL, height)
@@ -136,7 +126,18 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                     let x = PAD + 6. + INDENT * row.depth as f32;
                     if row.dir {
                         if hovered || in_menu {
-                            chevron(p, (x + ICON / 2., cy), angles[index], color);
+                            // 悬停时文件夹原位换成小一号的浅灰三角。
+                            let icon = if row.open {
+                                IconName::ChevronDown
+                            } else {
+                                IconName::ChevronRight
+                            };
+                            let size = 14.;
+                            p.icon(
+                                icon,
+                                Rect::new(x + (ICON - size) / 2., cy - size / 2., size, size),
+                                faint,
+                            );
                         } else {
                             let icon = if row.open {
                                 IconName::FolderOpen
@@ -196,11 +197,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         }
         Some((y / row_height) as usize)
     };
-    let hovered = if canvas.hovered() {
-        pointer.and_then(row_at)
-    } else {
-        None
-    };
+    let hovered = pointer.and_then(row_at);
     let hover_path = hovered.map(|index| rows[index].path.clone());
     if app.tree_hover != hover_path {
         app.tree_hover = hover_path;
@@ -276,17 +273,6 @@ fn activate(app: &mut App, row: &TreeRow) {
         app.sidebar_selected = Some(path.clone());
         app.open_document(path);
     }
-}
-
-/// 折叠三角:基础形状指向右,`angle` 顺时针旋转(90° 指向下)。
-fn chevron(p: &mut cpui::Painter<'_>, center: (f32, f32), angle: f32, color: cpui::Color) {
-    let (sin, cos) = angle.sin_cos();
-    let rotate = |x: f32, y: f32| (center.0 + x * cos - y * sin, center.1 + x * sin + y * cos);
-    let a = rotate(-CHEVRON_RADIUS, -CHEVRON_RADIUS);
-    let b = rotate(CHEVRON_RADIUS, 0.);
-    let c = rotate(-CHEVRON_RADIUS, CHEVRON_RADIUS);
-    p.line(a, b, CHEVRON_WIDTH, color);
-    p.line(b, c, CHEVRON_WIDTH, color);
 }
 
 /// 名称超出可用宽度时按字符截断并加省略号。
