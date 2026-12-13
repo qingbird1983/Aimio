@@ -2,54 +2,59 @@
 
 > 模板文件:每轮会话收尾**整体重写**本卡(覆盖式,不追加),≤ 150 行(规则见 `.agents/README.md`)。
 
-- 更新:2026-12-13(会话主题:**实机验收三症状排查 = 过期 release 构建,P-007**)
+- 更新:2026-12-13(会话主题:**实机三症状定位 = 弹簧 target 滞后一帧 + 变化帧不 repaint,已修**)
 
 ## 当前状态(对照 roadmap 看板)
 
 - **治理级别:T2(标准)· 模板版本:v2.1**。Phase-1 UI 功能面已落地(Q-085~Q-089 宫格精修
-  b2edf7e 已提交),处于**所有者实机验收**阶段(清单 `docs/design/specs/phase-1/acceptance.md`)。
-- **所有者验收报的三症状(悬停粘滞 / 偶发不触发 / 转场完全没有)根因 = 跑了过期构建**:
-  `target/release/aimio-md.exe` 是当天 10:43 构建,宫格精修 22:29 才提交——旧版指纹与症状
-  逐项吻合(旧版收回无弹簧物理、旧版宫格根本没有卡片转场)。**不是代码缺陷,未开 Q 行。**
-  证据链:旧 exe 二进制无新代码特征字符串;新代码在 harness 全绿(含本次新增的两个回归守门测试)。
-- **release exe 已用正确包名重建**(23:02,`cargo build --release -p aimio`,d27237f 时点源码)。
-- 新增回归测试(tests/layout.rs):`gallery_hover_opens_and_recovers`(悬停开合像素级往返)、
-  `gallery_transition_survives_a_held_press`(hover 建立 → 按住 300ms + 微动 → 松开的实机序列)。
-- **门禁全绿**:fmt / clippy --all-targets -D warnings / test --locked(22 套 ok)/
-  check-size(1 项 briefs 本地目录软上限提醒,不阻断)/ check-secrets(700 文件)。
-- 版本控制:本地 git(main);无远端;无 tag。最新提交 d27237f。
+  b2edf7e),处于**所有者实机验收**阶段(清单 `docs/design/specs/phase-1/acceptance.md`)。
+- **实机三症状(收回瞬间跳变 / 偶发不触发悬停 / 转场无)第二轮定位出真根因并已修**(6c4df80):
+  弹簧在构建开头 advance,读到的是**上一帧**写入的悬停值;悬停变化帧弹簧不动、`moving=false`
+  → 不 repaint → **帧流断**(后续移动 `hover_changed()` 已是 false 不触发重绘)→ 卡片粘在旧
+  姿态,直到下一次点击才勉强动一步——粘滞 / 不打开 / 「直接回落」三症状同源。
+  修复 = 悬停跨帧变化时 `request_repaint()`(card.rs),保证下一帧必然存在,弹簧拿到新目标。
+- **实机诊断日志已入仓**(env `AIMIO_MD_DEBUG_GALLERY=1` → 追加写 `%TEMP%\aimio-md-debug.log`):
+  spring REINIT / hover 变化 / press intent / clicked / nav / poll 捕获 / armed 存废 / start。
+  下一轮仍报转场问题时**先要日志**再猜。
+- **教训修正**:上一轮把三症状归因为「过期 release 构建」并写了 P-007——**该结论对用户实测
+  不成立**(新构建下症状仍在),P-007 里「构建新鲜度先查」的方法论保留,但症状根因以本轮
+  滞后一帧机理为准。
+- release exe 已含修复重建(23:28);门禁全绿(clippy / test 22 套 / check-size / check-secrets)。
+- 版本控制:本地 git(main);无远端;无 tag。最新提交 6c4df80。
 
 ## 上一轮完成了什么(3~5 条)
 
-- 三症状排查:cpui hover/hits/帧调度链逐环验证(源码级)+ harness 复现测试(无法复现)
-  → 转向构建新鲜度假设 → exe 字符串指纹(0 命中)石锤过期构建。
-- 用正确包名重建 release(`-p aimio`;`-p aimio-md` 是解析库,不产 exe)。
-- 新增 2 个回归守门测试;pitfall P-007 沉淀(过期构建 + 包名陷阱两个知识点)。
-- 门禁全连 + 提交 d27237f;全局 memory 项目条目同步。
+- cpui 源码级复盘(hot/hits/FrameClock/locals.retain/frames 递增)+ 用户二轮实测反馈
+  「纸张上翻有效」确证新代码在跑 → 根因锁定滞后一帧断帧流,一行修复。
+- 新增实机诊断日志链路(gallery::debug_log,3 个文件挂点)。
+- release 重建并验证(诊断字符串命中 exe);门禁全绿;提交 6c4df80。
 
 ## 下一步(下会话从这里开工)
 
-1. **等所有者用新 release exe 重新实机验收**:宫格手感(弹簧/按钮/转场)与 briefs/222 对照;
-   验收清单 `docs/design/specs/phase-1/acceptance.md` 仍是总纲,失败项才开 Q 行。
-2. Phase-1 收尾报告:`docs/design/specs/phase-1/report.md`,验收通过后按模板写。
-3. 已登记缺口(backlog 意向,未建行):Switch 转场快照观测点(侧栏树行 press 不可达,现硬切)、
-   宫格页标题区(原版「主页」标题,本仓未做)、图片预览(Q-074 链路一起)。
-4. 每轮开工步骤 0:债务清点(backlog + 本卡未决 + 上轮移交)。
+1. **等所有者用 23:28 之后的 release exe 重验三症状**:
+   - 悬停粘滞 / 偶发不触发:按机理应已消失(变化帧保证下一帧);
+   - 转场:修复后仍无的话,设 `AIMIO_MD_DEBUG_GALLERY=1` 复现一次,**取
+     `%TEMP%\aimio-md-debug.log` 分析 press intent / armed / start 链路断在哪**。
+2. 若收回手感仍「无弹簧感」:欠阻尼过冲被 `pose.flap.clamp(0.,1.)` 削平(收回方向过冲
+   ≈6.7%×5px≈0.33px 不可见)——调 GALLERY_FLAP 阻尼或放开下界 clamp 前先与所有者对齐预期。
+3. Phase-1 收尾报告(`docs/design/specs/phase-1/report.md`)——验收通过后按模板写。
+4. 已登记缺口(backlog 意向,未建行):Switch 转场快照观测点、宫格页标题区、图片预览(Q-074)。
+5. 每轮开工步骤 0:债务清点(backlog + 本卡未决 + 上轮移交)。
 
 ## 未决问题
 
 - **真实环境未跑**:验收清单全部 ☐ 项(网络测试连接 / 拉取模型 / 更新目录、另存为 / 导出到、
-  录制键位即时生效、翻译选区端到端、目录滚轮跟随、长文档滚动与跳转手感、**重启后的恢复**
-  与**添加文件夹的对话框外观**);宫格手感(弹簧/按钮/转场实机观感)也在其中——**待用新构建重验**。
-- 转场 Switch 场景:侧栏树行点击进目录无 press 观测点(cpui tree 组件内部处理),硬切;
-  观测点出现(补丁或组件回调)时按 gallery-cards §7.2 接入。
-- 审计发现 7:`aimio-update` 未接线 + `image_agent` 零消费者——**有意随 M6**,不是遗漏。
-- 翻译链路:分屏滚动同步(设置项在,行为未接,backlog)、译文视图滚动时的目录高亮。
-- cpui 本机 5 个本地补丁不变(`ca4adc6` More 三点、`5fcb2b6` 界面文字取色、`3c8d4cb` 图标/行取色、
-  `27dfec8` 文件夹 IFileDialog、`6af22bf` 程序化打开上下文菜单),升级 cpui 时要重放;research/02 §5。
-- 窗口化残留:拖滚动条一次到底可能需要二次;首次滚过未测区域滚动条长度轻微变化;跳转首帧微调。
-- 目录面板 docked 形态需 ≥1660 宽窗口;models.dev 目录首次为空;关于页更新检查 / 下载 / 安装
-  待 `aimio-update` 接入;预览的 SVG / 远程图片需要产品级网络策略(红线:网络只在 translate/update)。
+  录制键位即时生效、翻译选区端到端、目录滚轮跟随、长文档滚动与跳转手感、重启恢复、
+  添加文件夹对话框外观);宫格手感待用修复后构建重验。
+- **转场实机无动画的根因未拿到证据**:harness 按住序列全绿,实机待诊断日志。
+  候选:press 帧断流清 armed / capture 失败 / animating 链(实机 FrameClock)断。
+- 转场 Switch 场景:侧栏树行 press 不可达,硬切;观测点出现时按 gallery-cards §7.2 接入。
+- 审计发现 7:`aimio-update` 未接线 + `image_agent` 零消费者——有意随 M6。
+- 翻译链路:分屏滚动同步(backlog)、译文视图滚动时的目录高亮。
+- cpui 本机 5 个本地补丁不变,升级 cpui 时要重放;research/02 §5。
+- 窗口化残留:拖滚动条一次到底可能需二次;首次滚过未测区域滚动条长度轻微变化。
+- 目录面板 docked 需 ≥1660 宽;models.dev 目录首次为空;关于页更新检查待 `aimio-update`;
+  预览 SVG / 远程图片需产品级网络策略(红线:网络只在 translate/update)。
 
 ## 偏差登记(按 standards/04 §5 自毁式流程)
 
@@ -59,10 +64,13 @@
 
 ## 关键提醒(坑/规范变更/易错点,链接 pitfalls 编号)
 
-- **「实机行为与 harness 结论矛盾」先查构建新鲜度再读代码**(P-007):exe mtime 对比最后提交时间,
-  或 `grep -ac '<新代码独有字面量>' target/release/aimio-md.exe`(0=旧);验收一律先
-  `cargo build --release -p aimio` 再跑。**入口薄壳包名 = `aimio`**(顶层 `aimio-md/` 目录);
-  `-p aimio-md` 是 Markdown 解析库,不产 exe。
+- **「实机行为与 harness 结论矛盾」两个方向都要查**(P-007 + 本轮教训):①构建新鲜度
+  (exe mtime vs 最后提交;release 的 LTO 会把短字符串内联成指令立即数,`grep` 搜不到字面量
+  ≠ 旧构建,要用 pdb 大小变化/诊断字符串双证);②**悬停/姿态类断帧流**——弹簧 target 若
+  滞后一帧且变化帧不 repaint,粘滞/不触发三症状同源(已修,见 6c4df80)。**入口薄壳包名 =
+  `aimio`**(顶层 `aimio-md/` 目录);`-p aimio-md` 是解析库,不产 exe。
+- **实机诊断日志**:`AIMIO_MD_DEBUG_GALLERY=1` 时宫格悬停/按下/转场链路逐事件追加写
+  `%TEMP%imio-md-debug.log`(gallery::debug_log);实机复现 harness 测不出的问题时先开它。
 - **宫格数值唯一真源 = gallery-cards.md**:改卡片形状/姿态/弹簧/转场前先读它;
   主参考 plinth、原版交叉验证,分歧裁决看 §11——不要回退到 briefs/111 旧口径。
 - **转场快照 = 窄状态克隆**(P-006):`App: 'static` 让借用式离屏渲染不可行;快照只渲染宫格页
