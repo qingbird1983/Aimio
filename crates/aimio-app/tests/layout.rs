@@ -703,8 +703,16 @@ fn gallery_enter_transition_snaps_both_sides() {
     std::thread::sleep(std::time::Duration::from_millis(10));
     harness.frame();
     harness.release_at(center);
-    harness.frame();
-    harness.frame();
+    let r1 = harness.frame();
+    println!(
+        "frame R+1: drawn={} damaged={:.0} repaint={}",
+        r1.drawn, r1.damaged, r1.repaint
+    );
+    let r2 = harness.frame();
+    println!(
+        "frame R+2: drawn={} damaged={:.0} repaint={}",
+        r2.drawn, r2.damaged, r2.repaint
+    );
     // 转场运行中:主区是位图合成,真实元素树整体跳过(新旧目录的卡都不在)。
     assert!(
         harness.find(Role::Button, "a").is_none(),
@@ -795,6 +803,121 @@ fn gallery_hover_opens_and_recovers() {
     let _ = fs::remove_dir_all(&root);
 }
 
+/// 最小探针:完全模拟主列嵌套 + **树突变时序**:第 1 帧只画 bar,第 2 帧起才声明
+/// 位图层(转场的真实时序:真实树 → 位图层)。若树突变后位图层不渲染(主区残影),
+/// 说明 damage/重绘链路对"声明式树突变 + absolute 新层"不标脏。
+struct BitmapProbe(u32);
+
+impl cpui::App for BitmapProbe {
+    fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
+        self.0 += 1;
+        // 复现转场帧的历史:此前多次「新建 Context + Offscreen + 渲染」(armed 反复捕获)。
+        for _ in 0..10 {
+            struct Blank;
+            impl cpui::App for Blank {
+                fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
+                    ui.column()
+                        .w_fill()
+                        .h_fill()
+                        .bg(cpui::Color::hex(0xffffff))
+                        .children(|_| {});
+                }
+            }
+            let mut target = cpui::Offscreen::new(300., 240., ui.scale_factor()).unwrap();
+            let mut ctx = cpui::Context::new(ui.theme());
+            ctx.frame(&mut target, &mut Blank);
+            ctx.frame(&mut target, &mut Blank);
+            let _ = target.snapshot();
+        }
+        let red = cpui::Bitmap::from_rgba(64, 64, [255, 0, 0, 255].repeat(64 * 64)).unwrap();
+        ui.column().w_fill().h_fill().children(|ui| {
+            ui.row().w_fill().h_fill().children(|ui| {
+                // 侧栏占位(40 宽)。
+                ui.column().w(40.).h_fill().children(|_| {});
+                // 主列(多套一层,复刻 main_column 的 column 嵌套)。
+                ui.column().w_fill().h_fill().children(|ui| {
+                    ui.column().w_fill().h_fill().children(|ui| {
+                        // bar 占位(40 高)。
+                        ui.column().w_fill().h(40.).children(|_| {});
+                        if self.0 > 1 {
+                            ui.column()
+                                .absolute()
+                                .left(0.)
+                                .top(40.)
+                                .w(40.)
+                                .h(40.)
+                                .bg(cpui::Color::hex(0x3366ff))
+                                .opacity(1.)
+                                .overflow_hidden()
+                                .rounded(0.)
+                                .children(|ui| {
+                                    ui.image(&red).size(40., 40.);
+                                });
+                        }
+                    });
+                });
+            });
+        });
+    }
+}
+
+#[test]
+fn image_bitmap_renders_in_absolute_layer() {
+    let mut harness = Harness::with(Setup::new().size(400, 200), BitmapProbe(0));
+    harness.settle();
+    let rgb = pixel_at(harness.snapshot(), 400., 60., 60.);
+    assert_eq!(
+        rgb,
+        (255, 0, 0),
+        "bitmap should render red after the tree switches, got {rgb:?}"
+    );
+}
+
+/// 最小探针:custom_area + App::paint 直通渲染器 Frame 画位图(转场的备选绘制路线)。
+/// 红块经 Frame::pixels_scaled 画到 absolute 层的 rect 上。
+struct PaintProbe;
+
+impl cpui::App for PaintProbe {
+    fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
+        ui.column().w_fill().h_fill().children(|ui| {
+            ui.column()
+                .absolute()
+                .left(40.)
+                .top(40.)
+                .w(40.)
+                .h(40.)
+                .overflow_hidden()
+                .children(|ui| {
+                    ui.custom_area(7, 40., 40.);
+                });
+        });
+    }
+
+    fn paint(&mut self, tag: u32, frame: &mut cpui::Frame<'_>, rect: cpui::Rect) {
+        if tag == 7 {
+            frame.pixels_scaled(
+                rect,
+                64,
+                64,
+                &[255, 0, 0, 255].repeat(64 * 64),
+                frame.bounds(),
+            );
+        }
+    }
+}
+
+#[test]
+fn custom_area_paint_renders_bitmap() {
+    let mut harness = Harness::with(Setup::new().size(400, 200), PaintProbe);
+    harness.settle();
+    let rgb = pixel_at(harness.snapshot(), 400., 60., 60.);
+    assert_eq!(
+        rgb,
+        (255, 0, 0),
+        "custom_area bitmap should render red, got {rgb:?}"
+    );
+}
+
 /// 回归守门:指针停在卡内悬停按钮上,卡必须保持打开(settle 若仍振荡会因"永不停"
 /// 直接 panic)。hot 归按钮时卡若按 Response::hovered() 判定会收回 → 按钮消失 →
 /// 指针落回卡 → 再打开,无限弹跳;几何悬停口径(plinth library.rs 同源)不互斥。
@@ -821,6 +944,64 @@ fn gallery_hover_survives_pointer_on_buttons() {
     harness.settle();
     harness.move_to(center);
     harness.settle();
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// 回归守门(gallery-cards §7):转场动画帧的主区必须显示旧页位图。
+/// 实机日志证实链路(armed→running→captured new)与 360ms 帧流都在跑,但所有者
+/// 看不到动画——此测试锁定位图本身可见(动画首帧缩放 1.0、不透明度 1,应与松开前
+/// 的静止画面几乎逐像素相同;位图若是空白/透明,卡区像素会整个消失)。
+#[test]
+fn gallery_transition_bitmap_shows_the_old_page() {
+    // 打开宫格诊断日志(写 %TEMP%\aimio-md-debug.log),测试后人工核对链路。
+    // SAFETY: 单线程初始化前设置,进程内 OnceLock 之后只读。
+    let root = workspace("transition-bitmap");
+    let mut harness = Harness::with(
+        Setup::new().size(900, 600),
+        aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+    );
+    harness.settle();
+    let sub = harness.get(Role::Button, "sub").rect();
+    let center = (sub.x + sub.w / 2., sub.y + sub.h / 2.);
+
+    // 悬停建立 → 按住(帧首先捕获旧画面)→ 松开 → 推进两帧(动画 progress ≈ 0)。
+    harness.move_to(center);
+    harness.settle();
+    let probe = cpui_render::Rect::new(sub.x, sub.y, sub.w, sub.h);
+    // 位图是离屏渲染的旧页 = 静止姿态(离屏 Context 无 local,卡片不悬停),
+    // 参照取静止页,不是悬停打开态。
+    harness.move_to((sub.right() + 30., sub.y + 20.));
+    harness.settle();
+    let (_, _, before) = grab_rect(harness.snapshot(), probe, 900.);
+    {
+        let snap = harness.snapshot();
+        let mut rgba = Vec::with_capacity(snap.pixels.len() * 4);
+        for &pixel in &snap.pixels {
+            rgba.push(((pixel >> 16) & 0xff) as u8);
+            rgba.push(((pixel >> 8) & 0xff) as u8);
+            rgba.push((pixel & 0xff) as u8);
+            rgba.push(((pixel >> 24) & 0xff) as u8);
+        }
+        let png = cpui_render::png::encode(snap.width, snap.height, &rgba);
+        let out = std::env::temp_dir().join("transition-before.png");
+        let _ = std::fs::write(&out, png);
+    }
+    harness.move_to(center);
+    harness.settle();
+    harness.press_at(center);
+    harness.frame();
+    std::thread::sleep(std::time::Duration::from_millis(10));
+    harness.frame();
+    harness.release_at(center);
+    harness.frame();
+    harness.frame();
+    let (_, _, during) = grab_rect(harness.snapshot(), probe, 900.);
+    let diff = diff_pixels(&before, &during);
+    assert!(
+        diff < 800,
+        "the transition's first frame should show the old page bitmap, got {diff} px off"
+    );
 
     let _ = fs::remove_dir_all(&root);
 }

@@ -20,6 +20,9 @@ pub(crate) fn current_dir(app: &App) -> Option<PathBuf> {
 }
 
 /// 转场快照的窄渲染状态(帧首从 App 克隆;gallery-cards §7.1)。
+/// Clone 是必须的:离屏 Context 首帧 relayout 会跑多个 pass,每个 pass 都要
+/// 读到同一份状态(此前 take 式读取让最后一 pass 拿到空,快照整张白)。
+#[derive(Clone)]
 pub(crate) struct SnapshotState {
     pub(crate) cards: Vec<Card>,
     /// 网格体宽(主区宽 − 行级左右边距)。
@@ -38,6 +41,7 @@ pub(crate) fn snapshot_state(app: &mut App, main_width: f32) -> SnapshotState {
     }
 }
 
+#[derive(Clone)]
 pub(crate) struct Card {
     pub(crate) path: PathBuf,
     pub(crate) dir: bool,

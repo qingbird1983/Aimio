@@ -445,6 +445,21 @@ impl cpui::App for App {
         crate::shortcuts::handle_capture(self, ui);
     }
 
+    /// 转场位图层:App::paint 直通渲染器画像素(custom_area 的 tag 分发)。
+    fn paint(&mut self, tag: u32, frame: &mut cpui::Frame<'_>, rect: cpui::Rect) {
+        use crate::transition::PAINT_TAG_PREFIX;
+        if (tag & 0xFFFF_0000) == PAINT_TAG_PREFIX
+            && let Some(plan) = self.transition.paint_plans.get((tag & 0xFFFF) as usize)
+        {
+            let bounds = frame.bounds();
+            frame.rect(rect, cpui::Color::hex(0x3366ff)); // 诊断:纯色直画
+            let (bw, bh) = plan.bitmap.size();
+            frame.with_opacity(plan.opacity, |f| {
+                f.pixels_scaled(rect, bw, bh, plan.bitmap.rgba(), bounds);
+            });
+        }
+    }
+
     /// 关窗拦截:有未保存改动先确认;否则落盘缓存与防抖中的配置后放行。
     fn close_requested(&mut self, _window: cpui::Window) -> bool {
         crate::save::handle_close_request(self)

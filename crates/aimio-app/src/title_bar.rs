@@ -42,6 +42,8 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 .h_fill()
                 .children(|ui| main_column(app, ui));
         });
+        // 转场位图合成:root 层的 absolute(与侧栏浮层同基准),盖住主区。
+        crate::transition::render_over(app, ui);
         if showing {
             // 浮层面板:底色 + 右缘 1px 线;收起时整体滑出到窗口左缘之外。
             let panel_width = app.sidebar_width;
@@ -104,8 +106,9 @@ fn main_column(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
     ui.column().w_fill().h_fill().children(|ui| {
         bar(app, ui);
-        // 转场动画激活:主区画位图合成(新旧画面),跳过真实视图(§7.1)。
-        if crate::transition::render_active(app, ui) {
+        // 转场动画激活:主区内容跳过真实视图,由 root 尾部的 render_over 画位图
+        // 合成(§7.1;absolute 层放在 root 直接子处——深嵌套的同款声明不渲染)。
+        if crate::transition::render_active(app) {
             return;
         }
         match app.main_view {

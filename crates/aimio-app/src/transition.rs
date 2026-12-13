@@ -12,7 +12,7 @@
 
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::time::Instant;
+use std::time::Duration;
 
 use cpui::{Bitmap, Context, Offscreen, Ui};
 
@@ -58,8 +58,10 @@ pub(crate) struct Transition {
     pub(crate) old: Option<Bitmap>,
     /// 新画面(导航后宫格页)。
     pub(crate) new: Option<Bitmap>,
-    /// 两张画面齐备的时刻;None = 还在捕获。
-    pub(crate) start: Option<Instant>,
+    /// 起表时刻(帧时钟 [`Ui::elapsed`];None = 还在捕获)。用帧时钟而不是
+    /// `Instant::now()`:捕获与渲染的真实耗时(离屏渲染几十 ms)会把 progress
+    /// 顶过 1,动画整段跳过——harness 与实机都因此"看不到动画"。
+    pub(crate) start: Option<Duration>,
     /// 主区矩形(逻辑:x, y, w, h;侧栏之外、顶栏之下)。
     pub(crate) main: (f32, f32, f32, f32),
 }
@@ -73,6 +75,23 @@ pub(crate) struct State {
     pub(crate) armed: Option<Transition>,
     /// 动画运行中(主区渲染位图合成)。
     pub(crate) running: Option<Transition>,
+    /// 本帧的层绘制计划(App::paint 按 tag 直通渲染器画像素;
+    /// ui.image 的元素路径在转场帧不渲染,custom_area + paint 实测可行)。
+    pub(crate) paint_plans: Vec<PaintPlan>,
+}
+
+/// 转场层的绘制计划(位置由 custom_area 的元素承载,这里只剩内容与透明度)。
+pub(crate) struct PaintPlan {
+    pub(crate) bitmap: Bitmap,
+    pub(crate) opacity: f32,
+}
+
+/// custom_area 的 tag 前缀(低 16 位 = 计划序号)。
+pub(crate) const PAINT_TAG_PREFIX: u32 = 0x5452_0000;
+
+/// 第 `index` 号计划对应的 custom_area tag。
+pub(crate) fn paint_tag(index: usize) -> u32 {
+    PAINT_TAG_PREFIX | index as u32
 }
 
 /// 帧首驱动(App::ui 开头调用):意图按帧兑现捕获旧画面;运行中的转场补捕获新画面。
@@ -118,7 +137,7 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
         crate::gallery::debug_log(&format!("poll: captured new={}", new.is_some()));
         if let Some(t) = &mut app.transition.running {
             t.new = new;
-            t.start = Some(Instant::now());
+            t.start = Some(ui.elapsed());
         }
     }
 }
@@ -126,9 +145,13 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
 /// 登记导航意图(按下期间每帧登记;同一意图幂等,换了目标则作废旧快照)。
 pub(crate) fn press(app: &mut App, dir: Dir, anchor: (f32, f32)) {
     if let Some(top) = current_top(app) {
-        let same = app.transition.intent.as_ref().is_some_and(|intent| {
-            intent.dir == dir && intent.anchor == anchor && intent.stack_top == top
-        });
+        // 同一意图 = 方向 + 栈顶;锚点不参与比较:布局 pass 间的亚像素校准会让
+        // rect 逐帧微漂,按锚点比较会把 armed 逐帧作废重捕获(离屏渲染 ×N)。
+        let same = app
+            .transition
+            .intent
+            .as_ref()
+            .is_some_and(|intent| intent.dir == dir && intent.stack_top == top);
         if !same {
             app.transition.armed = None;
         }
@@ -166,24 +189,34 @@ pub(crate) fn start(app: &mut App) {
     }
 }
 
-/// 转场动画渲染:激活时画位图合成并返回 true(主区跳过真实元素树)。
-pub(crate) fn render_active(app: &mut App, ui: &mut Ui<'_>) -> bool {
+/// 转场运行中:主区跳过真实元素树(main_column 判定;位图层由
+/// [`render_over`] 在 root 层绘制——absolute 层在 root 直接子处渲染可靠,
+/// 深嵌套的 main_column 内同样声明却不渲染(探针同构可渲染,真 App 不行)。
+pub(crate) fn render_active(app: &mut App) -> bool {
+    app.transition.running.is_some()
+}
+
+/// 在 root 层绘制转场的位图合成(root 的 children 尾部调用):计算进度、
+/// 请求下一帧、画新旧两画面、结束时清掉 running。
+pub(crate) fn render_over(app: &mut App, ui: &mut Ui<'_>) {
     if app.transition.running.is_none() {
-        return false;
+        return;
     }
+    let now = ui.elapsed();
     let progress = app
         .transition
         .running
         .as_ref()
         .map(|t| {
             t.start
-                .map(|start| ((Instant::now() - start).as_secs_f32() / t.dir.seconds()).min(1.0))
+                .map(|start| now.saturating_sub(start).as_secs_f32() / t.dir.seconds())
                 .unwrap_or(0.)
+                .min(1.0)
         })
         .unwrap_or(0.);
     if progress >= 1.0 {
         app.transition.running = None;
-        return false;
+        return;
     }
     ui.request_repaint();
 
@@ -191,6 +224,9 @@ pub(crate) fn render_active(app: &mut App, ui: &mut Ui<'_>) -> bool {
         let t = app.transition.running.as_ref().expect("checked above");
         (t.dir, t.anchor, t.main, t.old.clone(), t.new.clone())
     };
+    let plans = &mut app.transition.paint_plans;
+    plans.clear();
+
     // 旧画面:36% 内淡出(ease_out_cubic 作用于全程,36% 后整层移除;§7.2)。
     let had_old = old.is_some();
     if let Some(old) = old
@@ -202,17 +238,16 @@ pub(crate) fn render_active(app: &mut App, ui: &mut Ui<'_>) -> bool {
             Dir::Exit => 1. - 0.12 * ease,
             Dir::Switch => 1. - 0.03 * ease,
         };
-        draw_bitmap(
+        declare_layer(
             ui,
+            plans,
+            old,
             main,
             anchor,
-            Layer {
-                bitmap: &old,
-                scale,
-                dy: 0.,
-                opacity: 1. - progress / 0.36,
-                radius: 0.,
-            },
+            scale,
+            0.,
+            1. - progress / 0.36,
+            0.,
         );
     }
     // 新画面:临界阻尼曲线(ω = 7.5);透明度错峰淡入(§7.2)。
@@ -228,51 +263,45 @@ pub(crate) fn render_active(app: &mut App, ui: &mut Ui<'_>) -> bool {
             Dir::Exit => (1.09 - 0.09 * s, 0., 0.),
             Dir::Switch => (0.96 + 0.04 * s, 10. * (1. - s), 14. * (1. - s)),
         };
-        draw_bitmap(
-            ui,
-            main,
-            anchor,
-            Layer {
-                bitmap: &new,
-                scale,
-                dy,
-                opacity,
-                radius,
-            },
-        );
+        declare_layer(ui, plans, new, main, anchor, scale, dy, opacity, radius);
     }
-    true
 }
 
-/// 位图层的姿态(§7.2 的 scale / offset / opacity / 圆角)。
-struct Layer<'a> {
-    bitmap: &'a Bitmap,
+/// 声明一层转场画面:absolute 容器给位置与圆角裁剪,层内 `custom_area` 的绘制
+/// 交 [`crate::App::paint`] 直通渲染器(按 [`PAINT_TAG_PREFIX`] 前缀分发)。
+#[allow(clippy::too_many_arguments)]
+fn declare_layer(
+    ui: &mut Ui<'_>,
+    plans: &mut Vec<PaintPlan>,
+    bitmap: Bitmap,
+    main: (f32, f32, f32, f32),
+    anchor: (f32, f32),
     scale: f32,
-    /// 纵向偏移(Switch 场景的新画面)。
     dy: f32,
     opacity: f32,
     radius: f32,
-}
-
-/// 一层位图:围绕锚点等比缩放 + 透明度 + 圆角(位图缩放无重排,等效真缩放;§7.1)。
-fn draw_bitmap(ui: &mut Ui<'_>, main: (f32, f32, f32, f32), anchor: (f32, f32), layer: Layer<'_>) {
+) {
     let (mx, my, mw, mh) = main;
     let (ax, ay) = anchor;
     // 锚点在缩放前后位置不变:p' = a + (p − a) × scale。
-    let left = ax - (ax - mx) * layer.scale;
-    let top = ay - (ay - my) * layer.scale + layer.dy;
-    let (w, h) = (mw * layer.scale, mh * layer.scale);
+    let left = ax - (ax - mx) * scale;
+    let top = ay - (ay - my) * scale + dy;
+    let (w, h) = (mw * scale, mh * scale);
+    if opacity <= 0.0 {
+        return;
+    }
+    let index = plans.len();
+    plans.push(PaintPlan { bitmap, opacity });
     ui.column()
         .absolute()
         .left(left)
         .top(top)
         .w(w)
         .h(h)
-        .opacity(layer.opacity)
         .overflow_hidden()
-        .rounded(layer.radius)
+        .rounded(radius)
         .children(|ui| {
-            ui.image(layer.bitmap).size(w, h);
+            ui.custom_area(paint_tag(index), w, h);
         });
 }
 
@@ -304,11 +333,16 @@ fn capture(app: &mut App, ui: &Ui<'_>, main: (f32, f32, f32, f32)) -> Option<Bit
     if mw <= 0. || mh <= 0. {
         return None;
     }
-    *SNAPSHOT.lock().ok()? = Some(crate::gallery::data::snapshot_state(app, mw));
     let mut target = Offscreen::new(mw, mh, scale).ok()?;
     let mut ctx = Context::new(ui.theme());
+    // 渲染两帧让文本测量/布局稳定(首帧 rect 未定),但 SnapshotApp 每帧 take 一次槽:
+    // 第一帧就把状态取空,第二帧渲染的是纯白背景——snapshot 取最后一帧,位图整张白。
+    // 填一次槽(离屏 Context 首帧 relayout 多 pass,SnapshotApp 按 clone 读取,
+    // 不消耗槽;此前 take 式读取让最后一 pass 拿到空,快照整张白)。
+    *SNAPSHOT.lock().ok()? = Some(crate::gallery::data::snapshot_state(app, mw));
     ctx.frame(&mut target, &mut SnapshotApp);
     ctx.frame(&mut target, &mut SnapshotApp);
+    *SNAPSHOT.lock().ok()? = None;
     let shot = target.snapshot();
     let count = (shot.width as usize) * (shot.height as usize);
     let mut rgba = Vec::with_capacity(count * 4);
@@ -337,7 +371,15 @@ impl cpui::App for SnapshotApp {
             .h_fill()
             .bg(theme.background)
             .children(|ui| {
-                let state = SNAPSHOT.lock().ok().and_then(|mut slot| slot.take());
+                let state = SNAPSHOT.lock().ok().and_then(|slot| slot.clone());
+                match &state {
+                    Some(state) => crate::gallery::debug_log(&format!(
+                        "snapshot: cards={} body={:.0}",
+                        state.cards.len(),
+                        state.body
+                    )),
+                    None => crate::gallery::debug_log("snapshot: EMPTY STATE"),
+                }
                 if let Some(state) = state {
                     crate::gallery::render_grid(ui, &state.cards, state.body);
                 }
