@@ -99,8 +99,12 @@ impl Spring {
 }
 
 /// 宫格卡片弹簧常数 (k, c)(gallery-cards §5.1;盖 / 三张纸 / 按压各一组)。
-pub(crate) const GALLERY_FLAP: (f32, f32) = (260., 21.);
-pub(crate) const GALLERY_PAPERS: [(f32, f32); 3] = [(320., 21.), (230., 18.), (170., 15.5)];
+///
+/// 阻尼 c 按 2026-12-14 所有者手感校准调低(plinth 原值 21/21/18/15.5):
+/// 欠阻尼过冲从 ≈7~10% 加大到 ≈15~21%,纸张收回时「沉过头再弹回」肉眼可辨;
+/// k 保持 plinth 口径(频率与三纸错峰节奏不变)。
+pub(crate) const GALLERY_FLAP: (f32, f32) = (260., 17.);
+pub(crate) const GALLERY_PAPERS: [(f32, f32); 3] = [(320., 16.), (230., 14.), (170., 12.)];
 pub(crate) const GALLERY_DIP: (f32, f32) = (520., 15.);
 /// 按下文件夹卡的回弹冲量(§5.2)。
 pub(crate) const GALLERY_DIP_IMPULSE: f32 = 2.2;
@@ -155,5 +159,23 @@ mod tests {
         }
         assert!(peak > 0., "impulse moved the value");
         assert_eq!(spring.p, 0., "returned to rest at the target");
+    }
+
+    /// 手感特性守门(gallery-cards §5.1 阻尼校准):收回时反向过冲必须可见
+    /// (所有者「纸张回落后回跳」的手感)。调高阻尼或在提取姿态处 clamp
+    /// 都会让这个下探消失——那样就该连同规格一起复议,而不是悄悄退化。
+    #[test]
+    fn the_front_paper_spring_overshoots_on_release() {
+        let mut spring = Spring::settled(1., GALLERY_PAPERS[0]);
+        spring.retarget(0.);
+        let mut below: f32 = 0.;
+        for _ in 0..600 {
+            spring.step(1. / 120.);
+            below = below.min(spring.p);
+        }
+        assert!(
+            below < -0.15,
+            "the front paper should visibly bounce past rest on release, got {below}"
+        );
     }
 }
