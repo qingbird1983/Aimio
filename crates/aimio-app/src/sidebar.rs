@@ -7,6 +7,7 @@
 //! 扫描规则在 [`crate::workspace::scan`](纯逻辑迁自原版);后台扫描用
 //! `std::thread` + `mpsc`(cpui 官方后台模式),代次丢弃过期结果。
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
@@ -16,7 +17,7 @@ use cpui::IconName;
 use crate::app::{App, MainView};
 use crate::config_store::save_config;
 use crate::menu::{self, MenuAction, MenuTarget};
-use crate::sidebar_row::push_menu;
+use crate::sidebar_row::{dots_button, plus_button, popover_menu, push_menu};
 use crate::tokens::{RADIUS_ITEM, SPACE_1, SPACE_2};
 use crate::workspace::{self, Entry, Kind};
 
@@ -136,62 +137,184 @@ fn render_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
 }
 
-/// 工作区区:用 cpui 原生树。顶层是各工作区根(按添加顺序),展开后是扫描到的文件树;
-/// 点击选中同步宫格 / 文档,展开与收起用原生箭头(或双击),键盘方向键也可用。
+/// 一行树项(扁平化后的可见行;只带绘制/点击需要的字段,不复制子树)。
+struct TreeRow {
+    path: PathBuf,
+    name: String,
+    depth: usize,
+    dir: bool,
+    open: bool,
+}
+
+/// 展开后的可见行:每个工作区根 + 已展开目录的子项。
+fn visible_rows(app: &App) -> Vec<TreeRow> {
+    fn walk(entries: &[Entry], depth: usize, expanded: &BTreeSet<PathBuf>, out: &mut Vec<TreeRow>) {
+        for entry in entries {
+            let dir = entry.kind == Kind::Directory;
+            let open = dir && expanded.contains(&entry.path);
+            out.push(TreeRow {
+                path: entry.path.clone(),
+                name: entry.name.clone(),
+                depth,
+                dir,
+                open,
+            });
+            if open {
+                walk(&entry.children, depth + 1, expanded, out);
+            }
+        }
+    }
+    let mut rows = Vec::new();
+    for root in &app.workspaces {
+        let open = app.expanded.contains(root);
+        rows.push(TreeRow {
+            path: root.clone(),
+            name: root_label(root),
+            depth: 0,
+            dir: true,
+            open,
+        });
+        if open && let Some((_, entries)) = app.scanned.iter().find(|(dir, _)| dir == root) {
+            walk(entries, 1, &app.expanded, &mut rows);
+        }
+    }
+    rows
+}
+
+/// 文件树:扁平可见行 + 虚拟列表(`ui.list` 只构建视口附近的行)。
+/// 行内自绘:目录悬停换成折叠三角、移走还原文件夹;点击行选中并展开/收叠,
+/// 同时同步宫格;行尾悬停出现「…」「+」(右键是同一份菜单)。
 fn render_workspaces(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    let roots = &app.workspaces;
-    let scanned = &app.scanned;
+    let rows = visible_rows(app);
     let locale = app.locale;
     let menu_state = menu::MenuState {
         dir_count: app.dir_count(),
     };
-    let mut picked: Option<PathBuf> = None;
+    let selected = app.sidebar_selected.clone();
+    let row_height = ui.theme().row_height;
+    let mut picked: Option<usize> = None;
     let mut actions: Vec<MenuAction> = Vec::new();
-    ui.scroll().w_fill().h_fill().children(|ui| {
-        ui.tree(&mut app.sidebar_selected)
-            .expanded(&mut app.expanded)
-            .children(|tree| {
-                for root in roots {
-                    let path = root.clone();
-                    let response = tree
-                        .item(path.clone(), root_label(root))
-                        .icon(IconName::Folder)
-                        .children(|tree| {
-                            if let Some((_, entries)) = scanned.iter().find(|(dir, _)| dir == &path)
-                            {
-                                tree_entries(
-                                    tree,
-                                    entries,
-                                    &menu_state,
-                                    locale,
-                                    &mut picked,
-                                    &mut actions,
-                                );
-                            }
-                        });
-                    if response.changed() {
-                        picked = Some(path.clone());
-                    }
-                    push_menu(
-                        tree.ui(),
-                        &response,
-                        &menu::menu_items(&MenuTarget::Workspace(path), &menu_state),
-                        &mut actions,
-                        locale,
-                    );
+    ui.list(rows.len())
+        .row_height(row_height)
+        .fill()
+        .show(|ui, index| {
+            let row = &rows[index];
+            let theme = ui.theme();
+            let (hover_fill, selected_fill) = crate::tokens::row_fills(&theme);
+            let hovered = ui.local_mut(("tree-hover", &row.path), || false, |state| *state);
+            let is_selected = selected.as_deref() == Some(row.path.as_path());
+            let lit = hovered || is_selected;
+            let color = if lit {
+                theme.foreground
+            } else {
+                theme.muted_foreground
+            };
+            // 悬停时文件夹位换成折叠三角,移走再还原(原版树行口径)。
+            let icon = if row.dir {
+                match (hovered, row.open) {
+                    (true, true) => IconName::ChevronDown,
+                    (true, false) => IconName::ChevronRight,
+                    (false, true) => IconName::FolderOpen,
+                    (false, false) => IconName::Folder,
                 }
-            });
-    });
-    if let Some(path) = picked {
-        if let Some(root) = roots
+            } else {
+                IconName::FileText
+            };
+            let target = if row.depth == 0 {
+                MenuTarget::Workspace(row.path.clone())
+            } else if row.dir {
+                MenuTarget::Folder(row.path.clone())
+            } else {
+                MenuTarget::Document(row.path.clone())
+            };
+            let items = menu::menu_items(&target, &menu_state);
+            let mut dots = None;
+            let mut plus = None;
+            let response = ui
+                .row()
+                .w_fill()
+                .h(row_height)
+                .pl(4. + 14. * row.depth as f32)
+                .pr(4.)
+                .children_with_response(|ui| {
+                    let inner = ui
+                        .row()
+                        .w_fill()
+                        .h(row_height - 2.)
+                        .items_center()
+                        .gap(4.)
+                        .px(6.)
+                        .rounded(RADIUS_ITEM)
+                        .text_color(color);
+                    let inner = if is_selected {
+                        inner.bg(selected_fill)
+                    } else if hovered {
+                        inner.bg(hover_fill)
+                    } else {
+                        inner
+                    };
+                    inner.children(|ui| {
+                        ui.icon(icon).size(crate::tokens::ICON_MD);
+                        ui.text(row.name.clone()).w_fill().truncate();
+                        dots = dots_button(ui, hovered, locale);
+                        if row.dir {
+                            plus = plus_button(ui, hovered, locale);
+                        } else {
+                            ui.column().w(24.);
+                        }
+                    });
+                })
+                .1;
+            ui.local_mut(
+                ("tree-hover", &row.path),
+                || false,
+                |state| *state = response.hovered(),
+            );
+            let (dots_clicked, plus_clicked) = (
+                dots.as_ref().is_some_and(|button| button.clicked()),
+                plus.as_ref().is_some_and(|button| button.clicked()),
+            );
+            if let Some(dots) = dots {
+                popover_menu(ui, &dots, &items, &mut actions, locale);
+            }
+            if let Some(plus) = plus {
+                let created: Vec<menu::MenuEntry> = items
+                    .iter()
+                    .filter(|item| {
+                        matches!(
+                            item.action,
+                            MenuAction::NewDocument(_) | MenuAction::NewFolder(_)
+                        )
+                    })
+                    .cloned()
+                    .collect();
+                popover_menu(ui, &plus, &created, &mut actions, locale);
+            }
+            push_menu(ui, &response, &items, &mut actions, locale);
+            if response.clicked() && !dots_clicked && !plus_clicked {
+                picked = Some(index);
+            }
+        });
+    if let Some(index) = picked {
+        let row = &rows[index];
+        let path = row.path.clone();
+        let (dir, was_open) = (row.dir, row.open);
+        if row.depth == 0 {
+            app.active_workspace = Some(path.clone());
+        } else if let Some(root) = app
+            .workspaces
             .iter()
             .filter(|root| path.starts_with(root))
             .max_by_key(|root| root.as_os_str().len())
         {
             app.active_workspace = Some(root.clone());
         }
-        if path.is_dir() {
-            crate::gallery::open(app, path);
+        if dir {
+            // 原版口径:先进该目录宫格(树同步展开路径);已展开的再收起。
+            crate::gallery::open(app, path.clone());
+            if was_open {
+                app.expanded.remove(&path);
+            }
         } else {
             app.sidebar_selected = Some(path.clone());
             app.open_document(path);
@@ -199,48 +322,6 @@ fn render_workspaces(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
     for action in actions {
         app.menu_action(action, ui);
-    }
-}
-
-/// 扫描树的一项:目录带子项,文件是可打开的行;右键菜单与旧版同一份数据。
-fn tree_entries(
-    tree: &mut cpui::TreeUi<'_, '_, PathBuf>,
-    entries: &[Entry],
-    menu_state: &menu::MenuState,
-    locale: aimio_i18n::Locale,
-    picked: &mut Option<PathBuf>,
-    actions: &mut Vec<MenuAction>,
-) {
-    for entry in entries {
-        let path = entry.path.clone();
-        let item = tree
-            .item(path.clone(), entry.name.clone())
-            .icon(match entry.kind {
-                Kind::Directory => IconName::Folder,
-                Kind::File => IconName::FileText,
-            });
-        let response = if entry.kind == Kind::Directory {
-            item.children(|tree| {
-                tree_entries(tree, &entry.children, menu_state, locale, picked, actions);
-            })
-        } else {
-            item.show()
-        };
-        if response.changed() {
-            *picked = Some(path.clone());
-        }
-        let target = if entry.kind == Kind::Directory {
-            MenuTarget::Folder(path)
-        } else {
-            MenuTarget::Document(path)
-        };
-        push_menu(
-            tree.ui(),
-            &response,
-            &menu::menu_items(&target, menu_state),
-            actions,
-            locale,
-        );
     }
 }
 

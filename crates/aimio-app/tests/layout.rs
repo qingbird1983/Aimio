@@ -34,18 +34,18 @@ fn gallery_and_tree_follow_each_other() {
     // 宫格点卡片进 sub:树跟着展开到 sub。
     harness.click(Role::Button, "sub");
     harness.settle();
-    harness.get(Role::TreeItem, "b.md");
+    harness.get(Role::Label, "b.md");
 
     // 面包屑回退到根:树收起 sub。
     harness.click(Role::Button, &name);
     harness.settle();
     assert!(
-        harness.find(Role::TreeItem, "b.md").is_none(),
+        harness.find(Role::Label, "b.md").is_none(),
         "breadcrumb folds the tree"
     );
 
     // 树点 sub:选中并进宫格(卡片 b 出现)。
-    harness.click(Role::TreeItem, "sub");
+    harness.click(Role::Label, "sub");
     harness.settle();
     harness.get(Role::Button, "b");
 
@@ -163,7 +163,7 @@ fn sidebar_row_menu_lists_all_actions() {
     harness.settle();
 
     // 右键目录行:整组菜单一次展开(不是只有最后一项)。
-    harness.secondary_click(Role::TreeItem, "sub");
+    harness.secondary_click(Role::Label, "sub");
     harness.settle();
     for label in ["新建文档", "新建文件夹", "重命名", "复制路径", "删除"] {
         harness.get(Role::MenuItem, label);
@@ -390,12 +390,31 @@ fn sidebar_folder_click_expands_and_opens_gallery() {
     );
     harness.settle();
     // 收起状态下不渲染子项。
-    assert!(harness.find(Role::TreeItem, "b.md").is_none());
+    assert!(harness.find(Role::Label, "b.md").is_none());
 
-    // 点目录行:选中并进宫格,树展开该目录。
-    harness.click(Role::TreeItem, "sub");
+    // 点目录行(树里那一行,避开面包屑同名文本):选中并进宫格,树展开该目录。
+    let sub_at = |harness: &Harness<_>| {
+        let rect = harness
+            .all(Role::Label)
+            .into_iter()
+            .filter(|element| element.name() == Some("sub") && element.rect().x < 280.)
+            .max_by(|a, b| a.rect().y.total_cmp(&b.rect().y))
+            .expect("tree row")
+            .rect();
+        (rect.x + rect.w / 2., rect.y + rect.h / 2.)
+    };
+    let at = sub_at(&harness);
+    harness.click_at(at);
     harness.settle();
-    harness.get(Role::TreeItem, "b.md");
+    harness.get(Role::Label, "b.md");
+
+    // 再点同一行:收起该目录(宫格与高亮仍停在它)。
+    harness.click_at(at);
+    harness.settle();
+    assert!(
+        harness.find(Role::Label, "b.md").is_none(),
+        "second click folds the folder"
+    );
 
     let _ = fs::remove_dir_all(&root);
 }
