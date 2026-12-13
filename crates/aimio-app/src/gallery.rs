@@ -150,7 +150,6 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
     let size = ui.theme().font_size_sm + 1.;
     if app.gallery_stack.is_empty() {
         ui.text(app.tr(aimio_i18n::Text::SettingsLibrary))
-            .font_medium()
             .text_size(size);
         return;
     }
@@ -190,7 +189,7 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
                     .to_owned()
             };
             if index == last {
-                ui.text(label).font_medium().text_size(size).truncate();
+                ui.text(label).text_size(size).truncate();
             } else if ui.button(label).ghost().small().clicked() {
                 back_to = Some(index);
             }

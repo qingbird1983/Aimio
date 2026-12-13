@@ -28,11 +28,8 @@ pub(crate) fn icon_button(
 
 /// 分组标题:卡片上方的标题(原版 15px,前景 80%,不是小号灰字)。
 pub(crate) fn group_label(ui: &mut Ui<'_>, label: &str) {
-    let color = ui.theme().foreground.alpha(0.8);
-    ui.text(label)
-        .font_medium()
-        .text_size(15.)
-        .text_color(color);
+    let color = ui.theme().muted_foreground;
+    ui.text(label).text_size(13.).text_color(color);
 }
 
 /// 分组卡片:页面底色 + 1px 边框 + 16 圆角;内容是一串 [`setting_row`] 与 [`row_divider`]。

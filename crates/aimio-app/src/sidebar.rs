@@ -174,6 +174,8 @@ fn render_active_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 .px(6.)
                 .rounded(RADIUS_ITEM)
                 .bg(if hovered { hover_fill } else { selected_fill })
+                // 当前工作区行是选中项:文字与图标用前景;chevron 仍淡一档。
+                .text_color(theme.foreground)
                 .children(|ui| {
                     // 与树行对齐的箭头槽(工作区行没有展开动作)。
                     ui.column().w(12.);

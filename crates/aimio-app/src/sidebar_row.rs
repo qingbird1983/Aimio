@@ -36,8 +36,12 @@ pub(crate) fn entry_row(
         Kind::Directory => Some(IconName::ChevronRight),
         Kind::File => None,
     };
-    // 目录箭头:展开时常显(∨),收起时悬停/选中才显现;原版静态截图里看不到收起目录的箭头。
-    let arrow_color = if is_expanded || hovered || selected {
+    // 默认浅灰,悬停/选中加深到前景(与图标同一套);箭头在展开时常显,更淡一档。
+    let lit = hovered || selected;
+    let color = if lit { theme.foreground } else { color };
+    let arrow_color = if lit {
+        theme.foreground
+    } else if is_expanded {
         theme.muted_foreground
     } else {
         theme.muted
@@ -59,7 +63,12 @@ pub(crate) fn entry_row(
                 .items_center()
                 .gap(4.)
                 .px(6.)
-                .rounded(RADIUS_ITEM);
+                .rounded(RADIUS_ITEM)
+                .text_color(if lit {
+                    theme.foreground
+                } else {
+                    theme.muted_foreground
+                });
             let inner = if selected {
                 inner.bg(selected_fill)
             } else if hovered {

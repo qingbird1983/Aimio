@@ -132,11 +132,7 @@ fn nav_column(app: &mut App, ui: &mut Ui<'_>) {
             // 导航行(30 行 / 28 高亮,sidebar_item)。
             ui.scroll().w_fill().h_fill().children(|ui| {
                 ui.column().w_fill().px(14.).children(|ui| {
-                    ui.text(app.tr(Text::Settings))
-                        .text_size(15.)
-                        .font_medium()
-                        .mx(4.)
-                        .mb(6.);
+                    ui.text(app.tr(Text::Settings)).text_size(15.).mx(4.).mb(6.);
                     let labels: [&'static str; 7] = Section::ALL.map(|section| section.label(app));
                     for (section, label) in Section::ALL.into_iter().zip(labels) {
                         ui.sidebar_item(&mut app.settings_section, section, label)
@@ -160,9 +156,10 @@ fn content(app: &mut App, ui: &mut Ui<'_>) {
                 .gap(SPACE_2)
                 .children(|ui| {
                     ui.row().w_fill().items_center().children(|ui| {
+                        let ink = ui.theme().foreground;
                         ui.text(app.settings_section.label(app))
                             .text_size(20.)
-                            .font_medium();
+                            .text_color(ink);
                         ui.spacer();
                         // 模型页:标题行右侧「添加服务」(原版 models_page)。
                         if app.settings_section == Section::Models

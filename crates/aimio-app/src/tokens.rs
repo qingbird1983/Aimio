@@ -42,6 +42,9 @@ pub(crate) const SETTINGS_ROW_MIN_H: f32 = 62.;
 /// 列表与侧栏行高 30。主色沿用 cpui(shadcn blue-600 亮 / blue-500 暗)。
 pub(crate) fn app_theme(dark: bool) -> Theme {
     let base = if dark { Theme::dark() } else { Theme::light() };
+    // 界面字号统一到 13(plinth 的 UI 基准;cpui 在 Windows 默认 14)。系统字号缩放仍保留,
+    // 小字/标题/控制高度按比例跟着走。文档正文用 document_theme,不受这里影响。
+    let base = base.with_font_size(13.0);
     Theme {
         secondary: Color::hex(if dark { 0x2a2a2e } else { 0xf4f4f5 }),
         // 原版:控件 8、卡片 12、小控件与行内码 4(飞书行内码圆角 4)。

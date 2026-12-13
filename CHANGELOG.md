@@ -7,6 +7,10 @@
 
 ### Changed
 
+- 界面字体标准(2026-12-13):字号基准 13(plinth 口径,原 Windows 14)、界面只用 400 字重
+  (去掉全部 `font_medium`);默认浅灰 `muted_foreground`,悬停/选中加深到 `foreground`
+  (与图标同一套)。cpui 的 Text 默认色、ghost/outline/secondary 按钮文字、菜单与侧栏项
+  同步(cpui `5fcb2b6`);输入内容与页面标题保持前景。规范见 `docs/design/ui/typography.md`。
 - 目录悬浮卡片(2026-12-13):与平铺同一坐标,上/左/右各 4px;悬浮底色 95% 不透明(原版
   `popover.opacity(0.95)`);条目多时最高撑到底——状态栏开时底边在状态栏上方 4px,关时距
   窗口底 4px;高度按文档区(窗口减顶栏)计算,不再伸到窗口外。平铺底边与正文视口底对齐

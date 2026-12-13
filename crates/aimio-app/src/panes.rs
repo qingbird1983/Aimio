@@ -183,8 +183,9 @@ fn render_empty(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let heading = ui.theme().font_size_heading;
     let body = ui.theme().font_size;
     ui.column().w_fill().h_fill().center().children(|ui| {
+        let ink = ui.theme().foreground;
         ui.column().items_center().gap(6.).children(|ui| {
-            ui.text(title).text_size(heading).font_medium();
+            ui.text(title).text_size(heading).text_color(ink);
             ui.text(hint).muted().text_size(body);
             ui.text(samples).muted().text_size(body);
         });

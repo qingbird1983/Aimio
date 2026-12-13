@@ -61,7 +61,7 @@ fn render_providers(app: &mut App, ui: &mut Ui<'_>) {
                 .px(SETTINGS_ROW_PAD_X)
                 .py(28.)
                 .children(|ui| {
-                    ui.text(empty).text_size(title_size).font_medium();
+                    ui.text(empty).text_size(title_size);
                     ui.text(empty_desc).text_size(small).text_color(muted);
                 });
         }
@@ -260,7 +260,7 @@ fn render_add_dialog(app: &mut App, ui: &mut Ui<'_>) {
                         .rounded(8.)
                         .border(1, edge)
                         .children_with_response(|ui| {
-                            ui.text(*name).font_medium().truncate();
+                            ui.text(*name).truncate();
                             ui.text(if base_url.is_empty() {
                                 "—"
                             } else {

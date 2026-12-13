@@ -39,7 +39,7 @@ pub(crate) fn available(
             app.tr(Text::FetchModels)
         };
         ui.row().w_fill().items_center().children(|ui| {
-            ui.text(label).text_size(size).font_medium();
+            ui.text(label).text_size(size);
             ui.spacer();
             if ui
                 .button(fetch_label)
@@ -172,7 +172,7 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
     ui.column().w_fill().gap(SPACE_2).children(|ui| {
         let label = app.tr(Text::SettingsAddedModels);
         ui.row().w_fill().items_center().gap(6.).children(|ui| {
-            ui.text(label).text_size(size).font_medium();
+            ui.text(label).text_size(size);
             ui.text(edit.models.len().to_string())
                 .text_size(small)
                 .text_color(muted);

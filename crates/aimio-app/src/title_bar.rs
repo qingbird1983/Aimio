@@ -261,9 +261,7 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>, max_width: f32) {
     let size = ui.theme().font_size_sm + 1.;
     match app.main_view {
         MainView::Settings => {
-            ui.text(app.tr(Text::Settings))
-                .font_medium()
-                .text_size(size);
+            ui.text(app.tr(Text::Settings)).text_size(size);
             return;
         }
         MainView::Gallery => {

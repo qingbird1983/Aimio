@@ -273,10 +273,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             let title_size = ui.theme().font_size + 2.;
             let muted = ui.theme().muted_foreground;
             ui.column().w_fill().gap(1.).children(|ui| {
-                ui.text(heading)
-                    .text_size(title_size)
-                    .font_medium()
-                    .truncate();
+                ui.text(heading).text_size(title_size).truncate();
                 ui.text(heading_url)
                     .text_size(small)
                     .text_color(muted)
