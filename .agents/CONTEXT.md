@@ -8,27 +8,62 @@
 
 - **治理级别:T2(标准)· 模板版本:v2.1**。Phase-1 UI 功能面已落地(Q-085~Q-089 宫格精修
   b2edf7e),处于**所有者实机验收**阶段(清单 `docs/design/specs/phase-1/acceptance.md`)。
-- **实机三症状(收回瞬间跳变 / 偶发不触发悬停 / 转场无)真根因 = 按钮抢 hot 的振荡**,已修
-  (a77e561):指针落在卡内悬停按钮上 → 框架 hot 归按钮 → 卡 `Response::hovered()`=false →
-  卡收回 → flap≤0.01 按钮消失 → 指针落回卡 → 再打开 → **无限振荡**(所有者实测"纸张上下弹跳",
-  此线索破案)。修复照 plinth library.rs 的几何口径:卡悬停 = `ui.pointer()` × `hit.rect()`
-  (**不互斥**,指针在按钮上仍在卡矩形内),弹簧 advance 移到命中层之后**同帧拿目标**
-  (滞后一帧一并消除),绘制层被动 canvas 改在命中层之后声明(画在上、不抢命中)。
-  回归测试 `gallery_hover_survives_pointer_on_buttons`(指针停按钮上 settle 不振荡)。
-- **滞后一帧断帧流的修复保留**(6c4df80):弹簧同帧拿目标即动即 repaint,链不断。
-- **实机诊断日志已入仓**(env `AIMIO_MD_DEBUG_GALLERY=1` → 追加写 `%TEMP%\aimio-md-debug.log`):
-  spring REINIT / hover target 变化 / press intent / clicked / nav / poll 捕获 old=new= / armed
-  存废 / start。**转场实机仍无动画时先取此日志**,分辨三候选断点:press 意图没登记 /
-  capture 失败(old=false)/ armed→running 已建立但动画帧没跑。
-- **plinth 转场管线对照结论**:设计同构(双快照合成 + 锚点缩放);差异 = plinth 按下期间
-  **每帧直接截帧缓冲**(`frame.snapshot`,便宜)且等新目录数据就绪才起表(`start_now`,首帧
-  严格 t=0);我们是一次性离屏重渲捕获 + armed→running。若日志显示 capture 失败,参照 plinth
-  改帧缓冲截取需要 cpui 能力;若动画帧没跑,查 animating 链(实机 FrameClock / poll timer)。
-- **教训修正**:两轮误判要记取——先归因「过期构建」(P-007 方法论保留,但那不是本症状根因),
-  再归因「滞后一帧断帧流」(真实存在的次要因素,但主根因是振荡)。用户实测反馈是唯一裁决。
-- release exe 已含几何悬停修复重建(23:41);门禁全绿(clippy / test 22 套 / check-size /
-  check-secrets)。
-- 版本控制:本地 git(main);无远端;无 tag。最新提交 a77e561。
+- **实机三症状(收回瞬间跳变 / 偶发不触发悬停 / 转场无)全部修复**(a77e561 + 2635320):
+  1. **按钮抢 hot 振荡**(所有者实测"纸张弹跳"线索):指针落卡内按钮 → hot 归按钮 → 卡
+     `hovered()`=false → 收回 → 按钮消失 → 指针落回卡 → 再开……修复照 plinth library.rs
+     几何口径:卡悬停 = `ui.pointer()` × `hit.rect()`,与按钮不互斥;弹簧 advance 移到
+     命中层后**同帧拿目标**;绘制层 absolute canvas 改在命中层之后声明。
+  2. **capture 白帧**:离屏 Context 首帧 relayout 多 pass,SnapshotApp 的 take 式读槽让
+     **最后一 pass 拿到空** → 快照整张白。修:SnapshotState/Card derive Clone,槽按
+     clone 读、capture 尾清槽(P-006 已更新)。
+  3. **帧时钟**:progress 用 `Instant::now()` 会被捕获/渲染的真实耗时顶过 1(动画整段
+     跳过),改用 `ui.elapsed()`(帧时钟,harness 可控)。
+  4. **armed 反复作废**:press 的 same 判定去掉 anchor(布局 pass 间亚像素漂移让 armed
+     逐帧作废重捕获,实机日志 captured old 连续 26 次)。
+  5. **绘制路线**:转场层改 `custom_area` + `App::paint`(Frame::pixels_scaled 直通渲染
+     器,PaintPlan 计划 + tag 分发)——**ui.image 的元素路径在转场帧不渲染**(同构探针
+     可渲染,真 App 不行,机制未定位,已绕开);层声明放 **root 直接子**(深嵌套同款
+     声明也不渲染,同样已绕开)。
+- **回归测试 6/6**(tests/layout.rs):悬停开合像素往返 / 按钮振荡守门(settle 不停会
+  panic)/ 位图上屏(diff<800)/ 按住序列转场 / 双侧快照 / 布局锁定。
+- **实机诊断日志保留**(env `AIMIO_MD_DEBUG_GALLERY=1` → `%TEMP%imio-md-debug.log`):
+  spring REINIT / hover target / press intent / clicked / nav / poll 捕获 / armed 存废 /
+  start / render_over——实测抓出全部三重断点的功臣,保留为实机取证工具。
+- release exe 已重建(2026-12-14 00:57,与提交 2635320 同刻);门禁全绿(clippy / test 全套
+  / check-size / check-secrets)。
+- 版本控制:本地 git(main);无远端;无 tag。最新提交 2635320。
+
+## 上一轮完成了什么(3~5 条)
+
+- 所有者开诊断日志实测(日志文件在 %TEMP% 找到),抓出:armed 链全通 + 350ms 帧流在跑 +
+  captured old 连续 26 次——三重断点逐一定位。
+- capture 白帧根因(SnapshotApp take 式读槽 × 多 pass)→ clone 修复;帧时钟修复;
+  armed 反复作废修复;ui.image 不渲染 → custom_area 直通渲染器路线。
+- 振荡修复(几何悬停,plinth 口径);回归测试矩阵;P-006 更新;门禁全绿;提交 2635320。
+
+## 下一步(下会话从这里开工)
+
+1. **等所有者用 00:57 之后的 release exe 重验三症状**(粘滞/弹跳/不触发 + 转场动画)。
+   转场仍异常时取 `AIMIO_MD_DEBUG_GALLERY=1` 日志(render_over 日志已含 progress)。
+2. **弹簧手感对齐**:所有者反馈"回落没有弹跳、文字微弱弹起"——回落过冲被
+   `pose.flap.clamp(0.,1.)` 削平(≈0.33px 不可见),文字微动 = 三纸错峰(设计特性);
+   若要更强回弹需调 GALLERY_FLAP 阻尼/放开 clamp,先与所有者对齐再改 gallery-cards §5。
+3. Phase-1 收尾报告(`docs/design/specs/phase-1/report.md`)——验收通过后按模板写。
+4. 已登记缺口(backlog 意向,未建行):Switch 转场快照观测点、宫格页标题区、图片预览(Q-074)。
+5. 每轮开工步骤 0:债务清点(backlog + 本卡未决 + 上轮移交)。
+
+## 未决问题
+
+- **cpui 的 ui.image 在「真实 App 转场帧」不渲染的机制未定位**(同构探针绿、真 App 白,
+  蓝块/custom_area/深嵌套全部绕开验证)——已用 custom_area 路线绕开;若将来要用
+  ui.image,先在真 App 场景验证。
+- **真实环境未跑**:验收清单全部 ☐ 项;宫格手感待用修复后构建重验。
+- 转场 Switch 场景:侧栏树行 press 不可达,硬切;观测点出现时按 gallery-cards §7.2 接入。
+- 审计发现 7:`aimio-update` 未接线 + `image_agent` 零消费者——有意随 M6。
+- 翻译链路:分屏滚动同步(backlog)、译文视图滚动时的目录高亮。
+- cpui 本机 5 个本地补丁不变,升级 cpui 时要重放;research/02 §5。
+- 目录面板 docked 需 ≥1660 宽;models.dev 目录首次为空;关于页更新检查待 `aimio-update`;
+  预览 SVG / 远程图片需产品级网络策略(红线:网络只在 translate/update)。
 
 ## 上一轮完成了什么(3~5 条)
 
@@ -82,8 +117,12 @@
   `%TEMP%imio-md-debug.log`(gallery::debug_log);实机复现 harness 测不出的问题时先开它。
 - **宫格数值唯一真源 = gallery-cards.md**:改卡片形状/姿态/弹簧/转场前先读它;
   主参考 plinth、原版交叉验证,分歧裁决看 §11——不要回退到 briefs/111 旧口径。
-- **转场快照 = 窄状态克隆**(P-006):`App: 'static` 让借用式离屏渲染不可行;快照只渲染宫格页
-  (render_grid 管线),整窗快照(含文档视图)需 cpui 补丁,别再撞一次。
+- **转场快照 = 窄状态克隆 + clone 读槽**(P-006):`App: 'static` 禁借用式离屏渲染;且
+  SnapshotApp 必须 **clone 读槽**(离屏首帧 relayout 多 pass,take 式读取让最后一 pass
+  拿空 → 快照整张白);快照只渲染宫格页,整窗快照需 cpui 补丁。
+- **转场层绘制 = custom_area + App::paint**(Frame::pixels_scaled 直通渲染器):ui.image 的
+  元素路径在「真实 App 的转场帧」不渲染(探针绿、真 App 白,机制未定位);absolute 层要放
+  root 直接子,深嵌套同款声明不渲染。别再往 ui.image 路线上撞。
 - **scroll 声明期 available_width 回退窗口宽**(P-005):网格体宽口径 = window_size − 侧栏,
   与 breadcrumb 一致;别在 children 闭包里调 available_width。
 - **测试跟上布局迁移**(P-004):布局锁定测试锁的是 gallery-cards §1 新规格(gap 24/16、
