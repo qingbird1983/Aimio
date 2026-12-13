@@ -139,7 +139,7 @@ fn render_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
 /// 工作区区:当前工作区行(高亮)+ 顶层目录/文件列表 + 其他工作区根行。
 fn render_workspaces(app: &mut App, ui: &mut cpui::Ui<'_>) {
     ui.scroll().w_fill().h_fill().children(|ui| {
-        ui.column().w_fill().gap(1.).p(SPACE_1).children(|ui| {
+        ui.column().w_fill().p(SPACE_1).children(|ui| {
             render_active_header(app, ui);
             render_entries(app, ui);
             render_other_workspaces(app, ui);
