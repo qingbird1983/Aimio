@@ -178,7 +178,7 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
             // 侧栏不可见(手动收起或窄窗)时给唯一的展开入口。
             if !sidebar {
                 let hint = app.tr(Text::ToggleSidebar);
-                if crate::components::icon_button(ui, IconName::Sidebar, hint).clicked() {
+                if crate::components::toolbar_button(ui, IconName::Sidebar, hint).clicked() {
                     app.sidebar_open = true;
                 }
             }
@@ -214,11 +214,11 @@ fn gallery_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
         return;
     };
     let new_hint = app.tr(Text::MenuNewDocument);
-    if crate::components::icon_button(ui, IconName::Plus, new_hint).clicked() {
+    if crate::components::toolbar_button(ui, IconName::Plus, new_hint).clicked() {
         app.create_document(dir.clone());
     }
     let more_hint = app.tr(Text::More);
-    let trigger = crate::components::icon_button(ui, IconName::More, more_hint);
+    let trigger = crate::components::toolbar_button(ui, IconName::More, more_hint);
     let dir_count = app.dir_count();
     let target = crate::menu::MenuTarget::Folder(dir);
     let state = crate::menu::MenuState { dir_count };
@@ -329,7 +329,7 @@ fn layout_segment(app: &mut App, ui: &mut cpui::Ui<'_>) {
         app.tr(Text::LayoutSplit),
         app.tr(Text::PanePreview),
     );
-    ui.segmented(&mut app.layout).small().children(|group| {
+    ui.segmented(&mut app.layout).children(|group| {
         group
             .item(Layout::Source, source)
             .icon(IconName::Code)
@@ -355,7 +355,7 @@ fn layout_segment(app: &mut App, ui: &mut cpui::Ui<'_>) {
 fn more_menu(app: &mut App, ui: &mut cpui::Ui<'_>) {
     use aimio_config::BodyWidth;
     let more_hint = app.tr(Text::More);
-    let trigger = crate::components::icon_button(ui, IconName::More, more_hint);
+    let trigger = crate::components::toolbar_button(ui, IconName::More, more_hint);
     let (page_setup, translation, side_by_side, open_file) = (
         app.tr(Text::MenuPageSetup),
         app.tr(Text::TranslationView),

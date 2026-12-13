@@ -120,10 +120,10 @@ fn render_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
         .gap(SPACE_1)
         .px(SPACE_2)
         .children(|ui| {
-            if crate::components::icon_button(ui, IconName::FolderPlus, add_label).clicked() {
+            if crate::components::toolbar_button(ui, IconName::FolderPlus, add_label).clicked() {
                 ui.show_file_dialog("add-folder", cpui::FileDialog::open_folder());
             }
-            if crate::components::icon_button(ui, IconName::SidebarCollapsed, collapse_label)
+            if crate::components::toolbar_button(ui, IconName::SidebarCollapsed, collapse_label)
                 .clicked()
             {
                 app.sidebar_open = false;

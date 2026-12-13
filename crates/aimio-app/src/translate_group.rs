@@ -54,7 +54,7 @@ pub(crate) fn toggle_button(app: &mut App, ui: &mut cpui::Ui<'_>) {
     } else {
         (IconName::Globe, app.tr(Text::TranslateAll))
     };
-    if crate::components::icon_button(ui, icon, hint).clicked() {
+    if crate::components::toolbar_button(ui, icon, hint).clicked() {
         app.toggle_translation(ui);
     }
 }

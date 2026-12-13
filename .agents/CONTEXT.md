@@ -46,6 +46,8 @@
 
 - 界面字体标准(`docs/design/ui/typography.md`):字号基准 13(plinth 口径)、界面只用 400
   字重;默认浅灰、悬停/选中加深(cpui `5fcb2b6`)。
+- 图标按钮两档:主工具条 `toolbar_button` 32×32(顶栏/侧栏头部),行内 `icon_button` 24;
+  布局分段 medium 与按钮等高。
 - 列表行高亮:高亮高 = 行高 − 2、上下各留 1(相邻高亮 2px);只在悬停/选中出现,未交互透明。
   侧栏树/工作区、设置导航、菜单、combobox 同基准(`Style::item`,cpui 补丁)。菜单一律
   `dropdown_menu`(与右键同一 `menu_panel`,项间 0),不再用 popover 承载菜单项。

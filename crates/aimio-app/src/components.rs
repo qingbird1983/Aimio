@@ -26,6 +26,22 @@ pub(crate) fn icon_button(
         .response()
 }
 
+/// 主工具条的图标按钮(文档/宫格/设置顶栏、侧栏头部):32×32,medium 档。
+///
+/// 行内/列表行尾仍用 [`icon_button`](24);两档之外不再自定尺寸。
+pub(crate) fn toolbar_button(
+    ui: &mut Ui<'_>,
+    icon: cpui::IconName,
+    tooltip: impl std::fmt::Display,
+) -> cpui::Response {
+    ui.button("")
+        .ghost()
+        .icon(icon)
+        .icon_only()
+        .tooltip(tooltip)
+        .response()
+}
+
 /// 分组标题:卡片上方的标题(原版 15px,前景 80%,不是小号灰字)。
 pub(crate) fn group_label(ui: &mut Ui<'_>, label: &str) {
     let color = ui.theme().muted_foreground;

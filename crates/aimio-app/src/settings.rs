@@ -121,11 +121,11 @@ fn nav_column(app: &mut App, ui: &mut Ui<'_>) {
                 .px(14.)
                 .children(|ui| {
                     let back = app.tr(Text::SettingsBack);
-                    if crate::components::icon_button(ui, IconName::ArrowLeft, back).clicked() {
+                    if crate::components::toolbar_button(ui, IconName::ArrowLeft, back).clicked() {
                         app.main_view = crate::app::MainView::Document;
                     }
                     let toggle = app.tr(Text::ToggleSidebar);
-                    if crate::components::icon_button(ui, IconName::Sidebar, toggle).clicked() {
+                    if crate::components::toolbar_button(ui, IconName::Sidebar, toggle).clicked() {
                         app.sidebar_open = false;
                     }
                 });

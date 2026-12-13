@@ -30,29 +30,31 @@
 - 文件、目录、导航、菜单图标一律浅灰，不再用 accent 给文件图标上色。
 - 主按钮（primary）/ 危险按钮的图标用对应前景色（白），不套浅灰规则。
 
-## 3. 按钮盒：一种标准，窗口控制例外
+## 3. 按钮盒：两档，窗口控制例外
 
-| token | px | 用途 |
+| 入口 | 盒 | 位置 |
 |---|---|---|
-| `components::icon_button` | 24×24 | 文档顶栏、设置页顶栏、侧栏、列表行、查找条、工具条 |
+| `components::toolbar_button` | 32×32（medium） | 文档 / 宫格 / 设置顶栏、侧栏头部 |
+| `components::icon_button` | 24×24（small） | 列表行尾、面板头部、查找条、密集工具条 |
 | 窗口控制 | 44×48 | 最小化 / 最大化 / 关闭，自带整块悬停高亮 |
 
-- 圆角沿用 cpui `theme.radius`（8）；行内小按钮同样 24，不再另立档位。
+- 圆角沿用 cpui `theme.radius`（8）。
 - 同排图标按钮间距 4（顶栏）或 2（密集行）。
 - 悬停高亮铺满整个按钮盒；不允许只有图标变色、或同排按钮高亮框大小不一。
-- 布局分段（源码 / 分栏 / 预览）用 `segmented`，同样取 small 档（24 高），与相邻按钮等高。
+- 布局分段（源码 / 分栏 / 预览）用 `segmented` 的 medium 档，与相邻 32 按钮等高。
+- 按钮图标随档位：medium 15、small 13（= 字号 + 2），不单独设尺寸。
 
 ## 4. 唯一入口
 
-- 所有图标按钮一律 `crate::components::icon_button(ui, icon, tooltip)`：
-  内部是 `ghost + small + icon_only`，悬停高亮与图标加深由组件负责。
+- 主工具条（顶栏 / 侧栏头部）：`crate::components::toolbar_button`（ghost、medium、icon-only）。
+- 行内与列表行尾：`crate::components::icon_button`（ghost、small、icon-only）。
 - 同排的纯图标（不是按钮）用 `ui.icon(icon).size(ICON_*)`；树 / 导航行用 `entry_row` 的图标槽。
 - 禁止在调用处再写 `.small()` 或自定尺寸来“凑齐”：要新档位先改本表与 `tokens`。
 
 ## 5. 检查清单
 
-- [ ] 内容图标尺寸 ∈ {12, 16, 20}；按钮图标由 `icon_button` 的 small 档给出，没有手写尺寸
+- [ ] 内容图标尺寸 ∈ {12, 16, 20}；按钮图标随档位（medium 15 / small 13），没有手写尺寸
 - [ ] 默认浅灰，悬停 / 选中变前景；没有为图标单独用 accent
-- [ ] 同排图标按钮都是 `icon_button`，盒 24，高亮框一致
-- [ ] 分段控件与相邻按钮等高（small）
+- [ ] 主工具条是 `toolbar_button`（32），行内 / 行尾是 `icon_button`（24）
+- [ ] 分段控件 medium，与相邻按钮等高（32）
 - [ ] 深色主题下同样成立（`muted_foreground` → `foreground`）
