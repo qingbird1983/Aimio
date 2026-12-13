@@ -67,6 +67,7 @@ impl App {
             self.message = Some(tr(self.locale, Text::NothingToTranslate).to_owned());
             // 没有待译段落(全部命中缓存):仍然进入译文视图,否则开关点了没反应。
             self.translation_on = true;
+            self.rebuild_translation_rows();
             return;
         }
 
@@ -78,9 +79,12 @@ impl App {
         self.streamed.store(0, Ordering::Relaxed);
         self.commit_queue = OrderedCommitter::new();
         self.stream_units.clear();
+        self.stream_drawn = 0;
         self.message = None;
         // 翻译一开始就切到译文视图:否则进度在跑、右栏还停在原文预览。
         self.translation_on = true;
+        // 先按当前缓存建行(未译回落原文 + 「翻译此段」),第一批提交前也不是白板。
+        self.rebuild_translation_rows();
 
         // UI 侧事件通道;每帧收割。
         let (tx, rx) = std::sync::mpsc::channel();
@@ -174,7 +178,8 @@ impl App {
             }
         }
         if self.running {
-            // 150ms 节拍:流式块与顶栏计数刷新。
+            // 150ms 节拍:流式译文的增量上屏,顺带请求下一帧。
+            self.refresh_stream_rows();
             ui.request_repaint_after(STREAM_REFRESH);
         }
         if finished {
@@ -236,6 +241,7 @@ impl App {
         self.stream_units.clear();
         self.commit_queue = OrderedCommitter::new();
         self.translate_rx = None;
+        self.stream_drawn = 0;
         let (done, total) = self.progress.take().unwrap_or((0, 0));
         let cache_error = self.save_cache();
         self.rebuild_translation_rows();

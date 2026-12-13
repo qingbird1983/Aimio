@@ -64,6 +64,8 @@ pub(crate) fn render_document(
         .map(|(index, _)| (index, plan.tops[index]))
         .collect();
     map.jump = target.and_then(|index| plan.tops.get(index).copied());
+    // 原文预览里的内部链接(「翻译此段」)不出现;点击普通链接照旧开浏览器。
+    let mut links = None;
     ui.column().w_fill().children(|ui| {
         if plan.start > 0 {
             ui.column()
@@ -77,7 +79,7 @@ pub(crate) fn render_document(
                 .w_fill()
                 .pb(BLOCK_GAP)
                 .children_with_response(|ui| {
-                    render_block(ui, base, doc, block, colors, 0);
+                    render_block(ui, base, doc, block, colors, 0, &mut links);
                 })
                 .1
                 .rect();
@@ -93,7 +95,34 @@ pub(crate) fn render_document(
     map
 }
 
+/// 单段 Markdown(译文视图的一行)渲染:解析后逐顶层块渲染。
+///
+/// 返回被点击的「翻译此段」单元键(普通链接照旧开浏览器)。
+pub(crate) fn render_markdown(
+    ui: &mut cpui::Ui<'_>,
+    base: &Path,
+    markdown: &str,
+    colors: &DocumentColors,
+) -> Option<String> {
+    let Ok(doc) = Document::parse(markdown) else {
+        ui.text(markdown.to_owned()).text_color(colors.text);
+        return None;
+    };
+    let mut links = None;
+    // list 的行容器是 row:整行包一个 column,多个块才上下排列(对照 = 原文在上、译文在下)。
+    ui.column().w_fill().children(|ui| {
+        for block in doc.blocks() {
+            ui.column().w_fill().pb(BLOCK_GAP).children(|ui| {
+                render_block(ui, base, &doc, block, colors, 0, &mut links);
+            });
+        }
+    });
+    links
+}
+
 /// 渲染一个顶层块(逐段对照视图按块调用;`depth` 供嵌套容器递归缩进)。
+///
+/// `links` 收集被点击的内部链接(「翻译此段」)的单元键;普通链接仍直接开浏览器。
 pub(crate) fn render_block(
     ui: &mut cpui::Ui<'_>,
     base: &Path,
@@ -101,6 +130,7 @@ pub(crate) fn render_block(
     node: &Node,
     colors: &DocumentColors,
     depth: usize,
+    links: &mut Option<String>,
 ) {
     match node.kind() {
         NodeKind::Paragraph => {
@@ -112,7 +142,7 @@ pub(crate) fn render_block(
                 return;
             }
             ui.column().w_fill().children(|ui| {
-                render_runs_paragraph(ui, doc, node, colors);
+                render_runs_paragraph(ui, doc, node, colors, links);
             });
         }
         NodeKind::Heading { depth: level } => {
@@ -124,11 +154,12 @@ pub(crate) fn render_block(
                     node,
                     colors,
                     Some(document_theme::HEADING_WEIGHT),
+                    links,
                 );
             });
         }
         NodeKind::Blockquote => {
-            render_quote(ui, base, doc, node, colors, depth);
+            render_quote(ui, base, doc, node, colors, depth, links);
         }
         NodeKind::List { ordered, start, .. } => {
             let marker = if *ordered {
@@ -136,7 +167,7 @@ pub(crate) fn render_block(
             } else {
                 ListMarker::Unordered
             };
-            render_list(ui, base, doc, node, colors, marker, depth);
+            render_list(ui, base, doc, node, colors, marker, depth, links);
         }
         NodeKind::Code { value, .. } => {
             render_code(ui, value, colors);
@@ -166,7 +197,7 @@ pub(crate) fn render_block(
             ui.row().w_fill().gap(6).children(|ui| {
                 ui.text(label.clone().unwrap_or_default()).muted();
                 ui.column().w_fill().children(|ui| {
-                    render_runs_paragraph(ui, doc, node, colors);
+                    render_runs_paragraph(ui, doc, node, colors, links);
                 });
             });
         }
@@ -181,12 +212,13 @@ pub(crate) fn render_block(
     }
 }
 
-/// 行内 runs 段落;链接点击直接打开浏览器。
+/// 行内 runs 段落;普通链接打开浏览器,「翻译此段」记进 `links`。
 fn render_runs_paragraph(
     ui: &mut cpui::Ui<'_>,
     doc: &Document,
     node: &Node,
     colors: &DocumentColors,
+    links: &mut Option<String>,
 ) {
     // 行高交给文字自身:wrap 后按行数长高;手动给容器定高会把多行段落压成一行。
     let element = ui
@@ -195,7 +227,7 @@ fn render_runs_paragraph(
         })
         .line_height(LINE_HEIGHT);
     if let Some(url) = element.selectable().clicked_key() {
-        open_in_browser(&url);
+        click_link(&url, links);
     }
 }
 
@@ -206,12 +238,21 @@ fn render_runs_weighted_paragraph(
     node: &Node,
     colors: &DocumentColors,
     weight: Option<u16>,
+    links: &mut Option<String>,
 ) {
     let element = ui.rich_text::<String>(|t| {
         render_runs_weighted(t, doc, node, colors, weight);
     });
     if let Some(url) = element.selectable().clicked_key() {
-        open_in_browser(&url);
+        click_link(&url, links);
+    }
+}
+
+/// 链接点击:内部「翻译此段」交回调用方,其余开系统浏览器。
+fn click_link(url: &str, links: &mut Option<String>) {
+    match url.strip_prefix(aimio_translate::TRANSLATE_LINK_PREFIX) {
+        Some(key) => *links = Some(key.to_owned()),
+        None => open_in_browser(url),
     }
 }
 
@@ -223,6 +264,7 @@ fn render_quote(
     node: &Node,
     colors: &DocumentColors,
     depth: usize,
+    links: &mut Option<String>,
 ) {
     // items_stretch:左竖线随内容高度撑满(否则空列高度为 0,看不见)。
     ui.row()
@@ -233,7 +275,7 @@ fn render_quote(
             ui.column().w(QUOTE_BAR).bg(colors.quote_border);
             ui.column().w_fill().gap(4).children(|ui| {
                 for child in node.children() {
-                    render_block(ui, base, doc, child, colors, depth + 1);
+                    render_block(ui, base, doc, child, colors, depth + 1, links);
                 }
             });
         });
@@ -248,6 +290,7 @@ enum ListMarker {
 }
 
 /// 列表:有序编号 / 无序圆点 / 任务勾选;嵌套子列表缩进。
+#[allow(clippy::too_many_arguments)]
 fn render_list(
     ui: &mut cpui::Ui<'_>,
     base: &Path,
@@ -256,6 +299,7 @@ fn render_list(
     colors: &DocumentColors,
     marker: ListMarker,
     depth: usize,
+    links: &mut Option<String>,
 ) {
     let indent = 16. * depth as f32;
     ui.column().w_fill().gap(4).pl(indent).children(|ui| {
@@ -278,7 +322,7 @@ fn render_list(
                 ui.text(marker).text_color(colors.marker);
                 ui.column().w_fill().gap(4).children(|ui| {
                     for part in item.children() {
-                        render_block(ui, base, doc, part, colors, depth + 1);
+                        render_block(ui, base, doc, part, colors, depth + 1, links);
                     }
                 });
             });

@@ -278,7 +278,11 @@ pub(crate) fn offscreen(
     workspace: Option<PathBuf>,
     dark: bool,
 ) -> App {
-    // 自检后缀:`document+translation` 直接进入译文视图;`+translate-run` 就绪后自动开译。
+    // 自检后缀:`document+translation` 直接进入译文视图;`+translate-run` 就绪后自动开译;
+    // `+both` 用对照模式(原始 + 引用译文)。
+    let (page, both) = page
+        .strip_suffix("+both")
+        .map_or((page, false), |page| (page, true));
     let (page, run_translate) = page
         .strip_suffix("+translate-run")
         .map_or((page, false), |page| (page, true));
@@ -305,6 +309,7 @@ pub(crate) fn offscreen(
     };
     let mut app = App::new(startup, true, config, None, None, provider);
     app.translation_on = translation;
+    app.translation_side_by_side = both;
     app.debug_translate = run_translate;
     if let Some(dir) = workspace {
         crate::sidebar::add_workspace(&mut app, dir);

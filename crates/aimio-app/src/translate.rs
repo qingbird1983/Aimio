@@ -147,11 +147,63 @@ impl App {
         self.rebuild_translation_rows();
     }
 
-    /// 重建每个顶层块的译文行(对照/仅译文视图的数据面):
-    /// 无可译单元 → Verbatim;全命中缓存 → Translated(拼接);否则 Pending(首个未译键)。
+    /// 视图模式:对照(原文 + 引用译文)或仅译文(原版 `ViewMode`)。
+    pub(crate) fn view_mode(&self) -> aimio_translate::ViewMode {
+        if self.translation_side_by_side {
+            aimio_translate::ViewMode::Both
+        } else {
+            aimio_translate::ViewMode::TranslationOnly
+        }
+    }
+
+    /// 重建每个顶层块的译文行(原版 `refresh_view` 的数据面):每行一段 Markdown,
+    /// 对照模式下原文后接引用译文,未译段落带「翻译此段」链接。
     pub(crate) fn rebuild_translation_rows(&mut self) {
-        self.translation_rows =
-            crate::translate_view::build_rows(&self.block_ranges, &self.units, &self.cache);
+        if !self.units_ready {
+            return;
+        }
+        self.translation_rows = aimio_translate::render_blocks(
+            &self.source,
+            &self.units,
+            &self.block_ranges,
+            &self.cache,
+            self.view_mode(),
+            self.locale,
+            None,
+        );
+        self.stream_drawn = 0;
+    }
+
+    /// 流式节拍:把「序最小的在飞段」的最新部分译文合入它所在的块(原版
+    /// `refresh_stream_view`:只改命中块,不动其他行)。
+    pub(crate) fn refresh_stream_rows(&mut self) {
+        if !self.translation_on || !self.units_ready {
+            return;
+        }
+        let Some(block) = self.stream_units.values().next() else {
+            return;
+        };
+        let key = block.key.clone();
+        let text = block.snapshot();
+        if text.len() <= self.stream_drawn {
+            return;
+        }
+        self.stream_drawn = text.len();
+        let updates = aimio_translate::render_blocks_for_key(
+            &self.source,
+            &self.units,
+            &self.block_ranges,
+            &self.cache,
+            self.view_mode(),
+            self.locale,
+            &key,
+            &text,
+        );
+        for (index, rendered) in updates {
+            if let Some(slot) = self.translation_rows.get_mut(index) {
+                *slot = rendered;
+            }
+        }
     }
 
     /// 编辑器防抖:编辑器值与镜像不一致时启动计时,200ms 无变化即 apply_source

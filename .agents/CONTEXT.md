@@ -35,12 +35,13 @@
 
 ## 上一轮完成了什么(3~5 条)
 
-- 翻译回填:提交译文后重建行(此前只写缓存,视图停在未译);译文视图不再套 scroll
-  (列表视口为 0 导致「白板」);新增端到端布局测试(mock provider)。
-- 全局消息:cpui toast 固定中下(`set_toast_position`),不自绘。
-- 动效统一 `motion.rs`(fold/hover),侧栏开合、目录、文件树、宫格悬停同一口径。
-- 启动恢复:无参数时按 `config.startup` 打开上次文档;已登记工作区启动时扫描一次。
-- 文件夹选择:cpui 本地补丁 `27dfec8`(IFileDialog)。
+- 译文视图按原版重建:数据面 `render_blocks`(每块一段 Markdown;对照 = 原文 + 引用译文)、
+  渲染 `md_view::render_markdown`(标题/列表/代码/表格保留)、流式 `render_blocks_for_key` +
+  `stream_drawn` 节流;进入视图先建行,不再白板。
+- 清除缓存:确认后清磁盘 + 内存并重建行(阅读区回未译);实测目录只剩 models-dev.json。
+- 翻译回填:提交后重建行(此前只写缓存);端到端布局测试(mock provider)。
+- 全局消息:cpui toast 固定中下;动效统一 `motion.rs`(fold/hover)。
+- 启动恢复 + 文件夹对话框(cpui 本地补丁 IFileDialog)。
 
 ## 下一步(下会话从这里开工)
 
@@ -77,6 +78,10 @@
   目录面板曾因此「展开要几秒」;`sidebar` 折叠与宫格抬升喂的就是 0..1,没这个毛病。
 - **译文视图自带滚动**:`translate_view` 用 `ui.list` 自己滚;不要包在 `ui.scroll` 里——
   列表视口高度会成 0,阅读区白板。原文预览相反:它用 `ui.scroll` + 窗口化。
+- **`ui.list` 的行容器是 row**:一行要放多个块(对照 = 原文 + 引用译文)时,先把整行包进
+  `column().w_fill()`,否则块会左右并排。
+- **译文行是 Markdown**:数据面用 `render_blocks`(aimio-translate),渲染用
+  `md_view::render_markdown`;进入译文视图先建行(未译回落原文 + 「翻译此段」),别白板等第一批。
 - **全局消息位置**:`App::ui` 每帧 `set_toast_position(BottomCenter)`;消息只走 cpui toast,
   不自绘面板。表单校验等页内结果行不算消息面板。
 - **动效唯一入口 `motion.rs`**:展开/收起一律 `motion::fold`(侧栏/目录/文件树,进度 0..1 乘尺寸)、

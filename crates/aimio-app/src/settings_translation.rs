@@ -62,6 +62,10 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 if mode != app.config.default_translation {
                     app.config.default_translation = mode;
                     app.translation_side_by_side = mode == DefaultTranslation::SideBySide;
+                    // 译文视图开着时立即按新模式重建(设置页改动即刻生效)。
+                    if app.translation_on {
+                        app.rebuild_translation_rows();
+                    }
                     save_config(app);
                 }
             },

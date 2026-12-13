@@ -32,7 +32,6 @@ struct Palette {
     marker: u32,
     border: u32,
     quote_border: u32,
-    quote_text: u32,
     code_bg: u32,
     divider: u32,
 }
@@ -43,7 +42,6 @@ const LIGHT: Palette = Palette {
     marker: 0x1456f0,
     border: 0xdee0e3,
     quote_border: 0xbbbfc4,
-    quote_text: 0x646a73,
     code_bg: 0xf5f6f7,
     divider: 0x1f2329,
 };
@@ -54,7 +52,6 @@ const DARK: Palette = Palette {
     marker: 0x4e83fd,
     border: 0x3a3f45,
     quote_border: 0x6b7178,
-    quote_text: 0xa8adb5,
     code_bg: 0x2b2f36,
     divider: 0x3a3f45,
 };
@@ -80,7 +77,6 @@ pub(crate) struct DocumentColors {
     pub(crate) marker: Color,
     pub(crate) border: Color,
     pub(crate) quote_border: Color,
-    pub(crate) quote_text: Color,
     pub(crate) code_bg: Color,
     pub(crate) divider: Color,
 }
@@ -94,7 +90,6 @@ pub(crate) fn colors(is_dark: bool) -> DocumentColors {
         marker: pick(|p| p.marker),
         border: pick(|p| p.border),
         quote_border: pick(|p| p.quote_border),
-        quote_text: pick(|p| p.quote_text),
         code_bg: pick(|p| p.code_bg),
         // 分割线亮色 1px #1f232926(alpha 0x26 ≈ 0.15);暗色纯 #3a3f45。
         divider: if is_dark {

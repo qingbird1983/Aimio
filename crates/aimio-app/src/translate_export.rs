@@ -86,6 +86,8 @@ impl App {
                 self.cache = TranslationCache::default();
                 self.cache.set_scope(self.cache_scope());
                 self.failures.clear();
+                // 当前视图回到未译:行数据也要按空缓存重建,否则旧译文还留在阅读区。
+                self.rebuild_translation_rows();
                 self.message = Some(tr(locale, Text::ClearCacheDone).to_owned());
             }
             Err(error) => {

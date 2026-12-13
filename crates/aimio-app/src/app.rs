@@ -106,7 +106,7 @@ pub(crate) struct App {
     /// 镜像的解析结果(预览与对照视图共用;原文一变就由后台重解析)。
     pub(crate) source_doc: Option<aimio_md::Document>,
     /// 每个顶层块的译文行(对照/仅译文视图;缓存或单元变化时重建)。
-    pub(crate) translation_rows: Vec<crate::translate_view::TranslationRow>,
+    pub(crate) translation_rows: Vec<String>,
     /// 译文呈现方式:替换(仅译文)或上下对照(与配置 default_translation 对应,设置页可改)。
     pub(crate) translation_side_by_side: bool,
     /// 图片相对路径基准(当前文档所在目录)。
@@ -155,6 +155,8 @@ pub(crate) struct App {
     pub(crate) commit_queue: OrderedCommitter<crate::translate_run::UnitResult>,
     /// 在飞段注册表(按序);首项是流式视图消费的「当前块」。
     pub(crate) stream_units: BTreeMap<usize, crate::translate_view::StreamingBlock>,
+    /// 已上屏的流式字符数(变化才更新行;原版 `TranslationView.drawn`)。
+    pub(crate) stream_drawn: usize,
     /// 翻译事件通道(worker 线程 → UI 线程)。
     pub(crate) translate_rx:
         Option<std::sync::mpsc::Receiver<crate::translate_run::TranslateEvent>>,
@@ -323,6 +325,7 @@ impl App {
             session_generation: 0,
             commit_queue: OrderedCommitter::new(),
             stream_units: BTreeMap::new(),
+            stream_drawn: 0,
             translate_rx: None,
             visible_blocks: None,
             last_export: None,
