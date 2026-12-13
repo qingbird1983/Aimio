@@ -56,11 +56,18 @@ pub(crate) fn layer(app: &mut App, ui: &mut Ui<'_>, capped: bool, left_offset: f
     // 平铺与悬浮共用同一个左/右与顶部坐标:打开面板前后、两种形态之间,头部按钮(以及
     // 关闭时的目录触发按钮)都在原地,不随形态跳动。与文档区边缘统一留 4px。
     let top = PANEL_INSET;
-    let bottom = if dock { PAGE_BOTTOM } else { FLOAT_BOTTOM };
+    // 状态栏显示时,面板底边让到状态栏上方 4px;关掉时距窗口底 4px。平铺再多留正文的底部留白。
+    let status = if app.config.show_status_bar {
+        crate::status_bar::HEIGHT
+    } else {
+        0.
+    };
+    let bottom = (if dock { PAGE_BOTTOM } else { FLOAT_BOTTOM }) + status;
     // 悬浮高度按条目数收缩：头部 + 行 + 内边距，最多到可用高度（超出时列表内部滚动）。
-    // 不封顶到 16 行：目录长时面板撑到距窗口底部 4px，让"最高"就是到底。
+    // 可用高度以文档区（窗口减顶栏）为准，不能拿整窗高——否则悬浮面板会伸到窗口外。
     let rows = app.outline.len() as f32;
-    let float_h = (HEADER_HEIGHT + rows * ROW_HEIGHT + 12.).min(ui.window_size().1 - top - bottom);
+    let area = ui.window_size().1 - crate::title_bar::BAR_HEIGHT;
+    let float_h = (HEADER_HEIGHT + rows * ROW_HEIGHT + 12.).min((area - top - bottom).max(0.));
     let background = ui.theme().surface;
     let border = ui.theme().border;
     let popover = !dock;
