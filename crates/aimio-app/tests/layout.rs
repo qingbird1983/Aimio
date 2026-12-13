@@ -722,3 +722,110 @@ fn gallery_enter_transition_snaps_both_sides() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+/// 卡 rect 内的像素提取为持有数据(快照借 harness,先落成 Vec 再做后续可变操作)。
+fn grab_rect(
+    snapshot: &cpui_render::Snapshot,
+    rect: cpui_render::Rect,
+    width: f32,
+) -> (usize, usize, Vec<u32>) {
+    let scale = snapshot.width as f32 / width;
+    let (x0, y0) = ((rect.x * scale) as usize, (rect.y * scale) as usize);
+    let (x1, y1) = (
+        (rect.right() * scale) as usize,
+        (rect.bottom() * scale) as usize,
+    );
+    let stride = snapshot.width as usize;
+    let x1 = x1.min(stride);
+    let y1 = y1.min(snapshot.height as usize);
+    let mut pixels = Vec::with_capacity((y1 - y0) * (x1 - x0));
+    for y in y0..y1 {
+        for x in x0..x1 {
+            pixels.push(snapshot.pixels[y * stride + x]);
+        }
+    }
+    (x1 - x0, y1 - y0, pixels)
+}
+
+/// 两组卡区像素不同的数量(每通道容差 3;抗锯齿抖动不计)。
+fn diff_pixels(a: &[u32], b: &[u32]) -> usize {
+    a.iter()
+        .zip(b)
+        .filter(|(pa, pb)| {
+            let (pa, pb) = (**pa, **pb);
+            ((pa >> 16) & 0xff).abs_diff((pb >> 16) & 0xff) > 3
+                || ((pa >> 8) & 0xff).abs_diff((pb >> 8) & 0xff) > 3
+                || (pa & 0xff).abs_diff(pb & 0xff) > 3
+        })
+        .count()
+}
+
+/// 回归守门(gallery-cards §5):hover 打开 → 移出到空白 → 弹簧收回到静止姿态;
+/// 悬停状态一旦粘滞或收回跳变,这两段像素往返就会现形。
+#[test]
+fn gallery_hover_opens_and_recovers() {
+    let root = workspace("hover-recover");
+    let mut harness = Harness::with(
+        Setup::new().size(900, 600),
+        aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+    );
+    harness.settle();
+    let sub = harness.get(Role::Button, "sub").rect();
+    let center = (sub.x + sub.w / 2., sub.y + sub.h / 2.);
+    let rect = cpui_render::Rect::new(sub.x, sub.y, sub.w, sub.h);
+    let (_, _, rest) = grab_rect(harness.snapshot(), rect, 900.);
+
+    // 悬停进入:纸张上翻、整卡上浮,与静止有明显像素差。
+    harness.move_to(center);
+    harness.settle();
+    let open = grab_rect(harness.snapshot(), rect, 900.).2;
+    let open_diff = diff_pixels(&rest, &open);
+    assert!(open_diff > 200, "hover should open the card: {open_diff}");
+
+    // 移出到空白:弹簧收回,画面应回到静止姿态(粘滞 = 差异残留)。
+    harness.move_to((sub.right() + 30., sub.y + 20.));
+    harness.settle();
+    let back = grab_rect(harness.snapshot(), rect, 900.).2;
+    let back_diff = diff_pixels(&rest, &back);
+    assert!(
+        back_diff < 50,
+        "leaving should restore the rest pose: {back_diff}"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// 回归守门(gallery-cards §7):实机点击的按住序列(hover 建立 → 按住 ~300ms →
+/// 按下微动 → 松开)——armed 链路全程存活,松开起表而不是硬切。
+#[test]
+fn gallery_transition_survives_a_held_press() {
+    let root = workspace("transition-held");
+    let mut harness = Harness::with(
+        Setup::new().size(900, 600),
+        aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+    );
+    harness.settle();
+    let sub = harness.get(Role::Button, "sub").rect();
+    let center = (sub.x + sub.w / 2., sub.y + sub.h / 2.);
+
+    // 悬停建立(实机点击前指针必然先到卡上)。
+    harness.move_to(center);
+    harness.settle();
+
+    // 按住 ~300ms:期间每帧登记意图 + dip 动画 + 帧首捕获旧画面。
+    harness.press_at(center);
+    harness.advance(std::time::Duration::from_millis(300));
+    // 按住期间按下微动(实机手抖):hover/active 不应被打断。
+    harness.move_to((center.0 + 2., center.1 + 2.));
+    harness.release_at((center.0 + 2., center.1 + 2.));
+    harness.frame();
+    // 转场运行中:真实树被位图替换。
+    assert!(
+        harness.find(Role::Button, "b").is_none(),
+        "a held press should arm the transition; the real tree must be replaced"
+    );
+    harness.settle();
+    harness.get(Role::Button, "b");
+
+    let _ = fs::remove_dir_all(&root);
+}
