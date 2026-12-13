@@ -156,6 +156,8 @@ fn render_active_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let theme = ui.theme();
     let (hover_fill, selected_fill) = crate::tokens::row_fills(&theme);
     let (row_height, chevron) = (theme.row_height, theme.muted_foreground);
+    // 工作区根是否展开:收起时整棵树折成这一行,展开后从顶层逐级向下。
+    let open = app.expanded.contains(&active);
     let locale = app.locale;
     let hovered = ui.local_mut(("ws-hover", &active), || false, |state| *state);
     let mut dots = None;
@@ -177,13 +179,22 @@ fn render_active_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 // 当前工作区行是选中项:文字与图标用前景;chevron 仍淡一档。
                 .text_color(theme.foreground)
                 .children(|ui| {
-                    // 与树行对齐的箭头槽(工作区行没有展开动作)。
+                    // 与树行对齐的箭头槽(工作区根的展开箭头在名称后)。
                     ui.column().w(12.);
-                    ui.icon(IconName::FolderOpen).size(crate::tokens::ICON_MD);
+                    ui.icon(if open {
+                        IconName::FolderOpen
+                    } else {
+                        IconName::Folder
+                    })
+                    .size(crate::tokens::ICON_MD);
                     ui.text(label).w_fill().truncate();
-                    ui.icon(IconName::ChevronDown)
-                        .size(crate::tokens::ICON_SM)
-                        .text_color(chevron);
+                    ui.icon(if open {
+                        IconName::ChevronDown
+                    } else {
+                        IconName::ChevronRight
+                    })
+                    .size(crate::tokens::ICON_SM)
+                    .text_color(chevron);
                     // 行尾「…」与「+」:悬停出现(原版工作区行口径)。
                     dots = dots_button(ui, hovered, locale);
                     plus = plus_button(ui, hovered, locale);
@@ -195,12 +206,9 @@ fn render_active_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
         || false,
         |state| *state = response.hovered(),
     );
-    // 点当前工作区行:进入它的宫格,展开中的树同时收起(原版 sidebar.rs 口径)。
-    if response.clicked() {
-        if app.expanded.contains(&active) {
-            app.expanded.remove(&active);
-        }
-        crate::gallery::open(app, active.clone());
+    // 点当前工作区行:整棵树折成这一行 / 从顶层逐级展开;不切走当前视图。
+    if response.clicked() && !app.expanded.remove(&active) {
+        app.expanded.insert(active.clone());
     }
     // 工作区菜单(刷新 / 新建 / 移除),右键、行尾「…」与「+」共用一份数据。
     let mut actions: Vec<MenuAction> = Vec::new();
@@ -305,6 +313,12 @@ fn render_entries(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let Some(active) = app.active_workspace.clone() else {
         return;
     };
+    // 工作区根收起时整棵树折成名称一行;展开后从顶层逐级向下,高度与目录折叠同一套过渡。
+    let open = app.expanded.contains(&active);
+    let ratio = crate::motion::fold(ui, ("sidebar-root", &active), open);
+    if !open && ratio <= 0.001 {
+        return;
+    }
     let Some(entries) = app
         .scanned
         .iter()
@@ -323,19 +337,27 @@ fn render_entries(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let mut open_gallery: Option<PathBuf> = None;
     let mut toggle: Option<PathBuf> = None;
     let mut actions: Vec<MenuAction> = Vec::new();
-    render_entries_at(
-        ui,
-        &entries,
-        0,
-        &expanded,
-        selected.as_deref(),
-        &mut open_doc,
-        &mut open_gallery,
-        &mut toggle,
-        &mut actions,
-        &menu_state,
-        locale,
-    );
+    let row_height = ui.theme().row_height;
+    let total = visible_rows(&entries, &expanded) as f32 * row_height;
+    ui.column()
+        .w_fill()
+        .h(total * ratio)
+        .overflow_hidden()
+        .children(|ui| {
+            render_entries_at(
+                ui,
+                &entries,
+                0,
+                &expanded,
+                selected.as_deref(),
+                &mut open_doc,
+                &mut open_gallery,
+                &mut toggle,
+                &mut actions,
+                &menu_state,
+                locale,
+            );
+        });
     if let Some(path) = open_doc {
         app.sidebar_selected = Some(path.clone());
         app.open_document(path);

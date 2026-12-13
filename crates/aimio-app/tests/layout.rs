@@ -60,6 +60,58 @@ fn sidebar_rows_align_on_one_column() {
 }
 
 #[test]
+fn workspace_row_folds_the_tree_to_one_line() {
+    let root = workspace("sidebar-fold");
+    let name = root.file_name().unwrap().to_string_lossy().into_owned();
+    let mut harness = Harness::with(
+        Setup::new().size(1440, 900),
+        aimio_app::offscreen(
+            "document",
+            Some(root.join("a.md")),
+            Some(root.clone()),
+            false,
+        ),
+    );
+    harness.settle();
+    let labels = |harness: &Harness<_>| -> Vec<String> {
+        harness
+            .all(Role::Label)
+            .into_iter()
+            .filter_map(|element| element.name().map(str::to_owned))
+            .collect()
+    };
+    assert!(labels(&harness).iter().any(|label| label == "c.md"));
+
+    // 点工作区根行:整棵树折成这一行,主视图不切走。
+    let row = harness
+        .all(Role::Label)
+        .into_iter()
+        .filter(|element| element.name() == Some(name.as_str()))
+        .max_by(|a, b| a.rect().y.total_cmp(&b.rect().y))
+        .expect("workspace row")
+        .rect();
+    let at = (row.x + row.w / 2., row.y + row.h / 2.);
+    harness.click_at(at);
+    harness.settle();
+    let folded = labels(&harness);
+    assert!(
+        !folded.iter().any(|label| label == "c.md"),
+        "children hidden"
+    );
+    assert!(folded.iter().any(|label| label == &name), "root row stays");
+
+    // 再点:从顶层逐级展开回来。
+    harness.click_at(at);
+    harness.settle();
+    assert!(
+        labels(&harness).iter().any(|label| label == "c.md"),
+        "children back"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn gallery_cards_keep_ratio_columns_and_gap() {
     let root = workspace("gallery");
     let mut harness = Harness::with(
