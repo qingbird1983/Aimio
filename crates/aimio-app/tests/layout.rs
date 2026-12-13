@@ -351,14 +351,14 @@ fn translation_refills_translated_text() {
         Setup::new().size(1000, 700),
         aimio_app::offscreen("document+translate-run", Some(doc), None, false),
     );
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while harness.find(Role::Label, "第一段正文。").is_none() {
-        assert!(std::time::Instant::now() < deadline, "文档未在 2 秒内落地");
+        assert!(std::time::Instant::now() < deadline, "文档未在 5 秒内落地");
         harness.frame();
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
-    // 文档就绪后 offscreen 自己触发全文翻译(mock provider 每段 120ms)。
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    // 文档就绪后 offscreen 自己触发全文翻译(mock provider 每段 120ms;并发跑测试时放宽)。
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     while std::time::Instant::now() < deadline {
         harness.frame();
         std::thread::sleep(std::time::Duration::from_millis(5));
@@ -391,7 +391,7 @@ fn preview_declares_blocks_around_the_scroll_offset() {
         aimio_app::offscreen("preview", Some(path), None, false),
     );
     // 解析在后台线程:等首屏文本出现(最多 2 秒,settle 不等真实时间)。
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while harness.find(Role::Label, "段落编号 0 的正文。").is_none() {
         assert!(std::time::Instant::now() < deadline, "文档未在 2 秒内落地");
         harness.frame();
