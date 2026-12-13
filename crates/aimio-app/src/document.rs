@@ -148,6 +148,10 @@ impl App {
         self.stream_units.clear();
         self.commit_queue = aimio_translate::OrderedCommitter::new();
         self.visible_blocks = None;
+        self.pumped_window = None;
+        // 旧文档的译文行不能留到新文档(译文列表按行渲染)。
+        self.translation_rows.clear();
+        self.stream_drawn = 0;
         self.source_dirty_at = None;
         self.message = cache_error.map(|error| {
             fill(
@@ -220,6 +224,9 @@ impl App {
         self.block_ranges.clear();
         self.outline.clear();
         self.visible_blocks = None;
+        self.pumped_window = None;
+        self.translation_rows.clear();
+        self.stream_drawn = 0;
         self.stream_units.clear();
         self.source_dirty_at = None;
     }

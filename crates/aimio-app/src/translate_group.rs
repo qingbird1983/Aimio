@@ -7,21 +7,28 @@ use cpui::IconName;
 
 use crate::app::App;
 
-/// 进度:只有翻译中才渲染(流式字符合计在 streamed 里)。
+/// 进度:只有翻译中才渲染;有流式字符时带字符数,否则只报 done/total(原版口径)。
 pub(crate) fn progress(app: &mut App, ui: &mut cpui::Ui<'_>) {
     if app.running
         && let Some((done, total)) = app.progress
     {
         let streamed = app.streamed.load(std::sync::atomic::Ordering::Relaxed);
-        ui.text(aimio_i18n::fill(
-            aimio_i18n::tr(app.locale, Text::TranslateProgressStreaming),
-            &[
-                ("done", &done.to_string()),
-                ("total", &total.to_string()),
-                ("chars", &streamed.to_string()),
-            ],
-        ))
-        .muted();
+        let text = if streamed > 0 {
+            aimio_i18n::fill(
+                aimio_i18n::tr(app.locale, Text::TranslateProgressStreaming),
+                &[
+                    ("done", &done.to_string()),
+                    ("total", &total.to_string()),
+                    ("chars", &streamed.to_string()),
+                ],
+            )
+        } else {
+            aimio_i18n::fill(
+                aimio_i18n::tr(app.locale, Text::TranslateProgress),
+                &[("done", &done.to_string()), ("total", &total.to_string())],
+            )
+        };
+        ui.text(text).muted();
     }
 }
 

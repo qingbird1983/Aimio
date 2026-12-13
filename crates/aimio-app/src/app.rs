@@ -163,6 +163,8 @@ pub(crate) struct App {
     /// 可见渲染块范围(滚动视图写入;窗口化翻译消费)。
     /// 可见块范围(顶层块下标):译文视图每帧写入,窗口化翻译按它续译。
     pub(crate) visible_blocks: Option<Range<usize>>,
+    /// 上一次按可见窗口续译的范围(未变不重扫单元;原版同)。
+    pub(crate) pumped_window: Option<Range<usize>>,
     /// 最近一次导出:(目标, 导出后 mtime);重复导出不重复确认。
     pub(crate) last_export: Option<(PathBuf, std::time::SystemTime)>,
     /// 导出覆盖确认挂起(目标已存在时)。
@@ -329,6 +331,7 @@ impl App {
             stream_drawn: 0,
             translate_rx: None,
             visible_blocks: None,
+            pumped_window: None,
             last_export: None,
             export_overwrite: None,
             settings_edit: None,

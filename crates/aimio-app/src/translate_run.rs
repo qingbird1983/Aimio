@@ -196,9 +196,17 @@ impl App {
     /// 流式「当前块」恒指向序最小的在飞段:没有更小序号在飞时本段接管;
     /// 否则只注册,等前序段提交后在 `commit_unit` 交接。
     fn begin_stream_unit(&mut self, index: usize, key: String, partial: Arc<Mutex<String>>) {
+        // 本段接管「当前流式块」(序号最小)时从头计量,避免沿用上一段的已上屏长度。
+        let takes_over = self
+            .stream_units
+            .keys()
+            .next()
+            .is_none_or(|smallest| index < *smallest);
         let block = StreamingBlock { key, text: partial };
         self.stream_units.insert(index, block);
-        // 流式视图消费的「当前块」= stream_units 首项(M4 对照视图直接读)。
+        if takes_over {
+            self.stream_drawn = 0;
+        }
     }
 
     /// 一段完成:交按序提交缓冲,只对「新解锁的连续前缀」落账(保持块序回填)。
@@ -216,6 +224,8 @@ impl App {
     /// 能解锁的段序号恒为在飞段的最小序(更小的都已提交),所以交接直接弹首。
     fn commit_unit(&mut self, key: String, result: Result<String, ProviderError>) {
         self.stream_units.pop_first();
+        // 流式主角交接给下一段:从头计量(与原版 `translation.drawn = 0` 同)。
+        self.stream_drawn = 0;
         // 被取消的段不算完成:进度与"保留已译 N 段"都要对得上缓存里的条数。
         match result {
             Ok(translation) => {

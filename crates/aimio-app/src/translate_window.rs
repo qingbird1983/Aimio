@@ -119,16 +119,20 @@ impl App {
         select_window_targets(&self.units, &self.cache, span)
     }
 
-    /// 滚动轮询节拍:进入译文期间每 400ms 醒一次,对比可见窗口变化并续译。
+    /// 滚动轮询节拍:进入译文期间每 400ms 醒一次;可见窗口变了才续译(原版同)。
     pub(crate) fn poll_scroll_window(&mut self, ui: &mut cpui::Ui<'_>) {
         if !self.translation_on {
             return;
         }
         ui.request_repaint_after(SCROLL_WATCH);
-        // 可见范围由视图(M4)写入 App.visible_blocks;这里只负责节拍与续译。
         if self.running {
             return;
         }
+        // 窗口没变就不重扫单元(每帧扫一遍 units 对长文档是白费)。
+        if self.visible_blocks == self.pumped_window {
+            return;
+        }
+        self.pumped_window = self.visible_blocks.clone();
         self.pump_window_translation(ui);
     }
 }

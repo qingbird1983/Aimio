@@ -120,5 +120,9 @@ pub(crate) fn handle_close_request(app: &mut App) -> bool {
         }
         return false;
     }
+    // 关窗前最后一次落盘:译文缓存(已译段只在内存里,不落盘就随窗口没了)
+    // 与防抖中的配置(侧栏宽 / 设置页编辑)。
+    let _ = app.save_cache();
+    crate::config_store::save_config(app);
     true
 }
