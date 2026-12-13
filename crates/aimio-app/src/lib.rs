@@ -38,6 +38,7 @@ mod settings_translation;
 mod shortcuts;
 mod sidebar;
 mod sidebar_row;
+mod status_bar;
 mod title_bar;
 mod tokens;
 mod translate;

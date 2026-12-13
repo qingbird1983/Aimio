@@ -389,6 +389,21 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
                 }
             },
         );
+
+        row_divider(ui);
+        setting_row(
+            ui,
+            app.tr(Text::SettingsShowStatusBar),
+            app.tr(Text::SettingsShowStatusBarDesc),
+            |ui| {
+                let mut show = app.config.show_status_bar;
+                ui.switch(&mut show, "");
+                if show != app.config.show_status_bar {
+                    app.config.show_status_bar = show;
+                    save_config(app);
+                }
+            },
+        );
     });
 }
 

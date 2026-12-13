@@ -377,6 +377,39 @@ fn outline_trigger_keeps_its_place_between_docked_and_floating() {
 }
 
 #[test]
+fn full_width_keeps_the_body_inside_the_document_area() {
+    let root = workspace("full-width");
+    let file = root.join("wide.md");
+    fs::write(&file, "# Wide\n\nBody text here.\n").unwrap();
+    let mut harness = Harness::with(
+        Setup::new().size(1200, 800),
+        aimio_app::offscreen("preview+full", Some(file), Some(root.clone()), false),
+    );
+    harness.settle();
+    let body = harness.get(Role::Label, "Body text here.").rect();
+    // 侧栏 280 + 左右 24 留白 + 正文页边 20:文字左缘约 324,不能跑出主区。
+    assert!(body.x >= 300., "full width body starts at {}", body.x);
+    assert!(
+        body.x + body.w <= 1200. - 24.,
+        "full width body ends at {}",
+        body.x + body.w
+    );
+    // 顶栏最右的工具按钮(更多)必须留在窗口控制区(132)左边。
+    let more = harness
+        .all(Role::Button)
+        .into_iter()
+        .filter(|element| element.rect().y < 48.)
+        .map(|element| element.rect())
+        .max_by(|a, b| a.x.total_cmp(&b.x))
+        .expect("title bar button");
+    assert!(
+        more.x + more.w <= 1200. - 132.,
+        "title bar buttons pushed into the window controls: {more:?}"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn sidebar_folder_click_expands_and_opens_gallery() {
     let root = workspace("rail-gallery");
     let mut harness = Harness::with(

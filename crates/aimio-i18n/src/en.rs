@@ -35,6 +35,9 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::WindowRestore => "Restore",
         Text::WindowClose => "Close",
 
+        Text::StatusWords => "Words {count}",
+        Text::StatusLines => "Lines {count}",
+
         Text::TranslationView => "Translation",
         Text::TranslationOff => "Show source",
         Text::TranslationSideBySideShort => "Side by side",
@@ -141,6 +144,10 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsOpenedFileHidesSidebar => "Hide the sidebar for a single document",
         Text::SettingsOpenedFileHidesSidebarDesc => {
             "A document opened from the file manager is not added to workspaces; with this on, the sidebar is also hidden."
+        }
+        Text::SettingsShowStatusBar => "Show the status bar",
+        Text::SettingsShowStatusBarDesc => {
+            "Show word and line counts at the right of the reading area's bottom bar."
         }
         Text::StartupLastDocument => "Last document",
         Text::StartupLastWorkspace => "Last folders (no document)",

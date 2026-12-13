@@ -14,7 +14,9 @@ mod proxy;
 
 pub use atomic::write_atomic;
 use model::ConfigV1;
-pub use model::{Attachments, ModelParams, ModelProfile, ModelRef, Protocol, ProviderProfile};
+pub use model::{
+    Attachments, ModelParams, ModelProfile, ModelRef, Protocol, ProviderProfile, UpdateSettings,
+};
 pub use proxy::{ProxyAddressError, ProxyMode, ProxySettings, normalize_proxy_address};
 
 /// 配置文件格式版本；读到其他版本即拒绝，避免按新格式误解旧文件。
@@ -233,24 +235,6 @@ pub enum OutlineSide {
     Right,
 }
 
-/// 应用内更新的用户偏好（Q-062，ADR-0012）。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct UpdateSettings {
-    /// 启动时自动检查更新；debug 构建不自动查，设置页可手动检查。
-    pub auto_check: bool,
-    /// 用户选择「跳过此版本」的版本号（如 `"0.2.0"`）；该版本不再提示。
-    pub skip_version: Option<String>,
-}
-
-impl Default for UpdateSettings {
-    fn default() -> Self {
-        Self {
-            auto_check: true,
-            skip_version: None,
-        }
-    }
-}
-
 /// 应用配置。字段全部带默认值，配置文件缺字段时按默认值补齐。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -297,6 +281,8 @@ pub struct Config {
     pub updates: UpdateSettings,
     /// 全局网络代理设置（Q-064；缺字段按默认值补齐，不升格式版本）。
     pub proxy: ProxySettings,
+    /// 阅读区底部状态栏（字数 / 行数）：默认显示；缺字段按默认值补齐。
+    pub show_status_bar: bool,
 }
 
 impl Default for Config {
@@ -322,6 +308,7 @@ impl Default for Config {
             scroll_sync: None,
             updates: UpdateSettings::default(),
             proxy: ProxySettings::default(),
+            show_status_bar: true,
         }
     }
 }
@@ -470,6 +457,7 @@ impl Config {
             scroll_sync: None,
             updates: UpdateSettings::default(),
             proxy: ProxySettings::default(),
+            show_status_bar: true,
         }
     }
 

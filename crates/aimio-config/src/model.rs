@@ -241,6 +241,7 @@ impl Config {
             scroll_sync: None,
             updates: crate::UpdateSettings::default(),
             proxy: crate::ProxySettings::default(),
+            show_status_bar: true,
         };
 
         let old = v1.provider;
@@ -451,5 +452,23 @@ impl Config {
             self.features.translation.legacy_scope_model = None;
         }
         true
+    }
+}
+
+/// 应用内更新的用户偏好（Q-062，ADR-0012）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateSettings {
+    /// 启动时自动检查更新；debug 构建不自动查，设置页可手动检查。
+    pub auto_check: bool,
+    /// 用户选择「跳过此版本」的版本号（如 `"0.2.0"`）；该版本不再提示。
+    pub skip_version: Option<String>,
+}
+
+impl Default for UpdateSettings {
+    fn default() -> Self {
+        Self {
+            auto_check: true,
+            skip_version: None,
+        }
     }
 }

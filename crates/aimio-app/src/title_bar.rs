@@ -162,6 +162,10 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
     let show_translate = app.main_view == MainView::Document && budget >= 64.;
     let show_pane = app.main_view == MainView::Document && budget >= 64. + 13. + 100.;
+    // 面包屑最多占用「可用宽 - 右侧全部动作(含窗口控制)」;留 160 保底。这样任何路径
+    // 长度都不会把右上角的图标或 Windows 三个窗口按钮挤出窗口。
+    let right_actions = 40. + 132. + 24. + 17. + 100. + 13. + 17. + 64. + 17.;
+    let breadcrumb_max = (available - pad - right_actions).max(160.);
     ui.row()
         .w_fill()
         .h(BAR_HEIGHT)
@@ -179,7 +183,7 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 }
             }
 
-            breadcrumb(app, ui);
+            breadcrumb(app, ui, breadcrumb_max);
 
             // 空白区交给系统拖拽(双击最大化由系统处理)。
             ui.column().h_fill().w_fill().drag_window();
@@ -253,7 +257,7 @@ fn divider(ui: &mut cpui::Ui<'_>) {
 ///
 /// 按可用宽度截断(≥1260 全显 / ≥900 两段 / 否则一段,截断前置 「… ›」);
 /// 中间目录段可点,进入该目录的宫格(原版 title_bar 口径)。
-fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>) {
+fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>, max_width: f32) {
     let size = ui.theme().font_size_sm + 1.;
     match app.main_view {
         MainView::Settings => {
@@ -275,11 +279,6 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>) {
         return;
     };
     let trail = document_trail(&path, &app.workspaces);
-    let sidebar = app.sidebar_visible(ui.window_size().0);
-    let available = ui.window_size().0 - if sidebar { app.sidebar_width } else { 0. };
-    // 路径一直显示到底:只在放不下时由最后一项截断,不再按宽度砍层级。
-    let reserved = 40. + 132. + 200.;
-    let max_width = (available - 10. - reserved).max(200.);
     let theme = ui.theme();
     let (ink, muted) = (theme.foreground, theme.muted_foreground);
     let chevron = theme.border_strong;

@@ -78,6 +78,10 @@ texts! {
     WindowRestore,
     WindowClose,
 
+    // 阅读区状态栏
+    StatusWords,
+    StatusLines,
+
     // 窗口标题与文档名
     TitleReadFailed,
     NoDocumentName,
@@ -167,6 +171,8 @@ texts! {
     SettingsStartupDesc,
     SettingsOpenedFileHidesSidebar,
     SettingsOpenedFileHidesSidebarDesc,
+    SettingsShowStatusBar,
+    SettingsShowStatusBarDesc,
     StartupLastDocument,
     StartupLastWorkspace,
     StartupEmpty,

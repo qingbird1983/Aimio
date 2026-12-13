@@ -17,8 +17,8 @@ pub(crate) const PAGE_BOTTOM: f32 = 20.;
 const PAGE_PAD: f32 = 66.;
 /// 目录与正文之间的空隙。
 const PANEL_GAP: f32 = 52.;
-/// 悬浮时距窗口底部的内缩。
-const FLOAT_BOTTOM: f32 = 26.;
+/// 悬浮时距窗口底部的内缩:面板最高时底边离窗口 4px(与上/左/右一致)。
+const FLOAT_BOTTOM: f32 = 4.;
 /// 面板与文档区左/右/上边缘的留白(平铺与悬浮共用,保证头部按钮不动)。
 const PANEL_INSET: f32 = 4.;
 /// 条目行高。
@@ -57,8 +57,9 @@ pub(crate) fn layer(app: &mut App, ui: &mut Ui<'_>, capped: bool, left_offset: f
     // 关闭时的目录触发按钮)都在原地,不随形态跳动。与文档区边缘统一留 4px。
     let top = PANEL_INSET;
     let bottom = if dock { PAGE_BOTTOM } else { FLOAT_BOTTOM };
-    // 悬浮高度按条目数收缩:头部 + 行 + 内边距,最多到可用高度(超出时列表内部滚动)。
-    let rows = app.outline.len().min(16) as f32;
+    // 悬浮高度按条目数收缩：头部 + 行 + 内边距，最多到可用高度（超出时列表内部滚动）。
+    // 不封顶到 16 行：目录长时面板撑到距窗口底部 4px，让"最高"就是到底。
+    let rows = app.outline.len() as f32;
     let float_h = (HEADER_HEIGHT + rows * ROW_HEIGHT + 12.).min(ui.window_size().1 - top - bottom);
     let background = ui.theme().surface;
     let border = ui.theme().border;
@@ -77,9 +78,10 @@ pub(crate) fn layer(app: &mut App, ui: &mut Ui<'_>, capped: bool, left_offset: f
         .overflow_hidden()
         .opacity(crate::motion::reveal(progress))
         .when(popover, |this| {
+            // 原版悬浮卡片:popover 底色 95% 不透明(轻微透出下面的正文)。
             this.rounded(10.)
                 .border(1, border)
-                .bg(background)
+                .bg(background.alpha(0.95))
                 .shadow_lg()
         })
         .children(|ui| panel(app, ui));

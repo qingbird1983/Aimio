@@ -35,6 +35,9 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::WindowRestore => "还原",
         Text::WindowClose => "关闭",
 
+        Text::StatusWords => "字数 {count}",
+        Text::StatusLines => "行数 {count}",
+
         Text::TranslationView => "译文",
         Text::TranslationOff => "回原文",
         Text::TranslationSideBySideShort => "对照",
@@ -132,6 +135,8 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsOpenedFileHidesSidebarDesc => {
             "从文件管理器双击打开文档时不加入工作区；开启时侧栏也收起，把窗口留给阅读。"
         }
+        Text::SettingsShowStatusBar => "显示状态栏",
+        Text::SettingsShowStatusBarDesc => "阅读区底部靠右显示字数与行数。",
         Text::StartupLastDocument => "上次的文档",
         Text::StartupLastWorkspace => "上次的文件夹（不打开文档）",
         Text::StartupEmpty => "空窗口",

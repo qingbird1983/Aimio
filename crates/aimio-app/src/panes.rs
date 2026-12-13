@@ -24,15 +24,21 @@ pub(crate) fn render_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let layout = app.layout;
     let loaded = matches!(state, BodyState::Loaded);
     ui.column().w_fill().h_fill().children(|ui| {
-        match state {
-            BodyState::None => render_empty(app, ui),
-            BodyState::Failed(error) => render_failed(app, ui, &error),
-            BodyState::Loaded => match layout {
-                Layout::Source => render_editor_pane(app, ui),
-                // 分栏:编辑器 | 右栏(预览或译文),中缝可拖宽(320..1000,原版口径)。
-                Layout::Split => render_split(app, ui),
-                Layout::Preview => render_page(app, ui),
-            },
+        ui.column().w_fill().h_fill().children(|ui| {
+            match state {
+                BodyState::None => render_empty(app, ui),
+                BodyState::Failed(error) => render_failed(app, ui, &error),
+                BodyState::Loaded => match layout {
+                    Layout::Source => render_editor_pane(app, ui),
+                    // 分栏:编辑器 | 右栏(预览或译文),中缝可拖宽(320..1000,原版口径)。
+                    Layout::Split => render_split(app, ui),
+                    Layout::Preview => render_page(app, ui),
+                },
+            }
+        });
+        // 阅读区底部状态栏(字数 / 行数),靠右;设置 › 外观可关。
+        if loaded && app.config.show_status_bar {
+            crate::status_bar::render(app, ui);
         }
         // 目录层:预览挂整栏,分栏挂右栏(相对文档区左移);源码布局没有阅读栏,不挂。
         if loaded && layout != Layout::Source {
@@ -78,10 +84,18 @@ fn render_page(app: &mut App, ui: &mut cpui::Ui<'_>) {
 fn reading(app: &mut App, ui: &mut cpui::Ui<'_>, capped: bool) {
     if capped {
         let window_w = ui.window_size().0;
+        // 列宽按文档区可用宽度算(减去可见侧栏),不是整窗宽:用整窗宽时全宽档的正文会撑出
+        // 主区,把顶栏右侧按钮和窗口控制一起挤出窗口。
+        let rail = if app.sidebar_visible(window_w) {
+            app.sidebar_width
+        } else {
+            0.
+        };
+        let available = (window_w - rail).max(0.);
         let width = body_width(app);
         ui.column().w_fill().h_fill().items_center().children(|ui| {
             ui.column()
-                .w(width.min(window_w - 48.))
+                .w(width.min((available - 48.).max(0.)))
                 .h_fill()
                 .children(|ui| reading_body(app, ui));
         });
