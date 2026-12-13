@@ -101,6 +101,8 @@ impl App {
 
     /// 真正写译文(默认导出与「导出到」共用)。
     pub(crate) fn export_now(&mut self, target: PathBuf) {
+        // 导出时顺手落盘当前译文缓存，别让刚译好的段只留在内存里。
+        let _ = self.save_cache();
         let text = export_translation(&self.source, &self.units, &self.cache, self.locale);
         let locale = self.locale;
         self.message = Some(match crate::save::write_document(&target, &text) {
