@@ -89,7 +89,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                     .items_center()
                     .gap(4.)
                     .pl(if nav { 28. } else { 12. })
-                    .pr(16.)
+                    .pr(0.)
                     .children(|ui| {
                         if !nav && ui.button("").ghost().icon(IconName::Sidebar).clicked() {
                             app.sidebar_open = true;

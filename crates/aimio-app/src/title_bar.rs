@@ -151,7 +151,7 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
         .items_center()
         .gap(4.)
         .pl(pad)
-        .pr(16.)
+        .pr(0.)
         .bg_surface()
         .children(|ui| {
             // 侧栏不可见(手动收起或窄窗)时给唯一的展开入口。
