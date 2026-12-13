@@ -324,6 +324,59 @@ fn the_settings_row_in_the_rail_lights_up() {
 }
 
 #[test]
+fn outline_trigger_keeps_its_place_between_docked_and_floating() {
+    let root = workspace("outline-static");
+    let file = root.join("doc.md");
+    fs::write(&file, "# One\n\nBody.\n").unwrap();
+    // 面板关闭时,文档区顶部唯一的图标按钮就是目录触发按钮。
+    let trigger_at = |width: u32| {
+        let mut harness = Harness::with(
+            Setup::new().size(width, 820),
+            aimio_app::offscreen("preview", Some(file.clone()), Some(root.clone()), false),
+        );
+        harness.settle();
+        harness
+            .all(Role::Button)
+            .into_iter()
+            .map(|element| element.rect())
+            .find(|rect| rect.y >= 60. && rect.y < 100.)
+            .expect("outline trigger")
+    };
+
+    // 1600 宽:页边放得下(平铺);1100 宽:放不下(悬浮)。
+    let docked = trigger_at(1600);
+    let floating = trigger_at(1100);
+    assert_eq!(
+        (docked.x, docked.y),
+        (floating.x, floating.y),
+        "docked {docked:?} vs floating {floating:?}"
+    );
+
+    // 打开后头部第一个按钮(收起)必须接在触发按钮的位置上,点同一个点就能关。
+    let mut harness = Harness::with(
+        Setup::new().size(1600, 820),
+        aimio_app::offscreen("preview", Some(file.clone()), Some(root.clone()), false),
+    );
+    harness.settle();
+    harness.click_at((docked.x + docked.w / 2., docked.y + docked.h / 2.));
+    harness.settle();
+    let close = harness
+        .all(Role::Button)
+        .into_iter()
+        .map(|element| element.rect())
+        .filter(|rect| rect.y >= 60. && rect.y < 100.)
+        .min_by(|a, b| a.x.total_cmp(&b.x))
+        .expect("outline close button");
+    assert_eq!(
+        (close.x, close.y),
+        (docked.x, docked.y),
+        "close {close:?} should sit where the trigger was {docked:?}"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn sidebar_folder_click_expands_and_opens_gallery() {
     let root = workspace("rail-gallery");
     let mut harness = Harness::with(

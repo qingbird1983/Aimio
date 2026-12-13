@@ -49,7 +49,7 @@ pub(crate) fn render_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 Layout::Source => (false, 0.),
             };
             crate::outline::layer(app, ui, capped, offset);
-            crate::outline::trigger(app, ui, capped, offset);
+            crate::outline::trigger(app, ui, offset);
         }
     });
 }

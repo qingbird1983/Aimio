@@ -17,18 +17,18 @@ pub(crate) const PAGE_BOTTOM: f32 = 20.;
 const PAGE_PAD: f32 = 66.;
 /// 目录与正文之间的空隙。
 const PANEL_GAP: f32 = 52.;
-/// 悬浮时距窗边的内缩。
-const FLOAT_X: f32 = 8.;
 /// 悬浮时距窗口底部的内缩。
 const FLOAT_BOTTOM: f32 = 26.;
-/// 面板距标题栏下沿的距离。
+/// 面板距标题栏下沿的距离(平铺与悬浮共用,保证头部按钮不动)。
 const PANEL_TOP: f32 = 8.;
-/// 悬浮卡片再下移一点。
-const FLOAT_TOP: f32 = PANEL_TOP + 8.;
 /// 条目行高。
 const ROW_HEIGHT: f32 = 28.;
 /// 头部高度。
 const HEADER_HEIGHT: f32 = 40.;
+/// 面板头部左右内边距:关闭按钮(触发按钮)与头部按钮同 x。
+const HEADER_PAD: f32 = 10.;
+/// 头部按钮盒相对面板顶部的偏移(40 高头部里 24 按钮居中)。
+const HEADER_BUTTON_TOP: f32 = (HEADER_HEIGHT - 24.) / 2.;
 
 /// 目录能不能放进页边:只有单栏(调用方保证)且有列宽上限、页边放得下「面板 + 间隙」时才算。
 pub(crate) fn docked(app: &App, window_width: f32) -> bool {
@@ -53,8 +53,9 @@ pub(crate) fn layer(app: &mut App, ui: &mut Ui<'_>, capped: bool, left_offset: f
     // 统一展开/收起动效:进度 0..1,乘面板宽度(见 motion.rs)。
     let progress = crate::motion::fold(ui, ("outline-panel", 0u8), app.outline_open);
     let width = progress * PANEL_WIDTH;
-    let inset = if dock { 0. } else { FLOAT_X };
-    let top = if dock { PANEL_TOP } else { FLOAT_TOP };
+    // 平铺与悬浮共用同一个左/右与顶部坐标:打开面板前后、两种形态之间,头部按钮(以及
+    // 关闭时的目录触发按钮)都在原地,不随形态跳动。
+    let top = PANEL_TOP;
     let bottom = if dock { PAGE_BOTTOM } else { FLOAT_BOTTOM };
     // 悬浮高度按条目数收缩:头部 + 行 + 内边距,最多到可用高度(超出时列表内部滚动)。
     let rows = app.outline.len().min(16) as f32;
@@ -68,10 +69,8 @@ pub(crate) fn layer(app: &mut App, ui: &mut Ui<'_>, capped: bool, left_offset: f
         .top(top)
         .when(dock, |this| this.bottom(bottom))
         .when(!dock, |this| this.h(float_h))
-        .when(side == OutlineSide::Left, |this| {
-            this.left(left_offset + inset)
-        })
-        .when(side == OutlineSide::Right, |this| this.right(inset))
+        .when(side == OutlineSide::Left, |this| this.left(left_offset))
+        .when(side == OutlineSide::Right, |this| this.right(0.))
         .w(width)
         .overflow_hidden()
         .opacity(crate::motion::reveal(progress))
@@ -102,21 +101,32 @@ fn panel(app: &mut App, ui: &mut Ui<'_>) {
         .w_fill()
         .h(HEADER_HEIGHT)
         .items_center()
-        .justify_between()
-        .px(10.)
+        .px(HEADER_PAD)
         .children(|ui| {
-            let mut controls = |ui: &mut Ui<'_>| {
-                if crate::components::icon_button(ui, close_icon, close_hint).clicked() {
-                    close = true;
-                }
-                if crate::components::icon_button(ui, IconName::ArrowLeftRight, flip_hint).clicked()
-                {
-                    flip = true;
-                }
-            };
+            // 两个按钮按侧别镜像:收起永远贴面板外侧,切换在其内侧。
             match side {
-                OutlineSide::Left => controls(ui),
-                OutlineSide::Right => controls(ui),
+                OutlineSide::Left => {
+                    if crate::components::icon_button(ui, close_icon, close_hint).clicked() {
+                        close = true;
+                    }
+                    if crate::components::icon_button(ui, IconName::ArrowLeftRight, flip_hint)
+                        .clicked()
+                    {
+                        flip = true;
+                    }
+                    ui.spacer();
+                }
+                OutlineSide::Right => {
+                    ui.spacer();
+                    if crate::components::icon_button(ui, IconName::ArrowLeftRight, flip_hint)
+                        .clicked()
+                    {
+                        flip = true;
+                    }
+                    if crate::components::icon_button(ui, close_icon, close_hint).clicked() {
+                        close = true;
+                    }
+                }
             }
         });
     if close {
@@ -182,15 +192,13 @@ fn panel(app: &mut App, ui: &mut Ui<'_>) {
     });
 }
 
-/// 面板关闭时浮在阅读栏角上的开目录按钮(与面板头部按钮中心对齐)。
-pub(crate) fn trigger(app: &mut App, ui: &mut Ui<'_>, capped: bool, left_offset: f32) {
+/// 面板关闭时浮在阅读栏角上的开目录按钮(与面板头部按钮同坐标,平铺/悬浮都一样)。
+pub(crate) fn trigger(app: &mut App, ui: &mut Ui<'_>, left_offset: f32) {
     if app.outline_open {
         return;
     }
-    let dock = capped && docked(app, ui.window_size().0);
     let side = app.config.outline_side;
-    let inset = if dock { 10. } else { FLOAT_X + 10. };
-    let top = if dock { PANEL_TOP + 6. } else { FLOAT_TOP + 6. };
+    let top = PANEL_TOP + HEADER_BUTTON_TOP;
     let icon = match side {
         OutlineSide::Left => IconName::AlignLeft,
         OutlineSide::Right => IconName::AlignRight,
@@ -201,9 +209,9 @@ pub(crate) fn trigger(app: &mut App, ui: &mut Ui<'_>, capped: bool, left_offset:
         .absolute()
         .top(top)
         .when(side == OutlineSide::Left, |this| {
-            this.left(left_offset + inset)
+            this.left(left_offset + HEADER_PAD)
         })
-        .when(side == OutlineSide::Right, |this| this.right(inset))
+        .when(side == OutlineSide::Right, |this| this.right(HEADER_PAD))
         .children(|ui| {
             if crate::components::icon_button(ui, icon, hint).clicked() {
                 open = true;
