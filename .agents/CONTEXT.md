@@ -8,35 +8,44 @@
 
 - **治理级别:T2(标准)· 模板版本:v2.1**。Phase-1 UI 功能面已落地(Q-085~Q-089 宫格精修
   b2edf7e),处于**所有者实机验收**阶段(清单 `docs/design/specs/phase-1/acceptance.md`)。
-- **实机三症状(收回瞬间跳变 / 偶发不触发悬停 / 转场无)第二轮定位出真根因并已修**(6c4df80):
-  弹簧在构建开头 advance,读到的是**上一帧**写入的悬停值;悬停变化帧弹簧不动、`moving=false`
-  → 不 repaint → **帧流断**(后续移动 `hover_changed()` 已是 false 不触发重绘)→ 卡片粘在旧
-  姿态,直到下一次点击才勉强动一步——粘滞 / 不打开 / 「直接回落」三症状同源。
-  修复 = 悬停跨帧变化时 `request_repaint()`(card.rs),保证下一帧必然存在,弹簧拿到新目标。
+- **实机三症状(收回瞬间跳变 / 偶发不触发悬停 / 转场无)真根因 = 按钮抢 hot 的振荡**,已修
+  (a77e561):指针落在卡内悬停按钮上 → 框架 hot 归按钮 → 卡 `Response::hovered()`=false →
+  卡收回 → flap≤0.01 按钮消失 → 指针落回卡 → 再打开 → **无限振荡**(所有者实测"纸张上下弹跳",
+  此线索破案)。修复照 plinth library.rs 的几何口径:卡悬停 = `ui.pointer()` × `hit.rect()`
+  (**不互斥**,指针在按钮上仍在卡矩形内),弹簧 advance 移到命中层之后**同帧拿目标**
+  (滞后一帧一并消除),绘制层被动 canvas 改在命中层之后声明(画在上、不抢命中)。
+  回归测试 `gallery_hover_survives_pointer_on_buttons`(指针停按钮上 settle 不振荡)。
+- **滞后一帧断帧流的修复保留**(6c4df80):弹簧同帧拿目标即动即 repaint,链不断。
 - **实机诊断日志已入仓**(env `AIMIO_MD_DEBUG_GALLERY=1` → 追加写 `%TEMP%\aimio-md-debug.log`):
-  spring REINIT / hover 变化 / press intent / clicked / nav / poll 捕获 / armed 存废 / start。
-  下一轮仍报转场问题时**先要日志**再猜。
-- **教训修正**:上一轮把三症状归因为「过期 release 构建」并写了 P-007——**该结论对用户实测
-  不成立**(新构建下症状仍在),P-007 里「构建新鲜度先查」的方法论保留,但症状根因以本轮
-  滞后一帧机理为准。
-- release exe 已含修复重建(23:28);门禁全绿(clippy / test 22 套 / check-size / check-secrets)。
-- 版本控制:本地 git(main);无远端;无 tag。最新提交 6c4df80。
+  spring REINIT / hover target 变化 / press intent / clicked / nav / poll 捕获 old=new= / armed
+  存废 / start。**转场实机仍无动画时先取此日志**,分辨三候选断点:press 意图没登记 /
+  capture 失败(old=false)/ armed→running 已建立但动画帧没跑。
+- **plinth 转场管线对照结论**:设计同构(双快照合成 + 锚点缩放);差异 = plinth 按下期间
+  **每帧直接截帧缓冲**(`frame.snapshot`,便宜)且等新目录数据就绪才起表(`start_now`,首帧
+  严格 t=0);我们是一次性离屏重渲捕获 + armed→running。若日志显示 capture 失败,参照 plinth
+  改帧缓冲截取需要 cpui 能力;若动画帧没跑,查 animating 链(实机 FrameClock / poll timer)。
+- **教训修正**:两轮误判要记取——先归因「过期构建」(P-007 方法论保留,但那不是本症状根因),
+  再归因「滞后一帧断帧流」(真实存在的次要因素,但主根因是振荡)。用户实测反馈是唯一裁决。
+- release exe 已含几何悬停修复重建(23:41);门禁全绿(clippy / test 22 套 / check-size /
+  check-secrets)。
+- 版本控制:本地 git(main);无远端;无 tag。最新提交 a77e561。
 
 ## 上一轮完成了什么(3~5 条)
 
-- cpui 源码级复盘(hot/hits/FrameClock/locals.retain/frames 递增)+ 用户二轮实测反馈
-  「纸张上翻有效」确证新代码在跑 → 根因锁定滞后一帧断帧流,一行修复。
-- 新增实机诊断日志链路(gallery::debug_log,3 个文件挂点)。
-- release 重建并验证(诊断字符串命中 exe);门禁全绿;提交 6c4df80。
+- 所有者报关键线索「指针停按钮上纸张无限弹跳」→ 振荡机理实锤(按钮抢 hot 互斥反馈)。
+- plinth library.rs 调研:自管命中表 + 几何 hover 口径(按钮矩形与卡矩形不互斥)。
+- card_view 重构:几何悬停 + 弹簧同帧 advance + 绘制层后置;新增振荡回归测试。
+- plinth 转场管线对照(同构;差异在快照取材与起表时机);门禁全绿;提交 a77e561。
 
 ## 下一步(下会话从这里开工)
 
-1. **等所有者用 23:28 之后的 release exe 重验三症状**:
-   - 悬停粘滞 / 偶发不触发:按机理应已消失(变化帧保证下一帧);
-   - 转场:修复后仍无的话,设 `AIMIO_MD_DEBUG_GALLERY=1` 复现一次,**取
-     `%TEMP%\aimio-md-debug.log` 分析 press intent / armed / start 链路断在哪**。
-2. 若收回手感仍「无弹簧感」:欠阻尼过冲被 `pose.flap.clamp(0.,1.)` 削平(收回方向过冲
-   ≈6.7%×5px≈0.33px 不可见)——调 GALLERY_FLAP 阻尼或放开下界 clamp 前先与所有者对齐预期。
+1. **等所有者用 23:41 之后的 release exe 重验**:
+   - 按钮悬停弹跳:按机理已根除(几何悬停不互斥);
+   - 粘滞 / 偶发不触发:同根因连锁,应一并消失;
+   - 转场仍无动画:设 `AIMIO_MD_DEBUG_GALLERY=1` 复现一次,**取 `%TEMP%\aimio-md-debug.log`**
+     分辨三候选断点(press 没登记 / capture 失败 / 动画帧没跑),按数据修。
+2. 若收回手感仍「无弹簧感」:欠阻尼过冲被 `pose.flap.clamp(0.,1.)` 削平(≈0.33px 不可见)——
+   调 GALLERY_FLAP 阻尼或放开下界 clamp 前先与所有者对齐预期。
 3. Phase-1 收尾报告(`docs/design/specs/phase-1/report.md`)——验收通过后按模板写。
 4. 已登记缺口(backlog 意向,未建行):Switch 转场快照观测点、宫格页标题区、图片预览(Q-074)。
 5. 每轮开工步骤 0:债务清点(backlog + 本卡未决 + 上轮移交)。
