@@ -23,6 +23,28 @@ const ROW_PAD: f32 = 24.;
 /// 网格顶部 / 底部留白(本仓宫格无标题区,顶栏下方直接网格;原版 GRID_TOP=78 含标题区)。
 const GRID_PAD_Y: f32 = 24.;
 
+/// 实机诊断日志(设置了 `AIMIO_MD_DEBUG_GALLERY` 才写;追加到 `%TEMP%\aimio-md-debug.log`)。
+/// 悬停/按下/转场链路的逐帧事实,用于定位 harness 复现不了、只在实机出现的断点。
+pub(crate) fn debug_log(msg: &str) {
+    use std::sync::OnceLock;
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    let enabled = ENABLED.get_or_init(|| std::env::var_os("AIMIO_MD_DEBUG_GALLERY").is_some());
+    if let (true, Ok(mut file)) = (
+        *enabled,
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(std::env::temp_dir().join("aimio-md-debug.log")),
+    ) {
+        use std::io::Write as _;
+        let at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let _ = writeln!(file, "[{at}] {msg}");
+    }
+}
+
 /// 进入某个目录的宫格:栈从工作区根起逐级到该目录(面包屑完整,原版 open_gallery_to)。
 pub(crate) fn open(app: &mut App, dir: PathBuf) {
     // 统一成去掉 `\\?\` 的绝对路径:宫格栈与侧栏树用同一种写法。
@@ -118,6 +140,10 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                     // 转场意图:按住文件夹卡登记(帧首先捕获旧画面;§7.1)。
                                     if hit.pressed && card.dir {
                                         let rect = hit.hit.rect();
+                                        debug_log(&format!(
+                                            "press intent (dir card {})",
+                                            card.name
+                                        ));
                                         crate::transition::press(
                                             app,
                                             crate::transition::Dir::Enter,
@@ -125,6 +151,11 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                         );
                                     }
                                     if hit.hit.clicked() {
+                                        debug_log(&format!(
+                                            "clicked {} {}",
+                                            if card.dir { "dir" } else { "doc" },
+                                            card.name
+                                        ));
                                         open = Some((card.dir, card.path.clone()));
                                     }
                                     if hit.hit.secondary_clicked() {
@@ -172,6 +203,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
 
         match open {
             Some((true, dir)) => {
+                debug_log("nav: enter dir + transition::start");
                 app.gallery_stack.push(dir);
                 app.gallery_scroll_reset = true;
                 sync_tree(app);

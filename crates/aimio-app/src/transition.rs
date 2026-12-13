@@ -86,6 +86,7 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
         Some(intent) if armed_empty && still_on_page => {
             let main = main_rect(app, ui);
             let old = capture(app, ui, main);
+            crate::gallery::debug_log(&format!("poll: intent captured old={}", old.is_some()));
             if old.is_some() {
                 app.transition.armed = Some(Transition {
                     dir: intent.dir,
@@ -99,7 +100,8 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
         }
         Some(_) => {}
         None => {
-            if app.transition.running.is_none() {
+            if app.transition.running.is_none() && app.transition.armed.is_some() {
+                crate::gallery::debug_log("poll: armed dropped (intent stream broke)");
                 app.transition.armed = None;
             }
         }
@@ -113,6 +115,7 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
     if need_new {
         let main = app.transition.running.as_ref().map(|t| t.main).unwrap();
         let new = capture(app, ui, main);
+        crate::gallery::debug_log(&format!("poll: captured new={}", new.is_some()));
         if let Some(t) = &mut app.transition.running {
             t.new = new;
             t.start = Some(Instant::now());
@@ -143,12 +146,14 @@ pub(crate) fn start(app: &mut App) {
     if app.transition.running.is_none()
         && let Some(armed) = app.transition.armed.take()
     {
+        crate::gallery::debug_log("start: armed -> running");
         app.transition.running = Some(armed);
         return;
     }
     if let Some(running) = app.transition.running.as_mut()
         && let Some(new) = running.new.take()
     {
+        crate::gallery::debug_log("start: rapid click, new becomes old");
         let (dir, anchor, main) = (running.dir, running.anchor, running.main);
         app.transition.running = Some(Transition {
             dir,

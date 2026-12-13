@@ -93,7 +93,10 @@ pub(super) fn card_view(ui: &mut Ui<'_>, card: &Card, width: f32, height: f32) -
     };
     ui.local_mut(
         ("gallery-spring", &card.path),
-        || CardSpring::new(card.dir, hovered),
+        || {
+            super::debug_log(&format!("{}: spring REINIT (hovered={hovered})", card.name));
+            CardSpring::new(card.dir, hovered)
+        },
         |state| {
             let dt = state
                 .last
@@ -195,11 +198,25 @@ pub(super) fn card_view(ui: &mut Ui<'_>, card: &Card, width: f32, height: f32) -
             (hit, buttons)
         });
     let (new_doc, more) = buttons;
+    let mut hover_switched = false;
     ui.local_mut(
         ("gallery-hover", &card.path),
         || false,
-        |state| *state = hit.hovered(),
+        |state| {
+            let prev = *state;
+            *state = hit.hovered();
+            // 悬停跨帧变化必须保证下一帧存在:弹簧在构建开头 advance,读到的是上一帧的
+            // 悬停值——变化帧本身弹簧不动(不 repaint 帧流就断,悬停状态会粘住,直到
+            // 某次点击或悬停再变化才勉强推进一步)。repaint 在闭包外请求。
+            if prev != *state {
+                super::debug_log(&format!("{}: hover {prev} -> {}", card.name, *state));
+                hover_switched = true;
+            }
+        },
     );
+    if hover_switched {
+        ui.request_repaint();
+    }
 
     // 按下回弹(§5.2):press 边沿给 dip 一次速度冲量(仅文件夹卡)。
     if card.dir {
