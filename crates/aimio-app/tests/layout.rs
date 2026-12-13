@@ -131,62 +131,12 @@ fn sidebar_row_menu_lists_all_actions() {
     );
     harness.settle();
 
-    // 右键目录行(树里第二行:工作区根下方第一个目录):整组菜单一次展开。
-    let sub = (100., 48. + 30. + 15.);
-    harness.secondary_click_at(sub);
+    // 右键目录行:整组菜单一次展开。
+    harness.secondary_click(Role::TreeItem, "sub");
     harness.settle();
     for label in ["新建文档", "新建文件夹", "重命名", "复制路径", "删除"] {
         harness.get(Role::MenuItem, label);
     }
-
-    let _ = fs::remove_dir_all(&root);
-}
-
-#[test]
-fn tree_row_menu_stays_open_over_the_panel() {
-    let root = workspace("rail-dots");
-    let mut harness = Harness::with(
-        Setup::new().size(1300, 820),
-        aimio_app::offscreen(
-            "document",
-            Some(root.join("a.md")),
-            Some(root.clone()),
-            false,
-        ),
-    );
-    harness.settle();
-
-    // 目录行(工作区根下方第一行)的「…」:侧栏 280 宽,dots 中心在 x=240。
-    harness.click_at((240., 48. + 30. + 15.));
-    harness.settle();
-    let item = harness.get(Role::MenuItem, "重命名").rect();
-    // 鼠标移到菜单面板上:菜单不消失(状态驱动,不随行尾按钮卸载)。
-    harness.move_to((item.x + item.w / 2., item.y + item.h / 2.));
-    harness.settle();
-    harness.get(Role::MenuItem, "重命名");
-
-    let _ = fs::remove_dir_all(&root);
-}
-
-#[test]
-fn tree_row_lights_up_from_the_pointer() {
-    let root = workspace("rail-hover");
-    let mut harness = Harness::with(
-        Setup::new().size(1300, 820),
-        aimio_app::offscreen(
-            "document",
-            Some(root.join("a.md")),
-            Some(root.clone()),
-            false,
-        ),
-    );
-    harness.settle();
-    let at = (100., 48. + 30. + 15.);
-    let before = pixel_at(harness.snapshot(), 1300., at.0, at.1);
-    harness.move_to(at);
-    // 悬停用当前指针与上一帧画布矩形,同一帧就亮,不必等下一帧。
-    let after = pixel_at(harness.snapshot(), 1300., at.0, at.1);
-    assert_ne!(after, before, "row under the pointer shows its hover pill");
 
     let _ = fs::remove_dir_all(&root);
 }
@@ -408,15 +358,20 @@ fn sidebar_folder_click_expands_and_opens_gallery() {
         ),
     );
     harness.settle();
-    // 点目录行(树里第二行:工作区根下方第一个目录):进宫格,宫格出现 b 卡片。
-    harness.click_at((100., 48. + 30. + 15.));
+    // 单击目录行:选中并进宫格,宫格出现 b 卡片,树展开该目录。
+    harness.click(Role::TreeItem, "sub");
     harness.settle();
     harness.get(Role::Button, "b");
+    harness.get(Role::TreeItem, "b.md");
 
-    // 再点同一行:收起该目录(宫格与高亮仍停在它,卡片仍显示)。
-    harness.click_at((100., 48. + 30. + 15.));
+    // 再单击同一行:收起该目录(不用双击)。
+    harness.click(Role::TreeItem, "sub");
     harness.settle();
     harness.get(Role::Button, "b");
+    assert!(
+        harness.find(Role::TreeItem, "b.md").is_none(),
+        "second click folds the folder"
+    );
 
     let _ = fs::remove_dir_all(&root);
 }

@@ -211,12 +211,6 @@ pub(crate) struct App {
     pub(crate) expanded: BTreeSet<PathBuf>,
     /// 侧栏树的选中项(最近点击的行;原版按 document_path 高亮,reveal 随 M4)。
     pub(crate) sidebar_selected: Option<PathBuf>,
-    /// 文件树上一帧的窗口矩形(x, y, w, h):悬停行按指针与该矩形换算。
-    pub(crate) tree_rect: Option<(f32, f32, f32, f32)>,
-    /// 文件树当前打开菜单的行;菜单不随行尾按钮消失。
-    pub(crate) tree_menu: Option<PathBuf>,
-    /// 行尾「+」的菜单只显示新建两项。
-    pub(crate) tree_menu_new: bool,
     pub(crate) sidebar_open: bool,
     /// 侧栏宽度(240..=800;拖动 350ms 防抖落盘,原版口径)。
     pub(crate) sidebar_width: f32,
@@ -349,9 +343,6 @@ impl App {
             scanned: Vec::new(),
             expanded: BTreeSet::new(),
             sidebar_selected: None,
-            tree_rect: None,
-            tree_menu: None,
-            tree_menu_new: false,
             sidebar_open: true,
             sidebar_width,
             sidebar_auto_hidden: false,
