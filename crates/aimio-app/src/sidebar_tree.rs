@@ -11,8 +11,8 @@ use crate::app::App;
 use crate::menu::{self, MenuAction, MenuTarget};
 use crate::workspace::{Entry, Kind};
 
-/// 树的左右页边。
-const PAD: f32 = 4.;
+/// 树的左右页边:右侧给滚动条让位,左侧同样缩进以保持对称。
+const PAD: f32 = 8.;
 
 /// 文件树:工作区根与扫描树都挂在同一棵 cpui tree 上。
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {

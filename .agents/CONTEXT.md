@@ -32,7 +32,7 @@
   切右侧时头部两按钮镜像,收起贴面板外侧。
 - 侧栏树用 **cpui 原生 tree**(`ui.tree().expanded()`,虚拟化 + 内置悬停/键盘):工作区根与
   扫描树挂在同一棵树上;单击行 = 选中并展开 / 再点收叠(不靠双击),目录同步宫格、文件打开
-  文档;右键是全量菜单。左右各留 4px 页边,行高亮不贴侧栏边;行序固定、各工作区独立展开。
+  文档;右键是全量菜单。左右各留 8px 页边(给滚动条让位),行高亮不贴侧栏边;行序固定、各工作区独立展开。
 - 侧栏与宫格联动:宫格下钻 / 卡片点击 / 面包屑回退都同步树——展开到当前目录、高亮
   该行、其余展开项收起(回退逐级收叠);树上点目录同步宫格。实现在 `sidebar::sync_to`
   与 `gallery::sync_tree`。路径统一 `workspace::plain` 去 `\\?\` 前缀。
@@ -140,3 +140,4 @@
   `empty/document/preview/settings[/分区]/gallery`。大文档要 `--wait-ms 500` 等后台解析。
 - **收尾三件套**:重写 CONTEXT + 沉淀 pitfalls + `bash scripts/check-size` / `check-secrets`
   (Windows 用 `C:\Program Files\Git\bin\bash.exe`)。
+
