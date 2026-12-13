@@ -16,7 +16,7 @@ use cpui::IconName;
 use crate::app::{App, MainView};
 use crate::config_store::save_config;
 use crate::menu::{self, MenuAction, MenuTarget};
-use crate::sidebar_row::{dots_button, entry_row, plus_button, popover_menu, push_menu};
+use crate::sidebar_row::push_menu;
 use crate::tokens::{RADIUS_ITEM, SPACE_1, SPACE_2};
 use crate::workspace::{self, Entry, Kind};
 
@@ -136,132 +136,111 @@ fn render_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
 }
 
-/// 工作区区:工作区根行按添加顺序固定排列;当前工作区行高亮,树跟在它下面,
-/// 点其他行只切当前工作区,不移动行的位置。
+/// 工作区区:用 cpui 原生树。顶层是各工作区根(按添加顺序),展开后是扫描到的文件树;
+/// 点击选中同步宫格 / 文档,展开与收起用原生箭头(或双击),键盘方向键也可用。
 fn render_workspaces(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    ui.scroll().w_fill().h_fill().children(|ui| {
-        ui.column().w_fill().p(SPACE_1).children(|ui| {
-            let roots = app.workspaces.clone();
-            for root in &roots {
-                let active = Some(root) == app.active_workspace.as_ref();
-                workspace_row(app, ui, root, active);
-                if active {
-                    render_entries(app, ui);
-                }
-            }
-        });
-    });
-}
-
-/// 工作区根行:两种行共用同一网格(12 箭头槽 + 图标 18 + 名称 + 箭头),两个根
-/// 左对齐;当前工作区行高亮并带展开箭头与行尾「…」「+」,其他行只有悬停底色。
-fn workspace_row(app: &mut App, ui: &mut cpui::Ui<'_>, root: &Path, is_active: bool) {
-    let label = root_label(root);
-    let theme = ui.theme();
-    let (hover_fill, selected_fill) = crate::tokens::row_fills(&theme);
-    let (row_height, chevron) = (theme.row_height, theme.muted_foreground);
-    // 工作区根是否展开:收起时整棵树折成这一行,展开后从顶层逐级向下。
-    let open = app.expanded.contains(root);
+    let roots = &app.workspaces;
+    let scanned = &app.scanned;
     let locale = app.locale;
-    let hovered = ui.local_mut(("ws-hover", root), || false, |state| *state);
-    let mut dots = None;
-    let mut plus = None;
-    let response = ui
-        .row()
-        .w_fill()
-        .h(row_height)
-        .pr(4.)
-        .children_with_response(|ui| {
-            let inner = ui
-                .row()
-                .w_fill()
-                .h(row_height - 2.)
-                .items_center()
-                .gap(4.)
-                .px(6.)
-                .rounded(RADIUS_ITEM)
-                .text_color(if is_active {
-                    theme.foreground
-                } else {
-                    theme.muted_foreground
-                });
-            let inner = if hovered {
-                inner.bg(hover_fill)
-            } else if is_active {
-                inner.bg(selected_fill)
-            } else {
-                inner
-            };
-            inner.children(|ui| {
-                // 与树行对齐的箭头槽;只有当前工作区行画展开箭头。
-                ui.column().w(12.);
-                ui.icon(if is_active && open {
-                    IconName::FolderOpen
-                } else {
-                    IconName::Folder
-                })
-                .size(crate::tokens::ICON_MD);
-                ui.text(label).w_fill().truncate();
-                if is_active {
-                    ui.icon(if open {
-                        IconName::ChevronDown
-                    } else {
-                        IconName::ChevronRight
-                    })
-                    .size(crate::tokens::ICON_SM)
-                    .text_color(chevron);
-                    // 行尾「…」与「+」:悬停出现(原版工作区行口径)。
-                    dots = dots_button(ui, hovered, locale);
-                    plus = plus_button(ui, hovered, locale);
-                }
-            });
-        })
-        .1;
-    ui.local_mut(
-        ("ws-hover", root),
-        || false,
-        |state| *state = response.hovered(),
-    );
-    if response.clicked() {
-        if is_active {
-            // 当前工作区行:整棵树折成这一行 / 从顶层逐级展开;不切走当前视图。
-            if !app.expanded.remove(root) {
-                app.expanded.insert(root.to_path_buf());
-            }
-        } else {
-            // 其他工作区行:切为当前工作区并进入它的宫格;行位置不变。
-            app.active_workspace = Some(root.to_path_buf());
-            crate::gallery::open(app, root.to_path_buf());
-        }
-    }
-    if !is_active {
-        return;
-    }
-    // 工作区菜单(刷新 / 新建 / 移除),右键、行尾「…」与「+」共用一份数据。
-    let mut actions: Vec<MenuAction> = Vec::new();
     let menu_state = menu::MenuState {
         dir_count: app.dir_count(),
     };
-    let items = menu::menu_items(&MenuTarget::Workspace(root.to_path_buf()), &menu_state);
-    if let Some(dots) = dots {
-        popover_menu(ui, &dots, &items, &mut actions, locale);
-    }
-    if let Some(plus) = plus {
-        let created: Vec<menu::MenuEntry> = items
+    let mut picked: Option<PathBuf> = None;
+    let mut actions: Vec<MenuAction> = Vec::new();
+    ui.scroll().w_fill().h_fill().children(|ui| {
+        ui.tree(&mut app.sidebar_selected)
+            .expanded(&mut app.expanded)
+            .children(|tree| {
+                for root in roots {
+                    let path = root.clone();
+                    let response = tree
+                        .item(path.clone(), root_label(root))
+                        .icon(IconName::Folder)
+                        .children(|tree| {
+                            if let Some((_, entries)) = scanned.iter().find(|(dir, _)| dir == &path)
+                            {
+                                tree_entries(
+                                    tree,
+                                    entries,
+                                    &menu_state,
+                                    locale,
+                                    &mut picked,
+                                    &mut actions,
+                                );
+                            }
+                        });
+                    if response.changed() {
+                        picked = Some(path.clone());
+                    }
+                    push_menu(
+                        tree.ui(),
+                        &response,
+                        &menu::menu_items(&MenuTarget::Workspace(path), &menu_state),
+                        &mut actions,
+                        locale,
+                    );
+                }
+            });
+    });
+    if let Some(path) = picked {
+        if let Some(root) = roots
             .iter()
-            .filter(|item| {
-                matches!(
-                    item.action,
-                    MenuAction::NewDocument(_) | MenuAction::NewFolder(_)
-                )
-            })
-            .cloned()
-            .collect();
-        popover_menu(ui, &plus, &created, &mut actions, locale);
+            .filter(|root| path.starts_with(root))
+            .max_by_key(|root| root.as_os_str().len())
+        {
+            app.active_workspace = Some(root.clone());
+        }
+        if path.is_dir() {
+            crate::gallery::open(app, path);
+        } else {
+            app.sidebar_selected = Some(path.clone());
+            app.open_document(path);
+        }
     }
-    push_menu(ui, &response, &items, &mut actions, locale);
     for action in actions {
         app.menu_action(action, ui);
+    }
+}
+
+/// 扫描树的一项:目录带子项,文件是可打开的行;右键菜单与旧版同一份数据。
+fn tree_entries(
+    tree: &mut cpui::TreeUi<'_, '_, PathBuf>,
+    entries: &[Entry],
+    menu_state: &menu::MenuState,
+    locale: aimio_i18n::Locale,
+    picked: &mut Option<PathBuf>,
+    actions: &mut Vec<MenuAction>,
+) {
+    for entry in entries {
+        let path = entry.path.clone();
+        let item = tree
+            .item(path.clone(), entry.name.clone())
+            .icon(match entry.kind {
+                Kind::Directory => IconName::Folder,
+                Kind::File => IconName::FileText,
+            });
+        let response = if entry.kind == Kind::Directory {
+            item.children(|tree| {
+                tree_entries(tree, &entry.children, menu_state, locale, picked, actions);
+            })
+        } else {
+            item.show()
+        };
+        if response.changed() {
+            *picked = Some(path.clone());
+        }
+        let target = if entry.kind == Kind::Directory {
+            MenuTarget::Folder(path)
+        } else {
+            MenuTarget::Document(path)
+        };
+        push_menu(
+            tree.ui(),
+            &response,
+            &menu::menu_items(&target, menu_state),
+            actions,
+            locale,
+        );
     }
 }
 
@@ -332,152 +311,6 @@ fn render_footer(app: &mut App, ui: &mut cpui::Ui<'_>) {
             };
         }
     });
-}
-
-/// 当前工作区文件树(递归展开):目录行点击展开/收起,文件行点击打开。
-/// 规格(原版):行高 30 / 高亮 28 / 圆角 9 / 每级缩进 14 / 图标 18;
-/// 文件图标主题蓝、目录图标灰(cpui tree 的常量改不了,故自绘)。
-fn render_entries(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    let Some(active) = app.active_workspace.clone() else {
-        return;
-    };
-    // 工作区根收起时整棵树折成名称一行;展开后从顶层逐级向下,高度与目录折叠同一套过渡。
-    let open = app.expanded.contains(&active);
-    let ratio = crate::motion::fold(ui, ("sidebar-root", &active), open);
-    if !open && ratio <= 0.001 {
-        return;
-    }
-    let Some(entries) = app
-        .scanned
-        .iter()
-        .find(|(root, _)| root == &active)
-        .map(|(_, entries)| entries.clone())
-    else {
-        return;
-    };
-    let menu_state = menu::MenuState {
-        dir_count: app.dir_count(),
-    };
-    let locale = app.locale;
-    let selected = app.sidebar_selected.clone();
-    let expanded = app.expanded.clone();
-    let mut open_doc: Option<PathBuf> = None;
-    let mut open_gallery: Option<PathBuf> = None;
-    let mut actions: Vec<MenuAction> = Vec::new();
-    let row_height = ui.theme().row_height;
-    let total = visible_rows(&entries, &expanded) as f32 * row_height;
-    ui.column()
-        .w_fill()
-        .h(total * ratio)
-        .overflow_hidden()
-        .children(|ui| {
-            render_entries_at(
-                ui,
-                &entries,
-                0,
-                &expanded,
-                selected.as_deref(),
-                &mut open_doc,
-                &mut open_gallery,
-                &mut actions,
-                &menu_state,
-                locale,
-            );
-        });
-    if let Some(path) = open_doc {
-        app.sidebar_selected = Some(path.clone());
-        app.open_document(path);
-    }
-    // 目录整行点击:进入该目录宫格(树由宫格同步展开到该目录)。
-    if let Some(path) = open_gallery {
-        crate::gallery::open(app, path);
-    }
-    for action in actions {
-        app.menu_action(action, ui);
-    }
-}
-
-/// 子树的可见行数(递归:已展开的目录算上后代),用于高度过渡的目标高度。
-fn visible_rows(entries: &[Entry], expanded: &std::collections::BTreeSet<PathBuf>) -> usize {
-    entries
-        .iter()
-        .map(|entry| {
-            let children = if entry.kind == Kind::Directory && expanded.contains(&entry.path) {
-                visible_rows(&entry.children, expanded)
-            } else {
-                0
-            };
-            1 + children
-        })
-        .sum()
-}
-
-/// 递归一层:目录展开时继续渲染子项(depth 控制缩进)。
-#[allow(clippy::too_many_arguments)]
-fn render_entries_at(
-    ui: &mut cpui::Ui<'_>,
-    entries: &[Entry],
-    depth: usize,
-    expanded: &std::collections::BTreeSet<PathBuf>,
-    selected: Option<&Path>,
-    open_doc: &mut Option<PathBuf>,
-    open_gallery: &mut Option<PathBuf>,
-    actions: &mut Vec<MenuAction>,
-    menu_state: &menu::MenuState,
-    locale: aimio_i18n::Locale,
-) {
-    for entry in entries {
-        let is_dir = entry.kind == Kind::Directory;
-        let is_expanded = is_dir && expanded.contains(&entry.path);
-        // 宫格当前目录与当前文档都用同一个选中高亮。
-        let is_selected = selected == Some(entry.path.as_path());
-        let (response, dots) = entry_row(ui, entry, depth, is_expanded, is_selected, locale);
-        if response.clicked() {
-            if is_dir {
-                // 整行可点:宫格跳到这个目录(树由宫格同步展开到该目录)。
-                *open_gallery = Some(entry.path.clone());
-            } else {
-                *open_doc = Some(entry.path.clone());
-            }
-        }
-        // 子树高度过渡:展开 0→H,收起 H→0(原版 FOLD_MOTION 口径);动画期间仍渲染内容。
-        if is_dir {
-            let ratio = crate::motion::fold(ui, ("sidebar-fold", &entry.path), is_expanded);
-            if is_expanded || ratio > 0.001 {
-                let row_height = ui.theme().row_height;
-                let total = visible_rows(&entry.children, expanded) as f32 * row_height;
-                ui.column()
-                    .w_fill()
-                    .h(total * ratio)
-                    .overflow_hidden()
-                    .children(|ui| {
-                        render_entries_at(
-                            ui,
-                            &entry.children,
-                            depth + 1,
-                            expanded,
-                            selected,
-                            open_doc,
-                            open_gallery,
-                            actions,
-                            menu_state,
-                            locale,
-                        );
-                    });
-            }
-        }
-        let target = if is_dir {
-            MenuTarget::Folder(entry.path.clone())
-        } else {
-            MenuTarget::Document(entry.path.clone())
-        };
-        let items = menu::menu_items(&target, menu_state);
-        // 行尾「…」与右键共用同一份菜单(原版 sidebar_row 口径)。
-        if let Some(dots) = dots {
-            popover_menu(ui, &dots, &items, actions, locale);
-        }
-        push_menu(ui, &response, &items, actions, locale);
-    }
 }
 
 /// 侧栏宽度钳位(拖宽边界;配置与运行时共用)。

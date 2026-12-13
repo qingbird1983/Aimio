@@ -22,96 +22,6 @@ fn workspace(tag: &str) -> PathBuf {
 }
 
 #[test]
-fn sidebar_rows_align_on_one_column() {
-    let root = workspace("sidebar");
-    let name = root.file_name().unwrap().to_string_lossy().into_owned();
-    let mut harness = Harness::with(
-        Setup::new().size(1440, 900),
-        aimio_app::offscreen(
-            "document",
-            Some(root.join("a.md")),
-            Some(root.clone()),
-            false,
-        ),
-    );
-    harness.settle();
-
-    // 工作区行、顶层目录、顶层文件:文字同一列。
-    // 工作区名在顶栏面包屑也出现一次,取 y 更大(侧栏)的那个。
-    let workspace_row = harness
-        .all(Role::Label)
-        .into_iter()
-        .filter(|element| element.name() == Some(name.as_str()))
-        .max_by(|a, b| a.rect().y.total_cmp(&b.rect().y))
-        .expect("workspace row")
-        .rect();
-    let top_dir = harness.get(Role::Label, "sub").rect();
-    let top_file = harness.get(Role::Label, "c.md").rect();
-    assert_eq!(workspace_row.x, top_dir.x, "workspace row and top dir");
-    assert_eq!(top_dir.x, top_file.x, "top dir and top file");
-
-    // 展开目录后,子级文件缩进一级(14)。
-    harness.click(Role::Label, "sub");
-    harness.settle();
-    let child = harness.get(Role::Label, "b.md").rect();
-    assert_eq!(child.x, top_file.x + 14.0, "child indent");
-
-    let _ = fs::remove_dir_all(&root);
-}
-
-#[test]
-fn workspace_row_folds_the_tree_to_one_line() {
-    let root = workspace("sidebar-fold");
-    let name = root.file_name().unwrap().to_string_lossy().into_owned();
-    let mut harness = Harness::with(
-        Setup::new().size(1440, 900),
-        aimio_app::offscreen(
-            "document",
-            Some(root.join("a.md")),
-            Some(root.clone()),
-            false,
-        ),
-    );
-    harness.settle();
-    let labels = |harness: &Harness<_>| -> Vec<String> {
-        harness
-            .all(Role::Label)
-            .into_iter()
-            .filter_map(|element| element.name().map(str::to_owned))
-            .collect()
-    };
-    assert!(labels(&harness).iter().any(|label| label == "c.md"));
-
-    // 点工作区根行:整棵树折成这一行,主视图不切走。
-    let row = harness
-        .all(Role::Label)
-        .into_iter()
-        .filter(|element| element.name() == Some(name.as_str()))
-        .max_by(|a, b| a.rect().y.total_cmp(&b.rect().y))
-        .expect("workspace row")
-        .rect();
-    let at = (row.x + row.w / 2., row.y + row.h / 2.);
-    harness.click_at(at);
-    harness.settle();
-    let folded = labels(&harness);
-    assert!(
-        !folded.iter().any(|label| label == "c.md"),
-        "children hidden"
-    );
-    assert!(folded.iter().any(|label| label == &name), "root row stays");
-
-    // 再点:从顶层逐级展开回来。
-    harness.click_at(at);
-    harness.settle();
-    assert!(
-        labels(&harness).iter().any(|label| label == "c.md"),
-        "children back"
-    );
-
-    let _ = fs::remove_dir_all(&root);
-}
-
-#[test]
 fn gallery_and_tree_follow_each_other() {
     let root = workspace("follow");
     let name = root.file_name().unwrap().to_string_lossy().into_owned();
@@ -120,25 +30,22 @@ fn gallery_and_tree_follow_each_other() {
         aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
     harness.settle();
-    let has = |harness: &Harness<_>, label: &str| {
-        harness
-            .all(Role::Label)
-            .into_iter()
-            .any(|element| element.name() == Some(label))
-    };
 
-    // 宫格点卡片进 sub:树跟着展开到 sub,子文件出现。
+    // 宫格点卡片进 sub:树跟着展开到 sub。
     harness.click(Role::Button, "sub");
     harness.settle();
-    assert!(has(&harness, "b.md"), "tree follows the gallery");
+    harness.get(Role::TreeItem, "b.md");
 
     // 面包屑回退到根:树收起 sub。
     harness.click(Role::Button, &name);
     harness.settle();
-    assert!(!has(&harness, "b.md"), "breadcrumb folds the tree");
+    assert!(
+        harness.find(Role::TreeItem, "b.md").is_none(),
+        "breadcrumb folds the tree"
+    );
 
-    // 树上点 sub:宫格进 sub(卡片 b 出现)。
-    harness.click(Role::Label, "sub");
+    // 树点 sub:选中并进宫格(卡片 b 出现)。
+    harness.click(Role::TreeItem, "sub");
     harness.settle();
     harness.get(Role::Button, "b");
 
@@ -242,32 +149,6 @@ fn provider_editor_blocks_save_without_key_and_closes_on_cancel() {
 }
 
 #[test]
-fn workspace_plus_button_offers_only_creation() {
-    let root = workspace("rail-plus");
-    let mut harness = Harness::with(
-        Setup::new().size(1300, 820),
-        aimio_app::offscreen(
-            "document",
-            Some(root.join("a.md")),
-            Some(root.clone()),
-            false,
-        ),
-    );
-    harness.settle();
-
-    // 悬停工作区行,行尾「+」出现;点开只有新建两项(原版工作区行的「+」)。
-    harness.move_to((100., 68.));
-    harness.settle();
-    harness.click_at((231., 68.));
-    harness.settle();
-    harness.get(Role::MenuItem, "新建文档");
-    harness.get(Role::MenuItem, "新建文件夹");
-    assert!(harness.find(Role::MenuItem, "删除").is_none());
-
-    let _ = fs::remove_dir_all(&root);
-}
-
-#[test]
 fn sidebar_row_menu_lists_all_actions() {
     let root = workspace("rail-menu");
     let mut harness = Harness::with(
@@ -282,7 +163,7 @@ fn sidebar_row_menu_lists_all_actions() {
     harness.settle();
 
     // 右键目录行:整组菜单一次展开(不是只有最后一项)。
-    harness.secondary_click(Role::Label, "sub");
+    harness.secondary_click(Role::TreeItem, "sub");
     harness.settle();
     for label in ["新建文档", "新建文件夹", "重命名", "复制路径", "删除"] {
         harness.get(Role::MenuItem, label);
@@ -509,12 +390,12 @@ fn sidebar_folder_click_expands_and_opens_gallery() {
     );
     harness.settle();
     // 收起状态下不渲染子项。
-    assert!(harness.find(Role::Label, "b.md").is_none());
+    assert!(harness.find(Role::TreeItem, "b.md").is_none());
 
-    // 点目录行:进宫格并展开该目录(原版 sidebar.rs 的整行点击)。
-    harness.click(Role::Label, "sub");
+    // 点目录行:选中并进宫格,树展开该目录。
+    harness.click(Role::TreeItem, "sub");
     harness.settle();
-    harness.get(Role::Label, "b.md");
+    harness.get(Role::TreeItem, "b.md");
 
     let _ = fs::remove_dir_all(&root);
 }
