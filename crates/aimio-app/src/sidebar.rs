@@ -142,41 +142,28 @@ fn render_workspaces(app: &mut App, ui: &mut cpui::Ui<'_>) {
     ui.scroll().w_fill().h_fill().children(|ui| {
         ui.column().w_fill().p(SPACE_1).children(|ui| {
             let roots = app.workspaces.clone();
-            let mut current = app.active_workspace.clone();
             for root in &roots {
-                if Some(root) == app.active_workspace.as_ref() {
-                    render_active_header(app, ui);
+                let active = Some(root) == app.active_workspace.as_ref();
+                workspace_row(app, ui, root, active);
+                if active {
                     render_entries(app, ui);
-                } else {
-                    let label = root_label(root);
-                    ui.sidebar_item(&mut current, Some(root.clone()), label)
-                        .icon(IconName::Folder);
                 }
-            }
-            if current != app.active_workspace
-                && let Some(new) = current
-            {
-                // 点其他工作区行:切为当前工作区并进入它的宫格(原版根行行为)。
-                app.active_workspace = Some(new.clone());
-                crate::gallery::open(app, new);
             }
         });
     });
 }
 
-/// 当前工作区行:与树行同一网格(12 箭头槽 + 图标 18 + 名称),高亮 28 圆角 9。
-fn render_active_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    let Some(active) = app.active_workspace.clone() else {
-        return;
-    };
-    let label = root_label(&active);
+/// 工作区根行:两种行共用同一网格(12 箭头槽 + 图标 18 + 名称 + 箭头),两个根
+/// 左对齐;当前工作区行高亮并带展开箭头与行尾「…」「+」,其他行只有悬停底色。
+fn workspace_row(app: &mut App, ui: &mut cpui::Ui<'_>, root: &Path, is_active: bool) {
+    let label = root_label(root);
     let theme = ui.theme();
     let (hover_fill, selected_fill) = crate::tokens::row_fills(&theme);
     let (row_height, chevron) = (theme.row_height, theme.muted_foreground);
     // 工作区根是否展开:收起时整棵树折成这一行,展开后从顶层逐级向下。
-    let open = app.expanded.contains(&active);
+    let open = app.expanded.contains(root);
     let locale = app.locale;
-    let hovered = ui.local_mut(("ws-hover", &active), || false, |state| *state);
+    let hovered = ui.local_mut(("ws-hover", root), || false, |state| *state);
     let mut dots = None;
     let mut plus = None;
     let response = ui
@@ -185,26 +172,37 @@ fn render_active_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
         .h(row_height)
         .pr(4.)
         .children_with_response(|ui| {
-            ui.row()
+            let inner = ui
+                .row()
                 .w_fill()
                 .h(row_height - 2.)
                 .items_center()
                 .gap(4.)
                 .px(6.)
                 .rounded(RADIUS_ITEM)
-                .bg(if hovered { hover_fill } else { selected_fill })
-                // 当前工作区行是选中项:文字与图标用前景;chevron 仍淡一档。
-                .text_color(theme.foreground)
-                .children(|ui| {
-                    // 与树行对齐的箭头槽(工作区根的展开箭头在名称后)。
-                    ui.column().w(12.);
-                    ui.icon(if open {
-                        IconName::FolderOpen
-                    } else {
-                        IconName::Folder
-                    })
-                    .size(crate::tokens::ICON_MD);
-                    ui.text(label).w_fill().truncate();
+                .text_color(if is_active {
+                    theme.foreground
+                } else {
+                    theme.muted_foreground
+                });
+            let inner = if hovered {
+                inner.bg(hover_fill)
+            } else if is_active {
+                inner.bg(selected_fill)
+            } else {
+                inner
+            };
+            inner.children(|ui| {
+                // 与树行对齐的箭头槽;只有当前工作区行画展开箭头。
+                ui.column().w(12.);
+                ui.icon(if is_active && open {
+                    IconName::FolderOpen
+                } else {
+                    IconName::Folder
+                })
+                .size(crate::tokens::ICON_MD);
+                ui.text(label).w_fill().truncate();
+                if is_active {
                     ui.icon(if open {
                         IconName::ChevronDown
                     } else {
@@ -215,24 +213,36 @@ fn render_active_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
                     // 行尾「…」与「+」:悬停出现(原版工作区行口径)。
                     dots = dots_button(ui, hovered, locale);
                     plus = plus_button(ui, hovered, locale);
-                });
+                }
+            });
         })
         .1;
     ui.local_mut(
-        ("ws-hover", &active),
+        ("ws-hover", root),
         || false,
         |state| *state = response.hovered(),
     );
-    // 点当前工作区行:整棵树折成这一行 / 从顶层逐级展开;不切走当前视图。
-    if response.clicked() && !app.expanded.remove(&active) {
-        app.expanded.insert(active.clone());
+    if response.clicked() {
+        if is_active {
+            // 当前工作区行:整棵树折成这一行 / 从顶层逐级展开;不切走当前视图。
+            if !app.expanded.remove(root) {
+                app.expanded.insert(root.to_path_buf());
+            }
+        } else {
+            // 其他工作区行:切为当前工作区并进入它的宫格;行位置不变。
+            app.active_workspace = Some(root.to_path_buf());
+            crate::gallery::open(app, root.to_path_buf());
+        }
+    }
+    if !is_active {
+        return;
     }
     // 工作区菜单(刷新 / 新建 / 移除),右键、行尾「…」与「+」共用一份数据。
     let mut actions: Vec<MenuAction> = Vec::new();
     let menu_state = menu::MenuState {
         dir_count: app.dir_count(),
     };
-    let items = menu::menu_items(&MenuTarget::Workspace(active), &menu_state);
+    let items = menu::menu_items(&MenuTarget::Workspace(root.to_path_buf()), &menu_state);
     if let Some(dots) = dots {
         popover_menu(ui, &dots, &items, &mut actions, locale);
     }
