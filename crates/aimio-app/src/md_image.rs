@@ -3,6 +3,72 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+/// 解码缓存上限：一张 4K 图解码后可达几十 MB，按条目与字节双封顶。
+const IMAGE_CACHE_MAX_ENTRIES: usize = 32;
+const IMAGE_CACHE_MAX_BYTES: usize = 64 * 1024 * 1024;
+
+struct ImageCache {
+    base: PathBuf,
+    entries: HashMap<String, Option<cpui::Bitmap>>,
+    bytes: usize,
+}
+
+impl ImageCache {
+    fn new() -> Self {
+        Self {
+            base: PathBuf::new(),
+            entries: HashMap::new(),
+            bytes: 0,
+        }
+    }
+
+    /// 文档目录变化时整体清空，旧文档的位图不留在内存里。
+    fn clear_for(&mut self, base: &Path) {
+        if self.base.as_path() != base {
+            self.entries.clear();
+            self.bytes = 0;
+            self.base = base.to_path_buf();
+        }
+    }
+
+    /// 命中就复用；未命中先解码，超预算时随机淘汰旧条目。
+    fn load(
+        &mut self,
+        key: &str,
+        load: impl FnOnce() -> Option<cpui::Bitmap>,
+    ) -> Option<cpui::Bitmap> {
+        if let Some(bitmap) = self.entries.get(key) {
+            return bitmap.clone();
+        }
+        let bitmap = load();
+        let size = bitmap.as_ref().map_or(0, bitmap_bytes);
+        // 单张就超预算：只用不缓存，避免一进来就清空全部。
+        if size > IMAGE_CACHE_MAX_BYTES {
+            return bitmap;
+        }
+        while self.bytes + size > IMAGE_CACHE_MAX_BYTES
+            || self.entries.len() >= IMAGE_CACHE_MAX_ENTRIES
+        {
+            let Some(oldest) = self.entries.keys().next().cloned() else {
+                break;
+            };
+            if let Some(removed) = self.entries.remove(&oldest) {
+                self.bytes = self
+                    .bytes
+                    .saturating_sub(removed.as_ref().map_or(0, bitmap_bytes));
+            }
+        }
+        self.bytes += size;
+        self.entries.insert(key.to_owned(), bitmap.clone());
+        bitmap
+    }
+}
+
+fn bitmap_bytes(bitmap: &cpui::Bitmap) -> usize {
+    let (width, height) = bitmap.size();
+    width as usize * height as usize * 4
+}
+
 use cpui::IconName;
 
 use crate::document_theme::DocumentColors;
@@ -21,35 +87,22 @@ pub(crate) fn render_image(
     colors: &DocumentColors,
 ) {
     let url = url.trim();
+    // 文档目录变化时清空缓存：旧文档的解码位图不再留着占内存。
+    let cache_base = base;
     let loaded = if url.starts_with("data:") {
-        let key = url.to_owned();
-        Some(ui.local_mut(
-            "aimio-md-image-cache",
-            HashMap::<String, Option<cpui::Bitmap>>::new,
-            |cache| match cache.get(&key) {
-                Some(bitmap) => bitmap.clone(),
-                None => {
-                    let decoded = decode_data_url(&key);
-                    cache.insert(key.clone(), decoded.clone());
-                    decoded
-                }
-            },
-        ))
+        Some(
+            ui.local_mut("aimio-md-image-cache", ImageCache::new, |cache| {
+                cache.clear_for(cache_base);
+                cache.load(url, || decode_data_url(url))
+            }),
+        )
     } else {
         resolve_image(base, url).map(|path| {
             let key = path.display().to_string();
-            ui.local_mut(
-                "aimio-md-image-cache",
-                HashMap::<String, Option<cpui::Bitmap>>::new,
-                |cache| match cache.get(&key) {
-                    Some(bitmap) => bitmap.clone(),
-                    None => {
-                        let decoded = load_bitmap(&path);
-                        cache.insert(key.clone(), decoded.clone());
-                        decoded
-                    }
-                },
-            )
+            ui.local_mut("aimio-md-image-cache", ImageCache::new, |cache| {
+                cache.clear_for(cache_base);
+                cache.load(&key, || load_bitmap(&path))
+            })
         })
     };
     let Some(loaded) = loaded else {
@@ -169,6 +222,19 @@ mod tests {
         );
         assert_eq!(decode_base64("8J+RjQ==").as_deref(), Some("👍".as_bytes()));
         assert!(decode_base64("not base64!").is_none());
+    }
+
+    #[test]
+    fn image_cache_evicts_instead_of_growing() {
+        let mut cache = ImageCache::new();
+        for index in 0..IMAGE_CACHE_MAX_ENTRIES {
+            cache.load(&format!("k{index}"), || None);
+        }
+        assert_eq!(cache.entries.len(), IMAGE_CACHE_MAX_ENTRIES);
+
+        cache.load("new", || None);
+        assert_eq!(cache.entries.len(), IMAGE_CACHE_MAX_ENTRIES);
+        assert!(cache.entries.contains_key("new"));
     }
 
     #[test]

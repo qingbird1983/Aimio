@@ -92,10 +92,22 @@ impl App {
                     name: path.display().to_string(),
                     text: text.clone(),
                 };
-                self.document_path = Some(path);
+                self.document_path = Some(path.clone());
                 self.saved_text = text;
                 self.dirty = false;
+                // 新文档的路径派生状态：缓存、图片基准、最近访问都要跟着走，
+                // 否则后续译文会写进旧文档的缓存。
+                self.cache_file = Some(aimio_translate::cache_path(
+                    &crate::document::cache_dir_for(&path),
+                    &path,
+                ));
+                self.image_base = path.parent().map(Path::to_path_buf).unwrap_or_default();
+                if let Some(cache_file) = &self.cache_file {
+                    let _ = self.cache.save(cache_file);
+                }
+                self.sidebar_selected = Some(path.clone());
                 self.reparse_units();
+                self.remember_document(&path);
                 self.message = Some(tr(locale, Text::Saved).to_owned());
             }
             Err(error) => {
@@ -114,10 +126,9 @@ impl App {
 /// 不脏则直接放行(翻译不写原文,通常不脏;译文缓存落盘随 M3 补)。
 pub(crate) fn handle_close_request(app: &mut App) -> bool {
     if app.dirty {
-        // 已有挂起确认(如切换文档的三选)时不覆盖落点,让现对话框继续处理。
-        if app.unsaved.is_none() {
-            app.unsaved = Some(crate::app::UnsavedProceed::CloseWindow);
-        }
+        // 点窗控 X 就是关窗：若已有切换文档的确认框，把落点改成关窗，
+        // 复用同一个保存 / 不保存 / 取消三选，而不是让 X 静默失效。
+        app.unsaved = Some(crate::app::UnsavedProceed::CloseWindow);
         return false;
     }
     // 关窗前最后一次落盘:译文缓存(已译段只在内存里,不落盘就随窗口没了)

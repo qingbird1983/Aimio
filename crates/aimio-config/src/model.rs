@@ -396,6 +396,15 @@ impl Config {
         }
     }
 
+    /// 保存实例时的名字：被别的实例占用才生成唯一名，自己沿用原名。
+    pub fn resolve_provider_name(&self, name: &str, except_id: Option<&str>) -> String {
+        if self.name_taken(name, except_id) {
+            self.unique_provider_name(name)
+        } else {
+            name.to_owned()
+        }
+    }
+
     /// 新建实例的建议显示名：预设名，重名时追加「 2」「 3」。
     pub fn unique_provider_name(&self, base: &str) -> String {
         let base = base.trim();
@@ -470,5 +479,35 @@ impl Default for UpdateSettings {
             auto_check: true,
             skip_version: None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config_with_deepseek() -> Config {
+        let mut config = Config::default();
+        config.providers.push(ProviderProfile {
+            id: "deepseek".to_owned(),
+            name: "DeepSeek".to_owned(),
+            ..ProviderProfile::default()
+        });
+        config
+    }
+
+    #[test]
+    fn saving_an_existing_provider_keeps_its_name() {
+        let config = config_with_deepseek();
+        assert_eq!(
+            config.resolve_provider_name("DeepSeek", Some("deepseek")),
+            "DeepSeek"
+        );
+    }
+
+    #[test]
+    fn a_name_taken_by_another_provider_gets_a_suffix() {
+        let config = config_with_deepseek();
+        assert_eq!(config.resolve_provider_name("DeepSeek", None), "DeepSeek 2");
     }
 }

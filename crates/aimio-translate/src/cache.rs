@@ -103,11 +103,6 @@ impl TranslationCache {
         self.fallback_scopes = scopes.into_iter().collect();
     }
 
-    /// 单个回退作用域的便捷入口（旧调用点与测试用）。
-    pub fn set_fallback_scope(&mut self, scope: Option<String>) {
-        self.set_fallback_scopes(scope);
-    }
-
     /// 指定作用域下的真实键。
     fn scoped_in(scope: &str, key: &str) -> String {
         if scope.is_empty() {
@@ -344,7 +339,7 @@ mod tests {
 
         // 升级到带 provider 的新作用域：旧键仍命中。
         cache.set_scope("deepseek/deepseek-flash/prompt-v1");
-        cache.set_fallback_scope(Some("deepseek-flash/prompt-v1".to_owned()));
+        cache.set_fallback_scopes(Some("deepseek-flash/prompt-v1".to_owned()));
         assert_eq!(cache.get("k"), Some("旧译文"));
 
         // 新译文写主作用域；主作用域优先，不被旧值盖住。

@@ -18,9 +18,9 @@ use crate::config_store::save_config;
 use crate::tokens::{RADIUS_ITEM, SPACE_1, SPACE_2};
 use crate::workspace::{self};
 
-/// 侧栏宽度上限(与配置钳位一致;原版 rail 常量)。
-pub(crate) const SIDEBAR_WIDTH_MIN: f32 = 240.;
-pub(crate) const SIDEBAR_WIDTH_MAX: f32 = 800.;
+/// 侧栏宽度范围：值来自配置层（同一真源），这里只转成界面用的 f32。
+pub(crate) const SIDEBAR_WIDTH_MIN: f32 = aimio_config::SIDEBAR_WIDTH_MIN as f32;
+pub(crate) const SIDEBAR_WIDTH_MAX: f32 = aimio_config::SIDEBAR_WIDTH_MAX as f32;
 
 /// 添加一个工作区目录:入配置(去重)→ 后台重扫 → 写回配置。
 pub(crate) fn add_workspace(app: &mut App, root: PathBuf) {
@@ -58,6 +58,11 @@ pub(crate) fn remove_workspace(app: &mut App, root: &PathBuf) {
 /// 后台重扫全部工作区(一个工作线程扫全部;完成后一次回传)。
 pub(crate) fn rescan(app: &mut App) {
     app.scan_generation += 1;
+    // 已有扫描在跑：只登记「落地后再扫一次」，避免连续文件操作叠加全量扫描。
+    if app.scan_rx.is_some() {
+        app.scan_pending = true;
+        return;
+    }
     let generation = app.scan_generation;
     let roots = app.workspaces.clone();
     let (tx, rx) = mpsc::channel();
@@ -76,13 +81,26 @@ pub(crate) fn rescan(app: &mut App) {
 
 /// 每帧收割一次在途扫描;代次不匹配(期间又增删了工作区)则丢弃。
 pub(crate) fn poll_scan(app: &mut App) {
-    let Some(rx) = app.scan_rx.as_ref() else {
+    let Some(result) = app.scan_rx.as_ref().map(|rx| rx.try_recv()) else {
         return;
     };
-    let Ok((generation, trees)) = rx.try_recv() else {
-        return;
+    let (generation, trees) = match result {
+        Ok(value) => value,
+        Err(std::sync::mpsc::TryRecvError::Empty) => return,
+        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+            // 线程异常退出：释放通道，别让后续重扫永远卡在「在途」。
+            app.scan_rx = None;
+            app.scan_pending = false;
+            return;
+        }
     };
     app.scan_rx = None;
+    if app.scan_pending {
+        // 在途期间工作区 / 文件又变了：旧结果作废，按当前工作区补扫一次。
+        app.scan_pending = false;
+        rescan(app);
+        return;
+    }
     if generation == app.scan_generation {
         app.scanned = trees;
         // 新扫描树落地:文件夹卡的纸源缓存整体失效(gallery 按代次重建)。

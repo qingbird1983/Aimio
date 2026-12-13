@@ -39,6 +39,7 @@ mod shortcuts;
 mod sidebar;
 mod sidebar_row;
 mod sidebar_tree;
+mod single_instance;
 mod status_bar;
 mod title_bar;
 mod tokens;

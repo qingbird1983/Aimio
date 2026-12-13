@@ -51,6 +51,14 @@ pub(crate) enum TranslateEvent {
 /// 流式刷新节拍(150ms;原版 STREAM_REFRESH 口径)。
 const STREAM_REFRESH: Duration = Duration::from_millis(150);
 
+/// 译文缓存落盘节流(秒):窗口化翻译每批约 8 段,整份缓存不能跟着每批重写。
+const CACHE_SAVE_INTERVAL: f64 = 2.0;
+
+/// 本批结束后是否立即落盘:停止 / 没有后续窗口时立即写,否则按间隔节流。
+fn should_flush_cache(cancelled: bool, has_more: bool, last_saved: Option<f64>, now: f64) -> bool {
+    cancelled || !has_more || last_saved.is_none_or(|last| now - last >= CACHE_SAVE_INTERVAL)
+}
+
 impl App {
     /// 真正启动一批翻译(窗口批次 / 重试 / 单段共用):N 路并发领取,按块序回填。
     pub(crate) fn spawn_translation(
@@ -183,7 +191,7 @@ impl App {
             ui.request_repaint_after(STREAM_REFRESH);
         }
         if finished {
-            self.finish_translation();
+            self.finish_translation(ui.elapsed().as_secs_f64());
             // 本批译完后,若用户未点停止且窗口内还有未译段就继续;否则暂停等滚动。
             if !self.cancel.is_cancelled() {
                 self.pump_window_translation(ui);
@@ -257,7 +265,7 @@ impl App {
         }
     }
 
-    fn finish_translation(&mut self) {
+    fn finish_translation(&mut self, now: f64) {
         self.running = false;
         self.streamed.store(0, Ordering::Relaxed);
         self.stream_units.clear();
@@ -265,10 +273,18 @@ impl App {
         self.translate_rx = None;
         self.stream_drawn = 0;
         let (done, total) = self.progress.take().unwrap_or((0, 0));
-        let cache_error = self.save_cache();
+        let cancelled = self.cancel.is_cancelled();
+        // 有失败段时 pump 不会自动续译，按「本批结束」立即落盘。
+        let has_more = !cancelled && self.failures.is_empty() && !self.window_targets().is_empty();
+        let cache_error = if should_flush_cache(cancelled, has_more, self.last_cache_save, now) {
+            self.last_cache_save = Some(now);
+            self.save_cache()
+        } else {
+            None
+        };
         self.rebuild_translation_rows();
         let locale = self.locale;
-        self.message = Some(if self.cancel.is_cancelled() {
+        self.message = Some(if cancelled {
             fill(
                 tr(locale, Text::CancelledKept),
                 &[("count", &done.to_string())],
@@ -309,5 +325,23 @@ impl App {
             .collect();
         self.cache.prune(&keep, MAX_CACHE_ENTRIES_PER_SCOPE);
         self.cache.save(&path).err().map(|error| error.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::should_flush_cache;
+
+    #[test]
+    fn cache_flushes_on_stop_and_on_the_last_batch() {
+        assert!(should_flush_cache(true, true, Some(9.9), 10.0));
+        assert!(should_flush_cache(false, false, Some(9.9), 10.0));
+    }
+
+    #[test]
+    fn cache_is_throttled_while_more_batches_follow() {
+        assert!(!should_flush_cache(false, true, Some(10.0), 11.9));
+        assert!(should_flush_cache(false, true, Some(10.0), 12.0));
+        assert!(should_flush_cache(false, true, None, 10.0));
     }
 }

@@ -93,25 +93,21 @@ pub(crate) fn render_document(
     map
 }
 
-/// 单段 Markdown(译文视图的一行)渲染:解析后逐顶层块渲染。
+/// 单段 Markdown(译文视图的一行)渲染:调用方给已解析的文档。
 ///
 /// 返回被点击的「翻译此段」单元键(普通链接照旧开浏览器)。
 pub(crate) fn render_markdown(
     ui: &mut cpui::Ui<'_>,
     base: &Path,
-    markdown: &str,
+    doc: &Document,
     colors: &DocumentColors,
 ) -> Option<String> {
-    let Ok(doc) = Document::parse(markdown) else {
-        ui.text(markdown.to_owned()).text_color(colors.text);
-        return None;
-    };
     let mut links = None;
     // list 的行容器是 row:整行包一个 column,多个块才上下排列(对照 = 原文在上、译文在下)。
     ui.column().w_fill().children(|ui| {
         for block in doc.blocks() {
             ui.column().w_fill().pb(BLOCK_GAP).children(|ui| {
-                render_block(ui, base, &doc, block, colors, 0, &mut links);
+                render_block(ui, base, doc, block, colors, 0, &mut links);
             });
         }
     });

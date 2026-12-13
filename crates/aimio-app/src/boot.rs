@@ -29,6 +29,14 @@ const WINDOW_MIN_HEIGHT: f64 = 480.;
 /// # 错误
 /// 窗口系统或渲染器初始化失败时返回 [`cpui::Error`]。
 pub fn run() -> Result<(), cpui::Error> {
+    // 单实例：两个进程会各持一份配置与译文缓存，最后保存者覆盖先保存者。
+    let _instance = match crate::single_instance::acquire() {
+        crate::single_instance::Launch::First(guard) => guard,
+        crate::single_instance::Launch::AlreadyRunning => {
+            crate::single_instance::notify_running();
+            return Ok(());
+        }
+    };
     let args = parse_args();
     let (config, config_file, config_error) = load_config();
     let provider = build_provider(args.mock_translator, &config);

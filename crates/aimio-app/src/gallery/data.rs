@@ -19,6 +19,60 @@ pub(crate) fn current_dir(app: &App) -> Option<PathBuf> {
     app.gallery_stack.last().cloned()
 }
 
+/// 卡片数据需要的条目字段：只要直接子项，不把整棵子树克隆进每帧。
+#[derive(Clone)]
+pub(crate) struct GalleryEntry {
+    pub(crate) path: PathBuf,
+    pub(crate) name: String,
+    pub(crate) kind: Kind,
+    pub(crate) child_count: usize,
+}
+
+impl From<&Entry> for GalleryEntry {
+    fn from(entry: &Entry) -> Self {
+        Self {
+            path: entry.path.clone(),
+            name: entry.name.clone(),
+            kind: entry.kind,
+            child_count: entry.children.len(),
+        }
+    }
+}
+
+/// 卡片列表刷新间隔：文件内容变化不必每帧 stat，1 秒一次足够。
+const CARD_REFRESH_SECS: f64 = 1.0;
+
+/// 取当前目录的卡片；命中缓存直接复用，避免每帧 stat 与重建。
+pub(crate) fn cards_for(app: &mut App, now: f64) -> Vec<Card> {
+    let dir = current_dir(app);
+    let fresh = match &app.gallery_cards {
+        Some((cached_dir, epoch, locale, built_at, _)) => {
+            Some(cached_dir.as_path()) == dir.as_deref()
+                && *epoch == app.scan_epoch
+                && *locale == app.locale
+                && now - *built_at < CARD_REFRESH_SECS
+        }
+        None => false,
+    };
+    if fresh {
+        return app
+            .gallery_cards
+            .take()
+            .map(|(_, _, _, _, cards)| cards)
+            .unwrap_or_default();
+    }
+    app.gallery_cards = None;
+    let entries = entries_for(app);
+    entries.iter().map(|entry| card_data(app, entry)).collect()
+}
+
+/// 渲染完成后把卡片放回缓存（目录 / 扫描代次 / 语言 / 构建时刻）。
+pub(crate) fn store_cards(app: &mut App, cards: Vec<Card>, now: f64) {
+    if let Some(dir) = current_dir(app) {
+        app.gallery_cards = Some((dir, app.scan_epoch, app.locale, now, cards));
+    }
+}
+
 /// 转场快照的窄渲染状态(帧首从 App 克隆;gallery-cards §7.1)。
 /// Clone 是必须的:离屏 Context 首帧 relayout 会跑多个 pass,每个 pass 都要
 /// 读到同一份状态(此前 take 式读取让最后一 pass 拿到空,快照整张白)。
@@ -145,7 +199,7 @@ pub(crate) enum LineKind {
 }
 
 /// 当前目录的直接子项(从扫描树摘出;目录在前)。
-pub(crate) fn entries_for(app: &App) -> Vec<Entry> {
+pub(crate) fn entries_for(app: &App) -> Vec<GalleryEntry> {
     match current_dir(app) {
         Some(dir) => entries_under(app, &dir).unwrap_or_default(),
         None => Vec::new(),
@@ -154,23 +208,22 @@ pub(crate) fn entries_for(app: &App) -> Vec<Entry> {
 
 /// 指定目录的直接子项(目录在前)。返回 `None` = 扫描树里没有这个目录
 /// (面包屑返回转场的锚点定位用,定位不出就回退主区中心)。
-pub(crate) fn entries_under(app: &App, dir: &Path) -> Option<Vec<Entry>> {
+pub(crate) fn entries_under(app: &App, dir: &Path) -> Option<Vec<GalleryEntry>> {
     for (root, outcome) in &app.scanned {
         // 宫格根 = 工作区根:扫描树的顶层就是它的子项。
         if same_path(root, dir) {
-            return Some(sorted(outcome.entries.clone()));
+            let mut items: Vec<GalleryEntry> =
+                outcome.entries.iter().map(GalleryEntry::from).collect();
+            items.sort_by_key(|entry| !matches!(entry.kind, Kind::Directory));
+            return Some(items);
         }
         if let Some(children) = subtree_for(&outcome.entries, dir) {
-            return Some(sorted(children.clone()));
+            let mut items: Vec<GalleryEntry> = children.iter().map(GalleryEntry::from).collect();
+            items.sort_by_key(|entry| !matches!(entry.kind, Kind::Directory));
+            return Some(items);
         }
     }
     None
-}
-
-/// 目录在前、文件在后(原版顺序),组内保持扫描的字母序。
-pub(crate) fn sorted(mut items: Vec<Entry>) -> Vec<Entry> {
-    items.sort_by_key(|entry| !matches!(entry.kind, Kind::Directory));
-    items
 }
 
 /// 路径同一性(相对 / 绝对、大小写差异都归一后比较)。
@@ -194,11 +247,11 @@ pub(crate) fn subtree_for<'a>(entries: &'a [Entry], dir: &Path) -> Option<&'a Ve
 }
 
 /// 抓一张卡的数据;文件夹卡取最新文档做前纸(mtime 新→旧,§3.1)。
-pub(crate) fn card_data(app: &mut App, entry: &Entry) -> Card {
+pub(crate) fn card_data(app: &mut App, entry: &GalleryEntry) -> Card {
     let (dir, count, papers) = match entry.kind {
         Kind::Directory => {
             let papers = collect_folder_docs(app, &entry.path);
-            (true, entry.children.len(), papers)
+            (true, entry.child_count, papers)
         }
         Kind::File => (false, 0, Vec::new()),
     };
@@ -226,7 +279,7 @@ pub(crate) fn card_data(app: &mut App, entry: &Entry) -> Card {
 }
 
 /// 卡片显示名:Markdown 文件去掉 `.md`,目录原样。
-pub(crate) fn display_name(entry: &Entry) -> String {
+pub(crate) fn display_name(entry: &GalleryEntry) -> String {
     match entry.kind {
         Kind::File => entry
             .name

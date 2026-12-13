@@ -109,6 +109,11 @@ impl App {
     pub(crate) fn reparse_units(&mut self) {
         self.units_generation += 1;
         self.units_ready = false;
+        // 已有解析在跑：只登记「落地后再解析当前内容」，不为每次防抖叠加线程。
+        if self.parse_rx.is_some() {
+            self.parse_pending = true;
+            return;
+        }
         let generation = self.units_generation;
         let text = self.source.clone();
         let (tx, rx) = std::sync::mpsc::channel();
@@ -121,13 +126,26 @@ impl App {
 
     /// 每帧收割解析结果(代次不匹配则丢弃)。
     pub(crate) fn poll_parse(&mut self) {
-        let Some(rx) = self.parse_rx.as_ref() else {
+        let Some(result) = self.parse_rx.as_ref().map(|rx| rx.try_recv()) else {
             return;
         };
-        let Ok((generation, parsed)) = rx.try_recv() else {
-            return;
+        let (generation, parsed) = match result {
+            Ok(value) => value,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                // 线程异常退出：释放通道，别让后续解析永远卡在「在途」。
+                self.parse_rx = None;
+                self.parse_pending = false;
+                return;
+            }
         };
         self.parse_rx = None;
+        if self.parse_pending {
+            // 在途期间内容又变了：旧结果作废，按最新 source 补跑一次。
+            self.parse_pending = false;
+            self.reparse_units();
+            return;
+        }
         if self.units_generation != generation {
             return;
         }
@@ -184,6 +202,7 @@ impl App {
             self.locale,
             None,
         );
+        self.row_docs = vec![None; self.translation_rows.len()];
         self.stream_drawn = 0;
     }
 
@@ -220,6 +239,9 @@ impl App {
         for (index, rendered) in updates {
             if let Some(slot) = self.translation_rows.get_mut(index) {
                 *slot = rendered;
+                if let Some(doc) = self.row_docs.get_mut(index) {
+                    *doc = None;
+                }
             }
         }
     }

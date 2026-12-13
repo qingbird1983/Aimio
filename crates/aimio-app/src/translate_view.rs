@@ -35,6 +35,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>, base: &Path, colors: &Docum
     let mut pending: Option<String> = None;
     let count = app.translation_rows.len();
     let rows = &app.translation_rows;
+    let docs = &mut app.row_docs;
     let list = ui
         .list(count)
         .estimated_row_height(48)
@@ -43,8 +44,22 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>, base: &Path, colors: &Docum
             let Some(markdown) = rows.get(index) else {
                 return;
             };
-            if let Some(key) = crate::md_view::render_markdown(ui, base, markdown, colors) {
-                pending = Some(key);
+            let parsed = docs.get_mut(index).and_then(|slot| {
+                if slot.is_none() {
+                    *slot = aimio_md::Document::parse(markdown).ok();
+                }
+                slot.as_ref()
+            });
+            match parsed {
+                Some(doc) => {
+                    if let Some(key) = crate::md_view::render_markdown(ui, base, doc, colors) {
+                        pending = Some(key);
+                    }
+                }
+                // 解析失败(库 panic 已被兜底)按原文显示，下一帧再试。
+                None => {
+                    ui.text(markdown.clone()).text_color(colors.text);
+                }
             }
         });
     // 可见行 → 顶层块窗口(行与块一一对应):滚动到哪,窗口化翻译就续到哪。

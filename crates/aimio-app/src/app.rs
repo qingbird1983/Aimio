@@ -17,7 +17,7 @@ use aimio_translate::{
 };
 
 use crate::document::{self, Document};
-use crate::gallery::data::PreviewLine;
+use crate::gallery::data::{Card, PreviewLine};
 
 /// 侧栏可见所需的最小主区宽(原版 WINDOW_MIN_WIDTH = 480)。
 const SIDEBAR_MIN_MAIN: f32 = 480.;
@@ -107,6 +107,8 @@ pub(crate) struct App {
     pub(crate) source_doc: Option<aimio_md::Document>,
     /// 每个顶层块的译文行(对照/仅译文视图;缓存或单元变化时重建)。
     pub(crate) translation_rows: Vec<String>,
+    /// 与 `translation_rows` 平行的解析缓存;行内容变化时置 None，渲染时补解析。
+    pub(crate) row_docs: Vec<Option<aimio_md::Document>>,
     /// 译文呈现方式:替换(仅译文)或上下对照(与配置 default_translation 对应,设置页可改)。
     pub(crate) translation_side_by_side: bool,
     /// 图片相对路径基准(当前文档所在目录)。
@@ -132,6 +134,8 @@ pub(crate) struct App {
     pub(crate) units_generation: u64,
     /// 在途解析的结果通道(单工作线程;收割后置 None)。
     pub(crate) parse_rx: Option<std::sync::mpsc::Receiver<(u64, ParseOutcome)>>,
+    /// 解析在途时又收到新内容:落地后补跑一次(不为每次防抖叠加线程)。
+    pub(crate) parse_pending: bool,
     /// 选区翻译的在途结果:(发起时的选区尾, 译文或失败原因)。
     pub(crate) selection_rx: Option<std::sync::mpsc::Receiver<(usize, Result<String, String>)>>,
     /// 译文缓存与当前文档的缓存文件(配置目录按文档路径哈希)。
@@ -167,6 +171,8 @@ pub(crate) struct App {
     pub(crate) pumped_window: Option<Range<usize>>,
     /// 最近一次导出:(目标, 导出后 mtime);重复导出不重复确认。
     pub(crate) last_export: Option<(PathBuf, std::time::SystemTime)>,
+    /// 最近一次译文缓存落盘(帧时钟秒);批次之间节流，避免每 8 段重写整份文件。
+    pub(crate) last_cache_save: Option<f64>,
     /// 导出覆盖确认挂起(目标已存在时)。
     pub(crate) export_overwrite: Option<PathBuf>,
     /// 设置页·基座编辑对话框草稿。
@@ -199,6 +205,10 @@ pub(crate) struct App {
     /// 宫格卡片预览(文件路径 → 修改时间 + 正文行);mtime 不变就复用。
     pub(crate) gallery_previews:
         HashMap<PathBuf, (Option<std::time::SystemTime>, Vec<PreviewLine>)>,
+    /// 当前目录的卡片缓存:(目录, 扫描代次, 语言, 构建时刻, 卡片)。
+    pub(crate) gallery_cards: Option<(PathBuf, u64, Locale, f64, Vec<Card>)>,
+    /// 宫格滚动偏移(上一帧读取,用于只声明可见行)。
+    pub(crate) gallery_scroll: f32,
     /// 文件夹卡的纸源(目录 → 修改代次 + 最新文档列表);扫描落地后按代次重建。
     pub(crate) folder_docs: HashMap<PathBuf, (u64, Vec<crate::gallery::data::FolderDoc>)>,
     /// 工作区扫描代次:每次扫描落地 +1(folder_docs 的失效键)。
@@ -228,6 +238,8 @@ pub(crate) struct App {
     pub(crate) scan_generation: u64,
     /// 在途扫描的结果通道(单工作线程;收割后置 None)。
     pub(crate) scan_rx: Option<ScanResults>,
+    /// 扫描在途时又收到重扫请求:落地后补跑一次。
+    pub(crate) scan_pending: bool,
     /// 侧栏宽度最近一次变化的时间(elapsed 秒);350ms 无变化即落盘配置。
     pub(crate) sidebar_width_changed_at: Option<f64>,
     /// 正在拖动侧栏分隔条。
@@ -297,6 +309,8 @@ impl App {
             gallery_stack: Vec::new(),
             gallery_scroll_reset: false,
             gallery_previews: HashMap::new(),
+            gallery_cards: None,
+            gallery_scroll: 0.,
             folder_docs: HashMap::new(),
             scan_epoch: 0,
             transition: crate::transition::State::default(),
@@ -314,6 +328,7 @@ impl App {
             source: String::new(),
             source_doc: None,
             translation_rows: Vec::new(),
+            row_docs: Vec::new(),
             translation_side_by_side: side_by_side,
             image_base: PathBuf::new(),
             source_dirty_at: None,
@@ -328,6 +343,7 @@ impl App {
             units_ready: true,
             units_generation: 0,
             parse_rx: None,
+            parse_pending: false,
             selection_rx: None,
             cache: TranslationCache::new(),
             cache_file: None,
@@ -345,6 +361,7 @@ impl App {
             visible_blocks: None,
             pumped_window: None,
             last_export: None,
+            last_cache_save: None,
             export_overwrite: None,
             settings_edit: None,
             clear_cache_confirm: false,
@@ -360,6 +377,7 @@ impl App {
             sidebar_auto_hidden: false,
             scan_generation: 0,
             scan_rx: None,
+            scan_pending: false,
             sidebar_width_changed_at: None,
             sidebar_dragging: false,
             message: None,

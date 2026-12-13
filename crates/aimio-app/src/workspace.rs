@@ -164,22 +164,17 @@ pub fn normalize_config_paths(config: &mut Config) -> bool {
 /// 条目总数到 [`SCAN_MAX_ENTRIES`] 即停止（`truncated = true`）。
 pub fn scan(root: &Path) -> ScanOutcome {
     let mut budget = SCAN_MAX_ENTRIES;
-    let entries = read_dir(root, &mut budget);
-    ScanOutcome {
-        entries,
-        truncated: budget == 0,
-    }
+    let mut truncated = false;
+    let entries = read_dir(root, &mut budget, &mut truncated);
+    ScanOutcome { entries, truncated }
 }
 
-fn read_dir(dir: &Path, budget: &mut usize) -> Vec<Entry> {
+fn read_dir(dir: &Path, budget: &mut usize, truncated: &mut bool) -> Vec<Entry> {
     let Ok(reader) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
     let mut entries = Vec::new();
     for item in reader.flatten() {
-        if *budget == 0 {
-            break;
-        }
         let path = item.path();
         let Some(name) = path
             .file_name()
@@ -200,15 +195,25 @@ fn read_dir(dir: &Path, budget: &mut usize) -> Vec<Entry> {
             if name.starts_with('.') || IGNORED_DIRS.contains(&name.as_str()) {
                 continue;
             }
+            if *budget == 0 {
+                *truncated = true;
+                break;
+            }
+            // 目录本身占一条预算，再递归它的子项。
+            *budget -= 1;
             // 空目录也保留：新建文件夹要立刻可见（Q-052）。
-            let children = read_dir(&path, budget);
+            let children = read_dir(&path, budget, truncated);
             entries.push(Entry::directory(path, name, children));
         } else if file_type.is_file() && is_markdown(&path) {
+            if *budget == 0 {
+                *truncated = true;
+                break;
+            }
+            *budget -= 1;
             entries.push(Entry::file(path, name));
         } else {
             continue;
         }
-        *budget = budget.saturating_sub(1);
     }
     sort(&mut entries);
     entries
@@ -268,9 +273,11 @@ mod tests {
             std::fs::write(dir.join(format!("note{index}.md")), "# hi").expect("seed");
         }
         let mut budget = 3;
-        let entries = read_dir(&dir, &mut budget);
+        let mut truncated = false;
+        let entries = read_dir(&dir, &mut budget, &mut truncated);
         assert_eq!(entries.len(), 3, "budget must cap the collected entries");
         assert_eq!(budget, 0);
+        assert!(truncated, "a skipped entry must set the truncated flag");
 
         // 正常目录在完整上限下不触发截断。
         let outcome = scan(&dir);
@@ -287,13 +294,15 @@ mod tests {
             std::fs::write(dir.join(format!("asset{index}.png")), "").expect("seed png");
         }
         let mut budget = 3;
-        let entries = read_dir(&dir, &mut budget);
+        let mut truncated = false;
+        let entries = read_dir(&dir, &mut budget, &mut truncated);
         assert_eq!(
             entries.len(),
             3,
             "only .md entries count against the budget"
         );
         assert_eq!(budget, 0);
+        assert!(!truncated, "exactly filling the budget is not truncation");
         std::fs::remove_dir_all(&dir).ok();
     }
 }

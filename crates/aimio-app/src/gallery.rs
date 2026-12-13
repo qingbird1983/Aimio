@@ -83,10 +83,8 @@ fn sync_tree(app: &mut App) {
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     ui.column().w_fill().h_fill().children(|ui| {
         let dir_count = app.dir_count();
-        let cards: Vec<Card> = entries_for(app)
-            .iter()
-            .map(|entry| card_data(app, entry))
-            .collect();
+        let now = ui.elapsed().as_secs_f64();
+        let cards = cards_for(app, now);
         let mut open: Option<(bool, PathBuf)> = None;
         let mut actions: Vec<MenuAction> = Vec::new();
         // 目录变化后的下一帧把滚动归零(原版 reset_gallery_scroll 口径)。
@@ -113,12 +111,22 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             0.
         };
         let body = (window - rail - ROW_PAD * 2.).max(160.);
-        let grid = grid_geometry(body, cards.iter().any(|card| card.dir));
+        let has_folders = cards.iter().any(|card| card.dir);
+        let grid = grid_geometry(body, has_folders);
         let gap = grid.gap;
         let cols = grid.cols;
         let card_w = grid.card_w;
         let paper_h = grid.paper_h;
         let row_h = grid.row_h;
+        let row_height = if has_folders { row_h } else { paper_h };
+        let row_stride = row_height + gap;
+        let row_count = cards.len().div_ceil(cols);
+        // 只声明可见行(上一帧滚动偏移 + 上下各一行余量)：
+        // 大目录不再每帧构建全部卡片行；空行占位保持滚动高度。
+        let offset = if reset_scroll { 0. } else { app.gallery_scroll };
+        let first = (((offset - GRID_PAD_Y).max(0.)) / row_stride).floor() as usize;
+        let start = first.saturating_sub(1).min(row_count);
+        let end = (start + ((ui.window_size().1 / row_stride).ceil() as usize + 2)).min(row_count);
 
         let (_, scroll_area) = ui.scroll().w_fill().h_fill().children_with_response(|ui| {
             ui.column()
@@ -127,7 +135,13 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 .pb(GRID_PAD_Y)
                 .gap(gap)
                 .children(|ui| {
-                    for row in cards.chunks(cols) {
+                    if start > 0 {
+                        ui.column()
+                            .w_fill()
+                            .h(start as f32 * row_stride - gap)
+                            .children(|_| {});
+                    }
+                    for row in cards.chunks(cols).skip(start).take(end - start) {
                         ui.row()
                             .w_fill()
                             .px(ROW_PAD)
@@ -195,11 +209,21 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                 }
                             });
                     }
+                    if end < row_count {
+                        ui.column()
+                            .w_fill()
+                            .h((row_count - end) as f32 * row_stride - gap)
+                            .children(|_| {});
+                    }
                 });
         });
         if reset_scroll {
             ui.set_scroll_offset(&scroll_area, 0.);
+            app.gallery_scroll = 0.;
+        } else {
+            app.gallery_scroll = ui.scroll_offset(&scroll_area);
         }
+        store_cards(app, cards, now);
 
         match open {
             Some((true, dir)) => {
@@ -478,4 +502,4 @@ mod card;
 pub(crate) mod data;
 
 use card::card_view;
-use data::{Card, card_data, entries_for, entries_under};
+use data::{Card, cards_for, entries_under, store_cards};

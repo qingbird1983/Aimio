@@ -487,7 +487,7 @@ fn advanced_fields(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
 fn commit(app: &mut App, edit: ProviderEdit) {
     let name = edit.name.trim().to_owned();
     let base_url = edit.base_url.trim().trim_end_matches('/').to_owned();
-    let name = app.config.unique_provider_name(&name);
+    let name = app.config.resolve_provider_name(&name, edit.id.as_deref());
     let api_key = edit.api_key.trim().to_owned();
     let key_env = (!edit.key_env.trim().is_empty()).then(|| edit.key_env.trim().to_owned());
     let profile = match edit.id.clone() {
