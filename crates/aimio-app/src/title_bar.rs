@@ -104,6 +104,10 @@ fn main_column(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
     ui.column().w_fill().h_fill().children(|ui| {
         bar(app, ui);
+        // 转场动画激活:主区画位图合成(新旧画面),跳过真实视图(§7.1)。
+        if crate::transition::render_active(app, ui) {
+            return;
+        }
         match app.main_view {
             MainView::Document => crate::panes::render_body(app, ui),
             MainView::Gallery => crate::gallery::render(app, ui),

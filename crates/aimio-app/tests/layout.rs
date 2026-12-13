@@ -30,38 +30,54 @@ fn gallery_cards_keep_ratio_columns_and_gap() {
     );
     harness.settle();
 
-    // 宽屏 4 列:四个卡片同一行,卡片宽高比 1.2,列距 20。
+    // 宽屏 4 列(gallery-cards §1):有文件夹层列距 24;文件夹卡行高 ×1/0.94,
+    // 文档卡行内底对齐;卡片宽高比 1.2。
     let a = harness.get(Role::Button, "a").rect();
     let c = harness.get(Role::Button, "c").rect();
     let d = harness.get(Role::Button, "d").rect();
     let sub = harness.get(Role::Button, "sub").rect();
 
-    assert_eq!(sub.y, a.y, "first row shares y");
-    assert_eq!(a.y, c.y, "first row shares y");
-    assert_eq!(c.y, d.y, "first row shares y");
+    assert_eq!(a.y, c.y, "documents in a row share y");
+    assert_eq!(c.y, d.y, "documents in a row share y");
+    assert!(
+        ((sub.y + sub.h) - (a.y + a.h)).abs() <= 1.0,
+        "the row aligns card bottoms: folder {} vs paper {}",
+        sub.y + sub.h,
+        a.y + a.h
+    );
     assert!((a.w - d.w).abs() <= 1.0, "uniform card width");
-    assert!((a.h - sub.h).abs() <= 1.0, "uniform card height");
+    assert!(
+        (sub.h / a.h - 1.0 / 0.94).abs() < 0.01,
+        "folder row is 1/0.94 taller, got {}",
+        sub.h / a.h
+    );
     assert!(
         (a.h / a.w - 1.2).abs() < 0.02,
         "card ratio 1.2, got {}",
         a.h / a.w
     );
     assert!(
-        ((c.x - a.x) - (a.w + 20.0)).abs() <= 1.0,
-        "column gap 20, got {}",
+        ((c.x - a.x) - (a.w + 24.0)).abs() <= 1.0,
+        "column gap 24 with folders, got {}",
         c.x - a.x - a.w
     );
     assert!(
-        ((a.x - sub.x) - (a.w + 20.0)).abs() <= 1.0,
+        ((a.x - sub.x) - (a.w + 24.0)).abs() <= 1.0,
         "dir and file share the row grid"
     );
     assert!(d.x + d.w <= 1440.0, "last column stays inside the window");
 
-    // 点目录卡进入下一层,宫格换成该目录的内容。
+    // 点目录卡进入下一层,宫格换成该目录的内容:纯文档层列距 16,
+    // 1440 窗 / 280 侧栏下 body = 1112,4 列卡宽 = (1112 − 16×3) / 4 = 266。
     harness.click_at((sub.x + sub.w / 2., sub.y + sub.h / 2.));
     harness.settle();
     let b = harness.get(Role::Button, "b").rect();
-    assert!((b.w - a.w).abs() <= 1.0, "same card width one level down");
+    assert!(
+        (b.w - 266.0).abs() <= 1.0,
+        "pure-document gap 16, got {}",
+        b.w
+    );
+    assert!((b.h / b.w - 1.2).abs() < 0.02, "paper ratio keeps 1.2");
 
     let _ = fs::remove_dir_all(&root);
 }
@@ -664,6 +680,45 @@ fn translation_page_switches_branches_and_links_to_models() {
     empty.click(Role::Button, "去模型页");
     empty.settle();
     empty.get(Role::Button, "添加服务");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// 进文件夹的转场(gallery-cards §7):按住卡登记意图 → 帧首捕获旧画面 → 松开导航
+/// → 帧首捕获新画面 → 位图动画(主区跳过真实元素树)→ 结束恢复。
+#[test]
+fn gallery_enter_transition_snaps_both_sides() {
+    let root = workspace("transition");
+    let mut harness = Harness::with(
+        Setup::new().size(900, 600),
+        aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+    );
+    harness.settle();
+    let sub = harness.get(Role::Button, "sub").rect();
+    let center = (sub.x + sub.w / 2., sub.y + sub.h / 2.);
+
+    // 按住(登记意图)→ 推进两帧(帧首捕获旧画面)→ 松开(导航 + running)→ 再推进(捕获新画面)。
+    harness.press_at(center);
+    harness.frame();
+    std::thread::sleep(std::time::Duration::from_millis(10));
+    harness.frame();
+    harness.release_at(center);
+    harness.frame();
+    harness.frame();
+    // 转场运行中:主区是位图合成,真实元素树整体跳过(新旧目录的卡都不在)。
+    assert!(
+        harness.find(Role::Button, "a").is_none(),
+        "during the transition the real tree is replaced by bitmaps"
+    );
+    assert!(
+        harness.find(Role::Button, "b").is_none(),
+        "the incoming grid is also a bitmap during the transition"
+    );
+
+    // 动画(Enter 360ms)结束:真实树恢复,新目录的卡片在。
+    std::thread::sleep(std::time::Duration::from_millis(420));
+    harness.settle();
+    harness.get(Role::Button, "b");
 
     let _ = fs::remove_dir_all(&root);
 }

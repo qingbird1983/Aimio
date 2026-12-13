@@ -1,31 +1,27 @@
 //! 文档库宫格(M6):目录栈下钻 + 文件夹 / 文档卡片网格。
 //!
-//! 造型对齐原版实物(briefs/111):文件夹 = 顶部标签 + 灰背板 + 叠纸;
-//! 文档 = 白纸 + 标题 + 正文缩略。原版缩略是整页排版快照,这里读文件头部
-//! 纯文本降级(ADR-0001);几何按实物量值:宽高比 1.2、页边 24、间距 20。
+//! 造型与布局数值的唯一规格 = [gallery-cards.md](docs/design/ui/gallery-cards.md)
+//! (2026-12-13 定稿;主参考 plinth,差异裁决见其 §11):网格 24/16 双距、文件夹行
+//! 高 ×1.064、行内底对齐、边距长在行上;卡片形状在 `card.rs`。缩略仍是文件头
+//! 纯文本降级(ADR-0001),排版微缩链路(Q-074)后期接入。
 
-use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::path::PathBuf;
 
 use aimio_i18n::tr;
 use cpui::{IconName, Ui};
 
 use crate::app::{App, MainView};
 use crate::menu::{self, MenuAction, MenuState, MenuTarget};
-use crate::workspace::{Entry, Kind};
 
-/// 卡片宽高比(原版 215×259)。
+/// 卡片高宽比(5:6 纸,高 = 宽 × 1.2;gallery-cards §1)。
 const CARD_RATIO: f32 = 1.2;
-/// 网格页边距 / 间距(原版 24 / 20)。
-const GRID_PAD: f32 = 24.;
-const GRID_GAP: f32 = 20.;
-/// 卡片最小列宽:宽屏 4 列(原版口径)。
-const COLUMN_MIN: f32 = 240.;
-/// 缩略最多抓几行非空正文。
-const PREVIEW_LINES: usize = 24;
-/// 卡片圆角 / 悬停上浮(原版悬停微抬)。
-const CARD_RADIUS: f32 = 12.;
-const HOVER_LIFT: f32 = 2.;
+/// 有文件夹层的列 / 行距;纯文档层 16。
+const FOLDER_GAP: f32 = 24.;
+const DOCUMENT_GAP: f32 = 16.;
+/// 行级左右内边距:边距长在行上,容器瞬时宽度不一致时不挤最后一列(原版 Q-052 教训)。
+const ROW_PAD: f32 = 24.;
+/// 网格顶部 / 底部留白(本仓宫格无标题区,顶栏下方直接网格;原版 GRID_TOP=78 含标题区)。
+const GRID_PAD_Y: f32 = 24.;
 
 /// 进入某个目录的宫格:栈从工作区根起逐级到该目录(面包屑完整,原版 open_gallery_to)。
 pub(crate) fn open(app: &mut App, dir: PathBuf) {
@@ -49,7 +45,9 @@ pub(crate) fn open(app: &mut App, dir: PathBuf) {
         None => app.gallery_stack.push(dir),
     }
     app.main_view = MainView::Gallery;
+    app.gallery_scroll_reset = true;
     sync_tree(app);
+    crate::transition::start(app);
 }
 
 /// 目录栈变化后让侧栏树跟随(展开到当前目录并高亮它)。
@@ -57,11 +55,6 @@ fn sync_tree(app: &mut App) {
     if let Some(dir) = app.gallery_stack.last().cloned() {
         crate::sidebar::sync_to(app, &dir);
     }
-}
-
-/// 当前宫格目录(栈顶;空栈 = 第一工作区根)。
-fn current_dir(app: &App) -> Option<PathBuf> {
-    app.gallery_stack.last().cloned()
 }
 
 /// 宫格页渲染:卡片网格(顶栏面包屑由 [`breadcrumb`] 提供)。
@@ -74,6 +67,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             .collect();
         let mut open: Option<(bool, PathBuf)> = None;
         let mut actions: Vec<MenuAction> = Vec::new();
+        // 目录变化后的下一帧把滚动归零(原版 reset_gallery_scroll 口径)。
+        let reset_scroll = std::mem::take(&mut app.gallery_scroll_reset);
 
         if cards.is_empty() {
             ui.column()
@@ -87,62 +82,100 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             return;
         }
 
-        ui.scroll().w_fill().h_fill().children(|ui| {
-            // 网格几何自算:列数由最小列宽决定,卡片高 = 宽 × 1.2(原版比例)。
-            // 留 6px 余量:available_width 与滚动视口差几个像素,直接算会挤出最后一列。
-            let available = (ui.available_width() - GRID_PAD * 2. - 6.).max(COLUMN_MIN);
-            let cols = (((available + GRID_GAP) / (COLUMN_MIN + GRID_GAP)).floor() as usize).max(1);
-            let card_w = ((available - GRID_GAP * (cols - 1) as f32) / cols as f32).floor();
-            let card_h = (card_w * CARD_RATIO).round();
+        // 网格体宽 = 窗口宽 − 侧栏(与 breadcrumb 同一口径):scroll 的 children 声明期
+        // available_width 取不到父容器宽,会回退成窗口全宽,把卡片挤出主区。
+        let window = ui.window_size().0;
+        let rail = if app.sidebar_visible(window) {
+            app.sidebar_width
+        } else {
+            0.
+        };
+        let body = (window - rail - ROW_PAD * 2.).max(160.);
+        let grid = grid_geometry(body, cards.iter().any(|card| card.dir));
+        let gap = grid.gap;
+        let cols = grid.cols;
+        let card_w = grid.card_w;
+        let paper_h = grid.paper_h;
+        let row_h = grid.row_h;
+
+        let (_, scroll_area) = ui.scroll().w_fill().h_fill().children_with_response(|ui| {
             ui.column()
                 .w_fill()
-                .p(GRID_PAD)
-                .gap(GRID_GAP)
+                .pt(GRID_PAD_Y)
+                .pb(GRID_PAD_Y)
+                .gap(gap)
                 .children(|ui| {
                     for row in cards.chunks(cols) {
-                        ui.row().w_fill().gap(GRID_GAP).children(|ui| {
-                            for card in row {
-                                let response = card_view(ui, card, card_w, card_h);
-                                if response.clicked() {
-                                    open = Some((card.dir, card.path.clone()));
-                                }
-                                if response.secondary_clicked() {
-                                    let target = if card.dir {
-                                        MenuTarget::Folder(card.path.clone())
-                                    } else {
-                                        MenuTarget::Document(card.path.clone())
-                                    };
-                                    let state = MenuState { dir_count };
-                                    ui.context_menu(&response).children(|ui| {
-                                        for item in menu::menu_items(&target, &state) {
-                                            let element = ui
-                                                .menu_item(tr(app.locale, item.label))
-                                                .icon(item.icon);
-                                            let element = if item.danger {
-                                                element.danger()
-                                            } else {
-                                                element
-                                            };
-                                            let element = element.disabled(!item.enabled);
-                                            if element.clicked() {
-                                                actions.push(item.action);
-                                            }
-                                            if item.divider_after {
-                                                ui.menu_separator();
-                                            }
+                        ui.row()
+                            .w_fill()
+                            .px(ROW_PAD)
+                            .gap(gap)
+                            .items_end()
+                            .children(|ui| {
+                                for card in row {
+                                    let height = if card.dir { row_h } else { paper_h };
+                                    let hit = card_view(ui, card, card_w, height);
+                                    // 转场意图:按住文件夹卡登记(帧首先捕获旧画面;§7.1)。
+                                    if hit.pressed && card.dir {
+                                        let rect = hit.hit.rect();
+                                        crate::transition::press(
+                                            app,
+                                            crate::transition::Dir::Enter,
+                                            (rect.x + rect.w / 2., rect.y + rect.h / 2.),
+                                        );
+                                    }
+                                    if hit.hit.clicked() {
+                                        open = Some((card.dir, card.path.clone()));
+                                    }
+                                    if hit.hit.secondary_clicked() {
+                                        show_card_menu(
+                                            ui,
+                                            app.locale,
+                                            card_menu_target(card),
+                                            MenuState { dir_count },
+                                            &hit.hit,
+                                            &mut actions,
+                                        );
+                                    }
+                                    // 悬停按钮(§6):「+」= 新建文档;「⋯」= 同右键菜单。
+                                    if let Some(new_doc) = &hit.new_doc
+                                        && new_doc.clicked()
+                                        && card.dir
+                                    {
+                                        actions.push(MenuAction::NewDocument(card.path.clone()));
+                                    }
+                                    if let Some(more) = &hit.more {
+                                        if more.clicked() {
+                                            let rect = more.rect();
+                                            ui.open_context_menu_at(
+                                                more,
+                                                (rect.x + rect.w / 2., rect.y + rect.h / 2.),
+                                            );
                                         }
-                                    });
+                                        show_card_menu(
+                                            ui,
+                                            app.locale,
+                                            card_menu_target(card),
+                                            MenuState { dir_count },
+                                            more,
+                                            &mut actions,
+                                        );
+                                    }
                                 }
-                            }
-                        });
+                            });
                     }
                 });
         });
+        if reset_scroll {
+            ui.set_scroll_offset(&scroll_area, 0.);
+        }
 
         match open {
             Some((true, dir)) => {
                 app.gallery_stack.push(dir);
+                app.gallery_scroll_reset = true;
                 sync_tree(app);
+                crate::transition::start(app);
             }
             Some((false, path)) => {
                 // 先回文档视图,再走打开(未保存确认在 open_document 里)。
@@ -153,6 +186,118 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         }
         for action in actions {
             app.menu_action(action, ui);
+        }
+    });
+}
+
+/// 网格几何(gallery-cards §1):列数、卡宽、纸高、行高。
+pub(crate) struct GridGeometry {
+    pub(crate) gap: f32,
+    pub(crate) cols: usize,
+    pub(crate) card_w: f32,
+    pub(crate) paper_h: f32,
+    pub(crate) row_h: f32,
+}
+
+/// 由网格体宽与是否含文件夹层推导几何:目标列宽 240(宽)/160(窄)、断点 200,
+/// 宽 ≥4 列、窄 1~3 列;行高在有文件夹层时 ×1/0.94。
+pub(crate) fn grid_geometry(body: f32, has_folders: bool) -> GridGeometry {
+    let gap = if has_folders {
+        FOLDER_GAP
+    } else {
+        DOCUMENT_GAP
+    };
+    let capacity = |width: f32| ((body + gap) / (width + gap)).floor() as usize;
+    let cols = if capacity(200.) >= 4 {
+        capacity(240.).max(4)
+    } else {
+        capacity(160.).clamp(1, 3)
+    };
+    let card_w = ((body - gap * (cols - 1) as f32) / cols as f32)
+        .floor()
+        .max(1.);
+    let paper_h = card_w * CARD_RATIO;
+    let row_h = if has_folders { paper_h / 0.94 } else { paper_h };
+    GridGeometry {
+        gap,
+        cols,
+        card_w,
+        paper_h,
+        row_h,
+    }
+}
+
+/// 宫格网格的纯渲染(真实页与转场快照同一条管线;动作/交互在真实页外层处理)。
+pub(crate) fn render_grid(ui: &mut Ui<'_>, cards: &[Card], body: f32) {
+    if cards.is_empty() {
+        ui.column()
+            .w_fill()
+            .h_fill()
+            .items_center()
+            .justify_center()
+            .children(|ui| {
+                ui.text(tr(aimio_i18n::Locale::ZhCn, aimio_i18n::Text::GalleryEmpty))
+                    .muted();
+            });
+        return;
+    }
+    let has_folders = cards.iter().any(|card| card.dir);
+    let grid = grid_geometry(body, has_folders);
+    ui.column()
+        .w_fill()
+        .pt(GRID_PAD_Y)
+        .pb(GRID_PAD_Y)
+        .gap(grid.gap)
+        .children(|ui| {
+            for row in cards.chunks(grid.cols) {
+                ui.row()
+                    .w_fill()
+                    .px(ROW_PAD)
+                    .gap(grid.gap)
+                    .items_end()
+                    .children(|ui| {
+                        for card in row {
+                            let height = if card.dir { grid.row_h } else { grid.paper_h };
+                            card_view(ui, card, grid.card_w, height);
+                        }
+                    });
+            }
+        });
+}
+
+/// 卡片的菜单目标(文件夹 / 文档;右键与「⋯」共用)。
+fn card_menu_target(card: &Card) -> MenuTarget {
+    if card.dir {
+        MenuTarget::Folder(card.path.clone())
+    } else {
+        MenuTarget::Document(card.path.clone())
+    }
+}
+
+/// 渲染一张卡的上下文菜单(卡本体右键与「⋯」按钮同一份菜单)。
+fn show_card_menu(
+    ui: &mut Ui<'_>,
+    locale: aimio_i18n::Locale,
+    target: MenuTarget,
+    state: MenuState,
+    response: &cpui::Response,
+    actions: &mut Vec<MenuAction>,
+) {
+    ui.context_menu(response).children(|ui| {
+        for item in menu::menu_items(&target, &state) {
+            let element = ui.menu_item(tr(locale, item.label)).icon(item.icon);
+            let element = if item.danger {
+                element.danger()
+            } else {
+                element
+            };
+            let element = element.disabled(!item.enabled);
+            if element.clicked() {
+                actions.push(item.action);
+            }
+            if item.divider_after {
+                ui.menu_separator();
+            }
         }
     });
 }
@@ -186,35 +331,68 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
                 .size(crate::tokens::ICON_SM)
                 .text_color(chevron);
         }
-        for (index, dir) in app.gallery_stack.iter().enumerate().skip(start) {
+        // 预克隆 (index, label):循环体内要可变借 app(转场意图),不能悬着栈的迭代。
+        let crumbs: Vec<(usize, String)> = app
+            .gallery_stack
+            .iter()
+            .enumerate()
+            .skip(start)
+            .map(|(index, dir)| {
+                let label = if index == 0 {
+                    root_label(dir)
+                } else {
+                    dir.file_name()
+                        .and_then(|name| name.to_str())
+                        .unwrap_or("")
+                        .to_owned()
+                };
+                (index, label)
+            })
+            .collect();
+        for (index, label) in crumbs {
             if index > start {
                 ui.icon(IconName::ChevronRight)
                     .size(crate::tokens::ICON_SM)
                     .text_color(chevron);
             }
-            let label = if index == 0 {
-                root_label(dir)
-            } else {
-                dir.file_name()
-                    .and_then(|name| name.to_str())
-                    .unwrap_or("")
-                    .to_owned()
-            };
             if index == last {
                 ui.text(label).text_size(size).truncate();
-            } else if ui.button(label).ghost().small().clicked() {
-                back_to = Some(index);
+            } else {
+                let back = ui.button(label).ghost().small().response();
+                // 转场意图:按住面包屑登记返回(帧首先捕获子目录画面;§7.1)。
+                if back.pressed() {
+                    let (width, height) = ui.window_size();
+                    let rail = if app.sidebar_visible(width) {
+                        app.sidebar_width
+                    } else {
+                        0.
+                    };
+                    crate::transition::press(
+                        app,
+                        crate::transition::Dir::Exit,
+                        (
+                            rail + (width - rail) / 2.,
+                            crate::title_bar::BAR_HEIGHT
+                                + (height - crate::title_bar::BAR_HEIGHT) / 2.,
+                        ),
+                    );
+                }
+                if back.clicked() {
+                    back_to = Some(index);
+                }
             }
         }
     });
     if let Some(index) = back_to {
         app.gallery_stack.truncate(index + 1);
+        app.gallery_scroll_reset = true;
         sync_tree(app);
+        crate::transition::start(app);
     }
 }
 
 /// 工作区根的显示名(面包屑第一级)。
-fn root_label(root: &Path) -> String {
+fn root_label(root: &std::path::Path) -> String {
     root.file_name()
         .and_then(|name| name.to_str())
         .map(str::to_owned)
@@ -224,251 +402,8 @@ fn root_label(root: &Path) -> String {
 // ===== 卡片数据 =====
 
 /// 一张卡片(渲染阶段只读;点击/菜单在外层处理)。
-struct Card {
-    path: PathBuf,
-    dir: bool,
-    /// 显示名(文件去掉 `.md`)。
-    name: String,
-    /// 目录项数("N 项")。
-    count: usize,
-    /// 正文缩略行(目录取第一个文件的)。
-    lines: Vec<PreviewLine>,
-}
-
-/// 缩略行:块类型决定字重 / 缩进 / 装饰。
-#[derive(Clone)]
-pub(crate) struct PreviewLine {
-    kind: LineKind,
-    text: String,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum LineKind {
-    Heading,
-    Bullet,
-    Quote,
-    Code,
-    Text,
-}
-
-/// 当前目录的直接子项(从扫描树摘出;目录在前)。
-fn entries_for(app: &App) -> Vec<Entry> {
-    let Some(dir) = current_dir(app) else {
-        return Vec::new();
-    };
-    for (root, outcome) in &app.scanned {
-        // 宫格根 = 工作区根:扫描树的顶层就是它的子项。
-        if same_path(root, &dir) {
-            return sorted(outcome.entries.clone());
-        }
-        if let Some(children) = subtree_for(&outcome.entries, &dir) {
-            return sorted(children.clone());
-        }
-    }
-    Vec::new()
-}
-
-/// 目录在前、文件在后(原版顺序),组内保持扫描的字母序。
-fn sorted(mut items: Vec<Entry>) -> Vec<Entry> {
-    items.sort_by_key(|entry| !matches!(entry.kind, Kind::Directory));
-    items
-}
-
-/// 路径同一性(相对 / 绝对、大小写差异都归一后比较)。
-fn same_path(a: &Path, b: &Path) -> bool {
-    a == b || a.canonicalize().ok() == b.canonicalize().ok()
-}
-
-/// 在扫描树里找 `dir` 的直接子项。
-fn subtree_for<'a>(entries: &'a [Entry], dir: &Path) -> Option<&'a Vec<Entry>> {
-    for entry in entries {
-        if same_path(&entry.path, dir) {
-            return Some(&entry.children);
-        }
-        if matches!(entry.kind, Kind::Directory)
-            && let Some(found) = subtree_for(&entry.children, dir)
-        {
-            return Some(found);
-        }
-    }
-    None
-}
-
-/// 抓一张卡的数据;目录借用其第一个文件做叠纸预览。
-fn card_data(app: &mut App, entry: &Entry) -> Card {
-    let (dir, count, first) = match entry.kind {
-        Kind::Directory => (
-            true,
-            entry.children.len(),
-            entry
-                .children
-                .iter()
-                .find(|child| matches!(child.kind, Kind::File))
-                .map(|child| child.path.clone()),
-        ),
-        Kind::File => (false, 0, Some(entry.path.clone())),
-    };
-    let lines = first
-        .as_deref()
-        .map(|path| cached_preview(app, path))
-        .unwrap_or_default();
-    Card {
-        path: entry.path.clone(),
-        dir,
-        name: display_name(entry),
-        count,
-        lines,
-    }
-}
-
-/// 卡片显示名:Markdown 文件去掉 `.md`,目录原样。
-fn display_name(entry: &Entry) -> String {
-    match entry.kind {
-        Kind::File => entry
-            .name
-            .strip_suffix(".md")
-            .unwrap_or(&entry.name)
-            .to_owned(),
-        Kind::Directory => entry.name.clone(),
-    }
-}
-
-/// 读卡片缩略行;mtime 未变时复用缓存(宫格每帧只读新文件)。
-fn cached_preview(app: &mut App, path: &Path) -> Vec<PreviewLine> {
-    let modified: Option<SystemTime> = std::fs::metadata(path)
-        .and_then(|meta| meta.modified())
-        .ok();
-    if let Some((stamp, lines)) = app.gallery_previews.get(path)
-        && *stamp == modified
-    {
-        return lines.clone();
-    }
-    let lines = read_preview(path);
-    app.gallery_previews
-        .insert(path.to_owned(), (modified, lines.clone()));
-    lines
-}
-
-/// 文件头 4KB 里的缩略行:按块类型保留层级(标题 / 列表 / 引用 / 代码 / 正文)。
-fn read_preview(path: &Path) -> Vec<PreviewLine> {
-    use std::io::Read;
-
-    let Ok(mut file) = std::fs::File::open(path) else {
-        return Vec::new();
-    };
-    let mut buffer = [0u8; 4096];
-    let Ok(read) = file.read(&mut buffer) else {
-        return Vec::new();
-    };
-    let text = String::from_utf8_lossy(&buffer[..read]);
-    let mut raw: Vec<&str> = text.split('\n').collect();
-    if read == buffer.len() {
-        // 末尾可能是半个 UTF-8 字符,丢掉。
-        raw.pop();
-    }
-    let mut out = Vec::new();
-    let mut fenced = false;
-    for line in raw {
-        if out.len() >= PREVIEW_LINES {
-            break;
-        }
-        let line = line.trim();
-        if line.starts_with("```") {
-            fenced = !fenced;
-            continue;
-        }
-        if fenced {
-            if !line.is_empty() {
-                out.push(PreviewLine {
-                    kind: LineKind::Code,
-                    text: clip(line),
-                });
-            }
-            continue;
-        }
-        if let Some(parsed) = parse_line(line) {
-            out.push(parsed);
-        }
-    }
-    out
-}
-
-/// 一行的块类型。
-fn parse_line(line: &str) -> Option<PreviewLine> {
-    if line.is_empty() || line.starts_with("---") || line.starts_with("***") {
-        return None;
-    }
-    if let Some(rest) = line.strip_prefix('#') {
-        let text = clip(rest.trim_start_matches('#'));
-        return (!text.is_empty()).then_some(PreviewLine {
-            kind: LineKind::Heading,
-            text,
-        });
-    }
-    if let Some(rest) = line.strip_prefix('>') {
-        let text = clip(rest);
-        return (!text.is_empty()).then_some(PreviewLine {
-            kind: LineKind::Quote,
-            text,
-        });
-    }
-    for marker in ["- ", "* ", "+ "] {
-        if let Some(rest) = line.strip_prefix(marker) {
-            return Some(PreviewLine {
-                kind: LineKind::Bullet,
-                text: clip(rest),
-            });
-        }
-    }
-    // 有序列表:1. / 1)
-    if let Some(dot) = line.find(['.', ')'])
-        && dot > 0
-        && dot <= 3
-        && line[..dot].chars().all(|c| c.is_ascii_digit())
-    {
-        let text = clip(line[dot + 1..].trim_start());
-        return (!text.is_empty()).then_some(PreviewLine {
-            kind: LineKind::Bullet,
-            text,
-        });
-    }
-    // 表格行:竖向拼成一排字段。
-    if line.starts_with('|') {
-        let cells: Vec<&str> = line
-            .split('|')
-            .map(str::trim)
-            .filter(|cell| !cell.is_empty() && !cell.chars().all(|c| c == '-'))
-            .collect();
-        if !cells.is_empty() {
-            return Some(PreviewLine {
-                kind: LineKind::Text,
-                text: clip(&cells.join(" · ")),
-            });
-        }
-    }
-    Some(PreviewLine {
-        kind: LineKind::Text,
-        text: clip(line),
-    })
-}
-
-/// 去掉行内标记,超长截断。
-fn clip(text: &str) -> String {
-    let inline = text
-        .replace("**", "")
-        .replace("__", "")
-        .replace("~~", "")
-        .replace('`', "")
-        .replace("![", "")
-        .replace("](", " ");
-    inline
-        .chars()
-        .take(60)
-        .collect::<String>()
-        .trim()
-        .to_owned()
-}
-
 mod card;
+pub(crate) mod data;
 
 use card::card_view;
+use data::{Card, card_data, entries_for};

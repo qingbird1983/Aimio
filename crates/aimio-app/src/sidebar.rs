@@ -85,6 +85,8 @@ pub(crate) fn poll_scan(app: &mut App) {
     app.scan_rx = None;
     if generation == app.scan_generation {
         app.scanned = trees;
+        // 新扫描树落地:文件夹卡的纸源缓存整体失效(gallery 按代次重建)。
+        app.scan_epoch += 1;
     }
 }
 

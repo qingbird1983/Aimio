@@ -42,6 +42,7 @@ mod sidebar_tree;
 mod status_bar;
 mod title_bar;
 mod tokens;
+mod transition;
 mod translate;
 mod translate_export;
 mod translate_group;

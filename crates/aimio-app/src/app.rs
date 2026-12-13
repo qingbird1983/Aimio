@@ -17,7 +17,7 @@ use aimio_translate::{
 };
 
 use crate::document::{self, Document};
-use crate::gallery::PreviewLine;
+use crate::gallery::data::PreviewLine;
 
 /// 侧栏可见所需的最小主区宽(原版 WINDOW_MIN_WIDTH = 480)。
 const SIDEBAR_MIN_MAIN: f32 = 480.;
@@ -194,9 +194,17 @@ pub(crate) struct App {
     pub(crate) probe_rx: Option<std::sync::mpsc::Receiver<crate::settings_probe::ProbeEvent>>,
     /// 宫格的目录栈(栈顶 = 当前目录;面包屑可回退)。
     pub(crate) gallery_stack: Vec<PathBuf>,
+    /// 目录变化后的下一帧把宫格滚动归零(进子目录 / 面包屑回退都置位)。
+    pub(crate) gallery_scroll_reset: bool,
     /// 宫格卡片预览(文件路径 → 修改时间 + 正文行);mtime 不变就复用。
     pub(crate) gallery_previews:
         HashMap<PathBuf, (Option<std::time::SystemTime>, Vec<PreviewLine>)>,
+    /// 文件夹卡的纸源(目录 → 修改代次 + 最新文档列表);扫描落地后按代次重建。
+    pub(crate) folder_docs: HashMap<PathBuf, (u64, Vec<crate::gallery::data::FolderDoc>)>,
+    /// 工作区扫描代次:每次扫描落地 +1(folder_docs 的失效键)。
+    pub(crate) scan_epoch: u64,
+    /// 进出转场的状态机(gallery-cards §7:离屏快照 + 双位图合成)。
+    pub(crate) transition: crate::transition::State,
     pub(crate) layout: Layout,
     /// 分栏右栏宽度(320..1000;拖动不落盘,原版只存内存)。
     pub(crate) split_pane: f32,
@@ -287,7 +295,11 @@ impl App {
             prompt: None,
             main_view: MainView::default(),
             gallery_stack: Vec::new(),
+            gallery_scroll_reset: false,
             gallery_previews: HashMap::new(),
+            folder_docs: HashMap::new(),
+            scan_epoch: 0,
+            transition: crate::transition::State::default(),
             settings_section: crate::settings::Section::default(),
             settings_add_open: false,
             settings_add_filter: String::new(),
@@ -389,6 +401,9 @@ impl cpui::App for App {
     fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
         // 全局消息位置:固定中下(cpui toast 默认右下,这里统一)。
         ui.set_toast_position(cpui::ToastPosition::BottomCenter);
+
+        // 转场快照链路:上一帧的导航 press 在帧首兑现(离屏捕获旧/新画面,§7.1)。
+        crate::transition::poll(self, ui);
 
         // 窄窗自动收起侧栏(need = 侧栏宽 + 最小窗宽;宽于 need+40 才恢复)。
         self.sync_sidebar_auto_hide(ui.window_size().0);
