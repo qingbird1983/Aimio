@@ -241,7 +241,7 @@ impl Config {
             scroll_sync: None,
             updates: crate::UpdateSettings::default(),
             proxy: crate::ProxySettings::default(),
-            show_status_bar: true,
+            show_status_bar: false,
         };
 
         let old = v1.provider;

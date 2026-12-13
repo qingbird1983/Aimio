@@ -36,8 +36,8 @@ pub(crate) fn render_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 },
             }
         });
-        // 阅读区底部状态栏(字数 / 行数),靠右;设置 › 外观可关。
-        if loaded && app.config.show_status_bar {
+        // 阅读区底部状态栏常驻(内边与正文同色);字数/行数内容按设置显示。
+        if loaded {
             crate::status_bar::render(app, ui);
         }
         // 目录层:预览挂整栏,分栏挂右栏(相对文档区左移);源码布局没有阅读栏,不挂。

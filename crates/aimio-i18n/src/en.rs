@@ -145,9 +145,9 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsOpenedFileHidesSidebarDesc => {
             "A document opened from the file manager is not added to workspaces; with this on, the sidebar is also hidden."
         }
-        Text::SettingsShowStatusBar => "Show the status bar",
+        Text::SettingsShowStatusBar => "Show the status bar content",
         Text::SettingsShowStatusBarDesc => {
-            "Show word and line counts at the right of the reading area's bottom bar."
+            "Word and line counts at the bottom of the reading area; the bar itself is always there, without a fill."
         }
         Text::StartupLastDocument => "Last document",
         Text::StartupLastWorkspace => "Last folders (no document)",

@@ -54,13 +54,8 @@ pub(crate) fn layer(app: &mut App, ui: &mut Ui<'_>, capped: bool, left_offset: f
     // 平铺与悬浮共用同一个左/右与顶部坐标:打开面板前后、两种形态之间,头部按钮(以及
     // 关闭时的目录触发按钮)都在原地,不随形态跳动。与文档区边缘统一留 4px。
     let top = PANEL_INSET;
-    // 状态栏显示时,面板底边让到状态栏上方 4px;关掉时距窗口底 4px。
-    // 平铺不额外缩进:底边与正文视口底(状态栏顶/窗口底)对齐,目录与正文在同一条线上。
-    let status = if app.config.show_status_bar {
-        crate::status_bar::HEIGHT
-    } else {
-        0.
-    };
+    // 状态栏常驻:面板底边让到状态栏上方 4px。平铺不额外缩进,底边与正文视口底对齐。
+    let status = crate::status_bar::HEIGHT;
     let bottom = status + if dock { 0. } else { FLOAT_BOTTOM };
     // 悬浮高度按条目数收缩：头部 + 行 + 内边距，最多到可用高度（超出时列表内部滚动）。
     // 可用高度以文档区（窗口减顶栏）为准，不能拿整窗高——否则悬浮面板会伸到窗口外。

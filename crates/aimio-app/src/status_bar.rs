@@ -1,4 +1,4 @@
-//! 阅读区底部状态栏：靠右显示正文字数与行数。
+//! 阅读区底部状态栏：常驻细条，内容按设置显示字数与行数。
 
 use aimio_i18n::{Text, fill, tr};
 
@@ -16,20 +16,9 @@ pub(crate) fn counts(source: &str) -> (usize, usize) {
     (words, lines)
 }
 
-/// 一条靠右的细状态栏：`字数 1,234 · 行数 56`（英文 `Words … · Lines …`）。
+/// 常驻细条：无底色、无分隔线，与阅读区同色。内容（字数 / 行数）默认隐藏，
+/// 设置 › 外观 › 文档 ›「显示状态栏内容」打开。
 pub(crate) fn render(app: &App, ui: &mut cpui::Ui<'_>) {
-    let (words, lines) = counts(&app.source);
-    let text = format!(
-        "{}{SEPARATOR}{}",
-        fill(
-            tr(app.locale, Text::StatusWords),
-            &[("count", &words.to_string())]
-        ),
-        fill(
-            tr(app.locale, Text::StatusLines),
-            &[("count", &lines.to_string())]
-        ),
-    );
     let theme = ui.theme();
     ui.row()
         .w_fill()
@@ -37,8 +26,22 @@ pub(crate) fn render(app: &App, ui: &mut cpui::Ui<'_>) {
         .items_center()
         .justify_end()
         .px(12.)
-        .bg(theme.muted)
         .children(|ui| {
+            if !app.config.show_status_bar {
+                return;
+            }
+            let (words, lines) = counts(&app.source);
+            let text = format!(
+                "{}{SEPARATOR}{}",
+                fill(
+                    tr(app.locale, Text::StatusWords),
+                    &[("count", &words.to_string())]
+                ),
+                fill(
+                    tr(app.locale, Text::StatusLines),
+                    &[("count", &lines.to_string())]
+                ),
+            );
             ui.text(text)
                 .text_size(10.)
                 .text_color(theme.muted_foreground);

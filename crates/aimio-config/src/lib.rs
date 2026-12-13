@@ -281,7 +281,7 @@ pub struct Config {
     pub updates: UpdateSettings,
     /// 全局网络代理设置（Q-064；缺字段按默认值补齐，不升格式版本）。
     pub proxy: ProxySettings,
-    /// 阅读区底部状态栏（字数 / 行数）：默认显示；缺字段按默认值补齐。
+    /// 阅读区底部状态栏的**内容**（字数 / 行数）：默认关；状态栏条本身常驻、无底色。
     pub show_status_bar: bool,
 }
 
@@ -308,7 +308,7 @@ impl Default for Config {
             scroll_sync: None,
             updates: UpdateSettings::default(),
             proxy: ProxySettings::default(),
-            show_status_bar: true,
+            show_status_bar: false,
         }
     }
 }
@@ -457,7 +457,7 @@ impl Config {
             scroll_sync: None,
             updates: UpdateSettings::default(),
             proxy: ProxySettings::default(),
-            show_status_bar: true,
+            show_status_bar: false,
         }
     }
 

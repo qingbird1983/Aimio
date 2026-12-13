@@ -135,8 +135,8 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsOpenedFileHidesSidebarDesc => {
             "从文件管理器双击打开文档时不加入工作区；开启时侧栏也收起，把窗口留给阅读。"
         }
-        Text::SettingsShowStatusBar => "显示状态栏",
-        Text::SettingsShowStatusBarDesc => "阅读区底部靠右显示字数与行数。",
+        Text::SettingsShowStatusBar => "显示状态栏内容",
+        Text::SettingsShowStatusBarDesc => "阅读区底部的字数与行数；状态栏本身常驻，无底色。",
         Text::StartupLastDocument => "上次的文档",
         Text::StartupLastWorkspace => "上次的文件夹（不打开文档）",
         Text::StartupEmpty => "空窗口",

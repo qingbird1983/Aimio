@@ -279,7 +279,7 @@ pub(crate) fn offscreen(
     dark: bool,
 ) -> App {
     // 自检后缀:`document+translation` 直接进入译文视图;`+translate-run` 就绪后自动开译;
-    // `+both` 用对照模式(原始 + 引用译文);`+full` 用全宽正文;`+nostatus` 关状态栏。
+    // `+both` 用对照模式(原始 + 引用译文);`+full` 用全宽正文;`+status` 显示状态栏内容。
     let (page, both) = page
         .strip_suffix("+both")
         .map_or((page, false), |page| (page, true));
@@ -292,8 +292,8 @@ pub(crate) fn offscreen(
     let (page, full_width) = page
         .strip_suffix("+full")
         .map_or((page, false), |page| (page, true));
-    let (page, no_status) = page
-        .strip_suffix("+nostatus")
+    let (page, show_status) = page
+        .strip_suffix("+status")
         .map_or((page, false), |page| (page, true));
     let (page, section) = page.split_once('/').unwrap_or((page, ""));
     let config = Config {
@@ -309,7 +309,7 @@ pub(crate) fn offscreen(
         } else {
             aimio_config::BodyWidth::default()
         },
-        show_status_bar: !no_status,
+        show_status_bar: show_status,
         // 自检时侧栏保持可见(实机默认打开文档收起侧栏)。
         opened_file_hides_sidebar: false,
         ..Config::default()
