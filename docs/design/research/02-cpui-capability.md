@@ -90,6 +90,7 @@ cpui 是 path 依赖(`local/paths.md`),允许本机打小补丁;补丁在 cpui �
 
 | 日期 | cpui 提交 | 改动 | 原因 |
 |---|---|---|---|
+| 2026-12-13 | `ca4adc6` | `cpui-icons/src/lib.rs`:`More` 三点半径从 0.01 改到 1.5 | 0.01 只靠描边宽度显形,15px 下三个点细到几乎看不见 |
 | 2026-12-13 | `5fcb2b6` | `text.rs` 的 `Text` 默认色、`button.rs` 的 Ghost/Outline/Secondary 文字、`menu.rs` 与 `sidebar.rs` 的行文字:默认 `muted_foreground`,悬停/选中加深到 `foreground` | 界面字体按 plinth 口径统一为浅灰+交互加深,与图标同一套;输入内容与标题保持前景 |
 | 2026-12-13 | `3c8d4cb` | `style.rs` 的 `Style::item`、`ui/button.rs` 的 Ghost 底色与图标色、`ui/menu.rs` 的菜单图标色:统一改成前景色低透明度叠加 / 浅灰→前景(浅色 4.5% / 7.2%,深色 6% / 10%) | 导航项、ghost 按钮与图标常坐在 `muted` 面板上,`muted` 或 `secondary` 的悬停底与面板同色;按钮图标原来直接用前景近黑色,与「图标浅灰」不符 |
 | 2026-12-13 | `27dfec8` | `platform/windows/file_dialog.rs`:文件夹选择从 `SHBrowseForFolderW` 换成 `IFileDialog` + `FOS_PICKFOLDERS` | 前者是 Win7 风格的小树面板,不是用户期望的资源管理器;后者与「打开文件」同一套现代对话框 |

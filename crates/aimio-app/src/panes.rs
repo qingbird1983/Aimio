@@ -212,12 +212,14 @@ fn render_failed(app: &mut App, ui: &mut cpui::Ui<'_>, error: &str) {
 /// 改动即时比对置 dirty(原版内容比对口径);response 存进 App 供选区命令与
 /// 查找替换在当帧后续步骤(快捷键处理)使用。
 fn render_editor_pane(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    // 源码区与阅读区同一套页边:左右 24、底部留白 20;编辑器本身无边框/圆角/焦点环。
+    // 源码区与阅读区同一套页边:左右 24、上下与预览页对齐(上 5 / 下 12);
+    // 编辑器本身无边框/圆角/焦点环。
     ui.column()
         .w_fill()
         .h_fill()
         .px(24.)
-        .pb(20.)
+        .pt(5.)
+        .pb(12.)
         .children(|ui| {
             let element = ui
                 .textarea(&mut app.editor)
