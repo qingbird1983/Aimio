@@ -17,6 +17,7 @@ pub(crate) fn entry_row(
     locale: aimio_i18n::Locale,
 ) -> (cpui::Response, Option<cpui::Response>) {
     let theme = ui.theme();
+    let (hover_fill, selected_fill) = crate::tokens::row_fills(&theme);
     // 上一帧的悬停态(自绘行没有内置 hover 样式)。
     let hovered = ui.local_mut(entry.path.as_os_str(), || false, |hovered| *hovered);
     let (icon, color) = match entry.kind {
@@ -60,9 +61,9 @@ pub(crate) fn entry_row(
                 .px(6.)
                 .rounded(RADIUS_ITEM);
             let inner = if selected {
-                inner.bg(theme.secondary)
+                inner.bg(selected_fill)
             } else if hovered {
-                inner.bg(theme.secondary.alpha(0.5))
+                inner.bg(hover_fill)
             } else {
                 inner
             };

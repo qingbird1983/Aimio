@@ -163,11 +163,9 @@ fn render_active_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
         return;
     };
     let label = root_label(&active);
-    let (row_height, chevron, selected) = (
-        ui.theme().row_height,
-        ui.theme().muted_foreground,
-        ui.theme().secondary,
-    );
+    let theme = ui.theme();
+    let (hover_fill, selected_fill) = crate::tokens::row_fills(&theme);
+    let (row_height, chevron) = (theme.row_height, theme.muted_foreground);
     let locale = app.locale;
     let hovered = ui.local_mut(("ws-hover", &active), || false, |state| *state);
     let mut dots = None;
@@ -185,7 +183,7 @@ fn render_active_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 .gap(4.)
                 .px(6.)
                 .rounded(RADIUS_ITEM)
-                .bg(selected)
+                .bg(if hovered { hover_fill } else { selected_fill })
                 .children(|ui| {
                     // 与树行对齐的箭头槽(工作区行没有展开动作)。
                     ui.column().w(12.);

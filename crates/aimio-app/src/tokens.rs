@@ -46,3 +46,16 @@ pub(crate) fn app_theme(dark: bool) -> Theme {
         ..base
     }
 }
+
+/// 侧栏 / 设置导航行的悬停与选中底色(原版 `hover_fills` 口径)。
+///
+/// 用前景色低透明度叠加:侧栏底板本身就是 `muted`,再叠 `secondary` 或 `muted`
+/// 与背景同色,行高亮会看不见——这是 `Style::item` 与自绘行共用的唯一取色处。
+pub(crate) fn row_fills(theme: &Theme) -> (Color, Color) {
+    let ink = theme.foreground;
+    if theme.is_dark() {
+        (ink.alpha(0.06), ink.alpha(0.10))
+    } else {
+        (ink.alpha(0.045), ink.alpha(0.072))
+    }
+}

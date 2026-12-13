@@ -90,6 +90,7 @@ cpui 是 path 依赖(`local/paths.md`),允许本机打小补丁;补丁在 cpui �
 
 | 日期 | cpui 提交 | 改动 | 原因 |
 |---|---|---|---|
+| 2026-12-13 | `733f351` | `style.rs`：`Style::item` 的底色从 `muted.alpha(lit)` 换成前景色低透明度叠加（浅色 4.5% / 7.2%，深色 6% / 10%） | 导航项底板也是 `muted` 时，悬停与当前页与背景同色，完全看不见 |
 | 2026-12-13 | `27dfec8` | `platform/windows/file_dialog.rs`:文件夹选择从 `SHBrowseForFolderW` 换成 `IFileDialog` + `FOS_PICKFOLDERS` | 前者是 Win7 风格的小树面板,不是用户期望的资源管理器;后者与「打开文件」同一套现代对话框 |
 
 > 另:cpui 的 `ui.animate` 时长按数值跨度缩放(0→1 才等于 `theme.motion`),

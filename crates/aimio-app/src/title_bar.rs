@@ -62,16 +62,29 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
                         .children(|ui| crate::sidebar::render(app, ui));
                     ui.column().w(1.).h_fill().bg(border).children(|_| {});
                 });
-            // 把手在侧栏边界外侧(躲开侧栏滚动条的命中带)。
+            // 把手压面板右缘 1px、外探 8px(原版 rail_edge 口径):4px 太窄,指针很难落在上面。
+            // 悬停态取上一帧(local 的上一帧值,与侧栏行同一做法)。
+            let lit = ui.local_mut("sidebar-grab", || false, |lit| *lit);
             let grab = ui
                 .column()
                 .absolute()
-                .left(offset + panel_width)
+                .left(offset + panel_width - 1.)
                 .top(0.)
                 .bottom(0.)
                 .w(SPLIT_GRAB)
-                .children_with_response(|_| {})
+                .children_with_response(|ui| {
+                    let color = if lit || app.sidebar_dragging {
+                        ui.theme().border_strong
+                    } else {
+                        ui.theme().border
+                    };
+                    ui.column().w(1.).h_fill().bg(color).children(|_| {});
+                })
                 .1;
+            ui.local_mut("sidebar-grab", || false, |lit| *lit = grab.hovered());
+            if grab.hovered() || app.sidebar_dragging {
+                ui.set_cursor(cpui::CursorIcon::ResizeHorizontal);
+            }
             sidebar_drag(app, ui, &grab);
         }
     });
@@ -97,13 +110,14 @@ fn main_column(app: &mut App, ui: &mut cpui::Ui<'_>) {
     });
 }
 
-/// 侧栏分隔抓取区宽度(放在侧栏右缘内侧,线贴边)。
-const SPLIT_GRAB: f32 = 4.;
+/// 侧栏分隔抓取区宽度:压面板右缘 1px,外探 8px(原版 rail_edge 的 9px)。
+const SPLIT_GRAB: f32 = 9.;
 
 /// 侧栏拖宽:按下抓取区后以指针 x 定宽,释放后 350ms 落盘。
 fn sidebar_drag(app: &mut App, ui: &mut cpui::Ui<'_>, response: &cpui::Response) {
     let input = ui.input();
-    if response.hovered() && input.pressed {
+    // `pressed()` 跟随按压起点(active),指针移出把手后拖动仍继续。
+    if response.pressed() {
         app.sidebar_dragging = true;
     }
     if !input.down {
@@ -112,7 +126,8 @@ fn sidebar_drag(app: &mut App, ui: &mut cpui::Ui<'_>, response: &cpui::Response)
     if app.sidebar_dragging
         && let Some((x, _)) = ui.pointer()
     {
-        let width = crate::sidebar::clamp_width(x + SPLIT_GRAB / 2.);
+        // 把手左缘在 `width - 1`,指针落在 x 上对应宽 x + 1。
+        let width = crate::sidebar::clamp_width(x + 1.);
         if width != app.sidebar_width {
             app.sidebar_width = width;
             app.sidebar_width_changed_at = Some(ui.elapsed().as_secs_f64());

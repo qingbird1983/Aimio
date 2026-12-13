@@ -206,6 +206,42 @@ fn sidebar_row_menu_lists_all_actions() {
 }
 
 #[test]
+fn dragging_the_sidebar_edge_resizes_the_rail() {
+    let root = workspace("rail-drag");
+    let mut harness = Harness::with(
+        Setup::new().size(1300, 820),
+        aimio_app::offscreen(
+            "document",
+            Some(root.join("a.md")),
+            Some(root.clone()),
+            false,
+        ),
+    );
+    harness.settle();
+    // 顶栏面包屑的工作区名随侧栏占位右移(侧栏里同名行 y 更大)。
+    let name = root.file_name().unwrap().to_string_lossy().into_owned();
+    let crumb_x = |rows: Vec<cpui_test::Element>| {
+        rows.into_iter()
+            .filter(|element| element.name() == Some(name.as_str()))
+            .min_by(|a, b| a.rect().y.total_cmp(&b.rect().y))
+            .filter(|element| element.rect().y < 48.)
+            .expect("title bar workspace name")
+            .rect()
+            .x
+    };
+    let before = crumb_x(harness.all(Role::Label));
+    // 抓取区压侧栏右缘 1px、外探 8px:在 281 按下,右拖 100px。
+    harness.drag_at((281., 400.), (381., 400.));
+    harness.settle();
+    let after = crumb_x(harness.all(Role::Label));
+    assert!(
+        after - before >= 90.,
+        "rail drag should widen the sidebar: {before} -> {after}"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn sidebar_folder_click_expands_and_opens_gallery() {
     let root = workspace("rail-gallery");
     let mut harness = Harness::with(
@@ -485,5 +521,3 @@ fn translation_page_switches_branches_and_links_to_models() {
 
     let _ = fs::remove_dir_all(&root);
 }
-
-
