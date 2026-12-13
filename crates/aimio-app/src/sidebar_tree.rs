@@ -110,6 +110,8 @@ fn tree_items(
 fn activate(app: &mut App, path: &Path) {
     let dir = path.is_dir();
     let was_open = app.expanded.contains(path);
+    let is_root = app.workspaces.iter().any(|root| root == path);
+    let was_active = app.active_workspace.as_deref() == Some(path);
     if let Some(root) = app
         .workspaces
         .iter()
@@ -121,7 +123,19 @@ fn activate(app: &mut App, path: &Path) {
     if dir {
         // 先进该目录宫格(树同步展开路径);已展开的那一层再收起。
         crate::gallery::open(app, path.to_path_buf());
-        if was_open {
+        if is_root {
+            // 手风琴:点工作区根时,其它工作区的展开项一起收起。
+            let workspaces = app.workspaces.clone();
+            app.expanded.retain(|open| {
+                !workspaces
+                    .iter()
+                    .any(|root| root != path && open.starts_with(root))
+            });
+        }
+        if is_root && !was_active {
+            // 切到别的工作区时总是展开它,而不是把原本展开的那行折起来。
+            app.expanded.insert(path.to_path_buf());
+        } else if was_open {
             app.expanded.remove(path);
         } else {
             app.expanded.insert(path.to_path_buf());

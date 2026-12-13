@@ -142,6 +142,41 @@ fn sidebar_row_menu_lists_all_actions() {
 }
 
 #[test]
+fn clicking_a_workspace_folds_the_other() {
+    let a = workspace("fold-a");
+    let b = workspace("fold-b");
+    fs::write(a.join("only-a.md"), "# A\n").unwrap();
+    fs::create_dir_all(b.join("only-b")).unwrap();
+    let list = format!("{};{}", a.display(), b.display());
+    let mut harness = Harness::with(
+        Setup::new().size(1300, 820),
+        aimio_app::offscreen(
+            "gallery",
+            Some(a.clone()),
+            Some(PathBuf::from(&list)),
+            false,
+        ),
+    );
+    harness.settle();
+    let bname = b.file_name().unwrap().to_string_lossy().into_owned();
+    // 初始两个工作区都展开:各自的子项都在。
+    harness.get(Role::TreeItem, "only-a.md");
+    harness.get(Role::TreeItem, "only-b");
+
+    // 点第二个工作区根:它展开,第一个工作区收起(手风琴)。
+    harness.click(Role::TreeItem, &bname);
+    harness.settle();
+    harness.get(Role::TreeItem, "only-b");
+    assert!(
+        harness.find(Role::TreeItem, "only-a.md").is_none(),
+        "clicking a workspace folds the other"
+    );
+
+    let _ = fs::remove_dir_all(&a);
+    let _ = fs::remove_dir_all(&b);
+}
+
+#[test]
 fn dragging_the_sidebar_edge_resizes_the_rail() {
     let root = workspace("rail-drag");
     let mut harness = Harness::with(
