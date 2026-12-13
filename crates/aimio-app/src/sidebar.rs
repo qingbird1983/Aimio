@@ -16,7 +16,7 @@ use cpui::IconName;
 use crate::app::{App, MainView};
 use crate::config_store::save_config;
 use crate::tokens::{RADIUS_ITEM, SPACE_1, SPACE_2};
-use crate::workspace::{self, Entry};
+use crate::workspace::{self};
 
 /// 侧栏宽度上限(与配置钳位一致;原版 rail 常量)。
 pub(crate) const SIDEBAR_WIDTH_MIN: f32 = 240.;
@@ -47,7 +47,7 @@ pub(crate) fn remove_workspace(app: &mut App, root: &PathBuf) {
     app.config
         .workspaces
         .retain(|entry| Path::new(entry) != root.as_path());
-    app.scanned.retain(|(entry, _)| entry != root);
+    app.scanned.retain(|(entry, _)| entry != root.as_path());
     if app.active_workspace.as_ref() == Some(root) {
         app.active_workspace = app.workspaces.first().cloned();
     }
@@ -63,7 +63,7 @@ pub(crate) fn rescan(app: &mut App) {
     let (tx, rx) = mpsc::channel();
     app.scan_rx = Some(rx);
     std::thread::spawn(move || {
-        let trees: Vec<(PathBuf, Vec<Entry>)> = roots
+        let trees: Vec<(PathBuf, workspace::ScanOutcome)> = roots
             .into_iter()
             .map(|root| {
                 let tree = workspace::scan(&root);

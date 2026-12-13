@@ -25,6 +25,7 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SidebarFiles => "文件树",
         Text::SidebarEmptyTitle => "还没有文件夹",
         Text::SidebarEmptyHint => "点上方按钮添加一个，或按 Ctrl+Shift+O。",
+        Text::ScanTruncated => "（已截断）",
         Text::GalleryEmpty => "此文件夹没有 Markdown 文档",
         Text::GalleryPickWorkspace => "从左侧选择一个工作区",
         Text::GalleryItemCount => "{count} 项",

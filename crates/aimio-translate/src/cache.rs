@@ -1,10 +1,8 @@
 //! 译文缓存：按内容键存取译文，JSON 落盘。
 
 use std::collections::{BTreeMap, HashSet};
-use std::ffi::OsString;
 use std::fmt;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
@@ -205,51 +203,14 @@ impl TranslationCache {
 
     /// 写入文件（覆盖）。落盘走原子写：写一半崩溃不留半截缓存文件。
     pub fn save(&self, path: &Path) -> Result<(), CacheError> {
-        // 缓存目录可能还没建（首次翻译）；顺手创建，否则原子写会因父目录不存在失败。
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
         let file = CacheFile {
             version: FORMAT_VERSION,
             entries: self.entries.clone(),
         };
-        write_atomic(path, serde_json::to_string(&file)?.as_bytes())?;
+        // aimio_config::write_atomic 自带父目录创建（首次翻译时 translation/ 还不存在）。
+        aimio_config::write_atomic(path, serde_json::to_string(&file)?.as_bytes())?;
         Ok(())
     }
-}
-
-fn temp_path_for(path: &Path) -> PathBuf {
-    static SEQ: AtomicU64 = AtomicU64::new(0);
-    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
-    let mut name = OsString::from(".");
-    match path.file_name() {
-        Some(file) => name.push(file),
-        None => name.push("aimio"),
-    }
-    name.push(format!(".{}.{seq}.aimio-tmp", std::process::id()));
-    match path.parent() {
-        Some(parent) if !parent.as_os_str().is_empty() => parent.join(name),
-        _ => PathBuf::from(name),
-    }
-}
-
-/// 原子写：先写同目录唯一临时文件（fsync 落盘）再改名覆盖目标。
-///
-/// 供译文缓存与模型目录缓存共用；唯一临时名避免多窗口并发保存时互相截断。
-pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), std::io::Error> {
-    let tmp = temp_path_for(path);
-    let result = (|| -> std::io::Result<()> {
-        let mut file = std::fs::File::create(&tmp)?;
-        use std::io::Write as _;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        drop(file);
-        std::fs::rename(&tmp, path)
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
-    result
 }
 
 #[cfg(test)]

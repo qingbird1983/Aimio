@@ -28,8 +28,8 @@ impl App {
     /// 工作区根 + 所有子目录的数量(菜单据此决定「移动到…」是否出现)。
     pub(crate) fn dir_count(&self) -> usize {
         let mut count = self.workspaces.len();
-        for (_, entries) in &self.scanned {
-            count += count_dirs(entries);
+        for (_, outcome) in &self.scanned {
+            count += count_dirs(&outcome.entries);
         }
         count
     }
@@ -37,8 +37,8 @@ impl App {
     /// 可移动到的目录:工作区根 + 扫描到的所有子目录;排除自身与自身子孙(文件夹)。
     pub(crate) fn move_targets_for(&self, exclude: Option<&Path>) -> Vec<PathBuf> {
         let mut dirs = self.workspaces.clone();
-        for (_, entries) in &self.scanned {
-            collect_dirs(entries, &mut dirs);
+        for (_, outcome) in &self.scanned {
+            collect_dirs(&outcome.entries, &mut dirs);
         }
         dirs.sort();
         dirs.dedup();

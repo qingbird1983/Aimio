@@ -18,7 +18,6 @@ use aimio_translate::{
 
 use crate::document::{self, Document};
 use crate::gallery::PreviewLine;
-use crate::workspace::Entry;
 
 /// 侧栏可见所需的最小主区宽(原版 WINDOW_MIN_WIDTH = 480)。
 const SIDEBAR_MIN_MAIN: f32 = 480.;
@@ -26,8 +25,9 @@ const SIDEBAR_MIN_MAIN: f32 = 480.;
 /// 在途解析的结果:代次 + 解析后的文档与派生数据。
 pub(crate) type ParseOutcome = crate::translate::Parsed;
 
-/// 在途扫描的结果:代次 + (工作区根, 扫描树) 列表。
-pub(crate) type ScanResults = std::sync::mpsc::Receiver<(u64, Vec<(PathBuf, Vec<Entry>)>)>;
+/// 在途扫描的结果:代次 + (工作区根, 扫描结果) 列表。
+pub(crate) type ScanResults =
+    std::sync::mpsc::Receiver<(u64, Vec<(PathBuf, crate::workspace::ScanOutcome)>)>;
 
 /// 主视图:文档 / 宫格 / 设置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -205,8 +205,8 @@ pub(crate) struct App {
     pub(crate) workspaces: Vec<PathBuf>,
     /// 侧栏当前显示的工作区(顶部下拉切换;空 = 无工作区)。
     pub(crate) active_workspace: Option<PathBuf>,
-    /// (工作区根, 扫描树)。后台扫描落地后替换;代次丢弃过期结果。
-    pub(crate) scanned: Vec<(PathBuf, Vec<Entry>)>,
+    /// (工作区根, 扫描结果)。后台扫描落地后替换;代次丢弃过期结果。
+    pub(crate) scanned: Vec<(PathBuf, crate::workspace::ScanOutcome)>,
     /// 展开的目录(cpui tree 程序化控制;原版 HashSet 口径改 BTreeSet 以接 tree API)。
     pub(crate) expanded: BTreeSet<PathBuf>,
     /// 侧栏树的选中项(最近点击的行;原版按 document_path 高亮,reveal 随 M4)。

@@ -4,6 +4,7 @@
 //! `https://models.dev/api.json`，缓存在 `{cache_dir}/models-dev.json`。
 //! 启动只读缓存，不自动联网。
 
+use std::io::Read;
 use std::path::Path;
 use std::time::Duration;
 
@@ -124,13 +125,24 @@ pub fn fetch(proxy: Option<&str>) -> Result<(Catalog, Value, u64), CatalogError>
         .header("accept", "application/json")
         .call()
         .map_err(|error| CatalogError::Http(error.to_string()))?;
-    let body = response
-        .into_body()
-        .read_to_string()
-        .map_err(|error| CatalogError::Http(error.to_string()))?;
-    if body.len() > MAX_CATALOG_BYTES {
-        return Err(CatalogError::TooLarge);
+    // 流式限量读:超过上限立即中断,不让异常响应把内存吃满(Q-084)。
+    let mut body_bytes = Vec::new();
+    let mut reader = response.into_body().into_reader();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let read = reader
+            .read(&mut buffer)
+            .map_err(|error| CatalogError::Http(error.to_string()))?;
+        if read == 0 {
+            break;
+        }
+        body_bytes.extend_from_slice(&buffer[..read]);
+        if body_bytes.len() > MAX_CATALOG_BYTES {
+            return Err(CatalogError::TooLarge);
+        }
     }
+    let body =
+        String::from_utf8(body_bytes).map_err(|error| CatalogError::Http(error.to_string()))?;
     let raw: Value = serde_json::from_str(&body)?;
     let mut catalog = parse(&raw)?;
     let fetched_at = now_secs();
@@ -226,15 +238,13 @@ pub fn load_cache(path: &Path) -> Catalog {
 
 /// 原子写缓存（临时文件 → fsync → 改名），失败不破坏旧文件。
 pub fn save_cache(path: &Path, catalog: &Catalog, raw: &Value) -> Result<(), CatalogError> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
     let file = CacheFile {
         fetched_at: catalog.fetched_at,
         raw: raw.clone(),
     };
     let bytes = serde_json::to_vec(&file)?;
-    crate::cache::write_atomic(path, &bytes).map_err(CatalogError::Io)
+    // aimio_config::write_atomic 自带父目录创建与唯一临时名（Q-082 归一）。
+    aimio_config::write_atomic(path, &bytes).map_err(CatalogError::Io)
 }
 
 /// 按服务商名称 / 地址筛出目录里的模型。

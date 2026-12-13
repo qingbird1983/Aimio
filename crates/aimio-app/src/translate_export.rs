@@ -122,10 +122,18 @@ impl App {
     }
 }
 
-/// 删除缓存目录里的译文 `.json` 文件(保留目录本身与 models.dev 模型目录缓存)。
+/// 删除缓存目录里的译文缓存：根下散落的历史 `*.json`（Q-076 之前的布局）与
+/// `translation/` 子目录（Q-076 起的真实位置）都清；`models-dev.json` 与其他
+/// 子目录（缩略图 / 远程图片等）不动。
 fn clear_cache_directory(dir: &Path) -> std::io::Result<()> {
     for entry in std::fs::read_dir(dir)? {
         let path = entry?.path();
+        if path.is_dir() {
+            if path.file_name() == Some(std::ffi::OsStr::new("translation")) {
+                clear_cache_directory(&path)?;
+            }
+            continue;
+        }
         if path.file_name() == Some(std::ffi::OsStr::new("models-dev.json")) {
             continue;
         }
@@ -141,15 +149,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn clear_cache_directory_preserves_model_catalog() {
-        let dir = std::env::temp_dir().join(format!("aimio-clear-cache-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("temp dir");
+    fn clear_cache_removes_translation_subdir_and_stray_json() {
+        let dir = std::env::temp_dir().join(format!(
+            "aimio-clear-cache-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        // Q-076 真实布局:译文缓存在 translation/ 子目录;根下另放一份历史散落文件。
+        std::fs::create_dir_all(dir.join("translation")).expect("layout");
+        std::fs::write(dir.join("translation").join("doc-hash.json"), "{}").expect("real cache");
+        std::fs::write(dir.join("doc-hash.json"), "{}").expect("stray legacy cache");
         std::fs::write(dir.join("models-dev.json"), "{}").expect("catalog");
-        std::fs::write(dir.join("doc-hash.json"), "{}").expect("translation");
         clear_cache_directory(&dir).expect("clear");
-        assert!(dir.join("models-dev.json").exists());
-        assert!(!dir.join("doc-hash.json").exists());
+
+        assert!(dir.join("models-dev.json").exists(), "catalog must survive");
+        assert!(
+            !dir.join("translation").join("doc-hash.json").exists(),
+            "real cache (translation/) must go"
+        );
+        assert!(!dir.join("doc-hash.json").exists(), "stray cache must go");
         std::fs::remove_dir_all(&dir).ok();
     }
 }

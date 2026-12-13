@@ -256,12 +256,12 @@ fn entries_for(app: &App) -> Vec<Entry> {
     let Some(dir) = current_dir(app) else {
         return Vec::new();
     };
-    for (root, entries) in &app.scanned {
+    for (root, outcome) in &app.scanned {
         // 宫格根 = 工作区根:扫描树的顶层就是它的子项。
         if same_path(root, &dir) {
-            return sorted(entries.clone());
+            return sorted(outcome.entries.clone());
         }
-        if let Some(children) = subtree_for(entries, &dir) {
+        if let Some(children) = subtree_for(&outcome.entries, &dir) {
             return sorted(children.clone());
         }
     }

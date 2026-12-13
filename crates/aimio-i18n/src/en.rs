@@ -25,6 +25,7 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SidebarFiles => "File tree",
         Text::SidebarEmptyTitle => "No folders yet",
         Text::SidebarEmptyHint => "Add one with the button above, or press Ctrl+Shift+O.",
+        Text::ScanTruncated => " (truncated)",
         Text::GalleryEmpty => "No Markdown documents in this folder",
         Text::GalleryPickWorkspace => "Pick a workspace on the left",
         Text::GalleryItemCount => "{count} items",

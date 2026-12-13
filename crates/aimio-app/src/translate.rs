@@ -197,8 +197,13 @@ impl App {
             self.view_mode(),
             self.locale,
             &key,
-            &text,
+            Some(&text),
         );
+        self.apply_row_updates(updates);
+    }
+
+    /// 把局部渲染结果写回译文行（`render_blocks_for_key` 的落点；完成提交与流式共用）。
+    pub(crate) fn apply_row_updates(&mut self, updates: Vec<(usize, String)>) {
         for (index, rendered) in updates {
             if let Some(slot) = self.translation_rows.get_mut(index) {
                 *slot = rendered;

@@ -213,10 +213,22 @@ impl App {
     fn on_unit_done(&mut self, index: usize, key: String, result: Result<String, ProviderError>) {
         let unlocked: Vec<_> = self.commit_queue.push(index, (key, result));
         for (_, (key, result)) in unlocked {
-            self.commit_unit(key, result);
+            self.commit_unit(key.clone(), result);
+            // 局部更新:提交已进缓存(取消段没进),只重渲染命中该 key 的顶层块——
+            // 全量 rebuild 是 O(段数 × 全文档),免费源回段快时会卡 UI 帧(Q-080);
+            // 批次收尾的 finish_translation 仍做一次全量 rebuild 兜底一致性。
+            let updates = aimio_translate::render_blocks_for_key(
+                &self.source,
+                &self.units,
+                &self.block_ranges,
+                &self.cache,
+                self.view_mode(),
+                self.locale,
+                &key,
+                None,
+            );
+            self.apply_row_updates(updates);
         }
-        // 提交写进缓存后要重建行,否则译文视图一直停在「未译」(流式回填也一样)。
-        self.rebuild_translation_rows();
     }
 
     /// 提交一段(已被解锁为文档前缀):流式交接 + 缓存 / 失败 / 进度。

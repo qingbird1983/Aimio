@@ -67,6 +67,8 @@ texts! {
     SidebarFiles,
     SidebarEmptyTitle,
     SidebarEmptyHint,
+    // 工作区扫描达到条目上限后的截断标记（Q-083；拼在工作区根行名后）。
+    ScanTruncated,
     GalleryEmpty,
     GalleryPickWorkspace,
     GalleryItemCount,

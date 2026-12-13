@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 
 use cpui::{IconName, Ui};
 
+use aimio_i18n::{Text, tr};
+
 use crate::app::App;
 use crate::menu::{self, MenuAction, MenuTarget};
 use crate::workspace::{Entry, Kind};
@@ -31,16 +33,26 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 .children(|tree| {
                     for root in roots {
                         let path = root.clone();
+                        // 扫描被上限截断时(误加整盘做工作区),根行名后带提示(Q-083)。
+                        let truncated = scanned
+                            .iter()
+                            .find(|(dir, _)| dir == &path)
+                            .is_some_and(|(_, outcome)| outcome.truncated);
+                        let label = if truncated {
+                            format!("{}{}", root_label(root), tr(locale, Text::ScanTruncated))
+                        } else {
+                            root_label(root)
+                        };
                         let response = tree
-                            .item(path.clone(), root_label(root))
+                            .item(path.clone(), label)
                             .icon(IconName::Folder)
                             .children(|tree| {
-                                if let Some((_, entries)) =
+                                if let Some((_, outcome)) =
                                     scanned.iter().find(|(dir, _)| dir == &path)
                                 {
                                     tree_items(
                                         tree,
-                                        entries,
+                                        &outcome.entries,
                                         &menu_state,
                                         locale,
                                         &mut clicks,

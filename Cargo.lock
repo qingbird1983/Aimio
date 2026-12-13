@@ -192,6 +192,7 @@ dependencies = [
 name = "aimio-translate"
 version = "0.1.0"
 dependencies = [
+ "aimio-config",
  "aimio-i18n",
  "aimio-md",
  "serde",

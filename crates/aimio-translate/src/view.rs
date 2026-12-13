@@ -140,6 +140,8 @@ pub fn render_blocks(
 /// 局部渲染：只重渲染包含 `key` 单元的顶层块，返回 `(块索引, 新 Markdown)`。
 ///
 /// 流式刷新每 150ms 调用一次；长文档有数千顶层块时只重渲染命中的那几块（通常仅 1 块）。
+/// `partial = Some(text)` 时该单元用这份尚未完成的译文渲染；`None` 时按缓存渲染
+/// （已写入则显译文，未写入则回落「未译」）——完成提交与取消恢复共用 `None`。
 #[allow(clippy::too_many_arguments)]
 pub fn render_blocks_for_key(
     source: &str,
@@ -149,7 +151,7 @@ pub fn render_blocks_for_key(
     mode: ViewMode,
     locale: Locale,
     key: &str,
-    partial: &str,
+    partial: Option<&str>,
 ) -> Vec<(usize, String)> {
     if mode == ViewMode::SourceOnly || blocks.is_empty() {
         return Vec::new();
@@ -175,7 +177,7 @@ pub fn render_blocks_for_key(
             cache,
             mode,
             locale,
-            Some((key, partial)),
+            partial.map(|text| (key, text)),
         );
         updated.push((ix, rendered));
     }
@@ -238,7 +240,8 @@ pub fn export_path(document: &Path) -> PathBuf {
 
 /// 译文缓存路径：用户数据目录 `cache/translation/<文档路径哈希>.json`
 /// （不再写进文档目录；`translation/` 子目录与 thumbs / remote-images / models
-/// 各归其位，Q-076 布局——旧版 `cache/` 根下的散落文件由启动迁移搬运）。
+/// 各归其位，Q-076 布局。不做旧布局迁移：项目无发布版本、无中间形态用户数据
+/// （2026-12-13 核实），根下历史散落文件由「清除译文缓存」兼容清理）。
 ///
 /// 文件名取文档绝对路径的 SHA-256 前 16 位，避免同名文档互相覆盖。
 pub fn cache_path(cache_dir: &Path, document: &Path) -> PathBuf {
@@ -432,8 +435,36 @@ mod tests {
             ViewMode::TranslationOnly,
             Locale::ZhCn,
             streaming,
-            "第二段正在",
+            Some("第二段正在"),
         );
         assert_eq!(partial, vec![(1, "第二段正在".to_owned())]);
+    }
+
+    #[test]
+    fn partial_none_renders_from_the_cache() {
+        let source = "第一段。\n\n第二段。\n";
+        let doc = aimio_md::Document::parse(source).expect("parse");
+        let units = crate::unit::split_units(&doc);
+        let blocks: Vec<Range<usize>> = doc.blocks().iter().map(|block| block.range()).collect();
+        let mut cache = TranslationCache::new();
+        cache.insert(units[0].key(), "第一段译文。");
+        let pending = units[1].key();
+
+        // 已入缓存的段:partial=None 显译文;未入缓存的段:回落「未译 · 翻译此段」。
+        let rows = render_blocks_for_key(
+            source,
+            &units,
+            &blocks,
+            &cache,
+            ViewMode::Both,
+            Locale::ZhCn,
+            pending,
+            None,
+        );
+        assert_eq!(rows.len(), 1);
+        let (ix, rendered) = &rows[0];
+        assert_eq!(*ix, 1);
+        assert!(rendered.starts_with("第二段。"), "{rendered}");
+        assert!(rendered.contains("aimio://translate/"), "{rendered}");
     }
 }

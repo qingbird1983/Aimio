@@ -18,6 +18,17 @@ use aimio_config::{Config, RecentDocument};
 /// 不进入的目录：构建产物与依赖目录，对文档阅读没有意义且体量巨大。
 const IGNORED_DIRS: &[&str] = &["node_modules", "target"];
 
+/// 单个工作区的扫描条目上限（文件 + 目录合计，Q-083）：误把整盘当工作区时
+/// 停止递归，而不是把几十万条目全部驻内存。超过即置 `truncated`，树上提示。
+pub const SCAN_MAX_ENTRIES: usize = 50_000;
+
+/// 一个工作区的扫描结果：条目树 + 是否被上限截断。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScanOutcome {
+    pub entries: Vec<Entry>,
+    pub truncated: bool,
+}
+
 /// 条目种类。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -150,16 +161,25 @@ pub fn normalize_config_paths(config: &mut Config) -> bool {
 }
 
 /// 扫描 `root` 的直接子项（目录递归展开）；`root` 不可读时返回空列表。
-pub fn scan(root: &Path) -> Vec<Entry> {
-    read_dir(root)
+/// 条目总数到 [`SCAN_MAX_ENTRIES`] 即停止（`truncated = true`）。
+pub fn scan(root: &Path) -> ScanOutcome {
+    let mut budget = SCAN_MAX_ENTRIES;
+    let entries = read_dir(root, &mut budget);
+    ScanOutcome {
+        entries,
+        truncated: budget == 0,
+    }
 }
 
-fn read_dir(dir: &Path) -> Vec<Entry> {
+fn read_dir(dir: &Path, budget: &mut usize) -> Vec<Entry> {
     let Ok(reader) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
     let mut entries = Vec::new();
     for item in reader.flatten() {
+        if *budget == 0 {
+            break;
+        }
         let path = item.path();
         let Some(name) = path
             .file_name()
@@ -181,11 +201,14 @@ fn read_dir(dir: &Path) -> Vec<Entry> {
                 continue;
             }
             // 空目录也保留：新建文件夹要立刻可见（Q-052）。
-            let children = read_dir(&path);
+            let children = read_dir(&path, budget);
             entries.push(Entry::directory(path, name, children));
         } else if file_type.is_file() && is_markdown(&path) {
             entries.push(Entry::file(path, name));
+        } else {
+            continue;
         }
+        *budget = budget.saturating_sub(1);
     }
     sort(&mut entries);
     entries
@@ -219,4 +242,58 @@ pub fn workspace_root_for(path: &Path, workspaces: &[PathBuf]) -> Option<PathBuf
         .map(|root| root.canonicalize().unwrap_or_else(|_| root.clone()))
         .filter(|root| path.starts_with(root))
         .max_by_key(|root| root.as_os_str().len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "aimio-scan-{}-{name}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        dir
+    }
+
+    #[test]
+    fn budget_stops_the_scan_and_reports_truncation() {
+        let dir = scratch("budget");
+        for index in 0..5 {
+            std::fs::write(dir.join(format!("note{index}.md")), "# hi").expect("seed");
+        }
+        let mut budget = 3;
+        let entries = read_dir(&dir, &mut budget);
+        assert_eq!(entries.len(), 3, "budget must cap the collected entries");
+        assert_eq!(budget, 0);
+
+        // 正常目录在完整上限下不触发截断。
+        let outcome = scan(&dir);
+        assert_eq!(outcome.entries.len(), 5);
+        assert!(!outcome.truncated);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn non_markdown_files_do_not_consume_the_budget() {
+        let dir = scratch("mixed");
+        for index in 0..3 {
+            std::fs::write(dir.join(format!("note{index}.md")), "# hi").expect("seed md");
+            std::fs::write(dir.join(format!("asset{index}.png")), "").expect("seed png");
+        }
+        let mut budget = 3;
+        let entries = read_dir(&dir, &mut budget);
+        assert_eq!(
+            entries.len(),
+            3,
+            "only .md entries count against the budget"
+        );
+        assert_eq!(budget, 0);
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }
