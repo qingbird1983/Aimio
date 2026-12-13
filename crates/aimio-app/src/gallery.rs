@@ -392,22 +392,16 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
             } else {
                 let back = ui.button(label).ghost().small().response();
                 // 转场意图:按住面包屑登记返回(帧首先捕获子目录画面;§7.1)。
+                // 锚点 = 目标目录中离开第一级的文件夹卡(plinth Exit 口径);
+                // index < last 才有按钮,`index + 1` 必在栈内。
                 if back.pressed() {
-                    let (width, height) = ui.window_size();
-                    let rail = if app.sidebar_visible(width) {
-                        app.sidebar_width
-                    } else {
-                        0.
-                    };
-                    crate::transition::press(
+                    let anchor = exit_anchor(
                         app,
-                        crate::transition::Dir::Exit,
-                        (
-                            rail + (width - rail) / 2.,
-                            crate::title_bar::BAR_HEIGHT
-                                + (height - crate::title_bar::BAR_HEIGHT) / 2.,
-                        ),
+                        ui,
+                        &app.gallery_stack[index],
+                        &app.gallery_stack[index + 1],
                     );
+                    crate::transition::press(app, crate::transition::Dir::Exit, anchor);
                 }
                 if back.clicked() {
                     back_to = Some(index);
@@ -431,6 +425,52 @@ fn root_label(root: &std::path::Path) -> String {
         .unwrap_or_else(|| root.display().to_string())
 }
 
+/// 返回转场的锚点:目标目录 `parent` 中、离开的第一级目录 `folder` 的文件夹卡
+/// 中心(窗口逻辑坐标;plinth Exit 口径——旧画面回缩到对应文件夹卡,而不是
+/// 主区中心,「从外向内收回落进卡片」的方向感靠它)。定位不出(扫描未就绪 /
+/// 卡不在列表)时回退主区中心。几何与 [`render`] 的网格同一套常量,按滚动
+/// 归零后的位置算(返回后滚动本来就归零)。
+pub(crate) fn exit_anchor(
+    app: &App,
+    ui: &Ui<'_>,
+    parent: &std::path::Path,
+    folder: &std::path::Path,
+) -> (f32, f32) {
+    let (width, height) = ui.window_size();
+    let rail = if app.sidebar_visible(width) {
+        app.sidebar_width
+    } else {
+        0.
+    };
+    let fallback = (
+        rail + (width - rail) / 2.,
+        crate::title_bar::BAR_HEIGHT + (height - crate::title_bar::BAR_HEIGHT) / 2.,
+    );
+    let Some(entries) = entries_under(app, parent) else {
+        return fallback;
+    };
+    let Some(index) = entries
+        .iter()
+        .position(|entry| data::same_path(&entry.path, folder))
+    else {
+        return fallback;
+    };
+    let has_folders = entries
+        .iter()
+        .any(|entry| matches!(entry.kind, crate::workspace::Kind::Directory));
+    let grid = grid_geometry((width - rail - ROW_PAD * 2.).max(160.), has_folders);
+    let col = (index % grid.cols) as f32;
+    let row = (index / grid.cols) as f32;
+    let x = rail + ROW_PAD + col * (grid.card_w + grid.gap);
+    let y = crate::title_bar::BAR_HEIGHT + GRID_PAD_Y + row * (grid.row_h + grid.gap);
+    // clamp 到主区 24px 边距内(plinth 口径),滚动 / 窄窗时不至于锚出窗口。
+    let bar = crate::title_bar::BAR_HEIGHT;
+    (
+        (x + grid.card_w / 2.).clamp(rail + 24., (width - 24.).max(rail + 24.)),
+        (y + grid.row_h / 2.).clamp(bar + 24., (height - 24.).max(bar + 24.)),
+    )
+}
+
 // ===== 卡片数据 =====
 
 /// 一张卡片(渲染阶段只读;点击/菜单在外层处理)。
@@ -438,4 +478,4 @@ mod card;
 pub(crate) mod data;
 
 use card::card_view;
-use data::{Card, card_data, entries_for};
+use data::{Card, card_data, entries_for, entries_under};

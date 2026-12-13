@@ -227,6 +227,19 @@ pub(crate) fn render_over(app: &mut App, ui: &mut Ui<'_>) {
     let plans = &mut app.transition.paint_plans;
     plans.clear();
 
+    // 主区底色:转场期间主区跳过真实元素树,位图淡出的瞬间底下露出的应是主题
+    // 背景,而不是窗口清屏色(白)——否则每次转场都是一记快门白闪。
+    let (mx, my, mw, mh) = main;
+    let background = ui.theme().background;
+    ui.column()
+        .absolute()
+        .left(mx)
+        .top(my)
+        .w(mw)
+        .h(mh)
+        .bg(background)
+        .children(|_| {});
+
     // 旧画面:36% 内淡出(ease_out_cubic 作用于全程,36% 后整层移除;§7.2)。
     let had_old = old.is_some();
     if let Some(old) = old

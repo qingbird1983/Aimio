@@ -215,6 +215,7 @@ pub(super) fn paint_folder(p: &mut Painter<'_>, card: &Card, pose: &FolderPose) 
     p.stroke_path(&front, StrokeStyle::new(1.0), ink.alpha(0.07));
 
     // 顶部高光:只描上缘段 1.5px(左肩 + 中弧 + 右肩);亮色随 flap 提亮(§2.3)。
+    // alpha 处 clamp 是 plinth 口径(pose.flap 本身不 clamp,过冲留给姿态)。
     let top_edge = folder_top_edge(
         rect,
         left_shoulder,
@@ -226,7 +227,11 @@ pub(super) fn paint_folder(p: &mut Painter<'_>, card: &Card, pose: &FolderPose) 
     p.stroke_path(
         &top_edge,
         StrokeStyle::new(1.5),
-        Color::hex(0xffffff).alpha(if dark { 0.18 } else { 0.85 + 0.15 * pose.flap }),
+        Color::hex(0xffffff).alpha(if dark {
+            0.18
+        } else {
+            0.85 + 0.15 * pose.flap.clamp(0., 1.)
+        }),
     );
 
     // 名称 / 计数(§2.4):卡宽 >160 时右侧预留 72px 给悬停按钮。

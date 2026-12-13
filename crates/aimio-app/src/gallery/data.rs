@@ -146,19 +146,25 @@ pub(crate) enum LineKind {
 
 /// 当前目录的直接子项(从扫描树摘出;目录在前)。
 pub(crate) fn entries_for(app: &App) -> Vec<Entry> {
-    let Some(dir) = current_dir(app) else {
-        return Vec::new();
-    };
+    match current_dir(app) {
+        Some(dir) => entries_under(app, &dir).unwrap_or_default(),
+        None => Vec::new(),
+    }
+}
+
+/// 指定目录的直接子项(目录在前)。返回 `None` = 扫描树里没有这个目录
+/// (面包屑返回转场的锚点定位用,定位不出就回退主区中心)。
+pub(crate) fn entries_under(app: &App, dir: &Path) -> Option<Vec<Entry>> {
     for (root, outcome) in &app.scanned {
         // 宫格根 = 工作区根:扫描树的顶层就是它的子项。
-        if same_path(root, &dir) {
-            return sorted(outcome.entries.clone());
+        if same_path(root, dir) {
+            return Some(sorted(outcome.entries.clone()));
         }
-        if let Some(children) = subtree_for(&outcome.entries, &dir) {
-            return sorted(children.clone());
+        if let Some(children) = subtree_for(&outcome.entries, dir) {
+            return Some(sorted(children.clone()));
         }
     }
-    Vec::new()
+    None
 }
 
 /// 目录在前、文件在后(原版顺序),组内保持扫描的字母序。

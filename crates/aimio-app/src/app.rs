@@ -452,7 +452,6 @@ impl cpui::App for App {
             && let Some(plan) = self.transition.paint_plans.get((tag & 0xFFFF) as usize)
         {
             let bounds = frame.bounds();
-            frame.rect(rect, cpui::Color::hex(0x3366ff)); // 诊断:纯色直画
             let (bw, bh) = plan.bitmap.size();
             frame.with_opacity(plan.opacity, |f| {
                 f.pixels_scaled(rect, bw, bh, plan.bitmap.rgba(), bounds);

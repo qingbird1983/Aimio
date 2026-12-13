@@ -13,9 +13,9 @@ pub(super) fn paint_document(p: &mut Painter<'_>, card: &Card, flap: f32) {
         (theme.surface, theme.border, theme.accent, theme.foreground)
     };
     let rect = card_rect(p);
-    // 悬停边框染上 accent(α 终值 0.65,平滑过渡;§4)。
+    // 悬停边框染上 accent(α 终值 0.65,平滑过渡;§4;alpha clamp 防过冲越界)。
     let frame = if flap > 0.01 {
-        accent.alpha(0.15 + 0.5 * flap)
+        accent.alpha((0.15 + 0.5 * flap).clamp(0., 1.))
     } else {
         edge
     };

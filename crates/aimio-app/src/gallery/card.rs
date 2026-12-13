@@ -151,13 +151,16 @@ pub(super) fn card_view(ui: &mut Ui<'_>, card: &Card, width: f32, height: f32) -
                         moving = true;
                     }
                     state.pressed_prev = pressed;
+                    // 姿态直接取原始弹簧值,不 clamp:欠阻尼弹簧的过冲(尤其回落时
+                    // 越过目标的反向过冲)就是「纸张弹跳」的来源,plinth 的 paper() /
+                    // lift / lean 同样不 clamp;只有 alpha 类消费处在各自绘制处 clamp。
                     let pose = FolderPose {
-                        flap: state.flap.p.clamp(0., 1.),
+                        flap: state.flap.p,
                         papers: {
                             let mut values = [0.; 3];
                             if let Some(papers) = &state.papers {
                                 for (index, paper) in papers.iter().enumerate() {
-                                    values[index] = paper.p.clamp(0., 1.);
+                                    values[index] = paper.p;
                                 }
                             }
                             values
@@ -189,16 +192,18 @@ pub(super) fn card_view(ui: &mut Ui<'_>, card: &Card, width: f32, height: f32) -
                         });
                 });
 
-            // 5) 悬停按钮(§6):+ 在左 ⋯ 在右,28×28,距右 / 底 14;透明度 = reveal,
-            //    渲染阈值 0.01、命中阈值 0.2。
+            // 5) 悬停按钮(§6):+ 在左 ⋯ 在右,28×28,距右 / 底 14;透明度 = reveal
+            //    (plinth 口径:reveal = clamp(flap),过冲值不进透明度),渲染阈值
+            //    0.01、命中阈值 0.2。
             let buttons = if pose.flap > 0.01 {
-                let scale = 0.7 + 0.3 * pose.flap;
+                let reveal = pose.flap.clamp(0., 1.);
+                let scale = 0.7 + 0.3 * reveal;
                 let icon = 15. * scale;
                 let new_doc = hover_button(
                     ui,
                     ("gallery-btn-new", &card.path),
                     (BUTTON_EDGE + BUTTON + BUTTON_GAP, BUTTON_EDGE),
-                    pose.flap,
+                    reveal,
                     |ui| {
                         ui.icon(cpui::IconName::Plus)
                             .size(icon)
@@ -209,7 +214,7 @@ pub(super) fn card_view(ui: &mut Ui<'_>, card: &Card, width: f32, height: f32) -
                     ui,
                     ("gallery-btn-more", &card.path),
                     (BUTTON_EDGE, BUTTON_EDGE),
-                    pose.flap,
+                    reveal,
                     |ui| {
                         ui.icon(cpui::IconName::More)
                             .size(icon)
@@ -217,8 +222,8 @@ pub(super) fn card_view(ui: &mut Ui<'_>, card: &Card, width: f32, height: f32) -
                     },
                 );
                 (
-                    (pose.flap >= 0.2).then_some(new_doc),
-                    (pose.flap >= 0.2).then_some(more),
+                    (reveal >= 0.2).then_some(new_doc),
+                    (reveal >= 0.2).then_some(more),
                 )
             } else {
                 (None, None)
