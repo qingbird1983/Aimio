@@ -219,9 +219,18 @@ pub(crate) struct App {
     // ===== 消息与通知(原版 notice 的单条镜像;toast 在 M6 接入) =====
     pub(crate) message: Option<String>,
 
-    // ===== 性能 HUD(设置·关于的调试开关;会话内状态,不入配置) =====
-    pub(crate) show_fps: bool,
-    pub(crate) hud: crate::hud::FpsHud,
+    // ===== 性能(预览窗口化状态) =====
+    /// 阅读栏上一帧的滚动偏移(预览窗口化按它决定声明哪些块)。
+    pub(crate) preview_scroll: f32,
+    /// 预览每顶层块的实测高度(含块间距;换文档时清空,编辑重解析时保留前缀)。
+    pub(crate) block_window: crate::md_window::BlockWindow,
+    /// 高度表对应的文档路径(区分「同一文档重解析」与「换文档」)。
+    pub(crate) heights_for: Option<PathBuf>,
+    /// 目录跳转的目标顶层块与剩余校正帧数(估计高度误差在落地后收敛)。
+    pub(crate) jump_row: Option<usize>,
+    pub(crate) jump_frames: u8,
+    /// 上一次对齐的值:连续两帧相同即认为高度表稳定。
+    pub(crate) jump_last: Option<f32>,
 }
 
 impl App {
@@ -329,8 +338,12 @@ impl App {
             sidebar_width_changed_at: None,
             sidebar_dragging: false,
             message: None,
-            show_fps: false,
-            hud: crate::hud::FpsHud::new(),
+            preview_scroll: 0.,
+            block_window: crate::md_window::BlockWindow::default(),
+            heights_for: None,
+            jump_row: None,
+            jump_frames: 0,
+            jump_last: None,
         }
     }
 
@@ -361,9 +374,6 @@ impl App {
 
 impl cpui::App for App {
     fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
-        // 性能 HUD:本帧开始处采样与上一帧的间隔(帧耗近似)。
-        self.hud.tick(ui.input().time, self.show_fps);
-
         // 窄窗自动收起侧栏(need = 侧栏宽 + 最小窗宽;宽于 need+40 才恢复)。
         self.sync_sidebar_auto_hide(ui.window_size().0);
 

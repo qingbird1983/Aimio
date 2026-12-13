@@ -22,6 +22,8 @@ fn main() {
     let mut hover: Option<(f32, f32)> = None;
     let mut click_ats: Vec<(f32, f32)> = Vec::new();
     let mut clicks: Vec<String> = Vec::new();
+    let mut scroll: Option<(f32, f32)> = None;
+    let mut wait_ms: u64 = 0;
     let tree = std::env::args().any(|arg| arg == "--tree");
 
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -75,6 +77,19 @@ fn main() {
                     clicks.extend(value.split(',').map(str::to_owned));
                 }
             }
+            "--scroll" => {
+                if let Some((x, y)) = value(index, &args)
+                    .as_deref()
+                    .and_then(|s| s.split_once(','))
+                {
+                    scroll = Some((x.parse().unwrap_or(0.0), y.parse().unwrap_or(0.0)));
+                }
+            }
+            "--wait-ms" => {
+                if let Some(ms) = value(index, &args) {
+                    wait_ms = ms.parse().unwrap_or(0);
+                }
+            }
             "--tree" => {}
             other => {
                 eprintln!("未知参数 {other}");
@@ -93,6 +108,8 @@ fn main() {
                 | "--hover"
                 | "--click"
                 | "--clickat"
+                | "--scroll"
+                | "--wait-ms"
         )) + 1;
     }
 
@@ -104,6 +121,15 @@ fn main() {
     let mut harness =
         cpui_test::Harness::with(setup, aimio_app::offscreen(&page, path, workspace, dark));
     harness.settle();
+    // 后台解析(大文档约 130ms)在真实时间上跑:等待期间持续画帧,让结果落地。
+    if wait_ms > 0 {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(wait_ms);
+        while std::time::Instant::now() < deadline {
+            harness.frame();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        harness.settle();
+    }
     for name in &clicks {
         if let Some(label) = name.strip_prefix('@') {
             harness.click(cpui_test::Role::Label, label);
@@ -120,6 +146,10 @@ fn main() {
     }
     if let Some(at) = hover {
         harness.move_to(at);
+        harness.settle();
+    }
+    if let Some((x, dy)) = scroll {
+        harness.scroll_at((x, 300.), 0., dy);
         harness.settle();
     }
 

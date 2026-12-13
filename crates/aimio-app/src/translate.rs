@@ -131,6 +131,13 @@ impl App {
         if self.units_generation != generation {
             return;
         }
+        let block_count = parsed.doc.blocks().len();
+        // 换文档:高度表作废;同一文档重解析(编辑):保留前缀(见 `BlockWindow::retain`)。
+        if self.heights_for.as_deref() != self.document_path.as_deref() {
+            self.block_window.retain(0);
+            self.heights_for = self.document_path.clone();
+        }
+        self.block_window.retain(block_count);
         self.units = parsed.units;
         self.outline = parsed.outline;
         self.outline_blocks = parsed.outline_blocks;

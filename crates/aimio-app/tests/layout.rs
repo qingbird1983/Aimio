@@ -334,6 +334,46 @@ fn more_menu_has_page_setup_views_and_document_actions() {
     let _ = fs::remove_dir_all(&root);
 }
 
+/// 预览窗口化:首屏之下的块在滚动后声明,滚动上方的块让出空间。
+///
+/// 同时是性能改动的正确性锁:10 万字整篇声明约 24ms/帧,窗口化只声明可见块;
+/// 若「跳到后段」失效(仍是空的或没渲染),这个测试会红。
+#[test]
+fn preview_declares_blocks_around_the_scroll_offset() {
+    let root = workspace("window");
+    let mut text = String::from("# 开头\n\n");
+    for index in 0..120 {
+        text.push_str(&format!("段落编号 {index} 的正文。\n\n"));
+    }
+    let path = root.join("long.md");
+    fs::write(&path, text).unwrap();
+    let mut harness = Harness::with(
+        Setup::new().size(1000, 700),
+        aimio_app::offscreen("preview", Some(path), None, false),
+    );
+    // 解析在后台线程:等首屏文本出现(最多 2 秒,settle 不等真实时间)。
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while harness.find(Role::Label, "段落编号 0 的正文。").is_none() {
+        assert!(std::time::Instant::now() < deadline, "文档未在 2 秒内落地");
+        harness.frame();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    // 首屏之外的段落在初始帧里不该被声明。
+    assert!(harness.find(Role::Label, "段落编号 119 的正文。").is_none());
+
+    // 用户滚到底:内容高随实测块增长,视口可能还没到末尾,继续滚。
+    for _ in 0..4 {
+        harness.scroll_at((800., 400.), 0., 20_000.);
+        harness.settle();
+        if harness.find(Role::Label, "段落编号 119 的正文。").is_some() {
+            break;
+        }
+    }
+    harness.get(Role::Label, "段落编号 119 的正文。");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
 #[test]
 fn translation_page_switches_branches_and_links_to_models() {
     let root = workspace("settings-translation");

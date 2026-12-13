@@ -2,27 +2,30 @@
 
 > 模板文件:每轮会话收尾**整体重写**本卡(覆盖式,不追加),≤ 150 行(规则见 `.agents/README.md`)。
 
-- 更新:2026-12-13(会话主题:**Phase-1 收尾——性能 HUD、README、实机验收清单**)
+- 更新:2026-12-13(会话主题:**预览帧耗测量与窗口化;移除 GPUI 特供的 FPS HUD**)
 
 ## 当前状态(对照 roadmap 看板)
 
-- **治理级别:T2(标准)· 模板版本:v2.1**。Phase-1 的 UI 功能面已按原版逐页落地,
-  进入**所有者实机验收**阶段;验收清单在 `docs/design/specs/phase-1/acceptance.md`。
-- 设置页(整页视图)7 区:通用 / 外观 / 模型 / 翻译 / 文档库 / 快捷键 / 关于;
-  导航 280 与侧栏同宽、同一 `sidebar_visible`;内容列 720/24/40/60。
-  - 关于:版本 / 许可证 / **性能 HUD 开关**(会话内状态,不落盘)/ 自动检查更新。
-- **性能 HUD**(`hud.rs`):右下角悬浮卡,MAX FPS / FRAME / P95 / DROP + 120 帧轨迹
-  (按 16.7ms 预算三档着色);点击折叠成小号帧率标签。cpui 无 frame trace,以帧间隔近似
-  帧耗,>100ms 的空闲间隔丢弃(静止窗口不重绘)。不做 GPU/CPU/MEM 与右键 FPS 切换。
+- **治理级别:T2(标准)· 模板版本:v2.1**。Phase-1 的 UI 功能面已落地,性能问题已用基准量出并
+  修掉;进入**所有者实机验收**阶段(清单 `docs/design/specs/phase-1/acceptance.md`)。
+- **性能**:10 万字文档预览从 **24.1ms/帧(约 40 FPS)降到 1.2~1.3ms/帧**,打开帧 86.8→16.0ms。
+  做法:预览按「上一帧滚动偏移 ± 800px」只声明可见顶层块,未声明块用固定高度占位;
+  每块实测高度按文档缓存(编辑重解析保留前缀,换文档清空);目录标题与跳转用全量前缀和,
+  跳转后按实测高度收敛(≤8 帧)。代码在 `md_window.rs` + `md_view::render_document`。
+- **性能基准**:`examples/perf.rs`(release 离屏,`cargo run -q --release -p aimio-app --example perf -- tmp/samples/long.md`)。
+  测量方法、cpui 能力边界、残留见 `docs/design/research/05-preview-frame-budget.md`。
+- **FPS HUD 已移除**(所有者判定:GPUI 特供,cpui 测不出绘制成本)。`hud.rs`、设置·关于开关、
+  `shot` 的 `+fps` 后缀全部删除;`pages.md` 记为 🚫 不做,roadmap backlog 有理由记录。
+- 设置页 7 区(导航 280):通用 / 外观 / 模型 / 翻译 / 文档库 / 快捷键 / 关于
+  (版本 / 许可证 / 自动检查更新)。
 - 文档顶栏:翻译组(进度 + 重试 + 开关 + 更多);更多 = 页面设置(页宽二级)+ 译文/对照 +
   打开文件 / 保存 / 另存为 / 导出译文 / 导出到。宫格入口在右键「在宫格中打开」。
-- 文档正文:分栏 620(320..1000);编辑器与右栏停在窗口上方 20;右栏左右 20 / 块尾 12;
-  编辑器右键 = 加粗 / 行内代码 / 插入链接 / 翻译选区;错误态带编码提示。
+- 文档正文:分栏 620(320..1000);阅读页边 20 / 块尾 12;编辑器右键 = 加粗 / 行内代码 /
+  插入链接 / 翻译选区;错误态带编码提示。
 - 目录面板:触发按钮 + 宽 240;单栏页边放得下(`240+52`)时停靠,否则悬浮卡;左右可切换;
   开合宽度动画;条目层级缩进与滚动跟随;译文模式下已缓存译文的标题显示译文。
-- 侧栏行交互:工作区根行 / 目录行整行点击进该目录宫格并切换展开;文件行打开文档;
-  行尾「…」悬停出现(与右键同一份菜单),工作区行另有「+」;子树展开/收起有高度过渡;
-  行与菜单渲染在 `sidebar_row.rs`。
+- 侧栏行交互:工作区根行 / 目录行整行点击进该目录宫格并切换展开;行尾「…」悬停出现
+  (与右键同一份菜单),工作区行另有「+」;子树展开/收起有高度过渡;行与菜单在 `sidebar_row.rs`。
 - 翻译选区:右键第四项 / `Ctrl+Shift+T`,译文空行接在选区之后(原文保留),独立于全文批次、
   不写块缓存,后台线程 + mpsc + waker。
 - 预览图片:本地 png/jpeg/webp 与 base64 data URL 解码;远程图 / SVG / 解码失败按占位;
@@ -32,24 +35,28 @@
 
 ## 上一轮完成了什么(3~5 条)
 
-- 性能 HUD:开关接入设置·关于;右下角卡片(MAX FPS / FRAME / P95 / DROP + 轨迹 + 三档着色),
-  点击折叠;采样滤掉 0ms 与 >100ms 间隔;关闭时清空样本。单测覆盖采样与统计。
-- 实机验收清单 `docs/design/specs/phase-1/acceptance.md`:10 组 70 余项,标明需要真实窗口 /
-  网络 / 系统对话框,AI 不代勾。
-- README:当前状态改为 Phase-1 UI 对齐阶段,亮点补「按原版对齐的桌面 UI」。
-- 施工图补第 17 节(FPS HUD)与差异说明;`shot` 支持 `--page document+fps`(灌样本截图)。
+- 帧耗基准与测量:新增 `examples/perf.rs`;定位到「整篇每帧重新排版」是长文档卡顿的唯一大头
+  (空文档 0.4ms、10 万字 24.1ms,线性于字符数)。
+- 预览窗口化 `md_window.rs`:高度表(类型估计 + 实测回填)+ 上下 800px 余量 + 占位 spacer;
+  编辑重解析保留前缀、换文档清空。
+- 目录适配窗口化:标题位置用全量前缀和;跳转按高度表对齐并收敛;修了「目标块未渲染时跳转失效」。
+- 删除性能 HUD(代码 / 设置开关 / shot 后缀 / 验收项),看板记 🚫 不做与理由。
+- 测试:`md_window` 单测 2 项 + `tests/layout.rs` 新增「首屏外不声明、滚到底后声明」,
+  13 项布局测试全过;截图核对首屏、滚动、目录跳转。
 
 ## 下一步(下会话从这里开工)
 
-1. **等所有者按验收清单实机过一遍**,结果回填清单;失败项逐条开 Q 行修复。
-2. **Phase-1 收尾报告**:`docs/design/specs/phase-1/report.md`(按 `_report-template.md`),
-   在验收通过后写;验收前不写结论。
+1. **等所有者按验收清单实机过一遍**(§8 性能项已换成基准 + 手感),失败项开 Q 行修。
+2. **Phase-1 收尾报告**:`docs/design/specs/phase-1/report.md`,验收通过后按模板写。
 3. 每轮开工步骤 0:债务清点(backlog + 本卡未决 + 上轮移交)。
 
 ## 未决问题
 
 - **真实环境未跑**:验收清单全部 ☐ 项(网络测试连接 / 拉取模型 / 更新目录、另存为 / 导出到、
-  录制键位即时生效、翻译选区端到端、目录滚轮跟随、译文目录标题、HUD 读数与折叠手感)。
+  录制键位即时生效、翻译选区端到端、目录滚轮跟随、长文档滚动与跳转手感)。
+- 窗口化残留:拖滚动条一次到底可能需要二次(未测块用估计,真实内容更高约 20%);
+  首次滚过未测区域时滚动条长度会轻微变化;跳转首帧可能有一次微调。
+- 译文视图已用 cpui `ui.list` 逐行虚拟化;原文预览与译文视图的滚动互不同步。
 - 目录面板 docked 形态需 ≥1660 宽窗口(820 列宽 + 240 面板 + 52 缝 + 66 页边)。
 - models.dev 目录首次为空,编辑器左侧初始只有已添加模型。
 - 更多菜单页宽二级是文字行(cpui submenu 只能放菜单行),不是源码的三张预览卡。
@@ -60,12 +67,14 @@
 
 - 豁免:govern verify 残留断言报 .zcode 目录;理由:ZCode 工具的本地会话产物(gitignore 已拦,不进仓库);
   解除条件:工具目录迁移或 govern 支持偏差登记;复查:2027-01-12。
+- 不做:GPUI 特供的 FPS HUD(见 roadmap backlog 🚫 行);理由与替代方案在 research/05。
 
 ## 关键提醒(坑/规范变更/易错点,链接 pitfalls 编号)
 
-- **cpui 没有 frame trace**:`FrameOutput` 不带耗时,HUD 只能用 `ui.input().time` 的帧间隔
-  近似,并把 >100ms 的空闲间隔丢掉;测试 harness 的帧时间恒定(0ms),截图靠 `hud.demo()` 灌样本
-  ([P-002](../../.agents/pitfalls/P-002-cpui%20无帧耗时采集,HUD%20只能用帧间隔且测试帧时间为常量.md))。
+- **窗口化与 spacer**:未渲染块的高度靠 `BlockWindow` 的占位;`rect.h` 是上一帧布局,首帧为 0,
+  所以首屏要一两帧校准。块间距必须只计一次(pb 在块内,不要再加 gap,否则整篇高估)。
+- **cpui 无帧耗时**:`FrameOutput` 不带耗时;真实窗口帧间隔没有可靠探针(P-002)。
+  性能结论以 `examples/perf.rs` 的离屏数据为准,并注明「应用层,不含呈现」。
 - **cpui 对话框固定宽**:`ui.dialog` = `theme.wider(DIALOG_WIDTH)`(约 512),内容超出整面板滚动。
 - **cpui `menu_item` 点击会关掉整个 popover**:需要「展开后留在面板里」的入口用 `ui.submenu`。
 - **cpui `text_input` / `switch` 没有可访问名**:测试不能按名字点;`segmented` 项是 `RadioButton`。
@@ -73,7 +82,7 @@
 - **后台纪律**:网络/长任务 = `std::thread` + `mpsc` + `ui.waker()`,每帧收割(`settings_probe`)。
 - **token 单一真源**:界面 token 在 `tokens.rs`,文档阅读区在 `document_theme.rs`。
 - shot:`cargo run -p aimio-app --example shot -- --page <page> --size WxH --click <name|@label|radio:label>
-  --clickat x,y --hover x,y --out tmp/shots/x.png`;页面 `empty/document/preview/settings[/分区]/gallery`;
-  后缀 `+fps` 打开 HUD 并灌样本。
+  --clickat x,y --scroll x,dy --wait-ms 500 --hover x,y --out tmp/shots/x.png`;页面
+  `empty/document/preview/settings[/分区]/gallery`。大文档要 `--wait-ms 500` 等后台解析。
 - **收尾三件套**:重写 CONTEXT + 沉淀 pitfalls + `bash scripts/check-size` / `check-secrets`
   (Windows 用 `C:\Program Files\Git\bin\bash.exe`)。

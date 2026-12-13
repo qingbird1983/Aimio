@@ -94,9 +94,19 @@ fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let target = app
         .outline_target
         .and_then(|index| app.outline_blocks.get(index).copied());
+    if let Some(row) = target {
+        // 目录点击:先按高度表跳到估计位置,块落地后再校正(窗口化下目标块可能没渲染)。
+        app.jump_row = Some(row);
+        app.jump_frames = 8;
+        app.jump_last = None;
+        app.outline_target = None;
+    }
+    let jump_row = app.jump_row;
     let is_dark = ui.theme().is_dark();
     let colors = crate::document_theme::colors(is_dark);
     let base = app.image_base.clone();
+    let offset = app.preview_scroll;
+    let mut window = std::mem::take(&mut app.block_window);
     let mut jump = None;
     let mut tops = Vec::new();
     let scroll = ui
@@ -110,22 +120,44 @@ fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
                     // 译文视图没有块映射:清掉待跳转目标,避免切回原文时突然滚动。
                     app.outline_target = None;
                 } else if let Some(doc) = app.source_doc.as_ref() {
-                    let map = crate::md_view::render_document(ui, &base, doc, &colors, target);
+                    let map = crate::md_view::render_document(
+                        ui,
+                        &base,
+                        doc,
+                        &colors,
+                        jump_row,
+                        &mut window,
+                        offset,
+                    );
                     jump = map.jump;
                     tops = map.tops;
                 }
             });
         })
         .1;
+    app.block_window = window;
     if !tops.is_empty() {
         app.outline_tops = tops;
     }
-    if let Some(target) = jump {
-        // 相对内容顶的 y 即目标滚动偏移(不受当前滚动位置影响)。
-        ui.set_scroll_offset(&scroll, target);
-        app.outline_target = None;
+    if let (Some(target), true) = (jump, app.jump_frames > 0) {
+        // 目录跳转:高度表随实测块修正,重复对齐到目标块;连续两帧一致即收敛
+        // (未渲染块的估计高度在跳转后 1~2 帧内被实测替换)。
+        let settled = app
+            .jump_last
+            .is_some_and(|last| (last - target).abs() < 0.5);
+        if settled {
+            app.jump_row = None;
+            app.jump_frames = 0;
+            app.jump_last = None;
+        } else {
+            ui.set_scroll_offset(&scroll, target);
+            app.jump_last = Some(target);
+            app.jump_frames -= 1;
+        }
     }
-    crate::outline::sync_active(app, ui.scroll_offset(&scroll));
+    let offset = ui.scroll_offset(&scroll);
+    app.preview_scroll = offset;
+    crate::outline::sync_active(app, offset);
 }
 
 /// 单栏视图的正文列宽(三档;body_width.rs 是唯一真源,Full = 铺满)。

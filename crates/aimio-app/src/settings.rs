@@ -518,7 +518,7 @@ fn render_proxy(app: &mut App, ui: &mut Ui<'_>) {
 }
 
 /// 关于:版本 / 许可证 / 自动检查更新(原版 about_page 的信息卡;
-/// 更新检查与 FPS HUD 随更新通道与 HUD 接入再补)。
+/// 更新检查按钮随更新通道接入再补)。
 fn render_about(app: &mut App, ui: &mut Ui<'_>) {
     let version = env!("CARGO_PKG_VERSION").to_owned();
     card(ui, |ui| {
@@ -530,15 +530,6 @@ fn render_about(app: &mut App, ui: &mut Ui<'_>) {
         let license = app.tr(Text::SettingsAboutLicenseValue).to_owned();
         setting_row(ui, app.tr(Text::SettingsAboutLicense), "", |ui| {
             ui.text(license).text_color(muted);
-        });
-        row_divider(ui);
-        // 调试开关:性能 HUD(原版 about 卡里的 FPS 开关;会话内状态,不落盘)。
-        setting_row(ui, app.tr(Text::SettingsFpsHud), "", |ui| {
-            let mut on = app.show_fps;
-            ui.switch(&mut on, "");
-            if on != app.show_fps {
-                app.show_fps = on;
-            }
         });
         row_divider(ui);
         setting_row(

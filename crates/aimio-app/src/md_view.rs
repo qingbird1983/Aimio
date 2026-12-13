@@ -18,6 +18,7 @@ use cpui::{IconName, TableColumn};
 
 use crate::document_theme::{self, DocumentColors, LINE_HEIGHT};
 use crate::md_inline::{plain_text, render_runs_weighted, resolve_image};
+use crate::md_window::BlockWindow;
 
 /// 正文区块间距(块间 8,飞书段距口径)。
 pub(crate) const BLOCK_GAP: f32 = 8.;
@@ -32,42 +33,61 @@ const IMAGE_MAX_W: f32 = 680.;
 pub(crate) struct OutlineMap {
     /// (顶层块索引, 相对内容顶的 y),只收标题块。
     pub(crate) tops: Vec<(usize, f32)>,
-    /// 跳转目标块相对内容顶的 y。
+    /// 跳转目标块相对内容顶的 y(按本帧高度表,含未渲染块的估计)。
     pub(crate) jump: Option<f32>,
 }
 
 /// 渲染整篇(预览 / 仅译文视图共用):顶层块序列。
 ///
 /// `jump_to` 给定时记下该顶层块的相对 y(供目录跳转滚动);相对值不受滚动位置影响。
+/// 窗口化:只声明 `window.plan` 算出的可见块,其余用占位高度(见 [`BlockWindow`])。
 pub(crate) fn render_document(
     ui: &mut cpui::Ui<'_>,
     base: &Path,
     doc: &Document,
     colors: &DocumentColors,
-    jump_to: Option<usize>,
+    target: Option<usize>,
+    window: &mut BlockWindow,
+    offset: f32,
 ) -> OutlineMap {
     let mut map = OutlineMap {
         tops: Vec::new(),
         jump: None,
     };
-    let mut content_top: Option<f32> = None;
-    ui.column().w_fill().gap(BLOCK_GAP).children(|ui| {
-        for (index, block) in doc.blocks().iter().enumerate() {
-            let response = ui
+    let plan = window.plan(doc, offset, ui.window_size().1);
+    let blocks = doc.blocks();
+    // 标题位置与跳转都用全量前缀和(含未渲染块的估计高度):目录不必等目标块进入窗口。
+    map.tops = blocks
+        .iter()
+        .enumerate()
+        .filter(|(_, block)| matches!(block.kind(), NodeKind::Heading { .. }))
+        .map(|(index, _)| (index, plan.tops[index]))
+        .collect();
+    map.jump = target.and_then(|index| plan.tops.get(index).copied());
+    ui.column().w_fill().children(|ui| {
+        if plan.start > 0 {
+            ui.column()
+                .w_fill()
+                .h(plan.tops[plan.start])
+                .children(|_| {});
+        }
+        for (index, block) in blocks.iter().enumerate().take(plan.end).skip(plan.start) {
+            let rect = ui
                 .column()
                 .w_fill()
+                .pb(BLOCK_GAP)
                 .children_with_response(|ui| {
                     render_block(ui, base, doc, block, colors, 0);
                 })
-                .1;
-            let y = response.rect().y;
-            let top = *content_top.get_or_insert(y);
-            if matches!(block.kind(), NodeKind::Heading { .. }) {
-                map.tops.push((index, y - top));
-            }
-            if jump_to == Some(index) {
-                map.jump = Some(y - top);
-            }
+                .1
+                .rect();
+            window.measure(index, rect.h);
+        }
+        if plan.end < blocks.len() {
+            ui.column()
+                .w_fill()
+                .h(plan.total - plan.tops[plan.end])
+                .children(|_| {});
         }
     });
     map
