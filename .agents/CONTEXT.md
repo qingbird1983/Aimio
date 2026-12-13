@@ -28,6 +28,9 @@
   (与右键同一份菜单),工作区行另有「+」;子树展开/收起有高度过渡;行与菜单在 `sidebar_row.rs`。
   悬停/选中用 `tokens::row_fills`(前景色叠加),设置页导航与 ghost 按钮同一套;侧栏右缘
   5px 把手可拖宽(与 cpui 分栏同一套:悬停/拖动时 accent 发丝线 + 横向缩放光标)。
+- 图标标准(`docs/design/ui/icon-system.md`):内容图标三档 12/16/20;图标按钮一律
+  `components::icon_button`(24×24,small 档);默认浅灰、悬停变前景。顶栏/侧栏/设置页与浮层
+  按钮已统一,窗口控制 44×48 例外。
 - 翻译选区:右键第四项 / `Ctrl+Shift+T`,译文空行接在选区之后(原文保留),独立于全文批次、
   不写块缓存,后台线程 + mpsc + waker。
 - 预览图片:本地 png/jpeg/webp 与 base64 data URL 解码;远程图 / SVG / 解码失败按占位;
@@ -37,11 +40,15 @@
 
 ## 上一轮完成了什么(3~5 条)
 
+- 图标标准落地(`docs/design/ui/icon-system.md`):内容图标三档 12/16/20、图标按钮统一
+  `components::icon_button`(24×24、small);顶栏/侧栏/设置页/浮层全部改走它,布局分段也 small。
+- cpui 补丁(3c8d4cb):按钮图标改浅灰、悬停加深;菜单图标同一套;ghost 悬停底不再与 muted
+  面板同色。窗口控制图标 14 / 盒 44×48 保留为系统例外。
 - 侧栏 / 当前工作区 / 设置导航 / ghost 按钮的行悬停与选中改为前景色叠加(原版
-  `hover_fills` 口径),在 muted 底板上终于可见;cpui 改 `Style::item` 与 Ghost 两处。
+  `hover_fills` 口径),在 muted 底板上终于可见。
 - 侧栏拖宽与 cpui 分栏把手统一:5px 热区、accent 发丝线,悬停/拖动亮、移走灭;
   像素测试锁定四段状态(悬停亮 / 拖动中亮 / 释放仍亮 / 移走灭)。
-- cpui 本地补丁增至 2 个(`4bf3da6` 侧栏/ghost 取色、`27dfec8` 文件夹对话框),升级 cpui 要重放。
+- cpui 本地补丁增至 2 个(`3c8d4cb` 图标/行取色、`27dfec8` 文件夹对话框),升级 cpui 要重放。
 
 ## 下一步(下会话从这里开工)
 

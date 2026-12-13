@@ -90,7 +90,7 @@ cpui 是 path 依赖(`local/paths.md`),允许本机打小补丁;补丁在 cpui �
 
 | 日期 | cpui 提交 | 改动 | 原因 |
 |---|---|---|---|
-| 2026-12-13 | `4bf3da6` | `style.rs` 的 `Style::item` 与 `ui/button.rs` 的 Ghost 悬停/按下底色换成前景色低透明度叠加（浅色 4.5% / 7.2%，深色 6% / 10%） | 导航项与 ghost 按钮常坐在 `muted` 面板上，`muted` 或 `secondary` 的悬停底与面板同色，完全看不见 |
+| 2026-12-13 | `3c8d4cb` | `style.rs` 的 `Style::item`、`ui/button.rs` 的 Ghost 底色与图标色、`ui/menu.rs` 的菜单图标色:统一改成前景色低透明度叠加 / 浅灰→前景(浅色 4.5% / 7.2%,深色 6% / 10%) | 导航项、ghost 按钮与图标常坐在 `muted` 面板上,`muted` 或 `secondary` 的悬停底与面板同色;按钮图标原来直接用前景近黑色,与「图标浅灰」不符 |
 | 2026-12-13 | `27dfec8` | `platform/windows/file_dialog.rs`:文件夹选择从 `SHBrowseForFolderW` 换成 `IFileDialog` + `FOS_PICKFOLDERS` | 前者是 Win7 风格的小树面板,不是用户期望的资源管理器;后者与「打开文件」同一套现代对话框 |
 
 > 另:cpui 的 `ui.animate` 时长按数值跨度缩放(0→1 才等于 `theme.motion`),

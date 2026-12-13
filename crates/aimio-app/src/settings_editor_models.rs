@@ -204,17 +204,17 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
                             .rounded(8.)
                             .bg(bg)
                             .children(|ui| {
-                                if ui
-                                    .button("")
-                                    .ghost()
-                                    .small()
-                                    .icon(if open {
+                                let advanced = app.tr(Text::SettingsAdvanced);
+                                if crate::components::icon_button(
+                                    ui,
+                                    if open {
                                         IconName::ChevronDown
                                     } else {
                                         IconName::ChevronRight
-                                    })
-                                    .icon_only()
-                                    .clicked()
+                                    },
+                                    advanced,
+                                )
+                                .clicked()
                                 {
                                     expand = Some(id.clone());
                                 }

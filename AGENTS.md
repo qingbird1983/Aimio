@@ -23,7 +23,7 @@
 | 查做事规则 / 规范复查 | [docs/README.md](docs/README.md)(文档地图)→ [docs/design/standards/](docs/design/standards/00-governance-index.md)(复查与进化见 [standards/09](docs/design/standards/09-standards-review.md)) |
 | 开发过程区(design/ 里有什么) | [docs/design/README.md](docs/design/README.md)——roadmap / standards / plans / specs / ui / adr / research |
 | 文档受众与分区 | [docs/AGENTS.md](docs/AGENTS.md)(受众宪法:谁读什么、放哪里、怎么登记) |
-| 做 UI / 改界面 | [standards/10](docs/design/standards/10-ui-delivery.md)(完成度分级与交付循环)+ [docs/design/ui/visual-baseline.md](docs/design/ui/visual-baseline.md)(视觉基准,开工先读) |
+| 做 UI / 改界面 | [standards/10](docs/design/standards/10-ui-delivery.md)(完成度分级与交付循环)+ [docs/design/ui/visual-baseline.md](docs/design/ui/visual-baseline.md)(视觉基准,开工先读)+ [icon-system](docs/design/ui/icon-system.md)(图标尺寸/颜色/按钮盒) |
 | 写码纪律(写代码时的默认工作方式) | [.agents/skills/ponytail/](.agents/skills/ponytail/SKILL.md)——最小完整改动(MIT,vendored,语言无关) |
 | 查术语 | [docs/glossary.md](docs/glossary.md) |
 | 读所有者的参考/建议材料 | [briefs/](briefs/README.md)——本地输入区(不入库);对齐后结论必须沉淀进 `docs/` 对应区域 |

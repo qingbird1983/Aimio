@@ -123,7 +123,9 @@ fn row(
         .px(SETTINGS_ROW_PAD_X)
         .py(SETTINGS_ROW_PAD_Y)
         .children(|ui| {
-            ui.icon(IconName::Server).size(20.).text_color(muted);
+            ui.icon(IconName::Server)
+                .size(crate::tokens::ICON_LG)
+                .text_color(muted);
             // 名称 + 摘要:整块可点,进编辑对话框(原版 identity 块)。
             let identity = ui
                 .column()
@@ -146,14 +148,7 @@ fn row(
             }
             // ⋯ 菜单:编辑 / 测试连接 / 删除。
             let more = app.tr(Text::More);
-            let trigger = ui
-                .button("")
-                .ghost()
-                .small()
-                .icon(IconName::More)
-                .icon_only()
-                .tooltip(more)
-                .response();
+            let trigger = crate::components::icon_button(ui, IconName::More, more);
             let edit_label = app.tr(Text::SettingsProviderEdit);
             let test_label = app.tr(Text::TestConnection);
             let delete = app.tr(Text::SettingsRemoveFolder);

@@ -106,25 +106,10 @@ fn panel(app: &mut App, ui: &mut Ui<'_>) {
         .px(10.)
         .children(|ui| {
             let mut controls = |ui: &mut Ui<'_>| {
-                if ui
-                    .button("")
-                    .ghost()
-                    .small()
-                    .icon(close_icon)
-                    .icon_only()
-                    .tooltip(close_hint)
-                    .clicked()
-                {
+                if crate::components::icon_button(ui, close_icon, close_hint).clicked() {
                     close = true;
                 }
-                if ui
-                    .button("")
-                    .ghost()
-                    .small()
-                    .icon(IconName::ArrowLeftRight)
-                    .icon_only()
-                    .tooltip(flip_hint)
-                    .clicked()
+                if crate::components::icon_button(ui, IconName::ArrowLeftRight, flip_hint).clicked()
                 {
                     flip = true;
                 }
@@ -220,15 +205,7 @@ pub(crate) fn trigger(app: &mut App, ui: &mut Ui<'_>, capped: bool, left_offset:
         })
         .when(side == OutlineSide::Right, |this| this.right(inset))
         .children(|ui| {
-            if ui
-                .button("")
-                .ghost()
-                .small()
-                .icon(icon)
-                .icon_only()
-                .tooltip(hint)
-                .clicked()
-            {
+            if crate::components::icon_button(ui, icon, hint).clicked() {
                 open = true;
             }
         });

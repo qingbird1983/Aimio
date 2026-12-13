@@ -29,7 +29,7 @@ pub(crate) fn entry_row(
             },
             theme.muted_foreground,
         ),
-        Kind::File => (IconName::FileText, theme.accent),
+        Kind::File => (IconName::FileText, theme.muted_foreground),
     };
     let arrow = match entry.kind {
         Kind::Directory if is_expanded => Some(IconName::ChevronDown),
@@ -69,12 +69,14 @@ pub(crate) fn entry_row(
             };
             inner.children(|ui| {
                 if let Some(arrow) = arrow {
-                    ui.icon(arrow).size(12.).text_color(arrow_color);
+                    ui.icon(arrow)
+                        .size(crate::tokens::ICON_SM)
+                        .text_color(arrow_color);
                 } else {
                     // 文件行留出箭头宽度,名称与目录行对齐。
                     ui.column().w(12.);
                 }
-                ui.icon(icon).size(18.).text_color(color);
+                ui.icon(icon).size(crate::tokens::ICON_MD).text_color(color);
                 ui.text(entry.name.clone()).truncate();
                 ui.spacer();
                 // 行尾「…」入口:悬停 / 选中时出现(原版 sidebar_row 口径)。
@@ -102,15 +104,11 @@ pub(crate) fn dots_button(
         ui.column().w(24.);
         return None;
     }
-    Some(
-        ui.button("")
-            .ghost()
-            .small()
-            .icon(IconName::More)
-            .icon_only()
-            .tooltip(aimio_i18n::tr(locale, Text::More))
-            .response(),
-    )
+    Some(crate::components::icon_button(
+        ui,
+        IconName::More,
+        aimio_i18n::tr(locale, Text::More),
+    ))
 }
 
 /// 文件夹行并列的「+」:与「…」同一套显隐,只含「新建文档 / 新建文件夹」。
@@ -124,15 +122,7 @@ pub(crate) fn plus_button(
         return None;
     }
     let hint = aimio_i18n::tr(locale, Text::MenuNew);
-    Some(
-        ui.button("")
-            .ghost()
-            .small()
-            .icon(IconName::Plus)
-            .icon_only()
-            .tooltip(hint)
-            .response(),
-    )
+    Some(crate::components::icon_button(ui, IconName::Plus, hint))
 }
 
 /// 把一组菜单条目渲染进 popover(与右键菜单同一份数据)。

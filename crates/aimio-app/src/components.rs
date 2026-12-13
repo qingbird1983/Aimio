@@ -10,6 +10,22 @@ use crate::tokens::{
 };
 use cpui::Ui;
 
+/// 图标按钮的唯一入口:ghost、24×24、图标随 small 档;悬停高亮铺满整个盒子,
+/// 图标由组件从浅灰加深到前景(界面图标标准见 `docs/design/ui/icon-system.md`)。
+pub(crate) fn icon_button(
+    ui: &mut Ui<'_>,
+    icon: cpui::IconName,
+    tooltip: impl std::fmt::Display,
+) -> cpui::Response {
+    ui.button("")
+        .ghost()
+        .small()
+        .icon(icon)
+        .icon_only()
+        .tooltip(tooltip)
+        .response()
+}
+
 /// 分组标题:卡片上方的标题(原版 15px,前景 80%,不是小号灰字)。
 pub(crate) fn group_label(ui: &mut Ui<'_>, label: &str) {
     let color = ui.theme().foreground.alpha(0.8);

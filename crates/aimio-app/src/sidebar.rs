@@ -111,6 +111,7 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
 /// 头部(高 48,与主区顶栏对齐):右侧添加文件夹 / 收起两个图标。
 fn render_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let add_label = app.tr(Text::AddFolder);
+    let collapse_label = app.tr(Text::ToggleSidebar);
     ui.row()
         .w_fill()
         .h(crate::title_bar::BAR_HEIGHT)
@@ -119,21 +120,10 @@ fn render_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
         .gap(SPACE_1)
         .px(SPACE_2)
         .children(|ui| {
-            if ui
-                .button("")
-                .ghost()
-                .small()
-                .icon(IconName::FolderPlus)
-                .tooltip(add_label)
-                .clicked()
-            {
+            if crate::components::icon_button(ui, IconName::FolderPlus, add_label).clicked() {
                 ui.show_file_dialog("add-folder", cpui::FileDialog::open_folder());
             }
-            if ui
-                .button("")
-                .ghost()
-                .small()
-                .icon(IconName::SidebarCollapsed)
+            if crate::components::icon_button(ui, IconName::SidebarCollapsed, collapse_label)
                 .clicked()
             {
                 app.sidebar_open = false;
@@ -187,9 +177,11 @@ fn render_active_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 .children(|ui| {
                     // 与树行对齐的箭头槽(工作区行没有展开动作)。
                     ui.column().w(12.);
-                    ui.icon(IconName::FolderOpen).size(18.);
+                    ui.icon(IconName::FolderOpen).size(crate::tokens::ICON_MD);
                     ui.text(label).w_fill().truncate();
-                    ui.icon(IconName::ChevronDown).size(12.).text_color(chevron);
+                    ui.icon(IconName::ChevronDown)
+                        .size(crate::tokens::ICON_SM)
+                        .text_color(chevron);
                     // 行尾「…」与「+」:悬停出现(原版工作区行口径)。
                     dots = dots_button(ui, hovered, locale);
                     plus = plus_button(ui, hovered, locale);
@@ -285,7 +277,7 @@ fn render_footer(app: &mut App, ui: &mut cpui::Ui<'_>) {
         let row = if hovered { row.bg(hover_fill) } else { row };
         let response = row
             .children_with_response(|ui| {
-                ui.icon(icon).size(16.).text_color(muted);
+                ui.icon(icon).size(crate::tokens::ICON_MD).text_color(muted);
                 ui.text(settings).muted();
             })
             .1;

@@ -1,7 +1,7 @@
 # 文档渲染视觉基准（飞书）
 
 - 状态：定稿（2026-12-06）
-- 关联：[ADR-0001](../adr/ADR-0001-cpui-replatform.md) · [pages.md](pages.md) · [research/03 差距审计](../research/03-ui-gap-audit-2026-12-12.md) · quiet-md `assets/themes/feishu.css`
+- 关联：[ADR-0001](../adr/ADR-0001-cpui-replatform.md) · [pages.md](pages.md) · [icon-system.md](icon-system.md) · [research/03 差距审计](../research/03-ui-gap-audit-2026-12-12.md) · quiet-md `assets/themes/feishu.css`
 - 何时读：改阅读区字体、字号、字重、表格、图片、Mermaid、frontmatter 之前；视觉类验收前
 - 基准实物：`briefs/LoomMD验收/112.png`（元数据表）、quiet-md 实机打开同一份 `排版语法演示.md`
 

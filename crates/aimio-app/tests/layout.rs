@@ -433,7 +433,7 @@ fn more_menu_has_page_setup_views_and_document_actions() {
     );
     harness.settle();
     // 顶栏「更多」是图标按钮(没有可见文字),按位置点开。
-    harness.click_at((1115., 23.));
+    harness.click_at((1139., 23.));
     harness.settle();
     for label in [
         "页面设置",

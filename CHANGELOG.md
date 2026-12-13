@@ -7,6 +7,11 @@
 
 ### Changed
 
+- 图标标准(2026-12-13):内容图标固定 12/16/20 三档,图标按钮统一
+  `components::icon_button`(ghost、24×24、small);顶栏、侧栏、设置页与浮层的图标按钮全部
+  改走它,布局分段也取 small。图标默认浅灰、悬停加深(cpui `3c8d4cb` 同时改按钮图标、
+  菜单图标与 ghost 底色);文件图标不再用 accent。窗口控制 44×48 / 图标 14 保留为系统例外。
+  规格见 `docs/design/ui/icon-system.md`。
 - 侧栏与设置导航的行高亮(2026-12-13):原来悬停/选中用 `secondary`/`muted` 叠在同样
   `muted` 的侧栏底板上,与背景几乎同色、看不出反馈。侧栏行、当前工作区行改用
   `tokens::row_fills`(前景色 4.5% / 7.2% 叠加,原版 `hover_fills` 口径);设置页导航的

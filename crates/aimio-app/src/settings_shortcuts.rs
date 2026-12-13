@@ -68,15 +68,7 @@ fn row(app: &mut App, ui: &mut Ui<'_>, def: &'static crate::shortcuts::Def) {
         .py(SETTINGS_ROW_PAD_Y)
         .children(|ui| {
             ui.text(label).w_fill().truncate();
-            if custom
-                && ui
-                    .button("")
-                    .ghost()
-                    .small()
-                    .icon(IconName::Trash)
-                    .icon_only()
-                    .tooltip(reset_label)
-                    .clicked()
+            if custom && crate::components::icon_button(ui, IconName::Trash, reset_label).clicked()
             {
                 app.config.shortcuts.remove(def.id);
                 ui.set_keymap(crate::shortcuts::keymap(&app.config.shortcuts));
