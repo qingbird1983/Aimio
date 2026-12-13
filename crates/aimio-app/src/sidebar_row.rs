@@ -142,7 +142,7 @@ pub(crate) fn popover_menu(
     actions: &mut Vec<MenuAction>,
     locale: aimio_i18n::Locale,
 ) {
-    ui.popover(trigger).children(|ui| {
+    ui.dropdown_menu(trigger).children(|ui| {
         for item in items {
             let label = aimio_i18n::tr(locale, item.label);
             let entry = ui.menu_item(label).icon(item.icon).disabled(!item.enabled);

@@ -223,7 +223,7 @@ fn gallery_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let target = crate::menu::MenuTarget::Folder(dir);
     let state = crate::menu::MenuState { dir_count };
     let mut actions: Vec<crate::menu::MenuAction> = Vec::new();
-    ui.popover(&trigger).children(|ui| {
+    ui.dropdown_menu(&trigger).children(|ui| {
         for item in crate::menu::menu_items(&target, &state) {
             let element = ui
                 .menu_item(aimio_i18n::tr(app.locale, item.label))
@@ -371,7 +371,7 @@ fn more_menu(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let can_save_as = app.document_path.is_some();
     let can_export = can_save_as && app.units_ready;
 
-    ui.popover(&trigger).children(|ui| {
+    ui.dropdown_menu(&trigger).children(|ui| {
         // 页面设置:二级菜单选页宽三档(与设置 › 外观 › 正文宽度同一份配置)。
         ui.submenu(page_setup).children(|ui| {
             let current = app.config.body_width;

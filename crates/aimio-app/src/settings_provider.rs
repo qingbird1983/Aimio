@@ -152,7 +152,7 @@ fn row(
             let edit_label = app.tr(Text::SettingsProviderEdit);
             let test_label = app.tr(Text::TestConnection);
             let delete = app.tr(Text::SettingsRemoveFolder);
-            ui.popover(&trigger).children(|ui| {
+            ui.dropdown_menu(&trigger).children(|ui| {
                 if ui.menu_item(edit_label).icon(IconName::Edit).clicked() {
                     *edit = Some(id.clone());
                     ui.close_popover();
