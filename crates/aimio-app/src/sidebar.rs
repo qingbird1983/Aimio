@@ -354,6 +354,21 @@ fn render_entries(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
 }
 
+/// 子树的可见行数(递归:已展开的目录算上后代),用于高度过渡的目标高度。
+fn visible_rows(entries: &[Entry], expanded: &std::collections::BTreeSet<PathBuf>) -> usize {
+    entries
+        .iter()
+        .map(|entry| {
+            let children = if entry.kind == Kind::Directory && expanded.contains(&entry.path) {
+                visible_rows(&entry.children, expanded)
+            } else {
+                0
+            };
+            1 + children
+        })
+        .sum()
+}
+
 /// 递归一层:目录展开时继续渲染子项(depth 控制缩进)。
 #[allow(clippy::too_many_arguments)]
 fn render_entries_at(
@@ -383,20 +398,35 @@ fn render_entries_at(
                 *open_doc = Some(entry.path.clone());
             }
         }
-        if is_expanded {
-            render_entries_at(
-                ui,
-                &entry.children,
-                depth + 1,
-                expanded,
-                selected,
-                open_doc,
-                open_gallery,
-                toggle,
-                actions,
-                menu_state,
-                locale,
+        // 子树高度过渡:展开 0→H,收起 H→0(原版 FOLD_MOTION 口径);动画期间仍渲染内容。
+        if is_dir {
+            let ratio = ui.animate(
+                ("sidebar-fold", &entry.path),
+                if is_expanded { 1.0 } else { 0.0 },
             );
+            if is_expanded || ratio > 0.001 {
+                let row_height = ui.theme().row_height;
+                let total = visible_rows(&entry.children, expanded) as f32 * row_height;
+                ui.column()
+                    .w_fill()
+                    .h(total * ratio)
+                    .overflow_hidden()
+                    .children(|ui| {
+                        render_entries_at(
+                            ui,
+                            &entry.children,
+                            depth + 1,
+                            expanded,
+                            selected,
+                            open_doc,
+                            open_gallery,
+                            toggle,
+                            actions,
+                            menu_state,
+                            locale,
+                        );
+                    });
+            }
         }
         let target = if is_dir {
             MenuTarget::Folder(entry.path.clone())

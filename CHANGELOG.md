@@ -7,6 +7,8 @@
 
 ### Changed
 
+- Phase-1 侧栏折叠过渡(2026-12-13):子树展开 0→H、收起 H→0,高度按 `ui.animate` 插值并裁剪,
+  收起过程中内容仍渲染到高度归零(原版 200ms 折叠口径)。
 - Phase-1 预览图片与表格(2026-12-13):块级图片支持本地 png/jpeg/webp 与
   `data:image/{png,jpeg,webp};base64,...`(内置 base64 解码,帧间缓存);远程图、SVG 与解码失败
   仍按图标/链接占位(网络只在 translate/update;cpui 无矢量渲染)。表格列宽按各列最长内容
