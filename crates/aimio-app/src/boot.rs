@@ -278,6 +278,13 @@ pub(crate) fn offscreen(
     workspace: Option<PathBuf>,
     dark: bool,
 ) -> App {
+    // 自检后缀:`document+translation` 直接进入译文视图;`+translate-run` 就绪后自动开译。
+    let (page, run_translate) = page
+        .strip_suffix("+translate-run")
+        .map_or((page, false), |page| (page, true));
+    let (page, translation) = page
+        .strip_suffix("+translation")
+        .map_or((page, false), |page| (page, true));
     let (page, section) = page.split_once('/').unwrap_or((page, ""));
     let config = Config {
         theme: if dark { Theme::Dark } else { Theme::Light },
@@ -297,6 +304,8 @@ pub(crate) fn offscreen(
         _ => None,
     };
     let mut app = App::new(startup, true, config, None, None, provider);
+    app.translation_on = translation;
+    app.debug_translate = run_translate;
     if let Some(dir) = workspace {
         crate::sidebar::add_workspace(&mut app, dir);
         // 离屏没有后台线程的调度,直接同步扫描一次。

@@ -338,6 +338,45 @@ fn more_menu_has_page_setup_views_and_document_actions() {
 ///
 /// 同时是性能改动的正确性锁:10 万字整篇声明约 24ms/帧,窗口化只声明可见块;
 /// 若「跳到后段」失效(仍是空的或没渲染),这个测试会红。
+/// 翻译完成后译文要回填到阅读区(译文视图)。
+///
+/// 回归:提交译文只写缓存、没有重建行,阅读区一直停在「未译」;这里用 mock provider
+/// (【译文】前缀)走完整链路。
+#[test]
+fn translation_refills_translated_text() {
+    let root = workspace("translate");
+    let doc = root.join("t.md");
+    fs::write(&doc, "# 标题\n\n第一段正文。\n\n第二段正文。\n").unwrap();
+    let mut harness = Harness::with(
+        Setup::new().size(1000, 700),
+        aimio_app::offscreen("document+translate-run", Some(doc), None, false),
+    );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while harness.find(Role::Label, "第一段正文。").is_none() {
+        assert!(std::time::Instant::now() < deadline, "文档未在 2 秒内落地");
+        harness.frame();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    // 文档就绪后 offscreen 自己触发全文翻译(mock provider 每段 120ms)。
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while std::time::Instant::now() < deadline {
+        harness.frame();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let first = harness.find(Role::Label, "【译文】第一段正文。").is_some();
+        let second = harness.find(Role::Label, "【译文】第二段正文。").is_some();
+        if first && second {
+            break;
+        }
+    }
+    harness.get(Role::Label, "【译文】第一段正文。");
+    harness.get(Role::Label, "【译文】第二段正文。");
+    // 行要真的落在窗口里,不是高度为 0 的「白板」。
+    let rect = harness.get(Role::Label, "【译文】第一段正文。").rect();
+    assert!(rect.h > 0., "译文行高度为 0(白板)");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
 #[test]
 fn preview_declares_blocks_around_the_scroll_offset() {
     let root = workspace("window");

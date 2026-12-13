@@ -24,6 +24,7 @@ fn main() {
     let mut clicks: Vec<String> = Vec::new();
     let mut scroll: Option<(f32, f32)> = None;
     let mut wait_ms: u64 = 0;
+    let mut after_ms: u64 = 0;
     let tree = std::env::args().any(|arg| arg == "--tree");
 
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -90,6 +91,11 @@ fn main() {
                     wait_ms = ms.parse().unwrap_or(0);
                 }
             }
+            "--after-ms" => {
+                if let Some(ms) = value(index, &args) {
+                    after_ms = ms.parse().unwrap_or(0);
+                }
+            }
             "--tree" => {}
             other => {
                 eprintln!("未知参数 {other}");
@@ -110,6 +116,7 @@ fn main() {
                 | "--clickat"
                 | "--scroll"
                 | "--wait-ms"
+                | "--after-ms"
         )) + 1;
     }
 
@@ -150,6 +157,15 @@ fn main() {
     }
     if let Some((x, dy)) = scroll {
         harness.scroll_at((x, 300.), 0., dy);
+        harness.settle();
+    }
+    // 点击触发的后台工作(翻译等)在真实时间上跑:持续画帧直到窗口结束。
+    if after_ms > 0 {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(after_ms);
+        while std::time::Instant::now() < deadline {
+            harness.frame();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         harness.settle();
     }
 

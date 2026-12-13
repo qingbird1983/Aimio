@@ -71,6 +71,8 @@ pub(crate) struct App {
     pub(crate) startup_path: Option<PathBuf>,
     /// 启动恢复已执行(无命令行参数时也能只跑一次)。
     pub(crate) startup_done: bool,
+    /// 自检钩子:首帧文档就绪后自动开始全文翻译(`+translate-run`)。
+    pub(crate) debug_translate: bool,
     /// `--mock-translator`:演示引擎走通闭环(M3 用)。
     pub(crate) mock: bool,
     pub(crate) config: Config,
@@ -264,6 +266,7 @@ impl App {
         Self {
             startup_path,
             startup_done: false,
+            debug_translate: false,
             mock,
             config,
             config_file,
@@ -377,6 +380,9 @@ impl App {
 
 impl cpui::App for App {
     fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
+        // 全局消息位置:固定中下(cpui toast 默认右下,这里统一)。
+        ui.set_toast_position(cpui::ToastPosition::BottomCenter);
+
         // 窄窗自动收起侧栏(need = 侧栏宽 + 最小窗宽;宽于 need+40 才恢复)。
         self.sync_sidebar_auto_hide(ui.window_size().0);
 
@@ -393,6 +399,11 @@ impl cpui::App for App {
         self.debounce_source(ui);
         // 翻译事件收割(批次进行中挂 150ms 流式节拍)。
         self.poll_translation(ui);
+        // 自检:文档就绪后自动开始全文翻译(offscreen 的 `+translate-run`)。
+        if self.debug_translate && self.units_ready {
+            self.debug_translate = false;
+            self.toggle_translation(ui);
+        }
         // 窗口化翻译的滚动轮询节拍(进入译文期间)。
         self.poll_scroll_window(ui);
 

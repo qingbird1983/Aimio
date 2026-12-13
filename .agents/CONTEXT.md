@@ -35,13 +35,12 @@
 
 ## 上一轮完成了什么(3~5 条)
 
-- 启动恢复:修了「无命令行参数时 startup 策略不执行」与「每帧重复规范化配置」;已登记工作区
-  启动时扫描一次;最近文档回退到第一条仍存在的。实机启动确认 `recent[0].opened_at` 被更新。
-- 文件夹选择:cpui 本地补丁(cpui `27dfec8`)把 `SHBrowseForFolderW` 换成 `IFileDialog`
-  + `FOS_PICKFOLDERS`,「添加文件夹」与「打开文件」同一套资源管理器界面。
-- 目录开合动画:`ui.animate` 喂 0..1 进度再乘宽度,时长从 28.8s 回到 0.12s。
-- 性能:预览窗口化(24.1→1.3ms)、`examples/perf.rs` 基准、research/05。
-- 移除性能 HUD(CPUI 无帧耗时探针;看板记 🚫 不做)。
+- 翻译回填:提交译文后重建行(此前只写缓存,视图停在未译);译文视图不再套 scroll
+  (列表视口为 0 导致「白板」);新增端到端布局测试(mock provider)。
+- 全局消息:cpui toast 固定中下(`set_toast_position`),不自绘。
+- 动效统一 `motion.rs`(fold/hover),侧栏开合、目录、文件树、宫格悬停同一口径。
+- 启动恢复:无参数时按 `config.startup` 打开上次文档;已登记工作区启动时扫描一次。
+- 文件夹选择:cpui 本地补丁 `27dfec8`(IFileDialog)。
 
 ## 下一步(下会话从这里开工)
 
@@ -76,6 +75,10 @@
 - **cpui `ui.animate` 的时长按数值跨度缩放**:一次 0→1 的过渡耗时 = `theme.motion`(默认 0.12s),
   跨得越大越慢;喂像素值(0→240)会把时长放大 240 倍(28.8s)。**只喂 0..1 进度,再乘目标值**。
   目录面板曾因此「展开要几秒」;`sidebar` 折叠与宫格抬升喂的就是 0..1,没这个毛病。
+- **译文视图自带滚动**:`translate_view` 用 `ui.list` 自己滚;不要包在 `ui.scroll` 里——
+  列表视口高度会成 0,阅读区白板。原文预览相反:它用 `ui.scroll` + 窗口化。
+- **全局消息位置**:`App::ui` 每帧 `set_toast_position(BottomCenter)`;消息只走 cpui toast,
+  不自绘面板。表单校验等页内结果行不算消息面板。
 - **动效唯一入口 `motion.rs`**:展开/收起一律 `motion::fold`(侧栏/目录/文件树,进度 0..1 乘尺寸)、
   悬停反馈 `motion::hover`;禁止在业务代码里直接 `ui.animate`(时长按数值跨度缩放,0→240 会慢
   240 倍)。对话框/弹层/accordion 的动画由 cpui 内建(同一 `theme.motion`),不叠第二层。

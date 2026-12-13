@@ -202,6 +202,8 @@ impl App {
         for (_, (key, result)) in unlocked {
             self.commit_unit(key, result);
         }
+        // 提交写进缓存后要重建行,否则译文视图一直停在「未译」(流式回填也一样)。
+        self.rebuild_translation_rows();
     }
 
     /// 提交一段(已被解锁为文档前缀):流式交接 + 缓存 / 失败 / 进度。
@@ -236,6 +238,7 @@ impl App {
         self.translate_rx = None;
         let (done, total) = self.progress.take().unwrap_or((0, 0));
         let cache_error = self.save_cache();
+        self.rebuild_translation_rows();
         let locale = self.locale;
         self.message = Some(if self.cancel.is_cancelled() {
             fill(

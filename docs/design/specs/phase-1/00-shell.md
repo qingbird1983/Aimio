@@ -280,6 +280,19 @@ relative(size_full)
 - **边界**：滚动惯性、tooltip、spinner、toast、开关滑块等由 cpui 内建（同一个 `theme.motion`），
   应用层不重复实现。
 
+### 20. 全局一致性（同属性归一化）
+
+| 属性 | 唯一入口 | 说明 |
+|---|---|---|
+| 全局消息 | `App::ui` 里 `set_toast_position(BottomCenter)` + cpui `toast` | 所有 `App::message` 经 `notice.rs`；位置固定中下，不自绘 |
+| 展开 / 收起 | `motion::fold` | 侧栏、目录面板、文件树子树；进度 0..1 乘尺寸 |
+| 悬停反馈 | `motion::hover` | 宫格卡片抬升 |
+| 对话框 / 弹层 | cpui `dialog` / `alert_dialog` / `popover` | 开合动画由 cpui 内建（同一 `theme.motion`），应用层不叠加 |
+| 对话框按钮 | ghost 取消 → danger（危险项）→ primary（主项） | 右对齐；确认型统一 `alert_dialog`（cancel / confirm） |
+| 圆角 / 间距 / 颜色 | `tokens.rs`（界面）/ `document_theme.rs`（阅读区） | 禁止裸值 |
+| 空态 | `panes.rs` 的空态实现 | 标题 + 两行说明，不放图标按钮 |
+| 阅读区滚动 | 原文预览 `ui.scroll` + 窗口化；译文视图自带 `ui.list` | 译文视图不再包 scroll（列表视口会成 0） |
+
 ## 验收
 
 - 1440 / 1100 / 800 / 500 四档宽度截图：侧栏自动收放、顶栏动作逐级让位、面包屑截断。

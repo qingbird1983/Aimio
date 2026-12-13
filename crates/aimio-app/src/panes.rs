@@ -91,6 +91,18 @@ fn reading(app: &mut App, ui: &mut cpui::Ui<'_>, capped: bool) {
 }
 /// 阅读正文:译文视图(开启时)或原文预览;页边 20、块尾 12(原版 `px_5` / `pb` 口径)。
 fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    let is_dark = ui.theme().is_dark();
+    let colors = crate::document_theme::colors(is_dark);
+    let base = app.image_base.clone();
+    if app.translation_on {
+        // 译文视图自带 `ui.list` 滚动:不能再套一层 scroll,否则列表视口高度为 0(白板)。
+        ui.column().w_fill().h_fill().px(20.).children(|ui| {
+            crate::translate_view::render(app, ui, &base, &colors);
+        });
+        // 译文视图没有块映射:清掉待跳转目标,避免切回原文时突然滚动。
+        app.outline_target = None;
+        return;
+    }
     let target = app
         .outline_target
         .and_then(|index| app.outline_blocks.get(index).copied());
@@ -102,9 +114,6 @@ fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
         app.outline_target = None;
     }
     let jump_row = app.jump_row;
-    let is_dark = ui.theme().is_dark();
-    let colors = crate::document_theme::colors(is_dark);
-    let base = app.image_base.clone();
     let offset = app.preview_scroll;
     let mut window = std::mem::take(&mut app.block_window);
     let mut jump = None;
@@ -115,11 +124,7 @@ fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
         .h_fill()
         .children_with_response(|ui| {
             ui.column().w_fill().px(20.).pb(12.).children(|ui| {
-                if app.translation_on {
-                    crate::translate_view::render(app, ui, &base, &colors);
-                    // 译文视图没有块映射:清掉待跳转目标,避免切回原文时突然滚动。
-                    app.outline_target = None;
-                } else if let Some(doc) = app.source_doc.as_ref() {
+                if let Some(doc) = app.source_doc.as_ref() {
                     let map = crate::md_view::render_document(
                         ui,
                         &base,

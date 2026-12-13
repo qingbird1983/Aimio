@@ -7,6 +7,12 @@
 
 ### Changed
 
+- 翻译回填修复(2026-12-13):提交译文只写缓存、没有重建行,译文视图一直停在「未译」;
+  现在每批提交与结束时重建行。另修「翻译成功后阅读区白板」——译文视图自带 `ui.list` 滚动,
+  之前被套在阅读区的 `ui.scroll` 里,列表视口高度为 0;现已单独占满阅读栏。新增布局测试
+  `translation_refills_translated_text`(mock provider 走完整链路,断言译文行存在且高度 > 0)。
+- 全局消息位置统一(2026-12-13):每帧 `set_toast_position(BottomCenter)`,所有 `App::message`
+  固定中下;不自绘消息面板。
 - 展开 / 收起动效统一(2026-12-13):新建 `motion.rs` 作为唯一入口,口径对齐 cpui 内建
   (`theme.motion × 5/3` ≈ 0.2s、默认 EaseOut):侧栏(占位宽度 + 面板滑出)、目录面板(宽度 +
   内容 70% 后显形)、文件树子树(高度)全部走 `motion::fold`;宫格悬停抬升走 `motion::hover`
