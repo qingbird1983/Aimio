@@ -4,8 +4,9 @@
 
 Aimio-MD 是 Aimio(GPUI 版 Markdown 翻译阅读编辑器;原工程路径见 local/paths.md,不入库)在 **cpui 0.3** 上的复刻实现:cpui 是 CPU 渲染的 immediate-mode Rust UI 框架,无 GPU、无 Electron、无 WebView。功能基线与逻辑层源自 Aimio v0.1.4;UI 层按 cpui 重写。
 
-> 当前状态:开发中。功能链路(打开/编辑/保存、侧栏文件树、逐段对照翻译、Markdown 基础渲染、
-> 设置、文档库宫格)已连通,UI 层正在按原版基准精修重做——进度见
+> 当前状态:开发中,Phase-1(UI 按原版逐页对齐)进行中。已连通:打开/编辑/保存、侧栏文件树、
+> 文档库宫格、逐段对照翻译(含选区翻译)、Markdown 渲染(图片 / 表格 / 目录面板)、
+> 设置七页、可录制快捷键与性能 HUD。进度见
 > [docs/design/roadmap/00-roadmap.md](docs/design/roadmap/00-roadmap.md)(唯一看板)。
 
 ## 亮点
@@ -14,6 +15,8 @@ Aimio-MD 是 Aimio(GPUI 版 Markdown 翻译阅读编辑器;原工程路径见 lo
   内置免费翻译源(开箱即用)与 OpenAI 兼容大模型接口。
 - **原文不可变**:译文只进对照视图与导出文件(`.zh.md`),原文仅由「保存」写回。
 - **纯 Rust 桌面端**:CPU 渲染,无 Electron/WebView;配置与缓存集中在用户目录,与应用完全隔离。
+- **按原版对齐的桌面 UI**:侧栏浮层与拖宽、宫格文档库、七页设置、源码 / 分栏 / 预览三布局、
+  目录面板、可录制快捷键。
 
 ## 构建
 

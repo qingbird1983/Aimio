@@ -263,6 +263,10 @@ pub(crate) fn offscreen(
     workspace: Option<PathBuf>,
     dark: bool,
 ) -> App {
+    // 自检后缀:`document+fps` 打开性能 HUD(截图核对浮层)。
+    let (page, fps) = page
+        .strip_suffix("+fps")
+        .map_or((page, false), |page| (page, true));
     let (page, section) = page.split_once('/').unwrap_or((page, ""));
     let config = Config {
         theme: if dark { Theme::Dark } else { Theme::Light },
@@ -282,6 +286,11 @@ pub(crate) fn offscreen(
         _ => None,
     };
     let mut app = App::new(startup, true, config, None, None, provider);
+    if fps {
+        app.show_fps = true;
+        // 帧间隔采样在测试 harness 里恒为 0,灌一段样本供截图核对。
+        app.hud.demo();
+    }
     if let Some(dir) = workspace {
         crate::sidebar::add_workspace(&mut app, dir);
         // 离屏没有后台线程的调度,直接同步扫描一次。

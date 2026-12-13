@@ -532,6 +532,15 @@ fn render_about(app: &mut App, ui: &mut Ui<'_>) {
             ui.text(license).text_color(muted);
         });
         row_divider(ui);
+        // 调试开关:性能 HUD(原版 about 卡里的 FPS 开关;会话内状态,不落盘)。
+        setting_row(ui, app.tr(Text::SettingsFpsHud), "", |ui| {
+            let mut on = app.show_fps;
+            ui.switch(&mut on, "");
+            if on != app.show_fps {
+                app.show_fps = on;
+            }
+        });
+        row_divider(ui);
         setting_row(
             ui,
             app.tr(Text::SettingsUpdateAutoCheck),

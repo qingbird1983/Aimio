@@ -72,6 +72,7 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
     crate::prompts::render(app, ui);
     crate::document::render_translate_prompts(app, ui);
     crate::notice::render(app, ui);
+    crate::hud::render(app, ui);
 }
 
 /// 主区:顶栏 + 当前视图内容;设置页整页替换(自带顶栏,不画文档顶栏)。

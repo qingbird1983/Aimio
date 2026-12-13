@@ -7,6 +7,10 @@
 
 ### Changed
 
+- Phase-1 性能 HUD 与收尾文档(2026-12-13):设置·关于加「性能 HUD」开关(会话内状态);
+  HUD 悬浮右下角,显示 MAX FPS / FRAME / P95 / DROP 与 120 帧轨迹,按预算分级着色,点击折叠成
+  小号帧率标签。cpui 无 frame trace,以帧间隔近似帧耗并丢弃 >100ms 的空闲间隔。
+  新增实机验收清单 `docs/design/specs/phase-1/acceptance.md`;README 当前状态与亮点更新。
 - Phase-1 侧栏折叠过渡(2026-12-13):子树展开 0→H、收起 H→0,高度按 `ui.animate` 插值并裁剪,
   收起过程中内容仍渲染到高度归零(原版 200ms 折叠口径)。
 - Phase-1 预览图片与表格(2026-12-13):块级图片支持本地 png/jpeg/webp 与
