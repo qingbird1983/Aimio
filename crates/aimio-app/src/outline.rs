@@ -50,12 +50,8 @@ pub(crate) fn docked(app: &App, window_width: f32) -> bool {
 pub(crate) fn layer(app: &mut App, ui: &mut Ui<'_>, capped: bool, left_offset: f32) {
     let dock = capped && docked(app, ui.window_size().0);
     let side = app.config.outline_side;
-    // cpui 的 animate 语义:一次 0→1 的过渡耗时 = theme.motion,数值跨度越大越慢。
-    // 必须喂归一化进度,再乘目标宽度(直接喂 0..240 会把时长放大 240 倍)。
-    let progress = ui.animate(
-        ("outline-panel", 0u8),
-        if app.outline_open { 1. } else { 0. },
-    );
+    // 统一展开/收起动效:进度 0..1,乘面板宽度(见 motion.rs)。
+    let progress = crate::motion::fold(ui, ("outline-panel", 0u8), app.outline_open);
     let width = progress * PANEL_WIDTH;
     let inset = if dock { 0. } else { FLOAT_X };
     let top = if dock { PANEL_TOP } else { FLOAT_TOP };
@@ -78,6 +74,7 @@ pub(crate) fn layer(app: &mut App, ui: &mut Ui<'_>, capped: bool, left_offset: f
         .when(side == OutlineSide::Right, |this| this.right(inset))
         .w(width)
         .overflow_hidden()
+        .opacity(crate::motion::reveal(progress))
         .when(popover, |this| {
             this.rounded(10.)
                 .border(1, border)

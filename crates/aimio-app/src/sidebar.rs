@@ -401,10 +401,7 @@ fn render_entries_at(
         }
         // 子树高度过渡:展开 0→H,收起 H→0(原版 FOLD_MOTION 口径);动画期间仍渲染内容。
         if is_dir {
-            let ratio = ui.animate(
-                ("sidebar-fold", &entry.path),
-                if is_expanded { 1.0 } else { 0.0 },
-            );
+            let ratio = crate::motion::fold(ui, ("sidebar-fold", &entry.path), is_expanded);
             if is_expanded || ratio > 0.001 {
                 let row_height = ui.theme().row_height;
                 let total = visible_rows(&entry.children, expanded) as f32 * row_height;

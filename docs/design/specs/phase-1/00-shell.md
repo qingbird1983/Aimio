@@ -260,6 +260,26 @@ relative(size_full)
 - **结果**:稳态 1.2~1.3ms(约 20 倍),打开帧 86→16ms。细节与残留见
   [research/05](../../research/05-preview-frame-budget.md)。
 
+### 19. 展开 / 收起动效（motion.rs，全局唯一入口）
+
+- **参考**：Winc（GPL-3.0，**只学参数与结构，不搬代码**）。它把时长集中定义、同类动效复用同一
+  常量（树 / 目录 / 代码折叠 160ms，侧栏 200ms），进度统一 0..1，曲线三次缓出，展开到 70%
+  前内容不显示（`REVEAL_FROM`），避免露出被裁掉的半个字。
+- **本项目口径**：与 cpui 内建动画对齐，不引入第二套时长/曲线：
+  - cpui 的对话框、`accordion` / `collapsible` 展开收起 = `theme.motion × 5/3`（≈0.2s），
+    默认 `EaseOut`；弹层（`float_shown`）= `theme.motion`（0.12s）。**对话框与菜单的动画由
+    cpui 内建提供（含关闭淡出），应用层不再叠一层**。
+  - 应用层手写的动效只有两类，全部走 `motion.rs`：
+    - `fold(ui, key, open)`：展开/收起（侧栏、目录面板、文件树子树），`theme.motion × 5/3`；
+    - `hover(ui, key, hovered)`：悬停反馈（宫格卡片抬升），`theme.motion`。
+  - 两者都返回 0..1 进度，调用方**乘目标尺寸**；禁止把像素值直接喂 `ui.animate`
+    （时长按数值跨度缩放，0→240 会慢 240 倍）。
+  - `reveal(progress)`：展开到 70% 后内容才显形（目录面板用）。
+- **映射**：侧栏 = 占位宽度 `w × fold` + 面板 `left = -w × (1-fold)`；目录 = 宽度 `fold × 240`
+  + 内容 `reveal`；文件树 = 子树高度 `fold × H`；宫格悬停 = `hover`。
+- **边界**：滚动惯性、tooltip、spinner、toast、开关滑块等由 cpui 内建（同一个 `theme.motion`），
+  应用层不重复实现。
+
 ## 验收
 
 - 1440 / 1100 / 800 / 500 四档宽度截图：侧栏自动收放、顶栏动作逐级让位、面包屑截断。

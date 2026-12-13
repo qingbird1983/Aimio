@@ -21,6 +21,7 @@ mod md_view;
 mod md_window;
 mod menu;
 mod menu_actions;
+mod motion;
 mod notice;
 mod outline;
 mod panes;

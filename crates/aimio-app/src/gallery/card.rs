@@ -12,10 +12,7 @@ use super::{CARD_RADIUS, Card, HOVER_LIFT, LineKind, PreviewLine};
 pub(super) fn card_view(ui: &mut Ui<'_>, card: &Card, width: f32, height: f32) -> cpui::Response {
     let shadow = ui.theme().shadow;
     let hovered = ui.local_mut(("gallery-hover", &card.path), || false, |state| *state);
-    let lift = ui.animate(
-        ("gallery-lift", &card.path),
-        if hovered { 1.0 } else { 0.0 },
-    );
+    let lift = crate::motion::hover(ui, ("gallery-lift", &card.path), hovered);
     let (hit, _) = ui
         .column()
         .w(width)

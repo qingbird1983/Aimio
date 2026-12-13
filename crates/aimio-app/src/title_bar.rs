@@ -25,25 +25,32 @@ const SIDEBAR_SAVE_DEBOUNCE: f64 = 0.35;
 pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let width = ui.window_size().0;
     let sidebar = app.main_view != MainView::Settings && app.sidebar_visible(width);
+    // 统一开关动效:占位宽度与浮层位移共用同一条进度(关闭途中仍渲染到 0)。
+    let panel_progress = crate::motion::fold(ui, "sidebar", sidebar);
+    let showing = sidebar || panel_progress > 0.001;
     ui.column().w_fill().h_fill().children(|ui| {
-        // 主区(占位让位,与侧栏同宽)。
+        // 主区(占位让位,宽度随开合动画伸缩)。
         ui.row().w_fill().h_fill().children(|ui| {
-            if sidebar {
-                ui.column().w(app.sidebar_width).h_fill().children(|_| {});
+            if showing {
+                ui.column()
+                    .w(app.sidebar_width * panel_progress)
+                    .h_fill()
+                    .children(|_| {});
             }
             ui.column()
                 .w_fill()
                 .h_fill()
                 .children(|ui| main_column(app, ui));
         });
-        if sidebar {
-            // 浮层面板:底色 + 右缘 1px 线,盖在占位之上(宽度由状态定,拖动即改)。
+        if showing {
+            // 浮层面板:底色 + 右缘 1px 线;收起时整体滑出到窗口左缘之外。
             let panel_width = app.sidebar_width;
+            let offset = -panel_width * (1. - panel_progress);
             let panel_background = ui.theme().muted;
             let border = ui.theme().border;
             ui.row()
                 .absolute()
-                .left(0.)
+                .left(offset)
                 .top(0.)
                 .bottom(0.)
                 .w(panel_width)
@@ -59,7 +66,7 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
             let grab = ui
                 .column()
                 .absolute()
-                .left(panel_width)
+                .left(offset + panel_width)
                 .top(0.)
                 .bottom(0.)
                 .w(SPLIT_GRAB)
