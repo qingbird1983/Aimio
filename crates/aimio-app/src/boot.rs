@@ -171,12 +171,23 @@ fn build_provider(mock: bool, config: &Config) -> Option<Arc<dyn TranslationProv
     })
 }
 
-/// 首帧启动恢复:命令行路径 → 文件夹加工作区 / 文档直接打开;无效路径与无参数走/// `config.startup` 的「启动时打开」。只跑一次(`startup_path` 置位即视为已处理)。
+/// 首帧启动恢复:命令行路径 → 文件夹加工作区 / 文档直接打开;无效路径与无参数走
+/// `config.startup` 的「启动时打开」。只跑一次(`startup_done` 置位)。
 pub(crate) fn apply_startup(app: &mut App, _ui: &mut cpui::Ui<'_>) {
+    if app.startup_done {
+        return;
+    }
+    app.startup_done = true;
     // 启动期一次性:配置里的路径规范化(workspaces/recent),有变化写回。
     normalize_and_save(app);
+    // 已登记的工作区要扫一遍,否则侧栏只有工作区名、内容树是空的。
+    if app.scanned.is_empty() && !app.workspaces.is_empty() {
+        crate::sidebar::rescan(app);
+    }
     startup_notice(app);
     let Some(path) = app.startup_path.take() else {
+        // 没有命令行参数:按配置恢复上次文档 / 上次工作区。
+        apply_startup_policy(app);
         return;
     };
     let path = crate::workspace::absolute(&crate::workspace::native(&path));
@@ -229,11 +240,15 @@ fn apply_startup_policy(app: &mut App) {
     match app.config.startup {
         Startup::Empty => {}
         Startup::LastDocument => {
-            if let Some(recent) = app.config.recent.first() {
-                let path = PathBuf::from(&recent.path);
-                if path.is_file() {
-                    app.switch_to(path);
-                }
+            // 最近文档可能已被移动/删除:取第一条仍存在的。
+            let found = app
+                .config
+                .recent
+                .iter()
+                .map(|item| PathBuf::from(&item.path))
+                .find(|path| path.is_file());
+            if let Some(path) = found {
+                app.switch_to(path);
             }
         }
         Startup::LastWorkspace => {

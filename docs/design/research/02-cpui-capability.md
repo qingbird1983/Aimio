@@ -21,7 +21,7 @@
 | 编辑器 | `textarea`(mono/placeholder/read_only/replace_text/select_text) | ⚠ 基础级(无高亮/行号) |
 | 主题/语言 | `ui.set_theme(Theme::light()/dark())`;`ui.set_locale(Locale::zh_cn()/en())`(i18n feature) | ✅ 已用 |
 | 窗口 | 单标题栏 = `Options::decorations(false)` + 自绘顶栏(非 macOS);`drag_window` / `minimize_window` / `set_window_maximized` / `window_maximized` / `window_focused` / `request_close` / `close_requested` | ✅ 用法已核实(research/02 §3 纪律 10;`integrated_title_bar` 仅 macOS) |
-| 文件对话框 | `show_file_dialog` + `file_dialog_result` | ✅ 已用 |
+| 文件对话框 | `show_file_dialog` + `file_dialog_result`;Windows 文件用 `GetOpenFileNameW`,文件夹上游为 `SHBrowseForFolderW` | ✅ 已用;文件夹是本机补丁改 `IFileDialog`(见 §4) |
 | 快捷键 | `actions!` + keymap `with_overrides`(可序列化→录制可持久化) | ✅ 已用 |
 | 后台 | `std::thread` + `mpsc` + `ui.waker()`;节拍 `request_repaint_after` | ✅ 已用 |
 | 帧间状态 | `ui.local_mut(id, init, f)` | ✅ 已用(图片缓存) |
@@ -35,7 +35,7 @@
 | ~~无离屏渲染~~ → **2026-12-12 修正:cpui-test Harness 提供官方无窗口渲染**(尺寸/主题/字体可设、脚本输入、`snapshot()` 公开帧像素、`png::encode`) | 宫格快照可做真快照管线;AI 可离屏自检 UI | 快照管线 + 自检工具 shot([research/04](04-offscreen-render.md) / [ADR-0002](../adr/ADR-0002-offscreen-via-cpui-test.md)) |
 | 无窗口模糊(DWM acrylic) | 侧栏毛玻璃 | 纯色降级 |
 | 无富文本编辑器(高亮/行号) | 编辑器降级 | textarea;自定义编辑器后续(参考 plinth-editor) |
-| 无 FPS HUD | 性能预算量具 | 自做帧耗时(Phase-1 backlog) |
+| 无 FPS HUD | 性能预算量具 | 不复刻(GPUI 特供;cpui 无帧耗时探针,见 P-002);改用离屏基准 `examples/perf.rs` + [research/05](05-preview-frame-budget.md) |
 | 无逐边 border(border_r/border_b) | 细节样式 | separator / vertical_separator 组合 |
 | `Container::children` 返回 () | 拿不到 Response | 用 `children_with_response` |
 
@@ -82,3 +82,15 @@
 > 结论:cpui 面积足够支撑复刻(弹层/虚拟化/主题/快捷键/后台模式齐);「离屏渲染」缺口已被
 > research/04 修正(cpui-test Harness);模糊与富编辑器维持降级形态。UI 返工的关键不在框架能力,
 > 在**组件层与视觉纪律**(research/03)。
+
+## 5. 本地补丁记录(改动 cpui 源码,非配置绕过)
+
+cpui 是 path 依赖(`local/paths.md`),允许本机打小补丁;补丁在 cpui 仓库单独提交,
+升级上游时要重放/合并。补丁只改实现,不改 cpui 的公开 API。
+
+| 日期 | cpui 提交 | 改动 | 原因 |
+|---|---|---|---|
+| 2026-12-13 | `27dfec8` | `platform/windows/file_dialog.rs`:文件夹选择从 `SHBrowseForFolderW` 换成 `IFileDialog` + `FOS_PICKFOLDERS` | 前者是 Win7 风格的小树面板,不是用户期望的资源管理器;后者与「打开文件」同一套现代对话框 |
+
+> 另:cpui 的 `ui.animate` 时长按数值跨度缩放(0→1 才等于 `theme.motion`),
+> 用错了会慢几十倍——这是用法陷阱,不是 cpui 缺陷,见 `.agents/CONTEXT.md` 关键提醒。

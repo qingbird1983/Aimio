@@ -69,6 +69,8 @@ pub(crate) struct App {
     // ===== 启动(boot) =====
     /// 命令行给定的路径:文档直接打开;文件夹加为工作区。
     pub(crate) startup_path: Option<PathBuf>,
+    /// 启动恢复已执行(无命令行参数时也能只跑一次)。
+    pub(crate) startup_done: bool,
     /// `--mock-translator`:演示引擎走通闭环(M3 用)。
     pub(crate) mock: bool,
     pub(crate) config: Config,
@@ -261,6 +263,7 @@ impl App {
             .unwrap_or_default();
         Self {
             startup_path,
+            startup_done: false,
             mock,
             config,
             config_file,
