@@ -795,6 +795,36 @@ fn gallery_hover_opens_and_recovers() {
     let _ = fs::remove_dir_all(&root);
 }
 
+/// 回归守门:指针停在卡内悬停按钮上,卡必须保持打开(settle 若仍振荡会因"永不停"
+/// 直接 panic)。hot 归按钮时卡若按 Response::hovered() 判定会收回 → 按钮消失 →
+/// 指针落回卡 → 再打开,无限弹跳;几何悬停口径(plinth library.rs 同源)不互斥。
+#[test]
+fn gallery_hover_survives_pointer_on_buttons() {
+    let root = workspace("hover-button-oscillation");
+    let mut harness = Harness::with(
+        Setup::new().size(900, 600),
+        aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+    );
+    harness.settle();
+    let sub = harness.get(Role::Button, "sub").rect();
+    let center = (sub.x + sub.w / 2., sub.y + sub.h / 2.);
+
+    // 悬停建立,然后指针移到「⋯」按钮中心(几何上仍在卡矩形内)。
+    harness.move_to(center);
+    harness.settle();
+    harness.move_to((sub.right() - 28., sub.bottom() - 28.));
+    // 收敛即通过:若按钮消失/卡收回形成振荡,settle 会因永不停而 panic。
+    harness.settle();
+
+    // 指针再移到「+」按钮、回到卡中心,同样必须稳定。
+    harness.move_to((sub.right() - 50., sub.bottom() - 28.));
+    harness.settle();
+    harness.move_to(center);
+    harness.settle();
+
+    let _ = fs::remove_dir_all(&root);
+}
+
 /// 回归守门(gallery-cards §7):实机点击的按住序列(hover 建立 → 按住 ~300ms →
 /// 按下微动 → 松开)——armed 链路全程存活,松开起表而不是硬切。
 #[test]

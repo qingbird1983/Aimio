@@ -79,59 +79,22 @@ impl CardSpring {
 }
 
 /// 一张卡:命中区 = 卡界;绘制层扩出 [`OVERHANG`] 且被动(指针穿透);悬停按钮浮在卡内。
+///
+/// 悬停判定 = **几何包含**(指针是否在卡矩形内),不取框架的 `Response::hovered()`:
+/// 指针落在卡内悬停按钮上时,框架 hot 归按钮,若按 hot 判定,卡会立刻收回 → 按钮随
+/// reveal 消失 → 指针落回卡 → 再打开,无限振荡(实机纸张弹跳 bug)。plinth 的
+/// library.rs 也是几何口径(自管命中表,按钮矩形与卡矩形不互斥)。
+/// 弹簧 advance 放在命中层之后、绘制层之前:目标用**本帧**几何悬停,无滞后一帧,
+/// 变化帧即动即 repaint,不依赖下一帧是否存在。
 pub(super) fn card_view(ui: &mut Ui<'_>, card: &Card, width: f32, height: f32) -> CardHit {
     let theme = ui.theme();
-    let hovered = ui.local_mut(("gallery-hover", &card.path), || false, |state| *state);
-
-    // 弹簧组(§5.1):目标随 hover,每帧 advance;未静止请求下一帧。
-    let now = ui.elapsed();
-    let mut moving = false;
     let mut pose = FolderPose {
-        flap: if hovered { 1. } else { 0. },
+        flap: 0.,
         papers: [0.; 3],
         dip: 0.,
     };
-    ui.local_mut(
-        ("gallery-spring", &card.path),
-        || {
-            super::debug_log(&format!("{}: spring REINIT (hovered={hovered})", card.name));
-            CardSpring::new(card.dir, hovered)
-        },
-        |state| {
-            let dt = state
-                .last
-                .map(|last| now.saturating_sub(last).as_secs_f32().clamp(0.001, 0.032))
-                .unwrap_or(1. / 120.);
-            state.last = Some(now);
-            let target = if hovered { 1. } else { 0. };
-            state.flap.retarget(target);
-            moving |= state.flap.step(dt);
-            if let Some(papers) = &mut state.papers {
-                for paper in papers {
-                    paper.retarget(target);
-                    moving |= paper.step(dt);
-                }
-            }
-            if let Some(dip) = &mut state.dip {
-                moving |= dip.step(dt);
-            }
-            pose = FolderPose {
-                flap: state.flap.p.clamp(0., 1.),
-                papers: {
-                    let mut values = [0.; 3];
-                    if let Some(papers) = &state.papers {
-                        for (index, paper) in papers.iter().enumerate() {
-                            values[index] = paper.p.clamp(0., 1.);
-                        }
-                    }
-                    values
-                },
-                dip: state.dip.as_ref().map(|s| s.p).unwrap_or(0.),
-            };
-        },
-    );
 
-    let ((hit, buttons), _) = ui
+    let ((hit, buttons, moving), _) = ui
         .column()
         .w(width)
         .h(height)
@@ -139,6 +102,75 @@ pub(super) fn card_view(ui: &mut Ui<'_>, card: &Card, width: f32, height: f32) -
             column.shadow(16., 5., theme.shadow.alpha(0.05))
         })
         .children_with_response(|ui| {
+            // 1) 命中层(可访问名也在它上)。绘制层随后声明,画在其上但不抢命中(passive)。
+            let hit = ui
+                .canvas(Sizing::FILL, Sizing::FILL)
+                .aria_role(cpui::accesskit::Role::Button)
+                .aria_label(card.name.clone())
+                .paint(|_| {});
+
+            // 2) 几何悬停(本帧;rect 是上一帧布局值,布局静态时逐帧相同)。
+            let hovered = ui.pointer().is_some_and(|(x, y)| hit.rect().contains(x, y));
+
+            // 3) 弹簧组(§5.1):目标 = 本帧几何悬停,同帧 advance;按下边沿给 dip 冲量(§5.2)。
+            let now = ui.elapsed();
+            let (moving, pose_now) = ui.local_mut(
+                ("gallery-spring", &card.path),
+                || {
+                    super::debug_log(&format!("{}: spring REINIT (hovered={hovered})", card.name));
+                    CardSpring::new(card.dir, hovered)
+                },
+                |state| {
+                    let dt = state
+                        .last
+                        .map(|last| now.saturating_sub(last).as_secs_f32().clamp(0.001, 0.032))
+                        .unwrap_or(1. / 120.);
+                    state.last = Some(now);
+                    let target = if hovered { 1. } else { 0. };
+                    if state.flap.to != target {
+                        super::debug_log(&format!("{}: hover target -> {target}", card.name));
+                    }
+                    state.flap.retarget(target);
+                    let mut moving = state.flap.step(dt);
+                    if let Some(papers) = &mut state.papers {
+                        for paper in papers {
+                            paper.retarget(target);
+                            moving |= paper.step(dt);
+                        }
+                    }
+                    if let Some(dip) = &mut state.dip {
+                        moving |= dip.step(dt);
+                    }
+                    let pressed = hit.pressed();
+                    if card.dir
+                        && pressed
+                        && !state.pressed_prev
+                        && let Some(dip) = &mut state.dip
+                    {
+                        dip.impulse(crate::motion::GALLERY_DIP_IMPULSE);
+                        moving = true;
+                    }
+                    state.pressed_prev = pressed;
+                    let pose = FolderPose {
+                        flap: state.flap.p.clamp(0., 1.),
+                        papers: {
+                            let mut values = [0.; 3];
+                            if let Some(papers) = &state.papers {
+                                for (index, paper) in papers.iter().enumerate() {
+                                    values[index] = paper.p.clamp(0., 1.);
+                                }
+                            }
+                            values
+                        },
+                        dip: state.dip.as_ref().map(|s| s.p).unwrap_or(0.),
+                    };
+                    (moving, pose)
+                },
+            );
+            // pose 供绘制闭包借用(渲染期执行,此时已是本帧值)。
+            pose = pose_now;
+
+            // 4) 绘制层:四周扩 OVERHANG 的被动 canvas,不被裁、不抢命中。
             ui.column()
                 .absolute()
                 .left(-OVERHANG)
@@ -156,13 +188,9 @@ pub(super) fn card_view(ui: &mut Ui<'_>, card: &Card, width: f32, height: f32) -
                             }
                         });
                 });
-            let hit = ui
-                .canvas(Sizing::FILL, Sizing::FILL)
-                .aria_role(cpui::accesskit::Role::Button)
-                .aria_label(card.name.clone())
-                .paint(|_| {});
-            // 悬停按钮(§6):+ 在左 ⋯ 在右,28×28,距右 / 底 14;透明度 = reveal,
-            // 渲染阈值 0.01、命中阈值 0.2。
+
+            // 5) 悬停按钮(§6):+ 在左 ⋯ 在右,28×28,距右 / 底 14;透明度 = reveal,
+            //    渲染阈值 0.01、命中阈值 0.2。
             let buttons = if pose.flap > 0.01 {
                 let scale = 0.7 + 0.3 * pose.flap;
                 let icon = 15. * scale;
@@ -195,47 +223,9 @@ pub(super) fn card_view(ui: &mut Ui<'_>, card: &Card, width: f32, height: f32) -
             } else {
                 (None, None)
             };
-            (hit, buttons)
+            (hit, buttons, moving)
         });
     let (new_doc, more) = buttons;
-    let mut hover_switched = false;
-    ui.local_mut(
-        ("gallery-hover", &card.path),
-        || false,
-        |state| {
-            let prev = *state;
-            *state = hit.hovered();
-            // 悬停跨帧变化必须保证下一帧存在:弹簧在构建开头 advance,读到的是上一帧的
-            // 悬停值——变化帧本身弹簧不动(不 repaint 帧流就断,悬停状态会粘住,直到
-            // 某次点击或悬停再变化才勉强推进一步)。repaint 在闭包外请求。
-            if prev != *state {
-                super::debug_log(&format!("{}: hover {prev} -> {}", card.name, *state));
-                hover_switched = true;
-            }
-        },
-    );
-    if hover_switched {
-        ui.request_repaint();
-    }
-
-    // 按下回弹(§5.2):press 边沿给 dip 一次速度冲量(仅文件夹卡)。
-    if card.dir {
-        ui.local_mut(
-            ("gallery-spring", &card.path),
-            || CardSpring::new(card.dir, hovered),
-            |state| {
-                let pressed = hit.pressed();
-                if pressed
-                    && !state.pressed_prev
-                    && let Some(dip) = &mut state.dip
-                {
-                    dip.impulse(crate::motion::GALLERY_DIP_IMPULSE);
-                    moving = true;
-                }
-                state.pressed_prev = pressed;
-            },
-        );
-    }
     if moving {
         ui.request_repaint();
     }
