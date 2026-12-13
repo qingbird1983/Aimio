@@ -169,6 +169,29 @@ fn tree_row_menu_stays_open_over_the_panel() {
 }
 
 #[test]
+fn tree_row_lights_up_from_the_pointer() {
+    let root = workspace("rail-hover");
+    let mut harness = Harness::with(
+        Setup::new().size(1300, 820),
+        aimio_app::offscreen(
+            "document",
+            Some(root.join("a.md")),
+            Some(root.clone()),
+            false,
+        ),
+    );
+    harness.settle();
+    let at = (100., 48. + 30. + 15.);
+    let before = pixel_at(harness.snapshot(), 1300., at.0, at.1);
+    harness.move_to(at);
+    // 悬停用当前指针与上一帧画布矩形,同一帧就亮,不必等下一帧。
+    let after = pixel_at(harness.snapshot(), 1300., at.0, at.1);
+    assert_ne!(after, before, "row under the pointer shows its hover pill");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn dragging_the_sidebar_edge_resizes_the_rail() {
     let root = workspace("rail-drag");
     let mut harness = Harness::with(
