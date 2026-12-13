@@ -448,12 +448,28 @@ fn render_table(ui: &mut cpui::Ui<'_>, node: &Node, colors: &DocumentColors, ali
     let _ = colors;
 }
 
-/// 链接点击:系统默认浏览器打开(Windows `start`;macOS `open`;Linux `xdg-open`)。
+/// 只打开有明确协议的链接：文档内容不可信，别把任意字符串交给系统。
+fn openable_link(url: &str) -> bool {
+    let lower = url.trim().to_ascii_lowercase();
+    ["http://", "https://", "mailto:"]
+        .iter()
+        .any(|scheme| lower.starts_with(scheme))
+}
+
+/// 链接点击:系统默认浏览器打开(Windows 用协议处理器;macOS `open`;Linux `xdg-open`)。
+///
+/// Windows 不走 `cmd /c start`：`cmd` 会把 URL 里的 `&` / `|` 当命令分隔符，
+/// 恶意文档的链接因此可以执行任意命令。`rundll32 url.dll,FileProtocolHandler`
+/// 直接接收一个参数，不经过 shell。
 pub(crate) fn open_in_browser(url: &str) {
+    let url = url.trim();
+    if !openable_link(url) {
+        return;
+    }
     #[cfg(target_os = "windows")]
     let mut command = {
-        let mut command = std::process::Command::new("cmd");
-        command.args(["/c", "start", "", url]);
+        let mut command = std::process::Command::new("rundll32.exe");
+        command.args(["url.dll,FileProtocolHandler", url]);
         command
     };
     #[cfg(target_os = "macos")]
@@ -469,4 +485,20 @@ pub(crate) fn open_in_browser(url: &str) {
         command
     };
     let _ = command.spawn();
+}
+
+#[cfg(test)]
+mod link_tests {
+    use super::openable_link;
+
+    #[test]
+    fn only_explicit_web_and_mail_links_are_opened() {
+        assert!(openable_link("https://example.com/a?b=1&c=2"));
+        assert!(openable_link("HTTP://Example.com"));
+        assert!(openable_link("mailto:a@example.com"));
+        assert!(!openable_link("javascript:alert(1)"));
+        assert!(!openable_link("file:///C:/Windows/System32/calc.exe"));
+        assert!(!openable_link("calc.exe"));
+        assert!(!openable_link(""));
+    }
 }

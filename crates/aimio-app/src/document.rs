@@ -142,6 +142,8 @@ impl App {
         self.editor = text.clone();
         self.saved_text = text;
         self.dirty = false;
+        // 查找命中是上一份文档的字节范围，不能带到新文档。
+        self.find.reset_matches();
         self.running = false;
         self.progress = None;
         self.failures.clear();
@@ -210,6 +212,7 @@ impl App {
         self.editor.clear();
         self.saved_text.clear();
         self.dirty = false;
+        self.find.reset_matches();
         self.running = false;
         self.progress = None;
         self.failures.clear();

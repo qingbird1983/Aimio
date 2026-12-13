@@ -132,7 +132,7 @@ pub(crate) fn static_proxy_from_config(proxy: &ProxySettings) -> Option<String> 
 ///
 /// 与原版 `build_engine` 一致;返回值同时携带 mock 标志会重复 `App.mock`,
 /// 所以这里只返回 provider(mock 标志由调用方直接传递)。
-fn build_provider(mock: bool, config: &Config) -> Option<Arc<dyn TranslationProvider>> {
+pub(crate) fn build_provider(mock: bool, config: &Config) -> Option<Arc<dyn TranslationProvider>> {
     if mock {
         return Some(Arc::new(EchoProvider::with_delay(Duration::from_millis(
             120,
@@ -379,4 +379,21 @@ pub(crate) fn offscreen(
         _ => {}
     }
     app
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn provider_follows_the_configured_free_source() {
+        let mut config = Config::default();
+        let provider = build_provider(false, &config).expect("free provider");
+        assert_eq!(provider.name(), "free:microsoft");
+
+        // 设置页换免费源后重建 provider 必须换源，不能等重启。
+        config.features.translation.free_source = Some("google".to_owned());
+        let provider = build_provider(false, &config).expect("free provider");
+        assert_eq!(provider.name(), "free:google");
+    }
 }

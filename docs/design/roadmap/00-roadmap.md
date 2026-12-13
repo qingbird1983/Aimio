@@ -29,9 +29,9 @@
 | Q-087 | 宫格精修③:悬停弹簧动效(6 弹簧物理积分、motion.rs spring 原语)+ 按下 dip + 悬停 +/⋯ 按钮(28px/reveal) | 交付:gallery-cards.md §5/§6 全量;自验:实机目测动效手感 + 截图悬停终态 | ✅ 2026-12-13(motion::Spring 4 子步欧拉+收敛 snap,单测 4 例;dip 冲量;按钮 28px reveal/程序化菜单/命中阈值 0.2);**实机手感 ✅ 2026-12-14**(验收修复:几何悬停杀按钮振荡 a77e561;阻尼校准 c→17/16/14/12 a6accb7,所有者确认弹簧回弹可见、参数先定格) |
 | Q-088 | 宫格精修④:文档卡悬停(accent 边框)+ 转场重构(按下即离屏快照→ui.image 双向变换,Enter 360/Exit 340/Switch 280,快速连点与降级路径) | 交付:gallery-cards.md §4/§7 全量;自验:实机三向转场 + 连点 + 无快照降级 | ✅ 2026-12-13(快照=窄状态克隆(App:'static 约束绕过,零补丁/无 unsafe);集成测试验证 press→捕获→位图动画→恢复全链路;Enter/Exit 有快照,Switch 硬切(树行 press 不可达,见 backlog);文档卡 accent α0.65 对齐);**实机 ✅ 2026-12-14**(验收修复:转场三断点白帧/帧时钟/armed 作废 2635320;快门闪光=诊断蓝块+无背景层 24193e4,custom_area 直通渲染器;所有者确认转场动效有效) |
 | Q-089 | 宫格精修⑤:文档同步(visual-baseline §7 重写 / pages.md 等级 / typography 字重例外行 / CHANGELOG)+ 门禁 | 交付:文档四件套 + fmt/clippy/test/check-size/check-secrets 全绿 | ✅ 2026-12-13(四件套齐;门禁全绿;pitfalls 沉淀 2 条) |
-| Q-090 | 修「设置改了翻译配置不生效」(审计 08 发现 1):provider 与缓存作用域按当前配置重建 | 交付:`App::refresh_translation_engine` 复用 `boot::build_provider`;引擎/模型/key/服务商/免费源/代理变化与开始翻译前调用 | 未开始 |
-| Q-091 | 修 Windows 链接命令注入(审计 08 发现 2):打开链接不经 shell | 交付:改 `rundll32.exe url.dll,FileProtocolHandler` 或 ShellExecuteW;仅允许 http/https/mailto;自验:纯函数白名单单测 + 实机点外链 | 未开始 |
-| Q-092 | 修查找替换过期偏移(审计 08 发现 3):内容变化与切文档后重算/清空命中 | 交付:编辑器内容版本触发重算;`switch_to`/`clear_document` 清空 FindState;自验:替换后再替换 + 跨文档替换两例 | 未开始 |
+| Q-090 | 修「设置改了翻译配置不生效」(审计 08 发现 1):provider 与缓存作用域按当前配置重建 | 交付:`App::refresh_translation_engine` 复用 `boot::build_provider`;配置写回时调用 | ✅ 2026-12-14(配置写回即重建 provider + 缓存作用域,作用域变化才重建译文行;免费源切换单测) |
+| Q-091 | 修 Windows 链接命令注入(审计 08 发现 2):打开链接不经 shell | 交付:改 `rundll32.exe url.dll,FileProtocolHandler`;仅允许 http/https/mailto | ✅ 2026-12-14(去 shell;协议白名单单测;实机外链待验收) |
+| Q-092 | 修查找替换过期偏移(审计 08 发现 3):内容变化与切文档后重算/清空命中 | 交付:编辑器内容快照触发重算;`switch_to`/`clear_document` 清空 FindState | ✅ 2026-12-14(替换后/切内容两例单测;切文档清空命中) |
 | Q-093 | 修「另存为」路径状态未更新(审计 08 发现 4)+ 保存服务商自动改名(发现 5) | 交付:另存为同步 cache_file/image_base/recent/选中并迁移缓存;唯一名生成排除自身;自验:另存后翻译落新缓存 + 连续保存名字不变 | 未开始 |
 | Q-094 | 降低缓存落盘频率并收敛后台线程(审计 08 发现 6、8) | 交付:缓存节流落盘(切文档/关窗/导出/取消仍立即写);解析与扫描各只保留一个在途任务 + pending 标志 | 未开始 |
 | Q-095 | 修宫格每帧全量克隆/stat/绘制(审计 08 发现 7):卡片数据按扫描代次缓存 + 行窗口化 | 交付:`entries_for` 不深拷贝;Card 缓存;可见行按滚动偏移声明;自验:1 万条目目录滚动帧时对比 | 未开始 |

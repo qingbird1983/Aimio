@@ -92,6 +92,11 @@ impl TranslationCache {
         self.scope = scope.into();
     }
 
+    /// 当前作用域（设置变化后判断是否要重建视图）。
+    pub fn scope(&self) -> &str {
+        &self.scope
+    }
+
     /// 设置只读回退作用域（兼容迁移前的旧缓存）。命中回退条目时不搬移、不覆盖；
     /// 新译文仍写主作用域，因此切走后旧条目不会被改写。
     pub fn set_fallback_scopes(&mut self, scopes: impl IntoIterator<Item = String>) {

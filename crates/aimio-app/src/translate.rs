@@ -147,6 +147,19 @@ impl App {
         self.rebuild_translation_rows();
     }
 
+    /// 按当前配置重建 provider 与缓存作用域。
+    ///
+    /// provider 只在启动时构建会让设置页改动不生效(换引擎 / 模型 / key / 免费源 / 代理
+    /// 都要重启);配置写回时调用这里,作用域变了就按新作用域重建译文行。
+    pub(crate) fn refresh_translation_engine(&mut self) {
+        let old_scope = self.cache.scope().to_owned();
+        self.provider = crate::boot::build_provider(self.mock, &self.config);
+        self.apply_cache_scope();
+        if self.translation_on && old_scope != self.cache.scope() {
+            self.rebuild_translation_rows();
+        }
+    }
+
     /// 视图模式:对照(原文 + 引用译文)或仅译文(原版 `ViewMode`)。
     pub(crate) fn view_mode(&self) -> aimio_translate::ViewMode {
         if self.translation_side_by_side {

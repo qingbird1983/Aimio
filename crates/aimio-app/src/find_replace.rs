@@ -25,7 +25,31 @@ pub(crate) struct FindState {
     pub(crate) matches: Vec<Range<usize>>,
     /// 最近一次计算 matches 用的 query(变化才重算)。
     pub(crate) searched: String,
+    /// 最近一次计算 matches 时的编辑器内容(替换 / 切换文档后偏移会失效)。
+    pub(crate) snapshot: String,
     pub(crate) current: usize,
+}
+
+impl FindState {
+    /// 丢弃命中列表(切换 / 清空文档时调用；下一帧按新内容重算)。
+    pub(crate) fn reset_matches(&mut self) {
+        self.matches.clear();
+        self.searched.clear();
+        self.snapshot.clear();
+        self.current = 0;
+    }
+}
+
+/// 搜索词或编辑器内容变了才重算命中：替换与切换文档都会改动内容，
+/// 旧字节范围不能继续用于下一次替换。
+fn sync_matches(state: &mut FindState, value: &str) {
+    if state.query == state.searched && state.snapshot == value {
+        return;
+    }
+    state.searched = state.query.clone();
+    state.snapshot = value.to_owned();
+    state.matches = matches(value, &state.query);
+    state.current = 0;
 }
 
 impl App {
@@ -86,12 +110,8 @@ pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>, editor: &cpui::Response
         tr(locale, Text::ReplaceAll),
     );
 
-    // query 变化才重算命中(大文档每帧搜索不可接受)。
-    if app.find.query != app.find.searched {
-        app.find.searched = app.find.query.clone();
-        app.find.matches = matches(&app.editor, &app.find.query);
-        app.find.current = 0;
-    }
+    // 搜索词或内容变化才重算命中(大文档每帧搜索不可接受；替换后内容会变)。
+    sync_matches(&mut app.find, &app.editor);
 
     ui.row()
         .items_center()
@@ -243,5 +263,31 @@ mod tests {
     #[test]
     fn empty_needle_has_no_matches() {
         assert!(matches("abc", "").is_empty());
+    }
+
+    #[test]
+    fn matches_recompute_after_replace_changes_content() {
+        let mut state = FindState {
+            query: "foo".to_owned(),
+            ..FindState::default()
+        };
+        sync_matches(&mut state, "foo foo");
+        assert_eq!(state.matches, vec![0..3, 4..7]);
+
+        // 模拟替换掉后一处：内容变了，旧范围不能继续用于下一次替换。
+        sync_matches(&mut state, "foo bar");
+        assert_eq!(state.matches, vec![0..3]);
+    }
+
+    #[test]
+    fn switching_content_with_the_same_query_recomputes() {
+        let mut state = FindState {
+            query: "foo".to_owned(),
+            ..FindState::default()
+        };
+        sync_matches(&mut state, "foo foo");
+        state.reset_matches();
+        sync_matches(&mut state, "bar foo");
+        assert_eq!(state.matches, vec![4..7]);
     }
 }
