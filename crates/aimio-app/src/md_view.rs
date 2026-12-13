@@ -347,11 +347,22 @@ fn render_table(ui: &mut cpui::Ui<'_>, node: &Node, colors: &DocumentColors, ali
     let Some(header) = rows.first() else {
         return;
     };
+    // 列宽按内容比例分配(每列取最长字符数,收界 4..32);原版表格列宽同样由内容决定。
+    let width_count = header.len();
+    let mut weights = vec![4usize; width_count];
+    for row in &rows {
+        for (index, cell) in row.iter().enumerate().take(width_count) {
+            weights[index] = weights[index].max(cell.chars().count()).clamp(4, 32);
+        }
+    }
+    let total: usize = weights.iter().sum();
+    let available = ui.available_width();
     let columns: Vec<TableColumn> = header
         .iter()
         .enumerate()
         .map(|(index, label)| {
-            let mut column = TableColumn::new(label.as_str());
+            let share = weights[index] as f32 / total.max(1) as f32;
+            let mut column = TableColumn::new(label.as_str()).w(available * share);
             if let Some(cell_align) = align.get(index) {
                 column = match cell_align {
                     MdAlign::Center => column.align(cpui::Align::Center),
@@ -375,25 +386,45 @@ fn render_table(ui: &mut cpui::Ui<'_>, node: &Node, colors: &DocumentColors, ali
     let _ = colors;
 }
 
-/// 本地图片:相对路径解析 + 解码缓存(cpui 的帧间 `local` 状态,不进 App);
-/// 远程图片随渲染升级(磁盘缓存管线)。
+/// 块级图片:相对路径 / data URL 解析 + 解码缓存(cpui 帧间 `local`,不进 App)。
+/// 远程 http(s) 图片按链接占位(网络只在 translate/update,standards/01 §2);SVG 同样占位。
 fn render_image(ui: &mut cpui::Ui<'_>, base: &Path, url: &str, alt: &str, colors: &DocumentColors) {
-    let Some(path) = resolve_image(base, url) else {
+    let url = url.trim();
+    let loaded = if url.starts_with("data:") {
+        let key = url.to_owned();
+        Some(ui.local_mut(
+            "aimio-md-image-cache",
+            HashMap::<String, Option<cpui::Bitmap>>::new,
+            |cache| match cache.get(&key) {
+                Some(bitmap) => bitmap.clone(),
+                None => {
+                    let decoded = decode_data_url(&key);
+                    cache.insert(key.clone(), decoded.clone());
+                    decoded
+                }
+            },
+        ))
+    } else {
+        resolve_image(base, url).map(|path| {
+            let key = path.display().to_string();
+            ui.local_mut(
+                "aimio-md-image-cache",
+                HashMap::<String, Option<cpui::Bitmap>>::new,
+                |cache| match cache.get(&key) {
+                    Some(bitmap) => bitmap.clone(),
+                    None => {
+                        let decoded = load_bitmap(&path);
+                        cache.insert(key.clone(), decoded.clone());
+                        decoded
+                    }
+                },
+            )
+        })
+    };
+    let Some(loaded) = loaded else {
         ui.text(format!("🔗 {url}")).muted();
         return;
     };
-    let loaded = ui.local_mut(
-        "aimio-md-image-cache",
-        HashMap::<PathBuf, Option<cpui::Bitmap>>::new,
-        |cache| match cache.get(&path) {
-            Some(bitmap) => bitmap.clone(),
-            None => {
-                let decoded = load_bitmap(&path);
-                cache.insert(path.clone(), decoded.clone());
-                decoded
-            }
-        },
-    );
     match loaded {
         Some(bitmap) => {
             // 飞书基准:块级图片水平居中,按正文列宽等比收缩(只缩小不放大),alt 作 12px 题注。
@@ -424,25 +455,72 @@ fn render_image(ui: &mut cpui::Ui<'_>, base: &Path, url: &str, alt: &str, colors
     }
 }
 
-/// 解码:按扩展名选 png / jpeg(webp/gif 的解码随渲染升级接 cpui feature)。
+/// 解码:按扩展名选 png / jpeg / webp。
 fn load_bitmap(path: &PathBuf) -> Option<cpui::Bitmap> {
     let bytes = std::fs::read(path).ok()?;
-    if path
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
-    {
+    let ext = path.extension().and_then(|ext| ext.to_str()).unwrap_or("");
+    if ext.eq_ignore_ascii_case("png") {
         cpui::Bitmap::from_png(&bytes).ok()
-    } else if path
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("jpg"))
-        || path
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("jpeg"))
-    {
+    } else if ext.eq_ignore_ascii_case("jpg") || ext.eq_ignore_ascii_case("jpeg") {
         cpui::Bitmap::from_jpeg(&bytes).ok()
+    } else if ext.eq_ignore_ascii_case("webp") {
+        cpui::Bitmap::from_webp(&bytes).ok()
     } else {
         None
     }
+}
+
+/// `data:image/png;base64,...` → 位图;只收 base64 的 png / jpeg / webp。
+fn decode_data_url(url: &str) -> Option<cpui::Bitmap> {
+    let rest = url.strip_prefix("data:")?;
+    let (meta, payload) = rest.split_once(',')?;
+    if !meta.contains(";base64") {
+        return None;
+    }
+    let mime = meta.split(';').next().unwrap_or("");
+    let bytes = decode_base64(payload)?;
+    if mime.eq_ignore_ascii_case("image/png") {
+        cpui::Bitmap::from_png(&bytes).ok()
+    } else if mime.eq_ignore_ascii_case("image/jpeg") {
+        cpui::Bitmap::from_jpeg(&bytes).ok()
+    } else if mime.eq_ignore_ascii_case("image/webp") {
+        cpui::Bitmap::from_webp(&bytes).ok()
+    } else {
+        None
+    }
+}
+
+/// 标准 base64 解码(忽略空白;缺省补 `=`;遇到非法字符返回 None)。
+fn decode_base64(input: &str) -> Option<Vec<u8>> {
+    fn value(byte: u8) -> Option<u8> {
+        match byte {
+            b'A'..=b'Z' => Some(byte - b'A'),
+            b'a'..=b'z' => Some(byte - b'a' + 26),
+            b'0'..=b'9' => Some(byte - b'0' + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    }
+    let mut out = Vec::with_capacity(input.len() / 4 * 3);
+    let mut buffer = 0u32;
+    let mut bits = 0u32;
+    for byte in input.bytes() {
+        if byte == b'=' {
+            break;
+        }
+        if byte.is_ascii_whitespace() {
+            continue;
+        }
+        let digit = value(byte)?;
+        buffer = (buffer << 6) | digit as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((buffer >> bits) as u8);
+        }
+    }
+    Some(out)
 }
 
 /// 链接点击:系统默认浏览器打开(Windows `start`;macOS `open`;Linux `xdg-open`)。
@@ -466,4 +544,30 @@ pub(crate) fn open_in_browser(url: &str) {
         command
     };
     let _ = command.spawn();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn base64_decodes_padded_and_unpadded_input() {
+        assert_eq!(
+            decode_base64("aGVsbG8=").as_deref(),
+            Some(b"hello".as_slice())
+        );
+        assert_eq!(
+            decode_base64("aGVsbG8").as_deref(),
+            Some(b"hello".as_slice())
+        );
+        assert_eq!(decode_base64("8J+RjQ==").as_deref(), Some("👍".as_bytes()));
+        assert!(decode_base64("not base64!").is_none());
+    }
+
+    #[test]
+    fn data_url_rejects_non_base64_and_unknown_mime() {
+        // SVG data URL 与 URL 编码的 payload 都不解码(按链接占位)。
+        assert!(decode_data_url("data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=").is_none());
+        assert!(decode_data_url("data:image/png,%89PNG").is_none());
+    }
 }

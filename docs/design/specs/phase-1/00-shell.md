@@ -229,6 +229,17 @@ relative(size_full)
 - 与源码差异：折叠高度过渡动画未做（cpui 只有数值 animate，没有 with_animation 容器）；
   行尾按钮用按钮自身点击区（原版按指针横坐标分段判定），视觉尺寸随 cpui。
 
+### 16. 预览图片与表格（md_view.rs）
+
+- **图片**：本地相对路径按文档目录解析，png / jpeg / webp 解码为 cpui 位图（帧间 `local` 缓存，
+  按路径或 data URL 作键）；块级图片居中、按正文列宽等比缩小（不放大）、alt 作 12px 题注。
+- **data URL**：`data:image/{png,jpeg,webp};base64,...` 解码显示（内置 base64 解码，
+  非法字符 / 非 base64 的 data URL 返回 None）。
+- **占位**：`http(s)` 远程图（网络只在 translate/update，standards/01 §2）、SVG（cpui 无矢量渲染）、
+  解码失败 → 图标 + 文件名（图片）或链接文本，不静默丢内容。
+- **表格**：cpui table，列宽按各列最长内容字符数比例分配（收界 4..32），对齐按 GFM align。
+- 与源码差异：SVG 与远程图片是占位（源码有 HTML 渲染与磁盘缓存管线）；GIF 暂不解码。
+
 ## 验收
 
 - 1440 / 1100 / 800 / 500 四档宽度截图：侧栏自动收放、顶栏动作逐级让位、面包屑截断。
