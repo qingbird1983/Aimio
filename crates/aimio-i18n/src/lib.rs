@@ -64,6 +64,7 @@ texts! {
     AddFolderPrompt,
     Settings,
     ToggleSidebar,
+    SidebarFiles,
     SidebarEmptyTitle,
     SidebarEmptyHint,
     GalleryEmpty,

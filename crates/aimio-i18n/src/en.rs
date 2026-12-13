@@ -22,6 +22,7 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::AddFolderPrompt => "Select a folder to add",
         Text::Settings => "Settings",
         Text::ToggleSidebar => "Collapse / expand sidebar",
+        Text::SidebarFiles => "File tree",
         Text::SidebarEmptyTitle => "No folders yet",
         Text::SidebarEmptyHint => "Add one with the button above, or press Ctrl+Shift+O.",
         Text::GalleryEmpty => "No Markdown documents in this folder",

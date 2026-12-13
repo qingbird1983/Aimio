@@ -22,6 +22,7 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::AddFolderPrompt => "选择要添加的文件夹",
         Text::Settings => "设置",
         Text::ToggleSidebar => "收起 / 展开侧栏",
+        Text::SidebarFiles => "文件树",
         Text::SidebarEmptyTitle => "还没有文件夹",
         Text::SidebarEmptyHint => "点上方按钮添加一个，或按 Ctrl+Shift+O。",
         Text::GalleryEmpty => "此文件夹没有 Markdown 文档",
