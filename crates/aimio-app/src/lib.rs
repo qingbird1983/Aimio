@@ -34,6 +34,7 @@ mod settings_shortcuts;
 mod settings_translation;
 mod shortcuts;
 mod sidebar;
+mod sidebar_row;
 mod title_bar;
 mod tokens;
 mod translate;
