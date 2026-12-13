@@ -80,28 +80,17 @@ fn render_page(app: &mut App, ui: &mut cpui::Ui<'_>) {
     reading(app, ui, true);
 }
 
-/// 阅读栏:正文(scroll);capped = 单栏(套列宽上限)。
+/// 阅读栏:正文(scroll)。左右统一留 24px;单栏再套列宽上限(全宽 = 可用宽)。
 fn reading(app: &mut App, ui: &mut cpui::Ui<'_>, capped: bool) {
-    if capped {
-        let window_w = ui.window_size().0;
-        // 列宽按文档区可用宽度算(减去可见侧栏),不是整窗宽:用整窗宽时全宽档的正文会撑出
-        // 主区,把顶栏右侧按钮和窗口控制一起挤出窗口。
-        let rail = if app.sidebar_visible(window_w) {
-            app.sidebar_width
-        } else {
-            0.
-        };
-        let available = (window_w - rail).max(0.);
-        let width = body_width(app);
-        ui.column().w_fill().h_fill().items_center().children(|ui| {
-            ui.column()
-                .w(width.min((available - 48.).max(0.)))
-                .h_fill()
-                .children(|ui| reading_body(app, ui));
-        });
-    } else {
-        reading_body(app, ui);
-    }
+    // 用父容器的可用宽:单栏是文档区宽,分栏是右栏宽——两边都得到同一组 24px 边距。
+    let available = ui.available_width();
+    let width = if capped { body_width(app) } else { f32::MAX };
+    ui.column().w_fill().h_fill().items_center().children(|ui| {
+        ui.column()
+            .w(width.min((available - 48.).max(0.)))
+            .h_fill()
+            .children(|ui| reading_body(app, ui));
+    });
 }
 /// 阅读正文:译文视图(开启时)或原文预览;页边 20、块尾 12(原版 `px_5` / `pb` 口径)。
 fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
