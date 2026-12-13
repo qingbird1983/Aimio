@@ -339,7 +339,7 @@ fn outline_trigger_keeps_its_place_between_docked_and_floating() {
             .all(Role::Button)
             .into_iter()
             .map(|element| element.rect())
-            .find(|rect| rect.y >= 60. && rect.y < 100.)
+            .find(|rect| rect.y >= 50. && rect.y < 110.)
             .expect("outline trigger")
     };
 
@@ -364,7 +364,7 @@ fn outline_trigger_keeps_its_place_between_docked_and_floating() {
         .all(Role::Button)
         .into_iter()
         .map(|element| element.rect())
-        .filter(|rect| rect.y >= 60. && rect.y < 100.)
+        .filter(|rect| rect.y >= 50. && rect.y < 110.)
         .min_by(|a, b| a.x.total_cmp(&b.x))
         .expect("outline close button");
     assert_eq!(

@@ -19,8 +19,8 @@ const PAGE_PAD: f32 = 66.;
 const PANEL_GAP: f32 = 52.;
 /// 悬浮时距窗口底部的内缩。
 const FLOAT_BOTTOM: f32 = 26.;
-/// 面板距标题栏下沿的距离(平铺与悬浮共用,保证头部按钮不动)。
-const PANEL_TOP: f32 = 8.;
+/// 面板与文档区左/右/上边缘的留白(平铺与悬浮共用,保证头部按钮不动)。
+const PANEL_INSET: f32 = 4.;
 /// 条目行高。
 const ROW_HEIGHT: f32 = 28.;
 /// 头部高度。
@@ -54,8 +54,8 @@ pub(crate) fn layer(app: &mut App, ui: &mut Ui<'_>, capped: bool, left_offset: f
     let progress = crate::motion::fold(ui, ("outline-panel", 0u8), app.outline_open);
     let width = progress * PANEL_WIDTH;
     // 平铺与悬浮共用同一个左/右与顶部坐标:打开面板前后、两种形态之间,头部按钮(以及
-    // 关闭时的目录触发按钮)都在原地,不随形态跳动。
-    let top = PANEL_TOP;
+    // 关闭时的目录触发按钮)都在原地,不随形态跳动。与文档区边缘统一留 4px。
+    let top = PANEL_INSET;
     let bottom = if dock { PAGE_BOTTOM } else { FLOAT_BOTTOM };
     // 悬浮高度按条目数收缩:头部 + 行 + 内边距,最多到可用高度(超出时列表内部滚动)。
     let rows = app.outline.len().min(16) as f32;
@@ -69,8 +69,10 @@ pub(crate) fn layer(app: &mut App, ui: &mut Ui<'_>, capped: bool, left_offset: f
         .top(top)
         .when(dock, |this| this.bottom(bottom))
         .when(!dock, |this| this.h(float_h))
-        .when(side == OutlineSide::Left, |this| this.left(left_offset))
-        .when(side == OutlineSide::Right, |this| this.right(0.))
+        .when(side == OutlineSide::Left, |this| {
+            this.left(left_offset + PANEL_INSET)
+        })
+        .when(side == OutlineSide::Right, |this| this.right(PANEL_INSET))
         .w(width)
         .overflow_hidden()
         .opacity(crate::motion::reveal(progress))
@@ -198,7 +200,7 @@ pub(crate) fn trigger(app: &mut App, ui: &mut Ui<'_>, left_offset: f32) {
         return;
     }
     let side = app.config.outline_side;
-    let top = PANEL_TOP + HEADER_BUTTON_TOP;
+    let top = PANEL_INSET + HEADER_BUTTON_TOP;
     let icon = match side {
         OutlineSide::Left => IconName::AlignLeft,
         OutlineSide::Right => IconName::AlignRight,
@@ -209,9 +211,11 @@ pub(crate) fn trigger(app: &mut App, ui: &mut Ui<'_>, left_offset: f32) {
         .absolute()
         .top(top)
         .when(side == OutlineSide::Left, |this| {
-            this.left(left_offset + HEADER_PAD)
+            this.left(left_offset + PANEL_INSET + HEADER_PAD)
         })
-        .when(side == OutlineSide::Right, |this| this.right(HEADER_PAD))
+        .when(side == OutlineSide::Right, |this| {
+            this.right(PANEL_INSET + HEADER_PAD)
+        })
         .children(|ui| {
             if crate::components::icon_button(ui, icon, hint).clicked() {
                 open = true;
