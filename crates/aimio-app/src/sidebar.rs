@@ -268,25 +268,32 @@ fn render_other_workspaces(app: &mut App, ui: &mut cpui::Ui<'_>) {
 /// 底部:设置入口(左对齐,与树行同一网格;原版齿轮 + 文字在左下)。
 fn render_footer(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let settings = app.tr(Text::Settings);
-    let (row_height, icon, muted) = (
-        ui.theme().row_height,
-        IconName::Settings,
-        ui.theme().muted_foreground,
-    );
+    let theme = ui.theme();
+    let (hover_fill, _) = crate::tokens::row_fills(&theme);
+    let (row_height, icon, muted) = (theme.row_height, IconName::Settings, theme.muted_foreground);
     ui.column().w_fill().p(SPACE_1).children(|ui| {
-        let response = ui
+        // 读与写必须在同一 parent 下(local 的键带容器 id),所以放在闭包内。
+        let hovered = ui.local_mut("settings-row", || false, |state| *state);
+        let row = ui
             .row()
             .w_fill()
             .h(row_height)
             .items_center()
             .gap(6.)
             .px(8.)
-            .rounded(RADIUS_ITEM)
+            .rounded(RADIUS_ITEM);
+        let row = if hovered { row.bg(hover_fill) } else { row };
+        let response = row
             .children_with_response(|ui| {
                 ui.icon(icon).size(16.).text_color(muted);
                 ui.text(settings).muted();
             })
             .1;
+        ui.local_mut(
+            "settings-row",
+            || false,
+            |state| *state = response.hovered(),
+        );
         if response.clicked() {
             app.main_view = if app.main_view == MainView::Settings {
                 MainView::Document

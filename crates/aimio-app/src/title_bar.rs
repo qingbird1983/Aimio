@@ -62,27 +62,29 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
                         .children(|ui| crate::sidebar::render(app, ui));
                     ui.column().w(1.).h_fill().bg(border).children(|_| {});
                 });
-            // 把手压面板右缘 1px、外探 8px(原版 rail_edge 口径):4px 太窄,指针很难落在上面。
-            // 悬停态取上一帧(local 的上一帧值,与侧栏行同一做法)。
-            let lit = ui.local_mut("sidebar-grab", || false, |lit| *lit);
+            // 与 cpui 分栏把手同一套(ui/resizable.rs):5px 热区 = 1px 发丝线 + 两侧各 2px;
+            // 悬停或拖动时线渐变到 accent,指针离开即退出,拖动全程保持。
             let grab = ui
                 .column()
+                .absolute()
+                .left(offset + panel_width - 3.)
+                .top(0.)
+                .bottom(0.)
+                .w(SPLIT_GRAB)
+                .children_with_response(|_| {})
+                .1;
+            let active = grab.hovered() || grab.pressed();
+            let glow = crate::motion::hover(ui, "sidebar-grab", active);
+            let theme = ui.theme();
+            ui.column()
                 .absolute()
                 .left(offset + panel_width - 1.)
                 .top(0.)
                 .bottom(0.)
-                .w(SPLIT_GRAB)
-                .children_with_response(|ui| {
-                    let color = if lit || app.sidebar_dragging {
-                        ui.theme().border_strong
-                    } else {
-                        ui.theme().border
-                    };
-                    ui.column().w(1.).h_fill().bg(color).children(|_| {});
-                })
-                .1;
-            ui.local_mut("sidebar-grab", || false, |lit| *lit = grab.hovered());
-            if grab.hovered() || app.sidebar_dragging {
+                .w(1.)
+                .bg(theme.border.mix(theme.accent, glow))
+                .children(|_| {});
+            if active {
                 ui.set_cursor(cpui::CursorIcon::ResizeHorizontal);
             }
             sidebar_drag(app, ui, &grab);
@@ -110,8 +112,8 @@ fn main_column(app: &mut App, ui: &mut cpui::Ui<'_>) {
     });
 }
 
-/// 侧栏分隔抓取区宽度:压面板右缘 1px,外探 8px(原版 rail_edge 的 9px)。
-const SPLIT_GRAB: f32 = 9.;
+/// 侧栏分隔抓取区:与 cpui 分栏把手同宽(1px 线 + 两侧各 2px)。
+const SPLIT_GRAB: f32 = 5.;
 
 /// 侧栏拖宽:按下抓取区后以指针 x 定宽,释放后 350ms 落盘。
 fn sidebar_drag(app: &mut App, ui: &mut cpui::Ui<'_>, response: &cpui::Response) {

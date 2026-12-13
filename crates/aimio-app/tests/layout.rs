@@ -242,6 +242,88 @@ fn dragging_the_sidebar_edge_resizes_the_rail() {
 }
 
 #[test]
+fn the_sidebar_grab_indicator_follows_hover_and_drag() {
+    let root = workspace("rail-lit");
+    let mut harness = Harness::with(
+        Setup::new().size(1300, 820),
+        aimio_app::offscreen(
+            "document",
+            Some(root.join("a.md")),
+            Some(root.clone()),
+            false,
+        ),
+    );
+    harness.settle();
+    // 线色:accent 蓝(#2563eb)与中性边界(#e4e4e7)的区分。
+    let lit = |rgb: (u8, u8, u8)| {
+        let (r, _, b) = rgb;
+        r < 120 && b > 150
+    };
+
+    // 悬停边界(线在 279):亮。
+    harness.move_to((279., 400.));
+    harness.settle();
+    let rgb = pixel_at(harness.snapshot(), 1300., 279., 400.);
+    assert!(lit(rgb), "hover should light the line: {rgb:?}");
+
+    // 按住拖动,指针已离开线(线跟到 379):仍亮。
+    harness.press_at((279., 400.));
+    harness.move_to((379., 400.));
+    harness.settle();
+    let rgb = pixel_at(harness.snapshot(), 1300., 379., 400.);
+    assert!(lit(rgb), "dragging should keep the line lit: {rgb:?}");
+
+    // 释放后指针仍停在线上:亮。
+    harness.release_at((379., 400.));
+    harness.settle();
+    let rgb = pixel_at(harness.snapshot(), 1300., 379., 400.);
+    assert!(lit(rgb), "released over the line stays lit: {rgb:?}");
+
+    // 移走:退出高亮。
+    harness.move_to((600., 400.));
+    harness.settle();
+    let rgb = pixel_at(harness.snapshot(), 1300., 379., 400.);
+    assert!(!lit(rgb), "moving away should dim the line: {rgb:?}");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// 逻辑坐标 `(x, y)` 处的 RGB:窗口按 `width` 逻辑像素宽,快照是物理像素。
+fn pixel_at(snapshot: &cpui_render::Snapshot, width: f32, x: f32, y: f32) -> (u8, u8, u8) {
+    let scale = snapshot.width as f32 / width;
+    let at = (y * scale) as usize * snapshot.width as usize + (x * scale) as usize;
+    let pixel = snapshot.pixels[at] & 0x00ff_ffff;
+    ((pixel >> 16) as u8, (pixel >> 8) as u8, pixel as u8)
+}
+
+#[test]
+fn the_settings_row_in_the_rail_lights_up() {
+    let root = workspace("rail-settings-lit");
+    let mut harness = Harness::with(
+        Setup::new().size(1300, 820),
+        aimio_app::offscreen(
+            "document",
+            Some(root.join("a.md")),
+            Some(root.clone()),
+            false,
+        ),
+    );
+    harness.settle();
+    let row = harness.get(Role::Label, "设置").rect();
+    // 文字左侧仍在行内(行有 8px 内边距),避开字形取底色。
+    let at = (row.x - 4., row.y + row.h / 2.);
+    let before = pixel_at(harness.snapshot(), 1300., at.0, at.1);
+    harness.move_to(at);
+    harness.settle();
+    let after = pixel_at(harness.snapshot(), 1300., at.0, at.1);
+    assert!(
+        after.0 < before.0.saturating_sub(3),
+        "settings row should darken on hover: {before:?} -> {after:?}"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn sidebar_folder_click_expands_and_opens_gallery() {
     let root = workspace("rail-gallery");
     let mut harness = Harness::with(
