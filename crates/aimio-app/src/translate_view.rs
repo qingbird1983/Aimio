@@ -33,8 +33,10 @@ impl StreamingBlock {
 /// 渲染后统一执行(需要 `&mut App`)。
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>, base: &Path, colors: &DocumentColors) {
     let mut pending: Option<String> = None;
+    let count = app.translation_rows.len();
     let rows = &app.translation_rows;
-    ui.list(rows.len())
+    let list = ui
+        .list(count)
         .estimated_row_height(48)
         .fill()
         .show(|ui, index| {
@@ -45,6 +47,12 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>, base: &Path, colors: &Docum
                 pending = Some(key);
             }
         });
+    // 可见行 → 顶层块窗口(行与块一一对应):滚动到哪,窗口化翻译就续到哪。
+    let (top, _) = ui.top_row(&list);
+    if count > 0 {
+        let visible = (list.rect().h.max(1.) / 40.).ceil() as usize + 2;
+        app.visible_blocks = Some(top.min(count)..(top + visible).min(count));
+    }
     if let Some(key) = pending {
         app.start_translation(Some(vec![key]), ui);
     }

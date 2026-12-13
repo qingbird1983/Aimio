@@ -161,6 +161,7 @@ pub(crate) struct App {
     pub(crate) translate_rx:
         Option<std::sync::mpsc::Receiver<crate::translate_run::TranslateEvent>>,
     /// 可见渲染块范围(滚动视图写入;窗口化翻译消费)。
+    /// 可见块范围(顶层块下标):译文视图每帧写入,窗口化翻译按它续译。
     pub(crate) visible_blocks: Option<Range<usize>>,
     /// 最近一次导出:(目标, 导出后 mtime);重复导出不重复确认。
     pub(crate) last_export: Option<(PathBuf, std::time::SystemTime)>,

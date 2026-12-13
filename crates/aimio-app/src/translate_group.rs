@@ -26,19 +26,14 @@ pub(crate) fn progress(app: &mut App, ui: &mut cpui::Ui<'_>) {
 }
 
 /// 重试失败段(只有存在失败段且没在跑时出现;原版顶栏口径)。
+///
+/// 原版是图标 + tooltip;这里用文字按钮,失败后顶栏能一眼看到「重试失败段」。
 pub(crate) fn retry_button(app: &mut App, ui: &mut cpui::Ui<'_>) {
     if app.failures.is_empty() || app.running {
         return;
     }
-    let hint = app.tr(Text::RetryFailed);
-    if ui
-        .button("")
-        .ghost()
-        .icon(IconName::RotateCcw)
-        .icon_only()
-        .tooltip(hint)
-        .clicked()
-    {
+    let label = app.tr(Text::RetryFailed);
+    if ui.button(label).small().outline().clicked() {
         app.retry_failed(ui);
     }
 }

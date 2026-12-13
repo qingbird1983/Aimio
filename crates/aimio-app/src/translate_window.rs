@@ -1,8 +1,8 @@
 //! 窗口化翻译:可见块 → 顶层块窗口 → 只译窗口内段落(ADR-0005 口径)。
 //!
-//! 与原版的编排差异:滚动位置轮询从 gpui 定时器改为 **request_repaint_after(400ms)
-//! 节拍 + 每帧读视图的可见块**(`App::poll_scroll_window`;视图侧 M4 接入,
-//! 没有滚动信息时按首屏 0..8 起步,与原版刚打开的行为一致)。
+//! 滚动位置轮询从 gpui 定时器改为 **request_repaint_after(400ms) 节拍 + 每帧读视图的
+//! 可见块**:译文视图每帧把 `ui.list` 的可见行写入 `App.visible_blocks`,滚到哪就续译到哪
+//! (`App::poll_scroll_window`)。没有滚动信息(刚进入)时按首屏若干块起步。
 
 use std::collections::HashSet;
 use std::ops::Range;

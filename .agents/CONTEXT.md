@@ -35,13 +35,14 @@
 
 ## 上一轮完成了什么(3~5 条)
 
-- 译文视图按原版重建:数据面 `render_blocks`(每块一段 Markdown;对照 = 原文 + 引用译文)、
-  渲染 `md_view::render_markdown`(标题/列表/代码/表格保留)、流式 `render_blocks_for_key` +
-  `stream_drawn` 节流;进入视图先建行,不再白板。
+- 滚动跟随翻译:`visible_blocks` 由译文视图每帧写入(此前从未写入),400ms 节拍续译;
+  新增布局测试「滚到后段自动续译到末尾」。
+- 译文视图按原版重建:数据面 `render_blocks`(每块 Markdown;对照 = 原文 + 引用译文)、
+  渲染 `md_view::render_markdown`、流式 `render_blocks_for_key` + `stream_drawn` 节流;
+  进入视图先建行,不再白板。
 - 清除缓存:确认后清磁盘 + 内存并重建行(阅读区回未译);实测目录只剩 models-dev.json。
-- 翻译回填:提交后重建行(此前只写缓存);端到端布局测试(mock provider)。
-- 全局消息:cpui toast 固定中下;动效统一 `motion.rs`(fold/hover)。
-- 启动恢复 + 文件夹对话框(cpui 本地补丁 IFileDialog)。
+- 全局消息固定中下(cpui toast);动效统一 `motion.rs`(fold/hover)。
+- 重试失败段改为文字按钮;翻译中顶栏是停止按钮。
 
 ## 下一步(下会话从这里开工)
 
@@ -78,6 +79,8 @@
   目录面板曾因此「展开要几秒」;`sidebar` 折叠与宫格抬升喂的就是 0..1,没这个毛病。
 - **译文视图自带滚动**:`translate_view` 用 `ui.list` 自己滚;不要包在 `ui.scroll` 里——
   列表视口高度会成 0,阅读区白板。原文预览相反:它用 `ui.scroll` + 窗口化。
+- **滚动跟随靠 `visible_blocks`**:译文视图每帧把 `ui.list` 的可见行写进 `App.visible_blocks`;
+  窗口化翻译只认这个字段(没有就按首屏 0..8)。新增滚动入口时要同步写,否则「只译首屏」。
 - **`ui.list` 的行容器是 row**:一行要放多个块(对照 = 原文 + 引用译文)时,先把整行包进
   `column().w_fill()`,否则块会左右并排。
 - **译文行是 Markdown**:数据面用 `render_blocks`(aimio-translate),渲染用

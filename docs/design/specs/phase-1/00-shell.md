@@ -160,6 +160,9 @@ relative(size_full)
   代码 / 表格结构保留；内部链接 `aimio://translate/<key>` 拦成「只译此段」，其余照旧开浏览器。
 - 流式：`render_blocks_for_key` 只更新当前在飞块，`stream_drawn` 比较字符数做 150ms 节流。
 - 进入译文视图（开关 / 快捷键 / 打开模式）先按当前缓存建行，第一批译文回来之前不是白板。
+- **滚动跟随**：译文视图每帧把 `ui.list` 的可见行写入 `App.visible_blocks`，
+  `poll_scroll_window` 每 400ms 按最新窗口续译（滚动到哪译到哪）；失败段不自动重试，
+  顶栏给「重试失败段」文字按钮，翻译中顶栏换停止按钮。
 
 ### 10. 文档顶栏 · 翻译组与「更多」菜单（more_menu.rs）
 

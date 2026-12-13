@@ -377,6 +377,44 @@ fn translation_refills_translated_text() {
     let _ = fs::remove_dir_all(&root);
 }
 
+/// 译文视图滚动跟随:滚到后段后,窗口化翻译自动续上(原版「滚动到哪译到哪」)。
+#[test]
+fn scrolling_the_translation_view_continues_translation() {
+    let root = workspace("scroll-translate");
+    let mut text = String::new();
+    for index in 0..30 {
+        text.push_str(&format!("第 {index} 段。\n\n"));
+    }
+    let doc = root.join("many.md");
+    fs::write(&doc, text).unwrap();
+    let mut harness = Harness::with(
+        Setup::new().size(1000, 700),
+        aimio_app::offscreen("document+translate-run", Some(doc), None, false),
+    );
+    // 等首屏译完(第一段出现译文)。
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while harness.find(Role::Label, "【译文】第 0 段。").is_none() {
+        assert!(std::time::Instant::now() < deadline, "首屏未在 10 秒内译完");
+        harness.frame();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    // 滚到译文列表底部:窗口外的段落此前一个都没译。
+    harness.scroll_at((750., 400.), 0., 4000.);
+    harness.settle();
+    // 400ms 滚动节拍 + mock 每段 120ms:后段应自动续译。
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while harness.find(Role::Label, "【译文】第 29 段。").is_none() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "滚动后未自动续译到末尾"
+        );
+        harness.frame();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+
+    let _ = fs::remove_dir_all(&root);
+}
+
 #[test]
 fn preview_declares_blocks_around_the_scroll_offset() {
     let root = workspace("window");
