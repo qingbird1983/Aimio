@@ -4,8 +4,12 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Mutex;
 
 use cpui_test::{Harness, Role, Setup};
+
+/// 转场快照走进程级 static，多个 harness 不能并行跑转场测试。
+static TRANSITION_LOCK: Mutex<()> = Mutex::new(());
 
 /// 临时工作区:workspace/a.md、c.md、d.md、sub/b.md。
 ///
@@ -688,6 +692,9 @@ fn translation_page_switches_branches_and_links_to_models() {
 /// → 帧首捕获新画面 → 位图动画(主区跳过真实元素树)→ 结束恢复。
 #[test]
 fn gallery_enter_transition_snaps_both_sides() {
+    let _guard = TRANSITION_LOCK
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
     let root = workspace("transition");
     let mut harness = Harness::with(
         Setup::new().size(900, 600),
@@ -954,6 +961,9 @@ fn gallery_hover_survives_pointer_on_buttons() {
 /// 的静止画面几乎逐像素相同;位图若是空白/透明,卡区像素会整个消失)。
 #[test]
 fn gallery_transition_bitmap_shows_the_old_page() {
+    let _guard = TRANSITION_LOCK
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
     // 打开宫格诊断日志(写 %TEMP%\aimio-md-debug.log),测试后人工核对链路。
     // SAFETY: 单线程初始化前设置,进程内 OnceLock 之后只读。
     let root = workspace("transition-bitmap");
@@ -1010,6 +1020,9 @@ fn gallery_transition_bitmap_shows_the_old_page() {
 /// 按下微动 → 松开)——armed 链路全程存活,松开起表而不是硬切。
 #[test]
 fn gallery_transition_survives_a_held_press() {
+    let _guard = TRANSITION_LOCK
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
     let root = workspace("transition-held");
     let mut harness = Harness::with(
         Setup::new().size(900, 600),
