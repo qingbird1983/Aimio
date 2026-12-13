@@ -154,7 +154,7 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let sidebar = app.sidebar_visible(window_width);
     // 动作按可用宽度预算逐级让位(原版 render_title_actions 口径):
     // 先舍布局分段,再舍翻译组;窗控与面包屑优先。
-    let pad = if sidebar { 28. } else { 12. };
+    let pad = if sidebar { 10. } else { 12. };
     let available = window_width - if sidebar { app.sidebar_width } else { 0. };
     let mut budget = available - pad - 40. - 132. - 200.;
     if !sidebar {
@@ -277,45 +277,34 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let trail = document_trail(&path, &app.workspaces);
     let sidebar = app.sidebar_visible(ui.window_size().0);
     let available = ui.window_size().0 - if sidebar { app.sidebar_width } else { 0. };
-    let keep = if available >= 1260. {
-        usize::MAX
-    } else if available >= 900. {
-        2
-    } else {
-        1
-    };
-    let start = trail.len().saturating_sub(keep);
-    let chevron = ui.theme().border_strong;
+    // 路径一直显示到底:只在放不下时由最后一项截断,不再按宽度砍层级。
+    let reserved = 40. + 132. + 200.;
+    let max_width = (available - 10. - reserved).max(200.);
+    let theme = ui.theme();
+    let (ink, muted) = (theme.foreground, theme.muted_foreground);
+    let chevron = theme.border_strong;
     let last = trail.len().saturating_sub(1);
     let mut open_dir: Option<PathBuf> = None;
     ui.row()
+        .max_w(max_width)
         .gap(6.)
         .items_center()
         .text_size(size)
         .children(|ui| {
-            if start > 0 {
-                ui.text("…").muted();
-                ui.icon(IconName::ChevronRight)
-                    .size(crate::tokens::ICON_SM)
-                    .text_color(chevron);
-            }
-            for (index, (label, dir)) in trail.iter().enumerate().skip(start) {
-                if index > start {
+            for (index, (label, dir)) in trail.iter().enumerate() {
+                if index > 0 {
                     ui.icon(IconName::ChevronRight)
-                        .size(10.)
+                        .size(crate::tokens::ICON_SM)
                         .text_color(chevron);
                 }
                 if index == last {
-                    ui.text(label.clone()).font_medium().truncate();
+                    // 当前文件名:加深但不高亮、不加粗。
+                    ui.text(label.clone()).text_color(ink).truncate();
                 } else if let Some(dir) = dir {
-                    // 中间目录段:可点进宫格(1 帧 hover 变色,与原版 hover 同义)。
+                    // 中间目录段:可点进宫格;默认浅灰,悬停加深,无背景。
                     let key = ("crumb", dir.clone());
                     let hovered = ui.local_mut(&key, || false, |state| *state);
-                    let color = if hovered {
-                        ui.theme().foreground
-                    } else {
-                        ui.theme().muted_foreground
-                    };
+                    let color = if hovered { ink } else { muted };
                     let response = ui
                         .row()
                         .children_with_response(|ui| {
@@ -327,7 +316,7 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>) {
                         open_dir = Some(dir.clone());
                     }
                 } else {
-                    ui.text(label.clone()).muted().truncate();
+                    ui.text(label.clone()).text_color(muted).truncate();
                 }
             }
         });

@@ -9,6 +9,12 @@ pub(crate) fn document_trail(
     document: &Path,
     workspaces: &[PathBuf],
 ) -> Vec<(String, Option<PathBuf>)> {
+    // `workspace_root_for` 返回规范化后的根(Windows 带 `\\?\` 前缀);文档这边也先规范化,
+    // 否则 `strip_prefix` 永远匹配不上,路径只剩工作区根。
+    let document = document
+        .canonicalize()
+        .unwrap_or_else(|_| document.to_path_buf());
+    let document = document.as_path();
     let name = document
         .file_name()
         .and_then(|name| name.to_str())
@@ -65,6 +71,30 @@ mod tests {
         assert_eq!(trail[1].1.as_deref(), Some(Path::new("ws/docs")));
         assert_eq!(trail[2].1.as_deref(), Some(Path::new("ws/docs/guide")));
         assert_eq!(trail[3].1, None, "文件名不进入宫格");
+    }
+
+    #[test]
+    fn a_canonical_workspace_root_still_lists_the_document() {
+        // `workspace_root_for` 返回 canonical 根(Windows 带 `\\?\`);文档按原路径传入时
+        // 也必须能拆出完整层级,否则打开正文后面包屑只剩工作区名。
+        let root = std::env::temp_dir().join(format!("aimio-trail-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("docs")).unwrap();
+        std::fs::write(root.join("docs").join("a.md"), "").unwrap();
+        let file = root.join("docs").join("a.md");
+        let workspace = crate::workspace::workspace_root_for(&file, std::slice::from_ref(&root))
+            .expect("workspace root");
+
+        let trail = document_trail(&file, &[workspace]);
+        let labels: Vec<&str> = trail.iter().map(|(label, _)| label.as_str()).collect();
+        assert_eq!(labels.len(), 3, "root → docs → a.md: {labels:?}");
+        assert_eq!(labels[2], "a.md");
+        assert_eq!(
+            trail[1].1.as_deref(),
+            Some(root.join("docs").canonicalize().unwrap().as_path())
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

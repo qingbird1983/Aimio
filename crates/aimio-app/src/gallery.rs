@@ -178,7 +178,7 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
         for (index, dir) in app.gallery_stack.iter().enumerate().skip(start) {
             if index > start {
                 ui.icon(IconName::ChevronRight)
-                    .size(10.)
+                    .size(crate::tokens::ICON_SM)
                     .text_color(chevron);
             }
             let label = if index == 0 {
