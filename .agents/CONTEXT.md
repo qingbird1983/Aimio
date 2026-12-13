@@ -2,102 +2,87 @@
 
 > 模板文件:每轮会话收尾**整体重写**本卡(覆盖式,不追加),≤ 150 行(规则见 `.agents/README.md`)。
 
-- 更新:2026-12-14(会话主题:**宫格手感实机验收通过——弹簧参数定格,验收文档落盘**)
+- 更新:2026-12-14(会话主题:**全仓健康审计 08 落盘——16 条发现排期为 Q-090~Q-099**)
 
 ## 当前状态(对照 roadmap 看板)
 
 - **治理级别:T2(标准)· 模板版本:v2.1**。Phase-1 UI 功能面已落地(Q-085~Q-089 宫格精修
   b2edf7e),处于**所有者实机验收**阶段(清单 `docs/design/specs/phase-1/acceptance.md`)。
-- **宫格手感实机验收通过(2026-12-14 所有者口头确认)**:转场动效有效、弹簧回弹可见、
-  弹簧参数定格(a6accb7)——「先就这个参数用着,后期再感受,不行再来调」。验收清单 §6
-  各项留 ☐ 不代勾(acceptance.md 已加备注);Q-087/Q-088 看板行已补实机确认。
-- **验收修复链(全部提交)**:
-  1. 振荡三症状 = 按钮抢 hot 互斥反馈循环 → 几何悬停(plinth 口径)+ 弹簧同帧 advance
-     (a77e561)。
-  2. 转场三断点 = capture 白帧(clone 读槽)/ 帧时钟(`ui.elapsed`)/ armed 反复作废
-     (same 判定去 anchor);绘制 = custom_area + App::paint 直通渲染器(2635320)。
-  3. 快门闪光 = 诊断蓝块删除 + render_over 铺主题背景层;Exit 锚点 = 目标目录中离开
-     第一级的文件夹卡;姿态提取不 clamp(plinth 口径,仅 alpha 处 clamp)(24193e4)。
-  4. 阻尼手感校准 = c 21/21/18/15.5 → **17/16/14/12**(k 不动;过冲 7~10% → 15~21%;
-     规格先行 gallery-cards §5.1 + §11;守门测试锁「回落过冲 < -0.15」)(a6accb7)。
-- CHANGELOG 已补 2026-12-14 验收修复批次(Fixed 四条 + Changed 阻尼校准;Added 段
-  弹簧参数同步为最终值)。
-- 回归测试 26/26 + 单测 45/45 绿;release exe 2026-12-14 01:49(a6accb7 之后);
-  门禁全绿(clippy / test / check-size 1 项提醒不阻断 / check-secrets)。
-- 版本控制:本地 git(main);无远端;无 tag。最新提交见 git log(docs 批次 696e281 之后)。
+- **宫格手感实机验收已通过(2026-12-14 所有者口头确认)**:转场动效有效、弹簧回弹可见、
+  弹簧参数定格(a6accb7);验收清单 §6 各项留 ☐ 不代勾。
+- **本轮完成全仓健康审计 08**(只读审查,未改代码):报告
+  [research/08](docs/design/research/08-ponytail-audit-2026-12-14.md),16 条发现,
+  已按修复批次建立 **Q-090~Q-099** 看板行:
+  - **三条必修**:Q-090 设置改了翻译配置不重启不生效(provider 只在 boot 构建);
+    Q-091 Windows 链接经 `cmd /c start` 可被 `&` 注入执行命令;
+    Q-092 查找替换命中范围过期,替换后再替换/跨文档替换会改错文本。
+  - 其余:Q-093 另存为路径状态 + 服务商保存自动改名;Q-094 缓存落盘降频 + 解析/扫描线程收敛;
+    Q-095 宫格每帧深拷贝/stat/全量绘制;Q-096 图片解码缓存无上限;Q-097 单实例保护;
+    Q-098 CI/更新通道(**顺延,依赖外部条件**);Q-099 四个小项。
+- 测试:`cargo test --workspace --locked` 全绿(约 260 例;app 单测 45 + 布局 26)。本轮未跑
+  fmt / clippy / check-size / check-secrets(文档收尾时补跑 check 两件套)。
+- 回归基线:Phase-1 验收修复链已全部提交(振荡/转场/快门/阻尼 24193e4、2635320、a6accb7)。
+- 版本控制:本地 git(main);无远端;无 tag。最新提交见 git log。
 
 ## 上一轮完成了什么(3~5 条)
 
-- 所有者确认转场与弹簧「有效果了」,参数定格先用、后期按感受再调。
-- 阻尼校准落地(规格先行 + 常量 + 守门测试),门禁全绿,提交 a6accb7,release 01:49。
-- 验收文档落盘:CHANGELOG 2026-12-14 批次、roadmap Q-087/Q-088 实机确认、
-  acceptance.md 备注(不代勾原则)、CONTEXT 重写。
+- 按 ponytail-audit 方法通读逻辑层与全部写路径,产出 16 条带文件行号、具体案例与最小修法的发现。
+- 报告落盘 research/08;research 入口与设计区索引已登记。
+- 看板按批次建 Q-090~Q-099,每条给交付形态与自验方式;Q-098 标外部条件顺延。
+- CONTEXT 重写为本轮交接(本卡)。
 
 ## 下一步(下会话从这里开工)
 
-1. **Phase-1 验收清单继续**(acceptance.md 全部 ☐ 项待所有者逐项跑):环境构建 / 窗口壳 /
-   文档编辑 / 布局预览 / 目录面板 / 翻译 / 设置七页 / 性能 / 快捷键 / 收尾观察。
-   宫格 §6 各项也待按清单逐项勾(手感已口头确认)。
-2. **debug_log 加进程标记**(P-008 顺手改进):区分实机与测试进程,防日志取证误判。
-3. Phase-1 收尾报告(`docs/design/specs/phase-1/report.md`)——验收清单跑完后按模板写。
-4. 已登记缺口(backlog 意向,未建行):Switch 转场快照观测点、宫格页标题区、图片预览(Q-074)。
+1. **按 Q-090 → Q-099 顺序修复**;先做三条必修:
+   Q-090 provider 重建 → Q-091 链接无 shell 打开 → Q-092 查找替换重算。
+   每条:先补会失败的测试,再改代码,自测后提交(提交授权沿用所有者惯例)。
+2. Q-093~Q-097 逐条收;Q-099 四项可穿插做;每条结单时更新看板状态格。
+3. **Q-098 等所有者给条件**:远端仓库与 cpui 获取方式、Aimio-MD 发布仓库地址;
+   条件未定前不动 CI/更新源,避免猜错的地址。
+4. Phase-1 验收清单继续(environment / 窗口壳 / 文档 / 布局 / 目录 / 翻译 / 设置 / 性能 /
+   快捷键 / 收尾);验收通过后写 phase-1 report。
 5. 每轮开工步骤 0:债务清点(backlog + 本卡未决 + 上轮移交)。
 
 ## 未决问题
 
-- **实机日志取证流程**(P-008):复现前让所有者先删旧日志;或给 debug_log 加进程标记
-  (pid / "test")——已列入下步 2。
-- **cpui 的 ui.image 在「真实 App 转场帧」不渲染的机制未定位**(同构探针绿、真 App 白)
-  ——已用 custom_area 路线绕开;若将来要用 ui.image,先在真 App 场景验证。
-- 转场 Switch 场景:侧栏树行 press 不可达,硬切;观测点出现时按 gallery-cards §7.2 接入。
-- 审计发现 7:`aimio-update` 未接线 + `image_agent` 零消费者——有意随 M6。
+- **Q-098 外部条件**:CI 现为 ubuntu + `F:/` cpui 路径,必红;更新源仍是原项目
+  `qingbird1983/Aimio`。两者都等远端/仓库地址确认后再改。
+- **aimio-update 未接线 + `image_agent` 零消费者**——随 M6(roadmap backlog 已登记)。
+- **cpui 的 ui.image 在真实 App 转场帧不渲染**机制未定位(已用 custom_area 绕过);
+  Switch 场景侧栏树行 press 不可达,硬切。
 - 翻译链路:分屏滚动同步(backlog)、译文视图滚动时的目录高亮。
-- cpui 本机 5 个本地补丁不变,升级 cpui 时要重放;research/02 §5。
-- 目录面板 docked 需 ≥1660 宽;models.dev 目录首次为空;关于页更新检查待 `aimio-update`;
-  预览 SVG / 远程图片需产品级网络策略(红线:网络只在 translate/update)。
+- 目录面板 docked 需 ≥1660 宽;models.dev 目录首次为空;预览 SVG / 远程图片需产品级网络策略。
+- 实机日志取证流程(P-008):debug_log 尚无进程标记;复现前先删旧日志。
 
 ## 偏差登记(按 standards/04 §5 自毁式流程)
 
-- 豁免:govern verify 残留断言报 .zcode 目录;理由:ZCode 工具的本地会话产物(gitignore 已拦,不进仓库);
-  解除条件:工具目录迁移或 govern 支持偏差登记;复查:2027-01-12。
+- 豁免:govern verify 残留断言报 .zcode 目录;理由:ZCode 工具的本地会话产物(gitignore 已拦,
+  不进仓库);解除条件:工具目录迁移或 govern 支持偏差登记;复查:2027-01-12。
 - 不做:GPUI 特供的 FPS HUD(roadmap backlog 🚫);Q-076 旧缓存布局迁移(决策日志 2026-12-13)。
 
 ## 关键提醒(坑/规范变更/易错点,链接 pitfalls 编号)
 
+- **审计 08 报告 = 本轮发现唯一真源**:修哪条先读 research/08 对应段落;看板 Q 行只写状态,
+  不复述案例与修法。
+- **修 Q-090 时别只重建 provider**:缓存作用域也要同步 `apply_cache_scope()`,否则换引擎后
+  译文写旧 scope;开始翻译前兜底刷新一次最稳。
+- **修 Q-091 时禁止回到 shell**:`cmd /c start` 会把 URL 里的 `&` 当命令分隔符;用
+  `rundll32.exe url.dll,FileProtocolHandler` 或 ShellExecuteW。
+- **修 Q-092 时同时管替换后与切文档**:`matches` 是字节范围,内容一变就失效;
+  `switch_to`/`clear_document` 必须清 FindState。
 - **弹簧手感参数唯一真源 = gallery-cards §5.1**(2026-12-14 阻尼校准后):调手感先改表
-  再改 `motion.rs` 常量;守门测试锁「回落过冲 < -0.15」。姿态提取**不 clamp**(过冲 =
-  弹跳的物理来源),仅 alpha 处 clamp——别把 clamp 加回去。
-- **诊断日志共用坑(P-008)**:`%TEMP%\aimio-md-debug.log` 实机与测试都写;分析前核对
-  来源(harness 步进时钟指纹 = 每帧 progress 增量恒定)+ 时间线;复现前先删旧日志。
-- **「实机行为与 harness 结论矛盾」两个方向都要查**(P-007):①构建新鲜度(入口薄壳包名
-  = `aimio`,`-p aimio-md` 不产 exe);②悬停/姿态类断帧流。
-- **实机诊断日志**:`AIMIO_MD_DEBUG_GALLERY=1` → `%TEMP%\aimio-md-debug.log`
-  (gallery::debug_log);实机复现 harness 测不出的问题时先开它(先删旧文件)。
-- **宫格数值唯一真源 = gallery-cards.md**:改卡片形状/姿态/弹簧/转场前先读它;
-  主参考 plinth、原版交叉验证,分歧裁决看 §11——不要回退到 briefs/111 旧口径。
-- **转场快照 = 窄状态克隆 + clone 读槽**(P-006):SnapshotApp 必须 clone 读槽(离屏首帧
-  relayout 多 pass,take 式读取让最后一 pass 拿空 → 快照整张白)。
-- **转场层绘制 = custom_area + App::paint**(Frame::pixels_scaled 直通渲染器):ui.image 的
-  元素路径在「真实 App 的转场帧」不渲染(探针绿、真 App 白,机制未定位);absolute 层要放
-  root 直接子,深嵌套同款声明不渲染。**主区背景层也在 render_over 里铺**(位图层之前)。
-- **scroll 声明期 available_width 回退窗口宽**(P-005):网格体宽口径 = window_size − 侧栏。
-- **测试跟上布局迁移**(P-004):布局锁定测试锁 gallery-cards §1 新规格(gap 24/16、
-  行高 ×1/0.94、底对齐)。
-- **cpui `ui.animate` 的时长按数值跨度缩放**:只喂 0..1 进度再乘目标值;弹簧动效走
-  `motion::Spring`(禁直接 `ui.animate`),未静止时 `request_repaint` 驱动。
-- **译文视图自带滚动**:`translate_view` 用 `ui.list` 自己滚,不要包 `ui.scroll`。
-- **滚动跟随靠 `visible_blocks`**;**`ui.list` 的行容器是 row**;**局部回填口径**(Q-080 后)
-  完成/取消走 `render_blocks_for_key(key, None)`。
-- **全局消息位置**:`App::ui` 每帧 `set_toast_position(BottomCenter)`;消息只走 cpui toast。
-- **动效唯一入口 `motion.rs`**:展开/收起 `motion::fold`、小反馈 `motion::hover`、
-  卡片姿态 `motion::Spring`。
-- cpui 对话框固定宽;`menu_item` 点击会关掉整个 popover;`text_input`/`switch` 无可访问名;
-  **绝对定位 right/bottom 是 inset(距边距离),不是坐标**。
-- **后台纪律**:网络/长任务 = `std::thread` + `mpsc` + `ui.waker()`,每帧收割。
+  再改 `motion.rs` 常量;守门测试锁「回落过冲 < -0.15」。姿态提取**不 clamp**,仅 alpha clamp。
+- **诊断日志共用坑(P-008)**:`%TEMP%\aimio-md-debug.log` 实机与测试都写;分析前核对来源;
+  复现前先删旧文件。
+- **「实机行为与 harness 结论矛盾」两个方向都要查**(P-007):构建新鲜度(入口薄壳包名 =
+  `aimio`,`-p aimio-md` 不产 exe)+ 悬停/姿态类断帧流。
+- **宫格数值唯一真源 = gallery-cards.md**;主参考 plinth、原版交叉验证,分歧裁决看 §11。
+- **转场快照 = 窄状态克隆 + clone 读槽**(P-006);转场层绘制 = custom_area + App::paint;
+  主区背景层也在 render_over 里铺。
+- **scroll 声明期 available_width 回退窗口宽**(P-005):网格体宽 = window_size − 侧栏。
+- **测试跟上布局迁移**(P-004):布局锁定测试锁 gallery-cards §1 规格。
+- **后台纪律**:网络/长任务 = `std::thread` + `mpsc` + `ui.waker()`,每帧收割;禁 tokio。
 - **token 单一真源**:界面 token 在 `tokens.rs`,文档阅读区在 `document_theme.rs`。
-- shot:`cargo run -p aimio-app --example shot -- --page <page> --size WxH --click <name|@label|radio:label>
-  --clickat x,y --scroll x,dy --wait-ms 500 --hover x,y --out tmp/shots/x.png`;页面
-  `empty/document/preview/settings[/分区]/gallery`,后缀 `+translation/+both/+full/+status/+translate-run`。
-  注意:瞬时 clickat 走「导航先行→降级硬切」,转场动画要 press-held 只能 harness 测试(press_at/release_at)。
+- shot 自检与页面后缀见 README/CONTEXT 历史;转场动画要 press-held 只能用 harness。
 - **收尾三件套**:重写 CONTEXT + 沉淀 pitfalls + `bash scripts/check-size` / `check-secrets`
   (Windows 用 `C:\Program Files\Git\bin\bash.exe`)。
