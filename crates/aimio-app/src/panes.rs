@@ -212,48 +212,55 @@ fn render_failed(app: &mut App, ui: &mut cpui::Ui<'_>, error: &str) {
 /// 改动即时比对置 dirty(原版内容比对口径);response 存进 App 供选区命令与
 /// 查找替换在当帧后续步骤(快捷键处理)使用。
 fn render_editor_pane(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    ui.column().w_fill().h_fill().pb(20.).children(|ui| {
-        let element = ui
-            .textarea(&mut app.editor)
-            .mono()
-            .h_fill()
-            .w_fill()
-            .when(app.running, |textarea| textarea.read_only());
-        let element = crate::find_replace::highlight_current(&app.find, element);
-        let response = element.response();
-        if response.changed() {
-            app.dirty = app.editor != app.saved_text;
-        }
-        app.editor_response = Some(response);
-        // 选区命令的右键入口(原版编辑器右键菜单:加粗 / 代码 / 链接)。
-        let (bold, code, link) = (
-            app.tr(Text::EditorSelectionBold),
-            app.tr(Text::EditorSelectionCode),
-            app.tr(Text::EditorSelectionLink),
-        );
-        ui.context_menu(&response).children(|ui| {
-            if ui.menu_item(bold).icon(IconName::Bold).clicked() {
-                app.toggle_selection_wrap(ui, "**");
-                ui.close_popover();
+    // 源码区与阅读区同一套页边:左右 24、底部留白 20;编辑器本身无边框/圆角/焦点环。
+    ui.column()
+        .w_fill()
+        .h_fill()
+        .px(24.)
+        .pb(20.)
+        .children(|ui| {
+            let element = ui
+                .textarea(&mut app.editor)
+                .mono()
+                .h_fill()
+                .w_fill()
+                .unframed()
+                .when(app.running, |textarea| textarea.read_only());
+            let element = crate::find_replace::highlight_current(&app.find, element);
+            let response = element.response();
+            if response.changed() {
+                app.dirty = app.editor != app.saved_text;
             }
-            if ui.menu_item(code).icon(IconName::Code).clicked() {
-                app.toggle_selection_wrap(ui, "`");
-                ui.close_popover();
-            }
-            if ui.menu_item(link).icon(IconName::ExternalLink).clicked() {
-                app.insert_selection_link(ui);
-                ui.close_popover();
-            }
-            ui.menu_separator();
-            if ui
-                .menu_item(app.tr(Text::TranslateSelection))
-                .icon(IconName::Globe)
-                .clicked()
-            {
-                app.translate_selection(ui);
-                ui.close_popover();
-            }
+            app.editor_response = Some(response);
+            // 选区命令的右键入口(原版编辑器右键菜单:加粗 / 代码 / 链接)。
+            let (bold, code, link) = (
+                app.tr(Text::EditorSelectionBold),
+                app.tr(Text::EditorSelectionCode),
+                app.tr(Text::EditorSelectionLink),
+            );
+            ui.context_menu(&response).children(|ui| {
+                if ui.menu_item(bold).icon(IconName::Bold).clicked() {
+                    app.toggle_selection_wrap(ui, "**");
+                    ui.close_popover();
+                }
+                if ui.menu_item(code).icon(IconName::Code).clicked() {
+                    app.toggle_selection_wrap(ui, "`");
+                    ui.close_popover();
+                }
+                if ui.menu_item(link).icon(IconName::ExternalLink).clicked() {
+                    app.insert_selection_link(ui);
+                    ui.close_popover();
+                }
+                ui.menu_separator();
+                if ui
+                    .menu_item(app.tr(Text::TranslateSelection))
+                    .icon(IconName::Globe)
+                    .clicked()
+                {
+                    app.translate_selection(ui);
+                    ui.close_popover();
+                }
+            });
+            crate::find_replace::render_bar(app, ui, &response);
         });
-        crate::find_replace::render_bar(app, ui, &response);
-    });
 }
