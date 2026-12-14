@@ -179,14 +179,18 @@ pub(crate) fn sidebar_toggle_button(
     response
 }
 
-/// 侧栏开关图标:圆角矩形框 + 框内左侧竖线 + 方向三角(24 单位坐标缩到 32 盒内)。
+/// 侧栏开关图标:圆角矩形框 + 框内左侧竖线 + 方向三角。
+///
+/// 坐标按 cpui 图标的 24 网格(框 18 宽、描边 2),缩到 15px 档;与邻排图标同尺寸,
+/// 不按按钮盒画满,否则看起来比其它图标大一级。两种状态共用框与竖线,只换三角方向。
 fn paint_sidebar_toggle(p: &mut Painter<'_>, collapsed: bool, color: Color) {
     let (w, h) = p.size();
     let (cx, cy) = (w / 2., h / 2.);
-    let half = 7.;
-    let frame = Rect::new(cx - half, cy - half, half * 2., half * 2.);
-    let radius = 3.5;
-    let (l, t, r, b) = (frame.x, frame.y, frame.x + frame.w, frame.y + frame.h);
+    let u = 15. / 24.;
+    let at = |x: f32, y: f32| (cx + (x - 12.) * u, cy + (y - 12.) * u);
+    let half = 9. * u;
+    let radius = 2. * u;
+    let (l, t, r, b) = (cx - half, cy - half, cx + half, cy + half);
     let mut outline = Path::new();
     outline
         .move_to(l + radius, t)
@@ -200,19 +204,25 @@ fn paint_sidebar_toggle(p: &mut Painter<'_>, collapsed: bool, color: Color) {
         .quad_to(l, t, l + radius, t)
         .close();
     p.stroke_path(&outline, StrokeStyle::new(1.3), color);
-    // 框内左侧竖线(侧栏边界);两种状态都不动。
-    p.line((l + 4.5, t + 3.), (l + 4.5, b - 3.), 1.3, color);
-    // 三角:展开朝左,收起朝右;尖端与底边在同一中心线上。
-    let (tip, base) = if collapsed {
-        (cx + 3.5, cx - 0.5)
+    // 框内左侧竖线(侧栏边界,x=9/24);两种状态都不动。
+    let (sx, sy0) = at(9., 3.);
+    let (_, sy1) = at(9., 21.);
+    p.line((sx, sy0), (sx, sy1), 1.3, color);
+    // 三角:展开朝左(尖 12.5 / 底 16.5),收起朝右(尖 17.5 / 底 13.5);
+    // 官方字形在 15px 下只有 1.9×3.8px,方向看不清,这里按 4×8 网格放大一点。
+    let (tip_x, base_x) = if collapsed {
+        (17.5, 13.5)
     } else {
-        (cx - 0.5, cx + 3.5)
+        (12.5, 16.5)
     };
+    let (tx, ty) = at(tip_x, 12.);
+    let (bx, by0) = at(base_x, 8.);
+    let (_, by1) = at(base_x, 16.);
     let mut arrow = Path::new();
     arrow
-        .move_to(base, cy - 2.5)
-        .line_to(tip, cy)
-        .line_to(base, cy + 2.5)
+        .move_to(bx, by0)
+        .line_to(tx, ty)
+        .line_to(bx, by1)
         .close();
     p.fill_path(&arrow, FillRule::NonZero, color);
 }
