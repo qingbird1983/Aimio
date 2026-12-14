@@ -41,7 +41,7 @@ pub(crate) struct ProviderEdit {
     pub(crate) busy: Option<Busy>,
     /// 高级设置展开内容上次测得的高度(垂直折叠动效用)。
     pub(crate) advanced_h: f32,
-    /// 「该服务的模型」折叠是否展开(默认展开,内容:搜索框 + 计数行 + 模型列表)。
+    /// 「该服务的模型」折叠是否展开(默认折叠,每次打开重置;内容:搜索框 + 计数行 + 模型列表)。
     pub(crate) available_open: bool,
     /// 「该服务的模型」折叠内容上次测得的高度(垂直折叠动效用)。
     pub(crate) available_h: f32,
@@ -88,7 +88,7 @@ impl ProviderEdit {
                     attempted: false,
                     busy: None,
                     advanced_h: 0.,
-                    available_open: true,
+                    available_open: false,
                     available_h: 0.,
                     expanded_heights: HashMap::new(),
                 }
@@ -110,7 +110,7 @@ impl ProviderEdit {
                 attempted: false,
                 busy: None,
                 advanced_h: 0.,
-                available_open: true,
+                available_open: false,
                 available_h: 0.,
                 expanded_heights: HashMap::new(),
             },

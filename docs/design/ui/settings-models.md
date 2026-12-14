@@ -123,7 +123,7 @@ pub(crate) fn slug(name: &str, base_url: &str, model_hint: Option<&str>) -> Opti
 | API key | 竖列 gap **4**：标签 `font_size_sm` muted + 一个容器框（fill，高 **32**、圆角 `theme.radius`、1px 边框、底色 `surface`；悬停 `border_strong`、内部聚焦 `accent`）内：输入框 `unframed` fill（内置遮蔽眼睛）+ 尾部测试连接 `Play` 图标按钮（24×24、ghost、tooltip「测试连接」）；眼睛与测试按钮都在框内右侧，框延伸到内容右缘 |
 | 高级设置切换 | 与「该服务的模型」同款折叠头：`icon_button` chevron（24×24） + gap 4 + 标题 `font_size`；同行右侧余量放错误提示（`font_size_sm`，danger）；展开/收起走垂直折叠动效（`motion::fold_vertical`，≈0.2s，按上次测得的内容高度裁剪） |
 | 高级字段行（展开） | 横向 items_start、gap **12**；标签列宽 **92**、上内距 8、`font_size`；控件列 fill、gap **4**（控件 + 说明 `font_size_sm` muted/danger） |
-| 该服务的模型 | 可折叠（默认展开）：标题行（chevron 图标按钮切换 + 标题 + 右侧「拉取模型」small outline）→ 折叠内容（竖列 gap 8：搜索框 → 计数行（「已选 N / 共 M」`font_size_sm` + 右侧「全选 / 清空」文字按钮）→ 模型复选列表）；展开/收起走垂直折叠动效（≈0.2s） |
+| 该服务的模型 | 可折叠，**默认折叠**（每次打开对话框重置，与高级设置同逻辑）：标题行（chevron 图标按钮切换 + 标题 + 右侧「拉取模型」small outline）→ 折叠内容（竖列 gap 8：搜索框 → 计数行（「已选 N / 共 M」`font_size_sm` + 右侧「全选 / 清空」文字按钮）→ 模型复选列表）；展开/收起走垂直折叠动效（≈0.2s） |
 | 模型复选行 | 最小高 **36**、横向 gap 8、左右 4；名称 `font_size`、参数行 `font_size_sm` muted |
 | 已添加模型 | 竖列 gap 8：标题行（标题 + 数量）→ 搜索框 → 已添加列表 → 手动输入行（自定义模型名手动项，与 API key 同款外框：`unframed` 输入框 fill + 框内尾部加号 `Plus` 图标按钮，tooltip「添加」，框延伸到内容右缘） |
 | 已添加模型行 | 最小高 **42**、横向 gap 8、左右 8、圆角 8、底色 `muted.alpha(0.12)`（微弱浅灰）；名称 `font_size`、参数行 `font_size_sm` muted、右侧开关 + 「移除」；展开/收起参数面板同样走垂直折叠动效 |
