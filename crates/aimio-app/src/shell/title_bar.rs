@@ -508,31 +508,7 @@ fn more_menu(app: &mut App, ui: &mut cpui::Ui<'_>) {
         }
     });
     // 系统文件对话框结果(菜单里触发,收割在主区)。
-    collect_dialogs(app, ui);
-}
-
-/// 对话框结果收割:打开文件 / 打开文件夹 / 另存为 / 导出到。
-fn collect_dialogs(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    if let Some(paths) = ui.file_dialog_result("open-file")
-        && let Some(path) = paths.first()
-    {
-        app.open_document(path.clone());
-    }
-    if let Some(paths) = ui.file_dialog_result("open-folder")
-        && let Some(path) = paths.first()
-    {
-        crate::workspace::sidebar::add_workspace(app, path.clone());
-    }
-    if let Some(paths) = ui.file_dialog_result("save-as")
-        && let Some(path) = paths.first()
-    {
-        app.save_as(path.clone());
-    }
-    if let Some(paths) = ui.file_dialog_result("export-to")
-        && let Some(path) = paths.first()
-    {
-        app.export_now(path.clone());
-    }
+    crate::shell::prompts::collect_results(app, ui);
 }
 
 /// 窗口控制:最小化 / 最大化还原 / 关闭。44×48 满高按钮(原版),悬停铺满,

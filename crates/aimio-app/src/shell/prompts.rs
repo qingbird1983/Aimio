@@ -1,5 +1,6 @@
 //! 文件操作对话框(原版 prompts.rs 口径):重命名(输入框)、移动(目录列表)、
 //! 删除(危险确认)。挂在根层每帧渲染;`Esc` / 遮罩 / 取消 = 取消,不动磁盘。
+//! 另收「更多」菜单触发的系统文件对话框结果(打开文件 / 文件夹 / 另存为 / 导出到)。
 //!
 //! 渲染用 take-then-restore:对话框数据从 `app.prompt` 取出避免闭包借用,
 //! 本帧未提交则放回下一帧继续。cpui 的 `dialog_dismissed` 只在 dialog 声明的
@@ -167,6 +168,30 @@ fn render_prompt(app: &mut App, ui: &mut Ui<'_>, prompt: Prompt) -> Option<Promp
                 Some(Prompt::Delete { path })
             }
         }
+    }
+}
+
+/// 系统文件对话框结果收割:打开文件 / 打开文件夹 / 另存为 / 导出到(「更多」菜单里触发)。
+pub(crate) fn collect_results(app: &mut App, ui: &mut Ui<'_>) {
+    if let Some(paths) = ui.file_dialog_result("open-file")
+        && let Some(path) = paths.first()
+    {
+        app.open_document(path.clone());
+    }
+    if let Some(paths) = ui.file_dialog_result("open-folder")
+        && let Some(path) = paths.first()
+    {
+        crate::workspace::sidebar::add_workspace(app, path.clone());
+    }
+    if let Some(paths) = ui.file_dialog_result("save-as")
+        && let Some(path) = paths.first()
+    {
+        app.save_as(path.clone());
+    }
+    if let Some(paths) = ui.file_dialog_result("export-to")
+        && let Some(path) = paths.first()
+    {
+        app.export_now(path.clone());
     }
 }
 
