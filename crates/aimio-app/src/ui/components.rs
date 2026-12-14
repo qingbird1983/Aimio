@@ -227,6 +227,21 @@ fn paint_sidebar_toggle(p: &mut Painter<'_>, collapsed: bool, color: Color) {
     p.fill_path(&arrow, FillRule::NonZero, color);
 }
 
+/// 弹出面板的对齐:按触发器在窗口的横向位置选——靠左向右伸(Start)、靠右向左伸(End)、
+/// 居中(Center)。右侧按钮的宽面板若也左对齐,会被窗口右缘钳住甚至裁掉。
+pub(crate) fn menu_align(ui: &Ui<'_>, trigger: &cpui::Response) -> cpui::Align {
+    let rect = trigger.rect();
+    let width = ui.window_size().0;
+    let center = rect.x + rect.w / 2.;
+    if center < width / 3. {
+        cpui::Align::Start
+    } else if center > width * 2. / 3. {
+        cpui::Align::End
+    } else {
+        cpui::Align::Center
+    }
+}
+
 /// 分组标题:卡片上方的标题(原版 15px,前景 80%,不是小号灰字)。
 pub(crate) fn group_label(ui: &mut Ui<'_>, label: &str) {
     let color = ui.theme().muted_foreground;

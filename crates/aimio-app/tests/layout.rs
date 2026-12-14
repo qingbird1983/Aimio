@@ -656,6 +656,16 @@ fn more_menu_has_page_setup_views_and_document_actions() {
     harness.get(Role::MenuItemCheckBox, "译文");
     harness.get(Role::MenuItemCheckBox, "对照");
 
+    // 右侧按钮的菜单右对齐:面板右缘跟着按钮走,不贴窗口右边(加宽面板才不会被裁)。
+    let menus = harness.all(Role::Menu);
+    assert_eq!(menus.len(), 1, "one menu panel");
+    let panel = menus[0].rect();
+    assert!(
+        panel.x + panel.w < 1200.,
+        "the menu should end at the more button, not the window edge: {}",
+        panel.x + panel.w
+    );
+
     let _ = fs::remove_dir_all(&root);
 }
 

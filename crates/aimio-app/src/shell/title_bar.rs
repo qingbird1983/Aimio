@@ -271,11 +271,12 @@ fn gallery_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
     let more_hint = app.tr(Text::More);
     let trigger = crate::ui::components::toolbar_button(ui, IconName::More, more_hint);
+    let align = crate::ui::components::menu_align(ui, &trigger);
     let dir_count = app.dir_count();
     let target = crate::shell::menu::MenuTarget::Folder(dir);
     let state = crate::shell::menu::MenuState { dir_count };
     let mut actions: Vec<crate::shell::menu::MenuAction> = Vec::new();
-    ui.dropdown_menu(&trigger).children(|ui| {
+    ui.dropdown_menu(&trigger).align(align).children(|ui| {
         for item in crate::shell::menu::menu_items(&target, &state) {
             let element = ui
                 .menu_item(aimio_i18n::tr(app.locale, item.label))
@@ -408,6 +409,7 @@ fn more_menu(app: &mut App, ui: &mut cpui::Ui<'_>) {
     use aimio_config::BodyWidth;
     let more_hint = app.tr(Text::More);
     let trigger = crate::ui::components::toolbar_button(ui, IconName::More, more_hint);
+    let align = crate::ui::components::menu_align(ui, &trigger);
     let (page_setup, translation, side_by_side, open_file) = (
         app.tr(Text::MenuPageSetup),
         app.tr(Text::TranslationView),
@@ -423,7 +425,7 @@ fn more_menu(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let can_save_as = app.document_path.is_some();
     let can_export = can_save_as && app.units_ready;
 
-    ui.dropdown_menu(&trigger).children(|ui| {
+    ui.dropdown_menu(&trigger).align(align).children(|ui| {
         // 页面设置:二级菜单选页宽三档(与设置 › 外观 › 正文宽度同一份配置)。
         ui.submenu(page_setup).children(|ui| {
             let current = app.config.body_width;
