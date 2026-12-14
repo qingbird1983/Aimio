@@ -263,7 +263,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     ui.dialog("provider-edit").children(|ui| {
         // 上楣自绘(左右与内容同边距)、页脚固定,只有内容区滚动。
         ui.column().w_fill().children(|ui| {
-            ui.row().w_fill().px(16.).pb(8.).children(|ui| {
+            ui.row().w_fill().px(4.).pb(8.).children(|ui| {
                 ui.text(title).text_size(15.).font_medium();
             });
             // 内容区最高 = 窗口高减去面板边距、标题、页脚与内边距;小窗口保底 240。
@@ -276,8 +276,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                     // 左右边距由内容自己给:滚动条 overlay 在外侧,不压文字。
                     ui.column()
                         .w_fill()
-                        .pl(16.)
-                        .pr(32.)
+                        .pl(4.)
+                        .pr(20.)
                         .gap(SPACE_3)
                         .children(|ui| {
                             // 品牌标题:名称(空则预设名)+ 基址,logo 取首个模型 id 辅助识别。
@@ -386,7 +386,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 .w_fill()
                 .justify_end()
                 .gap(SPACE_2)
-                .px(16.)
+                .px(4.)
                 .pt(12.)
                 .children(|ui| {
                     if ui.button(cancel_label).ghost().clicked() {
