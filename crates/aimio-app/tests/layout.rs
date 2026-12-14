@@ -664,6 +664,20 @@ fn more_menu_has_document_width_views_and_document_actions() {
         panel.x + panel.w
     );
 
+    // 三档分段占满一行、左右边距相等(左缘贴菜单项图标,右缘留同样的边距)。
+    // 顶栏的布局分段也是 RadioGroup,取菜单里的那个(顶栏在 y<48)。
+    let group = harness
+        .all(Role::RadioGroup)
+        .into_iter()
+        .map(|element| element.rect())
+        .find(|rect| rect.y > 48.)
+        .expect("the width group inside the menu");
+    let (left, right) = (group.x - panel.x, (panel.x + panel.w) - (group.x + group.w));
+    assert!(
+        (left - right).abs() < 1.5,
+        "the width segments keep equal margins: {left} vs {right}"
+    );
+
     let _ = fs::remove_dir_all(&root);
 }
 

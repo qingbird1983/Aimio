@@ -434,17 +434,32 @@ fn more_menu(app: &mut App, ui: &mut cpui::Ui<'_>) {
 
     ui.dropdown_menu(&trigger).align(align).children(|ui| {
         // 文档页宽:标题行 + 分段选择,嵌在一级菜单里(不再有二级面板)。
-        ui.row().gap(6.).items_center().children(|ui| {
-            let muted = ui.theme().muted_foreground;
-            ui.icon(IconName::AngleBrackets)
-                .size(crate::ui::tokens::ICON_MD)
-                .text_color(muted);
-            ui.text(page_width).muted();
-        });
-        ui.segmented(&mut width).children(|group| {
-            group.item(BodyWidth::Standard, width_labels.0);
-            group.item(BodyWidth::Wide, width_labels.1);
-            group.item(BodyWidth::Full, width_labels.2);
+        // 内边距/间距与菜单项一致(px 8、gap 8),图标才和下面的「译文」图标同一竖线。
+        let (row_height, icon_size) = {
+            let theme = ui.theme();
+            (theme.row_height, theme.font_size + 2.)
+        };
+        ui.row()
+            .w_fill()
+            .min_h(row_height - 2.)
+            .my(1.)
+            .gap(8.)
+            .px(8.)
+            .items_center()
+            .children(|ui| {
+                let muted = ui.theme().muted_foreground;
+                ui.icon(IconName::AngleBrackets)
+                    .size(icon_size)
+                    .text_color(muted);
+                ui.text(page_width).muted();
+            });
+        // 分段底色左右各留 8:左缘贴图标左缘,右缘留同样的边距;三段等分。
+        ui.column().w_fill().px(8.).children(|ui| {
+            ui.segmented(&mut width).w_fill().children(|group| {
+                group.item(BodyWidth::Standard, width_labels.0);
+                group.item(BodyWidth::Wide, width_labels.1);
+                group.item(BodyWidth::Full, width_labels.2);
+            });
         });
         ui.menu_separator();
         if ui
