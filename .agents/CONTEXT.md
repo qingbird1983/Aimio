@@ -2,7 +2,7 @@
 
 > 模板文件:每轮会话收尾**整体重写**本卡(覆盖式,不追加),≤ 150 行(规则见 `.agents/README.md`)。
 
-- 更新:2026-12-14(会话主题:**Q-103 空态顶栏收敛;Q-104 文件操作对话框可取消**)
+- 更新:2026-12-14(会话主题:**Q-108 模型配置页精修规格草案(彩色 logo / 严格对齐)**)
 
 ## 当前状态(对照 roadmap 看板)
 
@@ -34,6 +34,11 @@
   (shortcuts 的 `beautify/hint/tooltip`);当前视图用行首 ✓(不用行尾勾选,否则快捷键右缘
   偏 10px);「更多」菜单已拆到 `shell/more_menu.rs`;自绘按钮用透明 1×1 位图占住 icon_only 盒
   (侧栏开关悬停气泡恢复完整圆形)。
+- **Q-108 未开始(规格草案待确认)**:模型配置页精修——21 个 Simple Icons 彩色 logo(CC0)
+  铺到服务卡 / 添加服务 / 编辑器标题 / 翻译页下拉,无图首字回退;模型页每服务一卡、
+  添加服务 3 列带图、编辑模型商 960 宽两栏带大 logo。规格见
+  [settings-models](../docs/design/ui/settings-models.md);技术路线:SVG 预转 128 PNG 入库
+  + `Bitmap::from_png` 缓存,cpui `Dialog::w` 加宽(独立提交)。
 - 测试基线:app 54 + 布局 30;`cargo test --workspace --locked` 全绿。
 - 版本控制:本地 git(main);无远端;无 tag。最新提交见 git log。
 

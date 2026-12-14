@@ -1,0 +1,191 @@
+# 设置 · 模型配置页精修规格（Q-108）
+
+- 状态：草案（2026-12-14）
+- 何时读：改「设置 › 模型」页、添加服务 / 编辑模型商对话框、翻译页「翻译源 / 模型商」
+  下拉，或新增提供商品牌标识时。
+- 参考实物：`briefs/444` 原项目截图（本地不入库）+ 原项目代码
+  `F:\Warehouse\Aimio\crates\aimio-app\{src/provider_logo.rs, src/settings_models*, assets/provider-logos}`。
+- 关联：[pages.md](pages.md)（设置页等级）、[icon-system.md](icon-system.md)（按钮盒）、
+  [visual-baseline.md](visual-baseline.md)（视觉基准）。
+
+## 1. 范围与目标
+
+模型配置页按原项目实物重排，并把提供商彩色 logo 铺到所有出现提供商的位置：
+
+| 位置 | 状态 |
+|---|---|
+| 设置 › 模型：服务列表 | 现在整页一张大卡 + 分隔线 → 改为**每服务一张卡**，带彩色 logo |
+| 添加服务对话框 | 现在 2 列、无 logo → **3 列**、每卡 logo + 名称 + 基址 |
+| 编辑模型商对话框 | 现在 512 宽单栏偏挤 → **960 宽**、标题行大 logo、两栏模型区 |
+| 翻译页：翻译源（免费源）/ 模型商 | 现在原生 `select` 无图 → 自绘下拉，触发与选项都带 logo |
+
+不做（本轮）：交互逻辑调整（模型参数 chips、测试连接流程、拉取模型细节）——布局对齐后
+由所有者另行安排。
+
+**字号口径**：本仓界面字号统一 13（`theme.font_size`，小字 `font_size_sm`），原项目
+13/12/22 的层次在本仓用 13 / font_size_sm / font_size_heading 对齐，不硬编码原值。
+间距、尺寸、对齐一律按本文像素表。
+
+## 2. 资产与许可
+
+- 来源：Simple Icons（**CC0 1.0**），原项目 `assets/provider-logos/*.svg` 为 `slug.svg` 未修改副本。
+- 复制到 `crates/aimio-app/assets/provider-logos/`：21 个 SVG + `LICENSE.md`（原文保留）。
+- 同时生成 `slug.png`（128×128、透明底、品牌原色）入库；cpui 没有 SVG 渲染，
+  运行期用 `Bitmap::from_png` + `OnceLock` 缓存，PNG 只解码一次。
+- 生成为一次性步骤（资产已入库后不再跑），命令记录在此：
+
+```bash
+# 任意临时目录（不入库）
+npm i @resvg/resvg-js
+node -e "const{Resvg}=require('@resvg/resvg-js');const fs=require('fs');const s='F:/Warehouse/Aimio/crates/aimio-app/assets/provider-logos';const d='crates/aimio-app/assets/provider-logos';for(const f of fs.readdirSync(s).filter(f=>f.endsWith('.svg'))){const r=new Resvg(fs.readFileSync(s+'/'+f,'utf8'),{fitTo:{mode:'width',value:128},background:'rgba(0,0,0,0)'});fs.writeFileSync(d+'/'+f.replace(/\.svg$/,'.png'),r.render().asPng())}"
+```
+
+- 21 个 slug：`alibabacloud anthropic baidu bytedance cloudflare deepseek google
+  googlegemini meta microsoft minimax mistralai modelscope moonshotai nvidia ollama
+  openai opencode openrouter perplexity qwen`。
+
+## 3. 品牌识别（`settings/provider_logo.rs`）
+
+逐条移植原项目 `provider_logo.rs`：
+
+1. **匹配顺序**：名称 → 基址 → 首个模型 id；对每个值做小写包含匹配别名表。
+2. **别名表**（左 = 匹配片段，右 = slug）：
+   `anthropic/claude→anthropic`、`alibabacloud/aliyun/dashscope→alibabacloud`、
+   `baidu/ernie/wenxin→baidu`、`bytedance/doubao/volcengine→bytedance`、
+   `cloudflare→cloudflare`、`deepseek→deepseek`、`gemini→googlegemini`、`google→google`、
+   `kimi/moonshot→moonshotai`、`meta/llama→meta`、`microsoft→microsoft`、`minimax→minimax`、
+   `mistral→mistralai`、`modelscope→modelscope`、`nvidia→nvidia`、`ollama→ollama`、
+   `openai/chatgpt→openai`、`opencode→opencode`、`openrouter→openrouter`、
+   `perplexity→perplexity`、`qwen/tongyi→qwen`。
+3. **找不到 slug → 首字块**（不猜 logo）：首个字母/数字大写，白字，字号 `size×0.5`、
+   medium 字重，圆角 5。
+4. **品牌色**（首字块底色，原 HSL 已折成 hex）：
+   deepseek `#588FFD`、openai/chatgpt `#1A1A1A`、anthropic/claude `#333333`、
+   qwen/aliyun/dashscope `#8D52E0`、minimax `#E43A72`、moonshot/kimi `#367EE2`、
+   zhipu/glm/bigmodel `#3C57DD`、ollama `#404040`、其余 `#737373`。
+5. **容器**：`size×size`，圆角 5，白底（`#FFFFFF` α0.94，明暗主题一致——原版如此，
+   保证彩色标志在暗色下仍可读）；内部图像 `size×0.78` 居中。
+6. **API**（组件层，跨页复用）：
+
+```rust
+pub(crate) fn show(ui: &mut Ui<'_>, name: &str, base_url: &str,
+                   model_hint: Option<&str>, size: f32);
+pub(crate) fn slug(name: &str, base_url: &str, model_hint: Option<&str>) -> Option<&'static str>;
+```
+
+7. 单测：别名表每个 slug 都能在资产表里找到；首字取字母/数字、空串回退 `?`；
+   品牌色关键词命中。
+
+## 4. 页面规格（像素）
+
+坐标口径：`px` 为逻辑像素；所有行高/间距与本文一致，不许在调用处另估。
+
+### 4.1 设置 › 模型：服务列表
+
+| 元素 | 规格 |
+|---|---|
+| 页标题行 | 标题 `font_size_heading`（400/500 字重）；右侧「添加服务」primary `small` |
+| 副标题 | `font_size_sm`、muted，左右内距 18、下距 4 |
+| 列表 | 竖列 gap **8** |
+| 服务卡 | 宽 fill、最小高 **62**、左右内距 **16**、竖向内距 0（内容居中）、圆角 16、1px 边框、底色 `background` |
+| 卡内行 | 横向 gap **12**、items_center |
+| logo | **24×24**（§3 容器规则） |
+| 名称 / 副行 | 竖列 gap **2**；名称 `font_size`、medium；副行 `font_size_sm`、muted；两行均 truncate |
+| 右侧 | 开关 + gap **12** + `icon_button`(More, 24)；卡右内距 16 |
+| 目录卡 | 最小高 **54**、左右内距 16；文字 `font_size_sm` muted 左，「更新模型目录」outline small 右 |
+| 空态 | 卡内竖列 gap 6、左右 18、上下 28；标题 `font_size_heading`、描述 `font_size_sm` muted，居中 |
+
+服务卡整行可点进入编辑；开关、⋯ 各自独立命中（与原版一致）。
+
+### 4.2 添加服务对话框
+
+| 元素 | 规格 |
+|---|---|
+| 对话框宽 | **760** |
+| 内容 | 竖列 gap **10**：筛选输入框（fill）→ 分组标题 → 网格 → 底部按钮行 |
+| 分组标题 | 「用 API KEY 连接」，`font_size_sm` muted |
+| 网格 | 每行 **3** 卡、行 gap **8**、列 gap **8**；不足 3 个补等宽空位（保持列宽一致） |
+| 预设卡 | 最小高 **58**、左右 10、上下 8、圆角 10、1px 边框、底色 `background`，悬停 `muted` |
+| 卡内行 | gap **10**、items_center；logo **22** |
+| 卡内文字 | 竖列 gap **2**；名称 `font_size` medium；基址 `font_size_sm` muted（去掉 `https://`，空基址显示「自定义端点」）；两行 truncate |
+| 选中 | 点击即进入编辑对话框（预设名/基址带入），不另设选中态 |
+| 底部 | 右对齐 ghost「取消」 |
+
+「自定义端点」没有 slug，走首字块（灰底「自」）。
+
+### 4.3 编辑模型商对话框
+
+| 元素 | 规格 |
+|---|---|
+| 对话框宽 | **960** |
+| 内容 | 竖列 gap **12** |
+| 标题行 | 横向 gap **10**、items_center；logo **32**（内部图 24.96）；右侧竖列 gap **1**：名称 `font_size_heading`、基址 `font_size_sm` muted，均 truncate |
+| API key | 竖列 gap **4**：标签 `font_size_sm` muted + 输入框 fill（内置遮蔽眼睛 + 测试连接图标） |
+| 高级设置切换 | ghost small：chevron + 「高级设置」；同行右侧余量放错误提示（`font_size_sm`，danger） |
+| 高级字段行（展开） | 横向 items_start、gap **12**；标签列宽 **92**、上内距 8、`font_size`；控件列 fill、gap **4**（控件 + 说明 `font_size_sm` muted/danger） |
+| 两栏模型区 | 横向 gap 0，中间 1px 竖线（左右各留 16 的呼吸由各栏内距给） |
+| 左栏 | 竖列 gap 8：标题行 → 搜索框 → 计数行（「已选 N / 共 M」`font_size_sm` + 右侧「全选 / 清空」文字按钮）→ 模型复选列表 → 手动输入行 |
+| 左栏模型行 | 最小高 **36**、横向 gap 8、左右 4；名称 `font_size`、参数行 `font_size_sm` muted |
+| 右栏 | 竖列 gap 8：标题行 → 搜索框 → 已添加列表 |
+| 右栏模型行 | 最小高 **42**、横向 gap 8、左右 8、圆角 8；名称 `font_size`、参数行 `font_size_sm` muted、右侧开关 + 「移除」 |
+| 底部 | 右对齐 gap 8：ghost「取消」+ primary「保存」 |
+
+### 4.4 翻译页：免费源 / 模型商下拉
+
+| 元素 | 规格 |
+|---|---|
+| 触发按钮 | 高 32、圆角 8、1px 边框、底色 `background`；内距 10；logo **16** + gap 6 + 名称 `font_size` + 右侧 `ChevronDown` 12 muted；宽度保持现状 200/220 |
+| 下拉面板 | 最小宽 = 触发宽、圆角 8、1px 边框、内距 4、行高 28 |
+| 选项行 | logo **16** + gap 8 + 名称；当前项行尾 `Check` 12 且文字加深 |
+| 免费源 logo | `FreeSource::Microsoft → microsoft`、`FreeSource::Google → google` |
+
+## 5. 依赖改动：cpui 对话框宽度
+
+cpui 的 `Dialog` 固定 512（`popup.rs` 的 `DIALOG_WIDTH`），容纳不了 960 的两栏编辑框与
+760 的预设网格。给 cpui 增加向后兼容的宽度设置：
+
+```rust
+// crates/cpui/src/ui/popup.rs
+pub fn w(mut self, width: f32) -> Self { self.width = Some(width); self }
+// children(): ui.dialog_panel(self.width.unwrap_or(ui.ctx.theme.wider(DIALOG_WIDTH)), shown)
+```
+
+- 只给 `Dialog` 加，`AlertDialog` 不动。
+- 单独提交（`feat(cpui): let a dialog set its width`），提交信息注明 P-011：改 path 依赖
+  必须独立、可回溯；`F:/Warehouse/Github/cpui` 的改动同步记录在 handoff。
+- 本仓两处调用 `.w(760.)` / `.w(960.)`；不设时行为不变。
+
+## 6. 与现状的差异清单
+
+1. 模型页：一张大卡 + `row_divider` → 每服务一卡（另加空态卡与目录卡的间距 8）。
+2. 服务图标：`IconName::Server` → 彩色 logo（24）。
+3. 添加服务：2 列无图 → 3 列带图，卡尺寸 58/10/8/圆角 10。
+4. 编辑模型商：无标题 logo、窄对话框、标签列 96 → logo 32、960 宽、标签列 92、两栏中缝竖线。
+5. 翻译页：原生 `select` → 自绘带 logo 下拉（免费源与模型商）。
+6. 新增 `settings/provider_logo.rs`、`assets/provider-logos/`。
+
+## 7. 实施顺序与自验
+
+每步独立提交，门禁全绿（fmt / clippy / test / check-size / check-secrets）。
+
+1. **资产 + 组件**：复制 SVG/生成 PNG + `provider_logo`（slug 表、首字、缓存）+ 单测。
+2. **也是**：cpui `Dialog::w`（独立提交）。
+3. **模型页服务卡**：每卡布局 + logo；布局测试锁卡高、logo 24、卡间距 8。
+4. **添加服务对话框**：760 宽、3 列、卡 58 高、logo 22；测试锁三列等宽与卡高。
+5. **编辑模型商**：960 宽、logo 32、两栏与 92 标签列；测试锁标题 logo 与两栏分界。
+6. **翻译页下拉**：自绘触发与选项带 logo；测试锁触发高 32 与选项 logo 16。
+
+自验方式：`cargo run -p aimio-app --example shot -- --page settings/model …` 出图与
+`briefs/444` 同尺寸（1400×900）对照；关键对齐写成布局测试（`tests/layout.rs`），
+不靠截图目测；UI 类交付按 [standards/10](../standards/10-ui-delivery.md) 过所有者目测。
+
+## 8. 风险与未决
+
+- **暗色主题**：白底圆角块沿用原版固定白；若暗色下刺眼，改为 `theme.surface` 需实测后定。
+- **PNG 缩放**：128 源图缩到 22/24/32/16 均为缩小，无模糊；不要再用 40 以上尺寸。
+- **首字为中文**：原版 `is_alphanumeric` 取中文字符时显示单字（数值上可行），字号 0.5×
+  可能偏大，实机看「智」「硅」两例再定。
+- **cpui 改动**：`F:/Warehouse/Github/cpui` 是共享工作树，本次新增 API 后要核对其它项目
+  是否仍能构建；P-011 的升级核对流程照走。
+- 原项目 `provider_logo` 的白底 α0.94、圆角 5、图 0.78 均按实物；若所有者实机觉得
+  白底在暗色下太重，单独一轮调整。
