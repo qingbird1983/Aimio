@@ -104,6 +104,8 @@ impl Spring {
 /// 欠阻尼过冲从 ≈7~10% 加大到 ≈15~21%,纸张收回时「沉过头再弹回」肉眼可辨;
 /// k 保持 plinth 口径(频率与三纸错峰节奏不变)。
 pub(crate) const GALLERY_FLAP: (f32, f32) = (260., 17.);
+/// 文档卡悬停弹簧 (k, c):过冲 ≈4.6%,上浮与阴影回落不夸张(gallery-cards §5.1)。
+pub(crate) const GALLERY_DOCUMENT_FLAP: (f32, f32) = (300., 24.);
 pub(crate) const GALLERY_PAPERS: [(f32, f32); 3] = [(320., 16.), (230., 14.), (170., 12.)];
 pub(crate) const GALLERY_DIP: (f32, f32) = (520., 15.);
 /// 按下文件夹卡的回弹冲量(§5.2)。

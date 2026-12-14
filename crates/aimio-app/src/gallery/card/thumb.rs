@@ -4,15 +4,26 @@ use cpui::{Color, Font, Painter, Rect};
 
 use super::super::data::{LineKind, PreviewLine};
 use super::card_rect;
-use super::{CARD_RADIUS, Card};
+use super::folder::paint_soft_shadow;
+use super::{CARD_RADIUS, Card, DOCUMENT_RISE};
 
-/// 文档卡:白纸 + 标题 + 正文缩略(accent 悬停边框在 Q-088 调整)。
+/// 文档纸 + 标题 + 正文缩略(accent 悬停边框 + 轻微上浮/柔和阴影;§4)。
 pub(super) fn paint_document(p: &mut Painter<'_>, card: &Card, flap: f32) {
-    let (paper, edge, accent, ink) = {
+    let (paper, edge, accent, ink, dark) = {
         let theme = p.theme();
-        (theme.surface, theme.border, theme.accent, theme.foreground)
+        (
+            theme.surface,
+            theme.border,
+            theme.accent,
+            theme.foreground,
+            theme.is_dark(),
+        )
     };
-    let rect = card_rect(p);
+    // 悬停整纸上浮(§4);阴影按圆角纸形自绘,元素矩形 shadow 会从四角露出方角。
+    let mut rect = card_rect(p);
+    rect.y -= DOCUMENT_RISE * flap;
+    let shadow = if dark { 0.35 } else { 0.12 };
+    paint_soft_shadow(p, rect, 0., shadow * flap);
     // 悬停边框染上 accent(α 终值 0.65,平滑过渡;§4;alpha clamp 防过冲越界)。
     let frame = if flap > 0.01 {
         accent.alpha((0.15 + 0.5 * flap).clamp(0., 1.))

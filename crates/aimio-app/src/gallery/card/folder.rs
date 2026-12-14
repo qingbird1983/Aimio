@@ -74,7 +74,7 @@ fn folder_top_edge(
 
 /// 口袋下方的柔和投影:两层渐隐矩形近似 plinth 的 blur 18 真实模糊
 /// (canvas 无阴影原语;外层大而淡、内层小而深,观感对照 briefs/222 校准)。
-fn paint_soft_shadow(p: &mut Painter<'_>, rect: Rect, top: f32, alpha: f32) {
+pub(super) fn paint_soft_shadow(p: &mut Painter<'_>, rect: Rect, top: f32, alpha: f32) {
     if alpha <= 0.001 {
         return;
     }

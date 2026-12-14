@@ -25,13 +25,15 @@ use thumb::paint_document;
 const OVERHANG: f32 = 6.;
 /// 悬停整卡上浮满值(§2.3 的 plinth pose.lift;-5px,由 flap 进度乘出)。
 const HOVER_RISE: f32 = 5.;
+/// 文档卡悬停上浮满值(§4;比文件夹轻,弹簧也更阻尼)。
+const DOCUMENT_RISE: f32 = 4.;
 /// 按下回弹的下压幅度(dip 满值 1 时;plinth lift 的 +3×dip 项)。
 const DIP_PRESS: f32 = 3.;
 /// 文档卡圆角(§4;Q-088 接 accent 悬停边框时一并启用)。
 const CARD_RADIUS: f32 = 16.;
-/// 悬停按钮(§6):28×28 圆 14,距右 / 底 14,两颗间距 8,「+」在左「⋯」在右。
-const BUTTON: f32 = 28.;
-const BUTTON_EDGE: f32 = 14.;
+/// 悬停按钮(§6):24×24 圆 12,圆心对齐右上圆角(16),故距右/上 4;两颗间距 8。
+const BUTTON: f32 = 24.;
+const BUTTON_INSET: f32 = CARD_RADIUS - BUTTON / 2.;
 const BUTTON_GAP: f32 = 8.;
 
 // ===== 卡片渲染 =====
@@ -65,8 +67,14 @@ struct CardSpring {
 impl CardSpring {
     fn new(dir: bool, hovered: bool) -> Self {
         let to = if hovered { 1. } else { 0. };
+        // 文档卡用高阻尼常数(过冲 ≈4.6%),上浮与阴影回落不夸张(§5.1)。
+        let flap = if dir {
+            crate::ui::motion::GALLERY_FLAP
+        } else {
+            crate::ui::motion::GALLERY_DOCUMENT_FLAP
+        };
         Self {
-            flap: crate::ui::motion::Spring::settled(to, crate::ui::motion::GALLERY_FLAP),
+            flap: crate::ui::motion::Spring::settled(to, flap),
             papers: dir.then(|| {
                 crate::ui::motion::GALLERY_PAPERS
                     .map(|constants| crate::ui::motion::Spring::settled(to, constants))
@@ -95,142 +103,137 @@ pub(super) fn card_view(ui: &mut Ui<'_>, card: &Card, width: f32, height: f32) -
         dip: 0.,
     };
 
-    let ((hit, buttons, moving), _) = ui
-        .column()
-        .w(width)
-        .h(height)
-        .when(!card.dir, |column| {
-            column.shadow(16., 5., theme.shadow.alpha(0.05))
-        })
-        .children_with_response(|ui| {
-            // 1) 命中层(可访问名也在它上)。绘制层随后声明,画在其上但不抢命中(passive)。
-            let hit = ui
-                .canvas(Sizing::FILL, Sizing::FILL)
-                .aria_role(cpui::accesskit::Role::Button)
-                .aria_label(card.name.clone())
-                .paint(|_| {});
+    let ((hit, buttons, moving), _) = ui.column().w(width).h(height).children_with_response(|ui| {
+        // 1) 命中层(可访问名也在它上)。绘制层随后声明,画在其上但不抢命中(passive)。
+        let hit = ui
+            .canvas(Sizing::FILL, Sizing::FILL)
+            .aria_role(cpui::accesskit::Role::Button)
+            .aria_label(card.name.clone())
+            .paint(|_| {});
 
-            // 2) 几何悬停(本帧;rect 是上一帧布局值,布局静态时逐帧相同)。
-            let hovered = ui.pointer().is_some_and(|(x, y)| hit.rect().contains(x, y));
+        // 2) 几何悬停(本帧;rect 是上一帧布局值,布局静态时逐帧相同)。
+        let hovered = ui.pointer().is_some_and(|(x, y)| hit.rect().contains(x, y));
 
-            // 3) 弹簧组(§5.1):目标 = 本帧几何悬停,同帧 advance;按下边沿给 dip 冲量(§5.2)。
-            let now = ui.elapsed();
-            let (moving, pose_now) = ui.local_mut(
-                ("gallery-spring", &card.path),
-                || {
-                    super::debug_log(&format!("{}: spring REINIT (hovered={hovered})", card.name));
-                    CardSpring::new(card.dir, hovered)
-                },
-                |state| {
-                    let dt = state
-                        .last
-                        .map(|last| now.saturating_sub(last).as_secs_f32().clamp(0.001, 0.032))
-                        .unwrap_or(1. / 120.);
-                    state.last = Some(now);
-                    let target = if hovered { 1. } else { 0. };
-                    if state.flap.to != target {
-                        super::debug_log(&format!("{}: hover target -> {target}", card.name));
+        // 3) 弹簧组(§5.1):目标 = 本帧几何悬停,同帧 advance;按下边沿给 dip 冲量(§5.2)。
+        let now = ui.elapsed();
+        let (moving, pose_now) = ui.local_mut(
+            ("gallery-spring", &card.path),
+            || {
+                super::debug_log(&format!("{}: spring REINIT (hovered={hovered})", card.name));
+                CardSpring::new(card.dir, hovered)
+            },
+            |state| {
+                let dt = state
+                    .last
+                    .map(|last| now.saturating_sub(last).as_secs_f32().clamp(0.001, 0.032))
+                    .unwrap_or(1. / 120.);
+                state.last = Some(now);
+                let target = if hovered { 1. } else { 0. };
+                if state.flap.to != target {
+                    super::debug_log(&format!("{}: hover target -> {target}", card.name));
+                }
+                state.flap.retarget(target);
+                let mut moving = state.flap.step(dt);
+                if let Some(papers) = &mut state.papers {
+                    for paper in papers {
+                        paper.retarget(target);
+                        moving |= paper.step(dt);
                     }
-                    state.flap.retarget(target);
-                    let mut moving = state.flap.step(dt);
-                    if let Some(papers) = &mut state.papers {
-                        for paper in papers {
-                            paper.retarget(target);
-                            moving |= paper.step(dt);
-                        }
-                    }
-                    if let Some(dip) = &mut state.dip {
-                        moving |= dip.step(dt);
-                    }
-                    let pressed = hit.pressed();
-                    if card.dir
-                        && pressed
-                        && !state.pressed_prev
-                        && let Some(dip) = &mut state.dip
-                    {
-                        dip.impulse(crate::ui::motion::GALLERY_DIP_IMPULSE);
-                        moving = true;
-                    }
-                    state.pressed_prev = pressed;
-                    // 姿态直接取原始弹簧值,不 clamp:欠阻尼弹簧的过冲(尤其回落时
-                    // 越过目标的反向过冲)就是「纸张弹跳」的来源,plinth 的 paper() /
-                    // lift / lean 同样不 clamp;只有 alpha 类消费处在各自绘制处 clamp。
-                    let pose = FolderPose {
-                        flap: state.flap.p,
-                        papers: {
-                            let mut values = [0.; 3];
-                            if let Some(papers) = &state.papers {
-                                for (index, paper) in papers.iter().enumerate() {
-                                    values[index] = paper.p;
-                                }
+                }
+                if let Some(dip) = &mut state.dip {
+                    moving |= dip.step(dt);
+                }
+                let pressed = hit.pressed();
+                if card.dir
+                    && pressed
+                    && !state.pressed_prev
+                    && let Some(dip) = &mut state.dip
+                {
+                    dip.impulse(crate::ui::motion::GALLERY_DIP_IMPULSE);
+                    moving = true;
+                }
+                state.pressed_prev = pressed;
+                // 姿态直接取原始弹簧值,不 clamp:欠阻尼弹簧的过冲(尤其回落时
+                // 越过目标的反向过冲)就是「纸张弹跳」的来源,plinth 的 paper() /
+                // lift / lean 同样不 clamp;只有 alpha 类消费处在各自绘制处 clamp。
+                let pose = FolderPose {
+                    flap: state.flap.p,
+                    papers: {
+                        let mut values = [0.; 3];
+                        if let Some(papers) = &state.papers {
+                            for (index, paper) in papers.iter().enumerate() {
+                                values[index] = paper.p;
                             }
-                            values
-                        },
-                        dip: state.dip.as_ref().map(|s| s.p).unwrap_or(0.),
-                    };
-                    (moving, pose)
+                        }
+                        values
+                    },
+                    dip: state.dip.as_ref().map(|s| s.p).unwrap_or(0.),
+                };
+                (moving, pose)
+            },
+        );
+        // pose 供绘制闭包借用(渲染期执行,此时已是本帧值)。
+        pose = pose_now;
+
+        // 4) 绘制层:四周扩 OVERHANG 的被动 canvas,不被裁、不抢命中。
+        ui.column()
+            .absolute()
+            .left(-OVERHANG)
+            .top(-OVERHANG)
+            .w(width + OVERHANG * 2.)
+            .h(height + OVERHANG * 2.)
+            .children(|ui| {
+                ui.canvas(Sizing::FILL, Sizing::FILL)
+                    .pointer_events_none()
+                    .paint(|p| {
+                        if card.dir {
+                            paint_folder(p, card, &pose);
+                        } else {
+                            paint_document(p, card, pose.flap);
+                        }
+                    });
+            });
+
+        // 5) 悬停按钮(§6):24×24,圆心对齐右上圆角;文件夹卡 + 在左、⋯ 在右,
+        //    文档卡只留 ⋯。透明度 = reveal(过冲值不进透明度),渲染阈值 0.01、
+        //    命中阈值 0.2。
+        let buttons = if pose.flap > 0.01 {
+            let reveal = pose.flap.clamp(0., 1.);
+            let scale = 0.7 + 0.3 * reveal;
+            let icon = 13. * scale;
+            // 纸张/整卡随悬停上浮,按钮跟着上移,圆心始终与圆角圆心对齐(§6)。
+            let lift = if card.dir { HOVER_RISE } else { DOCUMENT_RISE } * pose.flap;
+            let more = hover_button(
+                ui,
+                ("gallery-btn-more", &card.path),
+                (BUTTON_INSET, BUTTON_INSET - lift),
+                reveal,
+                |ui| {
+                    ui.icon(cpui::IconName::More)
+                        .size(icon)
+                        .text_color(theme.foreground);
                 },
             );
-            // pose 供绘制闭包借用(渲染期执行,此时已是本帧值)。
-            pose = pose_now;
-
-            // 4) 绘制层:四周扩 OVERHANG 的被动 canvas,不被裁、不抢命中。
-            ui.column()
-                .absolute()
-                .left(-OVERHANG)
-                .top(-OVERHANG)
-                .w(width + OVERHANG * 2.)
-                .h(height + OVERHANG * 2.)
-                .children(|ui| {
-                    ui.canvas(Sizing::FILL, Sizing::FILL)
-                        .pointer_events_none()
-                        .paint(|p| {
-                            if card.dir {
-                                paint_folder(p, card, &pose);
-                            } else {
-                                paint_document(p, card, pose.flap);
-                            }
-                        });
-                });
-
-            // 5) 悬停按钮(§6):+ 在左 ⋯ 在右,28×28,距右 / 底 14;透明度 = reveal
-            //    (plinth 口径:reveal = clamp(flap),过冲值不进透明度),渲染阈值
-            //    0.01、命中阈值 0.2。
-            let buttons = if pose.flap > 0.01 {
-                let reveal = pose.flap.clamp(0., 1.);
-                let scale = 0.7 + 0.3 * reveal;
-                let icon = 15. * scale;
-                let new_doc = hover_button(
+            let new_doc = card.dir.then(|| {
+                hover_button(
                     ui,
                     ("gallery-btn-new", &card.path),
-                    (BUTTON_EDGE + BUTTON + BUTTON_GAP, BUTTON_EDGE),
+                    (BUTTON_INSET + BUTTON + BUTTON_GAP, BUTTON_INSET - lift),
                     reveal,
                     |ui| {
                         ui.icon(cpui::IconName::Plus)
                             .size(icon)
                             .text_color(theme.foreground);
                     },
-                );
-                let more = hover_button(
-                    ui,
-                    ("gallery-btn-more", &card.path),
-                    (BUTTON_EDGE, BUTTON_EDGE),
-                    reveal,
-                    |ui| {
-                        ui.icon(cpui::IconName::More)
-                            .size(icon)
-                            .text_color(theme.foreground);
-                    },
-                );
-                (
-                    (reveal >= 0.2).then_some(new_doc),
-                    (reveal >= 0.2).then_some(more),
                 )
-            } else {
-                (None, None)
-            };
-            (hit, buttons, moving)
-        });
+            });
+            let armed = reveal >= 0.2;
+            (new_doc.filter(|_| armed), armed.then_some(more))
+        } else {
+            (None, None)
+        };
+        (hit, buttons, moving)
+    });
     let (new_doc, more) = buttons;
     if moving {
         ui.request_repaint();
@@ -245,7 +248,7 @@ pub(super) fn card_view(ui: &mut Ui<'_>, card: &Card, width: f32, height: f32) -
 
 /// 一颗悬停按钮:圆形 + 阴影 + 图标;透明度 = reveal,底色悬停时叠一层 hover 色。
 ///
-/// `at` = (距卡右, 距卡底) 的边距;`rest` / `hot` = 普通 / 悬停底色。
+/// `at` = (距卡右, 距卡顶) 的边距;圆心与右上圆角圆心对齐(§6)。
 fn hover_button(
     ui: &mut Ui<'_>,
     key: (&'static str, &std::path::PathBuf),
@@ -259,7 +262,7 @@ fn hover_button(
         .row()
         .absolute()
         .right(at.0)
-        .bottom(at.1)
+        .top(at.1)
         .w(BUTTON)
         .h(BUTTON)
         .rounded(BUTTON / 2.)
@@ -268,7 +271,7 @@ fn hover_button(
         } else {
             theme.surface
         })
-        .shadow(7., 2., Color::hex(0).alpha(0.15))
+        .shadow(5., 1.5, Color::hex(0).alpha(0.18))
         .opacity(reveal)
         .items_center()
         .justify_center()
