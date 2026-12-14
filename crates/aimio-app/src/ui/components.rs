@@ -18,6 +18,9 @@ pub(crate) fn icon_button(
     icon: cpui::IconName,
     tooltip: impl std::fmt::Display,
 ) -> cpui::Response {
+    if icon == cpui::IconName::More {
+        return more_button(ui, 24., 13., tooltip);
+    }
     // 按钮本身没有圆角参数:套一层 24 圆角 12 + overflow_hidden,把悬停底色裁成圆气泡。
     let (response, _) = ui
         .column()
@@ -37,6 +40,72 @@ pub(crate) fn icon_button(
     response
 }
 
+/// 「更多」三点按钮:官方 More 在 15/13px 图标下点半径不足 1px,
+/// 图标位用透明占位保住按钮盒,三点按按钮尺寸自绘(24 网格坐标)。
+fn more_button(
+    ui: &mut Ui<'_>,
+    box_size: f32,
+    icon_size: f32,
+    tooltip: impl std::fmt::Display,
+) -> cpui::Response {
+    static BLANK: std::sync::OnceLock<cpui::Bitmap> = std::sync::OnceLock::new();
+    let blank = BLANK.get_or_init(|| {
+        cpui::Bitmap::from_rgba(1, 1, vec![0u8; 4]).expect("1x1 transparent bitmap")
+    });
+    let (response, _) = ui
+        .column()
+        .w(box_size)
+        .h(box_size)
+        .rounded(box_size / 2.)
+        .overflow_hidden()
+        .children_with_response(|ui| {
+            let response = ui
+                .button("")
+                .ghost()
+                .icon(blank)
+                .icon_only()
+                .tooltip(tooltip)
+                .response();
+            let theme = ui.theme();
+            let ink = if response.hovered() {
+                theme.foreground
+            } else {
+                theme.muted_foreground
+            };
+            ui.column()
+                .absolute()
+                .left(0.)
+                .top(0.)
+                .w(box_size)
+                .h(box_size)
+                .children(|ui| {
+                    ui.canvas(Sizing::FILL, Sizing::FILL)
+                        .pointer_events_none()
+                        .paint(move |p| {
+                            let (w, h) = p.size();
+                            let (cx, cy) = (w / 2., h / 2.);
+                            // 官方点:24 网格 x = 5/12/19,半径 1.5。
+                            let gap = icon_size * 7. / 24.;
+                            let radius = (icon_size * 1.5 / 24.).max(1.1);
+                            for dx in [-gap, 0., gap] {
+                                p.rounded(
+                                    Rect::new(
+                                        cx + dx - radius,
+                                        cy - radius,
+                                        radius * 2.,
+                                        radius * 2.,
+                                    ),
+                                    radius,
+                                    ink,
+                                );
+                            }
+                        });
+                });
+            response
+        });
+    response
+}
+
 /// 主工具条的图标按钮(文档/宫格/设置顶栏、侧栏头部):32×32,medium 档。
 ///
 /// 行内/列表行尾仍用 [`icon_button`](24);两档之外不再自定尺寸。
@@ -46,6 +115,9 @@ pub(crate) fn toolbar_button(
     icon: cpui::IconName,
     tooltip: impl std::fmt::Display,
 ) -> cpui::Response {
+    if icon == cpui::IconName::More {
+        return more_button(ui, 32., 15., tooltip);
+    }
     let (response, _) = ui
         .column()
         .w(32.)
