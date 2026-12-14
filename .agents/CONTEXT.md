@@ -2,7 +2,7 @@
 
 > 模板文件:每轮会话收尾**整体重写**本卡(覆盖式,不追加),≤ 150 行(规则见 `.agents/README.md`)。
 
-- 更新:2026-12-15(会话主题:**全仓审计 10 落盘 + 修复批次 Q-109~Q-114 全部完成**)
+- 更新:2026-12-15(会话主题:**Phase-2 规划落盘——动效标准库组件化与布局过渡 pilot**)
 
 ## 当前状态(对照 roadmap 看板)
 
@@ -28,6 +28,15 @@
   P-014(路径派生状态不同步 + 尾分隔符哈希分叉)。
 - 最终门禁:`cargo test --workspace --locked` 309 例全绿;fmt / clippy(0 告警)/
   check-size(通过,2 项既有提醒)/ check-secrets 通过。
+- **Phase-2 规划定稿(2026-12-15)**:re-grilling 三轮收敛,方案落
+  [plans/phase-2-motion-kit.md](../docs/design/plans/phase-2-motion-kit.md);
+  范围 = W1 动效标准库组件化(`ui/motion/` 拆 `mod.rs`/`spring.rs`/`presence.rs`、宫格常数与
+  `CardSpring` 归 `gallery/motion.rs`、Presence 接入侧栏/目录、`reduce_motion` 外观页开关)+
+  W2 第二场景前置(卡片悬停按钮参数化、转场骨架按「视图键+快照渲染函数」解耦)+
+  W3 布局过渡 pilot(`motion_lab` 原型由所有者目测定参 → `ui/motion/layout.rs` → 宫格接入)+
+  W4 债务小批次(Q-115 i18n app 侧归一 / Q-116 删 `node_at`/`block_at` / Q-117 免费源 4xx body
+  透出)。不做:仓库管理本身(Git/网络另立 ADR)、读 Windows 系统减动效偏好、发布与 Q-098;
+  Phase-1 验收清单所有者并行收尾。
 - 版本控制:本地 git(main);无远端;无 tag。最新提交见 git log。
 
 ## 上一轮完成了什么(3~5 条)
@@ -40,23 +49,24 @@
 
 ## 下一步(下会话从这里开工)
 
-1. **动效组件化(Q 轨)**:`ui/motion` 拆 `spring` / `presence`;时长规格表;宫格弹簧常数与
-   `CardSpring` 归 `gallery`;侧栏/目录改用 `Presence`。
-2. **卡片按钮参数化**:`card_view` 的 + / ⋯ 动作集合可为空,为第二场景做准备。
-3. **转场骨架与快照来源解耦**:按「视图键 + 快照渲染函数」拆,第二场景(仓库详情)要用。
-4. **布局过渡 pilot**:先 `examples/motion_lab.rs` 调手感,再归一 `ui/motion/layout.rs`。
-5. **接入 `reduce_motion`**:配置项待所有者拍板;弹簧也要瞬间到目标。
-6. Phase-1 验收清单继续;Q-098 等外部条件;**审计 10 修复批次的实机抽验**
-   (翻译/查找替换/rename 缓存/代理自动检测)。
+按 **Phase-2 合同** [plans/phase-2-motion-kit.md](../docs/design/plans/phase-2-motion-kit.md) 推进(开工前重读 §2 工作单元与 §3 方案要点):
+1. **W1 动效标准库组件化**:`ui/motion/` 拆 `mod.rs`(规格表+预设)/`spring.rs`/`presence.rs`;
+   宫格弹簧常数与 `CardSpring` 归 `gallery/motion.rs`;侧栏/目录接入 `Presence`;
+   `reduce_motion` 配置 + 外观页可见开关 + 全链路即时终态。
+2. **W2 第二场景前置**:`card_view` 悬停按钮动作集合参数化(可为空);
+   `transition.rs` 按「视图键 + 快照渲染函数」解耦,Enter 360/Exit 340/Switch 280 与连点降级不回归。
+3. **W3 布局过渡 pilot**:`examples/motion_lab.rs` 原型(含简化卡第二调用者)→ 所有者目测定手感参数 →
+   `ui/motion/layout.rs` + 离屏布局测试 → 宫格接入(列数滞后带/窗口拉伸/增删卡/反向/滚动锚定)。
+4. **W4 债务小批次**:Q-115 i18n app 侧归一 / Q-116 删 `node_at`/`block_at` / Q-117 免费源 4xx body 透出。
+5. Phase-1 验收清单继续由所有者勾选(并行,不阻塞);Q-098 等外部条件;
+   审计 10 修复批次实机抽验(翻译/查找替换/rename 缓存/代理自动检测)。
 
 ## 未决问题
 
 - **Q-098 外部条件**:CI 仍 ubuntu + `F:/` cpui 路径;更新源仍指原项目仓库
   (`aimio-update/src/github.rs:15`,接线前必须改,否则会把用户替换成原版 Aimio)。
-- **i18n 待 app 侧归一**(Q-114 遗留):`Provider*` 4 个与 `preset_name()` 平行、
-  语言/主题下拉硬编码——key 已保留,归一要动 aimio-app,需单独小任务。
-- **backlog 新增**:i18n 宏级 CI 消费检查;免费源(google/microsoft)4xx body 透出
-  (现仅状态码);`node_at`/`block_at` 接线评估(点击→块定位)或删。
+- **Phase-2 已接单**:i18n app 侧归一(Q-115)、删 `node_at`/`block_at`(Q-116)、
+  免费源 4xx body 透出(Q-117)已从本未决区移入看板 §1.1;i18n 宏级 CI 消费检查仍在 backlog。
 - cpui 的 `ui.image` 真实转场帧不渲染(已用 `custom_area` 绕过);Switch 场景树行 press 不可达。
 - 翻译链路:分屏滚动同步、译文视图滚动目录高亮。
 - 目录面板 docked 需 ≥1660 宽;models.dev 首次为空;预览 SVG / 远程图片网络策略。

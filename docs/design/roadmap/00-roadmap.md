@@ -1,7 +1,7 @@
 # 路线图:总览
 
 - 状态:维护中(唯一进度看板)
-- 日期:2026-12-12
+- 日期:2026-12-15
 - 关联:[ADR 索引](../adr/README.md) · [standards/08](../standards/08-ai-collaboration.md) · [CHANGELOG](../../../CHANGELOG.md)
 - 何时读:接手工作、领任务、查待办 / 轻量决策 / 活跃风险时——本表是唯一进度看板
 
@@ -54,6 +54,10 @@
 | Q-112 | 修代理与下载三处(审计 10 发现 6/15/18f):本地端口探测按状态码加严(拒 400/501)、代理地址输入 300ms 防抖落盘(校验红字保持实时)、下载 Content-Length 超限报 TooLarge | 交付:三处最小修 + 负例测试;自验:crate 测试 + 门禁 | ✅ 2026-12-15(探测只认 200/403/405/502、既有桩 400 正例改 405;防抖 0.3s 切页/关窗兜底;超限 `TooLarge`;真实代理行为待实机) |
 | Q-113 | 性能五处(审计 10 发现 13/14/19a/b/c):目录译文标题 parse 结果缓存失效重建、`same_path` 改字符串比较去每条目 canonicalize、状态栏字数挂 apply_source、gallery 缓存按当前目录回收、provider 配置免每帧 clone | 交付:五处;自验:布局测试 + 门禁全绿 | ✅ 2026-12-15(标题缓存 6 个失效点穷举;`same_path` 前提验证后改「写法快速路径 + canonicalize 兜底」;字数挂 3 处内容变更点;gallery 缓存按栈链回收;providers 改借用;布局 30 例绿) |
 | Q-114 | 精简批次(审计 10 发现 12/17/18 剩余/20 剩余):i18n 死 key 三批处理(删重复+活实现走 i18n / 文案先行删并记 backlog / 更新通道 24 个保留)、`node_at`/`block_at` 与 `Prepared` 等收缩可见性、`Math` 变体注释、APPDATA 空值过滤、缓存路径大小写归一、recent/rail_opacity/fill/tmp 清扫、`http_error` 与 `root_label` 合一、快捷键冲突提示 | 交付:删除与归一为主 + 对应测试;自验:门禁全绿 | ✅ 2026-12-15(i18n 407→337:删 70 确死 key,41 个有归属保留(Provider*/Language/Theme 待 app 归一、SettingsUpdate* 24 个 M6、快捷键 8 个已随冲突提示接线部分);`node_at`/`block_at` 收缩 pub(crate)、`Prepared` 等 re-export 移除;缓存路径 Windows 归一;recent 归一键、rail_opacity 读盘收敛、`fill` 注入修复、启动清 `*.aimio-tmp`、`root_label` 合一、快捷键冲突拒绝并提示;`http_error` 已随 Q-111 方案自然归一;**拆分:config/lib.rs 744→589+paths+preset,free/markup.rs 630→540+inline(行数门禁)**;遗留:宏级 CI 消费检查、免费源 4xx body 透出记 backlog) |
+| **Phase-2:动效标准库与布局过渡** | W1 动效标准库组件化(`ui/motion/` 拆 spring/presence/规格表 + 宫格常数归 `gallery/motion.rs` + Presence 接入侧栏/目录 + `reduce_motion` 外观页开关)→ W2 第二场景前置(卡片按钮参数化 + 转场骨架按视图键/快照来源解耦)→ W3 布局过渡 pilot(`motion_lab` 原型定手感 → `ui/motion/layout.rs` → 宫格接入)→ W4 债务小批次(Q-115~Q-117);Phase-1 验收清单所有者并行收尾 | [phase-2-motion-kit.md](../plans/phase-2-motion-kit.md)(**定稿 2026-12-15**) | 未开始(下一动作 = W1 动效标准库组件化;W3 原型调参后停一次等所有者定手感参数) |
+| Q-115 | i18n app 侧归一(审计 10 遗留):`Provider*` 4 key 与 `preset_name()` 平行、语言/主题下拉硬编码改走 i18n | 交付:aimio-app 消费 i18n 文案;自验:单测 + 门禁全绿 | 未开始 |
+| Q-116 | 删除 `node_at` / `block_at`(审计 10 精简遗留):无调用方、仅测试用的 `pub(crate)` API | 交付:删除实现与相关测试、md README 同步;自验:门禁全绿 | 未开始 |
+| Q-117 | 免费源 4xx body 透出(审计 10 遗留):google/microsoft 非 2xx 读 body 带原因(对齐 Q-111 口径) | 交付:状态原因透出 + 复现测试;自验:crate 测试 + 门禁全绿 | 未开始 |
 
 > 2026-12-14:审计 08 修复批次(Q-090~Q-097、Q-099)**所有者实机验收通过**;
 > Q-098(CI / 更新通道)仍等外部条件。
@@ -95,13 +99,14 @@
 | 编辑器 | 自定义富编辑器(高亮 + 行号)与快捷键录制 UI | 待办 | 参考 plinth-editor;cpui textarea 能力不足时立项 |
 | 宫格 | 快照管线精修(预取策略 / 多页快照 / 缩放过场动效) | 待办 | 初版(首屏单页 + 哈希缓存)随 Phase-1 W6 交付(cpui-test Harness 离屏,ADR-0002);精修项待其验收后评估 |
 | 宫格 | 卡片拖拽、列表视图、40+ 卡压测 | 待办 | 对齐原版 backlog 条目;宫格重做后评估 |
-| 宫格 | **项目仓库管理**(第二宫格场景:文件夹卡 = 仓库,点击进入简介 / Git / 代码) | ⏳ 后期规划 | 复用宫格卡片完整动效与 Enter/Exit 转场;需仓库元数据与 Git 集成(新依赖 / 网络,届时走 ADR);实现前先解耦卡片按钮与转场快照来源([03-motion-library](../../architecture/03-motion-library.md)) |
-| 宫格 | **卡片数量增减的网格重排过渡**(2×2↔3×3 等,含反向) | ⏳ 待设计 | 先独立原型窗口调手感(`examples/motion_lab`),再归一为布局过渡组件;作为动效组件化跑通验证([03-motion-library](../../architecture/03-motion-library.md)) |
+| 宫格 | **项目仓库管理**(第二宫格场景:文件夹卡 = 仓库,点击进入简介 / Git / 代码) | ⏳ 后期规划 | 复用宫格卡片完整动效与 Enter/Exit 转场;Phase-2 完成前置解耦(卡片按钮参数化 / 转场骨架按视图键+快照来源);仓库元数据与 Git 集成(新依赖 / 网络)届时另立 ADR([03-motion-library](../../architecture/03-motion-library.md)) |
+| 动效 | 读取 Windows 系统「减少动画」偏好(`SPI_GETCLIENTAREAANIMATION`) | ⏳ 顺延 | 本轮只做应用内 `reduce_motion` 开关(Phase-2);触发条件:Phase-2 开关验收后评估 |
 | 阅读 | 分屏滚动同步(编辑器 ↔ 预览按比例联动;设置项已有,行为未接) | 待办 | 大纲面板(停靠/悬浮/跳转/滚动跟随)已随 Phase-1 交付;联动行为评估后实现 |
 | 性能 | 原版 GPUI 的 FPS HUD(gpui-fps)不复刻 | 🚫 不做 | cpui 的 `FrameOutput` 没有耗时字段,应用层只能测帧间隔,测不出绘制成本;性能改用离屏基准 + 预览窗口化([research/05](../research/05-preview-frame-budget.md))。所有者 2026-12-13 判定 |
 | 发布 | Inno 安装包与 `.md` 文件关联、应用内更新 UI(aimio-update 已就位) | 待办 | Phase-1 之后的发布阶段 |
 | 治理 | 每包 README 补齐(crate 说明书:用途/安装/用法/测试命令/依赖边界) | 待办 | standards/01 §2;Phase-1 收尾核对 |
 | 治理 | `.github/workflows/ci.yml` 触发策略确认(远端仓库就绪后) | ⏳ 顺延 | 本地门禁先行;建远端时按 ADR-0011(原工程)口径配置 |
+| 治理 | i18n 宏级 CI 消费检查(未消费 key 自动发现) | 待办 | Q-114 遗留;先于 CI 远端落地评估静态检查方案 |
 
 ## 4. 轻量决策日志(仅保留现行有效、未够 ADR 门槛的小决策)
 
@@ -115,6 +120,10 @@
 | 2026-12-12 | 编译门禁四件套 + check-size + check-secrets 为提交前置;UI 交付一律走 standards/10 完成度分级,页面清单逐页登记 | 原工程惯例沿用;「检查绿 ≠ 完成」立为硬规则 |
 | 2026-12-13 | **Q-076 旧缓存布局不做启动迁移**(审计 07 发现 2):view.rs 假注释改为如实说明;`cache/` 根下的历史散落 `*.json` 由「清除译文缓存」兼容清理(Q-079) | 项目无发布版本、无中间形态用户数据(2026-12-13 核实本机 cache 根仅 models-dev.json);迁移代码是无人需要的复杂度 |
 | 2026-12-13 | **宫格卡片视觉规格以 plinth 为像素基准**(gallery-cards.md 定稿):plinth 与 cpui 同为 CPU 软光栅、绘制原语一一对应,数值可直接搬;原版 Aimio(GPUI)作行为基线与参数交叉验证,24 项真实分歧逐条裁决登记(§11 决策表);转场弃原版「快照淡出」方案(8 条结构性问题,§7.0),按 plinth 双向变换规格用窗口内离屏快照重构 | 所有者裁决「哪家好用哪家」;briefs/222 截图可辨项 → plinth,不可辨项 → 主参考,行为语义 → 原版 |
+| 2026-12-15 | **Phase-2 范围定稿**:动效标准库组件化 + 布局过渡 pilot + 第二场景前置 + 债务小批次(Q-115~Q-117);不实现仓库管理本身;Phase-1 验收清单并行收尾;发布准备与 Q-098 继续顺延 | 所有者 grilling 确认(2026-12-15):architecture/03 迁移顺序 2~7 是一整套;仓库管理涉 Git/网络/新依赖须另立 ADR;发布外部条件未定(见 [phase-2 合同](../plans/phase-2-motion-kit.md)) |
+| 2026-12-15 | **`reduce_motion` 做应用内可见开关**(外观页),不读 Windows 系统偏好 | 补齐「宫格弹簧不受 `theme.motion` 影响」的缺口,先给用户可用出口;系统偏好读取记 backlog 顺延 |
+| 2026-12-15 | **布局过渡手感先 `motion_lab` 原型由所有者目测定参**,再落 `ui/motion/layout.rs` 与宫格接入 | 手感是所有者裁决项(与宫格弹簧同一流程);先原型降低真实宫格反复调参返工 |
+| 2026-12-15 | **删除 `node_at` / `block_at`(不接线)** | 无调用方、仅测试覆盖的 `pub(crate)` API;将来按消费者加回(Q-116) |
 
 ## 5. 风险登记簿(仅保留活跃风险)
 
