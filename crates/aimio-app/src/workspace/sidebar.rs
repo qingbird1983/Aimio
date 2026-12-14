@@ -15,7 +15,7 @@ use cpui::IconName;
 
 use crate::app::{App, MainView};
 use crate::settings::config_store::save_config;
-use crate::ui::tokens::{RADIUS_ITEM, SPACE_1, SPACE_2};
+use crate::ui::tokens::{RADIUS_ITEM, SPACE_1};
 use crate::workspace::{self};
 
 /// 侧栏宽度范围：值来自配置层（同一真源），这里只转成界面用的 f32。
@@ -112,39 +112,18 @@ pub(crate) fn poll_scan(app: &mut App) {
 /// 右侧发丝线由 `title_bar::sidebar_split` 画在侧栏边界上(不在这里画,避免错位)。
 pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
     ui.column().w_fill().h_fill().bg_muted().children(|ui| {
-        render_header(app, ui);
+        render_header(ui);
         crate::workspace::sidebar_tree::render(app, ui);
         render_footer(app, ui);
     });
 }
 
-/// 头部(高 48,与主区顶栏对齐):右侧添加文件夹 / 收起两个图标。
-fn render_header(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    let add_label = app.tr(Text::AddFolder);
-    let collapse_label = app.tr(Text::ToggleSidebar);
+/// 头部(高 48,与主区顶栏对齐):按钮已移到主区顶栏左侧(Q-103),这里只留对齐空行。
+fn render_header(ui: &mut cpui::Ui<'_>) {
     ui.row()
         .w_fill()
         .h(crate::shell::title_bar::BAR_HEIGHT)
-        .items_center()
-        .justify_end()
-        .gap(SPACE_1)
-        .px(SPACE_2)
-        .children(|ui| {
-            if crate::ui::components::toolbar_button(ui, IconName::FolderPlus, add_label).clicked()
-            {
-                ui.show_file_dialog("add-folder", cpui::FileDialog::open_folder());
-            }
-            if crate::ui::components::toolbar_button(ui, IconName::SidebarCollapsed, collapse_label)
-                .clicked()
-            {
-                app.sidebar_open = false;
-            }
-        });
-    if let Some(paths) = ui.file_dialog_result("add-folder")
-        && let Some(root) = paths.first()
-    {
-        add_workspace(app, root.clone());
-    }
+        .children(|_| {});
 }
 
 /// 宫格目录变化后让树跟随:展开到当前目录并高亮它,本工作区内其余展开项收起

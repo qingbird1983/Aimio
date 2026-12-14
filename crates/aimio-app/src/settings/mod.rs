@@ -99,17 +99,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                     .h(crate::shell::title_bar::BAR_HEIGHT)
                     .items_center()
                     .gap(4.)
-                    .pl(if nav { 28. } else { 12. })
+                    .pl(if nav { 12. } else { 80. })
                     .pr(0.)
                     .children(|ui| {
-                        if !nav {
-                            let toggle = app.tr(Text::ToggleSidebar);
-                            if crate::ui::components::toolbar_button(ui, IconName::Sidebar, toggle)
-                                .clicked()
-                            {
-                                app.sidebar_open = true;
-                            }
-                        }
                         ui.column().h_fill().w_fill().drag_window();
                         crate::shell::title_bar::window_controls(app, ui);
                     });
@@ -133,28 +125,11 @@ fn nav_column(app: &mut App, ui: &mut Ui<'_>, progress: f32) {
                 .h_fill()
                 .bg(panel)
                 .children(|ui| {
-                    // 顶部 48 区:右对齐 [返回文档, 收起侧栏](原版 render_settings_nav)。
+                    // 顶部 48:与主区顶栏对齐的占位(返回/收起已移到主区顶栏左侧,Q-103)。
                     ui.row()
                         .w_fill()
                         .h(crate::shell::title_bar::BAR_HEIGHT)
-                        .items_center()
-                        .justify_end()
-                        .gap(4.)
-                        .px(14.)
-                        .children(|ui| {
-                            let back = app.tr(Text::SettingsBack);
-                            if crate::ui::components::toolbar_button(ui, IconName::ArrowLeft, back)
-                                .clicked()
-                            {
-                                app.main_view = crate::app::MainView::Document;
-                            }
-                            let toggle = app.tr(Text::ToggleSidebar);
-                            if crate::ui::components::toolbar_button(ui, IconName::Sidebar, toggle)
-                                .clicked()
-                            {
-                                app.sidebar_open = false;
-                            }
-                        });
+                        .children(|_| {});
                     // 导航行(30 行 / 28 高亮,sidebar_item)。
                     ui.scroll().w_fill().h_fill().children(|ui| {
                         ui.column().w_fill().px(14.).children(|ui| {

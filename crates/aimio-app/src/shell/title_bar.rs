@@ -91,6 +91,8 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
             }
             sidebar_drag(app, ui, &grab);
         }
+        // 左上固定动作:覆盖在侧栏 / 主区之上,位置不随开合移动(放在最后保证最上层)。
+        left_actions(app, ui);
     });
     crate::workspace::document::render_unsaved(app, ui);
     crate::shell::prompts::render(app, ui);
@@ -155,18 +157,60 @@ fn sidebar_drag(app: &mut App, ui: &mut cpui::Ui<'_>, response: &cpui::Response)
     }
 }
 
-/// 主区顶栏:展开侧栏(仅侧栏不可见) + 面包屑 + 拖拽区 + 动作组 + 窗口控制。
+/// 窗口左上固定动作(覆盖侧栏,不随开合移动):侧栏开关 + 当前页动作。
+///
+/// 文档 / 宫格 / 空白:添加文件夹;设置:返回文档。
+fn left_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    let window_width = ui.window_size().0;
+    // 文档侧栏与设置导航共用同一个 sidebar_open / 宽度可见性判定。
+    let sidebar = app.sidebar_visible(window_width);
+    let top = (BAR_HEIGHT - 32.) / 2.;
+    ui.row()
+        .absolute()
+        .left(12.)
+        .top(top)
+        .gap(4.)
+        .children(|ui| {
+            let hint = app.tr(Text::ToggleSidebar);
+            let icon = if sidebar {
+                IconName::SidebarCollapsed
+            } else {
+                IconName::Sidebar
+            };
+            if crate::ui::components::toolbar_button(ui, icon, hint).clicked() {
+                app.sidebar_open = !sidebar;
+            }
+            if app.main_view == MainView::Settings {
+                let back = app.tr(Text::SettingsBack);
+                if crate::ui::components::toolbar_button(ui, IconName::ArrowLeft, back).clicked() {
+                    app.main_view = MainView::Document;
+                }
+            } else {
+                let add_label = app.tr(Text::AddFolder);
+                if crate::ui::components::toolbar_button(ui, IconName::FolderPlus, add_label)
+                    .clicked()
+                {
+                    ui.show_file_dialog("add-folder", cpui::FileDialog::open_folder());
+                }
+            }
+        });
+    if let Some(paths) = ui.file_dialog_result("add-folder")
+        && let Some(root) = paths.first()
+    {
+        crate::workspace::sidebar::add_workspace(app, root.clone());
+    }
+}
+
+/// 主区顶栏:面包屑 + 拖拽区 + 动作组 + 窗口控制(左上按钮在 root 层,Q-103)。
 fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let window_width = ui.window_size().0;
     let sidebar = app.sidebar_visible(window_width);
     // 动作按可用宽度预算逐级让位(原版 render_title_actions 口径):
     // 先舍布局分段,再舍翻译组;窗控与面包屑优先。
-    let pad = if sidebar { 10. } else { 12. };
+    // 侧栏收起时左上按钮组覆盖在主区顶栏上,留出 80 的内边距。
+    let pad = if sidebar { 10. } else { 80. };
     let available = window_width - if sidebar { app.sidebar_width } else { 0. };
-    let mut budget = available - pad - 40. - 132. - 200.;
-    if !sidebar {
-        budget -= 32.;
-    }
+    let budget = available - pad - 40. - 132. - 200.;
     let show_translate = app.main_view == MainView::Document && budget >= 64.;
     let show_pane = app.main_view == MainView::Document && budget >= 64. + 13. + 100.;
     // 面包屑最多占用「可用宽 - 右侧全部动作(含窗口控制)」;留 160 保底。这样任何路径
@@ -182,14 +226,6 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
         .pr(0.)
         .bg_surface()
         .children(|ui| {
-            // 侧栏不可见(手动收起或窄窗)时给唯一的展开入口。
-            if !sidebar {
-                let hint = app.tr(Text::ToggleSidebar);
-                if crate::ui::components::toolbar_button(ui, IconName::Sidebar, hint).clicked() {
-                    app.sidebar_open = true;
-                }
-            }
-
             breadcrumb(app, ui, breadcrumb_max);
 
             // 空白区交给系统拖拽(双击最大化由系统处理)。
