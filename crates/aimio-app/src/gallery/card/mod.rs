@@ -217,9 +217,21 @@ pub(super) fn card_view(ui: &mut Ui<'_>, card: &Card, width: f32, height: f32) -
                 from_top,
                 reveal,
                 |ui| {
-                    ui.icon(cpui::IconName::More)
-                        .size(icon)
-                        .text_color(theme.foreground);
+                    // 官方 More 在 11px 图标下点半径不足 1px;按图标尺寸自绘三个实心点。
+                    let ink = theme.foreground;
+                    ui.canvas(icon, icon).paint(move |p| {
+                        let (w, h) = p.size();
+                        let (cx, cy) = (w / 2., h / 2.);
+                        let gap = (icon * 0.30).max(2.2);
+                        let radius = (icon * 0.11).max(1.15);
+                        for dx in [-gap, 0., gap] {
+                            p.rounded(
+                                Rect::new(cx + dx - radius, cy - radius, radius * 2., radius * 2.),
+                                radius,
+                                ink,
+                            );
+                        }
+                    });
                 },
             );
             let new_doc = card.dir.then(|| {
