@@ -8,17 +8,16 @@ use cpui::{IconName, Ui};
 
 use crate::app::App;
 use crate::settings::config_store::save_config;
-use crate::ui::components::{card, row_divider};
-use crate::ui::tokens::{
-    SETTINGS_ROW_MIN_H, SETTINGS_ROW_PAD_X, SETTINGS_ROW_PAD_Y, SPACE_2, SPACE_3,
-};
+use crate::ui::components::card;
+use crate::ui::tokens::{SETTINGS_ROW_MIN_H, SETTINGS_ROW_PAD_X, SPACE_3};
 
 /// 模型分区:提示行 + 服务列表 + 目录状态(标题行的添加服务由页面层给)。
 pub(crate) fn render_models(app: &mut App, ui: &mut Ui<'_>) {
     let hint = app.tr(Text::SettingsModelsHint);
     let small = ui.theme().font_size_sm;
     let muted = ui.theme().muted_foreground;
-    ui.row().w_fill().px(SETTINGS_ROW_PAD_X).children(|ui| {
+    // 副标题:与原版一样左右内距 16、下留 4(列表间距由外层 8 给)。
+    ui.row().w_fill().px(16.).pb(4.).children(|ui| {
         ui.text(hint).text_size(small).text_color(muted);
     });
     render_providers(app, ui);
@@ -27,7 +26,7 @@ pub(crate) fn render_models(app: &mut App, ui: &mut Ui<'_>) {
     render_add_dialog(app, ui);
 }
 
-/// 服务列表:卡片内每行 name / host · N 个模型 / 启用开关 / ⋯(编辑、测试、删除)。
+/// 服务列表:每服务一张卡(原版 models_page),卡间 8。
 fn render_providers(app: &mut App, ui: &mut Ui<'_>) {
     let providers = app.config.providers.clone();
     let mut remove: Option<String> = None;
@@ -35,39 +34,41 @@ fn render_providers(app: &mut App, ui: &mut Ui<'_>) {
     let mut toggle: Option<(String, bool)> = None;
     // (id, base_url, effective key) —— 与源码菜单里的「测试连接」对应。
     let mut test: Option<(String, String, String)> = None;
-    card(ui, |ui| {
-        for (index, provider) in providers.iter().enumerate() {
-            if index > 0 {
-                row_divider(ui);
-            }
-            row(
-                app,
-                ui,
-                provider,
-                &mut edit,
-                &mut remove,
-                &mut toggle,
-                &mut test,
-            );
-        }
-        if providers.is_empty() {
-            let empty = app.tr(Text::SettingsNoProviders);
-            let empty_desc = app.tr(Text::SettingsNoProvidersDesc);
-            let small = ui.theme().font_size_sm;
-            let muted = ui.theme().muted_foreground;
-            let title_size = ui.theme().font_size + 2.;
+    if providers.is_empty() {
+        let empty = app.tr(Text::SettingsNoProviders);
+        let empty_desc = app.tr(Text::SettingsNoProvidersDesc);
+        let small = ui.theme().font_size_sm;
+        let muted = ui.theme().muted_foreground;
+        let title_size = ui.theme().font_size + 2.;
+        card(ui, |ui| {
             ui.column()
                 .w_fill()
                 .items_center()
                 .gap(6.)
-                .px(SETTINGS_ROW_PAD_X)
+                .px(18.)
                 .py(28.)
                 .children(|ui| {
                     ui.text(empty).text_size(title_size);
                     ui.text(empty_desc).text_size(small).text_color(muted);
                 });
-        }
-    });
+        });
+    } else {
+        ui.column().w_fill().gap(8.).children(|ui| {
+            for provider in &providers {
+                card(ui, |ui| {
+                    row(
+                        app,
+                        ui,
+                        provider,
+                        &mut edit,
+                        &mut remove,
+                        &mut toggle,
+                        &mut test,
+                    );
+                });
+            }
+        });
+    }
     if let Some((id, enabled)) = toggle
         && let Some(slot) = app.config.providers.iter_mut().find(|slot| slot.id == id)
     {
@@ -91,7 +92,7 @@ fn render_providers(app: &mut App, ui: &mut Ui<'_>) {
     }
 }
 
-/// 一个服务行。
+/// 一个服务卡:logo 24 / 名称 + 摘要 / 开关 / ⋯(原版 h_flex:min_h 62、gap 12、px 16)。
 fn row(
     app: &App,
     ui: &mut Ui<'_>,
@@ -125,12 +126,16 @@ fn row(
         .min_h(SETTINGS_ROW_MIN_H)
         .items_center()
         .gap(SPACE_3)
-        .px(SETTINGS_ROW_PAD_X)
-        .py(SETTINGS_ROW_PAD_Y)
+        .px(16.)
         .children(|ui| {
-            ui.icon(IconName::Server)
-                .size(crate::ui::tokens::ICON_LG)
-                .text_color(muted);
+            // 提供商彩色 logo(无图时品牌色首字):24,与名称两行垂直居中。
+            crate::ui::provider_logo::show(
+                ui,
+                &provider.name,
+                &provider.base_url,
+                provider.models.first().map(|model| model.id.as_str()),
+                24.,
+            );
             // 名称 + 摘要:整块可点,进编辑对话框(原版 identity 块)。
             let identity = ui
                 .column()
@@ -236,10 +241,14 @@ fn render_add_dialog(app: &mut App, ui: &mut Ui<'_>) {
     let filter = app.settings_add_filter.to_lowercase();
     let edge = ui.theme().border;
     let muted = ui.theme().muted_foreground;
+    let small = ui.theme().font_size_sm;
+    let size = ui.theme().font_size;
+    let section_label = app.tr(Text::SettingsApiKeySection);
+    let custom = app.tr(Text::SettingsCustomEndpoint);
     let mut chosen: Option<(&'static str, &'static str)> = None;
     let mut cancelled = false;
     ui.dialog("provider-add").title(title).children(|ui| {
-        ui.column().w_fill().gap(SPACE_3).children(|ui| {
+        ui.column().w_fill().gap(10.).children(|ui| {
             let mut input = app.settings_add_filter.clone();
             if ui
                 .text_input(&mut input)
@@ -249,38 +258,58 @@ fn render_add_dialog(app: &mut App, ui: &mut Ui<'_>) {
             {
                 app.settings_add_filter = input;
             }
-            ui.grid_cols(2).w_fill().gap(SPACE_2).children(|ui| {
-                for (name, base_url) in PRESETS {
-                    if !filter.is_empty()
-                        && !name.to_lowercase().contains(&filter)
-                        && !base_url.to_lowercase().contains(&filter)
-                    {
-                        continue;
-                    }
-                    let response = ui
-                        .column()
-                        .w_fill()
-                        .p(SPACE_3)
-                        .gap(2.)
-                        .rounded(8.)
-                        .border(1, edge)
-                        .children_with_response(|ui| {
-                            ui.text(*name).truncate();
-                            ui.text(if base_url.is_empty() {
-                                "—"
-                            } else {
-                                *base_url
+            ui.text(section_label).text_size(small).text_color(muted);
+            // 两列网格:每卡 logo + 名称 + 基址;不足两列补等宽空位,行内卡片永远同宽。
+            let visible: Vec<(&'static str, &'static str)> = PRESETS
+                .iter()
+                .copied()
+                .filter(|(name, base_url)| {
+                    filter.is_empty()
+                        || name.to_lowercase().contains(&filter)
+                        || base_url.to_lowercase().contains(&filter)
+                })
+                .collect();
+            for chunk in visible.chunks(2) {
+                ui.row().w_fill().gap(8.).items_stretch().children(|ui| {
+                    for &(name, base_url) in chunk {
+                        let display_url = if base_url.is_empty() {
+                            custom.to_owned()
+                        } else {
+                            base_url
+                                .trim_start_matches("https://")
+                                .trim_start_matches("http://")
+                                .to_owned()
+                        };
+                        let response = ui
+                            .column()
+                            .w_fill()
+                            .min_h(58.)
+                            .px(10.)
+                            .py(8.)
+                            .rounded(10.)
+                            .border(1, edge)
+                            .children_with_response(|ui| {
+                                ui.row().w_fill().gap(10.).items_center().children(|ui| {
+                                    crate::ui::provider_logo::show(ui, name, base_url, None, 22.);
+                                    ui.column().w_fill().gap(2.).children(|ui| {
+                                        ui.text(name).text_size(size).truncate();
+                                        ui.text(display_url.clone())
+                                            .text_size(small)
+                                            .text_color(muted)
+                                            .truncate();
+                                    });
+                                });
                             })
-                            .text_sm()
-                            .text_color(muted)
-                            .truncate();
-                        })
-                        .1;
-                    if response.clicked() {
-                        chosen = Some((name, base_url));
+                            .1;
+                        if response.clicked() {
+                            chosen = Some((name, base_url));
+                        }
                     }
-                }
-            });
+                    if chunk.len() < 2 {
+                        ui.column().w_fill().min_h(58.).children(|_| {});
+                    }
+                });
+            }
             ui.row().w_fill().justify_end().children(|ui| {
                 if ui.button(cancel).ghost().clicked() {
                     cancelled = true;

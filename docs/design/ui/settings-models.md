@@ -101,10 +101,10 @@ pub(crate) fn slug(name: &str, base_url: &str, model_hint: Option<&str>) -> Opti
 
 | 元素 | 规格 |
 |---|---|
-| 对话框宽 | **760** |
+| 对话框宽 | 512（cpui 默认；两列，每列约 231） |
 | 内容 | 竖列 gap **10**：筛选输入框（fill）→ 分组标题 → 网格 → 底部按钮行 |
 | 分组标题 | 「用 API KEY 连接」，`font_size_sm` muted |
-| 网格 | 每行 **3** 卡、行 gap **8**、列 gap **8**；不足 3 个补等宽空位（保持列宽一致） |
+| 网格 | 每行 **2** 卡、行 gap **8**、列 gap **8**；不足 2 个补等宽空位（保持列宽一致） |
 | 预设卡 | 最小高 **58**、左右 10、上下 8、圆角 10、1px 边框、底色 `background`，悬停 `muted` |
 | 卡内行 | gap **10**、items_center；logo **22** |
 | 卡内文字 | 竖列 gap **2**；名称 `font_size` medium；基址 `font_size_sm` muted（去掉 `https://`，空基址显示「自定义端点」）；两行 truncate |
@@ -117,7 +117,7 @@ pub(crate) fn slug(name: &str, base_url: &str, model_hint: Option<&str>) -> Opti
 
 | 元素 | 规格 |
 |---|---|
-| 对话框宽 | **960** |
+| 对话框宽 | 512（cpui 默认；单栏上下，模型区不再左右分栏） |
 | 内容 | 竖列 gap **12** |
 | 标题行 | 横向 gap **10**、items_center；logo **32**（内部图 24.96）；右侧竖列 gap **1**：名称 `font_size_heading`、基址 `font_size_sm` muted，均 truncate |
 | API key | 竖列 gap **4**：标签 `font_size_sm` muted + 输入框 fill（内置遮蔽眼睛 + 测试连接图标） |
@@ -139,21 +139,23 @@ pub(crate) fn slug(name: &str, base_url: &str, model_hint: Option<&str>) -> Opti
 | 选项行 | logo **16** + gap 8 + 名称；当前项行尾 `Check` 12 且文字加深 |
 | 免费源 logo | `FreeSource::Microsoft → microsoft`、`FreeSource::Google → google` |
 
-## 5. 依赖改动：cpui 对话框宽度
+## 5. 对话框尺寸与滚动（2026-12-14 决策）
 
-cpui 的 `Dialog` 固定 512（`popup.rs` 的 `DIALOG_WIDTH`），容纳不了 960 的两栏编辑框与
-760 的预设网格。给 cpui 增加向后兼容的宽度设置：
+cpui 的 `Dialog` 宽度固定 512（`popup.rs` 的 `DIALOG_WIDTH`；结构体只有 `ui / id / title`，
+公开方法只有 `title()` / `children()`，没有宽度入口）。所有者拍板：**先用官方 512 尺寸
+实现，保持横竖对齐，之后再精细调整一轮**；本轮不动 cpui，也不自绘模态。
 
-```rust
-// crates/cpui/src/ui/popup.rs
-pub fn w(mut self, width: f32) -> Self { self.width = Some(width); self }
-// children(): ui.dialog_panel(self.width.unwrap_or(ui.ctx.theme.wider(DIALOG_WIDTH)), shown)
-```
-
-- 只给 `Dialog` 加，`AlertDialog` 不动。
-- 单独提交（`feat(cpui): let a dialog set its width`），提交信息注明 P-011：改 path 依赖
-  必须独立、可回溯；`F:/Warehouse/Github/cpui` 的改动同步记录在 handoff。
-- 本仓两处调用 `.w(760.)` / `.w(960.)`；不设时行为不变。
+- 添加服务：512 宽、2 列网格（每列约 231）。
+- 编辑模型商：512 宽、单栏上下：标题 logo → API key → 高级设置 → 该服务的模型 →
+  已添加模型 → 页脚。
+- 滚动：**不套小容器滚动**（列表不 scroll）。编辑框内容超出时只让内容区滚动，
+  **标题（上楣）与取消/保存（页脚）固定**；内容区最高 = 窗口高 − 220
+  （面板边距 / 标题 / 页脚 / 内边距），最小 240。
+- 左右留白：内容区的滚动条落在面板 20 的内边距内，不压文字；列表行自身再留 4。
+- 控件同行一致：API key 的「测试连接」不再是并排小按钮，改为输入框右侧同高的 32 图标按钮；
+  同一行不出现不等高、不等宽的控件。
+- 已知缺口（下一轮）：512 宽下无法还原原版的两栏模型区；模型参数的 chips 与展开行
+  交互留到交互轮。
 
 ## 6. 与现状的差异清单
 

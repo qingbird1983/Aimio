@@ -71,44 +71,43 @@ pub(crate) fn available(
         });
 
         let catalog = &app.catalog;
-        ui.scroll().w_fill().max_h(120.).children(|ui| {
-            ui.column().w_fill().gap(2.).children(|ui| {
-                for id in &visible {
-                    let mut checked = edit.models.iter().any(|model| model.id == id.as_str());
-                    let name = edit.display_name(catalog, id);
-                    let meta = catalog
-                        .models
-                        .iter()
-                        .find(|entry| entry.id == id.as_str())
-                        .map(|entry| {
-                            format!(
-                                "{} · {}",
-                                tokens(entry.context_window),
-                                tokens(entry.max_output)
-                            )
-                        })
-                        .filter(|line| line != "— · —");
-                    ui.row()
-                        .w_fill()
-                        .min_h(36.)
-                        .items_center()
-                        .gap(SPACE_2)
-                        .px(4.)
-                        .children(|ui| {
-                            if ui.checkbox(&mut checked, name).changed() {
-                                toggles.push((id.clone(), checked));
-                            }
-                            ui.spacer();
-                            if let Some(meta) = meta {
-                                ui.text(meta).text_size(small).text_color(muted);
-                            }
-                        });
-                }
-                if visible.is_empty() {
-                    let empty = app.tr(Text::SettingsProviderNoModels);
-                    ui.text(empty).text_size(small).text_color(muted);
-                }
-            });
+        // 不套小滚动:列表随对话框整页滚动(原版的小滚动条会压住行)。
+        ui.column().w_fill().gap(2.).children(|ui| {
+            for id in &visible {
+                let mut checked = edit.models.iter().any(|model| model.id == id.as_str());
+                let name = edit.display_name(catalog, id);
+                let meta = catalog
+                    .models
+                    .iter()
+                    .find(|entry| entry.id == id.as_str())
+                    .map(|entry| {
+                        format!(
+                            "{} · {}",
+                            tokens(entry.context_window),
+                            tokens(entry.max_output)
+                        )
+                    })
+                    .filter(|line| line != "— · —");
+                ui.row()
+                    .w_fill()
+                    .min_h(36.)
+                    .items_center()
+                    .gap(SPACE_2)
+                    .px(4.)
+                    .children(|ui| {
+                        if ui.checkbox(&mut checked, name).changed() {
+                            toggles.push((id.clone(), checked));
+                        }
+                        ui.spacer();
+                        if let Some(meta) = meta {
+                            ui.text(meta).text_size(small).text_color(muted);
+                        }
+                    });
+            }
+            if visible.is_empty() {
+                let empty = app.tr(Text::SettingsProviderNoModels);
+                ui.text(empty).text_size(small).text_color(muted);
+            }
         });
 
         let placeholder = app.tr(Text::SettingsAddModelPlaceholder);
@@ -180,76 +179,75 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
         ui.text_input(&mut edit.search_added)
             .placeholder(app.tr(Text::SettingsSearchAdded))
             .w_fill();
-        ui.scroll().w_fill().max_h(120.).children(|ui| {
-            ui.column().w_fill().gap(SPACE_1).children(|ui| {
-                for index in &visible {
-                    let model = &edit.models[*index];
-                    let id = model.id.clone();
-                    let open = expanded.contains(&id);
-                    let mut enabled = model.is_enabled();
-                    let name = if model.name.is_empty() {
-                        model.id.clone()
-                    } else {
-                        model.name.clone()
-                    };
-                    let summary = summary(app, model);
-                    let bg = muted.alpha(0.35);
-                    ui.column().w_fill().children(|ui| {
-                        ui.row()
-                            .w_fill()
-                            .min_h(42.)
-                            .items_center()
-                            .gap(SPACE_2)
-                            .px(SPACE_2)
-                            .rounded(8.)
-                            .bg(bg)
-                            .children(|ui| {
-                                let advanced = app.tr(Text::SettingsAdvanced);
-                                if crate::ui::components::icon_button(
-                                    ui,
-                                    if open {
-                                        IconName::ChevronDown
-                                    } else {
-                                        IconName::ChevronRight
-                                    },
-                                    advanced,
-                                )
-                                .clicked()
-                                {
-                                    expand = Some(id.clone());
-                                }
-                                ui.column().w_fill().gap(1.).children(|ui| {
-                                    ui.text(name).text_size(size).truncate();
-                                    ui.text(summary)
-                                        .text_size(small)
-                                        .text_color(muted)
-                                        .truncate();
-                                });
-                                if ui.switch(&mut enabled, "").changed() {
-                                    enable = Some((id.clone(), enabled));
-                                }
-                                let remove_label = app.tr(Text::SettingsRemoveModel);
-                                if ui.button(remove_label).ghost().small().clicked() {
-                                    remove = Some(id.clone());
-                                }
-                            });
-                        if open {
-                            let mut context = model.context_window.unwrap_or(0);
-                            let mut output = model.max_output.unwrap_or(0);
-                            params(ui, app, model, &mut context, &mut output);
-                            if context != model.context_window.unwrap_or(0)
-                                || output != model.max_output.unwrap_or(0)
+        // 同上:不套小滚动,随整页滚动。
+        ui.column().w_fill().gap(SPACE_1).children(|ui| {
+            for index in &visible {
+                let model = &edit.models[*index];
+                let id = model.id.clone();
+                let open = expanded.contains(&id);
+                let mut enabled = model.is_enabled();
+                let name = if model.name.is_empty() {
+                    model.id.clone()
+                } else {
+                    model.name.clone()
+                };
+                let summary = summary(app, model);
+                let bg = muted.alpha(0.35);
+                ui.column().w_fill().children(|ui| {
+                    ui.row()
+                        .w_fill()
+                        .min_h(42.)
+                        .items_center()
+                        .gap(SPACE_2)
+                        .px(SPACE_2)
+                        .rounded(8.)
+                        .bg(bg)
+                        .children(|ui| {
+                            let advanced = app.tr(Text::SettingsAdvanced);
+                            if crate::ui::components::icon_button(
+                                ui,
+                                if open {
+                                    IconName::ChevronDown
+                                } else {
+                                    IconName::ChevronRight
+                                },
+                                advanced,
+                            )
+                            .clicked()
                             {
-                                sizes.push((id.clone(), context, output));
+                                expand = Some(id.clone());
                             }
+                            ui.column().w_fill().gap(1.).children(|ui| {
+                                ui.text(name).text_size(size).truncate();
+                                ui.text(summary)
+                                    .text_size(small)
+                                    .text_color(muted)
+                                    .truncate();
+                            });
+                            if ui.switch(&mut enabled, "").changed() {
+                                enable = Some((id.clone(), enabled));
+                            }
+                            let remove_label = app.tr(Text::SettingsRemoveModel);
+                            if ui.button(remove_label).ghost().small().clicked() {
+                                remove = Some(id.clone());
+                            }
+                        });
+                    if open {
+                        let mut context = model.context_window.unwrap_or(0);
+                        let mut output = model.max_output.unwrap_or(0);
+                        params(ui, app, model, &mut context, &mut output);
+                        if context != model.context_window.unwrap_or(0)
+                            || output != model.max_output.unwrap_or(0)
+                        {
+                            sizes.push((id.clone(), context, output));
                         }
-                    });
-                }
-                if visible.is_empty() {
-                    let empty = app.tr(Text::SettingsProviderNoModels);
-                    ui.text(empty).text_size(small).text_color(muted);
-                }
-            });
+                    }
+                });
+            }
+            if visible.is_empty() {
+                let empty = app.tr(Text::SettingsProviderNoModels);
+                ui.text(empty).text_size(small).text_color(muted);
+            }
         });
     });
 

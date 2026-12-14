@@ -350,8 +350,49 @@ pub(crate) fn offscreen(
             app.main_view = crate::app::MainView::Settings;
             app.settings_section = match section {
                 "appearance" => crate::settings::Section::Appearance,
-                "model" => crate::settings::Section::Models,
-                "models" => crate::settings::Section::Models,
+                "model" | "models" => {
+                    // 截图/自检:三个真实品牌,核对 logo、卡片高度与右缘对齐(不联网)。
+                    for (id, name, base, kind, count) in [
+                        (
+                            "deepseek",
+                            "DeepSeek",
+                            "https://api.deepseek.com",
+                            aimio_config::ProviderKind::DeepSeek,
+                            1,
+                        ),
+                        (
+                            "minimax",
+                            "minimax.cn",
+                            "https://api.minimax.io/v1",
+                            aimio_config::ProviderKind::Custom,
+                            4,
+                        ),
+                        (
+                            "opencode",
+                            "opencode.ai",
+                            "https://opencode.ai/zen/go/v1",
+                            aimio_config::ProviderKind::OpenCodeGo,
+                            3,
+                        ),
+                    ] {
+                        app.config.providers.push(aimio_config::ProviderProfile {
+                            id: id.to_owned(),
+                            name: name.to_owned(),
+                            kind,
+                            base_url: base.to_owned(),
+                            protocol: aimio_config::Protocol::OpenAi,
+                            api_key: String::new(),
+                            key_env: None,
+                            enabled: Some(true),
+                            models: (0..count)
+                                .map(|index| {
+                                    aimio_config::ModelProfile::new(format!("model-{index}"))
+                                })
+                                .collect(),
+                        });
+                    }
+                    crate::settings::Section::Models
+                }
                 "translation" => crate::settings::Section::Translation,
                 // 自检:翻译页「大模型」分支要一个可用基座(本地端点,不联网)。
                 "translation-model" => {

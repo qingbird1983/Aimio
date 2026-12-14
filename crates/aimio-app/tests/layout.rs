@@ -158,12 +158,19 @@ fn add_service_picker_lists_presets_and_opens_editor() {
     // 模型页标题行的「添加服务」打开预设网格。
     harness.click(Role::Button, "添加服务");
     harness.settle();
-    let deepseek = harness.get(Role::Label, "DeepSeek");
-    assert!(deepseek.rect().w > 0.0);
-    harness.get(Role::Label, "自定义端点");
+    // 预设卡里的名称(服务卡没有「智谱 GLM」,避免与服务列表重名)。
+    let preset = harness.get(Role::Label, "智谱 GLM");
+    assert!(preset.rect().w > 0.0);
+    // 「自定义端点」出现两次(卡名 + 副行),用 all 判存在。
+    assert!(
+        harness
+            .all(Role::Label)
+            .iter()
+            .any(|element| element.name() == Some("自定义端点"))
+    );
 
     // 选中预设 → 进入编辑对话框(有「保存」)。
-    harness.click(Role::Label, "DeepSeek");
+    harness.click(Role::Label, "智谱 GLM");
     harness.settle();
     harness.get(Role::Button, "保存");
 
@@ -180,7 +187,7 @@ fn provider_editor_blocks_save_without_key_and_closes_on_cancel() {
     harness.settle();
     harness.click(Role::Button, "添加服务");
     harness.settle();
-    harness.click(Role::Label, "DeepSeek");
+    harness.click(Role::Label, "智谱 GLM");
     harness.settle();
 
     // 无 key 保存被拦:对话框保持打开,高级设置展开(出现「接口地址」)。

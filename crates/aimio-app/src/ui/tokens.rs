@@ -15,11 +15,10 @@ pub(crate) const SPACE_4: f32 = 16.;
 /// 侧栏工作区行 / 树高亮选中胶囊圆角(原版 9;卡片走 `theme.radius_lg` = 12)。
 pub(crate) const RADIUS_ITEM: f32 = 9.;
 
-/// 图标尺寸三档(界面图标标准,见 `docs/design/ui/icon-system.md`):
-/// 12 行内指示 / 16 按钮与行图标 / 20 空态与大图标。
+/// 图标尺寸两档(界面图标标准,见 `docs/design/ui/icon-system.md`):
+/// 12 行内指示 / 16 按钮与行图标。
 pub(crate) const ICON_SM: f32 = 12.;
 pub(crate) const ICON_MD: f32 = 16.;
-pub(crate) const ICON_LG: f32 = 20.;
 
 /// 设置页左导航列宽(原版与文档侧栏同构:SIDEBAR_WIDTH = 280)。
 pub(crate) const SETTINGS_NAV_WIDTH: f32 = 280.;
