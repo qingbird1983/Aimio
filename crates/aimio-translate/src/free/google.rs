@@ -5,7 +5,7 @@ use serde_json::Value;
 use crate::provider::{CancelToken, ProviderError, TranslationProvider, TranslationRequest};
 
 use super::markup::{MAX_TEXT_BYTES, prepare};
-use super::{agent, http_error};
+use super::{agent, http_error, status_error};
 
 const URL: &str = "https://clients5.google.com/translate_a/t";
 
@@ -32,6 +32,10 @@ impl GoogleFree {
             .query("q", text)
             .call()
             .map_err(http_error)?;
+        let code = response.status().as_u16();
+        if !(200..300).contains(&code) {
+            return Err(status_error(response, code));
+        }
         let payload: Value = response
             .into_body()
             .read_json()

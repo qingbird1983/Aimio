@@ -260,11 +260,11 @@ fn render_general(app: &mut App, ui: &mut Ui<'_>) {
             app.tr(Text::SettingsLanguageDesc),
             |ui| {
                 let mut language = app.config.language;
-                ui.select(
-                    &mut language,
-                    &[(Language::ZhCn, "简体中文"), (Language::EnUs, "English")],
-                )
-                .w(160);
+                let languages = [
+                    (Language::ZhCn, app.tr(Text::LanguageZhCn)),
+                    (Language::EnUs, app.tr(Text::LanguageEnUs)),
+                ];
+                ui.select(&mut language, &languages).w(160);
                 if language != app.config.language {
                     app.config.language = language;
                     app.locale = crate::workspace::document::ui_locale(language);

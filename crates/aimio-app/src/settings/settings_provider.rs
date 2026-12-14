@@ -199,27 +199,106 @@ fn provider_host(provider: &ProviderProfile) -> String {
         .to_owned()
 }
 
+/// 模型商种类的界面文案（`Provider*` 4 key 的唯一消费点；显示随语言，配置里的
+/// 建议默认名仍走 `ProviderKind::preset_name` 的数据口径）。
+pub(crate) fn kind_text(kind: ProviderKind) -> Text {
+    match kind {
+        ProviderKind::DeepSeek => Text::ProviderDeepSeek,
+        ProviderKind::OpenCodeGo => Text::ProviderOpenCodeGo,
+        ProviderKind::ZhipuGlm => Text::ProviderZhipuGlm,
+        ProviderKind::Custom => Text::ProviderCustom,
+    }
+}
+
+/// 预设服务的显示名:四个内置种类走 i18n(`Provider*`),其余品牌名原样显示。
+enum PresetLabel {
+    Text(Text),
+    Literal(&'static str),
+}
+
+impl PresetLabel {
+    fn resolve(&self, app: &App) -> &'static str {
+        match self {
+            Self::Text(text) => app.tr(*text),
+            Self::Literal(text) => text,
+        }
+    }
+}
+
 /// 预设服务(原版 settings_models/picker.rs 的顺序与基址;空基址 = 自定义端点)。
-const PRESETS: &[(&str, &str)] = &[
-    ("DeepSeek", "https://api.deepseek.com"),
-    ("OpenCode Go", "https://opencode.ai/zen/go/v1"),
-    ("智谱 GLM", "https://open.bigmodel.cn/api/paas/v4"),
-    ("OpenAI", "https://api.openai.com/v1"),
-    (
-        "Google Gemini",
-        "https://generativelanguage.googleapis.com/v1beta/openai",
-    ),
-    ("OpenRouter", "https://openrouter.ai/api/v1"),
-    ("MiniMax", "https://api.minimax.io/v1"),
-    ("月之暗面 Kimi", "https://api.moonshot.cn/v1"),
-    (
-        "通义千问",
-        "https://dashscope.aliyuncs.com/compatible-mode/v1",
-    ),
-    ("硅基流动", "https://api.siliconflow.cn/v1"),
-    ("火山方舟", "https://ark.cn-beijing.volces.com/api/v3"),
-    ("小米 MiMo", "https://api.xiaomimimo.com/v1"),
-    ("自定义端点", ""),
+/// 种类随条目携带,不再从显示名反推(显示名随语言变化)。
+struct Preset {
+    label: PresetLabel,
+    base_url: &'static str,
+    kind: ProviderKind,
+}
+
+const PRESETS: &[Preset] = &[
+    Preset {
+        label: PresetLabel::Text(Text::ProviderDeepSeek),
+        base_url: "https://api.deepseek.com",
+        kind: ProviderKind::DeepSeek,
+    },
+    Preset {
+        label: PresetLabel::Text(Text::ProviderOpenCodeGo),
+        base_url: "https://opencode.ai/zen/go/v1",
+        kind: ProviderKind::OpenCodeGo,
+    },
+    Preset {
+        label: PresetLabel::Text(Text::ProviderZhipuGlm),
+        base_url: "https://open.bigmodel.cn/api/paas/v4",
+        kind: ProviderKind::ZhipuGlm,
+    },
+    Preset {
+        label: PresetLabel::Literal("OpenAI"),
+        base_url: "https://api.openai.com/v1",
+        kind: ProviderKind::Custom,
+    },
+    Preset {
+        label: PresetLabel::Literal("Google Gemini"),
+        base_url: "https://generativelanguage.googleapis.com/v1beta/openai",
+        kind: ProviderKind::Custom,
+    },
+    Preset {
+        label: PresetLabel::Literal("OpenRouter"),
+        base_url: "https://openrouter.ai/api/v1",
+        kind: ProviderKind::Custom,
+    },
+    Preset {
+        label: PresetLabel::Literal("MiniMax"),
+        base_url: "https://api.minimax.io/v1",
+        kind: ProviderKind::Custom,
+    },
+    Preset {
+        label: PresetLabel::Literal("月之暗面 Kimi"),
+        base_url: "https://api.moonshot.cn/v1",
+        kind: ProviderKind::Custom,
+    },
+    Preset {
+        label: PresetLabel::Literal("通义千问"),
+        base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        kind: ProviderKind::Custom,
+    },
+    Preset {
+        label: PresetLabel::Literal("硅基流动"),
+        base_url: "https://api.siliconflow.cn/v1",
+        kind: ProviderKind::Custom,
+    },
+    Preset {
+        label: PresetLabel::Literal("火山方舟"),
+        base_url: "https://ark.cn-beijing.volces.com/api/v3",
+        kind: ProviderKind::Custom,
+    },
+    Preset {
+        label: PresetLabel::Literal("小米 MiMo"),
+        base_url: "https://api.xiaomimimo.com/v1",
+        kind: ProviderKind::Custom,
+    },
+    Preset {
+        label: PresetLabel::Text(Text::ProviderCustom),
+        base_url: "",
+        kind: ProviderKind::Custom,
+    },
 ];
 
 /// 「添加服务」对话框:筛选 + 预设网格(原版 picker:3 列,名称 + 基址)。
@@ -242,7 +321,7 @@ fn render_add_dialog(app: &mut App, ui: &mut Ui<'_>) {
     let size = ui.theme().font_size;
     let section_label = app.tr(Text::SettingsApiKeySection);
     let custom = app.tr(Text::SettingsCustomEndpoint);
-    let mut chosen: Option<(&'static str, &'static str)> = None;
+    let mut chosen: Option<(&'static str, &'static str, ProviderKind)> = None;
     let mut cancelled = false;
     ui.dialog("provider-add").children(|ui| {
         // 与编辑模型商同一套:自绘上楣、内容区滚动、页脚固定、左右边距 24(pl4/pr20)。
@@ -269,10 +348,10 @@ fn render_add_dialog(app: &mut App, ui: &mut Ui<'_>) {
                         }
                         ui.text(section_label).text_size(small).text_color(muted);
                         // 两列网格:每卡 logo + 名称 + 基址;不足两列补等宽空位,行内卡片永远同宽。
-                        let visible: Vec<(&'static str, &'static str)> = PRESETS
+                        let visible: Vec<(&'static str, &'static str, ProviderKind)> = PRESETS
                             .iter()
-                            .copied()
-                            .filter(|(name, base_url)| {
+                            .map(|preset| (preset.label.resolve(app), preset.base_url, preset.kind))
+                            .filter(|(name, base_url, _)| {
                                 filter.is_empty()
                                     || name.to_lowercase().contains(&filter)
                                     || base_url.to_lowercase().contains(&filter)
@@ -280,7 +359,7 @@ fn render_add_dialog(app: &mut App, ui: &mut Ui<'_>) {
                             .collect();
                         for chunk in visible.chunks(2) {
                             ui.row().w_fill().gap(8.).items_stretch().children(|ui| {
-                                for &(name, base_url) in chunk {
+                                for &(name, base_url, kind) in chunk {
                                     let display_url = if base_url.is_empty() {
                                         custom.to_owned()
                                     } else {
@@ -315,7 +394,7 @@ fn render_add_dialog(app: &mut App, ui: &mut Ui<'_>) {
                                         })
                                         .1;
                                     if response.clicked() {
-                                        chosen = Some((name, base_url));
+                                        chosen = Some((name, base_url, kind));
                                     }
                                 }
                                 if chunk.len() < 2 {
@@ -342,29 +421,16 @@ fn render_add_dialog(app: &mut App, ui: &mut Ui<'_>) {
         app.settings_add_open = false;
         return;
     }
-    if let Some((name, base_url)) = chosen {
+    if let Some((name, base_url, kind)) = chosen {
         ui.close_dialog("provider-add");
         app.settings_add_open = false;
         app.settings_edit = Some(crate::settings::settings_editor::ProviderEdit::open_preset(
-            name,
-            base_url,
-            preset_kind(name),
-            app,
+            name, base_url, kind, app,
         ));
     }
     if cancelled {
         ui.close_dialog("provider-add");
         app.settings_add_open = false;
-    }
-}
-
-/// 预设名 → 基座种类(前三家有专属预置模型,其余走自定义端点)。
-fn preset_kind(name: &str) -> ProviderKind {
-    match name {
-        "DeepSeek" => ProviderKind::DeepSeek,
-        "OpenCode Go" => ProviderKind::OpenCodeGo,
-        "智谱 GLM" => ProviderKind::ZhipuGlm,
-        _ => ProviderKind::Custom,
     }
 }
 
@@ -436,5 +502,32 @@ fn catalog_card(app: &mut App, ui: &mut Ui<'_>) {
     });
     if refresh {
         crate::settings::settings_probe::refresh_catalog(app, ui);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn provider_kind_text_maps_all_four_kinds_to_i18n() {
+        assert_eq!(kind_text(ProviderKind::DeepSeek), Text::ProviderDeepSeek);
+        assert_eq!(
+            kind_text(ProviderKind::OpenCodeGo),
+            Text::ProviderOpenCodeGo
+        );
+        assert_eq!(kind_text(ProviderKind::ZhipuGlm), Text::ProviderZhipuGlm);
+        assert_eq!(kind_text(ProviderKind::Custom), Text::ProviderCustom);
+    }
+
+    #[test]
+    fn provider_presets_carry_their_kind_instead_of_parsing_labels() {
+        let kinds: Vec<ProviderKind> = PRESETS.iter().map(|preset| preset.kind).collect();
+        assert!(kinds.contains(&ProviderKind::DeepSeek));
+        assert!(kinds.contains(&ProviderKind::OpenCodeGo));
+        assert!(kinds.contains(&ProviderKind::ZhipuGlm));
+        let custom = PRESETS.last().unwrap();
+        assert_eq!(custom.kind, ProviderKind::Custom);
+        assert!(custom.base_url.is_empty());
     }
 }

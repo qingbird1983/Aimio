@@ -12,8 +12,6 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::OpenFile => "打开文件…",
         Text::ExportTranslation => "导出译文",
         Text::ExportTo => "导出到…",
-        Text::ThemeLight => "主题：亮",
-        Text::ThemeDark => "主题：暗",
 
         Text::AddFolder => "添加文件夹",
         Text::Settings => "设置",

@@ -12,8 +12,6 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::OpenFile => "Open file…",
         Text::ExportTranslation => "Export translation",
         Text::ExportTo => "Export to…",
-        Text::ThemeLight => "Theme: Light",
-        Text::ThemeDark => "Theme: Dark",
 
         Text::AddFolder => "Add folder",
         Text::Settings => "Settings",

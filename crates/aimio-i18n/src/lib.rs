@@ -42,9 +42,6 @@ texts! {
     OpenFile,
     ExportTranslation,
     ExportTo,
-    ThemeLight,
-    ThemeDark,
-
     // 顶栏翻译分组：译文视图入口与呈现方式
     TranslationView,
     TranslationOff,

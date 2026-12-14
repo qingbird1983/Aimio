@@ -297,7 +297,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                         .children(|ui| {
                             // 品牌标题:名称(空则预设名)+ 基址,logo 取首个模型 id 辅助识别。
                             let heading = if edit.name.trim().is_empty() {
-                                edit.kind.preset_name().to_owned()
+                                app.tr(crate::settings::settings_provider::kind_text(edit.kind))
+                                    .to_owned()
                             } else {
                                 edit.name.trim().to_owned()
                             };

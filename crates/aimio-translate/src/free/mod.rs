@@ -7,6 +7,8 @@ mod google;
 mod markup;
 mod microsoft;
 
+use std::io::Read as _;
+
 use aimio_i18n::{Locale, Text, tr};
 
 use crate::provider::{ProviderError, TranslationProvider};
@@ -57,17 +59,67 @@ fn agent(proxy: Option<&str>) -> ureq::Agent {
     let builder = ureq::Agent::config_builder()
         .timeout_connect(Some(std::time::Duration::from_secs(10)))
         .timeout_recv_response(Some(std::time::Duration::from_secs(30)))
-        .timeout_per_read(Some(std::time::Duration::from_secs(60)));
+        .timeout_per_read(Some(std::time::Duration::from_secs(60)))
+        // 非 2xx 不在 ureq 层变成错误：先拿 Response 才能限量读 body 提取原因（Q-117）。
+        .http_status_as_error(false);
     ureq::Agent::new_with_config(crate::apply_proxy(builder, proxy).build())
 }
 
 fn http_error(error: ureq::Error) -> ProviderError {
     match error {
-        // 免费源保持状态码口径：ureq 的 `Error::StatusCode` 不携带响应体，真实原因
-        // 提不出来（OpenAI 兼容源已改为读 body 提取，见 openai.rs）。
         ureq::Error::StatusCode(code) => ProviderError::Status { code, reason: None },
         other => ProviderError::Http(other.to_string()),
     }
+}
+
+/// 4xx/5xx 响应体最多读这么多字节来提取错误原因（同 openai.rs 口径）。
+const MAX_ERROR_BODY_BYTES: usize = 4 * 1024;
+
+/// 免费源非 2xx：限量读一次 body，提取可读原因拼进状态错误（Q-117）。
+pub(crate) fn status_error(response: ureq::http::Response<ureq::Body>, code: u16) -> ProviderError {
+    let mut bytes = Vec::new();
+    let _ = response
+        .into_body()
+        .into_reader()
+        .take(MAX_ERROR_BODY_BYTES as u64)
+        .read_to_end(&mut bytes);
+    ProviderError::Status {
+        code,
+        reason: error_reason(&bytes),
+    }
+}
+
+/// 从免费源错误响应提取原因：
+/// - JSON 的 `error.message` / `error` 字符串 / 顶层 `message`；
+/// - 非 JSON 文本取首个非空行（截断到 160 字）；HTML 错误页返回 `None`（只有状态码人话）。
+fn error_reason(body: &[u8]) -> Option<String> {
+    let text = std::str::from_utf8(body).ok()?.trim();
+    if text.is_empty() {
+        return None;
+    }
+    if let Ok(value) = serde_json::from_str::<serde_json::Value>(text) {
+        let reason = value
+            .get("error")
+            .and_then(|error| {
+                error
+                    .get("message")
+                    .and_then(serde_json::Value::as_str)
+                    .or_else(|| error.as_str())
+            })
+            .or_else(|| value.get("message").and_then(serde_json::Value::as_str))
+            .map(str::trim)
+            .filter(|reason| !reason.is_empty());
+        return reason.map(str::to_owned);
+    }
+    if text.starts_with('<') {
+        return None;
+    }
+    let line = text.lines().map(str::trim).find(|line| !line.is_empty())?;
+    let mut reason: String = line.chars().take(160).collect();
+    if line.chars().count() > 160 {
+        reason.push('…');
+    }
+    Some(reason)
 }
 
 /// 按条数与字符上限把待译段分批。
@@ -89,4 +141,40 @@ fn batches(texts: &[String], max_items: usize, max_chars: usize) -> Vec<&[String
         start = end;
     }
     batches
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn free_error_reason_extracts_json_and_plain_text() {
+        assert_eq!(
+            error_reason(br#"{"error":{"message":"Too Many Requests"}}"#),
+            Some("Too Many Requests".to_owned())
+        );
+        assert_eq!(
+            error_reason(br#"{"error":"rate limited"}"#),
+            Some("rate limited".to_owned())
+        );
+        assert_eq!(
+            error_reason(br#"{"message":"bad request"}"#),
+            Some("bad request".to_owned())
+        );
+        assert_eq!(
+            error_reason(b"first line\nsecond line"),
+            Some("first line".to_owned())
+        );
+    }
+
+    #[test]
+    fn free_error_reason_skips_html_and_caps_plain_text() {
+        assert_eq!(error_reason(b"<!DOCTYPE html><html>nope</html>"), None);
+        assert_eq!(error_reason(b"   \n\t"), None);
+        assert_eq!(error_reason(b"\xff\xfe"), None);
+        let long = "长".repeat(200);
+        let reason = error_reason(long.as_bytes()).expect("reason");
+        assert_eq!(reason.chars().count(), 161, "160 chars + ellipsis");
+        assert!(reason.ends_with('…'));
+    }
 }

@@ -37,6 +37,14 @@
 
 ### Fixed
 
+- **审计 10 遗留债务批次(W4,Phase-2,2026-12-15,Q-115~Q-117)**:
+  - i18n app 侧归一:界面语言下拉走 `LanguageZhCn` / `LanguageEnUs`;模型商编辑对话框标题与
+    添加服务预设名改走 `Provider*` 4 key;预设条目直接携带 `ProviderKind`(不再从显示名反推种类);
+    删除死 key `ThemeLight` / `ThemeDark`。
+  - 删除 `aimio-md` 未接线的 `node_at` / `block_at`(`pub(crate)`、仅测试使用),保留字节偏移切片测试。
+  - 免费源(Google / Microsoft)非 2xx 改为读限量响应体提取原因(JSON `error` / `message` 或
+    纯文本首行,HTML 跳过、160 字截断),不再只报状态码。
+
 - **全仓审计 10 修复批次**(2026-12-15,Q-109~Q-114,发现清单见
   [research/10](docs/design/research/10-ponytail-audit-2026-12-15.md)):
   - 后台落地:选区翻译随切文档丢弃并带内容快照校验(不再跨文档插译文);

@@ -5,7 +5,7 @@ use serde::Deserialize;
 use crate::provider::{CancelToken, ProviderError, TranslationProvider, TranslationRequest};
 
 use super::markup::prepare;
-use super::{agent, batches, http_error};
+use super::{agent, batches, http_error, status_error};
 
 const URL: &str =
     "https://edge.microsoft.com/translate/translatetext?from=&to=zh-Hans&isEnterpriseClient=false";
@@ -31,6 +31,10 @@ impl MicrosoftFree {
             .post(URL)
             .send_json(&escaped)
             .map_err(http_error)?;
+        let code = response.status().as_u16();
+        if !(200..300).contains(&code) {
+            return Err(status_error(response, code));
+        }
         let body: Vec<Entry> = response
             .into_body()
             .read_json()
