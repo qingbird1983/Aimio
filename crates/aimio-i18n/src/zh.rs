@@ -46,7 +46,7 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::Outline => "目录",
         Text::OutlineEmpty => "本文档没有标题",
         Text::More => "更多",
-        Text::MenuPageSetup => "页面设置",
+        Text::MenuPageWidth => "文档页宽",
 
         Text::TitleReadFailed => "（读取失败）",
         Text::NoDocumentName => "未打开文档",

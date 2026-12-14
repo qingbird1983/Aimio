@@ -57,7 +57,7 @@ texts! {
 
     // 顶栏「更多」菜单（Q-021）
     More,
-    MenuPageSetup,
+    MenuPageWidth,
 
     // 侧栏与工作区
     AddFolder,

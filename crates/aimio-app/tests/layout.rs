@@ -630,7 +630,7 @@ fn editor_context_menu_offers_selection_commands() {
 }
 
 #[test]
-fn more_menu_has_page_setup_views_and_document_actions() {
+fn more_menu_has_document_width_views_and_document_actions() {
     let root = workspace("more-menu");
     let file = root.join("doc.md");
     std::fs::write(&file, "# Title\n\nBody.\n").expect("doc");
@@ -642,15 +642,13 @@ fn more_menu_has_page_setup_views_and_document_actions() {
     // 顶栏「更多」是图标按钮(没有可见文字),按位置点开。
     harness.click_at((1139., 23.));
     harness.settle();
-    for label in [
-        "页面设置",
-        "打开文件…",
-        "保存",
-        "另存为…",
-        "导出译文",
-        "导出到…",
-    ] {
+    for label in ["打开文件…", "保存", "另存为…", "导出译文", "导出到…"] {
         harness.get(Role::MenuItem, label);
+    }
+    // 文档页宽:标题 + 三档分段直接嵌在一级菜单里,不再是二级面板。
+    harness.get(Role::Label, "文档页宽");
+    for label in ["标准", "较宽", "全宽"] {
+        harness.get(Role::RadioButton, label);
     }
     // 译文 / 对照带勾选态(未勾选时也是 CheckBox 角色)。
     harness.get(Role::MenuItemCheckBox, "译文");

@@ -410,11 +410,16 @@ fn more_menu(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let more_hint = app.tr(Text::More);
     let trigger = crate::ui::components::toolbar_button(ui, IconName::More, more_hint);
     let align = crate::ui::components::menu_align(ui, &trigger);
-    let (page_setup, translation, side_by_side, open_file) = (
-        app.tr(Text::MenuPageSetup),
+    let (page_width, translation, side_by_side, open_file) = (
+        app.tr(Text::MenuPageWidth),
         app.tr(Text::TranslationView),
         app.tr(Text::TranslationSideBySideShort),
         app.tr(Text::OpenFile),
+    );
+    let width_labels = (
+        app.tr(Text::BodyWidthStandard),
+        app.tr(Text::BodyWidthWide),
+        app.tr(Text::BodyWidthFull),
     );
     let (save_label, save_as_label) = (app.tr(Text::Save), app.tr(Text::SaveAs));
     let (export_label, export_to_label) = (app.tr(Text::ExportTranslation), app.tr(Text::ExportTo));
@@ -424,25 +429,22 @@ fn more_menu(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let dirty = app.dirty;
     let can_save_as = app.document_path.is_some();
     let can_export = can_save_as && app.units_ready;
+    // 页宽三档:与设置 › 文档 › 正文宽度同一份配置。
+    let mut width = app.config.body_width;
 
     ui.dropdown_menu(&trigger).align(align).children(|ui| {
-        // 页面设置:二级菜单选页宽三档(与设置 › 外观 › 正文宽度同一份配置)。
-        ui.submenu(page_setup).children(|ui| {
-            let current = app.config.body_width;
-            for (tier, label) in [
-                (BodyWidth::Standard, Text::BodyWidthStandard),
-                (BodyWidth::Wide, Text::BodyWidthWide),
-                (BodyWidth::Full, Text::BodyWidthFull),
-            ] {
-                if ui
-                    .menu_item(app.tr(label))
-                    .checked(tier == current)
-                    .clicked()
-                {
-                    app.config.body_width = tier;
-                    crate::settings::config_store::save_config(app);
-                }
-            }
+        // 文档页宽:标题行 + 分段选择,嵌在一级菜单里(不再有二级面板)。
+        ui.row().gap(6.).items_center().children(|ui| {
+            let muted = ui.theme().muted_foreground;
+            ui.icon(IconName::AngleBrackets)
+                .size(crate::ui::tokens::ICON_MD)
+                .text_color(muted);
+            ui.text(page_width).muted();
+        });
+        ui.segmented(&mut width).children(|group| {
+            group.item(BodyWidth::Standard, width_labels.0);
+            group.item(BodyWidth::Wide, width_labels.1);
+            group.item(BodyWidth::Full, width_labels.2);
         });
         ui.menu_separator();
         if ui
@@ -507,6 +509,10 @@ fn more_menu(app: &mut App, ui: &mut cpui::Ui<'_>) {
             ui.close_popover();
         }
     });
+    if width != app.config.body_width {
+        app.config.body_width = width;
+        crate::settings::config_store::save_config(app);
+    }
     // 系统文件对话框结果(菜单里触发,收割在主区)。
     crate::shell::prompts::collect_results(app, ui);
 }

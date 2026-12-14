@@ -46,7 +46,7 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::Outline => "Contents",
         Text::OutlineEmpty => "This document has no headings",
         Text::More => "More",
-        Text::MenuPageSetup => "Page setup",
+        Text::MenuPageWidth => "Document width",
 
         Text::TitleReadFailed => " (read failed)",
         Text::NoDocumentName => "No document",
