@@ -11,10 +11,11 @@ pub(crate) mod settings_editor_advanced;
 pub(crate) mod settings_editor_models;
 pub(crate) mod settings_probe;
 pub(crate) mod settings_provider;
+pub(crate) mod settings_proxy;
 pub(crate) mod settings_shortcuts;
 pub(crate) mod settings_translation;
 
-use aimio_config::{Language, ProxyMode, Startup};
+use aimio_config::{Language, Startup};
 use aimio_i18n::Text;
 use cpui::{IconName, Ui};
 
@@ -231,7 +232,7 @@ fn content(app: &mut App, ui: &mut Ui<'_>) {
                     match app.settings_section {
                         Section::General => {
                             render_general(app, ui);
-                            render_proxy(app, ui);
+                            crate::settings::settings_proxy::render(app, ui);
                         }
                         Section::Appearance => render_appearance(app, ui),
                         Section::Models => {
@@ -510,62 +511,6 @@ fn render_library(app: &mut App, ui: &mut Ui<'_>) {
     if let Some(root) = remove {
         crate::workspace::sidebar::remove_workspace(app, &root);
     }
-}
-
-/// 代理:启用 / 模式 / 地址(翻译、更新、模型目录共用;原版 proxy 分组)。
-fn render_proxy(app: &mut App, ui: &mut Ui<'_>) {
-    group_label(ui, app.tr(Text::SettingsGroupProxy));
-    card(ui, |ui| {
-        setting_row(
-            ui,
-            app.tr(Text::SettingsProxyEnabled),
-            app.tr(Text::SettingsProxyEnabledDesc),
-            |ui| {
-                let mut enabled = app.config.proxy.enabled;
-                ui.switch(&mut enabled, "");
-                if enabled != app.config.proxy.enabled {
-                    app.config.proxy.enabled = enabled;
-                    save_config(app);
-                }
-            },
-        );
-
-        if app.config.proxy.enabled {
-            setting_row(
-                ui,
-                app.tr(Text::SettingsProxyMode),
-                app.tr(Text::SettingsProxyModeDesc),
-                |ui| {
-                    let mut mode = app.config.proxy.mode;
-                    ui.segmented(&mut mode).children(|group| {
-                        group.item(ProxyMode::Auto, app.tr(Text::SettingsProxyAuto));
-                        group.item(ProxyMode::Manual, app.tr(Text::SettingsProxyManual));
-                    });
-                    if mode != app.config.proxy.mode {
-                        app.config.proxy.mode = mode;
-                        save_config(app);
-                    }
-                },
-            );
-            if app.config.proxy.mode == ProxyMode::Manual {
-                setting_row(
-                    ui,
-                    app.tr(Text::SettingsProxyAddress),
-                    app.tr(Text::SettingsProxyModeDesc),
-                    |ui| {
-                        let response = ui
-                            .text_input(&mut app.config.proxy.address)
-                            .focus_ring(false)
-                            .placeholder("http://127.0.0.1:7890")
-                            .w(260);
-                        if response.changed() {
-                            save_config(app);
-                        }
-                    },
-                );
-            }
-        }
-    });
 }
 
 /// 关于:版本 / 许可证 / 自动检查更新(原版 about_page 的信息卡;

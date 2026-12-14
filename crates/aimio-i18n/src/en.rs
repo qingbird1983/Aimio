@@ -510,5 +510,10 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsProxyAddressInvalid => {
             "Invalid proxy address. Enter a port number or http:// / socks5:// URL."
         }
+        Text::SettingsProxyTest => "Test connection",
+        Text::SettingsProxyTestButton => "Test",
+        Text::SettingsProxyTesting => "Testing…",
+        Text::SettingsProxyTestOk => "Reachable ({url})",
+        Text::SettingsProxyTestFailed => "Connection failed: {error}",
     }
 }

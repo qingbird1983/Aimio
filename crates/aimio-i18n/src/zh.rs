@@ -450,5 +450,10 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsProxyAddressInvalid => {
             "地址格式无效，请输入端口号或 http:// / socks5:// 地址。"
         }
+        Text::SettingsProxyTest => "测试连通性",
+        Text::SettingsProxyTestButton => "测试",
+        Text::SettingsProxyTesting => "测试中…",
+        Text::SettingsProxyTestOk => "连通正常（{url}）",
+        Text::SettingsProxyTestFailed => "连接失败：{error}",
     }
 }

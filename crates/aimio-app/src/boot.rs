@@ -39,7 +39,7 @@ pub fn run() -> Result<(), cpui::Error> {
     };
     let args = parse_args();
     let (config, config_file, config_error) = load_config();
-    let provider = build_provider(args.mock_translator, &config);
+    let provider = build_provider(args.mock_translator, &config, None);
 
     let options = cpui::Options::new(crate::workspace::document::APP_NAME)
         .size(WINDOW_WIDTH, WINDOW_HEIGHT)
@@ -129,24 +129,34 @@ pub(crate) fn load_config_from(
 }
 
 /// 配置里的手动代理 URL(自动探测随 M5 设置页;启动期只认手动)。
-pub(crate) fn static_proxy_from_config(proxy: &ProxySettings) -> Option<String> {
-    if !proxy.enabled || proxy.mode != ProxyMode::Manual {
+pub(crate) fn static_proxy_from_config(
+    proxy: &ProxySettings,
+    detected: Option<&str>,
+) -> Option<String> {
+    if !proxy.enabled {
         return None;
     }
-    aimio_config::normalize_proxy_address(&proxy.address).ok()
+    match proxy.mode {
+        ProxyMode::Auto => detected.map(str::to_owned),
+        ProxyMode::Manual => aimio_config::normalize_proxy_address(&proxy.address).ok(),
+    }
 }
 
 /// 构建 provider:`--mock-translator` 用假实现;否则优先免费源,其次环境变量 / 默认模型。
 ///
 /// 与原版 `build_engine` 一致;返回值同时携带 mock 标志会重复 `App.mock`,
 /// 所以这里只返回 provider(mock 标志由调用方直接传递)。
-pub(crate) fn build_provider(mock: bool, config: &Config) -> Option<Arc<dyn TranslationProvider>> {
+pub(crate) fn build_provider(
+    mock: bool,
+    config: &Config,
+    detected_proxy: Option<&str>,
+) -> Option<Arc<dyn TranslationProvider>> {
     if mock {
         return Some(Arc::new(EchoProvider::with_delay(Duration::from_millis(
             120,
         ))));
     }
-    let proxy = static_proxy_from_config(&config.proxy);
+    let proxy = static_proxy_from_config(&config.proxy, detected_proxy);
     if config.features.translation.engine == TranslationEngine::Free {
         let source = config
             .features
@@ -288,6 +298,13 @@ pub(crate) fn offscreen(
 ) -> App {
     // 自检后缀:`document+translation` 直接进入译文视图;`+translate-run` 就绪后自动开译;
     // `+both` 用对照模式(原始 + 引用译文);`+full` 用全宽正文;`+status` 显示状态栏内容。
+    let (page, proxy_mode) = if let Some(page) = page.strip_suffix("+proxy-manual") {
+        (page, Some(ProxyMode::Manual))
+    } else if let Some(page) = page.strip_suffix("+proxy") {
+        (page, Some(ProxyMode::Auto))
+    } else {
+        (page, None)
+    };
     let (page, both) = page
         .strip_suffix("+both")
         .map_or((page, false), |page| (page, true));
@@ -304,7 +321,7 @@ pub(crate) fn offscreen(
         .strip_suffix("+status")
         .map_or((page, false), |page| (page, true));
     let (page, section) = page.split_once('/').unwrap_or((page, ""));
-    let config = Config {
+    let mut config = Config {
         theme: if dark { Theme::Dark } else { Theme::Light },
         // 打开文档会按 config.default_layout 重置布局,所以预览页要在配置里指定。
         default_layout: if page == "preview" {
@@ -322,7 +339,18 @@ pub(crate) fn offscreen(
         opened_file_hides_sidebar: false,
         ..Config::default()
     };
-    let provider = build_provider(true, &config);
+    if let Some(mode) = proxy_mode {
+        config.proxy = ProxySettings {
+            enabled: true,
+            mode,
+            address: if mode == ProxyMode::Manual {
+                "7890".to_owned()
+            } else {
+                String::new()
+            },
+        };
+    }
+    let provider = build_provider(true, &config, None);
     let startup = match page {
         "document" | "preview" => path.clone(),
         _ => None,
@@ -437,12 +465,12 @@ mod tests {
     #[test]
     fn provider_follows_the_configured_free_source() {
         let mut config = Config::default();
-        let provider = build_provider(false, &config).expect("free provider");
+        let provider = build_provider(false, &config, None).expect("free provider");
         assert_eq!(provider.name(), "free:microsoft");
 
         // 设置页换免费源后重建 provider 必须换源，不能等重启。
         config.features.translation.free_source = Some("google".to_owned());
-        let provider = build_provider(false, &config).expect("free provider");
+        let provider = build_provider(false, &config, None).expect("free provider");
         assert_eq!(provider.name(), "free:google");
     }
 }

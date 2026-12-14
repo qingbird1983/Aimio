@@ -473,6 +473,11 @@ texts! {
     SettingsProxyAddressResolved,
     SettingsProxyAddressEmpty,
     SettingsProxyAddressInvalid,
+    SettingsProxyTest,
+    SettingsProxyTestButton,
+    SettingsProxyTesting,
+    SettingsProxyTestOk,
+    SettingsProxyTestFailed,
 }
 
 /// 取文案。

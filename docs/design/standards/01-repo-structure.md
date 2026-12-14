@@ -75,7 +75,7 @@ crate 划分(逻辑层自原 Aimio v0.1.4 迁入,crate 名不变;UI 层唯一 cp
 | `aimio-translate` | 块切分与哈希键、provider 抽象(OpenAI 兼容/免费源/mock)、译文缓存 | 零 UI;**翻译网络只在此 crate**;文案取自 aimio-i18n |
 | `aimio-config` | 配置结构(v6)、路径与缓存目录(`%APPDATA%\Aimio-MD`)、原子写 | 零 UI;只依赖 serde/serde_json |
 | `aimio-i18n` | 类型安全文案表(zh-CN/en-US) | 零 UI、零依赖 |
-| `aimio-update` | 应用内更新(GitHub Releases) | 零 UI;接入时再登记 |
+| `aimio-update` | 应用内更新(GitHub Releases)、本机代理自动检测与连通测试 | 零 UI;网络只在 translate / update |
 | `aimio-app` | 窗口、cpui 组件组装、渲染、翻译界面 | 组合以上 + **cpui(全仓唯一)**;7 个纯逻辑文件随迁(body_width/document_trail/file_ops_fs/find_replace/workspace 等) |
 | `aimio`(bin) | 可执行入口 | 只调 aimio-app |
 

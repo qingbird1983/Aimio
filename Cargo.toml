@@ -13,11 +13,12 @@ publish = false        # 实验项目；LICENSE 现为"保留所有权利"占位
 # UI 层（唯一 cpui 接触面）与入口薄壳。
 aimio-app = { path = "crates/aimio-app" }
 # 逻辑层（自 Aimio v0.1.4 迁入，见 docs/design/adr/0001-cpui-replatform.md）。
-# aimio-update（应用内更新）随 M6 接入再登记——只登记已被使用的依赖。
+# aimio-update：代理自动检测 / 连通测试（通用 › 代理，Q-064）；应用内更新随 M6 接入。
 aimio-md = { path = "crates/aimio-md" }
 aimio-translate = { path = "crates/aimio-translate" }
 aimio-config = { path = "crates/aimio-config" }
 aimio-i18n = { path = "crates/aimio-i18n" }
+aimio-update = { path = "crates/aimio-update" }
 # UI 框架：cpui 0.3（CPU 渲染，immediate-mode）。
 # path 依赖本机仓库：cpui 处于高频迭代期（0.2→0.3 两天内发版），便于调试与上游联动；
 # 转正式依赖时切 crates.io 版本线并在 standards 附录 A 登记准入。

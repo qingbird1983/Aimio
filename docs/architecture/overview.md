@@ -15,7 +15,7 @@ aimio (exe 薄壳,产物 aimio-md.exe)
                 ├─ aimio-md          Markdown → AST(块/行内)+ 原文偏移 + 大纲
                 ├─ aimio-translate   切分/哈希键/失效计划/缓存/provider/免费源/视图导出(网络)
                 ├─ aimio-config      配置 v6/读写/原子写/代理
-                ├─ aimio-update      GitHub Releases 更新(网络)
+                ├─ aimio-update      GitHub Releases 更新 + 本机代理检测/连通测试(网络)
                 └─ aimio-i18n        界面文案 zh/en 穷举表(零依赖)
 xtask ── aimio-md / aimio-translate / aimio-i18n(纯逻辑,无 UI)
 ```

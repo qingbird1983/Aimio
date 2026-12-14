@@ -69,7 +69,7 @@ pub(crate) fn fetch_models(
     api_key: String,
 ) {
     let target = target.to_owned();
-    let proxy = crate::boot::static_proxy_from_config(&app.config.proxy);
+    let proxy = crate::settings::settings_proxy::effective_proxy(app);
     spawn(app, ui, move || {
         let provider =
             OpenAiCompatible::new(base_url, api_key, "test").with_proxy(proxy.as_deref());
@@ -91,7 +91,7 @@ pub(crate) fn test_connection(
     api_key: String,
 ) {
     let target = target.to_owned();
-    let proxy = crate::boot::static_proxy_from_config(&app.config.proxy);
+    let proxy = crate::settings::settings_proxy::effective_proxy(app);
     spawn(app, ui, move || {
         let provider =
             OpenAiCompatible::new(base_url, api_key, "test").with_proxy(proxy.as_deref());
@@ -113,7 +113,7 @@ pub(crate) fn refresh_catalog(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
     app.catalog_loading = true;
     app.catalog_error = None;
-    let proxy = crate::boot::static_proxy_from_config(&app.config.proxy);
+    let proxy = crate::settings::settings_proxy::effective_proxy(app);
     let path = catalog_path();
     spawn(app, ui, move || {
         match aimio_translate::fetch_catalog(proxy.as_deref()) {
@@ -137,7 +137,7 @@ pub(crate) fn test_free_source(
     ui: &mut cpui::Ui<'_>,
     source: aimio_translate::FreeSource,
 ) {
-    let proxy = crate::boot::static_proxy_from_config(&app.config.proxy);
+    let proxy = crate::settings::settings_proxy::effective_proxy(app);
     let locale = app.locale;
     spawn(app, ui, move || {
         let provider = aimio_translate::build_free(source, proxy.as_deref());
@@ -162,7 +162,7 @@ pub(crate) fn test_model(
     model: String,
     disable_reasoning: bool,
 ) {
-    let proxy = crate::boot::static_proxy_from_config(&app.config.proxy);
+    let proxy = crate::settings::settings_proxy::effective_proxy(app);
     let locale = app.locale;
     spawn(app, ui, move || {
         let provider = OpenAiCompatible::new(base_url, api_key, model)

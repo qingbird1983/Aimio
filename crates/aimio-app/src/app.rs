@@ -199,6 +199,8 @@ pub(crate) struct App {
     /// 设置页后台探测(测试连接 / 拉取模型 / 更新目录)的结果通道;每帧收割。
     pub(crate) probe_rx:
         Option<std::sync::mpsc::Receiver<crate::settings::settings_probe::ProbeEvent>>,
+    /// 代理设置的后台状态(自动检测 / 连通测试;见 settings_proxy)。
+    pub(crate) proxy_ui: crate::settings::settings_proxy::ProxyUi,
     /// 宫格的目录栈(栈顶 = 当前目录;面包屑可回退)。
     pub(crate) gallery_stack: Vec<PathBuf>,
     /// 目录变化后的下一帧把宫格滚动归零(进子目录 / 面包屑回退都置位)。
@@ -324,6 +326,7 @@ impl App {
             catalog_loading: false,
             catalog_error: None,
             probe_rx: None,
+            proxy_ui: Default::default(),
             find: crate::editor::find_replace::FindState::default(),
             editor_response: None,
             source: String::new(),
@@ -434,6 +437,8 @@ impl cpui::App for App {
         crate::workspace::sidebar::poll_scan(self);
         // 设置页后台探测结果(测试连接 / 拉取模型 / 目录更新)。
         crate::settings::settings_probe::poll(self);
+        // 代理自动检测与连通测试的结果收割(及自动模式首次检测)。
+        crate::settings::settings_proxy::poll(self, ui);
         // 后台解析结果落地 + 编辑器 200ms 防抖 apply_source。
         self.poll_parse();
         self.poll_selection();

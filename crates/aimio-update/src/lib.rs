@@ -22,7 +22,9 @@ pub use github::{
     InstallerAsset, RELEASES_API_URL, ReleaseInfo, fetch_latest, image_agent, parse_release,
 };
 pub use install::run_installer;
-pub use proxy::{DetectedProxy, ProxySource, detect_local_proxy, parse_windows_proxy_server};
+pub use proxy::{
+    DetectedProxy, ProxySource, detect_local_proxy, parse_windows_proxy_server, test_proxy,
+};
 pub use version::{Version, compare, is_newer, parse};
 
 /// 当前应用版本（workspace 单源：根 Cargo.toml 的 `version`）。

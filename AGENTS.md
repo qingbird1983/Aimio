@@ -42,7 +42,7 @@
 | `crates/aimio-translate/`:块切分、哈希缓存、LLM/免费翻译源 | [crates/aimio-translate/README.md](crates/aimio-translate/README.md) |
 | `crates/aimio-config/`:配置结构、路径与缓存目录(`%APPDATA%\Aimio-MD`) | [crates/aimio-config/README.md](crates/aimio-config/README.md) |
 | `crates/aimio-i18n/`:零依赖类型安全中英文文案表 | [crates/aimio-i18n/README.md](crates/aimio-i18n/README.md) |
-| `crates/aimio-update/`:应用内更新(GitHub Releases;接入前不登记) | 接入时补登记(ADR) |
+| `crates/aimio-update/`:本机代理自动检测/连通测试 + 应用内更新(GitHub Releases) | [crates/aimio-update/README.md](crates/aimio-update/README.md) |
 | `xtask/`:样本文档生成与性能基准 | [xtask/README.md](xtask/README.md) |
 | `docs/`:对外与开发过程双层文档体系 | [docs/AGENTS.md](docs/AGENTS.md) |
 

@@ -162,6 +162,7 @@ dependencies = [
  "aimio-i18n",
  "aimio-md",
  "aimio-translate",
+ "aimio-update",
  "cpui",
  "cpui-icons",
  "cpui-render",

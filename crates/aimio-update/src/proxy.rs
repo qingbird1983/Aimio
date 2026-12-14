@@ -79,6 +79,22 @@ pub(crate) fn apply_proxy(
     builder.proxy(parsed)
 }
 
+/// 通过给定代理发一次轻量 HTTPS 请求(204 探针),验证代理是否真的能连通外网。
+///
+/// 在后台线程调用;连接 8s、等响应 10s 超时。成功返回 `Ok`,失败返回原因文本。
+pub fn test_proxy(proxy: &str) -> Result<(), String> {
+    const PROBE_URL: &str = "https://www.gstatic.com/generate_204";
+    let builder = ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(8)))
+        .timeout_recv_response(Some(Duration::from_secs(10)));
+    let agent = ureq::Agent::new_with_config(apply_proxy(builder, Some(proxy)).build());
+    agent
+        .get(PROBE_URL)
+        .call()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
 fn read_env_proxy() -> Option<String> {
     const VARS: [&str; 6] = [
         "HTTPS_PROXY",
