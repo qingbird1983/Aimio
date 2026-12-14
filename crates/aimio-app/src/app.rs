@@ -16,8 +16,8 @@ use aimio_translate::{
     CancelToken, OrderedCommitter, TranslationCache, TranslationProvider, TranslationUnit,
 };
 
-use crate::document::{self, Document};
 use crate::gallery::data::{Card, PreviewLine};
+use crate::workspace::document::{self, Document};
 
 /// 侧栏可见所需的最小主区宽(原版 WINDOW_MIN_WIDTH = 480)。
 const SIDEBAR_MIN_MAIN: f32 = 480.;
@@ -94,9 +94,9 @@ pub(crate) struct App {
     /// 未保存确认挂起的动作(切换目标 / 关窗),对话框确认后执行。
     pub(crate) unsaved: Option<UnsavedProceed>,
     /// 文件操作对话框(重命名 / 移动 / 删除确认),prompts.rs 每帧渲染。
-    pub(crate) prompt: Option<crate::prompts::Prompt>,
+    pub(crate) prompt: Option<crate::shell::prompts::Prompt>,
     /// 查找替换状态(编辑器渲染处消费)。
-    pub(crate) find: crate::find_replace::FindState,
+    pub(crate) find: crate::editor::find_replace::FindState,
     /// 上一帧编辑器的 response(选区命令与查找替换的当帧操作对象)。
     pub(crate) editor_response: Option<cpui::Response>,
 
@@ -156,14 +156,14 @@ pub(crate) struct App {
     /// 会话代次:切换文档 +1;旧代次的回写一律丢弃。
     pub(crate) session_generation: u64,
     /// 并发结果按序回填缓冲(复用逻辑层)。
-    pub(crate) commit_queue: OrderedCommitter<crate::translate_run::UnitResult>,
+    pub(crate) commit_queue: OrderedCommitter<crate::translate::translate_run::UnitResult>,
     /// 在飞段注册表(按序);首项是流式视图消费的「当前块」。
-    pub(crate) stream_units: BTreeMap<usize, crate::translate_view::StreamingBlock>,
+    pub(crate) stream_units: BTreeMap<usize, crate::translate::translate_view::StreamingBlock>,
     /// 已上屏的流式字符数(变化才更新行;原版 `TranslationView.drawn`)。
     pub(crate) stream_drawn: usize,
     /// 翻译事件通道(worker 线程 → UI 线程)。
     pub(crate) translate_rx:
-        Option<std::sync::mpsc::Receiver<crate::translate_run::TranslateEvent>>,
+        Option<std::sync::mpsc::Receiver<crate::translate::translate_run::TranslateEvent>>,
     /// 可见渲染块范围(滚动视图写入;窗口化翻译消费)。
     /// 可见块范围(顶层块下标):译文视图每帧写入,窗口化翻译按它续译。
     pub(crate) visible_blocks: Option<Range<usize>>,
@@ -176,7 +176,7 @@ pub(crate) struct App {
     /// 导出覆盖确认挂起(目标已存在时)。
     pub(crate) export_overwrite: Option<PathBuf>,
     /// 设置页·基座编辑对话框草稿。
-    pub(crate) settings_edit: Option<crate::settings_editor::ProviderEdit>,
+    pub(crate) settings_edit: Option<crate::settings::settings_editor::ProviderEdit>,
     /// 清除译文缓存确认挂起。
     pub(crate) clear_cache_confirm: bool,
 
@@ -197,7 +197,8 @@ pub(crate) struct App {
     pub(crate) catalog_loading: bool,
     pub(crate) catalog_error: Option<String>,
     /// 设置页后台探测(测试连接 / 拉取模型 / 更新目录)的结果通道;每帧收割。
-    pub(crate) probe_rx: Option<std::sync::mpsc::Receiver<crate::settings_probe::ProbeEvent>>,
+    pub(crate) probe_rx:
+        Option<std::sync::mpsc::Receiver<crate::settings::settings_probe::ProbeEvent>>,
     /// 宫格的目录栈(栈顶 = 当前目录;面包屑可回退)。
     pub(crate) gallery_stack: Vec<PathBuf>,
     /// 目录变化后的下一帧把宫格滚动归零(进子目录 / 面包屑回退都置位)。
@@ -214,7 +215,7 @@ pub(crate) struct App {
     /// 工作区扫描代次:每次扫描落地 +1(folder_docs 的失效键)。
     pub(crate) scan_epoch: u64,
     /// 进出转场的状态机(gallery-cards §7:离屏快照 + 双位图合成)。
-    pub(crate) transition: crate::transition::State,
+    pub(crate) transition: crate::gallery::transition::State,
     pub(crate) layout: Layout,
     /// 分栏右栏宽度(320..1000;拖动不落盘,原版只存内存)。
     pub(crate) split_pane: f32,
@@ -252,7 +253,7 @@ pub(crate) struct App {
     /// 阅读栏上一帧的滚动偏移(预览窗口化按它决定声明哪些块)。
     pub(crate) preview_scroll: f32,
     /// 预览每顶层块的实测高度(含块间距;换文档时清空,编辑重解析时保留前缀)。
-    pub(crate) block_window: crate::md_window::BlockWindow,
+    pub(crate) block_window: crate::preview::md_window::BlockWindow,
     /// 高度表对应的文档路径(区分「同一文档重解析」与「换文档」)。
     pub(crate) heights_for: Option<PathBuf>,
     /// 目录跳转的目标顶层块与剩余校正帧数(估计高度误差在落地后收敛)。
@@ -285,7 +286,7 @@ impl App {
         let layout = config.default_layout.into();
         let sidebar_width = config.sidebar_width as f32;
         // models.dev 目录:启动只读缓存(原版同口径,不自动联网)。
-        let catalog = crate::settings_probe::catalog_path()
+        let catalog = crate::settings::settings_probe::catalog_path()
             .map(|path| aimio_translate::load_catalog_cache(&path))
             .unwrap_or_default();
         Self {
@@ -313,7 +314,7 @@ impl App {
             gallery_scroll: 0.,
             folder_docs: HashMap::new(),
             scan_epoch: 0,
-            transition: crate::transition::State::default(),
+            transition: crate::gallery::transition::State::default(),
             settings_section: crate::settings::Section::default(),
             settings_add_open: false,
             settings_add_filter: String::new(),
@@ -323,7 +324,7 @@ impl App {
             catalog_loading: false,
             catalog_error: None,
             probe_rx: None,
-            find: crate::find_replace::FindState::default(),
+            find: crate::editor::find_replace::FindState::default(),
             editor_response: None,
             source: String::new(),
             source_doc: None,
@@ -382,7 +383,7 @@ impl App {
             sidebar_dragging: false,
             message: None,
             preview_scroll: 0.,
-            block_window: crate::md_window::BlockWindow::default(),
+            block_window: crate::preview::md_window::BlockWindow::default(),
             heights_for: None,
             jump_row: None,
             jump_frames: 0,
@@ -421,7 +422,7 @@ impl cpui::App for App {
         ui.set_toast_position(cpui::ToastPosition::BottomCenter);
 
         // 转场快照链路:上一帧的导航 press 在帧首兑现(离屏捕获旧/新画面,§7.1)。
-        crate::transition::poll(self, ui);
+        crate::gallery::transition::poll(self, ui);
 
         // 窄窗自动收起侧栏(need = 侧栏宽 + 最小窗宽;宽于 need+40 才恢复)。
         self.sync_sidebar_auto_hide(ui.window_size().0);
@@ -430,9 +431,9 @@ impl cpui::App for App {
         crate::boot::apply_startup(self, ui);
 
         // 侧栏扫描结果落地(每帧收割一次后台扫描)。
-        crate::sidebar::poll_scan(self);
+        crate::workspace::sidebar::poll_scan(self);
         // 设置页后台探测结果(测试连接 / 拉取模型 / 目录更新)。
-        crate::settings_probe::poll(self);
+        crate::settings::settings_probe::poll(self);
         // 后台解析结果落地 + 编辑器 200ms 防抖 apply_source。
         self.poll_parse();
         self.poll_selection();
@@ -448,24 +449,24 @@ impl cpui::App for App {
         self.poll_scroll_window(ui);
 
         // 窗口标题:文档名 + 应用名,脏标记加 `*`(原版 window_title 口径)。
-        ui.set_title(crate::document::window_title(
+        ui.set_title(crate::workspace::document::window_title(
             &self.document,
             self.locale,
             self.dirty,
         ));
 
         // 根界面:顶栏 + 正文(侧栏列 + 内容区);对话框与通知在根层之上。
-        crate::title_bar::root(self, ui);
+        crate::shell::title_bar::root(self, ui);
         // 录制中不消费动作键:否则录制 Ctrl+S 会先存盘。
         if self.shortcut_capture.is_none() {
-            crate::shortcuts::handle_actions(self, ui);
+            crate::shell::shortcuts::handle_actions(self, ui);
         }
-        crate::shortcuts::handle_capture(self, ui);
+        crate::shell::shortcuts::handle_capture(self, ui);
     }
 
     /// 转场位图层:App::paint 直通渲染器画像素(custom_area 的 tag 分发)。
     fn paint(&mut self, tag: u32, frame: &mut cpui::Frame<'_>, rect: cpui::Rect) {
-        use crate::transition::PAINT_TAG_PREFIX;
+        use crate::gallery::transition::PAINT_TAG_PREFIX;
         if (tag & 0xFFFF_0000) == PAINT_TAG_PREFIX
             && let Some(plan) = self.transition.paint_plans.get((tag & 0xFFFF) as usize)
         {
@@ -479,6 +480,6 @@ impl cpui::App for App {
 
     /// 关窗拦截:有未保存改动先确认;否则落盘缓存与防抖中的配置后放行。
     fn close_requested(&mut self, _window: cpui::Window) -> bool {
-        crate::save::handle_close_request(self)
+        crate::files::save::handle_close_request(self)
     }
 }

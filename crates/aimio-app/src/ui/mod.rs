@@ -1,0 +1,7 @@
+//! 通用界面基础：主题 token、通用控件与动效原语/预设。
+//!
+//! 本组不读 `App`、不带业务参数；任何场景都可调用。
+
+pub(crate) mod components;
+pub(crate) mod motion;
+pub(crate) mod tokens;

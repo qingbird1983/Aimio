@@ -83,6 +83,16 @@
 
 ### Changed
 
+- aimio-app 目录分区(2026-12-14,Q-100):54 个平铺的 `.rs` 按产品领域分成 9 组 + 入口层
+  (`shell` / `ui` / `workspace` / `preview` / `editor` / `translate` / `settings` / `files` /
+  `gallery`);组根统一 `mod.rs`,组内模块 `pub(crate) mod`,跨组引用 `crate::<组>::<模块>`。
+  纯移动与路径改写,零行为变化;门禁全绿。设计与替换接缝见
+  [02-app-modules](docs/architecture/02-app-modules.md),动效标准库见
+  [03-motion-library](docs/architecture/03-motion-library.md)。
+- 动效标准库设计定稿(2026-12-14):已实现动效按「驱动原语 / 预设 / 场景」梳理,可被多场景
+  调用的一律归一;确认第二场景为项目仓库管理(宫格文件夹卡 → 仓库简介 / Git / 代码),
+  卡片完整动效与 Enter/Exit 转场复用同一组件;补齐网格重排(2×2↔3×3)的布局过渡设计,
+  先独立原型后归一。实现排期见 backlog。
 - 审计 08 性能批次(2026-12-14,Q-094~Q-096、Q-099):
   - **译文缓存 2s 节流**:窗口化翻译不再每 8 段重写整份缓存;停止、末批、切文档、
     关窗、导出仍立即落盘。

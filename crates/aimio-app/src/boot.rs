@@ -14,8 +14,8 @@ use aimio_i18n::tr;
 use aimio_translate::{EchoProvider, FreeSource, OpenAiCompatible, TranslationProvider};
 
 use crate::app::App;
-use crate::config_store::save_config;
-use crate::document::ConfigFailure;
+use crate::settings::config_store::save_config;
+use crate::workspace::document::ConfigFailure;
 
 /// 主窗口初始尺寸(与原 Aimio 一致)。
 const WINDOW_WIDTH: f64 = 1400.;
@@ -41,7 +41,7 @@ pub fn run() -> Result<(), cpui::Error> {
     let (config, config_file, config_error) = load_config();
     let provider = build_provider(args.mock_translator, &config);
 
-    let options = cpui::Options::new(crate::document::APP_NAME)
+    let options = cpui::Options::new(crate::workspace::document::APP_NAME)
         .size(WINDOW_WIDTH, WINDOW_HEIGHT)
         .min_size(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT)
         .centered()
@@ -49,7 +49,7 @@ pub fn run() -> Result<(), cpui::Error> {
         // `integrated_title_bar` 仅 macOS 生效,其他平台必须关系统装饰边框(Windows 保留边缘缩放)。
         .decorations(false)
         // 启动主题按配置;运行时切换在顶栏(M1)。
-        .theme(crate::tokens::app_theme(matches!(
+        .theme(crate::ui::tokens::app_theme(matches!(
             config.theme,
             Theme::Dark
         )))
@@ -59,7 +59,7 @@ pub fn run() -> Result<(), cpui::Error> {
             UiLanguage::EnUs => cpui::Locale::en(),
         })
         // 快捷键:DEFS 默认键 + 配置覆盖(shortcuts.rs 单一真源)。
-        .keymap(crate::shortcuts::keymap(&config.shortcuts));
+        .keymap(crate::shell::shortcuts::keymap(&config.shortcuts));
     let app = App::new(
         args.path,
         args.mock_translator,
@@ -190,7 +190,7 @@ pub(crate) fn apply_startup(app: &mut App, _ui: &mut cpui::Ui<'_>) {
     normalize_and_save(app);
     // 已登记的工作区要扫一遍,否则侧栏只有工作区名、内容树是空的。
     if app.scanned.is_empty() && !app.workspaces.is_empty() {
-        crate::sidebar::rescan(app);
+        crate::workspace::sidebar::rescan(app);
     }
     startup_notice(app);
     let Some(path) = app.startup_path.take() else {
@@ -200,7 +200,7 @@ pub(crate) fn apply_startup(app: &mut App, _ui: &mut cpui::Ui<'_>) {
     };
     let path = crate::workspace::absolute(&crate::workspace::native(&path));
     if path.is_dir() {
-        crate::sidebar::add_workspace(app, path);
+        crate::workspace::sidebar::add_workspace(app, path);
         return;
     }
     if path.is_file() {
@@ -261,7 +261,7 @@ fn apply_startup_policy(app: &mut App) {
         }
         Startup::LastWorkspace => {
             if let Some(root) = app.workspaces.first().filter(|root| root.is_dir()) {
-                crate::sidebar::add_workspace(app, root.clone());
+                crate::workspace::sidebar::add_workspace(app, root.clone());
             }
         }
     }
@@ -335,7 +335,7 @@ pub(crate) fn offscreen(
         // 自检可以给多个工作区(分号分隔),验证多行布局;实机由文件对话框逐个添加。
         let list = dir.to_string_lossy().to_string();
         for root in list.split(';').filter(|part| !part.is_empty()) {
-            crate::sidebar::add_workspace(&mut app, PathBuf::from(root));
+            crate::workspace::sidebar::add_workspace(&mut app, PathBuf::from(root));
         }
         // 离屏没有后台线程的调度,直接同步扫描一次。
         app.scanned = app
