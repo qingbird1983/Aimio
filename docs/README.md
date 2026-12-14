@@ -23,7 +23,7 @@ docs/
 ├── README.md            本页：文档地图
 ├── AGENTS.md            受众宪法（docs/ 规则入口）
 ├── glossary.md          术语表（面向非技术读者）
-├── architecture/        架构设计（对外直属：系统是什么样、关键约束）
+├── architecture/        架构设计（对外直属：系统是什么样、关键约束；[overview](architecture/overview.md) 总览 / [app-modules](architecture/02-app-modules.md) 模块分区 / [motion-library](architecture/03-motion-library.md) 动效标准库）
 ├── design/              开发过程区（协作者受众；区入口 README 必备）：
 │   ├── roadmap/           看板（面对非程序员：Q 任务 / backlog / 决策日志 / 风险簿）
 │   ├── standards/         仓库规范（怎么做事的规则）

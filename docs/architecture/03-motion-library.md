@@ -1,0 +1,214 @@
+# 03-动效标准库
+
+- 状态：定稿
+- 日期：2026-12-14
+- 关联：[02-app-modules](02-app-modules.md)（动效层摘要） · [research/09](../design/research/09-app-backend-layering.md) ·
+  [gallery-cards](../design/ui/gallery-cards.md)（宫格手感规格） · [crates/aimio-app/AGENTS.md](../../crates/aimio-app/AGENTS.md)
+- 何时读：新增或改动任何界面动效、调手感、或判断某个动效该不该抽成通用组件时
+
+## 定位与职责
+
+把已经实现的动效梳理成三层标准库：**驱动原语 → 预设 → 场景**。
+能被多个场景调用的，一律归一到前两层；场景定制（姿态、几何、专属参数）留在业务组，不强行抽象。
+
+负范围：不接管 cpui 内建的对话框、浮层、toast、树展开与分段控件动效；不为了统一而统一
+（只有一个使用点、且语义绑定场景的，先不抽）。
+
+## 归一判据
+
+1. 被 **≥2 个场景**调用（或明确的第二个场景已排期）→ 归一到标准库。
+   归一位置不必都在 `ui/`：只服务同一领域的多场景（如宫格卡片的两个场景），
+   归到该领域的组件文件（`gallery` 卡片组件）即可。
+2. 只有 1 个场景、且参数/姿态/几何是它独有的 → 留在业务组，记入「场景专属」。
+3. 框架内建 → 不接管；只在需要统一时长时用主题 `motion` 对齐。
+
+## 已实现动效盘点（2026-12-14）
+
+| 动效 | 现状实现 | 调用点 | 复用判断 | 目标 |
+|---|---|---|---|---|
+| 展开 / 收起 | `motion::fold` → cpui `animate_with`（`theme.motion × 5/3`，EaseOut） | 侧栏、目录面板 | 2 场景 | 预设 `fold` |
+| 展开途中透明度 | `motion::reveal`（Hermite 0.7→1） | 侧栏、目录面板 | 2 场景 | 预设 `reveal` |
+| 悬停反馈 | `motion::hover`（`theme.motion`） | 顶栏拖拽条 | 1 场景、语义通用 | 预设 `hover` |
+| 物理弹簧 | `motion::Spring`（一维、4 子步、收敛 snap） | 宫格卡片 | 任意可打断交互 | 原语 `Spring` |
+| 解析弹簧曲线 | `transition::spring_curve`（ω = 7.5） | 宫格转场 | 任意进出转场 | 原语 `spring_curve` |
+| 出现 / 消失状态机 | **无**：`fold + reveal` 手拼 | 侧栏、目录（潜在更多） | 多场景 | 原语 `Presence` |
+| 页面转场骨架 | `transition.rs`：快照 + 双位图 + 降级 | 宫格 | 骨架多场景 | `ui`（骨架） |
+| 快照来源 | `gallery::render_grid` + 窄状态克隆 | 宫格 | 场景定制（第二个宫格可复用） | 留 `gallery` |
+| 卡片姿态组合 | `CardSpring` + `GALLERY_*` 常数 | 宫格卡片（浏览 + 待实现的宫格选择器） | **多场景**：动效相同 | `gallery` 卡片组件 |
+| 悬停按钮浮现 | flap 弹簧值 × 透明度 | 卡片 + / ⋯ | 随卡片组件复用；按钮集合需参数化 | `gallery` 卡片组件 |
+| 即时 hover 变色 | `ui.local_mut` + 颜色 mix | 顶栏按钮、窗控 | 简单、多处 | 观察，暂不抽 |
+| 流式刷新节流 | `request_repaint_after(150ms)` | 翻译 | 性能，非动效 | 忽略 |
+| **网格重排**（卡片数量增减） | **缺失** | 宫格（浏览 + 待实现的仓库宫格） | **多场景通用** | 布局过渡预设 + 多轴弹簧 |
+
+## 模块划分（目标态）
+
+```text
+ui/motion/
+├── mod.rs        规格表（时长档位）+ 预设 fold / hover / reveal
+├── spring.rs     Spring（一维物理）+ spring_curve
+└── presence.rs   Presence（出现 / 消失状态机）
+
+gallery/
+├── motion.rs     卡片弹簧常数与 CardSpring（业务）
+└── transition.rs 宫格转场（骨架 + 快照来源）
+```
+
+本轮目录分区只把 `motion.rs` 搬成 `ui/motion/mod.rs`，**不拆文件**；`spring.rs` / `presence.rs`
+与常数归位列入动效任务。
+
+## 关键设计与约束
+
+1. **两类驱动，不混用**：
+   - 时长类（cpui `animate_with`）：首帧直接从目标值开始（离屏截图与布局测试天然稳定）、
+     未收敛自动 `request_repaint`、`theme.motion == 0` 时时长为 0（等于关闭动效）。
+     适合展开、悬停、淡入淡出、页面转场。
+   - 物理类（`Spring`）：保留速度，可中途 retarget / impulse；需自管状态、dt clamp
+     （`0.001..0.032`），未收敛时 `request_repaint`。适合悬停姿态、按压回弹等可打断交互。
+2. **规格单一真源**：时长档位集中在 `ui/motion/mod.rs`——quick = `theme.motion`、
+   reveal = `theme.motion × 5/3`、enter 0.36s、exit 0.34s、switch 0.28s。手感要改先改这张表，
+   不在调用点写裸秒数。
+3. **动效开关（建议新增）**：配置项 `reduce_motion`（后续可读 Windows 系统偏好）。
+   开启时所有标准组件直接到终态——时长类靠 `theme.motion = 0`，弹簧与 Presence 显式判断后跳到目标。
+   这是当前缺口：宫格弹簧现在不受 `theme.motion` 影响。
+4. **状态归属**：时长动画状态由 cpui 按 `(key, slot)` 管理；弹簧、转场、Presence 用
+   `ui.local_mut` 或 `App` 字段，禁放全局 `static`（转场快照槽是受 `App: 'static` 约束的例外）。
+5. **key 命名**：`(场景, 实体)` 组合，例如 `("sidebar",)`、`("gallery-spring", &path)`；
+   同一 key 被两处复用会串值。
+6. **重绘协议**：标准组件负责「未收敛即请求重绘」，调用方不需要记；弹簧类若由场景手动 `step`，
+   场景必须把 `moving` 汇总后请求一次重绘。
+7. **中途反向与连点**：时长类从当前值继续（cpui 原生支持）；Presence 需支持出现/消失中途反向；
+   转场连点走降级路径（已有）。
+8. **测试**：原语纯数学单测（现有 4 个弹簧测试）；手感特性用守门测试（宫格过冲 < -0.15）；
+   布局测试锁终态数值（`tests/layout.rs`）。
+
+## 对外接口（草案）
+
+```rust
+// ui/motion/mod.rs —— 规格与预设（供所有场景）
+pub(crate) fn fold(ui: &mut Ui<'_>, key: impl Hash, open: bool) -> f32;
+pub(crate) fn hover(ui: &mut Ui<'_>, key: impl Hash, active: bool) -> f32;
+pub(crate) fn reveal(progress: f32) -> f32;
+pub(crate) fn spring_curve(t: f32, omega: f32) -> f32;
+
+// ui/motion/spring.rs —— 物理驱动
+pub(crate) struct Spring { /* p, to, v, k, c */ }
+impl Spring {
+    pub(crate) fn settled(to: f32, constants: (f32, f32)) -> Self;
+    pub(crate) fn retarget(&mut self, to: f32);
+    pub(crate) fn impulse(&mut self, dv: f32);
+    pub(crate) fn step(&mut self, dt: f32) -> bool; // 仍未收敛
+}
+
+// ui/motion/presence.rs —— 出现 / 消失
+pub(crate) struct Presence { /* shown, motion, fade */ }
+impl Presence {
+    pub(crate) fn update(&mut self, ui: &mut Ui<'_>, present: bool) -> PresenceValue;
+}
+pub(crate) struct PresenceValue { pub share: f32, pub opacity: f32 }
+```
+
+## 与其他模块的关系
+
+- `ui/` 不读 `App`；场景组调用标准库。
+- 转场骨架将来可服务「文档 / 设置 / 宫格」任意页面；快照来源始终由场景提供。
+- cpui 内建动效（对话框、浮层、toast、树、分段）不接管，但时长对齐 `theme.motion`。
+
+## 第二场景：项目仓库管理（后期规划，尚未实现）
+
+第二个宫格场景 = 项目仓库管理：文件夹卡代表一个仓库，点击进入仓库的简介 / Git 管理 / 代码视图。
+**完整动效与浏览宫格相同**——悬停、按下、三纸姿态、Enter / Exit 转场全部复用；
+差异只在卡片数据来源、点击后进入的视图、按钮与空态。
+
+| 部分 | 复用 | 说明 |
+|---|---|---|
+| 网格布局 / 滚动 | ✅ | 同一套行列与窗口化 |
+| 文件夹卡绘制 | ✅ | `Card` 数据由场景构造 |
+| 三纸 / flap / dip 动效 | ✅ | `CardSpring` 不变；文件数 ≥3 时纸堆满 3 层（现有 `take(3)` 已覆盖） |
+| Enter / Exit 转场 | ✅ | **骨架必须场景无关**：现在绑死宫格栈与 `gallery::render_grid` |
+| 卡片数据 | ⚠ 场景自备 | 纸源改为仓库内文件 / README；`FolderDoc` 可复用为 `Paper { title, path }`；`PreviewLine` 已支持 `LineKind::Code` |
+| 点击动作 | ❌ 场景自备 | 进入仓库详情（不是目录下钻），由场景解释 `CardHit` |
+| 悬停按钮（新建 / 更多） | ⚠ 需参数化 | 仓库卡可能不需要，或换成「打开终端」等 |
+| 空态 / 返回 / 取消 | ❌ 场景自备 | 文案与行为不同 |
+
+关键结论：**转场是现在就要设计成场景无关的部件**。`transition::poll` 目前用 `current_top`
+（宫格栈顶）判断意图、用 `capture` 渲染宫格；仓库详情页需要另一份快照来源与视图键。
+接口应拆成「视图键 + 快照渲染函数」，骨架只做位图合成与降级。
+
+落位：仓库管理的业务文件未来可以独立成组（`repo/`；涉及 Git 集成时先走 ADR），但**卡片、动效、
+转场仍属 `gallery` 组件层**；现在不预建，等实现时按本表落位。
+
+## 布局过渡：网格重排（待设计，组件化 pilot）
+
+宫格卡片数量变化时（2×2 → 3×3 → 4×4 及反向），卡片位置与尺寸都会变，需要平滑过渡。
+这是当前唯一缺失的动效形态，也是验证「先原型、后归一」是否跑通的试点。
+
+**性质**：不是出现/消失，也不是整页转场，而是**布局过渡（layout transition）**——
+每张卡从旧矩形移到新矩形，同时处理新增/移除卡片。
+
+**技术要点：**
+
+1. 旧矩形必须跨帧保存（按卡片 key），新矩形由网格布局算出；驱动用多轴弹簧或 FLIP。
+2. 卡片宽度随列数变化，**不要每帧重排卡片内的文字**：按目标尺寸排版，绘制时对整张卡做
+   平移 + 等比缩放；否则缩略文字会抖。
+3. 新增卡：从目标位置附近小比例 + 透明 0 出现；移除卡：缩到小比例 + 透明 0 消失，
+   数据保留到动画结束。
+4. 反向（3×3 → 2×2）由弹簧 retarget 天然支持，不重启动画。
+5. 网格总高度变化要与滚动偏移协同，避免重排瞬间跳动。
+
+**连续过渡的驱动模型（窗口拉伸场景）：**
+
+1. 目标每帧重算：窗口宽度变化 → 列数与每卡目标矩形随之变；动画只追当前目标，
+   拖窗口期间不暂停、不播固定时长动画。
+2. 当前布局只有**宽度**参与列数与卡宽（gallery-cards §1）；纵向拉伸只改变可见行数与滚动范围，
+   卡片矩形与内容**恒定不变**（不重排、不缩放），因此不触发任何卡片过渡动画。对角拉伸 = 两者叠加：
+   宽度触发重排，高度改可见范围，弹簧按四轴同时追。若将来希望纵向也缩放卡片，属布局策略变更
+   （把高度纳入列数/卡宽），不是动画层的事。
+3. 列数切换用滞后带：加宽到 W3 切 3 列，缩窄到 W2 < W3 才回 2 列，避免临界抖动。
+4. 尺寸台阶由动画吃掉：2 列卡宽与 3 列卡宽在切换点相差约半张卡宽，显示矩形插值消化。
+5. 新卡滑出：初始矩形放在网格外 / 视口下方并缩至 ~0.9，弹簧追到目标；移除卡反向。
+6. 反向：弹簧 retarget 天然倒放（保留速度）；若需严格时间对称，改用 tween。
+
+**接口草案：**
+
+```rust
+// ui/motion/layout.rs —— 给定目标矩形，返回本帧显示矩形
+pub(crate) fn layout_rect(ui: &mut Ui<'_>, key: impl Hash, target: Rect, spec: LayoutSpec) -> Rect;
+// 新增 / 移除卡片的出现比例（0..1）
+pub(crate) fn appearance(ui: &mut Ui<'_>, key: impl Hash, present: bool) -> f32;
+```
+
+**原型计划：**
+
+1. 独立原型窗口 `examples/motion_lab.rs`：用 cpui 直接起窗口，画简化方块卡，键盘/按钮切换
+   4 / 9 / 16 张，调弹簧参数与缩放策略。原型允许写死数据，不接真实宫格。
+2. 手感定稿后，把参数与状态机提炼到 `ui/motion/layout.rs`。
+3. 宫格接入（浏览宫格 → 仓库宫格），验证第二调用者不需要改动效内部。
+
+**验证标准（组件化跑通判据）**：仓库宫格接入时，只提供卡片列表与目标矩形，不改
+`ui/motion/layout.rs` 的内部；若需要改，说明接口抽象错了，回到原型修正。
+
+## 迁移顺序
+
+1. `motion.rs` → `ui/motion.rs`（随目录分区一起做，零行为变化；目标态再拆成 `ui/motion/mod.rs`）。
+2. 拆 `spring.rs`、`presence.rs`；规格表进 `mod.rs`；宫格常数与 `CardSpring` 归 `gallery`。
+3. 侧栏、目录改用 `Presence`，删手拼逻辑。
+4. 接入 `reduce_motion`（配置 + 标准库统一判断）。
+5. 第二场景实现前：把卡片悬停按钮参数化（动作集合，可为空），再复用 `card_view`。
+6. 转场骨架与快照来源解耦（已确认第二场景要用；骨架按「视图键 + 快照来源」设计）。
+7. 布局过渡 pilot：`examples/motion_lab.rs` 调手感 → `ui/motion/layout.rs` → 宫格接入 →
+   仓库宫格验证（不改组件内部）。
+
+## 风险与待决
+
+- **动效开关**：`reduce_motion` 是否作为用户可见配置项，需所有者拍板；系统偏好读取（Win32
+  `SPI_GETCLIENTAREAANIMATION`）可后续接。
+- **两套进度源**：Presence 自管时钟（`ui.elapsed`）与 cpui `animate_with` 的进度可能不同步；
+  先以 `ui.elapsed` 为准，若出现抖动再统一。
+- **多轴弹簧**：plinth 用 const generics 做多轴；当前一维足够，布局过渡会引入多轴需求
+  （x / y / w / h 或 x / y / scale），届时按 `Spring<N>` 泛化。
+- **布局过渡的缩放策略**：整体缩放在视觉上最稳，但文字会随卡片缩小；按目标尺寸排版再缩放，
+  还是允许轻微重排，需在原型里用真实卡片字号确认。
+- **滚动锚定**：重排时网格总高度变化，需保持用户视线内的卡片不跳；plinth 的 `scroll` 模块可参考。
+- **转场骨架泛化**：已确认第二场景（项目仓库管理）要复用 Enter / Exit；把骨架与
+  「视图键 + 快照来源」解耦成本中等，应在第二场景实现前完成。Git 集成（新依赖 / 网络）
+  届时另行走 ADR。

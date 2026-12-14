@@ -1,0 +1,249 @@
+# 02-aimio-app 模块分区
+
+- 状态：定稿
+- 日期：2026-12-14
+- 关联：[overview](overview.md)（01 总览） · [standards/01 §2](../design/standards/01-repo-structure.md) ·
+  [research/09](../design/research/09-app-backend-layering.md)（后端职责排查） · [crates/aimio-app/AGENTS.md](../../crates/aimio-app/AGENTS.md)
+- 何时读：在 `aimio-app` 里新增文件、找某个界面功能的实现位置、或调整目录结构之前
+
+## 定位与职责
+
+`aimio-app` 是全仓唯一接触 cpui 的 crate，只做窗口、组件组装与界面编排；逻辑行为在五个
+零 UI 依赖的逻辑 crate（`aimio-md` / `aimio-translate` / `aimio-config` / `aimio-i18n` / `aimio-update`）。
+
+本篇规定 **crate 内部**的目录分区与新增文件落位规则，解决 54 个 `.rs` 平铺在 `src/` 下、
+只能靠文件名前缀辨认职责的问题。
+
+**目标是「可替换」而不是「好看」**：每个环节（解析 / 排版 / 渲染 / 表格 / 公式 / 代码 / 翻译源）
+都要有明确的边界与交换数据，将来对某个依赖或实现不满意时，只换这一块，不动其余。
+参考项目 plinth 的做法是：第三方只负责「文本 → 事件流」，从自有文档模型（`plinth-markdown`）、
+排版结果（`plinth-typeset` 的 `LaidBlock`/`Item`）到绘制（`plinth-render`）全部自持；
+表格、代码、公式在排版层各有子模块。
+
+负范围（本篇不改变）：
+
+- 不改 crate 边界、不新增 crate（见「风险与待决」）；
+- 不拆、不并任何现有文件，不改行为与公开 API；
+- 不重排 `App` 字段，不调整跨模块调用关系。
+
+## 模块划分
+
+按**产品领域**分组（与参考项目 plinth 的 `app/<领域>/` 同构），不是按技术层（model / view / theme）分——
+一个功能基本落在一个目录内，改功能只在一个目录里跳转。
+
+```mermaid
+graph LR
+    entry[入口<br/>lib / app / boot / single_instance]
+    shell[shell<br/>窗口壳]
+    ui[ui<br/>token / 控件 / 动效]
+    ws[workspace<br/>侧栏 / 文档 / 正文区]
+    preview[preview<br/>Markdown 渲染]
+    editor[editor<br/>选区 / 查找替换]
+    translate[translate<br/>翻译会话与视图]
+    settings[settings<br/>设置页与配置]
+    files[files<br/>文件动作与保存]
+    gallery[gallery<br/>宫格与卡片]
+
+    entry --> shell
+    shell --> ws
+    shell --> settings
+    shell --> gallery
+    ws --> preview
+    ws --> editor
+    ws --> translate
+    ws --> files
+    preview --> ui
+    shell --> ui
+    settings --> ui
+    gallery --> ui
+```
+
+### 目标目录
+
+组根统一用 `mod.rs`（原 `workspace.rs` / `translate.rs` / `settings.rs` / `gallery.rs` /
+`gallery/card.rs` 改名为对应 `mod.rs`，模块路径不变）；`lib.rs` 只声明 9 个组与 3 个入口模块。
+
+```text
+crates/aimio-app/src/
+├── lib.rs                  crate 入口：模块树 + offscreen/theme
+├── app.rs                  App 状态体、MainView/Layout、ui() 根组装
+├── boot.rs                 启动链：参数 → 配置 → 工作区 → 首帧
+├── single_instance.rs     进程单实例（平台壳）
+├── shell/                  窗口壳
+│   ├── mod.rs
+│   ├── title_bar.rs        顶栏与根布局编排
+│   ├── menu.rs             菜单卡片与右键菜单
+│   ├── menu_actions.rs     菜单动作分发
+│   ├── shortcuts.rs        快捷键定义与录制
+│   ├── prompts.rs          文件操作确认对话框
+│   └── notice.rs           toast 通知
+├── ui/                     通用界面基础（不读 App）
+│   ├── mod.rs
+│   ├── tokens.rs           应用主题 token
+│   ├── components.rs       设置页通用控件
+│   └── motion.rs           动效原语与预设（目标态：motion/ + spring.rs + presence.rs + layout.rs）
+├── workspace/              工作区、侧栏、文档与正文区
+│   ├── mod.rs              文件夹扫描、路径规范化（零 UI）
+│   ├── sidebar.rs
+│   ├── sidebar_tree.rs
+│   ├── sidebar_row.rs
+│   ├── document.rs         文档状态、打开/切换/未保存事务
+│   ├── document_trail.rs   面包屑链（零 UI）
+│   ├── outline.rs          目录面板
+│   ├── panes.rs            正文区容器（源码/分栏/预览）
+│   └── status_bar.rs       阅读区底部状态栏
+├── preview/                渲染演化区：块分发 + 各环节
+│   ├── mod.rs
+│   ├── md_view.rs          块级渲染（现状：遍历 Node 直接绘制；目标态 = 分发器 + 环节模块）
+│   ├── md_window.rs        预览窗口化
+│   ├── md_inline.rs        行内样式 → runs
+│   ├── md_image.rs         图片解码与缓存
+│   ├── document_theme.rs   阅读区排版与配色
+│   └── body_width.rs       正文列宽三档（像素只在 UI 层）
+├── editor/                 编辑器侧功能
+│   ├── mod.rs
+│   ├── editor_commands.rs  选区命令
+│   └── find_replace.rs     查找替换（匹配逻辑 + 查找条）
+├── translate/              翻译流程与视图
+│   ├── mod.rs              单元/缓存/会话编排
+│   ├── translate_run.rs    会话执行
+│   ├── translate_export.rs 导出
+│   ├── translate_group.rs  分组与失败重试
+│   ├── translate_view.rs   译文视图
+│   └── translate_window.rs 对照窗口化
+├── settings/               设置页与配置持久化
+│   ├── mod.rs              设置页框架
+│   ├── settings_editor.rs  模型编辑对话框
+│   ├── settings_editor_models.rs
+│   ├── settings_probe.rs   连接测试/模型列表/目录拉取
+│   ├── settings_provider.rs
+│   ├── settings_shortcuts.rs
+│   ├── settings_translation.rs
+│   └── config_store.rs     配置写回 + provider 重建
+├── files/                  文件动作与保存
+│   ├── mod.rs
+│   ├── file_ops.rs         重命名/移动/删除/新建
+│   ├── file_ops_fs.rs      文件名与 fs 辅助（零 UI）
+│   └── save.rs             原子写、关窗保存确认
+└── gallery/                文档库宫格
+    ├── mod.rs              网格与交互
+    ├── data.rs             卡片数据与预览缓存
+    ├── motion.rs           卡片弹簧常数与组合（目标态；现暂在 motion.rs / card.rs）
+    ├── transition.rs       宫格转场
+    └── card/
+        ├── mod.rs          卡片绘制
+        ├── folder.rs       文件夹卡
+        ├── paper.rs        文档纸堆
+        └── thumb.rs        文本缩略
+```
+
+### 替换接缝（自研替换的落点）
+
+每个环节 = 一份交换数据 + 一个落点。替换实现时只改「落点」，交换数据另一侧的模块不动。
+
+| 环节 | 交换的数据 | 现状 | 替换落点 | 不动 |
+|---|---|---|---|---|
+| Markdown 解析 | `aimio_md::Document`（块/行内 + 原文偏移 + 大纲） | `markdown` crate → 自有 `Node` 映射 | `aimio-md/src/node.rs` 映射与 `Document` 建模 | 全部 UI |
+| 翻译源 | `aimio_translate::TranslationProvider` | OpenAI 兼容 / 免费源 / mock | 新 provider 实现 | 翻译会话与视图 |
+| 行内样式 | `Vec<Run>`（文本段 + 样式） | `md_inline` | `preview/md_inline.rs` | 块渲染 |
+| 块排版 | `LaidBlock` / `Item`（位置 + 尺寸 + 待绘内容） | **缺失**：`md_view` 边遍历边绘制 | 新增 `preview` 排版模块 | 绘制层 |
+| 表格 | 同上 | `md_view::render_table`（cpui 内置 table） | `preview/table.rs`（自研表格时） | 其它块 |
+| 代码 | 同上 | `render_code`（纯文本） | `preview/code.rs`（语法高亮） | 其它块 |
+| 数学 | 同上 | `render_code`（纯文本） | `preview/math.rs` | 其它块 |
+| 图片 | 图片状态与尺寸查询 | `md_image` | `preview/md_image.rs` | 排版 |
+| 绘制 | cpui 调用 | `preview/*` + `ui/` | 换渲染器时集中改这一层 | 解析与排版 |
+
+注：
+
+- 现阶段层间接口就是「函数 + 数据结构」，不预造 trait；出现第二个实现（例如表格自研与 cpui
+  内置并存）再抽接口——与 `TranslationProvider` 同理，有真实替换需求才抽象。
+- 表格/代码/公式目前都挂在 `md_view` 的分发分支里；自研时先在 `preview` 下立文件，
+  再逐步引入排版中间层，不在 `md_view` 里继续长分支。
+
+### 动效层（组件化边界）
+
+动效按三层组织：**驱动原语**（`Spring` / `Tween` / `Presence`）、**预设**（`fold` / `hover` /
+`reveal` / `lift` / `dip` / 布局过渡与时长档位表）、**场景**（卡片姿态、页面转场）。只有前两层是
+「可直接调取」的组件；场景定制留在业务组。
+
+- 原语不带业务参数；物理驱动与时长驱动分开；出现/消失统一走 `Presence`；不预造抽象。
+- 完整盘点、接口草案、`reduce_motion` 开关与迁移顺序见 [03-motion-library](03-motion-library.md)。
+
+本轮只把 `motion.rs` 搬进 `ui/motion/`；拆 `spring` / `presence`、宫格常数归位、转场骨架解耦
+列入动效任务。
+
+### 组职责与负范围
+
+| 组 | 职责 | 不做什么 |
+|---|---|---|
+| entry | crate 入口、`App` 状态体、启动链、单实例 | 不放具体页面 |
+| shell | 顶栏、菜单、快捷键、文件对话框、toast | 不放页面内容与渲染细节 |
+| ui | 主题 token、通用控件、动效原语与预设 | 不读 `App`、不带业务参数、不渲染整页 |
+| workspace | 侧栏与树、文档打开/切换、正文区容器、大纲、状态栏、工作区扫描 | 不放 Markdown 渲染 |
+| preview | 块级/行内渲染、窗口化、图片、阅读主题、列宽 | 不改文档状态 |
+| editor | 选区命令、查找替换 | 不渲染正文 |
+| translate | 翻译会话、译文视图、导出、对照窗口化 | 不做 Markdown 解析（在 `aimio-md`） |
+| settings | 设置七页、模型编辑、后台探测、配置写回 | 不碰文档内容 |
+| files | 文件动作、fs 辅助、保存与关窗确认 | 不做界面布局 |
+| gallery | 宫格网格、卡片绘制与动效、转场 | 不改侧栏树与文档正文；第二场景复用同一卡片组件 |
+
+## 关键设计与约束
+
+1. **一目录一领域**：每组 2~9 个文件；不预建空目录，单文件领域不单独立组
+   （`editor` 目前 2 个文件，因自定义编辑器后续落在这里，保留独立组）。
+2. **组根统一 `mod.rs`**：组内模块在组根声明为 `pub(crate) mod <名>;`；`lib.rs` 只保留
+   `mod <组>;`（root 私有，crate 内可见）。
+3. **引用路径**：跨组引用写全路径 `crate::<组>::<模块>::<项>`；组内文件之间优先
+   `super::<模块>`（少一层组名前缀，移动组时不失效）。条目的 `pub(crate)` / `pub` 粒度保持现状。
+4. **新文件落位**：先归入既有组；确属新领域、且预计 ≥3 个文件时才新建组，并在本篇登记。
+   新增页面不会重新变回顶层平铺。
+5. **后端边界（来自 research/09）**：判据按三层——**解析/领域（后端）**把文本变成结构（AST、块范围、
+   大纲、翻译单元）；**排版**把结构 + 宽度/字体度量变成位置与尺寸；**渲染**把位置尺寸变成像素与交互。
+   层与层之间的交换数据就是替换接口（见「替换接缝」）；当前缺「排版结果」中间层，自研表格/代码/公式
+   前先补。结果只依赖标准库或逻辑层类型的可下沉为后端；依赖 cpui 文本测量与字体的排版留在 `preview/`，
+   用布局测试锁定数字；像素/颜色/字号属 UI 层（standards/01 §2）。
+
+   纯逻辑文件集中在本组内，保持**零 cpui 依赖**——
+   `workspace`（扫描/路径）、`document_trail`（面包屑）、`file_ops_fs`（fs 辅助）是未来
+   「后端基座」crate 的候选接缝；提升条件见「风险与待决」。
+   - 新增纯逻辑不得反向依赖 cpui。
+   - `find_replace` 的匹配算法是纯逻辑、查找条是 UI：接缝已留，拆分同列「风险与待决」。
+6. **依赖方向（软规则）**：`ui/` 不读 `App`、不依赖其它组；各组可读 `app::App`（immediate-mode
+   现状）；不新增跨组私有耦合。`title_bar` 是根布局编排，依赖面最大（已知例外，见「风险与待决」）。
+7. **体量**：单文件 ≤600 行（crates/aimio-app/AGENTS.md）；超限先拆组内模块，不拆组。
+
+## 对外接口
+
+- crate 外只有 `run` / `offscreen` / `theme` 三个入口，本篇全部保持不变；
+  `examples/` 与 `tests/layout.rs` 无需改动。
+- crate 内可见性：组根 `pub(crate) mod`；组内条目沿用现有 `pub(crate)`（少数 `pub` 为逻辑层迁移遗留）。
+
+## 与其他模块的关系
+
+- 依赖：`aimio-md`（AST/大纲）、`aimio-translate`（切分/缓存/provider）、`aimio-config`（配置）、
+  `aimio-i18n`（文案）；cpui 只在本 crate。
+- 不新增 crate：后端基座候选仍在 `workspace/`、`files/` 组内，按「风险与待决」的条件再提升。
+
+## 风险与待决
+
+- **`title_bar` 是根编排**：依赖侧栏、预览、翻译、设置、宫格等 20 个模块，是当前最大的耦合点；
+  本篇只给它一个家，不解耦。若要做解耦，另立任务。
+- **`settings` 组最大**（8 文件 / 2,488 行）：后续若继续增长，优先拆 `settings` 内子目录
+  （如 `settings/provider/`），而不是跨组搬文件。
+- **新增 crate（待所有者批准）**：把 `workspace` + `document_trail` + `file_ops_fs` 提升为
+  `aimio-workspace` 类 crate，属架构级变更（新依赖面 / 跨阶段影响），需 Phase 轨 + ADR；
+  触发条件：出现第二个入口或复用方、或需要独立发布/独立测试隔离。批准前不做。
+- **排版中间层缺失**：`md_view` 遍历 `Node` 直接绘制，表格/代码/公式混在分发分支；自研任一环节前
+  先引入 `LaidBlock` / `Item` 排版中间层（参考 plinth-typeset），属渲染升级阶段（backlog 已登记）。
+  在此之前，自研只能以「替换 `md_view` 里的单个分支」进行，边界不如目标态干净。
+- **第二场景（项目仓库管理，后期规划）**：文件夹卡 = 仓库，点击进入简介 / Git / 代码；完整动效与
+  浏览宫格相同，复用卡片、弹簧与 Enter / Exit 转场。业务文件未来可独立成 `repo/` 组（Git 集成先走
+  ADR），卡片/动效/转场仍属 `gallery` 组件层。实现前：卡片按钮参数化、转场与「视图键 + 快照来源」解耦。
+- **布局过渡 pilot（待设计）**：卡片数量增减的网格重排（2×2 ↔ 3×3 及反向）尚未实现；
+  先做独立原型窗口 `examples/motion_lab.rs` 调手感，再归一 `ui/motion/layout.rs`；
+  它同时是动效组件化的跑通验证（第二个调用者不改组件内部）。
+- **动效组件化（待排期）**：`ui/motion/` 的子模块拆分（spring / presence / 规格表）、宫格弹簧常数
+  归位、转场骨架与快照来源解耦，都是行为不变的重构；排在目录分区之后单独开 Q 行。
+  本轮只把 `motion.rs` 搬进 `ui/`，不拆文件。
+- **迁移期路径改写**：全 crate `crate::` 引用约 319 处、`super::` 约 30 处；按「关键设计与约束」
+  的路径规则机械执行（`git mv` → 组根声明 → 路径改写 → 门禁），门禁全绿才算完成。
