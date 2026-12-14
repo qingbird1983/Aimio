@@ -74,6 +74,8 @@
 - **宫格行窗口化**:依赖上一帧 `gallery_scroll` 与 `row_stride`;改网格尺寸同步空行占位。
 - **并行测试共享 static(P-010)**:转场快照是进程级 `SNAPSHOT`,测试用 `TRANSITION_LOCK` 串行。
 - **诊断日志共用坑(P-008)**:`%TEMP%\aimio-md-debug.log` 实机与测试都写;分析前核对来源。
+- **cpui 是 path 依赖(P-011)**:`F:/Warehouse/Github/cpui` 工作树被外部更新会直接改变构建;
+  升级 cpui 走独立任务(核对 API diff → 改调用点 → 门禁),不要顺手更新。
 - **后台纪律**:`std::thread` + `mpsc` + `ui.waker()`,禁 tokio。
 - **收尾三件套**:重写 CONTEXT + 沉淀 pitfalls + `bash scripts/check-size` / `check-secrets`
   (Windows 用 `C:\Program Files\Git\bin\bash.exe`)。
