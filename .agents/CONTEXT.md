@@ -104,6 +104,8 @@
 - **宫格行窗口化**:依赖上一帧 `gallery_scroll` 与 `row_stride`;改网格尺寸同步空行占位。
 - **并行测试共享 static(P-010)**:转场快照是进程级 `SNAPSHOT`,测试用 `TRANSITION_LOCK` 串行。
 - **诊断日志共用坑(P-008)**:`%TEMP%\aimio-md-debug.log` 实机与测试都写;分析前核对来源。
+- **滚动条安全距离标准(layout-standards)**:内容页边距 ≥ 滚动条右距(6)+条最宽(10)+安全
+  距离;全局最小 18、推荐 22–24。滚动条右距是布局实测定值,cpui 升级后按公式重算并更新表。
 - **cpui 对话框的取消(P-012)**:`dialog_dismissed` 只在 dialog 声明的同一帧有效(每帧清空),
   必须在声明之后问;弹窗里的选项列表用普通按钮,`menu_item` 在菜单外不响应点击。
 - **cpui 是 path 依赖(P-011)**:`F:/Warehouse/Github/cpui` 工作树被外部更新会直接改变构建;
