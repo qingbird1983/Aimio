@@ -15,7 +15,7 @@ use cpui::IconName;
 
 use crate::app::{App, MainView};
 use crate::settings::config_store::save_config;
-use crate::ui::tokens::{RADIUS_ITEM, SPACE_1};
+use crate::ui::tokens::{RADIUS_ITEM, SPACE_1, SPACE_3};
 use crate::workspace::{self};
 
 /// 侧栏宽度范围：值来自配置层（同一真源），这里只转成界面用的 f32。
@@ -162,39 +162,46 @@ fn render_footer(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let theme = ui.theme();
     let (hover_fill, _) = crate::ui::tokens::row_fills(&theme);
     let (row_height, icon, muted) = (theme.row_height, IconName::Settings, theme.muted_foreground);
-    ui.column().w_fill().p(SPACE_1).children(|ui| {
-        // 读与写必须在同一 parent 下(local 的键带容器 id),所以放在闭包内。
-        let hovered = ui.local_mut("settings-row", || false, |state| *state);
-        let row = ui
-            .row()
-            .w_fill()
-            .h(row_height)
-            .items_center()
-            .gap(6.)
-            .px(8.)
-            .rounded(RADIUS_ITEM);
-        let row = if hovered { row.bg(hover_fill) } else { row };
-        let response = row
-            .children_with_response(|ui| {
-                ui.icon(icon)
-                    .size(crate::ui::tokens::ICON_MD)
-                    .text_color(muted);
-                ui.text(settings).muted();
-            })
-            .1;
-        ui.local_mut(
-            "settings-row",
-            || false,
-            |state| *state = response.hovered(),
-        );
-        if response.clicked() {
-            app.main_view = if app.main_view == MainView::Settings {
-                MainView::Document
-            } else {
-                MainView::Settings
-            };
-        }
-    });
+    // 设置入口:底部留 12 呼吸,整体左内距 12,使 16px 图标中心落在 x=28,
+    // 与窗口左上侧栏开关的盒中心同一竖线(Q-102)。
+    ui.column()
+        .w_fill()
+        .px(SPACE_3)
+        .pt(SPACE_1)
+        .pb(SPACE_3)
+        .children(|ui| {
+            // 读与写必须在同一 parent 下(local 的键带容器 id),所以放在闭包内。
+            let hovered = ui.local_mut("settings-row", || false, |state| *state);
+            let row = ui
+                .row()
+                .w_fill()
+                .h(row_height)
+                .items_center()
+                .gap(6.)
+                .px(8.)
+                .rounded(RADIUS_ITEM);
+            let row = if hovered { row.bg(hover_fill) } else { row };
+            let response = row
+                .children_with_response(|ui| {
+                    ui.icon(icon)
+                        .size(crate::ui::tokens::ICON_MD)
+                        .text_color(muted);
+                    ui.text(settings).muted();
+                })
+                .1;
+            ui.local_mut(
+                "settings-row",
+                || false,
+                |state| *state = response.hovered(),
+            );
+            if response.clicked() {
+                app.main_view = if app.main_view == MainView::Settings {
+                    MainView::Document
+                } else {
+                    MainView::Settings
+                };
+            }
+        });
 }
 
 /// 侧栏宽度钳位(拖宽边界;配置与运行时共用)。
