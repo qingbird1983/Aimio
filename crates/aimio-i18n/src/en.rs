@@ -352,7 +352,6 @@ pub(crate) fn text(text: Text) -> &'static str {
             "The model used for translation; switching affects later translations only."
         }
         Text::SettingsModelProviderDesc => "The model provider currently in use.",
-        Text::MenuOpenInGallery => "Open in Gallery",
         Text::MenuRefresh => "Refresh",
         Text::MenuNewDocument => "New Document",
         Text::MenuNewFolder => "New Folder",

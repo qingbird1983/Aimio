@@ -13,7 +13,6 @@ impl App {
     /// 菜单动作的统一入口(侧栏与宫格共用;宫格入口随 M6)。
     pub(crate) fn menu_action(&mut self, action: MenuAction, ui: &mut Ui<'_>) {
         match action {
-            MenuAction::OpenInGallery(path) => crate::gallery::open(self, path),
             MenuAction::Rescan => crate::workspace::sidebar::rescan(self),
             MenuAction::Reveal(path) => reveal(&path),
             MenuAction::CopyPath(path) => {

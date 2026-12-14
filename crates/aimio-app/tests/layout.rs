@@ -222,6 +222,69 @@ fn sidebar_row_menu_lists_all_actions() {
 }
 
 #[test]
+fn file_prompts_close_on_cancel_and_scrim() {
+    let root = workspace("file-prompts");
+    let mut harness = Harness::with(
+        Setup::new().size(1300, 820),
+        aimio_app::offscreen(
+            "document",
+            Some(root.join("a.md")),
+            Some(root.clone()),
+            false,
+        ),
+    );
+    harness.settle();
+
+    // 菜单里不再有「在宫格中打开」:宫格从侧栏树与面包屑进入。
+    harness.secondary_click(Role::TreeItem, "sub");
+    harness.settle();
+    assert!(
+        harness.find(Role::MenuItem, "在宫格中打开").is_none(),
+        "the gallery entry is gone from every menu"
+    );
+
+    // 重命名:取消关闭对话框。
+    harness.click(Role::MenuItem, "重命名");
+    harness.settle();
+    harness.get(Role::Button, "重命名");
+    harness.click(Role::Button, "取消");
+    harness.settle();
+    assert!(
+        harness.find(Role::Button, "重命名").is_none(),
+        "cancel must close the rename prompt"
+    );
+
+    // 移动到:点目录行真的移动文件(菜单项在 dialog 里不响应,这里是普通按钮)。
+    harness.secondary_click(Role::TreeItem, "a.md");
+    harness.settle();
+    harness.click(Role::MenuItem, "移动到…");
+    harness.settle();
+    let target = root.join("sub");
+    harness.click(Role::Button, &target.display().to_string());
+    harness.settle();
+    assert!(
+        root.join("sub").join("a.md").is_file(),
+        "choosing a folder in the move prompt must move the file"
+    );
+
+    // 删除:点遮罩关闭,目录未被动。
+    harness.secondary_click(Role::TreeItem, "sub");
+    harness.settle();
+    harness.click(Role::MenuItem, "删除");
+    harness.settle();
+    harness.get(Role::Button, "移入回收站");
+    harness.click_at((10., 400.));
+    harness.settle();
+    assert!(
+        harness.find(Role::Button, "移入回收站").is_none(),
+        "a click on the scrim must close the delete prompt"
+    );
+    harness.get(Role::TreeItem, "sub");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn clicking_a_workspace_folds_the_other() {
     let a = workspace("fold-a");
     let b = workspace("fold-b");

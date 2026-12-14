@@ -4,8 +4,8 @@
 //! 菜单定义:纯函数 [`menu_items`]。菜单项只放真的能执行的动作:不满足条件的项不生成,
 //! 而不是画灰(standards/10 §2)。
 //!
-//! 与原版的差异:`TranslateCurrent` / `ExportTranslationTo` / `SaveAs` / `OpenInGallery`
-//! 随 M3(翻译)与 M6(宫格)落位再加,避免生成画灰项。
+//! 与原版的差异:`TranslateCurrent` / `ExportTranslationTo` / `SaveAs` 随 M3(翻译)与
+//! M6(宫格)落位再加,避免生成画灰项;「在宫格中打开」已移除(宫格用侧栏树与面包屑进入)。
 
 use std::path::{Path, PathBuf};
 
@@ -27,8 +27,6 @@ pub(crate) enum MenuTarget {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum MenuAction {
     Rescan,
-    /// 进入该目录的宫格(工作区根或子目录)。
-    OpenInGallery(PathBuf),
     Reveal(PathBuf),
     CopyPath(PathBuf),
     RemoveWorkspace(PathBuf),
@@ -80,11 +78,6 @@ pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState) -> Vec<MenuEntr
     match target {
         MenuTarget::Workspace(root) => {
             items.push(item(
-                MenuAction::OpenInGallery(root.clone()),
-                Text::MenuOpenInGallery,
-                IconName::FolderOpen,
-            ));
-            items.push(item(
                 MenuAction::Rescan,
                 Text::MenuRefresh,
                 IconName::Refresh,
@@ -118,11 +111,6 @@ pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState) -> Vec<MenuEntr
             ));
         }
         MenuTarget::Folder(path) => {
-            items.push(item(
-                MenuAction::OpenInGallery(path.clone()),
-                Text::MenuOpenInGallery,
-                IconName::FolderOpen,
-            ));
             // 子目录不提供「刷新」:rescan 是全工作区重扫,点了整棵树跳动;
             // 目录内容的变化(新建 / 删除)本来就会触发重扫,这个入口没有独立价值。
             items.push(item(

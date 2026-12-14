@@ -308,7 +308,6 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsTestModelDesc => "用一次模型列表请求验证模型商是否可用。",
         Text::SettingsModelDesc => "翻译使用的模型；切换后只影响之后的翻译。",
         Text::SettingsModelProviderDesc => "当前使用的大模型服务商。",
-        Text::MenuOpenInGallery => "在宫格中打开",
         Text::MenuRefresh => "刷新",
         Text::MenuNewDocument => "新建文档",
         Text::MenuNewFolder => "新建文件夹",

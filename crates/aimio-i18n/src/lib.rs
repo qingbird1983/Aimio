@@ -337,7 +337,6 @@ texts! {
     SettingsModelDesc,
     SettingsModelProviderDesc,
     // Q-051 / Q-052 行与卡片的右键菜单 + 文件操作
-    MenuOpenInGallery,
     MenuRefresh,
     MenuNewDocument,
     MenuNewFolder,

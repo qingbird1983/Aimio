@@ -353,10 +353,6 @@ pub(crate) fn render_unsaved(app: &mut App, ui: &mut cpui::Ui<'_>) {
     if app.unsaved.is_none() {
         return;
     }
-    if ui.dialog_dismissed("unsaved") {
-        app.unsaved = None;
-        return;
-    }
     if !ui.is_dialog_open("unsaved") {
         ui.open_dialog("unsaved");
     }
@@ -388,6 +384,11 @@ pub(crate) fn render_unsaved(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 }
             });
         });
+    // Esc / 点遮罩:取消,挂起动作不执行(必须在 dialog 声明之后问)。
+    if ui.dialog_dismissed("unsaved") {
+        app.unsaved = None;
+        return;
+    }
     // 「不保存」与「保存成功」两条路径继续落点;「取消」或保存失败留在原文档。
     if ui.is_dialog_open("unsaved") {
         app.unsaved = proceed;
@@ -414,10 +415,6 @@ pub(crate) fn render_translate_prompts(app: &mut App, ui: &mut cpui::Ui<'_>) {
             .and_then(|name| name.to_str())
             .unwrap_or_default()
             .to_owned();
-        if ui.dialog_dismissed("export-overwrite") {
-            app.export_overwrite = None;
-            return;
-        }
         if !ui.is_dialog_open("export-overwrite") {
             ui.open_dialog("export-overwrite");
         }
@@ -430,6 +427,11 @@ pub(crate) fn render_translate_prompts(app: &mut App, ui: &mut cpui::Ui<'_>) {
             .cancel(tr(locale, Text::UnsavedCancel))
             .confirm(tr(locale, Text::ExportConfirm))
             .confirmed();
+        // 取消按钮:alert 的取消走 dismiss,必须在声明之后问(P-012)。
+        if ui.dialog_dismissed("export-overwrite") {
+            app.export_overwrite = None;
+            return;
+        }
         if confirmed {
             app.export_overwrite = None;
             app.export_now(target);
@@ -437,10 +439,6 @@ pub(crate) fn render_translate_prompts(app: &mut App, ui: &mut cpui::Ui<'_>) {
         return;
     }
     if app.clear_cache_confirm {
-        if ui.dialog_dismissed("clear-cache") {
-            app.clear_cache_confirm = false;
-            return;
-        }
         if !ui.is_dialog_open("clear-cache") {
             ui.open_dialog("clear-cache");
         }
@@ -451,6 +449,11 @@ pub(crate) fn render_translate_prompts(app: &mut App, ui: &mut cpui::Ui<'_>) {
             .confirm(tr(locale, Text::ClearCacheConfirm))
             .danger()
             .confirmed();
+        // 取消按钮同上:声明之后问。
+        if ui.dialog_dismissed("clear-cache") {
+            app.clear_cache_confirm = false;
+            return;
+        }
         if confirmed {
             app.clear_cache_confirm = false;
             app.clear_translation_cache();
