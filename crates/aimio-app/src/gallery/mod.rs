@@ -152,23 +152,32 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             .children(|ui| {
                                 for card in row {
                                     let height = if card.dir { row_h } else { paper_h };
-                                    let hit = card_view(ui, card, card_w, height, reduced);
+                                    let hit = card_view(
+                                        ui,
+                                        card,
+                                        card_w,
+                                        height,
+                                        reduced,
+                                        CardButtons::for_card(card.dir),
+                                    );
                                     // 转场意图:按住卡片登记(帧首先捕获旧画面;§7.1)。
                                     // 文件夹卡 = 宫格内导航;文档卡 = 打开阅读页(只旧画面淡出)。
                                     if hit.pressed {
                                         let rect = hit.hit.rect();
                                         let target = if card.dir {
-                                            crate::gallery::transition::Target::Gallery
+                                            crate::gallery::transition::Target::Snapshot
                                         } else {
-                                            crate::gallery::transition::Target::Document
+                                            crate::gallery::transition::Target::Live
                                         };
                                         debug_log(&format!(
                                             "press intent ({} {})",
                                             if card.dir { "dir" } else { "doc" },
                                             card.name
                                         ));
+                                        let view_key = crate::gallery::snapshot::view_key(app);
                                         crate::gallery::transition::press(
                                             app,
+                                            view_key,
                                             crate::gallery::transition::Dir::Enter,
                                             (rect.x + rect.w / 2., rect.y + rect.h / 2.),
                                             target,
@@ -322,7 +331,14 @@ pub(crate) fn render_grid(ui: &mut Ui<'_>, cards: &[Card], body: f32) {
                     .children(|ui| {
                         for card in row {
                             let height = if card.dir { grid.row_h } else { grid.paper_h };
-                            card_view(ui, card, grid.card_w, height, false);
+                            card_view(
+                                ui,
+                                card,
+                                grid.card_w,
+                                height,
+                                false,
+                                CardButtons::for_card(card.dir),
+                            );
                         }
                     });
             }
@@ -441,11 +457,13 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
                         &app.gallery_stack[index],
                         &app.gallery_stack[index + 1],
                     );
+                    let view_key = crate::gallery::snapshot::view_key(app);
                     crate::gallery::transition::press(
                         app,
+                        view_key,
                         crate::gallery::transition::Dir::Exit,
                         anchor,
-                        crate::gallery::transition::Target::Gallery,
+                        crate::gallery::transition::Target::Snapshot,
                     );
                 }
                 if back.clicked() {
@@ -515,7 +533,8 @@ pub(crate) fn exit_anchor(
 mod card;
 pub(crate) mod data;
 pub(crate) mod motion;
+pub(crate) mod snapshot;
 pub(crate) mod transition;
 
-use card::card_view;
+use card::{CardButtons, card_view};
 use data::{Card, cards_for, entries_under, store_cards};

@@ -32,7 +32,7 @@
 | 物理弹簧 | `motion::Spring`（一维、4 子步、收敛 snap） | 宫格卡片 | 任意可打断交互 | 原语 `Spring` |
 | 解析弹簧曲线 | `transition::spring_curve`（ω = 7.5） | 宫格转场 | 任意进出转场 | 原语 `spring_curve` |
 | 出现 / 消失状态机 | `motion::presence`（`Presence` 自管时钟 + EaseOut；`reduce_motion` 直接到终态） | 侧栏、目录面板、设置导航 | 多场景 | 原语 `Presence`（W1 已交付） |
-| 页面转场骨架 | `transition.rs`：快照 + 双位图 + 降级 | 宫格 | 骨架多场景 | `ui`（骨架） |
+| 页面转场骨架 | `transition.rs`：意图 + 双位图合成 + 降级（视图键 + 快照渲染函数由场景给） | 宫格（来源在 `snapshot.rs`） | 骨架多场景 | 保持 `gallery/transition.rs`（场景无关） |
 | 快照来源 | `gallery::render_grid` + 窄状态克隆 | 宫格 | 场景定制（第二个宫格可复用） | 留 `gallery` |
 | 卡片姿态组合 | `CardSpring` + `GALLERY_*` 常数 | 宫格卡片（浏览 + 待实现的宫格选择器） | **多场景**：动效相同 | `gallery` 卡片组件 |
 | 悬停按钮浮现 | flap 弹簧值 × 透明度 | 卡片 + / ⋯ | 随卡片组件复用；按钮集合需参数化 | `gallery` 卡片组件 |
@@ -51,11 +51,13 @@ ui/motion/
 
 gallery/
 ├── motion.rs     卡片弹簧常数与 CardSpring（业务）
-└── transition.rs 宫格转场（骨架 + 快照来源）
+├── snapshot.rs   宫格快照来源（视图键 + 主区矩形 + 离屏渲染）
+└── transition.rs 页面转场骨架（场景无关：意图 / 位图合成 / 降级）
 ```
 
 W1 已完成 `mod` / `spring` / `presence` 拆分、宫格常数与 `CardSpring` 归位、`Presence` 接入与
-`reduce_motion`；`layout.rs` 随 W3 加入。
+`reduce_motion`；W2 已完成卡片悬停按钮 `CardButtons` 参数化（空集不画按钮）与转场骨架解耦
+（`ViewKey` + `ViewSource { key, main, capture }`）；`layout.rs` 随 W3 加入。
 
 ## 关键设计与约束
 
@@ -123,7 +125,8 @@ pub(crate) fn presence(ui, key, present: bool, reduced: bool) -> PresenceValue;
 ## 与其他模块的关系
 
 - `ui/` 不读 `App`；场景组调用标准库。
-- 转场骨架将来可服务「文档 / 设置 / 宫格」任意页面；快照来源始终由场景提供。
+- 转场骨架已场景无关（`poll(app, ui, view: &ViewSource)`）；宫格场景在 `snapshot.rs` 提供
+  `view_key` / `main` / `capture`，第二场景接入时自备同款 `ViewSource` 即可。
 - cpui 内建动效（对话框、浮层、toast、树、分段）不接管，但时长对齐 `theme.motion`。
 
 ## 第二场景：项目仓库管理（后期规划，尚未实现）
@@ -137,15 +140,15 @@ pub(crate) fn presence(ui, key, present: bool, reduced: bool) -> PresenceValue;
 | 网格布局 / 滚动 | ✅ | 同一套行列与窗口化 |
 | 文件夹卡绘制 | ✅ | `Card` 数据由场景构造 |
 | 三纸 / flap / dip 动效 | ✅ | `CardSpring` 不变；文件数 ≥3 时纸堆满 3 层（现有 `take(3)` 已覆盖） |
-| Enter / Exit 转场 | ✅ | **骨架必须场景无关**：现在绑死宫格栈与 `gallery::render_grid` |
+| Enter / Exit 转场 | ✅ | 骨架已场景无关（W2）：场景提供 `ViewKey` + `ViewSource`（视图键 + 快照渲染函数） |
 | 卡片数据 | ⚠ 场景自备 | 纸源改为仓库内文件 / README；`FolderDoc` 可复用为 `Paper { title, path }`；`PreviewLine` 已支持 `LineKind::Code` |
 | 点击动作 | ❌ 场景自备 | 进入仓库详情（不是目录下钻），由场景解释 `CardHit` |
 | 悬停按钮（新建 / 更多） | ⚠ 需参数化 | 仓库卡可能不需要，或换成「打开终端」等 |
 | 空态 / 返回 / 取消 | ❌ 场景自备 | 文案与行为不同 |
 
-关键结论：**转场是现在就要设计成场景无关的部件**。`transition::poll` 目前用 `current_top`
-（宫格栈顶）判断意图、用 `capture` 渲染宫格；仓库详情页需要另一份快照来源与视图键。
-接口应拆成「视图键 + 快照渲染函数」，骨架只做位图合成与降级。
+关键结论：**转场是场景无关的部件**（W2 已落实）。骨架 `transition::poll(app, ui, &ViewSource)`
+只做意图 / 位图合成 / 降级；`ViewSource` = 视图键（`ViewKey`）+ 主区矩形 + 快照渲染函数，
+宫格的实现在 `gallery/snapshot.rs`，仓库详情页届时提供自己的 `ViewSource`。
 
 落位：仓库管理的业务文件未来可以独立成组（`repo/`；涉及 Git 集成时先走 ADR），但**卡片、动效、
 转场仍属 `gallery` 组件层**；现在不预建，等实现时按本表落位。
@@ -206,8 +209,8 @@ pub(crate) fn appearance(ui: &mut Ui<'_>, key: impl Hash, present: bool) -> f32;
 2. ✅ W1：拆 `spring.rs`、`presence.rs`；规格表进 `mod.rs`；宫格常数与 `CardSpring` 归 `gallery/motion.rs`。
 3. ✅ W1：侧栏、目录面板、设置导航改用 `Presence`，删手拼逻辑。
 4. ✅ W1：接入 `reduce_motion`（配置 + 外观页开关 + `Spring::snap` / `Presence` / 转场显式判断）。
-5. W2：卡片悬停按钮参数化（动作集合，可为空），再复用 `card_view`。
-6. W2：转场骨架与快照来源解耦（按「视图键 + 快照来源」设计）。
+5. ✅ W2：卡片悬停按钮参数化（`CardButtons { new, more }`，空集不画按钮），再复用 `card_view`。
+6. ✅ W2：转场骨架与快照来源解耦（`ViewKey` + `ViewSource`「视图键 + 主区矩形 + 快照渲染函数」）。
 7. W3：布局过渡 pilot：`examples/motion_lab.rs` 调手感 → `ui/motion/layout.rs` → 宫格接入 →
    仓库宫格验证（不改组件内部；本轮以 motion_lab 简化卡作第二调用者）。
 
@@ -222,6 +225,5 @@ pub(crate) fn appearance(ui: &mut Ui<'_>, key: impl Hash, present: bool) -> f32;
 - **布局过渡的缩放策略**：整体缩放在视觉上最稳，但文字会随卡片缩小；按目标尺寸排版再缩放，
   还是允许轻微重排，需在原型里用真实卡片字号确认。
 - **滚动锚定**：重排时网格总高度变化，需保持用户视线内的卡片不跳；plinth 的 `scroll` 模块可参考。
-- **转场骨架泛化**：已确认第二场景（项目仓库管理）要复用 Enter / Exit；把骨架与
-  「视图键 + 快照来源」解耦成本中等，应在第二场景实现前完成。Git 集成（新依赖 / 网络）
-  届时另行走 ADR。
+- **转场骨架泛化**：W2 已完成（`ViewKey` + `ViewSource`）；第二场景（项目仓库管理）接入时
+  自备快照来源即可。Git 集成（新依赖 / 网络）届时另行走 ADR。

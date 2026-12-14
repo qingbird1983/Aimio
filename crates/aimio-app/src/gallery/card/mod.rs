@@ -37,6 +37,26 @@ const BUTTON_GAP: f32 = 8.;
 
 // ===== 卡片渲染 =====
 
+/// 悬停按钮动作集合(§6;W2 参数化):场景决定卡片上出现哪些按钮;两个字段都 false
+/// = 空集,不画任何悬停按钮(第二场景可自备按钮集合)。
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct CardButtons {
+    /// 「+」新建(文件夹卡右下左侧;文档卡默认没有)。
+    pub(crate) new: bool,
+    /// 「⋯」更多菜单(文档卡右上 / 文件夹卡右下)。
+    pub(crate) more: bool,
+}
+
+impl CardButtons {
+    /// 浏览宫格默认:文件夹 = 新建 + 更多,文档 = 仅更多。
+    pub(super) fn for_card(dir: bool) -> Self {
+        Self {
+            new: dir,
+            more: true,
+        }
+    }
+}
+
 /// 卡片的命中与按钮响应;动作(打开 / 菜单 / 新建)由外层 `gallery::render` 处理。
 pub(super) struct CardHit {
     /// 卡本体:点击打开、右键菜单;悬停与按下在其上。
@@ -80,6 +100,7 @@ pub(super) fn card_view(
     width: f32,
     height: f32,
     reduced: bool,
+    buttons: CardButtons,
 ) -> CardHit {
     let theme = ui.theme();
     let mut pose = FolderPose {
@@ -88,7 +109,7 @@ pub(super) fn card_view(
         dip: 0.,
     };
 
-    let ((hit, buttons, moving), _) = ui.column().w(width).h(height).children_with_response(|ui| {
+    let ((hit, hover, moving), _) = ui.column().w(width).h(height).children_with_response(|ui| {
         // 1) 命中层(可访问名也在它上)。绘制层随后声明,画在其上但不抢命中(passive)。
         let hit = ui
             .canvas(Sizing::FILL, Sizing::FILL)
@@ -172,10 +193,10 @@ pub(super) fn card_view(
                     });
             });
 
-        // 5) 悬停按钮(§6):20×20;文档卡 ⋯ 在右上,文件夹卡 + / ⋯ 在右下,
-        //    圆心对齐圆角。透明度 = reveal(过冲值不进透明度),渲染阈值 0.01、
-        //    命中阈值 0.2。
-        let buttons = if pose.flap > 0.01 {
+        // 5) 悬停按钮(§6):20×20;动作集合由场景给(空集不画);文档卡 ⋯ 在右上,
+        //    文件夹卡 + / ⋯ 在右下,圆心对齐圆角。透明度 = reveal(过冲值不进透明度),
+        //    渲染阈值 0.01、命中阈值 0.2。
+        let hover = if pose.flap > 0.01 && (buttons.new || buttons.more) {
             let reveal = pose.flap.clamp(0., 1.);
             let scale = 0.7 + 0.3 * reveal;
             let icon = 11. * scale;
@@ -188,31 +209,38 @@ pub(super) fn card_view(
                 BUTTON_INSET - lift
             };
             let from_top = !card.dir;
-            let more = hover_button(
-                ui,
-                ("gallery-btn-more", &card.path),
-                (BUTTON_INSET, edge),
-                from_top,
-                reveal,
-                |ui| {
-                    // 官方 More 在 11px 图标下点半径不足 1px;按图标尺寸自绘三个实心点。
-                    let ink = theme.foreground;
-                    ui.canvas(icon, icon).paint(move |p| {
-                        let (w, h) = p.size();
-                        let (cx, cy) = (w / 2., h / 2.);
-                        let gap = (icon * 0.30).max(2.2);
-                        let radius = (icon * 0.11).max(1.15);
-                        for dx in [-gap, 0., gap] {
-                            p.rounded(
-                                Rect::new(cx + dx - radius, cy - radius, radius * 2., radius * 2.),
-                                radius,
-                                ink,
-                            );
-                        }
-                    });
-                },
-            );
-            let new_doc = card.dir.then(|| {
+            let more = buttons.more.then(|| {
+                hover_button(
+                    ui,
+                    ("gallery-btn-more", &card.path),
+                    (BUTTON_INSET, edge),
+                    from_top,
+                    reveal,
+                    |ui| {
+                        // 官方 More 在 11px 图标下点半径不足 1px;按图标尺寸自绘三个实心点。
+                        let ink = theme.foreground;
+                        ui.canvas(icon, icon).paint(move |p| {
+                            let (w, h) = p.size();
+                            let (cx, cy) = (w / 2., h / 2.);
+                            let gap = (icon * 0.30).max(2.2);
+                            let radius = (icon * 0.11).max(1.15);
+                            for dx in [-gap, 0., gap] {
+                                p.rounded(
+                                    Rect::new(
+                                        cx + dx - radius,
+                                        cy - radius,
+                                        radius * 2.,
+                                        radius * 2.,
+                                    ),
+                                    radius,
+                                    ink,
+                                );
+                            }
+                        });
+                    },
+                )
+            });
+            let new_doc = buttons.new.then(|| {
                 hover_button(
                     ui,
                     ("gallery-btn-new", &card.path),
@@ -227,13 +255,13 @@ pub(super) fn card_view(
                 )
             });
             let armed = reveal >= 0.2;
-            (new_doc.filter(|_| armed), armed.then_some(more))
+            (new_doc.filter(|_| armed), more.filter(|_| armed))
         } else {
             (None, None)
         };
-        (hit, buttons, moving)
+        (hit, hover, moving)
     });
-    let (new_doc, more) = buttons;
+    let (new_doc, more) = hover;
     if moving {
         ui.request_repaint();
     }
@@ -291,6 +319,49 @@ fn hover_button(
 fn card_rect(p: &Painter<'_>) -> Rect {
     let (w, h) = p.size();
     Rect::new(OVERHANG, OVERHANG, w - OVERHANG * 2., h - OVERHANG * 2.)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gallery::data::{Card, PreviewLine};
+
+    /// 空按钮集合:不声明任何悬停按钮,卡片本体仍可渲染并接收点击(W2 第二场景前置)。
+    #[test]
+    fn empty_button_set_keeps_the_card_rendered_and_clickable() {
+        struct Probe {
+            clicked: bool,
+        }
+        impl Drop for Probe {
+            fn drop(&mut self) {
+                assert!(self.clicked, "card hit must still receive clicks");
+            }
+        }
+        impl cpui::App for Probe {
+            fn ui(&mut self, ui: &mut Ui<'_>) {
+                let card = Card {
+                    path: "repo".into(),
+                    dir: true,
+                    name: "repo".into(),
+                    count_label: "0 项".into(),
+                    papers: Vec::new(),
+                    lines: Vec::<PreviewLine>::new(),
+                };
+                let hit = card_view(ui, &card, 200., 240., true, CardButtons::default());
+                assert!(hit.new_doc.is_none() && hit.more.is_none());
+                if hit.hit.clicked() {
+                    self.clicked = true;
+                }
+            }
+        }
+        let mut harness = cpui_test::Harness::with(
+            cpui_test::Setup::new().size(220, 260),
+            Probe { clicked: false },
+        );
+        let rect = harness.get(cpui_test::Role::Button, "repo").rect();
+        harness.click_at((rect.x + rect.w / 2., rect.y + rect.h / 2.));
+        harness.settle();
+    }
 }
 
 // ===== 形状 / 纸张 / 缩略:三个子模块(folder / paper / thumb),见各自文件头。 =====

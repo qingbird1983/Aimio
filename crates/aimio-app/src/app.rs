@@ -442,8 +442,10 @@ impl cpui::App for App {
         // 全局消息位置:固定中下(cpui toast 默认右下,这里统一)。
         ui.set_toast_position(cpui::ToastPosition::BottomCenter);
 
-        // 转场快照链路:上一帧的导航 press 在帧首兑现(离屏捕获旧/新画面,§7.1)。
-        crate::gallery::transition::poll(self, ui);
+        // 转场快照链路:上一帧的导航 press 在帧首兑现(离屏捕获旧/新画面,§7.1);
+        // 骨架视图无关,当前由宫格场景提供视图键 + 快照渲染函数。
+        let view = crate::gallery::snapshot::view_source(self, ui);
+        crate::gallery::transition::poll(self, ui, &view);
 
         // 窄窗自动收起侧栏(need = 侧栏宽 + 最小窗宽;宽于 need+40 才恢复)。
         self.sync_sidebar_auto_hide(ui.window_size().0);

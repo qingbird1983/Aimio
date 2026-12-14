@@ -132,7 +132,8 @@ crates/aimio-app/src/
     ├── mod.rs              网格与交互
     ├── data.rs             卡片数据与预览缓存
     ├── motion.rs           卡片弹簧常数与 CardSpring（业务）
-    ├── transition.rs       宫格转场
+    ├── snapshot.rs         宫格快照来源（视图键 + 离屏渲染；转场骨架的场景实现）
+    ├── transition.rs       页面转场骨架（场景无关：意图 / 位图合成 / 降级）
     └── card/
         ├── mod.rs          卡片绘制
         ├── folder.rs       文件夹卡
@@ -173,7 +174,8 @@ crates/aimio-app/src/
 - 完整盘点、接口草案、`reduce_motion` 开关与迁移顺序见 [03-motion-library](03-motion-library.md)。
 
 Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSpring` 归 `gallery/motion.rs`、
-接入 `reduce_motion`；转场骨架解耦列 W2、`layout.rs` 列 W3。
+接入 `reduce_motion`；W2 卡片按钮参数化、转场骨架按「视图键 + 快照渲染函数」解耦（宫格来源在
+`gallery/snapshot.rs`）；`layout.rs` 列 W3。
 
 ### 组职责与负范围
 
@@ -245,7 +247,8 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
 - **布局过渡 pilot（Phase-2 W3）**：卡片数量增减的网格重排（2×2 ↔ 3×3 及反向）尚未实现；
   先做独立原型窗口 `examples/motion_lab.rs` 调手感，再归一 `ui/motion/layout.rs`；
   它同时是动效组件化的跑通验证（第二个调用者不改组件内部）。
-- **动效组件化**：W1（`ui/motion` 子模块拆分、宫格常数归位、`reduce_motion`）已完成；
-  W2 转场骨架与快照来源解耦、W3 布局过渡 pilot 按 [phase-2 合同](../design/plans/phase-2-motion-kit.md) 推进。
+- **动效组件化**：W1（`ui/motion` 子模块拆分、宫格常数归位、`reduce_motion`）与 W2（卡片按钮
+  参数化、转场骨架与快照来源解耦）已完成；W3 布局过渡 pilot 按
+  [phase-2 合同](../design/plans/phase-2-motion-kit.md) 推进。
 - **迁移期路径改写**：全 crate `crate::` 引用约 319 处、`super::` 约 30 处；按「关键设计与约束」
   的路径规则机械执行（`git mv` → 组根声明 → 路径改写 → 门禁），门禁全绿才算完成。
