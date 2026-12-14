@@ -172,10 +172,11 @@ fn left_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
         .gap(4.)
         .children(|ui| {
             let hint = app.tr(Text::ToggleSidebar);
+            // 收起 / 展开用一对镜像的箭头图标:字形对称,切换时图标中心不位移。
             let icon = if sidebar {
-                IconName::SidebarCollapsed
+                IconName::CollapseLeft
             } else {
-                IconName::Sidebar
+                IconName::CollapseRight
             };
             if crate::ui::components::toolbar_button(ui, icon, hint).clicked() {
                 app.sidebar_open = !sidebar;
