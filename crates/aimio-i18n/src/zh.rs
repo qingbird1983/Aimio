@@ -241,7 +241,6 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsProtocolOnly => "当前仅支持 OpenAI 兼容",
         Text::SettingsProviderModels => "模型",
         Text::SettingsProviderModelsDesc => "拉取可用模型后勾选，或手动添加模型 ID。",
-        Text::SettingsFetchLoading => "正在拉取可用模型…",
         Text::SettingsSelectAll => "全选",
         Text::SettingsSelectNone => "清空",
         Text::SettingsSelectedCount => "已选 {selected} / 共 {total}",

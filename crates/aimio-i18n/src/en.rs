@@ -275,7 +275,6 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsProviderModelsDesc => {
             "Fetch available models and tick them, or add a model ID."
         }
-        Text::SettingsFetchLoading => "Fetching available models…",
         Text::SettingsSelectAll => "Select all",
         Text::SettingsSelectNone => "Clear",
         Text::SettingsSelectedCount => "{selected} of {total} selected",

@@ -270,7 +270,6 @@ texts! {
     SettingsProtocolOnly,
     SettingsProviderModels,
     SettingsProviderModelsDesc,
-    SettingsFetchLoading,
     SettingsSelectAll,
     SettingsSelectNone,
     SettingsSelectedCount,

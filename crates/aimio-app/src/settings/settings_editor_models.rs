@@ -33,11 +33,8 @@ pub(crate) fn available(
 
     ui.column().w_fill().gap(SPACE_2).children(|ui| {
         let label = app.tr(Text::SettingsServiceModels);
-        let fetch_label = if edit.busy == Some(Busy::Fetch) {
-            app.tr(Text::SettingsFetchLoading)
-        } else {
-            app.tr(Text::FetchModels)
-        };
+        let fetch_label = app.tr(Text::FetchModels);
+        let fetching = edit.busy == Some(Busy::Fetch);
         ui.row().w_fill().items_center().children(|ui| {
             ui.text(label).text_size(size);
             ui.spacer();
@@ -46,6 +43,7 @@ pub(crate) fn available(
                 .outline()
                 .small()
                 .icon(IconName::Refresh)
+                .loading(fetching)
                 .disabled(edit.busy.is_some())
                 .clicked()
             {
