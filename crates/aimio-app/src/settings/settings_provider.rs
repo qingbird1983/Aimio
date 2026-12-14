@@ -247,74 +247,96 @@ fn render_add_dialog(app: &mut App, ui: &mut Ui<'_>) {
     let custom = app.tr(Text::SettingsCustomEndpoint);
     let mut chosen: Option<(&'static str, &'static str)> = None;
     let mut cancelled = false;
-    ui.dialog("provider-add").title(title).children(|ui| {
-        ui.column().w_fill().gap(10.).children(|ui| {
-            let mut input = app.settings_add_filter.clone();
-            if ui
-                .text_input(&mut input)
-                .placeholder(hint)
+    ui.dialog("provider-add").children(|ui| {
+        // 与编辑模型商同一套:自绘上楣、内容区滚动、页脚固定、左右边距 24(pl4/pr20)。
+        ui.column().w_fill().children(|ui| {
+            ui.row().w_fill().px(4.).pb(8.).children(|ui| {
+                ui.text(title).text_size(15.).font_medium();
+            });
+            let max_content = (ui.window_size().1 - 220.).max(240.);
+            ui.scroll()
                 .w_fill()
-                .changed()
-            {
-                app.settings_add_filter = input;
-            }
-            ui.text(section_label).text_size(small).text_color(muted);
-            // 两列网格:每卡 logo + 名称 + 基址;不足两列补等宽空位,行内卡片永远同宽。
-            let visible: Vec<(&'static str, &'static str)> = PRESETS
-                .iter()
-                .copied()
-                .filter(|(name, base_url)| {
-                    filter.is_empty()
-                        || name.to_lowercase().contains(&filter)
-                        || base_url.to_lowercase().contains(&filter)
-                })
-                .collect();
-            for chunk in visible.chunks(2) {
-                ui.row().w_fill().gap(8.).items_stretch().children(|ui| {
-                    for &(name, base_url) in chunk {
-                        let display_url = if base_url.is_empty() {
-                            custom.to_owned()
-                        } else {
-                            base_url
-                                .trim_start_matches("https://")
-                                .trim_start_matches("http://")
-                                .to_owned()
-                        };
-                        let response = ui
-                            .column()
+                .mr(-16.)
+                .max_h(max_content)
+                .children(|ui| {
+                    ui.column().w_fill().pl(4.).pr(20.).gap(10.).children(|ui| {
+                        let mut input = app.settings_add_filter.clone();
+                        if ui
+                            .text_input(&mut input)
+                            .placeholder(hint)
                             .w_fill()
-                            .min_h(58.)
-                            .px(10.)
-                            .py(8.)
-                            .rounded(10.)
-                            .border(1, edge)
-                            .children_with_response(|ui| {
-                                ui.row().w_fill().gap(10.).items_center().children(|ui| {
-                                    crate::ui::provider_logo::show(ui, name, base_url, None, 22.);
-                                    ui.column().w_fill().gap(2.).children(|ui| {
-                                        ui.text(name).text_size(size).truncate();
-                                        ui.text(display_url.clone())
-                                            .text_size(small)
-                                            .text_color(muted)
-                                            .truncate();
-                                    });
-                                });
-                            })
-                            .1;
-                        if response.clicked() {
-                            chosen = Some((name, base_url));
+                            .changed()
+                        {
+                            app.settings_add_filter = input;
                         }
-                    }
-                    if chunk.len() < 2 {
-                        ui.column().w_fill().min_h(58.).children(|_| {});
+                        ui.text(section_label).text_size(small).text_color(muted);
+                        // 两列网格:每卡 logo + 名称 + 基址;不足两列补等宽空位,行内卡片永远同宽。
+                        let visible: Vec<(&'static str, &'static str)> = PRESETS
+                            .iter()
+                            .copied()
+                            .filter(|(name, base_url)| {
+                                filter.is_empty()
+                                    || name.to_lowercase().contains(&filter)
+                                    || base_url.to_lowercase().contains(&filter)
+                            })
+                            .collect();
+                        for chunk in visible.chunks(2) {
+                            ui.row().w_fill().gap(8.).items_stretch().children(|ui| {
+                                for &(name, base_url) in chunk {
+                                    let display_url = if base_url.is_empty() {
+                                        custom.to_owned()
+                                    } else {
+                                        base_url
+                                            .trim_start_matches("https://")
+                                            .trim_start_matches("http://")
+                                            .to_owned()
+                                    };
+                                    let response = ui
+                                        .column()
+                                        .w_fill()
+                                        .min_h(58.)
+                                        .px(10.)
+                                        .py(8.)
+                                        .rounded(10.)
+                                        .border(1, edge)
+                                        .children_with_response(|ui| {
+                                            ui.row().w_fill().gap(10.).items_center().children(
+                                                |ui| {
+                                                    crate::ui::provider_logo::show(
+                                                        ui, name, base_url, None, 22.,
+                                                    );
+                                                    ui.column().w_fill().gap(2.).children(|ui| {
+                                                        ui.text(name).text_size(size).truncate();
+                                                        ui.text(display_url.clone())
+                                                            .text_size(small)
+                                                            .text_color(muted)
+                                                            .truncate();
+                                                    });
+                                                },
+                                            );
+                                        })
+                                        .1;
+                                    if response.clicked() {
+                                        chosen = Some((name, base_url));
+                                    }
+                                }
+                                if chunk.len() < 2 {
+                                    ui.column().w_fill().min_h(58.).children(|_| {});
+                                }
+                            });
+                        }
+                    });
+                });
+            ui.row()
+                .w_fill()
+                .justify_end()
+                .px(4.)
+                .pt(12.)
+                .children(|ui| {
+                    if ui.button(cancel).ghost().clicked() {
+                        cancelled = true;
                     }
                 });
-            }
-            ui.row().w_fill().justify_end().children(|ui| {
-                if ui.button(cancel).ghost().clicked() {
-                    cancelled = true;
-                }
-            });
         });
     });
     if let Some((name, base_url)) = chosen {
