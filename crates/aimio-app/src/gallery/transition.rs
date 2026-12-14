@@ -41,6 +41,13 @@ impl Dir {
     }
 }
 
+/// 转场目标:宫格页(双位图)或文档阅读页(只旧画面淡出,新页真实渲染)。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Target {
+    Gallery,
+    Document,
+}
+
 /// 一次导航意图:按下期间每帧登记,快照在下一帧帧首捕获。
 pub(crate) struct NavIntent {
     pub(crate) dir: Dir,
@@ -48,11 +55,14 @@ pub(crate) struct NavIntent {
     pub(crate) anchor: (f32, f32),
     /// 登记时的宫格栈顶:捕获前若导航已先行(快速点击)则放弃快照。
     pub(crate) stack_top: PathBuf,
+    /// 转场目标:宫格内导航 or 打开文档阅读页。
+    pub(crate) target: Target,
 }
 
 /// 一次转场:old 在 press 后帧首捕获,new 在导航后第一帧首捕获,齐了才起表。
 pub(crate) struct Transition {
     pub(crate) dir: Dir,
+    pub(crate) target: Target,
     pub(crate) anchor: (f32, f32),
     /// 旧画面(导航前宫格页);快照不可得 = None(新画面单向进场)。
     pub(crate) old: Option<Bitmap>,
@@ -109,6 +119,7 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
             if old.is_some() {
                 app.transition.armed = Some(Transition {
                     dir: intent.dir,
+                    target: intent.target,
                     anchor: intent.anchor,
                     old,
                     new: None,
@@ -126,11 +137,17 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
         }
     }
     // 2) 运行中的转场补捕获新画面(导航已发生:栈已变,此刻主区就是新画面)。
-    let need_new = app
+    let gallery_running = app
         .transition
         .running
         .as_ref()
-        .is_some_and(|t| t.new.is_none() && t.start.is_none());
+        .is_some_and(|t| t.target == Target::Gallery);
+    let need_new = gallery_running
+        && app
+            .transition
+            .running
+            .as_ref()
+            .is_some_and(|t| t.new.is_none() && t.start.is_none());
     if need_new {
         let main = app.transition.running.as_ref().map(|t| t.main).unwrap();
         let new = capture(app, ui, main);
@@ -140,18 +157,23 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
             t.start = Some(ui.elapsed());
         }
     }
+    // 文档转场没有新画面:起表让旧宫格淡出,阅读页由真实元素树直接渲染。
+    if let Some(t) = &mut app.transition.running
+        && t.target == Target::Document
+        && t.start.is_none()
+    {
+        t.start = Some(ui.elapsed());
+    }
 }
 
 /// 登记导航意图(按下期间每帧登记;同一意图幂等,换了目标则作废旧快照)。
-pub(crate) fn press(app: &mut App, dir: Dir, anchor: (f32, f32)) {
+pub(crate) fn press(app: &mut App, dir: Dir, anchor: (f32, f32), target: Target) {
     if let Some(top) = current_top(app) {
         // 同一意图 = 方向 + 栈顶;锚点不参与比较:布局 pass 间的亚像素校准会让
         // rect 逐帧微漂,按锚点比较会把 armed 逐帧作废重捕获(离屏渲染 ×N)。
-        let same = app
-            .transition
-            .intent
-            .as_ref()
-            .is_some_and(|intent| intent.dir == dir && intent.stack_top == top);
+        let same = app.transition.intent.as_ref().is_some_and(|intent| {
+            intent.dir == dir && intent.stack_top == top && intent.target == target
+        });
         if !same {
             app.transition.armed = None;
         }
@@ -159,6 +181,7 @@ pub(crate) fn press(app: &mut App, dir: Dir, anchor: (f32, f32)) {
             dir,
             anchor,
             stack_top: top,
+            target,
         });
     }
 }
@@ -177,9 +200,11 @@ pub(crate) fn start(app: &mut App) {
         && let Some(new) = running.new.take()
     {
         crate::gallery::debug_log("start: rapid click, new becomes old");
-        let (dir, anchor, main) = (running.dir, running.anchor, running.main);
+        let (dir, target, anchor, main) =
+            (running.dir, running.target, running.anchor, running.main);
         app.transition.running = Some(Transition {
             dir,
+            target,
             anchor,
             old: Some(new),
             new: None,
@@ -193,7 +218,10 @@ pub(crate) fn start(app: &mut App) {
 /// [`render_over`] 在 root 层绘制——absolute 层在 root 直接子处渲染可靠,
 /// 深嵌套的 main_column 内同样声明却不渲染(探针同构可渲染,真 App 不行)。
 pub(crate) fn render_active(app: &mut App) -> bool {
-    app.transition.running.is_some()
+    app.transition
+        .running
+        .as_ref()
+        .is_some_and(|t| t.target == Target::Gallery)
 }
 
 /// 在 root 层绘制转场的位图合成(root 的 children 尾部调用):计算进度、
@@ -227,18 +255,21 @@ pub(crate) fn render_over(app: &mut App, ui: &mut Ui<'_>) {
     let plans = &mut app.transition.paint_plans;
     plans.clear();
 
-    // 主区底色:转场期间主区跳过真实元素树,位图淡出的瞬间底下露出的应是主题
+    // 主区底色:双位图转场期间主区跳过真实元素树,位图淡出的瞬间底下露出的应是主题
     // 背景,而不是窗口清屏色(白)——否则每次转场都是一记快门白闪。
-    let (mx, my, mw, mh) = main;
-    let background = ui.theme().background;
-    ui.column()
-        .absolute()
-        .left(mx)
-        .top(my)
-        .w(mw)
-        .h(mh)
-        .bg(background)
-        .children(|_| {});
+    // 文档转场主区有真实阅读页,不能铺背景盖住。
+    if new.is_some() {
+        let (mx, my, mw, mh) = main;
+        let background = ui.theme().background;
+        ui.column()
+            .absolute()
+            .left(mx)
+            .top(my)
+            .w(mw)
+            .h(mh)
+            .bg(background)
+            .children(|_| {});
+    }
 
     // 旧画面:36% 内淡出(ease_out_cubic 作用于全程,36% 后整层移除;§7.2)。
     let had_old = old.is_some();

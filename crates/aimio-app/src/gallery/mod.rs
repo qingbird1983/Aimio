@@ -151,17 +151,25 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                 for card in row {
                                     let height = if card.dir { row_h } else { paper_h };
                                     let hit = card_view(ui, card, card_w, height);
-                                    // 转场意图:按住文件夹卡登记(帧首先捕获旧画面;§7.1)。
-                                    if hit.pressed && card.dir {
+                                    // 转场意图:按住卡片登记(帧首先捕获旧画面;§7.1)。
+                                    // 文件夹卡 = 宫格内导航;文档卡 = 打开阅读页(只旧画面淡出)。
+                                    if hit.pressed {
                                         let rect = hit.hit.rect();
+                                        let target = if card.dir {
+                                            crate::gallery::transition::Target::Gallery
+                                        } else {
+                                            crate::gallery::transition::Target::Document
+                                        };
                                         debug_log(&format!(
-                                            "press intent (dir card {})",
+                                            "press intent ({} {})",
+                                            if card.dir { "dir" } else { "doc" },
                                             card.name
                                         ));
                                         crate::gallery::transition::press(
                                             app,
                                             crate::gallery::transition::Dir::Enter,
                                             (rect.x + rect.w / 2., rect.y + rect.h / 2.),
+                                            target,
                                         );
                                     }
                                     if hit.hit.clicked() {
@@ -229,6 +237,10 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 // 先回文档视图,再走打开(未保存确认在 open_document 里)。
                 app.main_view = MainView::Document;
                 app.open_document(path);
+                // 没有未保存确认挂起才播进入转场;弹确认时硬切,避免旧宫格盖住对话框。
+                if app.unsaved.is_none() {
+                    crate::gallery::transition::start(app);
+                }
             }
             None => {}
         }
@@ -421,6 +433,7 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
                         app,
                         crate::gallery::transition::Dir::Exit,
                         anchor,
+                        crate::gallery::transition::Target::Gallery,
                     );
                 }
                 if back.clicked() {

@@ -87,6 +87,33 @@ fn gallery_cards_keep_ratio_columns_and_gap() {
 }
 
 #[test]
+fn document_card_enters_with_a_transition_and_renders_the_page() {
+    let root = workspace("doc-enter");
+    let mut harness = Harness::with(
+        Setup::new().size(1440, 900),
+        aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+    );
+    harness.settle();
+    let a = harness.get(Role::Button, "a").rect();
+    harness.click_at((a.x + a.w / 2., a.y + a.h / 2.));
+    // 转场 running 时主区仍渲染真实阅读页(render_active 只跳过宫格双位图)。
+    harness.frame();
+    assert!(
+        harness
+            .all(Role::Label)
+            .iter()
+            .any(|element| element.name() == Some("A")),
+        "the reading page renders under the enter transition"
+    );
+    harness.settle();
+    assert!(
+        harness.find(Role::Button, "a").is_none(),
+        "the gallery card is gone after entering the document"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn card_menu_stays_open_when_pointer_leaves_the_card() {
     let root = workspace("card-menu");
     let mut harness = Harness::with(
