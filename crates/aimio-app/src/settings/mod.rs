@@ -223,6 +223,7 @@ fn content(app: &mut App, ui: &mut Ui<'_>) {
                         if app.settings_section == Section::Shortcuts {
                             let hint = app.tr(Text::SettingsShortcutsSearch);
                             ui.text_input(&mut app.shortcut_query)
+                                .focus_bordered(false)
                                 .placeholder(hint)
                                 .w(260.);
                         }
@@ -554,6 +555,7 @@ fn render_proxy(app: &mut App, ui: &mut Ui<'_>) {
                     |ui| {
                         let response = ui
                             .text_input(&mut app.config.proxy.address)
+                            .focus_bordered(false)
                             .placeholder("http://127.0.0.1:7890")
                             .w(260);
                         if response.changed() {

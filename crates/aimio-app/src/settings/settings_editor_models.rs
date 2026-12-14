@@ -53,6 +53,7 @@ pub(crate) fn available(
             }
         });
         ui.text_input(&mut edit.query)
+            .focus_bordered(false)
             .placeholder(app.tr(Text::SettingsSearchModels))
             .w_fill();
 
@@ -118,6 +119,7 @@ pub(crate) fn available(
             .items_center()
             .children(|ui| {
                 ui.text_input(&mut edit.manual)
+                    .focus_bordered(false)
                     .placeholder(placeholder)
                     .w_fill();
                 if ui.button(add).outline().small().clicked() {
@@ -177,6 +179,7 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
                 .text_color(muted);
         });
         ui.text_input(&mut edit.search_added)
+            .focus_bordered(false)
             .placeholder(app.tr(Text::SettingsSearchAdded))
             .w_fill();
         // 同上:不套小滚动,随整页滚动。
