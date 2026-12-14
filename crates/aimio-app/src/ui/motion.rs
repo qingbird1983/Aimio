@@ -42,6 +42,38 @@ pub(crate) fn reveal(progress: f32) -> f32 {
     smooth(progress, REVEAL_FROM, 1.)
 }
 
+/// 垂直折叠:按 [`fold`] 的进度裁剪内容高度。
+///
+/// 内容自然高度未知,调用方把上次测得的高度传入、接住返回的新高度放在状态里。
+/// 展开首帧进度从 0 起,这一帧内容在零高裁剪容器里仍按自然高度布局,量出高度后
+/// 下一帧起开始长高;收起进度归零后不再声明内容。
+pub(crate) fn fold_vertical(
+    ui: &mut Ui<'_>,
+    key: impl Hash,
+    open: bool,
+    height: f32,
+    content: impl FnOnce(&mut Ui<'_>),
+) -> f32 {
+    let progress = fold(ui, key, open);
+    if !open && progress <= 0.001 {
+        return height;
+    }
+    if progress < 1.0 {
+        let mut measured = height;
+        ui.column()
+            .w_fill()
+            .h(height * progress)
+            .overflow_hidden()
+            .children(|ui| {
+                let (_, response) = ui.column().w_fill().children_with_response(content);
+                measured = response.rect().h;
+            });
+        return measured;
+    }
+    let (_, response) = ui.column().w_fill().children_with_response(content);
+    response.rect().h
+}
+
 /// 一维阻尼弹簧:半隐式欧拉积分、每帧 4 子步(gallery-cards §5.1;参数与原版 / plinth 同源)。
 ///
 /// 物理积分与 `ui.animate` 的时长插值是两套机制:弹簧保留速度、可 retarget 不重启,

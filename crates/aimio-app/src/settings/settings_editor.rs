@@ -4,7 +4,7 @@
 //! API key + 测试连接、高级设置(名称 / 地址 / 环境变量名 / 协议)、
 //! 「该服务的模型」(勾选 / 拉取 / 手动添加)、「已添加模型」(开关 / 移除 / 参数)、取消 / 保存。
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use aimio_config::{
     Attachments, ModelParams, ModelProfile, Protocol, ProviderKind, ProviderProfile,
@@ -13,7 +13,6 @@ use aimio_i18n::{Text, fill};
 use cpui::{IconName, Ui};
 
 use crate::app::App;
-use crate::ui::components::row_divider;
 use crate::ui::tokens::{SPACE_2, SPACE_3};
 
 /// 编辑草稿:打开对话框时构造,保存或取消即丢弃(原版 `ProviderEditor`)。
@@ -40,6 +39,10 @@ pub(crate) struct ProviderEdit {
     pub(crate) attempted: bool,
     /// 正在进行的探测:拉取模型或测试连接(两者各用自己的反馈,不再共用一个行内提示)。
     pub(crate) busy: Option<Busy>,
+    /// 高级设置展开内容上次测得的高度(垂直折叠动效用)。
+    pub(crate) advanced_h: f32,
+    /// 已添加模型参数面板各自上次测得的高度(垂直折叠动效用)。
+    pub(crate) expanded_heights: HashMap<String, f32>,
 }
 
 /// 编辑器里正在进行的探测。
@@ -80,6 +83,8 @@ impl ProviderEdit {
                     advanced: false,
                     attempted: false,
                     busy: None,
+                    advanced_h: 0.,
+                    expanded_heights: HashMap::new(),
                 }
             }
             None => Self {
@@ -98,6 +103,8 @@ impl ProviderEdit {
                 advanced: false,
                 attempted: false,
                 busy: None,
+                advanced_h: 0.,
+                expanded_heights: HashMap::new(),
             },
         };
         edit.available = available_for(app, &edit.name, &edit.base_url, &edit.models);
@@ -316,24 +323,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             let key_label = app.tr(Text::SettingsApiKey);
                             ui.column().w_fill().gap(4.).children(|ui| {
                                 ui.text(key_label).text_size(small).text_color(muted);
-                                let edge = ui.theme().border;
-                                let strong = ui.theme().border_strong;
-                                let accent = ui.theme().accent;
-                                let radius = ui.theme().radius;
-                                let surface = ui.theme().surface;
-                                let group = ui
-                                    .row()
-                                    .w_fill()
-                                    .h(32.)
-                                    .px(8.)
-                                    .gap(4.)
-                                    .items_center()
-                                    .rounded(radius)
-                                    .bg(surface)
-                                    .border(1, edge)
-                                    .hover(move |s| s.border(1, strong))
-                                    .focus_within(move |s| s.border(1, accent));
-                                group.children(|ui| {
+                                input_frame(ui, |ui| {
                                     ui.text_input(&mut edit.api_key)
                                         .password()
                                         .revealable()
@@ -381,20 +371,29 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                         ui.text(hint).text_size(small).text_color(danger);
                                     }
                                 });
-                            if edit.advanced {
-                                crate::settings::settings_editor_advanced::fields(
-                                    app, ui, &mut edit,
-                                );
-                            }
+                            let advanced = edit.advanced;
+                            let advanced_h = edit.advanced_h;
+                            let next_h = crate::ui::motion::fold_vertical(
+                                ui,
+                                "provider-advanced",
+                                advanced,
+                                advanced_h,
+                                |ui| {
+                                    crate::settings::settings_editor_advanced::fields(
+                                        app, ui, &mut edit,
+                                    )
+                                },
+                            );
+                            edit.advanced_h = next_h;
 
-                            row_divider(ui);
+                            hairline(ui);
                             crate::settings::settings_editor_models::available(
                                 app,
                                 ui,
                                 &mut edit,
                                 &mut request,
                             );
-                            row_divider(ui);
+                            hairline(ui);
                             crate::settings::settings_editor_models::added(app, ui, &mut edit);
                         });
                 });
@@ -540,4 +539,32 @@ pub(crate) fn tokens(value: Option<u32>) -> String {
         Some(value) => value.to_string(),
         None => "—".to_owned(),
     }
+}
+
+/// 内容等宽的发丝线(编辑框内分隔,不缩进)。
+fn hairline(ui: &mut Ui<'_>) {
+    let border = ui.theme().border;
+    ui.column().w_fill().h(1.).bg(border).children(|_| {});
+}
+
+/// 输入框外框:圆角、1px 边框、底色;悬停加深、内部聚焦转 accent。
+/// 输入本体用 `unframed()` 填满,尾部可放图标按钮(测试连接 / 加号)。
+pub(crate) fn input_frame(ui: &mut Ui<'_>, children: impl FnOnce(&mut Ui<'_>)) {
+    let edge = ui.theme().border;
+    let strong = ui.theme().border_strong;
+    let accent = ui.theme().accent;
+    let radius = ui.theme().radius;
+    let surface = ui.theme().surface;
+    ui.row()
+        .w_fill()
+        .h(32.)
+        .px(8.)
+        .gap(4.)
+        .items_center()
+        .rounded(radius)
+        .bg(surface)
+        .border(1, edge)
+        .hover(move |s| s.border(1, strong))
+        .focus_within(move |s| s.border(1, accent))
+        .children(children);
 }

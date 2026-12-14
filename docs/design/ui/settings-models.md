@@ -121,12 +121,12 @@ pub(crate) fn slug(name: &str, base_url: &str, model_hint: Option<&str>) -> Opti
 | 内容 | 竖列 gap **12** |
 | 标题行 | 横向 gap **10**、items_center；logo **32**（内部图 24.96）；右侧竖列 gap **1**：名称 `font_size_heading`、基址 `font_size_sm` muted，均 truncate |
 | API key | 竖列 gap **4**：标签 `font_size_sm` muted + 一个容器框（fill，高 **32**、圆角 `theme.radius`、1px 边框、底色 `surface`；悬停 `border_strong`、内部聚焦 `accent`）内：输入框 `unframed` fill（内置遮蔽眼睛）+ 尾部测试连接 `Play` 图标按钮（24×24、ghost、tooltip「测试连接」）；眼睛与测试按钮都在框内右侧，框延伸到内容右缘 |
-| 高级设置切换 | ghost small：chevron + 「高级设置」；同行右侧余量放错误提示（`font_size_sm`，danger） |
+| 高级设置切换 | ghost small：chevron + 「高级设置」；同行右侧余量放错误提示（`font_size_sm`，danger）；展开/收起走垂直折叠动效（`motion::fold_vertical`，≈0.2s，按上次测得的内容高度裁剪） |
 | 高级字段行（展开） | 横向 items_start、gap **12**；标签列宽 **92**、上内距 8、`font_size`；控件列 fill、gap **4**（控件 + 说明 `font_size_sm` muted/danger） |
-| 该服务的模型 | 竖列 gap 8：标题行（标题 + 右侧「拉取模型」small outline）→ 搜索框 → 计数行（「已选 N / 共 M」`font_size_sm` + 右侧「全选 / 清空」文字按钮）→ 模型复选列表 → 手动输入行（输入框 fill + 「添加」同高按钮） |
+| 该服务的模型 | 竖列 gap 8：标题行（标题 + 右侧「拉取模型」small outline）→ 搜索框 → 计数行（「已选 N / 共 M」`font_size_sm` + 右侧「全选 / 清空」文字按钮）→ 模型复选列表 → 手动输入行（与 API key 同款外框：`unframed` 输入框 fill + 框内尾部加号 `Plus` 图标按钮，tooltip「添加」，框延伸到内容右缘） |
 | 模型复选行 | 最小高 **36**、横向 gap 8、左右 4；名称 `font_size`、参数行 `font_size_sm` muted |
 | 已添加模型 | 竖列 gap 8：标题行（标题 + 数量）→ 搜索框 → 已添加列表 |
-| 已添加模型行 | 最小高 **42**、横向 gap 8、左右 8、圆角 8；名称 `font_size`、参数行 `font_size_sm` muted、右侧开关 + 「移除」 |
+| 已添加模型行 | 最小高 **42**、横向 gap 8、左右 8、圆角 8、底色 `muted.alpha(0.12)`（微弱浅灰）；名称 `font_size`、参数行 `font_size_sm` muted、右侧开关 + 「移除」；展开/收起参数面板同样走垂直折叠动效 |
 | 页脚 | 固定在面板底部（不随内容滚动）：右对齐 gap 8，ghost「取消」+ primary「保存」 |
 
 ### 4.4 翻译页：免费源 / 模型商下拉
@@ -153,6 +153,7 @@ cpui 的 `Dialog` 宽度固定 512（`popup.rs` 的 `DIALOG_WIDTH`；结构体�
 - 左右留白：只给滚动容器上下限位（`max_h`）；内容列 `pl 4 / pr 20`（含面板 20 内边距后视觉各 **24**），标题与页脚同边距；滚动条右缘距面板边框 **6**，内容与条之间 13（悬停加宽后 8）。滚动条 overlay 在容器右缘，默认不占内容宽；内容与条之间 8（悬停加宽后 4），极限值 = 条最宽 10 + inset 2 + 安全 4 = 16。
 - 控件同行一致：API key 的「测试连接」收进输入框外框内（与遮蔽眼睛同排靠右），外框占满整行到内容右缘；
   同一行不出现不等高、不等宽的控件。
+- 编辑框内两条发丝分隔线（高级设置之后、模型区之后）与内容等宽，不缩进。
 - 探测反馈（拉取模型 / 测试连接）：**不在行内加提示行**（出现/消失会撑高面板闪动）。
   进行中只体现在按钮上（「拉取模型」文字不变、前置图标换 spinner 旋转并禁用；测试连接按钮
   保留占位、忽略点击）；

@@ -7,7 +7,9 @@ use aimio_i18n::Text;
 use cpui::{IconName, Ui};
 
 use crate::app::App;
-use crate::settings::settings_editor::{Busy, ProviderEdit, Request, selected_count, tokens};
+use crate::settings::settings_editor::{
+    Busy, ProviderEdit, Request, input_frame, selected_count, tokens,
+};
 use crate::ui::tokens::{SPACE_1, SPACE_2};
 
 /// 上段:该服务的模型(勾选写进草稿)。
@@ -111,19 +113,15 @@ pub(crate) fn available(
 
         let placeholder = app.tr(Text::SettingsAddModelPlaceholder);
         let add = app.tr(Text::SettingsAddModel);
-        ui.row()
-            .w_fill()
-            .gap(SPACE_2)
-            .items_center()
-            .children(|ui| {
-                ui.text_input(&mut edit.manual)
-                    .focus_ring(false)
-                    .placeholder(placeholder)
-                    .w_fill();
-                if ui.button(add).outline().small().clicked() {
-                    manual_added = true;
-                }
-            });
+        input_frame(ui, |ui| {
+            ui.text_input(&mut edit.manual)
+                .placeholder(placeholder)
+                .w_fill()
+                .unframed();
+            if crate::ui::components::icon_button(ui, IconName::Plus, add).clicked() {
+                manual_added = true;
+            }
+        });
     });
 
     for (id, checked) in toggles {
@@ -165,6 +163,7 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
     let mut enable: Option<(String, bool)> = None;
     let mut remove: Option<String> = None;
     let mut sizes: Vec<(String, u32, u32)> = Vec::new();
+    let mut heights: Vec<(String, f32)> = Vec::new();
     let expanded = edit.expanded.clone();
 
     ui.column().w_fill().gap(SPACE_2).children(|ui| {
@@ -192,7 +191,8 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
                     model.name.clone()
                 };
                 let summary = summary(app, model);
-                let bg = muted.alpha(0.35);
+                // 已添加模型行底色:微弱浅灰(业主口径:比原 0.35 降 2~3 档)。
+                let bg = muted.alpha(0.12);
                 ui.column().w_fill().children(|ui| {
                     ui.row()
                         .w_fill()
@@ -232,15 +232,23 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
                                 remove = Some(id.clone());
                             }
                         });
-                    if open {
-                        let mut context = model.context_window.unwrap_or(0);
-                        let mut output = model.max_output.unwrap_or(0);
-                        params(ui, app, model, &mut context, &mut output);
-                        if context != model.context_window.unwrap_or(0)
-                            || output != model.max_output.unwrap_or(0)
-                        {
-                            sizes.push((id.clone(), context, output));
-                        }
+                    let mut context = model.context_window.unwrap_or(0);
+                    let mut output = model.max_output.unwrap_or(0);
+                    let known = edit.expanded_heights.get(&id).copied().unwrap_or(0.);
+                    let measured = crate::ui::motion::fold_vertical(
+                        ui,
+                        ("model-params", id.as_str()),
+                        open,
+                        known,
+                        |ui| params(ui, app, model, &mut context, &mut output),
+                    );
+                    if context != model.context_window.unwrap_or(0)
+                        || output != model.max_output.unwrap_or(0)
+                    {
+                        sizes.push((id.clone(), context, output));
+                    }
+                    if measured != known {
+                        heights.push((id.clone(), measured));
                     }
                 });
             }
@@ -270,6 +278,9 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
             model.max_output = (output > 0).then_some(output);
         }
     }
+    for (id, height) in heights {
+        edit.expanded_heights.insert(id, height);
+    }
 }
 
 /// 参数面板:上下文 / 输出可改;推理与附件按目录只读展示。
@@ -291,9 +302,11 @@ fn params(
         .pr(SPACE_2)
         .pb(SPACE_2)
         .children(|ui| {
-            ui.row().gap(SPACE_2).items_center().children(|ui| {
+            ui.row().items_center().gap(SPACE_2).children(|ui| {
                 ui.text(context_label).text_size(small).text_color(muted);
                 ui.number_input(context, 0..=2_000_000).w(110);
+            });
+            ui.row().items_center().gap(SPACE_2).children(|ui| {
                 ui.text(output_label).text_size(small).text_color(muted);
                 ui.number_input(output, 0..=200_000).w(110);
             });
