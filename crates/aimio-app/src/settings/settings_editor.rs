@@ -13,7 +13,7 @@ use aimio_i18n::{Text, fill};
 use cpui::{IconName, Ui};
 
 use crate::app::App;
-use crate::ui::tokens::{SPACE_2, SPACE_3};
+use crate::ui::tokens::{SPACE_1, SPACE_2, SPACE_3};
 
 /// 编辑草稿:打开对话框时构造,保存或取消即丢弃(原版 `ProviderEditor`)。
 pub(crate) struct ProviderEdit {
@@ -257,9 +257,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let Some(mut edit) = app.settings_edit.take() else {
         return;
     };
-    if ui.dialog_dismissed("provider-edit") {
-        return;
-    }
     if !ui.is_dialog_open("provider-edit") {
         ui.open_dialog("provider-edit");
     }
@@ -306,6 +303,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             };
                             let heading_url = edit.base_url.trim().to_owned();
                             let small = ui.theme().font_size_sm;
+                            let size = ui.theme().font_size;
                             let title_size = ui.theme().font_size + 2.;
                             let muted = ui.theme().muted_foreground;
                             let logo_hint = edit.models.first().map(|model| model.id.clone());
@@ -356,24 +354,27 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                 && !aimio_translate::is_local_endpoint(edit.base_url.trim());
                             let key_hint =
                                 key_error.then(|| app.tr(Text::SettingsProviderKeyMissing));
+                            let advanced_open = edit.advanced;
                             ui.row()
                                 .w_fill()
                                 .items_center()
-                                .gap(SPACE_2)
+                                .gap(SPACE_1)
                                 .children(|ui| {
-                                    if ui
-                                        .button(advanced_label)
-                                        .ghost()
-                                        .small()
-                                        .icon(if edit.advanced {
-                                            IconName::ChevronDown
-                                        } else {
-                                            IconName::ChevronRight
-                                        })
-                                        .clicked()
+                                    let chevron = if advanced_open {
+                                        IconName::ChevronDown
+                                    } else {
+                                        IconName::ChevronRight
+                                    };
+                                    if crate::ui::components::icon_button(
+                                        ui,
+                                        chevron,
+                                        advanced_label,
+                                    )
+                                    .clicked()
                                     {
                                         edit.advanced = !edit.advanced;
                                     }
+                                    ui.text(advanced_label).text_size(size);
                                     if let Some(hint) = key_hint {
                                         let danger = ui.theme().danger;
                                         ui.text(hint).text_size(small).text_color(danger);
@@ -423,6 +424,10 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 });
         });
     });
+    // 点面板外(scrim)或 Esc:关闭即丢弃草稿(cpui 要求声明之后再问)。
+    if ui.dialog_dismissed("provider-edit") {
+        return;
+    }
 
     let save = matches!(request.as_ref(), Some(Request::Save));
     match request {

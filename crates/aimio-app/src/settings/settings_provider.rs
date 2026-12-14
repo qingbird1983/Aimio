@@ -226,10 +226,6 @@ fn render_add_dialog(app: &mut App, ui: &mut Ui<'_>) {
     if !app.settings_add_open {
         return;
     }
-    if ui.dialog_dismissed("provider-add") {
-        app.settings_add_open = false;
-        return;
-    }
     if !ui.is_dialog_open("provider-add") {
         ui.open_dialog("provider-add");
     }
@@ -340,6 +336,11 @@ fn render_add_dialog(app: &mut App, ui: &mut Ui<'_>) {
                 });
         });
     });
+    // 点面板外(scrim)或 Esc:关闭并丢弃筛选(cpui 要求声明之后再问)。
+    if ui.dialog_dismissed("provider-add") {
+        app.settings_add_open = false;
+        return;
+    }
     if let Some((name, base_url)) = chosen {
         ui.close_dialog("provider-add");
         app.settings_add_open = false;

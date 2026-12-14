@@ -121,7 +121,7 @@ pub(crate) fn slug(name: &str, base_url: &str, model_hint: Option<&str>) -> Opti
 | 内容 | 竖列 gap **12** |
 | 标题行 | 横向 gap **10**、items_center；logo **32**（内部图 24.96）；右侧竖列 gap **1**：名称 `font_size_heading`、基址 `font_size_sm` muted，均 truncate |
 | API key | 竖列 gap **4**：标签 `font_size_sm` muted + 一个容器框（fill，高 **32**、圆角 `theme.radius`、1px 边框、底色 `surface`；悬停 `border_strong`、内部聚焦 `accent`）内：输入框 `unframed` fill（内置遮蔽眼睛）+ 尾部测试连接 `Play` 图标按钮（24×24、ghost、tooltip「测试连接」）；眼睛与测试按钮都在框内右侧，框延伸到内容右缘 |
-| 高级设置切换 | ghost small：chevron + 「高级设置」；同行右侧余量放错误提示（`font_size_sm`，danger）；展开/收起走垂直折叠动效（`motion::fold_vertical`，≈0.2s，按上次测得的内容高度裁剪） |
+| 高级设置切换 | 与「该服务的模型」同款折叠头：`icon_button` chevron（24×24） + gap 4 + 标题 `font_size`；同行右侧余量放错误提示（`font_size_sm`，danger）；展开/收起走垂直折叠动效（`motion::fold_vertical`，≈0.2s，按上次测得的内容高度裁剪） |
 | 高级字段行（展开） | 横向 items_start、gap **12**；标签列宽 **92**、上内距 8、`font_size`；控件列 fill、gap **4**（控件 + 说明 `font_size_sm` muted/danger） |
 | 该服务的模型 | 可折叠（默认展开）：标题行（chevron 图标按钮切换 + 标题 + 右侧「拉取模型」small outline）→ 折叠内容（竖列 gap 8：搜索框 → 计数行（「已选 N / 共 M」`font_size_sm` + 右侧「全选 / 清空」文字按钮）→ 模型复选列表）；展开/收起走垂直折叠动效（≈0.2s） |
 | 模型复选行 | 最小高 **36**、横向 gap 8、左右 4；名称 `font_size`、参数行 `font_size_sm` muted |
@@ -155,6 +155,8 @@ cpui 的 `Dialog` 宽度固定 512（`popup.rs` 的 `DIALOG_WIDTH`；结构体�
 - 控件同行一致：API key 的「测试连接」收进输入框外框内（与遮蔽眼睛同排靠右），外框占满整行到内容右缘；
   同一行不出现不等高、不等宽的控件。
 - 编辑框内两条发丝分隔线（高级设置之后、模型区之后）与内容等宽，不缩进。
+- 面板外点击 / Esc：编辑模型商与添加服务都随 cpui scrim 关闭并丢弃草稿；
+  `dialog_dismissed` 必须在 `ui.dialog(..)` 声明之后的同一帧查询（声明前查恒为 false，P-012）。
 - 探测反馈（拉取模型 / 测试连接）：**不在行内加提示行**（出现/消失会撑高面板闪动）。
   进行中只体现在按钮上（「拉取模型」文字不变、前置图标换 spinner 旋转并禁用；测试连接按钮
   保留占位、忽略点击）；
