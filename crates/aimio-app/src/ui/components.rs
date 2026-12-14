@@ -12,34 +12,55 @@ use cpui::Ui;
 
 /// 图标按钮的唯一入口:ghost、24×24、图标随 small 档;悬停高亮铺满整个盒子,
 /// 图标由组件从浅灰加深到前景(界面图标标准见 `docs/design/ui/icon-system.md`)。
+/// 悬停气泡 = 圆形(半径 12 = 盒宽一半),不再露出方角。
 pub(crate) fn icon_button(
     ui: &mut Ui<'_>,
     icon: cpui::IconName,
     tooltip: impl std::fmt::Display,
 ) -> cpui::Response {
-    ui.button("")
-        .ghost()
-        .small()
-        .icon(icon)
-        .icon_only()
-        .tooltip(tooltip)
-        .response()
+    // 按钮本身没有圆角参数:套一层 24 圆角 12 + overflow_hidden,把悬停底色裁成圆气泡。
+    let (response, _) = ui
+        .column()
+        .w(24.)
+        .h(24.)
+        .rounded(12.)
+        .overflow_hidden()
+        .children_with_response(|ui| {
+            ui.button("")
+                .ghost()
+                .small()
+                .icon(icon)
+                .icon_only()
+                .tooltip(tooltip)
+                .response()
+        });
+    response
 }
 
 /// 主工具条的图标按钮(文档/宫格/设置顶栏、侧栏头部):32×32,medium 档。
 ///
 /// 行内/列表行尾仍用 [`icon_button`](24);两档之外不再自定尺寸。
+/// 悬停气泡 = 圆形(半径 16 = 盒宽一半)。
 pub(crate) fn toolbar_button(
     ui: &mut Ui<'_>,
     icon: cpui::IconName,
     tooltip: impl std::fmt::Display,
 ) -> cpui::Response {
-    ui.button("")
-        .ghost()
-        .icon(icon)
-        .icon_only()
-        .tooltip(tooltip)
-        .response()
+    let (response, _) = ui
+        .column()
+        .w(32.)
+        .h(32.)
+        .rounded(16.)
+        .overflow_hidden()
+        .children_with_response(|ui| {
+            ui.button("")
+                .ghost()
+                .icon(icon)
+                .icon_only()
+                .tooltip(tooltip)
+                .response()
+        });
+    response
 }
 
 /// 分组标题:卡片上方的标题(原版 15px,前景 80%,不是小号灰字)。

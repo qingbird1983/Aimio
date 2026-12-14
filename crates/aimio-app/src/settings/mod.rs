@@ -84,11 +84,14 @@ impl Section {
 /// 内容列在滚动区内水平居中,页面自带顶栏(不画文档顶栏)。
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let nav = app.sidebar_visible(ui.window_size().0);
+    // 与文档侧栏同一条 fold 口径(§5):占位宽度随进度伸缩,关闭途中年仍渲染到 0。
+    let progress = crate::ui::motion::fold(ui, "settings-nav", nav);
+    let showing = nav || progress > 0.001;
     let background = ui.theme().background;
     ui.column().w_fill().h_fill().bg(background).children(|ui| {
         ui.row().w_fill().h_fill().children(|ui| {
-            if nav {
-                nav_column(app, ui);
+            if showing {
+                nav_column(app, ui, progress);
             }
             ui.column().w_fill().h_fill().children(|ui| {
                 ui.row()
@@ -99,8 +102,13 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                     .pl(if nav { 28. } else { 12. })
                     .pr(0.)
                     .children(|ui| {
-                        if !nav && ui.button("").ghost().icon(IconName::Sidebar).clicked() {
-                            app.sidebar_open = true;
+                        if !nav {
+                            let toggle = app.tr(Text::ToggleSidebar);
+                            if crate::ui::components::toolbar_button(ui, IconName::Sidebar, toggle)
+                                .clicked()
+                            {
+                                app.sidebar_open = true;
+                            }
                         }
                         ui.column().h_fill().w_fill().drag_window();
                         crate::shell::title_bar::window_controls(app, ui);
@@ -112,46 +120,54 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
 }
 
 /// 左导航 rail(280,与文档侧栏同宽):顶部 48 区两个按钮 + 「设置」标题 + 7 行。
-fn nav_column(app: &mut App, ui: &mut Ui<'_>) {
+/// 外层按 fold 进度收窄并裁剪,内层保持 280 固定宽度,动画期间内容不被挤扁。
+fn nav_column(app: &mut App, ui: &mut Ui<'_>, progress: f32) {
     let panel = ui.theme().muted;
     ui.column()
-        .w(SETTINGS_NAV_WIDTH)
+        .w(SETTINGS_NAV_WIDTH * progress)
         .h_fill()
-        .bg(panel)
+        .overflow_hidden()
         .children(|ui| {
-            // 顶部 48 区:右对齐 [返回文档, 收起侧栏](原版 render_settings_nav)。
-            ui.row()
-                .w_fill()
-                .h(crate::shell::title_bar::BAR_HEIGHT)
-                .items_center()
-                .justify_end()
-                .gap(4.)
-                .px(14.)
+            ui.column()
+                .w(SETTINGS_NAV_WIDTH)
+                .h_fill()
+                .bg(panel)
                 .children(|ui| {
-                    let back = app.tr(Text::SettingsBack);
-                    if crate::ui::components::toolbar_button(ui, IconName::ArrowLeft, back)
-                        .clicked()
-                    {
-                        app.main_view = crate::app::MainView::Document;
-                    }
-                    let toggle = app.tr(Text::ToggleSidebar);
-                    if crate::ui::components::toolbar_button(ui, IconName::Sidebar, toggle)
-                        .clicked()
-                    {
-                        app.sidebar_open = false;
-                    }
+                    // 顶部 48 区:右对齐 [返回文档, 收起侧栏](原版 render_settings_nav)。
+                    ui.row()
+                        .w_fill()
+                        .h(crate::shell::title_bar::BAR_HEIGHT)
+                        .items_center()
+                        .justify_end()
+                        .gap(4.)
+                        .px(14.)
+                        .children(|ui| {
+                            let back = app.tr(Text::SettingsBack);
+                            if crate::ui::components::toolbar_button(ui, IconName::ArrowLeft, back)
+                                .clicked()
+                            {
+                                app.main_view = crate::app::MainView::Document;
+                            }
+                            let toggle = app.tr(Text::ToggleSidebar);
+                            if crate::ui::components::toolbar_button(ui, IconName::Sidebar, toggle)
+                                .clicked()
+                            {
+                                app.sidebar_open = false;
+                            }
+                        });
+                    // 导航行(30 行 / 28 高亮,sidebar_item)。
+                    ui.scroll().w_fill().h_fill().children(|ui| {
+                        ui.column().w_fill().px(14.).children(|ui| {
+                            ui.text(app.tr(Text::Settings)).text_size(15.).mx(4.).mb(6.);
+                            let labels: [&'static str; 7] =
+                                Section::ALL.map(|section| section.label(app));
+                            for (section, label) in Section::ALL.into_iter().zip(labels) {
+                                ui.sidebar_item(&mut app.settings_section, section, label)
+                                    .icon(section.icon());
+                            }
+                        });
+                    });
                 });
-            // 导航行(30 行 / 28 高亮,sidebar_item)。
-            ui.scroll().w_fill().h_fill().children(|ui| {
-                ui.column().w_fill().px(14.).children(|ui| {
-                    ui.text(app.tr(Text::Settings)).text_size(15.).mx(4.).mb(6.);
-                    let labels: [&'static str; 7] = Section::ALL.map(|section| section.label(app));
-                    for (section, label) in Section::ALL.into_iter().zip(labels) {
-                        ui.sidebar_item(&mut app.settings_section, section, label)
-                            .icon(section.icon());
-                    }
-                });
-            });
         });
 }
 
