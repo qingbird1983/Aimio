@@ -132,7 +132,7 @@ fn main() {
     if wait_ms > 0 {
         let deadline = std::time::Instant::now() + std::time::Duration::from_millis(wait_ms);
         while std::time::Instant::now() < deadline {
-            harness.frame();
+            harness.advance(std::time::Duration::from_millis(5));
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         harness.settle();
@@ -163,7 +163,7 @@ fn main() {
     if after_ms > 0 {
         let deadline = std::time::Instant::now() + std::time::Duration::from_millis(after_ms);
         while std::time::Instant::now() < deadline {
-            harness.frame();
+            harness.advance(std::time::Duration::from_millis(5));
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         harness.settle();

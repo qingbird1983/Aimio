@@ -53,7 +53,7 @@ pub(crate) fn fields(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
     };
     field(ui, name_label, name_hint, name_bad, &mut |ui| {
         ui.text_input(&mut edit.name)
-            .focus_bordered(false)
+            .focus_ring(false)
             .placeholder(name_label)
             .w_fill();
     });
@@ -64,13 +64,13 @@ pub(crate) fn fields(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
     };
     field(ui, url_label, url_hint, url_bad, &mut |ui| {
         ui.text_input(&mut edit.base_url)
-            .focus_bordered(false)
+            .focus_ring(false)
             .placeholder(url_label)
             .w_fill();
     });
     field(ui, env_label, String::new(), false, &mut |ui| {
         ui.text_input(&mut edit.key_env)
-            .focus_bordered(false)
+            .focus_ring(false)
             .placeholder("DEEPSEEK_API_KEY")
             .w_fill();
     });

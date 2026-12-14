@@ -315,7 +315,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                 ui.text(key_label).text_size(small).text_color(muted);
                                 ui.row().w_fill().gap(8.).items_center().children(|ui| {
                                     ui.text_input(&mut edit.api_key)
-                                        .focus_bordered(false)
+                                        .focus_ring(false)
                                         .password()
                                         .revealable()
                                         .placeholder(key_label)
