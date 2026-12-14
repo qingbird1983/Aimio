@@ -345,7 +345,9 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsDisableThinkingDesc => {
             "Translation does not need reasoning; only services that support the parameter are affected."
         }
-        Text::SettingsTestModelDesc => "Check the provider with one model-list request.",
+        Text::SettingsTestModelDesc => {
+            "Send the current model a short sentence and check its reply."
+        }
         Text::SettingsModelDesc => {
             "The model used for translation; switching affects later translations only."
         }

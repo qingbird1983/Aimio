@@ -293,17 +293,21 @@ fn test_row(app: &mut App, ui: &mut Ui<'_>, testing: bool, description: Text) {
             crate::settings::settings_probe::test_free_source(app, ui, source);
         }
         TranslationEngine::Model => {
-            let target = app
-                .config
-                .translation_selection()
-                .map(|(provider, _)| (provider.base_url.clone(), provider.effective_api_key()));
-            if let Some((base_url, api_key)) = target {
-                crate::settings::settings_probe::test_connection(
+            let target = app.config.translation_selection().map(|(provider, model)| {
+                (
+                    provider.base_url.clone(),
+                    provider.effective_api_key(),
+                    model.id.clone(),
+                )
+            });
+            if let Some((base_url, api_key, model)) = target {
+                crate::settings::settings_probe::test_model(
                     app,
                     ui,
-                    "translation",
                     base_url,
                     api_key,
+                    model,
+                    app.config.translation_disable_reasoning(),
                 );
             }
         }

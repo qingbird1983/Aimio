@@ -135,9 +135,10 @@ pub(crate) fn slug(name: &str, base_url: &str, model_hint: Option<&str>) -> Opti
 | 元素 | 规格 |
 |---|---|
 | 触发按钮 | 高 32、圆角 8、1px 边框、底色 `background`；内距 10；logo **16** + gap 6 + 名称 `font_size` + 右侧 `ChevronDown` 12 muted；宽度保持现状 200/220 |
-| 下拉面板 | 最小宽 = 触发宽、圆角 8、1px 边框、内距 4、行高 **30** |
+| 下拉面板 | 宽 = 触发宽（200 / 220）、左缘与触发框左缘对齐（`DropdownMenu::width` + `Align::Start`）、圆角 8、1px 边框、内距 4、行高 **30** |
 | 选项行 | 左右内距 **10**、logo **16** + gap 8 + 名称；当前项行尾 `Check` 12 且文字加深 |
 | 免费源 logo | `FreeSource::Microsoft → microsoft`、`FreeSource::Google → google` |
+| 测试连接（翻译页） | 免费源：发一句「Hello, world.」短翻译；大模型：给**当前模型商下选中的当前模型**发同一句短文本，走一次真实翻译请求（带 `disable_reasoning` 与代理），按模型回复判断连通；成功 toast「测试通过：{回复文本}」，失败「连接失败：{error}」。与模型配置页的 `GET /models` 探测不同 |
 
 ## 5. 对话框尺寸与滚动（2026-12-14 决策）
 

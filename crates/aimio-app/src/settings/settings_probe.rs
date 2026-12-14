@@ -152,6 +152,33 @@ pub(crate) fn test_free_source(
     });
 }
 
+/// 测试翻译模型(翻译页):给当前模型发一句短文本,按它的回复确认连通
+/// (与模型页的模型列表探测不同,这里走一次真实翻译请求)。
+pub(crate) fn test_model(
+    app: &mut App,
+    ui: &mut cpui::Ui<'_>,
+    base_url: String,
+    api_key: String,
+    model: String,
+    disable_reasoning: bool,
+) {
+    let proxy = crate::boot::static_proxy_from_config(&app.config.proxy);
+    let locale = app.locale;
+    spawn(app, ui, move || {
+        let provider = OpenAiCompatible::new(base_url, api_key, model)
+            .with_proxy(proxy.as_deref())
+            .disable_reasoning(disable_reasoning);
+        let request = aimio_translate::TranslationRequest::to_chinese("Hello, world.");
+        let cancel = aimio_translate::CancelToken::new();
+        ProbeEvent::Free(
+            provider
+                .translate(&request, &cancel, &mut |_| {})
+                .map(|text| text.trim().to_owned())
+                .map_err(|error| error.message(locale)),
+        )
+    });
+}
+
 /// 每帧收割探测结果。
 pub(crate) fn poll(app: &mut App) {
     let Some(rx) = app.probe_rx.as_ref() else {

@@ -303,7 +303,7 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsGoModels => "去模型页",
         Text::SettingsNoModelHint => "还没有可用的模型商；先去「模型」页添加模型商与 key。",
         Text::SettingsDisableThinkingDesc => "翻译不需要思考；仅对支持该参数的服务生效。",
-        Text::SettingsTestModelDesc => "用一次模型列表请求验证模型商是否可用。",
+        Text::SettingsTestModelDesc => "给当前模型发一句短文本，按它的回复验证是否连通。",
         Text::SettingsModelDesc => "翻译使用的模型；切换后只影响之后的翻译。",
         Text::SettingsModelProviderDesc => "当前使用的大模型服务商。",
         Text::MenuRefresh => "刷新",

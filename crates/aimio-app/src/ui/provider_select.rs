@@ -58,46 +58,50 @@ pub(crate) fn select(
                 .text_color(muted);
         })
         .1;
-    let align = crate::ui::components::menu_align(ui, &trigger);
+    // 面板与触发框同宽、左缘对齐(需求:下拉面板向左加宽到和上面框一样长)。
+    let align = cpui::Align::Start;
     let mut chosen = None;
-    ui.dropdown_menu(&trigger).align(align).children(|ui| {
-        for option in options {
-            let key = ("provider-select", option.value.clone());
-            let lit = ui.local_mut(&key, || false, |state| *state);
-            let row = ui
-                .row()
-                .w_fill()
-                .min_h(30.)
-                .px(10.)
-                .gap(8.)
-                .items_center()
-                .rounded(6.);
-            let row = if lit { row.bg(hover) } else { row };
-            let response = row
-                .children_with_response(|ui| {
-                    provider_logo::show(
-                        ui,
-                        &option.logo_name,
-                        &option.logo_url,
-                        option.logo_hint.as_deref(),
-                        16.,
-                    );
-                    ui.text(option.label.clone()).text_size(size).truncate();
-                    ui.spacer();
-                    if current == Some(option.value.as_str()) {
-                        let ink = ui.theme().foreground;
-                        ui.icon(IconName::Check)
-                            .size(crate::ui::tokens::ICON_SM)
-                            .text_color(ink);
-                    }
-                })
-                .1;
-            ui.local_mut(&key, || false, |state| *state = response.hovered());
-            if response.clicked() {
-                chosen = Some(option.value.clone());
-                ui.close_popover();
+    ui.dropdown_menu(&trigger)
+        .align(align)
+        .width(width)
+        .children(|ui| {
+            for option in options {
+                let key = ("provider-select", option.value.clone());
+                let lit = ui.local_mut(&key, || false, |state| *state);
+                let row = ui
+                    .row()
+                    .w_fill()
+                    .min_h(30.)
+                    .px(10.)
+                    .gap(8.)
+                    .items_center()
+                    .rounded(6.);
+                let row = if lit { row.bg(hover) } else { row };
+                let response = row
+                    .children_with_response(|ui| {
+                        provider_logo::show(
+                            ui,
+                            &option.logo_name,
+                            &option.logo_url,
+                            option.logo_hint.as_deref(),
+                            16.,
+                        );
+                        ui.text(option.label.clone()).text_size(size).truncate();
+                        ui.spacer();
+                        if current == Some(option.value.as_str()) {
+                            let ink = ui.theme().foreground;
+                            ui.icon(IconName::Check)
+                                .size(crate::ui::tokens::ICON_SM)
+                                .text_color(ink);
+                        }
+                    })
+                    .1;
+                ui.local_mut(&key, || false, |state| *state = response.hovered());
+                if response.clicked() {
+                    chosen = Some(option.value.clone());
+                    ui.close_popover();
+                }
             }
-        }
-    });
+        });
     chosen
 }
