@@ -2,7 +2,7 @@
 
 > 模板文件:每轮会话收尾**整体重写**本卡(覆盖式,不追加),≤ 150 行(规则见 `.agents/README.md`)。
 
-- 更新:2026-12-15(会话主题:**Phase-2 规划落盘——动效标准库组件化与布局过渡 pilot**)
+- 更新:2026-12-15(会话主题:**Phase-2 开工:W1/W2/W4 完成,W3 `motion_lab` 原型待所有者定参**)
 
 ## 当前状态(对照 roadmap 看板)
 
@@ -17,7 +17,7 @@
   Disconnected 收尾;translate 库五处(prune 保护 fallback、坏缓存隔离 `.json.bad`、免费源
   字节口径统一、SSE error/4xx body 透出、1MB 上限);代理探测按状态码加严 + 输入防抖 +
   下载超限报错。门禁 test 318 全绿后提交。
-- **Q-113 / Q-114 已完成**(未提交,工作树待本轮最终提交):性能五处(标题缓存 6 失效点、
+- **Q-113 / Q-114 已完成**(提交 `97cc591`):性能五处(标题缓存 6 失效点、
   `same_path` 写法快速路径、字数挂变更点、宫格缓存按栈链回收、providers 免每帧 clone);
   精简批次(i18n 407→337 删 70 确死 key、`node_at`/`block_at` 收缩 `pub(crate)`、
   `Prepared` re-export 移除、缓存路径 Windows 归一、recent 归一键、rail_opacity 收敛、
@@ -37,36 +37,52 @@
   W4 债务小批次(Q-115 i18n app 侧归一 / Q-116 删 `node_at`/`block_at` / Q-117 免费源 4xx body
   透出)。不做:仓库管理本身(Git/网络另立 ADR)、读 Windows 系统减动效偏好、发布与 Q-098;
   Phase-1 验收清单所有者并行收尾。
+- **Phase-2 进度(2026-12-15)**:
+  - W1 ✅ `ae78437`:动效标准库拆 `ui/motion/{mod,spring,presence}` + `gallery/motion.rs`;
+    侧栏/目录/设置导航接入 `Presence`;`reduce_motion` 配置 + 外观页开关 + 全链路即时终态
+    (`theme.motion=0`、`Spring::snap`、`Presence` reduced、转场跳过快照/时钟)。
+  - W2 ✅ `c24772c`:卡片按钮 `CardButtons { new, more }` 参数化(空集可点);
+    转场骨架 `transition.rs` 场景无关(`ViewKey` + `ViewSource { key, main, capture }`),
+    宫格快照来源移 `gallery/snapshot.rs`。
+  - W3 原型 📦 `6308f79`:`examples/motion_lab.rs`(4/9/16 张、反向、窗口拉伸连续跟随、
+    整卡缩放/重排、第二调用者仓库卡、k/c 滑杆、慢放 ×0.25、`--shot` 自检)——**待所有者实机目测定参**。
+  - W4 ✅ `c4fe24f`:Q-115 i18n app 侧归一(语言下拉/Provider* 4 key/预设携带 kind/删
+    `ThemeLight`/`ThemeDark`)、Q-116 删 `node_at`/`block_at`、Q-117 免费源 4xx body 原因透出。
+  - 当前门禁:`cargo test --workspace --locked` 323 例全绿;fmt / clippy(0 告警)/
+    check-size(通过,2 项既有提醒)/ check-secrets 通过。
 - 版本控制:本地 git(main);无远端;无 tag。最新提交见 git log。
 
 ## 上一轮完成了什么(3~5 条)
 
-- 审计 10 报告落盘并登记 design/README.md(`73ec5b3`),看板建 Q-109~Q-114 六行任务单。
-- 第一波三包并行(translate 库 / config+update / app 后台与数据完整性),验收后提交 `1e2d590`。
-- 第二波 app 性能五处 + 第三波 i18n/md/translate 精简与 config/app 收尾小项,逐包验收。
-- 行数门禁触发两文件拆分,按职责切分(API 不变,测试全绿)。
-- 收尾:看板结单、CHANGELOG 批次条目、P-013/P-014 沉淀、本卡重写。
+- Phase-2 re-grilling 三轮定稿,方案落 [plans/phase-2-motion-kit.md](../docs/design/plans/phase-2-motion-kit.md),
+  看板建 Phase-2 行 + Q-115~Q-117(`7a8436b`)。
+- **W1**(`ae78437`):动效标准库组件化 + `Presence` + `reduce_motion` 外观开关 + 测试。
+- **W2**(`c24772c`):卡片按钮参数化 + 转场骨架与快照来源解耦(宫格既有转场测试全绿)。
+- **W3 原型**(`6308f79`):`examples/motion_lab.rs` 独立原型 + `--shot` 截图自检(已验证 9 张布局出图)。
+- **W4**(`c4fe24f`):Q-115 i18n app 侧归一 / Q-116 删 `node_at`/`block_at` / Q-117 免费源 4xx body 透出。
 
 ## 下一步(下会话从这里开工)
 
-按 **Phase-2 合同** [plans/phase-2-motion-kit.md](../docs/design/plans/phase-2-motion-kit.md) 推进(开工前重读 §2 工作单元与 §3 方案要点):
-1. **W1 动效标准库组件化**:`ui/motion/` 拆 `mod.rs`(规格表+预设)/`spring.rs`/`presence.rs`;
-   宫格弹簧常数与 `CardSpring` 归 `gallery/motion.rs`;侧栏/目录接入 `Presence`;
-   `reduce_motion` 配置 + 外观页可见开关 + 全链路即时终态。
-2. **W2 第二场景前置**:`card_view` 悬停按钮动作集合参数化(可为空);
-   `transition.rs` 按「视图键 + 快照渲染函数」解耦,Enter 360/Exit 340/Switch 280 与连点降级不回归。
-3. **W3 布局过渡 pilot**:`examples/motion_lab.rs` 原型(含简化卡第二调用者)→ 所有者目测定手感参数 →
-   `ui/motion/layout.rs` + 离屏布局测试 → 宫格接入(列数滞后带/窗口拉伸/增删卡/反向/滚动锚定)。
-4. **W4 债务小批次**:Q-115 i18n app 侧归一 / Q-116 删 `node_at`/`block_at` / Q-117 免费源 4xx body 透出。
-5. Phase-1 验收清单继续由所有者勾选(并行,不阻塞);Q-098 等外部条件;
+1. **W3 等所有者定参**:运行 `cargo run --release -p aimio-app --example motion_lab`
+   (源 `crates/aimio-app/examples/motion_lab.rs`;可加 `-- --shot tmp/shots/motion_lab.png` 截图);
+   请所有者确认 **刚度 k / 阻尼 c / 整卡等比缩放 vs 每帧重排 / 手感是否可接受**,
+   把定稿参数写进 `docs/architecture/03-motion-library.md` 或告知实现者。
+2. **W3 收尾(定参后)**:把参数与状态机提炼到 `ui/motion/layout.rs`(多轴弹簧、`layout_rect` /
+   `appearance`、滚动锚定协同、离屏布局测试)→ 宫格接入(列数切换滞后带、窗口拉伸连续过渡、
+   增删卡、反向 retarget、按目标尺寸排版再缩放、总高度变化与滚动协同;`card_view` 调用保持第二
+   调用者不改组件内部);`reduce_motion` 下布局过渡也直接到终态;所有者实机目测。
+3. **Phase-2 收尾**:按合同 §5 验收 A1~A9,写 `docs/design/specs/phase-2/report.md`,
+   更新 `pages.md` 设置页外观行(减少动效)/`architecture/03` 实现状态/CHANGELOG/CONTEXT,
+   收尾三件套(check-size/check-secrets/重写本卡)。
+4. Phase-1 验收清单继续由所有者勾选(并行,不阻塞);Q-098 等外部条件;
    审计 10 修复批次实机抽验(翻译/查找替换/rename 缓存/代理自动检测)。
 
 ## 未决问题
 
 - **Q-098 外部条件**:CI 仍 ubuntu + `F:/` cpui 路径;更新源仍指原项目仓库
   (`aimio-update/src/github.rs:15`,接线前必须改,否则会把用户替换成原版 Aimio)。
-- **Phase-2 已接单**:i18n app 侧归一(Q-115)、删 `node_at`/`block_at`(Q-116)、
-  免费源 4xx body 透出(Q-117)已从本未决区移入看板 §1.1;i18n 宏级 CI 消费检查仍在 backlog。
+- **W3 手感参数**:`motion_lab` 原型默认 k=300 / c=28 / 整卡等比缩放 / 慢放关;待所有者实机目测
+  定稿(缩放策略取舍见原型内切换)。i18n 宏级 CI 消费检查仍在 backlog。
 - cpui 的 `ui.image` 真实转场帧不渲染(已用 `custom_area` 绕过);Switch 场景树行 press 不可达。
 - 翻译链路:分屏滚动同步、译文视图滚动目录高亮。
 - 目录面板 docked 需 ≥1660 宽;models.dev 首次为空;预览 SVG / 远程图片网络策略。
@@ -98,7 +114,11 @@
 - **动效归一判据**:≥2 场景调用 → 归一;单场景定制 → 留业务组。卡片动效属 `gallery` 组件
   (第二场景复用);`ui/motion` 不带业务参数。
 - **动效两类驱动**:cpui `animate_with`(首帧终态、自动重绘、`theme.motion=0` 关闭);
-  `Spring`(自管 dt clamp、未收敛 `request_repaint`、reduce 时直接到目标)。
+  `Spring`(自管 dt clamp、未收敛 `request_repaint`、reduce 时 `snap` 到目标)。
+- **Phase-2 动效边界**:`ui/motion` 不读 `App`,`reduced` 由场景传(`App.config.reduce_motion`);
+  `theme.motion=0` 只关时长类;弹簧/Presence/转场须显式判断 reduce。转场骨架
+  `transition.rs` 只收 `ViewSource { key, main, capture }`(宫格来源 `gallery/snapshot.rs`);
+  卡片按钮集合 `CardButtons { new, more }`(空集 = 不画按钮)。
 - **转场快照 = 窄状态克隆 + custom_area/paint**(P-006);转场时钟用 `ui.elapsed` 帧时钟。
 - **弹簧手感唯一真源 = gallery-cards §5.1**;调手感先改表再改常量;守门测试锁回落过冲 < -0.15。
 - **provider 随配置重建**:配置写回必须走 `refresh_translation_engine`;防抖类输入
