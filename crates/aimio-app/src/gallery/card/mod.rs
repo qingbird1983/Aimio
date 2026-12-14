@@ -31,8 +31,8 @@ const DOCUMENT_RISE: f32 = 4.;
 const DIP_PRESS: f32 = 3.;
 /// 文档卡圆角(§4;Q-088 接 accent 悬停边框时一并启用)。
 const CARD_RADIUS: f32 = 16.;
-/// 悬停按钮(§6):24×24 圆 12,圆心对齐右上圆角(16),故距右/上 4;两颗间距 8。
-const BUTTON: f32 = 24.;
+/// 悬停按钮(§6):20×20 圆 10;文档卡右上、文件夹卡右下,圆心对齐 16 圆角(距边 6);间距 8。
+const BUTTON: f32 = 20.;
 const BUTTON_INSET: f32 = CARD_RADIUS - BUTTON / 2.;
 const BUTTON_GAP: f32 = 8.;
 
@@ -194,19 +194,27 @@ pub(super) fn card_view(ui: &mut Ui<'_>, card: &Card, width: f32, height: f32) -
                     });
             });
 
-        // 5) 悬停按钮(§6):24×24,圆心对齐右上圆角;文件夹卡 + 在左、⋯ 在右,
-        //    文档卡只留 ⋯。透明度 = reveal(过冲值不进透明度),渲染阈值 0.01、
+        // 5) 悬停按钮(§6):20×20;文档卡 ⋯ 在右上,文件夹卡 + / ⋯ 在右下,
+        //    圆心对齐圆角。透明度 = reveal(过冲值不进透明度),渲染阈值 0.01、
         //    命中阈值 0.2。
         let buttons = if pose.flap > 0.01 {
             let reveal = pose.flap.clamp(0., 1.);
             let scale = 0.7 + 0.3 * reveal;
-            let icon = 13. * scale;
-            // 纸张/整卡随悬停上浮,按钮跟着上移,圆心始终与圆角圆心对齐(§6)。
+            let icon = 11. * scale;
+            // 纸张/整卡随悬停上浮,按钮跟着移动,圆心始终与圆角圆心对齐(§6)。
             let lift = if card.dir { HOVER_RISE } else { DOCUMENT_RISE } * pose.flap;
+            // 文件夹卡在下端:bottom 边距随上浮增加;文档卡在上端:top 边距随上浮减少。
+            let edge = if card.dir {
+                BUTTON_INSET + lift
+            } else {
+                BUTTON_INSET - lift
+            };
+            let from_top = !card.dir;
             let more = hover_button(
                 ui,
                 ("gallery-btn-more", &card.path),
-                (BUTTON_INSET, BUTTON_INSET - lift),
+                (BUTTON_INSET, edge),
+                from_top,
                 reveal,
                 |ui| {
                     ui.icon(cpui::IconName::More)
@@ -218,7 +226,8 @@ pub(super) fn card_view(ui: &mut Ui<'_>, card: &Card, width: f32, height: f32) -
                 hover_button(
                     ui,
                     ("gallery-btn-new", &card.path),
-                    (BUTTON_INSET + BUTTON + BUTTON_GAP, BUTTON_INSET - lift),
+                    (BUTTON_INSET + BUTTON + BUTTON_GAP, edge),
+                    from_top,
                     reveal,
                     |ui| {
                         ui.icon(cpui::IconName::Plus)
@@ -248,21 +257,24 @@ pub(super) fn card_view(ui: &mut Ui<'_>, card: &Card, width: f32, height: f32) -
 
 /// 一颗悬停按钮:圆形 + 阴影 + 图标;透明度 = reveal,底色悬停时叠一层 hover 色。
 ///
-/// `at` = (距卡右, 距卡顶) 的边距;圆心与右上圆角圆心对齐(§6)。
+/// `at` = (距卡右, 距卡顶或底) 的边距;`from_top` 选择右上还是右下,圆心与圆角圆心对齐(§6)。
 fn hover_button(
     ui: &mut Ui<'_>,
     key: (&'static str, &std::path::PathBuf),
     at: (f32, f32),
+    from_top: bool,
     reveal: f32,
     icon: impl FnOnce(&mut Ui<'_>),
 ) -> cpui::Response {
     let theme = ui.theme();
     let hovered = ui.local_mut(key, || false, |state| *state);
-    let (_, response) = ui
-        .row()
-        .absolute()
-        .right(at.0)
-        .top(at.1)
+    let row = ui.row().absolute().right(at.0);
+    let row = if from_top {
+        row.top(at.1)
+    } else {
+        row.bottom(at.1)
+    };
+    let (_, response) = row
         .w(BUTTON)
         .h(BUTTON)
         .rounded(BUTTON / 2.)
@@ -271,7 +283,7 @@ fn hover_button(
         } else {
             theme.surface
         })
-        .shadow(5., 1.5, Color::hex(0).alpha(0.18))
+        .shadow(3., 1., Color::hex(0).alpha(0.22))
         .opacity(reveal)
         .items_center()
         .justify_center()

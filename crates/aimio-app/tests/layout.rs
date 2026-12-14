@@ -87,6 +87,39 @@ fn gallery_cards_keep_ratio_columns_and_gap() {
 }
 
 #[test]
+fn card_menu_stays_open_when_pointer_leaves_the_card() {
+    let root = workspace("card-menu");
+    let mut harness = Harness::with(
+        Setup::new().size(1440, 900),
+        aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+    );
+    harness.settle();
+
+    // 悬停文件夹卡后,用右键打开卡片菜单(与 ⋯ 共用 target:卡本体)。
+    harness.hover(Role::Button, "sub");
+    for _ in 0..40 {
+        harness.frame();
+    }
+    let sub = harness.get(Role::Button, "sub").rect();
+    harness.secondary_click_at((sub.x + sub.w / 2., sub.y + sub.h / 2.));
+    harness.settle();
+    let item = "复制路径";
+    harness.get(Role::MenuItem, item);
+
+    // 指针离开卡片、移到菜单项上:菜单挂在卡本体,不能被按钮回落带走。
+    harness.hover(Role::MenuItem, item);
+    for _ in 0..10 {
+        harness.frame();
+    }
+    assert!(
+        harness.find(Role::MenuItem, item).is_some(),
+        "the card menu must stay open while the pointer is on it"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn add_service_picker_lists_presets_and_opens_editor() {
     let root = workspace("settings");
     let mut harness = Harness::with(

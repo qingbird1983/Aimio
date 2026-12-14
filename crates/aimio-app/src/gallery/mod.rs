@@ -172,16 +172,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                         ));
                                         open = Some((card.dir, card.path.clone()));
                                     }
-                                    if hit.hit.secondary_clicked() {
-                                        show_card_menu(
-                                            ui,
-                                            app.locale,
-                                            card_menu_target(card),
-                                            MenuState { dir_count },
-                                            &hit.hit,
-                                            &mut actions,
-                                        );
-                                    }
                                     // 悬停按钮(§6):「+」= 新建文档;「⋯」= 同右键菜单。
                                     if let Some(new_doc) = &hit.new_doc
                                         && new_doc.clicked()
@@ -189,23 +179,25 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                     {
                                         actions.push(MenuAction::NewDocument(card.path.clone()));
                                     }
-                                    if let Some(more) = &hit.more {
-                                        if more.clicked() {
-                                            let rect = more.rect();
-                                            ui.open_context_menu_at(
-                                                more,
-                                                (rect.x + rect.w / 2., rect.y + rect.h / 2.),
-                                            );
-                                        }
-                                        show_card_menu(
-                                            ui,
-                                            app.locale,
-                                            card_menu_target(card),
-                                            MenuState { dir_count },
-                                            more,
-                                            &mut actions,
+                                    if let Some(more) = &hit.more
+                                        && more.clicked()
+                                    {
+                                        let rect = more.rect();
+                                        ui.open_context_menu_at(
+                                            &hit.hit,
+                                            (rect.x + rect.w / 2., rect.y + rect.h / 2.),
                                         );
                                     }
+                                    // 菜单挂在卡本体上、每帧声明:鼠标移到菜单时按钮随悬停回落
+                                    // 或消失,菜单仍可操作;右键打开由 context_menu 自己识别。
+                                    show_card_menu(
+                                        ui,
+                                        app.locale,
+                                        card_menu_target(card),
+                                        MenuState { dir_count },
+                                        &hit.hit,
+                                        &mut actions,
+                                    );
                                 }
                             });
                     }
