@@ -29,6 +29,14 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let (export_label, export_to_label) = (app.tr(Text::ExportTranslation), app.tr(Text::ExportTo));
     let side = app.translation_side_by_side;
     let translation_on = app.translation_on;
+    // 当前视图用前置 ✓ 表示:菜单项不设 checked(勾选标记占行尾 10px,会把快捷键右缘顶偏)。
+    let (translation_icon, side_icon) = if translation_on && !side {
+        (IconName::Check, IconName::Compare)
+    } else if translation_on && side {
+        (IconName::Globe, IconName::Check)
+    } else {
+        (IconName::Globe, IconName::Compare)
+    };
     let frozen = app.layout == Layout::Source;
     let dirty = app.dirty;
     let can_save_as = app.document_path.is_some();
@@ -68,8 +76,7 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
         ui.menu_separator();
         if shortcut(
             ui.menu_item(translation)
-                .icon(IconName::Globe)
-                .checked(translation_on && !side)
+                .icon(translation_icon)
                 .disabled(frozen),
             &app.config,
             "translation_replace",
@@ -80,10 +87,7 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
             ui.close_popover();
         }
         if shortcut(
-            ui.menu_item(side_by_side)
-                .icon(IconName::Compare)
-                .checked(translation_on && side)
-                .disabled(frozen),
+            ui.menu_item(side_by_side).icon(side_icon).disabled(frozen),
             &app.config,
             "translation_side_by_side",
         )

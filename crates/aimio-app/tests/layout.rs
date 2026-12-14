@@ -651,9 +651,9 @@ fn more_menu_has_document_width_views_and_document_actions() {
         harness.get(Role::RadioButton, label);
     }
     // 菜单项右侧的快捷键由 shortcuts::bound 单测覆盖(accesskit 不单独暴露键位文本)。
-    // 译文 / 对照带勾选态(未勾选时也是 CheckBox 角色)。
-    harness.get(Role::MenuItemCheckBox, "译文");
-    harness.get(Role::MenuItemCheckBox, "对照");
+    // 译文 / 对照是普通菜单项:当前视图用前置 ✓ 图标,不再用行尾勾选(会把快捷键右缘顶偏)。
+    harness.get(Role::MenuItem, "译文");
+    harness.get(Role::MenuItem, "对照");
 
     // 右侧按钮的菜单右对齐:面板右缘跟着按钮走,不贴窗口右边(加宽面板才不会被裁)。
     let menus = harness.all(Role::Menu);

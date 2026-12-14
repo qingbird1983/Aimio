@@ -40,6 +40,17 @@ pub(crate) fn icon_button(
     response
 }
 
+/// 透明 1×1 位图:给自绘按钮占住 icon_only 的方形按钮盒。
+///
+/// 没有图标的 ghost 按钮宽度由空文本决定(< 盒宽),外层圆角裁剪会把悬停气泡右侧切平;
+/// 有图标时 cpui 才用 `style.w(height)` 撑成正方形。
+fn blank_icon() -> &'static cpui::Bitmap {
+    static BLANK: std::sync::OnceLock<cpui::Bitmap> = std::sync::OnceLock::new();
+    BLANK.get_or_init(|| {
+        cpui::Bitmap::from_rgba(1, 1, vec![0u8; 4]).expect("1x1 transparent bitmap")
+    })
+}
+
 /// 「更多」三点按钮:官方 More 在 15/13px 图标下点半径不足 1px,
 /// 图标位用透明占位保住按钮盒,三点按按钮尺寸自绘(24 网格坐标)。
 fn more_button(
@@ -48,10 +59,6 @@ fn more_button(
     icon_size: f32,
     tooltip: impl std::fmt::Display,
 ) -> cpui::Response {
-    static BLANK: std::sync::OnceLock<cpui::Bitmap> = std::sync::OnceLock::new();
-    let blank = BLANK.get_or_init(|| {
-        cpui::Bitmap::from_rgba(1, 1, vec![0u8; 4]).expect("1x1 transparent bitmap")
-    });
     let (response, _) = ui
         .column()
         .w(box_size)
@@ -62,7 +69,7 @@ fn more_button(
             let response = ui
                 .button("")
                 .ghost()
-                .icon(blank)
+                .icon(blank_icon())
                 .icon_only()
                 .tooltip(tooltip)
                 .response();
@@ -154,6 +161,7 @@ pub(crate) fn sidebar_toggle_button(
             let response = ui
                 .button("")
                 .ghost()
+                .icon(blank_icon())
                 .icon_only()
                 .tooltip(tooltip)
                 .response();
