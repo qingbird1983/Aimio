@@ -266,7 +266,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             // 内容区最高 = 窗口高减去面板边距、标题、页脚与内边距;小窗口保底 240。
             let max_content = (ui.window_size().1 - 220.).max(240.);
             ui.scroll().w_fill().max_h(max_content).children(|ui| {
-                ui.column().w_fill().gap(SPACE_3).children(|ui| {
+                // 左右边距由内容自己给:滚动条自然落在面板右侧内边距里,不压文字。
+                ui.column().w_fill().px(12.).gap(SPACE_3).children(|ui| {
                     // 品牌标题:名称(空则预设名)+ 基址,logo 取首个模型 id 辅助识别。
                     let heading = if edit.name.trim().is_empty() {
                         edit.kind.preset_name().to_owned()
@@ -370,6 +371,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 .w_fill()
                 .justify_end()
                 .gap(SPACE_2)
+                .px(12.)
                 .pt(12.)
                 .children(|ui| {
                     if ui.button(cancel_label).ghost().clicked() {
