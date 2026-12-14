@@ -180,10 +180,7 @@ fn left_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 app.sidebar_open = !sidebar;
             }
             if app.main_view == MainView::Settings {
-                let back = app.tr(Text::SettingsBack);
-                if crate::ui::components::toolbar_button(ui, IconName::ArrowLeft, back).clicked() {
-                    app.main_view = MainView::Document;
-                }
+                // 设置页的返回入口在左下角(与侧栏底部「设置」同位置),左上只留侧栏开关。
             } else if shows_add(app, sidebar) {
                 let add_label = app.tr(Text::AddFolder);
                 if crate::ui::components::toolbar_button(ui, IconName::FolderPlus, add_label)

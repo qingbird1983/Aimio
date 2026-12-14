@@ -107,8 +107,51 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                     });
                 content(app, ui);
             });
+            // 左下返回入口:与文档侧栏底部「设置」同位置/同尺寸/同悬停高亮(Q-102)。
+            back_entry(app, ui);
         });
     });
+}
+
+/// 左下返回入口(设置页):行高/图标/文字/圆角高亮与侧栏底部设置入口一致。
+fn back_entry(app: &mut App, ui: &mut Ui<'_>) {
+    let label = app.tr(Text::SettingsBack);
+    let theme = ui.theme();
+    let (hover_fill, _) = crate::ui::tokens::row_fills(&theme);
+    let (row_height, muted) = (theme.row_height, theme.muted_foreground);
+    ui.column()
+        .absolute()
+        .left(12.)
+        .bottom(12.)
+        .w(SETTINGS_NAV_WIDTH - 24.)
+        .children(|ui| {
+            let hovered = ui.local_mut("settings-back-row", || false, |state| *state);
+            let row = ui
+                .row()
+                .w_fill()
+                .h(row_height)
+                .items_center()
+                .gap(6.)
+                .px(8.)
+                .rounded(crate::ui::tokens::RADIUS_ITEM);
+            let row = if hovered { row.bg(hover_fill) } else { row };
+            let response = row
+                .children_with_response(|ui| {
+                    ui.icon(IconName::ArrowLeft)
+                        .size(crate::ui::tokens::ICON_MD)
+                        .text_color(muted);
+                    ui.text(label).muted();
+                })
+                .1;
+            ui.local_mut(
+                "settings-back-row",
+                || false,
+                |state| *state = response.hovered(),
+            );
+            if response.clicked() {
+                app.main_view = crate::app::MainView::Document;
+            }
+        });
 }
 
 /// 左导航 rail(280,与文档侧栏同宽):顶部 48 区两个按钮 + 「设置」标题 + 7 行。
