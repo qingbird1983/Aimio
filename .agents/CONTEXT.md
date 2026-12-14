@@ -34,12 +34,12 @@
   (shortcuts 的 `beautify/hint/tooltip`);当前视图用行首 ✓(不用行尾勾选,否则快捷键右缘
   偏 10px);「更多」菜单已拆到 `shell/more_menu.rs`;自绘按钮用透明 1×1 位图占住 icon_only 盒
   (侧栏开关悬停气泡恢复完整圆形)。
-- **Q-108 进行中(第一轮完成,待实机逐项目测)**:模型配置页精修——21 个 Simple Icons
+- **Q-108 进行中(第一轮 UI 已由所有者通过 2026-12-14)**:模型配置页精修——21 个 Simple Icons
   彩色 logo(CC0)铺到服务卡 / 添加服务 / 编辑器标题 / 翻译页下拉,无图首字回退;模型页
-  每服务一卡、添加服务 2 列带图、编辑模型商 512 单栏(标题 logo 32、内容区滚动、页脚固定、
-  测试连接改为输入框右侧同高图标按钮)、翻译页免费源/模型商自绘下拉带 logo。规格见
-  [settings-models](../docs/design/ui/settings-models.md);PNG 由原项目 SVG 转 128px 入库,
-  `Bitmap::from_png` 缓存。未动 cpui。
+  每服务一卡、添加服务 2 列带图、编辑模型商 512 单栏(自绘上楣、内容区滚动、页脚固定、
+  内容左右各 36 像素级对称、滚动条距面板右边 6)、翻译页免费源/模型商自绘下拉带 logo。
+  规格见 [settings-models](../docs/design/ui/settings-models.md)。剩:模型参数 chips、
+  512 下的两栏模型区等交互细调(下一轮)。
 - 测试基线:app 57 + 布局 30;`cargo test --workspace --locked` 全绿。
 - 版本控制:本地 git(main);无远端;无 tag。最新提交见 git log。
 
