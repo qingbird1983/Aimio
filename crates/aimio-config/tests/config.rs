@@ -631,3 +631,20 @@ fn sidebar_width_read_from_disk_is_clamped_into_range() {
         std::fs::remove_file(&path).unwrap();
     }
 }
+
+#[test]
+fn reduce_motion_defaults_off_and_round_trips() {
+    // 缺字段按默认关；显式 true 保存后读回保持。
+    let path = temp_path("reduce-motion");
+    std::fs::write(&path, r#"{"version":6}"#).unwrap();
+    assert!(!Config::load(&path).unwrap().reduce_motion);
+
+    let config = Config {
+        reduce_motion: true,
+        ..Config::default()
+    };
+    config.save(&path).unwrap();
+    assert!(Config::load(&path).unwrap().reduce_motion);
+
+    std::fs::remove_file(&path).unwrap();
+}

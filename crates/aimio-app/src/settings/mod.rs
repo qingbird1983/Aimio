@@ -86,8 +86,9 @@ impl Section {
 /// 内容列在滚动区内水平居中,页面自带顶栏(不画文档顶栏)。
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let nav = app.sidebar_visible(ui.window_size().0);
-    // 与文档侧栏同一条 fold 口径(§5):占位宽度随进度伸缩,关闭途中年仍渲染到 0。
-    let progress = crate::ui::motion::fold(ui, "settings-nav", nav);
+    // 与文档侧栏同一条 Presence 口径:占位宽度随进度伸缩,关闭途中仍渲染到 0。
+    let presence = crate::ui::motion::presence(ui, "settings-nav", nav, app.config.reduce_motion);
+    let progress = presence.share;
     let showing = nav || progress > 0.001;
     let background = ui.theme().background;
     ui.column().w_fill().h_fill().bg(background).children(|ui| {
@@ -337,7 +338,23 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
                     } else {
                         aimio_config::Theme::Light
                     };
-                    ui.set_theme(crate::ui::tokens::app_theme(dark));
+                    ui.set_theme(crate::ui::tokens::app_theme(dark, app.config.reduce_motion));
+                    save_config(app);
+                }
+            },
+        );
+        row_divider(ui);
+        setting_row(
+            ui,
+            app.tr(Text::SettingsReduceMotion),
+            app.tr(Text::SettingsReduceMotionDesc),
+            |ui| {
+                let mut reduce = app.config.reduce_motion;
+                ui.switch(&mut reduce, "");
+                if reduce != app.config.reduce_motion {
+                    app.config.reduce_motion = reduce;
+                    let dark = matches!(app.config.theme, aimio_config::Theme::Dark);
+                    ui.set_theme(crate::ui::tokens::app_theme(dark, reduce));
                     save_config(app);
                 }
             },

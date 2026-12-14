@@ -228,6 +228,8 @@ pub struct Config {
     pub proxy: ProxySettings,
     /// 阅读区底部状态栏的**内容**（字数 / 行数）：默认关；状态栏条本身常驻、无底色。
     pub show_status_bar: bool,
+    /// 减少动效（Phase-2）：开启后界面动画与过渡直接到终态（含侧栏/目录、宫格弹簧、转场）。
+    pub reduce_motion: bool,
 }
 
 impl Default for Config {
@@ -254,6 +256,7 @@ impl Default for Config {
             updates: UpdateSettings::default(),
             proxy: ProxySettings::default(),
             show_status_bar: false,
+            reduce_motion: false,
         }
     }
 }
@@ -403,6 +406,7 @@ impl Config {
             updates: UpdateSettings::default(),
             proxy: ProxySettings::default(),
             show_status_bar: false,
+            reduce_motion: false,
         }
     }
 

@@ -242,6 +242,7 @@ impl Config {
             updates: crate::UpdateSettings::default(),
             proxy: crate::ProxySettings::default(),
             show_status_bar: false,
+            reduce_motion: false,
         };
 
         let old = v1.provider;

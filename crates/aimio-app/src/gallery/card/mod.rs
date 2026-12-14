@@ -6,14 +6,13 @@
 //!
 //! 绘制结构:命中层 = 卡界本身的空 canvas;绘制层 = 四周扩 [`OVERHANG`] 的被动 canvas
 //! (`pointer_events_none`),让口袋外扩 / 纸张旋转角 / 阴影 / 上浮溢出卡界而不被裁。
-//! 动效:姿态由 [`crate::ui::motion::Spring`] 物理积分驱动(每卡独立弹簧组,§5.1);
+//! 动效:姿态由 [`super::motion::CardSpring`] 物理积分驱动(每卡独立弹簧组,§5.1);
 //! 悬停按钮是元素树(§6),点击动作交回外层 `gallery::render` 处理。
-
-use std::time::Duration;
 
 use cpui::{Color, Painter, Rect, Sizing, Ui};
 
 use super::Card;
+use super::motion::{CardSpring, GALLERY_DIP_IMPULSE};
 mod folder;
 mod paper;
 mod thumb;
@@ -50,40 +49,20 @@ pub(super) struct CardHit {
     pub(crate) more: Option<cpui::Response>,
 }
 
-/// 一张卡的弹簧组(§5.1;存 `ui.local`,每帧 advance)。
-#[derive(Clone)]
-struct CardSpring {
-    flap: crate::ui::motion::Spring,
-    /// 文件夹卡的三张纸(层 0 = 前);文档卡 None。
-    papers: Option<[crate::ui::motion::Spring; 3]>,
-    /// 文件夹卡的按压回弹;文档卡 None。
-    dip: Option<crate::ui::motion::Spring>,
-    /// 按下边沿检测(上一帧是否按下)。
-    pressed_prev: bool,
-    /// 上一帧时钟([`Ui::elapsed`];首帧兜底 1/120)。
-    last: Option<Duration>,
-}
-
-impl CardSpring {
-    fn new(dir: bool, hovered: bool) -> Self {
-        let to = if hovered { 1. } else { 0. };
-        // 文档卡用高阻尼常数(过冲 ≈4.6%),上浮与阴影回落不夸张(§5.1)。
-        let flap = if dir {
-            crate::ui::motion::GALLERY_FLAP
-        } else {
-            crate::ui::motion::GALLERY_DOCUMENT_FLAP
-        };
-        Self {
-            flap: crate::ui::motion::Spring::settled(to, flap),
-            papers: dir.then(|| {
-                crate::ui::motion::GALLERY_PAPERS
-                    .map(|constants| crate::ui::motion::Spring::settled(to, constants))
-            }),
-            dip: dir
-                .then(|| crate::ui::motion::Spring::settled(0., crate::ui::motion::GALLERY_DIP)),
-            pressed_prev: false,
-            last: None,
-        }
+/// 一张卡的姿态(绘制层消费;从弹簧组提取,过冲原样保留)。
+fn card_pose(state: &CardSpring) -> FolderPose {
+    FolderPose {
+        flap: state.flap.p,
+        papers: {
+            let mut values = [0.; 3];
+            if let Some(papers) = &state.papers {
+                for (index, paper) in papers.iter().enumerate() {
+                    values[index] = paper.p;
+                }
+            }
+            values
+        },
+        dip: state.dip.as_ref().map(|spring| spring.p).unwrap_or(0.),
     }
 }
 
@@ -95,7 +74,13 @@ impl CardSpring {
 /// library.rs 也是几何口径(自管命中表,按钮矩形与卡矩形不互斥)。
 /// 弹簧 advance 放在命中层之后、绘制层之前:目标用**本帧**几何悬停,无滞后一帧,
 /// 变化帧即动即 repaint,不依赖下一帧是否存在。
-pub(super) fn card_view(ui: &mut Ui<'_>, card: &Card, width: f32, height: f32) -> CardHit {
+pub(super) fn card_view(
+    ui: &mut Ui<'_>,
+    card: &Card,
+    width: f32,
+    height: f32,
+    reduced: bool,
+) -> CardHit {
     let theme = ui.theme();
     let mut pose = FolderPose {
         flap: 0.,
@@ -123,6 +108,13 @@ pub(super) fn card_view(ui: &mut Ui<'_>, card: &Card, width: f32, height: f32) -
                 CardSpring::new(card.dir, hovered)
             },
             |state| {
+                let pressed = hit.pressed();
+                // reduce_motion:弹簧直接到目标姿态,不积分也不播按下回弹。
+                if reduced {
+                    state.last = Some(now);
+                    state.snap(hovered, pressed);
+                    return (false, card_pose(state));
+                }
                 let dt = state
                     .last
                     .map(|last| now.saturating_sub(last).as_secs_f32().clamp(0.001, 0.032))
@@ -143,33 +135,19 @@ pub(super) fn card_view(ui: &mut Ui<'_>, card: &Card, width: f32, height: f32) -
                 if let Some(dip) = &mut state.dip {
                     moving |= dip.step(dt);
                 }
-                let pressed = hit.pressed();
                 if card.dir
                     && pressed
                     && !state.pressed_prev
                     && let Some(dip) = &mut state.dip
                 {
-                    dip.impulse(crate::ui::motion::GALLERY_DIP_IMPULSE);
+                    dip.impulse(GALLERY_DIP_IMPULSE);
                     moving = true;
                 }
                 state.pressed_prev = pressed;
                 // 姿态直接取原始弹簧值,不 clamp:欠阻尼弹簧的过冲(尤其回落时
                 // 越过目标的反向过冲)就是「纸张弹跳」的来源,plinth 的 paper() /
                 // lift / lean 同样不 clamp;只有 alpha 类消费处在各自绘制处 clamp。
-                let pose = FolderPose {
-                    flap: state.flap.p,
-                    papers: {
-                        let mut values = [0.; 3];
-                        if let Some(papers) = &state.papers {
-                            for (index, paper) in papers.iter().enumerate() {
-                                values[index] = paper.p;
-                            }
-                        }
-                        values
-                    },
-                    dip: state.dip.as_ref().map(|s| s.p).unwrap_or(0.),
-                };
-                (moving, pose)
+                (moving, card_pose(state))
             },
         );
         // pose 供绘制闭包借用(渲染期执行,此时已是本帧值)。

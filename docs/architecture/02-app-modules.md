@@ -81,7 +81,10 @@ crates/aimio-app/src/
 │   ├── mod.rs
 │   ├── tokens.rs           应用主题 token
 │   ├── components.rs       设置页通用控件
-│   └── motion.rs           动效原语与预设（目标态：motion/ + spring.rs + presence.rs + layout.rs）
+│   └── motion/             动效标准库（不读 App）
+│       ├── mod.rs          时长规格表 + 预设 fold / hover / reveal / fold_vertical
+│       ├── spring.rs       Spring 物理弹簧 + spring_curve
+│       └── presence.rs     Presence 出现/消失状态机
 ├── workspace/              工作区、侧栏、文档与正文区
 │   ├── mod.rs              文件夹扫描、路径规范化（零 UI）
 │   ├── sidebar.rs
@@ -128,7 +131,7 @@ crates/aimio-app/src/
 └── gallery/                文档库宫格
     ├── mod.rs              网格与交互
     ├── data.rs             卡片数据与预览缓存
-    ├── motion.rs           卡片弹簧常数与组合（目标态；现暂在 motion.rs / card.rs）
+    ├── motion.rs           卡片弹簧常数与 CardSpring（业务）
     ├── transition.rs       宫格转场
     └── card/
         ├── mod.rs          卡片绘制
@@ -169,8 +172,8 @@ crates/aimio-app/src/
 - 原语不带业务参数；物理驱动与时长驱动分开；出现/消失统一走 `Presence`；不预造抽象。
 - 完整盘点、接口草案、`reduce_motion` 开关与迁移顺序见 [03-motion-library](03-motion-library.md)。
 
-本轮只把 `motion.rs` 搬进 `ui/motion/`；拆 `spring` / `presence`、宫格常数归位、转场骨架解耦
-列入动效任务。
+Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSpring` 归 `gallery/motion.rs`、
+接入 `reduce_motion`；转场骨架解耦列 W2、`layout.rs` 列 W3。
 
 ### 组职责与负范围
 
@@ -239,11 +242,10 @@ crates/aimio-app/src/
 - **第二场景（项目仓库管理，后期规划）**：文件夹卡 = 仓库，点击进入简介 / Git / 代码；完整动效与
   浏览宫格相同，复用卡片、弹簧与 Enter / Exit 转场。业务文件未来可独立成 `repo/` 组（Git 集成先走
   ADR），卡片/动效/转场仍属 `gallery` 组件层。实现前：卡片按钮参数化、转场与「视图键 + 快照来源」解耦。
-- **布局过渡 pilot（待设计）**：卡片数量增减的网格重排（2×2 ↔ 3×3 及反向）尚未实现；
+- **布局过渡 pilot（Phase-2 W3）**：卡片数量增减的网格重排（2×2 ↔ 3×3 及反向）尚未实现；
   先做独立原型窗口 `examples/motion_lab.rs` 调手感，再归一 `ui/motion/layout.rs`；
   它同时是动效组件化的跑通验证（第二个调用者不改组件内部）。
-- **动效组件化（待排期）**：`ui/motion/` 的子模块拆分（spring / presence / 规格表）、宫格弹簧常数
-  归位、转场骨架与快照来源解耦，都是行为不变的重构；排在目录分区之后单独开 Q 行。
-  本轮只把 `motion.rs` 搬进 `ui/`，不拆文件。
+- **动效组件化**：W1（`ui/motion` 子模块拆分、宫格常数归位、`reduce_motion`）已完成；
+  W2 转场骨架与快照来源解耦、W3 布局过渡 pilot 按 [phase-2 合同](../design/plans/phase-2-motion-kit.md) 推进。
 - **迁移期路径改写**：全 crate `crate::` 引用约 319 处、`super::` 约 30 处；按「关键设计与约束」
   的路径规则机械执行（`git mv` → 组根声明 → 路径改写 → 门禁），门禁全绿才算完成。

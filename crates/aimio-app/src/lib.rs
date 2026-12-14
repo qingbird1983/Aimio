@@ -40,5 +40,5 @@ pub fn offscreen(
 /// 应用主题(离屏自检与实机同一套 token,截图才可信)。
 #[doc(hidden)]
 pub fn theme(dark: bool) -> cpui::Theme {
-    ui::tokens::app_theme(dark)
+    ui::tokens::app_theme(dark, false)
 }

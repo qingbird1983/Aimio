@@ -86,6 +86,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         let dir_count = app.dir_count();
         let now = ui.elapsed().as_secs_f64();
         let cards = cards_for(app, now);
+        let reduced = app.config.reduce_motion;
         let mut open: Option<(bool, PathBuf)> = None;
         let mut actions: Vec<MenuAction> = Vec::new();
         // 目录变化后的下一帧把滚动归零(原版 reset_gallery_scroll 口径)。
@@ -151,7 +152,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             .children(|ui| {
                                 for card in row {
                                     let height = if card.dir { row_h } else { paper_h };
-                                    let hit = card_view(ui, card, card_w, height);
+                                    let hit = card_view(ui, card, card_w, height, reduced);
                                     // 转场意图:按住卡片登记(帧首先捕获旧画面;§7.1)。
                                     // 文件夹卡 = 宫格内导航;文档卡 = 打开阅读页(只旧画面淡出)。
                                     if hit.pressed {
@@ -321,7 +322,7 @@ pub(crate) fn render_grid(ui: &mut Ui<'_>, cards: &[Card], body: f32) {
                     .children(|ui| {
                         for card in row {
                             let height = if card.dir { grid.row_h } else { grid.paper_h };
-                            card_view(ui, card, grid.card_w, height);
+                            card_view(ui, card, grid.card_w, height, false);
                         }
                     });
             }
@@ -513,6 +514,7 @@ pub(crate) fn exit_anchor(
 /// 一张卡片(渲染阶段只读;点击/菜单在外层处理)。
 mod card;
 pub(crate) mod data;
+pub(crate) mod motion;
 pub(crate) mod transition;
 
 use card::card_view;

@@ -25,8 +25,9 @@ const SIDEBAR_SAVE_DEBOUNCE: f64 = 0.35;
 pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let width = ui.window_size().0;
     let sidebar = app.main_view != MainView::Settings && app.sidebar_visible(width);
-    // 统一开关动效:占位宽度与浮层位移共用同一条进度(关闭途中仍渲染到 0)。
-    let panel_progress = crate::ui::motion::fold(ui, "sidebar", sidebar);
+    // 统一开关动效:出现/消失状态机给进度(关闭途中仍渲染到 0;reduce_motion 直接到终态)。
+    let presence = crate::ui::motion::presence(ui, "sidebar", sidebar, app.config.reduce_motion);
+    let panel_progress = presence.share;
     let showing = sidebar || panel_progress > 0.001;
     ui.column().w_fill().h_fill().children(|ui| {
         // 主区(占位让位,宽度随开合动画伸缩)。

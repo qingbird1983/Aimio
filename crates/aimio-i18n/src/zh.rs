@@ -122,6 +122,10 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::StartupEmpty => "空窗口",
         Text::SettingsTheme => "主题",
         Text::SettingsThemeDesc => "立即生效并写回配置文件。",
+        Text::SettingsReduceMotion => "减少动效",
+        Text::SettingsReduceMotionDesc => {
+            "关闭界面动画与过渡：侧栏、目录、宫格与页面转场直接到达终态。"
+        }
         Text::ThemeOptionLight => "亮色",
         Text::ThemeOptionDark => "暗色",
         Text::SettingsDefaultLayout => "文档默认显示",

@@ -160,6 +160,8 @@ texts! {
     StartupEmpty,
     SettingsTheme,
     SettingsThemeDesc,
+    SettingsReduceMotion,
+    SettingsReduceMotionDesc,
     ThemeOptionLight,
     ThemeOptionDark,
     SettingsDefaultLayout,

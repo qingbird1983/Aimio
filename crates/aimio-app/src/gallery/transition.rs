@@ -17,6 +17,7 @@ use std::time::Duration;
 use cpui::{Bitmap, Context, Offscreen, Ui};
 
 use crate::app::App;
+use crate::ui::motion::{ENTER_SECONDS, EXIT_SECONDS, SWITCH_SECONDS, spring_curve};
 
 /// 转场方向(§7.2):进子目录 / 返回上级 / 平级跳转。
 ///
@@ -34,9 +35,9 @@ impl Dir {
     /// 时长:Enter 360ms / Exit 340ms / Switch 280ms(§7.2,以 plinth 实测为准)。
     fn seconds(self) -> f32 {
         match self {
-            Dir::Enter => 0.36,
-            Dir::Exit => 0.34,
-            Dir::Switch => 0.28,
+            Dir::Enter => ENTER_SECONDS,
+            Dir::Exit => EXIT_SECONDS,
+            Dir::Switch => SWITCH_SECONDS,
         }
     }
 }
@@ -106,6 +107,13 @@ pub(crate) fn paint_tag(index: usize) -> u32 {
 
 /// 帧首驱动(App::ui 开头调用):意图按帧兑现捕获旧画面;运行中的转场补捕获新画面。
 pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
+    // reduce_motion:转场直接到终态——不捕获快照、不播动画(关动效时也清掉在途状态)。
+    if app.config.reduce_motion {
+        app.transition.intent = None;
+        app.transition.armed = None;
+        app.transition.running = None;
+        return;
+    }
     // 1) 意图按帧兑现:press 持续期间每帧都在;断流(移开 / 释放未点击)则作废 armed。
     // 顺序取值避免借用纠缠:先拿意图与栈顶,再借 app.transition。
     let intent = app.transition.intent.take();
@@ -168,6 +176,9 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
 
 /// 登记导航意图(按下期间每帧登记;同一意图幂等,换了目标则作废旧快照)。
 pub(crate) fn press(app: &mut App, dir: Dir, anchor: (f32, f32), target: Target) {
+    if app.config.reduce_motion {
+        return;
+    }
     if let Some(top) = current_top(app) {
         // 同一意图 = 方向 + 栈顶;锚点不参与比较:布局 pass 间的亚像素校准会让
         // rect 逐帧微漂,按锚点比较会把 armed 逐帧作废重捕获(离屏渲染 ×N)。
@@ -189,6 +200,12 @@ pub(crate) fn press(app: &mut App, dir: Dir, anchor: (f32, f32), target: Target)
 /// 导航发生时调用(宫格栈变化的每个入口):armed 转入运行;快速连点时
 /// 运行中转场的新画面接棒为旧画面(旧快照替换、从头起算;§7.1)。
 pub(crate) fn start(app: &mut App) {
+    if app.config.reduce_motion {
+        app.transition.intent = None;
+        app.transition.armed = None;
+        app.transition.running = None;
+        return;
+    }
     if app.transition.running.is_none()
         && let Some(armed) = app.transition.armed.take()
     {
@@ -227,6 +244,10 @@ pub(crate) fn render_active(app: &mut App) -> bool {
 /// 在 root 层绘制转场的位图合成(root 的 children 尾部调用):计算进度、
 /// 请求下一帧、画新旧两画面、结束时清掉 running。
 pub(crate) fn render_over(app: &mut App, ui: &mut Ui<'_>) {
+    if app.config.reduce_motion {
+        app.transition.running = None;
+        return;
+    }
     if app.transition.running.is_none() {
         return;
     }
@@ -435,12 +456,6 @@ impl cpui::App for SnapshotApp {
 fn stage(t: f32, start: f32, end: f32) -> f32 {
     let x = ((t - start) / (end - start)).clamp(0., 1.);
     x * x * (3. - 2. * x)
-}
-
-/// 临界阻尼弹簧曲线(§7.2):`spring_curve(t, ω)`,ω = 7.5。
-fn spring_curve(t: f32, omega: f32) -> f32 {
-    let denom = 1. - (1. + omega) * (-omega).exp();
-    (1. - (1. + omega * t) * (-omega * t).exp()) / denom
 }
 
 #[cfg(test)]

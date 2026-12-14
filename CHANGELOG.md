@@ -7,6 +7,12 @@
 
 ### Added
 
+- **动效标准库组件化(W1,Phase-2,2026-12-15)**:`ui/motion/` 拆成 `mod`(时长规格表 + 预设)/
+  `spring`/`presence`,宫格弹簧常数与 `CardSpring` 归 `gallery/motion.rs`;侧栏、目录面板、设置导航
+  改用 `Presence` 出现/消失状态机(自管帧时钟,支持中途反向);设置·外观新增「减少动效」开关
+  (`reduce_motion`,缺字段默认关),开启后 cpui 时长类动画、宫格弹簧、`Presence` 与宫格转场全部
+  直接到终态(Windows 系统「减少动画」偏好读取留 backlog)。
+
 - **宫格卡片精修**([gallery-cards](docs/design/ui/gallery-cards.md) 定稿,Q-085~Q-089,
   2026-12-13;主参考 plinth,差异裁决见其 §11 决策表):
   - 网格:列/行距 24(文件夹层)/16(纯文档层)、文件夹行高 ×1/0.94、文档卡行内底对齐、

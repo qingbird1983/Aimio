@@ -51,10 +51,10 @@ pub fn run() -> Result<(), cpui::Error> {
         // `integrated_title_bar` 仅 macOS 生效,其他平台必须关系统装饰边框(Windows 保留边缘缩放)。
         .decorations(false)
         // 启动主题按配置;运行时切换在顶栏(M1)。
-        .theme(crate::ui::tokens::app_theme(matches!(
-            config.theme,
-            Theme::Dark
-        )))
+        .theme(crate::ui::tokens::app_theme(
+            matches!(config.theme, Theme::Dark),
+            config.reduce_motion,
+        ))
         // cpui 组件自带文案(编辑菜单、日历等)跟随界面语言。
         .locale(match config.language {
             UiLanguage::ZhCn => cpui::Locale::zh_cn(),
