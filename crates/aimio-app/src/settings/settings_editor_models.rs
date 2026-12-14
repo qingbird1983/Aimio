@@ -31,97 +31,102 @@ pub(crate) fn available(
         .collect();
     let mut toggles: Vec<(String, bool)> = Vec::new();
     let mut bulk: Option<bool> = None;
-    let mut manual_added = false;
 
     ui.column().w_fill().gap(SPACE_2).children(|ui| {
         let label = app.tr(Text::SettingsServiceModels);
         let fetch_label = app.tr(Text::FetchModels);
         let fetching = edit.busy == Some(Busy::Fetch);
-        ui.row().w_fill().items_center().children(|ui| {
-            ui.text(label).text_size(size);
-            ui.spacer();
-            if ui
-                .button(fetch_label)
-                .outline()
-                .small()
-                .icon(IconName::Refresh)
-                .loading(fetching)
-                .disabled(edit.busy.is_some())
-                .clicked()
-            {
-                *request = Some(Request::Fetch);
-            }
-        });
-        ui.text_input(&mut edit.query)
-            .focus_ring(false)
-            .placeholder(app.tr(Text::SettingsSearchModels))
-            .w_fill();
+        let open = edit.available_open;
+        ui.row()
+            .w_fill()
+            .items_center()
+            .gap(SPACE_1)
+            .children(|ui| {
+                let chevron = if open {
+                    IconName::ChevronDown
+                } else {
+                    IconName::ChevronRight
+                };
+                if crate::ui::components::icon_button(ui, chevron, label).clicked() {
+                    edit.available_open = !edit.available_open;
+                }
+                ui.text(label).text_size(size);
+                ui.spacer();
+                if ui
+                    .button(fetch_label)
+                    .outline()
+                    .small()
+                    .icon(IconName::Refresh)
+                    .loading(fetching)
+                    .disabled(edit.busy.is_some())
+                    .clicked()
+                {
+                    *request = Some(Request::Fetch);
+                }
+            });
+        let known = edit.available_h;
+        let measured =
+            crate::ui::motion::fold_vertical(ui, "available-models", open, known, SPACE_2, |ui| {
+                ui.text_input(&mut edit.query)
+                    .focus_ring(false)
+                    .placeholder(app.tr(Text::SettingsSearchModels))
+                    .w_fill();
 
-        let count = selected_count(app, edit);
-        let all = app.tr(Text::SettingsSelectAll);
-        let none = app.tr(Text::SettingsSelectNone);
-        ui.row().w_fill().items_center().children(|ui| {
-            ui.text(count).text_size(small).text_color(muted);
-            ui.spacer();
-            if ui.button(all).ghost().small().clicked() {
-                bulk = Some(true);
-            }
-            if ui.button(none).ghost().small().clicked() {
-                bulk = Some(false);
-            }
-        });
+                let count = selected_count(app, edit);
+                let all = app.tr(Text::SettingsSelectAll);
+                let none = app.tr(Text::SettingsSelectNone);
+                ui.row().w_fill().items_center().children(|ui| {
+                    ui.text(count).text_size(small).text_color(muted);
+                    ui.spacer();
+                    if ui.button(all).ghost().small().clicked() {
+                        bulk = Some(true);
+                    }
+                    if ui.button(none).ghost().small().clicked() {
+                        bulk = Some(false);
+                    }
+                });
 
-        let catalog = &app.catalog;
-        // 不套小滚动:列表随对话框整页滚动(原版的小滚动条会压住行)。
-        ui.column().w_fill().gap(2.).children(|ui| {
-            for id in &visible {
-                let mut checked = edit.models.iter().any(|model| model.id == id.as_str());
-                let name = edit.display_name(catalog, id);
-                let meta = catalog
-                    .models
-                    .iter()
-                    .find(|entry| entry.id == id.as_str())
-                    .map(|entry| {
-                        format!(
-                            "{} · {}",
-                            tokens(entry.context_window),
-                            tokens(entry.max_output)
-                        )
-                    })
-                    .filter(|line| line != "— · —");
-                ui.row()
-                    .w_fill()
-                    .min_h(36.)
-                    .items_center()
-                    .gap(SPACE_2)
-                    .px(4.)
-                    .children(|ui| {
-                        if ui.checkbox(&mut checked, name).changed() {
-                            toggles.push((id.clone(), checked));
-                        }
-                        ui.spacer();
-                        if let Some(meta) = meta {
-                            ui.text(meta).text_size(small).text_color(muted);
-                        }
-                    });
-            }
-            if visible.is_empty() {
-                let empty = app.tr(Text::SettingsProviderNoModels);
-                ui.text(empty).text_size(small).text_color(muted);
-            }
-        });
-
-        let placeholder = app.tr(Text::SettingsAddModelPlaceholder);
-        let add = app.tr(Text::SettingsAddModel);
-        input_frame(ui, |ui| {
-            ui.text_input(&mut edit.manual)
-                .placeholder(placeholder)
-                .w_fill()
-                .unframed();
-            if crate::ui::components::icon_button(ui, IconName::Plus, add).clicked() {
-                manual_added = true;
-            }
-        });
+                let catalog = &app.catalog;
+                // 不套小滚动:列表随对话框整页滚动(原版的小滚动条会压住行)。
+                ui.column().w_fill().gap(2.).children(|ui| {
+                    for id in &visible {
+                        let mut checked = edit.models.iter().any(|model| model.id == id.as_str());
+                        let name = edit.display_name(catalog, id);
+                        let meta = catalog
+                            .models
+                            .iter()
+                            .find(|entry| entry.id == id.as_str())
+                            .map(|entry| {
+                                format!(
+                                    "{} · {}",
+                                    tokens(entry.context_window),
+                                    tokens(entry.max_output)
+                                )
+                            })
+                            .filter(|line| line != "— · —");
+                        ui.row()
+                            .w_fill()
+                            .min_h(36.)
+                            .items_center()
+                            .gap(SPACE_2)
+                            .px(4.)
+                            .children(|ui| {
+                                if ui.checkbox(&mut checked, name).changed() {
+                                    toggles.push((id.clone(), checked));
+                                }
+                                ui.spacer();
+                                if let Some(meta) = meta {
+                                    ui.text(meta).text_size(small).text_color(muted);
+                                }
+                            });
+                    }
+                    if visible.is_empty() {
+                        let empty = app.tr(Text::SettingsProviderNoModels);
+                        ui.text(empty).text_size(small).text_color(muted);
+                    }
+                });
+            });
+        edit.available_h = measured;
     });
 
     for (id, checked) in toggles {
@@ -131,16 +136,6 @@ pub(crate) fn available(
         for id in &visible {
             edit.toggle(id, checked, &app.catalog);
         }
-    }
-    if manual_added {
-        let id = edit.manual.trim().to_owned();
-        if !id.is_empty() {
-            if !edit.available.contains(&id) {
-                edit.available.push(id.clone());
-            }
-            edit.toggle(&id, true, &app.catalog);
-        }
-        edit.manual.clear();
     }
 }
 
@@ -164,6 +159,7 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
     let mut remove: Option<String> = None;
     let mut sizes: Vec<(String, u32, u32)> = Vec::new();
     let mut heights: Vec<(String, f32)> = Vec::new();
+    let mut manual_added = false;
     let expanded = edit.expanded.clone();
 
     ui.column().w_fill().gap(SPACE_2).children(|ui| {
@@ -191,17 +187,15 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
                     model.name.clone()
                 };
                 let summary = summary(app, model);
-                // 已添加模型行底色:微弱浅灰(业主口径:比原 0.35 降 2~3 档)。
+                // 已添加模型行底色:微弱浅灰(业主口径:比原 0.35 降 2~3 档);展开的参数面板同底色。
                 let bg = muted.alpha(0.12);
-                ui.column().w_fill().children(|ui| {
+                ui.column().w_fill().rounded(8.).bg(bg).children(|ui| {
                     ui.row()
                         .w_fill()
                         .min_h(42.)
                         .items_center()
                         .gap(SPACE_2)
                         .px(SPACE_2)
-                        .rounded(8.)
-                        .bg(bg)
                         .children(|ui| {
                             let advanced = app.tr(Text::SettingsAdvanced);
                             if crate::ui::components::icon_button(
@@ -240,6 +234,7 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
                         ("model-params", id.as_str()),
                         open,
                         known,
+                        0.,
                         |ui| params(ui, app, model, &mut context, &mut output),
                     );
                     if context != model.context_window.unwrap_or(0)
@@ -255,6 +250,18 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
             if visible.is_empty() {
                 let empty = app.tr(Text::SettingsProviderNoModels);
                 ui.text(empty).text_size(small).text_color(muted);
+            }
+        });
+        // 手动添加模型:自定义模型名的手动项,放在已添加模型列表下面。
+        let placeholder = app.tr(Text::SettingsAddModelPlaceholder);
+        let add = app.tr(Text::SettingsAddModel);
+        input_frame(ui, |ui| {
+            ui.text_input(&mut edit.manual)
+                .placeholder(placeholder)
+                .w_fill()
+                .unframed();
+            if crate::ui::components::icon_button(ui, IconName::Plus, add).clicked() {
+                manual_added = true;
             }
         });
     });
@@ -281,9 +288,20 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
     for (id, height) in heights {
         edit.expanded_heights.insert(id, height);
     }
+    if manual_added {
+        let id = edit.manual.trim().to_owned();
+        if !id.is_empty() {
+            if !edit.available.contains(&id) {
+                edit.available.push(id.clone());
+            }
+            edit.toggle(&id, true, &app.catalog);
+        }
+        edit.manual.clear();
+    }
 }
 
 /// 参数面板:上下文 / 输出可改;推理与附件按目录只读展示。
+/// 四行同一列:标签左对齐,值/控件靠右对齐;参数面板与父行共用底色。
 fn params(
     ui: &mut Ui<'_>,
     app: &App,
@@ -295,26 +313,43 @@ fn params(
     let muted = ui.theme().muted_foreground;
     let context_label = app.tr(Text::SettingsContextWindow);
     let output_label = app.tr(Text::SettingsMaxOutput);
+    let reasoning_label = app.tr(Text::SettingsReasoning);
+    let attachments_label = app.tr(Text::SettingsAttachments);
+    let row = |ui: &mut Ui<'_>, label: &str, value: &mut dyn FnMut(&mut Ui<'_>)| {
+        ui.row()
+            .w_fill()
+            .items_center()
+            .gap(SPACE_2)
+            .children(|ui| {
+                ui.text(label).text_size(small).text_color(muted);
+                ui.spacer();
+                value(ui);
+            });
+    };
     ui.column()
         .w_fill()
-        .gap(SPACE_1)
-        .pl(32.)
+        .gap(SPACE_2)
+        .pl(40.)
         .pr(SPACE_2)
+        .pt(SPACE_1)
         .pb(SPACE_2)
         .children(|ui| {
-            ui.row().items_center().gap(SPACE_2).children(|ui| {
-                ui.text(context_label).text_size(small).text_color(muted);
-                ui.number_input(context, 0..=2_000_000).w(110);
+            row(ui, context_label, &mut |ui| {
+                ui.number_input(context, 0..=2_000_000)
+                    .steppers_around()
+                    .w(110);
             });
-            ui.row().items_center().gap(SPACE_2).children(|ui| {
-                ui.text(output_label).text_size(small).text_color(muted);
-                ui.number_input(output, 0..=200_000).w(110);
+            row(ui, output_label, &mut |ui| {
+                ui.number_input(output, 0..=200_000)
+                    .steppers_around()
+                    .w(110);
             });
             if !model.reasoning.is_empty() {
-                let label = app.tr(Text::SettingsReasoning);
-                ui.text(format!("{label}: {}", model.reasoning.join(" / ")))
-                    .text_size(small)
-                    .text_color(muted);
+                row(ui, reasoning_label, &mut |ui| {
+                    ui.text(model.reasoning.join(" / "))
+                        .text_size(small)
+                        .text_color(muted);
+                });
             }
             let mut marks: Vec<&str> = Vec::new();
             if model.attachments.image {
@@ -330,10 +365,11 @@ fn params(
                 marks.push(app.tr(Text::SettingsAttachmentVideo));
             }
             if !marks.is_empty() {
-                let label = app.tr(Text::SettingsAttachments);
-                ui.text(format!("{label}: {}", marks.join(" / ")))
-                    .text_size(small)
-                    .text_color(muted);
+                row(ui, attachments_label, &mut |ui| {
+                    ui.text(marks.join(" / "))
+                        .text_size(small)
+                        .text_color(muted);
+                });
             }
         });
 }

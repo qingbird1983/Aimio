@@ -41,6 +41,10 @@ pub(crate) struct ProviderEdit {
     pub(crate) busy: Option<Busy>,
     /// 高级设置展开内容上次测得的高度(垂直折叠动效用)。
     pub(crate) advanced_h: f32,
+    /// 「该服务的模型」折叠是否展开(默认展开,内容:搜索框 + 计数行 + 模型列表)。
+    pub(crate) available_open: bool,
+    /// 「该服务的模型」折叠内容上次测得的高度(垂直折叠动效用)。
+    pub(crate) available_h: f32,
     /// 已添加模型参数面板各自上次测得的高度(垂直折叠动效用)。
     pub(crate) expanded_heights: HashMap<String, f32>,
 }
@@ -84,6 +88,8 @@ impl ProviderEdit {
                     attempted: false,
                     busy: None,
                     advanced_h: 0.,
+                    available_open: true,
+                    available_h: 0.,
                     expanded_heights: HashMap::new(),
                 }
             }
@@ -104,6 +110,8 @@ impl ProviderEdit {
                 attempted: false,
                 busy: None,
                 advanced_h: 0.,
+                available_open: true,
+                available_h: 0.,
                 expanded_heights: HashMap::new(),
             },
         };
@@ -378,6 +386,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                 "provider-advanced",
                                 advanced,
                                 advanced_h,
+                                SPACE_3,
                                 |ui| {
                                     crate::settings::settings_editor_advanced::fields(
                                         app, ui, &mut edit,

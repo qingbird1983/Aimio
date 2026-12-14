@@ -52,6 +52,7 @@ pub(crate) fn fold_vertical(
     key: impl Hash,
     open: bool,
     height: f32,
+    gap: f32,
     content: impl FnOnce(&mut Ui<'_>),
 ) -> f32 {
     let progress = fold(ui, key, open);
@@ -65,12 +66,20 @@ pub(crate) fn fold_vertical(
             .h(height * progress)
             .overflow_hidden()
             .children(|ui| {
-                let (_, response) = ui.column().w_fill().children_with_response(content);
+                let (_, response) = ui
+                    .column()
+                    .w_fill()
+                    .gap(gap)
+                    .children_with_response(content);
                 measured = response.rect().h;
             });
         return measured;
     }
-    let (_, response) = ui.column().w_fill().children_with_response(content);
+    let (_, response) = ui
+        .column()
+        .w_fill()
+        .gap(gap)
+        .children_with_response(content);
     response.rect().h
 }
 
