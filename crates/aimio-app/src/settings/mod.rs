@@ -7,6 +7,7 @@
 
 pub(crate) mod config_store;
 pub(crate) mod settings_editor;
+pub(crate) mod settings_editor_advanced;
 pub(crate) mod settings_editor_models;
 pub(crate) mod settings_probe;
 pub(crate) mod settings_provider;

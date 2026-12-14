@@ -139,7 +139,7 @@ fn engine_row(app: &mut App, ui: &mut Ui<'_>, engine: TranslationEngine) {
     });
 }
 
-/// 免费源分支:服务商下拉(内建两种,无需 key)。
+/// 免费源分支:服务商下拉(内建两种,无需 key),选项与触发都带官方彩色 logo。
 fn free_source_row(app: &mut App, ui: &mut Ui<'_>) {
     let current = app
         .config
@@ -150,17 +150,24 @@ fn free_source_row(app: &mut App, ui: &mut Ui<'_>) {
         .unwrap_or_else(|| aimio_translate::FreeSource::ALL[0].id().to_owned());
     let label = app.tr(Text::SettingsFreeSource);
     let desc = app.tr(Text::SettingsFreeSourceDesc);
+    let locale = app.locale;
+    let options: Vec<crate::ui::provider_select::Choice> = aimio_translate::FreeSource::ALL
+        .iter()
+        .map(|source| crate::ui::provider_select::Choice {
+            value: source.id().to_owned(),
+            label: source.label(locale).to_owned(),
+            logo_name: match source {
+                aimio_translate::FreeSource::Microsoft => "microsoft".to_owned(),
+                aimio_translate::FreeSource::Google => "google".to_owned(),
+            },
+            logo_url: String::new(),
+            logo_hint: None,
+        })
+        .collect();
     setting_row(ui, label, desc, |ui| {
-        let mut value = current.clone();
-        ui.select(
-            &mut value,
-            &aimio_translate::FreeSource::ALL
-                .into_iter()
-                .map(|source| (source.id().to_owned(), source.label(app.locale).to_owned()))
-                .collect::<Vec<_>>(),
-        )
-        .w(200);
-        if value != current {
+        if let Some(value) =
+            crate::ui::provider_select::select(ui, 200., Some(current.as_str()), &options, "")
+        {
             app.config.features.translation.free_source = Some(value);
             save_config(app);
         }
@@ -169,15 +176,6 @@ fn free_source_row(app: &mut App, ui: &mut Ui<'_>) {
 
 /// 大模型分支:模型商下拉(只列启用且含启用模型的)。
 fn provider_row(app: &mut App, ui: &mut Ui<'_>) {
-    let options: Vec<(String, String)> = app
-        .config
-        .providers
-        .iter()
-        .filter(|provider| {
-            provider.is_enabled() && provider.models.iter().any(|model| model.is_enabled())
-        })
-        .map(|provider| (provider.id.clone(), provider.name.clone()))
-        .collect();
     let current = app
         .config
         .translation_selection()
@@ -185,16 +183,35 @@ fn provider_row(app: &mut App, ui: &mut Ui<'_>) {
         .unwrap_or_default();
     let label = app.tr(Text::SettingsProvider);
     let desc = app.tr(Text::SettingsModelProviderDesc);
+    let options: Vec<crate::ui::provider_select::Choice> = app
+        .config
+        .providers
+        .iter()
+        .filter(|provider| {
+            provider.is_enabled() && provider.models.iter().any(|model| model.is_enabled())
+        })
+        .map(|provider| crate::ui::provider_select::Choice {
+            value: provider.id.clone(),
+            label: provider.name.clone(),
+            logo_name: provider.name.clone(),
+            logo_url: provider.base_url.clone(),
+            logo_hint: provider.models.first().map(|model| model.id.clone()),
+        })
+        .collect();
     setting_row(ui, label, desc, |ui| {
-        let mut value = current.clone();
-        ui.select(&mut value, &options).w(220);
-        if value != current && !value.is_empty() {
+        let selection = if current.is_empty() {
+            None
+        } else {
+            Some(current.as_str())
+        };
+        if let Some(value) = crate::ui::provider_select::select(ui, 220., selection, &options, "") {
             let first = app
                 .config
                 .provider(&value)
                 .and_then(|provider| provider.models.iter().find(|model| model.is_enabled()))
                 .map(|model| model.id.clone());
-            if let Some(model) = first {
+            if first.is_some() {
+                let model = first.unwrap_or_default();
                 app.config.set_translation_model(&value, &model);
                 save_config(app);
             }

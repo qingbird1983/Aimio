@@ -123,20 +123,19 @@ pub(crate) fn slug(name: &str, base_url: &str, model_hint: Option<&str>) -> Opti
 | API key | 竖列 gap **4**：标签 `font_size_sm` muted + 输入框 fill（内置遮蔽眼睛 + 测试连接图标） |
 | 高级设置切换 | ghost small：chevron + 「高级设置」；同行右侧余量放错误提示（`font_size_sm`，danger） |
 | 高级字段行（展开） | 横向 items_start、gap **12**；标签列宽 **92**、上内距 8、`font_size`；控件列 fill、gap **4**（控件 + 说明 `font_size_sm` muted/danger） |
-| 两栏模型区 | 横向 gap 0，中间 1px 竖线（左右各留 16 的呼吸由各栏内距给） |
-| 左栏 | 竖列 gap 8：标题行 → 搜索框 → 计数行（「已选 N / 共 M」`font_size_sm` + 右侧「全选 / 清空」文字按钮）→ 模型复选列表 → 手动输入行 |
-| 左栏模型行 | 最小高 **36**、横向 gap 8、左右 4；名称 `font_size`、参数行 `font_size_sm` muted |
-| 右栏 | 竖列 gap 8：标题行 → 搜索框 → 已添加列表 |
-| 右栏模型行 | 最小高 **42**、横向 gap 8、左右 8、圆角 8；名称 `font_size`、参数行 `font_size_sm` muted、右侧开关 + 「移除」 |
-| 底部 | 右对齐 gap 8：ghost「取消」+ primary「保存」 |
+| 该服务的模型 | 竖列 gap 8：标题行（标题 + 右侧「拉取模型」small outline）→ 搜索框 → 计数行（「已选 N / 共 M」`font_size_sm` + 右侧「全选 / 清空」文字按钮）→ 模型复选列表 → 手动输入行（输入框 fill + 「添加」同高按钮） |
+| 模型复选行 | 最小高 **36**、横向 gap 8、左右 4；名称 `font_size`、参数行 `font_size_sm` muted |
+| 已添加模型 | 竖列 gap 8：标题行（标题 + 数量）→ 搜索框 → 已添加列表 |
+| 已添加模型行 | 最小高 **42**、横向 gap 8、左右 8、圆角 8；名称 `font_size`、参数行 `font_size_sm` muted、右侧开关 + 「移除」 |
+| 页脚 | 固定在面板底部（不随内容滚动）：右对齐 gap 8，ghost「取消」+ primary「保存」 |
 
 ### 4.4 翻译页：免费源 / 模型商下拉
 
 | 元素 | 规格 |
 |---|---|
 | 触发按钮 | 高 32、圆角 8、1px 边框、底色 `background`；内距 10；logo **16** + gap 6 + 名称 `font_size` + 右侧 `ChevronDown` 12 muted；宽度保持现状 200/220 |
-| 下拉面板 | 最小宽 = 触发宽、圆角 8、1px 边框、内距 4、行高 28 |
-| 选项行 | logo **16** + gap 8 + 名称；当前项行尾 `Check` 12 且文字加深 |
+| 下拉面板 | 最小宽 = 触发宽、圆角 8、1px 边框、内距 4、行高 **30** |
+| 选项行 | 左右内距 **10**、logo **16** + gap 8 + 名称；当前项行尾 `Check` 12 且文字加深 |
 | 免费源 logo | `FreeSource::Microsoft → microsoft`、`FreeSource::Google → google` |
 
 ## 5. 对话框尺寸与滚动（2026-12-14 决策）
