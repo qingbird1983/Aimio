@@ -48,6 +48,8 @@ pub(crate) struct MenuEntry {
     pub(crate) danger: bool,
     /// 该项之后画分隔线(原版 divider_after 口径)。
     pub(crate) divider_after: bool,
+    /// 该项的快捷键(动作 id;渲染时按配置解析,右侧淡色显示)。
+    pub(crate) shortcut: Option<&'static str>,
 }
 
 /// 决定项集合的少数事实(其余都从目标路径得出)——纯数据,单测不需要窗口。
@@ -64,6 +66,7 @@ fn item(action: MenuAction, label: Text, icon: IconName) -> MenuEntry {
         enabled: true,
         danger: false,
         divider_after: false,
+        shortcut: None,
     }
 }
 
@@ -82,11 +85,14 @@ pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState) -> Vec<MenuEntr
                 Text::MenuRefresh,
                 IconName::Refresh,
             ));
-            items.push(item(
-                MenuAction::NewDocument(root.clone()),
-                Text::MenuNewDocument,
-                IconName::FilePlus,
-            ));
+            items.push(MenuEntry {
+                shortcut: Some("new_document"),
+                ..item(
+                    MenuAction::NewDocument(root.clone()),
+                    Text::MenuNewDocument,
+                    IconName::FilePlus,
+                )
+            });
             items.push(item(
                 MenuAction::NewFolder(root.clone()),
                 Text::MenuNewFolder,
@@ -113,11 +119,14 @@ pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState) -> Vec<MenuEntr
         MenuTarget::Folder(path) => {
             // 子目录不提供「刷新」:rescan 是全工作区重扫,点了整棵树跳动;
             // 目录内容的变化(新建 / 删除)本来就会触发重扫,这个入口没有独立价值。
-            items.push(item(
-                MenuAction::NewDocument(path.clone()),
-                Text::MenuNewDocument,
-                IconName::FilePlus,
-            ));
+            items.push(MenuEntry {
+                shortcut: Some("new_document"),
+                ..item(
+                    MenuAction::NewDocument(path.clone()),
+                    Text::MenuNewDocument,
+                    IconName::FilePlus,
+                )
+            });
             items.push(item(
                 MenuAction::NewFolder(path.clone()),
                 Text::MenuNewFolder,
@@ -198,6 +207,18 @@ pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState) -> Vec<MenuEntr
         }
     }
     items
+}
+
+/// 菜单项右侧的快捷键(动作 id → 当前键位;无该动作时原样返回)。
+pub(crate) fn shortcut<'u, 'a>(
+    item: cpui::Element<'u, 'a, cpui::MenuItem>,
+    config: &aimio_config::Config,
+    id: &str,
+) -> cpui::Element<'u, 'a, cpui::MenuItem> {
+    match crate::shell::shortcuts::hint(config, id) {
+        Some(hint) => item.shortcut(hint),
+        None => item,
+    }
 }
 
 /// 路径改名 / 移动后的映射:`from` 前缀换 `to`,不命中时返回 `None`(纯函数,迁自原版)。

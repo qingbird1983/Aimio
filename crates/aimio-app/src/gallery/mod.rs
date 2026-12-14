@@ -201,6 +201,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                     show_card_menu(
                                         ui,
                                         app.locale,
+                                        &app.config,
                                         card_menu_target(card),
                                         MenuState { dir_count },
                                         &hit.hit,
@@ -338,6 +339,7 @@ fn card_menu_target(card: &Card) -> MenuTarget {
 fn show_card_menu(
     ui: &mut Ui<'_>,
     locale: aimio_i18n::Locale,
+    config: &aimio_config::Config,
     target: MenuTarget,
     state: MenuState,
     response: &cpui::Response,
@@ -346,6 +348,13 @@ fn show_card_menu(
     ui.context_menu(response).children(|ui| {
         for item in menu::menu_items(&target, &state) {
             let element = ui.menu_item(tr(locale, item.label)).icon(item.icon);
+            let element = match item
+                .shortcut
+                .and_then(|id| crate::shell::shortcuts::hint(config, id))
+            {
+                Some(hint) => element.shortcut(hint),
+                None => element,
+            };
             let element = if item.danger {
                 element.danger()
             } else {

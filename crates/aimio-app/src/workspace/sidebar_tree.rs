@@ -21,6 +21,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let roots = &app.workspaces;
     let scanned = &app.scanned;
     let locale = app.locale;
+    let config = &app.config;
     let menu_state = menu::MenuState {
         dir_count: app.dir_count(),
     };
@@ -55,6 +56,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                         &outcome.entries,
                                         &menu_state,
                                         locale,
+                                        config,
                                         &mut clicks,
                                         &mut actions,
                                     );
@@ -70,6 +72,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                 &items,
                                 &mut actions,
                                 locale,
+                                config,
                             )
                         });
                     }
@@ -90,6 +93,7 @@ fn tree_items(
     entries: &[Entry],
     menu_state: &menu::MenuState,
     locale: aimio_i18n::Locale,
+    config: &aimio_config::Config,
     clicks: &mut Vec<PathBuf>,
     actions: &mut Vec<MenuAction>,
 ) {
@@ -103,7 +107,15 @@ fn tree_items(
             });
         let response = if entry.kind == Kind::Directory {
             item.children(|tree| {
-                tree_items(tree, &entry.children, menu_state, locale, clicks, actions);
+                tree_items(
+                    tree,
+                    &entry.children,
+                    menu_state,
+                    locale,
+                    config,
+                    clicks,
+                    actions,
+                );
             })
         } else {
             item.show()
@@ -117,9 +129,9 @@ fn tree_items(
             MenuTarget::Document(path)
         };
         let items = menu::menu_items(&target, menu_state);
-        tree.ui()
-            .context_menu(&response)
-            .children(|ui| crate::workspace::sidebar_row::menu_items(ui, &items, actions, locale));
+        tree.ui().context_menu(&response).children(|ui| {
+            crate::workspace::sidebar_row::menu_items(ui, &items, actions, locale, config)
+        });
     }
 }
 

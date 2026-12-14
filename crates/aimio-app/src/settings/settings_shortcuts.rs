@@ -55,7 +55,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
 fn row(app: &mut App, ui: &mut Ui<'_>, def: &'static crate::shell::shortcuts::Def) {
     let captured = app.shortcut_capture == Some(def.id);
     let custom = app.config.shortcuts.contains_key(def.id);
-    let stroke = crate::shell::shortcuts::stroke(&app.config, def.id).map(beautify);
+    let stroke =
+        crate::shell::shortcuts::stroke(&app.config, def.id).map(crate::shell::shortcuts::beautify);
     let label = app.tr(def.label);
     let (recording, reset_label) = (app.tr(Text::ShortcutRecording), app.tr(Text::ShortcutReset));
 
@@ -84,18 +85,4 @@ fn row(app: &mut App, ui: &mut Ui<'_>, def: &'static crate::shell::shortcuts::De
                 app.shortcut_capture = Some(def.id);
             }
         });
-}
-
-/// `mod-shift-s` → `Ctrl+Shift+S`;配置里已美化的文本原样保留。
-fn beautify(stroke: &str) -> String {
-    stroke
-        .split('-')
-        .map(|part| match part.to_lowercase().as_str() {
-            "mod" | "secondary" | "cmd" | "ctrl" | "control" => "Ctrl".to_owned(),
-            "shift" => "Shift".to_owned(),
-            "alt" | "option" => "Alt".to_owned(),
-            other => other.to_uppercase(),
-        })
-        .collect::<Vec<_>>()
-        .join("+")
 }

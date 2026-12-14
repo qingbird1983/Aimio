@@ -175,15 +175,23 @@ fn left_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
         .top(top)
         .gap(4.)
         .children(|ui| {
-            let hint = app.tr(Text::ToggleSidebar);
+            let hint = crate::shell::shortcuts::tooltip(
+                &app.config,
+                "toggle_sidebar",
+                app.tr(Text::ToggleSidebar),
+            );
             if crate::ui::components::sidebar_toggle_button(ui, !sidebar, hint).clicked() {
                 app.sidebar_open = !sidebar;
             }
             if app.main_view == MainView::Settings {
                 // 设置页的返回入口在左下角(与侧栏底部「设置」同位置),左上只留侧栏开关。
             } else if shows_add(app, sidebar) {
-                let add_label = app.tr(Text::AddFolder);
-                if crate::ui::components::toolbar_button(ui, IconName::FolderPlus, add_label)
+                let add_hint = crate::shell::shortcuts::tooltip(
+                    &app.config,
+                    "add_folder",
+                    app.tr(Text::AddFolder),
+                );
+                if crate::ui::components::toolbar_button(ui, IconName::FolderPlus, add_hint)
                     .clicked()
                 {
                     ui.show_file_dialog("add-folder", cpui::FileDialog::open_folder());
@@ -252,7 +260,7 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
                     crate::translate::translate_group::progress(app, ui);
                     crate::translate::translate_group::retry_button(app, ui);
                     crate::translate::translate_group::toggle_button(app, ui);
-                    more_menu(app, ui);
+                    crate::shell::more_menu::render(app, ui);
                     divider(ui);
                 }
             }
@@ -265,7 +273,11 @@ fn gallery_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let Some(dir) = app.gallery_stack.last().cloned() else {
         return;
     };
-    let new_hint = app.tr(Text::MenuNewDocument);
+    let new_hint = crate::shell::shortcuts::tooltip(
+        &app.config,
+        "new_document",
+        app.tr(Text::MenuNewDocument),
+    );
     if crate::ui::components::toolbar_button(ui, IconName::Plus, new_hint).clicked() {
         app.create_document(dir.clone());
     }
@@ -276,21 +288,29 @@ fn gallery_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let target = crate::shell::menu::MenuTarget::Folder(dir);
     let state = crate::shell::menu::MenuState { dir_count };
     let mut actions: Vec<crate::shell::menu::MenuAction> = Vec::new();
+    let config = &app.config;
     ui.dropdown_menu(&trigger).align(align).children(|ui| {
-        for item in crate::shell::menu::menu_items(&target, &state) {
+        for entry in crate::shell::menu::menu_items(&target, &state) {
             let element = ui
-                .menu_item(aimio_i18n::tr(app.locale, item.label))
-                .icon(item.icon);
-            let element = if item.danger {
+                .menu_item(aimio_i18n::tr(app.locale, entry.label))
+                .icon(entry.icon);
+            let element = match entry
+                .shortcut
+                .and_then(|id| crate::shell::shortcuts::hint(config, id))
+            {
+                Some(hint) => element.shortcut(hint),
+                None => element,
+            };
+            let element = if entry.danger {
                 element.danger()
             } else {
                 element
             };
-            let element = element.disabled(!item.enabled);
+            let element = element.disabled(!entry.enabled);
             if element.clicked() {
-                actions.push(item.action);
+                actions.push(entry.action.clone());
             }
-            if item.divider_after {
+            if entry.divider_after {
                 ui.menu_separator();
             }
         }
@@ -382,154 +402,28 @@ fn layout_segment(app: &mut App, ui: &mut cpui::Ui<'_>) {
         app.tr(Text::LayoutSplit),
         app.tr(Text::PanePreview),
     );
+    let (source, split, preview) = (
+        crate::shell::shortcuts::tooltip(&app.config, "layout_source", source),
+        crate::shell::shortcuts::tooltip(&app.config, "layout_split", split),
+        crate::shell::shortcuts::tooltip(&app.config, "layout_preview", preview),
+    );
     ui.segmented(&mut app.layout).children(|group| {
         group
-            .item(Layout::Source, source)
+            .item(Layout::Source, source.as_str())
             .icon(IconName::Code)
             .icon_only()
-            .tooltip(source);
+            .tooltip(source.as_str());
         group
-            .item(Layout::Split, split)
+            .item(Layout::Split, split.as_str())
             .icon(IconName::SplitView)
             .icon_only()
-            .tooltip(split);
+            .tooltip(split.as_str());
         group
-            .item(Layout::Preview, preview)
+            .item(Layout::Preview, preview.as_str())
             .icon(IconName::Eye)
             .icon_only()
-            .tooltip(preview);
+            .tooltip(preview.as_str());
     });
-}
-
-/// 更多(…):页面设置(页宽三档)/ 译文·对照 / 打开文件 / 保存·另存为 / 导出。
-///
-/// 结构取自原版 `more_menu.rs`:两条发丝线把「视图」「文档动作」分开;
-/// 低频入口(添加文件夹、设置)留在侧栏,不重复进这里。
-fn more_menu(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    use aimio_config::BodyWidth;
-    let more_hint = app.tr(Text::More);
-    let trigger = crate::ui::components::toolbar_button(ui, IconName::More, more_hint);
-    let align = crate::ui::components::menu_align(ui, &trigger);
-    let (page_width, translation, side_by_side, open_file) = (
-        app.tr(Text::MenuPageWidth),
-        app.tr(Text::TranslationView),
-        app.tr(Text::TranslationSideBySideShort),
-        app.tr(Text::OpenFile),
-    );
-    let width_labels = (
-        app.tr(Text::BodyWidthStandard),
-        app.tr(Text::BodyWidthWide),
-        app.tr(Text::BodyWidthFull),
-    );
-    let (save_label, save_as_label) = (app.tr(Text::Save), app.tr(Text::SaveAs));
-    let (export_label, export_to_label) = (app.tr(Text::ExportTranslation), app.tr(Text::ExportTo));
-    let side = app.translation_side_by_side;
-    let translation_on = app.translation_on;
-    let frozen = app.layout == Layout::Source;
-    let dirty = app.dirty;
-    let can_save_as = app.document_path.is_some();
-    let can_export = can_save_as && app.units_ready;
-    // 页宽三档:与设置 › 文档 › 正文宽度同一份配置。
-    let mut width = app.config.body_width;
-
-    ui.dropdown_menu(&trigger).align(align).children(|ui| {
-        // 文档页宽:标题行 + 分段选择,嵌在一级菜单里(不再有二级面板)。
-        // 内边距/间距与菜单项一致(px 8、gap 8),图标才和下面的「译文」图标同一竖线。
-        let (row_height, icon_size) = {
-            let theme = ui.theme();
-            (theme.row_height, theme.font_size + 2.)
-        };
-        ui.row()
-            .w_fill()
-            .min_h(row_height - 2.)
-            .my(1.)
-            .gap(8.)
-            .px(8.)
-            .items_center()
-            .children(|ui| {
-                let muted = ui.theme().muted_foreground;
-                ui.icon(IconName::AngleBrackets)
-                    .size(icon_size)
-                    .text_color(muted);
-                ui.text(page_width).muted();
-            });
-        // 分段底色左右各留 8:左缘贴图标左缘,右缘留同样的边距;三段等分。
-        ui.column().w_fill().px(8.).children(|ui| {
-            ui.segmented(&mut width).w_fill().children(|group| {
-                group.item(BodyWidth::Standard, width_labels.0);
-                group.item(BodyWidth::Wide, width_labels.1);
-                group.item(BodyWidth::Full, width_labels.2);
-            });
-        });
-        ui.menu_separator();
-        if ui
-            .menu_item(translation)
-            .icon(IconName::Globe)
-            .checked(translation_on && !side)
-            .disabled(frozen)
-            .clicked()
-        {
-            app.set_translation_view(false, ui);
-            ui.close_popover();
-        }
-        if ui
-            .menu_item(side_by_side)
-            .icon(IconName::Compare)
-            .checked(translation_on && side)
-            .disabled(frozen)
-            .clicked()
-        {
-            app.set_translation_view(true, ui);
-            ui.close_popover();
-        }
-        ui.menu_separator();
-        if ui.menu_item(open_file).icon(IconName::FolderOpen).clicked() {
-            app.prompt_open_file(ui);
-            ui.close_popover();
-        }
-        if ui
-            .menu_item(save_label)
-            .icon(IconName::Save)
-            .disabled(!dirty)
-            .clicked()
-        {
-            app.save();
-            ui.close_popover();
-        }
-        if ui
-            .menu_item(save_as_label)
-            .icon(IconName::FilePlus)
-            .disabled(!can_save_as)
-            .clicked()
-        {
-            app.prompt_save_as(ui);
-            ui.close_popover();
-        }
-        if ui
-            .menu_item(export_label)
-            .icon(IconName::Download)
-            .disabled(!can_export)
-            .clicked()
-        {
-            app.export();
-            ui.close_popover();
-        }
-        if ui
-            .menu_item(export_to_label)
-            .icon(IconName::DownloadLine)
-            .disabled(!can_export)
-            .clicked()
-        {
-            app.prompt_export_to(ui);
-            ui.close_popover();
-        }
-    });
-    if width != app.config.body_width {
-        app.config.body_width = width;
-        crate::settings::config_store::save_config(app);
-    }
-    // 系统文件对话框结果(菜单里触发,收割在主区)。
-    crate::shell::prompts::collect_results(app, ui);
 }
 
 /// 窗口控制:最小化 / 最大化还原 / 关闭。44×48 满高按钮(原版),悬停铺满,

@@ -28,9 +28,11 @@
     所有菜单与右键面板移除「在宫格中打开」(P-012)。
   - 弹出面板按触发器横向位置自动对齐(左 1/3 Start / 中 Center / 右 1/3 End,
     `components::menu_align`);宫格与阅读页顶栏「更多」菜单右缘贴按钮。
-- **Q-106 进行中(待实机目测)**:「更多」菜单顶部「文档页宽」(AngleBrackets 图标)+
-  标准/较宽/全宽三档分段直接嵌在一级菜单(原二级面板取消),切档立即生效并落盘。
-- 测试基线:app 53 + 布局 30;`cargo test --workspace --locked` 全绿。
+- **Q-106 / Q-107 进行中(待实机目测)**:「更多」菜单顶部「文档页宽」(AngleBrackets 图标)+
+  标准/较宽/全宽三档分段直接嵌在一级菜单(原二级面板取消),切档立即生效并落盘;
+  有快捷键的功能项在菜单行右侧淡色显示键位、按钮悬停气泡附「(Ctrl+S)」(shortcuts 的
+  `beautify/hint/tooltip`);「更多」菜单已拆到 `shell/more_menu.rs`。
+- 测试基线:app 54 + 布局 30;`cargo test --workspace --locked` 全绿。
 - 版本控制:本地 git(main);无远端;无 tag。最新提交见 git log。
 
 ## 上一轮完成了什么(3~5 条)

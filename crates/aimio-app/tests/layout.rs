@@ -650,6 +650,7 @@ fn more_menu_has_document_width_views_and_document_actions() {
     for label in ["标准", "较宽", "全宽"] {
         harness.get(Role::RadioButton, label);
     }
+    // 菜单项右侧的快捷键由 shortcuts::bound 单测覆盖(accesskit 不单独暴露键位文本)。
     // 译文 / 对照带勾选态(未勾选时也是 CheckBox 角色)。
     harness.get(Role::MenuItemCheckBox, "译文");
     harness.get(Role::MenuItemCheckBox, "对照");

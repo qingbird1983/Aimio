@@ -4,6 +4,7 @@
 
 pub(crate) mod menu;
 pub(crate) mod menu_actions;
+pub(crate) mod more_menu;
 pub(crate) mod notice;
 pub(crate) mod prompts;
 pub(crate) mod shortcuts;

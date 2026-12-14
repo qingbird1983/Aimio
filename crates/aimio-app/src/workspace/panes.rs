@@ -241,23 +241,44 @@ fn render_editor_pane(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 app.tr(Text::EditorSelectionLink),
             );
             ui.context_menu(&response).children(|ui| {
-                if ui.menu_item(bold).icon(IconName::Bold).clicked() {
+                if crate::shell::menu::shortcut(
+                    ui.menu_item(bold).icon(IconName::Bold),
+                    &app.config,
+                    "bold",
+                )
+                .clicked()
+                {
                     app.toggle_selection_wrap(ui, "**");
                     ui.close_popover();
                 }
-                if ui.menu_item(code).icon(IconName::Code).clicked() {
+                if crate::shell::menu::shortcut(
+                    ui.menu_item(code).icon(IconName::Code),
+                    &app.config,
+                    "inline_code",
+                )
+                .clicked()
+                {
                     app.toggle_selection_wrap(ui, "`");
                     ui.close_popover();
                 }
-                if ui.menu_item(link).icon(IconName::ExternalLink).clicked() {
+                if crate::shell::menu::shortcut(
+                    ui.menu_item(link).icon(IconName::ExternalLink),
+                    &app.config,
+                    "link",
+                )
+                .clicked()
+                {
                     app.insert_selection_link(ui);
                     ui.close_popover();
                 }
                 ui.menu_separator();
-                if ui
-                    .menu_item(app.tr(Text::TranslateSelection))
-                    .icon(IconName::Globe)
-                    .clicked()
+                if crate::shell::menu::shortcut(
+                    ui.menu_item(app.tr(Text::TranslateSelection))
+                        .icon(IconName::Globe),
+                    &app.config,
+                    "translate_selection",
+                )
+                .clicked()
                 {
                     app.translate_selection(ui);
                     ui.close_popover();

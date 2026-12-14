@@ -10,10 +10,19 @@ pub(crate) fn menu_items(
     items: &[menu::MenuEntry],
     actions: &mut Vec<MenuAction>,
     locale: aimio_i18n::Locale,
+    config: &aimio_config::Config,
 ) {
     for entry in items {
         let label = tr(locale, entry.label);
         let item = ui.menu_item(label).icon(entry.icon);
+        // 有快捷键的动作:右侧淡色显示(配置覆盖后的键位)。
+        let item = match entry
+            .shortcut
+            .and_then(|id| crate::shell::shortcuts::hint(config, id))
+        {
+            Some(hint) => item.shortcut(hint),
+            None => item,
+        };
         let item = if entry.danger { item.danger() } else { item };
         let item = item.disabled(!entry.enabled);
         if item.clicked() {

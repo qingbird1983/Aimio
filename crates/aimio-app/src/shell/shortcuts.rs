@@ -231,14 +231,40 @@ pub(crate) fn defs() -> &'static [Def] {
 
 /// 动作当前生效的 keystroke 文本:配置覆盖合法时优先,否则回退默认。
 pub(crate) fn stroke<'a>(config: &'a aimio_config::Config, id: &str) -> Option<&'a str> {
+    bound(&config.shortcuts, id)
+}
+
+/// 覆盖表 + DEFS 默认值解析出的键位文本。
+fn bound<'a>(overrides: &'a BTreeMap<String, String>, id: &str) -> Option<&'a str> {
     let def = DEFS.iter().find(|def| def.id == id)?;
-    Some(
-        config
-            .shortcuts
-            .get(id)
-            .map(String::as_str)
-            .unwrap_or(def.default),
-    )
+    Some(overrides.get(id).map(String::as_str).unwrap_or(def.default))
+}
+
+/// `mod-shift-s` → `Ctrl+Shift+S`(设置页与悬停气泡共用,不各自美化)。
+pub(crate) fn beautify(stroke: &str) -> String {
+    stroke
+        .split('-')
+        .map(|part| match part.to_lowercase().as_str() {
+            "mod" | "secondary" | "cmd" | "ctrl" | "control" => "Ctrl".to_owned(),
+            "shift" => "Shift".to_owned(),
+            "alt" | "option" => "Alt".to_owned(),
+            other => other.to_uppercase(),
+        })
+        .collect::<Vec<_>>()
+        .join("+")
+}
+
+/// 菜单项右侧的快捷键(cpui 按平台格式化:Windows `Ctrl+Shift+S`)。
+pub(crate) fn hint(config: &aimio_config::Config, id: &str) -> Option<cpui::Shortcut> {
+    cpui::Shortcut::parse(stroke(config, id)?)
+}
+
+/// 悬停气泡文案:动作有键位时拼成「标签 (Ctrl+S)」。
+pub(crate) fn tooltip(config: &aimio_config::Config, id: &str, label: &str) -> String {
+    match stroke(config, id) {
+        Some(keys) => format!("{label} ({})", beautify(keys)),
+        None => label.to_owned(),
+    }
 }
 
 /// 构建键位表:默认键 + 配置覆盖(动作名 → keystroke 文本;覆盖项解析失败则忽略,
@@ -350,4 +376,20 @@ pub(crate) fn handle_capture(app: &mut App, ui: &mut Ui<'_>) {
     ui.set_keymap(keymap(&app.config.shortcuts));
     app.shortcut_capture = None;
     crate::settings::config_store::save_config(app);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shortcut_hints_use_defaults_and_overrides() {
+        let mut overrides = BTreeMap::new();
+        assert_eq!(bound(&overrides, "save"), Some("mod-s"));
+        assert_eq!(bound(&overrides, "missing_action"), None);
+        overrides.insert("save".to_owned(), "alt-s".to_owned());
+        let stroke = bound(&overrides, "save").unwrap();
+        assert_eq!(beautify(stroke), "Alt+S");
+        assert!(cpui::Shortcut::parse(stroke).is_some());
+    }
 }

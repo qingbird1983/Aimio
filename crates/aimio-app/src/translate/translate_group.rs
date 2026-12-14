@@ -54,6 +54,8 @@ pub(crate) fn toggle_button(app: &mut App, ui: &mut cpui::Ui<'_>) {
     } else {
         (IconName::Globe, app.tr(Text::TranslateAll))
     };
+    // 三个状态都是同一个切换动作(快捷键 Ctrl+T):tooltip 统一附上键位。
+    let hint = crate::shell::shortcuts::tooltip(&app.config, "translate", hint);
     if crate::ui::components::toolbar_button(ui, icon, hint).clicked() {
         app.toggle_translation(ui);
     }
