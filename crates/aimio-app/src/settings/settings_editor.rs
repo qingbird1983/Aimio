@@ -265,107 +265,111 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         ui.column().w_fill().children(|ui| {
             // 内容区最高 = 窗口高减去面板边距、标题、页脚与内边距;小窗口保底 240。
             let max_content = (ui.window_size().1 - 220.).max(240.);
-            ui.scroll().w_fill().max_h(max_content).children(|ui| {
-                // 左右边距由内容自己给:滚动条自然落在面板右侧内边距里,不压文字。
-                ui.column().w_fill().px(12.).gap(SPACE_3).children(|ui| {
-                    // 品牌标题:名称(空则预设名)+ 基址,logo 取首个模型 id 辅助识别。
-                    let heading = if edit.name.trim().is_empty() {
-                        edit.kind.preset_name().to_owned()
-                    } else {
-                        edit.name.trim().to_owned()
-                    };
-                    let heading_url = edit.base_url.trim().to_owned();
-                    let small = ui.theme().font_size_sm;
-                    let title_size = ui.theme().font_size + 2.;
-                    let muted = ui.theme().muted_foreground;
-                    let logo_hint = edit.models.first().map(|model| model.id.clone());
-                    ui.row().w_fill().gap(10.).items_center().children(|ui| {
-                        // 品牌标题:彩色 logo 32 + 名称(空则预设名)+ 基址。
-                        crate::ui::provider_logo::show(
+            ui.scroll()
+                .w_fill()
+                .max_h(max_content)
+                .mr(-16.)
+                .children(|ui| {
+                    // 左右边距由内容自己给:滚动条自然落在面板右侧内边距里,不压文字。
+                    ui.column().w_fill().px(12.).gap(SPACE_3).children(|ui| {
+                        // 品牌标题:名称(空则预设名)+ 基址,logo 取首个模型 id 辅助识别。
+                        let heading = if edit.name.trim().is_empty() {
+                            edit.kind.preset_name().to_owned()
+                        } else {
+                            edit.name.trim().to_owned()
+                        };
+                        let heading_url = edit.base_url.trim().to_owned();
+                        let small = ui.theme().font_size_sm;
+                        let title_size = ui.theme().font_size + 2.;
+                        let muted = ui.theme().muted_foreground;
+                        let logo_hint = edit.models.first().map(|model| model.id.clone());
+                        ui.row().w_fill().gap(10.).items_center().children(|ui| {
+                            // 品牌标题:彩色 logo 32 + 名称(空则预设名)+ 基址。
+                            crate::ui::provider_logo::show(
+                                ui,
+                                &heading,
+                                &heading_url,
+                                logo_hint.as_deref(),
+                                32.,
+                            );
+                            ui.column().w_fill().gap(1.).children(|ui| {
+                                ui.text(heading.clone()).text_size(title_size).truncate();
+                                ui.text(heading_url.clone())
+                                    .text_size(small)
+                                    .text_color(muted)
+                                    .truncate();
+                            });
+                        });
+
+                        // API key:标签在左上角;测试连接是输入框右侧同高的图标按钮(不并排小按钮)。
+                        let key_label = app.tr(Text::SettingsApiKey);
+                        ui.column().w_fill().gap(4.).children(|ui| {
+                            ui.text(key_label).text_size(small).text_color(muted);
+                            ui.row().w_fill().gap(8.).items_center().children(|ui| {
+                                ui.text_input(&mut edit.api_key)
+                                    .password()
+                                    .revealable()
+                                    .placeholder(key_label)
+                                    .w_fill()
+                                    .h(32.);
+                                let busy = edit.busy;
+                                if !busy
+                                    && crate::ui::components::toolbar_button(
+                                        ui,
+                                        IconName::Play,
+                                        test_label,
+                                    )
+                                    .clicked()
+                                {
+                                    request = Some(Request::Test);
+                                }
+                            });
+                        });
+
+                        // 高级设置:折叠名称 / 地址 / 环境变量名 / 协议。
+                        let advanced_label = app.tr(Text::SettingsAdvanced);
+                        let key_error = edit.attempted
+                            && edit.resolved_key().is_empty()
+                            && !aimio_translate::is_local_endpoint(edit.base_url.trim());
+                        let key_hint = key_error.then(|| app.tr(Text::SettingsProviderKeyMissing));
+                        ui.row()
+                            .w_fill()
+                            .items_center()
+                            .gap(SPACE_2)
+                            .children(|ui| {
+                                if ui
+                                    .button(advanced_label)
+                                    .ghost()
+                                    .small()
+                                    .icon(if edit.advanced {
+                                        IconName::ChevronDown
+                                    } else {
+                                        IconName::ChevronRight
+                                    })
+                                    .clicked()
+                                {
+                                    edit.advanced = !edit.advanced;
+                                }
+                                if let Some(hint) = key_hint {
+                                    let danger = ui.theme().danger;
+                                    ui.text(hint).text_size(small).text_color(danger);
+                                }
+                            });
+                        if edit.advanced {
+                            crate::settings::settings_editor_advanced::fields(app, ui, &mut edit);
+                        }
+
+                        row_divider(ui);
+                        crate::settings::settings_editor_models::available(
+                            app,
                             ui,
-                            &heading,
-                            &heading_url,
-                            logo_hint.as_deref(),
-                            32.,
+                            &mut edit,
+                            &mut request,
                         );
-                        ui.column().w_fill().gap(1.).children(|ui| {
-                            ui.text(heading.clone()).text_size(title_size).truncate();
-                            ui.text(heading_url.clone())
-                                .text_size(small)
-                                .text_color(muted)
-                                .truncate();
-                        });
+                        row_divider(ui);
+                        crate::settings::settings_editor_models::added(app, ui, &mut edit);
                     });
-
-                    // API key:标签在左上角;测试连接是输入框右侧同高的图标按钮(不并排小按钮)。
-                    let key_label = app.tr(Text::SettingsApiKey);
-                    ui.column().w_fill().gap(4.).children(|ui| {
-                        ui.text(key_label).text_size(small).text_color(muted);
-                        ui.row().w_fill().gap(8.).items_center().children(|ui| {
-                            ui.text_input(&mut edit.api_key)
-                                .password()
-                                .revealable()
-                                .placeholder(key_label)
-                                .w_fill()
-                                .h(32.);
-                            let busy = edit.busy;
-                            if !busy
-                                && crate::ui::components::toolbar_button(
-                                    ui,
-                                    IconName::Play,
-                                    test_label,
-                                )
-                                .clicked()
-                            {
-                                request = Some(Request::Test);
-                            }
-                        });
-                    });
-
-                    // 高级设置:折叠名称 / 地址 / 环境变量名 / 协议。
-                    let advanced_label = app.tr(Text::SettingsAdvanced);
-                    let key_error = edit.attempted
-                        && edit.resolved_key().is_empty()
-                        && !aimio_translate::is_local_endpoint(edit.base_url.trim());
-                    let key_hint = key_error.then(|| app.tr(Text::SettingsProviderKeyMissing));
-                    ui.row()
-                        .w_fill()
-                        .items_center()
-                        .gap(SPACE_2)
-                        .children(|ui| {
-                            if ui
-                                .button(advanced_label)
-                                .ghost()
-                                .small()
-                                .icon(if edit.advanced {
-                                    IconName::ChevronDown
-                                } else {
-                                    IconName::ChevronRight
-                                })
-                                .clicked()
-                            {
-                                edit.advanced = !edit.advanced;
-                            }
-                            if let Some(hint) = key_hint {
-                                let danger = ui.theme().danger;
-                                ui.text(hint).text_size(small).text_color(danger);
-                            }
-                        });
-                    if edit.advanced {
-                        crate::settings::settings_editor_advanced::fields(app, ui, &mut edit);
-                    }
-
-                    row_divider(ui);
-                    crate::settings::settings_editor_models::available(
-                        app,
-                        ui,
-                        &mut edit,
-                        &mut request,
-                    );
-                    row_divider(ui);
-                    crate::settings::settings_editor_models::added(app, ui, &mut edit);
                 });
-            });
             // 页脚固定在面板底部,不随内容滚动。
             ui.row()
                 .w_fill()
