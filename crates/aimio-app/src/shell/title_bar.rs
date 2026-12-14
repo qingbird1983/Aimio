@@ -213,9 +213,11 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
         52.
     };
     let available = window_width - if sidebar { app.sidebar_width } else { 0. };
+    // 空态(尚未打开文档):布局 / 翻译 / 更多都无对象,整组隐藏,只留窗控。
+    let has_document = app.main_view == MainView::Document && app.document_path.is_some();
     let budget = available - pad - 40. - 132. - 200.;
-    let show_translate = app.main_view == MainView::Document && budget >= 64.;
-    let show_pane = app.main_view == MainView::Document && budget >= 64. + 13. + 100.;
+    let show_translate = has_document && budget >= 64.;
+    let show_pane = has_document && budget >= 64. + 13. + 100.;
     // 面包屑最多占用「可用宽 - 右侧全部动作(含窗口控制)」;留 160 保底。这样任何路径
     // 长度都不会把右上角的图标或 Windows 三个窗口按钮挤出窗口。
     let right_actions = 40. + 132. + 24. + 17. + 100. + 13. + 17. + 64. + 17.;

@@ -596,6 +596,29 @@ fn more_menu_has_page_setup_views_and_document_actions() {
     let _ = fs::remove_dir_all(&root);
 }
 
+#[test]
+fn empty_document_page_keeps_only_the_window_controls() {
+    // 尚未打开文档:布局 / 翻译 / 更多都无对象,顶栏右侧只留窗控。
+    let mut harness = Harness::with(
+        Setup::new().size(1300, 820),
+        aimio_app::offscreen("document", None, None, false),
+    );
+    harness.settle();
+    // 「更多」原来的位置:按钮不在,点下去也不会弹菜单。
+    harness.click_at((1139., 23.));
+    harness.settle();
+    assert!(
+        harness.find(Role::MenuItem, "页面设置").is_none(),
+        "empty document page should not open the more menu"
+    );
+    // 最小化仍是一道深色横线(窗控中心 x=1190)。
+    let (r, g, b) = pixel_at(harness.snapshot(), 1300., 1190., 23.);
+    assert!(
+        r < 170 && g < 170 && b < 170,
+        "window controls should stay on the empty page: {r},{g},{b}"
+    );
+}
+
 /// 预览窗口化:首屏之下的块在滚动后声明,滚动上方的块让出空间。
 ///
 /// 同时是性能改动的正确性锁:10 万字整篇声明约 24ms/帧,窗口化只声明可见块;
