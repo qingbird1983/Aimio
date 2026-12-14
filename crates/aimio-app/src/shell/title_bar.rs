@@ -159,7 +159,11 @@ fn sidebar_drag(app: &mut App, ui: &mut cpui::Ui<'_>, response: &cpui::Response)
 
 /// 窗口左上固定动作(覆盖侧栏,不随开合移动):侧栏开关 + 当前页动作。
 ///
-/// 文档 / 宫格 / 空白:添加文件夹;设置:返回文档。
+/// 文档 / 宫格 / 空白:添加文件夹;设置:返回文档。宫格收起侧栏时隐藏添加(留给宫格页的 +)。
+fn shows_add(app: &App, sidebar: bool) -> bool {
+    app.main_view != MainView::Gallery || sidebar
+}
+
 fn left_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let window_width = ui.window_size().0;
     // 文档侧栏与设置导航共用同一个 sidebar_open / 宽度可见性判定。
@@ -172,13 +176,7 @@ fn left_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
         .gap(4.)
         .children(|ui| {
             let hint = app.tr(Text::ToggleSidebar);
-            // 收起 / 展开用一对镜像的箭头图标:字形对称,切换时图标中心不位移。
-            let icon = if sidebar {
-                IconName::CollapseLeft
-            } else {
-                IconName::CollapseRight
-            };
-            if crate::ui::components::toolbar_button(ui, icon, hint).clicked() {
+            if crate::ui::components::sidebar_toggle_button(ui, !sidebar, hint).clicked() {
                 app.sidebar_open = !sidebar;
             }
             if app.main_view == MainView::Settings {
@@ -186,7 +184,7 @@ fn left_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 if crate::ui::components::toolbar_button(ui, IconName::ArrowLeft, back).clicked() {
                     app.main_view = MainView::Document;
                 }
-            } else {
+            } else if shows_add(app, sidebar) {
                 let add_label = app.tr(Text::AddFolder);
                 if crate::ui::components::toolbar_button(ui, IconName::FolderPlus, add_label)
                     .clicked()
@@ -208,8 +206,15 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let sidebar = app.sidebar_visible(window_width);
     // 动作按可用宽度预算逐级让位(原版 render_title_actions 口径):
     // 先舍布局分段,再舍翻译组;窗控与面包屑优先。
-    // 侧栏收起时左上按钮组覆盖在主区顶栏上,留出 80 的内边距。
-    let pad = if sidebar { 10. } else { 80. };
+    // 侧栏收起时左上按钮组覆盖在主区顶栏上,留出内边距;宫格收起时添加按钮隐藏,
+    // 只留侧栏开关(52);其余页面留两个按钮(80)。
+    let pad = if sidebar {
+        10.
+    } else if shows_add(app, sidebar) {
+        80.
+    } else {
+        52.
+    };
     let available = window_width - if sidebar { app.sidebar_width } else { 0. };
     let budget = available - pad - 40. - 132. - 200.;
     let show_translate = app.main_view == MainView::Document && budget >= 64.;
@@ -227,6 +232,10 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
         .pr(0.)
         .bg_surface()
         .children(|ui| {
+            // 侧栏收起时:动作组与面包屑之间加一根发丝竖线(侧栏展开时右缘线已起分界作用)。
+            if !sidebar {
+                divider(ui);
+            }
             breadcrumb(app, ui, breadcrumb_max);
 
             // 空白区交给系统拖拽(双击最大化由系统处理)。

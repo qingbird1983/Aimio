@@ -8,7 +8,7 @@
 use crate::ui::tokens::{
     SETTINGS_CARD_RADIUS, SETTINGS_ROW_MIN_H, SETTINGS_ROW_PAD_X, SETTINGS_ROW_PAD_Y, SPACE_4,
 };
-use cpui::Ui;
+use cpui::{Color, FillRule, Painter, Path, Rect, Sizing, StrokeStyle, Ui};
 
 /// 图标按钮的唯一入口:ghost、24×24、图标随 small 档;悬停高亮铺满整个盒子,
 /// 图标由组件从浅灰加深到前景(界面图标标准见 `docs/design/ui/icon-system.md`)。
@@ -61,6 +61,88 @@ pub(crate) fn toolbar_button(
                 .response()
         });
     response
+}
+
+/// 侧栏开关专用按钮:圆角框 + 竖线 + 方向三角(自绘,固定中心)。
+///
+/// 展开时三角朝左(点击收起),收起时朝右(点击展开)。普通图标按钮的两种字形
+/// 不对称,切换时会有约 1px 位移;这里按同一个中心绘制避开(P-011 的图标中心问题)。
+pub(crate) fn sidebar_toggle_button(
+    ui: &mut Ui<'_>,
+    collapsed: bool,
+    tooltip: impl std::fmt::Display,
+) -> cpui::Response {
+    let (response, _) = ui
+        .column()
+        .w(32.)
+        .h(32.)
+        .rounded(16.)
+        .overflow_hidden()
+        .children_with_response(|ui| {
+            let response = ui
+                .button("")
+                .ghost()
+                .icon_only()
+                .tooltip(tooltip)
+                .response();
+            let theme = ui.theme();
+            let color = if response.hovered() {
+                theme.foreground
+            } else {
+                theme.muted_foreground
+            };
+            ui.column()
+                .absolute()
+                .left(0.)
+                .top(0.)
+                .w(32.)
+                .h(32.)
+                .children(|ui| {
+                    ui.canvas(Sizing::FILL, Sizing::FILL)
+                        .pointer_events_none()
+                        .paint(move |p| paint_sidebar_toggle(p, collapsed, color));
+                });
+            response
+        });
+    response
+}
+
+/// 侧栏开关图标:圆角矩形框 + 框内左侧竖线 + 方向三角(24 单位坐标缩到 32 盒内)。
+fn paint_sidebar_toggle(p: &mut Painter<'_>, collapsed: bool, color: Color) {
+    let (w, h) = p.size();
+    let (cx, cy) = (w / 2., h / 2.);
+    let half = 7.;
+    let frame = Rect::new(cx - half, cy - half, half * 2., half * 2.);
+    let radius = 3.5;
+    let (l, t, r, b) = (frame.x, frame.y, frame.x + frame.w, frame.y + frame.h);
+    let mut outline = Path::new();
+    outline
+        .move_to(l + radius, t)
+        .line_to(r - radius, t)
+        .quad_to(r, t, r, t + radius)
+        .line_to(r, b - radius)
+        .quad_to(r, b, r - radius, b)
+        .line_to(l + radius, b)
+        .quad_to(l, b, l, b - radius)
+        .line_to(l, t + radius)
+        .quad_to(l, t, l + radius, t)
+        .close();
+    p.stroke_path(&outline, StrokeStyle::new(1.3), color);
+    // 框内左侧竖线(侧栏边界);两种状态都不动。
+    p.line((l + 4.5, t + 3.), (l + 4.5, b - 3.), 1.3, color);
+    // 三角:展开朝左,收起朝右;尖端与底边在同一中心线上。
+    let (tip, base) = if collapsed {
+        (cx + 3.5, cx - 0.5)
+    } else {
+        (cx - 0.5, cx + 3.5)
+    };
+    let mut arrow = Path::new();
+    arrow
+        .move_to(base, cy - 2.5)
+        .line_to(tip, cy)
+        .line_to(base, cy + 2.5)
+        .close();
+    p.fill_path(&arrow, FillRule::NonZero, color);
 }
 
 /// 分组标题:卡片上方的标题(原版 15px,前景 80%,不是小号灰字)。
