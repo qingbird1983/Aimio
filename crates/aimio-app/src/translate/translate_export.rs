@@ -90,6 +90,8 @@ impl App {
                 self.failures.clear();
                 // 当前视图回到未译:行数据也要按空缓存重建,否则旧译文还留在阅读区。
                 self.rebuild_translation_rows();
+                // 缓存清空后标题命中的译文也没了,目录标题缓存作废。
+                crate::workspace::outline::invalidate_titles(self);
                 self.message = Some(tr(locale, Text::ClearCacheDone).to_owned());
             }
             Err(error) => {

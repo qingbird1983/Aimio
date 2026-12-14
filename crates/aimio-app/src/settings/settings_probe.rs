@@ -190,10 +190,12 @@ pub(crate) fn poll(app: &mut App) {
             Ok(event) => events.push(event),
             Err(std::sync::mpsc::TryRecvError::Empty) => break,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                // 探测线程 panic:结果永不到达,编辑对话框的「测试中/拉取中」不能永挂。
+                // 探测线程 panic:结果永不到达,编辑对话框的「测试中/拉取中」不能永挂;
+                // 模型页「更新目录」按钮同理,一并解禁(发现 16a)。
                 if let Some(edit) = app.settings_edit.as_mut() {
                     edit.busy = None;
                 }
+                app.catalog_loading = false;
                 app.probe_rx = None;
                 break;
             }
@@ -316,6 +318,31 @@ mod tests {
         assert!(
             app.settings_edit.as_ref().expect("edit").busy.is_none(),
             "the edit dialog must not stay busy forever"
+        );
+    }
+
+    #[test]
+    fn a_dead_probe_thread_releases_the_catalog_loading() {
+        let mut app = crate::app::App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        app.catalog_loading = true;
+        // 探测线程 panic:sender 消失,目录结果事件永不到达(16a)。
+        let (tx, rx) = std::sync::mpsc::channel::<ProbeEvent>();
+        app.probe_rx = Some(rx);
+        drop(tx);
+
+        poll(&mut app);
+
+        assert!(app.probe_rx.is_none(), "dead channel must be released");
+        assert!(
+            !app.catalog_loading,
+            "the catalog refresh button must not stay disabled forever"
         );
     }
 }

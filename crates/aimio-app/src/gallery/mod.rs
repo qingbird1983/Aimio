@@ -69,6 +69,7 @@ pub(crate) fn open(app: &mut App, dir: PathBuf) {
     app.main_view = MainView::Gallery;
     app.gallery_scroll_reset = true;
     sync_tree(app);
+    crate::gallery::data::prune_offscreen_caches(app);
     crate::gallery::transition::start(app);
 }
 
@@ -232,6 +233,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 app.gallery_stack.push(dir);
                 app.gallery_scroll_reset = true;
                 sync_tree(app);
+                crate::gallery::data::prune_offscreen_caches(app);
                 crate::gallery::transition::start(app);
             }
             Some((false, path)) => {
@@ -408,7 +410,7 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
             .skip(start)
             .map(|(index, dir)| {
                 let label = if index == 0 {
-                    root_label(dir)
+                    crate::workspace::root_label(dir)
                 } else {
                     dir.file_name()
                         .and_then(|name| name.to_str())
@@ -455,16 +457,9 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
         app.gallery_stack.truncate(index + 1);
         app.gallery_scroll_reset = true;
         sync_tree(app);
+        crate::gallery::data::prune_offscreen_caches(app);
         crate::gallery::transition::start(app);
     }
-}
-
-/// 工作区根的显示名(面包屑第一级)。
-fn root_label(root: &std::path::Path) -> String {
-    root.file_name()
-        .and_then(|name| name.to_str())
-        .map(str::to_owned)
-        .unwrap_or_else(|| root.display().to_string())
 }
 
 /// 返回转场的锚点:目标目录 `parent` 中、离开的第一级目录 `folder` 的文件夹卡

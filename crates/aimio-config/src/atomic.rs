@@ -4,6 +4,9 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+/// 原子写临时文件的后缀；清扫崩溃残留时按它匹配。
+const TMP_SUFFIX: &str = ".aimio-tmp";
+
 fn temp_path_for(path: &Path) -> PathBuf {
     static SEQ: AtomicU64 = AtomicU64::new(0);
     let seq = SEQ.fetch_add(1, Ordering::Relaxed);
@@ -12,7 +15,7 @@ fn temp_path_for(path: &Path) -> PathBuf {
         Some(file) => name.push(file),
         None => name.push("aimio"),
     }
-    name.push(format!(".{}.{seq}.aimio-tmp", std::process::id()));
+    name.push(format!(".{}.{seq}{TMP_SUFFIX}", std::process::id()));
     match path.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent.join(name),
         _ => PathBuf::from(name),
@@ -42,6 +45,22 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         let _ = std::fs::remove_file(&tmp);
     }
     result
+}
+
+/// 清扫目录里崩溃残留的临时文件（发现 20d）：进程死在 `File::create` 与 `rename`
+/// 之间时，`*.aimio-tmp` 无人认领、永久残留。挂在配置目录首次创建 / 应用启动路径
+/// 调一次，**不要**挂进每次 [`write_atomic`]——一次 O(1) 写盘不该附带一次目录遍历。
+/// 只删匹配 [`TMP_SUFFIX`] 的文件；个别文件删不掉（被占用等）忽略即可，下次启动再清。
+/// 返回删除的文件数（供测试断言）。
+pub(crate) fn sweep_temp_files(dir: &Path) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_name().to_string_lossy().ends_with(TMP_SUFFIX))
+        .filter_map(|entry| std::fs::remove_file(entry.path()).ok())
+        .count()
 }
 
 #[cfg(test)]
@@ -93,9 +112,28 @@ mod tests {
         let leftovers: Vec<_> = std::fs::read_dir(&dir)
             .expect("read dir")
             .filter_map(Result::ok)
-            .filter(|entry| entry.file_name().to_string_lossy().ends_with(".aimio-tmp"))
+            .filter(|entry| entry.file_name().to_string_lossy().ends_with(TMP_SUFFIX))
             .collect();
         assert!(leftovers.is_empty(), "{leftovers:?}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn sweep_removes_crash_leftover_tmp_files_and_keeps_others() {
+        // 发现 20d:进程死在 create 与 rename 之间时 `*.aimio-tmp` 无人认领,
+        // 目录初始化时清一次;非临时文件绝不能误删。
+        let dir = std::env::temp_dir().join(format!("aimio-sweep-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let leftover = dir.join(".config.json.4242.7.aimio-tmp");
+        let plain = dir.join("config.json");
+        std::fs::write(&leftover, b"half written").expect("seed tmp");
+        std::fs::write(&plain, b"{}").expect("seed file");
+
+        assert_eq!(sweep_temp_files(&dir), 1);
+        assert!(!leftover.exists(), "tmp leftover must be removed");
+        assert!(plain.exists(), "regular files must survive the sweep");
+        assert_eq!(sweep_temp_files(&dir), 0, "second sweep finds nothing");
         std::fs::remove_dir_all(&dir).ok();
     }
 }

@@ -40,13 +40,10 @@ texts! {
     Save,
     SaveAs,
     OpenFile,
-    OpenFilePrompt,
     ExportTranslation,
     ExportTo,
     ThemeLight,
     ThemeDark,
-    FpsOn,
-    FpsOff,
 
     // 顶栏翻译分组：译文视图入口与呈现方式
     TranslationView,
@@ -61,25 +58,12 @@ texts! {
 
     // 侧栏与工作区
     AddFolder,
-    AddFolderPrompt,
     Settings,
     ToggleSidebar,
-    SidebarFiles,
-    SidebarEmptyTitle,
-    SidebarEmptyHint,
     // 工作区扫描达到条目上限后的截断标记（Q-083；拼在工作区根行名后）。
     ScanTruncated,
     GalleryEmpty,
-    GalleryPickWorkspace,
     GalleryItemCount,
-
-    // 图标气泡说明（悬停延迟弹出）
-    TooltipShowSidebar,
-    TooltipDocument,
-    WindowMinimize,
-    WindowMaximize,
-    WindowRestore,
-    WindowClose,
 
     // 阅读区状态栏
     StatusWords,
@@ -93,7 +77,6 @@ texts! {
     Parsing,
     TranslateProgress,
     TranslateProgressStreaming,
-    TranslateFailures,
     RetryFailed,
     ProviderUnconfigured,
     ProviderWhereConfigFile,
@@ -106,9 +89,7 @@ texts! {
     EmptyTitle,
     EmptyHintOpen,
     EmptyHintSamples,
-    ErrorTitle,
     ErrorHintEncoding,
-    EditorPlaceholder,
 
     // 翻译过程提示
     NothingToTranslate,
@@ -172,15 +153,11 @@ texts! {
     LanguageEnUs,
     SettingsStartup,
     SettingsStartupDesc,
-    SettingsOpenedFileHidesSidebar,
-    SettingsOpenedFileHidesSidebarDesc,
     SettingsShowStatusBar,
     SettingsShowStatusBarDesc,
     StartupLastDocument,
     StartupLastWorkspace,
     StartupEmpty,
-    SettingsFpsHud,
-    SettingsFpsHudDesc,
     SettingsTheme,
     SettingsThemeDesc,
     ThemeOptionLight,
@@ -213,51 +190,28 @@ texts! {
     SettingsBaseUrlDesc,
     SettingsModel,
     SettingsApiKey,
-    SettingsApiKeyDesc,
     SettingsProvider,
-    SettingsProviderDesc,
     ProviderDeepSeek,
     ProviderOpenCodeGo,
     ProviderZhipuGlm,
     ProviderCustom,
     FetchModels,
-    FetchModelsDesc,
-    FetchModelsDone,
     FetchModelsEmpty,
     FetchModelsFailed,
-    SettingsModelList,
-    SettingsModelListDesc,
     TestConnection,
     TestConnectionOk,
     TestConnectionFailed,
     SettingsDisableReasoning,
-    SettingsProviderSaved,
-    SettingsProviderEnvOverride,
-    SettingsProviderInvalid,
-    SettingsProviderMock,
     SettingsLibraryDesc,
     SettingsLibraryEmpty,
     SettingsRemoveFolder,
-    SettingsShortcutsDesc,
     SettingsAboutVersion,
     SettingsAboutLicense,
     SettingsAboutLicenseValue,
-    SettingsAboutDescription,
-    // Q-017 自绘设置页新增
-    SettingsRailGlass,
-    SettingsRailGlassDesc,
-    SettingsRailOpacity,
-    SettingsRailOpacityDesc,
-    SettingsHelp,
-    SettingsSearchPlaceholder,
     // Q-038 模型商实例 / 默认模型
     SettingsModels,
-    SettingsDefaultModelEmpty,
     SettingsNoProviders,
     SettingsNoProvidersDesc,
-    SettingsNewProvider,
-    SettingsEdit,
-    SettingsDelete,
     SettingsProviderModelsCount,
     SettingsProviderNoModels,
     SettingsProviderEditorNew,
@@ -269,7 +223,6 @@ texts! {
     SettingsProtocolOpenAi,
     SettingsProtocolOnly,
     SettingsProviderModels,
-    SettingsProviderModelsDesc,
     SettingsSelectAll,
     SettingsSelectNone,
     SettingsSelectedCount,
@@ -279,12 +232,7 @@ texts! {
     SettingsRemoveModel,
     SettingsProviderUrlInvalid,
     SettingsProviderKeyMissing,
-    SettingsDeleteTitle,
-    SettingsDeleteDesc,
-    SettingsDeleteConfirm,
-    SettingsConfirm,
     SettingsAddProvider,
-    SettingsProviderDisabled,
     SettingsCatalogEmpty,
     SettingsCatalogLine,
     SettingsCatalogToday,
@@ -307,7 +255,6 @@ texts! {
     SettingsAttachmentVideo,
     SettingsAdvanced,
     SettingsKeyEnv,
-    SettingsCatalogFallback,
     SettingsAddService,
     SettingsFilterServices,
     SettingsApiKeySection,
@@ -315,12 +262,9 @@ texts! {
     // Q-039 免费翻译源与「翻译服务」
     SettingsTranslationService,
     SettingsTranslationServiceDesc,
-    SettingsTranslationServiceEmpty,
     SettingsModelsHint,
     FreeSourceMicrosoft,
     FreeSourceGoogle,
-    SettingsFreeBadge,
-    SettingsEngineSwitched,
     SettingsEngineFree,
     SettingsEngineModel,
     SettingsFreeSource,
@@ -341,8 +285,6 @@ texts! {
     MenuReveal,
     MenuCopyPath,
     MenuRemoveWorkspace,
-    MenuOpen,
-    MenuTranslateDocument,
     MenuRename,
     MenuDuplicate,
     MenuMoveTo,
@@ -357,7 +299,6 @@ texts! {
     DeleteFolderDescription,
     DeleteConfirm,
     DeleteFailed,
-    MoveEmpty,
     MoveFailed,
     MoveExists,
     MoveCrossDevice,
@@ -437,8 +378,6 @@ texts! {
     SettingsProxyEnabledDesc,
     SettingsProxyMode,
     SettingsProxyModeDesc,
-    SettingsProxyModeAuto,
-    SettingsProxyModeManual,
     SettingsProxyDetecting,
     SettingsProxyDetected,
     SettingsProxyNotFound,
@@ -446,24 +385,12 @@ texts! {
     SettingsProxySourceSystem,
     SettingsProxySourceEnv,
     SettingsProxySourceLocalPort,
-    SettingsTranslationEngine,
-    SettingsTranslationEngineDesc,
-    SettingsProviders,
-    SettingsProviderAdd,
-    SettingsProviderEmpty,
-    SettingsDefaultModel,
-    SettingsDefaultModelDesc,
     SettingsProviderEdit,
-    SettingsProviderBaseUrl,
-    SettingsProviderApiKey,
-    SettingsProviderKeyEnv,
     SettingsProxyAddress,
     SettingsProxyAuto,
     SettingsProxyManual,
     SettingsUpdateAuto,
     SettingsUpdateAutoDesc,
-    SettingsTranslationReplace,
-    SettingsTranslationSide,
     SettingsWidthStandard,
     SettingsWidthWide,
     SettingsWidthFull,
@@ -489,11 +416,29 @@ pub fn tr(locale: Locale, text: Text) -> &'static str {
 }
 
 /// 把模板里的 `{name}` 占位符替换成实参；模板里没有的占位符原样保留。
+///
+/// 对模板做**一次**扫描拼接：实参值原样写入输出，不会被后续实参再次替换
+/// （顺序 `replace` 会让实参注入后面的占位符）。
 pub fn fill(template: &str, args: &[(&str, &str)]) -> String {
-    let mut out = template.to_owned();
-    for (name, value) in args {
-        out = out.replace(&format!("{{{name}}}"), value);
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(start) = rest.find('{') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        let Some(end) = after.find('}') else {
+            // 未闭合的 `{`：连花括号原样保留（与 [`placeholders`] 的语义一致）。
+            out.push_str(&rest[start..]);
+            break;
+        };
+        let name = &after[..end];
+        match args.iter().find(|(known, _)| *known == name) {
+            Some((_, value)) => out.push_str(value),
+            // 未知占位符原样保留。
+            None => out.push_str(&rest[start..start + end + 2]),
+        }
+        rest = &after[end + 1..];
     }
+    out.push_str(rest);
     out
 }
 

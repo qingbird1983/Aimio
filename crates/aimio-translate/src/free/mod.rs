@@ -7,8 +7,6 @@ mod google;
 mod markup;
 mod microsoft;
 
-pub use markup::{Prepared, Segment, prepare};
-
 use aimio_i18n::{Locale, Text, tr};
 
 use crate::provider::{ProviderError, TranslationProvider};

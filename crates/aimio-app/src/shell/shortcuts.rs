@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use aimio_i18n::Text;
+use aimio_i18n::{Text, fill, tr};
 use cpui::{Keymap, Ui};
 
 use crate::app::{App, Layout};
@@ -254,6 +254,20 @@ pub(crate) fn beautify(stroke: &str) -> String {
         .join("+")
 }
 
+/// 键位冲突检测(发现 20c):除 `id` 之外已有动作的**生效键位**等于 `stroke` 时返回那个动作 id。
+///
+/// 生效键位 = 配置覆盖优先、否则 DEFS 默认(与 [`keymap`] 同一套解析)——即使新键位
+/// 还没写进覆盖表,也会顶掉别的动作仍在用的默认键,所以必须按生效值比。
+fn conflicting_action(
+    overrides: &BTreeMap<String, String>,
+    id: &str,
+    stroke: &str,
+) -> Option<&'static str> {
+    DEFS.iter()
+        .find(|def| def.id != id && bound(overrides, def.id) == Some(stroke))
+        .map(|def| def.id)
+}
+
 /// 菜单项右侧的快捷键(cpui 按平台格式化:Windows `Ctrl+Shift+S`)。
 pub(crate) fn hint(config: &aimio_config::Config, id: &str) -> Option<cpui::Shortcut> {
     cpui::Shortcut::parse(stroke(config, id)?)
@@ -359,6 +373,10 @@ pub(crate) fn handle_actions(app: &mut App, ui: &mut Ui<'_>) {
 }
 
 /// 录制:/点击键位按钮后,下一组按键写入配置并重建键位表;Escape 取消。
+///
+/// 键位已被其他动作占用时**拒绝并提示**(发现 20c):不走静默覆盖——那会让原动作
+/// 凭空失效;也不弹替换确认(多一步交互,表里没有任何动作不可恢复,保守优先)。
+/// 用户想换键先给原动作解绑(恢复默认)再录。
 pub(crate) fn handle_capture(app: &mut App, ui: &mut Ui<'_>) {
     let Some(id) = app.shortcut_capture else {
         return;
@@ -370,6 +388,22 @@ pub(crate) fn handle_capture(app: &mut App, ui: &mut Ui<'_>) {
     let Some(shortcut) = ui.input().shortcuts.first().copied() else {
         return;
     };
+    let stroke = shortcut.to_string();
+    // 冲突即拒绝:配置与键位表都不动,退出录制态,toast 说明被谁占用。
+    if let Some(conflict) = conflicting_action(&app.config.shortcuts, id, &stroke) {
+        let locale = app.locale;
+        let label = DEFS
+            .iter()
+            .find(|def| def.id == conflict)
+            .map(|def| tr(locale, def.label))
+            .unwrap_or(conflict);
+        app.message = Some(fill(
+            tr(locale, Text::ShortcutConflict),
+            &[("action", label)],
+        ));
+        app.shortcut_capture = None;
+        return;
+    }
     app.config
         .shortcuts
         .insert(id.to_owned(), shortcut.to_string());
@@ -391,5 +425,26 @@ mod tests {
         let stroke = bound(&overrides, "save").unwrap();
         assert_eq!(beautify(stroke), "Alt+S");
         assert!(cpui::Shortcut::parse(stroke).is_some());
+    }
+
+    #[test]
+    fn capture_rejects_a_stroke_already_bound_to_another_action() {
+        // 发现 20c:把已有键位绑到第二个动作必须被检测出来(拒绝并提示),不能静默覆盖。
+        // 默认表就冲突:save 默认 mod-s,save_as 录 mod-s 撞上 save。
+        assert_eq!(
+            conflicting_action(&BTreeMap::new(), "save_as", "mod-s"),
+            Some("save")
+        );
+        // 同动作自己的键位不算冲突(重复录制同一动作)。
+        assert_eq!(conflicting_action(&BTreeMap::new(), "save", "mod-s"), None);
+        // 覆盖表也要算:save 被改到 alt-s 后,save_as 录 alt-s 撞的是覆盖后的 save,
+        // 而它原来的默认 mod-s 已让出、不再算冲突。
+        let mut overrides = BTreeMap::new();
+        overrides.insert("save".to_owned(), "alt-s".to_owned());
+        assert_eq!(
+            conflicting_action(&overrides, "save_as", "alt-s"),
+            Some("save")
+        );
+        assert_eq!(conflicting_action(&overrides, "save_as", "mod-s"), None);
     }
 }

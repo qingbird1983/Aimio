@@ -11,7 +11,7 @@ use aimio_i18n::{Text, tr};
 
 use crate::app::App;
 use crate::shell::menu::{self, MenuAction, MenuTarget};
-use crate::workspace::{Entry, Kind};
+use crate::workspace::{Entry, Kind, root_label};
 
 /// 树的左右页边:右侧给滚动条让位,左侧同样缩进以保持对称。
 const PAD: f32 = 8.;
@@ -173,11 +173,4 @@ fn activate(app: &mut App, path: &Path) {
         app.sidebar_selected = Some(path.to_path_buf());
         app.open_document(path.to_path_buf());
     }
-}
-
-fn root_label(root: &Path) -> String {
-    root.file_name()
-        .and_then(|name| name.to_str())
-        .map(str::to_owned)
-        .unwrap_or_else(|| root.display().to_string())
 }

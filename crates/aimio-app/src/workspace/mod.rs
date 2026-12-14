@@ -258,6 +258,15 @@ pub fn workspace_root_for(path: &Path, workspaces: &[PathBuf]) -> Option<PathBuf
         .max_by_key(|root| root.as_os_str().len())
 }
 
+/// 工作区根的显示名(侧栏树根行与宫格面包屑第一级共用,发现 20b 合一两处拷贝):
+/// 取最后一段;无文件名(如盘符根 `C:\`)时退回完整路径。
+pub(crate) fn root_label(root: &Path) -> String {
+    root.file_name()
+        .and_then(|name| name.to_str())
+        .map(str::to_owned)
+        .unwrap_or_else(|| root.display().to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

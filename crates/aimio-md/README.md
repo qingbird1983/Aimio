@@ -5,7 +5,8 @@ Markdown → AST（块 / 行内 / 样式段）+ 原文偏移对照。Q-003 交�
 ## 用途
 
 - 解析 CommonMark + GFM（表格 / 任务列表 / 删除线 / 脚注 / 字面自动链接）为 AST。
-- 每个节点带**原文字节范围**：AST 节点 ↔ 原文偏移可双向定位（译文对照映射的键）。
+- 每个节点带**原文字节范围**：AST 节点 → 原文偏移可定位（`Document::slice`，译文对照映射的键）；
+  反向定位（`node_at` / `block_at`）是 crate 内部 API，翻译链路尚未接线。
 - 顶层块（`Document::blocks()`）是 Q-004 块切分与内容哈希键的输入单位。
 
 ## 安装 / 用法
@@ -20,9 +21,6 @@ assert!(matches!(doc.blocks()[0].kind(), NodeKind::Heading { depth: 1 }));
 
 // 节点 → 原文
 assert_eq!(doc.slice(&doc.blocks()[0]), "# 标题");
-// 原文偏移 → 最深节点 / 顶层块
-let node = doc.node_at(2).unwrap();
-let block = doc.block_at(2).unwrap();
 ```
 
 解析失败返回 `ParseError`（`Syntax` / `Panic`）——解析库在个别输入上会 panic（wooorm/markdown-rs#275），

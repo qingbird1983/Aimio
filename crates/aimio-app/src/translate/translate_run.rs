@@ -266,6 +266,8 @@ impl App {
         match result {
             Ok(translation) => {
                 self.cache.insert(key, translation);
+                // 新译文可能命中某个标题单元:目录标题缓存作废,面板渲染时重建。
+                crate::workspace::outline::invalidate_titles(self);
                 if let Some((done, _)) = &mut self.progress {
                     *done += 1;
                 }
@@ -299,6 +301,8 @@ impl App {
             None
         };
         self.rebuild_translation_rows();
+        // 批次收尾兜底:标题缓存与译文行一起刷新(正常路径 commit_unit 已逐段置脏)。
+        crate::workspace::outline::invalidate_titles(self);
         let locale = self.locale;
         self.message = Some(if cancelled {
             fill(

@@ -53,7 +53,7 @@ fn fill_replaces_named_placeholders() {
     assert_eq!(filled, "翻译完成 3/16 段");
 
     let filled = fill(
-        tr(Locale::EnUs, Text::TranslateFailures),
+        "{count} failed: {reason}",
         &[("count", "2"), ("reason", "timeout")],
     );
     assert_eq!(filled, "2 failed: timeout");
@@ -69,6 +69,13 @@ fn fill_keeps_placeholders_without_arguments() {
 
     let untouched = fill(tr(Locale::ZhCn, Text::Exported), &[]);
     assert_eq!(untouched, "已导出 {path}");
+}
+
+#[test]
+fn fill_does_not_let_arguments_inject_later_placeholders() {
+    // 实参值必须原样落下:它里面的 `{b}` 不能被后面的实参替换(一次性扫描语义)。
+    let filled = fill("{a}{b}", &[("a", "{b}"), ("b", "X")]);
+    assert_eq!(filled, "{b}X");
 }
 
 #[test]

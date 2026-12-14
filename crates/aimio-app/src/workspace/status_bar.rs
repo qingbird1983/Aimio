@@ -30,7 +30,9 @@ pub(crate) fn render(app: &App, ui: &mut cpui::Ui<'_>) {
             if !app.config.show_status_bar {
                 return;
             }
-            let (words, lines) = counts(&app.source);
+            // 字数/行数在内容变更点(apply_source / 切文档 / 清文档)算好缓存,
+            // 每帧只读——开启状态栏不再每帧全量扫描正文。
+            let (words, lines) = app.source_counts;
             let text = format!(
                 "{}{SEPARATOR}{}",
                 fill(

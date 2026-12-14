@@ -52,6 +52,8 @@ pub(crate) fn remove_workspace(app: &mut App, root: &PathBuf) {
         app.active_workspace = app.workspaces.first().cloned();
     }
     app.gallery_stack.clear();
+    // 栈清空:宫格卡片缓存全部不再可见,一并回收。
+    crate::gallery::data::prune_offscreen_caches(app);
     save_config(app);
 }
 

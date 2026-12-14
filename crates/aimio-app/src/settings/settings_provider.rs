@@ -28,13 +28,12 @@ pub(crate) fn render_models(app: &mut App, ui: &mut Ui<'_>) {
 
 /// 服务列表:每服务一张卡(原版 models_page),卡间 8。
 fn render_providers(app: &mut App, ui: &mut Ui<'_>) {
-    let providers = app.config.providers.clone();
     let mut remove: Option<String> = None;
     let mut edit: Option<String> = None;
     let mut toggle: Option<(String, bool)> = None;
     // (id, base_url, effective key) —— 与源码菜单里的「测试连接」对应。
     let mut test: Option<(String, String, String)> = None;
-    if providers.is_empty() {
+    if app.config.providers.is_empty() {
         let empty = app.tr(Text::SettingsNoProviders);
         let empty_desc = app.tr(Text::SettingsNoProvidersDesc);
         let small = ui.theme().font_size_sm;
@@ -53,8 +52,10 @@ fn render_providers(app: &mut App, ui: &mut Ui<'_>) {
                 });
         });
     } else {
+        // 直接借用配置渲染,不再每帧深拷贝全部服务商(含所有模型表)。
+        let providers = &app.config.providers;
         ui.column().w_fill().gap(8.).children(|ui| {
-            for provider in &providers {
+            for provider in providers {
                 card(ui, |ui| {
                     row(
                         app,

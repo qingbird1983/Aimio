@@ -104,6 +104,8 @@ impl App {
             return;
         }
         self.source = source;
+        // 字数/行数在内容变更点算好,状态栏每帧只读缓存(审计 19 的每帧全量统计)。
+        self.source_counts = crate::workspace::status_bar::counts(&self.source);
         // 原文变了,上一轮的翻译结论("已全部命中缓存"等)不再成立。
         self.message = None;
         self.reparse_units();
@@ -168,6 +170,8 @@ impl App {
         self.block_ranges = parsed.block_ranges;
         self.source_doc = Some(parsed.doc);
         self.units_ready = true;
+        // 大纲整体换新:标题纯文本按新 units + 当前缓存直接重建(不走脏标记)。
+        crate::workspace::outline::rebuild_titles(self);
         self.rebuild_translation_rows();
     }
 
@@ -182,6 +186,8 @@ impl App {
         self.apply_cache_scope();
         if self.translation_on && old_scope != self.cache.scope() {
             self.rebuild_translation_rows();
+            // 作用域变了,标题命中的译文键随之变化,标题缓存作废。
+            crate::workspace::outline::invalidate_titles(self);
         }
     }
 

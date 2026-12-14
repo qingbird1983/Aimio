@@ -10,32 +10,17 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::Save => "Save",
         Text::SaveAs => "Save as…",
         Text::OpenFile => "Open file…",
-        Text::OpenFilePrompt => "Open a Markdown file",
         Text::ExportTranslation => "Export translation",
         Text::ExportTo => "Export to…",
         Text::ThemeLight => "Theme: Light",
         Text::ThemeDark => "Theme: Dark",
-        Text::FpsOn => "Perf HUD: On",
-        Text::FpsOff => "Perf HUD: Off",
 
         Text::AddFolder => "Add folder",
-        Text::AddFolderPrompt => "Select a folder to add",
         Text::Settings => "Settings",
         Text::ToggleSidebar => "Collapse / expand sidebar",
-        Text::SidebarFiles => "File tree",
-        Text::SidebarEmptyTitle => "No folders yet",
-        Text::SidebarEmptyHint => "Add one with the button above, or press Ctrl+Shift+O.",
         Text::ScanTruncated => " (truncated)",
         Text::GalleryEmpty => "No Markdown documents in this folder",
-        Text::GalleryPickWorkspace => "Pick a workspace on the left",
         Text::GalleryItemCount => "{count} items",
-
-        Text::TooltipShowSidebar => "Show sidebar",
-        Text::TooltipDocument => "Document",
-        Text::WindowMinimize => "Minimize",
-        Text::WindowMaximize => "Maximize",
-        Text::WindowRestore => "Restore",
-        Text::WindowClose => "Close",
 
         Text::StatusWords => "Words {count}",
         Text::StatusLines => "Lines {count}",
@@ -54,7 +39,6 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::Parsing => "Parsing…",
         Text::TranslateProgress => "Translating {done}/{total}",
         Text::TranslateProgressStreaming => "Translating {done}/{total} · {chars} chars this block",
-        Text::TranslateFailures => "{count} failed: {reason}",
         Text::RetryFailed => "Retry failed blocks",
         Text::ProviderUnconfigured => {
             "Provider not configured: {where}, or run with --mock-translator"
@@ -72,9 +56,7 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::EmptyHintSamples => {
             "No document at hand? Run `cargo xtask samples` to generate samples."
         }
-        Text::ErrorTitle => "Cannot read document",
         Text::ErrorHintEncoding => "Check that the path exists and the file is UTF-8 encoded text.",
-        Text::EditorPlaceholder => "Type Markdown here…",
 
         Text::NothingToTranslate => "Nothing to translate (everything is cached)",
         Text::Cancelling => "Cancelling…",
@@ -143,10 +125,6 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::LanguageEnUs => "English",
         Text::SettingsStartup => "Open on startup",
         Text::SettingsStartupDesc => "What to open when launched without arguments.",
-        Text::SettingsOpenedFileHidesSidebar => "Hide the sidebar for a single document",
-        Text::SettingsOpenedFileHidesSidebarDesc => {
-            "A document opened from the file manager is not added to workspaces; with this on, the sidebar is also hidden."
-        }
         Text::SettingsShowStatusBar => "Show the status bar content",
         Text::SettingsShowStatusBarDesc => {
             "Word and line counts at the bottom of the reading area; the bar itself is always there, without a fill."
@@ -154,8 +132,6 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::StartupLastDocument => "Last document",
         Text::StartupLastWorkspace => "Last folders (no document)",
         Text::StartupEmpty => "Empty window",
-        Text::SettingsFpsHud => "Performance HUD",
-        Text::SettingsFpsHudDesc => "Shows frame time and dropped frames at the bottom right.",
         Text::SettingsTheme => "Theme",
         Text::SettingsThemeDesc => "Applies immediately and is saved to the config file.",
         Text::ThemeOptionLight => "Light",
@@ -194,20 +170,13 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::BodyWidthFull => "Full width",
         Text::SettingsBaseUrl => "Endpoint",
         Text::SettingsProvider => "Provider",
-        Text::SettingsProviderDesc => "Fills the endpoint and default model; both remain editable",
         Text::ProviderDeepSeek => "DeepSeek",
         Text::ProviderOpenCodeGo => "OpenCode Go",
         Text::ProviderZhipuGlm => "Zhipu GLM",
         Text::ProviderCustom => "Custom",
         Text::FetchModels => "Fetch models",
-        Text::FetchModelsDesc => "Reads /models from the service and fills the first one",
-        Text::FetchModelsDone => "Fetched {count} models; filled {model}",
         Text::FetchModelsEmpty => "The service returned no models",
         Text::FetchModelsFailed => "Failed to fetch models: {error}",
-        Text::SettingsModelList => "Available models",
-        Text::SettingsModelListDesc => {
-            "Pick one from the fetched list to fill the model field above"
-        }
         Text::TestConnection => "Test connection",
         Text::TestConnectionOk => "Connected: {count} models, {ms} ms",
         Text::TestConnectionFailed => "Connection failed: {error}",
@@ -216,49 +185,20 @@ pub(crate) fn text(text: Text) -> &'static str {
         }
         Text::SettingsModel => "Model",
         Text::SettingsApiKey => "API key",
-        Text::SettingsApiKeyDesc => {
-            "Stored only in the local config directory; use the button to show or hide it."
-        }
         Text::SettingsDisableReasoning => "Disable reasoning",
-        Text::SettingsProviderSaved => "Translation engine updated",
-        Text::SettingsProviderEnvOverride => {
-            "Settings saved, but the {names} environment variables take precedence over the config file"
-        }
-        Text::SettingsProviderInvalid => {
-            "Translation engine settings are invalid, still using the previous ones: {error}"
-        }
-        Text::SettingsProviderMock => "The demo engine (--mock-translator) is not rebuilt",
         Text::SettingsLibraryDesc => {
             "Folders listed in the sidebar; removing one syncs the sidebar."
         }
         Text::SettingsLibraryEmpty => "No folders added yet.",
         Text::SettingsRemoveFolder => "Remove",
-        Text::SettingsShortcutsDesc => "Keys come from the bindings actually in effect.",
         Text::SettingsAboutVersion => "Version",
         Text::SettingsAboutLicense => "License",
         Text::SettingsAboutLicenseValue => "All rights reserved (see LICENSE in the repo)",
-        Text::SettingsAboutDescription => {
-            "A desktop reader that translates foreign Markdown documents into Chinese."
-        }
-        Text::SettingsRailGlass => "Sidebar glass",
-        Text::SettingsRailGlassDesc => {
-            "The sidebar uses a translucent fill and a hairline border (true background blur is unavailable); turn off for a solid fill."
-        }
-        Text::SettingsRailOpacity => "Sidebar opacity",
-        Text::SettingsRailOpacityDesc => {
-            "Adjust the sidebar fill opacity from 40% to 100%; ineffective when glass is off."
-        }
-        Text::SettingsHelp => "Details",
-        Text::SettingsSearchPlaceholder => "Search options",
         Text::SettingsModels => "Models",
-        Text::SettingsDefaultModelEmpty => "No model configured",
         Text::SettingsNoProviders => "No providers yet",
         Text::SettingsNoProvidersDesc => {
             "Create a provider, add a key and fetch its models to start translating."
         }
-        Text::SettingsNewProvider => "New provider",
-        Text::SettingsEdit => "Edit",
-        Text::SettingsDelete => "Delete",
         Text::SettingsProviderModelsCount => "{count} models",
         Text::SettingsProviderNoModels => "No models",
         Text::SettingsProviderEditorNew => "New provider",
@@ -272,9 +212,6 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsProtocolOpenAi => "OpenAI compatible",
         Text::SettingsProtocolOnly => "Only OpenAI-compatible APIs are supported for now",
         Text::SettingsProviderModels => "Models",
-        Text::SettingsProviderModelsDesc => {
-            "Fetch available models and tick them, or add a model ID."
-        }
         Text::SettingsSelectAll => "Select all",
         Text::SettingsSelectNone => "Clear",
         Text::SettingsSelectedCount => "{selected} of {total} selected",
@@ -284,14 +221,7 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsRemoveModel => "Remove",
         Text::SettingsProviderUrlInvalid => "The endpoint must start with http:// or https://",
         Text::SettingsProviderKeyMissing => "Enter an API key first",
-        Text::SettingsDeleteTitle => "Delete provider?",
-        Text::SettingsDeleteDesc => {
-            "This deletes “{name}”, its models and its key. Translation cache is not affected."
-        }
-        Text::SettingsDeleteConfirm => "Delete",
-        Text::SettingsConfirm => "OK",
         Text::SettingsAddProvider => "Add service",
-        Text::SettingsProviderDisabled => "Disabled",
         Text::SettingsCatalogEmpty => "Catalog: models.dev · not updated",
         Text::SettingsCatalogLine => "Catalog: models.dev · {count} models",
         Text::SettingsCatalogToday => "updated today",
@@ -314,7 +244,6 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsAttachmentVideo => "Video",
         Text::SettingsAdvanced => "Advanced",
         Text::SettingsKeyEnv => "API key env var",
-        Text::SettingsCatalogFallback => "Service unreachable; using the local model catalog",
         Text::SettingsAddService => "Add service",
         Text::SettingsFilterServices => "Filter services",
         Text::SettingsApiKeySection => "Connect with an API key",
@@ -323,14 +252,11 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsTranslationServiceDesc => {
             "Free services need no API key and are fine for quick reading; switch to a model when you need higher quality."
         }
-        Text::SettingsTranslationServiceEmpty => "No translation service available yet",
         Text::SettingsModelsHint => {
             "Manage model providers here; choose which translation service to use on the Translation page."
         }
         Text::FreeSourceMicrosoft => "Microsoft Translator",
         Text::FreeSourceGoogle => "Google Translate",
-        Text::SettingsFreeBadge => "Free",
-        Text::SettingsEngineSwitched => "Switched to {name}.",
         Text::SettingsEngineFree => "Free source",
         Text::SettingsEngineModel => "Model",
         Text::SettingsFreeSource => "Source",
@@ -358,8 +284,6 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::MenuReveal => "Show in File Explorer",
         Text::MenuCopyPath => "Copy Path",
         Text::MenuRemoveWorkspace => "Remove from Sidebar",
-        Text::MenuOpen => "Open",
-        Text::MenuTranslateDocument => "Translate This Document",
         Text::MenuRename => "Rename",
         Text::MenuDuplicate => "Duplicate",
         Text::MenuMoveTo => "Move to…",
@@ -376,7 +300,6 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::DeleteFolderDescription => "Move “{name}” and everything in it to the Recycle Bin?",
         Text::DeleteConfirm => "Move to Recycle Bin",
         Text::DeleteFailed => "Delete failed: {error}",
-        Text::MoveEmpty => "Another folder in the workspace is required.",
         Text::MoveFailed => "Move failed: {error}",
         Text::MoveExists => "The target folder already has an item with that name.",
         Text::MoveCrossDevice => {
@@ -462,8 +385,6 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsProxyModeDesc => {
             "Auto-detect a running local proxy, or enter a port / URL manually."
         }
-        Text::SettingsProxyModeAuto => "Auto-detect",
-        Text::SettingsProxyModeManual => "Manual",
         Text::SettingsProxyDetecting => "Detecting local proxy…",
         Text::SettingsProxyDetected => "Detected: {url} ({source})",
         Text::SettingsProxyNotFound => {
@@ -474,29 +395,13 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsProxySourceEnv => "Environment",
         Text::SettingsProxySourceLocalPort => "Local port",
         Text::SettingsProxyAddress => "Proxy port or address",
-        Text::SettingsTranslationEngine => "Translation engine",
-        Text::SettingsTranslationEngineDesc => {
-            "Built-in free sources need no API key; models use an OpenAI-compatible API."
-        }
-        Text::SettingsProviders => "Provider profiles",
-        Text::SettingsProviderAdd => "Add provider",
-        Text::SettingsProviderEmpty => {
-            "No provider profiles yet. Use \u{201c}Add provider\u{201d} at the top right."
-        }
-        Text::SettingsDefaultModel => "Default translation model",
-        Text::SettingsDefaultModelDesc => "Translation batches and cache scopes follow this model.",
         Text::SettingsProviderEdit => "Edit provider",
-        Text::SettingsProviderBaseUrl => "Base URL (no trailing slash)",
-        Text::SettingsProviderApiKey => "API key",
-        Text::SettingsProviderKeyEnv => "Env var name for the key (empty = use the key above)",
         Text::SettingsProxyAuto => "Auto-detect",
         Text::SettingsProxyManual => "Manual",
         Text::SettingsUpdateAuto => "Check updates on startup",
         Text::SettingsUpdateAutoDesc => {
             "Query GitHub Releases for new versions; you can still check manually."
         }
-        Text::SettingsTranslationReplace => "Translation only",
-        Text::SettingsTranslationSide => "Side by side",
         Text::SettingsWidthStandard => "Standard",
         Text::SettingsWidthWide => "Wide",
         Text::SettingsWidthFull => "Full",

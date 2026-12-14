@@ -42,7 +42,7 @@ pub use catalog::{
     vendor_models as catalog_models_for,
 };
 pub use commit::OrderedCommitter;
-pub use free::{FREE_FORMAT_VERSION, FreeSource, Prepared, Segment, build as build_free, prepare};
+pub use free::{FREE_FORMAT_VERSION, FreeSource, build as build_free};
 pub use key::content_key;
 pub use mock::EchoProvider;
 pub use openai::{

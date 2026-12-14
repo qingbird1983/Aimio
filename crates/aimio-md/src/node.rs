@@ -43,6 +43,7 @@ pub enum NodeKind {
     Yaml {
         value: String,
     },
+    /// 预留：`ParseOptions::gfm()` 不构造 math 节点，启用 math 支持时才有值。
     Math {
         value: String,
     },
@@ -76,6 +77,7 @@ pub enum NodeKind {
     InlineCode {
         value: String,
     },
+    /// 预留：`ParseOptions::gfm()` 不构造 inline math 节点，启用 math 支持时才有值。
     InlineMath {
         value: String,
     },
@@ -164,6 +166,7 @@ impl Node {
                 },
                 Vec::new(),
             ),
+            // 预留：gfm() 不构造 math 节点，此臂当前不可达；启用 math 支持时生效。
             mdast::Node::Math(x) => (NodeKind::Math { value: x.value }, Vec::new()),
             mdast::Node::Yaml(x) => (NodeKind::Yaml { value: x.value }, Vec::new()),
             mdast::Node::ThematicBreak(_) => (NodeKind::ThematicBreak, Vec::new()),
@@ -197,6 +200,7 @@ impl Node {
             mdast::Node::Emphasis(x) => (NodeKind::Emphasis, x.children),
             mdast::Node::Delete(x) => (NodeKind::Delete, x.children),
             mdast::Node::InlineCode(x) => (NodeKind::InlineCode { value: x.value }, Vec::new()),
+            // 预留：gfm() 不构造 inline math 节点，此臂当前不可达；启用 math 支持时生效。
             mdast::Node::InlineMath(x) => (NodeKind::InlineMath { value: x.value }, Vec::new()),
             mdast::Node::Break(_) => (NodeKind::Break, Vec::new()),
             mdast::Node::Link(x) => (

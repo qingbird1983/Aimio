@@ -4,12 +4,14 @@
 //! 密钥存配置目录（用户主目录下），永不进入仓库——收尾的 `scripts/check-secrets` 会拦。
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
 mod atomic;
 mod model;
+mod paths;
+mod preset;
 mod proxy;
 
 pub use atomic::write_atomic;
@@ -17,6 +19,9 @@ use model::ConfigV1;
 pub use model::{
     Attachments, ModelParams, ModelProfile, ModelRef, Protocol, ProviderProfile, UpdateSettings,
 };
+use paths::recent_key;
+pub use paths::{cache_dir, config_dir, default_path, ensure_config_dir};
+pub use preset::{ProviderKind, ProviderPreset};
 pub use proxy::{ProxyAddressError, ProxyMode, ProxySettings, normalize_proxy_address};
 
 /// 配置文件格式版本；读到其他版本即拒绝，避免按新格式误解旧文件。
@@ -29,13 +34,6 @@ pub use proxy::{ProxyAddressError, ProxyMode, ProxySettings, normalize_proxy_add
 /// 保存翻译自己的引擎 / 免费源 / 模型引用 / 调用参数。
 /// 读到旧版本时在 [`Config::load`] 里迁移，保存一律写当前版本。
 pub const FORMAT_VERSION: u32 = 6;
-
-/// 配置目录名（Windows 用 `Aimio-MD`，其余平台用小写 `aimio-md`）。
-/// 与原 Aimio 的 `Aimio` 目录隔离：两个应用可并存，配置互不覆盖。
-const APP_DIR: &str = "Aimio-MD";
-
-/// 配置文件名。
-const FILE_NAME: &str = "config.json";
 
 /// 界面主题。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -54,59 +52,6 @@ pub enum Language {
     ZhCn,
     #[serde(rename = "en-US")]
     EnUs,
-}
-
-/// 内置模型商预设。`Custom` 表示用户自己填地址与模型。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum ProviderKind {
-    #[default]
-    DeepSeek,
-    OpenCodeGo,
-    ZhipuGlm,
-    Custom,
-}
-
-/// 模型商的默认连接参数。
-pub struct ProviderPreset {
-    pub base_url: &'static str,
-    pub model: &'static str,
-}
-
-impl ProviderKind {
-    /// 全部预设（设置页下拉顺序）。
-    pub const ALL: [Self; 4] = [
-        Self::DeepSeek,
-        Self::OpenCodeGo,
-        Self::ZhipuGlm,
-        Self::Custom,
-    ];
-
-    /// 选中模型商时填入的默认 base_url / 模型；`Custom` 不覆盖用户输入。
-    pub fn preset(self) -> ProviderPreset {
-        match self {
-            // DeepSeek：根域名，不带 /v1（官方 OpenAI 兼容接口）。
-            Self::DeepSeek => ProviderPreset {
-                base_url: "https://api.deepseek.com",
-                model: "deepseek-flash",
-            },
-            // OpenCode Go：OpenAI 兼容网关（官方文档 console/go 与 docker-agent 均为 zen/go/v1）。
-            Self::OpenCodeGo => ProviderPreset {
-                base_url: "https://opencode.ai/zen/go/v1",
-                model: "deepseek-v4-pro",
-            },
-            // 智谱 GLM：OpenAI 兼容入口；GLM-5.2 是仍支持 thinking.type = disabled 的最新模型
-            // （GLM-5.3 起传 disabled 会报错）。
-            Self::ZhipuGlm => ProviderPreset {
-                base_url: "https://open.bigmodel.cn/api/paas/v4",
-                model: "glm-5.2",
-            },
-            Self::Custom => ProviderPreset {
-                base_url: "",
-                model: "",
-            },
-        }
-    }
 }
 
 /// 最近打开的文档条数上限。
@@ -500,6 +445,11 @@ impl Config {
             }
         };
         config.sidebar_width = clamp_sidebar_width(config.sidebar_width);
+        // rail_opacity 只在 v1–v5 迁移路径 clamp 过,v6 直接反序列化不收敛的话,
+        // 手改越界值会原样落盘滞留(发现 18d);与 sidebar_width 同款在入口收敛。
+        config.rail_opacity = config
+            .rail_opacity
+            .clamp(RAIL_OPACITY_MIN, RAIL_OPACITY_MAX);
         // 手改配置 / 停用模型后，翻译的模型引用可能失效：读入时回退到第一个启用模型。
         config.ensure_translation_model();
         if version < FORMAT_VERSION {
@@ -524,12 +474,28 @@ impl Config {
     }
 
     /// 记一次打开：同路径去重、移到最前、超出上限截断。
+    ///
+    /// Windows 下同一路径的大小写 / 斜杠写法视为同一条（发现 18c）。
     pub fn remember_document(&mut self, path: &str, opened_at: u64) {
-        self.recent.retain(|item| item.path != path);
+        self.remember_document_on(path, opened_at, cfg!(windows));
+    }
+
+    /// 实现体（`windows` 参数注入便于单测两条平台分支，与 [`config_dir_from`] 同款）。
+    fn remember_document_on(&mut self, path: &str, opened_at: u64, windows: bool) {
+        let key = recent_key(path, windows);
+        // 归一键相同的旧条目先摘出：保留已入库的原样写法（命令行小写、对话框大写
+        // 不该互相改写显示），只更新打开时刻并移到最前。
+        let existing = self
+            .recent
+            .iter()
+            .find(|item| recent_key(&item.path, windows) == key)
+            .map(|item| item.path.clone());
+        self.recent
+            .retain(|item| recent_key(&item.path, windows) != key);
         self.recent.insert(
             0,
             RecentDocument {
-                path: path.to_owned(),
+                path: existing.unwrap_or_else(|| path.to_owned()),
                 opened_at,
             },
         );
@@ -571,84 +537,53 @@ impl Config {
     }
 }
 
-/// 配置目录解析核心（纯函数，便于单测两条分支的对照行为；不读环境变量）。
-///
-/// Windows：`<appdata>\Aimio-MD`；其余平台：`<xdg>/aimio-md`（缺失或**空值**时退
-/// `<home>/.config/aimio-md`）。两条分支对空值的行为一致：视同缺失，绝不产生相对路径。
-fn config_dir_from(
-    windows: bool,
-    appdata: Option<std::ffi::OsString>,
-    xdg_config_home: Option<std::ffi::OsString>,
-    home: Option<std::ffi::OsString>,
-) -> Option<PathBuf> {
-    if windows {
-        appdata
-            .filter(|value| !value.is_empty())
-            .map(|base| PathBuf::from(base).join(APP_DIR))
-    } else if let Some(base) = xdg_config_home.filter(|value| !value.is_empty()) {
-        Some(PathBuf::from(base).join("aimio-md"))
-    } else {
-        home.map(|home| PathBuf::from(home).join(".config").join("aimio-md"))
-    }
-}
-
-/// 配置目录：Windows 为 `%APPDATA%\Aimio-MD`，其余平台为 `$XDG_CONFIG_HOME/aimio-md`
-/// 或 `~/.config/aimio-md`。环境变量缺失或为**空值**时返回 `None`（调用方退回内置默认值），
-/// 空值不产生相对路径（发现 18a）。
-pub fn config_dir() -> Option<PathBuf> {
-    config_dir_from(
-        cfg!(windows),
-        std::env::var_os("APPDATA"),
-        std::env::var_os("XDG_CONFIG_HOME"),
-        std::env::var_os("HOME"),
-    )
-}
-
-/// 默认配置文件路径。
-pub fn default_path() -> Option<PathBuf> {
-    config_dir().map(|dir| dir.join(FILE_NAME))
-}
-
-/// 译文缓存目录（配置目录下的 `cache/`）；配置目录不可用时返回 `None`。
-pub fn cache_dir() -> Option<PathBuf> {
-    config_dir().map(|dir| dir.join("cache"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn config_dir_branches_agree_on_empty_and_missing_env() {
-        // 发现 18a：两条分支对「环境变量为空」的行为必须一致——视同缺失，绝不产生相对路径。
-        let appdata = std::ffi::OsString::from(r"C:\Users\u\AppData\Roaming");
-        let home = std::ffi::OsString::from(r"/home/u");
+    fn recent_merges_same_document_under_different_path_spellings() {
+        // 发现 18c:命令行传小写、对话框回传大写 / 正斜杠,同一文档在 recent 只留一条;
+        // 保留首次入库的原样写法(显示不被后一次打开改写),只更新打开时刻。
+        let mut config = Config::default();
+        config.remember_document_on(r"C:\docs\a.md", 1, true);
+        config.remember_document_on(r"c:\DOCS\a.md", 2, true);
+        assert_eq!(config.recent.len(), 1, "case-only spelling must dedupe");
+        assert_eq!(config.recent[0].path, r"C:\docs\a.md");
+        assert_eq!(config.recent[0].opened_at, 2);
 
-        // Windows 分支：缺失 / 空值 → None；有值 → 基址 + Aimio-MD。
-        assert_eq!(config_dir_from(true, None, None, None), None);
-        assert_eq!(
-            config_dir_from(true, Some(std::ffi::OsString::new()), None, None),
-            None
-        );
-        assert_eq!(
-            config_dir_from(true, Some(appdata.clone()), None, None),
-            Some(PathBuf::from(&appdata).join(APP_DIR))
-        );
+        // 正斜杠写法同样归并。
+        config.remember_document_on("c:/docs/a.md", 3, true);
+        assert_eq!(config.recent.len(), 1);
 
-        // XDG 分支：缺失 / 空值 → 退 HOME；HOME 也没有才 None（行为对照基准）。
-        assert_eq!(
-            config_dir_from(
-                false,
-                None,
-                Some(std::ffi::OsString::new()),
-                Some(home.clone())
-            ),
-            Some(PathBuf::from(&home).join(".config").join("aimio-md"))
-        );
-        assert_eq!(
-            config_dir_from(false, None, None, Some(home)),
-            Some(PathBuf::from("/home/u/.config/aimio-md"))
-        );
-        assert_eq!(config_dir_from(false, None, None, None), None);
+        // 不同文档照常各占一条。
+        config.remember_document_on(r"C:\docs\b.md", 4, true);
+        assert_eq!(config.recent.len(), 2);
+
+        // 非 Windows 分支保持旧口径:大小写敏感,两条并存。
+        let mut config = Config::default();
+        config.remember_document_on("/docs/a.md", 1, false);
+        config.remember_document_on("/docs/A.md", 2, false);
+        assert_eq!(config.recent.len(), 2);
+        assert_eq!(config.recent[0].path, "/docs/A.md");
+    }
+
+    #[test]
+    fn load_clamps_an_out_of_range_rail_opacity() {
+        // 发现 18d:v6 直接反序列化路径也要收敛,否则手改越界值原样落盘滞留。
+        let dir = std::env::temp_dir().join(format!("aimio-config-rail-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("config.json");
+
+        std::fs::write(&path, r#"{"version":6,"rail_opacity":250}"#).expect("seed config");
+        let config = Config::load(&path).expect("load");
+        assert_eq!(config.rail_opacity, RAIL_OPACITY_MAX);
+
+        std::fs::write(&path, r#"{"version":6,"rail_opacity":3}"#).expect("seed config");
+        let config = Config::load(&path).expect("load");
+        assert_eq!(config.rail_opacity, RAIL_OPACITY_MIN);
+
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

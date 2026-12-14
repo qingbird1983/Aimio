@@ -141,6 +141,8 @@ impl App {
         // 图片相对路径基准 = 文档所在目录(预览的本地图片解析)。
         self.image_base = path.parent().map(Path::to_path_buf).unwrap_or_default();
         self.source = text.clone();
+        // 状态栏字数/行数随内容变更点更新(状态栏每帧只读缓存)。
+        self.source_counts = crate::workspace::status_bar::counts(&self.source);
         self.editor = text.clone();
         self.saved_text = text;
         self.dirty = false;
@@ -170,6 +172,9 @@ impl App {
         self.units.clear();
         self.block_ranges.clear();
         self.outline.clear();
+        // 标题纯文本缓存属上一篇文档,一并作废(新大纲由解析落地时重建)。
+        self.outline_titles.clear();
+        self.outline_titles_dirty = true;
         self.units_ready = false;
         self.units_generation += 1;
         self.reparse_units();
@@ -214,6 +219,7 @@ impl App {
         self.document = Document::None;
         self.document_path = None;
         self.source.clear();
+        self.source_counts = (0, 0);
         self.editor.clear();
         self.saved_text.clear();
         self.dirty = false;
@@ -231,6 +237,8 @@ impl App {
         self.units_ready = true;
         self.block_ranges.clear();
         self.outline.clear();
+        self.outline_titles.clear();
+        self.outline_titles_dirty = true;
         self.visible_blocks = None;
         self.pumped_window = None;
         self.translation_rows.clear();

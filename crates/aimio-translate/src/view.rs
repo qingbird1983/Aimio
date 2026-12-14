@@ -244,8 +244,16 @@ pub fn export_path(document: &Path) -> PathBuf {
 /// （2026-12-13 核实），根下历史散落文件由「清除译文缓存」兼容清理）。
 ///
 /// 文件名取文档绝对路径的 SHA-256 前 16 位，避免同名文档互相覆盖。
+///
+/// Windows 文件系统大小写不敏感：同一文档从不同入口（命令行 / recent 列表 / 文件对话框）
+/// 拿到的路径大小写可能不同，哈希前先做小写归一，缓存不再按大小写分裂成多份。
+/// 代价：归一改变了哈希输入，既有缓存会失配一次；项目未发布，无迁移成本。
 pub fn cache_path(cache_dir: &Path, document: &Path) -> PathBuf {
-    let key = content_key(&document.display().to_string());
+    #[cfg(windows)]
+    let normalized = document.display().to_string().to_lowercase();
+    #[cfg(not(windows))]
+    let normalized = document.display().to_string();
+    let key = content_key(&normalized);
     cache_dir
         .join("translation")
         .join(format!("{}.json", &key[..16]))
@@ -324,6 +332,16 @@ mod tests {
         let name = path.file_name().and_then(|name| name.to_str()).unwrap();
         assert_eq!(name.len(), 21);
         assert!(name.ends_with(".json"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn cache_path_folds_path_case_on_windows() {
+        // Windows 大小写不敏感:同一文档不同入口的大小写差异必须落到同一缓存文件,
+        // 否则缓存按大小写分裂成多份(发现 18b)。
+        let a = cache_path(Path::new("cache"), Path::new("D:\\Docs\\Readme.MD"));
+        let b = cache_path(Path::new("cache"), Path::new("d:\\docs\\readme.md"));
+        assert_eq!(a.file_name(), b.file_name());
     }
 
     #[test]

@@ -38,6 +38,8 @@ pub fn run() -> Result<(), cpui::Error> {
         }
     };
     let args = parse_args();
+    // 启动一次性：确保配置目录存在，顺带清掉上次崩溃残留的原子写临时文件（发现 20d）。
+    let _ = aimio_config::ensure_config_dir();
     let (config, config_file, config_error) = load_config();
     let provider = build_provider(args.mock_translator, &config, None);
 

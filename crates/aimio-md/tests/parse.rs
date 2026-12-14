@@ -1,4 +1,4 @@
-//! `aimio-md` 对外契约：CommonMark + GFM 解析与偏移双向定位。
+//! `aimio-md` 对外契约：CommonMark + GFM 解析、AST 结构与节点 ↔ 原文偏移（slice 方向）。
 
 use aimio_md::{Align, Document, Node, NodeKind};
 
@@ -224,55 +224,6 @@ fn every_node_range_slices_back_to_source() {
             node.kind()
         );
     }
-}
-
-#[test]
-fn offset_resolves_to_enclosing_nodes() {
-    let source = "前缀 **中文粗体** 后缀\n";
-    let doc = Document::parse(source).unwrap();
-
-    // 原文偏移 → 最深节点：落在「中文粗体」内部。
-    let bold = all_nodes(&doc)
-        .into_iter()
-        .find(|node| node.kind() == &NodeKind::Strong)
-        .expect("strong node");
-    let inside = bold.range().start + 3;
-    let resolved = doc.node_at(inside).expect("node at offset");
-    assert!(matches!(resolved.kind(), NodeKind::Text { .. }));
-    assert!(resolved.range().contains(&inside));
-
-    // 原文偏移 → 顶层块：同一偏移落在唯一段落里。
-    assert_eq!(doc.block_at(inside), Some(&doc.blocks()[0]));
-
-    // 双向：节点范围的两端都能反查回该节点或其后代。
-    for node in all_nodes(&doc) {
-        let range = node.range();
-        if range.is_empty() {
-            continue;
-        }
-        let resolved = doc.node_at(range.start).expect("node at range start");
-        assert!(
-            resolved.range().start >= range.start && resolved.range().end <= range.end,
-            "{:?} must resolve inside its own range",
-            node.kind()
-        );
-    }
-}
-
-#[test]
-fn multibyte_offsets_are_byte_based() {
-    let source = "标题\n\n中文段落与 emoji 🚀 混排\n";
-    let doc = Document::parse(source).unwrap();
-    let paragraph = &doc.blocks()[1];
-
-    assert_eq!(doc.slice(paragraph), "中文段落与 emoji 🚀 混排");
-    // 「中」占 3 字节：偏移 4 是段落起点，偏移 5 落在「中」内部，仍应命中同一文本节点。
-    let text = doc.node_at(paragraph.range().start + 1).expect("text node");
-    assert!(matches!(text.kind(), NodeKind::Text { .. }));
-    assert_eq!(text.range(), paragraph.range());
-    // 越界与末尾偏移不归属任何节点。
-    assert!(doc.node_at(source.len()).is_none());
-    assert!(doc.block_at(source.len()).is_none());
 }
 
 #[test]

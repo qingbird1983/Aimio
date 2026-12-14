@@ -158,6 +158,10 @@ fn panel(app: &mut App, ui: &mut Ui<'_>) {
 
     let size = 13.;
     let active_bg = ui.theme().secondary;
+    // 标题纯文本缓存脏了先重建一次(译文提交 / 缓存变化在别的帧置的位)。
+    if app.outline_titles_dirty {
+        crate::workspace::outline::rebuild_titles(app);
+    }
     let rows: Vec<(usize, u8, String, bool)> = app
         .outline
         .iter()
@@ -166,7 +170,7 @@ fn panel(app: &mut App, ui: &mut Ui<'_>) {
             (
                 index,
                 heading.depth,
-                outline_title(app, heading),
+                outline_title(app, index, heading),
                 app.outline_active == Some(index),
             )
         })
@@ -230,17 +234,42 @@ pub(crate) fn trigger(app: &mut App, ui: &mut Ui<'_>, left_offset: f32) {
 }
 
 /// 目录标题:原文模式用原文;译文模式有该标题的译文时显示译文纯文本(原版口径)。
-fn outline_title(app: &App, heading: &aimio_md::Heading) -> String {
+///
+/// 译文纯文本来自 [`rebuild_titles`] 维护的缓存(与 `outline` 平行),每帧不再
+/// 逐条查找单元 + 解析 Markdown;缓存未覆盖时回落原文标题。
+fn outline_title(app: &App, index: usize, heading: &aimio_md::Heading) -> String {
     if !app.translation_on {
         return heading.text.clone();
     }
-    let unit = app.units.iter().find(|unit| {
-        unit.kind() == aimio_translate::UnitKind::Heading && unit.range() == heading.range
-    });
-    let Some(translated) = unit.and_then(|unit| app.cache.get(unit.key())) else {
-        return heading.text.clone();
-    };
-    heading_plain(translated).unwrap_or_else(|| heading.text.clone())
+    app.outline_titles
+        .get(index)
+        .and_then(|slot| slot.as_ref())
+        .cloned()
+        .unwrap_or_else(|| heading.text.clone())
+}
+
+/// 重建标题纯文本缓存:每条大纲找命中译文的标题单元,译文按 [`heading_plain`]
+/// 转纯文本。消费 `units` / `outline` / `cache` 三个来源,任一变化的失效点都
+/// 必须调用 [`invalidate_titles`](或解析落地时直接重建)。
+pub(crate) fn rebuild_titles(app: &mut App) {
+    app.outline_titles = app
+        .outline
+        .iter()
+        .map(|heading| {
+            let unit = app.units.iter().find(|unit| {
+                unit.kind() == aimio_translate::UnitKind::Heading && unit.range() == heading.range
+            });
+            unit.and_then(|unit| app.cache.get(unit.key()))
+                .and_then(heading_plain)
+        })
+        .collect();
+    app.outline_titles_dirty = false;
+}
+
+/// 标题缓存失效:译文写入 / 缓存清空 / 作用域变化后置位,面板下次渲染时重建
+/// (面板关着时零成本;重建一次即可跟上全部变化,漏标才会显示过期标题)。
+pub(crate) fn invalidate_titles(app: &mut App) {
+    app.outline_titles_dirty = true;
 }
 
 /// 标题译文转纯文本:取第一行,去掉前导 `#`,再按行内 Markdown 解析去标记。

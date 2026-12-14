@@ -226,19 +226,50 @@ pub(crate) fn entries_under(app: &App, dir: &Path) -> Option<Vec<GalleryEntry>> 
     None
 }
 
-/// 路径同一性(相对 / 绝对、大小写差异都归一后比较)。
+/// 路径同一性:先比精确写法,再比归一写法(去 `\\?\` 前缀 + ASCII 大小写折叠),
+/// 最后才兜底 `canonicalize`(解析 symlink / subst 等文件系统层差异)。
+///
+/// 参与比较的路径(扫描树、宫格栈、工作区根)都源自同一次扫描或启动时
+/// canonicalize 归一的工作区根,写法差异只剩前缀与大小写——归一比较即命中,
+/// 不再为每个条目做两次文件系统调用(面包屑按住返回时每帧全树扫描,原来
+/// 每条目两次 `canonicalize` 会周期性卡顿)。非 ASCII 字节按 UTF-8 序列精确
+/// 比较,不会把两个不同的非 ASCII 名字判成同一目录。
 pub(crate) fn same_path(a: &Path, b: &Path) -> bool {
-    a == b || a.canonicalize().ok() == b.canonicalize().ok()
+    a == b || same_spelling(a, b) || a.canonicalize().ok() == b.canonicalize().ok()
+}
+
+/// 写法归一比较:多字节 UTF-8 高位字节走精确相等,ASCII 部分折叠大小写。
+fn same_spelling(a: &Path, b: &Path) -> bool {
+    let (a, b) = (a.to_string_lossy(), b.to_string_lossy());
+    let a = a.strip_prefix(r"\\?\").unwrap_or(&a);
+    let b = b.strip_prefix(r"\\?\").unwrap_or(&b);
+    a.len() == b.len()
+        && a.bytes()
+            .zip(b.bytes())
+            .all(|(x, y)| x.eq_ignore_ascii_case(&y))
 }
 
 /// 在扫描树里找 `dir` 的直接子项。
+///
+/// 两段式:先按写法归一比较扫一遍(零系统调用,常态命中);找不到再按
+/// [`same_path`] 的完整语义兜底扫一遍(同目录不同写法的边缘场景,结果与
+/// 旧实现一致)。不做「每条目失败即 canonicalize」——树里没有 `dir` 时
+/// 那等于对全树做文件系统风暴。
 pub(crate) fn subtree_for<'a>(entries: &'a [Entry], dir: &Path) -> Option<&'a Vec<Entry>> {
+    subtree_by(entries, dir, &same_spelling).or_else(|| subtree_by(entries, dir, &same_path))
+}
+
+/// 按 `same` 判等在扫描树里递归找 `dir` 的直接子项。
+fn subtree_by<'a, F>(entries: &'a [Entry], dir: &Path, same: &F) -> Option<&'a Vec<Entry>>
+where
+    F: Fn(&Path, &Path) -> bool,
+{
     for entry in entries {
-        if same_path(&entry.path, dir) {
+        if same(&entry.path, dir) {
             return Some(&entry.children);
         }
         if matches!(entry.kind, Kind::Directory)
-            && let Some(found) = subtree_for(&entry.children, dir)
+            && let Some(found) = subtree_by(&entry.children, dir, same)
         {
             return Some(found);
         }
@@ -304,6 +335,19 @@ pub(crate) fn cached_preview(app: &mut App, path: &Path) -> Vec<PreviewLine> {
     app.gallery_previews
         .insert(path.to_owned(), (modified, lines.clone()));
     lines
+}
+
+/// 目录栈变化后回收不再会被消费的卡片缓存(`gallery_previews` / `folder_docs`
+/// 原来跨目录切换只增不减,长期驻内存)。
+///
+/// 保留当前栈链(当前目录 + 祖先,面包屑返回常用)子树内的条目。转场不受影响:
+/// 旧画面在栈变化**前**(旧目录还是栈顶)由帧首捕获,新画面用新栈顶,捕获时
+/// 两者的数据都在链上;被截断分支的缓存等再次进入时按 mtime / 代次现算。
+pub(crate) fn prune_offscreen_caches(app: &mut App) {
+    let on_chain = |path: &Path| app.gallery_stack.iter().any(|top| path.starts_with(top));
+    app.gallery_previews.retain(|path, _| on_chain(path));
+    // 纸源键 = 曾经的栈顶目录的直接子目录,恒在某次栈顶的子树内。
+    app.folder_docs.retain(|dir, _| on_chain(dir));
 }
 
 /// 文件头 4KB 里的缩略行:按块类型保留层级(标题 / 列表 / 引用 / 代码 / 正文)。
@@ -424,4 +468,51 @@ pub(crate) fn clip(text: &str) -> String {
         .collect::<String>()
         .trim()
         .to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn same_path_matches_case_and_prefix_variants_without_io() {
+        // 大小写与 `\\?\` 前缀差异在写法归一层命中(不进文件系统)。
+        assert!(same_path(
+            Path::new(r"F:\Docs\notes"),
+            Path::new(r"f:\docs\notes")
+        ));
+        assert!(same_path(
+            Path::new(r"\\?\F:\Docs\notes"),
+            Path::new(r"F:\Docs\notes")
+        ));
+        // 非 ASCII 名字按字节精确比较:不同名字写法归一不判等。
+        // (same_path 对双方都不存在的路径会按 canonicalize 兜底判等,属旧语义。)
+        assert!(!same_spelling(Path::new("D:\\资料"), Path::new("D:\\文档")));
+        assert!(same_spelling(
+            Path::new("D:\\资料\\笔记"),
+            Path::new("d:\\资料\\笔记")
+        ));
+    }
+
+    #[test]
+    fn subtree_finds_nested_dir_by_normalized_spelling() {
+        // 真实目录:兜底语义里「双方都不存在的路径」按 canonicalize 双 Err 判等,
+        // 内存假路径会污染断言;扫描树里的路径必须真实存在。
+        let root = std::env::temp_dir().join(format!(
+            "aimio-subtree-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(root.join("guide").join("deep")).expect("temp tree");
+        let tree = crate::workspace::scan(&root).entries;
+        // 大小写不同写法的子目录也能在快速路径命中。
+        let lower = PathBuf::from(root.to_string_lossy().to_lowercase()).join("guide");
+        assert!(subtree_for(&tree, &lower).is_some());
+        // 不存在的目录返回 None(旧语义)。
+        assert!(subtree_for(&tree, &root.join("elsewhere")).is_none());
+        std::fs::remove_dir_all(&root).ok();
+    }
 }

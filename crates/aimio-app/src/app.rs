@@ -107,6 +107,9 @@ pub(crate) struct App {
     // ===== 翻译(translate;M3) =====
     /// 编辑器内容的镜像:200ms 防抖后 apply_source,解析/预览/导出都以它为准。
     pub(crate) source: String,
+    /// 状态栏字数/行数缓存(非空白字符数, 行数):随 `source` 在内容变更点更新
+    /// (apply_source / 切文档 / 清文档),状态栏每帧只读,不再全量重扫。
+    pub(crate) source_counts: (usize, usize),
     /// 镜像的解析结果(预览与对照视图共用;原文一变就由后台重解析)。
     pub(crate) source_doc: Option<aimio_md::Document>,
     /// 每个顶层块的译文行(对照/仅译文视图;缓存或单元变化时重建)。
@@ -125,6 +128,11 @@ pub(crate) struct App {
     pub(crate) outline: Vec<aimio_md::Heading>,
     /// 每个大纲标题所在的顶层块索引(与 `outline` 平行;目录跳转与滚动跟随用)。
     pub(crate) outline_blocks: Vec<usize>,
+    /// 目录条目的显示纯文本(与 `outline` 平行;`None` = 该项显示原文标题)。
+    /// 每帧对每条译文标题做 Markdown 解析太重(Q-113),改为失效点全量重建。
+    pub(crate) outline_titles: Vec<Option<String>>,
+    /// 标题缓存脏标记:译文提交 / 缓存清空 / 作用域变化后置位,目录面板渲染时重建一次。
+    pub(crate) outline_titles_dirty: bool,
     /// 目录面板开合 / 当前项 / 待跳转项。
     pub(crate) outline_open: bool,
     /// 当前高亮的大纲项(滚动跟随写入)。
@@ -337,6 +345,7 @@ impl App {
             find: crate::editor::find_replace::FindState::default(),
             editor_response: None,
             source: String::new(),
+            source_counts: (0, 0),
             source_doc: None,
             translation_rows: Vec::new(),
             row_docs: Vec::new(),
@@ -347,6 +356,8 @@ impl App {
             block_ranges: Vec::new(),
             outline: Vec::new(),
             outline_blocks: Vec::new(),
+            outline_titles: Vec::new(),
+            outline_titles_dirty: false,
             outline_open: false,
             outline_active: None,
             outline_target: None,
