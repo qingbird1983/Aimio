@@ -7,7 +7,7 @@ use aimio_i18n::Text;
 use cpui::{IconName, Ui};
 
 use crate::app::App;
-use crate::settings::settings_editor::{ProviderEdit, Request, fetch_hint, selected_count, tokens};
+use crate::settings::settings_editor::{Busy, ProviderEdit, Request, selected_count, tokens};
 use crate::ui::tokens::{SPACE_1, SPACE_2};
 
 /// 上段:该服务的模型(勾选写进草稿)。
@@ -33,7 +33,7 @@ pub(crate) fn available(
 
     ui.column().w_fill().gap(SPACE_2).children(|ui| {
         let label = app.tr(Text::SettingsServiceModels);
-        let fetch_label = if edit.busy {
+        let fetch_label = if edit.busy == Some(Busy::Fetch) {
             app.tr(Text::SettingsFetchLoading)
         } else {
             app.tr(Text::FetchModels)
@@ -46,7 +46,7 @@ pub(crate) fn available(
                 .outline()
                 .small()
                 .icon(IconName::Refresh)
-                .disabled(edit.busy)
+                .disabled(edit.busy.is_some())
                 .clicked()
             {
                 *request = Some(Request::Fetch);
@@ -126,7 +126,6 @@ pub(crate) fn available(
                     manual_added = true;
                 }
             });
-        fetch_hint(app, ui, edit, request);
     });
 
     for (id, checked) in toggles {

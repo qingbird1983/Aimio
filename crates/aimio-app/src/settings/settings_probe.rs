@@ -171,23 +171,36 @@ pub(crate) fn poll(app: &mut App) {
     for event in events {
         match event {
             ProbeEvent::Models { target, result } => {
-                let Some(edit) = app.settings_edit.as_mut() else {
-                    continue;
-                };
-                if target != DRAFT {
+                if target != DRAFT || app.settings_edit.is_none() {
                     continue;
                 }
-                edit.busy = false;
-                match result {
-                    Ok(ids) => merged_available(edit, ids),
-                    Err(error) => edit.error = Some(error),
+                let (fetched, failure) = match result {
+                    Ok(ids) => (Some(ids), None),
+                    Err(error) => (None, Some(error)),
+                };
+                let mut empty = false;
+                if let Some(edit) = app.settings_edit.as_mut() {
+                    edit.busy = None;
+                    if let Some(ids) = fetched {
+                        merged_available(edit, ids);
+                        empty = edit.available.is_empty();
+                    }
+                }
+                let locale = app.locale;
+                if let Some(error) = failure {
+                    app.message = Some(aimio_i18n::fill(
+                        aimio_i18n::tr(locale, Text::FetchModelsFailed),
+                        &[("error", &error)],
+                    ));
+                } else if empty {
+                    app.message = Some(aimio_i18n::tr(locale, Text::FetchModelsEmpty).to_owned());
                 }
             }
             ProbeEvent::Test { target, result } => {
                 if let Some(edit) = app.settings_edit.as_mut()
                     && target == DRAFT
                 {
-                    edit.busy = false;
+                    edit.busy = None;
                 }
                 let locale = app.locale;
                 app.message = Some(match result {
@@ -242,8 +255,4 @@ fn merged_available(edit: &mut crate::settings::settings_editor::ProviderEdit, i
         }
     }
     edit.available = next;
-    if edit.available.is_empty() {
-        edit.error =
-            Some(aimio_i18n::tr(aimio_i18n::Locale::ZhCn, Text::FetchModelsEmpty).to_owned());
-    }
 }

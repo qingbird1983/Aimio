@@ -38,10 +38,15 @@ pub(crate) struct ProviderEdit {
     pub(crate) advanced: bool,
     /// 点过保存(错误提示只在保存尝试后出现,原版 save() 口径)。
     pub(crate) attempted: bool,
-    /// 拉取 / 最近一次失败文案。
-    pub(crate) error: Option<String>,
-    /// 拉取 / 测试进行中。
-    pub(crate) busy: bool,
+    /// 正在进行的探测:拉取模型或测试连接(两者各用自己的反馈,不再共用一个行内提示)。
+    pub(crate) busy: Option<Busy>,
+}
+
+/// 编辑器里正在进行的探测。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Busy {
+    Test,
+    Fetch,
 }
 
 /// 本帧发出的动作(闭包内只登记,闭包外执行)。
@@ -74,8 +79,7 @@ impl ProviderEdit {
                     expanded: HashSet::new(),
                     advanced: false,
                     attempted: false,
-                    error: None,
-                    busy: false,
+                    busy: None,
                 }
             }
             None => Self {
@@ -93,8 +97,7 @@ impl ProviderEdit {
                 expanded: HashSet::new(),
                 advanced: false,
                 attempted: false,
-                error: None,
-                busy: false,
+                busy: None,
             },
         };
         edit.available = available_for(app, &edit.name, &edit.base_url, &edit.models);
@@ -251,7 +254,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     } else {
         app.tr(Text::SettingsProviderEditorNew)
     };
-    let test_label = if edit.busy {
+    let test_label = if edit.busy == Some(Busy::Test) {
         app.tr(Text::SettingsTesting)
     } else {
         app.tr(Text::TestConnection)
@@ -337,15 +340,12 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                         .placeholder(key_label)
                                         .w_fill()
                                         .unframed();
-                                    let busy = edit.busy;
-                                    if !busy
-                                        && crate::ui::components::icon_button(
-                                            ui,
-                                            IconName::Play,
-                                            test_label,
-                                        )
-                                        .clicked()
-                                    {
+                                    let response = crate::ui::components::icon_button(
+                                        ui,
+                                        IconName::Play,
+                                        test_label,
+                                    );
+                                    if edit.busy.is_none() && response.clicked() {
                                         request = Some(Request::Test);
                                     }
                                 });
@@ -425,7 +425,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         Some(Request::Test) => {
             let base_url = edit.base_url.trim().to_owned();
             let key = edit.resolved_key();
-            edit.busy = true;
+            edit.busy = Some(Busy::Test);
             crate::settings::settings_probe::test_connection(
                 app,
                 ui,
@@ -437,8 +437,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         Some(Request::Fetch) => {
             let base_url = edit.base_url.trim().to_owned();
             let key = edit.resolved_key();
-            edit.busy = true;
-            edit.error = None;
+            edit.busy = Some(Busy::Fetch);
             crate::settings::settings_probe::fetch_models(
                 app,
                 ui,
@@ -513,37 +512,6 @@ fn commit(app: &mut App, edit: ProviderEdit) {
     app.config.upsert_provider(profile);
     app.config.ensure_translation_model();
     crate::settings::config_store::save_config(app);
-}
-
-/// 行内提示:拉取失败 / 空结果 + 重试(原版 fetch_error 行)。
-pub(crate) fn fetch_hint(
-    app: &App,
-    ui: &mut Ui<'_>,
-    edit: &ProviderEdit,
-    request: &mut Option<Request>,
-) {
-    let small = ui.theme().font_size_sm;
-    let muted = ui.theme().muted_foreground;
-    if edit.busy {
-        let label = app.tr(Text::SettingsFetchLoading);
-        ui.text(label).text_size(small).text_color(muted);
-    } else if let Some(error) = edit.error.as_ref() {
-        let retry = app.tr(Text::SettingsFetchRetry);
-        ui.row()
-            .w_fill()
-            .items_center()
-            .gap(SPACE_2)
-            .children(|ui| {
-                let danger = ui.theme().danger;
-                ui.text(error.clone())
-                    .text_size(small)
-                    .text_color(danger)
-                    .truncate();
-                if ui.button(retry).outline().small().clicked() {
-                    *request = Some(Request::Fetch);
-                }
-            });
-    }
 }
 
 /// 已选计数文案。

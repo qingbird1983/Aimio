@@ -271,7 +271,6 @@ texts! {
     SettingsProviderModels,
     SettingsProviderModelsDesc,
     SettingsFetchLoading,
-    SettingsFetchRetry,
     SettingsSelectAll,
     SettingsSelectNone,
     SettingsSelectedCount,

@@ -242,7 +242,6 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsProviderModels => "模型",
         Text::SettingsProviderModelsDesc => "拉取可用模型后勾选，或手动添加模型 ID。",
         Text::SettingsFetchLoading => "正在拉取可用模型…",
-        Text::SettingsFetchRetry => "重试",
         Text::SettingsSelectAll => "全选",
         Text::SettingsSelectNone => "清空",
         Text::SettingsSelectedCount => "已选 {selected} / 共 {total}",
