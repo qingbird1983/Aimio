@@ -120,7 +120,7 @@ pub(crate) fn slug(name: &str, base_url: &str, model_hint: Option<&str>) -> Opti
 | 对话框宽 | 512（cpui 默认；单栏上下，模型区不再左右分栏） |
 | 内容 | 竖列 gap **12** |
 | 标题行 | 横向 gap **10**、items_center；logo **32**（内部图 24.96）；右侧竖列 gap **1**：名称 `font_size_heading`、基址 `font_size_sm` muted，均 truncate |
-| API key | 竖列 gap **4**：标签 `font_size_sm` muted + 输入框 fill（内置遮蔽眼睛 + 测试连接图标） |
+| API key | 竖列 gap **4**：标签 `font_size_sm` muted + 一个容器框（fill，高 **32**、圆角 `theme.radius`、1px 边框、底色 `surface`；悬停 `border_strong`、内部聚焦 `accent`）内：输入框 `unframed` fill（内置遮蔽眼睛）+ 尾部测试连接 `Play` 图标按钮（24×24、ghost、tooltip「测试连接」）；眼睛与测试按钮都在框内右侧，框延伸到内容右缘 |
 | 高级设置切换 | ghost small：chevron + 「高级设置」；同行右侧余量放错误提示（`font_size_sm`，danger） |
 | 高级字段行（展开） | 横向 items_start、gap **12**；标签列宽 **92**、上内距 8、`font_size`；控件列 fill、gap **4**（控件 + 说明 `font_size_sm` muted/danger） |
 | 该服务的模型 | 竖列 gap 8：标题行（标题 + 右侧「拉取模型」small outline）→ 搜索框 → 计数行（「已选 N / 共 M」`font_size_sm` + 右侧「全选 / 清空」文字按钮）→ 模型复选列表 → 手动输入行（输入框 fill + 「添加」同高按钮） |
@@ -151,7 +151,7 @@ cpui 的 `Dialog` 宽度固定 512（`popup.rs` 的 `DIALOG_WIDTH`；结构体�
   **标题（上楣）与取消/保存（页脚）固定**；内容区最高 = 窗口高 − 220
   （面板边距 / 标题 / 页脚 / 内边距），最小 240。
 - 左右留白：只给滚动容器上下限位（`max_h`）；内容列 `pl 4 / pr 20`（含面板 20 内边距后视觉各 **24**），标题与页脚同边距；滚动条右缘距面板边框 **6**，内容与条之间 13（悬停加宽后 8）。滚动条 overlay 在容器右缘，默认不占内容宽；内容与条之间 8（悬停加宽后 4），极限值 = 条最宽 10 + inset 2 + 安全 4 = 16。
-- 控件同行一致：API key 的「测试连接」不再是并排小按钮，改为输入框右侧同高的 32 图标按钮；
+- 控件同行一致：API key 的「测试连接」收进输入框外框内（与遮蔽眼睛同排靠右），外框占满整行到内容右缘；
   同一行不出现不等高、不等宽的控件。
 - 已知缺口（下一轮）：512 宽下无法还原原版的两栏模型区；模型参数的 chips 与展开行
   交互留到交互轮。

@@ -309,21 +309,37 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                 });
                             });
 
-                            // API key:标签在左上角;测试连接是输入框右侧同高的图标按钮(不并排小按钮)。
+                            // API key:标签在左上角;整个框一个容器,测试连接(Play)与眼睛都在框内右侧。
                             let key_label = app.tr(Text::SettingsApiKey);
                             ui.column().w_fill().gap(4.).children(|ui| {
                                 ui.text(key_label).text_size(small).text_color(muted);
-                                ui.row().w_fill().gap(8.).items_center().children(|ui| {
+                                let edge = ui.theme().border;
+                                let strong = ui.theme().border_strong;
+                                let accent = ui.theme().accent;
+                                let radius = ui.theme().radius;
+                                let surface = ui.theme().surface;
+                                let group = ui
+                                    .row()
+                                    .w_fill()
+                                    .h(32.)
+                                    .px(8.)
+                                    .gap(4.)
+                                    .items_center()
+                                    .rounded(radius)
+                                    .bg(surface)
+                                    .border(1, edge)
+                                    .hover(move |s| s.border(1, strong))
+                                    .focus_within(move |s| s.border(1, accent));
+                                group.children(|ui| {
                                     ui.text_input(&mut edit.api_key)
-                                        .focus_ring(false)
                                         .password()
                                         .revealable()
                                         .placeholder(key_label)
                                         .w_fill()
-                                        .h(32.);
+                                        .unframed();
                                     let busy = edit.busy;
                                     if !busy
-                                        && crate::ui::components::toolbar_button(
+                                        && crate::ui::components::icon_button(
                                             ui,
                                             IconName::Play,
                                             test_label,
