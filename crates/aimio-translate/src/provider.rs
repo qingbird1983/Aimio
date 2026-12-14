@@ -51,7 +51,9 @@ pub enum ProviderError {
     /// provider 未配置（缺 API key / 端点 / 模型）。
     NotConfigured(String),
     /// 接口返回 4xx / 5xx；文案按状态码给出人话（401 密钥无效、429 限流等）。
-    Status { code: u16 },
+    /// `reason` 是从响应体 `{"error":{"message":...}}` 提取的具体原因（如余额不足），
+    /// 提取不到时为 `None`——只有状态码的人话。
+    Status { code: u16, reason: Option<String> },
     /// 网络或协议层错误（连接失败、超时、DNS 等）。
     Http(String),
     /// 响应格式不符合协议。
@@ -68,7 +70,7 @@ impl ProviderError {
             ProviderError::NotConfigured(detail) => {
                 fill(tr(locale, Text::ErrNotConfigured), &[("detail", detail)])
             }
-            ProviderError::Status { code } => {
+            ProviderError::Status { code, reason } => {
                 let template = match code {
                     401 => Text::ErrStatus401,
                     402 => Text::ErrStatus402,
@@ -78,7 +80,11 @@ impl ProviderError {
                     500..=599 => Text::ErrStatus5xx,
                     _ => Text::ErrStatusOther,
                 };
-                fill(tr(locale, template), &[("code", &code.to_string())])
+                let message = fill(tr(locale, template), &[("code", &code.to_string())]);
+                match reason.as_deref() {
+                    Some(reason) if !reason.trim().is_empty() => format!("{message}: {reason}"),
+                    _ => message,
+                }
             }
             ProviderError::Http(detail) => fill(tr(locale, Text::ErrHttp), &[("detail", detail)]),
             ProviderError::Protocol(detail) => {
@@ -159,15 +165,40 @@ mod tests {
             (418, "请求失败"),
         ];
         for (code, expected) in cases {
-            let message = ProviderError::Status { code }.message(Locale::ZhCn);
+            let message = ProviderError::Status { code, reason: None }.message(Locale::ZhCn);
             assert!(message.contains(expected), "{code}: {message}");
             assert!(message.contains(&code.to_string()), "{code}: {message}");
         }
     }
 
     #[test]
+    fn status_reason_is_appended_to_the_message() {
+        let error = ProviderError::Status {
+            code: 402,
+            reason: Some("Insufficient Balance".to_owned()),
+        };
+        let message = error.message(Locale::ZhCn);
+        assert!(message.contains("402"), "{message}");
+        assert!(message.contains("Insufficient Balance"), "{message}");
+
+        // 空白 reason 视同没有：不往文案里拼垃圾。
+        let blank = ProviderError::Status {
+            code: 402,
+            reason: Some("   ".to_owned()),
+        };
+        let plain = ProviderError::Status {
+            code: 402,
+            reason: None,
+        };
+        assert_eq!(blank.message(Locale::ZhCn), plain.message(Locale::ZhCn));
+    }
+
+    #[test]
     fn status_messages_follow_the_locale() {
-        let error = ProviderError::Status { code: 401 };
+        let error = ProviderError::Status {
+            code: 401,
+            reason: None,
+        };
         assert!(
             error.message(Locale::EnUs).contains("API key is invalid"),
             "{}",

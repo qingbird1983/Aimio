@@ -190,6 +190,10 @@ pub(crate) fn poll(app: &mut App) {
             Ok(event) => events.push(event),
             Err(std::sync::mpsc::TryRecvError::Empty) => break,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                // 探测线程 panic:结果永不到达,编辑对话框的「测试中/拉取中」不能永挂。
+                if let Some(edit) = app.settings_edit.as_mut() {
+                    edit.busy = None;
+                }
                 app.probe_rx = None;
                 break;
             }
@@ -282,4 +286,36 @@ fn merged_available(edit: &mut crate::settings::settings_editor::ProviderEdit, i
         }
     }
     edit.available = next;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_dead_probe_thread_releases_the_edit_dialog_busy() {
+        let mut app = crate::app::App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        let mut edit = crate::settings::settings_editor::ProviderEdit::open(None, &app);
+        edit.busy = Some(crate::settings::settings_editor::Busy::Test);
+        app.settings_edit = Some(edit);
+        // 探测线程 panic:sender 消失,结果事件永不到达。
+        let (tx, rx) = std::sync::mpsc::channel::<ProbeEvent>();
+        app.probe_rx = Some(rx);
+        drop(tx);
+
+        poll(&mut app);
+
+        assert!(app.probe_rx.is_none(), "dead channel must be released");
+        assert!(
+            app.settings_edit.as_ref().expect("edit").busy.is_none(),
+            "the edit dialog must not stay busy forever"
+        );
+    }
 }

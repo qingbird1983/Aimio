@@ -224,7 +224,30 @@ fn probe_http_connect(addr: SocketAddr) -> bool {
     let Ok(read) = stream.read(&mut buf) else {
         return false;
     };
-    read >= 7 && buf.starts_with(b"HTTP/1.")
+    is_proxy_connect_reply(&buf[..read])
+}
+
+/// 判定 `CONNECT 0.0.0.0:0` 的响应是否来自 HTTP 代理（纯函数，便于单测）。
+///
+/// 代理对坏目标的典型响应是 200（建立）/ 403（禁止）/ 405（方法不允许）/ 502（上游不可达）；
+/// 普通 HTTP 服务器不认识 CONNECT，回 400 / 501——据此排除误判。
+/// 状态行须形如 `HTTP/1.<minor> <3 位数字>`（其后为空白或到此截断）；
+/// 响应不足、非数字、畸形状态码一律判否。
+fn is_proxy_connect_reply(reply: &[u8]) -> bool {
+    let Some(rest) = reply.strip_prefix(b"HTTP/1.") else {
+        return false;
+    };
+    let [minor, b' ', h, m, l, tail @ ..] = rest else {
+        return false;
+    };
+    let digits_ok = [h, m, l].iter().all(|byte| byte.is_ascii_digit());
+    // 状态码后必须是空白（或响应在此截断），排除 `2000` 这类四位畸形。
+    let boundary_ok = tail.first().map(u8::is_ascii_whitespace).unwrap_or(true);
+    if !minor.is_ascii_digit() || !digits_ok || !boundary_ok {
+        return false;
+    }
+    let code = u16::from(h - b'0') * 100 + u16::from(m - b'0') * 10 + u16::from(l - b'0');
+    matches!(code, 200 | 403 | 405 | 502)
 }
 
 #[cfg(windows)]
@@ -376,7 +399,7 @@ mod tests {
         );
         socks_thread.join().unwrap();
 
-        // 模拟 HTTP 代理端口（不识别 SOCKS5，返回 HTTP/1.1 400）
+        // 模拟 HTTP 代理端口（不识别 SOCKS5，对 CONNECT 回 405——代理的典型拒绝响应）。
         let http = TcpListener::bind("127.0.0.1:0").unwrap();
         let http_port = http.local_addr().unwrap().port();
         let http_thread = std::thread::spawn(move || {
@@ -386,7 +409,7 @@ mod tests {
                     if let Ok(n) = stream.read(&mut buf)
                         && buf[..n].starts_with(b"CONNECT ")
                     {
-                        let _ = stream.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n");
+                        let _ = stream.write_all(b"HTTP/1.1 405 Method Not Allowed\r\n\r\n");
                         break;
                     }
                 }
@@ -397,6 +420,59 @@ mod tests {
             Some(format!("http://127.0.0.1:{http_port}").as_str())
         );
         http_thread.join().unwrap();
+    }
+
+    #[test]
+    fn rejects_plain_http_server_answering_bad_request() {
+        // 发现 6：普通 HTTP 服务器不认识 CONNECT，回 400/501——不得误判为代理。
+        let plain = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = plain.local_addr().unwrap().port();
+        let handle = std::thread::spawn(move || {
+            for _ in 0..2 {
+                if let Ok((mut stream, _)) = plain.accept() {
+                    let mut buf = [0u8; 64];
+                    if let Ok(n) = stream.read(&mut buf)
+                        && buf[..n].starts_with(b"CONNECT ")
+                    {
+                        let _ = stream.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n");
+                    }
+                }
+            }
+        });
+        assert_eq!(probe_port(port, false), None);
+        handle.join().unwrap();
+    }
+
+    #[test]
+    fn proxy_connect_reply_requires_proxy_status_code() {
+        // 代理对 CONNECT 0.0.0.0:0 的典型响应：200（建立）/ 403 / 405 / 502。
+        for ok in [
+            "HTTP/1.1 200 Connection established\r\n\r\n",
+            "HTTP/1.1 403 Forbidden\r\n\r\n",
+            "HTTP/1.1 405 Method Not Allowed\r\n\r\n",
+            "HTTP/1.1 502 Bad Gateway\r\n\r\n",
+            "HTTP/1.0 200 OK\r\n\r\n",
+            "HTTP/1.1 200", // 响应在此截断也应判是（已含完整状态行）
+        ] {
+            assert!(is_proxy_connect_reply(ok.as_bytes()), "{ok}");
+        }
+        // 普通服务器对未知方法的响应（400/501）、畸形 / 截断响应：一律判否。
+        for bad in [
+            "HTTP/1.1 400 Bad Request\r\n\r\n",
+            "HTTP/1.1 501 Not Implemented\r\n\r\n",
+            "HTTP/1.1 404 Not Found\r\n\r\n",
+            "HTTP/1.1 500 Internal Server Error\r\n\r\n",
+            "HTTP/1.1 2000 Weird\r\n\r\n",
+            "HTTP/1.1  200\r\n",
+            "HTTP/1.1 20a\r\n",
+            "HTTP/2 200\r\n",
+            "HTTP/1.1",
+            "HTTP/1.",
+            "",
+            "SSH-2.0-Mock\r\n",
+        ] {
+            assert!(!is_proxy_connect_reply(bad.as_bytes()), "{bad}");
+        }
     }
 
     #[test]

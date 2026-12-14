@@ -222,8 +222,16 @@ pub(crate) fn shortcut<'u, 'a>(
 }
 
 /// 路径改名 / 移动后的映射:`from` 前缀换 `to`,不命中时返回 `None`(纯函数,迁自原版)。
+///
+/// `path == from` 时 relative 为空,`to.join("")` 会带出尾部分隔符
+/// (`b.md\`)——组件相等但字符串不同,缓存按路径字符串哈希就会分叉,
+/// 所以空 relative 直接返回 `to` 本身。
 pub(crate) fn map_path(path: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
-    path.strip_prefix(from)
-        .ok()
-        .map(|relative| to.join(relative))
+    path.strip_prefix(from).ok().map(|relative| {
+        if relative.as_os_str().is_empty() {
+            to.to_path_buf()
+        } else {
+            to.join(relative)
+        }
+    })
 }

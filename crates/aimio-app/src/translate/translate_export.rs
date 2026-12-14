@@ -84,7 +84,9 @@ impl App {
         match result {
             Ok(()) => {
                 self.cache = TranslationCache::default();
-                self.cache.set_scope(self.cache_scope());
+                // 与 setup / 切文档同款:scope 与 fallback 一起设;只设 scope 会
+                // 丢掉旧作用域的只读回退,升级用户的旧译文从此全部 miss。
+                self.apply_cache_scope();
                 self.failures.clear();
                 // 当前视图回到未译:行数据也要按空缓存重建,否则旧译文还留在阅读区。
                 self.rebuild_translation_rows();

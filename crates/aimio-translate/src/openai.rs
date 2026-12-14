@@ -1,6 +1,6 @@
 //! OpenAI 兼容接口的 provider 实现（DeepSeek / 通义 / Kimi / 本地 Ollama 同协议）。
 
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -67,7 +67,10 @@ impl OpenAiCompatible {
         let builder = ureq::Agent::config_builder()
             .timeout_connect(Some(Duration::from_secs(15)))
             .timeout_recv_response(Some(Duration::from_secs(60)))
-            .timeout_per_read(Some(Duration::from_secs(120)));
+            .timeout_per_read(Some(Duration::from_secs(120)))
+            // 非 2xx 不在 ureq 层变成错误：4xx/5xx 的响应体里通常带着具体原因
+            // （`{"error":{"message":...}}`），先拿到 Response 才能读出来（审计发现 10）。
+            .http_status_as_error(false);
         ureq::Agent::new_with_config(crate::apply_proxy(builder, effective).build())
     }
 
@@ -175,7 +178,12 @@ struct Message<'a> {
 
 #[derive(Deserialize)]
 struct StreamChunk {
+    /// `choices` 可缺省：网关出错时的事件只有 `error` 字段（DeepSeek 鉴权失败 / 余额不足）。
+    #[serde(default)]
     choices: Vec<Choice>,
+    /// 服务端错误事件（`{"error":{"message":"..."}}`）：有它时流已失败，取 message 报错。
+    #[serde(default)]
+    error: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -233,12 +241,15 @@ impl TranslationProvider for OpenAiCompatible {
         if !self.api_key.is_empty() {
             post = post.header("Authorization", format!("Bearer {}", self.api_key));
         }
-        let response = post.send_json(&body).map_err(|error| match error {
-            // 4xx / 5xx 由 ProviderError::Status 按状态码给出人话；
-            // 其余（连接失败、超时、DNS）保留底层描述。
-            ureq::Error::StatusCode(code) => ProviderError::Status { code },
-            other => ProviderError::Http(other.to_string()),
-        })?;
+        let response = post
+            .send_json(&body)
+            .map_err(|error| ProviderError::Http(error.to_string()))?;
+        // 4xx / 5xx 读一次响应体提取 `{"error":{"message":...}}`，把真实原因带给人话文案；
+        // 其余（连接失败、超时、DNS）保留底层描述。
+        let code = response.status().as_u16();
+        if !(200..300).contains(&code) {
+            return Err(status_error(response, code));
+        }
 
         // 逐行读 SSE；取消时直接返回，reader 随之 drop → 连接中断。
         let reader = response.into_body().into_reader();
@@ -250,10 +261,13 @@ impl TranslationProvider for OpenAiCompatible {
         if !self.api_key.is_empty() {
             get = get.header("Authorization", format!("Bearer {}", self.api_key));
         }
-        let response = get.call().map_err(|error| match error {
-            ureq::Error::StatusCode(code) => ProviderError::Status { code },
-            other => ProviderError::Http(other.to_string()),
-        })?;
+        let response = get
+            .call()
+            .map_err(|error| ProviderError::Http(error.to_string()))?;
+        let code = response.status().as_u16();
+        if !(200..300).contains(&code) {
+            return Err(status_error(response, code));
+        }
         let body: ModelsResponse = response
             .into_body()
             .read_json()
@@ -261,6 +275,10 @@ impl TranslationProvider for OpenAiCompatible {
         Ok(body.data.into_iter().map(|entry| entry.id).collect())
     }
 }
+
+/// 累积译文的字节上限：正常译文远小于此；服务端失控输出直接中断，别把内存吃穿
+/// （对照 catalog.rs 的限量读，同一仓库同一标准，审计发现 19d）。
+const MAX_TRANSLATION_BYTES: usize = 1024 * 1024;
 
 /// 逐行读取 SSE 流并拼出完整译文。
 fn read_sse_stream<R: BufRead>(
@@ -275,8 +293,14 @@ fn read_sse_stream<R: BufRead>(
         }
         let line = line.map_err(|error| ProviderError::Http(error.to_string()))?;
         if let Some(delta) = parse_sse_data(&line)? {
-            on_chunk(&delta);
             translation.push_str(&delta);
+            if translation.len() > MAX_TRANSLATION_BYTES {
+                return Err(ProviderError::Protocol(format!(
+                    "translation exceeds the {} byte limit",
+                    MAX_TRANSLATION_BYTES
+                )));
+            }
+            on_chunk(&delta);
         }
     }
     if translation.trim().is_empty() {
@@ -287,7 +311,8 @@ fn read_sse_stream<R: BufRead>(
 
 /// 解析一行 SSE：返回该行携带的增量文本。
 ///
-/// 非 `data:` 行、空行与 `[DONE]` 都返回 `Ok(None)`；`data:` 后不是合法 chunk 时报协议错误。
+/// 非 `data:` 行、空行与 `[DONE]` 都返回 `Ok(None)`；`data:` 后不是合法 chunk 时报协议错误；
+/// 带 `error.message` 的事件报带该原因的协议错误（真实故障不再伪装成解析失败）。
 pub(crate) fn parse_sse_data(line: &str) -> Result<Option<String>, ProviderError> {
     let Some(data) = line.strip_prefix("data:") else {
         return Ok(None);
@@ -298,11 +323,51 @@ pub(crate) fn parse_sse_data(line: &str) -> Result<Option<String>, ProviderError
     }
     let chunk: StreamChunk = serde_json::from_str(data)
         .map_err(|error| ProviderError::Protocol(format!("{error}: {data}")))?;
+    // 错误事件优先：把服务端原因直接给人。
+    if let Some(error) = chunk.error {
+        let detail = error
+            .get("message")
+            .and_then(serde_json::Value::as_str)
+            .filter(|message| !message.trim().is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(|| data.to_owned());
+        return Err(ProviderError::Protocol(detail));
+    }
     Ok(chunk
         .choices
         .into_iter()
         .next()
         .and_then(|choice| choice.delta.content))
+}
+
+/// 4xx/5xx 响应体最多读这么多字节来提取错误原因。
+const MAX_ERROR_BODY_BYTES: usize = 4 * 1024;
+
+/// 把非 2xx 响应变成 `Status` 错误：限量读一次 body，提取 `{"error":{"message":...}}`
+/// 作为 `reason` 拼进文案；提取失败（截断 / 非 JSON / 无 message）维持只有状态码的人话。
+fn status_error(response: ureq::http::Response<ureq::Body>, code: u16) -> ProviderError {
+    let mut bytes = Vec::new();
+    let _ = response
+        .into_body()
+        .into_reader()
+        .take(MAX_ERROR_BODY_BYTES as u64)
+        .read_to_end(&mut bytes);
+    ProviderError::Status {
+        code,
+        reason: error_reason(&bytes),
+    }
+}
+
+/// 从响应体提取 `{"error":{"message":...}}`；不是合法 JSON / 没有 message 时返回 `None`。
+fn error_reason(body: &[u8]) -> Option<String> {
+    let text = std::str::from_utf8(body).ok()?;
+    let value: serde_json::Value = serde_json::from_str(text).ok()?;
+    value
+        .get("error")?
+        .get("message")?
+        .as_str()
+        .filter(|message| !message.trim().is_empty())
+        .map(str::to_owned)
 }
 
 #[cfg(test)]
@@ -335,6 +400,65 @@ mod tests {
     fn chunk_without_content_yields_none() {
         let line = r#"data: {"choices":[{"delta":{}}]}"#;
         assert_eq!(parse_sse_data(line).unwrap(), None);
+    }
+
+    #[test]
+    fn sse_error_event_surfaces_the_provider_message() {
+        // DeepSeek 等网关鉴权失败 / 余额不足时在流里发 `{"error":{"message":...}}`
+        // （无 `choices`）；文案必须是服务端原因本身，不带解析噪声（审计发现 10）。
+        let error = parse_sse_data(r#"data: {"error":{"message":"Insufficient Balance"}}"#)
+            .expect_err("error event must fail");
+        assert!(matches!(error, ProviderError::Protocol(_)), "{error:?}");
+        assert!(!error.to_string().contains("choices"), "{}", error);
+        assert!(
+            error.to_string().contains("Insufficient Balance"),
+            "{}",
+            error
+        );
+    }
+
+    #[test]
+    fn mid_stream_error_event_fails_with_the_reason() {
+        let cancel = CancelToken::new();
+        let body = concat!(
+            "data: {\"choices\":[{\"delta\":{\"content\":\"你好\"}}]}\n",
+            "data: {\"error\":{\"message\":\"Insufficient Balance\"}}\n",
+        );
+        let error = read_sse_stream(std::io::Cursor::new(body), &cancel, &mut |_| {})
+            .expect_err("mid-stream error must fail");
+        assert!(!error.to_string().contains("choices"), "{}", error);
+        assert!(
+            error.to_string().contains("Insufficient Balance"),
+            "{}",
+            error
+        );
+    }
+
+    #[test]
+    fn oversized_sse_translation_is_a_protocol_error() {
+        // 累积译文超过 1MB 立即中断（对照 catalog 的限量读，审计发现 19d）。
+        let cancel = CancelToken::new();
+        let chunk = "x".repeat(1024);
+        let mut body = String::new();
+        for _ in 0..1200 {
+            body.push_str(&format!(
+                "data: {{\"choices\":[{{\"delta\":{{\"content\":\"{chunk}\"}}}}]}}\n"
+            ));
+        }
+        let result = read_sse_stream(std::io::Cursor::new(body), &cancel, &mut |_| {});
+        assert!(matches!(result, Err(ProviderError::Protocol(_))));
+    }
+
+    #[test]
+    fn status_body_error_message_is_extracted() {
+        assert_eq!(
+            error_reason(br#"{"error":{"message":"Insufficient Balance"}}"#),
+            Some("Insufficient Balance".to_owned())
+        );
+        assert_eq!(error_reason(br#"{"error":{"code":429}}"#), None);
+        assert_eq!(error_reason(br#"{"error":"bare string"}"#), None);
+        assert_eq!(error_reason(b"{not json"), None);
+        assert_eq!(error_reason(b"\xff\xfe\xfd"), None);
     }
 
     #[test]

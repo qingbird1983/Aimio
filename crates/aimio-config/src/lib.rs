@@ -473,11 +473,20 @@ impl Config {
             Err(error) => return Err(ConfigError::Io(error)),
         };
         let value: serde_json::Value = serde_json::from_str(&text)?;
-        // 缺 version 的老文件按 v1 处理（v1 之前写出的文件都带 version，这里只是兜底）。
-        let version = value
-            .get("version")
-            .and_then(serde_json::Value::as_u64)
-            .unwrap_or(1) as u32;
+        // 缺 version 的老文件按 v1 处理（v1 之前写出的文件都带 version，这里只是兜底）；
+        // version 存在但不是数字（手改写坏 / 文件损坏）必须拒绝——静默按 v1 迁移会丢掉
+        // v1 结构之外的全部字段并立即覆盖写盘。返回 Err 让调用方走 `.json.bad` 备份路径。
+        let version = match value.get("version") {
+            None => 1,
+            Some(found) => {
+                let found = found.as_u64().ok_or(ConfigError::Version {
+                    found: 0,
+                    expected: FORMAT_VERSION,
+                })?;
+                // 超出 u32 的版本号必然不匹配当前版本，钳到最大值走拒绝分支。
+                u32::try_from(found).unwrap_or(u32::MAX)
+            }
+        };
         let mut config = match version {
             1 => Config::from_v1(serde_json::from_value::<ConfigV1>(value)?),
             // v2–v5：旧结构读取后搬进功能配置；引擎 / 模型归属在 `from_legacy` 里判断。
@@ -562,17 +571,37 @@ impl Config {
     }
 }
 
-/// 配置目录：Windows 为 `%APPDATA%\Aimio-MD`，其余平台为 `$XDG_CONFIG_HOME/aimio-md`
-/// 或 `~/.config/aimio-md`。环境变量缺失时返回 `None`（调用方退回内置默认值）。
-pub fn config_dir() -> Option<PathBuf> {
-    if cfg!(windows) {
-        std::env::var_os("APPDATA").map(|base| PathBuf::from(base).join(APP_DIR))
-    } else if let Some(base) = std::env::var_os("XDG_CONFIG_HOME").filter(|value| !value.is_empty())
-    {
+/// 配置目录解析核心（纯函数，便于单测两条分支的对照行为；不读环境变量）。
+///
+/// Windows：`<appdata>\Aimio-MD`；其余平台：`<xdg>/aimio-md`（缺失或**空值**时退
+/// `<home>/.config/aimio-md`）。两条分支对空值的行为一致：视同缺失，绝不产生相对路径。
+fn config_dir_from(
+    windows: bool,
+    appdata: Option<std::ffi::OsString>,
+    xdg_config_home: Option<std::ffi::OsString>,
+    home: Option<std::ffi::OsString>,
+) -> Option<PathBuf> {
+    if windows {
+        appdata
+            .filter(|value| !value.is_empty())
+            .map(|base| PathBuf::from(base).join(APP_DIR))
+    } else if let Some(base) = xdg_config_home.filter(|value| !value.is_empty()) {
         Some(PathBuf::from(base).join("aimio-md"))
     } else {
-        std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config").join("aimio-md"))
+        home.map(|home| PathBuf::from(home).join(".config").join("aimio-md"))
     }
+}
+
+/// 配置目录：Windows 为 `%APPDATA%\Aimio-MD`，其余平台为 `$XDG_CONFIG_HOME/aimio-md`
+/// 或 `~/.config/aimio-md`。环境变量缺失或为**空值**时返回 `None`（调用方退回内置默认值），
+/// 空值不产生相对路径（发现 18a）。
+pub fn config_dir() -> Option<PathBuf> {
+    config_dir_from(
+        cfg!(windows),
+        std::env::var_os("APPDATA"),
+        std::env::var_os("XDG_CONFIG_HOME"),
+        std::env::var_os("HOME"),
+    )
 }
 
 /// 默认配置文件路径。
@@ -583,4 +612,43 @@ pub fn default_path() -> Option<PathBuf> {
 /// 译文缓存目录（配置目录下的 `cache/`）；配置目录不可用时返回 `None`。
 pub fn cache_dir() -> Option<PathBuf> {
     config_dir().map(|dir| dir.join("cache"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn config_dir_branches_agree_on_empty_and_missing_env() {
+        // 发现 18a：两条分支对「环境变量为空」的行为必须一致——视同缺失，绝不产生相对路径。
+        let appdata = std::ffi::OsString::from(r"C:\Users\u\AppData\Roaming");
+        let home = std::ffi::OsString::from(r"/home/u");
+
+        // Windows 分支：缺失 / 空值 → None；有值 → 基址 + Aimio-MD。
+        assert_eq!(config_dir_from(true, None, None, None), None);
+        assert_eq!(
+            config_dir_from(true, Some(std::ffi::OsString::new()), None, None),
+            None
+        );
+        assert_eq!(
+            config_dir_from(true, Some(appdata.clone()), None, None),
+            Some(PathBuf::from(&appdata).join(APP_DIR))
+        );
+
+        // XDG 分支：缺失 / 空值 → 退 HOME；HOME 也没有才 None（行为对照基准）。
+        assert_eq!(
+            config_dir_from(
+                false,
+                None,
+                Some(std::ffi::OsString::new()),
+                Some(home.clone())
+            ),
+            Some(PathBuf::from(&home).join(".config").join("aimio-md"))
+        );
+        assert_eq!(
+            config_dir_from(false, None, None, Some(home)),
+            Some(PathBuf::from("/home/u/.config/aimio-md"))
+        );
+        assert_eq!(config_dir_from(false, None, None, None), None);
+    }
 }

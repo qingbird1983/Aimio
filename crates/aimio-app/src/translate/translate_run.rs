@@ -159,16 +159,7 @@ impl App {
     /// 失效——等价于原版的 `session_generation` 校验,这里以通道生命周期承担。
     pub(crate) fn poll_translation(&mut self, ui: &mut cpui::Ui<'_>) {
         // 先把事件全部取走(rx 借用结束),再逐条处理(处理需要 &mut self)。
-        let events: Vec<TranslateEvent> = match self.translate_rx.as_ref() {
-            Some(rx) => {
-                let mut events = Vec::new();
-                while let Ok(event) = rx.try_recv() {
-                    events.push(event);
-                }
-                events
-            }
-            None => Vec::new(),
-        };
+        let (events, disconnected) = self.drain_translation_events();
         let mut finished = false;
         for event in events {
             match event {
@@ -190,13 +181,38 @@ impl App {
             self.refresh_stream_rows();
             ui.request_repaint_after(STREAM_REFRESH);
         }
-        if finished {
+        if finished || disconnected {
             self.finish_translation(ui.elapsed().as_secs_f64());
             // 本批译完后,若用户未点停止且窗口内还有未译段就继续;否则暂停等滚动。
-            if !self.cancel.is_cancelled() {
+            // 主控线程已断(worker panic 兜底)时不续窗:批次没真正跑完,让用户手动重启。
+            if finished && !self.cancel.is_cancelled() {
                 self.pump_window_translation(ui);
             }
         }
+    }
+
+    /// 把事件全部取走(rx 借用结束,返回后再逐条处理)。
+    ///
+    /// 返回 (事件, 主控通道是否已断开)。`Disconnected` = 全部 sender 已消失:
+    /// 主控线程 panic 时 [`TranslateEvent::Finished`] 永不到达,按批次结束收尾
+    /// (与 `poll_parse` / `poll_scan` / `poll_selection` 的自愈同款)。
+    fn drain_translation_events(&mut self) -> (Vec<TranslateEvent>, bool) {
+        let Some(rx) = self.translate_rx.as_ref() else {
+            return (Vec::new(), false);
+        };
+        let mut events = Vec::new();
+        let mut disconnected = false;
+        loop {
+            match rx.try_recv() {
+                Ok(event) => events.push(event),
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    disconnected = true;
+                    break;
+                }
+            }
+        }
+        (events, disconnected)
     }
 
     /// 注册一个在飞段(收割 BeginUnit 时调用)。
@@ -330,7 +346,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::should_flush_cache;
+    use super::{TranslateEvent, should_flush_cache};
 
     #[test]
     fn cache_flushes_on_stop_and_on_the_last_batch() {
@@ -343,5 +359,56 @@ mod tests {
         assert!(!should_flush_cache(false, true, Some(10.0), 11.9));
         assert!(should_flush_cache(false, true, Some(10.0), 12.0));
         assert!(should_flush_cache(false, true, None, 10.0));
+    }
+
+    #[test]
+    fn a_dropped_controller_channel_reports_disconnected_and_cleans_up() {
+        let mut app = crate::app::App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        app.running = true;
+        app.progress = Some((0, 3));
+        let (tx, rx) = std::sync::mpsc::channel::<TranslateEvent>();
+        app.translate_rx = Some(rx);
+        // 主控线程 panic:sender 全部消失,Finished 永不到达。
+        drop(tx);
+        let (events, disconnected) = app.drain_translation_events();
+        assert!(events.is_empty());
+        assert!(
+            disconnected,
+            "a dropped sender must be reported as disconnected"
+        );
+        // poll_translation 的断开分支照 `Finished` 同款调用收尾:
+        // running 清零(编辑器解冻)、事件通道释放、进度落定。
+        app.finish_translation(0.0);
+        assert!(!app.running);
+        assert!(app.translate_rx.is_none());
+        assert!(app.progress.is_none());
+    }
+
+    #[test]
+    fn a_live_channel_with_no_events_is_not_disconnected() {
+        let mut app = crate::app::App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        let (tx, rx) = std::sync::mpsc::channel::<TranslateEvent>();
+        app.translate_rx = Some(rx);
+        let (events, disconnected) = app.drain_translation_events();
+        assert!(events.is_empty());
+        assert!(!disconnected, "a live sender is not a disconnection");
+        // sender 全部消失且队列已空:即断开(mpsc 的 Disconnected 语义)。
+        drop(tx);
+        let (_, disconnected) = app.drain_translation_events();
+        assert!(disconnected);
     }
 }

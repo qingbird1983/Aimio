@@ -65,7 +65,9 @@ fn agent(proxy: Option<&str>) -> ureq::Agent {
 
 fn http_error(error: ureq::Error) -> ProviderError {
     match error {
-        ureq::Error::StatusCode(code) => ProviderError::Status { code },
+        // 免费源保持状态码口径：ureq 的 `Error::StatusCode` 不携带响应体，真实原因
+        // 提不出来（OpenAI 兼容源已改为读 body 提取，见 openai.rs）。
+        ureq::Error::StatusCode(code) => ProviderError::Status { code, reason: None },
         other => ProviderError::Http(other.to_string()),
     }
 }

@@ -347,6 +347,46 @@ fn missing_fields_fall_back_to_defaults() {
 }
 
 #[test]
+fn non_numeric_version_is_rejected_instead_of_silently_migrated() {
+    // 发现 2：version 写成字符串（手改写坏的典型形态）时不得按 v1 静默迁移——
+    // v1 迁移会丢掉 v1 结构之外的全部字段并立即覆盖写盘；必须报错让调用方备份坏文件。
+    let path = temp_path("version-string");
+    std::fs::write(&path, r#"{"version":"6","providers":[]}"#).unwrap();
+
+    let error = Config::load(&path).unwrap_err();
+    assert!(
+        matches!(
+            error,
+            ConfigError::Version {
+                found: 0,
+                expected: FORMAT_VERSION
+            }
+        ),
+        "{error}"
+    );
+    // load 自己不写盘：坏文件原样保留（改名备份是调用方 boot.rs 的职责）。
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        r#"{"version":"6","providers":[]}"#
+    );
+
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn missing_version_field_is_still_migrated_as_v1() {
+    // 回归保护：version 字段缺失的老文件仍按 v1 兜底迁移，不误伤。
+    let path = temp_path("version-absent");
+    std::fs::write(&path, r#"{"theme":"dark"}"#).unwrap();
+
+    let config = Config::load(&path).unwrap();
+    assert_eq!(config.theme, Theme::Dark);
+    assert_eq!(config.version, FORMAT_VERSION);
+
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
 fn unknown_format_version_is_rejected() {
     let path = temp_path("version");
     std::fs::write(&path, r#"{"version":99}"#).unwrap();

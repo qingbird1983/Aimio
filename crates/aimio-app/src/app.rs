@@ -64,6 +64,10 @@ pub(crate) enum UnsavedProceed {
     CloseWindow,
 }
 
+/// 选区翻译事件:(发起时的选区尾, 发起时的内容字节数, 译文或失败原因)。
+type SelectionPayload = (usize, usize, Result<String, String>);
+type SelectionReceiver = std::sync::mpsc::Receiver<SelectionPayload>;
+
 /// 应用主状态。单窗口单实例;字段按里程碑逐步加入,保持「声明即全部状态」。
 pub(crate) struct App {
     // ===== 启动(boot) =====
@@ -136,8 +140,11 @@ pub(crate) struct App {
     pub(crate) parse_rx: Option<std::sync::mpsc::Receiver<(u64, ParseOutcome)>>,
     /// 解析在途时又收到新内容:落地后补跑一次(不为每次防抖叠加线程)。
     pub(crate) parse_pending: bool,
-    /// 选区翻译的在途结果:(发起时的选区尾, 译文或失败原因)。
-    pub(crate) selection_rx: Option<std::sync::mpsc::Receiver<(usize, Result<String, String>)>>,
+    /// 选区翻译的在途结果:(发起时的选区尾, 发起时的内容字节数, 译文或失败原因)。
+    ///
+    /// 内容快照用于落地校验:等待期间文档变过(长度对不上)就丢弃,译文不能
+    /// 按旧偏移插进已改动的正文。
+    pub(crate) selection_rx: Option<SelectionReceiver>,
     /// 译文缓存与当前文档的缓存文件(配置目录按文档路径哈希)。
     pub(crate) cache: TranslationCache,
     pub(crate) cache_file: Option<PathBuf>,

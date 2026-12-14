@@ -216,7 +216,9 @@ pub(crate) fn highlight_current<'t, 'u, 'a>(
     }
 }
 
-/// ASCII 大小写不敏感的子串搜索;窗口起点落在字符边界(多字节安全)。
+/// ASCII 大小写不敏感的子串搜索;非重叠语义(命中后跳到命中末尾继续,
+/// 编辑器惯例;「全部替换」按列表逐个改才不会错位),窗口起点落在字符边界
+/// (多字节安全)。
 pub(crate) fn matches(value: &str, needle: &str) -> Vec<Range<usize>> {
     let mut ranges = Vec::new();
     if needle.is_empty() {
@@ -227,19 +229,24 @@ pub(crate) fn matches(value: &str, needle: &str) -> Vec<Range<usize>> {
     if needle_bytes.len() > hay.len() {
         return ranges;
     }
-    for (start, _) in value.char_indices() {
-        let end = start + needle_bytes.len();
-        if end > hay.len() {
-            break;
+    // 逐字节推进、只在字符边界比较(needle 是合法 UTF-8,命中末尾必是边界)。
+    let mut start = 0;
+    while start <= hay.len() - needle_bytes.len() {
+        if value.is_char_boundary(start) {
+            let end = start + needle_bytes.len();
+            let window = &hay[start..end];
+            if window
+                .iter()
+                .zip(needle_bytes)
+                .all(|(byte, wanted)| byte.eq_ignore_ascii_case(wanted))
+            {
+                ranges.push(start..end);
+                // 命中后跳过整段,不产出重叠命中。
+                start = end;
+                continue;
+            }
         }
-        let window = &hay[start..end];
-        if window
-            .iter()
-            .zip(needle_bytes)
-            .all(|(byte, wanted)| byte.eq_ignore_ascii_case(wanted))
-        {
-            ranges.push(start..end);
-        }
+        start += 1;
     }
     ranges
 }
@@ -258,6 +265,22 @@ mod tests {
     fn multibyte_text_is_safe() {
         let hits = matches("文字abc文字", "abc");
         assert_eq!(hits, vec![6..9]);
+    }
+
+    #[test]
+    fn overlapping_hits_are_not_reported() {
+        // 重叠命中会让「全部替换」按列表逐个改时错位改文;标准语义是非重叠。
+        assert_eq!(matches("aaaa", "aa"), vec![0..2, 2..4]);
+        assert_eq!(matches("ababa", "aba"), vec![0..3]);
+        assert_eq!(matches("aaa", "aa"), vec![0..2]);
+    }
+
+    #[test]
+    fn overlapping_hits_stay_safe_with_multibyte_text() {
+        // 「一二一二一」找「一二一」:命中 0..9 后跳到末尾,不再报 6..15。
+        assert_eq!(matches("一二一二一", "一二一"), vec![0..9]);
+        // 叠词场景(审计触发的真实案例)。
+        assert_eq!(matches("天天天天", "天天"), vec![0..6, 6..12]);
     }
 
     #[test]

@@ -16,6 +16,15 @@ use crate::settings::config_store::save_config;
 use crate::ui::components::{card, group_label, row_divider, setting_row};
 use crate::ui::tokens::{SETTINGS_ROW_MIN_H, SETTINGS_ROW_PAD_X, SETTINGS_ROW_PAD_Y, SPACE_4};
 
+/// 手动地址输入的落盘防抖(秒):无变化满此时长才写盘 + 重建引擎
+/// (与侧栏拖宽同款模式;每字符一次原子写 + 重建不可接受)。
+const ADDRESS_SAVE_DEBOUNCE: f64 = 0.3;
+
+/// 防抖是否期满:有挂起的变化且距最近一次变化已满 [`ADDRESS_SAVE_DEBOUNCE`]。
+fn address_save_due(changed_at: Option<f64>, now: f64) -> bool {
+    changed_at.is_some_and(|at| now - at > ADDRESS_SAVE_DEBOUNCE)
+}
+
 /// 代理设置的后台状态(放在 App 上跨帧存活)。
 #[derive(Default)]
 pub(crate) struct ProxyUi {
@@ -27,6 +36,8 @@ pub(crate) struct ProxyUi {
     testing: bool,
     /// 最近一次连通测试结果:Ok(所用代理 URL) / Err(原因)。
     test_result: Option<Result<String, String>>,
+    /// 手动地址最近一次变化时刻(elapsed 秒);防抖期满由 `poll` 统一落盘。
+    address_changed_at: Option<f64>,
     detect_rx: Option<Receiver<Option<DetectedProxy>>>,
     test_rx: Option<Receiver<Result<String, String>>>,
 }
@@ -76,6 +87,13 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
     if changed {
         // 自动模式的可用代理变了:按当前代理重建翻译引擎。
         app.refresh_translation_engine();
+    }
+    // 手动地址输入的防抖落盘:`poll` 每帧都跑(不依赖设置页活着),改完地址
+    // 300ms 无变化即写盘 + 重建;切页 / 关设置页也不会丢挂起的落盘
+    // (关窗另有 handle_close_request 的 save_config 兜底)。
+    if address_save_due(app.proxy_ui.address_changed_at, ui.elapsed().as_secs_f64()) {
+        app.proxy_ui.address_changed_at = None;
+        save_config(app);
     }
     let proxy = &app.config.proxy;
     let auto_pending = proxy.enabled
@@ -277,9 +295,10 @@ fn manual_row(app: &mut App, ui: &mut Ui<'_>) {
             }
         });
     if changed {
-        // 地址改了:旧的连通测试结果作废,保存并按新地址重建翻译引擎。
+        // 地址改了:旧的连通测试结果作废;写盘与引擎重建走 300ms 防抖
+        // (校验提示直接读即时值,不受防抖影响)。
         app.proxy_ui.test_result = None;
-        save_config(app);
+        app.proxy_ui.address_changed_at = Some(ui.elapsed().as_secs_f64());
     }
 }
 
@@ -349,5 +368,27 @@ fn test_row(app: &mut App, ui: &mut Ui<'_>) {
         });
     if run {
         start_test(app, ui);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ADDRESS_SAVE_DEBOUNCE, address_save_due};
+
+    #[test]
+    fn address_save_waits_for_the_debounce_window() {
+        let now = 100.0;
+        // 变化后窗口期内不落盘,期满才落。
+        assert!(!address_save_due(Some(now), now));
+        assert!(!address_save_due(
+            Some(now),
+            now + ADDRESS_SAVE_DEBOUNCE - 0.05
+        ));
+        assert!(address_save_due(
+            Some(now),
+            now + ADDRESS_SAVE_DEBOUNCE + 0.05
+        ));
+        // 没有挂起的变化永不触发。
+        assert!(!address_save_due(None, now + 999.0));
     }
 }

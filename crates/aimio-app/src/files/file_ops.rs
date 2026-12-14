@@ -145,6 +145,9 @@ impl App {
             self.warn(locale, Text::RenameExists);
             return;
         }
+        // 磁盘迁移前先把 2s 节流内未落盘的译文写进当前缓存文件:迁移是整文件
+        // 改名,内存里没落盘的段不先写就会留在旧文件名下。
+        self.flush_current_cache_before_migration(&path);
         let renamed = if same_ignore_case {
             // Windows 不区分大小写:先改到空闲临时名,第二步失败自动回滚到原名。
             let temp = next_path(
@@ -184,6 +187,8 @@ impl App {
             self.warn(locale, Text::MoveExists);
             return;
         }
+        // 同 `commit_rename`:先落盘再迁移,内存里的新译文才跟着文件走。
+        self.flush_current_cache_before_migration(&path);
         match std::fs::rename(&path, &target) {
             Ok(()) => {
                 self.rewrite_path_prefix(&path, &target);
@@ -226,13 +231,38 @@ impl App {
 
     // ── 状态迁移(改名 / 移动 / 删除共用)────────────────────────────────────
 
+    /// 磁盘迁移(改名 / 移动)前的缓存 flush:被操作的是当前文档时,把 2s 节流
+    /// 内未落盘的译文立即写进缓存文件(`save_cache` 是无条件立即写;节流只在
+    /// 批次收尾做),随后整文件改名才能把最新内容带到新路径。
+    fn flush_current_cache_before_migration(&mut self, path: &Path) {
+        if self.document_path.as_deref() == Some(path) {
+            let _ = self.save_cache();
+        }
+    }
+
     /// 路径前缀改名 / 移动后,把所有持有该前缀的状态换到新路径(M1 状态面;
     /// 宫格栈等随 M6 补进)。
     pub(crate) fn rewrite_path_prefix(&mut self, from: &Path, to: &Path) {
-        self.document_path = self
-            .document_path
-            .take()
-            .map(|path| map_path(&path, from, to).unwrap_or(path));
+        let mut document_moved = false;
+        self.document_path =
+            self.document_path
+                .take()
+                .map(|path| match map_path(&path, from, to) {
+                    Some(moved) => {
+                        document_moved = true;
+                        moved
+                    }
+                    None => path,
+                });
+        // 当前文档被改名 / 移动:缓存文件按「文档路径哈希」定位,文件名里不含
+        // 文档路径,前缀映射对它无效——按新路径重建(与 save_as 同款构造)。
+        // 否则兜底落盘写回旧路径,旧文件被幻影复活、新路径停在迁移时刻丢译文。
+        if document_moved && let Some(path) = self.document_path.as_ref() {
+            self.cache_file = Some(aimio_translate::cache_path(
+                &crate::workspace::document::cache_dir_for(path),
+                path,
+            ));
+        }
         // 标题与菜单显示的是 `Document` 里的路径字符串,改名后必须跟着换。
         match &mut self.document {
             crate::workspace::document::Document::Loaded { name, .. }
@@ -355,5 +385,88 @@ fn collect_dirs(entries: &[Entry], out: &mut Vec<PathBuf>) {
             out.push(entry.path.clone());
             collect_dirs(&entry.children, out);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app() -> App {
+        crate::app::App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        )
+    }
+
+    /// 改名 / 移动当前文档后,`cache_file` 必须按新 document_path 重建
+    /// (缓存文件按路径哈希命名,前缀映射对它无效)——否则兜底落盘写回旧路径,
+    /// 旧文件幻影复活、新路径丢译文。
+    #[test]
+    fn renaming_the_document_moves_cache_file_to_the_new_path() {
+        let mut app = app();
+        let dir = std::env::temp_dir().join(format!(
+            "aimio-rename-cache-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let from = dir.join("a.md");
+        let to = dir.join("b.md");
+        app.document_path = Some(from.clone());
+        app.cache_file = Some(aimio_translate::cache_path(
+            &crate::workspace::document::cache_dir_for(&from),
+            &from,
+        ));
+
+        app.rewrite_path_prefix(&from, &to);
+
+        assert_eq!(app.document_path, Some(to.clone()));
+        assert_eq!(
+            app.cache_file,
+            Some(aimio_translate::cache_path(
+                &crate::workspace::document::cache_dir_for(&to),
+                &to,
+            )),
+            "cache_file must follow the renamed document"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// 改名的不是当前文档时,cache_file 不动(防止误重建)。
+    #[test]
+    fn renaming_another_document_leaves_cache_file_alone() {
+        let mut app = app();
+        let dir = std::env::temp_dir().join(format!(
+            "aimio-rename-other-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let current = dir.join("current.md");
+        let other = dir.join("other.md");
+        let other_new = dir.join("renamed.md");
+        app.document_path = Some(current.clone());
+        let cache = Some(dir.join("cache.json"));
+        app.cache_file = cache.clone();
+
+        app.rewrite_path_prefix(&other, &other_new);
+
+        assert_eq!(app.document_path, Some(current));
+        assert_eq!(
+            app.cache_file, cache,
+            "unrelated rename must not touch cache_file"
+        );
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

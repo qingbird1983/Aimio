@@ -7,8 +7,14 @@
 
 use crate::provider::ProviderError;
 
-/// 单个待译段的长度上限；超过按标点 / 空白切分，避免免费源单请求过大。
-const MAX_TEXT_CHARS: usize = 1800;
+/// 单个待译段的 UTF-8 字节上限；超过按标点 / 空白切分，避免免费源单请求过大。
+///
+/// 口径必须按**字节**并与 Google 匿名接口的 URL 限制（`free/google.rs` 曾是 1600 字节）
+/// 一致：两层限制曾分别是「1800 字符」与「1600 字节」，600 汉字段（≈1800 字节）绕过
+/// 字符预切后被 Google 按字节硬切在句中（审计发现 9）。统一按字节预切后，Google 源
+/// 拿到的每段都满足其字节限。已知取舍：Microsoft 源接口是字符口径且上限更高
+/// （batch 4500 字符），受此约束只是被切得更细，按序拼回后语义不变。
+pub(crate) const MAX_TEXT_BYTES: usize = 1600;
 
 /// 单元里的一个片段：原样保留，或指向 `Prepared::texts` 的待译段。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -379,9 +385,11 @@ fn flush(pending: &mut String, out: &mut Vec<Segment>, texts: &mut Vec<String>) 
     push_keep(out, &trailing_text);
 }
 
-/// 超长文本按标点 / 空白切分，尽量避免把一句话硬切两半。
+/// 超长文本按标点 / 空白切分（预算按 UTF-8 字节计），尽量避免把一句话硬切两半；
+/// 回退切点取字符边界，绝不把多字节字符切进两块。Google 源与本函数共用同一预算
+/// （[`MAX_TEXT_BYTES`]），因此 prepare 的输出直接满足 Google 的字节限。
 fn split_long(text: &str) -> Vec<&str> {
-    if text.chars().count() <= MAX_TEXT_CHARS {
+    if text.len() <= MAX_TEXT_BYTES {
         return vec![text];
     }
     let mut pieces = Vec::new();
@@ -389,7 +397,17 @@ fn split_long(text: &str) -> Vec<&str> {
     let mut count = 0;
     let mut last_break = None;
     for (offset, ch) in text.char_indices() {
-        count += 1;
+        // 加入当前字符会越过预算时先切一刀：优先标点 / 空白，否则切在当前字符前
+        // （天然是字符边界）——切块严格不超过预算，也不会膨胀。
+        if count + ch.len_utf8() > MAX_TEXT_BYTES {
+            let end = last_break.filter(|end| *end > start).unwrap_or(offset);
+            pieces.push(&text[start..end]);
+            start = end;
+            // 当前字符未计入切块，重置计数后照常累加。
+            count = text[start..offset].len();
+            last_break = None;
+        }
+        count += ch.len_utf8();
         if ch.is_whitespace()
             || matches!(
                 ch,
@@ -397,16 +415,6 @@ fn split_long(text: &str) -> Vec<&str> {
             )
         {
             last_break = Some(offset + ch.len_utf8());
-        }
-        if count >= MAX_TEXT_CHARS {
-            let end = last_break
-                .filter(|end| *end > start)
-                .unwrap_or(offset + ch.len_utf8());
-            pieces.push(&text[start..end]);
-            start = end;
-            // 回退切分后剩余已扫描字符仍在下一块里，必须计入长度避免单块膨胀超限。
-            count = text[start..offset + ch.len_utf8()].chars().count();
-            last_break = None;
         }
     }
     if start < text.len() {
@@ -559,17 +567,63 @@ mod tests {
     }
 
     #[test]
-    fn split_long_respects_max_chars_after_fallback_break() {
-        // 前部有空白随后连续 3000 个无空白字符：回退切分后若清零计数，第二段会膨胀到 3000 字。
+    fn split_long_budgets_by_bytes_and_never_splits_a_char() {
+        // 600 汉字 ≈1800 字节：按字节预算（1600）必须预切；字符口径（1800）下不会
+        // 预切，Google 侧会再按字节硬切在句中（审计发现 9）。任何切点都必须落在
+        // 字符边界——不存在「一个多字节字符被切进两块」。
+        let text = "汉".repeat(600);
+        let pieces = split_long(&text);
+        assert!(pieces.len() > 1, "must split by the byte budget");
+        for piece in &pieces {
+            assert!(piece.len() <= MAX_TEXT_BYTES, "{} bytes", piece.len());
+        }
+        assert_eq!(pieces.concat(), text);
+    }
+
+    #[test]
+    fn split_long_prefers_sentence_punctuation_within_the_byte_budget() {
+        // 带句号的长段（70 句 ≈2100 字节）：非末块的切点应落在句号之后，不在句中。
+        let text = "这是第五个测试句子。".repeat(70);
+        let pieces = split_long(&text);
+        assert!(pieces.len() > 1);
+        for piece in &pieces {
+            assert!(piece.len() <= MAX_TEXT_BYTES, "{} bytes", piece.len());
+        }
+        assert_eq!(pieces.concat(), text);
+        for piece in &pieces[..pieces.len() - 1] {
+            assert!(
+                piece.ends_with('。'),
+                "piece cut mid-sentence ({} chars)",
+                piece.chars().count()
+            );
+        }
+    }
+
+    #[test]
+    fn multibyte_whitespace_splits_without_breaking_chars() {
+        // 全角 / 不换行空格是合法切点（whitespace）：扫描走 char_indices、切点按
+        // len_utf8 推进，多字节空白不会断在字符中间（原 Google 私有切分的既有覆盖）。
+        for space in ["\u{3000}", "\u{00A0}"] {
+            let text = format!("这是一段包含多字节空白的文本{space}").repeat(120);
+            let pieces = split_long(&text);
+            assert!(pieces.len() > 1);
+            assert!(pieces.iter().all(|piece| piece.len() <= MAX_TEXT_BYTES));
+            assert_eq!(pieces.concat(), text);
+        }
+    }
+
+    #[test]
+    fn split_long_respects_byte_budget_after_fallback_break() {
+        // 前部有空白随后连续 3000 个无空白字符：回退切分后若计数清零，第二段会膨胀到 3000 字节。
         let text = format!("hello {}", "w".repeat(3000));
         let pieces = split_long(&text);
         assert_eq!(pieces.concat(), text);
         for piece in &pieces {
             assert!(
-                piece.chars().count() <= MAX_TEXT_CHARS,
-                "piece length {} exceeded {}",
-                piece.chars().count(),
-                MAX_TEXT_CHARS
+                piece.len() <= MAX_TEXT_BYTES,
+                "piece {} bytes exceeded {}",
+                piece.len(),
+                MAX_TEXT_BYTES
             );
         }
     }

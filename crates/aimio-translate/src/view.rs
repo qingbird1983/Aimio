@@ -261,18 +261,30 @@ pub fn legacy_cache_path(document: &Path) -> PathBuf {
     document.with_file_name(name)
 }
 
+/// 读一个缓存文件；加载失败（损坏 JSON / 版本不符）时把坏文件改名留档为
+/// `<原名>.json.bad`（与 config 侧的 `config.json.bad` 惯例一致）再返回空缓存——
+/// 损坏可诊断，且不会被下次保存静默覆盖。留档失败（如权限）也返回空缓存，不阻断翻译。
+fn load_cache_file(path: &Path) -> TranslationCache {
+    match TranslationCache::load(path) {
+        Ok(cache) => cache,
+        Err(_error) => {
+            let bad = path.with_extension("json.bad");
+            std::fs::rename(path, bad).ok();
+            TranslationCache::default()
+        }
+    }
+}
+
 /// 载入文档缓存：优先新位置；新位置没有时读一次旧位置（旧版本留下的文件）。
 /// 返回缓存与**新**缓存文件路径——保存总是写新位置。
 pub fn load_cache(cache_dir: &Path, document: &Path) -> (TranslationCache, PathBuf) {
     let path = cache_path(cache_dir, document);
-    if let Ok(cache) = TranslationCache::load(&path)
-        && !cache.is_empty()
-    {
-        return (cache, path);
+    let new = load_cache_file(&path);
+    if !new.is_empty() {
+        return (new, path);
     }
-    if let Ok(legacy) = TranslationCache::load(&legacy_cache_path(document))
-        && !legacy.is_empty()
-    {
+    let legacy = load_cache_file(&legacy_cache_path(document));
+    if !legacy.is_empty() {
         return (legacy, path);
     }
     (TranslationCache::default(), path)
@@ -320,6 +332,72 @@ mod tests {
             legacy_cache_path(Path::new("docs/readme.md")),
             PathBuf::from("docs/readme.zh.cache.json")
         );
+    }
+
+    /// 新测试用的独立临时目录（pid + 纳秒，避免并行冲突）。
+    fn temp_dir(tag: &str) -> PathBuf {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("time")
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("aimio-view-{tag}-{}-{nanos}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        dir
+    }
+
+    #[test]
+    fn corrupt_cache_file_is_quarantined_as_bad_and_loads_empty() {
+        let dir = temp_dir("corrupt");
+        let document = dir.join("doc.md");
+        let cache_dir = dir.join("cache");
+        let path = cache_path(&cache_dir, &document);
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+        std::fs::write(&path, "{not json").expect("seed");
+
+        let (cache, returned) = load_cache(&cache_dir, &document);
+        assert!(cache.is_empty());
+        assert_eq!(returned, path);
+        // 坏文件改名留档：损坏可诊断，不会被下次保存静默覆盖。
+        let bad = path.with_extension("json.bad");
+        assert!(bad.exists(), "missing quarantine file {}", bad.display());
+        assert!(
+            !path.exists(),
+            "original corrupt file should be renamed away"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn version_mismatched_cache_file_is_quarantined_as_bad() {
+        let dir = temp_dir("version");
+        let document = dir.join("doc.md");
+        let cache_dir = dir.join("cache");
+        let path = cache_path(&cache_dir, &document);
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+        std::fs::write(&path, r#"{"version":99,"entries":{"k":"v"}}"#).expect("seed");
+
+        let (cache, _) = load_cache(&cache_dir, &document);
+        assert!(cache.is_empty());
+        assert!(path.with_extension("json.bad").exists());
+        assert!(!path.exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn corrupt_legacy_cache_file_is_quarantined_as_bad() {
+        let dir = temp_dir("legacy");
+        let document = dir.join("doc.md");
+        let cache_dir = dir.join("cache");
+        let legacy = legacy_cache_path(&document);
+        std::fs::write(&legacy, "truncated{").expect("seed");
+
+        let (cache, _) = load_cache(&cache_dir, &document);
+        assert!(cache.is_empty());
+        assert!(legacy.with_extension("json.bad").exists());
+        assert!(!legacy.exists());
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

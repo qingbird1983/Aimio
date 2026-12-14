@@ -125,6 +125,9 @@ impl App {
             return;
         };
         let tail = selection.end;
+        // 发起时的内容快照:落地时长度对不上(等待期间编辑过)就整体丢弃,
+        // 译文不能按旧偏移插进已改动的正文。
+        let content_len = self.editor.len();
         let (tx, rx) = std::sync::mpsc::channel();
         self.selection_rx = Some(rx);
         let waker = ui.waker();
@@ -134,17 +137,17 @@ impl App {
             let result = provider
                 .translate(&request, &cancel, &mut |_| {})
                 .map_err(|error| error.message(locale));
-            let _ = tx.send((tail, result));
+            let _ = tx.send((tail, content_len, result));
             waker.wake();
         });
     }
 
-    /// 每帧收割选区译文:插入到发起时的选区尾(文档变过则退到末尾)。
+    /// 每帧收割选区译文:插入到发起时的选区尾(文档变过则丢弃,见 `translate_selection`)。
     pub(crate) fn poll_selection(&mut self) {
         let Some(rx) = self.selection_rx.as_ref() else {
             return;
         };
-        let (tail, result) = match rx.try_recv() {
+        let (tail, content_len, result) = match rx.try_recv() {
             Ok(value) => value,
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
@@ -156,6 +159,10 @@ impl App {
         let locale = self.locale;
         match result {
             Ok(translation) => {
+                // 等待期间文档编辑过:偏移已不可信,丢弃(静默;原文未被触碰)。
+                if self.editor.len() != content_len {
+                    return;
+                }
                 let at = if self.editor.is_char_boundary(tail) {
                     tail
                 } else {
@@ -243,11 +250,96 @@ mod tests {
         app.saved_text = String::new();
         let (tx, rx) = std::sync::mpsc::channel();
         app.selection_rx = Some(rx);
-        tx.send((5, Ok("你好".to_owned()))).expect("send");
+        tx.send((5, 5, Ok("你好".to_owned()))).expect("send");
         app.poll_selection();
         assert_eq!(app.editor, "Hello\n\n你好");
         assert!(app.dirty);
         assert!(app.selection_rx.is_none());
+    }
+
+    #[test]
+    fn stale_selection_translation_is_dropped_when_the_document_changed() {
+        let mut app = crate::app::App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        // 发起时内容 5 字节;落地时文档已编辑变长:旧偏移不可信,整体丢弃。
+        app.editor = "Hello, brave new world".to_owned();
+        app.saved_text = "Hello".to_owned();
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.selection_rx = Some(rx);
+        tx.send((5, 5, Ok("你好".to_owned()))).expect("send");
+        app.poll_selection();
+        assert_eq!(
+            app.editor, "Hello, brave new world",
+            "stale result must not land"
+        );
+        assert!(
+            !app.dirty,
+            "dropping a stale result must not mark the document dirty"
+        );
+        assert!(app.selection_rx.is_none());
+    }
+
+    #[test]
+    fn switching_document_drops_an_inflight_selection_translation() {
+        let mut app = crate::app::App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        let dir = std::env::temp_dir().join(format!(
+            "aimio-selection-switch-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("other.md");
+        std::fs::write(&path, "# Other\n").expect("write doc");
+        // 模拟发起:通道挂上、sender 留在线程侧(未 finish)。
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.selection_rx = Some(rx);
+        let _keep_tx_alive = tx;
+
+        app.switch_to(path);
+
+        assert!(
+            app.selection_rx.is_none(),
+            "an inflight selection translation must not survive a document switch"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn clearing_the_document_drops_an_inflight_selection_translation() {
+        let mut app = crate::app::App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.selection_rx = Some(rx);
+        let _keep_tx_alive = tx;
+
+        app.clear_document();
+
+        assert!(
+            app.selection_rx.is_none(),
+            "an inflight selection translation must not survive clear_document"
+        );
     }
 
     #[test]

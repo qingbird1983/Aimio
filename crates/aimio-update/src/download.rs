@@ -69,13 +69,13 @@ pub fn download(
     if !status.is_success() {
         return Err(UpdateError::HttpStatus(status.as_u16()));
     }
-    let total = response
+    // 响应头声明超限直接报错，不开始写盘（发现 18f）；头缺失才用资产元数据兜底。
+    let content_length = response
         .headers()
         .get("content-length")
         .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.parse().ok())
-        .filter(|&size| size <= MAX_INSTALLER_BYTES)
-        .unwrap_or(asset.size);
+        .and_then(|value| value.parse().ok());
+    let total = resolve_total(content_length, asset.size)?;
 
     let mut file = std::fs::File::create(&dest)?;
     let mut reader = response.into_body().into_reader();
@@ -103,6 +103,18 @@ pub fn download(
             let _ = std::fs::remove_file(&dest);
             Err(error)
         }
+    }
+}
+
+/// 由响应头与资产元数据确定进度总量（纯函数，便于单测；发现 18f）：
+/// - 头里 Content-Length 超过上限 → 直接 `TooLarge`，不开始写盘；
+/// - 头缺失或不可解析 → 用 `asset.size`（GitHub 元数据）兜底；
+/// - 头在限额内 → 以声明值为准。
+fn resolve_total(content_length: Option<u64>, asset_size: u64) -> Result<u64, UpdateError> {
+    match content_length {
+        Some(size) if size > MAX_INSTALLER_BYTES => Err(UpdateError::TooLarge),
+        Some(size) => Ok(size),
+        None => Ok(asset_size),
     }
 }
 
@@ -202,6 +214,23 @@ mod tests {
             Err(UpdateError::Cancelled)
         ));
         assert!(dest.is_empty(), "取消后不写目标");
+    }
+
+    #[test]
+    fn oversized_content_length_is_rejected_not_downgraded() {
+        // 发现 18f：响应头声明超限必须直接报 TooLarge，不得静默退回 asset.size 继续下载。
+        assert!(matches!(
+            resolve_total(Some(MAX_INSTALLER_BYTES + 1), 1),
+            Err(UpdateError::TooLarge)
+        ));
+        // 限额内按声明值（含恰好压线的边界）。
+        assert_eq!(resolve_total(Some(1024), 4096).unwrap(), 1024);
+        assert_eq!(
+            resolve_total(Some(MAX_INSTALLER_BYTES), 4096).unwrap(),
+            MAX_INSTALLER_BYTES
+        );
+        // 头缺失或不可解析：用 GitHub 元数据兜底。
+        assert_eq!(resolve_total(None, 4096).unwrap(), 4096);
     }
 
     #[test]

@@ -145,7 +145,16 @@ impl TranslationCache {
         if self.entries.len() <= max_per_scope {
             return;
         }
-        let keep: HashSet<String> = keep_keys.iter().map(|key| self.scoped(key)).collect();
+        // keep 集合覆盖当前 scope 与全部 fallback scope 的变体：`get` 会回退查
+        // `fallback_scopes`，靠 fallback 命中的「在用」条目与当前 scope 的一样免裁
+        // （升级用户的文档全部靠 fallback 命中时，只映射当前 scope 会把它们裁光）。
+        let mut keep: HashSet<String> = HashSet::new();
+        for key in keep_keys {
+            keep.insert(self.scoped(key));
+            for scope in &self.fallback_scopes {
+                keep.insert(Self::scoped_in(scope, key));
+            }
+        }
         let mut grouped: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
         for (scoped, value) in std::mem::take(&mut self.entries) {
             let scope = scoped
@@ -309,6 +318,31 @@ mod tests {
         cache.prune(&keep, 10);
         assert_eq!(cache.len(), 10);
         assert!(keep.iter().all(|key| cache.get(key).is_some()));
+    }
+
+    #[test]
+    fn prune_keeps_fallback_scope_entries_that_are_in_use() {
+        // 升级用户的场景：条目全部写进旧 scope，新 scope + fallback 指旧 scope，
+        // 打开的文档全部靠 fallback 命中（零新写入）——这些「在用」条目必须和
+        // 当前 scope 的 keep 一样免裁（get 会回退查 fallback_scopes，审计发现 7）。
+        let mut cache = TranslationCache::new();
+        cache.set_scope("deepseek-flash/prompt-v1");
+        let mut keep = Vec::new();
+        for index in 0..15 {
+            let key = format!("k{index:02}");
+            cache.insert(key.clone(), format!("v{index}"));
+            if index >= 13 {
+                keep.push(key);
+            }
+        }
+        cache.set_scope("deepseek/deepseek-flash/prompt-v1");
+        cache.set_fallback_scopes(Some("deepseek-flash/prompt-v1".to_owned()));
+
+        cache.prune(&keep, 10);
+        assert!(
+            keep.iter().all(|key| cache.get(key).is_some()),
+            "in-use fallback entries must survive prune"
+        );
     }
 
     #[test]
