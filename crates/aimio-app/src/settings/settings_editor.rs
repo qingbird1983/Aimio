@@ -270,8 +270,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             let max_content = (ui.window_size().1 - 220.).max(240.);
             ui.scroll()
                 .w_fill()
-                .max_h(max_content)
                 .mr(-16.)
+                .max_h(max_content)
                 .children(|ui| {
                     // 左右边距由内容自己给:滚动条 overlay 在外侧,不压文字。
                     ui.column()
