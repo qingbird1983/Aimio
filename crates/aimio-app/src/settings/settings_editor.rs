@@ -271,7 +271,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 .mr(-16.)
                 .children(|ui| {
                     // 左右边距由内容自己给:滚动条自然落在面板右侧内边距里,不压文字。
-                    ui.column().w_fill().px(12.).gap(SPACE_3).children(|ui| {
+                    ui.column().w_fill().px(16.).gap(SPACE_3).children(|ui| {
                         // 品牌标题:名称(空则预设名)+ 基址,logo 取首个模型 id 辅助识别。
                         let heading = if edit.name.trim().is_empty() {
                             edit.kind.preset_name().to_owned()
@@ -375,7 +375,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 .w_fill()
                 .justify_end()
                 .gap(SPACE_2)
-                .px(12.)
+                .px(16.)
                 .pt(12.)
                 .children(|ui| {
                     if ui.button(cancel_label).ghost().clicked() {
