@@ -6,13 +6,16 @@
 
 ## 1. 字号
 
-| 档 | px | 用途 |
-|---|---|---|
-| 小字 | 11（`font_size_sm`） | 描述、状态栏、副标题、计数 |
-| 正文 | **13**（`font_size`） | 界面正文、侧栏行、菜单、按钮、设置项 |
-| 标题 | 17（`font_size_heading`） | 空态标题、卡片标题 |
-| 页面标题 | 20 | 设置页 / 页面级标题 |
+| 档 | px | 颜色 | 用途 |
+|---|---|---|---|
+| 大标题 | 20 | `heading_color`（最深） | 设置页 / 页面级标题 |
+| 次标题 | 17（`font_size_heading`） | `heading_color` | 空态标题、卡片标题 |
+| 正文 / 小标题 | **13**（`font_size`） | `foreground` | 分组标题、卡片标签、菜单、侧栏、文件树、面包屑、按钮、表头 |
+| 说明 | 11（`font_size_sm`） | `muted_foreground` | 描述、状态栏、空态提示、快捷键、占位符、禁用态 |
 
+- 颜色只有三档：`heading_color` > `foreground` > `muted_foreground`；同一档位全应用共用。
+- 控件默认取「正文 / 小标题」档；只有说明文字显式 `.muted()`（占位符、禁用态由控件负责）。
+- `heading_color` 比 `foreground` 再深一档（暗色更亮）；不要为某个页面单独发明颜色。
 - 界面基准 13：取 plinth 的 UI 尺度（cpui 在 Windows 默认 14）。`tokens::app_theme` 用
   `with_font_size(13.0)` 统一，系统字号缩放仍然保留。
 - 阅读区正文的字号、行高按 [visual-baseline](visual-baseline.md)，不受这里约束。

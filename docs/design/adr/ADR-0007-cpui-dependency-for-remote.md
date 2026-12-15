@@ -65,6 +65,11 @@
 
 ## 本地补丁清单（vendor 时保留）
 
-- `crates/cpui/src/ui/text.rs`：`Text` 默认颜色由 `muted_foreground` 改为 `foreground`，
-  次要文字继续显式 `.muted()`。原因：界面正文/标签需比说明文字深一档（2026-12-16）。
+- **文字档位统一**（2026-12-16）：cpui 控件的基础文字色统一取 `foreground`；
+  `muted_foreground` 只服务说明档（描述、占位符、禁用态、快捷键提示、装饰图标）。
+  - `ui/text.rs`：`Text` 默认色 `muted_foreground` → `foreground`。
+  - `ui/menu.rs`、`ui/sidebar.rs`、`ui/breadcrumb.rs`、`ui/tabs.rs`、`ui/segmented.rs`、
+    `ui/collapsible.rs`、`ui/table.rs`（表头）、`ui/button.rs`（Ghost/Outline/Secondary 文字）：
+    基础文字色 → `foreground`；悬停/选中靠底色或下划线区分，不再靠文字变深。
+  - 档位与颜色定义见 `docs/design/ui/typography.md` §1/§3（大标题 / 次标题 / 正文 / 说明）。
 - `crates/cpui/src/platform/windows/file_dialog.rs`：既有未提交修改（所有者保留，vendor 前确认）。
