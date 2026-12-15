@@ -72,4 +72,7 @@
     `ui/collapsible.rs`、`ui/table.rs`（表头）、`ui/button.rs`（Ghost/Outline/Secondary 文字）：
     基础文字色 → `foreground`；悬停/选中靠底色或下划线区分，不再靠文字变深。
   - 档位与颜色定义见 `docs/design/ui/typography.md` §1/§3（大标题 / 次标题 / 正文 / 说明）。
+- **图标档**（2026-12-16）：`ui/button.rs` 的 icon-only 按钮图标默认
+  `muted_foreground`、悬停/按下渐到 `foreground`；带文字按钮的图标仍与文字同色。
+  与 `docs/design/ui/icon-system.md` §2 一致。
 - `crates/cpui/src/platform/windows/file_dialog.rs`：既有未提交修改（所有者保留，vendor 前确认）。
