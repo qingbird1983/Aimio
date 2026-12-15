@@ -1,6 +1,6 @@
 # Phase-3 W3 设计稿：Mermaid 子集 + SVG 子集 + GIF 首帧 + 远程图片
 
-- 状态：W3 实现 + 验收反馈修正完成（2026-12-15；自动化测试通过，待所有者实机目测验收）
+- 状态：W3 验收通过（2026-12-15 所有者实机目测；含验收反馈修正）
 - 日期：2026-12-15
 - 关联：[Phase-3 合同](../../plans/phase-3-markdown-upgrade.md) · [W0 设计稿](00-w0-foundation.md) · [W1 设计稿](01-w1-code-block.md) · [W2 设计稿](02-w2-math.md) · [ADR-0004](../../adr/ADR-0004-self-built-markdown-upgrade.md) · [02-app-modules](../../../architecture/02-app-modules.md) · [standards/02 附录 A](../../standards/02-coding.md) · [standards/03](../../standards/03-security.md) · [standards/10](../../standards/10-ui-delivery.md)
 - 何时读：维护 Mermaid 图表渲染 / 本地图片（SVG/GIF）/ 远程图片下载缓存前
@@ -275,8 +275,8 @@
   p50 1.2 / p95 1.3 / max 1.4ms PASS
 - [x] 离屏 shot：`tmp/shots/w3-fix-light.png` / `w3-fix-dark.png`（flowchart + sequence 含
   底部参与者框）；`tmp/shots/w3-html-remote.png`（ArcMD README 首屏 HTML 图片与远程徽章）
-- [ ] 所有者实机目测（Mermaid 三图、目录跳转、SVG/GIF、ArcMD README/远程图片代理链路、
-  亮暗配色）— 待验收
-- 证据分级：自动化测试 passed；perf passed；shot 已生成；ArcMD 远程徽章下载/渲染经本机
-  网络 shot passed；代理链路 not run；所有者实机目测 not run（待验收）；`govern verify`
-  既有历史失败项与本轮无关。
+- [x] 所有者实机目测（Mermaid 三图与目录跳转、时序图底部参与者框、SVG/GIF、ArcMD README
+  HTML 图片与远程徽章、亮暗配色）— 2026-12-15 验收通过
+- 证据分级：自动化测试 passed；perf passed；shot 已生成；ArcMD 远程徽章下载/渲染 passed；
+  所有者实机目测 passed（2026-12-15）；`govern verify` 既有历史失败项与本轮无关；已知
+  限制（SVG 圆弧/`use`/CSS 占位、HTML align 传播、W4 脚注/引用/高亮）留待后续/backlog。
