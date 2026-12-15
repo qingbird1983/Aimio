@@ -3,9 +3,13 @@
 //! 独立 cpui 窗口 + 简化方块卡,不接真实宫格;所有者在这里调弹簧参数与缩放策略,
 //! 定稿后参数提炼进 `ui/motion/layout.rs` 并接宫格。
 //!
-//! **与真实宫格同一套几何**:固定 9 张卡,卡片大小只由窗口**宽度**决定(高度只影响可见行数/
-//! 滚动);拖动窗口边缘时卡片先随宽度变大/变小,到达列数阈值后列数 +1/-1 并整体重排
-//! (2 列 ↔ 3 列 ↔ 4 列…)。加宽即时切列,缩窄需低于阈值 − 滞后带才回退(滞后带可调)。
+//! **无限画布式槽位重排(2026-12-15 所有者定调)**:
+//! - 固定 9 张卡,与真实宫格同套列数几何(宽度决定列数/卡宽,高度只影响可见行数/滚动);
+//! - 窗口拉宽:同列数内卡片持续放大;跨列数阈值时 **既有槽位一起回缩/放大**(网格尺寸弹簧),
+//!   新出现的槽位从右侧滑入,旧槽位向右侧滑出;不做卡片按 id 飞越网格;
+//! - 槽位内容直接按当前尺寸绘制(固定字号,不缩放字形):排序变化时内容瞬时替换;
+//!   仅当同一槽位从「文件夹卡」切到「文档卡」时做淡入淡出;
+//! - 列数切换带滞后带:加宽即时切列,缩窄需低于阈值 − 滞后带才回退(滑杆可调)。
 //!
 //! ```text
 //! cargo run --release -p aimio-app --example motion_lab
@@ -13,26 +17,26 @@
 //! ```
 //!
 //! 试这些场景:
-//! - 把窗口从约 520 宽慢慢拉宽:2 列(2×…)卡片一直变大 → 过阈值跳到 3 列(3×3)并平滑重排;
-//!   再拉宽到 ≥896 → 4 列;缩窄时因滞后带会晚一点才回退;
+//! - 从约 520 宽/930 高缓慢拉宽(可同时拉高):2 列槽位放大 → 过阈值既有卡回缩、右侧新槽位滑入
+//!   (槽位 (1,0) 的文件夹卡淡出、文档卡淡入)→ 3×3;再拉宽到 ≥896 → 4 列;
 //! - 停在阈值附近左右抖:滞后带避免列数反复横跳;
-//! - 拖窗口高度 / 滚轮:只改可见行数与滚动,不触发卡片矩形过渡;
-//! - 切「整卡等比缩放 / 每帧重排」与「第二调用者(仓库卡)」:调缩放策略并验证换数据源;
-//! - 「位移动画」开关:开 = 卡片从旧槽位滑到新槽位;关 = x/y 直接落到新槽位、只留尺寸弹簧;
-//! - 「慢放 ×0.25」观察收敛与回弹;滑杆调刚度 k / 阻尼 c / 滞后带。
+//! - 切「第二调用者(仓库卡)」:另一组几何(正方形/间距 24)与强调色;
+//! - 「慢放 ×0.25」观察收敛;滑杆调 k / c / 滞后带;滚轮上下看余下槽位。
 
 use std::time::Duration;
 
 use cpui::{Color, Font, Options, Painter, Rect, Sizing, Ui};
 
 /// 控件区固定高度(窗口高度 = 控件区 + 画布区)。
-const CONTROLS_H: f32 = 116.;
+const CONTROLS_H: f32 = 88.;
 /// 行级左右内边距(与宫格 ROW_PAD 一致:24)。
 const ROW_PAD: f32 = 24.;
 /// 网格顶部内边距。
 const GRID_PAD_Y: f32 = 16.;
-/// 固定卡片数(3×3 时即 9 张;不做固定窗口内增删卡数)。
+/// 固定卡片数(3×3 时即 9 张)。
 const CARD_COUNT: usize = 9;
+/// 文件夹卡 ↔ 文档卡切换的淡入淡出时长(秒)。
+const TYPE_FADE_SECONDS: f32 = 0.18;
 
 #[derive(Clone, Copy)]
 struct Spring {
@@ -73,28 +77,105 @@ impl Spring {
     }
 }
 
-struct CardAnim {
+/// 槽位内容(固定数据源):前 3 张是文件夹卡,其余是文档卡。
+#[derive(Clone, Copy)]
+struct CardData {
     id: usize,
-    /// 本帧数据源给的目标矩形(内容坐标,不含滚动偏移)。
-    target: Rect,
-    x: Spring,
-    y: Spring,
-    w: Spring,
-    h: Spring,
-    moving: bool,
+    dir: bool,
 }
 
-impl CardAnim {
-    fn new(id: usize, target: Rect) -> Self {
-        Self {
-            id,
-            target,
-            x: Spring::new(target.x),
-            y: Spring::new(target.y),
-            w: Spring::new(target.w),
-            h: Spring::new(target.h),
-            moving: false,
+fn card_data(index: usize) -> CardData {
+    CardData {
+        id: index,
+        dir: index < 3,
+    }
+}
+
+/// 一个网格槽位(按 `(col, row)` 坐标存活,不随卡片排序移动,保证「无限画布」观感)。
+struct Cell {
+    col: usize,
+    row: usize,
+    /// 当前槽位内容(排序变化瞬时替换;文件夹↔文档切换时由 `fade_from` 做交叉淡化)。
+    card: CardData,
+    /// 类型切换的旧内容与进度(0..1)。
+    fade_from: Option<(CardData, f32)>,
+    /// 出现 / 移除滑动进度:0 = 从右侧一格处滑入/滑出,1 = 就位。
+    slide: Spring,
+    exiting: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Palette {
+    surface: Color,
+    border: Color,
+    ink: Color,
+    muted: Color,
+    accent: Color,
+}
+
+/// 直接按当前槽位矩形绘制内容(固定字号,随拉大拉小重排而非缩放字形;观感近乎瞬时替换)。
+fn paint_card(
+    p: &mut Painter<'_>,
+    rect: Rect,
+    card: CardData,
+    palette: Palette,
+    second: bool,
+    alpha: f32,
+) {
+    let alpha = alpha.clamp(0., 1.);
+    if alpha <= 0.001 || rect.w <= 2. || rect.h <= 2. {
+        return;
+    }
+    let accent = if card.dir {
+        Color::hex(0xd97706)
+    } else if second {
+        Color::hex(0x0d9488)
+    } else {
+        palette.accent
+    };
+    p.rounded(rect, 14., palette.border.alpha(alpha));
+    let inner = Rect::new(
+        rect.x + 1.5,
+        rect.y + 1.5,
+        (rect.w - 3.).max(0.),
+        (rect.h - 3.).max(0.),
+    );
+    p.rounded(inner, 12.5, palette.surface.alpha(alpha));
+    // 文件夹卡加一个小 tab 形状区分类型(与文档卡切换时交叉淡化看得出变化)。
+    if card.dir {
+        let tab = Rect::new(rect.x + 14., rect.y + 10., (rect.w * 0.34).min(96.), 12.);
+        p.rounded(tab, 4., accent.alpha(alpha));
+    } else {
+        p.rounded(
+            Rect::new(rect.x + 14., rect.y + 12., (rect.w - 28.).max(0.), 4.),
+            2.,
+            accent.alpha(alpha),
+        );
+    }
+    let title = if card.dir {
+        format!("文件夹 {:02}", card.id + 1)
+    } else {
+        format!("文档 {:02}", card.id + 1)
+    };
+    let title_y = if card.dir { rect.y + 26. } else { rect.y + 24. };
+    p.text(
+        Font::ui(15.).bold(),
+        (rect.x + 14., title_y),
+        &title,
+        palette.ink.alpha(alpha),
+    );
+    let inner_w = (rect.w - 28.).max(0.);
+    for line in 0..3 {
+        let frac = [0.86, 0.64, 0.44][line];
+        let line_y = rect.y + 52. + line as f32 * 15.;
+        if line_y + 5. > rect.bottom() - 8. {
+            break;
         }
+        p.rounded(
+            Rect::new(rect.x + 14., line_y, inner_w * frac, 5.),
+            2.5,
+            palette.muted.alpha(0.35 * alpha),
+        );
     }
 }
 
@@ -103,19 +184,20 @@ struct Lab {
     damping: f32,
     /// 列数滞后带(像素):加宽即时切列,缩窄需低于阈值 − 滞后带。
     hysteresis: f32,
-    /// true = 按目标尺寸排版后整卡等比缩放;false = 每帧按当前矩形重排(对照用)。
-    whole_scale: bool,
     /// 慢放 ×0.25(只缩 dt,方便观察收敛与回弹节奏)。
     slow: bool,
-    /// 位移动画(x/y):关 = 列数重排时卡片直接落到新槽位,只保留尺寸弹簧(对照手感)。
-    move_anim: bool,
     /// 第二调用者:另一组数据(仓库卡,正方形目标矩形 + 另一种强调色 + 24 间距)。
     second_caller: bool,
     /// 当前列数(None = 首帧按窗口宽初始化);由窗口宽度与滞后带更新。
     cols: Option<usize>,
-    /// 滚动偏移(内容坐标 → 视口只需要平移绘制,不触发卡片矩形弹簧)。
+    /// 已同步槽位内容的列数(列数变化时才重排槽位 / 触发类型淡化)。
+    synced_cols: Option<usize>,
+    /// 网格卡宽的弹簧(所有既有槽位共用 → 整体一起回缩/放大,不是逐卡飞行)。
+    grid_w: Spring,
+    grid_h: Spring,
+    /// 滚动偏移(只平移绘制,不触发槽位矩形过渡)。
     scroll: f32,
-    cards: Vec<CardAnim>,
+    cells: Vec<Cell>,
     last: Option<Duration>,
 }
 
@@ -125,13 +207,14 @@ impl Default for Lab {
             stiffness: 300.,
             damping: 28.,
             hysteresis: 24.,
-            whole_scale: true,
             slow: false,
-            move_anim: true,
             second_caller: false,
             cols: None,
+            synced_cols: None,
+            grid_w: Spring::new(0.),
+            grid_h: Spring::new(0.),
             scroll: 0.,
-            cards: Vec::new(),
+            cells: Vec::new(),
             last: None,
         }
     }
@@ -139,12 +222,10 @@ impl Default for Lab {
 
 impl Lab {
     fn gap(&self) -> f32 {
-        // 与宫格同一套:有文件夹层 24 / 纯文档层 16。
         if self.second_caller { 24. } else { 16. }
     }
 
     fn aspect(&self) -> f32 {
-        // 浏览卡 1.2;仓库卡(第二调用者)正方形 1.0。
         if self.second_caller { 1.0 } else { 1.2 }
     }
 
@@ -152,8 +233,7 @@ impl Lab {
         (width - ROW_PAD * 2.).max(160.)
     }
 
-    /// 宫格同一套列数公式(`gallery::grid_geometry`):
-    /// 宽 ≥4 列走 240 目标宽;否则 160 目标宽、1~3 列。
+    /// 宫格同一套列数公式(`gallery::grid_geometry`):宽 ≥4 列走 240 目标宽,否则 160 目标宽 1~3 列。
     fn columns_for(body: f32, gap: f32) -> usize {
         let capacity = |width: f32| ((body + gap) / (width + gap)).floor() as usize;
         if capacity(200.) >= 4 {
@@ -192,29 +272,64 @@ impl Lab {
             .max(1.)
     }
 
-    /// 固定 9 张卡的目标矩形(内容坐标):行高 = 卡宽 × 比例;左对齐 + 24 行边距。
-    fn targets(&self, width: f32, cols: usize) -> (Vec<Rect>, f32) {
-        let gap = self.gap();
-        let card_w = self.card_width(width, cols);
-        let card_h = card_w * self.aspect();
-        let targets = (0..CARD_COUNT)
-            .map(|id| {
-                let (col, row) = (id % cols, id / cols);
-                Rect::new(
-                    ROW_PAD + col as f32 * (card_w + gap),
-                    GRID_PAD_Y + row as f32 * (card_h + gap),
-                    card_w,
-                    card_h,
-                )
-            })
-            .collect();
+    /// 列数变化时重建槽位:同名 `(col,row)` 槽位保留(一起回缩/放大);新增槽位从右侧滑入;
+    /// 不再需要的槽位向右侧滑出;槽位内容按新排序瞬时替换,仅文件夹↔文档切换时触发交叉淡化。
+    fn sync_cells(&mut self, cols: usize, first: bool) {
         let rows = CARD_COUNT.div_ceil(cols);
-        let content_h =
-            GRID_PAD_Y * 2. + rows as f32 * card_h + (rows.saturating_sub(1)) as f32 * gap;
-        (targets, content_h)
+        let mut wanted: Vec<(usize, usize, CardData)> = Vec::new();
+        for row in 0..rows {
+            for col in 0..cols {
+                let index = row * cols + col;
+                if index < CARD_COUNT {
+                    wanted.push((col, row, card_data(index)));
+                }
+            }
+        }
+        for &(col, row, card) in &wanted {
+            if let Some(cell) = self
+                .cells
+                .iter_mut()
+                .find(|cell| cell.col == col && cell.row == row)
+            {
+                if cell.exiting {
+                    cell.exiting = false;
+                    cell.slide.retarget(1.);
+                }
+                if cell.card.id != card.id {
+                    if cell.card.dir != card.dir {
+                        cell.fade_from = Some((cell.card, 0.));
+                    } else {
+                        cell.fade_from = None;
+                    }
+                    cell.card = card;
+                }
+            } else {
+                let mut slide = Spring::new(if first { 1. } else { 0. });
+                if !first {
+                    slide.retarget(1.);
+                }
+                self.cells.push(Cell {
+                    col,
+                    row,
+                    card,
+                    fade_from: None,
+                    slide,
+                    exiting: false,
+                });
+            }
+        }
+        for cell in &mut self.cells {
+            let keep = wanted
+                .iter()
+                .any(|&(col, row, _)| cell.col == col && cell.row == row);
+            if !keep && !cell.exiting {
+                cell.exiting = true;
+                cell.slide.retarget(0.);
+            }
+        }
     }
 
-    /// 推进全部卡片弹簧并绘制;返回是否仍在动(需要下一帧)。
+    /// 推进弹簧与交叉淡化并绘制;返回是否仍在动(需要下一帧)。
     fn draw(&mut self, p: &mut Painter<'_>, now: Duration, scroll_delta: f32) -> bool {
         let raw = self
             .last
@@ -228,123 +343,76 @@ impl Lab {
         let body = Self::body_width(cw);
         self.update_cols(body);
         let cols = self.cols.unwrap_or(1);
-        let (targets, content_h) = self.targets(cw, cols);
-        // 滚动只平移绘制:卡片目标矩形与弹簧留在内容坐标,不因滚动触发重排。
+        let gap = self.gap();
+        let aspect = self.aspect();
+        let first = self.cells.is_empty();
+        if self.synced_cols != Some(cols) {
+            self.sync_cells(cols, first);
+            self.synced_cols = Some(cols);
+        }
+
+        // 网格尺寸弹簧:既有槽位共用同一卡宽/卡高 → 一起回缩/放大;窗口连续拉伸时追当前目标。
+        let target_w = self.card_width(cw, cols);
+        let target_h = target_w * aspect;
+        if first {
+            self.grid_w = Spring::new(target_w);
+            self.grid_h = Spring::new(target_h);
+        } else {
+            self.grid_w.retarget(target_w);
+            self.grid_h.retarget(target_h);
+        }
+        let mut moving = self.grid_w.step(dt, k, c, 0.05, 0.5);
+        moving |= self.grid_h.step(dt, k, c, 0.05, 0.5);
+        let card_w = self.grid_w.p.max(1.);
+        let card_h = self.grid_h.p.max(1.);
+
+        let rows = CARD_COUNT.div_ceil(cols);
+        let content_h =
+            GRID_PAD_Y * 2. + rows as f32 * card_h + rows.saturating_sub(1) as f32 * gap;
         let max_scroll = (content_h - ch).max(0.);
         self.scroll = (self.scroll - scroll_delta).clamp(0., max_scroll);
 
-        if self.cards.len() != CARD_COUNT {
-            self.cards = (0..CARD_COUNT)
-                .map(|id| CardAnim::new(id, targets[id]))
-                .collect();
+        // 槽位滑动 + 类型交叉淡化推进。
+        for cell in &mut self.cells {
+            moving |= cell.slide.step(dt, k, c, 0.002, 0.02);
+            if let Some((_, t)) = &mut cell.fade_from {
+                *t = (*t + dt / TYPE_FADE_SECONDS).min(1.);
+                if *t >= 1. {
+                    cell.fade_from = None;
+                } else {
+                    moving = true;
+                }
+            }
         }
-        let mut moving = false;
-        for (id, card) in self.cards.iter_mut().enumerate() {
-            let target = targets[id];
-            card.target = target;
-            card.x.retarget(target.x);
-            card.y.retarget(target.y);
-            card.w.retarget(target.w);
-            card.h.retarget(target.h);
-            let mut moving_card = if self.move_anim {
-                card.x.step(dt, k, c, 0.05, 0.5)
-            } else {
-                // 关闭位移:x/y 直接到新槽位,不再有飞行/排序感;尺寸仍走弹簧。
-                card.x.p = target.x;
-                card.x.to = target.x;
-                card.x.v = 0.;
-                false
-            };
-            moving_card |= if self.move_anim {
-                card.y.step(dt, k, c, 0.05, 0.5)
-            } else {
-                card.y.p = target.y;
-                card.y.to = target.y;
-                card.y.v = 0.;
-                false
-            };
-            moving_card |= card.w.step(dt, k, c, 0.05, 0.5);
-            moving_card |= card.h.step(dt, k, c, 0.05, 0.5);
-            card.moving = moving_card;
-            moving |= moving_card;
-        }
+        self.cells
+            .retain(|cell| !cell.exiting || cell.slide.p > 0.001);
 
-        // 绘制:在画布内自绘简化卡(圆角块 + 标题 + 缩略条);目标尺寸排版,整卡缩放。
+        // 绘制:先画滑出中的槽位,再画现有/滑入槽位(避免退出卡盖住新卡)。
         let theme = p.theme();
-        let (surface, border, ink, muted) = (
-            theme.surface,
-            theme.border,
-            theme.foreground,
-            theme.muted_foreground,
-        );
-        let accent = if self.second_caller {
-            Color::hex(0x0d9488)
-        } else {
-            theme.accent
+        let palette = Palette {
+            surface: theme.surface,
+            border: theme.border,
+            ink: theme.foreground,
+            muted: theme.muted_foreground,
+            accent: theme.accent,
         };
-        for card in &self.cards {
-            let rect = Rect::new(
-                card.x.p,
-                card.y.p - self.scroll,
-                card.w.p.max(1.),
-                card.h.p.max(1.),
-            );
-            let scale = if self.whole_scale {
-                (rect.w / card.target.w).clamp(0.05, 2.)
-            } else {
-                1.
-            };
-            let radius = 14. * scale;
-            p.rounded(rect, radius, border);
-            let inset = 1.5 * scale;
-            let inner = Rect::new(
-                rect.x + inset,
-                rect.y + inset,
-                (rect.w - inset * 2.).max(0.),
-                (rect.h - inset * 2.).max(0.),
-            );
-            p.rounded(inner, (radius - inset).max(0.), surface);
-            let bar = 4. * scale;
-            p.rounded(
-                Rect::new(
-                    rect.x + 14. * scale,
-                    rect.y + 12. * scale,
-                    (rect.w - 28. * scale).max(0.),
-                    bar,
-                ),
-                bar / 2.,
-                accent,
-            );
-            let title = if self.second_caller {
-                format!("仓库 {:02}", card.id + 1)
-            } else {
-                format!("文档 {:02}", card.id + 1)
-            };
-            let title_font = Font::ui((15. * scale).max(1.)).bold();
-            p.text(
-                title_font,
-                (rect.x + 14. * scale, rect.y + 24. * scale),
-                &title,
-                ink,
-            );
-            let inner_w = if self.whole_scale {
-                (card.target.w - 28.) * scale
-            } else {
-                (rect.w - 28.).max(0.)
-            };
-            for line in 0..3 {
-                let frac = [0.86, 0.64, 0.44][line];
-                let line_h = (5. * scale).max(1.);
-                p.rounded(
-                    Rect::new(
-                        rect.x + 14. * scale,
-                        rect.y + (52. + line as f32 * 15.) * scale,
-                        inner_w * frac,
-                        line_h,
-                    ),
-                    line_h / 2.,
-                    muted.alpha(0.35),
+        for pass in [true, false] {
+            for cell in self.cells.iter().filter(|cell| cell.exiting == pass) {
+                let s = cell.slide.p.clamp(0., 1.);
+                // 侧滑:新增从右侧一格处进入,移出向右侧一格滑出;同时轻微淡入/淡出。
+                let slide_dx = (1. - s) * (card_w + gap);
+                let rect = Rect::new(
+                    ROW_PAD + cell.col as f32 * (card_w + gap) + slide_dx,
+                    GRID_PAD_Y + cell.row as f32 * (card_h + gap) - self.scroll,
+                    card_w,
+                    card_h,
                 );
+                if let Some((old, t)) = cell.fade_from {
+                    paint_card(p, rect, old, palette, self.second_caller, s * (1. - t));
+                    paint_card(p, rect, cell.card, palette, self.second_caller, s * t);
+                } else {
+                    paint_card(p, rect, cell.card, palette, self.second_caller, s);
+                }
             }
         }
         moving
@@ -354,7 +422,6 @@ impl Lab {
 impl cpui::App for Lab {
     fn ui(&mut self, ui: &mut Ui<'_>) {
         let width = ui.window_size().0;
-        // 先用当前窗口宽更新列数,状态行显示本帧几何。
         self.update_cols(Self::body_width(width));
         let cols = self.cols.unwrap_or(1);
         let card_w = self.card_width(width, cols);
@@ -369,11 +436,18 @@ impl cpui::App for Lab {
                 .gap(6.)
                 .overflow_hidden()
                 .children(|ui| {
-                    ui.row().w_fill().items_center().gap(8.).children(|ui| {
+                    ui.row().w_fill().items_center().gap(10.).children(|ui| {
                         ui.checkbox(&mut self.second_caller, "第二调用者（仓库卡）");
-                        ui.checkbox(&mut self.whole_scale, "整卡等比缩放");
-                        ui.checkbox(&mut self.move_anim, "位移动画");
                         ui.checkbox(&mut self.slow, "慢放 ×0.25");
+                        let source = if self.second_caller {
+                            "仓库卡(方/距24)"
+                        } else {
+                            "浏览卡(1.2/距16)"
+                        };
+                        ui.text(format!(
+                            "宽 {width:.0} · {cols} 列 · 卡宽 {card_w:.0} · {source}"
+                        ))
+                        .muted();
                     });
                     ui.row().w_fill().items_center().gap(8.).children(|ui| {
                         ui.text("k");
@@ -387,19 +461,7 @@ impl cpui::App for Lab {
                         ui.text("滞后带");
                         ui.slider(&mut self.hysteresis, 0.0..=80.0).step(4.0).w(70.);
                         ui.text(format!("{:.0}px", self.hysteresis));
-                    });
-                    ui.row().w_fill().items_center().gap(8.).children(|ui| {
-                        let source = if self.second_caller {
-                            "仓库卡(方/距24)"
-                        } else {
-                            "浏览卡(1.2/距16)"
-                        };
-                        ui.text(format!(
-                            "窗口宽 {width:.0} · {cols} 列 · 卡宽 {card_w:.0} · {source}"
-                        ))
-                        .muted();
-                        ui.spacer();
-                        ui.text("拖窗口边缘试列数阈值 · 滚轮滚动").muted();
+                        ui.text("拉窗口试重排 · 滚轮滚动").muted();
                     });
                 });
             ui.column().w_fill().h_fill().children(|ui| {
@@ -431,10 +493,40 @@ fn main() -> Result<(), cpui::Error> {
         let mut harness = cpui_test::Harness::with(setup, Lab::default());
         harness.advance(Duration::from_secs(2));
         assert_eq!(harness.app.cols, Some(2), "520 宽应落 2 列");
-        // 拉宽跨阈值:2 → 3 → 4 列;回退时有滞后带(545 仍留 3 列,505 才回 2 列)。
+        // 拉宽跨阈值:2 → 3 列;短暂推进后应出现滑入/滑出与文件夹→文档交叉淡化。
         harness.resize(700, 930);
-        harness.advance(Duration::from_secs(2));
+        harness.advance(Duration::from_millis(70));
         assert_eq!(harness.app.cols, Some(3), "700 宽应落 3 列(3×3)");
+        assert!(
+            harness
+                .app
+                .cells
+                .iter()
+                .any(|cell| cell.fade_from.is_some()),
+            "槽位 (1,0) 应从文件夹卡交叉淡化到文档卡"
+        );
+        assert!(
+            harness.app.cells.iter().any(|cell| cell.exiting),
+            "旧槽位应处于滑出中"
+        );
+        assert!(
+            harness
+                .app
+                .cells
+                .iter()
+                .any(|cell| cell.col == 2 && cell.slide.p < 1.),
+            "新列槽位应从右侧滑入"
+        );
+        harness.advance(Duration::from_secs(2));
+        assert_eq!(harness.app.cells.len(), 9, "3×3 槽位数");
+        assert!(
+            harness
+                .app
+                .cells
+                .iter()
+                .all(|cell| !cell.exiting && cell.fade_from.is_none()),
+            "过渡结束后旧槽位与交叉淡化应清完"
+        );
         harness.resize(950, 930);
         harness.advance(Duration::from_secs(2));
         assert_eq!(harness.app.cols, Some(4), "950 宽应落 4 列");
