@@ -1,6 +1,10 @@
+use super::layout::{self, Line, PlacedKind};
+use super::source::{self, Style, TokenKind};
 use super::*;
 use crate::preview::document_theme::ReadingStyle;
 use crate::preview::fonts::document_fonts;
+use aimio_md::NodeKind;
+use cpui::{Align, FontSystem};
 
 fn layout_md(markdown: &str) -> (Vec<Line>, TextStyle) {
     let doc = Document::parse(markdown).expect("parses");
@@ -17,7 +21,7 @@ fn layout_md(markdown: &str) -> (Vec<Line>, TextStyle) {
     };
     let mut tokens = Vec::new();
     let footnotes = FootnoteIndex::default();
-    collect(
+    source::collect(
         &doc,
         node.children(),
         Style::default(),
@@ -28,7 +32,15 @@ fn layout_md(markdown: &str) -> (Vec<Line>, TextStyle) {
     );
     let system = FontSystem::new(&document_fonts()).expect("fonts");
     let mut cache = MathCache::default();
-    let (lines, _) = layout_tokens(tokens, &system, 600., style, &colors, &mut cache);
+    let (lines, _) = layout::layout_tokens(
+        tokens,
+        &system,
+        600.,
+        style,
+        &colors,
+        &mut cache,
+        Align::Start,
+    );
     (lines, style)
 }
 
@@ -72,7 +84,7 @@ fn long_inline_paragraph_wraps_within_available_width() {
 #[test]
 fn cjk_and_ascii_tokenize_at_break_points() {
     let mut kinds = Vec::new();
-    tokenize("中文ab_c, x", &mut kinds);
+    source::tokenize("中文ab_c, x", &mut kinds);
     let words: Vec<&str> = kinds
         .iter()
         .filter_map(|kind| match kind {
@@ -81,4 +93,114 @@ fn cjk_and_ascii_tokenize_at_break_points() {
         })
         .collect();
     assert_eq!(words, vec!["中", "文", "ab_c", ",", "x"]);
+}
+
+#[test]
+fn table_cells_align_shift_lines_within_available_width() {
+    let doc = Document::parse("前文 $x^2$\n").expect("parses");
+    let node = doc
+        .blocks()
+        .iter()
+        .find(|node| matches!(node.kind(), NodeKind::Paragraph))
+        .expect("paragraph");
+    let colors = ReadingStyle::with_defaults(false);
+    let style = TextStyle {
+        size: colors.typo.table.size,
+        line_height: colors.typo.table.line_height,
+        weight: None,
+    };
+    let system = FontSystem::new(&document_fonts()).expect("fonts");
+    let mut cache = MathCache::default();
+    let layout = |align: Align, cache: &mut MathCache| {
+        let mut tokens = Vec::new();
+        source::collect(
+            &doc,
+            node.children(),
+            Style::default(),
+            &None,
+            &FootnoteIndex::default(),
+            &colors,
+            &mut tokens,
+        );
+        layout::layout_tokens(tokens, &system, 300., style, &colors, cache, align).0
+    };
+    let start = layout(Align::Start, &mut cache);
+    let center = layout(Align::Center, &mut cache);
+    let end = layout(Align::End, &mut cache);
+    let first_x = |lines: &[Line]| lines[0].placed.first().map_or(0.0, |p| p.x);
+    assert!(first_x(&start) < first_x(&center));
+    assert!(first_x(&center) < first_x(&end));
+}
+
+fn selection_doc(tag: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    let root = std::env::temp_dir().join(format!("aimio-inline-{}-{tag}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let file = root.join("doc.md");
+    std::fs::write(&file, "# 公式段落\n\n前文 $a^2$ 后文\n").unwrap();
+    (root, file)
+}
+
+fn drag_and_copy(reduce_motion: bool) -> String {
+    use cpui::Shortcut;
+    use cpui_test::{Harness, Role, Setup};
+    let (root, file) = selection_doc(if reduce_motion { "rm" } else { "normal" });
+    let mut harness = Harness::with(
+        Setup::new().size(1000, 700),
+        crate::boot::offscreen("preview", Some(file), None, false),
+    );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while harness.app.source_doc.is_none() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "document parse pending"
+        );
+        harness.frame();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    harness.settle();
+    if reduce_motion {
+        harness.app.config.reduce_motion = true;
+        harness.frame();
+    }
+    let target = harness
+        .all(Role::Image)
+        .into_iter()
+        .find(|element| element.name().is_some_and(|name| name.contains("$a^2$")))
+        .expect("inline math paragraph canvas");
+    let rect = target.rect();
+    let y = rect.y + rect.h / 2.0;
+    harness.drag_at((rect.x + 2.0, y), (rect.x + rect.w - 2.0, y));
+    let output = harness.shortcut(Shortcut::command('c'));
+    let copied = output.clipboard.unwrap_or_default();
+    // 点选清空选区后不再复制。
+    harness.click_at((rect.x + 2.0, y));
+    let cleared = harness.shortcut(Shortcut::command('c'));
+    assert!(cleared.clipboard.is_none(), "click clears selection");
+    // Ctrl+A 全选复制段落源 Markdown。
+    harness.shortcut(Shortcut::command('a'));
+    let all = harness.shortcut(Shortcut::command('c'));
+    assert!(
+        all.clipboard
+            .as_deref()
+            .is_some_and(|text| text.contains("前文 $a^2$ 后文")),
+        "select-all copies source markdown: {:?}",
+        all.clipboard
+    );
+    let _ = std::fs::remove_dir_all(&root);
+    copied
+}
+
+#[test]
+fn inline_math_paragraph_selection_copies_source_with_reduce_motion() {
+    let normal = drag_and_copy(false);
+    assert!(
+        normal.contains("$a^2$"),
+        "selection copy keeps formula source: {normal:?}"
+    );
+    let reduced = drag_and_copy(true);
+    assert!(
+        reduced.contains("$a^2$"),
+        "reduce_motion keeps selection copy working: {reduced:?}"
+    );
 }

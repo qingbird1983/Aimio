@@ -103,6 +103,18 @@ pub(crate) fn open_in_browser(url: &str) {
     let _ = command.spawn();
 }
 
+/// 是否为 GitHub Callout 引用（首段文本以 `[!` 开头）。
+fn is_callout_quote(node: &Node) -> bool {
+    let Some(first) = node.children().first() else {
+        return false;
+    };
+    matches!(first.kind(), NodeKind::Paragraph)
+        && first.children().iter().any(|child| match child.kind() {
+            NodeKind::Text { value } => value.trim_start().starts_with("[!"),
+            _ => false,
+        })
+}
+
 /// 是否独立成块的图片（`![..](..)` 段落或链接包裹的图片）。
 fn is_image_block(node: &Node) -> bool {
     match node.kind() {
@@ -131,6 +143,8 @@ pub(crate) fn block_spacing(node: &Node, index: usize, typo: &Typography) -> (f3
             (spec.top, spec.bottom)
         }
         NodeKind::Table { .. } => (22. * z, 22. * z),
+        // GitHub Callout（W4）：块上下 16z + 下另加 8z。
+        NodeKind::Blockquote if is_callout_quote(node) => (16. * z, 24. * z),
         _ if is_image_block(node) => (16. * z, 18. * z),
         _ => (typo.block_gap, typo.block_gap),
     }

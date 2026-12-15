@@ -380,6 +380,8 @@ pub(crate) struct ReadingStyle {
     pub(crate) typo: Typography,
     /// 已完成任务列表项：整段套删除线（颜色由 `colors.text` 换为 `task_done`）。
     pub(crate) strike: bool,
+    /// HTML `align` 跨顶层块传播（Phase-6 W4）；默认左对齐。
+    pub(crate) block_align: cpui::Align,
 }
 
 impl ReadingStyle {
@@ -388,6 +390,7 @@ impl ReadingStyle {
             colors: colors(is_dark),
             typo: Typography::from_reading(font_size, line_height),
             strike: false,
+            block_align: cpui::Align::Start,
         }
     }
 

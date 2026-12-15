@@ -7,6 +7,20 @@
 
 ### Changed
 
+- **Phase-6 W3~W5（2026-12-16）**：W3 阅读交互——任务列表自绘可点击方框（`☐`↔`☑` 等长回写原文、
+  编辑器同步标脏、保存才写盘）、表格悬停右上「复制表格」TSV（1500ms 成功态）、`#slug` 标题锚点
+  跳转与相对 `.md#anchor` 文档链接（GitHub slug 去重）、GIF 多帧合成与可见播放/不可见暂停/
+  `reduce_motion` 停首帧（缓存计入全帧）；修复位图圆角容器缺显式宽高被裁切（P-027）。W4 细节与
+  提示块——GitHub Callout 五调（NOTE/TIP/IMPORTANT/WARNING/CAUTION，ArcMD 色板+默认/自定义标题+
+  子块）；脚注定义多段/列表完整块级渲染与多次引用逐个 `↩` 回链；HTML `align` 跨 Markdown 顶层块
+  传播（闭合边界）、HTML `<table>` 解析为表格复用自研布局、`<kbd>` ArcMD 键帽与 `<sub>/<sup>`
+  0.72em 基线偏移；Callout/脚注/HTML 文案中英齐备；表格单元格行内公式混排与超大表行虚拟化；
+  含行内公式段落自绘选区与 Ctrl+C 复制原文（保留 `$...$`）。W5 子集扩展——SVG 补齐 `A` 圆弧、
+  CSS 类/`#id`、`<use>/<symbol>`、线性/径向渐变、`<marker>` 箭头；Mermaid 新增 classDiagram /
+  stateDiagram-v2 / erDiagram（自研解析布局绘制 + 300 节点/500 连线上限与回退）；LaTeX 对照 plinth
+  上游补齐约 200 符号与文本/重音/结构命令及 `smallmatrix` 等环境（保留子集外回退）；样本补齐
+  多段脚注/HTML 表格/新图类型。W2~W5 待所有者一起实机验收。实施稿见
+  `docs/design/specs/phase-6/02~05-*.md`。
 - **Phase-6 W0~W2（2026-12-16）**：阅读区排版基准切 ArcMD 纸面（`visual-baseline.md` 改写；
   `Typography::from_reading` + `ReadingStyle` 比例化贯穿原文/分栏/译文/窗口估算；配置 v7 增字号
   12–28、行距 1.2–2.2、窄档 680，译文预览 `translate_view` 同源接线）；W1 按 ArcMD 精修标题 400/

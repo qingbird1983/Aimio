@@ -29,8 +29,8 @@ pub(crate) enum LinkClick {
     Translate(String),
     /// 正文脚注引用 → 跳对应编号的脚注定义。
     FootnoteDef(u32),
-    /// 脚注 `↩` 回链 → 跳对应编号的首次引用处。
-    FootnoteRef(u32),
+    /// 脚注 `↩` 回链 → 跳对应编号的第 `index` 次引用处（`index` 从 0 起）。
+    FootnoteRef { number: u32, index: usize },
     /// 任务列表勾选框点击：原文里 `[ ]` / `[x]` 的字节偏移。
     Task { start: usize },
     /// 文内锚点（`#slug`）或相对 `.md` 链接原文（由 App 解析跳转/打开）。
@@ -94,6 +94,14 @@ pub(crate) fn render_document(
     let mut rendered_jump = None;
     // 原文预览里的内部链接(「翻译此段」)不出现;点击普通链接照旧开浏览器。
     let mut links = None;
+    // HTML `align` 跨顶层块传播：窗口前未渲染的块也要先扫一遍确定初始对齐状态。
+    let mut align_stack: Vec<(String, Option<cpui::Align>)> = Vec::new();
+    let mut current_align = cpui::Align::Start;
+    for block in blocks.iter().take(plan.start) {
+        if let NodeKind::Html { value } = block.kind() {
+            current_align = crate::preview::html::track_align(value, &mut align_stack);
+        }
+    }
     ui.column().w_fill().children(|ui| {
         if plan.start > 0 {
             ui.column()
@@ -121,12 +129,27 @@ pub(crate) fn render_document(
                 previous_after.max(before)
             };
             let title_h1 = is_first_title(block, index);
+            if let NodeKind::Html { value } = block.kind() {
+                current_align = crate::preview::html::track_align(value, &mut align_stack);
+            }
+            let mut block_style = *colors;
+            block_style.block_align = current_align;
             let rect = ui
                 .column()
                 .w_fill()
                 .pt(gap)
                 .children_with_response(|ui| {
-                    render_block_inner(ui, base, doc, block, colors, 0, &mut links, title_h1, code);
+                    render_block_inner(
+                        ui,
+                        base,
+                        doc,
+                        block,
+                        &block_style,
+                        0,
+                        &mut links,
+                        title_h1,
+                        code,
+                    );
                 })
                 .1
                 .rect();
@@ -161,8 +184,8 @@ pub(crate) fn render_document(
             LinkClick::FootnoteDef(number) => {
                 map.link_jump = code.footnotes.def_block(number);
             }
-            LinkClick::FootnoteRef(number) => {
-                map.link_jump = code.footnotes.ref_block(number);
+            LinkClick::FootnoteRef { number, index } => {
+                map.link_jump = code.footnotes.ref_block(number, index);
             }
             LinkClick::Translate(_) => {}
             other => map.link_action = Some(other),
@@ -184,11 +207,14 @@ pub(crate) fn render_markdown(
     code: &mut code::CodeCtx<'_>,
     first_document_block: bool,
 ) -> (Option<LinkClick>, RowSpacing) {
+    code.session.tables.clear_viewport();
     code.footnotes = std::rc::Rc::new(footnote::FootnoteIndex::build(doc));
     let mut links = None;
     let blocks = doc.blocks();
     let spacing = row_spacing(doc, &colors.typo);
     let mut previous_after: f32 = 0.;
+    let mut align_stack: Vec<(String, Option<cpui::Align>)> = Vec::new();
+    let mut current_align = cpui::Align::Start;
     // list 的行容器是 row:整行包一个 column,多个块才上下排列(对照 = 原文在上、译文在下)。
     ui.column().w_fill().children(|ui| {
         for (index, block) in blocks.iter().enumerate() {
@@ -199,8 +225,23 @@ pub(crate) fn render_markdown(
                 previous_after.max(before)
             };
             let title_h1 = first_document_block && is_first_title(block, index);
+            if let NodeKind::Html { value } = block.kind() {
+                current_align = crate::preview::html::track_align(value, &mut align_stack);
+            }
+            let mut block_style = *colors;
+            block_style.block_align = current_align;
             ui.column().w_fill().pt(gap).children(|ui| {
-                render_block_inner(ui, base, doc, block, colors, 0, &mut links, title_h1, code);
+                render_block_inner(
+                    ui,
+                    base,
+                    doc,
+                    block,
+                    &block_style,
+                    0,
+                    &mut links,
+                    title_h1,
+                    code,
+                );
             });
             previous_after = after;
         }
@@ -341,7 +382,7 @@ fn render_block_inner(
         NodeKind::Table { .. } => {
             let footnotes = &code.footnotes;
             let tables = &mut code.session.tables;
-            table::render(ui, doc, node, colors, links, footnotes, tables);
+            table::render(ui, doc, node, colors, links, footnotes, tables, code.math);
         }
         NodeKind::Math { value } => {
             math::render_block(ui, value, colors, &mut *code.math);
@@ -362,8 +403,7 @@ fn render_block_inner(
             );
         }
         NodeKind::FootnoteDefinition { .. } => {
-            let footnotes = &code.footnotes;
-            footnote::render_definition(ui, doc, node, colors, links, footnotes);
+            footnote::render_definition(ui, base, doc, node, colors, links, code);
         }
         NodeKind::Definition { .. } => {}
         // 其他(解析库产出未建模):原文切片原样呈现。
@@ -416,8 +456,10 @@ fn render_heading(
                 footnotes,
             );
         })
+        .w_fill()
         .line_height(spec.line_height)
-        .text_size(spec.size);
+        .text_size(spec.size)
+        .text_align(colors.block_align);
     if let Some(url) = element.selectable().clicked_key() {
         click_link(&url, links);
     }
@@ -437,8 +479,10 @@ pub(crate) fn render_runs_paragraph(
         .rich_text::<String>(|t| {
             render_runs_weighted(t, doc, node, colors, None, footnotes);
         })
+        .w_fill()
         .line_height(colors.typo.body.line_height)
-        .text_size(colors.typo.body.size);
+        .text_size(colors.typo.body.size)
+        .text_align(colors.block_align);
     if let Some(url) = element.selectable().clicked_key() {
         click_link(&url, links);
     }
@@ -458,11 +502,11 @@ pub(crate) fn click_link(url: &str, links: &mut Option<LinkClick>) {
         *links = Some(LinkClick::FootnoteDef(number));
         return;
     }
-    if let Some(number) = url
-        .strip_prefix(FOOTNOTE_REF_PREFIX)
-        .and_then(|rest| rest.parse::<u32>().ok())
+    if let Some(rest) = url.strip_prefix(FOOTNOTE_REF_PREFIX)
+        && let Some((number, index)) = rest.split_once('/')
+        && let (Ok(number), Ok(index)) = (number.parse::<u32>(), index.parse::<usize>())
     {
-        *links = Some(LinkClick::FootnoteRef(number));
+        *links = Some(LinkClick::FootnoteRef { number, index });
         return;
     }
     let trimmed = url.trim();
@@ -507,6 +551,9 @@ fn render_quote(
     links: &mut Option<LinkClick>,
     code: &mut code::CodeCtx<'_>,
 ) {
+    if crate::preview::callout::try_render(ui, base, doc, node, colors, depth, links, code) {
+        return;
+    }
     let spec = &colors.typo.quote;
     // 引用文字用说明色（ArcMD Caption）；嵌套块继承。
     let mut quoted = *colors;

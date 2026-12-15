@@ -137,8 +137,27 @@ fn reading_body(
         .map(|jump| jump.block)
         .or(app.jump_row);
     let offset = app.preview_scroll;
+    let reading_scroll = app.reading_scroll_response;
+    let table_viewport = reading_scroll
+        .and_then(|response| {
+            let rect = response.rect();
+            ui.scroll_metrics(&response).map(|metrics| (rect, metrics))
+        })
+        .map_or(
+            crate::preview::table::TableViewport {
+                top: 0.,
+                height: ui.window_size().1,
+                offset,
+            },
+            |(rect, metrics)| crate::preview::table::TableViewport {
+                top: rect.y,
+                height: metrics.viewport.max(1.),
+                offset: metrics.offset,
+            },
+        );
     let mut window = std::mem::take(&mut app.block_window);
     let mut code_session = std::mem::take(&mut app.code_session);
+    code_session.tables.set_viewport(table_viewport);
     let mut math_cache = std::mem::take(&mut app.math_cache);
     let mut mermaid_cache = std::mem::take(&mut app.mermaid_cache);
     let mut remote_images = std::mem::take(&mut app.remote_images);

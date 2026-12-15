@@ -22,6 +22,64 @@ struct Inline {
     highlight: bool,
     /// 显式字重(标题 500;正文不设)。
     weight: Option<u16>,
+    /// 行内 HTML：`<kbd>` 键帽 / `<sub>` 下标 / `<sup>` 上标。
+    kbd: bool,
+    sub: bool,
+    sup: bool,
+}
+
+/// 行内 HTML 开闭标签状态（跨兄弟节点：`<kbd>`、文本、`</kbd>` 分开成多个节点）。
+#[derive(Default)]
+struct HtmlState {
+    kbd: usize,
+    sub: usize,
+    sup: usize,
+}
+
+impl HtmlState {
+    /// 整段只由 `kbd`/`sub`/`sup` 开闭标签组成时消费之并返回 true；含其他内容返回 false 走原处理。
+    fn apply(&mut self, value: &str) -> bool {
+        let mut rest = value.trim();
+        if rest.is_empty() {
+            return true;
+        }
+        let mut handled = false;
+        while !rest.is_empty() {
+            if !rest.starts_with('<') {
+                return false;
+            }
+            let Some(end) = rest.find('>') else {
+                return false;
+            };
+            let tag = rest[1..end].trim();
+            let (closing, body) = match tag.strip_prefix('/') {
+                Some(rest) => (true, rest.trim()),
+                None => (false, tag),
+            };
+            let name_end = body
+                .find(|c: char| c.is_whitespace() || c == '/')
+                .unwrap_or(body.len());
+            let name = body[..name_end].to_ascii_lowercase();
+            let self_closing = body.trim_end().ends_with('/');
+            let counter = match name.as_str() {
+                "kbd" => Some(&mut self.kbd),
+                "sub" => Some(&mut self.sub),
+                "sup" => Some(&mut self.sup),
+                _ => None,
+            };
+            let Some(counter) = counter else {
+                return false;
+            };
+            if closing {
+                *counter = counter.saturating_sub(1);
+            } else if !self_closing {
+                *counter += 1;
+            }
+            handled = true;
+            rest = rest[end + 1..].trim_start();
+        }
+        handled
+    }
 }
 
 /// 渲染任意一组行内子节点（HTML/图片混排段落分段与脚注定义用），默认样式。
@@ -87,8 +145,18 @@ fn render_children_runs(
     style: Inline,
     footnotes: &FootnoteIndex,
 ) {
+    let mut html = HtmlState::default();
     for child in children {
-        render_one_run(t, doc, child, colors, style, footnotes);
+        if let NodeKind::Html { value } = child.kind()
+            && html.apply(value)
+        {
+            continue;
+        }
+        let mut styled = style;
+        styled.kbd |= html.kbd > 0;
+        styled.sub |= html.sub > 0;
+        styled.sup |= html.sup > 0;
+        render_one_run(t, doc, child, colors, styled, footnotes);
     }
 }
 
@@ -267,7 +335,9 @@ pub(crate) fn image_source(doc: &Document, node: &Node) -> Option<(String, Strin
 /// 按累积样式给 run 上色;`link` 表示用文档链接色（ArcMD Accent）。
 fn apply_style(run: cpui::TextRun<'_>, colors: &ReadingStyle, style: Inline, link: bool) {
     let run = apply_emphasis(run, colors, style);
-    if link {
+    if style.kbd {
+        run.text_color(colors.inline_text);
+    } else if link {
         run.text_color(colors.link);
     } else {
         run.text_color(colors.text);
@@ -285,6 +355,11 @@ fn apply_emphasis<'r>(
     } else {
         style.weight
     };
+    let weight = if style.kbd {
+        Some(weight.map_or(500, |weight| weight.max(500)))
+    } else {
+        weight
+    };
     let run = match weight {
         Some(weight) => run.font_weight(cpui::FontWeight(weight)),
         None => run,
@@ -295,8 +370,26 @@ fn apply_emphasis<'r>(
         run
     };
     let run = if style.italic { run.italic() } else { run };
-    if style.highlight {
+    let run = if style.highlight {
         run.bg(colors.highlight_bg).bg_radius(2.0)
+    } else {
+        run
+    };
+    // ArcMD 键帽（W4）：0.84em / 面 Popover（取 header fill）/ 1px CodeBorder / 圆角 4.5 / 左右 3.5。
+    let run = if style.kbd {
+        run.font_scale(0.84)
+            .bg(colors.code_header_fill)
+            .bg_radius(4.5)
+            .pad_x(3.5)
+            .border(colors.code_border, 1.0)
+    } else {
+        run
+    };
+    // 上下标：0.72em；sub 基线下移 0.18em，sup 上移 0.35em（cpui run 级基线偏移）。
+    if style.sub {
+        run.font_scale(0.72).baseline_shift(0.18)
+    } else if style.sup {
+        run.font_scale(0.72).baseline_shift(-0.35)
     } else {
         run
     }

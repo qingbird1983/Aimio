@@ -125,6 +125,26 @@ classDiagram
     A <|-- B
 ```
 
+```mermaid
+stateDiagram-v2
+    [*] --> 空闲
+    空闲 --> 渲染 : 打开文档
+    渲染 --> [*]
+```
+
+```mermaid
+erDiagram
+    USER ||--o{ ORDER : places
+    USER {
+        int id PK
+        string name
+    }
+    ORDER {
+        int id PK
+        string status
+    }
+```
+
 ## 高亮与引用链接
 
 这里有 ==重点高亮== 文本，以及引用式链接 [示例][ref] 与引用式图片：
@@ -170,11 +190,21 @@ classDiagram
 
 <div align="center">居中的 <kbd>Ctrl</kbd> 示例</div>
 
+<table>
+<thead><tr><th>列名</th><th>样例</th></tr></thead>
+<tbody><tr><td>子集</td><td>HTML 表格</td></tr></tbody>
+</table>
+
 ## 脚注
 
 正文带脚注引用[^note]，再次引用同一脚注[^note]。
 
 [^note]: 脚注内容：footnote definition with 中英混排。
+
+    脚注第二段（多段定义）。
+
+    - 脚注列表项甲
+    - 脚注列表项乙
 
 [ref]: https://example.com "引用标题"
 [imgref]: {{REF_IMAGE}}

@@ -1,6 +1,7 @@
 //! Markdown 阅读与预览：块级/行内渲染、窗口化、图片、阅读主题与正文列宽。
 
 pub(crate) mod body_width;
+pub(crate) mod callout;
 pub(crate) mod code;
 pub(crate) mod diagram_theme;
 pub(crate) mod document_theme;

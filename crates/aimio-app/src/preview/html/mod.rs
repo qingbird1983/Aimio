@@ -3,15 +3,18 @@
 //! 手写扫描器（`parse`）不执行脚本/CSS，注释与未知标签的样式丢弃、未知标签保留文字。
 //! 图片复用 `md_image`（本地/data/远程与 SVG/GIF 子集）；`picture` 按暗色主题选 `source`。
 
+mod align;
 mod build;
 mod parse;
+
+pub(crate) use align::track_align;
 
 use std::path::Path;
 
 use aimio_md::{Document, Node as MdNode, NodeKind};
 use cpui::{Align as TextAlign, RichTextUi, Ui};
 
-use self::build::{Align, Block, ImageSpec, Piece, WidthSpec, blocks_of};
+use self::build::{Align, Block, HtmlTable, ImageSpec, Piece, WidthSpec, blocks_of};
 use crate::preview::code::CodeCtx;
 use crate::preview::document_theme::ReadingStyle;
 use crate::preview::md_image;
@@ -245,6 +248,7 @@ fn render_blocks(
                     Block::Break => {
                         ui.column().w_fill().h(4.0);
                     }
+                    Block::Table(table) => render_html_table(ui, &table, colors, links),
                     Block::Image(_) => unreachable!(),
                 }
             }
@@ -328,7 +332,127 @@ pub(crate) fn inline_runs(t: &mut RichTextUi<'_, '_, String>, value: &str, color
             Block::Break | Block::Divider => {
                 t.text(" ");
             }
+            Block::Table(table) => {
+                let text: String = table
+                    .rows
+                    .iter()
+                    .flat_map(|row| row.cells.iter())
+                    .flat_map(|cell| cell.pieces.iter())
+                    .map(|piece| piece.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                t.text(text);
+            }
         }
+    }
+}
+
+/// HTML `<table>` → 自研表格布局（复用 `table::layout_widths/total_width` 与同一套视觉 token）。
+fn render_html_table(
+    ui: &mut Ui<'_>,
+    table: &HtmlTable,
+    colors: &ReadingStyle,
+    links: &mut Option<LinkClick>,
+) {
+    let spec = &colors.typo.table;
+    let columns = table
+        .rows
+        .iter()
+        .map(|row| row.cells.len())
+        .max()
+        .unwrap_or(0);
+    if columns == 0 {
+        return;
+    }
+    let mut max_chars = vec![0usize; columns];
+    for row in &table.rows {
+        for (column, cell) in row.cells.iter().enumerate() {
+            let chars: usize = cell
+                .pieces
+                .iter()
+                .map(|piece| piece.text.chars().count())
+                .sum();
+            max_chars[column] = max_chars[column].max(chars);
+        }
+    }
+    let available = ui.available_width().max(1.0);
+    let (widths, scroll) = crate::preview::table::layout_widths(
+        &max_chars,
+        available,
+        spec.max_auto_columns,
+        spec.min_col_width,
+        spec.border,
+    );
+    let total = crate::preview::table::total_width(&widths, spec.border);
+    let rows = &table.rows;
+    let mut content = |ui: &mut Ui<'_>| {
+        ui.column().w(total).rounded(spec.radius).children(|ui| {
+            for (row_index, row) in rows.iter().enumerate() {
+                let mut row_style = ui.row().w(total).min_h(spec.min_row_height).items_stretch();
+                if row_index == 0 {
+                    row_style = row_style.rounded_t(spec.radius);
+                }
+                if row.header {
+                    row_style = row_style.bg(colors.table_header);
+                }
+                row_style.children(|ui| {
+                    for (column, &width) in widths.iter().enumerate() {
+                        if column > 0 {
+                            ui.column()
+                                .w(spec.border)
+                                .bg(colors.table_line)
+                                .children(|_| {});
+                        }
+                        let cell = row.cells.get(column);
+                        ui.column()
+                            .w(width)
+                            .px(spec.pad_x)
+                            .py(spec.pad_y)
+                            .justify_center()
+                            .children(|ui| {
+                                let Some(cell) = cell else {
+                                    return;
+                                };
+                                let align = text_align(cell.align);
+                                let element = ui
+                                    .rich_text::<String>(|t| {
+                                        for piece in &cell.pieces {
+                                            push_piece(t, piece, colors);
+                                        }
+                                    })
+                                    .w_fill()
+                                    .line_height(spec.line_height)
+                                    .text_size(spec.size)
+                                    .text_align(align);
+                                if let Some(url) = element.selectable().clicked_key() {
+                                    click_link(&url, links);
+                                }
+                            });
+                    }
+                });
+                if row_index + 1 < rows.len() {
+                    ui.column()
+                        .w(total)
+                        .h(spec.border)
+                        .bg(colors.table_line)
+                        .children(|_| {});
+                }
+            }
+            ui.column()
+                .absolute()
+                .left(0.)
+                .top(0.)
+                .right(0.)
+                .bottom(0.)
+                .rounded(spec.radius)
+                .border(spec.border, colors.table_line)
+                .children(|_| {});
+        });
+    };
+    if scroll {
+        ui.scroll().flex_row().w_fill().children(&mut content);
+    } else {
+        ui.column().w_fill().children(&mut content);
     }
 }
 
@@ -387,7 +511,16 @@ fn render_heading(
 }
 
 fn push_piece(t: &mut RichTextUi<'_, '_, String>, piece: &Piece, colors: &ReadingStyle) {
-    let run = if let Some(url) = &piece.link {
+    let run = if piece.kbd {
+        t.text(piece.text.clone())
+            .text_color(colors.inline_text)
+            .font_scale(0.84)
+            .font_weight(cpui::FontWeight(500))
+            .bg(colors.code_header_fill)
+            .bg_radius(4.5)
+            .pad_x(3.5)
+            .border(colors.code_border, 1.0)
+    } else if let Some(url) = &piece.link {
         t.link(piece.text.clone(), url.clone())
     } else if piece.code {
         t.code(piece.text.clone())
@@ -395,5 +528,12 @@ fn push_piece(t: &mut RichTextUi<'_, '_, String>, piece: &Piece, colors: &Readin
         t.text(piece.text.clone()).text_color(colors.text)
     };
     let run = if piece.bold { run.font_bold() } else { run };
-    let _ = if piece.italic { run.italic() } else { run };
+    let run = if piece.italic { run.italic() } else { run };
+    let _ = if piece.sub {
+        run.font_scale(0.72).baseline_shift(0.18)
+    } else if piece.sup {
+        run.font_scale(0.72).baseline_shift(-0.35)
+    } else {
+        run
+    };
 }

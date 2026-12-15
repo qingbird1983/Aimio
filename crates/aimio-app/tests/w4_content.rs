@@ -306,3 +306,128 @@ fn html_align_headings_details_and_image_width_bounds_render() {
     );
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn footnote_definition_renders_paragraphs_and_lists_as_blocks() {
+    let markdown = "\
+# 脚注块
+
+正文引用[^multi]。
+
+[^multi]: 第一段脚注文字。
+
+    第二段脚注文字。
+
+    - 列表项甲
+    - 列表项乙
+";
+    let (root, file) = write_doc("footnote-blocks", markdown);
+    let mut harness = Harness::with(
+        Setup::new().size(1100, 900),
+        aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
+    );
+    harness.settle();
+
+    let labels = self::labels(&harness);
+    let find = |needle: &str| {
+        labels
+            .iter()
+            .find(|(name, _)| name.contains(needle))
+            .cloned()
+            .unwrap_or_else(|| panic!("label {needle} not found: {labels:?}"))
+    };
+    assert!(
+        labels.iter().any(|(name, _)| name == "1."),
+        "definition number label renders: {labels:?}"
+    );
+    let (first_name, first) = find("第一段脚注文字");
+    let (second_name, second) = find("第二段脚注文字");
+    let (_, item_a) = find("列表项甲");
+    let (_, item_b) = find("列表项乙");
+    assert!(!first_name.contains("第二段脚注文字"));
+    assert!(!second_name.contains("列表项甲"));
+    assert!(
+        first.h > 0.0 && second.h > 0.0 && item_a.h > 0.0 && item_b.h > 0.0,
+        "definition blocks keep visible line height: {first:?} {second:?} {item_a:?} {item_b:?}"
+    );
+    assert!(
+        second.y > first.y && item_a.y > second.y && item_b.y > item_a.y,
+        "definition blocks stack vertically instead of collapsing into one line: \
+         {first:?} {second:?} {item_a:?} {item_b:?}"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn repeated_footnote_reference_backlinks_jump_to_each_occurrence() {
+    let filler = "这是用于撑开页面高度的长段落文字。".repeat(6);
+    let mut markdown = String::from("# 双引用\n\n第一次引用处[^dup]。\n\n");
+    for _ in 0..18 {
+        markdown.push_str(&filler);
+        markdown.push_str("\n\n");
+    }
+    markdown.push_str("[^dup]: 重复定义内容。\n\n");
+    for _ in 0..18 {
+        markdown.push_str(&filler);
+        markdown.push_str("\n\n");
+    }
+    markdown.push_str("第二次引用处[^dup]。\n");
+    let (root, file) = write_doc("footnote-repeat", &markdown);
+    let height = 700.0f32;
+    let mut harness = Harness::with(
+        Setup::new().size(1100, height as u32),
+        aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
+    );
+    harness.settle();
+
+    let superscript = links(&harness)
+        .into_iter()
+        .find(|(name, _)| name.contains('¹'))
+        .map(|(_, rect)| rect)
+        .unwrap_or_else(|| panic!("footnote link ¹ not found: {:?}", links(&harness)));
+    harness.click_at((
+        superscript.x + superscript.w / 2.0,
+        superscript.y + superscript.h / 2.0,
+    ));
+    harness.settle();
+    for _ in 0..30 {
+        harness.frame();
+    }
+    let labels = self::labels(&harness);
+    assert!(
+        labels
+            .iter()
+            .any(|(name, rect)| name.contains("重复定义内容") && rect.y >= 0.0 && rect.y < height),
+        "footnote definition should be visible after jump: {labels:?}"
+    );
+    let backlinks: Vec<Rect> = links(&harness)
+        .into_iter()
+        .filter(|(name, _)| name.contains('↩'))
+        .map(|(_, rect)| rect)
+        .collect();
+    assert_eq!(
+        backlinks.len(),
+        2,
+        "each reference gets its own backlink: {backlinks:?}"
+    );
+    let second_backlink = backlinks[1];
+    harness.click_at((
+        second_backlink.x + second_backlink.w / 2.0,
+        second_backlink.y + second_backlink.h / 2.0,
+    ));
+    harness.settle();
+    for _ in 0..30 {
+        harness.frame();
+    }
+    let labels = self::labels(&harness);
+    let second_reference = labels
+        .iter()
+        .find(|(name, _)| name.contains("第二次引用处"))
+        .unwrap_or_else(|| panic!("second reference block not found: {labels:?}"));
+    assert!(
+        second_reference.1.y >= 0.0 && second_reference.1.y < height,
+        "second backlink should jump to the second reference: {:?}",
+        second_reference.1
+    );
+    let _ = fs::remove_dir_all(&root);
+}

@@ -11,26 +11,56 @@ use std::time::Duration;
 
 use aimio_i18n::t;
 use aimio_md::{Align as MdAlign, Document, Node, NodeKind};
-use cpui::{Align as TextAlign, IconName, Rect, Ui};
+use cpui::{Align as TextAlign, Font, IconName, Rect, Ui};
 
 use crate::preview::document_theme::ReadingStyle;
 use crate::preview::footnote::FootnoteIndex;
+use crate::preview::math::{self, MathCache};
 use crate::preview::md_inline::{plain_text, render_cell_runs};
 use crate::preview::md_view::{LinkClick, click_link};
+use crate::preview::typography::TableSpec;
 
 /// 表格复制成功态保持时间（与代码卡 pill 一致）。
 const TABLE_COPY_FEEDBACK: Duration = Duration::from_millis(1500);
+/// 行数超过该值时按阅读视口只声明可见行；小表仍全量渲染。
+const TABLE_VIRTUAL_MIN_ROWS: usize = 120;
+/// 虚拟化表格上下预渲染余量（逻辑像素）。
+const TABLE_OVERSCAN: f32 = 240.0;
+
+/// 阅读滚动容器的可视区（屏幕坐标 top/height 与内容偏移），由 `panes` 每帧写入。
+#[derive(Clone, Copy, Default)]
+pub(crate) struct TableViewport {
+    pub(crate) top: f32,
+    pub(crate) height: f32,
+    pub(crate) offset: f32,
+}
 
 /// 表格复制反馈与命中矩形（按表格内容哈希记；挂在 `CodeSession` 上，不改配置）。
 #[derive(Default)]
 pub(crate) struct TableSession {
     entries: HashMap<u64, TableEntry>,
+    viewport: Option<TableViewport>,
+}
+
+impl TableSession {
+    /// 预览视图每帧写入当前阅读视口；译文视图调用 `clear_viewport` 关闭虚拟化。
+    pub(crate) fn set_viewport(&mut self, viewport: TableViewport) {
+        self.viewport = Some(viewport);
+    }
+
+    pub(crate) fn clear_viewport(&mut self) {
+        self.viewport = None;
+    }
 }
 
 #[derive(Default)]
 struct TableEntry {
     last_rect: Option<Rect>,
     copied_until: Option<Duration>,
+    /// 表格顶在阅读滚动内容坐标中的位置（稳定，不随滚动漂移）。
+    content_top: Option<f32>,
+    /// 产生上一条 `last_rect` 那一帧的视口。
+    rect_viewport: Option<TableViewport>,
 }
 
 /// 表格内容 → TSV（表头 + 数据行；单元格去标记、制表/换行折成空格）。
@@ -109,7 +139,96 @@ fn text_align(align: MdAlign) -> TextAlign {
     }
 }
 
-/// 渲染一张 GFM 表格（第一行为表头）。
+#[allow(clippy::too_many_arguments)]
+fn render_row(
+    ui: &mut Ui<'_>,
+    doc: &Document,
+    row: &Node,
+    row_index: usize,
+    row_count: usize,
+    columns: usize,
+    widths: &[f32],
+    aligns: &[MdAlign],
+    colors: &ReadingStyle,
+    footnotes: &FootnoteIndex,
+    links: &mut Option<LinkClick>,
+    math: &mut MathCache,
+    spec: &TableSpec,
+    total: f32,
+) {
+    let header = row_index == 0;
+    let row_style = ui.row().w(total).min_h(spec.min_row_height).items_stretch();
+    let row_style = if header {
+        row_style.bg(colors.table_header).rounded_t(spec.radius)
+    } else {
+        row_style
+    };
+    row_style.children(|ui| {
+        for column in 0..columns {
+            if column > 0 {
+                ui.column()
+                    .w(spec.border)
+                    .bg(colors.table_line)
+                    .children(|_| {});
+            }
+            let cell = row.children().get(column);
+            let inner_width = (widths[column] - spec.pad_x * 2.0).max(1.0);
+            ui.column()
+                .w(widths[column])
+                .px(spec.pad_x)
+                .py(spec.pad_y)
+                .justify_center()
+                .children(|ui| {
+                    let Some(cell) = cell else {
+                        return;
+                    };
+                    if math::has_inline_math(cell) {
+                        // 含行内公式的单元格：自绘混排，行高由实测内容撑开。
+                        let cell_style = math::inline::TextStyle {
+                            size: spec.size,
+                            line_height: spec.line_height,
+                            weight: header.then_some(colors.typo.table_header_weight),
+                        };
+                        ui.row().w(inner_width).overflow_hidden().children(|ui| {
+                            let _ = math::inline::render_cell(
+                                ui,
+                                doc,
+                                cell,
+                                colors,
+                                cell_style,
+                                text_align(aligns[column]),
+                                inner_width,
+                                footnotes,
+                                math,
+                            );
+                        });
+                    } else {
+                        let element = ui
+                            .rich_text::<String>(|t| {
+                                render_cell_runs(t, doc, cell, colors, header, footnotes);
+                            })
+                            .w_fill()
+                            .line_height(spec.line_height)
+                            .text_size(spec.size)
+                            .text_align(text_align(aligns[column]));
+                        if let Some(url) = element.selectable().clicked_key() {
+                            click_link(&url, links);
+                        }
+                    }
+                });
+        }
+    });
+    if row_index + 1 < row_count {
+        ui.column()
+            .w(total)
+            .h(spec.border)
+            .bg(colors.table_line)
+            .children(|_| {});
+    }
+}
+
+/// 渲染一张 GFM 表格（第一行为表头）；超长表按阅读视口只声明可见行。
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn render(
     ui: &mut Ui<'_>,
     doc: &Document,
@@ -118,6 +237,7 @@ pub(crate) fn render(
     links: &mut Option<LinkClick>,
     footnotes: &FootnoteIndex,
     session: &mut TableSession,
+    math: &mut MathCache,
 ) {
     let spec = &colors.typo.table;
     let rows: Vec<&Node> = node.children().iter().collect();
@@ -132,6 +252,7 @@ pub(crate) fn render(
     if columns == 0 {
         return;
     }
+    let row_count = rows.len();
     let aligns: Vec<MdAlign> = match node.kind() {
         NodeKind::Table { align } => (0..columns)
             .map(|index| align.get(index).copied().unwrap_or(MdAlign::None))
@@ -162,10 +283,17 @@ pub(crate) fn render(
     tsv.hash(&mut hasher);
     let key = hasher.finish();
     let now = ui.elapsed();
-    let (mut copied_until, last_rect) = session
+    let (mut copied_until, last_rect, content_top, prev_rect_viewport) = session
         .entries
         .get(&key)
-        .map_or((None, None), |entry| (entry.copied_until, entry.last_rect));
+        .map_or((None, None, None, None), |entry| {
+            (
+                entry.copied_until,
+                entry.last_rect,
+                entry.content_top,
+                entry.rect_viewport,
+            )
+        });
     if copied_until.is_some_and(|until| now >= until) {
         copied_until = None;
     }
@@ -177,6 +305,53 @@ pub(crate) fn render(
         last_rect.is_some_and(|rect| ui.pointer().is_some_and(|(x, y)| rect.contains(x, y)));
     let show_copy = hovered || copied;
     let code_spec = &colors.typo.code;
+    let system = ui.font_system().clone();
+
+    // 超长表虚拟化：按各行估高累加总高；只声明视口内行，其余用占位高度。
+    let viewport = session.viewport;
+    let virtual_mode = viewport.is_some() && row_count > TABLE_VIRTUAL_MIN_ROWS;
+    let mut spans: Vec<f32> = Vec::new();
+    let mut total_h = 0.0f32;
+    let mut visible: Option<(usize, usize)> = None;
+    if virtual_mode {
+        spans.reserve(row_count + 1);
+        spans.push(0.0);
+        for (row_index, row) in rows.iter().enumerate() {
+            let mut height = spec.min_row_height;
+            for (column, cell) in row.children().iter().enumerate().take(columns) {
+                let inner = (widths[column] - spec.pad_x * 2.0).max(1.0);
+                let text = plain_text(cell);
+                let width = system.measure(Font::ui(spec.size), &text);
+                let lines = (width / inner).ceil().max(1.0);
+                height = height.max(lines * spec.line_height + spec.pad_y * 2.0);
+            }
+            let span = height
+                + if row_index + 1 < row_count {
+                    spec.border
+                } else {
+                    0.0
+                };
+            spans.push(spans[row_index] + span);
+        }
+        total_h = spans[row_count];
+        let vp = viewport.expect("virtual mode has viewport");
+        visible = content_top.map(|top| {
+            let from = vp.offset - top - TABLE_OVERSCAN;
+            let to = vp.offset - top + vp.height + TABLE_OVERSCAN;
+            let mut start = row_count;
+            let mut end = 1usize;
+            for index in 1..row_count {
+                if spans[index + 1] > from && spans[index] < to {
+                    start = start.min(index);
+                    end = end.max(index + 1);
+                }
+            }
+            (start, end)
+        });
+        if visible.is_none() {
+            ui.request_repaint();
+        }
+    }
 
     let mut measured: Option<Rect> = None;
     let mut content = |ui: &mut Ui<'_>| {
@@ -185,54 +360,46 @@ pub(crate) fn render(
             .w(total)
             .rounded(spec.radius)
             .children_with_response(|ui| {
-                for (row_index, row) in rows.iter().enumerate() {
-                    let header = row_index == 0;
-                    let row_style = ui.row().w(total).min_h(spec.min_row_height).items_stretch();
-                    let row_style = if header {
-                        row_style.bg(colors.table_header).rounded_t(spec.radius)
-                    } else {
-                        row_style
-                    };
-                    row_style.children(|ui| {
-                        for column in 0..columns {
-                            if column > 0 {
-                                ui.column()
-                                    .w(spec.border)
-                                    .bg(colors.table_line)
-                                    .children(|_| {});
-                            }
-                            let cell = row.children().get(column);
-                            ui.column()
-                                .w(widths[column])
-                                .px(spec.pad_x)
-                                .py(spec.pad_y)
-                                .justify_center()
-                                .children(|ui| {
-                                    let Some(cell) = cell else {
-                                        return;
-                                    };
-                                    let element = ui
-                                        .rich_text::<String>(|t| {
-                                            render_cell_runs(
-                                                t, doc, cell, colors, header, footnotes,
-                                            );
-                                        })
-                                        .w_fill()
-                                        .line_height(spec.line_height)
-                                        .text_size(spec.size)
-                                        .text_align(text_align(aligns[column]));
-                                    if let Some(url) = element.selectable().clicked_key() {
-                                        click_link(&url, links);
-                                    }
-                                });
+                let mut row = |ui: &mut Ui<'_>, row_index: usize| {
+                    render_row(
+                        ui,
+                        doc,
+                        rows[row_index],
+                        row_index,
+                        row_count,
+                        columns,
+                        &widths,
+                        &aligns,
+                        colors,
+                        footnotes,
+                        links,
+                        math,
+                        spec,
+                        total,
+                    );
+                };
+                if let Some((start, end)) = visible {
+                    row(ui, 0);
+                    if start > 1 && start <= row_count {
+                        let height = spans[start] - spans[1];
+                        if height > 0.5 {
+                            ui.column().w(total).h(height).children(|_| {});
                         }
-                    });
-                    if row_index + 1 < rows.len() {
-                        ui.column()
-                            .w(total)
-                            .h(spec.border)
-                            .bg(colors.table_line)
-                            .children(|_| {});
+                    }
+                    if start < row_count {
+                        for row_index in start..end {
+                            row(ui, row_index);
+                        }
+                    }
+                    if end < row_count {
+                        let height = total_h - spans[end];
+                        if height > 0.5 {
+                            ui.column().w(total).h(height).children(|_| {});
+                        }
+                    }
+                } else {
+                    for row_index in 0..row_count {
+                        row(ui, row_index);
                     }
                 }
                 // 外框边线覆盖在表头底色之上（父边框先画会被表头背景盖住）。
@@ -268,57 +435,22 @@ pub(crate) fn render(
     } else {
         ui.column().w_fill().children(&mut content);
     }
+    let new_content_top = measured
+        .filter(|rect| rect.w > 1.0 && rect.h > 1.0)
+        .zip(prev_rect_viewport)
+        .map(|(rect, vp)| rect.y - vp.top + vp.offset)
+        .or(content_top);
     session.entries.insert(
         key,
         TableEntry {
             last_rect: measured,
             copied_until,
+            content_top: new_content_top,
+            rect_viewport: viewport,
         },
     );
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn column_weights_give_longest_column_six_shares() {
-        assert_eq!(column_weights(&[0, 0]), vec![1.0, 1.0]);
-        assert_eq!(column_weights(&[1, 3, 10]), vec![1.5, 2.5, 6.0]);
-    }
-
-    #[test]
-    fn few_columns_fill_available_width_by_content_weight() {
-        // 两列内容 1:10 → 权重 1.5:6；可用 202 扣 1px 竖线后 inner=201。
-        let (widths, scroll) = layout_widths(&[1, 10], 202.0, 5, 144.0, 1.0);
-        assert!(!scroll);
-        assert!((widths[0] - 40.2).abs() < 0.01, "{widths:?}");
-        assert!((widths[1] - 160.8).abs() < 0.01, "{widths:?}");
-        assert!((total_width(&widths, 1.0) - 202.0).abs() < 0.01);
-    }
-
-    #[test]
-    fn five_columns_scale_to_fill_available_width() {
-        let (widths, scroll) = layout_widths(&[4; 5], 804.0, 5, 144.0, 1.0);
-        assert!(!scroll);
-        // 等权重：inner = 804 - 4 条竖线 = 800，每列 160。
-        assert!(widths.iter().all(|w| (w - 160.0).abs() < 0.01));
-        assert!((total_width(&widths, 1.0) - 804.0).abs() < 0.01);
-    }
-
-    #[test]
-    fn more_than_five_columns_scroll_at_minimum_readable_width() {
-        let (widths, scroll) = layout_widths(&[5, 8, 3, 9, 4, 6], 820.0, 5, 144.0, 1.0);
-        assert!(scroll);
-        assert_eq!(widths, vec![144.0; 6]);
-        assert_eq!(total_width(&widths, 1.0), 6.0 * 144.0 + 5.0);
-    }
-
-    #[test]
-    fn empty_tables_produce_no_columns() {
-        assert_eq!(
-            layout_widths(&[], 820.0, 5, 144.0, 1.0),
-            (Vec::new(), false)
-        );
-    }
-}
+#[path = "table_tests.rs"]
+mod tests;

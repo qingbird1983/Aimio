@@ -333,6 +333,44 @@ pub(crate) struct DocumentColors {
     pub(crate) diagram: DiagramColors,
 }
 
+/// GitHub Callout 的五种语气（ArcMD 色板，Phase-6 W4）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CalloutKind {
+    Note,
+    Tip,
+    Important,
+    Warning,
+    Caution,
+}
+
+/// Callout 色调：卡片底 / 边框 / 图标与标题墨色。
+pub(crate) struct CalloutTone {
+    pub(crate) fill: Color,
+    pub(crate) border: Color,
+    pub(crate) ink: Color,
+}
+
+/// 五种语气 × 亮暗（设计稿 Phase-6 W0 §2.10）。
+pub(crate) fn callout_tone(kind: CalloutKind, is_dark: bool) -> CalloutTone {
+    let (fill, border, ink) = match (kind, is_dark) {
+        (CalloutKind::Note, false) => (0xf0f4ff, 0xbacefd, 0x245bdb),
+        (CalloutKind::Note, true) => (0x222d44, 0x2f4880, 0x5b93ff),
+        (CalloutKind::Tip, false) => (0xf0fbef, 0xb7edb1, 0x2ea121),
+        (CalloutKind::Tip, true) => (0x22342a, 0x2f5c38, 0x51c443),
+        (CalloutKind::Important, false) => (0xf6f1fe, 0xcdb2fa, 0x6425d0),
+        (CalloutKind::Important, true) => (0x2e2640, 0x4b3a76, 0xa57cf5),
+        (CalloutKind::Warning, false) => (0xfff5eb, 0xfed4a4, 0xde7802),
+        (CalloutKind::Warning, true) => (0x3b2d21, 0x694824, 0xff9a2e),
+        (CalloutKind::Caution, false) => (0xfef1f1, 0xfbbfbc, 0xd83931),
+        (CalloutKind::Caution, true) => (0x3b2527, 0x6b3435, 0xf76964),
+    };
+    CalloutTone {
+        fill: Color::hex(fill),
+        border: Color::hex(border),
+        ink: Color::hex(ink),
+    }
+}
+
 pub(crate) fn colors(is_dark: bool) -> DocumentColors {
     let p = palette(is_dark);
     let pick = |get: fn(&Palette) -> u32| p.c(get);
