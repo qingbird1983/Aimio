@@ -9,51 +9,126 @@ struct Palette {
     marker: u32,
     border: u32,
     quote_border: u32,
-    code_bg: u32,
     divider: u32,
+    link: u32,
+    placeholder: u32,
+    task_border: u32,
+    task_done: u32,
+    image_shadow: u32,
+    code_fill: u32,
+    code_border: u32,
+    code_text: u32,
+    code_shadow: u32,
+    code_inner_rim: u32,
+    code_border_hover: u32,
+    code_header_fill: u32,
+    code_header_divider: u32,
+    code_header_ink: u32,
+    code_header_muted: u32,
+    code_pill_fill: u32,
+    code_pill_hover: u32,
+    code_active_pill_fill: u32,
+    code_active_pill_ink: u32,
+    code_copied_fill: u32,
+    code_copied_ink: u32,
+    code_line_number: u32,
+    inline_fill: u32,
+    inline_text: u32,
+    table_line: u32,
+    table_header: u32,
     highlight_bg: u32,
-    table_border: u32,
 }
 
+// 值按 0xRRGGBBAA 打包（ArcMD 默认纸面派生色，见 Phase-6 W0 设计稿 §2.1/§2.5/§2.6）。
 const LIGHT: Palette = Palette {
-    text: 0x1f2329,
-    caption: 0x646a73,
-    marker: 0x1456f0,
-    border: 0xdee0e3,
-    quote_border: 0xbbbfc4,
-    code_bg: 0xf5f6f7,
-    divider: 0x1f2329,
-    // `==高亮==` 底色（亮黄，黑字可读；所有者目测定稿后只改这里）。
-    highlight_bg: 0xfff3a3,
-    // 表格边线（比通用 border 深一档，保证表头底色上仍清晰可见；2026-12-15 所有者实机验收定稿）。
-    table_border: 0xc7ccd4,
+    text: 0x1f2329ff,
+    caption: 0x646a73ff,
+    marker: 0x1456f0ff,
+    border: 0xdee0e3ff,
+    quote_border: 0xbbbfc4ff,
+    divider: 0x1f232926,
+    link: 0x336df4ff,
+    placeholder: 0xbbbfc4ff,
+    task_border: 0x00000038,
+    task_done: 0x646a73b3,
+    image_shadow: 0x00000014,
+    code_fill: 0xf8f9fbff,
+    code_border: 0xe2e5ecff,
+    code_text: 0x24292fff,
+    code_shadow: 0x0f172a0d,
+    code_inner_rim: 0xffffffcc,
+    code_border_hover: 0xc8cfd9ff,
+    code_header_fill: 0xf1f3f7ff,
+    code_header_divider: 0xe3e6eeff,
+    code_header_ink: 0x4b5262ff,
+    code_header_muted: 0x7a8291ff,
+    code_pill_fill: 0x1f232908,
+    code_pill_hover: 0x1f232912,
+    code_active_pill_fill: 0x336df41a,
+    code_active_pill_ink: 0x245bdbff,
+    code_copied_fill: 0x16a34a17,
+    code_copied_ink: 0x15803dff,
+    code_line_number: 0x98a0aeff,
+    inline_fill: 0xf2f3f5ff,
+    inline_text: 0x2b2f36ff,
+    table_line: 0xdee0e3ff,
+    table_header: 0xf2f3f5ff,
+    highlight_bg: 0xfff3a3ff,
 };
 
 const DARK: Palette = Palette {
-    text: 0xe8e8e8,
-    caption: 0xa8adb5,
-    marker: 0x4e83fd,
-    border: 0x3a3f45,
-    quote_border: 0x6b7178,
-    code_bg: 0x2b2f36,
-    divider: 0x3a3f45,
-    // 暗底高亮：暗黄褐，浅字可读。
-    highlight_bg: 0x5c4a1a,
-    // 暗色表格边线（在暗底与表头底色上都清晰）。
-    table_border: 0x4b5563,
+    text: 0xe3e4e7ff,
+    caption: 0xa2a5abff,
+    marker: 0x4c88ffff,
+    border: 0x393b40ff,
+    quote_border: 0x9a9fa8ff,
+    divider: 0xffffff26,
+    link: 0x4c88ffff,
+    placeholder: 0x61646bff,
+    task_border: 0xffffff4d,
+    task_done: 0xbcc0c7ff,
+    image_shadow: 0x00000026,
+    code_fill: 0x16171bff,
+    code_border: 0x2c2f37ff,
+    code_text: 0xe5e7ebff,
+    code_shadow: 0x00000042,
+    code_inner_rim: 0xffffff10,
+    code_border_hover: 0x3f4452ff,
+    code_header_fill: 0x1c1e24ff,
+    code_header_divider: 0x282b34ff,
+    code_header_ink: 0xc9cdd6ff,
+    code_header_muted: 0x858b98ff,
+    code_pill_fill: 0xffffff0a,
+    code_pill_hover: 0xffffff14,
+    code_active_pill_fill: 0x4c88ff29,
+    code_active_pill_ink: 0x79acffff,
+    code_copied_fill: 0x22c55e24,
+    code_copied_ink: 0x4ade80ff,
+    code_line_number: 0x585e6dff,
+    inline_fill: 0x303136ff,
+    inline_text: 0xd5d7dbff,
+    table_line: 0x393b40ff,
+    table_header: 0x28292dff,
+    highlight_bg: 0x5c4a1aff,
 };
 
 fn palette(is_dark: bool) -> &'static Palette {
     if is_dark { &DARK } else { &LIGHT }
 }
 
+/// 不透明 RGB（语法色表）。
 fn color(value: u32) -> Color {
     Color::hex(value)
 }
 
+/// 0xRRGGBBAA 打包色。
+fn rgba(value: u32) -> Color {
+    Color::hex(value >> 8).alpha((value & 0xff) as f32 / 255.0)
+}
+
 impl Palette {
     fn c(&self, pick: fn(&Palette) -> u32) -> Color {
-        color(pick(self))
+        rgba(pick(self))
     }
 }
 
@@ -222,10 +297,38 @@ pub(crate) struct DocumentColors {
     pub(crate) marker: Color,
     pub(crate) border: Color,
     pub(crate) quote_border: Color,
-    pub(crate) code_bg: Color,
     pub(crate) divider: Color,
+    pub(crate) link: Color,
+    /// W3/W4 交互接线用（占位符 / 任务框）。
+    #[allow(dead_code)]
+    pub(crate) placeholder: Color,
+    #[allow(dead_code)]
+    pub(crate) task_border: Color,
+    pub(crate) task_done: Color,
+    pub(crate) image_shadow: Color,
+    pub(crate) code_fill: Color,
+    pub(crate) code_border: Color,
+    pub(crate) code_text: Color,
+    pub(crate) code_shadow: Color,
+    pub(crate) code_inner_rim: Color,
+    pub(crate) code_border_hover: Color,
+    pub(crate) code_header_fill: Color,
+    pub(crate) code_header_divider: Color,
+    pub(crate) code_header_ink: Color,
+    #[allow(dead_code)]
+    pub(crate) code_header_muted: Color,
+    pub(crate) code_pill_fill: Color,
+    pub(crate) code_pill_hover: Color,
+    pub(crate) code_active_pill_fill: Color,
+    pub(crate) code_active_pill_ink: Color,
+    pub(crate) code_copied_fill: Color,
+    pub(crate) code_copied_ink: Color,
+    pub(crate) code_line_number: Color,
+    pub(crate) inline_fill: Color,
+    pub(crate) inline_text: Color,
+    pub(crate) table_line: Color,
+    pub(crate) table_header: Color,
     pub(crate) highlight_bg: Color,
-    pub(crate) table_border: Color,
     pub(crate) syntax: SyntaxColors,
     pub(crate) diagram: DiagramColors,
 }
@@ -240,15 +343,34 @@ pub(crate) fn colors(is_dark: bool) -> DocumentColors {
         marker: pick(|p| p.marker),
         border: pick(|p| p.border),
         quote_border: pick(|p| p.quote_border),
-        code_bg: pick(|p| p.code_bg),
-        // 分割线亮色 1px #1f232926(alpha 0x26 ≈ 0.15);暗色纯 #3a3f45。
-        divider: if is_dark {
-            pick(|p| p.divider)
-        } else {
-            pick(|p| p.divider).alpha(0.15)
-        },
+        divider: pick(|p| p.divider),
+        link: pick(|p| p.link),
+        placeholder: pick(|p| p.placeholder),
+        task_border: pick(|p| p.task_border),
+        task_done: pick(|p| p.task_done),
+        image_shadow: pick(|p| p.image_shadow),
+        code_fill: pick(|p| p.code_fill),
+        code_border: pick(|p| p.code_border),
+        code_text: pick(|p| p.code_text),
+        code_shadow: pick(|p| p.code_shadow),
+        code_inner_rim: pick(|p| p.code_inner_rim),
+        code_border_hover: pick(|p| p.code_border_hover),
+        code_header_fill: pick(|p| p.code_header_fill),
+        code_header_divider: pick(|p| p.code_header_divider),
+        code_header_ink: pick(|p| p.code_header_ink),
+        code_header_muted: pick(|p| p.code_header_muted),
+        code_pill_fill: pick(|p| p.code_pill_fill),
+        code_pill_hover: pick(|p| p.code_pill_hover),
+        code_active_pill_fill: pick(|p| p.code_active_pill_fill),
+        code_active_pill_ink: pick(|p| p.code_active_pill_ink),
+        code_copied_fill: pick(|p| p.code_copied_fill),
+        code_copied_ink: pick(|p| p.code_copied_ink),
+        code_line_number: pick(|p| p.code_line_number),
+        inline_fill: pick(|p| p.inline_fill),
+        inline_text: pick(|p| p.inline_text),
+        table_line: pick(|p| p.table_line),
+        table_header: pick(|p| p.table_header),
         highlight_bg: pick(|p| p.highlight_bg),
-        table_border: pick(|p| p.table_border),
         syntax: if is_dark {
             DARK_SYNTAX.colors()
         } else {
@@ -264,7 +386,7 @@ mod tests {
     use crate::preview::typography::TYPOGRAPHY;
 
     #[test]
-    fn typography_matches_the_w0_spec_table() {
+    fn typography_matches_the_phase6_spec_table() {
         assert_eq!(TYPOGRAPHY.body.size, 16.);
         assert_eq!(TYPOGRAPHY.body.line_height, 26.);
         assert_eq!(TYPOGRAPHY.block_gap, 8.);
@@ -273,11 +395,16 @@ mod tests {
             (h1.size, h1.line_height, h1.top, h1.bottom),
             (26., 36.4, 26., 10.)
         );
+        let h4 = TYPOGRAPHY.heading(4);
+        assert_eq!((h4.size, h4.line_height), (18., 25.2));
         let title = TYPOGRAPHY.heading_at(1, true);
         assert_eq!(
             (title.size, title.line_height, title.top, title.bottom),
             (34., 55.25, 0., 22.)
         );
+        assert_eq!(TYPOGRAPHY.heading_weight, 400);
+        assert_eq!(TYPOGRAPHY.bold_weight, 600);
+        assert_eq!(TYPOGRAPHY.table_header_weight, 500);
         assert_eq!(TYPOGRAPHY.heading(6).top, 16.);
         assert_eq!(TYPOGRAPHY.table.row_height(), 46.);
         let table = &TYPOGRAPHY.table;
@@ -291,22 +418,29 @@ mod tests {
             (8., 1., 144., 5)
         );
         assert_eq!(TYPOGRAPHY.list.indent, 24.);
+        assert_eq!(TYPOGRAPHY.list.item_gap, 8.);
         assert_eq!(TYPOGRAPHY.page.top, 48.);
+        assert_eq!(TYPOGRAPHY.page.bottom, 140.);
         let code = &TYPOGRAPHY.code;
         assert_eq!(
             (
+                code.radius,
+                code.border,
                 code.header_height,
                 code.header_size,
                 code.body_pad_top,
                 code.gutter_size,
-                code.gutter_gap
+                code.gutter_right,
+                code.code_left,
+                code.code_right,
+                code.code_bottom
             ),
-            (36., 12., 8., 12., 12.)
+            (12., 1., 36., 12., 12., 12., 38., 56., 18., 14.)
         );
         let math = &TYPOGRAPHY.math;
         assert_eq!(
             (math.display_size, math.inline_size, math.pad_y),
-            (18., 16., 12.)
+            (19.36, 17.6, 18.)
         );
         let diagram = &TYPOGRAPHY.diagram;
         assert_eq!(
@@ -326,8 +460,15 @@ mod tests {
         assert!(colors(false).highlight_bg.a > 0.0);
         assert!(colors(true).highlight_bg.a > 0.0);
         assert_ne!(colors(false).highlight_bg, colors(true).highlight_bg);
-        assert_ne!(colors(false).table_border, colors(false).border);
-        assert_ne!(colors(true).table_border, colors(true).border);
+        assert_eq!(colors(false).table_line, colors(false).border);
+        assert_eq!(colors(true).table_line, colors(true).border);
+        assert_ne!(colors(false).code_fill, colors(true).code_fill);
+        assert_ne!(
+            colors(false).code_header_fill,
+            colors(true).code_header_fill
+        );
+        assert_ne!(colors(false).table_header, colors(true).table_header);
+        assert_ne!(colors(false).link, colors(true).link);
     }
 
     #[test]
@@ -365,6 +506,5 @@ mod tests {
         assert_ne!(light.syntax.keyword, dark.syntax.keyword);
         assert_eq!(light.syntax.keyword, light.syntax.strong);
         assert_ne!(light.syntax.string, light.syntax.comment);
-        assert_eq!(light.syntax.text, light.text);
     }
 }

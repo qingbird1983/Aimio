@@ -260,7 +260,7 @@ pub(crate) fn draw_content(
         .unwrap_or(colors.typo.image_max_width)
         .min(available)
         .max(1.0);
-    let caption_size = colors.typo.caption_size;
+    let body_spec = colors.typo.body;
     let (width, height) = content.size();
     let scale = if width > 0.0 {
         if options.max_width.is_some() {
@@ -273,28 +273,45 @@ pub(crate) fn draw_content(
     };
     let compact = options.compact;
     let open_content = content.clone();
+    let caption = |ui: &mut Ui<'_>| {
+        if options.caption && !alt.is_empty() {
+            ui.text(alt.to_owned())
+                .text_color(colors.caption)
+                .text_size(body_spec.size)
+                .line_height(body_spec.line_height);
+        }
+    };
     match content {
         ImageContent::Bitmap(bitmap) => {
-            let body = |ui: &mut Ui<'_>| {
-                let response = ui
-                    .image(&bitmap)
-                    .size(width * scale, height * scale)
-                    .alt(alt.to_owned())
-                    .response();
-                if response.clicked() {
-                    lightbox.open(open_content.clone(), alt.to_owned());
-                }
-                if response.hovered() {
-                    ui.set_cursor(CursorIcon::Pointer);
-                }
-                if options.caption && !alt.is_empty() {
-                    ui.text(alt.to_owned()).muted().text_size(caption_size);
-                }
+            let mut frame = |ui: &mut Ui<'_>| {
+                ui.column()
+                    .rounded(8.)
+                    .overflow_hidden()
+                    .shadow(10., 2., colors.image_shadow)
+                    .children(|ui| {
+                        let response = ui
+                            .image(&bitmap)
+                            .size(width * scale, height * scale)
+                            .alt(alt.to_owned())
+                            .response();
+                        if response.clicked() {
+                            lightbox.open(open_content.clone(), alt.to_owned());
+                        }
+                        if response.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                    });
             };
             if compact {
-                ui.column().gap(2).children(body);
+                ui.column().gap(2.).children(|ui| {
+                    frame(ui);
+                    caption(ui);
+                });
             } else {
-                ui.column().w_fill().items_center().gap(6).children(body);
+                ui.column().w_fill().items_center().gap(8.).children(|ui| {
+                    frame(ui);
+                    caption(ui);
+                });
             }
         }
         ImageContent::Svg(doc) => {
@@ -306,11 +323,10 @@ pub(crate) fn draw_content(
             } else {
                 alt.to_owned()
             };
-            let caption = alt.to_owned();
-            let show_caption = options.caption;
-            let body = |ui: &mut Ui<'_>| {
+            let frame = |ui: &mut Ui<'_>| {
                 let response = ui
                     .canvas(canvas_w, canvas_h)
+                    .rounded(8.)
                     .aria_label(label)
                     .paint(move |p| {
                         svg::paint(p, &doc, (0.0, 0.0), scale, &system);
@@ -321,14 +337,17 @@ pub(crate) fn draw_content(
                 if response.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
                 }
-                if show_caption && !caption.is_empty() {
-                    ui.text(caption).muted().text_size(caption_size);
-                }
             };
             if compact {
-                ui.column().gap(2).children(body);
+                ui.column().gap(2.).children(|ui| {
+                    frame(ui);
+                    caption(ui);
+                });
             } else {
-                ui.column().w_fill().items_center().gap(6).children(body);
+                ui.column().w_fill().items_center().gap(8.).children(|ui| {
+                    frame(ui);
+                    caption(ui);
+                });
             }
         }
     }
@@ -354,19 +373,27 @@ pub(crate) fn render_placeholder(
         });
         return;
     }
-    ui.column().w_fill().items_center().gap(4).children(|ui| {
-        ui.row().gap(6).children(|ui| {
-            ui.icon(IconName::FileImage);
-            ui.text(format!(
-                "{}({url})",
-                if alt.is_empty() { "图片" } else { alt }
-            ))
-            .text_color(colors.caption);
+    ui.column()
+        .w_fill()
+        .items_center()
+        .gap(4)
+        .py(8.)
+        .rounded(8.)
+        .border(1., colors.border)
+        .border_dashed()
+        .children(|ui| {
+            ui.row().gap(6).children(|ui| {
+                ui.icon(IconName::FileImage);
+                ui.text(format!(
+                    "{}({url})",
+                    if alt.is_empty() { "图片" } else { alt }
+                ))
+                .text_color(colors.caption);
+            });
+            if let Some(message) = message {
+                ui.text(message)
+                    .text_color(colors.caption)
+                    .text_size(colors.typo.caption_size);
+            }
         });
-        if let Some(message) = message {
-            ui.text(message)
-                .text_color(colors.caption)
-                .text_size(colors.typo.caption_size);
-        }
-    });
 }

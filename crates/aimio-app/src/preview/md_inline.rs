@@ -35,13 +35,13 @@ pub(crate) fn render_children(
     render_children_runs(t, doc, children, colors, Inline::default(), footnotes);
 }
 
-/// 渲染表格单元格（W5）：行内富文本，表头可整格加粗。
+/// 渲染表格单元格（W5）：行内富文本；表头整格用表头字重（ArcMD 500）。
 pub(crate) fn render_cell_runs(
     t: &mut RichTextUi<'_, '_, String>,
     doc: &Document,
     node: &Node,
     colors: &ReadingStyle,
-    bold: bool,
+    header: bool,
     footnotes: &FootnoteIndex,
 ) {
     render_children_runs(
@@ -50,7 +50,7 @@ pub(crate) fn render_cell_runs(
         node.children(),
         colors,
         Inline {
-            bold,
+            weight: header.then_some(colors.typo.table_header_weight),
             ..Inline::default()
         },
         footnotes,
@@ -159,16 +159,20 @@ fn render_one_run(
         }
         NodeKind::InlineCode { value } => {
             let run = t.code(value.clone());
-            // 行内代码保留自身 muted 底，不被 `==高亮==` 底色覆盖。
-            apply_style(
+            // 行内代码保留自身底色，不被 `==高亮==` 底色覆盖（ArcMD 0.875em / 圆角 4 / pad 4）。
+            let run = apply_emphasis(
                 run,
                 colors,
                 Inline {
                     highlight: false,
                     ..style
                 },
-                false,
             );
+            run.font_scale(colors.typo.inline_code_ratio)
+                .bg(colors.inline_fill)
+                .bg_radius(4.0)
+                .pad_x(4.0)
+                .text_color(colors.inline_text);
         }
         NodeKind::InlineMath { value } => {
             // KaTeX 自绘排版随渲染升级阶段;基础版原样呈现。
@@ -260,26 +264,41 @@ pub(crate) fn image_source(doc: &Document, node: &Node) -> Option<(String, Strin
     }
 }
 
-/// 按累积样式给 run 上色;`link` 表示已由 link run 自带色。
+/// 按累积样式给 run 上色;`link` 表示用文档链接色（ArcMD Accent）。
 fn apply_style(run: cpui::TextRun<'_>, colors: &ReadingStyle, style: Inline, link: bool) {
-    let run = match style.weight {
+    let run = apply_emphasis(run, colors, style);
+    if link {
+        run.text_color(colors.link);
+    } else {
+        run.text_color(colors.text);
+    }
+}
+
+/// 字重 / 斜体 / 删除线 / 高亮底色（不含文字色）。
+fn apply_emphasis<'r>(
+    run: cpui::TextRun<'r>,
+    colors: &ReadingStyle,
+    style: Inline,
+) -> cpui::TextRun<'r> {
+    let weight = if style.bold {
+        Some(colors.typo.bold_weight.max(style.weight.unwrap_or(0)))
+    } else {
+        style.weight
+    };
+    let run = match weight {
         Some(weight) => run.font_weight(cpui::FontWeight(weight)),
         None => run,
     };
-    let run = if style.bold { run.font_bold() } else { run };
-    let run = if style.italic { run.italic() } else { run };
-    let run = if style.strike {
+    let run = if style.strike || colors.strike {
         run.line_through()
     } else {
         run
     };
-    let run = if style.highlight {
-        run.bg(colors.highlight_bg)
+    let run = if style.italic { run.italic() } else { run };
+    if style.highlight {
+        run.bg(colors.highlight_bg).bg_radius(2.0)
     } else {
         run
-    };
-    if !link {
-        run.text_color(colors.text);
     }
 }
 

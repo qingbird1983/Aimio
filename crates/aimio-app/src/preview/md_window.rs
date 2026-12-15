@@ -186,8 +186,8 @@ fn estimate(node: &Node, typo: &Typography) -> f32 {
                     .clamp(200.0 * z, 640.0 * z)
             } else {
                 code.header_height
-                    + code.padding * 2.
                     + code.body_pad_top
+                    + code.code_bottom
                     + value.lines().count().max(1) as f32 * code.line_height
             }
         }

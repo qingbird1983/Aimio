@@ -142,7 +142,7 @@ pub(crate) fn render(
                                     slot.as_ref()
                                 });
                                 let spacing = parsed
-                                    .map(|doc| md_view::row_spacing(doc, &typo))
+                                    .map(|doc| crate::preview::md_extra::row_spacing(doc, &typo))
                                     .unwrap_or_default();
                                 let gap = if index == 0 {
                                     0.

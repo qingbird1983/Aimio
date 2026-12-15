@@ -9,8 +9,18 @@
 ## 当前状态(对照 roadmap 看板)
 
 - 治理级别:T2(标准)· 模板版本:v2.1。Phase-1/2/3/4/5 已验收。
-- **Phase-6 进行中**：[合同](../docs/design/plans/phase-6-markdown-polish.md) · **W0 已实现待阶段验收**；
-  下一单元 **W1 ArcMD 排版精修落地**（尚未开工）。
+- **Phase-6 进行中**：[合同](../docs/design/plans/phase-6-markdown-polish.md) · **W0/W1 已实现待所有者实机验收**；
+  下一单元 **W2 排版偏好设置 UI**（尚未开工）。
+- **W1 ArcMD 排版精修落位**（[实施稿](../docs/design/specs/phase-6/01-w1-typography.md)）：
+  `typography.rs` 基线改 ArcMD 纸面（标题 400/粗体 600/表头 500、页尾 140、公式 19.36/17.6/18 等）；
+  `document_theme` 色板换 ArcMD 派生色（保留语法高亮/Mermaid/高亮底色）；md_view/md_inline/table/
+  md_image/code/mermaid 视觉更新；`code.rs` 改 ArcMD 静态阅读态卡片（卡头底色+分隔线+内缘高光+
+  阴影、pill 按钮走 cpui Button 语义、行号锚点 38/代码左 56/右 18/底 14）；cpui 本地补丁：
+  `rich.rs`/`rich_text.rs` run 级字体比例/基线偏移/背景圆角/pad/边框 + `button.rs` pill 覆写
+  （已登记 ADR-0007）；cpui rich_text 单测新增并通过。
+- W1 自验全绿：fmt/clippy/check/test --workspace --locked/check-size/check-secrets；perf release
+  preview p50 1.3 / p95 1.4 / max 1.5ms；shot `tmp/shots/w1-preview-{light,dark}.png`、
+  `w1-translation-light.png`。已知差异见 W1 实施稿 §3（复制脉冲、hover 过渡、引用线底部裁短未做）。
   - 范围：W0 地基与规格定稿 / W1 ArcMD 排版精修 / W2 排版偏好设置 UI / W3 阅读交互补齐 /
     W4 细节补齐与提示块 / W5 子集扩展。
   - 已定口径：排版基准切到 **ArcMD 默认纸面**（几何 + 派生色，属逆转变更；保留语法高亮 token、
@@ -45,16 +55,16 @@
 
 ## 下一步(下会话从这里开工)
 
-1. **开工 Phase-6 W1**（先读 W0 设计稿 §2 目标值与 §5 cpui 补丁清单）：
-   - cpui 本地补丁：run 级字号比例 / 基线偏移 / 背景圆角+pad / run 边框（行内码 0.875em、高亮圆角 2、
-     kbd 键帽、sub/sup），并在 ADR-0007 补丁清单登记；
-   - 按 W0 设计稿改 `typography.rs` 基线常量与 `document_theme` 色板 token（ArcMD 派生色、标题 400/
-     粗体 600、表格线/表头、代码卡 chrome 等；保留语法高亮/Mermaid/高亮底色/表格智能列宽）；
-   - 改各块渲染：引用 caption 色、分隔线 25+gap、页尾 140、图片圆角/阴影/留白/最大宽=列宽/图注正文规格、
-     公式 19.36/18/1.1em、代码块 ArcMD 静态阅读态（卡头/缩进 56/18/48/22/胶囊 pill/hover 过渡）、
-     表格派生色（保智能列宽）。
-2. 再依次 W2 设置 UI（字号/行距滑杆 + 四档列宽 + 原文/译文同步）→ W3~W5。
-3. 收尾常规：重写 CONTEXT、沉淀 pitfalls、`check-size`/`check-secrets`、按门禁提交。
+1. **W1 所有者实机目测**（重点：标题/粗体字重、引用/列表任务完成态、表格线、图片圆角与题注、
+   代码卡卡头/pill/行号/缩进、公式尺寸、分隔线、页尾 140、原文与译文预览一致）；通过后勾 A3，
+   有返工意见按 W1 实施稿 §3 差异项处理。
+2. **开工 W2 排版偏好设置 UI**：设置›外观›文档加正文字号（12–28）与行距（1.2–2.2）滑杆、
+   正文宽度四档（窄 680/标准 820/较宽 1040/全宽）；cpui `Slider` 控件；中英 `.ftl`
+   （`settings-reading-font-size*`/`settings-reading-line-height*`/`settings-width-narrow`）；
+   即时生效并持久化；原文/译文/对照同步（`reading_style_key` 已清窗口高度表）。
+   另：正文宽度入口还有顶栏「更多」菜单（`shell/more_menu.rs`）与设置页分段，需同步四档。
+3. 之后 W3 交互补齐（任务勾选/表格复制 TSV/锚点与相对链接/GIF）→ W4 → W5。
+4. 收尾常规：重写 CONTEXT、沉淀 pitfalls、`check-size`/`check-secrets`、按门禁提交。
 
 ## 未决问题
 
@@ -82,6 +92,13 @@
   不要再直接读 `TYPOGRAPHY` 常量；页面框固定，内容按 `z=字号/16` 缩放；新增渲染入口必须把
   `translate_view`（页首尾/row_spacing/estimate_row/render_markdown）一起接线；偏好变化由
   `panes::reading_body` 的 `reading_style_key` 清空 `block_window` 与 `translation_window`。
+  `ReadingStyle.strike` 供已完成任务删除线；引用文字色用复制 `ReadingStyle` 换 `colors.text`。
+- **cpui 容器陷阱**：`children_with_response` 容器加 `.overflow_hidden()` 会把响应矩形高度变成 0
+  （代码卡 hover 曾因此失效）；hover 命中依赖 `last_rect`，不要给这类容器加 overflow_hidden。
+  代码卡 pill 必须保持 cpui `Button` 语义（可用 ADR-0007 的 `text_color/fills/corner_radius/...` 覆写）。
+- **色板字段**：`DocumentColors` 已换 ArcMD 名称（`code_fill`/`code_border`/`code_text`/`table_line`/
+  `table_header`/`link`/`code_*` chrome 等）；旧的 `code_bg`/`table_border` 已不存在。
+  语法高亮、Mermaid 配色、`==高亮==` 底色、表格智能列宽按所有者要求保持不变。
 - **配置 v7**：当前 `FORMAT_VERSION = 7`；`reading_font_size: u8`、`reading_line_height: f32`、
   `BodyWidth::Narrow`；`Config` 仅 `PartialEq`（含 f32）；新增字段走 `serde(default)`，load 时
   clamp；`reading.rs`/`legacy.rs` 已从 lib.rs 拆出守 600 行。

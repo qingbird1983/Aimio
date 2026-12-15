@@ -1,4 +1,5 @@
-//! 代码块环节（Phase-3 W1）：自研词法高亮 + 标题栏（语言标签 / 复制 / 折行切换）+ 行号。
+//! 代码块环节（Phase-3 W1；Phase-6 W1 改 ArcMD 静态阅读态卡片）：
+//! 自研词法高亮 + 胶囊标题栏（语言 / 折行 / 复制）+ 行号。
 //!
 //! 非代码块环节（math / mermaid / html）继续用 [`render_fallback`] 的纯源码卡片。
 //! 折行↔横滚与复制成功态按块记在 [`CodeSession`]（会话内，不改配置 schema）。
@@ -10,18 +11,15 @@ use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 use std::time::Duration;
 
-use cpui::{IconName, Rect, Ui};
+use cpui::{FontWeight, IconName, Rect, Ui};
 
-use crate::preview::document_theme::{CodeSpec, DocumentColors, ReadingStyle, SyntaxColors};
-use crate::preview::highlight::{HighlightCache, Token, language_label, resolve_fence};
+use crate::preview::document_theme::{CodeSpec, ReadingStyle, SyntaxColors};
+use crate::preview::highlight::{HighlightCache, Token, TokenKind, language_label, resolve_fence};
 
-/// 复制成功勾的保持时间。
-const COPY_FEEDBACK: Duration = Duration::from_millis(1200);
+/// 复制成功态的保持时间（ArcMD pill：1500ms）。
+const COPY_FEEDBACK: Duration = Duration::from_millis(1500);
 /// 会话内记忆的代码块上限（超出时清空重收；极端会话场景）。
 const MAX_BLOCKS: usize = 256;
-/// 标题栏图标按钮尺寸（`ui/components::icon_button` 口径）与间距。
-const HEADER_BUTTON: f32 = 24.;
-const HEADER_BUTTON_GAP: f32 = 2.;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct BlockKey {
@@ -37,7 +35,6 @@ struct BlockKey {
 struct LinesMeta {
     max_line_width: f32,
     show_numbers: bool,
-    number_width: f32,
 }
 
 struct BlockState {
@@ -90,8 +87,8 @@ impl<'a> CodeCtx<'a> {
     }
 }
 
-/// 渲染代码块。块会话键 = 内容哈希（lang + value），不含起始偏移——编辑上方文本
-/// 会平移所有偏移、让键集体失配（审计 13·34）。
+/// 渲染代码块（ArcMD 静态阅读态卡片）。块会话键 = 内容哈希（lang + value），不含起始偏移——
+/// 编辑上方文本会平移所有偏移、让键集体失配（审计 13·34）。
 pub(crate) fn render_block(
     ui: &mut Ui<'_>,
     lang: Option<&str>,
@@ -156,8 +153,8 @@ pub(crate) fn render_block(
         .lines_cached(language, value, content_hash);
     let source_lines: Vec<&str> = value.split('\n').collect();
     // 派生量命中缓存直接用;未命中(内容变化或首见)算一次并随块状态保存。
-    let (max_line_width, show_numbers, number_width) = match lines_meta {
-        Some(meta) => (meta.max_line_width, meta.show_numbers, meta.number_width),
+    let (max_line_width, show_numbers) = match lines_meta {
+        Some(meta) => (meta.max_line_width, meta.show_numbers),
         None => {
             let show_numbers = source_lines.len() >= 2;
             let max_line_width = source_lines
@@ -165,104 +162,99 @@ pub(crate) fn render_block(
                 .map(|line| ui.font_system().measure(cpui::Font::mono(spec.size), line))
                 .fold(0.0f32, f32::max)
                 .ceil();
-            let digit_width = ui
-                .font_system()
-                .measure(cpui::Font::mono(spec.gutter_size), "0")
-                .ceil();
-            let digits = source_lines.len().to_string().len() as f32;
-            let number_width = (digit_width * digits).ceil();
-            (max_line_width, show_numbers, number_width)
+            (max_line_width, show_numbers)
         }
     };
-    let gutter_width = if show_numbers {
-        number_width + spec.gutter_gap
-    } else {
-        0.
-    };
 
+    let border_color = if hovered {
+        colors.code_border_hover
+    } else {
+        colors.code_border
+    };
     let card = ui
         .column()
         .w_fill()
-        .bg(colors.code_bg)
-        .border(spec.border, colors.border)
         .rounded(spec.radius)
+        .bg(colors.code_fill)
+        .border(spec.border, border_color)
+        .shadow(8., 1.5, colors.code_shadow)
         .children_with_response(|ui| {
             ui.row()
                 .w_fill()
-                .h(spec.header_height)
-                .px(spec.padding)
+                .h((spec.header_height - 1.).max(1.))
+                .bg(colors.code_header_fill)
+                .rounded_t(spec.radius)
+                .pl(spec.pill_edge)
+                .pr(spec.pill_edge)
                 .justify_between()
                 .items_center()
                 .children(|ui| {
-                    ui.text(label.clone())
-                        .text_size(spec.header_size)
-                        .text_color(colors.caption);
-                    ui.row()
-                        .gap(HEADER_BUTTON_GAP)
-                        .items_center()
-                        .children(|ui| {
-                            let (toggle_icon, toggle_text) = if wrap {
+                    language_pill(ui, &label, spec, colors);
+                    ui.row().gap(spec.pill_gap).items_center().children(|ui| {
+                        if hovered || !wrap {
+                            let (icon, text) = if wrap {
                                 (IconName::ArrowLeftRight, t!("preview-code-scroll"))
                             } else {
                                 (IconName::Text, t!("preview-code-wrap"))
                             };
-                            if header_button(ui, toggle_icon, toggle_text, toggle_text).clicked() {
+                            if pill_button(ui, icon, text, !wrap, false, spec, colors) {
                                 wrap = !wrap;
                             }
-                            if show_copy {
-                                let (icon, text) = if copied {
-                                    (IconName::Check, t!("preview-code-copied"))
-                                } else {
-                                    (IconName::Copy, t!("preview-code-copy"))
-                                };
-                                if header_button(ui, icon, text, text).clicked() {
-                                    ui.copy_text(value.to_owned());
-                                    copied_until = Some(now + COPY_FEEDBACK);
-                                }
+                        }
+                        if show_copy {
+                            let (icon, text) = if copied {
+                                (IconName::Check, t!("preview-code-copied"))
                             } else {
-                                ui.column()
-                                    .w(HEADER_BUTTON)
-                                    .h(HEADER_BUTTON)
-                                    .children(|_| {});
+                                (IconName::Copy, t!("preview-code-copy"))
+                            };
+                            if pill_button(ui, icon, text, false, copied, spec, colors) {
+                                ui.copy_text(value.to_owned());
+                                copied_until = Some(now + COPY_FEEDBACK);
                             }
-                        });
+                        }
+                    });
                 });
+            // 卡头底部的 1px 分隔线（ArcMD HeaderDivider）：与卡头内容合计 36。
             ui.column()
                 .w_fill()
-                .px(spec.padding)
+                .h(1.)
+                .bg(colors.code_header_divider)
+                .children(|_| {});
+            ui.column()
+                .w_fill()
                 .pt(spec.body_pad_top)
-                .pb(spec.padding)
+                .pb(spec.code_bottom)
+                .pr(spec.code_right)
                 .children(|ui| {
                     if wrap {
-                        render_wrapped(
-                            ui,
-                            &source_lines,
-                            &lines,
-                            show_numbers,
-                            number_width,
-                            spec,
-                            colors,
-                        );
+                        render_wrapped(ui, &source_lines, &lines, show_numbers, spec, colors);
                     } else {
                         render_scrollable(
                             ui,
                             &source_lines,
                             &lines,
                             show_numbers,
-                            number_width,
-                            gutter_width,
                             max_line_width,
                             spec,
                             colors,
                         );
                     }
                 });
+            // 内缘 1px 高光（ArcMD InnerRim）：叠在边缘，不占布局。
+            ui.column()
+                .absolute()
+                .left(1.)
+                .top(1.)
+                .right(1.)
+                .bottom(1.)
+                .rounded((spec.radius - 1.).max(0.))
+                .border(1., colors.code_inner_rim)
+                .children(|_| {});
         });
     let rect = card.1.rect();
     let lines_meta = lines_meta.unwrap_or(LinesMeta {
         max_line_width,
         show_numbers,
-        number_width,
     });
     code.session.blocks.insert(
         key,
@@ -276,47 +268,84 @@ pub(crate) fn render_block(
     );
 }
 
-/// 非代码块环节的纯源码回退卡片（与 W0 代码块外观一致）。
+/// 非代码块环节的纯源码回退卡片（ArcMD raw 口径：圆角 8 / 左右 20 / 上下 16 / 无卡头）。
 pub(crate) fn render_fallback(ui: &mut Ui<'_>, value: &str, colors: &ReadingStyle) {
     let spec = &colors.typo.code;
     ui.column()
         .w_fill()
-        .bg(colors.code_bg)
-        .border(spec.border, colors.border)
-        .rounded(spec.radius)
-        .p(spec.padding)
+        .bg(colors.code_fill)
+        .border(spec.border, colors.code_border)
+        .rounded(spec.fallback_radius)
+        .px(spec.fallback_pad_x)
+        .py(spec.fallback_pad_y)
         .children(|ui| {
             ui.text(value.to_owned())
                 .mono()
                 .text_size(spec.size)
                 .line_height(spec.line_height)
-                .text_color(colors.text);
+                .text_color(colors.code_text);
         });
 }
 
-/// 标题栏 24×24 ghost 图标按钮；`label` 作无障碍名，`tooltip` 作悬停提示。
-fn header_button(
+/// 语言 pill：常显，高 24 / 圆角 6 / 12 号字重 500 `HeaderInk`、底 `PillFill`、最小宽 56（×z）。
+fn language_pill(ui: &mut Ui<'_>, label: &str, spec: &CodeSpec, colors: &ReadingStyle) {
+    let z = spec.size / 14.;
+    ui.row()
+        .h(spec.pill_height)
+        .min_w(56. * z)
+        .rounded(spec.pill_radius)
+        .bg(colors.code_pill_fill)
+        .px(spec.pill_pad_x)
+        .items_center()
+        .justify_center()
+        .children(|ui| {
+            ui.text(label.to_owned())
+                .text_size(spec.header_size)
+                .font_weight(FontWeight(500))
+                .text_color(colors.code_header_ink);
+        });
+}
+
+/// 胶囊按钮（复制 / 折行）：高 24 / 圆角 6 / 字号 11.5 字重 500 / 图标 12.5。
+fn pill_button(
     ui: &mut Ui<'_>,
     icon: IconName,
-    label: impl std::fmt::Display,
-    tooltip: impl std::fmt::Display,
-) -> cpui::Response {
-    let (response, _) = ui
-        .column()
-        .w(HEADER_BUTTON)
-        .h(HEADER_BUTTON)
-        .rounded(HEADER_BUTTON / 2.)
-        .overflow_hidden()
-        .children_with_response(|ui| {
-            ui.button(label.to_string())
-                .ghost()
-                .small()
-                .icon(icon)
-                .icon_only()
-                .tooltip(tooltip.to_string())
-                .response()
-        });
-    response
+    label: &str,
+    active: bool,
+    copied: bool,
+    spec: &CodeSpec,
+    colors: &ReadingStyle,
+) -> bool {
+    let (bg, hover, ink) = if copied {
+        (
+            colors.code_copied_fill,
+            colors.code_copied_fill,
+            colors.code_copied_ink,
+        )
+    } else if active {
+        (
+            colors.code_active_pill_fill,
+            colors.code_active_pill_fill,
+            colors.code_active_pill_ink,
+        )
+    } else {
+        (
+            colors.code_pill_fill,
+            colors.code_pill_hover,
+            colors.code_header_ink,
+        )
+    };
+    ui.button(label.to_owned())
+        .ghost()
+        .small()
+        .icon(icon)
+        .text_color(ink)
+        .fills(bg, hover, hover)
+        .corner_radius(spec.pill_radius)
+        .pad_x(spec.pill_pad_x)
+        .control_height(spec.pill_height)
+        .font_size(spec.pill_font)
+        .clicked()
 }
 
 fn hash_content(lang: Option<&str>, value: &str) -> u64 {
@@ -326,100 +355,106 @@ fn hash_content(lang: Option<&str>, value: &str) -> u64 {
     hasher.finish()
 }
 
-/// 默认软折行：逐行 [行号列（可选）| 高亮代码行]。
+/// 默认软折行：逐行 [行号列 | 代码行]；行号右对齐锚点 x=38，代码文本自 x=56 起。
+/// 调用方已给 body 加右内边距 `code_right`；本函数不设左内边距。
 fn render_wrapped(
     ui: &mut Ui<'_>,
     lines: &[&str],
     tokens: &Rc<Vec<Vec<Token>>>,
     show_numbers: bool,
-    number_width: f32,
     spec: &CodeSpec,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
 ) {
     for (index, line) in lines.iter().enumerate() {
         let line_tokens = tokens.get(index).map(Vec::as_slice).unwrap_or(&[]);
-        let row = ui.row().w_fill().items_start();
-        let row = if show_numbers {
-            row.gap(spec.gutter_gap)
+        if show_numbers {
+            ui.row()
+                .w_fill()
+                .items_start()
+                .gap(spec.code_left - spec.gutter_right)
+                .children(|ui| {
+                    render_number(ui, index, spec, colors);
+                    render_code_line(ui, line, line_tokens, colors, spec, false, 0.);
+                });
         } else {
-            row
-        };
-        row.children(|ui| {
-            if show_numbers {
-                render_number(ui, index, number_width, spec, colors);
-            }
-            render_code_line(ui, line, line_tokens, colors, spec, false, 0.);
-        });
+            ui.row()
+                .w_fill()
+                .items_start()
+                .pl(spec.code_left)
+                .children(|ui| {
+                    render_code_line(ui, line, line_tokens, colors, spec, false, 0.);
+                });
+        }
     }
 }
 
-/// 横滚：整行不折行置于水平滚动容器；内容宽度 = 行号列 + 最长行宽。
+/// 横滚：整行不折行置于水平滚动容器；内容宽度 = 代码左缩进 + 最长行宽。
 #[allow(clippy::too_many_arguments)]
 fn render_scrollable(
     ui: &mut Ui<'_>,
     lines: &[&str],
     tokens: &Rc<Vec<Vec<Token>>>,
     show_numbers: bool,
-    number_width: f32,
-    gutter_width: f32,
     max_line_width: f32,
     spec: &CodeSpec,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
 ) {
-    let content_width = (gutter_width + max_line_width).max(1.);
     let line_width = max_line_width.max(1.);
+    let content_width = spec.code_left + line_width;
     ui.scroll().flex_row().w_fill().children(|ui| {
         ui.column().w(content_width).children(|ui| {
             for (index, line) in lines.iter().enumerate() {
                 let line_tokens = tokens.get(index).map(Vec::as_slice).unwrap_or(&[]);
-                let row = ui.row().w(content_width).items_start();
-                let row = if show_numbers {
-                    row.gap(spec.gutter_gap)
+                if show_numbers {
+                    ui.row()
+                        .w(content_width)
+                        .items_start()
+                        .gap(spec.code_left - spec.gutter_right)
+                        .children(|ui| {
+                            render_number(ui, index, spec, colors);
+                            render_code_line(ui, line, line_tokens, colors, spec, true, line_width);
+                        });
                 } else {
-                    row
-                };
-                row.children(|ui| {
-                    if show_numbers {
-                        render_number(ui, index, number_width, spec, colors);
-                    }
-                    render_code_line(ui, line, line_tokens, colors, spec, true, line_width);
-                });
+                    ui.row()
+                        .w(content_width)
+                        .items_start()
+                        .pl(spec.code_left)
+                        .children(|ui| {
+                            render_code_line(ui, line, line_tokens, colors, spec, true, line_width);
+                        });
+                }
             }
         });
     });
 }
 
-fn render_number(
-    ui: &mut Ui<'_>,
-    index: usize,
-    number_width: f32,
-    spec: &CodeSpec,
-    colors: &DocumentColors,
-) {
+/// 行号：右对齐至 x=`gutter_right`（38），宽 38，字号 12，等宽数字，`LineNumber` 色。
+fn render_number(ui: &mut Ui<'_>, index: usize, spec: &CodeSpec, colors: &ReadingStyle) {
     ui.text((index + 1).to_string())
-        .mono()
         .text_size(spec.gutter_size)
         .line_height(spec.line_height)
-        .text_color(colors.caption)
+        .text_color(colors.code_line_number)
+        .tabular_nums(true)
         .text_align(cpui::Align::End)
-        .w(number_width);
+        .w(spec.gutter_right);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_code_line(
     ui: &mut Ui<'_>,
     line: &str,
     tokens: &[Token],
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     spec: &CodeSpec,
     scroll: bool,
     line_width: f32,
 ) {
     let syntax = &colors.syntax;
     let element = ui
-        .rich_text::<()>(|t| push_line_runs(t, line, tokens, syntax))
+        .rich_text::<()>(|t| push_line_runs(t, line, tokens, syntax, colors.code_text))
         .text_size(spec.size)
         .line_height(spec.line_height)
-        .text_color(colors.text);
+        .text_color(colors.code_text);
     if scroll {
         element.truncate().w(line_width);
     } else {
@@ -427,15 +462,16 @@ fn render_code_line(
     }
 }
 
-/// 一行 token 转 `rich_text` runs：token 之间的间隙用普通文本色补齐，空行补空格保行高。
+/// 一行 token 转 `rich_text` runs：纯文本/token 间隙用代码文字色补齐，空行补空格保行高。
 fn push_line_runs(
     t: &mut cpui::RichTextUi<'_, '_, ()>,
     line: &str,
     tokens: &[Token],
     syntax: &SyntaxColors,
+    code_text: cpui::Color,
 ) {
     if line.is_empty() {
-        t.text(" ").mono().text_color(syntax.text);
+        t.text(" ").mono().text_color(code_text);
         return;
     }
     let mut at = 0usize;
@@ -450,14 +486,16 @@ fn push_line_runs(
             continue;
         }
         if start > at {
-            t.text(&line[at..start]).mono().text_color(syntax.text);
+            t.text(&line[at..start]).mono().text_color(code_text);
         }
-        t.text(&line[start..end])
-            .mono()
-            .text_color(syntax.of(token.kind));
+        let color = match token.kind {
+            TokenKind::Text => code_text,
+            kind => syntax.of(kind),
+        };
+        t.text(&line[start..end]).mono().text_color(color);
         at = end;
     }
     if at < line.len() {
-        t.text(&line[at..]).mono().text_color(syntax.text);
+        t.text(&line[at..]).mono().text_color(code_text);
     }
 }

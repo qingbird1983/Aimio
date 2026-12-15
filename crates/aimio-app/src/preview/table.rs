@@ -122,7 +122,7 @@ pub(crate) fn render(
                 let header = row_index == 0;
                 let row_style = ui.row().w(total).min_h(spec.min_row_height).items_stretch();
                 let row_style = if header {
-                    row_style.bg(colors.code_bg).rounded_t(spec.radius)
+                    row_style.bg(colors.table_header).rounded_t(spec.radius)
                 } else {
                     row_style
                 };
@@ -131,7 +131,7 @@ pub(crate) fn render(
                         if column > 0 {
                             ui.column()
                                 .w(spec.border)
-                                .bg(colors.table_border)
+                                .bg(colors.table_line)
                                 .children(|_| {});
                         }
                         let cell = row.children().get(column);
@@ -162,7 +162,7 @@ pub(crate) fn render(
                     ui.column()
                         .w(total)
                         .h(spec.border)
-                        .bg(colors.table_border)
+                        .bg(colors.table_line)
                         .children(|_| {});
                 }
             }
@@ -174,7 +174,7 @@ pub(crate) fn render(
                 .right(0.)
                 .bottom(0.)
                 .rounded(spec.radius)
-                .border(spec.border, colors.table_border)
+                .border(spec.border, colors.table_line)
                 .children(|_| {});
         });
     };

@@ -119,11 +119,17 @@ pub(crate) fn render_block(
         Ok(layout) => {
             let (width, height) = layout.canvas_size();
             let label = format!("mermaid: {source}");
-            ui.column().w_fill().items_center().children(|ui| {
-                ui.canvas(width, height)
-                    .aria_label(label)
-                    .paint(move |p| paint::draw(p, &layout, &system));
-            });
+            let pad = 18. * colors.typo.body.size / 16.;
+            ui.column()
+                .w_fill()
+                .items_center()
+                .pt(pad)
+                .pb(pad)
+                .children(|ui| {
+                    ui.canvas(width, height)
+                        .aria_label(label)
+                        .paint(move |p| paint::draw(p, &layout, &system));
+                });
         }
         Err(error) => {
             let message = error_message(&error);

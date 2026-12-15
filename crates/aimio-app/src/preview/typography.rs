@@ -22,21 +22,41 @@ pub(crate) struct HeadingSpec {
     pub(crate) bottom: f32,
 }
 
+/// 代码块规格（Phase-6 W1：ArcMD 静态阅读态卡片；数值全为逻辑像素，随 `z` 缩放）。
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct CodeSpec {
     pub(crate) size: f32,
     pub(crate) line_height: f32,
-    pub(crate) padding: f32,
+    /// 卡片圆角 / 边框宽（边框宽固定 1 不随 z 缩放）。
     pub(crate) radius: f32,
     pub(crate) border: f32,
-    /// 代码块标题栏（语言标签 / 复制 / 折行切换）高度。
+    /// 代码块标题栏（语言 pill / 复制 / 折行按钮）高度。
     pub(crate) header_height: f32,
+    /// 语言 pill 字号。
     pub(crate) header_size: f32,
-    /// 标题栏下到代码区顶的间距。
+    /// 标题栏底到代码文本顶的间距（ArcMD 卡头 36 + 12 = 卡顶 48）。
     pub(crate) body_pad_top: f32,
-    /// 行号字号与行号列到代码的间距。
+    /// 行号字号与行号右对齐锚点（距卡片左缘）。
     pub(crate) gutter_size: f32,
-    pub(crate) gutter_gap: f32,
+    pub(crate) gutter_right: f32,
+    /// 代码文本左侧缩进（距卡片左缘，行号在其左侧区域）。
+    pub(crate) code_left: f32,
+    /// 代码文本右侧内边距。
+    pub(crate) code_right: f32,
+    /// 代码区底部内边距（卡片之外再加 block_gap 8）。
+    pub(crate) code_bottom: f32,
+    /// 回退卡片（raw/失败）内边距与圆角（ArcMD raw 口径）。
+    pub(crate) fallback_pad_x: f32,
+    pub(crate) fallback_pad_y: f32,
+    pub(crate) fallback_radius: f32,
+    /// 标题栏胶囊按钮（ArcMD Pill）：高 / 圆角 / 字号 / 水平内边距 / 图标 / 图标间距 / 距右缘。
+    pub(crate) pill_height: f32,
+    pub(crate) pill_radius: f32,
+    pub(crate) pill_font: f32,
+    pub(crate) pill_pad_x: f32,
+    pub(crate) pill_icon: f32,
+    pub(crate) pill_gap: f32,
+    pub(crate) pill_edge: f32,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -102,7 +122,11 @@ pub(crate) struct Typography {
     pub(crate) headings: [HeadingSpec; 6],
     /// 首块即 H1 时的页面标题（ArcMD 口径）。
     pub(crate) title_h1: HeadingSpec,
+    /// 标题字重（ArcMD 默认 400）与正文粗体字重（ArcMD 默认 600）。
     pub(crate) heading_weight: u16,
+    pub(crate) bold_weight: u16,
+    /// 表头字重（ArcMD 默认 500）。
+    pub(crate) table_header_weight: u16,
     pub(crate) code: CodeSpec,
     pub(crate) math: MathSpec,
     pub(crate) diagram: DiagramSpec,
@@ -133,35 +157,49 @@ pub(crate) const TYPOGRAPHY: Typography = Typography {
     block_gap: 8.,
     page: PageSpec {
         top: 48.,
-        bottom: 20.,
+        bottom: 140.,
         margin_x: 24.,
     },
     headings: [
         heading(26., 36.4, 26., 10.),
         heading(22., 30.8, 22., 8.),
         heading(20., 28., 20., 8.),
-        heading(18., 25.25, 18., 8.),
+        heading(18., 25.2, 18., 8.),
         heading(16., 26., 18., 8.),
         heading(16., 26., 16., 8.),
     ],
     title_h1: heading(34., 55.25, 0., 22.),
-    heading_weight: 500,
+    heading_weight: 400,
+    bold_weight: 600,
+    table_header_weight: 500,
     code: CodeSpec {
         size: 14.,
         line_height: 22.,
-        padding: 12.,
-        radius: 8.,
+        radius: 12.,
         border: 1.,
         header_height: 36.,
         header_size: 12.,
-        body_pad_top: 8.,
+        body_pad_top: 12.,
         gutter_size: 12.,
-        gutter_gap: 12.,
+        gutter_right: 38.,
+        code_left: 56.,
+        code_right: 18.,
+        code_bottom: 14.,
+        fallback_pad_x: 20.,
+        fallback_pad_y: 16.,
+        fallback_radius: 8.,
+        pill_height: 24.,
+        pill_radius: 6.,
+        pill_font: 11.5,
+        pill_pad_x: 10.,
+        pill_icon: 12.5,
+        pill_gap: 4.,
+        pill_edge: 10.,
     },
     math: MathSpec {
-        display_size: 18.,
-        inline_size: 16.,
-        pad_y: 12.,
+        display_size: 19.36,
+        inline_size: 17.6,
+        pad_y: 18.,
     },
     diagram: DiagramSpec {
         font_size: 14.,
@@ -201,10 +239,11 @@ pub(crate) const TYPOGRAPHY: Typography = Typography {
     },
     list: ListSpec {
         indent: 24.,
-        item_gap: 4.,
+        item_gap: 8.,
     },
     inline_code_ratio: 0.875,
-    image_max_width: 680.,
+    // 块级图片最大宽 = 正文列宽（只缩小不放大）；具体上限由可用宽度决定。
+    image_max_width: f32::MAX,
     caption_size: 12.,
 };
 
@@ -239,17 +278,31 @@ impl Typography {
             headings: std::array::from_fn(|i| scale_h(base.headings[i])),
             title_h1: scale_h(base.title_h1),
             heading_weight: base.heading_weight,
+            bold_weight: base.bold_weight,
+            table_header_weight: base.table_header_weight,
             code: CodeSpec {
                 size: c.size * z,
                 line_height: c.line_height * z,
-                padding: c.padding * z,
                 radius: c.radius * z,
                 border: c.border,
                 header_height: c.header_height * z,
                 header_size: c.header_size * z,
                 body_pad_top: c.body_pad_top * z,
                 gutter_size: c.gutter_size * z,
-                gutter_gap: c.gutter_gap * z,
+                gutter_right: c.gutter_right * z,
+                code_left: c.code_left * z,
+                code_right: c.code_right * z,
+                code_bottom: c.code_bottom * z,
+                fallback_pad_x: c.fallback_pad_x * z,
+                fallback_pad_y: c.fallback_pad_y * z,
+                fallback_radius: c.fallback_radius * z,
+                pill_height: c.pill_height * z,
+                pill_radius: c.pill_radius * z,
+                pill_font: c.pill_font * z,
+                pill_pad_x: c.pill_pad_x * z,
+                pill_icon: c.pill_icon * z,
+                pill_gap: c.pill_gap * z,
+                pill_edge: c.pill_edge * z,
             },
             math: MathSpec {
                 display_size: base.math.display_size * z,
@@ -325,6 +378,8 @@ impl Typography {
 pub(crate) struct ReadingStyle {
     pub(crate) colors: DocumentColors,
     pub(crate) typo: Typography,
+    /// 已完成任务列表项：整段套删除线（颜色由 `colors.text` 换为 `task_done`）。
+    pub(crate) strike: bool,
 }
 
 impl ReadingStyle {
@@ -332,6 +387,7 @@ impl ReadingStyle {
         Self {
             colors: colors(is_dark),
             typo: Typography::from_reading(font_size, line_height),
+            strike: false,
         }
     }
 
@@ -382,10 +438,10 @@ mod tests {
         assert_eq!(large.heading(2).size, 33.);
         assert_eq!(large.code.size, 21.);
         assert_eq!(large.table.row_height(), (42. + 4.) * 1.5);
-        assert_eq!(large.math.inline_size, 24.);
+        assert!((large.math.inline_size - 26.4).abs() < 0.001);
         assert_eq!(large.list.indent, 36.);
         assert_eq!(large.page.top, 48.);
-        assert_eq!(large.page.bottom, 20.);
+        assert_eq!(large.page.bottom, 140.);
         assert_eq!(large.page.margin_x, 24.);
         assert_eq!(large.table.border, 1.);
         assert_eq!(large.code.border, 1.);

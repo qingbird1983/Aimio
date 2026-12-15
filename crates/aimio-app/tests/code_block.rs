@@ -43,11 +43,12 @@ fn multi_line_code_block_has_label_line_numbers_and_copy_action() {
         "copy is revealed on hover"
     );
 
-    // 悬停标题栏：复制按钮出现在右侧。
+    // 悬停标题栏：复制 pill 出现在右侧。
     let header = harness.get(Role::Label, "Rust").rect();
     harness.move_to((header.x + 4., header.y + header.h / 2.));
+    harness.frame();
     let copy_button = harness.get(Role::Button, copy).rect();
-    assert!(copy_button.x > header.x, "copy button sits at the right");
+    assert!(copy_button.x > header.x, "copy pill sits at the right");
 
     let frame = harness.click(Role::Button, copy);
     assert_eq!(
@@ -60,7 +61,7 @@ fn multi_line_code_block_has_label_line_numbers_and_copy_action() {
         harness.find(Role::Button, copied).is_some(),
         "copied state shows a check"
     );
-    harness.advance(Duration::from_millis(1300));
+    harness.advance(Duration::from_millis(1600));
     assert!(
         harness.find(Role::Button, copy).is_some(),
         "copy label returns after the feedback window"
@@ -102,15 +103,7 @@ fn wrap_toggle_is_per_block_and_survives_frames() {
 
     let scroll_label = aimio_i18n::t!("preview-code-scroll");
     let wrap_label = aimio_i18n::t!("preview-code-wrap");
-    assert_eq!(
-        harness
-            .all(Role::Button)
-            .iter()
-            .filter(|element| element.name() == Some(scroll_label))
-            .count(),
-        2,
-        "both blocks default to soft wrap"
-    );
+    // ArcMD 口径：折行 pill 悬停才出现（不折行激活态常显）；静息两块都默认软折行。
     let wrapped_a = harness.get(Role::Label, &line_a).rect();
     let wrapped_b = harness.get(Role::Label, &line_b).rect();
     assert!(
@@ -118,16 +111,28 @@ fn wrap_toggle_is_per_block_and_survives_frames() {
         "default wraps within the column: {wrapped_a:?}"
     );
     assert!(wrapped_b.h > 44., "second block also wraps: {wrapped_b:?}");
+    assert!(harness.find(Role::Button, scroll_label).is_none());
 
-    // 切换第一块到横向滚动（按 y 取上方那个按钮）。
-    let toggle = harness
-        .all(Role::Button)
+    // 悬停第一块卡头：折行 pill 与复制 pill 显现。
+    let first_header = harness
+        .all(Role::Label)
         .into_iter()
-        .filter(|element| element.name() == Some(scroll_label))
+        .filter(|element| element.name() == Some("Rust"))
         .min_by(|a, b| a.rect().y.total_cmp(&b.rect().y))
-        .expect("scroll toggle")
-        .center();
-    harness.click_at(toggle);
+        .expect("first code header")
+        .rect();
+    harness.move_to((first_header.x + 4., first_header.y + first_header.h / 2.));
+    harness.frame();
+    assert_eq!(
+        harness
+            .all(Role::Button)
+            .iter()
+            .filter(|element| element.name() == Some(scroll_label))
+            .count(),
+        1,
+        "hovering block A reveals its wrap toggle"
+    );
+    harness.click(Role::Button, scroll_label);
     harness.settle();
     let scroll_buttons = harness
         .all(Role::Button)
@@ -141,8 +146,8 @@ fn wrap_toggle_is_per_block_and_survives_frames() {
         .count();
     assert_eq!(
         (scroll_buttons, wrap_buttons),
-        (1, 1),
-        "only block A toggles"
+        (0, 1),
+        "only block A toggles; its active no-wrap pill stays visible"
     );
 
     let single_a = harness.get(Role::Label, &line_a).rect();

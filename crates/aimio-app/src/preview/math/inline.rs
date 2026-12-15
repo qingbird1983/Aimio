@@ -330,7 +330,7 @@ fn tokenize(text: &str, out: &mut Vec<TokenKind>) {
 fn run_font(style: Style, size: f32) -> Font {
     let mut font = Font::ui(size);
     if style.bold {
-        font = font.bold();
+        font = font.weight(FontWeight(600));
     } else if let Some(weight) = style.weight {
         font = font.weight(FontWeight(weight));
     }
@@ -343,7 +343,7 @@ fn run_font(style: Style, size: f32) -> Font {
 fn code_font(style: Style, size: f32, ratio: f32) -> Font {
     let mut font = Font::mono(size * ratio);
     if style.bold {
-        font = font.bold();
+        font = font.weight(FontWeight(600));
     }
     if style.italic {
         font = font.italic();

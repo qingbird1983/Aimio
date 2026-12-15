@@ -157,13 +157,13 @@ fn table_renders_rich_cells_alignment_header_and_wide_scroll() {
         "column alignment shifts ink: {left:?} {center:?} {right:?}"
     );
 
-    // 表头底色（亮色 code_bg #f5f6f7）铺满表头行，表格边线（table_border #c7ccd4）清晰可见。
+    // Phase-6 ArcMD 纸面：表头底色 #F2F3F5，表格线 #DEE0E3。
     assert!(
-        count_pixels(&harness, 0xf5f6f7) > 2000,
+        count_pixels(&harness, 0xf2f3f5) > 2000,
         "header background should paint"
     );
     assert!(
-        count_pixels(&harness, 0xc7ccd4) > 500,
+        count_pixels(&harness, 0xdee0e3) > 500,
         "table borders (header/outer/column lines) should paint"
     );
 

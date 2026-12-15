@@ -9,8 +9,10 @@ use std::path::Path;
 
 use aimio_md::{Document, Node, NodeKind};
 
-use crate::preview::document_theme::{HeadingSpec, ReadingStyle, Typography};
-use crate::preview::md_extra::{open_in_browser, render_frontmatter};
+use crate::preview::document_theme::{HeadingSpec, ReadingStyle};
+use crate::preview::md_extra::{
+    RowSpacing, block_spacing, open_in_browser, render_frontmatter, row_spacing,
+};
 use crate::preview::md_inline::{image_source, render_runs_weighted};
 use crate::preview::md_window::BlockWindow;
 use crate::preview::{
@@ -42,17 +44,6 @@ pub(crate) struct OutlineMap {
     pub(crate) jump_rendered: bool,
     /// 本帧点击了脚注引用/回链时要跳转的顶层块索引。
     pub(crate) link_jump: Option<usize>,
-}
-
-/// 相邻顶层块的上下间距：标题取规格表，其余块取 block_gap。
-fn block_spacing(node: &Node, index: usize, typo: &Typography) -> (f32, f32) {
-    match node.kind() {
-        NodeKind::Heading { depth } => {
-            let spec = typo.heading_at(*depth, index == 0);
-            (spec.top, spec.bottom)
-        }
-        _ => (typo.block_gap, typo.block_gap),
-    }
 }
 
 fn is_first_title(node: &Node, index: usize) -> bool {
@@ -165,25 +156,6 @@ pub(crate) fn render_document(
         };
     }
     map
-}
-
-/// 译文行与相邻行合并间距用的首/尾块间距。
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub(crate) struct RowSpacing {
-    pub(crate) before: f32,
-    pub(crate) after: f32,
-}
-
-/// 一行（译文/对照块）的首块上间距与末块下间距；空文档为 0。
-pub(crate) fn row_spacing(doc: &Document, typo: &Typography) -> RowSpacing {
-    let blocks = doc.blocks();
-    let (Some(first), Some(last)) = (blocks.first(), blocks.last()) else {
-        return RowSpacing::default();
-    };
-    RowSpacing {
-        before: block_spacing(first, 0, typo).0,
-        after: block_spacing(last, blocks.len() - 1, typo).1,
-    }
 }
 
 /// 单段 Markdown(译文视图的一行)渲染:调用方给已解析的文档。
@@ -350,8 +322,11 @@ fn render_block_inner(
             render_frontmatter(ui, value, colors);
         }
         NodeKind::ThematicBreak => {
-            // 飞书分割线 1px #1f232926(暗色 #3a3f45);块距自带,上下再各 4。
-            ui.column().w_fill().h(1.).my(4.).bg(colors.divider);
+            // ArcMD：块高 25z + 块距，线在块内 y+12.5z，1px Rule 色。
+            let z = colors.typo.body.size / 16.;
+            ui.column().w_fill().h(25. * z).children(|ui| {
+                ui.column().w_fill().h(1.).mt(12.5 * z).bg(colors.divider);
+            });
         }
         NodeKind::Table { .. } => {
             let footnotes = &code.footnotes;
@@ -493,19 +468,25 @@ fn render_quote(
     code: &mut code::CodeCtx<'_>,
 ) {
     let spec = &colors.typo.quote;
+    // 引用文字用说明色（ArcMD Caption）；嵌套块继承。
+    let mut quoted = *colors;
+    quoted.colors.text = colors.caption;
     // items_stretch:左竖线随内容高度撑满(否则空列高度为 0,看不见)。
     ui.row()
         .w_fill()
         .items_stretch()
         .gap(spec.gap)
         .children(|ui| {
-            ui.column().w(spec.bar_width).bg(colors.quote_border);
+            ui.column()
+                .w(spec.bar_width)
+                .bg(colors.quote_border)
+                .rounded(spec.bar_width / 2.);
             ui.column()
                 .w_fill()
                 .gap(colors.typo.block_gap)
                 .children(|ui| {
                     for child in node.children() {
-                        render_block(ui, base, doc, child, colors, depth + 1, links, code);
+                        render_block(ui, base, doc, child, &quoted, depth + 1, links, code);
                     }
                 });
         });
@@ -539,20 +520,27 @@ fn render_list(
         .pl(indent)
         .children(|ui| {
             for (index, item) in node.children().iter().enumerate() {
-                let marker = match item.kind() {
-                    NodeKind::ListItem { checked, .. } => match checked {
-                        Some(true) => "☑ ".to_owned(),
-                        Some(false) => "☐ ".to_owned(),
-                        None => match marker {
-                            ListMarker::Ordered { start } => {
-                                let number = start.unwrap_or(1).saturating_add(index as u32);
-                                format!("{number}. ")
-                            }
-                            ListMarker::Unordered => "• ".to_owned(),
-                        },
-                    },
-                    _ => "• ".to_owned(),
+                let checked = match item.kind() {
+                    NodeKind::ListItem { checked, .. } => *checked,
+                    _ => None,
                 };
+                let marker = match checked {
+                    Some(true) => "☑ ".to_owned(),
+                    Some(false) => "☐ ".to_owned(),
+                    None => match marker {
+                        ListMarker::Ordered { start } => {
+                            let number = start.unwrap_or(1).saturating_add(index as u32);
+                            format!("{number}. ")
+                        }
+                        ListMarker::Unordered => "• ".to_owned(),
+                    },
+                };
+                // ArcMD：已完成任务文本用 TaskDone 色 + 删除线。
+                let mut item_style = *colors;
+                if checked == Some(true) {
+                    item_style.colors.text = colors.task_done;
+                    item_style.strike = true;
+                }
                 ui.row().w_fill().children(|ui| {
                     ui.text(marker).text_color(colors.marker);
                     ui.column()
@@ -560,7 +548,16 @@ fn render_list(
                         .gap(colors.typo.list.item_gap)
                         .children(|ui| {
                             for part in item.children() {
-                                render_block(ui, base, doc, part, colors, depth + 1, links, code);
+                                render_block(
+                                    ui,
+                                    base,
+                                    doc,
+                                    part,
+                                    &item_style,
+                                    depth + 1,
+                                    links,
+                                    code,
+                                );
                             }
                         });
                 });

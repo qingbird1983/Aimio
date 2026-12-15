@@ -237,7 +237,10 @@ fn render_blocks(
                         align,
                     } => render_heading(ui, level, &pieces, align, colors, links),
                     Block::Divider => {
-                        ui.column().w_fill().h(1.0).my(4.0).bg(colors.divider);
+                        let z = colors.typo.body.size / 16.;
+                        ui.column().w_fill().h(25. * z).children(|ui| {
+                            ui.column().w_fill().h(1.0).mt(12.5 * z).bg(colors.divider);
+                        });
                     }
                     Block::Break => {
                         ui.column().w_fill().h(4.0);

@@ -2,9 +2,10 @@
 //!
 //! 自 `md_view.rs` 拆出（W4 守单文件 600 行）；接口与数值行为不变，排版数值取 `ReadingStyle.typo`。
 
+use aimio_md::{Document, Node, NodeKind};
 use cpui::{IconName, Ui};
 
-use crate::preview::document_theme::ReadingStyle;
+use crate::preview::document_theme::{ReadingStyle, Typography};
 
 /// frontmatter 元数据表:默认折叠为一行(首行摘要 + 展开/收起),展开后 `key: value` 列表。
 pub(crate) fn render_frontmatter(ui: &mut Ui<'_>, value: &str, colors: &ReadingStyle) {
@@ -44,10 +45,11 @@ pub(crate) fn render_frontmatter(ui: &mut Ui<'_>, value: &str, colors: &ReadingS
     let spec = &colors.typo.code;
     ui.column()
         .w_fill()
-        .bg(colors.code_bg)
-        .border(spec.border, colors.border)
-        .rounded(spec.radius)
-        .p(spec.padding)
+        .bg(colors.code_fill)
+        .border(spec.border, colors.code_border)
+        .rounded(spec.fallback_radius)
+        .px(spec.fallback_pad_x)
+        .py(spec.fallback_pad_y)
         .gap(2)
         .children(|ui| {
             for line in value.lines() {
@@ -99,6 +101,58 @@ pub(crate) fn open_in_browser(url: &str) {
         command
     };
     let _ = command.spawn();
+}
+
+/// 是否独立成块的图片（`![..](..)` 段落或链接包裹的图片）。
+fn is_image_block(node: &Node) -> bool {
+    match node.kind() {
+        NodeKind::Image { .. } => true,
+        NodeKind::Paragraph => match node.children() {
+            [only] => match only.kind() {
+                NodeKind::Image { .. } => true,
+                NodeKind::Link { .. } => {
+                    matches!(only.children(), [inner] if matches!(inner.kind(), NodeKind::Image { .. }))
+                }
+                _ => false,
+            },
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// 相邻顶层块的上下间距：标题取规格表；表格上下 22z、图片块上 16z / 下 18z（ArcMD）；
+/// 其余块取 block_gap。
+pub(crate) fn block_spacing(node: &Node, index: usize, typo: &Typography) -> (f32, f32) {
+    let z = typo.body.size / 16.;
+    match node.kind() {
+        NodeKind::Heading { depth } => {
+            let spec = typo.heading_at(*depth, index == 0);
+            (spec.top, spec.bottom)
+        }
+        NodeKind::Table { .. } => (22. * z, 22. * z),
+        _ if is_image_block(node) => (16. * z, 18. * z),
+        _ => (typo.block_gap, typo.block_gap),
+    }
+}
+
+/// 译文行与相邻行合并间距用的首/尾块间距。
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) struct RowSpacing {
+    pub(crate) before: f32,
+    pub(crate) after: f32,
+}
+
+/// 一行（译文/对照块）的首块上间距与末块下间距；空文档为 0。
+pub(crate) fn row_spacing(doc: &Document, typo: &Typography) -> RowSpacing {
+    let blocks = doc.blocks();
+    let (Some(first), Some(last)) = (blocks.first(), blocks.last()) else {
+        return RowSpacing::default();
+    };
+    RowSpacing {
+        before: block_spacing(first, 0, typo).0,
+        after: block_spacing(last, blocks.len() - 1, typo).1,
+    }
 }
 
 #[cfg(test)]

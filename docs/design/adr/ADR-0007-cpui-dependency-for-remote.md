@@ -76,4 +76,11 @@
   `muted_foreground`、悬停/按下渐到 `foreground`；带文字按钮的图标仍与文字同色。
   `ui/sidebar.rs`（设置页左导航）与 `ui/tree.rs`（文档侧栏文件树）的图标同规则：
   默认浅，悬停/选中加深；文字保持 `foreground`。与 `docs/design/ui/icon-system.md` §2 一致。
+- **行内 run 级样式**（2026-12-16，Phase-6 W1）：`ui/rich_text.rs` 新增
+  `TextRun::font_scale` / `baseline_shift` / `bg_radius` / `pad_x` / `border`；`rich.rs` 的
+  `Run` / `Look` 携带对应字段，`look()` 按 run 解析字号比例、背景圆角、水平 pad、基线偏移
+  与边框，`paint` 按偏移绘制文本与边框。供行内代码 0.875em、`==高亮==` 圆角 2、`kbd` 键帽、
+  `sub`/`sup` 基线偏移使用；默认字段值保持既有行为（`font_scale=1`、无偏移/边框）。
+  同批 `ui/button.rs` 为 `Button` 增加 `text_color` / `fills` / `corner_radius` / `pad_x` /
+  `control_height` / `font_size` 覆写（代码卡胶囊按钮保留 Button 语义与键盘可达性）。
 - `crates/cpui/src/platform/windows/file_dialog.rs`：既有未提交修改（所有者保留，vendor 前确认）。
