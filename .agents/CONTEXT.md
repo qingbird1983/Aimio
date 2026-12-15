@@ -11,12 +11,16 @@
   (已入 `aimio-app [dependencies]`),其余禁引。W0/W1/W2/W3/W4 完成并验收。
 - **W5 实现 + 自验完成（待所有者实机目测）**，设计稿
   `docs/design/specs/phase-3/05-w5-table-lightbox.md`：
-  - 表格（`preview/table.rs`，新环节）：取代 cpui table；逐格测量自然宽（`min_col_width=64`,
-    `max_col_width=360`），总宽 ≤ 可用宽按比例铺满，超过则 `ui.scroll().flex_row().w_fill()`
-    横向滚动（不压缩/不裁切）；表头 `colors.code_bg` + 顶部圆角、表头/行间 1px `colors.border`
-    分隔线、外框 `rounded(8).border(1)`；单元格 `md_inline::render_cell_runs`（粗/斜/删/内联码/
-    链接/高亮/脚注，表头整格加粗），GFM 对齐（text_align），链接点击复用 `click_link`；
-    `TableSpec` 新增 `radius/border/min_col_width/max_col_width`（`md_extra.rs` 移除旧表格）。
+  - 表格（`preview/table.rs`，新环节；参考 Trove 方向 + 验收前反馈调整）：取代 cpui table；
+    每列按最长单元格字符数取权重 `1+5*len/最长`（最长约 6 份、短约 1 份）；**≤5 列**
+    （`TableSpec.max_auto_columns=5`）按文档页宽铺满，**>5 列**每列最小可读宽 144（9em × 正文
+    16，`min_col_width`）并进 `ui.scroll().flex_row().w_fill()` 横向滚动（不压缩/不裁切）；
+    每行单元格间 1px 列竖线 + 行间/表头下 1px 横线，统一用新 token `colors.table_border`
+    （亮 `#c7ccd4` / 暗 `#4b5563`，待所有者目测定稿）；外框 `rounded(8)` 边线用绝对定位覆盖层
+    画在表头底色上（否则被表头背景盖住）；表头 `colors.code_bg` + 顶部圆角；单元格
+    `md_inline::render_cell_runs`（粗/斜/删/内联码/链接/高亮/脚注，表头整格加粗），GFM 对齐
+    （text_align），链接点击复用 `click_link`；`TableSpec` 新增
+    `radius/border/min_col_width/max_auto_columns`（`md_extra.rs` 移除旧表格）。
   - 图片 lightbox（`preview/lightbox.rs` + `App.lightbox`）：`md_image::draw_content` 位图/SVG
     `response.clicked()` → `lightbox.open(content.clone(), alt)`（本地/data/SVG/GIF/远程 Ready
     同路由；HTML `<img>` 也可点；占位不可点）；`CodeCtx` 加 `lightbox: &mut Lightbox`（panes/
@@ -26,12 +30,15 @@
     滚轮 `zoom *= exp(-scroll*0.002)`，clamp 1~3，1x 时 pan 归零）；放大后拖动平移并按溢出
     收界；lightbox 打开时 `shortcuts::handle_actions` 跳过（模态）；`switch_to`/`clear_document`
     关闭 lightbox；i18n 新增 `LightboxClose/ZoomIn/ZoomOut/ZoomReset`。
-  - 自验证据：lib 145 例（新增 table 3、lightbox 3、TableSpec 断言）；集成
-    `tests/w5_table_lightbox.rs` 2 例（富文本/链接/GFM 对齐墨迹/表头底色像素/宽表横向滚动；
-    lightbox 打开/遮罩/1x 居中/按钮 ±25%/滚轮到 300%/拖动 (+48,+36)/Esc/遮罩/关闭按钮）；
-    shot `tmp/shots/w5-table-{light,dark}.png`、`tmp/shots/w5-lightbox.png`（样本
-    `tmp/samples/w5.md`）；perf preview open 13.7ms、steady p50 1.3 / p95 1.4 / max 1.6ms PASS；
-    门禁 fmt/clippy/check/test/check-size/check-secrets 全绿（check-size 仅既有 briefs/tmp 提醒）。
+  - 自验证据：lib 147 例（新增 table 权重/≤5 列铺满/>5 列横滚 5、lightbox 3、TableSpec/
+    table_border 断言）；集成 `tests/w5_table_lightbox.rs` 2 例（富文本/链接/GFM 对齐墨迹/
+    表头底色与 table_border 边线像素/宽表横向滚动；lightbox 打开/遮罩/1x 居中/按钮 ±25%/
+    滚轮到 300%/拖动 (+48,+36)/Esc/遮罩/关闭按钮）；shot `tmp/shots/w5-table-{light,dark}.png`、
+    `tmp/shots/w5-lightbox.png`（样本 `tmp/samples/w5.md`）；perf preview open 12.8ms、steady
+    p50 1.3 / p95 1.4 / max 1.6ms PASS；门禁 fmt/clippy/check/test/check-size/check-secrets
+    全绿（check-size 仅既有 briefs/tmp 提醒）。
+  - 验收前反馈调整（2026-12-15 所有者）：① 参考 Trove：行间/列竖线、内容量权重列宽、≤5 列
+    铺满、>5 列横向滚动；② 表头边线几乎看不到 → 新增 `table_border` token + 外框覆盖层。
   - 已知限制：单元格内行内公式走文本回退（不自绘混排）；HTML `<table>` 仍按块内文本/图片流
     渲染；超大表格无行虚拟化（整表声明）。
 - **Phase-3 收尾待做（W5 验收通过后）**：写 `docs/design/specs/phase-3/report.md`（阶段验收
@@ -42,13 +49,15 @@
 
 ## 上一轮完成了什么(3~5 条)
 
-- W5 实现：自研表格（`preview/table.rs`）富文本单元格/列宽按内容比例/GFM 对齐/宽表横向滚动/
-  表头底色圆角分隔线；图片 lightbox（全窗遮罩、Esc/点遮罩/按钮关闭、1x~3x 滚轮+按钮缩放、
+- W5 实现：自研表格（`preview/table.rs`）富文本单元格/内容量权重列宽（≤5 列铺满、>5 列最小
+  144 横滚）/GFM 对齐/行间列竖线/`table_border` 边线（外框覆盖层画在表头底色上，表头边线
+  清晰）/表头底色圆角；图片 lightbox（全窗遮罩、Esc/点遮罩/按钮关闭、1x~3x 滚轮+按钮缩放、
   拖动平移、模态快捷键门控、切文档关闭）。
-- 测试：lib 145 例 + 集成 `tests/w5_table_lightbox.rs` 2 例；workspace 全绿；xtask 样本表格
+- 测试：lib 147 例 + 集成 `tests/w5_table_lightbox.rs` 2 例；workspace 全绿；xtask 样本表格
   加富文本单元格与加长宽表（断言更新）。
 - 视觉/性能：shot `tmp/shots/w5-table-{light,dark}.png`/`w5-lightbox.png`；perf long.md
-  preview steady p50 1.3 / p95 1.4 / max 1.6ms PASS（W4 基线 p50 1.2/p95 1.7/max 1.8）。
+  preview steady p50 1.3 / p95 1.4 / max 1.6ms PASS（W4 基线 p50 1.2/p95 1.7/max 1.8）；
+  含验收前反馈调整（列竖线/权重列宽/5 列阈值/table_border）。
 - 文档：`specs/phase-3/05-w5-table-lightbox.md`、architecture/02-app-modules（`table.rs`/
   `lightbox.rs` 登记 + 接缝表更新，守 300 行）、roadmap、pages.md、CHANGELOG、P-020、CONTEXT。
 - 路线图整理（2026-12-15）：已完成项压成一行结论；新增「看板规则（防流水账）」并同步

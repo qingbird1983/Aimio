@@ -52,9 +52,10 @@ pub(crate) struct TableSpec {
     /// 卡片外框圆角 / 边框宽（W5）。
     pub(crate) radius: f32,
     pub(crate) border: f32,
-    /// 列自然宽收界（W5：按内容测量，超出 max 折行，宽表整体横向滚动）。
+    /// 超过 `max_auto_columns` 列后每列最小可读宽（W5：9em × 正文 16，参考 Trove 方向）。
     pub(crate) min_col_width: f32,
-    pub(crate) max_col_width: f32,
+    /// 按文档页宽铺满的最大列数（W5：≤5 列铺满；更多列横向滚动）。
+    pub(crate) max_auto_columns: usize,
 }
 
 impl TableSpec {
@@ -192,8 +193,8 @@ pub(crate) const TYPOGRAPHY: Typography = Typography {
         row_extra: 4.,
         radius: 8.,
         border: 1.,
-        min_col_width: 64.,
-        max_col_width: 360.,
+        min_col_width: 144.,
+        max_auto_columns: 5,
     },
     quote: QuoteSpec {
         bar_width: 2.,
@@ -233,6 +234,7 @@ struct Palette {
     code_bg: u32,
     divider: u32,
     highlight_bg: u32,
+    table_border: u32,
 }
 
 const LIGHT: Palette = Palette {
@@ -245,6 +247,8 @@ const LIGHT: Palette = Palette {
     divider: 0x1f2329,
     // `==高亮==` 底色（亮黄，黑字可读；所有者目测定稿后只改这里）。
     highlight_bg: 0xfff3a3,
+    // 表格边线（比通用 border 深一档，保证表头底色上仍清晰可见；待所有者目测定稿）。
+    table_border: 0xc7ccd4,
 };
 
 const DARK: Palette = Palette {
@@ -257,6 +261,8 @@ const DARK: Palette = Palette {
     divider: 0x3a3f45,
     // 暗底高亮：暗黄褐，浅字可读。
     highlight_bg: 0x5c4a1a,
+    // 暗色表格边线（在暗底与表头底色上都清晰）。
+    table_border: 0x4b5563,
 };
 
 fn palette(is_dark: bool) -> &'static Palette {
@@ -440,6 +446,7 @@ pub(crate) struct DocumentColors {
     pub(crate) code_bg: Color,
     pub(crate) divider: Color,
     pub(crate) highlight_bg: Color,
+    pub(crate) table_border: Color,
     pub(crate) syntax: SyntaxColors,
     pub(crate) diagram: DiagramColors,
 }
@@ -462,6 +469,7 @@ pub(crate) fn colors(is_dark: bool) -> DocumentColors {
             pick(|p| p.divider).alpha(0.15)
         },
         highlight_bg: pick(|p| p.highlight_bg),
+        table_border: pick(|p| p.table_border),
         syntax: if is_dark {
             DARK_SYNTAX.colors()
         } else {
@@ -498,9 +506,9 @@ mod tests {
                 table.radius,
                 table.border,
                 table.min_col_width,
-                table.max_col_width
+                table.max_auto_columns
             ),
-            (8., 1., 64., 360.)
+            (8., 1., 144., 5)
         );
         assert_eq!(TYPOGRAPHY.list.indent, 24.);
         assert_eq!(TYPOGRAPHY.page.top, 48.);
@@ -538,6 +546,8 @@ mod tests {
         assert!(colors(false).highlight_bg.a > 0.0);
         assert!(colors(true).highlight_bg.a > 0.0);
         assert_ne!(colors(false).highlight_bg, colors(true).highlight_bg);
+        assert_ne!(colors(false).table_border, colors(false).border);
+        assert_ne!(colors(true).table_border, colors(true).border);
     }
 
     #[test]

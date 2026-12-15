@@ -26,22 +26,25 @@
   `md_extra::render_table`；`md_extra.rs` 只留 frontmatter 与系统浏览器打开。
 - 数据：`TableRow` / `TableCell` 直接借用 AST 子节点；第一行为表头；列数取最大列数，
   `align` 数组补齐 `Align::None`（按 Left）。
-- **测量与列宽**（纯函数 `layout_widths(natural: &[f32], available: f32) -> (Vec<f32>, bool)`）：
-  - 逐格文本宽用 `FontSystem::measure(Font::ui(table.size)`（表头 bold）测 `plain_text`；
-    列自然宽 = `max(每行格宽 + pad_x*2).clamp(min_col_width, max_col_width)`；
-    `min_col_width = 64`、`max_col_width = 360`（超长格在列内折行）。
-  - `sum <= available`（`available = ui.available_width().max(1)`）：按自然宽比例铺满
-    `w_i = natural_i * available / sum`（列宽不小于内容自然宽）。
-  - `sum > available`：列宽保持自然宽 `w_i = natural_i`，总宽 `sum`，返回 `scroll = true`；
-    不压缩、不裁切。
-- **布局与样式**（`TableSpec` 新增 `radius = 8`、`border = 1`、`min_col_width = 64`、
-  `max_col_width = 360`；沿用 `size 14 / line_height 22 / pad_x 14 / pad_y 7 /
+- **测量与列宽（参考 Trove 方向）**（纯函数 `column_weights(max_chars: &[usize]) -> Vec<f32>`、
+  `layout_widths(max_chars, available, max_auto_columns, min_col_width, border)
+  -> (Vec<f32>, bool)`、`total_width`）：
+  - 每列取最长单元格的字符数（`plain_text(chars().count())`，表头算内容）；内容量权重
+    `w_i = 1 + 5 * max_chars_i / 最长列`（最长列约 6 份、短列约 1 份）。
+  - **≤ `max_auto_columns`（5）列**：按文档页宽铺满，列宽按权重分配（扣除列竖线宽
+    `border*(cols-1)`），返回 `scroll = false`。
+  - **> 5 列**：每列保持最小可读宽 `min_col_width = 144`（9em × 正文 16），总宽 =
+    `cols*144 + (cols-1)*border`，返回 `scroll = true`，进入横向滚动容器；不压缩、不裁切。
+- **布局与样式**（`TableSpec` 新增 `radius = 8`、`border = 1`、`min_col_width = 144`、
+  `max_auto_columns = 5`；沿用 `size 14 / line_height 22 / pad_x 14 / pad_y 7 /
   min_row_height 42 / row_extra 4`）：
-  - 宽表：`ui.scroll().flex_row().w_fill()`（横向滚动，高度随内容）包
-    `ui.column().w(total)`；窄表直接 `ui.column().w(total)`。
-  - 外框：`rounded(radius).border(border, colors.border)`（不设 `overflow_hidden`，避免 cpui
-    主轴 clip 高度塌缩）；表头行 `bg(colors.code_bg).rounded_t(radius)` + 表头下 1px
-    `colors.border` 分隔线；数据行间 1px `colors.border` 分隔线；整表 `w_fill` 居中列宽。
+  - 宽表（>5 列）：`ui.scroll().flex_row().w_fill()`（横向滚动，高度随内容）包
+    `ui.column().w(total)`；≤5 列直接 `ui.column().w(total)`（总宽 = 可用页宽）。
+  - 边线：表格专用色 `DocumentColors.table_border`（亮 `#c7ccd4` / 暗 `#4b5563`，比通用
+    `border` 深一档，保证表头底色上清晰可见；待所有者目测定稿）。外框 1px `rounded(radius)`
+    边线以绝对定位覆盖层画在表头底色之上（否则父边框会被表头背景盖住）；表头行
+    `bg(colors.code_bg).rounded_t(radius)`；表头下与数据行间 1px 横线；每行单元格之间 1px
+    列竖线（`items_stretch` 撑满行高）。不设 `overflow_hidden`（避免 cpui 主轴 clip 高度塌缩）。
   - 单元格：`ui.column().w(col_w).px(pad_x).py(pad_y)`；每行 `.min_h(min_row_height)`（单行
     行高 42，多行随内容变高）；单元格内 `rich_text` `.w_fill().line_height(table.line_height)
     .text_size(table.size).text_align(列对齐)`。
@@ -91,14 +94,14 @@
 
 | 文件 | 变更 |
 |---|---|
-| `preview/table.rs` | 新增：自研表格布局（`layout_widths` 纯函数 + 富文本单元格/表头样式/宽表横向滚动） |
+| `preview/table.rs` | 新增：自研表格布局（内容量权重列宽/5 列阈值、行间+列竖线、外框覆盖层、富文本单元格） |
 | `preview/lightbox.rs` | 新增：`Lightbox` 状态、纯逻辑 zoom/pan clamp、遮罩层渲染与交互 |
 | `preview/md_extra.rs` | 移除 `render_table`（迁 `table.rs`） |
 | `preview/md_inline.rs` | 新增 `render_cell_runs`（单元格富文本，可选 bold 表头） |
 | `preview/md_image/mod.rs` + `remote.rs` | `draw_content` 等加 `lightbox` 参数，位图/SVG 点击打开 lightbox |
 | `preview/code.rs` | `CodeCtx` 加 `lightbox: &'a mut Lightbox` |
 | `preview/md_view.rs` / `html/mod.rs` | 表格调用 `table::render`；图片调用传 lightbox |
-| `preview/document_theme.rs` | `TableSpec` 增 `radius/border/min_col_width/max_col_width` |
+| `preview/document_theme.rs` | `TableSpec` 增 `radius/border/min_col_width/max_auto_columns`；`DocumentColors` 增 `table_border` 亮暗 token |
 | `preview/md_window.rs` | 表格估算沿用规格表（仅注释/数值核对） |
 | `workspace/panes.rs` / `translate/translate_view.rs` | take/restore `app.lightbox` 并传入 `CodeCtx` |
 | `app.rs` / `workspace/document.rs` | `App.lightbox` 字段与渲染入口/快捷键门控；切换/清文档关闭 |
@@ -107,29 +110,36 @@
 
 ## 5. 测试与验证
 
-- 单测：`table::layout_widths`（窄表按比例铺满、宽表自然宽不压缩、min/max clamp、空）；
-  `TableSpec` 新字段；`lightbox` zoom clamp/pan clamp/reset。
+- 单测：`table::column_weights`（最长列 6 份/空列 1 份）、`table::layout_widths`（内容量权重
+  铺满、5 列铺满、6 列最小 144 横向滚动且计竖线宽、空）；`TableSpec` 新字段与 `table_border`
+  亮暗断言；`lightbox` zoom clamp/pan clamp/fit/重置。
 - 集成布局测试 `tests/w5_table_lightbox.rs`：富文本单元格跑通（Label 文本含粗/斜/删/码/链接
-  文本）；GFM 对齐（居中/右对齐墨迹或元素位置）；表头底色像素；宽表横向滚动（滚动前后最右列
-  位置）；lightbox 点击本地 SVG 图片打开（遮罩 + 控制条 "100%"）、按钮/滚轮缩放百分比变化、
-  放大后拖动图片位置变化、Esc 关闭、点遮罩关闭、关闭按钮关闭。
+  文本）；GFM 对齐（居中/右对齐墨迹位置）；表头底色像素与 `table_border` 边线像素；宽表
+  横向滚动（滚动后第一列左移）；lightbox 点击本地 SVG 图片打开（遮罩 + 控制条 "100%"）、
+  按钮/滚轮缩放百分比变化、放大后拖动图片位置变化、Esc 关闭、点遮罩关闭、关闭按钮关闭。
 - shot：`tmp/shots/w5-table-{light,dark}.png`、`tmp/shots/w5-lightbox.png`。
 - perf `long.md` 对比 W4 基线（preview steady p50 1.2 / p95 1.7 / max 1.8ms）。
 - 门禁：fmt / clippy / check / test workspace / check-size / check-secrets；所有者实机目测。
 
 ## 6. 实现与验收记录
 
-- [x] 实现 + 自动化测试：lib 145 例（新增 `table::layout_widths` 3、`lightbox` zoom/pan/fit 3、
-  `TableSpec` 新字段断言）；集成 `tests/w5_table_lightbox.rs` 2 例（表格富文本/链接角色/GFM
-  对齐墨迹/表头底色像素/宽表横向滚动；lightbox 点击打开、遮罩压暗、1x 居中、按钮 ±25%、
+- [x] 实现 + 自动化测试：lib 147 例（`table` 权重/5 列阈值/6 列横滚/竖线宽 5 例、`lightbox`
+  zoom/pan/fit 3 例、`TableSpec` 新字段与 `table_border` 亮暗断言）；集成
+  `tests/w5_table_lightbox.rs` 2 例（表格富文本/链接角色/GFM 对齐墨迹/表头底色与
+  `table_border` 边线像素/宽表横向滚动；lightbox 点击打开、遮罩压暗、1x 居中、按钮 ±25%、
   滚轮到 300%、拖动平移 (+48,+36)、Esc/点遮罩/关闭按钮退出）；全 workspace 测试通过。
-- [x] shot：`tmp/shots/w5-table-{light,dark}.png`（富文本表格 + 宽表横向滚动 + 图片）、
-  `tmp/shots/w5-lightbox.png`（点击图片打开遮罩层，控制条 100%）。
-- [x] perf：`long.md` preview open 13.7ms；steady p50 1.3 / p95 1.4 / max 1.6ms PASS
+- [x] shot：`tmp/shots/w5-table-{light,dark}.png`（内容量权重列宽 + 列竖线 + 表头边线 + 宽表
+  横向滚动 + 图片）、`tmp/shots/w5-lightbox.png`（点击图片打开遮罩层，控制条 100%）。
+- [x] perf：`long.md` preview open 12.8ms；steady p50 1.3 / p95 1.4 / max 1.6ms PASS
   （W4 基线 open 18.6ms / p50 1.2 / p95 1.7 / max 1.8ms）。
 - [x] 门禁：fmt / clippy（`--workspace --all-targets --locked -D warnings`）/ check / test
   workspace / check-size / check-secrets 全绿（check-size 仅既有 briefs/tmp 提醒）。
 - [ ] 所有者实机目测（待验收）
 - 证据分级：自动化测试 passed；perf passed；shot 已生成；所有者实机目测 not run（待所有者）。
+- 验收前反馈调整（2026-12-15 所有者）：
+  1. 参考 Trove 研究方向重排列宽：≤5 列按文档页宽铺满（内容量权重 1~6 份），>5 列每列最小
+     9em 并横向滚动；每行单元格之间加 1px 列竖线。
+  2. 表头边线几乎看不到：新增 `table_border` 亮/暗 token（亮 `#c7ccd4` / 暗 `#4b5563`），
+     外框边线改为覆盖层画在表头底色之上，表头/行间/列间分隔线统一用该色。
 - 已知限制：单元格内行内公式走文本回退（不自绘混排）；HTML `<table>` 仍按块内文本/图片流渲染；
   超大表格未做行虚拟化（整表声明，常规规模表格无碍）。

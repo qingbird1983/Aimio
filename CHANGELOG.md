@@ -11,6 +11,8 @@
   压缩为一行结论；backlog 按「未实现 / 部分实现 / 顺延·阻塞 / 不做」分类排查并补齐 W3~W5 已知
   限制；规则写入 roadmap 顶部、standards/06 §4、standards/08 §6 与 AGENTS.md（看板只记要实现
   什么 + 完成情况/去向，过程细节归 CHANGELOG / 设计稿 / CONTEXT / git）。
+- **`scripts/check-secrets` 排除 `target/` 构建产物**：不再扫描 cargo 产出的 JSON（此前会扫到
+  800+ 个 fingerprint 文件并可能卡住），扫描范围回到仓库文本文件。
 
 ### Fixed
 
@@ -39,13 +41,16 @@
 ### Added
 
 - **表格自研布局 + 图片 lightbox(W5,Phase-3,2026-12-15;实现+自验完成,待所有者实机目测)**:
-  - 表格（`preview/table.rs`，取代 cpui table）：逐格按内容测量自然宽（夹在
-    `min_col_width 64..=max_col_width 360`），总自然宽 ≤ 可用宽时按自然宽比例铺满，超过时
-    保持自然宽并包进 `ui.scroll().flex_row()` 横向滚动容器（不压缩、不裁切）；表头行
-    `code_bg` 底色 + 顶部圆角、表头下与行间 1px `border` 分隔线、外框 `rounded(8).border(1)`；
-    单元格行内富文本（`md_inline::render_cell_runs`：粗/斜/删/内联码/链接/高亮/脚注，表头
-    整格加粗）、GFM 对齐（Start/Center/End）、单元格链接点击复用 `click_link`；`TableSpec`
-    新增 `radius/border/min_col_width/max_col_width`。
+  - 表格（`preview/table.rs`，取代 cpui table；参考 Trove 方向并在验收前按所有者反馈调整）：
+    每列按最长单元格字符数计算内容量权重（`1 + 5*len/最长`，最长列约 6 份、短列约 1 份）；
+    **≤5 列**按文档页宽铺满（权重分宽），**>5 列**每列保持最小可读宽 144（9em × 正文 16）并
+    包进 `ui.scroll().flex_row()` 横向滚动容器（不压缩、不裁切）；每行单元格之间加 1px 列竖线，
+    表头行 `code_bg` 底色 + 顶部圆角，表头下与行间 1px 横线，外框 `rounded(8)` 边线以绝对定位
+    覆盖层画在表头底色之上；新增表格专用边线色 `DocumentColors.table_border`（亮 `#c7ccd4` /
+    暗 `#4b5563`，保证表头边线清晰可见，待所有者目测定稿）；单元格行内富文本
+    （`md_inline::render_cell_runs`：粗/斜/删/内联码/链接/高亮/脚注，表头整格加粗）、GFM 对齐
+    （Start/Center/End）、单元格链接点击复用 `click_link`；`TableSpec` 新增
+    `radius/border/min_col_width/max_auto_columns`。
   - 图片 lightbox（`preview/lightbox.rs` + `App.lightbox`）：`md_image::draw_content` 位图 /
     SVG 的 response `clicked()` 打开（本地/data/SVG/GIF/远程 Ready 同路由，HTML `<img>` 也可
     点）；根层全窗遮罩 `#000000` α0.78，1x 等比适配视口（只缩小不放大、四周留白 48）居中；
@@ -53,11 +58,12 @@
     按钮步进 0.25、滚轮指数缩放、clamp 1x~3x、`1x`/回到 1 时重置 pan；放大后拖动平移并按
     可视溢出收界；打开时跳过全局动作快捷键（模态），`switch_to`/`clear_document` 关闭；
     i18n 新增 `LightboxClose/ZoomIn/ZoomOut/ZoomReset`。
-  - 测试：lib 145 例（`table::layout_widths` 3、`lightbox` zoom/pan/fit 3、`TableSpec` 断言）、
-    集成 `tests/w5_table_lightbox.rs` 2 例（富文本单元格/链接角色/GFM 对齐墨迹/表头底色像素/
-    宽表横向滚动；lightbox 打开/遮罩/1x 居中/按钮 ±25%/滚轮到 300%/拖动平移 (+48,+36)/
-    Esc/遮罩/关闭按钮）；shot `tmp/shots/w5-table-{light,dark}.png`、`w5-lightbox.png`；
-    perf preview steady p50 1.3 / p95 1.4 / max 1.6ms PASS（open 13.7ms）。
+  - 测试：lib 147 例（`table` 权重/5 列铺满/6 列横滚 5 例、`lightbox` zoom/pan/fit 3、
+    `TableSpec`/`table_border` 断言）、集成 `tests/w5_table_lightbox.rs` 2 例（富文本单元格/
+    链接角色/GFM 对齐墨迹/表头底色与 `table_border` 边线像素/宽表横向滚动；lightbox 打开/
+    遮罩/1x 居中/按钮 ±25%/滚轮到 300%/拖动平移 (+48,+36)/Esc/遮罩/关闭按钮）；shot
+    `tmp/shots/w5-table-{light,dark}.png`、`w5-lightbox.png`；perf preview steady p50 1.3 /
+    p95 1.4 / max 1.6ms PASS（open 12.8ms）。
 
 - **HTML 余项 + 脚注/引用解析 + `==高亮==`(W4,Phase-3,2026-12-15;所有者实机目测验收通过)**:
   - HTML 白名单余项（`preview/html/`）：块模型带对齐（`Block::Rich/Heading`），`align` 属性/

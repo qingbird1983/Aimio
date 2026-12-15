@@ -102,7 +102,7 @@ crates/aimio-app/src/
 │   ├── md_extra.rs         通用块辅助：frontmatter/表格/系统浏览器打开（W4 自 md_view 拆出）
 │   ├── md_window.rs        预览窗口化
 │   ├── md_inline.rs        行内样式 → runs（`==高亮==` / 引用式链接图片 / 脚注上标 / 表格单元格富文本）
-│   ├── table.rs            表格环节（W5）：自研布局 / 富文本单元格 / GFM 对齐 / 宽表横向滚动
+│   ├── table.rs            表格环节（W5）：自研布局 / 内容量权重列宽（≤5 列铺满、>5 列横滚）/ 行间列竖线 / 富文本单元格
 │   ├── lightbox.rs         图片 lightbox（W5）：全窗遮罩 / 1x~3x 缩放 / 拖动平移
 │   ├── md_image/           图片环节（W3：SVG 子集 / GIF 首帧 / 远程图片会话；W5 点击开 lightbox）
 │   │   ├── mod.rs          来源分派（data/本地/远程）+ ImageCache + 绘制/占位
@@ -179,7 +179,7 @@ crates/aimio-app/src/
 | 翻译源 | `aimio_translate::TranslationProvider` | OpenAI 兼容 / 免费源 / mock | 新 provider 实现 | 翻译会话与视图 |
 | 行内样式 | `Vec<Run>`（文本段 + 样式） | `md_inline`（W4：`==高亮==`/引用/脚注；W5：`render_cell_runs` 表格单元格富文本） | `preview/md_inline.rs` | 块渲染 |
 | 块排版 | `LaidBlock` / `Item`（位置 + 尺寸 + 待绘内容） | **渐进中**：W0 拆分发器 + 环节模块；通用块仍边遍历边绘制，规格表在 `document_theme` | 新增 `preview` 排版模块 | 绘制层 |
-| 表格 | 同上 | `preview/table.rs`（W5 自研：列宽按内容比例、宽表横向滚动、富文本单元格、GFM 对齐） | 换列宽/样式改 `table.rs` 与 `TableSpec` | 其它块 |
+| 表格 | 同上 | `preview/table.rs`（W5 自研：内容量权重列宽、≤5 列铺满/>5 列横滚、行间列竖线、富文本单元格、GFM 对齐） | 换列宽/样式改 `table.rs` 与 `TableSpec` | 其它块 |
 | 代码 | 同上 | `preview/code.rs` + `preview/highlight/`（W1 词法高亮定稿/行号/复制/折行横滚，所有者已验收） | 换高亮改 `highlight/`，换排版改 `code.rs` | 其它块 |
 | 数学 | 同上 | `preview/math/`（W2 自研 TeX 子集 + KaTeX 字体：块级居中/行内自绘混排/失败回退；解析 `tex/`、布局 `layout/`、绘制 `paint.rs`） | 换 TeX 子集改 `tex/`，换排版改 `layout/` | 其它块 |
 | Mermaid | 同上 | `preview/mermaid/`（W3 自研 flowchart/sequence/pie 子集：canvas 自绘、按源码·亮暗·宽度缓存、失败显示原因 + 源码） | 换图类型/语法改 `parse/`，换布局改 `flow/sequence/pie.rs` | 其它块 |
@@ -209,7 +209,7 @@ crates/aimio-app/src/
   图片、width）；`BlockWindow` 仅在连续同窗口帧回填测量，目录跳转按实际渲染对齐（P-018）；
   `diagram_theme` 提供 `DiagramSpec`/`DiagramColors`。
 - Phase-3 W4：HTML align/`h1-h6`/details/width 边界、脚注编号+`↩`+跳转、引用解析、`==高亮==` 落地；拆分 `md_extra.rs`/`math/inline_tests.rs`；详见 [04-w4 设计稿](../design/specs/phase-3/04-w4-html-footnotes-highlight.md)。
-- Phase-3 W5：自研表格 `table.rs`（`layout_widths` 按内容比例、宽表横滚、富文本单元格、表头底色/圆角）+ `lightbox.rs`（点击块级图片开遮罩，Esc/遮罩/按钮关闭，1x~3x 缩放/拖动，`App.lightbox` 根层覆盖且模态门控）；详见 [05-w5 设计稿](../design/specs/phase-3/05-w5-table-lightbox.md)。
+- Phase-3 W5：自研表格 `table.rs`（内容量权重列宽、≤5 列铺满/>5 列横向滚动、行间与列竖线、`table_border` 边线、富文本单元格、表头底色/圆角）+ `lightbox.rs`（点击块级图片开遮罩，Esc/遮罩/按钮关闭，1x~3x 缩放/拖动，`App.lightbox` 根层覆盖且模态门控）；详见 [05-w5 设计稿](../design/specs/phase-3/05-w5-table-lightbox.md)。
 
 ### 动效层（组件化边界）
 

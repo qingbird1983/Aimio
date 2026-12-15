@@ -1,28 +1,64 @@
-//! 表格环节（W5）：自研表格布局——单元格富文本、列宽按内容比例、GFM 对齐、宽表横向滚动。
+//! 表格环节（W5）：自研表格布局——单元格富文本、内容量权重列宽、GFM 对齐、宽表横向滚动。
 //!
-//! 宽度规则：每列先按内容测量自然宽（夹在 `min_col_width..=max_col_width`）；总自然宽不超过
-//! 可用宽时按自然宽比例铺满一列宽，超过时保持自然宽并包进横向滚动容器（不压缩、不裁切）。
+//! 参考 Trove 的方向：≤ `max_auto_columns`(5) 列按正文列宽铺满，列宽按内容量权重分配
+//! （每列取最长单元格字符数，权重 `1 + 5*len/最长`：最长列约 6 份、短列约 1 份）；超过 5 列
+//! 后每列保持最小可读宽（9em）并进入横向滚动容器，不压缩不裁切。行间与列间都有 1px 分隔线。
 
 use aimio_md::{Align as MdAlign, Document, Node, NodeKind};
-use cpui::{Align as TextAlign, Font, Ui};
+use cpui::{Align as TextAlign, Ui};
 
 use crate::preview::document_theme::{DocumentColors, TYPOGRAPHY};
 use crate::preview::footnote::FootnoteIndex;
 use crate::preview::md_inline::{plain_text, render_cell_runs};
 use crate::preview::md_view::{LinkClick, click_link};
 
-/// 计算列宽：返回（每列宽，是否需要横向滚动）。
-pub(crate) fn layout_widths(natural: &[f32], available: f32) -> (Vec<f32>, bool) {
-    let total: f32 = natural.iter().sum();
-    if natural.is_empty() {
+/// 每列内容量权重：每列取最长单元格字符数；最长列占 6 份、短列约 1 份。
+pub(crate) fn column_weights(max_chars: &[usize]) -> Vec<f32> {
+    let longest = max_chars.iter().copied().max().unwrap_or(0);
+    max_chars
+        .iter()
+        .map(|&chars| {
+            if longest == 0 {
+                1.0
+            } else {
+                1.0 + 5.0 * chars as f32 / longest as f32
+            }
+        })
+        .collect()
+}
+
+/// 列宽：≤ `max_auto_columns` 列按内容权重铺满可用宽（扣除列竖线）；更多列每列最小
+/// `min_col_width` 并进入横向滚动。返回（每列宽，是否需要横向滚动）。
+pub(crate) fn layout_widths(
+    max_chars: &[usize],
+    available: f32,
+    max_auto_columns: usize,
+    min_col_width: f32,
+    border: f32,
+) -> (Vec<f32>, bool) {
+    let columns = max_chars.len();
+    if columns == 0 {
         return (Vec::new(), false);
     }
-    if total <= available {
-        let scale = available.max(1.0) / total.max(0.001);
-        (natural.iter().map(|width| width * scale).collect(), false)
+    if columns <= max_auto_columns {
+        let weights = column_weights(max_chars);
+        let sum: f32 = weights.iter().sum();
+        let dividers = border * columns.saturating_sub(1) as f32;
+        let inner = (available - dividers).max(1.0);
+        let widths = weights
+            .into_iter()
+            .map(|weight| inner * weight / sum.max(0.001))
+            .collect();
+        (widths, false)
     } else {
-        (natural.to_vec(), true)
+        (vec![min_col_width; columns], true)
     }
+}
+
+/// 表格总宽 = 列宽之和 + 列竖线宽。
+pub(crate) fn total_width(widths: &[f32], border: f32) -> f32 {
+    let dividers = border * widths.len().saturating_sub(1) as f32;
+    widths.iter().sum::<f32>() + dividers
 }
 
 fn text_align(align: MdAlign) -> TextAlign {
@@ -62,79 +98,85 @@ pub(crate) fn render(
         _ => vec![MdAlign::None; columns],
     };
 
-    // 按内容测量每列自然宽（表头按加粗测量）。
-    let system = ui.font_system();
-    let mut natural = vec![spec.min_col_width; columns];
-    for (row_index, row) in rows.iter().enumerate() {
-        let font = if row_index == 0 {
-            Font::ui(spec.size).bold()
-        } else {
-            Font::ui(spec.size)
-        };
+    // 智能列宽：每列取最长单元格字符数（表头也算内容）。
+    let mut max_chars = vec![0usize; columns];
+    for row in &rows {
         for (column, cell) in row.children().iter().enumerate().take(columns) {
-            let text = plain_text(cell);
-            let width = system.measure(font, &text) + spec.pad_x * 2.0;
-            natural[column] = natural[column].max(width);
+            let chars = plain_text(cell).chars().count();
+            max_chars[column] = max_chars[column].max(chars);
         }
     }
-    for width in &mut natural {
-        *width = width.clamp(spec.min_col_width, spec.max_col_width);
-    }
     let available = ui.available_width().max(1.0);
-    let (widths, scroll) = layout_widths(&natural, available);
-    let total: f32 = widths.iter().sum();
+    let (widths, scroll) = layout_widths(
+        &max_chars,
+        available,
+        spec.max_auto_columns,
+        spec.min_col_width,
+        spec.border,
+    );
+    let total = total_width(&widths, spec.border);
 
     let content = |ui: &mut Ui<'_>| {
-        ui.column()
-            .w(total)
-            .rounded(spec.radius)
-            .border(spec.border, colors.border)
-            .children(|ui| {
-                for (row_index, row) in rows.iter().enumerate() {
-                    let header = row_index == 0;
-                    let row_style = ui.row().w(total).min_h(spec.min_row_height).items_stretch();
-                    let row_style = if header {
-                        row_style.bg(colors.code_bg).rounded_t(spec.radius)
-                    } else {
-                        row_style
-                    };
-                    row_style.children(|ui| {
-                        for column in 0..columns {
-                            let cell = row.children().get(column);
+        ui.column().w(total).rounded(spec.radius).children(|ui| {
+            for (row_index, row) in rows.iter().enumerate() {
+                let header = row_index == 0;
+                let row_style = ui.row().w(total).min_h(spec.min_row_height).items_stretch();
+                let row_style = if header {
+                    row_style.bg(colors.code_bg).rounded_t(spec.radius)
+                } else {
+                    row_style
+                };
+                row_style.children(|ui| {
+                    for column in 0..columns {
+                        if column > 0 {
                             ui.column()
-                                .w(widths[column])
-                                .px(spec.pad_x)
-                                .py(spec.pad_y)
-                                .justify_center()
-                                .children(|ui| {
-                                    let Some(cell) = cell else {
-                                        return;
-                                    };
-                                    let element = ui
-                                        .rich_text::<String>(|t| {
-                                            render_cell_runs(
-                                                t, doc, cell, colors, header, footnotes,
-                                            );
-                                        })
-                                        .w_fill()
-                                        .line_height(spec.line_height)
-                                        .text_size(spec.size)
-                                        .text_align(text_align(aligns[column]));
-                                    if let Some(url) = element.selectable().clicked_key() {
-                                        click_link(&url, links);
-                                    }
-                                });
+                                .w(spec.border)
+                                .bg(colors.table_border)
+                                .children(|_| {});
                         }
-                    });
-                    if row_index + 1 < rows.len() {
+                        let cell = row.children().get(column);
                         ui.column()
-                            .w(total)
-                            .h(spec.border)
-                            .bg(colors.border)
-                            .children(|_| {});
+                            .w(widths[column])
+                            .px(spec.pad_x)
+                            .py(spec.pad_y)
+                            .justify_center()
+                            .children(|ui| {
+                                let Some(cell) = cell else {
+                                    return;
+                                };
+                                let element = ui
+                                    .rich_text::<String>(|t| {
+                                        render_cell_runs(t, doc, cell, colors, header, footnotes);
+                                    })
+                                    .w_fill()
+                                    .line_height(spec.line_height)
+                                    .text_size(spec.size)
+                                    .text_align(text_align(aligns[column]));
+                                if let Some(url) = element.selectable().clicked_key() {
+                                    click_link(&url, links);
+                                }
+                            });
                     }
+                });
+                if row_index + 1 < rows.len() {
+                    ui.column()
+                        .w(total)
+                        .h(spec.border)
+                        .bg(colors.table_border)
+                        .children(|_| {});
                 }
-            });
+            }
+            // 外框边线覆盖在表头底色之上（父边框先画会被表头背景盖住）。
+            ui.column()
+                .absolute()
+                .left(0.)
+                .top(0.)
+                .right(0.)
+                .bottom(0.)
+                .rounded(spec.radius)
+                .border(spec.border, colors.table_border)
+                .children(|_| {});
+        });
     };
 
     if scroll {
@@ -149,24 +191,43 @@ mod tests {
     use super::*;
 
     #[test]
-    fn narrow_tables_scale_to_fill_available_width() {
-        let (widths, scroll) = layout_widths(&[100.0, 200.0, 100.0], 800.0);
-        assert!(!scroll);
-        assert!((widths.iter().sum::<f32>() - 800.0).abs() < 0.01);
-        assert!((widths[0] - 200.0).abs() < 0.01);
-        assert!((widths[1] - 400.0).abs() < 0.01);
-        assert!((widths[2] - 200.0).abs() < 0.01);
+    fn column_weights_give_longest_column_six_shares() {
+        assert_eq!(column_weights(&[0, 0]), vec![1.0, 1.0]);
+        assert_eq!(column_weights(&[1, 3, 10]), vec![1.5, 2.5, 6.0]);
     }
 
     #[test]
-    fn wide_tables_keep_natural_width_and_request_scroll() {
-        let (widths, scroll) = layout_widths(&[300.0, 300.0, 300.0], 820.0);
+    fn few_columns_fill_available_width_by_content_weight() {
+        // 两列内容 1:10 → 权重 1.5:6；可用 202 扣 1px 竖线后 inner=201。
+        let (widths, scroll) = layout_widths(&[1, 10], 202.0, 5, 144.0, 1.0);
+        assert!(!scroll);
+        assert!((widths[0] - 40.2).abs() < 0.01, "{widths:?}");
+        assert!((widths[1] - 160.8).abs() < 0.01, "{widths:?}");
+        assert!((total_width(&widths, 1.0) - 202.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn five_columns_scale_to_fill_available_width() {
+        let (widths, scroll) = layout_widths(&[4; 5], 804.0, 5, 144.0, 1.0);
+        assert!(!scroll);
+        // 等权重：inner = 804 - 4 条竖线 = 800，每列 160。
+        assert!(widths.iter().all(|w| (w - 160.0).abs() < 0.01));
+        assert!((total_width(&widths, 1.0) - 804.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn more_than_five_columns_scroll_at_minimum_readable_width() {
+        let (widths, scroll) = layout_widths(&[5, 8, 3, 9, 4, 6], 820.0, 5, 144.0, 1.0);
         assert!(scroll);
-        assert_eq!(widths, vec![300.0, 300.0, 300.0]);
+        assert_eq!(widths, vec![144.0; 6]);
+        assert_eq!(total_width(&widths, 1.0), 6.0 * 144.0 + 5.0);
     }
 
     #[test]
     fn empty_tables_produce_no_columns() {
-        assert_eq!(layout_widths(&[], 820.0), (Vec::new(), false));
+        assert_eq!(
+            layout_widths(&[], 820.0, 5, 144.0, 1.0),
+            (Vec::new(), false)
+        );
     }
 }
