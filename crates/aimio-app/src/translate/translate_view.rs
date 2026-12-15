@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use cpui::Ui;
 
 use crate::app::App;
-use crate::preview::document_theme::{DocumentColors, TYPOGRAPHY};
+use crate::preview::document_theme::{ReadingStyle, Typography};
 use crate::preview::md_view::{self, LinkClick};
 use crate::workspace::reading_geometry::ReadingGeometry;
 
@@ -31,16 +31,19 @@ impl StreamingBlock {
 }
 
 /// 未测行的高度估计：按字符数估行；表格按行数给更大的下限，减少首次跳转误差。
-pub(crate) fn estimate_row(markdown: &str) -> f32 {
+/// 口径与原文预览一致，消费同一 [`Typography`]（随字号/行距缩放）。
+pub(crate) fn estimate_row(markdown: &str, typo: &Typography) -> f32 {
+    let z = typo.body.size / 16.;
     let table_lines = markdown
         .lines()
         .filter(|line| line.trim_start().starts_with('|'))
         .count();
     if table_lines >= 2 {
-        return (table_lines as f32 * 46. + 24.).clamp(120., 640.);
+        return (table_lines as f32 * typo.table.row_height() + 24. * z).clamp(120. * z, 640. * z);
     }
     let chars = markdown.chars().count() as f32;
-    ((chars / 60.).ceil().max(1.) * 26. + 24.).clamp(48., 640.)
+    let per_line = (60. / z).max(8.);
+    ((chars / per_line).ceil().max(1.) * typo.body.line_height + 24. * z).clamp(48. * z, 640. * z)
 }
 
 /// 对照 / 仅译文视图：阅读滚动容器 + 行窗口化，一行一个顶层块。
@@ -51,7 +54,7 @@ pub(crate) fn render(
     app: &mut App,
     ui: &mut Ui<'_>,
     base: &Path,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     geo: ReadingGeometry,
 ) {
     let mut pending: Option<String> = None;
@@ -70,9 +73,12 @@ pub(crate) fn render(
     let mut window = std::mem::take(&mut app.translation_window);
     let offset = app.translation_scroll;
     let rows = &app.translation_rows;
+    let typo = colors.typo;
     let plan = window.plan(count, offset, ui.window_size().1, |index| {
         rows.get(index)
-            .map_or(48., |markdown| estimate_row(markdown))
+            .map_or(48. * typo.body.size / 16., |markdown| {
+                estimate_row(markdown, &typo)
+            })
     });
     let stable = window.same_range(plan.start, plan.end);
     let mut measured: Vec<(usize, f32)> = Vec::new();
@@ -114,8 +120,8 @@ pub(crate) fn render(
             ui.column().w_fill().items_center().children(|ui| {
                 ui.column()
                     .w(geo.column)
-                    .pt(TYPOGRAPHY.page.top)
-                    .pb(TYPOGRAPHY.page.bottom)
+                    .pt(typo.page.top)
+                    .pb(typo.page.bottom)
                     .children(|ui| {
                         ui.column().w_fill().children(|ui| {
                             if plan.start > 0 {
@@ -135,7 +141,9 @@ pub(crate) fn render(
                                     }
                                     slot.as_ref()
                                 });
-                                let spacing = parsed.map(md_view::row_spacing).unwrap_or_default();
+                                let spacing = parsed
+                                    .map(|doc| md_view::row_spacing(doc, &typo))
+                                    .unwrap_or_default();
                                 let gap = if index == 0 {
                                     0.
                                 } else if index == plan.start {
@@ -223,7 +231,7 @@ pub(crate) fn render(
             let mut finish = false;
             if elapsed >= crate::workspace::scroll_motion::JUMP_DURATION {
                 if let Some(rect_y) = target_y {
-                    let delta = rect_y - scroll.rect().y - TYPOGRAPHY.page.top;
+                    let delta = rect_y - scroll.rect().y - typo.page.top;
                     let corrected = (offset + delta).max(0.);
                     if (corrected - state.target).abs() > 0.5
                         && state.corrections < crate::workspace::scroll_motion::MAX_CORRECTIONS
@@ -272,10 +280,15 @@ mod tests {
 
     #[test]
     fn row_estimate_grows_with_text_and_tables() {
-        assert!(estimate_row("短句") >= 48.);
+        let typo = Typography::from_reading(16, 1.625);
+        assert!(estimate_row("短句", &typo) >= 48.);
         let long = "字".repeat(180);
-        assert!(estimate_row(&long) > estimate_row("短句"));
+        assert!(estimate_row(&long, &typo) > estimate_row("短句", &typo));
         let table = "| a | b |\n|---|---|\n| 1 | 2 |";
-        assert!(estimate_row(table) >= 120.);
+        assert!(estimate_row(table, &typo) >= 120.);
+        // 字号放大后估高跟随同一排版规格（z = 1.5）。
+        let large = Typography::from_reading(24, 1.625);
+        assert!(estimate_row(&long, &large) > estimate_row(&long, &typo));
+        assert!(estimate_row(table, &large) > estimate_row(table, &typo));
     }
 }

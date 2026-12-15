@@ -5,7 +5,7 @@
 
 use aimio_md::{Document, Node, NodeKind};
 
-use crate::preview::document_theme::{DocumentColors, TYPOGRAPHY};
+use crate::preview::document_theme::ReadingStyle;
 use crate::preview::md_inline;
 use crate::preview::md_view::{LinkClick, click_link};
 
@@ -134,7 +134,7 @@ pub(crate) fn render_definition(
     ui: &mut cpui::Ui<'_>,
     doc: &Document,
     node: &Node,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     links: &mut Option<LinkClick>,
     footnotes: &FootnoteIndex,
 ) {
@@ -155,8 +155,8 @@ pub(crate) fn render_definition(
                         t.link(" ↩", format!("{FOOTNOTE_REF_PREFIX}{number}"));
                     }
                 })
-                .line_height(TYPOGRAPHY.body.line_height)
-                .text_size(TYPOGRAPHY.body.size);
+                .line_height(colors.typo.body.line_height)
+                .text_size(colors.typo.body.size);
             if let Some(url) = element.selectable().clicked_key() {
                 click_link(&url, links);
             }

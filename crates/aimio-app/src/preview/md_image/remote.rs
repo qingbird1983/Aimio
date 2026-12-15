@@ -10,7 +10,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use cpui::Ui;
 
-use crate::preview::document_theme::DocumentColors;
+use crate::preview::document_theme::ReadingStyle;
 use crate::preview::lightbox::Lightbox;
 use crate::preview::md_image::decode;
 use crate::preview::md_image::{ImageContent, ImageOptions, draw_content, render_placeholder};
@@ -57,7 +57,7 @@ pub(crate) fn render(
     ui: &mut Ui<'_>,
     url: &str,
     alt: &str,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     remote: &mut RemoteImages,
     options: ImageOptions,
     lightbox: &mut Lightbox,
@@ -118,13 +118,15 @@ fn render_state(
     ui: &mut Ui<'_>,
     url: &str,
     alt: &str,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     remote: &RemoteImages,
     options: ImageOptions,
     lightbox: &mut Lightbox,
 ) {
     match remote.entries.get(url) {
-        Some(Entry::Ready(content)) => draw_content(ui, content.clone(), alt, options, lightbox),
+        Some(Entry::Ready(content)) => {
+            draw_content(ui, content.clone(), alt, options, colors, lightbox)
+        }
         Some(Entry::Pending(_)) => {
             let message = t!("preview-image-loading");
             render_placeholder(

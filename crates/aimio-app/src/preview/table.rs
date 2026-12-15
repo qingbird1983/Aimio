@@ -7,7 +7,7 @@
 use aimio_md::{Align as MdAlign, Document, Node, NodeKind};
 use cpui::{Align as TextAlign, Ui};
 
-use crate::preview::document_theme::{DocumentColors, TYPOGRAPHY};
+use crate::preview::document_theme::ReadingStyle;
 use crate::preview::footnote::FootnoteIndex;
 use crate::preview::md_inline::{plain_text, render_cell_runs};
 use crate::preview::md_view::{LinkClick, click_link};
@@ -74,11 +74,11 @@ pub(crate) fn render(
     ui: &mut Ui<'_>,
     doc: &Document,
     node: &Node,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     links: &mut Option<LinkClick>,
     footnotes: &FootnoteIndex,
 ) {
-    let spec = &TYPOGRAPHY.table;
+    let spec = &colors.typo.table;
     let rows: Vec<&Node> = node.children().iter().collect();
     if rows.is_empty() {
         return;

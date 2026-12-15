@@ -18,7 +18,7 @@ use aimio_md::{Node, NodeKind};
 use cpui::{Color, FontSystem};
 
 use crate::preview::code;
-use crate::preview::document_theme::{DocumentColors, TYPOGRAPHY};
+use crate::preview::document_theme::ReadingStyle;
 
 pub(crate) use layout::MathBox;
 
@@ -99,10 +99,10 @@ pub(crate) fn has_inline_math(node: &Node) -> bool {
 pub(crate) fn render_block(
     ui: &mut cpui::Ui<'_>,
     value: &str,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     cache: &mut MathCache,
 ) {
-    let spec = TYPOGRAPHY.math;
+    let spec = colors.typo.math;
     let Some(math) = cache.layout(
         value,
         true,

@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use cpui::{Bitmap, CursorIcon, IconName, Ui};
 
-use crate::preview::document_theme::{DocumentColors, TYPOGRAPHY};
+use crate::preview::document_theme::ReadingStyle;
 use crate::preview::lightbox::Lightbox;
 use crate::preview::md_inline::resolve_image;
 
@@ -153,7 +153,7 @@ pub(crate) fn render_image(
     base: &Path,
     url: &str,
     alt: &str,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     remote: &mut remote::RemoteImages,
     lightbox: &mut Lightbox,
 ) {
@@ -181,7 +181,7 @@ pub(crate) fn render_html_image(
     url: &str,
     alt: &str,
     width: Option<f32>,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     remote: &mut remote::RemoteImages,
     lightbox: &mut Lightbox,
 ) {
@@ -207,7 +207,7 @@ fn render_image_with(
     base: &Path,
     url: &str,
     alt: &str,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     remote: &mut remote::RemoteImages,
     options: ImageOptions,
     lightbox: &mut Lightbox,
@@ -237,7 +237,7 @@ fn render_image_with(
         None => {
             ui.text(format!("🔗 {url}")).muted();
         }
-        Some(Ok(content)) => draw_content(ui, content, alt, options, lightbox),
+        Some(Ok(content)) => draw_content(ui, content, alt, options, colors, lightbox),
         Some(Err(error)) => {
             render_placeholder(ui, colors, alt, url, Some(error.message()), options.compact);
         }
@@ -251,15 +251,16 @@ pub(crate) fn draw_content(
     content: ImageContent,
     alt: &str,
     options: ImageOptions,
+    colors: &ReadingStyle,
     lightbox: &mut Lightbox,
 ) {
     let available = ui.available_width();
     let max = options
         .max_width
-        .unwrap_or(TYPOGRAPHY.image_max_width)
+        .unwrap_or(colors.typo.image_max_width)
         .min(available)
         .max(1.0);
-    let caption_size = TYPOGRAPHY.caption_size;
+    let caption_size = colors.typo.caption_size;
     let (width, height) = content.size();
     let scale = if width > 0.0 {
         if options.max_width.is_some() {
@@ -336,7 +337,7 @@ pub(crate) fn draw_content(
 /// 图片占位（加载中/失败/子集外）：图标 + alt(url) + 可选说明行。
 pub(crate) fn render_placeholder(
     ui: &mut Ui<'_>,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     alt: &str,
     url: &str,
     message: Option<String>,
@@ -348,7 +349,7 @@ pub(crate) fn render_placeholder(
             if let Some(message) = message {
                 ui.text(message)
                     .text_color(colors.caption)
-                    .text_size(TYPOGRAPHY.caption_size);
+                    .text_size(colors.typo.caption_size);
             }
         });
         return;
@@ -365,7 +366,7 @@ pub(crate) fn render_placeholder(
         if let Some(message) = message {
             ui.text(message)
                 .text_color(colors.caption)
-                .text_size(TYPOGRAPHY.caption_size);
+                .text_size(colors.typo.caption_size);
         }
     });
 }

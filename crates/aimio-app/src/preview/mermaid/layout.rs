@@ -5,7 +5,7 @@
 use cpui::{Color, Font, FontSystem, Rect};
 
 use super::parse::{Arrow, Diagram, Head};
-use crate::preview::document_theme::DocumentColors;
+use crate::preview::document_theme::ReadingStyle;
 
 /// 要画的一项（绘制层只消费本枚举；不含任何可交互状态）。
 #[derive(Clone, Debug)]
@@ -244,7 +244,7 @@ pub(crate) fn push_centered_block(
 /// 整张图布局：分派到三种图，按可用宽度统一缩放（只缩小不放大）。
 pub(crate) fn layout(
     diagram: &Diagram,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     available_width: f32,
     page_bg: Color,
     system: &FontSystem,

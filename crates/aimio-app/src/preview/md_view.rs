@@ -9,7 +9,7 @@ use std::path::Path;
 
 use aimio_md::{Document, Node, NodeKind};
 
-use crate::preview::document_theme::{DocumentColors, HeadingSpec, TYPOGRAPHY};
+use crate::preview::document_theme::{HeadingSpec, ReadingStyle, Typography};
 use crate::preview::md_extra::{open_in_browser, render_frontmatter};
 use crate::preview::md_inline::{image_source, render_runs_weighted};
 use crate::preview::md_window::BlockWindow;
@@ -45,13 +45,13 @@ pub(crate) struct OutlineMap {
 }
 
 /// 相邻顶层块的上下间距：标题取规格表，其余块取 block_gap。
-fn block_spacing(node: &Node, index: usize) -> (f32, f32) {
+fn block_spacing(node: &Node, index: usize, typo: &Typography) -> (f32, f32) {
     match node.kind() {
         NodeKind::Heading { depth } => {
-            let spec = TYPOGRAPHY.heading_at(*depth, index == 0);
+            let spec = typo.heading_at(*depth, index == 0);
             (spec.top, spec.bottom)
         }
-        _ => (TYPOGRAPHY.block_gap, TYPOGRAPHY.block_gap),
+        _ => (typo.block_gap, typo.block_gap),
     }
 }
 
@@ -65,7 +65,7 @@ pub(crate) fn render_document(
     ui: &mut cpui::Ui<'_>,
     base: &Path,
     doc: &Document,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     target: Option<usize>,
     window: &mut BlockWindow,
     offset: f32,
@@ -80,7 +80,7 @@ pub(crate) fn render_document(
         jump_rendered: false,
         link_jump: None,
     };
-    let plan = window.plan(doc, offset, ui.window_size().1);
+    let plan = window.plan(doc, offset, ui.window_size().1, &colors.typo);
     let stable = window.same_range(plan.start, plan.end);
     let blocks = doc.blocks();
     // 标题位置与跳转都用全量前缀和(含未渲染块的估计高度):目录不必等目标块进入窗口。
@@ -105,7 +105,7 @@ pub(crate) fn render_document(
         let mut previous_after = if plan.start == 0 {
             0.
         } else {
-            block_spacing(&blocks[plan.start - 1], plan.start - 1).1
+            block_spacing(&blocks[plan.start - 1], plan.start - 1, &colors.typo).1
         };
         for (index, block) in blocks.iter().enumerate().take(plan.end).skip(plan.start) {
             // 引用式链接/图片定义块不显示、不占高、不打断相邻块间距。
@@ -115,7 +115,7 @@ pub(crate) fn render_document(
                 }
                 continue;
             }
-            let (before, after) = block_spacing(block, index);
+            let (before, after) = block_spacing(block, index, &colors.typo);
             let gap = if index == 0 {
                 0.
             } else {
@@ -175,14 +175,14 @@ pub(crate) struct RowSpacing {
 }
 
 /// 一行（译文/对照块）的首块上间距与末块下间距；空文档为 0。
-pub(crate) fn row_spacing(doc: &Document) -> RowSpacing {
+pub(crate) fn row_spacing(doc: &Document, typo: &Typography) -> RowSpacing {
     let blocks = doc.blocks();
     let (Some(first), Some(last)) = (blocks.first(), blocks.last()) else {
         return RowSpacing::default();
     };
     RowSpacing {
-        before: block_spacing(first, 0).0,
-        after: block_spacing(last, blocks.len() - 1).1,
+        before: block_spacing(first, 0, typo).0,
+        after: block_spacing(last, blocks.len() - 1, typo).1,
     }
 }
 
@@ -195,19 +195,19 @@ pub(crate) fn render_markdown(
     ui: &mut cpui::Ui<'_>,
     base: &Path,
     doc: &Document,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     code: &mut code::CodeCtx<'_>,
     first_document_block: bool,
 ) -> (Option<LinkClick>, RowSpacing) {
     code.footnotes = std::rc::Rc::new(footnote::FootnoteIndex::build(doc));
     let mut links = None;
     let blocks = doc.blocks();
-    let spacing = row_spacing(doc);
+    let spacing = row_spacing(doc, &colors.typo);
     let mut previous_after: f32 = 0.;
     // list 的行容器是 row:整行包一个 column,多个块才上下排列(对照 = 原文在上、译文在下)。
     ui.column().w_fill().children(|ui| {
         for (index, block) in blocks.iter().enumerate() {
-            let (before, after) = block_spacing(block, index);
+            let (before, after) = block_spacing(block, index, &colors.typo);
             let gap = if index == 0 {
                 0.
             } else {
@@ -230,7 +230,7 @@ pub(crate) fn render_block(
     base: &Path,
     doc: &Document,
     node: &Node,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     depth: usize,
     links: &mut Option<LinkClick>,
     code: &mut code::CodeCtx<'_>,
@@ -245,7 +245,7 @@ fn render_block_inner(
     base: &Path,
     doc: &Document,
     node: &Node,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     depth: usize,
     links: &mut Option<LinkClick>,
     first_h1: bool,
@@ -296,8 +296,8 @@ fn render_block_inner(
                     node,
                     colors,
                     math::inline::TextStyle {
-                        size: TYPOGRAPHY.math.inline_size,
-                        line_height: TYPOGRAPHY.body.line_height,
+                        size: colors.typo.math.inline_size,
+                        line_height: colors.typo.body.line_height,
                         weight: None,
                     },
                     links,
@@ -312,7 +312,7 @@ fn render_block_inner(
             }
         }
         NodeKind::Heading { depth: level } => {
-            let spec = TYPOGRAPHY.heading_at(*level, first_h1);
+            let spec = colors.typo.heading_at(*level, first_h1);
             let footnotes = &code.footnotes;
             render_heading(
                 ui,
@@ -395,7 +395,7 @@ fn render_heading(
     ui: &mut cpui::Ui<'_>,
     doc: &Document,
     node: &Node,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     spec: HeadingSpec,
     links: &mut Option<LinkClick>,
     footnotes: &footnote::FootnoteIndex,
@@ -410,7 +410,7 @@ fn render_heading(
             math::inline::TextStyle {
                 size: spec.size,
                 line_height: spec.line_height,
-                weight: Some(TYPOGRAPHY.heading_weight),
+                weight: Some(colors.typo.heading_weight),
             },
             links,
             footnotes,
@@ -425,7 +425,7 @@ fn render_heading(
                 doc,
                 node,
                 colors,
-                Some(TYPOGRAPHY.heading_weight),
+                Some(colors.typo.heading_weight),
                 footnotes,
             );
         })
@@ -441,7 +441,7 @@ pub(crate) fn render_runs_paragraph(
     ui: &mut cpui::Ui<'_>,
     doc: &Document,
     node: &Node,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     links: &mut Option<LinkClick>,
     footnotes: &footnote::FootnoteIndex,
 ) {
@@ -450,8 +450,8 @@ pub(crate) fn render_runs_paragraph(
         .rich_text::<String>(|t| {
             render_runs_weighted(t, doc, node, colors, None, footnotes);
         })
-        .line_height(TYPOGRAPHY.body.line_height)
-        .text_size(TYPOGRAPHY.body.size);
+        .line_height(colors.typo.body.line_height)
+        .text_size(colors.typo.body.size);
     if let Some(url) = element.selectable().clicked_key() {
         click_link(&url, links);
     }
@@ -487,12 +487,12 @@ fn render_quote(
     base: &Path,
     doc: &Document,
     node: &Node,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     depth: usize,
     links: &mut Option<LinkClick>,
     code: &mut code::CodeCtx<'_>,
 ) {
-    let spec = &TYPOGRAPHY.quote;
+    let spec = &colors.typo.quote;
     // items_stretch:左竖线随内容高度撑满(否则空列高度为 0,看不见)。
     ui.row()
         .w_fill()
@@ -502,7 +502,7 @@ fn render_quote(
             ui.column().w(spec.bar_width).bg(colors.quote_border);
             ui.column()
                 .w_fill()
-                .gap(TYPOGRAPHY.block_gap)
+                .gap(colors.typo.block_gap)
                 .children(|ui| {
                     for child in node.children() {
                         render_block(ui, base, doc, child, colors, depth + 1, links, code);
@@ -526,16 +526,16 @@ fn render_list(
     base: &Path,
     doc: &Document,
     node: &Node,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     marker: ListMarker,
     depth: usize,
     links: &mut Option<LinkClick>,
     code: &mut code::CodeCtx<'_>,
 ) {
-    let indent = TYPOGRAPHY.list.indent * depth as f32;
+    let indent = colors.typo.list.indent * depth as f32;
     ui.column()
         .w_fill()
-        .gap(TYPOGRAPHY.list.item_gap)
+        .gap(colors.typo.list.item_gap)
         .pl(indent)
         .children(|ui| {
             for (index, item) in node.children().iter().enumerate() {
@@ -557,7 +557,7 @@ fn render_list(
                     ui.text(marker).text_color(colors.marker);
                     ui.column()
                         .w_fill()
-                        .gap(TYPOGRAPHY.list.item_gap)
+                        .gap(colors.typo.list.item_gap)
                         .children(|ui| {
                             for part in item.children() {
                                 render_block(ui, base, doc, part, colors, depth + 1, links, code);
@@ -575,12 +575,13 @@ mod tests {
     #[test]
     fn row_spacing_reads_first_and_last_block() {
         let doc = Document::parse("# 标题\n\n正文。\n").expect("parse");
-        let spacing = row_spacing(&doc);
+        let typo = ReadingStyle::with_defaults(false).typo;
+        let spacing = row_spacing(&doc, &typo);
         // 首块 H1 使用页面标题规格，上间距为 0（页首留白由阅读容器给）。
         assert_eq!(spacing.before, 0.);
-        assert_eq!(spacing.after, TYPOGRAPHY.block_gap);
+        assert_eq!(spacing.after, typo.block_gap);
 
         let empty = Document::parse("").expect("parse");
-        assert_eq!(row_spacing(&empty), RowSpacing::default());
+        assert_eq!(row_spacing(&empty, &typo), RowSpacing::default());
     }
 }

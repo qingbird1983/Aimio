@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use cpui::{IconName, Rect, Ui};
 
-use crate::preview::document_theme::{CodeSpec, DocumentColors, SyntaxColors, TYPOGRAPHY};
+use crate::preview::document_theme::{CodeSpec, DocumentColors, ReadingStyle, SyntaxColors};
 use crate::preview::highlight::{HighlightCache, Token, language_label, resolve_fence};
 
 /// 复制成功勾的保持时间。
@@ -96,10 +96,10 @@ pub(crate) fn render_block(
     ui: &mut Ui<'_>,
     lang: Option<&str>,
     value: &str,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     code: &mut CodeCtx<'_>,
 ) {
-    let spec = &TYPOGRAPHY.code;
+    let spec = &colors.typo.code;
     let language = lang.and_then(resolve_fence);
     let label = language_label(lang, language);
     // 内容哈希一次,块会话键与高亮缓存键共用(审计 13·32:此前每帧对同一块做两次
@@ -277,8 +277,8 @@ pub(crate) fn render_block(
 }
 
 /// 非代码块环节的纯源码回退卡片（与 W0 代码块外观一致）。
-pub(crate) fn render_fallback(ui: &mut Ui<'_>, value: &str, colors: &DocumentColors) {
-    let spec = &TYPOGRAPHY.code;
+pub(crate) fn render_fallback(ui: &mut Ui<'_>, value: &str, colors: &ReadingStyle) {
+    let spec = &colors.typo.code;
     ui.column()
         .w_fill()
         .bg(colors.code_bg)

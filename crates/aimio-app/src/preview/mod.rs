@@ -17,3 +17,4 @@ pub(crate) mod md_view;
 pub(crate) mod md_window;
 pub(crate) mod mermaid;
 pub(crate) mod table;
+pub(crate) mod typography;

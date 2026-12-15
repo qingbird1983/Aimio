@@ -8,15 +8,15 @@ use super::layout::{
     DrawItem, TextBlock, dashed_lines, push_centered_block, push_head, segments, wrap_text,
 };
 use super::parse::{Dir, Flow, Head, Line, Shape};
-use crate::preview::document_theme::{DiagramColors, DocumentColors, TYPOGRAPHY};
+use crate::preview::document_theme::{DiagramColors, ReadingStyle};
 
 pub(super) fn layout_flow(
     flow: &Flow,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     system: &FontSystem,
     page_bg: Color,
 ) -> (Vec<DrawItem>, f32, f32) {
-    let spec = &TYPOGRAPHY.diagram;
+    let spec = &colors.typo.diagram;
     let dc = &colors.diagram;
     let n = flow.nodes.len();
     if n == 0 {

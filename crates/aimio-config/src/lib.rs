@@ -9,12 +9,15 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 mod atomic;
+mod legacy;
 mod model;
 mod paths;
 mod preset;
 mod proxy;
+mod reading;
 
 pub use atomic::write_atomic;
+use legacy::LegacyConfig;
 use model::ConfigV1;
 pub use model::{
     Attachments, ModelParams, ModelProfile, ModelRef, Protocol, ProviderProfile, UpdateSettings,
@@ -23,6 +26,11 @@ use paths::recent_key;
 pub use paths::{cache_dir, config_dir, default_path, ensure_config_dir};
 pub use preset::{ProviderKind, ProviderPreset};
 pub use proxy::{ProxyAddressError, ProxyMode, ProxySettings, normalize_proxy_address};
+pub use reading::{
+    READING_FONT_SIZE_DEFAULT, READING_FONT_SIZE_MAX, READING_FONT_SIZE_MIN,
+    READING_LINE_HEIGHT_DEFAULT, READING_LINE_HEIGHT_MAX, READING_LINE_HEIGHT_MIN,
+    clamp_reading_font_size, clamp_reading_line_height,
+};
 
 /// 配置文件格式版本；读到其他版本即拒绝，避免按新格式误解旧文件。
 ///
@@ -31,9 +39,10 @@ pub use proxy::{ProxyAddressError, ProxyMode, ProxySettings, normalize_proxy_add
 /// v4（Q-039）：新增 `free_translation`（免费翻译源）；
 /// v5（Q-039）：新增 `translation_engine`（免费源 / 大模型）；
 /// v6（Q-039）：模型基座与功能配置分离——`providers` 是基座，`features.translation`
-/// 保存翻译自己的引擎 / 免费源 / 模型引用 / 调用参数。
+/// 保存翻译自己的引擎 / 免费源 / 模型引用 / 调用参数；
+/// v7（Phase-6 W0）：新增阅读偏好 `reading_font_size` / `reading_line_height` 与正文宽度窄档。
 /// 读到旧版本时在 [`Config::load`] 里迁移，保存一律写当前版本。
-pub const FORMAT_VERSION: u32 = 6;
+pub const FORMAT_VERSION: u32 = 7;
 
 /// 界面主题。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -95,15 +104,17 @@ pub enum DefaultTranslation {
 
 /// 单栏正文列宽（Q-019）：只作用于预览 / 仅译文 / 仅原文这三处单栏视图。
 ///
-/// 档位与像素照参考项目 quiet-md `PageWidth`（`Standard` / `Wide` / `Full`，820 / 1020 / 铺满），
-/// 像素值本身在界面层（`aimio-app::body_width`）——本 crate 是零 UI 的，只存枚举。
+/// 档位与像素照参考项目 ArcMD `columnWidth`（`Narrow` / `Standard` / `Wide` / `Full`，
+/// 680 / 820 / 1040 / 铺满），像素值本身在界面层（`aimio-app::body_width`）——本 crate 是零 UI 的，只存枚举。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BodyWidth {
+    /// 窄档列宽（680，Phase-6 W0）。
+    Narrow,
     /// 标准列宽（820）。
     #[default]
     Standard,
-    /// 较宽列宽（1020）。
+    /// 较宽列宽（1040）。
     Wide,
     /// 铺满可用宽度。
     Full,
@@ -176,7 +187,7 @@ pub enum OutlineSide {
 }
 
 /// 应用配置。字段全部带默认值，配置文件缺字段时按默认值补齐。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
     pub version: u32,
@@ -206,6 +217,10 @@ pub struct Config {
     pub default_translation: DefaultTranslation,
     /// 单栏正文列宽（Q-019）。分栏与逐段对照不套这个上限。
     pub body_width: BodyWidth,
+    /// 阅读区正文字号（Phase-6 W0，12–28，默认 16）。
+    pub reading_font_size: u8,
+    /// 阅读区正文行高比（Phase-6 W0，1.2–2.2，默认 1.625）。
+    pub reading_line_height: f32,
     /// 侧栏宽度（像素，Q-022）：拖拽右边缘调整，范围 `SIDEBAR_WIDTH_MIN..=SIDEBAR_WIDTH_MAX`，
     /// 且始终为正文留出 `BODY_WIDTH_MIN`。读到范围外的值按范围收进来。
     pub sidebar_width: u32,
@@ -243,6 +258,8 @@ impl Default for Config {
             default_layout: DefaultLayout::default(),
             default_translation: DefaultTranslation::default(),
             body_width: BodyWidth::default(),
+            reading_font_size: READING_FONT_SIZE_DEFAULT,
+            reading_line_height: READING_LINE_HEIGHT_DEFAULT,
             sidebar_width: SIDEBAR_WIDTH_DEFAULT,
             outline_side: OutlineSide::default(),
             shortcuts: BTreeMap::new(),
@@ -252,57 +269,6 @@ impl Default for Config {
             proxy: ProxySettings::default(),
             show_status_bar: false,
             reduce_motion: false,
-        }
-    }
-}
-
-/// v2–v5 配置结构（迁移读取用）：字段是旧版本的超集，缺字段按 v6 的默认值补齐。
-#[derive(Debug, Clone, Deserialize)]
-#[serde(default)]
-struct LegacyConfig {
-    version: u32,
-    theme: Theme,
-    language: LocaleChoice,
-    providers: Vec<ProviderProfile>,
-    /// v5 才有；v2–v4 缺失时按下面的规则推断。
-    translation_engine: Option<TranslationEngine>,
-    /// v2–v5 的“默认模型”，实际只服务翻译。
-    default_model: Option<ModelRef>,
-    /// v4–v5 的免费源选择。
-    free_translation: Option<String>,
-    /// v1 迁移出来的旧缓存回退模型。
-    legacy_scope_model: Option<ModelRef>,
-    workspaces: Vec<String>,
-    recent: Vec<RecentDocument>,
-    startup: Startup,
-    rail_glass: bool,
-    rail_opacity: u8,
-    default_layout: DefaultLayout,
-    default_translation: DefaultTranslation,
-    body_width: BodyWidth,
-    sidebar_width: u32,
-}
-
-impl Default for LegacyConfig {
-    fn default() -> Self {
-        Self {
-            version: 0,
-            theme: Theme::default(),
-            language: LocaleChoice::default(),
-            providers: Vec::new(),
-            translation_engine: None,
-            default_model: None,
-            free_translation: None,
-            legacy_scope_model: None,
-            workspaces: Vec::new(),
-            recent: Vec::new(),
-            startup: Startup::default(),
-            rail_glass: true,
-            rail_opacity: RAIL_OPACITY_DEFAULT,
-            default_layout: DefaultLayout::default(),
-            default_translation: DefaultTranslation::default(),
-            body_width: BodyWidth::default(),
-            sidebar_width: SIDEBAR_WIDTH_DEFAULT,
         }
     }
 }
@@ -393,6 +359,8 @@ impl Config {
             default_layout: legacy.default_layout,
             default_translation: legacy.default_translation,
             body_width: legacy.body_width,
+            reading_font_size: READING_FONT_SIZE_DEFAULT,
+            reading_line_height: READING_LINE_HEIGHT_DEFAULT,
             sidebar_width: clamp_sidebar_width(legacy.sidebar_width),
             outline_side: OutlineSide::default(),
             shortcuts: BTreeMap::new(),
@@ -407,7 +375,7 @@ impl Config {
 
     /// 读取配置；文件不存在（首次运行）视为默认配置。
     ///
-    /// v1–v5 在这里迁移成 v6；其他版本拒绝。
+    /// v1–v6 在这里迁移成 v7；其他版本拒绝。
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
         let text = match std::fs::read_to_string(path) {
             Ok(text) => text,
@@ -435,7 +403,8 @@ impl Config {
             1 => Config::from_v1(serde_json::from_value::<ConfigV1>(value)?),
             // v2–v5：旧结构读取后搬进功能配置；引擎 / 模型归属在 `from_legacy` 里判断。
             2..=5 => Config::from_legacy(serde_json::from_value::<LegacyConfig>(value)?),
-            FORMAT_VERSION => serde_json::from_value::<Config>(value)?,
+            // v6 与 v7 结构兼容（新字段走 `#[serde(default)]`）。
+            6 | FORMAT_VERSION => serde_json::from_value::<Config>(value)?,
             found => {
                 return Err(ConfigError::Version {
                     found,
@@ -444,11 +413,13 @@ impl Config {
             }
         };
         config.sidebar_width = clamp_sidebar_width(config.sidebar_width);
-        // rail_opacity 只在 v1–v5 迁移路径 clamp 过,v6 直接反序列化不收敛的话,
-        // 手改越界值会原样落盘滞留(发现 18d);与 sidebar_width 同款在入口收敛。
+        // rail_opacity 只在 v1–v5 迁移路径 clamp 过,直接反序列化也要在入口收敛
+        // (发现 18d);与 sidebar_width 同款。
         config.rail_opacity = config
             .rail_opacity
             .clamp(RAIL_OPACITY_MIN, RAIL_OPACITY_MAX);
+        config.reading_font_size = clamp_reading_font_size(config.reading_font_size);
+        config.reading_line_height = clamp_reading_line_height(config.reading_line_height);
         // 手改配置 / 停用模型后，翻译的模型引用可能失效：读入时回退到第一个启用模型。
         config.ensure_translation_model();
         if version < FORMAT_VERSION {

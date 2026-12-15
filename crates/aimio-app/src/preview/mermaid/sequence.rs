@@ -9,7 +9,7 @@ use super::layout::{
     shift_to_margin, wrap_text,
 };
 use super::parse::{Event, Sequence, Side};
-use crate::preview::document_theme::{DocumentColors, TYPOGRAPHY};
+use crate::preview::document_theme::ReadingStyle;
 
 struct Frame {
     kind: String,
@@ -24,11 +24,11 @@ struct Frame {
 
 pub(super) fn layout_sequence(
     seq: &Sequence,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     system: &FontSystem,
     page_bg: Color,
 ) -> (Vec<DrawItem>, f32, f32) {
-    let spec = &TYPOGRAPHY.diagram;
+    let spec = &colors.typo.diagram;
     let dc = &colors.diagram;
     let n = seq.actors.len();
     if n == 0 {

@@ -1,5 +1,5 @@
 use super::*;
-use crate::preview::document_theme::colors;
+use crate::preview::document_theme::ReadingStyle;
 use crate::preview::fonts::document_fonts;
 
 fn layout_md(markdown: &str) -> (Vec<Line>, TextStyle) {
@@ -9,10 +9,10 @@ fn layout_md(markdown: &str) -> (Vec<Line>, TextStyle) {
         .iter()
         .find(|node| matches!(node.kind(), NodeKind::Paragraph))
         .expect("paragraph");
-    let colors = colors(false);
+    let colors = ReadingStyle::with_defaults(false);
     let style = TextStyle {
-        size: TYPOGRAPHY.math.inline_size,
-        line_height: TYPOGRAPHY.body.line_height,
+        size: colors.typo.math.inline_size,
+        line_height: colors.typo.body.line_height,
         weight: None,
     };
     let mut tokens = Vec::new();
@@ -42,7 +42,10 @@ fn good_inline_formula_becomes_formula_placed_item() {
         .any(|p| matches!(p.kind, PlacedKind::Formula { .. }));
     assert!(has_formula);
     // 行盒高度 = 行高，不因公式变高（高度由行数 × line_height 决定）。
-    assert_eq!(style.line_height, TYPOGRAPHY.body.line_height);
+    assert_eq!(
+        style.line_height,
+        ReadingStyle::with_defaults(false).typo.body.line_height
+    );
 }
 
 #[test]

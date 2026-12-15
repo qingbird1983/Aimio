@@ -5,7 +5,7 @@ use std::rc::Rc;
 use cpui::{Color, FontSystem};
 
 use super::{MathBox, MathItem, layout};
-use crate::preview::document_theme::TYPOGRAPHY;
+use crate::preview::document_theme::Typography;
 use crate::preview::fonts::document_fonts;
 use crate::preview::math::MathCache;
 
@@ -133,7 +133,7 @@ fn unsupported_or_empty_formula_returns_none() {
 fn cache_reuses_layout_and_keys_on_style() {
     let system = system();
     let mut cache = MathCache::default();
-    let size = TYPOGRAPHY.math.inline_size;
+    let size = Typography::from_reading(16, 1.625).math.inline_size;
     let first = cache
         .layout("x^2", false, size, color(), &system)
         .expect("first");

@@ -570,8 +570,9 @@ fn body_width_defaults_to_standard_and_uses_stable_literals() {
     let config: Config = serde_json::from_str(json).unwrap();
     assert_eq!(config.body_width, BodyWidth::Standard);
 
-    // 三档字面量与 quiet-md 同名（standard / wide / full）。
+    // 四档字面量（Phase-6 W0 增窄档 narrow）。
     for (literal, width) in [
+        ("narrow", BodyWidth::Narrow),
         ("standard", BodyWidth::Standard),
         ("wide", BodyWidth::Wide),
         ("full", BodyWidth::Full),

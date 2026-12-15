@@ -128,8 +128,8 @@ crates/aimio-app/src/
 │   │   └── paint.rs        DiagramLayout → cpui Painter
 │   ├── html/               HTML 环节（W3 图片先行；W4 align 传播/heading/图片 width 边界）
 │   ├── footnote.rs         脚注环节（W4）：编号索引 / 上标 / `↩` 回链 / 定义与引用块跳转
-│   ├── document_theme.rs   阅读区配色 + 语法色表 + 单一排版规格表（TYPOGRAPHY）；diagram_theme.rs 图表规格/配色
-│   └── body_width.rs       正文列宽三档（像素只在 UI 层）
+│   ├── document_theme.rs   阅读区配色 + 语法色表；typography.rs 单一排版规格表（TYPOGRAPHY / ReadingStyle）；diagram_theme.rs 图表规格/配色
+│   └── body_width.rs       正文列宽四档（像素只在 UI 层）
 ├── editor/                 编辑器侧功能
 │   ├── mod.rs
 │   ├── editor_commands.rs  选区命令
@@ -191,7 +191,7 @@ crates/aimio-app/src/
 注：
 
 - 现阶段层间接口就是「函数 + 数据结构」，不预造 trait；出现第二个实现（例如表格自研与 cpui 内置并存）再抽接口——与 `TranslationProvider` 同理，有真实替换需求才抽象。
-- Phase-3 W0 已把代码/数学/Mermaid/HTML/脚注立成 `preview/` 下独立环节文件，`md_view` 只保留块分发与通用块布局；排版数值集中在 `document_theme::TYPOGRAPHY`。
+- Phase-3 W0 已把代码/数学/Mermaid/HTML/脚注立成 `preview/` 下独立环节文件，`md_view` 只保留块分发与通用块布局；Phase-6 W0 排版规格表拆到 `preview/typography.rs`（`ReadingStyle` 携带颜色+按阅读偏好推导的 `Typography`，原文/译文/分栏共用）。
 - Phase-3 W1 代码块增强在 `code.rs` + `highlight/`：词法高亮只保留按行状态机扫描并改写为字节
   偏移，`HighlightCache`（内容哈希 LRU 上限 64）与折行/复制反馈会话状态挂 `App::code_session`；
   `CodeCtx` 把会话句柄沿 `md_view` 递归透传；语法色表 `SyntaxColors` 归 `document_theme`。

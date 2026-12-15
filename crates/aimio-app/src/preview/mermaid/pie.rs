@@ -4,14 +4,14 @@ use cpui::FontSystem;
 
 use super::layout::{DrawItem, push_centered_block, single_line, wrap_text};
 use super::parse::Pie;
-use crate::preview::document_theme::{DocumentColors, TYPOGRAPHY};
+use crate::preview::document_theme::ReadingStyle;
 
 pub(super) fn layout_pie(
     pie: &Pie,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     system: &FontSystem,
 ) -> (Vec<DrawItem>, f32, f32) {
-    let spec = &TYPOGRAPHY.diagram;
+    let spec = &colors.typo.diagram;
     let dc = &colors.diagram;
     let radius = spec.pie_radius;
     let mut items: Vec<DrawItem> = Vec::new();

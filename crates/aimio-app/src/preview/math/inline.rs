@@ -12,7 +12,7 @@ use std::rc::Rc;
 use aimio_md::{Document, Node, NodeKind};
 use cpui::{Color, Font, FontSystem, FontWeight, Painter, Rect, Sizing};
 
-use crate::preview::document_theme::{DocumentColors, TYPOGRAPHY};
+use crate::preview::document_theme::ReadingStyle;
 use crate::preview::footnote::{FOOTNOTE_DEF_PREFIX, FootnoteIndex, superscript};
 use crate::preview::math::paint;
 use crate::preview::math::{MathBox, MathCache};
@@ -93,7 +93,7 @@ pub(crate) fn render_paragraph(
     ui: &mut cpui::Ui<'_>,
     doc: &Document,
     node: &Node,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     style: TextStyle,
     links: &mut Option<LinkClick>,
     footnotes: &FootnoteIndex,
@@ -142,7 +142,7 @@ fn collect(
     style: Style,
     link: &Option<String>,
     footnotes: &FootnoteIndex,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     out: &mut Vec<Token>,
 ) {
     for child in children {
@@ -340,8 +340,8 @@ fn run_font(style: Style, size: f32) -> Font {
     font
 }
 
-fn code_font(style: Style, size: f32) -> Font {
-    let mut font = Font::mono(size * TYPOGRAPHY.inline_code_ratio);
+fn code_font(style: Style, size: f32, ratio: f32) -> Font {
+    let mut font = Font::mono(size * ratio);
     if style.bold {
         font = font.bold();
     }
@@ -356,7 +356,7 @@ fn layout_tokens(
     system: &FontSystem,
     available: f32,
     style: TextStyle,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     cache: &mut MathCache,
 ) -> (Vec<Line>, Vec<(Rect, String)>) {
     let mut lines: Vec<Line> = vec![Line::default()];
@@ -409,7 +409,7 @@ fn layout_tokens(
                 (w, placed)
             }
             TokenKind::Code(text) => {
-                let font = code_font(token.style, size);
+                let font = code_font(token.style, size, colors.typo.inline_code_ratio);
                 let w = system.measure(font, &text) + CODE_PAD * 2.0;
                 let placed = PlacedKind::Code {
                     text,

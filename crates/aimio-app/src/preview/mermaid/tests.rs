@@ -7,7 +7,7 @@ use cpui::FontSystem;
 use super::MermaidCache;
 use super::layout::{DiagramLayout, DrawItem, layout};
 use super::parse::{Diagram, Event, MermaidError, Shape, parse};
-use crate::preview::document_theme::{TYPOGRAPHY, colors};
+use crate::preview::document_theme::ReadingStyle;
 use crate::preview::fonts::document_fonts;
 
 fn system() -> FontSystem {
@@ -16,7 +16,7 @@ fn system() -> FontSystem {
 
 fn layout_ok(source: &str) -> DiagramLayout {
     let system = system();
-    let palette = colors(false);
+    let palette = ReadingStyle::with_defaults(false);
     let diagram = parse(source).expect("parses");
     layout(
         &diagram,
@@ -201,8 +201,8 @@ fn layouts_draw_items_for_all_three_diagram_types() {
 #[test]
 fn cache_hits_and_keys_on_source_dark_width_and_caches_failures() {
     let system = system();
-    let light = colors(false);
-    let dark = colors(true);
+    let light = ReadingStyle::with_defaults(false);
+    let dark = ReadingStyle::with_defaults(true);
     let bg = cpui::Color::hex(0xffffff);
     let mut cache = MermaidCache::default();
     let source = "graph LR\nA --> B\n";
@@ -241,5 +241,5 @@ fn cache_hits_and_keys_on_source_dark_width_and_caches_failures() {
         let _ = cache.layout(&source, &light, 600.0, bg, &system);
     }
     assert_eq!(cache.len(), super::CACHE_LIMIT);
-    assert_eq!(TYPOGRAPHY.diagram.font_size, 14.0);
+    assert_eq!(light.typo.diagram.font_size, 14.0);
 }

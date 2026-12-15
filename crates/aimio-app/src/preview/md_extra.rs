@@ -1,13 +1,13 @@
 //! 通用块布局的辅助件：frontmatter 元数据表与系统浏览器打开（表格 W5 迁 `table.rs`）。
 //!
-//! 自 `md_view.rs` 拆出（W4 守单文件 600 行）；接口与数值行为不变，排版数值取 `TYPOGRAPHY`。
+//! 自 `md_view.rs` 拆出（W4 守单文件 600 行）；接口与数值行为不变，排版数值取 `ReadingStyle.typo`。
 
 use cpui::{IconName, Ui};
 
-use crate::preview::document_theme::{DocumentColors, TYPOGRAPHY};
+use crate::preview::document_theme::ReadingStyle;
 
 /// frontmatter 元数据表:默认折叠为一行(首行摘要 + 展开/收起),展开后 `key: value` 列表。
-pub(crate) fn render_frontmatter(ui: &mut Ui<'_>, value: &str, colors: &DocumentColors) {
+pub(crate) fn render_frontmatter(ui: &mut Ui<'_>, value: &str, colors: &ReadingStyle) {
     let open = ui.local_mut("aimio-frontmatter-open", || false, |open| *open);
     let summary = value
         .lines()
@@ -41,7 +41,7 @@ pub(crate) fn render_frontmatter(ui: &mut Ui<'_>, value: &str, colors: &Document
     if !open {
         return;
     }
-    let spec = &TYPOGRAPHY.code;
+    let spec = &colors.typo.code;
     ui.column()
         .w_fill()
         .bg(colors.code_bg)

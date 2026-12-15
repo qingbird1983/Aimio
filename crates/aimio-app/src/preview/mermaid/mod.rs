@@ -20,13 +20,13 @@ use std::rc::Rc;
 use cpui::{Color, Ui};
 
 use crate::preview::code;
-use crate::preview::document_theme::DocumentColors;
+use crate::preview::document_theme::ReadingStyle;
 use parse::MermaidError;
 
 /// 图表布局缓存上限（条）。
 const CACHE_LIMIT: usize = 64;
 
-type CacheKey = (String, bool, u32, [u32; 4]);
+type CacheKey = (String, bool, u32, [u32; 4], u32);
 
 struct Entry {
     key: CacheKey,
@@ -40,7 +40,7 @@ pub(crate) struct MermaidCache {
 }
 
 impl MermaidCache {
-    fn key(source: &str, dark: bool, width: f32, background: Color) -> CacheKey {
+    fn key(source: &str, dark: bool, width: f32, background: Color, font_size: f32) -> CacheKey {
         (
             source.to_owned(),
             dark,
@@ -51,6 +51,7 @@ impl MermaidCache {
                 background.b.to_bits(),
                 background.a.to_bits(),
             ],
+            font_size.to_bits(),
         )
     }
 
@@ -68,12 +69,18 @@ impl MermaidCache {
     fn layout(
         &mut self,
         source: &str,
-        colors: &DocumentColors,
+        colors: &ReadingStyle,
         available: f32,
         background: Color,
         system: &cpui::FontSystem,
     ) -> Result<Rc<layout::DiagramLayout>, MermaidError> {
-        let key = Self::key(source, colors.is_dark, available, background);
+        let key = Self::key(
+            source,
+            colors.is_dark,
+            available,
+            background,
+            colors.typo.diagram.font_size,
+        );
         if let Some(hit) = self.lookup(&key) {
             return hit;
         }
@@ -102,7 +109,7 @@ impl MermaidCache {
 pub(crate) fn render_block(
     ui: &mut Ui<'_>,
     source: &str,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     cache: &mut MermaidCache,
 ) {
     let available = ui.available_width().max(1.0);

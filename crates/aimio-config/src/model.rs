@@ -234,6 +234,8 @@ impl Config {
             default_layout: v1.default_layout,
             default_translation: v1.default_translation,
             body_width: v1.body_width,
+            reading_font_size: crate::READING_FONT_SIZE_DEFAULT,
+            reading_line_height: crate::READING_LINE_HEIGHT_DEFAULT,
             sidebar_width: clamp_sidebar_width(v1.sidebar_width),
             outline_side: crate::OutlineSide::default(),
             shortcuts: std::collections::BTreeMap::new(),

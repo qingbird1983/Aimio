@@ -283,6 +283,8 @@ pub(crate) struct App {
     pub(crate) translation_scroll: f32,
     /// 译文行的高度表(行 = 一个对照/译文块)。
     pub(crate) translation_window: crate::preview::md_window::RowWindow,
+    /// 上一帧生效的阅读偏好键 `(字号, 行高比 bits)`；变化时清空两个高度表。
+    pub(crate) reading_style_key: Option<(u8, u32)>,
     /// 代码块会话状态(折行/复制反馈/高亮缓存;按块记忆,不改配置 schema)。
     pub(crate) code_session: crate::preview::code::CodeSession,
     /// 公式布局缓存(源码+样式;W2)。
@@ -436,6 +438,7 @@ impl App {
             block_window: crate::preview::md_window::BlockWindow::default(),
             translation_scroll: 0.,
             translation_window: crate::preview::md_window::RowWindow::default(),
+            reading_style_key: None,
             code_session: crate::preview::code::CodeSession::default(),
             math_cache: crate::preview::math::MathCache::default(),
             mermaid_cache: crate::preview::mermaid::MermaidCache::default(),
@@ -448,6 +451,34 @@ impl App {
             outline_reveal: false,
             scroll_sync_anchor: crate::workspace::scroll_sync::ScrollSyncAnchor::default(),
         }
+    }
+
+    /// 当前配置推导的阅读区排版规格（原文 / 译文 / 分栏共用）。
+    pub(crate) fn typography(&self) -> crate::preview::document_theme::Typography {
+        crate::preview::document_theme::Typography::from_reading(
+            self.config.reading_font_size,
+            self.config.reading_line_height,
+        )
+    }
+
+    /// 当前配置推导的阅读区渲染上下文（颜色 + 排版）。
+    pub(crate) fn reading_style(
+        &self,
+        is_dark: bool,
+    ) -> crate::preview::document_theme::ReadingStyle {
+        crate::preview::document_theme::ReadingStyle::new(
+            is_dark,
+            self.config.reading_font_size,
+            self.config.reading_line_height,
+        )
+    }
+
+    /// 阅读偏好键：字号/行高变化即作废窗口化高度表。
+    pub(crate) fn reading_style_key(&self) -> (u8, u32) {
+        (
+            self.config.reading_font_size,
+            self.config.reading_line_height.to_bits(),
+        )
     }
 
     /// 侧栏是否可见:用户开着、没被窄窗收起、且窗口宽够放下侧栏 + 最小主区。

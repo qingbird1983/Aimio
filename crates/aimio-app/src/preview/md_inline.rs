@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use aimio_md::{Document, Node, NodeKind};
 use cpui::RichTextUi;
 
-use crate::preview::document_theme::DocumentColors;
+use crate::preview::document_theme::ReadingStyle;
 use crate::preview::footnote::{FOOTNOTE_DEF_PREFIX, FootnoteIndex, superscript};
 
 /// 累积的行内样式(嵌套叠加;run 一次性给出全部)。
@@ -29,7 +29,7 @@ pub(crate) fn render_children(
     t: &mut RichTextUi<'_, '_, String>,
     doc: &Document,
     children: &[Node],
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     footnotes: &FootnoteIndex,
 ) {
     render_children_runs(t, doc, children, colors, Inline::default(), footnotes);
@@ -40,7 +40,7 @@ pub(crate) fn render_cell_runs(
     t: &mut RichTextUi<'_, '_, String>,
     doc: &Document,
     node: &Node,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     bold: bool,
     footnotes: &FootnoteIndex,
 ) {
@@ -62,7 +62,7 @@ pub(crate) fn render_runs_weighted(
     t: &mut RichTextUi<'_, '_, String>,
     doc: &Document,
     node: &Node,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     weight: Option<u16>,
     footnotes: &FootnoteIndex,
 ) {
@@ -83,7 +83,7 @@ fn render_children_runs(
     t: &mut RichTextUi<'_, '_, String>,
     doc: &Document,
     children: &[Node],
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     style: Inline,
     footnotes: &FootnoteIndex,
 ) {
@@ -96,7 +96,7 @@ fn render_one_run(
     t: &mut RichTextUi<'_, '_, String>,
     doc: &Document,
     node: &Node,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     style: Inline,
     footnotes: &FootnoteIndex,
 ) {
@@ -261,7 +261,7 @@ pub(crate) fn image_source(doc: &Document, node: &Node) -> Option<(String, Strin
 }
 
 /// 按累积样式给 run 上色;`link` 表示已由 link run 自带色。
-fn apply_style(run: cpui::TextRun<'_>, colors: &DocumentColors, style: Inline, link: bool) {
+fn apply_style(run: cpui::TextRun<'_>, colors: &ReadingStyle, style: Inline, link: bool) {
     let run = match style.weight {
         Some(weight) => run.font_weight(cpui::FontWeight(weight)),
         None => run,

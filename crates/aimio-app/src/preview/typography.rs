@@ -1,0 +1,408 @@
+//! 阅读区排版规格表与偏好推导（Phase-6 W0 自 document_theme 拆出）。
+//!
+//! 排版常量集中在 [`TYPOGRAPHY`]；[`Typography::from_reading`] 按阅读偏好推导规格，
+//! [`ReadingStyle`] 把颜色与排版打包传给各渲染环节。
+
+use crate::preview::diagram_theme::DiagramSpec;
+use crate::preview::document_theme::{DocumentColors, colors};
+
+/// 正文 / 通用文本规格。
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct TextSpec {
+    pub(crate) size: f32,
+    pub(crate) line_height: f32,
+}
+
+/// 标题规格：字号、行高与上下间距。
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct HeadingSpec {
+    pub(crate) size: f32,
+    pub(crate) line_height: f32,
+    pub(crate) top: f32,
+    pub(crate) bottom: f32,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CodeSpec {
+    pub(crate) size: f32,
+    pub(crate) line_height: f32,
+    pub(crate) padding: f32,
+    pub(crate) radius: f32,
+    pub(crate) border: f32,
+    /// 代码块标题栏（语言标签 / 复制 / 折行切换）高度。
+    pub(crate) header_height: f32,
+    pub(crate) header_size: f32,
+    /// 标题栏下到代码区顶的间距。
+    pub(crate) body_pad_top: f32,
+    /// 行号字号与行号列到代码的间距。
+    pub(crate) gutter_size: f32,
+    pub(crate) gutter_gap: f32,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct TableSpec {
+    pub(crate) size: f32,
+    /// W5 自研表格单元格行高。
+    pub(crate) line_height: f32,
+    /// 单元格左右内边距。
+    pub(crate) pad_x: f32,
+    pub(crate) pad_y: f32,
+    pub(crate) min_row_height: f32,
+    /// 表格高度估算追加（`row_height` 保留给 `md_window::estimate`）。
+    pub(crate) row_extra: f32,
+    /// 卡片外框圆角 / 边框宽（W5）。
+    pub(crate) radius: f32,
+    pub(crate) border: f32,
+    /// 超过 `max_auto_columns` 列后每列最小可读宽（W5：9em × 正文 16，参考 Trove 方向）。
+    pub(crate) min_col_width: f32,
+    /// 按文档页宽铺满的最大列数（W5：≤5 列铺满；更多列横向滚动）。
+    pub(crate) max_auto_columns: usize,
+}
+
+impl TableSpec {
+    /// 表格行高估算（最小行高 + 每行追加；高度表未实测时的粗估）。
+    pub(crate) fn row_height(&self) -> f32 {
+        self.min_row_height + self.row_extra
+    }
+}
+
+/// 公式规格（块级居中显示字号与上下留白；行内字号与正文一致）。
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct MathSpec {
+    pub(crate) display_size: f32,
+    pub(crate) inline_size: f32,
+    pub(crate) pad_y: f32,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct QuoteSpec {
+    pub(crate) bar_width: f32,
+    pub(crate) gap: f32,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ListSpec {
+    pub(crate) indent: f32,
+    pub(crate) item_gap: f32,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct PageSpec {
+    pub(crate) top: f32,
+    pub(crate) bottom: f32,
+    pub(crate) margin_x: f32,
+}
+
+/// 阅读区排版规格表（单一真源）。
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Typography {
+    pub(crate) body: TextSpec,
+    pub(crate) block_gap: f32,
+    pub(crate) page: PageSpec,
+    pub(crate) headings: [HeadingSpec; 6],
+    /// 首块即 H1 时的页面标题（ArcMD 口径）。
+    pub(crate) title_h1: HeadingSpec,
+    pub(crate) heading_weight: u16,
+    pub(crate) code: CodeSpec,
+    pub(crate) math: MathSpec,
+    pub(crate) diagram: DiagramSpec,
+    pub(crate) table: TableSpec,
+    pub(crate) quote: QuoteSpec,
+    pub(crate) list: ListSpec,
+    /// cpui `rich_text::code` 原生 0.875em 口径记录（W4 行内样式需要时使用）。
+    #[allow(dead_code)]
+    pub(crate) inline_code_ratio: f32,
+    pub(crate) image_max_width: f32,
+    pub(crate) caption_size: f32,
+}
+
+const fn heading(size: f32, line_height: f32, top: f32, bottom: f32) -> HeadingSpec {
+    HeadingSpec {
+        size,
+        line_height,
+        top,
+        bottom,
+    }
+}
+
+pub(crate) const TYPOGRAPHY: Typography = Typography {
+    body: TextSpec {
+        size: 16.,
+        line_height: 26.,
+    },
+    block_gap: 8.,
+    page: PageSpec {
+        top: 48.,
+        bottom: 20.,
+        margin_x: 24.,
+    },
+    headings: [
+        heading(26., 36.4, 26., 10.),
+        heading(22., 30.8, 22., 8.),
+        heading(20., 28., 20., 8.),
+        heading(18., 25.25, 18., 8.),
+        heading(16., 26., 18., 8.),
+        heading(16., 26., 16., 8.),
+    ],
+    title_h1: heading(34., 55.25, 0., 22.),
+    heading_weight: 500,
+    code: CodeSpec {
+        size: 14.,
+        line_height: 22.,
+        padding: 12.,
+        radius: 8.,
+        border: 1.,
+        header_height: 36.,
+        header_size: 12.,
+        body_pad_top: 8.,
+        gutter_size: 12.,
+        gutter_gap: 12.,
+    },
+    math: MathSpec {
+        display_size: 18.,
+        inline_size: 16.,
+        pad_y: 12.,
+    },
+    diagram: DiagramSpec {
+        font_size: 14.,
+        edge_label_size: 12.,
+        node_pad_x: 12.,
+        node_pad_y: 8.,
+        radius: 6.,
+        node_gap: 28.,
+        layer_gap: 44.,
+        margin: 8.,
+        edge_width: 1.25,
+        cluster_pad: 12.,
+        node_label_max: 140.,
+        message_label_max: 180.,
+        actor_box_height: 36.,
+        message_row: 34.,
+        note_row: 28.,
+        activation_width: 8.,
+        pie_radius: 72.,
+        legend_swatch: 10.,
+    },
+    table: TableSpec {
+        size: 14.,
+        line_height: 22.,
+        pad_x: 14.,
+        pad_y: 7.,
+        min_row_height: 42.,
+        row_extra: 4.,
+        radius: 8.,
+        border: 1.,
+        min_col_width: 144.,
+        max_auto_columns: 5,
+    },
+    quote: QuoteSpec {
+        bar_width: 2.,
+        gap: 14.,
+    },
+    list: ListSpec {
+        indent: 24.,
+        item_gap: 4.,
+    },
+    inline_code_ratio: 0.875,
+    image_max_width: 680.,
+    caption_size: 12.,
+};
+
+impl Typography {
+    /// Phase-6 W0：由阅读偏好（字号 12–28 / 行高比 1.2–2.2）推导的排版规格。
+    ///
+    /// `z = 字号 / 16`：内容排版尺寸（正文、标题、块距、列表、引用、代码卡、表格、图片留白、
+    /// 公式、图表）按 `z` 等比缩放；行高比只作用于正文段落行高（`字号 × 行高比`）；
+    /// 页面框（列宽 / 左右页边 / 页首 / 页尾）固定不随字号缩放。默认 16 / 1.625 时与
+    /// [`TYPOGRAPHY`] 完全一致。
+    pub(crate) fn from_reading(font_size: u8, line_height: f32) -> Self {
+        let size = aimio_config::clamp_reading_font_size(font_size) as f32;
+        let ratio = aimio_config::clamp_reading_line_height(line_height);
+        let z = size / 16.;
+        let base = TYPOGRAPHY;
+        let scale_h = |h: HeadingSpec| HeadingSpec {
+            size: h.size * z,
+            line_height: h.line_height * z,
+            top: h.top * z,
+            bottom: h.bottom * z,
+        };
+        let c = &base.code;
+        let t = &base.table;
+        let d = &base.diagram;
+        Self {
+            body: TextSpec {
+                size,
+                line_height: size * ratio,
+            },
+            block_gap: base.block_gap * z,
+            page: base.page,
+            headings: std::array::from_fn(|i| scale_h(base.headings[i])),
+            title_h1: scale_h(base.title_h1),
+            heading_weight: base.heading_weight,
+            code: CodeSpec {
+                size: c.size * z,
+                line_height: c.line_height * z,
+                padding: c.padding * z,
+                radius: c.radius * z,
+                border: c.border,
+                header_height: c.header_height * z,
+                header_size: c.header_size * z,
+                body_pad_top: c.body_pad_top * z,
+                gutter_size: c.gutter_size * z,
+                gutter_gap: c.gutter_gap * z,
+            },
+            math: MathSpec {
+                display_size: base.math.display_size * z,
+                inline_size: base.math.inline_size * z,
+                pad_y: base.math.pad_y * z,
+            },
+            diagram: DiagramSpec {
+                font_size: d.font_size * z,
+                edge_label_size: d.edge_label_size * z,
+                node_pad_x: d.node_pad_x * z,
+                node_pad_y: d.node_pad_y * z,
+                radius: d.radius * z,
+                node_gap: d.node_gap * z,
+                layer_gap: d.layer_gap * z,
+                margin: d.margin * z,
+                edge_width: d.edge_width * z,
+                cluster_pad: d.cluster_pad * z,
+                node_label_max: d.node_label_max * z,
+                message_label_max: d.message_label_max * z,
+                actor_box_height: d.actor_box_height * z,
+                message_row: d.message_row * z,
+                note_row: d.note_row * z,
+                activation_width: d.activation_width * z,
+                pie_radius: d.pie_radius * z,
+                legend_swatch: d.legend_swatch * z,
+            },
+            table: TableSpec {
+                size: t.size * z,
+                line_height: t.line_height * z,
+                pad_x: t.pad_x * z,
+                pad_y: t.pad_y * z,
+                min_row_height: t.min_row_height * z,
+                row_extra: t.row_extra * z,
+                radius: t.radius * z,
+                border: t.border,
+                min_col_width: t.min_col_width * z,
+                max_auto_columns: t.max_auto_columns,
+            },
+            quote: QuoteSpec {
+                bar_width: base.quote.bar_width * z,
+                gap: base.quote.gap * z,
+            },
+            list: ListSpec {
+                indent: base.list.indent * z,
+                item_gap: base.list.item_gap * z,
+            },
+            inline_code_ratio: base.inline_code_ratio,
+            image_max_width: base.image_max_width,
+            caption_size: base.caption_size * z,
+        }
+    }
+
+    /// 某级标题规格（1..=6；越界收进范围）。
+    pub(crate) fn heading(&self, level: u8) -> HeadingSpec {
+        self.headings[(level.clamp(1, 6) - 1) as usize]
+    }
+
+    /// 首块 H1 用页面标题规格，其余按层级。
+    pub(crate) fn heading_at(&self, level: u8, first_block: bool) -> HeadingSpec {
+        if first_block && level == 1 {
+            self.title_h1
+        } else {
+            self.heading(level)
+        }
+    }
+}
+
+/// 阅读区渲染上下文（颜色 + 按偏好推导的排版）：各渲染环节的统一入口参数。
+///
+/// 实现 `Deref<Target = DocumentColors>`：既有 `style.text` 等取色写法照常可用；
+/// 排版规格取 `style.typo`。
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ReadingStyle {
+    pub(crate) colors: DocumentColors,
+    pub(crate) typo: Typography,
+}
+
+impl ReadingStyle {
+    pub(crate) fn new(is_dark: bool, font_size: u8, line_height: f32) -> Self {
+        Self {
+            colors: colors(is_dark),
+            typo: Typography::from_reading(font_size, line_height),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_defaults(is_dark: bool) -> Self {
+        Self::new(
+            is_dark,
+            aimio_config::READING_FONT_SIZE_DEFAULT,
+            aimio_config::READING_LINE_HEIGHT_DEFAULT,
+        )
+    }
+}
+
+impl std::ops::Deref for ReadingStyle {
+    type Target = DocumentColors;
+
+    fn deref(&self) -> &DocumentColors {
+        &self.colors
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reading_preferences_scale_content_and_keep_page_frame_fixed() {
+        let default = Typography::from_reading(16, 1.625);
+        assert_eq!(default.body.size, TYPOGRAPHY.body.size);
+        assert_eq!(default.body.line_height, TYPOGRAPHY.body.line_height);
+        assert_eq!(default.block_gap, TYPOGRAPHY.block_gap);
+        assert_eq!(default.heading(1).size, TYPOGRAPHY.heading(1).size);
+        assert_eq!(default.heading_at(1, true).size, TYPOGRAPHY.title_h1.size);
+        assert_eq!(default.code.size, TYPOGRAPHY.code.size);
+        assert_eq!(default.table.row_height(), TYPOGRAPHY.table.row_height());
+        assert_eq!(default.math.display_size, TYPOGRAPHY.math.display_size);
+        assert_eq!(default.diagram.font_size, TYPOGRAPHY.diagram.font_size);
+        assert_eq!(default.quote.gap, TYPOGRAPHY.quote.gap);
+        assert_eq!(default.list.indent, TYPOGRAPHY.list.indent);
+        assert_eq!(default.caption_size, TYPOGRAPHY.caption_size);
+        assert_eq!(default.page.top, TYPOGRAPHY.page.top);
+
+        // z = 24/16 = 1.5；行高比 2.0 → 正文行高 48；页面框固定。
+        let large = Typography::from_reading(24, 2.0);
+        assert_eq!(large.body.size, 24.);
+        assert_eq!(large.body.line_height, 48.);
+        assert_eq!(large.block_gap, 12.);
+        assert_eq!(large.heading(2).size, 33.);
+        assert_eq!(large.code.size, 21.);
+        assert_eq!(large.table.row_height(), (42. + 4.) * 1.5);
+        assert_eq!(large.math.inline_size, 24.);
+        assert_eq!(large.list.indent, 36.);
+        assert_eq!(large.page.top, 48.);
+        assert_eq!(large.page.bottom, 20.);
+        assert_eq!(large.page.margin_x, 24.);
+        assert_eq!(large.table.border, 1.);
+        assert_eq!(large.code.border, 1.);
+
+        // 越界输入按配置范围收敛。
+        let low = Typography::from_reading(1, 0.1);
+        assert_eq!(low.body.size, 12.);
+        assert_eq!(low.body.line_height, 12. * 1.2);
+        let high = Typography::from_reading(99, 9.0);
+        assert_eq!(high.body.size, 28.);
+        assert_eq!(high.body.line_height, 28. * 2.2);
+        let nan = Typography::from_reading(16, f32::NAN);
+        assert_eq!(nan.body.line_height, 26.);
+
+        let style = ReadingStyle::with_defaults(false);
+        assert!(!style.is_dark);
+        assert_eq!(style.typo.body.size, 16.);
+        assert!(style.highlight_bg.a > 0.);
+    }
+}

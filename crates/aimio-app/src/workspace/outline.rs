@@ -34,7 +34,9 @@ pub(crate) fn docked(app: &App, window_width: f32) -> bool {
         0.
     };
     let pane = window_width - rail;
-    let geo = crate::workspace::reading_geometry::geometry(pane, app.config.body_width, true);
+    let typo = app.typography();
+    let geo =
+        crate::workspace::reading_geometry::geometry(pane, app.config.body_width, true, &typo);
     geo.side_space() >= PANEL_WIDTH + PANEL_GAP
 }
 

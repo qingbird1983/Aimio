@@ -13,7 +13,7 @@ use cpui::{Align as TextAlign, RichTextUi, Ui};
 
 use self::build::{Align, Block, ImageSpec, Piece, WidthSpec, blocks_of};
 use crate::preview::code::CodeCtx;
-use crate::preview::document_theme::{DocumentColors, TYPOGRAPHY};
+use crate::preview::document_theme::ReadingStyle;
 use crate::preview::md_image;
 use crate::preview::md_inline;
 use crate::preview::md_view::{LinkClick, click_link};
@@ -40,7 +40,7 @@ pub(crate) fn render_block(
     ui: &mut Ui<'_>,
     base: &Path,
     value: &str,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     links: &mut Option<LinkClick>,
     code: &mut CodeCtx<'_>,
 ) {
@@ -61,7 +61,7 @@ pub(crate) fn render_paragraph(
     base: &Path,
     doc: &Document,
     node: &MdNode,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     links: &mut Option<LinkClick>,
     code: &mut CodeCtx<'_>,
 ) {
@@ -188,8 +188,8 @@ pub(crate) fn render_paragraph(
                                 &code.footnotes,
                             );
                         })
-                        .line_height(TYPOGRAPHY.body.line_height)
-                        .text_size(TYPOGRAPHY.body.size);
+                        .line_height(colors.typo.body.line_height)
+                        .text_size(colors.typo.body.size);
                     if let Some(url) = element.selectable().clicked_key() {
                         click_link(&url, links);
                     }
@@ -209,7 +209,7 @@ fn render_blocks(
     ui: &mut Ui<'_>,
     base: &Path,
     blocks: Vec<Block>,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     links: &mut Option<LinkClick>,
     code: &mut CodeCtx<'_>,
 ) {
@@ -257,7 +257,7 @@ fn render_images(
     ui: &mut Ui<'_>,
     base: &Path,
     images: &[ImageSpec],
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     code: &mut CodeCtx<'_>,
 ) {
     let mut index = 0;
@@ -285,7 +285,7 @@ fn render_image(
     ui: &mut Ui<'_>,
     base: &Path,
     image: &ImageSpec,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     code: &mut CodeCtx<'_>,
 ) {
     let width = image.width.map(|spec| match spec {
@@ -305,11 +305,7 @@ fn render_image(
 }
 
 /// 段落内联 HTML 片段 → rich_text runs（`kbd`/链接/粗斜体等；图片降级为链接文字）。
-pub(crate) fn inline_runs(
-    t: &mut RichTextUi<'_, '_, String>,
-    value: &str,
-    colors: &DocumentColors,
-) {
+pub(crate) fn inline_runs(t: &mut RichTextUi<'_, '_, String>, value: &str, colors: &ReadingStyle) {
     for block in blocks_of(value, colors.is_dark) {
         match block {
             Block::Rich { pieces, .. } | Block::Heading { pieces, .. } => {
@@ -344,7 +340,7 @@ fn render_rich(
     ui: &mut Ui<'_>,
     pieces: &[Piece],
     align: Align,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     links: &mut Option<LinkClick>,
 ) {
     let element = ui
@@ -354,8 +350,8 @@ fn render_rich(
             }
         })
         .w_fill()
-        .line_height(TYPOGRAPHY.body.line_height)
-        .text_size(TYPOGRAPHY.body.size)
+        .line_height(colors.typo.body.line_height)
+        .text_size(colors.typo.body.size)
         .text_align(text_align(align));
     if let Some(url) = element.selectable().clicked_key() {
         click_link(&url, links);
@@ -367,10 +363,10 @@ fn render_heading(
     level: u8,
     pieces: &[Piece],
     align: Align,
-    colors: &DocumentColors,
+    colors: &ReadingStyle,
     links: &mut Option<LinkClick>,
 ) {
-    let spec = TYPOGRAPHY.heading(level);
+    let spec = colors.typo.heading(level);
     let element = ui
         .rich_text::<String>(|t| {
             for piece in pieces {
@@ -386,7 +382,7 @@ fn render_heading(
     }
 }
 
-fn push_piece(t: &mut RichTextUi<'_, '_, String>, piece: &Piece, colors: &DocumentColors) {
+fn push_piece(t: &mut RichTextUi<'_, '_, String>, piece: &Piece, colors: &ReadingStyle) {
     let run = if let Some(url) = &piece.link {
         t.link(piece.text.clone(), url.clone())
     } else if piece.code {

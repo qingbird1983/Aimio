@@ -8,7 +8,7 @@
 
 use aimio_md::{Document, Node, NodeKind};
 
-use crate::preview::document_theme::TYPOGRAPHY;
+use crate::preview::document_theme::Typography;
 
 /// 未测块、也无法按类型估计时的默认高度。
 const DEFAULT_ROW: f32 = 48.;
@@ -35,6 +35,12 @@ pub(crate) struct Plan {
 }
 
 impl BlockWindow {
+    /// 阅读偏好变化：旧高度不再有效。
+    pub(crate) fn clear(&mut self) {
+        self.heights.clear();
+        self.range = None;
+    }
+
     /// 文档重解析后保留已测高度,只按新块数截断:编辑通常在局部,前缀高度仍然有效;
     /// 块数变少时去掉尾部,避免高度表比块多。
     pub(crate) fn retain(&mut self, count: usize) {
@@ -55,10 +61,10 @@ impl BlockWindow {
     }
 
     /// 按滚动偏移与视口高度算出本帧要声明的块区间。
-    pub(crate) fn plan(&self, doc: &Document, offset: f32, view_h: f32) -> Plan {
+    pub(crate) fn plan(&self, doc: &Document, offset: f32, view_h: f32, typo: &Typography) -> Plan {
         let blocks = doc.blocks();
         plan_heights(&self.heights, blocks.len(), offset, view_h, |index| {
-            estimate(&blocks[index])
+            estimate(&blocks[index], typo)
         })
     }
 
@@ -118,6 +124,12 @@ pub(crate) struct RowWindow {
 }
 
 impl RowWindow {
+    /// 阅读偏好变化：旧高度不再有效。
+    pub(crate) fn clear(&mut self) {
+        self.heights.clear();
+        self.range = None;
+    }
+
     /// 行数变化时截断尾部；编辑/回填通常保持前缀。
     pub(crate) fn retain(&mut self, count: usize) {
         if self.heights.len() > count {
@@ -153,14 +165,15 @@ impl RowWindow {
 }
 
 /// 未测块的高度估计:按块类型与排版规格表,误差远小于统一默认值。
-fn estimate(node: &Node) -> f32 {
-    let body = TYPOGRAPHY.body;
-    let code = &TYPOGRAPHY.code;
-    let table = &TYPOGRAPHY.table;
-    let gap = TYPOGRAPHY.block_gap;
+fn estimate(node: &Node, typo: &Typography) -> f32 {
+    let body = typo.body;
+    let code = &typo.code;
+    let table = &typo.table;
+    let gap = typo.block_gap;
+    let z = body.size / 16.;
     match node.kind() {
         NodeKind::Heading { depth } => {
-            let spec = TYPOGRAPHY.heading(*depth);
+            let spec = typo.heading(*depth);
             spec.line_height + spec.top.min(spec.bottom) + spec.bottom
         }
         NodeKind::Code { lang, value } => {
@@ -169,7 +182,8 @@ fn estimate(node: &Node) -> f32 {
                 .is_some_and(|language| language.eq_ignore_ascii_case("mermaid"))
             {
                 // 图表块按源码行数估高（接近实际布局，减少滚动跳动；进入窗口后以实测回写）。
-                (120.0 + value.lines().count().max(1) as f32 * 28.0).clamp(200.0, 640.0)
+                ((120.0 + value.lines().count().max(1) as f32 * 28.0) * z)
+                    .clamp(200.0 * z, 640.0 * z)
             } else {
                 code.header_height
                     + code.padding * 2.
@@ -177,29 +191,30 @@ fn estimate(node: &Node) -> f32 {
                     + value.lines().count().max(1) as f32 * code.line_height
             }
         }
-        NodeKind::Yaml { value } => 36. + value.lines().count() as f32 * 20.,
+        NodeKind::Yaml { value } => (36. + value.lines().count() as f32 * 20.) * z,
         NodeKind::Table { .. } => {
             table.pad_y * 2. + (node.children().len().max(1)) as f32 * table.row_height()
         }
-        NodeKind::List { .. } => gap + node.children().len() as f32 * 30.,
-        NodeKind::Blockquote => gap + node.children().len() as f32 * 56.,
-        NodeKind::ThematicBreak => 20.,
+        NodeKind::List { .. } => gap + node.children().len() as f32 * 30. * z,
+        NodeKind::Blockquote => gap + node.children().len() as f32 * 56. * z,
+        NodeKind::ThematicBreak => 20. * z,
         NodeKind::Html { value } => {
             // HTML 块多为图片/空壳标签/单行文本；图片给中等估高，其余给小高度，实测后回填。
             if value.contains("<img") || value.contains("<picture") {
-                180.0
+                180. * z
             } else {
-                24.0
+                24. * z
             }
         }
-        NodeKind::Math { .. } => TYPOGRAPHY.math.display_size * 1.6 + TYPOGRAPHY.math.pad_y * 2.,
+        NodeKind::Math { .. } => typo.math.display_size * 1.6 + typo.math.pad_y * 2.,
         // 引用式链接/图片定义块：隐藏且不占高（实测也回填 1px）。
         NodeKind::Definition { .. } => 1.0,
         NodeKind::Paragraph => {
             let chars = chars(node) as f32;
-            (chars / PARA_CHARS).ceil().max(1.) * body.line_height + gap
+            let per_line = (PARA_CHARS / z).max(8.);
+            (chars / per_line).ceil().max(1.) * body.line_height + gap
         }
-        _ => DEFAULT_ROW,
+        _ => DEFAULT_ROW * z,
     }
 }
 
@@ -227,25 +242,31 @@ mod tests {
     fn plan_covers_the_view_with_overscan() {
         let doc = Document::parse("# a\n\nb\n\nc\n\n# d\n").expect("parses");
         let block_count = doc.blocks().len();
+        let typo = Typography::from_reading(16, 1.625);
         // 每块 100px 已测。
         let window = window_with(&vec![100.; block_count]);
-        let plan = window.plan(&doc, 0., 300.);
+        let plan = window.plan(&doc, 0., 300., &typo);
         assert_eq!(plan.start, 0);
         assert!(plan.end <= block_count);
         assert_eq!(plan.tops.len(), block_count + 1);
         assert!((plan.total - 100. * block_count as f32).abs() < 0.01);
         // 滚到深处:窗口起点随之后移(超过余量)。
-        let mid = window.plan(&doc, 2000., 300.);
+        let mid = window.plan(&doc, 2000., 300., &typo);
         assert!(mid.start > 0);
     }
 
     #[test]
     fn unmeasured_blocks_use_type_estimates() {
         let doc = Document::parse("# title\n\n```\nline\nline\n```\n").expect("parses");
-        let plan = window_with(&[]).plan(&doc, 0., 600.);
+        let typo = Typography::from_reading(16, 1.625);
+        let plan = window_with(&[]).plan(&doc, 0., 600., &typo);
         // 标题与代码块都按类型估出正高度,不是统一的 0。
         assert!(plan.total > 0.);
         assert!(plan.tops.windows(2).all(|pair| pair[1] > pair[0]));
+        // 字号放大后估高同步变大（z = 24/16 = 1.5）。
+        let large = Typography::from_reading(24, 1.625);
+        let big = window_with(&[]).plan(&doc, 0., 600., &large);
+        assert!(big.total > plan.total);
     }
 
     #[test]
@@ -268,7 +289,8 @@ mod tests {
     #[test]
     fn definition_blocks_estimate_almost_no_height() {
         let doc = Document::parse("[ref]: https://example.com\n\n正文段落\n").expect("parses");
-        let plan = window_with(&[]).plan(&doc, 0., 600.);
+        let typo = Typography::from_reading(16, 1.625);
+        let plan = window_with(&[]).plan(&doc, 0., 600., &typo);
         let definition = plan.tops[1] - plan.tops[0];
         let paragraph = plan.tops[2] - plan.tops[1];
         assert!(definition <= 2.0, "definition estimate: {definition}");

@@ -88,10 +88,12 @@ fn render_page(app: &mut App, ui: &mut cpui::Ui<'_>) {
 ///
 /// 滚动条由 scroll 容器绘制,必须贴 pane 边;两侧空白区因此也在滚动命中区内。
 fn reading(app: &mut App, ui: &mut cpui::Ui<'_>, capped: bool) {
+    let typo = app.typography();
     let geo = crate::workspace::reading_geometry::geometry(
         ui.available_width(),
         app.config.body_width,
         capped,
+        &typo,
     );
     ui.column().w_fill().h_fill().children(|ui| {
         reading_body(app, ui, geo);
@@ -104,8 +106,18 @@ fn reading_body(
     geo: crate::workspace::reading_geometry::ReadingGeometry,
 ) {
     let is_dark = ui.theme().is_dark();
-    let colors = crate::preview::document_theme::colors(is_dark);
-    let page = crate::preview::document_theme::TYPOGRAPHY.page;
+    let style = app.reading_style(is_dark);
+    let page = style.typo.page;
+    // 阅读偏好变化（字号/行距）后旧高度表失效；原文与译文两套窗口一起清空。
+    let style_key = app.reading_style_key();
+    if app.reading_style_key != Some(style_key) {
+        if app.reading_style_key.is_some() {
+            app.block_window.clear();
+            app.translation_window.clear();
+        }
+        app.reading_style_key = Some(style_key);
+    }
+    let colors = style;
     let base = app.image_base.clone();
     if app.translation_on {
         // 译文视图与原文共用阅读滚动外壳(列宽/页边距在 translate_view 内部)。
