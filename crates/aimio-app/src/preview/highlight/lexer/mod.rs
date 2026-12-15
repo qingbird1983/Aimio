@@ -29,13 +29,17 @@ pub enum LineState {
     Backtick,
     DoubleQuote,
     SingleQuote,
-    Raw0,
-    Raw1,
-    Raw2,
+    /// Rust 原始字符串的跨行状态：`hashes` = `r###"` 的 `#` 数。参数化而不是
+    /// 固定三档——旧 `Raw0..Raw2` 让 `r###"…"###`（3 个 `#`）查表落空，字符串从
+    /// 首个 `"` 提前闭合、内部引号全错色（审计 13·33）。
+    Raw(u8),
     Fence {
         tilde: bool,
         language: u8,
-        inner: u8,
+        /// 内嵌语言的跨行状态，`compact` 编码。u32：压缩域要装得下 heredoc
+        /// （16 位 tag）等大负载状态——此前是 u8，heredoc / 块标量 / CppRaw 等
+        /// 落入 `_ => 0` 被压平，内嵌代码块的跨行着色全错（审计 13·31）。
+        inner: u32,
     },
     CppRaw(u16),
     Heredoc(u16),
@@ -49,13 +53,25 @@ pub enum LineState {
     Tag(u8),
     Embedded {
         script: bool,
-        inner: u8,
+        /// 内嵌语言的行首状态，`compact` 编码（同 [`LineState::Fence::inner`]）。
+        inner: u32,
     },
     StyleValue,
     BlockScalar(u8),
 }
 
-fn compact(state: LineState) -> u8 {
+/// 压缩域的高位段标记（审计 13·31）：0x00..=0xFF 是既有单字节编码，新变体各占
+/// 一个高位段。Fence 嵌套（markdown 内嵌 markdown）没有编码——递归状态装不下，
+/// 降级为 Normal（与旧行为一致，罕见场景）。
+const COMPACT_HEREDOC: u32 = 0x0100_0000;
+const COMPACT_CPP_RAW: u32 = 0x0200_0000;
+const COMPACT_BLOCK_SCALAR: u32 = 0x0300_0000;
+const COMPACT_PERCENT: u32 = 0x0400_0000;
+const COMPACT_EMBEDDED_SCRIPT: u32 = 0x0500_0000;
+const COMPACT_EMBEDDED_STYLE: u32 = 0x0600_0000;
+const COMPACT_RAW: u32 = 0x0700_0000;
+
+fn compact(state: LineState) -> u32 {
     match state {
         LineState::Backtick => 1,
         LineState::StyleValue => 2,
@@ -63,21 +79,34 @@ fn compact(state: LineState) -> u8 {
         LineState::TripleSingle => 4,
         LineState::DoubleQuote => 5,
         LineState::SingleQuote => 6,
-        LineState::Raw0 => 7,
-        LineState::Raw1 => 8,
-        LineState::Raw2 => 9,
-        LineState::BlockString(index) if index < 0x10 => 0x10 | index,
-        LineState::Tag(kind) if kind < 0x10 => 0x20 | kind,
+        LineState::Raw(hashes) if hashes <= 2 => 7 + hashes as u32,
+        LineState::Raw(hashes) => COMPACT_RAW | hashes as u32,
+        LineState::BlockString(index) if index < 0x10 => 0x10 | index as u32,
+        LineState::Tag(kind) if kind < 0x10 => 0x20 | kind as u32,
         LineState::BlockComment { index, depth } if index < 8 && depth < 8 => {
-            0x40 | index << 3 | depth
+            0x40 | (index as u32) << 3 | depth as u32
         }
-        LineState::LongString(level) if level < 0x40 => 0x80 | level,
-        LineState::LongComment(level) if level < 0x40 => 0xC0 | level,
+        LineState::LongString(level) if level < 0x40 => 0x80 | level as u32,
+        LineState::LongComment(level) if level < 0x40 => 0xC0 | level as u32,
+        LineState::Heredoc(tag) => COMPACT_HEREDOC | tag as u32,
+        LineState::CppRaw(hash) => COMPACT_CPP_RAW | hash as u32,
+        LineState::BlockScalar(indent) => COMPACT_BLOCK_SCALAR | indent as u32,
+        LineState::Percent { open, depth } if open < 8 && depth < 8 => {
+            COMPACT_PERCENT | (open as u32) << 3 | depth as u32
+        }
+        LineState::Embedded {
+            script: true,
+            inner,
+        } => COMPACT_EMBEDDED_SCRIPT | inner,
+        LineState::Embedded {
+            script: false,
+            inner,
+        } => COMPACT_EMBEDDED_STYLE | inner,
         _ => 0,
     }
 }
 
-fn expand(inner: u8) -> LineState {
+fn expand(inner: u32) -> LineState {
     match inner {
         1 => LineState::Backtick,
         2 => LineState::StyleValue,
@@ -85,29 +114,58 @@ fn expand(inner: u8) -> LineState {
         4 => LineState::TripleSingle,
         5 => LineState::DoubleQuote,
         6 => LineState::SingleQuote,
-        7 => LineState::Raw0,
-        8 => LineState::Raw1,
-        9 => LineState::Raw2,
-        0x10..=0x1F => LineState::BlockString(inner & 0x0F),
-        0x20..=0x2F => LineState::Tag(inner & 0x0F),
+        7 => LineState::Raw(0),
+        8 => LineState::Raw(1),
+        9 => LineState::Raw(2),
+        0x10..=0x1F => LineState::BlockString((inner & 0x0F) as u8),
+        0x20..=0x2F => LineState::Tag((inner & 0x0F) as u8),
         0x40..=0x7F => LineState::BlockComment {
-            index: (inner >> 3) & 7,
-            depth: (inner & 7).max(1),
+            index: ((inner >> 3) & 7) as u8,
+            depth: (inner & 7).max(1) as u8,
         },
-        0x80..=0xBF => LineState::LongString(inner & 0x3F),
-        0xC0..=0xFF => LineState::LongComment(inner & 0x3F),
+        0x80..=0xBF => LineState::LongString((inner & 0x3F) as u8),
+        0xC0..=0xFF => LineState::LongComment((inner & 0x3F) as u8),
+        _ if inner & 0xFF00_0000 == COMPACT_HEREDOC => LineState::Heredoc((inner & 0xFFFF) as u16),
+        _ if inner & 0xFF00_0000 == COMPACT_CPP_RAW => LineState::CppRaw((inner & 0xFFFF) as u16),
+        _ if inner & 0xFF00_0000 == COMPACT_BLOCK_SCALAR => {
+            LineState::BlockScalar((inner & 0xFF) as u8)
+        }
+        _ if inner & 0xFF00_0000 == COMPACT_PERCENT => LineState::Percent {
+            open: ((inner >> 3) & 7) as u8,
+            depth: (inner & 7) as u8,
+        },
+        _ if inner & 0xFF00_0000 == COMPACT_EMBEDDED_SCRIPT => LineState::Embedded {
+            script: true,
+            inner: inner & 0x00FF_FFFF,
+        },
+        _ if inner & 0xFF00_0000 == COMPACT_EMBEDDED_STYLE => LineState::Embedded {
+            script: false,
+            inner: inner & 0x00FF_FFFF,
+        },
+        _ if inner & 0xFF00_0000 == COMPACT_RAW => LineState::Raw((inner & 0xFF) as u8),
         _ => LineState::Normal,
     }
 }
 
-const _: () = assert!(size_of::<LineState>() <= 4);
+const _: () = assert!(size_of::<LineState>() <= 8);
 
 const HEREDOC_DASH: u16 = 0x8000;
 const HEREDOC_QUOTED: u16 = 0x4000;
 const HEREDOC_HASH: u16 = 0x3FFF;
 
-const RAW_CLOSE: [&str; 3] = ["\"", "\"#", "\"##"];
-const RAW_STATES: [LineState; 3] = [LineState::Raw0, LineState::Raw1, LineState::Raw2];
+/// 0–8 个 `#` 的静态收尾串（Span 借用静态串，零分配；9 个以上的 raw string
+/// 不存在于现实代码，`raw_opening` 直接拒绝）。
+const RAW_CLOSE: [&str; 9] = [
+    "\"",
+    "\"#",
+    "\"##",
+    "\"###",
+    "\"####",
+    "\"#####",
+    "\"######",
+    "\"#######",
+    "\"########",
+];
 
 const MAX_TEMPLATE_DEPTH: u8 = 8;
 
@@ -290,9 +348,9 @@ impl LineState {
             LineState::DoubleQuote => Some(quoted_span(language, "\"", false, plain, self)),
             LineState::SingleQuote => Some(quoted_span(language, "'", true, plain, self)),
             LineState::Backtick => Some(backtick_span(language)),
-            LineState::Raw0 | LineState::Raw1 | LineState::Raw2 => {
-                let hashes = RAW_STATES.iter().position(|&s| s == self)?;
-                Some(literal_span(RAW_CLOSE[hashes], TokenKind::String, self))
+            LineState::Raw(hashes) => {
+                let close = RAW_CLOSE.get(hashes as usize)?;
+                Some(literal_span(close, TokenKind::String, self))
             }
             LineState::BlockString(index) => block_string_span(language, index),
             _ => None,
@@ -360,6 +418,11 @@ struct Lexer<'a> {
     pub(super) expect_property: bool,
     pub(super) table_row: bool,
     pub(super) in_value: bool,
+    /// 强调匹配的负缓存 `(mark, len)`：本行内该 (标记, 长度) 的开头已确认找不到
+    /// 等长收尾。相同参数的后续开头直接短路——否则 `**a **a **a …` 这类病态行上
+    /// 每个 mark 位置都重新扫到行尾，O(n²)（审计 13·35）。合法输入不受影响：
+    /// 不同 (mark, len) 的配对照常尝试。每行新建 Lexer，天然行内有效。
+    pub(super) emphasis_dead: Option<(char, usize)>,
 }
 
 impl<'a> Lexer<'a> {
@@ -381,6 +444,7 @@ impl<'a> Lexer<'a> {
             expect_property: false,
             in_value: false,
             table_row: false,
+            emphasis_dead: None,
         }
     }
 }

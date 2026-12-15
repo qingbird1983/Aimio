@@ -224,7 +224,7 @@ impl Lexer<'_> {
     /// 的位置；本行内没有结束标签时返回下一行开头的状态。
     ///
     /// `inner` 是内嵌语言的行首状态，编码方式见 [`compact`]。
-    fn embedded(&mut self, from: usize, script: bool, inner: u8) -> Result<usize, LineState> {
+    fn embedded(&mut self, from: usize, script: bool, inner: u32) -> Result<usize, LineState> {
         let chars = self.chars;
         let tags: &[&str] = if script {
             self.language.script_tags

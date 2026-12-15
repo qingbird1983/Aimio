@@ -217,6 +217,11 @@ impl Lexer<'_> {
         let mark = chars[i];
         let open = scan(chars, i, |c| c == mark);
         let len = open - i;
+        // 负缓存(审计 13·35):同 (mark, len) 已确认全行无收尾时直接短路——
+        // 后续开头的扫描区间是已失败区间的子集,结果必然相同。
+        if self.emphasis_dead == Some((mark, len)) {
+            return open;
+        }
         let word = |c: Option<&char>| c.is_some_and(|c| c.is_alphanumeric());
         if chars.get(open).is_none_or(|c| c.is_whitespace())
             || (mark == '_' && i > 0 && word(chars.get(i - 1)))
@@ -241,6 +246,7 @@ impl Lexer<'_> {
             }
             j = run_end;
         }
+        self.emphasis_dead = Some((mark, len));
         open
     }
 

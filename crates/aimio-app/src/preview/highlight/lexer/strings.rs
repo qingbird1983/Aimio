@@ -39,7 +39,12 @@ impl Lexer<'_> {
         if !rust && hashes == 0 {
             return None;
         }
-        let state = *RAW_STATES.get(hashes)?;
+        // `#` 数参数化(审计 13·33):不再限于 0–2;9 个以上不在收尾表内,拒绝
+        // (现实代码不存在,降级纯文本着色)。
+        if hashes >= RAW_CLOSE.len() {
+            return None;
+        }
+        let state = LineState::Raw(hashes as u8);
         (chars.get(j + hashes) == Some(&'"')).then_some((j + hashes + 1 - i, state))
     }
 

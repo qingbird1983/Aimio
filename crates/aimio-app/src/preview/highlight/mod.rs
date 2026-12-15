@@ -339,6 +339,75 @@ mod tests {
         assert!(shell[1].iter().any(|(_, kind)| *kind == TokenKind::String));
     }
 
+    /// 审计 13·31:markdown 围栏**内嵌**语言的跨行状态必须经 compact/expand 完整
+    /// 存活——此前 Heredoc / BlockScalar 落入 `_ => 0` 被压平,内嵌行以 Normal 重扫,
+    /// heredoc 体不再是字符串色、结束行永远识别不到(顶层直连路径不受影响,两条
+    /// 路径行为不一致)。
+    #[test]
+    fn embedded_fence_states_survive_line_breaks() {
+        let source = "```bash\ncat <<EOF\nhello $HOME\nEOF\necho done\n```\n";
+        let lines = tokens_by_line("markdown", source);
+        // heredoc 体行(hello $HOME)按字符串着色。
+        assert!(
+            lines[2].iter().any(|(_, kind)| *kind == TokenKind::String),
+            "heredoc body must stay string-colored: {:?}",
+            lines[2]
+        );
+        // 结束行 EOF 也要被识别(它不是普通代码,其后 echo 恢复正常着色)。
+        assert!(
+            lines[4]
+                .iter()
+                .any(|(text, kind)| text.contains("echo") && *kind == TokenKind::Builtin),
+            "code after the heredoc must resume normal coloring: {:?}",
+            lines[4]
+        );
+
+        // 内嵌 yaml 块标量:缩进体按字符串着色。
+        let yaml = tokens_by_line(
+            "markdown",
+            "```yaml\nblock: |\n  indented text\nnext: 1\n```\n",
+        );
+        assert!(
+            yaml[2].iter().any(|(_, kind)| *kind == TokenKind::String),
+            "block scalar body must stay string-colored: {:?}",
+            yaml[2]
+        );
+    }
+
+    /// 审计 13·33:Rust 原始字符串的 `#` 数不再限于 0–2——`r###"…"###` 里的引号
+    /// 不提前闭合。
+    #[test]
+    fn rust_raw_strings_take_any_hash_count_up_to_eight() {
+        let source = "let a = r\"plain\";\nlet b = r###\"has \"quotes\" inside\"###;\n";
+        let lines = tokens_by_line("rust", source);
+        // r### 串的内容(含内部引号)整体是一个字符串 token。
+        let strings: Vec<&str> = lines[1]
+            .iter()
+            .filter(|(_, kind)| *kind == TokenKind::String)
+            .map(|(text, _)| text.as_str())
+            .collect();
+        assert!(
+            strings
+                .iter()
+                .any(|s| s.contains("has") && s.contains("inside")),
+            "the whole raw string must be one string token: {strings:?}"
+        );
+    }
+
+    /// 审计 13·35:无配对收尾的病态强调行不再 O(n²)——负缓存让相同 (mark, len)
+    /// 的重复扫描短路。10k 字符此前 ≈10⁸ 次字符比较(数百毫秒),现在 O(n)。
+    #[test]
+    fn pathological_emphasis_lines_finish_quickly() {
+        let line = "**a ".repeat(2500);
+        let start = std::time::Instant::now();
+        let _ = highlight_source(resolve_fence("markdown"), &line);
+        let elapsed = start.elapsed();
+        assert!(
+            elapsed < std::time::Duration::from_millis(100),
+            "pathological emphasis line took {elapsed:?}"
+        );
+    }
+
     #[test]
     fn byte_offsets_handle_multibyte_prefixes() {
         let src = "// 注释\nlet 名 = \"值\";\n";
