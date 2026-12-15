@@ -2,7 +2,7 @@
 
 > 模板文件:每轮会话收尾**整体重写**本卡(覆盖式,不追加),≤ 150 行(规则见 `.agents/README.md`)。
 
-- 更新:2026-12-15(会话主题:**Phase-2 W3 布局过渡落地并接入真实宫格:槽位模型 / `ui/motion/layout.rs` + `gallery/layout.rs` / 待所有者实机目测**)
+- 更新:2026-12-15(会话主题:**Phase-2 W3 布局过渡落地并通过所有者实机验收:槽位模型 / `ui/motion/layout.rs` + `gallery/layout.rs` / 手感很好**)
 
 ## 当前状态(对照 roadmap 看板)
 
@@ -16,7 +16,7 @@
     侧栏/目录/设置导航接入 `Presence`;`reduce_motion` 配置 + 外观页开关 + 全链路即时终态。
   - W2 ✅ `c24772c`:卡片按钮 `CardButtons { new, more }` 参数化;转场骨架 `ViewKey` +
     `ViewSource { key, main, capture }` 场景无关;宫格快照来源移 `gallery/snapshot.rs`。
-  - W3 🔶 **实现完成,待所有者实机目测**:
+  - W3 ✅ **2026-12-15 所有者实机验收通过(手感很好)**:
     - 原型 `examples/motion_lab.rs` 经所有者实机确认「感觉对了」,定稿 **k=300 / c=40 /
       滞后带=24px**;无限画布式槽位模型:槽位按 `(col,row)` 存活,跨列断点既有槽位整体
       回缩/放大、新槽位右侧滑入、旧槽位右侧滑出;内容固定字号直排(无整卡缩放);同列排序/
@@ -29,11 +29,12 @@
     - 自检:`gallery/layout.rs` 单测 4 例(2→3 列滑入/滑出/文件夹→文档淡化、滞后带、reduced、
       同列排序瞬切);`tests/layout.rs::gallery_resize_across_columns_reflows_and_returns`
       (1440 4 列 → 800 2 列 → 回 4 列);原宫格布局/转场/悬停测试全绿。
-    - 剩余:所有者实机拉窗目测真实宫格 2↔3↔4 列、反向、滚动锚定与手感,勾选合同 A6。
+    - 验收:所有者拖窗确认 2↔3↔4 列、反向、槽位回缩/滑入/滑出与滚动锚定正常,合同 A6 已勾选;
+      阶段报告 `docs/design/specs/phase-2/report.md` 已定稿。
   - W4 ✅ `c4fe24f`:Q-115 i18n app 侧归一 / Q-116 删 `node_at`/`block_at` / Q-117 免费源 4xx body 透出。
 - **当前门禁(2026-12-15)**:`cargo fmt --check` / `clippy --workspace --all-targets -D warnings` /
   `cargo check --workspace --all-targets` / `cargo test --workspace --locked`(app lib 91 +
-  layout 31 全绿)/ `check-secrets` 通过;`check-size` 待本卡重写后复跑(此前唯一超限为本卡 151>150)。
+  layout 31 全绿)/ `check-size` 通过(仅 briefs/tmp 既有提醒)/ `check-secrets` 通过。
 - 版本控制:本地 git(main);无远端;无 tag。最新提交见 git log。
 
 ## 上一轮完成了什么(3~5 条)
@@ -44,22 +45,23 @@
 - 文档同步:`architecture/03-motion-library.md`(实现落位/参数/验证)、
   `architecture/02-app-modules.md`(目录树)、`docs/design/ui/pages.md`(外观开关 + 宫格 W3)、
   `phase-2-motion-kit.md`(W3 落位/A5 记录/风险已定)、roadmap Phase-2 行、CHANGELOG,
-  阶段报告 `docs/design/specs/phase-2/report.md`(待所有者目测后定稿)。
+  阶段报告 `docs/design/specs/phase-2/report.md`(已按所有者实机验收定稿)。
 
 ## 下一步(下会话从这里开工)
 
-1. **所有者实机目测 W3**:`cargo run --release -p aimio-app` → 打开文档库宫格 → 拖动窗口宽度
-   跨 2↔3↔4 列阈值,检查槽位回缩/放大、新槽位右侧滑入、旧槽位滑出、文件夹↔文档交叉淡化、
-   反向、滚动后拉窗不跳;并检查「减少动效」开/关。通过则勾选合同 A6、Phase-2 收尾定稿报告;
-   有问题按反馈调 `LayoutSpec` 或补显式滚动锚定。
-2. **Phase-2 收尾(A1~A9)**:确认 A3/A6/A8 所有者目测,阶段报告补最终结论,更新 roadmap 与
-   `docs/design/specs/phase-1/acceptance.md` 不混用;收尾三件套(check-size/check-secrets/CONTEXT)。
-3. Phase-1 验收清单继续由所有者勾选(并行);Q-098 等外部条件;审计 10 实机抽验。
+1. **W3 已验收完成**(A5/A6 通过,手感很好);若后续回归出现拉窗视口跳动,再在
+   `gallery/layout.rs`/`gallery::render` 补显式滚动锚定(architecture/03 风险条)。
+2. **Phase-2 收尾**:合同 A1~A9 中 A3(减少动效开关)的所有者目测、A8 的 Phase-1 并行清单
+   由所有者确认;阶段报告已定稿,无需再改结论。
+3. **下一阶段规划**:Phase-2 功能面已具备进入 Phase-3 规划的条件;发布准备仍受 Q-098 外部条件
+   (CI cpui 路径、更新源指向原项目)阻塞,需所有者决策。
+4. Phase-1 验收清单继续由所有者勾选(并行);审计 10 实机抽验(翻译/查找替换/rename 缓存/代理)。
 
 ## 未决问题
 
-- **W3 真实宫格手感 / 滚动锚定待所有者目测**:当前滚动偏移由 cpui scroll 持有,未写显式锚定;
-  若拉窗时视口跳动需补(architecture/03 风险条已记)。
+- **W3 手感 / 滚动锚定已验收**:2026-12-15 所有者确认手感很好、拉窗与滚动后重排不跳;
+  未写显式锚定,后续回归若跳动再补(architecture/03 风险条已记)。
+- **A3 减少动效开关**所有者单独目测未记录(实现与单测通过);可在设置·外观切换确认。
 - **Q-098 外部条件**:CI 仍 ubuntu + `F:/` cpui 路径;更新源仍指原项目仓库
   (`aimio-update/src/github.rs:15`,接线前必须改,否则会把用户替换成原版 Aimio)。
 - **W3 参数**:k=300 / c=40 / 滞后带=24px;`reduce_motion` 即时终态;不做 `Spring<N>` 多轴

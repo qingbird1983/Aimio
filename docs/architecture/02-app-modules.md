@@ -178,7 +178,7 @@ crates/aimio-app/src/
 Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSpring` 归 `gallery/motion.rs`、
 接入 `reduce_motion`；W2 卡片按钮参数化、转场骨架按「视图键 + 快照渲染函数」解耦（宫格来源在
 `gallery/snapshot.rs`）；W3 布局过渡落 `ui/motion/layout.rs` 原语 + `gallery/layout.rs` 槽位状态机并
-接入真实宫格（待所有者实机目测）。
+接入真实宫格（2026-12-15 已通过所有者实机验收）。
 
 ### 组职责与负范围
 
@@ -250,7 +250,7 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
 - **布局过渡（Phase-2 W3）**：窗口拉伸 / 列数断点的槽位重排已实现（`ui/motion/layout.rs` 通用原语
   + `gallery/layout.rs` 槽位状态机 + `gallery/mod.rs` 绝对定位渲染）；槽位按 `(col,row)` 存活，
   不做按卡片 id 的飞行或卡片排序/增删动画（详见 [03-motion-library](03-motion-library.md)）。
-  待所有者实机目测手感与滚动锚定。
+  2026-12-15 所有者实机验收通过（手感很好；滚动锚定无跳动）。
 - **动效组件化**：W1（`ui/motion` 子模块拆分、宫格常数归位、`reduce_motion`）、W2（卡片按钮
   参数化、转场骨架与快照来源解耦）已完成；W3 实现完成待目测，按
   [phase-2 合同](../design/plans/phase-2-motion-kit.md) 收尾。

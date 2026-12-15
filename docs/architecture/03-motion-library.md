@@ -38,7 +38,7 @@
 | 悬停按钮浮现 | flap 弹簧值 × 透明度 | 卡片 + / ⋯ | 随卡片组件复用；按钮集合需参数化 | `gallery` 卡片组件 |
 | 即时 hover 变色 | `ui.local_mut` + 颜色 mix | 顶栏按钮、窗控 | 简单、多处 | 观察，暂不抽 |
 | 流式刷新节流 | `request_repaint_after(150ms)` | 翻译 | 性能，非动效 | 忽略 |
-| **网格重排**（窗口拉伸 / 列数断点） | ✅ W3 已接入（待所有者实机目测） | 宫格（浏览 + 待实现的仓库宫格） | 多场景通用 | 槽位模型 + 单轴网格弹簧 + `Slide` |
+| **网格重排**（窗口拉伸 / 列数断点） | ✅ W3 已接入并通过实机验收（2026-12-15） | 宫格（浏览 + 待实现的仓库宫格） | 多场景通用 | 槽位模型 + 单轴网格弹簧 + `Slide` |
 
 ## 模块划分（现状）
 
@@ -61,7 +61,7 @@ gallery/
 W1 已完成 `mod` / `spring` / `presence` 拆分、宫格常数与 `CardSpring` 归位、`Presence` 接入与
 `reduce_motion`；W2 已完成卡片悬停按钮 `CardButtons` 参数化（空集不画按钮）与转场骨架解耦
 （`ViewKey` + `ViewSource { key, main, capture }`）；W3 已落 `ui/motion/layout.rs` 通用原语与
-`gallery/layout.rs` 宫格槽位状态机并接入宫格（待所有者实机目测）。
+`gallery/layout.rs` 宫格槽位状态机并接入宫格（2026-12-15 已通过所有者实机验收）。
 
 ## 关键设计与约束
 
@@ -158,7 +158,7 @@ pub(crate) fn presence(ui, key, present: bool, reduced: bool) -> PresenceValue;
 落位：仓库管理的业务文件未来可以独立成组（`repo/`；涉及 Git 集成时先走 ADR），但**卡片、动效、
 转场仍属 `gallery` 组件层**；现在不预建，等实现时按本表落位。
 
-## 布局过渡：网格重排（W3 已落地，待所有者实机验收）
+## 布局过渡：网格重排（W3 已落地，2026-12-15 实机验收通过）
 
 宫格卡片数量变化时（2×2 → 3×3 → 4×4 及反向），卡片位置与尺寸都会变，需要平滑过渡。
 这是当前唯一缺失的动效形态，也是验证「先原型、后归一」是否跑通的试点。
@@ -230,7 +230,7 @@ State::update(now, dir, body, cards, has_folders, scroll_offset, viewport_h, red
 3. ✅ 宫格接入与自检：`gallery/layout.rs` 单测 4 例（2→3 列滑入/滑出/文件夹→文档淡化、收敛、
    滞后带、reduced 即时终态、同列排序瞬时替换）；`tests/layout.rs` 离屏集成测试
    `gallery_resize_across_columns_reflows_and_returns`（1440 4 列 → 800 2 列 → 回 4 列）；
-   既有宫格布局/转场/悬停测试全绿。**待所有者实机目测手感与滚动锚定。**
+   既有宫格布局/转场/悬停测试全绿。**2026-12-15 所有者实机验收通过（手感很好）。**
 
 **验证标准（组件化跑通判据）**：仓库宫格接入时，只提供槽位数据与 `LayoutSpec`，不改
 `ui/motion/layout.rs` 与 `gallery/layout.rs` 的通用槽位逻辑；若需要改，说明接口抽象错了，回到原型修正。
@@ -244,9 +244,9 @@ State::update(now, dir, body, cards, has_folders, scroll_offset, viewport_h, red
 4. ✅ W1：接入 `reduce_motion`（配置 + 外观页开关 + `Spring::snap` / `Presence` / 转场显式判断）。
 5. ✅ W2：卡片悬停按钮参数化（`CardButtons { new, more }`，空集不画按钮），再复用 `card_view`。
 6. ✅ W2：转场骨架与快照来源解耦（`ViewKey` + `ViewSource`「视图键 + 主区矩形 + 快照渲染函数」）。
-7. 🔶 W3：`examples/motion_lab.rs` 原型与参数定稿（k=300 / c=40 / 滞后带 24px）→
+7. ✅ W3：`examples/motion_lab.rs` 原型与参数定稿（k=300 / c=40 / 滞后带 24px）→
    `ui/motion/layout.rs`（LayoutSpec / hysteresis_cols / Slide）+ `gallery/layout.rs` 槽位状态机
-   + 真实宫格接入 + 单测/离屏集成测试 → **待所有者实机目测**（A5/A6）。
+   + 真实宫格接入 + 单测/离屏集成测试 → **2026-12-15 所有者实机验收通过（A6 已勾选）**。
 
 ## 风险与待决
 
@@ -258,6 +258,6 @@ State::update(now, dir, body, cards, has_folders, scroll_offset, viewport_h, red
 - **布局过渡的缩放策略**：已定（2026-12-15 所有者定调）——不做整卡缩放，内容固定字号按当前槽位
   直接重排；仅文件夹↔文档切换做 0.18s 交叉淡化。
 - **滚动锚定**：网格总高度随动画卡宽变化，滚动偏移由 cpui scroll 持有、窗口化按上一帧偏移维护
-  可见槽位；实机拉窗口时若滚动位置出现跳动，再补显式锚定（记入所有者实机目测项）。
+  可见槽位；2026-12-15 所有者实机验收未发现跳动，后续回归若出现再补显式锚定。
 - **转场骨架泛化**：W2 已完成（`ViewKey` + `ViewSource`）；第二场景（项目仓库管理）接入时
   自备快照来源即可。Git 集成（新依赖 / 网络）届时另行走 ADR。

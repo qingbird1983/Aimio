@@ -20,7 +20,7 @@
   卡型静态覆盖淡出);`reduce_motion` 下直接到终态。落位:`ui/motion/layout.rs`(`LayoutSpec` /
   `hysteresis_cols` / `Slide`)、`gallery/layout.rs`(槽位状态机 / 可见行窗口化)、`gallery/mod.rs`
   绝对定位槽位渲染;新增单测 4 例与离屏集成测试 `gallery_resize_across_columns_reflows_and_returns`。
-  所有者实机目测待完成。
+  2026-12-15 所有者实机验收通过（手感很好）。
 
 - **宫格卡片精修**([gallery-cards](docs/design/ui/gallery-cards.md) 定稿,Q-085~Q-089,
   2026-12-13;主参考 plinth,差异裁决见其 §11 决策表):
