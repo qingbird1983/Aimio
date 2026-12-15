@@ -974,6 +974,47 @@ fn long_outline_reveals_the_active_item() {
 }
 
 #[test]
+fn preview_wheel_scroll_moves_monotonically() {
+    let root = workspace("scroll-feel");
+    let mut text = String::new();
+    for index in 0..120 {
+        text.push_str(&format!("平滑段落 {index}。\n\n"));
+    }
+    let path = root.join("feel.md");
+    fs::write(&path, text).unwrap();
+    let mut harness = Harness::with(
+        Setup::new().size(1000, 700).motion(true),
+        aimio_app::offscreen("preview", Some(path), None, false),
+    );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while harness.find(Role::Label, "平滑段落 0。").is_none() {
+        assert!(std::time::Instant::now() < deadline, "文档未在 5 秒内落地");
+        harness.frame();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    let before = harness.get(Role::Label, "平滑段落 3。").rect().y;
+    harness.ctx.input.scroll_notches = true;
+    harness.scroll_at((700., 400.), 0., 80.);
+    let mut last = before;
+    for _ in 0..24 {
+        harness.advance(std::time::Duration::from_millis(8));
+        if let Some(entry) = harness.find(Role::Label, "平滑段落 3。") {
+            let y = entry.rect().y;
+            assert!(
+                y <= last + 1.,
+                "scrolling down moved content back down: {last} -> {y}"
+            );
+            assert!(
+                last - y < 30.,
+                "one frame jumped the content: {last} -> {y}"
+            );
+            last = y;
+        }
+    }
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn translation_page_switches_branches_and_links_to_models() {
     let root = workspace("settings-translation");
     // 大模型分支:注入一个本地基座(offscreen 专用变体)。

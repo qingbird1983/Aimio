@@ -119,6 +119,7 @@
 |---|---|---|
 | 视图 | 每个工作区独立的滚动容器 | ⏳ 顺延：工作区多到一棵树滚动不够用时实现（当前共用一棵树手风琴折叠） |
 | 视图 | 源码页滚动条贴页边 | ⏳ 顺延：cpui TextInput 没有内部 padding 接口；需上游支持或自绘编辑器（Phase-4 W2 结论） |
+| 阅读 | 正文滚轮滑行手感（更长惯性/滑行） | ⏳ 顺延：应用层 offset 已连续；cpui 内置 wheel glide 约 125ms、无惯性尾，需上游可调或自绘滚动（Phase-4 实机反馈） |
 | 渲染 | 嵌套有序列表第二层起字母编号 | ⏳ 顺延：需要对齐原版 gpui-kit 行为时再评估（当前保留数字编号） |
 | 动效 | 读取 Windows 系统「减少动画」偏好（`SPI_GETCLIENTAREAANIMATION`） | ⏳ 顺延：Phase-2 应用内 `reduce_motion` 开关已验收，触发后再评估系统偏好 |
 | 发布 | Q-098 修 CI 可构建性与更新通道（CI 改 windows + cpui 获取方式；更新源强制校验） | ⏳ 顺延：cpui 获取方式已定（[ADR-0007](../adr/ADR-0007-cpui-dependency-for-remote.md)：推送前 vendor 快照，长期切 crates.io）；仍依赖远端仓库 / 发布地址确认 |
