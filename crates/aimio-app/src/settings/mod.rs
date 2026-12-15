@@ -122,7 +122,7 @@ fn back_entry(app: &mut App, ui: &mut Ui<'_>) {
     let label = t!("settings-back");
     let theme = ui.theme();
     let (hover_fill, _) = crate::ui::tokens::row_fills(&theme);
-    let (row_height, muted) = (theme.row_height, theme.muted_foreground);
+    let (row_height, ink) = (theme.row_height, theme.foreground);
     ui.column()
         .absolute()
         .left(12.)
@@ -143,8 +143,8 @@ fn back_entry(app: &mut App, ui: &mut Ui<'_>) {
                 .children_with_response(|ui| {
                     ui.icon(IconName::ArrowLeft)
                         .size(crate::ui::tokens::ICON_MD)
-                        .text_color(muted);
-                    ui.text(label).muted();
+                        .text_color(ink);
+                    ui.text(label);
                 })
                 .1;
             ui.local_mut(
@@ -209,10 +209,10 @@ fn content(app: &mut App, ui: &mut Ui<'_>) {
                 .gap(SPACE_2)
                 .children(|ui| {
                     ui.row().w_fill().items_center().children(|ui| {
-                        let heading = crate::ui::tokens::heading_color(&ui.theme());
+                        let ink = ui.theme().foreground;
                         ui.text(app.settings_section.label())
                             .text_size(20.)
-                            .text_color(heading);
+                            .text_color(ink);
                         ui.spacer();
                         // 模型页:标题行右侧「添加服务」(原版 models_page)。
                         if app.settings_section == Section::Models

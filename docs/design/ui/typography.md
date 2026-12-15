@@ -8,14 +8,14 @@
 
 | 档 | px | 颜色 | 用途 |
 |---|---|---|---|
-| 大标题 | 20 | `heading_color`（最深） | 设置页 / 页面级标题 |
-| 次标题 | 17（`font_size_heading`） | `heading_color` | 空态标题、卡片标题 |
+| 大标题 | 20 | `foreground` | 设置页 / 页面级标题 |
+| 次标题 | 17（`font_size_heading`） | `foreground` | 空态标题、卡片标题 |
 | 正文 / 小标题 | **13**（`font_size`） | `foreground` | 分组标题、卡片标签、菜单、侧栏、文件树、面包屑、按钮、表头 |
 | 说明 | 11（`font_size_sm`） | `muted_foreground` | 描述、状态栏、空态提示、快捷键、占位符、禁用态 |
 
-- 颜色只有三档：`heading_color` > `foreground` > `muted_foreground`；同一档位全应用共用。
+- 颜色只有两档：`foreground`（标题与正文同档，靠字号分层）> `muted_foreground`（说明）。
 - 控件默认取「正文 / 小标题」档；只有说明文字显式 `.muted()`（占位符、禁用态由控件负责）。
-- `heading_color` 比 `foreground` 再深一档（暗色更亮）；不要为某个页面单独发明颜色。
+- 不要为某个页面单独发明颜色，也不要让标题比正文更深。
 - 界面基准 13：取 plinth 的 UI 尺度（cpui 在 Windows 默认 14）。`tokens::app_theme` 用
   `with_font_size(13.0)` 统一，系统字号缩放仍然保留。
 - 阅读区正文的字号、行高按 [visual-baseline](visual-baseline.md)，不受这里约束。
@@ -33,14 +33,13 @@
 
 | 状态 | 颜色 |
 |---|---|
-| 正文 / 标签 / 控件文字 | `foreground`（加深；cpui `Text` 默认色，本地补丁） |
+| 大标题 / 次标题 / 正文 / 标签 / 控件文字 | `foreground`（同一档；标题靠字号区分） |
 | 悬停 / 选中 / 当前项 | `foreground`（与正文同档，靠底色区分） |
-| 页面主标题（设置页标题、空态标题、面包屑当前项） | `tokens::heading_color`：比 `foreground` 再深一档（暗色更亮） |
 | 次要说明（描述、状态栏、空态提示） | `muted_foreground`（显式 `.muted()`，保持浅色） |
 | 危险 | `danger` |
 | 链接 / 品牌 | `accent` |
 
-- 与图标同一套：默认浅灰、交互加深（见 [icon-system](icon-system.md)）。
+- 文字与图标同一套：正文/标签/交互态用 `foreground`，说明与装饰图标用 `muted_foreground`（见 [icon-system](icon-system.md)）。
 - 输入框与编辑器里的**内容**用 `foreground`：正在编辑的文字不套浅灰；占位符用
   `muted_foreground`。
 - 主按钮 / 危险按钮的文字用各自前景色（白），不套浅灰规则。

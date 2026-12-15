@@ -74,11 +74,7 @@ fn more_button(
                 .tooltip(tooltip)
                 .response();
             let theme = ui.theme();
-            let ink = if response.hovered() {
-                theme.foreground
-            } else {
-                theme.muted_foreground
-            };
+            let ink = theme.foreground;
             ui.column()
                 .absolute()
                 .left(0.)
@@ -166,11 +162,7 @@ pub(crate) fn sidebar_toggle_button(
                 .tooltip(tooltip)
                 .response();
             let theme = ui.theme();
-            let color = if response.hovered() {
-                theme.foreground
-            } else {
-                theme.muted_foreground
-            };
+            let color = theme.foreground;
             ui.column()
                 .absolute()
                 .left(0.)

@@ -163,7 +163,7 @@ fn render_footer(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let settings = t!("workspace-settings");
     let theme = ui.theme();
     let (hover_fill, _) = crate::ui::tokens::row_fills(&theme);
-    let (row_height, icon, muted) = (theme.row_height, IconName::Settings, theme.muted_foreground);
+    let (row_height, icon, ink) = (theme.row_height, IconName::Settings, theme.foreground);
     // 设置入口:底部留 12 呼吸,整体左内距 12,使 16px 图标中心落在 x=28,
     // 与窗口左上侧栏开关的盒中心同一竖线(Q-102)。
     ui.column()
@@ -187,8 +187,8 @@ fn render_footer(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 .children_with_response(|ui| {
                     ui.icon(icon)
                         .size(crate::ui::tokens::ICON_MD)
-                        .text_color(muted);
-                    ui.text(settings).muted();
+                        .text_color(ink);
+                    ui.text(settings);
                 })
                 .1;
             ui.local_mut(

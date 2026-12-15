@@ -275,9 +275,9 @@ fn render_empty(ui: &mut cpui::Ui<'_>) {
     let heading = ui.theme().font_size_heading;
     let body = ui.theme().font_size;
     ui.column().w_fill().h_fill().center().children(|ui| {
-        let heading_color = crate::ui::tokens::heading_color(&ui.theme());
+        let ink = ui.theme().foreground;
         ui.column().items_center().gap(6.).children(|ui| {
-            ui.text(title).text_size(heading).text_color(heading_color);
+            ui.text(title).text_size(heading).text_color(ink);
             ui.text(hint).muted().text_size(body);
             ui.text(samples).muted().text_size(body);
         });

@@ -72,19 +72,6 @@ pub(crate) fn app_theme(dark: bool, reduce_motion: bool) -> Theme {
 ///
 /// 用前景色低透明度叠加:侧栏底板本身就是 `muted`,再叠 `secondary` 或 `muted`
 /// 与背景同色,行高亮会看不见——这是 `Style::item` 与自绘行共用的唯一取色处。
-/// 页面主标题：比正文前景再深一档（亮色更黑、暗色更亮）。
-///
-/// 正文与说明文字仍用 `foreground` / `muted_foreground`；只有页面级主标题（设置页标题、
-/// 空态标题、面包屑当前项）取这一档。
-pub(crate) fn heading_color(theme: &Theme) -> Color {
-    let toward = if theme.is_dark() {
-        Color::hex(0xffffff)
-    } else {
-        Color::hex(0x000000)
-    };
-    theme.foreground.mix(toward, 0.75)
-}
-
 pub(crate) fn row_fills(theme: &Theme) -> (Color, Color) {
     let ink = theme.foreground;
     if theme.is_dark() {
@@ -112,14 +99,6 @@ mod tests {
             appearance(aimio_config::Theme::Dark),
             cpui::Appearance::Dark
         );
-    }
-
-    #[test]
-    fn heading_is_one_step_deeper_than_body_text() {
-        let light = app_theme(false, false);
-        assert!(heading_color(&light).r < light.foreground.r);
-        let dark = app_theme(true, false);
-        assert!(heading_color(&dark).r > dark.foreground.r);
     }
 
     #[test]
