@@ -1,17 +1,29 @@
-//! Mermaid 子集解析（Phase-3 W3）：flowchart / sequenceDiagram / pie。
+//! Mermaid 子集解析（Phase-3 W3 / Phase-6 W5）：flowchart / sequenceDiagram / pie /
+//! classDiagram / stateDiagram / erDiagram。
 //!
 //! Adapted from plinth-markdown/src/mermaid.rs (Apache-2.0, see licenses/plinth/).
-//! 裁剪：只保留 flowchart（不含 stateDiagram）/ sequenceDiagram / pie；其余图类型报错回退。
-//! 适配：解析失败返回 [`MermaidError`]（错误原因 + 源码回退），来源/长度上限保护。
+//! 其余图类型报错回退。适配：解析失败返回 [`MermaidError`]（错误原因 + 源码回退），
+//! 来源/长度/节点数上限保护。
 
+mod class;
+mod er;
 mod flow;
 mod sequence;
+mod state;
 
+pub(crate) use class::{ClassDiagram, ClassMarker};
+#[cfg(test)]
+pub(crate) use er::Cardinality;
+pub(crate) use er::ErDiagram;
 pub(crate) use flow::{Dir, Flow, Head, Line, Shape};
 pub(crate) use sequence::{Arrow, Event, Sequence, Side};
+pub(crate) use state::{StateDiagram, StateKind};
 
 /// 单张图源码上限（字节）。
 pub(crate) const MAX_MERMAID_BYTES: usize = 64 * 1024;
+/// 新增图类型的节点与连线上限。
+pub(super) const MAX_NODES: usize = 300;
+pub(super) const MAX_EDGES: usize = 500;
 
 /// 解析/子集失败原因（渲染层显示本地化错误 + 源码）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,8 +36,10 @@ pub(crate) enum MermaidError {
     UnsupportedDiagram(String),
     /// 首行缺失或没有有效图内容。
     ParseFailed(String),
-    /// flowchart 连线超过 500 条上限。
+    /// 连线超过 500 条上限。
     TooManyEdges,
+    /// 新增图类型节点超过 300 个上限。
+    TooManyNodes,
 }
 
 /// 子集内解析出的图。
@@ -34,6 +48,9 @@ pub(crate) enum Diagram {
     Flow(Flow),
     Sequence(Sequence),
     Pie(Pie),
+    Class(ClassDiagram),
+    State(StateDiagram),
+    Er(ErDiagram),
 }
 
 /// 饼图结构。
@@ -100,6 +117,27 @@ pub(crate) fn parse(source: &str) -> Result<Diagram, MermaidError> {
                 return Err(MermaidError::ParseFailed("pie has no slices".into()));
             }
             Ok(Diagram::Pie(pie))
+        }
+        "classDiagram" => {
+            let class = class::class_diagram(&rest)?;
+            if class.classes.is_empty() {
+                return Err(MermaidError::ParseFailed("empty class diagram".into()));
+            }
+            Ok(Diagram::Class(class))
+        }
+        "stateDiagram" | "stateDiagram-v2" => {
+            let state = state::state_diagram(&rest)?;
+            if state.states.is_empty() {
+                return Err(MermaidError::ParseFailed("empty state diagram".into()));
+            }
+            Ok(Diagram::State(state))
+        }
+        "erDiagram" => {
+            let er = er::er_diagram(&rest)?;
+            if er.entities.is_empty() {
+                return Err(MermaidError::ParseFailed("empty er diagram".into()));
+            }
+            Ok(Diagram::Er(er))
         }
         other => Err(MermaidError::UnsupportedDiagram(other.to_owned())),
     }

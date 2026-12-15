@@ -253,6 +253,9 @@ pub(crate) fn layout(
         Diagram::Flow(flow) => super::flow::layout_flow(flow, colors, system, page_bg),
         Diagram::Sequence(seq) => super::sequence::layout_sequence(seq, colors, system, page_bg),
         Diagram::Pie(pie) => super::pie::layout_pie(pie, colors, system),
+        Diagram::Class(class) => super::class::layout_class(class, colors, system, page_bg),
+        Diagram::State(state) => super::state::layout_state(state, colors, system, page_bg),
+        Diagram::Er(er) => super::er::layout_er(er, colors, system, page_bg),
     };
     let width = width.max(1.0);
     let height = height.max(1.0);

@@ -5,12 +5,16 @@
 //! 布局结果按「源码 + 亮暗 + 可用宽度 + 页面底色」缓存（LRU 64，失败也缓存）；
 //! 失败显示本地化错误原因 + 源码卡片。
 
+mod class;
+mod er;
 mod flow;
+mod graph;
 mod layout;
 mod paint;
 mod parse;
 mod pie;
 mod sequence;
+mod state;
 #[cfg(test)]
 mod tests;
 
@@ -156,5 +160,8 @@ fn error_message(error: &MermaidError) -> String {
             t!("preview-mermaid-parse-failed", reason = reason).to_string()
         }
         MermaidError::TooManyEdges => t!("preview-mermaid-too-many-edges").to_string(),
+        MermaidError::TooManyNodes => {
+            t!("preview-mermaid-parse-failed", reason = "too many nodes").to_string()
+        }
     }
 }

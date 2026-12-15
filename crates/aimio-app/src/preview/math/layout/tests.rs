@@ -123,6 +123,93 @@ fn fences_accents_and_matrices_lay_out() {
 }
 
 #[test]
+fn extended_accents_commands_and_environments_lay_out() {
+    let system = system();
+    for source in [
+        "\\acute{x}",
+        "\\grave{x}",
+        "\\breve{x}",
+        "\\mathring{x}",
+        "\\dddot{x}",
+        "\\overleftrightarrow{AB}",
+        "\\underleftarrow{AB}",
+        "\\underrightarrow{AB}",
+        "\\underleftrightarrow{AB}",
+    ] {
+        let accent = layout(source, false, 16., color(), &system).expect("accent");
+        assert!(
+            has_fill(&accent) || has_strokes(&accent),
+            "{source} draws an accent mark"
+        );
+        let plain = layout("AB", false, 16., color(), &system).expect("plain");
+        assert!(
+            accent.asc + accent.desc >= plain.asc + plain.desc,
+            "{source} keeps or grows the box"
+        );
+    }
+
+    let genfrac =
+        layout("\\genfrac{(}{)}{0pt}{}{n}{k}", true, 18., color(), &system).expect("genfrac");
+    assert!(has_text(&genfrac, "n") && has_text(&genfrac, "k"));
+    assert!(has_text(&genfrac, "(") && has_text(&genfrac, ")"));
+
+    let pmod = layout("a \\pmod{n}", false, 16., color(), &system).expect("pmod");
+    assert!(has_text(&pmod, "mod") && has_text(&pmod, "n"));
+    let pod = layout("a \\pod{n}", false, 16., color(), &system).expect("pod");
+    assert!(has_text(&pod, "(") && has_text(&pod, "n"));
+
+    let substack = layout(
+        "\\sum_{\\substack{i=1 \\\\ j=2}}^n",
+        true,
+        18.,
+        color(),
+        &system,
+    )
+    .expect("substack");
+    assert!(has_text(&substack, "1") && has_text(&substack, "2"));
+
+    let matrix = layout(
+        "\\begin{smallmatrix} a & b \\\\ c & d \\end{smallmatrix}",
+        true,
+        18.,
+        color(),
+        &system,
+    )
+    .expect("smallmatrix");
+    assert!(has_text(&matrix, "a") && has_text(&matrix, "d"));
+
+    let alignedat = layout(
+        "\\begin{alignedat}{2} a &= b & c &= d \\end{alignedat}",
+        true,
+        18.,
+        color(),
+        &system,
+    )
+    .expect("alignedat");
+    assert!(has_text(&alignedat, "="));
+
+    let symbols = layout(
+        "\\varkappa \\lesssim \\leadsto \\lparen \\iiiint \\sgn",
+        false,
+        16.,
+        color(),
+        &system,
+    )
+    .expect("symbols");
+    assert!(has_text(&symbols, "ϰ") && has_text(&symbols, "⇝") && has_text(&symbols, "⨌"));
+
+    let huge = layout(
+        "\\left\\lgroup \\frac{a}{b} \\right\\rgroup",
+        true,
+        18.,
+        color(),
+        &system,
+    )
+    .expect("lgroup fence");
+    assert!(has_text(&huge, "⟮") && has_text(&huge, "⟯"));
+}
+
+#[test]
 fn unsupported_or_empty_formula_returns_none() {
     let system = system();
     assert!(layout("\\unknowncommand{x}", true, 18., color(), &system).is_none());

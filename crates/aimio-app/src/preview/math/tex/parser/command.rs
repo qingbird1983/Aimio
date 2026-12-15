@@ -67,9 +67,11 @@ impl Parser {
                 };
                 Node::Big(self.delimiter(), level, class)
             }
-            "text" | "textrm" | "textnormal" | "mbox" | "textup" | "hbox" => {
+            "text" | "textrm" | "textnormal" | "mbox" | "textup" | "hbox" | "textmd" | "textsc" => {
                 Node::Sym(self.group_text().replace('~', " "), Class::Ord, Font::Text)
             }
+            "textsf" => Node::Sym(self.group_text(), Class::Ord, Font::SansSerif),
+            "textsl" => Node::Sym(self.group_text(), Class::Ord, Font::Italic),
             "textbf" => Node::Sym(self.group_text(), Class::Ord, Font::Bold),
             "textit" | "emph" => Node::Sym(self.group_text(), Class::Ord, Font::Italic),
             "texttt" => Node::Sym(self.group_text(), Class::Ord, Font::Mono),
@@ -93,13 +95,14 @@ impl Parser {
                 };
                 Node::Class(class, boxed(self.argument()))
             }
+            "mathnormal" => self.argument(),
             "mathrm" | "mathup" | "rm" => restyle(self.argument(), Font::Roman),
             "mathit" | "it" => restyle(self.argument(), Font::Italic),
             "mathbf" | "bf" | "textbf*" => restyle(self.argument(), Font::Bold),
             "boldsymbol" | "bm" | "pmb" | "mathbfit" => restyle(self.argument(), Font::BoldItalic),
-            "mathtt" => restyle(self.argument(), Font::Mono),
-            "mathsf" => restyle(self.argument(), Font::SansSerif),
-            "mathbb" | "Bbb" => restyle(self.argument(), Font::DoubleStruck),
+            "mathtt" | "tt" => restyle(self.argument(), Font::Mono),
+            "mathsf" | "mathsfit" | "sf" => restyle(self.argument(), Font::SansSerif),
+            "mathbb" | "Bbb" | "mathds" => restyle(self.argument(), Font::DoubleStruck),
             "mathcal" | "mathscr" => restyle(self.argument(), Font::Calligraphic),
             "mathfrak" => restyle(self.argument(), Font::Fraktur),
             "hat" | "widehat" => Node::Accent(Accent::Hat, boxed(self.argument())),
@@ -109,10 +112,41 @@ impl Parser {
             "underline" => Node::Accent(Accent::Underline, boxed(self.argument())),
             "vec" | "overrightarrow" => Node::Accent(Accent::Vec, boxed(self.argument())),
             "overleftarrow" => Node::Accent(Accent::LeftArrow, boxed(self.argument())),
+            "overleftrightarrow" => Node::Accent(Accent::OverLeftRight, boxed(self.argument())),
+            "underleftarrow" => Node::Accent(Accent::UnderLeftArrow, boxed(self.argument())),
+            "underrightarrow" => Node::Accent(Accent::UnderRightArrow, boxed(self.argument())),
+            "underleftrightarrow" => Node::Accent(Accent::UnderLeftRight, boxed(self.argument())),
+            "acute" => Node::Accent(Accent::Acute, boxed(self.argument())),
+            "grave" => Node::Accent(Accent::Grave, boxed(self.argument())),
+            "breve" => Node::Accent(Accent::Breve, boxed(self.argument())),
+            "mathring" => Node::Accent(Accent::Ring, boxed(self.argument())),
             "dot" => Node::Accent(Accent::Dot, boxed(self.argument())),
             "ddot" => Node::Accent(Accent::DDot, boxed(self.argument())),
+            "dddot" => Node::Accent(Accent::DDDot, boxed(self.argument())),
             "overbrace" => Node::Accent(Accent::OverBrace, boxed(self.argument())),
             "underbrace" => Node::Accent(Accent::UnderBrace, boxed(self.argument())),
+            "genfrac" => self.genfrac(),
+            "pmod" => {
+                let arg = self.argument();
+                Node::Row(vec![
+                    Node::Space(6),
+                    Node::Sym("(".into(), Class::Open, Font::Roman),
+                    Node::Sym("mod".into(), Class::Ord, Font::Roman),
+                    Node::Space(3),
+                    arg,
+                    Node::Sym(")".into(), Class::Close, Font::Roman),
+                ])
+            }
+            "pod" => {
+                let arg = self.argument();
+                Node::Row(vec![
+                    Node::Space(6),
+                    Node::Sym("(".into(), Class::Open, Font::Roman),
+                    arg,
+                    Node::Sym(")".into(), Class::Close, Font::Roman),
+                ])
+            }
+            "substack" => self.substack(),
             "overset" | "stackrel" => {
                 let over = self.argument();
                 let base = self.argument();
@@ -126,7 +160,12 @@ impl Parser {
                 let base = self.argument();
                 Node::Stack(boxed(base), None, Some(boxed(under)))
             }
-            "boxed" | "fbox" => Node::Boxed(boxed(self.argument())),
+            "boxed" | "fbox" | "framebox" => {
+                if name == "framebox" {
+                    let _ = self.optional();
+                }
+                Node::Boxed(boxed(self.argument()))
+            }
             "phantom" | "hphantom" => Node::Phantom(boxed(self.argument())),
             "vphantom" | "label" | "nonumber" | "notag" => {
                 if name == "vphantom" || name == "label" {
@@ -134,7 +173,7 @@ impl Parser {
                 }
                 Node::empty()
             }
-            "cancel" | "bcancel" | "xcancel" | "smash" | "mathstrut" | "underleftarrow" => {
+            "cancel" | "bcancel" | "xcancel" | "smash" | "mathstrut" => {
                 if name == "mathstrut" {
                     Node::empty()
                 } else {
@@ -179,11 +218,12 @@ impl Parser {
             "," | "thinspace" => Node::Space(3),
             ":" | ">" | "medspace" => Node::Space(4),
             ";" | "thickspace" => Node::Space(5),
-            "!" | "negthinspace" => Node::Space(0),
+            "!" | "negthinspace" | "negmedspace" | "negthickspace" => Node::Space(0),
             " " | "space" | "nobreakspace" => Node::Space(4),
             "quad" => Node::Space(18),
             "qquad" => Node::Space(36),
-            "enspace" => Node::Space(9),
+            "enspace" | "enskip" => Node::Space(9),
+            "hfill" => Node::Space(36),
             _ => match table::lookup(name) {
                 Some((text, kind)) => match kind {
                     Kind::Sym(class, font) => Node::Sym(text.to_owned(), class, font),
@@ -199,6 +239,46 @@ impl Parser {
         }
     }
 
+    /// `\genfrac{左}{右}{线粗}{样式}{分子}{分母}`。
+    fn genfrac(&mut self) -> Node {
+        let left = delimiter_text(&self.group_text());
+        let right = delimiter_text(&self.group_text());
+        let thickness = self.group_text();
+        let style = self.group_text();
+        let num = self.argument();
+        let den = self.argument();
+        let display = match style.trim() {
+            "0" => Some(true),
+            "1" | "2" | "3" => Some(false),
+            _ => None,
+        };
+        let bar = !matches!(thickness.trim(), "" | "0" | "0pt" | "0em" | "0ex" | "0px");
+        let frac = Node::Frac(Box::new(num), Box::new(den), bar, display);
+        if left.is_empty() && right.is_empty() {
+            frac
+        } else {
+            Node::Fenced(left, Box::new(frac), right)
+        }
+    }
+
+    /// `\substack{a \\ b}`：在上下标里竖排几行。
+    fn substack(&mut self) -> Node {
+        self.skip_space();
+        if self.peek() != Some('{') {
+            return Node::empty();
+        }
+        self.at += 1;
+        let rows = self.rows_stop(Stop::CellBrace);
+        Node::Grid(Grid {
+            rows,
+            align: vec!['c'],
+            left: String::new(),
+            right: String::new(),
+            gap: true,
+            display: false,
+        })
+    }
+
     /// `\begin{…}` 之后：环境的名字、内容，直到 `\end{…}` 为止。
     fn environment(&mut self) -> Node {
         let name = self.group_text();
@@ -212,6 +292,7 @@ impl Parser {
                 | "Bmatrix"
                 | "vmatrix"
                 | "Vmatrix"
+                | "smallmatrix"
                 | "cases"
                 | "dcases"
                 | "rcases"
@@ -231,9 +312,14 @@ impl Parser {
         ) {
             return Node::Error(format!("\\begin{{{name}}}"));
         }
+        // 环境可带位置可选参数（`aligned[t]`、`array[t]{cc}`），忽略。
+        self.skip_space();
+        if self.peek() == Some('[') {
+            self.skip_to(']');
+        }
         // `array` 写了列格式 `{lcr}`；`alignat` 写了列数。
         let mut align: Vec<char> = Vec::new();
-        if name == "array" || name == "alignat" || name == "subarray" {
+        if name == "array" || name == "alignat" || name == "alignedat" || name == "subarray" {
             let spec = self.group_text();
             align = spec
                 .chars()
@@ -274,5 +360,23 @@ impl Parser {
                     "gather" | "gathered" | "equation" | "multline" | "dcases"
                 ),
         })
+    }
+}
+
+/// `\genfrac` 括号参数里的原文定界符 → 排版用的符号。
+fn delimiter_text(raw: &str) -> String {
+    let raw = raw.trim();
+    match raw {
+        "" => String::new(),
+        "\\{" | "\\lbrace" => "{".into(),
+        "\\}" | "\\rbrace" => "}".into(),
+        "\\|" | "\\Vert" | "\\lVert" | "\\rVert" => "‖".into(),
+        "\\vert" | "\\lvert" | "\\rvert" => "|".into(),
+        other => match other.strip_prefix('\\') {
+            Some(name) => table::lookup(name)
+                .map(|(text, _)| text.to_owned())
+                .unwrap_or_else(|| other.to_owned()),
+            None => other.to_owned(),
+        },
     }
 }

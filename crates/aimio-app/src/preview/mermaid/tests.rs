@@ -6,7 +6,9 @@ use cpui::FontSystem;
 
 use super::MermaidCache;
 use super::layout::{DiagramLayout, DrawItem, layout};
-use super::parse::{Diagram, Event, MermaidError, Shape, parse};
+use super::parse::{
+    Cardinality, ClassMarker, Diagram, Event, MermaidError, Shape, StateKind, parse,
+};
 use crate::preview::document_theme::ReadingStyle;
 use crate::preview::fonts::document_fonts;
 
@@ -134,8 +136,8 @@ fn pie_parses_slices_and_errors_are_reported() {
         Err(MermaidError::Empty)
     ));
     assert!(matches!(
-        parse("classDiagram\nA <|-- B"),
-        Err(MermaidError::UnsupportedDiagram(kind)) if kind == "classDiagram"
+        parse("mindmap\nroot((主题))"),
+        Err(MermaidError::UnsupportedDiagram(kind)) if kind == "mindmap"
     ));
     let huge = format!("graph TD\n{}", "A --> B\n".repeat(2000));
     assert!(matches!(
@@ -226,12 +228,12 @@ fn cache_hits_and_keys_on_source_dark_width_and_caches_failures() {
     // 失败也缓存。
     assert!(
         cache
-            .layout("classDiagram\nA <|-- B", &light, 600.0, bg, &system)
+            .layout("unknownDiagram\nA <|-- B", &light, 600.0, bg, &system)
             .is_err()
     );
     assert!(
         cache
-            .layout("classDiagram\nA <|-- B", &light, 600.0, bg, &system)
+            .layout("unknownDiagram\nA <|-- B", &light, 600.0, bg, &system)
             .is_err()
     );
     assert_eq!(cache.len(), 4);
@@ -242,4 +244,188 @@ fn cache_hits_and_keys_on_source_dark_width_and_caches_failures() {
     }
     assert_eq!(cache.len(), super::CACHE_LIMIT);
     assert_eq!(light.typo.diagram.font_size, 14.0);
+}
+
+#[test]
+fn class_diagram_parses_members_relations_and_multiplicity() {
+    let Diagram::Class(class) = parse(
+        "classDiagram\n\
+         class Animal {\n\
+           +String name\n\
+           +eat()\n\
+         }\n\
+         Animal <|-- Duck : extends\n\
+         Animal o-- Wing\n\
+         Duck *-- Beak\n\
+         Duck --> Pond : swims\n\
+         Duck ..> Logger\n\
+         Duck ..|> Swimmable\n\
+         class List~T~\n\
+         List : +int size\n\
+         Customer \"1\" --> \"*\" Order : places\n",
+    )
+    .expect("parses") else {
+        panic!("expected class diagram");
+    };
+    let names: Vec<&str> = class.classes.iter().map(|c| c.name.as_str()).collect();
+    assert!(names.contains(&"Animal") && names.contains(&"List"));
+    assert!(!names.iter().any(|name| name.contains('~')));
+    let animal = class.classes.iter().find(|c| c.name == "Animal").unwrap();
+    assert!(animal.members.iter().any(|m| m == "+String name"));
+    assert!(animal.members.iter().any(|m| m == "+eat()"));
+    let list = class.classes.iter().find(|c| c.name == "List").unwrap();
+    assert_eq!(list.members, vec!["+int size".to_owned()]);
+    let name_of = |idx: usize| class.classes[idx].name.as_str();
+    let find = |from: &str, to: &str| {
+        class
+            .relations
+            .iter()
+            .find(|r| name_of(r.from) == from && name_of(r.to) == to)
+            .unwrap_or_else(|| panic!("missing relation {from} -> {to}"))
+    };
+    let inherits = find("Animal", "Duck");
+    assert_eq!(inherits.marker, ClassMarker::Triangle);
+    assert!(inherits.marker_at_from && inherits.label == "extends" && !inherits.dashed);
+    assert_eq!(find("Animal", "Wing").marker, ClassMarker::HollowDiamond);
+    assert_eq!(find("Duck", "Beak").marker, ClassMarker::FilledDiamond);
+    assert_eq!(find("Duck", "Pond").marker, ClassMarker::Arrow);
+    assert!(find("Duck", "Logger").dashed);
+    let realization = find("Swimmable", "Duck");
+    assert!(realization.marker == ClassMarker::Triangle && realization.dashed);
+    let multi = find("Customer", "Order");
+    assert_eq!(multi.from_multiplicity.as_deref(), Some("1"));
+    assert_eq!(multi.to_multiplicity.as_deref(), Some("*"));
+
+    let layout =
+        layout_ok("classDiagram\nclass A {\n +int x\n +run()\n}\nclass B\nA <|-- B : label\n");
+    assert!(layout.width > 60.0 && layout.height > 60.0);
+    assert!(has_text(&layout, "A") && has_text(&layout, "B"));
+    assert!(has_text(&layout, "+int x") && has_text(&layout, "+run()"));
+    assert!(has_text(&layout, "label"));
+    assert!(
+        layout
+            .items
+            .iter()
+            .any(|item| matches!(item, DrawItem::Outline { .. }))
+    );
+}
+
+#[test]
+fn state_diagram_parses_start_end_labels_and_ignores_compound_body() {
+    let Diagram::State(state) = parse(
+        "stateDiagram-v2\n\
+         state \"空闲\" as Idle\n\
+         state Active {\n\
+           [*] --> Busy\n\
+         }\n\
+         [*] --> Idle\n\
+         Idle --> Active : 启动\n\
+         Active --> [*]\n\
+         -- 说明文字\n",
+    )
+    .expect("parses") else {
+        panic!("expected state diagram");
+    };
+    let idle = state.states.iter().find(|s| s.id == "Idle").unwrap();
+    assert_eq!(idle.label, "空闲");
+    assert!(!state.states.iter().any(|s| s.id == "Busy"));
+    assert!(state.states.iter().any(|s| s.kind == StateKind::Start));
+    assert!(state.states.iter().any(|s| s.kind == StateKind::End));
+    assert_eq!(state.transitions.len(), 3);
+    assert!(state.transitions.iter().any(|t| t.label == "启动"));
+    assert!(parse("stateDiagram\n[*] --> A\n").is_ok());
+
+    let layout = layout_ok(
+        "stateDiagram-v2\nstate \"空闲\" as Idle\n[*] --> Idle\nIdle --> Done : 完成\nDone --> [*]\n",
+    );
+    assert!(layout.width > 40.0 && layout.height > 80.0);
+    assert!(has_text(&layout, "空闲") && has_text(&layout, "完成"));
+    assert!(
+        layout
+            .items
+            .iter()
+            .any(|item| matches!(item, DrawItem::Polygon { .. }))
+    );
+    assert!(
+        layout
+            .items
+            .iter()
+            .any(|item| matches!(item, DrawItem::Outline { radius, .. } if *radius > 2.0))
+    );
+}
+
+#[test]
+fn er_diagram_parses_attributes_cardinality_and_implicit_entities() {
+    let Diagram::Er(er) = parse(
+        "erDiagram\n\
+         CUSTOMER {\n\
+           string id PK\n\
+           string email UK\n\
+           string customer_id FK\n\
+         }\n\
+         CUSTOMER ||--o{ ORDER : places\n\
+         ORDER ||..|{ LINE_ITEM\n",
+    )
+    .expect("parses") else {
+        panic!("expected er diagram");
+    };
+    let customer = er.entities.iter().find(|e| e.name == "CUSTOMER").unwrap();
+    assert_eq!(customer.attributes.len(), 3);
+    assert_eq!(customer.attributes[0].text(), "string id PK");
+    assert!(customer.attributes[1].keys.contains(&"UK".to_owned()));
+    assert!(er.entities.iter().any(|e| e.name == "ORDER"));
+    assert!(er.entities.iter().any(|e| e.name == "LINE_ITEM"));
+    assert_eq!(er.relations.len(), 2);
+    let places = &er.relations[0];
+    assert_eq!(places.from_cardinality, Cardinality::One);
+    assert_eq!(places.to_cardinality, Cardinality::ZeroOrMany);
+    assert_eq!(places.label, "places");
+    assert!(!places.dashed);
+    let line = &er.relations[1];
+    assert_eq!(line.from_cardinality, Cardinality::One);
+    assert_eq!(line.to_cardinality, Cardinality::OneOrMany);
+    assert!(line.dashed);
+
+    let layout = layout_ok(
+        "erDiagram\nCUSTOMER {\n string id PK\n string name\n}\nCUSTOMER ||--o{ ORDER : places\n",
+    );
+    assert!(layout.width > 60.0 && layout.height > 60.0);
+    assert!(has_text(&layout, "CUSTOMER") && has_text(&layout, "ORDER"));
+    assert!(has_text(&layout, "string id PK"));
+    assert!(has_text(&layout, "places"));
+    assert!(has_text(&layout, "0..*"));
+    assert!(
+        layout
+            .items
+            .iter()
+            .any(|item| matches!(item, DrawItem::Lines { .. }))
+    );
+}
+
+#[test]
+fn new_diagrams_fail_cleanly_on_empty_input_and_node_limit() {
+    assert!(matches!(
+        parse("classDiagram\n"),
+        Err(MermaidError::ParseFailed(_))
+    ));
+    assert!(matches!(
+        parse("stateDiagram-v2\n-- only note\n"),
+        Err(MermaidError::ParseFailed(_))
+    ));
+    assert!(matches!(
+        parse("erDiagram\n"),
+        Err(MermaidError::ParseFailed(_))
+    ));
+    let many = format!(
+        "classDiagram\n{}",
+        (0..301)
+            .map(|i| format!("class C{i}\n"))
+            .collect::<String>()
+    );
+    assert!(matches!(parse(&many), Err(MermaidError::TooManyNodes)));
+    let too_many_edges = format!("stateDiagram\n{}", "A --> B\n".repeat(501));
+    assert!(matches!(
+        parse(&too_many_edges),
+        Err(MermaidError::TooManyEdges)
+    ));
 }

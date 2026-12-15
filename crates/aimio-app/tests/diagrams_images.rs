@@ -74,10 +74,14 @@ pie title 占比\n\
 ```mermaid\n\
 classDiagram\n\
     A <|-- B\n\
+```\n\n\
+```mermaid\n\
+zenDiagram\n\
+    X --> 未知节点\n\
 ```\n";
     let (root, file) = write_doc("mermaid", markdown);
     let mut harness = Harness::with(
-        Setup::new().size(1100, 1200),
+        Setup::new().size(1100, 1400),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
     harness.settle();
@@ -85,8 +89,8 @@ classDiagram\n\
     let canvases = named(&harness, "mermaid:");
     assert_eq!(
         canvases.len(),
-        3,
-        "three supported diagrams render as canvas"
+        4,
+        "flowchart, sequence, pie and class diagrams render as canvas"
     );
     let first = canvases[0].rect();
     assert!(first.w > 60.0 && first.h > 30.0);
@@ -99,11 +103,11 @@ classDiagram\n\
     assert!(
         texts
             .iter()
-            .any(|label| label.contains("不支持的 Mermaid 图: classDiagram")),
+            .any(|label| label.contains("不支持的 Mermaid 图")),
         "unsupported diagram shows localized reason: {texts:?}"
     );
     assert!(
-        texts.iter().any(|label| label.contains("A <|-- B")),
+        texts.iter().any(|label| label.contains("X --> 未知节点")),
         "unsupported diagram falls back to source card"
     );
     let _ = fs::remove_dir_all(&root);

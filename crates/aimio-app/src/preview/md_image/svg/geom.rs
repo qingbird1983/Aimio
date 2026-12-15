@@ -376,7 +376,34 @@ pub(super) fn parse_path(raw: &str) -> Result<Vec<Vec<(f32, f32)>>, SvgError> {
                 y = start_y;
                 last_cmd = 'Z';
             }
-            'A' => return Err(SvgError::Unsupported("path arc".into())),
+            'A' => {
+                let rx = tokens.number()?.abs();
+                let ry = tokens.number()?.abs();
+                let rotation = tokens.number()?;
+                let large_arc = tokens.flag()?;
+                let sweep = tokens.flag()?;
+                let mut end = tokens.pair()?;
+                if relative {
+                    end = (end.0 + x, end.1 + y);
+                }
+                if rx > 0.0 && ry > 0.0 {
+                    sample_arc(
+                        &mut current,
+                        (x, y),
+                        end,
+                        rx,
+                        ry,
+                        rotation,
+                        large_arc,
+                        sweep,
+                    );
+                } else if end != (x, y) {
+                    current.push(end);
+                }
+                x = end.0;
+                y = end.1;
+                last_cmd = 'A';
+            }
             _ => return Err(SvgError::Invalid(format!("path command {cmd}"))),
         }
     }
@@ -417,6 +444,70 @@ fn sample_quad(
         let u = 1.0 - t;
         let x = u * u * p0.0 + 2.0 * u * t * c.0 + t * t * p1.0;
         let y = u * u * p0.1 + 2.0 * u * t * c.1 + t * t * p1.1;
+        out.push((x, y));
+    }
+}
+
+/// 端点参数化椭圆弧 → 中心参数化 → 采样折线（含终点）。
+#[allow(clippy::too_many_arguments)]
+fn sample_arc(
+    out: &mut Vec<(f32, f32)>,
+    from: (f32, f32),
+    to: (f32, f32),
+    mut rx: f32,
+    mut ry: f32,
+    rotation_deg: f32,
+    large_arc: bool,
+    sweep: bool,
+) {
+    if from == to {
+        return;
+    }
+    let phi = rotation_deg.to_radians();
+    let (sin_phi, cos_phi) = (phi.sin(), phi.cos());
+    let (dx, dy) = ((from.0 - to.0) / 2.0, (from.1 - to.1) / 2.0);
+    let x1p = cos_phi * dx + sin_phi * dy;
+    let y1p = -sin_phi * dx + cos_phi * dy;
+    let lambda = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry);
+    if lambda > 1.0 {
+        let scale = lambda.sqrt();
+        rx *= scale;
+        ry *= scale;
+    }
+    let sign = if large_arc != sweep { 1.0 } else { -1.0 };
+    let num = (rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p).max(0.0);
+    let den = rx * rx * y1p * y1p + ry * ry * x1p * x1p;
+    let coef = if den > 0.0 {
+        sign * (num / den).sqrt()
+    } else {
+        0.0
+    };
+    let cxp = coef * (rx * y1p / ry);
+    let cyp = coef * (-ry * x1p / rx);
+    let cx = cos_phi * cxp - sin_phi * cyp + (from.0 + to.0) / 2.0;
+    let cy = sin_phi * cxp + cos_phi * cyp + (from.1 + to.1) / 2.0;
+    let ux = (x1p - cxp) / rx;
+    let uy = (y1p - cyp) / ry;
+    let vx = (-x1p - cxp) / rx;
+    let vy = (-y1p - cyp) / ry;
+    let start = uy.atan2(ux);
+    let mut delta = (ux * vy - uy * vx).atan2(ux * vx + uy * vy);
+    if !sweep && delta > 0.0 {
+        delta -= std::f32::consts::TAU;
+    }
+    if sweep && delta < 0.0 {
+        delta += std::f32::consts::TAU;
+    }
+    let steps = ((delta.abs() / (std::f32::consts::PI / 16.0)).ceil() as usize).clamp(2, 128);
+    for i in 1..=steps {
+        if i == steps {
+            out.push(to);
+            break;
+        }
+        let t = start + delta * (i as f32 / steps as f32);
+        let (sin_t, cos_t) = (t.sin(), t.cos());
+        let x = cos_phi * rx * cos_t - sin_phi * ry * sin_t + cx;
+        let y = sin_phi * rx * cos_t + cos_phi * ry * sin_t + cy;
         out.push((x, y));
     }
 }
@@ -487,5 +578,21 @@ impl<'a> PathTokens<'a> {
         let x = self.number()?;
         let y = self.number()?;
         Ok((x, y))
+    }
+
+    /// 圆弧标志位是单个 `0`/`1`，允许与后续数字无分隔地连写。
+    fn flag(&mut self) -> Result<bool, SvgError> {
+        self.skip_separators();
+        match self.chars.get(self.at) {
+            Some(b'0') => {
+                self.at += 1;
+                Ok(false)
+            }
+            Some(b'1') => {
+                self.at += 1;
+                Ok(true)
+            }
+            _ => Err(SvgError::Invalid("path flag".into())),
+        }
     }
 }

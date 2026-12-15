@@ -3,62 +3,19 @@
 use std::collections::HashMap;
 
 use cpui::Color;
+use roxmltree::{Document, Node, NodeId};
 
-use super::geom::{
-    Anchor, Mat, parse_color, parse_length, parse_numbers, parse_path, transform_of,
-};
+use super::css::{self, CssRule};
+use super::geom::{Mat, parse_length, parse_numbers, parse_path, transform_of};
+use super::gradient::collect_gradients;
+use super::marker::{MarkerDef, collect_markers};
+use super::style::{Style, apply_attrs};
 use super::{SvgDoc, SvgError, SvgItem};
 
 const MAX_SVG_BYTES: usize = 4 * 1024 * 1024;
 pub(super) const MAX_ELEMENTS: usize = 5000;
 const MAX_POINTS: usize = 200_000;
 const MAX_DIMENSION: f32 = 10_000.0;
-
-#[derive(Clone)]
-enum Paint {
-    None,
-    Color(Color),
-    CurrentColor,
-}
-
-#[derive(Clone)]
-struct Style {
-    fill: Paint,
-    stroke: Paint,
-    stroke_width: f32,
-    fill_opacity: f32,
-    stroke_opacity: f32,
-    opacity: f32,
-    color: Color,
-    font_size: f32,
-    anchor: Anchor,
-}
-
-impl Default for Style {
-    fn default() -> Self {
-        Style {
-            fill: Paint::Color(Color::hex(0x000000)),
-            stroke: Paint::None,
-            stroke_width: 1.0,
-            fill_opacity: 1.0,
-            stroke_opacity: 1.0,
-            opacity: 1.0,
-            color: Color::hex(0x000000),
-            font_size: 16.0,
-            anchor: Anchor::Start,
-        }
-    }
-}
-
-impl Style {
-    fn resolved(&self, paint: &Paint, opacity: f32) -> Option<Color> {
-        match paint {
-            Paint::None => None,
-            Paint::Color(color) => Some(color.alpha((color.a * opacity).clamp(0.0, 1.0))),
-            Paint::CurrentColor => Some(self.color.alpha((self.color.a * opacity).clamp(0.0, 1.0))),
-        }
-    }
-}
 
 /// 解析 SVG 字节为可绘制文档（限制见模块头）。
 pub(crate) fn parse(bytes: &[u8]) -> Result<SvgDoc, SvgError> {
@@ -68,21 +25,16 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<SvgDoc, SvgError> {
     let text = std::str::from_utf8(bytes)
         .map_err(|_| SvgError::Invalid("not utf-8".into()))?
         .trim_start_matches('\u{feff}');
-    let doc =
-        roxmltree::Document::parse(text).map_err(|error| SvgError::Invalid(error.to_string()))?;
+    let doc = Document::parse(text).map_err(|error| SvgError::Invalid(error.to_string()))?;
     let root = doc.root_element();
     if root.tag_name().name() != "svg" {
         return Err(SvgError::Invalid("root is not <svg>".into()));
     }
     let (view_w, view_h, vb) = viewport(&root)?;
-    let mut parser = Parser {
-        items: Vec::new(),
-        points: 0,
-        elements: 0,
-        gradients: collect_gradients(&doc),
-    };
+    let gradients = collect_gradients(&doc);
+    let css_rules = css::collect(&doc);
     let mut root_style = Style::default();
-    apply_attrs(&root, &mut root_style, &parser.gradients)?;
+    apply_attrs(&root, &mut root_style, &gradients, &css_rules)?;
     let root_mat = transform_of(&root)?.unwrap_or(Mat::IDENTITY);
     let child_mat = if let Some((min_x, min_y, _, _)) = vb {
         Mat {
@@ -92,6 +44,19 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<SvgDoc, SvgError> {
         }
     } else {
         root_mat
+    };
+    let mut parser = Parser {
+        doc: &doc,
+        items: Vec::new(),
+        points: 0,
+        elements: 0,
+        gradients,
+        css: css_rules,
+        markers: collect_markers(&doc),
+        defs: collect_defs(&doc),
+        base_style: root_style.clone(),
+        use_stack: Vec::new(),
+        marker_depth: 0,
     };
     for child in root.children().filter(|node| node.is_element()) {
         parser.walk(child, &root_style, child_mat)?;
@@ -105,7 +70,7 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<SvgDoc, SvgError> {
 
 type ViewBox = (f32, f32, f32, f32);
 
-fn viewport(root: &roxmltree::Node<'_, '_>) -> Result<(f32, f32, Option<ViewBox>), SvgError> {
+fn viewport(root: &Node<'_, '_>) -> Result<(f32, f32, Option<ViewBox>), SvgError> {
     let mut vb = None;
     if let Some(raw) = root.attribute("viewBox") {
         let nums = parse_numbers(raw)?;
@@ -141,67 +106,40 @@ fn check_dim(w: f32, h: f32) -> Result<(), SvgError> {
     }
 }
 
-struct Parser {
+fn collect_defs(doc: &Document<'_>) -> HashMap<String, NodeId> {
+    let mut defs = HashMap::new();
+    for node in doc.descendants() {
+        if node.is_element()
+            && let Some(id) = node.attribute("id")
+        {
+            defs.entry(id.to_owned()).or_insert_with(|| node.id());
+        }
+    }
+    defs
+}
+
+fn parse_view_box(raw: &str) -> Option<ViewBox> {
+    let nums = parse_numbers(raw).ok()?;
+    (nums.len() == 4 && nums[2] > 0.0 && nums[3] > 0.0)
+        .then_some((nums[0], nums[1], nums[2], nums[3]))
+}
+
+pub(super) struct Parser<'a, 'input> {
+    pub(super) doc: &'a Document<'input>,
     items: Vec<SvgItem>,
     points: usize,
     elements: usize,
-    /// 渐变 id → 代表色(取首个 stop;常见徽章 SVG 的叠加渐变近似为纯色/半透明色)。
-    gradients: HashMap<String, Color>,
+    /// 渐变 id → 代表色(取首个 stop;按纯色/半透明色近似)。
+    pub(super) gradients: HashMap<String, Color>,
+    pub(super) css: Vec<CssRule>,
+    pub(super) markers: HashMap<String, MarkerDef>,
+    pub(super) defs: HashMap<String, NodeId>,
+    pub(super) base_style: Style,
+    use_stack: Vec<String>,
+    pub(super) marker_depth: u8,
 }
 
-/// 收集 `<linearGradient>` / `<radialGradient>` 的首个 stop 颜色作为近似色。
-fn collect_gradients(doc: &roxmltree::Document<'_>) -> HashMap<String, Color> {
-    let mut map = HashMap::new();
-    for node in doc.descendants() {
-        if !node.is_element()
-            || !matches!(node.tag_name().name(), "linearGradient" | "radialGradient")
-        {
-            continue;
-        }
-        let Some(id) = node.attribute("id") else {
-            continue;
-        };
-        let stop = node
-            .descendants()
-            .find(|child| child.is_element() && child.tag_name().name() == "stop");
-        let Some(stop) = stop else { continue };
-        let color_raw = stop
-            .attribute("stop-color")
-            .map(str::to_owned)
-            .or_else(|| style_property(&stop, "stop-color"));
-        let color = color_raw
-            .as_deref()
-            .and_then(parse_color)
-            .unwrap_or(Color::hex(0x000000));
-        let opacity = stop
-            .attribute("stop-opacity")
-            .map(str::to_owned)
-            .or_else(|| style_property(&stop, "stop-opacity"))
-            .and_then(|value| value.trim().parse::<f32>().ok())
-            .unwrap_or(1.0)
-            .clamp(0.0, 1.0);
-        map.insert(
-            id.to_owned(),
-            color.alpha((color.a * opacity).clamp(0.0, 1.0)),
-        );
-    }
-    map
-}
-
-fn style_property(node: &roxmltree::Node<'_, '_>, key: &str) -> Option<String> {
-    let style = node.attribute("style")?;
-    for declaration in style.split(';') {
-        let Some((name, value)) = declaration.split_once(':') else {
-            continue;
-        };
-        if name.trim() == key {
-            return Some(value.trim().to_owned());
-        }
-    }
-    None
-}
-
-impl Parser {
+impl Parser<'_, '_> {
     fn charge(&mut self, points: usize) -> Result<(), SvgError> {
         self.points += points;
         if self.points > MAX_POINTS {
@@ -210,9 +148,9 @@ impl Parser {
         Ok(())
     }
 
-    fn walk(
+    pub(super) fn walk(
         &mut self,
-        node: roxmltree::Node<'_, '_>,
+        node: Node<'_, '_>,
         parent: &Style,
         parent_mat: Mat,
     ) -> Result<(), SvgError> {
@@ -222,20 +160,18 @@ impl Parser {
         }
         let tag = node.tag_name().name();
         match tag {
-            // 忽略且安全：元数据、脚本/CSS（不执行）、定义资源（不引用）。
+            // 忽略且安全：元数据、脚本/CSS（不执行）、定义资源（按需引用）。
             "title" | "desc" | "metadata" | "style" | "script" | "defs" | "linearGradient"
             | "radialGradient" | "stop" | "clipPath" | "mask" | "pattern" | "symbol" | "marker"
             | "filter" => return Ok(()),
             // 嵌入位图(如 shields 徽章的 logo)不加载，忽略后其余矢量/文字照常绘制；
             // 引用/外部内容仍回退占位。
             "image" => return Ok(()),
-            "use" | "foreignObject" => {
-                return Err(SvgError::Unsupported(format!("<{tag}>")));
-            }
+            "foreignObject" => return Err(SvgError::Unsupported(format!("<{tag}>"))),
             _ => {}
         }
         let mut style = parent.clone();
-        apply_attrs(&node, &mut style, &self.gradients)?;
+        apply_attrs(&node, &mut style, &self.gradients, &self.css)?;
         let local = transform_of(&node)?.unwrap_or(Mat::IDENTITY);
         let mat = parent_mat.mul(local);
         match tag {
@@ -244,6 +180,7 @@ impl Parser {
                     self.walk(child, &style, mat)?;
                 }
             }
+            "use" => self.walk_use(&node, &style, mat)?,
             "rect" => {
                 let x = attr_len(&node, "x").unwrap_or(0.0);
                 let y = attr_len(&node, "y").unwrap_or(0.0);
@@ -308,6 +245,83 @@ impl Parser {
         Ok(())
     }
 
+    fn walk_use(&mut self, node: &Node<'_, '_>, style: &Style, mat: Mat) -> Result<(), SvgError> {
+        let href = node
+            .attribute("href")
+            .or_else(|| node.attribute(("http://www.w3.org/1999/xlink", "href")))
+            .ok_or_else(|| SvgError::Unsupported("<use>".into()))?;
+        let Some(id) = href.trim().strip_prefix('#') else {
+            return Err(SvgError::Unsupported("<use>".into()));
+        };
+        if id.is_empty()
+            || self.use_stack.iter().any(|active| active == id)
+            || self.use_stack.len() >= 16
+        {
+            return Err(SvgError::Unsupported("use cycle".into()));
+        }
+        let Some(node_id) = self.defs.get(id).copied() else {
+            return Err(SvgError::Unsupported("<use>".into()));
+        };
+        let doc = self.doc;
+        let Some(target) = doc.get_node(node_id) else {
+            return Err(SvgError::Unsupported("<use>".into()));
+        };
+        let x = attr_len(node, "x").unwrap_or(0.0);
+        let y = attr_len(node, "y").unwrap_or(0.0);
+        let use_mat = mat.mul(Mat {
+            e: x,
+            f: y,
+            ..Mat::IDENTITY
+        });
+        self.use_stack.push(id.to_owned());
+        let result = if target.tag_name().name() == "symbol" {
+            self.walk_symbol(&target, style, use_mat, node)
+        } else {
+            self.walk(target, style, use_mat)
+        };
+        self.use_stack.pop();
+        result
+    }
+
+    fn walk_symbol(
+        &mut self,
+        symbol: &Node<'_, '_>,
+        use_style: &Style,
+        use_mat: Mat,
+        use_node: &Node<'_, '_>,
+    ) -> Result<(), SvgError> {
+        let mut style = use_style.clone();
+        apply_attrs(symbol, &mut style, &self.gradients, &self.css)?;
+        let symbol_local = transform_of(symbol)?.unwrap_or(Mat::IDENTITY);
+        let mut sym_mat = use_mat.mul(symbol_local);
+        let vb = symbol.attribute("viewBox").and_then(parse_view_box);
+        let width = attr_len(use_node, "width")
+            .or_else(|| attr_len(symbol, "width"))
+            .or(vb.map(|v| v.2));
+        let height = attr_len(use_node, "height")
+            .or_else(|| attr_len(symbol, "height"))
+            .or(vb.map(|v| v.3));
+        if let (Some((vx, vy, vw, vh)), Some(w), Some(h)) = (vb, width, height)
+            && w > 0.0
+            && h > 0.0
+        {
+            let scale = (w / vw).min(h / vh);
+            let fit = Mat {
+                a: scale,
+                b: 0.0,
+                c: 0.0,
+                d: scale,
+                e: (w - vw * scale) / 2.0 - vx * scale,
+                f: (h - vh * scale) / 2.0 - vy * scale,
+            };
+            sym_mat = sym_mat.mul(fit);
+        }
+        for child in symbol.children().filter(|child| child.is_element()) {
+            self.walk(child, &style, sym_mat)?;
+        }
+        Ok(())
+    }
+
     fn emit(
         &mut self,
         subpaths: &[Vec<(f32, f32)>],
@@ -317,29 +331,25 @@ impl Parser {
     ) -> Result<(), SvgError> {
         let count: usize = subpaths.iter().map(Vec::len).sum();
         self.charge(count)?;
-        if let Some(color) = style.resolved(&style.fill, style.fill_opacity * style.opacity) {
-            let world: Vec<Vec<(f32, f32)>> = subpaths
-                .iter()
-                .map(|points| points.iter().map(|&(x, y)| mat.apply(x, y)).collect())
-                .collect();
-            if world.iter().any(|points| points.len() >= 2) {
-                self.items.push(SvgItem::Fill {
-                    subpaths: world,
-                    color,
-                });
-            }
+        let world: Vec<Vec<(f32, f32)>> = subpaths
+            .iter()
+            .map(|points| points.iter().map(|&(x, y)| mat.apply(x, y)).collect())
+            .collect();
+        if let Some(color) = style.resolved(&style.fill, style.fill_opacity * style.opacity)
+            && world.iter().any(|points| points.len() >= 2)
+        {
+            self.items.push(SvgItem::Fill {
+                subpaths: world.clone(),
+                color,
+            });
         }
-        let stroke_subpaths: Vec<(Vec<(f32, f32)>, bool)> = subpaths
+        let stroke_subpaths: Vec<(Vec<(f32, f32)>, bool)> = world
             .iter()
             .filter(|points| points.len() >= 2)
-            .map(|points| {
-                (
-                    points.iter().map(|&(x, y)| mat.apply(x, y)).collect(),
-                    force_closed,
-                )
-            })
+            .map(|points| (points.clone(), force_closed))
             .collect();
         self.push_stroke(stroke_subpaths, style, mat)?;
+        self.draw_markers(&world, force_closed, style, mat)?;
         Ok(())
     }
 
@@ -352,16 +362,16 @@ impl Parser {
     ) -> Result<(), SvgError> {
         let count: usize = subpaths.iter().map(Vec::len).sum();
         self.charge(count)?;
-        let stroke_subpaths: Vec<(Vec<(f32, f32)>, bool)> = subpaths
+        let world: Vec<Vec<(f32, f32)>> = subpaths
             .iter()
-            .map(|points| {
-                (
-                    points.iter().map(|&(x, y)| mat.apply(x, y)).collect(),
-                    closed,
-                )
-            })
+            .map(|points| points.iter().map(|&(x, y)| mat.apply(x, y)).collect())
+            .collect();
+        let stroke_subpaths: Vec<(Vec<(f32, f32)>, bool)> = world
+            .iter()
+            .map(|points| (points.clone(), closed))
             .collect();
         self.push_stroke(stroke_subpaths, style, mat)?;
+        self.draw_markers(&world, closed, style, mat)?;
         Ok(())
     }
 
@@ -384,12 +394,7 @@ impl Parser {
         Ok(())
     }
 
-    fn text(
-        &mut self,
-        node: &roxmltree::Node<'_, '_>,
-        style: &Style,
-        mat: Mat,
-    ) -> Result<(), SvgError> {
+    fn text(&mut self, node: &Node<'_, '_>, style: &Style, mat: Mat) -> Result<(), SvgError> {
         let raw: String = node
             .descendants()
             .filter(|node| node.is_text())
@@ -417,104 +422,6 @@ impl Parser {
     }
 }
 
-fn attr_len(node: &roxmltree::Node<'_, '_>, name: &str) -> Option<f32> {
+fn attr_len(node: &Node<'_, '_>, name: &str) -> Option<f32> {
     node.attribute(name).and_then(parse_length)
-}
-
-fn apply_attrs(
-    node: &roxmltree::Node<'_, '_>,
-    style: &mut Style,
-    gradients: &HashMap<String, Color>,
-) -> Result<(), SvgError> {
-    for attribute in node.attributes() {
-        let name = attribute.name();
-        if name == "style" {
-            continue;
-        }
-        apply_property(name, attribute.value().trim(), style, gradients)?;
-    }
-    // 内联 style 优先于表现属性（CSS 规则）。
-    if let Some(inline) = node.attribute("style") {
-        for declaration in inline.split(';') {
-            let Some((key, value)) = declaration.split_once(':') else {
-                continue;
-            };
-            apply_property(key.trim(), value.trim(), style, gradients)?;
-        }
-    }
-    Ok(())
-}
-
-fn apply_property(
-    name: &str,
-    value: &str,
-    style: &mut Style,
-    gradients: &HashMap<String, Color>,
-) -> Result<(), SvgError> {
-    match name {
-        "fill" => style.fill = parse_paint(value, gradients)?,
-        "stroke" => style.stroke = parse_paint(value, gradients)?,
-        "stroke-width" => {
-            if let Some(width) = parse_length(value) {
-                style.stroke_width = width.max(0.0);
-            }
-        }
-        "fill-opacity" => {
-            if let Ok(opacity) = value.parse::<f32>() {
-                style.fill_opacity = opacity.clamp(0.0, 1.0);
-            }
-        }
-        "stroke-opacity" => {
-            if let Ok(opacity) = value.parse::<f32>() {
-                style.stroke_opacity = opacity.clamp(0.0, 1.0);
-            }
-        }
-        "opacity" => {
-            if let Ok(opacity) = value.parse::<f32>() {
-                style.opacity *= opacity.clamp(0.0, 1.0);
-            }
-        }
-        "color" => {
-            if let Some(color) = parse_color(value) {
-                style.color = color;
-            }
-        }
-        "font-size" => {
-            if let Some(size) = parse_length(value) {
-                style.font_size = size.max(1.0);
-            }
-        }
-        "text-anchor" => {
-            style.anchor = match value {
-                "middle" => Anchor::Middle,
-                "end" => Anchor::End,
-                _ => Anchor::Start,
-            };
-        }
-        _ => {}
-    }
-    Ok(())
-}
-
-fn parse_paint(value: &str, gradients: &HashMap<String, Color>) -> Result<Paint, SvgError> {
-    let v = value.trim();
-    if v.eq_ignore_ascii_case("none") || v.eq_ignore_ascii_case("transparent") {
-        return Ok(Paint::None);
-    }
-    if v.eq_ignore_ascii_case("currentColor") {
-        return Ok(Paint::CurrentColor);
-    }
-    // 渐变/图案引用：找得到渐变定义就用代表色近似，找不到就当透明（不整图失败）。
-    if let Some(inner) = v.strip_prefix("url(").and_then(|s| s.strip_suffix(')')) {
-        let id = inner
-            .trim()
-            .trim_matches(|c| c == '"' || c == '\'')
-            .trim_start_matches('#');
-        return Ok(gradients
-            .get(id)
-            .map_or(Paint::None, |color| Paint::Color(*color)));
-    }
-    parse_color(v)
-        .map(Paint::Color)
-        .ok_or_else(|| SvgError::Unsupported(format!("color {v}")))
 }

@@ -97,6 +97,24 @@ pub(crate) enum Accent {
     OverBrace,
     /// `\underbrace`。
     UnderBrace,
+    /// `\acute`。
+    Acute,
+    /// `\grave`。
+    Grave,
+    /// `\breve`。
+    Breve,
+    /// `\mathring`。
+    Ring,
+    /// `\overleftrightarrow`。
+    OverLeftRight,
+    /// `\underleftarrow`。
+    UnderLeftArrow,
+    /// `\underrightarrow`。
+    UnderRightArrow,
+    /// `\underleftrightarrow`。
+    UnderLeftRight,
+    /// `\dddot`。
+    DDDot,
 }
 
 /// 矩阵这类环境的列对齐方式与两侧括号。
@@ -290,8 +308,15 @@ pub(super) fn negate(s: &str) -> String {
         "∼" => "≁",
         "≈" => "≉",
         "≅" => "≇",
+        "≃" => "≄",
+        "≲" => "≴",
+        "≳" => "≵",
+        "≺" => "⊀",
+        "≻" => "⊁",
         "∣" | "|" => "∤",
         "∥" => "∦",
+        "⊢" => "⊬",
+        "⊨" => "⊭",
         _ => return format!("{s}\u{338}"),
     };
     negated.to_owned()

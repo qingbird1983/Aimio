@@ -43,6 +43,8 @@ enum Stop {
     Right,
     /// 到 `\end`、`&`、`\\`（环境里的一格）。
     Cell,
+    /// 到 `}`、`&`、`\\`（`\substack` 里的几行）。
+    CellBrace,
 }
 
 /// 一格（[`Stop::Cell`]）因为什么结束。
@@ -78,9 +80,14 @@ impl Parser {
 
     /// 一格一格、逐行读到 `\end` 或者结尾。末尾 `\\` 留下的空行不保留。
     fn rows(&mut self) -> Vec<Vec<Node>> {
+        self.rows_stop(Stop::Cell)
+    }
+
+    /// 按停止记号 `stop` 读成几行几格。
+    fn rows_stop(&mut self, stop: Stop) -> Vec<Vec<Node>> {
         let mut rows: Vec<Vec<Node>> = vec![Vec::new()];
         loop {
-            let (cell, end) = self.row(Stop::Cell);
+            let (cell, end) = self.row(stop);
             if let Some(row) = rows.last_mut() {
                 row.push(cell);
             }
@@ -139,9 +146,11 @@ impl Parser {
             };
             self.at += 1;
             match c {
-                '}' if stop == Stop::Brace => break,
+                '}' if matches!(stop, Stop::Brace | Stop::CellBrace) => break,
                 ']' if stop == Stop::Bracket => break,
-                '&' if stop == Stop::Cell => return (Node::Row(nodes), End::Column),
+                '&' if matches!(stop, Stop::Cell | Stop::CellBrace) => {
+                    return (Node::Row(nodes), End::Column);
+                }
                 '{' => {
                     let (group, _) = self.row(Stop::Brace);
                     nodes.push(group);
@@ -165,7 +174,7 @@ impl Parser {
                 '\\' => {
                     let name = self.command();
                     match name.as_str() {
-                        "\\" if stop == Stop::Cell => {
+                        "\\" if matches!(stop, Stop::Cell | Stop::CellBrace) => {
                             // `\\[2pt]` 这类行距：忽略。
                             if self.peek() == Some('[') {
                                 self.skip_to(']');
@@ -180,7 +189,7 @@ impl Parser {
                             self.right = self.delimiter();
                             return (Node::Row(nodes), End::Done);
                         }
-                        "displaystyle" | "textstyle" | "scriptstyle" => {
+                        "displaystyle" | "textstyle" | "scriptstyle" | "scriptscriptstyle" => {
                             let (rest, end) = self.row(stop);
                             nodes.push(Node::Style(name == "displaystyle", Box::new(rest)));
                             return (Node::Row(nodes), end);
@@ -317,6 +326,10 @@ impl Parser {
             "}" | "rbrace" => "}".into(),
             "|" | "Vert" => "‖".into(),
             "vert" => "|".into(),
+            "lparen" => "(".into(),
+            "rparen" => ")".into(),
+            "lbrack" => "[".into(),
+            "rbrack" => "]".into(),
             "langle" => "⟨".into(),
             "rangle" => "⟩".into(),
             "lfloor" => "⌊".into(),

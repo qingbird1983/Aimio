@@ -91,13 +91,13 @@ impl Math<'_> {
                 out.items.push(MathItem::strokes(strokes, t, color));
                 out.asc = out.asc.max(-y + head);
             }
-            Accent::Dot | Accent::DDot => {
+            Accent::Dot | Accent::DDot | Accent::DDDot => {
                 let r = s * 0.055;
                 let y = top - r * 2.0;
-                let xs: &[f32] = if accent == Accent::Dot {
-                    &[0.0]
-                } else {
-                    &[-s * 0.12, s * 0.12]
+                let xs: &[f32] = match accent {
+                    Accent::Dot => &[0.0],
+                    Accent::DDot => &[-s * 0.12, s * 0.12],
+                    _ => &[-s * 0.22, 0.0, s * 0.22],
                 };
                 for dx in xs {
                     out.items.push(MathItem::Fill {
@@ -107,6 +107,83 @@ impl Math<'_> {
                     });
                 }
                 out.asc = out.asc.max(-y + r);
+            }
+            Accent::Acute | Accent::Grave => {
+                let dx = s * 0.09;
+                let h = s * 0.16;
+                let (from, to) = if accent == Accent::Acute {
+                    ((cx - dx, top), (cx + dx, top - h))
+                } else {
+                    ((cx - dx, top - h), (cx + dx, top))
+                };
+                out.items
+                    .push(MathItem::strokes(polyline(&[from, to]), t, color));
+                out.asc = out.asc.max(-top + h + t);
+            }
+            Accent::Breve => {
+                let w = narrow(bw.min(s * 3.0));
+                let h = s * 0.12;
+                let points: Vec<(f32, f32)> = (0..=8)
+                    .map(|k| {
+                        let f = k as f32 / 8.0;
+                        let y = top - h * (1.0 - (f * std::f32::consts::PI).sin());
+                        (cx - w / 2.0 + f * w, y)
+                    })
+                    .collect();
+                out.items
+                    .push(MathItem::strokes(polyline(&points), t, color));
+                out.asc = out.asc.max(-top + h + t);
+            }
+            Accent::Ring => {
+                let r = s * 0.07;
+                let cy = top - r * 1.6;
+                let points: Vec<(f32, f32)> = (0..=16)
+                    .map(|k| {
+                        let angle = k as f32 / 16.0 * std::f32::consts::TAU;
+                        (cx + angle.cos() * r, cy + angle.sin() * r)
+                    })
+                    .collect();
+                out.items
+                    .push(MathItem::strokes(polyline(&points), t, color));
+                out.asc = out.asc.max(-(cy - r) + t);
+            }
+            Accent::OverLeftRight => {
+                let w = if single { s * 0.5 } else { bw };
+                let (x0, x1) = if single {
+                    (cx - w / 2.0, cx + w / 2.0)
+                } else {
+                    (0.0, bw)
+                };
+                let y = top - s * 0.08;
+                let head = s * 0.13;
+                let mut strokes = polyline(&[(x0, y), (x1, y)]);
+                strokes.extend(polyline(&[(x0, y), (x0 + head, y - head * 0.7)]));
+                strokes.extend(polyline(&[(x0, y), (x0 + head, y + head * 0.7)]));
+                strokes.extend(polyline(&[(x1, y), (x1 - head, y - head * 0.7)]));
+                strokes.extend(polyline(&[(x1, y), (x1 - head, y + head * 0.7)]));
+                out.items.push(MathItem::strokes(strokes, t, color));
+                out.asc = out.asc.max(-y + head);
+            }
+            Accent::UnderLeftArrow | Accent::UnderRightArrow | Accent::UnderLeftRight => {
+                let w = if single { s * 0.5 } else { bw };
+                let (x0, x1) = if single {
+                    (cx - w / 2.0, cx + w / 2.0)
+                } else {
+                    (0.0, bw)
+                };
+                let y = desc + s * 0.14;
+                let head = s * 0.13;
+                let mut strokes = polyline(&[(x0, y), (x1, y)]);
+                if matches!(accent, Accent::UnderLeftArrow | Accent::UnderLeftRight) {
+                    strokes.extend(polyline(&[(x0, y), (x0 + head, y - head * 0.7)]));
+                    strokes.extend(polyline(&[(x0, y), (x0 + head, y + head * 0.7)]));
+                }
+                if matches!(accent, Accent::UnderRightArrow | Accent::UnderLeftRight) {
+                    strokes.extend(polyline(&[(x1, y), (x1 - head, y - head * 0.7)]));
+                    strokes.extend(polyline(&[(x1, y), (x1 - head, y + head * 0.7)]));
+                }
+                out.items.push(MathItem::strokes(strokes, t, color));
+                out.desc = out.desc.max(y + head * 0.7 + t);
             }
             Accent::OverBrace | Accent::UnderBrace => {
                 let h = s * 0.25;
