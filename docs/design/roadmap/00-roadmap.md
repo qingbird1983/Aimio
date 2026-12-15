@@ -120,7 +120,7 @@
 | 视图 | 每个工作区独立的滚动容器 | ⏳ 顺延：工作区多到一棵树滚动不够用时实现（当前共用一棵树手风琴折叠） |
 | 渲染 | 嵌套有序列表第二层起字母编号 | ⏳ 顺延：需要对齐原版 gpui-kit 行为时再评估（当前保留数字编号） |
 | 动效 | 读取 Windows 系统「减少动画」偏好（`SPI_GETCLIENTAREAANIMATION`） | ⏳ 顺延：Phase-2 应用内 `reduce_motion` 开关已验收，触发后再评估系统偏好 |
-| 发布 | Q-098 修 CI 可构建性与更新通道（CI 改 windows + cpui 路径；更新源强制校验） | ⏳ 顺延：**依赖外部条件**——远端仓库与 cpui 获取方式确定 / 发布仓库地址确认 |
+| 发布 | Q-098 修 CI 可构建性与更新通道（CI 改 windows + cpui 获取方式；更新源强制校验） | ⏳ 顺延：cpui 获取方式已定（[ADR-0007](../adr/ADR-0007-cpui-dependency-for-remote.md)：推送前 vendor 快照，长期切 crates.io）；仍依赖远端仓库 / 发布地址确认 |
 | 治理 | `.github/workflows/ci.yml` 触发策略确认 | ⏳ 顺延：远端仓库就绪后按 ADR-0011 口径配置（本地门禁先行） |
 | 清理 | Phase-1 §10 卸载式清理 | ⏳ 阻塞：应用未安装过，暂缓（安装/发布阶段补验） |
 
@@ -160,6 +160,7 @@
 | 2026-12-15 | **W5 表格参考 Trove 方向**：≤5 列按页宽铺满（内容量权重 `1+5×len/最长`）、>5 列每列最小 9em 横向滚动；行间与列竖线；专用边线色 `table_border`（亮 `#c7ccd4`/暗 `#4b5563` 定稿） | 所有者要求参考 Trove 智能列宽与列竖线、表头边线清晰；W5 实机验收通过 |
 | 2026-12-15 | **Phase-4 范围**：阅读滚动外壳按 cpui 官方页面结构重构（滚动容器占满 pane、内容内部限宽）；译文改块窗口化统一排版；目录 320ms easeOutCubic 平滑跳转 + 跟随；分栏滚动同步 | 所有者确认按调研推荐方案；根因与取舍见 [research/14](../research/14-reading-layout-scroll-i18n-theme.md) 与 [Phase-4 合同](../plans/phase-4-reading-layout-scroll.md) |
 | 2026-12-15 | **Phase-5 范围**：i18n 迁 cpui Fluent（`aimio-i18n` 收缩为逻辑层错误键后删除）；主题走 `Options::themes` + `Appearance`（默认 System）与文本缩放；配置 v7 迁移 | 所有者确认；自研枚举与官方机制并行的方案被否决，见 [ADR-0005](../adr/ADR-0005-i18n-via-cpui-fluent.md)、[ADR-0006](../adr/ADR-0006-theme-via-cpui-appearance.md) |
+| 2026-12-15 | **cpui 远端依赖**：推送远端前 vendor 固定快照到 `third_party/cpui`（相对 path、保留许可），长期切 crates.io | 0.3.0 缺项目所用 `focus_ring` / `open_context_menu_at`，本地 12 个提交未推远端；见 [ADR-0007](../adr/ADR-0007-cpui-dependency-for-remote.md) |
 
 ## 5. 风险登记簿（仅保留活跃风险）
 

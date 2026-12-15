@@ -35,3 +35,4 @@ ADR 记录**一次重大决策**的背景、决定、理由与后果——回答
 | [ADR-0004](ADR-0004-self-built-markdown-upgrade.md) | 2026-12-15 | Markdown 能力升级改走自研/适配路线(取代 ADR-0003) | 生效 | 保留 markdown-rs + 环节拆分;自研词法高亮(plinth-syntax 适配)、TeX 子集、Mermaid/SVG 子集 + cpui canvas;仅引 gif/roxmltree + KaTeX OFL 字体;排版对齐 ArcMD/Quiet.md |
 | [ADR-0005](ADR-0005-i18n-via-cpui-fluent.md) | 2026-12-15 | i18n 迁到 cpui 官方 Fluent | 生效 | 启用 cpui i18n feature;`.ftl` + `t!` + `ui.set_language`;源语言 zh-CN;逻辑层不产出界面文案;`aimio-i18n` 收缩后删除 |
 | [ADR-0006](ADR-0006-theme-via-cpui-appearance.md) | 2026-12-15 | 主题与外观走 cpui 官方 themes/Appearance | 生效 | 亮/暗两套 + `Appearance`(默认 System);设置页三档;`with_*` 入口;阅读明暗取 `ui.theme().is_dark()`;文本缩放接入阅读排版 |
+| [ADR-0007](ADR-0007-cpui-dependency-for-remote.md) | 2026-12-15 | cpui 依赖的远端获取方式 | 生效 | 推送前 vendor 固定快照到 `third_party/cpui`(相对 path,保留 Apache-2.0);长期上游发版后切 crates.io;否决绝对 path/固定本机路径 |

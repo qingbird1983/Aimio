@@ -100,7 +100,7 @@ Phase-1 UI 功能面已落地并进入所有者实机验收。上一轮审计（
 
 **11. CI 构建不了这个仓库**（Q-098）
 - **位置**：`.github/workflows/ci.yml:23`、`:47`、`Cargo.toml:24-28`。
-- **是什么**：CI 跑 `ubuntu-latest`，cpui / cpui-render 是 `F:/Warehouse/Github/cpui/...` 绝对 Windows 路径依赖。
+- **是什么**：CI 跑 `ubuntu-latest`，cpui / cpui-render 是本机绝对 Windows 路径依赖（路径见 `local/paths.md`）。
 - **问题**：现在无远端所以没跑过；第一次推送即全红，别人也无法复现构建。
 - **修法**：改 `windows-latest` 并把 cpui 放到相对路径（兄弟目录或 vendored）写进文档；依赖不可获取前先删 CI，不假装有门禁。
 - **不修**：仓库宣称有自动门禁但永远红。

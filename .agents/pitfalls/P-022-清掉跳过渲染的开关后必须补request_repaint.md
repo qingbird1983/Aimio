@@ -15,5 +15,5 @@
      `self.now = end; self.frame()` 补一帧,等于替用户「动了一下鼠标」,白屏被掩盖。repaint
      链路 bug 只能在实机观测(所有者目测)或靠代码审查确认收尾分支的 repaint 调用存在。
 - 参考:`crates/aimio-app/src/gallery/transition.rs`(发现 26/29,research/13)、
-  `F:/Warehouse/Github/cpui/crates/cpui-test/src/harness.rs`(advance 语义)。
+  cpui 仓库 `crates/cpui-test/src/harness.rs`(advance 语义;路径见 `local/paths.md`)。
 - 发生日期:2026-12-15(审计 13 发现,同日修复)。

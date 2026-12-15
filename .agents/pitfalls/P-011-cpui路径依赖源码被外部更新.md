@@ -12,7 +12,7 @@
 
 ## 根因
 
-- 根 `Cargo.toml` 用 **path 依赖**指向 `F:/Warehouse/Github/cpui` 工作树
+- 根 `Cargo.toml` 用 **path 依赖**指向本机 cpui 工作树（路径见 `local/paths.md`）
   (ADR-0001:cpui 迭代快,暂以路径依赖开发)。
 - 该外部仓库被更新(HEAD 从含 `open_context_menu_at` 的版本前进到移除/精简该 API 的
   版本),本仓代码依赖旧 API,于是整套构建失效。
