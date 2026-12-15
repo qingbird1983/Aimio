@@ -4,10 +4,10 @@
 //! 与原版动作表的差异:补 `find` / `replace`(cpui 文本域没有内置查找,查找条是本仓实现),
 //! 暂不注册「翻译选区」(依赖单段直调 provider,随选区翻译块补)。
 
+use cpui::t;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use aimio_i18n::{Text, fill, tr};
 use cpui::{Keymap, Ui};
 
 use crate::app::{App, Layout};
@@ -68,12 +68,12 @@ pub(crate) enum Group {
 impl Group {
     pub(crate) const ALL: [Self; 4] = [Self::App, Self::Document, Self::View, Self::Translation];
 
-    pub(crate) fn label(self) -> Text {
+    pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::App => Text::SettingsShortcutsApp,
-            Self::Document => Text::SettingsShortcutsDocument,
-            Self::View => Text::SettingsShortcutsView,
-            Self::Translation => Text::SettingsShortcutsTranslation,
+            Self::App => "SettingsShortcutsApp",
+            Self::Document => "SettingsShortcutsDocument",
+            Self::View => "SettingsShortcutsView",
+            Self::Translation => "SettingsShortcutsTranslation",
         }
     }
 }
@@ -81,7 +81,7 @@ impl Group {
 /// 一条动作:配置键 / 界面名称 / 分组 / 默认键位 / 动作。
 pub(crate) struct Def {
     pub(crate) id: &'static str,
-    pub(crate) label: Text,
+    pub(crate) label: &'static str,
     pub(crate) group: Group,
     pub(crate) default: &'static str,
     pub(crate) action: Action,
@@ -91,133 +91,133 @@ pub(crate) struct Def {
 pub(crate) const DEFS: &[Def] = &[
     Def {
         id: "save",
-        label: Text::Save,
+        label: "Save",
         group: Group::Document,
         default: "mod-s",
         action: Action::Save,
     },
     Def {
         id: "save_as",
-        label: Text::SaveAs,
+        label: "SaveAs",
         group: Group::Document,
         default: "mod-shift-s",
         action: Action::SaveAs,
     },
     Def {
         id: "open_file",
-        label: Text::OpenFile,
+        label: "OpenFile",
         group: Group::Document,
         default: "mod-o",
         action: Action::OpenFile,
     },
     Def {
         id: "add_folder",
-        label: Text::AddFolder,
+        label: "AddFolder",
         group: Group::Document,
         default: "mod-shift-o",
         action: Action::AddFolder,
     },
     Def {
         id: "find",
-        label: Text::ShortcutFind,
+        label: "ShortcutFind",
         group: Group::Document,
         default: "mod-f",
         action: Action::Find,
     },
     Def {
         id: "replace",
-        label: Text::ShortcutReplace,
+        label: "ShortcutReplace",
         group: Group::Document,
         default: "mod-h",
         action: Action::Replace,
     },
     Def {
         id: "bold",
-        label: Text::EditorSelectionBold,
+        label: "EditorSelectionBold",
         group: Group::Document,
         default: "mod-b",
         action: Action::Bold,
     },
     Def {
         id: "inline_code",
-        label: Text::EditorSelectionCode,
+        label: "EditorSelectionCode",
         group: Group::Document,
         default: "mod-`",
         action: Action::InlineCode,
     },
     Def {
         id: "link",
-        label: Text::EditorSelectionLink,
+        label: "EditorSelectionLink",
         group: Group::Document,
         default: "mod-k",
         action: Action::Link,
     },
     Def {
         id: "new_document",
-        label: Text::MenuNewDocument,
+        label: "MenuNewDocument",
         group: Group::App,
         default: "mod-n",
         action: Action::NewDocument,
     },
     Def {
         id: "toggle_sidebar",
-        label: Text::ToggleSidebar,
+        label: "ToggleSidebar",
         group: Group::App,
         default: "mod-]",
         action: Action::ToggleSidebar,
     },
     Def {
         id: "settings",
-        label: Text::Settings,
+        label: "Settings",
         group: Group::App,
         default: "mod-,",
         action: Action::Settings,
     },
     Def {
         id: "layout_source",
-        label: Text::LayoutSource,
+        label: "LayoutSource",
         group: Group::View,
         default: "mod-1",
         action: Action::LayoutSource,
     },
     Def {
         id: "layout_split",
-        label: Text::LayoutSplit,
+        label: "LayoutSplit",
         group: Group::View,
         default: "mod-2",
         action: Action::LayoutSplit,
     },
     Def {
         id: "layout_preview",
-        label: Text::PanePreview,
+        label: "PanePreview",
         group: Group::View,
         default: "mod-3",
         action: Action::LayoutPreview,
     },
     Def {
         id: "translate",
-        label: Text::TranslateAll,
+        label: "TranslateAll",
         group: Group::Translation,
         default: "mod-t",
         action: Action::Translate,
     },
     Def {
         id: "translation_replace",
-        label: Text::TranslationView,
+        label: "TranslationView",
         group: Group::Translation,
         default: "mod-shift-1",
         action: Action::TranslationReplace,
     },
     Def {
         id: "translation_side_by_side",
-        label: Text::TranslationSideBySideShort,
+        label: "TranslationSideBySideShort",
         group: Group::Translation,
         default: "mod-shift-2",
         action: Action::TranslationSideBySide,
     },
     Def {
         id: "translate_selection",
-        label: Text::TranslateSelection,
+        label: "TranslateSelection",
         group: Group::Translation,
         default: "mod-shift-t",
         action: Action::TranslateSelection,
@@ -274,10 +274,14 @@ pub(crate) fn hint(config: &aimio_config::Config, id: &str) -> Option<cpui::Shor
 }
 
 /// 悬停气泡文案:动作有键位时拼成「标签 (Ctrl+S)」。
-pub(crate) fn tooltip(config: &aimio_config::Config, id: &str, label: &str) -> String {
+pub(crate) fn tooltip(
+    config: &aimio_config::Config,
+    id: &str,
+    label: impl std::fmt::Display,
+) -> String {
     match stroke(config, id) {
         Some(keys) => format!("{label} ({})", beautify(keys)),
-        None => label.to_owned(),
+        None => label.to_string(),
     }
 }
 
@@ -391,16 +395,12 @@ pub(crate) fn handle_capture(app: &mut App, ui: &mut Ui<'_>) {
     let stroke = shortcut.to_string();
     // 冲突即拒绝:配置与键位表都不动,退出录制态,toast 说明被谁占用。
     if let Some(conflict) = conflicting_action(&app.config.shortcuts, id, &stroke) {
-        let locale = app.locale;
         let label = DEFS
             .iter()
             .find(|def| def.id == conflict)
-            .map(|def| tr(locale, def.label))
+            .map(|def| def.label)
             .unwrap_or(conflict);
-        app.message = Some(fill(
-            tr(locale, Text::ShortcutConflict),
-            &[("action", label)],
-        ));
+        app.message = Some(t!("ShortcutConflict", action = label).to_string());
         app.shortcut_capture = None;
         return;
     }

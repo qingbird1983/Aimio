@@ -3,7 +3,7 @@
 //! 提示、服务列表、models.dev 目录状态、添加服务与编辑对话框。
 
 use aimio_config::{ProviderKind, ProviderProfile};
-use aimio_i18n::{Text, fill};
+use cpui::t;
 use cpui::{IconName, Ui};
 
 use crate::app::App;
@@ -13,7 +13,7 @@ use crate::ui::tokens::{SETTINGS_ROW_MIN_H, SETTINGS_ROW_PAD_X, SPACE_3};
 
 /// 模型分区:提示行 + 服务列表 + 目录状态(标题行的添加服务由页面层给)。
 pub(crate) fn render_models(app: &mut App, ui: &mut Ui<'_>) {
-    let hint = app.tr(Text::SettingsModelsHint);
+    let hint = t!("SettingsModelsHint");
     let small = ui.theme().font_size_sm;
     let muted = ui.theme().muted_foreground;
     // 副标题:与原版一样左右内距 16、下留 4(列表间距由外层 8 给)。
@@ -34,8 +34,8 @@ fn render_providers(app: &mut App, ui: &mut Ui<'_>) {
     // (id, base_url, effective key) —— 与源码菜单里的「测试连接」对应。
     let mut test: Option<(String, String, String)> = None;
     if app.config.providers.is_empty() {
-        let empty = app.tr(Text::SettingsNoProviders);
-        let empty_desc = app.tr(Text::SettingsNoProvidersDesc);
+        let empty = t!("SettingsNoProviders");
+        let empty_desc = t!("SettingsNoProvidersDesc");
         let small = ui.theme().font_size_sm;
         let muted = ui.theme().muted_foreground;
         let title_size = ui.theme().font_size + 2.;
@@ -57,15 +57,7 @@ fn render_providers(app: &mut App, ui: &mut Ui<'_>) {
         ui.column().w_fill().gap(8.).children(|ui| {
             for provider in providers {
                 card(ui, |ui| {
-                    row(
-                        app,
-                        ui,
-                        provider,
-                        &mut edit,
-                        &mut remove,
-                        &mut toggle,
-                        &mut test,
-                    );
+                    row(ui, provider, &mut edit, &mut remove, &mut toggle, &mut test);
                 });
             }
         });
@@ -95,7 +87,6 @@ fn render_providers(app: &mut App, ui: &mut Ui<'_>) {
 
 /// 一个服务卡:logo 24 / 名称 + 摘要 / 开关 / ⋯(原版 h_flex:min_h 62、gap 12、px 16)。
 fn row(
-    app: &App,
     ui: &mut Ui<'_>,
     provider: &ProviderProfile,
     edit: &mut Option<String>,
@@ -109,10 +100,7 @@ fn row(
     let summary = format!(
         "{} · {}",
         provider_host(provider),
-        fill(
-            app.tr(Text::SettingsProviderModelsCount),
-            &[("count", &provider.models.len().to_string())]
-        )
+        t!("SettingsProviderModelsCount", count = provider.models.len())
     );
     let title = provider.name.clone();
     let enabled = provider.is_enabled();
@@ -158,11 +146,11 @@ fn row(
                 *toggle = Some((id.clone(), checked));
             }
             // ⋯ 菜单:编辑 / 测试连接 / 删除。
-            let more = app.tr(Text::More);
+            let more = t!("More");
             let trigger = crate::ui::components::icon_button(ui, IconName::More, more);
-            let edit_label = app.tr(Text::SettingsProviderEdit);
-            let test_label = app.tr(Text::TestConnection);
-            let delete = app.tr(Text::SettingsRemoveFolder);
+            let edit_label = t!("SettingsProviderEdit");
+            let test_label = t!("TestConnection");
+            let delete = t!("SettingsRemoveFolder");
             ui.dropdown_menu(&trigger).children(|ui| {
                 if ui.menu_item(edit_label).icon(IconName::Edit).clicked() {
                     *edit = Some(id.clone());
@@ -201,26 +189,26 @@ fn provider_host(provider: &ProviderProfile) -> String {
 
 /// 模型商种类的界面文案（`Provider*` 4 key 的唯一消费点；显示随语言，配置里的
 /// 建议默认名仍走 `ProviderKind::preset_name` 的数据口径）。
-pub(crate) fn kind_text(kind: ProviderKind) -> Text {
+pub(crate) fn kind_text(kind: ProviderKind) -> &'static str {
     match kind {
-        ProviderKind::DeepSeek => Text::ProviderDeepSeek,
-        ProviderKind::OpenCodeGo => Text::ProviderOpenCodeGo,
-        ProviderKind::ZhipuGlm => Text::ProviderZhipuGlm,
-        ProviderKind::Custom => Text::ProviderCustom,
+        ProviderKind::DeepSeek => "ProviderDeepSeek",
+        ProviderKind::OpenCodeGo => "ProviderOpenCodeGo",
+        ProviderKind::ZhipuGlm => "ProviderZhipuGlm",
+        ProviderKind::Custom => "ProviderCustom",
     }
 }
 
 /// 预设服务的显示名:四个内置种类走 i18n(`Provider*`),其余品牌名原样显示。
 enum PresetLabel {
-    Text(Text),
+    Text(&'static str),
     Literal(&'static str),
 }
 
 impl PresetLabel {
-    fn resolve(&self, app: &App) -> &'static str {
+    fn resolve(&self) -> String {
         match self {
-            Self::Text(text) => app.tr(*text),
-            Self::Literal(text) => text,
+            Self::Text(text) => t!(text).to_string(),
+            Self::Literal(text) => (*text).to_owned(),
         }
     }
 }
@@ -235,17 +223,17 @@ struct Preset {
 
 const PRESETS: &[Preset] = &[
     Preset {
-        label: PresetLabel::Text(Text::ProviderDeepSeek),
+        label: PresetLabel::Text("ProviderDeepSeek"),
         base_url: "https://api.deepseek.com",
         kind: ProviderKind::DeepSeek,
     },
     Preset {
-        label: PresetLabel::Text(Text::ProviderOpenCodeGo),
+        label: PresetLabel::Text("ProviderOpenCodeGo"),
         base_url: "https://opencode.ai/zen/go/v1",
         kind: ProviderKind::OpenCodeGo,
     },
     Preset {
-        label: PresetLabel::Text(Text::ProviderZhipuGlm),
+        label: PresetLabel::Text("ProviderZhipuGlm"),
         base_url: "https://open.bigmodel.cn/api/paas/v4",
         kind: ProviderKind::ZhipuGlm,
     },
@@ -295,7 +283,7 @@ const PRESETS: &[Preset] = &[
         kind: ProviderKind::Custom,
     },
     Preset {
-        label: PresetLabel::Text(Text::ProviderCustom),
+        label: PresetLabel::Text("ProviderCustom"),
         base_url: "",
         kind: ProviderKind::Custom,
     },
@@ -310,18 +298,18 @@ fn render_add_dialog(app: &mut App, ui: &mut Ui<'_>) {
         ui.open_dialog("provider-add");
     }
     let (title, hint, cancel) = (
-        app.tr(Text::SettingsAddService),
-        app.tr(Text::SettingsFilterServices),
-        app.tr(Text::UnsavedCancel),
+        t!("SettingsAddService"),
+        t!("SettingsFilterServices"),
+        t!("UnsavedCancel"),
     );
     let filter = app.settings_add_filter.to_lowercase();
     let edge = ui.theme().border;
     let muted = ui.theme().muted_foreground;
     let small = ui.theme().font_size_sm;
     let size = ui.theme().font_size;
-    let section_label = app.tr(Text::SettingsApiKeySection);
-    let custom = app.tr(Text::SettingsCustomEndpoint);
-    let mut chosen: Option<(&'static str, &'static str, ProviderKind)> = None;
+    let section_label = t!("SettingsApiKeySection");
+    let custom = t!("SettingsCustomEndpoint");
+    let mut chosen: Option<(String, &'static str, ProviderKind)> = None;
     let mut cancelled = false;
     ui.dialog("provider-add").children(|ui| {
         // 与编辑模型商同一套:自绘上楣、内容区滚动、页脚固定、左右边距 24(pl4/pr20)。
@@ -348,9 +336,9 @@ fn render_add_dialog(app: &mut App, ui: &mut Ui<'_>) {
                         }
                         ui.text(section_label).text_size(small).text_color(muted);
                         // 两列网格:每卡 logo + 名称 + 基址;不足两列补等宽空位,行内卡片永远同宽。
-                        let visible: Vec<(&'static str, &'static str, ProviderKind)> = PRESETS
+                        let visible: Vec<(String, &'static str, ProviderKind)> = PRESETS
                             .iter()
-                            .map(|preset| (preset.label.resolve(app), preset.base_url, preset.kind))
+                            .map(|preset| (preset.label.resolve(), preset.base_url, preset.kind))
                             .filter(|(name, base_url, _)| {
                                 filter.is_empty()
                                     || name.to_lowercase().contains(&filter)
@@ -359,9 +347,10 @@ fn render_add_dialog(app: &mut App, ui: &mut Ui<'_>) {
                             .collect();
                         for chunk in visible.chunks(2) {
                             ui.row().w_fill().gap(8.).items_stretch().children(|ui| {
-                                for &(name, base_url, kind) in chunk {
+                                for (name, base_url, kind) in chunk {
+                                    let kind = *kind;
                                     let display_url = if base_url.is_empty() {
-                                        custom.to_owned()
+                                        custom.to_string()
                                     } else {
                                         base_url
                                             .trim_start_matches("https://")
@@ -394,7 +383,7 @@ fn render_add_dialog(app: &mut App, ui: &mut Ui<'_>) {
                                         })
                                         .1;
                                     if response.clicked() {
-                                        chosen = Some((name, base_url, kind));
+                                        chosen = Some((name.clone(), base_url, kind));
                                     }
                                 }
                                 if chunk.len() < 2 {
@@ -425,7 +414,7 @@ fn render_add_dialog(app: &mut App, ui: &mut Ui<'_>) {
         ui.close_dialog("provider-add");
         app.settings_add_open = false;
         app.settings_edit = Some(crate::settings::settings_editor::ProviderEdit::open_preset(
-            name, base_url, kind, app,
+            &name, base_url, kind, app,
         ));
     }
     if cancelled {
@@ -440,28 +429,19 @@ fn catalog_card(app: &mut App, ui: &mut Ui<'_>) {
     let muted = ui.theme().muted_foreground;
     let danger = ui.theme().danger;
     let line = if app.catalog.is_empty() {
-        app.tr(Text::SettingsCatalogEmpty).to_owned()
+        t!("SettingsCatalogEmpty").to_string()
     } else {
-        let base = fill(
-            app.tr(Text::SettingsCatalogLine),
-            &[("count", &app.catalog.len().to_string())],
-        );
+        let base = t!("SettingsCatalogLine", count = app.catalog.len().to_string()).to_string();
         match crate::settings::settings_probe::catalog_age_days(&app.catalog) {
-            Some(0) => format!("{base} · {}", app.tr(Text::SettingsCatalogToday)),
-            Some(days) => format!(
-                "{base} · {}",
-                fill(
-                    app.tr(Text::SettingsCatalogUpdated),
-                    &[("days", &days.to_string())]
-                )
-            ),
+            Some(0) => format!("{base} · {}", t!("SettingsCatalogToday")),
+            Some(days) => format!("{base} · {}", t!("SettingsCatalogUpdated", days = days)),
             None => base,
         }
     };
     let update = if app.catalog_loading {
-        app.tr(Text::SettingsCatalogUpdating)
+        t!("SettingsCatalogUpdating")
     } else {
-        app.tr(Text::SettingsCatalogUpdate)
+        t!("SettingsCatalogUpdate")
     };
     let error = app.catalog_error.clone();
     let mut refresh = false;
@@ -491,12 +471,9 @@ fn catalog_card(app: &mut App, ui: &mut Ui<'_>) {
                 .px(SETTINGS_ROW_PAD_X)
                 .pb(10.)
                 .children(|ui| {
-                    ui.text(fill(
-                        app.tr(Text::SettingsCatalogFailed),
-                        &[("error", &error)],
-                    ))
-                    .text_size(small)
-                    .text_color(danger);
+                    ui.text(t!("SettingsCatalogFailed", error = error.to_string()).to_string())
+                        .text_size(small)
+                        .text_color(danger);
                 });
         }
     });
@@ -511,13 +488,10 @@ mod tests {
 
     #[test]
     fn provider_kind_text_maps_all_four_kinds_to_i18n() {
-        assert_eq!(kind_text(ProviderKind::DeepSeek), Text::ProviderDeepSeek);
-        assert_eq!(
-            kind_text(ProviderKind::OpenCodeGo),
-            Text::ProviderOpenCodeGo
-        );
-        assert_eq!(kind_text(ProviderKind::ZhipuGlm), Text::ProviderZhipuGlm);
-        assert_eq!(kind_text(ProviderKind::Custom), Text::ProviderCustom);
+        assert_eq!(kind_text(ProviderKind::DeepSeek), "ProviderDeepSeek");
+        assert_eq!(kind_text(ProviderKind::OpenCodeGo), "ProviderOpenCodeGo");
+        assert_eq!(kind_text(ProviderKind::ZhipuGlm), "ProviderZhipuGlm");
+        assert_eq!(kind_text(ProviderKind::Custom), "ProviderCustom");
     }
 
     #[test]

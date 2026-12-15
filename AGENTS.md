@@ -42,7 +42,6 @@
 | `crates/aimio-md/`:Markdown 解析(CommonMark+GFM → AST + 原文偏移 + 大纲) | [crates/aimio-md/README.md](crates/aimio-md/README.md) |
 | `crates/aimio-translate/`:块切分、哈希缓存、LLM/免费翻译源 | [crates/aimio-translate/README.md](crates/aimio-translate/README.md) |
 | `crates/aimio-config/`:配置结构、路径与缓存目录(`%APPDATA%\Aimio-MD`) | [crates/aimio-config/README.md](crates/aimio-config/README.md) |
-| `crates/aimio-i18n/`:零依赖类型安全中英文文案表 | [crates/aimio-i18n/README.md](crates/aimio-i18n/README.md) |
 | `crates/aimio-update/`:本机代理自动检测/连通测试 + 应用内更新(GitHub Releases) | [crates/aimio-update/README.md](crates/aimio-update/README.md) |
 | `xtask/`:样本文档生成与性能基准 | [xtask/README.md](xtask/README.md) |
 | `docs/`:对外与开发过程双层文档体系 | [docs/AGENTS.md](docs/AGENTS.md) |
@@ -51,8 +50,8 @@
 
 ## 项目红线(全区域生效;细节见架构总览)
 
-1. **分层**:cpui 只允许出现在 `crates/aimio-app`;逻辑层五 crate(`aimio-md` / `aimio-translate` /
-   `aimio-config` / `aimio-i18n` / `aimio-update`)零 UI 依赖;网络只出现在 translate 与 update;HTTP 全仓唯一 ureq。
+1. **分层**:cpui 只允许出现在 `crates/aimio-app`;逻辑层四 crate(`aimio-md` / `aimio-translate` /
+   `aimio-config` / `aimio-update`)零 UI 依赖;网络只出现在 translate 与 update;HTTP 全仓唯一 ureq。
 2. **异步**:禁 tokio 运行时。后台工作 = `std::thread` + `mpsc` + `ui.waker()`(cpui 官方后台模式)。
 3. **身份隔离**:应用名 / 配置目录 / exe 产物 = **Aimio-MD**(`%APPDATA%\Aimio-MD`;XDG `aimio-md`);
    env 前缀 `AIMIO_MD_*`;crate 名沿用原工程,仅 bin 名区分(`aimio-md.exe`)。

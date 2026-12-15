@@ -3,7 +3,7 @@
 //! 动作表在 `shortcuts.rs`(DEFS 单一真源);键位读写都走 `config.shortcuts`,
 //! 录制后立刻重建键位表,菜单与设置页显示同一份配置。
 
-use aimio_i18n::Text;
+use cpui::t;
 use cpui::{IconName, Ui};
 
 use crate::app::App;
@@ -19,14 +19,15 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             .iter()
             .filter(|def| {
                 def.group == group
-                    && (query.is_empty() || app.tr(def.label).to_lowercase().contains(&query))
+                    && (query.is_empty()
+                        || t!(def.label).to_string().to_lowercase().contains(&query))
             })
             .collect();
         if defs.is_empty() {
             continue;
         }
         shown += defs.len();
-        group_label(ui, app.tr(group.label()));
+        group_label(ui, t!(group.label()));
         card(ui, |ui| {
             for (index, def) in defs.iter().enumerate() {
                 if index > 0 {
@@ -37,7 +38,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         });
     }
     if shown == 0 {
-        let empty = app.tr(Text::SettingsShortcutsEmpty);
+        let empty = t!("SettingsShortcutsEmpty");
         let muted = ui.theme().muted_foreground;
         card(ui, |ui| {
             ui.row()
@@ -57,8 +58,8 @@ fn row(app: &mut App, ui: &mut Ui<'_>, def: &'static crate::shell::shortcuts::De
     let custom = app.config.shortcuts.contains_key(def.id);
     let stroke =
         crate::shell::shortcuts::stroke(&app.config, def.id).map(crate::shell::shortcuts::beautify);
-    let label = app.tr(def.label);
-    let (recording, reset_label) = (app.tr(Text::ShortcutRecording), app.tr(Text::ShortcutReset));
+    let label = t!(def.label);
+    let (recording, reset_label) = (t!("ShortcutRecording"), t!("ShortcutReset"));
 
     ui.row()
         .w_fill()
@@ -77,9 +78,9 @@ fn row(app: &mut App, ui: &mut Ui<'_>, def: &'static crate::shell::shortcuts::De
                 save_config(app);
             }
             let text = if captured {
-                recording
+                recording.to_string()
             } else {
-                stroke.as_deref().unwrap_or("—")
+                stroke.clone().unwrap_or_else(|| "—".to_owned())
             };
             if ui.button(text).outline().small().w(150.).clicked() {
                 app.shortcut_capture = Some(def.id);

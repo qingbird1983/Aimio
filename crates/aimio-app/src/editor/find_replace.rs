@@ -4,9 +4,9 @@
 //! 单处与全部替换都走 `replace_text`(每次替换独立撤销步)。
 //! 高亮在编辑器渲染处对 textarea 链式 `highlight`(全部命中淡色 + 当前命中实色)。
 
+use cpui::t;
 use std::ops::Range;
 
-use aimio_i18n::{Text, tr};
 use cpui::{Color, IconName, Ui};
 
 use crate::app::App;
@@ -103,12 +103,7 @@ pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>, editor: &cpui::Response
         return;
     }
     let theme = ui.theme();
-    let locale = app.locale;
-    let (find_label, with_label, all_label) = (
-        tr(locale, Text::Search),
-        tr(locale, Text::ReplaceWith),
-        tr(locale, Text::ReplaceAll),
-    );
+    let (find_label, with_label, all_label) = (t!("Search"), t!("ReplaceWith"), t!("ReplaceAll"));
 
     // 搜索词或内容变化才重算命中(大文档每帧搜索不可接受；替换后内容会变)。
     sync_matches(&mut app.find, &app.editor);
@@ -141,7 +136,7 @@ pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>, editor: &cpui::Response
                 .button("")
                 .ghost()
                 .small()
-                .tooltip(tr(locale, Text::SearchPrevious))
+                .tooltip(t!("SearchPrevious"))
                 .icon(IconName::ChevronUp)
                 .clicked()
             {
@@ -151,7 +146,7 @@ pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>, editor: &cpui::Response
                 .button("")
                 .ghost()
                 .small()
-                .tooltip(tr(locale, Text::SearchNext))
+                .tooltip(t!("SearchNext"))
                 .icon(IconName::ChevronDown)
                 .clicked()
             {

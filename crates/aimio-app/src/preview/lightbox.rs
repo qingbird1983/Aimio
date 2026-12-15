@@ -1,7 +1,7 @@
 //! 图片 lightbox（W5）：全窗遮罩居中显示图片，Esc / 点遮罩 / 关闭按钮退出，
 //! 滚轮与按钮 1x~3x 缩放，放大后拖动平移（不新开窗口）。
 
-use aimio_i18n::{Text, tr};
+use cpui::t;
 use cpui::{Color, CursorIcon, IconName, Key, Ui};
 
 use crate::app::App;
@@ -90,7 +90,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let Some(mut item) = app.lightbox.open.take() else {
         return;
     };
-    let locale = app.locale;
     let (ww, wh) = ui.window_size();
     let scroll = ui.input().scroll;
     if scroll != 0.0 {
@@ -145,7 +144,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             }
 
             // 右上关闭按钮。
-            let close_hint = tr(locale, Text::LightboxClose);
+            let close_hint = t!("LightboxClose");
             ui.column().absolute().right(20.).top(20.).children(|ui| {
                 if overlay_button(ui, ("lb", 0), close_hint, 36.0, |ui| {
                     ui.icon(IconName::Close)
@@ -157,9 +156,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             });
 
             // 底部居中缩放控制条。
-            let zoom_in_hint = tr(locale, Text::LightboxZoomIn);
-            let zoom_out_hint = tr(locale, Text::LightboxZoomOut);
-            let reset_hint = tr(locale, Text::LightboxZoomReset);
+            let zoom_in_hint = t!("LightboxZoomIn");
+            let zoom_out_hint = t!("LightboxZoomOut");
+            let reset_hint = t!("LightboxZoomReset");
             ui.row()
                 .absolute()
                 .bottom(24.)
@@ -222,7 +221,7 @@ fn glyph(ui: &mut Ui<'_>, text: &str) {
 fn overlay_button(
     ui: &mut Ui<'_>,
     key: (&'static str, u8),
-    hint: &str,
+    hint: impl std::fmt::Display,
     size: f32,
     draw: impl FnOnce(&mut Ui<'_>),
 ) -> bool {

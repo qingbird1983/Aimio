@@ -3,11 +3,10 @@
 //! 单击行 = 选中并展开 / 再点收起,同时同步宫格或打开文档;右键是全量菜单。
 //! 左右各留 4px,行高亮不贴侧栏边。
 
+use cpui::t;
 use std::path::{Path, PathBuf};
 
 use cpui::{IconName, Ui};
-
-use aimio_i18n::{Text, tr};
 
 use crate::app::App;
 use crate::shell::menu::{self, MenuAction, MenuTarget};
@@ -20,7 +19,6 @@ const PAD: f32 = 8.;
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let roots = &app.workspaces;
     let scanned = &app.scanned;
-    let locale = app.locale;
     let config = &app.config;
     let menu_state = menu::MenuState {
         dir_count: app.dir_count(),
@@ -40,7 +38,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             .find(|(dir, _)| dir == &path)
                             .is_some_and(|(_, outcome)| outcome.truncated);
                         let label = if truncated {
-                            format!("{}{}", root_label(root), tr(locale, Text::ScanTruncated))
+                            format!("{}{}", root_label(root), t!("ScanTruncated"))
                         } else {
                             root_label(root)
                         };
@@ -55,7 +53,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                         tree,
                                         &outcome.entries,
                                         &menu_state,
-                                        locale,
                                         config,
                                         &mut clicks,
                                         &mut actions,
@@ -71,7 +68,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                 ui,
                                 &items,
                                 &mut actions,
-                                locale,
                                 config,
                             )
                         });
@@ -92,7 +88,6 @@ fn tree_items(
     tree: &mut cpui::TreeUi<'_, '_, PathBuf>,
     entries: &[Entry],
     menu_state: &menu::MenuState,
-    locale: aimio_i18n::Locale,
     config: &aimio_config::Config,
     clicks: &mut Vec<PathBuf>,
     actions: &mut Vec<MenuAction>,
@@ -107,15 +102,7 @@ fn tree_items(
             });
         let response = if entry.kind == Kind::Directory {
             item.children(|tree| {
-                tree_items(
-                    tree,
-                    &entry.children,
-                    menu_state,
-                    locale,
-                    config,
-                    clicks,
-                    actions,
-                );
+                tree_items(tree, &entry.children, menu_state, config, clicks, actions);
             })
         } else {
             item.show()
@@ -129,9 +116,9 @@ fn tree_items(
             MenuTarget::Document(path)
         };
         let items = menu::menu_items(&target, menu_state);
-        tree.ui().context_menu(&response).children(|ui| {
-            crate::workspace::sidebar_row::menu_items(ui, &items, actions, locale, config)
-        });
+        tree.ui()
+            .context_menu(&response)
+            .children(|ui| crate::workspace::sidebar_row::menu_items(ui, &items, actions, config));
     }
 }
 

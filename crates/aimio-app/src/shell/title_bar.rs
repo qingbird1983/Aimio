@@ -7,8 +7,8 @@
 //! 顶栏动作对齐原版:文档页 = 面包屑 + 布局分段 + 主题 + 更多(…)+ 窗口控制;
 //! 打开文件/文件夹、宫格、设置、翻译与导出收进「更多」,不再铺满顶栏。
 
-use aimio_i18n::Text;
 use cpui::IconName;
+use cpui::t;
 use std::path::PathBuf;
 
 use crate::app::{App, Layout, MainView};
@@ -179,7 +179,7 @@ fn left_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
             let hint = crate::shell::shortcuts::tooltip(
                 &app.config,
                 "toggle_sidebar",
-                app.tr(Text::ToggleSidebar),
+                t!("ToggleSidebar"),
             );
             if crate::ui::components::sidebar_toggle_button(ui, !sidebar, hint).clicked() {
                 app.sidebar_open = !sidebar;
@@ -187,11 +187,8 @@ fn left_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
             if app.main_view == MainView::Settings {
                 // 设置页的返回入口在左下角(与侧栏底部「设置」同位置),左上只留侧栏开关。
             } else if shows_add(app, sidebar) {
-                let add_hint = crate::shell::shortcuts::tooltip(
-                    &app.config,
-                    "add_folder",
-                    app.tr(Text::AddFolder),
-                );
+                let add_hint =
+                    crate::shell::shortcuts::tooltip(&app.config, "add_folder", t!("AddFolder"));
                 if crate::ui::components::toolbar_button(ui, IconName::FolderPlus, add_hint)
                     .clicked()
                 {
@@ -274,15 +271,12 @@ fn gallery_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let Some(dir) = app.gallery_stack.last().cloned() else {
         return;
     };
-    let new_hint = crate::shell::shortcuts::tooltip(
-        &app.config,
-        "new_document",
-        app.tr(Text::MenuNewDocument),
-    );
+    let new_hint =
+        crate::shell::shortcuts::tooltip(&app.config, "new_document", t!("MenuNewDocument"));
     if crate::ui::components::toolbar_button(ui, IconName::Plus, new_hint).clicked() {
         app.create_document(dir.clone());
     }
-    let more_hint = app.tr(Text::More);
+    let more_hint = t!("More");
     let trigger = crate::ui::components::toolbar_button(ui, IconName::More, more_hint);
     let align = crate::ui::components::menu_align(ui, &trigger);
     let dir_count = app.dir_count();
@@ -292,9 +286,7 @@ fn gallery_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let config = &app.config;
     ui.dropdown_menu(&trigger).align(align).children(|ui| {
         for entry in crate::shell::menu::menu_items(&target, &state) {
-            let element = ui
-                .menu_item(aimio_i18n::tr(app.locale, entry.label))
-                .icon(entry.icon);
+            let element = ui.menu_item(t!(entry.label)).icon(entry.icon);
             let element = match entry
                 .shortcut
                 .and_then(|id| crate::shell::shortcuts::hint(config, id))
@@ -335,7 +327,7 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>, max_width: f32) {
     let size = ui.theme().font_size_sm + 1.;
     match app.main_view {
         MainView::Settings => {
-            ui.text(app.tr(Text::Settings)).text_size(size);
+            ui.text(t!("Settings")).text_size(size);
             return;
         }
         MainView::Gallery => {
@@ -345,9 +337,7 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>, max_width: f32) {
         MainView::Document => {}
     }
     let Some(path) = app.document_path.clone() else {
-        ui.text(app.tr(Text::NoDocumentName))
-            .muted()
-            .text_size(size);
+        ui.text(t!("NoDocumentName")).muted().text_size(size);
         return;
     };
     let trail = document_trail(&path, &app.workspaces);
@@ -398,11 +388,7 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>, max_width: f32) {
 
 /// 布局分段:源码 / 分栏 / 预览(图标 + tooltip)。
 fn layout_segment(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    let (source, split, preview) = (
-        app.tr(Text::LayoutSource),
-        app.tr(Text::LayoutSplit),
-        app.tr(Text::PanePreview),
-    );
+    let (source, split, preview) = (t!("LayoutSource"), t!("LayoutSplit"), t!("PanePreview"));
     let (source, split, preview) = (
         crate::shell::shortcuts::tooltip(&app.config, "layout_source", source),
         crate::shell::shortcuts::tooltip(&app.config, "layout_split", split),

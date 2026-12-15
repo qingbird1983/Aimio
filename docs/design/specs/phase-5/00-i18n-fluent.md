@@ -1,6 +1,6 @@
 # Phase 5 / W1-W3：i18n 迁移到 cpui Fluent
 
-- 状态：定稿（2026-12-15）
+- 状态：已实施（2026-12-16；见 [report](report.md)）
 - 日期：2026-12-15
 - 关联：[phase-5 合同](../../plans/phase-5-i18n-theme.md) ·
   [research/14](../../research/14-reading-layout-scroll-i18n-theme.md) §2.7 ·

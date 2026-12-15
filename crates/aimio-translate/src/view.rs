@@ -3,8 +3,6 @@
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use aimio_i18n::{Locale, Text, tr};
-
 use crate::cache::TranslationCache;
 use crate::key::content_key;
 use crate::unit::{TranslationUnit, UnitKind};
@@ -23,15 +21,18 @@ pub enum ViewMode {
 /// 「翻译此段」链接前缀；界面拦截以该前缀开头的链接点击。
 pub const TRANSLATE_LINK_PREFIX: &str = "aimio://translate/";
 
+/// 未译提示的占位 token：逻辑层不产出界面文案，UI 渲染前替换为当前语言文案。
+pub const UNTRANSLATED_TOKEN: &str = "aimio://i18n/untranslated";
+
+/// 「翻译此段」链接文字的占位 token（链接地址仍是 [`TRANSLATE_LINK_PREFIX`]）。
+pub const TRANSLATE_THIS_TOKEN: &str = "aimio://i18n/translate-this";
+
 /// 按视图模式渲染：单元之间的原文间隙（空行等）原样保留，原样保留块（代码等）不动。
-///
-/// `locale` 只影响「未翻译 · 翻译此段」这条界面文案，不影响文档内容。
 pub fn render_view(
     source: &str,
     units: &[TranslationUnit],
     cache: &TranslationCache,
     mode: ViewMode,
-    locale: Locale,
 ) -> String {
     if mode == ViewMode::SourceOnly {
         return source.to_owned();
@@ -49,7 +50,7 @@ pub fn render_view(
             out.push_str(unit.source());
             continue;
         }
-        push_rendered_unit(&mut out, unit, cache.get(unit.key()), mode, locale);
+        push_rendered_unit(&mut out, unit, cache.get(unit.key()), mode);
     }
     if cursor < source.len() {
         out.push_str(&source[cursor..]);
@@ -63,7 +64,6 @@ fn push_rendered_unit(
     unit: &TranslationUnit,
     translation: Option<&str>,
     mode: ViewMode,
-    locale: Locale,
 ) {
     match (mode, translation) {
         (ViewMode::TranslationOnly, Some(translation)) => out.push_str(translation),
@@ -82,9 +82,9 @@ fn push_rendered_unit(
         (_, None) => {
             out.push_str(unit.source());
             out.push_str("\n\n> ");
-            out.push_str(tr(locale, Text::Untranslated));
+            out.push_str(UNTRANSLATED_TOKEN);
             out.push_str(" · [");
-            out.push_str(tr(locale, Text::TranslateThis));
+            out.push_str(TRANSLATE_THIS_TOKEN);
             out.push_str("](");
             out.push_str(TRANSLATE_LINK_PREFIX);
             out.push_str(unit.key());
@@ -107,7 +107,6 @@ pub fn render_blocks(
     blocks: &[Range<usize>],
     cache: &TranslationCache,
     mode: ViewMode,
-    locale: Locale,
     partial: Option<(&str, &str)>,
 ) -> Vec<String> {
     let mut rows = Vec::with_capacity(blocks.len());
@@ -130,7 +129,6 @@ pub fn render_blocks(
             block,
             cache,
             mode,
-            locale,
             partial,
         ));
     }
@@ -149,7 +147,6 @@ pub fn render_blocks_for_key(
     blocks: &[Range<usize>],
     cache: &TranslationCache,
     mode: ViewMode,
-    locale: Locale,
     key: &str,
     partial: Option<&str>,
 ) -> Vec<(usize, String)> {
@@ -176,7 +173,6 @@ pub fn render_blocks_for_key(
             block,
             cache,
             mode,
-            locale,
             partial.map(|text| (key, text)),
         );
         updated.push((ix, rendered));
@@ -191,7 +187,6 @@ fn render_block(
     block: &Range<usize>,
     cache: &TranslationCache,
     mode: ViewMode,
-    locale: Locale,
     partial: Option<(&str, &str)>,
 ) -> String {
     let mut out = String::new();
@@ -210,7 +205,7 @@ fn render_block(
             Some((key, text)) if key == unit.key() => Some(text),
             _ => cache.get(unit.key()),
         };
-        push_rendered_unit(&mut out, unit, translation, mode, locale);
+        push_rendered_unit(&mut out, unit, translation, mode);
     }
     if cursor < block.end {
         out.push_str(&source[cursor..block.end]);
@@ -223,9 +218,8 @@ pub fn export_translation(
     source: &str,
     units: &[TranslationUnit],
     cache: &TranslationCache,
-    locale: Locale,
 ) -> String {
-    render_view(source, units, cache, ViewMode::TranslationOnly, locale)
+    render_view(source, units, cache, ViewMode::TranslationOnly)
 }
 
 /// 译文导出路径：`doc.md` → `doc.zh.md`。
@@ -471,7 +465,7 @@ mod tests {
             }
         }
 
-        let out = render_view(source, &units, &cache, ViewMode::Both, Locale::ZhCn);
+        let out = render_view(source, &units, &cache, ViewMode::Both);
         assert!(out.contains("| 名称 | 数值 |"), "{out}");
         assert!(
             !out.lines().any(|line| line.starts_with("> |")),
@@ -491,7 +485,6 @@ mod tests {
             &blocks,
             &TranslationCache::new(),
             ViewMode::Both,
-            Locale::ZhCn,
             None,
         );
         assert_eq!(rows.len(), blocks.len());
@@ -517,7 +510,6 @@ mod tests {
             &blocks,
             &cache,
             ViewMode::TranslationOnly,
-            Locale::ZhCn,
             Some((streaming, "第二段正在")),
         );
         assert_eq!(rows[0], "第一段译文。");
@@ -529,7 +521,6 @@ mod tests {
             &blocks,
             &cache,
             ViewMode::TranslationOnly,
-            Locale::ZhCn,
             streaming,
             Some("第二段正在"),
         );
@@ -553,7 +544,6 @@ mod tests {
             &blocks,
             &cache,
             ViewMode::Both,
-            Locale::ZhCn,
             pending,
             None,
         );

@@ -2,9 +2,9 @@
 //!
 //! 网络只在后台线程(禁 tokio);结果走 mpsc,`ui.waker()` 唤醒,每帧收割。
 
+use cpui::t;
 use std::time::Instant;
 
-use aimio_i18n::Text;
 use aimio_translate::{OpenAiCompatible, TranslationProvider};
 
 use crate::app::App;
@@ -77,7 +77,7 @@ pub(crate) fn fetch_models(
             target,
             result: provider
                 .list_models()
-                .map_err(|error| error.message(aimio_i18n::Locale::ZhCn)),
+                .map_err(|error| crate::i18n::provider_error(&error)),
         }
     });
 }
@@ -101,7 +101,7 @@ pub(crate) fn test_connection(
             result: provider
                 .list_models()
                 .map(|models| (models.len(), started.elapsed().as_millis()))
-                .map_err(|error| error.message(aimio_i18n::Locale::ZhCn)),
+                .map_err(|error| crate::i18n::provider_error(&error)),
         }
     });
 }
@@ -138,7 +138,6 @@ pub(crate) fn test_free_source(
     source: aimio_translate::FreeSource,
 ) {
     let proxy = crate::settings::settings_proxy::effective_proxy(app);
-    let locale = app.locale;
     spawn(app, ui, move || {
         let provider = aimio_translate::build_free(source, proxy.as_deref());
         let request = aimio_translate::TranslationRequest::to_chinese("Hello, world.");
@@ -147,7 +146,7 @@ pub(crate) fn test_free_source(
             provider
                 .translate(&request, &cancel, &mut |_| {})
                 .map(|text| text.trim().to_owned())
-                .map_err(|error| error.message(locale)),
+                .map_err(|error| crate::i18n::provider_error(&error)),
         )
     });
 }
@@ -163,7 +162,6 @@ pub(crate) fn test_model(
     disable_reasoning: bool,
 ) {
     let proxy = crate::settings::settings_proxy::effective_proxy(app);
-    let locale = app.locale;
     spawn(app, ui, move || {
         let provider = OpenAiCompatible::new(base_url, api_key, model)
             .with_proxy(proxy.as_deref())
@@ -174,7 +172,7 @@ pub(crate) fn test_model(
             provider
                 .translate(&request, &cancel, &mut |_| {})
                 .map(|text| text.trim().to_owned())
-                .map_err(|error| error.message(locale)),
+                .map_err(|error| crate::i18n::provider_error(&error)),
         )
     });
 }
@@ -219,14 +217,11 @@ pub(crate) fn poll(app: &mut App) {
                         empty = edit.available.is_empty();
                     }
                 }
-                let locale = app.locale;
                 if let Some(error) = failure {
-                    app.message = Some(aimio_i18n::fill(
-                        aimio_i18n::tr(locale, Text::FetchModelsFailed),
-                        &[("error", &error)],
-                    ));
+                    app.message =
+                        Some(t!("FetchModelsFailed", error = error.to_string()).to_string());
                 } else if empty {
-                    app.message = Some(aimio_i18n::tr(locale, Text::FetchModelsEmpty).to_owned());
+                    app.message = Some(t!("FetchModelsEmpty").to_string());
                 }
             }
             ProbeEvent::Test { target, result } => {
@@ -235,29 +230,17 @@ pub(crate) fn poll(app: &mut App) {
                 {
                     edit.busy = None;
                 }
-                let locale = app.locale;
                 app.message = Some(match result {
-                    Ok((count, ms)) => aimio_i18n::fill(
-                        aimio_i18n::tr(locale, Text::TestConnectionOk),
-                        &[("count", &count.to_string()), ("ms", &ms.to_string())],
-                    ),
-                    Err(error) => aimio_i18n::fill(
-                        aimio_i18n::tr(locale, Text::TestConnectionFailed),
-                        &[("error", &error)],
-                    ),
+                    Ok((count, ms)) => {
+                        t!("TestConnectionOk", count = count, ms = ms as u64).to_string()
+                    }
+                    Err(error) => t!("TestConnectionFailed", error = error.to_string()).to_string(),
                 });
             }
             ProbeEvent::Free(result) => {
-                let locale = app.locale;
                 app.message = Some(match result {
-                    Ok(text) => aimio_i18n::fill(
-                        aimio_i18n::tr(locale, Text::TestFreeOk),
-                        &[("text", &text)],
-                    ),
-                    Err(error) => aimio_i18n::fill(
-                        aimio_i18n::tr(locale, Text::TestConnectionFailed),
-                        &[("error", &error)],
-                    ),
+                    Ok(text) => t!("TestFreeOk", text = text).to_string(),
+                    Err(error) => t!("TestConnectionFailed", error = error.to_string()).to_string(),
                 });
             }
             ProbeEvent::Catalog(result) => {

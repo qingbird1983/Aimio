@@ -5,9 +5,9 @@
 //! 高 ×1.064、行内底对齐、边距长在行上;卡片形状在 `card.rs`。缩略仍是文件头
 //! 纯文本降级(ADR-0001),排版微缩链路(Q-074)后期接入。
 
+use cpui::t;
 use std::path::PathBuf;
 
-use aimio_i18n::tr;
 use cpui::{IconName, Ui};
 
 use crate::app::{App, MainView};
@@ -100,7 +100,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 .items_center()
                 .justify_center()
                 .children(|ui| {
-                    ui.text(app.tr(aimio_i18n::Text::GalleryEmpty)).muted();
+                    ui.text(t!("GalleryEmpty")).muted();
                 });
             return;
         }
@@ -251,7 +251,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                     // 或消失,菜单仍可操作;右键打开由 context_menu 自己识别。
                                     show_card_menu(
                                         ui,
-                                        app.locale,
                                         &app.config,
                                         card_menu_target(&slot.card),
                                         MenuState { dir_count },
@@ -360,8 +359,7 @@ pub(crate) fn render_grid(ui: &mut Ui<'_>, cards: &[Card], body: f32) {
             .items_center()
             .justify_center()
             .children(|ui| {
-                ui.text(tr(aimio_i18n::Locale::ZhCn, aimio_i18n::Text::GalleryEmpty))
-                    .muted();
+                ui.text(t!("GalleryEmpty")).muted();
             });
         return;
     }
@@ -408,7 +406,6 @@ fn card_menu_target(card: &Card) -> MenuTarget {
 /// 渲染一张卡的上下文菜单(卡本体右键与「⋯」按钮同一份菜单)。
 fn show_card_menu(
     ui: &mut Ui<'_>,
-    locale: aimio_i18n::Locale,
     config: &aimio_config::Config,
     target: MenuTarget,
     state: MenuState,
@@ -417,7 +414,7 @@ fn show_card_menu(
 ) {
     ui.context_menu(response).children(|ui| {
         for item in menu::menu_items(&target, &state) {
-            let element = ui.menu_item(tr(locale, item.label)).icon(item.icon);
+            let element = ui.menu_item(t!(item.label)).icon(item.icon);
             let element = match item
                 .shortcut
                 .and_then(|id| crate::shell::shortcuts::hint(config, id))
@@ -445,8 +442,7 @@ fn show_card_menu(
 pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
     let size = ui.theme().font_size_sm + 1.;
     if app.gallery_stack.is_empty() {
-        ui.text(app.tr(aimio_i18n::Text::SettingsLibrary))
-            .text_size(size);
+        ui.text(t!("SettingsLibrary")).text_size(size);
         return;
     }
     let chevron = ui.theme().border_strong;

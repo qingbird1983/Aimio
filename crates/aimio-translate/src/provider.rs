@@ -3,8 +3,6 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use aimio_i18n::{Locale, Text, fill, tr};
-
 /// 取消令牌：UI 线程置位，后台翻译线程轮询。
 #[derive(Debug, Clone, Default)]
 pub struct CancelToken(Arc<AtomicBool>);
@@ -62,42 +60,24 @@ pub enum ProviderError {
     Unsupported,
 }
 
-impl ProviderError {
-    /// 按界面语言给出错误文案。
-    pub fn message(&self, locale: Locale) -> String {
-        match self {
-            ProviderError::Cancelled => tr(locale, Text::ErrCancelled).to_owned(),
-            ProviderError::NotConfigured(detail) => {
-                fill(tr(locale, Text::ErrNotConfigured), &[("detail", detail)])
-            }
-            ProviderError::Status { code, reason } => {
-                let template = match code {
-                    401 => Text::ErrStatus401,
-                    402 => Text::ErrStatus402,
-                    403 => Text::ErrStatus403,
-                    404 => Text::ErrStatus404,
-                    429 => Text::ErrStatus429,
-                    500..=599 => Text::ErrStatus5xx,
-                    _ => Text::ErrStatusOther,
-                };
-                let message = fill(tr(locale, template), &[("code", &code.to_string())]);
-                match reason.as_deref() {
-                    Some(reason) if !reason.trim().is_empty() => format!("{message}: {reason}"),
-                    _ => message,
-                }
-            }
-            ProviderError::Http(detail) => fill(tr(locale, Text::ErrHttp), &[("detail", detail)]),
-            ProviderError::Protocol(detail) => {
-                fill(tr(locale, Text::ErrProtocol), &[("detail", detail)])
-            }
-            ProviderError::Unsupported => tr(locale, Text::ErrUnsupported).to_owned(),
-        }
-    }
-}
-
 impl std::fmt::Display for ProviderError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.message(Locale::default()))
+        // 日志与调试用英文；界面文案由 app 层按错误变体取 `.ftl`。
+        match self {
+            ProviderError::Cancelled => f.write_str("translation cancelled"),
+            ProviderError::NotConfigured(detail) => {
+                write!(f, "provider is not configured: {detail}")
+            }
+            ProviderError::Status { code, reason } => match reason {
+                Some(reason) if !reason.trim().is_empty() => {
+                    write!(f, "request failed ({code}): {reason}")
+                }
+                _ => write!(f, "request failed ({code})"),
+            },
+            ProviderError::Http(detail) => write!(f, "network error: {detail}"),
+            ProviderError::Protocol(detail) => write!(f, "protocol error: {detail}"),
+            ProviderError::Unsupported => f.write_str("capability not supported"),
+        }
     }
 }
 
@@ -154,30 +134,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn status_codes_map_to_readable_reasons() {
-        let cases = [
-            (401, "API key 无效或已过期"),
-            (402, "账户余额不足"),
-            (403, "无权访问该模型"),
-            (404, "接口地址或模型名不存在"),
-            (429, "被限流"),
-            (503, "服务暂时不可用"),
-            (418, "请求失败"),
-        ];
-        for (code, expected) in cases {
-            let message = ProviderError::Status { code, reason: None }.message(Locale::ZhCn);
-            assert!(message.contains(expected), "{code}: {message}");
-            assert!(message.contains(&code.to_string()), "{code}: {message}");
-        }
-    }
-
-    #[test]
-    fn status_reason_is_appended_to_the_message() {
+    fn status_error_display_carries_code_and_reason() {
         let error = ProviderError::Status {
             code: 402,
             reason: Some("Insufficient Balance".to_owned()),
         };
-        let message = error.message(Locale::ZhCn);
+        let message = error.to_string();
         assert!(message.contains("402"), "{message}");
         assert!(message.contains("Insufficient Balance"), "{message}");
 
@@ -190,22 +152,7 @@ mod tests {
             code: 402,
             reason: None,
         };
-        assert_eq!(blank.message(Locale::ZhCn), plain.message(Locale::ZhCn));
-    }
-
-    #[test]
-    fn status_messages_follow_the_locale() {
-        let error = ProviderError::Status {
-            code: 401,
-            reason: None,
-        };
-        assert!(
-            error.message(Locale::EnUs).contains("API key is invalid"),
-            "{}",
-            error.message(Locale::EnUs)
-        );
-        // Display 用默认语言，与 message(Locale::default()) 一致。
-        assert_eq!(error.to_string(), error.message(Locale::default()));
+        assert_eq!(blank.to_string(), plain.to_string());
     }
 
     #[test]

@@ -256,7 +256,6 @@ fn render_block_inner(
             // 独立成块的图片(mdast 里图片总在段落内):按块级图片渲染并居中。
             if let [only] = node.children() {
                 if let Some((url, alt)) = image_source(doc, only) {
-                    let locale = code.locale;
                     md_image::render_image(
                         ui,
                         base,
@@ -264,7 +263,6 @@ fn render_block_inner(
                         &alt,
                         colors,
                         &mut *code.remote,
-                        locale,
                         &mut *code.lightbox,
                     );
                     return;
@@ -274,7 +272,6 @@ fn render_block_inner(
                     && let [inner] = only.children()
                     && let Some((url, alt)) = image_source(doc, inner)
                 {
-                    let locale = code.locale;
                     md_image::render_image(
                         ui,
                         base,
@@ -282,7 +279,6 @@ fn render_block_inner(
                         &alt,
                         colors,
                         &mut *code.remote,
-                        locale,
                         &mut *code.lightbox,
                     );
                     return;
@@ -345,7 +341,7 @@ fn render_block_inner(
                 .as_deref()
                 .is_some_and(|language| language.eq_ignore_ascii_case("mermaid"))
             {
-                mermaid::render_block(ui, value, colors, code.locale, &mut *code.mermaid);
+                mermaid::render_block(ui, value, colors, &mut *code.mermaid);
             } else {
                 code::render_block(ui, lang.as_deref(), value, colors, code);
             }
@@ -368,7 +364,6 @@ fn render_block_inner(
             html::render_block(ui, base, value, colors, links, code);
         }
         NodeKind::Image { alt, url, .. } => {
-            let locale = code.locale;
             md_image::render_image(
                 ui,
                 base,
@@ -376,7 +371,6 @@ fn render_block_inner(
                 alt,
                 colors,
                 &mut *code.remote,
-                locale,
                 &mut *code.lightbox,
             );
         }

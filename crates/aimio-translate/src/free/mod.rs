@@ -9,8 +9,6 @@ mod microsoft;
 
 use std::io::Read as _;
 
-use aimio_i18n::{Locale, Text, tr};
-
 use crate::provider::{ProviderError, TranslationProvider};
 
 /// 结构保护格式版本；模板有实质变更时 +1，让旧译文缓存不再命中。
@@ -38,10 +36,11 @@ impl FreeSource {
         Self::ALL.into_iter().find(|source| source.id() == id)
     }
 
-    pub fn label(self, locale: Locale) -> &'static str {
+    /// 品牌名（不随界面语言翻译）。
+    pub fn display_name(self) -> &'static str {
         match self {
-            Self::Microsoft => tr(locale, Text::FreeSourceMicrosoft),
-            Self::Google => tr(locale, Text::FreeSourceGoogle),
+            Self::Microsoft => "Microsoft",
+            Self::Google => "Google",
         }
     }
 }

@@ -14,9 +14,9 @@ mod sequence;
 #[cfg(test)]
 mod tests;
 
+use cpui::t;
 use std::rc::Rc;
 
-use aimio_i18n::{Locale, Text, fill, tr};
 use cpui::{Color, Ui};
 
 use crate::preview::code;
@@ -103,7 +103,6 @@ pub(crate) fn render_block(
     ui: &mut Ui<'_>,
     source: &str,
     colors: &DocumentColors,
-    locale: Locale,
     cache: &mut MermaidCache,
 ) {
     let available = ui.available_width().max(1.0);
@@ -120,7 +119,7 @@ pub(crate) fn render_block(
             });
         }
         Err(error) => {
-            let message = error_message(&error, locale);
+            let message = error_message(&error);
             ui.column().w_fill().gap(6).children(|ui| {
                 ui.text(format!("⚠ {message}")).text_color(colors.caption);
                 code::render_fallback(ui, source, colors);
@@ -129,23 +128,14 @@ pub(crate) fn render_block(
     }
 }
 
-fn error_message(error: &MermaidError, locale: Locale) -> String {
+fn error_message(error: &MermaidError) -> String {
     match error {
-        MermaidError::Empty => fill(
-            tr(locale, Text::MermaidParseFailed),
-            &[("reason", "empty source")],
-        ),
-        MermaidError::TooLong => fill(
-            tr(locale, Text::MermaidParseFailed),
-            &[("reason", "source too long")],
-        ),
-        MermaidError::UnsupportedDiagram(kind) => fill(
-            tr(locale, Text::MermaidUnsupportedDiagram),
-            &[("kind", kind)],
-        ),
-        MermaidError::ParseFailed(reason) => {
-            fill(tr(locale, Text::MermaidParseFailed), &[("reason", reason)])
+        MermaidError::Empty => t!("MermaidParseFailed", reason = "empty source").to_string(),
+        MermaidError::TooLong => t!("MermaidParseFailed", reason = "source too long").to_string(),
+        MermaidError::UnsupportedDiagram(kind) => {
+            t!("MermaidUnsupportedDiagram", kind = kind).to_string()
         }
-        MermaidError::TooManyEdges => tr(locale, Text::MermaidTooManyEdges).to_owned(),
+        MermaidError::ParseFailed(reason) => t!("MermaidParseFailed", reason = reason).to_string(),
+        MermaidError::TooManyEdges => t!("MermaidTooManyEdges").to_string(),
     }
 }

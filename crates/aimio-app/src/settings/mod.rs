@@ -16,7 +16,7 @@ pub(crate) mod settings_shortcuts;
 pub(crate) mod settings_translation;
 
 use aimio_config::{Language, Startup};
-use aimio_i18n::Text;
+use cpui::t;
 use cpui::{IconName, Ui};
 
 use crate::app::App;
@@ -53,15 +53,15 @@ impl Section {
     ];
 
     /// 导航与页面标题共用的文案。
-    fn label(self, app: &App) -> &'static str {
+    fn label(self) -> cpui::i18n::Message<'static> {
         match self {
-            Section::General => app.tr(Text::SettingsGeneral),
-            Section::Appearance => app.tr(Text::SettingsAppearance),
-            Section::Models => app.tr(Text::SettingsModel),
-            Section::Translation => app.tr(Text::SettingsTranslation),
-            Section::Library => app.tr(Text::SettingsLibrary),
-            Section::Shortcuts => app.tr(Text::SettingsShortcuts),
-            Section::About => app.tr(Text::SettingsAbout),
+            Section::General => t!("SettingsGeneral"),
+            Section::Appearance => t!("SettingsAppearance"),
+            Section::Models => t!("SettingsModel"),
+            Section::Translation => t!("SettingsTranslation"),
+            Section::Library => t!("SettingsLibrary"),
+            Section::Shortcuts => t!("SettingsShortcuts"),
+            Section::About => t!("SettingsAbout"),
         }
     }
 
@@ -118,7 +118,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
 
 /// 左下返回入口(设置页):行高/图标/文字/圆角高亮与侧栏底部设置入口一致。
 fn back_entry(app: &mut App, ui: &mut Ui<'_>) {
-    let label = app.tr(Text::SettingsBack);
+    let label = t!("SettingsBack");
     let theme = ui.theme();
     let (hover_fill, _) = crate::ui::tokens::row_fills(&theme);
     let (row_height, muted) = (theme.row_height, theme.muted_foreground);
@@ -179,9 +179,9 @@ fn nav_column(app: &mut App, ui: &mut Ui<'_>, progress: f32) {
                     // 导航行(30 行 / 28 高亮,sidebar_item)。
                     ui.scroll().w_fill().h_fill().children(|ui| {
                         ui.column().w_fill().px(14.).children(|ui| {
-                            ui.text(app.tr(Text::Settings)).text_size(15.).mx(4.).mb(6.);
-                            let labels: [&'static str; 7] =
-                                Section::ALL.map(|section| section.label(app));
+                            ui.text(t!("Settings")).text_size(15.).mx(4.).mb(6.);
+                            let labels: [cpui::i18n::Message<'static>; 7] =
+                                Section::ALL.map(|section| section.label());
                             for (section, label) in Section::ALL.into_iter().zip(labels) {
                                 ui.sidebar_item(&mut app.settings_section, section, label)
                                     .icon(section.icon());
@@ -206,14 +206,14 @@ fn content(app: &mut App, ui: &mut Ui<'_>) {
                 .children(|ui| {
                     ui.row().w_fill().items_center().children(|ui| {
                         let ink = ui.theme().foreground;
-                        ui.text(app.settings_section.label(app))
+                        ui.text(app.settings_section.label())
                             .text_size(20.)
                             .text_color(ink);
                         ui.spacer();
                         // 模型页:标题行右侧「添加服务」(原版 models_page)。
                         if app.settings_section == Section::Models
                             && ui
-                                .button(app.tr(Text::SettingsAddProvider))
+                                .button(t!("SettingsAddProvider"))
                                 .primary()
                                 .icon(IconName::Plus)
                                 .clicked()
@@ -223,7 +223,7 @@ fn content(app: &mut App, ui: &mut Ui<'_>) {
                         }
                         // 快捷键页:标题行右侧搜索框(原版 shortcuts_page)。
                         if app.settings_section == Section::Shortcuts {
-                            let hint = app.tr(Text::SettingsShortcutsSearch);
+                            let hint = t!("SettingsShortcutsSearch");
                             ui.text_input(&mut app.shortcut_query)
                                 .focus_ring(false)
                                 .placeholder(hint)
@@ -252,60 +252,54 @@ fn content(app: &mut App, ui: &mut Ui<'_>) {
 }
 /// 通用:界面语言 / 启动时打开 / 打开文档时收起侧栏(+ 网络代理分组)。
 fn render_general(app: &mut App, ui: &mut Ui<'_>) {
-    group_label(ui, app.tr(Text::SettingsGroupInterface));
+    group_label(ui, t!("SettingsGroupInterface"));
     card(ui, |ui| {
         setting_row(
             ui,
-            app.tr(Text::SettingsLanguage),
-            app.tr(Text::SettingsLanguageDesc),
+            t!("SettingsLanguage"),
+            t!("SettingsLanguageDesc"),
             |ui| {
                 let mut language = app.config.language;
-                let languages = [
-                    (Language::ZhCn, app.tr(Text::LanguageZhCn)),
-                    (Language::EnUs, app.tr(Text::LanguageEnUs)),
-                ];
+                // 列表来自已安装翻译（官方 `languages()`），源语言在前。
+                let languages: Vec<(Language, &str)> = cpui::i18n::languages()
+                    .iter()
+                    .filter_map(|tag| crate::i18n::language_for_tag(tag))
+                    .map(|language| (language, crate::i18n::language_name(language)))
+                    .collect();
                 ui.select(&mut language, &languages).w(160);
                 if language != app.config.language {
                     app.config.language = language;
                     app.locale = crate::workspace::document::ui_locale(language);
-                    // cpui 组件自带文案跟随(内置 Locale 表,无需 fluent)。
-                    ui.set_locale(match language {
-                        Language::ZhCn => cpui::Locale::zh_cn(),
-                        Language::EnUs => cpui::Locale::en(),
-                    });
+                    // Fluent catalog 与框架内建文案一起切换。
+                    ui.set_language(crate::i18n::language_tag(language));
                     save_config(app);
                 }
             },
         );
 
         row_divider(ui);
-        setting_row(
-            ui,
-            app.tr(Text::SettingsStartup),
-            app.tr(Text::SettingsStartupDesc),
-            |ui| {
-                let mut startup = app.config.startup;
-                ui.select(
-                    &mut startup,
-                    &[
-                        (Startup::LastDocument, app.tr(Text::StartupLastDocument)),
-                        (Startup::LastWorkspace, app.tr(Text::StartupLastWorkspace)),
-                        (Startup::Empty, app.tr(Text::StartupEmpty)),
-                    ],
-                )
-                .w(200);
-                if startup != app.config.startup {
-                    app.config.startup = startup;
-                    save_config(app);
-                }
-            },
-        );
+        setting_row(ui, t!("SettingsStartup"), t!("SettingsStartupDesc"), |ui| {
+            let mut startup = app.config.startup;
+            ui.select(
+                &mut startup,
+                &[
+                    (Startup::LastDocument, t!("StartupLastDocument")),
+                    (Startup::LastWorkspace, t!("StartupLastWorkspace")),
+                    (Startup::Empty, t!("StartupEmpty")),
+                ],
+            )
+            .w(200);
+            if startup != app.config.startup {
+                app.config.startup = startup;
+                save_config(app);
+            }
+        });
 
         row_divider(ui);
         setting_row(
             ui,
-            app.tr(Text::SettingsOpenHidesSidebar),
-            app.tr(Text::SettingsOpenHidesSidebarDesc),
+            t!("SettingsOpenHidesSidebar"),
+            t!("SettingsOpenHidesSidebarDesc"),
             |ui| {
                 let mut hides = app.config.opened_file_hides_sidebar;
                 ui.switch(&mut hides, "");
@@ -320,31 +314,26 @@ fn render_general(app: &mut App, ui: &mut Ui<'_>) {
 
 /// 外观:界面(主题)+ 文档(目录停靠 / 默认显示 / 正文宽度 / 滚动同步)。
 fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
-    group_label(ui, app.tr(Text::SettingsGroupInterface));
+    group_label(ui, t!("SettingsGroupInterface"));
     card(ui, |ui| {
-        setting_row(
-            ui,
-            app.tr(Text::SettingsTheme),
-            app.tr(Text::SettingsThemeDesc),
-            |ui| {
-                let mut theme = app.config.theme;
-                ui.segmented(&mut theme).children(|group| {
-                    group.item(aimio_config::Theme::System, app.tr(Text::ThemeOptionSystem));
-                    group.item(aimio_config::Theme::Light, app.tr(Text::ThemeOptionLight));
-                    group.item(aimio_config::Theme::Dark, app.tr(Text::ThemeOptionDark));
-                });
-                if theme != app.config.theme {
-                    app.config.theme = theme;
-                    ui.set_appearance(crate::ui::tokens::appearance(theme));
-                    save_config(app);
-                }
-            },
-        );
+        setting_row(ui, t!("SettingsTheme"), t!("SettingsThemeDesc"), |ui| {
+            let mut theme = app.config.theme;
+            ui.segmented(&mut theme).children(|group| {
+                group.item(aimio_config::Theme::System, t!("ThemeOptionSystem"));
+                group.item(aimio_config::Theme::Light, t!("ThemeOptionLight"));
+                group.item(aimio_config::Theme::Dark, t!("ThemeOptionDark"));
+            });
+            if theme != app.config.theme {
+                app.config.theme = theme;
+                ui.set_appearance(crate::ui::tokens::appearance(theme));
+                save_config(app);
+            }
+        });
         row_divider(ui);
         setting_row(
             ui,
-            app.tr(Text::SettingsReduceMotion),
-            app.tr(Text::SettingsReduceMotionDesc),
+            t!("SettingsReduceMotion"),
+            t!("SettingsReduceMotionDesc"),
             |ui| {
                 let mut reduce = app.config.reduce_motion;
                 ui.switch(&mut reduce, "");
@@ -359,23 +348,17 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
             },
         );
     });
-    group_label(ui, app.tr(Text::SettingsGroupDocument));
+    group_label(ui, t!("SettingsGroupDocument"));
     card(ui, |ui| {
         setting_row(
             ui,
-            app.tr(Text::SettingsOutlineSide),
-            app.tr(Text::SettingsOutlineSideDesc),
+            t!("SettingsOutlineSide"),
+            t!("SettingsOutlineSideDesc"),
             |ui| {
                 let mut side = app.config.outline_side;
                 ui.segmented(&mut side).children(|group| {
-                    group.item(
-                        aimio_config::OutlineSide::Left,
-                        app.tr(Text::OutlineSideLeft),
-                    );
-                    group.item(
-                        aimio_config::OutlineSide::Right,
-                        app.tr(Text::OutlineSideRight),
-                    );
+                    group.item(aimio_config::OutlineSide::Left, t!("OutlineSideLeft"));
+                    group.item(aimio_config::OutlineSide::Right, t!("OutlineSideRight"));
                 });
                 if side != app.config.outline_side {
                     app.config.outline_side = side;
@@ -386,23 +369,14 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
         row_divider(ui);
         setting_row(
             ui,
-            app.tr(Text::SettingsDefaultLayout),
-            app.tr(Text::SettingsDefaultLayoutDesc),
+            t!("SettingsDefaultLayout"),
+            t!("SettingsDefaultLayoutDesc"),
             |ui| {
                 let mut layout = app.config.default_layout;
                 ui.segmented(&mut layout).children(|group| {
-                    group.item(
-                        aimio_config::DefaultLayout::Source,
-                        app.tr(Text::LayoutSource),
-                    );
-                    group.item(
-                        aimio_config::DefaultLayout::Split,
-                        app.tr(Text::LayoutSplit),
-                    );
-                    group.item(
-                        aimio_config::DefaultLayout::Preview,
-                        app.tr(Text::PanePreview),
-                    );
+                    group.item(aimio_config::DefaultLayout::Source, t!("LayoutSource"));
+                    group.item(aimio_config::DefaultLayout::Split, t!("LayoutSplit"));
+                    group.item(aimio_config::DefaultLayout::Preview, t!("PanePreview"));
                 });
                 if layout != app.config.default_layout {
                     app.config.default_layout = layout;
@@ -416,23 +390,17 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
 
         setting_row(
             ui,
-            app.tr(Text::SettingsBodyWidth),
-            app.tr(Text::SettingsBodyWidthDesc),
+            t!("SettingsBodyWidth"),
+            t!("SettingsBodyWidthDesc"),
             |ui| {
                 let mut width = app.config.body_width;
                 ui.segmented(&mut width).children(|group| {
                     group.item(
                         aimio_config::BodyWidth::Standard,
-                        app.tr(Text::SettingsWidthStandard),
+                        t!("SettingsWidthStandard"),
                     );
-                    group.item(
-                        aimio_config::BodyWidth::Wide,
-                        app.tr(Text::SettingsWidthWide),
-                    );
-                    group.item(
-                        aimio_config::BodyWidth::Full,
-                        app.tr(Text::SettingsWidthFull),
-                    );
+                    group.item(aimio_config::BodyWidth::Wide, t!("SettingsWidthWide"));
+                    group.item(aimio_config::BodyWidth::Full, t!("SettingsWidthFull"));
                 });
                 if width != app.config.body_width {
                     app.config.body_width = width;
@@ -444,8 +412,8 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
         row_divider(ui);
         setting_row(
             ui,
-            app.tr(Text::SettingsScrollSync),
-            app.tr(Text::SettingsScrollSyncDesc),
+            t!("SettingsScrollSync"),
+            t!("SettingsScrollSyncDesc"),
             |ui| {
                 let mut sync = app.config.scroll_sync.unwrap_or(true);
                 ui.switch(&mut sync, "");
@@ -459,8 +427,8 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
         row_divider(ui);
         setting_row(
             ui,
-            app.tr(Text::SettingsShowStatusBar),
-            app.tr(Text::SettingsShowStatusBarDesc),
+            t!("SettingsShowStatusBar"),
+            t!("SettingsShowStatusBarDesc"),
             |ui| {
                 let mut show = app.config.show_status_bar;
                 ui.switch(&mut show, "");
@@ -479,7 +447,7 @@ fn render_library(app: &mut App, ui: &mut Ui<'_>) {
     let empty = roots.is_empty();
     let mut remove: Option<std::path::PathBuf> = None;
     card(ui, |ui| {
-        let description = app.tr(Text::SettingsLibraryDesc);
+        let description = t!("SettingsLibraryDesc");
         let muted = ui.theme().muted_foreground;
         let size = ui.theme().font_size;
         ui.row()
@@ -490,7 +458,7 @@ fn render_library(app: &mut App, ui: &mut Ui<'_>) {
                 ui.text(description).text_size(size).text_color(muted);
             });
         if empty {
-            let empty_text = app.tr(Text::SettingsLibraryEmpty);
+            let empty_text = t!("SettingsLibraryEmpty");
             ui.row()
                 .w_fill()
                 .px(crate::ui::tokens::SETTINGS_ROW_PAD_X)
@@ -512,7 +480,7 @@ fn render_library(app: &mut App, ui: &mut Ui<'_>) {
                     ui.text(path.clone()).text_size(size).truncate();
                     ui.spacer();
                     if ui
-                        .button(app.tr(Text::SettingsRemoveFolder))
+                        .button(t!("SettingsRemoveFolder"))
                         .ghost()
                         .small()
                         .clicked()
@@ -535,19 +503,19 @@ fn render_about(app: &mut App, ui: &mut Ui<'_>) {
     let version = env!("CARGO_PKG_VERSION").to_owned();
     card(ui, |ui| {
         let muted = ui.theme().muted_foreground;
-        setting_row(ui, app.tr(Text::SettingsAboutVersion), "", |ui| {
+        setting_row(ui, t!("SettingsAboutVersion"), "", |ui| {
             ui.text(version.clone()).text_color(muted);
         });
         row_divider(ui);
-        let license = app.tr(Text::SettingsAboutLicenseValue).to_owned();
-        setting_row(ui, app.tr(Text::SettingsAboutLicense), "", |ui| {
+        let license = t!("SettingsAboutLicenseValue").to_string();
+        setting_row(ui, t!("SettingsAboutLicense"), "", |ui| {
             ui.text(license).text_color(muted);
         });
         row_divider(ui);
         setting_row(
             ui,
-            app.tr(Text::SettingsUpdateAutoCheck),
-            app.tr(Text::SettingsUpdateAutoCheckDesc),
+            t!("SettingsUpdateAutoCheck"),
+            t!("SettingsUpdateAutoCheckDesc"),
             |ui| {
                 let mut auto_check = app.config.updates.auto_check;
                 ui.switch(&mut auto_check, "");

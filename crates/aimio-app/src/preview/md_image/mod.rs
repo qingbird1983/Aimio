@@ -4,11 +4,11 @@ pub(crate) mod decode;
 pub(crate) mod remote;
 pub(crate) mod svg;
 
+use cpui::t;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use aimio_i18n::{Locale, Text, fill, tr};
 use cpui::{Bitmap, CursorIcon, IconName, Ui};
 
 use crate::preview::document_theme::{DocumentColors, TYPOGRAPHY};
@@ -38,12 +38,10 @@ impl ImageError {
         }
     }
 
-    pub(crate) fn message(&self, locale: Locale) -> String {
+    pub(crate) fn message(&self) -> String {
         match self {
-            Self::SvgUnsupported(feature) => {
-                fill(tr(locale, Text::SvgUnsupported), &[("feature", feature)])
-            }
-            Self::Decode(reason) => fill(tr(locale, Text::ImageLoadFailed), &[("reason", reason)]),
+            Self::SvgUnsupported(feature) => t!("SvgUnsupported", feature = feature).to_string(),
+            Self::Decode(reason) => t!("ImageLoadFailed", reason = reason).to_string(),
         }
     }
 }
@@ -155,7 +153,6 @@ pub(crate) fn render_image(
     alt: &str,
     colors: &DocumentColors,
     remote: &mut remote::RemoteImages,
-    locale: Locale,
     lightbox: &mut Lightbox,
 ) {
     render_image_with(
@@ -165,7 +162,6 @@ pub(crate) fn render_image(
         alt,
         colors,
         remote,
-        locale,
         ImageOptions {
             max_width: None,
             caption: true,
@@ -185,7 +181,6 @@ pub(crate) fn render_html_image(
     width: Option<f32>,
     colors: &DocumentColors,
     remote: &mut remote::RemoteImages,
-    locale: Locale,
     lightbox: &mut Lightbox,
 ) {
     render_image_with(
@@ -195,7 +190,6 @@ pub(crate) fn render_html_image(
         alt,
         colors,
         remote,
-        locale,
         ImageOptions {
             max_width: width,
             caption: false,
@@ -213,13 +207,12 @@ fn render_image_with(
     alt: &str,
     colors: &DocumentColors,
     remote: &mut remote::RemoteImages,
-    locale: Locale,
     options: ImageOptions,
     lightbox: &mut Lightbox,
 ) {
     let url = url.trim();
     if url.starts_with("http://") || url.starts_with("https://") {
-        remote::render(ui, url, alt, colors, remote, locale, options, lightbox);
+        remote::render(ui, url, alt, colors, remote, options, lightbox);
         return;
     }
     let loaded = if url.starts_with("data:") {
@@ -244,14 +237,7 @@ fn render_image_with(
         }
         Some(Ok(content)) => draw_content(ui, content, alt, options, lightbox),
         Some(Err(error)) => {
-            render_placeholder(
-                ui,
-                colors,
-                alt,
-                url,
-                Some(error.message(locale)),
-                options.compact,
-            );
+            render_placeholder(ui, colors, alt, url, Some(error.message()), options.compact);
         }
     }
 }

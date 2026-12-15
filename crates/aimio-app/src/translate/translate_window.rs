@@ -4,11 +4,11 @@
 //! 可见块**:译文视图每帧把 `ui.list` 的可见行写入 `App.visible_blocks`,滚到哪就续译到哪
 //! (`App::poll_scroll_window`)。没有滚动信息(刚进入)时按首屏若干块起步。
 
+use cpui::t;
 use std::collections::HashSet;
 use std::ops::Range;
 use std::time::Duration;
 
-use aimio_i18n::{Text, tr};
 use aimio_translate::{CancelToken, TranslationUnit};
 
 use crate::app::App;
@@ -22,7 +22,7 @@ impl App {
     /// 取消进行中的翻译(顶栏停止按钮与快捷键 Ctrl+T 共用)。
     pub(crate) fn cancel_translation(&mut self) {
         self.cancel.cancel();
-        self.message = Some(tr(self.locale, Text::Cancelling).to_owned());
+        self.message = Some(t!("Cancelling").to_string());
     }
 
     /// 更多菜单里的「译文 / 对照」:点已勾选的模式回原文,否则切入该模式。
@@ -67,7 +67,7 @@ impl App {
             return;
         }
         if self.provider.is_none() {
-            self.message = Some(tr(self.locale, Text::TranslateNeedsProvider).to_owned());
+            self.message = Some(t!("TranslateNeedsProvider").to_string());
             return;
         }
         self.cancel = CancelToken::new();
@@ -78,12 +78,12 @@ impl App {
         // 进入译文视图先按当前缓存建行:未译段落回落原文 + 「翻译此段」,不白板等第一批。
         self.rebuild_translation_rows();
         if !self.units_ready {
-            self.message = Some(tr(self.locale, Text::Parsing).to_owned());
+            self.message = Some(t!("Parsing").to_string());
             return;
         }
         let targets = self.window_targets();
         if targets.is_empty() {
-            self.message = Some(tr(self.locale, Text::NothingToTranslate).to_owned());
+            self.message = Some(t!("NothingToTranslate").to_string());
             return;
         }
         self.spawn_translation(targets, ui);

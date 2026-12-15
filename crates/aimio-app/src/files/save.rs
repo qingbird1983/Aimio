@@ -3,9 +3,8 @@
 //! 保存是所有者显式动作,也是唯一会写原文的路径——翻译与导出只产出派生文件
 //! (见 roadmap §4 决策日志;与原 Aimio 口径一致)。
 
+use cpui::t;
 use std::path::{Path, PathBuf};
-
-use aimio_i18n::{Text, fill, tr};
 
 use crate::app::App;
 use crate::workspace::document::Document;
@@ -52,19 +51,15 @@ impl App {
         };
         // 编辑器值即当前值(cpui textarea 直接绑定;M2 落位防抖镜像时保持同一口径)。
         let text = self.editor.clone();
-        let locale = self.locale;
         match write_document(&path, &text) {
             Ok(()) => {
                 self.saved_text = text;
                 self.dirty = false;
-                self.message = Some(tr(locale, Text::Saved).to_owned());
+                self.message = Some(t!("Saved").to_string());
                 true
             }
             Err(error) => {
-                self.message = Some(fill(
-                    tr(locale, Text::SaveFailed),
-                    &[("error", &error.to_string())],
-                ));
+                self.message = Some(t!("SaveFailed", error = error.to_string()).to_string());
                 false
             }
         }
@@ -85,7 +80,6 @@ impl App {
             path.set_extension("md");
         }
         let text = self.editor.clone();
-        let locale = self.locale;
         match write_document(&path, &text) {
             Ok(()) => {
                 self.document = Document::Loaded {
@@ -108,13 +102,10 @@ impl App {
                 self.sidebar_selected = Some(path.clone());
                 self.reparse_units();
                 self.remember_document(&path);
-                self.message = Some(tr(locale, Text::Saved).to_owned());
+                self.message = Some(t!("Saved").to_string());
             }
             Err(error) => {
-                self.message = Some(fill(
-                    tr(locale, Text::SaveFailed),
-                    &[("error", &error.to_string())],
-                ));
+                self.message = Some(t!("SaveFailed", error = error.to_string()).to_string());
             }
         }
     }

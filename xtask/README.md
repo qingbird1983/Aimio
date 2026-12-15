@@ -44,5 +44,5 @@ cargo test -p xtask            # 样本长度、覆盖块、base64 向量、benc
 
 ## 依赖边界
 
-依赖**纯逻辑**产品 crate（`aimio-md` / `aimio-translate` / `aimio-i18n`）做预算判定；
+依赖**纯逻辑**产品 crate（`aimio-md` / `aimio-translate`）做预算判定；
 **不依赖 `aimio-app` 或任何 UI / gpui-kit**（standards/01 §2）。

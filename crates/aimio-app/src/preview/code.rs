@@ -3,13 +3,13 @@
 //! 非代码块环节（math / mermaid / html）继续用 [`render_fallback`] 的纯源码卡片。
 //! 折行↔横滚与复制成功态按块记在 [`CodeSession`]（会话内，不改配置 schema）。
 
+use cpui::t;
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 use std::time::Duration;
 
-use aimio_i18n::{Locale, Text, tr};
 use cpui::{IconName, Rect, Ui};
 
 use crate::preview::document_theme::{CodeSpec, DocumentColors, SyntaxColors, TYPOGRAPHY};
@@ -65,7 +65,6 @@ pub(crate) struct CodeCtx<'a> {
     pub(crate) mermaid: &'a mut crate::preview::mermaid::MermaidCache,
     pub(crate) remote: &'a mut crate::preview::md_image::remote::RemoteImages,
     pub(crate) lightbox: &'a mut crate::preview::lightbox::Lightbox,
-    pub(crate) locale: Locale,
     /// 当前文档的脚注索引。整篇预览由 `App.footnote_index` 在解析落地时构建一次
     /// （Rc 共享，渲染每帧不再全树重建——审计 13·21）；译文视图的单段索引由
     /// `render_markdown` 按段覆盖（单段树小，构建便宜）。
@@ -79,7 +78,6 @@ impl<'a> CodeCtx<'a> {
         mermaid: &'a mut crate::preview::mermaid::MermaidCache,
         remote: &'a mut crate::preview::md_image::remote::RemoteImages,
         lightbox: &'a mut crate::preview::lightbox::Lightbox,
-        locale: Locale,
     ) -> Self {
         Self {
             session,
@@ -87,7 +85,6 @@ impl<'a> CodeCtx<'a> {
             mermaid,
             remote,
             lightbox,
-            locale,
             footnotes: std::rc::Rc::new(crate::preview::footnote::FootnoteIndex::default()),
         }
     }
@@ -102,7 +99,6 @@ pub(crate) fn render_block(
     colors: &DocumentColors,
     code: &mut CodeCtx<'_>,
 ) {
-    let locale = code.locale;
     let spec = &TYPOGRAPHY.code;
     let language = lang.and_then(resolve_fence);
     let label = language_label(lang, language);
@@ -206,20 +202,21 @@ pub(crate) fn render_block(
                         .items_center()
                         .children(|ui| {
                             let (toggle_icon, toggle_text) = if wrap {
-                                (IconName::ArrowLeftRight, tr(locale, Text::CodeScroll))
+                                (IconName::ArrowLeftRight, t!("CodeScroll"))
                             } else {
-                                (IconName::Text, tr(locale, Text::CodeWrap))
+                                (IconName::Text, t!("CodeWrap"))
                             };
-                            if header_button(ui, toggle_icon, toggle_text, toggle_text).clicked() {
+                            if header_button(ui, toggle_icon, &toggle_text, &toggle_text).clicked()
+                            {
                                 wrap = !wrap;
                             }
                             if show_copy {
                                 let (icon, text) = if copied {
-                                    (IconName::Check, tr(locale, Text::CodeCopied))
+                                    (IconName::Check, t!("CodeCopied"))
                                 } else {
-                                    (IconName::Copy, tr(locale, Text::CodeCopy))
+                                    (IconName::Copy, t!("CodeCopy"))
                                 };
-                                if header_button(ui, icon, text, text).clicked() {
+                                if header_button(ui, icon, &text, &text).clicked() {
                                     ui.copy_text(value.to_owned());
                                     copied_until = Some(now + COPY_FEEDBACK);
                                 }
@@ -299,7 +296,12 @@ pub(crate) fn render_fallback(ui: &mut Ui<'_>, value: &str, colors: &DocumentCol
 }
 
 /// 标题栏 24×24 ghost 图标按钮；`label` 作无障碍名，`tooltip` 作悬停提示。
-fn header_button(ui: &mut Ui<'_>, icon: IconName, label: &str, tooltip: &str) -> cpui::Response {
+fn header_button(
+    ui: &mut Ui<'_>,
+    icon: IconName,
+    label: impl std::fmt::Display,
+    tooltip: impl std::fmt::Display,
+) -> cpui::Response {
     let (response, _) = ui
         .column()
         .w(HEADER_BUTTON)
@@ -307,12 +309,12 @@ fn header_button(ui: &mut Ui<'_>, icon: IconName, label: &str, tooltip: &str) ->
         .rounded(HEADER_BUTTON / 2.)
         .overflow_hidden()
         .children_with_response(|ui| {
-            ui.button(label.to_owned())
+            ui.button(label.to_string())
                 .ghost()
                 .small()
                 .icon(icon)
                 .icon_only()
-                .tooltip(tooltip.to_owned())
+                .tooltip(tooltip.to_string())
                 .response()
         });
     response

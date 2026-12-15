@@ -3,11 +3,11 @@
 //!
 //! 后台探测(自动识别、连通测试)走独立线程 + mpsc,结果每帧在 [`poll`] 收割。
 
+use cpui::t;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::thread;
 
 use aimio_config::{ProxyAddressError, ProxyMode, normalize_proxy_address};
-use aimio_i18n::{Text, fill, tr};
 use aimio_update::{DetectedProxy, ProxySource};
 use cpui::Ui;
 
@@ -143,13 +143,12 @@ fn start_test(app: &mut App, ui: &mut Ui<'_>) {
 
 /// 代理分组(调用方给 group_label 之后)。
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
-    let locale = app.locale;
-    group_label(ui, tr(locale, Text::SettingsGroupProxy));
+    group_label(ui, t!("SettingsGroupProxy"));
     card(ui, |ui| {
         setting_row(
             ui,
-            tr(locale, Text::SettingsProxyEnabled),
-            tr(locale, Text::SettingsProxyEnabledDesc),
+            t!("SettingsProxyEnabled"),
+            t!("SettingsProxyEnabledDesc"),
             |ui| {
                 let mut enabled = app.config.proxy.enabled;
                 ui.switch(&mut enabled, "");
@@ -169,13 +168,13 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         row_divider(ui);
         setting_row(
             ui,
-            tr(locale, Text::SettingsProxyMode),
-            tr(locale, Text::SettingsProxyModeDesc),
+            t!("SettingsProxyMode"),
+            t!("SettingsProxyModeDesc"),
             |ui| {
                 let mut mode = app.config.proxy.mode;
                 ui.segmented(&mut mode).children(|group| {
-                    group.item(ProxyMode::Auto, tr(locale, Text::SettingsProxyAuto));
-                    group.item(ProxyMode::Manual, tr(locale, Text::SettingsProxyManual));
+                    group.item(ProxyMode::Auto, t!("SettingsProxyAuto"));
+                    group.item(ProxyMode::Manual, t!("SettingsProxyManual"));
                 });
                 if mode != app.config.proxy.mode {
                     app.config.proxy.mode = mode;
@@ -196,27 +195,26 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
 
 /// 自动模式行:检测中 / 已识别(URL + 来源) / 未找到 + 右侧「重新检测」。
 fn auto_row(app: &mut App, ui: &mut Ui<'_>) {
-    let locale = app.locale;
     let detecting = app.proxy_ui.detecting;
     let status = if detecting || !app.proxy_ui.detected_once {
-        tr(locale, Text::SettingsProxyDetecting).to_owned()
+        t!("SettingsProxyDetecting").to_string()
     } else if let Some(detected) = &app.proxy_ui.detected {
-        let source = tr(
-            locale,
-            match detected.source {
-                ProxySource::System => Text::SettingsProxySourceSystem,
-                ProxySource::Env => Text::SettingsProxySourceEnv,
-                ProxySource::LocalPort => Text::SettingsProxySourceLocalPort,
-            },
-        );
-        fill(
-            tr(locale, Text::SettingsProxyDetected),
-            &[("url", &detected.url), ("source", source)],
+        let source = t!(match detected.source {
+            ProxySource::System => "SettingsProxySourceSystem",
+            ProxySource::Env => "SettingsProxySourceEnv",
+            ProxySource::LocalPort => "SettingsProxySourceLocalPort",
+        })
+        .to_string();
+        t!(
+            "SettingsProxyDetected",
+            url = &detected.url,
+            source = source
         )
+        .to_string()
     } else {
-        tr(locale, Text::SettingsProxyNotFound).to_owned()
+        t!("SettingsProxyNotFound").to_string()
     };
-    let redetect = tr(locale, Text::SettingsProxyRedetect);
+    let redetect = t!("SettingsProxyRedetect");
     let small = ui.theme().font_size_sm;
     let muted = ui.theme().muted_foreground;
     let mut again = false;
@@ -244,25 +242,15 @@ fn auto_row(app: &mut App, ui: &mut Ui<'_>) {
 
 /// 手动模式行:标签 + 实时校验提示(有效地址 / 空 / 无效红字) + 输入框。
 fn manual_row(app: &mut App, ui: &mut Ui<'_>) {
-    let locale = app.locale;
-    let label = tr(locale, Text::SettingsProxyAddress);
-    let placeholder = tr(locale, Text::SettingsProxyAddressPlaceholder);
+    let label = t!("SettingsProxyAddress");
+    let placeholder = t!("SettingsProxyAddressPlaceholder");
     let (hint, bad) = match normalize_proxy_address(&app.config.proxy.address) {
         Ok(url) => (
-            fill(
-                tr(locale, Text::SettingsProxyAddressResolved),
-                &[("url", &url)],
-            ),
+            t!("SettingsProxyAddressResolved", url = url).to_string(),
             false,
         ),
-        Err(ProxyAddressError::Empty) => (
-            tr(locale, Text::SettingsProxyAddressEmpty).to_owned(),
-            false,
-        ),
-        Err(ProxyAddressError::Invalid) => (
-            tr(locale, Text::SettingsProxyAddressInvalid).to_owned(),
-            true,
-        ),
+        Err(ProxyAddressError::Empty) => (t!("SettingsProxyAddressEmpty").to_string(), false),
+        Err(ProxyAddressError::Invalid) => (t!("SettingsProxyAddressInvalid").to_string(), true),
     };
     let size = ui.theme().font_size;
     let small = ui.theme().font_size_sm;
@@ -304,28 +292,20 @@ fn manual_row(app: &mut App, ui: &mut Ui<'_>) {
 
 /// 测试连通性行:右侧状态(测试中… / 连通正常(url) / 连接失败原因) + 「测试」按钮。
 fn test_row(app: &mut App, ui: &mut Ui<'_>) {
-    let locale = app.locale;
-    let label = tr(locale, Text::SettingsProxyTest);
-    let button = tr(locale, Text::SettingsProxyTestButton);
+    let label = t!("SettingsProxyTest");
+    let button = t!("SettingsProxyTestButton");
     let testing = app.proxy_ui.testing;
     let status = if testing {
-        Some((
-            tr(locale, Text::SettingsProxyTesting).to_owned(),
-            false,
-            String::new(),
-        ))
+        Some((t!("SettingsProxyTesting").to_string(), false, String::new()))
     } else {
         match &app.proxy_ui.test_result {
             Some(Ok(url)) => Some((
-                fill(tr(locale, Text::SettingsProxyTestOk), &[("url", url)]),
+                t!("SettingsProxyTestOk", url = url).to_string(),
                 false,
                 String::new(),
             )),
             Some(Err(error)) => {
-                let text = fill(
-                    tr(locale, Text::SettingsProxyTestFailed),
-                    &[("error", error)],
-                );
+                let text = t!("SettingsProxyTestFailed", error = error.to_string()).to_string();
                 Some((text.clone(), true, text))
             }
             None => None,

@@ -6,13 +6,13 @@
 //!
 //! 与原 Aimio 的差异只有一处:窗口标题的应用名(Aimio → Aimio-MD)。
 
+use cpui::t;
 use std::path::{Path, PathBuf};
 
 use aimio_config::Language as UiLanguage;
-use aimio_i18n::{Locale, Text, fill, tr};
 use aimio_translate::{FREE_FORMAT_VERSION, PROMPT_VERSION};
 
-use crate::app::{App, UnsavedProceed};
+use crate::app::{App, Locale, UnsavedProceed};
 use crate::settings::config_store::save_config;
 
 /// 应用显示名(窗口标题、任务栏;与配置目录同名)。
@@ -48,7 +48,7 @@ pub(crate) fn load(path: Option<&Path>) -> Document {
 }
 
 /// 窗口标题:文档名 + 应用名;读取失败时加后缀;脏标记加 `*` 前缀。
-pub(crate) fn window_title(document: &Document, locale: Locale, dirty: bool) -> String {
+pub(crate) fn window_title(document: &Document, dirty: bool) -> String {
     // `name` 存的是完整路径(改名映射用);标题只显示文件名。
     let label = |name: &str| {
         Path::new(name)
@@ -60,11 +60,7 @@ pub(crate) fn window_title(document: &Document, locale: Locale, dirty: bool) -> 
     let title = match document {
         Document::Loaded { name, .. } => format!("{} — {APP_NAME}", label(name)),
         Document::Failed { name, .. } => {
-            format!(
-                "{} — {APP_NAME}{}",
-                label(name),
-                tr(locale, Text::TitleReadFailed)
-            )
+            format!("{} — {APP_NAME}{}", label(name), t!("TitleReadFailed"))
         }
         Document::None => APP_NAME.to_owned(),
     };
@@ -171,12 +167,8 @@ impl App {
         self.scroll_sync_anchor = crate::workspace::scroll_sync::ScrollSyncAnchor::default();
         self.stream_drawn = 0;
         self.source_dirty_at = None;
-        self.message = cache_error.map(|error| {
-            fill(
-                tr(self.locale, Text::CacheWriteFailed),
-                &[("error", &error)],
-            )
-        });
+        self.message =
+            cache_error.map(|error| t!("CacheWriteFailed", error = error.to_string()).to_string());
         self.layout = self.config.default_layout.into();
         self.translation_on = false;
         self.main_view = crate::app::MainView::Document;
@@ -265,7 +257,7 @@ impl App {
     pub(crate) fn document_name(&self) -> String {
         match &self.document {
             Document::Loaded { name, .. } | Document::Failed { name, .. } => name.clone(),
-            Document::None => tr(self.locale, Text::NoDocumentName).to_owned(),
+            Document::None => t!("NoDocumentName").to_string(),
         }
     }
 
@@ -382,30 +374,22 @@ pub(crate) fn render_unsaved(app: &mut App, ui: &mut cpui::Ui<'_>) {
     if !ui.is_dialog_open("unsaved") {
         ui.open_dialog("unsaved");
     }
-    let locale = app.locale;
     let name = app.document_name();
     let mut proceed: Option<UnsavedProceed> = app.unsaved.take();
     ui.dialog("unsaved")
-        .title(tr(locale, Text::UnsavedTitle))
+        .title(t!("UnsavedTitle"))
         .children(|ui| {
-            ui.text(fill(
-                tr(locale, Text::UnsavedDescription),
-                &[("name", &name)],
-            ))
-            .muted();
+            ui.text(t!("UnsavedDescription", name = name).to_string())
+                .muted();
             ui.row().justify_end().gap(8).children(|ui| {
-                if ui.button(tr(locale, Text::UnsavedCancel)).ghost().clicked() {
+                if ui.button(t!("UnsavedCancel")).ghost().clicked() {
                     ui.close_dialog("unsaved");
                     proceed = None;
                 }
-                if ui
-                    .button(tr(locale, Text::UnsavedDiscard))
-                    .danger()
-                    .clicked()
-                {
+                if ui.button(t!("UnsavedDiscard")).danger().clicked() {
                     ui.close_dialog("unsaved");
                 }
-                if ui.button(tr(locale, Text::Save)).primary().clicked() && app.save() {
+                if ui.button(t!("Save")).primary().clicked() && app.save() {
                     ui.close_dialog("unsaved");
                 }
             });
@@ -434,7 +418,6 @@ pub(crate) fn render_unsaved(app: &mut App, ui: &mut cpui::Ui<'_>) {
 
 /// 翻译确认对话框(导出覆盖 / 清缓存)的根层渲染。
 pub(crate) fn render_translate_prompts(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    let locale = app.locale;
     if let Some(target) = app.export_overwrite.clone() {
         let name = target
             .file_name()
@@ -445,13 +428,10 @@ pub(crate) fn render_translate_prompts(app: &mut App, ui: &mut cpui::Ui<'_>) {
             ui.open_dialog("export-overwrite");
         }
         let confirmed = ui
-            .alert_dialog("export-overwrite", tr(locale, Text::ExportOverwriteTitle))
-            .description(fill(
-                tr(locale, Text::ExportOverwriteDescription),
-                &[("name", &name)],
-            ))
-            .cancel(tr(locale, Text::UnsavedCancel))
-            .confirm(tr(locale, Text::ExportConfirm))
+            .alert_dialog("export-overwrite", t!("ExportOverwriteTitle"))
+            .description(t!("ExportOverwriteDescription", name = name).to_string())
+            .cancel(t!("UnsavedCancel"))
+            .confirm(t!("ExportConfirm"))
             .confirmed();
         // 取消按钮:alert 的取消走 dismiss,必须在声明之后问(P-012)。
         if ui.dialog_dismissed("export-overwrite") {
@@ -469,10 +449,10 @@ pub(crate) fn render_translate_prompts(app: &mut App, ui: &mut cpui::Ui<'_>) {
             ui.open_dialog("clear-cache");
         }
         let confirmed = ui
-            .alert_dialog("clear-cache", tr(locale, Text::ClearCacheTitle))
-            .description(tr(locale, Text::ClearCacheDesc))
-            .cancel(tr(locale, Text::UnsavedCancel))
-            .confirm(tr(locale, Text::ClearCacheConfirm))
+            .alert_dialog("clear-cache", t!("ClearCacheTitle"))
+            .description(t!("ClearCacheDesc"))
+            .cancel(t!("UnsavedCancel"))
+            .confirm(t!("ClearCacheConfirm"))
             .danger()
             .confirmed();
         // 取消按钮同上:声明之后问。

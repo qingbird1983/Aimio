@@ -1,8 +1,8 @@
 //! 译文导出与译文缓存清除:覆盖确认弹窗、落盘与用户缓存目录清理。
 
+use cpui::t;
 use std::path::{Path, PathBuf};
 
-use aimio_i18n::{Text, fill, tr};
 use aimio_translate::{TranslationCache, export_path, export_translation};
 
 use crate::app::App;
@@ -14,7 +14,7 @@ impl App {
             return;
         };
         if !self.units_ready {
-            self.message = Some(tr(self.locale, Text::Parsing).to_owned());
+            self.message = Some(t!("Parsing").to_string());
             return;
         }
         let target = export_path(&path);
@@ -37,7 +37,7 @@ impl App {
             return;
         };
         if !self.units_ready {
-            self.message = Some(tr(self.locale, Text::Parsing).to_owned());
+            self.message = Some(t!("Parsing").to_string());
             return;
         }
         let target = export_path(&document_path);
@@ -63,7 +63,6 @@ impl App {
 
     /// 删除用户数据目录里的全部译文缓存,并清空内存缓存(当前视图回到未翻译)。
     pub(crate) fn clear_translation_cache(&mut self) {
-        let locale = self.locale;
         let result = match aimio_config::cache_dir() {
             Some(dir) if dir.exists() => clear_cache_directory(&dir),
             Some(_) => Ok(()),
@@ -92,13 +91,10 @@ impl App {
                 self.rebuild_translation_rows();
                 // 缓存清空后标题命中的译文也没了,目录标题缓存作废。
                 crate::workspace::outline::invalidate_titles(self);
-                self.message = Some(tr(locale, Text::ClearCacheDone).to_owned());
+                self.message = Some(t!("ClearCacheDone").to_string());
             }
             Err(error) => {
-                self.message = Some(fill(
-                    tr(locale, Text::ClearCacheFailed),
-                    &[("error", &error.to_string())],
-                ));
+                self.message = Some(t!("ClearCacheFailed", error = error.to_string()).to_string());
             }
         }
     }
@@ -107,23 +103,16 @@ impl App {
     pub(crate) fn export_now(&mut self, target: PathBuf) {
         // 导出时顺手落盘当前译文缓存，别让刚译好的段只留在内存里。
         let _ = self.save_cache();
-        let text = export_translation(&self.source, &self.units, &self.cache, self.locale);
-        let locale = self.locale;
+        let text = export_translation(&self.source, &self.units, &self.cache);
         self.message = Some(match crate::files::save::write_document(&target, &text) {
             Ok(()) => {
                 self.last_export = std::fs::metadata(&target)
                     .and_then(|meta| meta.modified())
                     .ok()
                     .map(|stamp| (target.clone(), stamp));
-                fill(
-                    tr(locale, Text::Exported),
-                    &[("path", &target.display().to_string())],
-                )
+                t!("Exported", path = target.display().to_string()).to_string()
             }
-            Err(error) => fill(
-                tr(locale, Text::ExportFailed),
-                &[("error", &error.to_string())],
-            ),
+            Err(error) => t!("ExportFailed", error = error.to_string()).to_string(),
         });
     }
 }

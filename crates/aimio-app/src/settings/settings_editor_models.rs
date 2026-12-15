@@ -3,7 +3,7 @@
 //! 上段「该服务的模型」:搜索 / 拉取 / 全选清空 / 勾选 / 手动添加;
 //! 下段「已添加模型」:展开参数(上下文 / 输出可改,推理与附件按目录只读)/ 开关 / 移除。
 
-use aimio_i18n::Text;
+use cpui::t;
 use cpui::{IconName, Ui};
 
 use crate::app::App;
@@ -33,8 +33,8 @@ pub(crate) fn available(
     let mut bulk: Option<bool> = None;
 
     ui.column().w_fill().gap(SPACE_2).children(|ui| {
-        let label = app.tr(Text::SettingsServiceModels);
-        let fetch_label = app.tr(Text::FetchModels);
+        let label = t!("SettingsServiceModels");
+        let fetch_label = t!("FetchModels");
         let fetching = edit.busy == Some(Busy::Fetch);
         let open = edit.available_open;
         ui.row()
@@ -47,7 +47,7 @@ pub(crate) fn available(
                 } else {
                     IconName::ChevronRight
                 };
-                if crate::ui::components::icon_button(ui, chevron, label).clicked() {
+                if crate::ui::components::icon_button(ui, chevron, &label).clicked() {
                     edit.available_open = !edit.available_open;
                 }
                 ui.text(label).text_size(size);
@@ -69,12 +69,12 @@ pub(crate) fn available(
             crate::ui::motion::fold_vertical(ui, "available-models", open, known, SPACE_2, |ui| {
                 ui.text_input(&mut edit.query)
                     .focus_ring(false)
-                    .placeholder(app.tr(Text::SettingsSearchModels))
+                    .placeholder(t!("SettingsSearchModels"))
                     .w_fill();
 
-                let count = selected_count(app, edit);
-                let all = app.tr(Text::SettingsSelectAll);
-                let none = app.tr(Text::SettingsSelectNone);
+                let count = selected_count(edit);
+                let all = t!("SettingsSelectAll");
+                let none = t!("SettingsSelectNone");
                 ui.row().w_fill().items_center().children(|ui| {
                     ui.text(count).text_size(small).text_color(muted);
                     ui.spacer();
@@ -121,7 +121,7 @@ pub(crate) fn available(
                             });
                     }
                     if visible.is_empty() {
-                        let empty = app.tr(Text::SettingsProviderNoModels);
+                        let empty = t!("SettingsProviderNoModels");
                         ui.text(empty).text_size(small).text_color(muted);
                     }
                 });
@@ -163,7 +163,7 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
     let expanded = edit.expanded.clone();
 
     ui.column().w_fill().gap(SPACE_2).children(|ui| {
-        let label = app.tr(Text::SettingsAddedModels);
+        let label = t!("SettingsAddedModels");
         ui.row().w_fill().items_center().gap(6.).children(|ui| {
             ui.text(label).text_size(size);
             ui.text(edit.models.len().to_string())
@@ -172,7 +172,7 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
         });
         ui.text_input(&mut edit.search_added)
             .focus_ring(false)
-            .placeholder(app.tr(Text::SettingsSearchAdded))
+            .placeholder(t!("SettingsSearchAdded"))
             .w_fill();
         // 同上:不套小滚动,随整页滚动。
         ui.column().w_fill().gap(SPACE_1).children(|ui| {
@@ -186,7 +186,7 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
                 } else {
                     model.name.clone()
                 };
-                let summary = summary(app, model);
+                let summary = summary(model);
                 // 已添加模型行底色:微弱浅灰(业主口径:比原 0.35 降 2~3 档);展开的参数面板同底色。
                 let bg = muted.alpha(0.12);
                 ui.column().w_fill().rounded(8.).bg(bg).children(|ui| {
@@ -197,7 +197,7 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
                         .gap(SPACE_2)
                         .px(SPACE_2)
                         .children(|ui| {
-                            let advanced = app.tr(Text::SettingsAdvanced);
+                            let advanced = t!("SettingsAdvanced");
                             if crate::ui::components::icon_button(
                                 ui,
                                 if open {
@@ -221,7 +221,7 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
                             if ui.switch(&mut enabled, "").changed() {
                                 enable = Some((id.clone(), enabled));
                             }
-                            let remove_label = app.tr(Text::SettingsRemoveModel);
+                            let remove_label = t!("SettingsRemoveModel");
                             if ui.button(remove_label).ghost().small().clicked() {
                                 remove = Some(id.clone());
                             }
@@ -235,7 +235,7 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
                         open,
                         known,
                         0.,
-                        |ui| params(ui, app, model, &mut context, &mut output),
+                        |ui| params(ui, model, &mut context, &mut output),
                     );
                     if context != model.context_window.unwrap_or(0)
                         || output != model.max_output.unwrap_or(0)
@@ -248,13 +248,13 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
                 });
             }
             if visible.is_empty() {
-                let empty = app.tr(Text::SettingsProviderNoModels);
+                let empty = t!("SettingsProviderNoModels");
                 ui.text(empty).text_size(small).text_color(muted);
             }
         });
         // 手动添加模型:自定义模型名的手动项,放在已添加模型列表下面。
-        let placeholder = app.tr(Text::SettingsAddModelPlaceholder);
-        let add = app.tr(Text::SettingsAddModel);
+        let placeholder = t!("SettingsAddModelPlaceholder");
+        let add = t!("SettingsAddModel");
         input_frame(ui, |ui| {
             ui.text_input(&mut edit.manual)
                 .placeholder(placeholder)
@@ -304,28 +304,28 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
 /// 四行同一列:标签左对齐,值/控件靠右对齐;参数面板与父行共用底色。
 fn params(
     ui: &mut Ui<'_>,
-    app: &App,
     model: &aimio_config::ModelProfile,
     context: &mut u32,
     output: &mut u32,
 ) {
     let small = ui.theme().font_size_sm;
     let muted = ui.theme().muted_foreground;
-    let context_label = app.tr(Text::SettingsContextWindow);
-    let output_label = app.tr(Text::SettingsMaxOutput);
-    let reasoning_label = app.tr(Text::SettingsReasoning);
-    let attachments_label = app.tr(Text::SettingsAttachments);
-    let row = |ui: &mut Ui<'_>, label: &str, value: &mut dyn FnMut(&mut Ui<'_>)| {
-        ui.row()
-            .w_fill()
-            .items_center()
-            .gap(SPACE_2)
-            .children(|ui| {
-                ui.text(label).text_size(small).text_color(muted);
-                ui.spacer();
-                value(ui);
-            });
-    };
+    let context_label = t!("SettingsContextWindow");
+    let output_label = t!("SettingsMaxOutput");
+    let reasoning_label = t!("SettingsReasoning");
+    let attachments_label = t!("SettingsAttachments");
+    let row =
+        |ui: &mut Ui<'_>, label: &dyn std::fmt::Display, value: &mut dyn FnMut(&mut Ui<'_>)| {
+            ui.row()
+                .w_fill()
+                .items_center()
+                .gap(SPACE_2)
+                .children(|ui| {
+                    ui.text(label).text_size(small).text_color(muted);
+                    ui.spacer();
+                    value(ui);
+                });
+        };
     ui.column()
         .w_fill()
         .gap(SPACE_2)
@@ -334,38 +334,38 @@ fn params(
         .pt(SPACE_1)
         .pb(SPACE_2)
         .children(|ui| {
-            row(ui, context_label, &mut |ui| {
+            row(ui, &context_label, &mut |ui| {
                 ui.number_input(context, 0..=2_000_000)
                     .steppers_around()
                     .w(110);
             });
-            row(ui, output_label, &mut |ui| {
+            row(ui, &output_label, &mut |ui| {
                 ui.number_input(output, 0..=200_000)
                     .steppers_around()
                     .w(110);
             });
             if !model.reasoning.is_empty() {
-                row(ui, reasoning_label, &mut |ui| {
+                row(ui, &reasoning_label, &mut |ui| {
                     ui.text(model.reasoning.join(" / "))
                         .text_size(small)
                         .text_color(muted);
                 });
             }
-            let mut marks: Vec<&str> = Vec::new();
+            let mut marks: Vec<String> = Vec::new();
             if model.attachments.image {
-                marks.push(app.tr(Text::SettingsAttachmentImage));
+                marks.push(t!("SettingsAttachmentImage").to_string());
             }
             if model.attachments.pdf {
-                marks.push(app.tr(Text::SettingsAttachmentPdf));
+                marks.push(t!("SettingsAttachmentPdf").to_string());
             }
             if model.attachments.audio {
-                marks.push(app.tr(Text::SettingsAttachmentAudio));
+                marks.push(t!("SettingsAttachmentAudio").to_string());
             }
             if model.attachments.video {
-                marks.push(app.tr(Text::SettingsAttachmentVideo));
+                marks.push(t!("SettingsAttachmentVideo").to_string());
             }
             if !marks.is_empty() {
-                row(ui, attachments_label, &mut |ui| {
+                row(ui, &attachments_label, &mut |ui| {
                     ui.text(marks.join(" / "))
                         .text_size(small)
                         .text_color(muted);
@@ -375,29 +375,29 @@ fn params(
 }
 
 /// 行摘要:上下文 / 输出 / 推理 / 附件(原版 model_summary 的精简版)。
-fn summary(app: &App, model: &aimio_config::ModelProfile) -> String {
+fn summary(model: &aimio_config::ModelProfile) -> String {
     let mut parts: Vec<String> = Vec::new();
     if model.context_window.is_some() {
-        let label = app.tr(Text::SettingsContextWindowShort);
+        let label = t!("SettingsContextWindowShort");
         parts.push(format!("{label} {}", tokens(model.context_window)));
     }
     if model.max_output.is_some() {
-        let label = app.tr(Text::SettingsMaxOutputShort);
+        let label = t!("SettingsMaxOutputShort");
         parts.push(format!("{label} {}", tokens(model.max_output)));
     }
     if !model.reasoning.is_empty() {
-        let label = app.tr(Text::SettingsReasoning);
+        let label = t!("SettingsReasoning");
         parts.push(format!("{label} {}", model.reasoning.join("/")));
     }
-    let mut marks: Vec<&str> = Vec::new();
+    let mut marks: Vec<String> = Vec::new();
     if model.attachments.image {
-        marks.push(app.tr(Text::SettingsAttachmentImage));
+        marks.push(t!("SettingsAttachmentImage").to_string());
     }
     if model.attachments.pdf {
-        marks.push(app.tr(Text::SettingsAttachmentPdf));
+        marks.push(t!("SettingsAttachmentPdf").to_string());
     }
     if !marks.is_empty() {
-        let label = app.tr(Text::SettingsAttachments);
+        let label = t!("SettingsAttachments");
         parts.push(format!("{label} {}", marks.join("/")));
     }
     if parts.is_empty() {

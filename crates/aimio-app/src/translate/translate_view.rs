@@ -103,7 +103,6 @@ pub(crate) fn render(
         &mut mermaid_cache,
         &mut remote_images,
         &mut lightbox,
-        app.locale,
     );
     let docs = &mut app.row_docs;
 

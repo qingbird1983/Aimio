@@ -1,8 +1,8 @@
 //! 正文区:空态 / 错误态 / 编辑器。布局三态的内容分配随 M2(分栏)与 M4(预览)填满;
 //! M1 三态先共用编辑器列,只把切换状态存住。
 
-use aimio_i18n::Text;
 use cpui::IconName;
+use cpui::t;
 
 use crate::app::{App, Layout};
 use crate::workspace::document::Document;
@@ -29,8 +29,8 @@ pub(crate) fn render_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
     ui.column().w_fill().h_fill().children(|ui| {
         ui.column().w_fill().h_fill().children(|ui| {
             match state {
-                BodyState::None => render_empty(app, ui),
-                BodyState::Failed(error) => render_failed(app, ui, &error),
+                BodyState::None => render_empty(ui),
+                BodyState::Failed(error) => render_failed(ui, &error),
                 BodyState::Loaded => match layout {
                     Layout::Source => render_editor_pane(app, ui),
                     // 分栏:编辑器 | 右栏(预览或译文),中缝可拖宽(320..1000,原版口径)。
@@ -141,7 +141,6 @@ fn reading_body(
         &mut mermaid_cache,
         &mut remote_images,
         &mut lightbox,
-        app.locale,
     );
     // 整篇预览的脚注索引:解析落地时构建好的共享副本(审计 13·21)。
     code.footnotes = std::rc::Rc::clone(&app.footnote_index);
@@ -267,11 +266,11 @@ fn reading_body(
 }
 
 /// 空态:与原版一致——居中标题 + 两行说明,不放图标和按钮(打开入口在「更多」菜单)。
-fn render_empty(app: &mut App, ui: &mut cpui::Ui<'_>) {
+fn render_empty(ui: &mut cpui::Ui<'_>) {
     let (title, hint, samples) = (
-        app.tr(Text::EmptyTitle),
-        app.tr(Text::EmptyHintOpen),
-        app.tr(Text::EmptyHintSamples),
+        t!("EmptyTitle"),
+        t!("EmptyHintOpen"),
+        t!("EmptyHintSamples"),
     );
     let heading = ui.theme().font_size_heading;
     let body = ui.theme().font_size;
@@ -286,9 +285,9 @@ fn render_empty(app: &mut App, ui: &mut cpui::Ui<'_>) {
 }
 
 /// 错误态:读取失败给原因与编码提示(不 panic,原版口径)。
-fn render_failed(app: &mut App, ui: &mut cpui::Ui<'_>, error: &str) {
-    let title = app.tr(Text::TitleReadFailed);
-    let hint = app.tr(Text::ErrorHintEncoding);
+fn render_failed(ui: &mut cpui::Ui<'_>, error: &str) {
+    let title = t!("TitleReadFailed");
+    let hint = t!("ErrorHintEncoding");
     let muted = ui.theme().muted_foreground;
     let size = ui.theme().font_size;
     ui.column().w_fill().h_fill().center().children(|ui| {
@@ -331,9 +330,9 @@ fn render_editor_pane(app: &mut App, ui: &mut cpui::Ui<'_>) {
             app.editor_response = Some(response);
             // 选区命令的右键入口(原版编辑器右键菜单:加粗 / 代码 / 链接)。
             let (bold, code, link) = (
-                app.tr(Text::EditorSelectionBold),
-                app.tr(Text::EditorSelectionCode),
-                app.tr(Text::EditorSelectionLink),
+                t!("EditorSelectionBold"),
+                t!("EditorSelectionCode"),
+                t!("EditorSelectionLink"),
             );
             ui.context_menu(&response).children(|ui| {
                 if crate::shell::menu::shortcut(
@@ -368,8 +367,7 @@ fn render_editor_pane(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 }
                 ui.menu_separator();
                 if crate::shell::menu::shortcut(
-                    ui.menu_item(app.tr(Text::TranslateSelection))
-                        .icon(IconName::Globe),
+                    ui.menu_item(t!("TranslateSelection")).icon(IconName::Globe),
                     &app.config,
                     "translate_selection",
                 )

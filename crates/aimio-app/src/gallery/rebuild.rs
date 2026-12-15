@@ -5,12 +5,12 @@
 //! 缩略行),帧首 [`poll_rebuild`] 收割落地。预览缓存经 [`SharedPreviewCache`]
 //! 由 UI 与后台线程共享(mtime 键复用,不重读未变的文件)。
 
+use crate::app::Locale;
+use cpui::t;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
-
-use aimio_i18n::{Locale, Text, fill, tr};
 
 use crate::app::App;
 use crate::gallery::data::{
@@ -63,7 +63,7 @@ pub(crate) fn cards_for(app: &mut App, now: f64, waker: cpui::Waker) -> Vec<Card
         let previews = Arc::clone(&app.gallery_previews);
         let (tx, rx) = std::sync::mpsc::channel::<RebuildResult>();
         std::thread::spawn(move || {
-            let cards = rebuild_cards_offline(&entries, locale, &previews);
+            let cards = rebuild_cards_offline(&entries, &previews);
             let _ = tx.send((dir, epoch, locale, cards));
             waker.wake();
         });
@@ -111,11 +111,7 @@ pub(crate) fn poll_rebuild(app: &mut App, now: f64) {
 
 /// 后台重建:纯 IO + 纯函数,不碰 `App`。与 `card_data` 同语义,预览缓存经
 /// [`SharedPreviewCache`] 共享读写(线程里查 mtime 命中就不重读文件)。
-fn rebuild_cards_offline(
-    entries: &[GalleryEntry],
-    locale: Locale,
-    previews: &PreviewCache,
-) -> Vec<Card> {
+fn rebuild_cards_offline(entries: &[GalleryEntry], previews: &PreviewCache) -> Vec<Card> {
     entries
         .iter()
         .map(|entry| {
@@ -130,10 +126,7 @@ fn rebuild_cards_offline(
             let lines = front
                 .map(|path| cached_preview_shared(&path, previews))
                 .unwrap_or_default();
-            let count_label = fill(
-                tr(locale, Text::GalleryItemCount),
-                &[("count", &count.to_string())],
-            );
+            let count_label = t!("GalleryItemCount", count = count).to_string();
             Card {
                 path: entry.path.clone(),
                 dir,

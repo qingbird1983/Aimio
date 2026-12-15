@@ -3,7 +3,7 @@
 > 本文件是阶段的**范围合同**：做/不做清单与验收场景一经定稿即约束实现。
 > 关联调研：[research/14](../research/14-reading-layout-scroll-i18n-theme.md)（已定稿）。
 
-- 状态：定稿（2026-12-15；所有者确认按调研推荐方案执行）
+- 状态：已实施（2026-12-16；代码与门禁完成，待所有者实机验收）
 - 日期：2026-12-15
 - 关联：[roadmap](../roadmap/00-roadmap.md) §1 ·
   [Phase-4 合同](phase-4-reading-layout-scroll.md) · cpui `i18n.md` / `theming.md`（路径见 `local/paths.md`）

@@ -3,10 +3,9 @@
 //! 数值与行为规格见 [gallery-cards.md](docs/design/ui/gallery-cards.md)(§3.1 纸源、
 //! PREVIEW_LINES 缩略);渲染在 `gallery.rs`(网格)与 `gallery/card.rs`(卡片)。
 
+use cpui::t;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
-
-use aimio_i18n::{fill, tr};
 
 use crate::app::App;
 use crate::workspace::{Entry, Kind};
@@ -268,10 +267,7 @@ pub(crate) fn card_data(app: &mut App, entry: &GalleryEntry) -> Card {
         .as_deref()
         .map(|path| cached_preview(app, path))
         .unwrap_or_default();
-    let count_label = fill(
-        tr(app.locale, aimio_i18n::Text::GalleryItemCount),
-        &[("count", &count.to_string())],
-    );
+    let count_label = t!("GalleryItemCount", count = count).to_string();
     Card {
         path: entry.path.clone(),
         dir,

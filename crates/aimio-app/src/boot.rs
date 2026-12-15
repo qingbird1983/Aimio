@@ -3,14 +3,12 @@
 //! 逻辑与原 Aimio `boot.rs` 对齐;资产注册(provider logo / KaTeX 字体)随 M5/M4
 //! 渲染阶段按 cpui 的方式落位。
 
+use cpui::t;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use aimio_config::{
-    Config, Language as UiLanguage, ProxyMode, ProxySettings, Theme, TranslationEngine,
-};
-use aimio_i18n::tr;
+use aimio_config::{Config, ProxyMode, ProxySettings, Theme, TranslationEngine};
 use aimio_translate::{EchoProvider, FreeSource, OpenAiCompatible, TranslationProvider};
 
 use crate::app::App;
@@ -42,6 +40,8 @@ pub fn run() -> Result<(), cpui::Error> {
     let _ = aimio_config::ensure_config_dir();
     let (config, config_file, config_error) = load_config();
     let provider = build_provider(args.mock_translator, &config, None);
+    // 界面与框架文案：Fluent catalog 必须在第一次绘制前安装。
+    crate::i18n::translations().install();
 
     let options = cpui::Options::new(crate::workspace::document::APP_NAME)
         .size(WINDOW_WIDTH, WINDOW_HEIGHT)
@@ -56,11 +56,6 @@ pub fn run() -> Result<(), cpui::Error> {
             crate::ui::tokens::app_theme(true, config.reduce_motion),
         )
         .appearance(crate::ui::tokens::appearance(config.theme))
-        // cpui 组件自带文案(编辑菜单、日历等)跟随界面语言。
-        .locale(match config.language {
-            UiLanguage::ZhCn => cpui::Locale::zh_cn(),
-            UiLanguage::EnUs => cpui::Locale::en(),
-        })
         // 文档字体栈:系统默认 UI/等宽字体 + 随包 KaTeX 字体(preview::fonts)。
         .fonts(crate::preview::fonts::document_fonts())
         // 快捷键:DEFS 默认键 + 配置覆盖(shortcuts.rs 单一真源)。
@@ -228,31 +223,26 @@ pub(crate) fn apply_startup(app: &mut App, _ui: &mut cpui::Ui<'_>) {
 /// 启动状态提示(原版口径):配置错误优先;其次 provider 未配置给出指引
 /// (配置文件路径 / 环境变量),mock 模式不打扰。
 fn startup_notice(app: &mut App) {
-    use aimio_i18n::{Text, fill};
     if let Some(failure) = &app.config_error {
         app.message = Some(match failure {
-            ConfigFailure::DirUnavailable => tr(app.locale, Text::ConfigDirUnavailable).to_owned(),
+            ConfigFailure::DirUnavailable => t!("ConfigDirUnavailable").to_string(),
             ConfigFailure::Read(error) => {
-                fill(tr(app.locale, Text::ConfigReadFailed), &[("error", error)])
+                t!("ConfigReadFailed", error = error.to_string()).to_string()
             }
         });
         return;
     }
     if app.provider.is_none() && !app.mock {
         let where_text = match aimio_translate::env_overrides() {
-            Some(_) => tr(app.locale, Text::ProviderWhereEnv).to_owned(),
+            Some(_) => t!("ProviderWhereEnv").to_string(),
             None => match aimio_config::default_path() {
-                Some(path) => fill(
-                    tr(app.locale, Text::ProviderWhereConfigFile),
-                    &[("path", &path.display().to_string())],
-                ),
-                None => tr(app.locale, Text::ProviderWhereEnv).to_owned(),
+                Some(path) => {
+                    t!("ProviderWhereConfigFile", path = path.display().to_string()).to_string()
+                }
+                None => t!("ProviderWhereEnv").to_string(),
             },
         };
-        app.message = Some(fill(
-            tr(app.locale, Text::ProviderUnconfigured),
-            &[("where", &where_text)],
-        ));
+        app.message = Some(t!("ProviderUnconfigured", where = where_text).to_string());
     }
 }
 
@@ -301,6 +291,8 @@ pub(crate) fn offscreen(
     workspace: Option<PathBuf>,
     dark: bool,
 ) -> App {
+    // 离屏与实机共用一套文案：catalog 必须先安装。
+    crate::i18n::translations().install();
     // 自检后缀:`document+translation` 直接进入译文视图;`+translate-run` 就绪后自动开译;
     // `+both` 用对照模式(原始 + 引用译文);`+full` 用全宽正文;`+status` 显示状态栏内容。
     let (page, proxy_mode) = if let Some(page) = page.strip_suffix("+proxy-manual") {

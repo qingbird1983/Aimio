@@ -1,6 +1,5 @@
 //! W4 回归：`==高亮==` / 脚注 / 引用式链接的解析扩展不改变块切分与缓存键。
 
-use aimio_i18n::Locale;
 use aimio_md::Document;
 use aimio_translate::{TranslationCache, ViewMode, content_key, render_view, split_units};
 
@@ -36,14 +35,13 @@ fn extended_inline_nodes_keep_unit_split_and_cache_keys() {
         &units,
         &TranslationCache::new(),
         ViewMode::SourceOnly,
-        Locale::ZhCn,
     );
     assert_eq!(view, SOURCE);
 
     // 对照视图保留原文标记，译文按块回填。
     let mut cache = TranslationCache::new();
     cache.insert(first.key(), "译文");
-    let both = render_view(SOURCE, &units, &cache, ViewMode::Both, Locale::ZhCn);
+    let both = render_view(SOURCE, &units, &cache, ViewMode::Both);
     assert!(both.contains("==重点高亮=="), "{both}");
     assert!(both.contains("> 译文"), "{both}");
 }

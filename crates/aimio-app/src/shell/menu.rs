@@ -9,7 +9,6 @@
 
 use std::path::{Path, PathBuf};
 
-use aimio_i18n::Text;
 use cpui::IconName;
 
 /// 菜单作用于什么。
@@ -42,7 +41,7 @@ pub(crate) enum MenuAction {
 #[derive(Clone)]
 pub(crate) struct MenuEntry {
     pub(crate) action: MenuAction,
-    pub(crate) label: Text,
+    pub(crate) label: &'static str,
     pub(crate) icon: IconName,
     pub(crate) enabled: bool,
     pub(crate) danger: bool,
@@ -58,7 +57,7 @@ pub(crate) struct MenuState {
     pub(crate) dir_count: usize,
 }
 
-fn item(action: MenuAction, label: Text, icon: IconName) -> MenuEntry {
+fn item(action: MenuAction, label: &'static str, icon: IconName) -> MenuEntry {
     MenuEntry {
         action,
         label,
@@ -80,39 +79,35 @@ pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState) -> Vec<MenuEntr
     };
     match target {
         MenuTarget::Workspace(root) => {
-            items.push(item(
-                MenuAction::Rescan,
-                Text::MenuRefresh,
-                IconName::Refresh,
-            ));
+            items.push(item(MenuAction::Rescan, "MenuRefresh", IconName::Refresh));
             items.push(MenuEntry {
                 shortcut: Some("new_document"),
                 ..item(
                     MenuAction::NewDocument(root.clone()),
-                    Text::MenuNewDocument,
+                    "MenuNewDocument",
                     IconName::FilePlus,
                 )
             });
             items.push(item(
                 MenuAction::NewFolder(root.clone()),
-                Text::MenuNewFolder,
+                "MenuNewFolder",
                 IconName::FolderPlus,
             ));
             divider(&mut items);
             items.push(item(
                 MenuAction::Reveal(root.clone()),
-                Text::MenuReveal,
+                "MenuReveal",
                 IconName::ExternalLink,
             ));
             items.push(item(
                 MenuAction::CopyPath(root.clone()),
-                Text::MenuCopyPath,
+                "MenuCopyPath",
                 IconName::Copy,
             ));
             divider(&mut items);
             items.push(item(
                 MenuAction::RemoveWorkspace(root.clone()),
-                Text::MenuRemoveWorkspace,
+                "MenuRemoveWorkspace",
                 IconName::Close,
             ));
         }
@@ -123,37 +118,37 @@ pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState) -> Vec<MenuEntr
                 shortcut: Some("new_document"),
                 ..item(
                     MenuAction::NewDocument(path.clone()),
-                    Text::MenuNewDocument,
+                    "MenuNewDocument",
                     IconName::FilePlus,
                 )
             });
             items.push(item(
                 MenuAction::NewFolder(path.clone()),
-                Text::MenuNewFolder,
+                "MenuNewFolder",
                 IconName::FolderPlus,
             ));
             divider(&mut items);
             items.push(item(
                 MenuAction::Rename(path.clone()),
-                Text::MenuRename,
+                "MenuRename",
                 IconName::Edit,
             ));
             if state.dir_count > 1 {
                 items.push(item(
                     MenuAction::MoveTo(path.clone()),
-                    Text::MenuMoveTo,
+                    "MenuMoveTo",
                     IconName::FolderOpen,
                 ));
             }
             divider(&mut items);
             items.push(item(
                 MenuAction::Reveal(path.clone()),
-                Text::MenuReveal,
+                "MenuReveal",
                 IconName::ExternalLink,
             ));
             items.push(item(
                 MenuAction::CopyPath(path.clone()),
-                Text::MenuCopyPath,
+                "MenuCopyPath",
                 IconName::Copy,
             ));
             divider(&mut items);
@@ -161,7 +156,7 @@ pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState) -> Vec<MenuEntr
                 danger: true,
                 ..item(
                     MenuAction::Delete(path.clone()),
-                    Text::MenuDelete,
+                    "MenuDelete",
                     IconName::Trash,
                 )
             });
@@ -169,30 +164,30 @@ pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState) -> Vec<MenuEntr
         MenuTarget::Document(path) => {
             items.push(item(
                 MenuAction::Rename(path.clone()),
-                Text::MenuRename,
+                "MenuRename",
                 IconName::Edit,
             ));
             items.push(item(
                 MenuAction::Duplicate(path.clone()),
-                Text::MenuDuplicate,
+                "MenuDuplicate",
                 IconName::Copy,
             ));
             if state.dir_count > 1 {
                 items.push(item(
                     MenuAction::MoveTo(path.clone()),
-                    Text::MenuMoveTo,
+                    "MenuMoveTo",
                     IconName::FolderOpen,
                 ));
             }
             divider(&mut items);
             items.push(item(
                 MenuAction::Reveal(path.clone()),
-                Text::MenuReveal,
+                "MenuReveal",
                 IconName::ExternalLink,
             ));
             items.push(item(
                 MenuAction::CopyPath(path.clone()),
-                Text::MenuCopyPath,
+                "MenuCopyPath",
                 IconName::Copy,
             ));
             divider(&mut items);
@@ -200,7 +195,7 @@ pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState) -> Vec<MenuEntr
                 danger: true,
                 ..item(
                     MenuAction::Delete(path.clone()),
-                    Text::MenuDelete,
+                    "MenuDelete",
                     IconName::Trash,
                 )
             });

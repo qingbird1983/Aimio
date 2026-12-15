@@ -6,7 +6,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use aimio_i18n::Locale;
 use aimio_md::Document;
 use aimio_translate::{TranslationCache, ViewMode, plan, render_view, split_units};
 
@@ -340,7 +339,7 @@ fn bench() -> Result<(), Box<dyn std::error::Error>> {
         Row::new("plan", measure(|| plan(&units, &cache).missing.len()), None),
         Row::new(
             "render_view（逐段对照）",
-            measure(|| render_view(&source, &units, &cache, ViewMode::Both, Locale::ZhCn).len()),
+            measure(|| render_view(&source, &units, &cache, ViewMode::Both).len()),
             None,
         ),
         Row::new(
@@ -348,7 +347,7 @@ fn bench() -> Result<(), Box<dyn std::error::Error>> {
             measure(|| {
                 let units = split_units(&doc);
                 let missing = plan(&units, &cache).missing.len();
-                render_view(&source, &units, &cache, ViewMode::Both, Locale::ZhCn).len() + missing
+                render_view(&source, &units, &cache, ViewMode::Both).len() + missing
             }),
             Some(CHAIN_BUDGET),
         ),
@@ -357,7 +356,7 @@ fn bench() -> Result<(), Box<dyn std::error::Error>> {
             measure(|| {
                 let doc = Document::parse(&source).ok()?;
                 let units = split_units(&doc);
-                Some(render_view(&source, &units, &cache, ViewMode::Both, Locale::ZhCn).len())
+                Some(render_view(&source, &units, &cache, ViewMode::Both).len())
             }),
             None,
         ),

@@ -7,10 +7,10 @@ pub(crate) mod translate_run;
 pub(crate) mod translate_view;
 pub(crate) mod translate_window;
 
+use cpui::t;
 use std::collections::HashSet;
 use std::ops::Range;
 
-use aimio_i18n::{Text, tr};
 use aimio_md::Document;
 use aimio_translate::{TranslationCache, TranslationUnit, plan, split_units};
 
@@ -216,9 +216,11 @@ impl App {
             &self.block_ranges,
             &self.cache,
             self.view_mode(),
-            self.locale,
             None,
         );
+        for row in &mut self.translation_rows {
+            *row = localize_row(row);
+        }
         self.row_docs = vec![None; self.translation_rows.len()];
         self.translation_window.retain(self.translation_rows.len());
         self.stream_drawn = 0;
@@ -245,7 +247,6 @@ impl App {
             &self.block_ranges,
             &self.cache,
             self.view_mode(),
-            self.locale,
             &key,
             Some(&text),
         );
@@ -256,7 +257,7 @@ impl App {
     pub(crate) fn apply_row_updates(&mut self, updates: Vec<(usize, String)>) {
         for (index, rendered) in updates {
             if let Some(slot) = self.translation_rows.get_mut(index) {
-                *slot = rendered;
+                *slot = localize_row(&rendered);
                 if let Some(doc) = self.row_docs.get_mut(index) {
                     *doc = None;
                 }
@@ -308,7 +309,7 @@ impl App {
             return;
         }
         if !self.units_ready {
-            self.message = Some(tr(self.locale, Text::Parsing).to_owned());
+            self.message = Some(t!("Parsing").to_string());
             return;
         }
         let targets = match only_keys {
@@ -321,6 +322,24 @@ impl App {
 
 /// 编辑器内容防抖(200ms;原版 PREVIEW_SYNC_DELAY 口径)。
 const SOURCE_DEBOUNCE: f64 = 0.2;
+
+/// 逻辑层的占位 token → 当前界面语言文案（语言切换后由重建重新生成）。
+fn localize_row(markdown: &str) -> String {
+    if !markdown.contains(aimio_translate::UNTRANSLATED_TOKEN)
+        && !markdown.contains(aimio_translate::TRANSLATE_THIS_TOKEN)
+    {
+        return markdown.to_owned();
+    }
+    markdown
+        .replace(
+            aimio_translate::UNTRANSLATED_TOKEN,
+            &t!("Untranslated").to_string(),
+        )
+        .replace(
+            aimio_translate::TRANSLATE_THIS_TOKEN,
+            &t!("TranslateThis").to_string(),
+        )
+}
 
 #[cfg(test)]
 mod tests {

@@ -251,7 +251,7 @@ pub(crate) fn menu_align(ui: &Ui<'_>, trigger: &cpui::Response) -> cpui::Align {
 }
 
 /// 分组标题:卡片上方的标题(原版 15px,前景 80%,不是小号灰字)。
-pub(crate) fn group_label(ui: &mut Ui<'_>, label: &str) {
+pub(crate) fn group_label(ui: &mut Ui<'_>, label: impl std::fmt::Display) {
     let color = ui.theme().muted_foreground;
     ui.text(label).text_size(13.).text_color(color);
 }
@@ -281,12 +281,13 @@ pub(crate) fn row_divider(ui: &mut Ui<'_>) {
 /// `description` 为空时只画标签。行间分隔由调用方用 [`row_divider`] 插。
 pub(crate) fn setting_row(
     ui: &mut Ui<'_>,
-    label: &str,
-    description: &str,
+    label: impl std::fmt::Display,
+    description: impl std::fmt::Display,
     control: impl FnOnce(&mut Ui<'_>),
 ) {
     let size = ui.theme().font_size;
     let small = ui.theme().font_size_sm;
+    let description = description.to_string();
     ui.row()
         .w_fill()
         .min_h(SETTINGS_ROW_MIN_H)
@@ -298,7 +299,7 @@ pub(crate) fn setting_row(
             ui.column().w_fill().gap(3.).children(|ui| {
                 ui.text(label).text_size(size);
                 if !description.is_empty() {
-                    ui.text(description).muted().text_size(small).truncate();
+                    ui.text(&description).muted().text_size(small).truncate();
                 }
             });
             control(ui);

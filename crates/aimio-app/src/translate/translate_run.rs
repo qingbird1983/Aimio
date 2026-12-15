@@ -14,11 +14,11 @@
 //! 取消与失效沿用原版语义:共享 `CancelToken`(停止即全停,取消段不计进度与失败);
 //! `session_generation` 不匹配的结果整体作废。
 
+use cpui::t;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use aimio_i18n::{Text, fill, tr};
 use aimio_translate::{
     CancelToken, MAX_CACHE_ENTRIES_PER_SCOPE, OrderedCommitter, ProviderError, TranslationRequest,
     TranslationUnit,
@@ -72,7 +72,7 @@ impl App {
         if targets.is_empty() {
             // 重试时旧失败段的 key 可能已随原文改动失效,此时没有目标可译,旧失败记录也失去意义。
             self.failures.clear();
-            self.message = Some(tr(self.locale, Text::NothingToTranslate).to_owned());
+            self.message = Some(t!("NothingToTranslate").to_string());
             // 没有待译段落(全部命中缓存):仍然进入译文视图,否则开关点了没反应。
             self.translation_on = true;
             self.rebuild_translation_rows();
@@ -247,7 +247,6 @@ impl App {
                 &self.block_ranges,
                 &self.cache,
                 self.view_mode(),
-                self.locale,
                 &key,
                 None,
             );
@@ -274,7 +273,7 @@ impl App {
             }
             Err(ProviderError::Cancelled) => {}
             Err(error) => {
-                let reason = error.message(self.locale);
+                let reason = crate::i18n::provider_error(&error);
                 self.failures.push((key, reason));
                 if let Some((done, _)) = &mut self.progress {
                     *done += 1;
@@ -303,34 +302,20 @@ impl App {
         self.rebuild_translation_rows();
         // 批次收尾兜底:标题缓存与译文行一起刷新(正常路径 commit_unit 已逐段置脏)。
         crate::workspace::outline::invalidate_titles(self);
-        let locale = self.locale;
         self.message = Some(if cancelled {
-            fill(
-                tr(locale, Text::CancelledKept),
-                &[("count", &done.to_string())],
-            )
+            t!("CancelledKept", count = done).to_string()
         } else if self.failures.is_empty() {
-            fill(
-                tr(locale, Text::TranslateDone),
-                &[("done", &done.to_string()), ("total", &total.to_string())],
-            )
+            t!("TranslateDone", done = done, total = total).to_string()
         } else {
-            fill(
-                tr(locale, Text::TranslateFinished),
-                &[
-                    (
-                        "done",
-                        &done.saturating_sub(self.failures.len()).to_string(),
-                    ),
-                    ("failed", &self.failures.len().to_string()),
-                ],
+            t!(
+                "TranslateFinished",
+                done = done.saturating_sub(self.failures.len()),
+                failed = self.failures.len()
             )
+            .to_string()
         });
         if let Some(error) = cache_error {
-            self.message = Some(fill(
-                tr(locale, Text::CacheWriteFailed),
-                &[("error", &error)],
-            ));
+            self.message = Some(t!("CacheWriteFailed", error = error.to_string()).to_string());
         }
     }
 

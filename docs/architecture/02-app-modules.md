@@ -9,7 +9,7 @@
 ## 定位与职责
 
 `aimio-app` 是全仓唯一接触 cpui 的 crate，只做窗口、组件组装与界面编排；逻辑行为在五个
-零 UI 依赖的逻辑 crate（`aimio-md` / `aimio-translate` / `aimio-config` / `aimio-i18n` / `aimio-update`）。
+零 UI 依赖的逻辑 crate（`aimio-md` / `aimio-translate` / `aimio-config` / `aimio-update`）。
 
 本篇规定 **crate 内部**的目录分区与新增文件落位规则，解决 54 个 `.rs` 平铺在 `src/` 下、
 只能靠文件名前缀辨认职责的问题。
@@ -270,7 +270,7 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
 ## 与其他模块的关系
 
 - 依赖：`aimio-md`（AST/大纲）、`aimio-translate`（切分/缓存/provider）、`aimio-config`（配置）、
-  `aimio-i18n`（文案）；cpui 只在本 crate。
+  界面文案（`.ftl`）与 cpui；cpui 只在本 crate。
 - 不新增 crate：后端基座候选仍在 `workspace/`、`files/` 组内，按「风险与待决」的条件再提升。
 
 ## 风险与待决

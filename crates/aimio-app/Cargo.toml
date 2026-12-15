@@ -14,7 +14,6 @@ cpui-icons = { workspace = true }
 aimio-md = { workspace = true }
 aimio-translate = { workspace = true }
 aimio-config = { workspace = true }
-aimio-i18n = { workspace = true }
 aimio-update = { workspace = true }
 # Q-052：删除只走系统回收站（Windows = IFileOperation），不做不可恢复的硬删除。
 trash = "5"

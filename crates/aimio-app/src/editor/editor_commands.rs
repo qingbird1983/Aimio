@@ -7,9 +7,9 @@
 //!
 //! 翻译选区(直调 provider,不走块缓存)随 M3 翻译闭环落位。
 
+use cpui::t;
 use std::ops::Range;
 
-use aimio_i18n::Text;
 use cpui::Ui;
 
 use crate::app::App;
@@ -103,7 +103,6 @@ impl App {
         if self.running || self.selection_rx.is_some() {
             return;
         }
-        let locale = self.locale;
         let Some(response) = self.editor_response else {
             return;
         };
@@ -117,11 +116,11 @@ impl App {
             .unwrap_or_default()
             .to_owned();
         if text.trim().is_empty() {
-            self.message = Some(aimio_i18n::tr(locale, Text::TranslateSelectionEmpty).to_owned());
+            self.message = Some(t!("TranslateSelectionEmpty").to_string());
             return;
         }
         let Some(provider) = self.provider.clone() else {
-            self.message = Some(aimio_i18n::tr(locale, Text::TranslateNeedsProvider).to_owned());
+            self.message = Some(t!("TranslateNeedsProvider").to_string());
             return;
         };
         let tail = selection.end;
@@ -136,7 +135,7 @@ impl App {
             let cancel = aimio_translate::CancelToken::new();
             let result = provider
                 .translate(&request, &cancel, &mut |_| {})
-                .map_err(|error| error.message(locale));
+                .map_err(|error| crate::i18n::provider_error(&error));
             let _ = tx.send((tail, content_len, result));
             waker.wake();
         });
@@ -156,7 +155,6 @@ impl App {
             }
         };
         self.selection_rx = None;
-        let locale = self.locale;
         match result {
             Ok(translation) => {
                 // 等待期间文档编辑过:偏移已不可信,丢弃(静默;原文未被触碰)。
@@ -170,8 +168,7 @@ impl App {
                 };
                 self.editor.insert_str(at, &format!("\n\n{translation}"));
                 self.dirty = self.editor != self.saved_text;
-                self.message =
-                    Some(aimio_i18n::tr(locale, Text::TranslateSelectionDone).to_owned());
+                self.message = Some(t!("TranslateSelectionDone").to_string());
             }
             Err(error) => self.message = Some(error),
         }

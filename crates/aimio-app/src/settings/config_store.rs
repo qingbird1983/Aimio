@@ -1,6 +1,6 @@
 //! 配置文件写回:统一入口,失败只提示不中断(与原版 `App::save_config` 口径一致)。
 
-use aimio_i18n::{Text, fill, tr};
+use cpui::t;
 
 use crate::app::App;
 
@@ -16,9 +16,6 @@ pub(crate) fn save_config(app: &mut App) {
         return;
     };
     if let Err(error) = app.config.save(&path) {
-        app.message = Some(fill(
-            tr(app.locale, Text::ConfigWriteFailed),
-            &[("error", &error.to_string())],
-        ));
+        app.message = Some(t!("ConfigWriteFailed", error = error.to_string()).to_string());
     }
 }

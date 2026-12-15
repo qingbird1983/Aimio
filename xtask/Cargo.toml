@@ -10,5 +10,4 @@ publish.workspace = true
 # Q-008：纯逻辑预算判定（解析 / 块切分 / 失效判定 / 对照渲染）；不引入任何 UI（standards/01 §2）。
 aimio-md = { workspace = true }
 aimio-translate = { workspace = true }
-aimio-i18n = { workspace = true }
 markdown = { workspace = true }

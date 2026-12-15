@@ -3,11 +3,11 @@
 //!
 //! 网络只在 `aimio-update`；本模块只调度缓存读取与解码消费。
 
+use cpui::t;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
-use aimio_i18n::{Locale, Text, fill, tr};
 use cpui::Ui;
 
 use crate::preview::document_theme::DocumentColors;
@@ -59,7 +59,6 @@ pub(crate) fn render(
     alt: &str,
     colors: &DocumentColors,
     remote: &mut RemoteImages,
-    locale: Locale,
     options: ImageOptions,
     lightbox: &mut Lightbox,
 ) {
@@ -69,12 +68,12 @@ pub(crate) fn render(
                 url.to_owned(),
                 Entry::Failed("cache dir unavailable".into()),
             );
-            return render_state(ui, url, alt, colors, remote, locale, options, lightbox);
+            return render_state(ui, url, alt, colors, remote, options, lightbox);
         };
         if let Some(bytes) = aimio_update::read_cached_remote_image(&cache_root, url) {
             let entry = match decode::decode_bytes(&bytes) {
                 Ok(content) => Entry::Ready(content),
-                Err(error) => Entry::Failed(error.message(locale)),
+                Err(error) => Entry::Failed(error.message()),
             };
             remote.entries.insert(url.to_owned(), entry);
         } else {
@@ -98,7 +97,7 @@ pub(crate) fn render(
             Ok(Ok(path)) => Some(match std::fs::read(&path) {
                 Ok(bytes) => match decode::decode_bytes(&bytes) {
                     Ok(content) => Entry::Ready(content),
-                    Err(error) => Entry::Failed(error.message(locale)),
+                    Err(error) => Entry::Failed(error.message()),
                 },
                 Err(error) => Entry::Failed(error.to_string()),
             }),
@@ -111,7 +110,7 @@ pub(crate) fn render(
     if let Some(entry) = update {
         remote.entries.insert(url.to_owned(), entry);
     }
-    render_state(ui, url, alt, colors, remote, locale, options, lightbox);
+    render_state(ui, url, alt, colors, remote, options, lightbox);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -121,36 +120,35 @@ fn render_state(
     alt: &str,
     colors: &DocumentColors,
     remote: &RemoteImages,
-    locale: Locale,
     options: ImageOptions,
     lightbox: &mut Lightbox,
 ) {
     match remote.entries.get(url) {
         Some(Entry::Ready(content)) => draw_content(ui, content.clone(), alt, options, lightbox),
         Some(Entry::Pending(_)) => {
-            let message = tr(locale, Text::ImageLoading);
+            let message = t!("ImageLoading");
             render_placeholder(
                 ui,
                 colors,
                 alt,
                 url,
-                Some(message.to_owned()),
+                Some(message.to_string()),
                 options.compact,
             );
         }
         Some(Entry::Failed(reason)) => {
-            let message = fill(tr(locale, Text::ImageLoadFailed), &[("reason", reason)]);
+            let message = t!("ImageLoadFailed", reason = reason).to_string();
             render_placeholder(ui, colors, alt, url, Some(message), options.compact);
         }
         None => {
             // 理论上刚插入，不会走到；给出占位而不是静默。
-            let message = tr(locale, Text::ImageLoading);
+            let message = t!("ImageLoading");
             render_placeholder(
                 ui,
                 colors,
                 alt,
                 url,
-                Some(message.to_owned()),
+                Some(message.to_string()),
                 options.compact,
             );
         }
