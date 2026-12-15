@@ -86,7 +86,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         let dir_count = app.dir_count();
         let elapsed = ui.elapsed();
         let now = elapsed.as_secs_f64();
-        let cards = cards_for(app, now);
+        let cards = cards_for(app, now, ui.waker());
         let reduced = app.config.reduce_motion;
         let mut open: Option<(bool, PathBuf)> = None;
         let mut actions: Vec<MenuAction> = Vec::new();
@@ -585,8 +585,10 @@ mod card;
 pub(crate) mod data;
 pub(crate) mod layout;
 pub(crate) mod motion;
+pub(crate) mod rebuild;
 pub(crate) mod snapshot;
 pub(crate) mod transition;
 
 use card::{CardButtons, card_ghost, card_view};
-use data::{Card, cards_for, entries_under, store_cards};
+use data::{Card, entries_under, store_cards};
+use rebuild::cards_for;

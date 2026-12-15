@@ -1,6 +1,5 @@
 // Adapted from plinth-syntax (Apache-2.0, see licenses/plinth/): https://github.com/DEEIX-AI/plinth
 //! Generic line lexer adapted from plinth-syntax (Apache-2.0).
-#![allow(dead_code)]
 
 mod core;
 mod data;
@@ -223,6 +222,8 @@ const REGEX_AFTER_KEYWORDS: &[&str] = &[
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TokenKind {
+    /// 词法子集不产出此 token;`document_theme` 的配色映射按全枚举穷尽匹配需要它。
+    #[allow(dead_code)]
     Text,
     Keyword,
     Builtin,
@@ -400,10 +401,6 @@ pub(super) fn highlight_line(
 ) -> LineState {
     tokens.clear();
     Lexer::new(language, chars, Some(tokens), 0).run(state)
-}
-
-pub(super) fn scan_line(language: &Language, chars: &[char], state: LineState) -> LineState {
-    Lexer::new(language, chars, None, 0).run(state)
 }
 
 struct Lexer<'a> {

@@ -16,7 +16,7 @@ use aimio_translate::{
     CancelToken, OrderedCommitter, TranslationCache, TranslationProvider, TranslationUnit,
 };
 
-use crate::gallery::data::{Card, PreviewLine};
+use crate::gallery::data::Card;
 use crate::workspace::document::{self, Document};
 
 /// 侧栏可见所需的最小主区宽(原版 WINDOW_MIN_WIDTH = 480)。
@@ -224,10 +224,13 @@ pub(crate) struct App {
     /// 目录变化后的下一帧把宫格滚动归零(进子目录 / 面包屑回退都置位)。
     pub(crate) gallery_scroll_reset: bool,
     /// 宫格卡片预览(文件路径 → 修改时间 + 正文行);mtime 不变就复用。
-    pub(crate) gallery_previews:
-        HashMap<PathBuf, (Option<std::time::SystemTime>, Vec<PreviewLine>)>,
+    /// `Arc<Mutex>`:后台周期重建线程(审计 13·28)与 UI 线程共享读写。
+    pub(crate) gallery_previews: crate::gallery::rebuild::SharedPreviewCache,
     /// 当前目录的卡片缓存:(目录, 扫描代次, 语言, 构建时刻, 卡片)。
     pub(crate) gallery_cards: Option<(PathBuf, u64, Locale, f64, Vec<Card>)>,
+    /// 宫格周期刷新的后台任务(单在途):过期卡片续用,结果落地帧替换(审计 13·28)。
+    pub(crate) gallery_rebuild_rx:
+        Option<std::sync::mpsc::Receiver<crate::gallery::rebuild::RebuildResult>>,
     /// 宫格滚动偏移(上一帧读取,用于只声明可见行)。
     pub(crate) gallery_scroll: f32,
     /// 宫格槽位布局过渡状态(W3:无限画布式槽位模型;切目录自动重置)。
@@ -341,7 +344,8 @@ impl App {
             main_view: MainView::default(),
             gallery_stack: Vec::new(),
             gallery_scroll_reset: false,
-            gallery_previews: HashMap::new(),
+            gallery_previews: std::sync::Arc::new(std::sync::Mutex::new(HashMap::new())),
+            gallery_rebuild_rx: None,
             gallery_cards: None,
             gallery_scroll: 0.,
             gallery_layout: Default::default(),
@@ -482,6 +486,8 @@ impl cpui::App for App {
 
         // 侧栏扫描结果落地(每帧收割一次后台扫描)。
         crate::workspace::sidebar::poll_scan(self);
+        // 宫格周期刷新的后台重建落地(过期卡片续用,落地帧替换——审计 13·28)。
+        crate::gallery::rebuild::poll_rebuild(self, ui.elapsed().as_secs_f64());
         // 设置页后台探测结果(测试连接 / 拉取模型 / 目录更新)。
         crate::settings::settings_probe::poll(self);
         // 代理自动检测与连通测试的结果收割(及自动模式首次检测)。

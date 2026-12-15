@@ -39,33 +39,6 @@ impl From<&Entry> for GalleryEntry {
     }
 }
 
-/// 卡片列表刷新间隔：文件内容变化不必每帧 stat，1 秒一次足够。
-const CARD_REFRESH_SECS: f64 = 1.0;
-
-/// 取当前目录的卡片；命中缓存直接复用，避免每帧 stat 与重建。
-pub(crate) fn cards_for(app: &mut App, now: f64) -> Vec<Card> {
-    let dir = current_dir(app);
-    let fresh = match &app.gallery_cards {
-        Some((cached_dir, epoch, locale, built_at, _)) => {
-            Some(cached_dir.as_path()) == dir.as_deref()
-                && *epoch == app.scan_epoch
-                && *locale == app.locale
-                && now - *built_at < CARD_REFRESH_SECS
-        }
-        None => false,
-    };
-    if fresh {
-        return app
-            .gallery_cards
-            .take()
-            .map(|(_, _, _, _, cards)| cards)
-            .unwrap_or_default();
-    }
-    app.gallery_cards = None;
-    let entries = entries_for(app);
-    entries.iter().map(|entry| card_data(app, entry)).collect()
-}
-
 /// 渲染完成后把卡片放回缓存（目录 / 扫描代次 / 语言 / 构建时刻）。
 pub(crate) fn store_cards(app: &mut App, cards: Vec<Card>, now: f64) {
     if let Some(dir) = current_dir(app) {
@@ -326,14 +299,14 @@ pub(crate) fn cached_preview(app: &mut App, path: &Path) -> Vec<PreviewLine> {
     let modified: Option<SystemTime> = std::fs::metadata(path)
         .and_then(|meta| meta.modified())
         .ok();
-    if let Some((stamp, lines)) = app.gallery_previews.get(path)
+    let mut cache = app.gallery_previews.lock().expect("preview cache");
+    if let Some((stamp, lines)) = cache.get(path)
         && *stamp == modified
     {
         return lines.clone();
     }
     let lines = read_preview(path);
-    app.gallery_previews
-        .insert(path.to_owned(), (modified, lines.clone()));
+    cache.insert(path.to_owned(), (modified, lines.clone()));
     lines
 }
 
@@ -345,7 +318,10 @@ pub(crate) fn cached_preview(app: &mut App, path: &Path) -> Vec<PreviewLine> {
 /// 两者的数据都在链上;被截断分支的缓存等再次进入时按 mtime / 代次现算。
 pub(crate) fn prune_offscreen_caches(app: &mut App) {
     let on_chain = |path: &Path| app.gallery_stack.iter().any(|top| path.starts_with(top));
-    app.gallery_previews.retain(|path, _| on_chain(path));
+    app.gallery_previews
+        .lock()
+        .expect("preview cache")
+        .retain(|path, _| on_chain(path));
     // 纸源键 = 曾经的栈顶目录的直接子目录,恒在某次栈顶的子树内。
     app.folder_docs.retain(|dir, _| on_chain(dir));
 }
