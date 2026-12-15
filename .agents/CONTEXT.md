@@ -2,53 +2,54 @@
 
 > 模板文件:每轮会话收尾**整体重写**本卡(覆盖式,不追加),≤ 150 行(规则见 `.agents/README.md`)。
 
-- 更新:2026-12-15(会话主题:**全仓审计 13 落盘 + 全部发现修复完成(Q-118~Q-121)**)
+- 更新:2026-12-15(会话主题:**下一轮规划：阅读布局/滚动 + i18n/主题官方机制对齐**)
 
 ## 当前状态(对照 roadmap 看板)
 
-- 治理级别:T2(标准)· 模板版本:v2.1。Phase-1/2/3 已验收。
-- **审计 13 落盘并全部修复(2026-12-15)**:报告 `docs/design/research/13-ponytail-audit-2026-12-15.md`
-  定稿(上轮审计 10 的 20 项复核 20/20 已修;本轮新发现 15 项:1 Must + 7 Should + 7 Nice);
-  四个修复批次全部落地并提交:`0c3af8d`(转场与动效 Q-118)→ `b37b8bb`(缓存纪律 Q-119)→
-  `798e8e4`(高亮词法 Q-120)→ `afc93ca`(宫格刷新后台化 Q-121)。428 测试全绿、
-  fmt / clippy / check-size / check-secrets 全过。
-- 路线图「进行中 / 待验收」当前为空,下一步待所有者指派。
+- 治理级别:T2(标准)· 模板版本:v2.1。Phase-1/2/3 已验收;Q-118~Q-121 审计 13 修复已完成。
+- **本轮只做规划设计,未改代码**:
+  - `docs/design/research/14-reading-layout-scroll-i18n-theme.md` 定稿:精读 cpui 官方
+    `layout.md`/`theming.md`/`i18n.md`/`testing.md`/`performance.md`/`design.md`/`guide.md`,
+    逐项对照现有实现,确认滚动条/空白区滚轮/译文表格裁切的根因。
+  - 所有者确认按推荐方案:拆两个阶段;译文统一块窗口化;i18n 全量 Fluent 并收缩/删除
+    `aimio-i18n`;主题加 System 并默认跟随;平滑跳转原版 320ms easeOutCubic;阅读字号跟随
+    系统文本缩放。
+  - Phase-4 合同 + `specs/phase-4/00~02`、Phase-5 合同 + `specs/phase-5/00~01` 已定稿;
+    ADR-0005(i18n)/ADR-0006(主题)已登记;roadmap 看板与 backlog 已同步。
+- `check-size` / `check-secrets` 通过(仅 briefs 100 / tmp 93 两项既有提醒)。
 
 ## 上一轮完成了什么(3~5 条)
 
-- 审计 13 报告:复核审计 10 修复(全修)+ Phase-2/3 新代码约 2.4 万行精读与双路委托深读
-  (highlight 词法器 / gallery 动效);Must fix 仅 1 条(转场收尾白屏)。
-- Q-118:转场收尾补 `request_repaint` + 释放快照位图(白屏修复);接棒转场取新导航规格
-  (gallery-cards §7.1 规格补明确);视图切走终止 Snapshot 在途转场(Live 不受影响);
-  槽位按 (row,col) 稳定声明排序。
-- Q-119:引用式链接定义 O(1) 索引、脚注索引解析落地构建一次(Rc 共享);远程图片会话
-  切文档清空;本地图片 64MB 读入上限;代码块派生量随块缓存 + 键共用一次哈希;两处缓存
-  改 LRU、块键去起始偏移。
-- Q-120:内嵌围栏语言跨行状态 compact 编码补齐(heredoc/块标量等不再压平);Rust 原始
-  字符串 `#` 数参数化;强调匹配负缓存(病态行 O(n²)→O(n))。
-- Q-121:宫格 1s 刷新移出渲染帧(过期续用 + 后台线程重建 + 帧首落地,新拆
-  `gallery/rebuild.rs`,预览缓存 `Arc<Mutex>` 共享);删死代码 `scan_line`。
-- 沉淀 P-022(清掉「跳过真实渲染」开关后必须补 `request_repaint`;harness advance 无条件
-  补帧,白屏类 bug 测不到)。
+- 精读 cpui 官方文档:滚动容器尺寸/滚动条位置/页面结构(§9)、滚动 API、主题两套 + Appearance、
+  Fluent i18n、cpui-test 行为测试;结论写入 research/14。
+- 根因:预览/分栏/译文的 `ui.scroll()` 被居中限宽容器包住,滚动条贴列宽边、两侧空白区滚轮
+  不命中;源码页 textarea 在 padding 容器内;译文用 `ui.list` + 单块渲染,与预览排版分叉。
+- Phase-4 设计:阅读几何纯函数 + 滚动外壳、源码页 API 试验、译文块窗口化、320ms 平滑跳转、
+  目录跟随、分栏同步、验收 A1~A9。
+- Phase-5 设计:cpui `i18n` feature + `.ftl` + `t!` + `set_language`;逻辑层结构化解耦;
+  `Options::themes` + `Appearance`(默认 System) + 文本缩放;配置 v7 迁移。
+- 新增 ADR-0005/ADR-0006 并更新 ADR INDEX;roadmap 决策日志与 backlog 去向已同步。
 
 ## 下一步(下会话从这里开工)
 
-1. **建议所有者实机目测一次**:转场收尾(进/出文件夹,关 reduce_motion)不再白闪、快速
-   连点返回的动效方向正确——这两项 harness 测不到(P-022),代码审查 + 状态机单测已锁。
-2. 等所有者指派下一任务(roadmap §3 backlog);开工先过债务清点。
-3. 收尾常规:重写 CONTEXT、沉淀 pitfalls、门禁 + `check-size`/`check-secrets`
-   (Windows 用 `C:\Program Files\Git\bin\bash.exe`;`bash` 默认是 WSL 桩)。
+1. **Phase-4 W1**:先写 `reading_geometry` 纯函数与单测,再改 `workspace/panes.rs` 滚动外壳
+   (预览/分栏);核对目录停靠/状态栏坐标不回归。
+2. **W2**:textedit API 试验(文字内缩 + 滚动条贴边);失败则保留 24px 内缩并登记 backlog。
+3. **W3**:译文视图迁移到块窗口化(设计稿 02);先写 5/6 列表格 + 代码 + 图片样本,
+   复现并锁定表格裁切根因后再改结构。
+4. **W4/W5**:平滑跳转/目录跟随/分栏同步;按合同 A1~A9 验收,UI 走实机目测(P-022)。
+5. Phase-4 验收后开 Phase-5;收尾常规:重写 CONTEXT、沉淀 pitfalls、门禁 +
+   `check-size`/`check-secrets`(Windows 用 `C:\Program Files\Git\bin\bash.exe`)。
 
 ## 未决问题
 
-- **backlog 新增顺延项**:highlight 语言表语义死变体(约数百行)需逐特性核对 16 张语言表
-  后才能删(编译器 dead_code 不可见,盲删有风险)。
-- 已知限制(roadmap §3.1):SVG 圆弧/`use`/CSS 类、Mermaid 子集外图类型、LaTeX 子集外命令、
-  脚注定义多段等(与上轮一致,未变)。
-- 发布外部条件:Q-098 顺延;`.github/workflows/ci.yml` 触发策略顺延。
-- 框架/环境:cpui `ui.image` 转场首帧不渲染;目录面板停靠需窗口宽 ≥1660;`models.dev` 首次
-  缓存为空;设置页返回入口固定 256;分屏滚动同步/译文目录滚动高亮未接;Switch 场景树行 press
-  不可达;每包 README 缺 app 与顶层入口。
+- Phase-4 W2:cpui `TextInput` 是否支持内部 padding;结论未定,设计稿已写降级路径。
+- 译文表格被裁的精确成因待样本文档离屏截图复现;不要凭猜测改宽度。
+- `aimio-i18n` 最终删除时点:Phase-5 先解除 `aimio-translate` 依赖,再删 crate/文档表项。
+- 已知限制不变(roadmap §3.1):SVG/Mermaid/LaTeX 子集外、脚注多段、公式选中复制等。
+- 发布外部条件:Q-098、CI 触发策略顺延;`.github/workflows/ci.yml` 未配。
+- 框架/环境:cpui `ui.image` 转场首帧不渲染;目录停靠需窗口宽 ≥1660;`models.dev` 首次
+  缓存为空;Switch 场景树行 press 不可达;每包 README 缺 app 与顶层入口。
 - 本地目录既有提醒:`briefs/` 100(所有者自管)、`tmp/` 93 文件(可清)。
 
 ## 偏差登记(按 standards/04 §5 自毁式流程)
@@ -59,21 +60,19 @@
 
 ## 关键提醒(坑/规范变更/易错点)
 
-- **P-022(本轮新增)**:清掉「跳过真实渲染」的开关后必须补 `request_repaint`(白屏挂到
-  下一次输入);harness `advance` 无条件补帧,repaint 链路 bug 测不到,实机目测是唯一观测面。
-- **审计发现编号跨轮连续**(10 号 → 13 号自 21 起):修复后要在新一轮报告里复核存活;
-  research/ 落盘新文档先 `ls` 防撞号(11/12 已被占用)。
-- **后台化共享缓存的既定模式**:单在途 mpsc + `ui.waker()` 唤醒 + 落地处校验(目录/代次/
-  语言)不匹配丢弃 + `Disconnected` 分支自愈(sidebar scan 与 gallery rebuild 同款)。
-- Phase-3 红线仍生效:只新增 `gif`/`roxmltree`;网络只在 `aimio-translate`/`aimio-update`;
-  cpui 只在 `aimio-app`;不改配置 schema。
-- **看板防流水账规则**:路线图只记「要实现什么 + 完成情况/去向」,过程细节归 CHANGELOG /
+- **滚动容器结构**:不要把 `ui.scroll()` 套在居中/限宽容器里(官方 layout §9);滚动容器
+  必须占满 pane,内容在内部限宽。否则滚动条内缩、空白区滚轮失效。
+- **译文视图**:不要继续用 `ui.list` 行内渲染表格;表格横向滚动容器嵌在 list row 里会
+  裁切/错位。Phase-4 统一到块窗口化。
+- **i18n/主题**:Phase-5 之前不要新增 `aimio-i18n` 文案或自研主题机制;新文案先等 Fluent
+  迁移,避免两套继续分叉。
+- **P-022**:清掉「跳过真实渲染」的开关后必须补 `request_repaint`;harness `advance`
+  无条件补帧,滚动条/动画手感只有实机目测。
+- **看板防流水账**:路线图只记「要实现什么 + 完成情况/去向」,过程细节归 CHANGELOG /
   设计稿 / CONTEXT / git。
-- 体量:`docs/architecture/02-app-modules.md` 299 行(上限 300),下阶段加内容前先精简;
-  源文件 600 行上限——本轮 data.rs 超限拆出 `gallery/rebuild.rs`(先例:md_extra)。
-- **渲染环节**:`md_view` 只做块分发;样式常量集中在 `document_theme`;缓存纪律四条口径:
-  构建一次(解析落地)、有界(LRU)、切文档清理、派生量随结果缓存。
-- lightbox(P-020)/表格(P-021)/BlockWindow(P-018)/rich_text(P-019)等坑见 pitfalls 账本。
+- **体量**:源文件 600 行上限;设计稿 ≤500 行/篇;账本 ≤300 行/篇;合同 ≤300 行。
+- Phase-3 红线仍生效:只新增 `gif`/`roxmltree`;网络只在 `aimio-translate`/`aimio-update`;
+  cpui 只在 `aimio-app`;不改配置 schema(Phase-5 才升 v7)。
 - **许可**:plinth 适配保留 Apache-2.0 声明;Winc GPL 只读;`THIRD-PARTY-NOTICES.md` 入口。
 - **收尾三件套**:重写 CONTEXT + 沉淀 pitfalls + `check-size`/`check-secrets`;提交授权:
   自测合格后主动 commit,推送/分支/PR/发布须所有者明确要求。
