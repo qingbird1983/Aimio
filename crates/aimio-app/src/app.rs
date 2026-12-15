@@ -227,6 +227,8 @@ pub(crate) struct App {
     pub(crate) gallery_cards: Option<(PathBuf, u64, Locale, f64, Vec<Card>)>,
     /// 宫格滚动偏移(上一帧读取,用于只声明可见行)。
     pub(crate) gallery_scroll: f32,
+    /// 宫格槽位布局过渡状态(W3:无限画布式槽位模型;切目录自动重置)。
+    pub(crate) gallery_layout: crate::gallery::layout::State,
     /// 文件夹卡的纸源(目录 → 修改代次 + 最新文档列表);扫描落地后按代次重建。
     pub(crate) folder_docs: HashMap<PathBuf, (u64, Vec<crate::gallery::data::FolderDoc>)>,
     /// 工作区扫描代次:每次扫描落地 +1(folder_docs 的失效键)。
@@ -329,6 +331,7 @@ impl App {
             gallery_previews: HashMap::new(),
             gallery_cards: None,
             gallery_scroll: 0.,
+            gallery_layout: Default::default(),
             folder_docs: HashMap::new(),
             scan_epoch: 0,
             transition: crate::gallery::transition::State::default(),

@@ -84,7 +84,8 @@ fn sync_tree(app: &mut App) {
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     ui.column().w_fill().h_fill().children(|ui| {
         let dir_count = app.dir_count();
-        let now = ui.elapsed().as_secs_f64();
+        let elapsed = ui.elapsed();
+        let now = elapsed.as_secs_f64();
         let cards = cards_for(app, now);
         let reduced = app.config.reduce_motion;
         let mut open: Option<(bool, PathBuf)> = None;
@@ -114,65 +115,103 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         };
         let body = (window - rail - ROW_PAD * 2.).max(160.);
         let has_folders = cards.iter().any(|card| card.dir);
-        let grid = grid_geometry(body, has_folders);
-        let gap = grid.gap;
-        let cols = grid.cols;
-        let card_w = grid.card_w;
-        let paper_h = grid.paper_h;
-        let row_h = grid.row_h;
-        let row_height = if has_folders { row_h } else { paper_h };
-        let row_stride = row_height + gap;
-        let row_count = cards.len().div_ceil(cols);
-        // 只声明可见行(上一帧滚动偏移 + 上下各一行余量)：
-        // 大目录不再每帧构建全部卡片行；空行占位保持滚动高度。
+        // 只维护可见行附近(上一帧滚动偏移 + 上下各一行余量)的槽位;内容高由动画卡宽算出。
         let offset = if reset_scroll { 0. } else { app.gallery_scroll };
-        let first = (((offset - GRID_PAD_Y).max(0.)) / row_stride).floor() as usize;
-        let start = first.saturating_sub(1).min(row_count);
-        let end = (start + ((ui.window_size().1 / row_stride).ceil() as usize + 2)).min(row_count);
+        let frame = app.gallery_layout.update(
+            elapsed,
+            app.gallery_stack.last().map(PathBuf::as_path),
+            body,
+            &cards,
+            has_folders,
+            offset,
+            ui.window_size().1,
+            reduced,
+        );
+        let slot_views: Vec<SlotView> = app
+            .gallery_layout
+            .slots()
+            .iter()
+            .map(|slot| SlotView {
+                col: slot.col,
+                row: slot.row,
+                card: slot.card.clone(),
+                fade_from: slot.fade_from.clone(),
+                progress: slot.slide.value().clamp(0., 1.),
+                slide_dx: slot.slide.offset(frame.card_w + frame.gap),
+                exiting: slot.exiting,
+            })
+            .collect();
+        let gap = frame.gap;
+        let card_w = frame.card_w;
 
         let (_, scroll_area) = ui.scroll().w_fill().h_fill().children_with_response(|ui| {
             ui.column()
                 .w_fill()
-                .pt(GRID_PAD_Y)
-                .pb(GRID_PAD_Y)
-                .gap(gap)
+                .h(frame.content_h.max(1.))
                 .children(|ui| {
-                    if start > 0 {
-                        ui.column()
-                            .w_fill()
-                            .h(start as f32 * row_stride - gap)
-                            .children(|_| {});
-                    }
-                    for row in cards.chunks(cols).skip(start).take(end - start) {
-                        ui.row()
-                            .w_fill()
-                            .px(ROW_PAD)
-                            .gap(gap)
-                            .items_end()
-                            .children(|ui| {
-                                for card in row {
-                                    let height = if card.dir { row_h } else { paper_h };
+                    // 滑出中的槽位先声明(画在现有/滑入槽位之下),只画静态外观、不参与命中。
+                    for pass in [true, false] {
+                        for slot in slot_views.iter().filter(|slot| slot.exiting == pass) {
+                            let height = if slot.card.dir {
+                                frame.row_h
+                            } else {
+                                frame.paper_h
+                            };
+                            let x = ROW_PAD + slot.col as f32 * (card_w + gap) + slot.slide_dx;
+                            let row_top = GRID_PAD_Y + slot.row as f32 * (frame.row_h + gap);
+                            let y = row_top + (frame.row_h - height);
+                            // 旧外观按自己的卡型(文件夹更高、行内底对齐)摆放。
+                            let ghost = |ui: &mut Ui<'_>, card: &Card, alpha: f32| {
+                                let ghost_h = if card.dir { frame.row_h } else { frame.paper_h };
+                                ui.column()
+                                    .absolute()
+                                    .left(x)
+                                    .top(row_top + (frame.row_h - ghost_h))
+                                    .w(card_w)
+                                    .h(ghost_h)
+                                    .children(|ui| {
+                                        card_ghost(ui, card, card_w, ghost_h, alpha);
+                                    });
+                            };
+                            if slot.exiting {
+                                if let Some((old, t)) = &slot.fade_from {
+                                    ghost(ui, old, slot.progress * (1. - *t));
+                                    ghost(ui, &slot.card, slot.progress * *t);
+                                } else {
+                                    ghost(ui, &slot.card, slot.progress);
+                                }
+                                continue;
+                            }
+                            let fade = slot.fade_from.as_ref().map(|(_, t)| *t).unwrap_or(1.);
+                            ui.column()
+                                .absolute()
+                                .left(x)
+                                .top(y)
+                                .w(card_w)
+                                .h(height)
+                                .opacity(slot.progress * fade)
+                                .children(|ui| {
                                     let hit = card_view(
                                         ui,
-                                        card,
+                                        &slot.card,
                                         card_w,
                                         height,
                                         reduced,
-                                        CardButtons::for_card(card.dir),
+                                        CardButtons::for_card(slot.card.dir),
                                     );
                                     // 转场意图:按住卡片登记(帧首先捕获旧画面;§7.1)。
                                     // 文件夹卡 = 宫格内导航;文档卡 = 打开阅读页(只旧画面淡出)。
                                     if hit.pressed {
                                         let rect = hit.hit.rect();
-                                        let target = if card.dir {
+                                        let target = if slot.card.dir {
                                             crate::gallery::transition::Target::Snapshot
                                         } else {
                                             crate::gallery::transition::Target::Live
                                         };
                                         debug_log(&format!(
                                             "press intent ({} {})",
-                                            if card.dir { "dir" } else { "doc" },
-                                            card.name
+                                            if slot.card.dir { "dir" } else { "doc" },
+                                            slot.card.name
                                         ));
                                         let view_key = crate::gallery::snapshot::view_key(app);
                                         crate::gallery::transition::press(
@@ -186,17 +225,18 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                     if hit.hit.clicked() {
                                         debug_log(&format!(
                                             "clicked {} {}",
-                                            if card.dir { "dir" } else { "doc" },
-                                            card.name
+                                            if slot.card.dir { "dir" } else { "doc" },
+                                            slot.card.name
                                         ));
-                                        open = Some((card.dir, card.path.clone()));
+                                        open = Some((slot.card.dir, slot.card.path.clone()));
                                     }
                                     // 悬停按钮(§6):「+」= 新建文档;「⋯」= 同右键菜单。
                                     if let Some(new_doc) = &hit.new_doc
                                         && new_doc.clicked()
-                                        && card.dir
+                                        && slot.card.dir
                                     {
-                                        actions.push(MenuAction::NewDocument(card.path.clone()));
+                                        actions
+                                            .push(MenuAction::NewDocument(slot.card.path.clone()));
                                     }
                                     if let Some(more) = &hit.more
                                         && more.clicked()
@@ -213,19 +253,16 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                         ui,
                                         app.locale,
                                         &app.config,
-                                        card_menu_target(card),
+                                        card_menu_target(&slot.card),
                                         MenuState { dir_count },
                                         &hit.hit,
                                         &mut actions,
                                     );
-                                }
-                            });
-                    }
-                    if end < row_count {
-                        ui.column()
-                            .w_fill()
-                            .h((row_count - end) as f32 * row_stride - gap)
-                            .children(|_| {});
+                                });
+                            if let Some((old, t)) = &slot.fade_from {
+                                ghost(ui, old, slot.progress * (1. - *t));
+                            }
+                        }
                     }
                 });
         });
@@ -234,6 +271,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             app.gallery_scroll = 0.;
         } else {
             app.gallery_scroll = ui.scroll_offset(&scroll_area);
+        }
+        if frame.moving {
+            ui.request_repaint();
         }
         store_cards(app, cards, now);
 
@@ -261,6 +301,17 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             app.menu_action(action, ui);
         }
     });
+}
+
+/// 槽位渲染快照(克隆自布局状态,避免闭包里再借 `App::gallery_layout`)。
+struct SlotView {
+    col: usize,
+    row: usize,
+    card: Card,
+    fade_from: Option<(Card, f32)>,
+    progress: f32,
+    slide_dx: f32,
+    exiting: bool,
 }
 
 /// 网格几何(gallery-cards §1):列数、卡宽、纸高、行高。
@@ -532,9 +583,10 @@ pub(crate) fn exit_anchor(
 /// 一张卡片(渲染阶段只读;点击/菜单在外层处理)。
 mod card;
 pub(crate) mod data;
+pub(crate) mod layout;
 pub(crate) mod motion;
 pub(crate) mod snapshot;
 pub(crate) mod transition;
 
-use card::{CardButtons, card_view};
+use card::{CardButtons, card_ghost, card_view};
 use data::{Card, cards_for, entries_under, store_cards};

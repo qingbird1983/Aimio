@@ -13,6 +13,15 @@
   (`reduce_motion`,缺字段默认关),开启后 cpui 时长类动画、宫格弹簧、`Presence` 与宫格转场全部
   直接到终态(Windows 系统「减少动画」偏好读取留 backlog)。
 
+- **宫格无限画布式布局过渡(W3,Phase-2,2026-12-15)**:窗口拉伸 / 列数断点时槽位按 `(col,row)`
+  存活,共用一份网格卡宽弹簧(`k=300` / `c=40` 略过阻尼 / 滞后带 24px):既有槽位整体回缩或放大,
+  新槽位从右侧滑入,不再需要的槽位向右侧滑出;卡片内容固定字号按当前槽位矩形直接重排,排序 / 增删
+  在同一列数内瞬时替换(不按卡片 id 飞行);仅文件夹卡 ↔ 文档卡切换做 0.18s 交叉淡化(旧卡按自身
+  卡型静态覆盖淡出);`reduce_motion` 下直接到终态。落位:`ui/motion/layout.rs`(`LayoutSpec` /
+  `hysteresis_cols` / `Slide`)、`gallery/layout.rs`(槽位状态机 / 可见行窗口化)、`gallery/mod.rs`
+  绝对定位槽位渲染;新增单测 4 例与离屏集成测试 `gallery_resize_across_columns_reflows_and_returns`。
+  所有者实机目测待完成。
+
 - **宫格卡片精修**([gallery-cards](docs/design/ui/gallery-cards.md) 定稿,Q-085~Q-089,
   2026-12-13;主参考 plinth,差异裁决见其 §11 决策表):
   - 网格:列/行距 24(文件夹层)/16(纯文档层)、文件夹行高 ×1/0.94、文档卡行内底对齐、

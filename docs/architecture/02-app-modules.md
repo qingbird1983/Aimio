@@ -84,7 +84,8 @@ crates/aimio-app/src/
 │   └── motion/             动效标准库（不读 App）
 │       ├── mod.rs          时长规格表 + 预设 fold / hover / reveal / fold_vertical
 │       ├── spring.rs       Spring 物理弹簧 + spring_curve
-│       └── presence.rs     Presence 出现/消失状态机
+│       ├── presence.rs     Presence 出现/消失状态机
+│       └── layout.rs       布局过渡原语：LayoutSpec / hysteresis_cols / Slide
 ├── workspace/              工作区、侧栏、文档与正文区
 │   ├── mod.rs              文件夹扫描、路径规范化（零 UI）
 │   ├── sidebar.rs
@@ -129,8 +130,9 @@ crates/aimio-app/src/
 │   ├── file_ops_fs.rs      文件名与 fs 辅助（零 UI）
 │   └── save.rs             原子写、关窗保存确认
 └── gallery/                文档库宫格
-    ├── mod.rs              网格与交互
+    ├── mod.rs              网格渲染与交互（绝对定位槽位）
     ├── data.rs             卡片数据与预览缓存
+    ├── layout.rs           槽位布局过渡状态机（(col,row) 槽位 / 网格弹簧 / 类型淡化）
     ├── motion.rs           卡片弹簧常数与 CardSpring（业务）
     ├── snapshot.rs         宫格快照来源（视图键 + 离屏渲染；转场骨架的场景实现）
     ├── transition.rs       页面转场骨架（场景无关：意图 / 位图合成 / 降级）
@@ -175,7 +177,8 @@ crates/aimio-app/src/
 
 Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSpring` 归 `gallery/motion.rs`、
 接入 `reduce_motion`；W2 卡片按钮参数化、转场骨架按「视图键 + 快照渲染函数」解耦（宫格来源在
-`gallery/snapshot.rs`）；`layout.rs` 列 W3。
+`gallery/snapshot.rs`）；W3 布局过渡落 `ui/motion/layout.rs` 原语 + `gallery/layout.rs` 槽位状态机并
+接入真实宫格（待所有者实机目测）。
 
 ### 组职责与负范围
 
@@ -244,11 +247,12 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
 - **第二场景（项目仓库管理，后期规划）**：文件夹卡 = 仓库，点击进入简介 / Git / 代码；完整动效与
   浏览宫格相同，复用卡片、弹簧与 Enter / Exit 转场。业务文件未来可独立成 `repo/` 组（Git 集成先走
   ADR），卡片/动效/转场仍属 `gallery` 组件层。实现前：卡片按钮参数化、转场与「视图键 + 快照来源」解耦。
-- **布局过渡 pilot（Phase-2 W3）**：卡片数量增减的网格重排（2×2 ↔ 3×3 及反向）尚未实现；
-  先做独立原型窗口 `examples/motion_lab.rs` 调手感，再归一 `ui/motion/layout.rs`；
-  它同时是动效组件化的跑通验证（第二个调用者不改组件内部）。
-- **动效组件化**：W1（`ui/motion` 子模块拆分、宫格常数归位、`reduce_motion`）与 W2（卡片按钮
-  参数化、转场骨架与快照来源解耦）已完成；W3 布局过渡 pilot 按
-  [phase-2 合同](../design/plans/phase-2-motion-kit.md) 推进。
+- **布局过渡（Phase-2 W3）**：窗口拉伸 / 列数断点的槽位重排已实现（`ui/motion/layout.rs` 通用原语
+  + `gallery/layout.rs` 槽位状态机 + `gallery/mod.rs` 绝对定位渲染）；槽位按 `(col,row)` 存活，
+  不做按卡片 id 的飞行或卡片排序/增删动画（详见 [03-motion-library](03-motion-library.md)）。
+  待所有者实机目测手感与滚动锚定。
+- **动效组件化**：W1（`ui/motion` 子模块拆分、宫格常数归位、`reduce_motion`）、W2（卡片按钮
+  参数化、转场骨架与快照来源解耦）已完成；W3 实现完成待目测，按
+  [phase-2 合同](../design/plans/phase-2-motion-kit.md) 收尾。
 - **迁移期路径改写**：全 crate `crate::` 引用约 319 处、`super::` 约 30 处；按「关键设计与约束」
   的路径规则机械执行（`git mv` → 组根声明 → 路径改写 → 门禁），门禁全绿才算完成。

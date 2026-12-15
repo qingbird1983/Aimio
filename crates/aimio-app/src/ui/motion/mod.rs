@@ -17,6 +17,7 @@
 //! 出现/消失状态机 [`Presence`] 与转场时钟(`ui.elapsed`)按配置 `reduce_motion` 显式跳到目标
 //! (由场景传入;`ui/` 不读 `App`)。
 
+pub(crate) mod layout;
 mod presence;
 mod spring;
 

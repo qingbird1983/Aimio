@@ -45,8 +45,13 @@ impl Spring {
         self.v += dv;
     }
 
-    /// 推进 `dt` 秒;返回是否仍在动(未收敛;收敛判定 |Δp|<0.002 且 |v|<0.02)。
+    /// 推进 `dt` 秒;返回是否仍在动(未收敛;归一化量收敛判定 |Δp|<0.002 且 |v|<0.02)。
     pub(crate) fn step(&mut self, dt: f32) -> bool {
+        self.step_tol(dt, 0.002, 0.02)
+    }
+
+    /// 同 [`Self::step`],收敛阈值由调用方给(像素量级的布局弹簧用 0.05 / 0.5)。
+    pub(crate) fn step_tol(&mut self, dt: f32, eps_p: f32, eps_v: f32) -> bool {
         if self.p == self.to && self.v == 0. {
             return false;
         }
@@ -54,7 +59,7 @@ impl Spring {
             self.v += (self.k * (self.to - self.p) - self.c * self.v) * dt / 4.;
             self.p += self.v * dt / 4.;
         }
-        if (self.p - self.to).abs() < 0.002 && self.v.abs() < 0.02 {
+        if (self.p - self.to).abs() < eps_p && self.v.abs() < eps_v {
             self.p = self.to;
             self.v = 0.;
             false

@@ -95,7 +95,7 @@ pub(crate) fn snapshot_state(app: &mut App, main_width: f32) -> SnapshotState {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct Card {
     pub(crate) path: PathBuf,
     pub(crate) dir: bool,
@@ -110,7 +110,7 @@ pub(crate) struct Card {
 }
 
 /// 文件夹卡的纸源:目录内最新的一批文档(前层是最新修改的)。
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct FolderDoc {
     pub(crate) path: PathBuf,
     /// 显示名(file_stem;前纸标题)。
@@ -183,7 +183,7 @@ pub(crate) fn walk_md_files(
 }
 
 /// 缩略行:块类型决定字重 / 缩进 / 装饰。
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct PreviewLine {
     pub(crate) kind: LineKind,
     pub(crate) text: String,

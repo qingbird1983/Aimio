@@ -38,20 +38,21 @@
 | 悬停按钮浮现 | flap 弹簧值 × 透明度 | 卡片 + / ⋯ | 随卡片组件复用；按钮集合需参数化 | `gallery` 卡片组件 |
 | 即时 hover 变色 | `ui.local_mut` + 颜色 mix | 顶栏按钮、窗控 | 简单、多处 | 观察，暂不抽 |
 | 流式刷新节流 | `request_repaint_after(150ms)` | 翻译 | 性能，非动效 | 忽略 |
-| **网格重排**（卡片数量增减） | **缺失** | 宫格（浏览 + 待实现的仓库宫格） | **多场景通用** | 布局过渡预设 + 多轴弹簧 |
+| **网格重排**（窗口拉伸 / 列数断点） | ✅ W3 已接入（待所有者实机目测） | 宫格（浏览 + 待实现的仓库宫格） | 多场景通用 | 槽位模型 + 单轴网格弹簧 + `Slide` |
 
-## 模块划分（目标态）
+## 模块划分（现状）
 
 ```text
 ui/motion/
 ├── mod.rs        规格表（时长档位）+ 预设 fold / hover / reveal / fold_vertical
-├── spring.rs     Spring（一维物理，含 snap）+ spring_curve
+├── spring.rs     Spring（一维物理，含 snap / step_tol）+ spring_curve
 ├── presence.rs   Presence（出现 / 消失状态机）+ presence() 场景入口
-└── layout.rs     布局过渡（W3 待落：先等 motion_lab 定参）
+└── layout.rs     布局过渡原语：LayoutSpec（k / c / 滞后带）+ hysteresis_cols + Slide
 
 examples/motion_lab.rs   布局过渡手感原型（W3 已交付，独立窗口，不接真实宫格）
 
 gallery/
+├── layout.rs     宫格槽位状态机（按 (col,row) 存活、网格尺寸弹簧、类型交叉淡化）
 ├── motion.rs     卡片弹簧常数与 CardSpring（业务）
 ├── snapshot.rs   宫格快照来源（视图键 + 主区矩形 + 离屏渲染）
 └── transition.rs 页面转场骨架（场景无关：意图 / 位图合成 / 降级）
@@ -59,7 +60,8 @@ gallery/
 
 W1 已完成 `mod` / `spring` / `presence` 拆分、宫格常数与 `CardSpring` 归位、`Presence` 接入与
 `reduce_motion`；W2 已完成卡片悬停按钮 `CardButtons` 参数化（空集不画按钮）与转场骨架解耦
-（`ViewKey` + `ViewSource { key, main, capture }`）；`layout.rs` 随 W3 加入。
+（`ViewKey` + `ViewSource { key, main, capture }`）；W3 已落 `ui/motion/layout.rs` 通用原语与
+`gallery/layout.rs` 宫格槽位状态机并接入宫格（待所有者实机目测）。
 
 ## 关键设计与约束
 
@@ -105,7 +107,8 @@ impl Spring {
     pub(crate) fn retarget(&mut self, to: f32);
     pub(crate) fn snap(&mut self, to: f32); // reduce_motion:立即到目标
     pub(crate) fn impulse(&mut self, dv: f32);
-    pub(crate) fn step(&mut self, dt: f32) -> bool; // 仍未收敛
+    pub(crate) fn step(&mut self, dt: f32) -> bool; // 归一化量收敛 |Δp|<0.002
+    pub(crate) fn step_tol(&mut self, dt: f32, eps_p: f32, eps_v: f32) -> bool; // 像素量布局弹簧
 }
 pub(crate) fn spring_curve(t: f32, omega: f32) -> f32;
 
@@ -155,7 +158,7 @@ pub(crate) fn presence(ui, key, present: bool, reduced: bool) -> PresenceValue;
 落位：仓库管理的业务文件未来可以独立成组（`repo/`；涉及 Git 集成时先走 ADR），但**卡片、动效、
 转场仍属 `gallery` 组件层**；现在不预建，等实现时按本表落位。
 
-## 布局过渡：网格重排（待设计，组件化 pilot）
+## 布局过渡：网格重排（W3 已落地，待所有者实机验收）
 
 宫格卡片数量变化时（2×2 → 3×3 → 4×4 及反向），卡片位置与尺寸都会变，需要平滑过渡。
 这是当前唯一缺失的动效形态，也是验证「先原型、后归一」是否跑通的试点。
@@ -170,9 +173,11 @@ pub(crate) fn presence(ui, key, present: bool, reduced: bool) -> PresenceValue;
 2. **内容直排、不做整卡缩放**：卡片内容按当前槽位矩形直接重排绘制（固定字号，不缩放字形）；
    拉大拉小观感近乎瞬时替换。排序 / 内容变更在槽位内瞬时替换，不播卡片飞行或淡入淡出。
 3. **唯一的类型切换淡化**：同一槽位内容从「文件夹卡」切到「文档卡」（或反向）时做约 0.18s
-   交叉淡化，缓和卡片形态割裂感（例：2 列 → 3 列时槽位 `(1,0)` 由文件夹卡变文档卡）。
+   交叉淡化，缓和卡片形态割裂感（例：2 列 → 3 列、前 3 张为文件夹卡时槽位 `(0,1)` 由文件夹卡
+   变文档卡）。旧卡外观按自身卡型（文件夹更高、行内底对齐）叠在当前卡上淡出。
 4. 反向（3×3 → 2×2）由网格与滑入/滑出弹簧 retarget 天然支持，不重启动画。
-5. 网格总高度变化要与滚动偏移协同，避免重排瞬间跳动。
+5. 网格总高度随动画卡宽变化；滚动容器偏移由 cpui scroll 持有，窗口化按上一帧 `gallery_scroll`
+   维护可见行附近槽位，重排不重置滚动偏移（reduce_motion 时直接到终态）。
 
 **连续过渡的驱动模型（窗口拉伸场景）：**
 
@@ -184,18 +189,29 @@ pub(crate) fn presence(ui, key, present: bool, reduced: bool) -> PresenceValue;
    （把高度纳入列数/卡宽），不是动画层的事。
 3. 列数切换用滞后带：加宽到 W3 切 3 列，缩窄到 W2 < W3 才回 2 列，避免临界抖动。
 4. 尺寸台阶由动画吃掉：2 列卡宽与 3 列卡宽在切换点相差约半张卡宽，显示矩形插值消化。
-5. 新增 / 移除卡片不播出现或消失动画：内容瞬时切换（见要点 3）。
+5. 同一列数下的排序 / 新增 / 移除卡片不播出现或消失动画：内容瞬时切换（见要点 2）；跨列数时
+   进入 / 滑出的是按 `(col,row)` 存的槽位，不是跟随卡片 id 的飞行。
 6. 反向：弹簧 retarget 天然倒放（保留速度）；若需严格时间对称，改用 tween。
 
-**接口草案：**
+**实现落位（2026-12-15 定稿）：**
 
 ```rust
-// ui/motion/layout.rs —— 给定目标矩形，返回本帧显示矩形
-pub(crate) fn layout_rect(ui: &mut Ui<'_>, key: impl Hash, target: Rect, spec: LayoutSpec) -> Rect;
-// 注：不做 appearance（卡片排序 / 增删瞬时切换，2026-12-15 所有者决定）。
+// ui/motion/layout.rs —— 通用原语（不读 App / Card）
+pub(crate) struct LayoutSpec { stiffness: 300., damping: 40., hysteresis: 24. }
+pub(crate) fn hysteresis_cols(current: Option<usize>, natural: usize, narrow: usize) -> usize;
+pub(crate) struct Slide(Spring); // entering / in_place / retarget / snap / step / value / offset / removed
+
+// gallery/layout.rs —— 宫格槽位状态机（挂在 App::gallery_layout，切目录自动重置）
+State::update(now, dir, body, cards, has_folders, scroll_offset, viewport_h, reduced)
+    -> FrameGeometry { card_w, paper_h, row_h, gap, content_h, moving }
+// 槽位按 (col,row) 存活；网格卡宽用一根 Spring（k=300、c=40）驱动，卡高/行高按比例派生；
+// 同槽位内容替换瞬时生效，仅 folder ↔ document 类型变化记 fade_from（0.18s 交叉淡化）；
+// 跨列数：新槽位 Slide::entering（右侧一格滑入），不再需要的槽位 exiting 滑出后在收敛时回收；
+// reduced = true：col 切换/内容替换/淡入淡出全部直接到终态，返回 moving=false。
+// 不用 Spring<N> 多轴：高度只由卡宽派生，一根横向弹簧即可。
 ```
 
-**原型计划：**
+**交付与验证：**
 
 1. ✅ 独立原型窗口 `examples/motion_lab.rs`（W3 已交付，2026-12-15 按所有者两轮反馈重做）：
    用 cpui 直接起窗口，固定 9 张简化卡片（前 3 张文件夹卡，其余文档卡）；**与宫格同一套列数公式**
@@ -209,11 +225,16 @@ pub(crate) fn layout_rect(ui: &mut Ui<'_>, key: impl Hash, target: Rect, spec: L
    自检：`cargo run --release -p aimio-app --example motion_lab -- --shot tmp/shots/motion_lab.png`
    （shot 断言 520→2 列、700→3 列含滑入/滑出与文件夹→文档交叉淡化、950→4 列、
    滞后带内 545 保持 3 列、505 回 2 列）。
-2. 手感定稿后（所有者目测定 k / c / 缩放策略），把参数与状态机提炼到 `ui/motion/layout.rs`。
-3. 宫格接入（浏览宫格 → 仓库宫格），验证第二调用者不需要改动效内部。
+2. ✅ 手感定稿（2026-12-15 所有者实机确认「感觉对了」，c 调到 40）：参数与滑动原语落
+   `ui/motion/layout.rs`，宫格槽位状态机落 `gallery/layout.rs`，宫格渲染改绝对定位槽位。
+3. ✅ 宫格接入与自检：`gallery/layout.rs` 单测 4 例（2→3 列滑入/滑出/文件夹→文档淡化、收敛、
+   滞后带、reduced 即时终态、同列排序瞬时替换）；`tests/layout.rs` 离屏集成测试
+   `gallery_resize_across_columns_reflows_and_returns`（1440 4 列 → 800 2 列 → 回 4 列）；
+   既有宫格布局/转场/悬停测试全绿。**待所有者实机目测手感与滚动锚定。**
 
-**验证标准（组件化跑通判据）**：仓库宫格接入时，只提供卡片列表与目标矩形，不改
-`ui/motion/layout.rs` 的内部；若需要改，说明接口抽象错了，回到原型修正。
+**验证标准（组件化跑通判据）**：仓库宫格接入时，只提供槽位数据与 `LayoutSpec`，不改
+`ui/motion/layout.rs` 与 `gallery/layout.rs` 的通用槽位逻辑；若需要改，说明接口抽象错了，回到原型修正。
+本轮 `motion_lab` 以「第二调用者（仓库卡）」数据 / 几何配置切换验证接口，不依赖真实仓库场景。
 
 ## 迁移顺序
 
@@ -223,10 +244,9 @@ pub(crate) fn layout_rect(ui: &mut Ui<'_>, key: impl Hash, target: Rect, spec: L
 4. ✅ W1：接入 `reduce_motion`（配置 + 外观页开关 + `Spring::snap` / `Presence` / 转场显式判断）。
 5. ✅ W2：卡片悬停按钮参数化（`CardButtons { new, more }`，空集不画按钮），再复用 `card_view`。
 6. ✅ W2：转场骨架与快照来源解耦（`ViewKey` + `ViewSource`「视图键 + 主区矩形 + 快照渲染函数」）。
-7. W3（进行中）：`examples/motion_lab.rs` 原型已交付（槽位模型：既有槽位整体回缩/放大、
-   新槽位右侧滑入、旧槽位右侧滑出、内容固定字号直排、排序瞬切、文件夹↔文档交叉淡化、
-   滞后带、第二调用者仓库卡、k/c 滑杆与慢放）→ **待所有者实机目测定参** →
-   `ui/motion/layout.rs` → 宫格接入 → 仓库宫格验证（不改组件内部；本轮以 motion_lab 简化卡作第二调用者）。
+7. 🔶 W3：`examples/motion_lab.rs` 原型与参数定稿（k=300 / c=40 / 滞后带 24px）→
+   `ui/motion/layout.rs`（LayoutSpec / hysteresis_cols / Slide）+ `gallery/layout.rs` 槽位状态机
+   + 真实宫格接入 + 单测/离屏集成测试 → **待所有者实机目测**（A5/A6）。
 
 ## 风险与待决
 
@@ -234,10 +254,10 @@ pub(crate) fn layout_rect(ui: &mut Ui<'_>, key: impl Hash, target: Rect, spec: L
   `SPI_GETCLIENTAREAANIMATION`）记 backlog 顺延。
 - **两套进度源**：Presence 自管时钟（`ui.elapsed`）与 cpui `animate_with` 的进度可能不同步；
   W1 实现统一以 `ui.elapsed` 为准（EaseOut 同款曲线），边缘场景若出现抖动再归一。
-- **多轴弹簧**：plinth 用 const generics 做多轴；当前一维足够，布局过渡会引入多轴需求
-  （x / y / w / h 或 x / y / scale），届时按 `Spring<N>` 泛化。
-- **布局过渡的缩放策略**：整体缩放在视觉上最稳，但文字会随卡片缩小；按目标尺寸排版再缩放，
-  还是允许轻微重排，需在原型里用真实卡片字号确认。
-- **滚动锚定**：重排时网格总高度变化，需保持用户视线内的卡片不跳；plinth 的 `scroll` 模块可参考。
+- **多轴弹簧**：已定不走 `Spring<N>`——布局过渡高度由卡宽按比例派生，一根 `Spring` 驱动卡宽即可。
+- **布局过渡的缩放策略**：已定（2026-12-15 所有者定调）——不做整卡缩放，内容固定字号按当前槽位
+  直接重排；仅文件夹↔文档切换做 0.18s 交叉淡化。
+- **滚动锚定**：网格总高度随动画卡宽变化，滚动偏移由 cpui scroll 持有、窗口化按上一帧偏移维护
+  可见槽位；实机拉窗口时若滚动位置出现跳动，再补显式锚定（记入所有者实机目测项）。
 - **转场骨架泛化**：W2 已完成（`ViewKey` + `ViewSource`）；第二场景（项目仓库管理）接入时
   自备快照来源即可。Git 集成（新依赖 / 网络）届时另行走 ADR。

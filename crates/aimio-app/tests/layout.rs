@@ -864,6 +864,38 @@ fn translation_page_switches_branches_and_links_to_models() {
     let _ = fs::remove_dir_all(&root);
 }
 
+/// W3 槽位布局过渡:真实宫格随窗口拉伸跨列重排,反向能回到原布局。
+#[test]
+fn gallery_resize_across_columns_reflows_and_returns() {
+    let root = workspace("resize");
+    let mut harness = Harness::with(
+        Setup::new().size(1440, 900),
+        aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+    );
+    harness.settle();
+    let wide_a = harness.get(Role::Button, "a").rect();
+    let wide_c = harness.get(Role::Button, "c").rect();
+    assert_eq!(wide_a.y, wide_c.y, "1440 wide puts a and c in the same row");
+
+    harness.resize(800, 900);
+    harness.settle();
+    let narrow_a = harness.get(Role::Button, "a").rect();
+    let narrow_c = harness.get(Role::Button, "c").rect();
+    assert!(
+        narrow_c.y > narrow_a.y + narrow_a.h * 0.5,
+        "800 wide wraps c below a (2 columns), got a={narrow_a:?} c={narrow_c:?}"
+    );
+
+    harness.resize(1440, 900);
+    harness.settle();
+    let back_c = harness.get(Role::Button, "c").rect();
+    assert_eq!(
+        wide_c.y, back_c.y,
+        "widening back restores the 4-column row"
+    );
+    assert!((wide_c.x - back_c.x).abs() < 1.0);
+}
+
 /// 进文件夹的转场(gallery-cards §7):按住卡登记意图 → 帧首捕获旧画面 → 松开导航
 /// → 帧首捕获新画面 → 位图动画(主区跳过真实元素树)→ 结束恢复。
 #[test]
