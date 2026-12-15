@@ -178,8 +178,8 @@ impl Lab {
         }
         let mut moving = false;
         for card in &mut self.cards {
-            let target = targets[card.id];
             if card.present {
+                let target = targets[card.id];
                 card.target = target;
                 card.x.retarget(target.x);
                 card.y.retarget(target.y);
@@ -381,6 +381,13 @@ fn main() -> Result<(), cpui::Error> {
             .fonts(cpui::FontSet::default())
             .motion(true);
         let mut harness = cpui_test::Harness::with(setup, Lab::default());
+        harness.advance(Duration::from_secs(2));
+        // 自检走一遍增删与反向 retarget(9→4→16→9):移除卡 id 越界与恢复路径都覆盖。
+        harness.app.count = 4;
+        harness.advance(Duration::from_secs(2));
+        harness.app.count = 16;
+        harness.advance(Duration::from_secs(2));
+        harness.app.count = 9;
         harness.advance(Duration::from_secs(2));
         let image = harness.snapshot();
         let rgba: Vec<u8> = image
