@@ -13,10 +13,11 @@ use aimio_md::{Document, Node, NodeKind};
 use cpui::{Color, Font, FontSystem, FontWeight, Painter, Rect, Sizing};
 
 use crate::preview::document_theme::{DocumentColors, TYPOGRAPHY};
+use crate::preview::footnote::{FOOTNOTE_DEF_PREFIX, FootnoteIndex, superscript};
 use crate::preview::math::paint;
 use crate::preview::math::{MathBox, MathCache};
 use crate::preview::md_inline::plain_text;
-use crate::preview::md_view::click_link;
+use crate::preview::md_view::{LinkClick, click_link};
 
 /// 行内代码左右内边距与圆角。
 const CODE_PAD: f32 = 3.0;
@@ -36,6 +37,7 @@ struct Style {
     bold: bool,
     italic: bool,
     strike: bool,
+    highlight: bool,
     weight: Option<u16>,
 }
 
@@ -61,6 +63,7 @@ enum PlacedKind {
         color: Color,
         strike: bool,
         link: Option<String>,
+        bg: Option<Color>,
     },
     Code {
         text: String,
@@ -92,7 +95,8 @@ pub(crate) fn render_paragraph(
     node: &Node,
     colors: &DocumentColors,
     style: TextStyle,
-    links: &mut Option<String>,
+    links: &mut Option<LinkClick>,
+    footnotes: &FootnoteIndex,
     cache: &mut MathCache,
 ) {
     let mut tokens = Vec::new();
@@ -100,7 +104,15 @@ pub(crate) fn render_paragraph(
         weight: style.weight,
         ..Style::default()
     };
-    collect(doc, node.children(), base_style, &None, colors, &mut tokens);
+    collect(
+        doc,
+        node.children(),
+        base_style,
+        &None,
+        footnotes,
+        colors,
+        &mut tokens,
+    );
     let system = ui.font_system().clone();
     let available = ui.available_width().max(1.0);
     let (lines, hits) = layout_tokens(tokens, &system, available, style, colors, cache);
@@ -129,6 +141,7 @@ fn collect(
     children: &[Node],
     style: Style,
     link: &Option<String>,
+    footnotes: &FootnoteIndex,
     colors: &DocumentColors,
     out: &mut Vec<Token>,
 ) {
@@ -145,6 +158,7 @@ fn collect(
                     ..style
                 },
                 link,
+                footnotes,
                 colors,
                 out,
             ),
@@ -156,6 +170,7 @@ fn collect(
                     ..style
                 },
                 link,
+                footnotes,
                 colors,
                 out,
             ),
@@ -167,6 +182,19 @@ fn collect(
                     ..style
                 },
                 link,
+                footnotes,
+                colors,
+                out,
+            ),
+            NodeKind::Highlight => collect(
+                doc,
+                child.children(),
+                Style {
+                    highlight: true,
+                    ..style
+                },
+                link,
+                footnotes,
                 colors,
                 out,
             ),
@@ -189,6 +217,14 @@ fn collect(
                 let label = plain_text(child);
                 push_text(&label, style, Some(url.clone()), colors.marker, out);
             }
+            NodeKind::LinkReference { identifier, .. } => {
+                if let Some(definition) = doc.link_definition(identifier) {
+                    let label = plain_text(child);
+                    push_text(&label, style, Some(definition.url), colors.marker, out);
+                } else {
+                    push_text(doc.slice(child), style, link.clone(), colors.text, out);
+                }
+            }
             NodeKind::Image { alt, url, .. } => {
                 let label = if alt.is_empty() {
                     url.clone()
@@ -197,20 +233,42 @@ fn collect(
                 };
                 push_text(&label, style, Some(url.clone()), colors.marker, out);
             }
+            NodeKind::ImageReference {
+                identifier, alt, ..
+            } => {
+                if let Some(definition) = doc.link_definition(identifier) {
+                    let label = if alt.is_empty() {
+                        format!("🖼 {}", definition.url)
+                    } else {
+                        format!("🖼 {alt}")
+                    };
+                    push_text(&label, style, Some(definition.url), colors.marker, out);
+                } else {
+                    push_text(doc.slice(child), style, link.clone(), colors.text, out);
+                }
+            }
+            NodeKind::FootnoteReference { identifier, .. } => {
+                if let Some(number) = footnotes.number(identifier) {
+                    push_text(
+                        &superscript(number),
+                        style,
+                        Some(format!("{FOOTNOTE_DEF_PREFIX}{number}")),
+                        colors.marker,
+                        out,
+                    );
+                } else {
+                    push_text(doc.slice(child), style, link.clone(), colors.text, out);
+                }
+            }
             NodeKind::Break => out.push(Token {
                 kind: TokenKind::LineBreak,
                 style,
                 link: link.clone(),
                 color: colors.text,
             }),
-            NodeKind::LinkReference { .. }
-            | NodeKind::ImageReference { .. }
-            | NodeKind::FootnoteReference { .. } => {
-                push_text(doc.slice(child), style, link.clone(), colors.text, out);
-            }
             _ => {
                 if !child.children().is_empty() {
-                    collect(doc, child.children(), style, link, colors, out);
+                    collect(doc, child.children(), style, link, footnotes, colors, out);
                 } else {
                     push_text(doc.slice(child), style, link.clone(), colors.text, out);
                 }
@@ -315,6 +373,7 @@ fn layout_tokens(
                         color: token.color,
                         strike: false,
                         link: None,
+                        bg: token.style.highlight.then_some(colors.highlight_bg),
                     },
                 });
                 continue;
@@ -333,6 +392,7 @@ fn layout_tokens(
                     color: token.color,
                     strike: token.style.strike,
                     link: token.link.clone(),
+                    bg: token.style.highlight.then_some(colors.highlight_bg),
                 };
                 (w, placed)
             }
@@ -367,6 +427,7 @@ fn layout_tokens(
                             color: colors.text,
                             strike: false,
                             link: None,
+                            bg: None,
                         };
                         (w, placed)
                     }
@@ -416,8 +477,19 @@ fn draw_lines(
                     color,
                     strike,
                     link,
+                    bg,
                 } => {
-                    let ascent = system.metrics(*font).ascent;
+                    let metrics = system.metrics(*font);
+                    let ascent = metrics.ascent;
+                    if let Some(bg) = bg {
+                        let rect = Rect::new(
+                            placed.x,
+                            baseline - ascent - 1.0,
+                            placed.w,
+                            metrics.ascent + metrics.descent + 2.0,
+                        );
+                        p.rounded(rect, 2.0, *bg);
+                    }
                     p.text(*font, (placed.x, baseline - ascent), text.as_str(), *color);
                     if *strike {
                         let y = baseline - font.size * 0.3;
@@ -468,84 +540,5 @@ fn draw_lines(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::preview::document_theme::colors;
-    use crate::preview::fonts::document_fonts;
-
-    fn layout_md(markdown: &str) -> (Vec<Line>, TextStyle) {
-        let doc = Document::parse(markdown).expect("parses");
-        let node = doc
-            .blocks()
-            .iter()
-            .find(|node| matches!(node.kind(), NodeKind::Paragraph))
-            .expect("paragraph");
-        let colors = colors(false);
-        let style = TextStyle {
-            size: TYPOGRAPHY.math.inline_size,
-            line_height: TYPOGRAPHY.body.line_height,
-            weight: None,
-        };
-        let mut tokens = Vec::new();
-        collect(
-            &doc,
-            node.children(),
-            Style::default(),
-            &None,
-            &colors,
-            &mut tokens,
-        );
-        let system = FontSystem::new(&document_fonts()).expect("fonts");
-        let mut cache = MathCache::default();
-        let (lines, _) = layout_tokens(tokens, &system, 600., style, &colors, &mut cache);
-        (lines, style)
-    }
-
-    #[test]
-    fn good_inline_formula_becomes_formula_placed_item() {
-        let (lines, style) = layout_md("前文 $x^2$ 后文\n");
-        assert_eq!(lines.len(), 1, "one visual line at a wide width");
-        let has_formula = lines[0]
-            .placed
-            .iter()
-            .any(|p| matches!(p.kind, PlacedKind::Formula { .. }));
-        assert!(has_formula);
-        // 行盒高度 = 行高，不因公式变高（高度由行数 × line_height 决定）。
-        assert_eq!(style.line_height, TYPOGRAPHY.body.line_height);
-    }
-
-    #[test]
-    fn failed_inline_formula_falls_back_to_raw_source_text() {
-        let (lines, _) = layout_md("坏公式 $\\unknowncommand{x}$ 结尾\n");
-        let fallback = lines[0].placed.iter().any(
-            |p| matches!(&p.kind, PlacedKind::Text { text, .. } if text == "$\\unknowncommand{x}$"),
-        );
-        assert!(fallback, "raw slice with dollars is laid out as text");
-    }
-
-    #[test]
-    fn long_inline_paragraph_wraps_within_available_width() {
-        let (lines, _) = layout_md(
-            "这是一段很长的中文文本，中间夹杂 $a_i^2 + b_j^2 = c^2$ 公式，后面还有很多文字继续排布，\
-             应当按可用宽度折成多行，而公式本身不拆开。\n",
-        );
-        assert!(
-            lines.len() > 1,
-            "narrow container wraps into multiple lines"
-        );
-    }
-
-    #[test]
-    fn cjk_and_ascii_tokenize_at_break_points() {
-        let mut kinds = Vec::new();
-        tokenize("中文ab_c, x", &mut kinds);
-        let words: Vec<&str> = kinds
-            .iter()
-            .filter_map(|kind| match kind {
-                TokenKind::Word(w) => Some(w.as_str()),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(words, vec!["中", "文", "ab_c", ",", "x"]);
-    }
-}
+#[path = "inline_tests.rs"]
+mod tests;

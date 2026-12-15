@@ -50,6 +50,8 @@ pub(crate) struct CodeCtx<'a> {
     pub(crate) mermaid: &'a mut crate::preview::mermaid::MermaidCache,
     pub(crate) remote: &'a mut crate::preview::md_image::remote::RemoteImages,
     pub(crate) locale: Locale,
+    /// 当前文档的脚注索引（每帧由 `md_view` 按文档重建）。
+    pub(crate) footnotes: crate::preview::footnote::FootnoteIndex,
 }
 
 impl<'a> CodeCtx<'a> {
@@ -66,6 +68,7 @@ impl<'a> CodeCtx<'a> {
             mermaid,
             remote,
             locale,
+            footnotes: crate::preview::footnote::FootnoteIndex::default(),
         }
     }
 }

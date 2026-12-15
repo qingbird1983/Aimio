@@ -67,8 +67,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>, base: &Path, colors: &Docum
             });
             match parsed {
                 Some(doc) => {
-                    if let Some(key) =
+                    if let Some(click) =
                         crate::preview::md_view::render_markdown(ui, base, doc, colors, &mut code)
+                        && let crate::preview::md_view::LinkClick::Translate(key) = click
                     {
                         pending = Some(key);
                     }

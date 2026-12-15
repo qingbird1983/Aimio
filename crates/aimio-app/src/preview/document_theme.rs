@@ -223,6 +223,7 @@ struct Palette {
     quote_border: u32,
     code_bg: u32,
     divider: u32,
+    highlight_bg: u32,
 }
 
 const LIGHT: Palette = Palette {
@@ -233,6 +234,8 @@ const LIGHT: Palette = Palette {
     quote_border: 0xbbbfc4,
     code_bg: 0xf5f6f7,
     divider: 0x1f2329,
+    // `==高亮==` 底色（亮黄，黑字可读；所有者目测定稿后只改这里）。
+    highlight_bg: 0xfff3a3,
 };
 
 const DARK: Palette = Palette {
@@ -243,6 +246,8 @@ const DARK: Palette = Palette {
     quote_border: 0x6b7178,
     code_bg: 0x2b2f36,
     divider: 0x3a3f45,
+    // 暗底高亮：暗黄褐，浅字可读。
+    highlight_bg: 0x5c4a1a,
 };
 
 fn palette(is_dark: bool) -> &'static Palette {
@@ -425,6 +430,7 @@ pub(crate) struct DocumentColors {
     pub(crate) quote_border: Color,
     pub(crate) code_bg: Color,
     pub(crate) divider: Color,
+    pub(crate) highlight_bg: Color,
     pub(crate) syntax: SyntaxColors,
     pub(crate) diagram: DiagramColors,
 }
@@ -446,6 +452,7 @@ pub(crate) fn colors(is_dark: bool) -> DocumentColors {
         } else {
             pick(|p| p.divider).alpha(0.15)
         },
+        highlight_bg: pick(|p| p.highlight_bg),
         syntax: if is_dark {
             DARK_SYNTAX.colors()
         } else {
@@ -509,6 +516,9 @@ mod tests {
             colors(false).diagram.node_fill,
             colors(true).diagram.node_fill
         );
+        assert!(colors(false).highlight_bg.a > 0.0);
+        assert!(colors(true).highlight_bg.a > 0.0);
+        assert_ne!(colors(false).highlight_bg, colors(true).highlight_bg);
     }
 
     #[test]

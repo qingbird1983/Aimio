@@ -149,7 +149,9 @@ classDiagram
 
 ## 高亮与引用链接
 
-这里有 ==重点高亮== 文本，以及引用式链接 [示例][ref] 和引用图片定义。
+这里有 ==重点高亮== 文本，以及引用式链接 [示例][ref] 与引用式图片：
+
+![引用图片][imgref]
 
 ## 引用
 
@@ -180,6 +182,7 @@ classDiagram
 [^note]: 脚注内容：footnote definition with 中英混排。
 
 [ref]: https://example.com "引用标题"
+[imgref]: {{REF_IMAGE}}
 "#;
 
 /// 样例图片（内联进 data URL；gpui-kit 的 TextView 会内联解码 SVG）。
@@ -455,11 +458,14 @@ fn project_root() -> PathBuf {
 }
 
 fn sample() -> String {
-    let image = format!(
-        "![样例图片](data:image/svg+xml;base64,{})",
+    let data_url = format!(
+        "data:image/svg+xml;base64,{}",
         base64(SAMPLE_IMAGE_SVG.as_bytes())
     );
-    SAMPLE_TEMPLATE.replace("{{IMAGE}}", &image)
+    let image = format!("![样例图片]({data_url})");
+    SAMPLE_TEMPLATE
+        .replace("{{IMAGE}}", &image)
+        .replace("{{REF_IMAGE}}", &data_url)
 }
 
 fn long_sample() -> String {
@@ -535,7 +541,9 @@ mod tests {
             "\\unknowncommand{x}",
             "==重点高亮==",
             "[示例][ref]",
+            "![引用图片][imgref]",
             "[ref]: https://example.com",
+            "[imgref]: data:image/svg+xml;base64,",
             "<div align=\"center\">",
             "> 引用块",
             "[^note]",

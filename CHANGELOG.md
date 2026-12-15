@@ -31,6 +31,29 @@
 
 ### Added
 
+- **HTML 余项 + 脚注/引用解析 + `==高亮==`(W4,Phase-3,2026-12-15;实现+自验完成,待所有者实机目测)**:
+  - HTML 白名单余项（`preview/html/`）：块模型带对齐（`Block::Rich/Heading`），`align` 属性/
+    `style="text-align:…"`/`<center>` 在 HTML 节点内继承与覆盖，`rich_text` 撑满宽后对齐；
+    `h1-h6` 按 `TYPOGRAPHY.heading` 字号/行高；`details/summary` 展开；图片显式对齐才改
+    （默认居中保留 W3 行为）；`width` 仅接受有限正数（0/负/NaN/∞ 忽略，px≤4096，%≤100%），
+    `height` 忽略保持等比。
+  - 脚注（`preview/footnote.rs`）：`FootnoteIndex` 按正文首次引用编号（未引用定义续号；无 `[^`
+    零扫描）；正文 `[^x]` 渲染为上标编号链接，定义行「编号 + 正文 + `↩` 回链」；`LinkClick`
+    枚举取代字符串链接槽，`md_view` 把脚注点击解析为目标顶层块，`panes.rs` 复用目录跳转
+    对齐循环实现双向滚动定位。
+  - 引用式链接/图片（`preview/md_inline.rs` + `md_view.rs` + `html/`）：`LinkReference` 与
+    `ImageReference` 按 `Document::link_definition` 渲染为链接/图片（独立段落或链接包图按块级
+    图片 + alt 题注），未定义保持原文；`Definition` 块不显示、不占高（`md_window` 估高 1）。
+  - `==高亮==`：`DocumentColors.highlight_bg` 亮 `#fff3a3` / 暗 `#5c4a1a`（待所有者目测定稿），
+    `md_inline` 加 run 底色（inline code 保留自身底）；`math/inline.rs` 自绘段落同步支持
+    （高亮底色矩形 + 引用式链接/图片/脚注）；`md_view` 拆 `md_extra.rs`（frontmatter/表格/
+    链接打开）、`math/inline_tests.rs`（守单文件 ≤600 行）。
+  - 测试：lib 139 例（新增 footnote 2 / html align·heading·width 4 / md_window 1 / 主题高亮
+    token 断言）、集成 `tests/w4_content.rs` 3 例（高亮底色像素 + 脚注双向跳转、引用链接/
+    图片与 Definition 隐藏、HTML 对齐/标题/details/图片宽度边界）、`aimio-translate` 回归 1 例
+    （引用/脚注/高亮不改变块切分与缓存键）；shot `tmp/shots/w4-{light,dark}.png`；perf preview
+    steady p50 1.2 / p95 1.7 / max 1.8ms PASS。
+
 - **图表与图片(W3,Phase-3,2026-12-15;所有者实机目测验收通过;含上方验收反馈修正)**:
   - Mermaid 自研高频子集（`preview/mermaid/`）：flowchart（形状/连线/标签/subgraph/四方向/自环）、
     `sequenceDiagram`（参与者/消息/激活/注释/loop-alt 框/autonumber）、`pie`（showData 图例）;

@@ -9,27 +9,29 @@ mod parse;
 use std::path::Path;
 
 use aimio_md::{Document, Node as MdNode, NodeKind};
-use cpui::{RichTextUi, Ui};
+use cpui::{Align as TextAlign, RichTextUi, Ui};
 
-use self::build::{Block, ImageSpec, Piece, WidthSpec, blocks_of};
+use self::build::{Align, Block, ImageSpec, Piece, WidthSpec, blocks_of};
 use crate::preview::code::CodeCtx;
 use crate::preview::document_theme::{DocumentColors, TYPOGRAPHY};
 use crate::preview::md_image;
 use crate::preview::md_inline;
-use crate::preview::md_view::click_link;
+use crate::preview::md_view::{LinkClick, click_link};
 
 /// 段落中是否含 HTML `<img>`/`<picture>` 或图片节点（决定是否走混排渲染）。
-pub(crate) fn node_has_image(node: &MdNode) -> bool {
+pub(crate) fn node_has_image(doc: &Document, node: &MdNode) -> bool {
     node.children().iter().any(|child| match child.kind() {
         NodeKind::Html { value } => blocks_of(value, false)
             .iter()
             .any(|block| matches!(block, Block::Image(_))),
         NodeKind::Image { .. } => true,
-        NodeKind::Link { .. } => child
-            .children()
-            .iter()
-            .any(|inner| matches!(inner.kind(), NodeKind::Image { .. })),
-        _ => node_has_image(child),
+        NodeKind::ImageReference { identifier, .. } => doc.link_definition(identifier).is_some(),
+        NodeKind::Link { .. } => child.children().iter().any(|inner| {
+            matches!(inner.kind(), NodeKind::Image { .. })
+                || matches!(inner.kind(), NodeKind::ImageReference { identifier, .. }
+                    if doc.link_definition(identifier).is_some())
+        }),
+        _ => node_has_image(doc, child),
     })
 }
 
@@ -39,7 +41,7 @@ pub(crate) fn render_block(
     base: &Path,
     value: &str,
     colors: &DocumentColors,
-    links: &mut Option<String>,
+    links: &mut Option<LinkClick>,
     code: &mut CodeCtx<'_>,
 ) {
     let blocks = blocks_of(value, colors.is_dark);
@@ -60,7 +62,7 @@ pub(crate) fn render_paragraph(
     doc: &Document,
     node: &MdNode,
     colors: &DocumentColors,
-    links: &mut Option<String>,
+    links: &mut Option<LinkClick>,
     code: &mut CodeCtx<'_>,
 ) {
     enum Part {
@@ -121,18 +123,34 @@ pub(crate) fn render_paragraph(
                     src: url.clone(),
                     alt: alt.clone(),
                     width: None,
+                    align: Align::Center,
                 });
                 start = index + 1;
             }
+            NodeKind::ImageReference {
+                identifier, alt, ..
+            } => {
+                if let Some(definition) = doc.link_definition(identifier) {
+                    push_inline(&mut parts, start, index);
+                    pending.push(ImageSpec {
+                        src: definition.url,
+                        alt: alt.clone(),
+                        width: None,
+                        align: Align::Center,
+                    });
+                    start = index + 1;
+                }
+            }
             NodeKind::Link { .. } => {
                 if let [inner] = child.children()
-                    && let NodeKind::Image { alt, url, .. } = inner.kind()
+                    && let Some((url, alt)) = md_inline::image_source(doc, inner)
                 {
                     push_inline(&mut parts, start, index);
                     pending.push(ImageSpec {
-                        src: url.clone(),
-                        alt: alt.clone(),
+                        src: url,
+                        alt,
                         width: None,
+                        align: Align::Center,
                     });
                     start = index + 1;
                 }
@@ -162,7 +180,13 @@ pub(crate) fn render_paragraph(
                 Part::Inline(from, to) => {
                     let element = ui
                         .rich_text::<String>(|t| {
-                            md_inline::render_children(t, doc, &children[from..to], colors);
+                            md_inline::render_children(
+                                t,
+                                doc,
+                                &children[from..to],
+                                colors,
+                                &code.footnotes,
+                            );
                         })
                         .line_height(TYPOGRAPHY.body.line_height)
                         .text_size(TYPOGRAPHY.body.size);
@@ -186,19 +210,32 @@ fn render_blocks(
     base: &Path,
     blocks: Vec<Block>,
     colors: &DocumentColors,
-    links: &mut Option<String>,
+    links: &mut Option<LinkClick>,
     code: &mut CodeCtx<'_>,
 ) {
     let mut images: Vec<ImageSpec> = Vec::new();
     for block in blocks {
         match block {
-            Block::Image(image) => images.push(image),
+            Block::Image(image) => {
+                if images
+                    .last()
+                    .is_some_and(|previous| previous.align != image.align)
+                {
+                    render_images(ui, base, &std::mem::take(&mut images), colors, code);
+                }
+                images.push(image);
+            }
             other => {
                 if !images.is_empty() {
                     render_images(ui, base, &std::mem::take(&mut images), colors, code);
                 }
                 match other {
-                    Block::Rich(pieces) => render_rich(ui, &pieces, colors, links),
+                    Block::Rich { pieces, align } => render_rich(ui, &pieces, align, colors, links),
+                    Block::Heading {
+                        level,
+                        pieces,
+                        align,
+                    } => render_heading(ui, level, &pieces, align, colors, links),
                     Block::Divider => {
                         ui.column().w_fill().h(1.0).my(4.0).bg(colors.divider);
                     }
@@ -215,7 +252,7 @@ fn render_blocks(
     }
 }
 
-/// 连续图片排成可换行的水平流（徽章行等），整体居中。
+/// 连续同对齐的图片排成可换行的水平流（徽章行等）；默认居中。
 fn render_images(
     ui: &mut Ui<'_>,
     base: &Path,
@@ -223,16 +260,25 @@ fn render_images(
     colors: &DocumentColors,
     code: &mut CodeCtx<'_>,
 ) {
-    ui.flow()
-        .w_fill()
-        .justify_center()
-        .items_center()
-        .gap(8.0)
-        .children(|ui| {
-            for image in images {
+    let mut index = 0;
+    while index < images.len() {
+        let align = images[index].align;
+        let mut end = index + 1;
+        while end < images.len() && images[end].align == align {
+            end += 1;
+        }
+        let flow = match align {
+            Align::Center => ui.flow().w_fill().justify_center(),
+            Align::Right => ui.flow().w_fill().justify_end(),
+            Align::Left => ui.flow().w_fill().justify_start(),
+        };
+        flow.items_center().gap(8.0).children(|ui| {
+            for image in &images[index..end] {
                 render_image(ui, base, image, colors, code);
             }
         });
+        index = end;
+    }
 }
 
 fn render_image(
@@ -266,7 +312,7 @@ pub(crate) fn inline_runs(
 ) {
     for block in blocks_of(value, colors.is_dark) {
         match block {
-            Block::Rich(pieces) => {
+            Block::Rich { pieces, .. } | Block::Heading { pieces, .. } => {
                 for piece in &pieces {
                     push_piece(t, piece, colors);
                 }
@@ -286,11 +332,20 @@ pub(crate) fn inline_runs(
     }
 }
 
+fn text_align(align: Align) -> TextAlign {
+    match align {
+        Align::Left => TextAlign::Start,
+        Align::Center => TextAlign::Center,
+        Align::Right => TextAlign::End,
+    }
+}
+
 fn render_rich(
     ui: &mut Ui<'_>,
     pieces: &[Piece],
+    align: Align,
     colors: &DocumentColors,
-    links: &mut Option<String>,
+    links: &mut Option<LinkClick>,
 ) {
     let element = ui
         .rich_text::<String>(|t| {
@@ -298,8 +353,34 @@ fn render_rich(
                 push_piece(t, piece, colors);
             }
         })
+        .w_fill()
         .line_height(TYPOGRAPHY.body.line_height)
-        .text_size(TYPOGRAPHY.body.size);
+        .text_size(TYPOGRAPHY.body.size)
+        .text_align(text_align(align));
+    if let Some(url) = element.selectable().clicked_key() {
+        click_link(&url, links);
+    }
+}
+
+fn render_heading(
+    ui: &mut Ui<'_>,
+    level: u8,
+    pieces: &[Piece],
+    align: Align,
+    colors: &DocumentColors,
+    links: &mut Option<LinkClick>,
+) {
+    let spec = TYPOGRAPHY.heading(level);
+    let element = ui
+        .rich_text::<String>(|t| {
+            for piece in pieces {
+                push_piece(t, piece, colors);
+            }
+        })
+        .w_fill()
+        .line_height(spec.line_height)
+        .text_size(spec.size)
+        .text_align(text_align(align));
     if let Some(url) = element.selectable().clicked_key() {
         click_link(&url, links);
     }

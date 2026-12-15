@@ -98,9 +98,10 @@ crates/aimio-app/src/
 │   └── status_bar.rs       阅读区底部状态栏
 ├── preview/                渲染演化区：块分发 + 各环节（Phase-3 W0 起）
 │   ├── mod.rs
-│   ├── md_view.rs          块分发器 + 通用块布局（段落/标题/列表/引用/表格/frontmatter）
+│   ├── md_view.rs          块分发器 + 通用块布局（段落/标题/列表/引用/链接点击/脚注跳转）
+│   ├── md_extra.rs         通用块辅助：frontmatter/表格/系统浏览器打开（W4 自 md_view 拆出）
 │   ├── md_window.rs        预览窗口化
-│   ├── md_inline.rs        行内样式 → runs
+│   ├── md_inline.rs        行内样式 → runs（含 `==高亮==` / 引用式链接图片 / 脚注上标）
 │   ├── md_image/           图片环节（W3：SVG 子集 / GIF 首帧 / 远程图片会话）
 │   │   ├── mod.rs          来源分派（data/本地/远程）+ ImageCache + 绘制/占位
 │   │   ├── decode.rs       base64/data URL/魔数分派 + GIF 首帧（gif → Bitmap）
@@ -123,8 +124,8 @@ crates/aimio-app/src/
 │   │   ├── sequence.rs     时序图参与者/消息/注释/框
 │   │   ├── pie.rs          饼图扇区与图例
 │   │   └── paint.rs        DiagramLayout → cpui Painter
-│   ├── html/               HTML 环节（W4 HTML 部分先行）：手写扫描器/白名单子集 + img/picture 图片
-│   ├── footnote.rs         脚注环节：定义/引用渲染（W4 上标/回链）
+│   ├── html/               HTML 环节（W3 图片先行；W4 align 传播/heading/图片 width 边界）
+│   ├── footnote.rs         脚注环节（W4）：编号索引 / 上标 / `↩` 回链 / 定义与引用块跳转
 │   ├── document_theme.rs   阅读区配色 + 语法色表 + 单一排版规格表（TYPOGRAPHY）；diagram_theme.rs 图表规格/配色
 │   └── body_width.rs       正文列宽三档（像素只在 UI 层）
 ├── editor/                 编辑器侧功能
@@ -174,22 +175,21 @@ crates/aimio-app/src/
 |---|---|---|---|---|
 | Markdown 解析 | `aimio_md::Document`（块/行内 + 原文偏移 + 大纲） | `markdown` crate → 自有 `Node` 映射 | `aimio-md/src/node.rs` 映射与 `Document` 建模 | 全部 UI |
 | 翻译源 | `aimio_translate::TranslationProvider` | OpenAI 兼容 / 免费源 / mock | 新 provider 实现 | 翻译会话与视图 |
-| 行内样式 | `Vec<Run>`（文本段 + 样式） | `md_inline` | `preview/md_inline.rs` | 块渲染 |
+| 行内样式 | `Vec<Run>`（文本段 + 样式） | `md_inline`（W4：`==高亮==` 底色、引用式链接/图片、脚注上标） | `preview/md_inline.rs` | 块渲染 |
 | 块排版 | `LaidBlock` / `Item`（位置 + 尺寸 + 待绘内容） | **渐进中**：W0 拆分发器 + 环节模块；通用块仍边遍历边绘制，规格表在 `document_theme` | 新增 `preview` 排版模块 | 绘制层 |
 | 表格 | 同上 | `md_view::render_table`（cpui 内置 table） | W5 表格富文本/宽表横滚 | 其它块 |
 | 代码 | 同上 | `preview/code.rs` + `preview/highlight/`（W1 词法高亮定稿/行号/复制/折行横滚，所有者已验收） | 换高亮改 `highlight/`，换排版改 `code.rs` | 其它块 |
 | 数学 | 同上 | `preview/math/`（W2 自研 TeX 子集 + KaTeX 字体：块级居中/行内自绘混排/失败回退；解析 `tex/`、布局 `layout/`、绘制 `paint.rs`） | 换 TeX 子集改 `tex/`，换排版改 `layout/` | 其它块 |
 | Mermaid | 同上 | `preview/mermaid/`（W3 自研 flowchart/sequence/pie 子集：canvas 自绘、按源码·亮暗·宽度缓存、失败显示原因 + 源码） | 换图类型/语法改 `parse/`，换布局改 `flow/sequence/pie.rs` | 其它块 |
-| HTML | 同上 | `preview/html/`（图片先行：扫描器、白名单文本/kbd/link/br/hr、img/picture 暗色源、width、混排流式图片） | W4 余项：脚注/引用式链接/`==高亮==`/align 传播 | 其它块 |
-| 脚注 | 同上 | `preview/footnote.rs`（W0 定义行） | W4 上标/回链/跳转 | 其它块 |
+| HTML | 同上 | `preview/html/`（W4：手写扫描器、白名单块/行内、img/picture 暗色源与 width 边界、align 传播、h1-h6 字号、details 展开、混排流式图片） | 换扫描器/标签改 `parse.rs`/`build.rs`，换绘制改 `mod.rs` | 其它块 |
+| 脚注 | 同上 | `preview/footnote.rs`（W4：`FootnoteIndex` 编号 + 定义行编号/`↩` 回链；引用上标 + 内部 URL 跳转） | 换编号/跳转改 `footnote.rs` + `md_view::LinkClick` | 其它块 |
 | 图片 | 图片状态与尺寸查询 | `preview/md_image/`（W3：本地/data SVG 子集与 GIF 首帧、远程图片经 `aimio-update` 下载缓存 + `RemoteImages` 会话） | 换 SVG 子集改 `svg/`，换远程缓存改 `aimio-update::remote_image` | 排版 |
 | 绘制 | cpui 调用 | `preview/*` + `ui/` | 换渲染器时集中改这一层 | 解析与排版 |
 
 注：
 
 - 现阶段层间接口就是「函数 + 数据结构」，不预造 trait；出现第二个实现（例如表格自研与 cpui 内置并存）再抽接口——与 `TranslationProvider` 同理，有真实替换需求才抽象。
-- Phase-3 W0 已把代码/数学/Mermaid/HTML/脚注立成 `preview/` 下独立环节文件；`md_view` 只保留
-  块分发与通用块布局，不再往分发器里长分支。排版数值集中在 `document_theme::TYPOGRAPHY`。
+- Phase-3 W0 已把代码/数学/Mermaid/HTML/脚注立成 `preview/` 下独立环节文件，`md_view` 只保留块分发与通用块布局；排版数值集中在 `document_theme::TYPOGRAPHY`。
 - Phase-3 W1 代码块增强在 `code.rs` + `highlight/`：词法高亮只保留按行状态机扫描并改写为字节
   偏移，`HighlightCache`（内容哈希 LRU 上限 64）与折行/复制反馈会话状态挂 `App::code_session`；
   `CodeCtx` 把会话句柄沿 `md_view` 递归透传；语法色表 `SyntaxColors` 归 `document_theme`。
@@ -198,14 +198,15 @@ crates/aimio-app/src/
   （不撑行高、失败回退原文）；`MathCache`（源码+显示模式+字号+颜色，上限 128，失败也缓存）
   挂 `App::math_cache`，经 `CodeCtx.math` 透传；`MathSpec` 进 `TYPOGRAPHY`；20 个 KaTeX 字体注册成
   8 个固定顺序的 `FontKind::Custom(0..7)` 栈（`preview/fonts.rs` 常量）。
-- 含行内公式的段落/标题不走 `rich_text`（runs 无法嵌入自绘盒子），由 `math/inline.rs` 整段 `canvas` 自绘并保留链接点击；不含公式的段落零回归。
+- 含行内公式的段落/标题不走 `rich_text`，由 `math/inline.rs` 整段 `canvas` 自绘并保留链接点击；不含公式的段落零回归。
 - Phase-3 W3 图表与图片：Mermaid 解析适配 plinth-markdown（Apache-2.0 声明保留）、布局参考
   plinth-typeset `diagram` 自研，`MermaidCache` 按（源码+亮暗+宽度+底色）LRU 64；图片
   `md_image/` 含 SVG 子集（渐变近似、`<image>` 忽略、圆弧/`<use>` 占位）与 GIF 首帧；远程
   下载/缓存只在 `aimio-update::remote_image`，`RemoteImages` 后台线程+`mpsc`+`ui.waker()`。
   W3 验收修正：`html/` 先行 HTML 白名单图片部分（`img`/`picture` 暗色源、内联混排、流式
   图片、width）；`BlockWindow` 仅在连续同窗口帧回填测量，目录跳转按实际渲染对齐（P-018）；
-  `diagram_theme` 提供 `DiagramSpec`/`DiagramColors`。HTML 余项（脚注/引用/`==高亮==`）待 W4。
+  `diagram_theme` 提供 `DiagramSpec`/`DiagramColors`。
+- Phase-3 W4：HTML align/`h1-h6`/details/width 边界、脚注编号+`↩`+跳转、引用解析、`==高亮==` 落地；拆分 `md_extra.rs`/`math/inline_tests.rs`；详见 [04-w4 设计稿](../design/specs/phase-3/04-w4-html-footnotes-highlight.md)。
 
 ### 动效层（组件化边界）
 

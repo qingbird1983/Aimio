@@ -7,13 +7,28 @@
 
 use std::path::Path;
 
-use aimio_md::{Align as MdAlign, Document, Node, NodeKind};
-use cpui::{IconName, TableColumn};
+use aimio_md::{Document, Node, NodeKind};
 
 use crate::preview::document_theme::{DocumentColors, HeadingSpec, TYPOGRAPHY};
-use crate::preview::md_inline::{plain_text, render_runs_weighted};
+use crate::preview::md_extra::{open_in_browser, render_frontmatter, render_table};
+use crate::preview::md_inline::{image_source, render_runs_weighted};
 use crate::preview::md_window::BlockWindow;
-use crate::preview::{code, footnote, html, math, md_image, mermaid};
+use crate::preview::{
+    code, footnote,
+    footnote::{FOOTNOTE_DEF_PREFIX, FOOTNOTE_REF_PREFIX},
+    html, math, md_image, mermaid,
+};
+
+/// 行内链接点击的结果：翻译入口、脚注跳转，或（普通外链）已在 `click_link` 内直接打开。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum LinkClick {
+    /// 「翻译此段」单元键（译文视图消费）。
+    Translate(String),
+    /// 正文脚注引用 → 跳对应编号的脚注定义。
+    FootnoteDef(u32),
+    /// 脚注 `↩` 回链 → 跳对应编号的首次引用处。
+    FootnoteRef(u32),
+}
 
 /// 目录定位结果:标题块相对内容顶的 y(滚动跟随)与跳转目标位置。
 pub(crate) struct OutlineMap {
@@ -23,6 +38,8 @@ pub(crate) struct OutlineMap {
     pub(crate) jump: Option<f32>,
     /// `jump` 是否是本帧实际渲染的目标块窗口 y(而非估计内容坐标)。
     pub(crate) jump_rendered: bool,
+    /// 本帧点击了脚注引用/回链时要跳转的顶层块索引。
+    pub(crate) link_jump: Option<usize>,
 }
 
 /// 相邻顶层块的上下间距：标题取规格表，其余块取 block_gap。
@@ -52,10 +69,12 @@ pub(crate) fn render_document(
     offset: f32,
     code: &mut code::CodeCtx<'_>,
 ) -> OutlineMap {
+    code.footnotes = footnote::FootnoteIndex::build(doc);
     let mut map = OutlineMap {
         tops: Vec::new(),
         jump: None,
         jump_rendered: false,
+        link_jump: None,
     };
     let plan = window.plan(doc, offset, ui.window_size().1);
     let stable = window.same_range(plan.start, plan.end);
@@ -84,6 +103,13 @@ pub(crate) fn render_document(
             block_spacing(&blocks[plan.start - 1], plan.start - 1).1
         };
         for (index, block) in blocks.iter().enumerate().take(plan.end).skip(plan.start) {
+            // 引用式链接/图片定义块不显示、不占高、不打断相邻块间距。
+            if matches!(block.kind(), NodeKind::Definition { .. }) {
+                if stable {
+                    window.measure(index, 1.0);
+                }
+                continue;
+            }
             let (before, after) = block_spacing(block, index);
             let gap = if index == 0 {
                 0.
@@ -126,6 +152,13 @@ pub(crate) fn render_document(
         map.jump = Some(y);
         map.jump_rendered = true;
     }
+    if let Some(click) = links {
+        map.link_jump = match click {
+            LinkClick::FootnoteDef(number) => code.footnotes.def_block(number),
+            LinkClick::FootnoteRef(number) => code.footnotes.ref_block(number),
+            LinkClick::Translate(_) => None,
+        };
+    }
     map
 }
 
@@ -138,7 +171,8 @@ pub(crate) fn render_markdown(
     doc: &Document,
     colors: &DocumentColors,
     code: &mut code::CodeCtx<'_>,
-) -> Option<String> {
+) -> Option<LinkClick> {
+    code.footnotes = footnote::FootnoteIndex::build(doc);
     let mut links = None;
     // list 的行容器是 row:整行包一个 column,多个块才上下排列(对照 = 原文在上、译文在下)。
     ui.column().w_fill().children(|ui| {
@@ -163,7 +197,7 @@ pub(crate) fn render_block(
     node: &Node,
     colors: &DocumentColors,
     depth: usize,
-    links: &mut Option<String>,
+    links: &mut Option<LinkClick>,
     code: &mut code::CodeCtx<'_>,
 ) {
     render_block_inner(ui, base, doc, node, colors, depth, links, false, code);
@@ -178,33 +212,49 @@ fn render_block_inner(
     node: &Node,
     colors: &DocumentColors,
     depth: usize,
-    links: &mut Option<String>,
+    links: &mut Option<LinkClick>,
     first_h1: bool,
     code: &mut code::CodeCtx<'_>,
 ) {
     match node.kind() {
         NodeKind::Paragraph => {
             // 独立成块的图片(mdast 里图片总在段落内):按块级图片渲染并居中。
-            if let [only] = node.children()
-                && let NodeKind::Image { alt, url, .. } = only.kind()
-            {
-                md_image::render_image(ui, base, url, alt, colors, &mut *code.remote, code.locale);
-                return;
+            if let [only] = node.children() {
+                if let Some((url, alt)) = image_source(doc, only) {
+                    md_image::render_image(
+                        ui,
+                        base,
+                        &url,
+                        &alt,
+                        colors,
+                        &mut *code.remote,
+                        code.locale,
+                    );
+                    return;
+                }
+                // `[![alt](img.png)](https://…)` / 引用式图片：链接包图片同样按块级图片显示。
+                if matches!(only.kind(), NodeKind::Link { .. })
+                    && let [inner] = only.children()
+                    && let Some((url, alt)) = image_source(doc, inner)
+                {
+                    md_image::render_image(
+                        ui,
+                        base,
+                        &url,
+                        &alt,
+                        colors,
+                        &mut *code.remote,
+                        code.locale,
+                    );
+                    return;
+                }
             }
-            // `[![alt](img.png)](https://…)`：链接包图片同样按块级图片显示。
-            if let [only] = node.children()
-                && matches!(only.kind(), NodeKind::Link { .. })
-                && let [inner] = only.children()
-                && let NodeKind::Image { alt, url, .. } = inner.kind()
-            {
-                md_image::render_image(ui, base, url, alt, colors, &mut *code.remote, code.locale);
-                return;
-            }
-            if html::node_has_image(node) {
+            if html::node_has_image(doc, node) {
                 html::render_paragraph(ui, base, doc, node, colors, links, code);
                 return;
             }
             if math::has_inline_math(node) {
+                let footnotes = &code.footnotes;
                 math::inline::render_paragraph(
                     ui,
                     doc,
@@ -216,17 +266,29 @@ fn render_block_inner(
                         weight: None,
                     },
                     links,
+                    footnotes,
                     &mut *code.math,
                 );
             } else {
+                let footnotes = &code.footnotes;
                 ui.column().w_fill().children(|ui| {
-                    render_runs_paragraph(ui, doc, node, colors, links);
+                    render_runs_paragraph(ui, doc, node, colors, links, footnotes);
                 });
             }
         }
         NodeKind::Heading { depth: level } => {
             let spec = TYPOGRAPHY.heading_at(*level, first_h1);
-            render_heading(ui, doc, node, colors, spec, links, &mut *code.math);
+            let footnotes = &code.footnotes;
+            render_heading(
+                ui,
+                doc,
+                node,
+                colors,
+                spec,
+                links,
+                footnotes,
+                &mut *code.math,
+            );
         }
         NodeKind::Blockquote => {
             render_quote(ui, base, doc, node, colors, depth, links, code);
@@ -269,7 +331,8 @@ fn render_block_inner(
             md_image::render_image(ui, base, url, alt, colors, &mut *code.remote, code.locale);
         }
         NodeKind::FootnoteDefinition { .. } => {
-            footnote::render_definition(ui, doc, node, colors, links);
+            let footnotes = &code.footnotes;
+            footnote::render_definition(ui, doc, node, colors, links, footnotes);
         }
         NodeKind::Definition { .. } => {}
         // 其他(解析库产出未建模):原文切片原样呈现。
@@ -290,7 +353,8 @@ fn render_heading(
     node: &Node,
     colors: &DocumentColors,
     spec: HeadingSpec,
-    links: &mut Option<String>,
+    links: &mut Option<LinkClick>,
+    footnotes: &footnote::FootnoteIndex,
     math_cache: &mut math::MathCache,
 ) {
     if math::has_inline_math(node) {
@@ -305,13 +369,21 @@ fn render_heading(
                 weight: Some(TYPOGRAPHY.heading_weight),
             },
             links,
+            footnotes,
             math_cache,
         );
         return;
     }
     let element = ui
         .rich_text::<String>(|t| {
-            render_runs_weighted(t, doc, node, colors, Some(TYPOGRAPHY.heading_weight));
+            render_runs_weighted(
+                t,
+                doc,
+                node,
+                colors,
+                Some(TYPOGRAPHY.heading_weight),
+                footnotes,
+            );
         })
         .line_height(spec.line_height)
         .text_size(spec.size);
@@ -320,18 +392,19 @@ fn render_heading(
     }
 }
 
-/// 行内 runs 段落;普通链接打开浏览器,「翻译此段」记进 `links`。
+/// 行内 runs 段落;普通链接打开浏览器,「翻译此段」/脚注跳转记进 `links`。
 pub(crate) fn render_runs_paragraph(
     ui: &mut cpui::Ui<'_>,
     doc: &Document,
     node: &Node,
     colors: &DocumentColors,
-    links: &mut Option<String>,
+    links: &mut Option<LinkClick>,
+    footnotes: &footnote::FootnoteIndex,
 ) {
     // 行高交给文字自身:wrap 后按行数长高;手动给容器定高会把多行段落压成一行。
     let element = ui
         .rich_text::<String>(|t| {
-            render_runs_weighted(t, doc, node, colors, None);
+            render_runs_weighted(t, doc, node, colors, None, footnotes);
         })
         .line_height(TYPOGRAPHY.body.line_height)
         .text_size(TYPOGRAPHY.body.size);
@@ -340,12 +413,27 @@ pub(crate) fn render_runs_paragraph(
     }
 }
 
-/// 链接点击:内部「翻译此段」交回调用方,其余开系统浏览器。
-pub(crate) fn click_link(url: &str, links: &mut Option<String>) {
-    match url.strip_prefix(aimio_translate::TRANSLATE_LINK_PREFIX) {
-        Some(key) => *links = Some(key.to_owned()),
-        None => open_in_browser(url),
+/// 链接点击:内部「翻译此段」/脚注跳转交回调用方,其余开系统浏览器。
+pub(crate) fn click_link(url: &str, links: &mut Option<LinkClick>) {
+    if let Some(key) = url.strip_prefix(aimio_translate::TRANSLATE_LINK_PREFIX) {
+        *links = Some(LinkClick::Translate(key.to_owned()));
+        return;
     }
+    if let Some(number) = url
+        .strip_prefix(FOOTNOTE_DEF_PREFIX)
+        .and_then(|rest| rest.parse::<u32>().ok())
+    {
+        *links = Some(LinkClick::FootnoteDef(number));
+        return;
+    }
+    if let Some(number) = url
+        .strip_prefix(FOOTNOTE_REF_PREFIX)
+        .and_then(|rest| rest.parse::<u32>().ok())
+    {
+        *links = Some(LinkClick::FootnoteRef(number));
+        return;
+    }
+    open_in_browser(url);
 }
 
 /// 引用:左竖线 + 次要色内容,内部递归(嵌套引用加深)。
@@ -357,7 +445,7 @@ fn render_quote(
     node: &Node,
     colors: &DocumentColors,
     depth: usize,
-    links: &mut Option<String>,
+    links: &mut Option<LinkClick>,
     code: &mut code::CodeCtx<'_>,
 ) {
     let spec = &TYPOGRAPHY.quote;
@@ -397,7 +485,7 @@ fn render_list(
     colors: &DocumentColors,
     marker: ListMarker,
     depth: usize,
-    links: &mut Option<String>,
+    links: &mut Option<LinkClick>,
     code: &mut code::CodeCtx<'_>,
 ) {
     let indent = TYPOGRAPHY.list.indent * depth as f32;
@@ -434,165 +522,4 @@ fn render_list(
                 });
             }
         });
-}
-
-/// frontmatter 元数据表:默认折叠为一行(首行摘要 + 展开/收起),展开后 `key: value` 列表。
-fn render_frontmatter(ui: &mut cpui::Ui<'_>, value: &str, colors: &DocumentColors) {
-    let open = ui.local_mut("aimio-frontmatter-open", || false, |open| *open);
-    let summary = value
-        .lines()
-        .find(|line| line.trim_start().starts_with("title:"))
-        .or_else(|| value.lines().next())
-        .unwrap_or("")
-        .trim()
-        .to_owned();
-    ui.row().w_fill().items_center().gap(4).children(|ui| {
-        if ui
-            .button("")
-            .ghost()
-            .small()
-            .icon(if open {
-                IconName::ChevronDown
-            } else {
-                IconName::ChevronRight
-            })
-            .clicked()
-        {
-            ui.local_mut(
-                "aimio-frontmatter-open",
-                || false,
-                |open| {
-                    *open = !*open;
-                },
-            );
-        }
-        ui.text(summary).text_color(colors.caption);
-    });
-    if !open {
-        return;
-    }
-    let spec = &TYPOGRAPHY.code;
-    ui.column()
-        .w_fill()
-        .bg(colors.code_bg)
-        .border(spec.border, colors.border)
-        .rounded(spec.radius)
-        .p(spec.padding)
-        .gap(2)
-        .children(|ui| {
-            for line in value.lines() {
-                let Some((key, val)) = line.split_once(':') else {
-                    continue;
-                };
-                ui.row().w_fill().gap(8).children(|ui| {
-                    ui.text(key.trim().to_owned()).text_color(colors.caption);
-                    ui.text(val.trim().to_owned()).text_color(colors.text);
-                });
-            }
-        });
-}
-
-/// 表格:cpui 虚拟 table(表头 = 第一行;列对齐按 GFM align)。
-fn render_table(ui: &mut cpui::Ui<'_>, node: &Node, colors: &DocumentColors, align: &[MdAlign]) {
-    let rows: Vec<Vec<String>> = node
-        .children()
-        .iter()
-        .map(|row| row.children().iter().map(plain_text).collect())
-        .collect();
-    let Some(header) = rows.first() else {
-        return;
-    };
-    // 列宽按内容比例分配(每列取最长字符数,收界 4..32);原版表格列宽同样由内容决定。
-    let width_count = header.len();
-    let mut weights = vec![4usize; width_count];
-    for row in &rows {
-        for (index, cell) in row.iter().enumerate().take(width_count) {
-            weights[index] = weights[index].max(cell.chars().count()).clamp(4, 32);
-        }
-    }
-    let total: usize = weights.iter().sum();
-    let available = ui.available_width();
-    let spec = &TYPOGRAPHY.table;
-    let columns: Vec<TableColumn> = header
-        .iter()
-        .enumerate()
-        .map(|(index, label)| {
-            let share = weights[index] as f32 / total.max(1) as f32;
-            let mut column = TableColumn::new(label.as_str()).w(available * share);
-            if let Some(cell_align) = align.get(index) {
-                column = match cell_align {
-                    MdAlign::Center => column.align(cpui::Align::Center),
-                    MdAlign::Right => column.align(cpui::Align::End),
-                    MdAlign::None | MdAlign::Left => column,
-                };
-            }
-            column
-        })
-        .collect();
-    let body: &[Vec<String>] = rows.get(1..).unwrap_or(&[]);
-    ui.table(&columns, body.len())
-        .row_height(spec.row_height())
-        .show(|row, index| {
-            if let Some(cells) = body.get(index) {
-                for cell in cells {
-                    row.text(cell.clone()).text_size(spec.size);
-                }
-            }
-        });
-    let _ = colors;
-}
-
-/// 只打开有明确协议的链接：文档内容不可信，别把任意字符串交给系统。
-fn openable_link(url: &str) -> bool {
-    let lower = url.trim().to_ascii_lowercase();
-    ["http://", "https://", "mailto:"]
-        .iter()
-        .any(|scheme| lower.starts_with(scheme))
-}
-
-/// 链接点击:系统默认浏览器打开(Windows 用协议处理器;macOS `open`;Linux `xdg-open`)。
-///
-/// Windows 不走 `cmd /c start`：`cmd` 会把 URL 里的 `&` / `|` 当命令分隔符，
-/// 恶意文档的链接因此可以执行任意命令。`rundll32 url.dll,FileProtocolHandler`
-/// 直接接收一个参数，不经过 shell。
-pub(crate) fn open_in_browser(url: &str) {
-    let url = url.trim();
-    if !openable_link(url) {
-        return;
-    }
-    #[cfg(target_os = "windows")]
-    let mut command = {
-        let mut command = std::process::Command::new("rundll32.exe");
-        command.args(["url.dll,FileProtocolHandler", url]);
-        command
-    };
-    #[cfg(target_os = "macos")]
-    let mut command = {
-        let mut command = std::process::Command::new("open");
-        command.arg(url);
-        command
-    };
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-    let mut command = {
-        let mut command = std::process::Command::new("xdg-open");
-        command.arg(url);
-        command
-    };
-    let _ = command.spawn();
-}
-
-#[cfg(test)]
-mod link_tests {
-    use super::openable_link;
-
-    #[test]
-    fn only_explicit_web_and_mail_links_are_opened() {
-        assert!(openable_link("https://example.com/a?b=1&c=2"));
-        assert!(openable_link("HTTP://Example.com"));
-        assert!(openable_link("mailto:a@example.com"));
-        assert!(!openable_link("javascript:alert(1)"));
-        assert!(!openable_link("file:///C:/Windows/System32/calc.exe"));
-        assert!(!openable_link("calc.exe"));
-        assert!(!openable_link(""));
-    }
 }

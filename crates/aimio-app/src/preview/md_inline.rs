@@ -10,6 +10,7 @@ use aimio_md::{Document, Node, NodeKind};
 use cpui::RichTextUi;
 
 use crate::preview::document_theme::DocumentColors;
+use crate::preview::footnote::{FOOTNOTE_DEF_PREFIX, FootnoteIndex, superscript};
 
 /// 累积的行内样式(嵌套叠加;run 一次性给出全部)。
 #[derive(Clone, Copy, Default)]
@@ -17,18 +18,21 @@ struct Inline {
     bold: bool,
     italic: bool,
     strike: bool,
+    /// `==高亮==` 底色。
+    highlight: bool,
     /// 显式字重(标题 500;正文不设)。
     weight: Option<u16>,
 }
 
-/// 渲染任意一组行内子节点（HTML/图片混排段落分段用），默认样式。
+/// 渲染任意一组行内子节点（HTML/图片混排段落分段与脚注定义用），默认样式。
 pub(crate) fn render_children(
     t: &mut RichTextUi<'_, '_, String>,
     doc: &Document,
     children: &[Node],
     colors: &DocumentColors,
+    footnotes: &FootnoteIndex,
 ) {
-    render_children_runs(t, doc, children, colors, Inline::default());
+    render_children_runs(t, doc, children, colors, Inline::default(), footnotes);
 }
 
 /// 渲染一个块节点的全部行内子节点(链接键 = url 字符串);整段可套显式字重(标题)。
@@ -38,6 +42,7 @@ pub(crate) fn render_runs_weighted(
     node: &Node,
     colors: &DocumentColors,
     weight: Option<u16>,
+    footnotes: &FootnoteIndex,
 ) {
     render_children_runs(
         t,
@@ -48,6 +53,7 @@ pub(crate) fn render_runs_weighted(
             weight,
             ..Inline::default()
         },
+        footnotes,
     );
 }
 
@@ -57,9 +63,10 @@ fn render_children_runs(
     children: &[Node],
     colors: &DocumentColors,
     style: Inline,
+    footnotes: &FootnoteIndex,
 ) {
     for child in children {
-        render_one_run(t, doc, child, colors, style);
+        render_one_run(t, doc, child, colors, style, footnotes);
     }
 }
 
@@ -69,6 +76,7 @@ fn render_one_run(
     node: &Node,
     colors: &DocumentColors,
     style: Inline,
+    footnotes: &FootnoteIndex,
 ) {
     match node.kind() {
         NodeKind::Text { value } => {
@@ -85,6 +93,7 @@ fn render_one_run(
                     bold: true,
                     ..style
                 },
+                footnotes,
             );
         }
         NodeKind::Emphasis => {
@@ -97,6 +106,7 @@ fn render_one_run(
                     italic: true,
                     ..style
                 },
+                footnotes,
             );
         }
         NodeKind::Delete => {
@@ -109,10 +119,34 @@ fn render_one_run(
                     strike: true,
                     ..style
                 },
+                footnotes,
+            );
+        }
+        NodeKind::Highlight => {
+            render_children_runs(
+                t,
+                doc,
+                node.children(),
+                colors,
+                Inline {
+                    highlight: true,
+                    ..style
+                },
+                footnotes,
             );
         }
         NodeKind::InlineCode { value } => {
-            t.code(value.clone());
+            let run = t.code(value.clone());
+            // 行内代码保留自身 muted 底，不被 `==高亮==` 底色覆盖。
+            apply_style(
+                run,
+                colors,
+                Inline {
+                    highlight: false,
+                    ..style
+                },
+                false,
+            );
         }
         NodeKind::InlineMath { value } => {
             // KaTeX 自绘排版随渲染升级阶段;基础版原样呈现。
@@ -128,6 +162,16 @@ fn render_one_run(
             let run = t.link(label, url.clone());
             apply_style(run, colors, style, true);
         }
+        NodeKind::LinkReference { identifier, .. } => {
+            if let Some(definition) = doc.link_definition(identifier) {
+                let label = plain_text(node);
+                let run = t.link(label, definition.url);
+                apply_style(run, colors, style, true);
+            } else {
+                let run = t.text(doc.slice(node));
+                apply_style(run, colors, style, false);
+            }
+        }
         NodeKind::Image { alt, url, .. } => {
             // 行内图片以链接形式呈现(点击可开);独立块级图片由 md_view 渲染位图。
             let label = if alt.is_empty() {
@@ -138,26 +182,59 @@ fn render_one_run(
             let run = t.link(label, url.clone());
             apply_style(run, colors, style, true);
         }
-        NodeKind::Break => {
-            t.text("\n");
-        }
-        NodeKind::LinkReference { .. } | NodeKind::ImageReference { .. } => {
-            let run = t.text(doc.slice(node));
-            apply_style(run, colors, style, false);
-        }
-        NodeKind::FootnoteReference { .. } => {
-            let run = t.text(doc.slice(node));
-            apply_style(run, colors, style, false);
-        }
-        // 其他行内节点(解析库产出未建模)按原文切片呈现。
-        _ => {
-            if !node.children().is_empty() {
-                render_children_runs(t, doc, node.children(), colors, style);
+        NodeKind::ImageReference {
+            identifier, alt, ..
+        } => {
+            if let Some(definition) = doc.link_definition(identifier) {
+                let label = if alt.is_empty() {
+                    format!("🖼 {}", definition.url)
+                } else {
+                    format!("🖼 {alt}")
+                };
+                let run = t.link(label, definition.url);
+                apply_style(run, colors, style, true);
             } else {
                 let run = t.text(doc.slice(node));
                 apply_style(run, colors, style, false);
             }
         }
+        NodeKind::Break => {
+            t.text("\n");
+        }
+        NodeKind::FootnoteReference { identifier, .. } => {
+            if let Some(number) = footnotes.number(identifier) {
+                let run = t.link(
+                    superscript(number),
+                    format!("{FOOTNOTE_DEF_PREFIX}{number}"),
+                );
+                apply_style(run, colors, style, true);
+            } else {
+                let run = t.text(doc.slice(node));
+                apply_style(run, colors, style, false);
+            }
+        }
+        // 其他行内节点(解析库产出未建模)按原文切片呈现。
+        _ => {
+            if !node.children().is_empty() {
+                render_children_runs(t, doc, node.children(), colors, style, footnotes);
+            } else {
+                let run = t.text(doc.slice(node));
+                apply_style(run, colors, style, false);
+            }
+        }
+    }
+}
+
+/// 图片节点 → (url, alt)：`Image` 直接取，`ImageReference` 查定义（无定义返回 `None`）。
+pub(crate) fn image_source(doc: &Document, node: &Node) -> Option<(String, String)> {
+    match node.kind() {
+        NodeKind::Image { alt, url, .. } => Some((url.clone(), alt.clone())),
+        NodeKind::ImageReference {
+            identifier, alt, ..
+        } => doc
+            .link_definition(identifier)
+            .map(|definition| (definition.url, alt.clone())),
+        _ => None,
     }
 }
 
@@ -174,6 +251,11 @@ fn apply_style(run: cpui::TextRun<'_>, colors: &DocumentColors, style: Inline, l
     } else {
         run
     };
+    let run = if style.highlight {
+        run.bg(colors.highlight_bg)
+    } else {
+        run
+    };
     if !link {
         run.text_color(colors.text);
     }
@@ -184,7 +266,7 @@ pub(crate) fn plain_text(node: &Node) -> String {
     match node.kind() {
         NodeKind::Text { value } => value.clone(),
         NodeKind::InlineCode { value } => value.clone(),
-        NodeKind::Image { alt, .. } => alt.clone(),
+        NodeKind::Image { alt, .. } | NodeKind::ImageReference { alt, .. } => alt.clone(),
         NodeKind::Break => " ".to_owned(),
         _ => node.children().iter().map(plain_text).collect(),
     }

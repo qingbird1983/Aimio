@@ -1,6 +1,15 @@
-//! HTML 片段 → 块/行内片段的组装（类型、collect、img/picture/width 解析）。
+//! HTML 片段 → 块/行内片段的组装（类型、collect、img/picture/width 解析、对齐传播）。
 
 use super::parse::{self, Element, Node};
+
+/// 块级对齐（`align` 属性 / `text-align` 内联样式 / `<center>`）。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum Align {
+    #[default]
+    Left,
+    Center,
+    Right,
+}
 
 #[derive(Clone, Default)]
 pub(super) struct InlineStyle {
@@ -8,6 +17,8 @@ pub(super) struct InlineStyle {
     pub(super) italic: bool,
     pub(super) code: bool,
     pub(super) link: Option<String>,
+    /// 块级对齐：`None` = 未显式指定（文本左对齐、图片默认居中）。
+    pub(super) align: Option<Align>,
 }
 
 #[derive(Clone)]
@@ -30,10 +41,19 @@ pub(super) struct ImageSpec {
     pub(super) src: String,
     pub(super) alt: String,
     pub(super) width: Option<WidthSpec>,
+    pub(super) align: Align,
 }
 
 pub(super) enum Block {
-    Rich(Vec<Piece>),
+    Rich {
+        pieces: Vec<Piece>,
+        align: Align,
+    },
+    Heading {
+        level: u8,
+        pieces: Vec<Piece>,
+        align: Align,
+    },
     Image(ImageSpec),
     Divider,
     Break,
@@ -50,7 +70,7 @@ pub(super) fn blocks_of(value: &str, dark: bool) -> Vec<Block> {
         &InlineStyle::default(),
         dark,
     );
-    flush_runs(&mut blocks, &mut runs);
+    flush_runs(&mut blocks, &mut runs, &InlineStyle::default());
     blocks
 }
 
@@ -80,22 +100,22 @@ fn collect_element(
     match name {
         "script" | "style" | "template" | "noscript" | "head" | "title" => {}
         "br" => {
-            flush_runs(blocks, runs);
+            flush_runs(blocks, runs, style);
             blocks.push(Block::Break);
         }
         "hr" => {
-            flush_runs(blocks, runs);
+            flush_runs(blocks, runs, style);
             blocks.push(Block::Divider);
         }
         "img" => {
-            flush_runs(blocks, runs);
-            if let Some(image) = image_spec(element) {
+            flush_runs(blocks, runs, style);
+            if let Some(image) = image_spec(element, style.align) {
                 blocks.push(image);
             }
         }
         "picture" => {
-            flush_runs(blocks, runs);
-            if let Some(image) = picture_spec(element, dark) {
+            flush_runs(blocks, runs, style);
+            if let Some(image) = picture_spec(element, dark, style.align) {
                 blocks.push(image);
             }
         }
@@ -131,16 +151,87 @@ fn collect_element(
         | "details" | "summary" | "aside" | "nav" | "figure" | "figcaption" | "blockquote"
         | "dl" | "dt" | "dd" | "ul" | "ol" | "li" | "table" | "thead" | "tbody" | "tr" | "td"
         | "th" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
-            flush_runs(blocks, runs);
+            flush_runs(blocks, runs, style);
             let mut next = style.clone();
+            if let Some(align) = element_align(element) {
+                next.align = Some(align);
+            }
             if matches!(name, "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "summary") {
                 next.bold = true;
             }
-            collect(&element.children, blocks, runs, &next, dark);
-            flush_runs(blocks, runs);
+            if matches!(name, "h1" | "h2" | "h3" | "h4" | "h5" | "h6") {
+                let level = name[1..].parse::<u8>().unwrap_or(1);
+                let align = next.align.unwrap_or(Align::Left);
+                let mut heading_blocks = Vec::new();
+                let mut heading_runs = Vec::new();
+                collect(
+                    &element.children,
+                    &mut heading_blocks,
+                    &mut heading_runs,
+                    &next,
+                    dark,
+                );
+                flush_runs(&mut heading_blocks, &mut heading_runs, &next);
+                if heading_blocks
+                    .iter()
+                    .all(|block| matches!(block, Block::Rich { .. }))
+                {
+                    let mut pieces = Vec::new();
+                    for block in heading_blocks {
+                        if let Block::Rich {
+                            pieces: mut inner, ..
+                        } = block
+                        {
+                            pieces.append(&mut inner);
+                        }
+                    }
+                    if !pieces.is_empty() {
+                        blocks.push(Block::Heading {
+                            level,
+                            pieces,
+                            align,
+                        });
+                    }
+                } else {
+                    // 标题里夹了图片等非行内块：退化为普通块序列，内容不丢。
+                    blocks.extend(heading_blocks);
+                }
+            } else {
+                collect(&element.children, blocks, runs, &next, dark);
+                flush_runs(blocks, runs, &next);
+            }
         }
-        // 行内容器与未知标签：保留文字内容，透传样式。
+        // 行内容器（span 等）与未知标签：保留文字内容，透传样式。
         _ => collect(&element.children, blocks, runs, style, dark),
+    }
+}
+
+/// 容器的块级对齐：`<center>` 固定居中；否则看 `align` 属性或内联 `text-align`。
+fn element_align(element: &Element) -> Option<Align> {
+    if element.name == "center" {
+        return Some(Align::Center);
+    }
+    if let Some(align) = element.attr("align").and_then(parse_align) {
+        return Some(align);
+    }
+    let style = element.attr("style")?;
+    for declaration in style.split(';') {
+        let Some((key, value)) = declaration.split_once(':') else {
+            continue;
+        };
+        if key.trim().eq_ignore_ascii_case("text-align") {
+            return parse_align(value);
+        }
+    }
+    None
+}
+
+fn parse_align(raw: &str) -> Option<Align> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "center" => Some(Align::Center),
+        "right" => Some(Align::Right),
+        "left" | "justify" => Some(Align::Left),
+        _ => None,
     }
 }
 
@@ -179,7 +270,7 @@ fn push_text(text: &str, runs: &mut Vec<Piece>, style: &InlineStyle) {
     });
 }
 
-fn flush_runs(blocks: &mut Vec<Block>, runs: &mut Vec<Piece>) {
+fn flush_runs(blocks: &mut Vec<Block>, runs: &mut Vec<Piece>, style: &InlineStyle) {
     if runs.is_empty() {
         return;
     }
@@ -192,11 +283,14 @@ fn flush_runs(blocks: &mut Vec<Block>, runs: &mut Vec<Piece>) {
         }
     }
     if pieces.iter().any(|piece| !piece.text.trim().is_empty()) {
-        blocks.push(Block::Rich(pieces));
+        blocks.push(Block::Rich {
+            pieces,
+            align: style.align.unwrap_or(Align::Left),
+        });
     }
 }
 
-fn image_spec(element: &Element) -> Option<Block> {
+fn image_spec(element: &Element, align: Option<Align>) -> Option<Block> {
     let src = element
         .attr("src")
         .map(str::trim)
@@ -207,12 +301,13 @@ fn image_spec(element: &Element) -> Option<Block> {
         src: src.to_owned(),
         alt,
         width,
+        align: align.unwrap_or(Align::Center),
     }))
 }
 
-fn picture_spec(picture: &Element, dark: bool) -> Option<Block> {
+fn picture_spec(picture: &Element, dark: bool, align: Option<Align>) -> Option<Block> {
     let img = find_descendant(picture, "img")?;
-    let mut block = image_spec(img)?;
+    let mut block = image_spec(img, align)?;
     if dark
         && let Some(source) = find_descendant(picture, "source")
         && source
@@ -267,17 +362,23 @@ fn width_attr(element: &Element) -> Option<WidthSpec> {
 
 fn parse_width(raw: &str) -> Option<WidthSpec> {
     let value = raw.trim().trim_end_matches("!important").trim();
-    if let Some(percent) = value.strip_suffix('%') {
-        let fraction = percent.trim().parse::<f32>().ok()? / 100.0;
-        return (fraction > 0.0).then_some(WidthSpec::Pct(fraction.min(1.0)));
+    if let Some(percent) = value.strip_suffix('%').or_else(|| value.strip_suffix("％")) {
+        let percent = percent.trim().parse::<f32>().ok()?;
+        if !percent.is_finite() || percent <= 0.0 {
+            return None;
+        }
+        return Some(WidthSpec::Pct((percent / 100.0).min(1.0)));
     }
-    let px = value
-        .trim_end_matches("px")
-        .trim_end_matches("PX")
-        .trim()
-        .parse::<f32>()
-        .ok()?;
-    (px > 0.0).then_some(WidthSpec::Px(px.min(4096.0)))
+    let number = value
+        .strip_suffix("px")
+        .or_else(|| value.strip_suffix("PX"))
+        .unwrap_or(value)
+        .trim();
+    let px = number.parse::<f32>().ok()?;
+    if !px.is_finite() || px <= 0.0 {
+        return None;
+    }
+    Some(WidthSpec::Px(px.min(4096.0)))
 }
 
 #[cfg(test)]
@@ -295,8 +396,23 @@ mod tests {
             &InlineStyle::default(),
             dark,
         );
-        flush_runs(&mut blocks, &mut runs);
+        flush_runs(&mut blocks, &mut runs, &InlineStyle::default());
         blocks
+    }
+
+    fn rich_text(blocks: &[Block]) -> String {
+        blocks
+            .iter()
+            .filter_map(|block| match block {
+                Block::Rich { pieces, .. } | Block::Heading { pieces, .. } => Some(
+                    pieces
+                        .iter()
+                        .map(|piece| piece.text.as_str())
+                        .collect::<String>(),
+                ),
+                _ => None,
+            })
+            .collect()
     }
 
     #[test]
@@ -310,6 +426,7 @@ mod tests {
             Block::Image(image) => {
                 assert_eq!(image.src, "a.png");
                 assert_eq!(image.alt, "A");
+                assert_eq!(image.align, Align::Center);
                 assert!(matches!(image.width, Some(WidthSpec::Pct(p)) if (p - 0.5).abs() < 1e-6));
             }
             _ => panic!("expected image"),
@@ -328,19 +445,102 @@ mod tests {
         };
         assert_eq!(src_of(&dark), "https://x/dark.png");
         assert_eq!(src_of(&light), "https://x/light.png");
+        // 无显式对齐的图片默认居中。
+        match &light[0] {
+            Block::Image(image) => assert_eq!(image.align, Align::Center),
+            _ => panic!("expected image"),
+        }
     }
 
     #[test]
-    fn empty_container_renders_nothing_and_unknown_tags_keep_text() {
+    fn align_propagates_nested_overrides_and_inline_style() {
+        let blocks = blocks_for(
+            r#"<div align="center"><p align="right">右</p><p>中</p><p style="text-align:right">右二</p></div><p style="text-align: center">样式居中</p><center>居中标签</center>"#,
+            false,
+        );
+        let rich: Vec<(String, Align)> = blocks
+            .iter()
+            .filter_map(|block| match block {
+                Block::Rich { pieces, align } => Some((
+                    pieces.iter().map(|p| p.text.as_str()).collect::<String>(),
+                    *align,
+                )),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            rich,
+            vec![
+                ("右".to_owned(), Align::Right),
+                ("中".to_owned(), Align::Center),
+                ("右二".to_owned(), Align::Right),
+                ("样式居中".to_owned(), Align::Center),
+                ("居中标签".to_owned(), Align::Center),
+            ]
+        );
+
+        // 图片继承容器对齐；内层 <p align=left> 覆盖外层 center。
+        let images = blocks_for(
+            r#"<div align="center"><img src="a.png"><p align="left"><img src="b.png"></p></div><img src="c.png">"#,
+            false,
+        );
+        let aligns: Vec<Align> = images
+            .iter()
+            .filter_map(|block| match block {
+                Block::Image(image) => Some(image.align),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(aligns, vec![Align::Center, Align::Left, Align::Center]);
+    }
+
+    #[test]
+    fn headings_details_and_unknown_tags_keep_content() {
+        let blocks = blocks_for(
+            "<h2>标题 <em>强调</em></h2><details><summary>摘要</summary><p>展开正文</p></details>",
+            false,
+        );
+        match &blocks[0] {
+            Block::Heading {
+                level,
+                pieces,
+                align,
+            } => {
+                assert_eq!(*level, 2);
+                assert_eq!(*align, Align::Left);
+                let text: String = pieces.iter().map(|p| p.text.as_str()).collect();
+                assert_eq!(text, "标题 强调");
+                assert!(pieces.iter().any(|p| p.italic));
+            }
+            _ => panic!("expected heading"),
+        }
+        assert!(rich_text(&blocks).contains("摘要"));
+        assert!(rich_text(&blocks).contains("展开正文"));
+
         assert!(blocks_for(r#"<div align="center">"#, false).is_empty());
         assert!(blocks_for("</div>", false).is_empty());
-        let blocks = blocks_for("<p>hello <weird>world</weird></p>", false);
-        match blocks.first() {
-            Some(Block::Rich(pieces)) => {
-                let text: String = pieces.iter().map(|piece| piece.text.as_str()).collect();
-                assert_eq!(text.trim(), "hello world");
-            }
-            _ => panic!("expected rich text"),
+        let unknown = blocks_for("<p>hello <weird>world</weird></p>", false);
+        assert_eq!(rich_text(&unknown).trim(), "hello world");
+    }
+
+    #[test]
+    fn width_bounds_reject_invalid_values() {
+        assert!(parse_width("NaN").is_none());
+        assert!(parse_width("inf").is_none());
+        assert!(parse_width("0").is_none());
+        assert!(parse_width("-20").is_none());
+        assert!(parse_width("0%").is_none());
+        assert!(parse_width("-5%").is_none());
+        assert!(parse_width("NaNpx").is_none());
+        assert!(parse_width("abc").is_none());
+        assert!(matches!(parse_width("120px"), Some(WidthSpec::Px(px)) if px == 120.0));
+        assert!(matches!(parse_width("120px !important"), Some(WidthSpec::Px(px)) if px == 120.0));
+        assert!(matches!(parse_width("99999"), Some(WidthSpec::Px(px)) if px == 4096.0));
+        assert!(matches!(parse_width("150%"), Some(WidthSpec::Pct(p)) if (p - 1.0).abs() < 1e-6));
+        let image = r#"<img src="a.png" width="NaN" style="width: 0px" alt="坏宽度">"#;
+        match &blocks_for(image, false)[0] {
+            Block::Image(image) => assert!(image.width.is_none()),
+            _ => panic!("expected image"),
         }
     }
 }

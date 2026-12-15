@@ -137,6 +137,8 @@ fn estimate(node: &Node) -> f32 {
             }
         }
         NodeKind::Math { .. } => TYPOGRAPHY.math.display_size * 1.6 + TYPOGRAPHY.math.pad_y * 2.,
+        // 引用式链接/图片定义块：隐藏且不占高（实测也回填 1px）。
+        NodeKind::Definition { .. } => 1.0,
         NodeKind::Paragraph => {
             let chars = chars(node) as f32;
             (chars / PARA_CHARS).ceil().max(1.) * body.line_height + gap
@@ -188,5 +190,15 @@ mod tests {
         // 标题与代码块都按类型估出正高度,不是统一的 0。
         assert!(plan.total > 0.);
         assert!(plan.tops.windows(2).all(|pair| pair[1] > pair[0]));
+    }
+
+    #[test]
+    fn definition_blocks_estimate_almost_no_height() {
+        let doc = Document::parse("[ref]: https://example.com\n\n正文段落\n").expect("parses");
+        let plan = window_with(&[]).plan(&doc, 0., 600.);
+        let definition = plan.tops[1] - plan.tops[0];
+        let paragraph = plan.tops[2] - plan.tops[1];
+        assert!(definition <= 2.0, "definition estimate: {definition}");
+        assert!(paragraph > 10.0, "paragraph estimate: {paragraph}");
     }
 }

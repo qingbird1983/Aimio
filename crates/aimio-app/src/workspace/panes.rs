@@ -143,6 +143,7 @@ fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
     );
     let mut jump = None;
     let mut jump_rendered = false;
+    let mut link_jump = None;
     let mut tops = Vec::new();
     let scroll = ui
         .scroll()
@@ -167,6 +168,7 @@ fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
                         );
                         jump = map.jump;
                         jump_rendered = map.jump_rendered;
+                        link_jump = map.link_jump;
                         tops = map.tops;
                     }
                 });
@@ -212,6 +214,12 @@ fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
         if app.jump_frames == 0 {
             app.jump_row = None;
         }
+    }
+    // 脚注引用/回链点击：下一帧进入目录跳转同款「估计跳 → 实测对齐」循环。
+    if let Some(block) = link_jump {
+        app.jump_row = Some(block);
+        app.jump_frames = 24;
+        app.jump_last = None;
     }
     let offset = requested.unwrap_or_else(|| ui.scroll_offset(&scroll));
     app.preview_scroll = offset;
