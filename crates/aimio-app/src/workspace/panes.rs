@@ -143,6 +143,8 @@ fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
         &mut lightbox,
         app.locale,
     );
+    // 整篇预览的脚注索引:解析落地时构建好的共享副本(审计 13·21)。
+    code.footnotes = std::rc::Rc::clone(&app.footnote_index);
     let mut jump = None;
     let mut jump_rendered = false;
     let mut link_jump = None;

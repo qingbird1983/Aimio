@@ -187,7 +187,7 @@ fn render_one_run(
         NodeKind::LinkReference { identifier, .. } => {
             if let Some(definition) = doc.link_definition(identifier) {
                 let label = plain_text(node);
-                let run = t.link(label, definition.url);
+                let run = t.link(label, definition.url.clone());
                 apply_style(run, colors, style, true);
             } else {
                 let run = t.text(doc.slice(node));
@@ -213,7 +213,7 @@ fn render_one_run(
                 } else {
                     format!("🖼 {alt}")
                 };
-                let run = t.link(label, definition.url);
+                let run = t.link(label, definition.url.clone());
                 apply_style(run, colors, style, true);
             } else {
                 let run = t.text(doc.slice(node));
@@ -255,7 +255,7 @@ pub(crate) fn image_source(doc: &Document, node: &Node) -> Option<(String, Strin
             identifier, alt, ..
         } => doc
             .link_definition(identifier)
-            .map(|definition| (definition.url, alt.clone())),
+            .map(|definition| (definition.url.clone(), alt.clone())),
         _ => None,
     }
 }

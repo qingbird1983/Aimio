@@ -11,14 +11,17 @@ pub(crate) use lang::Language;
 pub(crate) use lexer::{Token, TokenKind};
 
 use std::collections::HashMap;
+#[cfg(test)]
 use std::collections::hash_map::DefaultHasher;
+#[cfg(test)]
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 /// 单行最大字符数（与 plinth-core 一致；超长行不扫描，保持状态）。
 const MAX_LINE_CHARS: usize = 10_000;
-/// 高亮缓存条目上限（按块内容哈希 LRU）。
-const CACHE_LIMIT: usize = 64;
+/// 高亮缓存条目上限（按块内容哈希 LRU）。256：>64 个代码块的文档上下滚动时
+/// 旧上限会反复逐出、整块重词法（审计 13·34）；条目是行 token 列表，体积小。
+const CACHE_LIMIT: usize = 256;
 
 /// 解析围栏语言标识；未识别返回 `None`（未知语言回退纯文本）。
 pub(crate) fn resolve_fence(info: &str) -> Option<&'static Language> {
@@ -105,13 +108,15 @@ pub(crate) struct HighlightCache {
 }
 
 impl HighlightCache {
-    pub(crate) fn lines(
+    /// 按行高亮 `source`，缓存键由调用方提供（与块会话键共用一次内容哈希——
+    /// 审计 13·32：此前每帧对同一块做两次全量 SipHash）。
+    pub(crate) fn lines_cached(
         &mut self,
         language: Option<&'static Language>,
         source: &str,
+        key: u64,
     ) -> Rc<Vec<Vec<Token>>> {
         self.tick += 1;
-        let key = cache_key(language, source);
         if let Some(entry) = self.entries.get_mut(&key) {
             entry.used = self.tick;
             return Rc::clone(&entry.lines);
@@ -137,11 +142,18 @@ impl HighlightCache {
     }
 
     #[cfg(test)]
+    fn lines(&mut self, language: Option<&'static Language>, source: &str) -> Rc<Vec<Vec<Token>>> {
+        self.lines_cached(language, source, cache_key(language, source))
+    }
+
+    #[cfg(test)]
     fn len(&self) -> usize {
         self.entries.len()
     }
 }
 
+/// 与 `code.rs` 的 `hash_content` 同一口径（lang 标识 + 源码内容）。
+#[cfg(test)]
 fn cache_key(language: Option<&'static Language>, source: &str) -> u64 {
     let mut hasher = DefaultHasher::new();
     language.map(|language| language.id).hash(&mut hasher);

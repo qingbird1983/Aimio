@@ -55,6 +55,10 @@ impl std::error::Error for ParseError {}
 pub struct Document {
     source: String,
     root: Node,
+    /// 引用式链接/图片定义索引（解析落地时一次构建）：渲染每个引用式链接/图片
+    /// 都要查定义，全树递归搜索会把每次查找变成 O(文档节点数)——索引化后 O(1)
+    /// （审计 13·21）。
+    definitions: std::collections::HashMap<String, crate::references::LinkDefinition>,
 }
 
 impl Document {
@@ -77,9 +81,11 @@ impl Document {
         let whole = 0..source.len();
         let mut root = Node::from_mdast(root, &whole, source);
         root.split_highlights(source);
+        let definitions = crate::references::collect_definitions(&root);
         Ok(Document {
             source: source.to_owned(),
             root,
+            definitions,
         })
     }
 

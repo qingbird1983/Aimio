@@ -133,7 +133,7 @@ pub(crate) fn render_paragraph(
                 if let Some(definition) = doc.link_definition(identifier) {
                     push_inline(&mut parts, start, index);
                     pending.push(ImageSpec {
-                        src: definition.url,
+                        src: definition.url.clone(),
                         alt: alt.clone(),
                         width: None,
                         align: Align::Center,

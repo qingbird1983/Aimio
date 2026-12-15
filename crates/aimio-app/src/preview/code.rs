@@ -25,14 +25,29 @@ const HEADER_BUTTON_GAP: f32 = 2.;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct BlockKey {
-    start: usize,
+    /// 内容哈希（lang + value；与高亮缓存键共用一次计算，审计 13·32）。不含块起始
+    /// 偏移：编辑代码块上方任意一行会把其后所有块的键集体平移失配，折行开关与
+    /// 复制反馈全部静默重置（审计 13·34）——同文档内 (lang, value) 唯一性足够。
     content_hash: u64,
+}
+
+/// 每帧只读的块派生量。随块结果缓存（审计 13·32）：`split` + 逐行 `measure` 是
+/// O(块字节)/帧 的重复工作，内容哈希不变就直接复用。
+#[derive(Debug, Clone, Copy)]
+struct LinesMeta {
+    max_line_width: f32,
+    show_numbers: bool,
+    number_width: f32,
 }
 
 struct BlockState {
     wrap: bool,
     copied_until: Option<Duration>,
     last_rect: Option<Rect>,
+    lines_meta: LinesMeta,
+    /// 最近使用时刻（秒）。超 [`MAX_BLOCKS`] 时按它逐出最旧，不再整表清空
+    /// （审计 13·34：>256 块的文档滚动时折行开关/复制反馈被静默重置）。
+    touched: u64,
 }
 
 /// 代码块会话状态：折行/复制反馈/命中矩形 + 高亮 spans 缓存。挂在 `App` 上。
@@ -51,8 +66,10 @@ pub(crate) struct CodeCtx<'a> {
     pub(crate) remote: &'a mut crate::preview::md_image::remote::RemoteImages,
     pub(crate) lightbox: &'a mut crate::preview::lightbox::Lightbox,
     pub(crate) locale: Locale,
-    /// 当前文档的脚注索引（每帧由 `md_view` 按文档重建）。
-    pub(crate) footnotes: crate::preview::footnote::FootnoteIndex,
+    /// 当前文档的脚注索引。整篇预览由 `App.footnote_index` 在解析落地时构建一次
+    /// （Rc 共享，渲染每帧不再全树重建——审计 13·21）；译文视图的单段索引由
+    /// `render_markdown` 按段覆盖（单段树小，构建便宜）。
+    pub(crate) footnotes: std::rc::Rc<crate::preview::footnote::FootnoteIndex>,
 }
 
 impl<'a> CodeCtx<'a> {
@@ -71,18 +88,17 @@ impl<'a> CodeCtx<'a> {
             remote,
             lightbox,
             locale,
-            footnotes: crate::preview::footnote::FootnoteIndex::default(),
+            footnotes: std::rc::Rc::new(crate::preview::footnote::FootnoteIndex::default()),
         }
     }
 }
 
-/// 渲染代码块；`start` 为块在原文中的起始偏移（会话状态键之一）。
-#[allow(clippy::too_many_arguments)]
+/// 渲染代码块。块会话键 = 内容哈希（lang + value），不含起始偏移——编辑上方文本
+/// 会平移所有偏移、让键集体失配（审计 13·34）。
 pub(crate) fn render_block(
     ui: &mut Ui<'_>,
     lang: Option<&str>,
     value: &str,
-    start: usize,
     colors: &DocumentColors,
     code: &mut CodeCtx<'_>,
 ) {
@@ -90,21 +106,43 @@ pub(crate) fn render_block(
     let spec = &TYPOGRAPHY.code;
     let language = lang.and_then(resolve_fence);
     let label = language_label(lang, language);
-    let key = BlockKey {
-        start,
-        content_hash: hash_content(lang, value),
-    };
-    if !code.session.blocks.contains_key(&key) && code.session.blocks.len() >= MAX_BLOCKS {
-        code.session.blocks.clear();
-    }
-    let (mut wrap, mut copied_until, last_rect) = code
-        .session
-        .blocks
-        .get(&key)
-        .map(|state| (state.wrap, state.copied_until, state.last_rect))
-        .unwrap_or((true, None, None));
-
+    // 内容哈希一次,块会话键与高亮缓存键共用(审计 13·32:此前每帧对同一块做两次
+    // 全量 SipHash)。
+    let content_hash = hash_content(lang, value);
+    let key = BlockKey { content_hash };
     let now = ui.elapsed();
+    // 超限按最近使用逐出最旧(审计 13·34):整表 clear 会把折行开关/复制反馈全部重置。
+    if !code.session.blocks.contains_key(&key)
+        && code.session.blocks.len() >= MAX_BLOCKS
+        && let Some(oldest) = code
+            .session
+            .blocks
+            .iter()
+            .min_by_key(|(_, state)| state.touched)
+            .map(|(key, _)| *key)
+    {
+        code.session.blocks.remove(&oldest);
+    }
+    let cached_meta = code.session.blocks.get(&key).map(|state| {
+        (
+            state.wrap,
+            state.copied_until,
+            state.last_rect,
+            state.lines_meta,
+        )
+    });
+    let (mut wrap, mut copied_until, last_rect, lines_meta) = match cached_meta {
+        Some((wrap, copied_until, last_rect, lines_meta)) => {
+            code.session
+                .blocks
+                .get_mut(&key)
+                .expect("just read")
+                .touched = now.as_secs();
+            (wrap, copied_until, last_rect, Some(lines_meta))
+        }
+        None => (true, None, None, None),
+    };
+
     if copied_until.is_some_and(|until| now >= until) {
         copied_until = None;
     }
@@ -116,20 +154,30 @@ pub(crate) fn render_block(
         last_rect.is_some_and(|rect| ui.pointer().is_some_and(|(x, y)| rect.contains(x, y)));
     let show_copy = hovered || copied;
 
-    let lines = code.session.highlights.lines(language, value);
+    let lines = code
+        .session
+        .highlights
+        .lines_cached(language, value, content_hash);
     let source_lines: Vec<&str> = value.split('\n').collect();
-    let show_numbers = source_lines.len() >= 2;
-    let max_line_width = source_lines
-        .iter()
-        .map(|line| ui.font_system().measure(cpui::Font::mono(spec.size), line))
-        .fold(0.0f32, f32::max)
-        .ceil();
-    let digit_width = ui
-        .font_system()
-        .measure(cpui::Font::mono(spec.gutter_size), "0")
-        .ceil();
-    let digits = source_lines.len().to_string().len() as f32;
-    let number_width = (digit_width * digits).ceil();
+    // 派生量命中缓存直接用;未命中(内容变化或首见)算一次并随块状态保存。
+    let (max_line_width, show_numbers, number_width) = match lines_meta {
+        Some(meta) => (meta.max_line_width, meta.show_numbers, meta.number_width),
+        None => {
+            let show_numbers = source_lines.len() >= 2;
+            let max_line_width = source_lines
+                .iter()
+                .map(|line| ui.font_system().measure(cpui::Font::mono(spec.size), line))
+                .fold(0.0f32, f32::max)
+                .ceil();
+            let digit_width = ui
+                .font_system()
+                .measure(cpui::Font::mono(spec.gutter_size), "0")
+                .ceil();
+            let digits = source_lines.len().to_string().len() as f32;
+            let number_width = (digit_width * digits).ceil();
+            (max_line_width, show_numbers, number_width)
+        }
+    };
     let gutter_width = if show_numbers {
         number_width + spec.gutter_gap
     } else {
@@ -215,12 +263,19 @@ pub(crate) fn render_block(
                 });
         });
     let rect = card.1.rect();
+    let lines_meta = lines_meta.unwrap_or(LinesMeta {
+        max_line_width,
+        show_numbers,
+        number_width,
+    });
     code.session.blocks.insert(
         key,
         BlockState {
             wrap,
             copied_until,
             last_rect: Some(rect),
+            lines_meta,
+            touched: now.as_secs(),
         },
     );
 }

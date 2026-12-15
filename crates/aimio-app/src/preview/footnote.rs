@@ -15,7 +15,9 @@ pub(crate) const FOOTNOTE_DEF_PREFIX: &str = "aimio://footnote/def/";
 pub(crate) const FOOTNOTE_REF_PREFIX: &str = "aimio://footnote/ref/";
 
 struct Entry {
-    identifier: String,
+    /// 规范化后的标识符（小写 + 空白折叠）：查询时只 normalize 查询词一次，不再对
+    /// 每个 Entry 现场分配（审计 13·25）。
+    key: String,
     number: u32,
     def_block: Option<usize>,
     ref_block: Option<usize>,
@@ -40,18 +42,14 @@ impl FootnoteIndex {
         for (block_index, block) in doc.blocks().iter().enumerate() {
             if let NodeKind::FootnoteDefinition { identifier, .. } = block.kind() {
                 let key = normalize(identifier);
-                if let Some(entry) = index
-                    .entries
-                    .iter_mut()
-                    .find(|entry| normalize(&entry.identifier) == key)
-                {
+                if let Some(entry) = index.entries.iter_mut().find(|entry| entry.key == key) {
                     if entry.def_block.is_none() {
                         entry.def_block = Some(block_index);
                     }
                 } else {
                     let number = index.entries.len() as u32 + 1;
                     index.entries.push(Entry {
-                        identifier: identifier.clone(),
+                        key,
                         number,
                         def_block: Some(block_index),
                         ref_block: None,
@@ -67,7 +65,7 @@ impl FootnoteIndex {
         let key = normalize(identifier);
         self.entries
             .iter()
-            .find(|entry| normalize(&entry.identifier) == key)
+            .find(|entry| entry.key == key)
             .map(|entry| entry.number)
     }
 
@@ -76,7 +74,7 @@ impl FootnoteIndex {
         let key = normalize(identifier);
         self.entries
             .iter()
-            .find(|entry| normalize(&entry.identifier) == key)
+            .find(|entry| entry.key == key)
             .map(|entry| (entry.number, entry.ref_block.is_some()))
     }
 
@@ -116,14 +114,10 @@ fn normalize(identifier: &str) -> String {
 fn collect_refs(node: &Node, block_index: usize, index: &mut FootnoteIndex) {
     if let NodeKind::FootnoteReference { identifier, .. } = node.kind() {
         let key = normalize(identifier);
-        if !index
-            .entries
-            .iter()
-            .any(|entry| normalize(&entry.identifier) == key)
-        {
+        if !index.entries.iter().any(|entry| entry.key == key) {
             let number = index.entries.len() as u32 + 1;
             index.entries.push(Entry {
-                identifier: identifier.clone(),
+                key,
                 number,
                 def_block: None,
                 ref_block: Some(block_index),

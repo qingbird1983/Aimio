@@ -220,7 +220,13 @@ fn collect(
             NodeKind::LinkReference { identifier, .. } => {
                 if let Some(definition) = doc.link_definition(identifier) {
                     let label = plain_text(child);
-                    push_text(&label, style, Some(definition.url), colors.marker, out);
+                    push_text(
+                        &label,
+                        style,
+                        Some(definition.url.clone()),
+                        colors.marker,
+                        out,
+                    );
                 } else {
                     push_text(doc.slice(child), style, link.clone(), colors.text, out);
                 }
@@ -242,7 +248,13 @@ fn collect(
                     } else {
                         format!("🖼 {alt}")
                     };
-                    push_text(&label, style, Some(definition.url), colors.marker, out);
+                    push_text(
+                        &label,
+                        style,
+                        Some(definition.url.clone()),
+                        colors.marker,
+                        out,
+                    );
                 } else {
                     push_text(doc.slice(child), style, link.clone(), colors.text, out);
                 }

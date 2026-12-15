@@ -42,6 +42,13 @@ impl RemoteImages {
         self.proxy = proxy;
         self.cache_root = cache_root;
     }
+
+    /// 丢弃会话内全部条目（切文档 / 清文档时调用）：`Ready` 持有的是解码后的 RGBA
+    /// 位图（可达下载文件体积的数倍），App 级只增不减会让内存随浏览单调增长
+    /// （审计 13·22）。磁盘缓存（LRU）在,重新打开同一文档不费网络。
+    pub(crate) fn clear(&mut self) {
+        self.entries.clear();
+    }
 }
 
 /// 渲染远程图片：可见块调用触发一次下载；完成唤醒重绘。
@@ -147,5 +154,29 @@ fn render_state(
                 options.compact,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 审计 13·22:切文档清空会话缓存——Ready 位图(App 级只增不减会让内存随
+    /// 浏览单调增长)必须在文档切换点整体释放。
+    #[test]
+    fn clear_drops_all_entries() {
+        let mut remote = RemoteImages::default();
+        remote.entries.insert(
+            "https://example.com/a.png".to_owned(),
+            Entry::Failed("stub".to_owned()),
+        );
+        remote.entries.insert(
+            "https://example.com/b.png".to_owned(),
+            Entry::Failed("stub".to_owned()),
+        );
+        remote.configure(None, None);
+        remote.pruned_for = None;
+        remote.clear();
+        assert!(remote.entries.is_empty(), "session entries must be dropped");
     }
 }

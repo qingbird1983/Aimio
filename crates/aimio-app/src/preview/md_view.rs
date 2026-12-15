@@ -69,7 +69,8 @@ pub(crate) fn render_document(
     offset: f32,
     code: &mut code::CodeCtx<'_>,
 ) -> OutlineMap {
-    code.footnotes = footnote::FootnoteIndex::build(doc);
+    // 脚注索引由调用方填好（App 在解析落地时构建一次；每帧全树重建是审计 13·21 的
+    // 空烧源，`render_markdown` 的单段索引例外——树小，按段覆盖）。
     let mut map = OutlineMap {
         tops: Vec::new(),
         jump: None,
@@ -172,7 +173,7 @@ pub(crate) fn render_markdown(
     colors: &DocumentColors,
     code: &mut code::CodeCtx<'_>,
 ) -> Option<LinkClick> {
-    code.footnotes = footnote::FootnoteIndex::build(doc);
+    code.footnotes = std::rc::Rc::new(footnote::FootnoteIndex::build(doc));
     let mut links = None;
     // list 的行容器是 row:整行包一个 column,多个块才上下排列(对照 = 原文在上、译文在下)。
     ui.column().w_fill().children(|ui| {
@@ -312,7 +313,7 @@ fn render_block_inner(
             {
                 mermaid::render_block(ui, value, colors, code.locale, &mut *code.mermaid);
             } else {
-                code::render_block(ui, lang.as_deref(), value, node.range().start, colors, code);
+                code::render_block(ui, lang.as_deref(), value, colors, code);
             }
         }
         NodeKind::Yaml { value } => {

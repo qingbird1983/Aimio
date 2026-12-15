@@ -112,6 +112,9 @@ pub(crate) struct App {
     pub(crate) source_counts: (usize, usize),
     /// 镜像的解析结果(预览与对照视图共用;原文一变就由后台重解析)。
     pub(crate) source_doc: Option<aimio_md::Document>,
+    /// 整篇预览的脚注索引(解析落地时构建一次,Rc 共享给渲染;每帧全树重建是
+    /// 审计 13·21 的 CPU 空烧源)。译文视图的单段索引由渲染端按段覆盖。
+    pub(crate) footnote_index: std::rc::Rc<crate::preview::footnote::FootnoteIndex>,
     /// 每个顶层块的译文行(对照/仅译文视图;缓存或单元变化时重建)。
     pub(crate) translation_rows: Vec<String>,
     /// 与 `translation_rows` 平行的解析缓存;行内容变化时置 None，渲染时补解析。
@@ -360,6 +363,7 @@ impl App {
             source: String::new(),
             source_counts: (0, 0),
             source_doc: None,
+            footnote_index: std::rc::Rc::new(crate::preview::footnote::FootnoteIndex::default()),
             translation_rows: Vec::new(),
             row_docs: Vec::new(),
             translation_side_by_side: side_by_side,

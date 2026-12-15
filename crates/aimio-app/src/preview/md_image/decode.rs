@@ -146,8 +146,27 @@ pub(crate) fn decode_data_url(url: &str) -> Result<ImageContent, ImageError> {
     decode_bytes(&bytes)
 }
 
+/// 本地图片文件的读入上限（字节）。远程图片有 20MB 闸门（`remote_image.rs`），
+/// 本地路径此前无任何上限——误把视频/扫描件写成图片路径会全量读进内存（审计 13·23）。
+const LOCAL_IMAGE_MAX_BYTES: u64 = 64 * 1024 * 1024;
+
+/// 体积闸门（与读入分离，便于单测超限分支而不必真造 64MB 文件）。
+fn size_within_limit(size: u64) -> bool {
+    size <= LOCAL_IMAGE_MAX_BYTES
+}
+
 /// 读本地图片文件并按魔数解码（含 .gif / .svg；不依赖扩展名）。
+/// 先查文件体积再读入：超限直接拒绝，不把大文件拖进内存。
 pub(crate) fn load_file(path: &Path) -> Result<ImageContent, ImageError> {
+    let size = std::fs::metadata(path)
+        .map_err(|error| ImageError::Decode(error.to_string()))?
+        .len();
+    if !size_within_limit(size) {
+        return Err(ImageError::Decode(format!(
+            "local image exceeds the {}MB limit",
+            LOCAL_IMAGE_MAX_BYTES / (1024 * 1024)
+        )));
+    }
     let bytes = std::fs::read(path).map_err(|error| ImageError::Decode(error.to_string()))?;
     decode_bytes(&bytes)
 }
@@ -199,6 +218,15 @@ mod tests {
         let plain = "data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%2010%2010%22%3E%3Crect%20width%3D%225%22%20height%3D%225%22/%3E%3C/svg%3E";
         let content = decode_data_url(plain).expect("plain svg");
         assert!(matches!(content, ImageContent::Svg(_)));
+    }
+
+    #[test]
+    fn local_file_size_gate_rejects_over_limit() {
+        // 审计 13·23:本地读入上限与远程 20MB 闸门同口径(此处 64MB)。与读入分离,
+        // 不必真造 64MB 文件即可测超限分支。
+        assert!(size_within_limit(0));
+        assert!(size_within_limit(LOCAL_IMAGE_MAX_BYTES));
+        assert!(!size_within_limit(LOCAL_IMAGE_MAX_BYTES + 1));
     }
 
     #[test]
