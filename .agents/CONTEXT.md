@@ -44,8 +44,9 @@
   - W2 ✅ `c24772c`:卡片按钮 `CardButtons { new, more }` 参数化(空集可点);
     转场骨架 `transition.rs` 场景无关(`ViewKey` + `ViewSource { key, main, capture }`),
     宫格快照来源移 `gallery/snapshot.rs`。
-  - W3 原型 📦 `6308f79`:`examples/motion_lab.rs`(4/9/16 张、反向、窗口拉伸连续跟随、
-    整卡缩放/重排、第二调用者仓库卡、k/c 滑杆、慢放 ×0.25、`--shot` 自检)——**待所有者实机目测定参**。
+  - W3 原型 📦 `6308f79` + 重做(2026-12-15 按所有者反馈):`examples/motion_lab.rs` 用真实宫格列数
+    公式与固定 9 张卡,窗口拉宽触发 2↔3↔4 列重排 + 滞后带(默认 24px)、整卡缩放/重排、第二调用者
+    仓库卡、k/c/滞后带滑杆、慢放、滚轮;`--shot` 断言 2/3/4 列与滞后带回退——**待所有者实机目测定参**。
   - W4 ✅ `c4fe24f`:Q-115 i18n app 侧归一(语言下拉/Provider* 4 key/预设携带 kind/删
     `ThemeLight`/`ThemeDark`)、Q-116 删 `node_at`/`block_at`、Q-117 免费源 4xx body 原因透出。
   - 当前门禁:`cargo test --workspace --locked` 323 例全绿;fmt / clippy(0 告警)/
@@ -58,15 +59,17 @@
   看板建 Phase-2 行 + Q-115~Q-117(`7a8436b`)。
 - **W1**(`ae78437`):动效标准库组件化 + `Presence` + `reduce_motion` 外观开关 + 测试。
 - **W2**(`c24772c`):卡片按钮参数化 + 转场骨架与快照来源解耦(宫格既有转场测试全绿)。
-- **W3 原型**(`6308f79`):`examples/motion_lab.rs` 独立原型 + `--shot` 截图自检(已验证 9 张布局出图)。
+- **W3 原型**:`examples/motion_lab.rs` 独立原型 + `--shot` 断言(2/3/4 列 + 滞后带)与截图自检;
+  按所有者反馈从「固定窗口改卡数」改为「固定 9 卡 + 窗口拉宽触发列数重排」。
 - **W4**(`c4fe24f`):Q-115 i18n app 侧归一 / Q-116 删 `node_at`/`block_at` / Q-117 免费源 4xx body 透出。
 
 ## 下一步(下会话从这里开工)
 
 1. **W3 等所有者定参**:运行 `cargo run --release -p aimio-app --example motion_lab`
    (源 `crates/aimio-app/examples/motion_lab.rs`;可加 `-- --shot tmp/shots/motion_lab.png` 截图);
-   请所有者确认 **刚度 k / 阻尼 c / 整卡等比缩放 vs 每帧重排 / 手感是否可接受**,
-   把定稿参数写进 `docs/architecture/03-motion-library.md` 或告知实现者。
+   把窗口从约 520 宽拉宽看 2→3→4 列重排与滞后带回退。请所有者确认 **刚度 k / 阻尼 c /
+   滞后带 / 整卡等比缩放 vs 每帧重排 / 手感是否可接受**,把定稿参数写进
+   `docs/architecture/03-motion-library.md` 或告知实现者。
 2. **W3 收尾(定参后)**:把参数与状态机提炼到 `ui/motion/layout.rs`(多轴弹簧、`layout_rect` /
    `appearance`、滚动锚定协同、离屏布局测试)→ 宫格接入(列数切换滞后带、窗口拉伸连续过渡、
    增删卡、反向 retarget、按目标尺寸排版再缩放、总高度变化与滚动协同;`card_view` 调用保持第二
@@ -81,8 +84,8 @@
 
 - **Q-098 外部条件**:CI 仍 ubuntu + `F:/` cpui 路径;更新源仍指原项目仓库
   (`aimio-update/src/github.rs:15`,接线前必须改,否则会把用户替换成原版 Aimio)。
-- **W3 手感参数**:`motion_lab` 原型默认 k=300 / c=28 / 整卡等比缩放 / 慢放关;待所有者实机目测
-  定稿(缩放策略取舍见原型内切换)。i18n 宏级 CI 消费检查仍在 backlog。
+- **W3 手感参数**:`motion_lab` 原型默认 k=300 / c=28 / 滞后带 24px / 整卡等比缩放 / 慢放关;
+  待所有者实机目测定稿(缩放策略取舍见原型内切换)。i18n 宏级 CI 消费检查仍在 backlog。
 - cpui 的 `ui.image` 真实转场帧不渲染(已用 `custom_area` 绕过);Switch 场景树行 press 不可达。
 - 翻译链路:分屏滚动同步、译文视图滚动目录高亮。
 - 目录面板 docked 需 ≥1660 宽;models.dev 首次为空;预览 SVG / 远程图片网络策略。

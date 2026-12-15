@@ -197,10 +197,14 @@ pub(crate) fn appearance(ui: &mut Ui<'_>, key: impl Hash, present: bool) -> f32;
 
 **原型计划：**
 
-1. ✅ 独立原型窗口 `examples/motion_lab.rs`（W3 已交付）：用 cpui 直接起窗口，画简化方块卡，
-   按钮 / ← → 切换 4 / 9 / 16 张，「反向 4↔16」、窗口拉伸连续跟随、「整卡等比缩放 / 重排」、
-   「第二调用者（仓库卡）」、k / c 滑杆与慢放 ×0.25。原型允许写死数据，不接真实宫格。
-   自检：`cargo run --release -p aimio-app --example motion_lab -- --shot tmp/shots/motion_lab.png`。
+1. ✅ 独立原型窗口 `examples/motion_lab.rs`（W3 已交付，2026-12-15 按所有者反馈改为真实宫格逻辑）：
+   用 cpui 直接起窗口，固定 9 张简化方块卡；**与宫格同一套列数公式**（宽度决定列数/卡宽，
+   高度只影响可见行数与滚动），拖动窗口边缘时卡片先随宽度变大/变小，过阈值列数 2↔3↔4 切换
+   并平滑重排；**列数切换带滞后带**（加宽即时切、缩窄低于阈值 − 滞后带才回退，滑杆可调）；
+   另有「整卡等比缩放 / 重排」、「第二调用者（仓库卡）」、k / c 滑杆、慢放 ×0.25、滚轮滚动。
+   原型允许写死数据，不接真实宫格。
+   自检：`cargo run --release -p aimio-app --example motion_lab -- --shot tmp/shots/motion_lab.png`
+   （shot 断言 520→2 列、700→3 列、950→4 列、滞后带内 545 保持 3 列、505 回 2 列）。
 2. 手感定稿后（所有者目测定 k / c / 缩放策略），把参数与状态机提炼到 `ui/motion/layout.rs`。
 3. 宫格接入（浏览宫格 → 仓库宫格），验证第二调用者不需要改动效内部。
 
@@ -215,9 +219,9 @@ pub(crate) fn appearance(ui: &mut Ui<'_>, key: impl Hash, present: bool) -> f32;
 4. ✅ W1：接入 `reduce_motion`（配置 + 外观页开关 + `Spring::snap` / `Presence` / 转场显式判断）。
 5. ✅ W2：卡片悬停按钮参数化（`CardButtons { new, more }`，空集不画按钮），再复用 `card_view`。
 6. ✅ W2：转场骨架与快照来源解耦（`ViewKey` + `ViewSource`「视图键 + 主区矩形 + 快照渲染函数」）。
-7. W3（进行中）：`examples/motion_lab.rs` 原型已交付（4/9/16 张、反向、窗口拉伸连续跟随、
-   第二调用者仓库卡、k/c 滑杆与缩放策略切换）→ **待所有者实机目测定参** → `ui/motion/layout.rs` →
-   宫格接入 → 仓库宫格验证（不改组件内部；本轮以 motion_lab 简化卡作第二调用者）。
+7. W3（进行中）：`examples/motion_lab.rs` 原型已交付（固定卡片 + 窗口宽度驱动 2↔3↔4 列重排、
+   滞后带、整卡缩放/重排策略、第二调用者仓库卡、k/c 滑杆与慢放）→ **待所有者实机目测定参** →
+   `ui/motion/layout.rs` → 宫格接入 → 仓库宫格验证（不改组件内部；本轮以 motion_lab 简化卡作第二调用者）。
 
 ## 风险与待决
 
