@@ -46,7 +46,8 @@
     宫格快照来源移 `gallery/snapshot.rs`。
   - W3 原型 📦 `6308f79` + 重做(2026-12-15 按所有者反馈):`examples/motion_lab.rs` 用真实宫格列数
     公式与固定 9 张卡,窗口拉宽触发 2↔3↔4 列重排 + 滞后带(默认 24px)、整卡缩放/重排、第二调用者
-    仓库卡、k/c/滞后带滑杆、慢放、滚轮;`--shot` 断言 2/3/4 列与滞后带回退——**待所有者实机目测定参**。
+    仓库卡、位移动画开关(关 = x/y 瞬间就位、只留尺寸弹簧)、k/c/滞后带滑杆、慢放、滚轮;
+   `--shot` 断言 2/3/4 列与滞后带回退——**待所有者实机目测定参**。
   - W4 ✅ `c4fe24f`:Q-115 i18n app 侧归一(语言下拉/Provider* 4 key/预设携带 kind/删
     `ThemeLight`/`ThemeDark`)、Q-116 删 `node_at`/`block_at`、Q-117 免费源 4xx body 原因透出。
   - 当前门禁:`cargo test --workspace --locked` 323 例全绿;fmt / clippy(0 告警)/

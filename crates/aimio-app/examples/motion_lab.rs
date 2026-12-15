@@ -18,6 +18,7 @@
 //! - 停在阈值附近左右抖:滞后带避免列数反复横跳;
 //! - 拖窗口高度 / 滚轮:只改可见行数与滚动,不触发卡片矩形过渡;
 //! - 切「整卡等比缩放 / 每帧重排」与「第二调用者(仓库卡)」:调缩放策略并验证换数据源;
+//! - 「位移动画」开关:开 = 卡片从旧槽位滑到新槽位;关 = x/y 直接落到新槽位、只留尺寸弹簧;
 //! - 「慢放 ×0.25」观察收敛与回弹;滑杆调刚度 k / 阻尼 c / 滞后带。
 
 use std::time::Duration;
@@ -106,6 +107,8 @@ struct Lab {
     whole_scale: bool,
     /// 慢放 ×0.25(只缩 dt,方便观察收敛与回弹节奏)。
     slow: bool,
+    /// 位移动画(x/y):关 = 列数重排时卡片直接落到新槽位,只保留尺寸弹簧(对照手感)。
+    move_anim: bool,
     /// 第二调用者:另一组数据(仓库卡,正方形目标矩形 + 另一种强调色 + 24 间距)。
     second_caller: bool,
     /// 当前列数(None = 首帧按窗口宽初始化);由窗口宽度与滞后带更新。
@@ -124,6 +127,7 @@ impl Default for Lab {
             hysteresis: 24.,
             whole_scale: true,
             slow: false,
+            move_anim: true,
             second_caller: false,
             cols: None,
             scroll: 0.,
@@ -242,8 +246,23 @@ impl Lab {
             card.y.retarget(target.y);
             card.w.retarget(target.w);
             card.h.retarget(target.h);
-            let mut moving_card = card.x.step(dt, k, c, 0.05, 0.5);
-            moving_card |= card.y.step(dt, k, c, 0.05, 0.5);
+            let mut moving_card = if self.move_anim {
+                card.x.step(dt, k, c, 0.05, 0.5)
+            } else {
+                // 关闭位移:x/y 直接到新槽位,不再有飞行/排序感;尺寸仍走弹簧。
+                card.x.p = target.x;
+                card.x.to = target.x;
+                card.x.v = 0.;
+                false
+            };
+            moving_card |= if self.move_anim {
+                card.y.step(dt, k, c, 0.05, 0.5)
+            } else {
+                card.y.p = target.y;
+                card.y.to = target.y;
+                card.y.v = 0.;
+                false
+            };
             moving_card |= card.w.step(dt, k, c, 0.05, 0.5);
             moving_card |= card.h.step(dt, k, c, 0.05, 0.5);
             card.moving = moving_card;
@@ -350,9 +369,10 @@ impl cpui::App for Lab {
                 .gap(6.)
                 .overflow_hidden()
                 .children(|ui| {
-                    ui.row().w_fill().items_center().gap(12.).children(|ui| {
+                    ui.row().w_fill().items_center().gap(8.).children(|ui| {
                         ui.checkbox(&mut self.second_caller, "第二调用者（仓库卡）");
                         ui.checkbox(&mut self.whole_scale, "整卡等比缩放");
+                        ui.checkbox(&mut self.move_anim, "位移动画");
                         ui.checkbox(&mut self.slow, "慢放 ×0.25");
                     });
                     ui.row().w_fill().items_center().gap(8.).children(|ui| {
