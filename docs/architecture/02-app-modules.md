@@ -160,7 +160,7 @@ crates/aimio-app/src/
 | 行内样式 | `Vec<Run>`（文本段 + 样式） | `md_inline` | `preview/md_inline.rs` | 块渲染 |
 | 块排版 | `LaidBlock` / `Item`（位置 + 尺寸 + 待绘内容） | **渐进中**：W0 拆分发器 + 环节模块；通用块仍边遍历边绘制，规格表在 `document_theme` | 新增 `preview` 排版模块 | 绘制层 |
 | 表格 | 同上 | `md_view::render_table`（cpui 内置 table） | W5 表格富文本/宽表横滚 | 其它块 |
-| 代码 | 同上 | `preview/code.rs` + `preview/highlight/`（W1 词法高亮/行号/复制/折行横滚；配色待目测定稿） | 换高亮改 `highlight/`，换排版改 `code.rs` | 其它块 |
+| 代码 | 同上 | `preview/code.rs` + `preview/highlight/`（W1 词法高亮定稿/行号/复制/折行横滚，所有者已验收） | 换高亮改 `highlight/`，换排版改 `code.rs` | 其它块 |
 | 数学 | 同上 | `preview/math.rs`（W0 回退源码卡片） | W2 自研 TeX 子集 | 其它块 |
 | Mermaid | 同上 | `preview/mermaid.rs`（W0 回退源码卡片） | W3 自研高频子集 | 其它块 |
 | HTML | 同上 | `preview/html.rs`（W0 回退源码卡片） | W4 白名单子集 | 其它块 |

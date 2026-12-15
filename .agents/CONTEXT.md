@@ -2,7 +2,7 @@
 
 > 模板文件:每轮会话收尾**整体重写**本卡(覆盖式,不追加),≤ 150 行(规则见 `.agents/README.md`)。
 
-- 更新:2026-12-15(会话主题:**Phase-3 W1 代码块自研词法高亮 + 标题栏/行号/复制/折行横滚**)
+- 更新:2026-12-15(会话主题:**Phase-3 W1 验收通过，下一步 W2 公式**)
 
 ## 当前状态(对照 roadmap 看板)
 
@@ -14,7 +14,7 @@
   不引 tree-sitter/katex-rs/quick-xml/pele-rs/resvg/image;不增 crate/不改配置 schema。
   - W0 地基:**实现完成,所有者 2026-12-15 shot 目测验收通过**;设计稿
     `docs/design/specs/phase-3/00-w0-foundation.md` 与 `document_theme::TYPOGRAPHY` 为排版单一真源。
-  - W1 代码块:**实现完成,待所有者 shot 目测高亮 token 配色与标题栏**;设计稿
+  - W1 代码块:**实现完成,所有者 2026-12-15 实机目测验收通过(配色与标题栏定稿)**;设计稿
     `docs/design/specs/phase-3/01-w1-code-block.md`(配色表 §4;色值调整只改 `SyntaxColors` 表)。
   - W2 公式:自研 TeX 子集(参考 plinth math)+ cpui canvas + KaTeX 字体(OFL 1.1);子集外回退。
   - W3 Mermaid 高频子集(参考 plinth diagram)+ SVG 基础子集(`roxmltree`)+ GIF 首帧(`gif`)+
@@ -32,7 +32,7 @@
     横滚放 `ui.scroll().flex_row()`;复制 `Ui::copy_text(value)` 纯代码,成功 Check 1.2s;
     `CodeCtx` 透传会话+locale;`App::code_session` 按 `(start, content_hash)` 记忆(上限 256 块)。
   - i18n:`CodeCopy/CodeCopied/CodeScroll/CodeWrap`;`math/mermaid/html` 改调 `code::render_fallback`。
-  - 测试:highlight 单测 7 例 + theme 单测 + `tests/code_block.rs` 4 例;`md_view` 621→561 行。
+  - 测试:highlight 单测 7 例 + theme 单测 + `tests/code_block.rs` 4 例;`md_view` 621→533 行。
   - 性能:perf `long.md` preview open 17.7ms / steady p50 1.2 / p95 1.4 / max 1.4ms PASS。
 - 当前门禁:fmt / clippy(`--offline --workspace --all-targets --locked -- -D warnings`) /
   check / test workspace / check-size / check-secrets 全绿;`govern verify` 仍为既有 15 项历史失败
@@ -41,29 +41,23 @@
 ## 上一轮完成了什么(3~5 条)
 
 - Phase-3 W1:plinth-syntax 裁剪适配(17 个源文件拆 `lang/`+`lexer/`,每个 ≤600 行)、字节偏移 +
-  内容哈希缓存、SyntaxColors 亮暗表、代码块标题栏/行号/复制/横滚、App 级会话状态。
+  内容哈希缓存、SyntaxColors 亮暗表、代码块标题栏/行号/复制/横滚、App 级会话状态;
+  2026-12-15 所有者实机目测**验收通过**(高亮配色与标题栏定稿)。
 - 样本 `xtask sample.md` 增 `text` 未知语言块;shot `tmp/shots/w1-code-{light,dark,hover-light,scroll-light}.png`。
 - 文档同步:`01-w1-code-block.md`、`00-w0-foundation.md`(验收)、architecture/02、roadmap、
   CHANGELOG、pages.md、THIRD-PARTY-NOTICES、CONTEXT。
 
 ## 下一步(下会话从这里开工)
 
-1. **请所有者目测 W1 shot**(`tmp/shots/w1-code-light.png` / `w1-code-dark.png` /
-   `w1-code-hover-light.png` / `w1-code-scroll-light.png`;重生成:`cargo run --offline -q -p xtask
-   -- samples` + `cargo run --offline -q -p aimio-app --example shot -- --page preview --path
-   tmp/samples/w1.md --size 1400x1100 [--theme dark] [--hover 800,250] --out ...`);高亮 token 配色
-   定稿只改 `document_theme::SyntaxColors` 的 `LIGHT_SYNTAX`/`DARK_SYNTAX` 并同步设计稿 §4。
-2. **W2 开工(先写 `specs/phase-3/02-w2-math.md` 设计稿再写代码)**:读合同 W2 + `00-w0-foundation.md`
+1. **W2 开工(先写 `specs/phase-3/02-w2-math.md` 设计稿再写代码)**:读合同 W2 + `00-w0-foundation.md`
    §5;补齐 `preview/fonts.rs` 20 个 KaTeX 字体栈;自研 TeX 子集解析 + 盒子布局(参考/适配
    plinth math,保留 Apache-2.0 声明),输出 cpui canvas(文本/Path);块级/行内渲染、失败回退源码/
    原文、布局缓存(源码+样式)、扩展 `md_window::estimate`;`math.rs` 当前回退为纯源码卡片。
-3. W3 实装时把 `gif`/`roxmltree` 从 app `[dev-dependencies]` 移入 `[dependencies]`(两者已锁
+2. W3 实装时把 `gif`/`roxmltree` 从 app `[dev-dependencies]` 移入 `[dependencies]`(两者已锁
    `Cargo.lock`,不新增其他 crate)。Phase-1 §10 blocked / Q-098 仍待外部条件。
 
 ## 未决问题
 
-- **W1 高亮 token 配色待所有者目测**:设计稿 §4 表已实现并生成了亮/暗 shot;调整只改
-  `document_theme::SyntaxColors` 两套常量并同步设计稿。
 - **自研子集边界**:TeX 子集(W2)、Mermaid 子集(flowchart/sequence/可选 pie)与 SVG 基础元素
   集合(W3)在设计稿定稿,子集外一律回退源码/占位并记 backlog。
 - **依赖版本线**:`gif 0.14.2`/`roxmltree 0.20.0` 已锁 `Cargo.lock`(W0 起 dev-deps);不得新增

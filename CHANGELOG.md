@@ -16,7 +16,8 @@
   变勾)、≥2 行行号(不进复制)、默认软折行 + 横滚容器;折行与复制反馈按块记在会话级
   `App::code_session`(不改配置 schema);`aimio-i18n` 加 `CodeCopy/CodeCopied/CodeScroll/CodeWrap`;
   `math/mermaid/html` 回退保持纯源码卡片;新增单测 7 例 + 主题单测 + 布局测试
-  `tests/code_block.rs` 4 例;perf preview steady p50 1.2ms PASS;高亮配色待所有者目测定稿。
+  `tests/code_block.rs` 4 例;perf preview steady p50 1.2ms PASS;2026-12-15 所有者实机目测验收通过
+  （高亮配色与标题栏定稿）。
 
 - **动效标准库组件化(W1,Phase-2,2026-12-15)**:`ui/motion/` 拆成 `mod`(时长规格表 + 预设)/
   `spring`/`presence`,宫格弹簧常数与 `CardSpring` 归 `gallery/motion.rs`;侧栏、目录面板、设置导航

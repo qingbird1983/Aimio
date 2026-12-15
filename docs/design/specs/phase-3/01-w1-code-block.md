@@ -1,6 +1,6 @@
 # Phase-3 W1 设计稿：自研词法高亮 + 代码块增强
 
-- 状态：W1 实现完成（高亮 token 配色待所有者实机目测定稿）
+- 状态：W1 实现完成（所有者 2026-12-15 实机目测验收通过）
 - 日期：2026-12-15
 - 关联：[Phase-3 合同](../../plans/phase-3-markdown-upgrade.md) · [W0 设计稿](00-w0-foundation.md) · [ADR-0004](../../adr/ADR-0004-self-built-markdown-upgrade.md) · [02-app-modules](../../../architecture/02-app-modules.md) · [standards/03](../../standards/03-security.md) · [standards/10](../../standards/10-ui-delivery.md)
 - 何时读：维护代码块渲染 / 高亮适配层，或调整高亮配色与代码块交互前
@@ -69,7 +69,7 @@ name（忽略大小写），`resolve_fence` 取围栏 info 第一个词，支持
 ## 4. 亮/暗高亮 token 表（`document_theme::SyntaxColors`）
 
 背景沿用 `code_bg`（亮 `#f5f6f7` / 暗 `#2b2f36`）；取色参考 One Light/One Dark 色相并按
-飞书亮/暗底调对比度（注释/字符串加实），**最终值由所有者实机目测定稿**，调整只改
+飞书亮/暗底调对比度（注释/字符串加实），**已由所有者 2026-12-15 实机目测验收定稿**，调整只改
 `document_theme` 的两个 `SyntaxPalette` 常量。
 
 | Token | 亮色 | 暗色 | 主用途（语言/token 来源） |
@@ -190,10 +190,11 @@ name（忽略大小写），`resolve_fence` 取围栏 info 第一个词，支持
 
 - [x] 高亮单测（7 例）/ 主题单测（`syntax_palette_maps_every_token_kind_in_light_and_dark`）/
   布局测试（`tests/code_block.rs` 4 例）通过（自动化测试 passed）
-- [ ] 所有者目测高亮 token 配色与标题栏（shot 已生成：`tmp/shots/w1-code-light.png` /
-  `w1-code-dark.png` / `w1-code-hover-light.png` / `w1-code-scroll-light.png`；待目测定稿）
+- [x] 所有者目测高亮 token 配色与标题栏（2026-12-15 实机目测验收通过；shot：
+  `tmp/shots/w1-code-light.png` / `w1-code-dark.png` / `w1-code-hover-light.png` /
+  `w1-code-scroll-light.png`）
 - [x] 长文档 perf 对比：preview open 17.7ms；steady p50 1.2 / p95 1.4 / max 1.4ms（W0 基线
   p50 1.2 / p95 1.9 / max 2.3ms）PASS
 - [x] 门禁：fmt / clippy（-D warnings）/ check / test workspace / check-size / check-secrets 全绿
-- 证据分级：自动化测试 passed；高亮配色/标题栏视觉项 not run（待所有者实机目测）；无代码后
+- 证据分级：自动化测试 passed；高亮配色/标题栏视觉项 passed（2026-12-15 所有者实机目测验收通过）；
   仍保留 `govern verify` 的既有失败项（`.zcode` 偏差豁免 + phase-1 旧占位符/断链，与本轮无关）。
