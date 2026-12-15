@@ -15,6 +15,7 @@ pub mod download;
 pub mod github;
 pub mod install;
 pub mod proxy;
+pub mod remote_image;
 pub mod version;
 
 pub use download::{CancelToken, Progress, download, verify_file_sha256};
@@ -24,6 +25,10 @@ pub use github::{
 pub use install::run_installer;
 pub use proxy::{
     DetectedProxy, ProxySource, detect_local_proxy, parse_windows_proxy_server, test_proxy,
+};
+pub use remote_image::{
+    REMOTE_IMAGE_MAX_BYTES, RemoteImageError, cache_path as remote_image_cache_path,
+    fetch_remote_image, prune_remote_image_cache, read_cached_remote_image,
 };
 pub use version::{Version, compare, is_newer, parse};
 

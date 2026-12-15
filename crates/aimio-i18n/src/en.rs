@@ -88,6 +88,13 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::CodeScroll => "Scroll horizontally",
         Text::CodeWrap => "Wrap lines",
 
+        Text::MermaidUnsupportedDiagram => "Unsupported Mermaid diagram: {kind}",
+        Text::MermaidParseFailed => "Mermaid parse failed: {reason}",
+        Text::MermaidTooManyEdges => "Too many Mermaid edges",
+        Text::ImageLoading => "Loading image…",
+        Text::ImageLoadFailed => "Image failed to load: {reason}",
+        Text::SvgUnsupported => "Unsupported SVG feature: {feature}",
+
         Text::Saved => "Saved",
         Text::SaveFailed => "Save failed: {error}",
         Text::UnsavedTitle => "Save changes?",

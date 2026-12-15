@@ -7,6 +7,33 @@
 
 ### Added
 
+- **图表与图片(W3,Phase-3,2026-12-15;实现完成，待所有者实机目测验收)**:
+  - Mermaid 自研高频子集（`preview/mermaid/`）：flowchart（形状/连线/标签/subgraph/四方向/自环）、
+    `sequenceDiagram`（参与者/消息/激活/注释/loop-alt 框/autonumber）、`pie`（showData 图例）;
+    解析适配 plinth-markdown（Apache-2.0 声明保留，裁剪到三图子集），布局参考 plinth-typeset
+    `diagram` 自研并直接画在 cpui `canvas`；按（源码+亮暗+可用宽度+页面底色）缓存 LRU 64，
+    失败也缓存；不支持图类型/解析失败/连线>500/超长(>64KB) 显示本地化错误原因 + 源码卡片。
+  - 本地 SVG 基础子集（`preview/md_image/svg/`，`roxmltree`）：rect/circle/ellipse/line/
+    polyline/polygon/path（M/L/H/V/C/S/Q/T/Z，不支持 A 圆弧）/text/tspan 与 g/a 分组,
+    fill/stroke/描边宽/透明度/内联 style/继承、translate/scale/rotate/matrix；外链/脚本/CSS
+    忽略不执行；`<image>/<use>/<foreignObject>`、渐变 url()、坏 XML、超限复合成占位提示
+    （图标 + alt(url) + 本地化原因）;本地文件与 data URL（base64/URL 编码）均支持。
+  - GIF 首帧（`gif` 0.14）：本地/data URL 按魔数识别解码首帧 → `Bitmap::from_rgba`，
+    尺寸/RGBA 64MB 上限；不播放动画。
+  - 远程图片（`aimio-update::remote_image` + `preview/md_image/remote.rs`）：仅 http(s)，
+    20s/5 重定向/20MB 上限/可选代理；磁盘缓存 `<cache>/remote-images/<sha256(url)>.img`
+    原子写、30 天未用清理、200MB LRU、残片清理、命中刷新 mtime；`aimio-app` 只在可见块触发
+    后台线程下载（`mpsc` + `ui.waker()`），会话去重失败不重试，占位显示加载中/失败原因；
+    alt 题注沿用；`gif`/`roxmltree` 从 `[dev-dependencies]` 移入 `[dependencies]`。
+  - 主题/i18n/窗口化：`DocumentColors` 增 `is_dark` 与 `DiagramColors`（亮/暗两套），
+    `TYPOGRAPHY.diagram` 为图表尺寸单一真源；i18n 增 `MermaidUnsupportedDiagram`/
+    `MermaidParseFailed`/`MermaidTooManyEdges`/`ImageLoading`/`ImageLoadFailed`/
+    `SvgUnsupported`；`md_window::estimate` 对 mermaid 块给估算高度。
+  - 测试：Mermaid 5 例 + SVG 5 例 + 图片解码 4 例 + `aimio-update` 远程图片 5 例（本地 mock
+    server：非 http(s)/成功缓存/超限/非 2xx/重定向/清理）+ 布局测试 `tests/diagrams_images.rs`
+    3 例；离屏 shot `tmp/shots/w3-mermaid-{light,dark}.png` / `w3-images.png`；perf preview
+    steady p50 1.2 / p95 1.3 / max 1.5ms PASS。远程图片真实网络与代理链路待所有者实机验证。
+
 - **公式渲染(W2,Phase-3,2026-12-15;所有者实机目测验收通过)**:
   - 自研 TeX 子集解析与盒子布局(适配 plinth `plinth-markdown` math 解析器与 `plinth-typeset`
     盒子布局,Apache-2.0 声明随文件保留在 `preview/math/{tex,layout}/`;剥离宏表/编辑器实时预览/

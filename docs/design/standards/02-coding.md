@@ -71,5 +71,5 @@
 | ureq | 3.5(json + socks-proxy) | 翻译 provider HTTP(OpenAI 兼容+SSE)与更新通道 | 同步客户端贴 thread+mpsc+Waker 模型;**禁 tokio,HTTP 全仓唯一** | MIT OR Apache-2.0;否决 reqwest |
 | trash | 5 | 删除走系统回收站 | 原版口径:防不可逆误删;MIT | aimio-app |
 | winresource | 0.1 | 构建期嵌 .ico 与版本信息(Windows) | exe 图标/版本资源;仅 build-dependency | aimio-md/build.rs |
-| gif | 0.14(实施时锁定;Winc/plinth 同版本线) | GIF 解码首帧为 RGBA(`Bitmap::from_rgba`) | 本地 GIF 图片支持;MIT/Apache-2.0;cpui 仅解码 png/jpeg/webp;成熟小库(闭包约 3 包) | gif 社区 | 否决 image 大包(仅需 GIF,避免与 cpui 解码重叠);否决自写 LZW/调色板/透明处理(不值得) |
-| roxmltree | 0.20(实施时锁定;Winc/plinth 同版本线) | 本地 SVG 图片的 XML 解析(受限 SVG 子集,自绘到 cpui `canvas`) | 极小纯 Rust XML 解析;MIT/Apache-2.0;Winc/plinth 同款 | roxmltree 社区 | 否决 resvg(约 70 包闭包 + 第二套 harfrust/skrifa 字体栈);否决自写 XML 解析(不值当);SVG 渲染自研不引渲染库 |
+| gif | 0.14(已锁 0.14.2;W3 移入 aimio-app `[dependencies]`;Winc/plinth 同版本线) | GIF 解码首帧为 RGBA(`Bitmap::from_rgba`) | 本地 GIF 图片支持;MIT/Apache-2.0;cpui 仅解码 png/jpeg/webp;成熟小库(闭包约 3 包) | gif 社区 | 否决 image 大包(仅需 GIF,避免与 cpui 解码重叠);否决自写 LZW/调色板/透明处理(不值得) |
+| roxmltree | 0.20(已锁 0.20.0;W3 移入 aimio-app `[dependencies]`;Winc/plinth 同版本线) | 本地 SVG 图片的 XML 解析(受限 SVG 子集,自绘到 cpui `canvas`) | 极小纯 Rust XML 解析;MIT/Apache-2.0;Winc/plinth 同款 | roxmltree 社区 | 否决 resvg(约 70 包闭包 + 第二套 harfrust/skrifa 字体栈);否决自写 XML 解析(不值当);SVG 渲染自研不引渲染库 |

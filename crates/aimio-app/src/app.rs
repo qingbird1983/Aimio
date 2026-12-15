@@ -277,6 +277,10 @@ pub(crate) struct App {
     pub(crate) code_session: crate::preview::code::CodeSession,
     /// 公式布局缓存(源码+样式;W2)。
     pub(crate) math_cache: crate::preview::math::MathCache,
+    /// Mermaid 图表布局缓存(源码+亮暗+宽度;W3)。
+    pub(crate) mermaid_cache: crate::preview::mermaid::MermaidCache,
+    /// 远程图片会话(后台下载 + 磁盘缓存 + 失败去重;W3)。
+    pub(crate) remote_images: crate::preview::md_image::remote::RemoteImages,
     /// 高度表对应的文档路径(区分「同一文档重解析」与「换文档」)。
     pub(crate) heights_for: Option<PathBuf>,
     /// 目录跳转的目标顶层块与剩余校正帧数(估计高度误差在落地后收敛)。
@@ -414,6 +418,8 @@ impl App {
             block_window: crate::preview::md_window::BlockWindow::default(),
             code_session: crate::preview::code::CodeSession::default(),
             math_cache: crate::preview::math::MathCache::default(),
+            mermaid_cache: crate::preview::mermaid::MermaidCache::default(),
+            remote_images: crate::preview::md_image::remote::RemoteImages::default(),
             heights_for: None,
             jump_row: None,
             jump_frames: 0,

@@ -128,8 +128,19 @@ fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let mut window = std::mem::take(&mut app.block_window);
     let mut code_session = std::mem::take(&mut app.code_session);
     let mut math_cache = std::mem::take(&mut app.math_cache);
-    let mut code =
-        crate::preview::code::CodeCtx::new(&mut code_session, &mut math_cache, app.locale);
+    let mut mermaid_cache = std::mem::take(&mut app.mermaid_cache);
+    let mut remote_images = std::mem::take(&mut app.remote_images);
+    remote_images.configure(
+        crate::settings::settings_proxy::effective_proxy(app),
+        aimio_config::cache_dir(),
+    );
+    let mut code = crate::preview::code::CodeCtx::new(
+        &mut code_session,
+        &mut math_cache,
+        &mut mermaid_cache,
+        &mut remote_images,
+        app.locale,
+    );
     let mut jump = None;
     let mut tops = Vec::new();
     let scroll = ui
@@ -162,6 +173,8 @@ fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
     app.block_window = window;
     app.code_session = code_session;
     app.math_cache = math_cache;
+    app.mermaid_cache = mermaid_cache;
+    app.remote_images = remote_images;
     if !tops.is_empty() {
         app.outline_tops = tops;
     }

@@ -114,6 +114,39 @@ graph LR
     B --> C[完成]
 ```
 
+```mermaid
+flowchart TD
+    A[读取 Markdown] --> B{代码块?}
+    B -->|是| C[高亮渲染]
+    B -->|否| D[普通段落]
+    C --> E((完成))
+    D --> E
+    subgraph 语法
+        C
+    end
+```
+
+```mermaid
+sequenceDiagram
+    participant U as 用户
+    participant A as Aimio
+    U->>A: 打开文档
+    A-->>U: 渲染预览
+    Note over U,A: 实时重排
+```
+
+```mermaid
+pie showData title 预览块占比
+    "文本" : 45
+    "代码" : 30
+    "图表" : 25
+```
+
+```mermaid
+classDiagram
+    A <|-- B
+```
+
 ## 高亮与引用链接
 
 这里有 ==重点高亮== 文本，以及引用式链接 [示例][ref] 和引用图片定义。
@@ -126,7 +159,7 @@ graph LR
 
 {{IMAGE}}
 
-![GIF 样例](data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7)
+![GIF 样例](data:image/gif;base64,R0lGODdhGAAQAIEAAP+IAE6D/TTHJAAAACwAAAAAGAAQAEAIUAADCBwoUIDBgwYBKFyokCBBhAgZMnQ4EOJBiQspFrQoAGNDjRw7etQYIKRHACRNjgTJ8WTKlispqsT40qJLljZjOpwpsSbEmzJh0sT502NAADs=)
 
 ![远程图片](https://example.com/remote.png)
 
@@ -146,7 +179,10 @@ graph LR
 /// 样例图片（内联进 data URL；gpui-kit 的 TextView 会内联解码 SVG）。
 const SAMPLE_IMAGE_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120" viewBox="0 0 320 120">
   <rect width="320" height="120" rx="12" fill="#e5e7eb"/>
-  <text x="160" y="68" font-size="20" text-anchor="middle" fill="#374151">Aimio sample image</text>
+  <circle cx="48" cy="60" r="24" fill="#4e83fd" stroke="#1f2329" stroke-width="2"/>
+  <path d="M90 78 L110 42 L130 78 Z" fill="#34c724"/>
+  <line x1="20" y1="20" x2="300" y2="20" stroke="#9aa0a8" stroke-width="2"/>
+  <text x="165" y="104" font-size="20" text-anchor="middle" fill="#374151">Aimio sample image</text>
 </svg>"##;
 
 /// 长文档的重复单元：中文段落 + 粗体 + 行内代码 + 中英混排 + 列表 + 表格 + 代码块 + 引用，
@@ -483,6 +519,9 @@ mod tests {
             "```text",
             "plain text block without highlighting",
             "```mermaid",
+            "sequenceDiagram",
+            "pie showData",
+            "classDiagram",
             "$$",
             "$E = mc^2$",
             "\\mathbb{R}",

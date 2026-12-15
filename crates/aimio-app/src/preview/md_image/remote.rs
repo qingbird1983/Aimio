@@ -1,0 +1,130 @@
+//! 远程图片会话（Phase-3 W3）：后台线程经 `aimio-update` 下载到磁盘缓存，
+//! `mpsc` + `ui.waker()` 唤醒重绘；进入可见块触发；会话内失败/下载中各去重一次。
+//!
+//! 网络只在 `aimio-update`；本模块只调度缓存读取与解码消费。
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+
+use aimio_i18n::{Locale, Text, fill, tr};
+use cpui::Ui;
+
+use crate::preview::document_theme::DocumentColors;
+use crate::preview::md_image::decode;
+use crate::preview::md_image::{ImageContent, draw_content, render_placeholder};
+
+enum Entry {
+    Pending(Receiver<Result<PathBuf, String>>),
+    Ready(ImageContent),
+    Failed(String),
+}
+
+/// 远程图片会话状态（App 字段，经 `CodeCtx.remote` 传入渲染链）。
+#[derive(Default)]
+pub(crate) struct RemoteImages {
+    entries: HashMap<String, Entry>,
+    proxy: Option<String>,
+    cache_root: Option<PathBuf>,
+    pruned_for: Option<PathBuf>,
+}
+
+impl RemoteImages {
+    /// 每帧由调用方刷新当前代理与缓存根目录（配置改动当帧生效）；首次拿到缓存根时清理一次。
+    pub(crate) fn configure(&mut self, proxy: Option<String>, cache_root: Option<PathBuf>) {
+        if cache_root.is_some() && self.pruned_for != cache_root {
+            if let Some(root) = &cache_root {
+                aimio_update::prune_remote_image_cache(root);
+            }
+            self.pruned_for = cache_root.clone();
+        }
+        self.proxy = proxy;
+        self.cache_root = cache_root;
+    }
+}
+
+/// 渲染远程图片：可见块调用触发一次下载；完成唤醒重绘。
+pub(crate) fn render(
+    ui: &mut Ui<'_>,
+    url: &str,
+    alt: &str,
+    colors: &DocumentColors,
+    remote: &mut RemoteImages,
+    locale: Locale,
+) {
+    if !remote.entries.contains_key(url) {
+        let Some(cache_root) = remote.cache_root.clone() else {
+            remote.entries.insert(
+                url.to_owned(),
+                Entry::Failed("cache dir unavailable".into()),
+            );
+            return render_state(ui, url, alt, colors, remote, locale);
+        };
+        if let Some(bytes) = aimio_update::read_cached_remote_image(&cache_root, url) {
+            let entry = match decode::decode_bytes(&bytes) {
+                Ok(content) => Entry::Ready(content),
+                Err(error) => Entry::Failed(error.message(locale)),
+            };
+            remote.entries.insert(url.to_owned(), entry);
+        } else {
+            let (tx, rx) = mpsc::channel();
+            let waker = ui.waker();
+            let target = url.to_owned();
+            let proxy = remote.proxy.clone();
+            let root = cache_root.clone();
+            std::thread::spawn(move || {
+                let result = aimio_update::fetch_remote_image(&target, &root, proxy.as_deref())
+                    .map_err(|error| error.to_string());
+                let _ = tx.send(result);
+                waker.wake();
+            });
+            remote.entries.insert(url.to_owned(), Entry::Pending(rx));
+        }
+    }
+    // 轮询在途下载（不阻塞）。
+    let update = match remote.entries.get(url) {
+        Some(Entry::Pending(rx)) => match rx.try_recv() {
+            Ok(Ok(path)) => Some(match std::fs::read(&path) {
+                Ok(bytes) => match decode::decode_bytes(&bytes) {
+                    Ok(content) => Entry::Ready(content),
+                    Err(error) => Entry::Failed(error.message(locale)),
+                },
+                Err(error) => Entry::Failed(error.to_string()),
+            }),
+            Ok(Err(reason)) => Some(Entry::Failed(reason)),
+            Err(TryRecvError::Empty) => None,
+            Err(TryRecvError::Disconnected) => Some(Entry::Failed("download interrupted".into())),
+        },
+        _ => None,
+    };
+    if let Some(entry) = update {
+        remote.entries.insert(url.to_owned(), entry);
+    }
+    render_state(ui, url, alt, colors, remote, locale);
+}
+
+fn render_state(
+    ui: &mut Ui<'_>,
+    url: &str,
+    alt: &str,
+    colors: &DocumentColors,
+    remote: &RemoteImages,
+    locale: Locale,
+) {
+    match remote.entries.get(url) {
+        Some(Entry::Ready(content)) => draw_content(ui, content.clone(), alt),
+        Some(Entry::Pending(_)) => {
+            let message = tr(locale, Text::ImageLoading);
+            render_placeholder(ui, colors, alt, url, Some(message.to_owned()));
+        }
+        Some(Entry::Failed(reason)) => {
+            let message = fill(tr(locale, Text::ImageLoadFailed), &[("reason", reason)]);
+            render_placeholder(ui, colors, alt, url, Some(message));
+        }
+        None => {
+            // 理论上刚插入，不会走到；给出占位而不是静默。
+            let message = tr(locale, Text::ImageLoading);
+            render_placeholder(ui, colors, alt, url, Some(message.to_owned()));
+        }
+    }
+}

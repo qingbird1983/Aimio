@@ -11,6 +11,9 @@
   完成后按 assets `digest`（sha256）校验，不一致即删。
 - 一键升级：spawn 安装器 `/VERYSILENT /SUPPRESSMSGBOXES /RESTARTAPPLICATIONS /NORESTART`
   并由调用方退出应用；静默升级后由安装脚本 `[Run]` 按原用户权限重新拉起新版。
+- 远程图片磁盘缓存（Phase-3 W3，`remote_image`）：仅 http(s)，`image_agent` 20s 全局超时 +
+  最多 5 次重定向 + 可选代理；流式限量 20MB；`<cache>/remote-images/<sha256(url)>.img` 原子写；
+  `prune_remote_image_cache` 清 `.tmp` 残片、30 天未用与 200MB LRU（按 mtime，命中刷新）。
 
 ## 安装 / 用法
 

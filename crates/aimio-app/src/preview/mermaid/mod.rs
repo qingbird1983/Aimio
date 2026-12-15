@@ -1,0 +1,151 @@
+//! Mermaid 环节（Phase-3 W3）：自研 flowchart / sequenceDiagram / pie 子集。
+//!
+//! 解析适配 plinth-markdown（Apache-2.0，文件头声明保留）；布局参考 plinth-typeset
+//! `diagram` 思路自研；直接画在 cpui `canvas`（文字/矩形/多边形/线段）。
+//! 布局结果按「源码 + 亮暗 + 可用宽度 + 页面底色」缓存（LRU 64，失败也缓存）；
+//! 失败显示本地化错误原因 + 源码卡片。
+
+mod flow;
+mod layout;
+mod paint;
+mod parse;
+mod pie;
+mod sequence;
+#[cfg(test)]
+mod tests;
+
+use std::rc::Rc;
+
+use aimio_i18n::{Locale, Text, fill, tr};
+use cpui::{Color, Ui};
+
+use crate::preview::code;
+use crate::preview::document_theme::DocumentColors;
+use parse::MermaidError;
+
+/// 图表布局缓存上限（条）。
+const CACHE_LIMIT: usize = 64;
+
+type CacheKey = (String, bool, u32, [u32; 4]);
+
+struct Entry {
+    key: CacheKey,
+    result: Result<Rc<layout::DiagramLayout>, MermaidError>,
+}
+
+/// Mermaid 布局缓存（挂在 `App` 上经 `CodeCtx.mermaid` 传递）。
+#[derive(Default)]
+pub(crate) struct MermaidCache {
+    entries: Vec<Entry>,
+}
+
+impl MermaidCache {
+    fn key(source: &str, dark: bool, width: f32, background: Color) -> CacheKey {
+        (
+            source.to_owned(),
+            dark,
+            width.ceil().clamp(0.0, 1_000_000.0) as u32,
+            [
+                background.r.to_bits(),
+                background.g.to_bits(),
+                background.b.to_bits(),
+                background.a.to_bits(),
+            ],
+        )
+    }
+
+    fn lookup(
+        &mut self,
+        key: &CacheKey,
+    ) -> Option<Result<Rc<layout::DiagramLayout>, MermaidError>> {
+        let index = self.entries.iter().position(|entry| &entry.key == key)?;
+        let entry = self.entries.remove(index);
+        let result = entry.result.clone();
+        self.entries.push(entry);
+        Some(result)
+    }
+
+    fn layout(
+        &mut self,
+        source: &str,
+        colors: &DocumentColors,
+        available: f32,
+        background: Color,
+        system: &cpui::FontSystem,
+    ) -> Result<Rc<layout::DiagramLayout>, MermaidError> {
+        let key = Self::key(source, colors.is_dark, available, background);
+        if let Some(hit) = self.lookup(&key) {
+            return hit;
+        }
+        let result = parse::parse(source).map(|diagram| {
+            Rc::new(layout::layout(
+                &diagram, colors, available, background, system,
+            ))
+        });
+        if self.entries.len() >= CACHE_LIMIT {
+            self.entries.remove(0);
+        }
+        self.entries.push(Entry {
+            key,
+            result: result.clone(),
+        });
+        result
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.entries.len()
+    }
+}
+
+/// 渲染 `mermaid` 代码块：成功为居中 canvas，失败为错误提示 + 源码回退。
+pub(crate) fn render_block(
+    ui: &mut Ui<'_>,
+    source: &str,
+    colors: &DocumentColors,
+    locale: Locale,
+    cache: &mut MermaidCache,
+) {
+    let available = ui.available_width().max(1.0);
+    let background = ui.theme().background;
+    let system = ui.font_system().clone();
+    match cache.layout(source, colors, available, background, &system) {
+        Ok(layout) => {
+            let (width, height) = layout.canvas_size();
+            let label = format!("mermaid: {source}");
+            ui.column().w_fill().items_center().children(|ui| {
+                ui.canvas(width, height)
+                    .aria_label(label)
+                    .paint(move |p| paint::draw(p, &layout, &system));
+            });
+        }
+        Err(error) => {
+            let message = error_message(&error, locale);
+            ui.column().w_fill().gap(6).children(|ui| {
+                ui.text(format!("⚠ {message}")).text_color(colors.caption);
+                code::render_fallback(ui, source, colors);
+            });
+        }
+    }
+}
+
+fn error_message(error: &MermaidError, locale: Locale) -> String {
+    match error {
+        MermaidError::Empty => fill(
+            tr(locale, Text::MermaidParseFailed),
+            &[("reason", "empty source")],
+        ),
+        MermaidError::TooLong => fill(
+            tr(locale, Text::MermaidParseFailed),
+            &[("reason", "source too long")],
+        ),
+        MermaidError::UnsupportedDiagram(kind) => fill(
+            tr(locale, Text::MermaidUnsupportedDiagram),
+            &[("kind", kind)],
+        ),
+        MermaidError::ParseFailed(reason) => {
+            fill(tr(locale, Text::MermaidParseFailed), &[("reason", reason)])
+        }
+        MermaidError::TooManyEdges => tr(locale, Text::MermaidTooManyEdges).to_owned(),
+    }
+}

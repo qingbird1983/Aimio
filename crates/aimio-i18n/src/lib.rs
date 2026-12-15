@@ -116,6 +116,14 @@ texts! {
     CodeScroll,
     CodeWrap,
 
+    // Mermaid / 图片占位文案（Phase-3 W3；占位符用 fill 填实）
+    MermaidUnsupportedDiagram,
+    MermaidParseFailed,
+    MermaidTooManyEdges,
+    ImageLoading,
+    ImageLoadFailed,
+    SvgUnsupported,
+
     // 保存与关闭前确认
     Saved,
     SaveFailed,

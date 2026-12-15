@@ -2,6 +2,7 @@
 
 pub(crate) mod body_width;
 pub(crate) mod code;
+pub(crate) mod diagram_theme;
 pub(crate) mod document_theme;
 pub(crate) mod fonts;
 pub(crate) mod footnote;

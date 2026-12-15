@@ -1,0 +1,179 @@
+//! W3 图表与图片布局测试：Mermaid 三图 / 失败回退；SVG 子集 / 不支持占位；GIF 首帧；远程占位。
+
+use std::fs;
+use std::path::PathBuf;
+
+use cpui::Rect;
+use cpui_test::{Harness, Role, Setup};
+
+fn write_doc(tag: &str, markdown: &str) -> (PathBuf, PathBuf) {
+    let root = std::env::temp_dir().join(format!("aimio-w3-{}-{tag}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    let file = root.join("doc.md");
+    fs::write(&file, markdown).unwrap();
+    (root, file)
+}
+
+fn ink_pixels(harness: &Harness<impl cpui::App>, rect: Rect, window_width: f32) -> usize {
+    let snapshot = harness.snapshot();
+    let scale = snapshot.width as f32 / window_width;
+    let x0 = (rect.x * scale).floor().max(0.) as usize;
+    let y0 = (rect.y * scale).floor().max(0.) as usize;
+    let x1 = ((rect.x + rect.w) * scale).ceil() as usize;
+    let y1 = ((rect.y + rect.h) * scale).ceil() as usize;
+    let width = snapshot.width as usize;
+    let height = snapshot.height as usize;
+    let mut count = 0;
+    for y in y0..y1.min(height) {
+        for x in x0..x1.min(width) {
+            let pixel = snapshot.pixels[y * width + x] & 0x00ff_ffff;
+            let (r, g, b) = ((pixel >> 16) & 0xff, (pixel >> 8) & 0xff, pixel & 0xff);
+            if (r * 3 + g * 6 + b) / 10 < 180 {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+fn named(harness: &Harness<impl cpui::App>, prefix: &str) -> Vec<cpui_test::Element> {
+    harness
+        .all(Role::Image)
+        .into_iter()
+        .filter(|element| element.name().is_some_and(|name| name.starts_with(prefix)))
+        .collect()
+}
+
+fn labels(harness: &Harness<impl cpui::App>) -> Vec<String> {
+    harness
+        .all(Role::Label)
+        .into_iter()
+        .filter_map(|element| element.name().map(str::to_owned))
+        .collect()
+}
+
+#[test]
+fn mermaid_diagrams_render_canvas_and_unsupported_falls_back_to_error_and_source() {
+    let markdown = "# 图表\n\n\
+```mermaid\n\
+graph LR\n\
+    A[开始] --> B[结束]\n\
+```\n\n\
+```mermaid\n\
+sequenceDiagram\n\
+    participant A\n\
+    participant B\n\
+    A->>B: 你好\n\
+```\n\n\
+```mermaid\n\
+pie title 占比\n\
+    \"甲\" : 1\n\
+    \"乙\" : 2\n\
+```\n\n\
+```mermaid\n\
+classDiagram\n\
+    A <|-- B\n\
+```\n";
+    let (root, file) = write_doc("mermaid", markdown);
+    let mut harness = Harness::with(
+        Setup::new().size(1100, 1200),
+        aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
+    );
+    harness.settle();
+
+    let canvases = named(&harness, "mermaid:");
+    assert_eq!(
+        canvases.len(),
+        3,
+        "three supported diagrams render as canvas"
+    );
+    let first = canvases[0].rect();
+    assert!(first.w > 60.0 && first.h > 30.0);
+    assert!(
+        ink_pixels(&harness, first, 1100.) > 30,
+        "flowchart canvas draws ink"
+    );
+
+    let texts = labels(&harness);
+    assert!(
+        texts
+            .iter()
+            .any(|label| label.contains("不支持的 Mermaid 图: classDiagram")),
+        "unsupported diagram shows localized reason: {texts:?}"
+    );
+    assert!(
+        texts.iter().any(|label| label.contains("A <|-- B")),
+        "unsupported diagram falls back to source card"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn svg_and_gif_images_render_and_unsupported_svg_shows_placeholder() {
+    let root = std::env::temp_dir().join(format!("aimio-w3-{}-images", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80" viewBox="0 0 160 80">
+        <rect width="160" height="80" fill="#e5e7eb"/>
+        <circle cx="40" cy="40" r="20" fill="#4e83fd" stroke="#1f2329" stroke-width="2"/>
+        <path d="M80 60 L100 20 L120 60 Z" fill="#34c724"/>
+        <text x="80" y="74" font-size="12" text-anchor="middle" fill="#374151">SVG</text>
+    </svg>"##;
+    fs::write(root.join("pic.svg"), svg).unwrap();
+    let gif_url = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+    let bad_svg = "data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%2010%2010%22%3E%3Cimage%20href%3D%22x.png%22%20width%3D%225%22%20height%3D%225%22/%3E%3C/svg%3E";
+    let markdown = format!(
+        "# 图片\n\n![本地 SVG](pic.svg)\n\n![GIF 首帧]({gif_url})\n\n![坏 SVG]({bad_svg})\n"
+    );
+    let file = root.join("doc.md");
+    fs::write(&file, &markdown).unwrap();
+    let mut harness = Harness::with(
+        Setup::new().size(1100, 900),
+        aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
+    );
+    harness.settle();
+
+    let svg_canvas = named(&harness, "本地 SVG");
+    assert_eq!(svg_canvas.len(), 1, "local SVG renders as canvas");
+    let rect = svg_canvas[0].rect();
+    assert!(rect.w > 100.0 && rect.h > 50.0, "svg size: {rect:?}");
+    assert!(
+        ink_pixels(&harness, rect, 1100.) > 80,
+        "svg canvas draws filled shapes"
+    );
+
+    let texts = labels(&harness);
+    assert!(texts.iter().any(|label| label == "GIF 首帧"));
+    assert!(
+        texts
+            .iter()
+            .any(|label| label.contains("SVG 暂不支持: <image>")),
+        "unsupported SVG shows placeholder reason: {texts:?}"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn remote_image_shows_placeholder_and_does_not_crash() {
+    let markdown = "# 远程\n\n![远程图片](http://127.0.0.1:1/remote.png)\n";
+    let (root, file) = write_doc("remote", markdown);
+    let mut harness = Harness::with(
+        Setup::new().size(1000, 600),
+        aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
+    );
+    harness.settle();
+    // 失败后占位提示仍在，且不会逐帧重试/崩溃。
+    let texts = labels(&harness);
+    assert!(
+        texts
+            .iter()
+            .any(|label| label.contains("远程图片(http://127.0.0.1:1/remote.png)")),
+        "remote placeholder label present: {texts:?}"
+    );
+    harness.frame();
+    harness.frame();
+    let texts = labels(&harness);
+    assert!(texts.iter().any(|label| label.contains("远程图片")));
+    let _ = fs::remove_dir_all(&root);
+}

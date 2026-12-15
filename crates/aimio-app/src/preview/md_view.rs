@@ -170,7 +170,7 @@ fn render_block_inner(
             if let [only] = node.children()
                 && let NodeKind::Image { alt, url, .. } = only.kind()
             {
-                md_image::render_image(ui, base, url, alt, colors);
+                md_image::render_image(ui, base, url, alt, colors, &mut *code.remote, code.locale);
                 return;
             }
             if math::has_inline_math(node) {
@@ -213,7 +213,7 @@ fn render_block_inner(
                 .as_deref()
                 .is_some_and(|language| language.eq_ignore_ascii_case("mermaid"))
             {
-                mermaid::render_block(ui, value, colors);
+                mermaid::render_block(ui, value, colors, code.locale, &mut *code.mermaid);
             } else {
                 code::render_block(ui, lang.as_deref(), value, node.range().start, colors, code);
             }
@@ -235,7 +235,7 @@ fn render_block_inner(
             html::render_block(ui, value, colors);
         }
         NodeKind::Image { alt, url, .. } => {
-            md_image::render_image(ui, base, url, alt, colors);
+            md_image::render_image(ui, base, url, alt, colors, &mut *code.remote, code.locale);
         }
         NodeKind::FootnoteDefinition { .. } => {
             footnote::render_definition(ui, doc, node, colors, links);

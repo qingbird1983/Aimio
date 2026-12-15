@@ -94,11 +94,19 @@ fn estimate(node: &Node) -> f32 {
             let spec = TYPOGRAPHY.heading(*depth);
             spec.line_height + spec.top.min(spec.bottom) + spec.bottom
         }
-        NodeKind::Code { value, .. } => {
-            code.header_height
-                + code.padding * 2.
-                + code.body_pad_top
-                + value.lines().count().max(1) as f32 * code.line_height
+        NodeKind::Code { lang, value } => {
+            if lang
+                .as_deref()
+                .is_some_and(|language| language.eq_ignore_ascii_case("mermaid"))
+            {
+                // 图表块估算：中等流程图高度，进入窗口后以实测回写。
+                240.0
+            } else {
+                code.header_height
+                    + code.padding * 2.
+                    + code.body_pad_top
+                    + value.lines().count().max(1) as f32 * code.line_height
+            }
         }
         NodeKind::Yaml { value } => 36. + value.lines().count() as f32 * 20.,
         NodeKind::Table { .. } => {

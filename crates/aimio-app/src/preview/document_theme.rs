@@ -67,6 +67,8 @@ pub(crate) struct MathSpec {
     pub(crate) pad_y: f32,
 }
 
+pub(crate) use crate::preview::diagram_theme::{DiagramColors, DiagramSpec};
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct QuoteSpec {
     pub(crate) bar_width: f32,
@@ -98,6 +100,7 @@ pub(crate) struct Typography {
     pub(crate) heading_weight: u16,
     pub(crate) code: CodeSpec,
     pub(crate) math: MathSpec,
+    pub(crate) diagram: DiagramSpec,
     pub(crate) table: TableSpec,
     pub(crate) quote: QuoteSpec,
     pub(crate) list: ListSpec,
@@ -154,6 +157,26 @@ pub(crate) const TYPOGRAPHY: Typography = Typography {
         display_size: 18.,
         inline_size: 16.,
         pad_y: 12.,
+    },
+    diagram: DiagramSpec {
+        font_size: 14.,
+        edge_label_size: 12.,
+        node_pad_x: 12.,
+        node_pad_y: 8.,
+        radius: 6.,
+        node_gap: 28.,
+        layer_gap: 44.,
+        margin: 8.,
+        edge_width: 1.25,
+        cluster_pad: 12.,
+        node_label_max: 140.,
+        message_label_max: 180.,
+        actor_box_height: 36.,
+        message_row: 34.,
+        note_row: 28.,
+        activation_width: 8.,
+        pie_radius: 72.,
+        legend_swatch: 10.,
     },
     table: TableSpec {
         size: 14.,
@@ -394,6 +417,7 @@ impl SyntaxColors {
 
 /// 文档区全部颜色(亮/暗由界面主题决定);`md_view` 的单一取色入口。
 pub(crate) struct DocumentColors {
+    pub(crate) is_dark: bool,
     pub(crate) text: Color,
     pub(crate) caption: Color,
     pub(crate) marker: Color,
@@ -402,12 +426,14 @@ pub(crate) struct DocumentColors {
     pub(crate) code_bg: Color,
     pub(crate) divider: Color,
     pub(crate) syntax: SyntaxColors,
+    pub(crate) diagram: DiagramColors,
 }
 
 pub(crate) fn colors(is_dark: bool) -> DocumentColors {
     let p = palette(is_dark);
     let pick = |get: fn(&Palette) -> u32| p.c(get);
     DocumentColors {
+        is_dark,
         text: pick(|p| p.text),
         caption: pick(|p| p.caption),
         marker: pick(|p| p.marker),
@@ -425,6 +451,7 @@ pub(crate) fn colors(is_dark: bool) -> DocumentColors {
         } else {
             LIGHT_SYNTAX.colors()
         },
+        diagram: crate::preview::diagram_theme::diagram_colors(is_dark),
     }
 }
 
@@ -466,6 +493,21 @@ mod tests {
         assert_eq!(
             (math.display_size, math.inline_size, math.pad_y),
             (18., 16., 12.)
+        );
+        let diagram = &TYPOGRAPHY.diagram;
+        assert_eq!(
+            (
+                diagram.font_size,
+                diagram.edge_label_size,
+                diagram.node_label_max,
+                diagram.pie_radius
+            ),
+            (14., 12., 140., 72.)
+        );
+        assert!(!colors(false).is_dark && colors(true).is_dark);
+        assert_ne!(
+            colors(false).diagram.node_fill,
+            colors(true).diagram.node_fill
         );
     }
 

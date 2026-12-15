@@ -45,6 +45,7 @@ dist/
 .claude/
 .workbuddy/
 .copilot/
+.rpi/
 
 # 驱动运行残留——与本仓库无关，一律不入库
 NVIDIA Corporation/

@@ -165,7 +165,8 @@ pub fn http_agent(proxy: Option<&str>) -> ureq::Agent {
 pub fn image_agent(proxy: Option<&str>) -> ureq::Agent {
     let builder = ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(20)))
-        .max_redirects(5);
+        .max_redirects(5)
+        .http_status_as_error(false);
     crate::proxy::apply_proxy(builder, proxy)
         .build()
         .new_agent()

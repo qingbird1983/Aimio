@@ -47,6 +47,8 @@ pub(crate) struct CodeSession {
 pub(crate) struct CodeCtx<'a> {
     pub(crate) session: &'a mut CodeSession,
     pub(crate) math: &'a mut crate::preview::math::MathCache,
+    pub(crate) mermaid: &'a mut crate::preview::mermaid::MermaidCache,
+    pub(crate) remote: &'a mut crate::preview::md_image::remote::RemoteImages,
     pub(crate) locale: Locale,
 }
 
@@ -54,11 +56,15 @@ impl<'a> CodeCtx<'a> {
     pub(crate) fn new(
         session: &'a mut CodeSession,
         math: &'a mut crate::preview::math::MathCache,
+        mermaid: &'a mut crate::preview::mermaid::MermaidCache,
+        remote: &'a mut crate::preview::md_image::remote::RemoteImages,
         locale: Locale,
     ) -> Self {
         Self {
             session,
             math,
+            mermaid,
+            remote,
             locale,
         }
     }

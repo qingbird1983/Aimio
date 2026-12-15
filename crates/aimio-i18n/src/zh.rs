@@ -82,6 +82,13 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::CodeScroll => "横向滚动",
         Text::CodeWrap => "自动换行",
 
+        Text::MermaidUnsupportedDiagram => "不支持的 Mermaid 图: {kind}",
+        Text::MermaidParseFailed => "Mermaid 解析失败: {reason}",
+        Text::MermaidTooManyEdges => "Mermaid 连线过多",
+        Text::ImageLoading => "图片加载中…",
+        Text::ImageLoadFailed => "图片加载失败: {reason}",
+        Text::SvgUnsupported => "SVG 暂不支持: {feature}",
+
         Text::Saved => "已保存",
         Text::SaveFailed => "保存失败：{error}",
         Text::UnsavedTitle => "保存改动？",
