@@ -35,6 +35,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>, base: &Path, colors: &Docum
     let mut pending: Option<String> = None;
     let count = app.translation_rows.len();
     let rows = &app.translation_rows;
+    let mut code_session = std::mem::take(&mut app.code_session);
+    let mut code = crate::preview::code::CodeCtx::new(&mut code_session, app.locale);
     let docs = &mut app.row_docs;
     let list = ui
         .list(count)
@@ -53,7 +55,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>, base: &Path, colors: &Docum
             match parsed {
                 Some(doc) => {
                     if let Some(key) =
-                        crate::preview::md_view::render_markdown(ui, base, doc, colors)
+                        crate::preview::md_view::render_markdown(ui, base, doc, colors, &mut code)
                     {
                         pending = Some(key);
                     }
@@ -64,6 +66,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>, base: &Path, colors: &Docum
                 }
             }
         });
+    app.code_session = code_session;
     // 可见行 → 顶层块窗口(行与块一一对应):滚动到哪,窗口化翻译就续到哪。
     let (top, _) = ui.top_row(&list);
     if count > 0 {

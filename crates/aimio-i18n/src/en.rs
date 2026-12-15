@@ -83,6 +83,11 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::ExportOverwriteDescription => "“{name}” already exists. Exporting will overwrite it.",
         Text::ExportConfirm => "Overwrite",
 
+        Text::CodeCopy => "Copy",
+        Text::CodeCopied => "Copied",
+        Text::CodeScroll => "Scroll horizontally",
+        Text::CodeWrap => "Wrap lines",
+
         Text::Saved => "Saved",
         Text::SaveFailed => "Save failed: {error}",
         Text::UnsavedTitle => "Save changes?",

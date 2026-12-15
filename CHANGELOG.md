@@ -7,6 +7,17 @@
 
 ### Added
 
+- **代码块自研词法高亮与增强(W1,Phase-3,2026-12-15)**:从 plinth-syntax(Apache-2.0)裁剪适配
+  按行状态机词法扫描到 `preview/highlight/`(16 种语言:原版 8 种 markdown/javascript/typescript/
+  python/rust/bash/sequel/json + go/c/cpp/java/shell/toml/yaml/html/css;剥离 plinth-core/ropey,
+  无新增 crate,未知语言回退纯文本),token 偏移转行内字节偏移并按内容哈希缓存(64 条 LRU);
+  `preview/document_theme.rs` 新增亮/暗 21 项 `SyntaxColors` 并挂入 `DocumentColors`;
+  `preview/code.rs` 加代码块标题栏(语言标签/折行↔横滚切换/悬停复制,复制纯代码成功后 1.2s
+  变勾)、≥2 行行号(不进复制)、默认软折行 + 横滚容器;折行与复制反馈按块记在会话级
+  `App::code_session`(不改配置 schema);`aimio-i18n` 加 `CodeCopy/CodeCopied/CodeScroll/CodeWrap`;
+  `math/mermaid/html` 回退保持纯源码卡片;新增单测 7 例 + 主题单测 + 布局测试
+  `tests/code_block.rs` 4 例;perf preview steady p50 1.2ms PASS;高亮配色待所有者目测定稿。
+
 - **动效标准库组件化(W1,Phase-2,2026-12-15)**:`ui/motion/` 拆成 `mod`(时长规格表 + 预设)/
   `spring`/`presence`,宫格弹簧常数与 `CardSpring` 归 `gallery/motion.rs`;侧栏、目录面板、设置导航
   改用 `Presence` 出现/消失状态机(自管帧时钟,支持中途反向);设置·外观新增「减少动效」开关

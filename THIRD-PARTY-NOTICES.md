@@ -6,9 +6,10 @@
 
 - 来源：https://github.com/DEEIX-AI/plinth （2026-12-15 快照）
 - 许可：Apache License 2.0。完整 LICENSE 与 NOTICE 见 `licenses/plinth/`。
-- 使用方式：Phase-3 W1~W3 将复制/裁剪适配其 `plinth-syntax`（词法高亮）、`plinth-markdown`/`plinth-typeset`
-  的数学解析与布局、`plinth-typeset` 的 diagram 布局思路到 `crates/aimio-app/src/preview/`；
-  按 Apache-2.0 保留版权、许可证与来源说明。当前 W0 仅登记许可，尚未复制源码。
+- 使用方式：Phase-3 W1 已复制/裁剪适配其 `plinth-syntax` 词法高亮到
+  `crates/aimio-app/src/preview/highlight/`（每个文件保留来源与许可文件头；剥离 plinth-core/ropey）；
+  W2/W3 计划适配 `plinth-markdown`/`plinth-typeset` 的数学解析与布局、`plinth-typeset` 的 diagram
+  布局思路；按 Apache-2.0 保留版权、许可证与来源说明。
 - NOTICE 中的上溯归属（Winc、Quiet MD）随 `licenses/plinth/NOTICE` 一并保留。
 
 ## KaTeX 字体（SIL OFL 1.1）

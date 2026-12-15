@@ -95,7 +95,10 @@ fn estimate(node: &Node) -> f32 {
             spec.line_height + spec.top.min(spec.bottom) + spec.bottom
         }
         NodeKind::Code { value, .. } => {
-            code.padding * 2. + value.lines().count().max(1) as f32 * code.line_height
+            code.header_height
+                + code.padding * 2.
+                + code.body_pad_top
+                + value.lines().count().max(1) as f32 * code.line_height
         }
         NodeKind::Yaml { value } => 36. + value.lines().count() as f32 * 20.,
         NodeKind::Table { .. } => {

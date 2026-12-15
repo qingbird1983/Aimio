@@ -5,6 +5,7 @@ pub(crate) mod code;
 pub(crate) mod document_theme;
 pub(crate) mod fonts;
 pub(crate) mod footnote;
+pub(crate) mod highlight;
 pub(crate) mod html;
 pub(crate) mod math;
 pub(crate) mod md_image;

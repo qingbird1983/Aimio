@@ -102,12 +102,13 @@ crates/aimio-app/src/
 │   ├── md_window.rs        预览窗口化
 │   ├── md_inline.rs        行内样式 → runs
 │   ├── md_image.rs         图片环节：解码与缓存
-│   ├── code.rs             代码环节：代码块卡片（W1 高亮/行号/复制/横滚）
+│   ├── code.rs             代码环节：标题栏/高亮/行号/复制/折行↔横滚 + 会话状态（W1）
+│   ├── highlight/          自研词法高亮（plinth-syntax Apache-2.0 裁剪适配；lang/ + lexer/，W1）
 │   ├── math.rs             数学环节：块级/行内公式（W2 自研 TeX 子集）
 │   ├── mermaid.rs          图表环节：Mermaid 代码块（W3 自研图表子集）
 │   ├── html.rs             HTML 环节：白名单子集（W4）
 │   ├── footnote.rs         脚注环节：定义/引用渲染（W4 上标/回链）
-│   ├── document_theme.rs   阅读区配色 + 单一排版规格表（TYPOGRAPHY）
+│   ├── document_theme.rs   阅读区配色 + 语法高亮色表 + 单一排版规格表（TYPOGRAPHY）
 │   └── body_width.rs       正文列宽三档（像素只在 UI 层）
 ├── editor/                 编辑器侧功能
 │   ├── mod.rs
@@ -159,7 +160,7 @@ crates/aimio-app/src/
 | 行内样式 | `Vec<Run>`（文本段 + 样式） | `md_inline` | `preview/md_inline.rs` | 块渲染 |
 | 块排版 | `LaidBlock` / `Item`（位置 + 尺寸 + 待绘内容） | **渐进中**：W0 拆分发器 + 环节模块；通用块仍边遍历边绘制，规格表在 `document_theme` | 新增 `preview` 排版模块 | 绘制层 |
 | 表格 | 同上 | `md_view::render_table`（cpui 内置 table） | W5 表格富文本/宽表横滚 | 其它块 |
-| 代码 | 同上 | `preview/code.rs`（W0 回退纯文本卡片） | W1 自研词法高亮 + 代码块增强 | 其它块 |
+| 代码 | 同上 | `preview/code.rs` + `preview/highlight/`（W1 词法高亮/行号/复制/折行横滚；配色待目测定稿） | 换高亮改 `highlight/`，换排版改 `code.rs` | 其它块 |
 | 数学 | 同上 | `preview/math.rs`（W0 回退源码卡片） | W2 自研 TeX 子集 | 其它块 |
 | Mermaid | 同上 | `preview/mermaid.rs`（W0 回退源码卡片） | W3 自研高频子集 | 其它块 |
 | HTML | 同上 | `preview/html.rs`（W0 回退源码卡片） | W4 白名单子集 | 其它块 |
@@ -173,6 +174,9 @@ crates/aimio-app/src/
   内置并存）再抽接口——与 `TranslationProvider` 同理，有真实替换需求才抽象。
 - Phase-3 W0 已把代码/数学/Mermaid/HTML/脚注立成 `preview/` 下独立环节文件；`md_view` 只保留
   块分发与通用块布局，不再往分发器里长分支。排版数值集中在 `document_theme::TYPOGRAPHY`。
+- Phase-3 W1 代码块增强在 `code.rs` + `highlight/`：词法高亮只保留按行状态机扫描并改写为字节
+  偏移，`HighlightCache`（内容哈希 LRU 上限 64）与折行/复制反馈会话状态挂 `App::code_session`；
+  `CodeCtx` 把会话句柄沿 `md_view` 递归透传；语法色表 `SyntaxColors` 归 `document_theme`。
 
 ### 动效层（组件化边界）
 

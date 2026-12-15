@@ -69,6 +69,10 @@ def greet(name: str) -> str:
 printf '%s\n' "this is a deliberately long shell line used to exercise code block horizontal scrolling and wrapping behavior in the sample document"
 ```
 
+```text
+plain text block without highlighting
+```
+
 ## 公式
 
 块级公式：
@@ -453,6 +457,8 @@ mod tests {
             "```rust",
             "```python",
             "```bash",
+            "```text",
+            "plain text block without highlighting",
             "```mermaid",
             "$$",
             "$E = mc^2$",

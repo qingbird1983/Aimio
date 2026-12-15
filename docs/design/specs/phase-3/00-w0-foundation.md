@@ -1,6 +1,6 @@
 # Phase-3 W0 设计稿：分发器 / 解析扩展 / 排版规格表 / 依赖许可 / cpui spike
 
-- 状态：W0 实现完成（排版数值待所有者 shot 目测确认）
+- 状态：W0 实现完成（所有者已验收通过）
 - 日期：2026-12-15
 - 关联：[Phase-3 合同](../../plans/phase-3-markdown-upgrade.md) · [ADR-0004](../../adr/ADR-0004-self-built-markdown-upgrade.md) · [research/11](../../research/11-markdown-rendering-baseline.md) · [research/12](../../research/12-ArcMD与cpui渲染适配评估.md) · [02-app-modules](../../../architecture/02-app-modules.md)
 - 何时读：接 W0~W5 任一工作单元前；改 `preview/` 模块或阅读区排版数值前
@@ -50,7 +50,7 @@ frontmatter / 分隔线），独立渲染环节各自成文件，接口固定为
     `FootnoteReference`，`Definition` 块本身不显示。
 - `outline::collect_text` 对 `Highlight` 递归取子文本；`md_inline::plain_text` 同理。
 
-## 3. 阅读区排版规格表（对齐 ArcMD / Quiet.md；数值待所有者目测确认）
+## 3. 阅读区排版规格表（对齐 ArcMD / Quiet.md；已由所有者验收确认）
 
 单一真源：`preview/document_theme.rs` 的 `TYPOGRAPHY` 常量结构（blockMetrics 风格集中表）。
 像素单位 = 逻辑像素（DIP）；亮/暗共用同一套尺寸，只有颜色分亮暗。
@@ -123,11 +123,11 @@ frontmatter / 分隔线），独立渲染环节各自成文件，接口固定为
 - [x] `aimio-md` math / `==高亮==` / 脚注与引用解析单测通过，偏移与块切分不漂移
 - [x] `document_theme` 规格表落地（`typography_matches_the_w0_spec_table` 守门）；shot 截图见
       `tmp/shots/w0-preview-light.png` / `w0-preview-dark.png`（`cargo run -p aimio-app --example shot -- --page preview --path tmp/samples/sample.md --size 1400x900 [--theme dark] --out ...`）
-- [ ] 所有者 shot 目测确认排版规格表（W0 唯一待确认项）
+- [x] 所有者 shot 目测确认排版规格表（2026-12-15 验收通过）
 - [x] `gif` / `roxmltree` 登记并锁定（W0 在 `[dev-dependencies]` 链接验证，W3 移入 `[dependencies]`）；
       KaTeX 20 个 ttf + OFL.txt、`licenses/plinth/{LICENSE,NOTICE}`、根 `THIRD-PARTY-NOTICES.md` 落位
 - [x] cpui API spike 测试通过（`bundled_katex_font_loads_and_measures_in_cpui`、
       `canvas_path_and_text_spike_renders`；`Ui::copy_text` API 核实存在）
 - [x] 门禁：fmt / clippy / check / test / check-size / check-secrets 全绿
-- 证据分级：自动化测试 passed；typography 视觉项 not run（待所有者目测）；无代码后
+- 证据分级：自动化测试 passed；typography 视觉项 passed（2026-12-15 所有者 shot 目测验收通过）；
   仍保留 `govern verify` 的既有失败项（`.zcode` 偏差豁免 + phase-1 旧占位符/断链，与本轮无关）。

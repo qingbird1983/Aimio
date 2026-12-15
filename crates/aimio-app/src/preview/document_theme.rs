@@ -28,9 +28,14 @@ pub(crate) struct CodeSpec {
     pub(crate) padding: f32,
     pub(crate) radius: f32,
     pub(crate) border: f32,
-    /// W1 代码块标题栏（语言标签 / 复制 / 折行切换）使用。
-    #[allow(dead_code)]
+    /// 代码块标题栏（语言标签 / 复制 / 折行切换）高度。
     pub(crate) header_height: f32,
+    pub(crate) header_size: f32,
+    /// 标题栏下到代码区顶的间距。
+    pub(crate) body_pad_top: f32,
+    /// 行号字号与行号列到代码的间距。
+    pub(crate) gutter_size: f32,
+    pub(crate) gutter_gap: f32,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -131,6 +136,10 @@ pub(crate) const TYPOGRAPHY: Typography = Typography {
         radius: 8.,
         border: 1.,
         header_height: 36.,
+        header_size: 12.,
+        body_pad_top: 8.,
+        gutter_size: 12.,
+        gutter_gap: 12.,
     },
     table: TableSpec {
         size: 14.,
@@ -213,6 +222,162 @@ impl Palette {
     }
 }
 
+/// 语法高亮 token 色表（亮/暗各一套；W1，见 specs/phase-3/01-w1-code-block.md §4）。
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct SyntaxColors {
+    pub(crate) text: Color,
+    pub(crate) keyword: Color,
+    pub(crate) builtin: Color,
+    pub(crate) r#type: Color,
+    pub(crate) string: Color,
+    pub(crate) escape: Color,
+    pub(crate) number: Color,
+    pub(crate) comment: Color,
+    pub(crate) function: Color,
+    pub(crate) decorator: Color,
+    pub(crate) property: Color,
+    pub(crate) variable: Color,
+    pub(crate) tag: Color,
+    pub(crate) attribute: Color,
+    pub(crate) heading: Color,
+    pub(crate) emphasis: Color,
+    pub(crate) strong: Color,
+    pub(crate) link: Color,
+    pub(crate) inserted: Color,
+    pub(crate) deleted: Color,
+    pub(crate) warning: Color,
+}
+
+struct SyntaxPalette {
+    text: u32,
+    keyword: u32,
+    builtin: u32,
+    r#type: u32,
+    string: u32,
+    escape: u32,
+    number: u32,
+    comment: u32,
+    function: u32,
+    decorator: u32,
+    property: u32,
+    variable: u32,
+    tag: u32,
+    attribute: u32,
+    heading: u32,
+    emphasis: u32,
+    strong: u32,
+    link: u32,
+    inserted: u32,
+    deleted: u32,
+    warning: u32,
+}
+
+const LIGHT_SYNTAX: SyntaxPalette = SyntaxPalette {
+    text: 0x1f2329,
+    keyword: 0xa626a4,
+    builtin: 0x986801,
+    r#type: 0xc18401,
+    string: 0x3a8a3c,
+    escape: 0x986801,
+    number: 0x986801,
+    comment: 0x787c85,
+    function: 0x4078f2,
+    decorator: 0xc18401,
+    property: 0xe45649,
+    variable: 0xe45649,
+    tag: 0xe45649,
+    attribute: 0x986801,
+    heading: 0x4078f2,
+    emphasis: 0x986801,
+    strong: 0xa626a4,
+    link: 0x0184bc,
+    inserted: 0x3a8a3c,
+    deleted: 0xe45649,
+    warning: 0x986801,
+};
+
+const DARK_SYNTAX: SyntaxPalette = SyntaxPalette {
+    text: 0xe8e8e8,
+    keyword: 0xc678dd,
+    builtin: 0xe5c07b,
+    r#type: 0xe5c07b,
+    string: 0x98c379,
+    escape: 0xd19a66,
+    number: 0xd19a66,
+    comment: 0x8b9099,
+    function: 0x61afef,
+    decorator: 0xe5c07b,
+    property: 0xe06c75,
+    variable: 0xe06c75,
+    tag: 0xe06c75,
+    attribute: 0xd19a66,
+    heading: 0x61afef,
+    emphasis: 0xe5c07b,
+    strong: 0xc678dd,
+    link: 0x56b6c2,
+    inserted: 0x98c379,
+    deleted: 0xe06c75,
+    warning: 0xe5c07b,
+};
+
+impl SyntaxPalette {
+    fn colors(&self) -> SyntaxColors {
+        SyntaxColors {
+            text: color(self.text),
+            keyword: color(self.keyword),
+            builtin: color(self.builtin),
+            r#type: color(self.r#type),
+            string: color(self.string),
+            escape: color(self.escape),
+            number: color(self.number),
+            comment: color(self.comment),
+            function: color(self.function),
+            decorator: color(self.decorator),
+            property: color(self.property),
+            variable: color(self.variable),
+            tag: color(self.tag),
+            attribute: color(self.attribute),
+            heading: color(self.heading),
+            emphasis: color(self.emphasis),
+            strong: color(self.strong),
+            link: color(self.link),
+            inserted: color(self.inserted),
+            deleted: color(self.deleted),
+            warning: color(self.warning),
+        }
+    }
+}
+
+impl SyntaxColors {
+    /// `TokenKind` 到语法色的直接映射（21 项逐项对应）。
+    pub(crate) fn of(&self, kind: crate::preview::highlight::TokenKind) -> Color {
+        use crate::preview::highlight::TokenKind as K;
+        match kind {
+            K::Text => self.text,
+            K::Keyword => self.keyword,
+            K::Builtin => self.builtin,
+            K::Type => self.r#type,
+            K::String => self.string,
+            K::Escape => self.escape,
+            K::Number => self.number,
+            K::Comment => self.comment,
+            K::Function => self.function,
+            K::Decorator => self.decorator,
+            K::Property => self.property,
+            K::Variable => self.variable,
+            K::Tag => self.tag,
+            K::Attribute => self.attribute,
+            K::Heading => self.heading,
+            K::Emphasis => self.emphasis,
+            K::Strong => self.strong,
+            K::Link => self.link,
+            K::Inserted => self.inserted,
+            K::Deleted => self.deleted,
+            K::Warning => self.warning,
+        }
+    }
+}
+
 /// 文档区全部颜色(亮/暗由界面主题决定);`md_view` 的单一取色入口。
 pub(crate) struct DocumentColors {
     pub(crate) text: Color,
@@ -222,6 +387,7 @@ pub(crate) struct DocumentColors {
     pub(crate) quote_border: Color,
     pub(crate) code_bg: Color,
     pub(crate) divider: Color,
+    pub(crate) syntax: SyntaxColors,
 }
 
 pub(crate) fn colors(is_dark: bool) -> DocumentColors {
@@ -239,6 +405,11 @@ pub(crate) fn colors(is_dark: bool) -> DocumentColors {
             pick(|p| p.divider)
         } else {
             pick(|p| p.divider).alpha(0.15)
+        },
+        syntax: if is_dark {
+            DARK_SYNTAX.colors()
+        } else {
+            LIGHT_SYNTAX.colors()
         },
     }
 }
@@ -266,5 +437,54 @@ mod tests {
         assert_eq!(TYPOGRAPHY.table.row_height(), 46.);
         assert_eq!(TYPOGRAPHY.list.indent, 24.);
         assert_eq!(TYPOGRAPHY.page.top, 48.);
+        let code = &TYPOGRAPHY.code;
+        assert_eq!(
+            (
+                code.header_height,
+                code.header_size,
+                code.body_pad_top,
+                code.gutter_size,
+                code.gutter_gap
+            ),
+            (36., 12., 8., 12., 12.)
+        );
+    }
+
+    #[test]
+    fn syntax_palette_maps_every_token_kind_in_light_and_dark() {
+        use crate::preview::highlight::TokenKind as K;
+        let kinds = [
+            K::Text,
+            K::Keyword,
+            K::Builtin,
+            K::Type,
+            K::String,
+            K::Escape,
+            K::Number,
+            K::Comment,
+            K::Function,
+            K::Decorator,
+            K::Property,
+            K::Variable,
+            K::Tag,
+            K::Attribute,
+            K::Heading,
+            K::Emphasis,
+            K::Strong,
+            K::Link,
+            K::Inserted,
+            K::Deleted,
+            K::Warning,
+        ];
+        let light = colors(false);
+        let dark = colors(true);
+        for kind in kinds {
+            assert!(light.syntax.of(kind).a > 0.0, "{kind:?} light");
+            assert!(dark.syntax.of(kind).a > 0.0, "{kind:?} dark");
+        }
+        assert_ne!(light.syntax.keyword, dark.syntax.keyword);
+        assert_eq!(light.syntax.keyword, light.syntax.strong);
+        assert_ne!(light.syntax.string, light.syntax.comment);
+        assert_eq!(light.syntax.text, light.text);
     }
 }

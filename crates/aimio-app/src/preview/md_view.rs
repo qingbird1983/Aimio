@@ -42,6 +42,7 @@ fn is_first_title(node: &Node, index: usize) -> bool {
 ///
 /// `jump_to` 给定时记下该顶层块的相对 y(供目录跳转滚动);相对值不受滚动位置影响。
 /// 窗口化:只声明 `window.plan` 算出的可见块,其余用占位高度(见 [`BlockWindow`])。
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn render_document(
     ui: &mut cpui::Ui<'_>,
     base: &Path,
@@ -50,6 +51,7 @@ pub(crate) fn render_document(
     target: Option<usize>,
     window: &mut BlockWindow,
     offset: f32,
+    code: &mut code::CodeCtx<'_>,
 ) -> OutlineMap {
     let mut map = OutlineMap {
         tops: Vec::new(),
@@ -92,7 +94,7 @@ pub(crate) fn render_document(
                 .w_fill()
                 .pt(gap)
                 .children_with_response(|ui| {
-                    render_block_inner(ui, base, doc, block, colors, 0, &mut links, title_h1);
+                    render_block_inner(ui, base, doc, block, colors, 0, &mut links, title_h1, code);
                 })
                 .1
                 .rect();
@@ -117,6 +119,7 @@ pub(crate) fn render_markdown(
     base: &Path,
     doc: &Document,
     colors: &DocumentColors,
+    code: &mut code::CodeCtx<'_>,
 ) -> Option<String> {
     let mut links = None;
     // list 的行容器是 row:整行包一个 column,多个块才上下排列(对照 = 原文在上、译文在下)。
@@ -126,7 +129,7 @@ pub(crate) fn render_markdown(
                 .w_fill()
                 .pb(TYPOGRAPHY.block_gap)
                 .children(|ui| {
-                    render_block(ui, base, doc, block, colors, 0, &mut links);
+                    render_block(ui, base, doc, block, colors, 0, &mut links, code);
                 });
         }
     });
@@ -134,6 +137,7 @@ pub(crate) fn render_markdown(
 }
 
 /// 渲染一个块(逐段对照视图按块调用;`depth` 供嵌套容器递归缩进)。
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn render_block(
     ui: &mut cpui::Ui<'_>,
     base: &Path,
@@ -142,8 +146,9 @@ pub(crate) fn render_block(
     colors: &DocumentColors,
     depth: usize,
     links: &mut Option<String>,
+    code: &mut code::CodeCtx<'_>,
 ) {
-    render_block_inner(ui, base, doc, node, colors, depth, links, false);
+    render_block_inner(ui, base, doc, node, colors, depth, links, false, code);
 }
 
 /// 块分发：环节模块只做各自块的绘制，不反向依赖本模块的块布局。
@@ -157,6 +162,7 @@ fn render_block_inner(
     depth: usize,
     links: &mut Option<String>,
     first_h1: bool,
+    code: &mut code::CodeCtx<'_>,
 ) {
     match node.kind() {
         NodeKind::Paragraph => {
@@ -176,7 +182,7 @@ fn render_block_inner(
             render_heading(ui, doc, node, colors, spec, links);
         }
         NodeKind::Blockquote => {
-            render_quote(ui, base, doc, node, colors, depth, links);
+            render_quote(ui, base, doc, node, colors, depth, links, code);
         }
         NodeKind::List { ordered, start, .. } => {
             let marker = if *ordered {
@@ -184,7 +190,7 @@ fn render_block_inner(
             } else {
                 ListMarker::Unordered
             };
-            render_list(ui, base, doc, node, colors, marker, depth, links);
+            render_list(ui, base, doc, node, colors, marker, depth, links, code);
         }
         NodeKind::Code { lang, value } => {
             if lang
@@ -193,7 +199,7 @@ fn render_block_inner(
             {
                 mermaid::render_block(ui, value, colors);
             } else {
-                code::render_block(ui, lang.as_deref(), value, colors);
+                code::render_block(ui, lang.as_deref(), value, node.range().start, colors, code);
             }
         }
         NodeKind::Yaml { value } => {
@@ -278,6 +284,7 @@ fn click_link(url: &str, links: &mut Option<String>) {
 }
 
 /// 引用:左竖线 + 次要色内容,内部递归(嵌套引用加深)。
+#[allow(clippy::too_many_arguments)]
 fn render_quote(
     ui: &mut cpui::Ui<'_>,
     base: &Path,
@@ -286,6 +293,7 @@ fn render_quote(
     colors: &DocumentColors,
     depth: usize,
     links: &mut Option<String>,
+    code: &mut code::CodeCtx<'_>,
 ) {
     let spec = &TYPOGRAPHY.quote;
     // items_stretch:左竖线随内容高度撑满(否则空列高度为 0,看不见)。
@@ -300,7 +308,7 @@ fn render_quote(
                 .gap(TYPOGRAPHY.block_gap)
                 .children(|ui| {
                     for child in node.children() {
-                        render_block(ui, base, doc, child, colors, depth + 1, links);
+                        render_block(ui, base, doc, child, colors, depth + 1, links, code);
                     }
                 });
         });
@@ -325,6 +333,7 @@ fn render_list(
     marker: ListMarker,
     depth: usize,
     links: &mut Option<String>,
+    code: &mut code::CodeCtx<'_>,
 ) {
     let indent = TYPOGRAPHY.list.indent * depth as f32;
     ui.column()
@@ -354,7 +363,7 @@ fn render_list(
                         .gap(TYPOGRAPHY.list.item_gap)
                         .children(|ui| {
                             for part in item.children() {
-                                render_block(ui, base, doc, part, colors, depth + 1, links);
+                                render_block(ui, base, doc, part, colors, depth + 1, links, code);
                             }
                         });
                 });

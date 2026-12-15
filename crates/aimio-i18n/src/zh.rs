@@ -77,6 +77,11 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::ExportOverwriteDescription => "「{name}」已存在，导出会覆盖它。",
         Text::ExportConfirm => "覆盖",
 
+        Text::CodeCopy => "复制",
+        Text::CodeCopied => "已复制",
+        Text::CodeScroll => "横向滚动",
+        Text::CodeWrap => "自动换行",
+
         Text::Saved => "已保存",
         Text::SaveFailed => "保存失败：{error}",
         Text::UnsavedTitle => "保存改动？",

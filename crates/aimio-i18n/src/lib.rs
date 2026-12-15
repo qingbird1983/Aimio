@@ -110,6 +110,12 @@ texts! {
     ExportOverwriteDescription,
     ExportConfirm,
 
+    // 预览代码块标题栏
+    CodeCopy,
+    CodeCopied,
+    CodeScroll,
+    CodeWrap,
+
     // 保存与关闭前确认
     Saved,
     SaveFailed,
