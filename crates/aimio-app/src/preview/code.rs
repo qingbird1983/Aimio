@@ -176,7 +176,6 @@ pub(crate) fn render_block(
         .w_fill()
         .rounded(spec.radius)
         .bg(colors.code_fill)
-        .border(spec.border, border_color)
         .shadow(8., 1.5, colors.code_shadow)
         .children_with_response(|ui| {
             ui.row()
@@ -249,6 +248,16 @@ pub(crate) fn render_block(
                 .bottom(1.)
                 .rounded((spec.radius - 1.).max(0.))
                 .border(1., colors.code_inner_rim)
+                .children(|_| {});
+            // 外边框叠在卡头/内容之上（先画的容器边框会被卡头底色盖住，与 W5 表格同因）。
+            ui.column()
+                .absolute()
+                .left(0.)
+                .top(0.)
+                .right(0.)
+                .bottom(0.)
+                .rounded(spec.radius)
+                .border(spec.border, border_color)
                 .children(|_| {});
         });
     let rect = card.1.rect();

@@ -15,6 +15,15 @@ fn write_doc(tag: &str, markdown: &str) -> (PathBuf, PathBuf) {
     (root, file)
 }
 
+fn count_pixels(harness: &Harness<impl cpui::App>, rgb: u32) -> usize {
+    harness
+        .snapshot()
+        .pixels
+        .iter()
+        .filter(|&&pixel| (pixel & 0x00ff_ffff) == rgb)
+        .count()
+}
+
 #[test]
 fn multi_line_code_block_has_label_line_numbers_and_copy_action() {
     let markdown = "# Code\n\n```rust\nfn main() {\n    let x = 1;\n}\n```\n";
@@ -28,6 +37,11 @@ fn multi_line_code_block_has_label_line_numbers_and_copy_action() {
     assert!(
         harness.find(Role::Label, "Rust").is_some(),
         "language label"
+    );
+    // 卡头底色不能盖住外边框：ArcMD 代码卡边框色 #E2E5EC 必须可见。
+    assert!(
+        count_pixels(&harness, 0xe2e5ec) > 500,
+        "code card border should stay visible over the header fill"
     );
     for number in ["1", "2", "3"] {
         assert!(
