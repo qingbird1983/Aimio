@@ -107,9 +107,10 @@ fn estimate(node: &Node) -> f32 {
         NodeKind::List { .. } => gap + node.children().len() as f32 * 30.,
         NodeKind::Blockquote => gap + node.children().len() as f32 * 56.,
         NodeKind::ThematicBreak => 20.,
-        NodeKind::Html { value } | NodeKind::Math { value } => {
+        NodeKind::Html { value } => {
             code.padding * 2. + value.lines().count().max(1) as f32 * code.line_height
         }
+        NodeKind::Math { .. } => TYPOGRAPHY.math.display_size * 1.6 + TYPOGRAPHY.math.pad_y * 2.,
         NodeKind::Paragraph => {
             let chars = chars(node) as f32;
             (chars / PARA_CHARS).ceil().max(1.) * body.line_height + gap

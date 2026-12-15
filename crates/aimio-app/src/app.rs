@@ -275,6 +275,8 @@ pub(crate) struct App {
     pub(crate) block_window: crate::preview::md_window::BlockWindow,
     /// 代码块会话状态(折行/复制反馈/高亮缓存;按块记忆,不改配置 schema)。
     pub(crate) code_session: crate::preview::code::CodeSession,
+    /// 公式布局缓存(源码+样式;W2)。
+    pub(crate) math_cache: crate::preview::math::MathCache,
     /// 高度表对应的文档路径(区分「同一文档重解析」与「换文档」)。
     pub(crate) heights_for: Option<PathBuf>,
     /// 目录跳转的目标顶层块与剩余校正帧数(估计高度误差在落地后收敛)。
@@ -411,6 +413,7 @@ impl App {
             preview_scroll: 0.,
             block_window: crate::preview::md_window::BlockWindow::default(),
             code_session: crate::preview::code::CodeSession::default(),
+            math_cache: crate::preview::math::MathCache::default(),
             heights_for: None,
             jump_row: None,
             jump_frames: 0,

@@ -78,10 +78,33 @@ plain text block without highlighting
 块级公式：
 
 $$
-\\int_0^1 x^2 \\, dx = \\frac{1}{3}
+\int_0^1 x^2 \, dx = \frac{1}{3}
 $$
 
-行内公式 $E = mc^2$ 与正文混排。
+$$
+\sum_{i=1}^{n} i = \frac{n(n+1)}{2}, \qquad \sqrt[3]{x^2} \le \left( \frac{x+1}{2} \right)^2
+$$
+
+矩阵与多行：
+
+$$
+A = \begin{pmatrix} a & b \\ c & d \end{pmatrix}, \quad
+f(x) = \begin{cases} x & x \ge 0 \\ -x & x < 0 \end{cases}
+$$
+
+重音与字体：
+
+$$
+\hat{x} + \bar{y} + \vec{v}, \qquad \mathbb{R},\ \mathcal{A},\ \mathfrak{g},\ \mathsf{ABC},\ \mathtt{code},\ \mathbf{v}
+$$
+
+行内公式 $E = mc^2$ 与正文混排：质能方程 $E = mc^2$，以及 $a_i^2 + b_j^2 = c^2$ 与中文正文一起换行；行内失败公式 $\unknowncommand{x}$ 回退原文。
+
+块级失败回退：
+
+$$
+\unknowncommand{x} + 1
+$$
 
 ## 图表
 
@@ -462,6 +485,9 @@ mod tests {
             "```mermaid",
             "$$",
             "$E = mc^2$",
+            "\\mathbb{R}",
+            "\\begin{pmatrix}",
+            "\\unknowncommand{x}",
             "==重点高亮==",
             "[示例][ref]",
             "[ref]: https://example.com",

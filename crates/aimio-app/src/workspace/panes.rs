@@ -127,7 +127,9 @@ fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let offset = app.preview_scroll;
     let mut window = std::mem::take(&mut app.block_window);
     let mut code_session = std::mem::take(&mut app.code_session);
-    let mut code = crate::preview::code::CodeCtx::new(&mut code_session, app.locale);
+    let mut math_cache = std::mem::take(&mut app.math_cache);
+    let mut code =
+        crate::preview::code::CodeCtx::new(&mut code_session, &mut math_cache, app.locale);
     let mut jump = None;
     let mut tops = Vec::new();
     let scroll = ui
@@ -159,6 +161,7 @@ fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
         .1;
     app.block_window = window;
     app.code_session = code_session;
+    app.math_cache = math_cache;
     if !tops.is_empty() {
         app.outline_tops = tops;
     }

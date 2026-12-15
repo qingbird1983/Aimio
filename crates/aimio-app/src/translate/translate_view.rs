@@ -36,7 +36,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>, base: &Path, colors: &Docum
     let count = app.translation_rows.len();
     let rows = &app.translation_rows;
     let mut code_session = std::mem::take(&mut app.code_session);
-    let mut code = crate::preview::code::CodeCtx::new(&mut code_session, app.locale);
+    let mut math_cache = std::mem::take(&mut app.math_cache);
+    let mut code =
+        crate::preview::code::CodeCtx::new(&mut code_session, &mut math_cache, app.locale);
     let docs = &mut app.row_docs;
     let list = ui
         .list(count)
@@ -67,6 +69,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>, base: &Path, colors: &Docum
             }
         });
     app.code_session = code_session;
+    app.math_cache = math_cache;
     // 可见行 → 顶层块窗口(行与块一一对应):滚动到哪,窗口化翻译就续到哪。
     let (top, _) = ui.top_row(&list);
     if count > 0 {

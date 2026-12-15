@@ -46,5 +46,5 @@ pub fn theme(dark: bool) -> cpui::Theme {
 /// 文档字体集(含随包 KaTeX 字体;自检/测试与真实窗口同一份)。
 #[doc(hidden)]
 pub fn document_fonts() -> cpui::FontSet {
-    preview::fonts::document_fonts().set
+    preview::fonts::document_fonts()
 }

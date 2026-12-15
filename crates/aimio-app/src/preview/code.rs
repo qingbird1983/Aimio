@@ -42,15 +42,25 @@ pub(crate) struct CodeSession {
     highlights: HighlightCache,
 }
 
-/// 文案与状态句柄：`md_view` 递归传它，避免每个函数再多两个参数。
+/// 文案与状态句柄：`md_view` 递归传它，避免每个函数再多几个参数（兼作渲染会话通道，
+/// 携带公式布局缓存）。
 pub(crate) struct CodeCtx<'a> {
     pub(crate) session: &'a mut CodeSession,
+    pub(crate) math: &'a mut crate::preview::math::MathCache,
     pub(crate) locale: Locale,
 }
 
 impl<'a> CodeCtx<'a> {
-    pub(crate) fn new(session: &'a mut CodeSession, locale: Locale) -> Self {
-        Self { session, locale }
+    pub(crate) fn new(
+        session: &'a mut CodeSession,
+        math: &'a mut crate::preview::math::MathCache,
+        locale: Locale,
+    ) -> Self {
+        Self {
+            session,
+            math,
+            locale,
+        }
     }
 }
 

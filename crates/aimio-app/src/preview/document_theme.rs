@@ -59,6 +59,14 @@ impl TableSpec {
     }
 }
 
+/// 公式规格（块级居中显示字号与上下留白；行内字号与正文一致）。
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct MathSpec {
+    pub(crate) display_size: f32,
+    pub(crate) inline_size: f32,
+    pub(crate) pad_y: f32,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct QuoteSpec {
     pub(crate) bar_width: f32,
@@ -89,6 +97,7 @@ pub(crate) struct Typography {
     pub(crate) title_h1: HeadingSpec,
     pub(crate) heading_weight: u16,
     pub(crate) code: CodeSpec,
+    pub(crate) math: MathSpec,
     pub(crate) table: TableSpec,
     pub(crate) quote: QuoteSpec,
     pub(crate) list: ListSpec,
@@ -140,6 +149,11 @@ pub(crate) const TYPOGRAPHY: Typography = Typography {
         body_pad_top: 8.,
         gutter_size: 12.,
         gutter_gap: 12.,
+    },
+    math: MathSpec {
+        display_size: 18.,
+        inline_size: 16.,
+        pad_y: 12.,
     },
     table: TableSpec {
         size: 14.,
@@ -447,6 +461,11 @@ mod tests {
                 code.gutter_gap
             ),
             (36., 12., 8., 12., 12.)
+        );
+        let math = &TYPOGRAPHY.math;
+        assert_eq!(
+            (math.display_size, math.inline_size, math.pad_y),
+            (18., 16., 12.)
         );
     }
 

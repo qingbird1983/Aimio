@@ -173,13 +173,29 @@ fn render_block_inner(
                 md_image::render_image(ui, base, url, alt, colors);
                 return;
             }
-            ui.column().w_fill().children(|ui| {
-                render_runs_paragraph(ui, doc, node, colors, links);
-            });
+            if math::has_inline_math(node) {
+                math::inline::render_paragraph(
+                    ui,
+                    doc,
+                    node,
+                    colors,
+                    math::inline::TextStyle {
+                        size: TYPOGRAPHY.math.inline_size,
+                        line_height: TYPOGRAPHY.body.line_height,
+                        weight: None,
+                    },
+                    links,
+                    &mut *code.math,
+                );
+            } else {
+                ui.column().w_fill().children(|ui| {
+                    render_runs_paragraph(ui, doc, node, colors, links);
+                });
+            }
         }
         NodeKind::Heading { depth: level } => {
             let spec = TYPOGRAPHY.heading_at(*level, first_h1);
-            render_heading(ui, doc, node, colors, spec, links);
+            render_heading(ui, doc, node, colors, spec, links, &mut *code.math);
         }
         NodeKind::Blockquote => {
             render_quote(ui, base, doc, node, colors, depth, links, code);
@@ -213,7 +229,7 @@ fn render_block_inner(
             render_table(ui, node, colors, align);
         }
         NodeKind::Math { value } => {
-            math::render_block(ui, value, colors);
+            math::render_block(ui, value, colors, &mut *code.math);
         }
         NodeKind::Html { value } => {
             html::render_block(ui, value, colors);
@@ -235,7 +251,8 @@ fn render_block_inner(
     }
 }
 
-/// 标题：按规格表的字号与行高渲染，整段套标题字重。
+/// 标题：按规格表的字号与行高渲染，整段套标题字重；含行内公式时走自绘混排。
+#[allow(clippy::too_many_arguments)]
 fn render_heading(
     ui: &mut cpui::Ui<'_>,
     doc: &Document,
@@ -243,7 +260,24 @@ fn render_heading(
     colors: &DocumentColors,
     spec: HeadingSpec,
     links: &mut Option<String>,
+    math_cache: &mut math::MathCache,
 ) {
+    if math::has_inline_math(node) {
+        math::inline::render_paragraph(
+            ui,
+            doc,
+            node,
+            colors,
+            math::inline::TextStyle {
+                size: spec.size,
+                line_height: spec.line_height,
+                weight: Some(TYPOGRAPHY.heading_weight),
+            },
+            links,
+            math_cache,
+        );
+        return;
+    }
     let element = ui
         .rich_text::<String>(|t| {
             render_runs_weighted(t, doc, node, colors, Some(TYPOGRAPHY.heading_weight));
@@ -276,7 +310,7 @@ pub(crate) fn render_runs_paragraph(
 }
 
 /// 链接点击:内部「翻译此段」交回调用方,其余开系统浏览器。
-fn click_link(url: &str, links: &mut Option<String>) {
+pub(crate) fn click_link(url: &str, links: &mut Option<String>) {
     match url.strip_prefix(aimio_translate::TRANSLATE_LINK_PREFIX) {
         Some(key) => *links = Some(key.to_owned()),
         None => open_in_browser(url),

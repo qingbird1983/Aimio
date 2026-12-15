@@ -7,6 +7,28 @@
 
 ### Added
 
+- **公式渲染(W2,Phase-3,2026-12-15;实现完成，待所有者实机目测验收)**:
+  - 自研 TeX 子集解析与盒子布局(适配 plinth `plinth-markdown` math 解析器与 `plinth-typeset`
+    盒子布局,Apache-2.0 声明随文件保留在 `preview/math/{tex,layout}/`;剥离宏表/编辑器实时预览/
+    plinth-render,度量改走 cpui `FontSystem`,绘制项为文字/矩形/线段);未知命令、未配对、超深
+    嵌套(>100 层)、超长(>16KB)整条回退而非局部报错。
+  - 随包 20 个 KaTeX 字体(SIL OFL 1.1)注册为 8 个固定顺序的 `FontKind::Custom(0..7)` 栈
+    (`preview/fonts.rs`):main/italic/bold/bold_italic/double_struck/script/fraktur/typewriter;
+    `\mathbb/\mathcal/\mathscr/\mathfrak/\mathtt/\mathbf/\boldsymbol` 保留原字母由对应
+    KaTeX 字体出字形;`\text/\mathsf` 走系统 UI 字体(中文正常)。
+  - 块级公式居中绘制到 cpui `canvas`(display 18px、上下留白 12px),失败回退纯源码卡片;
+    行内公式不撑行高:含 `InlineMath` 的段落/标题改由 `preview/math/inline.rs` 自绘混排
+    (按可用宽度贪心折行、公式基线对齐正文、保留链接点击「翻译此段」),失败回退原文切片;
+    不含公式段落仍走 `rich_text` 零回归。
+  - 布局缓存 `MathCache`(源码+显示模式+字号+颜色,上限 128 条 LRU,失败结果也缓存)挂
+    `App::math_cache` 经 `CodeCtx` 透传;`TYPOGRAPHY` 新增 `MathSpec`(display 18 / inline 16 /
+    pad_y 12);`md_window::estimate` 的 Math 块估算改按 `MathSpec`。
+  - 测试:解析单测 6 例、布局/缓存单测 6 例、行内混排单测 4 例、字体栈单测 + 主题单测 +
+    布局测试 `tests/math_block.rs` 3 例;离屏 shot `tmp/shots/w2-math-{light,dark,fallback}.png`;
+    perf preview steady p50 1.2 / p95 1.8 / max 1.9ms PASS(Qs: 长文档无公式;公式缓存单测覆盖)。
+  - 已知限制:含行内公式的段落不支持文本选中/复制(自绘 canvas,记 backlog);行内高公式
+    (分式/矩阵)按自然尺寸绘制、行高保持 26px,允许相邻行视觉贴近。
+
 - **代码块自研词法高亮与增强(W1,Phase-3,2026-12-15)**:从 plinth-syntax(Apache-2.0)裁剪适配
   按行状态机词法扫描到 `preview/highlight/`(16 种语言:原版 8 种 markdown/javascript/typescript/
   python/rust/bash/sequel/json + go/c/cpp/java/shell/toml/yaml/html/css;剥离 plinth-core/ropey,

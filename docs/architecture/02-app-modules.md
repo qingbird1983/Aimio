@@ -104,7 +104,13 @@ crates/aimio-app/src/
 │   ├── md_image.rs         图片环节：解码与缓存
 │   ├── code.rs             代码环节：标题栏/高亮/行号/复制/折行↔横滚 + 会话状态（W1）
 │   ├── highlight/          自研词法高亮（plinth-syntax Apache-2.0 裁剪适配；lang/ + lexer/，W1）
-│   ├── math.rs             数学环节：块级/行内公式（W2 自研 TeX 子集）
+│   ├── math/               数学环节（W2 自研 TeX 子集 + KaTeX 字体）
+│   │   ├── mod.rs          块级渲染 + MathCache（源码+样式 LRU）+ 行内分派
+│   │   ├── inline.rs       含行内公式段落/标题的自绘混排（折行/基线/链接命中/回退原文）
+│   │   ├── paint.rs        MathBox → cpui Painter（文字/矩形/线段路径）
+│   │   ├── tex/            TeX 子集解析（plinth-markdown Apache-2.0 适配；parser/ + table.rs）
+│   │   └── layout/         盒子布局（plinth-typeset Apache-2.0 适配；scripts/accent/support）
+│   ├── fonts.rs            随包字体：20 个 KaTeX 字体 → 8 个自定义字体栈（固定顺序）
 │   ├── mermaid.rs          图表环节：Mermaid 代码块（W3 自研图表子集）
 │   ├── html.rs             HTML 环节：白名单子集（W4）
 │   ├── footnote.rs         脚注环节：定义/引用渲染（W4 上标/回链）
@@ -161,7 +167,7 @@ crates/aimio-app/src/
 | 块排版 | `LaidBlock` / `Item`（位置 + 尺寸 + 待绘内容） | **渐进中**：W0 拆分发器 + 环节模块；通用块仍边遍历边绘制，规格表在 `document_theme` | 新增 `preview` 排版模块 | 绘制层 |
 | 表格 | 同上 | `md_view::render_table`（cpui 内置 table） | W5 表格富文本/宽表横滚 | 其它块 |
 | 代码 | 同上 | `preview/code.rs` + `preview/highlight/`（W1 词法高亮定稿/行号/复制/折行横滚，所有者已验收） | 换高亮改 `highlight/`，换排版改 `code.rs` | 其它块 |
-| 数学 | 同上 | `preview/math.rs`（W0 回退源码卡片） | W2 自研 TeX 子集 | 其它块 |
+| 数学 | 同上 | `preview/math/`（W2 自研 TeX 子集 + KaTeX 字体：块级居中/行内自绘混排/失败回退；解析 `tex/`、布局 `layout/`、绘制 `paint.rs`） | 换 TeX 子集改 `tex/`，换排版改 `layout/` | 其它块 |
 | Mermaid | 同上 | `preview/mermaid.rs`（W0 回退源码卡片） | W3 自研高频子集 | 其它块 |
 | HTML | 同上 | `preview/html.rs`（W0 回退源码卡片） | W4 白名单子集 | 其它块 |
 | 脚注 | 同上 | `preview/footnote.rs`（W0 定义行） | W4 上标/回链/跳转 | 其它块 |
@@ -177,6 +183,13 @@ crates/aimio-app/src/
 - Phase-3 W1 代码块增强在 `code.rs` + `highlight/`：词法高亮只保留按行状态机扫描并改写为字节
   偏移，`HighlightCache`（内容哈希 LRU 上限 64）与折行/复制反馈会话状态挂 `App::code_session`；
   `CodeCtx` 把会话句柄沿 `md_view` 递归透传；语法色表 `SyntaxColors` 归 `document_theme`。
+- Phase-3 W2 公式在 `math/` + `fonts.rs`：解析/布局适配 plinth（Apache-2.0 声明保留），输出
+  cpui `canvas` 绘制项（文字/矩形/线段）；块级居中、行内段落由 `math/inline.rs` 自绘混排
+  （不撑行高、失败回退原文）；`MathCache`（源码+显示模式+字号+颜色，上限 128，失败也缓存）
+  挂 `App::math_cache`，经 `CodeCtx.math` 透传；`MathSpec` 进 `TYPOGRAPHY`；20 个 KaTeX 字体注册成
+  8 个固定顺序的 `FontKind::Custom(0..7)` 栈（`preview/fonts.rs` 常量）。
+- 含行内公式的段落/标题不走 `rich_text`（`rich_text` runs 无法嵌入自绘盒子），由
+  `math/inline.rs` 整段 `canvas` 自绘并保留链接点击；不含公式的段落零回归。
 
 ### 动效层（组件化边界）
 

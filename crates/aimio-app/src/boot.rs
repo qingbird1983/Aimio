@@ -61,7 +61,7 @@ pub fn run() -> Result<(), cpui::Error> {
             UiLanguage::EnUs => cpui::Locale::en(),
         })
         // 文档字体栈:系统默认 UI/等宽字体 + 随包 KaTeX 字体(preview::fonts)。
-        .fonts(crate::preview::fonts::document_fonts().set)
+        .fonts(crate::preview::fonts::document_fonts())
         // 快捷键:DEFS 默认键 + 配置覆盖(shortcuts.rs 单一真源)。
         .keymap(crate::shell::shortcuts::keymap(&config.shortcuts));
     let app = App::new(
