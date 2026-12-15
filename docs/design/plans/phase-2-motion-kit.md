@@ -64,15 +64,16 @@
 > 逐条可执行;验收结果如实记录(passed / failed / skipped / not run,不混用)。
 > 阶段报告写 `docs/design/specs/phase-2/report.md`。
 
-- [ ] A1（一票否决）门禁:`cargo fmt --check` / `clippy --workspace -- -D warnings` /
+- [x] A1（一票否决）门禁:`cargo fmt --check` / `clippy --workspace -- -D warnings` /
       `cargo check --all-targets` / `cargo test --workspace --locked` / `bash scripts/check-size` /
       `bash scripts/check-secrets` 全绿。
-- [ ] A2 W1 结构:`ui/motion/` 为 `mod.rs` + `spring.rs` + `presence.rs`;规格表唯一真源;
+- [x] A2 W1 结构:`ui/motion/` 为 `mod.rs` + `spring.rs` + `presence.rs`;规格表唯一真源;
       宫格弹簧常数与 `CardSpring` 在 `gallery/motion.rs`;侧栏与目录面板走 `Presence`,无手拼
       `fold + reveal`;既有动效行为零回归。
-- [ ] A3 W1 开关:外观页「减少动效」可开关、保存后重启保持;开启后时长类直接到终态、
+- [x] A3 W1 开关:外观页「减少动效」可开关、保存后重启保持;开启后时长类直接到终态、
       弹簧 / Presence / 转场即时到终态;关闭恢复;单测 + 所有者目测。
-- [ ] A4 W2 前置:`card_view` 悬停按钮动作集合为空 / 可配置时正常渲染;转场骨架按「视图键 +
+      —— 2026-12-15 所有者实机测试「减少动效」有效（关闭动效生效）。
+- [x] A4 W2 前置:`card_view` 悬停按钮动作集合为空 / 可配置时正常渲染;转场骨架按「视图键 +
       快照渲染函数」工作;Enter/Exit/Switch 参数、连点与降级路径零回归(集成测试 + 布局测试)。
 - [x] A5 W3 原型:`examples/motion_lab.rs` 可运行(窗口拉宽触发 2↔3↔4 列槽位重排/新槽位滑入/旧槽位滑出、滞后带回退、文件夹↔文档交叉淡化、第二调用者切换);
       所有者实机目测并记录定稿的弹簧参数与缩放策略到规格文档。
@@ -84,10 +85,12 @@
       所有者实机目测通过。
       —— 实现已完成（`ui/motion/layout.rs` + `gallery/layout.rs` + 宫格绝对定位接入；单测 4 例 +
       真实宫格 4→2→4 列离屏集成测试 + 既有布局/转场测试全绿）；**2026-12-15 所有者实机验收通过（手感很好）**。
-- [ ] A7 W4 债务:Q-115 / Q-116 / Q-117 各自完成并有对应测试,未完成项注明去向不静默跳过。
-- [ ] A8（一票否决）回归:既有宫格动效手感(Q-087/Q-088 已验收)、设置 / 翻译 / 文件链路零回归;
+- [x] A7 W4 债务:Q-115 / Q-116 / Q-117 各自完成并有对应测试,未完成项注明去向不静默跳过。
+- [x] A8（一票否决）回归:既有宫格动效手感(Q-087/Q-088 已验收)、设置 / 翻译 / 文件链路零回归;
       Phase-1 验收清单由所有者继续并行勾选(不阻塞本轮,亦不以本轮门禁代替)。
-- [ ] A9 文档同步:architecture/03 实现状态、architecture/02 目录树、pages.md 设置页外观行、
+      —— 自动化回归全绿;2026-12-15 所有者 Phase-1 §1~§10 验收通过（§10 卸载式清理 blocked：
+      未安装过、无法验收，暂缓）。
+- [x] A9 文档同步:architecture/03 实现状态、architecture/02 目录树、pages.md 设置页外观行、
       CHANGELOG、CONTEXT、阶段报告 `specs/phase-2/report.md`。
 
 ## 6. 风险与开放问题

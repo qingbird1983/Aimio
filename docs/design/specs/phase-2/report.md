@@ -17,12 +17,12 @@
 |---|---|---|
 | A1（一票否决）门禁 | 通过 | `fmt --check` / `clippy --workspace --all-targets -D warnings` / `check --workspace --all-targets` / `test --workspace --locked` 全绿；`check-size` 仅既有 briefs/tmp 软提醒；`check-secrets` 通过。 |
 | A2 W1 结构 | 通过 | `ui/motion/` 为 `mod/spring/presence/layout`；规格表唯一真源；宫格常数与 `CardSpring` 在 `gallery/motion.rs`；侧栏/目录/设置导航走 `Presence`。 |
-| A3 W1 开关 | 通过（实现/单测）；所有者目测未记录 | 配置 `reduce_motion` + 外观页开关 + 重启保持单测通过；开启后时长类/弹簧/Presence/转场/布局过渡均到终态。 |
+| A3 W1 开关 | 通过 | 配置 `reduce_motion` + 外观页开关 + 重启保持单测通过；2026-12-15 所有者实机测试「减少动效」有效（关闭动效生效）。 |
 | A4 W2 前置 | 通过 | `CardButtons` 空集仍可点击；转场骨架 `ViewKey` + `ViewSource`；既有 Enter/Exit/Switch、连点与降级集成测试全绿。 |
 | A5 W3 原型 | 通过 | `examples/motion_lab.rs` 可运行并通过 `--shot` 自检；2026-12-15 所有者实机确认「感觉对了」并定稿 `k=300 / c=40 / 滞后带=24px` 与槽位模型，记入 `architecture/03`。 |
 | A6（一票否决）W3 宫格接入 | 通过 | 列数 2↔3↔4、平滑/反向、槽位回缩/滑入/滑出、内容直排瞬切、文件夹↔文档淡化、`reduce_motion` 即终态已接入；槽位状态机单测 4 例 + `gallery_resize_across_columns_reflows_and_returns` 离屏集成测试 + 既有布局/转场/悬停测试全绿；**2026-12-15 所有者实机验收通过（手感很好）：拖窗 2↔3↔4、反向与滚动锚定正常，A6 已勾选**。 |
 | A7 W4 债务 | 通过 | Q-115/Q-116/Q-117 各有复现/回归测试，无静默跳过项。 |
-| A8（一票否决）回归 | 通过（自动化回归） | 既有宫格动效（Q-087/Q-088）、设置/翻译/文件链路测试零回归；W3 宫格手感 2026-12-15 所有者实机确认；Phase-1 验收清单按合同由所有者继续并行勾选。 |
+| A8（一票否决）回归 | 通过 | 既有宫格动效（Q-087/Q-088）、设置/翻译/文件链路测试零回归；W3 宫格手感 2026-12-15 所有者实机确认；Phase-1 §1~§10 所有者验收通过，仅 §10「卸载式清理」blocked（未安装过，暂缓）。 |
 | A9 文档同步 | 通过 | `architecture/03`、`architecture/02`、`pages.md`、`phase-2-motion-kit.md`、roadmap、CHANGELOG、CONTEXT、本报告均已更新。 |
 
 ## UI 走查（仅启用 standards/10 且本阶段含 UI 交付时必填；其余写"不适用"）
@@ -30,7 +30,7 @@
 | 页面/视图 | 目标等级 | 达成等级 | 走查清单（10 §6） | 所有者目测 |
 |---|---|---|---|---|
 | 文档库宫格（W3 布局过渡） | L2 | L1（既有） | 自动化布局/状态测试通过；拖窗 2↔3↔4、反向与滚动锚定走查正常 | 2026-12-15 通过（手感很好） |
-| 设置·外观（减少动效开关，W1） | L2 | L1（既有） | 开关行为与持久化单测通过 | 待确认 |
+| 设置·外观（减少动效开关，W1） | L2 | L1（既有） | 开关行为与持久化单测通过 | 2026-12-15 通过（关闭动效有效） |
 
 > 宣称 L3 的页面：目标等级未达成或走查未全过 = 一票否决，不得打 `phase-N.end`。
 
@@ -59,14 +59,14 @@
 
 ## 已知问题与风险
 
-- **A3 减少动效开关的所有者目测未单独记录**：实现与单测通过；若需要，请在外观页切换开/关确认一次（不影响 W3 已验收）。
+- **Phase-1 卸载式清理未验（blocked）**：本项目尚未安装过，缺少卸载场景；待首次安装后补验，暂不阻塞。
 - **滚动锚定**：W3 实机验收未发现跳动；后续回归若出现视口跳动，再补显式锚定。
 - `check-size` 既有提醒：briefs 95 > 30、tmp 57 > 20（非本阶段引入）。
 - Q-098 外部条件（CI cpui 路径、更新源指向原项目）仍为发布前阻塞；i18n 宏级 CI 消费检查仍在 backlog。
 
 ## 对下阶段的影响
 
-- Phase-2 W3/A5/A6 已通过，代码与测试完成；A3 开关所有者目测与 Phase-1 验收清单按合同并行。功能面已具备进入 Phase-3 规划的条件；发布仍需 Q-098 外部条件由所有者决策。
+- Phase-2 A1~A9 全部通过（A3 减少动效开关与 Phase-1 §1~§10 已由所有者实机确认；仅卸载式清理 blocked 暂缓）；Phase-2 可结项。功能面已具备进入 Phase-3 规划的条件；发布仍需 Q-098 外部条件由所有者决策。
 - 仓库宫格（第二场景）实现时可直接复用 `Card` 绘制、`CardButtons`、`ViewSource` 转场与 `ui/motion/layout.rs` 原语；无需改动布局过渡内部。
 
 ## 文档更新清单
@@ -74,8 +74,9 @@
 - `docs/architecture/03-motion-library.md`：W3 实现落位/参数/交付验证状态/风险更新。
 - `docs/architecture/02-app-modules.md`：`ui/motion/layout.rs`、`gallery/layout.rs` 目录树与说明。
 - `docs/design/ui/pages.md`：宫格 W3 布局过渡备注、设置·外观减少动效开关。
-- `docs/design/plans/phase-2-motion-kit.md`：W3 实际落位、A5 勾选、A6 待目测备注、风险已定。
+- `docs/design/plans/phase-2-motion-kit.md`：W3 实际落位、A5/A6 与 A3/A8 验收记录、风险已定。
 - `docs/design/roadmap/00-roadmap.md`：Phase-2 行状态更新。
 - `docs/design/specs/phase-2/report.md`：本报告。
 - `CHANGELOG.md`：W3 布局过渡条目。
 - `.agents/CONTEXT.md`：交接卡重写。
+- `docs/design/specs/phase-1/acceptance.md`：记录 2026-12-15 所有者 §1~§10 验收通过与卸载式清理 blocked。
