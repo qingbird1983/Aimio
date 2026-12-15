@@ -57,6 +57,15 @@
 | 排版规格 | 正文 16 / 行高 26(1.625)、块距 8、正文列宽 820 居中、页首留白 48;首个 H1 34/55.25,其余标题 26/22/20/18/16/16(行高≈1.4X 并设上下间距);表格 14/22、padX 14 / padY 7、最小行高 42;代码 14/22、卡片头 36、左缩进 48/右 18;引用左 14 + 2px 竖线;列表缩进 24 递进;行内码 0.875em;可调正文字号 12–28、行高 1.2–2.2 |
 | 性能策略 | 块级 shape 缓存 + 高度提示 + lazy-Y 虚拟滚动 + Fenwick 树索引 + 局部重排平移 + 空间裁剪;100 万字符文档 CPU 构建/输入/滚动 P50 约 0.1/0.1/0.34ms(不含光栅化) |
 
+### Winc 与 plinth 的技术栈事实(2026-12-15 补充核对)
+
+| 项 | 事实 |
+|---|---|
+| Winc | **GPL-3.0-or-later,只读禁止复制代码**;`Cargo.lock` 421 包,17 个 `winc-*` crate;依赖 `cpui-render 0.3.0` + `cpui-icons 0.3.0`(crates.io,即 cpui 底层渲染层),与 cpui 同版本的 `harfrust 0.16.2 / skrifa 0.50 / zeno 0.3.3`;**没有** tree-sitter / katex-rs / pele-rs / resvg / usvg / syntect;有 `pulldown-cmark 0.13.5`、`image 0.25`(png/jpeg/gif/webp)、`roxmltree 0.20`、`ropey` |
+| Winc 自研体量 | `winc-syntax` 27 文件 9,119 行;`winc-typeset` 20 文件 9,203 行;`winc-preview` 101 文件 29,032 行;`winc-editor` 192 文件 59,167 行 |
+| plinth-cpui | 是 plinth **自建的 CPU immediate-mode UI 层**(taffy 布局 + `plinth-render`,依赖 `harfrust 0.16.2 / skrifa 0.50 / zeno 0.3.3`),**不是** cpui crate 的依赖;plinth 锁文件未见 `cpui` 包 |
+| plinth 可参考代码(Apache-2.0) | `plinth-syntax` 17 文件 8,120 行;`plinth-markdown` 71 文件 26,788 行(含 `math.rs` 约 1,100 行 + `math/table.rs` 约 245 行);`plinth-typeset` 41 文件 19,035 行(`math.rs` 1,000 + `math/support.rs` 204;`diagram.rs` 1,259 + 子模块 `rank.rs` 917、`sequence.rs` 475 等);`plinth-preview` 57 文件 19,935 行(自写 SVG 解析);全部耦 plinth 自己的 `Item/Frame` 渲染模型,复制需适配到 cpui |
+
 ### 本仓排版现状对照
 
 `preview/document_theme.rs` 当前:正文 16/行高 26、标题 26/22/20/18/16(字重 500)、代码/表格 14、
@@ -88,3 +97,4 @@
 ## 更新记录
 
 - 2026-12-15:初稿(依赖归因、cpui API 核对、ArcMD 调研与排版规格对照)
+- 2026-12-15:补充 Winc(Same shaping stack + cpui-render,自研语法/排版/预览,GPL 只读)与 plinth-cpui(cpui 之外的自建 CPU UI 层,Apache-2.0 可参考/复制但需适配)事实
