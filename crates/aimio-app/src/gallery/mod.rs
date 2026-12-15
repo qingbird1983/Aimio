@@ -491,7 +491,11 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
                     .text_color(chevron);
             }
             if index == last {
-                ui.text(label).text_size(size).truncate();
+                let heading = crate::ui::tokens::heading_color(&ui.theme());
+                ui.text(label)
+                    .text_size(size)
+                    .text_color(heading)
+                    .truncate();
             } else {
                 let back = ui.button(label).ghost().small().response();
                 // 转场意图:按住面包屑登记返回(帧首先捕获子目录画面;§7.1)。

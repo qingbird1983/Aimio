@@ -348,6 +348,7 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>, max_width: f32) {
     let trail = document_trail(&path, &app.workspaces);
     let theme = ui.theme();
     let (ink, muted) = (theme.foreground, theme.muted_foreground);
+    let heading = crate::ui::tokens::heading_color(&theme);
     let chevron = theme.border_strong;
     let last = trail.len().saturating_sub(1);
     let mut open_dir: Option<PathBuf> = None;
@@ -365,7 +366,7 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>, max_width: f32) {
                 }
                 if index == last {
                     // 当前文件名:加深但不高亮、不加粗。
-                    ui.text(label.clone()).text_color(ink).truncate();
+                    ui.text(label.clone()).text_color(heading).truncate();
                 } else if let Some(dir) = dir {
                     // 中间目录段:可点进宫格;默认浅灰,悬停加深,无背景。
                     let key = ("crumb", dir.clone());

@@ -32,6 +32,7 @@
 |---|---|
 | 默认 | `muted_foreground`（浅灰） |
 | 悬停 / 选中 / 当前项 | `foreground`（加深） |
+| 页面主标题（设置页标题、空态标题、面包屑当前项） | `tokens::heading_color`：比 `foreground` 再深一档（暗色更亮） |
 | 次要说明（描述、状态栏） | `muted_foreground`（可再降到 80% 不透明） |
 | 危险 | `danger` |
 | 链接 / 品牌 | `accent` |

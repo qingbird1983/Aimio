@@ -209,10 +209,10 @@ fn content(app: &mut App, ui: &mut Ui<'_>) {
                 .gap(SPACE_2)
                 .children(|ui| {
                     ui.row().w_fill().items_center().children(|ui| {
-                        let ink = ui.theme().foreground;
+                        let heading = crate::ui::tokens::heading_color(&ui.theme());
                         ui.text(app.settings_section.label())
                             .text_size(20.)
-                            .text_color(ink);
+                            .text_color(heading);
                         ui.spacer();
                         // 模型页:标题行右侧「添加服务」(原版 models_page)。
                         if app.settings_section == Section::Models
