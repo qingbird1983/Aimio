@@ -2,12 +2,12 @@
 
 > 模板文件:每轮会话收尾**整体重写**本卡(覆盖式,不追加),≤ 150 行(规则见 `.agents/README.md`)。
 
-- 更新:2026-12-16(会话主题:**Phase-5 i18n 对齐 Winc/plinth：自建 Fluent catalog crate**)
+- 更新:2026-12-16(会话主题:**Phase-5 完成并验收：i18n crate + 文字档位/图标规则**)
 
 ## 当前状态(对照 roadmap 看板)
 
-- 治理级别:T2(标准)· 模板版本:v2.1。Phase-1/2/3/4 已验收。
-- **Phase-5 代码完成，待所有者实机验收**：
+- 治理级别:T2(标准)· 模板版本:v2.1。Phase-1/2/3/4/5 已验收。
+- **Phase-5 已完成，所有者 2026-12-16 实机验收通过**：
   - **i18n 自建 crate**：`crates/aimio-i18n`（格式对齐 Winc/plinth）：
     `locales/{zh-CN,en-US}/{common,menu,workspace,editor,preview,settings,commands,errors}.ftl`；
     `t!` 无参返回 `&'static str`、带参返回 `String`，动态 id 用 `tr`；id 统一
@@ -21,6 +21,11 @@
     设置页三档；`reduce_motion` 同时作用于两套；阅读明暗取 `ui.theme().is_dark()`。
 - 测试：`cargo test -p aimio-i18n`（两语言 id/变量、切换）+ app `tests/i18n.rs`；
   `cargo test --workspace --locked`、fmt、clippy `-D warnings` 全绿。
+- **文字档位与颜色**（`docs/design/ui/typography.md` §1/§3）：四档字号
+  （大标题 20 / 次标题 17 / 正文·小标题 13 / 说明 11）；颜色两档 `foreground`
+  （标题与正文同档，靠字号分层）> `muted_foreground`（说明）。cpui 控件默认正文档。
+- **图标规则**（`docs/design/ui/icon-system.md` §2）：默认浅灰、悬停/选中加深；
+  icon-only 按钮、自绘侧栏开关/三点、设置页导航、文件树、侧栏「设置」与「返回」一致。
 - Phase-5 报告：[specs/phase-5/report.md](../docs/design/specs/phase-5/report.md)。
 - 已建每日 09:00 定时任务「cpui 新版本检查」：发现 crates.io 新版本时报告，不改 main。
 
@@ -35,15 +40,9 @@
 
 ## 下一步(下会话从这里开工)
 
-1. **请所有者实机验收 Phase-5**：
-   - 设置 › 通用 › 界面语言切 English，再切回中文：应用与框架文案应同帧一致，重启保持。
-   - 语言选「跟随系统」后切 Windows 显示语言：应切到对应语言（不支持时回退英文）。
-   - 设置 › 外观 › 主题「跟随系统」，切 Windows 亮/暗；再试亮色/暗色固定。
-   - 系统文本缩放 150%：阅读区表格、页边距、设置页长英文是否截断。
-   - 「减少动效」开关：主题过渡与阅读滚动动画都应关闭。
-2. 验收通过后 roadmap Phase-5 移「已完成」；未通过项按 Q 修。
-3. 滚轮滑行偏涩（cpui 125ms glide 无惯性尾）backlog 仍在，需所有者决定是否改上游。
-4. 收尾常规：重写 CONTEXT、门禁 + `check-size`/`check-secrets`
+1. 下一阶段按 roadmap 规划推进；Phase-5 已移看板「已完成」。
+2. 滚轮滑行偏涩（cpui 125ms glide 无惯性尾）backlog 仍在，需所有者决定是否改上游。
+3. 收尾常规：重写 CONTEXT、门禁 + `check-size`/`check-secrets`
    （Windows 用 `C:\Program Files\Git\bin\bash.exe`）。
 
 ## 未决问题

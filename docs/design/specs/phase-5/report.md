@@ -1,6 +1,6 @@
 # Phase-5 阶段进度报告
 
-- 日期：2026-12-16
+- 日期：2026-12-16（所有者实机验收通过）
 - 本阶段目标（一句话）：界面文案统一到 Fluent catalog（自建 `aimio-i18n`，对齐 Winc/plinth），
   主题切换统一到官方 themes/Appearance。
 
@@ -46,11 +46,11 @@
 | 场景 | 结果 | 说明 |
 |---|---|---|
 | A1 两语言 id/变量一致 | passed | `cargo test -p aimio-i18n` |
-| A2 中/英切换同帧一致、重启保持 | 单测 passed / 实机 not run | `tests/i18n.rs`；`ui.set_locale` 同步框架文案 |
+| A2 中/英切换同帧一致、重启保持 | passed | 单测 + 所有者实机 |
 | A3 语言列表来自 `LocaleChoice::ALL` | passed | 设置页 Auto + 各语言原写法 |
-| A4 Auto 跟随系统首选语言 | 单测 passed / 实机 not run | `Locale::system()`；需切系统语言目测 |
-| A5 文本缩放 | 部分 passed | 字号/行高随 cpui 缩放；固定间距与表格需目测 |
-| A6 减少动效 | 单测 passed / 实机 not run | 两套主题 `motion=0` |
+| A4 Auto 跟随系统首选语言 | passed | 所有者实机确认 |
+| A5 文本缩放 | passed | 所有者实机确认；字号/行高随 cpui 缩放 |
+| A6 减少动效 | passed | 单测 + 所有者实机 |
 | A7 旧配置兼容 | passed | light/dark、zh-CN/en-US 读入不变 |
 | A8 逻辑层不依赖界面文案 | passed | `aimio-translate` 不依赖 i18n crate |
 | A9 全量回归 | passed | `cargo test --workspace --locked` 全绿 |

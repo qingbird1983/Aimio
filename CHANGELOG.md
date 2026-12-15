@@ -7,6 +7,11 @@
 
 ### Changed
 
+- **界面文字档位与图标规则（2026-12-16）**：界面文字统一为四档（大标题 20 / 次标题 17 /
+  正文·小标题 13 / 说明 11），颜色两档（`foreground` 标题与正文同档、`muted_foreground`
+  说明）；cpui 控件默认文字色统一取正文档（本地补丁）。图标统一默认浅灰、悬停/选中加深，
+  覆盖 icon-only 按钮、自绘侧栏开关与三点菜单、设置页导航、文件树、侧栏「设置」与
+  「返回」入口。所有者确认通过。
 - **Phase-5 i18n 与主题（2026-12-16）**：界面文案改为自建 `aimio-i18n` crate
   （Fluent catalog，格式对齐 Winc/plinth）：`locales/{zh-CN,en-US}/<区域>.ftl`，
   `t!` 无参返回 `&'static str`、带参返回 `String`，动态 id 用 `tr`；
