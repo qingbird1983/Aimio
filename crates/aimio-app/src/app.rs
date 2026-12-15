@@ -461,9 +461,14 @@ impl cpui::App for App {
         ui.set_toast_position(cpui::ToastPosition::BottomCenter);
 
         // 转场快照链路:上一帧的导航 press 在帧首兑现(离屏捕获旧/新画面,§7.1);
-        // 骨架视图无关,当前由宫格场景提供视图键 + 快照渲染函数。
+        // 骨架视图无关,当前由宫格场景提供视图键 + 快照渲染函数。poll 必须每帧跑
+        // (Live 转场的起表与补捕获依赖它),视图已切走时只终止 Snapshot 型转场
+        // (审计 13·27):旧宫格动画不盖在文档页上,Live 淡出不受影响。
         let view = crate::gallery::snapshot::view_source(self, ui);
         crate::gallery::transition::poll(self, ui, &view);
+        if !matches!(self.main_view, MainView::Gallery) {
+            crate::gallery::transition::cancel_snapshot(self);
+        }
 
         // 窄窗自动收起侧栏(need = 侧栏宽 + 最小窗宽;宽于 need+40 才恢复)。
         self.sync_sidebar_auto_hide(ui.window_size().0);

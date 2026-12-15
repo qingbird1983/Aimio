@@ -258,8 +258,16 @@ pub(crate) fn start(app: &mut App) {
         && let Some(new) = running.new.take()
     {
         crate::gallery::debug_log("start: rapid click, new becomes old");
-        let (dir, target, anchor, main) =
-            (running.dir, running.target, running.anchor, running.main);
+        // 接棒规格取**最新意图**（§7.1：新导航替换旧位图、从头起算）：第二次导航的方向 /
+        // 锚点 / 目标随新导航，不能沿用首次转场的（否则返回会以「进入」的视觉播放，
+        // 锚点指向已不存在的卡——审计 13·27）。start 在渲染期调用，本帧 press 刚登记的
+        // 意图还在（poll 下一帧帧首才取走），正是新导航的规格。
+        let (dir, target, anchor, main) = app
+            .transition
+            .intent
+            .as_ref()
+            .map(|intent| (intent.dir, intent.target, intent.anchor, running.main))
+            .unwrap_or((running.dir, running.target, running.anchor, running.main));
         app.transition.running = Some(Transition {
             dir,
             target,
@@ -269,6 +277,24 @@ pub(crate) fn start(app: &mut App) {
             start: None,
             main,
         });
+    }
+}
+
+/// 终止 Snapshot 型在途转场：宫格间的双位图转场只服务 Gallery 场景，视图已切走
+/// （转场中打开文档等）时调用，下一帧主区恢复真实渲染，旧宫格动画不再盖在
+/// 其他场景上（审计 13·27）。Live 转场（旧画面淡出到文档页）**不受影响**——
+/// 它恰恰要在 Document 视图下播放，起表与补帧也依赖 poll 继续驱动。
+pub(crate) fn cancel_snapshot(app: &mut App) {
+    app.transition.intent = None;
+    app.transition.armed = None;
+    if app
+        .transition
+        .running
+        .as_ref()
+        .is_some_and(|t| t.target == Target::Snapshot)
+    {
+        app.transition.running = None;
+        app.transition.paint_plans.clear();
     }
 }
 
@@ -306,6 +332,12 @@ pub(crate) fn render_over(app: &mut App, ui: &mut Ui<'_>) {
         .unwrap_or(0.);
     if progress >= 1.0 {
         app.transition.running = None;
+        // 收尾帧的主区在本帧早前被 render_active 跳过了真实渲染（当时 running 还是
+        // Some），位图层也不再画——本帧主区是清屏色。必须请求下一帧把真实视图画出来，
+        // 否则没有任何东西调度重绘，白屏挂到下一次输入（审计 13·26）；顺带释放两张
+        // 收尾快照位图，不再驻留到下次转场（审计 13·29）。
+        app.transition.paint_plans.clear();
+        ui.request_repaint();
         return;
     }
     ui.request_repaint();
@@ -420,6 +452,7 @@ fn stage(t: f32, start: f32, end: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::App;
 
     #[test]
     fn curves_hit_their_endpoints() {
@@ -428,5 +461,104 @@ mod tests {
         assert_eq!(stage(0., 0.10, 0.44), 0.);
         assert_eq!(stage(0.44, 0.10, 0.44), 1.);
         assert!(stage(0.3, 0.10, 0.44) > 0. && stage(0.3, 0.10, 0.44) < 1.);
+    }
+
+    fn bitmap() -> Bitmap {
+        Bitmap::from_rgba(1, 1, vec![0u8; 4]).expect("1x1 bitmap")
+    }
+
+    fn running(dir: Dir, anchor: (f32, f32)) -> Transition {
+        Transition {
+            dir,
+            target: Target::Snapshot,
+            anchor,
+            old: Some(bitmap()),
+            new: Some(bitmap()),
+            start: Some(Duration::from_millis(0)),
+            main: (0., 0., 900., 600.),
+        }
+    }
+
+    fn app() -> App {
+        App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        )
+    }
+
+    /// 审计 13·27:接棒规格取最新意图(§7.1 新导航替换旧位图、从头起算)——
+    /// 旧实现沿用首次转场的 dir/anchor,返回会以「进入」的视觉播放。
+    #[test]
+    fn handoff_takes_the_latest_intent_spec() {
+        let mut app = app();
+        app.transition.running = Some(running(Dir::Enter, (10., 10.)));
+        app.transition.intent = Some(NavIntent {
+            dir: Dir::Exit,
+            anchor: (90., 80.),
+            view_key: ViewKey::new("parent"),
+            target: Target::Snapshot,
+        });
+        start(&mut app);
+        let t = app.transition.running.expect("still running");
+        assert_eq!(t.dir, Dir::Exit, "handoff must follow the new navigation");
+        assert_eq!(t.anchor, (90., 80.), "anchor follows the new intent");
+        assert!(t.new.is_none(), "the new bitmap becomes the old side");
+        assert_eq!(t.start, None, "the animation restarts from zero");
+    }
+
+    #[test]
+    fn handoff_keeps_the_running_spec_without_a_pending_intent() {
+        let mut app = app();
+        app.transition.running = Some(running(Dir::Enter, (10., 10.)));
+        start(&mut app);
+        let t = app.transition.running.expect("still running");
+        assert_eq!(t.dir, Dir::Enter);
+        assert_eq!(t.anchor, (10., 10.));
+    }
+
+    /// 审计 13·27:视图切走(转场中打开文档)时终止 Snapshot 型在途状态并释放位图层。
+    #[test]
+    fn cancel_snapshot_clears_in_flight_state() {
+        let mut app = app();
+        app.transition.running = Some(running(Dir::Enter, (10., 10.)));
+        app.transition.armed = Some(running(Dir::Exit, (20., 20.)));
+        app.transition.intent = Some(NavIntent {
+            dir: Dir::Exit,
+            anchor: (30., 30.),
+            view_key: ViewKey::new("parent"),
+            target: Target::Snapshot,
+        });
+        app.transition.paint_plans.push(PaintPlan {
+            bitmap: bitmap(),
+            opacity: 1.,
+        });
+        cancel_snapshot(&mut app);
+        assert!(app.transition.running.is_none());
+        assert!(app.transition.armed.is_none());
+        assert!(app.transition.intent.is_none());
+        assert!(app.transition.paint_plans.is_empty());
+    }
+
+    /// 审计 13·27:Live 转场(旧画面淡出到文档页)不受 cancel_snapshot 影响——
+    /// 它要在 Document 视图下继续播放,起表与补捕获依赖 poll。
+    #[test]
+    fn cancel_snapshot_spares_a_live_transition() {
+        let mut app = app();
+        let mut live = running(Dir::Enter, (10., 10.));
+        live.target = Target::Live;
+        live.new = None;
+        app.transition.running = Some(live);
+        app.transition.paint_plans.push(PaintPlan {
+            bitmap: bitmap(),
+            opacity: 1.,
+        });
+        cancel_snapshot(&mut app);
+        let t = app.transition.running.expect("live transition survives");
+        assert_eq!(t.target, Target::Live);
+        assert!(!app.transition.paint_plans.is_empty());
     }
 }

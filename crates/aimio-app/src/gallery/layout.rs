@@ -266,6 +266,14 @@ impl State {
             });
         }
 
+        // 声明顺序稳定化（审计 13·30）：渲染按 slots 顺序声明，卡片弹簧等 local 状态的
+        // id 派生自声明位置计数——历史 push/retain 让顺序随滚动路径漂移，窗口一移动
+        // 全部可见卡的状态重建（按压回弹重放、hover 熄灭）。按 (row, col) 归位、exiting
+        // 槽位附尾：在用槽位的相对顺序与滚动历史无关，id 稳定；exiting 短命段的内部
+        // 漂移可接受。视觉位置由 col/row 决定，排序不影响布局。
+        self.slots
+            .sort_by_key(|slot| (slot.exiting, slot.row, slot.col));
+
         let mut moving = grid_moving;
         if !reduced {
             for slot in &mut self.slots {
@@ -414,6 +422,52 @@ mod tests {
                 !slot.exiting && slot.fade_from.is_none() && slot.slide.value() == 1.
             })
         );
+    }
+
+    /// 审计 13·30:槽位声明顺序稳定——在用槽位按 (row, col) 在前、exiting 附尾。
+    /// 渲染按 slots 顺序声明,卡片弹簧等 local 状态的 id 派生自声明位置计数:
+    /// 历史声明序漂移会让窗口一移动全部可见卡的状态重建(按压回弹重放、hover 熄灭)。
+    #[test]
+    fn slots_stay_ordered_with_exiting_appended() {
+        let cards = cards();
+        let mut state = State::default();
+        // 3 列 → 越过滞后带回 2 列:多出的右列槽位转入 exiting(cols_changed 分支)。
+        step(&mut state, 0, 652., &cards, false);
+        step(&mut state, 16, 498., &cards, false);
+        assert!(state.slots.iter().any(|slot| slot.exiting));
+
+        let in_use: Vec<(usize, usize)> = state
+            .slots
+            .iter()
+            .filter(|slot| !slot.exiting)
+            .map(|slot| (slot.row, slot.col))
+            .collect();
+        assert!(
+            in_use.windows(2).all(|pair| pair[0] < pair[1]),
+            "in-use slots must be declared in (row, col) order, got {in_use:?}"
+        );
+        let exiting_before_in_use = state
+            .slots
+            .windows(2)
+            .any(|pair| pair[0].exiting && !pair[1].exiting);
+        assert!(
+            !exiting_before_in_use,
+            "exiting slots must be declared after all in-use slots"
+        );
+
+        // 同布局再走一帧(exiting 动画进行中):声明顺序逐槽位一致。
+        let before: Vec<(usize, usize, bool)> = state
+            .slots
+            .iter()
+            .map(|slot| (slot.row, slot.col, slot.exiting))
+            .collect();
+        step(&mut state, 32, 498., &cards, false);
+        let after: Vec<(usize, usize, bool)> = state
+            .slots
+            .iter()
+            .map(|slot| (slot.row, slot.col, slot.exiting))
+            .collect();
+        assert_eq!(before, after, "stable declaration order across frames");
     }
 
     #[test]
