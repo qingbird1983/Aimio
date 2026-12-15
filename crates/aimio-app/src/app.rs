@@ -74,6 +74,8 @@ pub(crate) struct App {
     pub(crate) startup_path: Option<PathBuf>,
     /// 启动恢复已执行(无命令行参数时也能只跑一次)。
     pub(crate) startup_done: bool,
+    /// 离屏自检后缀 `+translation` / `+both`：文档就绪后进入译文视图（`Some(true)` = 对照）。
+    pub(crate) offscreen_translation: Option<bool>,
     /// 自检钩子:首帧文档就绪后自动开始全文翻译(`+translate-run`)。
     pub(crate) debug_translate: bool,
     /// `--mock-translator`:演示引擎走通闭环(M3 用)。
@@ -337,6 +339,7 @@ impl App {
         Self {
             startup_path,
             startup_done: false,
+            offscreen_translation: None,
             debug_translate: false,
             mock,
             config,
@@ -540,6 +543,13 @@ impl cpui::App for App {
         if self.debug_translate && self.units_ready {
             self.debug_translate = false;
             self.toggle_translation(ui);
+        }
+        // 自检:文档就绪后切到译文 / 对照视图(offscreen 的 `+translation` / `+both`)。
+        if let Some(side) = self.offscreen_translation
+            && self.units_ready
+        {
+            self.offscreen_translation = None;
+            self.set_translation_view(side, ui);
         }
         // 窗口化翻译的滚动轮询节拍(进入译文期间)。
         self.poll_scroll_window(ui);

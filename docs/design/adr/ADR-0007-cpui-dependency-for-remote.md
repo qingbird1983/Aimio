@@ -83,4 +83,6 @@
   `sub`/`sup` 基线偏移使用；默认字段值保持既有行为（`font_scale=1`、无偏移/边框）。
   同批 `ui/button.rs` 为 `Button` 增加 `text_color` / `fills` / `corner_radius` / `pad_x` /
   `control_height` / `font_size` 覆写（代码卡胶囊按钮保留 Button 语义与键盘可达性）。
+- **滑块无障碍名**（2026-12-16，Phase-6 W2）：`ui/slider.rs` 为 `Slider` 增加 `label(...)`
+  （设置页字号/行距滑杆的 accessible name）。
 - `crates/cpui/src/platform/windows/file_dialog.rs`：既有未提交修改（所有者保留，vendor 前确认）。

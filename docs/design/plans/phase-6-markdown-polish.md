@@ -54,7 +54,7 @@
 | 编号 | 交付形态 | 自验方式 | 看板 |
 |---|---|---|---|
 | Phase-6 合同 | 本文件（W0~W5） | 两轮 grilling 收敛 + 所有者确认 | [roadmap §1](../roadmap/00-roadmap.md) |
-| W0 | 对照设计稿 + 排版比例化 + 配置 v8 + 文档修订 + 样本基准 | 单测 + 迁移测试 + shot + 门禁 + 所有者确认设计稿 | [roadmap §1](../roadmap/00-roadmap.md) |
+| W0 | 对照设计稿 + 排版比例化 + 配置 v7 + 文档修订 + 样本基准 | 单测 + 迁移测试 + shot + 门禁 + 所有者确认设计稿 | [roadmap §1](../roadmap/00-roadmap.md) |
 | W1 | ArcMD 排版精修（基础块/行内/代码卡/表格/图片/公式） | 布局测试 + 亮暗 shot + 性能守卫 + 所有者目测 | [roadmap §1](../roadmap/00-roadmap.md) |
 | W2 | 排版偏好设置 UI（字号/行距/四档列宽） | 设置读写/热更新测试 + shot + 所有者目测 | [roadmap §1](../roadmap/00-roadmap.md) |
 | W3 | 交互补齐（任务勾选 / 表格复制 / 锚点与相对链接 / GIF） | 行为测试 + 交互脚本/shot + 所有者目测 | [roadmap §1](../roadmap/00-roadmap.md) |
@@ -67,8 +67,8 @@
 > 阶段报告写 `docs/design/specs/phase-6/report.md`。
 
 - [ ] A1（一票否决）门禁：`cargo fmt --check` / `clippy --workspace --all-targets -D warnings` / `cargo check --workspace --all-targets` / `cargo test --workspace --locked` / `bash scripts/check-size` / `bash scripts/check-secrets` 全绿。
-- [ ] A2 W0 地基：《ArcMD 排版对照设计稿》所有者定稿；配置 v7 迁移/默认值/读写测试通过；排版上下文与 `md_window` 估算随偏好联动且默认零漂移；**译文预览接线（`translate_view` / `RowWindow` / `estimate_row` 消费同一排版上下文，无写死旧数值）**；`visual-baseline.md` 与注释漂移修正完成；样本与 shot 基准可用（含译文预览页）。
-- [ ] A3 W1 排版精修：基础块/行内/引用/图片/公式/页尾按设计稿落地；代码块 ArcMD 静态阅读态（卡头/缩进/pill/hover）；表格派生色对齐且自研智能列宽保留；亮暗与字号/行距极端值 shot 通过（原文与译文预览同源一致）；长文档帧预算不破 16.7ms；所有者实机目测通过。
+- [x] A2 W0 地基：《ArcMD 排版对照设计稿》所有者定稿；配置 v7 迁移/默认值/读写测试通过；排版上下文与 `md_window` 估算随偏好联动且默认零漂移；**译文预览接线（`translate_view` / `RowWindow` / `estimate_row` 消费同一排版上下文，无写死旧数值）**；`visual-baseline.md` 与注释漂移修正完成；样本与 shot 基准可用（含译文预览页）。（2026-12-16 自验完成）
+- [x] A3 W1 排版精修：基础块/行内/引用/图片/公式/页尾按设计稿落地；代码块 ArcMD 静态阅读态（卡头/缩进/pill/hover）；表格派生色对齐且自研智能列宽保留；亮暗与字号/行距极端值 shot 通过（原文与译文预览同源一致）；长文档帧预算不破 16.7ms；所有者实机目测通过。（2026-12-16 所有者目测通过；返工：代码卡外框被卡头盖住，已叠层修复 `a06a5ef`）
 - [ ] A4 W2 偏好设置：外观页字号/行距滑杆与四档正文宽度可用、实时生效并持久化；**原文预览与译文预览（仅译文/对照）同步生效**；中英双语文案齐备；所有者实机目测通过。
 - [ ] A5 W3 交互：任务勾选等长替换、标脏、保存写回且偏移不漂移；表格复制 TSV 含表头且成功态可见；`#锚点` 跳转与相对 `.md` 链接打开（含 `#anchor`）；GIF 可见循环、`reduce_motion` 停首帧；行为测试 + 所有者实机通过。
 - [ ] A6 W4 细节与 Callout：脚注多段/多回链、sub/sup 偏移、HTML align 跨块、HTML table 复用表格渲染、kbd 键帽、单元格公式混排、大表行虚拟化、公式段落自绘选区复制、5 调 Callout 均可用；翻译块切分与缓存键零回归；所有者实机通过。

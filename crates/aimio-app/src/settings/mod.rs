@@ -6,6 +6,7 @@
 //! 快捷键(只读表)/ 关于。容器与行控件走 W2 组件层(`components`)。
 
 pub(crate) mod config_store;
+pub(crate) mod reading;
 pub(crate) mod settings_editor;
 pub(crate) mod settings_editor_advanced;
 pub(crate) mod settings_editor_models;
@@ -429,26 +430,7 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
 
         row_divider(ui);
 
-        setting_row(
-            ui,
-            t!("settings-body-width"),
-            t!("settings-body-width-desc"),
-            |ui| {
-                let mut width = app.config.body_width;
-                ui.segmented(&mut width).children(|group| {
-                    group.item(
-                        aimio_config::BodyWidth::Standard,
-                        t!("settings-width-standard"),
-                    );
-                    group.item(aimio_config::BodyWidth::Wide, t!("settings-width-wide"));
-                    group.item(aimio_config::BodyWidth::Full, t!("settings-width-full"));
-                });
-                if width != app.config.body_width {
-                    app.config.body_width = width;
-                    save_config(app);
-                }
-            },
-        );
+        crate::settings::reading::rows(app, ui);
 
         row_divider(ui);
         setting_row(

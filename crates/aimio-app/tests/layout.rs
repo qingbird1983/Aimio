@@ -652,9 +652,9 @@ fn more_menu_has_document_width_views_and_document_actions() {
     for label in ["打开文件…", "保存", "另存为…", "导出译文", "导出到…"] {
         harness.get(Role::MenuItem, label);
     }
-    // 文档页宽:标题 + 三档分段直接嵌在一级菜单里,不再是二级面板。
+    // 文档页宽:标题 + 四档分段直接嵌在一级菜单里,不再是二级面板。
     harness.get(Role::Label, "文档页宽");
-    for label in ["标准", "较宽", "全宽"] {
+    for label in ["窄", "标准", "较宽", "全宽"] {
         harness.get(Role::RadioButton, label);
     }
     // 菜单项右侧的快捷键由 shortcuts::bound 单测覆盖(accesskit 不单独暴露键位文本)。
@@ -672,7 +672,7 @@ fn more_menu_has_document_width_views_and_document_actions() {
         panel.x + panel.w
     );
 
-    // 三档分段占满一行、左右边距相等(左缘贴菜单项图标,右缘留同样的边距)。
+    // 四档分段占满一行、左右边距相等(左缘贴菜单项图标,右缘留同样的边距)。
     // 顶栏的布局分段也是 RadioGroup,取菜单里的那个(顶栏在 y<48)。
     let group = harness
         .all(Role::RadioGroup)

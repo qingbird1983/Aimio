@@ -7,6 +7,16 @@
 
 ### Changed
 
+- **Phase-6 W0~W2（2026-12-16）**：阅读区排版基准切 ArcMD 纸面（`visual-baseline.md` 改写；
+  `Typography::from_reading` + `ReadingStyle` 比例化贯穿原文/分栏/译文/窗口估算；配置 v7 增字号
+  12–28、行距 1.2–2.2、窄档 680，译文预览 `translate_view` 同源接线）；W1 按 ArcMD 精修标题 400/
+  粗体 600/链接 Accent/行内码 0.875em/高亮圆角 2/引用 Caption/已完成任务删除线/分隔线 25/页尾 140/
+  图片圆角阴影题注/表格派生色与表头 500（保留智能列宽、语法高亮、Mermaid 配色、高亮底色）/公式
+  19.36 与行内 1.1em/ArcMD 代码卡（卡头+分隔线+pill+行号 38）；W2 设置 › 外观 › 文档新增正文字号与
+  行距滑杆和四档正文宽度，实时生效并落盘，「更多」菜单页宽同步四档，原文/译文/对照同步重排；
+  cpui 本地补丁（rich run 级字号比例/基线偏移/圆角/pad/边框、Button pill 覆写、Slider accessible
+  name，见 ADR-0007）；离屏 `+translation`/`+both` 修正为在文档就绪后真正进入译文/对照视图并新增
+  `+reading-large`。W1 已经所有者实机目测通过；W2 待目测。实施稿见 `docs/design/specs/phase-6/`。
 - **界面文字档位与图标规则（2026-12-16）**：界面文字统一为四档（大标题 20 / 次标题 17 /
   正文·小标题 13 / 说明 11），颜色两档（`foreground` 标题与正文同档、`muted_foreground`
   说明）；cpui 控件默认文字色统一取正文档（本地补丁）。图标统一默认浅灰、悬停/选中加深，

@@ -25,7 +25,7 @@
 
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
-| Phase-6：Markdown 阅读体验精修 | ArcMD 纸面排版精修 + 阅读字号/行距/窄档列宽偏好 + backlog 渲染/交互待办全收（任务勾选、表格复制 TSV、锚点/相对链接、GIF、Callout/kbd、脚注/HTML/表格/公式选区细节、SVG/Mermaid/LaTeX 子集扩展；不含富编辑器） | 进行中（2026-12-16 合同定稿，W0~W5；[合同](../plans/phase-6-markdown-polish.md)） |
+| Phase-6：Markdown 阅读体验精修 | ArcMD 纸面排版精修 + 阅读字号/行距/窄档列宽偏好 + backlog 渲染/交互待办全收（任务勾选、表格复制 TSV、锚点/相对链接、GIF、Callout/kbd、脚注/HTML/表格/公式选区细节、SVG/Mermaid/LaTeX 子集扩展；不含富编辑器） | 进行中（2026-12-16：W0/W1 已验收；W2 偏好设置 UI 实现完成待所有者目测；W3~W5 未开工；[合同](../plans/phase-6-markdown-polish.md)） |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、各设计稿与 git 历史）
 

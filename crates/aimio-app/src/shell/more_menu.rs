@@ -21,9 +21,10 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
         t!("menu-open-file"),
     );
     let width_labels = (
-        t!("settings-body-width-standard"),
-        t!("settings-body-width-wide"),
-        t!("settings-body-width-full"),
+        t!("settings-width-narrow"),
+        t!("settings-width-standard"),
+        t!("settings-width-wide"),
+        t!("settings-width-full"),
     );
     let (save_label, save_as_label) = (t!("menu-save"), t!("menu-save-as"));
     let (export_label, export_to_label) = (t!("menu-export-translation"), t!("menu-export-to"));
@@ -41,7 +42,7 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let dirty = app.dirty;
     let can_save_as = app.document_path.is_some();
     let can_export = can_save_as && app.units_ready;
-    // 页宽三档:与设置 › 文档 › 正文宽度同一份配置。
+    // 页宽四档:与设置 › 文档 › 正文宽度同一份配置。
     let mut width = app.config.body_width;
 
     ui.dropdown_menu(&trigger).align(align).children(|ui| {
@@ -68,9 +69,10 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
         // 分段底色左右各留 8:左缘贴图标左缘,右缘留同样的边距;三段等分。
         ui.column().w_fill().px(8.).children(|ui| {
             ui.segmented(&mut width).w_fill().children(|group| {
-                group.item(BodyWidth::Standard, width_labels.0);
-                group.item(BodyWidth::Wide, width_labels.1);
-                group.item(BodyWidth::Full, width_labels.2);
+                group.item(BodyWidth::Narrow, width_labels.0);
+                group.item(BodyWidth::Standard, width_labels.1);
+                group.item(BodyWidth::Wide, width_labels.2);
+                group.item(BodyWidth::Full, width_labels.3);
             });
         });
         ui.menu_separator();

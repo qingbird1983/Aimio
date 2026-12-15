@@ -305,6 +305,9 @@ pub(crate) fn offscreen(
     } else {
         (page, None)
     };
+    let (page, reading_large) = page
+        .strip_suffix("+reading-large")
+        .map_or((page, false), |page| (page, true));
     let (page, both) = page
         .strip_suffix("+both")
         .map_or((page, false), |page| (page, true));
@@ -337,6 +340,17 @@ pub(crate) fn offscreen(
             aimio_config::BodyWidth::default()
         },
         show_status_bar: show_status,
+        // 自检后缀 `+reading-large`：大字号/大行距，对照阅读排版偏好生效。
+        reading_font_size: if reading_large {
+            22
+        } else {
+            Config::default().reading_font_size
+        },
+        reading_line_height: if reading_large {
+            1.9
+        } else {
+            Config::default().reading_line_height
+        },
         // 自检时侧栏保持可见(实机默认打开文档收起侧栏)。
         opened_file_hides_sidebar: false,
         ..Config::default()
@@ -358,8 +372,13 @@ pub(crate) fn offscreen(
         _ => None,
     };
     let mut app = App::new(startup, true, config, None, None, provider);
-    app.translation_on = translation;
+    // 打开文档会重置 translation_on，所以译文视图在文档就绪后再切（`App::ui` 里兑现）。
     app.translation_side_by_side = both;
+    if both {
+        app.offscreen_translation = Some(true);
+    } else if translation {
+        app.offscreen_translation = Some(false);
+    }
     app.debug_translate = run_translate;
     if let Some(dir) = workspace {
         // 自检可以给多个工作区(分号分隔),验证多行布局;实机由文件对话框逐个添加。
