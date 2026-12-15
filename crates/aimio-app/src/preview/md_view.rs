@@ -15,12 +15,14 @@ use crate::preview::md_inline::{plain_text, render_runs_weighted};
 use crate::preview::md_window::BlockWindow;
 use crate::preview::{code, footnote, html, math, md_image, mermaid};
 
-/// 目录定位结果:标题块相对内容顶的 y(滚动跟随)与跳转目标的相对 y。
+/// 目录定位结果:标题块相对内容顶的 y(滚动跟随)与跳转目标位置。
 pub(crate) struct OutlineMap {
     /// (顶层块索引, 相对内容顶的 y),只收标题块。
     pub(crate) tops: Vec<(usize, f32)>,
-    /// 跳转目标块相对内容顶的 y(按本帧高度表,含未渲染块的估计)。
+    /// 目标块已渲染时为其窗口 y;未渲染时为按高度表估计的内容 y。
     pub(crate) jump: Option<f32>,
+    /// `jump` 是否是本帧实际渲染的目标块窗口 y(而非估计内容坐标)。
+    pub(crate) jump_rendered: bool,
 }
 
 /// 相邻顶层块的上下间距：标题取规格表，其余块取 block_gap。
@@ -38,10 +40,7 @@ fn is_first_title(node: &Node, index: usize) -> bool {
     index == 0 && matches!(node.kind(), NodeKind::Heading { depth: 1 })
 }
 
-/// 渲染整篇(预览 / 仅译文视图共用):顶层块序列。
-///
-/// `jump_to` 给定时记下该顶层块的相对 y(供目录跳转滚动);相对值不受滚动位置影响。
-/// 窗口化:只声明 `window.plan` 算出的可见块,其余用占位高度(见 [`BlockWindow`])。
+/// 渲染整篇(预览 / 仅译文视图共用):顶层块序列;`target` 为跳转目标块;窗口化只声明可见块。
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn render_document(
     ui: &mut cpui::Ui<'_>,
@@ -56,8 +55,10 @@ pub(crate) fn render_document(
     let mut map = OutlineMap {
         tops: Vec::new(),
         jump: None,
+        jump_rendered: false,
     };
     let plan = window.plan(doc, offset, ui.window_size().1);
+    let stable = window.same_range(plan.start, plan.end);
     let blocks = doc.blocks();
     // 标题位置与跳转都用全量前缀和(含未渲染块的估计高度):目录不必等目标块进入窗口。
     map.tops = blocks
@@ -67,6 +68,7 @@ pub(crate) fn render_document(
         .map(|(index, _)| (index, plan.tops[index]))
         .collect();
     map.jump = target.and_then(|index| plan.tops.get(index).copied());
+    let mut rendered_jump = None;
     // 原文预览里的内部链接(「翻译此段」)不出现;点击普通链接照旧开浏览器。
     let mut links = None;
     ui.column().w_fill().children(|ui| {
@@ -98,7 +100,18 @@ pub(crate) fn render_document(
                 })
                 .1
                 .rect();
-            window.measure(index, rect.h);
+            if std::env::var_os("AIMIO_DBG_JUMP").is_some() {
+                eprintln!(
+                    "MB idx={index} top={:.1} gap={gap:.1} rect_y={:.1} rect_h={:.1} target={:?} offset={offset:.1} start={} end={}",
+                    plan.tops[index], rect.y, rect.h, target, plan.start, plan.end
+                );
+            }
+            if stable {
+                if target == Some(index) {
+                    rendered_jump = Some(rect.y);
+                }
+                window.measure(index, rect.h);
+            }
             previous_after = after;
         }
         if plan.end < blocks.len() {
@@ -108,6 +121,11 @@ pub(crate) fn render_document(
                 .children(|_| {});
         }
     });
+    window.set_range(plan.start, plan.end);
+    if let Some(y) = rendered_jump {
+        map.jump = Some(y);
+        map.jump_rendered = true;
+    }
     map
 }
 
@@ -173,6 +191,19 @@ fn render_block_inner(
                 md_image::render_image(ui, base, url, alt, colors, &mut *code.remote, code.locale);
                 return;
             }
+            // `[![alt](img.png)](https://…)`：链接包图片同样按块级图片显示。
+            if let [only] = node.children()
+                && matches!(only.kind(), NodeKind::Link { .. })
+                && let [inner] = only.children()
+                && let NodeKind::Image { alt, url, .. } = inner.kind()
+            {
+                md_image::render_image(ui, base, url, alt, colors, &mut *code.remote, code.locale);
+                return;
+            }
+            if html::node_has_image(node) {
+                html::render_paragraph(ui, base, doc, node, colors, links, code);
+                return;
+            }
             if math::has_inline_math(node) {
                 math::inline::render_paragraph(
                     ui,
@@ -232,7 +263,7 @@ fn render_block_inner(
             math::render_block(ui, value, colors, &mut *code.math);
         }
         NodeKind::Html { value } => {
-            html::render_block(ui, value, colors);
+            html::render_block(ui, base, value, colors, links, code);
         }
         NodeKind::Image { alt, url, .. } => {
             md_image::render_image(ui, base, url, alt, colors, &mut *code.remote, code.locale);

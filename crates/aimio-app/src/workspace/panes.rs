@@ -119,7 +119,7 @@ fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
     if let Some(row) = target {
         // 目录点击:先按高度表跳到估计位置,块落地后再校正(窗口化下目标块可能没渲染)。
         app.jump_row = Some(row);
-        app.jump_frames = 8;
+        app.jump_frames = 24;
         app.jump_last = None;
         app.outline_target = None;
     }
@@ -142,6 +142,7 @@ fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
         app.locale,
     );
     let mut jump = None;
+    let mut jump_rendered = false;
     let mut tops = Vec::new();
     let scroll = ui
         .scroll()
@@ -165,6 +166,7 @@ fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
                             &mut code,
                         );
                         jump = map.jump;
+                        jump_rendered = map.jump_rendered;
                         tops = map.tops;
                     }
                 });
@@ -178,23 +180,40 @@ fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
     if !tops.is_empty() {
         app.outline_tops = tops;
     }
+    let mut requested = None;
     if let (Some(target), true) = (jump, app.jump_frames > 0) {
-        // 目录跳转:高度表随实测块修正,重复对齐到目标块;连续两帧一致即收敛
-        // (未渲染块的估计高度在跳转后 1~2 帧内被实测替换)。
-        let settled = app
+        // 目录跳转:目标块尚未进入窗口时按高度表估计位置跳过去;到达后按实际渲染位置
+        // 对齐到正文顶(响应矩形滞后一帧,所以每次移动后先等一帧让窗口/测量稳定)。
+        let just_moved = app
             .jump_last
-            .is_some_and(|last| (last - target).abs() < 0.5);
-        if settled {
-            app.jump_row = None;
-            app.jump_frames = 0;
-            app.jump_last = None;
+            .is_some_and(|last| (last - offset).abs() < 0.5);
+        if jump_rendered {
+            let delta = target - page.top;
+            if delta.abs() < 0.5 {
+                app.jump_row = None;
+                app.jump_frames = 0;
+                app.jump_last = None;
+            } else {
+                let next = (offset + delta).max(0.0);
+                ui.set_scroll_offset(&scroll, next);
+                requested = Some(next);
+                app.jump_frames = app.jump_frames.saturating_sub(1);
+                app.jump_last = Some(next);
+            }
+        } else if just_moved {
+            app.jump_frames = app.jump_frames.saturating_sub(1);
         } else {
-            ui.set_scroll_offset(&scroll, target);
-            app.jump_last = Some(target);
-            app.jump_frames -= 1;
+            let next = target.max(0.0);
+            ui.set_scroll_offset(&scroll, next);
+            requested = Some(next);
+            app.jump_frames = app.jump_frames.saturating_sub(1);
+            app.jump_last = Some(next);
+        }
+        if app.jump_frames == 0 {
+            app.jump_row = None;
         }
     }
-    let offset = ui.scroll_offset(&scroll);
+    let offset = requested.unwrap_or_else(|| ui.scroll_offset(&scroll));
     app.preview_scroll = offset;
     crate::workspace::outline::sync_active(app, offset);
 }

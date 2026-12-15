@@ -425,11 +425,12 @@ pub(super) fn layout_sequence(
             bars.push((actor, start, bottom));
         }
     }
+    let footer_top = bottom + 14.0;
 
     // 背景层：生命线、激活条、框。
     for &column_x in &x {
         let lifeline = dashed_lines(
-            &[(column_x, lifeline_top), (column_x, bottom + 4.0)],
+            &[(column_x, lifeline_top), (column_x, footer_top)],
             4.0,
             3.0,
         );
@@ -519,6 +520,37 @@ pub(super) fn layout_sequence(
                 });
             }
         }
+    }
+    // 底部参与者框(与顶部一致;生命线终点落在框顶)。
+    for i in 0..n {
+        let (bw, bh) = boxes[i];
+        let rect = Rect::new(x[i] - bw / 2.0, footer_top, bw, bh);
+        let radius = if seq.actors[i].person {
+            rect.h / 2.0
+        } else {
+            6.0
+        };
+        items.push(DrawItem::Fill {
+            rect,
+            radius,
+            color: dc.node_fill,
+        });
+        items.push(DrawItem::Outline {
+            rect,
+            radius,
+            width: 1.25,
+            color: dc.node_border,
+        });
+        push_centered_block(
+            &mut items,
+            &labels[i],
+            x[i],
+            footer_top + bh / 2.0,
+            colors.text,
+            false,
+            None,
+            system,
+        );
     }
     back.extend(items);
     let (width, height) = shift_to_margin(&mut back, spec.margin, system);

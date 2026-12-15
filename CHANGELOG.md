@@ -5,9 +5,33 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **W3 验收反馈修正（2026-12-15，待所有者复测）**：
+  - **Mermaid 显示不完整/目录跳转偏位**：`BlockWindow` 增窗口区间稳定性判断（cpui 响应矩形
+    滞后一帧，窗口变化帧不再回填测量，防高度表被旧节点污染，P-018）；目录跳转改为「估计
+    跳转 → 请求偏移提前写入下一帧计划 → 等窗口稳定 → 按实际渲染位置对齐到正文顶」循环
+    （上限 24 帧），修复点击「序列图」落到流程图区域；Mermaid 估高改按源码行数、空壳 HTML
+    块估 24。时序图补底部参与者框（生命线止于框顶）。
+  - **ArcMD README 远程图片不下载**：根因是图片多为 HTML `<img>`/`<picture>` 与
+    `[![…](…)](…)` 而非独立 Markdown 图片。先行落地 W4 HTML 图片部分（`preview/html/`）：
+    手写 HTML 扫描器（注释/脚本/样式丢弃、未知标签保文字、实体解码）；白名单块级/行内渲染
+    （`div/p/details/summary/h1-h6/span/a/br/hr/kbd/code/sub/sup` + `img`/`picture` 暗色源）；
+    `img` 支持 `width` px/`%`/内联 style；HTML 图片不显示 alt 题注（占位仍显示）；连续图片用
+    `ui.flow()` 流式换行居中（`md_image::ImageOptions.compact`）；段落混排内联 `<img>`
+    （`html::render_paragraph`）与 Markdown `[![alt](url)](href)` 渲染。首页/中段 HTML 图片块
+    不再回退源码卡片。
+  - **SVG 徽章兼容**：`linearGradient`/`radialGradient` 收集首个 stop 颜色（保留 opacity）用于
+    `fill/stroke="url(#id)"`，未定义引用当透明；`<image>` 嵌入位图跳过（不加载）而非整图
+    失败；shields/trendshift/hellogithub/awesomemygo 远程徽章实测下载缓存并正常显示。
+    `<use>`/`<foreignObject>`/`A` 圆弧等仍回退占位（ArcMD 本地大 SVG 含圆弧/CSS 类继续占位）。
+  - 测试新增：HTML 解析 3 + 渲染 2、SVG 渐变/`<image>` 跳过、时序图底部框、集成 5 例（含
+    HTML 块/内联/链接包图与目录跳转完整显示）；shot `w3-fix-light/dark.png`、
+    `w3-html-remote.png`。
+
 ### Added
 
-- **图表与图片(W3,Phase-3,2026-12-15;实现完成，待所有者实机目测验收)**:
+- **图表与图片(W3,Phase-3,2026-12-15;实现完成，待所有者实机目测验收;含上方验收反馈修正)**:
   - Mermaid 自研高频子集（`preview/mermaid/`）：flowchart（形状/连线/标签/subgraph/四方向/自环）、
     `sequenceDiagram`（参与者/消息/激活/注释/loop-alt 框/autonumber）、`pie`（showData 图例）;
     解析适配 plinth-markdown（Apache-2.0 声明保留，裁剪到三图子集），布局参考 plinth-typeset

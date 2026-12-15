@@ -12,7 +12,7 @@ use cpui::Ui;
 
 use crate::preview::document_theme::DocumentColors;
 use crate::preview::md_image::decode;
-use crate::preview::md_image::{ImageContent, draw_content, render_placeholder};
+use crate::preview::md_image::{ImageContent, ImageOptions, draw_content, render_placeholder};
 
 enum Entry {
     Pending(Receiver<Result<PathBuf, String>>),
@@ -51,6 +51,7 @@ pub(crate) fn render(
     colors: &DocumentColors,
     remote: &mut RemoteImages,
     locale: Locale,
+    options: ImageOptions,
 ) {
     if !remote.entries.contains_key(url) {
         let Some(cache_root) = remote.cache_root.clone() else {
@@ -58,7 +59,7 @@ pub(crate) fn render(
                 url.to_owned(),
                 Entry::Failed("cache dir unavailable".into()),
             );
-            return render_state(ui, url, alt, colors, remote, locale);
+            return render_state(ui, url, alt, colors, remote, locale, options);
         };
         if let Some(bytes) = aimio_update::read_cached_remote_image(&cache_root, url) {
             let entry = match decode::decode_bytes(&bytes) {
@@ -100,9 +101,10 @@ pub(crate) fn render(
     if let Some(entry) = update {
         remote.entries.insert(url.to_owned(), entry);
     }
-    render_state(ui, url, alt, colors, remote, locale);
+    render_state(ui, url, alt, colors, remote, locale, options);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_state(
     ui: &mut Ui<'_>,
     url: &str,
@@ -110,21 +112,36 @@ fn render_state(
     colors: &DocumentColors,
     remote: &RemoteImages,
     locale: Locale,
+    options: ImageOptions,
 ) {
     match remote.entries.get(url) {
-        Some(Entry::Ready(content)) => draw_content(ui, content.clone(), alt),
+        Some(Entry::Ready(content)) => draw_content(ui, content.clone(), alt, options),
         Some(Entry::Pending(_)) => {
             let message = tr(locale, Text::ImageLoading);
-            render_placeholder(ui, colors, alt, url, Some(message.to_owned()));
+            render_placeholder(
+                ui,
+                colors,
+                alt,
+                url,
+                Some(message.to_owned()),
+                options.compact,
+            );
         }
         Some(Entry::Failed(reason)) => {
             let message = fill(tr(locale, Text::ImageLoadFailed), &[("reason", reason)]);
-            render_placeholder(ui, colors, alt, url, Some(message));
+            render_placeholder(ui, colors, alt, url, Some(message), options.compact);
         }
         None => {
             // 理论上刚插入，不会走到；给出占位而不是静默。
             let message = tr(locale, Text::ImageLoading);
-            render_placeholder(ui, colors, alt, url, Some(message.to_owned()));
+            render_placeholder(
+                ui,
+                colors,
+                alt,
+                url,
+                Some(message.to_owned()),
+                options.compact,
+            );
         }
     }
 }

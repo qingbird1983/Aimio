@@ -1,0 +1,318 @@
+//! HTML 环节：白名单子集（Phase-3；图片先行）：块级/行内渲染 + `img`/`picture` 图片。
+//!
+//! 手写扫描器（`parse`）不执行脚本/CSS，注释与未知标签的样式丢弃、未知标签保留文字。
+//! 图片复用 `md_image`（本地/data/远程与 SVG/GIF 子集）；`picture` 按暗色主题选 `source`。
+
+mod build;
+mod parse;
+
+use std::path::Path;
+
+use aimio_md::{Document, Node as MdNode, NodeKind};
+use cpui::{RichTextUi, Ui};
+
+use self::build::{Block, ImageSpec, Piece, WidthSpec, blocks_of};
+use crate::preview::code::CodeCtx;
+use crate::preview::document_theme::{DocumentColors, TYPOGRAPHY};
+use crate::preview::md_image;
+use crate::preview::md_inline;
+use crate::preview::md_view::click_link;
+
+/// 段落中是否含 HTML `<img>`/`<picture>` 或图片节点（决定是否走混排渲染）。
+pub(crate) fn node_has_image(node: &MdNode) -> bool {
+    node.children().iter().any(|child| match child.kind() {
+        NodeKind::Html { value } => blocks_of(value, false)
+            .iter()
+            .any(|block| matches!(block, Block::Image(_))),
+        NodeKind::Image { .. } => true,
+        NodeKind::Link { .. } => child
+            .children()
+            .iter()
+            .any(|inner| matches!(inner.kind(), NodeKind::Image { .. })),
+        _ => node_has_image(child),
+    })
+}
+
+/// 渲染 HTML 块（顶层 `NodeKind::Html`）：图片/文本/标题/分割线与简单对齐。
+pub(crate) fn render_block(
+    ui: &mut Ui<'_>,
+    base: &Path,
+    value: &str,
+    colors: &DocumentColors,
+    links: &mut Option<String>,
+    code: &mut CodeCtx<'_>,
+) {
+    let blocks = blocks_of(value, colors.is_dark);
+    if blocks.is_empty() {
+        // 空壳标签（如单独一行的 `<div align="center">` / `</div>`）：不占可见高度。
+        return;
+    }
+    ui.column().w_fill().gap(6.0).children(|ui| {
+        render_blocks(ui, base, blocks, colors, links, code);
+    });
+}
+
+/// HTML 混排段落：Markdown 行内文本与内联 `<img>`/图片节点按原顺序堆叠渲染。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn render_paragraph(
+    ui: &mut Ui<'_>,
+    base: &Path,
+    doc: &Document,
+    node: &MdNode,
+    colors: &DocumentColors,
+    links: &mut Option<String>,
+    code: &mut CodeCtx<'_>,
+) {
+    enum Part {
+        Inline(usize, usize),
+        Blocks(Vec<Block>),
+        Images(Vec<ImageSpec>),
+    }
+    let children = node.children();
+    let mut parts: Vec<Part> = Vec::new();
+    let mut start = 0;
+    let push_inline = |parts: &mut Vec<Part>, from: usize, to: usize| {
+        if from >= to {
+            return;
+        }
+        if children[from..to].iter().any(|child| match child.kind() {
+            NodeKind::Text { value } => !value.trim().is_empty(),
+            NodeKind::Break => false,
+            NodeKind::Html { value } => !blocks_of(value, colors.is_dark).is_empty(),
+            _ => true,
+        }) {
+            parts.push(Part::Inline(from, to));
+        }
+    };
+    let mut pending: Vec<ImageSpec> = Vec::new();
+    let flush_pending = |parts: &mut Vec<Part>, pending: &mut Vec<ImageSpec>| {
+        if !pending.is_empty() {
+            parts.push(Part::Images(std::mem::take(pending)));
+        }
+    };
+    for (index, child) in children.iter().enumerate() {
+        match child.kind() {
+            NodeKind::Html { value } => {
+                let blocks = blocks_of(value, colors.is_dark);
+                if blocks.iter().any(|block| matches!(block, Block::Image(_))) {
+                    push_inline(&mut parts, start, index);
+                    let mut rest = Vec::new();
+                    for block in blocks {
+                        match block {
+                            Block::Image(image) if rest.is_empty() => pending.push(image),
+                            other => {
+                                if !pending.is_empty() {
+                                    flush_pending(&mut parts, &mut pending);
+                                }
+                                rest.push(other);
+                            }
+                        }
+                    }
+                    if !rest.is_empty() {
+                        flush_pending(&mut parts, &mut pending);
+                        parts.push(Part::Blocks(rest));
+                    }
+                    start = index + 1;
+                }
+            }
+            NodeKind::Image { alt, url, .. } => {
+                push_inline(&mut parts, start, index);
+                pending.push(ImageSpec {
+                    src: url.clone(),
+                    alt: alt.clone(),
+                    width: None,
+                });
+                start = index + 1;
+            }
+            NodeKind::Link { .. } => {
+                if let [inner] = child.children()
+                    && let NodeKind::Image { alt, url, .. } = inner.kind()
+                {
+                    push_inline(&mut parts, start, index);
+                    pending.push(ImageSpec {
+                        src: url.clone(),
+                        alt: alt.clone(),
+                        width: None,
+                    });
+                    start = index + 1;
+                }
+            }
+            _ => {
+                if !pending.is_empty() {
+                    let blank = match child.kind() {
+                        NodeKind::Text { value } => value.trim().is_empty(),
+                        NodeKind::Break => true,
+                        _ => false,
+                    };
+                    if blank {
+                        // 图片之间的软换行/空白不打断同一行流式排布。
+                        start = index + 1;
+                    } else {
+                        flush_pending(&mut parts, &mut pending);
+                    }
+                }
+            }
+        }
+    }
+    push_inline(&mut parts, start, children.len());
+    flush_pending(&mut parts, &mut pending);
+    ui.column().w_fill().gap(6.0).children(|ui| {
+        for part in parts {
+            match part {
+                Part::Inline(from, to) => {
+                    let element = ui
+                        .rich_text::<String>(|t| {
+                            md_inline::render_children(t, doc, &children[from..to], colors);
+                        })
+                        .line_height(TYPOGRAPHY.body.line_height)
+                        .text_size(TYPOGRAPHY.body.size);
+                    if let Some(url) = element.selectable().clicked_key() {
+                        click_link(&url, links);
+                    }
+                }
+                Part::Blocks(blocks) => {
+                    render_blocks(ui, base, blocks, colors, links, code);
+                }
+                Part::Images(images) => {
+                    render_images(ui, base, &images, colors, code);
+                }
+            }
+        }
+    });
+}
+
+fn render_blocks(
+    ui: &mut Ui<'_>,
+    base: &Path,
+    blocks: Vec<Block>,
+    colors: &DocumentColors,
+    links: &mut Option<String>,
+    code: &mut CodeCtx<'_>,
+) {
+    let mut images: Vec<ImageSpec> = Vec::new();
+    for block in blocks {
+        match block {
+            Block::Image(image) => images.push(image),
+            other => {
+                if !images.is_empty() {
+                    render_images(ui, base, &std::mem::take(&mut images), colors, code);
+                }
+                match other {
+                    Block::Rich(pieces) => render_rich(ui, &pieces, colors, links),
+                    Block::Divider => {
+                        ui.column().w_fill().h(1.0).my(4.0).bg(colors.divider);
+                    }
+                    Block::Break => {
+                        ui.column().w_fill().h(4.0);
+                    }
+                    Block::Image(_) => unreachable!(),
+                }
+            }
+        }
+    }
+    if !images.is_empty() {
+        render_images(ui, base, &images, colors, code);
+    }
+}
+
+/// 连续图片排成可换行的水平流（徽章行等），整体居中。
+fn render_images(
+    ui: &mut Ui<'_>,
+    base: &Path,
+    images: &[ImageSpec],
+    colors: &DocumentColors,
+    code: &mut CodeCtx<'_>,
+) {
+    ui.flow()
+        .w_fill()
+        .justify_center()
+        .items_center()
+        .gap(8.0)
+        .children(|ui| {
+            for image in images {
+                render_image(ui, base, image, colors, code);
+            }
+        });
+}
+
+fn render_image(
+    ui: &mut Ui<'_>,
+    base: &Path,
+    image: &ImageSpec,
+    colors: &DocumentColors,
+    code: &mut CodeCtx<'_>,
+) {
+    let width = image.width.map(|spec| match spec {
+        WidthSpec::Px(px) => px,
+        WidthSpec::Pct(fraction) => ui.available_width() * fraction,
+    });
+    md_image::render_html_image(
+        ui,
+        base,
+        &image.src,
+        &image.alt,
+        width,
+        colors,
+        &mut *code.remote,
+        code.locale,
+    );
+}
+
+/// 段落内联 HTML 片段 → rich_text runs（`kbd`/链接/粗斜体等；图片降级为链接文字）。
+pub(crate) fn inline_runs(
+    t: &mut RichTextUi<'_, '_, String>,
+    value: &str,
+    colors: &DocumentColors,
+) {
+    for block in blocks_of(value, colors.is_dark) {
+        match block {
+            Block::Rich(pieces) => {
+                for piece in &pieces {
+                    push_piece(t, piece, colors);
+                }
+            }
+            Block::Image(image) => {
+                let label = if image.alt.is_empty() {
+                    format!("🖼 {}", image.src)
+                } else {
+                    format!("🖼 {}", image.alt)
+                };
+                let _ = t.link(label, image.src);
+            }
+            Block::Break | Block::Divider => {
+                t.text(" ");
+            }
+        }
+    }
+}
+
+fn render_rich(
+    ui: &mut Ui<'_>,
+    pieces: &[Piece],
+    colors: &DocumentColors,
+    links: &mut Option<String>,
+) {
+    let element = ui
+        .rich_text::<String>(|t| {
+            for piece in pieces {
+                push_piece(t, piece, colors);
+            }
+        })
+        .line_height(TYPOGRAPHY.body.line_height)
+        .text_size(TYPOGRAPHY.body.size);
+    if let Some(url) = element.selectable().clicked_key() {
+        click_link(&url, links);
+    }
+}
+
+fn push_piece(t: &mut RichTextUi<'_, '_, String>, piece: &Piece, colors: &DocumentColors) {
+    let run = if let Some(url) = &piece.link {
+        t.link(piece.text.clone(), url.clone())
+    } else if piece.code {
+        t.code(piece.text.clone())
+    } else {
+        t.text(piece.text.clone()).text_color(colors.text)
+    };
+    let run = if piece.bold { run.font_bold() } else { run };
+    let _ = if piece.italic { run.italic() } else { run };
+}

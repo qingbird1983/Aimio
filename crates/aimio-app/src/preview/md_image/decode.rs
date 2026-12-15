@@ -208,10 +208,10 @@ mod tests {
             decode_data_url("data:image/png,%89PNG"),
             Err(ImageError::Decode(_))
         ));
-        // 子集外 SVG（<image>）带上特性原因。
-        let svg = "data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%2010%2010%22%3E%3Cimage%20href%3D%22x%22/%3E%3C/svg%3E";
+        // 子集外 SVG（<use>）带上特性原因。
+        let svg = "data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%2010%2010%22%3E%3Cuse%20href%3D%22%23a%22/%3E%3C/svg%3E";
         match decode_data_url(svg) {
-            Err(ImageError::SvgUnsupported(feature)) => assert_eq!(feature, "<image>"),
+            Err(ImageError::SvgUnsupported(feature)) => assert_eq!(feature, "<use>"),
             Err(other) => panic!("expected svg unsupported, got {other:?}"),
             Ok(_) => panic!("expected svg unsupported, got ok"),
         }

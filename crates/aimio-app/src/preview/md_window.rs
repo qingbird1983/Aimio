@@ -21,6 +21,8 @@ const PARA_CHARS: f32 = 46.;
 #[derive(Default)]
 pub(crate) struct BlockWindow {
     heights: Vec<f32>,
+    /// 上一帧声明的块区间:响应矩形滞后一帧,只有同一窗口连续渲染才回填实测高度。
+    range: Option<(usize, usize)>,
 }
 
 /// 一帧的渲染区间与前缀和。
@@ -39,6 +41,17 @@ impl BlockWindow {
         if self.heights.len() > count {
             self.heights.truncate(count);
         }
+        self.range = None;
+    }
+
+    /// 本帧窗口区间是否与上一帧一致(响应矩形可安全回填)。
+    pub(crate) fn same_range(&self, start: usize, end: usize) -> bool {
+        self.range == Some((start, end))
+    }
+
+    /// 记录本帧声明的窗口区间。
+    pub(crate) fn set_range(&mut self, start: usize, end: usize) {
+        self.range = Some((start, end));
     }
 
     /// 按滚动偏移与视口高度算出本帧要声明的块区间。
@@ -99,8 +112,8 @@ fn estimate(node: &Node) -> f32 {
                 .as_deref()
                 .is_some_and(|language| language.eq_ignore_ascii_case("mermaid"))
             {
-                // 图表块估算：中等流程图高度，进入窗口后以实测回写。
-                240.0
+                // 图表块按源码行数估高（接近实际布局，减少滚动跳动；进入窗口后以实测回写）。
+                (120.0 + value.lines().count().max(1) as f32 * 28.0).clamp(200.0, 640.0)
             } else {
                 code.header_height
                     + code.padding * 2.
@@ -116,7 +129,12 @@ fn estimate(node: &Node) -> f32 {
         NodeKind::Blockquote => gap + node.children().len() as f32 * 56.,
         NodeKind::ThematicBreak => 20.,
         NodeKind::Html { value } => {
-            code.padding * 2. + value.lines().count().max(1) as f32 * code.line_height
+            // HTML 块多为图片/空壳标签/单行文本；图片给中等估高，其余给小高度，实测后回填。
+            if value.contains("<img") || value.contains("<picture") {
+                180.0
+            } else {
+                24.0
+            }
         }
         NodeKind::Math { .. } => TYPOGRAPHY.math.display_size * 1.6 + TYPOGRAPHY.math.pad_y * 2.,
         NodeKind::Paragraph => {
@@ -143,6 +161,7 @@ mod tests {
     fn window_with(heights: &[f32]) -> BlockWindow {
         BlockWindow {
             heights: heights.to_vec(),
+            range: None,
         }
     }
 

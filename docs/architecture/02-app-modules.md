@@ -123,7 +123,7 @@ crates/aimio-app/src/
 │   │   ├── sequence.rs     时序图参与者/消息/注释/框
 │   │   ├── pie.rs          饼图扇区与图例
 │   │   └── paint.rs        DiagramLayout → cpui Painter
-│   ├── html.rs             HTML 环节：白名单子集（W4）
+│   ├── html/               HTML 环节（W4 HTML 部分先行）：手写扫描器/白名单子集 + img/picture 图片
 │   ├── footnote.rs         脚注环节：定义/引用渲染（W4 上标/回链）
 │   ├── document_theme.rs   阅读区配色 + 语法色表 + 单一排版规格表（TYPOGRAPHY）；diagram_theme.rs 图表规格/配色
 │   └── body_width.rs       正文列宽三档（像素只在 UI 层）
@@ -180,15 +180,14 @@ crates/aimio-app/src/
 | 代码 | 同上 | `preview/code.rs` + `preview/highlight/`（W1 词法高亮定稿/行号/复制/折行横滚，所有者已验收） | 换高亮改 `highlight/`，换排版改 `code.rs` | 其它块 |
 | 数学 | 同上 | `preview/math/`（W2 自研 TeX 子集 + KaTeX 字体：块级居中/行内自绘混排/失败回退；解析 `tex/`、布局 `layout/`、绘制 `paint.rs`） | 换 TeX 子集改 `tex/`，换排版改 `layout/` | 其它块 |
 | Mermaid | 同上 | `preview/mermaid/`（W3 自研 flowchart/sequence/pie 子集：canvas 自绘、按源码·亮暗·宽度缓存、失败显示原因 + 源码） | 换图类型/语法改 `parse/`，换布局改 `flow/sequence/pie.rs` | 其它块 |
-| HTML | 同上 | `preview/html.rs`（W0 回退源码卡片） | W4 白名单子集 | 其它块 |
+| HTML | 同上 | `preview/html/`（图片先行：扫描器、白名单文本/kbd/link/br/hr、img/picture 暗色源、width、混排流式图片） | W4 余项：脚注/引用式链接/`==高亮==`/align 传播 | 其它块 |
 | 脚注 | 同上 | `preview/footnote.rs`（W0 定义行） | W4 上标/回链/跳转 | 其它块 |
 | 图片 | 图片状态与尺寸查询 | `preview/md_image/`（W3：本地/data SVG 子集与 GIF 首帧、远程图片经 `aimio-update` 下载缓存 + `RemoteImages` 会话） | 换 SVG 子集改 `svg/`，换远程缓存改 `aimio-update::remote_image` | 排版 |
 | 绘制 | cpui 调用 | `preview/*` + `ui/` | 换渲染器时集中改这一层 | 解析与排版 |
 
 注：
 
-- 现阶段层间接口就是「函数 + 数据结构」，不预造 trait；出现第二个实现（例如表格自研与 cpui
-  内置并存）再抽接口——与 `TranslationProvider` 同理，有真实替换需求才抽象。
+- 现阶段层间接口就是「函数 + 数据结构」，不预造 trait；出现第二个实现（例如表格自研与 cpui 内置并存）再抽接口——与 `TranslationProvider` 同理，有真实替换需求才抽象。
 - Phase-3 W0 已把代码/数学/Mermaid/HTML/脚注立成 `preview/` 下独立环节文件；`md_view` 只保留
   块分发与通用块布局，不再往分发器里长分支。排版数值集中在 `document_theme::TYPOGRAPHY`。
 - Phase-3 W1 代码块增强在 `code.rs` + `highlight/`：词法高亮只保留按行状态机扫描并改写为字节
@@ -199,14 +198,14 @@ crates/aimio-app/src/
   （不撑行高、失败回退原文）；`MathCache`（源码+显示模式+字号+颜色，上限 128，失败也缓存）
   挂 `App::math_cache`，经 `CodeCtx.math` 透传；`MathSpec` 进 `TYPOGRAPHY`；20 个 KaTeX 字体注册成
   8 个固定顺序的 `FontKind::Custom(0..7)` 栈（`preview/fonts.rs` 常量）。
-- 含行内公式的段落/标题不走 `rich_text`（`rich_text` runs 无法嵌入自绘盒子），由
-  `math/inline.rs` 整段 `canvas` 自绘并保留链接点击；不含公式的段落零回归。
+- 含行内公式的段落/标题不走 `rich_text`（runs 无法嵌入自绘盒子），由 `math/inline.rs` 整段 `canvas` 自绘并保留链接点击；不含公式的段落零回归。
 - Phase-3 W3 图表与图片：Mermaid 解析适配 plinth-markdown（Apache-2.0 声明保留）、布局参考
-  plinth-typeset `diagram` 自研，`MermaidCache` 按（源码+亮暗+宽度+底色）LRU 64 挂 `App::mermaid_cache`、失败显示原因+源码。图片 `md_image/` 增 SVG 基础子集（`roxmltree`，外链/
-  脚本/CSS 忽略、子集外占位）与 GIF 首帧（`gif`）；远程图片下载/缓存只在
-  `aimio-update::remote_image`（20s/5 重定向/20MB/仅 http(s)/原子写/30 天/200MB LRU/残片清理），
-  `RemoteImages` 用后台线程+`mpsc`+`ui.waker()`、失败去重不重试；`diagram_theme` 提供
-  `DiagramSpec`/`DiagramColors`，`i18n` 加图表/图片占位文案。
+  plinth-typeset `diagram` 自研，`MermaidCache` 按（源码+亮暗+宽度+底色）LRU 64；图片
+  `md_image/` 含 SVG 子集（渐变近似、`<image>` 忽略、圆弧/`<use>` 占位）与 GIF 首帧；远程
+  下载/缓存只在 `aimio-update::remote_image`，`RemoteImages` 后台线程+`mpsc`+`ui.waker()`。
+  W3 验收修正：`html/` 先行 HTML 白名单图片部分（`img`/`picture` 暗色源、内联混排、流式
+  图片、width）；`BlockWindow` 仅在连续同窗口帧回填测量，目录跳转按实际渲染对齐（P-018）；
+  `diagram_theme` 提供 `DiagramSpec`/`DiagramColors`。HTML 余项（脚注/引用/`==高亮==`）待 W4。
 
 ### 动效层（组件化边界）
 

@@ -2,109 +2,87 @@
 
 > 模板文件:每轮会话收尾**整体重写**本卡(覆盖式,不追加),≤ 150 行(规则见 `.agents/README.md`)。
 
-- 更新:2026-12-15(会话主题:**Phase-3 W3 实现完成，待所有者实机目测**)
+- 更新:2026-12-15(会话主题:**W3 验收反馈修正：Mermaid 跳转/时序图底部框 + HTML 图片/远程图片**)
 
 ## 当前状态(对照 roadmap 看板)
 
-- 治理级别:T2(标准)· 模板版本:v2.1。Phase-1/Phase-2 已验收;Phase-2 W3 手感很好。
-- **Phase-3 合同已定稿**(`docs/design/plans/phase-3-markdown-upgrade.md`):W0~W5 全做,
-  只新增 `gif`+`roxmltree`(W3 已从 app `[dev-dependencies]` 移入 `[dependencies]`),
-  不引 katex-rs/quick-xml/pele-rs/resvg/image 等,不增 crate/不改配置 schema。
-  - W0/W1/W2:实现完成并验收(W2 2026-12-15 所有者实机目测通过)。
-  - **W3 Mermaid + 图片:实现完成,自动化测试 + shot + perf 通过,待所有者实机目测验收**;
-    设计稿 `docs/design/specs/phase-3/03-w3-mermaid-svg-images.md`(§5 已记证据)。
-  - W4 HTML 白名单 + 脚注/引用 + `==高亮==`;W5 表格 + lightbox。
-- **W3 落地内容(工作区待提交)**:
-  - 依赖:`gif = "0.14"` / `roxmltree = "0.20"` 移入 `aimio-app [dependencies]`
-    (Cargo.lock 未变),standards/02 附录 A 备注更新;THIRD-PARTY-NOTICES 更新 plinth 适配。
-  - Mermaid(`preview/mermaid/` 取代 mermaid.rs):
-    - `parse/{mod,flow,sequence}.rs`:适配 plinth-markdown mermaid 解析器(Apache-2.0 声明),
-      裁剪到 `graph/flowchart`(形状/连线/标签/&/subgraph/四方向)、`sequenceDiagram`
-      (participant/actor/autonumber/title/消息/note/loop-alt 等框/activate)、`pie`(showData);
-      错误 `MermaidError::{Empty,TooLong(64KB),UnsupportedDiagram(kind),ParseFailed(reason),
-      TooManyEdges(>500)}`。
-    - `layout.rs`(DrawItem: Fill/Outline/Polygon/Lines/Text、文本折行、缩放、shift_to_margin)、
-      `flow.rs`(DFS 去回边+最长路径分层、四方向镜像、subgraph 框、全部形状、连线裁剪/箭头/虚线/
-      自环/标签)、`sequence.rs`(参与者框/生命线/激活条/消息/自关联消息/注释/框/分隔线)、
-      `pie.rs`(扇区多边形/标题/图例/空数据)、`paint.rs`(Layout→Painter 含 scale)。
-    - `mod.rs`:`MermaidCache`(key=源码+is_dark+available宽度+页面底色,LRI 64,失败也缓存),
-      `render_block`:居中 canvas(aria_label `mermaid: {source}`),失败 ⚠ 原因 + 源码卡片。
-  - 图片(`preview/md_image/` 目录取代 md_image.rs):
-    - `mod.rs`:ImageContent{Bitmap,Svg(Rc<SvgDoc>)}、ImageCache(32 条/64MB,含错误缓存)、
-      render_image(data/本地/远程)、draw_content(SVG canvas 等比缩到 image_max_width)、
-      render_placeholder(图标+alt(url)+原因)、ImageError{SvgUnsupported,Decode}。
-    - `decode.rs`:base64、percent_decode、魔数分派(png/jpeg/gif/webp/svg)、GIF 首帧(gif
-      DecodeOptions RGBA → Bitmap::from_rgba;≤64MB)、data URL(base64 或 svg URL 编码)、load_file。
-    - `svg/{mod,parse,geom}.rs`:roxmltree SVG 子集(svg/g/a/rect/circle/ellipse/line/polyline/
-      polygon/path(M L H V C S Q T Z,不支持 A)/text 含 tspan);style/属性/内联 style/继承;
-      translate/scale/rotate/matrix 2D 仿射;忽略 title/desc/metadata/style/script/defs/渐变定义;
-      `<image>/<use>/<foreignObject>`、url() 渐变、圆弧、坏 XML、元素>5000/点>200k/bytes>4MB
-      回退占位。
-    - `remote.rs`:RemoteImages 会话(App 字段):configure(proxy, cache_dir) 首次 prune;
-      render 查磁盘缓存→解码或起后台线程调 `aimio_update::fetch_remote_image` + mpsc + waker;
-      每帧 try_recv 更新 Ready/Failed(失败去重不重试,Disconnected 转 Failed);占位 loading/
-      failed;仅可见块触发;decode 在 UI 线程。
-  - `aimio-update/src/remote_image.rs`:REMOTE_IMAGE_MAX_BYTES=20MB、MAX_AGE=30 天、
-    MAX_CACHE_BYTES=200MB、`is_supported_url`(仅 http/https)、`cache_path`(sha256(url).img)、
-    `read_cached_remote_image`(刷新 mtime)、`fetch_remote_image`(缓存命中/剪枝/流式原子写
-    临时文件+rename,失败清残片)、`prune_remote_image_cache`(残片/过期/200MB LRU);
-    `github::image_agent` 加 `.http_status_as_error(false)`(P-017);lib.rs 重导出。
-  - 主题/i18n:`DocumentColors` 增 `is_dark` 与 `diagram: DiagramColors`(亮/暗两套 palette 6;
-    规格与配色定义在 `preview/diagram_theme.rs`,经 `document_theme` 重导出,守 600 行);
-    `TYPOGRAPHY.diagram: DiagramSpec`(字号/边距/间距/时序行高/饼图半径等);i18n 加
-    MermaidUnsupportedDiagram/MermaidParseFailed/MermaidTooManyEdges/ImageLoading/
-    ImageLoadFailed/SvgUnsupported(zh/en)。
-  - 接线:App 增 `mermaid_cache`/`remote_images`;CodeCtx 增 `mermaid`/`remote` 字段(构造 5 参);
-    panes/translate_view take/restore + `remote.configure(effective_proxy(app), cache_dir())`;
-    md_view 传 code.locale/mermaid/remote;md_window 对 mermaid Code 估高 240。
-  - 测试:lib 127 passed(app 新增 Mermaid 5 + SVG 5 + decode 4);aimio-update 26 passed
-    (remote_image 5);`tests/diagrams_images.rs` 3 例;全 workspace 测试绿。
-  - shot:`tmp/shots/w3-mermaid-light.png` / `w3-mermaid-dark.png` / `w3-images.png`
-    (样本 `xtask sample.md` 图表段扩 flowchart/sequence/pie/classDiagram 回退 + SVG 增圆/三角形/
-    线;GIF 换 24x16 三色 data URL;另临时样本 tmp/samples/w3-visual.md + w3-images.md + pic.svg)。
-  - perf `long.md`(无图表):preview open 17.8ms,steady p50 1.2 / p95 1.3 / max 1.5ms PASS;
-    document open 18.0 / steady p50 1.6 p95 3.1 max 4.0ms PASS。
-- 当前门禁:fmt / clippy(`--offline --workspace --all-targets --locked -- -D warnings`) /
-  check / test workspace 全绿(收尾再跑 check-size/check-secrets 并提交);`govern verify` 仍为
-  既有历史失败(`.zcode` 偏差登记 + phase-1 旧占位符/断链)。本地 git(main),无远端无 tag。
+- 治理级别:T2(标准)· 模板版本:v2.1。Phase-1/Phase-2 已验收。
+- **Phase-3 合同**(`docs/design/plans/phase-3-markdown-upgrade.md`):W0~W5;只新增 `gif`+`roxmltree`
+  (已入 `aimio-app [dependencies]`),其余禁引。W0/W1/W2 完成并验收。
+- **W3(2026-12-15)**:实现提交 `0dc8f8f`;所有者实机验收发现两问题(见截图):
+  1. Mermaid 图显示不完整(实际是**大纲跳转到「序列图」落到流程图区域**,加上时序图缺底部参与者框);
+  2. ArcMD README 远程图片不下载(文档图片是 HTML `<img>`/`<picture>` 与 `[![…](…)](…)`,W3 只接
+     了独立 Markdown 图片)。
+  本轮已完成修正(未提交,待门禁通过后本地提交):
+  - **窗口化/目录跳转**(P-018):cpui `Response::rect()` 滞后一帧 → `BlockWindow` 增 `range`，
+    只有连续同窗口帧才 `measure` 回填(重解析 `retain` 清空);`render_document` 只在本帧窗口稳定
+    且目标渲染时返回 `jump` 窗口 y 与 `jump_rendered`，否则返回估计内容 y;`panes.rs` 跳转:
+    未渲染先按估计跳并提前写下一帧 `preview_scroll`,移动后等一帧(只递减)/稳定后按 `target -
+    page.top` 校正，最多 24 帧，对齐即停。`md_window::estimate`:Mermaid 按源码行数估高
+    (120+lines*28,200~640)、HTML 图片 180/其余 HTML 24、空壳/图片块。
+  - **Mermaid**:时序图事件底后补底部参与者框(同列宽,生命线止于框顶)。
+  - **HTML 环节先行**(W4 HTML 部分):`preview/html/{mod,build,parse}.rs` 取代 html.rs 占位。手写
+    扫描器(标签/属性/注释/script/style 跳过/实体解码/容错);白名单块级+行内(div/p/details/
+    summary/h1-h6/span/a/br/hr/kbd/code/sub/sup/strong/em 等;未知标签保文字);`img`/`picture`
+    暗色 `source` 选源;`width` 支持 px/%/内联 style;连续图片 `ui.flow().w_fill().justify_center()`
+    流式换行;HTML 图片不显示 alt 题注(占位仍显示,compact 模式);`md_image::ImageOptions
+    {max_width,caption,compact}`，新增 `render_html_image`;`html::render_paragraph` 处理段落内
+    联 `<img>` 与 `Link→Image`;`md_view` Paragraph:单 `Image`、单 `Link(Image)` 按块级图,
+    `html::node_has_image` 走混排;`md_inline` 的 `NodeKind::Html` 走 `html::inline_runs`。
+  - **SVG 兼容**:`linearGradient`/`radialGradient` 收集首个 stop 颜色(含 opacity)→
+    `fill/stroke="url(#id)"` 近似纯色(未定义=透明,不再整图失败);`<image>` 跳过不加载(不再
+    回退);`<use>`/`<foreignObject>`/`A` 圆弧/坏 XML/超限仍占位;测试改用 `<use>` 作为子集外。
+  - **样本/截图**:`xtask sample.md` 增 HTML 图片/远程图/kbd 样例;shot 生成 `tmp/shots/
+    w3-fix-light.png`、`w3-fix-dark.png`(自建 `tmp/samples/w3-fix.md`)、`w3-html-remote.png`
+    (ArcMD README 首屏,badges 流式一行,远程 8 徽章已缓存并显示)。
+  - **测试**:新增 HTML parse 3 + html 2、SVG 渐变/`<image>` 2、Mermaid 时序底部框断言、
+    集成 `tests/diagrams_images.rs` 5 例(新增 html 块/内联/链接包图、大纲跳转对齐+图完整在
+    视口)。
+  - **文档**:`03-w3-mermaid-svg-images.md`(§4/§5/§6 缩写重写)、`02-app-modules.md`、
+    roadmap W3、pages.md 预览行、CHANGELOG、P-017(既有)、`P-018`(本轮)、CONTEXT 本卡。
+  - 已知限制:`flow-zh-CN.svg` 等 ArcMD 本地大 SVG 含 `A` 圆弧/CSS class/`use` → 仍占位
+    「path arc」;远程 SVG 中 `<style>`/CSS 类不解析;HTML `<kbd>` 只转 code run;align 不传播
+    到兄弟块;W4 脚注/引用式链接/`==高亮==` 未做。
+- **W3 待所有者复测**:Mermaid 三图与目录跳转(点击大纲「序列图」对齐)、底部参与者框、
+  本地 SVG/GIF、ArcMD README 的 HTML 图片与远程徽章、真实代理链路、亮暗配色。
+- **W4 剩余**:HTML align 传播/剩余标签完善 + 脚注(上标/文末定义/↩ 回链/点击定位) +
+  `LinkReference`/`ImageReference` + `==高亮==`(需先写 `specs/phase-3/04-*.md`)。
+- **W5**:表格富文本/宽表横滚 + 图片 lightbox。
 
 ## 上一轮完成了什么(3~5 条)
 
-- W3 全套实现(Mermaid 三图/解析/布局/缓存/回退；SVG 子集；GIF 首帧；远程图片模块与会话；
-  依赖迁移；主题/i18n/窗口估算)。
-- 文档同步:设计稿 `03-w3-mermaid-svg-images.md`、architecture/02-app-modules、THIRD-PARTY-
-  NOTICES、standards/02 附录 A 备注、roadmap、pages.md、CHANGELOG、aimio-update README、P-017。
-- 样本/测试/shot:xtask 样本扩展与 markers;四类单测 + 3 例布局集成测试;三张 shot;perf 通过。
-- 待提交(本轮收尾按门禁结果提交;通过后等待所有者实机目测)。
+- W3 基础实现提交 `0dc8f8f`(Mermaid/SVG/GIF/远程图片/主题/i18n、文档、shot)。
+- 修复目录跳转与窗口化高度表(稳定窗口才测量 + 跳转对齐 + 提前 preview_scroll)、Mermaid 估算、
+  时序图底部参与者框。
+- 落地 HTML 图片先行的白名单解析/渲染、`picture` 暗色源、流式连续图片、`width`、混排段落、
+  Markdown 链接包图;SVG 渐变近似与 `<image>` 忽略。
+- 远程图片链路实测:本地 mock server 成功下载 PNG;ArcMD README 的 shields/trendshift/
+  hellogithub/awesomemygo 远程徽章下载落盘并渲染(缓存位于 `%APPDATA%\Aimio-MD\cache\
+  remote-images`)。
+- 新增/更新测试、shot、文档、P-018;全门禁/全测试/perf 通过;本轮修正已本地提交(见 git log)。
 
 ## 下一步(下会话从这里开工)
 
-1. **等所有者实机目测 W3**:Mermaid 三图/失败回退、本地 SVG/GIF、**远程图片真实网络与代理
-   链路**(需要真实远程图片 URL 与代理设置验证下载/缓存/唤醒/失败去重;样本 `sample.md` 含
-   `https://example.com/remote.png`);如有配色/间距/布局调整:图表颜色/尺寸在
-   `document_theme`(`DiagramColors`/`DiagramSpec`),Mermaid 布局在 `mermaid/{flow,sequence,pie}.rs`,
-   SVG 在 `md_image/svg/`。通过后把设计稿/roadmap/pages/CHANGELOG/CONTEXT 改验收通过并提交。
-2. **W4 开工(先写 `specs/phase-3/04-w4-html-footnotes-highlight.md`)**:HTML 白名单手写扫描器
-   (div/p/span/details/summary 透传 align 且展开显示、h1-h6、img/picture 暗色源、a、br、hr、kbd
-   等;注释丢弃、未知标签保文字、不执行 CSS/脚本);脚注上标编号 + 文末定义 + `↩` 回链 + 点击
-   滚动定位;`LinkReference`/`ImageReference` 解析 Definition 渲染、`Definition` 块不显示;
-   `==高亮==` 行内亮/暗底色 token(保留原文偏移;翻译切分/缓存键零回归);单测+shot+目测。
-3. W5 表格富文本/宽表横滚 + 图片 lightbox(1x~3x,拖动平移)。
+1. **等所有者复测 W3 修正**(重点:大纲跳转、Mermaid 三图/Timing 底部框、ArcMD README 图片与
+   代理链路)。有问题优先看 `preview/html/`、`svg/parse.rs`、`panes.rs` jump。
+2. **W4 开工**:先写 `docs/design/specs/phase-3/04-w4-html-footnotes-highlight.md`,再做剩余
+   W4(脚注上标+文末定义+↩ 回链+定位;LinkReference/ImageReference;`==高亮==` 亮暗 token、
+   原文偏移/翻译键零回归;HTML align 传播与 W4 合同剩余标签)。
+3. W5 表格/lightbox。
 4. Phase-1 §10 blocked / Q-098 仍待外部条件。
 
 ## 未决问题
 
-- **W3 待所有者目测**:远程图片真实下载/代理链路 not run(模块级本地 mock 覆盖);SVG 子集外
-  元素回退占位;Mermaid 子集外图类型(如 stateDiagram/classDiagram)回退错误+源码。
-- Mermaid 布局是简化版(非 plinth 完整曲线/子图嵌套布局);已知:sequence 框/注释布局较朴素,
-  flow 连线直线裁剪非平滑曲线;所有者目测后可按需调。
-- `sample.md` 远程图片 URL `https://example.com/remote.png` 实际返回 HTML 非图片 → 实机将显示
-  解码失败占位;真实图片链路验证请用真实图 URL。
-- Phase-1 卸载式清理 blocked;Q-098 外部条件(更新源仍指原项目 `aimio-update/src/github.rs:15`,
-  接线前必须改)。
-- i18n 宏级 CI 消费检查 backlog;cpui `ui.image` 真实转场帧不渲染;Switch 场景树行 press 不可达;
-  分屏滚动同步/译文滚动目录高亮待做;目录面板 docked 需 ≥1660 宽;models.dev 首次为空;设置页
-  返回入口宽度固定 256 待定;briefs 超软上限与 tmp/ 文件数待清理(tmp 现约 80,收尾可清临时样本)。
+- W3 修正待所有者实机复测;代理链路 not run(本机直连可下载,代理自动检测走 `effective_proxy`)。
+- ArcMD 本地大 SVG(`flow-zh-CN.svg` 等)因圆弧/CSS/`use` 占位;如需完整显示需扩展 SVG 子集
+  (`A` 圆弧解析、`<style>` class、`<use>` 引用、clip/mask),记 backlog。
+- `xtask sample.md` 远程样本用 `https://example.com/remote.png`(返回 HTML→占位),仅作失败
+  样例;真实图片验证用真实 URL。
+- `md_window::estimate` 对 HTML 块/图片为粗估(实测回填);编辑中窗口化跳动可后续用锚定滚动
+  优化。
+- Phase-1 卸载式清理 blocked;Q-098 更新源仍指原项目;cpui `ui.image` 转场帧不渲染;Switch
+  场景树行 press 不可达;分屏滚动同步/译文滚动目录高亮待做;目录面板 docked 需 ≥1660;models.dev
+  首次为空;设置页返回入口宽度 256;briefs 95 超上限、tmp 文件数待清(收尾可清调试产物)。
 
 ## 偏差登记(按 standards/04 §5 自毁式流程)
 
@@ -114,25 +92,20 @@
 
 ## 关键提醒(坑/规范变更/易错点)
 
-- **Phase-3 路线(ADR-0004)**:功能加强不跟原版走;自研/适配为主;只新增 `gif` + `roxmltree`;
-  **禁止**引入 tree-sitter/katex-rs/quick-xml/pele-rs/resvg/image;不新增 crate;不改配置 schema。
-- **许可红线(standards/03)**:Winc GPL-3.0 只读思路;plinth Apache-2.0 复制适配保留声明;
-  ArcMD 只参考规格;KaTeX 字体 OFL 1.1;根 `THIRD-PARTY-NOTICES.md` 是许可清单入口。
-- **W3 实现要点**:Mermaid 解析文件头保留 plinth 声明;MermaidCache key 含底色(页面 bg 变化
-  另缓存);DrawItem 坐标缩放由 `paint.rs` 按 `DiagramLayout.scale` 统一处理;SVG 全部形状先采样
-  成 world 坐标折线再输出(SvgItem Fill/Stroke/Text),变换沿 g 继承;`aimio-update` 网络模块
-  用 `image_agent`(http_status_as_error(false),P-017);`RemoteImages` 失败不重试、Disconnected
-  也转 Failed;`CodeCtx` 现有 5 个字段(构造参数已扩),新缓存用 take/restore。
-- **cpui 画布(P-015)**:`Painter::text` at 是左上角(用 ascent 换算基线),canvas 不裁剪自身矩形;
-  `Path::rounded_rect` 可做圆角描边;`FontSet::MAX_STACKS=8`(P-016)。
-- **cpui clip 容器坑**:主轴自动高度 + `.overflow_hidden()` 高度塌缩。
-- **cpui 命中/按钮**:上一帧矩形 + `ui.pointer()`;icon-only 按钮必须 tooltip。
-- **New blocks 性能**:immediate-mode 每帧重排——高亮 spans/公式/Mermaid 必须缓存;远程图片后台
-  线程 + `ui.waker()`;`md_window::estimate` 随新块类型扩展;守 16.7ms 预算。
-- **网络红线**:远程图片下载只在 `aimio-update`(ureq+代理);aimio-app 只消费字节/位图;仅 http/https。
-- **`==高亮==` 偏移**:aimio-md 保留原文字节偏移与块切分/哈希键;转义按原文绝对位置判断(W4)。
-- **代码块/排版/字体/布局过渡/收割器自愈(P-013)/路径派生(P-014)/目录分区/图标/动效边界/
-  provider 随配置重建/链接打开禁 shell/缓存 2s 节流/解析扫描单在途/并行测试 static(P-010)/
-  cpui 对话框取消(P-012)/后台纪律**:沿用前轮记录(见各 P 文件与 rules)。
-- **收尾三件套**:重写 CONTEXT + 沉淀 pitfalls + `check-size`/`check-secrets`
-  (Windows 用 `C:\Program Files\Git\bin\bash.exe`;`bash` 默认是 WSL 桩)。
+- **Phase-3 红线**:只新增 `gif`/`roxmltree`;禁 tree-sitter/katex-rs/quick-xml/pele-rs/resvg/
+  image;不新增 crate;不改配置 schema;网络只在 `aimio-update`(ureq+代理)。
+- **cpui 响应矩形滞后一帧(P-018)**:窗口化/滚动测量只在连续同窗口帧回填;跳转要「请求偏移
+  提前写入 preview_scroll + 移动后等一帧 + 按实际渲染对齐」。`scroll.rect()` 在滚动区返回 0，
+  对齐用 `page.top`。`window.measure(index, rect.h)` 在窗口变化帧会写错块高。
+- **HTML 环节**:`NodeKind::Html` 既是块级也是内联节点;段落含图片走 `html::render_paragraph`
+  (顺序保留 Markdown 行内区间 + HTML 图片组);`ui.flow()` 流式需要子项自然宽度 →
+  `ImageOptions.compact=true` 让 `md_image` 不 `w_fill`;HTML 图片不显示 alt 题注;占位时
+  compact 只显示图标+原因。
+- **SVG**:渐变用首个 stop 近似;`<image>` 跳过;`fill/stroke="url(#id)"` 未定义=透明;不要
+  再把 `url()` 当错误;`<rect rx>`/自动换行/CSS class 未支持。
+- **许可**:plinth Apache-2.0 适配保留声明;Winc GPL 只读;KaTeX 字体 OFL;THIRD-PARTY-NOTICES
+  入口。`standards/02 附录 A` 已记 gif/roxmltree 锁定版本。
+- **cpui 画布/主题/动效/缓存/网络等**:沿用先前 P-001~P-017 与各 standards;文档与单文件
+  行数硬卡 `scripts/check-size`(活文档 ≤300 行、源文件 ≤600 行、CONTEXT ≤150 行)。
+- **收尾三件套**:重写 CONTEXT + 沉淀 pitfalls + `check-size`/`check-secrets`(Windows 用
+  `C:\Program Files\Git\bin\bash.exe`;`bash` 默认是 WSL 桩);tmp/ 调试产物可清。

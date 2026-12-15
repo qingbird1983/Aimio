@@ -122,7 +122,7 @@ fn svg_and_gif_images_render_and_unsupported_svg_shows_placeholder() {
     </svg>"##;
     fs::write(root.join("pic.svg"), svg).unwrap();
     let gif_url = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
-    let bad_svg = "data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%2010%2010%22%3E%3Cimage%20href%3D%22x.png%22%20width%3D%225%22%20height%3D%225%22/%3E%3C/svg%3E";
+    let bad_svg = "data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%2010%2010%22%3E%3Cuse%20href%3D%22%23a%22/%3E%3C/svg%3E";
     let markdown = format!(
         "# 图片\n\n![本地 SVG](pic.svg)\n\n![GIF 首帧]({gif_url})\n\n![坏 SVG]({bad_svg})\n"
     );
@@ -148,8 +148,129 @@ fn svg_and_gif_images_render_and_unsupported_svg_shows_placeholder() {
     assert!(
         texts
             .iter()
-            .any(|label| label.contains("SVG 暂不支持: <image>")),
+            .any(|label| label.contains("SVG 暂不支持: <use>")),
         "unsupported SVG shows placeholder reason: {texts:?}"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn html_images_inline_paragraph_images_and_link_wrapped_markdown_images_render() {
+    let root = std::env::temp_dir().join(format!("aimio-w3-{}-html", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80" viewBox="0 0 160 80">
+        <rect width="160" height="80" fill="#e5e7eb"/>
+        <circle cx="40" cy="40" r="20" fill="#4e83fd"/>
+    </svg>"##;
+    fs::write(root.join("pic.svg"), svg).unwrap();
+    let markdown = "# HTML 图片\n\n\
+<img src=\"pic.svg\" alt=\"块级图片\" width=\"120\">\n\n\
+段落前 <img src=\"pic.svg\" alt=\"内联图片\" width=\"80\"> 段落中。\n\n\
+[![链接图](pic.svg)](https://example.com)\n";
+    let file = root.join("doc.md");
+    fs::write(&file, markdown).unwrap();
+    let mut harness = Harness::with(
+        Setup::new().size(1100, 900),
+        aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
+    );
+    harness.settle();
+
+    let block = named(&harness, "块级图片");
+    assert_eq!(block.len(), 1, "HTML <img> renders as SVG canvas");
+    assert!(
+        (block[0].rect().w - 120.0).abs() < 2.0,
+        "width attribute caps svg width: {:?}",
+        block[0].rect()
+    );
+    let inline = named(&harness, "内联图片");
+    assert_eq!(
+        inline.len(),
+        1,
+        "inline HTML <img> inside a paragraph renders"
+    );
+    assert!((inline[0].rect().w - 80.0).abs() < 2.0);
+    let link_img = named(&harness, "链接图");
+    assert_eq!(
+        link_img.len(),
+        1,
+        "Markdown [![alt](img)](link) renders the image"
+    );
+    let texts = labels(&harness);
+    assert!(texts.iter().any(|label| label.contains("段落前")));
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn outline_jump_aligns_sequence_heading_and_keeps_diagram_visible() {
+    let filler = "这是用于撑开页面高度的长段落文字。".repeat(8);
+    let mut markdown = String::from("# 跳转测试\n\n## 顶部\n\n");
+    for _ in 0..14 {
+        markdown.push_str(&filler);
+        markdown.push_str("\n\n");
+    }
+    markdown.push_str(
+        "## 流程图\n\n```mermaid\ngraph LR\n    A[开始] --> B[结束]\n```\n\n\
+         ## 序列图\n\n```mermaid\nsequenceDiagram\n    participant U as 用户\n    participant S as 服务\n    U->>S: 请求\n    S-->>U: 响应\n```\n\n",
+    );
+    for _ in 0..14 {
+        markdown.push_str(&filler);
+        markdown.push_str("\n\n");
+    }
+    let (root, file) = write_doc("outline", &markdown);
+    let mut harness = Harness::with(
+        Setup::new().size(1404, 906),
+        aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
+    );
+    harness.settle();
+    // 打开目录面板。
+    harness.click_at((307.0, 74.0));
+    harness.settle();
+    let entries: Vec<(String, Rect)> = harness
+        .all(Role::Label)
+        .into_iter()
+        .filter(|el| el.rect().x < 420.0)
+        .filter_map(|el| el.name().map(|name| (name.to_owned(), el.rect())))
+        .collect();
+    let target = entries
+        .iter()
+        .find(|(name, _)| name == "序列图")
+        .map(|(_, rect)| *rect)
+        .unwrap_or_else(|| panic!("outline entry 序列图 not found: {entries:?}"));
+    harness.click_at((target.x + 40.0, target.y + target.h / 2.0));
+    harness.settle();
+    for _ in 0..30 {
+        harness.frame();
+    }
+    let body_heading = harness
+        .all(Role::Label)
+        .into_iter()
+        .filter(|el| el.rect().x >= 420.0)
+        .filter(|el| el.name() == Some("序列图"))
+        .map(|el| el.rect())
+        .next()
+        .expect("body heading 序列图");
+    assert!(
+        body_heading.y >= 40.0 && body_heading.y <= 130.0,
+        "sequence heading should align near the top, got {:?}",
+        body_heading
+    );
+    let diagram = harness
+        .all(Role::Image)
+        .into_iter()
+        .find(|el| {
+            el.name()
+                .is_some_and(|name| name.starts_with("mermaid: sequenceDiagram"))
+        })
+        .expect("sequence diagram canvas");
+    let rect = diagram.rect();
+    assert!(
+        rect.h > 60.0,
+        "sequence diagram should be laid out: {rect:?}"
+    );
+    assert!(
+        rect.y > 40.0 && rect.y + rect.h <= 906.0,
+        "sequence diagram should be fully inside the viewport after jump: {rect:?}"
     );
     let _ = fs::remove_dir_all(&root);
 }

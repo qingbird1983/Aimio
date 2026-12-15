@@ -215,9 +215,8 @@ mod tests {
     #[test]
     fn unsupported_features_and_invalid_input_fail_cleanly() {
         for source in [
-            r##"<svg viewBox="0 0 10 10"><image href="x.png" width="5" height="5"/></svg>"##,
             r##"<svg viewBox="0 0 10 10"><use href="#a"/></svg>"##,
-            r##"<svg viewBox="0 0 10 10"><rect width="5" height="5" fill="url(#g)"/></svg>"##,
+            r##"<svg viewBox="0 0 10 10"><foreignObject width="5" height="5"/></svg>"##,
             r##"<svg viewBox="0 0 10 10"><path d="M0 0 A5 5 0 0 1 10 10"/></svg>"##,
             r##"<svg viewBox="0 0 10 10"><rect width="5" height="5"/></svg"##,
             r##"<html/>"##,
@@ -228,6 +227,37 @@ mod tests {
             parse(b"<svg viewBox='0 0 10 10'><use/></svg>"),
             Err(SvgError::Unsupported(_))
         ));
+    }
+
+    #[test]
+    fn embedded_image_elements_are_skipped_without_failing_the_doc() {
+        let doc = parse_ok(
+            r##"<svg viewBox="0 0 10 10">
+                <image href="logo.png" x="0" y="0" width="5" height="5"/>
+                <rect width="10" height="10" fill="#123456"/>
+            </svg>"##,
+        );
+        assert_eq!(doc.items.len(), 1);
+    }
+
+    #[test]
+    fn gradient_references_approximate_with_first_stop_color() {
+        let doc = parse_ok(
+            r##"<svg viewBox="0 0 10 10">
+                <linearGradient id="g" x2="0" y2="100%">
+                    <stop offset="0" stop-color="#ff0000" stop-opacity=".5"/>
+                    <stop offset="1" stop-color="#00ff00"/>
+                </linearGradient>
+                <rect width="10" height="10" fill="url(#g)"/>
+                <rect width="10" height="10" fill="url(#missing)"/>
+            </svg>"##,
+        );
+        let Some(SvgItem::Fill { color, .. }) = doc.items.first() else {
+            panic!("expected gradient rect");
+        };
+        assert_eq!(*color, Color::hex(0xff0000).alpha(0.5));
+        // 未定义引用的 `url(#…)` 当透明，不整图失败。
+        assert_eq!(doc.items.len(), 1);
     }
 
     #[test]

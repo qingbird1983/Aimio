@@ -21,6 +21,16 @@ struct Inline {
     weight: Option<u16>,
 }
 
+/// 渲染任意一组行内子节点（HTML/图片混排段落分段用），默认样式。
+pub(crate) fn render_children(
+    t: &mut RichTextUi<'_, '_, String>,
+    doc: &Document,
+    children: &[Node],
+    colors: &DocumentColors,
+) {
+    render_children_runs(t, doc, children, colors, Inline::default());
+}
+
 /// 渲染一个块节点的全部行内子节点(链接键 = url 字符串);整段可套显式字重(标题)。
 pub(crate) fn render_runs_weighted(
     t: &mut RichTextUi<'_, '_, String>,
@@ -108,6 +118,9 @@ fn render_one_run(
             // KaTeX 自绘排版随渲染升级阶段;基础版原样呈现。
             let run = t.code(value.clone());
             apply_style(run, colors, style, false);
+        }
+        NodeKind::Html { value } => {
+            crate::preview::html::inline_runs(t, value, colors);
         }
         NodeKind::Link { url, .. } => {
             // 链接文本 = 子节点的去标记拼接(嵌套强调照常渲染,外面套 link run)。

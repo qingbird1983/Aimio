@@ -1,6 +1,6 @@
 # Phase-3 W3 设计稿：Mermaid 子集 + SVG 子集 + GIF 首帧 + 远程图片
 
-- 状态：W3 实现完成（2026-12-15；自动化测试与 perf 通过，待所有者实机目测验收）
+- 状态：W3 实现 + 验收反馈修正完成（2026-12-15；自动化测试通过，待所有者实机目测验收）
 - 日期：2026-12-15
 - 关联：[Phase-3 合同](../../plans/phase-3-markdown-upgrade.md) · [W0 设计稿](00-w0-foundation.md) · [W1 设计稿](01-w1-code-block.md) · [W2 设计稿](02-w2-math.md) · [ADR-0004](../../adr/ADR-0004-self-built-markdown-upgrade.md) · [02-app-modules](../../../architecture/02-app-modules.md) · [standards/02 附录 A](../../standards/02-coding.md) · [standards/03](../../standards/03-security.md) · [standards/10](../../standards/10-ui-delivery.md)
 - 何时读：维护 Mermaid 图表渲染 / 本地图片（SVG/GIF）/ 远程图片下载缓存前
@@ -123,6 +123,7 @@
   三角、Open 开放箭头、Cross 叉、Plain 无箭头）；自消息画向右小环；`autonumber` 在消息文本
   前加序号。frame 包围事件范围（从 Begin 到匹配 End，按参与列范围取左右边界），左上角标签
   `[kind label]`，Divide 画水平虚线 + 标签。Note 按 side 画在对应列上方/左侧/右侧的填色框。
+  事件后在底部按同样列宽重复绘制参与者框（生命线止于底部框顶）。
 - **pie**：圆半径 72、中心左侧；扇区从 12 点顺时针按比例画多边形（每扇区弧段 ≤ 48 步）；
   右侧图例纵排：色块 10×10 + 名称（showData 时名称: 数值/百分比）；标题居中在顶部。
 
@@ -169,12 +170,13 @@
   `fill-rule`（忽略，统一 NonZero）；支持内联 `style="fill:…;stroke:…"`；颜色解析
   `#rgb/#rrggbb`、`rgb(r,g,b)`、常用命名色、`none`/`transparent`/`currentColor`；继承沿 `<g>`；
   默认 `fill=black`、`stroke=none`、`stroke-width=1`。
-- 忽略且安全：`title`、`desc`、`metadata`、`defs`、`linearGradient`/`radialGradient`/`stop`
-  （仅定义，不引用）、`clipPath`/`mask`/`pattern`/`marker`/`filter`、`style`/`script`（不执行）、
-  `symbol`；`<a>` 当分组透传子元素（忽略 href，不导航/不加载）。
-- 子集外回退占位：`<image>`、`<use>`、`<foreignObject>`、未知元素，或
-  fill/stroke 为 `url(...)` 渐变引用、存在 `A/a` 路径命令、坏 XML、超尺寸限制 →
-  `SvgError::Unsupported(feature)`，`render_image` 回退占位提示（图标 + alt/url + 原因）。
+- 忽略且安全：`title`、`desc`、`metadata`、`defs`、`clipPath`/`mask`/`pattern`/`marker`/
+  `filter`、`style`/`script`（不执行）、`symbol`；`<a>` 当分组透传（忽略 href）；`<image>`
+  嵌入位图跳过（shields 徽章 logo 等，不加载外链/数据图）。
+- 渐变：`linearGradient`/`radialGradient` 首个 `stop` 颜色（保留 stop-opacity）收集为 id→
+  近似色；`fill/stroke="url(#id)"` 命中用该色，未定义引用当透明，不整图失败。
+- 子集外回退占位：`<use>`、`<foreignObject>`、未知元素、存在 `A/a` 圆弧命令、坏 XML、
+  超尺寸限制 → `SvgError::Unsupported(feature)`，回退占位提示（图标 + alt/url + 原因）。
 - 已知简化：`<rect>` 的 `rx/ry` 圆角忽略（按直角框绘制）；路径曲线采样折线；文字不跟随旋转。
 - 限制：元素数 ≤ 5000、总路径点数 ≤ 200_000、输入 bytes ≤ 4MB、viewBox/尺寸非正或 > 10000 回退；
   防病态文档。
@@ -224,70 +226,57 @@
   `MermaidTooManyEdges`（Mermaid 连线过多）、
   `ImageLoading`（图片加载中…）、`ImageLoadFailed`（图片加载失败: {reason}）、
   `SvgUnsupported`（SVG 暂不支持: {feature}）。
-- `md_window::estimate`：`Code { lang: mermaid }` 按 `DiagramSpec` 估高（约 240px 起），
-  其余代码块不变。
+- `md_window::estimate`：`Code { lang: mermaid }` 按源码行数估高（120 + 行数×28，200~640），
+  HTML 图片块估 180 / 其余 HTML 块估 24；实测在窗口稳定后回填（见 §5）。
 
 ## 4. 测试与验证
 
-- **解析单测**（`mermaid/parse.rs` 或 tests）：flowchart 节点/形状/标签/边样式/`&`/subgraph；
-  sequence 参与者/消息/注释/框/autonumber；pie 切片；不支持图类型 Err、空 Err、超长 Err、
-  连线超 500 Err。
-- **布局/缓存单测**（`mermaid` tests）：flowchart 宽高 > 0、4 方向、子图框与节点项数量、
-  节点文字存在；sequence 事件越多高度越大、参与者列数；pie 扇区数 = 切片数；`MermaidCache`
-  同键命中 `Rc::ptr_eq`、dark/width/source 分键、失败结果缓存、上限 LRU。
-- **SVG 单测**（`md_image/svg.rs` tests）：rect/circle/ellipse/line/polyline/polygon/path/
-  text 解析为项；transform translate/scale/rotate/matrix 坐标断言；style 属性与继承、
-  颜色解析；忽略 script/style/defs；不支持元素/url 渐变/圆弧命令/坏 XML → Err；元素/点数上限。
-- **GIF / 图片解码单测**（`md_image/decode.rs` tests，替换 W0 的依赖链接测试）：最小 GIF
-  data URL 解码出 Bitmap 尺寸/像素；PNG/JPEG/WebP 魔数分派；SVG data URL base64 解析；
-  非法 base64/未知 mime → None。
-- **远程图片单测**（`aimio-update/src/remote_image.rs` tests，本地 TcpListener mock，不连外网）：
-  - 非 http(s)（file/ftp/相对路径）→ `UnsupportedScheme`；
-  - 200 成功 → 写入 `<hash>.img`、返回路径、内容一致；第二次命中缓存不再请求（mock 只监听一次）；
-  - 响应 Content-Length 超限 → `TooLarge` 且不落盘；chunked 超限流式中止 → `TooLarge` 无残片；
-  - 非 2xx → `Status`；重定向链（mock 302 → 目标）可用且最多 5 次由 `image_agent` 保证；
-  - `prune_remote_image_cache`：清 `.tmp` 残片、删 30 天前旧条目、按 mtime LRU 删到 ≤200MB；
-     - 原子写：缓存文件 rename 后无 `.tmp` 残留（超限/失败时清理残片）。
-- **布局测试**（新 `tests/diagrams_images.rs`，离屏 Harness）：
-  1. mermaid `flowchart LR`/`sequenceDiagram`/`pie` 块渲染为 canvas（aria label
-     `mermaid: …`）且区域有墨迹；
-  2. mermaid 不支持图（如 `classDiagram`）显示错误提示 + 源码文本（Label 含关键字/源码）；
-  3. SVG data URL（rect+text）/本地 SVG 渲染 canvas 墨迹；不支持 SVG（如 `<image>`）显示占位
-     提示文本；
-  4. GIF data URL 渲染位图（`Role::Image` 或图像项存在）且不崩溃；
-  5. 远程 URL 在无网络环境下显示占位且不崩溃（失败不重试：连续帧稳定）；如可行用本地
-     TcpListener 在测试中走通下载→唤醒→显示。
-- **样本与 shot**：更新 `xtask` 样本：图表段增 flowchart（形状/标签/subgraph）、
-  sequenceDiagram、pie；图片段保持 SVG data URL/GIF data URL/远程占位；生成
-  `tmp/shots/w3-mermaid-light.png` / `w3-mermaid-dark.png` / `w3-images.png` 供所有者目测。
-- **性能**：`perf -- tmp/samples/long.md` 对比 W2（preview steady p50 1.2 / p95 1.8 / max 1.9ms），
-  不破 16.7ms；Mermaid 缓存命中单测覆盖。
-- **门禁**：fmt / clippy(`--offline --workspace --all-targets --locked -- -D warnings`) /
-  check / test workspace / check-size / check-secrets（Git bash）。
-- **文档同步**：本设计稿、architecture/02-app-modules、THIRD-PARTY-NOTICES（plinth diagram
-  参考/适配）、roadmap、CHANGELOG、pages.md、CONTEXT；`gif`/`roxmltree` 迁移到 `[dependencies]`
-  并在 standards/02 附录 A 确认已登记（无需改登记项）。
+- 单测：`mermaid/tests.rs`（三图解析/错误、布局/时序图底部参与者框、缓存键与 LRU）；
+  `md_image/svg`（形状/text/transform/style 继承、渐变近似、`<image>` 跳过、子集外/坏 XML/
+  上限）；`md_image/decode.rs`（base64、GIF 首帧、SVG data URL）；`html/parse` + `html` tests
+  （标签/属性/实体、注释与脚本/样式丢弃、容错、img/picture 暗色源、空壳与未知标签）；
+  `aimio-update` remote_image 5 例（本地 TcpListener mock：协议、缓存复用、超限、非 2xx/
+  重定向、清理）。
+- 布局测试 `tests/diagrams_images.rs`：Mermaid 三图 canvas 墨迹 + 不支持图原因/源码；SVG/GIF
+  与子集外占位；HTML `<img>` 块/段落内联/`[![…](…)](…)`；远程失败占位稳定；目录跳转对齐
+  序列图标题并完整显示图。
+- 样本/shot：`xtask sample.md` 扩图表与 HTML 图片样例；shot 见 §6。perf `long.md` 对比 W2
+  基线，不破 16.7ms。门禁：fmt / clippy / check / test workspace / check-size / check-secrets。
+- 文档同步：本稿、architecture/02-app-modules、THIRD-PARTY-NOTICES、roadmap、pages.md、
+  CHANGELOG、CONTEXT、P-018。
 
-## 5. W3 验收记录
+## 5. 验收反馈修正（2026-12-15，所有者实机发现）
 
-- [x] 单测 passed：Mermaid 解析/布局/缓存 5 例（`mermaid/tests.rs`）；SVG 5 例（9 类子集元素、
-  transform/style 继承、相对路径命令与 matrix、子集外/坏 XML/上限）；图片解码 4 例（base64、
-  GIF 首帧、SVG data URL base64/URL 编码、非法/子集外原因）；`aimio-update` 远程图片 5 例
-  （非 http(s)、成功落盘+缓存命中不重复请求、Content-Length/流式超限无残片、非 2xx 与重定向、
-  prune 残片/30 天/LRU）
-- [x] 布局测试 `tests/diagrams_images.rs` 3 例 passed：Mermaid 三图 canvas 墨迹 + 不支持图
-  错误原因与源码回退；本地 SVG 子集 canvas 墨迹 + GIF 首帧 + 子集外 SVG 占位；远程图片失败
-  占位稳定、不崩溃
-- [x] 离屏 shot：`tmp/shots/w3-mermaid-light.png` / `w3-mermaid-dark.png`（flowchart 形状/
-  标签/subgraph、sequenceDiagram 消息/注释/loop 框、pie 图例与 showData、classDiagram 失败回退、
-  本地 SVG 子集/GIF 首帧/远程占位）；`tmp/shots/w3-images.png`（图片段专项）
-- [x] perf `long.md`（无图表）：preview open 17.8ms；steady p50 1.2 / p95 1.3 / max 1.5ms PASS
-  （W2 基线 p50 1.2 / p95 1.8 / max 1.9；document open 18.0ms / steady p50 1.6 p95 3.1 max 4.0
-  仍在预算内；Mermaid 缓存命中单测覆盖）
-- [x] 门禁：fmt / clippy(`--offline --workspace --all-targets --locked -- -D warnings`) /
-  check / test workspace / check-size / check-secrets 全绿
-- [ ] 所有者实机目测（Mermaid 三图与失败回退、SVG/GIF、远程图片真实下载与代理链路、亮暗配色）
-  — 待验收
-- 证据分级：自动化测试 passed；perf passed；shot 已生成；远程图片真实网络/代理链路 not run
-  （待所有者实机验证，模块级用本地 mock server 覆盖协议/超限/重定向/清理）；所有者实机目测
-  not run（待验收）；`govern verify` 既有历史失败项与本轮无关。
+1. **Mermaid 图显示不完整**：目录跳转改为「未渲染先按高度表跳估计位置、到达后按实际渲染
+   位置对齐」并每次移动等一帧；`BlockWindow` 仅在窗口区间连续同帧后回填测量（cpui 响应
+   矩形滞后一帧，窗口变化时回填会写错块高，导致滚动/跳转偏位，见 P-018）；`md_window`
+   的 Mermaid 估高改为按源码行数，空壳 HTML 块估 24。时序图补底部参与者框（与顶部同列，
+   生命线止于框顶）。
+2. **远程图片不下载（ArcMD README）**：该文档图片大量是 HTML `<img>`/`<picture>` 与
+   `[![…](…)](…)`，W3 只接了 Markdown 独立图片。先行落地 `preview/html/{mod,build,parse}.rs`
+   白名单子集（原 W4 HTML 部分）：手写扫描器（注释/脚本/样式丢弃、未知标签保留文字、
+   实体解码）、`img`/`picture`（暗色源）、`a`/`br`/`hr`/`kbd`/`code`/`sub`/`sup` 与
+   `div/p/details/summary/h1-h6` 等块级换行；块级 + 段落混排内联 `<img>` 按顺序渲染，
+   连续图片 `ui.flow()` 流式换行居中；`img width` 支持 px/`%`/内联 style；HTML 图片不显示
+   alt 题注（失败占位仍显示）；`md_image::ImageOptions` 增 `compact`；Markdown
+   `[![alt](url)](href)` 段落按块级图片渲染。HTML 块空壳不占高。
+3. **SVG 兼容增强**：渐变 `url(#id)` 用首个 stop 近似（shields 徽章可显示），`<image>`
+   忽略不整图失败；`<use>`/`<foreignObject>`/`A` 圆弧等仍回退占位（ArcMD 本地大 SVG 含
+   圆弧/CSS 类，继续占位）。远程下载链路与 ArcMD 远程徽章（shields/trendshift/hellogithub/
+   awesomemygo）已实际下载、落盘缓存并渲染。
+
+## 6. W3 验收记录
+
+- [x] 自动化：lib 单测 Mermaid 5、SVG 7、图片解码 4、HTML 解析 3 + 渲染 2；`aimio-update`
+  远程图片 5；集成 `tests/diagrams_images.rs` 5 例（含 HTML `<img>` 块/内联/链接包图，目录
+  跳转到序列图后标题在顶且图完整在视口）
+- [x] 门禁：fmt / clippy(`--workspace --all-targets --locked -D warnings`) / check / test
+  workspace / check-size / check-secrets 全绿；perf `long.md` preview open 16.9ms、steady
+  p50 1.2 / p95 1.3 / max 1.4ms PASS
+- [x] 离屏 shot：`tmp/shots/w3-fix-light.png` / `w3-fix-dark.png`（flowchart + sequence 含
+  底部参与者框）；`tmp/shots/w3-html-remote.png`（ArcMD README 首屏 HTML 图片与远程徽章）
+- [ ] 所有者实机目测（Mermaid 三图、目录跳转、SVG/GIF、ArcMD README/远程图片代理链路、
+  亮暗配色）— 待验收
+- 证据分级：自动化测试 passed；perf passed；shot 已生成；ArcMD 远程徽章下载/渲染经本机
+  网络 shot passed；代理链路 not run；所有者实机目测 not run（待验收）；`govern verify`
+  既有历史失败项与本轮无关。

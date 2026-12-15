@@ -161,7 +161,13 @@ classDiagram
 
 ![GIF 样例](data:image/gif;base64,R0lGODdhGAAQAIEAAP+IAE6D/TTHJAAAACwAAAAAGAAQAEAIUAADCBwoUIDBgwYBKFyokCBBhAgZMnQ4EOJBiQspFrQoAGNDjRw7etQYIKRHACRNjgTJ8WTKlispqsT40qJLljZjOpwpsSbEmzJh0sT502NAADs=)
 
-![远程图片](https://example.com/remote.png)
+## HTML 图片
+
+<img src="https://example.com/remote.png" alt="远程 HTML 图片样例" width="160">
+
+段落内联按键 <kbd>Ctrl</kbd> + <kbd>S</kbd> 与普通文本。
+
+![远程图片样例](https://example.com/remote.png)
 
 ## HTML
 

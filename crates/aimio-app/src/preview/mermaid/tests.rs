@@ -161,6 +161,24 @@ fn layouts_draw_items_for_all_three_diagram_types() {
     );
     assert!(sequence.height > 80.0 && sequence.width > 80.0);
     assert!(has_text(&sequence, "请求") && has_text(&sequence, "备注"));
+    // 时序图底部重复参与者框：2 参与者 × (顶/底) = 4 个宽 >= 70 的填充框。
+    let actor_boxes: Vec<cpui::Rect> = sequence
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            DrawItem::Fill { rect, .. } if rect.w >= 70.0 => Some(*rect),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(actor_boxes.len(), 4, "top and footer actor boxes");
+    assert!(
+        actor_boxes
+            .iter()
+            .filter(|rect| rect.y > sequence.height * 0.5)
+            .count()
+            >= 2,
+        "footer boxes sit at the bottom: {actor_boxes:?}"
+    );
     let longer = layout_ok(
         "sequenceDiagram\nparticipant A\nparticipant B\nA->>B: 请求\nB-->>A: 响应\nA->>B: 再请求\nB-->>A: 再响应\n",
     );

@@ -135,6 +135,16 @@ fn bitmap_bytes(bitmap: &Bitmap) -> usize {
     width as usize * height as usize * 4
 }
 
+/// 图片绘制选项：Markdown 图片默认不指定宽度并显示 alt 题注；HTML `<img>` 可指定宽度、
+/// 不显示题注（alt 只在失败占位里出现）。
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct ImageOptions {
+    pub(crate) max_width: Option<f32>,
+    pub(crate) caption: bool,
+    /// 紧凑模式：不撑满可用宽度（供 HTML 连续图片的 `ui.flow()` 流式排布）。
+    pub(crate) compact: bool,
+}
+
 /// 块级图片：相对路径 / data URL / 远程 http(s)；SVG 子集与 GIF 首帧同样走这里。
 pub(crate) fn render_image(
     ui: &mut Ui<'_>,
@@ -145,9 +155,64 @@ pub(crate) fn render_image(
     remote: &mut remote::RemoteImages,
     locale: Locale,
 ) {
+    render_image_with(
+        ui,
+        base,
+        url,
+        alt,
+        colors,
+        remote,
+        locale,
+        ImageOptions {
+            max_width: None,
+            caption: true,
+            compact: false,
+        },
+    );
+}
+
+/// HTML `<img>` 入口：指定宽度上限（px），不显示 alt 题注。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn render_html_image(
+    ui: &mut Ui<'_>,
+    base: &Path,
+    url: &str,
+    alt: &str,
+    width: Option<f32>,
+    colors: &DocumentColors,
+    remote: &mut remote::RemoteImages,
+    locale: Locale,
+) {
+    render_image_with(
+        ui,
+        base,
+        url,
+        alt,
+        colors,
+        remote,
+        locale,
+        ImageOptions {
+            max_width: width,
+            caption: false,
+            compact: true,
+        },
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_image_with(
+    ui: &mut Ui<'_>,
+    base: &Path,
+    url: &str,
+    alt: &str,
+    colors: &DocumentColors,
+    remote: &mut remote::RemoteImages,
+    locale: Locale,
+    options: ImageOptions,
+) {
     let url = url.trim();
     if url.starts_with("http://") || url.starts_with("https://") {
-        remote::render(ui, url, alt, colors, remote, locale);
+        remote::render(ui, url, alt, colors, remote, locale, options);
         return;
     }
     let loaded = if url.starts_with("data:") {
@@ -170,34 +235,60 @@ pub(crate) fn render_image(
         None => {
             ui.text(format!("🔗 {url}")).muted();
         }
-        Some(Ok(content)) => draw_content(ui, content, alt),
+        Some(Ok(content)) => draw_content(ui, content, alt, options),
         Some(Err(error)) => {
-            render_placeholder(ui, colors, alt, url, Some(error.message(locale)));
+            render_placeholder(
+                ui,
+                colors,
+                alt,
+                url,
+                Some(error.message(locale)),
+                options.compact,
+            );
         }
     }
 }
 
-/// 按内容类型绘制：位图走 `ui.image`；SVG 走 canvas（等比缩到图片最大宽/可用宽）。
-pub(crate) fn draw_content(ui: &mut Ui<'_>, content: ImageContent, alt: &str) {
+/// 按内容类型绘制：位图走 `ui.image`；SVG 走 canvas（等比缩到最大宽/可用宽）。
+pub(crate) fn draw_content(
+    ui: &mut Ui<'_>,
+    content: ImageContent,
+    alt: &str,
+    options: ImageOptions,
+) {
     let available = ui.available_width();
-    let max = TYPOGRAPHY.image_max_width.min(available);
+    let max = options
+        .max_width
+        .unwrap_or(TYPOGRAPHY.image_max_width)
+        .min(available)
+        .max(1.0);
     let caption_size = TYPOGRAPHY.caption_size;
     let (width, height) = content.size();
     let scale = if width > 0.0 {
-        (max / width).min(1.0)
+        if options.max_width.is_some() {
+            max / width
+        } else {
+            (max / width).min(1.0)
+        }
     } else {
         1.0
     };
+    let compact = options.compact;
     match content {
         ImageContent::Bitmap(bitmap) => {
-            ui.column().w_fill().items_center().gap(6).children(|ui| {
+            let body = |ui: &mut Ui<'_>| {
                 ui.image(&bitmap)
                     .size(width * scale, height * scale)
                     .alt(alt.to_owned());
-                if !alt.is_empty() {
+                if options.caption && !alt.is_empty() {
                     ui.text(alt.to_owned()).muted().text_size(caption_size);
                 }
-            });
+            };
+            if compact {
+                ui.column().gap(2).children(body);
+            } else {
+                ui.column().w_fill().items_center().gap(6).children(body);
+            }
         }
         ImageContent::Svg(doc) => {
             let canvas_w = (doc.width * scale).max(1.0);
@@ -209,16 +300,22 @@ pub(crate) fn draw_content(ui: &mut Ui<'_>, content: ImageContent, alt: &str) {
                 alt.to_owned()
             };
             let caption = alt.to_owned();
-            ui.column().w_fill().items_center().gap(6).children(|ui| {
+            let show_caption = options.caption;
+            let body = |ui: &mut Ui<'_>| {
                 ui.canvas(canvas_w, canvas_h)
                     .aria_label(label)
                     .paint(move |p| {
                         svg::paint(p, &doc, (0.0, 0.0), scale, &system);
                     });
-                if !caption.is_empty() {
+                if show_caption && !caption.is_empty() {
                     ui.text(caption).muted().text_size(caption_size);
                 }
-            });
+            };
+            if compact {
+                ui.column().gap(2).children(body);
+            } else {
+                ui.column().w_fill().items_center().gap(6).children(body);
+            }
         }
     }
 }
@@ -230,7 +327,19 @@ pub(crate) fn render_placeholder(
     alt: &str,
     url: &str,
     message: Option<String>,
+    compact: bool,
 ) {
+    if compact {
+        ui.column().gap(2).children(|ui| {
+            ui.icon(IconName::FileImage);
+            if let Some(message) = message {
+                ui.text(message)
+                    .text_color(colors.caption)
+                    .text_size(TYPOGRAPHY.caption_size);
+            }
+        });
+        return;
+    }
     ui.column().w_fill().items_center().gap(4).children(|ui| {
         ui.row().gap(6).children(|ui| {
             ui.icon(IconName::FileImage);
