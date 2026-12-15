@@ -25,6 +25,7 @@
 
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
+| Phase-6：Markdown 阅读体验精修 | ArcMD 纸面排版精修 + 阅读字号/行距/窄档列宽偏好 + backlog 渲染/交互待办全收（任务勾选、表格复制 TSV、锚点/相对链接、GIF、Callout/kbd、脚注/HTML/表格/公式选区细节、SVG/Mermaid/LaTeX 子集扩展；不含富编辑器） | 进行中（2026-12-16 合同定稿，W0~W5；[合同](../plans/phase-6-markdown-polish.md)） |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、各设计稿与 git 历史）
 
@@ -84,18 +85,18 @@
 | 领域 | 条目（要做什么） | 现状 / 触发条件 |
 |---|---|---|
 | 视图 | **设置改为独立窗口**（原版口径，自绘顶栏） | 当前仍是主区页面；涉多窗口架构，须所有者先批准、写 ADR 后动代码 |
-| 渲染 | 任务列表勾选回写 | 仅渲染 ☑/☐；未接点击回写编辑 |
-| 渲染 | 表格复制 | 未实现 |
-| 渲染 | GIF 动画播放 | 当前只解码首帧（`gif`） |
-| 渲染 | 文内标题锚点跳转 / 相对路径 Markdown 链接 | 链接仅打开 http/https/mailto 外链 |
-| 渲染 | 完整 SVG 子集扩展（`A` 圆弧 / CSS 类 / `<use>` 等） | 子集外回退占位；ArcMD 本地大 SVG 仍占位 |
-| 渲染 | 更多 Mermaid 图类型 | 仅 flowchart/sequenceDiagram/pie 子集，其余回退源码 |
-| 渲染 | LaTeX 子集外命令真排版 | 子集外回退源码/原文 |
-| 渲染 | 含行内公式段落的文本选中/复制 | 自绘 canvas 无选区（见 W2 已知限制） |
-| 渲染 | HTML align 跨 Markdown 顶层块传播 | 仅同一 HTML 节点内传播 |
-| 渲染 | 脚注定义内多段/列表完整块级渲染；`↩` 多次引用逐个回链；`sub/sup` 基线偏移 | 当前定义正文行内合并、只跳首次引用、`sub/sup` 普通文本 |
-| 渲染 | 表格单元格内行内公式自绘混排；HTML `<table>` 解析为 GFM 表格；超大表格行虚拟化 | W5 已知限制（单元格公式文本回退、HTML table 按文本流、整表声明） |
-| 编辑器 | 自定义富编辑器（行号 + 语法高亮） | 现为 cpui textarea；Phase-3 明确本轮不做，需自建或改 cpui |
+| 渲染 | 任务列表勾选回写 | → 已纳入 Phase-6 W3（进行中） |
+| 渲染 | 表格复制 | → 已纳入 Phase-6 W3（进行中；TSV） |
+| 渲染 | GIF 动画播放 | → 已纳入 Phase-6 W3（进行中） |
+| 渲染 | 文内标题锚点跳转 / 相对路径 Markdown 链接 | → 已纳入 Phase-6 W3（进行中） |
+| 渲染 | 完整 SVG 子集扩展（`A` 圆弧 / CSS 类 / `<use>` 等） | → 已纳入 Phase-6 W5（进行中；加渐变/marker/symbol 并保留回退） |
+| 渲染 | 更多 Mermaid 图类型 | → 已纳入 Phase-6 W5（进行中；classDiagram/stateDiagram-v2/erDiagram，其余顺延 §3.3） |
+| 渲染 | LaTeX 子集外命令真排版 | → 已纳入 Phase-6 W5（进行中；按 plinth 上游完整命令表补齐） |
+| 渲染 | 含行内公式段落的文本选中/复制 | → 已纳入 Phase-6 W4（进行中；自绘行内选区 + 复制原文） |
+| 渲染 | HTML align 跨 Markdown 顶层块传播 | → 已纳入 Phase-6 W4（进行中） |
+| 渲染 | 脚注定义内多段/列表完整块级渲染；`↩` 多次引用逐个回链；`sub/sup` 基线偏移 | → 已纳入 Phase-6 W4（进行中） |
+| 渲染 | 表格单元格内行内公式自绘混排；HTML `<table>` 解析为 GFM 表格；超大表格行虚拟化 | → 已纳入 Phase-6 W4（进行中） |
+| 编辑器 | 自定义富编辑器（行号 + 语法高亮） | 现为 cpui textarea；Phase-6 明确不做（独立工程量），需自建或改 cpui |
 | 宫格 | 卡片拖拽、列表视图、40+ 卡压测 | 未实现 |
 | 宫格 | **项目仓库管理**（第二宫格场景：仓库简介 / Git / 代码） | 未开始；Phase-2 前置解耦（卡片参数化/转场骨架）已完成；届时应另立 ADR |
 | 设置 | 设置页返回入口宽度自适应 | 当前固定 256（未随窗宽/侧栏自适应） |
@@ -122,6 +123,10 @@
 | 阅读 | 正文滚轮滑行手感（更长惯性/滑行） | ⏳ 顺延：应用层 offset 已连续；cpui 内置 wheel glide 约 125ms、无惯性尾，需上游可调或自绘滚动（Phase-4 实机反馈） |
 | 渲染 | 嵌套有序列表第二层起字母编号 | ⏳ 顺延：需要对齐原版 gpui-kit 行为时再评估（当前保留数字编号） |
 | 动效 | 读取 Windows 系统「减少动画」偏好（`SPI_GETCLIENTAREAANIMATION`） | ⏳ 顺延：Phase-2 应用内 `reduce_motion` 开关已验收，触发后再评估系统偏好 |
+| 渲染 | Mermaid 其余图类型（gantt / mindmap / journey / timeline / gitGraph 等） | ⏳ 顺延：Phase-6 只扩 classDiagram/stateDiagram-v2/erDiagram，其余仍回退源码；实际文档出现时再评 |
+| 渲染 | 表格复制 Markdown 源格式 | ⏳ 顺延：Phase-6 只做 TSV（所有者 Q4 未选源码格式） |
+| 渲染 | 代码块交通灯与折叠/高度控件 | ⏳ 顺延：ArcMD 编辑态能力；本仓预览无对应交互，需要时再评 |
+| 排版 | 阅读偏好扩展（整页缩放 / 纸张预设 / `style.json` 自定义热加载 / 字体族切换 / 列宽连续滑杆） | ⏳ 顺延：Phase-6 只做正文字号/行距滑杆与窄档 680 列宽 |
 | 发布 | Q-098 修 CI 可构建性与更新通道（CI 改 windows + cpui 获取方式；更新源强制校验） | ⏳ 顺延：cpui 获取方式已定（[ADR-0007](../adr/ADR-0007-cpui-dependency-for-remote.md)：推送前 vendor 快照，长期切 crates.io）；仍依赖远端仓库 / 发布地址确认 |
 | 治理 | `.github/workflows/ci.yml` 触发策略确认 | ⏳ 顺延：远端仓库就绪后按 ADR-0011 口径配置（本地门禁先行） |
 | 清理 | Phase-1 §10 卸载式清理 | ⏳ 阻塞：应用未安装过，暂缓（安装/发布阶段补验） |
@@ -164,6 +169,9 @@
 | 2026-12-15 | **Phase-5 范围**：i18n 迁 cpui Fluent（`aimio-i18n` 收缩为逻辑层错误键后删除）；主题走 `Options::themes` + `Appearance`（默认 System）与文本缩放；配置 v7 迁移 | 所有者确认；自研枚举与官方机制并行的方案被否决，见 [ADR-0005](../adr/ADR-0005-i18n-via-cpui-fluent.md)、[ADR-0006](../adr/ADR-0006-theme-via-cpui-appearance.md) |
 | 2026-12-16 | **i18n 格式对齐 Winc/plinth**：自建 `aimio-i18n`（Fluent catalog、`t!` 返回 `&'static str`/`String`、`Locale`/`LocaleChoice`）；文案按区域拆文件、id 改 `<区域>-kebab`；配置语言默认 `auto` | 取代 ADR-0005，见 ADR-0008；`aimio-translate` 保持不产出界面文案 |
 | 2026-12-15 | **cpui 远端依赖**：推送远端前 vendor 固定快照到 `third_party/cpui`（相对 path、保留许可），长期切 crates.io | 0.3.0 缺项目所用 `focus_ring` / `open_context_menu_at`，本地 12 个提交未推远端；见 [ADR-0007](../adr/ADR-0007-cpui-dependency-for-remote.md) |
+| 2026-12-16 | **Phase-6 范围定稿**：backlog 渲染/交互待办一轮全收（不含自定义富编辑器）+ 阅读字号/行距滑杆与窄档 680 列宽；先出规格对照设计稿定稿再按 W0~W5 实现 | 所有者 grilling 两轮确认；见 [phase-6 合同](../plans/phase-6-markdown-polish.md) |
+| 2026-12-16 | **阅读区排版基准切换为 ArcMD 默认纸面**（逆转变更，取代 2026-12-06 飞书 visual-baseline 的几何与派生色）：标题字重 400、粗体 600、引用 Caption 色、表格线/表头色、代码块静态阅读态卡片头与缩进、图片圆角/阴影/列宽、页尾 140、公式块 19.36；语法高亮 token、Mermaid 配色、`==高亮==` 底色与自研表格智能列宽保留 | 所有者最认可 ArcMD 排版；ArcMD 与现色板同为飞书同源色系；逐项差异在设计稿定稿 |
+| 2026-12-16 | **Phase-6 子集与交互口径**：Mermaid 扩 classDiagram/stateDiagram-v2/erDiagram；SVG 扩 A 圆弧/CSS 类/use + 渐变/marker/symbol；LaTeX 按 plinth 上游完整命令表补齐；行内公式段落自绘行内选区 + 复制原文；任务勾选改内存原文标脏、保存时写回；表格复制只做 TSV；GIF 可见播放、`reduce_motion` 停首帧；代码块全面采用 ArcMD 静态阅读态（无交通灯） | 所有者 grilling Q4/Q6~Q12 确认；表格智能列宽按所有者备注保留 |
 
 ## 5. 风险登记簿（仅保留活跃风险）
 
@@ -177,3 +185,4 @@
 | 自研覆盖度与质量（高亮/TeX/Mermaid/SVG 子集）不足 | 中 | 设计稿定子集边界；子集外回退；样本覆盖；按 W 分批适配 plinth 并测试；扩展按 backlog |
 | 许可合规（plinth Apache-2.0 声明、Winc GPL 只读、KaTeX 字体 OFL） | 中 | 按 standards/03 登记声明文件；提交前人工复核来源与 check-secrets |
 | 新增块（高亮/公式/Mermaid/远程图片/表格/lightbox）帧耗与首次计算卡顿 | 中 | 内容哈希缓存 + 后台线程 + `ui.waker()`；扩展 `md_window::estimate`；长文档 perf 基准守卫 16.7ms |
+| Phase-6 排版比例化与交互扩展影响面（所有块 / 窗口化估算 / 自绘选区 / 大表虚拟化 / 新图类型） | 中 | 单一排版上下文；W0 设计稿定稿；按 W 分批独立验收；布局测试 + 亮暗/极端参数 shot + 帧预算守卫 |
