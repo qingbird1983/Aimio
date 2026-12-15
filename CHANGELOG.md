@@ -7,7 +7,7 @@
 
 ### Added
 
-- **公式渲染(W2,Phase-3,2026-12-15;实现完成，待所有者实机目测验收)**:
+- **公式渲染(W2,Phase-3,2026-12-15;所有者实机目测验收通过)**:
   - 自研 TeX 子集解析与盒子布局(适配 plinth `plinth-markdown` math 解析器与 `plinth-typeset`
     盒子布局,Apache-2.0 声明随文件保留在 `preview/math/{tex,layout}/`;剥离宏表/编辑器实时预览/
     plinth-render,度量改走 cpui `FontSystem`,绘制项为文字/矩形/线段);未知命令、未配对、超深

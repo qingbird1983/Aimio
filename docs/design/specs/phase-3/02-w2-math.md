@@ -1,6 +1,6 @@
 # Phase-3 W2 设计稿：自研 TeX 子集公式 + KaTeX 字体
 
-- 状态：W2 实现完成（2026-12-15；自动化测试与 perf 通过，待所有者实机目测验收）
+- 状态：W2 实现完成（2026-12-15 所有者实机目测验收通过）
 - 日期：2026-12-15
 - 关联：[Phase-3 合同](../../plans/phase-3-markdown-upgrade.md) · [W0 设计稿](00-w0-foundation.md) · [W1 设计稿](01-w1-code-block.md) · [ADR-0004](../../adr/ADR-0004-self-built-markdown-upgrade.md) · [02-app-modules](../../../architecture/02-app-modules.md) · [standards/03](../../standards/03-security.md) · [standards/10](../../standards/10-ui-delivery.md)
 - 何时读：维护公式渲染 / TeX 子集 / 公式字体，或调整公式块样式前
@@ -169,6 +169,7 @@
   块级失败回退源码）
 - [x] 门禁：fmt / clippy（--offline --workspace --all-targets --locked -- -D warnings）/
   check / test workspace / check-size / check-secrets 全绿
-- [ ] 所有者实机目测（公式显示、行内混排、亮暗配色、失败回退）— 待验收
-- 证据分级：自动化测试 passed；perf passed；shot 已生成；所有者实机目测 not run（待验收）；
+- [x] 所有者实机目测（2026-12-15 验收通过；实机截图：行内欧拉公式/勾股定理/二次方程求根公式，
+  块级积分、麦克斯韦方程、3×3 矩阵显示正确）
+- 证据分级：自动化测试 passed；perf passed；所有者实机目测 passed（2026-12-15）；
   `govern verify` 既有历史失败项与本轮无关。
