@@ -2,49 +2,46 @@
 
 > 模板文件:每轮会话收尾**整体重写**本卡(覆盖式,不追加),≤ 150 行(规则见 `.agents/README.md`)。
 
-- 更新:2026-12-15(会话主题:**下一轮规划：阅读布局/滚动 + i18n/主题对齐 + cpui 远端依赖方案**)
+- 更新:2026-12-16(会话主题:**Phase-4 W1~W5 实现：阅读滚动外壳/译文排版/目录/同步**)
 
 ## 当前状态(对照 roadmap 看板)
 
 - 治理级别:T2(标准)· 模板版本:v2.1。Phase-1/2/3 已验收;Q-118~Q-121 审计 13 修复已完成。
-- **本轮只做规划设计,未改代码**:
-  - `docs/design/research/14-reading-layout-scroll-i18n-theme.md` 定稿:精读 cpui 官方
-    `layout.md`/`theming.md`/`i18n.md`/`testing.md`/`performance.md`/`design.md`/`guide.md`,
-    逐项对照现有实现,确认滚动条/空白区滚轮/译文表格裁切的根因。
-  - 所有者确认按推荐方案:拆两个阶段;译文统一块窗口化;i18n 全量 Fluent 并收缩/删除
-    `aimio-i18n`;主题加 System 并默认跟随;平滑跳转原版 320ms easeOutCubic;阅读字号跟随
-    系统文本缩放。
-  - Phase-4 合同 + `specs/phase-4/00~02`、Phase-5 合同 + `specs/phase-5/00~01` 已定稿;
-    ADR-0005(i18n)/ADR-0006(主题)已登记;roadmap 看板与 backlog 已同步。
-- `check-size` / `check-secrets` 通过(仅 briefs 100 / tmp 93 两项既有提醒)。
+- **Phase-4 W1~W5 已实现并提交门禁全绿**:
+  - 阅读几何抽成 `workspace/reading_geometry.rs`；预览/分栏右栏/译文的滚动容器铺满 pane，
+    正文在内部限宽居中；空白区滚轮有集成测试，截图 `tmp/shots/phase4-preview.png`。
+  - 译文视图从 `ui.list` 迁移到 `RowWindow` + 阅读滚动容器；与原文共用块间距规则，
+    5 列表格按正文列宽铺满，集成测试通过。
+  - 目录跳转改为 320ms easeOutCubic + 用户滚动打断 + 终点校正（`scroll_motion.rs`）；
+    原文/译文目录跟随，长目录当前项 `scroll_into_view`。
+  - 分栏同步用 `scroll_metrics` 同帧读写 + 锚点吸收（`scroll_sync.rs`），新增集成测试。
+  - 源码页 W2 结论：cpui `TextInput` 无内部 padding 接口，保留 24px 内缩并登记 backlog。
+- Phase-4 报告：[specs/phase-4/report.md](../docs/design/specs/phase-4/report.md)；A9 实机目测待所有者。
+- `check-size` / `check-secrets` 通过；`cargo test --workspace --locked`、fmt、clippy 全绿。
+- 已建每日 09:00 定时任务「cpui 新版本检查」：发现 crates.io cpui 新版本时报告，不自动改 main。
 
 ## 上一轮完成了什么(3~5 条)
 
-- 精读 cpui 官方文档:滚动容器尺寸/滚动条位置/页面结构(§9)、滚动 API、主题两套 + Appearance、
-  Fluent i18n、cpui-test 行为测试;结论写入 research/14。
-- 根因:预览/分栏/译文的 `ui.scroll()` 被居中限宽容器包住,滚动条贴列宽边、两侧空白区滚轮
-  不命中;源码页 textarea 在 padding 容器内;译文用 `ui.list` + 单块渲染,与预览排版分叉。
-- Phase-4 设计:阅读几何纯函数 + 滚动外壳、源码页 API 试验、译文块窗口化、320ms 平滑跳转、
-  目录跟随、分栏同步、验收 A1~A9。
-- Phase-5 设计:cpui `i18n` feature + `.ftl` + `t!` + `set_language`;逻辑层结构化解耦;
-  `Options::themes` + `Appearance`(默认 System) + 文本缩放;配置 v7 迁移。
-- 新增 ADR-0005/ADR-0006 并更新 ADR INDEX;roadmap 决策日志与 backlog 去向已同步。
+- 精读 cpui 官方 layout/theming/i18n/testing/performance 文档，根因与方案落 research/14、
+  Phase-4/5 合同与设计稿、ADR-0005/0006/0007。
+- W1：阅读几何纯函数 + 预览/分栏滚动外壳重构；`outline::docked` 复用同一几何。
+- W3：译文块窗口化与行距合并；修复 `ui.list` 行内表格裁切/错位。
+- W4/W5：平滑跳转、目录跟随/入视口、分栏滚动同步；新增纯逻辑与集成测试。
+- 门禁：`cargo test --workspace --locked` 全绿（lib 173 + 各集成套件），fmt/clippy 通过。
 
 ## 下一步(下会话从这里开工)
 
-1. **Phase-4 W1**:先写 `reading_geometry` 纯函数与单测,再改 `workspace/panes.rs` 滚动外壳
-   (预览/分栏);核对目录停靠/状态栏坐标不回归。
-2. **W2**:textedit API 试验(文字内缩 + 滚动条贴边);失败则保留 24px 内缩并登记 backlog。
-3. **W3**:译文视图迁移到块窗口化(设计稿 02);先写 5/6 列表格 + 代码 + 图片样本,
-   复现并锁定表格裁切根因后再改结构。
-4. **W4/W5**:平滑跳转/目录跟随/分栏同步;按合同 A1~A9 验收,UI 走实机目测(P-022)。
-5. Phase-4 验收后开 Phase-5;收尾常规:重写 CONTEXT、沉淀 pitfalls、门禁 +
-   `check-size`/`check-secrets`(Windows 用 `C:\Program Files\Git\bin\bash.exe`)。
+1. **请所有者实机目测 Phase-4 A9**：滚动条是否贴页面/栏边、空白区滚轮、长目录平滑跳转
+   与打断、长目录跟随、分栏同步、译文 5/6 列表格。反馈项按 Q 修。
+2. Phase-4 验收通过后开 Phase-5（i18n Fluent + 主题 themes/Appearance/System/文本缩放）。
+3. 收尾常规：重写 CONTEXT、沉淀 pitfalls、门禁 +
+   `check-size`/`check-secrets`（Windows 用 `C:\Program Files\Git\bin\bash.exe`）。
 
 ## 未决问题
 
-- Phase-4 W2:cpui `TextInput` 是否支持内部 padding;结论未定,设计稿已写降级路径。
-- 译文表格被裁的精确成因待样本文档离屏截图复现;不要凭猜测改宽度。
+- Phase-4 A9 实机目测未执行（P-022：滚动条/动画手感只有实机可见）。
+- 译文长目录跟随复用了 `sync_active_block`，未单独集成测试；实机重点看。
+- 译文行高估计首次滚动可能有偏差，终点校正/实测回填会收敛。
 - `aimio-i18n` 最终删除时点:Phase-5 先解除 `aimio-translate` 依赖,再删 crate/文档表项。
 - 已知限制不变(roadmap §3.1):SVG/Mermaid/LaTeX 子集外、脚注多段、公式选中复制等。
 - 发布外部条件:Q-098、CI 触发策略顺延;`.github/workflows/ci.yml` 未配。
@@ -62,8 +59,8 @@
 
 - **滚动容器结构**:不要把 `ui.scroll()` 套在居中/限宽容器里(官方 layout §9);滚动容器
   必须占满 pane,内容在内部限宽。否则滚动条内缩、空白区滚轮失效。
-- **译文视图**:不要继续用 `ui.list` 行内渲染表格;表格横向滚动容器嵌在 list row 里会
-  裁切/错位。Phase-4 统一到块窗口化。
+- **译文视图**:已改为 `RowWindow` + 阅读滚动容器;不要再退回 `ui.list` 行内渲染表格
+  (横向滚动容器嵌在 list row 里会裁切/错位)。
 - **i18n/主题**:Phase-5 之前不要新增 `aimio-i18n` 文案或自研主题机制;新文案先等 Fluent
   迁移,避免两套继续分叉。
 - **cpui 依赖**:`Cargo.toml` 的绝对 path 只在本机成立。推送远端前按 ADR-0007 执行 vendor

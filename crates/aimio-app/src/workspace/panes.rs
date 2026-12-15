@@ -22,6 +22,9 @@ pub(crate) fn render_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
         Document::Loaded { .. } => BodyState::Loaded,
     };
     let layout = app.layout;
+    if layout != Layout::Split {
+        app.scroll_sync_anchor = crate::workspace::scroll_sync::ScrollSyncAnchor::default();
+    }
     let loaded = matches!(state, BodyState::Loaded);
     ui.column().w_fill().h_fill().children(|ui| {
         ui.column().w_fill().h_fill().children(|ui| {
@@ -72,6 +75,7 @@ fn render_split(app: &mut App, ui: &mut cpui::Ui<'_>) {
     if pane != app.split_pane {
         app.split_pane = pane;
     }
+    crate::workspace::scroll_sync::tick(app, ui);
 }
 
 /// 单栏页:阅读栏(正文列宽上限居中)+ 目录层。
@@ -80,50 +84,46 @@ fn render_page(app: &mut App, ui: &mut cpui::Ui<'_>) {
     reading(app, ui, true);
 }
 
-/// 阅读栏:正文(scroll)。左右页边距取排版规格表;单栏再套列宽上限(全宽 = 可用宽)。
+/// 阅读栏:正文滚动容器铺满 pane,正文列在内容内部限宽居中。
+///
+/// 滚动条由 scroll 容器绘制,必须贴 pane 边;两侧空白区因此也在滚动命中区内。
 fn reading(app: &mut App, ui: &mut cpui::Ui<'_>, capped: bool) {
-    // 用父容器的可用宽:单栏是文档区宽,分栏是右栏宽——两边都得到同一组页边距。
-    let available = ui.available_width();
-    let width = if capped { body_width(app) } else { f32::MAX };
-    let margin = crate::preview::document_theme::TYPOGRAPHY.page.margin_x;
-    ui.column().w_fill().h_fill().items_center().children(|ui| {
-        ui.column()
-            .w(width.min((available - margin * 2.).max(0.)))
-            .h_fill()
-            .children(|ui| reading_body(app, ui));
+    let geo = crate::workspace::reading_geometry::geometry(
+        ui.available_width(),
+        app.config.body_width,
+        capped,
+    );
+    ui.column().w_fill().h_fill().children(|ui| {
+        reading_body(app, ui, geo);
     });
 }
 /// 阅读正文:译文视图(开启时)或原文预览;页首/页尾留白取排版规格表。
-fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
+fn reading_body(
+    app: &mut App,
+    ui: &mut cpui::Ui<'_>,
+    geo: crate::workspace::reading_geometry::ReadingGeometry,
+) {
     let is_dark = ui.theme().is_dark();
     let colors = crate::preview::document_theme::colors(is_dark);
     let page = crate::preview::document_theme::TYPOGRAPHY.page;
     let base = app.image_base.clone();
     if app.translation_on {
-        // 译文视图自带 `ui.list` 滚动:不能再套一层 scroll,否则列表视口高度为 0(白板)。
-        ui.column()
-            .w_fill()
-            .h_fill()
-            .pt(page.top)
-            .pb(page.bottom)
-            .children(|ui| {
-                crate::translate::translate_view::render(app, ui, &base, &colors);
-            });
-        // 译文视图没有块映射:清掉待跳转目标,避免切回原文时突然滚动。
-        app.outline_target = None;
+        // 译文视图与原文共用阅读滚动外壳(列宽/页边距在 translate_view 内部)。
+        crate::translate::translate_view::render(app, ui, &base, &colors, geo);
         return;
     }
-    let target = app
-        .outline_target
-        .and_then(|index| app.outline_blocks.get(index).copied());
-    if let Some(row) = target {
-        // 目录点击:先按高度表跳到估计位置,块落地后再校正(窗口化下目标块可能没渲染)。
-        app.jump_row = Some(row);
-        app.jump_frames = 24;
-        app.jump_last = None;
-        app.outline_target = None;
+    if let Some(index) = app.outline_target.take() {
+        // 目录点击:换目标块并放弃旧动画;本帧拿到高度表后启动新的平滑跳转。
+        if let Some(block) = app.outline_blocks.get(index).copied() {
+            app.jump_row = Some(block);
+            app.scroll_jump = None;
+        }
     }
-    let jump_row = app.jump_row;
+    let jump_row = app
+        .scroll_jump
+        .as_ref()
+        .map(|jump| jump.block)
+        .or(app.jump_row);
     let offset = app.preview_scroll;
     let mut window = std::mem::take(&mut app.block_window);
     let mut code_session = std::mem::take(&mut app.code_session);
@@ -145,7 +145,8 @@ fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
     );
     // 整篇预览的脚注索引:解析落地时构建好的共享副本(审计 13·21)。
     code.footnotes = std::rc::Rc::clone(&app.footnote_index);
-    let mut jump = None;
+    let mut jump_y = None;
+    let mut jump_offset = None;
     let mut jump_rendered = false;
     let mut link_jump = None;
     let mut tops = Vec::new();
@@ -154,28 +155,31 @@ fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
         .w_fill()
         .h_fill()
         .children_with_response(|ui| {
-            ui.column()
-                .w_fill()
-                .pt(page.top)
-                .pb(page.bottom)
-                .children(|ui| {
-                    if let Some(doc) = app.source_doc.as_ref() {
-                        let map = crate::preview::md_view::render_document(
-                            ui,
-                            &base,
-                            doc,
-                            &colors,
-                            jump_row,
-                            &mut window,
-                            offset,
-                            &mut code,
-                        );
-                        jump = map.jump;
-                        jump_rendered = map.jump_rendered;
-                        link_jump = map.link_jump;
-                        tops = map.tops;
-                    }
-                });
+            ui.column().w_fill().items_center().children(|ui| {
+                ui.column()
+                    .w(geo.column)
+                    .pt(page.top)
+                    .pb(page.bottom)
+                    .children(|ui| {
+                        if let Some(doc) = app.source_doc.as_ref() {
+                            let map = crate::preview::md_view::render_document(
+                                ui,
+                                &base,
+                                doc,
+                                &colors,
+                                jump_row,
+                                &mut window,
+                                offset,
+                                &mut code,
+                            );
+                            jump_y = map.jump;
+                            jump_offset = map.jump_offset;
+                            jump_rendered = map.jump_rendered;
+                            link_jump = map.link_jump;
+                            tops = map.tops;
+                        }
+                    });
+            });
         })
         .1;
     app.block_window = window;
@@ -187,53 +191,79 @@ fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
     if !tops.is_empty() {
         app.outline_tops = tops;
     }
+    // 本帧高度表给出目标块的内容坐标后启动动画；目标块可能在窗口外，只用估计值。
+    if app.scroll_jump.is_none()
+        && let Some(block) = jump_row
+        && let Some(target) = jump_offset
+    {
+        app.scroll_jump = Some(crate::workspace::scroll_motion::ScrollJump::new(
+            block,
+            offset,
+            target.max(0.),
+        ));
+    }
     let mut requested = None;
-    if let (Some(target), true) = (jump, app.jump_frames > 0) {
-        // 目录跳转:目标块尚未进入窗口时按高度表估计位置跳过去;到达后按实际渲染位置
-        // 对齐到正文顶(响应矩形滞后一帧,所以每次移动后先等一帧让窗口/测量稳定)。
-        let just_moved = app
-            .jump_last
-            .is_some_and(|last| (last - offset).abs() < 0.5);
-        if jump_rendered {
-            let delta = target - page.top;
-            if delta.abs() < 0.5 {
-                app.jump_row = None;
-                app.jump_frames = 0;
-                app.jump_last = None;
-            } else {
-                let next = (offset + delta).max(0.0);
-                ui.set_scroll_offset(&scroll, next);
-                requested = Some(next);
-                app.jump_frames = app.jump_frames.saturating_sub(1);
-                app.jump_last = Some(next);
-            }
-        } else if just_moved {
-            app.jump_frames = app.jump_frames.saturating_sub(1);
-        } else {
-            let next = target.max(0.0);
-            ui.set_scroll_offset(&scroll, next);
-            requested = Some(next);
-            app.jump_frames = app.jump_frames.saturating_sub(1);
-            app.jump_last = Some(next);
-        }
-        if app.jump_frames == 0 {
+    let mut anim = app.scroll_jump.take();
+    if let Some(state) = anim.as_mut() {
+        let reduce = app.config.reduce_motion || ui.theme().motion <= 0.;
+        if reduce {
+            ui.set_scroll_offset(&scroll, state.target);
+            requested = Some(state.target);
+            anim = None;
             app.jump_row = None;
+        } else if crate::workspace::scroll_motion::interrupted(
+            ui.scroll_offset(&scroll),
+            state.last_written,
+        ) {
+            // 用户滚轮/拖动/滚动条:立即让位。
+            anim = None;
+            app.jump_row = None;
+        } else {
+            let elapsed = state.elapsed();
+            let next =
+                crate::workspace::scroll_motion::jump_offset(state.from, state.target, elapsed);
+            ui.set_scroll_offset(&scroll, next);
+            state.last_written = Some(next);
+            requested = Some(next);
+            let mut finish = false;
+            if elapsed >= crate::workspace::scroll_motion::JUMP_DURATION {
+                // 到达后按实测位置校正；目标块未渲染则接受估计值（进入窗口后再校准）。
+                if jump_rendered && let Some(rect_y) = jump_y {
+                    let delta = rect_y - scroll.rect().y - page.top;
+                    let corrected = (offset + delta).max(0.);
+                    if (corrected - state.target).abs() > 0.5
+                        && state.corrections < crate::workspace::scroll_motion::MAX_CORRECTIONS
+                    {
+                        state.from = next;
+                        state.target = corrected;
+                        state.started = std::time::Instant::now();
+                        state.last_written = None;
+                        state.corrections += 1;
+                    } else {
+                        finish = true;
+                    }
+                } else {
+                    finish = true;
+                }
+            }
+            if finish {
+                anim = None;
+                app.jump_row = None;
+            } else {
+                ui.request_repaint();
+            }
         }
     }
-    // 脚注引用/回链点击：下一帧进入目录跳转同款「估计跳 → 实测对齐」循环。
+    app.scroll_jump = anim;
+    // 脚注引用/回链点击:下一帧从新目标启动同一套平滑跳转。
     if let Some(block) = link_jump {
         app.jump_row = Some(block);
-        app.jump_frames = 24;
-        app.jump_last = None;
+        app.scroll_jump = None;
     }
     let offset = requested.unwrap_or_else(|| ui.scroll_offset(&scroll));
+    app.reading_scroll_response = Some(scroll);
     app.preview_scroll = offset;
     crate::workspace::outline::sync_active(app, offset);
-}
-
-/// 单栏视图的正文列宽(三档;body_width.rs 是唯一真源,Full = 铺满)。
-fn body_width(app: &App) -> f32 {
-    crate::preview::body_width::column_width(app.config.body_width).unwrap_or(f32::MAX)
 }
 
 /// 空态:与原版一致——居中标题 + 两行说明,不放图标和按钮(打开入口在「更多」菜单)。
@@ -277,6 +307,8 @@ fn render_failed(app: &mut App, ui: &mut cpui::Ui<'_>, error: &str) {
 fn render_editor_pane(app: &mut App, ui: &mut cpui::Ui<'_>) {
     // 源码区与阅读区同一套页边:左右 24、上下与预览页对齐(上 5 / 下 12);
     // 编辑器本身无边框/圆角/焦点环。
+    // cpui TextInput 没有内部 padding 接口;去掉父级 padding 会让文字贴边,
+    // 滚动条贴页边因此暂不可得,降级登记在 roadmap backlog。
     ui.column()
         .w_fill()
         .h_fill()

@@ -162,6 +162,13 @@ impl App {
         // 旧文档的译文行不能留到新文档(译文列表按行渲染)。
         self.translation_rows.clear();
         self.row_docs.clear();
+        self.translation_window.retain(0);
+        self.translation_scroll = 0.;
+        self.preview_scroll = 0.;
+        self.jump_row = None;
+        self.scroll_jump = None;
+        self.reading_scroll_response = None;
+        self.scroll_sync_anchor = crate::workspace::scroll_sync::ScrollSyncAnchor::default();
         self.stream_drawn = 0;
         self.source_dirty_at = None;
         self.message = cache_error.map(|error| {

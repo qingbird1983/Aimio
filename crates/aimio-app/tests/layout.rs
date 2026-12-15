@@ -829,6 +829,150 @@ fn preview_declares_blocks_around_the_scroll_offset() {
     let _ = fs::remove_dir_all(&root);
 }
 
+/// 正文两侧留白也属于滚动容器:指针放在页边空白处,滚轮必须能滚动正文。
+#[test]
+fn blank_margin_wheel_scrolls_the_preview() {
+    let root = workspace("blank-margin");
+    let mut text = String::new();
+    for index in 0..60 {
+        text.push_str(&format!("页边滚动 {index}。\n\n"));
+    }
+    let path = root.join("blank.md");
+    fs::write(&path, text).unwrap();
+    let mut harness = Harness::with(
+        Setup::new().size(1000, 700),
+        aimio_app::offscreen("preview", Some(path), None, false),
+    );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while harness.find(Role::Label, "页边滚动 0。").is_none() {
+        assert!(std::time::Instant::now() < deadline, "文档未在 5 秒内落地");
+        harness.frame();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    // 侧栏 280 + 正文页边 24: x=290 落在正文左侧空白,不在正文列里。
+    for _ in 0..4 {
+        harness.scroll_at((290., 400.), 0., 20_000.);
+        harness.settle();
+        if harness.find(Role::Label, "页边滚动 59。").is_some() {
+            break;
+        }
+    }
+    harness.get(Role::Label, "页边滚动 59。");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// 分栏滚动同步:滚编辑器,右栏预览跟到相应进度。
+#[test]
+fn split_scroll_sync_follows_the_editor() {
+    let root = workspace("scroll-sync");
+    let mut text = String::new();
+    for index in 0..200 {
+        text.push_str(&format!("同步段落 {index}。\n\n"));
+    }
+    let path = root.join("sync.md");
+    fs::write(&path, text).unwrap();
+    let mut harness = Harness::with(
+        Setup::new().size(1400, 900),
+        aimio_app::offscreen("document", Some(path), None, false),
+    );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while harness.find(Role::Label, "同步段落 0。").is_none() {
+        assert!(std::time::Instant::now() < deadline, "文档未在 5 秒内落地");
+        harness.frame();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    // 编辑器在左栏;向下滚一大段,右栏应跟随到后段。
+    harness.scroll_at((500., 400.), 0., 6000.);
+    for _ in 0..20 {
+        harness.frame();
+    }
+    let later = (0..200).find(|index| {
+        harness
+            .find(Role::Label, &format!("同步段落 {index}。"))
+            .is_some()
+            && *index > 60
+    });
+    assert!(
+        later.is_some(),
+        "right pane should follow the editor to a later paragraph"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// 译文视图接入整篇排版:5 列表格按正文列宽铺满,单元格不被裁切。
+#[test]
+fn translation_table_uses_the_reading_column() {
+    let root = workspace("translate-table");
+    let path = root.join("table.md");
+    fs::write(
+        &path,
+        "# 表格\n\n| 甲 | 乙 | 丙 | 丁 | 戊 |\n|---|---|---|---|---|\n| 1 | 2 | 3 | 4 | 5 |\n",
+    )
+    .unwrap();
+    let mut harness = Harness::with(
+        Setup::new().size(1000, 700),
+        aimio_app::offscreen("document+translation", Some(path), None, false),
+    );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while harness.find(Role::Label, "甲").is_none() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "译文表格未在 5 秒内落地"
+        );
+        harness.frame();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    for header in ["甲", "乙", "丙", "丁", "戊"] {
+        let rect = harness.get(Role::Label, header).rect();
+        assert!(rect.w > 0., "{header} 单元格宽度为 0");
+        assert!(
+            rect.x >= 280. && rect.x + rect.w <= 1000.,
+            "{header} 单元格超出阅读列: {rect:?}"
+        );
+    }
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// 长目录:正文滚到后段时,当前目录项被滚进面板视口。
+#[test]
+fn long_outline_reveals_the_active_item() {
+    let root = workspace("outline-reveal");
+    let mut markdown = String::new();
+    for index in 0..60 {
+        markdown.push_str(&format!(
+            "# 标题 {index}\n\n这是用于撑开页面的正文段落。\n\n"
+        ));
+    }
+    let path = root.join("long-outline.md");
+    fs::write(&path, markdown).unwrap();
+    let mut harness = Harness::with(
+        Setup::new().size(1400, 800),
+        aimio_app::offscreen("preview", Some(path), Some(root.clone()), false),
+    );
+    harness.settle();
+    harness.click_at((307., 74.));
+    harness.settle();
+    for _ in 0..4 {
+        harness.scroll_at((700., 400.), 0., 20_000.);
+        harness.settle();
+    }
+    // 目录已按当前正文位置滚过：首项被推出面板视口，说明 scroll_into_view 生效。
+    let entry = harness
+        .all(Role::Label)
+        .into_iter()
+        .filter(|element| element.rect().x < 420.)
+        .find(|element| element.name() == Some("标题 0"))
+        .expect("first outline entry");
+    assert!(
+        entry.rect().y < 40.,
+        "outline panel should scroll away from its first item: {:?}",
+        entry.rect()
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
 #[test]
 fn translation_page_switches_branches_and_links_to_models() {
     let root = workspace("settings-translation");

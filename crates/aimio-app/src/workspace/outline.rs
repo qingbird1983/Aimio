@@ -11,8 +11,6 @@ use crate::app::App;
 
 /// 面板宽度(固定 240)。
 pub(crate) const PANEL_WIDTH: f32 = 240.;
-/// 正文列与窗边至少留这么宽。
-const PAGE_PAD: f32 = 66.;
 /// 目录与正文之间的空隙。
 const PANEL_GAP: f32 = 52.;
 /// 悬浮时距窗口底部的内缩:面板最高时底边离窗口 4px(与上/左/右一致)。
@@ -28,18 +26,16 @@ const HEADER_PAD: f32 = 10.;
 /// 头部按钮盒相对面板顶部的偏移(40 高头部里 24 按钮居中)。
 const HEADER_BUTTON_TOP: f32 = (HEADER_HEIGHT - 24.) / 2.;
 
-/// 目录能不能放进页边:只有单栏(调用方保证)且有列宽上限、页边放得下「面板 + 间隙」时才算。
+/// 目录能不能放进页边:只有单栏(调用方保证)且页边放得下「面板 + 间隙」时才算。
 pub(crate) fn docked(app: &App, window_width: f32) -> bool {
-    let Some(cap) = crate::preview::body_width::column_width(app.config.body_width) else {
-        return false;
-    };
     let rail = if app.sidebar_visible(window_width) {
         app.sidebar_width
     } else {
         0.
     };
-    let width = window_width - rail;
-    ((width - cap) / 2.).max(PAGE_PAD) >= PANEL_WIDTH + PANEL_GAP
+    let pane = window_width - rail;
+    let geo = crate::workspace::reading_geometry::geometry(pane, app.config.body_width, true);
+    geo.side_space() >= PANEL_WIDTH + PANEL_GAP
 }
 
 /// 面板层:常驻(宽度动画),按侧别贴左 / 贴右;页边停靠或悬浮卡片。
@@ -180,6 +176,9 @@ fn panel(app: &mut App, ui: &mut Ui<'_>) {
             )
         })
         .collect();
+    let mut active_response = None;
+    let reveal = app.outline_reveal;
+    app.outline_reveal = false;
     ui.scroll().w_fill().h_fill().children(|ui| {
         ui.column().w_fill().gap(1.).children(|ui| {
             for (index, depth, text, active) in rows {
@@ -197,10 +196,17 @@ fn panel(app: &mut App, ui: &mut Ui<'_>) {
                         ui.text(text).text_size(size).truncate();
                     })
                     .1;
+                if active {
+                    active_response = Some(response);
+                }
                 if response.clicked() {
                     app.outline_target = Some(index);
                     app.outline_active = Some(index);
                 }
+            }
+            // 当前标题变化时把目录项滚进面板视口；只在变化后消费一次，不跟用户抢滚动。
+            if reveal && let Some(response) = active_response {
+                ui.scroll_into_view(&response);
             }
         });
     });
@@ -291,7 +297,7 @@ fn heading_plain(markdown: &str) -> Option<String> {
         .filter(|text| !text.is_empty())
 }
 
-/// 滚动跟随:按阅读栏当前滚动位置算当前标题,变化才更新。
+/// 滚动跟随:按阅读栏当前滚动位置算当前标题，交给 `sync_active_block`。
 pub(crate) fn sync_active(app: &mut App, offset: f32) {
     if !app.outline_open || app.outline_tops.is_empty() {
         return;
@@ -302,12 +308,20 @@ pub(crate) fn sync_active(app: &mut App, offset: f32) {
         .iter()
         .rfind(|(_, top)| *top <= threshold)
         .map(|(index, _)| *index);
-    let Some(block) = block else {
+    if let Some(block) = block {
+        sync_active_block(app, block);
+    }
+}
+
+/// 当前顶层块 → 当前标题；原文（标题 y）与译文（可见行）共用。
+pub(crate) fn sync_active_block(app: &mut App, block: usize) {
+    if !app.outline_open {
         return;
-    };
+    }
     let active = app.outline_blocks.iter().rposition(|item| *item <= block);
     if active != app.outline_active {
         app.outline_active = active;
+        app.outline_reveal = true;
     }
 }
 

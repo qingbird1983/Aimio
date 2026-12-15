@@ -36,6 +36,8 @@ pub(crate) struct OutlineMap {
     pub(crate) tops: Vec<(usize, f32)>,
     /// 目标块已渲染时为其窗口 y;未渲染时为按高度表估计的内容 y。
     pub(crate) jump: Option<f32>,
+    /// 目标块顶相对滚动内容顶的 y(不含页首留白),用于平滑跳转的目标 offset。
+    pub(crate) jump_offset: Option<f32>,
     /// `jump` 是否是本帧实际渲染的目标块窗口 y(而非估计内容坐标)。
     pub(crate) jump_rendered: bool,
     /// 本帧点击了脚注引用/回链时要跳转的顶层块索引。
@@ -74,6 +76,7 @@ pub(crate) fn render_document(
     let mut map = OutlineMap {
         tops: Vec::new(),
         jump: None,
+        jump_offset: None,
         jump_rendered: false,
         link_jump: None,
     };
@@ -88,6 +91,7 @@ pub(crate) fn render_document(
         .map(|(index, _)| (index, plan.tops[index]))
         .collect();
     map.jump = target.and_then(|index| plan.tops.get(index).copied());
+    map.jump_offset = target.and_then(|index| plan.tops.get(index).copied());
     let mut rendered_jump = None;
     // 原文预览里的内部链接(「翻译此段」)不出现;点击普通链接照旧开浏览器。
     let mut links = None;
@@ -163,30 +167,60 @@ pub(crate) fn render_document(
     map
 }
 
+/// 译文行与相邻行合并间距用的首/尾块间距。
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) struct RowSpacing {
+    pub(crate) before: f32,
+    pub(crate) after: f32,
+}
+
+/// 一行（译文/对照块）的首块上间距与末块下间距；空文档为 0。
+pub(crate) fn row_spacing(doc: &Document) -> RowSpacing {
+    let blocks = doc.blocks();
+    let (Some(first), Some(last)) = (blocks.first(), blocks.last()) else {
+        return RowSpacing::default();
+    };
+    RowSpacing {
+        before: block_spacing(first, 0).0,
+        after: block_spacing(last, blocks.len() - 1).1,
+    }
+}
+
 /// 单段 Markdown(译文视图的一行)渲染:调用方给已解析的文档。
 ///
-/// 返回被点击的「翻译此段」单元键(普通链接照旧开浏览器)。
+/// 行内只处理块与块之间的间距;首块上间距/末块下间距返回给调用方，与相邻行合并，
+/// 保证与整篇 `render_document` 的口径一致。`first_document_block` 为真时首块 H1
+/// 使用页面标题规格。返回点击的「翻译此段」单元键。
 pub(crate) fn render_markdown(
     ui: &mut cpui::Ui<'_>,
     base: &Path,
     doc: &Document,
     colors: &DocumentColors,
     code: &mut code::CodeCtx<'_>,
-) -> Option<LinkClick> {
+    first_document_block: bool,
+) -> (Option<LinkClick>, RowSpacing) {
     code.footnotes = std::rc::Rc::new(footnote::FootnoteIndex::build(doc));
     let mut links = None;
+    let blocks = doc.blocks();
+    let spacing = row_spacing(doc);
+    let mut previous_after: f32 = 0.;
     // list 的行容器是 row:整行包一个 column,多个块才上下排列(对照 = 原文在上、译文在下)。
     ui.column().w_fill().children(|ui| {
-        for block in doc.blocks() {
-            ui.column()
-                .w_fill()
-                .pb(TYPOGRAPHY.block_gap)
-                .children(|ui| {
-                    render_block(ui, base, doc, block, colors, 0, &mut links, code);
-                });
+        for (index, block) in blocks.iter().enumerate() {
+            let (before, after) = block_spacing(block, index);
+            let gap = if index == 0 {
+                0.
+            } else {
+                previous_after.max(before)
+            };
+            let title_h1 = first_document_block && is_first_title(block, index);
+            ui.column().w_fill().pt(gap).children(|ui| {
+                render_block_inner(ui, base, doc, block, colors, 0, &mut links, title_h1, code);
+            });
+            previous_after = after;
         }
     });
-    links
+    (links, spacing)
 }
 
 /// 渲染一个块(逐段对照视图按块调用;`depth` 供嵌套容器递归缩进)。
@@ -538,4 +572,21 @@ fn render_list(
                 });
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn row_spacing_reads_first_and_last_block() {
+        let doc = Document::parse("# 标题\n\n正文。\n").expect("parse");
+        let spacing = row_spacing(&doc);
+        // 首块 H1 使用页面标题规格，上间距为 0（页首留白由阅读容器给）。
+        assert_eq!(spacing.before, 0.);
+        assert_eq!(spacing.after, TYPOGRAPHY.block_gap);
+
+        let empty = Document::parse("").expect("parse");
+        assert_eq!(row_spacing(&empty), RowSpacing::default());
+    }
 }

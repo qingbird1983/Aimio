@@ -220,6 +220,7 @@ impl App {
             None,
         );
         self.row_docs = vec![None; self.translation_rows.len()];
+        self.translation_window.retain(self.translation_rows.len());
         self.stream_drawn = 0;
     }
 

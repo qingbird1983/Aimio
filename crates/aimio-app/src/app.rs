@@ -279,6 +279,10 @@ pub(crate) struct App {
     pub(crate) preview_scroll: f32,
     /// 预览每顶层块的实测高度(含块间距;换文档时清空,编辑重解析时保留前缀)。
     pub(crate) block_window: crate::preview::md_window::BlockWindow,
+    /// 译文行上一帧的滚动偏移(译文视图窗口化按它决定声明哪些行)。
+    pub(crate) translation_scroll: f32,
+    /// 译文行的高度表(行 = 一个对照/译文块)。
+    pub(crate) translation_window: crate::preview::md_window::RowWindow,
     /// 代码块会话状态(折行/复制反馈/高亮缓存;按块记忆,不改配置 schema)。
     pub(crate) code_session: crate::preview::code::CodeSession,
     /// 公式布局缓存(源码+样式;W2)。
@@ -291,11 +295,15 @@ pub(crate) struct App {
     pub(crate) lightbox: crate::preview::lightbox::Lightbox,
     /// 高度表对应的文档路径(区分「同一文档重解析」与「换文档」)。
     pub(crate) heights_for: Option<PathBuf>,
-    /// 目录跳转的目标顶层块与剩余校正帧数(估计高度误差在落地后收敛)。
+    /// 目录/脚注跳转的目标顶层块。
     pub(crate) jump_row: Option<usize>,
-    pub(crate) jump_frames: u8,
-    /// 上一次对齐的值:连续两帧相同即认为高度表稳定。
-    pub(crate) jump_last: Option<f32>,
+    /// 在途的平滑跳转动画。
+    pub(crate) scroll_jump: Option<crate::workspace::scroll_motion::ScrollJump>,
+    /// 阅读滚动容器的 response(目录跟随/分栏同步读取 offset)与目录当前项入视口标记。
+    pub(crate) reading_scroll_response: Option<cpui::Response>,
+    pub(crate) outline_reveal: bool,
+    /// 分栏同步的防回弹锚点。
+    pub(crate) scroll_sync_anchor: crate::workspace::scroll_sync::ScrollSyncAnchor,
 }
 
 impl App {
@@ -426,6 +434,8 @@ impl App {
             message: None,
             preview_scroll: 0.,
             block_window: crate::preview::md_window::BlockWindow::default(),
+            translation_scroll: 0.,
+            translation_window: crate::preview::md_window::RowWindow::default(),
             code_session: crate::preview::code::CodeSession::default(),
             math_cache: crate::preview::math::MathCache::default(),
             mermaid_cache: crate::preview::mermaid::MermaidCache::default(),
@@ -433,8 +443,10 @@ impl App {
             lightbox: crate::preview::lightbox::Lightbox::default(),
             heights_for: None,
             jump_row: None,
-            jump_frames: 0,
-            jump_last: None,
+            scroll_jump: None,
+            reading_scroll_response: None,
+            outline_reveal: false,
+            scroll_sync_anchor: crate::workspace::scroll_sync::ScrollSyncAnchor::default(),
         }
     }
 

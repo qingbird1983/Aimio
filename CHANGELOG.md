@@ -7,6 +7,11 @@
 
 ### Changed
 
+- **Phase-4 W1~W5（2026-12-16，待实机验收）**：阅读区滚动容器铺满 pane、正文内部限宽，
+  滚动条贴页面/栏边且两侧空白可滚轮；译文视图改为块窗口化并复用原文块间距，表格不再被裁；
+  目录 320ms 平滑跳转（可打断、减少动效直达）、原文/译文目录跟随与当前项入视口；
+  分栏滚动同步接 `scroll_metrics` 同帧双向跟随。源码页按 cpui TextInput 能力保留 24px 内缩，
+  登记 backlog。报告见 `docs/design/specs/phase-4/report.md`。
 - **Phase-3 阶段收尾（2026-12-15）**：W5 所有者实机目测验收通过（`table_border` 亮 `#c7ccd4` /
   暗 `#4b5563` 定稿），Phase-3 验收 A1~A9 全部通过，阶段进度报告定稿
   `docs/design/specs/phase-3/report.md`；`docs/architecture/overview.md` 补 Phase-3 渲染能力

@@ -30,10 +30,14 @@ impl App {
         if self.translation_on && self.translation_side_by_side == side {
             self.translation_on = false;
             self.visible_blocks = None;
+            self.scroll_jump = None;
+            self.jump_row = None;
             return;
         }
         let was_on = self.translation_on;
         self.translation_side_by_side = side;
+        self.scroll_jump = None;
+        self.jump_row = None;
         if was_on {
             // 对照 / 仅译文换了渲染模式:行数据要按新模式重建。
             self.rebuild_translation_rows();
@@ -55,6 +59,8 @@ impl App {
         if self.translation_on {
             self.translation_on = false;
             self.visible_blocks = None;
+            self.scroll_jump = None;
+            self.jump_row = None;
             return;
         }
         if !matches!(self.document, Document::Loaded { .. }) {
@@ -67,6 +73,8 @@ impl App {
         self.cancel = CancelToken::new();
         self.translation_on = true;
         self.visible_blocks = None;
+        self.scroll_jump = None;
+        self.jump_row = None;
         // 进入译文视图先按当前缓存建行:未译段落回落原文 + 「翻译此段」,不白板等第一批。
         self.rebuild_translation_rows();
         if !self.units_ready {

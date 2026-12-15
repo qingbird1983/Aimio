@@ -57,34 +57,9 @@ impl BlockWindow {
     /// 按滚动偏移与视口高度算出本帧要声明的块区间。
     pub(crate) fn plan(&self, doc: &Document, offset: f32, view_h: f32) -> Plan {
         let blocks = doc.blocks();
-        let count = blocks.len();
-        let mut tops = Vec::with_capacity(count + 1);
-        let mut y = 0.;
-        tops.push(0.);
-        for (index, block) in blocks.iter().enumerate() {
-            let height = self
-                .heights
-                .get(index)
-                .copied()
-                .filter(|height| *height > 0.)
-                .unwrap_or_else(|| estimate(block));
-            y += height;
-            tops.push(y);
-        }
-        let from = (offset - OVERSCAN).max(0.);
-        let to = offset + view_h + OVERSCAN;
-        // 与 [from, to) 相交的块:start 取起点在 from 之前的最后一块,end 取起点在 to 之前。
-        let start = tops.partition_point(|top| *top <= from).saturating_sub(1);
-        let end = tops
-            .partition_point(|top| *top < to)
-            .max(start + 1)
-            .min(count);
-        Plan {
-            start,
-            end,
-            total: y,
-            tops,
-        }
+        plan_heights(&self.heights, blocks.len(), offset, view_h, |index| {
+            estimate(&blocks[index])
+        })
     }
 
     /// 回填一块的实测高度。
@@ -93,6 +68,87 @@ impl BlockWindow {
             self.heights.resize(index + 1, 0.);
         }
         self.heights[index] = height.max(1.);
+    }
+}
+
+/// 按高度表与偏移算出窗口区间；`estimate` 只给未测行用。
+///
+/// `BlockWindow`（原文顶层块）与 `RowWindow`（译文行）共用同一套窗口算法，
+/// 避免两份前缀和/区间判断漂移。
+pub(crate) fn plan_heights(
+    heights: &[f32],
+    count: usize,
+    offset: f32,
+    view_h: f32,
+    estimate: impl Fn(usize) -> f32,
+) -> Plan {
+    let mut tops = Vec::with_capacity(count + 1);
+    let mut y = 0.;
+    tops.push(0.);
+    for index in 0..count {
+        let height = heights
+            .get(index)
+            .copied()
+            .filter(|height| *height > 0.)
+            .unwrap_or_else(|| estimate(index));
+        y += height;
+        tops.push(y);
+    }
+    let from = (offset - OVERSCAN).max(0.);
+    let to = offset + view_h + OVERSCAN;
+    // 与 [from, to) 相交的块:start 取起点在 from 之前的最后一块,end 取起点在 to 之前。
+    let start = tops.partition_point(|top| *top <= from).saturating_sub(1);
+    let end = tops
+        .partition_point(|top| *top < to)
+        .max(start + 1)
+        .min(count);
+    Plan {
+        start,
+        end,
+        total: y,
+        tops,
+    }
+}
+
+/// 译文行的高度表（行 = 一个对照/译文块）。
+#[derive(Default)]
+pub(crate) struct RowWindow {
+    heights: Vec<f32>,
+    range: Option<(usize, usize)>,
+}
+
+impl RowWindow {
+    /// 行数变化时截断尾部；编辑/回填通常保持前缀。
+    pub(crate) fn retain(&mut self, count: usize) {
+        if self.heights.len() > count {
+            self.heights.truncate(count);
+        }
+        self.range = None;
+    }
+
+    pub(crate) fn same_range(&self, start: usize, end: usize) -> bool {
+        self.range == Some((start, end))
+    }
+
+    pub(crate) fn set_range(&mut self, start: usize, end: usize) {
+        self.range = Some((start, end));
+    }
+
+    pub(crate) fn measure(&mut self, index: usize, height: f32) {
+        if self.heights.len() <= index {
+            self.heights.resize(index + 1, 0.);
+        }
+        self.heights[index] = height.max(1.);
+    }
+
+    pub(crate) fn plan(
+        &self,
+        count: usize,
+        offset: f32,
+        view_h: f32,
+        estimate: impl Fn(usize) -> f32,
+    ) -> Plan {
+        plan_heights(&self.heights, count, offset, view_h, estimate)
     }
 }
 
@@ -190,6 +246,23 @@ mod tests {
         // 标题与代码块都按类型估出正高度,不是统一的 0。
         assert!(plan.total > 0.);
         assert!(plan.tops.windows(2).all(|pair| pair[1] > pair[0]));
+    }
+
+    #[test]
+    fn row_window_plans_and_measures_rows() {
+        let mut window = RowWindow::default();
+        let plan = window.plan(10, 0., 300., |_| 100.);
+        assert_eq!(plan.start, 0);
+        assert_eq!(plan.end, 10);
+        assert!((plan.total - 1000.).abs() < 0.01);
+
+        window.measure(0, 500.);
+        let plan = window.plan(10, 1400., 300., |_| 100.);
+        assert!(plan.start > 0, "scrolled plan should skip early rows");
+        assert!((plan.total - 1400.).abs() < 0.01);
+
+        window.retain(3);
+        assert!((window.plan(3, 0., 300., |_| 100.).total - 700.).abs() < 0.01);
     }
 
     #[test]
