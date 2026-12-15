@@ -86,3 +86,4 @@ ADR-0001 把 KaTeX / Mermaid / HTML 白名单 / 远程图片 / tree-sitter 高�
 ## 更新记录
 
 - 2026-12-15:初稿(原版基线 / plinth 参考 / 本仓现状 / cpui 与许可核对)
+- 2026-12-15:路线修订:Phase-3 改走自研/适配(见 [ADR-0004](../adr/ADR-0004-self-built-markdown-upgrade.md) 与 [research/12](12-ArcMD与cpui渲染适配评估.md));本文事实保留作基线记录

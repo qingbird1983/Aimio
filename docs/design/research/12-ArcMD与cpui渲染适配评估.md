@@ -98,3 +98,4 @@
 
 - 2026-12-15:初稿(依赖归因、cpui API 核对、ArcMD 调研与排版规格对照)
 - 2026-12-15:补充 Winc(Same shaping stack + cpui-render,自研语法/排版/预览,GPL 只读)与 plinth-cpui(cpui 之外的自建 CPU UI 层,Apache-2.0 可参考/复制但需适配)事实
+- 2026-12-15:所有者确认走自研/适配路线:仅保留 gif/roxmltree 两项小依赖 + KaTeX OFL 字体,不引 tree-sitter/katex-rs/quick-xml/pele-rs/resvg/image;落 [ADR-0004](../adr/ADR-0004-self-built-markdown-upgrade.md) 与修订版 Phase-3 合同

@@ -71,9 +71,5 @@
 | ureq | 3.5(json + socks-proxy) | 翻译 provider HTTP(OpenAI 兼容+SSE)与更新通道 | 同步客户端贴 thread+mpsc+Waker 模型;**禁 tokio,HTTP 全仓唯一** | MIT OR Apache-2.0;否决 reqwest |
 | trash | 5 | 删除走系统回收站 | 原版口径:防不可逆误删;MIT | aimio-app |
 | winresource | 0.1 | 构建期嵌 .ico 与版本信息(Windows) | exe 图标/版本资源;仅 build-dependency | aimio-md/build.rs |
-| tree-sitter + tree-sitter-{markdown,javascript,typescript,python,rust,bash,sequel,json} | 0.2x(实施时锁定;原版 0.26/0.27) | 代码块语法高亮(8 语言),spans 缓存转 `rich_text` | 对齐原版高亮基线;MIT;仅 `aimio-app` 使用 | tree-sitter 社区 + 各 grammar 维护者 | 否决 plinth-syntax 静态规则(非语义级、视觉与原版有差) |
-| katex-rs / quick-xml | 0.3 / 0.37 | 公式 LaTeX → HTML DOM,供自绘布局引擎 | 对齐原版 KaTeX 方案;MIT;公式排版必选 | katex-rs 社区 / quick-xml | 否决 plinth 自实现 LaTeX 子集(覆盖与字体与原版不同) |
-| KaTeX 字体(20 ttf,随包资产) | 与上游 KaTeX 对应 | 公式字形与度量 | 公式自绘排版必需;上游为 SIL OFL 1.1(原版仓内 LICENSE 写 MIT,实施前核对) | Khan Academy / KaTeX | 否决系统字体(缺数学字形、度量不一致);随资产保留正确许可声明 |
-| pele-rs | 0.6(vendored,原版 vendor/ 迁入) | Mermaid 13 类图布局 → SVG | 对齐原版图表能力;MIT OR Apache-2.0 OR BSD-3-Clause OR 0BSD | 原版 vendored(保留 NOTICE) | 否决 plinth 自绘子集(类型少、视觉不同) |
-| resvg | 0.4x(实施时锁定) | SVG 栅格化为位图(Mermaid 输出 + 本地 SVG 图片) | cpui 无 SVG 渲染;一套依赖覆盖图表与图片;Apache-2.0 OR MIT | resvg 上游 | 否决自写 SVG 解析(plinth-preview 约 4.5k 行、体量过大) |
-| gif | 0.13(实施时锁定) | GIF 解码首帧为 RGBA(`Bitmap::from_rgba`) | 本地 GIF 图片支持;MIT/Apache-2.0;cpui 仅解码 png/jpeg/webp | gif 社区 | 否决 image 大包(仅需 GIF,避免与 cpui 解码重叠) |
+| gif | 0.14(实施时锁定;Winc/plinth 同版本线) | GIF 解码首帧为 RGBA(`Bitmap::from_rgba`) | 本地 GIF 图片支持;MIT/Apache-2.0;cpui 仅解码 png/jpeg/webp;成熟小库(闭包约 3 包) | gif 社区 | 否决 image 大包(仅需 GIF,避免与 cpui 解码重叠);否决自写 LZW/调色板/透明处理(不值得) |
+| roxmltree | 0.20(实施时锁定;Winc/plinth 同版本线) | 本地 SVG 图片的 XML 解析(受限 SVG 子集,自绘到 cpui `canvas`) | 极小纯 Rust XML 解析;MIT/Apache-2.0;Winc/plinth 同款 | roxmltree 社区 | 否决 resvg(约 70 包闭包 + 第二套 harfrust/skrifa 字体栈);否决自写 XML 解析(不值当);SVG 渲染自研不引渲染库 |

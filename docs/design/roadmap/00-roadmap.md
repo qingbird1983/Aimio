@@ -58,7 +58,7 @@
 | Q-115 | i18n app 侧归一(审计 10 遗留):`Provider*` 4 key 与 `preset_name()` 平行、语言/主题下拉硬编码改走 i18n | 交付:aimio-app 消费 i18n 文案;自验:单测 + 门禁全绿 | ✅ 2026-12-15(语言下拉走 LanguageZhCn/EnUs;编辑对话框标题与添加服务预设名走 Provider* 4 key;预设条目直接携带 ProviderKind 去掉按名反推;删除死 key ThemeLight/ThemeDark;新增单测 2 例) |
 | Q-116 | 删除 `node_at` / `block_at`(审计 10 精简遗留):无调用方、仅测试用的 `pub(crate)` API | 交付:删除实现与相关测试、md README 同步;自验:门禁全绿 | ✅ 2026-12-15(删除两方法及测试,保留字节偏移 slice 测试;md README 同步) |
 | Q-117 | 免费源 4xx body 透出(审计 10 遗留):google/microsoft 非 2xx 读 body 带原因(对齐 Q-111 口径) | 交付:状态原因透出 + 复现测试;自验:crate 测试 + 门禁全绿 | ✅ 2026-12-15(agent `http_status_as_error(false)`;非 2xx 限量读 body 提取 JSON error/message 或纯文本首行(HTML 跳过、160 字截断);google/microsoft 共用;2 例单测) |
-| **Phase-3:Markdown 能力升级** | W0 地基(preview 分发器 + 环节拆分 / aimio-md 解析扩展 / ADR-0003 + 依赖准入 / 样本文档与基准)→ W1 代码块(tree-sitter 8 语言 + 亮暗高亮 token 表 + 行号/复制/折行↔横滚)→ W2 公式(katex-rs 自绘 + KaTeX 字体)→ W3 Mermaid(pele-rs + resvg) + SVG/GIF/远程图片 → W4 HTML 白名单 + 脚注/引用解析 + `==高亮==` → W5 表格富文本/宽表横滚 + 图片 lightbox;核心优先可收缩 | [phase-3-markdown-upgrade.md](../plans/phase-3-markdown-upgrade.md)(**定稿 2026-12-15**) | 未开始(2026-12-15 所有者 grilling 三轮定稿;实施顺序 W0→W5,每批独立门禁 + 所有者目测;Mermaid/远程图片与 SVG·GIF/HTML/lightbox 若超预期可按批顺延记 backlog;编辑器行号/高亮本轮不做记 backlog) |
+| **Phase-3:Markdown 能力升级(自研/适配路线)** | W0 地基(preview 分发器 + 环节拆分 / aimio-md 解析扩展 / 排版规格对齐 ArcMD·Quiet.md / 仅 gif+roxmltree 准入与许可登记 / 样本文档与基准)→ W1 代码块(自研词法高亮适配 plinth-syntax + 亮暗高亮 token 表 + 行号/复制/折行↔横滚)→ W2 公式(自研 TeX 子集 + KaTeX OFL 字体)→ W3 Mermaid 自研高频子集 + SVG 基础子集 + GIF + 远程图片 → W4 HTML 白名单 + 脚注/引用解析 + `==高亮==` → W5 表格富文本/宽表横滚 + 图片 lightbox;不引入 tree-sitter/katex-rs/pele-rs/resvg | [phase-3-markdown-upgrade.md](../plans/phase-3-markdown-upgrade.md)(**定稿 2026-12-15,自研修订版**)、[ADR-0004](../adr/ADR-0004-self-built-markdown-upgrade.md) | 未开始(2026-12-15 所有者确认自研/适配路线,时间与工作量不是问题;W0~W5 全部完成、不预设顺延/缩减;实施顺序 W0→W5,每批独立门禁 + 所有者目测;编辑器行号/高亮本轮不做记 backlog) |
 
 > 2026-12-14:审计 08 修复批次(Q-090~Q-097、Q-099)**所有者实机验收通过**;
 > Q-098(CI / 更新通道)仍等外部条件。
@@ -95,7 +95,7 @@
 |---|---|---|---|
 | 视图 | **设置改为独立窗口**(原版口径) | ❓ 待所有者批准 | 原版 briefs/111 205447:设置是独立窗口(自绘顶栏:← / 导航开关 / 窗控),不是主区页面。触及 ADR 门槛(多窗口架构,adr/README §门槛 2),须先批准再写 ADR-NNNN、然后动代码。代价:多窗口主题/语言/配置同步、`close_requested` 分支、离屏截图(shot)需能渲染窗口壳。**当前实现保持主区页面**。 |
 | 视图 | **每个工作区独立的滚动容器**(各自滚动条;展开的树分剩余高度、容器内滚动) | ⏳ 顺延 | 所有者 2026-12-13 决定先做手风琴折叠;当前所有工作区共用一棵树一起滚。触发条件:工作区多到一棵树滚动不够用时实现 |
-| 渲染 | Markdown 后续项(任务列表勾选回写、表格复制、GIF 动画播放、文内标题锚点跳转/相对路径 Markdown 链接) | 待办 | Phase-3 明确不做(原版未实现/本轮排除);需要时另开 Q |
+| 渲染 | Markdown 后续项(任务列表勾选回写、表格复制、GIF 动画播放、文内标题锚点跳转/相对路径 Markdown 链接、完整 SVG/更多 Mermaid 图类型/LaTeX 子集外命令) | 待办 | Phase-3 明确不做(本轮只做常用子集 + 回退,原版未实现/本轮排除);需要时另开 Q |
 | 渲染 | 嵌套有序列表第二层起字母编号(原版 gpui-kit 固定行为,已知差异) | ⏳ 顺延 | Phase-3 保留数字编号;需要对齐原版时再评估 |
 | 编辑器 | 自定义富编辑器(行号 + tree-sitter 高亮) | 待办 | 参考 plinth-editor;Phase-3 明确本轮不做(需自建富编辑器或改 cpui textarea);触发条件:预览渲染升级稳定后或所有者另行指派 |
 | 宫格 | 快照管线精修(预取策略 / 多页快照 / 缩放过场动效) | 待办 | 初版(首屏单页 + 哈希缓存)随 Phase-1 W6 交付(cpui-test Harness 离屏,ADR-0002);精修项待其验收后评估 |
@@ -125,8 +125,8 @@
 | 2026-12-15 | **`reduce_motion` 做应用内可见开关**(外观页),不读 Windows 系统偏好 | 补齐「宫格弹簧不受 `theme.motion` 影响」的缺口,先给用户可用出口;系统偏好读取记 backlog 顺延 |
 | 2026-12-15 | **布局过渡手感先 `motion_lab` 原型由所有者目测定参**,再落 `ui/motion/layout.rs` 与宫格接入 | 手感是所有者裁决项(与宫格弹簧同一流程);先原型降低真实宫格反复调参返工 |
 | 2026-12-15 | **删除 `node_at` / `block_at`(不接线)** | 无调用方、仅测试覆盖的 `pub(crate)` API;将来按消费者加回(Q-116) |
-| 2026-12-15 | **Phase-3 范围定稿:原版 Markdown 基线 + 体验增强五项**,按价值分批 W0~W5;核心优先收缩(W0 + 代码块 + 公式 + 表格 + 脚注/引用 + `==高亮==` 必做;Mermaid / 远程图片与 SVG·GIF / HTML / lightbox 可顺延记 backlog);编辑器行号/高亮本轮不做 | 所有者 grilling 三轮确认(2026-12-15);详见 [phase-3 合同](../plans/phase-3-markdown-upgrade.md) |
-| 2026-12-15 | **渲染升级路线**:保留 markdown-rs AST + preview 拆块分发器/环节模块;新依赖 tree-sitter 8 语言、katex-rs 自绘、pele-rs + resvg、gif;远程图片经 aimio-update;不引 plinth-typeset、不新增 crate、不改配置 schema | 复用已验收窗口化与渲染基座;plinth-typeset 耦合 plinth-render 度量层;原版自家 math/pele-rs 可迁;新依赖先登记 standards/02 附录 A + [ADR-0003](../adr/ADR-0003-markdown-rendering-upgrade.md) |
+| 2026-12-15 | **Phase-3 范围定稿(自研修订版)**:功能加强不跟原版走,以 cpui 原生 + 自研/适配为主;W0~W5 全部完成、不预设顺延/缩减;排版规格对齐 ArcMD/Quiet.md;编辑器行号/高亮本轮不做 | 所有者 2026-12-15 确认:定位与原版 UI 已复刻;时间与工作量不是问题;详见 [phase-3 合同](../plans/phase-3-markdown-upgrade.md) |
+| 2026-12-15 | **渲染升级走自研/适配**(取代 ADR-0003 依赖路线):保留 markdown-rs AST + preview 分发器/环节拆分;高亮(plinth-syntax 适配)、TeX 子集、Mermaid/SVG 子集全部自研/适配 + cpui canvas;仅引 gif/roxmltree + KaTeX OFL 字体;不引 tree-sitter/katex-rs/quick-xml/pele-rs/resvg/image;远程图片经 aimio-update | 减少依赖、保留可自改性;cpui 已有 shaping/font/canvas 能力;resvg 与 cpui 字体栈重复;Winc GPL 只读思路,plinth Apache-2.0 可适配;见 [ADR-0004](../adr/ADR-0004-self-built-markdown-upgrade.md) 与 [research/12](../research/12-ArcMD与cpui渲染适配评估.md) |
 | 2026-12-15 | **体验增强规格**:代码块默认软折行 + 折行↔横滚按块会话内记忆、≥2 行行号不进复制、复制纯代码成功变勾;表格单元格富文本 + 宽表横滚;图片遮罩 lightbox(1x~3x);`==高亮==` 与语法高亮自建亮/暗 token 表由所有者目测定稿 | 所有者在范围题选择「基线 + 体验增强」并逐项规定;原版无此五项基准 |
 
 ## 5. 风险登记簿(仅保留活跃风险)
@@ -138,5 +138,6 @@
 | UI 返工工作量(整层 L0→L2) | 中 | Phase-1 先合同后实现,按页面清单逐页推进;组件层先行避免逐页拼原子元素;每页过所有者目测再进下一页 |
 | Winc GPL-3.0 传染红线 | 低 | 只读禁止复制;plinth/quiet-md 引用按许可证纪律保留声明(standards/03) |
 | 逻辑层与原版漂移(双仓并行演化) | 低 | 迁入即冻结;跨仓同步走显式 diff 而非记忆;漂移处在本仓 ADR 登记 |
-| 多新依赖与 vendored 体量(tree-sitter 家族 / katex-rs / pele-rs / resvg / gif)增大构建与许可合规面 | 中 | 先登记 standards/02 附录 A + ADR-0003;版本锁入 Cargo.lock;KaTeX 字体许可实施前核对并保留声明;保留 pele-rs NOTICE |
-| Markdown 新增块(高亮/公式/Mermaid/远程图片)在 immediate-mode 下的帧耗与首次栅格化卡顿 | 中 | 内容哈希缓存 + 后台线程 + `ui.waker()`;扩展 `md_window::estimate`;长文档 perf 基准守卫 16.7ms;必要时只渲染可见块 |
+| 自研覆盖度与质量(自写高亮 / TeX 子集 / Mermaid 子集 / SVG 子集)不足 | 中 | 设计稿先定子集边界;子集外回退源码/占位;样本覆盖;按 W 分批适配 plinth(Apache-2.0)并测试;后续按 backlog 扩展 |
+| 许可合规:适配 plinth(Apache-2.0)需保留版权/许可/来源;Winc(GPL-3.0)严禁复制/翻译/结构照搬;KaTeX 字体 SIL OFL 1.1 随包声明 | 中 | 按 standards/03 登记声明文件;Winc 只读思路;提交前人工复核来源与 check-secrets |
+| Markdown 新增块(高亮/公式/Mermaid/远程图片)在 immediate-mode 下的帧耗与首次布局/计算卡顿 | 中 | 内容哈希缓存 + 后台线程 + `ui.waker()`;扩展 `md_window::estimate`;长文档 perf 基准守卫 16.7ms;必要时只渲染可见块 |

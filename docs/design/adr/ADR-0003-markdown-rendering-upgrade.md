@@ -1,6 +1,8 @@
 # ADR-0003:Markdown 渲染升级路线——保留 markdown-rs、环节拆分与新依赖
 
-- 状态:生效
+> **已被 ADR-0004 取代(2026-12-15)**
+
+- 状态:已被 ADR-0004 取代
 - 日期:2026-12-15
 - 关联:[ADR-0001](ADR-0001-cpui-replatform.md)(渲染降级项) ·
   [research/11 Markdown 渲染基线与升级参考](../research/11-markdown-rendering-baseline.md) ·
