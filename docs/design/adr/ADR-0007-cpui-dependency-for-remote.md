@@ -74,5 +74,6 @@
   - 档位与颜色定义见 `docs/design/ui/typography.md` §1/§3（大标题 / 次标题 / 正文 / 说明）。
 - **图标档**（2026-12-16）：`ui/button.rs` 的 icon-only 按钮图标默认
   `muted_foreground`、悬停/按下渐到 `foreground`；带文字按钮的图标仍与文字同色。
-  与 `docs/design/ui/icon-system.md` §2 一致。
+  `ui/sidebar.rs`（设置页左导航）与 `ui/tree.rs`（文档侧栏文件树）的图标同规则：
+  默认浅，悬停/选中加深；文字保持 `foreground`。与 `docs/design/ui/icon-system.md` §2 一致。
 - `crates/cpui/src/platform/windows/file_dialog.rs`：既有未提交修改（所有者保留，vendor 前确认）。
