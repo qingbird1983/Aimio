@@ -247,7 +247,7 @@ const LIGHT: Palette = Palette {
     divider: 0x1f2329,
     // `==高亮==` 底色（亮黄，黑字可读；所有者目测定稿后只改这里）。
     highlight_bg: 0xfff3a3,
-    // 表格边线（比通用 border 深一档，保证表头底色上仍清晰可见；待所有者目测定稿）。
+    // 表格边线（比通用 border 深一档，保证表头底色上仍清晰可见；2026-12-15 所有者实机验收定稿）。
     table_border: 0xc7ccd4,
 };
 

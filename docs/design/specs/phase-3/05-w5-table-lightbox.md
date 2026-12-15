@@ -1,6 +1,6 @@
 # Phase-3 W5 设计稿：表格自研布局 + 图片 lightbox
 
-- 状态：实现完成（待所有者实机目测）
+- 状态：验收通过（2026-12-15 所有者实机目测）
 - 日期：2026-12-15
 - 关联：[Phase-3 合同](../../plans/phase-3-markdown-upgrade.md) · [W0 设计稿](00-w0-foundation.md) · [W4 设计稿](04-w4-html-footnotes-highlight.md) · [ADR-0004](../../adr/ADR-0004-self-built-markdown-upgrade.md) · [02-app-modules](../../../architecture/02-app-modules.md) · [standards/10](../../standards/10-ui-delivery.md)
 - 何时读：维护表格渲染/列宽/宽表滚动，或图片 lightbox 交互前
@@ -41,7 +41,7 @@
   - 宽表（>5 列）：`ui.scroll().flex_row().w_fill()`（横向滚动，高度随内容）包
     `ui.column().w(total)`；≤5 列直接 `ui.column().w(total)`（总宽 = 可用页宽）。
   - 边线：表格专用色 `DocumentColors.table_border`（亮 `#c7ccd4` / 暗 `#4b5563`，比通用
-    `border` 深一档，保证表头底色上清晰可见；待所有者目测定稿）。外框 1px `rounded(radius)`
+    `border` 深一档，保证表头底色上清晰可见；2026-12-15 所有者实机验收定稿）。外框 1px `rounded(radius)`
     边线以绝对定位覆盖层画在表头底色之上（否则父边框会被表头背景盖住）；表头行
     `bg(colors.code_bg).rounded_t(radius)`；表头下与数据行间 1px 横线；每行单元格之间 1px
     列竖线（`items_stretch` 撑满行高）。不设 `overflow_hidden`（避免 cpui 主轴 clip 高度塌缩）。
@@ -134,12 +134,12 @@
   （W4 基线 open 18.6ms / p50 1.2 / p95 1.7 / max 1.8ms）。
 - [x] 门禁：fmt / clippy（`--workspace --all-targets --locked -D warnings`）/ check / test
   workspace / check-size / check-secrets 全绿（check-size 仅既有 briefs/tmp 提醒）。
-- [ ] 所有者实机目测（待验收）
-- 证据分级：自动化测试 passed；perf passed；shot 已生成；所有者实机目测 not run（待所有者）。
+- [x] 所有者实机目测（2026-12-15 验收通过；`table_border` 亮 `#c7ccd4` / 暗 `#4b5563` 定稿）
+- 证据分级：自动化测试 passed；perf passed；shot 已生成；所有者实机目测 passed（2026-12-15）。
 - 验收前反馈调整（2026-12-15 所有者）：
   1. 参考 Trove 研究方向重排列宽：≤5 列按文档页宽铺满（内容量权重 1~6 份），>5 列每列最小
      9em 并横向滚动；每行单元格之间加 1px 列竖线。
   2. 表头边线几乎看不到：新增 `table_border` 亮/暗 token（亮 `#c7ccd4` / 暗 `#4b5563`），
-     外框边线改为覆盖层画在表头底色之上，表头/行间/列间分隔线统一用该色。
+     外框边线改为覆盖层画在表头底色之上，表头/行间/列间分隔线统一用该色（P-021）。
 - 已知限制：单元格内行内公式走文本回退（不自绘混排）；HTML `<table>` 仍按块内文本/图片流渲染；
   超大表格未做行虚拟化（整表声明，常规规模表格无碍）。

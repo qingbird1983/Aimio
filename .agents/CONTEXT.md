@@ -2,94 +2,62 @@
 
 > 模板文件:每轮会话收尾**整体重写**本卡(覆盖式,不追加),≤ 150 行(规则见 `.agents/README.md`)。
 
-- 更新:2026-12-15(会话主题:**W5 实现+自验完成，待所有者实机目测；Phase-3 收尾待做**)
+- 更新:2026-12-15(会话主题:**Phase-3 收官：W5 验收通过、A1~A9 全过、阶段报告定稿**)
 
 ## 当前状态(对照 roadmap 看板)
 
 - 治理级别:T2(标准)· 模板版本:v2.1。Phase-1/Phase-2 已验收。
-- **Phase-3 合同**(`docs/design/plans/phase-3-markdown-upgrade.md`):W0~W5;只新增 `gif`+`roxmltree`
-  (已入 `aimio-app [dependencies]`),其余禁引。W0/W1/W2/W3/W4 完成并验收。
-- **W5 实现 + 自验完成（待所有者实机目测）**，设计稿
-  `docs/design/specs/phase-3/05-w5-table-lightbox.md`：
-  - 表格（`preview/table.rs`，新环节；参考 Trove 方向 + 验收前反馈调整）：取代 cpui table；
-    每列按最长单元格字符数取权重 `1+5*len/最长`（最长约 6 份、短约 1 份）；**≤5 列**
-    （`TableSpec.max_auto_columns=5`）按文档页宽铺满，**>5 列**每列最小可读宽 144（9em × 正文
-    16，`min_col_width`）并进 `ui.scroll().flex_row().w_fill()` 横向滚动（不压缩/不裁切）；
-    每行单元格间 1px 列竖线 + 行间/表头下 1px 横线，统一用新 token `colors.table_border`
-    （亮 `#c7ccd4` / 暗 `#4b5563`，待所有者目测定稿）；外框 `rounded(8)` 边线用绝对定位覆盖层
-    画在表头底色上（否则被表头背景盖住）；表头 `colors.code_bg` + 顶部圆角；单元格
-    `md_inline::render_cell_runs`（粗/斜/删/内联码/链接/高亮/脚注，表头整格加粗），GFM 对齐
-    （text_align），链接点击复用 `click_link`；`TableSpec` 新增
-    `radius/border/min_col_width/max_auto_columns`（`md_extra.rs` 移除旧表格）。
-  - 图片 lightbox（`preview/lightbox.rs` + `App.lightbox`）：`md_image::draw_content` 位图/SVG
-    `response.clicked()` → `lightbox.open(content.clone(), alt)`（本地/data/SVG/GIF/远程 Ready
-    同路由；HTML `<img>` 也可点；占位不可点）；`CodeCtx` 加 `lightbox: &mut Lightbox`（panes/
-    translate_view take/restore）；根层遮罩 `#000000` α0.78 全窗（`title_bar::root` 之后
-    `lightbox::render(self, ui)`）；1x 等比适配（只缩小不放大，四周 48px 留白）居中；右上 36×36
-    圆形关闭按钮 / 点遮罩 / Esc（`take_key`）关闭；底部控制条 `−`/百分比/`+`/`1x`（步进 0.25，
-    滚轮 `zoom *= exp(-scroll*0.002)`，clamp 1~3，1x 时 pan 归零）；放大后拖动平移并按溢出
-    收界；lightbox 打开时 `shortcuts::handle_actions` 跳过（模态）；`switch_to`/`clear_document`
-    关闭 lightbox；i18n 新增 `LightboxClose/ZoomIn/ZoomOut/ZoomReset`。
-  - 自验证据：lib 147 例（新增 table 权重/≤5 列铺满/>5 列横滚 5、lightbox 3、TableSpec/
-    table_border 断言）；集成 `tests/w5_table_lightbox.rs` 2 例（富文本/链接/GFM 对齐墨迹/
-    表头底色与 table_border 边线像素/宽表横向滚动；lightbox 打开/遮罩/1x 居中/按钮 ±25%/
-    滚轮到 300%/拖动 (+48,+36)/Esc/遮罩/关闭按钮）；shot `tmp/shots/w5-table-{light,dark}.png`、
-    `tmp/shots/w5-lightbox.png`（样本 `tmp/samples/w5.md`）；perf preview open 12.8ms、steady
-    p50 1.3 / p95 1.4 / max 1.6ms PASS；门禁 fmt/clippy/check/test/check-size/check-secrets
-    全绿（check-size 仅既有 briefs/tmp 提醒）。
-  - 验收前反馈调整（2026-12-15 所有者）：① 参考 Trove：行间/列竖线、内容量权重列宽、≤5 列
-    铺满、>5 列横向滚动；② 表头边线几乎看不到 → 新增 `table_border` token + 外框覆盖层。
-  - 已知限制：单元格内行内公式走文本回退（不自绘混排）；HTML `<table>` 仍按块内文本/图片流
-    渲染；超大表格无行虚拟化（整表声明）。
-- **Phase-3 收尾待做（W5 验收通过后）**：写 `docs/design/specs/phase-3/report.md`（阶段验收
-  A1~A9 逐条 passed/failed/skipped/blocked/not run、体量核对、standards/09 规范复查、已知
-  限制/backlog 结转）；roadmap Phase-3 收尾状态与 §1.2 是否折叠（项目未发布，里程碑摘要按惯例
-  不折叠）；A9 文档同步核对（research/11/12、ADR-0004、附录 A、THIRD-PARTY-NOTICES、pages.md、
-  CHANGELOG）。W4/W5 新增已记：W4 高亮底色已定稿、W5 表格/lightbox 待目测。
+- **Phase-3 ✅ 完成并验收（2026-12-15）**：A1~A9 全部通过，阶段报告
+  `docs/design/specs/phase-3/report.md` 已定稿；路线图「进行中 / 待验收」当前为空，下一步待
+  所有者从 backlog（未实现 / 部分实现 / 顺延·阻塞）指派。
+- 合同 `docs/design/plans/phase-3-markdown-upgrade.md` W0~W5 已落位：
+  - W0：`preview/` 分发器 + 环节模块（code/math/mermaid/html/md_image/footnote/table/lightbox）；
+    `aimio-md` math/高亮/脚注与引用解析；`document_theme` 排版规格表（所有者 shot 目测定稿）；
+    仅新增 `gif` 0.14.2 + `roxmltree` 0.20.0（附录 A 已登记）；plinth Apache-2.0 / KaTeX OFL 声明。
+  - W1：自研词法高亮（`preview/highlight/`）+ 代码块标题栏/行号/复制/折行↔横滚按块会话记忆；
+    配色所有者实机定稿。
+  - W2：自研 TeX 子集（`preview/math/`）+ 随包 KaTeX 20 字体；块级/行内混排，子集外回退。
+  - W3：Mermaid 子集 flowchart/sequence/pie、SVG 基础子集、GIF 首帧、远程图片经
+    `aimio-update::remote_image`（缓存/清理/代理）；W3 反馈修正已合入。
+  - W4：HTML 白名单（align/h1-h6/details/width/picture 暗色源）、脚注编号+`↩` 回链+滚动、
+    引用式链接/图片、`==高亮==`（亮 `#fff3a3`/暗 `#5c4a1a` 定稿）。
+  - W5：表格 `preview/table.rs`（参考 Trove：内容量权重列宽 `1+5*len/最长`、≤5 列铺满页宽、
+    >5 列每列最小 144 横向滚动、行间/表头横线与列竖线、专用边线 `table_border` 亮 `#c7ccd4`/
+    暗 `#4b5563` 定稿、外框用绝对定位覆盖层画在表头底色上、富文本单元格、GFM 对齐）；图片
+    lightbox `preview/lightbox.rs` + `App.lightbox`（遮罩/Esc/点遮罩/关闭按钮、1x~3x 滚轮+按钮、
+    拖动平移、模态快捷键门控、切文档关闭）。所有者实机目测验收通过（2026-12-15）。
 
 ## 上一轮完成了什么(3~5 条)
 
-- W5 实现：自研表格（`preview/table.rs`）富文本单元格/内容量权重列宽（≤5 列铺满、>5 列最小
-  144 横滚）/GFM 对齐/行间列竖线/`table_border` 边线（外框覆盖层画在表头底色上，表头边线
-  清晰）/表头底色圆角；图片 lightbox（全窗遮罩、Esc/点遮罩/按钮关闭、1x~3x 滚轮+按钮缩放、
-  拖动平移、模态快捷键门控、切文档关闭）。
-- 测试：lib 147 例 + 集成 `tests/w5_table_lightbox.rs` 2 例；workspace 全绿；xtask 样本表格
-  加富文本单元格与加长宽表（断言更新）。
-- 视觉/性能：shot `tmp/shots/w5-table-{light,dark}.png`/`w5-lightbox.png`；perf long.md
-  preview steady p50 1.3 / p95 1.4 / max 1.6ms PASS（W4 基线 p50 1.2/p95 1.7/max 1.8）；
-  含验收前反馈调整（列竖线/权重列宽/5 列阈值/table_border）。
-- 文档：`specs/phase-3/05-w5-table-lightbox.md`、architecture/02-app-modules（`table.rs`/
-  `lightbox.rs` 登记 + 接缝表更新，守 300 行）、roadmap、pages.md、CHANGELOG、P-020、CONTEXT。
-- 路线图整理（2026-12-15）：已完成项压成一行结论；新增「看板规则（防流水账）」并同步
-  standards/06 §4、standards/08 §6、AGENTS.md；backlog 按未实现/部分实现/顺延·阻塞/不做分类澄清
-  （含 W3~W5 已知限制、Q-098/§10 阻塞、部分实现项的缺口）。
-- 门禁：fmt / clippy（`--workspace --all-targets --locked -D warnings`）/ check / test
-  workspace / check-size / check-secrets 全绿；所有者实机目测 **not run（待进行）**。
+- W5 验收通过记录：`05-w5-table-lightbox.md` 状态/验收/`table_border` 定稿、`pages.md`、roadmap
+  移入已完成（W0~W5 一行）、CHANGELOG、决策日志（W5 表格 Trove 方向）。
+- Phase-3 阶段报告 `docs/design/specs/phase-3/report.md`：A1~A9 全部 passed、UI 走查、架构
+  接缝、体量核对、standards/09 规范复查、已知问题/风险、对下阶段影响、文档更新清单。
+- 合同 `phase-3-markdown-upgrade.md` §5 勾选 A1~A9 并记验收结论；`architecture/overview.md`
+  补「Phase-3 渲染能力增强差异清单」。
+- 沉淀 P-021（父容器圆角边框会被子视图背景覆盖，外框需最后声明的覆盖层）。
+- 修正 `scripts/check-secrets` 排除 `target/` 构建产物（此前扫 800+ fingerprint JSON 卡住）。
 
 ## 下一步(下会话从这里开工)
 
-1. **等所有者 W5 实机目测**：重点看表格（富文本单元格/表头底色与圆角/列宽比例/GFM 对齐/
-   宽表横向滚动不压缩）与 lightbox（点击图片打开、1x 居中、按钮与滚轮缩放 1x~3x、放大后
-   拖动平移、Esc/点遮罩/关闭按钮退出、遮罩下正文不滚动/快捷键不穿透）。有反馈按 W3/W4 惯例
-   修并记录；通过后把设计稿状态/验收记录、roadmap、CHANGELOG、pages.md 的「待所有者实机
-   目测」改为通过。
-2. **Phase-3 收尾**：写 `specs/phase-3/report.md` + 规范复查（standards/09）+ A1~A9 逐条
-   证据汇总 + 体量核对；核对 A9 各类文档同步；更新 roadmap Phase-3 状态。
-3. Phase-1 §10 blocked / Q-098 仍待外部条件；tmp 文件数与 briefs 超软上限既有提醒待所有者决定。
+1. **等所有者指派下一任务**（从 roadmap §3 backlog 取项）；开工先过 §2.2 债务清点，按双轨判定
+   建 Phase 或 Q 行。
+2. 发布准备相关（Q-098 外部条件、安装包/`.md` 关联、应用内更新 UI）与功能 backlog 均可选；
+   仓库管理第二场景涉架构须先立 ADR。
+3. 收尾常规：重写 CONTEXT、沉淀 pitfalls、门禁 + `check-size`/`check-secrets`
+   （Windows 用 `C:\Program Files\Git\bin\bash.exe`；`bash` 默认是 WSL 桩）。
 
 ## 未决问题
 
-- 表格：单元格内行内公式不做自绘混排（走文本回退）；HTML `<table>` 不解析为 GFM 表格；超大表
-  未做行虚拟化（常规规模无碍，如需再开 Q）。
-- lightbox：只显示已解码内容（加载中/失败占位不可点）；远程图片真实网络路径沿用 W3 已验证链路。
-- W4 已知限制延续：HTML align 跨 Markdown 顶层块不传播；脚注定义多段/列表合并为行内；
-  `↩` 只跳首次引用；`sub/sup` 无基线偏移。
-- ArcMD 本地大 SVG 圆弧/CSS/`use` 支持见 backlog（W3 子集外占位，合同允许）。
-- `md_window::estimate` 对 HTML/表格/图片为粗估（实测回填）；编辑中窗口化跳动可后续做锚定
-  滚动优化（非阻塞）。
-- Phase-1 卸载式清理 blocked;Q-098 更新源仍指原项目;cpui `ui.image` 转场帧不渲染;Switch
-  场景树行 press 不可达;分屏滚动同步/译文滚动目录高亮待做;目录面板 docked 需 ≥1660;models.dev
-  首次为空;设置页返回入口宽度 256;briefs 100 超上限、tmp 文件数待清。
+- 已知限制（已在 roadmap §3.1 backlog）：SVG 圆弧/`use`/CSS 类、Mermaid 子集外图类型、LaTeX
+  子集外命令、HTML align 跨 Markdown 顶层块、脚注定义多段/列表与多次引用回链、`sub/sup` 基线
+  偏移、表格单元格行内公式/HTML `<table>`/大表行虚拟化、含行内公式段落选区复制。
+- 发布外部条件：Q-098（CI 改 windows + cpui 路径、更新源指向原项目）顺延；Phase-1 §10
+  卸载式清理 blocked（应用未安装过）；`.github/workflows/ci.yml` 触发策略顺延。
+- 框架/环境：cpui `ui.image` 转场首帧不渲染；目录面板停靠需窗口宽 ≥1660；`models.dev` 首次
+  缓存为空；设置页返回入口固定 256；分屏滚动同步/译文目录滚动高亮未接；Switch 场景树行 press
+  不可达；每包 README 缺 app 与顶层入口。
+- 本地目录既有提醒：`briefs/` 100 超软上限（所有者自管，不提醒清理）、`tmp/` 93 文件（可清）。
 
 ## 偏差登记(按 standards/04 §5 自毁式流程)
 
@@ -99,34 +67,28 @@
 
 ## 关键提醒(坑/规范变更/易错点)
 
-- **Phase-3 红线**:只新增 `gif`/`roxmltree`;禁 tree-sitter/katex-rs/quick-xml/pele-rs/resvg/
-  image;不新增 crate;不改配置 schema;网络只在 `aimio-update`(ureq+代理)。
-- **W5 表格**：`TableSpec` 是列宽/圆角/边框唯一真源；宽表依赖 `ui.scroll().flex_row().w_fill()`
-  包固定宽内容；外框不设 `overflow_hidden`（避 W1 主轴 clip 塌缩）；表格行高 `.min_h(42)` +
-  cell `.justify_center()`；单元格富文本入口 `md_inline::render_cell_runs`。
-- **W5 lightbox（P-020）**：遮罩根必须在 `title_bar::root` 之后声明、且用
-  `children_with_response` 注册命中才挡下层点击/滚动；Esc 用 `ui.take_key` 消费；打开时
-  `App::ui` 跳过 `shortcuts::handle_actions`；`pan`/`zoom` 纯函数收界单测在 `lightbox.rs`。
-- **W4 坑（P-019）**:cpui `rich_text` 默认按内容收缩宽，`.text_align(...)` 必须配合
-  `.w_fill()` 才对居中/右对齐生效；布局测试用暗色墨迹范围断言对齐。
-- **W4 接口**：`click_link` 槽类型是 `Option<LinkClick>`（`Translate` / `FootnoteDef(u32)` /
-  `FootnoteRef(u32)`）；脚注点击在 `render_document` 末尾解析成顶层块索引写入
-  `OutlineMap.link_jump`，`panes.rs` 复用 `jump_row/jump_frames/jump_last` 对齐循环；
-  `CodeCtx.footnotes` 每帧由 `render_document`/`render_markdown` 按文档重建；译文视图只消费
-  `LinkClick::Translate`。
-- **W4 Definition 块**：`render_document` 跳过不渲染且保持 `previous_after` 不断相邻间距；
-  `md_window::estimate` = 1px；`render_markdown` 译文行内仍为空臂（行间 pb 保留）。
-- **cpui 响应矩形滞后一帧(P-018)**:窗口化/滚动测量只在连续同窗口帧回填;跳转要「请求偏移
-  提前写入 preview_scroll + 移动后等一帧 + 按实际渲染对齐」；`scroll.rect()` 在滚动区返回 0，
-  对齐用 `page.top`。`window.measure(index, rect.h)` 在窗口变化帧会写错块高。
-- **HTML 环节**:`NodeKind::Html` 既是块级也是内联节点;段落含图片走 `html::render_paragraph`;
-  `ui.flow()` 流式需要 `ImageOptions.compact=true` 让 `md_image` 不 `w_fill`;HTML 图片不显示
-  alt 题注;`align` 在 `html/build.rs` 用 `Option<Align>` 继承（图片无显式对齐默认 Center）。
-- **SVG**:渐变用首个 stop 近似;`<image>` 跳过;`fill/stroke="url(#id)"` 未定义=透明;不要
-  再把 `url()` 当错误;`<rect rx>`/CSS class/`<use>`/`A` 圆弧未支持。
-- **许可**:plinth Apache-2.0 适配保留声明;Winc GPL 只读;KaTeX 字体 OFL;THIRD-PARTY-NOTICES
-  入口。`standards/02 附录 A` 已记 gif/roxmltree 锁定版本。
-- **cpui 画布/主题/动效/缓存/网络等**:沿用先前 P-001~P-020 与各 standards;文档与单文件
-  行数硬卡 `scripts/check-size`(活文档 ≤300 行、源文件 ≤600 行、CONTEXT ≤150 行)。
-- **收尾三件套**:重写 CONTEXT + 沉淀 pitfalls + `check-size`/`check-secrets`(Windows 用
-  `C:\Program Files\Git\bin\bash.exe`;`bash` 默认是 WSL 桩);tmp/ 调试产物可清。
+- **Phase-3 红线（后续仍生效）**:只新增 `gif`/`roxmltree`;禁 tree-sitter/katex-rs/quick-xml/
+  pele-rs/resvg/image;不新增 crate;不改配置 schema;网络只在 `aimio-translate`/`aimio-update`
+  （ureq+代理）;cpui 只在 `aimio-app`。
+- **看板防流水账规则**：路线图只记「要实现什么 + 完成情况/去向」，过程细节归 CHANGELOG /
+  设计稿 / CONTEXT / git（规则见 roadmap 顶部、standards/06 §4、08 §6、AGENTS.md）。
+- **体量**：`docs/architecture/02-app-modules.md` 已 299 行（上限 300），下阶段加内容前先精简。
+- **渲染环节**：`md_view` 只做块分发；样式/尺寸常量集中在 `document_theme`（`TableSpec`/
+  `DocumentColors`/`TYPOGRAPHY`/`DiagramColors`/`SyntaxColors`）；新增块按环节模块接口扩展。
+- **表格（W5）**：`TableSpec` 是列宽/圆角/边框唯一真源；>5 列依赖 `ui.scroll().flex_row().w_fill()`
+  包固定宽内容；外框用绝对定位覆盖层、不设 `overflow_hidden`（避主轴 clip 塌缩）；表头底色会
+  盖住父边框（P-021）。
+- **lightbox（P-020）**：遮罩根必须在 `title_bar::root` 之后声明且 `children_with_response` 注册
+  命中才挡下层；Esc 用 `ui.take_key`；打开时跳过 `shortcuts::handle_actions`。
+- **W4 坑**：cpui `rich_text` 默认按内容收缩宽，`.text_align` 需配 `.w_fill()`（P-019）；
+  `LinkClick` 枚举（`Translate`/`FootnoteDef`/`FootnoteRef`），`Definition` 块隐藏且估高 1。
+- **W3 坑**：`remote_image` 只在可见块触发、会话去重失败不重试；SVG 渐变取首个 stop、`<image>`
+  跳过；`BlockWindow` 响应矩形滞后一帧（P-018），窗口化测量只在同窗口帧回填；目录跳转走
+  「估计偏移提前写 + 等窗口稳 + 按实际渲染对齐」循环。
+- **W2/W1 坑**：cpui 画布文字坐标是左上角且不裁剪（P-015）；自定义字体栈上限 8、不自动选斜体
+  面（P-016）；ureq 默认把非 2xx 当 Err 拿不到状态码（P-017）；公式/高亮缓存按源码+样式/宽度
+  做 LRU。
+- **许可**：plinth 适配保留 Apache-2.0 声明；Winc GPL 只读；KaTeX OFL；`THIRD-PARTY-NOTICES.md`
+  入口；`standards/02` 附录 A 锁定 gif/roxmltree。
+- **收尾三件套**：重写 CONTEXT + 沉淀 pitfalls + `check-size`/`check-secrets`；提交授权：自测
+  合格后主动 commit，推送/分支/PR/发布须所有者明确要求。

@@ -68,7 +68,7 @@ fi
 
 # 3) 账本：ADR（单篇 ≤100 行；篇数只报 INFO）与 research（≤300 行）
 ledger_total=0
-for f in docs/adr/ADR-*.md docs/research/*.md; do
+for f in docs/design/adr/ADR-*.md docs/design/research/*.md; do
   [ -f "$f" ] || continue
   case "$f" in *TEMPLATE*|*template*) continue ;; esac
   ledger_total=$((ledger_total + 1))

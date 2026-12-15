@@ -55,4 +55,9 @@ xtask ── aimio-md / aimio-translate / aimio-i18n(纯逻辑,无 UI)
 1. **渲染降级项**:侧栏毛玻璃(cpui 无模糊)→ 纯色;宫格缩略快照(无离屏渲染 API)→
    文本微缩卡;编辑器 tree-sitter 高亮(textarea 无富文本)→ 后续自定义编辑器阶段。
 2. **环境变量/目录**:前缀 `AIMIO_MD_*`;配置目录 `Aimio-MD`。
-3. 其余功能面(翻译/缓存/导出/文件操作/配置 schema/i18n 文案)与原版一致。
+3. **Phase-3 渲染能力增强(不跟随原版)**:自研词法高亮与代码块标题栏/行号/复制/折行切换、
+   TeX 子集公式(KaTeX OFL 字体)、Mermaid 子集/SVG 子集/GIF 首帧/远程图片(aimio-update)、
+   HTML 白名单/脚注与引用解析/`==高亮==`、表格自研布局(内容量权重列宽、≤5 列铺满、>5 列横滚、
+   列竖线)与图片 lightbox;子集边界与回退见 [phase-3 合同](../design/plans/phase-3-markdown-upgrade.md),
+   环节落位见 [02-app-modules](02-app-modules.md)。
+4. 其余功能面(翻译/缓存/导出/文件操作/配置 schema/i18n 文案)与原版一致。

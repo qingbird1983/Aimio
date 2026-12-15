@@ -7,12 +7,18 @@
 
 ### Changed
 
+- **Phase-3 阶段收尾（2026-12-15）**：W5 所有者实机目测验收通过（`table_border` 亮 `#c7ccd4` /
+  暗 `#4b5563` 定稿），Phase-3 验收 A1~A9 全部通过，阶段进度报告定稿
+  `docs/design/specs/phase-3/report.md`；`docs/architecture/overview.md` 补 Phase-3 渲染能力
+  增强差异说明；沉淀 P-021（父容器边框会被子视图背景覆盖）。
 - **路线图看板整理与防流水账规则（2026-12-15）**：`docs/design/roadmap/00-roadmap.md` 已完成项
   压缩为一行结论；backlog 按「未实现 / 部分实现 / 顺延·阻塞 / 不做」分类排查并补齐 W3~W5 已知
   限制；规则写入 roadmap 顶部、standards/06 §4、standards/08 §6 与 AGENTS.md（看板只记要实现
   什么 + 完成情况/去向，过程细节归 CHANGELOG / 设计稿 / CONTEXT / git）。
 - **`scripts/check-secrets` 排除 `target/` 构建产物**：不再扫描 cargo 产出的 JSON（此前会扫到
   800+ 个 fingerprint 文件并可能卡住），扫描范围回到仓库文本文件。
+- **`scripts/check-size` 账本检查路径修正**：改查 `docs/design/adr/ADR-*.md` 与
+  `docs/design/research/*.md`（原写 `docs/adr`、`docs/research` 导致账本统计恒为 0、超长不拦截）。
 
 ### Fixed
 
@@ -40,14 +46,14 @@
 
 ### Added
 
-- **表格自研布局 + 图片 lightbox(W5,Phase-3,2026-12-15;实现+自验完成,待所有者实机目测)**:
+- **表格自研布局 + 图片 lightbox(W5,Phase-3,2026-12-15;所有者实机目测验收通过)**:
   - 表格（`preview/table.rs`，取代 cpui table；参考 Trove 方向并在验收前按所有者反馈调整）：
     每列按最长单元格字符数计算内容量权重（`1 + 5*len/最长`，最长列约 6 份、短列约 1 份）；
     **≤5 列**按文档页宽铺满（权重分宽），**>5 列**每列保持最小可读宽 144（9em × 正文 16）并
     包进 `ui.scroll().flex_row()` 横向滚动容器（不压缩、不裁切）；每行单元格之间加 1px 列竖线，
     表头行 `code_bg` 底色 + 顶部圆角，表头下与行间 1px 横线，外框 `rounded(8)` 边线以绝对定位
     覆盖层画在表头底色之上；新增表格专用边线色 `DocumentColors.table_border`（亮 `#c7ccd4` /
-    暗 `#4b5563`，保证表头边线清晰可见，待所有者目测定稿）；单元格行内富文本
+    暗 `#4b5563`，保证表头边线清晰可见，已随验收定稿）；单元格行内富文本
     （`md_inline::render_cell_runs`：粗/斜/删/内联码/链接/高亮/脚注，表头整格加粗）、GFM 对齐
     （Start/Center/End）、单元格链接点击复用 `click_link`；`TableSpec` 新增
     `radius/border/min_col_width/max_auto_columns`。
@@ -113,7 +119,8 @@
   - 测试：Mermaid 5 例 + SVG 5 例 + 图片解码 4 例 + `aimio-update` 远程图片 5 例（本地 mock
     server：非 http(s)/成功缓存/超限/非 2xx/重定向/清理）+ 布局测试 `tests/diagrams_images.rs`
     3 例；离屏 shot `tmp/shots/w3-mermaid-{light,dark}.png` / `w3-images.png`；perf preview
-    steady p50 1.2 / p95 1.3 / max 1.5ms PASS。远程图片真实网络与代理链路待所有者实机验证。
+    steady p50 1.2 / p95 1.3 / max 1.5ms PASS。远程图片真实网络与代理链路经实机验证（ArcMD
+    README 远程徽章实测下载缓存并显示）。
 
 - **公式渲染(W2,Phase-3,2026-12-15;所有者实机目测验收通过)**:
   - 自研 TeX 子集解析与盒子布局(适配 plinth `plinth-markdown` math 解析器与 `plinth-typeset`

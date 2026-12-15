@@ -78,33 +78,47 @@
 > 逐条可执行;验收结果如实记录(passed / failed / skipped / not run,不混用)。
 > 阶段报告写 `docs/design/specs/phase-3/report.md`。
 
-- [ ] A1(一票否决)门禁:`cargo fmt --check` / `clippy --workspace --all-targets -D warnings` /
+- [x] A1(一票否决)门禁:`cargo fmt --check` / `clippy --workspace --all-targets -D warnings` /
       `cargo check --workspace --all-targets` / `cargo test --workspace --locked` /
       `bash scripts/check-size` / `bash scripts/check-secrets` 全绿。
-- [ ] A2 W0 地基:`preview/` 为分发器 + 环节模块且既有渲染行为零回归;`aimio-md` 的 math /
+      —— 2026-12-15 全绿（check-size 仅既有 briefs/tmp 软提醒）。
+- [x] A2 W0 地基:`preview/` 为分发器 + 环节模块且既有渲染行为零回归;`aimio-md` 的 math /
       `==高亮==` / 脚注与引用解析有单测且块切分/哈希键与原文偏移不漂移;`document_theme` 单一排版
       规格表经所有者目测确认;standards/02 附录 A 仅新增 `gif`/`roxmltree`,plinth Apache-2.0 与
       KaTeX OFL 声明齐备;样本文档可生成并可离屏渲染。
-- [ ] A3 W1 代码块:自研词法高亮覆盖常用语言 + 原版 8 种、未知语言回退(无 tree-sitter);
+      —— 2026-12-15 通过：W0 设计稿 §7 验收记录；排版规格表所有者 shot 目测确认。
+- [x] A3 W1 代码块:自研词法高亮覆盖常用语言 + 原版 8 种、未知语言回退(无 tree-sitter);
       2 行及以上行号不进复制;复制纯代码成功态;默认软折行 + 横滚切换且按块会话内记忆;语言标签;
       高亮 token 经所有者实机目测定稿;长代码块性能不回退。
-- [ ] A4 W2 公式:TeX 子集块级/行内渲染正确、子集外命令回退源码/原文可见;KaTeX 字体(OFL 1.1)
+      —— 2026-12-15 通过：所有者实机目测验收（token 配色定稿）；W1 设计稿 §8。
+- [x] A4 W2 公式:TeX 子集块级/行内渲染正确、子集外命令回退源码/原文可见;KaTeX 字体(OFL 1.1)
       随包加载且声明保留;单测 + shot + 所有者实机目测;长文档帧预算不回归;未引入 katex-rs/quick-xml。
-- [ ] A5 W3 Mermaid + 图片:自研 Mermaid 子集样本渲染正确(宽度/明暗缓存生效、失败显示原因 + 源码);
+      —— 2026-12-15 通过：所有者实机目测验收；W2 设计稿 §9。
+- [x] A5 W3 Mermaid + 图片:自研 Mermaid 子集样本渲染正确(宽度/明暗缓存生效、失败显示原因 + 源码);
       SVG 子集可显示且子集外回退;GIF 首帧可显示;远程图片经 aimio-update 真实下载、磁盘缓存上限/
       清理/代理链路经实机验证;非 http(s)/超限/失败路径有测试;网络红线不变;未引入 pele-rs/resvg/image。
-- [ ] A6 W4 HTML/脚注/引用/`==高亮==`:白名单标签、align 传播、picture 暗色源、未知标签保文字、
+      —— 2026-12-15 通过：所有者实机目测；验收反馈（目录跳转/时序图底框/HTML 图片/SVG 徽章）
+      修正后复测通过；W3 设计稿 §5~§6。
+- [x] A6 W4 HTML/脚注/引用/`==高亮==`:白名单标签、align 传播、picture 暗色源、未知标签保文字、
       不执行 CSS/脚本;脚注上标 + 文末定义 + `↩` 回链 + 点击滚动;引用式链接/图片解析正确;
       `==高亮==` 样式正确且翻译切分/缓存零回归;单测 + shot + 所有者实机目测。
-- [ ] A7 W5 表格 + lightbox:单元格富文本、列宽与对齐、宽表横滚不裁切;lightbox 打开/关闭
+      —— 2026-12-15 通过：所有者实机目测验收（`==高亮==` 亮 `#fff3a3`/暗 `#5c4a1a` 定稿）；
+      W4 设计稿 §8。
+- [x] A7 W5 表格 + lightbox:单元格富文本、列宽与对齐、宽表横滚不裁切;lightbox 打开/关闭
       (Esc/遮罩/按钮)、滚轮与按钮 1x~3x 缩放、放大后拖动平移;布局测试 + shot + 所有者实机目测。
-- [ ] A8(一票否决)回归:既有预览 / 译文 / 分屏 / 宫格快照 / 编辑 / 翻译链路零回归;
+      —— 2026-12-15 通过：所有者实机目测验收（验收前按反馈调整为内容量权重列宽、≤5 列铺满、
+      >5 列最小 9em 横滚、列竖线与 `table_border` 边线定稿）；W5 设计稿 §6。
+- [x] A8(一票否决)回归:既有预览 / 译文 / 分屏 / 宫格快照 / 编辑 / 翻译链路零回归;
       长文档(10 万字)离屏性能基准记录对比,不破 16.7ms 帧预算;翻译块切分与缓存键不因解析扩展漂移;
       仓内未新增未登记的第三方 crate(除 `gif`/`roxmltree`)。
-- [ ] A9 文档同步:architecture/02-app-modules 目录树与现状、architecture/overview 差异清单、
+      —— 2026-12-15 通过：workspace 测试全绿；长文档 preview steady p50 1.3 / p95 1.4 /
+      max 1.6ms（预算 16.7ms）；仅新增 `gif`/`roxmltree`。
+- [x] A9 文档同步:architecture/02-app-modules 目录树与现状、architecture/overview 差异清单、
       research/11 与 research/12、ADR-0004(及 ADR-0003 取代状态)、standards/02 附录 A、
       pages.md 预览等级、CHANGELOG、CONTEXT、阶段报告 `specs/phase-3/report.md` 定稿;
       第三方代码声明文件/目录落位并有检查。
+      —— 2026-12-15 通过：上述文档均已更新，阶段报告定稿；许可声明见 `THIRD-PARTY-NOTICES.md`
+      与 `licenses/`、KaTeX `OFL.txt`。
 
 ## 6. 风险与开放问题
 
