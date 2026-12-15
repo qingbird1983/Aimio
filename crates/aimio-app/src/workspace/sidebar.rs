@@ -164,6 +164,7 @@ fn render_footer(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let theme = ui.theme();
     let (hover_fill, _) = crate::ui::tokens::row_fills(&theme);
     let (row_height, icon, ink) = (theme.row_height, IconName::Settings, theme.foreground);
+    let icon_idle = theme.muted_foreground;
     // 设置入口:底部留 12 呼吸,整体左内距 12,使 16px 图标中心落在 x=28,
     // 与窗口左上侧栏开关的盒中心同一竖线(Q-102)。
     ui.column()
@@ -185,9 +186,11 @@ fn render_footer(app: &mut App, ui: &mut cpui::Ui<'_>) {
             let row = if hovered { row.bg(hover_fill) } else { row };
             let response = row
                 .children_with_response(|ui| {
+                    // 图标默认浅、悬停一档加深；文字保持正文色。
+                    let icon_color = if hovered { ink } else { icon_idle };
                     ui.icon(icon)
                         .size(crate::ui::tokens::ICON_MD)
-                        .text_color(ink);
+                        .text_color(icon_color);
                     ui.text(settings);
                 })
                 .1;

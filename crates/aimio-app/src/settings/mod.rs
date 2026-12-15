@@ -123,6 +123,7 @@ fn back_entry(app: &mut App, ui: &mut Ui<'_>) {
     let theme = ui.theme();
     let (hover_fill, _) = crate::ui::tokens::row_fills(&theme);
     let (row_height, ink) = (theme.row_height, theme.foreground);
+    let icon_idle = theme.muted_foreground;
     ui.column()
         .absolute()
         .left(12.)
@@ -141,9 +142,11 @@ fn back_entry(app: &mut App, ui: &mut Ui<'_>) {
             let row = if hovered { row.bg(hover_fill) } else { row };
             let response = row
                 .children_with_response(|ui| {
+                    // 图标默认浅、悬停一档加深；文字保持正文色。
+                    let icon_color = if hovered { ink } else { icon_idle };
                     ui.icon(IconName::ArrowLeft)
                         .size(crate::ui::tokens::ICON_MD)
-                        .text_color(ink);
+                        .text_color(icon_color);
                     ui.text(label);
                 })
                 .1;
