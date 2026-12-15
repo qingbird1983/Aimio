@@ -51,6 +51,9 @@
   preview steady p50 1.3 / p95 1.4 / max 1.6ms PASS（W4 基线 p50 1.2/p95 1.7/max 1.8）。
 - 文档：`specs/phase-3/05-w5-table-lightbox.md`、architecture/02-app-modules（`table.rs`/
   `lightbox.rs` 登记 + 接缝表更新，守 300 行）、roadmap、pages.md、CHANGELOG、P-020、CONTEXT。
+- 路线图整理（2026-12-15）：已完成项压成一行结论；新增「看板规则（防流水账）」并同步
+  standards/06 §4、standards/08 §6、AGENTS.md；backlog 按未实现/部分实现/顺延·阻塞/不做分类澄清
+  （含 W3~W5 已知限制、Q-098/§10 阻塞、部分实现项的缺口）。
 - 门禁：fmt / clippy（`--workspace --all-targets --locked -D warnings`）/ check / test
   workspace / check-size / check-secrets 全绿；所有者实机目测 **not run（待进行）**。
 

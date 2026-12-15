@@ -3,6 +3,7 @@
 > 本文件只做**导航与一轮工作流程**,禁止记录状态、进度、阶段指针或任何流水账。
 > AI 的"当前状态"唯一来源:`.agents/CONTEXT.md`(第一站,先读它)。
 > 进度看板唯一在 `docs/design/roadmap/00-roadmap.md`;进展流水唯一在 `CHANGELOG.md`。
+> 看板只记「要实现什么 + 完成情况/去向」,禁止流水账(规则见 roadmap 顶部与 standards/06 §4)。
 > 硬约束不在本文件堆禁令:规则细节按需加载(下表索引),执行靠机制在流程必经处自动触发
 > (门禁 / 脚本 / 看板结构 / 疏导通道)——跟着流程走自然不偏。
 > **治理级别:T2(标准)· 模板版本:v2.1** —— 规范总览见 [standards/00](docs/design/standards/00-governance-index.md);

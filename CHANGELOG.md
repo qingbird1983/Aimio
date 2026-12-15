@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **路线图看板整理与防流水账规则（2026-12-15）**：`docs/design/roadmap/00-roadmap.md` 已完成项
+  压缩为一行结论；backlog 按「未实现 / 部分实现 / 顺延·阻塞 / 不做」分类排查并补齐 W3~W5 已知
+  限制；规则写入 roadmap 顶部、standards/06 §4、standards/08 §6 与 AGENTS.md（看板只记要实现
+  什么 + 完成情况/去向，过程细节归 CHANGELOG / 设计稿 / CONTEXT / git）。
+
 ### Fixed
 
 - **W3 验收反馈修正（2026-12-15，所有者实机复测通过）**：
