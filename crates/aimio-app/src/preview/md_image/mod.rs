@@ -1,6 +1,7 @@
 //! 块级图片（Phase-3 W3）：本地/data/远程来源解析、解码缓存（含 SVG 子集 / GIF 首帧）与绘制。
 
 pub(crate) mod decode;
+pub(crate) mod gif;
 pub(crate) mod remote;
 pub(crate) mod svg;
 
@@ -52,6 +53,7 @@ impl ImageError {
 #[derive(Clone)]
 pub(crate) enum ImageContent {
     Bitmap(Bitmap),
+    Gif(Rc<gif::GifAnimation>),
     Svg(Rc<svg::SvgDoc>),
 }
 
@@ -62,13 +64,15 @@ impl ImageContent {
                 let (width, height) = bitmap.size();
                 (width as f32, height as f32)
             }
+            Self::Gif(animation) => (animation.width as f32, animation.height as f32),
             Self::Svg(doc) => (doc.width, doc.height),
         }
     }
 
-    fn bytes(&self) -> usize {
+    pub(crate) fn bytes(&self) -> usize {
         match self {
             Self::Bitmap(bitmap) => bitmap_bytes(bitmap),
+            Self::Gif(animation) => animation.total_bytes,
             Self::Svg(_) => SVG_CACHE_BYTES,
         }
     }
@@ -156,6 +160,7 @@ pub(crate) fn render_image(
     colors: &ReadingStyle,
     remote: &mut remote::RemoteImages,
     lightbox: &mut Lightbox,
+    player: &mut gif::GifPlayer,
 ) {
     render_image_with(
         ui,
@@ -170,6 +175,7 @@ pub(crate) fn render_image(
             compact: false,
         },
         lightbox,
+        player,
     );
 }
 
@@ -184,6 +190,7 @@ pub(crate) fn render_html_image(
     colors: &ReadingStyle,
     remote: &mut remote::RemoteImages,
     lightbox: &mut Lightbox,
+    player: &mut gif::GifPlayer,
 ) {
     render_image_with(
         ui,
@@ -198,6 +205,7 @@ pub(crate) fn render_html_image(
             compact: true,
         },
         lightbox,
+        player,
     );
 }
 
@@ -211,10 +219,11 @@ fn render_image_with(
     remote: &mut remote::RemoteImages,
     options: ImageOptions,
     lightbox: &mut Lightbox,
+    player: &mut gif::GifPlayer,
 ) {
     let url = url.trim();
     if url.starts_with("http://") || url.starts_with("https://") {
-        remote::render(ui, url, alt, colors, remote, options, lightbox);
+        remote::render(ui, url, alt, colors, remote, options, lightbox, player);
         return;
     }
     let loaded = if url.starts_with("data:") {
@@ -237,15 +246,16 @@ fn render_image_with(
         None => {
             ui.text(format!("🔗 {url}")).muted();
         }
-        Some(Ok(content)) => draw_content(ui, content, alt, options, colors, lightbox),
+        Some(Ok(content)) => draw_content(ui, content, alt, options, colors, lightbox, player),
         Some(Err(error)) => {
             render_placeholder(ui, colors, alt, url, Some(error.message()), options.compact);
         }
     }
 }
 
-/// 按内容类型绘制：位图走 `ui.image`；SVG 走 canvas（等比缩到最大宽/可用宽）。
+/// 按内容类型绘制：位图走 `ui.image`；GIF 多帧按播放状态选帧；SVG 走 canvas。
 /// 点击图片（response.clicked）打开 lightbox（W5）。
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_content(
     ui: &mut Ui<'_>,
     content: ImageContent,
@@ -253,6 +263,7 @@ pub(crate) fn draw_content(
     options: ImageOptions,
     colors: &ReadingStyle,
     lightbox: &mut Lightbox,
+    player: &mut gif::GifPlayer,
 ) {
     let available = ui.available_width();
     let max = options
@@ -260,7 +271,6 @@ pub(crate) fn draw_content(
         .unwrap_or(colors.typo.image_max_width)
         .min(available)
         .max(1.0);
-    let body_spec = colors.typo.body;
     let (width, height) = content.size();
     let scale = if width > 0.0 {
         if options.max_width.is_some() {
@@ -271,47 +281,43 @@ pub(crate) fn draw_content(
     } else {
         1.0
     };
-    let compact = options.compact;
-    let open_content = content.clone();
-    let caption = |ui: &mut Ui<'_>| {
-        if options.caption && !alt.is_empty() {
-            ui.text(alt.to_owned())
-                .text_color(colors.caption)
-                .text_size(body_spec.size)
-                .line_height(body_spec.line_height);
-        }
-    };
+    let display = (width * scale, height * scale);
     match content {
         ImageContent::Bitmap(bitmap) => {
-            let mut frame = |ui: &mut Ui<'_>| {
-                ui.column()
-                    .rounded(8.)
-                    .overflow_hidden()
-                    .shadow(10., 2., colors.image_shadow)
-                    .children(|ui| {
-                        let response = ui
-                            .image(&bitmap)
-                            .size(width * scale, height * scale)
-                            .alt(alt.to_owned())
-                            .response();
-                        if response.clicked() {
-                            lightbox.open(open_content.clone(), alt.to_owned());
-                        }
-                        if response.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                    });
-            };
-            if compact {
-                ui.column().gap(2.).children(|ui| {
-                    frame(ui);
-                    caption(ui);
-                });
-            } else {
-                ui.column().w_fill().items_center().gap(8.).children(|ui| {
-                    frame(ui);
-                    caption(ui);
-                });
+            let open_content = ImageContent::Bitmap(bitmap.clone());
+            draw_bitmap(
+                ui,
+                &bitmap,
+                alt,
+                options,
+                colors,
+                display,
+                open_content,
+                lightbox,
+            );
+        }
+        ImageContent::Gif(animation) => {
+            let key = Rc::as_ptr(&animation) as *const () as usize;
+            let now = ui.elapsed().as_secs_f64();
+            let reduce = ui.theme().motion <= 0.0;
+            let (index, wait) = player.advance(&animation, key, now, reduce);
+            let bitmap = animation
+                .frames
+                .get(index)
+                .map_or(&animation.frames[0].bitmap, |frame| &frame.bitmap);
+            let open_content = ImageContent::Bitmap(bitmap.clone());
+            draw_bitmap(
+                ui,
+                bitmap,
+                alt,
+                options,
+                colors,
+                display,
+                open_content,
+                lightbox,
+            );
+            if let Some(wait) = wait {
+                ui.request_repaint_after(wait);
             }
         }
         ImageContent::Svg(doc) => {
@@ -323,22 +329,31 @@ pub(crate) fn draw_content(
             } else {
                 alt.to_owned()
             };
+            let open = ImageContent::Svg(doc.clone());
             let frame = |ui: &mut Ui<'_>| {
                 let response = ui
                     .canvas(canvas_w, canvas_h)
                     .rounded(8.)
-                    .aria_label(label)
+                    .aria_label(label.clone())
                     .paint(move |p| {
                         svg::paint(p, &doc, (0.0, 0.0), scale, &system);
                     });
                 if response.clicked() {
-                    lightbox.open(open_content.clone(), alt.to_owned());
+                    lightbox.open(open.clone(), alt.to_owned());
                 }
                 if response.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
                 }
             };
-            if compact {
+            let caption = |ui: &mut Ui<'_>| {
+                if options.caption && !alt.is_empty() {
+                    ui.text(alt.to_owned())
+                        .text_color(colors.caption)
+                        .text_size(colors.typo.body.size)
+                        .line_height(colors.typo.body.line_height);
+                }
+            };
+            if options.compact {
                 ui.column().gap(2.).children(|ui| {
                     frame(ui);
                     caption(ui);
@@ -350,6 +365,62 @@ pub(crate) fn draw_content(
                 });
             }
         }
+    }
+}
+
+/// 画一帧位图（Markdown 块图居中带题注；HTML compact 流式排布）。
+#[allow(clippy::too_many_arguments)]
+fn draw_bitmap(
+    ui: &mut Ui<'_>,
+    bitmap: &Bitmap,
+    alt: &str,
+    options: ImageOptions,
+    colors: &ReadingStyle,
+    display: (f32, f32),
+    open_content: ImageContent,
+    lightbox: &mut Lightbox,
+) {
+    let body_spec = colors.typo.body;
+    let caption = |ui: &mut Ui<'_>| {
+        if options.caption && !alt.is_empty() {
+            ui.text(alt.to_owned())
+                .text_color(colors.caption)
+                .text_size(body_spec.size)
+                .line_height(body_spec.line_height);
+        }
+    };
+    let mut frame = |ui: &mut Ui<'_>| {
+        // overflow_hidden 的容器需要显式宽高，否则裁切矩形为空把位图整张裁掉。
+        ui.column()
+            .w(display.0)
+            .h(display.1)
+            .rounded(8.)
+            .overflow_hidden()
+            .shadow(10., 2., colors.image_shadow)
+            .children(|ui| {
+                let response = ui
+                    .image(bitmap)
+                    .size(display.0, display.1)
+                    .alt(alt.to_owned())
+                    .response();
+                if response.clicked() {
+                    lightbox.open(open_content.clone(), alt.to_owned());
+                }
+                if response.hovered() {
+                    ui.set_cursor(CursorIcon::Pointer);
+                }
+            });
+    };
+    if options.compact {
+        ui.column().gap(2.).children(|ui| {
+            frame(ui);
+            caption(ui);
+        });
+    } else {
+        ui.column().w_fill().items_center().gap(8.).children(|ui| {
+            frame(ui);
+            caption(ui);
+        });
     }
 }
 

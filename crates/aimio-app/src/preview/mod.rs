@@ -13,6 +13,7 @@ pub(crate) mod math;
 pub(crate) mod md_extra;
 pub(crate) mod md_image;
 pub(crate) mod md_inline;
+pub(crate) mod md_list;
 pub(crate) mod md_view;
 pub(crate) mod md_window;
 pub(crate) mod mermaid;

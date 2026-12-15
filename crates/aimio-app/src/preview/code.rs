@@ -52,6 +52,10 @@ struct BlockState {
 pub(crate) struct CodeSession {
     blocks: HashMap<BlockKey, BlockState>,
     highlights: HighlightCache,
+    /// 表格复制按钮的悬停命中与成功态反馈（Phase-6 W3）。
+    pub(crate) tables: crate::preview::table::TableSession,
+    /// GIF 动画播放状态（Phase-6 W3）。
+    pub(crate) gifs: crate::preview::md_image::gif::GifPlayer,
 }
 
 /// 文案与状态句柄：`md_view` 递归传它，避免每个函数再多几个参数（兼作渲染会话通道，
@@ -316,7 +320,7 @@ fn language_pill(ui: &mut Ui<'_>, label: &str, spec: &CodeSpec, colors: &Reading
 }
 
 /// 胶囊按钮（复制 / 折行）：高 24 / 圆角 6 / 字号 11.5 字重 500 / 图标 12.5。
-fn pill_button(
+pub(crate) fn pill_button(
     ui: &mut Ui<'_>,
     icon: IconName,
     label: &str,

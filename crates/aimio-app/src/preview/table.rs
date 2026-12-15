@@ -4,13 +4,53 @@
 //! （每列取最长单元格字符数，权重 `1 + 5*len/最长`：最长列约 6 份、短列约 1 份）；超过 5 列
 //! 后每列保持最小可读宽（9em）并进入横向滚动容器，不压缩不裁切。行间与列间都有 1px 分隔线。
 
+use std::collections::HashMap;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+use std::time::Duration;
+
+use aimio_i18n::t;
 use aimio_md::{Align as MdAlign, Document, Node, NodeKind};
-use cpui::{Align as TextAlign, Ui};
+use cpui::{Align as TextAlign, IconName, Rect, Ui};
 
 use crate::preview::document_theme::ReadingStyle;
 use crate::preview::footnote::FootnoteIndex;
 use crate::preview::md_inline::{plain_text, render_cell_runs};
 use crate::preview::md_view::{LinkClick, click_link};
+
+/// 表格复制成功态保持时间（与代码卡 pill 一致）。
+const TABLE_COPY_FEEDBACK: Duration = Duration::from_millis(1500);
+
+/// 表格复制反馈与命中矩形（按表格内容哈希记；挂在 `CodeSession` 上，不改配置）。
+#[derive(Default)]
+pub(crate) struct TableSession {
+    entries: HashMap<u64, TableEntry>,
+}
+
+#[derive(Default)]
+struct TableEntry {
+    last_rect: Option<Rect>,
+    copied_until: Option<Duration>,
+}
+
+/// 表格内容 → TSV（表头 + 数据行；单元格去标记、制表/换行折成空格）。
+pub(crate) fn table_tsv(rows: &[&Node]) -> String {
+    rows.iter()
+        .map(|row| {
+            row.children()
+                .iter()
+                .map(|cell| {
+                    plain_text(cell)
+                        .replace(['\t', '\n', '\r'], " ")
+                        .trim()
+                        .to_owned()
+                })
+                .collect::<Vec<_>>()
+                .join("\t")
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
 
 /// 每列内容量权重：每列取最长单元格字符数；最长列占 6 份、短列约 1 份。
 pub(crate) fn column_weights(max_chars: &[usize]) -> Vec<f32> {
@@ -77,6 +117,7 @@ pub(crate) fn render(
     colors: &ReadingStyle,
     links: &mut Option<LinkClick>,
     footnotes: &FootnoteIndex,
+    session: &mut TableSession,
 ) {
     let spec = &colors.typo.table;
     let rows: Vec<&Node> = node.children().iter().collect();
@@ -116,74 +157,124 @@ pub(crate) fn render(
     );
     let total = total_width(&widths, spec.border);
 
-    let content = |ui: &mut Ui<'_>| {
-        ui.column().w(total).rounded(spec.radius).children(|ui| {
-            for (row_index, row) in rows.iter().enumerate() {
-                let header = row_index == 0;
-                let row_style = ui.row().w(total).min_h(spec.min_row_height).items_stretch();
-                let row_style = if header {
-                    row_style.bg(colors.table_header).rounded_t(spec.radius)
-                } else {
-                    row_style
-                };
-                row_style.children(|ui| {
-                    for column in 0..columns {
-                        if column > 0 {
-                            ui.column()
-                                .w(spec.border)
-                                .bg(colors.table_line)
-                                .children(|_| {});
-                        }
-                        let cell = row.children().get(column);
-                        ui.column()
-                            .w(widths[column])
-                            .px(spec.pad_x)
-                            .py(spec.pad_y)
-                            .justify_center()
-                            .children(|ui| {
-                                let Some(cell) = cell else {
-                                    return;
-                                };
-                                let element = ui
-                                    .rich_text::<String>(|t| {
-                                        render_cell_runs(t, doc, cell, colors, header, footnotes);
-                                    })
-                                    .w_fill()
-                                    .line_height(spec.line_height)
-                                    .text_size(spec.size)
-                                    .text_align(text_align(aligns[column]));
-                                if let Some(url) = element.selectable().clicked_key() {
-                                    click_link(&url, links);
-                                }
-                            });
-                    }
-                });
-                if row_index + 1 < rows.len() {
-                    ui.column()
-                        .w(total)
-                        .h(spec.border)
-                        .bg(colors.table_line)
-                        .children(|_| {});
-                }
-            }
-            // 外框边线覆盖在表头底色之上（父边框先画会被表头背景盖住）。
-            ui.column()
-                .absolute()
-                .left(0.)
-                .top(0.)
-                .right(0.)
-                .bottom(0.)
-                .rounded(spec.radius)
-                .border(spec.border, colors.table_line)
-                .children(|_| {});
-        });
-    };
-
-    if scroll {
-        ui.scroll().flex_row().w_fill().children(content);
-    } else {
-        ui.column().w_fill().children(content);
+    let tsv = table_tsv(&rows);
+    let mut hasher = DefaultHasher::new();
+    tsv.hash(&mut hasher);
+    let key = hasher.finish();
+    let now = ui.elapsed();
+    let (mut copied_until, last_rect) = session
+        .entries
+        .get(&key)
+        .map_or((None, None), |entry| (entry.copied_until, entry.last_rect));
+    if copied_until.is_some_and(|until| now >= until) {
+        copied_until = None;
     }
+    let copied = copied_until.is_some();
+    if let Some(until) = copied_until {
+        ui.request_repaint_after(until.saturating_sub(now));
+    }
+    let hovered =
+        last_rect.is_some_and(|rect| ui.pointer().is_some_and(|(x, y)| rect.contains(x, y)));
+    let show_copy = hovered || copied;
+    let code_spec = &colors.typo.code;
+
+    let mut measured: Option<Rect> = None;
+    let mut content = |ui: &mut Ui<'_>| {
+        let (_, response) = ui
+            .column()
+            .w(total)
+            .rounded(spec.radius)
+            .children_with_response(|ui| {
+                for (row_index, row) in rows.iter().enumerate() {
+                    let header = row_index == 0;
+                    let row_style = ui.row().w(total).min_h(spec.min_row_height).items_stretch();
+                    let row_style = if header {
+                        row_style.bg(colors.table_header).rounded_t(spec.radius)
+                    } else {
+                        row_style
+                    };
+                    row_style.children(|ui| {
+                        for column in 0..columns {
+                            if column > 0 {
+                                ui.column()
+                                    .w(spec.border)
+                                    .bg(colors.table_line)
+                                    .children(|_| {});
+                            }
+                            let cell = row.children().get(column);
+                            ui.column()
+                                .w(widths[column])
+                                .px(spec.pad_x)
+                                .py(spec.pad_y)
+                                .justify_center()
+                                .children(|ui| {
+                                    let Some(cell) = cell else {
+                                        return;
+                                    };
+                                    let element = ui
+                                        .rich_text::<String>(|t| {
+                                            render_cell_runs(
+                                                t, doc, cell, colors, header, footnotes,
+                                            );
+                                        })
+                                        .w_fill()
+                                        .line_height(spec.line_height)
+                                        .text_size(spec.size)
+                                        .text_align(text_align(aligns[column]));
+                                    if let Some(url) = element.selectable().clicked_key() {
+                                        click_link(&url, links);
+                                    }
+                                });
+                        }
+                    });
+                    if row_index + 1 < rows.len() {
+                        ui.column()
+                            .w(total)
+                            .h(spec.border)
+                            .bg(colors.table_line)
+                            .children(|_| {});
+                    }
+                }
+                // 外框边线覆盖在表头底色之上（父边框先画会被表头背景盖住）。
+                ui.column()
+                    .absolute()
+                    .left(0.)
+                    .top(0.)
+                    .right(0.)
+                    .bottom(0.)
+                    .rounded(spec.radius)
+                    .border(spec.border, colors.table_line)
+                    .children(|_| {});
+                if show_copy {
+                    ui.row().absolute().right(8.).top(6.).children(|ui| {
+                        let (icon, text) = if copied {
+                            (IconName::Check, t!("preview-table-copied"))
+                        } else {
+                            (IconName::Copy, t!("preview-table-copy"))
+                        };
+                        if crate::preview::code::pill_button(
+                            ui, icon, text, false, copied, code_spec, colors,
+                        ) {
+                            ui.copy_text(tsv.clone());
+                            copied_until = Some(now + TABLE_COPY_FEEDBACK);
+                        }
+                    });
+                }
+            });
+        measured = Some(response.rect());
+    };
+    if scroll {
+        ui.scroll().flex_row().w_fill().children(&mut content);
+    } else {
+        ui.column().w_fill().children(&mut content);
+    }
+    session.entries.insert(
+        key,
+        TableEntry {
+            last_rect: measured,
+            copied_until,
+        },
+    );
 }
 
 #[cfg(test)]

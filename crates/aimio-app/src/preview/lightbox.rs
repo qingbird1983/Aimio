@@ -246,6 +246,13 @@ fn draw_item(ui: &mut Ui<'_>, item: &Item, draw_w: f32, draw_h: f32, scale: f32)
         ImageContent::Bitmap(bitmap) => {
             ui.image(bitmap).size(draw_w, draw_h).alt(item.alt.clone());
         }
+        ImageContent::Gif(animation) => {
+            if let Some(frame) = animation.frames.first() {
+                ui.image(&frame.bitmap)
+                    .size(draw_w, draw_h)
+                    .alt(item.alt.clone());
+            }
+        }
         ImageContent::Svg(doc) => {
             let system = ui.font_system().clone();
             let doc = doc.clone();

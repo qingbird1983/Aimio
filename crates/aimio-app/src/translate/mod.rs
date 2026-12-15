@@ -177,6 +177,8 @@ impl App {
         // 大纲整体换新:标题纯文本按新 units + 当前缓存直接重建(不走脏标记)。
         crate::workspace::outline::rebuild_titles(self);
         self.rebuild_translation_rows();
+        // 相对 `.md#anchor` 打开的新文档就绪后跳到锚点标题。
+        self.consume_pending_anchor();
     }
 
     /// 按当前配置重建 provider 与缓存作用域。

@@ -13,6 +13,7 @@ use cpui::Ui;
 use crate::preview::document_theme::ReadingStyle;
 use crate::preview::lightbox::Lightbox;
 use crate::preview::md_image::decode;
+use crate::preview::md_image::gif::GifPlayer;
 use crate::preview::md_image::{ImageContent, ImageOptions, draw_content, render_placeholder};
 
 enum Entry {
@@ -61,6 +62,7 @@ pub(crate) fn render(
     remote: &mut RemoteImages,
     options: ImageOptions,
     lightbox: &mut Lightbox,
+    player: &mut GifPlayer,
 ) {
     if !remote.entries.contains_key(url) {
         let Some(cache_root) = remote.cache_root.clone() else {
@@ -68,7 +70,7 @@ pub(crate) fn render(
                 url.to_owned(),
                 Entry::Failed("cache dir unavailable".into()),
             );
-            return render_state(ui, url, alt, colors, remote, options, lightbox);
+            return render_state(ui, url, alt, colors, remote, options, lightbox, player);
         };
         if let Some(bytes) = aimio_update::read_cached_remote_image(&cache_root, url) {
             let entry = match decode::decode_bytes(&bytes) {
@@ -110,7 +112,7 @@ pub(crate) fn render(
     if let Some(entry) = update {
         remote.entries.insert(url.to_owned(), entry);
     }
-    render_state(ui, url, alt, colors, remote, options, lightbox);
+    render_state(ui, url, alt, colors, remote, options, lightbox, player);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -122,10 +124,11 @@ fn render_state(
     remote: &RemoteImages,
     options: ImageOptions,
     lightbox: &mut Lightbox,
+    player: &mut GifPlayer,
 ) {
     match remote.entries.get(url) {
         Some(Entry::Ready(content)) => {
-            draw_content(ui, content.clone(), alt, options, colors, lightbox)
+            draw_content(ui, content.clone(), alt, options, colors, lightbox, player)
         }
         Some(Entry::Pending(_)) => {
             let message = t!("preview-image-loading");

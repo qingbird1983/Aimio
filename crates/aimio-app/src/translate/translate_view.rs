@@ -58,6 +58,7 @@ pub(crate) fn render(
     geo: ReadingGeometry,
 ) {
     let mut pending: Option<String> = None;
+    let mut link_action: Option<LinkClick> = None;
     if let Some(index) = app.outline_target.take()
         && let Some(block) = app.outline_blocks.get(index).copied()
     {
@@ -165,8 +166,13 @@ pub(crate) fn render(
                                                 &mut code,
                                                 index == 0,
                                             );
-                                            if let Some(LinkClick::Translate(key)) = click {
-                                                pending = Some(key);
+                                            match click {
+                                                Some(LinkClick::Translate(key)) => {
+                                                    pending = Some(key);
+                                                }
+                                                // 任务勾选只对原文生效；译文行的局部范围不写回原文。
+                                                Some(LinkClick::Task { .. }) | None => {}
+                                                Some(other) => link_action = Some(other),
                                             }
                                         }
                                         // 解析失败(库 panic 已被兜底)按原文显示，下一帧再试。
@@ -271,6 +277,9 @@ pub(crate) fn render(
     }
     if let Some(key) = pending {
         app.start_translation(Some(vec![key]), ui);
+    }
+    if let Some(click) = link_action {
+        app.handle_link_click(click);
     }
 }
 

@@ -12,6 +12,7 @@
 
 pub(crate) mod document;
 pub(crate) mod document_trail;
+pub(crate) mod links;
 pub(crate) mod outline;
 pub(crate) mod panes;
 pub(crate) mod reading_geometry;

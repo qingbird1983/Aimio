@@ -160,6 +160,7 @@ fn reading_body(
     let mut jump_offset = None;
     let mut jump_rendered = false;
     let mut link_jump = None;
+    let mut link_action = None;
     let mut tops = Vec::new();
     let scroll = ui
         .scroll()
@@ -187,6 +188,7 @@ fn reading_body(
                             jump_offset = map.jump_offset;
                             jump_rendered = map.jump_rendered;
                             link_jump = map.link_jump;
+                            link_action = map.link_action;
                             tops = map.tops;
                         }
                     });
@@ -266,6 +268,10 @@ fn reading_body(
         }
     }
     app.scroll_jump = anim;
+    // 任务勾选 / 文内锚点 / 相对文档链接：渲染借用归还后交 App 统一处理。
+    if let Some(click) = link_action {
+        app.handle_link_click(click);
+    }
     // 脚注引用/回链点击:下一帧从新目标启动同一套平滑跳转。
     if let Some(block) = link_jump {
         app.jump_row = Some(block);

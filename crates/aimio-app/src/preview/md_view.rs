@@ -21,7 +21,8 @@ use crate::preview::{
     html, math, md_image, mermaid, table,
 };
 
-/// 行内链接点击的结果：翻译入口、脚注跳转，或（普通外链）已在 `click_link` 内直接打开。
+/// 行内链接点击的结果：翻译入口、脚注跳转、任务勾选，或文档内链接（锚点 / 相对 `.md`）；
+/// 普通外链已在 `click_link` 内直接打开。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum LinkClick {
     /// 「翻译此段」单元键（译文视图消费）。
@@ -30,6 +31,10 @@ pub(crate) enum LinkClick {
     FootnoteDef(u32),
     /// 脚注 `↩` 回链 → 跳对应编号的首次引用处。
     FootnoteRef(u32),
+    /// 任务列表勾选框点击：原文里 `[ ]` / `[x]` 的字节偏移。
+    Task { start: usize },
+    /// 文内锚点（`#slug`）或相对 `.md` 链接原文（由 App 解析跳转/打开）。
+    Link(String),
 }
 
 /// 目录定位结果:标题块相对内容顶的 y(滚动跟随)与跳转目标位置。
@@ -44,6 +49,8 @@ pub(crate) struct OutlineMap {
     pub(crate) jump_rendered: bool,
     /// 本帧点击了脚注引用/回链时要跳转的顶层块索引。
     pub(crate) link_jump: Option<usize>,
+    /// 本帧其余链接动作（任务勾选 / 文内锚点 / 相对文档链接），交 App 处理。
+    pub(crate) link_action: Option<LinkClick>,
 }
 
 fn is_first_title(node: &Node, index: usize) -> bool {
@@ -70,6 +77,7 @@ pub(crate) fn render_document(
         jump_offset: None,
         jump_rendered: false,
         link_jump: None,
+        link_action: None,
     };
     let plan = window.plan(doc, offset, ui.window_size().1, &colors.typo);
     let stable = window.same_range(plan.start, plan.end);
@@ -149,11 +157,16 @@ pub(crate) fn render_document(
         map.jump_rendered = true;
     }
     if let Some(click) = links {
-        map.link_jump = match click {
-            LinkClick::FootnoteDef(number) => code.footnotes.def_block(number),
-            LinkClick::FootnoteRef(number) => code.footnotes.ref_block(number),
-            LinkClick::Translate(_) => None,
-        };
+        match click {
+            LinkClick::FootnoteDef(number) => {
+                map.link_jump = code.footnotes.def_block(number);
+            }
+            LinkClick::FootnoteRef(number) => {
+                map.link_jump = code.footnotes.ref_block(number);
+            }
+            LinkClick::Translate(_) => {}
+            other => map.link_action = Some(other),
+        }
     }
     map
 }
@@ -236,6 +249,7 @@ fn render_block_inner(
                         colors,
                         &mut *code.remote,
                         &mut *code.lightbox,
+                        &mut code.session.gifs,
                     );
                     return;
                 }
@@ -252,6 +266,7 @@ fn render_block_inner(
                         colors,
                         &mut *code.remote,
                         &mut *code.lightbox,
+                        &mut code.session.gifs,
                     );
                     return;
                 }
@@ -300,13 +315,8 @@ fn render_block_inner(
         NodeKind::Blockquote => {
             render_quote(ui, base, doc, node, colors, depth, links, code);
         }
-        NodeKind::List { ordered, start, .. } => {
-            let marker = if *ordered {
-                ListMarker::Ordered { start: *start }
-            } else {
-                ListMarker::Unordered
-            };
-            render_list(ui, base, doc, node, colors, marker, depth, links, code);
+        NodeKind::List { .. } => {
+            crate::preview::md_list::render_list(ui, base, doc, node, colors, depth, links, code);
         }
         NodeKind::Code { lang, value } => {
             if lang
@@ -330,7 +340,8 @@ fn render_block_inner(
         }
         NodeKind::Table { .. } => {
             let footnotes = &code.footnotes;
-            table::render(ui, doc, node, colors, links, footnotes);
+            let tables = &mut code.session.tables;
+            table::render(ui, doc, node, colors, links, footnotes, tables);
         }
         NodeKind::Math { value } => {
             math::render_block(ui, value, colors, &mut *code.math);
@@ -347,6 +358,7 @@ fn render_block_inner(
                 colors,
                 &mut *code.remote,
                 &mut *code.lightbox,
+                &mut code.session.gifs,
             );
         }
         NodeKind::FootnoteDefinition { .. } => {
@@ -432,7 +444,8 @@ pub(crate) fn render_runs_paragraph(
     }
 }
 
-/// 链接点击:内部「翻译此段」/脚注跳转交回调用方,其余开系统浏览器。
+/// 链接点击:内部「翻译此段」/脚注跳转、文内锚点与相对文档链接交回调用方,
+/// 带协议的外链开系统浏览器。
 pub(crate) fn click_link(url: &str, links: &mut Option<LinkClick>) {
     if let Some(key) = url.strip_prefix(aimio_translate::TRANSLATE_LINK_PREFIX) {
         *links = Some(LinkClick::Translate(key.to_owned()));
@@ -452,7 +465,34 @@ pub(crate) fn click_link(url: &str, links: &mut Option<LinkClick>) {
         *links = Some(LinkClick::FootnoteRef(number));
         return;
     }
-    open_in_browser(url);
+    let trimmed = url.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    if trimmed.starts_with('#') || !has_scheme(trimmed) {
+        *links = Some(LinkClick::Link(trimmed.to_owned()));
+        return;
+    }
+    open_in_browser(trimmed);
+}
+
+/// 是否带 URL 协议（`scheme:` 在首个 `/` `?` `#` 之前）。
+fn has_scheme(url: &str) -> bool {
+    let Some(colon) = url.find(':') else {
+        return false;
+    };
+    if url
+        .find(['/', '?', '#'])
+        .is_some_and(|delimiter| delimiter < colon)
+    {
+        return false;
+    }
+    let scheme = &url[..colon];
+    !scheme.is_empty()
+        && scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+        && scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
 }
 
 /// 引用:左竖线 + 次要色内容,内部递归(嵌套引用加深)。
@@ -489,79 +529,6 @@ fn render_quote(
                         render_block(ui, base, doc, child, &quoted, depth + 1, links, code);
                     }
                 });
-        });
-}
-
-/// 列表的编号方式(决定行首标记)。
-enum ListMarker {
-    /// 有序:`1.`、`2.`…(从 `start` 或 1 计数)。
-    Ordered { start: Option<u32> },
-    /// 无序圆点;任务勾选由 item 的 checked 覆盖。
-    Unordered,
-}
-
-/// 列表:有序编号 / 无序圆点 / 任务勾选;嵌套子列表缩进。
-#[allow(clippy::too_many_arguments)]
-fn render_list(
-    ui: &mut cpui::Ui<'_>,
-    base: &Path,
-    doc: &Document,
-    node: &Node,
-    colors: &ReadingStyle,
-    marker: ListMarker,
-    depth: usize,
-    links: &mut Option<LinkClick>,
-    code: &mut code::CodeCtx<'_>,
-) {
-    let indent = colors.typo.list.indent * depth as f32;
-    ui.column()
-        .w_fill()
-        .gap(colors.typo.list.item_gap)
-        .pl(indent)
-        .children(|ui| {
-            for (index, item) in node.children().iter().enumerate() {
-                let checked = match item.kind() {
-                    NodeKind::ListItem { checked, .. } => *checked,
-                    _ => None,
-                };
-                let marker = match checked {
-                    Some(true) => "☑ ".to_owned(),
-                    Some(false) => "☐ ".to_owned(),
-                    None => match marker {
-                        ListMarker::Ordered { start } => {
-                            let number = start.unwrap_or(1).saturating_add(index as u32);
-                            format!("{number}. ")
-                        }
-                        ListMarker::Unordered => "• ".to_owned(),
-                    },
-                };
-                // ArcMD：已完成任务文本用 TaskDone 色 + 删除线。
-                let mut item_style = *colors;
-                if checked == Some(true) {
-                    item_style.colors.text = colors.task_done;
-                    item_style.strike = true;
-                }
-                ui.row().w_fill().children(|ui| {
-                    ui.text(marker).text_color(colors.marker);
-                    ui.column()
-                        .w_fill()
-                        .gap(colors.typo.list.item_gap)
-                        .children(|ui| {
-                            for part in item.children() {
-                                render_block(
-                                    ui,
-                                    base,
-                                    doc,
-                                    part,
-                                    &item_style,
-                                    depth + 1,
-                                    links,
-                                    code,
-                                );
-                            }
-                        });
-                });
-            }
         });
 }
 

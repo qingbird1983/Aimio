@@ -144,6 +144,8 @@ pub(crate) struct App {
     pub(crate) outline_active: Option<usize>,
     /// 待跳转的大纲项(点击条目写入;预览渲染滚动后清空)。
     pub(crate) outline_target: Option<usize>,
+    /// 相对 `.md#anchor` 打开的新文档解析落地后要跳的锚点（slug）。
+    pub(crate) pending_anchor: Option<String>,
     /// 本帧标题块的(顶层块索引, 屏幕 y),由预览渲染写入。
     pub(crate) outline_tops: Vec<(usize, f32)>,
     pub(crate) units_ready: bool,
@@ -395,6 +397,7 @@ impl App {
             outline_open: false,
             outline_active: None,
             outline_target: None,
+            pending_anchor: None,
             outline_tops: Vec::new(),
             units_ready: true,
             units_generation: 0,

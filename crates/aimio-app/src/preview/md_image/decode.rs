@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use cpui::Bitmap;
 
+use super::gif::{GifAnimation, GifFrame};
 use super::svg;
 use super::{ImageContent, ImageError};
 
@@ -75,7 +76,7 @@ pub(crate) fn decode_bytes(bytes: &[u8]) -> Result<ImageContent, ImageError> {
             .map_err(|error| ImageError::Decode(error.to_string()));
     }
     if bytes.starts_with(b"GIF8") {
-        return decode_gif(bytes).map(ImageContent::Bitmap);
+        return decode_gif(bytes);
     }
     if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
         return Bitmap::from_webp(bytes)
@@ -97,34 +98,106 @@ pub(crate) fn decode_bytes(bytes: &[u8]) -> Result<ImageContent, ImageError> {
     Err(ImageError::Decode("unknown image format".into()))
 }
 
-/// GIF 首帧：`gif::DecodeOptions` → RGBA → `Bitmap::from_rgba`（不播放动画）。
-fn decode_gif(bytes: &[u8]) -> Result<Bitmap, ImageError> {
+/// GIF 解码：单帧直接返回位图；多帧按整屏画布合成各帧（含 disposal），总字节封顶。
+fn decode_gif(bytes: &[u8]) -> Result<ImageContent, ImageError> {
     const MAX_RGBA_BYTES: usize = 64 * 1024 * 1024;
+    const MAX_FRAMES: usize = 512;
     let mut options = gif::DecodeOptions::new();
     options.set_color_output(gif::ColorOutput::RGBA);
     let mut decoder = options
         .read_info(std::io::Cursor::new(bytes))
         .map_err(|error| ImageError::Decode(error.to_string()))?;
-    let (width, height, rgba) = {
-        let frame = decoder
-            .read_next_frame()
-            .map_err(|error| ImageError::Decode(error.to_string()))?
-            .ok_or_else(|| ImageError::Decode("GIF has no frames".into()))?;
-        (
-            u32::from(frame.width),
-            u32::from(frame.height),
-            frame.buffer.to_vec(),
-        )
-    };
+    let width = u32::from(decoder.width());
+    let height = u32::from(decoder.height());
     let expected = (width as usize)
         .checked_mul(height as usize)
         .and_then(|pixels| pixels.checked_mul(4))
         .ok_or_else(|| ImageError::Decode("GIF dimensions overflow".into()))?;
-    if width == 0 || height == 0 || expected > MAX_RGBA_BYTES || rgba.len() != expected {
+    if width == 0 || height == 0 || expected > MAX_RGBA_BYTES {
         return Err(ImageError::Decode("GIF frame is empty or too large".into()));
     }
-    Bitmap::from_rgba(width, height, rgba)
-        .ok_or_else(|| ImageError::Decode("GIF frame size mismatch".into()))
+    let width_usize = width as usize;
+    let mut canvas = vec![0u8; expected];
+    let mut frames: Vec<GifFrame> = Vec::new();
+    let mut previous: Option<Vec<u8>> = None;
+    let mut pending: Option<(gif::DisposalMethod, usize, usize, usize, usize)> = None;
+    loop {
+        if let Some((dispose, left, top, fw, fh)) = pending.take() {
+            match dispose {
+                gif::DisposalMethod::Background => {
+                    clear_rect(&mut canvas, width_usize, left, top, fw, fh);
+                }
+                gif::DisposalMethod::Previous => {
+                    if let Some(saved) = previous.take() {
+                        canvas = saved;
+                    }
+                }
+                gif::DisposalMethod::Any | gif::DisposalMethod::Keep => {}
+            }
+        }
+        let frame = decoder
+            .read_next_frame()
+            .map_err(|error| ImageError::Decode(error.to_string()))?;
+        let Some(frame) = frame else { break };
+        if frames.len() >= MAX_FRAMES
+            || (frames.len() + 1).saturating_mul(expected) > MAX_RGBA_BYTES
+        {
+            break;
+        }
+        let left = usize::from(frame.left);
+        let top = usize::from(frame.top);
+        let fw = usize::from(frame.width);
+        let fh = usize::from(frame.height);
+        if frame.dispose == gif::DisposalMethod::Previous {
+            previous = Some(canvas.clone());
+        }
+        let buffer = &frame.buffer;
+        for row in 0..fh {
+            for col in 0..fw {
+                let source = (row * fw + col) * 4;
+                let target = ((top + row) * width_usize + (left + col)) * 4;
+                if source + 3 < buffer.len() && target + 3 < canvas.len() && buffer[source + 3] != 0
+                {
+                    canvas[target..target + 4].copy_from_slice(&buffer[source..source + 4]);
+                }
+            }
+        }
+        // GIF 延迟单位 1/100s；0 按浏览器惯例取 100ms，下限 20ms。
+        let delay_ms = if frame.delay == 0 {
+            100
+        } else {
+            frame.delay.saturating_mul(10).max(20)
+        };
+        let bitmap = Bitmap::from_rgba(width, height, canvas.clone())
+            .ok_or_else(|| ImageError::Decode("GIF frame size mismatch".into()))?;
+        frames.push(GifFrame { bitmap, delay_ms });
+        pending = Some((frame.dispose, left, top, fw, fh));
+    }
+    if frames.is_empty() {
+        return Err(ImageError::Decode("GIF has no frames".into()));
+    }
+    if frames.len() == 1 {
+        return Ok(ImageContent::Bitmap(
+            frames.pop().expect("one frame").bitmap,
+        ));
+    }
+    let total_bytes = frames.len() * expected;
+    Ok(ImageContent::Gif(Rc::new(GifAnimation {
+        width,
+        height,
+        frames,
+        total_bytes,
+    })))
+}
+
+fn clear_rect(canvas: &mut [u8], width: usize, left: usize, top: usize, fw: usize, fh: usize) {
+    for row in top..top.saturating_add(fh) {
+        let start = (row * width + left) * 4;
+        let end = ((row * width + left + fw) * 4).min(canvas.len());
+        if start < end {
+            canvas[start..end].fill(0);
+        }
+    }
 }
 
 /// 解析 `data:` URL（base64 或 SVG 的非 base64 文本）。

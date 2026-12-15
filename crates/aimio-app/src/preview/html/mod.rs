@@ -304,6 +304,7 @@ fn render_image(
         colors,
         &mut *code.remote,
         &mut *code.lightbox,
+        &mut code.session.gifs,
     );
 }
 
