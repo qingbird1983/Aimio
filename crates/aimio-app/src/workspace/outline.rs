@@ -4,7 +4,7 @@
 //! 点击条目只记目标项(`App::outline_target`),预览渲染下一帧滚动到对应顶层块。
 
 use aimio_config::OutlineSide;
-use cpui::t;
+use aimio_i18n::t;
 use cpui::{IconName, Ui};
 
 use crate::app::App;
@@ -92,7 +92,10 @@ pub(crate) fn layer(app: &mut App, ui: &mut Ui<'_>, capped: bool, left_offset: f
 /// 面板本体:头部(收起 / 切换侧别)+ 条目列表或空态。
 fn panel(app: &mut App, ui: &mut Ui<'_>) {
     let side = app.config.outline_side;
-    let (close_hint, flip_hint) = (t!("TooltipOutlineClose"), t!("TooltipOutlineFlip"));
+    let (close_hint, flip_hint) = (
+        t!("workspace-tooltip-outline-close"),
+        t!("workspace-tooltip-outline-flip"),
+    );
     // 收起朝面板外侧;切换是左右箭头。工具栏按侧别镜像。
     let close_icon = match side {
         OutlineSide::Left => IconName::ChevronsLeft,
@@ -146,7 +149,7 @@ fn panel(app: &mut App, ui: &mut Ui<'_>) {
     }
 
     if app.outline.is_empty() {
-        let empty = t!("OutlineEmpty");
+        let empty = t!("menu-outline-empty");
         let muted = ui.theme().muted_foreground;
         ui.column().w_fill().px(10.).py(8.).children(|ui| {
             ui.text(empty).text_size(13.).text_color(muted);
@@ -220,7 +223,7 @@ pub(crate) fn trigger(app: &mut App, ui: &mut Ui<'_>, left_offset: f32) {
         OutlineSide::Left => IconName::AlignLeft,
         OutlineSide::Right => IconName::AlignRight,
     };
-    let hint = t!("Outline");
+    let hint = t!("menu-outline");
     let mut open = false;
     ui.column()
         .absolute()

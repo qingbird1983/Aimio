@@ -56,15 +56,6 @@ impl From<aimio_config::DefaultLayout> for Layout {
     }
 }
 
-/// 界面语言：文案由 cpui Fluent 全局管理；这里只保留给需要按语言重建界面数据的
-/// 调用面（例如宫格卡片的数量文案）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) enum Locale {
-    #[default]
-    ZhCn,
-    EnUs,
-}
-
 /// 未保存确认确认后的落点:切换到另一篇,或关闭窗口。
 #[derive(Debug)]
 pub(crate) enum UnsavedProceed {
@@ -90,9 +81,8 @@ pub(crate) struct App {
     pub(crate) config: Config,
     pub(crate) config_file: Option<PathBuf>,
     pub(crate) config_error: Option<document::ConfigFailure>,
-    pub(crate) locale: Locale,
-    /// 首帧要应用的界面语言（`Translations::install` 之后由 `Ui::set_language` 生效）。
-    pub(crate) language_pending: Option<String>,
+    /// 当前生效的界面语言（宫格缓存按语言重建）。
+    pub(crate) locale: aimio_i18n::Locale,
     /// 翻译引擎(启动时构建;M3 消费)。None = 未配置,翻译入口置灰。
     pub(crate) provider: Option<Arc<dyn TranslationProvider>>,
 
@@ -237,7 +227,7 @@ pub(crate) struct App {
     /// `Arc<Mutex>`:后台周期重建线程(审计 13·28)与 UI 线程共享读写。
     pub(crate) gallery_previews: crate::gallery::rebuild::SharedPreviewCache,
     /// 当前目录的卡片缓存:(目录, 扫描代次, 语言, 构建时刻, 卡片)。
-    pub(crate) gallery_cards: Option<(PathBuf, u64, Locale, f64, Vec<Card>)>,
+    pub(crate) gallery_cards: Option<(PathBuf, u64, aimio_i18n::Locale, f64, Vec<Card>)>,
     /// 宫格周期刷新的后台任务(单在途):过期卡片续用,结果落地帧替换(审计 13·28)。
     pub(crate) gallery_rebuild_rx:
         Option<std::sync::mpsc::Receiver<crate::gallery::rebuild::RebuildResult>>,
@@ -326,8 +316,7 @@ impl App {
         config_error: Option<document::ConfigFailure>,
         provider: Option<Arc<dyn TranslationProvider>>,
     ) -> Self {
-        let locale = document::ui_locale(config.language);
-        let language_pending = Some(crate::i18n::language_tag(config.language).to_owned());
+        let locale = crate::i18n::apply(config.language);
         let side_by_side =
             config.default_translation == aimio_config::DefaultTranslation::SideBySide;
         let workspaces: Vec<PathBuf> = config
@@ -352,7 +341,6 @@ impl App {
             config_file,
             config_error,
             locale,
-            language_pending,
             provider,
             document: Document::None,
             document_path: None,
@@ -486,11 +474,6 @@ impl cpui::App for App {
     fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
         // 全局消息位置:固定中下(cpui toast 默认右下,这里统一)。
         ui.set_toast_position(cpui::ToastPosition::BottomCenter);
-
-        // 首帧应用配置里的界面语言（框架文案与 Fluent catalog 一起切换）。
-        if let Some(tag) = self.language_pending.take() {
-            ui.set_language(&tag);
-        }
 
         // 转场快照链路:上一帧的导航 press 在帧首兑现(离屏捕获旧/新画面,§7.1);
         // 骨架视图无关,当前由宫格场景提供视图键 + 快照渲染函数。poll 必须每帧跑

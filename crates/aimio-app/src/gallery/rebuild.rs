@@ -5,8 +5,7 @@
 //! 缩略行),帧首 [`poll_rebuild`] 收割落地。预览缓存经 [`SharedPreviewCache`]
 //! 由 UI 与后台线程共享(mtime 键复用,不重读未变的文件)。
 
-use crate::app::Locale;
-use cpui::t;
+use aimio_i18n::t;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -28,7 +27,7 @@ pub(crate) type PreviewCache = Mutex<HashMap<PathBuf, (Option<SystemTime>, Vec<P
 pub(crate) type SharedPreviewCache = Arc<PreviewCache>;
 
 /// 一次后台重建的落地结果:`(目录, 扫描代次, 语言, 卡片)`。
-pub(crate) type RebuildResult = (PathBuf, u64, Locale, Vec<Card>);
+pub(crate) type RebuildResult = (PathBuf, u64, aimio_i18n::Locale, Vec<Card>);
 
 /// 取当前目录的卡片；命中缓存直接复用，避免每帧 stat 与重建。
 ///
@@ -41,7 +40,7 @@ pub(crate) fn cards_for(app: &mut App, now: f64, waker: cpui::Waker) -> Vec<Card
         Some((cached_dir, epoch, locale, built_at, _)) => {
             Some(cached_dir.as_path()) == dir.as_deref()
                 && *epoch == app.scan_epoch
-                && *locale == app.locale
+                && *locale == aimio_i18n::locale()
                 && now - *built_at < CARD_REFRESH_SECS
         }
         None => false,
@@ -59,7 +58,7 @@ pub(crate) fn cards_for(app: &mut App, now: f64, waker: cpui::Waker) -> Vec<Card
         && let Some(dir) = dir
     {
         let entries = entries_for(app);
-        let (epoch, locale) = (app.scan_epoch, app.locale);
+        let (epoch, locale) = (app.scan_epoch, aimio_i18n::locale());
         let previews = Arc::clone(&app.gallery_previews);
         let (tx, rx) = std::sync::mpsc::channel::<RebuildResult>();
         std::thread::spawn(move || {
@@ -97,7 +96,7 @@ pub(crate) fn poll_rebuild(app: &mut App, now: f64) {
             app.gallery_rebuild_rx = None;
             if Some(&dir) == current_dir(app).as_ref()
                 && epoch == app.scan_epoch
-                && locale == app.locale
+                && locale == aimio_i18n::locale()
             {
                 app.gallery_cards = Some((dir, epoch, locale, now, cards));
             }
@@ -126,7 +125,7 @@ fn rebuild_cards_offline(entries: &[GalleryEntry], previews: &PreviewCache) -> V
             let lines = front
                 .map(|path| cached_preview_shared(&path, previews))
                 .unwrap_or_default();
-            let count_label = t!("GalleryItemCount", count = count).to_string();
+            let count_label = t!("workspace-gallery-item-count", count = count).to_string();
             Card {
                 path: entry.path.clone(),
                 dir,

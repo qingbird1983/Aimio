@@ -2,40 +2,42 @@
 
 > 模板文件:每轮会话收尾**整体重写**本卡(覆盖式,不追加),≤ 150 行(规则见 `.agents/README.md`)。
 
-- 更新:2026-12-16(会话主题:**Phase-5 i18n Fluent 迁移 + 删除 aimio-i18n**)
+- 更新:2026-12-16(会话主题:**Phase-5 i18n 对齐 Winc/plinth：自建 Fluent catalog crate**)
 
 ## 当前状态(对照 roadmap 看板)
 
 - 治理级别:T2(标准)· 模板版本:v2.1。Phase-1/2/3/4 已验收。
 - **Phase-5 代码完成，待所有者实机验收**：
-  - **i18n Fluent**：文案唯一真源 `crates/aimio-app/locales/{zh-CN,en-US}/app.ftl`（390 条）；
-    `boot::run` 与 `offscreen` 都 `i18n::translations().install()`，首帧 `ui.set_language`；
-    代码统一 `cpui::t!("Id", name = value)`；设置页语言列表来自 `languages()`。
-  - **逻辑层解耦**：`ProviderError` 去 `message(locale)`（结构化 + 英文 Display，
-    UI 用 `i18n::provider_error`）；译文未译提示改 token（`UNTRANSLATED_TOKEN` /
-    `TRANSLATE_THIS_TOKEN`，UI `localize_row` 替换）；`FreeSource::display_name`。
-  - **`aimio-i18n` crate 删除**：workspace 成员、三个依赖方、文档表均已清；
-    源码 grep `aimio_i18n` 为 0。`App.locale` 仅保留给宫格「语言变化 → 重建」缓存键。
+  - **i18n 自建 crate**：`crates/aimio-i18n`（格式对齐 Winc/plinth）：
+    `locales/{zh-CN,en-US}/{common,menu,workspace,editor,preview,settings,commands,errors}.ftl`；
+    `t!` 无参返回 `&'static str`、带参返回 `String`，动态 id 用 `tr`；id 统一
+    `<区域>-kebab-case`；`Locale` / `LocaleChoice`（auto / 固定语言）驱动切换。
+  - **cpui 桥接**：关闭 cpui `i18n` feature；启动 `Options::locale`、运行时
+    `ui.set_locale` 与 `aimio_i18n::set_locale` 同步；`app/src/i18n.rs` 只留语言应用与
+    provider 错误映射。`App.locale` 仅给宫格「语言变化 → 重建」缓存键。
+  - **逻辑层解耦**：`ProviderError` 结构化（英文 Display，UI 取 `errors-*`）；
+    译文未译提示用 token（UI `localize_row` 替换）；`FreeSource::display_name`。
   - **主题**：`config.theme` 增加 System（默认）；`Options::themes` + `Appearance`；
     设置页三档；`reduce_motion` 同时作用于两套；阅读明暗取 `ui.theme().is_dark()`。
-- 测试：`translations_are_complete` + `tests/i18n.rs`（独立进程语言切换）；
+- 测试：`cargo test -p aimio-i18n`（两语言 id/变量、切换）+ app `tests/i18n.rs`；
   `cargo test --workspace --locked`、fmt、clippy `-D warnings` 全绿。
 - Phase-5 报告：[specs/phase-5/report.md](../docs/design/specs/phase-5/report.md)。
 - 已建每日 09:00 定时任务「cpui 新版本检查」：发现 crates.io 新版本时报告，不改 main。
 
 ## 上一轮完成了什么(3~5 条)
 
-- 全量 `Text` 枚举 → `t!("Id")`；一次性生成 `.ftl` 后删 zh/en 文案表。
-- `aimio-translate` 去文案依赖：错误结构化、视图 token、免费源品牌名；删 crate 与 Cargo 依赖。
-- 设置页语言列表/切换改官方 `languages()` / `ui.set_language`；配置语言只保存 tag 映射。
-- 清理 locale 死参数（`CodeCtx.locale`、md_image/mermaid/sidebar/窗口标题等）；
-  helper 的 `label: &str` 放宽到 `impl Display`。
-- 门禁全绿：workspace check/clippy/test；新增 `tests/i18n.rs` 语言切换用例。
+- 新建 `crates/aimio-i18n`（Fluent catalog，`t!`/`tr`、`Locale`/`LocaleChoice`、
+  区域文件、`##` 分组、平台/复数），替换上一轮 cpui Fluent 方案。
+- 旧文案按区域拆成 8 个文件，id 全部改为 `<区域>-kebab`；调用点统一 `t!`/`tr`。
+- `aimio-config` 语言字段改 `LocaleChoice`（默认 auto）；设置页列表与切换、离屏固定中文。
+- cpui `i18n` feature 关闭；启动/运行时通过 `Options::locale` / `ui.set_locale` 桥接。
+- 门禁全绿：workspace check/clippy/test；crate 测试守住两语言 id/变量一致。
 
 ## 下一步(下会话从这里开工)
 
 1. **请所有者实机验收 Phase-5**：
    - 设置 › 通用 › 界面语言切 English，再切回中文：应用与框架文案应同帧一致，重启保持。
+   - 语言选「跟随系统」后切 Windows 显示语言：应切到对应语言（不支持时回退英文）。
    - 设置 › 外观 › 主题「跟随系统」，切 Windows 亮/暗；再试亮色/暗色固定。
    - 系统文本缩放 150%：阅读区表格、页边距、设置页长英文是否截断。
    - 「减少动效」开关：主题过渡与阅读滚动动画都应关闭。
@@ -65,14 +67,18 @@
 
 ## 关键提醒(坑/规范变更/易错点)
 
-- **改文案只改 `.ftl`**：`crates/aimio-app/locales/<tag>/app.ftl` 是唯一真源；不要再建
-  枚举文案表或字符串常量。改完必须跑 `translations_are_complete`（`check()` 校验语法/
-  缺键/变量一致性）。代码里用 `cpui::t!`，参数用 Fluent 变量（数字直接传，别再
-  `.to_string()`）。
+- **改文案只改 `.ftl`**：`crates/aimio-i18n/locales/<tag>/<区域>.ftl` 是唯一真源；
+  不要建第二套文案表。id 用 `<区域>-kebab-case`，区域文件头用 `##` 分组。
+  改完必须跑 `cargo test -p aimio-i18n`（语法、两语言 id/变量一致）。代码里用
+  `aimio_i18n::t!`（无参返回 `&str`，带参返回 `String`），动态 id 用
+  `aimio_i18n::tr(id)`。
+- **语言切换**：`LocaleChoice` 存配置（`auto`/tag）；切换时
+  `aimio_i18n::set_locale` + `ui.set_locale`（cpui 框架文案）一起做；
+  `app.locale` 只给宫格缓存键用。
+- **离屏测试固定中文**：`boot::offscreen` 的 Config 显式 `Fixed(ZhCn)`，避免随机器系统
+  语言漂移；新增离屏入口保持这一约定。
 - **离屏入口必须装 catalog**：`boot::offscreen` 已 `install()`；新增离屏/测试入口不要绕过，
   否则界面文案显示消息 id。
-- **语言切换**：只调 `ui.set_language(tag)` + 写 `config.language`；`app.locale` 只给
-  宫格缓存键用，不参与取文案。
 - **滚动容器结构**:不要把 `ui.scroll()` 套在居中/限宽容器里(官方 layout §9);滚动容器
   必须占满 pane,内容在内部限宽。
 - **译文视图**:`RowWindow` + 阅读滚动容器;不要退回 `ui.list` 行内渲染表格。

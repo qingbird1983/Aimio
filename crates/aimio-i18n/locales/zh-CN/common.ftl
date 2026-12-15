@@ -1,0 +1,17 @@
+## Common buttons, titles and shared text.
+
+common-title-read-failed = （读取失败）
+common-no-document-name = 未打开文档
+common-saved = 已保存
+common-save-failed = 保存失败：{ $error }
+common-unsaved-title = 保存改动？
+common-unsaved-description = 「{ $name }」有未保存的改动。
+common-unsaved-discard = 不保存
+common-unsaved-cancel = 取消
+
+## Trash
+
+common-trash = { $platform ->
+    [windows] 回收站
+   *[other] 废纸篓
+}

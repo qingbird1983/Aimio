@@ -4,29 +4,29 @@
 //! 低频入口(添加文件夹、设置)留在侧栏,不重复进这里。
 
 use aimio_config::BodyWidth;
+use aimio_i18n::t;
 use cpui::IconName;
-use cpui::t;
 
 use crate::app::{App, Layout};
 use crate::shell::menu::shortcut;
 
 pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    let more_hint = t!("More");
+    let more_hint = t!("menu-more");
     let trigger = crate::ui::components::toolbar_button(ui, IconName::More, more_hint);
     let align = crate::ui::components::menu_align(ui, &trigger);
     let (page_width, translation, side_by_side, open_file) = (
-        t!("MenuPageWidth"),
-        t!("TranslationView"),
-        t!("TranslationSideBySideShort"),
-        t!("OpenFile"),
+        t!("menu-page-width"),
+        t!("menu-translation-view"),
+        t!("menu-translation-side-by-side-short"),
+        t!("menu-open-file"),
     );
     let width_labels = (
-        t!("BodyWidthStandard"),
-        t!("BodyWidthWide"),
-        t!("BodyWidthFull"),
+        t!("settings-body-width-standard"),
+        t!("settings-body-width-wide"),
+        t!("settings-body-width-full"),
     );
-    let (save_label, save_as_label) = (t!("Save"), t!("SaveAs"));
-    let (export_label, export_to_label) = (t!("ExportTranslation"), t!("ExportTo"));
+    let (save_label, save_as_label) = (t!("menu-save"), t!("menu-save-as"));
+    let (export_label, export_to_label) = (t!("menu-export-translation"), t!("menu-export-to"));
     let side = app.translation_side_by_side;
     let translation_on = app.translation_on;
     // 当前视图用前置 ✓ 表示:菜单项不设 checked(勾选标记占行尾 10px,会把快捷键右缘顶偏)。

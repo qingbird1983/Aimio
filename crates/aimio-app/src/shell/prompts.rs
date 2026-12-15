@@ -7,7 +7,7 @@
 //! **同一帧**有效(每帧开始清空),所以必须在声明之后询问——在声明前问会永远拿到
 //! false,取消后下一帧又把对话框打开(P-012)。
 
-use cpui::t;
+use aimio_i18n::t;
 use std::path::{Path, PathBuf};
 
 use cpui::Ui;
@@ -56,21 +56,21 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
 
 /// 渲染一种 prompt;返回 `None` 表示已提交或已取消(对话框关闭)。
 fn render_prompt(app: &mut App, ui: &mut Ui<'_>, prompt: Prompt) -> Option<Prompt> {
-    let cancel_label = t!("MenuCancel");
+    let cancel_label = t!("workspace-cancel");
     match prompt {
         Prompt::Rename { path, value } => {
             let mut value = value;
             let (mut commit, mut cancel) = (false, false);
-            ui.dialog(KEY).title(t!("MenuRename")).children(|ui| {
+            ui.dialog(KEY).title(t!("workspace-rename")).children(|ui| {
                 let submitted = ui
                     .text_input(&mut value)
-                    .placeholder(t!("RenamePlaceholder"))
+                    .placeholder(t!("workspace-rename-placeholder"))
                     .submitted();
                 ui.row().justify_end().gap(8).children(|ui| {
                     if ui.button(cancel_label).ghost().clicked() {
                         cancel = true;
                     }
-                    if ui.button(t!("MenuRename")).primary().clicked() || submitted {
+                    if ui.button(t!("workspace-rename")).primary().clicked() || submitted {
                         commit = true;
                     }
                 });
@@ -89,25 +89,27 @@ fn render_prompt(app: &mut App, ui: &mut Ui<'_>, prompt: Prompt) -> Option<Promp
         Prompt::MoveTo { path, targets } => {
             let mut chosen: Option<PathBuf> = None;
             let mut cancel = false;
-            ui.dialog(KEY).title(t!("MenuMoveTo")).children(|ui| {
-                // 普通按钮:菜单项只在菜单上下文里响应点击(dialog 内点了没反应)。
-                // dialog 面板自己会滚动超出高度的内容,这里不再套 scroll(套了高度为 0)。
-                for dir in &targets {
-                    if ui
-                        .button(dir.display().to_string())
-                        .ghost()
-                        .w_fill()
-                        .clicked()
-                    {
-                        chosen = Some(dir.clone());
+            ui.dialog(KEY)
+                .title(t!("workspace-move-to"))
+                .children(|ui| {
+                    // 普通按钮:菜单项只在菜单上下文里响应点击(dialog 内点了没反应)。
+                    // dialog 面板自己会滚动超出高度的内容,这里不再套 scroll(套了高度为 0)。
+                    for dir in &targets {
+                        if ui
+                            .button(dir.display().to_string())
+                            .ghost()
+                            .w_fill()
+                            .clicked()
+                        {
+                            chosen = Some(dir.clone());
+                        }
                     }
-                }
-                ui.row().justify_end().children(|ui| {
-                    if ui.button(cancel_label).ghost().clicked() {
-                        cancel = true;
-                    }
+                    ui.row().justify_end().children(|ui| {
+                        if ui.button(cancel_label).ghost().clicked() {
+                            cancel = true;
+                        }
+                    });
                 });
-            });
             if let Some(target) = chosen {
                 ui.close_dialog(KEY);
                 app.commit_move(path, target);
@@ -126,18 +128,18 @@ fn render_prompt(app: &mut App, ui: &mut Ui<'_>, prompt: Prompt) -> Option<Promp
                 .unwrap_or("")
                 .to_owned();
             let description = if path.is_dir() {
-                t!("DeleteFolderDescription", name = name).to_string()
+                t!("workspace-delete-folder-description", name = name).to_string()
             } else {
-                t!("DeleteDescription", name = name).to_string()
+                t!("workspace-delete-description", name = name).to_string()
             };
             let (mut confirmed, mut cancel) = (false, false);
-            ui.dialog(KEY).title(t!("MenuDelete")).children(|ui| {
+            ui.dialog(KEY).title(t!("workspace-delete")).children(|ui| {
                 ui.text(description).muted();
                 ui.row().justify_end().gap(8).children(|ui| {
                     if ui.button(cancel_label).ghost().clicked() {
                         cancel = true;
                     }
-                    if ui.button(t!("DeleteConfirm")).danger().clicked() {
+                    if ui.button(t!("workspace-delete-confirm")).danger().clicked() {
                         confirmed = true;
                     }
                 });

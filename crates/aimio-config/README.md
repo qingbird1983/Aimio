@@ -7,7 +7,8 @@
 - **配置目录**（`config_dir` / `default_path`）：Windows 为 `%APPDATA%\Aimio\config.json`，
   其余平台为 `$XDG_CONFIG_HOME/aimio/config.json` 或 `~/.config/aimio/config.json`。
   密钥存这里，**不入库**（`scripts/check-secrets` 收尾必跑）。
-- **配置内容**（`Config`）：`theme`（`light` / `dark`）、`language`（`zh-CN` / `en-US`）、
+- **配置内容**（`Config`）：`theme`（`system` / `light` / `dark`）、
+  `language`（`auto` / `zh-CN` / `en-US`，默认 `auto` 跟随系统）、
   `provider`（`base_url` / `model` / `api_key` / `disable_reasoning`）。字段全部带默认值，
   配置文件缺字段按默认值补齐。
 - **读写**（`Config::load` / `save`）：文件不存在视为默认配置（首次运行）；读到其他格式版本即拒绝；
@@ -17,7 +18,7 @@
 {
   "version": 1,
   "theme": "light",
-  "language": "zh-CN",
+  "language": "auto",
   "provider": {
     "base_url": "https://api.deepseek.com",
     "model": "deepseek-flash",

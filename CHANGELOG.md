@@ -7,15 +7,18 @@
 
 ### Changed
 
-- **Phase-5 i18n 与主题（2026-12-16）**：界面与框架文案统一到 cpui Fluent
-  （`crates/aimio-app/locales/{zh-CN,en-US}/*.ftl`，`i18n::translations().install()` +
-  `cpui::t!`；设置页语言列表来自 `languages()`、切换走 `ui.set_language`；
-  `Translations::check()` 纳入门禁测试）。`aimio-translate` 不再产出界面文案
-  （`ProviderError` 只留结构化变体与英文 `Display`，未译提示改 token 由 UI 替换，
-  免费源用品牌名），`aimio-i18n` crate 与依赖删除。主题改为 cpui 官方两套亮/暗 +
+- **Phase-5 i18n 与主题（2026-12-16）**：界面文案改为自建 `aimio-i18n` crate
+  （Fluent catalog，格式对齐 Winc/plinth）：`locales/{zh-CN,en-US}/<区域>.ftl`，
+  `t!` 无参返回 `&'static str`、带参返回 `String`，动态 id 用 `tr`；
+  `Locale` / `LocaleChoice`（auto / 固定语言）驱动切换，cpui 框架文案经
+  `Options::locale` / `ui.set_locale` 桥接；配置 `language` 默认 `auto`，
+  旧 `zh-CN` / `en-US` 原样读入。文案 id 统一为 `<区域>-kebab`，区域文件按
+  common/menu/workspace/editor/preview/settings/commands/errors 划分；
+  启用 Fluent 平台分支与复数选择。`aimio-translate` 仍不产出界面文案
+  （结构化错误、视图 token、免费源品牌名）。主题改为 cpui 官方两套亮/暗 +
   `Appearance`；`config.theme` 增加「跟随系统」（新用户/缺字段默认），设置页三档，
   `reduce_motion` 同时作用于两套；阅读区明暗统一取 `ui.theme().is_dark()`。
-  报告见 `docs/design/specs/phase-5/report.md`。
+  决策见 ADR-0008；报告见 `docs/design/specs/phase-5/report.md`。
 - **Phase-4 W1~W5（2026-12-16，所有者实机验收通过；滚轮滑行手感登记 backlog）**：阅读区滚动容器铺满 pane、正文内部限宽，
   滚动条贴页面/栏边且两侧空白可滚轮；译文视图改为块窗口化并复用原文块间距，表格不再被裁；
   目录 320ms 平滑跳转（可打断、减少动效直达）、原文/译文目录跟随与当前项入视口；

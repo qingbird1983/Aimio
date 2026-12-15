@@ -4,8 +4,8 @@
 //! 全局组:默认呈现方式 / 并发段数 / 清除译文缓存。
 
 use aimio_config::{DefaultTranslation, TranslationEngine};
+use aimio_i18n::t;
 use cpui::Ui;
-use cpui::t;
 
 use crate::app::App;
 use crate::settings::config_store::save_config;
@@ -21,7 +21,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     });
     let testing = app.probe_rx.is_some();
 
-    group_label(ui, t!("SettingsGroupTranslationEngine"));
+    group_label(ui, t!("settings-group-translation-engine"));
     card(ui, |ui| {
         engine_row(app, ui, engine);
         row_divider(ui);
@@ -29,14 +29,14 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             TranslationEngine::Free => {
                 free_source_row(app, ui);
                 row_divider(ui);
-                test_row(app, ui, testing, "SettingsTestFreeDesc");
+                test_row(app, ui, testing, "settings-test-free-desc");
             }
             TranslationEngine::Model if has_models => {
                 provider_row(app, ui);
                 row_divider(ui);
                 model_row(app, ui);
                 row_divider(ui);
-                test_row(app, ui, testing, "SettingsTestModelDesc");
+                test_row(app, ui, testing, "settings-test-model-desc");
                 row_divider(ui);
                 disable_reasoning_row(app, ui);
             }
@@ -44,19 +44,19 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         }
     });
 
-    group_label(ui, t!("SettingsGroupTranslationGlobal"));
+    group_label(ui, t!("settings-group-translation-global"));
     card(ui, |ui| {
         setting_row(
             ui,
-            t!("SettingsDefaultTranslation"),
-            t!("SettingsDefaultTranslationDesc"),
+            t!("settings-default-translation"),
+            t!("settings-default-translation-desc"),
             |ui| {
                 let mut mode = app.config.default_translation;
                 ui.segmented(&mut mode).children(|group| {
-                    group.item(DefaultTranslation::Replace, t!("TranslationView"));
+                    group.item(DefaultTranslation::Replace, t!("menu-translation-view"));
                     group.item(
                         DefaultTranslation::SideBySide,
-                        t!("TranslationSideBySideShort"),
+                        t!("menu-translation-side-by-side-short"),
                     );
                 });
                 if mode != app.config.default_translation {
@@ -73,10 +73,10 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         row_divider(ui);
         setting_row(
             ui,
-            t!("SettingsConcurrency"),
-            t!("SettingsConcurrencyDesc"),
+            t!("settings-concurrency"),
+            t!("settings-concurrency-desc"),
             |ui| {
-                let serial = t!("SettingsConcurrencySerial").to_string();
+                let serial = t!("settings-concurrency-serial").to_string();
                 let labels: Vec<(u32, String)> = CONCURRENCY_CHOICES
                     .iter()
                     .map(|choice| {
@@ -101,19 +101,28 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             },
         );
         row_divider(ui);
-        setting_row(ui, t!("ClearCache"), t!("ClearCacheRowDesc"), |ui| {
-            if ui.button(t!("ClearCacheButton")).outline().clicked() {
-                app.clear_cache_confirm = true;
-            }
-        });
+        setting_row(
+            ui,
+            t!("commands-clear-cache"),
+            t!("commands-clear-cache-row-desc"),
+            |ui| {
+                if ui
+                    .button(t!("commands-clear-cache-button"))
+                    .outline()
+                    .clicked()
+                {
+                    app.clear_cache_confirm = true;
+                }
+            },
+        );
     });
 }
 
 /// 第一行:免费源 / 大模型分段。
 fn engine_row(app: &mut App, ui: &mut Ui<'_>, engine: TranslationEngine) {
-    let (free_label, model_label) = (t!("SettingsEngineFree"), t!("SettingsEngineModel"));
-    let label = t!("SettingsTranslationService");
-    let desc = t!("SettingsTranslationServiceDesc");
+    let (free_label, model_label) = (t!("settings-engine-free"), t!("settings-engine-model"));
+    let label = t!("settings-translation-service");
+    let desc = t!("settings-translation-service-desc");
     setting_row(ui, label, desc, |ui| {
         let mut value = engine;
         ui.segmented(&mut value).children(|group| {
@@ -136,8 +145,8 @@ fn free_source_row(app: &mut App, ui: &mut Ui<'_>) {
         .free_source
         .clone()
         .unwrap_or_else(|| aimio_translate::FreeSource::ALL[0].id().to_owned());
-    let label = t!("SettingsFreeSource");
-    let desc = t!("SettingsFreeSourceDesc");
+    let label = t!("settings-free-source");
+    let desc = t!("settings-free-source-desc");
     let options: Vec<crate::ui::provider_select::Choice> = aimio_translate::FreeSource::ALL
         .iter()
         .map(|source| crate::ui::provider_select::Choice {
@@ -168,8 +177,8 @@ fn provider_row(app: &mut App, ui: &mut Ui<'_>) {
         .translation_selection()
         .map(|(provider, _)| provider.id.clone())
         .unwrap_or_default();
-    let label = t!("SettingsProvider");
-    let desc = t!("SettingsModelProviderDesc");
+    let label = t!("settings-provider");
+    let desc = t!("settings-model-provider-desc");
     let options: Vec<crate::ui::provider_select::Choice> = app
         .config
         .providers
@@ -236,8 +245,8 @@ fn model_row(app: &mut App, ui: &mut Ui<'_>) {
         .config
         .translation_selection()
         .map(|(provider, _)| provider.id.clone());
-    let label = t!("SettingsModel");
-    let desc = t!("SettingsModelDesc");
+    let label = t!("settings-model");
+    let desc = t!("settings-model-desc");
     setting_row(ui, label, desc, |ui| {
         let mut value = current.clone();
         ui.select(&mut value, &options).w(220);
@@ -252,14 +261,14 @@ fn model_row(app: &mut App, ui: &mut Ui<'_>) {
 
 /// 测试连接行:免费源测一句短翻译,模型测 `GET /models`(结果走通知行)。
 fn test_row(app: &mut App, ui: &mut Ui<'_>, testing: bool, description: &'static str) {
-    let label = t!("TestConnection");
+    let label = t!("settings-test-connection");
     let button = if testing {
-        t!("SettingsTesting").to_string()
+        t!("settings-testing").to_string()
     } else {
         label.to_string()
     };
     let mut run = false;
-    setting_row(ui, &label, t!(description), |ui| {
+    setting_row(ui, label, aimio_i18n::tr(description), |ui| {
         if ui.button(button).outline().disabled(testing).clicked() {
             run = true;
         }
@@ -305,8 +314,8 @@ fn test_row(app: &mut App, ui: &mut Ui<'_>, testing: bool, description: &'static
 fn disable_reasoning_row(app: &mut App, ui: &mut Ui<'_>) {
     setting_row(
         ui,
-        t!("SettingsDisableReasoning"),
-        t!("SettingsDisableThinkingDesc"),
+        t!("settings-disable-reasoning"),
+        t!("settings-disable-thinking-desc"),
         |ui| {
             let mut value = app.config.translation_disable_reasoning();
             ui.switch(&mut value, "");
@@ -336,8 +345,8 @@ fn disable_reasoning_row(app: &mut App, ui: &mut Ui<'_>) {
 fn no_model_row(app: &mut App, ui: &mut Ui<'_>) {
     let small = ui.theme().font_size_sm;
     let muted = ui.theme().muted_foreground;
-    let hint = t!("SettingsNoModelHint");
-    let go = t!("SettingsGoModels");
+    let hint = t!("settings-no-model-hint");
+    let go = t!("settings-go-models");
     let mut open_models = false;
     ui.row()
         .w_fill()

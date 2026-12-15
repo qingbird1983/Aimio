@@ -4,7 +4,7 @@
 //! 与原版动作表的差异:补 `find` / `replace`(cpui 文本域没有内置查找,查找条是本仓实现),
 //! 暂不注册「翻译选区」(依赖单段直调 provider,随选区翻译块补)。
 
-use cpui::t;
+use aimio_i18n::t;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -70,10 +70,10 @@ impl Group {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::App => "SettingsShortcutsApp",
-            Self::Document => "SettingsShortcutsDocument",
-            Self::View => "SettingsShortcutsView",
-            Self::Translation => "SettingsShortcutsTranslation",
+            Self::App => "settings-shortcuts-app",
+            Self::Document => "settings-shortcuts-document",
+            Self::View => "settings-shortcuts-view",
+            Self::Translation => "settings-shortcuts-translation",
         }
     }
 }
@@ -91,133 +91,133 @@ pub(crate) struct Def {
 pub(crate) const DEFS: &[Def] = &[
     Def {
         id: "save",
-        label: "Save",
+        label: "menu-save",
         group: Group::Document,
         default: "mod-s",
         action: Action::Save,
     },
     Def {
         id: "save_as",
-        label: "SaveAs",
+        label: "menu-save-as",
         group: Group::Document,
         default: "mod-shift-s",
         action: Action::SaveAs,
     },
     Def {
         id: "open_file",
-        label: "OpenFile",
+        label: "menu-open-file",
         group: Group::Document,
         default: "mod-o",
         action: Action::OpenFile,
     },
     Def {
         id: "add_folder",
-        label: "AddFolder",
+        label: "workspace-add-folder",
         group: Group::Document,
         default: "mod-shift-o",
         action: Action::AddFolder,
     },
     Def {
         id: "find",
-        label: "ShortcutFind",
+        label: "settings-shortcut-find",
         group: Group::Document,
         default: "mod-f",
         action: Action::Find,
     },
     Def {
         id: "replace",
-        label: "ShortcutReplace",
+        label: "settings-shortcut-replace",
         group: Group::Document,
         default: "mod-h",
         action: Action::Replace,
     },
     Def {
         id: "bold",
-        label: "EditorSelectionBold",
+        label: "settings-editor-selection-bold",
         group: Group::Document,
         default: "mod-b",
         action: Action::Bold,
     },
     Def {
         id: "inline_code",
-        label: "EditorSelectionCode",
+        label: "settings-editor-selection-code",
         group: Group::Document,
         default: "mod-`",
         action: Action::InlineCode,
     },
     Def {
         id: "link",
-        label: "EditorSelectionLink",
+        label: "settings-editor-selection-link",
         group: Group::Document,
         default: "mod-k",
         action: Action::Link,
     },
     Def {
         id: "new_document",
-        label: "MenuNewDocument",
+        label: "workspace-new-document",
         group: Group::App,
         default: "mod-n",
         action: Action::NewDocument,
     },
     Def {
         id: "toggle_sidebar",
-        label: "ToggleSidebar",
+        label: "workspace-toggle-sidebar",
         group: Group::App,
         default: "mod-]",
         action: Action::ToggleSidebar,
     },
     Def {
         id: "settings",
-        label: "Settings",
+        label: "workspace-settings",
         group: Group::App,
         default: "mod-,",
         action: Action::Settings,
     },
     Def {
         id: "layout_source",
-        label: "LayoutSource",
+        label: "menu-layout-source",
         group: Group::View,
         default: "mod-1",
         action: Action::LayoutSource,
     },
     Def {
         id: "layout_split",
-        label: "LayoutSplit",
+        label: "menu-layout-split",
         group: Group::View,
         default: "mod-2",
         action: Action::LayoutSplit,
     },
     Def {
         id: "layout_preview",
-        label: "PanePreview",
+        label: "menu-pane-preview",
         group: Group::View,
         default: "mod-3",
         action: Action::LayoutPreview,
     },
     Def {
         id: "translate",
-        label: "TranslateAll",
+        label: "menu-translate-all",
         group: Group::Translation,
         default: "mod-t",
         action: Action::Translate,
     },
     Def {
         id: "translation_replace",
-        label: "TranslationView",
+        label: "menu-translation-view",
         group: Group::Translation,
         default: "mod-shift-1",
         action: Action::TranslationReplace,
     },
     Def {
         id: "translation_side_by_side",
-        label: "TranslationSideBySideShort",
+        label: "menu-translation-side-by-side-short",
         group: Group::Translation,
         default: "mod-shift-2",
         action: Action::TranslationSideBySide,
     },
     Def {
         id: "translate_selection",
-        label: "TranslateSelection",
+        label: "settings-translate-selection",
         group: Group::Translation,
         default: "mod-shift-t",
         action: Action::TranslateSelection,
@@ -400,7 +400,7 @@ pub(crate) fn handle_capture(app: &mut App, ui: &mut Ui<'_>) {
             .find(|def| def.id == conflict)
             .map(|def| def.label)
             .unwrap_or(conflict);
-        app.message = Some(t!("ShortcutConflict", action = label).to_string());
+        app.message = Some(t!("settings-shortcut-conflict", action = label).to_string());
         app.shortcut_capture = None;
         return;
     }

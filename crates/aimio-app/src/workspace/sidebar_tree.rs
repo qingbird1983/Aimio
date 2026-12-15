@@ -3,7 +3,7 @@
 //! 单击行 = 选中并展开 / 再点收起,同时同步宫格或打开文档;右键是全量菜单。
 //! 左右各留 4px,行高亮不贴侧栏边。
 
-use cpui::t;
+use aimio_i18n::t;
 use std::path::{Path, PathBuf};
 
 use cpui::{IconName, Ui};
@@ -38,7 +38,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             .find(|(dir, _)| dir == &path)
                             .is_some_and(|(_, outcome)| outcome.truncated);
                         let label = if truncated {
-                            format!("{}{}", root_label(root), t!("ScanTruncated"))
+                            format!("{}{}", root_label(root), t!("workspace-scan-truncated"))
                         } else {
                             root_label(root)
                         };

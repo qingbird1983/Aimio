@@ -159,6 +159,7 @@ name = "aimio-app"
 version = "0.1.0"
 dependencies = [
  "aimio-config",
+ "aimio-i18n",
  "aimio-md",
  "aimio-translate",
  "aimio-update",
@@ -175,8 +176,20 @@ dependencies = [
 name = "aimio-config"
 version = "0.1.0"
 dependencies = [
+ "aimio-i18n",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "aimio-i18n"
+version = "0.1.0"
+dependencies = [
+ "fluent-bundle",
+ "fluent-syntax",
+ "serde",
+ "sys-locale",
+ "unic-langid",
 ]
 
 [[package]]
@@ -709,9 +722,6 @@ dependencies = [
  "accesskit_winit",
  "cpui-icons",
  "cpui-render",
- "fluent-bundle",
- "fluent-langneg",
- "fluent-syntax",
  "icu_segmenter",
  "image-webp",
  "jni",
@@ -719,7 +729,6 @@ dependencies = [
  "libc",
  "objc2 0.6.5",
  "sys-locale",
- "unic-langid",
  "unicode-bidi",
  "unicode-segmentation",
  "wasm-bindgen",

@@ -1,6 +1,6 @@
 //! 菜单动作:导航类在这里执行;碰磁盘的委托 `file_ops.rs`(原版 menu_actions.rs 口径)。
 
-use cpui::t;
+use aimio_i18n::t;
 use std::path::Path;
 
 use cpui::Ui;
@@ -17,7 +17,7 @@ impl App {
             MenuAction::Reveal(path) => reveal(&path),
             MenuAction::CopyPath(path) => {
                 ui.copy_text(path.display().to_string());
-                self.message = Some(t!("PathCopied").to_string());
+                self.message = Some(t!("workspace-path-copied").to_string());
             }
             MenuAction::RemoveWorkspace(root) => {
                 crate::workspace::sidebar::remove_workspace(self, &root)

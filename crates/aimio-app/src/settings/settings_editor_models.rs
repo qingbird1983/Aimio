@@ -3,7 +3,7 @@
 //! 上段「该服务的模型」:搜索 / 拉取 / 全选清空 / 勾选 / 手动添加;
 //! 下段「已添加模型」:展开参数(上下文 / 输出可改,推理与附件按目录只读)/ 开关 / 移除。
 
-use cpui::t;
+use aimio_i18n::t;
 use cpui::{IconName, Ui};
 
 use crate::app::App;
@@ -33,8 +33,8 @@ pub(crate) fn available(
     let mut bulk: Option<bool> = None;
 
     ui.column().w_fill().gap(SPACE_2).children(|ui| {
-        let label = t!("SettingsServiceModels");
-        let fetch_label = t!("FetchModels");
+        let label = t!("settings-service-models");
+        let fetch_label = t!("settings-fetch-models");
         let fetching = edit.busy == Some(Busy::Fetch);
         let open = edit.available_open;
         ui.row()
@@ -47,7 +47,7 @@ pub(crate) fn available(
                 } else {
                     IconName::ChevronRight
                 };
-                if crate::ui::components::icon_button(ui, chevron, &label).clicked() {
+                if crate::ui::components::icon_button(ui, chevron, label).clicked() {
                     edit.available_open = !edit.available_open;
                 }
                 ui.text(label).text_size(size);
@@ -69,12 +69,12 @@ pub(crate) fn available(
             crate::ui::motion::fold_vertical(ui, "available-models", open, known, SPACE_2, |ui| {
                 ui.text_input(&mut edit.query)
                     .focus_ring(false)
-                    .placeholder(t!("SettingsSearchModels"))
+                    .placeholder(t!("settings-search-models"))
                     .w_fill();
 
                 let count = selected_count(edit);
-                let all = t!("SettingsSelectAll");
-                let none = t!("SettingsSelectNone");
+                let all = t!("settings-select-all");
+                let none = t!("settings-select-none");
                 ui.row().w_fill().items_center().children(|ui| {
                     ui.text(count).text_size(small).text_color(muted);
                     ui.spacer();
@@ -121,7 +121,7 @@ pub(crate) fn available(
                             });
                     }
                     if visible.is_empty() {
-                        let empty = t!("SettingsProviderNoModels");
+                        let empty = t!("settings-provider-no-models");
                         ui.text(empty).text_size(small).text_color(muted);
                     }
                 });
@@ -163,7 +163,7 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
     let expanded = edit.expanded.clone();
 
     ui.column().w_fill().gap(SPACE_2).children(|ui| {
-        let label = t!("SettingsAddedModels");
+        let label = t!("settings-added-models");
         ui.row().w_fill().items_center().gap(6.).children(|ui| {
             ui.text(label).text_size(size);
             ui.text(edit.models.len().to_string())
@@ -172,7 +172,7 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
         });
         ui.text_input(&mut edit.search_added)
             .focus_ring(false)
-            .placeholder(t!("SettingsSearchAdded"))
+            .placeholder(t!("settings-search-added"))
             .w_fill();
         // 同上:不套小滚动,随整页滚动。
         ui.column().w_fill().gap(SPACE_1).children(|ui| {
@@ -197,7 +197,7 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
                         .gap(SPACE_2)
                         .px(SPACE_2)
                         .children(|ui| {
-                            let advanced = t!("SettingsAdvanced");
+                            let advanced = t!("settings-advanced");
                             if crate::ui::components::icon_button(
                                 ui,
                                 if open {
@@ -221,7 +221,7 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
                             if ui.switch(&mut enabled, "").changed() {
                                 enable = Some((id.clone(), enabled));
                             }
-                            let remove_label = t!("SettingsRemoveModel");
+                            let remove_label = t!("settings-remove-model");
                             if ui.button(remove_label).ghost().small().clicked() {
                                 remove = Some(id.clone());
                             }
@@ -248,13 +248,13 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
                 });
             }
             if visible.is_empty() {
-                let empty = t!("SettingsProviderNoModels");
+                let empty = t!("settings-provider-no-models");
                 ui.text(empty).text_size(small).text_color(muted);
             }
         });
         // 手动添加模型:自定义模型名的手动项,放在已添加模型列表下面。
-        let placeholder = t!("SettingsAddModelPlaceholder");
-        let add = t!("SettingsAddModel");
+        let placeholder = t!("settings-add-model-placeholder");
+        let add = t!("settings-add-model");
         input_frame(ui, |ui| {
             ui.text_input(&mut edit.manual)
                 .placeholder(placeholder)
@@ -310,10 +310,10 @@ fn params(
 ) {
     let small = ui.theme().font_size_sm;
     let muted = ui.theme().muted_foreground;
-    let context_label = t!("SettingsContextWindow");
-    let output_label = t!("SettingsMaxOutput");
-    let reasoning_label = t!("SettingsReasoning");
-    let attachments_label = t!("SettingsAttachments");
+    let context_label = t!("settings-context-window");
+    let output_label = t!("settings-max-output");
+    let reasoning_label = t!("settings-reasoning");
+    let attachments_label = t!("settings-attachments");
     let row =
         |ui: &mut Ui<'_>, label: &dyn std::fmt::Display, value: &mut dyn FnMut(&mut Ui<'_>)| {
             ui.row()
@@ -353,16 +353,16 @@ fn params(
             }
             let mut marks: Vec<String> = Vec::new();
             if model.attachments.image {
-                marks.push(t!("SettingsAttachmentImage").to_string());
+                marks.push(t!("settings-attachment-image").to_string());
             }
             if model.attachments.pdf {
-                marks.push(t!("SettingsAttachmentPdf").to_string());
+                marks.push(t!("settings-attachment-pdf").to_string());
             }
             if model.attachments.audio {
-                marks.push(t!("SettingsAttachmentAudio").to_string());
+                marks.push(t!("settings-attachment-audio").to_string());
             }
             if model.attachments.video {
-                marks.push(t!("SettingsAttachmentVideo").to_string());
+                marks.push(t!("settings-attachment-video").to_string());
             }
             if !marks.is_empty() {
                 row(ui, &attachments_label, &mut |ui| {
@@ -378,26 +378,26 @@ fn params(
 fn summary(model: &aimio_config::ModelProfile) -> String {
     let mut parts: Vec<String> = Vec::new();
     if model.context_window.is_some() {
-        let label = t!("SettingsContextWindowShort");
+        let label = t!("settings-context-window-short");
         parts.push(format!("{label} {}", tokens(model.context_window)));
     }
     if model.max_output.is_some() {
-        let label = t!("SettingsMaxOutputShort");
+        let label = t!("settings-max-output-short");
         parts.push(format!("{label} {}", tokens(model.max_output)));
     }
     if !model.reasoning.is_empty() {
-        let label = t!("SettingsReasoning");
+        let label = t!("settings-reasoning");
         parts.push(format!("{label} {}", model.reasoning.join("/")));
     }
     let mut marks: Vec<String> = Vec::new();
     if model.attachments.image {
-        marks.push(t!("SettingsAttachmentImage").to_string());
+        marks.push(t!("settings-attachment-image").to_string());
     }
     if model.attachments.pdf {
-        marks.push(t!("SettingsAttachmentPdf").to_string());
+        marks.push(t!("settings-attachment-pdf").to_string());
     }
     if !marks.is_empty() {
-        let label = t!("SettingsAttachments");
+        let label = t!("settings-attachments");
         parts.push(format!("{label} {}", marks.join("/")));
     }
     if parts.is_empty() {

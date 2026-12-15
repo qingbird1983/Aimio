@@ -3,7 +3,7 @@
 //!
 //! 后台探测(自动识别、连通测试)走独立线程 + mpsc,结果每帧在 [`poll`] 收割。
 
-use cpui::t;
+use aimio_i18n::t;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::thread;
 
@@ -143,12 +143,12 @@ fn start_test(app: &mut App, ui: &mut Ui<'_>) {
 
 /// 代理分组(调用方给 group_label 之后)。
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
-    group_label(ui, t!("SettingsGroupProxy"));
+    group_label(ui, t!("settings-group-proxy"));
     card(ui, |ui| {
         setting_row(
             ui,
-            t!("SettingsProxyEnabled"),
-            t!("SettingsProxyEnabledDesc"),
+            t!("settings-proxy-enabled"),
+            t!("settings-proxy-enabled-desc"),
             |ui| {
                 let mut enabled = app.config.proxy.enabled;
                 ui.switch(&mut enabled, "");
@@ -168,13 +168,13 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         row_divider(ui);
         setting_row(
             ui,
-            t!("SettingsProxyMode"),
-            t!("SettingsProxyModeDesc"),
+            t!("settings-proxy-mode"),
+            t!("settings-proxy-mode-desc"),
             |ui| {
                 let mut mode = app.config.proxy.mode;
                 ui.segmented(&mut mode).children(|group| {
-                    group.item(ProxyMode::Auto, t!("SettingsProxyAuto"));
-                    group.item(ProxyMode::Manual, t!("SettingsProxyManual"));
+                    group.item(ProxyMode::Auto, t!("settings-proxy-auto"));
+                    group.item(ProxyMode::Manual, t!("settings-proxy-manual"));
                 });
                 if mode != app.config.proxy.mode {
                     app.config.proxy.mode = mode;
@@ -197,24 +197,24 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
 fn auto_row(app: &mut App, ui: &mut Ui<'_>) {
     let detecting = app.proxy_ui.detecting;
     let status = if detecting || !app.proxy_ui.detected_once {
-        t!("SettingsProxyDetecting").to_string()
+        t!("settings-proxy-detecting").to_string()
     } else if let Some(detected) = &app.proxy_ui.detected {
-        let source = t!(match detected.source {
-            ProxySource::System => "SettingsProxySourceSystem",
-            ProxySource::Env => "SettingsProxySourceEnv",
-            ProxySource::LocalPort => "SettingsProxySourceLocalPort",
+        let source = aimio_i18n::tr(match detected.source {
+            ProxySource::System => "settings-proxy-source-system",
+            ProxySource::Env => "settings-proxy-source-env",
+            ProxySource::LocalPort => "settings-proxy-source-local-port",
         })
         .to_string();
         t!(
-            "SettingsProxyDetected",
+            "settings-proxy-detected",
             url = &detected.url,
             source = source
         )
         .to_string()
     } else {
-        t!("SettingsProxyNotFound").to_string()
+        t!("settings-proxy-not-found").to_string()
     };
-    let redetect = t!("SettingsProxyRedetect");
+    let redetect = t!("settings-proxy-redetect");
     let small = ui.theme().font_size_sm;
     let muted = ui.theme().muted_foreground;
     let mut again = false;
@@ -242,15 +242,15 @@ fn auto_row(app: &mut App, ui: &mut Ui<'_>) {
 
 /// 手动模式行:标签 + 实时校验提示(有效地址 / 空 / 无效红字) + 输入框。
 fn manual_row(app: &mut App, ui: &mut Ui<'_>) {
-    let label = t!("SettingsProxyAddress");
-    let placeholder = t!("SettingsProxyAddressPlaceholder");
+    let label = t!("settings-proxy-address");
+    let placeholder = t!("settings-proxy-address-placeholder");
     let (hint, bad) = match normalize_proxy_address(&app.config.proxy.address) {
         Ok(url) => (
-            t!("SettingsProxyAddressResolved", url = url).to_string(),
+            t!("settings-proxy-address-resolved", url = url).to_string(),
             false,
         ),
-        Err(ProxyAddressError::Empty) => (t!("SettingsProxyAddressEmpty").to_string(), false),
-        Err(ProxyAddressError::Invalid) => (t!("SettingsProxyAddressInvalid").to_string(), true),
+        Err(ProxyAddressError::Empty) => (t!("settings-proxy-address-empty").to_string(), false),
+        Err(ProxyAddressError::Invalid) => (t!("settings-proxy-address-invalid").to_string(), true),
     };
     let size = ui.theme().font_size;
     let small = ui.theme().font_size_sm;
@@ -292,20 +292,24 @@ fn manual_row(app: &mut App, ui: &mut Ui<'_>) {
 
 /// 测试连通性行:右侧状态(测试中… / 连通正常(url) / 连接失败原因) + 「测试」按钮。
 fn test_row(app: &mut App, ui: &mut Ui<'_>) {
-    let label = t!("SettingsProxyTest");
-    let button = t!("SettingsProxyTestButton");
+    let label = t!("settings-proxy-test");
+    let button = t!("settings-proxy-test-button");
     let testing = app.proxy_ui.testing;
     let status = if testing {
-        Some((t!("SettingsProxyTesting").to_string(), false, String::new()))
+        Some((
+            t!("settings-proxy-testing").to_string(),
+            false,
+            String::new(),
+        ))
     } else {
         match &app.proxy_ui.test_result {
             Some(Ok(url)) => Some((
-                t!("SettingsProxyTestOk", url = url).to_string(),
+                t!("settings-proxy-test-ok", url = url).to_string(),
                 false,
                 String::new(),
             )),
             Some(Err(error)) => {
-                let text = t!("SettingsProxyTestFailed", error = error.to_string()).to_string();
+                let text = t!("settings-proxy-test-failed", error = error.to_string()).to_string();
                 Some((text.clone(), true, text))
             }
             None => None,

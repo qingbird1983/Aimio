@@ -7,7 +7,7 @@
 //!
 //! 翻译选区(直调 provider,不走块缓存)随 M3 翻译闭环落位。
 
-use cpui::t;
+use aimio_i18n::t;
 use std::ops::Range;
 
 use cpui::Ui;
@@ -116,11 +116,11 @@ impl App {
             .unwrap_or_default()
             .to_owned();
         if text.trim().is_empty() {
-            self.message = Some(t!("TranslateSelectionEmpty").to_string());
+            self.message = Some(t!("settings-translate-selection-empty").to_string());
             return;
         }
         let Some(provider) = self.provider.clone() else {
-            self.message = Some(t!("TranslateNeedsProvider").to_string());
+            self.message = Some(t!("commands-translate-needs-provider").to_string());
             return;
         };
         let tail = selection.end;
@@ -168,7 +168,7 @@ impl App {
                 };
                 self.editor.insert_str(at, &format!("\n\n{translation}"));
                 self.dirty = self.editor != self.saved_text;
-                self.message = Some(t!("TranslateSelectionDone").to_string());
+                self.message = Some(t!("settings-translate-selection-done").to_string());
             }
             Err(error) => self.message = Some(error),
         }

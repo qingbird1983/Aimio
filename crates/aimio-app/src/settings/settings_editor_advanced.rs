@@ -1,7 +1,7 @@
 //! 编辑模型商 · 高级设置字段(名称 / 地址 / 环境变量名 / 协议)。
 
+use aimio_i18n::t;
 use cpui::Ui;
-use cpui::t;
 
 use crate::app::App;
 use crate::settings::settings_editor::ProviderEdit;
@@ -13,12 +13,12 @@ pub(crate) fn fields(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
     let muted = ui.theme().muted_foreground;
     let label_size = ui.theme().font_size;
     let (name_label, url_label, env_label, protocol_label, protocol_value, protocol_note) = (
-        t!("SettingsProviderName"),
-        t!("SettingsBaseUrl"),
-        t!("SettingsKeyEnv"),
-        t!("SettingsProtocol"),
-        t!("SettingsProtocolOpenAi"),
-        t!("SettingsProtocolOnly"),
+        t!("settings-provider-name"),
+        t!("settings-base-url"),
+        t!("settings-key-env"),
+        t!("settings-protocol"),
+        t!("settings-protocol-open-ai"),
+        t!("settings-protocol-only"),
     );
     let name_taken = app.config.name_taken(edit.name.trim(), edit.id.as_deref());
     let name_bad = edit.attempted && (edit.name.trim().is_empty() || name_taken);
@@ -47,25 +47,25 @@ pub(crate) fn fields(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
     };
 
     let name_hint = if name_bad {
-        t!("SettingsProviderNameTaken").to_string()
+        t!("settings-provider-name-taken").to_string()
     } else {
-        t!("SettingsProviderNameDesc").to_string()
+        t!("settings-provider-name-desc").to_string()
     };
     field(ui, &name_label, name_hint, name_bad, &mut |ui| {
         ui.text_input(&mut edit.name)
             .focus_ring(false)
-            .placeholder(&name_label)
+            .placeholder(name_label)
             .w_fill();
     });
     let url_hint = if url_bad {
-        t!("SettingsProviderUrlInvalid").to_string()
+        t!("settings-provider-url-invalid").to_string()
     } else {
-        t!("SettingsBaseUrlDesc").to_string()
+        t!("settings-base-url-desc").to_string()
     };
     field(ui, &url_label, url_hint, url_bad, &mut |ui| {
         ui.text_input(&mut edit.base_url)
             .focus_ring(false)
-            .placeholder(&url_label)
+            .placeholder(url_label)
             .w_fill();
     });
     field(ui, &env_label, String::new(), false, &mut |ui| {

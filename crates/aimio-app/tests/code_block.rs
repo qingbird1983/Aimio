@@ -36,20 +36,20 @@ fn multi_line_code_block_has_label_line_numbers_and_copy_action() {
         );
     }
 
-    let copy = cpui::t!("CodeCopy").to_string();
-    let copied = cpui::t!("CodeCopied").to_string();
+    let copy = aimio_i18n::t!("preview-code-copy");
+    let copied = aimio_i18n::t!("preview-code-copied");
     assert!(
-        harness.find(Role::Button, copy.as_str()).is_none(),
+        harness.find(Role::Button, copy).is_none(),
         "copy is revealed on hover"
     );
 
     // 悬停标题栏：复制按钮出现在右侧。
     let header = harness.get(Role::Label, "Rust").rect();
     harness.move_to((header.x + 4., header.y + header.h / 2.));
-    let copy_button = harness.get(Role::Button, copy.as_str()).rect();
+    let copy_button = harness.get(Role::Button, copy).rect();
     assert!(copy_button.x > header.x, "copy button sits at the right");
 
-    let frame = harness.click(Role::Button, copy.as_str());
+    let frame = harness.click(Role::Button, copy);
     assert_eq!(
         frame.clipboard.as_deref(),
         Some("fn main() {\n    let x = 1;\n}"),
@@ -57,15 +57,15 @@ fn multi_line_code_block_has_label_line_numbers_and_copy_action() {
     );
     harness.frame();
     assert!(
-        harness.find(Role::Button, copied.as_str()).is_some(),
+        harness.find(Role::Button, copied).is_some(),
         "copied state shows a check"
     );
     harness.advance(Duration::from_millis(1300));
     assert!(
-        harness.find(Role::Button, copy.as_str()).is_some(),
+        harness.find(Role::Button, copy).is_some(),
         "copy label returns after the feedback window"
     );
-    assert!(harness.find(Role::Button, copied.as_str()).is_none());
+    assert!(harness.find(Role::Button, copied).is_none());
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -100,13 +100,13 @@ fn wrap_toggle_is_per_block_and_survives_frames() {
     );
     harness.settle();
 
-    let scroll_label = cpui::t!("CodeScroll").to_string();
-    let wrap_label = cpui::t!("CodeWrap").to_string();
+    let scroll_label = aimio_i18n::t!("preview-code-scroll");
+    let wrap_label = aimio_i18n::t!("preview-code-wrap");
     assert_eq!(
         harness
             .all(Role::Button)
             .iter()
-            .filter(|element| element.name() == Some(scroll_label.as_str()))
+            .filter(|element| element.name() == Some(scroll_label))
             .count(),
         2,
         "both blocks default to soft wrap"
@@ -123,7 +123,7 @@ fn wrap_toggle_is_per_block_and_survives_frames() {
     let toggle = harness
         .all(Role::Button)
         .into_iter()
-        .filter(|element| element.name() == Some(scroll_label.as_str()))
+        .filter(|element| element.name() == Some(scroll_label))
         .min_by(|a, b| a.rect().y.total_cmp(&b.rect().y))
         .expect("scroll toggle")
         .center();
@@ -132,12 +132,12 @@ fn wrap_toggle_is_per_block_and_survives_frames() {
     let scroll_buttons = harness
         .all(Role::Button)
         .into_iter()
-        .filter(|element| element.name() == Some(scroll_label.as_str()))
+        .filter(|element| element.name() == Some(scroll_label))
         .count();
     let wrap_buttons = harness
         .all(Role::Button)
         .into_iter()
-        .filter(|element| element.name() == Some(wrap_label.as_str()))
+        .filter(|element| element.name() == Some(wrap_label))
         .count();
     assert_eq!(
         (scroll_buttons, wrap_buttons),
@@ -159,14 +159,14 @@ fn wrap_toggle_is_per_block_and_survives_frames() {
     // 多帧后状态仍在（会话内按块记忆）。
     harness.frame();
     harness.frame();
-    assert!(harness.find(Role::Button, wrap_label.as_str()).is_some());
+    assert!(harness.find(Role::Button, wrap_label).is_some());
     assert!(
         harness.get(Role::Label, &line_a).rect().h <= 30.,
         "horizontal mode persists across frames"
     );
 
     // 切回软折行。
-    harness.click(Role::Button, wrap_label.as_str());
+    harness.click(Role::Button, wrap_label);
     harness.settle();
     assert!(
         harness.get(Role::Label, &line_a).rect().h > 44.,

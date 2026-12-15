@@ -1,8 +1,8 @@
 //! 正文区:空态 / 错误态 / 编辑器。布局三态的内容分配随 M2(分栏)与 M4(预览)填满;
 //! M1 三态先共用编辑器列,只把切换状态存住。
 
+use aimio_i18n::t;
 use cpui::IconName;
-use cpui::t;
 
 use crate::app::{App, Layout};
 use crate::workspace::document::Document;
@@ -268,9 +268,9 @@ fn reading_body(
 /// 空态:与原版一致——居中标题 + 两行说明,不放图标和按钮(打开入口在「更多」菜单)。
 fn render_empty(ui: &mut cpui::Ui<'_>) {
     let (title, hint, samples) = (
-        t!("EmptyTitle"),
-        t!("EmptyHintOpen"),
-        t!("EmptyHintSamples"),
+        t!("workspace-empty-title"),
+        t!("workspace-empty-hint-open"),
+        t!("workspace-empty-hint-samples"),
     );
     let heading = ui.theme().font_size_heading;
     let body = ui.theme().font_size;
@@ -286,8 +286,8 @@ fn render_empty(ui: &mut cpui::Ui<'_>) {
 
 /// 错误态:读取失败给原因与编码提示(不 panic,原版口径)。
 fn render_failed(ui: &mut cpui::Ui<'_>, error: &str) {
-    let title = t!("TitleReadFailed");
-    let hint = t!("ErrorHintEncoding");
+    let title = t!("common-title-read-failed");
+    let hint = t!("workspace-error-hint-encoding");
     let muted = ui.theme().muted_foreground;
     let size = ui.theme().font_size;
     ui.column().w_fill().h_fill().center().children(|ui| {
@@ -330,9 +330,9 @@ fn render_editor_pane(app: &mut App, ui: &mut cpui::Ui<'_>) {
             app.editor_response = Some(response);
             // 选区命令的右键入口(原版编辑器右键菜单:加粗 / 代码 / 链接)。
             let (bold, code, link) = (
-                t!("EditorSelectionBold"),
-                t!("EditorSelectionCode"),
-                t!("EditorSelectionLink"),
+                t!("settings-editor-selection-bold"),
+                t!("settings-editor-selection-code"),
+                t!("settings-editor-selection-link"),
             );
             ui.context_menu(&response).children(|ui| {
                 if crate::shell::menu::shortcut(
@@ -367,7 +367,8 @@ fn render_editor_pane(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 }
                 ui.menu_separator();
                 if crate::shell::menu::shortcut(
-                    ui.menu_item(t!("TranslateSelection")).icon(IconName::Globe),
+                    ui.menu_item(t!("settings-translate-selection"))
+                        .icon(IconName::Globe),
                     &app.config,
                     "translate_selection",
                 )

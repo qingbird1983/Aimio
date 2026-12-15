@@ -3,7 +3,7 @@
 //! 逻辑与原 Aimio `boot.rs` 对齐;资产注册(provider logo / KaTeX 字体)随 M5/M4
 //! 渲染阶段按 cpui 的方式落位。
 
-use cpui::t;
+use aimio_i18n::t;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -40,8 +40,8 @@ pub fn run() -> Result<(), cpui::Error> {
     let _ = aimio_config::ensure_config_dir();
     let (config, config_file, config_error) = load_config();
     let provider = build_provider(args.mock_translator, &config, None);
-    // 界面与框架文案：Fluent catalog 必须在第一次绘制前安装。
-    crate::i18n::translations().install();
+    // 界面语言在构建 App 前生效（catalog 与框架内建文案共用同一选择）。
+    let locale = crate::i18n::apply(config.language);
 
     let options = cpui::Options::new(crate::workspace::document::APP_NAME)
         .size(WINDOW_WIDTH, WINDOW_HEIGHT)
@@ -56,6 +56,8 @@ pub fn run() -> Result<(), cpui::Error> {
             crate::ui::tokens::app_theme(true, config.reduce_motion),
         )
         .appearance(crate::ui::tokens::appearance(config.theme))
+        // cpui 组件自带文案（对话框、编辑菜单等）跟随界面语言。
+        .locale(crate::i18n::cpui_locale(locale))
         // 文档字体栈:系统默认 UI/等宽字体 + 随包 KaTeX 字体(preview::fonts)。
         .fonts(crate::preview::fonts::document_fonts())
         // 快捷键:DEFS 默认键 + 配置覆盖(shortcuts.rs 单一真源)。
@@ -225,24 +227,26 @@ pub(crate) fn apply_startup(app: &mut App, _ui: &mut cpui::Ui<'_>) {
 fn startup_notice(app: &mut App) {
     if let Some(failure) = &app.config_error {
         app.message = Some(match failure {
-            ConfigFailure::DirUnavailable => t!("ConfigDirUnavailable").to_string(),
+            ConfigFailure::DirUnavailable => t!("errors-config-dir-unavailable").to_string(),
             ConfigFailure::Read(error) => {
-                t!("ConfigReadFailed", error = error.to_string()).to_string()
+                t!("errors-config-read-failed", error = error.to_string()).to_string()
             }
         });
         return;
     }
     if app.provider.is_none() && !app.mock {
         let where_text = match aimio_translate::env_overrides() {
-            Some(_) => t!("ProviderWhereEnv").to_string(),
+            Some(_) => t!("errors-provider-where-env").to_string(),
             None => match aimio_config::default_path() {
-                Some(path) => {
-                    t!("ProviderWhereConfigFile", path = path.display().to_string()).to_string()
-                }
-                None => t!("ProviderWhereEnv").to_string(),
+                Some(path) => t!(
+                    "errors-provider-where-config-file",
+                    path = path.display().to_string()
+                )
+                .to_string(),
+                None => t!("errors-provider-where-env").to_string(),
             },
         };
-        app.message = Some(t!("ProviderUnconfigured", where = where_text).to_string());
+        app.message = Some(t!("errors-provider-unconfigured", where = where_text).to_string());
     }
 }
 
@@ -292,7 +296,6 @@ pub(crate) fn offscreen(
     dark: bool,
 ) -> App {
     // 离屏与实机共用一套文案：catalog 必须先安装。
-    crate::i18n::translations().install();
     // 自检后缀:`document+translation` 直接进入译文视图;`+translate-run` 就绪后自动开译;
     // `+both` 用对照模式(原始 + 引用译文);`+full` 用全宽正文;`+status` 显示状态栏内容。
     let (page, proxy_mode) = if let Some(page) = page.strip_suffix("+proxy-manual") {
@@ -320,6 +323,8 @@ pub(crate) fn offscreen(
     let (page, section) = page.split_once('/').unwrap_or((page, ""));
     let mut config = Config {
         theme: if dark { Theme::Dark } else { Theme::Light },
+        // 离屏测试固定中文，避免随机器系统语言漂移。
+        language: aimio_i18n::LocaleChoice::Fixed(aimio_i18n::Locale::ZhCn),
         // 打开文档会按 config.default_layout 重置布局,所以预览页要在配置里指定。
         default_layout: if page == "preview" {
             aimio_config::DefaultLayout::Preview

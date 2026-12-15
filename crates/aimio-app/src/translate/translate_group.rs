@@ -2,8 +2,8 @@
 //!
 //! 更多菜单里的「译文 / 对照」只切换呈现方式;顶栏这个按钮负责进入 / 退出翻译与中断。
 
+use aimio_i18n::t;
 use cpui::IconName;
-use cpui::t;
 
 use crate::app::App;
 
@@ -15,14 +15,14 @@ pub(crate) fn progress(app: &mut App, ui: &mut cpui::Ui<'_>) {
         let streamed = app.streamed.load(std::sync::atomic::Ordering::Relaxed);
         let text = if streamed > 0 {
             t!(
-                "TranslateProgressStreaming",
+                "commands-translate-progress-streaming",
                 done = done,
                 total = total,
                 chars = streamed
             )
             .to_string()
         } else {
-            t!("TranslateProgress", done = done, total = total).to_string()
+            t!("commands-translate-progress", done = done, total = total).to_string()
         };
         ui.text(text).muted();
     }
@@ -35,7 +35,7 @@ pub(crate) fn retry_button(app: &mut App, ui: &mut cpui::Ui<'_>) {
     if app.failures.is_empty() || app.running {
         return;
     }
-    let label = t!("RetryFailed");
+    let label = t!("commands-retry-failed");
     if ui.button(label).small().outline().clicked() {
         app.retry_failed(ui);
     }
@@ -44,11 +44,11 @@ pub(crate) fn retry_button(app: &mut App, ui: &mut cpui::Ui<'_>) {
 /// 翻译开关:未开启进入译文并翻译当前窗口;已开启回原文;运行中改为中断。
 pub(crate) fn toggle_button(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let (icon, hint) = if app.running {
-        (IconName::Stop, t!("CancelTranslate"))
+        (IconName::Stop, t!("menu-cancel-translate"))
     } else if app.translation_on {
-        (IconName::Undo, t!("TranslationOff"))
+        (IconName::Undo, t!("menu-translation-off"))
     } else {
-        (IconName::Globe, t!("TranslateAll"))
+        (IconName::Globe, t!("menu-translate-all"))
     };
     // 三个状态都是同一个切换动作(快捷键 Ctrl+T):tooltip 统一附上键位。
     let hint = crate::shell::shortcuts::tooltip(&app.config, "translate", hint);

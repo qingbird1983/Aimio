@@ -14,7 +14,7 @@ mod sequence;
 #[cfg(test)]
 mod tests;
 
-use cpui::t;
+use aimio_i18n::t;
 use std::rc::Rc;
 
 use cpui::{Color, Ui};
@@ -130,12 +130,18 @@ pub(crate) fn render_block(
 
 fn error_message(error: &MermaidError) -> String {
     match error {
-        MermaidError::Empty => t!("MermaidParseFailed", reason = "empty source").to_string(),
-        MermaidError::TooLong => t!("MermaidParseFailed", reason = "source too long").to_string(),
-        MermaidError::UnsupportedDiagram(kind) => {
-            t!("MermaidUnsupportedDiagram", kind = kind).to_string()
+        MermaidError::Empty => {
+            t!("preview-mermaid-parse-failed", reason = "empty source").to_string()
         }
-        MermaidError::ParseFailed(reason) => t!("MermaidParseFailed", reason = reason).to_string(),
-        MermaidError::TooManyEdges => t!("MermaidTooManyEdges").to_string(),
+        MermaidError::TooLong => {
+            t!("preview-mermaid-parse-failed", reason = "source too long").to_string()
+        }
+        MermaidError::UnsupportedDiagram(kind) => {
+            t!("preview-mermaid-unsupported-diagram", kind = kind).to_string()
+        }
+        MermaidError::ParseFailed(reason) => {
+            t!("preview-mermaid-parse-failed", reason = reason).to_string()
+        }
+        MermaidError::TooManyEdges => t!("preview-mermaid-too-many-edges").to_string(),
     }
 }

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    BodyWidth, Config, DefaultLayout, DefaultTranslation, FORMAT_VERSION, Features, Language,
+    BodyWidth, Config, DefaultLayout, DefaultTranslation, FORMAT_VERSION, Features, LocaleChoice,
     ProviderKind, RAIL_OPACITY_DEFAULT, RAIL_OPACITY_MAX, RAIL_OPACITY_MIN, RecentDocument,
     SIDEBAR_WIDTH_DEFAULT, Startup, Theme, TranslationEngine, clamp_sidebar_width,
 };
@@ -176,7 +176,7 @@ pub(crate) struct ConfigV1 {
     #[allow(dead_code)]
     version: u32,
     theme: Theme,
-    language: Language,
+    language: LocaleChoice,
     provider: ProviderConfigV1,
     workspaces: Vec<String>,
     recent: Vec<RecentDocument>,
@@ -194,7 +194,7 @@ impl Default for ConfigV1 {
         Self {
             version: 1,
             theme: Theme::default(),
-            language: Language::default(),
+            language: LocaleChoice::default(),
             provider: ProviderConfigV1::default(),
             workspaces: Vec::new(),
             recent: Vec::new(),

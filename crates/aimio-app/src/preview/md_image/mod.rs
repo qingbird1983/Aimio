@@ -4,7 +4,7 @@ pub(crate) mod decode;
 pub(crate) mod remote;
 pub(crate) mod svg;
 
-use cpui::t;
+use aimio_i18n::t;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -40,8 +40,10 @@ impl ImageError {
 
     pub(crate) fn message(&self) -> String {
         match self {
-            Self::SvgUnsupported(feature) => t!("SvgUnsupported", feature = feature).to_string(),
-            Self::Decode(reason) => t!("ImageLoadFailed", reason = reason).to_string(),
+            Self::SvgUnsupported(feature) => {
+                t!("preview-svg-unsupported", feature = feature).to_string()
+            }
+            Self::Decode(reason) => t!("preview-image-load-failed", reason = reason).to_string(),
         }
     }
 }

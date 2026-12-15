@@ -4,7 +4,7 @@
 //! API key + 测试连接、高级设置(名称 / 地址 / 环境变量名 / 协议)、
 //! 「该服务的模型」(勾选 / 拉取 / 手动添加)、「已添加模型」(开关 / 移除 / 参数)、取消 / 保存。
 
-use cpui::t;
+use aimio_i18n::t;
 use std::collections::{HashMap, HashSet};
 
 use aimio_config::{
@@ -262,17 +262,17 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     }
 
     let title = if edit.id.is_some() {
-        t!("SettingsProviderEditorEdit")
+        t!("settings-provider-editor-edit")
     } else {
-        t!("SettingsProviderEditorNew")
+        t!("settings-provider-editor-new")
     };
     let test_label = if edit.busy == Some(Busy::Test) {
-        t!("SettingsTesting")
+        t!("settings-testing")
     } else {
-        t!("TestConnection")
+        t!("settings-test-connection")
     };
-    let save_label = t!("Save");
-    let cancel_label = t!("UnsavedCancel");
+    let save_label = t!("menu-save");
+    let cancel_label = t!("common-unsaved-cancel");
     let mut request: Option<Request> = None;
 
     ui.dialog("provider-edit").children(|ui| {
@@ -297,8 +297,10 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                         .children(|ui| {
                             // 品牌标题:名称(空则预设名)+ 基址,logo 取首个模型 id 辅助识别。
                             let heading = if edit.name.trim().is_empty() {
-                                t!(crate::settings::settings_provider::kind_text(edit.kind))
-                                    .to_string()
+                                aimio_i18n::tr(crate::settings::settings_provider::kind_text(
+                                    edit.kind,
+                                ))
+                                .to_string()
                             } else {
                                 edit.name.trim().to_owned()
                             };
@@ -327,14 +329,14 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             });
 
                             // API key:标签在左上角;整个框一个容器,测试连接(Play)与眼睛都在框内右侧。
-                            let key_label = t!("SettingsApiKey");
+                            let key_label = t!("settings-api-key");
                             ui.column().w_fill().gap(4.).children(|ui| {
-                                ui.text(&key_label).text_size(small).text_color(muted);
+                                ui.text(key_label).text_size(small).text_color(muted);
                                 input_frame(ui, |ui| {
                                     ui.text_input(&mut edit.api_key)
                                         .password()
                                         .revealable()
-                                        .placeholder(&key_label)
+                                        .placeholder(key_label)
                                         .w_fill()
                                         .unframed();
                                     let response = crate::ui::components::icon_button(
@@ -349,11 +351,11 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             });
 
                             // 高级设置:折叠名称 / 地址 / 环境变量名 / 协议。
-                            let advanced_label = t!("SettingsAdvanced");
+                            let advanced_label = t!("settings-advanced");
                             let key_error = edit.attempted
                                 && edit.resolved_key().is_empty()
                                 && !aimio_translate::is_local_endpoint(edit.base_url.trim());
-                            let key_hint = key_error.then(|| t!("SettingsProviderKeyMissing"));
+                            let key_hint = key_error.then(|| t!("settings-provider-key-missing"));
                             let advanced_open = edit.advanced;
                             ui.row()
                                 .w_fill()
@@ -368,13 +370,13 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                     if crate::ui::components::icon_button(
                                         ui,
                                         chevron,
-                                        &advanced_label,
+                                        advanced_label,
                                     )
                                     .clicked()
                                     {
                                         edit.advanced = !edit.advanced;
                                     }
-                                    ui.text(&advanced_label).text_size(size);
+                                    ui.text(advanced_label).text_size(size);
                                     if let Some(hint) = key_hint {
                                         let danger = ui.theme().danger;
                                         ui.text(hint).text_size(small).text_color(danger);
@@ -530,7 +532,7 @@ fn commit(app: &mut App, edit: ProviderEdit) {
 /// 已选计数文案。
 pub(crate) fn selected_count(edit: &ProviderEdit) -> String {
     t!(
-        "SettingsSelectedCount",
+        "settings-selected-count",
         selected = edit.models.len(),
         total = edit.available.len()
     )

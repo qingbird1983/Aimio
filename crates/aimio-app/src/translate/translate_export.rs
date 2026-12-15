@@ -1,6 +1,6 @@
 //! 译文导出与译文缓存清除:覆盖确认弹窗、落盘与用户缓存目录清理。
 
-use cpui::t;
+use aimio_i18n::t;
 use std::path::{Path, PathBuf};
 
 use aimio_translate::{TranslationCache, export_path, export_translation};
@@ -14,7 +14,7 @@ impl App {
             return;
         };
         if !self.units_ready {
-            self.message = Some(t!("Parsing").to_string());
+            self.message = Some(t!("commands-parsing").to_string());
             return;
         }
         let target = export_path(&path);
@@ -37,7 +37,7 @@ impl App {
             return;
         };
         if !self.units_ready {
-            self.message = Some(t!("Parsing").to_string());
+            self.message = Some(t!("commands-parsing").to_string());
             return;
         }
         let target = export_path(&document_path);
@@ -91,10 +91,11 @@ impl App {
                 self.rebuild_translation_rows();
                 // 缓存清空后标题命中的译文也没了,目录标题缓存作废。
                 crate::workspace::outline::invalidate_titles(self);
-                self.message = Some(t!("ClearCacheDone").to_string());
+                self.message = Some(t!("commands-clear-cache-done").to_string());
             }
             Err(error) => {
-                self.message = Some(t!("ClearCacheFailed", error = error.to_string()).to_string());
+                self.message =
+                    Some(t!("commands-clear-cache-failed", error = error.to_string()).to_string());
             }
         }
     }
@@ -110,9 +111,9 @@ impl App {
                     .and_then(|meta| meta.modified())
                     .ok()
                     .map(|stamp| (target.clone(), stamp));
-                t!("Exported", path = target.display().to_string()).to_string()
+                t!("commands-exported", path = target.display().to_string()).to_string()
             }
-            Err(error) => t!("ExportFailed", error = error.to_string()).to_string(),
+            Err(error) => t!("commands-export-failed", error = error.to_string()).to_string(),
         });
     }
 }

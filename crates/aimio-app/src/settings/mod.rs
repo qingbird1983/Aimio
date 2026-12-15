@@ -15,8 +15,9 @@ pub(crate) mod settings_proxy;
 pub(crate) mod settings_shortcuts;
 pub(crate) mod settings_translation;
 
-use aimio_config::{Language, Startup};
-use cpui::t;
+use aimio_config::Startup;
+use aimio_i18n::LocaleChoice;
+use aimio_i18n::t;
 use cpui::{IconName, Ui};
 
 use crate::app::App;
@@ -53,15 +54,15 @@ impl Section {
     ];
 
     /// 导航与页面标题共用的文案。
-    fn label(self) -> cpui::i18n::Message<'static> {
+    fn label(self) -> &'static str {
         match self {
-            Section::General => t!("SettingsGeneral"),
-            Section::Appearance => t!("SettingsAppearance"),
-            Section::Models => t!("SettingsModel"),
-            Section::Translation => t!("SettingsTranslation"),
-            Section::Library => t!("SettingsLibrary"),
-            Section::Shortcuts => t!("SettingsShortcuts"),
-            Section::About => t!("SettingsAbout"),
+            Section::General => t!("settings-general"),
+            Section::Appearance => t!("settings-appearance"),
+            Section::Models => t!("settings-model"),
+            Section::Translation => t!("settings-translation"),
+            Section::Library => t!("settings-library"),
+            Section::Shortcuts => t!("settings-shortcuts"),
+            Section::About => t!("settings-about"),
         }
     }
 
@@ -118,7 +119,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
 
 /// 左下返回入口(设置页):行高/图标/文字/圆角高亮与侧栏底部设置入口一致。
 fn back_entry(app: &mut App, ui: &mut Ui<'_>) {
-    let label = t!("SettingsBack");
+    let label = t!("settings-back");
     let theme = ui.theme();
     let (hover_fill, _) = crate::ui::tokens::row_fills(&theme);
     let (row_height, muted) = (theme.row_height, theme.muted_foreground);
@@ -179,8 +180,11 @@ fn nav_column(app: &mut App, ui: &mut Ui<'_>, progress: f32) {
                     // 导航行(30 行 / 28 高亮,sidebar_item)。
                     ui.scroll().w_fill().h_fill().children(|ui| {
                         ui.column().w_fill().px(14.).children(|ui| {
-                            ui.text(t!("Settings")).text_size(15.).mx(4.).mb(6.);
-                            let labels: [cpui::i18n::Message<'static>; 7] =
+                            ui.text(t!("workspace-settings"))
+                                .text_size(15.)
+                                .mx(4.)
+                                .mb(6.);
+                            let labels: [&'static str; 7] =
                                 Section::ALL.map(|section| section.label());
                             for (section, label) in Section::ALL.into_iter().zip(labels) {
                                 ui.sidebar_item(&mut app.settings_section, section, label)
@@ -213,7 +217,7 @@ fn content(app: &mut App, ui: &mut Ui<'_>) {
                         // 模型页:标题行右侧「添加服务」(原版 models_page)。
                         if app.settings_section == Section::Models
                             && ui
-                                .button(t!("SettingsAddProvider"))
+                                .button(t!("settings-add-provider"))
                                 .primary()
                                 .icon(IconName::Plus)
                                 .clicked()
@@ -223,7 +227,7 @@ fn content(app: &mut App, ui: &mut Ui<'_>) {
                         }
                         // 快捷键页:标题行右侧搜索框(原版 shortcuts_page)。
                         if app.settings_section == Section::Shortcuts {
-                            let hint = t!("SettingsShortcutsSearch");
+                            let hint = t!("settings-shortcuts-search");
                             ui.text_input(&mut app.shortcut_query)
                                 .focus_ring(false)
                                 .placeholder(hint)
@@ -250,56 +254,72 @@ fn content(app: &mut App, ui: &mut Ui<'_>) {
         });
     });
 }
+/// 语言选项的显示名：Auto 取当前语言文案，固定语言用其自身写法。
+fn language_label(choice: LocaleChoice) -> &'static str {
+    match choice {
+        LocaleChoice::Auto => t!("settings-language-auto"),
+        LocaleChoice::Fixed(locale) => locale.native_name(),
+    }
+}
+
 /// 通用:界面语言 / 启动时打开 / 打开文档时收起侧栏(+ 网络代理分组)。
 fn render_general(app: &mut App, ui: &mut Ui<'_>) {
-    group_label(ui, t!("SettingsGroupInterface"));
+    group_label(ui, t!("settings-group-interface"));
     card(ui, |ui| {
         setting_row(
             ui,
-            t!("SettingsLanguage"),
-            t!("SettingsLanguageDesc"),
+            t!("settings-language"),
+            t!("settings-language-desc"),
             |ui| {
-                let mut language = app.config.language;
-                // 列表来自已安装翻译（官方 `languages()`），源语言在前。
-                let languages: Vec<(Language, &str)> = cpui::i18n::languages()
-                    .iter()
-                    .filter_map(|tag| crate::i18n::language_for_tag(tag))
-                    .map(|language| (language, crate::i18n::language_name(language)))
+                let mut choice = app.config.language;
+                // 列表来自已支持语言（Auto 在前），显示名用各语言自己的写法。
+                let languages: Vec<(LocaleChoice, &str)> = LocaleChoice::ALL
+                    .into_iter()
+                    .map(|choice| (choice, language_label(choice)))
                     .collect();
-                ui.select(&mut language, &languages).w(160);
-                if language != app.config.language {
-                    app.config.language = language;
-                    app.locale = crate::workspace::document::ui_locale(language);
-                    // Fluent catalog 与框架内建文案一起切换。
-                    ui.set_language(crate::i18n::language_tag(language));
+                ui.select(&mut choice, &languages).w(160);
+                if choice != app.config.language {
+                    app.config.language = choice;
+                    let locale = crate::i18n::apply(choice);
+                    app.locale = locale;
+                    // 框架内建文案（对话框、编辑菜单）一起切换。
+                    ui.set_locale(crate::i18n::cpui_locale(locale));
                     save_config(app);
                 }
             },
         );
 
         row_divider(ui);
-        setting_row(ui, t!("SettingsStartup"), t!("SettingsStartupDesc"), |ui| {
-            let mut startup = app.config.startup;
-            ui.select(
-                &mut startup,
-                &[
-                    (Startup::LastDocument, t!("StartupLastDocument")),
-                    (Startup::LastWorkspace, t!("StartupLastWorkspace")),
-                    (Startup::Empty, t!("StartupEmpty")),
-                ],
-            )
-            .w(200);
-            if startup != app.config.startup {
-                app.config.startup = startup;
-                save_config(app);
-            }
-        });
+        setting_row(
+            ui,
+            t!("settings-startup"),
+            t!("settings-startup-desc"),
+            |ui| {
+                let mut startup = app.config.startup;
+                ui.select(
+                    &mut startup,
+                    &[
+                        (Startup::LastDocument, t!("settings-startup-last-document")),
+                        (
+                            Startup::LastWorkspace,
+                            t!("settings-startup-last-workspace"),
+                        ),
+                        (Startup::Empty, t!("settings-startup-empty")),
+                    ],
+                )
+                .w(200);
+                if startup != app.config.startup {
+                    app.config.startup = startup;
+                    save_config(app);
+                }
+            },
+        );
 
         row_divider(ui);
         setting_row(
             ui,
-            t!("SettingsOpenHidesSidebar"),
-            t!("SettingsOpenHidesSidebarDesc"),
+            t!("settings-open-hides-sidebar"),
+            t!("settings-open-hides-sidebar-desc"),
             |ui| {
                 let mut hides = app.config.opened_file_hides_sidebar;
                 ui.switch(&mut hides, "");
@@ -314,14 +334,20 @@ fn render_general(app: &mut App, ui: &mut Ui<'_>) {
 
 /// 外观:界面(主题)+ 文档(目录停靠 / 默认显示 / 正文宽度 / 滚动同步)。
 fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
-    group_label(ui, t!("SettingsGroupInterface"));
+    group_label(ui, t!("settings-group-interface"));
     card(ui, |ui| {
-        setting_row(ui, t!("SettingsTheme"), t!("SettingsThemeDesc"), |ui| {
+        setting_row(ui, t!("settings-theme"), t!("settings-theme-desc"), |ui| {
             let mut theme = app.config.theme;
             ui.segmented(&mut theme).children(|group| {
-                group.item(aimio_config::Theme::System, t!("ThemeOptionSystem"));
-                group.item(aimio_config::Theme::Light, t!("ThemeOptionLight"));
-                group.item(aimio_config::Theme::Dark, t!("ThemeOptionDark"));
+                group.item(
+                    aimio_config::Theme::System,
+                    t!("settings-theme-option-system"),
+                );
+                group.item(
+                    aimio_config::Theme::Light,
+                    t!("settings-theme-option-light"),
+                );
+                group.item(aimio_config::Theme::Dark, t!("settings-theme-option-dark"));
             });
             if theme != app.config.theme {
                 app.config.theme = theme;
@@ -332,8 +358,8 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
         row_divider(ui);
         setting_row(
             ui,
-            t!("SettingsReduceMotion"),
-            t!("SettingsReduceMotionDesc"),
+            t!("settings-reduce-motion"),
+            t!("settings-reduce-motion-desc"),
             |ui| {
                 let mut reduce = app.config.reduce_motion;
                 ui.switch(&mut reduce, "");
@@ -348,17 +374,23 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
             },
         );
     });
-    group_label(ui, t!("SettingsGroupDocument"));
+    group_label(ui, t!("settings-group-document"));
     card(ui, |ui| {
         setting_row(
             ui,
-            t!("SettingsOutlineSide"),
-            t!("SettingsOutlineSideDesc"),
+            t!("settings-outline-side"),
+            t!("settings-outline-side-desc"),
             |ui| {
                 let mut side = app.config.outline_side;
                 ui.segmented(&mut side).children(|group| {
-                    group.item(aimio_config::OutlineSide::Left, t!("OutlineSideLeft"));
-                    group.item(aimio_config::OutlineSide::Right, t!("OutlineSideRight"));
+                    group.item(
+                        aimio_config::OutlineSide::Left,
+                        t!("settings-outline-side-left"),
+                    );
+                    group.item(
+                        aimio_config::OutlineSide::Right,
+                        t!("settings-outline-side-right"),
+                    );
                 });
                 if side != app.config.outline_side {
                     app.config.outline_side = side;
@@ -369,14 +401,20 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
         row_divider(ui);
         setting_row(
             ui,
-            t!("SettingsDefaultLayout"),
-            t!("SettingsDefaultLayoutDesc"),
+            t!("settings-default-layout"),
+            t!("settings-default-layout-desc"),
             |ui| {
                 let mut layout = app.config.default_layout;
                 ui.segmented(&mut layout).children(|group| {
-                    group.item(aimio_config::DefaultLayout::Source, t!("LayoutSource"));
-                    group.item(aimio_config::DefaultLayout::Split, t!("LayoutSplit"));
-                    group.item(aimio_config::DefaultLayout::Preview, t!("PanePreview"));
+                    group.item(
+                        aimio_config::DefaultLayout::Source,
+                        t!("menu-layout-source"),
+                    );
+                    group.item(aimio_config::DefaultLayout::Split, t!("menu-layout-split"));
+                    group.item(
+                        aimio_config::DefaultLayout::Preview,
+                        t!("menu-pane-preview"),
+                    );
                 });
                 if layout != app.config.default_layout {
                     app.config.default_layout = layout;
@@ -390,17 +428,17 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
 
         setting_row(
             ui,
-            t!("SettingsBodyWidth"),
-            t!("SettingsBodyWidthDesc"),
+            t!("settings-body-width"),
+            t!("settings-body-width-desc"),
             |ui| {
                 let mut width = app.config.body_width;
                 ui.segmented(&mut width).children(|group| {
                     group.item(
                         aimio_config::BodyWidth::Standard,
-                        t!("SettingsWidthStandard"),
+                        t!("settings-width-standard"),
                     );
-                    group.item(aimio_config::BodyWidth::Wide, t!("SettingsWidthWide"));
-                    group.item(aimio_config::BodyWidth::Full, t!("SettingsWidthFull"));
+                    group.item(aimio_config::BodyWidth::Wide, t!("settings-width-wide"));
+                    group.item(aimio_config::BodyWidth::Full, t!("settings-width-full"));
                 });
                 if width != app.config.body_width {
                     app.config.body_width = width;
@@ -412,8 +450,8 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
         row_divider(ui);
         setting_row(
             ui,
-            t!("SettingsScrollSync"),
-            t!("SettingsScrollSyncDesc"),
+            t!("settings-scroll-sync"),
+            t!("settings-scroll-sync-desc"),
             |ui| {
                 let mut sync = app.config.scroll_sync.unwrap_or(true);
                 ui.switch(&mut sync, "");
@@ -427,8 +465,8 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
         row_divider(ui);
         setting_row(
             ui,
-            t!("SettingsShowStatusBar"),
-            t!("SettingsShowStatusBarDesc"),
+            t!("settings-show-status-bar"),
+            t!("settings-show-status-bar-desc"),
             |ui| {
                 let mut show = app.config.show_status_bar;
                 ui.switch(&mut show, "");
@@ -447,7 +485,7 @@ fn render_library(app: &mut App, ui: &mut Ui<'_>) {
     let empty = roots.is_empty();
     let mut remove: Option<std::path::PathBuf> = None;
     card(ui, |ui| {
-        let description = t!("SettingsLibraryDesc");
+        let description = t!("settings-library-desc");
         let muted = ui.theme().muted_foreground;
         let size = ui.theme().font_size;
         ui.row()
@@ -458,7 +496,7 @@ fn render_library(app: &mut App, ui: &mut Ui<'_>) {
                 ui.text(description).text_size(size).text_color(muted);
             });
         if empty {
-            let empty_text = t!("SettingsLibraryEmpty");
+            let empty_text = t!("settings-library-empty");
             ui.row()
                 .w_fill()
                 .px(crate::ui::tokens::SETTINGS_ROW_PAD_X)
@@ -480,7 +518,7 @@ fn render_library(app: &mut App, ui: &mut Ui<'_>) {
                     ui.text(path.clone()).text_size(size).truncate();
                     ui.spacer();
                     if ui
-                        .button(t!("SettingsRemoveFolder"))
+                        .button(t!("settings-remove-folder"))
                         .ghost()
                         .small()
                         .clicked()
@@ -503,19 +541,19 @@ fn render_about(app: &mut App, ui: &mut Ui<'_>) {
     let version = env!("CARGO_PKG_VERSION").to_owned();
     card(ui, |ui| {
         let muted = ui.theme().muted_foreground;
-        setting_row(ui, t!("SettingsAboutVersion"), "", |ui| {
+        setting_row(ui, t!("settings-about-version"), "", |ui| {
             ui.text(version.clone()).text_color(muted);
         });
         row_divider(ui);
-        let license = t!("SettingsAboutLicenseValue").to_string();
-        setting_row(ui, t!("SettingsAboutLicense"), "", |ui| {
+        let license = t!("settings-about-license-value").to_string();
+        setting_row(ui, t!("settings-about-license"), "", |ui| {
             ui.text(license).text_color(muted);
         });
         row_divider(ui);
         setting_row(
             ui,
-            t!("SettingsUpdateAutoCheck"),
-            t!("SettingsUpdateAutoCheckDesc"),
+            t!("settings-update-auto-check"),
+            t!("settings-update-auto-check-desc"),
             |ui| {
                 let mut auto_check = app.config.updates.auto_check;
                 ui.switch(&mut auto_check, "");

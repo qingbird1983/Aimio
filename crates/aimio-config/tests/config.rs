@@ -4,11 +4,12 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use aimio_config::{
-    BodyWidth, Config, ConfigError, FORMAT_VERSION, Language, ModelProfile, ModelRef, ProviderKind,
-    ProviderProfile, RAIL_OPACITY_DEFAULT, RAIL_OPACITY_MAX, RAIL_OPACITY_MIN, RECENT_LIMIT,
-    RecentDocument, SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN, Startup, Theme,
-    default_path,
+    BodyWidth, Config, ConfigError, FORMAT_VERSION, LocaleChoice, ModelProfile, ModelRef,
+    ProviderKind, ProviderProfile, RAIL_OPACITY_DEFAULT, RAIL_OPACITY_MAX, RAIL_OPACITY_MIN,
+    RECENT_LIMIT, RecentDocument, SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN,
+    Startup, Theme, default_path,
 };
+use aimio_i18n::Locale;
 
 fn temp_path(name: &str) -> PathBuf {
     let nanos = SystemTime::now()
@@ -27,7 +28,7 @@ fn missing_file_loads_defaults() {
 
     assert_eq!(config, Config::default());
     assert_eq!(config.theme, Theme::System);
-    assert_eq!(config.language, Language::ZhCn);
+    assert_eq!(config.language, LocaleChoice::Auto);
     assert_eq!(config.version, FORMAT_VERSION);
 }
 
@@ -327,7 +328,7 @@ fn missing_fields_fall_back_to_defaults() {
     let config = Config::load(&path).unwrap();
 
     assert_eq!(config.theme, Theme::Dark);
-    assert_eq!(config.language, Language::ZhCn);
+    assert_eq!(config.language, LocaleChoice::Auto);
     assert!(config.providers.is_empty());
     assert_eq!(config.features.translation.model, None);
     // Q-012 新增字段：旧配置文件缺这三项时按默认值补齐（FORMAT_VERSION 不升）。
@@ -421,7 +422,7 @@ fn corrupted_file_is_rejected() {
 fn theme_and_language_use_stable_literals() {
     let json = serde_json::to_string(&Config {
         theme: Theme::Dark,
-        language: Language::EnUs,
+        language: LocaleChoice::Fixed(Locale::EnUs),
         ..Config::default()
     })
     .unwrap();

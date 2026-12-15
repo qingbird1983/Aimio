@@ -9,7 +9,7 @@
 ## 定位与职责
 
 `aimio-app` 是全仓唯一接触 cpui 的 crate，只做窗口、组件组装与界面编排；逻辑行为在五个
-零 UI 依赖的逻辑 crate（`aimio-md` / `aimio-translate` / `aimio-config` / `aimio-update`）。
+零 UI 依赖的逻辑 crate（`aimio-md` / `aimio-translate` / `aimio-config` / `aimio-i18n` / `aimio-update`）。
 
 本篇规定 **crate 内部**的目录分区与新增文件落位规则，解决 54 个 `.rs` 平铺在 `src/` 下、
 只能靠文件名前缀辨认职责的问题。

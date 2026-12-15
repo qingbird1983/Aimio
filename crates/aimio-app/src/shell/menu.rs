@@ -79,35 +79,39 @@ pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState) -> Vec<MenuEntr
     };
     match target {
         MenuTarget::Workspace(root) => {
-            items.push(item(MenuAction::Rescan, "MenuRefresh", IconName::Refresh));
+            items.push(item(
+                MenuAction::Rescan,
+                "workspace-refresh",
+                IconName::Refresh,
+            ));
             items.push(MenuEntry {
                 shortcut: Some("new_document"),
                 ..item(
                     MenuAction::NewDocument(root.clone()),
-                    "MenuNewDocument",
+                    "workspace-new-document",
                     IconName::FilePlus,
                 )
             });
             items.push(item(
                 MenuAction::NewFolder(root.clone()),
-                "MenuNewFolder",
+                "workspace-new-folder",
                 IconName::FolderPlus,
             ));
             divider(&mut items);
             items.push(item(
                 MenuAction::Reveal(root.clone()),
-                "MenuReveal",
+                "workspace-reveal",
                 IconName::ExternalLink,
             ));
             items.push(item(
                 MenuAction::CopyPath(root.clone()),
-                "MenuCopyPath",
+                "workspace-copy-path",
                 IconName::Copy,
             ));
             divider(&mut items);
             items.push(item(
                 MenuAction::RemoveWorkspace(root.clone()),
-                "MenuRemoveWorkspace",
+                "workspace-remove-workspace",
                 IconName::Close,
             ));
         }
@@ -118,37 +122,37 @@ pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState) -> Vec<MenuEntr
                 shortcut: Some("new_document"),
                 ..item(
                     MenuAction::NewDocument(path.clone()),
-                    "MenuNewDocument",
+                    "workspace-new-document",
                     IconName::FilePlus,
                 )
             });
             items.push(item(
                 MenuAction::NewFolder(path.clone()),
-                "MenuNewFolder",
+                "workspace-new-folder",
                 IconName::FolderPlus,
             ));
             divider(&mut items);
             items.push(item(
                 MenuAction::Rename(path.clone()),
-                "MenuRename",
+                "workspace-rename",
                 IconName::Edit,
             ));
             if state.dir_count > 1 {
                 items.push(item(
                     MenuAction::MoveTo(path.clone()),
-                    "MenuMoveTo",
+                    "workspace-move-to",
                     IconName::FolderOpen,
                 ));
             }
             divider(&mut items);
             items.push(item(
                 MenuAction::Reveal(path.clone()),
-                "MenuReveal",
+                "workspace-reveal",
                 IconName::ExternalLink,
             ));
             items.push(item(
                 MenuAction::CopyPath(path.clone()),
-                "MenuCopyPath",
+                "workspace-copy-path",
                 IconName::Copy,
             ));
             divider(&mut items);
@@ -156,7 +160,7 @@ pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState) -> Vec<MenuEntr
                 danger: true,
                 ..item(
                     MenuAction::Delete(path.clone()),
-                    "MenuDelete",
+                    "workspace-delete",
                     IconName::Trash,
                 )
             });
@@ -164,30 +168,30 @@ pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState) -> Vec<MenuEntr
         MenuTarget::Document(path) => {
             items.push(item(
                 MenuAction::Rename(path.clone()),
-                "MenuRename",
+                "workspace-rename",
                 IconName::Edit,
             ));
             items.push(item(
                 MenuAction::Duplicate(path.clone()),
-                "MenuDuplicate",
+                "workspace-duplicate",
                 IconName::Copy,
             ));
             if state.dir_count > 1 {
                 items.push(item(
                     MenuAction::MoveTo(path.clone()),
-                    "MenuMoveTo",
+                    "workspace-move-to",
                     IconName::FolderOpen,
                 ));
             }
             divider(&mut items);
             items.push(item(
                 MenuAction::Reveal(path.clone()),
-                "MenuReveal",
+                "workspace-reveal",
                 IconName::ExternalLink,
             ));
             items.push(item(
                 MenuAction::CopyPath(path.clone()),
-                "MenuCopyPath",
+                "workspace-copy-path",
                 IconName::Copy,
             ));
             divider(&mut items);
@@ -195,7 +199,7 @@ pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState) -> Vec<MenuEntr
                 danger: true,
                 ..item(
                     MenuAction::Delete(path.clone()),
-                    "MenuDelete",
+                    "workspace-delete",
                     IconName::Trash,
                 )
             });

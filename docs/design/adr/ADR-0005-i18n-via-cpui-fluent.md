@@ -1,6 +1,6 @@
 # ADR-0005：i18n 迁到 cpui 官方 Fluent
 
-- 状态：生效
+- 状态：被 [ADR-0008](ADR-0008-i18n-crate-aligned-with-winc-plinth.md) 取代
 - 日期：2026-12-15
 - 关联：[research/14](../research/14-reading-layout-scroll-i18n-theme.md) §2.7/§3 D6 ·
   [Phase-5 合同](../plans/phase-5-i18n-theme.md) ·

@@ -6,13 +6,12 @@
 //!
 //! 与原 Aimio 的差异只有一处:窗口标题的应用名(Aimio → Aimio-MD)。
 
-use cpui::t;
+use aimio_i18n::t;
 use std::path::{Path, PathBuf};
 
-use aimio_config::Language as UiLanguage;
 use aimio_translate::{FREE_FORMAT_VERSION, PROMPT_VERSION};
 
-use crate::app::{App, Locale, UnsavedProceed};
+use crate::app::{App, UnsavedProceed};
 use crate::settings::config_store::save_config;
 
 /// 应用显示名(窗口标题、任务栏;与配置目录同名)。
@@ -60,19 +59,15 @@ pub(crate) fn window_title(document: &Document, dirty: bool) -> String {
     let title = match document {
         Document::Loaded { name, .. } => format!("{} — {APP_NAME}", label(name)),
         Document::Failed { name, .. } => {
-            format!("{} — {APP_NAME}{}", label(name), t!("TitleReadFailed"))
+            format!(
+                "{} — {APP_NAME}{}",
+                label(name),
+                t!("common-title-read-failed")
+            )
         }
         Document::None => APP_NAME.to_owned(),
     };
     if dirty { format!("*{title}") } else { title }
-}
-
-/// 配置里的语言 → 界面文案语言。
-pub(crate) fn ui_locale(language: UiLanguage) -> Locale {
-    match language {
-        UiLanguage::ZhCn => Locale::ZhCn,
-        UiLanguage::EnUs => Locale::EnUs,
-    }
 }
 
 /// 配置读取失败的原因;文案按界面语言生成,所以这里只存结构化信息。
@@ -167,8 +162,8 @@ impl App {
         self.scroll_sync_anchor = crate::workspace::scroll_sync::ScrollSyncAnchor::default();
         self.stream_drawn = 0;
         self.source_dirty_at = None;
-        self.message =
-            cache_error.map(|error| t!("CacheWriteFailed", error = error.to_string()).to_string());
+        self.message = cache_error
+            .map(|error| t!("cmd-cache-write-failed", error = error.to_string()).to_string());
         self.layout = self.config.default_layout.into();
         self.translation_on = false;
         self.main_view = crate::app::MainView::Document;
@@ -257,7 +252,7 @@ impl App {
     pub(crate) fn document_name(&self) -> String {
         match &self.document {
             Document::Loaded { name, .. } | Document::Failed { name, .. } => name.clone(),
-            Document::None => t!("NoDocumentName").to_string(),
+            Document::None => t!("common-no-document-name").to_string(),
         }
     }
 
@@ -377,19 +372,19 @@ pub(crate) fn render_unsaved(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let name = app.document_name();
     let mut proceed: Option<UnsavedProceed> = app.unsaved.take();
     ui.dialog("unsaved")
-        .title(t!("UnsavedTitle"))
+        .title(t!("common-unsaved-title"))
         .children(|ui| {
-            ui.text(t!("UnsavedDescription", name = name).to_string())
+            ui.text(t!("common-unsaved-description", name = name).to_string())
                 .muted();
             ui.row().justify_end().gap(8).children(|ui| {
-                if ui.button(t!("UnsavedCancel")).ghost().clicked() {
+                if ui.button(t!("common-unsaved-cancel")).ghost().clicked() {
                     ui.close_dialog("unsaved");
                     proceed = None;
                 }
-                if ui.button(t!("UnsavedDiscard")).danger().clicked() {
+                if ui.button(t!("common-unsaved-discard")).danger().clicked() {
                     ui.close_dialog("unsaved");
                 }
-                if ui.button(t!("Save")).primary().clicked() && app.save() {
+                if ui.button(t!("menu-save")).primary().clicked() && app.save() {
                     ui.close_dialog("unsaved");
                 }
             });
@@ -428,10 +423,10 @@ pub(crate) fn render_translate_prompts(app: &mut App, ui: &mut cpui::Ui<'_>) {
             ui.open_dialog("export-overwrite");
         }
         let confirmed = ui
-            .alert_dialog("export-overwrite", t!("ExportOverwriteTitle"))
-            .description(t!("ExportOverwriteDescription", name = name).to_string())
-            .cancel(t!("UnsavedCancel"))
-            .confirm(t!("ExportConfirm"))
+            .alert_dialog("export-overwrite", t!("commands-export-overwrite-title"))
+            .description(t!("commands-export-overwrite-description", name = name).to_string())
+            .cancel(t!("common-unsaved-cancel"))
+            .confirm(t!("commands-export-confirm"))
             .confirmed();
         // 取消按钮:alert 的取消走 dismiss,必须在声明之后问(P-012)。
         if ui.dialog_dismissed("export-overwrite") {
@@ -449,10 +444,10 @@ pub(crate) fn render_translate_prompts(app: &mut App, ui: &mut cpui::Ui<'_>) {
             ui.open_dialog("clear-cache");
         }
         let confirmed = ui
-            .alert_dialog("clear-cache", t!("ClearCacheTitle"))
-            .description(t!("ClearCacheDesc"))
-            .cancel(t!("UnsavedCancel"))
-            .confirm(t!("ClearCacheConfirm"))
+            .alert_dialog("clear-cache", t!("commands-clear-cache-title"))
+            .description(t!("commands-clear-cache-desc"))
+            .cancel(t!("common-unsaved-cancel"))
+            .confirm(t!("commands-clear-cache-confirm"))
             .danger()
             .confirmed();
         // 取消按钮同上:声明之后问。

@@ -1,7 +1,7 @@
 //! 图片 lightbox（W5）：全窗遮罩居中显示图片，Esc / 点遮罩 / 关闭按钮退出，
 //! 滚轮与按钮 1x~3x 缩放，放大后拖动平移（不新开窗口）。
 
-use cpui::t;
+use aimio_i18n::t;
 use cpui::{Color, CursorIcon, IconName, Key, Ui};
 
 use crate::app::App;
@@ -144,7 +144,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             }
 
             // 右上关闭按钮。
-            let close_hint = t!("LightboxClose");
+            let close_hint = t!("preview-lightbox-close");
             ui.column().absolute().right(20.).top(20.).children(|ui| {
                 if overlay_button(ui, ("lb", 0), close_hint, 36.0, |ui| {
                     ui.icon(IconName::Close)
@@ -156,9 +156,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             });
 
             // 底部居中缩放控制条。
-            let zoom_in_hint = t!("LightboxZoomIn");
-            let zoom_out_hint = t!("LightboxZoomOut");
-            let reset_hint = t!("LightboxZoomReset");
+            let zoom_in_hint = t!("preview-lightbox-zoom-in");
+            let zoom_out_hint = t!("preview-lightbox-zoom-out");
+            let reset_hint = t!("preview-lightbox-zoom-reset");
             ui.row()
                 .absolute()
                 .bottom(24.)

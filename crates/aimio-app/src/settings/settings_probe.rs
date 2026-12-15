@@ -2,7 +2,7 @@
 //!
 //! 网络只在后台线程(禁 tokio);结果走 mpsc,`ui.waker()` 唤醒,每帧收割。
 
-use cpui::t;
+use aimio_i18n::t;
 use std::time::Instant;
 
 use aimio_translate::{OpenAiCompatible, TranslationProvider};
@@ -218,10 +218,11 @@ pub(crate) fn poll(app: &mut App) {
                     }
                 }
                 if let Some(error) = failure {
-                    app.message =
-                        Some(t!("FetchModelsFailed", error = error.to_string()).to_string());
+                    app.message = Some(
+                        t!("settings-fetch-models-failed", error = error.to_string()).to_string(),
+                    );
                 } else if empty {
-                    app.message = Some(t!("FetchModelsEmpty").to_string());
+                    app.message = Some(t!("settings-fetch-models-empty").to_string());
                 }
             }
             ProbeEvent::Test { target, result } => {
@@ -232,15 +233,19 @@ pub(crate) fn poll(app: &mut App) {
                 }
                 app.message = Some(match result {
                     Ok((count, ms)) => {
-                        t!("TestConnectionOk", count = count, ms = ms as u64).to_string()
+                        t!("settings-test-connection-ok", count = count, ms = ms as u64).to_string()
                     }
-                    Err(error) => t!("TestConnectionFailed", error = error.to_string()).to_string(),
+                    Err(error) => {
+                        t!("settings-test-connection-failed", error = error.to_string()).to_string()
+                    }
                 });
             }
             ProbeEvent::Free(result) => {
                 app.message = Some(match result {
-                    Ok(text) => t!("TestFreeOk", text = text).to_string(),
-                    Err(error) => t!("TestConnectionFailed", error = error.to_string()).to_string(),
+                    Ok(text) => t!("settings-test-free-ok", text = text).to_string(),
+                    Err(error) => {
+                        t!("settings-test-connection-failed", error = error.to_string()).to_string()
+                    }
                 });
             }
             ProbeEvent::Catalog(result) => {

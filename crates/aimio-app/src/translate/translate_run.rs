@@ -14,7 +14,7 @@
 //! 取消与失效沿用原版语义:共享 `CancelToken`(停止即全停,取消段不计进度与失败);
 //! `session_generation` 不匹配的结果整体作废。
 
-use cpui::t;
+use aimio_i18n::t;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -72,7 +72,7 @@ impl App {
         if targets.is_empty() {
             // 重试时旧失败段的 key 可能已随原文改动失效,此时没有目标可译,旧失败记录也失去意义。
             self.failures.clear();
-            self.message = Some(t!("NothingToTranslate").to_string());
+            self.message = Some(t!("commands-nothing-to-translate").to_string());
             // 没有待译段落(全部命中缓存):仍然进入译文视图,否则开关点了没反应。
             self.translation_on = true;
             self.rebuild_translation_rows();
@@ -303,19 +303,20 @@ impl App {
         // 批次收尾兜底:标题缓存与译文行一起刷新(正常路径 commit_unit 已逐段置脏)。
         crate::workspace::outline::invalidate_titles(self);
         self.message = Some(if cancelled {
-            t!("CancelledKept", count = done).to_string()
+            t!("commands-cancelled-kept", count = done).to_string()
         } else if self.failures.is_empty() {
-            t!("TranslateDone", done = done, total = total).to_string()
+            t!("commands-translate-done", done = done, total = total).to_string()
         } else {
             t!(
-                "TranslateFinished",
+                "commands-translate-finished",
                 done = done.saturating_sub(self.failures.len()),
                 failed = self.failures.len()
             )
             .to_string()
         });
         if let Some(error) = cache_error {
-            self.message = Some(t!("CacheWriteFailed", error = error.to_string()).to_string());
+            self.message =
+                Some(t!("cmd-cache-write-failed", error = error.to_string()).to_string());
         }
     }
 

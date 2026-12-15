@@ -7,7 +7,7 @@ pub(crate) mod translate_run;
 pub(crate) mod translate_view;
 pub(crate) mod translate_window;
 
-use cpui::t;
+use aimio_i18n::t;
 use std::collections::HashSet;
 use std::ops::Range;
 
@@ -309,7 +309,7 @@ impl App {
             return;
         }
         if !self.units_ready {
-            self.message = Some(t!("Parsing").to_string());
+            self.message = Some(t!("commands-parsing").to_string());
             return;
         }
         let targets = match only_keys {
@@ -333,11 +333,11 @@ fn localize_row(markdown: &str) -> String {
     markdown
         .replace(
             aimio_translate::UNTRANSLATED_TOKEN,
-            &t!("Untranslated").to_string(),
+            t!("preview-untranslated"),
         )
         .replace(
             aimio_translate::TRANSLATE_THIS_TOKEN,
-            &t!("TranslateThis").to_string(),
+            t!("preview-translate-this"),
         )
 }
 

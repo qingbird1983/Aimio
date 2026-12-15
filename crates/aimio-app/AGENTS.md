@@ -27,8 +27,8 @@ cpui 接触面**全仓唯一**在本 crate。改本区域前先读根 `AGENTS.md
 | `files/` | 文件动作、fs 辅助、保存 |
 | `gallery/` | 宫格、卡片、转场 |
 
-入口层:`lib.rs` / `app.rs` / `boot.rs` / `i18n.rs` / `single_instance.rs`。界面与框架文案在
-`locales/<tag>/*.ftl`（cpui Fluent；`i18n::translations` 安装，源语言 zh-CN），代码里用
-`cpui::t!`，不新增自研文案表。新文件先归既有组;确需新组时
+入口层:`lib.rs` / `app.rs` / `boot.rs` / `i18n.rs` / `single_instance.rs`。界面文案在
+`crates/aimio-i18n/locales/<tag>/*.ftl`（`t!` / `tr`），`i18n.rs` 只做语言应用与
+provider 错误映射；不新增第二套文案表。新文件先归既有组;确需新组时
 先改 02-app-modules 并登记。组根统一 `mod.rs`,组内模块 `pub(crate) mod`,跨组引用
 `crate::<组>::<模块>`。

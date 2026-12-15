@@ -10,7 +10,7 @@
 //! 与原版的差异:译文缓存迁移(`migrate_caches_in`)照常调用(纯函数);
 //! 宫格/悬浮面板/折叠动效状态在 M6 落位时补进 rewrite/drop。
 
-use cpui::t;
+use aimio_i18n::t;
 use std::path::{Path, PathBuf};
 
 use crate::app::App;
@@ -52,7 +52,7 @@ impl App {
 
     /// 新建文档:`未命名.md`、`未命名 2.md`…,创建后打开并聚焦编辑器。
     pub(crate) fn create_document(&mut self, dir: PathBuf) {
-        let base = t!("UntitledDocument").to_string();
+        let base = t!("workspace-untitled-document").to_string();
         let path = next_path(&dir, &base, Some("md"));
         match std::fs::OpenOptions::new()
             .write(true)
@@ -70,7 +70,7 @@ impl App {
 
     /// 新建文件夹:`新建文件夹`、`新建文件夹 2`…。
     pub(crate) fn create_folder(&mut self, dir: PathBuf) {
-        let base = t!("NewFolderDefault").to_string();
+        let base = t!("workspace-new-folder-default").to_string();
         let path = next_path(&dir, &base, None);
         match std::fs::create_dir(&path) {
             Ok(()) => {
@@ -91,14 +91,15 @@ impl App {
             .file_stem()
             .and_then(|stem| stem.to_str())
             .unwrap_or_default();
-        let suffix = t!("DuplicateSuffix");
+        let suffix = t!("workspace-duplicate-suffix");
         let base = format!("{stem} {suffix}");
         let ext = path.extension().and_then(|ext| ext.to_str());
         let target = next_path(parent, &base, ext);
         match std::fs::copy(&path, &target) {
             Ok(_) => sidebar::rescan(self),
             Err(error) => {
-                self.message = Some(t!("DuplicateFailed", error = error.to_string()).to_string());
+                self.message =
+                    Some(t!("workspace-duplicate-failed", error = error.to_string()).to_string());
             }
         }
     }
@@ -109,11 +110,11 @@ impl App {
     pub(crate) fn commit_rename(&mut self, path: PathBuf, name: String) {
         let name = name.trim();
         if name.is_empty() {
-            self.warn("RenameEmpty");
+            self.warn("workspace-rename-empty");
             return;
         }
         if !valid_component(name) {
-            self.warn("RenameInvalid");
+            self.warn("workspace-rename-invalid");
             return;
         }
         let is_document = path.is_file();
@@ -137,7 +138,7 @@ impl App {
             .to_string_lossy()
             .eq_ignore_ascii_case(&path.to_string_lossy());
         if target.exists() && !same_ignore_case {
-            self.warn("RenameExists");
+            self.warn("workspace-rename-exists");
             return;
         }
         // 磁盘迁移前先把 2s 节流内未落盘的译文写进当前缓存文件:迁移是整文件
@@ -161,7 +162,8 @@ impl App {
                 sidebar::rescan(self);
             }
             Err(error) => {
-                self.message = Some(t!("RenameFailed", error = error.to_string()).to_string());
+                self.message =
+                    Some(t!("workspace-rename-failed", error = error.to_string()).to_string());
             }
         }
     }
@@ -175,7 +177,7 @@ impl App {
         };
         let target = target_dir.join(name);
         if target.exists() {
-            self.warn("MoveExists");
+            self.warn("workspace-move-exists");
             return;
         }
         // 同 `commit_rename`:先落盘再迁移,内存里的新译文才跟着文件走。
@@ -186,9 +188,10 @@ impl App {
                 self.migrate_caches(&path, &target);
                 sidebar::rescan(self);
             }
-            Err(error) if is_cross_device(&error) => self.warn("MoveCrossDevice"),
+            Err(error) if is_cross_device(&error) => self.warn("workspace-move-cross-device"),
             Err(error) => {
-                self.message = Some(t!("MoveFailed", error = error.to_string()).to_string());
+                self.message =
+                    Some(t!("workspace-move-failed", error = error.to_string()).to_string());
             }
         }
     }
@@ -204,11 +207,12 @@ impl App {
                 // drop_path_prefix 会把被删的当前文档清空到空态(原版回宫格,随 M6)。
                 self.drop_path_prefix(&path);
                 self.drop_cache_files(&docs);
-                self.message = Some(t!("DeletedToTrash").to_string());
+                self.message = Some(t!("workspace-deleted-to-trash").to_string());
                 sidebar::rescan(self);
             }
             Err(error) => {
-                self.message = Some(t!("DeleteFailed", error = error.to_string()).to_string());
+                self.message =
+                    Some(t!("workspace-delete-failed", error = error.to_string()).to_string());
             }
         }
     }
@@ -344,11 +348,11 @@ impl App {
     }
 
     pub(crate) fn warn(&mut self, text: &'static str) {
-        self.message = Some(t!(text).to_string());
+        self.message = Some(aimio_i18n::tr(text).to_string());
     }
 
     fn warn_new_failed(&mut self, error: std::io::Error) {
-        self.message = Some(t!("NewFailed", error = error.to_string()).to_string());
+        self.message = Some(t!("workspace-new-failed", error = error.to_string()).to_string());
     }
 }
 

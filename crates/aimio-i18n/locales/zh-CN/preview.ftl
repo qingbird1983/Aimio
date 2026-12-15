@@ -1,0 +1,18 @@
+## Markdown preview: code blocks, images, mermaid, translation view.
+
+preview-code-copy = 复制
+preview-code-copied = 已复制
+preview-code-scroll = 横向滚动
+preview-code-wrap = 自动换行
+preview-mermaid-unsupported-diagram = 不支持的 Mermaid 图: { $kind }
+preview-mermaid-parse-failed = Mermaid 解析失败: { $reason }
+preview-mermaid-too-many-edges = Mermaid 连线过多
+preview-image-loading = 图片加载中…
+preview-image-load-failed = 图片加载失败: { $reason }
+preview-svg-unsupported = SVG 暂不支持: { $feature }
+preview-lightbox-close = 关闭图片预览
+preview-lightbox-zoom-in = 放大
+preview-lightbox-zoom-out = 缩小
+preview-lightbox-zoom-reset = 还原为 1x
+preview-untranslated = 未翻译
+preview-translate-this = 翻译此段

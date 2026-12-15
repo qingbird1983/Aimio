@@ -3,7 +3,7 @@
 //!
 //! 网络只在 `aimio-update`；本模块只调度缓存读取与解码消费。
 
-use cpui::t;
+use aimio_i18n::t;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -126,7 +126,7 @@ fn render_state(
     match remote.entries.get(url) {
         Some(Entry::Ready(content)) => draw_content(ui, content.clone(), alt, options, lightbox),
         Some(Entry::Pending(_)) => {
-            let message = t!("ImageLoading");
+            let message = t!("preview-image-loading");
             render_placeholder(
                 ui,
                 colors,
@@ -137,12 +137,12 @@ fn render_state(
             );
         }
         Some(Entry::Failed(reason)) => {
-            let message = t!("ImageLoadFailed", reason = reason).to_string();
+            let message = t!("preview-image-load-failed", reason = reason).to_string();
             render_placeholder(ui, colors, alt, url, Some(message), options.compact);
         }
         None => {
             // 理论上刚插入，不会走到；给出占位而不是静默。
-            let message = t!("ImageLoading");
+            let message = t!("preview-image-loading");
             render_placeholder(
                 ui,
                 colors,

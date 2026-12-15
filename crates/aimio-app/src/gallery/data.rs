@@ -3,7 +3,7 @@
 //! 数值与行为规格见 [gallery-cards.md](docs/design/ui/gallery-cards.md)(§3.1 纸源、
 //! PREVIEW_LINES 缩略);渲染在 `gallery.rs`(网格)与 `gallery/card.rs`(卡片)。
 
-use cpui::t;
+use aimio_i18n::t;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -41,7 +41,7 @@ impl From<&Entry> for GalleryEntry {
 /// 渲染完成后把卡片放回缓存（目录 / 扫描代次 / 语言 / 构建时刻）。
 pub(crate) fn store_cards(app: &mut App, cards: Vec<Card>, now: f64) {
     if let Some(dir) = current_dir(app) {
-        app.gallery_cards = Some((dir, app.scan_epoch, app.locale, now, cards));
+        app.gallery_cards = Some((dir, app.scan_epoch, aimio_i18n::locale(), now, cards));
     }
 }
 
@@ -267,7 +267,7 @@ pub(crate) fn card_data(app: &mut App, entry: &GalleryEntry) -> Card {
         .as_deref()
         .map(|path| cached_preview(app, path))
         .unwrap_or_default();
-    let count_label = t!("GalleryItemCount", count = count).to_string();
+    let count_label = t!("workspace-gallery-item-count", count = count).to_string();
     Card {
         path: entry.path.clone(),
         dir,

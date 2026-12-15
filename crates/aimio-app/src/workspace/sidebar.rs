@@ -7,7 +7,7 @@
 //! 扫描规则在 [`crate::workspace::scan`](纯逻辑迁自原版);后台扫描用
 //! `std::thread` + `mpsc`(cpui 官方后台模式),代次丢弃过期结果。
 
-use cpui::t;
+use aimio_i18n::t;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
@@ -160,7 +160,7 @@ pub(crate) fn sync_to(app: &mut App, dir: &Path) {
 
 /// 底部:设置入口(左对齐,与树行同一网格;原版齿轮 + 文字在左下)。
 fn render_footer(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    let settings = t!("Settings");
+    let settings = t!("workspace-settings");
     let theme = ui.theme();
     let (hover_fill, _) = crate::ui::tokens::row_fills(&theme);
     let (row_height, icon, muted) = (theme.row_height, IconName::Settings, theme.muted_foreground);

@@ -25,7 +25,7 @@
 
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
-| Phase-5：i18n 与主题官方机制对齐 | 界面/框架文案统一到 cpui Fluent；主题走 `themes` + `Appearance`（含跟随系统）与文本缩放；配置 v7 迁移 | 代码完成：i18n Fluent 迁移 + 主题 themes/Appearance/System；`aimio-i18n` 已删除；待实机验收语言切换/系统外观/文本缩放；[报告](../specs/phase-5/report.md) |
+| Phase-5：i18n 与主题官方机制对齐 | 界面文案统一到 Fluent catalog（自建 `aimio-i18n`，对齐 Winc/plinth）；主题走 `themes` + `Appearance`（含跟随系统）与文本缩放 | 代码完成：i18n crate + 主题 themes/Appearance/System；待实机验收语言切换/系统外观/文本缩放；[报告](../specs/phase-5/report.md) |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、各设计稿与 git 历史）
 
@@ -162,7 +162,7 @@
 | 2026-12-15 | **W5 表格参考 Trove 方向**：≤5 列按页宽铺满（内容量权重 `1+5×len/最长`）、>5 列每列最小 9em 横向滚动；行间与列竖线；专用边线色 `table_border`（亮 `#c7ccd4`/暗 `#4b5563` 定稿） | 所有者要求参考 Trove 智能列宽与列竖线、表头边线清晰；W5 实机验收通过 |
 | 2026-12-15 | **Phase-4 范围**：阅读滚动外壳按 cpui 官方页面结构重构（滚动容器占满 pane、内容内部限宽）；译文改块窗口化统一排版；目录 320ms easeOutCubic 平滑跳转 + 跟随；分栏滚动同步 | 所有者确认按调研推荐方案；根因与取舍见 [research/14](../research/14-reading-layout-scroll-i18n-theme.md) 与 [Phase-4 合同](../plans/phase-4-reading-layout-scroll.md) |
 | 2026-12-15 | **Phase-5 范围**：i18n 迁 cpui Fluent（`aimio-i18n` 收缩为逻辑层错误键后删除）；主题走 `Options::themes` + `Appearance`（默认 System）与文本缩放；配置 v7 迁移 | 所有者确认；自研枚举与官方机制并行的方案被否决，见 [ADR-0005](../adr/ADR-0005-i18n-via-cpui-fluent.md)、[ADR-0006](../adr/ADR-0006-theme-via-cpui-appearance.md) |
-| 2026-12-16 | **i18n 切 Fluent 完成**：`.ftl` 为唯一文案源，`t!` 全局取文案；逻辑层不产出界面文案；`aimio-i18n` crate 与依赖删除 | 实施记录（ADR-0005 生效）；源码 grep `aimio_i18n` 为 0 |
+| 2026-12-16 | **i18n 格式对齐 Winc/plinth**：自建 `aimio-i18n`（Fluent catalog、`t!` 返回 `&'static str`/`String`、`Locale`/`LocaleChoice`）；文案按区域拆文件、id 改 `<区域>-kebab`；配置语言默认 `auto` | 取代 ADR-0005，见 ADR-0008；`aimio-translate` 保持不产出界面文案 |
 | 2026-12-15 | **cpui 远端依赖**：推送远端前 vendor 固定快照到 `third_party/cpui`（相对 path、保留许可），长期切 crates.io | 0.3.0 缺项目所用 `focus_ring` / `open_context_menu_at`，本地 12 个提交未推远端；见 [ADR-0007](../adr/ADR-0007-cpui-dependency-for-remote.md) |
 
 ## 5. 风险登记簿（仅保留活跃风险）

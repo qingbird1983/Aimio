@@ -46,15 +46,8 @@ pub enum Theme {
     Dark,
 }
 
-/// 界面语言（只影响界面文案，不影响文档内容与译文目标语言）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum Language {
-    #[default]
-    #[serde(rename = "zh-CN")]
-    ZhCn,
-    #[serde(rename = "en-US")]
-    EnUs,
-}
+/// 界面语言选项（只影响界面文案，不影响文档内容与译文目标语言）。
+pub use aimio_i18n::LocaleChoice;
 
 /// 最近打开的文档条数上限。
 pub const RECENT_LIMIT: usize = 50;
@@ -188,7 +181,7 @@ pub enum OutlineSide {
 pub struct Config {
     pub version: u32,
     pub theme: Theme,
-    pub language: Language,
+    pub language: LocaleChoice,
     /// 模型商基座：已保存的模型商实例与模型（Q-038）。
     pub providers: Vec<ProviderProfile>,
     /// 各功能自己的模型引用与调用参数（Q-039）；不写回模型基座。
@@ -239,7 +232,7 @@ impl Default for Config {
         Self {
             version: FORMAT_VERSION,
             theme: Theme::default(),
-            language: Language::default(),
+            language: LocaleChoice::default(),
             providers: Vec::new(),
             features: Features::default(),
             workspaces: Vec::new(),
@@ -269,7 +262,7 @@ impl Default for Config {
 struct LegacyConfig {
     version: u32,
     theme: Theme,
-    language: Language,
+    language: LocaleChoice,
     providers: Vec<ProviderProfile>,
     /// v5 才有；v2–v4 缺失时按下面的规则推断。
     translation_engine: Option<TranslationEngine>,
@@ -295,7 +288,7 @@ impl Default for LegacyConfig {
         Self {
             version: 0,
             theme: Theme::default(),
-            language: Language::default(),
+            language: LocaleChoice::default(),
             providers: Vec::new(),
             translation_engine: None,
             default_model: None,

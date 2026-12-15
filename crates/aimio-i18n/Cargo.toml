@@ -1,0 +1,20 @@
+[package]
+name = "aimio-i18n"
+description = "Interface text localization: Fluent catalogs embedded at compile time"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Fluent 语法与运行时；catalog 在编译期嵌入，无文件系统与网络访问。
+fluent-bundle = { workspace = true }
+unic-langid = { workspace = true }
+# 系统首选语言（配置选「跟随系统」时使用）。
+sys-locale = { workspace = true }
+# 配置里的语言选项直接序列化为 `auto` / 语言标签。
+serde = { workspace = true }
+
+[dev-dependencies]
+# 校验 catalog 语法与变量一致性。
+fluent-syntax = "0.12"

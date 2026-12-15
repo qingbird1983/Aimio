@@ -1,7 +1,7 @@
 //! 阅读区底部状态栏：常驻细条，内容按设置显示字数与行数。
 
 use crate::app::App;
-use cpui::t;
+use aimio_i18n::t;
 
 /// 状态栏高度（细条；文字 10px）。
 pub(crate) const HEIGHT: f32 = 22.;
@@ -34,8 +34,8 @@ pub(crate) fn render(app: &App, ui: &mut cpui::Ui<'_>) {
             let (words, lines) = app.source_counts;
             let text = format!(
                 "{}{SEPARATOR}{}",
-                t!("StatusWords", count = words),
-                t!("StatusLines", count = lines),
+                t!("workspace-status-words", count = words),
+                t!("workspace-status-lines", count = lines),
             );
             ui.text(text)
                 .text_size(10.)

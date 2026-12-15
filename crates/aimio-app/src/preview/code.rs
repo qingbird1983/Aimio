@@ -3,7 +3,7 @@
 //! 非代码块环节（math / mermaid / html）继续用 [`render_fallback`] 的纯源码卡片。
 //! 折行↔横滚与复制成功态按块记在 [`CodeSession`]（会话内，不改配置 schema）。
 
-use cpui::t;
+use aimio_i18n::t;
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -202,21 +202,20 @@ pub(crate) fn render_block(
                         .items_center()
                         .children(|ui| {
                             let (toggle_icon, toggle_text) = if wrap {
-                                (IconName::ArrowLeftRight, t!("CodeScroll"))
+                                (IconName::ArrowLeftRight, t!("preview-code-scroll"))
                             } else {
-                                (IconName::Text, t!("CodeWrap"))
+                                (IconName::Text, t!("preview-code-wrap"))
                             };
-                            if header_button(ui, toggle_icon, &toggle_text, &toggle_text).clicked()
-                            {
+                            if header_button(ui, toggle_icon, toggle_text, toggle_text).clicked() {
                                 wrap = !wrap;
                             }
                             if show_copy {
                                 let (icon, text) = if copied {
-                                    (IconName::Check, t!("CodeCopied"))
+                                    (IconName::Check, t!("preview-code-copied"))
                                 } else {
-                                    (IconName::Copy, t!("CodeCopy"))
+                                    (IconName::Copy, t!("preview-code-copy"))
                                 };
-                                if header_button(ui, icon, &text, &text).clicked() {
+                                if header_button(ui, icon, text, text).clicked() {
                                     ui.copy_text(value.to_owned());
                                     copied_until = Some(now + COPY_FEEDBACK);
                                 }
