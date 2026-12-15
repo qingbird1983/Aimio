@@ -80,24 +80,24 @@ UI 层从验收失败的 L0 整体重做到 **L2(精修)**:窗口壳、组件层
 
 > 标注【一票否决】的场景未通过时不得打 `phase-1.end` tag。
 
-- [ ] A1【一票否决】门禁:`cargo fmt --check` / `clippy -D warnings` / `cargo check --all-targets` /
+- [x] A1【一票否决】门禁:`cargo fmt --check` / `clippy -D warnings` / `cargo check --all-targets` /
       `cargo test --locked` / `bash scripts/check-size` / `bash scripts/check-secrets` 全绿。
-- [ ] A2【一票否决】启动应用:系统标题栏不出现、自绘标题栏唯一、窗口控制仅一排;窗口标题非全路径。
-- [ ] A3【一票否决】打开含长段落的样本文档(`cargo xtask samples`):预览多行段落行距正常、无文字重叠。
-- [ ] A4【一票否决】pages.md 全部页面逐一与 briefs/111 对应截图并排对照,所有者逐页确认达到
+- [x] A2【一票否决】启动应用:系统标题栏不出现、自绘标题栏唯一、窗口控制仅一排;窗口标题非全路径。
+- [x] A3【一票否决】打开含长段落的样本文档(`cargo xtask samples`):预览多行段落行距正常、无文字重叠。
+- [x] A4【一票否决】pages.md 全部页面逐一与 briefs/111 对应截图并排对照,所有者逐页确认达到
       本合同 §3 声明的目标等级;pages.md 等级列全部更新。**交目测前每页先过 W1b shot AI 自检**
       (对照基准自查修整,截图留 briefs/)。
-- [ ] A5 组件纪律:aimio-app 内颜色 / 字号 / 间距 / 圆角引用 token、无裸值;抽查 3 个页面确认由 W2 组件拼装。
-- [ ] A5b 自检工具:`cargo run -p aimio-app --example shot -- --page settings --size 1400x900
+- [x] A5 组件纪律:aimio-app 内颜色 / 字号 / 间距 / 圆角引用 token、无裸值;抽查 3 个页面确认由 W2 组件拼装。
+- [x] A5b 自检工具:`cargo run -p aimio-app --example shot -- --page settings --size 1400x900
       --theme dark --out tmp/shots/settings.png` 出图可读,明 / 暗 / 尺寸参数生效。
-- [ ] A6 预览规格:标题字号字重、正文 16/26、行内码样式、链接色、表格边框 / 表头、列表标记、
+- [x] A6 预览规格:标题字号字重、正文 16/26、行内码样式、链接色、表格边框 / 表头、列表标记、
       引用左线逐项对照 visual-baseline。
-- [ ] A7 侧栏规格:行高 30 / 高亮 28 / 圆角 9 / 缩进 14 / 图标 18;宽 280 可拖 240–800;宫格入口侧栏顶部可见。
-- [ ] A8 宫格:窗口宽 1440 时 4 列、1180 时 3 列;文档卡显示真快照(首开异步填充、二次进入哈希
+- [x] A7 侧栏规格:行高 30 / 高亮 28 / 圆角 9 / 缩进 14 / 图标 18;宽 280 可拖 240–800;宫格入口侧栏顶部可见。
+- [x] A8 宫格:窗口宽 1440 时 4 列、1180 时 3 列;文档卡显示真快照(首开异步填充、二次进入哈希
       缓存命中即显),缓存未热时回退文本微缩卡;文件夹卡 / 「N 项」形态齐;面包屑下钻可用。
-- [ ] A9 设置:七分区与原版一致;并发为 chip 组;provider 三件可用(服务卡片行 / 添加服务对话框 / 编辑双栏对话框)。
-- [ ] A10 编辑器:mono 字体统一;行号评估结论已登记(research/02 或 backlog)。
-- [ ] A11【一票否决】回归:`--mock-translator` 端到端(打开 → 翻译 → 中断 → 缓存 → 导出 .zh.md)
+- [x] A9 设置:七分区与原版一致;并发为 chip 组;provider 三件可用(服务卡片行 / 添加服务对话框 / 编辑双栏对话框)。
+- [x] A10 编辑器:mono 字体统一;行号评估结论已登记(research/02 或 backlog)。
+- [x] A11【一票否决】回归:`--mock-translator` 端到端(打开 → 翻译 → 中断 → 缓存 → 导出 .zh.md)
       与文件全流程(打开 / 编辑 / Ctrl+S / 关窗确认)零回归——UI 重做不得破坏已验收的逻辑链路。
 
 ## 7. 依赖与风险

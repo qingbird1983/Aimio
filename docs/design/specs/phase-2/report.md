@@ -80,3 +80,4 @@
 - `CHANGELOG.md`：W3 布局过渡条目。
 - `.agents/CONTEXT.md`：交接卡重写。
 - `docs/design/specs/phase-1/acceptance.md`：记录 2026-12-15 所有者 §1~§10 验收通过与卸载式清理 blocked。
+- `docs/design/specs/phase-1/report.md`：Phase-1 阶段报告（验收通过收尾）。

@@ -7,7 +7,8 @@
 ## 当前状态(对照 roadmap 看板)
 
 - 治理级别:T2(标准)· 模板版本:v2.1。Phase-1 所有者实机验收**通过**(§1~§10 基本通过;
-  唯一未验 §10 卸载式清理 blocked——未安装过,暂缓;清单 `docs/design/specs/phase-1/acceptance.md`)。
+  唯一未验 §10 卸载式清理 blocked——未安装过,暂缓);验收清单已勾选、阶段报告
+  `docs/design/specs/phase-1/report.md` 已定稿、`pages.md` 等级已更新。
 - Phase-2 范围(2026-12-15 定稿):W1 动效标准库组件化、W2 第二场景前置、W3 布局过渡 pilot、
   W4 债务批次 Q-115~Q-117;不做仓库管理本身 / Windows 系统减动效偏好 / 发布与 Q-098。
   合同 [phase-2-motion-kit.md](../docs/design/plans/phase-2-motion-kit.md)。
@@ -54,16 +55,15 @@
    `gallery/layout.rs`/`gallery::render` 补显式滚动锚定(architecture/03 风险条)。
 2. **Phase-2 已收尾**:合同 A1~A9 全部通过(A3 减少动效开关与 A6 宫格手感均经所有者实机确认);
    阶段报告已定稿。
-3. **下一阶段规划**:Phase-2 可结项,具备进入 Phase-3 规划的条件;发布准备仍受 Q-098 外部条件
-   (CI cpui 路径、更新源指向原项目)阻塞,需所有者决策。Phase-1 报告待补(不阻塞)。
+3. **下一阶段规划**:Phase-1/Phase-2 均已收尾,具备进入 Phase-3 规划的条件;发布准备仍受
+   Q-098 外部条件(CI cpui 路径、更新源指向原项目)阻塞,需所有者决策。
 4. Phase-1 验收清单继续由所有者勾选(并行);审计 10 实机抽验(翻译/查找替换/rename 缓存/代理)。
 
 ## 未决问题
 
 - **W3 手感 / 滚动锚定已验收**:2026-12-15 所有者确认手感很好、拉窗与滚动后重排不跳;
   未写显式锚定,后续回归若跳动再补(architecture/03 风险条已记)。
-- **Phase-1 卸载式清理**未验(blocked):本项目尚未安装过,待首次安装后补验,暂缓不判失败;
-  Phase-1 报告仍待补(不阻塞 Phase-2)。
+- **Phase-1 卸载式清理**未验(blocked):本项目尚未安装过,待首次安装后补验,暂缓不判失败。
 - **Q-098 外部条件**:CI 仍 ubuntu + `F:/` cpui 路径;更新源仍指原项目仓库
   (`aimio-update/src/github.rs:15`,接线前必须改,否则会把用户替换成原版 Aimio)。
 - **W3 参数**:k=300 / c=40 / 滞后带=24px;`reduce_motion` 即时终态;不做 `Spring<N>` 多轴
