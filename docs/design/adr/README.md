@@ -31,3 +31,4 @@ ADR 记录**一次重大决策**的背景、决定、理由与后果——回答
 |---|---|---|---|---|
 | [ADR-0001](ADR-0001-cpui-replatform.md) | 2026-12-12 | UI 栈换 cpui——GPUI→cpui 映射与降级决策 | 生效 | 逻辑层原样迁入;UI 层 cpui 重写(thread+mpsc+Waker,禁 tokio);毛玻璃/缩略快照/富编辑器/公式图表列为已知降级 |
 | [ADR-0002](ADR-0002-offscreen-via-cpui-test.md) | 2026-12-12 | 离屏渲染能力采用 cpui-test Harness | 生效 | cpui-test 官方无窗口渲染(自检工具 shot + 宫格真快照管线);ADR-0001 的缩略快照降级项升级,其余降级不变 |
+| [ADR-0003](ADR-0003-markdown-rendering-upgrade.md) | 2026-12-15 | Markdown 渲染升级路线:保留 markdown-rs、环节拆分与新依赖 | 生效 | 保留 markdown-rs AST + preview 分发器/环节拆分;tree-sitter 8 语言、katex-rs 自绘、pele-rs+resvg、远程图片经 aimio-update;体验增强五项纳入 Phase-3 |
