@@ -124,6 +124,12 @@ texts! {
     ImageLoadFailed,
     SvgUnsupported,
 
+    // 图片 lightbox（Phase-3 W5）
+    LightboxClose,
+    LightboxZoomIn,
+    LightboxZoomOut,
+    LightboxZoomReset,
+
     // 保存与关闭前确认
     Saved,
     SaveFailed,

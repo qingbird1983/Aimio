@@ -88,6 +88,10 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::ImageLoading => "图片加载中…",
         Text::ImageLoadFailed => "图片加载失败: {reason}",
         Text::SvgUnsupported => "SVG 暂不支持: {feature}",
+        Text::LightboxClose => "关闭图片预览",
+        Text::LightboxZoomIn => "放大",
+        Text::LightboxZoomOut => "缩小",
+        Text::LightboxZoomReset => "还原为 1x",
 
         Text::Saved => "已保存",
         Text::SaveFailed => "保存失败：{error}",

@@ -94,6 +94,10 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::ImageLoading => "Loading image…",
         Text::ImageLoadFailed => "Image failed to load: {reason}",
         Text::SvgUnsupported => "Unsupported SVG feature: {feature}",
+        Text::LightboxClose => "Close image preview",
+        Text::LightboxZoomIn => "Zoom in",
+        Text::LightboxZoomOut => "Zoom out",
+        Text::LightboxZoomReset => "Reset to 1x",
 
         Text::Saved => "Saved",
         Text::SaveFailed => "Save failed: {error}",

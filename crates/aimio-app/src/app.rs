@@ -281,6 +281,8 @@ pub(crate) struct App {
     pub(crate) mermaid_cache: crate::preview::mermaid::MermaidCache,
     /// 远程图片会话(后台下载 + 磁盘缓存 + 失败去重;W3)。
     pub(crate) remote_images: crate::preview::md_image::remote::RemoteImages,
+    /// 图片 lightbox 会话(遮罩/缩放/平移;W5)。
+    pub(crate) lightbox: crate::preview::lightbox::Lightbox,
     /// 高度表对应的文档路径(区分「同一文档重解析」与「换文档」)。
     pub(crate) heights_for: Option<PathBuf>,
     /// 目录跳转的目标顶层块与剩余校正帧数(估计高度误差在落地后收敛)。
@@ -420,6 +422,7 @@ impl App {
             math_cache: crate::preview::math::MathCache::default(),
             mermaid_cache: crate::preview::mermaid::MermaidCache::default(),
             remote_images: crate::preview::md_image::remote::RemoteImages::default(),
+            lightbox: crate::preview::lightbox::Lightbox::default(),
             heights_for: None,
             jump_row: None,
             jump_frames: 0,
@@ -497,8 +500,10 @@ impl cpui::App for App {
 
         // 根界面:顶栏 + 正文(侧栏列 + 内容区);对话框与通知在根层之上。
         crate::shell::title_bar::root(self, ui);
+        // 图片 lightbox(W5):最顶层遮罩层;打开时模态,动作快捷键不穿透。
+        crate::preview::lightbox::render(self, ui);
         // 录制中不消费动作键:否则录制 Ctrl+S 会先存盘。
-        if self.shortcut_capture.is_none() {
+        if self.shortcut_capture.is_none() && !self.lightbox.is_open() {
             crate::shell::shortcuts::handle_actions(self, ui);
         }
         crate::shell::shortcuts::handle_capture(self, ui);

@@ -11,6 +11,7 @@ use aimio_i18n::{Locale, Text, fill, tr};
 use cpui::Ui;
 
 use crate::preview::document_theme::DocumentColors;
+use crate::preview::lightbox::Lightbox;
 use crate::preview::md_image::decode;
 use crate::preview::md_image::{ImageContent, ImageOptions, draw_content, render_placeholder};
 
@@ -44,6 +45,7 @@ impl RemoteImages {
 }
 
 /// 渲染远程图片：可见块调用触发一次下载；完成唤醒重绘。
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn render(
     ui: &mut Ui<'_>,
     url: &str,
@@ -52,6 +54,7 @@ pub(crate) fn render(
     remote: &mut RemoteImages,
     locale: Locale,
     options: ImageOptions,
+    lightbox: &mut Lightbox,
 ) {
     if !remote.entries.contains_key(url) {
         let Some(cache_root) = remote.cache_root.clone() else {
@@ -59,7 +62,7 @@ pub(crate) fn render(
                 url.to_owned(),
                 Entry::Failed("cache dir unavailable".into()),
             );
-            return render_state(ui, url, alt, colors, remote, locale, options);
+            return render_state(ui, url, alt, colors, remote, locale, options, lightbox);
         };
         if let Some(bytes) = aimio_update::read_cached_remote_image(&cache_root, url) {
             let entry = match decode::decode_bytes(&bytes) {
@@ -101,7 +104,7 @@ pub(crate) fn render(
     if let Some(entry) = update {
         remote.entries.insert(url.to_owned(), entry);
     }
-    render_state(ui, url, alt, colors, remote, locale, options);
+    render_state(ui, url, alt, colors, remote, locale, options, lightbox);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -113,9 +116,10 @@ fn render_state(
     remote: &RemoteImages,
     locale: Locale,
     options: ImageOptions,
+    lightbox: &mut Lightbox,
 ) {
     match remote.entries.get(url) {
-        Some(Entry::Ready(content)) => draw_content(ui, content.clone(), alt, options),
+        Some(Entry::Ready(content)) => draw_content(ui, content.clone(), alt, options, lightbox),
         Some(Entry::Pending(_)) => {
             let message = tr(locale, Text::ImageLoading);
             render_placeholder(

@@ -43,14 +43,15 @@ const SAMPLE_TEMPLATE: &str = r#"# Aimio 预览样本文档
 
 | 栏目 | English | 备注 |
 | :-- | :-: | --: |
-| 折行 | 中文按字 | 英文按词 |
-| 滚动 | virtualization | 只渲染可视行 |
+| **折行** | 中文按字 | *英文按词* |
+| 滚动 | `virtualization` | 只渲染可视行 |
+| 链接 | [示例](https://example.com) | ~~删除线~~ |
 
 ## 宽表
 
 | 列一 | 列二 | 列三 | 列四 | 列五 | 列六 |
 | :-- | :-: | --: | :-- | :-: | --: |
-| 很宽的列内容甲 | wide column content | 12345 | 很宽的列内容乙 | more | 67890 |
+| 很宽的列内容甲很宽很宽的列 | wide column content text more | 12345 | 很宽的列内容乙很宽很宽 | more words extra | 67890 |
 
 ## 代码块
 
@@ -524,6 +525,8 @@ mod tests {
             "- [x]",
             "- [ ]",
             "| 栏目 |",
+            "| **折行** |",
+            "| 链接 |",
             "| 列一 |",
             "```rust",
             "```python",

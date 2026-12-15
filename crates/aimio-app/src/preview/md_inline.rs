@@ -35,6 +35,28 @@ pub(crate) fn render_children(
     render_children_runs(t, doc, children, colors, Inline::default(), footnotes);
 }
 
+/// 渲染表格单元格（W5）：行内富文本，表头可整格加粗。
+pub(crate) fn render_cell_runs(
+    t: &mut RichTextUi<'_, '_, String>,
+    doc: &Document,
+    node: &Node,
+    colors: &DocumentColors,
+    bold: bool,
+    footnotes: &FootnoteIndex,
+) {
+    render_children_runs(
+        t,
+        doc,
+        node.children(),
+        colors,
+        Inline {
+            bold,
+            ..Inline::default()
+        },
+        footnotes,
+    );
+}
+
 /// 渲染一个块节点的全部行内子节点(链接键 = url 字符串);整段可套显式字重(标题)。
 pub(crate) fn render_runs_weighted(
     t: &mut RichTextUi<'_, '_, String>,

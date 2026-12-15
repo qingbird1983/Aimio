@@ -1,12 +1,10 @@
-//! 通用块布局的辅助件：frontmatter 元数据表、表格（cpui table）与链接打开。
+//! 通用块布局的辅助件：frontmatter 元数据表与系统浏览器打开（表格 W5 迁 `table.rs`）。
 //!
 //! 自 `md_view.rs` 拆出（W4 守单文件 600 行）；接口与数值行为不变，排版数值取 `TYPOGRAPHY`。
 
-use aimio_md::{Align as MdAlign, Node};
-use cpui::{IconName, TableColumn, Ui};
+use cpui::{IconName, Ui};
 
 use crate::preview::document_theme::{DocumentColors, TYPOGRAPHY};
-use crate::preview::md_inline::plain_text;
 
 /// frontmatter 元数据表:默认折叠为一行(首行摘要 + 展开/收起),展开后 `key: value` 列表。
 pub(crate) fn render_frontmatter(ui: &mut Ui<'_>, value: &str, colors: &DocumentColors) {
@@ -62,61 +60,6 @@ pub(crate) fn render_frontmatter(ui: &mut Ui<'_>, value: &str, colors: &Document
                 });
             }
         });
-}
-
-/// 表格:cpui 虚拟 table(表头 = 第一行;列对齐按 GFM align)。
-pub(crate) fn render_table(
-    ui: &mut Ui<'_>,
-    node: &Node,
-    colors: &DocumentColors,
-    align: &[MdAlign],
-) {
-    let rows: Vec<Vec<String>> = node
-        .children()
-        .iter()
-        .map(|row| row.children().iter().map(plain_text).collect())
-        .collect();
-    let Some(header) = rows.first() else {
-        return;
-    };
-    // 列宽按内容比例分配(每列取最长字符数,收界 4..32);原版表格列宽同样由内容决定。
-    let width_count = header.len();
-    let mut weights = vec![4usize; width_count];
-    for row in &rows {
-        for (index, cell) in row.iter().enumerate().take(width_count) {
-            weights[index] = weights[index].max(cell.chars().count()).clamp(4, 32);
-        }
-    }
-    let total: usize = weights.iter().sum();
-    let available = ui.available_width();
-    let spec = &TYPOGRAPHY.table;
-    let columns: Vec<TableColumn> = header
-        .iter()
-        .enumerate()
-        .map(|(index, label)| {
-            let share = weights[index] as f32 / total.max(1) as f32;
-            let mut column = TableColumn::new(label.as_str()).w(available * share);
-            if let Some(cell_align) = align.get(index) {
-                column = match cell_align {
-                    MdAlign::Center => column.align(cpui::Align::Center),
-                    MdAlign::Right => column.align(cpui::Align::End),
-                    MdAlign::None | MdAlign::Left => column,
-                };
-            }
-            column
-        })
-        .collect();
-    let body: &[Vec<String>] = rows.get(1..).unwrap_or(&[]);
-    ui.table(&columns, body.len())
-        .row_height(spec.row_height())
-        .show(|row, index| {
-            if let Some(cells) = body.get(index) {
-                for cell in cells {
-                    row.text(cell.clone()).text_size(spec.size);
-                }
-            }
-        });
-    let _ = colors;
 }
 
 /// 只打开有明确协议的链接：文档内容不可信，别把任意字符串交给系统。

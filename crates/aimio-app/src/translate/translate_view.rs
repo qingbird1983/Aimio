@@ -39,6 +39,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>, base: &Path, colors: &Docum
     let mut math_cache = std::mem::take(&mut app.math_cache);
     let mut mermaid_cache = std::mem::take(&mut app.mermaid_cache);
     let mut remote_images = std::mem::take(&mut app.remote_images);
+    let mut lightbox = std::mem::take(&mut app.lightbox);
     remote_images.configure(
         crate::settings::settings_proxy::effective_proxy(app),
         aimio_config::cache_dir(),
@@ -48,6 +49,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>, base: &Path, colors: &Docum
         &mut math_cache,
         &mut mermaid_cache,
         &mut remote_images,
+        &mut lightbox,
         app.locale,
     );
     let docs = &mut app.row_docs;
@@ -84,6 +86,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>, base: &Path, colors: &Docum
     app.math_cache = math_cache;
     app.mermaid_cache = mermaid_cache;
     app.remote_images = remote_images;
+    app.lightbox = lightbox;
     // 可见行 → 顶层块窗口(行与块一一对应):滚动到哪,窗口化翻译就续到哪。
     let (top, _) = ui.top_row(&list);
     if count > 0 {

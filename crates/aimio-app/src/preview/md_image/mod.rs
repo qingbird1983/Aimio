@@ -9,9 +9,10 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use aimio_i18n::{Locale, Text, fill, tr};
-use cpui::{Bitmap, IconName, Ui};
+use cpui::{Bitmap, CursorIcon, IconName, Ui};
 
 use crate::preview::document_theme::{DocumentColors, TYPOGRAPHY};
+use crate::preview::lightbox::Lightbox;
 use crate::preview::md_inline::resolve_image;
 
 /// 解码缓存上限：按条目与字节双封顶。
@@ -55,7 +56,7 @@ pub(crate) enum ImageContent {
 }
 
 impl ImageContent {
-    fn size(&self) -> (f32, f32) {
+    pub(crate) fn size(&self) -> (f32, f32) {
         match self {
             Self::Bitmap(bitmap) => {
                 let (width, height) = bitmap.size();
@@ -146,6 +147,7 @@ pub(crate) struct ImageOptions {
 }
 
 /// 块级图片：相对路径 / data URL / 远程 http(s)；SVG 子集与 GIF 首帧同样走这里。
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn render_image(
     ui: &mut Ui<'_>,
     base: &Path,
@@ -154,6 +156,7 @@ pub(crate) fn render_image(
     colors: &DocumentColors,
     remote: &mut remote::RemoteImages,
     locale: Locale,
+    lightbox: &mut Lightbox,
 ) {
     render_image_with(
         ui,
@@ -168,6 +171,7 @@ pub(crate) fn render_image(
             caption: true,
             compact: false,
         },
+        lightbox,
     );
 }
 
@@ -182,6 +186,7 @@ pub(crate) fn render_html_image(
     colors: &DocumentColors,
     remote: &mut remote::RemoteImages,
     locale: Locale,
+    lightbox: &mut Lightbox,
 ) {
     render_image_with(
         ui,
@@ -196,6 +201,7 @@ pub(crate) fn render_html_image(
             caption: false,
             compact: true,
         },
+        lightbox,
     );
 }
 
@@ -209,10 +215,11 @@ fn render_image_with(
     remote: &mut remote::RemoteImages,
     locale: Locale,
     options: ImageOptions,
+    lightbox: &mut Lightbox,
 ) {
     let url = url.trim();
     if url.starts_with("http://") || url.starts_with("https://") {
-        remote::render(ui, url, alt, colors, remote, locale, options);
+        remote::render(ui, url, alt, colors, remote, locale, options, lightbox);
         return;
     }
     let loaded = if url.starts_with("data:") {
@@ -235,7 +242,7 @@ fn render_image_with(
         None => {
             ui.text(format!("🔗 {url}")).muted();
         }
-        Some(Ok(content)) => draw_content(ui, content, alt, options),
+        Some(Ok(content)) => draw_content(ui, content, alt, options, lightbox),
         Some(Err(error)) => {
             render_placeholder(
                 ui,
@@ -250,11 +257,13 @@ fn render_image_with(
 }
 
 /// 按内容类型绘制：位图走 `ui.image`；SVG 走 canvas（等比缩到最大宽/可用宽）。
+/// 点击图片（response.clicked）打开 lightbox（W5）。
 pub(crate) fn draw_content(
     ui: &mut Ui<'_>,
     content: ImageContent,
     alt: &str,
     options: ImageOptions,
+    lightbox: &mut Lightbox,
 ) {
     let available = ui.available_width();
     let max = options
@@ -274,12 +283,21 @@ pub(crate) fn draw_content(
         1.0
     };
     let compact = options.compact;
+    let open_content = content.clone();
     match content {
         ImageContent::Bitmap(bitmap) => {
             let body = |ui: &mut Ui<'_>| {
-                ui.image(&bitmap)
+                let response = ui
+                    .image(&bitmap)
                     .size(width * scale, height * scale)
-                    .alt(alt.to_owned());
+                    .alt(alt.to_owned())
+                    .response();
+                if response.clicked() {
+                    lightbox.open(open_content.clone(), alt.to_owned());
+                }
+                if response.hovered() {
+                    ui.set_cursor(CursorIcon::Pointer);
+                }
                 if options.caption && !alt.is_empty() {
                     ui.text(alt.to_owned()).muted().text_size(caption_size);
                 }
@@ -302,11 +320,18 @@ pub(crate) fn draw_content(
             let caption = alt.to_owned();
             let show_caption = options.caption;
             let body = |ui: &mut Ui<'_>| {
-                ui.canvas(canvas_w, canvas_h)
+                let response = ui
+                    .canvas(canvas_w, canvas_h)
                     .aria_label(label)
                     .paint(move |p| {
                         svg::paint(p, &doc, (0.0, 0.0), scale, &system);
                     });
+                if response.clicked() {
+                    lightbox.open(open_content.clone(), alt.to_owned());
+                }
+                if response.hovered() {
+                    ui.set_cursor(CursorIcon::Pointer);
+                }
                 if show_caption && !caption.is_empty() {
                     ui.text(caption).muted().text_size(caption_size);
                 }

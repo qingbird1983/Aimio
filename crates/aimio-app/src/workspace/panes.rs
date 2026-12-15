@@ -130,6 +130,7 @@ fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let mut math_cache = std::mem::take(&mut app.math_cache);
     let mut mermaid_cache = std::mem::take(&mut app.mermaid_cache);
     let mut remote_images = std::mem::take(&mut app.remote_images);
+    let mut lightbox = std::mem::take(&mut app.lightbox);
     remote_images.configure(
         crate::settings::settings_proxy::effective_proxy(app),
         aimio_config::cache_dir(),
@@ -139,6 +140,7 @@ fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
         &mut math_cache,
         &mut mermaid_cache,
         &mut remote_images,
+        &mut lightbox,
         app.locale,
     );
     let mut jump = None;
@@ -179,6 +181,7 @@ fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
     app.math_cache = math_cache;
     app.mermaid_cache = mermaid_cache;
     app.remote_images = remote_images;
+    app.lightbox = lightbox;
     if !tops.is_empty() {
         app.outline_tops = tops;
     }

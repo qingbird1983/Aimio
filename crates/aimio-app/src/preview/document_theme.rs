@@ -41,19 +41,24 @@ pub(crate) struct CodeSpec {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct TableSpec {
     pub(crate) size: f32,
-    /// W5 表格富文本/自研表格使用。
-    #[allow(dead_code)]
+    /// W5 自研表格单元格行高。
     pub(crate) line_height: f32,
-    /// W5 表格自研布局使用。
-    #[allow(dead_code)]
+    /// 单元格左右内边距。
     pub(crate) pad_x: f32,
     pub(crate) pad_y: f32,
     pub(crate) min_row_height: f32,
+    /// 表格高度估算追加（`row_height` 保留给 `md_window::estimate`）。
     pub(crate) row_extra: f32,
+    /// 卡片外框圆角 / 边框宽（W5）。
+    pub(crate) radius: f32,
+    pub(crate) border: f32,
+    /// 列自然宽收界（W5：按内容测量，超出 max 折行，宽表整体横向滚动）。
+    pub(crate) min_col_width: f32,
+    pub(crate) max_col_width: f32,
 }
 
 impl TableSpec {
-    /// cpui table 行高（W0 口径 = 最小行高 + 每行追加）。
+    /// 表格行高估算（最小行高 + 每行追加；高度表未实测时的粗估）。
     pub(crate) fn row_height(&self) -> f32 {
         self.min_row_height + self.row_extra
     }
@@ -185,6 +190,10 @@ pub(crate) const TYPOGRAPHY: Typography = Typography {
         pad_y: 7.,
         min_row_height: 42.,
         row_extra: 4.,
+        radius: 8.,
+        border: 1.,
+        min_col_width: 64.,
+        max_col_width: 360.,
     },
     quote: QuoteSpec {
         bar_width: 2.,
@@ -483,6 +492,16 @@ mod tests {
         );
         assert_eq!(TYPOGRAPHY.heading(6).top, 16.);
         assert_eq!(TYPOGRAPHY.table.row_height(), 46.);
+        let table = &TYPOGRAPHY.table;
+        assert_eq!(
+            (
+                table.radius,
+                table.border,
+                table.min_col_width,
+                table.max_col_width
+            ),
+            (8., 1., 64., 360.)
+        );
         assert_eq!(TYPOGRAPHY.list.indent, 24.);
         assert_eq!(TYPOGRAPHY.page.top, 48.);
         let code = &TYPOGRAPHY.code;

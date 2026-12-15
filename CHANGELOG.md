@@ -31,6 +31,27 @@
 
 ### Added
 
+- **表格自研布局 + 图片 lightbox(W5,Phase-3,2026-12-15;实现+自验完成,待所有者实机目测)**:
+  - 表格（`preview/table.rs`，取代 cpui table）：逐格按内容测量自然宽（夹在
+    `min_col_width 64..=max_col_width 360`），总自然宽 ≤ 可用宽时按自然宽比例铺满，超过时
+    保持自然宽并包进 `ui.scroll().flex_row()` 横向滚动容器（不压缩、不裁切）；表头行
+    `code_bg` 底色 + 顶部圆角、表头下与行间 1px `border` 分隔线、外框 `rounded(8).border(1)`；
+    单元格行内富文本（`md_inline::render_cell_runs`：粗/斜/删/内联码/链接/高亮/脚注，表头
+    整格加粗）、GFM 对齐（Start/Center/End）、单元格链接点击复用 `click_link`；`TableSpec`
+    新增 `radius/border/min_col_width/max_col_width`。
+  - 图片 lightbox（`preview/lightbox.rs` + `App.lightbox`）：`md_image::draw_content` 位图 /
+    SVG 的 response `clicked()` 打开（本地/data/SVG/GIF/远程 Ready 同路由，HTML `<img>` 也可
+    点）；根层全窗遮罩 `#000000` α0.78，1x 等比适配视口（只缩小不放大、四周留白 48）居中；
+    右上 36×36 圆形关闭按钮 / 点遮罩 / Esc 关闭；底部居中控制条 `−` / 百分比 / `+` / `1x`：
+    按钮步进 0.25、滚轮指数缩放、clamp 1x~3x、`1x`/回到 1 时重置 pan；放大后拖动平移并按
+    可视溢出收界；打开时跳过全局动作快捷键（模态），`switch_to`/`clear_document` 关闭；
+    i18n 新增 `LightboxClose/ZoomIn/ZoomOut/ZoomReset`。
+  - 测试：lib 145 例（`table::layout_widths` 3、`lightbox` zoom/pan/fit 3、`TableSpec` 断言）、
+    集成 `tests/w5_table_lightbox.rs` 2 例（富文本单元格/链接角色/GFM 对齐墨迹/表头底色像素/
+    宽表横向滚动；lightbox 打开/遮罩/1x 居中/按钮 ±25%/滚轮到 300%/拖动平移 (+48,+36)/
+    Esc/遮罩/关闭按钮）；shot `tmp/shots/w5-table-{light,dark}.png`、`w5-lightbox.png`；
+    perf preview steady p50 1.3 / p95 1.4 / max 1.6ms PASS（open 13.7ms）。
+
 - **HTML 余项 + 脚注/引用解析 + `==高亮==`(W4,Phase-3,2026-12-15;所有者实机目测验收通过)**:
   - HTML 白名单余项（`preview/html/`）：块模型带对齐（`Block::Rich/Heading`），`align` 属性/
     `style="text-align:…"`/`<center>` 在 HTML 节点内继承与覆盖，`rich_text` 撑满宽后对齐；

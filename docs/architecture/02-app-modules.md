@@ -101,8 +101,10 @@ crates/aimio-app/src/
 │   ├── md_view.rs          块分发器 + 通用块布局（段落/标题/列表/引用/链接点击/脚注跳转）
 │   ├── md_extra.rs         通用块辅助：frontmatter/表格/系统浏览器打开（W4 自 md_view 拆出）
 │   ├── md_window.rs        预览窗口化
-│   ├── md_inline.rs        行内样式 → runs（含 `==高亮==` / 引用式链接图片 / 脚注上标）
-│   ├── md_image/           图片环节（W3：SVG 子集 / GIF 首帧 / 远程图片会话）
+│   ├── md_inline.rs        行内样式 → runs（`==高亮==` / 引用式链接图片 / 脚注上标 / 表格单元格富文本）
+│   ├── table.rs            表格环节（W5）：自研布局 / 富文本单元格 / GFM 对齐 / 宽表横向滚动
+│   ├── lightbox.rs         图片 lightbox（W5）：全窗遮罩 / 1x~3x 缩放 / 拖动平移
+│   ├── md_image/           图片环节（W3：SVG 子集 / GIF 首帧 / 远程图片会话；W5 点击开 lightbox）
 │   │   ├── mod.rs          来源分派（data/本地/远程）+ ImageCache + 绘制/占位
 │   │   ├── decode.rs       base64/data URL/魔数分派 + GIF 首帧（gif → Bitmap）
 │   │   ├── svg/            roxmltree SVG 基础子集解析（geom/parse）与 canvas 绘制
@@ -175,15 +177,15 @@ crates/aimio-app/src/
 |---|---|---|---|---|
 | Markdown 解析 | `aimio_md::Document`（块/行内 + 原文偏移 + 大纲） | `markdown` crate → 自有 `Node` 映射 | `aimio-md/src/node.rs` 映射与 `Document` 建模 | 全部 UI |
 | 翻译源 | `aimio_translate::TranslationProvider` | OpenAI 兼容 / 免费源 / mock | 新 provider 实现 | 翻译会话与视图 |
-| 行内样式 | `Vec<Run>`（文本段 + 样式） | `md_inline`（W4：`==高亮==` 底色、引用式链接/图片、脚注上标） | `preview/md_inline.rs` | 块渲染 |
+| 行内样式 | `Vec<Run>`（文本段 + 样式） | `md_inline`（W4：`==高亮==`/引用/脚注；W5：`render_cell_runs` 表格单元格富文本） | `preview/md_inline.rs` | 块渲染 |
 | 块排版 | `LaidBlock` / `Item`（位置 + 尺寸 + 待绘内容） | **渐进中**：W0 拆分发器 + 环节模块；通用块仍边遍历边绘制，规格表在 `document_theme` | 新增 `preview` 排版模块 | 绘制层 |
-| 表格 | 同上 | `md_view::render_table`（cpui 内置 table） | W5 表格富文本/宽表横滚 | 其它块 |
+| 表格 | 同上 | `preview/table.rs`（W5 自研：列宽按内容比例、宽表横向滚动、富文本单元格、GFM 对齐） | 换列宽/样式改 `table.rs` 与 `TableSpec` | 其它块 |
 | 代码 | 同上 | `preview/code.rs` + `preview/highlight/`（W1 词法高亮定稿/行号/复制/折行横滚，所有者已验收） | 换高亮改 `highlight/`，换排版改 `code.rs` | 其它块 |
 | 数学 | 同上 | `preview/math/`（W2 自研 TeX 子集 + KaTeX 字体：块级居中/行内自绘混排/失败回退；解析 `tex/`、布局 `layout/`、绘制 `paint.rs`） | 换 TeX 子集改 `tex/`，换排版改 `layout/` | 其它块 |
 | Mermaid | 同上 | `preview/mermaid/`（W3 自研 flowchart/sequence/pie 子集：canvas 自绘、按源码·亮暗·宽度缓存、失败显示原因 + 源码） | 换图类型/语法改 `parse/`，换布局改 `flow/sequence/pie.rs` | 其它块 |
 | HTML | 同上 | `preview/html/`（W4：手写扫描器、白名单块/行内、img/picture 暗色源与 width 边界、align 传播、h1-h6 字号、details 展开、混排流式图片） | 换扫描器/标签改 `parse.rs`/`build.rs`，换绘制改 `mod.rs` | 其它块 |
 | 脚注 | 同上 | `preview/footnote.rs`（W4：`FootnoteIndex` 编号 + 定义行编号/`↩` 回链；引用上标 + 内部 URL 跳转） | 换编号/跳转改 `footnote.rs` + `md_view::LinkClick` | 其它块 |
-| 图片 | 图片状态与尺寸查询 | `preview/md_image/`（W3：本地/data SVG 子集与 GIF 首帧、远程图片经 `aimio-update` 下载缓存 + `RemoteImages` 会话） | 换 SVG 子集改 `svg/`，换远程缓存改 `aimio-update::remote_image` | 排版 |
+| 图片 | 图片状态与尺寸查询 | `preview/md_image/`（W3：SVG 子集/GIF 首帧/远程会话；W5：`draw_content` 点击交 `lightbox`）+ `preview/lightbox.rs`（遮罩/缩放/平移） | 换 SVG 改 `svg/`，换远程改 `aimio-update::remote_image`，换查看器改 `lightbox.rs` | 排版 |
 | 绘制 | cpui 调用 | `preview/*` + `ui/` | 换渲染器时集中改这一层 | 解析与排版 |
 
 注：
@@ -207,6 +209,7 @@ crates/aimio-app/src/
   图片、width）；`BlockWindow` 仅在连续同窗口帧回填测量，目录跳转按实际渲染对齐（P-018）；
   `diagram_theme` 提供 `DiagramSpec`/`DiagramColors`。
 - Phase-3 W4：HTML align/`h1-h6`/details/width 边界、脚注编号+`↩`+跳转、引用解析、`==高亮==` 落地；拆分 `md_extra.rs`/`math/inline_tests.rs`；详见 [04-w4 设计稿](../design/specs/phase-3/04-w4-html-footnotes-highlight.md)。
+- Phase-3 W5：自研表格 `table.rs`（`layout_widths` 按内容比例、宽表横滚、富文本单元格、表头底色/圆角）+ `lightbox.rs`（点击块级图片开遮罩，Esc/遮罩/按钮关闭，1x~3x 缩放/拖动，`App.lightbox` 根层覆盖且模态门控）；详见 [05-w5 设计稿](../design/specs/phase-3/05-w5-table-lightbox.md)。
 
 ### 动效层（组件化边界）
 
@@ -253,11 +256,7 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
    前先补。结果只依赖标准库或逻辑层类型的可下沉为后端；依赖 cpui 文本测量与字体的排版留在 `preview/`，
    用布局测试锁定数字；像素/颜色/字号属 UI 层（standards/01 §2）。
 
-   纯逻辑文件集中在本组内，保持**零 cpui 依赖**——
-   `workspace`（扫描/路径）、`document_trail`（面包屑）、`file_ops_fs`（fs 辅助）是未来
-   「后端基座」crate 的候选接缝；提升条件见「风险与待决」。
-   - 新增纯逻辑不得反向依赖 cpui。
-   - `find_replace` 的匹配算法是纯逻辑、查找条是 UI：接缝已留，拆分同列「风险与待决」。
+   纯逻辑文件集中在本组内保持**零 cpui 依赖**（`workspace` 扫描/路径、`document_trail`、`file_ops_fs` 是未来「后端基座」crate 候选接缝，提升条件见「风险与待决」）；新增纯逻辑不得反向依赖 cpui；`find_replace` 匹配算法纯逻辑、查找条是 UI（接缝已留，拆分同列「风险与待决」）。
 6. **依赖方向（软规则）**：`ui/` 不读 `App`、不依赖其它组；各组可读 `app::App`（immediate-mode
    现状）；不新增跨组私有耦合。`title_bar` 是根布局编排，依赖面最大（已知例外，见「风险与待决」）。
 7. **体量**：单文件 ≤600 行（crates/aimio-app/AGENTS.md）；超限先拆组内模块，不拆组。

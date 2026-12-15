@@ -10,13 +10,13 @@ use std::path::Path;
 use aimio_md::{Document, Node, NodeKind};
 
 use crate::preview::document_theme::{DocumentColors, HeadingSpec, TYPOGRAPHY};
-use crate::preview::md_extra::{open_in_browser, render_frontmatter, render_table};
+use crate::preview::md_extra::{open_in_browser, render_frontmatter};
 use crate::preview::md_inline::{image_source, render_runs_weighted};
 use crate::preview::md_window::BlockWindow;
 use crate::preview::{
     code, footnote,
     footnote::{FOOTNOTE_DEF_PREFIX, FOOTNOTE_REF_PREFIX},
-    html, math, md_image, mermaid,
+    html, math, md_image, mermaid, table,
 };
 
 /// 行内链接点击的结果：翻译入口、脚注跳转，或（普通外链）已在 `click_link` 内直接打开。
@@ -221,6 +221,7 @@ fn render_block_inner(
             // 独立成块的图片(mdast 里图片总在段落内):按块级图片渲染并居中。
             if let [only] = node.children() {
                 if let Some((url, alt)) = image_source(doc, only) {
+                    let locale = code.locale;
                     md_image::render_image(
                         ui,
                         base,
@@ -228,7 +229,8 @@ fn render_block_inner(
                         &alt,
                         colors,
                         &mut *code.remote,
-                        code.locale,
+                        locale,
+                        &mut *code.lightbox,
                     );
                     return;
                 }
@@ -237,6 +239,7 @@ fn render_block_inner(
                     && let [inner] = only.children()
                     && let Some((url, alt)) = image_source(doc, inner)
                 {
+                    let locale = code.locale;
                     md_image::render_image(
                         ui,
                         base,
@@ -244,7 +247,8 @@ fn render_block_inner(
                         &alt,
                         colors,
                         &mut *code.remote,
-                        code.locale,
+                        locale,
+                        &mut *code.lightbox,
                     );
                     return;
                 }
@@ -318,8 +322,9 @@ fn render_block_inner(
             // 飞书分割线 1px #1f232926(暗色 #3a3f45);块距自带,上下再各 4。
             ui.column().w_fill().h(1.).my(4.).bg(colors.divider);
         }
-        NodeKind::Table { align } => {
-            render_table(ui, node, colors, align);
+        NodeKind::Table { .. } => {
+            let footnotes = &code.footnotes;
+            table::render(ui, doc, node, colors, links, footnotes);
         }
         NodeKind::Math { value } => {
             math::render_block(ui, value, colors, &mut *code.math);
@@ -328,7 +333,17 @@ fn render_block_inner(
             html::render_block(ui, base, value, colors, links, code);
         }
         NodeKind::Image { alt, url, .. } => {
-            md_image::render_image(ui, base, url, alt, colors, &mut *code.remote, code.locale);
+            let locale = code.locale;
+            md_image::render_image(
+                ui,
+                base,
+                url,
+                alt,
+                colors,
+                &mut *code.remote,
+                locale,
+                &mut *code.lightbox,
+            );
         }
         NodeKind::FootnoteDefinition { .. } => {
             let footnotes = &code.footnotes;

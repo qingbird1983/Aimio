@@ -292,6 +292,7 @@ fn render_image(
         WidthSpec::Px(px) => px,
         WidthSpec::Pct(fraction) => ui.available_width() * fraction,
     });
+    let locale = code.locale;
     md_image::render_html_image(
         ui,
         base,
@@ -300,7 +301,8 @@ fn render_image(
         width,
         colors,
         &mut *code.remote,
-        code.locale,
+        locale,
+        &mut *code.lightbox,
     );
 }
 

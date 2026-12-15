@@ -49,6 +49,7 @@ pub(crate) struct CodeCtx<'a> {
     pub(crate) math: &'a mut crate::preview::math::MathCache,
     pub(crate) mermaid: &'a mut crate::preview::mermaid::MermaidCache,
     pub(crate) remote: &'a mut crate::preview::md_image::remote::RemoteImages,
+    pub(crate) lightbox: &'a mut crate::preview::lightbox::Lightbox,
     pub(crate) locale: Locale,
     /// 当前文档的脚注索引（每帧由 `md_view` 按文档重建）。
     pub(crate) footnotes: crate::preview::footnote::FootnoteIndex,
@@ -60,6 +61,7 @@ impl<'a> CodeCtx<'a> {
         math: &'a mut crate::preview::math::MathCache,
         mermaid: &'a mut crate::preview::mermaid::MermaidCache,
         remote: &'a mut crate::preview::md_image::remote::RemoteImages,
+        lightbox: &'a mut crate::preview::lightbox::Lightbox,
         locale: Locale,
     ) -> Self {
         Self {
@@ -67,6 +69,7 @@ impl<'a> CodeCtx<'a> {
             math,
             mermaid,
             remote,
+            lightbox,
             locale,
             footnotes: crate::preview::footnote::FootnoteIndex::default(),
         }
