@@ -30,10 +30,10 @@
 
 | 状态 | 颜色 |
 |---|---|
-| 默认 | `muted_foreground`（浅灰） |
-| 悬停 / 选中 / 当前项 | `foreground`（加深） |
+| 正文 / 标签 / 控件文字 | `foreground`（加深；cpui `Text` 默认色，本地补丁） |
+| 悬停 / 选中 / 当前项 | `foreground`（与正文同档，靠底色区分） |
 | 页面主标题（设置页标题、空态标题、面包屑当前项） | `tokens::heading_color`：比 `foreground` 再深一档（暗色更亮） |
-| 次要说明（描述、状态栏） | `muted_foreground`（可再降到 80% 不透明） |
+| 次要说明（描述、状态栏、空态提示） | `muted_foreground`（显式 `.muted()`，保持浅色） |
 | 危险 | `danger` |
 | 链接 / 品牌 | `accent` |
 

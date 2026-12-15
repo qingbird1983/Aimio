@@ -62,3 +62,9 @@
 - CI 仍须从模板的 Ubuntu 改为 Windows，并按仓库可见性确定触发策略（Q-098）；本 ADR 只解决
   依赖获取方式，不解决 CI 平台问题。
 - 发布给用户的 exe/安装包不包含 cpui 源码；本决策只影响“从源码构建”。
+
+## 本地补丁清单（vendor 时保留）
+
+- `crates/cpui/src/ui/text.rs`：`Text` 默认颜色由 `muted_foreground` 改为 `foreground`，
+  次要文字继续显式 `.muted()`。原因：界面正文/标签需比说明文字深一档（2026-12-16）。
+- `crates/cpui/src/platform/windows/file_dialog.rs`：既有未提交修改（所有者保留，vendor 前确认）。

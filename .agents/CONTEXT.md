@@ -82,6 +82,8 @@
 - **滚动容器结构**:不要把 `ui.scroll()` 套在居中/限宽容器里(官方 layout §9);滚动容器
   必须占满 pane,内容在内部限宽。
 - **译文视图**:`RowWindow` + 阅读滚动容器;不要退回 `ui.list` 行内渲染表格。
+- **cpui 本地补丁**:`crates/cpui/src/ui/text.rs` 默认文字色改 `foreground`
+  （vendor 到 `third_party/cpui` 时必须保留；补丁清单见 ADR-0007）。
 - **cpui 依赖**:`Cargo.toml` 绝对 path 只在本机成立。推送远端前按 ADR-0007 vendor 快照
   (`third_party/cpui`);cpui HEAD `d4bfe12` 未推远端，crates.io 0.3.0 缺
   `focus_ring`/`open_context_menu_at`。

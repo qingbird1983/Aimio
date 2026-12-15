@@ -252,7 +252,7 @@ pub(crate) fn menu_align(ui: &Ui<'_>, trigger: &cpui::Response) -> cpui::Align {
 
 /// 分组标题:卡片上方的标题(原版 15px,前景 80%,不是小号灰字)。
 pub(crate) fn group_label(ui: &mut Ui<'_>, label: impl std::fmt::Display) {
-    let color = ui.theme().muted_foreground;
+    let color = ui.theme().foreground;
     ui.text(label).text_size(13.).text_color(color);
 }
 
