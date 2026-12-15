@@ -96,13 +96,18 @@ crates/aimio-app/src/
 │   ├── outline.rs          目录面板
 │   ├── panes.rs            正文区容器（源码/分栏/预览）
 │   └── status_bar.rs       阅读区底部状态栏
-├── preview/                渲染演化区：块分发 + 各环节
+├── preview/                渲染演化区：块分发 + 各环节（Phase-3 W0 起）
 │   ├── mod.rs
-│   ├── md_view.rs          块级渲染（现状：遍历 Node 直接绘制；目标态 = 分发器 + 环节模块）
+│   ├── md_view.rs          块分发器 + 通用块布局（段落/标题/列表/引用/表格/frontmatter）
 │   ├── md_window.rs        预览窗口化
 │   ├── md_inline.rs        行内样式 → runs
-│   ├── md_image.rs         图片解码与缓存
-│   ├── document_theme.rs   阅读区排版与配色
+│   ├── md_image.rs         图片环节：解码与缓存
+│   ├── code.rs             代码环节：代码块卡片（W1 高亮/行号/复制/横滚）
+│   ├── math.rs             数学环节：块级/行内公式（W2 自研 TeX 子集）
+│   ├── mermaid.rs          图表环节：Mermaid 代码块（W3 自研图表子集）
+│   ├── html.rs             HTML 环节：白名单子集（W4）
+│   ├── footnote.rs         脚注环节：定义/引用渲染（W4 上标/回链）
+│   ├── document_theme.rs   阅读区配色 + 单一排版规格表（TYPOGRAPHY）
 │   └── body_width.rs       正文列宽三档（像素只在 UI 层）
 ├── editor/                 编辑器侧功能
 │   ├── mod.rs
@@ -152,10 +157,13 @@ crates/aimio-app/src/
 | Markdown 解析 | `aimio_md::Document`（块/行内 + 原文偏移 + 大纲） | `markdown` crate → 自有 `Node` 映射 | `aimio-md/src/node.rs` 映射与 `Document` 建模 | 全部 UI |
 | 翻译源 | `aimio_translate::TranslationProvider` | OpenAI 兼容 / 免费源 / mock | 新 provider 实现 | 翻译会话与视图 |
 | 行内样式 | `Vec<Run>`（文本段 + 样式） | `md_inline` | `preview/md_inline.rs` | 块渲染 |
-| 块排版 | `LaidBlock` / `Item`（位置 + 尺寸 + 待绘内容） | **缺失**：`md_view` 边遍历边绘制 | 新增 `preview` 排版模块 | 绘制层 |
-| 表格 | 同上 | `md_view::render_table`（cpui 内置 table） | `preview/table.rs`（自研表格时） | 其它块 |
-| 代码 | 同上 | `render_code`（纯文本） | `preview/code.rs`（语法高亮） | 其它块 |
-| 数学 | 同上 | `render_code`（纯文本） | `preview/math.rs` | 其它块 |
+| 块排版 | `LaidBlock` / `Item`（位置 + 尺寸 + 待绘内容） | **渐进中**：W0 拆分发器 + 环节模块；通用块仍边遍历边绘制，规格表在 `document_theme` | 新增 `preview` 排版模块 | 绘制层 |
+| 表格 | 同上 | `md_view::render_table`（cpui 内置 table） | W5 表格富文本/宽表横滚 | 其它块 |
+| 代码 | 同上 | `preview/code.rs`（W0 回退纯文本卡片） | W1 自研词法高亮 + 代码块增强 | 其它块 |
+| 数学 | 同上 | `preview/math.rs`（W0 回退源码卡片） | W2 自研 TeX 子集 | 其它块 |
+| Mermaid | 同上 | `preview/mermaid.rs`（W0 回退源码卡片） | W3 自研高频子集 | 其它块 |
+| HTML | 同上 | `preview/html.rs`（W0 回退源码卡片） | W4 白名单子集 | 其它块 |
+| 脚注 | 同上 | `preview/footnote.rs`（W0 定义行） | W4 上标/回链/跳转 | 其它块 |
 | 图片 | 图片状态与尺寸查询 | `md_image` | `preview/md_image.rs` | 排版 |
 | 绘制 | cpui 调用 | `preview/*` + `ui/` | 换渲染器时集中改这一层 | 解析与排版 |
 
@@ -163,8 +171,8 @@ crates/aimio-app/src/
 
 - 现阶段层间接口就是「函数 + 数据结构」，不预造 trait；出现第二个实现（例如表格自研与 cpui
   内置并存）再抽接口——与 `TranslationProvider` 同理，有真实替换需求才抽象。
-- 表格/代码/公式目前都挂在 `md_view` 的分发分支里；自研时先在 `preview` 下立文件，
-  再逐步引入排版中间层，不在 `md_view` 里继续长分支。
+- Phase-3 W0 已把代码/数学/Mermaid/HTML/脚注立成 `preview/` 下独立环节文件；`md_view` 只保留
+  块分发与通用块布局，不再往分发器里长分支。排版数值集中在 `document_theme::TYPOGRAPHY`。
 
 ### 动效层（组件化边界）
 

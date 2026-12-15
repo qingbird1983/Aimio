@@ -30,7 +30,7 @@ fn run(page: &str, path: &std::path::Path) {
     let setup = cpui_test::Setup::new()
         .size(1300., 820.)
         .theme(aimio_app::theme(false))
-        .fonts(cpui::FontSet::default());
+        .fonts(aimio_app::document_fonts());
     let mut harness = cpui_test::Harness::with(
         setup,
         aimio_app::offscreen(page, Some(path.to_path_buf()), None, false),

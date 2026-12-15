@@ -235,3 +235,16 @@ fn corrupted_cache_file_is_rejected() {
 
     std::fs::remove_file(&path).unwrap();
 }
+
+#[test]
+fn inline_extensions_keep_block_source_and_key() {
+    let source = "段落含 ==高亮== 与 $x^2$ 公式。\n";
+    let doc = Document::parse(source).unwrap();
+    let units = split_units(&doc);
+    assert_eq!(units.len(), 1);
+    assert_eq!(units[0].source(), "段落含 ==高亮== 与 $x^2$ 公式。");
+    assert_eq!(
+        units[0].key(),
+        content_key("段落含 ==高亮== 与 $x^2$ 公式。")
+    );
+}

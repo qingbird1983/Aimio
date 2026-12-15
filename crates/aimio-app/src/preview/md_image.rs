@@ -71,11 +71,8 @@ fn bitmap_bytes(bitmap: &cpui::Bitmap) -> usize {
 
 use cpui::IconName;
 
-use crate::preview::document_theme::DocumentColors;
+use crate::preview::document_theme::{DocumentColors, TYPOGRAPHY};
 use crate::preview::md_inline::resolve_image;
-
-/// 图片最大宽(正文列内)。
-const IMAGE_MAX_W: f32 = 680.;
 
 /// 块级图片:相对路径 / data URL 解析 + 解码缓存(cpui 帧间 `local`,不进 App)。
 /// 远程 http(s) 图片按链接占位(网络只在 translate/update,standards/01 §2);SVG 同样占位。
@@ -114,9 +111,9 @@ pub(crate) fn render_image(
             // 飞书基准:块级图片水平居中,按正文列宽等比收缩(只缩小不放大),alt 作 12px 题注。
             let available = ui.available_width();
             let (bw, bh) = bitmap.size();
-            let max = IMAGE_MAX_W.min(available);
+            let max = TYPOGRAPHY.image_max_width.min(available);
             let scale = (max / bw as f32).min(1.0);
-            let caption = ui.theme().font_size_sm;
+            let caption = TYPOGRAPHY.caption_size;
             ui.column().w_fill().items_center().gap(6).children(|ui| {
                 ui.image(&bitmap)
                     .size(bw as f32 * scale, bh as f32 * scale)
@@ -242,5 +239,12 @@ mod tests {
         // SVG data URL 与 URL 编码的 payload 都不解码(按链接占位)。
         assert!(decode_data_url("data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=").is_none());
         assert!(decode_data_url("data:image/png,%89PNG").is_none());
+    }
+
+    #[test]
+    fn phase3_image_dependencies_link_for_w3() {
+        // W0 只准入并链接依赖；实际 GIF/SVG 渲染在 W3。
+        assert!(roxmltree::Document::parse("<svg/>").is_ok());
+        let _options = gif::DecodeOptions::new();
     }
 }

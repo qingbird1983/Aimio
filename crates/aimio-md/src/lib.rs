@@ -18,6 +18,7 @@
 
 mod node;
 mod outline;
+mod references;
 
 use std::any::Any;
 use std::fmt;
@@ -27,6 +28,7 @@ use markdown::ParseOptions;
 
 pub use node::{Align, Node, NodeKind};
 pub use outline::{Heading, outline};
+pub use references::LinkDefinition;
 
 /// 解析失败。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,6 +65,9 @@ impl Document {
         let mut options = ParseOptions::gfm();
         // 文首 `---` 元数据块：翻译单元据此原样保留（见 aimio-translate 的 unit.rs）。
         options.constructs.frontmatter = true;
+        // 公式：块级 `$$...$$` 与行内 `$...$`（解析进 Math / InlineMath，排版在 preview::math）。
+        options.constructs.math_flow = true;
+        options.constructs.math_text = true;
         let parsed = catch_unwind(AssertUnwindSafe(|| markdown::to_mdast(source, &options)));
         let root = match parsed {
             Ok(Ok(root)) => root,
@@ -70,7 +75,8 @@ impl Document {
             Err(payload) => return Err(ParseError::Panic(panic_message(payload.as_ref()))),
         };
         let whole = 0..source.len();
-        let root = Node::from_mdast(root, &whole, source);
+        let mut root = Node::from_mdast(root, &whole, source);
+        root.split_highlights(source);
         Ok(Document {
             source: source.to_owned(),
             root,

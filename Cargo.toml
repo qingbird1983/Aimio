@@ -36,6 +36,9 @@ sha2 = "0.10"
 ureq = { version = "3.5", features = ["json", "socks-proxy"] }
 # Markdown 解析（wooorm/markdown-rs，mdast）。
 markdown = "1.0.0"
+# Phase-3 W0 准入小库（W3 使用）：GIF 首帧解码、SVG 图片 XML 解析。
+gif = "0.14"
+roxmltree = "0.20"
 
 # 调试构建也要能用：cpui 的文本整形、布局、CPU 像素合成都在依赖里；本工程 O1 保留可读栈帧。
 [profile.dev]

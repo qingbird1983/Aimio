@@ -1,31 +1,19 @@
-//! Markdown 块级渲染(M4 基础版):AST 顶层块 → cpui 组件树。
+//! Markdown 块级渲染（分发器 + 通用块布局）。
 //!
-//! 版式沿用 document_theme 的飞书口径:正文 16/行高 26、标题 26/22/20/18、
-//! 代码块与表格 14、引用左线、块间距 8。行内节点交 [`crate::preview::md_inline::render_runs`]。
-//!
-//! 基础版范围:标题 / 段落 / 列表(任务)/ 引用 / 代码块(mono,语法高亮随渲染升级)/
-//! 表格(cpui table)/ 分隔线 / frontmatter 元数据表 / 本地图片(帧间缓存)。
-//! HTML 白名单子集、KaTeX、Mermaid 随渲染升级阶段(参考 plinth;ADR-0001)。
-//!
-//! 本模块不持有 `App`:图片解码缓存用 cpui 的帧间 `local` 状态,
-//! 渲染期间不整体借用应用状态(对照视图的列表闭包同样受益)。
+//! 顶层块经这里分发到独立环节（代码 / 公式 / Mermaid / HTML / 脚注 / 图片），
+//! 本文件只保留段落、标题、列表、引用、表格、frontmatter 与块间距；排版数值统一取
+//! [`crate::preview::document_theme::TYPOGRAPHY`]。行内节点交
+//! [`crate::preview::md_inline::render_runs_weighted`]。
 
 use std::path::Path;
 
 use aimio_md::{Align as MdAlign, Document, Node, NodeKind};
 use cpui::{IconName, TableColumn};
 
-use crate::preview::document_theme::{self, DocumentColors, LINE_HEIGHT};
-use crate::preview::md_image::render_image;
+use crate::preview::document_theme::{DocumentColors, HeadingSpec, TYPOGRAPHY};
 use crate::preview::md_inline::{plain_text, render_runs_weighted};
 use crate::preview::md_window::BlockWindow;
-
-/// 正文区块间距(块间 8,飞书段距口径)。
-pub(crate) const BLOCK_GAP: f32 = 8.;
-/// 引用左线宽(2)。
-pub(crate) const QUOTE_BAR: f32 = 2.;
-/// 引用内容左距(10)。
-pub(crate) const QUOTE_PAD: f32 = 10.;
+use crate::preview::{code, footnote, html, math, md_image, mermaid};
 
 /// 目录定位结果:标题块相对内容顶的 y(滚动跟随)与跳转目标的相对 y。
 pub(crate) struct OutlineMap {
@@ -33,6 +21,21 @@ pub(crate) struct OutlineMap {
     pub(crate) tops: Vec<(usize, f32)>,
     /// 跳转目标块相对内容顶的 y(按本帧高度表,含未渲染块的估计)。
     pub(crate) jump: Option<f32>,
+}
+
+/// 相邻顶层块的上下间距：标题取规格表，其余块取 block_gap。
+fn block_spacing(node: &Node, index: usize) -> (f32, f32) {
+    match node.kind() {
+        NodeKind::Heading { depth } => {
+            let spec = TYPOGRAPHY.heading_at(*depth, index == 0);
+            (spec.top, spec.bottom)
+        }
+        _ => (TYPOGRAPHY.block_gap, TYPOGRAPHY.block_gap),
+    }
+}
+
+fn is_first_title(node: &Node, index: usize) -> bool {
+    index == 0 && matches!(node.kind(), NodeKind::Heading { depth: 1 })
 }
 
 /// 渲染整篇(预览 / 仅译文视图共用):顶层块序列。
@@ -71,22 +74,35 @@ pub(crate) fn render_document(
                 .h(plan.tops[plan.start])
                 .children(|_| {});
         }
+        let mut previous_after = if plan.start == 0 {
+            0.
+        } else {
+            block_spacing(&blocks[plan.start - 1], plan.start - 1).1
+        };
         for (index, block) in blocks.iter().enumerate().take(plan.end).skip(plan.start) {
+            let (before, after) = block_spacing(block, index);
+            let gap = if index == 0 {
+                0.
+            } else {
+                previous_after.max(before)
+            };
+            let title_h1 = is_first_title(block, index);
             let rect = ui
                 .column()
                 .w_fill()
-                .pb(BLOCK_GAP)
+                .pt(gap)
                 .children_with_response(|ui| {
-                    render_block(ui, base, doc, block, colors, 0, &mut links);
+                    render_block_inner(ui, base, doc, block, colors, 0, &mut links, title_h1);
                 })
                 .1
                 .rect();
             window.measure(index, rect.h);
+            previous_after = after;
         }
         if plan.end < blocks.len() {
             ui.column()
                 .w_fill()
-                .h(plan.total - plan.tops[plan.end])
+                .h((plan.total - plan.tops[plan.end]).max(0.))
                 .children(|_| {});
         }
     });
@@ -106,17 +122,18 @@ pub(crate) fn render_markdown(
     // list 的行容器是 row:整行包一个 column,多个块才上下排列(对照 = 原文在上、译文在下)。
     ui.column().w_fill().children(|ui| {
         for block in doc.blocks() {
-            ui.column().w_fill().pb(BLOCK_GAP).children(|ui| {
-                render_block(ui, base, doc, block, colors, 0, &mut links);
-            });
+            ui.column()
+                .w_fill()
+                .pb(TYPOGRAPHY.block_gap)
+                .children(|ui| {
+                    render_block(ui, base, doc, block, colors, 0, &mut links);
+                });
         }
     });
     links
 }
 
-/// 渲染一个顶层块(逐段对照视图按块调用;`depth` 供嵌套容器递归缩进)。
-///
-/// `links` 收集被点击的内部链接(「翻译此段」)的单元键;普通链接仍直接开浏览器。
+/// 渲染一个块(逐段对照视图按块调用;`depth` 供嵌套容器递归缩进)。
 pub(crate) fn render_block(
     ui: &mut cpui::Ui<'_>,
     base: &Path,
@@ -126,13 +143,28 @@ pub(crate) fn render_block(
     depth: usize,
     links: &mut Option<String>,
 ) {
+    render_block_inner(ui, base, doc, node, colors, depth, links, false);
+}
+
+/// 块分发：环节模块只做各自块的绘制，不反向依赖本模块的块布局。
+#[allow(clippy::too_many_arguments)]
+fn render_block_inner(
+    ui: &mut cpui::Ui<'_>,
+    base: &Path,
+    doc: &Document,
+    node: &Node,
+    colors: &DocumentColors,
+    depth: usize,
+    links: &mut Option<String>,
+    first_h1: bool,
+) {
     match node.kind() {
         NodeKind::Paragraph => {
             // 独立成块的图片(mdast 里图片总在段落内):按块级图片渲染并居中。
             if let [only] = node.children()
                 && let NodeKind::Image { alt, url, .. } = only.kind()
             {
-                render_image(ui, base, url, alt, colors);
+                md_image::render_image(ui, base, url, alt, colors);
                 return;
             }
             ui.column().w_fill().children(|ui| {
@@ -140,17 +172,8 @@ pub(crate) fn render_block(
             });
         }
         NodeKind::Heading { depth: level } => {
-            let size = document_theme::heading_size(*level);
-            ui.column().w_fill().text_size(size).children(|ui| {
-                render_runs_weighted_paragraph(
-                    ui,
-                    doc,
-                    node,
-                    colors,
-                    Some(document_theme::HEADING_WEIGHT),
-                    links,
-                );
-            });
+            let spec = TYPOGRAPHY.heading_at(*level, first_h1);
+            render_heading(ui, doc, node, colors, spec, links);
         }
         NodeKind::Blockquote => {
             render_quote(ui, base, doc, node, colors, depth, links);
@@ -163,37 +186,37 @@ pub(crate) fn render_block(
             };
             render_list(ui, base, doc, node, colors, marker, depth, links);
         }
-        NodeKind::Code { value, .. } => {
-            render_code(ui, value, colors);
+        NodeKind::Code { lang, value } => {
+            if lang
+                .as_deref()
+                .is_some_and(|language| language.eq_ignore_ascii_case("mermaid"))
+            {
+                mermaid::render_block(ui, value, colors);
+            } else {
+                code::render_block(ui, lang.as_deref(), value, colors);
+            }
         }
         NodeKind::Yaml { value } => {
             render_frontmatter(ui, value, colors);
         }
         NodeKind::ThematicBreak => {
-            // 飞书分割线 1px #1f232926(暗色 #3a3f45);块距自带 8,上下再各 4。
+            // 飞书分割线 1px #1f232926(暗色 #3a3f45);块距自带,上下再各 4。
             ui.column().w_fill().h(1.).my(4.).bg(colors.divider);
         }
         NodeKind::Table { align } => {
             render_table(ui, node, colors, align);
         }
-        NodeKind::Html { value } => {
-            // HTML 白名单子集随渲染升级;基础版原样呈现等宽文本。
-            render_code(ui, value, colors);
-        }
         NodeKind::Math { value } => {
-            // KaTeX 自绘排版随渲染升级;基础版原样呈现。
-            render_code(ui, value, colors);
+            math::render_block(ui, value, colors);
+        }
+        NodeKind::Html { value } => {
+            html::render_block(ui, value, colors);
         }
         NodeKind::Image { alt, url, .. } => {
-            render_image(ui, base, url, alt, colors);
+            md_image::render_image(ui, base, url, alt, colors);
         }
-        NodeKind::FootnoteDefinition { label, .. } => {
-            ui.row().w_fill().gap(6).children(|ui| {
-                ui.text(label.clone().unwrap_or_default()).muted();
-                ui.column().w_fill().children(|ui| {
-                    render_runs_paragraph(ui, doc, node, colors, links);
-                });
-            });
+        NodeKind::FootnoteDefinition { .. } => {
+            footnote::render_definition(ui, doc, node, colors, links);
         }
         NodeKind::Definition { .. } => {}
         // 其他(解析库产出未建模):原文切片原样呈现。
@@ -206,8 +229,28 @@ pub(crate) fn render_block(
     }
 }
 
+/// 标题：按规格表的字号与行高渲染，整段套标题字重。
+fn render_heading(
+    ui: &mut cpui::Ui<'_>,
+    doc: &Document,
+    node: &Node,
+    colors: &DocumentColors,
+    spec: HeadingSpec,
+    links: &mut Option<String>,
+) {
+    let element = ui
+        .rich_text::<String>(|t| {
+            render_runs_weighted(t, doc, node, colors, Some(TYPOGRAPHY.heading_weight));
+        })
+        .line_height(spec.line_height)
+        .text_size(spec.size);
+    if let Some(url) = element.selectable().clicked_key() {
+        click_link(&url, links);
+    }
+}
+
 /// 行内 runs 段落;普通链接打开浏览器,「翻译此段」记进 `links`。
-fn render_runs_paragraph(
+pub(crate) fn render_runs_paragraph(
     ui: &mut cpui::Ui<'_>,
     doc: &Document,
     node: &Node,
@@ -219,24 +262,8 @@ fn render_runs_paragraph(
         .rich_text::<String>(|t| {
             render_runs_weighted(t, doc, node, colors, None);
         })
-        .line_height(LINE_HEIGHT);
-    if let Some(url) = element.selectable().clicked_key() {
-        click_link(&url, links);
-    }
-}
-
-/// 同上,整段套显式字重(标题 500)。
-fn render_runs_weighted_paragraph(
-    ui: &mut cpui::Ui<'_>,
-    doc: &Document,
-    node: &Node,
-    colors: &DocumentColors,
-    weight: Option<u16>,
-    links: &mut Option<String>,
-) {
-    let element = ui.rich_text::<String>(|t| {
-        render_runs_weighted(t, doc, node, colors, weight);
-    });
+        .line_height(TYPOGRAPHY.body.line_height)
+        .text_size(TYPOGRAPHY.body.size);
     if let Some(url) = element.selectable().clicked_key() {
         click_link(&url, links);
     }
@@ -260,18 +287,22 @@ fn render_quote(
     depth: usize,
     links: &mut Option<String>,
 ) {
+    let spec = &TYPOGRAPHY.quote;
     // items_stretch:左竖线随内容高度撑满(否则空列高度为 0,看不见)。
     ui.row()
         .w_fill()
         .items_stretch()
-        .gap(QUOTE_PAD)
+        .gap(spec.gap)
         .children(|ui| {
-            ui.column().w(QUOTE_BAR).bg(colors.quote_border);
-            ui.column().w_fill().gap(4).children(|ui| {
-                for child in node.children() {
-                    render_block(ui, base, doc, child, colors, depth + 1, links);
-                }
-            });
+            ui.column().w(spec.bar_width).bg(colors.quote_border);
+            ui.column()
+                .w_fill()
+                .gap(TYPOGRAPHY.block_gap)
+                .children(|ui| {
+                    for child in node.children() {
+                        render_block(ui, base, doc, child, colors, depth + 1, links);
+                    }
+                });
         });
 }
 
@@ -295,48 +326,39 @@ fn render_list(
     depth: usize,
     links: &mut Option<String>,
 ) {
-    let indent = 16. * depth as f32;
-    ui.column().w_fill().gap(4).pl(indent).children(|ui| {
-        for (index, item) in node.children().iter().enumerate() {
-            let marker = match item.kind() {
-                NodeKind::ListItem { checked, .. } => match checked {
-                    Some(true) => "☑ ".to_owned(),
-                    Some(false) => "☐ ".to_owned(),
-                    None => match marker {
-                        ListMarker::Ordered { start } => {
-                            let number = start.unwrap_or(1).saturating_add(index as u32);
-                            format!("{number}. ")
-                        }
-                        ListMarker::Unordered => "• ".to_owned(),
-                    },
-                },
-                _ => "• ".to_owned(),
-            };
-            ui.row().w_fill().children(|ui| {
-                ui.text(marker).text_color(colors.marker);
-                ui.column().w_fill().gap(4).children(|ui| {
-                    for part in item.children() {
-                        render_block(ui, base, doc, part, colors, depth + 1, links);
-                    }
-                });
-            });
-        }
-    });
-}
-
-/// 代码块:mono 底色块(基础版无语法高亮;tree-sitter → rich_text 随渲染升级)。
-fn render_code(ui: &mut cpui::Ui<'_>, value: &str, colors: &DocumentColors) {
+    let indent = TYPOGRAPHY.list.indent * depth as f32;
     ui.column()
         .w_fill()
-        .bg(colors.code_bg)
-        .border(1, colors.border)
-        .rounded(8.)
-        .p(12)
+        .gap(TYPOGRAPHY.list.item_gap)
+        .pl(indent)
         .children(|ui| {
-            ui.text(value.to_owned())
-                .mono()
-                .text_size(document_theme::MONO_BODY)
-                .text_color(colors.text);
+            for (index, item) in node.children().iter().enumerate() {
+                let marker = match item.kind() {
+                    NodeKind::ListItem { checked, .. } => match checked {
+                        Some(true) => "☑ ".to_owned(),
+                        Some(false) => "☐ ".to_owned(),
+                        None => match marker {
+                            ListMarker::Ordered { start } => {
+                                let number = start.unwrap_or(1).saturating_add(index as u32);
+                                format!("{number}. ")
+                            }
+                            ListMarker::Unordered => "• ".to_owned(),
+                        },
+                    },
+                    _ => "• ".to_owned(),
+                };
+                ui.row().w_fill().children(|ui| {
+                    ui.text(marker).text_color(colors.marker);
+                    ui.column()
+                        .w_fill()
+                        .gap(TYPOGRAPHY.list.item_gap)
+                        .children(|ui| {
+                            for part in item.children() {
+                                render_block(ui, base, doc, part, colors, depth + 1, links);
+                            }
+                        });
+                });
+            }
         });
 }
 
@@ -375,12 +397,13 @@ fn render_frontmatter(ui: &mut cpui::Ui<'_>, value: &str, colors: &DocumentColor
     if !open {
         return;
     }
+    let spec = &TYPOGRAPHY.code;
     ui.column()
         .w_fill()
         .bg(colors.code_bg)
-        .border(1, colors.border)
-        .rounded(8.)
-        .p(12)
+        .border(spec.border, colors.border)
+        .rounded(spec.radius)
+        .p(spec.padding)
         .gap(2)
         .children(|ui| {
             for line in value.lines() {
@@ -415,6 +438,7 @@ fn render_table(ui: &mut cpui::Ui<'_>, node: &Node, colors: &DocumentColors, ali
     }
     let total: usize = weights.iter().sum();
     let available = ui.available_width();
+    let spec = &TYPOGRAPHY.table;
     let columns: Vec<TableColumn> = header
         .iter()
         .enumerate()
@@ -433,11 +457,11 @@ fn render_table(ui: &mut cpui::Ui<'_>, node: &Node, colors: &DocumentColors, ali
         .collect();
     let body: &[Vec<String>] = rows.get(1..).unwrap_or(&[]);
     ui.table(&columns, body.len())
-        .row_height(36.)
+        .row_height(spec.row_height())
         .show(|row, index| {
             if let Some(cells) = body.get(index) {
                 for cell in cells {
-                    row.text(cell.clone()).text_size(document_theme::MONO_BODY);
+                    row.text(cell.clone()).text_size(spec.size);
                 }
             }
         });

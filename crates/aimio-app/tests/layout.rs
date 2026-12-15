@@ -1261,3 +1261,34 @@ fn gallery_transition_survives_a_held_press() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+/// Phase-3 W0 spike：cpui canvas 的 `Path` 填充与 `text/measure` 在离屏 Harness 可用。
+struct CanvasSpike;
+
+impl cpui::App for CanvasSpike {
+    fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
+        ui.column().w_fill().children(|ui| {
+            ui.canvas(80., 40.).paint(|p| {
+                let mut path = cpui::Path::new();
+                path.move_to(10., 10.)
+                    .line_to(70., 10.)
+                    .line_to(70., 30.)
+                    .line_to(10., 30.)
+                    .close();
+                p.fill_path(&path, cpui::FillRule::NonZero, cpui::Color::hex(0x00ff00));
+                let font = cpui::Font::ui(14.);
+                let width = p.measure(font, "Hi");
+                assert!(width > 0.0, "canvas text measure should be positive");
+                p.text(font, (4., 12.), "Hi", cpui::Color::hex(0x0000ff));
+            });
+        });
+    }
+}
+
+#[test]
+fn canvas_path_and_text_spike_renders() {
+    let mut harness = Harness::with(Setup::new().size(400, 200), CanvasSpike);
+    harness.settle();
+    let rgb = pixel_at(harness.snapshot(), 400., 30., 20.);
+    assert_eq!(rgb, (0, 255, 0), "canvas path fill should render green");
+}

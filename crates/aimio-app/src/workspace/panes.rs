@@ -80,28 +80,35 @@ fn render_page(app: &mut App, ui: &mut cpui::Ui<'_>) {
     reading(app, ui, true);
 }
 
-/// 阅读栏:正文(scroll)。左右统一留 24px;单栏再套列宽上限(全宽 = 可用宽)。
+/// 阅读栏:正文(scroll)。左右页边距取排版规格表;单栏再套列宽上限(全宽 = 可用宽)。
 fn reading(app: &mut App, ui: &mut cpui::Ui<'_>, capped: bool) {
-    // 用父容器的可用宽:单栏是文档区宽,分栏是右栏宽——两边都得到同一组 24px 边距。
+    // 用父容器的可用宽:单栏是文档区宽,分栏是右栏宽——两边都得到同一组页边距。
     let available = ui.available_width();
     let width = if capped { body_width(app) } else { f32::MAX };
+    let margin = crate::preview::document_theme::TYPOGRAPHY.page.margin_x;
     ui.column().w_fill().h_fill().items_center().children(|ui| {
         ui.column()
-            .w(width.min((available - 48.).max(0.)))
+            .w(width.min((available - margin * 2.).max(0.)))
             .h_fill()
             .children(|ui| reading_body(app, ui));
     });
 }
-/// 阅读正文:译文视图(开启时)或原文预览;页边 20、块尾 12(原版 `px_5` / `pb` 口径)。
+/// 阅读正文:译文视图(开启时)或原文预览;页首/页尾留白取排版规格表。
 fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let is_dark = ui.theme().is_dark();
     let colors = crate::preview::document_theme::colors(is_dark);
+    let page = crate::preview::document_theme::TYPOGRAPHY.page;
     let base = app.image_base.clone();
     if app.translation_on {
         // 译文视图自带 `ui.list` 滚动:不能再套一层 scroll,否则列表视口高度为 0(白板)。
-        ui.column().w_fill().h_fill().px(20.).children(|ui| {
-            crate::translate::translate_view::render(app, ui, &base, &colors);
-        });
+        ui.column()
+            .w_fill()
+            .h_fill()
+            .pt(page.top)
+            .pb(page.bottom)
+            .children(|ui| {
+                crate::translate::translate_view::render(app, ui, &base, &colors);
+            });
         // 译文视图没有块映射:清掉待跳转目标,避免切回原文时突然滚动。
         app.outline_target = None;
         return;
@@ -126,21 +133,25 @@ fn reading_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
         .w_fill()
         .h_fill()
         .children_with_response(|ui| {
-            ui.column().w_fill().px(20.).pb(12.).children(|ui| {
-                if let Some(doc) = app.source_doc.as_ref() {
-                    let map = crate::preview::md_view::render_document(
-                        ui,
-                        &base,
-                        doc,
-                        &colors,
-                        jump_row,
-                        &mut window,
-                        offset,
-                    );
-                    jump = map.jump;
-                    tops = map.tops;
-                }
-            });
+            ui.column()
+                .w_fill()
+                .pt(page.top)
+                .pb(page.bottom)
+                .children(|ui| {
+                    if let Some(doc) = app.source_doc.as_ref() {
+                        let map = crate::preview::md_view::render_document(
+                            ui,
+                            &base,
+                            doc,
+                            &colors,
+                            jump_row,
+                            &mut window,
+                            offset,
+                        );
+                        jump = map.jump;
+                        tops = map.tops;
+                    }
+                });
         })
         .1;
     app.block_window = window;

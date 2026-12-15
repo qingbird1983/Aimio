@@ -268,3 +268,90 @@ fn html_img_parses_as_html_block() {
     println!("{kinds:?}");
     assert!(matches!(kinds[0], NodeKind::Html { .. }));
 }
+
+#[test]
+fn math_flow_and_text_parse_with_ranges() {
+    let source = "$$\n\\frac{1}{2}\n$$\n\n行内 $E=mc^2$ 公式\n";
+    let doc = Document::parse(source).unwrap();
+    assert!(matches!(
+        doc.blocks()[0].kind(),
+        NodeKind::Math { value } if value.contains("\\frac{1}{2}")
+    ));
+    let inline = all_nodes(&doc)
+        .into_iter()
+        .find(|node| matches!(node.kind(), NodeKind::InlineMath { .. }))
+        .expect("inline math");
+    assert!(matches!(
+        inline.kind(),
+        NodeKind::InlineMath { value } if value == "E=mc^2"
+    ));
+    for node in all_nodes(&doc) {
+        assert_eq!(doc.slice(node), &source[node.range()]);
+    }
+}
+
+#[test]
+fn highlight_splits_text_and_keeps_offsets() {
+    let source = "前 ==重点== 后 与 ==未闭合\n\n另一段 ==二== 结束\n";
+    let doc = Document::parse(source).unwrap();
+    let highlights: Vec<_> = all_nodes(&doc)
+        .into_iter()
+        .filter(|node| matches!(node.kind(), NodeKind::Highlight))
+        .collect();
+    assert_eq!(highlights.len(), 2);
+    assert_eq!(doc.slice(highlights[0]), "==重点==");
+    assert_eq!(doc.slice(&highlights[0].children()[0]), "重点");
+    assert_eq!(doc.slice(highlights[1]), "==二==");
+    assert!(doc.source().contains("==未闭合"));
+    // 顶层块切片与拆分前一致，块切分/缓存键不受行内扩展影响。
+    assert_eq!(doc.slice(&doc.blocks()[0]), "前 ==重点== 后 与 ==未闭合");
+    for node in all_nodes(&doc) {
+        let range = node.range();
+        assert_eq!(
+            doc.slice(node),
+            &source[range.clone()],
+            "range must slice back for {:?}",
+            node.kind()
+        );
+    }
+}
+
+#[test]
+fn highlight_does_not_cross_lines_or_escaped_text() {
+    let doc = Document::parse("a ==x\ny== b").unwrap();
+    assert!(!has_kind(&doc, &NodeKind::Highlight));
+
+    let escaped = Document::parse("\\==x==").unwrap();
+    assert!(!has_kind(&escaped, &NodeKind::Highlight));
+    for node in all_nodes(&escaped) {
+        assert_eq!(escaped.slice(node), &escaped.source()[node.range()]);
+    }
+}
+
+#[test]
+fn reference_and_footnote_definitions_resolve() {
+    let source = "\
+[链接][Ref] 和 ![图][IMG] 与脚注[^Note]。
+
+[ref]: https://example.com \"标题\"
+[img]: img.png
+[^note]: 脚注正文
+";
+    let doc = Document::parse(source).unwrap();
+    let link = doc.link_definition(" REF ").expect("link definition");
+    assert_eq!(link.url, "https://example.com");
+    assert_eq!(link.title.as_deref(), Some("标题"));
+    let image = doc.link_definition("img").expect("image definition");
+    assert_eq!(image.url, "img.png");
+    assert!(doc.link_definition("missing").is_none());
+
+    let footnote = doc
+        .footnote_definition("NOTE")
+        .expect("footnote definition");
+    assert!(matches!(
+        footnote.kind(),
+        NodeKind::FootnoteDefinition { identifier, .. } if identifier == "note"
+    ));
+    assert_eq!(doc.slice(footnote), "[^note]: 脚注正文");
+    assert!(doc.footnote_definition("missing").is_none());
+}

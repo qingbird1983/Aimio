@@ -124,7 +124,7 @@ fn main() {
     let setup = cpui_test::Setup::new()
         .size(width, height)
         .theme(theme)
-        .fonts(cpui::FontSet::default());
+        .fonts(aimio_app::document_fonts());
     let mut harness =
         cpui_test::Harness::with(setup, aimio_app::offscreen(&page, path, workspace, dark));
     harness.settle();

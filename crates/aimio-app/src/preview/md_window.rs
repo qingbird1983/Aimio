@@ -8,12 +8,13 @@
 
 use aimio_md::{Document, Node, NodeKind};
 
+use crate::preview::document_theme::TYPOGRAPHY;
+
 /// 未测块、也无法按类型估计时的默认高度。
 const DEFAULT_ROW: f32 = 48.;
 /// 上下各留的余量:快速滚动或跳转时不露白。
 const OVERSCAN: f32 = 800.;
-/// 段落行高与每行字符数的估算(正文 16/行高 26,约 46 字一行)。
-const PARA_LINE: f32 = 26.;
+/// 每行约 46 字(按正文 16px 估算)。
 const PARA_CHARS: f32 = 46.;
 
 /// 每顶层块的高度表(值 = 块高 + 块间距;0 = 未测)。
@@ -82,24 +83,33 @@ impl BlockWindow {
     }
 }
 
-/// 未测块的高度估计:按块类型与内容量,误差远小于统一默认值。
+/// 未测块的高度估计:按块类型与排版规格表,误差远小于统一默认值。
 fn estimate(node: &Node) -> f32 {
+    let body = TYPOGRAPHY.body;
+    let code = &TYPOGRAPHY.code;
+    let table = &TYPOGRAPHY.table;
+    let gap = TYPOGRAPHY.block_gap;
     match node.kind() {
-        NodeKind::Heading { depth } => match depth {
-            1 => 54.,
-            2 => 46.,
-            _ => 40.,
-        },
-        NodeKind::Code { value, .. } => 26. + value.lines().count() as f32 * 21.,
+        NodeKind::Heading { depth } => {
+            let spec = TYPOGRAPHY.heading(*depth);
+            spec.line_height + spec.top.min(spec.bottom) + spec.bottom
+        }
+        NodeKind::Code { value, .. } => {
+            code.padding * 2. + value.lines().count().max(1) as f32 * code.line_height
+        }
         NodeKind::Yaml { value } => 36. + value.lines().count() as f32 * 20.,
-        NodeKind::Table { .. } => 40. + node.children().len() as f32 * 38.,
-        NodeKind::List { .. } => 8. + node.children().len() as f32 * 30.,
-        NodeKind::Blockquote => 8. + node.children().len() as f32 * 56.,
+        NodeKind::Table { .. } => {
+            table.pad_y * 2. + (node.children().len().max(1)) as f32 * table.row_height()
+        }
+        NodeKind::List { .. } => gap + node.children().len() as f32 * 30.,
+        NodeKind::Blockquote => gap + node.children().len() as f32 * 56.,
         NodeKind::ThematicBreak => 20.,
-        NodeKind::Html { value } => 24. + value.lines().count() as f32 * 20.,
+        NodeKind::Html { value } | NodeKind::Math { value } => {
+            code.padding * 2. + value.lines().count().max(1) as f32 * code.line_height
+        }
         NodeKind::Paragraph => {
             let chars = chars(node) as f32;
-            (chars / PARA_CHARS).ceil().max(1.) * PARA_LINE + 6.
+            (chars / PARA_CHARS).ceil().max(1.) * body.line_height + gap
         }
         _ => DEFAULT_ROW,
     }

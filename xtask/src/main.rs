@@ -46,6 +46,12 @@ const SAMPLE_TEMPLATE: &str = r#"# Aimio 预览样本文档
 | 折行 | 中文按字 | 英文按词 |
 | 滚动 | virtualization | 只渲染可视行 |
 
+## 宽表
+
+| 列一 | 列二 | 列三 | 列四 | 列五 | 列六 |
+| :-- | :-: | --: | :-- | :-: | --: |
+| 很宽的列内容甲 | wide column content | 12345 | 很宽的列内容乙 | more | 67890 |
+
 ## 代码块
 
 ```rust
@@ -53,6 +59,37 @@ fn main() {
     println!("Hello, Aimio");
 }
 ```
+
+```python
+def greet(name: str) -> str:
+    return f"Hello, {name}"
+```
+
+```bash
+printf '%s\n' "this is a deliberately long shell line used to exercise code block horizontal scrolling and wrapping behavior in the sample document"
+```
+
+## 公式
+
+块级公式：
+
+$$
+\\int_0^1 x^2 \\, dx = \\frac{1}{3}
+$$
+
+行内公式 $E = mc^2$ 与正文混排。
+
+## 图表
+
+```mermaid
+graph LR
+    A[开始] --> B[渲染]
+    B --> C[完成]
+```
+
+## 高亮与引用链接
+
+这里有 ==重点高亮== 文本，以及引用式链接 [示例][ref] 和引用图片定义。
 
 ## 引用
 
@@ -62,11 +99,21 @@ fn main() {
 
 {{IMAGE}}
 
+![GIF 样例](data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7)
+
+![远程图片](https://example.com/remote.png)
+
+## HTML
+
+<div align="center">居中的 <kbd>Ctrl</kbd> 示例</div>
+
 ## 脚注
 
 正文带脚注引用[^note]。
 
 [^note]: 脚注内容：footnote definition with 中英混排。
+
+[ref]: https://example.com "引用标题"
 "#;
 
 /// 样例图片（内联进 data URL；gpui-kit 的 TextView 会内联解码 SVG）。
@@ -402,10 +449,22 @@ mod tests {
             "- [x]",
             "- [ ]",
             "| 栏目 |",
+            "| 列一 |",
             "```rust",
+            "```python",
+            "```bash",
+            "```mermaid",
+            "$$",
+            "$E = mc^2$",
+            "==重点高亮==",
+            "[示例][ref]",
+            "[ref]: https://example.com",
+            "<div align=\"center\">",
             "> 引用块",
             "[^note]",
             "![样例图片](data:image/svg+xml;base64,",
+            "data:image/gif;base64,",
+            "https://example.com/remote.png",
         ] {
             assert!(sample.contains(marker), "sample must cover {marker}");
         }

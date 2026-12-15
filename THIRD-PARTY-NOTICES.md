@@ -1,0 +1,30 @@
+# Third-Party Notices
+
+本项目包含或计划适配以下第三方组件；完整许可证文本随仓库保存。除下列条目外，仓库内代码为项目自有。
+
+## plinth（Apache-2.0）
+
+- 来源：https://github.com/DEEIX-AI/plinth （2026-12-15 快照）
+- 许可：Apache License 2.0。完整 LICENSE 与 NOTICE 见 `licenses/plinth/`。
+- 使用方式：Phase-3 W1~W3 将复制/裁剪适配其 `plinth-syntax`（词法高亮）、`plinth-markdown`/`plinth-typeset`
+  的数学解析与布局、`plinth-typeset` 的 diagram 布局思路到 `crates/aimio-app/src/preview/`；
+  按 Apache-2.0 保留版权、许可证与来源说明。当前 W0 仅登记许可，尚未复制源码。
+- NOTICE 中的上溯归属（Winc、Quiet MD）随 `licenses/plinth/NOTICE` 一并保留。
+
+## KaTeX 字体（SIL OFL 1.1）
+
+- 来源：KaTeX（Khan Academy 等）；字体文件与 `OFL.txt` 位于 `crates/aimio-app/assets/fonts/katex/`。
+- 许可：SIL Open Font License 1.1。完整文本见 `crates/aimio-app/assets/fonts/katex/OFL.txt`。
+- 保留字体名：KaTeX_Main, KaTeX_Math, KaTeX_AMS, KaTeX_Size1 等（以 OFL.txt 为准）。
+
+## crates.io 依赖
+
+- `gif` 0.14（MIT OR Apache-2.0）— GIF 首帧解码。
+- `roxmltree` 0.20（MIT OR Apache-2.0）— 本地 SVG 图片 XML 解析。
+- 其余既有依赖见 `Cargo.lock` 与 `docs/design/standards/02-coding.md` 附录 A。
+
+## 仅作参考、未复制代码
+
+- **Winc**（GPL-3.0-or-later，https://github.com/DEEIX-AI/Winc）：只读参考架构与思路，**禁止复制、翻译或
+  结构性照搬其代码**（`docs/design/standards/03-security.md`）。
+- **ArcMD**（MIT，https://github.com/Ciao1019/ArcMD）：仅参考阅读区排版规格与布局思路，未复制其 Go 代码。
