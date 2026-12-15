@@ -327,18 +327,15 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
             app.tr(Text::SettingsTheme),
             app.tr(Text::SettingsThemeDesc),
             |ui| {
-                let mut dark = matches!(app.config.theme, aimio_config::Theme::Dark);
-                ui.segmented(&mut dark).children(|group| {
-                    group.item(false, app.tr(Text::ThemeOptionLight));
-                    group.item(true, app.tr(Text::ThemeOptionDark));
+                let mut theme = app.config.theme;
+                ui.segmented(&mut theme).children(|group| {
+                    group.item(aimio_config::Theme::System, app.tr(Text::ThemeOptionSystem));
+                    group.item(aimio_config::Theme::Light, app.tr(Text::ThemeOptionLight));
+                    group.item(aimio_config::Theme::Dark, app.tr(Text::ThemeOptionDark));
                 });
-                if dark != matches!(app.config.theme, aimio_config::Theme::Dark) {
-                    app.config.theme = if dark {
-                        aimio_config::Theme::Dark
-                    } else {
-                        aimio_config::Theme::Light
-                    };
-                    ui.set_theme(crate::ui::tokens::app_theme(dark, app.config.reduce_motion));
+                if theme != app.config.theme {
+                    app.config.theme = theme;
+                    ui.set_appearance(crate::ui::tokens::appearance(theme));
                     save_config(app);
                 }
             },
@@ -353,8 +350,10 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
                 ui.switch(&mut reduce, "");
                 if reduce != app.config.reduce_motion {
                     app.config.reduce_motion = reduce;
-                    let dark = matches!(app.config.theme, aimio_config::Theme::Dark);
-                    ui.set_theme(crate::ui::tokens::app_theme(dark, reduce));
+                    ui.set_themes(
+                        crate::ui::tokens::app_theme(false, reduce),
+                        crate::ui::tokens::app_theme(true, reduce),
+                    );
                     save_config(app);
                 }
             },

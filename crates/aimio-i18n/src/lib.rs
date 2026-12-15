@@ -179,6 +179,7 @@ texts! {
     SettingsThemeDesc,
     SettingsReduceMotion,
     SettingsReduceMotionDesc,
+    ThemeOptionSystem,
     ThemeOptionLight,
     ThemeOptionDark,
     SettingsDefaultLayout,

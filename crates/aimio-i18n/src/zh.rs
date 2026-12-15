@@ -140,6 +140,7 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsReduceMotionDesc => {
             "关闭界面动画与过渡：侧栏、目录、宫格与页面转场直接到达终态。"
         }
+        Text::ThemeOptionSystem => "跟随系统",
         Text::ThemeOptionLight => "亮色",
         Text::ThemeOptionDark => "暗色",
         Text::SettingsDefaultLayout => "文档默认显示",

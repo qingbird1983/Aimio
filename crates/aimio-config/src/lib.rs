@@ -39,7 +39,9 @@ pub const FORMAT_VERSION: u32 = 6;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Theme {
+    /// 跟随系统亮/暗外观（cpui `Appearance::System`）。
     #[default]
+    System,
     Light,
     Dark,
 }

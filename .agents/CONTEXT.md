@@ -2,12 +2,13 @@
 
 > 模板文件:每轮会话收尾**整体重写**本卡(覆盖式,不追加),≤ 150 行(规则见 `.agents/README.md`)。
 
-- 更新:2026-12-16(会话主题:**Phase-4 W1~W5 实现：阅读滚动外壳/译文排版/目录/同步**)
+- 更新:2026-12-16(会话主题:**Phase-4 实机验收通过 + Phase-5 主题机制完成**)
 
 ## 当前状态(对照 roadmap 看板)
 
 - 治理级别:T2(标准)· 模板版本:v2.1。Phase-1/2/3 已验收;Q-118~Q-121 审计 13 修复已完成。
-- **Phase-4 W1~W5 已实现并提交门禁全绿**:
+- **Phase-4 W1~W5 已实现，所有者实机验收通过**（唯一反馈：滚轮滑行偏涩，应用层 offset
+  已测连续；cpui 内置 125ms glide 无惯性尾，登记 backlog）:
   - 阅读几何抽成 `workspace/reading_geometry.rs`；预览/分栏右栏/译文的滚动容器铺满 pane，
     正文在内部限宽居中；空白区滚轮有集成测试，截图 `tmp/shots/phase4-preview.png`。
   - 译文视图从 `ui.list` 迁移到 `RowWindow` + 阅读滚动容器；与原文共用块间距规则，
@@ -16,7 +17,11 @@
     原文/译文目录跟随，长目录当前项 `scroll_into_view`。
   - 分栏同步用 `scroll_metrics` 同帧读写 + 锚点吸收（`scroll_sync.rs`），新增集成测试。
   - 源码页 W2 结论：cpui `TextInput` 无内部 padding 接口，保留 24px 内缩并登记 backlog。
-- Phase-4 报告：[specs/phase-4/report.md](../docs/design/specs/phase-4/report.md)；A9 实机目测待所有者。
+- **Phase-5 主题部分完成**：`config.theme` 增加 System（默认）；启动
+  `Options::themes(light,dark)` + `Options::appearance`；设置页三档；reduce_motion 同时作用于
+  两套；阅读明暗取 `ui.theme().is_dark()`。i18n Fluent 迁移尚未开始。
+- Phase-4 报告：[specs/phase-4/report.md](../docs/design/specs/phase-4/report.md)；
+  Phase-5 报告：[specs/phase-5/report.md](../docs/design/specs/phase-5/report.md)。
 - `check-size` / `check-secrets` 通过；`cargo test --workspace --locked`、fmt、clippy 全绿。
 - 已建每日 09:00 定时任务「cpui 新版本检查」：发现 crates.io cpui 新版本时报告，不自动改 main。
 
@@ -31,16 +36,21 @@
 
 ## 下一步(下会话从这里开工)
 
-1. **请所有者实机目测 Phase-4 A9**：滚动条是否贴页面/栏边、空白区滚轮、长目录平滑跳转
-   与打断、长目录跟随、分栏同步、译文 5/6 列表格。反馈项按 Q 修。
-2. Phase-4 验收通过后开 Phase-5（i18n Fluent + 主题 themes/Appearance/System/文本缩放）。
-3. 收尾常规：重写 CONTEXT、沉淀 pitfalls、门禁 +
+1. **Phase-5 i18n 迁移**：启用 cpui `i18n` feature；建 `locales/zh-CN|en-US/*.ftl`；
+   `Translations::install`；设置页语言列表/切换走 `ui.set_language`；按 00 号设计稿拆
+   `aimio-translate` 的错误/占位文案依赖。
+2. 实机看主题三档 + 系统亮暗跟随；150% 文本缩放下表格/固定间距的裁切。
+3. 滚轮滑行偏涩（cpui 125ms glide 无惯性尾）登记 backlog；要改需上游可调或自绘滚动。
+4. 收尾常规：重写 CONTEXT、沉淀 pitfalls、门禁 +
    `check-size`/`check-secrets`（Windows 用 `C:\Program Files\Git\bin\bash.exe`）。
 
 ## 未决问题
 
-- Phase-4 A9 实机目测未执行（P-022：滚动条/动画手感只有实机可见）。
-- 译文长目录跟随复用了 `sync_active_block`，未单独集成测试；实机重点看。
+- Phase-5 i18n 未开始；`aimio-i18n` 最终删除时点：先解除 `aimio-translate` 依赖，再删
+  crate/文档表项。
+- 阅读固定像素（页边距/表格行高）不随系统文本缩放；150% 下裁切风险待实机看。
+- 滚轮滑行手感：应用层 offset 已连续；cpui 内置 glide 约 125ms、无惯性尾，需上游可调或
+  自绘滚动（backlog）。
 - 译文行高估计首次滚动可能有偏差，终点校正/实测回填会收敛。
 - `aimio-i18n` 最终删除时点:Phase-5 先解除 `aimio-translate` 依赖,再删 crate/文档表项。
 - 已知限制不变(roadmap §3.1):SVG/Mermaid/LaTeX 子集外、脚注多段、公式选中复制等。

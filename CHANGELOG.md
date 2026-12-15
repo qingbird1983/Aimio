@@ -7,7 +7,11 @@
 
 ### Changed
 
-- **Phase-4 W1~W5（2026-12-16，待实机验收）**：阅读区滚动容器铺满 pane、正文内部限宽，
+- **Phase-5 主题机制（2026-12-16，进行中）**：主题改为 cpui 官方两套亮/暗 +
+  `Appearance`；`config.theme` 增加「跟随系统」（新用户/缺字段默认），设置页三档，
+  `reduce_motion` 同时作用于两套；阅读区明暗统一取 `ui.theme().is_dark()`。
+  i18n Fluent 迁移尚未开始；报告见 `docs/design/specs/phase-5/report.md`。
+- **Phase-4 W1~W5（2026-12-16，所有者实机验收通过；滚轮滑行手感登记 backlog）**：阅读区滚动容器铺满 pane、正文内部限宽，
   滚动条贴页面/栏边且两侧空白可滚轮；译文视图改为块窗口化并复用原文块间距，表格不再被裁；
   目录 320ms 平滑跳转（可打断、减少动效直达）、原文/译文目录跟随与当前项入视口；
   分栏滚动同步接 `scroll_metrics` 同帧双向跟随。源码页按 cpui TextInput 能力保留 24px 内缩，

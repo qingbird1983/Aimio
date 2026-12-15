@@ -152,6 +152,7 @@ pub(crate) fn text(text: Text) -> &'static str {
         Text::SettingsReduceMotionDesc => {
             "Turn off interface animations and transitions: sidebars, outline, gallery, and page transitions jump straight to their end state."
         }
+        Text::ThemeOptionSystem => "System",
         Text::ThemeOptionLight => "Light",
         Text::ThemeOptionDark => "Dark",
         Text::SettingsDefaultLayout => "Default document layout",

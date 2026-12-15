@@ -26,7 +26,7 @@ fn missing_file_loads_defaults() {
     let config = Config::load(&temp_path("absent")).unwrap();
 
     assert_eq!(config, Config::default());
-    assert_eq!(config.theme, Theme::Light);
+    assert_eq!(config.theme, Theme::System);
     assert_eq!(config.language, Language::ZhCn);
     assert_eq!(config.version, FORMAT_VERSION);
 }
@@ -428,6 +428,13 @@ fn theme_and_language_use_stable_literals() {
 
     assert!(json.contains(r#""theme":"dark""#), "{json}");
     assert!(json.contains(r#""language":"en-US""#), "{json}");
+
+    let system = serde_json::to_string(&Config {
+        theme: Theme::System,
+        ..Config::default()
+    })
+    .unwrap();
+    assert!(system.contains(r#""theme":"system""#), "{system}");
 }
 
 #[test]

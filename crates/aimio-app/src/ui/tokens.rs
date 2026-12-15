@@ -35,6 +35,15 @@ pub(crate) const SETTINGS_ROW_PAD_X: f32 = 18.;
 pub(crate) const SETTINGS_ROW_PAD_Y: f32 = 17.;
 pub(crate) const SETTINGS_ROW_MIN_H: f32 = 62.;
 
+/// 配置主题 → cpui 外观；System 跟随系统并在系统切换时自动重选两套主题。
+pub(crate) fn appearance(theme: aimio_config::Theme) -> cpui::Appearance {
+    match theme {
+        aimio_config::Theme::System => cpui::Appearance::System,
+        aimio_config::Theme::Light => cpui::Appearance::Light,
+        aimio_config::Theme::Dark => cpui::Appearance::Dark,
+    }
+}
+
 /// 应用主题:cpui 亮 / 暗基底 + 原版差异项。
 ///
 /// 差异:次按钮与胶囊底色浅一档(zinc-100)、控件 8 / 小控件 6 / 卡片 12 圆角、
@@ -75,6 +84,22 @@ pub(crate) fn row_fills(theme: &Theme) -> (Color, Color) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn config_theme_maps_to_cpui_appearance() {
+        assert_eq!(
+            appearance(aimio_config::Theme::System),
+            cpui::Appearance::System
+        );
+        assert_eq!(
+            appearance(aimio_config::Theme::Light),
+            cpui::Appearance::Light
+        );
+        assert_eq!(
+            appearance(aimio_config::Theme::Dark),
+            cpui::Appearance::Dark
+        );
+    }
 
     #[test]
     fn reduce_motion_disables_theme_transitions() {

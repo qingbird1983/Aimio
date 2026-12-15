@@ -50,11 +50,12 @@ pub fn run() -> Result<(), cpui::Error> {
         // 自绘标题栏(顶栏面包屑 + 拖拽区),与原 Aimio 的窗口形态一致。
         // `integrated_title_bar` 仅 macOS 生效,其他平台必须关系统装饰边框(Windows 保留边缘缩放)。
         .decorations(false)
-        // 启动主题按配置;运行时切换在顶栏(M1)。
-        .theme(crate::ui::tokens::app_theme(
-            matches!(config.theme, Theme::Dark),
-            config.reduce_motion,
-        ))
+        // 启动主题按配置:亮/暗两套 + 外观（System 跟随系统）；运行时切换在设置页。
+        .themes(
+            crate::ui::tokens::app_theme(false, config.reduce_motion),
+            crate::ui::tokens::app_theme(true, config.reduce_motion),
+        )
+        .appearance(crate::ui::tokens::appearance(config.theme))
         // cpui 组件自带文案(编辑菜单、日历等)跟随界面语言。
         .locale(match config.language {
             UiLanguage::ZhCn => cpui::Locale::zh_cn(),
