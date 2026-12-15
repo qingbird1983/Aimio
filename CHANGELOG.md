@@ -31,7 +31,7 @@
 
 ### Added
 
-- **HTML 余项 + 脚注/引用解析 + `==高亮==`(W4,Phase-3,2026-12-15;实现+自验完成,待所有者实机目测)**:
+- **HTML 余项 + 脚注/引用解析 + `==高亮==`(W4,Phase-3,2026-12-15;所有者实机目测验收通过)**:
   - HTML 白名单余项（`preview/html/`）：块模型带对齐（`Block::Rich/Heading`），`align` 属性/
     `style="text-align:…"`/`<center>` 在 HTML 节点内继承与覆盖，`rich_text` 撑满宽后对齐；
     `h1-h6` 按 `TYPOGRAPHY.heading` 字号/行高；`details/summary` 展开；图片显式对齐才改
@@ -44,7 +44,7 @@
   - 引用式链接/图片（`preview/md_inline.rs` + `md_view.rs` + `html/`）：`LinkReference` 与
     `ImageReference` 按 `Document::link_definition` 渲染为链接/图片（独立段落或链接包图按块级
     图片 + alt 题注），未定义保持原文；`Definition` 块不显示、不占高（`md_window` 估高 1）。
-  - `==高亮==`：`DocumentColors.highlight_bg` 亮 `#fff3a3` / 暗 `#5c4a1a`（待所有者目测定稿），
+  - `==高亮==`：`DocumentColors.highlight_bg` 亮 `#fff3a3` / 暗 `#5c4a1a`（所有者目测定稿），
     `md_inline` 加 run 底色（inline code 保留自身底）；`math/inline.rs` 自绘段落同步支持
     （高亮底色矩形 + 引用式链接/图片/脚注）；`md_view` 拆 `md_extra.rs`（frontmatter/表格/
     链接打开）、`math/inline_tests.rs`（守单文件 ≤600 行）。

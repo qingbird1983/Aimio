@@ -2,14 +2,14 @@
 
 > 模板文件:每轮会话收尾**整体重写**本卡(覆盖式,不追加),≤ 150 行(规则见 `.agents/README.md`)。
 
-- 更新:2026-12-15(会话主题:**W4 实现+自验完成，待所有者实机目测；下一步 W5**)
+- 更新:2026-12-15(会话主题:**W4 验收通过，收尾记录；下一步 W5 开工**)
 
 ## 当前状态(对照 roadmap 看板)
 
 - 治理级别:T2(标准)· 模板版本:v2.1。Phase-1/Phase-2 已验收。
 - **Phase-3 合同**(`docs/design/plans/phase-3-markdown-upgrade.md`):W0~W5;只新增 `gif`+`roxmltree`
   (已入 `aimio-app [dependencies]`),其余禁引。W0/W1/W2/W3 完成并验收。
-- **W4 实现 + 自验完成（待所有者实机目测）**，设计稿
+- **W4 验收通过（所有者 2026-12-15 实机目测）**，设计稿
   `docs/design/specs/phase-3/04-w4-html-footnotes-highlight.md`：
   - HTML 余项（`preview/html/{build,mod}.rs`）：`Block::Rich/Heading` 带 `Align`，`align` 属性 /
     `style="text-align:…"` / `<center>` 在 HTML 节点内继承与覆盖；`rich_text.w_fill().text_align`；
@@ -22,7 +22,7 @@
   - 引用式链接/图片：`md_inline` 按 `Document::link_definition` 渲染 `LinkReference` /
     `ImageReference`（独立段落或链接包图按块级图片 + alt 题注，未定义保持原文）；`Definition`
     块隐藏且不占高（`md_window::estimate` = 1，`render_document` 跳过且不打断间距）。
-  - `==高亮==`：`DocumentColors.highlight_bg` 亮 `#fff3a3` / 暗 `#5c4a1a`（**待所有者目测定稿**，
+  - `==高亮==`：`DocumentColors.highlight_bg` 亮 `#fff3a3` / 暗 `#5c4a1a`（**所有者目测定稿**，
     只改 `document_theme` 两行）；`md_inline` run 底色（inline code 保留自身底）；`math/inline.rs`
     自绘段落同步支持高亮底色 + 引用式链接/图片/脚注。
   - 拆分：`md_view.rs` 拆 `md_extra.rs`（frontmatter/表格/open_in_browser）；`math/inline.rs`
@@ -51,22 +51,19 @@
 - 文档：`specs/phase-3/04-w4-html-footnotes-highlight.md`（设计稿+实现/验收记录）、
   `architecture/02-app-modules.md`、roadmap、pages.md、CHANGELOG、CONTEXT、P-019。
 - 门禁证据：fmt / clippy（`--workspace --all-targets --locked -D warnings`）/ check / test
-  workspace / check-size / check-secrets 全绿；所有者实机目测 **not run（待进行）**。
+  workspace / check-size / check-secrets 全绿；所有者 2026-12-15 实机目测 **pass**（W4 验收通过）。
 
 ## 下一步(下会话从这里开工)
 
-1. **等所有者 W4 实机目测**（样本/说明见 shot 与设计稿；重点看：`==高亮==` 亮暗底色是否
-   定稿、HTML 居中/右对齐、`h1-h6` 字号、脚注上标/`↩` 双向跳转、引用式链接与图片、Definition
-   隐藏后行距）。若有反馈按 W3 惯例修并记录；目测通过后把设计稿状态/验收记录、roadmap、
-   CHANGELOG 的「待所有者实机目测」改为通过。
-2. **W5 开工（先设计稿后代码）**：表格富文本/列宽/宽表横滚（`md_view.rs` 当前用 cpui
-   table；W5 可能自研表格布局，注意 `TableSpec` W0 已有 pad/line_height 预留）+ 图片 lightbox
-   （`md_image` 点击热区 + 全窗遮罩层，Esc/遮罩/按钮关闭、1x~3x 缩放、拖动平移）。
-3. Phase-1 §10 blocked / Q-098 仍待外部条件；tmp 文件数与 briefs 超软上限既有提醒待所有者决定。
+1. **W5 开工（先设计稿后代码）**：写 `docs/design/specs/phase-3/05-w5-table-lightbox.md`——
+   表格单元格行内富文本（粗/斜/删/码/链接）+ 列宽按内容比例 + GFM 对齐 + 宽表容器横向滚动
+   不压缩裁切 + 表头底色/圆角/间距按 W0 规格表；图片遮罩层 lightbox（点击块级图片本地/SVG/
+   远程打开全窗遮罩居中，Esc/点遮罩/关闭按钮退出，滚轮+按钮 1x~3x 缩放，放大后拖动平移，
+   不新开窗口）。实现后补单测/布局测试/shot/perf → 门禁 → 所有者实机目测。
+2. Phase-1 §10 blocked / Q-098 仍待外部条件；tmp 文件数与 briefs 超软上限既有提醒待所有者决定。
 
 ## 未决问题
 
-- `==高亮==` 亮/暗底色初值（亮 `#fff3a3` / 暗 `#5c4a1a`）待所有者目测定稿。
 - 脚注 `↩` 目前只跳首次引用块（重复引用不逐个回链）；脚注定义内多段/列表合并为行内（如需
   完整块级脚注定义可后续扩展）。
 - HTML align 只在同一 HTML 节点内传播；`<div align=center>` 独立一行包后续 Markdown 顶层块

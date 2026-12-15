@@ -1,6 +1,6 @@
 # Phase-3 W4 设计稿：HTML 白名单余项 + 脚注/引用解析 + `==高亮==`
 
-- 状态：实现完成（待所有者实机目测）
+- 状态：W4 验收通过（2026-12-15 所有者实机目测；`==高亮==` 亮/暗底色定稿）
 - 日期：2026-12-15
 - 关联：[Phase-3 合同](../../plans/phase-3-markdown-upgrade.md) · [W0 设计稿](00-w0-foundation.md) · [W3 设计稿](03-w3-mermaid-svg-images.md) · [ADR-0004](../../adr/ADR-0004-self-built-markdown-upgrade.md) · [02-app-modules](../../../architecture/02-app-modules.md) · [standards/10](../../standards/10-ui-delivery.md)
 - 何时读：维护 HTML 白名单、脚注/引用式链接渲染、`==高亮==` 色 token 或脚注跳转前
@@ -150,7 +150,7 @@
   （W3 基线 open 16.9ms / p50 1.2 / p95 1.3 / max 1.4ms；长文无 `[^` 时脚注索引零扫描）。
 - [x] 门禁：fmt / clippy（`--workspace --all-targets --locked -D warnings`）/ check / test
   workspace / check-size / check-secrets 全绿（check-size 仅既有 briefs/tmp 提醒）。
-- [ ] 所有者实机目测（待验收）
-- 证据分级：自动化测试 passed；perf passed；shot 已生成；所有者实机目测 not run（待所有者）。
+- [x] 所有者实机目测（2026-12-15 验收通过；`==高亮==` 亮/暗底色 `#fff3a3` / `#5c4a1a` 定稿）
+- 证据分级：自动化测试 passed；perf passed；shot 已生成；所有者实机目测 passed（2026-12-15）。
 - 已知限制：HTML align 跨 Markdown 顶层块不传播（同一 HTML 节点内传播）；脚注定义内多段/
   列表合并为行内；`sub/sup` 无基线偏移（普通文本）；`↩` 回链跳首次引用块（重复引用不逐个回链）。
