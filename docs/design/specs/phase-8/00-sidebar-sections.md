@@ -1,6 +1,6 @@
 # Phase-8 设计稿：侧栏分区与右栏强绑定（含自研侧栏树）
 
-- 状态：实施中（2026-12-17 核心切片已落地，待所有者实机验收与细调；2026-12-17 实施口径：只读模式与导出限制暂不生效）
+- 状态：实施中 · **功能方向已通过**（2026-12-17 所有者实机确认方向与功能通过；布局/UI 精修待所有者后续另行安排；只读模式与导出限制延后至知识库阶段不生效）
 - 日期：2026-12-16（2026-12-17 实施修订）
 - 关联：[Phase-8 合同](../../plans/phase-8-sidebar-sections.md) · [调研 17](../../research/17-sidebar-sections-tree-eval.md) ·
   [pages.md](../../ui/pages.md) · [typography](../../ui/typography.md) · [icon-system](../../ui/icon-system.md) ·
