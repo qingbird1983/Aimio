@@ -13,7 +13,7 @@ use crate::preview::document_theme::Typography;
 /// 未测块、也无法按类型估计时的默认高度。
 const DEFAULT_ROW: f32 = 48.;
 /// 上下各留的余量:快速滚动或跳转时不露白。
-pub(crate) const OVERSCAN: f32 = 800.;
+const OVERSCAN: f32 = 800.;
 /// 每行约 46 字(按正文 16px 估算)。
 const PARA_CHARS: f32 = 46.;
 
@@ -60,30 +60,12 @@ impl BlockWindow {
         self.range = Some((start, end));
     }
 
-    /// 按滚动偏移与视口高度算出本帧要声明的块区间（测试与默认余量口径）。
-    #[cfg(test)]
+    /// 按滚动偏移与视口高度算出本帧要声明的块区间。
     pub(crate) fn plan(&self, doc: &Document, offset: f32, view_h: f32, typo: &Typography) -> Plan {
-        self.plan_overscan(doc, offset, view_h, OVERSCAN, typo)
-    }
-
-    /// 自定上下余量的窗口区间（宫格矢量缩略：余量随缩略视口缩小，只声明首屏块）。
-    pub(crate) fn plan_overscan(
-        &self,
-        doc: &Document,
-        offset: f32,
-        view_h: f32,
-        overscan: f32,
-        typo: &Typography,
-    ) -> Plan {
         let blocks = doc.blocks();
-        plan_heights(
-            &self.heights,
-            blocks.len(),
-            offset,
-            view_h,
-            overscan,
-            |index| estimate(&blocks[index], typo),
-        )
+        plan_heights(&self.heights, blocks.len(), offset, view_h, |index| {
+            estimate(&blocks[index], typo)
+        })
     }
 
     /// 回填一块的实测高度。
@@ -104,7 +86,6 @@ pub(crate) fn plan_heights(
     count: usize,
     offset: f32,
     view_h: f32,
-    overscan: f32,
     estimate: impl Fn(usize) -> f32,
 ) -> Plan {
     let mut tops = Vec::with_capacity(count + 1);
@@ -119,8 +100,8 @@ pub(crate) fn plan_heights(
         y += height;
         tops.push(y);
     }
-    let from = (offset - overscan).max(0.);
-    let to = offset + view_h + overscan;
+    let from = (offset - OVERSCAN).max(0.);
+    let to = offset + view_h + OVERSCAN;
     // 与 [from, to) 相交的块:start 取起点在 from 之前的最后一块,end 取起点在 to 之前。
     let start = tops.partition_point(|top| *top <= from).saturating_sub(1);
     let end = tops
@@ -179,7 +160,7 @@ impl RowWindow {
         view_h: f32,
         estimate: impl Fn(usize) -> f32,
     ) -> Plan {
-        plan_heights(&self.heights, count, offset, view_h, OVERSCAN, estimate)
+        plan_heights(&self.heights, count, offset, view_h, estimate)
     }
 }
 

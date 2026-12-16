@@ -20,6 +20,7 @@ fn main() {
     for arg in std::env::args().skip(2) {
         match arg.as_str() {
             "--dark" => dark = true,
+            "--cold" => {}
             other => {
                 eprintln!("未知参数 {other}");
                 std::process::exit(2);
@@ -35,8 +36,14 @@ fn main() {
         aimio_app::offscreen("gallery", Some(dir.clone()), Some(dir), dark),
     );
     // 首帧建立窗口壳与同步扫描；预热若干帧让缩略窗口化高度表回填稳定。
+    let mut cold = Vec::new();
     for _ in 0..10 {
+        let start = Instant::now();
         harness.frame();
+        cold.push(format!("{:.1}", start.elapsed().as_secs_f64() * 1000.));
+    }
+    if std::env::args().any(|arg| arg == "--cold") {
+        println!("cold frames ms: {}", cold.join(" "));
     }
     let mut samples: Vec<f64> = (0..40)
         .map(|_| {

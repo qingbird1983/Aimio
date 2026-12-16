@@ -53,12 +53,14 @@ pub(crate) struct SnapshotState {
     pub(crate) body: f32,
     /// 矢量缩略参数（快照与实时页同口径）。
     pub(crate) thumb: crate::gallery::thumbnail::ThumbParams,
+    /// 主区可见高度：快照只绘制到视口底，视口外卡片不参与缩略渲染。
+    pub(crate) main_h: f32,
 }
 
 /// 克隆当前宫格页的窄渲染状态(转场快照用;gallery-cards §7.1)。
 pub(crate) fn snapshot_state(
     app: &mut App,
-    main_width: f32,
+    main_size: (f32, f32),
     thumb: crate::gallery::thumbnail::ThumbParams,
 ) -> SnapshotState {
     let cards: Vec<Card> = entries_for(app)
@@ -67,8 +69,9 @@ pub(crate) fn snapshot_state(
         .collect();
     SnapshotState {
         cards,
-        body: (main_width - crate::gallery::ROW_PAD * 2.).max(160.),
+        body: (main_size.0 - crate::gallery::ROW_PAD * 2.).max(160.),
         thumb,
+        main_h: main_size.1,
     }
 }
 

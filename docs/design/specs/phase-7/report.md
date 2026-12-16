@@ -1,6 +1,6 @@
 # Phase-7 进度报告：宫格卡片矢量缩略图
 
-- 状态：实现完成，AI 自检与门禁通过；**待所有者实机目测验收**（standards/10）
+- 状态：实现完成，AI 自检与门禁通过；**实机反馈修正已提交，待所有者复验**（standards/10）
 - 日期：2026-12-16
 - 关联：[方案](../../plans/phase-7-gallery-vector-thumbnails.md) ·
   [W0 可行性/审计](00-thumbnail-feasibility.md) ·
@@ -30,6 +30,24 @@
 | A9 长文档 | passed | 缩略视口高=缩略区高、overscan=0.5×视口；只声明页首一屏块；解析结果按 mtime 缓存，64 篇上限 |
 | A10 门禁 | passed（AI 侧） | `cargo test --workspace --locked --no-fail-fast` exit 0；`cargo clippy --workspace --all-targets -- -D warnings` 通过；`cargo fmt --all`；`scripts/check-size` 通过（2 提醒：briefs 超软上限 / tmp 文件数）；`scripts/check-secrets` 通过 |
 | A10 所有者目测 | **not run** | 待所有者实机看：多卡缩略观感、悬停/转场、亮暗、极端字号/页宽、占位卡、GIF/远程图、点击穿透 |
+
+## 2.1 实机反馈修正（2026-12-16，待所有者复验）
+
+1. **卡顿根因**：缩略容器 `overflow_hidden` 内块包装 `children_with_response` 的响应矩形恒为 0
+   （P-024），`BlockWindow.measure` 把每块记为 1px，导致窗口计划逐帧扩大并最终把整篇长文档
+   逐块渲染（12 篇 205KB 文档从 3.1ms 退化到 112ms/帧，且冷帧逐帧上涨）。修正为
+   `preview/md_thumb.rs::render_thumbnail` 不再回填高度表，仅按缩放正文宽度的字符估算截断到约 1.35 屏；
+   解析只读前 64KiB（UTF-8 边界安全截断），`ThumbState` 文档缓存 LRU 128。
+2. **重复标题**：缩略跳过文首一级标题（允许前置 YAML/定义块），正文从第二个顶层块起显示，
+   与卡片文件名标题不再重叠；`open` 样张 `tmp/shots/phase7-fix-light.png` / `-many.png`。
+3. **转场/导航**：快照渲染复用实时 `ThumbState`（thread_local 借用、渲染完归还），且只渲染
+   视口内的行，避免每次导航在离屏帧里重新解析/渲染全部卡片。`phase7-fix-folder-nav.png` /
+   `-folder-transition.png`、`thumbnail_content_is_static_and_clicks_open_the_document` 回归通过。
+4. **复测**：`perf_gallery` release 1400×900：w0-bench p50 2.5 / p95 2.5 / max 2.6ms；w0-big
+   （12×205KB）p50 3.1 / p95 3.2 / max 3.4ms，cold 首 10 帧 3.1~3.4ms（修正前 112ms/帧）。
+5. **关于持久化缓存**：不采用位图缓存（所有者否决图片快照）；解析前缀/会话在进程内按
+   路径+mtime 缓存，跨工作区切换复用。冷启动首帧已降到 3~4ms，无需再引入结构化布局文件的
+   磁盘缓存（若将来需要跨重启零解析，可再做非位图矢量显示列表持久化，另行立项）。
 
 ## 3. 交付边界与遗留
 

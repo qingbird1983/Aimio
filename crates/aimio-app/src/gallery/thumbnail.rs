@@ -15,13 +15,12 @@ use crate::preview::footnote::FootnoteIndex;
 use crate::preview::lightbox::Lightbox;
 use crate::preview::math::MathCache;
 use crate::preview::md_image::remote::RemoteImages;
-use crate::preview::md_window::BlockWindow;
 use crate::preview::mermaid::MermaidCache;
 
-/// 解析文档缓存上限（按路径 + mtime 复用；超限整表清空后按需重解析）。
-const MAX_DOCS: usize = 64;
-/// 缩略模式上下余量 = 视口高的这个比例（只多声明半屏，避免把整篇长文档排进来）。
-const OVERSCAN_RATIO: f32 = 0.5;
+/// 解析文档缓存上限（按路径 + mtime 复用；LRU 逐出）。
+const MAX_DOCS: usize = 128;
+/// 缩略只解析文档前缀：页首一屏排版内容远小于此，避免长文档冷启动整篇解析。
+const PREFIX_BYTES: usize = 64 * 1024;
 
 /// 每帧由宫格从当前阅读偏好与主题推导的缩略渲染参数。
 #[derive(Clone, Copy)]
@@ -46,6 +45,7 @@ pub(crate) struct ThumbLayer<'a> {
 struct CachedDoc {
     modified: Option<SystemTime>,
     doc: Option<Rc<ThumbDoc>>,
+    last_used: u64,
 }
 
 struct ThumbDoc {
@@ -55,31 +55,11 @@ struct ThumbDoc {
     base: PathBuf,
 }
 
-/// 高度表失效键：尺寸 / 缩放后排版任一变化就重建 `BlockWindow`。
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct WindowKey {
-    w: u32,
-    h: u32,
-    body: u32,
-    line: u32,
-}
-
-impl WindowKey {
-    fn new(area: Rect, typo: &crate::preview::document_theme::Typography) -> Self {
-        Self {
-            w: area.w.to_bits(),
-            h: area.h.to_bits(),
-            body: typo.body.size.to_bits(),
-            line: typo.body.line_height.to_bits(),
-        }
-    }
-}
-
 /// 宫格缩略渲染状态（挂 `App.gallery_thumbs`；全部为有界缓存与独立会话）。
 #[derive(Default)]
 pub(crate) struct ThumbState {
     docs: HashMap<PathBuf, CachedDoc>,
-    windows: HashMap<PathBuf, (WindowKey, BlockWindow, u8)>,
+    tick: u64,
     session: CodeSession,
     math: MathCache,
     mermaid: MermaidCache,
@@ -114,11 +94,6 @@ impl ThumbState {
             still: true,
             ..params.style
         };
-        let key = WindowKey::new(area, &typo);
-        let (mut window, mut frames) = match self.windows.remove(path) {
-            Some((old, window, frames)) if old == key => (window, frames),
-            _ => (BlockWindow::default(), 0),
-        };
         // 远程图读取缓存目录；未命中时由 `style.still` 走占位（不联网）。
         self.remote.configure(None, aimio_config::cache_dir());
         let mut code = CodeCtx::new(
@@ -130,6 +105,7 @@ impl ThumbState {
         );
         code.footnotes = Rc::clone(&thumb.footnotes);
         let (margin, top) = (typo.page.margin_x, typo.page.top);
+        let content_w = (area.w - margin * 2.).max(1.);
         ui.column()
             .absolute()
             .left(area.x)
@@ -141,36 +117,31 @@ impl ThumbState {
             .disabled(true)
             .children(|ui| {
                 ui.column().w_fill().pt(top).px(margin).children(|ui| {
-                    crate::preview::md_view::render_document(
+                    crate::preview::md_thumb::render_thumbnail(
                         ui,
                         &thumb.base,
                         &thumb.doc,
                         &style,
-                        None,
-                        &mut window,
-                        0.,
                         &mut code,
-                        (area.h, area.h * OVERSCAN_RATIO),
+                        content_w,
+                        area.h,
                     );
                 });
             });
-        // 新窗口需要 2 个后续帧回填实测块高并让窗口区间收敛（空闲时也保证稳定）。
-        if frames < 2 {
-            frames += 1;
-            ui.request_repaint();
-        }
-        self.windows.insert(path.to_owned(), (key, window, frames));
         true
     }
 
-    /// 按路径 + mtime 取解析结果；文件变更或首次读取时解析。
+    /// 按路径 + mtime 取解析结果；文件变更或首次读取时解析；LRU 控制在 128 篇内。
     fn load(&mut self, path: &Path) -> Option<Rc<ThumbDoc>> {
         let modified = std::fs::metadata(path)
             .and_then(|meta| meta.modified())
             .ok();
-        if let Some(cached) = self.docs.get(path)
+        self.tick = self.tick.wrapping_add(1);
+        let tick = self.tick;
+        if let Some(cached) = self.docs.get_mut(path)
             && cached.modified == modified
         {
+            cached.last_used = tick;
             return cached.doc.clone();
         }
         let parsed = parse_document(path).map(|(doc, base)| {
@@ -181,17 +152,21 @@ impl ThumbState {
                 base,
             })
         });
-        if self.docs.len() >= MAX_DOCS {
-            self.docs.clear();
-            self.windows.clear();
+        if self.docs.len() >= MAX_DOCS
+            && let Some(oldest) = self
+                .docs
+                .iter()
+                .min_by_key(|(_, cached)| cached.last_used)
+                .map(|(path, _)| path.clone())
+        {
+            self.docs.remove(&oldest);
         }
-        // 文档换版本：旧高度表作废（块数/高度都可能变）。
-        self.windows.remove(path);
         self.docs.insert(
             path.to_owned(),
             CachedDoc {
                 modified,
                 doc: parsed.clone(),
+                last_used: tick,
             },
         );
         parsed
@@ -222,9 +197,32 @@ pub(crate) fn render_placeholder(ui: &mut Ui<'_>, area: Rect) {
         });
 }
 
-/// 读文件并解析 Markdown（去掉 UTF-8 BOM）；失败返回 None。
+/// 读文档前缀并解析 Markdown（去掉 UTF-8 BOM）；失败返回 None。
+///
+/// 只读前 64KiB：缩略只画页首一屏，长文档不再每次缓存未命中都整篇解析。
+/// 截断可能切在 UTF-8 多字节字符中，只接受「末尾不完整字符」并丢弃之；
+/// 正文中的非法 UTF-8 仍按不可读文档处理（返回 None 走占位卡）。
 fn parse_document(path: &Path) -> Option<(aimio_md::Document, PathBuf)> {
-    let text = std::fs::read_to_string(path).ok()?;
+    use std::io::Read;
+    let file = std::fs::File::open(path).ok()?;
+    let mut bytes = Vec::new();
+    file.take(PREFIX_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    let truncated = bytes.len() > PREFIX_BYTES;
+    if truncated {
+        bytes.truncate(PREFIX_BYTES);
+    }
+    let text = match String::from_utf8(bytes) {
+        Ok(text) => text,
+        Err(error) if truncated && error.utf8_error().error_len().is_none() => {
+            let valid = error.utf8_error().valid_up_to();
+            let mut bytes = error.into_bytes();
+            bytes.truncate(valid);
+            String::from_utf8(bytes).ok()?
+        }
+        Err(_) => return None,
+    };
     let text = text.trim_start_matches('\u{feff}');
     let doc = aimio_md::Document::parse(text).ok()?;
     let base = path.parent().unwrap_or(Path::new(".")).to_path_buf();
@@ -257,6 +255,23 @@ mod tests {
         assert!(doc.blocks().is_empty());
         assert_eq!(base, root);
         assert!(parse_document(&root.join("missing.md")).is_none());
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn prefix_parse_truncates_on_a_utf8_boundary() {
+        let root = temp_root("prefix");
+        let path = root.join("long.md");
+        // 让 64KiB 截断点落在三字节汉字的第一个字节上；解析应成功且只保留合法前缀。
+        let mut text = String::from("# 中文标题\n\n正文\n\n");
+        let pad = PREFIX_BYTES - text.len() - 1;
+        text.push_str(&"a".repeat(pad));
+        text.push('中');
+        text.push_str("之后正文\n");
+        std::fs::write(&path, text).expect("write");
+        let (doc, _) = parse_document(&path).expect("prefix parses");
+        assert!(doc.source().len() < PREFIX_BYTES);
+        assert!(doc.source().starts_with("# 中文标题"));
         std::fs::remove_dir_all(&root).ok();
     }
 

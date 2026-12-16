@@ -10,16 +10,19 @@
 - **Phase-7（新增，进行中待验收）**：宫格文档卡与文件夹前纸显示正文同管线、同排版、等比例缩小的
   矢量缩略；无位图快照；移除旧文本缩略；异常卡固定样式占位；W0~W3 实现完成。
   - 方案：`docs/design/plans/phase-7-gallery-vector-thumbnails.md`；ADR：`ADR-0009`（部分取代 ADR-0002）。
-  - 实现要点：`Typography::scaled(s)`；`ReadingStyle.still`；`render_document` 视口/余量参数化；
-    `gallery/thumbnail.rs`（解析缓存 + 独立会话 + 窗口化 + 离线占位）；`gallery/card/mod.rs` 叠层与
-    占位；`gallery/grid.rs`（从 mod.rs 拆出守 600 行）；转场快照 `snapshot.rs` 同口径缩略；
+  - 实现要点：`Typography::scaled(s)`；`ReadingStyle.still`；`preview/md_thumb.rs::render_thumbnail`（不依赖
+    响应矩形的首屏估算截断，跳过文首 H1，见 P-029）；`gallery/thumbnail.rs`（64KiB 前缀解析 +
+    LRU 128 + 独立会话 + 离线占位）；`gallery/card/mod.rs` 叠层与占位；`gallery/grid.rs`（从
+    mod.rs 拆出守 600 行，转场快照只画视口内行）；转场快照 `snapshot.rs` 复用实时 `ThumbState`；
     删除 `PreviewLine/read_preview/clip` 等旧文本缩略链路。
   - 静态只读：链接/选区/任务框/公式/Mermaid/SVG 不注册命中（`.selectable` 短路 + canvas
     `pointer_events_none`）；代码/表格 hover 控件隐藏；GIF 首帧；远程图仅缓存不联网；frontmatter
     只显示摘要行。
   - 验收：`specs/phase-7/00-thumbnail-feasibility.md`（W0 审计/样张/帧耗）、`report.md`（A1~A9
-    AI 自检 passed；A10 门禁 passed；**A10 所有者目测 not run，待实机目测**）。
-  - 实测：`perf_gallery` 1400×900、13 篇+文件夹稳态亮/暗 p50 2.6ms、p95 2.9ms、max ≤3.3ms。
+    AI 自检 passed；A10 门禁 passed；**实机反馈修正已提交，待所有者复验**）。
+  - 实测（修正后）：`perf_gallery` release 1400×900：普通 13 卡 p50 2.5 / max 2.6ms；
+    12 篇 205KB 长文档 p50 3.1 / max 3.4ms、cold 3.1~3.4ms（修正前 112ms/帧）。未做位图磁盘缓存
+    （所有者否决图片快照；前缀解析+内存 LRU 已足够，跨重启需要时另评估矢量显示列表持久化）。
 - 验证：`cargo test --workspace --locked --no-fail-fast` exit 0；`cargo clippy --workspace --all-targets
   -- -D warnings` 通过；`cargo fmt --all`；`scripts/check-size` 通过（仅既有提醒：briefs >30、
   tmp 文件数）；`scripts/check-secrets` 通过（Git Bash 执行）。
@@ -28,8 +31,8 @@
 
 - 完成 Phase-7 W0 审计与参数化：md_inline/md_extra/footnote/html/md_image/mermaid/code 的固定
   间距/圆角/内边距/阴影按 `z` 缩放；图片自然尺寸/HTML px 宽/SVG 也随 z 同缩。
-- 实现 `gallery/thumbnail.rs` 同管线矢量微缩（页首一屏、窗口化 3 帧收敛、解析 64 篇上限、独立
-  会话、固定样式占位卡）并接入文档卡/文件夹前纸/转场快照。
+- 实现 `gallery/thumbnail.rs` 同管线矢量微缩（`render_thumbnail` 估算截断 1.35 屏、64KiB 前缀
+  解析、LRU 128、独立会话、固定样式占位卡、跳过文首 H1）并接入文档卡/文件夹前纸/转场快照。
 - 新增测试：`Typography::scaled`、缩略静态点击穿透（SVG 画布+链接段）、空/缺失文档、远程离线
   不下载不写缓存；移除旧文本缩略与 `gallery_previews` 缓存。
 - 文档：新增 Phase-7 方案/W0 审计/报告/ADR-0009，更新 gallery-cards/pages/architecture/roadmap/
@@ -39,9 +42,9 @@
 
 ## 下一步(下会话从这里开工)
 
-1. **请所有者实机目测 Phase-7**（重点）：多文档/文件夹卡缩略观感、悬停上浮与转场、亮暗主题、
-   字号/行距/页宽极端组合、长文档首屏、空/损坏文档占位卡、缩略内控件不响应且点击打开卡片、
-   远程图缩略不联网占位；通过后在 roadmap §1.1 标 Phase-7 ✅ 并写 CHANGELOG 验收结论。
+1. **请所有者复验 Phase-7 修正**（重点）：多卡/长文档/切工作区是否还卡、文首 H1 不再重复、
+   悬停/转场、亮暗、极端字号页宽、占位卡、点击穿透；通过后在 roadmap §1.1 标 Phase-7 ✅ 并写
+   CHANGELOG 验收结论。
 2. 收尾遗留：Phase-7 报告 A10 所有者目测、`.agents/CONTEXT.md` 更新；若目测发现观感问题（极小
    字号/图片比例/文件夹前纸裁切）按报告 §3 取舍修。
 3. 债务清点：roadmap §3 Backlog（语言代码固定卡已登记；`briefs/` 100 超软上限、`tmp/` 161 文件
@@ -68,6 +71,7 @@
 ## 关键提醒(坑/规范变更/易错点)
 
 - **Phase-7 新增**：缩略静态详见 [P-028](pitfalls/P-028-cpui容器disabled不拦选区与画布命中且文字渲染需参数化.md)；
+  缩略不要用 `BlockWindow` 在 `overflow_hidden` 内回填高度（[P-029](pitfalls/P-029-宫格缩略不要用BlockWindow在overflow_hidden内回填高度.md)）；
   新增渲染固定 px 必须走 `Typography`/`z`；缩略中 canvas 必须 `pointer_events_none()`（still 模式），
   富文本 `.selectable()` 必须 `!colors.still` 短路；转场快照缩略复用 `ThumbParams` 同口径。
 - **宫格**：`gallery/grid.rs` 含 `grid_geometry`/`render_grid`；`gallery/mod.rs` 真实页调用

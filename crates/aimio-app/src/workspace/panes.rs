@@ -202,7 +202,6 @@ fn reading_body(
                                 &mut window,
                                 offset,
                                 &mut code,
-                                (ui.window_size().1, crate::preview::md_window::OVERSCAN),
                             );
                             jump_y = map.jump;
                             jump_offset = map.jump_offset;

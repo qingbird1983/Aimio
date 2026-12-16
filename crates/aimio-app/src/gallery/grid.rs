@@ -51,6 +51,7 @@ pub(crate) fn render_grid(
     ui: &mut Ui<'_>,
     cards: &[Card],
     body: f32,
+    viewport_h: Option<f32>,
     mut thumbs: Option<&mut thumbnail::ThumbLayer<'_>>,
 ) {
     if cards.is_empty() {
@@ -72,7 +73,11 @@ pub(crate) fn render_grid(
         .pb(GRID_PAD_Y)
         .gap(grid.gap)
         .children(|ui| {
-            for row in cards.chunks(grid.cols) {
+            for (row_index, row) in cards.chunks(grid.cols).enumerate() {
+                let row_top = GRID_PAD_Y + row_index as f32 * (grid.row_h + grid.gap);
+                if viewport_h.is_some_and(|height| row_top > height + grid.gap) {
+                    break;
+                }
                 ui.row()
                     .w_fill()
                     .px(ROW_PAD)

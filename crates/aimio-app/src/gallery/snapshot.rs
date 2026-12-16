@@ -65,11 +65,18 @@ pub(crate) fn capture(app: &mut App, ui: &Ui<'_>, main: (f32, f32, f32, f32)) ->
     let column = crate::preview::body_width::column_width(app.config.body_width)
         .unwrap_or(crate::preview::body_width::STANDARD);
     let thumb = crate::gallery::thumbnail::ThumbParams { style, column };
-    *SNAPSHOT.lock().ok()? = Some(crate::gallery::data::snapshot_state(app, mw, thumb));
-    let mut snapshot_app = SnapshotApp::default();
+    // 快照复用实时缩略状态（已解析前缀/会话缓存），避免每次导航重新解析整页卡片。
+    let thumbs = std::mem::take(&mut app.gallery_thumbs);
+    SNAPSHOT_THUMBS.with(|slot| *slot.borrow_mut() = Some(thumbs));
+    *SNAPSHOT.lock().ok()? = Some(crate::gallery::data::snapshot_state(app, (mw, mh), thumb));
+    let mut snapshot_app = SnapshotApp;
     ctx.frame(&mut target, &mut snapshot_app);
     ctx.frame(&mut target, &mut snapshot_app);
     *SNAPSHOT.lock().ok()? = None;
+    let thumbs = SNAPSHOT_THUMBS.with(|slot| slot.borrow_mut().take());
+    if let Some(thumbs) = thumbs {
+        app.gallery_thumbs = thumbs;
+    }
     let shot = target.snapshot();
     let count = (shot.width as usize) * (shot.height as usize);
     let mut rgba = Vec::with_capacity(count * 4);
@@ -86,11 +93,14 @@ pub(crate) fn capture(app: &mut App, ui: &Ui<'_>, main: (f32, f32, f32, f32)) ->
 /// 快照渲染的状态槽(帧首写入,离屏渲染帧内取走;不跨帧持有锁)。
 static SNAPSHOT: Mutex<Option<crate::gallery::data::SnapshotState>> = Mutex::new(None);
 
-/// 离屏渲染用的一次性 App:状态来自全局槽；缩略状态只活在这两帧快照内。
-#[derive(Default)]
-struct SnapshotApp {
-    thumbs: crate::gallery::thumbnail::ThumbState,
+// 快照渲染期间借用的实时缩略状态（同步离屏帧、同一 UI 线程内使用，渲染完归还 App）。
+thread_local! {
+    static SNAPSHOT_THUMBS: std::cell::RefCell<Option<crate::gallery::thumbnail::ThumbState>> =
+        const { std::cell::RefCell::new(None) };
 }
+
+/// 离屏渲染用的一次性 App:状态来自全局槽。
+struct SnapshotApp;
 
 impl cpui::App for SnapshotApp {
     fn ui(&mut self, ui: &mut Ui<'_>) {
@@ -111,11 +121,30 @@ impl cpui::App for SnapshotApp {
                     None => crate::gallery::debug_log("snapshot: EMPTY STATE"),
                 }
                 if let Some(state) = state {
-                    let mut layer = crate::gallery::thumbnail::ThumbLayer {
-                        state: &mut self.thumbs,
-                        params: &state.thumb,
-                    };
-                    crate::gallery::render_grid(ui, &state.cards, state.body, Some(&mut layer));
+                    SNAPSHOT_THUMBS.with(|slot| {
+                        let mut slot = slot.borrow_mut();
+                        if let Some(thumb_state) = slot.as_mut() {
+                            let mut layer = crate::gallery::thumbnail::ThumbLayer {
+                                state: thumb_state,
+                                params: &state.thumb,
+                            };
+                            crate::gallery::render_grid(
+                                ui,
+                                &state.cards,
+                                state.body,
+                                Some(state.main_h),
+                                Some(&mut layer),
+                            );
+                        } else {
+                            crate::gallery::render_grid(
+                                ui,
+                                &state.cards,
+                                state.body,
+                                Some(state.main_h),
+                                None,
+                            );
+                        }
+                    });
                 }
             });
     }
