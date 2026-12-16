@@ -18,8 +18,11 @@
   - 静态只读：链接/选区/任务框/公式/Mermaid/SVG 不注册命中（`.selectable` 短路 + canvas
     `pointer_events_none`）；代码/表格 hover 控件隐藏；GIF 首帧；远程图仅缓存不联网；frontmatter
     只显示摘要行。
+  - 实机二次修正：转场 `armed_identity` 防重复捕获；宫格目录导航改 `Target::Live`（只旧画面淡出、
+    新页实时渲染，消除闪一下）；`snapshot.rs` 线程内复用 `Offscreen::with_fonts(document_fonts())`；
+    见 P-030。
   - 验收：`specs/phase-7/00-thumbnail-feasibility.md`（W0 审计/样张/帧耗）、`report.md`（A1~A9
-    AI 自检 passed；A10 门禁 passed；**实机反馈修正已提交，待所有者复验**）。
+    AI 自检 passed；A10 门禁 passed；**实机二次修正已提交，待所有者复验**）。
   - 实测（修正后）：`perf_gallery` release 1400×900：普通 13 卡 p50 2.5 / max 2.6ms；
     12 篇 205KB 长文档 p50 3.1 / max 3.4ms、cold 3.1~3.4ms（修正前 112ms/帧）。未做位图磁盘缓存
     （所有者否决图片快照；前缀解析+内存 LRU 已足够，跨重启需要时另评估矢量显示列表持久化）。
@@ -72,6 +75,7 @@
 
 - **Phase-7 新增**：缩略静态详见 [P-028](pitfalls/P-028-cpui容器disabled不拦选区与画布命中且文字渲染需参数化.md)；
   缩略不要用 `BlockWindow` 在 `overflow_hidden` 内回填高度（[P-029](pitfalls/P-029-宫格缩略不要用BlockWindow在overflow_hidden内回填高度.md)）；
+  转场 `armed_identity` 与目录导航 Live 见 [P-030](pitfalls/P-030-宫格转场旧画面捕获别在press时被重复作废.md)；
   新增渲染固定 px 必须走 `Typography`/`z`；缩略中 canvas 必须 `pointer_events_none()`（still 模式），
   富文本 `.selectable()` 必须 `!colors.still` 短路；转场快照缩略复用 `ThumbParams` 同口径。
 - **宫格**：`gallery/grid.rs` 含 `grid_geometry`/`render_grid`；`gallery/mod.rs` 真实页调用

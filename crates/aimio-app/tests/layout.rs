@@ -1101,10 +1101,10 @@ fn gallery_resize_across_columns_reflows_and_returns() {
     assert!((wide_c.x - back_c.x).abs() < 1.0);
 }
 
-/// 进文件夹的转场(gallery-cards §7):按住卡登记意图 → 帧首捕获旧画面 → 松开导航
-/// → 帧首捕获新画面 → 位图动画(主区跳过真实元素树)→ 结束恢复。
+/// 进文件夹的转场(gallery-cards §7.2):按住卡登记意图 → 帧首捕获旧画面 → 松开导航
+/// → 旧画面淡出覆盖**实时渲染的新目录页**(不再为新页捕获第二张位图)。
 #[test]
-fn gallery_enter_transition_snaps_both_sides() {
+fn gallery_enter_transition_keeps_incoming_grid_live() {
     let _guard = TRANSITION_LOCK
         .lock()
         .unwrap_or_else(|poison| poison.into_inner());
@@ -1117,33 +1117,27 @@ fn gallery_enter_transition_snaps_both_sides() {
     let sub = harness.get(Role::Button, "sub").rect();
     let center = (sub.x + sub.w / 2., sub.y + sub.h / 2.);
 
-    // 按住(登记意图)→ 推进两帧(帧首捕获旧画面)→ 松开(导航 + running)→ 再推进(捕获新画面)。
+    // 按住(登记意图)→ 推进两帧(帧首捕获旧画面)→ 松开(导航 + running)。
     harness.press_at(center);
     harness.frame();
     std::thread::sleep(std::time::Duration::from_millis(10));
     harness.frame();
     harness.release_at(center);
     let r1 = harness.frame();
-    println!(
-        "frame R+1: drawn={} damaged={:.0} repaint={}",
-        r1.drawn, r1.damaged, r1.repaint
-    );
     let r2 = harness.frame();
-    println!(
-        "frame R+2: drawn={} damaged={:.0} repaint={}",
-        r2.drawn, r2.damaged, r2.repaint
-    );
-    // 转场运行中:主区是位图合成,真实元素树整体跳过(新旧目录的卡都不在)。
+    assert!(r1.drawn && r2.drawn);
+    // 转场运行中:主区是实时元素树(新目录卡 b 可在树上找到),旧目录卡 a 已不在;
+    // 旧画面位图只作为淡出层叠加在上面(可见性由 gallery_transition_bitmap_shows_the_old_page 守门)。
     assert!(
         harness.find(Role::Button, "a").is_none(),
-        "during the transition the real tree is replaced by bitmaps"
+        "the old directory's cards are gone from the real tree"
     );
     assert!(
-        harness.find(Role::Button, "b").is_none(),
-        "the incoming grid is also a bitmap during the transition"
+        harness.find(Role::Button, "b").is_some(),
+        "the incoming grid stays live during the transition (no second bitmap snapshot)"
     );
 
-    // 动画(Enter 360ms)结束:真实树恢复,新目录的卡片在。
+    // 动画(Enter 360ms)结束:新目录卡片稳定在。
     std::thread::sleep(std::time::Duration::from_millis(420));
     harness.settle();
     harness.get(Role::Button, "b");
@@ -1456,10 +1450,10 @@ fn gallery_transition_survives_a_held_press() {
     harness.move_to((center.0 + 2., center.1 + 2.));
     harness.release_at((center.0 + 2., center.1 + 2.));
     harness.frame();
-    // 转场运行中:真实树被位图替换。
+    // 转场运行中(gallery-cards §7.2):新页改为实时渲染,卡 b 已在真实树上(旧页位图淡出覆盖)。
     assert!(
-        harness.find(Role::Button, "b").is_none(),
-        "a held press should arm the transition; the real tree must be replaced"
+        harness.find(Role::Button, "b").is_some(),
+        "a held press should still navigate and keep the incoming grid live"
     );
     harness.settle();
     harness.get(Role::Button, "b");

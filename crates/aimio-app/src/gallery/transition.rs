@@ -1,9 +1,9 @@
 //! 页面转场骨架(场景无关;gallery-cards §7 的宫格转场是首个调用者)。
 //!
-//! 骨架只做「意图 → 快照 → 双位图合成 → 降级」:导航控件的**按下**由场景登记意图
+//! 骨架做「意图 → 快照 → 单/双位图合成 → 降级」:导航控件的**按下**由场景登记意图
 //! (视图键 + 锚点 + 目标类型)→ 下一帧帧首用场景给的**快照渲染函数**捕获当前视图为
-//! 旧画面 → 导航发生后第一帧首再捕获新画面 → 动画期间主区只画两张位图(旧画面围绕
-//! 锚点缩放淡出、新画面围绕锚点缩放淡入)→ 结束切回真实元素树。
+//! 旧画面 → 导航后:`Target::Snapshot` 再捕获新画面,主区画双位图(旧画面缩放淡出、新画面
+//! 缩放淡入);`Target::Live` 只把旧画面叠在**实时渲染的新页**上淡出 → 结束切回真实元素树。
 //! 与 plinth 的转场同构(双像素快照合成);快照不可得或快速连点导致导航先行时,
 //! 自动降级为「只有新画面进场」,再不行则硬切(不阻塞导航)。
 //!
@@ -74,8 +74,7 @@ impl Dir {
 }
 
 /// 转场目标(与场景无关):双位图(新旧画面都由快照来源给)或只旧画面淡出(新页真实渲染)。
-///
-/// 宫格:子目录 / 面包屑返回 = `Snapshot`;打开文档阅读页 = `Live`。
+/// 2026-12-16 起宫格目录导航与打开文档均用 `Live`(消除二次快照闪动与开销);`Snapshot` 留作扩展。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Target {
     Snapshot,
@@ -93,7 +92,7 @@ pub(crate) struct NavIntent {
     pub(crate) target: Target,
 }
 
-/// 一次转场:old 在 press 后帧首捕获,new 在导航后第一帧首捕获,齐了才起表。
+/// 一次转场:old 在 press 后帧首捕获;Live 立即起表,Snapshot 等导航后第一帧首捕获 new 才齐。
 pub(crate) struct Transition {
     pub(crate) dir: Dir,
     pub(crate) target: Target,
@@ -117,6 +116,9 @@ pub(crate) struct State {
     pub(crate) intent: Option<NavIntent>,
     /// 已捕获旧画面、等导航发生后的新画面。
     pub(crate) armed: Option<Transition>,
+    /// 已捕获旧画面时的意图身份（方向 + 视图键 + 目标）：`poll` 消费 `intent` 后，
+    /// 多 pass / 按住帧的 `press` 仍能识别同一意图，不再重复离屏捕获。
+    armed_identity: Option<(Dir, ViewKey, Target)>,
     /// 动画运行中(主区渲染位图合成)。
     pub(crate) running: Option<Transition>,
     /// 本帧的层绘制计划(App::paint 按 tag 直通渲染器画像素;
@@ -146,6 +148,7 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>, view: &ViewSource) {
     if app.config.reduce_motion {
         app.transition.intent = None;
         app.transition.armed = None;
+        app.transition.armed_identity = None;
         app.transition.running = None;
         return;
     }
@@ -169,6 +172,8 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>, view: &ViewSource) {
                     start: None,
                     main,
                 });
+                app.transition.armed_identity =
+                    Some((intent.dir, intent.view_key.clone(), intent.target));
             }
         }
         Some(_) => {}
@@ -176,6 +181,7 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>, view: &ViewSource) {
             if app.transition.running.is_none() && app.transition.armed.is_some() {
                 crate::gallery::debug_log("poll: armed dropped (intent stream broke)");
                 app.transition.armed = None;
+                app.transition.armed_identity = None;
             }
         }
     }
@@ -226,9 +232,14 @@ pub(crate) fn press(
     // rect 逐帧微漂,按锚点比较会把 armed 逐帧作废重捕获(离屏渲染 ×N)。
     let same = app.transition.intent.as_ref().is_some_and(|intent| {
         intent.dir == dir && intent.view_key == view_key && intent.target == target
-    });
+    }) || app.transition.armed_identity.as_ref().is_some_and(
+        |(armed_dir, armed_key, armed_target)| {
+            *armed_dir == dir && *armed_key == view_key && *armed_target == target
+        },
+    );
     if !same {
         app.transition.armed = None;
+        app.transition.armed_identity = None;
     }
     app.transition.intent = Some(NavIntent {
         dir,
@@ -244,6 +255,7 @@ pub(crate) fn start(app: &mut App) {
     if app.config.reduce_motion {
         app.transition.intent = None;
         app.transition.armed = None;
+        app.transition.armed_identity = None;
         app.transition.running = None;
         return;
     }
@@ -251,6 +263,7 @@ pub(crate) fn start(app: &mut App) {
         && let Some(armed) = app.transition.armed.take()
     {
         crate::gallery::debug_log("start: armed -> running");
+        app.transition.armed_identity = None;
         app.transition.running = Some(armed);
         return;
     }
@@ -287,6 +300,7 @@ pub(crate) fn start(app: &mut App) {
 pub(crate) fn cancel_snapshot(app: &mut App) {
     app.transition.intent = None;
     app.transition.armed = None;
+    app.transition.armed_identity = None;
     if app
         .transition
         .running
@@ -313,6 +327,7 @@ pub(crate) fn render_active(app: &mut App) -> bool {
 pub(crate) fn render_over(app: &mut App, ui: &mut Ui<'_>) {
     if app.config.reduce_motion {
         app.transition.running = None;
+        app.transition.armed_identity = None;
         return;
     }
     if app.transition.running.is_none() {
@@ -541,6 +556,26 @@ mod tests {
         assert!(app.transition.armed.is_none());
         assert!(app.transition.intent.is_none());
         assert!(app.transition.paint_plans.is_empty());
+    }
+
+    /// 多 pass / 按住帧：`poll` 消费 intent 后再次 `press` 同一意图不得清掉已捕获旧画面
+    /// （否则每 pass 重新离屏捕获，导航卡顿）。
+    #[test]
+    fn armed_identity_survives_repeated_same_press() {
+        let mut app = app();
+        let key = ViewKey::new("gallery:dir");
+        app.transition.armed = Some(running(Dir::Enter, (10., 10.)));
+        app.transition.armed_identity = Some((Dir::Enter, key.clone(), Target::Live));
+        press(&mut app, key.clone(), Dir::Enter, (20., 20.), Target::Live);
+        assert!(
+            app.transition.armed.is_some(),
+            "same press keeps the bitmap"
+        );
+        press(&mut app, key, Dir::Exit, (20., 20.), Target::Live);
+        assert!(
+            app.transition.armed.is_none(),
+            "different intent invalidates"
+        );
     }
 
     /// 审计 13·27:Live 转场(旧画面淡出到文档页)不受 cancel_snapshot 影响——

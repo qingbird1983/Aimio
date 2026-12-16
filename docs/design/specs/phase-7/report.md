@@ -49,6 +49,28 @@
    路径+mtime 缓存，跨工作区切换复用。冷启动首帧已降到 3~4ms，无需再引入结构化布局文件的
    磁盘缓存（若将来需要跨重启零解析，可再做非位图矢量显示列表持久化，另行立项）。
 
+## 2.2 实机二次反馈修正（2026-12-16，待复验）
+
+所有者反馈「还是有点卡顿；从文件夹点进文件夹还是要卡；每轮进入卡片内容闪一下」后定位并修正：
+
+1. **重复离屏捕获**：`poll` 消费 `intent` 后，渲染 pass / 按住帧再次 `press` 同一意图会清掉
+   `armed`，导致每次导航/按压反复冷/热捕获旧画面（实测 5 次，每次 18ms）。`State` 增加
+   `armed_identity`（方向+视图键+目标）供 `press` 识别同一意图；`start/poll/cancel` 同步清理。
+   实测导航只捕获一次旧画面。
+2. **导航转场改实时新页**：宫格目录进入/返回统一 `Target::Live`（旧画面淡出覆盖实时新宫格页），
+   不再捕获第二张新画面位图；消除新快照与实时页（悬停/字体/状态）差异造成的「卡片闪一下」，
+   并去掉第二次离屏捕获。
+3. **离屏 target 复用 + 字体一致**：`snapshot.rs` 在线程内复用 `Offscreen`（保留字形图集），
+   改用 `Offscreen::with_fonts(document_fonts())` 与窗口字体一致。实测（`perf_gallery`
+   release 1400×900）：旧流程进入目录点击帧 ~123~131ms（5 次捕获）→ 现 w0-bench（13 卡含长文档）
+   点击两帧合计首次 ~47ms、热后 ~14ms（转场动画帧 ~8ms）；小目录 w0-nest 热后点击两帧 ~14ms。
+4. 测试更新：`gallery_enter_transition_keeps_incoming_grid_live` 锁「转场中 `b` 实时在树上、
+   旧目录 `a` 已移除」；`gallery_transition_survives_a_held_press` 同步新语义；旧位图可见性仍由
+   `gallery_transition_bitmap_shows_the_old_page` 像素测试守门；`transition` 单测
+   `armed_identity_survives_repeated_same_press` 锁不重复捕获。
+5. 复验基准：`cargo run --release -p aimio-app --example perf_gallery -- <dir> --enter <folder>`
+   （输出逐帧耗时）；其余稳态与长文档基准见 §2.1。
+
 ## 3. 交付边界与遗留
 
 - 不做：位图快照、按后缀语言代码固定卡（已记 roadmap §3.1）、图片文件预览、整篇长图。

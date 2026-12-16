@@ -7,6 +7,8 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
+const ENTER_ARG: &str = "--enter";
+
 fn main() {
     let dir = std::env::args()
         .nth(1)
@@ -17,10 +19,18 @@ fn main() {
     }
     let mut dark = false;
     let width = 1400.0f32;
+    let enter_name = std::env::args()
+        .skip_while(|arg| arg != ENTER_ARG)
+        .nth(1)
+        .filter(|arg| !arg.starts_with("--"));
     for arg in std::env::args().skip(2) {
+        if enter_name.as_deref() == Some(arg.as_str()) {
+            continue;
+        }
         match arg.as_str() {
             "--dark" => dark = true,
             "--cold" => {}
+            ENTER_ARG => {}
             other => {
                 eprintln!("未知参数 {other}");
                 std::process::exit(2);
@@ -44,6 +54,23 @@ fn main() {
     }
     if std::env::args().any(|arg| arg == "--cold") {
         println!("cold frames ms: {}", cold.join(" "));
+    }
+    if let Some(name) = enter_name {
+        // 模拟真实点击（按下帧 → 松开帧）并纪录随后 24 帧（转场动画）耗时。
+        let rect = harness.get(cpui_test::Role::Button, &name).rect();
+        harness.move_to((rect.x + rect.w / 2., rect.y + rect.h / 2.));
+        let mut frames = Vec::new();
+        for index in 0..24 {
+            let start = Instant::now();
+            if index == 2 {
+                harness.click_at((rect.x + rect.w / 2., rect.y + rect.h / 2.));
+            } else {
+                harness.advance(std::time::Duration::from_millis(16));
+            }
+            frames.push(format!("{:.1}", start.elapsed().as_secs_f64() * 1000.));
+        }
+        println!("enter {name} frames ms: {}", frames.join(" "));
+        return;
     }
     let mut samples: Vec<f64> = (0..40)
         .map(|_| {

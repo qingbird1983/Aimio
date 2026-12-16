@@ -55,7 +55,15 @@ pub(crate) fn capture(app: &mut App, ui: &Ui<'_>, main: (f32, f32, f32, f32)) ->
     if mw <= 0. || mh <= 0. || scale <= 0. {
         return None;
     }
-    let mut target = Offscreen::new(mw, mh, scale).ok()?;
+    // 复用同一块离屏 target：保留字形/文本光栅缓存，否则每次导航都要冷建字体图集
+    // （实测首帧 18ms → 复用后 ~3ms）；尺寸/缩放变化时重建。
+    let mut cached = SNAPSHOT_TARGET.with(|slot| slot.borrow_mut().take());
+    let mut target = match cached.take() {
+        Some((w, h, s, target)) if (w - mw).abs() < 0.5 && (h - mh).abs() < 0.5 && s == scale => {
+            target
+        }
+        _ => Offscreen::with_fonts(mw, mh, scale, &crate::preview::fonts::document_fonts()).ok()?,
+    };
     let mut ctx = Context::new(ui.theme());
     // 渲染两帧让文本测量/布局稳定(首帧 rect 未定),但 SnapshotApp 每帧 take 一次槽:
     // 第一帧就把状态取空,第二帧渲染的是纯白背景——snapshot 取最后一帧,位图整张白。
@@ -68,26 +76,30 @@ pub(crate) fn capture(app: &mut App, ui: &Ui<'_>, main: (f32, f32, f32, f32)) ->
     // 快照复用实时缩略状态（已解析前缀/会话缓存），避免每次导航重新解析整页卡片。
     let thumbs = std::mem::take(&mut app.gallery_thumbs);
     SNAPSHOT_THUMBS.with(|slot| *slot.borrow_mut() = Some(thumbs));
-    *SNAPSHOT.lock().ok()? = Some(crate::gallery::data::snapshot_state(app, (mw, mh), thumb));
+    *SNAPSHOT.lock().unwrap_or_else(|e| e.into_inner()) =
+        Some(crate::gallery::data::snapshot_state(app, (mw, mh), thumb));
     let mut snapshot_app = SnapshotApp;
     ctx.frame(&mut target, &mut snapshot_app);
     ctx.frame(&mut target, &mut snapshot_app);
-    *SNAPSHOT.lock().ok()? = None;
-    let thumbs = SNAPSHOT_THUMBS.with(|slot| slot.borrow_mut().take());
-    if let Some(thumbs) = thumbs {
+    *SNAPSHOT.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    if let Some(thumbs) = SNAPSHOT_THUMBS.with(|slot| slot.borrow_mut().take()) {
         app.gallery_thumbs = thumbs;
     }
-    let shot = target.snapshot();
-    let count = (shot.width as usize) * (shot.height as usize);
-    let mut rgba = Vec::with_capacity(count * 4);
-    for &pixel in &shot.pixels[..count] {
-        // 快照像素 = (A<<24)|(R<<16)|(G<<8)|B(ADR-0002 管线)。
-        rgba.push((pixel >> 16) as u8);
-        rgba.push((pixel >> 8) as u8);
-        rgba.push(pixel as u8);
-        rgba.push((pixel >> 24) as u8);
-    }
-    Bitmap::from_rgba(shot.width, shot.height, rgba)
+    let (width, height, rgba) = {
+        let shot = target.snapshot();
+        let count = (shot.width as usize) * (shot.height as usize);
+        let mut rgba = Vec::with_capacity(count * 4);
+        for &pixel in &shot.pixels[..count] {
+            // 快照像素 = (A<<24)|(R<<16)|(G<<8)|B(ADR-0002 管线)。
+            rgba.push((pixel >> 16) as u8);
+            rgba.push((pixel >> 8) as u8);
+            rgba.push(pixel as u8);
+            rgba.push((pixel >> 24) as u8);
+        }
+        (shot.width, shot.height, rgba)
+    };
+    SNAPSHOT_TARGET.with(|slot| *slot.borrow_mut() = Some((mw, mh, scale, target)));
+    Bitmap::from_rgba(width, height, rgba)
 }
 
 /// 快照渲染的状态槽(帧首写入,离屏渲染帧内取走;不跨帧持有锁)。
@@ -96,6 +108,9 @@ static SNAPSHOT: Mutex<Option<crate::gallery::data::SnapshotState>> = Mutex::new
 // 快照渲染期间借用的实时缩略状态（同步离屏帧、同一 UI 线程内使用，渲染完归还 App）。
 thread_local! {
     static SNAPSHOT_THUMBS: std::cell::RefCell<Option<crate::gallery::thumbnail::ThumbState>> =
+        const { std::cell::RefCell::new(None) };
+    /// 复用的离屏 target（尺寸, 缩放, renderer 字形缓存）；同一 UI 线程。
+    static SNAPSHOT_TARGET: std::cell::RefCell<Option<(f32, f32, f32, Offscreen)>> =
         const { std::cell::RefCell::new(None) };
 }
 

@@ -214,14 +214,11 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                         Some(&mut layer),
                                     );
                                     // 转场意图:按住卡片登记(帧首先捕获旧画面;§7.1)。
-                                    // 文件夹卡 = 宫格内导航;文档卡 = 打开阅读页(只旧画面淡出)。
+                                    // 文件夹导航与文档打开统一只旧画面淡出（目标页实时渲染）：
+                                    // 不再为新宫格页做第二次离屏快照，避免快照与实时页重绘差异闪一下。
                                     if hit.pressed {
                                         let rect = hit.hit.rect();
-                                        let target = if slot.card.dir {
-                                            crate::gallery::transition::Target::Snapshot
-                                        } else {
-                                            crate::gallery::transition::Target::Live
-                                        };
+                                        let target = crate::gallery::transition::Target::Live;
                                         debug_log(&format!(
                                             "press intent ({} {})",
                                             if slot.card.dir { "dir" } else { "doc" },
@@ -444,7 +441,7 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
                         view_key,
                         crate::gallery::transition::Dir::Exit,
                         anchor,
-                        crate::gallery::transition::Target::Snapshot,
+                        crate::gallery::transition::Target::Live,
                     );
                 }
                 if back.clicked() {
