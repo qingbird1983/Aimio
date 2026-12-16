@@ -2,7 +2,7 @@
 
 > 模板文件:每轮会话收尾**整体重写**本卡(覆盖式,不追加),≤ 150 行(规则见 `.agents/README.md`)。
 
-- 更新:2026-12-16(会话主题:**Phase-7 验收收尾 + 宫格卡片字重统一**)
+- 更新:2026-12-16(会话主题:**Phase-7 验收收尾 + 宫格卡片字重统一通过验收**)
 
 ## 当前状态(对照 roadmap 看板)
 
@@ -11,7 +11,7 @@
   - 方案:`docs/design/plans/phase-7-gallery-vector-thumbnails.md`;报告:`docs/design/specs/phase-7/report.md`(A1~A10 全部 passed);ADR:`ADR-0009`(部分取代 ADR-0002)。
   - 关键实现:`Typography::scaled(s)`;`ReadingStyle.still`;`preview/md_thumb.rs::render_thumbnail`(估算截断 1.35 屏);`gallery/thumbnail.rs`(64KiB 前缀解析 + LRU 128 + 独立会话 + 离线占位);`gallery/card/mod.rs` 叠层;`gallery/snapshot.rs` 线程内复用 `Offscreen::with_fonts(document_fonts())`;转场 `Target::Live`(只旧画面淡出、新页实时渲染)+ `armed_identity` 防重复捕获;HTML 图片 `Pct` 宽度不再叠加 z。
   - 性能:`perf_gallery` release 1400×900:普通 13 卡 p50 2.5 / max 2.6ms;12 篇 205KB 长文档 p50 3.1 / max 3.4ms(修正前 112ms/帧);进入目录点击帧从 ~123~131ms 降至首次 ~47ms(含长文档)/热后 ~14ms。
-- 待实机目测(2026-12-16 新修订,已提交):宫格文件夹卡名与前纸文档名去掉加粗,统一为文档卡标题的
+- 宫格卡片字重统一(2026-12-16 所有者实机验收通过):文件夹卡名与前纸文档名去掉加粗,统一为文档卡标题的
   系统 UI 字体/常规 400;样式规格同步 gallery-cards §2.4/§4/§11 与 typography §2(取消卡片内 Bold 例外)。
 - 验证:`cargo test --workspace --locked --no-fail-fast` exit 0;`cargo clippy --workspace --all-targets -- -D warnings` 通过;`cargo fmt --all`;`scripts/check-size` 通过(仅既有提醒:briefs >30、tmp 文件数);`scripts/check-secrets` 通过(Git Bash 执行)。
 
@@ -19,16 +19,15 @@
 
 - Phase-7 W0~W3 实现与两轮实机反馈修正(转场重复离屏捕获/双快照闪动/HTML 图片比例双重缩放),已提交;所有者实机复验「完美通过」。
 - 收尾:roadmap §1.1 将 Phase-7 移入「已完成/已验收」并标 ✅;report 状态与 A10 所有者目测改 passed;计划状态、CHANGELOG 验收结论、CONTEXT 同步(提交 a1b4354 等)。
-- 宫格卡片字重统一:文件夹卡名(`card/folder.rs`)与前纸文档名(`card/paper.rs`)去掉 `.bold()`,与文档卡标题同为常规 400;样张 `tmp/shots/phase7-card-font-regular.png`,待所有者实机目测。
+- 宫格卡片字重统一:文件夹卡名(`card/folder.rs`)与前纸文档名(`card/paper.rs`)去掉 `.bold()`,与文档卡标题同为常规 400;样张 `tmp/shots/phase7-card-font-regular.png`;所有者实机验收通过。
 - 新增 pitfalls P-028/P-029/P-030 记录缩略静态、高度回填与转场捕获教训。
 - 本机 `tmp/shots/phase7-*.png` 为 AI 自检样张(不入库);`examples/perf_gallery.rs` 为可复用帧耗基准(含 `--enter` / `--cold`)。
 
 ## 下一步(下会话从这里开工)
 
-1. 请所有者目测宫格卡片字重统一(文件夹卡名/前纸文档名与文档卡标题同为 400)后再收尾此项。
-2. 交付前外部条件:Q-098、CI 触发策略、安装包/更新、cpui vendor 快照(ADR-0007)。
-3. 债务清点:roadmap §3 Backlog(后缀语言代码固定卡已登记「后期做」;Phase-2/6 既有 backlog 仍在);`briefs/` 100 超软上限(由所有者自管)、`tmp/` 文件数属本地目录,是否清理由所有者决定。
-4. 当前无待办 Phase;新工作从 roadmap §3 backlog 或所有者指令领任务。
+1. 交付前外部条件:Q-098、CI 触发策略、安装包/更新、cpui vendor 快照(ADR-0007)。
+2. 债务清点:roadmap §3 Backlog(后缀语言代码固定卡已登记「后期做」;Phase-2/6 既有 backlog 仍在);`briefs/` 100 超软上限(由所有者自管)、`tmp/` 文件数属本地目录,是否清理由所有者决定。
+3. 当前无待办 Phase;新工作从 roadmap §3 backlog 或所有者指令领任务。
 
 ## 未决问题
 
