@@ -157,7 +157,7 @@ fn back_entry(app: &mut App, ui: &mut Ui<'_>) {
                 |state| *state = response.hovered(),
             );
             if response.clicked() {
-                app.main_view = crate::app::MainView::Document;
+                app.close_settings();
             }
         });
 }

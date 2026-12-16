@@ -12,15 +12,17 @@
 
 pub(crate) mod document;
 pub(crate) mod document_trail;
+pub(crate) mod home;
+pub(crate) mod library_overview;
 pub(crate) mod links;
 pub(crate) mod outline;
 pub(crate) mod panes;
 pub(crate) mod reading_geometry;
 pub(crate) mod scroll_motion;
 pub(crate) mod scroll_sync;
+pub(crate) mod section;
 pub(crate) mod sidebar;
 pub(crate) mod sidebar_row;
-pub(crate) mod sidebar_tree;
 pub(crate) mod status_bar;
 
 use std::collections::HashSet;

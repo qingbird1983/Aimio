@@ -91,7 +91,9 @@ impl App {
     /// 有未保存改动时先挂起确认(对话框在下一帧由 `save::render_unsaved` 声明):
     /// 取消 → 留在原文档(仍脏);保存 / 不保存 → 继续切换。
     pub(crate) fn open_document(&mut self, path: PathBuf) {
+        self.enter_library_content();
         if self.document_path.as_deref() == Some(path.as_path()) {
+            self.main_view = crate::app::MainView::Document;
             return;
         }
         if !self.dirty {
@@ -165,6 +167,7 @@ impl App {
             .map(|error| t!("cmd-cache-write-failed", error = error.to_string()).to_string());
         self.layout = self.config.default_layout.into();
         self.translation_on = false;
+        self.enter_library_content();
         self.main_view = crate::app::MainView::Document;
         self.units.clear();
         self.block_ranges.clear();

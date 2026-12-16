@@ -1493,3 +1493,134 @@ fn canvas_path_and_text_spike_renders() {
     let rgb = pixel_at(harness.snapshot(), 400., 30., 20.);
     assert_eq!(rgb, (0, 255, 0), "canvas path fill should render green");
 }
+
+#[test]
+fn home_page_shows_recent_and_opens_document_back_in_library() {
+    let root = workspace("home-nav");
+    let mut harness = Harness::with(
+        Setup::new().size(1300, 820),
+        aimio_app::offscreen(
+            "document",
+            Some(root.join("a.md")),
+            Some(root.clone()),
+            false,
+        ),
+    );
+    harness.settle();
+
+    // 点侧栏「主页」分组行：右栏切到主页简单页，顶栏只留标题/窗控（更多菜单不弹）。
+    harness.click(Role::TreeItem, "主页");
+    harness.settle();
+    harness.get(Role::Label, "欢迎回来。这里是你的阅读起点。");
+    harness.click_at((1139., 23.));
+    harness.settle();
+    assert!(
+        harness.find(Role::MenuItem, "打开文件…").is_none(),
+        "home surface hides document actions"
+    );
+
+    // 最近打开条目可点：切回资料库文档内容层。
+    harness.click(Role::Button, "a.md");
+    harness.settle();
+    assert!(
+        harness.find(Role::Button, "a.md").is_none(),
+        "recent entry should disappear after leaving home"
+    );
+    harness.get(Role::Label, "a.md");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn home_page_empty_recent_state_is_shown() {
+    let mut harness = Harness::with(
+        Setup::new().size(1000, 700),
+        aimio_app::offscreen("home", None, None, false),
+    );
+    harness.settle();
+    harness.get(Role::Label, "欢迎回来。这里是你的阅读起点。");
+    harness.get(Role::Label, "还没有最近打开的文档");
+}
+
+#[test]
+fn library_header_opens_overview_and_item_returns_to_content() {
+    let root = workspace("library-nav");
+    let mut harness = Harness::with(
+        Setup::new().size(1300, 820),
+        aimio_app::offscreen("empty", None, Some(root.clone()), false),
+    );
+    harness.settle();
+    let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
+
+    // 点资料库分组头：右栏显示概览占位。
+    harness.click(Role::TreeItem, "资料库");
+    harness.settle();
+    harness.get(
+        Role::Label,
+        "资料库统计、活跃度与最近打开将在后续单独设计。",
+    );
+
+    // 点资料库内的一级文件夹（资料库条目）：切回内容层（资料库根宫格）。
+    harness.click(Role::TreeItem, &root_name);
+    harness.settle();
+    assert!(
+        harness
+            .find(
+                Role::Label,
+                "资料库统计、活跃度与最近打开将在后续单独设计。"
+            )
+            .is_none(),
+        "selecting a library item must leave the overview"
+    );
+    harness.get(Role::Label, &root_name);
+
+    // 主页与概览之间可来回切：点主页进主页，再点资料库头回概览。
+    harness.click(Role::TreeItem, "主页");
+    harness.settle();
+    harness.get(Role::Label, "欢迎回来。这里是你的阅读起点。");
+    harness.click(Role::TreeItem, "资料库");
+    harness.settle();
+    harness.get(
+        Role::Label,
+        "资料库统计、活跃度与最近打开将在后续单独设计。",
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn library_chevron_folds_children_without_changing_surface() {
+    let root = workspace("section-fold");
+    let mut harness = Harness::with(
+        Setup::new().size(1300, 820),
+        aimio_app::offscreen("empty", None, Some(root.clone()), false),
+    );
+    harness.settle();
+    harness.get(Role::TreeItem, "a.md");
+
+    // 点资料库行最左侧箭头区（chevron）：只折叠资料库子项，不切右栏。
+    let rect = harness.get(Role::TreeItem, "资料库").rect();
+    let chevron = (rect.x + 12., rect.y + rect.h / 2.);
+    harness.click_at(chevron);
+    harness.settle();
+    assert!(
+        harness.find(Role::TreeItem, "a.md").is_none(),
+        "chevron folds library children"
+    );
+    assert!(
+        harness
+            .find(
+                Role::Label,
+                "资料库统计、活跃度与最近打开将在后续单独设计。"
+            )
+            .is_none(),
+        "chevron only toggles expansion, not the surface"
+    );
+
+    // 再点箭头展开。
+    harness.click_at(chevron);
+    harness.settle();
+    harness.get(Role::TreeItem, "a.md");
+
+    let _ = fs::remove_dir_all(&root);
+}

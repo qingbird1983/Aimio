@@ -11,7 +11,7 @@ use aimio_i18n::t;
 use cpui::IconName;
 use std::path::PathBuf;
 
-use crate::app::{App, Layout, MainView};
+use crate::app::{ActiveSurface, App, Layout, MainView};
 use crate::workspace::document_trail::document_trail;
 
 /// 顶栏高度(原版 title_bar 口径)。
@@ -44,7 +44,9 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 .children(|ui| main_column(app, ui));
         });
         // 转场位图合成:root 层的 absolute(与侧栏浮层同基准),盖住主区。
-        crate::gallery::transition::render_over(app, ui);
+        if app.active_surface() == ActiveSurface::LibraryContent {
+            crate::gallery::transition::render_over(app, ui);
+        }
         if showing {
             // 浮层面板:底色 + 右缘 1px 线;收起时整体滑出到窗口左缘之外。
             let panel_width = app.sidebar_width;
@@ -116,10 +118,15 @@ fn main_column(app: &mut App, ui: &mut cpui::Ui<'_>) {
         if crate::gallery::transition::render_active(app) {
             return;
         }
-        match app.main_view {
-            MainView::Document => crate::workspace::panes::render_body(app, ui),
-            MainView::Gallery => crate::gallery::render(app, ui),
-            MainView::Settings => {}
+        match app.active_surface() {
+            ActiveSurface::Home => crate::workspace::home::render(app, ui),
+            ActiveSurface::LibraryOverview => crate::workspace::library_overview::render(ui),
+            ActiveSurface::LibraryContent => match app.main_view {
+                MainView::Document => crate::workspace::panes::render_body(app, ui),
+                MainView::Gallery => crate::gallery::render(app, ui),
+                MainView::Settings => {}
+            },
+            ActiveSurface::Settings => {}
         }
     });
 }
@@ -160,11 +167,15 @@ fn sidebar_drag(app: &mut App, ui: &mut cpui::Ui<'_>, response: &cpui::Response)
     }
 }
 
-/// 窗口左上固定动作(覆盖侧栏,不随开合移动):侧栏开关 + 当前页动作。
+/// 窗口左上固定动作(覆盖侧栏,不随开合移动):侧栏开关 + 当前分组动作。
 ///
-/// 文档 / 宫格 / 空白:添加文件夹;设置:返回文档。宫格收起侧栏时隐藏添加(留给宫格页的 +)。
+/// 资料库（概览与内容）显示「添加文件夹」;主页隐藏;宫格收起侧栏时隐藏添加(留给宫格页的 +)。
 fn shows_add(app: &App, sidebar: bool) -> bool {
-    app.main_view != MainView::Gallery || sidebar
+    match app.active_surface() {
+        ActiveSurface::LibraryOverview => true,
+        ActiveSurface::LibraryContent => app.main_view != MainView::Gallery || sidebar,
+        ActiveSurface::Home | ActiveSurface::Settings => false,
+    }
 }
 
 fn left_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
@@ -219,8 +230,11 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
         52.
     };
     let available = window_width - if sidebar { app.sidebar_width } else { 0. };
-    // 空态(尚未打开文档):布局 / 翻译 / 更多都无对象,整组隐藏,只留窗控。
-    let has_document = app.main_view == MainView::Document && app.document_path.is_some();
+    let surface = app.active_surface();
+    // 空态/概览/主页:布局 / 翻译 / 更多都无对象,整组隐藏,只留窗控。
+    let has_document = surface == ActiveSurface::LibraryContent
+        && app.main_view == MainView::Document
+        && app.document_path.is_some();
     let budget = available - pad - 40. - 132. - 200.;
     let show_translate = has_document && budget >= 64.;
     let show_pane = has_document && budget >= 64. + 13. + 100.;
@@ -246,20 +260,22 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
             // 空白区交给系统拖拽(双击最大化由系统处理)。
             ui.column().h_fill().w_fill().drag_window();
 
-            if app.main_view == MainView::Gallery {
-                gallery_actions(app, ui);
-                divider(ui);
-            } else if app.main_view == MainView::Document {
-                if show_pane {
-                    layout_segment(app, ui);
+            if surface == ActiveSurface::LibraryContent {
+                if app.main_view == MainView::Gallery {
+                    gallery_actions(app, ui);
                     divider(ui);
-                }
-                if show_translate {
-                    crate::translate::translate_group::progress(app, ui);
-                    crate::translate::translate_group::retry_button(app, ui);
-                    crate::translate::translate_group::toggle_button(app, ui);
-                    crate::shell::more_menu::render(app, ui);
-                    divider(ui);
+                } else if app.main_view == MainView::Document {
+                    if show_pane {
+                        layout_segment(app, ui);
+                        divider(ui);
+                    }
+                    if show_translate {
+                        crate::translate::translate_group::progress(app, ui);
+                        crate::translate::translate_group::retry_button(app, ui);
+                        crate::translate::translate_group::toggle_button(app, ui);
+                        crate::shell::more_menu::render(app, ui);
+                        divider(ui);
+                    }
                 }
             }
             window_controls(app, ui);
@@ -324,17 +340,24 @@ fn divider(ui: &mut cpui::Ui<'_>) {
 /// 按可用宽度截断(≥1260 全显 / ≥900 两段 / 否则一段,截断前置 「… ›」);
 /// 中间目录段可点,进入该目录的宫格(原版 title_bar 口径)。
 fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>, max_width: f32) {
+    let surface = app.active_surface();
+    if matches!(
+        surface,
+        ActiveSurface::Home | ActiveSurface::LibraryOverview | ActiveSurface::Settings
+    ) {
+        let label = match surface {
+            ActiveSurface::Home => crate::workspace::section::SectionId::Home.title(),
+            ActiveSurface::LibraryOverview => crate::workspace::section::SectionId::Library.title(),
+            _ => t!("workspace-settings"),
+        };
+        let size = ui.theme().font_size;
+        ui.text(label).text_size(size);
+        return;
+    }
     let size = ui.theme().font_size_sm + 1.;
-    match app.main_view {
-        MainView::Settings => {
-            ui.text(t!("workspace-settings")).text_size(size);
-            return;
-        }
-        MainView::Gallery => {
-            crate::gallery::breadcrumb(app, ui);
-            return;
-        }
-        MainView::Document => {}
+    if surface == ActiveSurface::LibraryContent && app.main_view == MainView::Gallery {
+        crate::gallery::breadcrumb(app, ui);
+        return;
     }
     let Some(path) = app.document_path.clone() else {
         ui.text(t!("common-no-document-name"))

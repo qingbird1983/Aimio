@@ -290,9 +290,10 @@ pub(crate) fn normalize_and_save(app: &mut App) {
 }
 
 /// 离屏自检(`examples/shot.rs`)用的 App:默认配置 + mock provider,不读不写真实配置。
-/// `page`:`empty` / `document` / `preview` / `settings[.分区]` / `gallery`;
-/// `path` 对 document/preview 是文档、对 gallery 是目录。`workspace` 给侧栏准备一个工作区
-/// (离屏下同步扫描,不走后台线程)。`dark` 同时决定 cpui 主题与文档色板。
+/// `page`:`empty` / `document` / `preview` / `settings[.分区]` / `gallery` / `home` /
+/// `library-overview`;`path` 对 document/preview 是文档、对 gallery 是目录、对 home 可给最近打开
+/// 样本文档。`workspace` 给侧栏准备一个工作区(离屏下同步扫描,不走后台线程)。`dark` 同时决定
+/// cpui 主题与文档色板。
 pub(crate) fn offscreen(
     page: &str,
     path: Option<PathBuf>,
@@ -344,6 +345,12 @@ pub(crate) fn offscreen(
             aimio_config::BodyWidth::default()
         },
         show_status_bar: show_status,
+        // 分组首页/概览自检：不按启动策略自动打开最近文档，保持分组表面。
+        startup: if matches!(page, "home" | "library-overview") {
+            aimio_config::Startup::Empty
+        } else {
+            Config::default().startup
+        },
         // 自检后缀 `+reading-large`：大字号/大行距，对照阅读排版偏好生效。
         reading_font_size: if reading_large {
             22
@@ -400,7 +407,7 @@ pub(crate) fn offscreen(
     }
     match page {
         "settings" => {
-            app.main_view = crate::app::MainView::Settings;
+            app.open_settings();
             app.settings_section = match section {
                 "appearance" => crate::settings::Section::Appearance,
                 "model" | "models" => {
@@ -478,6 +485,22 @@ pub(crate) fn offscreen(
                 crate::gallery::open(&mut app, dir);
             }
         }
+        "home" => {
+            // 自检：`--path` 可给一个存在的文档作为最近打开样本。
+            if let Some(doc) = path.clone()
+                && doc.is_file()
+            {
+                app.config.recent.insert(
+                    0,
+                    aimio_config::RecentDocument {
+                        path: doc.display().to_string(),
+                        opened_at: 1,
+                    },
+                );
+            }
+            app.enter_home();
+        }
+        "library-overview" => app.enter_library_overview(),
         _ => {}
     }
     app

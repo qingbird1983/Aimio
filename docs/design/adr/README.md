@@ -38,3 +38,4 @@ ADR 记录**一次重大决策**的背景、决定、理由与后果——回答
 | [ADR-0007](ADR-0007-cpui-dependency-for-remote.md) | 2026-12-15 | cpui 依赖的远端获取方式 | 生效 | 推送前 vendor 固定快照到 `third_party/cpui`(相对 path,保留 Apache-2.0);长期上游发版后切 crates.io;否决绝对 path/固定本机路径 |
 | [ADR-0008](ADR-0008-i18n-crate-aligned-with-winc-plinth.md) | 2026-12-16 | 界面文案用自建 `aimio-i18n`（Fluent catalog，对齐 Winc/plinth 格式） | 生效 | 独立 i18n crate;`locales/<tag>/<区域>.ftl`;`t!` 无参返回 `&'static str`;`Locale`/`LocaleChoice`(auto);cpui 框架文案经 `Options::locale`/`ui.set_locale` 桥接;取代 ADR-0005 |
 | [ADR-0009](ADR-0009-gallery-vector-thumbnails.md) | 2026-12-16 | 宫格卡片缩略采用同管线矢量微缩（否决位图快照） | 生效 | 复用正文渲染管线以缩放后的 Typography 在卡片内实时矢量重绘页首一屏；无位图/无截图缓存；排版跟随当前阅读偏好与主题；移除旧文本缩略；部分取代 ADR-0002 |
+| [ADR-0010](ADR-0010-sidebar-sections-and-custom-tree.md) | 2026-12-17 | 侧栏改为分组容器，自研树行替代 cpui tree | 生效 | 分组↔右栏/顶栏入口强绑定（`active_section` + `ActiveSurface` + 设置返回保留表面）；`ui.list` 虚拟列表 + `canvas` 自绘行承载分组头/资料库条目/文件树；权限门禁与资料库只读延后至知识库阶段 |

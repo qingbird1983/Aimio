@@ -308,6 +308,16 @@ pub(crate) fn start(app: &mut App) {
     }
 }
 
+/// 终止全部在途转场（离开资料库内容层/进分组概览时用：旧宫格淡出不应盖住新表面）。
+pub(crate) fn cancel_all(app: &mut App) {
+    app.transition.intent = None;
+    app.transition.armed = None;
+    app.transition.armed_identity = None;
+    app.transition.pending_handoff = None;
+    app.transition.running = None;
+    app.transition.paint_plans.clear();
+}
+
 /// 终止 Snapshot 型在途转场：宫格间的双位图转场只服务 Gallery 场景，视图已切走
 /// （转场中打开文档等）时调用，下一帧主区恢复真实渲染，旧宫格动画不再盖在
 /// 其他场景上（审计 13·27）。Live 转场（旧画面淡出到文档页）**不受影响**——

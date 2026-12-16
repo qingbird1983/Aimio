@@ -86,16 +86,17 @@ crates/aimio-app/src/
 │       ├── spring.rs       Spring 物理弹簧 + spring_curve
 │       ├── presence.rs     Presence 出现/消失状态机
 │       └── layout.rs       布局过渡原语：LayoutSpec / hysteresis_cols / Slide
-├── workspace/              工作区、侧栏、文档与正文区
+├── workspace/              分组侧栏、工作区扫描、文档与正文区
 │   ├── mod.rs              文件夹扫描、路径规范化（零 UI）
-│   ├── sidebar.rs
-│   ├── sidebar_tree.rs
-│   ├── sidebar_row.rs
-│   ├── document.rs         文档状态、打开/切换/未保存事务
-│   ├── document_trail.rs   面包屑链（零 UI）；links.rs 任务/锚点/相对文档动作（W3）
-│   ├── outline.rs          目录面板
-│   ├── panes.rs            正文区容器（源码/分栏/预览）
-│   └── status_bar.rs       阅读区底部状态栏
+│   ├── section.rs          侧栏分组注册表与右栏表面切换（主页/资料库）
+│   ├── home.rs · library_overview.rs  主页简单页 · 资料库概览占位
+│   ├── sidebar/            侧栏（自研虚拟树行）
+│   │   ├── mod.rs          扫描调度、拖宽、同步 sync_to、底部设置
+│   │   ├── model.rs        可见行扁平化（纯逻辑）
+│   │   └── paint.rs · tree.rs  截断文本/折叠箭头原语 · `ui.list`+canvas 行/命中/菜单
+│   ├── sidebar_row.rs · document.rs  行菜单渲染 · 文档状态/打开/切换/未保存事务
+│   ├── document_trail.rs · links.rs  面包屑链（零 UI） · 任务/锚点/相对文档动作
+│   ├── outline.rs · panes.rs · status_bar.rs  目录面板 · 正文区容器 · 阅读状态栏
 ├── preview/                渲染演化区：块分发 + 各环节（Phase-3 W0 起）
 │   ├── mod.rs
 │   ├── md_view.rs          块分发器 + 通用块布局（段落/标题/引用/链接/脚注/HTML align 传播；W3 拆出 md_list.rs 任务框、W4 拆出 callout.rs Callout）
@@ -231,7 +232,7 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
 | entry | crate 入口、`App` 状态体、启动链、单实例 | 不放具体页面 |
 | shell | 顶栏、菜单、快捷键、文件对话框、toast | 不放页面内容与渲染细节 |
 | ui | 主题 token、通用控件、动效原语与预设 | 不读 `App`、不带业务参数、不渲染整页 |
-| workspace | 侧栏与树、文档打开/切换、正文区容器、大纲、状态栏、工作区扫描 | 不放 Markdown 渲染 |
+| workspace | 分组侧栏与自研树行、主页简单页、资料库概览占位、文档打开/切换、正文区容器、大纲、状态栏、工作区扫描 | 不放 Markdown 渲染 |
 | preview | 块级/行内渲染、窗口化、图片、阅读主题、列宽 | 不改文档状态 |
 | editor | 选区命令、查找替换 | 不渲染正文 |
 | translate | 翻译会话、译文视图、导出、对照窗口化 | 不做 Markdown 解析（在 `aimio-md`） |

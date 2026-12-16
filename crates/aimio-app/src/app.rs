@@ -28,12 +28,21 @@ pub(crate) type ParseOutcome = crate::translate::Parsed;
 pub(crate) type ScanResults =
     std::sync::mpsc::Receiver<(u64, Vec<(PathBuf, crate::workspace::ScanOutcome)>)>;
 
-/// 主视图:文档 / 宫格 / 设置。
+/// 主视图:文档 / 宫格 / 设置(文档与宫格属于资料库内容层;设置页覆盖主区)。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum MainView {
     #[default]
     Document,
     Gallery,
+    Settings,
+}
+
+/// 当前生效的右栏表面:分组与分组内选中决定(强绑定)。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ActiveSurface {
+    Home,
+    LibraryOverview,
+    LibraryContent,
     Settings,
 }
 
@@ -204,6 +213,12 @@ pub(crate) struct App {
 
     // ===== 视图 =====
     pub(crate) main_view: MainView,
+    /// 侧栏当前分组(主页 / 资料库;未实现分组后续扩展)。
+    pub(crate) active_section: crate::workspace::section::SectionId,
+    pub(crate) library_overview: bool,
+    pub(crate) library_expanded: bool,
+    /// 进设置页前的主视图,离开设置页时恢复(设置不破坏资料库内容状态)。
+    pub(crate) settings_return: MainView,
     /// 设置页当前分区(导航;进设置页持久)。
     pub(crate) settings_section: crate::settings::Section,
     /// 「添加服务」对话框打开中(设置·模型页)。
@@ -364,6 +379,10 @@ impl App {
             unsaved: None,
             prompt: None,
             main_view: MainView::default(),
+            active_section: crate::workspace::section::SectionId::default(),
+            library_overview: false,
+            library_expanded: true,
+            settings_return: MainView::Document,
             gallery_stack: Vec::new(),
             gallery_scroll_reset: false,
             gallery_thumbs: Default::default(),
@@ -500,7 +519,9 @@ impl cpui::App for App {
         // (审计 13·27):旧宫格动画不盖在文档页上,Live 淡出不受影响。
         let view = crate::gallery::snapshot::view_source(self, ui);
         crate::gallery::transition::poll(self, ui, &view);
-        if !matches!(self.main_view, MainView::Gallery) {
+        if self.active_surface() != ActiveSurface::LibraryContent
+            || !matches!(self.main_view, MainView::Gallery)
+        {
             crate::gallery::transition::cancel_snapshot(self);
         }
 

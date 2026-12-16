@@ -66,6 +66,7 @@ pub(crate) fn open(app: &mut App, dir: PathBuf) {
         }
         None => app.gallery_stack.push(dir),
     }
+    app.enter_library_content();
     app.main_view = MainView::Gallery;
     app.gallery_scroll_reset = true;
     sync_tree(app);
@@ -299,6 +300,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             }
             Some((false, path)) => {
                 // 先回文档视图,再走打开(未保存确认在 open_document 里)。
+                app.enter_library_content();
                 app.main_view = MainView::Document;
                 app.open_document(path);
                 // 没有未保存确认挂起才播进入转场;弹确认时硬切,避免旧宫格盖住对话框。

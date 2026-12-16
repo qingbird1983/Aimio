@@ -1,11 +1,9 @@
-//! 文件夹侧栏:当前工作区树 + 其他工作区根行、添加工作区、底部设置入口。
+//! 分组侧栏：资料库条目（一级文件夹）、文件树行与底部设置入口。
 //!
-//! 结构对齐原版实物(briefs/111):侧栏占满窗口高度、自带头部;顶部右侧两个图标
-//! (添加文件夹 / 收起);下面是当前工作区行(高亮、∨)+ 其内容树(缩进一级),
-//! 其他工作区以根行列在内容之后(点行切换);底部齿轮「设置」。
-//!
-//! 扫描规则在 [`crate::workspace::scan`](纯逻辑迁自原版);后台扫描用
-//! `std::thread` + `mpsc`(cpui 官方后台模式),代次丢弃过期结果。
+//! 行渲染与命中在 `tree`（自研虚拟列表行；分组头 / 资料库条目 / 扫描树行），
+//! 可见行扁平化纯逻辑在 `model`，绘制小工具在 `paint`。扫描规则在
+//! [`crate::workspace::scan`]（纯逻辑迁自原版）；后台扫描用
+//! `std::thread` + `mpsc`（cpui 官方后台模式），代次丢弃过期结果。
 
 use aimio_i18n::t;
 use std::path::{Path, PathBuf};
@@ -13,10 +11,14 @@ use std::sync::mpsc;
 
 use cpui::IconName;
 
-use crate::app::{App, MainView};
+use crate::app::App;
 use crate::settings::config_store::save_config;
 use crate::ui::tokens::{RADIUS_ITEM, SPACE_1, SPACE_3};
-use crate::workspace::{self};
+use crate::workspace;
+
+pub(crate) mod model;
+pub(crate) mod paint;
+pub(crate) mod tree;
 
 /// 侧栏宽度范围：值来自配置层（同一真源），这里只转成界面用的 f32。
 pub(crate) const SIDEBAR_WIDTH_MIN: f32 = aimio_config::SIDEBAR_WIDTH_MIN as f32;
@@ -37,6 +39,7 @@ pub(crate) fn add_workspace(app: &mut App, root: PathBuf) {
     if app.active_workspace.is_none() {
         app.active_workspace = Some(root.clone());
     }
+    app.library_expanded = true;
     app.expanded.insert(root.clone());
     rescan(app);
 }
@@ -117,7 +120,7 @@ pub(crate) fn poll_scan(app: &mut App) {
 pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
     ui.column().w_fill().h_fill().bg_muted().children(|ui| {
         render_header(ui);
-        crate::workspace::sidebar_tree::render(app, ui);
+        tree::render(app, ui);
         render_footer(app, ui);
     });
 }
@@ -202,11 +205,7 @@ fn render_footer(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 |state| *state = response.hovered(),
             );
             if response.clicked() {
-                app.main_view = if app.main_view == MainView::Settings {
-                    MainView::Document
-                } else {
-                    MainView::Settings
-                };
+                app.toggle_settings();
             }
         });
 }

@@ -335,11 +335,7 @@ pub(crate) fn handle_actions(app: &mut App, ui: &mut Ui<'_>) {
         app.sidebar_open = !app.sidebar_open;
     }
     if ui.action(Action::Settings) {
-        app.main_view = if app.main_view == crate::app::MainView::Settings {
-            crate::app::MainView::Document
-        } else {
-            crate::app::MainView::Settings
-        };
+        app.toggle_settings();
     }
     if ui.action(Action::LayoutSource) {
         app.layout = Layout::Source;
