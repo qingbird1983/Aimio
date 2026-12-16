@@ -11,8 +11,10 @@
 
 use cpui::{Color, Painter, Rect, Sizing, Ui};
 
+use self::paper::{PAPER_H, PAPER_POSE, PAPER_W, PAPER_X};
 use super::Card;
 use super::motion::{CardSpring, GALLERY_DIP_IMPULSE};
+use super::thumbnail;
 mod folder;
 mod paper;
 mod thumb;
@@ -101,6 +103,7 @@ pub(super) fn card_view(
     height: f32,
     reduced: bool,
     buttons: CardButtons,
+    thumbs: Option<&mut thumbnail::ThumbLayer<'_>>,
 ) -> CardHit {
     let theme = ui.theme();
     let mut pose = FolderPose {
@@ -192,6 +195,25 @@ pub(super) fn card_view(
                         }
                     });
             });
+
+        // 4b) 同管线矢量缩略（Phase-7 / ADR-0009）：卡纸缩略区叠一层只读元素树，
+        //     纸仍由 canvas 自绘；容器禁指针，点击/悬停仍落在卡片命中层。
+        if let Some(layer) = thumbs {
+            let thumbnail::ThumbLayer { state, params } = layer;
+            if card.dir {
+                if let Some(front) = card.papers.first()
+                    && let Some(area) = folder_thumb_area(width, height, &pose)
+                    && !state.render(ui, &front.path, area, params)
+                {
+                    thumbnail::render_placeholder(ui, area);
+                }
+            } else {
+                let area = document_thumb_area(width, height, pose.flap);
+                if !state.render(ui, &card.path, area, params) {
+                    thumbnail::render_placeholder(ui, area);
+                }
+            }
+        }
 
         // 5) 悬停按钮(§6):20×20;动作集合由场景给(空集不画);文档卡 ⋯ 在右上,
         //    文件夹卡 + / ⋯ 在右下,圆心对齐圆角。透明度 = reveal(过冲值不进透明度),
@@ -351,6 +373,43 @@ pub(super) fn card_ghost(ui: &mut Ui<'_>, card: &Card, width: f32, height: f32, 
         });
 }
 
+/// 文档卡的缩略区（卡界坐标，与 `paint_document` 的缩略区同几何；随悬停上浮）。
+fn document_thumb_area(width: f32, height: f32, flap: f32) -> Rect {
+    let y = -DOCUMENT_RISE * flap;
+    Rect::new(16., y + 42., (width - 32.).max(1.), (height - 56.).max(1.))
+}
+
+/// 文件夹卡前纸的缩略区（卡界坐标）：前纸恒不倾斜；只取口袋上缘以上的可见条带
+/// （`left_shoulder = 0.49h + lean`；与 `paint_folder` / `paint_paper` 同姿态）。
+fn folder_thumb_area(width: f32, height: f32, pose: &FolderPose) -> Option<Rect> {
+    let rect = Rect::new(
+        0.,
+        -HOVER_RISE * pose.flap + DIP_PRESS * pose.dip,
+        width,
+        height,
+    );
+    let [rest, rise] = PAPER_POSE[0];
+    let progress = pose.papers[0];
+    let dx = (rest.0 + rise.0 * progress) * rect.w;
+    let top = rest.1 + rise.1 * progress;
+    let sheet = Rect::new(
+        rect.x + PAPER_X * rect.w + dx,
+        rect.y + top * rect.h,
+        PAPER_W * rect.w,
+        PAPER_H * rect.h,
+    );
+    let body = Rect::new(
+        sheet.x + 12.,
+        sheet.y + 12. + 16. + 8.,
+        (sheet.w - 24.).max(1.),
+        (sheet.h - 36.).max(1.),
+    );
+    let lean = 0.03 * rect.h * pose.flap + 0.05 * rect.h * pose.dip;
+    let pocket_y = rect.y + 0.49 * rect.h + lean;
+    let visible = (pocket_y - body.y).max(0.);
+    (body.w > 8. && visible > 8.).then_some(Rect::new(body.x, body.y, body.w, visible))
+}
+
 /// 绘制区内的卡片矩形(绘制 canvas 比卡界大 [`OVERHANG`],原点偏移在这里归一)。
 fn card_rect(p: &Painter<'_>) -> Rect {
     let (w, h) = p.size();
@@ -360,7 +419,7 @@ fn card_rect(p: &Painter<'_>) -> Rect {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::gallery::data::{Card, PreviewLine};
+    use crate::gallery::data::Card;
 
     /// 空按钮集合:不声明任何悬停按钮,卡片本体仍可渲染并接收点击(W2 第二场景前置)。
     #[test]
@@ -381,9 +440,8 @@ mod tests {
                     name: "repo".into(),
                     count_label: "0 项".into(),
                     papers: Vec::new(),
-                    lines: Vec::<PreviewLine>::new(),
                 };
-                let hit = card_view(ui, &card, 200., 240., true, CardButtons::default());
+                let hit = card_view(ui, &card, 200., 240., true, CardButtons::default(), None);
                 assert!(hit.new_doc.is_none() && hit.more.is_none());
                 if hit.hit.clicked() {
                     self.clicked = true;

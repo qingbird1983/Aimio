@@ -353,6 +353,110 @@ impl Typography {
         }
     }
 
+    /// 宫格缩略用的整体缩放（Phase-7 W0）：内容尺寸与页面框同乘 `scale`，字号保留
+    /// 浮点小值（不走阅读偏好的 12–28 clamp）。缩放后的排版与正文同构、换行规则同源。
+    pub(crate) fn scaled(&self, scale: f32) -> Self {
+        let s = scale.max(0.01);
+        let scale_h = |h: HeadingSpec| HeadingSpec {
+            size: h.size * s,
+            line_height: h.line_height * s,
+            top: h.top * s,
+            bottom: h.bottom * s,
+        };
+        let c = &self.code;
+        let t = &self.table;
+        let d = &self.diagram;
+        Self {
+            body: TextSpec {
+                size: self.body.size * s,
+                line_height: self.body.line_height * s,
+            },
+            block_gap: self.block_gap * s,
+            page: PageSpec {
+                top: self.page.top * s,
+                bottom: self.page.bottom * s,
+                margin_x: self.page.margin_x * s,
+            },
+            headings: std::array::from_fn(|i| scale_h(self.headings[i])),
+            title_h1: scale_h(self.title_h1),
+            heading_weight: self.heading_weight,
+            bold_weight: self.bold_weight,
+            table_header_weight: self.table_header_weight,
+            code: CodeSpec {
+                size: c.size * s,
+                line_height: c.line_height * s,
+                radius: c.radius * s,
+                border: c.border.min(1.),
+                header_height: c.header_height * s,
+                header_size: c.header_size * s,
+                body_pad_top: c.body_pad_top * s,
+                gutter_size: c.gutter_size * s,
+                gutter_right: c.gutter_right * s,
+                code_left: c.code_left * s,
+                code_right: c.code_right * s,
+                code_bottom: c.code_bottom * s,
+                fallback_pad_x: c.fallback_pad_x * s,
+                fallback_pad_y: c.fallback_pad_y * s,
+                fallback_radius: c.fallback_radius * s,
+                pill_height: c.pill_height * s,
+                pill_radius: c.pill_radius * s,
+                pill_font: c.pill_font * s,
+                pill_pad_x: c.pill_pad_x * s,
+                pill_icon: c.pill_icon * s,
+                pill_gap: c.pill_gap * s,
+                pill_edge: c.pill_edge * s,
+            },
+            math: MathSpec {
+                display_size: self.math.display_size * s,
+                inline_size: self.math.inline_size * s,
+                pad_y: self.math.pad_y * s,
+            },
+            diagram: DiagramSpec {
+                font_size: d.font_size * s,
+                edge_label_size: d.edge_label_size * s,
+                node_pad_x: d.node_pad_x * s,
+                node_pad_y: d.node_pad_y * s,
+                radius: d.radius * s,
+                node_gap: d.node_gap * s,
+                layer_gap: d.layer_gap * s,
+                margin: d.margin * s,
+                edge_width: d.edge_width * s,
+                cluster_pad: d.cluster_pad * s,
+                node_label_max: d.node_label_max * s,
+                message_label_max: d.message_label_max * s,
+                actor_box_height: d.actor_box_height * s,
+                message_row: d.message_row * s,
+                note_row: d.note_row * s,
+                activation_width: d.activation_width * s,
+                pie_radius: d.pie_radius * s,
+                legend_swatch: d.legend_swatch * s,
+            },
+            table: TableSpec {
+                size: t.size * s,
+                line_height: t.line_height * s,
+                pad_x: t.pad_x * s,
+                pad_y: t.pad_y * s,
+                min_row_height: t.min_row_height * s,
+                row_extra: t.row_extra * s,
+                radius: t.radius * s,
+                border: t.border.min(1.),
+                min_col_width: t.min_col_width * s,
+                max_auto_columns: t.max_auto_columns,
+            },
+            quote: QuoteSpec {
+                bar_width: self.quote.bar_width * s,
+                gap: self.quote.gap * s,
+            },
+            list: ListSpec {
+                indent: self.list.indent * s,
+                item_gap: self.list.item_gap * s,
+            },
+            inline_code_ratio: self.inline_code_ratio,
+            image_max_width: self.image_max_width,
+            caption_size: self.caption_size * s,
+        }
+    }
+
     /// 某级标题规格（1..=6；越界收进范围）。
     pub(crate) fn heading(&self, level: u8) -> HeadingSpec {
         self.headings[(level.clamp(1, 6) - 1) as usize]
@@ -380,6 +484,9 @@ pub(crate) struct ReadingStyle {
     pub(crate) strike: bool,
     /// HTML `align` 跨顶层块传播（Phase-6 W4）；默认左对齐。
     pub(crate) block_align: cpui::Align,
+    /// 静态缩略模式（Phase-7）：禁交互控件命中/选区/链接/图片 lightbox/GIF 播放/联网，
+    /// 只做与正文同排版的视觉绘制（宫格卡片矢量缩略消费）。
+    pub(crate) still: bool,
 }
 
 impl ReadingStyle {
@@ -389,6 +496,7 @@ impl ReadingStyle {
             typo: Typography::from_reading(font_size, line_height),
             strike: false,
             block_align: cpui::Align::Start,
+            still: false,
         }
     }
 
@@ -461,5 +569,23 @@ mod tests {
         assert!(!style.is_dark);
         assert_eq!(style.typo.body.size, 16.);
         assert!(style.highlight_bg.a > 0.);
+    }
+
+    #[test]
+    fn scaled_scales_content_and_page_frame_uniformly() {
+        let base = Typography::from_reading(20, 1.8);
+        let s = 0.25;
+        let small = base.scaled(s);
+        assert!((small.body.size - 5.).abs() < 0.001);
+        assert!((small.body.line_height - 20. * 1.8 * s).abs() < 0.001);
+        assert!((small.page.top - base.page.top * s).abs() < 0.001);
+        assert!((small.page.margin_x - base.page.margin_x * s).abs() < 0.001);
+        assert!((small.heading(2).size - base.heading(2).size * s).abs() < 0.001);
+        assert!((small.code.header_height - base.code.header_height * s).abs() < 0.001);
+        assert!((small.table.row_height() - base.table.row_height() * s).abs() < 0.001);
+        assert!((small.math.display_size - base.math.display_size * s).abs() < 0.001);
+        assert!((small.diagram.font_size - base.diagram.font_size * s).abs() < 0.001);
+        assert!((small.list.indent - base.list.indent * s).abs() < 0.001);
+        assert_eq!(small.table.border, base.table.border);
     }
 }

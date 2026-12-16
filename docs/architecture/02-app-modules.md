@@ -158,16 +158,14 @@ crates/aimio-app/src/
 │   └── save.rs             原子写、关窗保存确认
 └── gallery/                文档库宫格
     ├── mod.rs              网格渲染与交互（绝对定位槽位）
-    ├── data.rs             卡片数据与预览缓存
+    ├── data.rs             卡片数据与纸源/快照状态
     ├── layout.rs           槽位布局过渡状态机（(col,row) 槽位 / 网格弹簧 / 类型淡化）
     ├── motion.rs           卡片弹簧常数与 CardSpring（业务）
+    ├── rebuild.rs          宫格周期后台重建（卡片列表 stale-while-revalidate）
     ├── snapshot.rs         宫格快照来源（视图键 + 离屏渲染；转场骨架的场景实现）
+    ├── thumbnail.rs        卡片同管线矢量缩略（解析/窗口缓存 + 静态只读渲染；Phase-7）
     ├── transition.rs       页面转场骨架（场景无关：意图 / 位图合成 / 降级）
-    └── card/
-        ├── mod.rs          卡片绘制
-        ├── folder.rs       文件夹卡
-        ├── paper.rs        文档纸堆
-        └── thumb.rs        文本缩略
+    └── card/               卡片绘制（mod 卡面与缩略元素层叠 / folder 文件夹卡 / paper 纸堆 / thumb 纸与标题）
 ```
 
 ### 替换接缝（自研替换的落点）

@@ -61,9 +61,14 @@ pub(crate) fn capture(app: &mut App, ui: &Ui<'_>, main: (f32, f32, f32, f32)) ->
     // 第一帧就把状态取空,第二帧渲染的是纯白背景——snapshot 取最后一帧,位图整张白。
     // 填一次槽(离屏 Context 首帧 relayout 多 pass,SnapshotApp 按 clone 读取,
     // 不消耗槽;此前 take 式读取让最后一 pass 拿到空,快照整张白)。
-    *SNAPSHOT.lock().ok()? = Some(crate::gallery::data::snapshot_state(app, mw));
-    ctx.frame(&mut target, &mut SnapshotApp);
-    ctx.frame(&mut target, &mut SnapshotApp);
+    let style = app.reading_style(ui.theme().is_dark());
+    let column = crate::preview::body_width::column_width(app.config.body_width)
+        .unwrap_or(crate::preview::body_width::STANDARD);
+    let thumb = crate::gallery::thumbnail::ThumbParams { style, column };
+    *SNAPSHOT.lock().ok()? = Some(crate::gallery::data::snapshot_state(app, mw, thumb));
+    let mut snapshot_app = SnapshotApp::default();
+    ctx.frame(&mut target, &mut snapshot_app);
+    ctx.frame(&mut target, &mut snapshot_app);
     *SNAPSHOT.lock().ok()? = None;
     let shot = target.snapshot();
     let count = (shot.width as usize) * (shot.height as usize);
@@ -81,8 +86,11 @@ pub(crate) fn capture(app: &mut App, ui: &Ui<'_>, main: (f32, f32, f32, f32)) ->
 /// 快照渲染的状态槽(帧首写入,离屏渲染帧内取走;不跨帧持有锁)。
 static SNAPSHOT: Mutex<Option<crate::gallery::data::SnapshotState>> = Mutex::new(None);
 
-/// 离屏渲染用的一次性 App:零字段('static 约束),状态来自全局槽。
-struct SnapshotApp;
+/// 离屏渲染用的一次性 App:状态来自全局槽；缩略状态只活在这两帧快照内。
+#[derive(Default)]
+struct SnapshotApp {
+    thumbs: crate::gallery::thumbnail::ThumbState,
+}
 
 impl cpui::App for SnapshotApp {
     fn ui(&mut self, ui: &mut Ui<'_>) {
@@ -103,7 +111,11 @@ impl cpui::App for SnapshotApp {
                     None => crate::gallery::debug_log("snapshot: EMPTY STATE"),
                 }
                 if let Some(state) = state {
-                    crate::gallery::render_grid(ui, &state.cards, state.body);
+                    let mut layer = crate::gallery::thumbnail::ThumbLayer {
+                        state: &mut self.thumbs,
+                        params: &state.thumb,
+                    };
+                    crate::gallery::render_grid(ui, &state.cards, state.body, Some(&mut layer));
                 }
             });
     }

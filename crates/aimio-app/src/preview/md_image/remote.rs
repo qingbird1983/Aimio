@@ -78,6 +78,12 @@ pub(crate) fn render(
                 Err(error) => Entry::Failed(error.message()),
             };
             remote.entries.insert(url.to_owned(), entry);
+        } else if colors.still {
+            // 缩略静态渲染：只用已缓存图，未命中给占位，不起线程不联网。
+            remote.entries.insert(
+                url.to_owned(),
+                Entry::Failed(t!("preview-image-offline").to_string()),
+            );
         } else {
             let (tx, rx) = mpsc::channel();
             let waker = ui.waker();
@@ -181,5 +187,63 @@ mod tests {
         remote.pruned_for = None;
         remote.clear();
         assert!(remote.entries.is_empty(), "session entries must be dropped");
+    }
+
+    /// Phase-7 A7：缩略静态模式未缓存的远程图直接占位，不起下载线程不联网。
+    #[test]
+    fn still_frames_show_cached_only_without_starting_downloads() {
+        struct Probe {
+            remote: RemoteImages,
+            lightbox: Lightbox,
+            player: GifPlayer,
+            colors: ReadingStyle,
+            url: String,
+        }
+        impl cpui::App for Probe {
+            fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
+                crate::preview::md_image::remote::render(
+                    ui,
+                    &self.url,
+                    "alt",
+                    &self.colors,
+                    &mut self.remote,
+                    ImageOptions {
+                        max_width: None,
+                        caption: true,
+                        compact: false,
+                    },
+                    &mut self.lightbox,
+                    &mut self.player,
+                );
+            }
+        }
+        let root = std::env::temp_dir().join(format!(
+            "aimio-thumb-offline-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).expect("temp dir");
+        let url = "https://example.invalid/never-download.png".to_owned();
+        let mut app = Probe {
+            remote: RemoteImages::default(),
+            lightbox: Lightbox::default(),
+            player: GifPlayer::default(),
+            colors: ReadingStyle::new(false, 16, 1.625),
+            url: url.clone(),
+        };
+        app.colors.still = true;
+        app.remote.configure(None, Some(root.clone()));
+        let mut harness = cpui_test::Harness::with(cpui_test::Setup::new().size(400, 300), app);
+        harness.settle();
+        assert!(
+            matches!(harness.app.remote.entries.get(&url), Some(Entry::Failed(_))),
+            "still mode must fail-closed offline instead of spawning a download"
+        );
+        let leaked: Vec<_> = std::fs::read_dir(&root).expect("read cache").collect();
+        assert!(leaked.is_empty(), "still mode must not write cache files");
+        std::fs::remove_dir_all(&root).ok();
     }
 }

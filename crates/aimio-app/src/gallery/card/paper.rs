@@ -4,8 +4,8 @@ use std::hash::{Hash, Hasher};
 
 use cpui::{Color, FillRule, Font, Painter, Rect};
 
-use super::thumb::{clamp_text, draw_preview};
-use super::{super::data::FolderDoc, Card};
+use super::super::data::FolderDoc;
+use super::thumb::clamp_text;
 
 /// 文件夹卡里的纸:0.8 卡宽 × 0.64 卡高、圆角 10、起始 x 偏移 0.10 卡宽(§3.2)。
 pub(super) const PAPER_W: f32 = 0.80;
@@ -30,7 +30,6 @@ pub(super) const PAPER_POSE: [[(f32, f32, f32); 2]; 3] = [
 /// + 前层标题与文本缩略 / 背层手绘草图条(§3.2、§3.3)。
 pub(super) fn paint_paper(
     p: &mut Painter<'_>,
-    card: &Card,
     doc: &FolderDoc,
     rect: Rect,
     tilt: f32,
@@ -65,24 +64,12 @@ pub(super) fn paint_paper(
     );
 
     if front {
-        // 前层(最新文档):标题 file_stem 12 bold + 正文文本缩略(pad 12;初版降级,
-        // Q-074 排版微缩后原位替换)。前纸恒不倾斜(tilt = 0),内容直接铺。
+        // 前层(最新文档):标题 file_stem 12 bold；正文缩略自 Phase-7 起由
+        // `gallery/thumbnail.rs` 以同管线矢量微缩叠在标题下(元素层,见 card.rs)。
         let pad = 12.;
         let title_font = Font::ui(12.).bold();
         let title = clamp_text(p, title_font, &doc.title, rect.w - pad * 2.);
         p.text(title_font, (rect.x + pad, rect.y + pad), title, ink);
-        let body_y = rect.y + pad + 16. + 8.;
-        draw_preview(
-            p,
-            &card.lines,
-            Rect::new(
-                rect.x + pad,
-                body_y,
-                rect.w - pad * 2.,
-                rect.bottom() - body_y,
-            ),
-            9.,
-        );
     } else {
         // 背层:手绘草图条(xorshift 种子 = 路径哈希;§3.3)。条不随纸旋转(≤3° 不可辨),
         // 但内缩 14px 避免条角在旋转后露出纸边。

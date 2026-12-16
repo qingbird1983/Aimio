@@ -171,8 +171,8 @@ pub(crate) fn render_block(
     if let Some(until) = copied_until {
         ui.request_repaint_after(until.saturating_sub(now));
     }
-    let hovered =
-        last_rect.is_some_and(|rect| ui.pointer().is_some_and(|(x, y)| rect.contains(x, y)));
+    let hovered = !colors.still
+        && last_rect.is_some_and(|rect| ui.pointer().is_some_and(|(x, y)| rect.contains(x, y)));
     let show_copy = hovered || copied;
 
     let lines = code
@@ -198,12 +198,13 @@ pub(crate) fn render_block(
     } else {
         colors.code_border
     };
+    let z = colors.typo.body.size / 16.;
     let card = ui
         .column()
         .w_fill()
         .rounded(spec.radius)
         .bg(colors.code_fill)
-        .shadow(8., 1.5, colors.code_shadow)
+        .shadow(8. * z, 1.5 * z, colors.code_shadow)
         .children_with_response(|ui| {
             ui.row()
                 .w_fill()

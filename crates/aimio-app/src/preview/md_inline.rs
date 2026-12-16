@@ -236,10 +236,11 @@ fn render_one_run(
                     ..style
                 },
             );
+            let z = colors.typo.body.size / 16.;
             run.font_scale(colors.typo.inline_code_ratio)
                 .bg(colors.inline_fill)
-                .bg_radius(4.0)
-                .pad_x(4.0)
+                .bg_radius(4.0 * z)
+                .pad_x(4.0 * z)
                 .text_color(colors.inline_text);
         }
         NodeKind::InlineMath { value } => {
@@ -370,8 +371,9 @@ fn apply_emphasis<'r>(
         run
     };
     let run = if style.italic { run.italic() } else { run };
+    let z = colors.typo.body.size / 16.;
     let run = if style.highlight {
-        run.bg(colors.highlight_bg).bg_radius(2.0)
+        run.bg(colors.highlight_bg).bg_radius(2.0 * z)
     } else {
         run
     };
@@ -379,8 +381,8 @@ fn apply_emphasis<'r>(
     let run = if style.kbd {
         run.font_scale(0.84)
             .bg(colors.code_header_fill)
-            .bg_radius(4.5)
-            .pad_x(3.5)
+            .bg_radius(4.5 * z)
+            .pad_x(3.5 * z)
             .border(colors.code_border, 1.0)
     } else {
         run

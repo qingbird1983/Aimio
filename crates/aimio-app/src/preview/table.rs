@@ -285,7 +285,9 @@ fn render_row(
                             .line_height(spec.line_height)
                             .text_size(spec.size)
                             .text_align(text_align(aligns[column]));
-                        if let Some(url) = element.selectable().clicked_key() {
+                        if !colors.still
+                            && let Some(url) = element.selectable().clicked_key()
+                        {
                             click_link(&url, links);
                         }
                     }
@@ -386,8 +388,8 @@ pub(crate) fn render(
     if let Some(until) = copied_until {
         ui.request_repaint_after(until.saturating_sub(now));
     }
-    let hovered =
-        last_rect.is_some_and(|rect| ui.pointer().is_some_and(|(x, y)| rect.contains(x, y)));
+    let hovered = !colors.still
+        && last_rect.is_some_and(|rect| ui.pointer().is_some_and(|(x, y)| rect.contains(x, y)));
     let show_copy = hovered || copied;
     let code_spec = &colors.typo.code;
 

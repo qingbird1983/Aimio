@@ -17,6 +17,7 @@ preview-mermaid-parse-failed = Mermaid 解析失败: { $reason }
 preview-mermaid-too-many-edges = Mermaid 连线过多
 preview-image-loading = 图片加载中…
 preview-image-load-failed = 图片加载失败: { $reason }
+preview-image-offline = 仅显示已缓存图片
 preview-svg-unsupported = SVG 暂不支持: { $feature }
 preview-lightbox-close = 关闭图片预览
 preview-lightbox-zoom-in = 放大

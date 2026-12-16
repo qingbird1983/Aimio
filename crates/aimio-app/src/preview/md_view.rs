@@ -68,7 +68,9 @@ pub(crate) fn render_document(
     window: &mut BlockWindow,
     offset: f32,
     code: &mut code::CodeCtx<'_>,
+    viewport: (f32, f32),
 ) -> OutlineMap {
+    let (view_h, overscan) = viewport;
     // 脚注索引由调用方填好（App 在解析落地时构建一次；每帧全树重建是审计 13·21 的
     // 空烧源，`render_markdown` 的单段索引例外——树小，按段覆盖）。
     let mut map = OutlineMap {
@@ -79,7 +81,7 @@ pub(crate) fn render_document(
         link_jump: None,
         link_action: None,
     };
-    let plan = window.plan(doc, offset, ui.window_size().1, &colors.typo);
+    let plan = window.plan_overscan(doc, offset, view_h, overscan, &colors.typo);
     let stable = window.same_range(plan.start, plan.end);
     let blocks = doc.blocks();
     // 标题位置与跳转都用全量前缀和(含未渲染块的估计高度):目录不必等目标块进入窗口。
@@ -454,7 +456,9 @@ fn render_heading(
         .line_height(spec.line_height)
         .text_size(spec.size)
         .text_align(colors.block_align);
-    if let Some(url) = element.selectable().clicked_key() {
+    if !colors.still
+        && let Some(url) = element.selectable().clicked_key()
+    {
         click_link(&url, links);
     }
 }
@@ -477,7 +481,9 @@ pub(crate) fn render_runs_paragraph(
         .line_height(colors.typo.body.line_height)
         .text_size(colors.typo.body.size)
         .text_align(colors.block_align);
-    if let Some(url) = element.selectable().clicked_key() {
+    if !colors.still
+        && let Some(url) = element.selectable().clicked_key()
+    {
         click_link(&url, links);
     }
 }

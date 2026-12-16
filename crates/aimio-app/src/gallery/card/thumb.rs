@@ -1,11 +1,13 @@
-//! 卡内缩略(§4):文档卡白纸、文本缩略行、估宽截断。
+//! 卡内缩略(§4):文档卡白纸、标题、估宽截断。
+//!
+//! 正文缩略内容自 Phase-7 起由 `gallery/thumbnail.rs` 以同管线矢量微缩绘制
+//! (元素树叠在纸面缩略区),本文件只保留纸张/标题等 canvas 绘制。
 
 use cpui::{Color, Font, Painter, Rect};
 
-use super::super::data::{LineKind, PreviewLine};
-use super::card_rect;
+use super::super::data::Card;
 use super::folder::paint_soft_shadow;
-use super::{CARD_RADIUS, Card, DOCUMENT_RISE};
+use super::{CARD_RADIUS, DOCUMENT_RISE, card_rect};
 
 /// 文档纸 + 标题 + 正文缩略(accent 悬停边框 + 轻微上浮/柔和阴影;§4)。
 pub(super) fn paint_document(p: &mut Painter<'_>, card: &Card, flap: f32) {
@@ -35,56 +37,6 @@ pub(super) fn paint_document(p: &mut Painter<'_>, card: &Card, flap: f32) {
     let title_font = Font::ui(15.);
     let title = clamp_text(p, title_font, &card.name, rect.w - 32.);
     p.text(title_font, (rect.x + 16., rect.y + 16.), title, ink);
-
-    draw_preview(
-        p,
-        &card.lines,
-        Rect::new(rect.x + 16., rect.y + 42., rect.w - 32., rect.h - 56.),
-        9.,
-    );
-}
-
-/// 在纸上按块类型铺缩略行:标题加重、列表带点、引用带竖线、代码带底。
-pub(super) fn draw_preview(p: &mut Painter<'_>, lines: &[PreviewLine], area: Rect, size: f32) {
-    let (ink, muted, wash) = {
-        let theme = p.theme();
-        (theme.foreground, theme.muted_foreground, theme.muted)
-    };
-    let (x, width, bottom) = (area.x, area.w, area.y + area.h);
-    let mut y = area.y;
-    for (index, line) in lines.iter().enumerate() {
-        let (font, color, indent, rise) = match line.kind {
-            // 第一行常是文档标题:比正文大一号,与文件名区分。
-            LineKind::Heading if index == 0 => (Font::ui(size + 3.).bold(), ink, 0., 3.),
-            LineKind::Heading => (Font::ui(size + 1.5).bold(), ink, 0., 2.),
-            LineKind::Bullet => (Font::ui(size), ink, 7., 0.),
-            LineKind::Quote => (Font::ui(size), muted, 7., 0.),
-            LineKind::Code => (Font::mono(size), ink, 4., 0.),
-            LineKind::Text => (Font::ui(size), ink, 0., 0.),
-        };
-        let stride = size * 1.5 + rise;
-        if y + stride > bottom {
-            break;
-        }
-        match line.kind {
-            LineKind::Bullet => {
-                p.rounded(Rect::new(x + 2., y + size * 0.45, 2.4, 2.4), 1.2, muted);
-            }
-            LineKind::Quote => {
-                p.rect(
-                    Rect::new(x, y + 1., 1.5, (stride - 4.).max(2.)),
-                    muted.alpha(0.6),
-                );
-            }
-            LineKind::Code => {
-                p.rounded(Rect::new(x - 2., y - 1., width + 4., stride - 1.), 2., wash);
-            }
-            _ => {}
-        }
-        let text = clamp_text(p, font, &line.text, width - indent);
-        p.text(font, (x + indent, y), text, color);
-        y += stride;
-    }
 }
 
 /// 白纸:1px 边 + 内缩纸面(叠纸的边因此可见)。

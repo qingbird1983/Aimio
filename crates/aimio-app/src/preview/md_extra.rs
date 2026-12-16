@@ -17,7 +17,15 @@ pub(crate) fn render_frontmatter(ui: &mut Ui<'_>, value: &str, colors: &ReadingS
         .unwrap_or("")
         .trim()
         .to_owned();
-    ui.row().w_fill().items_center().gap(4).children(|ui| {
+    let z = colors.typo.body.size / 16.;
+    if colors.still {
+        // 缩略静态：元数据不声明折叠按钮（界面控件尺寸不随正文缩放），只留摘要行。
+        ui.text(summary)
+            .text_size(colors.typo.caption_size)
+            .text_color(colors.caption);
+        return;
+    }
+    ui.row().w_fill().items_center().gap(4. * z).children(|ui| {
         if ui
             .button("")
             .ghost()
@@ -50,13 +58,13 @@ pub(crate) fn render_frontmatter(ui: &mut Ui<'_>, value: &str, colors: &ReadingS
         .rounded(spec.fallback_radius)
         .px(spec.fallback_pad_x)
         .py(spec.fallback_pad_y)
-        .gap(2)
+        .gap(2. * z)
         .children(|ui| {
             for line in value.lines() {
                 let Some((key, val)) = line.split_once(':') else {
                     continue;
                 };
-                ui.row().w_fill().gap(8).children(|ui| {
+                ui.row().w_fill().gap(8. * z).children(|ui| {
                     ui.text(key.trim().to_owned()).text_color(colors.caption);
                     ui.text(val.trim().to_owned()).text_color(colors.text);
                 });

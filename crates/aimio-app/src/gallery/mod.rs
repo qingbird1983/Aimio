@@ -143,6 +143,15 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             .collect();
         let gap = frame.gap;
         let card_w = frame.card_w;
+        // 矢量缩略参数：当前阅读偏好 + 当前正文列宽（全宽档按标准 820）。
+        let thumb_style = app.reading_style(ui.theme().is_dark());
+        let thumb_column = crate::preview::body_width::column_width(app.config.body_width)
+            .unwrap_or(crate::preview::body_width::STANDARD);
+        let thumb_params = thumbnail::ThumbParams {
+            style: thumb_style,
+            column: thumb_column,
+        };
+        let mut thumb_state = std::mem::take(&mut app.gallery_thumbs);
 
         let (_, scroll_area) = ui.scroll().w_fill().h_fill().children_with_response(|ui| {
             ui.column()
@@ -191,6 +200,10 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                 .h(height)
                                 .opacity(slot.progress * fade)
                                 .children(|ui| {
+                                    let mut layer = thumbnail::ThumbLayer {
+                                        state: &mut thumb_state,
+                                        params: &thumb_params,
+                                    };
                                     let hit = card_view(
                                         ui,
                                         &slot.card,
@@ -198,6 +211,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                         height,
                                         reduced,
                                         CardButtons::for_card(slot.card.dir),
+                                        Some(&mut layer),
                                     );
                                     // 转场意图:按住卡片登记(帧首先捕获旧画面;§7.1)。
                                     // 文件夹卡 = 宫格内导航;文档卡 = 打开阅读页(只旧画面淡出)。
@@ -265,6 +279,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                     }
                 });
         });
+        app.gallery_thumbs = thumb_state;
         if reset_scroll {
             ui.set_scroll_offset(&scroll_area, 0.);
             app.gallery_scroll = 0.;
@@ -311,87 +326,6 @@ struct SlotView {
     progress: f32,
     slide_dx: f32,
     exiting: bool,
-}
-
-/// 网格几何(gallery-cards §1):列数、卡宽、纸高、行高。
-pub(crate) struct GridGeometry {
-    pub(crate) gap: f32,
-    pub(crate) cols: usize,
-    pub(crate) card_w: f32,
-    pub(crate) paper_h: f32,
-    pub(crate) row_h: f32,
-}
-
-/// 由网格体宽与是否含文件夹层推导几何:目标列宽 240(宽)/160(窄)、断点 200,
-/// 宽 ≥4 列、窄 1~3 列;行高在有文件夹层时 ×1/0.94。
-pub(crate) fn grid_geometry(body: f32, has_folders: bool) -> GridGeometry {
-    let gap = if has_folders {
-        FOLDER_GAP
-    } else {
-        DOCUMENT_GAP
-    };
-    let capacity = |width: f32| ((body + gap) / (width + gap)).floor() as usize;
-    let cols = if capacity(200.) >= 4 {
-        capacity(240.).max(4)
-    } else {
-        capacity(160.).clamp(1, 3)
-    };
-    let card_w = ((body - gap * (cols - 1) as f32) / cols as f32)
-        .floor()
-        .max(1.);
-    let paper_h = card_w * CARD_RATIO;
-    let row_h = if has_folders { paper_h / 0.94 } else { paper_h };
-    GridGeometry {
-        gap,
-        cols,
-        card_w,
-        paper_h,
-        row_h,
-    }
-}
-
-/// 宫格网格的纯渲染(真实页与转场快照同一条管线;动作/交互在真实页外层处理)。
-pub(crate) fn render_grid(ui: &mut Ui<'_>, cards: &[Card], body: f32) {
-    if cards.is_empty() {
-        ui.column()
-            .w_fill()
-            .h_fill()
-            .items_center()
-            .justify_center()
-            .children(|ui| {
-                ui.text(t!("workspace-gallery-empty")).muted();
-            });
-        return;
-    }
-    let has_folders = cards.iter().any(|card| card.dir);
-    let grid = grid_geometry(body, has_folders);
-    ui.column()
-        .w_fill()
-        .pt(GRID_PAD_Y)
-        .pb(GRID_PAD_Y)
-        .gap(grid.gap)
-        .children(|ui| {
-            for row in cards.chunks(grid.cols) {
-                ui.row()
-                    .w_fill()
-                    .px(ROW_PAD)
-                    .gap(grid.gap)
-                    .items_end()
-                    .children(|ui| {
-                        for card in row {
-                            let height = if card.dir { grid.row_h } else { grid.paper_h };
-                            card_view(
-                                ui,
-                                card,
-                                grid.card_w,
-                                height,
-                                false,
-                                CardButtons::for_card(card.dir),
-                            );
-                        }
-                    });
-            }
-        });
 }
 
 /// 卡片的菜单目标(文件夹 / 文档;右键与「⋯」共用)。
@@ -579,10 +513,13 @@ pub(crate) fn exit_anchor(
 /// 一张卡片(渲染阶段只读;点击/菜单在外层处理)。
 mod card;
 pub(crate) mod data;
+mod grid;
+pub(crate) use grid::{grid_geometry, render_grid};
 pub(crate) mod layout;
 pub(crate) mod motion;
 pub(crate) mod rebuild;
 pub(crate) mod snapshot;
+pub(crate) mod thumbnail;
 pub(crate) mod transition;
 
 use card::{CardButtons, card_ghost, card_view};

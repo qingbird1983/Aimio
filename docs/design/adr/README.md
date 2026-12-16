@@ -30,10 +30,11 @@ ADR 记录**一次重大决策**的背景、决定、理由与后果——回答
 | 编号 | 日期 | 标题 | 状态 | 一行结论 |
 |---|---|---|---|---|
 | [ADR-0001](ADR-0001-cpui-replatform.md) | 2026-12-12 | UI 栈换 cpui——GPUI→cpui 映射与降级决策 | 生效 | 逻辑层原样迁入;UI 层 cpui 重写(thread+mpsc+Waker,禁 tokio);毛玻璃/缩略快照/富编辑器/公式图表列为已知降级 |
-| [ADR-0002](ADR-0002-offscreen-via-cpui-test.md) | 2026-12-12 | 离屏渲染能力采用 cpui-test Harness | 生效 | cpui-test 官方无窗口渲染(自检工具 shot + 宫格真快照管线);ADR-0001 的缩略快照降级项升级,其余降级不变 |
+| [ADR-0002](ADR-0002-offscreen-via-cpui-test.md) | 2026-12-12 | 离屏渲染能力采用 cpui-test Harness | 部分被 ADR-0009 取代 | cpui-test 官方无窗口渲染(自检工具 shot + 宫格真快照管线);宫格快照部分被 ADR-0009 取代,shot 用途保留 |
 | [ADR-0003](ADR-0003-markdown-rendering-upgrade.md) | 2026-12-15 | Markdown 渲染升级路线:保留 markdown-rs、环节拆分与新依赖 | 已被 ADR-0004 取代 | 保留 markdown-rs AST + preview 分发器/环节拆分;tree-sitter 8 语言、katex-rs 自绘、pele-rs+resvg、远程图片经 aimio-update;体验增强五项纳入 Phase-3 |
 | [ADR-0004](ADR-0004-self-built-markdown-upgrade.md) | 2026-12-15 | Markdown 能力升级改走自研/适配路线(取代 ADR-0003) | 生效 | 保留 markdown-rs + 环节拆分;自研词法高亮(plinth-syntax 适配)、TeX 子集、Mermaid/SVG 子集 + cpui canvas;仅引 gif/roxmltree + KaTeX OFL 字体;排版对齐 ArcMD/Quiet.md |
 | [ADR-0005](ADR-0005-i18n-via-cpui-fluent.md) | 2026-12-15 | i18n 迁到 cpui 官方 Fluent | 被 ADR-0008 取代 | 启用 cpui i18n feature;`.ftl` + `t!` + `ui.set_language`;源语言 zh-CN;逻辑层不产出界面文案;`aimio-i18n` 收缩后删除 |
 | [ADR-0006](ADR-0006-theme-via-cpui-appearance.md) | 2026-12-15 | 主题与外观走 cpui 官方 themes/Appearance | 生效 | 亮/暗两套 + `Appearance`(默认 System);设置页三档;`with_*` 入口;阅读明暗取 `ui.theme().is_dark()`;文本缩放接入阅读排版 |
 | [ADR-0007](ADR-0007-cpui-dependency-for-remote.md) | 2026-12-15 | cpui 依赖的远端获取方式 | 生效 | 推送前 vendor 固定快照到 `third_party/cpui`(相对 path,保留 Apache-2.0);长期上游发版后切 crates.io;否决绝对 path/固定本机路径 |
 | [ADR-0008](ADR-0008-i18n-crate-aligned-with-winc-plinth.md) | 2026-12-16 | 界面文案用自建 `aimio-i18n`（Fluent catalog，对齐 Winc/plinth 格式） | 生效 | 独立 i18n crate;`locales/<tag>/<区域>.ftl`;`t!` 无参返回 `&'static str`;`Locale`/`LocaleChoice`(auto);cpui 框架文案经 `Options::locale`/`ui.set_locale` 桥接;取代 ADR-0005 |
+| [ADR-0009](ADR-0009-gallery-vector-thumbnails.md) | 2026-12-16 | 宫格卡片缩略采用同管线矢量微缩（否决位图快照） | 生效 | 复用正文渲染管线以缩放后的 Typography 在卡片内实时矢量重绘页首一屏；无位图/无截图缓存；排版跟随当前阅读偏好与主题；移除旧文本缩略；部分取代 ADR-0002 |

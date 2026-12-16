@@ -130,17 +130,26 @@ pub(crate) fn render_block(
                 .pt(pad)
                 .pb(pad)
                 .children(|ui| {
-                    ui.canvas(width, height)
+                    let canvas = ui.canvas(width, height);
+                    let canvas = if colors.still {
+                        canvas.pointer_events_none()
+                    } else {
+                        canvas
+                    };
+                    canvas
                         .aria_label(label)
                         .paint(move |p| paint::draw(p, &layout, &system));
                 });
         }
         Err(error) => {
             let message = error_message(&error);
-            ui.column().w_fill().gap(6).children(|ui| {
-                ui.text(format!("⚠ {message}")).text_color(colors.caption);
-                code::render_fallback(ui, source, colors);
-            });
+            ui.column()
+                .w_fill()
+                .gap(6. * colors.typo.body.size / 16.)
+                .children(|ui| {
+                    ui.text(format!("⚠ {message}")).text_color(colors.caption);
+                    code::render_fallback(ui, source, colors);
+                });
         }
     }
 }

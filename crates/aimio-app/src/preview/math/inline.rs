@@ -76,6 +76,17 @@ pub(crate) fn render_paragraph(
     let height = lines.len().max(1) as f32 * line_height;
     let base = system.metrics(Font::ui(style.size));
     let baseline = (line_height - (base.ascent + base.descent)) / 2.0 + base.ascent;
+    if colors.still {
+        // 缩略静态：只画无选区、禁命中（不注册交互画布）。
+        let label = doc.slice(node).trim().to_owned();
+        ui.canvas(Sizing::FILL, height)
+            .pointer_events_none()
+            .aria_label(label)
+            .paint(|p| {
+                layout::draw_lines(p, &lines, line_height, baseline, &system, None);
+            });
+        return;
+    }
     let (block_start, block_end) = block_source_range(doc, node);
     let key = ("math-inline-selection", node.range().start);
     let pointer = ui.pointer();
@@ -162,12 +173,15 @@ pub(crate) fn render_cell(
     let base = system.metrics(Font::ui(style.size));
     let baseline = (line_height - (base.ascent + base.descent)) / 2.0 + base.ascent;
     let label = doc.slice(cell).trim().to_owned();
-    let _ = ui
-        .canvas(Sizing::FILL, height)
-        .aria_label(label)
-        .paint(|p| {
-            layout::draw_lines(p, &lines, line_height, baseline, &system, None);
-        });
+    let canvas = ui.canvas(Sizing::FILL, height);
+    let canvas = if colors.still {
+        canvas.pointer_events_none()
+    } else {
+        canvas
+    };
+    let _ = canvas.aria_label(label).paint(|p| {
+        layout::draw_lines(p, &lines, line_height, baseline, &system, None);
+    });
     height
 }
 

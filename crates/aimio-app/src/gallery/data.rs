@@ -1,7 +1,8 @@
-//! 宫格数据层:卡片模型、扫描树查找、目录纸源收集、文本缩略解析、快照状态。
+//! 宫格数据层:卡片模型、扫描树查找、目录纸源收集、转场快照状态。
 //!
-//! 数值与行为规格见 [gallery-cards.md](docs/design/ui/gallery-cards.md)(§3.1 纸源、
-//! PREVIEW_LINES 缩略);渲染在 `gallery.rs`(网格)与 `gallery/card.rs`(卡片)。
+//! 数值与行为规格见 [gallery-cards.md](docs/design/ui/gallery-cards.md)(§3.1 纸源);
+//! 缩略内容由 `gallery/thumbnail.rs` 以正文同管线实时矢量绘制(Phase-7,旧文本缩略已移除);
+//! 渲染在 `gallery.rs`(网格)与 `gallery/card.rs`(卡片)。
 
 use aimio_i18n::t;
 use std::path::{Path, PathBuf};
@@ -9,9 +10,6 @@ use std::time::SystemTime;
 
 use crate::app::App;
 use crate::workspace::{Entry, Kind};
-
-/// 缩略最多抓几行非空正文。
-pub(crate) const PREVIEW_LINES: usize = 24;
 
 /// 当前宫格目录(栈顶;空栈 = 第一工作区根)。
 pub(crate) fn current_dir(app: &App) -> Option<PathBuf> {
@@ -53,10 +51,16 @@ pub(crate) struct SnapshotState {
     pub(crate) cards: Vec<Card>,
     /// 网格体宽(主区宽 − 行级左右边距)。
     pub(crate) body: f32,
+    /// 矢量缩略参数（快照与实时页同口径）。
+    pub(crate) thumb: crate::gallery::thumbnail::ThumbParams,
 }
 
 /// 克隆当前宫格页的窄渲染状态(转场快照用;gallery-cards §7.1)。
-pub(crate) fn snapshot_state(app: &mut App, main_width: f32) -> SnapshotState {
+pub(crate) fn snapshot_state(
+    app: &mut App,
+    main_width: f32,
+    thumb: crate::gallery::thumbnail::ThumbParams,
+) -> SnapshotState {
     let cards: Vec<Card> = entries_for(app)
         .iter()
         .map(|entry| card_data(app, entry))
@@ -64,6 +68,7 @@ pub(crate) fn snapshot_state(app: &mut App, main_width: f32) -> SnapshotState {
     SnapshotState {
         cards,
         body: (main_width - crate::gallery::ROW_PAD * 2.).max(160.),
+        thumb,
     }
 }
 
@@ -77,8 +82,6 @@ pub(crate) struct Card {
     pub(crate) count_label: String,
     /// 文件夹卡的纸源(mtime 新→旧,≤3 层;gallery-cards §3.1)。
     pub(crate) papers: Vec<FolderDoc>,
-    /// 正文缩略行(文件夹卡取前纸的,文档卡取自己的)。
-    pub(crate) lines: Vec<PreviewLine>,
 }
 
 /// 文件夹卡的纸源:目录内最新的一批文档(前层是最新修改的)。
@@ -152,22 +155,6 @@ pub(crate) fn walk_md_files(
             files.push((modified, path));
         }
     }
-}
-
-/// 缩略行:块类型决定字重 / 缩进 / 装饰。
-#[derive(Clone, PartialEq)]
-pub(crate) struct PreviewLine {
-    pub(crate) kind: LineKind,
-    pub(crate) text: String,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum LineKind {
-    Heading,
-    Bullet,
-    Quote,
-    Code,
-    Text,
 }
 
 /// 当前目录的直接子项(从扫描树摘出;目录在前)。
@@ -258,15 +245,6 @@ pub(crate) fn card_data(app: &mut App, entry: &GalleryEntry) -> Card {
         }
         Kind::File => (false, 0, Vec::new()),
     };
-    // 前纸 = 最新文档;文档卡前纸 = 自己。
-    let front = papers
-        .first()
-        .map(|doc| doc.path.clone())
-        .or_else(|| matches!(entry.kind, Kind::File).then(|| entry.path.clone()));
-    let lines = front
-        .as_deref()
-        .map(|path| cached_preview(app, path))
-        .unwrap_or_default();
     let count_label = t!("workspace-gallery-item-count", count = count).to_string();
     Card {
         path: entry.path.clone(),
@@ -274,7 +252,6 @@ pub(crate) fn card_data(app: &mut App, entry: &GalleryEntry) -> Card {
         name: display_name(entry),
         count_label,
         papers,
-        lines,
     }
 }
 
@@ -286,156 +263,17 @@ pub(crate) fn display_name(entry: &GalleryEntry) -> String {
     }
 }
 
-/// 读卡片缩略行;mtime 未变时复用缓存(宫格每帧只读新文件)。
-pub(crate) fn cached_preview(app: &mut App, path: &Path) -> Vec<PreviewLine> {
-    let modified: Option<SystemTime> = std::fs::metadata(path)
-        .and_then(|meta| meta.modified())
-        .ok();
-    let mut cache = app.gallery_previews.lock().expect("preview cache");
-    if let Some((stamp, lines)) = cache.get(path)
-        && *stamp == modified
-    {
-        return lines.clone();
-    }
-    let lines = read_preview(path);
-    cache.insert(path.to_owned(), (modified, lines.clone()));
-    lines
-}
-
-/// 目录栈变化后回收不再会被消费的卡片缓存(`gallery_previews` / `folder_docs`
+/// 目录栈变化后回收不再会被消费的卡片缓存(`folder_docs`
 /// 原来跨目录切换只增不减,长期驻内存)。
 ///
 /// 保留当前栈链(当前目录 + 祖先,面包屑返回常用)子树内的条目。转场不受影响:
 /// 旧画面在栈变化**前**(旧目录还是栈顶)由帧首捕获,新画面用新栈顶,捕获时
 /// 两者的数据都在链上;被截断分支的缓存等再次进入时按 mtime / 代次现算。
+/// 矢量缩略的解析/窗口缓存由 `gallery/thumbnail.rs` 按上限自管。
 pub(crate) fn prune_offscreen_caches(app: &mut App) {
     let on_chain = |path: &Path| app.gallery_stack.iter().any(|top| path.starts_with(top));
-    app.gallery_previews
-        .lock()
-        .expect("preview cache")
-        .retain(|path, _| on_chain(path));
     // 纸源键 = 曾经的栈顶目录的直接子目录,恒在某次栈顶的子树内。
     app.folder_docs.retain(|dir, _| on_chain(dir));
-}
-
-/// 文件头 4KB 里的缩略行:按块类型保留层级(标题 / 列表 / 引用 / 代码 / 正文)。
-pub(crate) fn read_preview(path: &Path) -> Vec<PreviewLine> {
-    use std::io::Read;
-
-    let Ok(mut file) = std::fs::File::open(path) else {
-        return Vec::new();
-    };
-    let mut buffer = [0u8; 4096];
-    let Ok(read) = file.read(&mut buffer) else {
-        return Vec::new();
-    };
-    let text = String::from_utf8_lossy(&buffer[..read]);
-    let mut raw: Vec<&str> = text.split('\n').collect();
-    if read == buffer.len() {
-        // 末尾可能是半个 UTF-8 字符,丢掉。
-        raw.pop();
-    }
-    let mut out = Vec::new();
-    let mut fenced = false;
-    for line in raw {
-        if out.len() >= PREVIEW_LINES {
-            break;
-        }
-        let line = line.trim();
-        if line.starts_with("```") {
-            fenced = !fenced;
-            continue;
-        }
-        if fenced {
-            if !line.is_empty() {
-                out.push(PreviewLine {
-                    kind: LineKind::Code,
-                    text: clip(line),
-                });
-            }
-            continue;
-        }
-        if let Some(parsed) = parse_line(line) {
-            out.push(parsed);
-        }
-    }
-    out
-}
-
-/// 一行的块类型。
-pub(crate) fn parse_line(line: &str) -> Option<PreviewLine> {
-    if line.is_empty() || line.starts_with("---") || line.starts_with("***") {
-        return None;
-    }
-    if let Some(rest) = line.strip_prefix('#') {
-        let text = clip(rest.trim_start_matches('#'));
-        return (!text.is_empty()).then_some(PreviewLine {
-            kind: LineKind::Heading,
-            text,
-        });
-    }
-    if let Some(rest) = line.strip_prefix('>') {
-        let text = clip(rest);
-        return (!text.is_empty()).then_some(PreviewLine {
-            kind: LineKind::Quote,
-            text,
-        });
-    }
-    for marker in ["- ", "* ", "+ "] {
-        if let Some(rest) = line.strip_prefix(marker) {
-            return Some(PreviewLine {
-                kind: LineKind::Bullet,
-                text: clip(rest),
-            });
-        }
-    }
-    // 有序列表:1. / 1)
-    if let Some(dot) = line.find(['.', ')'])
-        && dot > 0
-        && dot <= 3
-        && line[..dot].chars().all(|c| c.is_ascii_digit())
-    {
-        let text = clip(line[dot + 1..].trim_start());
-        return (!text.is_empty()).then_some(PreviewLine {
-            kind: LineKind::Bullet,
-            text,
-        });
-    }
-    // 表格行:竖向拼成一排字段。
-    if line.starts_with('|') {
-        let cells: Vec<&str> = line
-            .split('|')
-            .map(str::trim)
-            .filter(|cell| !cell.is_empty() && !cell.chars().all(|c| c == '-'))
-            .collect();
-        if !cells.is_empty() {
-            return Some(PreviewLine {
-                kind: LineKind::Text,
-                text: clip(&cells.join(" · ")),
-            });
-        }
-    }
-    Some(PreviewLine {
-        kind: LineKind::Text,
-        text: clip(line),
-    })
-}
-
-/// 去掉行内标记,超长截断。
-pub(crate) fn clip(text: &str) -> String {
-    let inline = text
-        .replace("**", "")
-        .replace("__", "")
-        .replace("~~", "")
-        .replace('`', "")
-        .replace("![", "")
-        .replace("](", " ");
-    inline
-        .chars()
-        .take(60)
-        .collect::<String>()
-        .trim()
-        .to_owned()
 }
 
 #[cfg(test)]

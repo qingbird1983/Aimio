@@ -298,22 +298,31 @@ pub(crate) fn draw_content(
     player: &mut gif::GifPlayer,
 ) {
     let available = ui.available_width();
+    // 缩略静态模式：图片自然尺寸与 HTML 宽度规格同乘 z（与字/间距同比例）；
+    // 普通模式 z = 1 时与原逻辑完全一致。
+    let z = if colors.still {
+        colors.typo.body.size / 16.
+    } else {
+        1.0
+    };
     let max = options
         .max_width
+        .map(|width| width * z)
         .unwrap_or(colors.typo.image_max_width)
         .min(available)
         .max(1.0);
     let (width, height) = content.size();
-    let scale = if width > 0.0 {
+    let natural = (width * z, height * z);
+    let scale = if natural.0 > 0.0 {
         if options.max_width.is_some() {
-            max / width
+            max / natural.0
         } else {
-            (max / width).min(1.0)
+            (max / natural.0).min(1.0)
         }
     } else {
-        1.0
+        z
     };
-    let display = (width * scale, height * scale);
+    let display = (natural.0 * scale, natural.1 * scale);
     match content {
         ImageContent::Bitmap(bitmap) => {
             let open_content = ImageContent::Bitmap(bitmap.clone());
@@ -329,10 +338,14 @@ pub(crate) fn draw_content(
             );
         }
         ImageContent::Gif(animation) => {
-            let key = Rc::as_ptr(&animation) as *const () as usize;
-            let now = ui.elapsed().as_secs_f64();
-            let reduce = ui.theme().motion <= 0.0;
-            let (index, wait) = player.advance(&animation, key, now, reduce);
+            let (index, wait) = if colors.still {
+                (0, None)
+            } else {
+                let key = Rc::as_ptr(&animation) as *const () as usize;
+                let now = ui.elapsed().as_secs_f64();
+                let reduce = ui.theme().motion <= 0.0;
+                player.advance(&animation, key, now, reduce)
+            };
             let bitmap = animation
                 .frames
                 .get(index)
@@ -353,8 +366,9 @@ pub(crate) fn draw_content(
             }
         }
         ImageContent::Svg(doc) => {
-            let canvas_w = (doc.width * scale).max(1.0);
-            let canvas_h = (doc.height * scale).max(1.0);
+            let draw_scale = scale * z;
+            let canvas_w = (doc.width * draw_scale).max(1.0);
+            let canvas_h = (doc.height * draw_scale).max(1.0);
             let system = ui.font_system().clone();
             let label = if alt.is_empty() {
                 "SVG".to_owned()
@@ -362,18 +376,21 @@ pub(crate) fn draw_content(
                 alt.to_owned()
             };
             let open = ImageContent::Svg(doc.clone());
+            let z = colors.typo.body.size / 16.;
             let frame = |ui: &mut Ui<'_>| {
-                let response = ui
-                    .canvas(canvas_w, canvas_h)
-                    .rounded(8.)
-                    .aria_label(label.clone())
-                    .paint(move |p| {
-                        svg::paint(p, &doc, (0.0, 0.0), scale, &system);
-                    });
-                if response.clicked() {
+                let canvas = ui.canvas(canvas_w, canvas_h).rounded(8. * z);
+                let canvas = if colors.still {
+                    canvas.pointer_events_none()
+                } else {
+                    canvas
+                };
+                let response = canvas.aria_label(label.clone()).paint(move |p| {
+                    svg::paint(p, &doc, (0.0, 0.0), draw_scale, &system);
+                });
+                if !colors.still && response.clicked() {
                     lightbox.open(open.clone(), alt.to_owned());
                 }
-                if response.hovered() {
+                if !colors.still && response.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
                 }
             };
@@ -386,15 +403,19 @@ pub(crate) fn draw_content(
                 }
             };
             if options.compact {
-                ui.column().gap(2.).children(|ui| {
+                ui.column().gap(2. * z).children(|ui| {
                     frame(ui);
                     caption(ui);
                 });
             } else {
-                ui.column().w_fill().items_center().gap(8.).children(|ui| {
-                    frame(ui);
-                    caption(ui);
-                });
+                ui.column()
+                    .w_fill()
+                    .items_center()
+                    .gap(8. * z)
+                    .children(|ui| {
+                        frame(ui);
+                        caption(ui);
+                    });
             }
         }
     }
@@ -421,38 +442,43 @@ fn draw_bitmap(
                 .line_height(body_spec.line_height);
         }
     };
+    let z = colors.typo.body.size / 16.;
     let mut frame = |ui: &mut Ui<'_>| {
         // overflow_hidden 的容器需要显式宽高，否则裁切矩形为空把位图整张裁掉。
         ui.column()
             .w(display.0)
             .h(display.1)
-            .rounded(8.)
+            .rounded(8. * z)
             .overflow_hidden()
-            .shadow(10., 2., colors.image_shadow)
+            .shadow(10. * z, 2. * z, colors.image_shadow)
             .children(|ui| {
                 let response = ui
                     .image(bitmap)
                     .size(display.0, display.1)
                     .alt(alt.to_owned())
                     .response();
-                if response.clicked() {
+                if !colors.still && response.clicked() {
                     lightbox.open(open_content.clone(), alt.to_owned());
                 }
-                if response.hovered() {
+                if !colors.still && response.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
                 }
             });
     };
     if options.compact {
-        ui.column().gap(2.).children(|ui| {
+        ui.column().gap(2. * z).children(|ui| {
             frame(ui);
             caption(ui);
         });
     } else {
-        ui.column().w_fill().items_center().gap(8.).children(|ui| {
-            frame(ui);
-            caption(ui);
-        });
+        ui.column()
+            .w_fill()
+            .items_center()
+            .gap(8. * z)
+            .children(|ui| {
+                frame(ui);
+                caption(ui);
+            });
     }
 }
 
@@ -465,9 +491,15 @@ pub(crate) fn render_placeholder(
     message: Option<String>,
     compact: bool,
 ) {
+    let z = colors.typo.body.size / 16.;
     if compact {
-        ui.column().gap(2).children(|ui| {
-            ui.icon(IconName::FileImage);
+        ui.column().gap(2. * z).children(|ui| {
+            // 缩略静态：占位图标按同一比例缩放；普通模式保持默认图标尺寸。
+            if colors.still {
+                let _ = ui.icon(IconName::FileImage).size(16. * z);
+            } else {
+                let _ = ui.icon(IconName::FileImage);
+            }
             if let Some(message) = message {
                 ui.text(message)
                     .text_color(colors.caption)
@@ -479,14 +511,18 @@ pub(crate) fn render_placeholder(
     ui.column()
         .w_fill()
         .items_center()
-        .gap(4)
-        .py(8.)
-        .rounded(8.)
+        .gap(4. * z)
+        .py(8. * z)
+        .rounded(8. * z)
         .border(1., colors.border)
         .border_dashed()
         .children(|ui| {
-            ui.row().gap(6).children(|ui| {
-                ui.icon(IconName::FileImage);
+            ui.row().gap(6. * z).children(|ui| {
+                if colors.still {
+                    let _ = ui.icon(IconName::FileImage).size(16. * z);
+                } else {
+                    let _ = ui.icon(IconName::FileImage);
+                }
                 ui.text(format!(
                     "{}({url})",
                     if alt.is_empty() { "图片" } else { alt }

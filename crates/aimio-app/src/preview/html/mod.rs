@@ -83,9 +83,12 @@ pub(crate) fn render_block(
         // 空壳标签（如单独一行的 `<div align="center">` / `</div>`）：不占可见高度。
         return;
     }
-    ui.column().w_fill().gap(6.0).children(|ui| {
-        render_blocks(ui, base, &blocks, colors, links, code);
-    });
+    ui.column()
+        .w_fill()
+        .gap(6.0 * colors.typo.body.size / 16.)
+        .children(|ui| {
+            render_blocks(ui, base, &blocks, colors, links, code);
+        });
 }
 
 /// HTML 混排段落：Markdown 行内文本与内联 `<img>`/图片节点按原顺序堆叠渲染。
@@ -208,35 +211,40 @@ pub(crate) fn render_paragraph(
     }
     push_inline(&mut parts, start, children.len(), &mut code.session.html);
     flush_pending(&mut parts, &mut pending);
-    ui.column().w_fill().gap(6.0).children(|ui| {
-        for part in parts {
-            match part {
-                Part::Inline(from, to) => {
-                    let element = ui
-                        .rich_text::<String>(|t| {
-                            md_inline::render_children(
-                                t,
-                                doc,
-                                &children[from..to],
-                                colors,
-                                &code.footnotes,
-                            );
-                        })
-                        .line_height(colors.typo.body.line_height)
-                        .text_size(colors.typo.body.size);
-                    if let Some(url) = element.selectable().clicked_key() {
-                        click_link(&url, links);
+    ui.column()
+        .w_fill()
+        .gap(6.0 * colors.typo.body.size / 16.)
+        .children(|ui| {
+            for part in parts {
+                match part {
+                    Part::Inline(from, to) => {
+                        let element = ui
+                            .rich_text::<String>(|t| {
+                                md_inline::render_children(
+                                    t,
+                                    doc,
+                                    &children[from..to],
+                                    colors,
+                                    &code.footnotes,
+                                );
+                            })
+                            .line_height(colors.typo.body.line_height)
+                            .text_size(colors.typo.body.size);
+                        if !colors.still
+                            && let Some(url) = element.selectable().clicked_key()
+                        {
+                            click_link(&url, links);
+                        }
+                    }
+                    Part::Blocks(blocks) => {
+                        render_blocks(ui, base, &blocks, colors, links, code);
+                    }
+                    Part::Images(images) => {
+                        render_images(ui, base, &images, colors, code);
                     }
                 }
-                Part::Blocks(blocks) => {
-                    render_blocks(ui, base, &blocks, colors, links, code);
-                }
-                Part::Images(images) => {
-                    render_images(ui, base, &images, colors, code);
-                }
             }
-        }
-    });
+        });
 }
 
 fn render_blocks(
@@ -277,7 +285,7 @@ fn render_blocks(
                         });
                     }
                     Block::Break => {
-                        ui.column().w_fill().h(4.0);
+                        ui.column().w_fill().h(4.0 * colors.typo.body.size / 16.);
                     }
                     Block::Table(table) => render_html_table(ui, table, colors, links),
                     Block::Image(_) => unreachable!(),
@@ -310,11 +318,13 @@ fn render_images(
             Align::Right => ui.flow().w_fill().justify_end(),
             Align::Left => ui.flow().w_fill().justify_start(),
         };
-        flow.items_center().gap(8.0).children(|ui| {
-            for image in &images[index..end] {
-                render_image(ui, base, image, colors, code);
-            }
-        });
+        flow.items_center()
+            .gap(8.0 * colors.typo.body.size / 16.)
+            .children(|ui| {
+                for image in &images[index..end] {
+                    render_image(ui, base, image, colors, code);
+                }
+            });
         index = end;
     }
 }
@@ -455,7 +465,9 @@ fn render_html_table(
                                     .line_height(spec.line_height)
                                     .text_size(spec.size)
                                     .text_align(align);
-                                if let Some(url) = element.selectable().clicked_key() {
+                                if !colors.still
+                                    && let Some(url) = element.selectable().clicked_key()
+                                {
                                     click_link(&url, links);
                                 }
                             });
@@ -512,7 +524,9 @@ fn render_rich(
         .line_height(colors.typo.body.line_height)
         .text_size(colors.typo.body.size)
         .text_align(text_align(align));
-    if let Some(url) = element.selectable().clicked_key() {
+    if !colors.still
+        && let Some(url) = element.selectable().clicked_key()
+    {
         click_link(&url, links);
     }
 }
@@ -536,20 +550,23 @@ fn render_heading(
         .line_height(spec.line_height)
         .text_size(spec.size)
         .text_align(text_align(align));
-    if let Some(url) = element.selectable().clicked_key() {
+    if !colors.still
+        && let Some(url) = element.selectable().clicked_key()
+    {
         click_link(&url, links);
     }
 }
 
 fn push_piece(t: &mut RichTextUi<'_, '_, String>, piece: &Piece, colors: &ReadingStyle) {
+    let z = colors.typo.body.size / 16.;
     let run = if piece.kbd {
         t.text(piece.text.clone())
             .text_color(colors.inline_text)
             .font_scale(0.84)
             .font_weight(cpui::FontWeight(500))
             .bg(colors.code_header_fill)
-            .bg_radius(4.5)
-            .pad_x(3.5)
+            .bg_radius(4.5 * z)
+            .pad_x(3.5 * z)
             .border(colors.code_border, 1.0)
     } else if let Some(url) = &piece.link {
         t.link(piece.text.clone(), url.clone())

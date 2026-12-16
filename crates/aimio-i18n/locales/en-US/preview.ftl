@@ -17,6 +17,7 @@ preview-mermaid-parse-failed = Mermaid parse failed: { $reason }
 preview-mermaid-too-many-edges = Too many Mermaid edges
 preview-image-loading = Loading image…
 preview-image-load-failed = Image failed to load: { $reason }
+preview-image-offline = Cached images only
 preview-svg-unsupported = Unsupported SVG feature: { $feature }
 preview-lightbox-close = Close image preview
 preview-lightbox-zoom-in = Zoom in

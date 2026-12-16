@@ -157,7 +157,7 @@ pub(super) fn paint_folder(p: &mut Painter<'_>, card: &Card, pose: &FolderPose) 
             PAPER_W * rect.w,
             PAPER_H * rect.h,
         );
-        paint_paper(p, card, &card.papers[i], sheet, tilt, i == 0);
+        paint_paper(p, &card.papers[i], sheet, tilt, i == 0);
     }
 
     // 口袋(§2.3):左肩 49%h / 右肩 54%h;悬停下沉 3%h、左右外扩 3px;按下再沉 5%h×dip。

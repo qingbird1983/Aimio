@@ -118,7 +118,13 @@ pub(crate) fn render_block(
     let baseline = spec.pad_y + math.asc;
     let system = ui.font_system().clone();
     ui.column().w_fill().items_center().children(|ui| {
-        ui.canvas(width, height)
+        let canvas = ui.canvas(width, height);
+        let canvas = if colors.still {
+            canvas.pointer_events_none()
+        } else {
+            canvas
+        };
+        canvas
             .aria_label(format!("formula: {value}"))
             .paint(move |p| {
                 paint::draw(p, &math, 0.0, baseline, &system);

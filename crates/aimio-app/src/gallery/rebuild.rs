@@ -1,30 +1,23 @@
 //! 宫格周期刷新(审计 13·28):过期卡片续用 + 后台线程全量重建,落地帧替换。
 //!
 //! 此前缓存过期后在**渲染帧内**同步重建,大目录上每秒一次几十毫秒的帧尖刺;
-//! 现在过期后 stale-while-revalidate:先返回旧卡,后台线程做纯 IO(目录纸源 +
-//! 缩略行),帧首 [`poll_rebuild`] 收割落地。预览缓存经 [`SharedPreviewCache`]
-//! 由 UI 与后台线程共享(mtime 键复用,不重读未变的文件)。
+//! 现在过期后 stale-while-revalidate:先返回旧卡,后台线程做纯 IO(目录纸源),
+//! 帧首 [`poll_rebuild`] 收割落地。卡片缩略正文由 `gallery/thumbnail.rs` 按需
+//! 从磁盘解析渲染(Phase-7:旧文件头文本缩略链路已移除)。
 
 use aimio_i18n::t;
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 use crate::app::App;
 use crate::gallery::data::{
-    Card, FolderDoc, GalleryEntry, PreviewLine, card_data, current_dir, display_name, entries_for,
-    read_preview, store_cards, walk_md_files,
+    Card, FolderDoc, GalleryEntry, card_data, current_dir, display_name, entries_for, store_cards,
+    walk_md_files,
 };
 use crate::workspace::Kind;
 
 /// 卡片列表刷新间隔：文件内容变化不必每帧 stat，1 秒一次足够。
 const CARD_REFRESH_SECS: f64 = 1.0;
-
-/// 宫格预览缓存(UI 线程与后台重建线程共享;mtime 键复用)。
-pub(crate) type PreviewCache = Mutex<HashMap<PathBuf, (Option<SystemTime>, Vec<PreviewLine>)>>;
-/// [`PreviewCache`] 的共享形态(App 持有,后台线程克隆 Arc)。
-pub(crate) type SharedPreviewCache = Arc<PreviewCache>;
 
 /// 一次后台重建的落地结果:`(目录, 扫描代次, 语言, 卡片)`。
 pub(crate) type RebuildResult = (PathBuf, u64, aimio_i18n::Locale, Vec<Card>);
@@ -59,10 +52,9 @@ pub(crate) fn cards_for(app: &mut App, now: f64, waker: cpui::Waker) -> Vec<Card
     {
         let entries = entries_for(app);
         let (epoch, locale) = (app.scan_epoch, aimio_i18n::locale());
-        let previews = Arc::clone(&app.gallery_previews);
         let (tx, rx) = std::sync::mpsc::channel::<RebuildResult>();
         std::thread::spawn(move || {
-            let cards = rebuild_cards_offline(&entries, &previews);
+            let cards = rebuild_cards_offline(&entries);
             let _ = tx.send((dir, epoch, locale, cards));
             waker.wake();
         });
@@ -108,9 +100,8 @@ pub(crate) fn poll_rebuild(app: &mut App, now: f64) {
     }
 }
 
-/// 后台重建:纯 IO + 纯函数,不碰 `App`。与 `card_data` 同语义,预览缓存经
-/// [`SharedPreviewCache`] 共享读写(线程里查 mtime 命中就不重读文件)。
-fn rebuild_cards_offline(entries: &[GalleryEntry], previews: &PreviewCache) -> Vec<Card> {
+/// 后台重建:纯 IO + 纯函数,不碰 `App`。与 `card_data` 同语义。
+fn rebuild_cards_offline(entries: &[GalleryEntry]) -> Vec<Card> {
     entries
         .iter()
         .map(|entry| {
@@ -118,13 +109,6 @@ fn rebuild_cards_offline(entries: &[GalleryEntry], previews: &PreviewCache) -> V
                 Kind::Directory => (true, entry.child_count, walk_folder_docs(&entry.path)),
                 Kind::File => (false, 0, Vec::new()),
             };
-            let front = papers
-                .first()
-                .map(|doc| doc.path.clone())
-                .or_else(|| matches!(entry.kind, Kind::File).then(|| entry.path.clone()));
-            let lines = front
-                .map(|path| cached_preview_shared(&path, previews))
-                .unwrap_or_default();
             let count_label = t!("workspace-gallery-item-count", count = count).to_string();
             Card {
                 path: entry.path.clone(),
@@ -132,7 +116,6 @@ fn rebuild_cards_offline(entries: &[GalleryEntry], previews: &PreviewCache) -> V
                 name: display_name(entry),
                 count_label,
                 papers,
-                lines,
             }
         })
         .collect()
@@ -156,20 +139,4 @@ fn walk_folder_docs(dir: &Path) -> Vec<FolderDoc> {
             path,
         })
         .collect()
-}
-
-/// `cached_preview` 的共享缓存版(后台线程用):锁内查 mtime,命中复用,未命中读文件。
-fn cached_preview_shared(path: &Path, previews: &PreviewCache) -> Vec<PreviewLine> {
-    let modified: Option<SystemTime> = std::fs::metadata(path)
-        .and_then(|meta| meta.modified())
-        .ok();
-    let mut cache = previews.lock().expect("preview cache");
-    if let Some((stamp, lines)) = cache.get(path)
-        && *stamp == modified
-    {
-        return lines.clone();
-    }
-    let lines = read_preview(path);
-    cache.insert(path.to_owned(), (modified, lines.clone()));
-    lines
 }

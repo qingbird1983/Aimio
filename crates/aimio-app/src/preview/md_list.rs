@@ -125,46 +125,51 @@ fn task_checkbox(ui: &mut Ui<'_>, checked: bool, colors: &ReadingStyle, label: &
     let size = 14. * z;
     let width = size + 8. * z;
     let colors = *colors;
-    let response = ui
+    let canvas = ui
         .canvas(width, line_height)
         .aria_role(cpui::accesskit::Role::CheckBox)
-        .aria_label(label)
-        .paint(move |p| {
-            let background = p.theme().background;
-            let x = 0.5;
-            let y = ((line_height - size) / 2.0).max(0.0);
-            let rect = Rect::new(x, y, size, size);
-            if checked {
-                p.rounded(rect, 3.0 * z, colors.task_done);
-                let cy = y + size * 0.5;
-                p.line(
-                    (x + size * 0.24, cy + size * 0.02),
-                    (x + size * 0.43, cy + size * 0.22),
-                    1.6 * z,
-                    background,
-                );
-                p.line(
-                    (x + size * 0.43, cy + size * 0.22),
-                    (x + size * 0.78, cy - size * 0.22),
-                    1.6 * z,
-                    background,
-                );
-            } else {
-                p.rounded(rect, 3.0 * z, colors.task_border);
-                let inset = 1.4 * z;
-                p.rounded(
-                    Rect::new(
-                        x + inset,
-                        y + inset,
-                        (size - 2.0 * inset).max(0.0),
-                        (size - 2.0 * inset).max(0.0),
-                    ),
-                    2.0 * z,
-                    background,
-                );
-            }
-        });
-    response.clicked()
+        .aria_label(label);
+    let canvas = if colors.still {
+        canvas.pointer_events_none()
+    } else {
+        canvas
+    };
+    let response = canvas.paint(move |p| {
+        let background = p.theme().background;
+        let x = 0.5;
+        let y = ((line_height - size) / 2.0).max(0.0);
+        let rect = Rect::new(x, y, size, size);
+        if checked {
+            p.rounded(rect, 3.0 * z, colors.task_done);
+            let cy = y + size * 0.5;
+            p.line(
+                (x + size * 0.24, cy + size * 0.02),
+                (x + size * 0.43, cy + size * 0.22),
+                1.6 * z,
+                background,
+            );
+            p.line(
+                (x + size * 0.43, cy + size * 0.22),
+                (x + size * 0.78, cy - size * 0.22),
+                1.6 * z,
+                background,
+            );
+        } else {
+            p.rounded(rect, 3.0 * z, colors.task_border);
+            let inset = 1.4 * z;
+            p.rounded(
+                Rect::new(
+                    x + inset,
+                    y + inset,
+                    (size - 2.0 * inset).max(0.0),
+                    (size - 2.0 * inset).max(0.0),
+                ),
+                2.0 * z,
+                background,
+            );
+        }
+    });
+    !colors.still && response.clicked()
 }
 
 #[cfg(test)]

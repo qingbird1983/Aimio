@@ -158,37 +158,42 @@ pub(crate) fn render_definition(
         _ => return,
     };
     let info = code.footnotes.definition_info(identifier);
-    ui.row().w_fill().gap(6).children(|ui| {
-        if let Some((number, _)) = info {
-            ui.text(format!("{number}.")).text_color(colors.caption);
-        }
-        ui.column()
-            .w_fill()
-            .gap(colors.typo.block_gap)
-            .children(|ui| {
-                for child in node.children() {
-                    render_block(ui, base, doc, child, colors, 0, links, code);
-                }
-                if let Some((number, count)) = info
-                    && count > 0
-                {
-                    let element = ui
-                        .rich_text::<String>(|t| {
-                            for index in 0..count {
-                                if index > 0 {
-                                    t.text(" ");
-                                }
-                                t.link("↩", format!("{FOOTNOTE_REF_PREFIX}{number}/{index}"));
-                            }
-                        })
-                        .line_height(colors.typo.body.line_height)
-                        .text_size(colors.typo.body.size);
-                    if let Some(url) = element.selectable().clicked_key() {
-                        click_link(&url, links);
+    ui.row()
+        .w_fill()
+        .gap(6. * colors.typo.body.size / 16.)
+        .children(|ui| {
+            if let Some((number, _)) = info {
+                ui.text(format!("{number}.")).text_color(colors.caption);
+            }
+            ui.column()
+                .w_fill()
+                .gap(colors.typo.block_gap)
+                .children(|ui| {
+                    for child in node.children() {
+                        render_block(ui, base, doc, child, colors, 0, links, code);
                     }
-                }
-            });
-    });
+                    if let Some((number, count)) = info
+                        && count > 0
+                    {
+                        let element = ui
+                            .rich_text::<String>(|t| {
+                                for index in 0..count {
+                                    if index > 0 {
+                                        t.text(" ");
+                                    }
+                                    t.link("↩", format!("{FOOTNOTE_REF_PREFIX}{number}/{index}"));
+                                }
+                            })
+                            .line_height(colors.typo.body.line_height)
+                            .text_size(colors.typo.body.size);
+                        if !colors.still
+                            && let Some(url) = element.selectable().clicked_key()
+                        {
+                            click_link(&url, links);
+                        }
+                    }
+                });
+        });
 }
 
 #[cfg(test)]

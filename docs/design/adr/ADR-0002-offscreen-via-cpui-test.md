@@ -1,6 +1,9 @@
 # ADR-0002:离屏渲染能力采用 cpui-test Harness
 
-- 状态:生效
+> **部分被 ADR-0009 取代（2026-12-16）**：宫格缩略快照管线不再采用位图快照，改为同管线矢量微缩；
+> AI 自检 `shot` 用途保留。
+
+- 状态:部分被 [ADR-0009](ADR-0009-gallery-vector-thumbnails.md) 取代（宫格缩略快照部分）
 - 日期:2026-12-12
 - 关联:[ADR-0001](ADR-0001-cpui-replatform.md)(缩略快照降级项被本 ADR 升级) ·
   [research/04 离屏渲染调研](../research/04-offscreen-render.md) · [Phase-1 合同](../plans/phase-1-ui-rebuild.md) W1b / W6

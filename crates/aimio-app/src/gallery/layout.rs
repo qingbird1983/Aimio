@@ -317,7 +317,6 @@ mod tests {
             name: format!("card-{index}"),
             count_label: String::new(),
             papers: Vec::new(),
-            lines: Vec::new(),
         }
     }
 
