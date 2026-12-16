@@ -92,42 +92,43 @@ crates/aimio-app/src/
 │   ├── sidebar_tree.rs
 │   ├── sidebar_row.rs
 │   ├── document.rs         文档状态、打开/切换/未保存事务
-│   ├── document_trail.rs   面包屑链（零 UI）
+│   ├── document_trail.rs   面包屑链（零 UI）；links.rs 任务/锚点/相对文档动作（W3）
 │   ├── outline.rs          目录面板
 │   ├── panes.rs            正文区容器（源码/分栏/预览）
 │   └── status_bar.rs       阅读区底部状态栏
 ├── preview/                渲染演化区：块分发 + 各环节（Phase-3 W0 起）
 │   ├── mod.rs
-│   ├── md_view.rs          块分发器 + 通用块布局（段落/标题/列表/引用/链接点击/脚注跳转）
-│   ├── md_extra.rs         通用块辅助：frontmatter/表格/系统浏览器打开（W4 自 md_view 拆出）
+│   ├── md_view.rs          块分发器 + 通用块布局（段落/标题/引用/链接/脚注/HTML align 传播；W3 拆出 md_list.rs 任务框、W4 拆出 callout.rs Callout）
+│   ├── callout.rs          W4 GitHub Callout 五调（默认/自定义标题 + 子块）
+│   ├── md_extra.rs         通用块辅助：frontmatter/块间距/系统浏览器打开（W4 自 md_view 拆出）
 │   ├── md_window.rs        预览窗口化
 │   ├── md_inline.rs        行内样式 → runs（`==高亮==` / 引用式链接图片 / 脚注上标 / 表格单元格富文本）
-│   ├── table.rs            表格环节（W5）：自研布局 / 内容量权重列宽（≤5 列铺满、>5 列横滚）/ 行间列竖线 / 富文本单元格
+│   ├── table.rs            表格环节：自研布局/内容量权重列宽/行间列竖线/富文本单元格；W3 复制 TSV；W4 公式单元格与大表行虚拟化（table_tests.rs 测试拆分）
 │   ├── lightbox.rs         图片 lightbox（W5）：全窗遮罩 / 1x~3x 缩放 / 拖动平移
 │   ├── md_image/           图片环节（W3：SVG 子集 / GIF 首帧 / 远程图片会话；W5 点击开 lightbox）
 │   │   ├── mod.rs          来源分派（data/本地/远程）+ ImageCache + 绘制/占位
-│   │   ├── decode.rs       base64/data URL/魔数分派 + GIF 首帧（gif → Bitmap）
-│   │   ├── svg/            roxmltree SVG 基础子集解析（geom/parse）与 canvas 绘制
+│   │   ├── decode.rs       base64/data URL/魔数分派 + GIF 多帧合成；gif.rs 播放状态（W3 可见播放/暂停/reduce_motion）
+│   │   ├── svg/            SVG 子集：geom/parse/css/style/gradient/marker + canvas 绘制 + tests（W5 圆弧/CSS/use/渐变/marker）
 │   │   └── remote.rs       远程图片会话：后台线程 + mpsc + waker + 失败去重不重试
 │   ├── code.rs             代码环节：标题栏/高亮/行号/复制/折行↔横滚 + 会话状态（W1）
 │   ├── highlight/          自研词法高亮（plinth-syntax Apache-2.0 裁剪适配；lang/ + lexer/，W1）
 │   ├── math/               数学环节（W2 自研 TeX 子集 + KaTeX 字体）
 │   │   ├── mod.rs          块级渲染 + MathCache（源码+样式 LRU）+ 行内分派
-│   │   ├── inline.rs       含行内公式段落/标题的自绘混排（折行/基线/链接命中/回退原文）
+│   │   ├── inline*.rs      W4 行内公式混排/选区：inline.rs 入口、inline_source 原文偏移、inline_layout 折行绘制、inline_select 选区命中
 │   │   ├── paint.rs        MathBox → cpui Painter（文字/矩形/线段路径）
 │   │   ├── tex/            TeX 子集解析（plinth-markdown Apache-2.0 适配；parser/ + table.rs）
 │   │   └── layout/         盒子布局（plinth-typeset Apache-2.0 适配；scripts/accent/support）
 │   ├── fonts.rs            随包字体：20 个 KaTeX 字体 → 8 个自定义字体栈（固定顺序）
-│   ├── mermaid/            图表环节（W3：flowchart / sequenceDiagram / pie 自研子集）
+│   ├── mermaid/            图表环节：flowchart / sequenceDiagram / pie；W5 增 classDiagram / stateDiagram-v2 / erDiagram
 │   │   ├── mod.rs          渲染入口 + MermaidCache（源码+亮暗+宽度+底色 LRU）
-│   │   ├── parse/          Mermaid 子集解析（plinth-markdown Apache-2.0 适配；flow/sequence）
-│   │   ├── layout.rs       绘制项/文本折行/自适应缩放/分派
+│   │   ├── parse/          Mermaid 子集解析（plinth-markdown Apache-2.0 适配；flow/sequence/class/state/er）
+│   │   ├── layout.rs       绘制项/文本折行/自适应缩放/分派；graph.rs + class/state/er.rs（W5 三新图与分层布局）
 │   │   ├── flow.rs         flowchart 分层布局与形状/连线/子图
 │   │   ├── sequence.rs     时序图参与者/消息/注释/框
 │   │   ├── pie.rs          饼图扇区与图例
 │   │   └── paint.rs        DiagramLayout → cpui Painter
-│   ├── html/               HTML 环节（W3 图片先行；W4 align 传播/heading/图片 width 边界）
-│   ├── footnote.rs         脚注环节（W4）：编号索引 / 上标 / `↩` 回链 / 定义与引用块跳转
+│   ├── html/               HTML 环节：parse 扫描 / build 片段组装 / align 跨顶层块栈（W4）/ mod 渲染与 HTML 表格（build_tests 测试拆分）
+│   ├── footnote.rs         脚注环节（W4）：编号索引/全部引用块/`↩` 多回链/定义多段列表块级渲染
 │   ├── document_theme.rs   阅读区配色 + 语法色表；typography.rs 单一排版规格表（TYPOGRAPHY / ReadingStyle）；diagram_theme.rs 图表规格/配色
 │   └── body_width.rs       正文列宽四档（像素只在 UI 层）
 ├── editor/                 编辑器侧功能
@@ -148,7 +149,7 @@ crates/aimio-app/src/
 │   ├── settings_probe.rs   连接测试/模型列表/目录拉取
 │   ├── settings_provider.rs
 │   ├── settings_shortcuts.rs
-│   ├── settings_translation.rs
+│   ├── settings_translation.rs；reading.rs W2 字号/行距/四档正文宽
 │   └── config_store.rs     配置写回 + provider 重建
 ├── files/                  文件动作与保存
 │   ├── mod.rs

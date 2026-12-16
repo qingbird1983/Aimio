@@ -1,6 +1,6 @@
 # Phase-6 W2 设计 / 实施稿：排版偏好设置 UI（字号 / 行距 / 四档列宽）
 
-- 状态：实现完成（2026-12-16），待所有者实机目测验收（standards/10）
+- 状态：已验收（2026-12-16 所有者实机验收通过）
 - 日期：2026-12-16
 - 关联：[W0 设计稿](00-w0-foundation.md) · [W1 实施稿](01-w1-typography.md) · [Phase-6 合同](../../plans/phase-6-markdown-polish.md) · [ADR-0007](../../adr/ADR-0007-cpui-dependency-for-remote.md) · [pages](../../ui/pages.md)
 - 何时读：改设置页外观 › 文档排版偏好、顶栏「更多」页宽入口、离屏译文视图自检前

@@ -1,6 +1,6 @@
 # Phase-6 W4 设计 / 实施稿：细节补齐与提示块
 
-- 状态：实现完成（2026-12-16），待所有者实机目测验收（standards/10）
+- 状态：已验收（2026-12-16 所有者实机验收通过）
 - 日期：2026-12-16
 - 关联：[W0 设计稿](00-w0-foundation.md) · [W3 实施稿](03-w3-interactions.md) · [Phase-6 合同](../../plans/phase-6-markdown-polish.md) · [visual-baseline](../../ui/visual-baseline.md)
 - 何时读：改脚注、HTML 片段/对齐/表格、kbd/上下标、公式选区、表格公式/虚拟化、Callout 前

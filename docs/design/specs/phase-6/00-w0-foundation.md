@@ -1,6 +1,6 @@
 # Phase-6 W0 设计稿：ArcMD 排版对照 · 排版比例化 · 配置 v7 · 文档修订 · 样本基准
 
-- 状态：定稿且 W0 实现完成（2026-12-16 所有者确认 C1=A / C2=A / 其余全部采纳；零漂移落位，待阶段验收）
+- 状态：已验收（2026-12-16 所有者确认 C1=A / C2=A / 其余全部采纳；W0 落地且阶段验收通过）
 - 日期：2026-12-16
 - 关联：[Phase-6 合同](../../plans/phase-6-markdown-polish.md) · [research/12](../../research/12-ArcMD与cpui渲染适配评估.md) · [visual-baseline](../../ui/visual-baseline.md) · [ADR-0007](../../adr/ADR-0007-cpui-dependency-for-remote.md) · [00-roadmap §4](../../roadmap/00-roadmap.md)（ArcMD 路径见 `local/paths.md`）
 - 何时读：Phase-6 W0~W5 开工前；改阅读区排版、颜色 token、阅读偏好或预览/译文接线时

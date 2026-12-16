@@ -1,6 +1,6 @@
 # Phase-6 W3 设计 / 实施稿：阅读交互补齐（任务勾选 / 表格复制 / 锚点与相对链接 / GIF）
 
-- 状态：实现完成（2026-12-16），待所有者实机目测验收（standards/10）
+- 状态：已验收（2026-12-16 所有者实机验收通过）
 - 日期：2026-12-16
 - 关联：[W0 设计稿](00-w0-foundation.md) · [Phase-6 合同](../../plans/phase-6-markdown-polish.md) · [visual-baseline](../../ui/visual-baseline.md) · [页面对照](../../ui/pages.md)
 - 何时读：改任务列表交互、表格复制、内部链接跳转、GIF 播放前

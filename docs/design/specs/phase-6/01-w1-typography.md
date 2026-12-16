@@ -1,6 +1,6 @@
 # Phase-6 W1 设计 / 实施稿：ArcMD 排版精修落地
 
-- 状态：实现完成（2026-12-16），待所有者实机目测验收（standards/10）
+- 状态：已验收（2026-12-16 所有者实机目测通过）
 - 日期：2026-12-16
 - 关联：[W0 设计稿](00-w0-foundation.md) · [Phase-6 合同](../../plans/phase-6-markdown-polish.md) · [ADR-0007](../../adr/ADR-0007-cpui-dependency-for-remote.md) · [visual-baseline](../../ui/visual-baseline.md)
 - 何时读：改阅读区视觉/排版、代码卡、表格、图片、公式样式前；Phase-6 W1 验收时

@@ -1,6 +1,6 @@
 # Phase 6：Markdown 阅读体验精修（ArcMD 排版 + 能力补齐）
 
-- 状态：定稿（2026-12-16 所有者 grilling 两轮确认）
+- 状态：全部验收通过（2026-12-16 所有者实机验收通过；阶段报告 [report.md](../specs/phase-6/report.md)）
 - 日期：2026-12-16
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1 · [research/12](../research/12-ArcMD与cpui渲染适配评估.md) · [ADR-0004](../adr/ADR-0004-self-built-markdown-upgrade.md) · [ADR-0001](../adr/ADR-0001-cpui-replatform.md) · [visual-baseline](../ui/visual-baseline.md) · [typography](../ui/typography.md) · [standards/10](../standards/10-ui-delivery.md) · [architecture/02-app-modules](../../architecture/02-app-modules.md) · [phase-3 合同](phase-3-markdown-upgrade.md)（ArcMD 路径见 `local/paths.md`）
 - 何时读：接手 Phase-6 工作、任一工作单元开工前、改阅读区排版 / Markdown 渲染 / 预览交互时
@@ -66,14 +66,14 @@
 > 逐条可执行；验收结果如实记录（passed / failed / skipped / not run，不混用）。
 > 阶段报告写 `docs/design/specs/phase-6/report.md`。
 
-- [ ] A1（一票否决）门禁：`cargo fmt --check` / `clippy --workspace --all-targets -D warnings` / `cargo check --workspace --all-targets` / `cargo test --workspace --locked` / `bash scripts/check-size` / `bash scripts/check-secrets` 全绿。
+- [x] A1（一票否决）门禁（2026-12-16 全绿）：`cargo fmt --check` / `clippy --workspace --all-targets -D warnings` / `cargo check --workspace --all-targets` / `cargo test --workspace --locked` / `bash scripts/check-size` / `bash scripts/check-secrets` 全绿。
 - [x] A2 W0 地基：《ArcMD 排版对照设计稿》所有者定稿；配置 v7 迁移/默认值/读写测试通过；排版上下文与 `md_window` 估算随偏好联动且默认零漂移；**译文预览接线（`translate_view` / `RowWindow` / `estimate_row` 消费同一排版上下文，无写死旧数值）**；`visual-baseline.md` 与注释漂移修正完成；样本与 shot 基准可用（含译文预览页）。（2026-12-16 自验完成）
 - [x] A3 W1 排版精修：基础块/行内/引用/图片/公式/页尾按设计稿落地；代码块 ArcMD 静态阅读态（卡头/缩进/pill/hover）；表格派生色对齐且自研智能列宽保留；亮暗与字号/行距极端值 shot 通过（原文与译文预览同源一致）；长文档帧预算不破 16.7ms；所有者实机目测通过。（2026-12-16 所有者目测通过；返工：代码卡外框被卡头盖住，已叠层修复 `a06a5ef`）
-- [ ] A4 W2 偏好设置：外观页字号/行距滑杆与四档正文宽度可用、实时生效并持久化；**原文预览与译文预览（仅译文/对照）同步生效**；中英双语文案齐备；所有者实机目测通过。
-- [ ] A5 W3 交互：任务勾选等长替换、标脏、保存写回且偏移不漂移；表格复制 TSV 含表头且成功态可见；`#锚点` 跳转与相对 `.md` 链接打开（含 `#anchor`）；GIF 可见循环、`reduce_motion` 停首帧；行为测试 + 所有者实机通过。
-- [ ] A6 W4 细节与 Callout：脚注多段/多回链、sub/sup 偏移、HTML align 跨块、HTML table 复用表格渲染、kbd 键帽、单元格公式混排、大表行虚拟化、公式段落自绘选区复制、5 调 Callout 均可用；翻译块切分与缓存键零回归；所有者实机通过。
-- [ ] A7 W5 子集扩展：SVG 圆弧/CSS 类/use/渐变/marker/symbol、Mermaid class/state/er、LaTeX 按 plinth 上游补齐并保留回退；性能不回归；所有者实机通过。
-- [ ] A8（一票否决）回归与文档同步：既有预览/译文/分栏/宫格快照/编辑/翻译链路零回归；无未登记新依赖；合同 A2~A7 全部勾选；阶段报告 `specs/phase-6/report.md` 定稿；`visual-baseline.md`、`pages.md`、`architecture/02-app-modules.md`、CHANGELOG、CONTEXT、roadmap 看板同步。
+- [x] A4 W2 偏好设置：外观页字号/行距滑杆与四档正文宽度可用、实时生效并持久化；**原文预览与译文预览（仅译文/对照）同步生效**；中英双语文案齐备；所有者实机目测通过（2026-12-16）。
+- [x] A5 W3 交互：任务勾选等长替换、标脏、保存写回且偏移不漂移；表格复制 TSV 含表头且成功态可见；`#锚点` 跳转与相对 `.md` 链接打开（含 `#anchor`）；GIF 可见循环、`reduce_motion` 停首帧；行为测试 + 所有者实机通过（2026-12-16）。
+- [x] A6 W4 细节与 Callout：脚注多段/多回链、sub/sup 偏移、HTML align 跨块、HTML table 复用表格渲染、kbd 键帽、单元格公式混排、大表行虚拟化、公式段落自绘选区复制、5 调 Callout 均可用；翻译块切分与缓存键零回归；所有者实机通过（2026-12-16）。
+- [x] A7 W5 子集扩展：SVG 圆弧/CSS 类/use/渐变/marker/symbol、Mermaid class/state/er、LaTeX 按 plinth 上游补齐并保留回退；性能不回归；所有者实机通过（2026-12-16）。
+- [x] A8（一票否决）回归与文档同步：既有预览/译文/分栏/宫格快照/编辑/翻译链路零回归；无未登记新依赖；合同 A2~A7 全部勾选；阶段报告 `specs/phase-6/report.md` 定稿；`visual-baseline.md`、`pages.md`、`architecture/02-app-modules.md`、CHANGELOG、CONTEXT、roadmap 看板同步（2026-12-16 完成；见 [report.md](../specs/phase-6/report.md)）。
 
 ## 6. 风险与开放问题
 

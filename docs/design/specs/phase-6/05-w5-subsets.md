@@ -1,6 +1,6 @@
 # Phase-6 W5 设计 / 实施稿：渲染子集扩展（SVG / Mermaid / LaTeX）
 
-- 状态：实现完成（2026-12-16），待所有者实机目测验收（standards/10）
+- 状态：已验收（2026-12-16 所有者实机验收通过）
 - 日期：2026-12-16
 - 关联：[W0 设计稿](00-w0-foundation.md) · [Phase-6 合同](../../plans/phase-6-markdown-polish.md) · [research/12](../../research/12-ArcMD与cpui渲染适配评估.md) · [visual-baseline](../../ui/visual-baseline.md)
 - 何时读：扩展/修复 SVG、Mermaid、公式子集前；W5 验收时

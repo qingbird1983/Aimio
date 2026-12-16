@@ -19,8 +19,8 @@
   CSS 类/`#id`、`<use>/<symbol>`、线性/径向渐变、`<marker>` 箭头；Mermaid 新增 classDiagram /
   stateDiagram-v2 / erDiagram（自研解析布局绘制 + 300 节点/500 连线上限与回退）；LaTeX 对照 plinth
   上游补齐约 200 符号与文本/重音/结构命令及 `smallmatrix` 等环境（保留子集外回退）；样本补齐
-  多段脚注/HTML 表格/新图类型。W2~W5 待所有者一起实机验收。实施稿见
-  `docs/design/specs/phase-6/02~05-*.md`。
+  多段脚注/HTML 表格/新图类型。W2~W5 所有者实机验收通过（Phase-6 A1~A8 全部通过）。实施稿见
+  `docs/design/specs/phase-6/02~05-*.md`，报告见 `docs/design/specs/phase-6/report.md`。
 - **Phase-6 W0~W2（2026-12-16）**：阅读区排版基准切 ArcMD 纸面（`visual-baseline.md` 改写；
   `Typography::from_reading` + `ReadingStyle` 比例化贯穿原文/分栏/译文/窗口估算；配置 v7 增字号
   12–28、行距 1.2–2.2、窄档 680，译文预览 `translate_view` 同源接线）；W1 按 ArcMD 精修标题 400/
@@ -30,7 +30,7 @@
   行距滑杆和四档正文宽度，实时生效并落盘，「更多」菜单页宽同步四档，原文/译文/对照同步重排；
   cpui 本地补丁（rich run 级字号比例/基线偏移/圆角/pad/边框、Button pill 覆写、Slider accessible
   name，见 ADR-0007）；离屏 `+translation`/`+both` 修正为在文档就绪后真正进入译文/对照视图并新增
-  `+reading-large`。W1 已经所有者实机目测通过；W2 待目测。实施稿见 `docs/design/specs/phase-6/`。
+  `+reading-large`。W1 已通过所有者实机目测；W2 已通过所有者实机验收（2026-12-16）。实施稿见 `docs/design/specs/phase-6/`。
 - **界面文字档位与图标规则（2026-12-16）**：界面文字统一为四档（大标题 20 / 次标题 17 /
   正文·小标题 13 / 说明 11），颜色两档（`foreground` 标题与正文同档、`muted_foreground`
   说明）；cpui 控件默认文字色统一取正文档（本地补丁）。图标统一默认浅灰、悬停/选中加深，
