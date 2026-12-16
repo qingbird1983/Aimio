@@ -1,6 +1,6 @@
 # 方案：Phase 7 宫格卡片矢量缩略图
 
-- 状态：定稿并实施（2026-12-16 所有者确认；W0~W3 实现完成，AI 自检与门禁通过，待所有者实机目测验收；见 [报告](../specs/phase-7/report.md)）
+- 状态：完成并验收（2026-12-16 所有者确认；W0~W3 实现完成，AI 自检与门禁通过，两轮实机反馈修正后所有者实机验收通过；见 [报告](../specs/phase-7/report.md)）
 - 日期：2026-12-16
 - 关联：[roadmap §1](../roadmap/00-roadmap.md) · [ADR-0009](../adr/ADR-0009-gallery-vector-thumbnails.md) ·
   [gallery-cards.md](../ui/gallery-cards.md) · [typography.rs](../../../crates/aimio-app/src/preview/typography.rs) ·
