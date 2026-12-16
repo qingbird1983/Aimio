@@ -22,7 +22,12 @@ impl App {
     /// 取消进行中的翻译(顶栏停止按钮与快捷键 Ctrl+T 共用)。
     pub(crate) fn cancel_translation(&mut self) {
         self.cancel.cancel();
-        self.message = Some(t!("commands-cancelling").to_string());
+        // UI 立即收尾并解冻编辑器；阻塞在读上的旧 worker 返回后事件通道已丢弃，结果不会落地。
+        if self.running {
+            self.finish_translation(0.0);
+        } else {
+            self.message = Some(t!("commands-cancelling").to_string());
+        }
     }
 
     /// 更多菜单里的「译文 / 对照」:点已勾选的模式回原文,否则切入该模式。

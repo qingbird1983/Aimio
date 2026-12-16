@@ -258,13 +258,17 @@ pub(crate) fn beautify(stroke: &str) -> String {
 ///
 /// 生效键位 = 配置覆盖优先、否则 DEFS 默认(与 [`keymap`] 同一套解析)——即使新键位
 /// 还没写进覆盖表,也会顶掉别的动作仍在用的默认键,所以必须按生效值比。
+/// 两边都按 `Shortcut` 解析后比较，`mod-s` 与 `ctrl-s` 这类同义写法视为同一键。
 fn conflicting_action(
     overrides: &BTreeMap<String, String>,
     id: &str,
     stroke: &str,
 ) -> Option<&'static str> {
+    let wanted = cpui::Shortcut::parse(stroke)?;
     DEFS.iter()
-        .find(|def| def.id != id && bound(overrides, def.id) == Some(stroke))
+        .find(|def| {
+            def.id != id && bound(overrides, def.id).and_then(cpui::Shortcut::parse) == Some(wanted)
+        })
         .map(|def| def.id)
 }
 
@@ -392,7 +396,12 @@ pub(crate) fn handle_capture(app: &mut App, ui: &mut Ui<'_>) {
     let Some(shortcut) = ui.input().shortcuts.first().copied() else {
         return;
     };
-    let stroke = shortcut.to_string();
+    // 配置与 keymap 覆盖表共用 cpui 的 `-` 语法（`mod-shift-s`）；Display 形式
+    // （`Ctrl+Shift+S`）解析不了，存进去会静默失效。
+    let Some(stroke) = shortcut.to_text() else {
+        app.shortcut_capture = None;
+        return;
+    };
     // 冲突即拒绝:配置与键位表都不动,退出录制态,toast 说明被谁占用。
     if let Some(conflict) = conflicting_action(&app.config.shortcuts, id, &stroke) {
         let label = DEFS
@@ -404,9 +413,7 @@ pub(crate) fn handle_capture(app: &mut App, ui: &mut Ui<'_>) {
         app.shortcut_capture = None;
         return;
     }
-    app.config
-        .shortcuts
-        .insert(id.to_owned(), shortcut.to_string());
+    app.config.shortcuts.insert(id.to_owned(), stroke);
     ui.set_keymap(keymap(&app.config.shortcuts));
     app.shortcut_capture = None;
     crate::settings::config_store::save_config(app);
@@ -446,5 +453,25 @@ mod tests {
             Some("save")
         );
         assert_eq!(conflicting_action(&overrides, "save_as", "mod-s"), None);
+    }
+
+    #[test]
+    fn recorded_strokes_use_canonical_parseable_syntax() {
+        let shortcut = cpui::Shortcut::command('s');
+        let canonical = shortcut.to_text().expect("named key");
+        assert_eq!(canonical, "mod-s");
+        assert_eq!(cpui::Shortcut::parse(&canonical), Some(shortcut));
+        // Display 形式（`Ctrl+S`）不是 keymap 语法，不能再写进配置。
+        assert!(cpui::Shortcut::parse(&shortcut.to_string()).is_none());
+        assert_eq!(
+            conflicting_action(&BTreeMap::new(), "save_as", &canonical),
+            Some("save")
+        );
+        let shifted = cpui::Shortcut::command('s').shift();
+        assert_eq!(shifted.to_text().as_deref(), Some("mod-shift-s"));
+        assert_eq!(
+            cpui::Shortcut::parse(shifted.to_text().as_deref().unwrap()),
+            Some(shifted)
+        );
     }
 }

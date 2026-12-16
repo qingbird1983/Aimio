@@ -36,10 +36,7 @@ impl GoogleFree {
         if !(200..300).contains(&code) {
             return Err(status_error(response, code));
         }
-        let payload: Value = response
-            .into_body()
-            .read_json()
-            .map_err(|error| ProviderError::Protocol(error.to_string()))?;
+        let payload: Value = super::read_json_limited(response, super::MAX_FREE_RESPONSE_BYTES)?;
         let item = payload
             .as_array()
             .and_then(|items| items.first())

@@ -56,7 +56,17 @@ pub fn download(
         return Err(UpdateError::TooLarge);
     }
     std::fs::create_dir_all(dest_dir)?;
+    let Some(expected_sha) = asset.sha256.clone() else {
+        return Err(UpdateError::MissingDigest);
+    };
     let dest = dest_dir.join(&asset.name);
+    static PART_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let temp = dest_dir.join(format!(
+        ".{}.part-{}-{}",
+        asset.name,
+        std::process::id(),
+        PART_SEQ.fetch_add(1, AtomicOrdering::Relaxed)
+    ));
 
     let agent = github::http_agent(proxy);
     let response = agent
@@ -77,7 +87,7 @@ pub fn download(
         .and_then(|value| value.parse().ok());
     let total = resolve_total(content_length, asset.size)?;
 
-    let mut file = std::fs::File::create(&dest)?;
+    let mut file = std::fs::File::create(&temp)?;
     let mut reader = response.into_body().into_reader();
     let mut hasher = Sha256::new();
     let result = pump(&mut reader, &mut file, &mut hasher, cancel, |received| {
@@ -86,21 +96,29 @@ pub fn download(
     drop(file);
     match result {
         Ok(received) => {
-            if let Some(expected) = &asset.sha256 {
-                let actual = format!("{:x}", hasher.finalize());
-                if actual != *expected {
-                    let _ = std::fs::remove_file(&dest);
-                    return Err(UpdateError::DigestMismatch {
-                        expected: expected.clone(),
-                        actual,
-                    });
-                }
+            if total > 0 && received != total {
+                let _ = std::fs::remove_file(&temp);
+                return Err(UpdateError::Http(format!(
+                    "download size mismatch: expected {total}, got {received}"
+                )));
+            }
+            let actual = format!("{:x}", hasher.finalize());
+            if actual != expected_sha {
+                let _ = std::fs::remove_file(&temp);
+                return Err(UpdateError::DigestMismatch {
+                    expected: expected_sha,
+                    actual,
+                });
+            }
+            if let Err(error) = std::fs::rename(&temp, &dest) {
+                let _ = std::fs::remove_file(&temp);
+                return Err(error.into());
             }
             on_progress((received, received.max(total)));
             Ok(dest)
         }
         Err(error) => {
-            let _ = std::fs::remove_file(&dest);
+            let _ = std::fs::remove_file(&temp);
             Err(error)
         }
     }

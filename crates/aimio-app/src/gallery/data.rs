@@ -145,7 +145,7 @@ pub(crate) fn walk_md_files(
             }
             *dirs_left -= 1;
             walk_md_files(&path, depth + 1, dirs_left, files);
-        } else if path.extension().and_then(|ext| ext.to_str()) == Some("md")
+        } else if crate::workspace::is_markdown(&path)
             && let Ok(meta) = entry.metadata()
             && let Ok(modified) = meta.modified()
         {
@@ -281,11 +281,7 @@ pub(crate) fn card_data(app: &mut App, entry: &GalleryEntry) -> Card {
 /// 卡片显示名:Markdown 文件去掉 `.md`,目录原样。
 pub(crate) fn display_name(entry: &GalleryEntry) -> String {
     match entry.kind {
-        Kind::File => entry
-            .name
-            .strip_suffix(".md")
-            .unwrap_or(&entry.name)
-            .to_owned(),
+        Kind::File => crate::workspace::markdown_stem(&entry.name).to_owned(),
         Kind::Directory => entry.name.clone(),
     }
 }

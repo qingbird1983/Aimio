@@ -232,12 +232,23 @@ fn read_dir(dir: &Path, budget: &mut usize, truncated: &mut bool) -> Vec<Entry> 
     entries
 }
 
-fn is_markdown(path: &Path) -> bool {
-    path.extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| {
-            extension.eq_ignore_ascii_case("md") || extension.eq_ignore_ascii_case("markdown")
-        })
+pub(crate) fn is_markdown(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| markdown_stem(name).len() < name.len())
+}
+
+/// 去掉 `.md` / `.markdown` 扩展名（不区分 ASCII 大小写）；其他名字原样返回。
+pub(crate) fn markdown_stem(name: &str) -> &str {
+    for suffix in [".markdown", ".md"] {
+        if name.len() > suffix.len()
+            && name.is_char_boundary(name.len() - suffix.len())
+            && name[name.len() - suffix.len()..].eq_ignore_ascii_case(suffix)
+        {
+            return &name[..name.len() - suffix.len()];
+        }
+    }
+    name
 }
 
 /// 目录在前、文件在后；同组按名称不区分大小写，再按原名保证确定。
@@ -286,6 +297,16 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).expect("temp dir");
         dir
+    }
+
+    #[test]
+    fn markdown_names_handle_case_and_long_extension() {
+        assert_eq!(markdown_stem("Notes.MD"), "Notes");
+        assert_eq!(markdown_stem("guide.markdown"), "guide");
+        assert!(is_markdown(Path::new("dir/guide.MARKDOWN")));
+        assert!(is_markdown(Path::new("a.md")));
+        assert!(!is_markdown(Path::new("a.txt")));
+        assert!(!is_markdown(Path::new("md")));
     }
 
     #[test]

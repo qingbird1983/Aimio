@@ -2,44 +2,42 @@
 
 > 模板文件:每轮会话收尾**整体重写**本卡(覆盖式,不追加),≤ 150 行(规则见 `.agents/README.md`)。
 
-- 更新:2026-12-16(会话主题:**Phase-6 全部验收通过并收尾**)
+- 更新:2026-12-16(会话主题:**全仓审计 15 的 20 项修复与门禁收尾**)
 
 ## 当前状态(对照 roadmap 看板)
 
 - 治理级别:T2(标准)· 模板版本:v2.1。Phase-1/2/3/4/5/6 全部验收通过。
-- **Phase-6 已完成验收**（2026-12-16 所有者实机验收全部通过；A1~A8 passed；阶段报告
-  [report.md](../docs/design/specs/phase-6/report.md) 定稿）。W0~W5 全部落位：
-  - W0 地基：ArcMD 排版对照设计稿、`ReadingStyle/Typography::from_reading` 比例化（原文/译文/分栏
-    同源）、配置 v7（字号 12–28 / 行距 1.2–2.2 / 窄档 680）、visual-baseline 修订、样本/shot。
-  - W1 ArcMD 排版精修：标题 400/粗体 600/表头 500、行内码/高亮/链接/引用/已完成任务/分隔线/页尾
-    140/图片题注/公式尺寸/ArcMD 代码卡（返工代码卡外框叠层 `a06a5ef`）；cpui run 级补丁。
-  - W2 设置 UI：`settings/reading.rs` 字号/行距滑杆 + 四档正文宽度，仅 `slider.changed()` 写回；
-    更多菜单四档；离屏 `+translation`/`+both` 真正进入译文/对照（P-026）+ `+reading-large`。
-  - W3 交互：任务框 canvas（Role::CheckBox）等长回写 `[ ]`↔`[x]`、标脏、保存才写盘；表格悬停
-    复制 TSV（TableSession/pill 1500ms）；`workspace/links.rs` GitHub slug 锚点与相对 `.md#anchor`；
-    GIF 多帧合成 + `GifPlayer` 可见播放/离开暂停/reduce_motion 首帧；修复位图圆角容器裁切（P-027）。
-  - W4 细节：`preview/callout.rs` 五调 Callout；脚注多段/列表块渲染 + 多次引用逐个 `↩` 回链；
-    HTML align 跨顶层块（`html/align.rs` + `ReadingStyle.block_align`）、HTML `<table>` 复用表格
-    布局、kbd 键帽/上下标；表格公式单元格混排 + ≥120 行虚拟化；公式段落自绘选区 + Ctrl/Cmd+C
-    复制原文（保留 `$...$`）。
-  - W5 子集：SVG 圆弧/CSS/use·symbol/渐变近似/marker；Mermaid classDiagram/stateDiagram-v2/erDiagram；
-    LaTeX 对照 plinth 补齐约 200 符号与命令/环境；样本补多段脚注/HTML 表格/新图。
+- 已完成审计 15 全部 20 项修复（[research/15](../docs/design/research/15-ponytail-audit-2026-12-16.md)）：
+  - Must：HTML 实体 32 字节截断对齐 UTF-8 边界；快捷键录制存 canonical `to_text()` 并按解析结果判冲突；
+    文件对话框结果改在 `title_bar::root` 每帧回收并合并 `add-folder`；任务勾选要求 `units_ready`
+    且取三种标记最早偏移；HTML/SVG 嵌套深度上限 64，SVG 路径解析时按剩余点数预算计费。
+  - Should：表格派生数据按内容/宽度/字号缓存且虚拟表离屏不再双算高度；代码块缓存键含字号并缓存
+    分行；Callout/HTML 块解析进会话缓存；翻译引擎换作用域时取消在途批次并立即收尾；阅读滑杆
+    300ms 防抖落盘且仅 provider 相关配置变化时重建；移动文档同步 `image_base`；网络 JSON 限读、
+    SSE 有界逐行读取且要求 `[DONE]`/`finish_reason`、取消立即解冻 UI；图片缓存改 LRU 并单独缓存
+    超大图；远程图片拒绝回环/私网/链路本地并手动校验每跳重定向、清理只删 10 分钟前残留 `.tmp`；
+    非法手动代理指向失效本地端口而非直连；版式时序测试改轮询到条件；免费源保护引用链接标识符。
+  - Nice：`workspace::is_markdown`/`markdown_stem` 统一扩展名；另存为扩展名改写将覆盖时中止并提示；
+    关于页隐藏未接线自动更新开关；更新下载写唯一 `.part`、校验大小与必需 SHA-256、资产名匹配
+    tag 版本后再重命名；删除 `session_generation`、`AIMIO_DBG_JUMP`、死分支与未用色板字段。
+- 验证：`cargo test --workspace --locked --no-fail-fast` 全绿；版式测试连跑 3 次 37/37；
+  `cargo fmt --all`、`cargo clippy --workspace --all-targets -- -D warnings` 通过；
+  `scripts/check-size` 全通过（2 项既有提醒：briefs/tmp）；`scripts/check-secrets` 通过。
 - 已建每日 09:00 定时任务「cpui 新版本检查」；ArcMD/plinth 路径在 `local/paths.md`。
 
 ## 上一轮完成了什么(3~5 条)
 
-- 完成 W2~W5 全部实现（提交 `8d1b1cf` / `4a0f60c` / `1b1642e` / `d79aa0c`），并通过全量门禁与
-  长文档性能测试（preview steady p95 1.5ms）。
-- 所有者一起实机验收 W2~W5 全部通过（2026-12-16）。
-- 收尾文档：合同 A1~A8 全勾；六篇实施稿状态改已验收；`report.md` 定稿；roadmap 看板移入已完成、
-  清掉已收编的 backlog 条目；pages/architecture·02/CHANGELOG/CONTEXT 同步。
-- 沉淀 pitfalls：P-025（滑杆默认值）、P-026（离屏译文视图）、P-027（overflow_hidden 裁位图）。
+- 完成审计 15 的 20 项修复并新增回归测试（openai/remote_image 测试拆到独立文件以守住 600 行上限）。
+- 删除审计 Lean 项中的死代码：`session_generation`、`AIMIO_DBG_JUMP`、`open-folder` 分支、
+  未用色板字段 `placeholder`/`code_header_muted` 及过期 `allow(dead_code)`。
+- 文档收尾：roadmap 完成行 Q-122~Q-141 与 backlog 更新项同步、CHANGELOG 增审计 15 条目、
+  审计报告修正 `free/markup/inline.rs` 路径。
+- 本机 bash 是 WSL 占位，脚本校验用 `C:\Program Files\Git\bin\bash.exe` 执行。
 
 ## 下一步(下会话从这里开工)
 
-1. **债务清点**：过 roadmap §3 Backlog（未实现：设置独立窗口需先批准+ADR、宫格拖拽/仓库管理、
-   设置返回宽度自适应、窗口化粗估、Inno 安装包与文件关联、i18n CI 检查、高亮死变体清理；
-   顺延项按触发条件）与 CONTEXT 未决，选定下一批（新阶段或 Q 任务）。
+1. **债务清点**：过 roadmap §3 Backlog 与 CONTEXT 未决，选定下一批（新阶段或 Q 任务）；
+   所有者可决定是否实机目测本轮 UI/网络相关修复（快捷键录制、另存为防覆盖、阅读滑杆落盘、更新页）。
 2. 发布准备前外部条件仍需所有者：Q-098、CI 触发策略、安装包/更新；推送/发布/标签须明确授权
    （本轮未打 tag、未推送）。
 3. 若做下一阶段：先按 standards/08 建合同/设计稿再改代码；门禁与收尾沿用本轮流程。
@@ -53,8 +51,10 @@
 - 发布外部条件:Q-098、CI 触发策略顺延;`.github/workflows/ci.yml` 未配。
 - 框架/环境:cpui `ui.image` 转场首帧不渲染;目录停靠需窗口宽 ≥1660;`models.dev` 首次
   缓存为空;Switch 场景树行 press 不可达;每包 README 缺 app 与顶层入口。
-- 本地目录既有提醒:`briefs/` 100(所有者自管)、`tmp/` 128 待清。
+- 本地目录既有提醒:`briefs/` 100(所有者自管)、`tmp/` 待清。
 - cpui 本地工作树补丁（ADR-0007 清单）尚未提交外仓，推送/发布前需 vendor 带入。
+- 审计 Lean 余项未做：`aimio-md::footnote_definition` 仅测试使用；`apply_proxy`/`CancelToken`
+  在 translate/update 仍各有一份。
 
 ## 偏差登记(按 standards/04 §5 自毁式流程)
 
@@ -64,11 +64,14 @@
 
 ## 关键提醒(坑/规范变更/易错点)
 
+- **审计 15 新增约束**：远程图片 URL 校验在 `cfg!(test)` 下放行回环地址以兼容本地 mock 服务，
+  `validate_public_url` 另有独立单测；SSE 必须收到 `[DONE]` 或 `finish_reason` 才视为完整；
+  任务勾选只有 `units_ready` 时才能按 AST 偏移回写；HTML 实体解码截断必须落在字符边界。
 - **阅读区视觉基准**：ArcMD 纸面（`visual-baseline.md` 已改写）；保留语法高亮 token、Mermaid 配色、
   `==高亮==` 底色、表格智能列宽。W1 已知差异：复制 pill 180ms 脉冲、hover 边框过渡、引用线底部裁短未做。
 - **阅读偏好接线**：所有渲染消费 `&ReadingStyle`（`typography.rs`）；页面框固定，内容按 `z=字号/16`；
   新增渲染入口须把 `translate_view` 一起接线；偏好变化由 `reading_style_key` 清 `block_window`/
-  `translation_window`；`ReadingStyle.block_align` 为 HTML 跨顶层块对齐。
+  `translation_window`；滑杆写盘经 `settings/reading.rs::poll_save` 防抖。
 - **设置页**：`settings/reading.rs::rows`；只有 `slider.changed()` 才写回配置（P-025）；宽度文案统一
   `settings-width-*`；滑杆 accessible name 用 `Slider::label`（ADR-0007）。
 - **离屏后缀**：`+translation`/`+both` 文档就绪后真正切译文/对照（P-026）；`+translate-run` 自动 mock
@@ -82,14 +85,15 @@
 - **HTML/Callout/脚注**：`html/align.rs::track_align`；HTML 表格 `html::render_html_table` 复用
   `table::layout_widths/total_width`；`md_inline::HtmlState` 处理跨节点 kbd/sub/sup；Callout
   `preview/callout.rs::try_render` + `document_theme::callout_tone`，块间距上 16z/下 24z；脚注
-  `FootnoteIndex.ref_blocks` 全引用块，回链 `aimio://footnote/ref/<number>/<index>`。
+  `FootnoteIndex.ref_blocks` 全引用块，回链 `aimio://footnote/ref/<number>/<index>`；HTML/Callout
+  解析缓存挂 `CodeSession`（有界 64 条）。
 - **表格**：公式单元格走 `math::inline` 自绘入口；行数 ≥120 按阅读视口+240px overscan 虚拟化，
-  `TableSession` 缓存内容坐标，虚拟化行高为估算进入视口实测回填。
+  `TableSession` 缓存派生布局并按内容/宽度/字号失效。
 - **公式选区**：`inline_source.rs` 映射原文偏移；`inline_select.rs` 命中状态；`canvas.keys([Copy,
   SelectAll])` + `ui.copy_text` 复制源文（保留 `$...$`）。
-- **W5 子集**：SVG（`md_image/svg/`）渐变首 stop 近似/CSS 简单选择器/缺引用回退；Mermaid 三新图
-  （`mermaid/{class,state,er,graph,parse/*}.rs`）仅自上而下分层、ER 基数文本；LaTeX（`math/tex/`）
-  `\cancel` 等仍回退。
+- **W5 子集**：SVG（`md_image/svg/`）渐变首 stop 近似/CSS 简单选择器/缺引用回退，深度≤64；
+  Mermaid 三新图（`mermaid/{class,state,er,graph,parse/*}.rs`）仅自上而下分层、ER 基数文本；
+  LaTeX（`math/tex/`）`\cancel` 等仍回退。
 - **配置 v7**：`FORMAT_VERSION = 7`；`reading_font_size`/`reading_line_height`/`BodyWidth::Narrow`。
 - **改文案只改 `.ftl`**：改完跑 `cargo test -p aimio-i18n`。
 - **色板字段**：`DocumentColors` 为 ArcMD 名称（`code_*`/`table_line`/`table_header`/`link` 等）。
@@ -97,4 +101,4 @@
 - **体量**：源文件 600 行上限；设计稿 ≤500 行/篇；账本 ≤300 行/篇；合同 ≤300 行。
 - **分层红线**：cpui 只在 `aimio-app`；网络只在 `aimio-translate`/`aimio-update`；HTTP 全仓唯一 ureq；
   禁 tokio。**原文边界**：原文仅由「保存」写回（任务勾选=编辑标脏）。
-- **收尾三件套**：重写 CONTEXT + 沉淀 pitfalls + `check-size`/`check-secrets`。
+- **收尾三件套**：重写 CONTEXT + 沉淀 pitfalls + `check-size`/`check-secrets`（Git Bash 执行）。

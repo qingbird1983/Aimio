@@ -72,14 +72,7 @@ pub(crate) fn markdown_targets(root: &Path) -> Vec<PathBuf> {
             let path = entry.path();
             if kind.is_dir() {
                 stack.push(path);
-            } else if kind.is_file()
-                && path
-                    .extension()
-                    .and_then(|ext| ext.to_str())
-                    .is_some_and(|ext| {
-                        ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown")
-                    })
-            {
+            } else if kind.is_file() && crate::workspace::is_markdown(&path) {
                 out.push(path);
             }
         }

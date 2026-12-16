@@ -241,16 +241,14 @@ pub(super) fn transform_of(node: &roxmltree::Node<'_, '_>) -> Result<Option<Mat>
     Ok(Some(mat))
 }
 
-/// 解析 `path d` 为若干子路径（局部坐标）；曲线采样成折线。
-pub(super) fn parse_path(raw: &str) -> Result<Vec<Vec<(f32, f32)>>, SvgError> {
+pub(super) fn parse_path(raw: &str, max_points: usize) -> Result<Vec<Vec<(f32, f32)>>, SvgError> {
     let mut tokens = PathTokens::new(raw);
     let mut subpaths: Vec<Vec<(f32, f32)>> = Vec::new();
     let mut current: Vec<(f32, f32)> = Vec::new();
-    let (mut x, mut y) = (0.0f32, 0.0f32);
-    let (mut start_x, mut start_y) = (0.0f32, 0.0f32);
-    let mut last_cmd = ' ';
+    let mut finished_points = 0usize;
+    let (mut x, mut y, mut start_x, mut start_y) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+    let (mut last_cmd, mut cmd) = (' ', ' ');
     let (mut last_ctrl, mut last_quad) = ((0.0f32, 0.0f32), (0.0f32, 0.0f32));
-    let mut cmd = ' ';
     while tokens.skip_separators() {
         if tokens.peek_letter() {
             cmd = tokens.read_letter();
@@ -262,6 +260,7 @@ pub(super) fn parse_path(raw: &str) -> Result<Vec<Vec<(f32, f32)>>, SvgError> {
         match upper {
             'M' => {
                 if !current.is_empty() {
+                    finished_points += current.len();
                     subpaths.push(std::mem::take(&mut current));
                 }
                 let (mut nx, mut ny) = tokens.pair()?;
@@ -405,6 +404,9 @@ pub(super) fn parse_path(raw: &str) -> Result<Vec<Vec<(f32, f32)>>, SvgError> {
                 last_cmd = 'A';
             }
             _ => return Err(SvgError::Invalid(format!("path command {cmd}"))),
+        }
+        if finished_points + current.len() > max_points {
+            return Err(SvgError::Unsupported("path complexity".into()));
         }
     }
     if !current.is_empty() {

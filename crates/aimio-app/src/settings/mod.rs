@@ -522,7 +522,7 @@ fn render_library(app: &mut App, ui: &mut Ui<'_>) {
 
 /// 关于:版本 / 许可证 / 自动检查更新(原版 about_page 的信息卡;
 /// 更新检查按钮随更新通道接入再补)。
-fn render_about(app: &mut App, ui: &mut Ui<'_>) {
+fn render_about(_app: &mut App, ui: &mut Ui<'_>) {
     let version = env!("CARGO_PKG_VERSION").to_owned();
     card(ui, |ui| {
         let muted = ui.theme().muted_foreground;
@@ -534,19 +534,5 @@ fn render_about(app: &mut App, ui: &mut Ui<'_>) {
         setting_row(ui, t!("settings-about-license"), "", |ui| {
             ui.text(license).text_color(muted);
         });
-        row_divider(ui);
-        setting_row(
-            ui,
-            t!("settings-update-auto-check"),
-            t!("settings-update-auto-check-desc"),
-            |ui| {
-                let mut auto_check = app.config.updates.auto_check;
-                ui.switch(&mut auto_check, "");
-                if auto_check != app.config.updates.auto_check {
-                    app.config.updates.auto_check = auto_check;
-                    save_config(app);
-                }
-            },
-        );
     });
 }

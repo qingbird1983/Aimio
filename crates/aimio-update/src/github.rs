@@ -3,6 +3,7 @@
 //! 只读公开 `/latest`（自动排除 draft 与 prerelease），匿名 GET、带 UA，
 //! 不携带任何用户数据。安装资产按命名约定 `aimio-{version}-setup.exe` 定位。
 
+use std::io::Read as _;
 use std::time::Duration;
 
 use serde_json::Value;
@@ -66,12 +67,19 @@ pub fn fetch_latest(proxy: Option<&str>) -> Result<ReleaseInfo, UpdateError> {
         .call()
         .map_err(|error| UpdateError::Http(error.to_string()))?;
     let status = response.status();
-    let body = response
-        .into_body()
-        .read_to_string()
-        .map_err(|error| UpdateError::Http(error.to_string()))?;
     if !status.is_success() {
         return Err(UpdateError::HttpStatus(status.as_u16()));
+    }
+    const MAX_RELEASE_BODY_BYTES: usize = 512 * 1024;
+    let mut body = String::new();
+    response
+        .into_body()
+        .into_reader()
+        .take((MAX_RELEASE_BODY_BYTES as u64) + 1)
+        .read_to_string(&mut body)
+        .map_err(|error| UpdateError::Http(error.to_string()))?;
+    if body.len() > MAX_RELEASE_BODY_BYTES {
+        return Err(UpdateError::Http("release metadata too large".into()));
     }
     let raw: Value = serde_json::from_str(&body).map_err(UpdateError::Json)?;
     parse_release(&raw)
@@ -93,9 +101,12 @@ pub fn parse_release(raw: &Value) -> Result<ReleaseInfo, UpdateError> {
         .get("assets")
         .and_then(Value::as_array)
         .and_then(|assets| {
-            assets
-                .iter()
-                .find(|asset| is_installer(asset.get("name").and_then(Value::as_str).unwrap_or("")))
+            assets.iter().find(|asset| {
+                is_installer_for(
+                    asset.get("name").and_then(Value::as_str).unwrap_or(""),
+                    &version,
+                )
+            })
         })
         .ok_or(UpdateError::NoInstallerAsset)?;
     let name = asset
@@ -138,6 +149,13 @@ pub fn is_installer(asset_name: &str) -> bool {
     version::parse(version).is_some()
 }
 
+/// 资产名必须匹配发布 tag 的版本号，避免把旧版本安装包当成本次发布。
+fn is_installer_for(asset_name: &str, tag_version: &str) -> bool {
+    let lower = asset_name.to_ascii_lowercase();
+    let expected = format!("aimio-{}-setup.exe", tag_version.to_ascii_lowercase());
+    lower == expected
+}
+
 /// 把 GitHub `digest`（`sha256:hex`）剥成 hex；其他算法返回 None。
 pub fn digest_sha256(digest: &str) -> Option<String> {
     let hex = digest.strip_prefix("sha256:")?;
@@ -163,9 +181,10 @@ pub fn http_agent(proxy: Option<&str>) -> ureq::Agent {
 /// 图片 URL 来自任意文档，比更新/翻译请求更不可信：全局超时防止慢站拖住线程，
 /// 重定向上限防止跳转链失控。
 pub fn image_agent(proxy: Option<&str>) -> ureq::Agent {
+    // 重定向在 remote_image 里手动跟随（每跳重新校验目标地址，防止跳去本机/内网）。
     let builder = ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(20)))
-        .max_redirects(5)
+        .max_redirects(0)
         .http_status_as_error(false);
     crate::proxy::apply_proxy(builder, proxy)
         .build()
@@ -226,6 +245,23 @@ mod tests {
         assert!(info.is_newer_than("0.1.0"));
         assert!(!info.is_newer_than("0.2.0"));
         assert!(!info.is_newer_than("1.0.0"));
+    }
+
+    #[test]
+    fn rejects_installer_asset_from_a_different_version() {
+        let mut raw = release_fixture();
+        raw["assets"] = serde_json::json!([
+            {
+                "name": "aimio-0.1.0-setup.exe",
+                "browser_download_url": "https://example.com/old.exe",
+                "size": 1024,
+                "digest": "sha256:ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789"
+            }
+        ]);
+        assert!(matches!(
+            parse_release(&raw),
+            Err(UpdateError::NoInstallerAsset)
+        ));
     }
 
     #[test]

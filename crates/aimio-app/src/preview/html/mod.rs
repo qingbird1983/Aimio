@@ -9,7 +9,10 @@ mod parse;
 
 pub(crate) use align::track_align;
 
+use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
 use std::path::Path;
+use std::rc::Rc;
 
 use aimio_md::{Document, Node as MdNode, NodeKind};
 use cpui::{Align as TextAlign, RichTextUi, Ui};
@@ -22,9 +25,37 @@ use crate::preview::md_inline;
 use crate::preview::md_view::{LinkClick, click_link};
 
 /// 段落中是否含 HTML `<img>`/`<picture>` 或图片节点（决定是否走混排渲染）。
-pub(crate) fn node_has_image(doc: &Document, node: &MdNode) -> bool {
+const HTML_CACHE_LIMIT: usize = 64;
+
+/// 按「片段内容 + 亮暗」缓存 `blocks_of` 结果：可见 HTML 块每帧不再重复解析。
+#[derive(Default)]
+pub(crate) struct HtmlCache {
+    entries: HashMap<u64, Rc<Vec<Block>>>,
+}
+
+impl HtmlCache {
+    fn blocks(&mut self, value: &str, dark: bool) -> Rc<Vec<Block>> {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        value.hash(&mut hasher);
+        dark.hash(&mut hasher);
+        let key = hasher.finish();
+        if let Some(cached) = self.entries.get(&key) {
+            return Rc::clone(cached);
+        }
+        let blocks = Rc::new(blocks_of(value, dark));
+        if self.entries.len() >= HTML_CACHE_LIMIT {
+            self.entries.clear();
+        }
+        self.entries.insert(key, Rc::clone(&blocks));
+        blocks
+    }
+}
+
+/// 判断段落是否含 HTML `<img>`/`<picture>` 图片节点（决定是否走混排渲染）。
+pub(crate) fn node_has_image(doc: &Document, node: &MdNode, cache: &mut HtmlCache) -> bool {
     node.children().iter().any(|child| match child.kind() {
-        NodeKind::Html { value } => blocks_of(value, false)
+        NodeKind::Html { value } => cache
+            .blocks(value, false)
             .iter()
             .any(|block| matches!(block, Block::Image(_))),
         NodeKind::Image { .. } => true,
@@ -34,7 +65,7 @@ pub(crate) fn node_has_image(doc: &Document, node: &MdNode) -> bool {
                 || matches!(inner.kind(), NodeKind::ImageReference { identifier, .. }
                     if doc.link_definition(identifier).is_some())
         }),
-        _ => node_has_image(doc, child),
+        _ => node_has_image(doc, child, cache),
     })
 }
 
@@ -47,13 +78,13 @@ pub(crate) fn render_block(
     links: &mut Option<LinkClick>,
     code: &mut CodeCtx<'_>,
 ) {
-    let blocks = blocks_of(value, colors.is_dark);
+    let blocks = code.session.html.blocks(value, colors.is_dark);
     if blocks.is_empty() {
         // 空壳标签（如单独一行的 `<div align="center">` / `</div>`）：不占可见高度。
         return;
     }
     ui.column().w_fill().gap(6.0).children(|ui| {
-        render_blocks(ui, base, blocks, colors, links, code);
+        render_blocks(ui, base, &blocks, colors, links, code);
     });
 }
 
@@ -76,14 +107,14 @@ pub(crate) fn render_paragraph(
     let children = node.children();
     let mut parts: Vec<Part> = Vec::new();
     let mut start = 0;
-    let push_inline = |parts: &mut Vec<Part>, from: usize, to: usize| {
+    let push_inline = |parts: &mut Vec<Part>, from: usize, to: usize, cache: &mut HtmlCache| {
         if from >= to {
             return;
         }
         if children[from..to].iter().any(|child| match child.kind() {
             NodeKind::Text { value } => !value.trim().is_empty(),
             NodeKind::Break => false,
-            NodeKind::Html { value } => !blocks_of(value, colors.is_dark).is_empty(),
+            NodeKind::Html { value } => !cache.blocks(value, colors.is_dark).is_empty(),
             _ => true,
         }) {
             parts.push(Part::Inline(from, to));
@@ -98,18 +129,18 @@ pub(crate) fn render_paragraph(
     for (index, child) in children.iter().enumerate() {
         match child.kind() {
             NodeKind::Html { value } => {
-                let blocks = blocks_of(value, colors.is_dark);
+                let blocks = code.session.html.blocks(value, colors.is_dark);
                 if blocks.iter().any(|block| matches!(block, Block::Image(_))) {
-                    push_inline(&mut parts, start, index);
+                    push_inline(&mut parts, start, index, &mut code.session.html);
                     let mut rest = Vec::new();
-                    for block in blocks {
+                    for block in blocks.iter() {
                         match block {
-                            Block::Image(image) if rest.is_empty() => pending.push(image),
+                            Block::Image(image) if rest.is_empty() => pending.push(image.clone()),
                             other => {
                                 if !pending.is_empty() {
                                     flush_pending(&mut parts, &mut pending);
                                 }
-                                rest.push(other);
+                                rest.push(other.clone());
                             }
                         }
                     }
@@ -121,7 +152,7 @@ pub(crate) fn render_paragraph(
                 }
             }
             NodeKind::Image { alt, url, .. } => {
-                push_inline(&mut parts, start, index);
+                push_inline(&mut parts, start, index, &mut code.session.html);
                 pending.push(ImageSpec {
                     src: url.clone(),
                     alt: alt.clone(),
@@ -134,7 +165,7 @@ pub(crate) fn render_paragraph(
                 identifier, alt, ..
             } => {
                 if let Some(definition) = doc.link_definition(identifier) {
-                    push_inline(&mut parts, start, index);
+                    push_inline(&mut parts, start, index, &mut code.session.html);
                     pending.push(ImageSpec {
                         src: definition.url.clone(),
                         alt: alt.clone(),
@@ -148,7 +179,7 @@ pub(crate) fn render_paragraph(
                 if let [inner] = child.children()
                     && let Some((url, alt)) = md_inline::image_source(doc, inner)
                 {
-                    push_inline(&mut parts, start, index);
+                    push_inline(&mut parts, start, index, &mut code.session.html);
                     pending.push(ImageSpec {
                         src: url,
                         alt,
@@ -175,7 +206,7 @@ pub(crate) fn render_paragraph(
             }
         }
     }
-    push_inline(&mut parts, start, children.len());
+    push_inline(&mut parts, start, children.len(), &mut code.session.html);
     flush_pending(&mut parts, &mut pending);
     ui.column().w_fill().gap(6.0).children(|ui| {
         for part in parts {
@@ -198,7 +229,7 @@ pub(crate) fn render_paragraph(
                     }
                 }
                 Part::Blocks(blocks) => {
-                    render_blocks(ui, base, blocks, colors, links, code);
+                    render_blocks(ui, base, &blocks, colors, links, code);
                 }
                 Part::Images(images) => {
                     render_images(ui, base, &images, colors, code);
@@ -211,7 +242,7 @@ pub(crate) fn render_paragraph(
 fn render_blocks(
     ui: &mut Ui<'_>,
     base: &Path,
-    blocks: Vec<Block>,
+    blocks: &[Block],
     colors: &ReadingStyle,
     links: &mut Option<LinkClick>,
     code: &mut CodeCtx<'_>,
@@ -226,19 +257,19 @@ fn render_blocks(
                 {
                     render_images(ui, base, &std::mem::take(&mut images), colors, code);
                 }
-                images.push(image);
+                images.push(image.clone());
             }
             other => {
                 if !images.is_empty() {
                     render_images(ui, base, &std::mem::take(&mut images), colors, code);
                 }
                 match other {
-                    Block::Rich { pieces, align } => render_rich(ui, &pieces, align, colors, links),
+                    Block::Rich { pieces, align } => render_rich(ui, pieces, *align, colors, links),
                     Block::Heading {
                         level,
                         pieces,
                         align,
-                    } => render_heading(ui, level, &pieces, align, colors, links),
+                    } => render_heading(ui, *level, pieces, *align, colors, links),
                     Block::Divider => {
                         let z = colors.typo.body.size / 16.;
                         ui.column().w_fill().h(25. * z).children(|ui| {
@@ -248,7 +279,7 @@ fn render_blocks(
                     Block::Break => {
                         ui.column().w_fill().h(4.0);
                     }
-                    Block::Table(table) => render_html_table(ui, &table, colors, links),
+                    Block::Table(table) => render_html_table(ui, table, colors, links),
                     Block::Image(_) => unreachable!(),
                 }
             }

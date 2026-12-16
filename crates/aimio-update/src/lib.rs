@@ -65,6 +65,7 @@ pub enum UpdateError {
         expected: String,
         actual: String,
     },
+    MissingDigest,
     Cancelled,
     UnsupportedPlatform,
 }
@@ -84,6 +85,7 @@ impl std::fmt::Display for UpdateError {
             Self::DigestMismatch { expected, actual } => {
                 write!(f, "sha256 mismatch: expected {expected}, got {actual}")
             }
+            Self::MissingDigest => write!(f, "release asset is missing a valid sha256 digest"),
             Self::Cancelled => write!(f, "update cancelled"),
             Self::UnsupportedPlatform => write!(f, "in-app update is Windows-only"),
         }

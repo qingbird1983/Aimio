@@ -21,7 +21,8 @@ impl App {
     /// 任务勾选：等长替换原文 `[ ]` ↔ `[x]`，同步编辑器并标脏（原文仅由保存写盘）。
     fn toggle_task_at(&mut self, start: usize) {
         // 防抖期间编辑器与解析源偏移不一致：等同步落地后再点，避免改错位置。
-        if self.editor != self.source {
+        // 解析在途时预览仍显示旧 AST，旧偏移同样不能用于当前 source。
+        if self.editor != self.source || !self.units_ready {
             return;
         }
         let Some(current) = self.source.as_bytes().get(start..start + 3) else {
@@ -146,8 +147,7 @@ fn github_slug(text: &str) -> String {
 }
 
 fn is_markdown_link(path: &str) -> bool {
-    let lower = path.to_ascii_lowercase();
-    lower.ends_with(".md") || lower.ends_with(".markdown")
+    crate::workspace::is_markdown(Path::new(path))
 }
 
 fn percent_decode(input: &str) -> String {
@@ -194,6 +194,24 @@ mod tests {
                 range: 0..0,
             })
             .collect()
+    }
+
+    #[test]
+    fn task_toggle_waits_for_fresh_parse() {
+        let mut app = App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        app.source = "[ ] item".to_owned();
+        app.editor = app.source.clone();
+        app.saved_text = app.source.clone();
+        app.units_ready = false;
+        app.handle_link_click(LinkClick::Task { start: 0 });
+        assert_eq!(app.source, "[ ] item");
     }
 
     #[test]

@@ -27,6 +27,8 @@ struct BlockKey {
     /// 偏移：编辑代码块上方任意一行会把其后所有块的键集体平移失配，折行开关与
     /// 复制反馈全部静默重置（审计 13·34）——同文档内 (lang, value) 唯一性足够。
     content_hash: u64,
+    /// 测量行宽时的字号：阅读字号改了旧宽度就失效，不能只按内容复用。
+    size_bits: u32,
 }
 
 /// 每帧只读的块派生量。随块结果缓存（审计 13·32）：`split` + 逐行 `measure` 是
@@ -42,6 +44,8 @@ struct BlockState {
     copied_until: Option<Duration>,
     last_rect: Option<Rect>,
     lines_meta: LinesMeta,
+    /// 按内容缓存的逐行文本：滚动时不再每帧 `split('\n')`。
+    source_lines: Rc<Vec<String>>,
     /// 最近使用时刻（秒）。超 [`MAX_BLOCKS`] 时按它逐出最旧，不再整表清空
     /// （审计 13·34：>256 块的文档滚动时折行开关/复制反馈被静默重置）。
     touched: u64,
@@ -56,6 +60,10 @@ pub(crate) struct CodeSession {
     pub(crate) tables: crate::preview::table::TableSession,
     /// GIF 动画播放状态（Phase-6 W3）。
     pub(crate) gifs: crate::preview::md_image::gif::GifPlayer,
+    /// Callout 正文解析缓存（内容哈希键控）。
+    pub(crate) callouts: crate::preview::callout::CalloutCache,
+    /// HTML 片段解析缓存（内容+亮暗键控）。
+    pub(crate) html: crate::preview::html::HtmlCache,
 }
 
 /// 文案与状态句柄：`md_view` 递归传它，避免每个函数再多几个参数（兼作渲染会话通道，
@@ -106,7 +114,10 @@ pub(crate) fn render_block(
     // 内容哈希一次,块会话键与高亮缓存键共用(审计 13·32:此前每帧对同一块做两次
     // 全量 SipHash)。
     let content_hash = hash_content(lang, value);
-    let key = BlockKey { content_hash };
+    let key = BlockKey {
+        content_hash,
+        size_bits: spec.size.to_bits(),
+    };
     let now = ui.elapsed();
     // 超限按最近使用逐出最旧(审计 13·34):整表 clear 会把折行开关/复制反馈全部重置。
     if !code.session.blocks.contains_key(&key)
@@ -126,18 +137,31 @@ pub(crate) fn render_block(
             state.copied_until,
             state.last_rect,
             state.lines_meta,
+            Rc::clone(&state.source_lines),
         )
     });
-    let (mut wrap, mut copied_until, last_rect, lines_meta) = match cached_meta {
-        Some((wrap, copied_until, last_rect, lines_meta)) => {
+    let (mut wrap, mut copied_until, last_rect, lines_meta, source_lines) = match cached_meta {
+        Some((wrap, copied_until, last_rect, lines_meta, source_lines)) => {
             code.session
                 .blocks
                 .get_mut(&key)
                 .expect("just read")
                 .touched = now.as_secs();
-            (wrap, copied_until, last_rect, Some(lines_meta))
+            (
+                wrap,
+                copied_until,
+                last_rect,
+                Some(lines_meta),
+                source_lines,
+            )
         }
-        None => (true, None, None, None),
+        None => (
+            true,
+            None,
+            None,
+            None,
+            Rc::new(value.split('\n').map(str::to_owned).collect::<Vec<_>>()),
+        ),
     };
 
     if copied_until.is_some_and(|until| now >= until) {
@@ -155,8 +179,7 @@ pub(crate) fn render_block(
         .session
         .highlights
         .lines_cached(language, value, content_hash);
-    let source_lines: Vec<&str> = value.split('\n').collect();
-    // 派生量命中缓存直接用;未命中(内容变化或首见)算一次并随块状态保存。
+    // 派生量命中缓存直接用;未命中(内容或字号变化/首见)算一次并随块状态保存。
     let (max_line_width, show_numbers) = match lines_meta {
         Some(meta) => (meta.max_line_width, meta.show_numbers),
         None => {
@@ -276,6 +299,7 @@ pub(crate) fn render_block(
             copied_until,
             last_rect: Some(rect),
             lines_meta,
+            source_lines,
             touched: now.as_secs(),
         },
     );
@@ -372,7 +396,7 @@ fn hash_content(lang: Option<&str>, value: &str) -> u64 {
 /// 调用方已给 body 加右内边距 `code_right`；本函数不设左内边距。
 fn render_wrapped(
     ui: &mut Ui<'_>,
-    lines: &[&str],
+    lines: &[String],
     tokens: &Rc<Vec<Vec<Token>>>,
     show_numbers: bool,
     spec: &CodeSpec,
@@ -405,7 +429,7 @@ fn render_wrapped(
 #[allow(clippy::too_many_arguments)]
 fn render_scrollable(
     ui: &mut Ui<'_>,
-    lines: &[&str],
+    lines: &[String],
     tokens: &Rc<Vec<Vec<Token>>>,
     show_numbers: bool,
     max_line_width: f32,

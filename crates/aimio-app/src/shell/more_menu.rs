@@ -156,6 +156,4 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
         app.config.body_width = width;
         crate::settings::config_store::save_config(app);
     }
-    // 系统文件对话框结果(菜单里触发,收割在主区)。
-    crate::shell::prompts::collect_results(app, ui);
 }

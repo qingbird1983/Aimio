@@ -23,6 +23,16 @@ fn format_ratio(value: f32) -> String {
     text.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
+/// 滑杆停止变化 300ms 后写盘一次，避免拖动期间每一步都原子写整份配置。
+pub(crate) fn poll_save(app: &mut App, ui: &mut Ui<'_>) {
+    if let Some(changed_at) = app.reading_changed_at
+        && ui.elapsed().as_secs_f64() - changed_at > 0.3
+    {
+        app.reading_changed_at = None;
+        save_config(app);
+    }
+}
+
 /// 三行：正文字号、行距、正文宽度（前后分隔线由调用方放）。
 pub(crate) fn rows(app: &mut App, ui: &mut Ui<'_>) {
     setting_row(
@@ -40,7 +50,7 @@ pub(crate) fn rows(app: &mut App, ui: &mut Ui<'_>) {
                     .changed();
                 if changed {
                     app.config.reading_font_size = aimio_config::clamp_reading_font_size(size);
-                    save_config(app);
+                    app.reading_changed_at = Some(ui.elapsed().as_secs_f64());
                 }
                 let value = t!(
                     "settings-reading-font-size-value",
@@ -73,7 +83,7 @@ pub(crate) fn rows(app: &mut App, ui: &mut Ui<'_>) {
                     let snapped = (line_height * 10.).round() / 10.;
                     app.config.reading_line_height =
                         aimio_config::clamp_reading_line_height(snapped);
-                    save_config(app);
+                    app.reading_changed_at = Some(ui.elapsed().as_secs_f64());
                 }
                 let value = t!(
                     "settings-reading-line-height-value",
@@ -188,7 +198,9 @@ mod tests {
         );
         assert!(harness.find(Role::Label, &shown).is_some(), "value {shown}");
 
-        // 改动落盘：配置文件里能读回新值。
+        // 改动落盘（滑杆防抖 300ms 后写一次）：配置文件里能读回新值。
+        harness.advance(Duration::from_millis(350));
+        harness.settle();
         let saved = Config::load(&config_file).expect("saved config");
         assert_eq!(saved.body_width, BodyWidth::Narrow);
         assert_eq!(

@@ -89,9 +89,12 @@ fn valid_host_port(host_port: &str) -> bool {
         let Some((ipv6, tail)) = rest.split_once(']') else {
             return false;
         };
-        let port = match tail {
-            "" => None,
-            t => t.strip_prefix(':'),
+        let port = if tail.is_empty() {
+            None
+        } else if let Some(port) = tail.strip_prefix(':') {
+            Some(port)
+        } else {
+            return false;
         };
         (ipv6, port)
     } else if let Some((h, p)) = host_port.rsplit_once(':') {
@@ -177,6 +180,14 @@ mod tests {
         );
         assert_eq!(
             normalize_proxy_address("127.0.0.1:7890/extra"),
+            Err(ProxyAddressError::Invalid)
+        );
+        assert_eq!(
+            normalize_proxy_address("http://[::1]junk"),
+            Err(ProxyAddressError::Invalid)
+        );
+        assert_eq!(
+            normalize_proxy_address("http://[::1]:notaport"),
             Err(ProxyAddressError::Invalid)
         );
     }

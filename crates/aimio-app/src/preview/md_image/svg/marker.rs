@@ -227,7 +227,7 @@ impl Parser<'_, '_> {
         self.marker_depth += 1;
         let mut result = Ok(());
         for child in node.children().filter(|child| child.is_element()) {
-            if let Err(error) = self.walk(child, &marker_style, marker_mat) {
+            if let Err(error) = self.walk(child, &marker_style, marker_mat, 1) {
                 result = Err(error);
                 break;
             }

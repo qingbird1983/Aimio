@@ -35,10 +35,7 @@ impl MicrosoftFree {
         if !(200..300).contains(&code) {
             return Err(status_error(response, code));
         }
-        let body: Vec<Entry> = response
-            .into_body()
-            .read_json()
-            .map_err(|error| ProviderError::Protocol(error.to_string()))?;
+        let body: Vec<Entry> = super::read_json_limited(response, super::MAX_FREE_RESPONSE_BYTES)?;
         if body.len() != texts.len() {
             return Err(ProviderError::Protocol(format!(
                 "microsoft returned {} of {} items",

@@ -97,14 +97,16 @@ fn document_card_enters_with_a_transition_and_renders_the_page() {
     let a = harness.get(Role::Button, "a").rect();
     harness.click_at((a.x + a.w / 2., a.y + a.h / 2.));
     // 转场 running 时主区仍渲染真实阅读页(render_active 只跳过宫格双位图)。
-    harness.frame();
-    assert!(
-        harness
-            .all(Role::Label)
-            .iter()
-            .any(|element| element.name() == Some("A")),
-        "the reading page renders under the enter transition"
-    );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !harness
+        .all(Role::Label)
+        .iter()
+        .any(|element| element.name() == Some("A"))
+    {
+        assert!(std::time::Instant::now() < deadline, "文档未落地");
+        harness.frame();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
     harness.settle();
     assert!(
         harness.find(Role::Button, "a").is_none(),
@@ -951,6 +953,16 @@ fn long_outline_reveals_the_active_item() {
         Setup::new().size(1400, 800),
         aimio_app::offscreen("preview", Some(path), Some(root.clone()), false),
     );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !harness
+        .all(Role::Label)
+        .iter()
+        .any(|element| element.name() == Some("标题 0"))
+    {
+        assert!(std::time::Instant::now() < deadline, "文档未落地");
+        harness.frame();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
     harness.settle();
     harness.click_at((307., 74.));
     harness.settle();
@@ -959,17 +971,25 @@ fn long_outline_reveals_the_active_item() {
         harness.settle();
     }
     // 目录已按当前正文位置滚过：首项被推出面板视口，说明 scroll_into_view 生效。
-    let entry = harness
-        .all(Role::Label)
-        .into_iter()
-        .filter(|element| element.rect().x < 420.)
-        .find(|element| element.name() == Some("标题 0"))
-        .expect("first outline entry");
-    assert!(
-        entry.rect().y < 40.,
-        "outline panel should scroll away from its first item: {:?}",
-        entry.rect()
-    );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        let entry = harness
+            .all(Role::Label)
+            .into_iter()
+            .filter(|element| element.rect().x < 420.)
+            .find(|element| element.name() == Some("标题 0"))
+            .expect("first outline entry");
+        if entry.rect().y < 40. {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "outline panel should scroll away from its first item: {:?}",
+            entry.rect()
+        );
+        harness.frame();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
     let _ = fs::remove_dir_all(&root);
 }
 

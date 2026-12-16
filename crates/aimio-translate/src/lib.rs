@@ -65,9 +65,12 @@ pub(crate) fn apply_proxy(
     builder: ureq::config::ConfigBuilder<ureq::typestate::AgentScope>,
     proxy: Option<&str>,
 ) -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
-    let parsed = proxy
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .and_then(|url| ureq::Proxy::new(url).ok());
+    let Some(url) = proxy.map(str::trim).filter(|value| !value.is_empty()) else {
+        return builder.proxy(None);
+    };
+    // 配置了代理但 URL 解析失败时不能静默直连：用必然失败的本地代理兜底。
+    let parsed = ureq::Proxy::new(url)
+        .or_else(|_| ureq::Proxy::new("http://127.0.0.1:1"))
+        .ok();
     builder.proxy(parsed)
 }

@@ -4,6 +4,7 @@ common-title-read-failed = （读取失败）
 common-no-document-name = 未打开文档
 common-saved = 已保存
 common-save-failed = 保存失败：{ $error }
+common-save-target-exists = 目标文件已存在，未覆盖。
 common-unsaved-title = 保存改动？
 common-unsaved-description = 「{ $name }」有未保存的改动。
 common-unsaved-discard = 不保存

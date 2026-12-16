@@ -140,7 +140,11 @@ pub(crate) fn static_proxy_from_config(
     }
     match proxy.mode {
         ProxyMode::Auto => detected.map(str::to_owned),
-        ProxyMode::Manual => aimio_config::normalize_proxy_address(&proxy.address).ok(),
+        // 手动模式地址非法时不能悄悄退回直连：指向必然连不上的本地端口，失败但不泄露流量。
+        ProxyMode::Manual => Some(
+            aimio_config::normalize_proxy_address(&proxy.address)
+                .unwrap_or_else(|_| "http://127.0.0.1:1".to_owned()),
+        ),
     }
 }
 

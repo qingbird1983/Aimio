@@ -48,6 +48,16 @@ pub(crate) fn translation_targets(
 }
 
 /// 一次后台解析的全部产物(文档本体供预览/对照渲染)。
+/// Provider / 缓存作用域相关配置快照：只改排版等无关设置时不重建 provider。
+#[derive(PartialEq)]
+pub(crate) struct EngineFingerprint {
+    mock: bool,
+    proxy: aimio_config::ProxySettings,
+    translation: aimio_config::TranslationSettings,
+    providers: Vec<aimio_config::ProviderProfile>,
+    detected_proxy: Option<String>,
+}
+
 pub(crate) struct Parsed {
     pub(crate) doc: Document,
     pub(crate) units: Vec<TranslationUnit>,
@@ -186,15 +196,33 @@ impl App {
     /// provider 只在启动时构建会让设置页改动不生效(换引擎 / 模型 / key / 免费源 / 代理
     /// 都要重启);配置写回时调用这里,作用域变了就按新作用域重建译文行。
     pub(crate) fn refresh_translation_engine(&mut self) {
+        let fingerprint = EngineFingerprint {
+            mock: self.mock,
+            proxy: self.config.proxy.clone(),
+            translation: self.config.features.translation.clone(),
+            providers: self.config.providers.clone(),
+            detected_proxy: self.proxy_ui.detected_url().map(str::to_owned),
+        };
+        if self.engine_fingerprint.as_ref() == Some(&fingerprint) {
+            return;
+        }
+        self.engine_fingerprint = Some(fingerprint);
         let old_scope = self.cache.scope().to_owned();
         self.provider =
             crate::boot::build_provider(self.mock, &self.config, self.proxy_ui.detected_url());
         self.apply_cache_scope();
-        if self.translation_on && old_scope != self.cache.scope() {
-            self.rebuild_translation_rows();
-            // 作用域变了,标题命中的译文键随之变化,标题缓存作废。
-            crate::workspace::outline::invalidate_titles(self);
+        if old_scope == self.cache.scope() {
+            return;
         }
+        // 作用域一变，旧模型在途结果必须作废并停止：否则会按当前作用域写进新模型缓存。
+        if self.running {
+            self.cancel.cancel();
+            self.finish_translation(0.0);
+        } else if self.translation_on {
+            self.rebuild_translation_rows();
+        }
+        // 作用域变了,标题命中的译文键随之变化,标题缓存作废。
+        crate::workspace::outline::invalidate_titles(self);
     }
 
     /// 视图模式:对照(原文 + 引用译文)或仅译文(原版 `ViewMode`)。

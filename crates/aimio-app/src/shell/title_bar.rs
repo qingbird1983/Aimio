@@ -95,6 +95,8 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
         // 左上固定动作:覆盖在侧栏 / 主区之上,位置不随开合移动(放在最后保证最上层)。
         left_actions(app, ui);
     });
+    // 系统文件对话框结果每帧在根层收割：不再依赖「更多」菜单是否渲染（空态/窄窗也生效）。
+    crate::shell::prompts::collect_results(app, ui);
     crate::workspace::document::render_unsaved(app, ui);
     crate::shell::prompts::render(app, ui);
     crate::workspace::document::render_translate_prompts(app, ui);
@@ -199,11 +201,6 @@ fn left_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 }
             }
         });
-    if let Some(paths) = ui.file_dialog_result("add-folder")
-        && let Some(root) = paths.first()
-    {
-        crate::workspace::sidebar::add_workspace(app, root.clone());
-    }
 }
 
 /// 主区顶栏:面包屑 + 拖拽区 + 动作组 + 窗口控制(左上按钮在 root 层,Q-103)。

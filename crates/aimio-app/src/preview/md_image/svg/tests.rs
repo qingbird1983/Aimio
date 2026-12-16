@@ -1,5 +1,26 @@
 use super::*;
 
+#[test]
+fn deeply_nested_groups_are_rejected_without_stack_overflow() {
+    let mut svg = String::from("<svg width=\"10\" height=\"10\">");
+    svg.push_str(&"<g>".repeat(500));
+    svg.push_str(&"</g>".repeat(500));
+    svg.push_str("</svg>");
+    assert!(matches!(
+        parse(svg.as_bytes()),
+        Err(SvgError::Unsupported(_))
+    ));
+}
+
+#[test]
+fn path_point_budget_stops_while_parsing() {
+    let raw = "C 0 0 0 0 0 0 ".repeat(5000);
+    assert!(matches!(
+        super::geom::parse_path(&raw, 200),
+        Err(SvgError::Unsupported(_))
+    ));
+}
+
 fn parse_ok(source: &str) -> SvgDoc {
     parse(source.as_bytes()).expect("svg parses")
 }

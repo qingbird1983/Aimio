@@ -78,10 +78,19 @@ impl ImageContent {
     }
 }
 
+struct CachedImage {
+    content: Result<ImageContent, ImageError>,
+    bytes: usize,
+    tick: u64,
+}
+
 struct ImageCache {
     base: PathBuf,
-    entries: HashMap<String, Result<ImageContent, ImageError>>,
+    entries: HashMap<String, CachedImage>,
     bytes: usize,
+    tick: u64,
+    /// 单张超过常规预算的大图单独占一个槽位，不参与常规 LRU，也不每帧重解码。
+    oversized: Option<(String, Result<ImageContent, ImageError>)>,
 }
 
 impl ImageCache {
@@ -90,6 +99,8 @@ impl ImageCache {
             base: PathBuf::new(),
             entries: HashMap::new(),
             bytes: 0,
+            tick: 0,
+            oversized: None,
         }
     }
 
@@ -98,39 +109,60 @@ impl ImageCache {
         if self.base.as_path() != base {
             self.entries.clear();
             self.bytes = 0;
+            self.tick = 0;
+            self.oversized = None;
             self.base = base.to_path_buf();
         }
     }
 
-    /// 命中就复用；未命中先解码，超预算时随机淘汰旧条目（错误结果也缓存，避免逐帧重试）。
+    /// 命中就复用；未命中先解码，超预算时按最近使用顺序淘汰旧条目（错误结果也缓存，避免逐帧重试）。
     fn load(
         &mut self,
         key: &str,
         load: impl FnOnce() -> Result<ImageContent, ImageError>,
     ) -> Result<ImageContent, ImageError> {
-        if let Some(cached) = self.entries.get(key) {
+        if let Some((cached_key, cached)) = &self.oversized
+            && cached_key == key
+        {
             return cached.clone();
+        }
+        if let Some(entry) = self.entries.get_mut(key) {
+            self.tick += 1;
+            entry.tick = self.tick;
+            return entry.content.clone();
         }
         let result = load();
         let size = result.as_ref().map_or(0, ImageContent::bytes);
-        // 单张就超预算：只用不缓存，避免一进来就清空全部。
+        // 单张超过常规预算：单独放在 oversized 槽位，避免每帧重新解码。
         if size > IMAGE_CACHE_MAX_BYTES {
+            self.oversized = Some((key.to_owned(), result.clone()));
             return result;
         }
         while self.bytes + size > IMAGE_CACHE_MAX_BYTES
             || self.entries.len() >= IMAGE_CACHE_MAX_ENTRIES
         {
-            let Some(oldest) = self.entries.keys().next().cloned() else {
+            let Some(oldest) = self
+                .entries
+                .iter()
+                .min_by_key(|(_, entry)| entry.tick)
+                .map(|(key, _)| key.clone())
+            else {
                 break;
             };
-            if let Some(removed) = self.entries.remove(&oldest)
-                && let Ok(content) = removed
-            {
-                self.bytes = self.bytes.saturating_sub(content.bytes());
+            if let Some(removed) = self.entries.remove(&oldest) {
+                self.bytes = self.bytes.saturating_sub(removed.bytes);
             }
         }
+        self.tick += 1;
         self.bytes += size;
-        self.entries.insert(key.to_owned(), result.clone());
+        self.entries.insert(
+            key.to_owned(),
+            CachedImage {
+                content: result.clone(),
+                bytes: size,
+                tick: self.tick,
+            },
+        );
         result
     }
 }
@@ -467,4 +499,47 @@ pub(crate) fn render_placeholder(
                     .text_size(colors.typo.caption_size);
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tiny_bitmap() -> ImageContent {
+        ImageContent::Bitmap(Bitmap::from_rgba(1, 1, vec![0, 0, 0, 255]).expect("bitmap"))
+    }
+
+    #[test]
+    fn cache_evicts_least_recently_used_entry() {
+        let mut cache = ImageCache::new();
+        for index in 0..IMAGE_CACHE_MAX_ENTRIES {
+            let key = index.to_string();
+            cache.load(&key, || Ok(tiny_bitmap())).expect("load tiny");
+        }
+        cache.load("0", || panic!("must hit cache")).expect("hit");
+        cache.load("new", || Ok(tiny_bitmap())).expect("load new");
+        assert!(cache.entries.contains_key("0"), "recently used stays");
+        assert!(!cache.entries.contains_key("1"), "oldest evicted");
+        assert!(cache.entries.contains_key("new"));
+    }
+
+    #[test]
+    fn oversized_image_is_cached_in_its_own_slot() {
+        let mut cache = ImageCache::new();
+        let big = || {
+            Ok(ImageContent::Gif(std::rc::Rc::new(gif::GifAnimation {
+                width: 1,
+                height: 1,
+                frames: Vec::new(),
+                total_bytes: IMAGE_CACHE_MAX_BYTES + 1,
+            })))
+        };
+        cache.load("big", big).expect("first decode");
+        cache
+            .load("big", || panic!("must reuse oversized"))
+            .expect("hit");
+        assert!(cache.oversized.is_some());
+        cache.clear_for(Path::new("other"));
+        assert!(cache.oversized.is_none());
+    }
 }

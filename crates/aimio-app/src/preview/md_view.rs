@@ -153,12 +153,6 @@ pub(crate) fn render_document(
                 })
                 .1
                 .rect();
-            if std::env::var_os("AIMIO_DBG_JUMP").is_some() {
-                eprintln!(
-                    "MB idx={index} top={:.1} gap={gap:.1} rect_y={:.1} rect_h={:.1} target={:?} offset={offset:.1} start={} end={}",
-                    plan.tops[index], rect.y, rect.h, target, plan.start, plan.end
-                );
-            }
             if stable {
                 if target == Some(index) {
                     rendered_jump = Some(rect.y);
@@ -312,7 +306,7 @@ fn render_block_inner(
                     return;
                 }
             }
-            if html::node_has_image(doc, node) {
+            if html::node_has_image(doc, node, &mut code.session.html) {
                 html::render_paragraph(ui, base, doc, node, colors, links, code);
                 return;
             }

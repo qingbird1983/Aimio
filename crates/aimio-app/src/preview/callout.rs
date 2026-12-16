@@ -3,7 +3,10 @@
 //! 支持自定义标题（`[!TYPE] 标题`）与内部 Markdown 子块；内部子块按当前文档的 ReadingStyle
 //! 递归渲染。内容不可信：只识别首行标记，其余交给既有 Markdown 解析器。
 
+use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
 use std::path::Path;
+use std::rc::Rc;
 
 use aimio_i18n::t;
 use aimio_md::{Document, Node, NodeKind};
@@ -12,6 +15,32 @@ use cpui::{FontWeight, IconName, Ui};
 use crate::preview::code::CodeCtx;
 use crate::preview::document_theme::{CalloutKind, ReadingStyle, callout_tone};
 use crate::preview::md_view::{LinkClick, render_block};
+
+/// Callout 正文解析缓存上限（超出整表清空；可见 callout 数量远小于此）。
+const CALLOUT_CACHE_LIMIT: usize = 64;
+
+/// 按正文内容缓存解析结果：callout 每帧渲染不再重复解析同一段 Markdown。
+#[derive(Default)]
+pub(crate) struct CalloutCache {
+    entries: HashMap<u64, Option<Rc<Document>>>,
+}
+
+impl CalloutCache {
+    fn parse(&mut self, body: &str) -> Option<Rc<Document>> {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        body.hash(&mut hasher);
+        let key = hasher.finish();
+        if let Some(cached) = self.entries.get(&key) {
+            return cached.clone();
+        }
+        let parsed = Document::parse(body).ok().map(Rc::new);
+        if self.entries.len() >= CALLOUT_CACHE_LIMIT {
+            self.entries.clear();
+        }
+        self.entries.insert(key, parsed.clone());
+        parsed
+    }
+}
 
 struct ParsedCallout {
     kind: CalloutKind,
@@ -52,20 +81,19 @@ fn parse_callout(raw: &str) -> Option<ParsedCallout> {
     let title = Some(after.trim())
         .filter(|title| !title.is_empty())
         .map(str::to_owned);
-    let mut body_lines: Vec<&str> = lines.collect();
-    while body_lines
-        .first()
-        .is_some_and(|line| line.trim().is_empty())
-    {
-        body_lines.remove(0);
-    }
-    while body_lines.last().is_some_and(|line| line.trim().is_empty()) {
-        body_lines.pop();
-    }
+    let body_lines: Vec<&str> = lines.collect();
+    let start = body_lines
+        .iter()
+        .position(|line| !line.trim().is_empty())
+        .unwrap_or(body_lines.len());
+    let end = body_lines
+        .iter()
+        .rposition(|line| !line.trim().is_empty())
+        .map_or(start, |last| last + 1);
     Some(ParsedCallout {
         kind,
         title,
-        body: body_lines.join("\n"),
+        body: body_lines[start..end].join("\n"),
     })
 }
 
@@ -114,10 +142,12 @@ pub(crate) fn try_render(
     let title = parsed
         .title
         .unwrap_or_else(|| default_title(parsed.kind).to_owned());
-    // 内部子块：按 Markdown 重新解析（只含引用正文，体积小），复用现有块渲染。
-    let body_doc = (!parsed.body.trim().is_empty())
-        .then(|| Document::parse(&parsed.body).ok())
-        .flatten();
+    // 内部子块：解析结果按正文内容缓存，避免每帧重复完整 Markdown 解析。
+    let body_doc = if parsed.body.trim().is_empty() {
+        None
+    } else {
+        code.session.callouts.parse(&parsed.body)
+    };
     ui.column()
         .w_fill()
         .rounded(8. * z)

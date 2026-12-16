@@ -26,6 +26,9 @@ impl Element {
 
 type Frame = (String, Vec<(String, String)>, Vec<Node>);
 
+/// 最大嵌套深度：超过后剩余内容按文本处理，避免递归建树/析构栈溢出。
+const MAX_HTML_DEPTH: usize = 64;
+
 const VOID_TAGS: &[&str] = &[
     "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source",
     "track", "wbr",
@@ -42,6 +45,11 @@ pub(crate) fn parse(input: &str) -> Vec<Node> {
             break;
         };
         let lt = i + rel;
+        if stack.len() >= MAX_HTML_DEPTH {
+            // 超深嵌套按纯文本收尾：继续递归建树会让渲染/析构栈溢出。
+            push_text(&mut stack, &mut root, &input[lt..]);
+            break;
+        }
         if lt > i {
             push_text(&mut stack, &mut root, &input[i..lt]);
         }
@@ -83,9 +91,6 @@ pub(crate) fn parse(input: &str) -> Vec<Node> {
             continue;
         }
         let attrs = parse_attrs(content, pos);
-        if name == "br" && self_closing {
-            // `<br/>` 与 `<br>` 等价；走通用 void 分支即可。
-        }
         if self_closing || VOID_TAGS.contains(&name.as_str()) {
             append(
                 &mut stack,
@@ -305,7 +310,12 @@ pub(crate) fn decode_entities(input: &str) -> String {
     while let Some(rel) = input[i..].find('&') {
         let amp = i + rel;
         out.push_str(&input[i..amp]);
-        let Some(semi_rel) = input[amp..find_limit(input, amp)].find(';') else {
+        // find_limit 按字节数截断，可能落在多字节字符中间；先退到字符边界再切片。
+        let mut limit = find_limit(input, amp);
+        while limit > amp && !input.is_char_boundary(limit) {
+            limit -= 1;
+        }
+        let Some(semi_rel) = input[amp..limit].find(';') else {
             out.push('&');
             i = amp + 1;
             continue;
@@ -409,6 +419,32 @@ mod tests {
         texts(&p.children, &mut text);
         assert!(text.contains('a') && text.contains('b'), "text: {text}");
         assert!(!text.contains("alert") && !text.contains(".x"));
+    }
+
+    #[test]
+    fn entity_decoder_does_not_panic_on_multibyte_limit() {
+        let input = "&一二三四五六七八九十甲";
+        assert_eq!(decode_entities(input), input);
+        assert_eq!(decode_entities("&amp;"), "&");
+    }
+
+    #[test]
+    fn deeply_nested_html_stops_at_depth_cap() {
+        let mut html = "<div>".repeat(500);
+        html.push_str("deep");
+        let nodes = parse(&html);
+        fn depth(nodes: &[Node]) -> usize {
+            nodes
+                .iter()
+                .map(|node| match node {
+                    Node::Text(_) => 0,
+                    Node::Element(element) => 1 + depth(&element.children),
+                })
+                .max()
+                .unwrap_or(0)
+        }
+        assert!(depth(&nodes) <= MAX_HTML_DEPTH);
+        assert!(depth(&nodes) > 1);
     }
 
     #[test]

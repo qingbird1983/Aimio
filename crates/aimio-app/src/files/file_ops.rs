@@ -250,6 +250,7 @@ impl App {
                 &crate::workspace::document::cache_dir_for(path),
                 path,
             ));
+            self.image_base = path.parent().map(Path::to_path_buf).unwrap_or_default();
         }
         // 标题与菜单显示的是 `Document` 里的路径字符串,改名后必须跟着换。
         match &mut self.document {
@@ -452,6 +453,24 @@ mod tests {
             app.cache_file, cache,
             "unrelated rename must not touch cache_file"
         );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn moving_the_document_updates_image_base() {
+        let mut app = app();
+        let dir =
+            std::env::temp_dir().join(format!("aimio-move-image-base-{}", std::process::id()));
+        let from_dir = dir.join("a");
+        let to_dir = dir.join("b");
+        std::fs::create_dir_all(&from_dir).unwrap();
+        std::fs::create_dir_all(&to_dir).unwrap();
+        let from = from_dir.join("note.md");
+        let to = to_dir.join("note.md");
+        app.document_path = Some(from.clone());
+        app.image_base = from_dir.clone();
+        app.rewrite_path_prefix(&from, &to);
+        assert_eq!(app.image_base, to_dir);
         std::fs::remove_dir_all(&dir).ok();
     }
 }

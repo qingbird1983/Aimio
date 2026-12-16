@@ -51,6 +51,7 @@ pub(super) struct ImageSpec {
     pub(super) align: Align,
 }
 
+#[derive(Clone)]
 pub(super) enum Block {
     Rich {
         pieces: Vec<Piece>,

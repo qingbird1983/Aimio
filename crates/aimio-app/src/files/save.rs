@@ -71,14 +71,14 @@ impl App {
     /// 内容取编辑器当前值;扩展名不是 markdown 时补 `.md`。
     pub(crate) fn save_as(&mut self, path: PathBuf) {
         let mut path = path;
-        let markdown = path
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| {
-                ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown")
-            });
-        if !markdown {
+        if !crate::workspace::is_markdown(&path) {
+            let chosen = path.clone();
             path.set_extension("md");
+            // 对话框只为用户选中的路径做过覆盖确认；自动改写扩展名后的目标若已存在，不能静默覆盖。
+            if path != chosen && path.exists() {
+                self.message = Some(t!("common-save-target-exists").to_string());
+                return;
+            }
         }
         let text = self.editor.clone();
         match write_document(&path, &text) {
@@ -129,4 +129,40 @@ pub(crate) fn handle_close_request(app: &mut App) -> bool {
     let _ = app.save_cache();
     crate::settings::config_store::save_config(app);
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn save_as_does_not_overwrite_rewritten_extension_target() {
+        let dir = std::env::temp_dir().join(format!("aimio-save-as-guard-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let existing = dir.join("notes.md");
+        std::fs::write(&existing, "keep me").unwrap();
+        let mut app = App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        app.editor = "new content".to_owned();
+        let source = dir.join("orig.md");
+        app.document_path = Some(source.clone());
+        app.document = Document::Loaded {
+            name: source.display().to_string(),
+            text: String::new(),
+        };
+        app.save_as(dir.join("notes.txt"));
+        assert_eq!(std::fs::read_to_string(&existing).unwrap(), "keep me");
+        assert_eq!(
+            app.message.as_deref(),
+            Some(t!("common-save-target-exists"))
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

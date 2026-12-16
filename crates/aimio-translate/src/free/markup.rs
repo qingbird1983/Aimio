@@ -8,7 +8,10 @@
 use crate::provider::ProviderError;
 
 mod inline;
-use inline::{html_tag_end, inline_code_end, inline_math_end, link_end, url_end};
+use inline::{
+    html_tag_end, inline_code_end, inline_math_end, link_end, reference_link_end,
+    shortcut_reference_end, url_end,
+};
 
 /// 单个待译段的 UTF-8 字节上限；超过按标点 / 空白切分，避免免费源单请求过大。
 ///
@@ -211,6 +214,16 @@ fn prepare_inline(text: &str, out: &mut Vec<Segment>, texts: &mut Vec<String>) {
                     push_keep(out, "[");
                     prepare_inline(&text[i + 1..label_end], out, texts);
                     push_keep(out, &text[label_end..end]);
+                    i = end;
+                } else if let Some((label_end, end)) = reference_link_end(text, i) {
+                    flush(&mut pending, out, texts);
+                    push_keep(out, "[");
+                    prepare_inline(&text[i + 1..label_end], out, texts);
+                    push_keep(out, &text[label_end..end]);
+                    i = end;
+                } else if let Some(end) = shortcut_reference_end(text, i) {
+                    flush(&mut pending, out, texts);
+                    push_keep(out, &text[i..end]);
                     i = end;
                 } else {
                     pending.push(ch);
@@ -536,5 +549,23 @@ mod tests {
                 MAX_TEXT_BYTES
             );
         }
+    }
+
+    #[test]
+    fn reference_link_identifiers_are_kept_literal() {
+        let source = "See [the guide][ref-id] and [other-ref] now.\n";
+        let prepared = prepare(source);
+        assert!(
+            prepared
+                .texts()
+                .iter()
+                .all(|text| !text.contains("ref-id") && !text.contains("other-ref")),
+            "reference ids must not be sent to the translator: {:?}",
+            prepared.texts()
+        );
+        let filled: Vec<String> = prepared.texts().iter().map(|_| "译".to_owned()).collect();
+        let restored = prepared.restore(&filled).expect("restore");
+        assert!(restored.contains("[译][ref-id]"), "{restored}");
+        assert!(restored.contains("[other-ref]"), "{restored}");
     }
 }

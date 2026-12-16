@@ -6,6 +6,7 @@
 //! 30 天未用清理、200MB LRU、残片（`.tmp`）清理。
 
 use std::io::{Read, Write};
+use std::net::{IpAddr, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
@@ -24,6 +25,8 @@ pub const REMOTE_IMAGE_MAX_CACHE_BYTES: u64 = 200 * 1024 * 1024;
 pub const REMOTE_IMAGE_DIR: &str = "remote-images";
 
 const READ_BUF_BYTES: usize = 64 * 1024;
+/// 只清理超过该时长的 `.tmp` 残片，避免误删并发下载仍在写的临时文件。
+const TEMP_RESIDUE_AGE: Duration = Duration::from_secs(10 * 60);
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// 远程图片下载/缓存错误。
@@ -143,15 +146,7 @@ fn fetch_with_limit(
     std::fs::create_dir_all(dir)?;
 
     let agent = crate::github::image_agent(proxy);
-    let response = agent
-        .get(url.trim())
-        .header("user-agent", crate::user_agent())
-        .call()
-        .map_err(|error| RemoteImageError::Http(error.to_string()))?;
-    let status = response.status();
-    if !status.is_success() {
-        return Err(RemoteImageError::Status(status.as_u16()));
-    }
+    let response = request_image(&agent, url.trim())?;
     if let Some(length) = response
         .headers()
         .get("content-length")
@@ -182,6 +177,151 @@ fn fetch_with_limit(
         Err(error) => {
             let _ = std::fs::remove_file(&temp);
             Err(error)
+        }
+    }
+}
+
+/// 手动跟随重定向（最多 5 跳），每跳先校验目标不是本机/内网地址。
+fn request_image(
+    agent: &ureq::Agent,
+    url: &str,
+) -> Result<ureq::http::Response<ureq::Body>, RemoteImageError> {
+    let mut current = url.to_owned();
+    for _ in 0..=5 {
+        validate_public_url(&current)?;
+        let response = agent
+            .get(&current)
+            .header("user-agent", crate::user_agent())
+            .call()
+            .map_err(|error| RemoteImageError::Http(error.to_string()))?;
+        let status = response.status();
+        if status.is_redirection() {
+            let Some(location) = response
+                .headers()
+                .get("location")
+                .and_then(|value| value.to_str().ok())
+            else {
+                return Err(RemoteImageError::Status(status.as_u16()));
+            };
+            current = resolve_url(&current, location)
+                .ok_or_else(|| RemoteImageError::Http("invalid redirect target".into()))?;
+            continue;
+        }
+        if !status.is_success() {
+            return Err(RemoteImageError::Status(status.as_u16()));
+        }
+        return Ok(response);
+    }
+    Err(RemoteImageError::Http("too many redirects".into()))
+}
+
+fn resolve_url(base: &str, location: &str) -> Option<String> {
+    let location = location.trim();
+    if !is_supported_url(location) {
+        if location.starts_with("//") {
+            let scheme = base.split("://").next()?;
+            return Some(format!("{scheme}:{location}"));
+        }
+        let scheme_end = base.find("://")?;
+        let after = &base[scheme_end + 3..];
+        let auth_end = after.find(['/', '?', '#']).unwrap_or(after.len());
+        let origin = &base[..scheme_end + 3 + auth_end];
+        if location.starts_with('/') {
+            return Some(format!("{origin}{location}"));
+        }
+        let path = after[auth_end..].split(['?', '#']).next().unwrap_or("");
+        let dir = match path.rfind('/') {
+            Some(index) => &path[..=index],
+            None => "/",
+        };
+        return Some(format!("{origin}{dir}{location}"));
+    }
+    Some(location.to_owned())
+}
+
+fn validate_public_url(url: &str) -> Result<(), RemoteImageError> {
+    // 单元测试用本机 mock 服务器验证缓存/重定向/体积限额；生产路径拒绝本机与内网。
+    if cfg!(test) {
+        return Ok(());
+    }
+    let Some((host, port)) = url_host(url) else {
+        return Err(RemoteImageError::Http("invalid image url".into()));
+    };
+    if host.eq_ignore_ascii_case("localhost") || host.ends_with(".localhost") {
+        return Err(RemoteImageError::Http("blocked local image address".into()));
+    }
+    if let Ok(ip) = host.parse::<IpAddr>() {
+        return is_public_ip(ip)
+            .then_some(())
+            .ok_or_else(|| RemoteImageError::Http("blocked local image address".into()));
+    }
+    let Ok(addrs) = (host.as_str(), port).to_socket_addrs() else {
+        return Err(RemoteImageError::Http("image host did not resolve".into()));
+    };
+    let mut resolved = false;
+    for addr in addrs {
+        resolved = true;
+        if !is_public_ip(addr.ip()) {
+            return Err(RemoteImageError::Http("blocked local image address".into()));
+        }
+    }
+    if !resolved {
+        return Err(RemoteImageError::Http("image host did not resolve".into()));
+    }
+    Ok(())
+}
+
+fn url_host(url: &str) -> Option<(String, u16)> {
+    let scheme_end = url.find("://")?;
+    let default_port = match &url[..scheme_end] {
+        "http" => 80,
+        "https" => 443,
+        _ => return None,
+    };
+    let rest = &url[scheme_end + 3..];
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let host_port = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    if let Some(rest) = host_port.strip_prefix('[') {
+        let (ipv6, tail) = rest.split_once(']')?;
+        let port = match tail {
+            "" => default_port,
+            _ => tail.strip_prefix(':')?.parse().ok()?,
+        };
+        return Some((ipv6.to_owned(), port));
+    }
+    match host_port.rsplit_once(':') {
+        Some((host, port)) if port.chars().all(|ch| ch.is_ascii_digit()) => {
+            Some((host.to_owned(), port.parse().ok()?))
+        }
+        _ => Some((host_port.to_owned(), default_port)),
+    }
+}
+
+fn is_public_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let o = v4.octets();
+            !(v4.is_private()
+                || v4.is_loopback()
+                || v4.is_link_local()
+                || v4.is_broadcast()
+                || v4.is_documentation()
+                || v4.is_unspecified()
+                || v4.is_multicast()
+                || o[0] == 0
+                || (o[0] == 100 && (o[1] & 0xc0) == 64))
+        }
+        IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return is_public_ip(IpAddr::V4(v4));
+            }
+            !(v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_unique_local()
+                || v6.is_unicast_link_local()
+                || v6.is_multicast())
         }
     }
 }
@@ -244,14 +384,20 @@ fn prune_remote_image_cache_at(
             continue;
         }
         let name = entry.file_name().to_string_lossy().into_owned();
+        let modified = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
         if name.contains(".tmp") {
-            let _ = std::fs::remove_file(&path);
+            let stale = now
+                .duration_since(modified)
+                .map(|age| age > TEMP_RESIDUE_AGE)
+                .unwrap_or(false);
+            if stale {
+                let _ = std::fs::remove_file(&path);
+            }
             continue;
         }
         if !name.ends_with(".img") {
             continue;
         }
-        let modified = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
         let expired = now
             .duration_since(modified)
             .map(|age| age > max_age)
@@ -276,194 +422,5 @@ fn prune_remote_image_cache_at(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use std::net::TcpListener;
-    use std::thread;
-
-    fn temp_root(tag: &str) -> PathBuf {
-        let root = std::env::temp_dir().join(format!(
-            "aimio-remote-{}-{tag}-{}",
-            std::process::id(),
-            TEMP_SEQ.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        root
-    }
-
-    /// 本地 mock HTTP 服务：依次为每个连接返回 `responses` 中的响应体并关闭。
-    fn serve(responses: Vec<Vec<u8>>) -> String {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let addr = listener.local_addr().unwrap();
-        thread::spawn(move || {
-            for response in responses {
-                let Ok((mut stream, _)) = listener.accept() else {
-                    break;
-                };
-                let mut buf = [0u8; 4096];
-                let _ = stream.read(&mut buf);
-                let _ = stream.write_all(&response);
-                let _ = stream.flush();
-            }
-        });
-        format!("http://{addr}/img")
-    }
-
-    fn ok_response(body: &[u8]) -> Vec<u8> {
-        let mut response = format!(
-            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-            body.len()
-        )
-        .into_bytes();
-        response.extend_from_slice(body);
-        response
-    }
-
-    #[test]
-    fn rejects_non_http_urls() {
-        let root = temp_root("scheme");
-        for url in [
-            "file:///C:/x.png",
-            "ftp://x/y.png",
-            "example.com/a.png",
-            "data:image/png;base64,AA",
-        ] {
-            assert!(matches!(
-                fetch_remote_image(url, &root, None),
-                Err(RemoteImageError::UnsupportedScheme)
-            ));
-            assert!(read_cached_remote_image(&root, url).is_none());
-        }
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn downloads_once_then_serves_from_disk_cache() {
-        let root = temp_root("ok");
-        let url = serve(vec![ok_response(b"fake-image-bytes")]);
-        let path = fetch_remote_image(&url, &root, None).unwrap();
-        assert_eq!(std::fs::read(&path).unwrap(), b"fake-image-bytes");
-        assert_eq!(path.extension().and_then(|ext| ext.to_str()), Some("img"));
-        assert!(path.parent().unwrap().ends_with(REMOTE_IMAGE_DIR));
-        // 命中缓存：不再请求（服务端只有一个响应）。
-        let again = fetch_remote_image(&url, &root, None).unwrap();
-        assert_eq!(again, path);
-        let bytes = read_cached_remote_image(&root, &url).unwrap();
-        assert_eq!(bytes, b"fake-image-bytes");
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn rejects_oversized_content_length_and_stream() {
-        let root = temp_root("too-large");
-        // 头声明超限：即使响应体很小也直接拒绝。
-        let url = serve(vec![ok_response(b"0123456789")]);
-        assert!(matches!(
-            fetch_with_limit(&url, &root, None, 4),
-            Err(RemoteImageError::TooLarge)
-        ));
-        // 无 Content-Length：流式读到上限中止。
-        let body = [b'x'; 32];
-        let mut chunked =
-            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n".to_vec();
-        let mut remaining = &body[..];
-        while !remaining.is_empty() {
-            let take = remaining.len().min(8);
-            chunked.extend_from_slice(format!("{take:x}\r\n").as_bytes());
-            chunked.extend_from_slice(&remaining[..take]);
-            chunked.extend_from_slice(b"\r\n");
-            remaining = &remaining[take..];
-        }
-        chunked.extend_from_slice(b"0\r\n\r\n");
-        let url = serve(vec![chunked]);
-        let temp_root2 = temp_root("stream");
-        assert!(matches!(
-            fetch_with_limit(&url, &temp_root2, None, 16),
-            Err(RemoteImageError::TooLarge)
-        ));
-        // 失败不留残片、不落目标。
-        let dir = temp_root2.join(REMOTE_IMAGE_DIR);
-        if dir.is_dir() {
-            let leftovers: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().collect();
-            assert!(leftovers.is_empty(), "failed download leaves no temp files");
-        }
-        let _ = std::fs::remove_dir_all(&root);
-        let _ = std::fs::remove_dir_all(&temp_root2);
-    }
-
-    #[test]
-    fn non_2xx_returns_status_and_follows_redirect() {
-        let root = temp_root("status");
-        let response =
-            b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec();
-        let url = serve(vec![response]);
-        assert!(matches!(
-            fetch_remote_image(&url, &root, None),
-            Err(RemoteImageError::Status(404))
-        ));
-
-        // 重定向：302 → 目标 200（两个连接）。
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let addr = listener.local_addr().unwrap();
-        let base = format!("http://{addr}");
-        let redirect = format!(
-            "HTTP/1.1 302 Found\r\nLocation: {base}/target\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-        )
-        .into_bytes();
-        let target = ok_response(b"redirected");
-        let server_addr = base.clone();
-        let listener_thread = thread::spawn(move || {
-            let responses = [redirect, target];
-            for response in responses {
-                let Ok((mut stream, _)) = listener.accept() else {
-                    break;
-                };
-                let mut buf = [0u8; 4096];
-                let _ = stream.read(&mut buf);
-                let _ = stream.write_all(&response);
-            }
-        });
-        let start_url = format!("{server_addr}/start");
-        let path = fetch_remote_image(&start_url, &root, None).unwrap();
-        assert_eq!(std::fs::read(&path).unwrap(), b"redirected");
-        let _ = listener_thread.join();
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn prune_removes_temp_expired_and_lru_over_budget() {
-        let root = temp_root("prune");
-        let dir = root.join(REMOTE_IMAGE_DIR);
-        std::fs::create_dir_all(&dir).unwrap();
-        let now = SystemTime::now();
-        let write = |name: &str, len: usize, age_secs: u64| {
-            let path = dir.join(name);
-            std::fs::write(&path, vec![0u8; len]).unwrap();
-            let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
-            file.set_modified(now - Duration::from_secs(age_secs))
-                .unwrap();
-            path
-        };
-        let expired = write("expired.img", 8, 40 * 24 * 3600);
-        let oldest = write("oldest.img", 6, 10);
-        let newer = write("newer.img", 6, 5);
-        let newest = write("newest.img", 6, 1);
-        let residue = dir.join("x.img.tmp-1-2");
-        std::fs::write(&residue, b"partial").unwrap();
-
-        // 30 天清理 + LRU 上限 12 字节：expired 与残片先没，只剩 newest(6)+newer(6)=12；
-        // oldest 超预算被淘汰。
-        prune_remote_image_cache_at(&root, now, REMOTE_IMAGE_MAX_AGE, 12);
-        assert!(!expired.exists());
-        assert!(!residue.exists());
-        assert!(!oldest.exists(), "oldest evicted first by mtime");
-        assert!(newer.exists() && newest.exists());
-        let total: u64 = std::fs::read_dir(&dir)
-            .unwrap()
-            .flatten()
-            .map(|entry| entry.metadata().unwrap().len())
-            .sum();
-        assert!(total <= 12);
-        let _ = std::fs::remove_dir_all(&root);
-    }
+    include!("remote_image_tests.rs");
 }

@@ -282,7 +282,7 @@ impl App {
         }
     }
 
-    fn finish_translation(&mut self, now: f64) {
+    pub(crate) fn finish_translation(&mut self, now: f64) {
         self.running = false;
         self.streamed.store(0, Ordering::Relaxed);
         self.stream_units.clear();

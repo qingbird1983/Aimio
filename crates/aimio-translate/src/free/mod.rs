@@ -64,6 +64,29 @@ fn agent(proxy: Option<&str>) -> ureq::Agent {
     ureq::Agent::new_with_config(crate::apply_proxy(builder, proxy).build())
 }
 
+/// 免费源非流式 JSON 响应上限。
+pub(crate) const MAX_FREE_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
+
+/// 有界读取 JSON 响应，避免异常端点用超大 body 拖垮内存。
+pub(crate) fn read_json_limited<T: serde::de::DeserializeOwned>(
+    response: ureq::http::Response<ureq::Body>,
+    limit: usize,
+) -> Result<T, ProviderError> {
+    let mut bytes = Vec::new();
+    response
+        .into_body()
+        .into_reader()
+        .take((limit as u64) + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| ProviderError::Http(error.to_string()))?;
+    if bytes.len() > limit {
+        return Err(ProviderError::Protocol(format!(
+            "response exceeds the {limit} byte limit"
+        )));
+    }
+    serde_json::from_slice(&bytes).map_err(|error| ProviderError::Protocol(error.to_string()))
+}
+
 fn http_error(error: ureq::Error) -> ProviderError {
     match error {
         ureq::Error::StatusCode(code) => ProviderError::Status { code, reason: None },

@@ -15,6 +15,7 @@ use super::{SvgDoc, SvgError, SvgItem};
 const MAX_SVG_BYTES: usize = 4 * 1024 * 1024;
 pub(super) const MAX_ELEMENTS: usize = 5000;
 const MAX_POINTS: usize = 200_000;
+const MAX_SVG_DEPTH: usize = 64;
 const MAX_DIMENSION: f32 = 10_000.0;
 
 /// 解析 SVG 字节为可绘制文档（限制见模块头）。
@@ -59,7 +60,7 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<SvgDoc, SvgError> {
         marker_depth: 0,
     };
     for child in root.children().filter(|node| node.is_element()) {
-        parser.walk(child, &root_style, child_mat)?;
+        parser.walk(child, &root_style, child_mat, 1)?;
     }
     Ok(SvgDoc {
         width: view_w,
@@ -153,10 +154,14 @@ impl Parser<'_, '_> {
         node: Node<'_, '_>,
         parent: &Style,
         parent_mat: Mat,
+        depth: usize,
     ) -> Result<(), SvgError> {
         self.elements += 1;
         if self.elements > MAX_ELEMENTS {
             return Err(SvgError::Unsupported("too many elements".into()));
+        }
+        if depth > MAX_SVG_DEPTH {
+            return Err(SvgError::Unsupported("nesting depth".into()));
         }
         let tag = node.tag_name().name();
         match tag {
@@ -177,10 +182,10 @@ impl Parser<'_, '_> {
         match tag {
             "svg" | "g" | "a" => {
                 for child in node.children().filter(|child| child.is_element()) {
-                    self.walk(child, &style, mat)?;
+                    self.walk(child, &style, mat, depth + 1)?;
                 }
             }
-            "use" => self.walk_use(&node, &style, mat)?,
+            "use" => self.walk_use(&node, &style, mat, depth + 1)?,
             "rect" => {
                 let x = attr_len(&node, "x").unwrap_or(0.0);
                 let y = attr_len(&node, "y").unwrap_or(0.0);
@@ -234,7 +239,8 @@ impl Parser<'_, '_> {
             }
             "path" => {
                 let raw = node.attribute("d").unwrap_or("");
-                let subpaths = parse_path(raw)?;
+                let remaining = MAX_POINTS.saturating_sub(self.points);
+                let subpaths = parse_path(raw, remaining)?;
                 if !subpaths.is_empty() {
                     self.emit(&subpaths, false, &style, mat)?;
                 }
@@ -245,7 +251,13 @@ impl Parser<'_, '_> {
         Ok(())
     }
 
-    fn walk_use(&mut self, node: &Node<'_, '_>, style: &Style, mat: Mat) -> Result<(), SvgError> {
+    fn walk_use(
+        &mut self,
+        node: &Node<'_, '_>,
+        style: &Style,
+        mat: Mat,
+        depth: usize,
+    ) -> Result<(), SvgError> {
         let href = node
             .attribute("href")
             .or_else(|| node.attribute(("http://www.w3.org/1999/xlink", "href")))
@@ -275,9 +287,9 @@ impl Parser<'_, '_> {
         });
         self.use_stack.push(id.to_owned());
         let result = if target.tag_name().name() == "symbol" {
-            self.walk_symbol(&target, style, use_mat, node)
+            self.walk_symbol(&target, style, use_mat, node, depth)
         } else {
-            self.walk(target, style, use_mat)
+            self.walk(target, style, use_mat, depth)
         };
         self.use_stack.pop();
         result
@@ -289,6 +301,7 @@ impl Parser<'_, '_> {
         use_style: &Style,
         use_mat: Mat,
         use_node: &Node<'_, '_>,
+        depth: usize,
     ) -> Result<(), SvgError> {
         let mut style = use_style.clone();
         apply_attrs(symbol, &mut style, &self.gradients, &self.css)?;
@@ -317,7 +330,7 @@ impl Parser<'_, '_> {
             sym_mat = sym_mat.mul(fit);
         }
         for child in symbol.children().filter(|child| child.is_element()) {
-            self.walk(child, &style, sym_mat)?;
+            self.walk(child, &style, sym_mat, depth + 1)?;
         }
         Ok(())
     }

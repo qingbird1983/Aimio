@@ -133,8 +133,6 @@ pub(crate) struct Typography {
     pub(crate) table: TableSpec,
     pub(crate) quote: QuoteSpec,
     pub(crate) list: ListSpec,
-    /// cpui `rich_text::code` 原生 0.875em 口径记录（W4 行内样式需要时使用）。
-    #[allow(dead_code)]
     pub(crate) inline_code_ratio: f32,
     pub(crate) image_max_width: f32,
     pub(crate) caption_size: f32,

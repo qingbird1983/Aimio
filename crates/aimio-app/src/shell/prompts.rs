@@ -165,7 +165,7 @@ pub(crate) fn collect_results(app: &mut App, ui: &mut Ui<'_>) {
     {
         app.open_document(path.clone());
     }
-    if let Some(paths) = ui.file_dialog_result("open-folder")
+    if let Some(paths) = ui.file_dialog_result("add-folder")
         && let Some(path) = paths.first()
     {
         crate::workspace::sidebar::add_workspace(app, path.clone());

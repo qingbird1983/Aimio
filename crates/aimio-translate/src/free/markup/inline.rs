@@ -47,6 +47,42 @@ pub(crate) fn link_end(text: &str, start: usize) -> Option<(usize, usize)> {
     None
 }
 
+/// `[label][ref]` 引用式链接：返回（label 的 `]` 位置，整段结束位置）。
+/// 引用标识符 `[ref]` 必须原样保留，只有 label 参与翻译。
+pub(crate) fn reference_link_end(text: &str, start: usize) -> Option<(usize, usize)> {
+    let label_start = start + 1;
+    let label_close = text[label_start..]
+        .find(']')
+        .map(|offset| label_start + offset)?;
+    let ref_open = label_close + 1;
+    if text.as_bytes().get(ref_open) != Some(&b'[') {
+        return None;
+    }
+    let ref_start = ref_open + 1;
+    let ref_close = text[ref_start..]
+        .find(']')
+        .map(|offset| ref_start + offset)?;
+    if text[ref_start..ref_close].contains('\n') {
+        return None;
+    }
+    Some((label_close, ref_close + 1))
+}
+
+/// 短路引用 `[ref]`（不含 `(` 内联地址、也不含 `][` 后续）：整段原样保留。
+pub(crate) fn shortcut_reference_end(text: &str, start: usize) -> Option<usize> {
+    let label_start = start + 1;
+    let close = text[label_start..]
+        .find(']')
+        .map(|offset| label_start + offset)?;
+    if text[label_start..close].contains('\n') {
+        return None;
+    }
+    match text.as_bytes().get(close + 1) {
+        None | Some(b'(') | Some(b'[') => None,
+        Some(_) => Some(close + 1),
+    }
+}
+
 pub(crate) fn url_end(text: &str, start: usize) -> usize {
     let mut end = start;
     for (offset, ch) in text[start..].char_indices() {

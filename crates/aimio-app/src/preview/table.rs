@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
+use std::rc::Rc;
 use std::time::Duration;
 
 use aimio_i18n::t;
@@ -61,6 +62,79 @@ struct TableEntry {
     content_top: Option<f32>,
     /// 产生上一条 `last_rect` 那一帧的视口。
     rect_viewport: Option<TableViewport>,
+    /// 派生量（列宽 / TSV / 行高表）对应的内容+宽度+字号键。
+    derived_key: Option<u64>,
+    derived: Option<Rc<TableDerived>>,
+}
+
+/// 每帧只读的表格派生量：全表扫描/测量一次，内容、可用宽度、字号不变就复用。
+struct TableDerived {
+    widths: Vec<f32>,
+    scroll: bool,
+    total: f32,
+    tsv: String,
+    /// 虚拟化行高前缀和（仅 >120 行的表计算；`spans.len() == row_count + 1`）。
+    spans: Vec<f32>,
+    total_h: f32,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_derived(
+    rows: &[&Node],
+    columns: usize,
+    available: f32,
+    spec: &TableSpec,
+    system: &cpui::FontSystem,
+) -> TableDerived {
+    let mut max_chars = vec![0usize; columns];
+    for row in rows {
+        for (column, cell) in row.children().iter().enumerate().take(columns) {
+            let chars = plain_text(cell).chars().count();
+            max_chars[column] = max_chars[column].max(chars);
+        }
+    }
+    let (widths, scroll) = layout_widths(
+        &max_chars,
+        available,
+        spec.max_auto_columns,
+        spec.min_col_width,
+        spec.border,
+    );
+    let total = total_width(&widths, spec.border);
+    let tsv = table_tsv(rows);
+    let row_count = rows.len();
+    let mut spans = Vec::new();
+    let mut total_h = 0.0f32;
+    if row_count > TABLE_VIRTUAL_MIN_ROWS {
+        spans.reserve(row_count + 1);
+        spans.push(0.0);
+        for (row_index, row) in rows.iter().enumerate() {
+            let mut height = spec.min_row_height;
+            for (column, cell) in row.children().iter().enumerate().take(columns) {
+                let inner = (widths[column] - spec.pad_x * 2.0).max(1.0);
+                let text = plain_text(cell);
+                let width = system.measure(Font::ui(spec.size), &text);
+                let lines = (width / inner).ceil().max(1.0);
+                height = height.max(lines * spec.line_height + spec.pad_y * 2.0);
+            }
+            let span = height
+                + if row_index + 1 < row_count {
+                    spec.border
+                } else {
+                    0.0
+                };
+            spans.push(spans[row_index] + span);
+        }
+        total_h = spans[row_count];
+    }
+    TableDerived {
+        widths,
+        scroll,
+        total,
+        tsv,
+        spans,
+        total_h,
+    }
 }
 
 /// 表格内容 → TSV（表头 + 数据行；单元格去标记、制表/换行折成空格）。
@@ -260,40 +334,51 @@ pub(crate) fn render(
         _ => vec![MdAlign::None; columns],
     };
 
-    // 智能列宽：每列取最长单元格字符数（表头也算内容）。
-    let mut max_chars = vec![0usize; columns];
-    for row in &rows {
-        for (column, cell) in row.children().iter().enumerate().take(columns) {
-            let chars = plain_text(cell).chars().count();
-            max_chars[column] = max_chars[column].max(chars);
-        }
-    }
     let available = ui.available_width().max(1.0);
-    let (widths, scroll) = layout_widths(
-        &max_chars,
-        available,
-        spec.max_auto_columns,
-        spec.min_col_width,
+    let system = ui.font_system().clone();
+    let mut key_hasher = DefaultHasher::new();
+    doc.slice(node).hash(&mut key_hasher);
+    let key = key_hasher.finish();
+    let mut derived_hasher = DefaultHasher::new();
+    key.hash(&mut derived_hasher);
+    available.to_bits().hash(&mut derived_hasher);
+    for bits in [
+        spec.size,
+        spec.line_height,
+        spec.min_row_height,
+        spec.pad_x,
+        spec.pad_y,
         spec.border,
-    );
-    let total = total_width(&widths, spec.border);
-
-    let tsv = table_tsv(&rows);
-    let mut hasher = DefaultHasher::new();
-    tsv.hash(&mut hasher);
-    let key = hasher.finish();
+        spec.min_col_width,
+    ] {
+        bits.to_bits().hash(&mut derived_hasher);
+    }
+    spec.max_auto_columns.hash(&mut derived_hasher);
+    let derived_key = derived_hasher.finish();
     let now = ui.elapsed();
-    let (mut copied_until, last_rect, content_top, prev_rect_viewport) = session
+    let (mut copied_until, last_rect, content_top, prev_rect_viewport, cached_derived) = session
         .entries
         .get(&key)
-        .map_or((None, None, None, None), |entry| {
+        .map_or((None, None, None, None, None), |entry| {
+            let cached = (entry.derived_key == Some(derived_key))
+                .then(|| entry.derived.clone())
+                .flatten();
             (
                 entry.copied_until,
                 entry.last_rect,
                 entry.content_top,
                 entry.rect_viewport,
+                cached,
             )
         });
+    let derived = match cached_derived {
+        Some(derived) => derived,
+        None => Rc::new(build_derived(&rows, columns, available, spec, &system)),
+    };
+    let widths = &derived.widths;
+    let scroll = derived.scroll;
+    let total = derived.total;
+    let tsv = &derived.tsv;
     if copied_until.is_some_and(|until| now >= until) {
         copied_until = None;
     }
@@ -305,35 +390,14 @@ pub(crate) fn render(
         last_rect.is_some_and(|rect| ui.pointer().is_some_and(|(x, y)| rect.contains(x, y)));
     let show_copy = hovered || copied;
     let code_spec = &colors.typo.code;
-    let system = ui.font_system().clone();
 
     // 超长表虚拟化：按各行估高累加总高；只声明视口内行，其余用占位高度。
     let viewport = session.viewport;
     let virtual_mode = viewport.is_some() && row_count > TABLE_VIRTUAL_MIN_ROWS;
-    let mut spans: Vec<f32> = Vec::new();
-    let mut total_h = 0.0f32;
+    let spans: &[f32] = &derived.spans;
+    let total_h = derived.total_h;
     let mut visible: Option<(usize, usize)> = None;
     if virtual_mode {
-        spans.reserve(row_count + 1);
-        spans.push(0.0);
-        for (row_index, row) in rows.iter().enumerate() {
-            let mut height = spec.min_row_height;
-            for (column, cell) in row.children().iter().enumerate().take(columns) {
-                let inner = (widths[column] - spec.pad_x * 2.0).max(1.0);
-                let text = plain_text(cell);
-                let width = system.measure(Font::ui(spec.size), &text);
-                let lines = (width / inner).ceil().max(1.0);
-                height = height.max(lines * spec.line_height + spec.pad_y * 2.0);
-            }
-            let span = height
-                + if row_index + 1 < row_count {
-                    spec.border
-                } else {
-                    0.0
-                };
-            spans.push(spans[row_index] + span);
-        }
-        total_h = spans[row_count];
         let vp = viewport.expect("virtual mode has viewport");
         visible = content_top.map(|top| {
             let from = vp.offset - top - TABLE_OVERSCAN;
@@ -368,7 +432,7 @@ pub(crate) fn render(
                         row_index,
                         row_count,
                         columns,
-                        &widths,
+                        widths,
                         &aligns,
                         colors,
                         footnotes,
@@ -380,21 +444,27 @@ pub(crate) fn render(
                 };
                 if let Some((start, end)) = visible {
                     row(ui, 0);
-                    if start > 1 && start <= row_count {
-                        let height = spans[start] - spans[1];
+                    if start >= row_count || start >= end {
+                        // 没有数据行进入视口：只放一段整表占位，不能前后两段叠加。
+                        let height = total_h - spans[1];
                         if height > 0.5 {
                             ui.column().w(total).h(height).children(|_| {});
                         }
-                    }
-                    if start < row_count {
+                    } else {
+                        if start > 1 {
+                            let height = spans[start] - spans[1];
+                            if height > 0.5 {
+                                ui.column().w(total).h(height).children(|_| {});
+                            }
+                        }
                         for row_index in start..end {
                             row(ui, row_index);
                         }
-                    }
-                    if end < row_count {
-                        let height = total_h - spans[end];
-                        if height > 0.5 {
-                            ui.column().w(total).h(height).children(|_| {});
+                        if end < row_count {
+                            let height = total_h - spans[end];
+                            if height > 0.5 {
+                                ui.column().w(total).h(height).children(|_| {});
+                            }
                         }
                     }
                 } else {
@@ -447,6 +517,8 @@ pub(crate) fn render(
             copied_until,
             content_top: new_content_top,
             rect_viewport: viewport,
+            derived_key: Some(derived_key),
+            derived: Some(derived),
         },
     );
 }

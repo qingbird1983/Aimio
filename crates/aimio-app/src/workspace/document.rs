@@ -105,7 +105,6 @@ impl App {
     pub(crate) fn switch_to(&mut self, path: PathBuf) {
         // 上一篇的翻译任务可能还在跑:让它停下,并让它的结果失效——
         // 否则它会把译文写进新文档的缓存文件。
-        self.session_generation += 1;
         self.cancel.cancel();
         self.cancel = aimio_translate::CancelToken::new();
         self.translate_rx = None;
@@ -208,7 +207,6 @@ impl App {
     /// 与 [`Self::switch_to`] 的重置是同一组派生状态;这里没有新文档,
     /// 所以不再 `remember_document`。
     pub(crate) fn clear_document(&mut self) {
-        self.session_generation += 1;
         self.cancel.cancel();
         self.cancel = aimio_translate::CancelToken::new();
         self.translate_rx = None;

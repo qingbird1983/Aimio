@@ -87,6 +87,8 @@ pub(crate) struct App {
     pub(crate) locale: aimio_i18n::Locale,
     /// 翻译引擎(启动时构建;M3 消费)。None = 未配置,翻译入口置灰。
     pub(crate) provider: Option<Arc<dyn TranslationProvider>>,
+    /// 上次重建 provider 时的配置指纹。
+    pub(crate) engine_fingerprint: Option<crate::translate::EngineFingerprint>,
 
     // ===== 文档(document) =====
     pub(crate) document: Document,
@@ -175,8 +177,6 @@ pub(crate) struct App {
     pub(crate) failures: Vec<(String, String)>,
     /// 当前批次的取消令牌。
     pub(crate) cancel: CancelToken,
-    /// 会话代次:切换文档 +1;旧代次的回写一律丢弃。
-    pub(crate) session_generation: u64,
     /// 并发结果按序回填缓冲(复用逻辑层)。
     pub(crate) commit_queue: OrderedCommitter<crate::translate::translate_run::UnitResult>,
     /// 在飞段注册表(按序);首项是流式视图消费的「当前块」。
@@ -272,6 +272,8 @@ pub(crate) struct App {
     pub(crate) scan_pending: bool,
     /// 侧栏宽度最近一次变化的时间(elapsed 秒);350ms 无变化即落盘配置。
     pub(crate) sidebar_width_changed_at: Option<f64>,
+    /// 阅读排版滑杆最近一次变化的时间(elapsed 秒);防抖落盘配置。
+    pub(crate) reading_changed_at: Option<f64>,
     /// 正在拖动侧栏分隔条。
     pub(crate) sidebar_dragging: bool,
 
@@ -349,6 +351,7 @@ impl App {
             config_error,
             locale,
             provider,
+            engine_fingerprint: None,
             document: Document::None,
             document_path: None,
             editor: String::new(),
@@ -412,7 +415,6 @@ impl App {
             streamed: Arc::new(AtomicUsize::new(0)),
             failures: Vec::new(),
             cancel: CancelToken::new(),
-            session_generation: 0,
             commit_queue: OrderedCommitter::new(),
             stream_units: BTreeMap::new(),
             stream_drawn: 0,
@@ -438,6 +440,7 @@ impl App {
             scan_rx: None,
             scan_pending: false,
             sidebar_width_changed_at: None,
+            reading_changed_at: None,
             sidebar_dragging: false,
             message: None,
             preview_scroll: 0.,
@@ -536,6 +539,8 @@ impl cpui::App for App {
         crate::settings::settings_probe::poll(self);
         // 代理自动检测与连通测试的结果收割(及自动模式首次检测)。
         crate::settings::settings_proxy::poll(self, ui);
+        // 阅读排版滑杆的防抖落盘。
+        crate::settings::reading::poll_save(self, ui);
         // 后台解析结果落地 + 编辑器 200ms 防抖 apply_source。
         self.poll_parse();
         self.poll_selection();

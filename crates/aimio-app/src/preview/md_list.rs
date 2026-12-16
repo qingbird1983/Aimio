@@ -109,10 +109,11 @@ pub(crate) fn render_list(
 fn task_checkbox_start(doc: &Document, item: &Node) -> Option<usize> {
     let raw = doc.slice(item);
     let head = raw.split('\n').next().unwrap_or(raw);
-    let relative = head
-        .find("[ ]")
-        .or_else(|| head.find("[x]"))
-        .or_else(|| head.find("[X]"))?;
+    // 取三种标记里第一个出现的位置：已勾选项正文里常有字面 `[ ]`，不能按标记种类排序找。
+    let relative = ["[ ]", "[x]", "[X]"]
+        .into_iter()
+        .filter_map(|marker| head.find(marker))
+        .min()?;
     Some(item.range().start + relative)
 }
 
@@ -164,4 +165,17 @@ fn task_checkbox(ui: &mut Ui<'_>, checked: bool, colors: &ReadingStyle, label: &
             }
         });
     response.clicked()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn checkbox_offset_prefers_earliest_marker() {
+        let doc = Document::parse("- [x] write [ ] here\n").unwrap();
+        let item = &doc.blocks()[0].children()[0];
+        let start = task_checkbox_start(&doc, item).expect("task checkbox");
+        assert_eq!(&doc.source()[start..start + 3], "[x]");
+    }
 }
