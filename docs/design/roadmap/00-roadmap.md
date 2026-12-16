@@ -25,13 +25,13 @@
 
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
-| Q-143 审计 16 修复 | 全仓健康审计（[research/16](../research/16-ponytail-audit-2026-12-16.md)）20 项：缩略远程图内存预算、转场接棒槽、导出拒覆盖原文、mermaid/math 折行 O(n²)、worker panic 兜底、面包屑缓存、缩略单块预算、行内 HTML 缓存、SSRF 校验可测试化、图片缓存挂显式状态、代理白名单、下载在飞上限、mtime 节流+快照首屏、layout 断言单帧化、lexer 负缓存、SVG/mermaid 上限、SSE 样本截断、清扫+双扩展名、跨 crate 去重 | ✅ 2026-12-16 20 项 + 备忘全修（AI 自检 passed；未做实机 UI 复验——转场方向/面包屑/宫格流畅度建议所有者目测一次）；新增回归测试 16 个；workspace 测试 / fmt / clippy / check-size / check-secrets 全通过 |
 | Q-142 缩略图运行时模块与修复 | 缩略专用缩放/状态/缓存/首屏/静态策略独立成 `gallery/thumb/`，只调用正文渲染能力；缩略缓存跨页面常驻不清理；修复列表标记字号、缩略图片区点击穿透、带图文档显示/打开问题 | 进行中（2026-12-16 模块与修复已实施；AI 自检 passed；**待所有者实机复验**：ArcMD README 正文显示/打开卡顿/列表比例；见 [Phase-7.1 方案](../plans/phase-7.1-thumb-runtime.md) / [报告](../specs/phase-7/report.md) §2.3） |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、各设计稿与 git 历史）
 
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
+| Q-143 审计 16 修复 | 全仓健康审计（[research/16](../research/16-ponytail-audit-2026-12-16.md)）20 项：缩略远程图内存预算、转场接棒槽、导出拒覆盖原文、mermaid/math 折行 O(n²)、worker panic 兜底、面包屑缓存、缩略单块预算、行内 HTML 缓存、SSRF 校验可测试化、图片缓存挂显式状态、代理白名单、下载在飞上限、mtime 节流+快照首屏、layout 断言单帧化、lexer 负缓存、SVG/mermaid 上限、SSE 样本截断、清扫+双扩展名、跨 crate 去重 | ✅ 2026-12-16 所有者实机验收通过（20 项 + 备忘全修，含转场方向/锚点、面包屑、宫格流畅度目测）；新增回归测试 16 个；workspace 测试 / fmt / clippy / check-size / check-secrets 全通过 |
 | Phase-7：宫格卡片矢量缩略图 | 文档卡与文件夹前纸显示与正文同渲染管线、同排版、等比例缩小的矢量缩略图（页首一屏，跟随当前字号/行距/列宽/亮暗主题，无位图快照）；缩略静态只读（链接/任务/复制/公式图/SVG/GIF/远程离线均不响应或占位）；移除旧文本缩略；异常卡固定样式占位；转场快照同口径缩略；W0~W3 | ✅ 2026-12-16 所有者实机验收通过（W0~W3 + 两轮实机反馈修正：长文档卡顿、转场重复捕获与切页闪动、HTML 缩略图片比例）；[方案](../plans/phase-7-gallery-vector-thumbnails.md) / [报告](../specs/phase-7/report.md) / [ADR-0009](../adr/ADR-0009-gallery-vector-thumbnails.md) |
 | Phase-6：Markdown 阅读体验精修 | ArcMD 纸面排版精修 + 阅读字号/行距/窄档列宽偏好 + backlog 渲染/交互待办全收（任务勾选、表格复制 TSV、锚点/相对链接、GIF、Callout/kbd、脚注/HTML/表格/公式选区细节、SVG/Mermaid/LaTeX 子集扩展；不含富编辑器） | ✅ 2026-12-16 所有者实机验收通过（W0~W5、A1~A8 全部通过）；[报告](../specs/phase-6/report.md) |
 | Phase-4：阅读区布局与滚动体系 | 预览/分栏/源码/译文的滚动容器贴 pane 边、空白区滚轮可用；译文接入整篇排版；目录平滑跳转与跟随；分栏滚动同步 | ✅ 2026-12-16 所有者实机验收通过（滚轮滑行手感登记 backlog；源码页滚动条按 W2 降级） |
