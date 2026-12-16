@@ -307,7 +307,6 @@ pub(crate) fn draw_content(
     };
     let max = options
         .max_width
-        .map(|width| width * z)
         .unwrap_or(colors.typo.image_max_width)
         .min(available)
         .max(1.0);

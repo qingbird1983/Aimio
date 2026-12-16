@@ -329,6 +329,14 @@ fn render_images(
     }
 }
 
+/// HTML 图片宽度：`Px` 是正文 CSS px，随缩略布局比 `still_z` 缩；`Pct` 已基于当前可用列宽。
+fn image_width(spec: WidthSpec, available: f32, still_z: f32) -> f32 {
+    match spec {
+        WidthSpec::Px(px) => px * still_z,
+        WidthSpec::Pct(fraction) => available * fraction,
+    }
+}
+
 fn render_image(
     ui: &mut Ui<'_>,
     base: &Path,
@@ -336,10 +344,15 @@ fn render_image(
     colors: &ReadingStyle,
     code: &mut CodeCtx<'_>,
 ) {
-    let width = image.width.map(|spec| match spec {
-        WidthSpec::Px(px) => px,
-        WidthSpec::Pct(fraction) => ui.available_width() * fraction,
-    });
+    // 缩略下 `Px` 随布局比 z 缩；`Pct` 已按当前可用列宽求值，不能再乘 z。
+    let z = if colors.still {
+        colors.typo.body.size / 16.
+    } else {
+        1.
+    };
+    let width = image
+        .width
+        .map(|spec| image_width(spec, ui.available_width(), z));
     md_image::render_html_image(
         ui,
         base,

@@ -20,7 +20,7 @@
     只显示摘要行。
   - 实机二次修正：转场 `armed_identity` 防重复捕获；宫格目录导航改 `Target::Live`（只旧画面淡出、
     新页实时渲染，消除闪一下）；`snapshot.rs` 线程内复用 `Offscreen::with_fonts(document_fonts())`；
-    见 P-030。
+    HTML 缩略图片 `Pct` 宽度不再叠加 z（cpui README 大图过小）；见 P-030。
   - 验收：`specs/phase-7/00-thumbnail-feasibility.md`（W0 审计/样张/帧耗）、`report.md`（A1~A9
     AI 自检 passed；A10 门禁 passed；**实机二次修正已提交，待所有者复验**）。
   - 实测（修正后）：`perf_gallery` release 1400×900：普通 13 卡 p50 2.5 / max 2.6ms；

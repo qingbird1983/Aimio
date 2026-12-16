@@ -160,3 +160,16 @@ fn width_bounds_reject_invalid_values() {
         _ => panic!("expected image"),
     }
 }
+
+/// 缩略下 HTML 百分比宽度不再叠加字号缩放（cpui README 的 49% 双截图曾被缩得很小）。
+#[test]
+fn html_image_width_scales_px_once_but_percent_not_twice() {
+    let z = 0.2;
+    let available = 120.0;
+    assert!(
+        (super::super::image_width(super::WidthSpec::Pct(0.49), available, z) - 58.8).abs() < 1e-4
+    );
+    assert!(
+        (super::super::image_width(super::WidthSpec::Px(72.0), available, z) - 14.4).abs() < 1e-4
+    );
+}

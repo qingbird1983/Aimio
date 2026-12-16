@@ -70,6 +70,10 @@
    `armed_identity_survives_repeated_same_press` 锁不重复捕获。
 5. 复验基准：`cargo run --release -p aimio-app --example perf_gallery -- <dir> --enter <folder>`
    （输出逐帧耗时）；其余稳态与长文档基准见 §2.1。
+6. **缩略内 HTML 图片比例**：`html::render_image` 的 `Pct` 宽度已按缩略可用列宽求值，原实现
+   在 `md_image::draw_content` 又乘一次字号缩放 z，导致 `<img width="49%">` 等图在缩略里
+   双重缩小（cpui README 前置大图过小）。现 `Px` 在 HTML 层按 z 缩一次、`Pct` 不再乘 z；
+   单测 `html_image_width_scales_px_once_but_percent_not_twice`，样张 `tmp/shots/phase7-cpui-gallery.png`。
 
 ## 3. 交付边界与遗留
 
