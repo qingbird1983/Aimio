@@ -19,6 +19,7 @@ commands-clear-cache-confirm = 清除
 commands-clear-cache-done = 已清除译文缓存
 commands-clear-cache-failed = 清除缓存失败：{ $error }
 commands-exported = 已导出 { $path }
+commands-export-target-is-source = 不能导出到原文文件本身；请选择另一个目标路径
 commands-export-failed = 导出失败：{ $error }
 commands-export-overwrite-title = 覆盖导出文件？
 commands-export-overwrite-description = 「{ $name }」已存在，导出会覆盖它。

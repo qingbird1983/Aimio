@@ -6,6 +6,8 @@
 use aimio_i18n::t;
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use cpui::Ui;
@@ -16,19 +18,54 @@ use crate::preview::md_image::decode;
 use crate::preview::md_image::gif::GifPlayer;
 use crate::preview::md_image::{ImageContent, ImageOptions, draw_content, render_placeholder};
 
+/// 解码位图内存预算（同本地图缓存口径，审计 16·1）：超过即按最近使用淘汰旧条目；
+/// 单张超预算的大图走 `oversized` 单槽，避免每帧重读重解码磁盘缓存文件。
+const REMOTE_IMAGE_CACHE_BYTES: usize = 64 * 1024 * 1024;
+/// 同时在飞的下载线程上限（审计 16·13）：一屏滚过大量未缓存图时不再瞬间
+/// spawn 成百线程压满代理/触发远端限流；超限 URL 记入 `deferred`，下次渲染时重试。
+const REMOTE_IMAGE_MAX_INFLIGHT: usize = 4;
+
+struct ReadyEntry {
+    content: ImageContent,
+    bytes: usize,
+    tick: u64,
+}
+
 enum Entry {
     Pending(Receiver<Result<PathBuf, String>>),
-    Ready(ImageContent),
+    Ready(ReadyEntry),
     Failed(String),
 }
 
 /// 远程图片会话状态（App 字段，经 `CodeCtx.remote` 传入渲染链）。
-#[derive(Default)]
 pub(crate) struct RemoteImages {
     entries: HashMap<String, Entry>,
+    bytes: usize,
+    tick: u64,
+    oversized: Option<(String, ImageContent)>,
+    /// 在飞下载线程数：spawn 前 +1、线程收尾 -1（线程侧持有，条目被清也不泄漏）。
+    inflight: Arc<AtomicUsize>,
+    /// 因在飞满额被推迟的 URL；下次该 URL 被渲染（仍可见）时按当时余量重试。
+    deferred: Vec<String>,
     proxy: Option<String>,
     cache_root: Option<PathBuf>,
     pruned_for: Option<PathBuf>,
+}
+
+impl Default for RemoteImages {
+    fn default() -> Self {
+        Self {
+            entries: HashMap::new(),
+            bytes: 0,
+            tick: 0,
+            oversized: None,
+            inflight: Arc::new(AtomicUsize::new(0)),
+            deferred: Vec::new(),
+            proxy: None,
+            cache_root: None,
+            pruned_for: None,
+        }
+    }
 }
 
 impl RemoteImages {
@@ -49,6 +86,61 @@ impl RemoteImages {
     /// （审计 13·22）。磁盘缓存（LRU）在,重新打开同一文档不费网络。
     pub(crate) fn clear(&mut self) {
         self.entries.clear();
+        self.bytes = 0;
+        self.oversized = None;
+        self.deferred.clear();
+    }
+
+    /// 插入一条解码结果（磁盘缓存命中与下载完成共用）：预算内做 LRU 淘汰，
+    /// 单张超预算进 `oversized` 单槽——绝不把同一位图每帧重新解码（审计 16·1）。
+    fn insert_ready(&mut self, url: &str, content: ImageContent) {
+        self.insert_ready_with_budget(url, content, REMOTE_IMAGE_CACHE_BYTES);
+    }
+
+    fn insert_ready_with_budget(&mut self, url: &str, content: ImageContent, budget: usize) {
+        let size = content.bytes();
+        if size > budget {
+            self.oversized = Some((url.to_owned(), content));
+            return;
+        }
+        while self.bytes + size > budget
+            && let Some(oldest) = self
+                .entries
+                .iter()
+                .filter_map(|(key, entry)| match entry {
+                    Entry::Ready(ready) => Some((key.clone(), ready.tick)),
+                    _ => None,
+                })
+                .min_by_key(|(_, tick)| *tick)
+                .map(|(key, _)| key)
+        {
+            if let Some(Entry::Ready(removed)) = self.entries.remove(&oldest) {
+                self.bytes = self.bytes.saturating_sub(removed.bytes);
+            }
+        }
+        self.tick = self.tick.wrapping_add(1);
+        let tick = self.tick;
+        self.bytes += size;
+        self.entries.insert(
+            url.to_owned(),
+            Entry::Ready(ReadyEntry {
+                content,
+                bytes: size,
+                tick,
+            }),
+        );
+    }
+
+    /// 本次渲染是否允许起下载线程：在飞未满则占额并清除推迟记录，满额记入推迟。
+    fn admit_download(&mut self, url: &str) -> bool {
+        if self.inflight.load(Ordering::SeqCst) < REMOTE_IMAGE_MAX_INFLIGHT {
+            self.deferred.retain(|item| item != url);
+            return true;
+        }
+        if !self.deferred.iter().any(|item| item == url) {
+            self.deferred.push(url.to_owned());
+        }
+        false
     }
 }
 
@@ -64,6 +156,12 @@ pub(crate) fn render(
     lightbox: &mut Lightbox,
     player: &mut GifPlayer,
 ) {
+    // 单张超预算的大图常驻专用槽位：同 URL 命中直接复用，不重复解码。
+    if let Some((cached_key, _)) = &remote.oversized
+        && cached_key == url
+    {
+        return render_state(ui, url, alt, colors, remote, options, lightbox, player);
+    }
     if !remote.entries.contains_key(url) {
         let Some(cache_root) = remote.cache_root.clone() else {
             remote.entries.insert(
@@ -73,27 +171,34 @@ pub(crate) fn render(
             return render_state(ui, url, alt, colors, remote, options, lightbox, player);
         };
         if let Some(bytes) = aimio_update::read_cached_remote_image(&cache_root, url) {
-            let entry = match decode::decode_bytes(&bytes) {
-                Ok(content) => Entry::Ready(content),
-                Err(error) => Entry::Failed(error.message()),
-            };
-            remote.entries.insert(url.to_owned(), entry);
+            match decode::decode_bytes(&bytes) {
+                Ok(content) => remote.insert_ready(url, content),
+                Err(error) => {
+                    remote
+                        .entries
+                        .insert(url.to_owned(), Entry::Failed(error.message()));
+                }
+            }
         } else if colors.still {
             // 缩略静态渲染：只用已缓存图，未命中给占位，不起线程不联网。
             remote.entries.insert(
                 url.to_owned(),
                 Entry::Failed(t!("preview-image-offline").to_string()),
             );
-        } else {
+        } else if remote.admit_download(url) {
             let (tx, rx) = mpsc::channel();
             let waker = ui.waker();
             let target = url.to_owned();
             let proxy = remote.proxy.clone();
             let root = cache_root.clone();
+            let inflight = Arc::clone(&remote.inflight);
+            inflight.fetch_add(1, Ordering::SeqCst);
             std::thread::spawn(move || {
                 let result = aimio_update::fetch_remote_image(&target, &root, proxy.as_deref())
                     .map_err(|error| error.to_string());
                 let _ = tx.send(result);
+                // 计数由线程侧自减：条目被 clear 清掉后 rx 无人接收也不泄漏名额。
+                inflight.fetch_sub(1, Ordering::SeqCst);
                 waker.wake();
             });
             remote.entries.insert(url.to_owned(), Entry::Pending(rx));
@@ -104,19 +209,23 @@ pub(crate) fn render(
         Some(Entry::Pending(rx)) => match rx.try_recv() {
             Ok(Ok(path)) => Some(match std::fs::read(&path) {
                 Ok(bytes) => match decode::decode_bytes(&bytes) {
-                    Ok(content) => Entry::Ready(content),
-                    Err(error) => Entry::Failed(error.message()),
+                    Ok(content) => Ok(content),
+                    Err(error) => Err(error.message()),
                 },
-                Err(error) => Entry::Failed(error.to_string()),
+                Err(error) => Err(error.to_string()),
             }),
-            Ok(Err(reason)) => Some(Entry::Failed(reason)),
+            Ok(Err(reason)) => Some(Err(reason)),
             Err(TryRecvError::Empty) => None,
-            Err(TryRecvError::Disconnected) => Some(Entry::Failed("download interrupted".into())),
+            Err(TryRecvError::Disconnected) => Some(Err("download interrupted".to_owned())),
         },
         _ => None,
     };
-    if let Some(entry) = update {
-        remote.entries.insert(url.to_owned(), entry);
+    match update {
+        Some(Ok(content)) => remote.insert_ready(url, content),
+        Some(Err(reason)) => {
+            remote.entries.insert(url.to_owned(), Entry::Failed(reason));
+        }
+        None => {}
     }
     render_state(ui, url, alt, colors, remote, options, lightbox, player);
 }
@@ -132,10 +241,21 @@ fn render_state(
     lightbox: &mut Lightbox,
     player: &mut GifPlayer,
 ) {
+    if let Some((cached_key, content)) = &remote.oversized
+        && cached_key == url
+    {
+        return draw_content(ui, content.clone(), alt, options, colors, lightbox, player);
+    }
     match remote.entries.get(url) {
-        Some(Entry::Ready(content)) => {
-            draw_content(ui, content.clone(), alt, options, colors, lightbox, player)
-        }
+        Some(Entry::Ready(ready)) => draw_content(
+            ui,
+            ready.content.clone(),
+            alt,
+            options,
+            colors,
+            lightbox,
+            player,
+        ),
         Some(Entry::Pending(_)) => {
             let message = t!("preview-image-loading");
             render_placeholder(
@@ -245,5 +365,73 @@ mod tests {
         let leaked: Vec<_> = std::fs::read_dir(&root).expect("read cache").collect();
         assert!(leaked.is_empty(), "still mode must not write cache files");
         std::fs::remove_dir_all(&root).ok();
+    }
+
+    fn tiny_content(bytes: usize) -> ImageContent {
+        // 名义字节数 = bytes：宽 bytes/4 个像素 × 4 字节/像素（测试值均为 4 的倍数）。
+        let bitmap =
+            cpui::Bitmap::from_rgba((bytes / 4) as u32, 1, vec![255u8; bytes]).expect("bitmap");
+        ImageContent::Bitmap(bitmap)
+    }
+
+    /// 审计 16·1：预算超限时按最近使用淘汰旧 Ready 条目——App 级会话不再随
+    /// 浏览广度单调增长（ThumbStore 常驻、无 clear 时机，预算是唯一闸门）。
+    #[test]
+    fn budget_evicts_oldest_ready_entries() {
+        let mut remote = RemoteImages::default();
+        remote.insert_ready_with_budget("a", tiny_content(8), 16);
+        remote.insert_ready_with_budget("b", tiny_content(8), 16);
+        assert_eq!(remote.entries.len(), 2);
+        // 刷新 a 的使用时间，让 b 成为最旧。
+        remote.tick += 1;
+        if let Some(Entry::Ready(ready)) = remote.entries.get_mut("a") {
+            ready.tick = remote.tick;
+        }
+        remote.insert_ready_with_budget("c", tiny_content(8), 16);
+        assert!(
+            !remote.entries.contains_key("b"),
+            "oldest entry must be evicted when the budget is full"
+        );
+        assert_eq!(remote.bytes, 16, "tracked bytes follow the surviving set");
+    }
+
+    /// 审计 16·1：单张超预算的大图进 oversized 专用槽——磁盘缓存命中仍解码一次
+    /// 后常驻，不得每帧重读重解码；槽位不计入常规预算追踪。
+    #[test]
+    fn oversized_image_gets_its_own_slot() {
+        let mut remote = RemoteImages::default();
+        remote.insert_ready_with_budget("big", tiny_content(32), 16);
+        assert!(
+            matches!(&remote.oversized, Some((key, _)) if key == "big"),
+            "oversized content lives in its own slot"
+        );
+        assert_eq!(remote.bytes, 0);
+        // 再次插入同 URL（模拟下帧缓存命中重走插入路径）不复制第二份。
+        remote.insert_ready_with_budget("big", tiny_content(32), 16);
+        assert_eq!(remote.oversized.as_ref().map(|(_, c)| c.bytes()), Some(32));
+    }
+
+    /// 审计 16·13：在飞线程达到上限时新下载被推迟记录，不无限 spawn；
+    /// 有空位时同 URL 重试并清除推迟标记。
+    #[test]
+    fn inflight_cap_defers_new_downloads() {
+        let mut remote = RemoteImages::default();
+        remote
+            .inflight
+            .store(REMOTE_IMAGE_MAX_INFLIGHT, Ordering::SeqCst);
+        assert!(!remote.admit_download("a"), "full inflight must defer");
+        assert!(
+            !remote.admit_download("a"),
+            "deferred urls are deduplicated"
+        );
+        assert_eq!(remote.deferred, vec!["a".to_owned()]);
+        remote
+            .inflight
+            .store(REMOTE_IMAGE_MAX_INFLIGHT - 1, Ordering::SeqCst);
+        assert!(
+            remote.admit_download("a"),
+            "a free slot admits the download"
+        );
+        assert!(remote.deferred.is_empty(), "retry clears the deferral");
     }
 }

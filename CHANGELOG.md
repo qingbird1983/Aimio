@@ -7,6 +7,20 @@
 
 ### Changed
 
+- **审计 16 全部 20 项修复（2026-12-16，`docs/design/research/16-ponytail-audit-2026-12-16.md`）**：
+  验证上轮 20 项修复中 19 项落地后，本轮修复 Must×3（缩略远程图会话内存无界→64MB 字节预算+oversized 槽；
+  转场接棒 intent 被帧首 poll 丢弃→接棒槽，真实鼠标下方向/锚点不再播错；「导出到」可覆盖原文→拒绝目标
+  为当前文档）、Should×13（mermaid 长标签折行 O(n²)→O(n)、math 长段落 O(n²)→段落缓存、worker panic
+  兜底保批次、面包屑每帧 canonicalize→缓存、缩略单块行数预算、行内 HTML 入 HtmlCache、SSRF 校验可
+  测试化+补保留段、图片缓存挂 App/ThumbStore 不再随转场/列变打空、代理 host 字符白名单、远程图下载
+  在飞上限 4、每帧 stat→每秒节流+快照只克隆首屏、layout 转场断言单帧化、lexer 交替 mark/无收尾行级
+  负缓存）与 Nice×4（SVG polyline 预算前置/CSS 规则上限/类成员上限、SSE 错误样本截断、清扫下探一层+
+  重命名不双扩展、跨 crate 去重：apply_proxy 单一真源、CancelToken 下沉 config、read_json_limited 合并、
+  folder_docs walk 合一、remove_workspace 清译文缓存）；另修备忘（DNS rebinding 记录、下载资产名拒绝
+  路径分隔、http_agent 状态码分支可达、microsoft 按 escape 后长度分批、node_has_image 亮暗双条目、
+  aria 样本截断、缓存键 String→u64）。新增回归测试 16 个；workspace 测试 / fmt / clippy -D warnings /
+  check-size / check-secrets 全通过。
+
 - **Phase-7 宫格卡片矢量缩略图（2026-12-16，W0~W3 实现，待所有者实机验收）**：文档卡标题下与
   文件夹前纸 `file_stem` 下原位显示正文页首一屏的等比例矢量微缩——复用 `render_document` 与
   `Typography::scaled`（字号/间距/页框同缩），换行与排版和正文同源；跟随当前字号/行高/列宽/亮暗

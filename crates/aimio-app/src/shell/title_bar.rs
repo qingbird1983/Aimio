@@ -342,7 +342,21 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>, max_width: f32) {
             .text_size(size);
         return;
     };
-    let trail = document_trail(&path, &app.workspaces);
+    // 每帧渲染不重算(审计 16·7):键 = (文档路径, 工作区列表),两者都极低频变化。
+    let trail = if app
+        .trail_cache
+        .as_ref()
+        .is_some_and(|(doc, workspaces, _)| doc == &path && workspaces == &app.workspaces)
+    {
+        app.trail_cache
+            .as_ref()
+            .map(|(_, _, trail)| trail.clone())
+            .expect("just matched")
+    } else {
+        let trail = document_trail(&path, &app.workspaces);
+        app.trail_cache = Some((path.clone(), app.workspaces.clone(), trail.clone()));
+        trail
+    };
     let theme = ui.theme();
     let (ink, muted) = (theme.foreground, theme.muted_foreground);
     let chevron = theme.border_strong;

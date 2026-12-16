@@ -10,16 +10,14 @@ use std::path::Path;
 use aimio_md::{Document, Node, NodeKind};
 
 use crate::preview::document_theme::{HeadingSpec, ReadingStyle};
-use crate::preview::md_extra::{
-    RowSpacing, block_spacing, open_in_browser, render_frontmatter, row_spacing,
-};
+use crate::preview::md_extra::{RowSpacing, block_spacing, render_frontmatter, row_spacing};
 use crate::preview::md_inline::{image_source, render_runs_weighted};
 use crate::preview::md_window::BlockWindow;
-use crate::preview::{
-    code, footnote,
-    footnote::{FOOTNOTE_DEF_PREFIX, FOOTNOTE_REF_PREFIX},
-    html, math, md_image, mermaid, table,
-};
+use crate::preview::{code, footnote, html, math, md_image, mermaid, table};
+
+#[path = "link_action.rs"]
+mod link_action;
+pub(crate) use link_action::click_link;
 
 /// 行内链接点击的结果：翻译入口、脚注跳转、任务勾选，或文档内链接（锚点 / 相对 `.md`）；
 /// 普通外链已在 `click_link` 内直接打开。
@@ -282,6 +280,7 @@ pub(crate) fn render_block_inner(
                         &url,
                         &alt,
                         colors,
+                        code.images,
                         &mut *code.remote,
                         &mut *code.lightbox,
                         &mut code.session.gifs,
@@ -299,6 +298,7 @@ pub(crate) fn render_block_inner(
                         &url,
                         &alt,
                         colors,
+                        code.images,
                         &mut *code.remote,
                         &mut *code.lightbox,
                         &mut code.session.gifs,
@@ -306,7 +306,7 @@ pub(crate) fn render_block_inner(
                     return;
                 }
             }
-            if html::node_has_image(doc, node, &mut code.session.html) {
+            if html::node_has_image(doc, node, &mut code.session.html, colors.is_dark) {
                 html::render_paragraph(ui, base, doc, node, colors, links, code);
                 return;
             }
@@ -329,7 +329,15 @@ pub(crate) fn render_block_inner(
             } else {
                 let footnotes = &code.footnotes;
                 ui.column().w_fill().children(|ui| {
-                    render_runs_paragraph(ui, doc, node, colors, links, footnotes);
+                    render_runs_paragraph(
+                        ui,
+                        doc,
+                        node,
+                        colors,
+                        links,
+                        footnotes,
+                        &mut code.session.html,
+                    );
                 });
             }
         }
@@ -345,6 +353,7 @@ pub(crate) fn render_block_inner(
                 links,
                 footnotes,
                 &mut *code.math,
+                &mut code.session.html,
             );
         }
         NodeKind::Blockquote => {
@@ -376,7 +385,18 @@ pub(crate) fn render_block_inner(
         NodeKind::Table { .. } => {
             let footnotes = &code.footnotes;
             let tables = &mut code.session.tables;
-            table::render(ui, doc, node, colors, links, footnotes, tables, code.math);
+            table::render(
+                ui,
+                doc,
+                node,
+                colors,
+                links,
+                footnotes,
+                tables,
+                code.math,
+                &mut code.session.html,
+                code.max_table_rows,
+            );
         }
         NodeKind::Math { value } => {
             math::render_block(ui, value, colors, &mut *code.math);
@@ -391,6 +411,7 @@ pub(crate) fn render_block_inner(
                 url,
                 alt,
                 colors,
+                code.images,
                 &mut *code.remote,
                 &mut *code.lightbox,
                 &mut code.session.gifs,
@@ -421,6 +442,7 @@ fn render_heading(
     links: &mut Option<LinkClick>,
     footnotes: &footnote::FootnoteIndex,
     math_cache: &mut math::MathCache,
+    html_cache: &mut crate::preview::html::HtmlCache,
 ) {
     if math::has_inline_math(node) {
         math::inline::render_paragraph(
@@ -448,6 +470,7 @@ fn render_heading(
                 colors,
                 Some(colors.typo.heading_weight),
                 footnotes,
+                html_cache,
             );
         })
         .w_fill()
@@ -469,11 +492,12 @@ pub(crate) fn render_runs_paragraph(
     colors: &ReadingStyle,
     links: &mut Option<LinkClick>,
     footnotes: &footnote::FootnoteIndex,
+    html_cache: &mut crate::preview::html::HtmlCache,
 ) {
     // 行高交给文字自身:wrap 后按行数长高;手动给容器定高会把多行段落压成一行。
     let element = ui
         .rich_text::<String>(|t| {
-            render_runs_weighted(t, doc, node, colors, None, footnotes);
+            render_runs_weighted(t, doc, node, colors, None, footnotes, html_cache);
         })
         .w_fill()
         .line_height(colors.typo.body.line_height)
@@ -488,55 +512,6 @@ pub(crate) fn render_runs_paragraph(
 
 /// 链接点击:内部「翻译此段」/脚注跳转、文内锚点与相对文档链接交回调用方,
 /// 带协议的外链开系统浏览器。
-pub(crate) fn click_link(url: &str, links: &mut Option<LinkClick>) {
-    if let Some(key) = url.strip_prefix(aimio_translate::TRANSLATE_LINK_PREFIX) {
-        *links = Some(LinkClick::Translate(key.to_owned()));
-        return;
-    }
-    if let Some(number) = url
-        .strip_prefix(FOOTNOTE_DEF_PREFIX)
-        .and_then(|rest| rest.parse::<u32>().ok())
-    {
-        *links = Some(LinkClick::FootnoteDef(number));
-        return;
-    }
-    if let Some(rest) = url.strip_prefix(FOOTNOTE_REF_PREFIX)
-        && let Some((number, index)) = rest.split_once('/')
-        && let (Ok(number), Ok(index)) = (number.parse::<u32>(), index.parse::<usize>())
-    {
-        *links = Some(LinkClick::FootnoteRef { number, index });
-        return;
-    }
-    let trimmed = url.trim();
-    if trimmed.is_empty() {
-        return;
-    }
-    if trimmed.starts_with('#') || !has_scheme(trimmed) {
-        *links = Some(LinkClick::Link(trimmed.to_owned()));
-        return;
-    }
-    open_in_browser(trimmed);
-}
-
-/// 是否带 URL 协议（`scheme:` 在首个 `/` `?` `#` 之前）。
-fn has_scheme(url: &str) -> bool {
-    let Some(colon) = url.find(':') else {
-        return false;
-    };
-    if url
-        .find(['/', '?', '#'])
-        .is_some_and(|delimiter| delimiter < colon)
-    {
-        return false;
-    }
-    let scheme = &url[..colon];
-    !scheme.is_empty()
-        && scheme.starts_with(|c: char| c.is_ascii_alphabetic())
-        && scheme
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
-}
-
 /// 引用:左竖线 + 次要色内容,内部递归(嵌套引用加深)。
 #[allow(clippy::too_many_arguments)]
 fn render_quote(
@@ -578,19 +553,5 @@ fn render_quote(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn row_spacing_reads_first_and_last_block() {
-        let doc = Document::parse("# 标题\n\n正文。\n").expect("parse");
-        let typo = ReadingStyle::with_defaults(false).typo;
-        let spacing = row_spacing(&doc, &typo);
-        // 首块 H1 使用页面标题规格，上间距为 0（页首留白由阅读容器给）。
-        assert_eq!(spacing.before, 0.);
-        assert_eq!(spacing.after, typo.block_gap);
-
-        let empty = Document::parse("").expect("parse");
-        assert_eq!(row_spacing(&empty, &typo), RowSpacing::default());
-    }
-}
+#[path = "md_view_tests.rs"]
+mod tests;

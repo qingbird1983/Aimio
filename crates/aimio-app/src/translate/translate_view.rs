@@ -100,6 +100,7 @@ pub(crate) fn render(
     let mut mermaid_cache = std::mem::take(&mut app.mermaid_cache);
     let mut remote_images = std::mem::take(&mut app.remote_images);
     let mut lightbox = std::mem::take(&mut app.lightbox);
+    let mut image_cache = std::mem::take(&mut app.image_cache);
     remote_images.configure(
         crate::settings::settings_proxy::effective_proxy(app),
         aimio_config::cache_dir(),
@@ -110,6 +111,7 @@ pub(crate) fn render(
         &mut mermaid_cache,
         &mut remote_images,
         &mut lightbox,
+        &mut image_cache,
     );
     let docs = &mut app.row_docs;
 
@@ -208,6 +210,7 @@ pub(crate) fn render(
     app.translation_window = window;
     app.code_session = code_session;
     app.math_cache = math_cache;
+    app.image_cache = image_cache;
     app.mermaid_cache = mermaid_cache;
     app.remote_images = remote_images;
     app.lightbox = lightbox;

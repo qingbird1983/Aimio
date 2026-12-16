@@ -1,28 +1,7 @@
 //! 翻译 provider 抽象与取消令牌。
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-
-/// 取消令牌：UI 线程置位，后台翻译线程轮询。
-#[derive(Debug, Clone, Default)]
-pub struct CancelToken(Arc<AtomicBool>);
-
-impl CancelToken {
-    /// 未取消的令牌。
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// 请求取消。
-    pub fn cancel(&self) {
-        self.0.store(true, Ordering::SeqCst);
-    }
-
-    /// 是否已请求取消。
-    pub fn is_cancelled(&self) -> bool {
-        self.0.load(Ordering::SeqCst)
-    }
-}
+// 取消令牌与更新下载共用 aimio-config 的单一实现（审计 16·20）。
+pub use aimio_config::CancelToken;
 
 /// 一个翻译请求：单元原文（Markdown 片段）+ 目标语言。
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -66,8 +66,11 @@ pub(super) fn parse_length(raw: &str) -> Option<f32> {
     value.parse::<f32>().ok().filter(|v| v.is_finite())
 }
 
-pub(super) fn parse_numbers(raw: &str) -> Result<Vec<f32>, SvgError> {
-    let mut out = Vec::new();
+/// `max_values`：点数预算（审计 16·17）——4MB 源的单 polyline 可携带 ~200 万
+/// 数字，收集完成后再由 `charge` 拒绝会白付一次峰值内存；预算内截断，与
+/// `parse_path` 的口径一致。
+pub(super) fn parse_numbers_bounded(raw: &str, max_values: usize) -> Result<Vec<f32>, SvgError> {
+    let mut out = Vec::with_capacity(max_values.min(4096));
     let mut current = String::new();
     let flush = |current: &mut String, out: &mut Vec<f32>| -> Result<(), SvgError> {
         if current.is_empty() {
@@ -81,6 +84,9 @@ pub(super) fn parse_numbers(raw: &str) -> Result<Vec<f32>, SvgError> {
         Ok(())
     };
     for c in raw.chars() {
+        if out.len() >= max_values {
+            break;
+        }
         if c.is_ascii_digit() || c == '.' {
             current.push(c);
         } else if c == '-' || c == '+' {
@@ -148,97 +154,6 @@ pub(super) fn parse_color(raw: &str) -> Option<Color> {
         _ => return None,
     };
     Some(Color::hex(hex))
-}
-
-pub(super) fn transform_of(node: &roxmltree::Node<'_, '_>) -> Result<Option<Mat>, SvgError> {
-    let Some(raw) = node.attribute("transform") else {
-        return Ok(None);
-    };
-    let mut mat = Mat::IDENTITY;
-    let bytes = raw.as_bytes();
-    let mut at = 0;
-    while at < bytes.len() {
-        while at < bytes.len() && (bytes[at].is_ascii_whitespace() || bytes[at] == b',') {
-            at += 1;
-        }
-        if at >= bytes.len() {
-            break;
-        }
-        let start = at;
-        while at < bytes.len() && bytes[at].is_ascii_alphabetic() {
-            at += 1;
-        }
-        let name = &raw[start..at];
-        while at < bytes.len() && bytes[at].is_ascii_whitespace() {
-            at += 1;
-        }
-        if at >= bytes.len() || bytes[at] != b'(' {
-            return Err(SvgError::Invalid(format!("transform {name}")));
-        }
-        let close = raw[at..]
-            .find(')')
-            .map(|i| at + i)
-            .ok_or_else(|| SvgError::Invalid("transform paren".into()))?;
-        let args = parse_numbers(&raw[at + 1..close])?;
-        at = close + 1;
-        let local = match name {
-            "translate" => {
-                let tx = args.first().copied().unwrap_or(0.0);
-                let ty = args.get(1).copied().unwrap_or(0.0);
-                Mat {
-                    e: tx,
-                    f: ty,
-                    ..Mat::IDENTITY
-                }
-            }
-            "scale" => {
-                let sx = args.first().copied().unwrap_or(1.0);
-                let sy = args.get(1).copied().unwrap_or(sx);
-                Mat {
-                    a: sx,
-                    d: sy,
-                    ..Mat::IDENTITY
-                }
-            }
-            "rotate" => {
-                let deg = args.first().copied().unwrap_or(0.0).to_radians();
-                let (cos, sin) = (deg.cos(), deg.sin());
-                let rot = Mat {
-                    a: cos,
-                    b: sin,
-                    c: -sin,
-                    d: cos,
-                    ..Mat::IDENTITY
-                };
-                if let (Some(cx), Some(cy)) = (args.get(1).copied(), args.get(2).copied()) {
-                    let to = Mat {
-                        e: cx,
-                        f: cy,
-                        ..Mat::IDENTITY
-                    };
-                    let back = Mat {
-                        e: -cx,
-                        f: -cy,
-                        ..Mat::IDENTITY
-                    };
-                    to.mul(rot).mul(back)
-                } else {
-                    rot
-                }
-            }
-            "matrix" if args.len() >= 6 => Mat {
-                a: args[0],
-                b: args[1],
-                c: args[2],
-                d: args[3],
-                e: args[4],
-                f: args[5],
-            },
-            _ => return Err(SvgError::Unsupported(format!("transform {name}"))),
-        };
-        mat = mat.mul(local);
-    }
-    Ok(Some(mat))
 }
 
 pub(super) fn parse_path(raw: &str, max_points: usize) -> Result<Vec<Vec<(f32, f32)>>, SvgError> {
@@ -597,4 +512,9 @@ impl<'a> PathTokens<'a> {
             _ => Err(SvgError::Invalid("path flag".into())),
         }
     }
+}
+
+/// 无预算版本（既有调用点：数值个数由属性天然受限的 场景）。
+pub(super) fn parse_numbers(raw: &str) -> Result<Vec<f32>, SvgError> {
+    parse_numbers_bounded(raw, usize::MAX)
 }

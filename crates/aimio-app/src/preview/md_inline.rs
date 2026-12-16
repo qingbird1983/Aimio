@@ -11,6 +11,17 @@ use cpui::RichTextUi;
 
 use crate::preview::document_theme::ReadingStyle;
 use crate::preview::footnote::{FOOTNOTE_DEF_PREFIX, FootnoteIndex, superscript};
+use crate::preview::html::HtmlCache;
+
+/// 错误/无障碍文案里引用的源样本截断：只保留开头 200 字符（审计 16 备忘，
+/// 消除大源码每帧整段拷贝进 aria label）。
+pub(crate) fn quoted_head(source: &str) -> std::borrow::Cow<'_, str> {
+    if source.chars().count() <= 200 {
+        std::borrow::Cow::Borrowed(source)
+    } else {
+        std::borrow::Cow::Owned(format!("{}…", source.chars().take(200).collect::<String>()))
+    }
+}
 
 /// 累积的行内样式(嵌套叠加;run 一次性给出全部)。
 #[derive(Clone, Copy, Default)]
@@ -89,8 +100,17 @@ pub(crate) fn render_children(
     children: &[Node],
     colors: &ReadingStyle,
     footnotes: &FootnoteIndex,
+    html_cache: &mut HtmlCache,
 ) {
-    render_children_runs(t, doc, children, colors, Inline::default(), footnotes);
+    render_children_runs(
+        t,
+        doc,
+        children,
+        colors,
+        Inline::default(),
+        footnotes,
+        html_cache,
+    );
 }
 
 /// 渲染表格单元格（W5）：行内富文本；表头整格用表头字重（ArcMD 500）。
@@ -101,6 +121,7 @@ pub(crate) fn render_cell_runs(
     colors: &ReadingStyle,
     header: bool,
     footnotes: &FootnoteIndex,
+    html_cache: &mut HtmlCache,
 ) {
     render_children_runs(
         t,
@@ -112,6 +133,7 @@ pub(crate) fn render_cell_runs(
             ..Inline::default()
         },
         footnotes,
+        html_cache,
     );
 }
 
@@ -123,6 +145,7 @@ pub(crate) fn render_runs_weighted(
     colors: &ReadingStyle,
     weight: Option<u16>,
     footnotes: &FootnoteIndex,
+    html_cache: &mut HtmlCache,
 ) {
     render_children_runs(
         t,
@@ -134,6 +157,7 @@ pub(crate) fn render_runs_weighted(
             ..Inline::default()
         },
         footnotes,
+        html_cache,
     );
 }
 
@@ -144,6 +168,7 @@ fn render_children_runs(
     colors: &ReadingStyle,
     style: Inline,
     footnotes: &FootnoteIndex,
+    html_cache: &mut HtmlCache,
 ) {
     let mut html = HtmlState::default();
     for child in children {
@@ -156,7 +181,7 @@ fn render_children_runs(
         styled.kbd |= html.kbd > 0;
         styled.sub |= html.sub > 0;
         styled.sup |= html.sup > 0;
-        render_one_run(t, doc, child, colors, styled, footnotes);
+        render_one_run(t, doc, child, colors, styled, footnotes, html_cache);
     }
 }
 
@@ -167,6 +192,7 @@ fn render_one_run(
     colors: &ReadingStyle,
     style: Inline,
     footnotes: &FootnoteIndex,
+    html_cache: &mut HtmlCache,
 ) {
     match node.kind() {
         NodeKind::Text { value } => {
@@ -184,6 +210,7 @@ fn render_one_run(
                     ..style
                 },
                 footnotes,
+                html_cache,
             );
         }
         NodeKind::Emphasis => {
@@ -197,6 +224,7 @@ fn render_one_run(
                     ..style
                 },
                 footnotes,
+                html_cache,
             );
         }
         NodeKind::Delete => {
@@ -210,6 +238,7 @@ fn render_one_run(
                     ..style
                 },
                 footnotes,
+                html_cache,
             );
         }
         NodeKind::Highlight => {
@@ -223,6 +252,7 @@ fn render_one_run(
                     ..style
                 },
                 footnotes,
+                html_cache,
             );
         }
         NodeKind::InlineCode { value } => {
@@ -249,7 +279,8 @@ fn render_one_run(
             apply_style(run, colors, style, false);
         }
         NodeKind::Html { value } => {
-            crate::preview::html::inline_runs(t, value, colors);
+            // 行内 HTML 走同一份 HtmlCache：此前每帧全量重解析（审计 16·9）。
+            crate::preview::html::inline_runs(t, value, colors, html_cache);
         }
         NodeKind::Link { url, .. } => {
             // 链接文本 = 子节点的去标记拼接(嵌套强调照常渲染,外面套 link run)。
@@ -311,7 +342,15 @@ fn render_one_run(
         // 其他行内节点(解析库产出未建模)按原文切片呈现。
         _ => {
             if !node.children().is_empty() {
-                render_children_runs(t, doc, node.children(), colors, style, footnotes);
+                render_children_runs(
+                    t,
+                    doc,
+                    node.children(),
+                    colors,
+                    style,
+                    footnotes,
+                    html_cache,
+                );
             } else {
                 let run = t.text(doc.slice(node));
                 apply_style(run, colors, style, false);

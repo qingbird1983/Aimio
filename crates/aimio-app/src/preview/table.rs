@@ -227,6 +227,7 @@ fn render_row(
     footnotes: &FootnoteIndex,
     links: &mut Option<LinkClick>,
     math: &mut MathCache,
+    html_cache: &mut crate::preview::html::HtmlCache,
     spec: &TableSpec,
     total: f32,
 ) {
@@ -279,7 +280,9 @@ fn render_row(
                     } else {
                         let element = ui
                             .rich_text::<String>(|t| {
-                                render_cell_runs(t, doc, cell, colors, header, footnotes);
+                                render_cell_runs(
+                                    t, doc, cell, colors, header, footnotes, html_cache,
+                                );
                             })
                             .w_fill()
                             .line_height(spec.line_height)
@@ -314,9 +317,16 @@ pub(crate) fn render(
     footnotes: &FootnoteIndex,
     session: &mut TableSession,
     math: &mut MathCache,
+    html_cache: &mut crate::preview::html::HtmlCache,
+    max_rows: Option<usize>,
 ) {
     let spec = &colors.typo.table;
-    let rows: Vec<&Node> = node.children().iter().collect();
+    let mut rows: Vec<&Node> = node.children().iter().collect();
+    // 缩略行数预算（审计 16·8）：正文恒 None。截断在派生量计算之前——布局、
+    // 缓存与声明的行数全部跟随。
+    if let Some(max) = max_rows {
+        rows.truncate(max.max(1));
+    }
     if rows.is_empty() {
         return;
     }
@@ -440,6 +450,7 @@ pub(crate) fn render(
                         footnotes,
                         links,
                         math,
+                        html_cache,
                         spec,
                         total,
                     );

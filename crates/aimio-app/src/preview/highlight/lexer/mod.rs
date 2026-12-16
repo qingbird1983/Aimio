@@ -419,7 +419,14 @@ struct Lexer<'a> {
     /// 等长收尾。相同参数的后续开头直接短路——否则 `**a **a **a …` 这类病态行上
     /// 每个 mark 位置都重新扫到行尾，O(n²)（审计 13·35）。合法输入不受影响：
     /// 不同 (mark, len) 的配对照常尝试。每行新建 Lexer，天然行内有效。
-    pub(super) emphasis_dead: Option<(char, usize)>,
+    /// 审计 16·16：改 4 槽环形——单槽会被交替 (mark, len) 互相驱逐退回 O(n²)。
+    pub(super) emphasis_dead: Vec<(char, usize)>,
+    /// 本行内没有 `>`：`<` 的自动链接/HTML 标签全部短路（审计 16·16）。
+    pub(super) angle_no_close: bool,
+    /// 本行内没有 `]`：`[` 的链接全部短路；由失败路径确认后置位（审计 16·16）。
+    pub(super) link_close_absent: bool,
+    /// 本行内没有该收尾符：模板串插值试扫全部短路（审计 16·16）。
+    pub(super) interp_absent_closer: Option<char>,
 }
 
 impl<'a> Lexer<'a> {
@@ -441,7 +448,10 @@ impl<'a> Lexer<'a> {
             expect_property: false,
             in_value: false,
             table_row: false,
-            emphasis_dead: None,
+            emphasis_dead: Vec::new(),
+            angle_no_close: false,
+            link_close_absent: false,
+            interp_absent_closer: None,
         }
     }
 }

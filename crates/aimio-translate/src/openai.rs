@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::free::{MAX_ERROR_BODY_BYTES, read_json_limited};
 use crate::provider::{
     CancelToken, ProviderError, SYSTEM_PROMPT, TranslationProvider, TranslationRequest,
 };
@@ -285,25 +286,7 @@ const MAX_SSE_READ_BYTES: usize = 16 * 1024 * 1024;
 /// 非流式 JSON 响应上限。
 const MAX_JSON_BODY_BYTES: usize = 4 * 1024 * 1024;
 
-/// 有界读取 JSON 响应，避免异常端点用超大 body 拖垮内存。
-fn read_json_limited<T: serde::de::DeserializeOwned>(
-    response: ureq::http::Response<ureq::Body>,
-    limit: usize,
-) -> Result<T, ProviderError> {
-    let mut bytes = Vec::new();
-    response
-        .into_body()
-        .into_reader()
-        .take((limit as u64) + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|error| ProviderError::Http(error.to_string()))?;
-    if bytes.len() > limit {
-        return Err(ProviderError::Protocol(format!(
-            "response exceeds the {limit} byte limit"
-        )));
-    }
-    serde_json::from_slice(&bytes).map_err(|error| ProviderError::Protocol(error.to_string()))
-}
+// 有界读取 JSON 的实现与免费源共用（审计 16·20）：`crate::free::read_json_limited`。
 
 /// 逐行（有界）读取 SSE 流并拼出完整译文；必须见到 `[DONE]` 或 `finish_reason` 才算完整。
 fn read_sse_stream<R: BufRead>(
@@ -406,7 +389,7 @@ pub(crate) fn parse_sse_event(line: &str) -> Result<(Option<String>, bool), Prov
         return Ok((None, true));
     }
     let chunk: StreamChunk = serde_json::from_str(data)
-        .map_err(|error| ProviderError::Protocol(format!("{error}: {data}")))?;
+        .map_err(|error| ProviderError::Protocol(format!("{error}: {}", quoted_sample(data))))?;
     // 错误事件优先：把服务端原因直接给人。
     if let Some(error) = chunk.error {
         let detail = error
@@ -414,7 +397,7 @@ pub(crate) fn parse_sse_event(line: &str) -> Result<(Option<String>, bool), Prov
             .and_then(serde_json::Value::as_str)
             .filter(|message| !message.trim().is_empty())
             .map(str::to_owned)
-            .unwrap_or_else(|| data.to_owned());
+            .unwrap_or_else(|| quoted_sample(data));
         return Err(ProviderError::Protocol(detail));
     }
     let finished = chunk
@@ -429,8 +412,16 @@ pub(crate) fn parse_sse_event(line: &str) -> Result<(Option<String>, bool), Prov
     Ok((delta, finished))
 }
 
-/// 4xx/5xx 响应体最多读这么多字节来提取错误原因。
-const MAX_ERROR_BODY_BYTES: usize = 4 * 1024;
+/// 错误样本截断上限：异常端点可发一条行限内的 2MB 非法 `data:` 行，原文进
+/// 错误串会随 failures 列表与顶栏文案一起放大（审计 16·18）。
+fn quoted_sample(data: &str) -> String {
+    const MAX: usize = 200;
+    let mut head: String = data.chars().take(MAX).collect();
+    if data.chars().count() > MAX {
+        head.push('…');
+    }
+    head
+}
 
 /// 把非 2xx 响应变成 `Status` 错误：限量读一次 body，提取 `{"error":{"message":...}}`
 /// 作为 `reason` 拼进文案；提取失败（截断 / 非 JSON / 无 message）维持只有状态码的人话。

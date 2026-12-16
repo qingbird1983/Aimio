@@ -149,6 +149,11 @@ impl Builder {
     }
 
     fn attribute(&mut self, idx: usize, line: &str) {
+        // 属性数上限（审计 16·17）：同 class 成员上限口径。
+        const MAX_ATTRIBUTES: usize = 200;
+        if self.diagram.entities[idx].attributes.len() >= MAX_ATTRIBUTES {
+            return;
+        }
         let tokens: Vec<&str> = line.split_whitespace().collect();
         if tokens.len() < 2 {
             return;

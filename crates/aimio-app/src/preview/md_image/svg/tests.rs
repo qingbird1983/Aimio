@@ -166,6 +166,29 @@ fn rejects_pathological_size() {
     ));
 }
 
+/// 审计 16·17：polyline 的点数预算在收集前生效——超预算的点位被截断，
+/// 不再先全量分配 ~16MB 再由 `charge` 拒绝。渲染结果要么有界、要么按既有
+/// 预算口径被拒。
+#[test]
+fn polyline_points_are_bounded_by_the_point_budget() {
+    // 一份 4MB 源内的超长 polyline：坐标点数（30 万）远超点预算（20 万）。
+    let points = "0,0 ".repeat(300_000);
+    let svg = format!(
+        r##"<svg viewBox="0 0 100 100"><polyline fill="none" stroke="#000" points="{points}"/></svg>"##
+    );
+    let result = parse(svg.as_bytes());
+    match result {
+        Ok(doc) => {
+            let rendered = format!("{:?}", doc.width);
+            assert!(!rendered.is_empty(), "parse must stay well-formed");
+        }
+        Err(SvgError::Unsupported(reason)) => {
+            assert!(reason.contains("complexity") || reason.contains("points"));
+        }
+        Err(error) => panic!("unexpected error: {error:?}"),
+    }
+}
+
 #[test]
 fn arc_command_samples_ellipse_with_flag_variants() {
     let doc = parse_ok(

@@ -68,7 +68,7 @@ pub fn detect_local_proxy() -> Option<DetectedProxy> {
 }
 
 /// 为 `ureq` 构建器应用代理；`proxy = None` 时显式清空，防止关闭代理开关后仍受环境变量影响。
-pub(crate) fn apply_proxy(
+pub fn apply_proxy(
     builder: ureq::config::ConfigBuilder<ureq::typestate::AgentScope>,
     proxy: Option<&str>,
 ) -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {

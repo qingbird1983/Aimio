@@ -84,7 +84,8 @@ struct CachedImage {
     tick: u64,
 }
 
-struct ImageCache {
+#[derive(Default)]
+pub(crate) struct ImageCache {
     base: PathBuf,
     entries: HashMap<String, CachedImage>,
     bytes: usize,
@@ -94,7 +95,7 @@ struct ImageCache {
 }
 
 impl ImageCache {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             base: PathBuf::new(),
             entries: HashMap::new(),
@@ -105,7 +106,7 @@ impl ImageCache {
     }
 
     /// 文档目录变化时整体清空，旧文档的位图不留在内存里。
-    fn clear_for(&mut self, base: &Path) {
+    pub(crate) fn clear_for(&mut self, base: &Path) {
         if self.base.as_path() != base {
             self.entries.clear();
             self.bytes = 0;
@@ -116,7 +117,7 @@ impl ImageCache {
     }
 
     /// 命中就复用；未命中先解码，超预算时按最近使用顺序淘汰旧条目（错误结果也缓存，避免逐帧重试）。
-    fn load(
+    pub(crate) fn load(
         &mut self,
         key: &str,
         load: impl FnOnce() -> Result<ImageContent, ImageError>,
@@ -190,6 +191,7 @@ pub(crate) fn render_image(
     url: &str,
     alt: &str,
     colors: &ReadingStyle,
+    cache: &mut ImageCache,
     remote: &mut remote::RemoteImages,
     lightbox: &mut Lightbox,
     player: &mut gif::GifPlayer,
@@ -200,6 +202,7 @@ pub(crate) fn render_image(
         url,
         alt,
         colors,
+        cache,
         remote,
         ImageOptions {
             max_width: None,
@@ -220,6 +223,7 @@ pub(crate) fn render_html_image(
     alt: &str,
     width: Option<f32>,
     colors: &ReadingStyle,
+    cache: &mut ImageCache,
     remote: &mut remote::RemoteImages,
     lightbox: &mut Lightbox,
     player: &mut gif::GifPlayer,
@@ -230,6 +234,7 @@ pub(crate) fn render_html_image(
         url,
         alt,
         colors,
+        cache,
         remote,
         ImageOptions {
             max_width: width,
@@ -248,6 +253,7 @@ fn render_image_with(
     url: &str,
     alt: &str,
     colors: &ReadingStyle,
+    cache: &mut ImageCache,
     remote: &mut remote::RemoteImages,
     options: ImageOptions,
     lightbox: &mut Lightbox,
@@ -258,20 +264,19 @@ fn render_image_with(
         remote::render(ui, url, alt, colors, remote, options, lightbox, player);
         return;
     }
+    // 缓存挂在 CodeCtx（App / ThumbStore 持有，审计 16·11）：不再依附 ui locals
+    // 的声明位置——转场离屏捕获（全新 Context）与宫格列数变化（槽位重排）都
+    // 不再把缓存打空、不再全量重读重解码。
     let loaded = if url.starts_with("data:") {
-        Some(
-            ui.local_mut("aimio-md-image-cache", ImageCache::new, |cache| {
-                cache.clear_for(base);
-                cache.load(url, || decode::decode_data_url(url))
-            }),
-        )
+        Some({
+            cache.clear_for(base);
+            cache.load(url, || decode::decode_data_url(url))
+        })
     } else {
         resolve_image(base, url).map(|path| {
             let key = path.display().to_string();
-            ui.local_mut("aimio-md-image-cache", ImageCache::new, |cache| {
-                cache.clear_for(base);
-                cache.load(&key, || decode::load_file(&path))
-            })
+            cache.clear_for(base);
+            cache.load(&key, || decode::load_file(&path))
         })
     };
     match loaded {

@@ -168,11 +168,14 @@ pub fn digest_sha256(digest: &str) -> Option<String> {
 }
 
 /// 共享的 HTTP 客户端配置：三层超时（连接 / 响应 / 单读），并显式应用代理设置。
+/// 非 2xx 不在 ureq 层变成错误：`fetch_latest`/`download` 先拿 Response 限量读
+/// body 提取可读原因（403 限流等专门文案因此真正可达，审计 16 备忘）。
 pub fn http_agent(proxy: Option<&str>) -> ureq::Agent {
     let builder = ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_recv_response(Some(Duration::from_secs(30)))
-        .timeout_per_read(Some(Duration::from_secs(60)));
+        .timeout_per_read(Some(Duration::from_secs(60)))
+        .http_status_as_error(false);
     ureq::Agent::new_with_config(crate::proxy::apply_proxy(builder, proxy).build())
 }
 

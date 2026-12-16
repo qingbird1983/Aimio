@@ -204,3 +204,77 @@ fn inline_math_paragraph_selection_copies_source_with_reduce_motion() {
         "reduce_motion keeps selection copy working: {reduced:?}"
     );
 }
+
+/// 审计 16·5：段落混排布局进 MathCache 的段落缓存——`source_chars` 的 O(n²)
+/// 扫描与逐 token measure 只发生在首帧；同段落第二帧命中同一 Rc。
+#[test]
+fn paragraph_layout_is_cached_per_text_and_spec() {
+    let body = "很长的正文".repeat(3000);
+    let markdown = format!("{body} $x^2$ 结尾\n");
+    let doc = Document::parse(&markdown).expect("parses");
+    let node = doc
+        .blocks()
+        .iter()
+        .find(|node| matches!(node.kind(), NodeKind::Paragraph))
+        .expect("paragraph");
+    let colors = ReadingStyle::with_defaults(false);
+    let style = TextStyle {
+        size: colors.typo.math.inline_size,
+        line_height: colors.typo.body.line_height,
+        weight: None,
+    };
+    let system = FontSystem::new(&document_fonts()).expect("fonts");
+    let mut cache = MathCache::default();
+
+    let render = |cache: &mut MathCache| {
+        let paragraph_key: crate::preview::math::ParagraphKey = (
+            doc.slice(node).to_owned(),
+            style.size.to_bits(),
+            style.weight.unwrap_or(0) as u32,
+            style.line_height.to_bits(),
+            600f32.to_bits(),
+            colors.is_dark,
+        );
+        match cache.paragraph_lookup(&paragraph_key) {
+            Some(hit) => Some(hit),
+            None => {
+                let mut tokens = Vec::new();
+                let footnotes = FootnoteIndex::default();
+                source::collect(
+                    &doc,
+                    node.children(),
+                    Style::default(),
+                    &None,
+                    &footnotes,
+                    &colors,
+                    &mut tokens,
+                );
+                let (lines, hits) = layout::layout_tokens(
+                    tokens,
+                    &system,
+                    600.,
+                    style,
+                    &colors,
+                    cache,
+                    Align::Start,
+                );
+                let rendered = std::rc::Rc::new(layout::ParagraphRender { lines, hits });
+                cache.paragraph_store(paragraph_key, std::rc::Rc::clone(&rendered));
+                Some(rendered)
+            }
+        }
+    };
+
+    let start = std::time::Instant::now();
+    let first = render(&mut cache).expect("first render");
+    let cold = start.elapsed();
+    let start = std::time::Instant::now();
+    let second = render(&mut cache).expect("second render");
+    let warm = start.elapsed();
+    assert!(
+        std::rc::Rc::ptr_eq(&first, &second),
+        "the second frame must reuse the cached layout"
+    );
+    assert!(warm < cold, "warm frame must skip collect+layout");
+    assert_eq!(cache.paragraph_count(), 1, "one entry per paragraph key");
+}

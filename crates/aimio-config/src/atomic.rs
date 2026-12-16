@@ -50,9 +50,27 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 /// 清扫目录里崩溃残留的临时文件（发现 20d）：进程死在 `File::create` 与 `rename`
 /// 之间时，`*.aimio-tmp` 无人认领、永久残留。挂在配置目录首次创建 / 应用启动路径
 /// 调一次，**不要**挂进每次 [`write_atomic`]——一次 O(1) 写盘不该附带一次目录遍历。
-/// 只删匹配 [`TMP_SUFFIX`] 的文件；个别文件删不掉（被占用等）忽略即可，下次启动再清。
+/// 审计 16·19：译文/缩略等缓存写在配置根的子目录（`cache/translation/` 等），
+/// 再下探一层子目录；只删匹配 [`TMP_SUFFIX`] 的文件，删不掉的下次启动再清。
 /// 返回删除的文件数（供测试断言）。
 pub(crate) fn sweep_temp_files(dir: &Path) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut removed = 0usize;
+    for entry in entries.filter_map(Result::ok) {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.ends_with(TMP_SUFFIX) {
+            removed += std::fs::remove_file(entry.path()).is_ok() as usize;
+        } else if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+            removed += sweep_flat(&entry.path());
+        }
+    }
+    removed
+}
+
+/// 单层清扫（子目录不再下探）。
+fn sweep_flat(dir: &Path) -> usize {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return 0;
     };
@@ -135,5 +153,20 @@ mod tests {
         assert!(plain.exists(), "regular files must survive the sweep");
         assert_eq!(sweep_temp_files(&dir), 0, "second sweep finds nothing");
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// 审计 16·19：缓存的原子写残片落在配置根的子目录（`cache/translation/` 等），
+    /// 清扫要下探一层才能收到。
+    #[test]
+    fn sweep_reaches_one_level_of_subdirectories() {
+        let dir = std::env::temp_dir().join(format!("aimio-sweep-sub-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let sub = dir.join("translation");
+        std::fs::create_dir_all(&sub).unwrap();
+        let leftover = sub.join(".doc.99.1.aimio-tmp");
+        std::fs::write(&leftover, b"partial").unwrap();
+        assert_eq!(sweep_temp_files(&dir), 1, "subdir residue is collected");
+        assert!(!leftover.exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

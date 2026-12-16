@@ -12,6 +12,7 @@ mod layout;
 mod paint;
 mod tex;
 
+use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 use aimio_md::{Node, NodeKind};
@@ -24,19 +25,28 @@ pub(crate) use layout::MathBox;
 
 /// 公式布局缓存上限（条）。
 const CACHE_LIMIT: usize = 128;
+/// 含行内公式段落的混排布局缓存上限（条）：段落 tokens 可达数万项，条数收紧。
+const PARAGRAPH_CACHE_LIMIT: usize = 32;
 
-type CacheKey = (String, bool, u32, [u32; 4]);
+type CacheKey = (u64, bool, u32, [u32; 4]);
+
+/// 段落缓存键：段文本 + 字号/字重/行高/可用宽（bits）+ 亮暗（影响 token 生成）。
+pub(crate) type ParagraphKey = (String, u32, u32, u32, u32, bool);
 
 /// 公式布局缓存（按源码 + 显示模式 + 字号 + 颜色；失败结果 `None` 也缓存）。
 #[derive(Default)]
 pub(crate) struct MathCache {
     entries: Vec<(CacheKey, Option<Rc<MathBox>>)>,
+    paragraphs: Vec<(ParagraphKey, Rc<inline::ParagraphRender>)>,
 }
 
 impl MathCache {
     fn key(source: &str, display: bool, size: f32, color: Color) -> CacheKey {
+        // 源码进 u64 哈希键（同 HtmlCache 口径，审计 16 备忘）。
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        source.hash(&mut hasher);
         (
-            source.to_owned(),
+            hasher.finish(),
             display,
             size.to_bits(),
             [
@@ -62,6 +72,34 @@ impl MathCache {
             self.entries.remove(0);
         }
         self.entries.push((key, value));
+    }
+
+    /// 段落混排布局缓存（审计 16·5）：命中把条目挪到队尾（LRU）。
+    pub(crate) fn paragraph_lookup(
+        &mut self,
+        key: &ParagraphKey,
+    ) -> Option<Rc<inline::ParagraphRender>> {
+        let index = self.paragraphs.iter().position(|(k, _)| k == key)?;
+        let entry = self.paragraphs.remove(index);
+        let value = entry.1.clone();
+        self.paragraphs.push(entry);
+        Some(value)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn paragraph_count(&self) -> usize {
+        self.paragraphs.len()
+    }
+
+    pub(crate) fn paragraph_store(
+        &mut self,
+        key: ParagraphKey,
+        value: Rc<inline::ParagraphRender>,
+    ) {
+        if self.paragraphs.len() >= PARAGRAPH_CACHE_LIMIT {
+            self.paragraphs.remove(0);
+        }
+        self.paragraphs.push((key, value));
     }
 
     /// 布局（缓存命中直接返回同一 `Rc`；失败返回 `None` 并缓存）。
@@ -125,7 +163,10 @@ pub(crate) fn render_block(
             canvas
         };
         canvas
-            .aria_label(format!("formula: {value}"))
+            .aria_label(format!(
+                "formula: {}",
+                crate::preview::md_inline::quoted_head(value)
+            ))
             .paint(move |p| {
                 paint::draw(p, &math, 0.0, baseline, &system);
             });

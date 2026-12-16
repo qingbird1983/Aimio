@@ -9,6 +9,10 @@ pub(super) struct CssRule {
     pub(super) declarations: Vec<(String, String)>,
 }
 
+/// 规则总数上限（审计 16·17）：`matching` 对每个元素线性扫全部规则，数万条
+/// 规则 × 5000 元素是秒级卡顿；超限截断（保留源顺序靠前的规则）。
+const MAX_RULES: usize = 500;
+
 /// 收集文档内所有 `<style>` 的规则（不执行脚本，仅解析静态文本）。
 pub(super) fn collect(doc: &roxmltree::Document<'_>) -> Vec<CssRule> {
     let mut rules = Vec::new();
@@ -22,7 +26,12 @@ pub(super) fn collect(doc: &roxmltree::Document<'_>) -> Vec<CssRule> {
             .filter_map(|child| child.text())
             .collect();
         parse_into(&strip_comments(&css), &mut rules);
+        if rules.len() >= MAX_RULES {
+            rules.truncate(MAX_RULES);
+            break;
+        }
     }
+    rules.truncate(MAX_RULES);
     rules
 }
 

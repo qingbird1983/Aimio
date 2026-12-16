@@ -9,6 +9,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 mod atomic;
+mod cancel;
 mod legacy;
 mod model;
 mod paths;
@@ -17,6 +18,7 @@ mod proxy;
 mod reading;
 
 pub use atomic::write_atomic;
+pub use cancel::CancelToken;
 use legacy::LegacyConfig;
 use model::ConfigV1;
 pub use model::{

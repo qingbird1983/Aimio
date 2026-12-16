@@ -25,6 +25,7 @@
 
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
+| Q-143 审计 16 修复 | 全仓健康审计（[research/16](../research/16-ponytail-audit-2026-12-16.md)）20 项：缩略远程图内存预算、转场接棒槽、导出拒覆盖原文、mermaid/math 折行 O(n²)、worker panic 兜底、面包屑缓存、缩略单块预算、行内 HTML 缓存、SSRF 校验可测试化、图片缓存挂显式状态、代理白名单、下载在飞上限、mtime 节流+快照首屏、layout 断言单帧化、lexer 负缓存、SVG/mermaid 上限、SSE 样本截断、清扫+双扩展名、跨 crate 去重 | ✅ 2026-12-16 20 项 + 备忘全修（AI 自检 passed；未做实机 UI 复验——转场方向/面包屑/宫格流畅度建议所有者目测一次）；新增回归测试 16 个；workspace 测试 / fmt / clippy / check-size / check-secrets 全通过 |
 | Q-142 缩略图运行时模块与修复 | 缩略专用缩放/状态/缓存/首屏/静态策略独立成 `gallery/thumb/`，只调用正文渲染能力；缩略缓存跨页面常驻不清理；修复列表标记字号、缩略图片区点击穿透、带图文档显示/打开问题 | 进行中（2026-12-16 模块与修复已实施；AI 自检 passed；**待所有者实机复验**：ArcMD README 正文显示/打开卡顿/列表比例；见 [Phase-7.1 方案](../plans/phase-7.1-thumb-runtime.md) / [报告](../specs/phase-7/report.md) §2.3） |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、各设计稿与 git 历史）

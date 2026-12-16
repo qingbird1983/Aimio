@@ -19,6 +19,7 @@ commands-clear-cache-confirm = Clear
 commands-clear-cache-done = Translation cache cleared
 commands-clear-cache-failed = Failed to clear cache: { $error }
 commands-exported = Exported { $path }
+commands-export-target-is-source = cannot export over the source file itself; pick a different target
 commands-export-failed = Export failed: { $error }
 commands-export-overwrite-title = Overwrite export file?
 commands-export-overwrite-description = “{ $name }” already exists. Exporting will overwrite it.

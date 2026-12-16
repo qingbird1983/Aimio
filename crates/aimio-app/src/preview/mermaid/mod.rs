@@ -19,6 +19,7 @@ mod state;
 mod tests;
 
 use aimio_i18n::t;
+use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 use cpui::{Color, Ui};
@@ -30,7 +31,7 @@ use parse::MermaidError;
 /// 图表布局缓存上限（条）。
 const CACHE_LIMIT: usize = 64;
 
-type CacheKey = (String, bool, u32, [u32; 4], u32);
+type CacheKey = (u64, bool, u32, [u32; 4], u32);
 
 struct Entry {
     key: CacheKey,
@@ -45,8 +46,12 @@ pub(crate) struct MermaidCache {
 
 impl MermaidCache {
     fn key(source: &str, dark: bool, width: f32, background: Color, font_size: f32) -> CacheKey {
+        // 源码进 u64 哈希键（同 HtmlCache 口径）：String 键每帧 lookup 都整段拷贝
+        // 一次，64KB 图源即每帧 64KB 分配（审计 16 备忘）。
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        source.hash(&mut hasher);
         (
-            source.to_owned(),
+            hasher.finish(),
             dark,
             width.ceil().clamp(0.0, 1_000_000.0) as u32,
             [
@@ -122,7 +127,11 @@ pub(crate) fn render_block(
     match cache.layout(source, colors, available, background, &system) {
         Ok(layout) => {
             let (width, height) = layout.canvas_size();
-            let label = format!("mermaid: {source}");
+            // aria 文案截断（审计 16 备忘）：辅助文案不需要整段源码每帧拷贝。
+            let label = format!(
+                "mermaid: {}",
+                crate::preview::md_inline::quoted_head(source)
+            );
             let pad = 18. * colors.typo.body.size / 16.;
             ui.column()
                 .w_fill()

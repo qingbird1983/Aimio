@@ -94,8 +94,8 @@ fn http_error(error: ureq::Error) -> ProviderError {
     }
 }
 
-/// 4xx/5xx 响应体最多读这么多字节来提取错误原因（同 openai.rs 口径）。
-const MAX_ERROR_BODY_BYTES: usize = 4 * 1024;
+/// 4xx/5xx 响应体最多读这么多字节来提取错误原因（OpenAI 与免费源共用，审计 16·20）。
+pub(crate) const MAX_ERROR_BODY_BYTES: usize = 4 * 1024;
 
 /// 免费源非 2xx：限量读一次 body，提取可读原因拼进状态错误（Q-117）。
 pub(crate) fn status_error(response: ureq::http::Response<ureq::Body>, code: u16) -> ProviderError {

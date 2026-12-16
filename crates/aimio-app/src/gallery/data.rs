@@ -63,13 +63,24 @@ pub(crate) fn snapshot_state(
     main_size: (f32, f32),
     thumb: crate::gallery::thumb::ThumbParams,
 ) -> SnapshotState {
-    let cards: Vec<Card> = entries_for(app)
+    let body = (main_size.0 - crate::gallery::ROW_PAD * 2.).max(160.);
+    let entries = entries_for(app);
+    let has_folders = entries
+        .iter()
+        .any(|entry| matches!(entry.kind, Kind::Directory));
+    // 快照只绘制到视口底（render_grid 的 viewport 裁剪同口径），收集同样只取
+    // 首屏 + 一行余量——千项目录不再整份克隆、每个离屏 pass 再克隆一次
+    // （审计 16·14）。
+    let grid = crate::gallery::grid::grid_geometry(body, has_folders);
+    let visible_rows = (main_size.1 / grid.row_h).ceil() as usize + 1;
+    let take = (visible_rows * grid.cols).min(entries.len());
+    let cards: Vec<Card> = entries[..take]
         .iter()
         .map(|entry| card_data(app, entry))
         .collect();
     SnapshotState {
         cards,
-        body: (main_size.0 - crate::gallery::ROW_PAD * 2.).max(160.),
+        body,
         thumb,
         main_h: main_size.1,
     }
@@ -103,11 +114,20 @@ pub(crate) fn collect_folder_docs(app: &mut App, dir: &Path) -> Vec<FolderDoc> {
     {
         return docs.clone();
     }
+    let docs = folder_docs_from_walk(dir);
+    app.folder_docs
+        .insert(dir.to_owned(), (app.scan_epoch, docs.clone()));
+    docs
+}
+
+/// 目录纸源的纯收集（walk + mtime 新→旧 + 前 3 份）：同步路径与后台重建共用
+/// 一份实现（审计 16·20，消除两份人肉同步拷贝）。
+pub(crate) fn folder_docs_from_walk(dir: &Path) -> Vec<FolderDoc> {
     let mut files: Vec<(SystemTime, PathBuf)> = Vec::new();
     let mut dirs_left = 32usize;
     walk_md_files(dir, 0, &mut dirs_left, &mut files);
     files.sort_by_key(|entry| std::cmp::Reverse(entry.0));
-    let docs: Vec<FolderDoc> = files
+    files
         .into_iter()
         .take(3)
         .map(|(_, path)| FolderDoc {
@@ -118,10 +138,7 @@ pub(crate) fn collect_folder_docs(app: &mut App, dir: &Path) -> Vec<FolderDoc> {
                 .to_owned(),
             path,
         })
-        .collect();
-    app.folder_docs
-        .insert(dir.to_owned(), (app.scan_epoch, docs.clone()));
-    docs
+        .collect()
 }
 
 /// 深度优先收集目录下的 `.md` 文件(带 mtime);目录数 / 文件数 / 深度三重上限。

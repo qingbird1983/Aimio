@@ -5,8 +5,7 @@
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
+use std::sync::atomic::Ordering as AtomicOrdering;
 
 use sha2::{Digest, Sha256};
 
@@ -16,25 +15,8 @@ use crate::{UpdateError, github};
 /// 单读缓冲：64KB——进度粒度足够细，又不至于频繁回调。
 const READ_BUF_BYTES: usize = 64 * 1024;
 
-/// 协作式取消令牌：下载循环每读一块检查一次。
-#[derive(Debug, Clone, Default)]
-pub struct CancelToken {
-    cancelled: Arc<AtomicBool>,
-}
-
-impl CancelToken {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn cancel(&self) {
-        self.cancelled.store(true, AtomicOrdering::Relaxed);
-    }
-
-    pub fn is_cancelled(&self) -> bool {
-        self.cancelled.load(AtomicOrdering::Relaxed)
-    }
-}
+// 协作式取消令牌与翻译 provider 共用 aimio-config 的单一实现（审计 16·20）。
+pub use aimio_config::CancelToken;
 
 /// 下载进度：已接收字节数与总字节数（服务端未给 Content-Length 时 total 为 0）。
 pub type Progress = (u64, u64);
@@ -59,6 +41,11 @@ pub fn download(
     let Some(expected_sha) = asset.sha256.clone() else {
         return Err(UpdateError::MissingDigest);
     };
+    // 资产名来自发布元数据：含路径分隔符的名字可写出下载目录（供应链前提下
+    // 的纵深防御，一行代价，审计 16 备忘）。
+    if asset.name.contains(['/', '\\']) {
+        return Err(UpdateError::Http("invalid installer asset name".into()));
+    }
     let dest = dest_dir.join(&asset.name);
     static PART_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let temp = dest_dir.join(format!(

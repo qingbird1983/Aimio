@@ -1411,7 +1411,9 @@ fn gallery_transition_bitmap_shows_the_old_page() {
     std::thread::sleep(std::time::Duration::from_millis(10));
     harness.frame();
     harness.release_at(center);
-    harness.frame();
+    // 只抓起表后的第一帧（审计 16·15）：动画起点是帧时钟，首帧 progress≈0、
+    // 旧画面必然在场；第二帧在负载重时会推进超过 36% 的旧画面淡出窗口，
+    // 让断言随 CI 负载偶发超阈。单帧已足以证明位图合成存在。
     harness.frame();
     let (_, _, during) = grab_rect(harness.snapshot(), probe, 900.);
     let diff = diff_pixels(&before, &during);

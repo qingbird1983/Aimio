@@ -16,6 +16,7 @@ use crate::preview::code::{CodeCtx, CodeSession};
 use crate::preview::footnote::FootnoteIndex;
 use crate::preview::lightbox::Lightbox;
 use crate::preview::math::MathCache;
+use crate::preview::md_image::ImageCache;
 use crate::preview::md_image::remote::RemoteImages;
 use crate::preview::mermaid::MermaidCache;
 
@@ -42,11 +43,19 @@ struct ThumbDoc {
 pub(crate) struct ThumbStore {
     docs: HashMap<PathBuf, CachedDoc>,
     tick: u64,
+    /// mtime 校验节流（审计 16·14）：每秒最多一次真实 `fs::metadata`——
+    /// 20 卡 × 60fps ≈ 1200 stat/s 是纯空转；文件变化一秒内被感知。
+    last_stat: Option<std::time::Instant>,
     session: CodeSession,
     math: MathCache,
     mermaid: MermaidCache,
     remote: RemoteImages,
+    /// still 模式下所有 `lightbox.open` 都被 `!colors.still` 拦截——字段只为满足
+    /// `CodeCtx` 的结构（审计 16 备忘：恒空的死状态，加注释防止误以为在用）。
+    #[allow(dead_code)]
     lightbox: Lightbox,
+    /// 本地图缓存（审计 16·11）：显式持有，转场快照的新 Context 不再打空。
+    images: ImageCache,
 }
 
 impl ThumbStore {
@@ -77,8 +86,13 @@ impl ThumbStore {
             &mut self.mermaid,
             &mut self.remote,
             &mut self.lightbox,
+            &mut self.images,
         );
         code.footnotes = Rc::clone(&thumb.footnotes);
+        // 缩略行数预算（审计 16·8）：首块无条件渲染、顶层裁剪管不到块内——
+        // 一屏约 24 行代码 / 12 行表格，超出部分留在纸外不声明。
+        code.max_code_lines = Some(24);
+        code.max_table_rows = Some(12);
         let margin = scale.margin;
         let top = scale.top;
         let content_w = scale.content_w;
@@ -111,9 +125,21 @@ impl ThumbStore {
 
     /// 按路径 + mtime 取解析结果；文件变更或首次读取时解析；LRU 控制在 `MAX_DOCS` 内。
     fn load(&mut self, path: &Path) -> Option<Rc<ThumbDoc>> {
-        let modified = std::fs::metadata(path)
-            .and_then(|meta| meta.modified())
-            .ok();
+        let now = std::time::Instant::now();
+        let stat_allowed = self
+            .last_stat
+            .is_none_or(|at| now.duration_since(at).as_secs_f32() >= 1.0);
+        if stat_allowed {
+            self.last_stat = Some(now);
+        }
+        let modified = if stat_allowed {
+            std::fs::metadata(path)
+                .and_then(|meta| meta.modified())
+                .ok()
+        } else {
+            // 节流窗口内沿用缓存里的 mtime：未缓存的路径取 None，照常走解析分支。
+            self.docs.get(path).and_then(|cached| cached.modified)
+        };
         self.tick = self.tick.wrapping_add(1);
         let tick = self.tick;
         if let Some(cached) = self.docs.get_mut(path)
@@ -305,6 +331,40 @@ mod tests {
         assert!(
             matches!(harness.app.main_view, crate::app::MainView::Document),
             "clicking an image in the thumbnail must open the document"
+        );
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// 审计 16·8：首块是无界长代码块时，缩略只声明预算内行（24 行）——
+    /// 顶层裁剪管不到块内，此前 500 行代码卡会声明全部行、高度失控。
+    #[test]
+    fn thumbnail_caps_the_first_huge_code_block() {
+        let root = temp_root("huge-code");
+        let body = format!(
+            "```rust
+{}
+```
+",
+            "let x = 1;
+"
+            .repeat(500)
+        );
+        let doc_path = root.join("doc.md");
+        std::fs::write(&doc_path, body).expect("doc");
+        let setup = cpui_test::Setup::new()
+            .size(1100, 800)
+            .fonts(crate::preview::fonts::document_fonts());
+        let mut harness = cpui_test::Harness::with(
+            setup,
+            crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+        );
+        harness.settle();
+        let rect = harness.get(cpui_test::Role::Button, "doc").rect();
+        // 24 行 × ~18px 行高 ≈ 440px；500 行全量声明会是 ~9000px。
+        assert!(
+            rect.h < 1600.,
+            "thumbnail card must stay bounded, got height {}",
+            rect.h
         );
         std::fs::remove_dir_all(&root).ok();
     }

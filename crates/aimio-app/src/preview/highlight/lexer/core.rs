@@ -271,10 +271,20 @@ impl Lexer<'_> {
                     j += 2;
                     continue;
                 }
-                if let Some(end) = self.interpolation(start, j + open.chars().count(), closer) {
+                // 行级负缓存(审计 16·16):确认整行没有该收尾符后不再试扫;
+                // 只在「无收尾字符」这一全行事实上置位。
+                let end = if self.interp_absent_closer == Some(closer) {
+                    None
+                } else {
+                    self.interpolation(start, j + open.chars().count(), closer)
+                };
+                if let Some(end) = end {
                     start = end - 1;
                     j = end;
                     continue;
+                }
+                if self.interp_absent_closer.is_none() && !self.chars[j..].contains(&closer) {
+                    self.interp_absent_closer = Some(closer);
                 }
             }
 

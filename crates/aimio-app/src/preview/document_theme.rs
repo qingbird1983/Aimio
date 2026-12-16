@@ -404,6 +404,34 @@ pub(crate) fn colors(is_dark: bool) -> DocumentColors {
     }
 }
 
+/// 阅读偏好的推导入口挂在 `App` 上（自 `app.rs` 拆出，源文件 600 行上限，
+/// standards/08 §4）：与 `Typography`/`ReadingStyle` 的构造同居一处。
+impl crate::app::App {
+    pub(crate) fn typography(&self) -> Typography {
+        Typography::from_reading(
+            self.config.reading_font_size,
+            self.config.reading_line_height,
+        )
+    }
+
+    /// 当前配置推导的阅读区渲染上下文（颜色 + 排版）。
+    pub(crate) fn reading_style(&self, is_dark: bool) -> ReadingStyle {
+        ReadingStyle::new(
+            is_dark,
+            self.config.reading_font_size,
+            self.config.reading_line_height,
+        )
+    }
+
+    /// 阅读偏好键：字号/行高变化即作废窗口化高度表。
+    pub(crate) fn reading_style_key(&self) -> (u8, u32) {
+        (
+            self.config.reading_font_size,
+            self.config.reading_line_height.to_bits(),
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

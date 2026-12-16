@@ -231,3 +231,21 @@
             "disabling proxy must stay direct"
         );
     }
+
+/// 审计 16·18：协议错误消息里的原始 `data:` 样本必须截断——异常端点可发一条
+/// 行限内的 2MB 非法行，原文进错误串会随 failures 与顶栏文案一起放大。
+#[test]
+fn protocol_error_quotes_a_truncated_data_sample() {
+    let long = "x".repeat(2 * 1024 * 1024);
+    let error = parse_sse_data(&format!("data:{long}"))
+        .expect_err("invalid json must be a protocol error");
+    let ProviderError::Protocol(message) = error else {
+        panic!("expected a protocol error");
+    };
+    assert!(
+        message.chars().count() < 500,
+        "error message must stay small, got {} chars",
+        message.chars().count()
+    );
+    assert!(message.contains('…'), "truncated samples carry an ellipsis");
+}

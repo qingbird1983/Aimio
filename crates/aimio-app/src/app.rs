@@ -300,6 +300,11 @@ pub(crate) struct App {
     pub(crate) remote_images: crate::preview::md_image::remote::RemoteImages,
     /// 图片 lightbox 会话(遮罩/缩放/平移;W5)。
     pub(crate) lightbox: crate::preview::lightbox::Lightbox,
+    /// 本地图片解码缓存(审计 16·11):显式持有,不依附 ui locals 的声明位置。
+    pub(crate) image_cache: crate::preview::md_image::ImageCache,
+    /// 面包屑链缓存(审计 16·7):键 = (文档路径, 工作区列表)——顶栏每帧渲染
+    /// 不再做 2+N 次 `canonicalize`(网络盘上单次可达数十 ms)。
+    pub(crate) trail_cache: Option<crate::workspace::document_trail::TrailCacheEntry>,
     /// 高度表对应的文档路径(区分「同一文档重解析」与「换文档」)。
     pub(crate) heights_for: Option<PathBuf>,
     /// 目录/脚注跳转的目标顶层块。
@@ -452,6 +457,8 @@ impl App {
             mermaid_cache: crate::preview::mermaid::MermaidCache::default(),
             remote_images: crate::preview::md_image::remote::RemoteImages::default(),
             lightbox: crate::preview::lightbox::Lightbox::default(),
+            image_cache: crate::preview::md_image::ImageCache::new(),
+            trail_cache: None,
             heights_for: None,
             jump_row: None,
             scroll_jump: None,
@@ -462,33 +469,6 @@ impl App {
     }
 
     /// 当前配置推导的阅读区排版规格（原文 / 译文 / 分栏共用）。
-    pub(crate) fn typography(&self) -> crate::preview::document_theme::Typography {
-        crate::preview::document_theme::Typography::from_reading(
-            self.config.reading_font_size,
-            self.config.reading_line_height,
-        )
-    }
-
-    /// 当前配置推导的阅读区渲染上下文（颜色 + 排版）。
-    pub(crate) fn reading_style(
-        &self,
-        is_dark: bool,
-    ) -> crate::preview::document_theme::ReadingStyle {
-        crate::preview::document_theme::ReadingStyle::new(
-            is_dark,
-            self.config.reading_font_size,
-            self.config.reading_line_height,
-        )
-    }
-
-    /// 阅读偏好键：字号/行高变化即作废窗口化高度表。
-    pub(crate) fn reading_style_key(&self) -> (u8, u32) {
-        (
-            self.config.reading_font_size,
-            self.config.reading_line_height.to_bits(),
-        )
-    }
-
     /// 侧栏是否可见:用户开着、没被窄窗收起、且窗口宽够放下侧栏 + 最小主区。
     /// (原版 `sidebar_visible`:need = rail_width + WINDOW_MIN_WIDTH)
     pub(crate) fn sidebar_visible(&self, window_width: f32) -> bool {

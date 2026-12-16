@@ -114,14 +114,23 @@ pub fn fetch_remote_image(
     cache_root: &Path,
     proxy: Option<&str>,
 ) -> Result<PathBuf, RemoteImageError> {
-    fetch_with_limit(url, cache_root, proxy, REMOTE_IMAGE_MAX_BYTES)
+    fetch_with_limit(
+        url,
+        cache_root,
+        proxy,
+        REMOTE_IMAGE_MAX_BYTES,
+        &validate_public_url,
+    )
 }
 
+/// `validate` 由调用方注入（生产 = [`validate_public_url`]；mock 服务器测试要连
+/// 本机，传放行闭包——见 [`request_image`] 注释，审计 16·10）。
 fn fetch_with_limit(
     url: &str,
     cache_root: &Path,
     proxy: Option<&str>,
     max_bytes: u64,
+    validate: &dyn Fn(&str) -> Result<(), RemoteImageError>,
 ) -> Result<PathBuf, RemoteImageError> {
     if !is_supported_url(url) {
         return Err(RemoteImageError::UnsupportedScheme);
@@ -146,7 +155,7 @@ fn fetch_with_limit(
     std::fs::create_dir_all(dir)?;
 
     let agent = crate::github::image_agent(proxy);
-    let response = request_image(&agent, url.trim())?;
+    let response = request_image(&agent, url.trim(), validate)?;
     if let Some(length) = response
         .headers()
         .get("content-length")
@@ -181,14 +190,18 @@ fn fetch_with_limit(
     }
 }
 
-/// 手动跟随重定向（最多 5 跳），每跳先校验目标不是本机/内网地址。
+/// 手动跟随重定向（最多 5 跳），每跳先经 `validate` 校验目标不是本机/内网地址。
+/// 校验函数由调用方注入：生产传 [`validate_public_url`]；mock 服务器测试传放行
+/// 闭包（测试进程要连本机 mock），校验本身的拒绝路径由 [`validate_public_url`]
+/// 的单元测试直接覆盖——不再用 `cfg!(test)` 整体放行让校验链零覆盖（审计 16·10）。
 fn request_image(
     agent: &ureq::Agent,
     url: &str,
+    validate: &dyn Fn(&str) -> Result<(), RemoteImageError>,
 ) -> Result<ureq::http::Response<ureq::Body>, RemoteImageError> {
     let mut current = url.to_owned();
     for _ in 0..=5 {
-        validate_public_url(&current)?;
+        validate(&current)?;
         let response = agent
             .get(&current)
             .header("user-agent", crate::user_agent())
@@ -239,11 +252,11 @@ fn resolve_url(base: &str, location: &str) -> Option<String> {
     Some(location.to_owned())
 }
 
+// 已知边界（审计 16 备忘，接受）：校验与连接各做一次 DNS 解析，两次之间
+// 攻击者控制的域名可从公网 IP 换成内网 IP（DNS rebinding TOCTOU）。单机桌面
+// 阅读器 + 图片场景可利用性低；要封死需解析一次后以 IP 重写 URL 连接（带
+// Host 头），成本与收益不匹配，记录在案。
 fn validate_public_url(url: &str) -> Result<(), RemoteImageError> {
-    // 单元测试用本机 mock 服务器验证缓存/重定向/体积限额；生产路径拒绝本机与内网。
-    if cfg!(test) {
-        return Ok(());
-    }
     let Some((host, port)) = url_host(url) else {
         return Err(RemoteImageError::Http("invalid image url".into()));
     };
@@ -311,11 +324,28 @@ fn is_public_ip(ip: IpAddr) -> bool {
                 || v4.is_unspecified()
                 || v4.is_multicast()
                 || o[0] == 0
-                || (o[0] == 100 && (o[1] & 0xc0) == 64))
+                || (o[0] == 100 && (o[1] & 0xc0) == 64)
+                // IETF 协议保留段与基准测试段（审计 16 备忘）：可路由到内网设施或被
+                // 特殊环境劫持，图片 URL 一律不取。
+                || (o[0] == 192 && o[1] == 0 && o[2] == 0)
+                || (o[0] == 192 && o[1] == 88 && o[2] == 99)
+                || (o[0] == 198 && (o[1] & 0xfe) == 18))
         }
         IpAddr::V6(v6) => {
             if let Some(v4) = v6.to_ipv4_mapped() {
                 return is_public_ip(IpAddr::V4(v4));
+            }
+            // NAT64 `64:ff9b::/96`、6to4 `2002::/16`、Teredo `2001:0::/32`：地址段
+            // 可嵌入 IPv4 地址并被特殊网络环境路由，图片 URL 一律拒绝。
+            let o = v6.octets();
+            if o[..2] == [0x00, 0x64] && o[2..4] == [0xff, 0x9b] && o[4..12] == [0; 8] {
+                return false;
+            }
+            if o[0] == 0x20 && o[1] == 0x02 {
+                return false;
+            }
+            if o[0] == 0x20 && o[1] == 0x01 && o[2] == 0 && o[3] == 0 {
+                return false;
             }
             !(v6.is_loopback()
                 || v6.is_unspecified()

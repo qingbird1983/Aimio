@@ -15,7 +15,7 @@ use crate::preview::math::{MathBox, MathCache};
 const CODE_PAD: f32 = 3.0;
 const CODE_RADIUS: f32 = 3.0;
 
-pub(super) enum PlacedKind {
+pub(crate) enum PlacedKind {
     Text {
         text: String,
         font: Font,
@@ -37,18 +37,26 @@ pub(super) enum PlacedKind {
     },
 }
 
-pub(super) struct Placed {
-    pub(super) x: f32,
-    pub(super) w: f32,
-    pub(super) kind: PlacedKind,
+pub(crate) struct Placed {
+    pub(crate) x: f32,
+    pub(crate) w: f32,
+    pub(crate) kind: PlacedKind,
     /// 文本为逐字符范围；Code/Formula 为整段原文范围。
-    pub(super) srcs: Vec<Range<usize>>,
+    pub(crate) srcs: Vec<Range<usize>>,
 }
 
 #[derive(Default)]
-pub(super) struct Line {
-    pub(super) placed: Vec<Placed>,
-    pub(super) width: f32,
+pub(crate) struct Line {
+    pub(crate) placed: Vec<Placed>,
+    pub(crate) width: f32,
+}
+
+/// 一段的完整混排布局产物（[`Line`] 行盒 + 链接命中区）：整段缓存进
+/// [`crate::preview::math::MathCache`] 的段落缓存，`source_chars` 的 O(n²) 扫描
+/// 与逐 token measure 在键命中时不再每帧重跑（审计 16·5）。
+pub(crate) struct ParagraphRender {
+    pub(crate) lines: Vec<Line>,
+    pub(crate) hits: Vec<(cpui::Rect, String)>,
 }
 
 fn char_bounds(system: &FontSystem, font: Font, text: &str) -> Vec<f32> {
@@ -61,7 +69,7 @@ fn char_bounds(system: &FontSystem, font: Font, text: &str) -> Vec<f32> {
     bounds
 }
 
-pub(super) fn layout_tokens(
+pub(crate) fn layout_tokens(
     tokens: Vec<Token>,
     system: &FontSystem,
     available: f32,
@@ -214,7 +222,7 @@ pub(super) fn layout_tokens(
 }
 
 /// 表格单元格用：含公式时把行盒撑到足以容纳公式墨迹（基线与文本基线对齐）。
-pub(super) fn line_height_for_formulas(
+pub(crate) fn line_height_for_formulas(
     lines: &[Line],
     style: TextStyle,
     system: &FontSystem,
@@ -234,7 +242,7 @@ pub(super) fn line_height_for_formulas(
     line_height
 }
 
-pub(super) fn draw_lines(
+pub(crate) fn draw_lines(
     p: &mut Painter<'_>,
     lines: &[Line],
     line_height: f32,

@@ -15,6 +15,7 @@ mod gradient;
 mod marker;
 mod parse;
 mod style;
+mod transform;
 
 use cpui::Color;
 

@@ -7,6 +7,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+# 审计 16·20：取消令牌（`CancelToken`）单一真源在零依赖的 config 基础层。
+aimio-config = { workspace = true }
 # Q-062：更新清单 JSON 解析 + 安装包 sha256 摘要（准入见 standards/02 附录 A）。
 serde_json = { workspace = true }
 sha2 = { workspace = true }

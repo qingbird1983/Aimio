@@ -132,17 +132,31 @@ impl App {
                                 key: key.clone(),
                                 partial: partial.clone(),
                             });
-                            let result = provider.translate(
-                                &TranslationRequest::to_chinese(source),
-                                &cancel,
-                                &mut |chunk| {
-                                    // 顶栏计数取全批合计:增量只进本段缓冲区。
-                                    streamed.fetch_add(chunk.chars().count(), Ordering::Relaxed);
-                                    if let Ok(mut buffer) = partial.lock() {
-                                        buffer.push_str(chunk);
-                                    }
-                                },
-                            );
+                            // provider 内 panic（第三方故障）不能让 UnitDone 缺号：按序
+                            // 提交器会永远卡在该序号，其后已成功译文全部滞留、收尾丢弃
+                            // （审计 16·6）。兜底转 Err 走失败路径，本 worker 继续领段。
+                            let result =
+                                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                    provider.translate(
+                                        &TranslationRequest::to_chinese(source),
+                                        &cancel,
+                                        &mut |chunk| {
+                                            // 顶栏计数取全批合计:增量只进本段缓冲区。
+                                            streamed.fetch_add(
+                                                chunk.chars().count(),
+                                                Ordering::Relaxed,
+                                            );
+                                            if let Ok(mut buffer) = partial.lock() {
+                                                buffer.push_str(chunk);
+                                            }
+                                        },
+                                    )
+                                }))
+                                .unwrap_or_else(|_| {
+                                    Err(aimio_translate::ProviderError::Http(
+                                        "translation worker panicked".into(),
+                                    ))
+                                });
                             let _ = tx.send(TranslateEvent::UnitDone { index, key, result });
                         }
                     });
@@ -400,5 +414,75 @@ mod tests {
         drop(tx);
         let (_, disconnected) = app.drain_translation_events();
         assert!(disconnected);
+    }
+
+    /// 审计 16·6：provider 在段内 panic 时 UnitDone 不得缺号——按序提交器会永远
+    /// 卡在该序号，其后已成功译文滞留 slots、收尾整体丢弃。兜底语义：panic 段转
+    /// Err 进 failures，其余段照常提交，批次正常收尾。
+    #[test]
+    fn a_panicking_provider_still_reports_unit_done_for_every_unit() {
+        struct PanicProvider;
+        impl aimio_translate::TranslationProvider for PanicProvider {
+            fn name(&self) -> &str {
+                "panic"
+            }
+            fn translate(
+                &self,
+                _request: &aimio_translate::TranslationRequest,
+                _cancel: &aimio_translate::CancelToken,
+                _on_chunk: &mut dyn FnMut(&str),
+            ) -> Result<String, aimio_translate::ProviderError> {
+                panic!("provider bug");
+            }
+        }
+        struct Probe {
+            app: crate::app::App,
+            started: bool,
+        }
+        impl cpui::App for Probe {
+            fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
+                if !self.started {
+                    self.started = true;
+                    let doc = aimio_md::Document::parse("One.\n\nTwo.\n").expect("parse");
+                    let units = crate::translate::split_units(&doc);
+                    assert_eq!(units.len(), 2);
+                    self.app.provider = Some(std::sync::Arc::new(PanicProvider));
+                    self.app.spawn_translation(units, ui);
+                }
+                cpui::App::ui(&mut self.app, ui);
+            }
+        }
+        let mut harness = cpui_test::Harness::with(
+            cpui_test::Setup::new().size(400, 300),
+            Probe {
+                app: crate::app::App::new(
+                    None,
+                    true,
+                    aimio_config::Config::default(),
+                    None,
+                    None,
+                    None,
+                ),
+                started: false,
+            },
+        );
+        // 等 worker panic → UnitDone(Err) ×2 → Finished → finish_translation 收尾。
+        for _ in 0..200 {
+            harness.frame();
+            if !harness.app.app.running {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(
+            !harness.app.app.running,
+            "the batch must finish even though every provider call panicked"
+        );
+        assert_eq!(
+            harness.app.app.failures.len(),
+            2,
+            "each panicking unit must land in failures instead of leaving a gap \
+             (without the guard, UnitDone never arrives and failures stays empty)"
+        );
     }
 }

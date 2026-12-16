@@ -24,7 +24,8 @@ pub use github::{
 };
 pub use install::run_installer;
 pub use proxy::{
-    DetectedProxy, ProxySource, detect_local_proxy, parse_windows_proxy_server, test_proxy,
+    DetectedProxy, ProxySource, apply_proxy, detect_local_proxy, parse_windows_proxy_server,
+    test_proxy,
 };
 pub use remote_image::{
     REMOTE_IMAGE_MAX_BYTES, RemoteImageError, cache_path as remote_image_cache_path,

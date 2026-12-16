@@ -218,8 +218,9 @@ impl Lexer<'_> {
         let open = scan(chars, i, |c| c == mark);
         let len = open - i;
         // 负缓存(审计 13·35):同 (mark, len) 已确认全行无收尾时直接短路——
-        // 后续开头的扫描区间是已失败区间的子集,结果必然相同。
-        if self.emphasis_dead == Some((mark, len)) {
+        // 后续开头的扫描区间是已失败区间的子集,结果必然相同。4 槽环形(审计
+        // 16·16):单槽会被交替 (mark, len) 互相驱逐退回 O(n²)。
+        if self.emphasis_dead.contains(&(mark, len)) {
             return open;
         }
         let word = |c: Option<&char>| c.is_some_and(|c| c.is_alphanumeric());
@@ -246,7 +247,11 @@ impl Lexer<'_> {
             }
             j = run_end;
         }
-        self.emphasis_dead = Some((mark, len));
+        const DEAD_SLOTS: usize = 4;
+        if self.emphasis_dead.len() >= DEAD_SLOTS {
+            self.emphasis_dead.remove(0);
+        }
+        self.emphasis_dead.push((mark, len));
         open
     }
 
@@ -300,6 +305,12 @@ impl Lexer<'_> {
     /// `start` 是链接的开头，图片包括之前的 `!`；`bracket` 处不是链接时返回 `None`。
     fn link(&mut self, start: usize, bracket: usize) -> Option<usize> {
         let chars = self.chars;
+        // 行级负缓存(审计 16·16):确认整行没有 `]` 后短路;只在「无 `]` 字符」
+        // 这一全行事实上置位——嵌套不平衡(有 `]` 但配不平)对后续 `[` 不必然,
+        // 不能据此短路。
+        if self.link_close_absent {
+            return None;
+        }
         let mut depth = 0usize;
         let close = (bracket..chars.len()).find(|&k| {
             match chars[k] {
@@ -308,7 +319,13 @@ impl Lexer<'_> {
                 _ => {}
             }
             depth == 0
-        })?;
+        });
+        let Some(close) = close else {
+            if !chars.contains(&']') {
+                self.link_close_absent = true;
+            }
+            return None;
+        };
         let (open, closer) = match chars.get(close + 1) {
             Some('(') => ('(', ')'),
             Some('[') => ('[', ']'),
@@ -332,7 +349,15 @@ impl Lexer<'_> {
     /// 位置；都不是时返回 `None`。
     fn angle(&mut self, i: usize) -> Option<usize> {
         let chars = self.chars;
-        let close = i + chars[i..].iter().position(|&c| c == '>')?;
+        // 行级负缓存(审计 16·16):`>` 不存在的结论对行内任何位置都成立,
+        // 否则一行 10k 个 `<` 每个 `<` 都全行扫一遍。
+        if self.angle_no_close {
+            return None;
+        }
+        let close = i + chars[i..].iter().position(|&c| c == '>').or_else(|| {
+            self.angle_no_close = true;
+            None
+        })?;
         let inner = &chars[i + 1..close];
         let first = *inner.first()?;
         if !(first.is_ascii_alphabetic() || first == '/' || first == '!') {

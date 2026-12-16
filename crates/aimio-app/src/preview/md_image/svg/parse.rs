@@ -6,10 +6,11 @@ use cpui::Color;
 use roxmltree::{Document, Node, NodeId};
 
 use super::css::{self, CssRule};
-use super::geom::{Mat, parse_length, parse_numbers, parse_path, transform_of};
+use super::geom::{Mat, parse_length, parse_numbers, parse_numbers_bounded, parse_path};
 use super::gradient::collect_gradients;
 use super::marker::{MarkerDef, collect_markers};
 use super::style::{Style, apply_attrs};
+use super::transform::transform_of;
 use super::{SvgDoc, SvgError, SvgItem};
 
 const MAX_SVG_BYTES: usize = 4 * 1024 * 1024;
@@ -226,7 +227,7 @@ impl Parser<'_, '_> {
             }
             "polyline" | "polygon" => {
                 let raw = node.attribute("points").unwrap_or("");
-                let nums = parse_numbers(raw)?;
+                let nums = parse_numbers_bounded(raw, MAX_POINTS.saturating_sub(self.points) * 2)?;
                 if nums.len() >= 4 {
                     let points: Vec<(f32, f32)> = nums
                         .as_chunks::<2>()

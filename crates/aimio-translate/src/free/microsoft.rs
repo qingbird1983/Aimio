@@ -24,23 +24,23 @@ impl MicrosoftFree {
         }
     }
 
-    fn translate_batch(&self, texts: &[String]) -> Result<Vec<String>, ProviderError> {
-        let escaped: Vec<String> = texts.iter().map(|text| escape_html(text)).collect();
+    /// 发送一批**已 escape** 的文本；返回逐条译文（调用方按原顺序恢复）。
+    fn translate_batch(&self, escaped: &[String]) -> Result<Vec<String>, ProviderError> {
         let response = self
             .agent
             .post(URL)
-            .send_json(&escaped)
+            .send_json(escaped)
             .map_err(http_error)?;
         let code = response.status().as_u16();
         if !(200..300).contains(&code) {
             return Err(status_error(response, code));
         }
         let body: Vec<Entry> = super::read_json_limited(response, super::MAX_FREE_RESPONSE_BYTES)?;
-        if body.len() != texts.len() {
+        if body.len() != escaped.len() {
             return Err(ProviderError::Protocol(format!(
                 "microsoft returned {} of {} items",
                 body.len(),
-                texts.len()
+                escaped.len()
             )));
         }
         body.into_iter()
@@ -88,7 +88,14 @@ impl TranslationProvider for MicrosoftFree {
             return Ok(request.source.clone());
         }
         let mut translations = Vec::with_capacity(prepared.texts().len());
-        for batch in batches(prepared.texts(), MAX_BATCH_ITEMS, MAX_BATCH_CHARS) {
+        // 按真正发送的 escape 后文本计预算：`<` → `&lt;` 等 1→4 膨胀可让「按原长
+        // 分批」的批次超接口限制整批 400（审计 16 备忘）。
+        let escaped: Vec<String> = prepared
+            .texts()
+            .iter()
+            .map(|text| escape_html(text))
+            .collect();
+        for batch in batches(&escaped, MAX_BATCH_ITEMS, MAX_BATCH_CHARS) {
             if cancel.is_cancelled() {
                 return Err(ProviderError::Cancelled);
             }

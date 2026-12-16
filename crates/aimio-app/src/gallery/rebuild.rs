@@ -7,12 +7,10 @@
 
 use aimio_i18n::t;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 use crate::app::App;
 use crate::gallery::data::{
     Card, FolderDoc, GalleryEntry, card_data, current_dir, display_name, entries_for, store_cards,
-    walk_md_files,
 };
 use crate::workspace::Kind;
 
@@ -90,6 +88,14 @@ pub(crate) fn poll_rebuild(app: &mut App, now: f64) {
                 && epoch == app.scan_epoch
                 && locale == aimio_i18n::locale()
             {
+                // 后台 walk 的纸源回填 folder_docs 缓存（审计 16·14）：否则
+                // snapshot_state 的同步路径仍要在帧内递归 walk 一遍。
+                for card in &cards {
+                    if card.dir {
+                        app.folder_docs
+                            .insert(card.path.clone(), (epoch, card.papers.clone()));
+                    }
+                }
                 app.gallery_cards = Some((dir, epoch, locale, now, cards));
             }
         }
@@ -121,22 +127,7 @@ fn rebuild_cards_offline(entries: &[GalleryEntry]) -> Vec<Card> {
         .collect()
 }
 
-/// 不依赖 `App` 的文件夹纸源收集:每次全量 `walk_md_files`(上限内 IO,在后台线程)。
+/// 不依赖 `App` 的文件夹纸源收集：与同步路径共用一份实现（审计 16·20）。
 fn walk_folder_docs(dir: &Path) -> Vec<FolderDoc> {
-    let mut files: Vec<(SystemTime, PathBuf)> = Vec::new();
-    let mut dirs_left = 32usize;
-    walk_md_files(dir, 0, &mut dirs_left, &mut files);
-    files.sort_by_key(|entry| std::cmp::Reverse(entry.0));
-    files
-        .into_iter()
-        .take(3)
-        .map(|(_, path)| FolderDoc {
-            title: path
-                .file_stem()
-                .and_then(|stem| stem.to_str())
-                .unwrap_or("")
-                .to_owned(),
-            path,
-        })
-        .collect()
+    crate::gallery::data::folder_docs_from_walk(dir)
 }

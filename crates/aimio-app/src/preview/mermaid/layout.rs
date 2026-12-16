@@ -144,24 +144,24 @@ pub(crate) fn wrap_text(text: &str, size: f32, max_width: f32, system: &FontSyst
                 current = tail;
                 last_break = None;
                 let _ = index;
-                // 新行若仍超宽（极长无断点词），继续按字符循环会自动处理。
+                // 新行若仍超宽（断点远早于溢出点的超长词）：用单字符宽累积一次性
+                // 定位每行切点。不再「每切一个字符重测整个尾巴」——那对 64KB 级
+                // 无断点词是 O(n²) shaping，首次布局单帧假死数十秒（审计 16·4）。
                 if current_w > max_width && current.chars().count() > 1 {
-                    while current_w > max_width && current.chars().count() > 1 {
-                        let at = current
-                            .char_indices()
-                            .next_back()
-                            .map(|(at, _)| at)
-                            .unwrap_or(0);
-                        if at == 0 {
-                            break;
+                    let mut line = String::new();
+                    let mut line_w = 0.0f32;
+                    for c in current.chars() {
+                        let cw = system.measure(font, &c.to_string());
+                        if line_w + cw > max_width && !line.is_empty() {
+                            let w = system.measure(font, &line);
+                            lines.push((std::mem::take(&mut line), w));
+                            line_w = 0.0;
                         }
-                        let head = current[..at].to_owned();
-                        let tail = current[at..].to_owned();
-                        let w = system.measure(font, &head);
-                        lines.push((head, w));
-                        current = tail;
-                        current_w = system.measure(font, &current);
+                        line.push(c);
+                        line_w += cw;
                     }
+                    current = line;
+                    current_w = system.measure(font, &current);
                 }
             }
         }
@@ -507,4 +507,48 @@ pub(crate) fn shift_to_margin(
         (max_x - min_x) + margin * 2.0,
         (max_y - min_y) + margin * 2.0,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn system() -> FontSystem {
+        FontSystem::new(&crate::preview::fonts::document_fonts()).expect("fonts")
+    }
+
+    /// 折行基本语义：超宽段落切成多行，每行（除单字符被迫独行外）不超过 max_width。
+    #[test]
+    fn wrap_text_breaks_wide_paragraphs_into_bounded_lines() {
+        let system = system();
+        let block = wrap_text("aaaa bbbb cccc dddd eeee ffff", 14.0, 40.0, &system);
+        assert!(block.lines.len() >= 2, "wide paragraph must wrap");
+        for (line, width) in &block.lines {
+            assert!(
+                *width <= 40.0_f32 + 0.01 || line.chars().count() == 1,
+                "line {line:?} exceeds max_width"
+            );
+        }
+    }
+
+    /// 审计 16·4：断点远早于溢出点的超长无断点词——旧实现「每切一个字符重测
+    /// 整个尾巴」是 O(n²) shaping，64KB 标签首帧假死数十秒；现在单字符宽累积
+    /// 一次性定位切点，总量 O(n)。
+    #[test]
+    fn pathological_unbreakable_label_finishes_quickly() {
+        let system = system();
+        let label = format!("{}{}", " ".repeat(4), "a".repeat(64 * 1024));
+        let start = std::time::Instant::now();
+        let block = wrap_text(&label, 14.0, 120.0, &system);
+        let elapsed = start.elapsed();
+        assert!(
+            elapsed < std::time::Duration::from_secs(5),
+            "pathological label took {elapsed:?}"
+        );
+        assert!(block.lines.len() > 100, "the label must be split up");
+        assert_eq!(
+            block.lines.iter().map(|(l, _)| l.len()).sum::<usize>(),
+            64 * 1024
+        );
+    }
 }

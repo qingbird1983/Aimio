@@ -5,9 +5,12 @@
 
 mod align;
 mod build;
+mod img;
 mod parse;
 
 pub(crate) use align::track_align;
+
+use img::render_images;
 
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
@@ -20,7 +23,6 @@ use cpui::{Align as TextAlign, RichTextUi, Ui};
 use self::build::{Align, Block, HtmlTable, ImageSpec, Piece, WidthSpec, blocks_of};
 use crate::preview::code::CodeCtx;
 use crate::preview::document_theme::ReadingStyle;
-use crate::preview::md_image;
 use crate::preview::md_inline;
 use crate::preview::md_view::{LinkClick, click_link};
 
@@ -52,10 +54,17 @@ impl HtmlCache {
 }
 
 /// 判断段落是否含 HTML `<img>`/`<picture>` 图片节点（决定是否走混排渲染）。
-pub(crate) fn node_has_image(doc: &Document, node: &MdNode, cache: &mut HtmlCache) -> bool {
+/// `dark` 随调用方传真值：与 [`inline_runs`]/块级渲染共用同一条目，不再按
+/// 亮暗各存一份（审计 16 备忘）。
+pub(crate) fn node_has_image(
+    doc: &Document,
+    node: &MdNode,
+    cache: &mut HtmlCache,
+    dark: bool,
+) -> bool {
     node.children().iter().any(|child| match child.kind() {
         NodeKind::Html { value } => cache
-            .blocks(value, false)
+            .blocks(value, dark)
             .iter()
             .any(|block| matches!(block, Block::Image(_))),
         NodeKind::Image { .. } => true,
@@ -65,7 +74,7 @@ pub(crate) fn node_has_image(doc: &Document, node: &MdNode, cache: &mut HtmlCach
                 || matches!(inner.kind(), NodeKind::ImageReference { identifier, .. }
                     if doc.link_definition(identifier).is_some())
         }),
-        _ => node_has_image(doc, child, cache),
+        _ => node_has_image(doc, child, cache, dark),
     })
 }
 
@@ -226,6 +235,7 @@ pub(crate) fn render_paragraph(
                                     &children[from..to],
                                     colors,
                                     &code.footnotes,
+                                    &mut code.session.html,
                                 );
                             })
                             .line_height(colors.typo.body.line_height)
@@ -299,79 +309,19 @@ fn render_blocks(
 }
 
 /// 连续同对齐的图片排成可换行的水平流（徽章行等）；默认居中。
-fn render_images(
-    ui: &mut Ui<'_>,
-    base: &Path,
-    images: &[ImageSpec],
-    colors: &ReadingStyle,
-    code: &mut CodeCtx<'_>,
-) {
-    let mut index = 0;
-    while index < images.len() {
-        let align = images[index].align;
-        let mut end = index + 1;
-        while end < images.len() && images[end].align == align {
-            end += 1;
-        }
-        let flow = match align {
-            Align::Center => ui.flow().w_fill().justify_center(),
-            Align::Right => ui.flow().w_fill().justify_end(),
-            Align::Left => ui.flow().w_fill().justify_start(),
-        };
-        flow.items_center()
-            .gap(8.0 * colors.typo.body.size / 16.)
-            .children(|ui| {
-                for image in &images[index..end] {
-                    render_image(ui, base, image, colors, code);
-                }
-            });
-        index = end;
-    }
-}
-
-/// HTML 图片宽度：`Px` 是正文 CSS px，随缩略布局比 `still_z` 缩；`Pct` 已基于当前可用列宽。
-fn image_width(spec: WidthSpec, available: f32, still_z: f32) -> f32 {
-    match spec {
-        WidthSpec::Px(px) => px * still_z,
-        WidthSpec::Pct(fraction) => available * fraction,
-    }
-}
-
-fn render_image(
-    ui: &mut Ui<'_>,
-    base: &Path,
-    image: &ImageSpec,
-    colors: &ReadingStyle,
-    code: &mut CodeCtx<'_>,
-) {
-    // 缩略下 `Px` 随布局比 z 缩；`Pct` 已按当前可用列宽求值，不能再乘 z。
-    let z = if colors.still {
-        colors.typo.body.size / 16.
-    } else {
-        1.
-    };
-    let width = image
-        .width
-        .map(|spec| image_width(spec, ui.available_width(), z));
-    md_image::render_html_image(
-        ui,
-        base,
-        &image.src,
-        &image.alt,
-        width,
-        colors,
-        &mut *code.remote,
-        &mut *code.lightbox,
-        &mut code.session.gifs,
-    );
-}
-
 /// 段落内联 HTML 片段 → rich_text runs（`kbd`/链接/粗斜体等；图片降级为链接文字）。
-pub(crate) fn inline_runs(t: &mut RichTextUi<'_, '_, String>, value: &str, colors: &ReadingStyle) {
-    for block in blocks_of(value, colors.is_dark) {
+/// 走 [`HtmlCache`]：行内片段此前每帧全量重解析，GitHub 风格 README 一次几十个
+/// 片段即每帧几十次 parse（审计 16·9）。
+pub(crate) fn inline_runs(
+    t: &mut RichTextUi<'_, '_, String>,
+    value: &str,
+    colors: &ReadingStyle,
+    cache: &mut HtmlCache,
+) {
+    for block in cache.blocks(value, colors.is_dark).iter().cloned() {
         match block {
             Block::Rich { pieces, .. } | Block::Heading { pieces, .. } => {
-                for piece in &pieces {
+                for piece in pieces.iter() {
                     push_piece(t, piece, colors);
                 }
             }

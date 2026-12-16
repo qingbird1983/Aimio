@@ -5,6 +5,8 @@
 //! `line_height`；表格单元格由 [`render_cell`] 按实测公式墨迹撑开行盒。
 //! 不含公式的段落仍走 `md_inline::render_runs_weighted`（零回归）。
 
+use std::rc::Rc;
+
 use aimio_md::{Document, Node};
 use cpui::{Align, Font, Key, Sizing, Ui};
 
@@ -19,6 +21,9 @@ mod layout;
 mod select;
 #[path = "inline_source.rs"]
 mod source;
+
+// 段落布局产物给 math::MathCache 的段落缓存用（审计 16·5）。
+pub(crate) use layout::ParagraphRender;
 
 /// 段落/标题的文本规格（来自排版规格表）。
 #[derive(Clone, Copy)]
@@ -51,27 +56,48 @@ pub(crate) fn render_paragraph(
     footnotes: &FootnoteIndex,
     cache: &mut MathCache,
 ) {
-    let mut tokens = Vec::new();
-    source::collect(
-        doc,
-        node.children(),
-        source::Style::with_weight(style.weight),
-        &None,
-        footnotes,
-        colors,
-        &mut tokens,
-    );
     let system = ui.font_system().clone();
     let available = ui.available_width().max(1.0);
-    let (lines, hits) = layout::layout_tokens(
-        tokens,
-        &system,
-        available,
-        style,
-        colors,
-        cache,
-        Align::Start,
+    // 段落级缓存（审计 16·5）：`source::collect` 内 `source_chars` 对长段落是
+    // O(n²) 字节扫描、`layout_tokens` 逐 token measure——两者只应在缓存 miss
+    // 时发生一次；编辑改文本 / 改字号 / 改窗宽都会换键。
+    let paragraph_key: super::ParagraphKey = (
+        doc.slice(node).to_owned(),
+        style.size.to_bits(),
+        style.weight.unwrap_or(0) as u32,
+        style.line_height.to_bits(),
+        available.to_bits(),
+        colors.is_dark,
     );
+    let rendered = match cache.paragraph_lookup(&paragraph_key) {
+        Some(hit) => hit,
+        None => {
+            let mut tokens = Vec::new();
+            source::collect(
+                doc,
+                node.children(),
+                source::Style::with_weight(style.weight),
+                &None,
+                footnotes,
+                colors,
+                &mut tokens,
+            );
+            let (lines, hits) = layout::layout_tokens(
+                tokens,
+                &system,
+                available,
+                style,
+                colors,
+                cache,
+                Align::Start,
+            );
+            let rendered = Rc::new(layout::ParagraphRender { lines, hits });
+            cache.paragraph_store(paragraph_key, Rc::clone(&rendered));
+            rendered
+        }
+    };
+    let lines = &rendered.lines;
+    let hits = &rendered.hits;
     let line_height = style.line_height;
     let height = lines.len().max(1) as f32 * line_height;
     let base = system.metrics(Font::ui(style.size));
@@ -83,7 +109,7 @@ pub(crate) fn render_paragraph(
             .pointer_events_none()
             .aria_label(label)
             .paint(|p| {
-                layout::draw_lines(p, &lines, line_height, baseline, &system, None);
+                layout::draw_lines(p, lines, line_height, baseline, &system, None);
             });
         return;
     }
@@ -98,7 +124,7 @@ pub(crate) fn render_paragraph(
         shift: ui.input().shift,
     };
     let mut state = ui.local_mut(key, select::SelectionState::default, |state| {
-        select::update(state, pinput, &lines, line_height, block_start, block_end);
+        select::update(state, pinput, lines, line_height, block_start, block_end);
         state.clone()
     });
     let selection = state.range();
@@ -108,7 +134,7 @@ pub(crate) fn render_paragraph(
         .keys(&[Key::Copy, Key::SelectAll])
         .aria_label(label)
         .paint(|p| {
-            layout::draw_lines(p, &lines, line_height, baseline, &system, selection);
+            layout::draw_lines(p, lines, line_height, baseline, &system, selection);
         });
     state.rect = response.rect();
     state.focused = response.focused();

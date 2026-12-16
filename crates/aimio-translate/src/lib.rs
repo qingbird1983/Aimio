@@ -60,17 +60,6 @@ pub use view::{
     render_blocks_for_key, render_view,
 };
 
-/// 为 `ureq` 构建器显式应用代理；`None` 时强制直连（不偷偷吃进程环境变量）。
-pub(crate) fn apply_proxy(
-    builder: ureq::config::ConfigBuilder<ureq::typestate::AgentScope>,
-    proxy: Option<&str>,
-) -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
-    let Some(url) = proxy.map(str::trim).filter(|value| !value.is_empty()) else {
-        return builder.proxy(None);
-    };
-    // 配置了代理但 URL 解析失败时不能静默直连：用必然失败的本地代理兜底。
-    let parsed = ureq::Proxy::new(url)
-        .or_else(|_| ureq::Proxy::new("http://127.0.0.1:1"))
-        .ok();
-    builder.proxy(parsed)
-}
+// 代理应用与 `aimio-update` 共用单一实现（审计 16·20）：Q-064 的代理基础设施
+// 归更新通道 crate，翻译 provider 的 agent 构造复用之，消除两份人肉同步拷贝。
+pub(crate) use aimio_update::apply_proxy;

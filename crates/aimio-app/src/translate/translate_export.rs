@@ -102,6 +102,13 @@ impl App {
 
     /// 真正写译文(默认导出与「导出到」共用)。
     pub(crate) fn export_now(&mut self, target: PathBuf) {
+        // 「导出到」的对话框结果直通落地：目标是当前文档本身时拒绝——导出只
+        // 产出派生文件，原文仅由「保存」写回；静默覆盖还会绕过未保存提示
+        // （editor/saved_text 均不变，审计 16·3）。
+        if Some(&target) == self.document_path.as_ref() {
+            self.message = Some(t!("commands-export-target-is-source").to_string());
+            return;
+        }
         // 导出时顺手落盘当前译文缓存，别让刚译好的段只留在内存里。
         let _ = self.save_cache();
         let text = export_translation(&self.source, &self.units, &self.cache);
@@ -168,5 +175,42 @@ mod tests {
         );
         assert!(!dir.join("doc-hash.json").exists(), "stray cache must go");
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// 审计 16·3：「导出到」指向当前文档本身必须拒绝——原文只由「保存」写回，
+    /// 静默覆盖还会绕过未保存提示（editor/saved_text 均不变）。
+    #[test]
+    fn export_now_rejects_the_source_document_itself() {
+        let dir = std::env::temp_dir().join(format!("aimio-export-guard-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let source = dir.join("doc.md");
+        std::fs::write(
+            &source,
+            "# original
+",
+        )
+        .expect("source");
+        let mut app = App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        app.document_path = Some(source.clone());
+        app.saved_text = "# original
+"
+        .to_owned();
+        app.export_now(source.clone());
+        assert_eq!(
+            std::fs::read_to_string(&source).expect("read back"),
+            "# original
+",
+            "the source file must stay untouched"
+        );
+        assert!(app.message.is_some(), "the user gets a rejection notice");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

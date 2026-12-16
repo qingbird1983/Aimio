@@ -78,6 +78,14 @@ pub(crate) struct CodeCtx<'a> {
     /// （Rc 共享，渲染每帧不再全树重建——审计 13·21）；译文视图的单段索引由
     /// `render_markdown` 按段覆盖（单段树小，构建便宜）。
     pub(crate) footnotes: std::rc::Rc<crate::preview::footnote::FootnoteIndex>,
+    /// 缩略渲染预算（正文恒 `None`，审计 16·8）：单个代码块/表格的行数上限。
+    /// 首块无条件渲染、行数不受顶层裁剪控制——64KiB 代码块（日志导出/SQL dump）
+    /// 会在每张可见卡上全量声明 ~1600 行文本节点。
+    pub(crate) max_code_lines: Option<usize>,
+    pub(crate) max_table_rows: Option<usize>,
+    /// 本地图缓存（App / ThumbStore 持有，审计 16·11）：不依附 ui locals 的声明
+    /// 位置——转场离屏捕获与宫格列数变化不再把缓存打空。
+    pub(crate) images: &'a mut crate::preview::md_image::ImageCache,
 }
 
 impl<'a> CodeCtx<'a> {
@@ -87,6 +95,7 @@ impl<'a> CodeCtx<'a> {
         mermaid: &'a mut crate::preview::mermaid::MermaidCache,
         remote: &'a mut crate::preview::md_image::remote::RemoteImages,
         lightbox: &'a mut crate::preview::lightbox::Lightbox,
+        images: &'a mut crate::preview::md_image::ImageCache,
     ) -> Self {
         Self {
             session,
@@ -95,6 +104,9 @@ impl<'a> CodeCtx<'a> {
             remote,
             lightbox,
             footnotes: std::rc::Rc::new(crate::preview::footnote::FootnoteIndex::default()),
+            max_code_lines: None,
+            max_table_rows: None,
+            images,
         }
     }
 }
@@ -179,6 +191,16 @@ pub(crate) fn render_block(
         .session
         .highlights
         .lines_cached(language, value, content_hash);
+    // 缩略行数预算（审计 16·8）：正文不受影响（None）。截断发生在缓存读取之后、
+    // 度量与声明之前，节点数与块内容长度解耦；截断副本只含预算内行。
+    let mut source_lines = source_lines;
+    let mut lines = lines;
+    if let Some(max) = code.max_code_lines
+        && source_lines.len() > max
+    {
+        source_lines = Rc::new(source_lines.iter().take(max).cloned().collect());
+        lines = Rc::new(lines.iter().take(max).cloned().collect());
+    }
     // 派生量命中缓存直接用;未命中(内容或字号变化/首见)算一次并随块状态保存。
     let (max_line_width, show_numbers) = match lines_meta {
         Some(meta) => (meta.max_line_width, meta.show_numbers),

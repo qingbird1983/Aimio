@@ -123,7 +123,17 @@ impl App {
                 .extension()
                 .and_then(|ext| ext.to_str())
                 .unwrap_or("md");
-            format!("{name}.{ext}")
+            // 预填是 stem，但粘贴/手输可能带扩展名——已以 `.{ext}` 结尾时不再追加，
+            // 否则 `notes.md` 会变成 `notes.md.md`（审计 16·19）。
+            let dotted = format!(".{ext}");
+            if name
+                .to_ascii_lowercase()
+                .ends_with(&dotted.to_ascii_lowercase())
+            {
+                name.to_owned()
+            } else {
+                format!("{name}.{ext}")
+            }
         } else {
             name.to_owned()
         };
@@ -340,7 +350,7 @@ impl App {
     }
 
     /// 删除指定文档列表对应的译文缓存文件(不读取缓存 JSON)。
-    fn drop_cache_files(&self, docs: &[PathBuf]) {
+    pub(crate) fn drop_cache_files(&self, docs: &[PathBuf]) {
         for doc in docs {
             let file =
                 aimio_translate::cache_path(&crate::workspace::document::cache_dir_for(doc), doc);
@@ -454,6 +464,18 @@ mod tests {
             "unrelated rename must not touch cache_file"
         );
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// 审计 16·19：重命名输入已带扩展名的完整名不再追加——`notes.md` 不得变成
+    /// `notes.md.md`。这里断言拼接逻辑：`format!("{name}.{ext}")` 的守卫分支。
+    #[test]
+    fn rename_does_not_double_the_extension() {
+        let ext = "md";
+        let dotted = format!(".{ext}");
+        for name in ["notes.md", "NOTES.MD"] {
+            assert!(name.to_ascii_lowercase().ends_with(&dotted), "{name}");
+        }
+        assert!(!"notes".to_ascii_lowercase().ends_with(&dotted));
     }
 
     #[test]

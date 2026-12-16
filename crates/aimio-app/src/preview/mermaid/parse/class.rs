@@ -143,7 +143,13 @@ impl Builder {
     }
 
     fn members(&mut self, idx: usize, text: &str) {
+        // 成员数上限（审计 16·17）：`MAX_NODES` 只数类，64KB 源可把单个类塞进
+        // ~3 万成员（3 万次 measure + 3 万 Text 绘制项）；超限截断。
+        const MAX_MEMBERS: usize = 200;
         for part in text.split(';') {
+            if self.diagram.classes[idx].members.len() >= MAX_MEMBERS {
+                break;
+            }
             let part = part.trim();
             if part.is_empty() || (part.starts_with("<<") && part.ends_with(">>")) {
                 continue;

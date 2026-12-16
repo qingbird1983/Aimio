@@ -394,6 +394,40 @@ mod tests {
         );
     }
 
+    /// 审计 16·16：交替 (mark, len) 会把单槽负缓存互相驱逐——4 槽环形让
+    /// `* * ** * * ** …` 这类病态行保持 O(n)。
+    #[test]
+    fn pathological_alternating_emphasis_marks_finish_quickly() {
+        let line = "* * ** ".repeat(1400);
+        let start = std::time::Instant::now();
+        let _ = highlight_source(resolve_fence("markdown"), &line);
+        let elapsed = start.elapsed();
+        assert!(
+            elapsed < std::time::Duration::from_millis(200),
+            "alternating emphasis line took {elapsed:?}"
+        );
+    }
+
+    /// 审计 16·16：一行内大量无收尾的 `<` / `[` / `${`——行级负缓存让后续
+    /// 位置短路，不再每个开头全行扫一遍。
+    #[test]
+    fn pathological_unclosed_angle_link_and_interpolation_lines_finish_quickly() {
+        let cases = [
+            ("<a ".repeat(2500), "markdown"),
+            ("[a ".repeat(2500), "markdown"),
+            ("${a ".repeat(2500), "javascript"),
+        ];
+        for (line, lang) in cases {
+            let start = std::time::Instant::now();
+            let _ = highlight_source(resolve_fence(lang), &line);
+            let elapsed = start.elapsed();
+            assert!(
+                elapsed < std::time::Duration::from_millis(300),
+                "{lang} pathological line took {elapsed:?}"
+            );
+        }
+    }
+
     /// 审计 13·35:无配对收尾的病态强调行不再 O(n²)——负缓存让相同 (mark, len)
     /// 的重复扫描短路。10k 字符此前 ≈10⁸ 次字符比较(数百毫秒),现在 O(n)。
     #[test]

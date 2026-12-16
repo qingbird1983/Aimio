@@ -162,6 +162,7 @@ fn reading_body(
     let mut mermaid_cache = std::mem::take(&mut app.mermaid_cache);
     let mut remote_images = std::mem::take(&mut app.remote_images);
     let mut lightbox = std::mem::take(&mut app.lightbox);
+    let mut image_cache = std::mem::take(&mut app.image_cache);
     remote_images.configure(
         crate::settings::settings_proxy::effective_proxy(app),
         aimio_config::cache_dir(),
@@ -172,6 +173,7 @@ fn reading_body(
         &mut mermaid_cache,
         &mut remote_images,
         &mut lightbox,
+        &mut image_cache,
     );
     // 整篇预览的脚注索引:解析落地时构建好的共享副本(审计 13·21)。
     code.footnotes = std::rc::Rc::clone(&app.footnote_index);
@@ -217,6 +219,7 @@ fn reading_body(
     app.block_window = window;
     app.code_session = code_session;
     app.math_cache = math_cache;
+    app.image_cache = image_cache;
     app.mermaid_cache = mermaid_cache;
     app.remote_images = remote_images;
     app.lightbox = lightbox;

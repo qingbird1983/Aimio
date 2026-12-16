@@ -63,12 +63,15 @@
     fn downloads_once_then_serves_from_disk_cache() {
         let root = temp_root("ok");
         let url = serve(vec![ok_response(b"fake-image-bytes")]);
-        let path = fetch_remote_image(&url, &root, None).unwrap();
+        // mock 在本机：走注入了放行校验的底层入口（真校验的拒绝路径由
+        // validate_public_url 的单元测试覆盖，审计 16·10）。
+        let allow: &dyn Fn(&str) -> Result<(), RemoteImageError> = &|_| Ok(());
+        let path = fetch_with_limit(&url, &root, None, REMOTE_IMAGE_MAX_BYTES, allow).unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"fake-image-bytes");
         assert_eq!(path.extension().and_then(|ext| ext.to_str()), Some("img"));
         assert!(path.parent().unwrap().ends_with(REMOTE_IMAGE_DIR));
         // 命中缓存：不再请求（服务端只有一个响应）。
-        let again = fetch_remote_image(&url, &root, None).unwrap();
+        let again = fetch_with_limit(&url, &root, None, REMOTE_IMAGE_MAX_BYTES, allow).unwrap();
         assert_eq!(again, path);
         let bytes = read_cached_remote_image(&root, &url).unwrap();
         assert_eq!(bytes, b"fake-image-bytes");
@@ -81,7 +84,7 @@
         // 头声明超限：即使响应体很小也直接拒绝。
         let url = serve(vec![ok_response(b"0123456789")]);
         assert!(matches!(
-            fetch_with_limit(&url, &root, None, 4),
+            fetch_with_limit(&url, &root, None, 4, &|_: &str| Ok(())),
             Err(RemoteImageError::TooLarge)
         ));
         // 无 Content-Length：流式读到上限中止。
@@ -100,7 +103,7 @@
         let url = serve(vec![chunked]);
         let temp_root2 = temp_root("stream");
         assert!(matches!(
-            fetch_with_limit(&url, &temp_root2, None, 16),
+            fetch_with_limit(&url, &temp_root2, None, 16, &|_: &str| Ok(())),
             Err(RemoteImageError::TooLarge)
         ));
         // 失败不留残片、不落目标。
@@ -119,8 +122,9 @@
         let response =
             b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec();
         let url = serve(vec![response]);
+        let allow: &dyn Fn(&str) -> Result<(), RemoteImageError> = &|_| Ok(());
         assert!(matches!(
-            fetch_remote_image(&url, &root, None),
+            fetch_with_limit(&url, &root, None, REMOTE_IMAGE_MAX_BYTES, allow),
             Err(RemoteImageError::Status(404))
         ));
 
@@ -146,8 +150,24 @@
             }
         });
         let start_url = format!("{server_addr}/start");
-        let path = fetch_remote_image(&start_url, &root, None).unwrap();
+        // 逐跳校验行为（审计 16·10）：记录型 fake validate 断言每一跳（含重定向
+        // 后的绝对地址）都过校验；本机地址的真拒绝路径由 validate_public_url
+        // 的单元测试直接覆盖。
+        let visited = std::sync::Mutex::new(Vec::new());
+        let allow = |url: &str| {
+            visited.lock().unwrap().push(url.to_owned());
+            Ok(())
+        };
+        let path =
+            fetch_with_limit(&start_url, &root, None, REMOTE_IMAGE_MAX_BYTES, &allow).unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"redirected");
+        let visited = visited.into_inner().unwrap();
+        assert_eq!(visited.len(), 2, "every hop is validated: {visited:?}");
+        assert!(
+            visited[1].ends_with("/target"),
+            "the redirect target is re-validated: {:?}",
+            visited[1]
+        );
         let _ = listener_thread.join();
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -227,4 +247,46 @@
             resolve_url("https://a.example/dir/img.png", "/x.png").as_deref(),
             Some("https://a.example/x.png")
         );
+    }
+
+    /// 审计 16·10：SSRF 校验拒绝路径的直接单测——此前 `cfg!(test)` 后门让整条
+    /// 校验链零测试覆盖，重构破坏（如误删逐跳复检）不会有任何测试失败。
+    #[test]
+    fn validate_public_url_rejects_local_and_reserved_addresses() {
+        for blocked in [
+            "http://localhost:8080/x.png",
+            "http://api.localhost/x.png",
+            "http://127.0.0.1:9/x.png",
+            "http://[::1]/x.png",
+            "http://10.0.0.5/x.png",
+            "http://192.168.1.1/x.png",
+            "http://172.16.0.9/x.png",
+            "http://169.254.169.254/latest/meta-data",
+            "http://0.0.0.0/x.png",
+            "http://100.64.1.1/x.png",
+            "http://198.18.0.1/x.png",
+            "http://192.0.0.9/x.png",
+            "http://192.88.99.1/x.png",
+            "http://[64:ff9b::192.0.2.1]/x.png",
+            "http://[2002:c000:201::]/x.png",
+            "ftp://example.com/x.png",
+        ] {
+            assert!(
+                validate_public_url(blocked).is_err(),
+                "{blocked} must be rejected"
+            );
+        }
+        // 合法公网 IP 直连不误拦（纯 IP 字面量，不依赖 DNS）。
+        for public in [
+            "http://1.1.1.1/x.png",
+            "http://93.184.216.34:443/x.png",
+            "http://[2606:4700:4700::1111]/x.png",
+        ] {
+            assert!(
+                validate_public_url(public).is_ok(),
+                "{public} must stay allowed"
+            );
+        }
+        // 非 http(s) scheme / 无法解析的 URL 形态按无效处理。
+        assert!(validate_public_url("notaurl").is_err());
     }

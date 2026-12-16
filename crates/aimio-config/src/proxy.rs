@@ -72,9 +72,17 @@ pub fn normalize_proxy_address(raw: &str) -> Result<String, ProxyAddressError> {
     if authority.is_empty() || authority.contains('/') {
         return Err(ProxyAddressError::Invalid);
     }
-    let host_port = authority
-        .rsplit_once('@')
-        .map_or(authority, |(_, right)| right);
+    // userinfo（`user:pass@host`，socks 认证）同样过字符白名单：URL 解析注定失败
+    // 的字符在配置校验层挡下（审计 16·12）。
+    let host_port = match authority.rsplit_once('@') {
+        Some((userinfo, right)) => {
+            if !valid_userinfo(userinfo) {
+                return Err(ProxyAddressError::Invalid);
+            }
+            right
+        }
+        None => authority,
+    };
     if !valid_host_port(host_port) {
         return Err(ProxyAddressError::Invalid);
     }
@@ -102,13 +110,48 @@ fn valid_host_port(host_port: &str) -> bool {
     } else {
         (host_port, None)
     };
-    if host.is_empty() {
+    if host.is_empty() || !valid_host(host) {
         return false;
     }
     match port {
         None => true,
         Some(p) => p.parse::<u16>().is_ok_and(|n| n > 0),
     }
+}
+
+/// host 字符白名单：域名/IPv4 常见字符（IPv6 在 `[]` 内已拆出，另允许 hex 与冒号）。
+/// URL 解析注定失败的输入（空格、反斜杠等）在这里挡下——否则界面判
+/// 「有效」、保存后 `ureq::Proxy::new` 失败兜底成必失败代理，表现为全断网
+/// 且无「地址非法」指示（审计 16·12）。
+fn valid_host(host: &str) -> bool {
+    host.bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_' | b':'))
+}
+
+/// userinfo 白名单（RFC 3986：unreserved + sub-delims + `:` + 百分号编码）。
+fn valid_userinfo(value: &str) -> bool {
+    value.bytes().all(|byte| {
+        byte.is_ascii_alphanumeric()
+            || matches!(
+                byte,
+                b'-' | b'.'
+                    | b'_'
+                    | b'~'
+                    | b'!'
+                    | b'$'
+                    | b'&'
+                    | b'\''
+                    | b'('
+                    | b')'
+                    | b'*'
+                    | b'+'
+                    | b','
+                    | b';'
+                    | b'='
+                    | b':'
+                    | b'%'
+            )
+    })
 }
 
 #[cfg(test)]
@@ -190,5 +233,35 @@ mod tests {
             normalize_proxy_address("http://[::1]:notaport"),
             Err(ProxyAddressError::Invalid)
         );
+    }
+
+    /// 审计 16·12：host 段字符白名单——URL 解析注定失败的地址在配置校验层挡下，
+    /// 不再「界面显示有效、保存后全断网」。
+    #[test]
+    fn rejects_hosts_with_characters_url_parsing_cannot_accept() {
+        for bad in [
+            "http://a\\b:7890",
+            "http://a b:7890",
+            "http://host,evil:7890",
+            "socks5h://bad space:pass@127.0.0.1:10808",
+        ] {
+            assert_eq!(
+                normalize_proxy_address(bad),
+                Err(ProxyAddressError::Invalid),
+                "{bad} must be rejected"
+            );
+        }
+        // 合法形态不误拦：域名、IPv4、IPv6、带认证的 socks（既有形态）。
+        for good in [
+            "http://proxy.corp.internal:7890",
+            "http://192.168.1.1:7890",
+            "http://[2001:db8::1]:7890",
+            "socks5h://user:pass@127.0.0.1:10808",
+        ] {
+            assert!(
+                normalize_proxy_address(good).is_ok(),
+                "{good} must stay valid"
+            );
+        }
     }
 }

@@ -2,6 +2,10 @@
 
 use std::path::{Path, PathBuf};
 
+/// 面包屑链缓存条目:(文档路径, 工作区列表, 链)——顶栏按 (文档路径, 工作区)
+/// 键控每帧复用（审计 16·7）。
+pub(crate) type TrailCacheEntry = (PathBuf, Vec<PathBuf>, Vec<(String, Option<PathBuf>)>);
+
 /// 文档的面包屑链；每项是 `(显示名, 可点击的目录)`，文件名一项的目录为 `None`。
 ///
 /// 文档不在任何工作区里时退回「所在目录名 + 文件名」，目录仍可点（进入它的宫格）。

@@ -41,8 +41,10 @@ pub(crate) fn add_workspace(app: &mut App, root: PathBuf) {
     rescan(app);
 }
 
-/// 移除一个工作区:摘除配置与内存;派生缓存清理随 M3 接入(译文缓存 purge)。
+/// 移除一个工作区:摘除配置与内存;顺带清掉该工作区下文档的译文缓存
+/// (对照 `perform_delete` 的 `drop_cache_files`;磁盘残留,全清可兜底,审计 16·20)。
 pub(crate) fn remove_workspace(app: &mut App, root: &PathBuf) {
+    let docs = crate::files::file_ops_fs::markdown_targets(root);
     app.workspaces.retain(|entry| entry != root);
     app.config
         .workspaces
@@ -53,6 +55,7 @@ pub(crate) fn remove_workspace(app: &mut App, root: &PathBuf) {
     }
     app.gallery_stack.clear();
     // 栈清空:宫格卡片缓存全部不再可见,一并回收。
+    app.drop_cache_files(&docs);
     save_config(app);
 }
 
