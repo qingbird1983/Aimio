@@ -69,7 +69,6 @@ pub(crate) fn open(app: &mut App, dir: PathBuf) {
     app.main_view = MainView::Gallery;
     app.gallery_scroll_reset = true;
     sync_tree(app);
-    crate::gallery::data::prune_offscreen_caches(app);
     crate::gallery::transition::start(app);
 }
 
@@ -147,11 +146,13 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         let thumb_style = app.reading_style(ui.theme().is_dark());
         let thumb_column = crate::preview::body_width::column_width(app.config.body_width)
             .unwrap_or(crate::preview::body_width::STANDARD);
-        let thumb_params = thumbnail::ThumbParams {
+        let thumb_params = thumb::ThumbParams {
             style: thumb_style,
             column: thumb_column,
         };
-        let mut thumb_state = std::mem::take(&mut app.gallery_thumbs);
+        // 与转场快照共享同一份常驻状态（Rc），不 take/不替换、不随导航清理。
+        let thumbs_rc = std::rc::Rc::clone(&app.gallery_thumbs);
+        let mut thumb_state = thumbs_rc.borrow_mut();
 
         let (_, scroll_area) = ui.scroll().w_fill().h_fill().children_with_response(|ui| {
             ui.column()
@@ -200,7 +201,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                 .h(height)
                                 .opacity(slot.progress * fade)
                                 .children(|ui| {
-                                    let mut layer = thumbnail::ThumbLayer {
+                                    let mut layer = thumb::ThumbLayer {
                                         state: &mut thumb_state,
                                         params: &thumb_params,
                                     };
@@ -233,7 +234,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                             target,
                                         );
                                     }
-                                    if hit.hit.clicked() {
+                                    if hit.clicked {
                                         debug_log(&format!(
                                             "clicked {} {}",
                                             if slot.card.dir { "dir" } else { "doc" },
@@ -276,7 +277,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                     }
                 });
         });
-        app.gallery_thumbs = thumb_state;
+        drop(thumb_state);
         if reset_scroll {
             ui.set_scroll_offset(&scroll_area, 0.);
             app.gallery_scroll = 0.;
@@ -294,7 +295,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 app.gallery_stack.push(dir);
                 app.gallery_scroll_reset = true;
                 sync_tree(app);
-                crate::gallery::data::prune_offscreen_caches(app);
                 crate::gallery::transition::start(app);
             }
             Some((false, path)) => {
@@ -454,7 +454,6 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
         app.gallery_stack.truncate(index + 1);
         app.gallery_scroll_reset = true;
         sync_tree(app);
-        crate::gallery::data::prune_offscreen_caches(app);
         crate::gallery::transition::start(app);
     }
 }
@@ -516,7 +515,7 @@ pub(crate) mod layout;
 pub(crate) mod motion;
 pub(crate) mod rebuild;
 pub(crate) mod snapshot;
-pub(crate) mod thumbnail;
+pub(crate) mod thumb;
 pub(crate) mod transition;
 
 use card::{CardButtons, card_ghost, card_view};

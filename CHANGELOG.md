@@ -23,6 +23,13 @@
   离屏 target 线程内复用并改用 `document_fonts()`，进入目录点击帧从 ~123~131ms 降至首次 ~47ms（含长文档）/热后 ~14ms；
   缩略内 HTML `width="N%"` 图片不再叠加字号缩放（修复 cpui README 49% 双截图显示过小）。
   2026-12-16 所有者实机复验通过。
+- **缩略图运行时模块与修复（2026-12-16，待所有者复验）**：`gallery/thumb/` 独立承载缩略缩放
+  （`ThumbScale`）、状态/会话缓存（`ThumbStore`，`Rc<RefCell>` 与转场快照共享，LRU 256、跨目录/
+  页面常驻；`folder_docs` 不再按目录栈裁剪）与首屏渲染（只调用正文渲染能力）；删除
+  `gallery/thumbnail.rs`/`preview/md_thumb.rs`。修复列表圆点/序号缩放（`Typography.list.marker_size`）、
+  缩略图片区点击穿透（`CardHit.clicked/pressed` 合并容器响应，右键菜单目标保持稳定画布 id）。
+  单测覆盖缩放 token、缓存常驻/淘汰、缩略图片区点击打开文档；详见
+  [Phase-7.1 方案](docs/design/plans/phase-7.1-thumb-runtime.md)。
 - **宫格卡片字体统一（2026-12-16）**：文件夹卡名（15px）与文件夹卡内前纸文档名（12px）去掉加粗，
   改为与单文档卡标题相同的系统 UI 字体和常规 400 字重；同步 gallery-cards §2.4/§4/§11 与
   typography §2（取消卡片内 Bold 例外）。2026-12-16 所有者实机目测通过。

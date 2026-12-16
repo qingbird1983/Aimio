@@ -104,6 +104,8 @@ pub(crate) struct QuoteSpec {
 pub(crate) struct ListSpec {
     pub(crate) indent: f32,
     pub(crate) item_gap: f32,
+    /// 列表圆点/序号字号（默认沿用界面 13px；随正文排版比例缩放，缩略里同比缩小）。
+    pub(crate) marker_size: f32,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -238,6 +240,7 @@ pub(crate) const TYPOGRAPHY: Typography = Typography {
     list: ListSpec {
         indent: 24.,
         item_gap: 8.,
+        marker_size: 13.,
     },
     inline_code_ratio: 0.875,
     // 块级图片最大宽 = 正文列宽（只缩小不放大）；具体上限由可用宽度决定。
@@ -346,6 +349,7 @@ impl Typography {
             list: ListSpec {
                 indent: base.list.indent * z,
                 item_gap: base.list.item_gap * z,
+                marker_size: base.list.marker_size * z,
             },
             inline_code_ratio: base.inline_code_ratio,
             image_max_width: base.image_max_width,
@@ -450,6 +454,7 @@ impl Typography {
             list: ListSpec {
                 indent: self.list.indent * s,
                 item_gap: self.list.item_gap * s,
+                marker_size: self.list.marker_size * s,
             },
             inline_code_ratio: self.inline_code_ratio,
             image_max_width: self.image_max_width,

@@ -1,6 +1,8 @@
-//! 宫格卡片矢量缩略渲染（Phase-7 / ADR-0009）：与正文同一条 `render_document`
-//! 管线，用缩放后的 `Typography`（字号/间距/列宽/页框同乘 s）在卡片纸内的缩略区
-//! 实时重绘文档页首一屏；无位图、无截图缓存。排版基准跟随当前阅读偏好与主题。
+//! 缩略图状态管理（Phase-7 重构）：解析文档缓存、独立渲染会话与错误占位。
+//!
+//! 状态挂 `App.gallery_thumbs`（`Rc<RefCell<ThumbStore>>`，与转场快照共享）。
+//! 缓存生命周期 = 进程生命周期：不随宫格目录切换、视图切换或打开文档清理；
+//! 仅在文件 mtime 变化或 LRU 超容量时淘汰。
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -9,8 +11,8 @@ use std::time::SystemTime;
 
 use cpui::{IconName, Rect, Ui};
 
+use super::scale::ThumbParams;
 use crate::preview::code::{CodeCtx, CodeSession};
-use crate::preview::document_theme::ReadingStyle;
 use crate::preview::footnote::FootnoteIndex;
 use crate::preview::lightbox::Lightbox;
 use crate::preview::math::MathCache;
@@ -18,29 +20,9 @@ use crate::preview::md_image::remote::RemoteImages;
 use crate::preview::mermaid::MermaidCache;
 
 /// 解析文档缓存上限（按路径 + mtime 复用；LRU 逐出）。
-const MAX_DOCS: usize = 128;
+pub(crate) const MAX_DOCS: usize = 256;
 /// 缩略只解析文档前缀：页首一屏排版内容远小于此，避免长文档冷启动整篇解析。
 const PREFIX_BYTES: usize = 64 * 1024;
-
-/// 每帧由宫格从当前阅读偏好与主题推导的缩略渲染参数。
-#[derive(Clone, Copy)]
-pub(crate) struct ThumbParams {
-    pub(crate) style: ReadingStyle,
-    /// 当前正文列宽（全宽档按标准 820；`body_width::column_width`）。
-    pub(crate) column: f32,
-}
-
-impl ThumbParams {
-    pub(crate) fn page_width(&self) -> f32 {
-        self.column + 2. * self.style.typo.page.margin_x
-    }
-}
-
-/// 卡片缩略层：渲染状态 + 本帧参数（`card_view` 接收，快照/无缩略场景传 None）。
-pub(crate) struct ThumbLayer<'a> {
-    pub(crate) state: &'a mut ThumbState,
-    pub(crate) params: &'a ThumbParams,
-}
 
 struct CachedDoc {
     modified: Option<SystemTime>,
@@ -55,9 +37,9 @@ struct ThumbDoc {
     base: PathBuf,
 }
 
-/// 宫格缩略渲染状态（挂 `App.gallery_thumbs`；全部为有界缓存与独立会话）。
+/// 缩略图状态管理器（全部为有界缓存与独立会话，跨页面常驻）。
 #[derive(Default)]
-pub(crate) struct ThumbState {
+pub(crate) struct ThumbStore {
     docs: HashMap<PathBuf, CachedDoc>,
     tick: u64,
     session: CodeSession,
@@ -67,7 +49,7 @@ pub(crate) struct ThumbState {
     lightbox: Lightbox,
 }
 
-impl ThumbState {
+impl ThumbStore {
     /// 在卡片内 `area`（卡界坐标）渲染 `path` 文档的矢量缩略；返回是否已渲染
     /// （读不到 / 解析失败 / 空文档返回 false，由调用方决定占位）。
     pub(crate) fn render(
@@ -86,15 +68,8 @@ impl ThumbState {
         if thumb.doc.blocks().is_empty() {
             return false;
         }
-        let page_w = params.page_width().max(1.);
-        let scale = area.w / page_w;
-        let typo = params.style.typo.scaled(scale);
-        let style = ReadingStyle {
-            typo,
-            still: true,
-            ..params.style
-        };
-        // 远程图读取缓存目录；未命中时由 `style.still` 走占位（不联网）。
+        let scale = params.at(area);
+        // 远程图只读缓存目录；未命中由 `style.still` 走占位（不联网）。
         self.remote.configure(None, aimio_config::cache_dir());
         let mut code = CodeCtx::new(
             &mut self.session,
@@ -104,8 +79,11 @@ impl ThumbState {
             &mut self.lightbox,
         );
         code.footnotes = Rc::clone(&thumb.footnotes);
-        let (margin, top) = (typo.page.margin_x, typo.page.top);
-        let content_w = (area.w - margin * 2.).max(1.);
+        let margin = scale.margin;
+        let top = scale.top;
+        let content_w = scale.content_w;
+        let view_h = scale.view_h;
+        let style = scale.style;
         ui.column()
             .absolute()
             .left(area.x)
@@ -117,21 +95,21 @@ impl ThumbState {
             .disabled(true)
             .children(|ui| {
                 ui.column().w_fill().pt(top).px(margin).children(|ui| {
-                    crate::preview::md_thumb::render_thumbnail(
+                    super::render::render(
                         ui,
                         &thumb.base,
                         &thumb.doc,
                         &style,
                         &mut code,
                         content_w,
-                        area.h,
+                        view_h,
                     );
                 });
             });
         true
     }
 
-    /// 按路径 + mtime 取解析结果；文件变更或首次读取时解析；LRU 控制在 128 篇内。
+    /// 按路径 + mtime 取解析结果；文件变更或首次读取时解析；LRU 控制在 `MAX_DOCS` 内。
     fn load(&mut self, path: &Path) -> Option<Rc<ThumbDoc>> {
         let modified = std::fs::metadata(path)
             .and_then(|meta| meta.modified())
@@ -152,7 +130,8 @@ impl ThumbState {
                 base,
             })
         });
-        if self.docs.len() >= MAX_DOCS
+        if !self.docs.contains_key(path)
+            && self.docs.len() >= MAX_DOCS
             && let Some(oldest) = self
                 .docs
                 .iter()
@@ -170,6 +149,11 @@ impl ThumbState {
             },
         );
         parsed
+    }
+
+    #[cfg(test)]
+    pub(crate) fn cached_docs(&self) -> usize {
+        self.docs.len()
     }
 }
 
@@ -275,7 +259,57 @@ mod tests {
         std::fs::remove_dir_all(&root).ok();
     }
 
-    /// A5 穿透：缩略内 SVG 画布/链接/文本全部不抢命中，点击仍落在卡片并打开文档。
+    #[test]
+    fn document_cache_survives_repeated_loads_and_evicts_oldest() {
+        let root = temp_root("cache");
+        let path = root.join("doc.md");
+        std::fs::write(&path, "# A\n\nbody\n").expect("write");
+        let mut store = ThumbStore::default();
+        let first = store.load(&path).expect("first parse");
+        let second = store.load(&path).expect("cache hit");
+        assert!(Rc::ptr_eq(&first, &second), "same mtime reuses parsed doc");
+        for index in 0..=MAX_DOCS {
+            let p = root.join(format!("d{index}.md"));
+            std::fs::write(&p, "# D\n\nbody\n").expect("write");
+            store.load(&p);
+        }
+        assert!(store.docs.len() <= MAX_DOCS, "cache stays bounded");
+        assert_eq!(store.cached_docs(), MAX_DOCS);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// 缩略内位图（HTML img / Markdown 图片）不得拦截卡片点击：点图片区域仍打开文档。
+    #[test]
+    fn thumbnail_image_area_still_clicks_open_the_document() {
+        let root = temp_root("img-click");
+        let rgba = [255u8, 0, 0, 255].repeat(16);
+        let png = cpui_render::png::encode(4, 4, &rgba);
+        std::fs::write(root.join("dot.png"), png).expect("png");
+        let doc_path = root.join("doc.md");
+        std::fs::write(
+            &doc_path,
+            "<p align=\"center\"><img src=\"dot.png\" width=\"400\" alt=\"dot\"></p>\n\n正文\n",
+        )
+        .expect("doc");
+        let setup = cpui_test::Setup::new()
+            .size(1100, 800)
+            .fonts(crate::preview::fonts::document_fonts());
+        let mut harness = cpui_test::Harness::with(
+            setup,
+            crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+        );
+        harness.settle();
+        let rect = harness.get(cpui_test::Role::Button, "doc").rect();
+        harness.click_at((rect.x + rect.w / 2., rect.y + rect.h * 0.45));
+        harness.settle();
+        assert!(
+            matches!(harness.app.main_view, crate::app::MainView::Document),
+            "clicking an image in the thumbnail must open the document"
+        );
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// 缩略内 SVG 画布/链接/文本全部不抢命中，点击仍落在卡片并打开文档。
     #[test]
     fn thumbnail_content_is_static_and_clicks_open_the_document() {
         let root = temp_root("click");
@@ -296,7 +330,6 @@ mod tests {
         );
         harness.settle();
         let rect = harness.get(cpui_test::Role::Button, "doc").rect();
-        // 点击缩略区中央（正文首块 SVG 画布与链接段落覆盖其内）。
         harness.click_at((rect.x + rect.w / 2., rect.y + rect.h * 0.45));
         harness.settle();
         assert!(matches!(

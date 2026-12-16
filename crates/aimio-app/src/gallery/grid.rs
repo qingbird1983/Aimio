@@ -6,7 +6,7 @@ use cpui::Ui;
 use super::CARD_RATIO;
 use super::card::{CardButtons, card_view};
 use super::data::Card;
-use super::thumbnail;
+use super::thumb;
 use super::{DOCUMENT_GAP, FOLDER_GAP, GRID_PAD_Y, ROW_PAD};
 
 /// 网格几何(gallery-cards §1):列数、卡宽、纸高、行高。
@@ -52,7 +52,7 @@ pub(crate) fn render_grid(
     cards: &[Card],
     body: f32,
     viewport_h: Option<f32>,
-    mut thumbs: Option<&mut thumbnail::ThumbLayer<'_>>,
+    mut thumbs: Option<&mut thumb::ThumbLayer<'_>>,
 ) {
     if cards.is_empty() {
         ui.column()

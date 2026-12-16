@@ -65,7 +65,7 @@ pub(super) fn paint_paper(
 
     if front {
         // 前层(最新文档):标题 file_stem 12 常规（与文档卡标题同字体、同字重）；正文缩略自 Phase-7 起由
-        // `gallery/thumbnail.rs` 以同管线矢量微缩叠在标题下(元素层,见 card.rs)。
+        // `gallery/thumb/` 以同管线矢量微缩叠在标题下(元素层,见 card.rs)。
         let pad = 12.;
         let title_font = Font::ui(12.);
         let title = clamp_text(p, title_font, &doc.title, rect.w - pad * 2.);

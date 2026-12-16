@@ -72,9 +72,9 @@ pub(crate) fn capture(app: &mut App, ui: &Ui<'_>, main: (f32, f32, f32, f32)) ->
     let style = app.reading_style(ui.theme().is_dark());
     let column = crate::preview::body_width::column_width(app.config.body_width)
         .unwrap_or(crate::preview::body_width::STANDARD);
-    let thumb = crate::gallery::thumbnail::ThumbParams { style, column };
-    // 快照复用实时缩略状态（已解析前缀/会话缓存），避免每次导航重新解析整页卡片。
-    let thumbs = std::mem::take(&mut app.gallery_thumbs);
+    let thumb = crate::gallery::thumb::ThumbParams { style, column };
+    // 快照与实时宫格共享同一份常驻缩略状态（克隆 Rc，不 take、不清缓存）。
+    let thumbs = std::rc::Rc::clone(&app.gallery_thumbs);
     SNAPSHOT_THUMBS.with(|slot| *slot.borrow_mut() = Some(thumbs));
     *SNAPSHOT.lock().unwrap_or_else(|e| e.into_inner()) =
         Some(crate::gallery::data::snapshot_state(app, (mw, mh), thumb));
@@ -82,9 +82,7 @@ pub(crate) fn capture(app: &mut App, ui: &Ui<'_>, main: (f32, f32, f32, f32)) ->
     ctx.frame(&mut target, &mut snapshot_app);
     ctx.frame(&mut target, &mut snapshot_app);
     *SNAPSHOT.lock().unwrap_or_else(|e| e.into_inner()) = None;
-    if let Some(thumbs) = SNAPSHOT_THUMBS.with(|slot| slot.borrow_mut().take()) {
-        app.gallery_thumbs = thumbs;
-    }
+    SNAPSHOT_THUMBS.with(|slot| *slot.borrow_mut() = None);
     let (width, height, rgba) = {
         let shot = target.snapshot();
         let count = (shot.width as usize) * (shot.height as usize);
@@ -105,10 +103,11 @@ pub(crate) fn capture(app: &mut App, ui: &Ui<'_>, main: (f32, f32, f32, f32)) ->
 /// 快照渲染的状态槽(帧首写入,离屏渲染帧内取走;不跨帧持有锁)。
 static SNAPSHOT: Mutex<Option<crate::gallery::data::SnapshotState>> = Mutex::new(None);
 
-// 快照渲染期间借用的实时缩略状态（同步离屏帧、同一 UI 线程内使用，渲染完归还 App）。
+// 快照渲染期间共享的缩略状态（克隆 Rc；同 UI 线程，渲染结束即释放引用）。
 thread_local! {
-    static SNAPSHOT_THUMBS: std::cell::RefCell<Option<crate::gallery::thumbnail::ThumbState>> =
-        const { std::cell::RefCell::new(None) };
+    static SNAPSHOT_THUMBS: std::cell::RefCell<
+        Option<std::rc::Rc<std::cell::RefCell<crate::gallery::thumb::ThumbStore>>>,
+    > = const { std::cell::RefCell::new(None) };
     /// 复用的离屏 target（尺寸, 缩放, renderer 字形缓存）；同一 UI 线程。
     static SNAPSHOT_TARGET: std::cell::RefCell<Option<(f32, f32, f32, Offscreen)>> =
         const { std::cell::RefCell::new(None) };
@@ -137,10 +136,11 @@ impl cpui::App for SnapshotApp {
                 }
                 if let Some(state) = state {
                     SNAPSHOT_THUMBS.with(|slot| {
-                        let mut slot = slot.borrow_mut();
-                        if let Some(thumb_state) = slot.as_mut() {
-                            let mut layer = crate::gallery::thumbnail::ThumbLayer {
-                                state: thumb_state,
+                        let thumbs = slot.borrow().clone();
+                        if let Some(thumbs) = thumbs {
+                            let mut store = thumbs.borrow_mut();
+                            let mut layer = crate::gallery::thumb::ThumbLayer {
+                                state: &mut store,
                                 params: &state.thumb,
                             };
                             crate::gallery::render_grid(

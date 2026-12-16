@@ -1,6 +1,6 @@
 //! 卡内缩略(§4):文档卡白纸、标题、估宽截断。
 //!
-//! 正文缩略内容自 Phase-7 起由 `gallery/thumbnail.rs` 以同管线矢量微缩绘制
+//! 正文缩略内容自 Phase-7 起由 `gallery/thumb/` 以同管线矢量微缩绘制
 //! (元素树叠在纸面缩略区),本文件只保留纸张/标题等 canvas 绘制。
 
 use cpui::{Color, Font, Painter, Rect};

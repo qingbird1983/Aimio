@@ -15,6 +15,7 @@ fn main() {
     let mut page = String::from("empty");
     let mut width = 1400.0f32;
     let mut height = 900.0f32;
+    let mut scale = 1.0f32;
     let mut dark = false;
     let mut path: Option<PathBuf> = None;
     let mut workspace: Option<PathBuf> = None;
@@ -45,6 +46,11 @@ fn main() {
                 {
                     width = w.parse().unwrap_or(width);
                     height = h.parse().unwrap_or(height);
+                }
+            }
+            "--scale" => {
+                if let Some(value) = value(index, &args) {
+                    scale = value.parse().unwrap_or(scale);
                 }
             }
             "--theme" => {
@@ -107,6 +113,7 @@ fn main() {
             arg,
             "--page"
                 | "--size"
+                | "--scale"
                 | "--theme"
                 | "--path"
                 | "--workspace"
@@ -123,6 +130,7 @@ fn main() {
     let theme = aimio_app::theme(dark);
     let setup = cpui_test::Setup::new()
         .size(width, height)
+        .scale(scale)
         .theme(theme)
         .fonts(aimio_app::document_fonts());
     let mut harness =

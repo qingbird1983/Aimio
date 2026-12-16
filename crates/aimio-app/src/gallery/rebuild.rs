@@ -2,7 +2,7 @@
 //!
 //! 此前缓存过期后在**渲染帧内**同步重建,大目录上每秒一次几十毫秒的帧尖刺;
 //! 现在过期后 stale-while-revalidate:先返回旧卡,后台线程做纯 IO(目录纸源),
-//! 帧首 [`poll_rebuild`] 收割落地。卡片缩略正文由 `gallery/thumbnail.rs` 按需
+//! 帧首 [`poll_rebuild`] 收割落地。卡片缩略正文由 `gallery/thumb/` 按需
 //! 从磁盘解析渲染(Phase-7:旧文件头文本缩略链路已移除)。
 
 use aimio_i18n::t;

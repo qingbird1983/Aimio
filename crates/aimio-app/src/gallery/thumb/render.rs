@@ -1,7 +1,8 @@
-//! 宫格卡片矢量缩略渲染（Phase-7）：与正文 `render_document` 共用块渲染函数与
-//! 间距口径，但不回填高度表（缩略容器 `overflow_hidden` 下响应矩形恒 0，见 P-029）：
-//! 按缩放后正文宽度估算行数，仅声明页首约 1.35 屏顶层块；跳过文首 H1（卡片已用
-//! 文件名作标题，避免两层重复）。
+//! 缩略图专用渲染调用（只调用正文渲染能力，不持有缩略状态）。
+//!
+//! 与正文 `render_document` 共用块渲染函数与间距口径，但不回填高度表：
+//! 按缩放后正文宽估算行数，仅声明页首约 1.35 屏顶层块；跳过文首 H1
+//! （卡片已用文件名作标题，避免两层重复）。
 
 use std::path::Path;
 
@@ -12,7 +13,7 @@ use crate::preview::document_theme::ReadingStyle;
 use crate::preview::md_extra::block_spacing;
 use crate::preview::md_view::render_block_inner;
 
-pub(crate) fn render_thumbnail(
+pub(crate) fn render(
     ui: &mut cpui::Ui<'_>,
     base: &Path,
     doc: &Document,
@@ -71,7 +72,7 @@ pub(crate) fn render_thumbnail(
 }
 
 /// 文首（允许前置 YAML/定义块）的一级标题索引；卡片缩略跳过它。
-fn skip_leading_title(blocks: &[Node]) -> Option<usize> {
+pub(super) fn skip_leading_title(blocks: &[Node]) -> Option<usize> {
     for (index, block) in blocks.iter().enumerate() {
         match block.kind() {
             NodeKind::Yaml { .. } | NodeKind::Definition { .. } => continue,

@@ -227,8 +227,8 @@ pub(crate) struct App {
     pub(crate) gallery_stack: Vec<PathBuf>,
     /// 目录变化后的下一帧把宫格滚动归零(进子目录 / 面包屑回退都置位)。
     pub(crate) gallery_scroll_reset: bool,
-    /// 宫格卡片的同管线矢量缩略渲染状态（Phase-7；文档解析缓存 + 独立渲染会话）。
-    pub(crate) gallery_thumbs: crate::gallery::thumbnail::ThumbState,
+    /// 缩略图状态管理器（跨宫格页面/视图切换常驻；与转场快照共享的 Rc）。
+    pub(crate) gallery_thumbs: crate::gallery::thumb::SharedThumbStore,
     /// 当前目录的卡片缓存:(目录, 扫描代次, 语言, 构建时刻, 卡片)。
     pub(crate) gallery_cards: Option<(PathBuf, u64, aimio_i18n::Locale, f64, Vec<Card>)>,
     /// 宫格周期刷新的后台任务(单在途):过期卡片续用,结果落地帧替换(审计 13·28)。
@@ -361,7 +361,7 @@ impl App {
             main_view: MainView::default(),
             gallery_stack: Vec::new(),
             gallery_scroll_reset: false,
-            gallery_thumbs: crate::gallery::thumbnail::ThumbState::default(),
+            gallery_thumbs: Default::default(),
             gallery_rebuild_rx: None,
             gallery_cards: None,
             gallery_scroll: 0.,

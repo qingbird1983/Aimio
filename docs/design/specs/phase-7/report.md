@@ -1,6 +1,6 @@
 # Phase-7 进度报告：宫格卡片矢量缩略图
 
-- 状态：完成并通过所有者实机验收（2026-12-16，standards/10）
+- 状态：Phase-7 完成并通过所有者实机验收（2026-12-16）；§2.3 缩略模块重构与修复待所有者实机复验（standards/10）
 - 日期：2026-12-16
 - 关联：[方案](../../plans/phase-7-gallery-vector-thumbnails.md) ·
   [W0 可行性/审计](00-thumbnail-feasibility.md) ·
@@ -21,7 +21,7 @@
 |---|---|---|
 | A1 同渲染 | passed | `tmp/shots/phase7-final-light.png` / `-dark.png`：标题层级、代码高亮、表格列宽、引用/列表缩进与正文同源；公式/图片走同缩放 z |
 | A2 等比例 | passed | `phase7-w2-large.png`（`+reading-large` 字号 22）；字号/行距/列宽/主题均经 `reading_style` + `column_width` 当帧传入，窗口键随排版变化失效；全宽档缩略按标准 820 |
-| A3 无位图 | passed | 全仓无缩略位图/抓帧/缩略图片缓存代码；`ThumbState` 仅存解析文档与高度表；缓存目录不写缩略图 |
+| A3 无位图 | passed | 全仓无缩略位图/抓帧/缩略图片缓存代码；`ThumbStore` 仅存解析文档与会话缓存（Phase-7.1 起统一在 `gallery/thumb/`）；缓存目录不写缩略图 |
 | A4 卡片 | passed | `shot` 文档卡/文件夹前纸/多卡/亮暗；点击缩略区打开文档（`phase7-w0-click.png`）；悬停上浮由既有缺口几何驱动（元素层随 flap 计算） |
 | A5 静态 | passed | harness 测试在缩略内 SVG 画布与链接段落点击仍打开文档（指针穿透、无浏览器外链）；代码复制/表格复制隐藏，任务框/公式/Mermaid 画布被动化，GIF 首帧，`colors.still` 单测覆盖远程离线 |
 | A6 异常 | passed | `phase7-w2-placeholder.png`：空文件与不可读文件显示固定占位卡；`empty_or_missing_documents_are_rejected`；全仓检索旧文本缩略符号无残留 |
@@ -74,6 +74,32 @@
    在 `md_image::draw_content` 又乘一次字号缩放 z，导致 `<img width="49%">` 等图在缩略里
    双重缩小（cpui README 前置大图过小）。现 `Px` 在 HTML 层按 z 缩一次、`Pct` 不再乘 z；
    单测 `html_image_width_scales_px_once_but_percent_not_twice`，样张 `tmp/shots/phase7-cpui-gallery.png`。
+
+## 2.3 缩略图运行时模块重构与修复（2026-12-16，待所有者复验）
+
+所有者指出缩略改动影响了正文渲染链路、带图片文档缩略正文整段不显示、点击打开图片文档卡顿/点图片区域
+没反应、列表圆点/序号比例过大，并要求缩略状态/缩放单独成模块、缓存跨页面常驻。实施见
+[Phase-7.1 方案](../../plans/phase-7.1-thumb-runtime.md)：
+
+1. **独立缩略模块** `gallery/thumb/{mod,scale,state,render}.rs`（替代 `gallery/thumbnail.rs`、
+   删除 `preview/md_thumb.rs`）：缩放机制（`ThumbParams::at -> ThumbScale`）、状态管理（`ThumbStore`）、
+   首屏渲染（只调用正文 `render_block_inner` 与缩放 `ReadingStyle`）与正文排版区分离。
+2. **缓存常驻**：`App.gallery_thumbs` 改为 `Rc<RefCell<ThumbStore>>`；宫格与转场离屏快照共享同一
+   状态（不 `mem::take`、不借用后丢失）；解析缓存 LRU 256、独立会话常驻；`folder_docs` 不再按
+   目录栈裁剪。切换目录/页面/打开文档不清缓存，仅 mtime 变化或超容量淘汰（无位图缓存）。
+3. **列表标记比例**：`Typography.list.marker_size`（默认 13，随 `from_reading`/`scaled` 与 z 同缩）；
+   `md_list` 用该 token 并对齐正文行高，缩略里圆点/序号不再大于正文。
+4. **缩略图片区点击穿透**：缩略内图片是 cpui decoration，点击会穿透到祖先容器；卡片外容器响应
+   与命中画布合并（`CardHit.clicked/pressed`），容器收到右键穿透时以画布为目标开菜单（保持
+   画布 id 稳定）。单测 `thumbnail_image_area_still_clicks_open_the_document`；样张
+   `tmp/shots/arcmd-click-image-fixed.png`（点击 ArcMD README 缩略图片区已进入文档）。
+5. **正文不变**：未新增/改动正文排版算法；`ReadingStyle.still` 仅作为缩略模块传入的通用静态
+   展示参数。离屏 `--page preview`（含 `--scale 1.5` DPI 样张 `tmp/shots/arcmd-readme-s15.png`）
+   与从宫格点击打开的 ArcMD README 正文均正常显示；若实机仍见正文空白，需按所有者具体布局/
+   主题/操作复现再定位。
+6. 复验重点：ArcMD README（及大量图片文档）缩略正文显示、图片区域点击打开、打开卡顿、列表比例；
+   工具：`shot --page gallery ...`、`cargo run --release -p aimio-app --example perf_gallery -- <dir> --enter README`
+   （实测 ArcMD README 进入帧 14.6 13.4 25.7 13.6…转场稳定 ~4.3ms）。
 
 ## 3. 交付边界与遗留
 

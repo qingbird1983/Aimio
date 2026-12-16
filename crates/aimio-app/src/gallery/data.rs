@@ -1,7 +1,7 @@
 //! 宫格数据层:卡片模型、扫描树查找、目录纸源收集、转场快照状态。
 //!
 //! 数值与行为规格见 [gallery-cards.md](docs/design/ui/gallery-cards.md)(§3.1 纸源);
-//! 缩略内容由 `gallery/thumbnail.rs` 以正文同管线实时矢量绘制(Phase-7,旧文本缩略已移除);
+//! 缩略内容由 `gallery/thumb/` 模块以正文同管线实时矢量绘制(Phase-7,旧文本缩略已移除);
 //! 渲染在 `gallery.rs`(网格)与 `gallery/card.rs`(卡片)。
 
 use aimio_i18n::t;
@@ -52,7 +52,7 @@ pub(crate) struct SnapshotState {
     /// 网格体宽(主区宽 − 行级左右边距)。
     pub(crate) body: f32,
     /// 矢量缩略参数（快照与实时页同口径）。
-    pub(crate) thumb: crate::gallery::thumbnail::ThumbParams,
+    pub(crate) thumb: crate::gallery::thumb::ThumbParams,
     /// 主区可见高度：快照只绘制到视口底，视口外卡片不参与缩略渲染。
     pub(crate) main_h: f32,
 }
@@ -61,7 +61,7 @@ pub(crate) struct SnapshotState {
 pub(crate) fn snapshot_state(
     app: &mut App,
     main_size: (f32, f32),
-    thumb: crate::gallery::thumbnail::ThumbParams,
+    thumb: crate::gallery::thumb::ThumbParams,
 ) -> SnapshotState {
     let cards: Vec<Card> = entries_for(app)
         .iter()
@@ -264,19 +264,6 @@ pub(crate) fn display_name(entry: &GalleryEntry) -> String {
         Kind::File => crate::workspace::markdown_stem(&entry.name).to_owned(),
         Kind::Directory => entry.name.clone(),
     }
-}
-
-/// 目录栈变化后回收不再会被消费的卡片缓存(`folder_docs`
-/// 原来跨目录切换只增不减,长期驻内存)。
-///
-/// 保留当前栈链(当前目录 + 祖先,面包屑返回常用)子树内的条目。转场不受影响:
-/// 旧画面在栈变化**前**(旧目录还是栈顶)由帧首捕获,新画面用新栈顶,捕获时
-/// 两者的数据都在链上;被截断分支的缓存等再次进入时按 mtime / 代次现算。
-/// 矢量缩略的解析/窗口缓存由 `gallery/thumbnail.rs` 按上限自管。
-pub(crate) fn prune_offscreen_caches(app: &mut App) {
-    let on_chain = |path: &Path| app.gallery_stack.iter().any(|top| path.starts_with(top));
-    // 纸源键 = 曾经的栈顶目录的直接子目录,恒在某次栈顶的子树内。
-    app.folder_docs.retain(|dir, _| on_chain(dir));
 }
 
 #[cfg(test)]

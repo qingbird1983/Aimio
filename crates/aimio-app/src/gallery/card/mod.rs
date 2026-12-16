@@ -14,7 +14,7 @@ use cpui::{Color, Painter, Rect, Sizing, Ui};
 use self::paper::{PAPER_H, PAPER_POSE, PAPER_W, PAPER_X};
 use super::Card;
 use super::motion::{CardSpring, GALLERY_DIP_IMPULSE};
-use super::thumbnail;
+use super::thumb as gallery_thumb;
 mod folder;
 mod paper;
 mod thumb;
@@ -63,6 +63,8 @@ impl CardButtons {
 pub(super) struct CardHit {
     /// 卡本体:点击打开、右键菜单;悬停与按下在其上。
     pub(crate) hit: cpui::Response,
+    /// 卡片点击（命中层画布或缩略内图片装饰的穿透点击都算）。
+    pub(crate) clicked: bool,
     /// 按下中(转场快照的意图登记口;§7.1)。
     pub(crate) pressed: bool,
     /// 「+」新建按钮(reveal ≥ 0.2 才可命中;§6)。
@@ -103,7 +105,7 @@ pub(super) fn card_view(
     height: f32,
     reduced: bool,
     buttons: CardButtons,
-    thumbs: Option<&mut thumbnail::ThumbLayer<'_>>,
+    thumbs: Option<&mut gallery_thumb::ThumbLayer<'_>>,
 ) -> CardHit {
     let theme = ui.theme();
     let mut pose = FolderPose {
@@ -112,7 +114,7 @@ pub(super) fn card_view(
         dip: 0.,
     };
 
-    let ((hit, hover, moving), _) = ui.column().w(width).h(height).children_with_response(|ui| {
+    let ((hit, hover, moving), r) = ui.column().w(width).h(height).children_with_response(|ui| {
         // 1) 命中层(可访问名也在它上)。绘制层随后声明,画在其上但不抢命中(passive)。
         let hit = ui
             .canvas(Sizing::FILL, Sizing::FILL)
@@ -199,18 +201,18 @@ pub(super) fn card_view(
         // 4b) 同管线矢量缩略（Phase-7 / ADR-0009）：卡纸缩略区叠一层只读元素树，
         //     纸仍由 canvas 自绘；容器禁指针，点击/悬停仍落在卡片命中层。
         if let Some(layer) = thumbs {
-            let thumbnail::ThumbLayer { state, params } = layer;
+            let gallery_thumb::ThumbLayer { state, params } = layer;
             if card.dir {
                 if let Some(front) = card.papers.first()
                     && let Some(area) = folder_thumb_area(width, height, &pose)
                     && !state.render(ui, &front.path, area, params)
                 {
-                    thumbnail::render_placeholder(ui, area);
+                    gallery_thumb::render_placeholder(ui, area);
                 }
             } else {
                 let area = document_thumb_area(width, height, pose.flap);
                 if !state.render(ui, &card.path, area, params) {
-                    thumbnail::render_placeholder(ui, area);
+                    gallery_thumb::render_placeholder(ui, area);
                 }
             }
         }
@@ -287,9 +289,19 @@ pub(super) fn card_view(
     if moving {
         ui.request_repaint();
     }
+    // 缩略内图片是 cpui decoration，点击会穿透到所属祖先容器（`r`）。命中层画布 id
+    // 保持稳定（转场/菜单挂其上）；容器收到的右键点击手动以画布为目标开菜单。
+    if r.secondary_clicked() {
+        let at = ui.pointer().unwrap_or_else(|| {
+            let rect = hit.rect();
+            (rect.x + rect.w / 2., rect.y + rect.h / 2.)
+        });
+        ui.open_context_menu_at(&hit, at);
+    }
     CardHit {
+        clicked: hit.clicked() || r.clicked(),
+        pressed: hit.pressed() || r.pressed(),
         hit,
-        pressed: hit.pressed(),
         new_doc,
         more,
     }
@@ -443,7 +455,7 @@ mod tests {
                 };
                 let hit = card_view(ui, &card, 200., 240., true, CardButtons::default(), None);
                 assert!(hit.new_doc.is_none() && hit.more.is_none());
-                if hit.hit.clicked() {
+                if hit.clicked {
                     self.clicked = true;
                 }
             }

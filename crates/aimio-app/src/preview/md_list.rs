@@ -80,7 +80,10 @@ pub(crate) fn render_list(
                             }
                         }
                         _ => {
-                            ui.text(text_marker).text_color(colors.marker);
+                            ui.text(text_marker)
+                                .text_color(colors.marker)
+                                .text_size(colors.typo.list.marker_size)
+                                .line_height(colors.typo.body.line_height);
                         }
                     }
                     ui.column()
