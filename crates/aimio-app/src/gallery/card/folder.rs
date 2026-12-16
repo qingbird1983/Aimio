@@ -241,7 +241,8 @@ pub(super) fn paint_folder(p: &mut Painter<'_>, card: &Card, pose: &FolderPose) 
         rect.w - 32.
     })
     .max(24.);
-    let name_font = Font::ui(15.).bold();
+    // 与文档卡标题同字体、同字重（常规 400；2026-12-16 所有者修订）。
+    let name_font = Font::ui(15.);
     let name = clamp_text(p, name_font, &card.name, name_width);
     p.text(name_font, (rect.x + 16., rect.bottom() - 46.), name, ink);
     p.text(
