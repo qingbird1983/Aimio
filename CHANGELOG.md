@@ -7,7 +7,22 @@
 
 ### Added
 
-- **Mermaid 流程图连线正交圆角化设计定稿（2026-12-17，Q-151，待实施）**：
+- **Mermaid 流程图连线正交圆角化（2026-12-17，Q-151，待所有者实机目测验收）**：
+  - 公共绘制层新增 `DrawItem::Polyline`（圆角折线 + 虚线样式，`paint.rs` 用二次曲线倒圆角、
+    `layout.rs` 纳入包围盒/平移）；`DiagramSpec` 新增 `edge_corner_radius`（8）、
+    `flow_rank_gap_v/h`（46/52），均随字号与缩略缩放。
+  - 原 `mermaid/flow.rs` 拆为 `mermaid/flow/`（`mod.rs` 入口组装、`graph.rs` 图模型/分层/通道、
+    `graph_algo.rs` 回边/rank/barycenter/PAV/多级虚节点拉直/子图框打包让位、`node.rs` 节点形状、
+    `route.rs` 端口与路由）：DFS 标回边 + DAG 最长路径 rank、跨层虚节点与标签 dummy、barycenter
+    层序、层间距预留标签/子图标题、PAV 交叉轴定位、子图框与跨层非成员分离；按形状边界分配分散
+    端口；六类正交圆角路径（直连/相邻层两折/多级过虚节点/回边外侧走廊/自环方括号回环/平行边
+    按标签宽度错开 bow），标签落在选定线段锚点带页面底色，箭头沿首末段方向，Solid/Dotted/Thick/
+    Hidden 与全部线头保留。
+  - 测试：`flow/tests.rs` + `flow/route_tests.rs` 共 11 条几何/属性测试（正交性与圆角/箭头方向、
+    四方向、形状端口边界、长边避让、回边走廊、自环、平行标签不重叠、线型线头、子图让位、
+    确定性与 20 节点规模、缩略缩放）；亮/暗与 TD/LR/RL/BT 离屏 shot 自查通过；
+    sequence/class/state/er/pie 连线样式不变。
+- **Mermaid 流程图连线正交圆角化设计定稿（2026-12-17，Q-151，设计定稿）**：
   - 按所有者要求立完整 Q 任务，设计规划与交接文档 [Q-151 方案](docs/design/plans/q-151-mermaid-flow-routing.md)：
     目标几何规格（canonical 主/交叉轴、四种方向、虚节点与层序、通道与标签/子图预留、PAV 交叉轴、
     端口分配与形状边界、6 类路由 + 平行边、圆角路径绘制）、文件拆分（`mermaid/flow/` 四模块）、

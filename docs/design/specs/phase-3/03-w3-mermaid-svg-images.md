@@ -87,8 +87,8 @@
 |---|---|
 | `mermaid/mod.rs` | `render_block(ui, source, colors, locale, cache)`：取可用宽度、缓存查找/布局、居中 canvas、失败显示错误 + 源码卡片；`MermaidCache`（LRU 64，键 = source + dark + 可用宽度 + 页面底色） |
 | `mermaid/parse/` | 解析器（plinth-markdown `mermaid.rs` 适配，Apache-2.0 声明）：`mod.rs` 公共/错误/分派，`flow.rs`/`sequence.rs` 子集；`parse -> Result<Diagram, MermaidError>` |
-| `mermaid/layout.rs` | 公共：`DiagramLayout { width, height, scale, items: Vec<DrawItem> }`、`DrawItem`（Fill/Outline/Polygon/Lines/Text）、标签测量与折行（用 `FontSystem`）、颜色取 `DocumentColors.diagram`、`layout(diagram, colors, available, system) -> DiagramLayout` 分派与自适应缩放 |
-| `mermaid/flow.rs` | flowchart 布局与绘制项：分层（DAG 最长路径 rank，环/不可达节点安全处理）、层内排序、四方向坐标、子图框、节点形状绘制、连线裁剪 + 箭头/虚线/线标签、自环 |
+| `mermaid/layout.rs` | 公共：`DiagramLayout { width, height, scale, items: Vec<DrawItem> }`、`DrawItem`（Fill/Outline/Polygon/Lines/Polyline/Text；`Polyline` 为圆角折线，支持圆角半径与虚线）、标签测量与折行（用 `FontSystem`）、颜色取 `DocumentColors.diagram`、`layout(diagram, colors, available, system) -> DiagramLayout` 分派与自适应缩放 |
+| `mermaid/flow/` | flowchart 布局与绘制项（Q-151 拆分：`mod.rs` 入口/组装、`graph.rs` 图模型与分层、`graph_algo.rs` 回边/rank/PAV/子图打包、`node.rs` 节点测量与形状、`route.rs` 连线路由）：canonical 主/交叉轴四方向、回边分类、虚节点与 barycenter 层序、层间通道（标签/子图标题预留）与 PAV 交叉轴、形状端口分配、六类正交圆角路由（直连/相邻弯/多级/外侧回边/自环/平行边）、标签落点与底色、子图打包让位 |
 | `mermaid/sequence.rs` | 时序图布局与绘制项：参与者框/生命线、消息箭头与文本、激活条、注释、loop/alt 等框与分隔线、autonumber、title |
 | `mermaid/pie.rs` | 饼图布局与绘制项：扇区多边形、标题、图例（色块 + 名称 + showData 数值） |
 | `mermaid/paint.rs` | `DiagramLayout` → cpui `Painter`（含缩放 `scale`：坐标 × scale、字号 × scale、线宽 × scale；文字 ascent 换算左上角） |
@@ -105,16 +105,18 @@
 
 布局细节：
 
-- **flowchart**：节点标签按最大宽 140px 折行（字宽用 `FontSystem::measure`，行高 =
-  `size * 1.4`）；节点框尺寸按标签 + padding（形状按圆/菱形等略加宽）。层（rank）：
-  去掉回边后按最长路径；无入边/不可达节点 rank 0；层内按首次出现顺序。垂直方向（TD/TB/BT）
-  每层一行、水平居中排布；水平方向（LR/RL）每层一列。层间距 `layer_gap`、节点间距 `node_gap`。
-  子图：成员节点包围盒 + `cluster_pad`，标题画在框内左上；外框在节点/连线之下。
-  连线：从源节点矩形边界到目标节点矩形边界裁出锚点（沿中心连线方向），生成 1~2 段折线/平滑
-  曲线（采样点 ≤ 24）；箭头按 `Head`（Arrow 实心三角 Polygon / Circle 空心圆 / Cross 叉）；
-  线型 Solid/Dotted（dash 2-2）/Thick（宽度 2x）/Hidden（不画）；标签画在连线中点，带
-  `page_bg` 小圆角底避免压线（`page_bg` 取 `ui.theme().background` 或由 `DocumentColors`
-  提供页面底色字段，实现时定）。
+- **flowchart**（Q-151 正文见方案 [q-151-mermaid-flow-routing](../plans/q-151-mermaid-flow-routing.md)）：
+  节点标签按最大宽 140px 折行（字宽用 `FontSystem::measure`，行高 = `size * 1.4`）；节点框尺寸按
+  标签 + padding（形状按圆/菱形等略加宽）。层（rank）：DFS 标回边后按 DAG 最长路径 + 反向收紧；
+  跨多级正向边在中间层插虚节点（带标签者插 label dummy），barycenter 交替扫描定层序，通道层间距
+  （竖 46 / 横 52，随字号/缩略缩放）为标签与子图标题预留；交叉轴 PAV 松弛 + 多级虚节点拉直 +
+  子图框与非成员跨轴打包让位。四方向在 canonical `(cross, primary)` 坐标计算后统一映射（BT/RL
+  翻转主轴）。节点按形状边界分配分散端口；连线一律**正交折线 + 圆角转弯**（半径 8·随字号/缩略缩放）：
+  同轴直连/相邻层两折弯/跨多级过虚节点/同层与回边走层外侧 corridor/自环方括号回环/平行边 bow 错开；
+  线头箭头按首末段方向（Arrow 实心三角 Polygon / Circle 空心圆 / Cross 叉）；线型
+  Solid/Dotted（圆角折线虚线 4-3）/Thick（宽度 2x）/Hidden（不画）；标签落在线段选定锚点，
+  带 `page_bg` 小圆角底避免压线。子图框为成员包围盒 + `cluster_pad` + 顶部标题 24，画在
+  节点/连线之下。序列图/类图/状态图/ER/饼图沿用原 `Lines` 直连绘制，不受影响。
 - **sequence**：参与者框宽 = max(label_w + 24, 72)、高 = label_h + 16（actor 画小人/人形
   标记或不同底色）；列 x：相邻基线间距满足框宽，再按消息/注释文本宽度向右扩张列距（保证
   跨列消息文本 `text_w + 24` 放得下）。y 从上到下：title → 参与者框 → 事件行；消息行高 34，

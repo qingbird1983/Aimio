@@ -14,6 +14,14 @@ fn reading_preferences_scale_content_and_keep_page_frame_fixed() {
     assert_eq!(default.table.row_height(), TYPOGRAPHY.table.row_height());
     assert_eq!(default.math.display_size, TYPOGRAPHY.math.display_size);
     assert_eq!(default.diagram.font_size, TYPOGRAPHY.diagram.font_size);
+    assert_eq!(
+        default.diagram.edge_corner_radius,
+        TYPOGRAPHY.diagram.edge_corner_radius
+    );
+    assert_eq!(
+        default.diagram.flow_rank_gap_v,
+        TYPOGRAPHY.diagram.flow_rank_gap_v
+    );
     assert_eq!(default.quote.gap, TYPOGRAPHY.quote.gap);
     assert_eq!(default.list.indent, TYPOGRAPHY.list.indent);
     assert_eq!(default.caption_size, TYPOGRAPHY.caption_size);
@@ -67,6 +75,8 @@ fn scaled_scales_content_and_page_frame_uniformly() {
     assert!((small.table.row_height() - base.table.row_height() * s).abs() < 0.001);
     assert!((small.math.display_size - base.math.display_size * s).abs() < 0.001);
     assert!((small.diagram.font_size - base.diagram.font_size * s).abs() < 0.001);
+    assert!((small.diagram.edge_corner_radius - base.diagram.edge_corner_radius * s).abs() < 0.001);
+    assert!((small.diagram.flow_rank_gap_h - base.diagram.flow_rank_gap_h * s).abs() < 0.001);
     assert!((small.list.indent - base.list.indent * s).abs() < 0.001);
     assert!((small.list.marker_size - base.list.marker_size * s).abs() < 0.001);
     assert!((small.list.dot_size - base.list.dot_size * s).abs() < 0.001);

@@ -14,6 +14,12 @@ pub(crate) struct DiagramSpec {
     pub(crate) layer_gap: f32,
     pub(crate) margin: f32,
     pub(crate) edge_width: f32,
+    /// 流程图连线正交折线的圆角转弯半径（逻辑像素，随字号/缩略缩放）。
+    pub(crate) edge_corner_radius: f32,
+    /// 流程图竖向层间距基线（TD/BT）。
+    pub(crate) flow_rank_gap_v: f32,
+    /// 流程图横向层间距基线（LR/RL）。
+    pub(crate) flow_rank_gap_h: f32,
     pub(crate) cluster_pad: f32,
     /// 流程图节点标签折行最大宽。
     pub(crate) node_label_max: f32,

@@ -34,6 +34,14 @@ pub(crate) enum DrawItem {
         width: f32,
         color: Color,
     },
+    /// 圆角折线（正交连线等）：转角按 `radius` 二次曲线倒圆；`dash` 给定时为 (实, 虚) 虚线。
+    Polyline {
+        points: Vec<(f32, f32)>,
+        radius: f32,
+        width: f32,
+        color: Color,
+        dash: Option<(f32, f32)>,
+    },
     /// 单行文字；`background` 给定时画圆角底（如连线标签压在线上）。
     Text {
         x: f32,
@@ -460,6 +468,11 @@ pub(crate) fn shift_to_margin(
                     include(b.0, b.1);
                 }
             }
+            DrawItem::Polyline { points, .. } => {
+                for &(x, y) in points {
+                    include(x, y);
+                }
+            }
             DrawItem::Text {
                 x,
                 baseline,
@@ -495,6 +508,12 @@ pub(crate) fn shift_to_margin(
                     a.1 += dy;
                     b.0 += dx;
                     b.1 += dy;
+                }
+            }
+            DrawItem::Polyline { points, .. } => {
+                for point in points {
+                    point.0 += dx;
+                    point.1 += dy;
                 }
             }
             DrawItem::Text { x, baseline, .. } => {
