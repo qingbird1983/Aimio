@@ -59,7 +59,7 @@ mod tests {
     #[test]
     fn scale_applies_one_ratio_to_all_typography_tokens() {
         let style = ReadingStyle::new(false, 16, 1.625);
-        assert_eq!(style.typo.list.marker_size, 13.);
+        assert_eq!(style.typo.list.marker_size, 16.);
         let params = ThumbParams {
             style,
             column: 820.,
@@ -68,7 +68,7 @@ mod tests {
         let scale = params.at(area);
         assert!(scale.style.still, "thumbnails render in static mode");
         assert!((scale.style.typo.body.size - 16.).abs() < 0.01);
-        assert!((scale.style.typo.list.marker_size - 13.).abs() < 0.01);
+        assert!((scale.style.typo.list.marker_size - 16.).abs() < 0.01);
         assert!((scale.content_w - 820.).abs() < 0.01);
     }
 }

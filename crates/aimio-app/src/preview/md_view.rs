@@ -360,7 +360,7 @@ pub(crate) fn render_block_inner(
             render_quote(ui, base, doc, node, colors, depth, links, code);
         }
         NodeKind::List { .. } => {
-            crate::preview::md_list::render_list(ui, base, doc, node, colors, depth, links, code);
+            crate::preview::md_list::render_list(ui, base, doc, node, colors, links, code);
         }
         NodeKind::Code { lang, value } => {
             if lang

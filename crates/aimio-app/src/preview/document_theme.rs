@@ -471,6 +471,9 @@ mod tests {
         );
         assert_eq!(TYPOGRAPHY.list.indent, 24.);
         assert_eq!(TYPOGRAPHY.list.item_gap, 8.);
+        assert_eq!(TYPOGRAPHY.list.marker_size, 16.);
+        assert_eq!(TYPOGRAPHY.list.dot_size, 5.5);
+        assert_eq!(TYPOGRAPHY.list.square_size, 5.);
         assert_eq!(TYPOGRAPHY.page.top, 48.);
         assert_eq!(TYPOGRAPHY.page.bottom, 140.);
         let code = &TYPOGRAPHY.code;
