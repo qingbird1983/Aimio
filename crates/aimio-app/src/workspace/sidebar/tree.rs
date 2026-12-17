@@ -37,9 +37,13 @@ fn slot_left(depth: usize) -> f32 {
     NAV_ICON_LEFT + level_shift(depth) as f32 * ROW_DEPTH_INDENT
 }
 
-/// 展开目录的发丝竖线：淡蓝主色低透明度，比中性 border 略深，叠在悬停/选中高亮上仍连续可辨。
+/// 展开目录的发丝竖线：淡蓝主色低透明度，叠在悬停/选中高亮上仍连续可辨；比图标槽中线左偏 1px。
+fn guide_x(depth: usize, icon_slot: f32) -> f32 {
+    slot_left(depth) + icon_slot / 2. - 1.
+}
+
 fn guide_color(theme: &cpui::Theme, alpha: f32) -> cpui::Color {
-    let base = if theme.is_dark() { 0.45 } else { 0.34 };
+    let base = if theme.is_dark() { 0.34 } else { 0.24 };
     theme.accent.alpha(base * alpha.clamp(0., 1.))
 }
 
@@ -363,18 +367,18 @@ fn draw_row(p: &mut cpui::Painter<'_>, row: PaintRow, full_height: f32) {
         );
     }
     let icon_slot = nav_icon_slot(&theme);
-    // 展开目录左侧的发丝竖线画在高亮之后（悬停/选中底不会盖断它）：祖先连续画满行高，
-    // 父行自己从三角下方接到行底。
+    // 展开目录左侧的发丝竖线画在高亮之后（悬停/选中底不会盖断它）：祖先连续画满行高；
+    // 父行自己不顶到图标下方，只从高亮盒下边接到行底，子行线从行顶接上。
     for &(depth, alpha) in &row.guides {
-        let x = slot_left(depth) + icon_slot / 2.;
+        let x = guide_x(depth, icon_slot);
         p.rect(Rect::new(x, 0., 1., h), guide_color(&theme, alpha));
     }
     if row.depth >= 1
         && let Some(turn) = row.merge_turn
         && turn > 0.001
     {
-        let x = slot_left(row.depth) + icon_slot / 2.;
-        let top = h / 2. + 4.;
+        let x = guide_x(row.depth, icon_slot);
+        let top = (h - 1.).max(0.);
         p.rect(
             Rect::new(x, top, 1., (h - top).max(0.)),
             guide_color(&theme, turn),

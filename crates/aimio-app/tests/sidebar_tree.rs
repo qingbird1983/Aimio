@@ -104,11 +104,11 @@ fn tree_expands_with_animation_guides_and_level_indentation() {
         "level 4 indent: sub={sub_icon_left} b={b_icon_left}"
     );
 
-    // 二级目录（资料库条目）展开后，其箭头下方发丝竖线（x=31 = 22 + 18/2）在三级子行连续；
-    // 三级目录 sub 展开的竖线在 x=47（38 + 18/2），在四级子行连续。
+    // 二级目录（资料库条目）展开后，其发丝竖线（x=30 = 22 + 18/2 - 1）在三级子行连续；
+    // 三级目录 sub 展开的竖线在 x=46（38 + 18/2 - 1），在四级子行连续。
     let bg = lum(pixel(snapshot, width, 200., b.y + 15.));
-    let ws_guide = lum(pixel(snapshot, width, 31., b.y + 15.));
-    let sub_guide = lum(pixel(snapshot, width, 47., b.y + 15.));
+    let ws_guide = lum(pixel(snapshot, width, 30., b.y + 15.));
+    let sub_guide = lum(pixel(snapshot, width, 46., b.y + 15.));
     assert!(
         (ws_guide - bg).abs() >= 5,
         "guide hairline under expanded level-2 row: guide={ws_guide} bg={bg}"
