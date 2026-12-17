@@ -64,7 +64,7 @@
 | 链接 | cpui `t.link()`：`theme.accent`，hover 下划线 | `Accent` 色，下划线仅显式写时；装饰色 Accent α.35 | `Accent` 色、常态无下划线、悬停显示下划线（cpui 现有交互保留） |
 | 键盘键帽 `kbd` | 按行内代码样式（14px 胶囊） | `system-ui` 0.84em、字重 500、`InlineText` 色；三层键帽：面 `Popover`、边框 1px `CodeBorder`、底影下移 1.5、半径 4.5、左右各外扩 3.5、高 `min(行高-1, max(15, size×0.84×1.55))` | ArcMD 键帽（cpui 本地补丁支持 run 边框/pad/半径/底影；W4 接线，W1 先做样式底座） |
 | 上下标 `sub`/`sup` | 普通文本 | 0.72em；sub 基线下移 0.18em、sup 上移 0.35em | ArcMD（cpui 本地补丁：run 字号比例 + 基线偏移；W4 接线） |
-| 脚注引用 | Unicode 上标数字 + 链接 | 0.72em Accent 色 | 0.72em、Accent 色链接（保留现有上标数字机制） |
+| 脚注引用 | Unicode 上标数字 + 链接 | 0.72em Accent 色 | 0.72em（普通数字 + 基线偏移 −0.35em 上标）、`link` 色链接（2026-12-17 Q-150：Unicode 上标字形过小，改用普通数字缩放上标） |
 | 行内图片 | `🖼 alt` 链接占位 | — | 保持 |
 
 ### 2.4 列表与引用

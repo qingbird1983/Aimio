@@ -10,7 +10,7 @@
 ### ① 脚注（`preview/footnote.rs` + `md_view` 脚注 URL 最小接线）
 
 - `FootnoteIndex`：每条脚注记录**全部引用顶层块索引**（`ref_blocks: Vec<usize>`，按出现顺序，同块多次引用也保留）；`ref_block(number, index)` 按引用序号查块；`definition_info` 返回 `(编号, 引用次数)`。
-- 定义渲染：`render_definition(ui, base, doc, node, colors, links, code)` 保留编号行，定义内子块逐个经 `md_view::render_block` 递归（多段落、列表、引用、代码块完整块级渲染），末尾每个引用各输出一个 `↩` 内部链接。
+- 定义渲染：`render_definition(ui, base, doc, node, colors, links, code)` 左侧 36z 标记列（2026-12-17 Q-150 按 ArcMD 改为编号 + 每个引用的 `↩` 回链链接色 12z，与正文首行同行），定义内子块在其右侧逐个经 `md_view::render_block` 递归（多段落、列表、引用、代码块完整块级渲染）。
 - 回链 URL：`aimio://footnote/ref/<number>/<index>` → `LinkClick::FootnoteRef { number, index }` → `OutlineMap.link_jump = footnotes.ref_block(number, index)`；正文引用仍 `aimio://footnote/def/<number>`。
 - 单测/布局测试：`footnote.rs` 多引用记录；`tests/w4_content.rs` 定义多段落+列表分块排列、两处引用各自回链跳回对应引用块。
 

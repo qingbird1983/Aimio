@@ -105,7 +105,7 @@ impl FootnoteIndex {
     }
 }
 
-/// 上标数字（Unicode 上标字符拼接，支持多位数）。
+/// 上标数字（Unicode 上标字符拼接，支持多位数；行内公式源码层沿用）。
 pub(crate) fn superscript(number: u32) -> String {
     const DIGITS: [char; 10] = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
     number
@@ -143,7 +143,8 @@ fn collect_refs(node: &Node, block_index: usize, index: &mut FootnoteIndex) {
     }
 }
 
-/// 渲染 `FootnoteDefinition` 块：编号 + 定义内各块递归 + 每个引用各一个 `↩` 回链。
+/// 渲染 `FootnoteDefinition` 块：左侧 36z 标记列（编号 + 每个引用的 `↩` 回链，链接色）
+/// 与正文首行同行（ArcMD 口径），正文各块在其右侧递归渲染。
 pub(crate) fn render_definition(
     ui: &mut cpui::Ui<'_>,
     base: &Path,
@@ -158,42 +159,37 @@ pub(crate) fn render_definition(
         _ => return,
     };
     let info = code.footnotes.definition_info(identifier);
-    ui.row()
-        .w_fill()
-        .gap(6. * colors.typo.body.size / 16.)
-        .children(|ui| {
-            if let Some((number, _)) = info {
-                ui.text(format!("{number}.")).text_color(colors.caption);
+    let z = colors.typo.body.size / 16.;
+    ui.row().w_fill().items_start().children(|ui| {
+        if let Some((number, count)) = info {
+            let element = ui
+                .rich_text::<String>(|t| {
+                    let run = t.text(format!("{number}"));
+                    let _ = run.text_color(colors.link);
+                    for index in 0..count {
+                        let _ = t.text(" ");
+                        let run = t.link("↩", format!("{FOOTNOTE_REF_PREFIX}{number}/{index}"));
+                        let _ = run.text_color(colors.link);
+                    }
+                })
+                .w(36. * z)
+                .line_height(colors.typo.body.line_height)
+                .text_size(12. * z);
+            if !colors.still
+                && let Some(url) = element.selectable().clicked_key()
+            {
+                click_link(&url, links);
             }
-            ui.column()
-                .w_fill()
-                .gap(colors.typo.block_gap)
-                .children(|ui| {
-                    for child in node.children() {
-                        render_block(ui, base, doc, child, colors, 0, links, code);
-                    }
-                    if let Some((number, count)) = info
-                        && count > 0
-                    {
-                        let element = ui
-                            .rich_text::<String>(|t| {
-                                for index in 0..count {
-                                    if index > 0 {
-                                        t.text(" ");
-                                    }
-                                    t.link("↩", format!("{FOOTNOTE_REF_PREFIX}{number}/{index}"));
-                                }
-                            })
-                            .line_height(colors.typo.body.line_height)
-                            .text_size(colors.typo.body.size);
-                        if !colors.still
-                            && let Some(url) = element.selectable().clicked_key()
-                        {
-                            click_link(&url, links);
-                        }
-                    }
-                });
-        });
+        }
+        ui.column()
+            .w_fill()
+            .gap(colors.typo.block_gap)
+            .children(|ui| {
+                for child in node.children() {
+                    render_block(ui, base, doc, child, colors, 0, links, code);
+                }
+            });
+    });
 }
 
 #[cfg(test)]

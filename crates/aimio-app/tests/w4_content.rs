@@ -127,9 +127,9 @@ fn highlight_renders_background_and_footnotes_jump_both_ways() {
     let all_links = links(&harness);
     let superscript = all_links
         .iter()
-        .find(|(name, _)| name.contains('¹'))
+        .find(|(name, _)| name.trim() == "1")
         .map(|(_, rect)| *rect)
-        .unwrap_or_else(|| panic!("footnote link ¹ not found: {all_links:?}"));
+        .unwrap_or_else(|| panic!("footnote link 1 not found: {all_links:?}"));
     harness.click_at((
         superscript.x + superscript.w / 2.0,
         superscript.y + superscript.h / 2.0,
@@ -336,11 +336,20 @@ fn footnote_definition_renders_paragraphs_and_lists_as_blocks() {
             .cloned()
             .unwrap_or_else(|| panic!("label {needle} not found: {labels:?}"))
     };
-    assert!(
-        labels.iter().any(|(name, _)| name == "1."),
-        "definition number label renders: {labels:?}"
-    );
     let (first_name, first) = find("第一段脚注文字");
+    let (_, marker) = labels
+        .iter()
+        .find(|(name, _)| name.contains('↩') && name.contains('1'))
+        .cloned()
+        .unwrap_or_else(|| panic!("definition marker with backlink not found: {labels:?}"));
+    assert!(
+        (marker.y - first.y).abs() < 0.5,
+        "definition marker and first paragraph share the first line: {marker:?} {first:?}"
+    );
+    assert!(
+        first.x > marker.x,
+        "definition body starts right of the marker gutter: {first:?} {marker:?}"
+    );
     let (second_name, second) = find("第二段脚注文字");
     let (_, item_a) = find("列表项甲");
     let (_, item_b) = find("列表项乙");
@@ -382,9 +391,9 @@ fn repeated_footnote_reference_backlinks_jump_to_each_occurrence() {
 
     let superscript = links(&harness)
         .into_iter()
-        .find(|(name, _)| name.contains('¹'))
+        .find(|(name, _)| name.trim() == "1")
         .map(|(_, rect)| rect)
-        .unwrap_or_else(|| panic!("footnote link ¹ not found: {:?}", links(&harness)));
+        .unwrap_or_else(|| panic!("footnote link 1 not found: {:?}", links(&harness)));
     harness.click_at((
         superscript.x + superscript.w / 2.0,
         superscript.y + superscript.h / 2.0,

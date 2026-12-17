@@ -2,24 +2,30 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-17（会话主题：**Q-149 任务列表复选框样式精修**）
+- 更新：2026-12-17（会话主题：**Q-150 脚注引用与定义行精修**）
 
 ## 当前状态（对照 roadmap 看板）
 
-- 治理级别：T2（标准）· 模板版本：v2.1。Phase-1~7 完成；**Q-143 / Q-146 / Q-147 / Q-148 已所有者
-  实机验收关行**；**Q-142 缩略图运行时仍待所有者实机复验**（ArcMD README 正文显示/打开卡顿/列表比例）。
-- **Q-149 已实施，待所有者实机目测**（2026-12-17；AI 自检 passed）：
-  - 任务框 16z 方框、圆角 4z（ArcMD 口径），x=0 左缘对齐标记列左缘（16z 框 + 8z 到正文）；
-  - 未完成：`Path::rounded_rect` + `stroke_path` 居中 1z `task_border` 细描边，四边等宽（替代旧
-    外层填色+内层背景覆盖，修复两边粗两边细/圆角不均）；已完成：`link` 浅蓝实心底 + 白色圆头
-    对勾（Path 描边），完成项文本仍 `task_done` 灰 + 删除线；
-  - spec phase-6 §2.4 / visual-baseline 同步；pitfall P-035。
-- **Q-148 已落地并所有者实机验收通过**（2026-12-17，roadmap 关行）：高亮内嵌加粗/斜体/代码等
-  行内样式（`aimio-md` 容器级 `==` 配对）；文档粗体字重 700 命中真实 Bold 字面（P-034）。
-- **Q-147 已落地并所有者实机验收通过**（2026-12-17，roadmap 关行）：列表标记对齐 ArcMD（自绘
-  实心圆/空心圆/方块 + 有序十进制/小写字母/罗马数字 + 24z 缩进 + 首行顶对齐）。
-- **Q-146 已落地并所有者实机验收通过**（2026-12-17，roadmap 关行）：页面切换转场覆盖主页/资料库、
-  侧栏点击、最近打开、文档/宫格面包屑回退；方案
+- 治理级别：T2（标准）· 模板版本：v2.1。Phase-1~7 完成；**Q-143 / Q-146 / Q-147 / Q-148 /
+  Q-149 已所有者实机验收关行**；**Q-142 缩略图运行时仍待所有者实机复验**（ArcMD README 正文
+  显示/打开卡顿/列表比例）。
+- **Q-150 已实施，待所有者实机目测**（2026-12-17；AI 自检 passed）：
+  - 正文脚注引用不再用 Unicode 上标字符（字体自带字形极小≈6px）；改普通数字 0.72em +
+    基线上移 0.35em（`TextRun::font_scale` / `baseline_shift`），沿用 `link` 色与点击跳转；
+    `superscript()` 仅保留给行内公式源码层（`math/inline_source.rs`）。
+  - 脚注定义行按 ArcMD 口径：左侧 36z 标记列在同一行显示 `编号 ↩…`（12z、`link` 色，每个引用
+    仍各一个可点 `↩` 回链），正文在其右侧起排（`ui.row().items_start()`），修复旧版编号被行垂直
+    居中错位/回链另起一行的问题。
+  - 测试：`tests/w4_content.rs` 更新脚注引用名 `1`、定义 marker 与正文首行同行断言 + 多处回链
+    往返跳转；spec phase-6 §2.3 / 04-w4-details、visual-baseline 已更新。
+- **Q-149 已落地并所有者实机验收通过**（2026-12-17，roadmap 关行）：任务框 16z/圆角 4z，
+  未完成 `stroke_path` 细边，已完成 `link` 浅蓝实心 + 白对勾（P-035）。
+- **Q-148 已落地并所有者实机验收通过**（2026-12-17）：高亮内嵌加粗/斜体/代码等行内样式
+  （`aimio-md` 容器级 `==` 配对）；文档粗体 700 命中真实 Bold 字面（P-034）。
+- **Q-147 已落地并所有者实机验收通过**（2026-12-17）：列表标记对齐 ArcMD（自绘圆/空心圆/方块 +
+  有序十进制/小写字母/罗马数字 + 24z 缩进 + 首行顶对齐，P-033）。
+- **Q-146 已落地并所有者实机验收通过**（2026-12-17）：页面切换转场覆盖主页/资料库、侧栏点击、
+  最近打开、文档/宫格面包屑回退；方案
   [plans/q-146-page-transitions.md](../docs/design/plans/q-146-page-transitions.md)。
 - **Q-145 已实施**（2026-12-17；AI 自检 passed；**所有者已确认实机流畅暂无问题**）：
   `gallery/thumb/prefetch.rs` 状态驱动预取；`ThumbStore` 条数 128 / 字节 12 MiB / 文档空闲 5 min /
@@ -38,17 +44,18 @@
 
 ## 上轮完成了什么（3~5 条）
 
-- Q-149：`preview/md_list.rs` `task_checkbox` 重写为 16z/4z 圆角框 + `stroke_path` 居中描边 +
-  蓝实心白对勾；Q-149 文档：roadmap 行 + Q-148 关行、spec phase-6 §2.4、visual-baseline、CHANGELOG、
-  pitfall P-035、本卡。
-- Q-149 门禁：`cargo fmt`、`clippy --workspace --all-targets -- -D warnings`、
+- Q-150：`preview/md_inline.rs` 脚注引用改普通数字 0.72em 上标偏移；`preview/footnote.rs`
+  `render_definition` 改左侧 36z 标记列（编号 + 回链链接色，与正文首行同行）；移除旧末行回链块。
+- Q-150 测试/文档：`tests/w4_content.rs` 脚注断言更新；roadmap Q-150 行 + Q-149 关行、spec phase-6
+  §2.3 / 04-w4-details、visual-baseline、CHANGELOG、本卡。
+- Q-150 门禁：`cargo fmt`、`clippy --workspace --all-targets -- -D warnings`、
   `cargo test --workspace --locked`（36 目标全过）、`check-size`、`check-secrets`。
-- 前序 Q-148（已验收）：`aimio-md/src/node.rs` 高亮容器级跨节点配对、粗体 700。
 
 ## 下一步（下会话从这里开工）
 
-1. **Q-149 实机目测**：所有者看验收用「排版语法演示.md」任务列表的未完成细边方框/已完成蓝底白勾
-   （亮暗主题）；通过后 roadmap 关行。如需灯光蓝底蓝勾风格（ArcMD 淡蓝）可按反馈换配色。
+1. **Q-150 实机目测**：所有者看验收用「排版语法演示.md」脚注引用上标数字清晰度、定义行
+   `1 ↩↩ 正文…` 同行排布与点击回链（亮暗主题）；通过后 roadmap 关行。若需调上标字号（当前 0.72em）/
+   标记列宽（36z）按反馈微调。
 2. **Q-145**：流畅性已确认；**后期做内存缓存效果验证**（TTL/字节上限/辅助缓存释放后实机内存回落）
    并补验收记录。
 3. **UI 精修轮**：按所有者逐项反馈调主页/概览等布局与视觉并走 standards/10 所有者目测；行为改动按
@@ -63,7 +70,7 @@
 
 ## 未决问题
 
-- Q-149 实机目测；Q-145 内存缓存效果验证（后期待办）；Q-142 复验。
+- Q-150 实机目测；Q-145 内存缓存效果验证（后期待办）；Q-142 复验。
 - Phase-8 布局/页面 UI 精修清单待所有者安排（功能方向通过）；主页收藏形态；资料库概览数据源（延后）。
 - 既有框架限制续：cpui `ui.image` 转场首帧不渲染、目录停靠需窗宽 ≥1660、滚轮滑行手感；阅读固定
   像素不随系统文本缩放。
@@ -78,42 +85,39 @@
 
 - **自测入口**：行为/UI 改动先看 standards/07 §6 义务与 §7 配方；`cargo xtask selfcheck [--perf] [--shots]`
   一键收口；新离屏页登记 `tests/common::PAGES` 自动进亮暗冒烟。
+- **Q-150 脚注**：引用用普通数字 `font_scale(0.72).baseline_shift(-0.35)`（别再用 Unicode 上标
+  字符，字形过小）；`superscript()` 只留给公式源码层；定义行走 `ui.row().items_start()` + 左侧
+  `w(36z)` rich_text 标记列（编号 + 每个引用 `t.link("↩", ..)`，`colors.link`）+ 右侧正文 column；
+  `w4_content` 测引用链接名为 `"1"`（不再是 `¹`）。
 - **Q-149 任务框**：canvas 内圆角边框走 `Path::rounded_rect` + `stroke_path`（路径向内缩
-  `stroke/2`），别再用外层填色+内层背景覆盖（P-035）；框 16z/圆角 4z，左缘 x=0 在 24z 标记列内。
-- **Q-148 高亮/粗体**：`split_highlights` 是容器级 Atom 扫描（Text 区间 + `==` 标记 + 不透明 Node），
-  非 `Text`/非原文一致节点整体保留；文档粗体用 700（真实 Bold）；别改回 600，cpui 会合成描边发虚
-  （P-034）；UI 字重仍守 400 规则。
+  `stroke/2`），别再用外层填色+内层背景覆盖（P-035）；框 16z/圆角 4z、`link` 浅蓝底 + 白勾。
+- **Q-148 高亮/粗体**：`split_highlights` 是容器级 Atom 扫描；文档粗体用 700（真实 Bold），别改回
+  600（cpui 会合成描边发虚，P-034）；UI 字重仍守 400 规则。
 - **Q-147 列表渲染**：标记列宽 = `ListSpec.indent`（24z），嵌套靠内容列自然累积，勿再加
   `pl(indent*depth)`；列表项行必须 `.items_start()`（`ui.row()` 默认垂直居中，P-033）；层级取
-  `colors.list_depth`，子块用 `item_style.list_depth = level + 1`；有序长序号用固定列 + 内部文本
-  `.absolute().right(6z).top(0)`（别用 `min_w`/`w_fill` 会推正文列或折行）；颜色 `colors.marker`。
+  `colors.list_depth`；有序长序号用固定列 + 内部文本 `.absolute().right(6z).top(0)`；颜色
+  `colors.marker`。
 - **离屏快捷键**：`Harness::with(offscreen(...))` 不会装应用 keymap；走 `common::open` 或手动
   `harness.ctx.set_keymap(aimio_app::default_keymap())`（P-031）。
 - **自检图**：`--shots` 输出到 `tmp/shots/selfcheck/`；金图门禁默认不启（standards/10 §5）。
 - **Q-146 转场**：`render_over` 调用必须在 `title_bar::root` 的固定定位容器里始终声明、条件放内部
   （P-032）；`render_over` 主区底色只在 `target == Target::Snapshot` 时画；文档正文不做快照；
-  `snapshot::capture` 对 `!can_capture(app)` 提前返回 None；`view_key` 失配时 `cancel_snapshot`；
-  仅 Settings 时 `cancel_all`。集成测试用 `TRANSITION_LOCK` + 像素探针/树元素存在性。
+  `view_key` 失配时 `cancel_snapshot`；仅 Settings 时 `cancel_all`。
 - **Q-145 缩略预取/释放**：触发在 `thumb/prefetch::poll`（由 `rebuild::poll_rebuild(app, ui)` 帧首调用）；
   预取状态挂在 `ThumbStore.prefetch`（勿往顶到 600 行的 `app.rs` 加字段）；后台禁 tokio；释放后
-  `seen_library`/`seen_workspace` 不复位，别在淘汰后自动重扫；`ThumbStore` 字段用 `total_bytes`、
-  测试用 `aux_cleared()`；`doc_bytes = source.len()*2 + 2048`。
-- **Phase-8 侧栏**：`ui.list` 虚拟列表默认行高就是 `theme.row_height`（不要再 `.row_height(30)` 二次
-  缩放）；行用 `canvas(...).aria_role(TreeItem).aria_label(label)` 保测试/无障碍名称；滚动条槽用
-  `.scrollbar_gutter()`；右键菜单挂在行 canvas response 上（内层使用 `sidebar_row::menu_items`）；
-  资料库头点击区分：左侧本地 x≤20 走箭头折叠（只改 `library_expanded`），右侧 36px 走 `+` 添加文件夹，
-  中部进概览。
-- **离屏自检**：`offscreen("home"|"library-overview", ...)` 必须 `Startup::Empty` 防启动策略自动打开
-  最近文档覆盖分组表面；`home` 的 `--path` 会塞一条 `config.recent` 样本。
+  `seen_library`/`seen_workspace` 不复位，别在淘汰后自动重扫；`doc_bytes = source.len()*2 + 2048`。
+- **Phase-8 侧栏**：`ui.list` 虚拟列表默认行高就是 `theme.row_height`；行用
+  `canvas(...).aria_role(TreeItem).aria_label(label)`；滚动条槽用 `.scrollbar_gutter()`；资料库头
+  点击区分：左侧本地 x≤20 折叠，右侧 36px `+`，中部进概览。
+- **离屏自检**：`offscreen("home"|"library-overview", ...)` 必须 `Startup::Empty`；`home` 的
+  `--path` 会塞一条 `config.recent` 样本。
 - **右栏表面**：`App.active_surface()` 优先级 Settings > Home > LibraryOverview > LibraryContent；
-  `open_document` 入口先 `enter_library_content()`；`render_over` 已放宽到除 Settings 外所有表面；
+  `open_document` 入口先 `enter_library_content()`；`render_over` 覆盖除 Settings 外所有表面；
   仅 `ActiveSurface::Settings` 时 `transition::cancel_all`。
-- **设置页返回**：`open_settings()` 存 `settings_return`，侧栏底部设置/快捷键/返回都走
-  `toggle_settings/close_settings`，别再直接写 `main_view = Document`。
-- **权限/只读延后**：本轮不做门禁、不限制编辑/导出；别按旧设计稿 §2.6/§6.4 提前接只读。
-- **配置 v7**：`FORMAT_VERSION = 7`；新增 `favorites`/分组配置等需另行设计是否升版。**改文案只改
-  `.ftl`**，改完跑 `cargo test -p aimio-i18n`。
-- **缓存/体量/分层**：新缓存挂显式 App 状态；源文件 600 行上限（`typography.rs` 553、`md_view.rs` 557、
-  `document_theme.rs` 565、`app.rs` 596、`tree.rs` 562，接近上限先拆）；设计稿 ≤500 行/篇、账本
-  ≤300 行/篇；cpui 只在 `aimio-app`；禁 tokio；HTTP 唯一 ureq；原文仅保存写回，导出有守卫。
+- **设置页返回**：`open_settings()` 存 `settings_return`，走 `toggle_settings/close_settings`。
+- **权限/只读延后**：本轮不做门禁、不限制编辑/导出。
+- **配置 v7**：`FORMAT_VERSION = 7`；改文案只改 `.ftl` 并跑 `cargo test -p aimio-i18n`。
+- **缓存/体量/分层**：源文件 600 行上限（`typography.rs` 553、`md_view.rs` 557、
+  `document_theme.rs` 565、`app.rs` 596、`tree.rs` 562）；cpui 只在 `aimio-app`；禁 tokio；HTTP
+  唯一 ureq；原文仅保存写回，导出有守卫。
 - **收尾三件套**：重写 CONTEXT + 沉淀 pitfalls + `check-size`/`check-secrets`（Git Bash 执行）。

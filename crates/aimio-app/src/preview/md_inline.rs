@@ -10,7 +10,7 @@ use aimio_md::{Document, Node, NodeKind};
 use cpui::RichTextUi;
 
 use crate::preview::document_theme::ReadingStyle;
-use crate::preview::footnote::{FOOTNOTE_DEF_PREFIX, FootnoteIndex, superscript};
+use crate::preview::footnote::{FOOTNOTE_DEF_PREFIX, FootnoteIndex};
 use crate::preview::html::HtmlCache;
 
 /// 错误/无障碍文案里引用的源样本截断：只保留开头 200 字符（审计 16 备忘，
@@ -329,11 +329,13 @@ fn render_one_run(
         }
         NodeKind::FootnoteReference { identifier, .. } => {
             if let Some(number) = footnotes.number(identifier) {
-                let run = t.link(
-                    superscript(number),
-                    format!("{FOOTNOTE_DEF_PREFIX}{number}"),
-                );
-                apply_style(run, colors, style, true);
+                // 普通数字 + 0.72em 上标偏移（Unicode 上标字符字形过小、几乎不可见）。
+                let run = t.link(number.to_string(), format!("{FOOTNOTE_DEF_PREFIX}{number}"));
+                let run = apply_emphasis(run, colors, style);
+                let _ = run
+                    .text_color(colors.link)
+                    .font_scale(0.72)
+                    .baseline_shift(-0.35);
             } else {
                 let run = t.text(doc.slice(node));
                 apply_style(run, colors, style, false);
