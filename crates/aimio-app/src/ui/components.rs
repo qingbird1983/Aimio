@@ -123,8 +123,11 @@ pub(crate) fn toolbar_button(
     icon: cpui::IconName,
     tooltip: impl std::fmt::Display,
 ) -> cpui::Response {
+    // cpui 按钮的图标外框 = 字号 + 2;字号 +3 得到 18 外框(可见约 14~15px),与导航行图标同观感。
+    let font = ui.theme().font_size + 3.;
+    let icon_box = font + 2.;
     if icon == cpui::IconName::More {
-        return more_button(ui, 32., 15., tooltip);
+        return more_button(ui, 32., icon_box, tooltip);
     }
     let (response, _) = ui
         .column()
@@ -135,6 +138,7 @@ pub(crate) fn toolbar_button(
         .children_with_response(|ui| {
             ui.button("")
                 .ghost()
+                .font_size(font)
                 .icon(icon)
                 .icon_only()
                 .tooltip(tooltip)
@@ -195,7 +199,8 @@ pub(crate) fn sidebar_toggle_button(
 fn paint_sidebar_toggle(p: &mut Painter<'_>, collapsed: bool, color: Color) {
     let (w, h) = p.size();
     let (cx, cy) = (w / 2., h / 2.);
-    let u = 15. / 24.;
+    // 与同排 toolbar_button 图标外框(字号 + 5 = 18)同档,墨迹约 13.5px。
+    let u = (p.theme().font_size + 5.) / 24.;
     let at = |x: f32, y: f32| (cx + (x - 12.) * u, cy + (y - 12.) * u);
     let half = 9. * u;
     let radius = 2. * u;
