@@ -49,6 +49,7 @@ pub(crate) fn debug_log(msg: &str) {
 pub(crate) fn open(app: &mut App, dir: PathBuf) {
     // 统一成去掉 `\\?\` 的绝对路径:宫格栈与侧栏树用同一种写法。
     let dir = crate::workspace::plain(&dir);
+    let is_workspace = app.workspaces.iter().any(|root| root == &dir);
     app.gallery_stack.clear();
     match crate::workspace::workspace_root_for(&dir, &app.workspaces) {
         Some(root) => {
@@ -64,11 +65,16 @@ pub(crate) fn open(app: &mut App, dir: PathBuf) {
                 }
             }
         }
-        None => app.gallery_stack.push(dir),
+        None => app.gallery_stack.push(dir.clone()),
     }
     app.enter_library_content();
     app.main_view = MainView::Gallery;
     app.gallery_scroll_reset = true;
+    if is_workspace {
+        app.gallery_thumbs
+            .borrow_mut()
+            .request_workspace(dir.clone());
+    }
     sync_tree(app);
     crate::gallery::transition::start(app);
 }

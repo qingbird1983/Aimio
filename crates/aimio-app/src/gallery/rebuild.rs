@@ -75,9 +75,16 @@ pub(crate) fn cards_for(app: &mut App, now: f64, waker: cpui::Waker) -> Vec<Card
     }
 }
 
-/// 帧首收割后台重建结果:目录 / 扫描代次 / 语言仍匹配才替换缓存;线程异常退出
+/// 帧首收割后台重建结果 + 缩略图按需预取/空闲释放（Q-145）。
+pub(crate) fn poll_rebuild(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    let now = ui.elapsed().as_secs_f64();
+    crate::gallery::thumb::prefetch::poll(app, ui);
+    poll_cards(app, now);
+}
+
+/// 收割后台重建结果:目录 / 扫描代次 / 语言仍匹配才替换缓存;线程异常退出
 /// 自愈释放通道(不卡后续重建)。
-pub(crate) fn poll_rebuild(app: &mut App, now: f64) {
+fn poll_cards(app: &mut App, now: f64) {
     let Some(rx) = app.gallery_rebuild_rx.as_ref() else {
         return;
     };

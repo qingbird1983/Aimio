@@ -2,45 +2,35 @@
 
 > 模板文件:每轮会话收尾**整体重写**本卡(覆盖式,不追加),≤ 150 行(规则见 `.agents/README.md`)。
 
-- 更新:2026-12-17(会话主题:**Q-144 AI 自测体系落地** · **侧栏 UI 精修首轮**)
+- 更新:2026-12-17(会话主题:**Q-145 宫格缩略图按需预取与缓存释放**)
 
 ## 当前状态(对照 roadmap 看板)
 
 - 治理级别:T2(标准)· 模板版本:v2.1。Phase-1~7 完成;**Q-143 已所有者实机验收关行**;
   **Q-142 缩略图运行时仍待所有者实机复验**(ArcMD README 正文显示/打开卡顿/列表比例)。
+- **Q-145 已实施,待所有者实机验收**(2026-12-17;AI 自检 passed):`gallery/thumb/prefetch.rs`
+  状态驱动预取(主页/折叠资料库不预取;展开资料库预热所有工作区第一层=根文档+文件夹卡前纸;
+  点击工作区递归预热该工作区文档,上限 128 篇);`ThumbStore` 条数 128 / 字节 12 MiB / 文档
+  空闲 5 min / 全局空闲 10 min 清辅助渲染缓存,帧内节流淘汰 + 预约唤醒,释放后不自动重扫。
+  方案 [plans/q-145-gallery-thumb-prefetch.md](../docs/design/plans/q-145-gallery-thumb-prefetch.md)。
 - **Phase-8 进行中 · 功能方向已通过**(2026-12-17 所有者实机确认功能与方向通过;AI 自检 passed):
   侧栏「主页/资料库」分组 + 自研虚拟行(`ui.list` + `canvas`) + 主页简单页(欢迎区 + 最近打开) +
   资料库概览占位 + 分组↔右栏绑定与入口显隐 + 设置返回保留表面;离屏 `home`/`library-overview`。
   **布局与页面 UI 仍需精修,由所有者后续安排**(pages.md 相关行保持 L1,未代判 L2;不做未经安排的顺手精修)。
-  **2026-12-17 首轮侧栏 UI 精修已落地(待所有者实机验收)**:主侧栏树行、底部「设置」入口与设置页左下
-  「返回」统一到设置页左导航(cpui `sidebar_item`)标准——高亮左右各 14 / 内高 28 / 圆角 4 / 内边距 8、
-  图标外框 18(字号+5,可见墨迹约 13.5,对齐 Winc 观感;cpui `icon.rs` 本地补丁把 ≤20px 图标描边封顶 1.25px,别随放大变粗)/ 间隔 4(图标槽左缘 22、文字左缘 44)、悬停前景 0.036 / 选中前景 0.072(亮暗一致),
-  主侧栏取消额外滚动条槽(右侧 14 留白即槽);新增 `tests/sidebar_standard.rs` 亮暗像素/几何断言。
-  **2026-12-17 目录树细化已落地(待所有者实机验收;映射已按所有者澄清)**:一级=顶部「资料库」分组
-  (`ShoppingBag` + 图标/三角合并;点击状态机:未选中资料库时首次点击选中并切资料库概览、不展开,已在概览后
-  再点切换展开/折叠;行尾常显独立 `icon_button` 加号=添加文件夹,带圆形悬停气泡+tooltip,点击不触发行点击;
-  选中概览时顶栏隐藏添加文件夹图标),新启动默认主页+树全部折叠到一级分组(`Startup::LastWorkspace` 不展开;
-  离屏 `fresh` 页),二级=资料库条目(同效+`Folder`,
-  点击展开/折叠,展开后文件夹图标切 `FolderOpen`);一级/二级不缩进左对齐(x=22),三级起每级 +16;二级及
-  更深目录展开箭头下 1px 淡蓝发丝竖线(亮 0.24/暗 0.34,槽中线左偏 1px,画在高亮之后不断线,父行段从高亮下边
-  起不顶图标);
-  展开/折叠行高与三角旋转动效(`ui.local` 按路径 Presence+分组 Presence、`ui.list` estimated 行高 +
-  外层 overflow_hidden 裁剪);新增 `tests/sidebar_tree.rs` + model 折叠中行保留单测。
-  **2026-12-17 分组交互/启动态修订已落地(待所有者实机验收)**:资料库分组头首次点击(非概览)=选中资料库+
-  切资料库概览且不展开,已在概览时点击切换展开/折叠;概览时顶栏隐藏添加文件夹图标,分组行尾 `+` 为常显
-  `icon_button`(圆形悬停气泡+悬停提示气泡,点击开选文件夹对话框,不触发行点击);新启动默认主页且树全部
-  折叠到一级分组(`App::new` Home + library_expanded=false;`Startup::LastWorkspace` 不再展开);离屏新增
-  `fresh` 自检页;`tests/layout.rs` 覆盖启动态/点击顺序/顶栏按钮数/行尾 `+`。
-  **2026-12-17 设置「启动时打开」改为分组选项(待所有者实机验收)**:`Startup` 改为 `Home`(默认)/`Library`,
-  旧配置 last_document/last_workspace/empty 迁移为主页;通用设置页用 `components::icon_select` 带图标下拉
-  (主页 `Home` / 资料库 `ShoppingBag`,当前项打勾,后续新分组补一行);启动 Library 进资料库概览、树保持折叠;
-  离屏 `fresh-library` + layout/config 测试。
-  **三大块图标标准(顶栏 / 侧栏 / 菜单面板,`icon-system.md` §3.1)**:菜单面板(右键/卡片三点/顶栏更多)
-  图标外框 18、描边 1.25,默认浅灰、悬停/聚焦/子菜单展开/选中到前景(危险 danger,勾选 accent);
-  本地 cpui 补丁在 `ui/sidebar.rs`、`ui/icon.rs`(≤20px 描边封顶 1.25)、`ui/menu.rs`(菜单图标颜色/18 外框/
-  子菜单箭头/`icon_lit`),换机需带;新增 `tests/menu_icons.rs` 亮暗悬停对比断言。
+  **2026-12-17 侧栏 UI 精修/目录树细化/分组交互/设置启动项已落地(待所有者实机验收)**:
+  树行、底部「设置」入口与设置页左下「返回」统一到设置页左导航(cpui `sidebar_item`)标准——高亮
+  左右各 14 / 内高 28 / 圆角 4 / 内边距 8、图标外框 18(≤20px 描边封顶 1.25px,cpui `ui/icon.rs`
+  本地补丁)/ 间隔 4、悬停前景 0.036 / 选中前景 0.072,主侧栏取消额外滚动条槽;一级「资料库」分组
+  (`ShoppingBag` + 图标/三角合并;未选中时首点选中并切概览不展开,概览后再点切展开/折叠;行尾 `+`
+  常显 `icon_button` 添加文件夹,不触发行点击;概览时顶栏隐藏添加文件夹);二级=资料库条目
+  (同效+`Folder`,展开后 `FolderOpen`);新启动默认主页且树全部折叠(`Startup::Home` 默认,旧配置
+  迁移主页;设置页「启动时打开」用 `components::icon_select` 选 Home/Library,离屏 `fresh`/
+  `fresh-library`);一级/二级不缩进左对齐(x=22),三级起每级 +16,二三级展开箭头下 1px 淡蓝发丝竖线;
+  `tests/sidebar_standard.rs` / `tests/sidebar_tree.rs` / `tests/menu_icons.rs` / layout/config 测试已补。
+  **三大块图标标准(顶栏 / 侧栏 / 菜单面板,`icon-system.md` §3.1)**:菜单面板图标外框 18、描边
+  1.25,默认浅灰、悬停/聚焦/子菜单展开/选中到前景(危险 danger,勾选 accent);本地 cpui 补丁在
+  `ui/sidebar.rs`、`ui/icon.rs`、`ui/menu.rs`,换机需带。
   **所有者裁决:只读模式、权限门禁、导出译文限制暂不生效,延后到知识库阶段**;主页收藏后续细调。
-  ADR-0010 / 合同 / 设计稿 / research 17 已落位;阶段报告、50k 性能实测、键控/焦点/无障碍按精修安排取舍。
 - **Q-144 AI 自测体系已落地**:standards/07 §6 自测义务 + §7 配方;`tests/common` 工具箱;
   离屏页亮暗冒烟矩阵(17 页);IME compose / 全局快捷键 / 文件对话框打桩用例;perf p95≤16.7ms 非零退出;
   `cargo xtask selfcheck [--perf] [--shots]` 一键自检(本机已跑通 `--perf --shots`)。
@@ -48,32 +38,30 @@
 
 ## 上轮完成了什么(3~5 条)
 
-- 测试底座:standards/07 增补 §6/§7、根 AGENTS 挂接、`tests/common/mod.rs`(Fixture/open/wait_until/
-  label/rgb_at/ink_pixels/count_rgb/PAGES)、`tests/smoke_pages.rs`、`tests/input_and_dialogs.rs`;
-  `aimio_app::default_keymap()` 供离屏 Harness 补装快捷键表(坑见 P-031)。
-- 自检执行:perf/perf_gallery 改 p95 预算超限退出 1;新增 `xtask/src/selfcheck.rs` + `.cargo/config.toml`
-  的 `xtask` 别名(Git Bash 自动解析,避免 Windows WSL bash 占位)。
-- 文档:roadmap Q-144 行 + 轻量决策日志、CHANGELOG、本卡、P-031。
-- 调研结论(Gitee/Github 两套 cpui tools 一致):tools/ 四个上游自用目录不搬;自测核心继续用 cpui-test。
+- Q-145 实施:`gallery/thumb/prefetch.rs`(触发状态机/后台工作线程/流式批回传/代次取消)、
+  `state.rs`(容量 128 + 字节 12 MiB + TTL 5/10 min + `maybe_evict`/`next_cleanup_in`/
+  `request_workspace`/`insert_prefetched` + 单测)、`rebuild::poll_rebuild(app, ui)` 帧首转发、
+  `gallery::open` 登记工作区请求。
+- Q-145 文档:方案 `docs/design/plans/q-145-gallery-thumb-prefetch.md`(草稿已删)、phase-7.1 生命周期改注、
+  roadmap Q-145 行、CHANGELOG、本卡。
 
 ## 下一步(下会话从这里开工)
 
-1. **UI 精修轮(进行中)**:首轮侧栏统一标准已落地待所有者实机验收;后续按所有者逐项反馈调主页/概览
-   等布局与视觉并走 standards/10 所有者目测;行为改动按 standards/07 §6 补测。
-   侧栏后续动视觉一律复用 `tokens::NAV_*` / `nav_fill` / `nav_icon_slot` 与 `components::nav_action_row`,
-   别再加回 `row_fills` / `RADIUS_ITEM` 或 `.scrollbar_gutter()`(会挤窄树行高亮)。
-2. Phase-8 W4 欠项:侧栏键盘/焦点/无障碍(用 `common` + `focused`/role 断言)、50k 侧栏性能场景、
+1. **Q-145 实机验收**:所有者确认展开资料库/点击工作区首屏流畅度与空闲内存回落;通过后 roadmap 关行。
+2. **UI 精修轮(进行中)**:侧栏统一标准待所有者实机验收;后续按所有者逐项反馈调主页/概览等布局
+   与视觉并走 standards/10 所有者目测;行为改动按 standards/07 §6 补测。侧栏后续动视觉一律复用
+   `tokens::NAV_*` / `nav_fill` / `nav_icon_slot` 与 `components::nav_action_row`,别再加回
+   `row_fills` / `RADIUS_ITEM` 或 `.scrollbar_gutter()`(会挤窄树行高亮)。
+3. Phase-8 W4 欠项:侧栏键盘/焦点/无障碍(用 `common` + `focused`/role 断言)、50k 侧栏性能场景、
    阶段报告 `docs/design/specs/phase-8/report.md`;Q-142 复验仍悬挂。
-3. 后续分组/权限:知识库阶段一并启权限门禁/只读/导出限制;主页收藏、概览数据源、我的项目/其它仓库、
+4. 后续分组/权限:知识库阶段一并启权限门禁/只读/导出限制;主页收藏、概览数据源、我的项目/其它仓库、
    自定义分组(另立 ADR/配置升版)。
-4. 测试体系可选后续:存量测试逐步迁 `common`(不一次性重写);其余 cpui-test 能力按需补(剪贴板已覆盖、
-   `motion(true)` 已有用例);金图 `assert_snapshot` 默认不启(需 ADR)。
-5. 债务清点:`briefs/` 100、`tmp/` 超限(本地目录,非阻断);layout.rs 偶发 flake 备忘
-   `translation_refills_translated_text` 全量并行偶发超时(未复现)。
+5. 测试体系可选后续:存量测试逐步迁 `common`;其余 cpui-test 能力按需补;金图默认不启(需 ADR)。
+   债务:`briefs/` 100、`tmp/` 超限(本地目录,非阻断);layout.rs 偶发 flake 备忘。
 
 ## 未决问题
 
-- Q-142 复验(见上)。
+- Q-145 实机验收;Q-142 复验(见上)。
 - Phase-8 布局/页面 UI 精修清单待所有者安排(功能方向通过);主页收藏形态;资料库概览数据源(延后)。
 - 既有框架限制续:cpui `ui.image` 转场首帧不渲染、目录停靠需窗宽 ≥1660、`Switch` 硬切;滚轮滑行手感;
   阅读固定像素不随系统文本缩放。
@@ -91,10 +79,15 @@
 - **离屏快捷键**:`Harness::with(offscreen(...))` 不会装应用 keymap;走 `common::open` 或手动
   `harness.ctx.set_keymap(aimio_app::default_keymap())`(P-031)。
 - **自检图**:`--shots` 输出到 `tmp/shots/selfcheck/`;金图门禁默认不启(standards/10 §5)。
+- **Q-145 缩略预取/释放**:触发在 `thumb/prefetch::poll`(由 `rebuild::poll_rebuild(app, ui)` 帧首调用);
+  预取状态挂在 `ThumbStore.prefetch`(勿往顶到 600 行的 `app.rs` 加字段);后台禁 tokio;释放后
+  `seen_library`/`seen_workspace` 不复位,别在淘汰后自动重扫;`ThumbStore` 字段用 `total_bytes`、
+  测试用 `aux_cleared()`;`doc_bytes = source.len()*2 + 2048`。
 - **Phase-8 侧栏**:`ui.list` 虚拟列表默认行高就是 `theme.row_height`(不要再 `.row_height(30)` 二次缩放);
-  行用 `canvas(...).aria_role(TreeItem).aria_label(label)` 保测试/无障碍名称;滚动条槽用 `.scrollbar_gutter()`;
-  右键菜单挂在行 canvas response 上(内层使用 `sidebar_row::menu_items`);资料库头点击区分:左侧
-  本地 x≤20 走箭头折叠(只改 `library_expanded`),右侧 36px 走 `+` 添加文件夹,中部进概览。
+  行用 `canvas(...).aria_role(TreeItem).aria_label(label)` 保测试/无障碍名称;滚动条槽用
+  `.scrollbar_gutter()`;右键菜单挂在行 canvas response 上(内层使用 `sidebar_row::menu_items`);
+  资料库头点击区分:左侧本地 x≤20 走箭头折叠(只改 `library_expanded`),右侧 36px 走 `+` 添加文件夹,
+  中部进概览。
 - **离屏自检**:`offscreen("home"|"library-overview", ...)` 必须 `Startup::Empty` 防启动策略自动打开最近
   文档覆盖分组表面;`home` 的 `--path` 会塞一条 `config.recent` 样本。
 - **右栏表面**:`App.active_surface()` 优先级 Settings > Home > LibraryOverview > LibraryContent;

@@ -5,9 +5,10 @@
 //! （`preview::md_view` 等）只作为被调用的渲染器，不持有缩略状态、不做缩略缓存，
 //! 仅接收本模块传入的 `ReadingStyle`（缩放后的 `Typography` + 只读静态模式）。
 //!
-//! 缓存在进程生命周期内常驻 `App.gallery_thumbs`（与转场快照共享同一
-//! `Rc<RefCell<ThumbStore>>`），不随宫格目录切换、视图切换或打开文档清空。
+//! 缓存挂 `App.gallery_thumbs`（与转场快照共享同一 `Rc<RefCell<ThumbStore>>`）：
+//! 按需后台预取 + 空闲 TTL / 字节与条数上限主动释放（Q-145）。
 
+pub(crate) mod prefetch;
 pub(crate) mod render;
 pub(crate) mod scale;
 pub(crate) mod state;

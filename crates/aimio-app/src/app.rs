@@ -534,7 +534,7 @@ impl cpui::App for App {
         // 侧栏扫描结果落地(每帧收割一次后台扫描)。
         crate::workspace::sidebar::poll_scan(self);
         // 宫格周期刷新的后台重建落地(过期卡片续用,落地帧替换——审计 13·28)。
-        crate::gallery::rebuild::poll_rebuild(self, ui.elapsed().as_secs_f64());
+        crate::gallery::rebuild::poll_rebuild(self, ui);
         // 设置页后台探测结果(测试连接 / 拉取模型 / 目录更新)。
         crate::settings::settings_probe::poll(self);
         // 代理自动检测与连通测试的结果收割(及自动模式首次检测)。
