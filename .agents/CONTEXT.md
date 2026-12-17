@@ -2,55 +2,35 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-18（会话主题：**Q-156 设置页「显示」分区与按功能类显示格式筛选——实现完成，待所有者实机验收**）
+- 更新：2026-12-18（会话主题：**Q-156 设置页「显示」分区与显示格式筛选——已所有者实机验收；多格式选择器弹窗分类列表记 backlog**）
 
 ## 当前状态（对照 roadmap 看板）
 
 - 治理级别：T2（标准）· 模板版本：v2.1。Phase-1~7 完成并验收；Phase-8 核心切片已所有者实机验收。
-- Q-155（2026-12-18 已验收）：首个可安装版本、`.md` 关联、外部单文档收起侧栏（细节见 git 与方案）。
-- **Q-156（2026-12-18 实现完成，待所有者实机验收）**：设置页新增「显示」分区 + 资料库显示格式筛选。
-  - 设置页：`Section::Display`（通用/外观/**显示**/模型/翻译/文档库/快捷键/关于，`IconName::Eye`）；
-    `settings/settings_display.rs` 按功能类卡片，本轮「资料库」卡：多选 `.md 文档（含 .markdown）`
-    （`cpui::ui.checkbox`，默认勾选，来自 `ContentFormat::AVAILABLE`），下方说明目录规则 + 全不选提示；
-    勾选变化 → 写 `config.display.library.formats` → `save_config` → `app.scan_epoch += 1`。
-  - 配置（`aimio-config/src/display.rs`）：`ContentFormat::{Md}`（`AVAILABLE` 与默认值/设置页共用）、
-    `SectionDisplay { formats }`、`DisplaySettings { library }` 挂 `Config.display`；缺字段默认 `[md]`，
-    未知格式逐项跳过、空数组保持全不选、非数组回默认；**不升 `FORMAT_VERSION`（仍 7）**。
-  - 过滤（`aimio-app/src/workspace/filter.rs`）：`format_of`（`.md`/`.markdown` → Md，不区分大小写）/
-    `is_selected` / `filter_outcome` / `ensure_visible` + `Visibility`（`App::visibility` 缓存：
-    key = scan_epoch + formats + keep_dirs + locators(宫格栈顶、当前文档父目录)；`visible` 供读取）。
-    文件只留所选格式；目录保留当且仅当过滤后子树非空或 `keep.iter().any(|k| k.starts_with(dir))`
-    （祖先链保留）；`formats` 为空返回空树；新建目录经 `file_ops::create_folder` 登记 `keep_new_dir`。
-  - 接入点：侧栏 `sidebar/model.rs`（新增 `RowKind::LibraryFormatEmpty` 提示行；`build_rows` 追加
-    `formats_empty: bool` 参数；无工作区时仍先显示无工作区空态）与 `tree.rs`（render 先 `ensure_visible`；
-    点提示行 → 设置「显示」分区）；宫格 `data.rs`（`entries_under` 读 `app.visibility.visible`；
-    `entries_for`/`snapshot_state` 调用前 ensure；`collect_folder_docs`/`folder_docs_from_walk`/
-    `walk_selected_files` 按所选格式且缓存随 `scan_epoch` 失效）、`rebuild.rs`（`cards_for` ensure；
-    后台重建传 formats，静默期结果按 epoch 校验）、`gallery/mod.rs`（空卡片且全不选 → 提示 + 「去设置勾选」
-    按钮；`breadcrumb` 的 `exit_anchor` 前 ensure）、`thumb/prefetch.rs`（读可见树；`start_prefetch` 带 formats）；
-    `sidebar::remove_workspace` 提升 `scan_epoch` 使缓存立即失效。
-  - 文案：`settings.ftl` `settings-display*`（中英）；`workspace.ftl` `sidebar-library-formats-empty` /
-    `workspace-gallery-formats-empty` / `workspace-gallery-formats-empty-action`（中英）。
-  - 自检：`boot::offscreen` 支持 `--page settings/display` 与后缀 `+formats-empty`
-    （`settings/display+formats-empty`、`gallery+formats-empty` 已入 `common::PAGES` 冒烟）；
-    `tests/display_filter.rs` 2 条行为测试（设置勾选→树过滤/空态提示/回流设置、宫格过滤/空选引导）；
-    `workspace::filter` 5 条单测；config 3 条测试；既有 `layout::clicking_a_workspace_folds_the_other`
-    的空目录子项改为 `.md` 文件（空目录现按规则隐藏）。
-  - 证据：`cargo fmt --all`、`cargo clippy --workspace --all-targets -- -D warnings`、
-    `cargo test --workspace --locked` 全通过；Git Bash `check-size` / `check-secrets` 通过；
-    亮/暗 shot 自查（`tmp/shots/q156-*.png`：设置页显示默认/全不选/暗色、宫格过滤/全不选、
-    文档+侧栏空态）。
-  - 文档：方案 [q-156-section-display-filter.md](docs/design/plans/q-156-section-display-filter.md)（§11 实施记录）·
-    roadmap §1.1（Q-156 进行中待验收）/ §4 / §3.1 / §3.3 · `docs/design/ui/pages.md` 设置页行 ·
-    `docs/architecture/02-app-modules.md` · `CHANGELOG.md`。
+- Q-155（2026-12-18 已验收）、**Q-156（2026-12-18 已验收）**：Q-156 设置页「显示」分区 + 资料库显示格式筛选，
+  所有者实机验收通过（"完美通过"）；实现细节见方案 §11 与提交 `4a0a53f`：
+  - 设置页 `Section::Display`（`settings/settings_display.rs`）按功能类卡片；本轮「资料库」卡多选
+    `.md 文档（含 .markdown）`（默认勾选，来自 `ContentFormat::AVAILABLE`），全不选提示；勾选变更写
+    `config.display.library.formats` 并 `scan_epoch += 1`。
+  - 配置 `aimio-config/src/display.rs` + `Config.display`：缺字段默认 `[md]`、未知格式跳过、空数组保持
+    全不选、非数组回默认；不升 `FORMAT_VERSION`。
+  - 过滤 `aimio-app/src/workspace/filter.rs` + `App::visibility`：`ensure_visible` 缓存（key：`scan_epoch` +
+    formats + keep_dirs + locators）→ `visible`；文件只留所选格式，目录递归剪枝，新建目录（`keep_new_dir`）
+    与当前目录及祖先例外；空 selection 空树。侧栏 `RowKind::LibraryFormatEmpty`、宫格空态按钮引导去设置；
+    宫格纸源/缩略预取/快照同源；`remove_workspace` 提升 `scan_epoch`。
+  - 自检：`cargo fmt` / `clippy -D warnings` / `cargo test --workspace --locked` / `check-size` /
+    `check-secrets` 通过；`tests/display_filter.rs` 2 条行为测试 + `workspace::filter` 5 条单测 + config 3 条；
+    `smoke_pages` 三新页；亮暗 shot 已自查（`tmp/shots/q156-*.png`）。
+  - 验收备注（所有者）：当前一个格式直接勾选可接受；**未来多格式后格式选择器应改为按钮 + 弹窗面板，
+    面板内按「文档类 / 图片类 / 代码类」三类分组列表勾选**（已记 roadmap §3.1 backlog，方案 §6/§11）。
 
 ## 下一步（新会话从这里开工）
 
-1. **等所有者实机验收 Q-156**（打开设置→显示→取消/勾选 .md，观察资料库树与宫格；新建文件夹例外；
-   全不选 → 侧栏/宫格「去设置勾选」引导；点击回设置）。
+1. **无待验收任务**；等所有者指派下一轮方向。
 2. Phase-8 剩余（待所有者安排）：布局/页面 UI 精修、50k 性能实测、阶段报告。
 3. 悬挂项：图片覆盖精修另行开版；权限门禁/只读模式与设置页只读｜读写选择顺延至知识库阶段
-   （见 Q-156 §6）；多格式查看与显示（`.txt`/图片/PDF）触发条件见 roadmap §3.1；Q-098 CI/更新通道等外部条件。
+   （见 Q-156 §6）；多格式查看与显示（`.txt`/图片/PDF）触发条件见 roadmap §3.1；**多格式落地时同时做
+   「显示格式选择器弹窗分类列表」backlog**；Q-098 CI/更新通道等外部条件。
 4. 审计 18 有意保留：`==` 未配对 O(N²)；API key 明文（DPAPI 产品决策）。
 
 ## 未决问题 / 已知边界

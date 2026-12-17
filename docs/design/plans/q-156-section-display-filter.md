@@ -1,6 +1,6 @@
 # 方案：Q-156 设置页「显示」分区与按功能类的显示格式筛选
 
-- 状态：实现完成（2026-12-18 所有者确认 4 项决策；AI 自检通过，待所有者实机验收）
+- 状态：已验收（2026-12-18 所有者实机验收通过：设置页显示分区、格式过滤、空态引导）
 - 日期：2026-12-18
 - 关联：[roadmap §1.1](../roadmap/00-roadmap.md) · [Phase-8 设计稿 §2.6/§6.4](../specs/phase-8/00-sidebar-sections.md) ·
   [调研 17](../research/17-sidebar-sections-tree-eval.md) · [architecture/02](../../architecture/02-app-modules.md) ·
@@ -142,6 +142,10 @@ pub struct DisplaySettings {
   `workspace::filter::format_of` 识别扩展名、`workspace::scan` 收该格式文件、显示名/卡片/打开链路按格式
   分派、`ContentFormat::AVAILABLE` 加入该格式 → 设置页「显示」自动多出一个勾选项（已有配置默认不勾）。属多格式
   查看器的独立设计，不在本轮；backlog 已登记触发条件。
+- **表单 UI 升级方向（2026-12-18 所有者验收时确定，记 backlog）**：格式只有一个时保持直接的勾选列表；
+  等支持多格式（开放第二个格式）后，把「显示」分区的格式勾选改成**一个按钮 → 弹窗面板**，面板内按
+  **文档类 / 图片类 / 代码类** 三类分组列出可选格式（列表勾选）。`ContentFormat` 届时补类别字段供分组，
+  不改变 `config.display` 的存储形态（仍是格式列表）。
 - **其他分组**：分组上线时在 `DisplaySettings` 加字段、确定默认格式（建议 `[Md]`），设置页自动多一张
   卡片；浏览滤波按当前 `active_section` 取对应配置（本轮所有浏览都在资料库，故路径固定读 `library`）。
 - **只读 / 读写权限选择**（本轮不做，仅记录设计）：沿用 Phase-8 §2.6 的 `Capabilities`，对每个功能类
@@ -202,3 +206,6 @@ pub struct DisplaySettings {
   `cargo test --workspace --locked`、`check-size` / `check-secrets`（Git Bash）通过；亮/暗 shot 自查
   （设置页显示默认/全不选、宫格过滤/全不选、文档+侧栏空态）。
 - 边界：知识库/仓库等未来分组卡片、多格式查看与权限选择/门禁未做（按 §2 不做与 §6 顺延）。
+- 所有者验收（2026-12-18）：**通过**（"完美通过"）。验收备注：当前只有一个格式时直接勾选可接受，但未来
+  格式多了直接铺勾选不好看；多格式落地时应改为弹窗按钮 + 弹窗面板按「文档类 / 图片类 / 代码类」三类列表
+  勾选（已记 roadmap §3.1 backlog，见 §6）。
