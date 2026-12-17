@@ -310,7 +310,11 @@ fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
         } => PaintRow {
             label: label.clone(),
             truncated: *truncated,
-            icon: Some(IconName::Folder),
+            icon: Some(if *expanded {
+                IconName::FolderOpen
+            } else {
+                IconName::Folder
+            }),
             depth: row.depth,
             leading_chevron: None,
             merge_turn: Some(turn_of(ctx.shown, root, *expanded)),
@@ -329,7 +333,11 @@ fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
             label: name.clone(),
             truncated: false,
             icon: Some(if *kind == Kind::Directory {
-                IconName::Folder
+                if *expanded {
+                    IconName::FolderOpen
+                } else {
+                    IconName::Folder
+                }
             } else {
                 IconName::FileText
             }),
@@ -500,5 +508,72 @@ fn activate(app: &mut App, path: PathBuf, is_dir: bool) {
         app.sidebar_selected = Some(path.clone());
         app.main_view = crate::app::MainView::Document;
         app.open_document(path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::workspace::sidebar::model::{RowKey, RowKind};
+
+    #[test]
+    fn folder_icons_switch_to_open_when_expanded() {
+        let (shown, selected) = (HashMap::new(), None);
+        let ctx = PaintContext {
+            shown: &shown,
+            selected_path: &selected,
+            content_selected: false,
+            home_selected: false,
+            library_overview_selected: false,
+            library_current: false,
+            library_turn: 0.,
+        };
+        let path = PathBuf::from("dir");
+        for expanded in [false, true] {
+            let expected = Some(if expanded {
+                IconName::FolderOpen
+            } else {
+                IconName::Folder
+            });
+            let ws = Row {
+                key: RowKey::Workspace(path.clone()),
+                kind: RowKind::Workspace {
+                    root: path.clone(),
+                    label: "dir".into(),
+                    expanded,
+                    truncated: false,
+                },
+                depth: 1,
+                scale: 1.,
+                guides: Vec::new(),
+            };
+            let dir = Row {
+                key: RowKey::Entry(path.clone()),
+                kind: RowKind::Entry {
+                    path: path.clone(),
+                    name: "dir".into(),
+                    kind: Kind::Directory,
+                    expanded,
+                },
+                depth: 2,
+                scale: 1.,
+                guides: Vec::new(),
+            };
+            assert_eq!(paint_row(&ws, &ctx).icon, expected);
+            assert_eq!(paint_row(&dir, &ctx).icon, expected);
+        }
+        let file = Row {
+            key: RowKey::Entry(path.clone()),
+            kind: RowKind::Entry {
+                path,
+                name: "a.md".into(),
+                kind: Kind::File,
+                expanded: false,
+            },
+            depth: 3,
+            scale: 1.,
+            guides: Vec::new(),
+        };
+        assert_eq!(paint_row(&file, &ctx).icon, Some(IconName::FileText));
     }
 }
