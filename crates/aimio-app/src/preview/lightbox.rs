@@ -4,9 +4,12 @@
 use aimio_i18n::t;
 use cpui::{Color, CursorIcon, IconName, Key, Ui};
 
+use std::path::PathBuf;
+
 use crate::app::App;
-use crate::preview::md_image::ImageContent;
+use crate::preview::md_image::decode::{self, DecodedImage, ScaleTo};
 use crate::preview::md_image::svg;
+use crate::preview::md_image::{ImageContent, ImageError};
 
 const MASK: u32 = 0x000000;
 const MASK_ALPHA: f32 = 0.78;
@@ -17,6 +20,8 @@ const ZOOM_STEP: f32 = 0.25;
 const WHEEL_ZOOM: f32 = 0.002;
 /// 1x 适配视口时四周留白。
 const FIT_MARGIN: f32 = 48.0;
+/// lightbox 按需补解码的高清上限（长边像素）：3× 放大仍清晰，单张 ≤ 约 26 MB。
+const HI_RES_MAX_EDGE: u32 = 2560;
 
 struct Item {
     content: ImageContent,
@@ -25,6 +30,10 @@ struct Item {
     pan: (f32, f32),
     /// 拖动：按下时的 pointer 与当时的 pan。
     drag: Option<((f32, f32), (f32, f32))>,
+    /// 本地源路径：当前位图被缩过时用于后台补高清。
+    source: Option<PathBuf>,
+    hi_res: Option<std::sync::mpsc::Receiver<Result<DecodedImage, ImageError>>>,
+    hi_res_started: bool,
 }
 
 /// lightbox 会话状态（`App.lightbox`）。
@@ -38,13 +47,16 @@ impl Lightbox {
         self.open.is_some()
     }
 
-    pub(crate) fn open(&mut self, content: ImageContent, alt: String) {
+    pub(crate) fn open(&mut self, content: ImageContent, alt: String, source: Option<PathBuf>) {
         self.open = Some(Item {
             content,
             alt,
             zoom: MIN_ZOOM,
             pan: (0.0, 0.0),
             drag: None,
+            source,
+            hi_res: None,
+            hi_res_started: false,
         });
     }
 
@@ -90,6 +102,24 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let Some(mut item) = app.lightbox.open.take() else {
         return;
     };
+    poll_hi_res(&mut item);
+    if !item.hi_res_started
+        && item.source.is_some()
+        && matches!(&item.content, ImageContent::Bitmap(raster) if raster.is_downscaled())
+    {
+        item.hi_res_started = true;
+        if let Some(path) = item.source.clone() {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let waker = ui.waker();
+            std::thread::spawn(move || {
+                let result =
+                    decode::load_file_scaled_raw(&path, Some(ScaleTo::Edge(HI_RES_MAX_EDGE)));
+                let _ = tx.send(result);
+                waker.wake();
+            });
+            item.hi_res = Some(rx);
+        }
+    }
     let (ww, wh) = ui.window_size();
     let scroll = ui.input().scroll;
     if scroll != 0.0 {
@@ -241,10 +271,26 @@ fn overlay_button(
     response.clicked()
 }
 
+fn poll_hi_res(item: &mut Item) {
+    let Some(rx) = &item.hi_res else {
+        return;
+    };
+    match rx.try_recv() {
+        Ok(Ok(decoded)) => {
+            item.content = decoded.into_content();
+            item.hi_res = None;
+        }
+        Ok(Err(_)) | Err(std::sync::mpsc::TryRecvError::Disconnected) => item.hi_res = None,
+        Err(std::sync::mpsc::TryRecvError::Empty) => {}
+    }
+}
+
 fn draw_item(ui: &mut Ui<'_>, item: &Item, draw_w: f32, draw_h: f32, scale: f32) {
     match &item.content {
-        ImageContent::Bitmap(bitmap) => {
-            ui.image(bitmap).size(draw_w, draw_h).alt(item.alt.clone());
+        ImageContent::Bitmap(raster) => {
+            ui.image(raster.bitmap())
+                .size(draw_w, draw_h)
+                .alt(item.alt.clone());
         }
         ImageContent::Gif(animation) => {
             if let Some(frame) = animation.frames.first() {

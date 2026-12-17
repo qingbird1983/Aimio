@@ -14,13 +14,14 @@ use cpui::Ui;
 
 use crate::preview::document_theme::ReadingStyle;
 use crate::preview::lightbox::Lightbox;
-use crate::preview::md_image::decode;
+use crate::preview::md_image::decode::{self, DecodedImage, ScaleTo};
 use crate::preview::md_image::gif::GifPlayer;
-use crate::preview::md_image::{ImageContent, ImageOptions, draw_content, render_placeholder};
+use crate::preview::md_image::{
+    ImageContent, ImageOptions, display_max_px, draw_content, render_placeholder,
+};
 
-/// 解码位图内存预算（同本地图缓存口径，审计 16·1）：超过即按最近使用淘汰旧条目；
-/// 单张超预算的大图走 `oversized` 单槽，避免每帧重读重解码磁盘缓存文件。
-const REMOTE_IMAGE_CACHE_BYTES: usize = 64 * 1024 * 1024;
+/// 解码位图内存预算（只存显示尺寸后收紧到 16 MiB；单张超预算走 oversized 单槽）。
+const REMOTE_IMAGE_CACHE_BYTES: usize = 16 * 1024 * 1024;
 /// 同时在飞的下载线程上限（审计 16·13）：一屏滚过大量未缓存图时不再瞬间
 /// spawn 成百线程压满代理/触发远端限流；超限 URL 记入 `deferred`，下次渲染时重试。
 const REMOTE_IMAGE_MAX_INFLIGHT: usize = 4;
@@ -157,6 +158,7 @@ pub(crate) fn render(
     player: &mut GifPlayer,
 ) {
     // 单张超预算的大图常驻专用槽位：同 URL 命中直接复用，不重复解码。
+    let max_px = display_max_px(ui, colors, options);
     if let Some((cached_key, _)) = &remote.oversized
         && cached_key == url
     {
@@ -171,7 +173,9 @@ pub(crate) fn render(
             return render_state(ui, url, alt, colors, remote, options, lightbox, player);
         };
         if let Some(bytes) = aimio_update::read_cached_remote_image(&cache_root, url) {
-            match decode::decode_bytes(&bytes) {
+            match decode::decode_bytes_scaled_raw(&bytes, Some(ScaleTo::Width(max_px)))
+                .map(DecodedImage::into_content)
+            {
                 Ok(content) => remote.insert_ready(url, content),
                 Err(error) => {
                     // 缓存命中只验大小不验内容（审计 18·8）：解码失败说明文件损坏
@@ -215,10 +219,14 @@ pub(crate) fn render(
     let update = match remote.entries.get(url) {
         Some(Entry::Pending(rx)) => match rx.try_recv() {
             Ok(Ok(path)) => Some(match std::fs::read(&path) {
-                Ok(bytes) => match decode::decode_bytes(&bytes) {
-                    Ok(content) => Ok(content),
-                    Err(error) => Err(error.message()),
-                },
+                Ok(bytes) => {
+                    match decode::decode_bytes_scaled_raw(&bytes, Some(ScaleTo::Width(max_px)))
+                        .map(DecodedImage::into_content)
+                    {
+                        Ok(content) => Ok(content),
+                        Err(error) => Err(error.message()),
+                    }
+                }
                 Err(error) => Err(error.to_string()),
             }),
             Ok(Err(reason)) => Some(Err(reason)),
@@ -251,7 +259,16 @@ fn render_state(
     if let Some((cached_key, content)) = &remote.oversized
         && cached_key == url
     {
-        return draw_content(ui, content.clone(), alt, options, colors, lightbox, player);
+        return draw_content(
+            ui,
+            content.clone(),
+            alt,
+            options,
+            colors,
+            lightbox,
+            player,
+            None,
+        );
     }
     match remote.entries.get(url) {
         Some(Entry::Ready(ready)) => draw_content(
@@ -262,6 +279,7 @@ fn render_state(
             colors,
             lightbox,
             player,
+            None,
         ),
         Some(Entry::Pending(_)) => {
             let message = t!("preview-image-loading");
@@ -378,7 +396,7 @@ mod tests {
         // 名义字节数 = bytes：宽 bytes/4 个像素 × 4 字节/像素（测试值均为 4 的倍数）。
         let bitmap =
             cpui::Bitmap::from_rgba((bytes / 4) as u32, 1, vec![255u8; bytes]).expect("bitmap");
-        ImageContent::Bitmap(bitmap)
+        ImageContent::Bitmap(crate::preview::md_image::Raster::new(bitmap))
     }
 
     /// 审计 16·1：预算超限时按最近使用淘汰旧 Ready 条目——App 级会话不再随

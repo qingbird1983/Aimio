@@ -7,6 +7,17 @@
 
 ### Added
 
+- **内存占用优化：图片按显示尺寸解码与缓存释放（2026-12-17，Q-154，待所有者实机验收）**：
+  - 根因（[research/19](docs/design/research/19-memory-image-audit-2026-12-17.md)）：130 MB 主要来自
+    原始分辨率 RGBA 常驻缓存（cpui README 两张 2080×3000 PNG = 49.9 MB/份，正文与缩略图两套 `ImageCache`
+    各一份 ≈100 MB），本地图片还在 UI 线程同步解码（宫格首帧 +223 ms），并非矢量缩略图（仅 +2.4 MB）。
+  - 本地位图改为后台线程按显示尺寸解码（面积均值缩小、保留原图尺寸供布局/lightbox；8M 像素兜底，
+    并发上限 2），未就绪先显示加载占位，完成 `waker` 唤醒；`ImageCache` 按 `(来源, 目标像素宽)` 分键、
+    预算 16 MiB/16 条（单张超限独占一条）；GIF 帧按同比例缩；远程图预算 64→16 MiB 并按显示尺寸解码。
+  - lightbox 打开缩小图时后台补解码长边 ≤2560 高清（关闭即释放）；SVG 矢量链路与宫格矢量缩略图不变。
+  - 实测离屏探针（同 `F:\Warehouse\Github\cpui`）：宫格根 76→34 MB、README 预览 71→25 MB、
+    宫格带图 66→23 MB；宫格带图首帧 373→151 ms（与纯文本持平）。新增解码缩放 / 缓存键与预算 /
+    GIF 缩放测试；见 [Q-154 方案](docs/design/plans/q-154-image-memory.md)。
 - **每包 README 补齐收口（2026-12-17，Q-153 治理小件）**：补 `crates/aimio-app/README.md`
   （crate 说明书：用途 / 用法 / 领域分区 / 依赖边界，与 AGENTS.md 的协作纪律互补）与顶层
   `aimio-md/README.md`（入口薄壳说明：薄壳职责、build.rs 版本资源、构建命令）；

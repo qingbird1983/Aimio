@@ -1,12 +1,15 @@
-//! 块级图片（Phase-3 W3）：本地/data/远程来源解析、解码缓存（含 SVG 子集 / GIF 首帧）与绘制。
+//! 块级图片（Phase-3 W3 / Q-154）：本地/data/远程来源解析、按显示尺寸解码缓存
+//! （含 SVG 子集 / GIF 帧缩小）与绘制。
 
+mod cache;
 pub(crate) mod decode;
 pub(crate) mod gif;
 pub(crate) mod remote;
 pub(crate) mod svg;
 
+pub(crate) use cache::{CacheLookup, ImageCache};
+
 use aimio_i18n::t;
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -14,15 +17,10 @@ use cpui::{Bitmap, CursorIcon, IconName, Ui};
 
 use crate::preview::document_theme::ReadingStyle;
 use crate::preview::lightbox::Lightbox;
+use crate::preview::md_image::decode::{DecodedImage, ScaleTo};
 use crate::preview::md_inline::resolve_image;
 
-/// 解码缓存上限：按条目与字节双封顶。
-const IMAGE_CACHE_MAX_ENTRIES: usize = 32;
-const IMAGE_CACHE_MAX_BYTES: usize = 64 * 1024 * 1024;
-/// SVG 文档按固定估算体积计入缓存预算。
-const SVG_CACHE_BYTES: usize = 4096;
-
-/// 图片解码错误（占位提示用本地化文案）。
+/// 解码错误（占位提示用本地化文案）。
 #[derive(Debug, Clone)]
 pub(crate) enum ImageError {
     /// SVG 子集外元素/特性。
@@ -49,10 +47,53 @@ impl ImageError {
     }
 }
 
-/// 已解码图片内容（位图或可绘制 SVG 文档；`Clone` 廉价）。
+/// 位图内容：`size` 恒为原图像素尺寸（排版 / lightbox 适配口径），`bitmap` 可已在解码时
+/// 按显示尺寸缩小；常驻内存只按缩小后的像素计。
+#[derive(Clone)]
+pub(crate) struct Raster {
+    bitmap: Bitmap,
+    size: (u32, u32),
+}
+
+impl Raster {
+    pub(crate) fn new(bitmap: Bitmap) -> Self {
+        let (width, height) = bitmap.size();
+        Self {
+            bitmap,
+            size: (width, height),
+        }
+    }
+
+    /// 以原始尺寸 `size` 搭配缩小后的像素构造（解码缩放路径）。
+    pub(crate) fn from_parts(bitmap: Bitmap, size: (u32, u32)) -> Self {
+        Self { bitmap, size }
+    }
+
+    pub(crate) fn bitmap(&self) -> &Bitmap {
+        &self.bitmap
+    }
+
+    /// 原图宽高（像素，布局/lightbox 适配用）。
+    pub(crate) fn size(&self) -> (f32, f32) {
+        (self.size.0 as f32, self.size.1 as f32)
+    }
+
+    /// 存储像素是否已比原图小（lightbox 据此决定是否补解码高清）。
+    pub(crate) fn is_downscaled(&self) -> bool {
+        let (w, h) = self.bitmap.size();
+        w < self.size.0 || h < self.size.1
+    }
+
+    fn byte_len(&self) -> usize {
+        let (width, height) = self.bitmap.size();
+        width as usize * height as usize * 4
+    }
+}
+
+/// 已解码图片内容（`Clone` 廉价；`Bitmap` 共享像素，GIF/SVG 走 `Rc`）。
 #[derive(Clone)]
 pub(crate) enum ImageContent {
-    Bitmap(Bitmap),
+    Bitmap(Raster),
     Gif(Rc<gif::GifAnimation>),
     Svg(Rc<svg::SvgDoc>),
 }
@@ -60,10 +101,7 @@ pub(crate) enum ImageContent {
 impl ImageContent {
     pub(crate) fn size(&self) -> (f32, f32) {
         match self {
-            Self::Bitmap(bitmap) => {
-                let (width, height) = bitmap.size();
-                (width as f32, height as f32)
-            }
+            Self::Bitmap(raster) => raster.size(),
             Self::Gif(animation) => (animation.width as f32, animation.height as f32),
             Self::Svg(doc) => (doc.width, doc.height),
         }
@@ -71,106 +109,11 @@ impl ImageContent {
 
     pub(crate) fn bytes(&self) -> usize {
         match self {
-            Self::Bitmap(bitmap) => bitmap_bytes(bitmap),
+            Self::Bitmap(raster) => raster.byte_len(),
             Self::Gif(animation) => animation.total_bytes,
-            Self::Svg(_) => SVG_CACHE_BYTES,
+            Self::Svg(_) => 4096,
         }
     }
-}
-
-struct CachedImage {
-    content: Result<ImageContent, ImageError>,
-    bytes: usize,
-    tick: u64,
-}
-
-#[derive(Default)]
-pub(crate) struct ImageCache {
-    base: PathBuf,
-    entries: HashMap<String, CachedImage>,
-    bytes: usize,
-    tick: u64,
-    /// 单张超过常规预算的大图单独占一个槽位，不参与常规 LRU，也不每帧重解码。
-    oversized: Option<(String, Result<ImageContent, ImageError>)>,
-}
-
-impl ImageCache {
-    pub(crate) fn new() -> Self {
-        Self {
-            base: PathBuf::new(),
-            entries: HashMap::new(),
-            bytes: 0,
-            tick: 0,
-            oversized: None,
-        }
-    }
-
-    /// 文档目录变化时整体清空，旧文档的位图不留在内存里。
-    pub(crate) fn clear_for(&mut self, base: &Path) {
-        if self.base.as_path() != base {
-            self.entries.clear();
-            self.bytes = 0;
-            self.tick = 0;
-            self.oversized = None;
-            self.base = base.to_path_buf();
-        }
-    }
-
-    /// 命中就复用；未命中先解码，超预算时按最近使用顺序淘汰旧条目（错误结果也缓存，避免逐帧重试）。
-    pub(crate) fn load(
-        &mut self,
-        key: &str,
-        load: impl FnOnce() -> Result<ImageContent, ImageError>,
-    ) -> Result<ImageContent, ImageError> {
-        if let Some((cached_key, cached)) = &self.oversized
-            && cached_key == key
-        {
-            return cached.clone();
-        }
-        if let Some(entry) = self.entries.get_mut(key) {
-            self.tick += 1;
-            entry.tick = self.tick;
-            return entry.content.clone();
-        }
-        let result = load();
-        let size = result.as_ref().map_or(0, ImageContent::bytes);
-        // 单张超过常规预算：单独放在 oversized 槽位，避免每帧重新解码。
-        if size > IMAGE_CACHE_MAX_BYTES {
-            self.oversized = Some((key.to_owned(), result.clone()));
-            return result;
-        }
-        while self.bytes + size > IMAGE_CACHE_MAX_BYTES
-            || self.entries.len() >= IMAGE_CACHE_MAX_ENTRIES
-        {
-            let Some(oldest) = self
-                .entries
-                .iter()
-                .min_by_key(|(_, entry)| entry.tick)
-                .map(|(key, _)| key.clone())
-            else {
-                break;
-            };
-            if let Some(removed) = self.entries.remove(&oldest) {
-                self.bytes = self.bytes.saturating_sub(removed.bytes);
-            }
-        }
-        self.tick += 1;
-        self.bytes += size;
-        self.entries.insert(
-            key.to_owned(),
-            CachedImage {
-                content: result.clone(),
-                bytes: size,
-                tick: self.tick,
-            },
-        );
-        result
-    }
-}
-
-fn bitmap_bytes(bitmap: &Bitmap) -> usize {
-    let (width, height) = bitmap.size();
-    width as usize * height as usize * 4
 }
 
 /// 图片绘制选项：Markdown 图片默认不指定宽度并显示 alt 题注；HTML `<img>` 可指定宽度、
@@ -181,6 +124,19 @@ pub(crate) struct ImageOptions {
     pub(crate) caption: bool,
     /// 紧凑模式：不撑满可用宽度（供 HTML 连续图片的 `ui.flow()` 流式排布）。
     pub(crate) compact: bool,
+}
+
+/// 当前显示上下文需要的位图像素宽度上限：解码按它缩小（只多不少，布局不因缩放改变）。
+pub(crate) fn display_max_px(ui: &mut Ui<'_>, colors: &ReadingStyle, options: ImageOptions) -> u32 {
+    let available = ui.available_width();
+    let max = options
+        .max_width
+        .unwrap_or(colors.typo.image_max_width)
+        .min(available)
+        .max(1.0);
+    (max * ui.scale_factor())
+        .ceil()
+        .clamp(1.0, f32::from(u16::MAX)) as u32
 }
 
 /// 块级图片：相对路径 / data URL / 远程 http(s)；SVG 子集与 GIF 首帧同样走这里。
@@ -264,34 +220,61 @@ fn render_image_with(
         remote::render(ui, url, alt, colors, remote, options, lightbox, player);
         return;
     }
-    // 缓存挂在 CodeCtx（App / ThumbStore 持有，审计 16·11）：不再依附 ui locals
-    // 的声明位置——转场离屏捕获（全新 Context）与宫格列数变化（槽位重排）都
-    // 不再把缓存打空、不再全量重读重解码。
-    let loaded = if url.starts_with("data:") {
-        Some({
-            cache.clear_for(base);
-            cache.load(url, || decode::decode_data_url(url))
+    cache.clear_for(base);
+    let max_px = display_max_px(ui, colors, options);
+    let mut source_path: Option<PathBuf> = None;
+    let result = if url.starts_with("data:") {
+        cache.sync_load(url, max_px, || {
+            decode::decode_data_url_scaled(url, Some(ScaleTo::Width(max_px)))
         })
     } else {
-        resolve_image(base, url).map(|path| {
-            let key = path.display().to_string();
-            cache.clear_for(base);
-            cache.load(&key, || decode::load_file(&path))
-        })
-    };
-    match loaded {
-        None => {
+        let Some(path) = resolve_image(base, url) else {
             ui.text(format!("🔗 {url}")).muted();
+            return;
+        };
+        let key = path.display().to_string();
+        source_path = Some(path.clone());
+        let svg_file = path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"));
+        if svg_file {
+            cache.sync_load(&key, max_px, || {
+                decode::load_file_scaled_raw(&path, None).map(DecodedImage::into_content)
+            })
+        } else {
+            let load_path = path.clone();
+            match cache.spawn_load(&key, max_px, ui.waker(), move || {
+                decode::load_file_scaled_raw(&load_path, Some(ScaleTo::Width(max_px)))
+            }) {
+                CacheLookup::Ready(result) => result,
+                CacheLookup::Pending | CacheLookup::Miss => {
+                    let message = t!("preview-image-loading").to_string();
+                    render_placeholder(ui, colors, alt, url, Some(message), options.compact);
+                    return;
+                }
+            }
         }
-        Some(Ok(content)) => draw_content(ui, content, alt, options, colors, lightbox, player),
-        Some(Err(error)) => {
+    };
+    match result {
+        Ok(content) => draw_content(
+            ui,
+            content,
+            alt,
+            options,
+            colors,
+            lightbox,
+            player,
+            source_path.as_deref(),
+        ),
+        Err(error) => {
             render_placeholder(ui, colors, alt, url, Some(error.message()), options.compact);
         }
     }
 }
 
 /// 按内容类型绘制：位图走 `ui.image`；GIF 多帧按播放状态选帧；SVG 走 canvas。
-/// 点击图片（response.clicked）打开 lightbox（W5）。
+/// 点击图片（response.clicked）打开 lightbox（W5）；`source` 为本地路径时供 lightbox 补高清。
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_content(
     ui: &mut Ui<'_>,
@@ -301,6 +284,7 @@ pub(crate) fn draw_content(
     colors: &ReadingStyle,
     lightbox: &mut Lightbox,
     player: &mut gif::GifPlayer,
+    source: Option<&Path>,
 ) {
     let available = ui.available_width();
     // 缩略静态模式：图片自然尺寸与 HTML 宽度规格同乘 z（与字/间距同比例）；
@@ -328,17 +312,18 @@ pub(crate) fn draw_content(
     };
     let display = (natural.0 * scale, natural.1 * scale);
     match content {
-        ImageContent::Bitmap(bitmap) => {
-            let open_content = ImageContent::Bitmap(bitmap.clone());
+        ImageContent::Bitmap(raster) => {
+            let open_content = ImageContent::Bitmap(raster.clone());
             draw_bitmap(
                 ui,
-                &bitmap,
+                raster.bitmap(),
                 alt,
                 options,
                 colors,
                 display,
                 open_content,
                 lightbox,
+                source,
             );
         }
         ImageContent::Gif(animation) => {
@@ -354,7 +339,10 @@ pub(crate) fn draw_content(
                 .frames
                 .get(index)
                 .map_or(&animation.frames[0].bitmap, |frame| &frame.bitmap);
-            let open_content = ImageContent::Bitmap(bitmap.clone());
+            let open_content = ImageContent::Bitmap(Raster::from_parts(
+                bitmap.clone(),
+                (animation.width, animation.height),
+            ));
             draw_bitmap(
                 ui,
                 bitmap,
@@ -364,6 +352,7 @@ pub(crate) fn draw_content(
                 display,
                 open_content,
                 lightbox,
+                None,
             );
             if let Some(wait) = wait {
                 ui.request_repaint_after(wait);
@@ -392,7 +381,7 @@ pub(crate) fn draw_content(
                     svg::paint(p, &doc, (0.0, 0.0), draw_scale, &system);
                 });
                 if !colors.still && response.clicked() {
-                    lightbox.open(open.clone(), alt.to_owned());
+                    lightbox.open(open.clone(), alt.to_owned(), None);
                 }
                 if !colors.still && response.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
@@ -436,6 +425,7 @@ fn draw_bitmap(
     display: (f32, f32),
     open_content: ImageContent,
     lightbox: &mut Lightbox,
+    source: Option<&Path>,
 ) {
     let body_spec = colors.typo.body;
     let caption = |ui: &mut Ui<'_>| {
@@ -462,7 +452,11 @@ fn draw_bitmap(
                     .alt(alt.to_owned())
                     .response();
                 if !colors.still && response.clicked() {
-                    lightbox.open(open_content.clone(), alt.to_owned());
+                    lightbox.open(
+                        open_content.clone(),
+                        alt.to_owned(),
+                        source.map(Path::to_path_buf),
+                    );
                 }
                 if !colors.still && response.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
@@ -546,40 +540,25 @@ mod tests {
     use super::*;
 
     fn tiny_bitmap() -> ImageContent {
-        ImageContent::Bitmap(Bitmap::from_rgba(1, 1, vec![0, 0, 0, 255]).expect("bitmap"))
+        ImageContent::Bitmap(Raster::new(
+            Bitmap::from_rgba(1, 1, vec![0, 0, 0, 255]).expect("bitmap"),
+        ))
     }
 
     #[test]
-    fn cache_evicts_least_recently_used_entry() {
-        let mut cache = ImageCache::new();
-        for index in 0..IMAGE_CACHE_MAX_ENTRIES {
-            let key = index.to_string();
-            cache.load(&key, || Ok(tiny_bitmap())).expect("load tiny");
-        }
-        cache.load("0", || panic!("must hit cache")).expect("hit");
-        cache.load("new", || Ok(tiny_bitmap())).expect("load new");
-        assert!(cache.entries.contains_key("0"), "recently used stays");
-        assert!(!cache.entries.contains_key("1"), "oldest evicted");
-        assert!(cache.entries.contains_key("new"));
+    fn raster_reports_original_size_for_layout_but_scaled_storage_bytes() {
+        let small = Bitmap::from_rgba(2, 2, vec![0u8; 16]).expect("scaled pixels");
+        let raster = Raster::from_parts(small, (100, 50));
+        assert_eq!(raster.size(), (100.0, 50.0));
+        assert!(raster.is_downscaled());
+        assert_eq!(raster.byte_len(), 16);
+        let content = ImageContent::Bitmap(raster);
+        assert_eq!(content.size(), (100.0, 50.0));
+        assert_eq!(content.bytes(), 16);
     }
 
     #[test]
-    fn oversized_image_is_cached_in_its_own_slot() {
-        let mut cache = ImageCache::new();
-        let big = || {
-            Ok(ImageContent::Gif(std::rc::Rc::new(gif::GifAnimation {
-                width: 1,
-                height: 1,
-                frames: Vec::new(),
-                total_bytes: IMAGE_CACHE_MAX_BYTES + 1,
-            })))
-        };
-        cache.load("big", big).expect("first decode");
-        cache
-            .load("big", || panic!("must reuse oversized"))
-            .expect("hit");
-        assert!(cache.oversized.is_some());
-        cache.clear_for(Path::new("other"));
-        assert!(cache.oversized.is_none());
+    fn tiny_bitmap_helper_stays_valid() {
+        assert!(tiny_bitmap().bytes() > 0);
     }
 }
