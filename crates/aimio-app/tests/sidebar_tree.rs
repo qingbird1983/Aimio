@@ -19,16 +19,15 @@ fn lum(rgb: u32) -> i32 {
     ((r * 3 + g * 6 + b) / 10) as i32
 }
 
-/// 行内图标最左墨迹列：按列统计深色像素（至少 2 个，排除 1px 发丝竖线）。
+/// 行内图标最左墨迹列：要求相邻两列都有深色像素（1px 发丝竖线只有单列，被排除）。
 fn icon_left(snapshot: &cpui_render::Snapshot, width: f32, row: Rect) -> i32 {
+    let dark = |x: i32| {
+        ((row.y + 4.) as i32..(row.y + row.h - 4.) as i32)
+            .filter(|&y| lum(pixel(snapshot, width, x as f32, y as f32)) < 190)
+            .count()
+    };
     for x in 20..(row.x + 120.) as i32 {
-        let mut count = 0;
-        for y in ((row.y + 4.) as i32)..((row.y + row.h - 4.) as i32) {
-            if lum(pixel(snapshot, width, x as f32, y as f32)) < 190 {
-                count += 1;
-            }
-        }
-        if count >= 2 {
+        if dark(x) >= 2 && dark(x + 1) >= 2 {
             return x;
         }
     }

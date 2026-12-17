@@ -37,6 +37,12 @@ fn slot_left(depth: usize) -> f32 {
     NAV_ICON_LEFT + level_shift(depth) as f32 * ROW_DEPTH_INDENT
 }
 
+/// 展开目录的发丝竖线：淡蓝主色低透明度，比中性 border 略深，叠在悬停/选中高亮上仍连续可辨。
+fn guide_color(theme: &cpui::Theme, alpha: f32) -> cpui::Color {
+    let base = if theme.is_dark() { 0.45 } else { 0.34 };
+    theme.accent.alpha(base * alpha.clamp(0., 1.))
+}
+
 enum RowClick {
     Home,
     LibraryHeader { plus: bool },
@@ -357,13 +363,11 @@ fn draw_row(p: &mut cpui::Painter<'_>, row: PaintRow, full_height: f32) {
         );
     }
     let icon_slot = nav_icon_slot(&theme);
-    // 展开目录左侧的发丝竖线（祖先连续画满行高，父行自己从三角下方接到行底）。
+    // 展开目录左侧的发丝竖线画在高亮之后（悬停/选中底不会盖断它）：祖先连续画满行高，
+    // 父行自己从三角下方接到行底。
     for &(depth, alpha) in &row.guides {
         let x = slot_left(depth) + icon_slot / 2.;
-        p.rect(
-            Rect::new(x, 0., 1., h),
-            theme.border.alpha(alpha.clamp(0., 1.)),
-        );
+        p.rect(Rect::new(x, 0., 1., h), guide_color(&theme, alpha));
     }
     if row.depth >= 1
         && let Some(turn) = row.merge_turn
@@ -373,7 +377,7 @@ fn draw_row(p: &mut cpui::Painter<'_>, row: PaintRow, full_height: f32) {
         let top = h / 2. + 4.;
         p.rect(
             Rect::new(x, top, 1., (h - top).max(0.)),
-            theme.border.alpha(turn.clamp(0., 1.)),
+            guide_color(&theme, turn),
         );
     }
     if row.empty {
