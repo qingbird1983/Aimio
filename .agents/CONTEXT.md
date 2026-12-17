@@ -2,22 +2,22 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-17（会话主题：**Q-147 Markdown 列表标记细节精修**）
+- 更新：2026-12-17（会话主题：**Q-148 高亮内嵌加粗与粗体字面清晰度**）
 
 ## 当前状态（对照 roadmap 看板）
 
-- 治理级别：T2（标准）· 模板版本：v2.1。Phase-1~7 完成；**Q-143 / Q-146 已所有者实机验收关行**；
-  **Q-142 缩略图运行时仍待所有者实机复验**（ArcMD README 正文显示/打开卡顿/列表比例）。
-- **Q-147 已实施，待所有者实机目测**（2026-12-17；AI 自检 passed）：
-  - 对齐 ArcMD（`F:\Warehouse\Github\ArcMD\internal\editor\view.go` `paintMarker`/`listNumber`）：
-    无序标记自绘（顶层实心圆 5.5z → 二级空心圆 5.5z 描边 max(1,z) → 三级实心方块 5z，`marker` 蓝，
-    左缘距正文 20z）；有序标记 16z（与正文同字号）+ 等宽数字，层级循环十进制 / 小写字母 /
-    小写罗马数字，右对齐于 24z 标记列、右距 6z（长序号绝对定位向左溢出，正文列不动）。
-  - 列表正文缩进 24z×层级（顶层左缘 24z）；`ReadingStyle.list_depth` 传列表层级（引用不误增）；
-    列表行 `items_start()` 修复含嵌套子列表时标记被默认垂直居中错位；任务框同用 24z 标记列。
-  - `typography.rs` `ListSpec` 增 `dot_size` / `square_size` / `marker_offset` / `marker_right`
-    （`marker_size` 13→16），随阅读偏好/缩略缩放；spec phase-6 §2.4 已更新；测试
-    `tests/list_markers.rs` + `md_list::tests::ordered_labels_*` + 规格/缩略缩放单测。
+- 治理级别：T2（标准）· 模板版本：v2.1。Phase-1~7 完成；**Q-143 / Q-146 / Q-147 已所有者实机
+  验收关行**；**Q-142 缩略图运行时仍待所有者实机复验**（ArcMD README 正文显示/打开卡顿/列表比例）。
+- **Q-148 已实施，待所有者实机目测**（2026-12-17；AI 自检 passed）：
+  - 高亮内嵌样式：`aimio-md` `split_highlights` 改为容器级扫描，`==` 标记可跨兄弟行内节点
+    （`==**高亮里的 加粗**==` 正确成 Highlight[Strong[Text]]；斜体/行内代码/链接同样保留）；
+    未配对/转义/空内容/跨行保持普通文本；原文偏移切片不变。
+  - 粗体清晰度：`TYPOGRAPHY.bold_weight` 600→700（callout 标题同用），命中系统真实 Bold 字面，
+    消除 cpui 请求 600 无档位时合成描边导致的发虚（P-034）。
+  - 测试：`aimio-md` `parse::highlight_keeps_nested_inline_markup`；规格测试断言改 700；
+    spec phase-6 §2.3、visual-baseline 已更新；离屏 `shot` 自查 `排版语法演示.md` 亮主题。
+- **Q-147 已落地并所有者实机验收通过**（2026-12-17，roadmap 关行）：列表标记对齐 ArcMD（自绘
+  实心圆/空心圆/方块 + 有序十进制/小写字母/罗马数字 + 24z 缩进 + 首行顶对齐）；详见 CHANGELOG。
 - **Q-146 已落地并所有者实机验收通过**（2026-12-17，roadmap 关行）：页面切换转场覆盖主页/资料库、
   侧栏点击、最近打开、文档/宫格面包屑回退；方案
   [plans/q-146-page-transitions.md](../docs/design/plans/q-146-page-transitions.md)。
@@ -38,18 +38,18 @@
 
 ## 上轮完成了什么（3~5 条）
 
-- Q-147 实施：`preview/md_list.rs` 重写列表标记（自绘无序圆/空心圆/方块、有序层级标签、24z 标记列、
-  行首对齐、任务框列宽）；`preview/typography.rs` `ListSpec` 扩展与 `ReadingStyle.list_depth`；
-  `preview/md_view.rs` 调用同步；`preview/document_theme.rs` 规格测试更新；
-  `gallery/thumb/scale.rs` 缩略缩放断言更新。
-- Q-147 测试：新增 `tests/list_markers.rs`（嵌套缩进/层级标签/首行对齐/实心空心像素/长序号右对齐）、
-  `ordered_label` 单测；`cargo fmt --check`、`clippy -D warnings`、workspace 测试全过。
-- Q-147 文档：roadmap Q-147 行、spec phase-6 §2.4 修订、CHANGELOG、pitfall P-033、本卡。
+- Q-148：`aimio-md/src/node.rs` 重写高亮拆分为 Atom 流 + 跨兄弟节点配对（保留内嵌行内节点与原文
+  偏移）；`preview/typography.rs` `bold_weight` 600→700；`preview/callout.rs` 标题用
+  `colors.typo.bold_weight`；`tests/parse.rs` 新增 `highlight_keeps_nested_inline_markup`。
+- Q-148 文档：roadmap Q-148 行 + Q-147 关行、spec phase-6 §2.3、visual-baseline、CHANGELOG、
+  pitfall P-034、本卡。
+- Q-148 门禁：`cargo fmt`、`clippy --workspace --all-targets -- -D warnings`、
+  `cargo test --workspace --locked`（36 目标全过）、`check-size`、`check-secrets`。
 
 ## 下一步（下会话从这里开工）
 
-1. **Q-147 实机目测**：所有者看验收用「排版语法演示.md」的无序/有序/任务列表观感（明暗主题）；
-   通过后 roadmap 关行。若有细节偏差（圆点大小/间距/对齐）按反馈微调。
+1. **Q-148 实机目测**：所有者看验收用「排版语法演示.md」的 `==**高亮里的 加粗**==` 与粗体/Callout
+   标题观感（亮暗主题）；通过后 roadmap 关行。若还有字重/高亮圆角细节偏差按反馈微调。
 2. **Q-145**：流畅性已确认；**后期做内存缓存效果验证**（TTL/字节上限/辅助缓存释放后实机内存回落）
    并补验收记录。
 3. **UI 精修轮**：按所有者逐项反馈调主页/概览等布局与视觉并走 standards/10 所有者目测；行为改动按
@@ -64,7 +64,7 @@
 
 ## 未决问题
 
-- Q-147 实机目测；Q-145 内存缓存效果验证（后期待办）；Q-142 复验。
+- Q-148 实机目测；Q-145 内存缓存效果验证（后期待办）；Q-142 复验。
 - Phase-8 布局/页面 UI 精修清单待所有者安排（功能方向通过）；主页收藏形态；资料库概览数据源（延后）。
 - 既有框架限制续：cpui `ui.image` 转场首帧不渲染、目录停靠需窗宽 ≥1660、滚轮滑行手感；阅读固定
   像素不随系统文本缩放。
@@ -79,6 +79,9 @@
 
 - **自测入口**：行为/UI 改动先看 standards/07 §6 义务与 §7 配方；`cargo xtask selfcheck [--perf] [--shots]`
   一键收口；新离屏页登记 `tests/common::PAGES` 自动进亮暗冒烟。
+- **Q-148 高亮/粗体**：`split_highlights` 是容器级 Atom 扫描（Text 区间 + `==` 标记 + 不透明 Node），
+  非 `Text`/非原文一致节点整体保留；新增行内样式不会自动被高亮穿透，如需要保持标记位于 Text 兄弟。
+  文档粗体用 700（真实 Bold）；别改回 600，cpui 会合成描边发虚（P-034）；UI 字重仍守 400 规则。
 - **Q-147 列表渲染**：标记列宽 = `ListSpec.indent`（24z），嵌套靠内容列自然累积，勿再加
   `pl(indent*depth)`；列表项行必须 `.items_start()`（`ui.row()` 默认垂直居中，P-033）；层级取
   `colors.list_depth`，子块用 `item_style.list_depth = level + 1`；有序长序号用固定列 + 内部文本
@@ -109,7 +112,7 @@
 - **权限/只读延后**：本轮不做门禁、不限制编辑/导出；别按旧设计稿 §2.6/§6.4 提前接只读。
 - **配置 v7**：`FORMAT_VERSION = 7`；新增 `favorites`/分组配置等需另行设计是否升版。**改文案只改
   `.ftl`**，改完跑 `cargo test -p aimio-i18n`。
-- **缓存/体量/分层**：新缓存挂显式 App 状态；源文件 600 行上限（`app.rs` 596、`title_bar.rs` 547、
-  `transition.rs` 540、`tree.rs` 562、`code.rs` 561，接近上限先拆）；设计稿 ≤500 行/篇、账本 ≤300 行/篇；
-  cpui 只在 `aimio-app`；禁 tokio；HTTP 唯一 ureq；原文仅保存写回，导出有守卫。
+- **缓存/体量/分层**：新缓存挂显式 App 状态；源文件 600 行上限（`typography.rs` 553、`md_view.rs` 557、
+  `document_theme.rs` 565、`app.rs` 596、`tree.rs` 562，接近上限先拆）；设计稿 ≤500 行/篇、账本
+  ≤300 行/篇；cpui 只在 `aimio-app`；禁 tokio；HTTP 唯一 ureq；原文仅保存写回，导出有守卫。
 - **收尾三件套**：重写 CONTEXT + 沉淀 pitfalls + `check-size`/`check-secrets`（Git Bash 执行）。

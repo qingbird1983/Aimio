@@ -133,7 +133,8 @@ pub(crate) struct Typography {
     pub(crate) headings: [HeadingSpec; 6],
     /// 首块即 H1 时的页面标题（ArcMD 口径）。
     pub(crate) title_h1: HeadingSpec,
-    /// 标题字重（ArcMD 默认 400）与正文粗体字重（ArcMD 默认 600）。
+    /// 标题字重（ArcMD 默认 400）与正文粗体字重。
+    /// 粗体用 700 命中系统真实 Bold 字面；cpui 请求 600 时找不到 600 档会走合成描边（边缘发虚）。
     pub(crate) heading_weight: u16,
     pub(crate) bold_weight: u16,
     /// 表头字重（ArcMD 默认 500）。
@@ -179,7 +180,7 @@ pub(crate) const TYPOGRAPHY: Typography = Typography {
     ],
     title_h1: heading(34., 55.25, 0., 22.),
     heading_weight: 400,
-    bold_weight: 600,
+    bold_weight: 700,
     table_header_weight: 500,
     code: CodeSpec {
         size: 14.,

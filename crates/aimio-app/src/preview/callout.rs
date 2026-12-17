@@ -171,7 +171,7 @@ pub(crate) fn try_render(
                     ui.text(title)
                         .text_size(body_spec.size)
                         .line_height(body_spec.line_height)
-                        .font_weight(FontWeight(600))
+                        .font_weight(FontWeight(colors.typo.bold_weight))
                         .text_color(tone.ink);
                     if let Some(body_doc) = body_doc.as_ref() {
                         for block in body_doc.blocks() {

@@ -329,6 +329,49 @@ fn highlight_does_not_cross_lines_or_escaped_text() {
 }
 
 #[test]
+fn highlight_keeps_nested_inline_markup() {
+    let source = "前 ==**粗体里的 加粗**== 后\n\n==*斜体* 与 `code`== 尾\n";
+    let doc = Document::parse(source).unwrap();
+    let highlights: Vec<_> = all_nodes(&doc)
+        .into_iter()
+        .filter(|node| matches!(node.kind(), NodeKind::Highlight))
+        .collect();
+    assert_eq!(highlights.len(), 2);
+    assert_eq!(doc.slice(highlights[0]), "==**粗体里的 加粗**==");
+    let strong = &highlights[0].children()[0];
+    assert!(matches!(strong.kind(), NodeKind::Strong));
+    assert_eq!(doc.slice(strong), "**粗体里的 加粗**");
+    assert_eq!(doc.slice(&strong.children()[0]), "粗体里的 加粗");
+
+    assert_eq!(doc.slice(highlights[1]), "==*斜体* 与 `code`==");
+    assert!(
+        highlights[1]
+            .children()
+            .iter()
+            .any(|node| matches!(node.kind(), NodeKind::Emphasis))
+    );
+    assert!(
+        highlights[1]
+            .children()
+            .iter()
+            .any(|node| matches!(node.kind(), NodeKind::InlineCode { value } if value == "code"))
+    );
+    // 高亮外的普通文本切片仍正确；块切片与原文一致。
+    let first_paragraph = doc.blocks()[0].children();
+    assert!(matches!(
+        first_paragraph[0].kind(),
+        NodeKind::Text { value } if value == "前 "
+    ));
+    assert!(matches!(
+        first_paragraph[2].kind(),
+        NodeKind::Text { value } if value == " 后"
+    ));
+    for node in all_nodes(&doc) {
+        assert_eq!(doc.slice(node), &source[node.range()]);
+    }
+}
+
+#[test]
 fn reference_and_footnote_definitions_resolve() {
     let source = "\
 [链接][Ref] 和 ![图][IMG] 与脚注[^Note]。

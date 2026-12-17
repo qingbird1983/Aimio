@@ -57,9 +57,9 @@
 
 | 项 | 当前 | ArcMD | 目标 |
 |---|---|---|---|
-| 粗体 | cpui `font_bold()`（700） | `boldWeight` 默认 600 | 字重 600（`FontWeight(600)`） |
+| 粗体 | cpui `font_bold()`（700） | `boldWeight` 默认 600 | 字重 700（2026-12-17 Q-148：cpui 请求 600 时系统字体无 600 档会走合成描边发虚，改 700 命中真实 Bold 字面） |
 | 斜体 / 删除线 | cpui italic / line_through | 同 | 保持 |
-| `==高亮==` | 底色（亮 `#fff3a3` / 暗 `#5c4a1a` 已定稿），无圆角 | 圆角 2；默认亮黄 `#FFF67ACC` | **底色保留定稿值**；圆角 2 |
+| `==高亮==` | 底色（亮 `#fff3a3` / 暗 `#5c4a1a` 已定稿），无圆角；内嵌 `**加粗**` 时两侧 `==` 不配对 | 圆角 2；默认亮黄 `#FFF67ACC` | **底色保留定稿值**；圆角 2；内容可含加粗/斜体/代码等行内节点（2026-12-17 Q-148，标记可跨兄弟行内节点） |
 | 行内代码 | cpui `t.code()`：Mono 16、pad 4、圆角 4、`theme.muted` 底（规格表未管） | 0.875em、`InlineFill` `#F2F3F5`/`#303136` 底、`InlineText` `#2B2F36`/`#D5D7DB` 字、圆角 4、无显式 pad | 0.875em（14z）、Mono、底色/字色用 ArcMD token、圆角 4、左右 pad 4、不被高亮覆盖 |
 | 链接 | cpui `t.link()`：`theme.accent`，hover 下划线 | `Accent` 色，下划线仅显式写时；装饰色 Accent α.35 | `Accent` 色、常态无下划线、悬停显示下划线（cpui 现有交互保留） |
 | 键盘键帽 `kbd` | 按行内代码样式（14px 胶囊） | `system-ui` 0.84em、字重 500、`InlineText` 色；三层键帽：面 `Popover`、边框 1px `CodeBorder`、底影下移 1.5、半径 4.5、左右各外扩 3.5、高 `min(行高-1, max(15, size×0.84×1.55))` | ArcMD 键帽（cpui 本地补丁支持 run 边框/pad/半径/底影；W4 接线，W1 先做样式底座） |

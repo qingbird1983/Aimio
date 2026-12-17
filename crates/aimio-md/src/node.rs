@@ -74,7 +74,7 @@ pub enum NodeKind {
     Strong,
     Emphasis,
     Delete,
-    /// `==高亮==` 行内样式段:range 含两侧 `==`,子节点为内容文本。
+    /// `==高亮==` 行内样式段:range 含两侧 `==`,子节点为内容（可含加粗/斜体/代码等行内节点）。
     Highlight,
     InlineCode {
         value: String,
@@ -135,21 +135,17 @@ impl Node {
         &self.children
     }
 
-    /// 把与原文切片一致的 `Text` 里的 `==内容==` 拆成 [`NodeKind::Highlight`] 子节点。
+    /// 把 `==内容==` 拆成 [`NodeKind::Highlight`] 子节点；标记可跨兄弟行内节点
+    /// （如 `==**加粗**==`），高亮内容保留加粗/斜体/代码等子节点。
     ///
     /// 只配对同一行内非空标记;未配对、含换行、或原文切片与解析值不一致(转义/实体等)
     /// 一律保持普通文本。所有拆出的节点仍能 `Document::slice` 回原文。
     pub(crate) fn split_highlights(&mut self, source: &str) {
-        let mut children = Vec::with_capacity(self.children.len());
-        for mut child in self.children.drain(..) {
+        for child in &mut self.children {
             child.split_highlights(source);
-            if matches!(child.kind, NodeKind::Text { .. }) {
-                split_text_node(child, source, &mut children);
-            } else {
-                children.push(child);
-            }
         }
-        self.children = children;
+        let children = std::mem::take(&mut self.children);
+        self.children = split_highlight_children(children, source);
     }
 
     /// 把 mdast 节点转成自有节点；`fallback` 用于解析库未给 position 的节点。
@@ -277,56 +273,152 @@ impl Node {
     }
 }
 
-enum Segment {
-    Text(usize, usize),
-    Highlight(usize, usize),
+/// 展平的行内片段：可切分的 `Text` 拆成文本区间与 `==` 标记；其余节点保持原样。
+enum Atom {
+    Text { start: usize, end: usize },
+    Delim { start: usize },
+    Node(Node),
 }
 
-/// 把单个 `Text` 节点按 `==内容==` 拆成若干节点;没有可配对标记时原样保留。
-fn split_text_node(node: Node, source: &str, out: &mut Vec<Node>) {
-    let NodeKind::Text { value } = node.kind.clone() else {
-        out.push(node);
-        return;
+fn is_splittable_text(node: &Node, source: &str) -> bool {
+    let NodeKind::Text { value } = node.kind() else {
+        return false;
     };
-    let Some(raw) = source.get(node.range.clone()) else {
-        out.push(node);
-        return;
-    };
-    if raw != value {
-        out.push(node);
-        return;
-    }
-    let base = node.range.start;
-    let segments = highlight_segments(&value, source, base);
-    if segments.len() == 1 && matches!(segments[0], Segment::Text(0, len) if len == value.len()) {
-        out.push(node);
-        return;
-    }
-    for segment in segments {
-        match segment {
-            Segment::Text(start, end) => out.push(Node {
-                kind: NodeKind::Text {
-                    value: value[start..end].to_owned(),
-                },
-                range: base + start..base + end,
-                children: Vec::new(),
-            }),
-            Segment::Highlight(start, end) => {
-                let inner = Node {
-                    kind: NodeKind::Text {
-                        value: value[start + 2..end - 2].to_owned(),
-                    },
-                    range: base + start + 2..base + end - 2,
-                    children: Vec::new(),
-                };
-                out.push(Node {
-                    kind: NodeKind::Highlight,
-                    range: base + start..base + end,
-                    children: vec![inner],
+    source.get(node.range.clone()) == Some(value.as_str())
+}
+
+fn flatten_atoms(nodes: Vec<Node>, source: &str) -> Vec<Atom> {
+    let mut atoms = Vec::new();
+    for node in nodes {
+        if !is_splittable_text(&node, source) {
+            atoms.push(Atom::Node(node));
+            continue;
+        }
+        let base = node.range.start;
+        let len = node.range.end - base;
+        let raw = &source[node.range.clone()];
+        let mut pos = 0;
+        while pos < len {
+            let Some(found) = raw[pos..].find("==") else {
+                atoms.push(Atom::Text {
+                    start: base + pos,
+                    end: base + len,
                 });
+                break;
+            };
+            let at = pos + found;
+            if at > pos {
+                atoms.push(Atom::Text {
+                    start: base + pos,
+                    end: base + at,
+                });
+            }
+            atoms.push(Atom::Delim { start: base + at });
+            pos = at + 2;
+        }
+    }
+    atoms
+}
+
+fn flush_plain(out: &mut Vec<Node>, pending: &mut Option<(usize, usize)>, source: &str) {
+    if let Some((start, end)) = pending.take()
+        && start < end
+    {
+        out.push(Node {
+            kind: NodeKind::Text {
+                value: source[start..end].to_owned(),
+            },
+            range: start..end,
+            children: Vec::new(),
+        });
+    }
+}
+
+fn push_plain(
+    out: &mut Vec<Node>,
+    pending: &mut Option<(usize, usize)>,
+    start: usize,
+    end: usize,
+    source: &str,
+) {
+    if start >= end {
+        return;
+    }
+    if let Some((previous_start, previous_end)) = *pending {
+        if previous_end == start {
+            *pending = Some((previous_start, end));
+            return;
+        }
+        flush_plain(out, pending, source);
+    }
+    *pending = Some((start, end));
+}
+
+fn plain_atoms(atoms: std::collections::VecDeque<Atom>, source: &str) -> Vec<Node> {
+    let mut out = Vec::new();
+    let mut pending = None;
+    for atom in atoms {
+        match atom {
+            Atom::Text { start, end } => push_plain(&mut out, &mut pending, start, end, source),
+            Atom::Delim { start } => push_plain(&mut out, &mut pending, start, start + 2, source),
+            Atom::Node(node) => {
+                flush_plain(&mut out, &mut pending, source);
+                out.push(node);
             }
         }
     }
+    flush_plain(&mut out, &mut pending, source);
+    out
+}
+
+fn split_highlight_children(children: Vec<Node>, source: &str) -> Vec<Node> {
+    let mut atoms: std::collections::VecDeque<Atom> =
+        flatten_atoms(children, source).into_iter().collect();
+    let mut out = Vec::new();
+    let mut pending: Option<(usize, usize)> = None;
+    while let Some(atom) = atoms.pop_front() {
+        match atom {
+            Atom::Text { start, end } => push_plain(&mut out, &mut pending, start, end, source),
+            Atom::Node(node) => {
+                flush_plain(&mut out, &mut pending, source);
+                out.push(node);
+            }
+            Atom::Delim { start } if escaped(source, start) => {
+                push_plain(&mut out, &mut pending, start, start + 2, source);
+            }
+            Atom::Delim { start: open } => {
+                // 找同一行内、非空、未转义的闭合 `==`；标记可跨兄弟行内节点。
+                let close = atoms.iter().enumerate().find_map(|(index, atom)| {
+                    let Atom::Delim { start: close } = atom else {
+                        return None;
+                    };
+                    let close = *close;
+                    if escaped(source, close) {
+                        return None;
+                    }
+                    let content = source.get(open + 2..close)?;
+                    (!content.is_empty() && !content.contains(['\n', '\r']))
+                        .then_some((index, close))
+                });
+                if let Some((index, close)) = close {
+                    let mut inner: std::collections::VecDeque<Atom> =
+                        atoms.drain(..=index).collect();
+                    inner.pop_back();
+                    let nodes = plain_atoms(inner, source);
+                    flush_plain(&mut out, &mut pending, source);
+                    out.push(Node {
+                        kind: NodeKind::Highlight,
+                        range: open..close + 2,
+                        children: nodes,
+                    });
+                } else {
+                    push_plain(&mut out, &mut pending, open, open + 2, source);
+                }
+            }
+        }
+    }
+    flush_plain(&mut out, &mut pending, source);
+    out
 }
 
 /// 标记前有奇数个反斜杠时视为被转义(按原文绝对位置判断,转义符可能被解析库排除在
@@ -339,66 +431,6 @@ fn escaped(source: &str, pos: usize) -> bool {
         .count()
         % 2
         == 1
-}
-
-fn push_text(out: &mut Vec<Segment>, start: usize, end: usize) {
-    if start >= end {
-        return;
-    }
-    if let Some(Segment::Text(_, previous_end)) = out.last_mut()
-        && *previous_end == start
-    {
-        *previous_end = end;
-        return;
-    }
-    out.push(Segment::Text(start, end));
-}
-
-/// 只配对同一行内非空 `==...==`;返回的区间是 `value` 内的字节范围,
-/// `Highlight` 覆盖含标记的完整范围。
-fn highlight_segments(value: &str, source: &str, base: usize) -> Vec<Segment> {
-    let mut out = Vec::new();
-    let mut pos = 0;
-    while pos < value.len() {
-        let Some(relative) = value[pos..].find("==") else {
-            push_text(&mut out, pos, value.len());
-            break;
-        };
-        let open = pos + relative;
-        if escaped(source, base + open) {
-            let end = (open + 2).min(value.len());
-            push_text(&mut out, pos, end);
-            pos = end;
-            continue;
-        }
-        let mut close = None;
-        let mut probe = open + 2;
-        while probe <= value.len() {
-            let Some(found) = value[probe..].find("==") else {
-                break;
-            };
-            let candidate = probe + found;
-            let content = &value[open + 2..candidate];
-            if !escaped(source, base + candidate)
-                && !content.is_empty()
-                && !content.contains(['\n', '\r'])
-            {
-                close = Some(candidate);
-                break;
-            }
-            probe = candidate + 2;
-        }
-        if let Some(close) = close {
-            push_text(&mut out, pos, open);
-            out.push(Segment::Highlight(open, close + 2));
-            pos = close + 2;
-        } else {
-            let end = (open + 2).min(value.len());
-            push_text(&mut out, pos, end);
-            pos = end;
-        }
-    }
-    out
 }
 
 impl From<mdast::AlignKind> for Align {

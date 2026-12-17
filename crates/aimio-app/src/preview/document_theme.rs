@@ -455,7 +455,7 @@ mod tests {
             (34., 55.25, 0., 22.)
         );
         assert_eq!(TYPOGRAPHY.heading_weight, 400);
-        assert_eq!(TYPOGRAPHY.bold_weight, 600);
+        assert_eq!(TYPOGRAPHY.bold_weight, 700);
         assert_eq!(TYPOGRAPHY.table_header_weight, 500);
         assert_eq!(TYPOGRAPHY.heading(6).top, 16.);
         assert_eq!(TYPOGRAPHY.table.row_height(), 46.);
