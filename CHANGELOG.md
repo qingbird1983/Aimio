@@ -37,6 +37,13 @@
 
 ### Changed
 
+- **设置页「启动时打开」改为分组选项（2026-12-17，待所有者实机验收）**：
+  - `aimio-config::Startup` 改为 `Home`（默认）/ `Library`；旧配置 `last_document` / `last_workspace` / `empty`
+    反序列化时统一迁移到主页，写盘字面量为 `"home"` / `"library"`。
+  - 启动策略：`Home` 停主页，`Library` 选中并显示资料库概览；两者目录树都保持一级分组折叠态。
+  - 通用设置页该行为带图标下拉（`components::icon_select`）：主页 `IconName::Home`、资料库
+    `IconName::ShoppingBag`（同侧栏分组头），当前项行尾打勾；新增分组时在选项表补一行即可。
+  - 离屏自检新增 `fresh-library`；`layout` 新增资料库启动态与设置下拉选项 / 切换断言；配置单测覆盖旧字面量迁移。
 - **主页/资料库导航与启动状态修订（2026-12-17，待所有者实机验收）**：
   - 新启动默认停在主页，目录树全部折叠到一级分组（`active_section=Home`、`library_expanded=false`、
     `expanded` 空）；`Startup::LastWorkspace` 启动不再自动展开首个工作区（命令行路径/主动添加仍展开）；

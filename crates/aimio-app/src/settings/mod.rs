@@ -277,20 +277,23 @@ fn render_general(app: &mut App, ui: &mut Ui<'_>) {
             t!("settings-startup"),
             t!("settings-startup-desc"),
             |ui| {
-                let mut startup = app.config.startup;
-                ui.select(
-                    &mut startup,
-                    &[
-                        (Startup::LastDocument, t!("settings-startup-last-document")),
-                        (
-                            Startup::LastWorkspace,
-                            t!("settings-startup-last-workspace"),
-                        ),
-                        (Startup::Empty, t!("settings-startup-empty")),
-                    ],
-                )
-                .w(200);
-                if startup != app.config.startup {
+                // 选项与侧栏顶级分组一一对应；新增分组时在这里补一项（图标同侧栏分组头）。
+                let options = [
+                    (Startup::Home, t!("settings-startup-home"), IconName::Home),
+                    (
+                        Startup::Library,
+                        t!("settings-startup-library"),
+                        IconName::ShoppingBag,
+                    ),
+                ];
+                let startup = crate::ui::components::icon_select(
+                    ui,
+                    200.,
+                    app.config.startup,
+                    "startup",
+                    &options,
+                );
+                if let Some(startup) = startup {
                     app.config.startup = startup;
                     save_config(app);
                 }

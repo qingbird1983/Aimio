@@ -1543,6 +1543,82 @@ fn home_page_empty_recent_state_is_shown() {
 }
 
 #[test]
+fn library_startup_opens_overview_with_collapsed_tree() {
+    let root = workspace("fresh-library");
+    let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
+    let mut harness = Harness::with(
+        Setup::new().size(1300, 820),
+        aimio_app::offscreen("fresh-library", None, Some(root.clone()), false),
+    );
+    harness.settle();
+
+    // 启动时打开=资料库：选中资料库概览，主页不显示，树保持折叠。
+    harness.get(
+        Role::Label,
+        "资料库统计、活跃度与最近打开将在后续单独设计。",
+    );
+    assert!(
+        harness
+            .find(Role::Label, "欢迎回来。这里是你的阅读起点。")
+            .is_none(),
+        "library startup must not show home"
+    );
+    assert!(
+        harness.find(Role::TreeItem, &root_name).is_none(),
+        "library startup keeps the tree collapsed to level 1"
+    );
+    let top_buttons = harness
+        .all(Role::Button)
+        .into_iter()
+        .filter(|button| button.rect().y < 48.)
+        .count();
+    assert_eq!(
+        top_buttons, 1,
+        "library overview keeps only the sidebar toggle"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn settings_startup_select_lists_home_and_library() {
+    let mut harness = Harness::with(
+        Setup::new().size(1300, 820),
+        aimio_app::offscreen("settings", None, None, false),
+    );
+    harness.settle();
+
+    // 触发框显示当前值「主页」；展开下拉后能看到「主页」「资料库」两项。
+    let trigger = harness.get(Role::Label, "主页").rect();
+    harness.click_at((trigger.x + 12., trigger.y + trigger.h / 2.));
+    harness.settle();
+    let option = harness
+        .all(Role::Label)
+        .into_iter()
+        .filter(|element| {
+            element.name() == Some("资料库") && element.rect().y > trigger.y + trigger.h
+        })
+        .map(|element| element.rect())
+        .min_by(|a, b| a.y.total_cmp(&b.y))
+        .expect("library option in the startup dropdown");
+
+    // 选「资料库」后下拉关闭，触发框改显示「资料库」。
+    harness.click_at((option.x + 12., option.y + option.h / 2.));
+    harness.settle();
+    let selected = harness
+        .all(Role::Label)
+        .into_iter()
+        .find(|element| {
+            element.name() == Some("资料库") && (element.rect().y - trigger.y).abs() < 8.
+        })
+        .expect("trigger should show the selected startup value");
+    assert!(
+        selected.rect().x > 500.,
+        "selected startup value is shown in the settings control"
+    );
+}
+
+#[test]
 fn library_row_plus_opens_add_folder_dialog_without_toggling_the_row() {
     let root = workspace("library-plus");
     let mut harness = Harness::with(

@@ -254,28 +254,12 @@ fn startup_notice(app: &mut App) {
     }
 }
 
-/// 按 `config.startup` 恢复:last_document → 最近文档;last_workspace → 最近工作区;
-/// empty → 空态。不可达条目原样保留(网络盘离线不静默删,原版口径)。
+/// 按 `config.startup` 打开对应侧栏分组(主页 / 资料库概览);目录树保持一级分组折叠态。
 fn apply_startup_policy(app: &mut App) {
     use aimio_config::Startup;
     match app.config.startup {
-        Startup::Empty => {}
-        Startup::LastDocument => {
-            // 最近文档可能已被移动/删除:取第一条仍存在的。
-            let found = app
-                .config
-                .recent
-                .iter()
-                .map(|item| PathBuf::from(&item.path))
-                .find(|path| path.is_file());
-            if let Some(path) = found {
-                app.switch_to(path);
-            }
-        }
-        Startup::LastWorkspace => {
-            // 启动默认停在主页、目录树全部折叠到一级分组；工作区已由 `App::new` 载入并在
-            // `apply_startup` 统一重扫，这里不再展开首个文件夹（仅命令行/主动添加才展开）。
-        }
+        Startup::Home => {}
+        Startup::Library => app.enter_library_overview(),
     }
 }
 
@@ -289,10 +273,11 @@ pub(crate) fn normalize_and_save(app: &mut App) {
 }
 
 /// 离屏自检(`examples/shot.rs`)用的 App:默认配置 + mock provider,不读不写真实配置。
-/// `page`:`empty` / `fresh` / `document` / `preview` / `settings[.分区]` / `gallery` / `home` /
-/// `library-overview`;`path` 对 document/preview 是文档、对 gallery 是目录、对 home 可给最近打开
-/// 样本文档。`workspace` 给侧栏准备一个工作区(离屏下同步扫描,不走后台线程;`fresh` 不展开树,
-/// 模拟新启动的折叠态)。`dark` 同时决定 cpui 主题与文档色板。
+/// `page`:`empty` / `fresh` / `fresh-library` / `document` / `preview` / `settings[.分区]` /
+/// `gallery` / `home` / `library-overview`;`path` 对 document/preview 是文档、对 gallery 是目录、
+/// 对 home 可给最近打开样本文档。`workspace` 给侧栏准备一个工作区(离屏下同步扫描,不走后台线程;
+/// `fresh` / `fresh-library` 不展开树,分别模拟启动时打开主页 / 资料库的折叠态)。`dark` 同时决定
+/// cpui 主题与文档色板。
 pub(crate) fn offscreen(
     page: &str,
     path: Option<PathBuf>,
@@ -344,11 +329,11 @@ pub(crate) fn offscreen(
             aimio_config::BodyWidth::default()
         },
         show_status_bar: show_status,
-        // 分组首页/概览自检：不按启动策略自动打开最近文档，保持分组表面。
-        startup: if matches!(page, "home" | "library-overview") {
-            aimio_config::Startup::Empty
+        // 分组首页/概览自检：启动策略默认主页；fresh-library 自检「启动时打开=资料库」。
+        startup: if page == "fresh-library" {
+            aimio_config::Startup::Library
         } else {
-            Config::default().startup
+            aimio_config::Startup::Home
         },
         // 自检后缀 `+reading-large`：大字号/大行距，对照阅读排版偏好生效。
         reading_font_size: if reading_large {
@@ -400,8 +385,8 @@ pub(crate) fn offscreen(
                 .collect()
         })
         .unwrap_or_default();
-    if page == "fresh" {
-        // 自检：模拟真实启动（配置里已有工作区，但树全部折叠到一级分组、停在主页）。
+    if matches!(page, "fresh" | "fresh-library") {
+        // 自检：模拟真实启动（配置里已有工作区，但树全部折叠到一级分组、停在启动分组）。
         app.active_workspace = roots.first().cloned();
         app.workspaces = roots;
     } else {

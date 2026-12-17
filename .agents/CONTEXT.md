@@ -31,6 +31,10 @@
   `icon_button`(圆形悬停气泡+悬停提示气泡,点击开选文件夹对话框,不触发行点击);新启动默认主页且树全部
   折叠到一级分组(`App::new` Home + library_expanded=false;`Startup::LastWorkspace` 不再展开);离屏新增
   `fresh` 自检页;`tests/layout.rs` 覆盖启动态/点击顺序/顶栏按钮数/行尾 `+`。
+  **2026-12-17 设置「启动时打开」改为分组选项(待所有者实机验收)**:`Startup` 改为 `Home`(默认)/`Library`,
+  旧配置 last_document/last_workspace/empty 迁移为主页;通用设置页用 `components::icon_select` 带图标下拉
+  (主页 `Home` / 资料库 `ShoppingBag`,当前项打勾,后续新分组补一行);启动 Library 进资料库概览、树保持折叠;
+  离屏 `fresh-library` + layout/config 测试。
   **三大块图标标准(顶栏 / 侧栏 / 菜单面板,`icon-system.md` §3.1)**:菜单面板(右键/卡片三点/顶栏更多)
   图标外框 18、描边 1.25,默认浅灰、悬停/聚焦/子菜单展开/选中到前景(危险 danger,勾选 accent);
   本地 cpui 补丁在 `ui/sidebar.rs`、`ui/icon.rs`(≤20px 描边封顶 1.25)、`ui/menu.rs`(菜单图标颜色/18 外框/

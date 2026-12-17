@@ -147,6 +147,90 @@ pub(crate) fn toolbar_button(
     response
 }
 
+/// 带前置图标的设置下拉(如「启动时打开」):触发按钮高 32 与设置页其它控件同行,
+/// 选项行 = 图标 + 文字,当前项行尾打勾;`key` 用于行悬停状态去重。
+pub(crate) fn icon_select<T: Copy + PartialEq>(
+    ui: &mut Ui<'_>,
+    width: f32,
+    current: T,
+    key: &'static str,
+    options: &[(T, &str, cpui::IconName)],
+) -> Option<T> {
+    let theme = ui.theme();
+    let (border, size) = (theme.border, theme.font_size);
+    let hover = crate::ui::tokens::row_fills(&theme).0;
+    let selected = options.iter().find(|(value, _, _)| *value == current);
+    let trigger = ui
+        .row()
+        .w(width)
+        .h(32.)
+        .px(10.)
+        .gap(6.)
+        .items_center()
+        .rounded(8.)
+        .border(1, border)
+        .children_with_response(|ui| {
+            let muted = ui.theme().muted_foreground;
+            if let Some((_, label, icon)) = selected {
+                ui.icon(*icon)
+                    .size(crate::ui::tokens::ICON_MD)
+                    .text_color(muted);
+                ui.text(*label).text_size(size).truncate();
+            }
+            ui.spacer();
+            ui.icon(cpui::IconName::ChevronDown)
+                .size(crate::ui::tokens::ICON_SM)
+                .text_color(muted);
+        })
+        .1;
+    let mut chosen = None;
+    ui.dropdown_menu(&trigger)
+        .align(cpui::Align::Start)
+        .width(width)
+        .children(|ui| {
+            for (index, (value, label, icon)) in options.iter().enumerate() {
+                let row_key = ("icon-select", key, index);
+                let lit = ui.local_mut(row_key, || false, |state| *state);
+                let is_current = *value == current;
+                let row = ui
+                    .row()
+                    .w_fill()
+                    .min_h(30.)
+                    .px(10.)
+                    .gap(8.)
+                    .items_center()
+                    .rounded(6.);
+                let row = if lit { row.bg(hover) } else { row };
+                let response = row
+                    .children_with_response(|ui| {
+                        let ink = if lit || is_current {
+                            ui.theme().foreground
+                        } else {
+                            ui.theme().muted_foreground
+                        };
+                        ui.icon(*icon)
+                            .size(crate::ui::tokens::ICON_MD)
+                            .text_color(ink);
+                        ui.text(*label).text_size(size).truncate();
+                        ui.spacer();
+                        if is_current {
+                            let ink = ui.theme().foreground;
+                            ui.icon(cpui::IconName::Check)
+                                .size(crate::ui::tokens::ICON_SM)
+                                .text_color(ink);
+                        }
+                    })
+                    .1;
+                ui.local_mut(row_key, || false, |state| *state = response.hovered());
+                if response.clicked() {
+                    chosen = Some(*value);
+                    ui.close_popover();
+                }
+            }
+        });
+    chosen
+}
+
 /// 侧栏开关专用按钮:圆角框 + 竖线 + 方向三角(自绘,固定中心)。
 ///
 /// 展开时三角朝左(点击收起),收起时朝右(点击展开)。普通图标按钮的两种字形

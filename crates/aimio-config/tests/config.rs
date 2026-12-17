@@ -334,7 +334,7 @@ fn missing_fields_fall_back_to_defaults() {
     // Q-012 新增字段：旧配置文件缺这三项时按默认值补齐（FORMAT_VERSION 不升）。
     assert_eq!(config.workspaces, Vec::<String>::new());
     assert_eq!(config.recent, Vec::<RecentDocument>::new());
-    assert_eq!(config.startup, Startup::LastDocument);
+    assert_eq!(config.startup, Startup::Home);
     // Q-068 并发段数：缺字段默认 3，越界值在读取侧钳到 1~8。
     assert_eq!(config.features.translation.concurrency, None);
     assert_eq!(config.translation_concurrency(), 3);
@@ -511,12 +511,27 @@ fn workspaces_are_added_once_and_removed_by_path() {
 #[test]
 fn startup_uses_stable_literals() {
     let json = serde_json::to_string(&Config {
-        startup: Startup::LastWorkspace,
+        startup: Startup::Library,
         ..Config::default()
     })
     .unwrap();
 
-    assert!(json.contains(r#""startup":"last_workspace""#), "{json}");
+    assert!(json.contains(r#""startup":"library""#), "{json}");
+}
+
+#[test]
+fn legacy_startup_literals_migrate_to_home() {
+    for raw in [r#""last_document""#, r#""last_workspace""#, r#""empty""#] {
+        assert_eq!(
+            serde_json::from_str::<Startup>(raw).unwrap(),
+            Startup::Home,
+            "{raw}"
+        );
+    }
+    assert_eq!(
+        serde_json::from_str::<Startup>(r#""library""#).unwrap(),
+        Startup::Library
+    );
 }
 
 #[test]

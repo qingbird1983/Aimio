@@ -122,17 +122,36 @@ pub enum BodyWidth {
     Full,
 }
 
-/// 启动时打开什么。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+/// 启动时打开什么（对应侧栏顶级分组，后续加分组时同样扩展）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Startup {
-    /// 上次打开的文档；没有记录时停在空态。
+    /// 侧栏分组：主页（默认）；树保持折叠。
     #[default]
-    LastDocument,
-    /// 不打开上次的文档；工作区载入并重扫，停在主页、目录树保持折叠。
-    LastWorkspace,
-    /// 空态窗口。
-    Empty,
+    Home,
+    /// 侧栏分组：资料库概览；树保持折叠。
+    Library,
+}
+
+impl<'de> Deserialize<'de> for Startup {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = String::deserialize(deserializer)?;
+        Ok(match raw.as_str() {
+            "home" => Startup::Home,
+            "library" => Startup::Library,
+            // 旧版「上次的文档 / 上次的文件夹 / 空窗口」统一迁到默认主页。
+            "last_document" | "last_workspace" | "empty" => Startup::Home,
+            other => {
+                return Err(serde::de::Error::unknown_variant(
+                    other,
+                    &["home", "library"],
+                ));
+            }
+        })
+    }
 }
 
 /// 当前生效的翻译引擎。具体免费源 / 模型的选择另存，切换引擎不丢。
