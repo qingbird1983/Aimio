@@ -1,6 +1,6 @@
 # 方案：Q-146 页面切换转场（主页/资料库、侧栏点击、面包屑回退）
 
-- 状态：待验收（2026-12-17 已实施，AI 自检 passed；**待所有者实机目测观感/流畅度**）
+- 状态：已验收（2026-12-17 所有者实机验收通过）
 - 日期：2026-12-17
 - 关联：[Phase-8 侧栏分组](phase-8-sidebar-sections.md) · [Phase-8 设计稿](../specs/phase-8/00-sidebar-sections.md) · [gallery-cards §7](../ui/gallery-cards.md) · [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)
 - 何时读：改页面切换、侧栏行点击、面包屑导航、转场快照/动画参数或取消条件之前

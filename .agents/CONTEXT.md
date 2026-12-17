@@ -8,7 +8,7 @@
 
 - 治理级别：T2（标准）· 模板版本：v2.1。Phase-1~7 完成；**Q-143 已所有者实机验收关行**；
   **Q-142 缩略图运行时仍待所有者实机复验**（ArcMD README 正文显示/打开卡顿/列表比例）。
-- **Q-146 已实施，待所有者实机验收**（2026-12-17；AI 自检 passed）：
+- **Q-146 已落地并所有者实机验收通过**（2026-12-17，roadmap 关行）：
   - 统一走 `gallery/transition.rs` 骨架；快照来源扩为 `SnapshotView`（主页最近打开条目 ≤8 条 /
     资料库概览 / 宫格）；策略：可快照旧表面 → `Target::Live`（旧画面位图淡出覆盖实时新页）；文档
     正文不截图，离开文档 → 可快照新表面走 `Target::Snapshot`（old=None，新画面位图进场），
@@ -43,30 +43,28 @@
   （Settings 才 `cancel_all`，596 行）。
 - Q-146 测试：`layout.rs` 增 5 条（主页↔概览 Switch、文档面包屑回退 Snapshot、文档→主页 Snapshot、
   文档→目录 Snapshot、宫格面包屑 Exit）；`transition_tests.rs` 增 `live_fade_only_applies_to_fresh_live_enter`。
-- Q-146 文档：方案定稿（待验收）、roadmap Q-146 行、specs/phase-8 §2.3.6 修订、phase-8 计划不做项
+- Q-146 文档：方案定稿（已验收）、roadmap Q-146 关行、specs/phase-8 §2.3.6 修订、phase-8 计划不做项
   删线改注、pages.md 缺口更新、gallery-cards §7.3 修订、CHANGELOG、pitfall P-032、本卡。
 - Q-146 门禁：`cargo fmt --all`、`cargo clippy --workspace --all-targets -- -D warnings`、
   `cargo test --workspace --locked`、`bash scripts/check-size`、`bash scripts/check-secrets`（见提交前结果）。
 
 ## 下一步（下会话从这里开工）
 
-1. **Q-146 实机验收**：所有者目测主页↔资料库、侧栏点击（工作区/目录/文件/最近打开）、文档/宫格
-   面包屑回退的观感与流畅度（尤其含文档页切换）；通过后 roadmap 关行。
-2. **Q-145**：流畅性已确认；**后期做内存缓存效果验证**（TTL/字节上限/辅助缓存释放后实机内存回落）
+1. **Q-145**：流畅性已确认；**后期做内存缓存效果验证**（TTL/字节上限/辅助缓存释放后实机内存回落）
    并补验收记录。
-3. **UI 精修轮**：按所有者逐项反馈调主页/概览等布局与视觉并走 standards/10 所有者目测；行为改动按
+2. **UI 精修轮**：按所有者逐项反馈调主页/概览等布局与视觉并走 standards/10 所有者目测；行为改动按
    standards/07 §6 补测。侧栏后续动视觉一律复用 `tokens::NAV_*` / `nav_fill` / `nav_icon_slot` 与
    `components::nav_action_row`，别再加回 `row_fills` / `RADIUS_ITEM` 或 `.scrollbar_gutter()`。
-4. Phase-8 W4 欠项：侧栏键盘/焦点/无障碍、50k 侧栏性能场景、阶段报告
+3. Phase-8 W4 欠项：侧栏键盘/焦点/无障碍、50k 侧栏性能场景、阶段报告
    `docs/design/specs/phase-8/report.md`；Q-142 复验仍悬挂。
-5. 后续分组/权限：知识库阶段一并启权限门禁/只读/导出限制；主页收藏、概览数据源、我的项目/其它仓库、
+4. 后续分组/权限：知识库阶段一并启权限门禁/只读/导出限制；主页收藏、概览数据源、我的项目/其它仓库、
    自定义分组（另立 ADR/配置升版）。
-6. 测试体系可选后续：存量测试逐步迁 `common`；金图默认不启（需 ADR）。
+5. 测试体系可选后续：存量测试逐步迁 `common`；金图默认不启（需 ADR）。
    债务：`briefs/` 100、`tmp/` 超限（本地目录，非阻断）；layout.rs 偶发 flake 备忘。
 
 ## 未决问题
 
-- Q-146 实机验收；Q-145 内存缓存效果验证（后期待办）；Q-142 复验。
+- Q-145 内存缓存效果验证（后期待办）；Q-142 复验。
 - Phase-8 布局/页面 UI 精修清单待所有者安排（功能方向通过）；主页收藏形态；资料库概览数据源（延后）。
 - 既有框架限制续：cpui `ui.image` 转场首帧不渲染、目录停靠需窗宽 ≥1660、滚轮滑行手感；阅读固定
   像素不随系统文本缩放。
