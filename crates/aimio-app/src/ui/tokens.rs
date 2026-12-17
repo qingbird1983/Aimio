@@ -17,7 +17,8 @@ pub(crate) const RADIUS_ITEM: f32 = 9.;
 
 /// 侧栏导航行统一标准,与设置页左导航(`ui.sidebar_item` / cpui `Style::item`)同口径:
 /// 高亮左右各留 14、行高 30 内高亮 28(上下各 1)、内边距 8、圆角 `theme.radius_sm`;
-/// 图标槽 = 字号 + 2(当前 15)、与文字间隔 8。主侧栏树行、底部设置入口与设置页返回共用。
+/// 图标槽 = 字号 + 5(当前 18,可见墨迹约 13.5)、与文字间隔 8。
+/// 主侧栏树行、底部设置入口与设置页返回共用。
 pub(crate) const NAV_PAD_X: f32 = 14.;
 pub(crate) const NAV_PAD_INNER: f32 = 8.;
 pub(crate) const NAV_GAP: f32 = 8.;
@@ -27,9 +28,12 @@ pub(crate) fn nav_fill(theme: &Theme, lit: f32) -> Color {
     theme.foreground.alpha(0.072 * lit)
 }
 
-/// 导航行图标槽边长 = 字号 + 2(与 cpui `sidebar_item` 同口径,随系统字号缩放)。
+/// 导航行图标外框边长 = 字号 + 5(当前 18,随系统字号缩放)。
+///
+/// cpui 图标在 24 网格里字形约占 18 格:外框 18 时可见墨迹约 13.5px、描边 1.5,
+/// 观感对齐 Winc 导航图标(可见 12~15);与 cpui `sidebar_item` 本地补丁同口径。
 pub(crate) fn nav_icon_slot(theme: &Theme) -> f32 {
-    theme.font_size + 2.
+    theme.font_size + 5.
 }
 
 /// 图标尺寸两档(界面图标标准,见 `docs/design/ui/icon-system.md`):

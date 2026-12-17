@@ -15,8 +15,9 @@
 - 新增图标只能取这两档，调用处禁止写 10 / 14 / 18 / 22 之类的字面值。
 - 图标按钮内部的图标不单独设尺寸：`icon_button` 的 small 档由 cpui 按 `font_size_sm + 2`
   计算（当前 14，随字号设置缩放）；三档用于内容图标与自绘图标。
-- 侧栏导航行（设置页左导航、主侧栏树行、底部设置 / 返回）图标槽随字号 = 字号 + 2（当前 15），
-  与 cpui `sidebar_item` 同口径（`tokens::nav_icon_slot`）。
+- 侧栏导航行（设置页左导航、主侧栏树行、底部设置 / 返回）图标外框随字号 = 字号 + 5（当前 18，
+  cpui 24 网格字形可见墨迹约 13.5px、描边 1.5），观感对齐 Winc 导航图标（可见 12~15px），
+  与 cpui `sidebar_item` 本地补丁同口径（`tokens::nav_icon_slot`）。
 - 唯一例外：窗口控制（最小化 / 最大化 / 关闭）图标 14，盒 44×48——Windows 系统约定，
   不参与统一，也不算进三档。
 
@@ -59,7 +60,7 @@
 
 - 主工具条（顶栏 / 侧栏头部）：`crate::components::toolbar_button`（ghost、medium、icon-only）。
 - 行内与列表行尾：`crate::components::icon_button`（ghost、small、icon-only）。
-- 同排的纯图标（不是按钮）用 `ui.icon(icon).size(ICON_*)`；树 / 导航行图标槽随字号（字号 + 2，当前 15）。
+- 同排的纯图标（不是按钮）用 `ui.icon(icon).size(ICON_*)`；树 / 导航行图标外框随字号（字号 + 5，当前 18）。
 - 禁止在调用处再写 `.small()` 或自定尺寸来“凑齐”：要新档位先改本表与 `tokens`。
 
 ## 5. 检查清单

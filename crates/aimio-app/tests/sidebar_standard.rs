@@ -77,9 +77,9 @@ fn sidebar_rows_footer_and_back_follow_settings_nav_standard() {
             .get(Role::Label, common::label("settings-back"))
             .rect();
 
-        // 文字左缘对齐（图标槽 15 + 间隔 8 + 左缘 14 + 内边距 8）。
-        assert_eq!(footer.x, 45., "dark={dark}: footer text x");
-        assert_eq!(back.x, 45., "dark={dark}: back text x");
+        // 文字左缘对齐（图标槽 18 + 间隔 8 + 左缘 14 + 内边距 8）。
+        assert_eq!(footer.x, 48., "dark={dark}: footer text x");
+        assert_eq!(back.x, 48., "dark={dark}: back text x");
 
         // 设置页左导航项的高亮盒:左缘 14、宽 252,高 28(与主侧栏同标准;
         // 主侧栏内容宽 = 280 - 1px 右缘发丝线,所以高亮右缘比设置页早 1px)。
@@ -158,8 +158,8 @@ fn sidebar_rows_footer_and_back_follow_settings_nav_standard() {
         let snapshot = settings.snapshot();
         let other_y = other.y + other.h / 2.;
         let other_bg = pixel(snapshot, width, 13., other_y);
-        // Link 是整行盒(x=14);取图标与文字之间空隙(14+8+15+4)避开图标和字形。
-        let other_fill = pixel(snapshot, width, other.x + 27., other_y);
+        // Link 是整行盒(x=14);取图标与文字之间空隙(14+8+18+4)避开图标和字形。
+        let other_fill = pixel(snapshot, width, other.x + 30., other_y);
         assert_eq!(
             other_fill, footer_fill,
             "dark={dark}: footer hover fill equals nav item hover fill"
