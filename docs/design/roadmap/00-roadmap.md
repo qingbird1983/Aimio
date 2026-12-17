@@ -25,13 +25,13 @@
 
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
-| Phase-9 源码编辑器（自研） | 文档源码页 cpui `textarea` 替换为 `aimio-app` 内自研轻量 Markdown 源码编辑器：行号 + Markdown 语法着色（复用现有词法器，围栏内嵌套语言高亮）+ 滚动条贴页边 + 当前行/行号高亮 + Tab/Shift+Tab 4 空格缩进；默认软折行（行号只标逻辑行）；`String`+行索引模型（≤200KB 流畅、1MB+ 降级）；保持查找替换/选区命令/选区翻译/只读冻结/保存/分栏同步；W0 原型~W4 验收 | **实现完成 · 待所有者实机验收**（2026-12-18 W0~W4 落地，AI 侧测试/selfcheck --shots/--perf/性能实测通过；[阶段报告](../specs/phase-9/report.md)；合同 [plans/phase-9](../plans/phase-9-source-editor.md) / 设计稿 [specs/phase-9/00](../specs/phase-9/00-source-editor.md) / [ADR-0011](../adr/ADR-0011-self-built-source-editor.md)） |
 | Phase-8 侧栏分组与右栏强绑定 | 总方向五大内置分组（主页/资料库/知识库/我的项目/其它仓库）+ 自定义分组；本轮只做并显示「主页」「资料库」：主页简单页（欢迎区 + 最近打开，收藏后续细调）、资料库 = 添加的文件夹（一级文件夹 = 一个资料库）→ 现有文件树 → 宫格/文档 + 概览占位；分组 ↔ 右栏强绑定（`active_section` + `ActiveSurface`，顶栏动作/左上添加/更多菜单/面包屑随表面显隐，设置返回保留表面）；自研侧栏虚拟行替代 cpui tree | 进行中（2026-12-17 核心切片已落地且**所有者实机验收通过**；剩余：布局视觉精修、50k 性能实测、阶段报告——待所有者安排；只读模式与权限门禁按所有者裁决延后至知识库阶段不生效、导出译文不限制；合同 [plans/phase-8](../plans/phase-8-sidebar-sections.md) / 设计稿 [specs/phase-8/00](../specs/phase-8/00-sidebar-sections.md) / 调研 [17](../research/17-sidebar-sections-tree-eval.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、各设计稿与 git 历史）
 
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
+| Phase-9 源码编辑器（自研） | 文档源码页 cpui `textarea` 替换为 `aimio-app` 内自研轻量 Markdown 源码编辑器：行号 + Markdown 语法着色（复用现有词法器，围栏内嵌套语言高亮）+ 滚动条贴页边 + 当前行/行号高亮 + Tab/Shift+Tab 4 空格缩进；默认软折行（行号只标逻辑行）；`String`+行索引模型（≤200KB 流畅、1MB+ 降级）；保持查找替换/选区命令/选区翻译/只读冻结/保存/分栏同步；W0 原型~W4 验收 | ✅ 2026-12-18 所有者实机验收通过（验收后按规则重建安装版 `dist/aimio-md-0.1.0-setup.exe`，版本 0.1.0 未升；W0~W4 落地，AI 侧 selfcheck --shots/--perf/性能实测通过；[阶段报告](../specs/phase-9/report.md)；合同 [plans/phase-9](../plans/phase-9-source-editor.md) / 设计稿 [specs/phase-9/00](../specs/phase-9/00-source-editor.md) / [ADR-0011](../adr/ADR-0011-self-built-source-editor.md)） |
 | Q-157 bug：顶栏左上重复显示「添加文件夹」按钮 | 文档阅读页顶栏左上仍显示添加文件夹图标（侧栏展开或收起都在）；入口已移到侧栏「资料库」分组行尾 `+`，移除顶栏添加文件夹按钮，左上只留侧栏开关，并收回侧栏收起时多留的内边距（80→52）；快捷键 Ctrl+Shift+O 保留 | ✅ 2026-12-18 所有者实机验收通过（顶栏左上只剩侧栏开关；验收后按规则重建安装版 `dist/aimio-md-0.1.0-setup.exe`，版本 0.1.0 未升；新测 `tests/title_bar_actions.rs`） |
 | Q-156 设置页「显示」分区与按功能类显示格式筛选 | 设置页新增独立「显示」分区，按功能类（本轮资料库；后续知识库/仓库管理等各自卡片）配置显示格式：资料库默认勾选 `.md`，文件树与宫格只显示所选格式，目录递归剪枝（不含匹配文档的目录隐藏；新建/当前目录例外）；允许全不选并给出去设置的引导；其他格式随查看能力开放后加入选项；只读/读写选择记录设计、随权限门禁延后 | ✅ 2026-12-18 所有者实机验收通过（设置页显示分区、格式过滤、空态引导实机确认；未来多格式时格式选择升级为弹窗分类列表——文档类/图片类/代码类，已记 backlog；[方案](../plans/q-156-section-display-filter.md)） |
 | Q-155 首个可安装版本、`.md` 文件关联与外部打开语义 | 用 `briefs/aimio-logo-ink.svg` 图标图形生成图标；Inno Setup 安装包（开始菜单/可选桌面图标/许可声明）；注册 `.md` ProgID / OpenWith / Capabilities（不抢默认）；外部双击、文件关联、命令行或已运行实例转交的单文档按配置收起侧栏且不加入资料库（只记最近打开）；应用内打开不收侧栏；单实例命名管道转交路径 | ✅ 2026-12-18 所有者实机验收通过（安装、`.md` 关联、外部打开收起侧栏全部通过；产物 `dist/aimio-md-0.1.0-setup.exe`；见 [方案](../plans/q-155-installer-and-external-open.md)） |

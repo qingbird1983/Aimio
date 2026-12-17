@@ -7,7 +7,9 @@
 
 ### Added
 
-- **自研源码编辑器（2026-12-18，Phase-9，待所有者实机验收）**：
+- **自研源码编辑器（2026-12-18，Phase-9，已所有者实机验收）**：
+  - 所有者实机验收通过；验收后按规则重建安装版 `dist/aimio-md-0.1.0-setup.exe`（6,685,585 字节，0.1.0，
+    默认不升版本号；`cargo build --release -p aimio --locked` + `ISCC.exe installer\aimio-md.iss`）。
   - 文档源码页由 cpui `textarea` 换成 `aimio-app/src/editor/` 内自研轻量 Markdown 源码编辑器（基于
     cpui 公开 `canvas`/`Painter`/IME/`ui.scroll` API，不改 cpui、不新依赖、无配置字段）：行号（逻辑行、
     续行留空）→ 等宽栅格 + 页边距 + 滚动条贴 pane 边 + 当前行淡底/行号加深。

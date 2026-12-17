@@ -2,12 +2,12 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-18（会话主题：**Phase-9 源码编辑器实现完成**——W0~W4 落地，AI 侧自测通过，**待所有者实机验收**；未构建安装版）
+- 更新：2026-12-18（会话主题：**Phase-9 源码编辑器已所有者实机验收**——验收后已按规则重建安装版 `dist/aimio-md-0.1.0-setup.exe`，0.1.0 未升）
 
 ## 当前状态（对照 roadmap 看板）
 
 - 治理级别：T2（标准）· 模板版本：v2.1。Phase-1~7 完成并验收；Phase-8 核心切片已验收；Q-155~Q-157 已验收。
-- **Phase-9 源码编辑器（实现完成 · 待所有者实机验收）**：
+- **Phase-9 源码编辑器（2026-12-18 已所有者实机验收通过）**：
   - 文档源码页已从 cpui `textarea` 换成 `crates/aimio-app/src/editor/` 内自研轻量 Markdown 源码编辑器：
     `model.rs`（+`model_tests.rs` 行索引/选区/撤销/缩进）、`layout.rs`（软折行视觉行/命中/光标几何/页边常量）、
     `highlight.rs`（复用 `preview::highlight::highlight_line` 逐行词法，按行哈希头尾对齐增量，`HIGHLIGHT_LIMIT`
@@ -26,28 +26,27 @@
     p95 9.54ms/滚动 0.60ms；`xtask perf` 长文档 p95 1.4ms、宫格 11.3ms。
   - 文档：合同 `plans/phase-9-source-editor.md`、设计稿 `specs/phase-9/00-source-editor.md`（§10 W0 结论、§11
     实施记录）、报告 `specs/phase-9/report.md`、ADR-0011、pitfalls P-038/P-039、architecture/02 同步。
-  - 过程：本轮已提交规划定稿（`0aede33`）与实现改动（见 git log）。**未构建安装版**。
+  - 过程：已提交规划定稿 `0aede33`、实现 `abc3fc5`；验收后重建安装版 `dist/aimio-md-0.1.0-setup.exe`
+    （6,685,585 字节；`cargo build --release -p aimio --locked` + `ISCC.exe installer\aimio-md.iss`）。
 - Q-157/Q-156/Q-155 已验收（顶栏只留侧栏开关；设置页显示分区/格式筛选；安装版/外部打开）；安装版现状
   `dist/aimio-md-0.1.0-setup.exe`（0.1.0 未升）。
 
 ## 下一步（新会话从这里开工）
 
-1. **等所有者实机验收 Phase-9**（检查要点：源码/分栏页行号+着色+折行、亮暗、Tab/Shift+Tab 多行缩进、
-   撤销/重做、查找替换（全部替换一步撤销）、选区命令/右键/选区翻译、翻译中只读、分栏滚动同步、中文输入法、
-   滚动条贴边）。验收反馈的颜色/透明度/间距微调在 `editor/view/{paint,mod}.rs`。
-2. **验收合格后按规则主动构建安装版**（`cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio-md.iss`
-   → `dist\aimio-md-0.1.0-setup.exe`；默认不升版本号，升版须所有者通知）。
-3. 悬挂项：Phase-8 布局视觉精修/50k 性能实测/阶段报告；图片覆盖精修另行开版；权限门禁/只读模式延后至知识库
+1. **无待验收任务**；等所有者指派下一轮方向。**新规则**：功能/优化/修复经所有者验收合格后主动构建安装版
+   （`cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio-md.iss` → `dist\aimio-md-0.1.0-setup.exe`）；
+   无特别要求默认不升版本号，升版须所有者通知。本轮已按此重建（0.1.0 未升）。
+2. 悬挂项：Phase-8 布局视觉精修/50k 性能实测/阶段报告；图片覆盖精修另行开版；权限门禁/只读模式延后至知识库
    阶段；多格式查看与显示格式弹窗分类列表；Q-098 CI/更新通道。
-4. 顺延 backlog：编辑器增强（列表/引用续行、自动配对、查找增强、软折行开关）；超 1MB 输入增量排版；
+3. 顺延 backlog：编辑器增强（列表/引用续行、自动配对、查找增强、软折行开关）；超 1MB 输入增量排版；
    `gallery::thumb::state` 并行 flaky（既有）。
 
 ## 未决问题 / 已知边界
 
-- Phase-9 未覆盖自动化：真实系统剪贴板复制/粘贴、翻译中只读冻结（代码走读）、切换文档清历史的 UI 端到端。
-- 颜色/透明度定稿值（当前行底 `text.alpha(0.045)`、匹配淡底 `HIGHLIGHT_CURRENT.alpha(0.22)`、行号
-  `code_line_number`）待所有者目测确认。
-- `layout::ensure_layout` 仍全量重排（1.27MB 输入 p95 9.5ms 达标）；常见文档超 1MB 再做增量。
+- Phase-9 已知边界（已验收）：真实系统剪贴板复制/粘贴、翻译中只读冻结（代码走读）、切换文档清历史的 UI
+  端到端无专门自动化；视觉按当前定稿值（当前行底 `text.alpha(0.045)`、匹配淡底 `HIGHLIGHT_CURRENT.alpha(0.22)`、
+  行号 `code_line_number`）通过验收。
+- `layout::ensure_layout` 仍全量重排（1.27MB 输入 p95 9.5ms 达标）；常见文档超 1MB 再做增量（backlog 顺延）。
 - 既有：Q-156 formats 为空空树提示；外部单文档不进资料库；安装器需 UAC；cpui `ui.image` 转场首帧、目录停靠
   需窗宽 ≥1660、滚轮手感；审计 18 保留项（`==` O(N²)、API key 明文）。
 

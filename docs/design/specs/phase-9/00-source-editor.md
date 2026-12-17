@@ -1,6 +1,6 @@
 # Phase-9 设计稿：源码编辑器（自研轻量 Markdown 源码编辑器）
 
-- 状态：实施完成 · **待所有者实机验收**（2026-12-18：W0~W4 已落地，AI 侧测试/性能基准/亮暗 shot 自查通过；W0 结论见 §10）
+- 状态：实施完成 · **所有者实机验收通过（2026-12-18）**（W0~W4 已落地，AI 侧测试/性能基准/亮暗 shot 自查通过；W0 结论见 §10、实施记录见 §11）
 - 日期：2026-12-18
 - 关联：[Phase-9 合同](../../plans/phase-9-source-editor.md) · [ADR-0011](../../adr/ADR-0011-self-built-source-editor.md) ·
   [roadmap](../../roadmap/00-roadmap.md) · [research/02-cpui-capability](../../research/02-cpui-capability.md) ·

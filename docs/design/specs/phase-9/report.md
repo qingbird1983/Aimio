@@ -1,7 +1,8 @@
 # Phase-9 阶段进度报告：源码编辑器（自研轻量 Markdown 源码编辑器）
 
 - 日期：2026-12-18
-- 状态：AI 侧实现与自测完成 · **待所有者实机验收**
+- 状态：**所有者实机验收通过（2026-12-18）**；验收后按规则构建安装版 `dist/aimio-md-0.1.0-setup.exe`
+  （6,685,585 字节，版本 0.1.0 未升；`cargo build --release -p aimio --locked` + `ISCC.exe installer\aimio-md.iss`）
 - 本阶段目标（一句话）：把文档源码页从 cpui `textarea` 换成 `aimio-app` 内自研的轻量 Markdown 源码编辑器
   （行号、语法着色、页边滚动条、当前行高亮、Tab 4 空格缩进），保留既有编辑/查找/翻译/保存/同步能力。
 
