@@ -129,7 +129,7 @@ pub enum Startup {
     /// 上次打开的文档；没有记录时停在空态。
     #[default]
     LastDocument,
-    /// 只展开上次添加的文件夹，不打开文档。
+    /// 不打开上次的文档；工作区载入并重扫，停在主页、目录树保持折叠。
     LastWorkspace,
     /// 空态窗口。
     Empty,

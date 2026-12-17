@@ -49,7 +49,7 @@ fn guide_color(theme: &cpui::Theme, alpha: f32) -> cpui::Color {
 
 enum RowClick {
     Home,
-    LibraryHeader { plus: bool },
+    LibraryHeader,
     Empty,
     Workspace(PathBuf),
     Entry { path: PathBuf, is_dir: bool },
@@ -139,6 +139,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         dir_count: app.dir_count(),
     };
     let config = &app.config;
+    let add_hint =
+        crate::shell::shortcuts::tooltip(config, "add_folder", t!("workspace-add-folder"));
     let mut clicks: Vec<RowClick> = Vec::new();
     let mut actions: Vec<MenuAction> = Vec::new();
 
@@ -164,33 +166,54 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         let row_h = (row_height * row.scale).clamp(0., row_height);
         let paint = paint_row(row, &paint_ctx);
         let label = paint.label.clone();
+        let is_library = matches!(&row.kind, RowKind::SectionLibrary);
         let (response, _) = ui
             .column()
             .w_fill()
             .h(row_h)
             .overflow_hidden()
             .children_with_response(|ui| {
-                ui.canvas(Sizing::FILL, Sizing::FILL)
+                let response = ui
+                    .canvas(Sizing::FILL, Sizing::FILL)
                     .aria_role(Role::TreeItem)
                     .aria_label(label)
-                    .paint(move |p| draw_row(p, paint, row_height))
+                    .paint(move |p| draw_row(p, paint, row_height));
+                if is_library {
+                    ui.column()
+                        .absolute()
+                        .right(NAV_RIGHT_INSET)
+                        .top((row_height - 24.) / 2.)
+                        .w(24.)
+                        .h(24.)
+                        .children(|ui| {
+                            if crate::ui::components::icon_button(ui, IconName::Plus, &add_hint)
+                                .clicked()
+                            {
+                                ui.show_file_dialog("add-folder", cpui::FileDialog::open_folder());
+                            }
+                        });
+                }
+                response
             });
         if response.clicked() {
             let pointer = ui.pointer();
             let rect = response.rect();
             let local_x = pointer.map(|(x, _)| x - rect.x);
-            let plus_click = local_x.is_some_and(|x| x >= rect.w - PLUS_HIT_FROM_RIGHT);
-            match &row.kind {
-                RowKind::SectionHome => clicks.push(RowClick::Home),
-                RowKind::SectionLibrary => {
-                    clicks.push(RowClick::LibraryHeader { plus: plus_click })
+            // 资料库行尾的 + 由独立按钮处理（悬停气泡/点击打开文件夹），行点击不重复触发。
+            let on_plus = is_library && local_x.is_some_and(|x| x >= rect.w - PLUS_HIT_FROM_RIGHT);
+            if !on_plus {
+                match &row.kind {
+                    RowKind::SectionHome => clicks.push(RowClick::Home),
+                    RowKind::SectionLibrary => clicks.push(RowClick::LibraryHeader),
+                    RowKind::LibraryEmpty => clicks.push(RowClick::Empty),
+                    RowKind::Workspace { root, .. } => {
+                        clicks.push(RowClick::Workspace(root.clone()))
+                    }
+                    RowKind::Entry { path, kind, .. } => clicks.push(RowClick::Entry {
+                        path: path.clone(),
+                        is_dir: *kind == Kind::Directory,
+                    }),
                 }
-                RowKind::LibraryEmpty => clicks.push(RowClick::Empty),
-                RowKind::Workspace { root, .. } => clicks.push(RowClick::Workspace(root.clone())),
-                RowKind::Entry { path, kind, .. } => clicks.push(RowClick::Entry {
-                    path: path.clone(),
-                    is_dir: *kind == Kind::Directory,
-                }),
             }
         }
         let target = match &row.kind {
@@ -234,11 +257,11 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     for click in clicks {
         match click {
             RowClick::Home => app.enter_home(),
-            RowClick::LibraryHeader { plus } => {
-                if plus {
-                    ui.show_file_dialog("add-folder", cpui::FileDialog::open_folder());
-                } else {
+            RowClick::LibraryHeader => {
+                if app.active_surface() == ActiveSurface::LibraryOverview {
                     app.library_expanded = !app.library_expanded;
+                } else {
+                    app.enter_library_overview();
                 }
             }
             RowClick::Empty => {
@@ -444,14 +467,6 @@ fn draw_row(p: &mut cpui::Painter<'_>, row: PaintRow, full_height: f32) {
     } else {
         ""
     };
-    if row.plus && hovered {
-        let plus_x = (w - NAV_RIGHT_INSET - 24. + 4.).max(0.);
-        p.icon(
-            IconName::Plus,
-            Rect::new(plus_x, (h - 16.) / 2., 16., 16.),
-            theme.muted_foreground,
-        );
-    }
     let label_y = (h - theme.font_size - 3.) / 2.;
     if suffix.is_empty() {
         let text = truncate_text(p, label_font, &row.label, max_width);

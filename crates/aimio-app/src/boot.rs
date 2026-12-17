@@ -273,9 +273,8 @@ fn apply_startup_policy(app: &mut App) {
             }
         }
         Startup::LastWorkspace => {
-            if let Some(root) = app.workspaces.first().filter(|root| root.is_dir()) {
-                crate::workspace::sidebar::add_workspace(app, root.clone());
-            }
+            // 启动默认停在主页、目录树全部折叠到一级分组；工作区已由 `App::new` 载入并在
+            // `apply_startup` 统一重扫，这里不再展开首个文件夹（仅命令行/主动添加才展开）。
         }
     }
 }
@@ -290,10 +289,10 @@ pub(crate) fn normalize_and_save(app: &mut App) {
 }
 
 /// 离屏自检(`examples/shot.rs`)用的 App:默认配置 + mock provider,不读不写真实配置。
-/// `page`:`empty` / `document` / `preview` / `settings[.分区]` / `gallery` / `home` /
+/// `page`:`empty` / `fresh` / `document` / `preview` / `settings[.分区]` / `gallery` / `home` /
 /// `library-overview`;`path` 对 document/preview 是文档、对 gallery 是目录、对 home 可给最近打开
-/// 样本文档。`workspace` 给侧栏准备一个工作区(离屏下同步扫描,不走后台线程)。`dark` 同时决定
-/// cpui 主题与文档色板。
+/// 样本文档。`workspace` 给侧栏准备一个工作区(离屏下同步扫描,不走后台线程;`fresh` 不展开树,
+/// 模拟新启动的折叠态)。`dark` 同时决定 cpui 主题与文档色板。
 pub(crate) fn offscreen(
     page: &str,
     path: Option<PathBuf>,
@@ -391,12 +390,27 @@ pub(crate) fn offscreen(
         app.offscreen_translation = Some(false);
     }
     app.debug_translate = run_translate;
-    if let Some(dir) = workspace {
+    let roots: Vec<PathBuf> = workspace
+        .as_ref()
+        .map(|dir| {
+            dir.to_string_lossy()
+                .split(';')
+                .filter(|part| !part.is_empty())
+                .map(PathBuf::from)
+                .collect()
+        })
+        .unwrap_or_default();
+    if page == "fresh" {
+        // 自检：模拟真实启动（配置里已有工作区，但树全部折叠到一级分组、停在主页）。
+        app.active_workspace = roots.first().cloned();
+        app.workspaces = roots;
+    } else {
         // 自检可以给多个工作区(分号分隔),验证多行布局;实机由文件对话框逐个添加。
-        let list = dir.to_string_lossy().to_string();
-        for root in list.split(';').filter(|part| !part.is_empty()) {
-            crate::workspace::sidebar::add_workspace(&mut app, PathBuf::from(root));
+        for root in &roots {
+            crate::workspace::sidebar::add_workspace(&mut app, root.clone());
         }
+    }
+    if !app.workspaces.is_empty() {
         // 离屏没有后台线程的调度,直接同步扫描一次。
         app.scanned = app
             .workspaces

@@ -7,8 +7,8 @@ use crate::app::{ActiveSurface, App, MainView};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub(crate) enum SectionId {
-    #[default]
     Library,
+    #[default]
     Home,
 }
 
@@ -49,11 +49,10 @@ impl App {
         crate::gallery::transition::cancel_all(self);
     }
 
-    /// 切到资料库概览占位(点击资料库分组头):展开资料库、进入概览,不动内容层状态。
+    /// 切到资料库概览(点击资料库分组头):进入概览,不改展开状态,不动内容层状态。
     pub(crate) fn enter_library_overview(&mut self) {
         self.active_section = SectionId::Library;
         self.library_overview = true;
-        self.library_expanded = true;
         crate::gallery::transition::cancel_all(self);
     }
 

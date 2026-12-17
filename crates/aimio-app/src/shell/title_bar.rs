@@ -169,12 +169,12 @@ fn sidebar_drag(app: &mut App, ui: &mut cpui::Ui<'_>, response: &cpui::Response)
 
 /// 窗口左上固定动作(覆盖侧栏,不随开合移动):侧栏开关 + 当前分组动作。
 ///
-/// 资料库（概览与内容）显示「添加文件夹」;主页隐藏;宫格收起侧栏时隐藏添加(留给宫格页的 +)。
+/// 资料库内容显示「添加文件夹」;资料库概览改用分组行尾的 + 号;主页/设置隐藏;
+/// 宫格收起侧栏时隐藏添加(留给宫格页的 +)。
 fn shows_add(app: &App, sidebar: bool) -> bool {
     match app.active_surface() {
-        ActiveSurface::LibraryOverview => true,
         ActiveSurface::LibraryContent => app.main_view != MainView::Gallery || sidebar,
-        ActiveSurface::Home | ActiveSurface::Settings => false,
+        ActiveSurface::LibraryOverview | ActiveSurface::Home | ActiveSurface::Settings => false,
     }
 }
 

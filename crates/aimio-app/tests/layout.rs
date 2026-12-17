@@ -487,7 +487,7 @@ fn outline_trigger_keeps_its_place_between_docked_and_floating() {
         .all(Role::Button)
         .into_iter()
         .map(|element| element.rect())
-        .filter(|rect| rect.y >= 50. && rect.y < 110.)
+        .filter(|rect| rect.y >= 50. && rect.y < 110. && rect.x >= docked.x - 1.)
         .min_by(|a, b| a.x.total_cmp(&b.x))
         .expect("outline close button");
     assert_eq!(
@@ -1543,59 +1543,21 @@ fn home_page_empty_recent_state_is_shown() {
 }
 
 #[test]
-fn library_header_toggles_children_and_item_opens_gallery() {
-    let root = workspace("library-nav");
+fn library_row_plus_opens_add_folder_dialog_without_toggling_the_row() {
+    let root = workspace("library-plus");
     let mut harness = Harness::with(
         Setup::new().size(1300, 820),
-        aimio_app::offscreen("empty", None, Some(root.clone()), false),
+        aimio_app::offscreen("fresh", None, Some(root.clone()), false),
     );
     harness.settle();
-    let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
-
-    // 初始资料库分组展开：树里有条目。点资料库整行折叠 / 再点展开。
-    harness.get(Role::TreeItem, "a.md");
-    harness.click(Role::TreeItem, "资料库");
-    harness.settle();
+    let row = harness.get(Role::TreeItem, "资料库").rect();
+    let plus = (row.x + row.w - 34., row.y + row.h / 2.);
+    let output = harness.click_at(plus);
     assert!(
-        harness.find(Role::TreeItem, "a.md").is_none(),
-        "clicking the library header folds its children"
+        output.file_dialog.is_some(),
+        "the library row + opens the add-folder dialog"
     );
-    harness.click(Role::TreeItem, "资料库");
-    harness.settle();
-    harness.get(Role::TreeItem, "a.md");
-
-    // 点资料库内的二级条目（资料库条目）：仍进入根宫格内容层。
-    harness.click(Role::TreeItem, &root_name);
-    harness.settle();
-    harness.get(Role::Label, &root_name);
-
-    // 主页切换保持可用。
-    harness.click(Role::TreeItem, "主页");
-    harness.settle();
-    harness.get(Role::Label, "欢迎回来。这里是你的阅读起点。");
-
-    let _ = fs::remove_dir_all(&root);
-}
-
-#[test]
-fn library_chevron_folds_children_without_changing_surface() {
-    let root = workspace("section-fold");
-    let mut harness = Harness::with(
-        Setup::new().size(1300, 820),
-        aimio_app::offscreen("empty", None, Some(root.clone()), false),
-    );
-    harness.settle();
-    harness.get(Role::TreeItem, "a.md");
-
-    // 点资料库行最左侧箭头区（chevron）：只折叠资料库子项，不切右栏。
-    let rect = harness.get(Role::TreeItem, "资料库").rect();
-    let chevron = (rect.x + 12., rect.y + rect.h / 2.);
-    harness.click_at(chevron);
-    harness.settle();
-    assert!(
-        harness.find(Role::TreeItem, "a.md").is_none(),
-        "chevron folds library children"
-    );
+    // + 只开文件夹对话框，不触发整行点击（不切概览）。
     assert!(
         harness
             .find(
@@ -1603,13 +1565,112 @@ fn library_chevron_folds_children_without_changing_surface() {
                 "资料库统计、活跃度与最近打开将在后续单独设计。"
             )
             .is_none(),
-        "chevron only toggles expansion, not the surface"
+        "clicking + must not select the library overview"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn fresh_start_shows_home_and_collapses_the_tree() {
+    let root = workspace("fresh-start");
+    let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
+    let mut harness = Harness::with(
+        Setup::new().size(1300, 820),
+        aimio_app::offscreen("fresh", None, Some(root.clone()), false),
+    );
+    harness.settle();
+
+    // 新启动：右栏主页、侧栏只有一级分组；资料库与二级条目都不展开。
+    harness.get(Role::Label, "欢迎回来。这里是你的阅读起点。");
+    harness.get(Role::TreeItem, "资料库");
+    assert!(
+        harness.find(Role::TreeItem, &root_name).is_none(),
+        "startup keeps the library section collapsed"
+    );
+    // 顶栏只留侧栏开关（资料库概览的添加文件夹改用分组行尾 +）。
+    let top_buttons = harness
+        .all(Role::Button)
+        .into_iter()
+        .filter(|button| button.rect().y < 48.)
+        .count();
+    assert_eq!(top_buttons, 1, "home top bar keeps only the sidebar toggle");
+
+    // 第一次点资料库：选中资料库并切到概览页，但树不展开；主页退出。
+    harness.click(Role::TreeItem, "资料库");
+    harness.settle();
+    harness.get(
+        Role::Label,
+        "资料库统计、活跃度与最近打开将在后续单独设计。",
+    );
+    assert!(
+        harness
+            .find(Role::Label, "欢迎回来。这里是你的阅读起点。")
+            .is_none(),
+        "library selection replaces the home page"
+    );
+    assert!(
+        harness.find(Role::TreeItem, &root_name).is_none(),
+        "first library click selects the page without expanding the tree"
+    );
+    let top_buttons = harness
+        .all(Role::Button)
+        .into_iter()
+        .filter(|button| button.rect().y < 48.)
+        .count();
+    assert_eq!(
+        top_buttons, 1,
+        "library overview top bar hides the add-folder icon"
     );
 
-    // 再点箭头展开。
-    harness.click_at(chevron);
+    // 第二次点资料库：展开分组，展示二级条目；右栏保持概览。
+    harness.click(Role::TreeItem, "资料库");
     harness.settle();
-    harness.get(Role::TreeItem, "a.md");
+    harness.get(Role::TreeItem, &root_name);
+    harness.get(
+        Role::Label,
+        "资料库统计、活跃度与最近打开将在后续单独设计。",
+    );
+
+    // 第三次点资料库：折叠分组。
+    harness.click(Role::TreeItem, "资料库");
+    harness.settle();
+    assert!(
+        harness.find(Role::TreeItem, &root_name).is_none(),
+        "third library click folds the tree"
+    );
+
+    // 展开后点击二级条目：进入资料库内容层（宫格）。
+    harness.click(Role::TreeItem, "资料库");
+    harness.settle();
+    harness.click(Role::TreeItem, &root_name);
+    harness.settle();
+    harness.get(Role::Label, &root_name);
+    assert!(
+        harness
+            .find(
+                Role::Label,
+                "资料库统计、活跃度与最近打开将在后续单独设计。"
+            )
+            .is_none(),
+        "selecting a library item leaves the overview"
+    );
+
+    // 主页切换回来后再点资料库：主页退出并回到概览页。
+    harness.click(Role::TreeItem, "主页");
+    harness.settle();
+    harness.get(Role::Label, "欢迎回来。这里是你的阅读起点。");
+    harness.click(Role::TreeItem, "资料库");
+    harness.settle();
+    harness.get(
+        Role::Label,
+        "资料库统计、活跃度与最近打开将在后续单独设计。",
+    );
+    assert!(
+        harness
+            .find(Role::Label, "欢迎回来。这里是你的阅读起点。")
+            .is_none(),
+        "leaving home clears the home page"
+    );
 
     let _ = fs::remove_dir_all(&root);
 }

@@ -37,6 +37,16 @@
 
 ### Changed
 
+- **主页/资料库导航与启动状态修订（2026-12-17，待所有者实机验收）**：
+  - 新启动默认停在主页，目录树全部折叠到一级分组（`active_section=Home`、`library_expanded=false`、
+    `expanded` 空）；`Startup::LastWorkspace` 启动不再自动展开首个工作区（命令行路径/主动添加仍展开）；
+    离屏自检新增 `fresh` 页模拟该启动态。
+  - 资料库分组头点击状态机：当前不在资料库概览时第一次点击 = 选中资料库并切右栏到概览、不改展开状态；
+    已在概览时再点击切换展开/折叠。修复主页/资料库互切时主页高亮残留、右栏不跟随的问题。
+  - 资料库行尾 `+` 改为常显独立 `icon_button`（圆形悬停气泡 + 「添加文件夹」tooltip/快捷键），
+    点击打开添加文件夹对话框且不触发整行点击；选中资料库概览时顶栏移除添加文件夹图标（内容页保留）。
+  - `tests/layout.rs` 新增 `fresh_start_shows_home_and_collapses_the_tree`、
+    `library_row_plus_opens_add_folder_dialog_without_toggling_the_row`。
 - **侧栏目录树细化（2026-12-17，待所有者实机验收；按所有者澄清修订映射）**：
   - 一级 = 顶部「资料库」分组：图标换 `IconName::ShoppingBag`，三角与图标合并为同一槽位（常态图标、
     悬停三角、展开三角转 90° 朝下）；点击整行折叠 / 再点展开（原点击中部进资料库概览移除，概览入口暂未绑定）。
