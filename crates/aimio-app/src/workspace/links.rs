@@ -39,7 +39,7 @@ impl App {
             return;
         };
         self.editor = text.clone();
-        self.dirty = self.editor != self.saved_text;
+        self.editor_external_change();
         self.source_dirty_at = None;
         self.apply_source(text);
     }

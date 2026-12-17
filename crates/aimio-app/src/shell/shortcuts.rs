@@ -366,13 +366,13 @@ pub(crate) fn handle_actions(app: &mut App, ui: &mut Ui<'_>) {
         app.toggle_replace();
     }
     if ui.action(Action::Bold) {
-        app.toggle_selection_wrap(ui, "**");
+        app.toggle_selection_wrap("**");
     }
     if ui.action(Action::InlineCode) {
-        app.toggle_selection_wrap(ui, "`");
+        app.toggle_selection_wrap("`");
     }
     if ui.action(Action::Link) {
-        app.insert_selection_link(ui);
+        app.insert_selection_link();
     }
 }
 

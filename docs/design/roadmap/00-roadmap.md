@@ -25,7 +25,7 @@
 
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
-| Phase-9 源码编辑器（自研） | 文档源码页 cpui `textarea` 替换为 `aimio-app` 内自研轻量 Markdown 源码编辑器：行号 + Markdown 语法着色（复用现有词法器，围栏内嵌套语言高亮）+ 滚动条贴页边 + 当前行/行号高亮 + Tab/Shift+Tab 4 空格缩进；默认软折行（行号只标逻辑行）；`String`+行索引模型（≤200KB 流畅、1MB+ 降级）；保持查找替换/选区命令/选区翻译/只读冻结/保存/分栏同步；W0 原型~W4 验收 | 进行中（2026-12-18 方案与设计稿定稿，待实施；合同 [plans/phase-9](../plans/phase-9-source-editor.md) / 设计稿 [specs/phase-9/00](../specs/phase-9/00-source-editor.md) / [ADR-0011](../adr/ADR-0011-self-built-source-editor.md)） |
+| Phase-9 源码编辑器（自研） | 文档源码页 cpui `textarea` 替换为 `aimio-app` 内自研轻量 Markdown 源码编辑器：行号 + Markdown 语法着色（复用现有词法器，围栏内嵌套语言高亮）+ 滚动条贴页边 + 当前行/行号高亮 + Tab/Shift+Tab 4 空格缩进；默认软折行（行号只标逻辑行）；`String`+行索引模型（≤200KB 流畅、1MB+ 降级）；保持查找替换/选区命令/选区翻译/只读冻结/保存/分栏同步；W0 原型~W4 验收 | **实现完成 · 待所有者实机验收**（2026-12-18 W0~W4 落地，AI 侧测试/selfcheck --shots/--perf/性能实测通过；[阶段报告](../specs/phase-9/report.md)；合同 [plans/phase-9](../plans/phase-9-source-editor.md) / 设计稿 [specs/phase-9/00](../specs/phase-9/00-source-editor.md) / [ADR-0011](../adr/ADR-0011-self-built-source-editor.md)） |
 | Phase-8 侧栏分组与右栏强绑定 | 总方向五大内置分组（主页/资料库/知识库/我的项目/其它仓库）+ 自定义分组；本轮只做并显示「主页」「资料库」：主页简单页（欢迎区 + 最近打开，收藏后续细调）、资料库 = 添加的文件夹（一级文件夹 = 一个资料库）→ 现有文件树 → 宫格/文档 + 概览占位；分组 ↔ 右栏强绑定（`active_section` + `ActiveSurface`，顶栏动作/左上添加/更多菜单/面包屑随表面显隐，设置返回保留表面）；自研侧栏虚拟行替代 cpui tree | 进行中（2026-12-17 核心切片已落地且**所有者实机验收通过**；剩余：布局视觉精修、50k 性能实测、阶段报告——待所有者安排；只读模式与权限门禁按所有者裁决延后至知识库阶段不生效、导出译文不限制；合同 [plans/phase-8](../plans/phase-8-sidebar-sections.md) / 设计稿 [specs/phase-8/00](../specs/phase-8/00-sidebar-sections.md) / 调研 [17](../research/17-sidebar-sections-tree-eval.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、各设计稿与 git 历史）
@@ -137,6 +137,7 @@
 |---|---|---|
 | 编辑器 | 富编辑器（所见即所得 WYSIWYG，非源码模式） | ⏳ 顺延：Phase-9 只做自研源码编辑器；未见需求，需要时另立设计 |
 | 编辑器 | 源码编辑器增强：列表/引用续行、自动配对、查找替换增强（正则/大小写/全词/计数）、软折行开关 | ⏳ 顺延：2026-12-18 Phase-9 grilling 所有者未选；实际需要时再立项 |
+| 编辑器 | 超 1MB 大文件输入帧耗优化（layout 增量重排） | ⏳ 顺延：Phase-9 实测 1.27MB 输入 p95 9.5ms（<16.7ms）达标；文档常超 1MB 且连续输入时再做 |
 | 视图 | 每个工作区独立的滚动容器 | ⏳ 顺延：工作区多到一棵树滚动不够用时实现（当前共用一棵树手风琴折叠） |
 | 权限 | 分组权限能力集与资料库只读模式（含导出译文限制） | ⏳ 顺延：所有者 2026-12-17 决定只读暂不生效、导出译文不限制，等知识库阶段一起落地；设计保留设计稿 §2.6/§6.4；每功能类只读/读写选择（分段）届时放入设置页「显示」分区同卡片（[Q-156 方案 §6](../plans/q-156-section-display-filter.md)） |
 | 视图 | 源码页滚动条贴页边 | ⏳ 顺延：cpui TextInput 没有内部 padding 接口；需上游支持或自绘编辑器（Phase-4 W2 结论） |

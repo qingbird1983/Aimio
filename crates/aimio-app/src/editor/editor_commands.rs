@@ -13,6 +13,7 @@ use std::ops::Range;
 use cpui::Ui;
 
 use crate::app::App;
+use crate::editor::model::Join;
 
 /// 选区翻译事件:(发起时的选区尾, 发起时的内容快照, 译文或失败原因)。
 /// 快照整体比对而非只比长度——等长编辑也会让偏移失效(审计 18·4)。
@@ -65,40 +66,31 @@ pub(crate) fn link_plan(
 }
 
 impl App {
-    /// 应用包裹方案的前提:上一帧的编辑器 response 存在且聚焦。
-    /// 满足时读当帧选区交给 `plan`,返回 `None`;否则返回 `None` 表示不可用。
-    ///
-    /// 返回 (response, 当帧选区)。
-    fn editor_target(&self, ui: &Ui<'_>) -> Option<(cpui::Response, Range<usize>)> {
-        let response = self.editor_response?;
-        if !response.focused() {
-            return None;
-        }
-        let selection = ui
-            .text_selection(&response)
-            .map(|selected| selected.range())
-            .unwrap_or(0..0);
-        Some((response, selection))
+    /// 选区命令的前提:自研源码编辑器聚焦（`focused` 由视图每帧按 canvas 焦点写入）。
+    fn editor_target(&self) -> Option<Range<usize>> {
+        self.source_editor
+            .focused
+            .then(|| self.source_editor.cursor.selection())
     }
 
     /// 加粗 / 行内代码:按标记包裹或解包裹当前选区。
-    pub(crate) fn toggle_selection_wrap(&mut self, ui: &mut Ui<'_>, marker: &'static str) {
-        let Some((response, selection)) = self.editor_target(ui) else {
+    pub(crate) fn toggle_selection_wrap(&mut self, marker: &'static str) {
+        let Some(selection) = self.editor_target() else {
             return;
         };
         let (range, text, restored) = wrap_plan(&self.editor, selection, marker);
-        ui.replace_text(&response, range, &text);
-        ui.select_text(&response, restored);
+        self.editor_replace(range, &text, Join::Never);
+        self.source_editor.select(restored);
     }
 
     /// 链接:把当前选区包成 `[文本]()`,光标落括号内等输入 URL。
-    pub(crate) fn insert_selection_link(&mut self, ui: &mut Ui<'_>) {
-        let Some((response, selection)) = self.editor_target(ui) else {
+    pub(crate) fn insert_selection_link(&mut self) {
+        let Some(selection) = self.editor_target() else {
             return;
         };
         let (range, text, restored) = link_plan(&self.editor, selection);
-        ui.replace_text(&response, range, &text);
-        ui.select_text(&response, restored);
+        self.editor_replace(range, &text, Join::Never);
+        self.source_editor.select(restored);
     }
 
     /// 翻译选区:选中文本直调 provider,译文插到选区之后(原文保留;原版 `translate_selection`)。
@@ -108,13 +100,7 @@ impl App {
         if self.running || self.selection_rx.is_some() {
             return;
         }
-        let Some(response) = self.editor_response else {
-            return;
-        };
-        let selection = ui
-            .text_selection(&response)
-            .map(|selected| selected.range())
-            .unwrap_or(0..0);
+        let selection = self.source_editor.cursor.selection();
         let text = self
             .editor
             .get(selection.clone())
@@ -171,8 +157,7 @@ impl App {
                 } else {
                     self.editor.len()
                 };
-                self.editor.insert_str(at, &format!("\n\n{translation}"));
-                self.dirty = self.editor != self.saved_text;
+                self.editor_replace(at..at, &format!("\n\n{translation}"), Join::Never);
                 self.message = Some(t!("settings-translate-selection-done").to_string());
             }
             Err(error) => self.message = Some(error),

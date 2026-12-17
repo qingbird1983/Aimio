@@ -1,6 +1,6 @@
 # Phase-9 设计稿：源码编辑器（自研轻量 Markdown 源码编辑器）
 
-- 状态：设计定稿（2026-12-18 所有者两轮 grilling 确认；待实施，W0 原型结论回填 §10）
+- 状态：实施完成 · **待所有者实机验收**（2026-12-18：W0~W4 已落地，AI 侧测试/性能基准/亮暗 shot 自查通过；W0 结论见 §10）
 - 日期：2026-12-18
 - 关联：[Phase-9 合同](../../plans/phase-9-source-editor.md) · [ADR-0011](../../adr/ADR-0011-self-built-source-editor.md) ·
   [roadmap](../../roadmap/00-roadmap.md) · [research/02-cpui-capability](../../research/02-cpui-capability.md) ·
@@ -321,9 +321,39 @@ ui.scroll().w_fill().h_fill().children(|ui| {           // 滚动条贴 pane 边
 | 键位读取（Undo/Redo/Word/Copy/Paste/SelectAll）与 `ui.input()` 共享 | 全部编辑键可用，不触发全局快捷键误动作 | 对照 cpui `input` 映射补齐；必要时最小补丁 |
 | 鼠标坐标 → 字节（滚动偏移 + canvas 原点 + 内边距） | 点击落点与绘制文本一致（缩放因子 1 与 1.5 各验） | 调整换算；补布局测试 |
 
-- W0 结论（2026-12-__ 回填）：待填写。
+- W0 结论（2026-12-18，`tests/editor_proto.rs` 6 条原型测试全过）：7 项验证点全部通过；三处按实际
+  API 调整并已落进实现：
+  1. `Tab`/`Shift+Tab` 必须在 canvas 声明后 `ui.take_key(Key::Tab)` 才能阻止 cpui 焦点导航（不 take 会
+     移走焦点）；`Escape` 用 `ui.clear_focus()`。
+  2. `ui.scroll().children_with_response` 的 response `rect()` 为 0（滚动节点不注册 rect）：视口高改取
+     `ui.scroll_metrics(&resp).viewport`，pane 宽取 `ui.available_width()`；canvas 高度取
+     `max(内容高, 视口高)`，点/右击下方空白也落在编辑器上。
+  3. canvas 需 `.aria_value(当前文本)`：无障碍测试/读屏取编辑器值走它；`focus` 由 `ui.focus(&canvas)`。
+- IME（`ui.ime_on` / `p.ime` / `p.ime_caret`）与候选窗区域正常；键位映射（Undo/Redo/Word/Copy/Cut/
+  SelectAll/Paste）正常；2,000,000px 高 canvas 可滚动、`scroll_offset` 同帧可读、裁剪正确；鼠标命中
+  换算缩放 1 与 1.5 一致。
 
-## 11. 取舍与已知限制
+## 11. 实施记录（2026-12-18）
+
+- 落位：`editor/model.rs`（+ `model_tests.rs`）、`layout.rs`、`highlight.rs`、`view/{mod,paint,input}.rs`；
+  `preview/highlight` 新增逐行 API `highlight_line` 并导出 `LineState`（原批量函数改走同一实现）。
+- 高亮增量：按逻辑行内容哈希对齐头/尾，只重算中间行；尾部首行状态与重算结束状态一致才复用尾部；
+  阈值 `HIGHLIGHT_LIMIT = 512 KiB`。
+- 撤销：连续打字/退格合并、粘贴与命令独立步、全部替换与多行缩进一组一步、上限 100 步；`reset`/
+  `invalidate`（任务勾选、恢复原文）清历史。
+- 视觉：当前行底 `colors.text.alpha(0.045)`；匹配淡底 `HIGHLIGHT_CURRENT.alpha(0.22)`（当前实色）；
+  选区 `theme.selection`；行号 `code_line_number`（当前行用正文色）；亮/暗 shot 自查
+  `tmp/shots/p9-editor-{light,dark}.png`；新增离屏页 `editor`（纯源码布局）进冒烟页与 selfcheck 截图。
+- 测试：模型 13、排版 7、着色 6、视图几何 1；行为测试 `tests/source_editor.rs` 5 条（输入/保存/撤销/
+  重做、Tab 多行缩进、选区命令、全部替换一步撤销、鼠标定位）；原型 `tests/editor_proto.rs` 6 条；
+  `cargo test --workspace --locked` 全通过。
+- 性能实测（release，Harness 逐帧，打字/滚动各 15 帧）：205KB → 输入 p50 2.46 / p95 3.08ms、滚动
+  p95 0.54ms；259KB → 4.02 / 0.75ms；1.27MB（>512KiB 着色降级）→ 输入 p50 8.59 / p95 9.54ms、滚动
+  p95 0.60ms；均低于 16.7ms 预算。`xtask` perf（document 页空闲稳态）：205KB p95 1.4ms；1.27MB
+  p95 0.4ms。已知：输入帧耗内 layout 仍全量重排（未做按行增排），当前达标；超过 1MB 且输入频繁时
+  可再增量优化（记 backlog 触发条件）。
+
+## 12. 取舍与已知限制
 
 - **D1 文本真源留 `App.editor: String`**：不引入 ropey/不复制模型文本；外部改 `app.editor` 的 4 处
   （`document.rs` 载入/清空、`links.rs` 任务勾选/恢复、`editor_commands.rs` 翻译落地）改为经模型或

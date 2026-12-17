@@ -99,8 +99,8 @@ pub(crate) struct App {
     pub(crate) prompt: Option<crate::shell::prompts::Prompt>,
     /// 查找替换状态(编辑器渲染处消费)。
     pub(crate) find: crate::editor::find_replace::FindState,
-    /// 上一帧编辑器的 response(选区命令与查找替换的当帧操作对象)。
     pub(crate) editor_response: Option<cpui::Response>,
+    pub(crate) source_editor: crate::editor::model::EditorState,
 
     // ===== 翻译(translate;M3) =====
     /// 编辑器内容的镜像:200ms 防抖后 apply_source,解析/预览/导出都以它为准。
@@ -405,6 +405,7 @@ impl App {
             proxy_ui: Default::default(),
             find: crate::editor::find_replace::FindState::default(),
             editor_response: None,
+            source_editor: crate::editor::model::EditorState::default(),
             source: String::new(),
             source_counts: (0, 0),
             source_doc: None,

@@ -133,9 +133,9 @@ crates/aimio-app/src/
 │   ├── footnote.rs         脚注环节（W4）：编号索引/全部引用块/`↩` 多回链/定义多段列表块级渲染
 │   ├── document_theme.rs   阅读区配色 + 语法色表；typography.rs 单一排版规格表（TYPOGRAPHY / ReadingStyle）；diagram_theme.rs 图表规格/配色
 │   └── body_width.rs       正文列宽四档（像素只在 UI 层）
-├── editor/                 编辑器侧功能
-│   ├── mod.rs
-│   ├── editor_commands.rs  选区命令
+├── editor/                 自研源码编辑器（Phase-9：model/layout/highlight/view）与编辑命令
+│   ├── mod.rs              App 编辑替换统一入口（刷新 dirty）；model_tests.rs 单测
+│   ├── editor_commands.rs  选区命令 + 选区翻译
 │   └── find_replace.rs     查找替换（匹配逻辑 + 查找条）
 ├── translate/              翻译流程与视图
 │   ├── mod.rs              单元/缓存/会话编排
@@ -235,7 +235,7 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
 | ui | 主题 token、通用控件、动效原语与预设 | 不读 `App`、不带业务参数、不渲染整页 |
 | workspace | 分组侧栏与自研树行、主页简单页、资料库概览占位、文档打开/切换、正文区容器、大纲、状态栏、工作区扫描 | 不放 Markdown 渲染 |
 | preview | 块级/行内渲染、窗口化、图片、阅读主题、列宽 | 不改文档状态 |
-| editor | 选区命令、查找替换 | 不渲染正文 |
+| editor | 自研源码编辑器（模型/排版/着色/视图）、选区命令、查找替换 | 不渲染预览正文（在 preview） |
 | translate | 翻译会话、译文视图、导出、对照窗口化 | 不做 Markdown 解析（在 `aimio-md`） |
 | settings | 设置八页（含显示，Q-156）、模型编辑、后台探测、配置写回 | 不碰文档内容 |
 | files | 文件动作、fs 辅助、保存与关窗确认 | 不做界面布局 |
@@ -244,7 +244,7 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
 ## 关键设计与约束
 
 1. **一目录一领域**：每组 2~9 个文件；不预建空目录，单文件领域不单独立组
-   （`editor` 目前 2 个文件，因自定义编辑器后续落在这里，保留独立组）。
+   （`editor` 为自研源码编辑器与编辑命令的独立组，Phase-9 起含模型/排版/着色/视图）。
 2. **组根统一 `mod.rs`**：组内模块在组根声明为 `pub(crate) mod <名>;`；`lib.rs` 只保留
    `mod <组>;`（root 私有，crate 内可见）。
 3. **引用路径**：跨组引用写全路径 `crate::<组>::<模块>::<项>`；组内文件之间优先

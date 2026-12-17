@@ -127,6 +127,7 @@ fn shots_selfcheck() -> Result<(), String> {
             Some("tmp/samples/sample.md"),
             Some("tmp/samples"),
         ),
+        ("editor", Some("tmp/samples/sample.md"), Some("tmp/samples")),
         (
             "preview",
             Some("tmp/samples/sample.md"),

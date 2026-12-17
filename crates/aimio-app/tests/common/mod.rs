@@ -162,6 +162,7 @@ pub fn workspace(tag: &str) -> (Fixture, PathBuf) {
 pub const PAGES: &[&str] = &[
     "empty",
     "document",
+    "editor",
     "preview",
     "preview+full",
     "preview+reading-large",

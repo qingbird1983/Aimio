@@ -7,6 +7,25 @@
 
 ### Added
 
+- **自研源码编辑器（2026-12-18，Phase-9，待所有者实机验收）**：
+  - 文档源码页由 cpui `textarea` 换成 `aimio-app/src/editor/` 内自研轻量 Markdown 源码编辑器（基于
+    cpui 公开 `canvas`/`Painter`/IME/`ui.scroll` API，不改 cpui、不新依赖、无配置字段）：行号（逻辑行、
+    续行留空）→ 等宽栅格 + 页边距 + 滚动条贴 pane 边 + 当前行淡底/行号加深。
+  - Markdown 语法着色：复用现有词法器（`preview::highlight` 新增逐行 `highlight_line`），含围栏内
+    嵌套语言高亮；颜色走 `document_theme` 的 `SyntaxColors::of` 亮暗随主题；按行哈希头尾对齐增量
+    重算，>512KiB 文档关闭着色降级。
+  - 编辑：默认软折行；Tab/Shift+Tab 4 空格缩进/反缩进（多行选区整体、选区保持、只读不拦截焦点）；
+    自研撤销/重做（连续打字与退格合并、粘贴/命令独立步、全部替换与缩进一组一步、上限 100 步、切文档
+    清空）；选区命令/选区翻译/右键菜单四项改接自有选区与模型；查找匹配（全部淡底 + 当前实色）改由
+    编辑器绘制，全部替换一步撤销；输入的 dirty 统一按 `editor != saved_text` 刷新，返回真源仍
+    `App.editor`；中文输入法、剪贴板、双击选词/拖拽选区、滚轮/滚动条/分栏同步保持。
+  - 离线自检：新增纯源码离屏页 `editor`（亮暗冒烟 + selfcheck 截图）；`tests/editor_proto.rs` 6 条
+    cpui API 原型验证、`tests/source_editor.rs` 6 条行为测试 + 模型 13 / 排版 7 / 着色 6 / 视图几何 1
+    单测；`cargo xtask selfcheck --shots` 与 `--perf` 全通过；性能实测（release）：205KB 输入 p95
+    3.08ms / 滚动 0.54ms，1.27MB 输入 p95 9.54ms / 滚动 0.60ms（<16.7ms 预算）。
+  - 文档：设计稿 [specs/phase-9/00](docs/design/specs/phase-9/00-source-editor.md) 含 W0 结论与实施
+    记录；[阶段报告](docs/design/specs/phase-9/report.md)；[ADR-0011](docs/design/adr/ADR-0011-self-built-source-editor.md)；
+    `architecture/02-app-modules.md` 同步；pitfalls P-038/P-039。
 - **源码编辑器规划与设计定稿（2026-12-18，Phase-9）**：
   - 方案合同 [plans/phase-9-source-editor.md](docs/design/plans/phase-9-source-editor.md)、设计稿
     [specs/phase-9/00-source-editor.md](docs/design/specs/phase-9/00-source-editor.md)、

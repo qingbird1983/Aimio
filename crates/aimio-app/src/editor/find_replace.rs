@@ -1,8 +1,8 @@
 //! 编辑器查找替换(原版走 gpui-kit Editor 内置面板;cpui textarea 无内置,自做面板)。
 //!
 //! 基础版口径:ASCII 大小写不敏感的子串搜索;Enter / 按钮跳命中;
-//! 单处与全部替换都走 `replace_text`(每次替换独立撤销步)。
-//! 高亮在编辑器渲染处对 textarea 链式 `highlight`(全部命中淡色 + 当前命中实色)。
+//! 单处替换独立撤销步、全部替换一组一步撤销(P9 自研编辑器统一走模型)。
+//! 匹配高亮由编辑器视图绘制(全部命中淡色 + 当前命中实色)。
 
 use aimio_i18n::t;
 use std::ops::Range;
@@ -10,9 +10,10 @@ use std::ops::Range;
 use cpui::{Color, IconName, Ui};
 
 use crate::app::App;
+use crate::editor::model::{Join, TextEdit};
 
 /// 当前命中实色(高对比琥珀;观感对齐原版内置搜索)。
-const HIGHLIGHT_CURRENT: Color = Color::hex(0xfab818);
+pub(crate) const HIGHLIGHT_CURRENT: Color = Color::hex(0xfab818);
 
 /// 查找替换的状态(编辑器打开期间保持;切文档不重置,原版同口径)。
 #[derive(Default)]
@@ -42,7 +43,7 @@ impl FindState {
 
 /// 搜索词或编辑器内容变了才重算命中：替换与切换文档都会改动内容，
 /// 旧字节范围不能继续用于下一次替换。
-fn sync_matches(state: &mut FindState, value: &str) {
+pub(crate) fn sync_matches(state: &mut FindState, value: &str) {
     if state.query == state.searched && state.snapshot == value {
         return;
     }
@@ -80,25 +81,46 @@ impl App {
         };
     }
 
-    /// 替换当前命中:用 `replace_text`(独立撤销步);随后命中列表下一帧重算。
-    pub(crate) fn replace_current(&mut self, ui: &mut Ui<'_>, editor: &cpui::Response) {
+    /// 替换当前命中(独立撤销步);随后命中列表下一帧重算。
+    pub(crate) fn replace_current(&mut self) {
         let Some(range) = self.find.matches.get(self.find.current).cloned() else {
             return;
         };
-        ui.replace_text(editor, range, &self.find.replacement.clone());
+        let replacement = self.find.replacement.clone();
+        self.editor_replace(range, &replacement, Join::Never);
     }
 
-    /// 全部替换:从后往前逐个替换(前面的范围不因后面替换而失效);
-    /// 命中列表下一帧按新内容重算。
-    pub(crate) fn replace_all(&mut self, ui: &mut Ui<'_>, editor: &cpui::Response) {
-        for range in self.find.matches.iter().rev() {
-            ui.replace_text(editor, range.clone(), &self.find.replacement.clone());
+    /// 全部替换:一组编辑一步撤销;命中列表下一帧按新内容重算。
+    pub(crate) fn replace_all(&mut self) {
+        let replacement = self.find.replacement.clone();
+        let edits: Vec<TextEdit> = self
+            .find
+            .matches
+            .iter()
+            .filter_map(|range| {
+                let before = self.editor.get(range.clone())?.to_owned();
+                Some(TextEdit {
+                    start: range.start,
+                    before,
+                    after: replacement.clone(),
+                })
+            })
+            .collect();
+        if edits.is_empty() {
+            return;
+        }
+        let cursor = self.source_editor.cursor;
+        let changed = self
+            .source_editor
+            .replace_group(&mut self.editor, edits, cursor);
+        if changed {
+            self.dirty = self.editor != self.saved_text;
         }
     }
 }
 
-/// 查找面板渲染:编辑器列内、textarea 上方的一行;替换开时展开替换行。
-pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>, editor: &cpui::Response) {
+/// 查找面板渲染:编辑器列底部一行;替换开时展开替换行。
+pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>) {
     if !app.find.open {
         return;
     }
@@ -108,9 +130,6 @@ pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>, editor: &cpui::Response
         t!("editor-replace-with"),
         t!("editor-replace-all"),
     );
-
-    // 搜索词或内容变化才重算命中(大文档每帧搜索不可接受；替换后内容会变)。
-    sync_matches(&mut app.find, &app.editor);
 
     ui.row()
         .items_center()
@@ -183,10 +202,10 @@ pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>, editor: &cpui::Response
                     .icon(IconName::Repeat)
                     .clicked()
                 {
-                    app.replace_current(ui, editor);
+                    app.replace_current();
                 }
                 if ui.button(all_label).small().clicked() {
-                    app.replace_all(ui, editor);
+                    app.replace_all();
                 }
             }
 
@@ -202,17 +221,6 @@ pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>, editor: &cpui::Response
                 app.find.open = false;
             }
         });
-}
-
-/// 高亮当前命中(编辑器渲染处调用;链式追加到 textarea 的 Element 上)。
-pub(crate) fn highlight_current<'t, 'u, 'a>(
-    state: &'u FindState,
-    editor: cpui::Element<'u, 'a, cpui::TextInput<'t>>,
-) -> cpui::Element<'u, 'a, cpui::TextInput<'t>> {
-    match state.matches.get(state.current) {
-        Some(range) => editor.highlight(range.clone(), HIGHLIGHT_CURRENT),
-        None => editor,
-    }
 }
 
 /// ASCII 大小写不敏感的子串搜索;非重叠语义(命中后跳到命中末尾继续,

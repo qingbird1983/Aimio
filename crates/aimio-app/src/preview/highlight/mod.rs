@@ -8,7 +8,7 @@ mod lang;
 mod lexer;
 
 pub(crate) use lang::Language;
-pub(crate) use lexer::{Token, TokenKind};
+pub(crate) use lexer::{LineState, Token, TokenKind};
 
 use std::collections::HashMap;
 #[cfg(test)]
@@ -46,6 +46,45 @@ pub(crate) fn language_label(info: Option<&str>, language: Option<&Language>) ->
     }
 }
 
+/// 单行词法高亮（编辑器增量着色用）：`line` 不含换行符；返回 (行结束后状态, 行内 token)。
+///
+/// 与 [`highlight_source`] 同一套词法规则；超长行（> [`MAX_LINE_CHARS`]）不扫描，状态原样返回。
+pub(crate) fn highlight_line(
+    language: Option<&'static Language>,
+    line: &str,
+    state: LineState,
+) -> (LineState, Vec<Token>) {
+    let Some(language) = language else {
+        return (state, Vec::new());
+    };
+    let chars: Vec<char> = line.chars().collect();
+    let mut chars_tokens = Vec::new();
+    let next = if chars.len() <= MAX_LINE_CHARS {
+        lexer::highlight_line(language, &chars, state, &mut chars_tokens)
+    } else {
+        state
+    };
+    if chars_tokens.is_empty() {
+        return (next, Vec::new());
+    }
+    let mut offsets: Vec<usize> = line.char_indices().map(|(byte, _)| byte).collect();
+    offsets.push(line.len());
+    let mut tokens = Vec::with_capacity(chars_tokens.len());
+    for token in chars_tokens {
+        let (Some(&start), Some(&end)) = (offsets.get(token.start), offsets.get(token.end)) else {
+            continue;
+        };
+        if start < end {
+            tokens.push(Token {
+                start,
+                end,
+                kind: token.kind,
+            });
+        }
+    }
+    (next, tokens)
+}
+
 /// 按行高亮 `source`；返回每行 token（`start`/`end` 为行内字节偏移，按位置升序）。
 ///
 /// 未识别语言返回每行空 token 列表（仍按换行拆行）。
@@ -53,43 +92,11 @@ pub(crate) fn highlight_source(
     language: Option<&'static Language>,
     source: &str,
 ) -> Vec<Vec<Token>> {
-    let lines: Vec<&str> = source.split('\n').collect();
-    let mut out = Vec::with_capacity(lines.len());
-    let Some(language) = language else {
-        out.resize_with(lines.len(), Vec::new);
-        return out;
-    };
-    let mut state = lexer::LineState::Normal;
-    let mut chars: Vec<char> = Vec::new();
-    let mut offsets: Vec<usize> = Vec::new();
-    for line in lines {
-        chars.clear();
-        chars.extend(line.chars());
-        let mut chars_tokens = Vec::new();
-        if chars.len() <= MAX_LINE_CHARS {
-            state = lexer::highlight_line(language, &chars, state, &mut chars_tokens);
-        }
-        if chars_tokens.is_empty() {
-            out.push(Vec::new());
-            continue;
-        }
-        offsets.clear();
-        offsets.extend(line.char_indices().map(|(byte, _)| byte));
-        offsets.push(line.len());
-        let mut tokens = Vec::with_capacity(chars_tokens.len());
-        for token in chars_tokens {
-            let (Some(&start), Some(&end)) = (offsets.get(token.start), offsets.get(token.end))
-            else {
-                continue;
-            };
-            if start < end {
-                tokens.push(Token {
-                    start,
-                    end,
-                    kind: token.kind,
-                });
-            }
-        }
+    let mut state = LineState::Normal;
+    let mut out = Vec::with_capacity(source.split('\n').count());
+    for line in source.split('\n') {
+        let (next, tokens) = highlight_line(language, line, state);
+        state = next;
         out.push(tokens);
     }
     out

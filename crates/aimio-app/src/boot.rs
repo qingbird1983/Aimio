@@ -289,7 +289,7 @@ pub(crate) fn normalize_and_save(app: &mut App) {
 
 /// 离屏自检(`examples/shot.rs`)用的 App:默认配置 + mock provider,不读不写真实配置。
 /// `page`:`empty` / `fresh` / `fresh-library` / `document` / `preview` / `settings[.分区]` /
-/// `gallery` / `home` / `library-overview`;`path` 对 document/preview 是文档、对 gallery 是目录、
+/// `gallery` / `home` / `library-overview` / `editor`（纯源码布局）;`path` 对 document/preview/editor 是文档、对 gallery 是目录、
 /// 对 home 可给最近打开样本文档。`workspace` 给侧栏准备一个工作区(离屏下同步扫描,不走后台线程;
 /// `fresh` / `fresh-library` 不展开树,分别模拟启动时打开主页 / 资料库的折叠态)。`dark` 同时决定
 /// cpui 主题与文档色板。
@@ -336,11 +336,11 @@ pub(crate) fn offscreen(
         theme: if dark { Theme::Dark } else { Theme::Light },
         // 离屏测试固定中文，避免随机器系统语言漂移。
         language: aimio_i18n::LocaleChoice::Fixed(aimio_i18n::Locale::ZhCn),
-        // 打开文档会按 config.default_layout 重置布局,所以预览页要在配置里指定。
-        default_layout: if page == "preview" {
-            aimio_config::DefaultLayout::Preview
-        } else {
-            aimio_config::DefaultLayout::Split
+        // 打开文档会按 config.default_layout 重置布局,所以预览/源码页要在配置里指定。
+        default_layout: match page {
+            "preview" => aimio_config::DefaultLayout::Preview,
+            "editor" => aimio_config::DefaultLayout::Source,
+            _ => aimio_config::DefaultLayout::Split,
         },
         body_width: if full_width {
             aimio_config::BodyWidth::Full
@@ -385,7 +385,7 @@ pub(crate) fn offscreen(
     }
     let provider = build_provider(true, &config, None);
     let startup = match page {
-        "document" | "preview" => path.clone(),
+        "document" | "preview" | "editor" => path.clone(),
         _ => None,
     };
     let mut app = App::new(startup, true, config, None, None, provider);

@@ -346,87 +346,9 @@ fn render_failed(ui: &mut cpui::Ui<'_>, error: &str) {
     });
 }
 
-/// 编辑器列:查找条(开时)+ mono 文本域,占满;翻译进行中冻结(原版 readonly 口径)。
-///
-/// 改动即时比对置 dirty(原版内容比对口径);response 存进 App 供选区命令与
-/// 查找替换在当帧后续步骤(快捷键处理)使用。
+/// 编辑器列：自研源码编辑器（Phase-9，见 `editor/view`），查找条在底部。
 fn render_editor_pane(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    // 源码区与阅读区同一套页边:左右 24、上下与预览页对齐(上 5 / 下 12);
-    // 编辑器本身无边框/圆角/焦点环。
-    // cpui TextInput 没有内部 padding 接口;去掉父级 padding 会让文字贴边,
-    // 滚动条贴页边因此暂不可得,降级登记在 roadmap backlog。
-    ui.column()
-        .w_fill()
-        .h_fill()
-        .px(24.)
-        .pt(5.)
-        .pb(12.)
-        .children(|ui| {
-            let element = ui
-                .textarea(&mut app.editor)
-                .mono()
-                .h_fill()
-                .w_fill()
-                .unframed()
-                .when(app.running, |textarea| textarea.read_only());
-            let element = crate::editor::find_replace::highlight_current(&app.find, element);
-            let response = element.response();
-            if response.changed() {
-                app.dirty = app.editor != app.saved_text;
-            }
-            app.editor_response = Some(response);
-            // 选区命令的右键入口(原版编辑器右键菜单:加粗 / 代码 / 链接)。
-            let (bold, code, link) = (
-                t!("settings-editor-selection-bold"),
-                t!("settings-editor-selection-code"),
-                t!("settings-editor-selection-link"),
-            );
-            ui.context_menu(&response).children(|ui| {
-                if crate::shell::menu::shortcut(
-                    ui.menu_item(bold).icon(IconName::Bold),
-                    &app.config,
-                    "bold",
-                )
-                .clicked()
-                {
-                    app.toggle_selection_wrap(ui, "**");
-                    ui.close_popover();
-                }
-                if crate::shell::menu::shortcut(
-                    ui.menu_item(code).icon(IconName::Code),
-                    &app.config,
-                    "inline_code",
-                )
-                .clicked()
-                {
-                    app.toggle_selection_wrap(ui, "`");
-                    ui.close_popover();
-                }
-                if crate::shell::menu::shortcut(
-                    ui.menu_item(link).icon(IconName::ExternalLink),
-                    &app.config,
-                    "link",
-                )
-                .clicked()
-                {
-                    app.insert_selection_link(ui);
-                    ui.close_popover();
-                }
-                ui.menu_separator();
-                if crate::shell::menu::shortcut(
-                    ui.menu_item(t!("settings-translate-selection"))
-                        .icon(IconName::Globe),
-                    &app.config,
-                    "translate_selection",
-                )
-                .clicked()
-                {
-                    app.translate_selection(ui);
-                    ui.close_popover();
-                }
-            });
-            crate::editor::find_replace::render_bar(app, ui, &response);
-        });
+    crate::editor::view::render_editor_pane(app, ui);
 }
 
 #[cfg(test)]
