@@ -51,6 +51,7 @@ enum RowClick {
     Home,
     LibraryHeader,
     Empty,
+    FormatEmpty,
     Workspace(PathBuf),
     Entry { path: PathBuf, is_dir: bool },
 }
@@ -118,13 +119,16 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     if library.animating {
         ui.request_repaint();
     }
+    crate::workspace::filter::ensure_visible(app);
+    let formats_empty = app.config.display.library.formats.is_empty();
     let rows = model::build_rows(
         &app.workspaces,
-        &app.scanned,
+        &app.visibility.visible,
         &app.expanded,
         app.library_expanded,
         library.share,
         &shown,
+        formats_empty,
     );
     let surface = app.active_surface();
     let home_selected = surface == ActiveSurface::Home;
@@ -210,7 +214,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 }
                 RowKind::Workspace { .. } => Some(true),
                 RowKind::Entry { kind, .. } => Some(*kind == Kind::Directory),
-                RowKind::LibraryEmpty => None,
+                RowKind::LibraryEmpty | RowKind::LibraryFormatEmpty => None,
             };
             if let Some(snapshotable) = snapshotable {
                 pressed_nav = Some(snapshotable);
@@ -221,6 +225,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 RowKind::SectionHome => clicks.push(RowClick::Home),
                 RowKind::SectionLibrary => clicks.push(RowClick::LibraryHeader),
                 RowKind::LibraryEmpty => clicks.push(RowClick::Empty),
+                RowKind::LibraryFormatEmpty => clicks.push(RowClick::FormatEmpty),
                 RowKind::Workspace { root, .. } => clicks.push(RowClick::Workspace(root.clone())),
                 RowKind::Entry { path, kind, .. } => clicks.push(RowClick::Entry {
                     path: path.clone(),
@@ -291,6 +296,10 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             RowClick::Empty => {
                 ui.show_file_dialog("add-folder", cpui::FileDialog::open_folder());
             }
+            RowClick::FormatEmpty => {
+                app.open_settings();
+                app.settings_section = crate::settings::Section::Display;
+            }
             RowClick::Workspace(root) => activate(app, root, true),
             RowClick::Entry { path, is_dir } => activate(app, path, is_dir),
         }
@@ -338,6 +347,19 @@ fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
         },
         RowKind::LibraryEmpty => PaintRow {
             label: t!("sidebar-library-empty").to_owned(),
+            truncated: false,
+            icon: None,
+            depth: row.depth,
+            leading_chevron: None,
+            merge_turn: None,
+            guides: row.guides.clone(),
+            selected: false,
+            current_section: false,
+            plus: false,
+            empty: true,
+        },
+        RowKind::LibraryFormatEmpty => PaintRow {
+            label: t!("sidebar-library-formats-empty").to_owned(),
             truncated: false,
             icon: None,
             depth: row.depth,

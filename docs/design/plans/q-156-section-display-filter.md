@@ -1,6 +1,6 @@
 # 方案：Q-156 设置页「显示」分区与按功能类的显示格式筛选
 
-- 状态：方案定稿（2026-12-18 所有者确认 4 项决策）· 未实现
+- 状态：实现完成（2026-12-18 所有者确认 4 项决策；AI 自检通过，待所有者实机验收）
 - 日期：2026-12-18
 - 关联：[roadmap §1.1](../roadmap/00-roadmap.md) · [Phase-8 设计稿 §2.6/§6.4](../specs/phase-8/00-sidebar-sections.md) ·
   [调研 17](../research/17-sidebar-sections-tree-eval.md) · [architecture/02](../../architecture/02-app-modules.md) ·
@@ -70,14 +70,15 @@ pub struct DisplaySettings {
 }
 ```
 
-- `Default`：`SectionDisplay.formats = 已开放格式的默认集合`（当前 `[Md]`）；`Config::display` 加入
-  `Config`（`#[serde(default)]`），**不升 `FORMAT_VERSION`**（沿用 `scroll_sync` / `updates` 等新增字段按默认补齐的惯例）。
+- `Default`：`SectionDisplay.formats = ContentFormat::AVAILABLE`（已开放格式；默认值与设置页共用同一列表，
+  当前 `[Md]`）；`Config::display` 加入 `Config`（`#[serde(default)]`），**不升 `FORMAT_VERSION`**（沿用
+  `scroll_sync` / `updates` 等新增字段按默认补齐的惯例）。
 - **宽容读取**（同 `lenient.rs` 口径）：`formats` 反序列化时逐项尝试解析 `ContentFormat`，未知值**跳过**；
   整字段不是数组时回默认值；空数组保持为空（不替换为默认，否则用户全不选无法持久）。缺 `display`
   或 `display.library` 时取默认 `[Md]`；写回时按正常序列化。
 - 未来分组：在 `DisplaySettings` 加字段（如 `knowledge_base: SectionDisplay`，默认 `[Md]`）即可，
   老配置缺字段自动补齐；**不预建无消费者的字段**（Phase-8 §7 口径）。
-- 未来格式：`ContentFormat` 加变体并加入 app 层已开放列表；**已有配置不自动勾选新格式**（避免升级后
+- 未来格式：`ContentFormat` 加变体并加入 `ContentFormat::AVAILABLE`；**已有配置不自动勾选新格式**（避免升级后
   资料库突然混入其它文件），新配置默认值取加入新格式时的已开放列表。当前只有 `Md`，设置里不会出现
   选了却打不开的格式。
 
@@ -125,7 +126,7 @@ pub struct DisplaySettings {
     - 行标题「显示的文件格式」+ 说明：「资料库的文件树与宫格只显示勾选的格式；不含所选格式文档的
       目录会自动隐藏（新建与当前目录除外）。」
     - 多选列表项（cpui `ui.checkbox`）：`.md 文档`（说明可注明含 `.markdown`；默认勾选）。
-      选项来自 app 层已开放格式表（当前仅 `Md`）。
+      选项来自 `ContentFormat::AVAILABLE`（当前仅 `Md`）。
     - 全不选时卡片内显示一行 `muted_foreground` 提示：「未选择任何格式，资料库将不显示文件；可在
       资料库视图的提示里回到此处勾选。」
     - 勾选变更：写 `app.config.display.library.formats` → `save_config` → 提升缓存代次（§4.2）。
@@ -139,7 +140,7 @@ pub struct DisplaySettings {
 
 - **其他格式（.txt / .png / .jpeg / .pdf …）**：查看能力落地时给 `ContentFormat` 加变体、
   `workspace::filter::format_of` 识别扩展名、`workspace::scan` 收该格式文件、显示名/卡片/打开链路按格式
-  分派、app 已开放列表加入该格式 → 设置页「显示」自动多出一个勾选项（已有配置默认不勾）。属多格式
+  分派、`ContentFormat::AVAILABLE` 加入该格式 → 设置页「显示」自动多出一个勾选项（已有配置默认不勾）。属多格式
   查看器的独立设计，不在本轮；backlog 已登记触发条件。
 - **其他分组**：分组上线时在 `DisplaySettings` 加字段、确定默认格式（建议 `[Md]`），设置页自动多一张
   卡片；浏览滤波按当前 `active_section` 取对应配置（本轮所有浏览都在资料库，故路径固定读 `library`）。
@@ -183,3 +184,21 @@ pub struct DisplaySettings {
   `workspace/filter.rs`）、`CHANGELOG.md`、roadmap 看板 Q-156 状态。
 - 本轮已更新：roadmap §1.1（Q-156 行）、§4（决策日志）、§3.1（多格式查看 backlog 触发条目）、
   §3.3（权限顺延行补设置项归属）。不写 ADR（可逆小功能，未达门槛）。
+
+## 11. 实施记录（2026-12-18，待所有者验收）
+
+- 配置：`aimio-config/src/display.rs`（`ContentFormat::AVAILABLE` 供默认值与设置页同源；宽容 `lenient_formats`）
+  + `Config.display`。
+- 过滤：`aimio-app/src/workspace/filter.rs`（`format_of` / `is_selected` / `filter_outcome` / `ensure_visible` +
+  `Visibility` 缓存）；`App::visibility`；侧栏 `model`（`RowKind::LibraryFormatEmpty` 提示行）与 `tree`、宫格
+  `data` / `rebuild` / `snapshot` / `breadcrumb` / `mod`、缩略预取统一读可见树；`file_ops::create_folder` 登记例外；
+  `remove_workspace` 提升 `scan_epoch` 即时失效。
+- 设置：`settings/settings_display.rs` + `Section::Display`（`Eye` 图标，导航置于外观之后）；中英 `.ftl`；
+  `--page settings/display` 与离屏后缀 `+formats-empty`（`settings/display+formats-empty`、`gallery+formats-empty`）。
+- 测试：`aimio-config` display 断言、`workspace::filter` 5 条单测、`tests/display_filter.rs` 2 条行为测试、
+  `smoke_pages` 三新页；既有 `layout::clicking_a_workspace_folds_the_other` 的空目录子项改为 `.md` 文件
+  （空目录现按规则隐藏）。
+- 自检证据：`cargo fmt --all`、`cargo clippy --workspace --all-targets -- -D warnings`、
+  `cargo test --workspace --locked`、`check-size` / `check-secrets`（Git Bash）通过；亮/暗 shot 自查
+  （设置页显示默认/全不选、宫格过滤/全不选、文档+侧栏空态）。
+- 边界：知识库/仓库等未来分组卡片、多格式查看与权限选择/门禁未做（按 §2 不做与 §6 顺延）。

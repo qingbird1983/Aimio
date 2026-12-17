@@ -225,3 +225,13 @@ settings-shortcuts-document = 文档
 settings-shortcuts-view = 视图
 settings-shortcuts-translation = 翻译
 settings-shortcuts-empty = 没有匹配的快捷键
+
+## Display section (Q-156).
+
+settings-display = 显示
+settings-display-group-library = 资料库
+settings-display-formats = 显示的文件格式
+settings-display-formats-desc = 资料库的文件树与宫格只显示勾选的格式；不含所选格式文档的目录会自动隐藏。
+settings-display-formats-note = 新建的文件夹与当前目录（含上级路径）始终可见，方便继续添加文档。
+settings-display-format-md = .md 文档（含 .markdown）
+settings-display-formats-empty = 未选择任何格式：资料库将不显示文件，可在资料库视图的提示里回到此处勾选。

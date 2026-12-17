@@ -12,6 +12,7 @@ use cpui::{IconName, Ui};
 
 use crate::app::{App, MainView};
 use crate::shell::menu::{self, MenuAction, MenuState, MenuTarget};
+use crate::ui::tokens::SPACE_2;
 
 /// 卡片高宽比(5:6 纸,高 = 宽 × 1.2;gallery-cards §1)。
 const CARD_RATIO: f32 = 1.2;
@@ -100,14 +101,31 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         let reset_scroll = std::mem::take(&mut app.gallery_scroll_reset);
 
         if cards.is_empty() {
+            let formats_empty = app.config.display.library.formats.is_empty();
+            let mut open_display = false;
             ui.column()
                 .w_fill()
                 .h_fill()
                 .items_center()
                 .justify_center()
+                .gap(SPACE_2)
                 .children(|ui| {
-                    ui.text(t!("workspace-gallery-empty")).muted();
+                    if formats_empty {
+                        ui.text(t!("workspace-gallery-formats-empty")).muted();
+                        if ui
+                            .button(t!("workspace-gallery-formats-empty-action"))
+                            .clicked()
+                        {
+                            open_display = true;
+                        }
+                    } else {
+                        ui.text(t!("workspace-gallery-empty")).muted();
+                    }
                 });
+            if open_display {
+                app.open_settings();
+                app.settings_section = crate::settings::Section::Display;
+            }
             return;
         }
 
@@ -437,6 +455,7 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
                 // 锚点 = 目标目录中离开第一级的文件夹卡(plinth Exit 口径);
                 // index < last 才有按钮,`index + 1` 必在栈内。
                 if back.pressed() {
+                    crate::workspace::filter::ensure_visible(app);
                     let anchor = exit_anchor(
                         app,
                         ui,

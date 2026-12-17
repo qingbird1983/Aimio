@@ -327,6 +327,10 @@ pub(crate) fn offscreen(
     let (page, show_status) = page
         .strip_suffix("+status")
         .map_or((page, false), |page| (page, true));
+    // 自检后缀 `+formats-empty`：资料库格式全不选（设置页提示 / 侧栏与宫格空态）。
+    let (page, formats_empty) = page
+        .strip_suffix("+formats-empty")
+        .map_or((page, false), |page| (page, true));
     let (page, section) = page.split_once('/').unwrap_or((page, ""));
     let mut config = Config {
         theme: if dark { Theme::Dark } else { Theme::Light },
@@ -365,6 +369,9 @@ pub(crate) fn offscreen(
         opened_file_hides_sidebar: false,
         ..Config::default()
     };
+    if formats_empty {
+        config.display.library.formats.clear();
+    }
     if let Some(mode) = proxy_mode {
         config.proxy = ProxySettings {
             enabled: true,
@@ -424,6 +431,7 @@ pub(crate) fn offscreen(
             app.open_settings();
             app.settings_section = match section {
                 "appearance" => crate::settings::Section::Appearance,
+                "display" => crate::settings::Section::Display,
                 "model" | "models" => {
                     // 截图/自检:三个真实品牌,核对 logo、卡片高度与右缘对齐(不联网)。
                     for (id, name, base, kind, count) in [

@@ -4,10 +4,10 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use aimio_config::{
-    BodyWidth, Config, ConfigError, FORMAT_VERSION, LocaleChoice, ModelProfile, ModelRef,
-    ProviderKind, ProviderProfile, RAIL_OPACITY_DEFAULT, RAIL_OPACITY_MAX, RAIL_OPACITY_MIN,
-    RECENT_LIMIT, RecentDocument, SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN,
-    Startup, Theme, default_path,
+    BodyWidth, Config, ConfigError, ContentFormat, FORMAT_VERSION, LocaleChoice, ModelProfile,
+    ModelRef, ProviderKind, ProviderProfile, RAIL_OPACITY_DEFAULT, RAIL_OPACITY_MAX,
+    RAIL_OPACITY_MIN, RECENT_LIMIT, RecentDocument, SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX,
+    SIDEBAR_WIDTH_MIN, Startup, Theme, default_path,
 };
 use aimio_i18n::Locale;
 
@@ -705,4 +705,56 @@ fn reduce_motion_defaults_off_and_round_trips() {
     assert!(Config::load(&path).unwrap().reduce_motion);
 
     std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn display_defaults_to_markdown_without_raising_the_format_version() {
+    // 缺 display 字段：资料库默认只显示 .md；版本不升（仍按当前版本读取）。
+    let path = temp_path("display-default");
+    std::fs::write(&path, format!(r#"{{"version":{FORMAT_VERSION}}}"#)).unwrap();
+
+    let config = Config::load(&path).unwrap();
+    assert_eq!(config.display.library.formats, [ContentFormat::Md]);
+    assert_eq!(config.version, FORMAT_VERSION);
+
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn display_formats_skip_unknown_values_and_keep_empty_selection() {
+    // 未知格式（未来版本写入 / 手改）逐项跳过，已知项保留；空数组保持为空（全不选）。
+    let json = r#"{"version":7,"display":{"library":{"formats":["md","pdf","md"]}}}"#;
+    let config: Config = serde_json::from_str(json).unwrap();
+    assert_eq!(config.display.library.formats, [ContentFormat::Md]);
+
+    let json = r#"{"version":7,"display":{"library":{"formats":[]}}}"#;
+    let config: Config = serde_json::from_str(json).unwrap();
+    assert!(config.display.library.formats.is_empty());
+
+    // 非数组按默认（宽容，不拒整份配置）。
+    let json = r#"{"version":7,"display":{"library":{"formats":"md"}}}"#;
+    let config: Config = serde_json::from_str(json).unwrap();
+    assert_eq!(config.display.library.formats, [ContentFormat::Md]);
+
+    // 缺字段同样默认。
+    let json = r#"{"version":7,"display":{"library":{}}}"#;
+    let config: Config = serde_json::from_str(json).unwrap();
+    assert_eq!(config.display.library.formats, [ContentFormat::Md]);
+}
+
+#[test]
+fn display_formats_round_trip_through_json() {
+    // 全不选与显式选择都能保存后读回。
+    let mut config = Config::default();
+    config.display.library.formats.clear();
+    let json = serde_json::to_string(&config).unwrap();
+    assert!(json.contains(r#""formats":[]"#), "{json}");
+    let back: Config = serde_json::from_str(&json).unwrap();
+    assert_eq!(back.display, config.display);
+
+    let config = Config::default();
+    let json = serde_json::to_string(&config).unwrap();
+    assert!(json.contains(r#""formats":["md"]"#), "{json}");
+    let back: Config = serde_json::from_str(&json).unwrap();
+    assert_eq!(back.display.library.formats, [ContentFormat::Md]);
 }

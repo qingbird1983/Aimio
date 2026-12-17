@@ -54,3 +54,8 @@ home-welcome-hint = 欢迎回来。这里是你的阅读起点。
 home-recent-title = 最近打开
 home-recent-empty = 还没有最近打开的文档
 library-overview-hint = 资料库统计、活跃度与最近打开将在后续单独设计。
+
+## Display format filter (Q-156).
+sidebar-library-formats-empty = 未选择显示格式 · 去设置勾选
+workspace-gallery-formats-empty = 未选择显示格式
+workspace-gallery-formats-empty-action = 去设置勾选

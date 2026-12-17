@@ -88,6 +88,7 @@ crates/aimio-app/src/
 │       └── layout.rs       布局过渡原语：LayoutSpec / hysteresis_cols / Slide
 ├── workspace/              分组侧栏、工作区扫描、文档与正文区
 │   ├── mod.rs              文件夹扫描、路径规范化（零 UI）
+│   ├── filter.rs           显示格式过滤（零 UI）：可见树缓存 / 目录剪枝 / 新建与当前目录例外（Q-156）
 │   ├── section.rs          侧栏分组注册表与右栏表面切换（主页/资料库）
 │   ├── home.rs · library_overview.rs  主页简单页 · 资料库概览占位
 │   ├── sidebar/            侧栏（自研虚拟树行）
@@ -144,7 +145,7 @@ crates/aimio-app/src/
 │   ├── translate_view.rs   译文视图
 │   └── translate_window.rs 对照窗口化
 ├── settings/               设置页与配置持久化
-│   ├── mod.rs              设置页框架
+│   ├── mod.rs              设置页框架；settings_display.rs 显示分区（Q-156）
 │   ├── settings_editor.rs  模型编辑对话框
 │   ├── settings_editor_models.rs
 │   ├── settings_probe.rs   连接测试/模型列表/目录拉取
@@ -236,7 +237,7 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
 | preview | 块级/行内渲染、窗口化、图片、阅读主题、列宽 | 不改文档状态 |
 | editor | 选区命令、查找替换 | 不渲染正文 |
 | translate | 翻译会话、译文视图、导出、对照窗口化 | 不做 Markdown 解析（在 `aimio-md`） |
-| settings | 设置七页、模型编辑、后台探测、配置写回 | 不碰文档内容 |
+| settings | 设置八页（含显示，Q-156）、模型编辑、后台探测、配置写回 | 不碰文档内容 |
 | files | 文件动作、fs 辅助、保存与关窗确认 | 不做界面布局 |
 | gallery | 宫格网格、卡片绘制与动效、转场 | 不改侧栏树与文档正文；第二场景复用同一卡片组件 |
 
@@ -277,7 +278,7 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
 
 - **`title_bar` 是根编排**：依赖侧栏、预览、翻译、设置、宫格等 20 个模块，是当前最大的耦合点；
   本篇只给它一个家，不解耦。若要做解耦，另立任务。
-- **`settings` 组最大**（8 文件 / 2,488 行）：后续若继续增长，优先拆 `settings` 内子目录
+- **`settings` 组最大**（12 文件 / 3,727 行，含 Q-156 `settings_display.rs`）：后续若继续增长，优先拆 `settings` 内子目录
   （如 `settings/provider/`），而不是跨组搬文件。
 - **新增 crate（待所有者批准）**：把 `workspace` + `document_trail` + `file_ops_fs` 提升为
   `aimio-workspace` 类 crate，属架构级变更（新依赖面 / 跨阶段影响），需 Phase 轨 + ADR；

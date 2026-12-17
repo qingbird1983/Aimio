@@ -5,6 +5,7 @@
 //! 帧首 [`poll_rebuild`] 收割落地。卡片缩略正文由 `gallery/thumb/` 按需
 //! 从磁盘解析渲染(Phase-7:旧文件头文本缩略链路已移除)。
 
+use aimio_config::ContentFormat;
 use aimio_i18n::t;
 use std::path::{Path, PathBuf};
 
@@ -33,6 +34,7 @@ pub(crate) type RebuildResult = (PathBuf, u64, aimio_i18n::Locale, Vec<Card>);
 /// 审计 13·28）：有过期卡片就**续用**并发起后台重建，落地帧首替换；无卡片可
 /// 续用（首次进目录 / 换目录 / 换语言）才同步构建一次。
 pub(crate) fn cards_for(app: &mut App, now: f64, waker: cpui::Waker) -> Vec<Card> {
+    crate::workspace::filter::ensure_visible(app);
     let dir = current_dir(app);
     let fresh = match &app.gallery_cards {
         Some((cached_dir, epoch, locale, built_at, _)) => {
@@ -58,10 +60,11 @@ pub(crate) fn cards_for(app: &mut App, now: f64, waker: cpui::Waker) -> Vec<Card
     {
         let entries = entries_for(app);
         let (epoch, locale) = (app.scan_epoch, aimio_i18n::locale());
+        let formats = app.config.display.library.formats.clone();
         let (tx, rx) = std::sync::mpsc::channel::<RebuildResult>();
         let baseline = stale.clone().unwrap_or_default();
         std::thread::spawn(move || {
-            let cards = rebuild_cards_offline(&entries);
+            let cards = rebuild_cards_offline(&entries, &formats);
             let _ = tx.send((dir, epoch, locale, cards));
             waker.wake();
         });
@@ -135,12 +138,16 @@ fn poll_cards(app: &mut App, now: f64) {
 }
 
 /// 后台重建:纯 IO + 纯函数,不碰 `App`。与 `card_data` 同语义。
-fn rebuild_cards_offline(entries: &[GalleryEntry]) -> Vec<Card> {
+fn rebuild_cards_offline(entries: &[GalleryEntry], formats: &[ContentFormat]) -> Vec<Card> {
     entries
         .iter()
         .map(|entry| {
             let (dir, count, papers) = match entry.kind {
-                Kind::Directory => (true, entry.child_count, walk_folder_docs(&entry.path)),
+                Kind::Directory => (
+                    true,
+                    entry.child_count,
+                    walk_folder_docs(&entry.path, formats),
+                ),
                 Kind::File => (false, 0, Vec::new()),
             };
             let count_label = t!("workspace-gallery-item-count", count = count).to_string();
@@ -156,6 +163,6 @@ fn rebuild_cards_offline(entries: &[GalleryEntry]) -> Vec<Card> {
 }
 
 /// 不依赖 `App` 的文件夹纸源收集：与同步路径共用一份实现（审计 16·20）。
-fn walk_folder_docs(dir: &Path) -> Vec<FolderDoc> {
-    crate::gallery::data::folder_docs_from_walk(dir)
+fn walk_folder_docs(dir: &Path, formats: &[ContentFormat]) -> Vec<FolderDoc> {
+    crate::gallery::data::folder_docs_from_walk(dir, formats)
 }

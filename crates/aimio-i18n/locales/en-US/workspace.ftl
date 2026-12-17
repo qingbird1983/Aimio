@@ -57,3 +57,8 @@ home-welcome-hint = Welcome back. Start here.
 home-recent-title = Recent
 home-recent-empty = No recent documents yet
 library-overview-hint = Library stats, activity and recent items will be designed separately.
+
+## Display format filter (Q-156).
+sidebar-library-formats-empty = No display formats selected · Open Settings
+workspace-gallery-formats-empty = No display formats selected
+workspace-gallery-formats-empty-action = Open Settings

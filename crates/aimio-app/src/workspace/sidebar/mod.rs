@@ -53,6 +53,8 @@ pub(crate) fn remove_workspace(app: &mut App, root: &PathBuf) {
         .workspaces
         .retain(|entry| Path::new(entry) != root.as_path());
     app.scanned.retain(|(entry, _)| entry != root.as_path());
+    // 扫描树变了：可见树与派生缓存按代次重建（无后续 rescan 也要立即失效）。
+    app.scan_epoch += 1;
     if app.active_workspace.as_ref() == Some(root) {
         app.active_workspace = app.workspaces.first().cloned();
     }

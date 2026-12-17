@@ -11,7 +11,7 @@ fn every_offscreen_page_renders_light_and_dark() {
     for page in common::PAGES {
         for dark in [false, true] {
             let workspace = Some(fixture.root.clone());
-            let path = if *page == "gallery" {
+            let path = if *page == "gallery" || page.starts_with("gallery+") {
                 Some(fixture.root.clone())
             } else if page.starts_with("settings")
                 || *page == "empty"

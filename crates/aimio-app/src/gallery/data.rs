@@ -4,6 +4,7 @@
 //! 缩略内容由 `gallery/thumb/` 模块以正文同管线实时矢量绘制(Phase-7,旧文本缩略已移除);
 //! 渲染在 `gallery.rs`(网格)与 `gallery/card.rs`(卡片)。
 
+use aimio_config::ContentFormat;
 use aimio_i18n::t;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -63,6 +64,7 @@ pub(crate) fn snapshot_state(
     main_size: (f32, f32),
     thumb: crate::gallery::thumb::ThumbParams,
 ) -> SnapshotState {
+    crate::workspace::filter::ensure_visible(app);
     let body = (main_size.0 - crate::gallery::ROW_PAD * 2.).max(160.);
     let entries = entries_for(app);
     let has_folders = entries
@@ -107,14 +109,15 @@ pub(crate) struct FolderDoc {
 }
 
 /// 收集文件夹卡的纸源:递归目录(mtime 新→旧;≤32 目录、深 ≤8、≤512 文件,§3.1),
-/// 只收 Markdown;按扫描代次缓存,不逐帧 stat。
+/// 只收所选格式文档;按扫描代次缓存,不逐帧 stat。
 pub(crate) fn collect_folder_docs(app: &mut App, dir: &Path) -> Vec<FolderDoc> {
     if let Some((epoch, docs)) = app.folder_docs.get(dir)
         && *epoch == app.scan_epoch
     {
         return docs.clone();
     }
-    let docs = folder_docs_from_walk(dir);
+    let formats = app.config.display.library.formats.clone();
+    let docs = folder_docs_from_walk(dir, &formats);
     app.folder_docs
         .insert(dir.to_owned(), (app.scan_epoch, docs.clone()));
     docs
@@ -122,10 +125,13 @@ pub(crate) fn collect_folder_docs(app: &mut App, dir: &Path) -> Vec<FolderDoc> {
 
 /// 目录纸源的纯收集（walk + mtime 新→旧 + 前 3 份）：同步路径与后台重建共用
 /// 一份实现（审计 16·20，消除两份人肉同步拷贝）。
-pub(crate) fn folder_docs_from_walk(dir: &Path) -> Vec<FolderDoc> {
+pub(crate) fn folder_docs_from_walk(dir: &Path, formats: &[ContentFormat]) -> Vec<FolderDoc> {
+    if formats.is_empty() {
+        return Vec::new();
+    }
     let mut files: Vec<(SystemTime, PathBuf)> = Vec::new();
     let mut dirs_left = 32usize;
-    walk_md_files(dir, 0, &mut dirs_left, &mut files);
+    walk_selected_files(dir, 0, &mut dirs_left, &mut files, formats);
     files.sort_by_key(|entry| std::cmp::Reverse(entry.0));
     files
         .into_iter()
@@ -141,12 +147,13 @@ pub(crate) fn folder_docs_from_walk(dir: &Path) -> Vec<FolderDoc> {
         .collect()
 }
 
-/// 深度优先收集目录下的 `.md` 文件(带 mtime);目录数 / 文件数 / 深度三重上限。
-pub(crate) fn walk_md_files(
+/// 深度优先收集目录下所选格式文件(带 mtime);目录数 / 文件数 / 深度三重上限。
+pub(crate) fn walk_selected_files(
     dir: &Path,
     depth: usize,
     dirs_left: &mut usize,
     files: &mut Vec<(SystemTime, PathBuf)>,
+    formats: &[ContentFormat],
 ) {
     if depth > 8 || files.len() >= 512 {
         return;
@@ -167,8 +174,8 @@ pub(crate) fn walk_md_files(
                 continue;
             }
             *dirs_left -= 1;
-            walk_md_files(&path, depth + 1, dirs_left, files);
-        } else if crate::workspace::is_markdown(&path)
+            walk_selected_files(&path, depth + 1, dirs_left, files, formats);
+        } else if crate::workspace::filter::is_selected(&path, formats)
             && let Ok(meta) = entry.metadata()
             && let Ok(modified) = meta.modified()
         {
@@ -187,8 +194,9 @@ pub(crate) fn entries_for(app: &App) -> Vec<GalleryEntry> {
 
 /// 指定目录的直接子项(目录在前)。返回 `None` = 扫描树里没有这个目录
 /// (面包屑返回转场的锚点定位用,定位不出就回退主区中心)。
+/// 读过滤后的可见树;调用方先经 `workspace::filter::ensure_visible`。
 pub(crate) fn entries_under(app: &App, dir: &Path) -> Option<Vec<GalleryEntry>> {
-    for (root, outcome) in &app.scanned {
+    for (root, outcome) in &app.visibility.visible {
         // 宫格根 = 工作区根:扫描树的顶层就是它的子项。
         if same_path(root, dir) {
             let mut items: Vec<GalleryEntry> =

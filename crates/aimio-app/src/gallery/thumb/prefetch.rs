@@ -14,6 +14,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::time::{Duration, Instant, SystemTime};
 
+use aimio_config::ContentFormat;
 use cpui::Ui;
 
 use crate::app::{ActiveSurface, App, MainView};
@@ -62,6 +63,7 @@ enum PreloadTask {
 
 /// 每帧由 `rebuild::poll_rebuild` 转发：收割预取结果、节流淘汰、按状态触发预取。
 pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
+    crate::workspace::filter::ensure_visible(app);
     let now = Instant::now();
     let waker = ui.waker();
     let thumbs = std::rc::Rc::clone(&app.gallery_thumbs);
@@ -114,7 +116,7 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
 
     let mut library_key = None;
     let mut pending = None;
-    if library_live && !app.workspaces.is_empty() && !app.scanned.is_empty() {
+    if library_live && !app.workspaces.is_empty() && !app.visibility.visible.is_empty() {
         let key = (app.scan_epoch, app.workspaces.clone());
         if store.prefetch.seen_library.as_ref() != Some(&key) {
             library_key = Some(key);
@@ -124,7 +126,7 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
     // 点击工作区：`gallery::open` 写入的待处理请求优先；抢占尚未开始的资料库预热。
     let mut workspace_root = None;
     if let Some(root) = store.prefetch.pending_workspace.take() {
-        if app.scanned.is_empty() {
+        if app.visibility.visible.is_empty() {
             store.prefetch.pending_workspace = Some(root);
         } else {
             workspace_root = Some(root);
@@ -142,7 +144,8 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
         store.prefetch.seen_library = Some(key);
     }
     if let Some(tasks) = pending {
-        start_prefetch(&mut store, tasks, waker);
+        let formats = app.config.display.library.formats.clone();
+        start_prefetch(&mut store, tasks, waker, formats);
     }
 
     // 4) 有缓存时预约下一次到期点唤醒：空闲也会主动释放，不 60fps 空转。
@@ -156,7 +159,8 @@ fn first_layer_tasks(app: &App) -> Vec<PreloadTask> {
     let mut seen = HashSet::new();
     for root in &app.workspaces {
         let Some((_, outcome)) = app
-            .scanned
+            .visibility
+            .visible
             .iter()
             .find(|(scanned, _)| crate::gallery::data::same_path(scanned, root))
         else {
@@ -172,7 +176,8 @@ fn first_layer_tasks(app: &App) -> Vec<PreloadTask> {
 
 fn workspace_tasks(app: &App, root: &Path) -> Vec<PreloadTask> {
     let Some((_, outcome)) = app
-        .scanned
+        .visibility
+        .visible
         .iter()
         .find(|(scanned, _)| crate::gallery::data::same_path(scanned, root))
     else {
@@ -185,14 +190,15 @@ fn workspace_tasks(app: &App, root: &Path) -> Vec<PreloadTask> {
     tasks
 }
 
-/// 第一层：根目录 Markdown 文档 + 根目录每个文件夹的前纸文档（后台解析）。
+/// 第一层：根目录文档 + 根目录每个文件夹的前纸文档（后台解析）。
+/// 可见树里的文件已是所选格式，无需再按格式过滤。
 fn push_first_layer(entries: &[Entry], tasks: &mut Vec<PreloadTask>, seen: &mut HashSet<PathBuf>) {
     for entry in entries {
         if tasks.len() >= PRELOAD_MAX {
             return;
         }
         match entry.kind {
-            Kind::File if crate::workspace::is_markdown(&entry.path) => {
+            Kind::File => {
                 if seen.insert(entry.path.clone()) {
                     tasks.push(PreloadTask::Doc(entry.path.clone()));
                 }
@@ -205,25 +211,29 @@ fn push_first_layer(entries: &[Entry], tasks: &mut Vec<PreloadTask>, seen: &mut 
     }
 }
 
-/// 递归收集工作区内全部 Markdown 文档（第一层优先，已加入的路径去重）。
+/// 递归收集工作区内全部可见文档（第一层优先，已加入的路径去重）。
 fn collect_docs(entries: &[Entry], tasks: &mut Vec<PreloadTask>, seen: &mut HashSet<PathBuf>) {
     for entry in entries {
         if tasks.len() >= PRELOAD_MAX {
             return;
         }
         match entry.kind {
-            Kind::File if crate::workspace::is_markdown(&entry.path) => {
+            Kind::File => {
                 if seen.insert(entry.path.clone()) {
                     tasks.push(PreloadTask::Doc(entry.path.clone()));
                 }
             }
             Kind::Directory => collect_docs(&entry.children, tasks, seen),
-            _ => {}
         }
     }
 }
 
-fn start_prefetch(store: &mut ThumbStore, tasks: Vec<PreloadTask>, waker: cpui::Waker) {
+fn start_prefetch(
+    store: &mut ThumbStore,
+    tasks: Vec<PreloadTask>,
+    waker: cpui::Waker,
+    formats: Vec<ContentFormat>,
+) {
     if tasks.is_empty() {
         return;
     }
@@ -242,7 +252,7 @@ fn start_prefetch(store: &mut ThumbStore, tasks: Vec<PreloadTask>, waker: cpui::
             let path = match task {
                 PreloadTask::Doc(path) => path,
                 PreloadTask::FolderFront(dir) => {
-                    match crate::gallery::data::folder_docs_from_walk(&dir)
+                    match crate::gallery::data::folder_docs_from_walk(&dir, &formats)
                         .into_iter()
                         .next()
                     {
@@ -337,11 +347,12 @@ mod tests {
         std::fs::create_dir_all(root.join("rich")).expect("mkdir");
         std::fs::write(root.join("rich/one.md"), "# One\n\nbody\n").expect("write");
         std::fs::write(root.join("rich/two.md"), "# Two\n\nbody\n").expect("write");
-        let front = crate::gallery::data::folder_docs_from_walk(&root.join("rich"))
-            .into_iter()
-            .next()
-            .map(|doc| doc.path)
-            .expect("folder front");
+        let front =
+            crate::gallery::data::folder_docs_from_walk(&root.join("rich"), &[ContentFormat::Md])
+                .into_iter()
+                .next()
+                .map(|doc| doc.path)
+                .expect("folder front");
         let front_other = if front.ends_with("one.md") {
             root.join("rich/two.md")
         } else {

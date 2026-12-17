@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 mod atomic;
 mod cancel;
+mod display;
 mod legacy;
 mod lenient;
 mod model;
@@ -20,6 +21,7 @@ mod reading;
 
 pub use atomic::write_atomic;
 pub use cancel::CancelToken;
+pub use display::{ContentFormat, DisplaySettings, SectionDisplay};
 use legacy::LegacyConfig;
 use model::ConfigV1;
 pub use model::{
@@ -286,6 +288,8 @@ pub struct Config {
     pub show_status_bar: bool,
     /// 减少动效（Phase-2）：开启后界面动画与过渡直接到终态（含侧栏/目录、宫格弹簧、转场）。
     pub reduce_motion: bool,
+    /// 按功能类的显示筛选设置（Q-156；缺字段按默认补齐，不升格式版本）。
+    pub display: DisplaySettings,
 }
 
 impl Default for Config {
@@ -315,6 +319,7 @@ impl Default for Config {
             proxy: ProxySettings::default(),
             show_status_bar: false,
             reduce_motion: false,
+            display: DisplaySettings::default(),
         }
     }
 }

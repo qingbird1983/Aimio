@@ -7,6 +7,21 @@
 
 ### Added
 
+- **设置「显示」分区与按功能类的显示格式筛选（2026-12-18，Q-156，AI 自检通过待所有者实机验收）**：
+  - 设置页新增独立「显示」分区（导航置于外观之后，图标 `Eye`），按功能类分卡片；本轮「资料库」卡：
+    多选 `.md 文档（含 .markdown）`（默认勾选，选项来自 `ContentFormat::AVAILABLE`），下方说明目录规则与
+    新建/当前目录例外；全不选时卡内提示。
+  - 配置新增 `display.library.formats`（`aimio-config::{ContentFormat, SectionDisplay, DisplaySettings}`）：
+    缺字段默认 `[md]`、未知格式逐项跳过、空数组保持全不选、非数组回默认，**不升 `FORMAT_VERSION`**。
+  - 显示过滤统一作用于资料库文件树与宫格（含文件夹卡项数/纸源、快照、缩略预取）：文件只留所选格式，
+    目录递归剪枝，不含匹配文档的目录隐藏；本次会话新建目录与当前目录（含祖先链）例外；全不选时
+    侧栏与宫格显示引导并可一键进设置「显示」分区（已打开文档不受影响）。可见树缓存在扫描落地、
+    设置变更、新建目录、当前定位变化时重算；设置变更同时提升 `scan_epoch` 重建宫格卡/纸源/预取缓存。
+  - 未来格式开放后加入 `ContentFormat::AVAILABLE` 即自动出现选项；未来分组各加同款卡片；只读/读写
+    选择与权限门禁按裁决留到知识库阶段（方案 §6）。
+  - 测试：config 默认/宽容/往返；`workspace::filter` 纯函数与可见树例外；行为测试覆盖设置勾选、
+    树/宫格过滤、空态引导往返；`smoke_pages` 新增 `settings/display`、`settings/display+formats-empty`、
+    `gallery+formats-empty`；亮暗 shot 自查。方案 [Q-156](docs/design/plans/q-156-section-display-filter.md)。
 - **首个可安装版本、`.md` 文件关联与外部打开语义（2026-12-18，Q-155，已所有者实机验收）**：
   - 所有者实机验收：安装、`.md` 关联、外部打开收起侧栏全部通过。
   - 图标用 `briefs/aimio-logo-ink.svg` 的图标图形（去掉下方 `Aimio` 英文）生成

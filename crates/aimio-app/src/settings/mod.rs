@@ -7,6 +7,7 @@
 
 pub(crate) mod config_store;
 pub(crate) mod reading;
+pub(crate) mod settings_display;
 pub(crate) mod settings_editor;
 pub(crate) mod settings_editor_advanced;
 pub(crate) mod settings_editor_models;
@@ -35,6 +36,8 @@ pub(crate) enum Section {
     #[default]
     General,
     Appearance,
+    /// 按功能类的显示格式筛选（Q-156）。
+    Display,
     Models,
     Translation,
     Library,
@@ -43,10 +46,11 @@ pub(crate) enum Section {
 }
 
 impl Section {
-    /// 导航顺序(原版口径)。
-    const ALL: [Section; 7] = [
+    /// 导航顺序（原版 7 项 + Q-156「显示」）。
+    const ALL: [Section; 8] = [
         Section::General,
         Section::Appearance,
+        Section::Display,
         Section::Models,
         Section::Translation,
         Section::Library,
@@ -59,6 +63,7 @@ impl Section {
         match self {
             Section::General => t!("settings-general"),
             Section::Appearance => t!("settings-appearance"),
+            Section::Display => t!("settings-display"),
             Section::Models => t!("settings-model"),
             Section::Translation => t!("settings-translation"),
             Section::Library => t!("settings-library"),
@@ -73,6 +78,7 @@ impl Section {
         match self {
             Section::General => IconName::Settings,
             Section::Appearance => IconName::Palette,
+            Section::Display => IconName::Eye,
             Section::Models => IconName::Server,
             Section::Translation => IconName::Globe,
             Section::Library => IconName::FolderOpen,
@@ -166,7 +172,7 @@ fn nav_column(app: &mut App, ui: &mut Ui<'_>, progress: f32) {
                                 .text_size(15.)
                                 .mx(4.)
                                 .mb(6.);
-                            let labels: [&'static str; 7] =
+                            let labels: [&'static str; 8] =
                                 Section::ALL.map(|section| section.label());
                             for (section, label) in Section::ALL.into_iter().zip(labels) {
                                 ui.sidebar_item(&mut app.settings_section, section, label)
@@ -222,6 +228,7 @@ fn content(app: &mut App, ui: &mut Ui<'_>) {
                             crate::settings::settings_proxy::render(app, ui);
                         }
                         Section::Appearance => render_appearance(app, ui),
+                        Section::Display => crate::settings::settings_display::render(app, ui),
                         Section::Models => {
                             crate::settings::settings_provider::render_models(app, ui)
                         }

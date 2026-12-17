@@ -76,6 +76,8 @@ impl App {
             Ok(()) => {
                 self.expanded
                     .insert(path.parent().map(Path::to_path_buf).unwrap_or(dir));
+                // 新建的空目录先保持可见（Q-156 例外），否则会被显示过滤立刻隐藏。
+                self.visibility.keep_new_dir(path);
                 sidebar::rescan(self);
             }
             Err(error) => self.warn_new_failed(error),

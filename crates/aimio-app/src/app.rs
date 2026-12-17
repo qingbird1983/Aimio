@@ -152,10 +152,7 @@ pub(crate) struct App {
     pub(crate) parse_rx: Option<std::sync::mpsc::Receiver<(u64, crate::translate::Parsed)>>,
     /// 解析在途时又收到新内容:落地后补跑一次(不为每次防抖叠加线程)。
     pub(crate) parse_pending: bool,
-    /// 选区翻译的在途结果:(发起时的选区尾, 发起时的内容字节数, 译文或失败原因)。
-    ///
-    /// 内容快照用于落地校验:等待期间文档变过(长度对不上)就丢弃,译文不能
-    /// 按旧偏移插进已改动的正文。
+    /// 选区翻译在途结果:(选区尾, 发起时内容字节数, 译文或失败原因);内容快照防旧偏移插入。
     pub(crate) selection_rx: Option<crate::editor::editor_commands::SelectionReceiver>,
     /// 译文缓存与当前文档的缓存文件(配置目录按文档路径哈希)。
     pub(crate) cache: TranslationCache,
@@ -221,8 +218,7 @@ pub(crate) struct App {
     pub(crate) catalog_error: Option<String>,
     /// 宫格重建连续「无变化」次数:退避刷新 1s→…→16s(审计 18·12)。
     pub(crate) gallery_idle_rebuilds: u32,
-    /// 设置页后台探测(测试连接 / 拉取模型)的结果通道;每帧收割。目录更新走
-    /// `catalog_rx` 独立通道——共用一个槽会被互相覆盖,目录结果静默丢失(审计 18·9)。
+    /// 设置页后台探测结果通道;每帧收割(目录更新走 `catalog_rx`,共槽会互相覆盖,审计 18·9)。
     pub(crate) probe_rx:
         Option<std::sync::mpsc::Receiver<crate::settings::settings_probe::ProbeEvent>>,
     /// models.dev 目录更新的专用结果通道(`catalog_loading` 只由它复位)。
@@ -248,7 +244,7 @@ pub(crate) struct App {
     pub(crate) gallery_scroll: f32,
     /// 宫格槽位布局过渡状态(W3:无限画布式槽位模型;切目录自动重置)。
     pub(crate) gallery_layout: crate::gallery::layout::State,
-    /// 文件夹卡的纸源(目录 → 修改代次 + 最新文档列表);扫描落地后按代次重建。
+    /// 文件夹卡的纸源(目录 → 修改代次 + 最新文档列表)；扫描落地/格式变更后按代次重建。
     pub(crate) folder_docs: HashMap<PathBuf, (u64, Vec<crate::gallery::data::FolderDoc>)>,
     /// 工作区扫描代次:每次扫描落地 +1(folder_docs 的失效键)。
     pub(crate) scan_epoch: u64,
@@ -264,6 +260,8 @@ pub(crate) struct App {
     pub(crate) active_workspace: Option<PathBuf>,
     /// (工作区根, 扫描结果)。后台扫描落地后替换;代次丢弃过期结果。
     pub(crate) scanned: Vec<(PathBuf, crate::workspace::ScanOutcome)>,
+    /// 内容显示过滤缓存（Q-156）：key 变时由 `workspace::filter::ensure_visible` 重算。
+    pub(crate) visibility: crate::workspace::filter::Visibility,
     /// 展开的目录(cpui tree 程序化控制;原版 HashSet 口径改 BTreeSet 以接 tree API)。
     pub(crate) expanded: BTreeSet<PathBuf>,
     /// 侧栏树的选中项(最近点击的行;原版按 document_path 高亮,reveal 随 M4)。
@@ -275,8 +273,7 @@ pub(crate) struct App {
     pub(crate) sidebar_auto_hidden: bool,
     /// 扫描代次:工作区增删后 +1,丢弃在途扫描结果。
     pub(crate) scan_generation: u64,
-    /// 在途扫描的结果通道(单工作线程;收割后置 None)。在途扫描结果:
-    /// 代次 + (工作区根, 扫描结果) 列表。
+    /// 在途扫描结果通道:代次 + (工作区根, 扫描结果) 列表(收割后置 None)。
     #[allow(clippy::type_complexity)]
     pub(crate) scan_rx:
         Option<std::sync::mpsc::Receiver<(u64, Vec<(PathBuf, crate::workspace::ScanOutcome)>)>>,
@@ -457,6 +454,7 @@ impl App {
             workspaces,
             active_workspace,
             scanned: Vec::new(),
+            visibility: Default::default(),
             expanded: BTreeSet::new(),
             sidebar_selected: None,
             sidebar_open: true,

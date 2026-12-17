@@ -12,6 +12,7 @@
 
 pub(crate) mod document;
 pub(crate) mod document_trail;
+pub(crate) mod filter;
 pub(crate) mod home;
 pub(crate) mod library_overview;
 pub(crate) mod links;

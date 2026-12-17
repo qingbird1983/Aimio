@@ -225,3 +225,13 @@ settings-shortcuts-document = Document
 settings-shortcuts-view = View
 settings-shortcuts-translation = Translation
 settings-shortcuts-empty = No matching shortcuts
+
+## Display section (Q-156).
+
+settings-display = Display
+settings-display-group-library = Library
+settings-display-formats = Displayed file formats
+settings-display-formats-desc = The library tree and gallery show only checked formats; folders with no matching documents are hidden.
+settings-display-formats-note = Newly created folders and the current folder (with its parent path) stay visible so you can keep adding documents.
+settings-display-format-md = .md documents (including .markdown)
+settings-display-formats-empty = No formats selected: the library shows no files. Use the hint in the library view to come back and check one.
