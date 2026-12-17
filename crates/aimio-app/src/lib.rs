@@ -49,3 +49,9 @@ pub fn theme(dark: bool) -> cpui::Theme {
 pub fn document_fonts() -> cpui::FontSet {
     preview::fonts::document_fonts()
 }
+
+/// 默认全局快捷键表（测试用：Harness 不走 `Options::keymap`，由 `tests/common` 补装）。
+#[doc(hidden)]
+pub fn default_keymap() -> cpui::Keymap {
+    shell::shortcuts::keymap(&std::collections::BTreeMap::new())
+}

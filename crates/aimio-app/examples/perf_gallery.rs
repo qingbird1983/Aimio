@@ -5,17 +5,20 @@
 //! ```
 
 use std::path::PathBuf;
+use std::process::ExitCode;
 use std::time::Instant;
 
 const ENTER_ARG: &str = "--enter";
+/// 稳态 p95 帧耗预算（ms）。
+const BUDGET_P95_MS: f64 = 16.7;
 
-fn main() {
+fn main() -> ExitCode {
     let dir = std::env::args()
         .nth(1)
         .map_or_else(|| PathBuf::from("tmp/w0-sample"), PathBuf::from);
     if !dir.is_dir() {
         eprintln!("缺少宫格目录 {}", dir.display());
-        std::process::exit(2);
+        return ExitCode::from(2);
     }
     let mut dark = false;
     let width = 1400.0f32;
@@ -70,7 +73,7 @@ fn main() {
             frames.push(format!("{:.1}", start.elapsed().as_secs_f64() * 1000.));
         }
         println!("enter {name} frames ms: {}", frames.join(" "));
-        return;
+        return ExitCode::SUCCESS;
     }
     let mut samples: Vec<f64> = (0..40)
         .map(|_| {
@@ -83,9 +86,16 @@ fn main() {
     let p50 = samples[samples.len() / 2];
     let p95 = samples[(samples.len() as f64 * 0.95) as usize - 1];
     let worst = samples[samples.len() - 1];
+    let pass = p95 <= BUDGET_P95_MS;
     println!(
-        "gallery {}x900 {}  steady p50 {p50:5.1} p95 {p95:5.1} max {worst:5.1} ms",
+        "gallery {}x900 {}  steady p50 {p50:5.1} p95 {p95:5.1} max {worst:5.1} ms  budget {BUDGET_P95_MS:.1}  {}",
         width,
-        if dark { "dark" } else { "light" }
+        if dark { "dark" } else { "light" },
+        if pass { "PASS" } else { "FAIL" }
     );
+    if pass {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
 }

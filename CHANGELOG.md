@@ -7,6 +7,16 @@
 
 ### Added
 
+- **AI 自测体系（2026-12-17，Q-144）**：
+  - `standards/07` 增补 §6 AI 自测义务（按改动类型的最小测试义务、能自测/交实机边界）与 §7 UI 测试配方；
+    根 `AGENTS.md` 干活流程挂接该义务。
+  - 新增 `crates/aimio-app/tests/common/mod.rs` 测试工具箱（临时夹具、统一 `open`、后台等待、i18n 文案、
+    像素探针、离屏页清单）与 `tests/smoke_pages.rs`（17 个离屏页 × 亮/暗首帧可渲染冒烟）。
+  - 新增 `tests/input_and_dialogs.rs`：全局快捷键（Ctrl+] 侧栏开关）、输入法组合 `compose` + 中文提交、
+    文件对话框打桩打开第二篇文档；离屏 Harness 补装默认快捷键表（`aimio_app::default_keymap`）。
+  - `examples/perf.rs` / `perf_gallery.rs` 改为 p95 ≤ 16.7ms 预算并超预算非零退出；新增
+    `cargo xtask selfcheck [--perf] [--shots]` 一键自检（五连门禁 + 可选性能场景/标准页自检图），
+    补 `.cargo/config.toml` 的 xtask 别名。
 - **Phase-8 首切片：分组侧栏 + 右栏强绑定 + 主页简单页（2026-12-17，进行中，待所有者实机验收）**：
   - 侧栏改为顶级分组「主页」「资料库」，自研树行替换 cpui `ui.tree`（`workspace/sidebar/`：`model.rs` 可见行
     扁平化、`tree.rs` `ui.list` 虚拟列表 + `canvas` 自绘行与命中/右键菜单、`paint.rs` 截断文本与折叠箭头）；

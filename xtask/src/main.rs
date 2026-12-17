@@ -10,6 +10,7 @@ use aimio_md::Document;
 use aimio_translate::{TranslationCache, ViewMode, plan, render_view, split_units};
 
 mod sample;
+mod selfcheck;
 use sample::{long_sample, sample};
 
 /// 10 万字长文下限（Q-002 实测与 Q-005 滚动预算验收共用）。
@@ -55,7 +56,8 @@ fn main() {
 ";
 
 fn main() {
-    match std::env::args().nth(1).as_deref() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.first().map(String::as_str) {
         Some("samples") => {
             if let Err(error) = samples() {
                 eprintln!("xtask samples: {error}");
@@ -74,8 +76,19 @@ fn main() {
                 std::process::exit(1);
             }
         }
+        Some("selfcheck") => {
+            // 档位：默认五连门禁；--perf 追加性能场景；--shots 追加标准页自检图。
+            let perf = args.iter().any(|arg| arg == "--perf");
+            let shots = args.iter().any(|arg| arg == "--shots");
+            if let Err(error) = selfcheck::run(perf, shots) {
+                eprintln!("xtask selfcheck: {error}");
+                std::process::exit(1);
+            }
+        }
         _ => {
-            eprintln!("usage: cargo xtask <samples|bench|gallery-bench>");
+            eprintln!(
+                "usage: cargo xtask <samples|bench|gallery-bench|selfcheck [--perf] [--shots]>"
+            );
             std::process::exit(2);
         }
     }
@@ -262,7 +275,7 @@ fn take_chars(source: &str, chars: usize) -> &str {
     }
 }
 
-fn samples() -> io::Result<()> {
+pub(crate) fn samples() -> io::Result<()> {
     let dir = project_root().join(SAMPLES_DIR);
     fs::create_dir_all(&dir)?;
 

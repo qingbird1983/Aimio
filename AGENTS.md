@@ -69,7 +69,9 @@
 - **干活**:设计有变更先改文档再改代码([standards/06](docs/design/standards/06-documentation.md));
   新功能遵循「产品流程先行」([standards/08 §3](docs/design/standards/08-ai-collaboration.md));
   满足 ADR 立项门槛的决策先写 ADR(门槛见 [adr/README.md](docs/design/adr/README.md));
-  修 bug 先写复现测试([standards/07](docs/design/standards/07-testing.md));超出任务单的事记 backlog(疏导通道),不顺手做。
+  修 bug 先写复现测试([standards/07](docs/design/standards/07-testing.md));行为/UI 改动按
+  standards/07 §6 自测义务补 Harness 测试(配方见 §7,工具箱 `tests/common`),视觉变化先跑 `shot` 自查;
+  超出任务单的事记 backlog(疏导通道),不顺手做。
   **视觉 / 交互类**(字体、配色、间距、圆角、图片、图表):先读
   [visual-baseline](docs/design/ui/visual-baseline.md),按参考实物与基准图逐项对照——
   不照参考实现的 CSS 字面值,也不以"能渲染"为完成。
