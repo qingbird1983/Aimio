@@ -72,6 +72,8 @@
 - 本仓：侧栏树行、当前工作区行、面包屑按交互加深；设置页页面标题用 `foreground`。
 - 侧栏导航行几何/取色统一在 `crates/aimio-app/src/ui/tokens.rs`（`NAV_*` / `nav_fill` / `nav_icon_slot`）；
   底部设置入口与设置页返回走 `ui::components::nav_action_row`（与自绘树行同口径）。
+- 菜单面板（右键菜单 / 三点菜单 / 顶栏「更多」）：文字保持前景色；图标默认 `muted_foreground`，
+  悬停 / 聚焦 / 子菜单展开 / 选中到 `foreground`（cpui 本地 `ui/menu.rs` 补丁；见 `icon-system.md` §3.1）。
 
 ## 6. 检查清单
 

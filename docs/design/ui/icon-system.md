@@ -58,17 +58,30 @@
 - 布局分段（源码 / 分栏 / 预览）用 `segmented` 的 medium 档，与相邻 32 按钮等高。
 - 按钮图标随档位：主工具条 medium 外框 18（字号 + 5，可见约 14~15px）、small 13（= 字号 + 2），不单独设尺寸。
 
+### 3.1 三大块（顶栏 / 侧栏 / 菜单面板）
+
+| 区块 | 入口 | 图标尺寸 | 明暗规则 |
+|---|---|---|---|
+| 顶栏 | `toolbar_button`（32 按钮 / 「更多」三点自绘） | 外框 18（字号 + 5）、描边 1.25 | 默认 `muted_foreground`，悬停 `foreground` |
+| 侧栏 | 自研树行 / `nav_action_row` / cpui `sidebar_item` 本地补丁 | 外框 18（字号 + 5）、与文字间隔 4、描边 1.25 | 默认 `muted_foreground`，悬停 / 当前 / 选中 `foreground` |
+| 菜单面板 | cpui `menu_item`（右键菜单、卡片三点菜单、顶栏「更多」等，统一 `context_menu` / `dropdown_menu`） | 外框 18（字号 + 5）、描边 1.25 | 图标默认 `muted_foreground`，悬停 / 聚焦 / 子菜单展开 / 选中（checked、toggled、`icon_lit`）`foreground`；文字保持前景色；危险项文字与图标用 `danger`；勾选标记 `accent` |
+
+- 菜单面板里的自绘例外：`more_menu` 的「文档页宽」标题行图标用 `muted_foreground`；供应商下拉的品牌 logo
+  按品牌尺寸规则（16），不属于线性图标。
+- 菜单项图标颜色与尺寸由 cpui 本地 `ui/menu.rs` / `ui/icon.rs` 补丁统一；本仓只需按 `menu_item` 声明。
+
 ## 4. 唯一入口
 
 - 主工具条（顶栏 / 侧栏头部）：`crate::components::toolbar_button`（ghost、medium、icon-only）。
 - 行内与列表行尾：`crate::components::icon_button`（ghost、small、icon-only）。
 - 同排的纯图标（不是按钮）用 `ui.icon(icon).size(ICON_*)`；树 / 导航行图标外框随字号（字号 + 5，当前 18）。
+- 菜单面板项：cpui `ui.menu_item(...).icon(...)`（右键菜单与三点菜单共用 `shell/menu` / `sidebar_row`）。
 - 禁止在调用处再写 `.small()` 或自定尺寸来“凑齐”：要新档位先改本表与 `tokens`。
 
 ## 5. 检查清单
 
-- [ ] 内容图标尺寸 ∈ {12, 16}；按钮图标随档位（medium 15 / small 13），没有手写尺寸
-- [ ] 默认浅灰，悬停 / 选中变前景；没有为图标单独用 accent
+- [ ] 内容图标尺寸 ∈ {12, 16}；顶栏 / 侧栏 / 菜单面板外框 18、描边 1.25，没有手写尺寸
+- [ ] 默认浅灰，悬停 / 选中变前景；没有为图标单独用 accent（勾选标记除外）
 - [ ] 主工具条是 `toolbar_button`（32），行内 / 行尾是 `icon_button`（24）
 - [ ] 分段控件 medium，与相邻按钮等高（32）
 - [ ] 深色主题下同样成立（`muted_foreground` → `foreground`）

@@ -50,7 +50,7 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
         // 内边距/间距与菜单项一致(px 8、gap 8),图标才和下面的「译文」图标同一竖线。
         let (row_height, icon_size) = {
             let theme = ui.theme();
-            (theme.row_height, theme.font_size + 2.)
+            (theme.row_height, theme.font_size + 5.)
         };
         ui.row()
             .w_fill()
@@ -76,10 +76,14 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
             });
         });
         ui.menu_separator();
+        let translation_item = ui.menu_item(translation).icon(translation_icon);
+        let translation_item = if translation_on && !side {
+            translation_item.icon_lit()
+        } else {
+            translation_item
+        };
         if shortcut(
-            ui.menu_item(translation)
-                .icon(translation_icon)
-                .disabled(frozen),
+            translation_item.disabled(frozen),
             &app.config,
             "translation_replace",
         )
@@ -88,8 +92,14 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
             app.set_translation_view(false, ui);
             ui.close_popover();
         }
+        let side_item = ui.menu_item(side_by_side).icon(side_icon);
+        let side_item = if translation_on && side {
+            side_item.icon_lit()
+        } else {
+            side_item
+        };
         if shortcut(
-            ui.menu_item(side_by_side).icon(side_icon).disabled(frozen),
+            side_item.disabled(frozen),
             &app.config,
             "translation_side_by_side",
         )

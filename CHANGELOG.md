@@ -45,6 +45,10 @@
   - 统一标准集中在 `ui/tokens.rs`（`NAV_*` / `nav_fill` / `nav_icon_slot`）与 `components::nav_action_row`；
     新增 `tests/sidebar_standard.rs` 亮暗双主题校验文字左缘、选中 / 悬停高亮范围与颜色一致；文档口径同步
     `typography.md` / `icon-system.md` / `pages.md`。
+  - 图标统一归为三大块（顶栏 / 侧栏 / 菜单面板，见 `icon-system.md` §3.1）：菜单面板（右键菜单、
+    卡片三点菜单、顶栏「更多」）图标外框 18、描边 1.25，颜色由原来的常亮前景改为默认浅灰
+    （`muted_foreground`）、悬停 / 聚焦 / 子菜单展开 / 选中到 `foreground`（危险项保持 `danger`；
+    子菜单箭头同规则；「更多」里当前译文视图项的 Check 图标用 `icon_lit` 常亮；本地 cpui `ui/menu.rs` 补丁）。
   - 导航图标外框由 15 放大到 18（`字号 + 5`，cpui 24 网格字形可见墨迹约 13.5px；描边按
     cpui 本地 `icon.rs` 补丁封顶 1.25px，对齐 Winc / Plinth 的线条粗细，不再随放大变粗；自绘侧栏开关
     同步 1.25px），
