@@ -1,6 +1,6 @@
 # 方案：Q-154 图片按显示尺寸解码与内存缓存收敛
 
-- 状态：实施中（AI 自测通过，待所有者实机验收，2026-12-17）
+- 状态：已验收（所有者实机验收通过，2026-12-17：内存目测减半以上、卡顿基本消失）
 - 日期：2026-12-17
 - 关联：[research/19 内存占用排查](../research/19-memory-image-audit-2026-12-17.md) · [Q-145 缩略图预取与缓存释放](q-145-gallery-thumb-prefetch.md) · [Phase-7 矢量缩略图](phase-7-gallery-vector-thumbnails.md)
 - 何时读：改 Markdown 图片解码 / 缓存 / lightbox、核对内存验收数据时。
