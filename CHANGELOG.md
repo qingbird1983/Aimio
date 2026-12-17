@@ -45,7 +45,9 @@
   - 统一标准集中在 `ui/tokens.rs`（`NAV_*` / `nav_fill` / `nav_icon_slot`）与 `components::nav_action_row`；
     新增 `tests/sidebar_standard.rs` 亮暗双主题校验文字左缘、选中 / 悬停高亮范围与颜色一致；文档口径同步
     `typography.md` / `icon-system.md` / `pages.md`。
-  - 导航图标外框由 15 放大到 18（`字号 + 5`，cpui 24 网格字形可见墨迹约 13.5px、描边 1.5），
+  - 导航图标外框由 15 放大到 18（`字号 + 5`，cpui 24 网格字形可见墨迹约 13.5px；描边按
+    cpui 本地 `icon.rs` 补丁封顶 1.25px，对齐 Winc / Plinth 的线条粗细，不再随放大变粗；自绘侧栏开关
+    同步 1.25px），
     对齐 Winc / Plinth 导航图标观感（可见 12~15px）；主侧栏树行、底部设置 / 返回与设置页左导航（cpui 本地
     `sidebar_item` 补丁）同步放大，文字左缘相应到 x=48；窗口左上 `toolbar_button`（侧栏开关 / 添加文件夹等）
     与自绘侧栏开关同步提到 18 外框，避免顶栏图标比侧栏导航小一圈。

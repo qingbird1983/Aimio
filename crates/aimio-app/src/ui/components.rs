@@ -217,11 +217,11 @@ fn paint_sidebar_toggle(p: &mut Painter<'_>, collapsed: bool, color: Color) {
         .line_to(l, t + radius)
         .quad_to(l, t, l + radius, t)
         .close();
-    p.stroke_path(&outline, StrokeStyle::new(1.3), color);
+    p.stroke_path(&outline, StrokeStyle::new(1.25), color);
     // 框内左侧竖线(侧栏边界,x=9/24);两种状态都不动。
     let (sx, sy0) = at(9., 3.);
     let (_, sy1) = at(9., 21.);
-    p.line((sx, sy0), (sx, sy1), 1.3, color);
+    p.line((sx, sy0), (sx, sy1), 1.25, color);
     // 三角:展开朝左(尖 12.5 / 底 16.5),收起朝右(尖 17.5 / 底 13.5);
     // 官方字形在 15px 下只有 1.9×3.8px,方向看不清,这里按 4×8 网格放大一点。
     let (tip_x, base_x) = if collapsed {
