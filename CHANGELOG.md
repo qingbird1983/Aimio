@@ -7,6 +7,18 @@
 
 ### Added
 
+- **源码编辑器规划与设计定稿（2026-12-18，Phase-9）**：
+  - 方案合同 [plans/phase-9-source-editor.md](docs/design/plans/phase-9-source-editor.md)、设计稿
+    [specs/phase-9/00-source-editor.md](docs/design/specs/phase-9/00-source-editor.md)、
+    [ADR-0011](docs/design/adr/ADR-0011-self-built-source-editor.md)；尚未写实现代码。
+  - 方向（所有者 grilling 两轮确认）：文档源码页 cpui `textarea` 替换为 `aimio-app` 内自研轻量
+    Markdown 源码编辑器（cpui 公开 `canvas`/`Painter`/IME API，不改 cpui、不新依赖）；行号 +
+    Markdown 语法着色（复用现有词法器，代码块嵌套语言高亮）+ 滚动条贴页边 + 当前行/行号高亮 +
+    Tab/Shift+Tab 4 空格缩进；默认软折行（行号只标逻辑行）；`String` + 行索引模型，≤200KB 流畅、
+    1MB+ 降级；查找替换/选区命令/选区翻译/只读冻结/保存/分栏同步全部保持；列表续行、自动配对、
+    查找增强、软折行开关顺延 backlog。
+  - 里程碑 W0 原型（验证 cpui 公开 API 缺口）→ W1 模型/排版/着色 → W2 视图接线 → W3 视觉精修 →
+    W4 性能与验收。
 - **设置「显示」分区与按功能类的显示格式筛选（2026-12-18，Q-156，已所有者实机验收）**：
   - 所有者实机验收通过；验收后主动构建安装版 `dist/aimio-md-0.1.0-setup.exe`（0.1.0，默认不升版本号；
     `cargo build --release -p aimio --locked` + `ISCC.exe installer\aimio-md.iss`）。
