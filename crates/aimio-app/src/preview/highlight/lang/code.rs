@@ -15,18 +15,7 @@ pub(super) static PYTHON: Language = Language {
         "r", "R", "rb", "rB", "Rb", "RB", "br", "bR", "Br", "BR", "rf", "fr", "Rf", "fR", "rF",
         "Fr", "RF", "FR",
     ],
-    interpreters: &["python", "pypy"],
     extensions: &["py", "pyi", "pyw", "bzl", "star"],
-    file_names: &[
-        "SConstruct",
-        "SConscript",
-        "BUILD",
-        "BUILD.bazel",
-        "WORKSPACE",
-        "WORKSPACE.bazel",
-        "MODULE.bazel",
-        "BUCK",
-    ],
     keywords: &[
         "and", "as", "assert", "async", "await", "break", "case", "class", "continue", "def",
         "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import", "in",
@@ -61,7 +50,6 @@ pub(super) static PYTHON: Language = Language {
     triple_quotes: true,
     single_quote_string: true,
     decorators: true,
-    indent_after: &[':', '(', '[', '{'],
     capitalized_types: true,
     ..CODE
 };
@@ -88,14 +76,11 @@ pub(super) static RUST: Language = Language {
     raw_strings: RawStrings::Rust,
     capitalized_types: true,
     macros: true,
-    indent_after: BRACKETS,
     ..CODE
 };
 pub(super) static JAVASCRIPT: Language = Language {
     id: "javascript",
     name: "JavaScript",
-    name_chars: &['$'],
-    interpreters: &["node", "nodejs", "deno", "bun"],
     extensions: &["js", "mjs", "cjs", "jsx"],
     keywords: &[
         "async",
@@ -160,15 +145,12 @@ pub(super) static JAVASCRIPT: Language = Language {
     template_interpolation: true,
     regex_literals: true,
     decorators: true,
-    indent_after: BRACKETS,
-    indent_unit: "  ",
     capitalized_types: true,
     ..CODE
 };
 pub(super) static TYPESCRIPT: Language = Language {
     id: "typescript",
     name: "TypeScript",
-    interpreters: &["ts-node", "tsx"],
     extensions: &["ts", "tsx", "mts", "cts"],
     keywords: &[
         "abstract",
@@ -332,8 +314,6 @@ pub(super) static GO: Language = Language {
     line_comments: &["//"],
     block_comments: C_COMMENTS,
     backtick_string: true,
-    indent_after: BRACKETS,
-    indent_unit: "\t",
     ..CODE
 };
 const C_BUILTINS: &[&str] = &[
@@ -446,7 +426,6 @@ pub(super) static C: Language = Language {
     line_comments: &["//"],
     block_comments: C_COMMENTS,
     hash_lines: true,
-    indent_after: BRACKETS,
     ..CODE
 };
 pub(super) static CPP: Language = Language {
@@ -589,7 +568,6 @@ pub(super) static JAVA: Language = Language {
     block_comments: C_COMMENTS,
     triple_quotes: true,
     decorators: true,
-    indent_after: BRACKETS,
     capitalized_types: true,
     ..CODE
 };

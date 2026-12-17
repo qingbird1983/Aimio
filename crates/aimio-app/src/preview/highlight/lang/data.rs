@@ -11,22 +11,6 @@ pub(super) static SHELL: Language = Language {
     id: "shell",
     name: "Shell",
     extensions: &["sh", "bash", "zsh", "ksh", "ash"],
-    file_names: &[
-        ".bashrc",
-        ".bash_profile",
-        ".bash_aliases",
-        ".bash_logout",
-        ".zshrc",
-        ".zprofile",
-        ".zshenv",
-        ".zlogin",
-        ".zlogout",
-        ".profile",
-        ".envrc",
-        "PKGBUILD",
-        "APKBUILD",
-    ],
-    interpreters: &["sh", "bash", "zsh", "ksh", "dash", "ash", "mksh"],
     keywords: SHELL_KEYWORDS,
     builtins: &[
         "echo", "printf", "read", "cd", "pwd", "set", "unset", "source", "eval", "exec", "exit",
@@ -49,7 +33,6 @@ pub(super) static SHELL: Language = Language {
         single_quotes: false,
     }),
     heredocs: Heredocs::Shell,
-    indent_after: &['{'],
     ..CODE
 };
 
@@ -57,13 +40,6 @@ pub(super) static TOML: Language = Language {
     id: "toml",
     name: "TOML",
     extensions: &["toml"],
-    file_names: &[
-        "Cargo.lock",
-        "Pipfile",
-        "poetry.lock",
-        "uv.lock",
-        "pdm.lock",
-    ],
     builtins: &["true", "false", "inf", "nan"],
     line_comments: &["#"],
     comment_needs_space: true,
@@ -73,8 +49,6 @@ pub(super) static TOML: Language = Language {
     apostrophes: true,
     key_separators: &['='],
     section_headers: true,
-    indent_after: &['[', '{'],
-    indent_unit: "  ",
     ..CODE
 };
 
@@ -82,7 +56,6 @@ pub(super) static YAML: Language = Language {
     id: "yaml",
     name: "YAML",
     extensions: &["yaml", "yml"],
-    file_names: &["yarn.lock", ".clang-format", ".clang-tidy", ".yamllint"],
     builtins: &[
         "true", "True", "TRUE", "false", "False", "FALSE", "null", "Null", "NULL", "yes", "Yes",
         "YES", "no", "No", "NO", "on", "On", "ON", "off", "Off", "OFF",
@@ -94,8 +67,6 @@ pub(super) static YAML: Language = Language {
     apostrophes: true,
     key_separators: &[':'],
     block_scalars: true,
-    indent_after: &[':'],
-    indent_unit: "  ",
     ..CODE
 };
 
@@ -112,29 +83,17 @@ pub(super) static JSON: Language = Language {
         "webmanifest",
         "code-workspace",
     ],
-    file_names: &[
-        ".babelrc",
-        ".eslintrc",
-        ".prettierrc",
-        ".jshintrc",
-        ".swcrc",
-        "composer.lock",
-        "flake.lock",
-    ],
     builtins: &["true", "false", "null"],
     line_comments: &["//"],
     block_comments: C_COMMENTS,
     key_separators: &[':'],
     quoted_keys: true,
-    indent_after: &['{', '['],
-    indent_unit: "  ",
     ..CODE
 };
 
 pub(super) static HTML: Language = Language {
     id: "html",
     name: "HTML",
-    name_chars: &['-'],
     extensions: &["html", "htm", "xhtml"],
     block_comments: &[("<!--", "-->")],
     block_strings: &[BlockString {
@@ -143,17 +102,12 @@ pub(super) static HTML: Language = Language {
         interpolate: false,
     }],
     markup: Markup::Html,
-    indent_after: &['{'],
-    tag_indent: true,
-    indent_unit: "  ",
     ..BASE
 };
 
 pub(super) static CSS: Language = Language {
     id: "css",
     name: "CSS",
-    name_chars: &['-'],
-    name_sigils: &['-'],
     extensions: &["css"],
     keywords: &["important", "from", "to", "and", "not", "only", "or"],
     block_comments: C_COMMENTS,
@@ -161,8 +115,6 @@ pub(super) static CSS: Language = Language {
     decorators: true,
     key_separators: &[':'],
     stylesheet: true,
-    indent_after: &['{'],
-    indent_unit: "  ",
     ..CODE
 };
 
@@ -334,7 +286,6 @@ pub(super) static SQL: Language = Language {
     doubled_quotes: true,
     backtick_string: true,
     quoted_identifiers: true,
-    indent_after: &['('],
     ..CODE
 };
 
@@ -344,7 +295,5 @@ pub(super) static MARKDOWN: Language = Language {
     extensions: &["md", "markdown", "mdown", "mkd", "mkdn"],
     block_comments: &[("<!--", "-->")],
     markdown: true,
-    surround: &['*', '_', '~', '$', '`'],
-    indent_unit: "  ",
     ..BASE
 };

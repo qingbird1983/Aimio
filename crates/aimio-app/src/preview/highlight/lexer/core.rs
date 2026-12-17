@@ -56,14 +56,6 @@ impl Lexer<'_> {
         };
 
         if i == 0 {
-            if self.language.diff_lines {
-                return self.diff_line();
-            }
-
-            if self.language.log_lines {
-                return self.log_line();
-            }
-
             if self.language.hash_lines
                 && let Some(first) = self.chars.iter().position(|c| !c.is_whitespace())
                 && self.chars[first] == '#'
@@ -122,9 +114,6 @@ impl Lexer<'_> {
             LineState::Heredoc(tag) => Err(self.heredoc_line(tag)),
             LineState::CppRaw(hash) => self.cpp_raw_close(0, 0, hash).ok_or(state),
             LineState::BlockComment { index, depth } => self.comment_close(0, 0, index, depth),
-            LineState::LongString(level) => self.long_close(0, 0, level, false),
-            LineState::LongComment(level) => self.long_close(0, 0, level, true),
-            LineState::Percent { open, depth } => self.percent_close(0, 0, open, depth),
             LineState::BlockScalar(key) => self.block_scalar_line(key),
             _ => match state.span(self.language) {
                 Some(span) => self.close(0, 0, &span).ok_or(span.carry),
@@ -143,31 +132,12 @@ impl Lexer<'_> {
             return Ok(end);
         }
 
-        if let Some(comment) = language.long_brackets
-            && let Some((end, level, comment)) = self.long_opening(i, comment)
-        {
-            return self.long_close(i, end, level, comment);
-        }
-
         if let Some((index, len)) = self.comment_opening(i) {
             return self.comment_close(i, i + len, index, 1);
         }
 
-        if language.percent_literals
-            && let Some((end, open)) = self.percent_opening(i)
-        {
-            return self.percent_close(i, end, open, 1);
-        }
-
         if self.at_line_comment(i) {
             self.push(i, n, TokenKind::Comment);
-            return Err(self.line_end(LineState::Normal));
-        }
-
-        if let Some(marker) = language.line_string
-            && starts_with(self.chars, i, marker)
-        {
-            self.push(i, n, TokenKind::String);
             return Err(self.line_end(LineState::Normal));
         }
 
@@ -230,27 +200,6 @@ impl Lexer<'_> {
         }
     }
 
-    pub(super) fn diff_line(&mut self) -> LineState {
-        let line = self.chars;
-        let kind =
-            if line.starts_with(&['+', '+', '+', ' ']) || line.starts_with(&['-', '-', '-', ' ']) {
-                Some(TokenKind::Keyword)
-            } else if line.starts_with(&['@', '@']) {
-                Some(TokenKind::Function)
-            } else {
-                match line.first() {
-                    Some('+') => Some(TokenKind::Inserted),
-                    Some('-') => Some(TokenKind::Deleted),
-                    Some('\\') => Some(TokenKind::Comment),
-                    _ => None,
-                }
-            };
-        if let Some(kind) = kind {
-            self.push(0, line.len(), kind);
-        }
-        LineState::Normal
-    }
-
     pub(super) fn followed_by_colon(&self, end: usize) -> bool {
         self.chars[end..].iter().find(|c| !c.is_whitespace()) == Some(&':')
     }
@@ -298,7 +247,7 @@ impl Lexer<'_> {
                 j += len.max(2);
             } else if span.variables
                 && matches!(c, '$' | '%' | '!')
-                && let Some((end, kind)) = self.variable(j, true)
+                && let Some((end, kind)) = self.variable(j)
             {
                 self.push(start, j, span.kind);
                 self.push(j, end, kind);
@@ -323,9 +272,6 @@ impl Lexer<'_> {
 
     pub(super) fn comment_opening(&self, i: usize) -> Option<(u8, usize)> {
         let language = self.language;
-        if language.line_start_comments && i != 0 {
-            return None;
-        }
         let index = language
             .block_comments
             .iter()
@@ -346,15 +292,6 @@ impl Lexer<'_> {
         let Some(&(open, close)) = language.block_comments.get(usize::from(index)) else {
             return Ok(from);
         };
-
-        if language.line_start_comments {
-            self.push(start, n, TokenKind::Comment);
-            return if from == 0 && starts_with(self.chars, 0, close) {
-                Ok(n)
-            } else {
-                Err(LineState::BlockComment { index, depth })
-            };
-        }
 
         let mut depth = depth;
         let mut j = from;
@@ -449,7 +386,7 @@ impl Lexer<'_> {
             }
         }
 
-        if matches!(language.raw_strings, RawStrings::Rust | RawStrings::Swift)
+        if language.raw_strings == RawStrings::Rust
             && let Some((open, state)) = self.raw_opening(i)
         {
             return Some((open, state.span(language)?));

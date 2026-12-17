@@ -7,6 +7,10 @@
 
 ### Added
 
+- **每包 README 补齐收口（2026-12-17，Q-153 治理小件）**：补 `crates/aimio-app/README.md`
+  （crate 说明书：用途 / 用法 / 领域分区 / 依赖边界，与 AGENTS.md 的协作纪律互补）与顶层
+  `aimio-md/README.md`（入口薄壳说明：薄壳职责、build.rs 版本资源、构建命令）；
+  backlog「每包 README 补齐」条目完成移出。
 - **Mermaid 流程图连线正交圆角化（2026-12-17，Q-151，已所有者实机验收）**：
   - 公共绘制层新增 `DrawItem::Polyline`（圆角折线 + 虚线样式，`paint.rs` 用二次曲线倒圆角、
     `layout.rs` 纳入包围盒/平移）；`DiagramSpec` 新增 `edge_corner_radius`（8）、
@@ -81,6 +85,25 @@
 
 ### Changed
 
+- **highlight 语言表死代码核对删除（2026-12-17，Q-153，审计 13 Lean 顺延项收口）**：
+  - 逐特性核对 16 张语言表与词法器引用后净删约 1000 行（−1013/+36），摘除
+    `#![allow(dead_code)]`（clippy -D warnings 验证无 dead_code 残留）。
+  - 整文件死链 `lexer/log.rs`（450 行：唯一出口 `log_line` 挂在无语言表启用的 `log_lines`
+    分支上）；`diff_line` 及 `LongString`/`LongComment`/`Percent` 三个 `LineState` 变体连同
+    compact 编码段（入口全死）；strings.rs 的 `percent_opening/close`、`long_opening/close`
+    四函数；`symbol`；`concat_keywords`/`BRACKETS`/`MERMAID`/`languages()`。
+  - 恒死字段（无语言表赋值、读点分支恒假）：`diff_lines`/`log_lines`/`line_start_comments`/
+    `long_brackets`/`line_string`/`percent_literals`/`backslash_commands`/`colon_symbols`；
+    无读者字段（表有赋值但词法器不读、模块外零引用）：`file_names`/`name_prefixes`/
+    `interpreters`/`surround`/`name_chars`/`name_sigils`/`name_suffixes`/`indent_after`/
+    `tag_indent`/`indent_unit`；死枚举变体：`Variables::{Make,Dollar,InStrings,Ruby,Batch}`、
+    `Heredocs::{Compact,Php}`、`RawStrings::Swift`、`Markup::Xml` 及对应 match 臂；
+    `variable()` 的 `in_string` 参数随死臂删除。
+  - 有意保留：`TokenKind::{Inserted,Deleted,Warning}`（词法子集不产出，但 `document_theme`
+    配色映射按全枚举穷尽匹配需要，与 `Text` 同款注释）；审计 13 点名的 `is_word`/`is_name`
+    双实现随 `log.rs` 删除自然合一（保留 `is_name`）。
+  - 验证：workspace 37 target 测试全绿（高亮相关断言不变）、clippy -D warnings 通过；
+    `resolve_fence("mermaid")` 行为不变（`MERMAID` 本就不在 `ALL` 表）。
 - **脚注引用与定义行精修（2026-12-17，Q-150，已所有者实机验收）**：
   - 正文脚注引用不再使用 Unicode 上标字符（字体自带字形仅约 6px、几乎不可见），改为普通数字
     0.72em + 基线上移 0.35em（`TextRun::font_scale` / `baseline_shift`），沿用链接色与点击跳转。

@@ -25,6 +25,7 @@
 
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
+| Q-153 审计 13 Lean 顺延：highlight 语言表死代码核对删除 | 逐特性核对 16 张语言表与词法器（审计 13·Lean 顺延项）：删无人启用的枚举变体（`Variables::{Make,Dollar,InStrings,Ruby,Batch}`、`Heredocs::{Compact,Php}`、`RawStrings::Swift`、`Markup::Xml`）、恒死字段分支（`diff_lines`/`log_lines`/`line_start_comments`/`long_brackets`/`line_string`/`percent_literals`/`backslash_commands`/`colon_symbols`）、无读者字段（`file_names`/`name_prefixes`/`interpreters`/`surround`/`name_chars`/`name_sigils`/`name_suffixes`/`indent_after`/`tag_indent`/`indent_unit`）及整文件死链 `lexer/log.rs`；摘 `#![allow(dead_code)]`，is_word/is_name 随 log.rs 删除自然合一；治理小件：补 `aimio-app` 与顶层入口 README（backlog「每包 README」条目移出） | ✅ 2026-12-17 完成（净删 1013 行 / 加回 36 行，超审计 13「数百行」预估——深挖出 `lexer/log.rs` 整文件死链与 `LineState` 三变体死链；clippy -D warnings 无 dead_code 残留；workspace 37 target 测试全绿、高亮断言不变；`TokenKind::{Inserted,Deleted,Warning}` 有意保留——`document_theme` 穷尽配色需要） |
 | Q-152 审计 18 修复 | 全仓健康审计（[research/18](../research/18-ponytail-audit-2026-12-17.md)）20 项：解析器递归深度上限（栈溢出杀进程）、删除当前文档 dirty 守卫、保存 mtime 外部修改检测、选区翻译快照守卫、SSE finish_reason 收尾、legacy 缓存清除、配置枚举宽容+.bad 指引、远程图坏缓存重试、probe 通道互踩、SOCKS5 认证方法、Failed 文档重试、宫格重建节流、Google 免费源失败止损、高风险测试簇、node.rs 注释失真、MS 源单条超限切分、LLM 超长预检、UNC 首帧冻结、setext 大纲文本、Lean 死代码/双实现一批 | 进行中（2026-12-17 已实施，AI 自检 passed；**待所有者实机验收**：深文档打开不崩、删除 dirty 警示、外部修改保存提示、更新目录不再静默失败、宫格流畅度；20 项 + 备忘全修，新增回归测试 12 条；workspace 测试 / fmt / clippy / check-size / check-secrets 全通过） |
 | Q-145 宫格缩略图按需预取与缓存释放 | 主页/资料库未展开不预取；展开资料库后台预取各工作区第一层（根文档 + 文件夹卡前纸文档）；点击工作区预取该工作区文档；缩略缓存 TTL + 字节/条数上限淘汰与闲置辅助会话释放 | 进行中（2026-12-17 已实施，AI 自检 passed；**所有者确认实机流畅暂无问题**；**后期待办：内存缓存管理机制效果验证**（TTL/字节上限/辅助缓存释放后实机内存回落，未给排期）；方案 [plans/q-145-gallery-thumb-prefetch](../plans/q-145-gallery-thumb-prefetch.md)） |
 | Phase-8 侧栏分组与右栏强绑定 | 总方向五大内置分组（主页/资料库/知识库/我的项目/其它仓库）+ 自定义分组；本轮只做并显示「主页」「资料库」：主页简单页（欢迎区 + 最近打开，收藏后续细调）、资料库 = 添加的文件夹（一级文件夹 = 一个资料库）→ 现有文件树 → 宫格/文档 + 概览占位；分组 ↔ 右栏强绑定（`active_section` + `ActiveSurface`，顶栏动作/左上添加/更多菜单/面包屑随表面显隐，设置返回保留表面）；自研侧栏虚拟行替代 cpui tree | 进行中（2026-12-17 核心切片已落地，AI 自检 passed；**所有者实机确认功能方向通过；布局/页面 UI 精修待所有者后续另行安排**；只读模式与权限门禁按所有者裁决延后至知识库阶段不生效、导出译文不限制；剩余：布局视觉精修、50k 性能实测、阶段报告；合同 [plans/phase-8](../plans/phase-8-sidebar-sections.md) / 设计稿 [specs/phase-8/00](../specs/phase-8/00-sidebar-sections.md) / 调研 [17](../research/17-sidebar-sections-tree-eval.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
@@ -112,7 +113,6 @@
 | 治理 | i18n 宏级 CI 消费检查（未消费 key 自动发现） | 未实现；先于 CI 远端落地评估静态检查方案 |
 | 视图 | **资料库概览页内容**（资料库统计 + 活跃度 + 最近打开；以及主页阅读/翻译统计） | 未实现；Phase-8 仅资料库概览占位、主页只做欢迎+最近；须先定数据源/采集/持久化与隐私边界，再独立设计稿/配置版本 |
 | 权限 | **两仓库类分组的权限与 Git 相关管理**（我的项目/其它仓库：仓库操作、分支/提交等权限拆分） | 未开始；详细未想好；Phase-8 仅预留权限能力集扩展位，不预埋 Git 能力；届时另立设计/ADR |
-| 精简 | highlight 语言表语义死变体逐特性核对后删除（`Variables::Make/Dollar` 等，约数百行） | 审计 13·Lean 顺延：变体被 lang 数据表引用，编译器 dead_code 不可见；删除前需逐特性核对 16 张语言表（见 [research/13](../research/13-ponytail-audit-2026-12-15.md)） |
 
 ### 3.2 部分实现（已有基础，缺后续）
 
@@ -122,7 +122,6 @@
 | 宫格 | 转场三向一致（Switch 硬切） | Enter/Exit 有离屏快照；树行 press 不可达，Switch 降级硬切 |
 | 视图 | **侧栏分组与自研树行（Phase-8 首切片）** | 已落地并经所有者实机确认功能方向通过（2026-12-17）：主页/资料库分组、主页简单页、资料库概览占位、分组↔右栏绑定与入口显隐、设置返回保留表面、模型/行为测试；**待后续所有者安排布局与页面 UI 精修**；另缺：侧栏键盘导航/焦点环/无障碍状态、展开收起动画、50k 性能实测与阶段报告 |
 | 发布 | 应用内更新 UI（检查/提示/下载入口） | `aimio-update` 逻辑层与代理检测已就位（下载/摘要/版本匹配已加固）；自动检查开关暂隐藏，更新 UI 与更新源地址未接（见 Q-098） |
-| 治理 | 每包 README 补齐（crate 说明书） | 5 个逻辑 crate（md/translate/config/i18n/update）与 xtask 已有 README；`aimio-app`（仅 AGENTS.md）与顶层 `aimio-md` 入口 README 缺 |
 
 ### 3.3 顺延 / 阻塞
 

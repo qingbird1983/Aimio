@@ -20,21 +20,12 @@ impl Lexer<'_> {
             return end;
         }
 
-        if c == '\\' && language.backslash_commands {
-            let end = scan(chars, i + 1, char::is_alphabetic);
-            if end > i + 1 {
-                self.push(i, end, TokenKind::Keyword);
-                return end;
-            }
-            return i + 2;
-        }
-
         if c == language.escape_char && language.code_escapes {
             return i + 2;
         }
 
         if matches!(c, '$' | '@' | '%' | '!')
-            && let Some((end, kind)) = self.variable(i, false)
+            && let Some((end, kind)) = self.variable(i)
         {
             self.push(i, end, kind);
             return end;
@@ -54,14 +45,6 @@ impl Lexer<'_> {
             && let Some(end) = self.regex(i)
         {
             self.push(i, end, TokenKind::String);
-            return end;
-        }
-
-        if c == ':'
-            && language.colon_symbols
-            && let Some(end) = self.symbol(i)
-        {
-            self.push(i, end, TokenKind::Variable);
             return end;
         }
 
@@ -165,24 +148,5 @@ impl Lexer<'_> {
 
         let next = self.chars[end..].iter().find(|&&c| c != ' ' && c != '\t');
         (next == Some(&'(')).then_some(TokenKind::Function)
-    }
-
-    pub(super) fn symbol(&self, i: usize) -> Option<usize> {
-        let chars = self.chars;
-        if i > 0 && (is_ident(chars[i - 1]) || chars[i - 1] == ':') {
-            return None;
-        }
-        let operator = scan(chars, i + 1, |c| "+-*/%<>=!~`[]^&|".contains(c));
-        if operator > i + 1 && !matches!(chars.get(i + 1), Some('=' | '>' | '[')) {
-            return Some(operator);
-        }
-        if !chars
-            .get(i + 1)
-            .is_some_and(|&c| c.is_alphabetic() || c == '_')
-        {
-            return None;
-        }
-        let end = scan(chars, i + 1, |c| is_name(c) || c == '-');
-        Some(end + usize::from(matches!(chars.get(end), Some('?' | '!'))))
     }
 }

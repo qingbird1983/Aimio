@@ -3,7 +3,6 @@
 
 mod core;
 mod data;
-mod log;
 mod markdown;
 mod markup;
 mod more1;
@@ -42,13 +41,7 @@ pub enum LineState {
     },
     CppRaw(u16),
     Heredoc(u16),
-    LongString(u8),
-    LongComment(u8),
     BlockString(u8),
-    Percent {
-        open: u8,
-        depth: u8,
-    },
     Tag(u8),
     Embedded {
         script: bool,
@@ -65,7 +58,6 @@ pub enum LineState {
 const COMPACT_HEREDOC: u32 = 0x0100_0000;
 const COMPACT_CPP_RAW: u32 = 0x0200_0000;
 const COMPACT_BLOCK_SCALAR: u32 = 0x0300_0000;
-const COMPACT_PERCENT: u32 = 0x0400_0000;
 const COMPACT_EMBEDDED_SCRIPT: u32 = 0x0500_0000;
 const COMPACT_EMBEDDED_STYLE: u32 = 0x0600_0000;
 const COMPACT_RAW: u32 = 0x0700_0000;
@@ -85,14 +77,9 @@ fn compact(state: LineState) -> u32 {
         LineState::BlockComment { index, depth } if index < 8 && depth < 8 => {
             0x40 | (index as u32) << 3 | depth as u32
         }
-        LineState::LongString(level) if level < 0x40 => 0x80 | level as u32,
-        LineState::LongComment(level) if level < 0x40 => 0xC0 | level as u32,
         LineState::Heredoc(tag) => COMPACT_HEREDOC | tag as u32,
         LineState::CppRaw(hash) => COMPACT_CPP_RAW | hash as u32,
         LineState::BlockScalar(indent) => COMPACT_BLOCK_SCALAR | indent as u32,
-        LineState::Percent { open, depth } if open < 8 && depth < 8 => {
-            COMPACT_PERCENT | (open as u32) << 3 | depth as u32
-        }
         LineState::Embedded {
             script: true,
             inner,
@@ -122,17 +109,11 @@ fn expand(inner: u32) -> LineState {
             index: ((inner >> 3) & 7) as u8,
             depth: (inner & 7).max(1) as u8,
         },
-        0x80..=0xBF => LineState::LongString((inner & 0x3F) as u8),
-        0xC0..=0xFF => LineState::LongComment((inner & 0x3F) as u8),
         _ if inner & 0xFF00_0000 == COMPACT_HEREDOC => LineState::Heredoc((inner & 0xFFFF) as u16),
         _ if inner & 0xFF00_0000 == COMPACT_CPP_RAW => LineState::CppRaw((inner & 0xFFFF) as u16),
         _ if inner & 0xFF00_0000 == COMPACT_BLOCK_SCALAR => {
             LineState::BlockScalar((inner & 0xFF) as u8)
         }
-        _ if inner & 0xFF00_0000 == COMPACT_PERCENT => LineState::Percent {
-            open: ((inner >> 3) & 7) as u8,
-            depth: (inner & 7) as u8,
-        },
         _ if inner & 0xFF00_0000 == COMPACT_EMBEDDED_SCRIPT => LineState::Embedded {
             script: true,
             inner: inner & 0x00FF_FFFF,
@@ -242,8 +223,13 @@ pub enum TokenKind {
     Emphasis,
     Strong,
     Link,
+    /// diff 类 token,词法子集不产出(`diff_lines`/`log_lines` 语言分支未启用);
+    /// `document_theme` 的配色映射按全枚举穷尽匹配需要它们(审计 13·Lean 顺延核对)。
+    #[allow(dead_code)]
     Inserted,
+    #[allow(dead_code)]
     Deleted,
+    #[allow(dead_code)]
     Warning,
 }
 
@@ -311,9 +297,8 @@ fn quoted_span(
         .interpolation
         .filter(|it| prefix.interpolated && (!single || it.single_quotes));
     let variables = match language.variables {
-        Variables::None | Variables::Ruby => false,
-        Variables::InStrings => interpolation.is_some(),
-        _ => !single && !prefix.raw,
+        Variables::None => false,
+        Variables::Shell => !single && !prefix.raw,
     };
     Span {
         close,
@@ -371,10 +356,7 @@ fn backtick_span(language: &Language) -> Span {
         kind: TokenKind::String,
         carry: LineState::Backtick,
         interpolation: language.template_interpolation.then_some(("${", '}')),
-        variables: !matches!(
-            language.variables,
-            Variables::None | Variables::InStrings | Variables::Ruby
-        ),
+        variables: language.variables != Variables::None,
     }
 }
 
