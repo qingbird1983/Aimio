@@ -58,17 +58,25 @@ fn tree_expands_with_animation_guides_and_level_indentation() {
     harness.ctx.set_keymap(aimio_app::default_keymap());
     harness.settle();
 
-    // 一级资料库（工作区）与二级条目同左对齐。
+    // 一级（顶部资料库分组）与二级（资料库条目）同左对齐不缩进，三级起才缩进。
+    let library = harness
+        .get(Role::TreeItem, common::label("sidebar-section-library"))
+        .rect();
     let workspace = harness.get(Role::TreeItem, &root_name).rect();
     let a = harness.get(Role::TreeItem, "a.md").rect();
     let sub_depth2 = harness.get(Role::TreeItem, "sub").rect();
     let snapshot = harness.snapshot();
+    let library_icon_left = icon_left(snapshot, width, library);
     let ws_icon_left = icon_left(snapshot, width, workspace);
     let a_icon_left = icon_left(snapshot, width, a);
     let sub_icon_left = icon_left(snapshot, width, sub_depth2);
     assert!(
-        (ws_icon_left - a_icon_left).abs() <= 1 && (a_icon_left - sub_icon_left).abs() <= 1,
-        "level 1/2 align without indent: workspace={ws_icon_left} a={a_icon_left} sub={sub_icon_left}"
+        (library_icon_left - ws_icon_left).abs() <= 1,
+        "level 1/2 align without indent: library={library_icon_left} workspace={ws_icon_left}"
+    );
+    assert!(
+        a_icon_left - ws_icon_left >= 14 && (a_icon_left - sub_icon_left).abs() <= 1,
+        "level 3 indents from level 2: workspace={ws_icon_left} a={a_icon_left} sub={sub_icon_left}"
     );
 
     // 展开二级目录：高度动画进行中，子行高度介于 0 与完整 30 之间。
@@ -89,20 +97,26 @@ fn tree_expands_with_animation_guides_and_level_indentation() {
         b.h
     );
 
-    // 三级条目缩进 +16（与二级图标左缘差约 16）。
+    // 四级条目再缩进 +16（与三级图标左缘差约 16）。
     let snapshot = harness.snapshot();
     let b_icon_left = icon_left(snapshot, width, b);
     assert!(
         b_icon_left - sub_icon_left >= 14,
-        "level 3 indent: sub={sub_icon_left} b={b_icon_left}"
+        "level 4 indent: sub={sub_icon_left} b={b_icon_left}"
     );
 
-    // 二级目录展开后，箭头下方有发丝竖线（x=47 = 38 + 18/2），在三级子行里连续。
+    // 二级目录（资料库条目）展开后，其箭头下方发丝竖线（x=31 = 22 + 18/2）在三级子行连续；
+    // 三级目录 sub 展开的竖线在 x=47（38 + 18/2），在四级子行连续。
     let bg = lum(pixel(snapshot, width, 200., b.y + 15.));
-    let guide = lum(pixel(snapshot, width, 47., b.y + 15.));
+    let ws_guide = lum(pixel(snapshot, width, 31., b.y + 15.));
+    let sub_guide = lum(pixel(snapshot, width, 47., b.y + 15.));
     assert!(
-        (guide - bg).abs() >= 5,
-        "guide hairline under expanded level-2 dir: guide={guide} bg={bg}"
+        (ws_guide - bg).abs() >= 5,
+        "guide hairline under expanded level-2 row: guide={ws_guide} bg={bg}"
+    );
+    assert!(
+        (sub_guide - bg).abs() >= 5,
+        "guide hairline under expanded level-3 dir: guide={sub_guide} bg={bg}"
     );
 
     // 折叠也带动画：中途子行仍在但高度缩小，收尾后才从树里移除。

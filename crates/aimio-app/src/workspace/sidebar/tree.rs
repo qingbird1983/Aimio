@@ -27,9 +27,10 @@ const PLUS_HIT_FROM_RIGHT: f32 = NAV_RIGHT_INSET + 24.;
 /// 侧栏展开/折叠进度状态（按路径持久化在 ui.local）。
 const FOLD_KEY: &str = "sidebar-fold";
 
-/// 缩进档位：一级资料库（depth 1）与二级目录（depth 2）同档不缩进，三级起每级 +16。
+/// 缩进档位：顶部「资料库」分组（depth 0）与二级目录/资料库（depth 1）不缩进，
+/// 三级（depth 2）起每级 +16。
 fn level_shift(depth: usize) -> usize {
-    if depth <= 1 { depth } else { depth - 1 }
+    depth.saturating_sub(1)
 }
 
 fn slot_left(depth: usize) -> f32 {
@@ -38,7 +39,7 @@ fn slot_left(depth: usize) -> f32 {
 
 enum RowClick {
     Home,
-    LibraryHeader { chevron: bool, plus: bool },
+    LibraryHeader { plus: bool },
     Empty,
     Workspace(PathBuf),
     Entry { path: PathBuf, is_dir: bool },
@@ -51,7 +52,7 @@ struct PaintContext<'a> {
     home_selected: bool,
     library_overview_selected: bool,
     library_current: bool,
-    library_expanded: bool,
+    library_turn: f32,
 }
 
 struct PaintRow {
@@ -101,11 +102,18 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     if fold_animating {
         ui.request_repaint();
     }
+    let library = ui.local_mut("sidebar-library-fold", Presence::default, |state| {
+        state.update(now, motion, reduced, app.library_expanded)
+    });
+    if library.animating {
+        ui.request_repaint();
+    }
     let rows = model::build_rows(
         &app.workspaces,
         &app.scanned,
         &app.expanded,
         app.library_expanded,
+        library.share,
         &shown,
     );
     let surface = app.active_surface();
@@ -131,7 +139,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         home_selected,
         library_overview_selected,
         library_current,
-        library_expanded: app.library_expanded,
+        library_turn: library.share,
     };
     let row_height = ui.theme().row_height;
     // 不预留额外滚动条槽:高亮左右各留 NAV_PAD_X(14) 已把滚动条让在右侧留白里,
@@ -162,13 +170,11 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             let rect = response.rect();
             let local_x = pointer.map(|(x, _)| x - rect.x);
             let plus_click = local_x.is_some_and(|x| x >= rect.w - PLUS_HIT_FROM_RIGHT);
-            let chevron_click = local_x.is_some_and(|x| x <= 20.);
             match &row.kind {
                 RowKind::SectionHome => clicks.push(RowClick::Home),
-                RowKind::SectionLibrary => clicks.push(RowClick::LibraryHeader {
-                    chevron: chevron_click && !plus_click,
-                    plus: plus_click,
-                }),
+                RowKind::SectionLibrary => {
+                    clicks.push(RowClick::LibraryHeader { plus: plus_click })
+                }
                 RowKind::LibraryEmpty => clicks.push(RowClick::Empty),
                 RowKind::Workspace { root, .. } => clicks.push(RowClick::Workspace(root.clone())),
                 RowKind::Entry { path, kind, .. } => clicks.push(RowClick::Entry {
@@ -218,13 +224,11 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     for click in clicks {
         match click {
             RowClick::Home => app.enter_home(),
-            RowClick::LibraryHeader { chevron, plus } => {
+            RowClick::LibraryHeader { plus } => {
                 if plus {
                     ui.show_file_dialog("add-folder", cpui::FileDialog::open_folder());
-                } else if chevron {
-                    app.library_expanded = !app.library_expanded;
                 } else {
-                    app.enter_library_overview();
+                    app.library_expanded = !app.library_expanded;
                 }
             }
             RowClick::Empty => {
@@ -265,10 +269,10 @@ fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
         RowKind::SectionLibrary => PaintRow {
             label: SectionId::Library.title().to_owned(),
             truncated: false,
-            icon: Some(SectionId::Library.icon()),
+            icon: Some(IconName::ShoppingBag),
             depth: 0,
-            leading_chevron: Some(if ctx.library_expanded { 1. } else { 0. }),
-            merge_turn: None,
+            leading_chevron: None,
+            merge_turn: Some(ctx.library_turn),
             guides: row.guides.clone(),
             selected: ctx.library_overview_selected,
             current_section: ctx.library_current,
@@ -296,7 +300,7 @@ fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
         } => PaintRow {
             label: label.clone(),
             truncated: *truncated,
-            icon: Some(IconName::ShoppingBag),
+            icon: Some(IconName::Folder),
             depth: row.depth,
             leading_chevron: None,
             merge_turn: Some(turn_of(ctx.shown, root, *expanded)),
@@ -361,7 +365,7 @@ fn draw_row(p: &mut cpui::Painter<'_>, row: PaintRow, full_height: f32) {
             theme.border.alpha(alpha.clamp(0., 1.)),
         );
     }
-    if row.depth >= 2
+    if row.depth >= 1
         && let Some(turn) = row.merge_turn
         && turn > 0.001
     {

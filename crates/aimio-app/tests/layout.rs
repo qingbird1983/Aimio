@@ -1543,7 +1543,7 @@ fn home_page_empty_recent_state_is_shown() {
 }
 
 #[test]
-fn library_header_opens_overview_and_item_returns_to_content() {
+fn library_header_toggles_children_and_item_opens_gallery() {
     let root = workspace("library-nav");
     let mut harness = Harness::with(
         Setup::new().size(1300, 820),
@@ -1552,38 +1552,27 @@ fn library_header_opens_overview_and_item_returns_to_content() {
     harness.settle();
     let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
 
-    // 点资料库分组头：右栏显示概览占位。
+    // 初始资料库分组展开：树里有条目。点资料库整行折叠 / 再点展开。
+    harness.get(Role::TreeItem, "a.md");
     harness.click(Role::TreeItem, "资料库");
     harness.settle();
-    harness.get(
-        Role::Label,
-        "资料库统计、活跃度与最近打开将在后续单独设计。",
+    assert!(
+        harness.find(Role::TreeItem, "a.md").is_none(),
+        "clicking the library header folds its children"
     );
+    harness.click(Role::TreeItem, "资料库");
+    harness.settle();
+    harness.get(Role::TreeItem, "a.md");
 
-    // 点资料库内的一级文件夹（资料库条目）：切回内容层（资料库根宫格）。
+    // 点资料库内的二级条目（资料库条目）：仍进入根宫格内容层。
     harness.click(Role::TreeItem, &root_name);
     harness.settle();
-    assert!(
-        harness
-            .find(
-                Role::Label,
-                "资料库统计、活跃度与最近打开将在后续单独设计。"
-            )
-            .is_none(),
-        "selecting a library item must leave the overview"
-    );
     harness.get(Role::Label, &root_name);
 
-    // 主页与概览之间可来回切：点主页进主页，再点资料库头回概览。
+    // 主页切换保持可用。
     harness.click(Role::TreeItem, "主页");
     harness.settle();
     harness.get(Role::Label, "欢迎回来。这里是你的阅读起点。");
-    harness.click(Role::TreeItem, "资料库");
-    harness.settle();
-    harness.get(
-        Role::Label,
-        "资料库统计、活跃度与最近打开将在后续单独设计。",
-    );
 
     let _ = fs::remove_dir_all(&root);
 }

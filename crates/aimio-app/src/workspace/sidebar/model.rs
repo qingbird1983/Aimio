@@ -64,6 +64,7 @@ pub(crate) fn build_rows(
     scanned: &[(PathBuf, ScanOutcome)],
     expanded: &BTreeSet<PathBuf>,
     library_expanded: bool,
+    library_share: f32,
     shown: &HashMap<PathBuf, f32>,
 ) -> Vec<Row> {
     let mut rows = vec![
@@ -82,7 +83,8 @@ pub(crate) fn build_rows(
             guides: Vec::new(),
         },
     ];
-    if !library_expanded {
+    let library_share = library_share.clamp(0., 1.);
+    if !library_expanded && library_share <= 0.001 {
         return rows;
     }
     if workspaces.is_empty() {
@@ -90,7 +92,7 @@ pub(crate) fn build_rows(
             key: RowKey::LibraryEmpty,
             kind: RowKind::LibraryEmpty,
             depth: 1,
-            scale: 1.,
+            scale: library_share,
             guides: Vec::new(),
         });
         return rows;
@@ -108,13 +110,22 @@ pub(crate) fn build_rows(
                 truncated,
             },
             depth: 1,
-            scale: 1.,
+            scale: library_share,
             guides: Vec::new(),
         });
         if (open || share > 0.001)
             && let Some((_, outcome)) = outcome
         {
-            push_entries(&mut rows, &outcome.entries, 2, expanded, shown, share, &[]);
+            let guides = [(1, share)];
+            push_entries(
+                &mut rows,
+                &outcome.entries,
+                2,
+                expanded,
+                shown,
+                library_share * share,
+                &guides,
+            );
         }
     }
     rows
@@ -150,7 +161,7 @@ fn push_entries(
         });
         if is_dir && (open || share > 0.001) {
             let mut child_guides = guides.to_vec();
-            if depth >= 2 {
+            if depth >= 1 {
                 child_guides.push((depth, share));
             }
             push_entries(
@@ -203,12 +214,12 @@ mod tests {
         let expanded = BTreeSet::from([root.clone(), PathBuf::from("ws/sub")]);
 
         let roots = std::slice::from_ref(&root);
-        let rows = build_rows(roots, &scanned, &expanded, false, &HashMap::new());
+        let rows = build_rows(roots, &scanned, &expanded, false, 0., &HashMap::new());
         assert_eq!(rows.len(), 2, "collapsed library shows only section rows");
         assert!(matches!(rows[0].kind, RowKind::SectionHome));
         assert!(matches!(rows[1].kind, RowKind::SectionLibrary));
 
-        let rows = build_rows(roots, &scanned, &expanded, true, &HashMap::new());
+        let rows = build_rows(roots, &scanned, &expanded, true, 1., &HashMap::new());
         // 顺序：主页 / 资料库 / 资料库条目 / 文件 a.md / 目录 sub / sub 下的 b.md
         assert_eq!(rows.len(), 6, "rows: {:?}", rows);
         assert!(
@@ -247,7 +258,7 @@ mod tests {
 
     #[test]
     fn empty_library_has_hint_row_and_collapsed_workspace_hides_children() {
-        let rows = build_rows(&[], &[], &BTreeSet::new(), true, &HashMap::new());
+        let rows = build_rows(&[], &[], &BTreeSet::new(), true, 1., &HashMap::new());
         assert_eq!(rows.len(), 3);
         assert!(matches!(rows[2].kind, RowKind::LibraryEmpty));
         assert_eq!(rows[2].depth, 1);
@@ -260,7 +271,14 @@ mod tests {
                 truncated: true,
             },
         )];
-        let rows = build_rows(&[root], &scanned, &BTreeSet::new(), true, &HashMap::new());
+        let rows = build_rows(
+            &[root],
+            &scanned,
+            &BTreeSet::new(),
+            true,
+            1.,
+            &HashMap::new(),
+        );
         assert_eq!(rows.len(), 3, "collapsed workspace hides children");
         match &rows[2].kind {
             RowKind::Workspace {
@@ -289,12 +307,12 @@ mod tests {
         // sub 已收起但折叠动画进行到一半（share=0.5）：子行保留、行高压缩，并带 guide。
         let expanded = BTreeSet::from([root.clone()]);
         let shown = HashMap::from([(root.clone(), 1.), (sub.clone(), 0.5)]);
-        let rows = build_rows(&[root], &scan, &expanded, true, &shown);
+        let rows = build_rows(&[root], &scan, &expanded, true, 1., &shown);
         assert_eq!(rows.len(), 5, "rows: {rows:?}");
         let child = &rows[4];
         assert!(matches!(child.kind, RowKind::Entry { .. }));
         assert_eq!(child.depth, 3);
         assert!((child.scale - 0.5).abs() < 0.001);
-        assert_eq!(child.guides, vec![(2, 0.5)]);
+        assert_eq!(child.guides, vec![(1, 1.), (2, 0.5)]);
     }
 }
