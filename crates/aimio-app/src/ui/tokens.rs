@@ -12,8 +12,25 @@ pub(crate) const SPACE_2: f32 = 8.;
 pub(crate) const SPACE_3: f32 = 12.;
 pub(crate) const SPACE_4: f32 = 16.;
 
-/// 侧栏工作区行 / 树高亮选中胶囊圆角(原版 9;卡片走 `theme.radius_lg` = 12)。
+/// 自绘列表行(主页最近打开 / 供应商下拉)的高亮圆角(原版 9;卡片走 `theme.radius_lg` = 12)。
 pub(crate) const RADIUS_ITEM: f32 = 9.;
+
+/// 侧栏导航行统一标准,与设置页左导航(`ui.sidebar_item` / cpui `Style::item`)同口径:
+/// 高亮左右各留 14、行高 30 内高亮 28(上下各 1)、内边距 8、圆角 `theme.radius_sm`;
+/// 图标槽 = 字号 + 2(当前 15)、与文字间隔 8。主侧栏树行、底部设置入口与设置页返回共用。
+pub(crate) const NAV_PAD_X: f32 = 14.;
+pub(crate) const NAV_PAD_INNER: f32 = 8.;
+pub(crate) const NAV_GAP: f32 = 8.;
+
+/// 导航行悬停 / 选中底色:lit 0.5 = 悬停,1 = 选中;亮暗同口径(对齐设置页左导航)。
+pub(crate) fn nav_fill(theme: &Theme, lit: f32) -> Color {
+    theme.foreground.alpha(0.072 * lit)
+}
+
+/// 导航行图标槽边长 = 字号 + 2(与 cpui `sidebar_item` 同口径,随系统字号缩放)。
+pub(crate) fn nav_icon_slot(theme: &Theme) -> f32 {
+    theme.font_size + 2.
+}
 
 /// 图标尺寸两档(界面图标标准,见 `docs/design/ui/icon-system.md`):
 /// 12 行内指示 / 16 按钮与行图标。
@@ -68,10 +85,10 @@ pub(crate) fn app_theme(dark: bool, reduce_motion: bool) -> Theme {
     }
 }
 
-/// 侧栏 / 设置导航行的悬停与选中底色(原版 `hover_fills` 口径)。
+/// 自绘列表行(主页最近打开 / 供应商下拉)的悬停与选中底色(原版 `hover_fills` 口径)。
 ///
-/// 用前景色低透明度叠加:侧栏底板本身就是 `muted`,再叠 `secondary` 或 `muted`
-/// 与背景同色,行高亮会看不见——这是 `Style::item` 与自绘行共用的唯一取色处。
+/// 用前景色低透明度叠加:底板本身是 `muted`,再叠 `secondary` 或 `muted` 与背景同色,
+/// 行高亮会看不见。侧栏导航行改用 [`nav_fill`](与设置页左导航同口径)。
 pub(crate) fn row_fills(theme: &Theme) -> (Color, Color) {
     let ink = theme.foreground;
     if theme.is_dark() {

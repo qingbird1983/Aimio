@@ -10,14 +10,18 @@ use cpui::{Font, IconName, Rect, Sizing, Ui, accesskit::Role};
 
 use crate::app::{ActiveSurface, App};
 use crate::shell::menu::{self, MenuAction, MenuState, MenuTarget};
-use crate::ui::tokens::{RADIUS_ITEM, row_fills};
+use crate::ui::tokens::{NAV_GAP, NAV_PAD_INNER, NAV_PAD_X, nav_fill, nav_icon_slot};
 use crate::workspace::Kind;
 use crate::workspace::section::SectionId;
 use crate::workspace::sidebar::model::{self, Row, RowKind};
 use crate::workspace::sidebar::paint::{paint_chevron, truncate_text};
 
 const ROW_DEPTH_INDENT: f32 = 16.;
-const BASE_ICON_LEFT: f32 = 20.;
+/// 首列内容左缘 = 高亮左缘 14 + 内边距 8(与设置页左导航同列)。
+const NAV_ICON_LEFT: f32 = NAV_PAD_X + NAV_PAD_INNER;
+const NAV_RIGHT_INSET: f32 = NAV_PAD_X + NAV_PAD_INNER;
+/// 行尾 `+` 点击热区宽度(从右缘算起,覆盖 24 图标盒与右侧内边距)。
+const PLUS_HIT_FROM_RIGHT: f32 = NAV_RIGHT_INSET + 24.;
 
 enum RowClick {
     Home,
@@ -63,10 +67,11 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let mut actions: Vec<MenuAction> = Vec::new();
 
     let library_expanded = app.library_expanded;
+    // 不预留额外滚动条槽:高亮左右各留 NAV_PAD_X(14) 已把滚动条让在右侧留白里,
+    // 与设置页左导航同口径(高亮不被槽挤窄)。
     let list = ui
         .list(rows.len())
         .fill()
-        .scrollbar_gutter()
         .row_key(|index| rows[index].key.clone());
     list.show(|ui, index| {
         let row = &rows[index];
@@ -89,7 +94,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             let pointer = ui.pointer();
             let rect = response.rect();
             let local_x = pointer.map(|(x, _)| x - rect.x);
-            let plus_click = local_x.is_some_and(|x| x >= rect.w - 36.);
+            let plus_click = local_x.is_some_and(|x| x >= rect.w - PLUS_HIT_FROM_RIGHT);
             let chevron_click = local_x.is_some_and(|x| x <= 20.);
             match &row.kind {
                 RowKind::SectionHome => clicks.push(RowClick::Home),
@@ -232,23 +237,27 @@ fn draw_row(p: &mut cpui::Painter<'_>, row: PaintRow) {
     let (w, h) = p.size();
     let theme = *p.theme();
     let hovered = p.response().hovered();
-    let (hover_fill, selected_fill) = row_fills(&theme);
+    // 高亮与设置页左导航同口径:左右各 14、内高 28(上下各 1)、圆角 radius_sm,
+    // 悬停 = 前景 0.036,选中 = 前景 0.072(亮暗一致)。
     if row.selected || hovered {
-        let fill = if row.selected {
-            selected_fill
-        } else {
-            hover_fill
-        };
+        let lit = if row.selected { 1. } else { 0.5 };
         p.rounded(
-            Rect::new(8., 1., (w - 16.).max(0.), (h - 2.).max(0.)),
-            RADIUS_ITEM,
-            fill,
+            Rect::new(
+                NAV_PAD_X,
+                1.,
+                (w - NAV_PAD_X * 2.).max(0.),
+                (h - 2.).max(0.),
+            ),
+            theme.radius_sm,
+            nav_fill(&theme, lit),
         );
     }
+    let icon_slot = nav_icon_slot(&theme);
     if row.empty {
         let font = Font::ui(theme.font_size_sm);
-        let x = BASE_ICON_LEFT + row.depth as f32 * ROW_DEPTH_INDENT + 22.;
-        let text = truncate_text(p, font, &row.label, (w - x - 18.).max(0.));
+        let icon_left = NAV_ICON_LEFT + row.depth as f32 * ROW_DEPTH_INDENT;
+        let x = icon_left + icon_slot + NAV_GAP;
+        let text = truncate_text(p, font, &row.label, (w - x - NAV_RIGHT_INSET).max(0.));
         p.text(
             font,
             (x, (h - theme.font_size_sm - 3.) / 2.),
@@ -257,25 +266,29 @@ fn draw_row(p: &mut cpui::Painter<'_>, row: PaintRow) {
         );
         return;
     }
-    let icon_left = BASE_ICON_LEFT + row.depth as f32 * ROW_DEPTH_INDENT;
-    if let Some(turn) = row.chevron {
-        paint_chevron(p, (icon_left - 6., h / 2.), turn, theme.muted_foreground);
-    }
+    let icon_left = NAV_ICON_LEFT + row.depth as f32 * ROW_DEPTH_INDENT;
     let icon_color = if row.selected || hovered || row.current_section {
         theme.foreground
     } else {
         theme.muted_foreground
     };
+    if let Some(turn) = row.chevron {
+        paint_chevron(p, (icon_left - 6., h / 2.), turn, icon_color);
+    }
     if let Some(icon) = row.icon {
         p.icon(
             icon,
-            Rect::new(icon_left, (h - 16.) / 2., 16., 16.),
+            Rect::new(icon_left, (h - icon_slot) / 2., icon_slot, icon_slot),
             icon_color,
         );
     }
     let label_font = Font::ui(theme.font_size);
-    let label_x = icon_left + 16. + 6.;
-    let reserve_right = if row.plus { 36. } else { 18. };
+    let label_x = icon_left + icon_slot + NAV_GAP;
+    let reserve_right = if row.plus {
+        NAV_RIGHT_INSET + 24. + NAV_GAP
+    } else {
+        NAV_RIGHT_INSET
+    };
     let max_width = (w - reserve_right - label_x).max(0.);
     let suffix = if row.truncated {
         t!("workspace-scan-truncated")
@@ -283,7 +296,7 @@ fn draw_row(p: &mut cpui::Painter<'_>, row: PaintRow) {
         ""
     };
     if row.plus && hovered {
-        let plus_x = (w - 8. - 24. + 4.).max(0.);
+        let plus_x = (w - NAV_RIGHT_INSET - 24. + 4.).max(0.);
         p.icon(
             IconName::Plus,
             Rect::new(plus_x, (h - 16.) / 2., 16., 16.),

@@ -26,7 +26,7 @@ use crate::settings::config_store::save_config;
 use crate::ui::components::{card, group_label, row_divider, setting_row};
 use crate::ui::tokens::{
     SETTINGS_CONTENT_WIDTH, SETTINGS_NAV_WIDTH, SETTINGS_PAD_BOTTOM, SETTINGS_PAD_TOP,
-    SETTINGS_PAD_X, SPACE_2,
+    SETTINGS_PAD_X, SPACE_2, SPACE_3,
 };
 
 /// 设置分区(左侧导航;选中态存 App,跨帧持久)。原版 7 项。
@@ -118,45 +118,23 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     });
 }
 
-/// 左下返回入口(设置页):行高/图标/文字/圆角高亮与侧栏底部设置入口一致。
+/// 左下返回入口(设置页):与设置页左导航行、侧栏底部设置入口同一标准。
 fn back_entry(app: &mut App, ui: &mut Ui<'_>) {
     let label = t!("settings-back");
-    let theme = ui.theme();
-    let (hover_fill, _) = crate::ui::tokens::row_fills(&theme);
-    let (row_height, ink) = (theme.row_height, theme.foreground);
-    let icon_idle = theme.muted_foreground;
+    let pad = crate::ui::tokens::NAV_PAD_X;
     ui.column()
         .absolute()
-        .left(12.)
-        .bottom(12.)
-        .w(SETTINGS_NAV_WIDTH - 24.)
+        .left(pad)
+        .bottom(SPACE_3)
+        .w(SETTINGS_NAV_WIDTH - pad * 2.)
         .children(|ui| {
-            let hovered = ui.local_mut("settings-back-row", || false, |state| *state);
-            let row = ui
-                .row()
-                .w_fill()
-                .h(row_height)
-                .items_center()
-                .gap(6.)
-                .px(8.)
-                .rounded(crate::ui::tokens::RADIUS_ITEM);
-            let row = if hovered { row.bg(hover_fill) } else { row };
-            let response = row
-                .children_with_response(|ui| {
-                    // 图标默认浅、悬停一档加深；文字保持正文色。
-                    let icon_color = if hovered { ink } else { icon_idle };
-                    ui.icon(IconName::ArrowLeft)
-                        .size(crate::ui::tokens::ICON_MD)
-                        .text_color(icon_color);
-                    ui.text(label);
-                })
-                .1;
-            ui.local_mut(
+            let row = crate::ui::components::nav_action_row(
+                ui,
                 "settings-back-row",
-                || false,
-                |state| *state = response.hovered(),
+                IconName::ArrowLeft,
+                label,
             );
-            if response.clicked() {
+            if row.clicked() {
                 app.close_settings();
             }
         });

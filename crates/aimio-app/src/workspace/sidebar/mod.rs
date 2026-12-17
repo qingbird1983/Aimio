@@ -13,7 +13,7 @@ use cpui::IconName;
 
 use crate::app::App;
 use crate::settings::config_store::save_config;
-use crate::ui::tokens::{RADIUS_ITEM, SPACE_1, SPACE_3};
+use crate::ui::tokens::{NAV_PAD_X, SPACE_1, SPACE_3};
 use crate::workspace;
 
 pub(crate) mod model;
@@ -163,48 +163,22 @@ pub(crate) fn sync_to(app: &mut App, dir: &Path) {
     app.sidebar_selected = Some(dir);
 }
 
-/// 底部:设置入口(左对齐,与树行同一网格;原版齿轮 + 文字在左下)。
+/// 底部:设置入口(与设置页左导航行同一标准:左缘 14、图标槽 15、间隔 8;底部留 12)。
 fn render_footer(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let settings = t!("workspace-settings");
-    let theme = ui.theme();
-    let (hover_fill, _) = crate::ui::tokens::row_fills(&theme);
-    let (row_height, icon, ink) = (theme.row_height, IconName::Settings, theme.foreground);
-    let icon_idle = theme.muted_foreground;
-    // 设置入口:底部留 12 呼吸,整体左内距 12,使 16px 图标中心落在 x=28,
-    // 与窗口左上侧栏开关的盒中心同一竖线(Q-102)。
     ui.column()
         .w_fill()
-        .px(SPACE_3)
+        .px(NAV_PAD_X)
         .pt(SPACE_1)
         .pb(SPACE_3)
         .children(|ui| {
-            // 读与写必须在同一 parent 下(local 的键带容器 id),所以放在闭包内。
-            let hovered = ui.local_mut("settings-row", || false, |state| *state);
-            let row = ui
-                .row()
-                .w_fill()
-                .h(row_height)
-                .items_center()
-                .gap(6.)
-                .px(8.)
-                .rounded(RADIUS_ITEM);
-            let row = if hovered { row.bg(hover_fill) } else { row };
-            let response = row
-                .children_with_response(|ui| {
-                    // 图标默认浅、悬停一档加深；文字保持正文色。
-                    let icon_color = if hovered { ink } else { icon_idle };
-                    ui.icon(icon)
-                        .size(crate::ui::tokens::ICON_MD)
-                        .text_color(icon_color);
-                    ui.text(settings);
-                })
-                .1;
-            ui.local_mut(
+            let row = crate::ui::components::nav_action_row(
+                ui,
                 "settings-row",
-                || false,
-                |state| *state = response.hovered(),
+                IconName::Settings,
+                settings,
             );
-            if response.clicked() {
+            if row.clicked() {
                 app.toggle_settings();
             }
         });

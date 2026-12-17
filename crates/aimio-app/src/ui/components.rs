@@ -6,7 +6,8 @@
 //! 颜色 / 字号 / 间距取 [`crate::ui::tokens`] 与 cpui 主题语义字段。
 
 use crate::ui::tokens::{
-    SETTINGS_CARD_RADIUS, SETTINGS_ROW_MIN_H, SETTINGS_ROW_PAD_X, SETTINGS_ROW_PAD_Y, SPACE_4,
+    NAV_GAP, NAV_PAD_INNER, SETTINGS_CARD_RADIUS, SETTINGS_ROW_MIN_H, SETTINGS_ROW_PAD_X,
+    SETTINGS_ROW_PAD_Y, SPACE_4, nav_fill, nav_icon_slot,
 };
 use cpui::{Color, FillRule, Painter, Path, Rect, Sizing, StrokeStyle, Ui};
 
@@ -248,6 +249,49 @@ pub(crate) fn menu_align(ui: &Ui<'_>, trigger: &cpui::Response) -> cpui::Align {
     } else {
         cpui::Align::Center
     }
+}
+
+/// 侧栏底部动作行(设置入口 / 设置页返回):几何、明暗与悬停高亮对齐设置页左导航行。
+///
+/// 调用方负责外层左右 [`NAV_PAD_X`](crate::ui::tokens::NAV_PAD_X);本行自带上下各 1 留白。
+pub(crate) fn nav_action_row(
+    ui: &mut Ui<'_>,
+    key: &'static str,
+    icon: cpui::IconName,
+    label: &str,
+) -> cpui::Response {
+    let theme = ui.theme();
+    let hovered = ui.local_mut(key, || false, |state| *state);
+    let row = ui
+        .row()
+        .w_fill()
+        .h(theme.row_height - 2.)
+        .my(1.)
+        .items_center()
+        .gap(NAV_GAP)
+        .px(NAV_PAD_INNER)
+        .rounded(theme.radius_sm);
+    let row = if hovered {
+        row.bg(nav_fill(&theme, 0.5))
+    } else {
+        row
+    };
+    let response = row
+        .children_with_response(|ui| {
+            // 图标默认浅、悬停到前景；文字保持正文色(与设置页左导航一致)。
+            let icon_color = if hovered {
+                theme.foreground
+            } else {
+                theme.muted_foreground
+            };
+            ui.icon(icon)
+                .size(nav_icon_slot(&theme))
+                .text_color(icon_color);
+            ui.text(label);
+        })
+        .1;
+    ui.local_mut(key, || false, |state| *state = response.hovered());
+    response
 }
 
 /// 分组标题:卡片上方的标题(原版 15px,前景 80%,不是小号灰字)。

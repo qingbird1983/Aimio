@@ -9,12 +9,14 @@
 | token | px | 用途 |
 |---|---|---|
 | `tokens::ICON_SM` | 12 | chevron、面包屑分隔、行内指示 |
-| `tokens::ICON_MD` | 16 | 图标按钮、菜单、树 / 导航行 |
+| `tokens::ICON_MD` | 16 | 图标按钮、菜单、内容图标 |
 | 提供商 logo（`ui::provider_logo`） | 16 / 22 / 24 / 32 | 翻译页下拉 / 添加服务 / 服务卡 / 编辑器标题（品牌标识不算图标档位） |
 
 - 新增图标只能取这两档，调用处禁止写 10 / 14 / 18 / 22 之类的字面值。
 - 图标按钮内部的图标不单独设尺寸：`icon_button` 的 small 档由 cpui 按 `font_size_sm + 2`
   计算（当前 14，随字号设置缩放）；三档用于内容图标与自绘图标。
+- 侧栏导航行（设置页左导航、主侧栏树行、底部设置 / 返回）图标槽随字号 = 字号 + 2（当前 15），
+  与 cpui `sidebar_item` 同口径（`tokens::nav_icon_slot`）。
 - 唯一例外：窗口控制（最小化 / 最大化 / 关闭）图标 14，盒 44×48——Windows 系统约定，
   不参与统一，也不算进三档。
 
@@ -57,7 +59,7 @@
 
 - 主工具条（顶栏 / 侧栏头部）：`crate::components::toolbar_button`（ghost、medium、icon-only）。
 - 行内与列表行尾：`crate::components::icon_button`（ghost、small、icon-only）。
-- 同排的纯图标（不是按钮）用 `ui.icon(icon).size(ICON_*)`；树 / 导航行用 `entry_row` 的图标槽。
+- 同排的纯图标（不是按钮）用 `ui.icon(icon).size(ICON_*)`；树 / 导航行图标槽随字号（字号 + 2，当前 15）。
 - 禁止在调用处再写 `.small()` 或自定尺寸来“凑齐”：要新档位先改本表与 `tokens`。
 
 ## 5. 检查清单

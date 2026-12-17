@@ -55,6 +55,10 @@
 | combobox 选项 | 30 | 28 | 2 |
 
 - 高亮**只在悬停 / 选中时出现**；未交互时完全透明，不带一层默认“暗影”。
+- 侧栏导航行统一标准（2026-12-17：主侧栏树行 / 底部设置入口 / 设置页返回 / 设置页左导航同一口径）：
+  高亮左右各 14、内高 28（上下各 1）、圆角 `theme.radius_sm`（4）、内边距 8；图标槽 = 字号 + 2
+  （当前 15），图标与文字间隔 8 → 图标左缘 x=22、文字左缘 x=45；悬停底色 = 前景 0.072×0.5、
+  选中 = 前景 0.072（亮暗同口径，`tokens::nav_fill` / `tokens::NAV_PAD_X` / `tokens::nav_icon_slot`）。
 - 下拉菜单与右键菜单是同一套（`dropdown_menu` / `context_menu` 都走 `menu_panel`，项间 0）；
   不要用通用 `popover` 承载菜单项——它的 8px 容器间距会让菜单行距翻倍。
 - 分组分隔线不属于列表行，间距按分组规则。
@@ -65,6 +69,8 @@
 - cpui：`Text` 默认色、`Button` 的 Ghost / Outline / Secondary 文字、`Menu` 行、
   `SidebarItem` 的文字与图标——默认浅灰，悬停 / 选中加深。
 - 本仓：侧栏树行、当前工作区行、面包屑按交互加深；设置页页面标题用 `foreground`。
+- 侧栏导航行几何/取色统一在 `crates/aimio-app/src/ui/tokens.rs`（`NAV_*` / `nav_fill` / `nav_icon_slot`）；
+  底部设置入口与设置页返回走 `ui::components::nav_action_row`（与自绘树行同口径）。
 
 ## 6. 检查清单
 
