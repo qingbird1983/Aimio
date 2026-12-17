@@ -1463,6 +1463,236 @@ fn gallery_transition_survives_a_held_press() {
     let _ = fs::remove_dir_all(&root);
 }
 
+/// Q-146:侧栏切换主页/资料库概览 —— 旧页快照淡出覆盖实时新页,动画落定后新表面可见。
+#[test]
+fn sidebar_surface_switch_and_back_play_transitions() {
+    let _guard = TRANSITION_LOCK
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    let root = workspace("surface-switch");
+    let mut harness = Harness::with(
+        Setup::new().size(1200, 820),
+        aimio_app::offscreen("fresh", None, Some(root.clone()), false),
+    );
+    harness.settle();
+    // 用主页提示文字所在区域做像素探针(旧主页位图在转场首帧仍应覆盖在主区上)。
+    let hint = harness
+        .get(Role::Label, "欢迎回来。这里是你的阅读起点。")
+        .rect();
+    let probe = cpui_render::Rect::new(hint.x - 4., hint.y - 4., hint.w + 8., hint.h + 8.);
+    let (_, _, before) = grab_rect(harness.snapshot(), probe, 1200.);
+    let row = harness.get(Role::TreeItem, "资料库").rect();
+    let center = (row.x + row.w / 2., row.y + row.h / 2.);
+    harness.press_at(center);
+    harness.frame();
+    std::thread::sleep(std::time::Duration::from_millis(10));
+    harness.frame();
+    harness.release_at(center);
+    // 侧栏点击在 release 帧尾部才 start;下一帧起表(progress≈0)画旧主页位图。
+    harness.frame();
+    let (_, _, during) = grab_rect(harness.snapshot(), probe, 1200.);
+    let ink = |pixels: &[u32]| {
+        pixels
+            .iter()
+            .filter(|&&pixel| {
+                let (r, g, b) = ((pixel >> 16) & 0xff, (pixel >> 8) & 0xff, pixel & 0xff);
+                (r * 3 + g * 6 + b) / 10 < 180
+            })
+            .count()
+    };
+    assert!(
+        ink(&before) > 100 && ink(&during) > 100,
+        "old home page bitmap should stay visible on switch: before={} during={}",
+        ink(&before),
+        ink(&during)
+    );
+    harness.settle();
+    let (_, _, after) = grab_rect(harness.snapshot(), probe, 1200.);
+    assert!(
+        ink(&after) < 50,
+        "overview page replaces the old home bitmap after settle: after={}",
+        ink(&after)
+    );
+    harness.get(
+        Role::Label,
+        "资料库统计、活跃度与最近打开将在后续单独设计。",
+    );
+    // 回主页同样走 Switch 转场,且实时新页已在新表面(旧概览位图淡出)。
+    let home_row = harness.get(Role::TreeItem, "主页").rect();
+    let home_center = (home_row.x + home_row.w / 2., home_row.y + home_row.h / 2.);
+    harness.press_at(home_center);
+    harness.frame();
+    std::thread::sleep(std::time::Duration::from_millis(10));
+    harness.frame();
+    harness.release_at(home_center);
+    harness.frame();
+    assert!(
+        harness
+            .find(Role::Label, "欢迎回来。这里是你的阅读起点。")
+            .is_some(),
+        "incoming home page stays live during the switch transition"
+    );
+    harness.settle();
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// Q-146:文档面包屑点目录回退 —— 旧文档不可快照,新宫格按 Exit 单向下场并落定。
+#[test]
+fn document_breadcrumb_back_plays_incoming_transition_and_settles() {
+    let _guard = TRANSITION_LOCK
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    let root = workspace("doc-crumb-transition");
+    let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
+    let mut harness = Harness::with(
+        Setup::new().size(1200, 820),
+        aimio_app::offscreen(
+            "document",
+            Some(root.join("a.md")),
+            Some(root.clone()),
+            false,
+        ),
+    );
+    harness.settle();
+    let crumb = harness
+        .all(Role::Label)
+        .into_iter()
+        .filter(|element| element.name() == Some(root_name.as_str()) && element.rect().y < 48.)
+        .min_by(|a, b| a.rect().x.total_cmp(&b.rect().x))
+        .expect("document breadcrumb workspace label")
+        .rect();
+    let center = (crumb.x + crumb.w / 2., crumb.y + crumb.h / 2.);
+    harness.press_at(center);
+    harness.frame();
+    std::thread::sleep(std::time::Duration::from_millis(10));
+    harness.frame();
+    harness.release_at(center);
+    // Snapshot 转场进行中:主区跳过真实元素树(新宫格由位图进场),卡不在树里。
+    assert!(
+        harness.find(Role::Button, "a").is_none(),
+        "gallery live content stays hidden during the incoming snapshot transition"
+    );
+    harness.settle();
+    harness.get(Role::Button, "a");
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// Q-146:从文档页点侧栏主页 —— 文档不捕获旧快照,主页以单向下场位图进场。
+#[test]
+fn sidebar_click_from_document_to_home_plays_incoming_transition() {
+    let _guard = TRANSITION_LOCK
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    let root = workspace("doc-home-transition");
+    let mut harness = Harness::with(
+        Setup::new().size(1200, 820),
+        aimio_app::offscreen(
+            "document",
+            Some(root.join("a.md")),
+            Some(root.clone()),
+            false,
+        ),
+    );
+    harness.settle();
+    let row = harness.get(Role::TreeItem, "主页").rect();
+    let center = (row.x + row.w / 2., row.y + row.h / 2.);
+    harness.press_at(center);
+    harness.frame();
+    std::thread::sleep(std::time::Duration::from_millis(10));
+    harness.frame();
+    harness.release_at(center);
+    harness.frame();
+    assert!(
+        harness
+            .find(Role::Label, "欢迎回来。这里是你的阅读起点。")
+            .is_none(),
+        "live home content stays hidden while the incoming snapshot transition runs"
+    );
+    harness.settle();
+    harness.get(Role::Label, "欢迎回来。这里是你的阅读起点。");
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// Q-146:侧栏点目录切宫格 —— 旧文档不可快照,宫格以单向下场位图进场并落定。
+#[test]
+fn sidebar_folder_click_plays_incoming_transition_and_settles() {
+    let _guard = TRANSITION_LOCK
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    let root = workspace("sidebar-folder-transition");
+    let mut harness = Harness::with(
+        Setup::new().size(1200, 820),
+        aimio_app::offscreen(
+            "document",
+            Some(root.join("a.md")),
+            Some(root.clone()),
+            false,
+        ),
+    );
+    harness.settle();
+    // 文档为根下 a.md,根工作区已展开,sub 目录行可见。
+    let row = harness.get(Role::TreeItem, "sub").rect();
+    let center = (row.x + row.w / 2., row.y + row.h / 2.);
+    harness.press_at(center);
+    harness.frame();
+    std::thread::sleep(std::time::Duration::from_millis(10));
+    harness.frame();
+    harness.release_at(center);
+    harness.frame();
+    assert!(
+        harness.find(Role::Button, "b").is_none(),
+        "incoming gallery stays hidden as snapshot bitmap during the transition"
+    );
+    harness.settle();
+    harness.get(Role::Button, "b");
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// Q-146:宫格面包屑回退 —— 既有 Exit 转场保留(旧子目录位图淡出,新父目录实时渲染)。
+#[test]
+fn gallery_breadcrumb_back_plays_exit_transition() {
+    let _guard = TRANSITION_LOCK
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    let root = workspace("gallery-crumb-transition");
+    let mut harness = Harness::with(
+        Setup::new().size(1440, 900),
+        aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+    );
+    harness.settle();
+    // 进 sub 子目录(Enter 转场 settles),取 b 卡区域作旧画面探针。
+    harness.click(Role::Button, "sub");
+    harness.settle();
+    // 指针移出卡片区(顶栏空白),避免悬停姿态与离屏快照的静止姿态不一致。
+    harness.move_to((500., 24.));
+    harness.settle();
+    let b = harness.get(Role::Button, "b").rect();
+    let probe = cpui_render::Rect::new(b.x, b.y, b.w, b.h);
+    let (_, _, before) = grab_rect(harness.snapshot(), probe, 1440.);
+    // 按住面包屑根目录按钮登记 Exit 意图,释放导航回父目录(窗宽 1440 时根段可见)。
+    let crumb = harness
+        .all(Role::Button)
+        .into_iter()
+        .map(|element| element.rect())
+        .find(|rect| rect.y < 48. && rect.x > 280. && rect.x < 600.)
+        .expect("gallery breadcrumb root button");
+    let center = (crumb.x + crumb.w / 2., crumb.y + crumb.h / 2.);
+    harness.press_at(center);
+    harness.frame();
+    std::thread::sleep(std::time::Duration::from_millis(10));
+    harness.frame();
+    harness.release_at(center);
+    let (_, _, during) = grab_rect(harness.snapshot(), probe, 1440.);
+    let diff = diff_pixels(&before, &during);
+    assert!(
+        diff < 1200,
+        "old subfolder bitmap should cover the probe on exit, differed {diff} px"
+    );
+    harness.settle();
+    harness.get(Role::Button, "a");
+    let _ = fs::remove_dir_all(&root);
+}
+
 /// Phase-3 W0 spike：cpui canvas 的 `Path` 填充与 `text/measure` 在离屏 Harness 可用。
 struct CanvasSpike;
 

@@ -143,6 +143,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         crate::shell::shortcuts::tooltip(config, "add_folder", t!("workspace-add-folder"));
     let mut clicks: Vec<RowClick> = Vec::new();
     let mut actions: Vec<MenuAction> = Vec::new();
+    let mut pressed_nav: Option<bool> = None;
 
     let paint_ctx = PaintContext {
         shown: &shown,
@@ -195,25 +196,36 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 }
                 response
             });
-        if response.clicked() {
-            let pointer = ui.pointer();
-            let rect = response.rect();
-            let local_x = pointer.map(|(x, _)| x - rect.x);
-            // 资料库行尾的 + 由独立按钮处理（悬停气泡/点击打开文件夹），行点击不重复触发。
-            let on_plus = is_library && local_x.is_some_and(|x| x >= rect.w - PLUS_HIT_FROM_RIGHT);
-            if !on_plus {
-                match &row.kind {
-                    RowKind::SectionHome => clicks.push(RowClick::Home),
-                    RowKind::SectionLibrary => clicks.push(RowClick::LibraryHeader),
-                    RowKind::LibraryEmpty => clicks.push(RowClick::Empty),
-                    RowKind::Workspace { root, .. } => {
-                        clicks.push(RowClick::Workspace(root.clone()))
-                    }
-                    RowKind::Entry { path, kind, .. } => clicks.push(RowClick::Entry {
-                        path: path.clone(),
-                        is_dir: *kind == Kind::Directory,
-                    }),
+        let pointer = ui.pointer();
+        let rect = response.rect();
+        let local_x = pointer.map(|(x, _)| x - rect.x);
+        // 资料库行尾的 + 由独立按钮处理（悬停气泡/点击打开文件夹），行按下/点击不重复触发。
+        let on_plus = is_library && local_x.is_some_and(|x| x >= rect.w - PLUS_HIT_FROM_RIGHT);
+        if !on_plus && response.pressed() {
+            // 按下登记转场意图（帧首 poll 捕获旧画面）；点击导航后 start。
+            let snapshotable = match &row.kind {
+                RowKind::SectionHome => (surface != ActiveSurface::Home).then_some(true),
+                RowKind::SectionLibrary => {
+                    (surface != ActiveSurface::LibraryOverview).then_some(true)
                 }
+                RowKind::Workspace { .. } => Some(true),
+                RowKind::Entry { kind, .. } => Some(*kind == Kind::Directory),
+                RowKind::LibraryEmpty => None,
+            };
+            if let Some(snapshotable) = snapshotable {
+                pressed_nav = Some(snapshotable);
+            }
+        }
+        if !on_plus && response.clicked() {
+            match &row.kind {
+                RowKind::SectionHome => clicks.push(RowClick::Home),
+                RowKind::SectionLibrary => clicks.push(RowClick::LibraryHeader),
+                RowKind::LibraryEmpty => clicks.push(RowClick::Empty),
+                RowKind::Workspace { root, .. } => clicks.push(RowClick::Workspace(root.clone())),
+                RowKind::Entry { path, kind, .. } => clicks.push(RowClick::Entry {
+                    path: path.clone(),
+                    is_dir: *kind == Kind::Directory,
+                }),
             }
         }
         let target = match &row.kind {
@@ -232,6 +244,14 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             });
         }
     });
+    if let Some(snapshotable) = pressed_nav {
+        crate::gallery::snapshot::press_nav(
+            app,
+            ui,
+            crate::gallery::transition::Dir::Switch,
+            snapshotable,
+        );
+    }
     // 可见的可展开行登记进进度表（初始为收起），点击展开时才有 0 → 1 的过渡。
     ui.local_mut(FOLD_KEY, HashMap::<PathBuf, Presence>::new, |states| {
         for row in &rows {
@@ -256,12 +276,16 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
 
     for click in clicks {
         match click {
-            RowClick::Home => app.enter_home(),
+            RowClick::Home => {
+                app.enter_home();
+                crate::gallery::transition::start(app);
+            }
             RowClick::LibraryHeader => {
                 if app.active_surface() == ActiveSurface::LibraryOverview {
                     app.library_expanded = !app.library_expanded;
                 } else {
                     app.enter_library_overview();
+                    crate::gallery::transition::start(app);
                 }
             }
             RowClick::Empty => {
@@ -520,75 +544,19 @@ fn activate(app: &mut App, path: PathBuf, is_dir: bool) {
             app.expanded.insert(path);
         }
     } else {
+        let same = app.active_surface() == ActiveSurface::LibraryContent
+            && app.main_view == crate::app::MainView::Document
+            && app.document_path.as_deref() == Some(path.as_path());
         app.sidebar_selected = Some(path.clone());
         app.main_view = crate::app::MainView::Document;
         app.open_document(path);
+        // 未保存确认挂起时直切，避免旧画面盖住确认框；同一篇文档不重播转场。
+        if !same && app.unsaved.is_none() {
+            crate::gallery::transition::start(app);
+        }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::workspace::sidebar::model::{RowKey, RowKind};
-
-    #[test]
-    fn folder_icons_switch_to_open_when_expanded() {
-        let (shown, selected) = (HashMap::new(), None);
-        let ctx = PaintContext {
-            shown: &shown,
-            selected_path: &selected,
-            content_selected: false,
-            home_selected: false,
-            library_overview_selected: false,
-            library_current: false,
-            library_turn: 0.,
-        };
-        let path = PathBuf::from("dir");
-        for expanded in [false, true] {
-            let expected = Some(if expanded {
-                IconName::FolderOpen
-            } else {
-                IconName::Folder
-            });
-            let ws = Row {
-                key: RowKey::Workspace(path.clone()),
-                kind: RowKind::Workspace {
-                    root: path.clone(),
-                    label: "dir".into(),
-                    expanded,
-                    truncated: false,
-                },
-                depth: 1,
-                scale: 1.,
-                guides: Vec::new(),
-            };
-            let dir = Row {
-                key: RowKey::Entry(path.clone()),
-                kind: RowKind::Entry {
-                    path: path.clone(),
-                    name: "dir".into(),
-                    kind: Kind::Directory,
-                    expanded,
-                },
-                depth: 2,
-                scale: 1.,
-                guides: Vec::new(),
-            };
-            assert_eq!(paint_row(&ws, &ctx).icon, expected);
-            assert_eq!(paint_row(&dir, &ctx).icon, expected);
-        }
-        let file = Row {
-            key: RowKey::Entry(path.clone()),
-            kind: RowKind::Entry {
-                path,
-                name: "a.md".into(),
-                kind: Kind::File,
-                expanded: false,
-            },
-            depth: 3,
-            scale: 1.,
-            guides: Vec::new(),
-        };
-        assert_eq!(paint_row(&file, &ctx).icon, Some(IconName::FileText));
-    }
-}
+#[path = "tree_tests.rs"]
+mod tests;

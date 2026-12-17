@@ -1,35 +1,83 @@
-//! 宫格快照来源(转场骨架的场景实现;gallery-cards §7.1)。
+//! 页面转场快照来源(转场骨架的场景实现;gallery-cards §7.1 / Q-146)。
 //!
 //! 转场骨架(`transition.rs`)只做「意图 → 快照 → 双位图合成 → 降级」;本文件向它提供
-//! 宫格场景的视图键(当前目录栈顶)、主区矩形与快照渲染函数(离屏渲染当前宫格页)。
-//! 第二场景(项目仓库管理)接入时自备同款 [`ViewSource`],不改骨架内部。
+//! 当前视图键、主区矩形与快照渲染函数。可离屏快照的轻表面:主页、资料库概览、宫格;
+//! 文档正文渲染态重,不克隆进离屏 App(`capture` 返回 None,由骨架走新画面进场/实时淡入)。
 //!
 //! 快照实现采用「窄状态克隆」:cpui 的 `App: 'static` 约束不允许借用 App 做离屏渲染,
-//! 帧首(&mut App 独占)把卡片数据克隆进全局槽,零字段的一次性 App 用与真实页同一条
-//! [`crate::gallery::render_grid`] 管线画进 Offscreen(drag_out 的 Chip 是同款机制)。
+//! 帧首(&mut App 独占)把状态克隆进全局槽,零字段的一次性 App 用与真实页同一条渲染管线
+//! 画进 Offscreen(drag_out 的 Chip 是同款机制)。
 
 use std::sync::Mutex;
 
 use cpui::{Bitmap, Context, Offscreen, Ui};
 
-use crate::app::App;
-use crate::gallery::transition::{ViewKey, ViewSource};
+use crate::app::{ActiveSurface, App, MainView};
+use crate::gallery::transition::{Dir, Target, ViewKey, ViewSource};
 
-/// 宫格当前视图键:导航 = 目录栈顶变化。栈空(尚未进入任何目录)返回 `ViewKey::none`。
+/// 离屏快照可渲染的视图状态(按当前 active_surface 选择)。
+#[derive(Clone)]
+pub(crate) enum SnapshotView {
+    Home(Vec<crate::workspace::home::RecentItem>),
+    LibraryOverview,
+    Gallery(Box<crate::gallery::data::SnapshotState>),
+}
+
+/// 当前视图键:表面 / 宫格栈顶 / 文档路径;设置页不参与转场。
 pub(crate) fn view_key(app: &App) -> ViewKey {
-    match app.gallery_stack.last() {
-        Some(top) => ViewKey::new(format!("gallery:{}", top.display())),
-        None => ViewKey::none(),
+    match app.active_surface() {
+        ActiveSurface::Home => ViewKey::new("home"),
+        ActiveSurface::LibraryOverview => ViewKey::new("library-overview"),
+        ActiveSurface::LibraryContent => match app.main_view {
+            MainView::Gallery => match app.gallery_stack.last() {
+                Some(top) => ViewKey::new(format!("gallery:{}", top.display())),
+                None => ViewKey::new("gallery:empty"),
+            },
+            MainView::Document => match app.document_path.as_deref() {
+                Some(path) => ViewKey::new(format!("document:{}", path.display())),
+                None => ViewKey::new("document:none"),
+            },
+            MainView::Settings => ViewKey::none(),
+        },
+        ActiveSurface::Settings => ViewKey::none(),
     }
 }
 
-/// 宫格场景的转场视图来源:视图键 + 主区矩形 + 快照渲染函数。
+/// 当前视图能否离屏捕获(文档正文与设置页不捕获)。
+pub(crate) fn can_capture(app: &App) -> bool {
+    match app.active_surface() {
+        ActiveSurface::Home | ActiveSurface::LibraryOverview => true,
+        ActiveSurface::LibraryContent => app.main_view == MainView::Gallery,
+        ActiveSurface::Settings => false,
+    }
+}
+
+/// 场景的转场视图来源:视图键 + 主区矩形 + 快照渲染函数。
 pub(crate) fn view_source(app: &App, ui: &Ui<'_>) -> ViewSource {
     ViewSource {
         key: view_key(app),
         main: main_rect(app, ui),
         capture,
     }
+}
+
+/// 登记一次页面导航的按下意图(侧栏/最近打开/文档面包屑共用)。
+///
+/// 旧画面可快照 → `Live`(旧画面淡出覆盖实时新页);旧画面不可快照且新画面可快照 →
+/// `Snapshot`(新画面单向下场);两者都不可快照(文档→文档)→ `Live`(实时内容淡入)。
+pub(crate) fn press_nav(app: &mut App, ui: &Ui<'_>, dir: Dir, new_snapshotable: bool) {
+    let target = if can_capture(app) || !new_snapshotable {
+        Target::Live
+    } else {
+        Target::Snapshot
+    };
+    crate::gallery::transition::press(app, view_key(app), dir, main_center(app, ui), target);
+}
+
+/// 主区矩形中心(侧栏之外、顶栏之下;Switch/Exit 锚点口径)。
+fn main_center(app: &App, ui: &Ui<'_>) -> (f32, f32) {
+    let (x, y, w, h) = main_rect(app, ui);
+    (x + w / 2., y + h / 2.)
 }
 
 /// 主区矩形(逻辑):侧栏之外、顶栏之下。
@@ -48,11 +96,31 @@ fn main_rect(app: &App, ui: &Ui<'_>) -> (f32, f32, f32, f32) {
     )
 }
 
-/// 离屏渲染当前宫格页(窄状态克隆,§7.1),转 RGBA 位图。
+/// 按当前表面克隆窄渲染状态(主区尺寸为逻辑像素)。
+fn capture_state(
+    app: &mut App,
+    main_size: (f32, f32),
+    thumb: crate::gallery::thumb::ThumbParams,
+) -> Option<SnapshotView> {
+    match app.active_surface() {
+        ActiveSurface::Home => Some(SnapshotView::Home(crate::workspace::home::recent_items(
+            app,
+        ))),
+        ActiveSurface::LibraryOverview => Some(SnapshotView::LibraryOverview),
+        ActiveSurface::LibraryContent if app.main_view == MainView::Gallery => {
+            Some(SnapshotView::Gallery(Box::new(
+                crate::gallery::data::snapshot_state(app, main_size, thumb),
+            )))
+        }
+        _ => None,
+    }
+}
+
+/// 离屏渲染当前页(窄状态克隆,§7.1),转 RGBA 位图。
 pub(crate) fn capture(app: &mut App, ui: &Ui<'_>, main: (f32, f32, f32, f32)) -> Option<Bitmap> {
     let (mw, mh) = (main.2, main.3);
     let scale = ui.scale_factor();
-    if mw <= 0. || mh <= 0. || scale <= 0. {
+    if mw <= 0. || mh <= 0. || scale <= 0. || !can_capture(app) {
         return None;
     }
     // 复用同一块离屏 target：保留字形/文本光栅缓存，否则每次导航都要冷建字体图集
@@ -76,8 +144,7 @@ pub(crate) fn capture(app: &mut App, ui: &Ui<'_>, main: (f32, f32, f32, f32)) ->
     // 快照与实时宫格共享同一份常驻缩略状态（克隆 Rc，不 take、不清缓存）。
     let thumbs = std::rc::Rc::clone(&app.gallery_thumbs);
     SNAPSHOT_THUMBS.with(|slot| *slot.borrow_mut() = Some(thumbs));
-    *SNAPSHOT.lock().unwrap_or_else(|e| e.into_inner()) =
-        Some(crate::gallery::data::snapshot_state(app, (mw, mh), thumb));
+    *SNAPSHOT.lock().unwrap_or_else(|e| e.into_inner()) = capture_state(app, (mw, mh), thumb);
     let mut snapshot_app = SnapshotApp;
     ctx.frame(&mut target, &mut snapshot_app);
     ctx.frame(&mut target, &mut snapshot_app);
@@ -101,7 +168,7 @@ pub(crate) fn capture(app: &mut App, ui: &Ui<'_>, main: (f32, f32, f32, f32)) ->
 }
 
 /// 快照渲染的状态槽(帧首写入,离屏渲染帧内取走;不跨帧持有锁)。
-static SNAPSHOT: Mutex<Option<crate::gallery::data::SnapshotState>> = Mutex::new(None);
+static SNAPSHOT: Mutex<Option<SnapshotView>> = Mutex::new(None);
 
 // 快照渲染期间共享的缩略状态（克隆 Rc；同 UI 线程，渲染结束即释放引用）。
 thread_local! {
@@ -126,40 +193,49 @@ impl cpui::App for SnapshotApp {
             .bg(theme.background)
             .children(|ui| {
                 let state = SNAPSHOT.lock().ok().and_then(|slot| slot.clone());
-                match &state {
-                    Some(state) => crate::gallery::debug_log(&format!(
-                        "snapshot: cards={} body={:.0}",
-                        state.cards.len(),
-                        state.body
-                    )),
-                    None => crate::gallery::debug_log("snapshot: EMPTY STATE"),
-                }
                 if let Some(state) = state {
-                    SNAPSHOT_THUMBS.with(|slot| {
-                        let thumbs = slot.borrow().clone();
-                        if let Some(thumbs) = thumbs {
-                            let mut store = thumbs.borrow_mut();
-                            let mut layer = crate::gallery::thumb::ThumbLayer {
-                                state: &mut store,
-                                params: &state.thumb,
-                            };
-                            crate::gallery::render_grid(
-                                ui,
-                                &state.cards,
-                                state.body,
-                                Some(state.main_h),
-                                Some(&mut layer),
-                            );
-                        } else {
-                            crate::gallery::render_grid(
-                                ui,
-                                &state.cards,
-                                state.body,
-                                Some(state.main_h),
-                                None,
-                            );
+                    match state {
+                        SnapshotView::Home(items) => {
+                            crate::workspace::home::snapshot(&items, ui);
                         }
-                    });
+                        SnapshotView::LibraryOverview => {
+                            crate::workspace::library_overview::render(ui);
+                        }
+                        SnapshotView::Gallery(state) => {
+                            crate::gallery::debug_log(&format!(
+                                "snapshot: cards={} body={:.0}",
+                                state.cards.len(),
+                                state.body
+                            ));
+                            SNAPSHOT_THUMBS.with(|slot| {
+                                let thumbs = slot.borrow().clone();
+                                if let Some(thumbs) = thumbs {
+                                    let mut store = thumbs.borrow_mut();
+                                    let mut layer = crate::gallery::thumb::ThumbLayer {
+                                        state: &mut store,
+                                        params: &state.thumb,
+                                    };
+                                    crate::gallery::render_grid(
+                                        ui,
+                                        &state.cards,
+                                        state.body,
+                                        Some(state.main_h),
+                                        Some(&mut layer),
+                                    );
+                                } else {
+                                    crate::gallery::render_grid(
+                                        ui,
+                                        &state.cards,
+                                        state.body,
+                                        Some(state.main_h),
+                                        None,
+                                    );
+                                }
+                            });
+                        }
+                    }
+                } else {
+                    crate::gallery::debug_log("snapshot: EMPTY STATE");
                 }
             });
     }

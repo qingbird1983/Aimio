@@ -50,12 +50,11 @@ pub(crate) struct ViewSource {
     pub(crate) capture: CaptureFn,
 }
 
-/// 转场方向(§7.2):进子目录 / 返回上级 / 平级跳转。
+/// 转场方向(§7.2):进子目录 / 返回上级 / 平级或跨表面跳转。
 ///
-/// Switch 目前没有 press 观测点(侧栏树行在 cpui tree 组件内部,press 不可达),
-/// 工作区切换走硬切;变体保留 = 规格完备,接入点出现即用。
+/// Q-146 起 Switch 接入侧栏树行 / 主页资料库切换 / 最近打开;Enter 用于宫格卡片进入,
+/// Exit 用于宫格与文档面包屑回退。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[allow(dead_code)]
 pub(crate) enum Dir {
     Enter,
     Exit,
@@ -107,6 +106,8 @@ pub(crate) struct Transition {
     pub(crate) start: Option<Duration>,
     /// 主区矩形(逻辑:x, y, w, h;侧栏之外、顶栏之下)。
     pub(crate) main: (f32, f32, f32, f32),
+    /// Snapshot 转场捕获新画面时的视图键:视图再变化即取消,位图不盖住新页。
+    pub(crate) new_key: Option<ViewKey>,
 }
 
 /// 全部转场状态(挂 App)。
@@ -167,19 +168,19 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>, view: &ViewSource) {
             let main = view.main;
             let old = (view.capture)(app, ui, main);
             crate::gallery::debug_log(&format!("poll: intent captured old={}", old.is_some()));
-            if old.is_some() {
-                app.transition.armed = Some(Transition {
-                    dir: intent.dir,
-                    target: intent.target,
-                    anchor: intent.anchor,
-                    old,
-                    new: None,
-                    start: None,
-                    main,
-                });
-                app.transition.armed_identity =
-                    Some((intent.dir, intent.view_key.clone(), intent.target));
-            }
+            // 旧画面捕获失败仍 arm:导航后按目标类型走新画面进场(Snapshot)或实时淡入(Live)。
+            app.transition.armed = Some(Transition {
+                dir: intent.dir,
+                target: intent.target,
+                anchor: intent.anchor,
+                old,
+                new: None,
+                start: None,
+                main,
+                new_key: None,
+            });
+            app.transition.armed_identity =
+                Some((intent.dir, intent.view_key.clone(), intent.target));
         }
         Some(intent) => {
             // 转场在途：不丢弃，存入接棒槽。释放帧的时序是「帧首 poll 取走意图 →
@@ -197,7 +198,15 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>, view: &ViewSource) {
             }
         }
     }
-    // 2) 运行中的双位图转场补捕获新画面(导航已发生,当前视图就是新画面)。
+    // 2) 目标视图已切换的 Snapshot 转场立即取消(位图不盖住新页,如转场中打开文档)。
+    let snapshot_stale = app.transition.running.as_ref().is_some_and(|t| {
+        t.target == Target::Snapshot && t.new_key.as_ref().is_some_and(|key| *key != view.key)
+    });
+    if snapshot_stale {
+        crate::gallery::debug_log("poll: snapshot target view changed, cancel");
+        cancel_snapshot(app);
+    }
+    // 3) 运行中的双位图转场补捕获新画面(导航已发生,当前视图就是新画面)。
     let snapshot_running = app
         .transition
         .running
@@ -211,11 +220,21 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>, view: &ViewSource) {
             .is_some_and(|t| t.new.is_none() && t.start.is_none());
     if need_new {
         let main = app.transition.running.as_ref().map(|t| t.main).unwrap();
+        let key = view.key.clone();
         let new = (view.capture)(app, ui, main);
         crate::gallery::debug_log(&format!("poll: captured new={}", new.is_some()));
+        let now = ui.elapsed();
         if let Some(t) = &mut app.transition.running {
-            t.new = new;
-            t.start = Some(ui.elapsed());
+            if new.is_some() {
+                t.new = new;
+                t.start = Some(now);
+                t.new_key = Some(key);
+            } else {
+                // 新画面不可快照(如切到文档 / 捕获失败):降级为 Live——旧画面淡出 / 实时页淡入。
+                t.target = Target::Live;
+                t.new = None;
+                t.start = Some(now);
+            }
         }
     }
     // 只旧画面淡出的转场没有新画面:起表让旧画面淡出,新页由真实元素树直接渲染。
@@ -304,6 +323,7 @@ pub(crate) fn start(app: &mut App) {
             new: None,
             start: None,
             main,
+            new_key: None,
         });
     }
 }
@@ -348,6 +368,24 @@ pub(crate) fn render_active(app: &mut App) -> bool {
         .is_some_and(|t| t.target == Target::Snapshot)
 }
 
+/// Live 且无旧画面(如文档→文档:旧页不可快照)时新页实时内容的淡入透明度。
+pub(crate) fn live_content_opacity(app: &App, now: Duration) -> f32 {
+    if app.config.reduce_motion {
+        return 1.;
+    }
+    let Some(t) = app.transition.running.as_ref() else {
+        return 1.;
+    };
+    if t.target != Target::Live || t.old.is_some() || t.new.is_some() {
+        return 1.;
+    }
+    let Some(start) = t.start else {
+        return 0.;
+    };
+    let progress = (now.saturating_sub(start).as_secs_f32() / t.dir.seconds()).clamp(0., 1.);
+    1. - (1. - progress).powi(3)
+}
+
 /// 在 root 层绘制转场的位图合成(root 的 children 尾部调用):计算进度、
 /// 请求下一帧、画新旧两画面、结束时清掉 running。
 pub(crate) fn render_over(app: &mut App, ui: &mut Ui<'_>) {
@@ -383,17 +421,24 @@ pub(crate) fn render_over(app: &mut App, ui: &mut Ui<'_>) {
     }
     ui.request_repaint();
 
-    let (dir, anchor, main, old, new) = {
+    let (dir, target, anchor, main, old, new) = {
         let t = app.transition.running.as_ref().expect("checked above");
-        (t.dir, t.anchor, t.main, t.old.clone(), t.new.clone())
+        (
+            t.dir,
+            t.target,
+            t.anchor,
+            t.main,
+            t.old.clone(),
+            t.new.clone(),
+        )
     };
     let plans = &mut app.transition.paint_plans;
     plans.clear();
 
-    // 主区底色:双位图转场期间主区跳过真实元素树,位图淡出的瞬间底下露出的应是主题
-    // 背景,而不是窗口清屏色(白)——否则每次转场都是一记快门白闪。
-    // 文档转场主区有真实阅读页,不能铺背景盖住。
-    if new.is_some() {
+    // 主区底色:Snapshot 转场期间主区跳过真实元素树,位图淡出/新画面尚未捕获的帧底下
+    // 露出的应是主题背景,而不是窗口清屏色(白)——否则每次转场都是一记快门白闪。
+    // Live 转场主区有真实页面,不能铺背景盖住。
+    if target == Target::Snapshot {
         let (mx, my, mw, mh) = main;
         let background = ui.theme().background;
         ui.column()

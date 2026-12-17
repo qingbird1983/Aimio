@@ -16,13 +16,15 @@ const CONTENT_WIDTH: f32 = 720.;
 const PAD_X: f32 = 24.;
 const ROW_HEIGHT: f32 = 30.;
 
-struct RecentItem {
-    path: PathBuf,
-    name: String,
-    folder: String,
+/// 主页快照与实时渲染共用的最近打开条目（窄克隆，不持有 App）。
+#[derive(Clone)]
+pub(crate) struct RecentItem {
+    pub(crate) path: PathBuf,
+    pub(crate) name: String,
+    pub(crate) folder: String,
 }
 
-fn recent_items(app: &App) -> Vec<RecentItem> {
+pub(crate) fn recent_items(app: &App) -> Vec<RecentItem> {
     app.config
         .recent
         .iter()
@@ -49,6 +51,37 @@ fn recent_items(app: &App) -> Vec<RecentItem> {
 /// 主页右栏：欢迎区 + 最近打开列表。
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let items = recent_items(app);
+    let (pressed, open) = view(&items, ui);
+    if pressed {
+        // 旧画面快照由帧首 poll 捕获；新页为文档（不可快照）→ 旧主页淡出覆盖实时文档。
+        crate::gallery::snapshot::press_nav(
+            app,
+            ui,
+            crate::gallery::transition::Dir::Switch,
+            false,
+        );
+    }
+    if let Some(path) = open {
+        let same = app.active_surface() == crate::app::ActiveSurface::LibraryContent
+            && app.main_view == crate::app::MainView::Document
+            && app.document_path.as_deref() == Some(path.as_path());
+        app.enter_library_content();
+        app.main_view = crate::app::MainView::Document;
+        app.open_document(path);
+        if !same && app.unsaved.is_none() {
+            crate::gallery::transition::start(app);
+        }
+    }
+}
+
+/// 离屏快照渲染主页（忽略交互结果，只画画面）。
+pub(crate) fn snapshot(items: &[RecentItem], ui: &mut Ui<'_>) {
+    let _ = view(items, ui);
+}
+
+/// 主页视图本体：返回 `(按下任意最近项, 点击打开的路径)`。
+fn view(items: &[RecentItem], ui: &mut Ui<'_>) -> (bool, Option<PathBuf>) {
+    let mut pressed = false;
     let mut open: Option<PathBuf> = None;
     let title = t!("home-welcome-title");
     let hint = t!("home-welcome-hint");
@@ -82,7 +115,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                     if items.is_empty() {
                         ui.text(empty).text_size(small).text_color(muted);
                     }
-                    for item in &items {
+                    for item in items {
                         let path = item.path.clone();
                         let name = item.name.clone();
                         let folder = item.folder.clone();
@@ -139,6 +172,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                     );
                                 }
                             });
+                        if row.pressed() {
+                            pressed = true;
+                        }
                         if row.clicked() {
                             open = Some(path);
                         }
@@ -146,9 +182,5 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 });
         });
     });
-    if let Some(path) = open {
-        app.enter_library_content();
-        app.main_view = crate::app::MainView::Document;
-        app.open_document(path);
-    }
+    (pressed, open)
 }

@@ -23,7 +23,7 @@ const SIDEBAR_SAVE_DEBOUNCE: f64 = 0.35;
 /// 根界面:侧栏 = 流内占位 + 左侧浮层面板 + 边界外侧拖拽把手;
 /// 设置页整页替换主区(不画文档侧栏与顶栏)。
 pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    let width = ui.window_size().0;
+    let (width, height) = ui.window_size();
     let sidebar = app.main_view != MainView::Settings && app.sidebar_visible(width);
     // 统一开关动效:出现/消失状态机给进度(关闭途中仍渲染到 0;reduce_motion 直接到终态)。
     let presence = crate::ui::motion::presence(ui, "sidebar", sidebar, app.config.reduce_motion);
@@ -43,10 +43,20 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 .h_fill()
                 .children(|ui| main_column(app, ui));
         });
-        // 转场位图合成:root 层的 absolute(与侧栏浮层同基准),盖住主区。
-        if app.active_surface() == ActiveSurface::LibraryContent {
-            crate::gallery::transition::render_over(app, ui);
-        }
+        // 转场位图合成:root 层的 absolute(与侧栏浮层同基准),盖住主区(设置整页替换除外)。
+        // 固定容器始终声明,避免转场帧新增的层改变后续侧栏容器的隐式 id 计数
+        // (local 状态如树折叠动画会被重置)。
+        ui.column()
+            .absolute()
+            .left(0.)
+            .top(0.)
+            .w(width)
+            .h(height)
+            .children(|ui| {
+                if app.active_surface() != ActiveSurface::Settings {
+                    crate::gallery::transition::render_over(app, ui);
+                }
+            });
         if showing {
             // 浮层面板:底色 + 右缘 1px 线;收起时整体滑出到窗口左缘之外。
             let panel_width = app.sidebar_width;
@@ -118,16 +128,22 @@ fn main_column(app: &mut App, ui: &mut cpui::Ui<'_>) {
         if crate::gallery::transition::render_active(app) {
             return;
         }
-        match app.active_surface() {
-            ActiveSurface::Home => crate::workspace::home::render(app, ui),
-            ActiveSurface::LibraryOverview => crate::workspace::library_overview::render(ui),
-            ActiveSurface::LibraryContent => match app.main_view {
-                MainView::Document => crate::workspace::panes::render_body(app, ui),
-                MainView::Gallery => crate::gallery::render(app, ui),
-                MainView::Settings => {}
-            },
-            ActiveSurface::Settings => {}
-        }
+        // Live 无旧画面(如文档→文档):实时新页内容按曲线淡入。
+        let opacity = crate::gallery::transition::live_content_opacity(app, ui.elapsed());
+        ui.column()
+            .w_fill()
+            .h_fill()
+            .opacity(opacity)
+            .children(|ui| match app.active_surface() {
+                ActiveSurface::Home => crate::workspace::home::render(app, ui),
+                ActiveSurface::LibraryOverview => crate::workspace::library_overview::render(ui),
+                ActiveSurface::LibraryContent => match app.main_view {
+                    MainView::Document => crate::workspace::panes::render_body(app, ui),
+                    MainView::Gallery => crate::gallery::render(app, ui),
+                    MainView::Settings => {}
+                },
+                ActiveSurface::Settings => {}
+            });
     });
 }
 
@@ -412,6 +428,15 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>, max_width: f32) {
                         })
                         .1;
                     ui.local_mut(&key, || false, |state| *state = response.hovered());
+                    // 面包屑回退:按住登记 Exit 意图(旧文档不可快照→新宫格单向下场)。
+                    if response.pressed() {
+                        crate::gallery::snapshot::press_nav(
+                            app,
+                            ui,
+                            crate::gallery::transition::Dir::Exit,
+                            true,
+                        );
+                    }
                     if response.clicked() {
                         open_dir = Some(dir.clone());
                     }

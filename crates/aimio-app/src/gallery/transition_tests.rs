@@ -25,6 +25,7 @@ fn running(dir: Dir, anchor: (f32, f32)) -> Transition {
         new: Some(bitmap()),
         start: Some(Duration::from_millis(0)),
         main: (0., 0., 900., 600.),
+        new_key: None,
     }
 }
 
@@ -142,6 +143,33 @@ fn armed_identity_survives_repeated_same_press() {
         app.transition.armed.is_none(),
         "different intent invalidates"
     );
+}
+
+/// Q-146:Live 无旧画面(文档→文档)时才让实时新页淡入;有旧画面 / reduce_motion 保持满不透明。
+#[test]
+fn live_fade_only_applies_to_fresh_live_enter() {
+    let mut app = app();
+    app.config.reduce_motion = false;
+    app.transition.running = Some(Transition {
+        dir: Dir::Switch,
+        target: Target::Live,
+        anchor: (0., 0.),
+        old: None,
+        new: None,
+        start: Some(Duration::ZERO),
+        main: (0., 0., 1., 1.),
+        new_key: None,
+    });
+    assert!(live_content_opacity(&app, Duration::ZERO) < 0.001);
+    let mid = live_content_opacity(&app, Duration::from_millis(140));
+    assert!(mid > 0. && mid < 1., "midpoint opacity: {mid}");
+    assert!((live_content_opacity(&app, Duration::from_secs(1)) - 1.).abs() < 0.001);
+    if let Some(t) = app.transition.running.as_mut() {
+        t.old = Some(bitmap());
+    }
+    assert_eq!(live_content_opacity(&app, Duration::ZERO), 1.);
+    app.config.reduce_motion = true;
+    assert_eq!(live_content_opacity(&app, Duration::ZERO), 1.);
 }
 
 /// 审计 13·27:Live 转场(旧画面淡出到文档页)不受 cancel_snapshot 影响——

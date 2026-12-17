@@ -7,6 +7,19 @@
 
 ### Added
 
+- **页面切换转场覆盖主页/资料库、侧栏点击与面包屑回退（2026-12-17，Q-146，待所有者实机验收）**：
+  - 复用宫格转场骨架（`gallery/transition.rs`），快照来源扩为 `SnapshotView`（主页最近打开 ≤8 条 /
+    资料库概览 / 宫格）；主页、资料库概览、侧栏工作区/目录/文件/主页最近打开、文档面包屑目录段
+    均登记 press 意图并导航后起表；`enter_home`/`enter_library_overview` 不再取消在途转场。
+  - 策略：可快照旧表面 → `Target::Live`（旧画面位图按 Switch 280ms 淡出覆盖实时新页）；文档正文
+    不做离屏快照，离开文档 → 新可快照表面走 `Target::Snapshot`（旧为空，新画面位图 Switch/Exit
+    进场），文档 → 文档走 `Target::Live` + `live_content_opacity` 实时内容淡入；`reduce_motion` 直切，
+    未保存确认挂起时直切，设置页仍整页直切。
+  - 状态机补健壮性：旧画面捕获失败仍 arm（old=None）、新画面捕获失败降 Live、Snapshot 视图键失配
+    取消；`render_over` 放宽到非设置页并仅在 Snapshot 时绘主区底色；顶栏固定容器包裹 `render_over`
+    避免条件层改变父级隐式 ID 计数导致侧栏折叠状态重置（P-032）。
+  - 测试：`layout.rs` 增 5 条转场集成用例、`transition_tests.rs` 增实时淡入单测；侧栏树单测拆到
+    `tree_tests.rs` 保 600 行上限；见 [Q-146 方案](docs/design/plans/q-146-page-transitions.md)。
 - **宫格缩略图按需预取与缓存释放（2026-12-17，Q-145，待所有者实机验收）**：
   - 新增 `gallery/thumb/prefetch.rs`：启动主页、资料库未展开时不预取；展开资料库后按状态边沿
     在后台预热各已添加工作区第一层（根目录 Markdown + 根目录文件夹卡前纸文档）；点击工作区后
