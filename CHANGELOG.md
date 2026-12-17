@@ -7,7 +7,8 @@
 
 ### Added
 
-- **首个可安装版本、`.md` 文件关联与外部打开语义（2026-12-18，Q-155，待所有者本机安装验收）**：
+- **首个可安装版本、`.md` 文件关联与外部打开语义（2026-12-18，Q-155，已所有者实机验收）**：
+  - 所有者实机验收：安装、`.md` 关联、外部打开收起侧栏全部通过。
   - 图标用 `briefs/aimio-logo-ink.svg` 的图标图形（去掉下方 `Aimio` 英文）生成
     `crates/aimio-app/assets/brand/aimio-md.{svg,png,ico}`；exe 资源嵌入 `.ico`，cpui 设置
     `Options::icon` 与 `Options::app_id("Aimio-MD")`（参考 cpui 分发文档）。

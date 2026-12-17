@@ -25,13 +25,13 @@
 
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
-| Q-155 首个可安装版本、`.md` 文件关联与外部打开语义 | 用 `briefs/aimio-logo-ink.svg` 生成图标；Inno Setup 安装包（开始菜单/可选桌面图标/许可声明）；注册 `.md` ProgID / OpenWith / Capabilities（不抢默认）；外部双击、文件关联、命令行或已运行实例转交的单文档按配置收起侧栏且不加入资料库（只记最近打开）；应用内打开不收侧栏；单实例命名管道转交路径 | 进行中（安装包 `dist/aimio-md-0.1.0-setup.exe` 已构建、门禁通过；待所有者本机安装验收；见 [方案](../plans/q-155-installer-and-external-open.md)） |
 | Phase-8 侧栏分组与右栏强绑定 | 总方向五大内置分组（主页/资料库/知识库/我的项目/其它仓库）+ 自定义分组；本轮只做并显示「主页」「资料库」：主页简单页（欢迎区 + 最近打开，收藏后续细调）、资料库 = 添加的文件夹（一级文件夹 = 一个资料库）→ 现有文件树 → 宫格/文档 + 概览占位；分组 ↔ 右栏强绑定（`active_section` + `ActiveSurface`，顶栏动作/左上添加/更多菜单/面包屑随表面显隐，设置返回保留表面）；自研侧栏虚拟行替代 cpui tree | 进行中（2026-12-17 核心切片已落地且**所有者实机验收通过**；剩余：布局视觉精修、50k 性能实测、阶段报告——待所有者安排；只读模式与权限门禁按所有者裁决延后至知识库阶段不生效、导出译文不限制；合同 [plans/phase-8](../plans/phase-8-sidebar-sections.md) / 设计稿 [specs/phase-8/00](../specs/phase-8/00-sidebar-sections.md) / 调研 [17](../research/17-sidebar-sections-tree-eval.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、各设计稿与 git 历史）
 
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
+| Q-155 首个可安装版本、`.md` 文件关联与外部打开语义 | 用 `briefs/aimio-logo-ink.svg` 图标图形生成图标；Inno Setup 安装包（开始菜单/可选桌面图标/许可声明）；注册 `.md` ProgID / OpenWith / Capabilities（不抢默认）；外部双击、文件关联、命令行或已运行实例转交的单文档按配置收起侧栏且不加入资料库（只记最近打开）；应用内打开不收侧栏；单实例命名管道转交路径 | ✅ 2026-12-18 所有者实机验收通过（安装、`.md` 关联、外部打开收起侧栏全部通过；产物 `dist/aimio-md-0.1.0-setup.exe`；见 [方案](../plans/q-155-installer-and-external-open.md)） |
 | Q-154 内存占用优化：图片按显示尺寸解码与缓存释放 | 图片按显示尺寸解码缓存、本地后台解码、缓存预算收敛与 lightbox 按需高清；远程图预算同步收敛 | ✅ 2026-12-17 所有者实机验收通过（内存目测减半以上、卡顿基本消失；顺带完成 Q-145 内存缓存效果验证并移出 backlog；见 [research/19](../research/19-memory-image-audit-2026-12-17.md) / [方案](../plans/q-154-image-memory.md)） |
 | Q-153 审计 13 Lean 顺延：highlight 语言表死代码核对删除 | 逐特性核对 16 张语言表与词法器：删无人启用的枚举变体（`Variables::{Make,Dollar,InStrings,Ruby,Batch}`、`Heredocs::{Compact,Php}`、`RawStrings::Swift`、`Markup::Xml`）、恒死字段分支 ×8、无读者字段 ×10 及整文件死链 `lexer/log.rs`；摘 `#![allow(dead_code)]`，is_word/is_name 合一；治理小件：补 `aimio-app` 与顶层入口 README | ✅ 2026-12-17 完成、所有者验收通过（净删 1013 行 / 加回 36 行；clippy -D warnings 无 dead_code 残留；workspace 37 target 测试全绿、行为不变） |
 | Q-152 审计 18 修复 | 全仓健康审计（[research/18](../research/18-ponytail-audit-2026-12-17.md)）20 项 + 备忘全修：解析器递归深度上限、删除 dirty 守卫、保存 mtime 外部修改检测、选区翻译快照守卫、SSE finish_reason 收尾、legacy 缓存清除、配置枚举宽容+.bad 指引、远程图坏缓存重试、probe 通道互踩、SOCKS5 认证方法、Failed 文档重试、宫格重建节流、Google 失败止损、高风险测试簇、node.rs 注释、MS 超限切分、LLM 超长预检、UNC 首帧、setext 大纲、Lean 一批 | ✅ 2026-12-17 所有者实机验收通过（深文档不崩、删除 dirty 警示、外部修改保存提示、更新目录不再静默失败、宫格流畅度逐项过；新增回归测试 12 条；门禁全连通过） |

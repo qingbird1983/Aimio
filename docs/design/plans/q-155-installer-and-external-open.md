@@ -1,6 +1,6 @@
 # 方案：Q-155 首个可安装版本、`.md` 文件关联与外部单文件打开语义
 
-- 状态：进行中（实现/构建完成，门禁通过；待所有者本机安装验收）
+- 状态：已验收（所有者实机安装验收通过，2026-12-18：安装、关联、外部打开收起侧栏全部通过）
 - 日期：2026-12-18
 - 关联：[roadmap §1.1](../roadmap/00-roadmap.md) · [standards/02 附录 A](../standards/02-coding.md) · cpui 官方文档 `docs/zh-CN/distribution.md`（路径见 `local/paths.md`） · 原版 Aimio `installer/aimio.iss`、`crates/aimio-app/src/app.rs`（`launch_file` 口径，路径见 `local/paths.md`）
 - 何时读：构建/安装/卸载 Windows 安装包、改文件关联或外部单文件打开行为时。
@@ -89,3 +89,5 @@ Capabilities 供用户选择）；不接应用内更新 UI（保持 backlog）�
   `cargo test --workspace --locked`（首次 layout 1 条既有 flaky 重跑通过，复跑全绿）、
   Git Bash `check-size` / `check-secrets` 通过。
 - 未执行：安装器真实安装（需 UAC），留待所有者本机安装验收。
+- 验收结果（2026-12-18）：所有者本机真实安装验收全部通过——安装、`.md` 关联、
+  外部打开收起侧栏均通过（「完美」）。

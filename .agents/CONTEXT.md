@@ -2,64 +2,56 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-18（会话主题：**Q-155 首个可安装版本 + `.md` 文件关联 + 外部单文档侧栏语义修复**）
+- 更新：2026-12-18（会话主题：**Q-155 首个可安装版本 + `.md` 关联 + 外部单文档侧栏语义——已所有者实机验收**）
 
 ## 当前状态（对照 roadmap 看板）
 
 - 治理级别：T2（标准）· 模板版本：v2.1。Phase-1~7 完成并验收；Phase-8 核心切片已所有者实机验收。
-- 2026-12-17 全部关闭的任务：Q-152 / Q-153 / Q-151 / Q-150 / Q-149 / Q-148 / Q-147 / Q-146 /
-  Q-145 / Q-142 / Q-154 均已所有者实机验收。
-- **Q-154（已验收关行）**：图片按显示尺寸解码 + 本地后台解码 + 缓存预算收敛（16 MiB/16 条），
-  lightbox 按需高清；实测内存 76→34 MB（宫格带图 66→23 MB）；证据 [research/19](docs/design/research/19-memory-image-audit-2026-12-17.md)。
-- **Q-155（实现/构建完成，待所有者本机安装验收）**：
-  - 安装包：`dist/aimio-md-0.1.0-setup.exe`（6.32 MB，Version 0.1.0，Inno Setup 6）。
-    脚本 `installer/aimio-md.iss` + `ChineseSimplified.isl`：装到 `{autopf}\Aimio-MD`，
-    开始菜单 + 可选桌面快捷方式，附 `LICENSE` / `THIRD-PARTY-NOTICES.md`；注册
-    `Aimio-MD.md` ProgID、`.md\OpenWithProgids`、`Applications\aimio-md.exe`、
-    `Aimio-MD\Capabilities` + `RegisteredApplications`，`ChangesAssociations=yes`，卸载清理；
-    不静默抢默认（Windows 10/11 限制）。
-  - 图标：来源 `briefs/aimio-logo-ink.svg` 的**上半图标图形**（已去掉下方 `Aimio` 英文
-    词标并裁成方形画布），产物 `crates/aimio-app/assets/brand/aimio-md.{svg,png,ico}`；
-    `aimio-md/build.rs` 把 `.ico` 塞进 exe 资源；cpui `Options::icon(png)` + `.app_id("Aimio-MD")`。
-  - 行为修复：删除 `App::switch_to` 里无条件收起侧栏；外部入口新增
-    `App::open_external_file`（仅 `boot::apply_startup` 的启动文件分支 / 单实例管道转交
-    使用）：按配置收起侧栏、不写 `workspaces`（不加入资料库）、只记 `recent`；
-    应用内侧栏/宫格/最近打开/文件对话框打开不再收起。
-  - 单实例：`single_instance.rs` 加命名管道 `\\.\pipe\Aimio-MD-single-instance`（拒绝远程
-    客户端）；主实例后台监听、`poll_incoming` 挂在 `boot::apply_startup` 每帧收割；第二实例
-    带已存在路径时绝对化后发送并退出，无路径仍弹提示。
-  - 文案：`settings-open-hides-sidebar-desc` 中英文改为“外部打开单个文档（双击/文件关联）自动收起侧栏”。
+- 2026-12-17 关闭：Q-152 / Q-153 / Q-151 / Q-150 / Q-149 / Q-148 / Q-147 / Q-146 /
+  Q-145 / Q-142 / Q-154（均已所有者实机验收）。
+- **Q-155（2026-12-18 已验收关行）**：所有者本机真实安装验收通过——“安装、关联、收起侧栏全部通过 完美”。
+  - 安装包 `dist/aimio-md-0.1.0-setup.exe`（6.32 MB，Version 0.1.0，Inno Setup 6）；
+    脚本 `installer/aimio-md.iss` + `ChineseSimplified.isl`：`{autopf}\Aimio-MD`，开始菜单 +
+    可选桌面快捷方式，附 `LICENSE` / `THIRD-PARTY-NOTICES.md`；注册 `Aimio-MD.md` ProgID、
+    `.md\OpenWithProgids`、`Applications\aimio-md.exe`、`Aimio-MD\Capabilities` +
+    `RegisteredApplications`，`ChangesAssociations=yes`，卸载清理；不静默抢默认。
+  - 图标：来源 `briefs/aimio-logo-ink.svg` 的**上半图标图形**（去掉下方 `Aimio` 英文词标并裁成
+    方形画布），产物 `crates/aimio-app/assets/brand/aimio-md.{svg,png,ico}`；
+    `aimio-md/build.rs` 嵌 `.ico`；cpui `Options::icon(png)` + `.app_id("Aimio-MD")`。
+  - 行为修复：删除 `App::switch_to` 无条件收起侧栏；外部入口
+    `App::open_external_file`（仅 `boot::apply_startup` 文件分支 / 单实例管道转交使用）：
+    按配置收起侧栏、不写 `workspaces`（不进资料库）、只记 `recent`；应用内侧栏/宫格/
+    最近打开/文件对话框打开不收侧栏。
+  - 单实例：`single_instance.rs` 命名管道 `\\.\pipe\Aimio-MD-single-instance`（拒绝远程）；
+    主实例后台监听、`poll_incoming` 挂在 `boot::apply_startup` 每帧收割；第二实例带已存在
+    路径时绝对化后发送并退出，无路径仍弹提示。
+  - 文案：`settings-open-hides-sidebar-desc` 中英文改为“外部打开单个文档（双击/文件关联）
+    自动收起侧栏”。
   - 证据：`cargo fmt`、`clippy --workspace --all-targets -D warnings`、`cargo test --workspace --locked`
-    （首次 layout 1 条 flaky 重跑通过后复跑全绿）、Git Bash `check-size` / `check-secrets` 通过；
-    release 构建 + ISCC 成功，抽取 exe 图标确认无英文、ProductVersion/FileVersion=0.1.0。
-  - 文档：[方案](docs/design/plans/q-155-installer-and-external-open.md)（状态进行中待验收）·
+    （首次 layout 1 条 flaky 重跑通过后复跑全绿）、Git Bash `check-size` / `check-secrets`
+    通过；release 构建 + ISCC 成功，exe 图标无英文、版本 0.1.0；所有者实机验收通过。
+  - 文档：[方案](docs/design/plans/q-155-installer-and-external-open.md)（已验收）·
     教训 [P-037](.agents/pitfalls/P-037-external-open-vs-switch-to.md)。
-- 最近提交：本轮 Q-155 实现与文档（提交后工作区干净）；上一提交 `1da810c`（Q-154）。
+- 最近提交：`1994e22`（Q-155 实现与文档）+ 本轮 docs 验收记录提交。
 
 ## 下一步（新会话从这里开工）
 
-1. **待所有者 Q-155 本机安装验收**：管理员运行 `dist/aimio-md-0.1.0-setup.exe` →
-   - 开始菜单/桌面快捷方式图标（无英文）+ 启动；
-   - 任意目录 `.md`：双击（未运行/已运行两种）与右键「打开方式 → Aimio-MD」；
-     开了设置「打开文档时收起侧栏」时侧栏收起、资料库不多工作区、主页最近打开有记录；
-   - 应用内侧栏/宫格/最近打开文档：侧栏不收起；
-   - 卸载：关联注册表项清理。
-   通过后 roadmap Q-155 改 ✅，方案状态改已验收，重写本卡并提交 docs。
+1. **无待验收任务**；等所有者指派下一轮方向。
 2. **Phase-8 剩余**（待所有者安排）：布局/页面 UI 精修、50k 性能实测、阶段报告。
-3. 悬挂项不变：图片覆盖精修另行开版；Phase-1 §10 卸载式清理阻塞到安装/发布阶段（现已首装，
-   卸载清理可随 Q-155 验收一并核对）；Phase-8 只读模式/权限门禁顺延知识库阶段。
+3. 悬挂项不变：图片覆盖精修另行开版；Phase-8 只读模式/权限门禁顺延知识库阶段；
+   Q-098 CI/更新通道等外部条件；其余见 roadmap §3.3。
 4. 审计 18 有意保留：`==` 未配对 O(N²)；API key 明文（DPAPI 产品决策）。
+5. Q-154 已知边界（roadmap §3.1）：远程图/data URL 后台解码、非本地/动图 lightbox
+   高清补解码、GIF lightbox 不做高清，后期优化。
 
 ## 未决问题 / 已知边界
 
-- 安装包需要 UAC；本轮未代装，由所有者本机真实安装。ISCC 路径见 `local/paths.md`。
+- 安装器运行需 UAC（Q-155 已由所有者实机安装通过）；重建 ISCC 路径见 `local/paths.md`。
 - 不静默改系统默认 `.md` 程序：安装后经右键「打开方式」或「设置 → 默认应用」选 Aimio-MD。
-- Windows 11 一级右键菜单不直接列应用（未做稀疏包/MSIX），沿用 OpenWithProgids / Applications /
-  Capabilities。
+- Windows 11 一级右键菜单不直接列应用（未做稀疏包/MSIX），沿用 OpenWithProgids /
+  Applications / Capabilities。
 - 外部打开单文档仍会把当前右栏表面切到 `LibraryContent`（为展示文档），但不写 `workspaces`；
   资料库/最近打开数据只看 `config.workspaces` 与 `config.recent`。
-- Q-154 已知边界（方案 §3，roadmap §3.1）：远程图/data URL 后台解码、非本地/动图 lightbox
-  高清补解码、GIF lightbox 不做高清，后期优化。
 - 既有框架限制续：cpui `ui.image` 转场首帧不渲染、目录停靠需窗宽 ≥1660、滚轮滑行手感；
   阅读固定像素不随系统文本缩放。
 
