@@ -157,6 +157,7 @@ impl App {
         self.translation_window.retain(0);
         self.translation_scroll = 0.;
         self.preview_scroll = 0.;
+        self.preview_scroll_reset = true;
         self.jump_row = None;
         self.scroll_jump = None;
         self.reading_scroll_response = None;
@@ -234,6 +235,9 @@ impl App {
         self.cache_file = None;
         self.layout = self.config.default_layout.into();
         self.translation_on = false;
+        self.preview_scroll = 0.;
+        self.translation_scroll = 0.;
+        self.preview_scroll_reset = true;
         self.units.clear();
         // 空文档没有要解析的内容:置 ready,否则「解析中…」常驻通知没有解析任务来关掉它。
         self.units_ready = true;

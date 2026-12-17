@@ -130,6 +130,7 @@ fn render_header(ui: &mut cpui::Ui<'_>) {
     ui.row()
         .w_fill()
         .h(crate::shell::title_bar::BAR_HEIGHT)
+        .drag_window()
         .children(|_| {});
 }
 

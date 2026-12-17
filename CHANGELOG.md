@@ -282,6 +282,15 @@
 
 ### Fixed
 
+- **窗口壳拖动与阅读滚动位置修复（2026-12-17，待所有者实机确认）**：
+  - 侧栏顶部顶栏空白区补 `.drag_window()`（`workspace/sidebar/mod.rs::render_header`）：所有页面
+    的侧栏顶栏区域现在都能按住拖动窗口、双击最大化/还原；右栏顶栏保持原行为。
+  - `shell/title_bar.rs::root` 侧栏占位列与浮层改为始终声明的稳定容器（隐藏时占位宽 0，浮层内容
+    条件移入容器内部），避免收起动画结束移除条件子节点导致主区整个子树隐式 ID 前移、cpui 滚动
+    状态等一并重置：拉窄窗口触发侧栏自动收起后阅读位置保持在原处，不再跳回文档顶部。
+  - 文档切换（`switch_to` / `clear_document`）置 `preview_scroll_reset`，阅读区首帧显式
+    `set_scroll_offset(0)`；新打开文档不再沿用上一文档/宫格的旧滚动偏移（不再落到中段或底部）。
+    新增 `tests/window_chrome.rs` 与 `workspace/scroll_persist_tests.rs` 共 3 条回归测试。
 - **W3 验收反馈修正（2026-12-15，所有者实机复测通过）**：
   - **Mermaid 显示不完整/目录跳转偏位**：`BlockWindow` 增窗口区间稳定性判断（cpui 响应矩形
     滞后一帧，窗口变化帧不再回填测量，防高度表被旧节点污染，P-018）；目录跳转改为「估计

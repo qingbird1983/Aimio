@@ -31,13 +31,15 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let showing = sidebar || panel_progress > 0.001;
     ui.column().w_fill().h_fill().children(|ui| {
         // 主区(占位让位,宽度随开合动画伸缩)。
+        // 占位容器始终声明(隐藏时宽 0):收起动画结束若移除它,主区容器隐式 id 会前移,
+        // 阅读滚动等局部状态整棵子树重置(页面跳回顶部)。
         ui.row().w_fill().h_fill().children(|ui| {
-            if showing {
-                ui.column()
-                    .w(app.sidebar_width * panel_progress)
-                    .h_fill()
-                    .children(|_| {});
-            }
+            let placeholder = if showing {
+                app.sidebar_width * panel_progress
+            } else {
+                0.0
+            };
+            ui.column().w(placeholder).h_fill().children(|_| {});
             ui.column()
                 .w_fill()
                 .h_fill()
@@ -57,53 +59,63 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
                     crate::gallery::transition::render_over(app, ui);
                 }
             });
-        if showing {
-            // 浮层面板:底色 + 右缘 1px 线;收起时整体滑出到窗口左缘之外。
-            let panel_width = app.sidebar_width;
-            let offset = -panel_width * (1. - panel_progress);
-            let panel_background = ui.theme().muted;
-            let border = ui.theme().border;
-            ui.row()
-                .absolute()
-                .left(offset)
-                .top(0.)
-                .bottom(0.)
-                .w(panel_width)
-                .children(|ui| {
+        // 浮层面板包在始终声明的绝对容器里，避免收起后条件子节点消失导致后续
+        // 兄弟容器（左上动作等）隐式 id 前移、局部状态重置。
+        ui.column()
+            .absolute()
+            .left(0.)
+            .top(0.)
+            .bottom(0.)
+            .w(width)
+            .children(|ui| {
+                if showing {
+                    // 浮层面板:底色 + 右缘 1px 线;收起时整体滑出到窗口左缘之外。
+                    let panel_width = app.sidebar_width;
+                    let offset = -panel_width * (1. - panel_progress);
+                    let panel_background = ui.theme().muted;
+                    let border = ui.theme().border;
+                    ui.row()
+                        .absolute()
+                        .left(offset)
+                        .top(0.)
+                        .bottom(0.)
+                        .w(panel_width)
+                        .children(|ui| {
+                            ui.column()
+                                .w_fill()
+                                .h_fill()
+                                .bg(panel_background)
+                                .children(|ui| crate::workspace::sidebar::render(app, ui));
+                            ui.column().w(1.).h_fill().bg(border).children(|_| {});
+                        });
+                    // 与 cpui 分栏把手同一套(ui/resizable.rs):5px 热区 = 1px 发丝线 + 两侧各 2px;
+                    // 悬停或拖动时线渐变到 accent,指针离开即退出,拖动全程保持。
+                    let grab = ui
+                        .column()
+                        .absolute()
+                        .left(offset + panel_width - 3.)
+                        .top(0.)
+                        .bottom(0.)
+                        .w(SPLIT_GRAB)
+                        .children_with_response(|_| {})
+                        .1;
+                    let active = grab.hovered() || grab.pressed();
+                    let glow = crate::ui::motion::hover(ui, "sidebar-grab", active);
+                    let theme = ui.theme();
                     ui.column()
-                        .w_fill()
-                        .h_fill()
-                        .bg(panel_background)
-                        .children(|ui| crate::workspace::sidebar::render(app, ui));
-                    ui.column().w(1.).h_fill().bg(border).children(|_| {});
-                });
-            // 与 cpui 分栏把手同一套(ui/resizable.rs):5px 热区 = 1px 发丝线 + 两侧各 2px;
-            // 悬停或拖动时线渐变到 accent,指针离开即退出,拖动全程保持。
-            let grab = ui
-                .column()
-                .absolute()
-                .left(offset + panel_width - 3.)
-                .top(0.)
-                .bottom(0.)
-                .w(SPLIT_GRAB)
-                .children_with_response(|_| {})
-                .1;
-            let active = grab.hovered() || grab.pressed();
-            let glow = crate::ui::motion::hover(ui, "sidebar-grab", active);
-            let theme = ui.theme();
-            ui.column()
-                .absolute()
-                .left(offset + panel_width - 1.)
-                .top(0.)
-                .bottom(0.)
-                .w(1.)
-                .bg(theme.border.mix(theme.accent, glow))
-                .children(|_| {});
-            if active {
-                ui.set_cursor(cpui::CursorIcon::ResizeHorizontal);
-            }
-            sidebar_drag(app, ui, &grab);
-        }
+                        .absolute()
+                        .left(offset + panel_width - 1.)
+                        .top(0.)
+                        .bottom(0.)
+                        .w(1.)
+                        .bg(theme.border.mix(theme.accent, glow))
+                        .children(|_| {});
+                    if active {
+                        ui.set_cursor(cpui::CursorIcon::ResizeHorizontal);
+                    }
+                    sidebar_drag(app, ui, &grab);
+                }
+            });
         // 左上固定动作:覆盖在侧栏 / 主区之上,位置不随开合移动(放在最后保证最上层)。
         left_actions(app, ui);
     });

@@ -19,6 +19,8 @@ pub(crate) mod outline;
 pub(crate) mod panes;
 pub(crate) mod reading_geometry;
 pub(crate) mod scroll_motion;
+#[cfg(test)]
+mod scroll_persist_tests;
 pub(crate) mod scroll_sync;
 pub(crate) mod section;
 pub(crate) mod sidebar;

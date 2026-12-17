@@ -297,6 +297,7 @@ pub(crate) struct App {
     // ===== 性能(预览窗口化状态) =====
     /// 阅读栏上一帧的滚动偏移(预览窗口化按它决定声明哪些块)。
     pub(crate) preview_scroll: f32,
+    pub(crate) preview_scroll_reset: bool,
     /// 预览每顶层块的实测高度(含块间距;换文档时清空,编辑重解析时保留前缀)。
     pub(crate) block_window: crate::preview::md_window::BlockWindow,
     /// 译文行上一帧的滚动偏移(译文视图窗口化按它决定声明哪些行)。
@@ -467,6 +468,7 @@ impl App {
             sidebar_dragging: false,
             message: None,
             preview_scroll: 0.,
+            preview_scroll_reset: false,
             block_window: crate::preview::md_window::BlockWindow::default(),
             translation_scroll: 0.,
             translation_window: crate::preview::md_window::RowWindow::default(),

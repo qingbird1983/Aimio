@@ -239,6 +239,13 @@ fn reading_body(
     }
     let mut requested = None;
     let mut anim = app.scroll_jump.take();
+    if std::mem::take(&mut app.preview_scroll_reset) {
+        // 换文档：滚动容器隐式 id 不变会沿用旧偏移，显式复位到顶部。
+        anim = None;
+        app.jump_row = None;
+        ui.set_scroll_offset(&scroll, 0.);
+        requested = Some(0.);
+    }
     if let Some(state) = anim.as_mut() {
         let reduce = app.config.reduce_motion || ui.theme().motion <= 0.;
         if reduce {
