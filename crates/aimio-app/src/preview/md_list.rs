@@ -4,7 +4,7 @@ use std::path::Path;
 
 use aimio_i18n::t;
 use aimio_md::{Document, Node, NodeKind};
-use cpui::{Rect, Ui};
+use cpui::{Color, LineCap, LineJoin, Rect, StrokeStyle, Ui};
 
 use crate::preview::code::CodeCtx;
 use crate::preview::document_theme::ReadingStyle;
@@ -190,12 +190,14 @@ fn task_checkbox_start(doc: &Document, item: &Node) -> Option<usize> {
     Some(item.range().start + relative)
 }
 
-/// 自绘任务框（ArcMD：14z 方框，未完成边框 `task_border`，已完成填 `task_done` + 对勾）。
-/// 返回是否点击；点击由调用方记进 `links`（原文预览回写，译文视图忽略）。
+/// 自绘任务框（ArcMD 口径：16z 方框圆角 4z；未完成细边 `task_border`，已完成填 `marker` 蓝 +
+/// 白对勾）。描边走 `stroke_path` 保证四边等宽清晰。返回是否点击；点击由调用方记进 `links`
+/// （原文预览回写，译文视图忽略）。
 fn task_checkbox(ui: &mut Ui<'_>, checked: bool, colors: &ReadingStyle, label: &str) -> bool {
     let z = colors.typo.body.size / 16.;
     let line_height = colors.typo.body.line_height;
-    let size = 14. * z;
+    let size = 16. * z;
+    let radius = 4. * z;
     // 与无序圆点 / 有序序号共用同一标记列宽，任务正文和列表正文左对齐。
     let width = colors.typo.list.indent;
     let colors = *colors;
@@ -209,37 +211,40 @@ fn task_checkbox(ui: &mut Ui<'_>, checked: bool, colors: &ReadingStyle, label: &
         canvas
     };
     let response = canvas.paint(move |p| {
-        let background = p.theme().background;
-        let x = 0.5;
+        let x = 0.;
         let y = ((line_height - size) / 2.0).max(0.0);
         let rect = Rect::new(x, y, size, size);
         if checked {
-            p.rounded(rect, 3.0 * z, colors.task_done);
-            let cy = y + size * 0.5;
-            p.line(
-                (x + size * 0.24, cy + size * 0.02),
-                (x + size * 0.43, cy + size * 0.22),
-                1.6 * z,
-                background,
-            );
-            p.line(
-                (x + size * 0.43, cy + size * 0.22),
-                (x + size * 0.78, cy - size * 0.22),
-                1.6 * z,
-                background,
+            p.rounded(rect, radius, colors.marker);
+            let mut check = cpui::Path::new();
+            check
+                .move_to(x + size * 0.26, y + size * 0.52)
+                .line_to(x + size * 0.43, y + size * 0.68)
+                .line_to(x + size * 0.74, y + size * 0.34);
+            p.stroke_path(
+                &check,
+                StrokeStyle::new(1.75 * z)
+                    .cap(LineCap::Round)
+                    .join(LineJoin::Round),
+                Color::hex(0xffffffff),
             );
         } else {
-            p.rounded(rect, 3.0 * z, colors.task_border);
-            let inset = 1.4 * z;
-            p.rounded(
+            let stroke = 1f32.max(z);
+            let inset = stroke / 2.0;
+            let mut outline = cpui::Path::new();
+            outline.rounded_rect(
                 Rect::new(
                     x + inset,
                     y + inset,
-                    (size - 2.0 * inset).max(0.0),
-                    (size - 2.0 * inset).max(0.0),
+                    (size - stroke).max(0.0),
+                    (size - stroke).max(0.0),
                 ),
-                2.0 * z,
-                background,
+                (radius - inset).max(0.0),
+            );
+            p.stroke_path(
+                &outline,
+                StrokeStyle::new(stroke).join(LineJoin::Round),
+                colors.task_border,
             );
         }
     });

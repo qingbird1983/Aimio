@@ -2,22 +2,22 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-17（会话主题：**Q-148 高亮内嵌加粗与粗体字面清晰度**）
+- 更新：2026-12-17（会话主题：**Q-149 任务列表复选框样式精修**）
 
 ## 当前状态（对照 roadmap 看板）
 
-- 治理级别：T2（标准）· 模板版本：v2.1。Phase-1~7 完成；**Q-143 / Q-146 / Q-147 已所有者实机
-  验收关行**；**Q-142 缩略图运行时仍待所有者实机复验**（ArcMD README 正文显示/打开卡顿/列表比例）。
-- **Q-148 已实施，待所有者实机目测**（2026-12-17；AI 自检 passed）：
-  - 高亮内嵌样式：`aimio-md` `split_highlights` 改为容器级扫描，`==` 标记可跨兄弟行内节点
-    （`==**高亮里的 加粗**==` 正确成 Highlight[Strong[Text]]；斜体/行内代码/链接同样保留）；
-    未配对/转义/空内容/跨行保持普通文本；原文偏移切片不变。
-  - 粗体清晰度：`TYPOGRAPHY.bold_weight` 600→700（callout 标题同用），命中系统真实 Bold 字面，
-    消除 cpui 请求 600 无档位时合成描边导致的发虚（P-034）。
-  - 测试：`aimio-md` `parse::highlight_keeps_nested_inline_markup`；规格测试断言改 700；
-    spec phase-6 §2.3、visual-baseline 已更新；离屏 `shot` 自查 `排版语法演示.md` 亮主题。
+- 治理级别：T2（标准）· 模板版本：v2.1。Phase-1~7 完成；**Q-143 / Q-146 / Q-147 / Q-148 已所有者
+  实机验收关行**；**Q-142 缩略图运行时仍待所有者实机复验**（ArcMD README 正文显示/打开卡顿/列表比例）。
+- **Q-149 已实施，待所有者实机目测**（2026-12-17；AI 自检 passed）：
+  - 任务框 16z 方框、圆角 4z（ArcMD 口径），x=0 左缘对齐标记列左缘（16z 框 + 8z 到正文）；
+  - 未完成：`Path::rounded_rect` + `stroke_path` 居中 1z `task_border` 细描边，四边等宽（替代旧
+    外层填色+内层背景覆盖，修复两边粗两边细/圆角不均）；已完成：`marker` 蓝实心底 + 白色圆头
+    对勾（Path 描边），完成项文本仍 `task_done` 灰 + 删除线；
+  - spec phase-6 §2.4 / visual-baseline 同步；pitfall P-035。
+- **Q-148 已落地并所有者实机验收通过**（2026-12-17，roadmap 关行）：高亮内嵌加粗/斜体/代码等
+  行内样式（`aimio-md` 容器级 `==` 配对）；文档粗体字重 700 命中真实 Bold 字面（P-034）。
 - **Q-147 已落地并所有者实机验收通过**（2026-12-17，roadmap 关行）：列表标记对齐 ArcMD（自绘
-  实心圆/空心圆/方块 + 有序十进制/小写字母/罗马数字 + 24z 缩进 + 首行顶对齐）；详见 CHANGELOG。
+  实心圆/空心圆/方块 + 有序十进制/小写字母/罗马数字 + 24z 缩进 + 首行顶对齐）。
 - **Q-146 已落地并所有者实机验收通过**（2026-12-17，roadmap 关行）：页面切换转场覆盖主页/资料库、
   侧栏点击、最近打开、文档/宫格面包屑回退；方案
   [plans/q-146-page-transitions.md](../docs/design/plans/q-146-page-transitions.md)。
@@ -38,18 +38,17 @@
 
 ## 上轮完成了什么（3~5 条）
 
-- Q-148：`aimio-md/src/node.rs` 重写高亮拆分为 Atom 流 + 跨兄弟节点配对（保留内嵌行内节点与原文
-  偏移）；`preview/typography.rs` `bold_weight` 600→700；`preview/callout.rs` 标题用
-  `colors.typo.bold_weight`；`tests/parse.rs` 新增 `highlight_keeps_nested_inline_markup`。
-- Q-148 文档：roadmap Q-148 行 + Q-147 关行、spec phase-6 §2.3、visual-baseline、CHANGELOG、
-  pitfall P-034、本卡。
-- Q-148 门禁：`cargo fmt`、`clippy --workspace --all-targets -- -D warnings`、
+- Q-149：`preview/md_list.rs` `task_checkbox` 重写为 16z/4z 圆角框 + `stroke_path` 居中描边 +
+  蓝实心白对勾；Q-149 文档：roadmap 行 + Q-148 关行、spec phase-6 §2.4、visual-baseline、CHANGELOG、
+  pitfall P-035、本卡。
+- Q-149 门禁：`cargo fmt`、`clippy --workspace --all-targets -- -D warnings`、
   `cargo test --workspace --locked`（36 目标全过）、`check-size`、`check-secrets`。
+- 前序 Q-148（已验收）：`aimio-md/src/node.rs` 高亮容器级跨节点配对、粗体 700。
 
 ## 下一步（下会话从这里开工）
 
-1. **Q-148 实机目测**：所有者看验收用「排版语法演示.md」的 `==**高亮里的 加粗**==` 与粗体/Callout
-   标题观感（亮暗主题）；通过后 roadmap 关行。若还有字重/高亮圆角细节偏差按反馈微调。
+1. **Q-149 实机目测**：所有者看验收用「排版语法演示.md」任务列表的未完成细边方框/已完成蓝底白勾
+   （亮暗主题）；通过后 roadmap 关行。如需灯光蓝底蓝勾风格（ArcMD 淡蓝）可按反馈换配色。
 2. **Q-145**：流畅性已确认；**后期做内存缓存效果验证**（TTL/字节上限/辅助缓存释放后实机内存回落）
    并补验收记录。
 3. **UI 精修轮**：按所有者逐项反馈调主页/概览等布局与视觉并走 standards/10 所有者目测；行为改动按
@@ -64,7 +63,7 @@
 
 ## 未决问题
 
-- Q-148 实机目测；Q-145 内存缓存效果验证（后期待办）；Q-142 复验。
+- Q-149 实机目测；Q-145 内存缓存效果验证（后期待办）；Q-142 复验。
 - Phase-8 布局/页面 UI 精修清单待所有者安排（功能方向通过）；主页收藏形态；资料库概览数据源（延后）。
 - 既有框架限制续：cpui `ui.image` 转场首帧不渲染、目录停靠需窗宽 ≥1660、滚轮滑行手感；阅读固定
   像素不随系统文本缩放。
@@ -79,9 +78,11 @@
 
 - **自测入口**：行为/UI 改动先看 standards/07 §6 义务与 §7 配方；`cargo xtask selfcheck [--perf] [--shots]`
   一键收口；新离屏页登记 `tests/common::PAGES` 自动进亮暗冒烟。
+- **Q-149 任务框**：canvas 内圆角边框走 `Path::rounded_rect` + `stroke_path`（路径向内缩
+  `stroke/2`），别再用外层填色+内层背景覆盖（P-035）；框 16z/圆角 4z，左缘 x=0 在 24z 标记列内。
 - **Q-148 高亮/粗体**：`split_highlights` 是容器级 Atom 扫描（Text 区间 + `==` 标记 + 不透明 Node），
-  非 `Text`/非原文一致节点整体保留；新增行内样式不会自动被高亮穿透，如需要保持标记位于 Text 兄弟。
-  文档粗体用 700（真实 Bold）；别改回 600，cpui 会合成描边发虚（P-034）；UI 字重仍守 400 规则。
+  非 `Text`/非原文一致节点整体保留；文档粗体用 700（真实 Bold）；别改回 600，cpui 会合成描边发虚
+  （P-034）；UI 字重仍守 400 规则。
 - **Q-147 列表渲染**：标记列宽 = `ListSpec.indent`（24z），嵌套靠内容列自然累积，勿再加
   `pl(indent*depth)`；列表项行必须 `.items_start()`（`ui.row()` 默认垂直居中，P-033）；层级取
   `colors.list_depth`，子块用 `item_style.list_depth = level + 1`；有序长序号用固定列 + 内部文本
