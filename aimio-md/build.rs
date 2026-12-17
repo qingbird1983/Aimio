@@ -4,9 +4,11 @@
 //! 就位后在此 `set_icon` 接入（参照原 Aimio Q-027 的做法）。
 
 fn main() {
+    println!("cargo:rerun-if-changed=../crates/aimio-app/assets/brand/aimio-md.ico");
     #[cfg(windows)]
     {
         let mut res = winresource::WindowsResource::new();
+        res.set_icon("../crates/aimio-app/assets/brand/aimio-md.ico");
         res.set("ProductName", "Aimio-MD");
         res.set("FileDescription", "Aimio-MD");
         res.set("LegalCopyright", "All rights reserved");

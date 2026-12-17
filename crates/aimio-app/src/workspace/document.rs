@@ -196,10 +196,6 @@ impl App {
         self.units_generation += 1;
         self.reparse_units();
 
-        // 打开文档时收起侧栏(配置开关;原版 opened_file_hides_sidebar 口径)。
-        if self.config.opened_file_hides_sidebar {
-            self.sidebar_open = false;
-        }
         // 侧栏:切到文档所在工作区、高亮该文件并展开父链(文件树 reveal)。
         self.sidebar_selected = Some(path.clone());
         if let Some(root) = self
@@ -220,6 +216,16 @@ impl App {
             }
         }
         self.remember_document(&path);
+    }
+
+    /// 外部打开单个文档（双击、文件关联、命令行或已运行实例转交）：
+    /// 不进资料库/工作区，只记最近打开；按开关收起侧栏。
+    /// 应用内打开（侧栏、宫格、最近打开、文件对话框）走 [`Self::open_document`]，不收侧栏。
+    pub(crate) fn open_external_file(&mut self, path: PathBuf) {
+        if self.config.opened_file_hides_sidebar {
+            self.sidebar_open = false;
+        }
+        self.open_document(path);
     }
 
     /// 清空到「未打开文档」:删除当前文档后回到空态。
@@ -499,5 +505,44 @@ mod scope_tests {
     fn unconfigured_scope_is_isolated() {
         let scope = model_cache_scope(None, None);
         assert!(scope.contains("unconfigured"), "{scope}");
+    }
+
+    #[test]
+    fn external_open_hides_sidebar_but_in_app_open_keeps_it() {
+        let dir = std::env::temp_dir().join(format!(
+            "aimio-external-open-{}-{}",
+            std::process::id(),
+            "q155"
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let first = dir.join("first.md");
+        let second = dir.join("second.md");
+        std::fs::write(&first, "# first\n").unwrap();
+        std::fs::write(&second, "# second\n").unwrap();
+
+        let mut app = crate::boot::offscreen("empty", None, None, false);
+        app.config.opened_file_hides_sidebar = true;
+        app.sidebar_open = true;
+        app.open_external_file(first.clone());
+        assert!(!app.sidebar_open, "external document collapses the sidebar");
+        assert_eq!(app.document_path.as_deref(), Some(first.as_path()));
+        assert!(
+            app.workspaces.is_empty(),
+            "external document must not join the library"
+        );
+        assert!(app.config.workspaces.is_empty());
+        assert_eq!(
+            app.config.recent.first().map(|item| item.path.clone()),
+            Some(first.display().to_string())
+        );
+
+        app.sidebar_open = true;
+        app.open_document(second.clone());
+        assert!(
+            app.sidebar_open,
+            "in-app open must not collapse the sidebar"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

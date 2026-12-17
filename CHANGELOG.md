@@ -7,6 +7,16 @@
 
 ### Added
 
+- **首个可安装版本、`.md` 文件关联与外部打开语义（2026-12-18，Q-155，待所有者本机安装验收）**：
+  - 图标用 `briefs/aimio-logo-ink.svg` 的图标图形（去掉下方 `Aimio` 英文）生成
+    `crates/aimio-app/assets/brand/aimio-md.{svg,png,ico}`；exe 资源嵌入 `.ico`，cpui 设置
+    `Options::icon` 与 `Options::app_id("Aimio-MD")`（参考 cpui 分发文档）。
+  - Inno Setup 6 安装脚本 `installer/aimio-md.iss`（附中文语言文件）：安装到
+    `{autopf}\Aimio-MD`，开始菜单 + 可选桌面快捷方式，附带许可声明；注册 `.md` ProgID /
+    `OpenWithProgids` / `Applications\aimio-md.exe` / `Capabilities`，卸载清理；
+    `ChangesAssociations=yes` 刷新资源管理器，不静默抢占系统默认。
+  - 外部单文档打开（双击 / 文件关联 / 命令行 / 已运行实例命名管道转交）才按设置收起侧栏且
+    不加入资料库（只记 `recent`）；单实例新增命名管道把第二实例的路径交给已运行实例。
 - **内存占用优化：图片按显示尺寸解码与缓存释放（2026-12-17，Q-154，已所有者实机验收）**：
   - 所有者实机验收：目测内存减半以上、卡顿基本消失（同 `F:\Warehouse\Github\cpui` 场景）。
   - 根因（[research/19](docs/design/research/19-memory-image-audit-2026-12-17.md)）：130 MB 主要来自
@@ -317,6 +327,10 @@
 
 ### Fixed
 
+- **「打开文档时收起侧栏」仅外部单文档生效（2026-12-18，Q-155）**：移除 `App::switch_to`
+  无条件收起侧栏（根因：应用内侧栏/宫格/最近打开/文件对话框打开文档也被收起）；
+  新增 `App::open_external_file` 只用于启动/外部转交路径，设置说明文案同步为「从外部打开
+  单个文档（双击或文件关联）时自动收起侧栏」。
 - **审计 18 全部 20 项修复（2026-12-17，Q-152，已所有者实机验收）**：
   发现清单见 [research/18](docs/design/research/18-ponytail-audit-2026-12-17.md)；新增回归测试 12 条。
   - **进程崩溃面**：`aimio-md` 解析器 `from_mdast` 加树深上限（256），超深子树折叠为保留原文

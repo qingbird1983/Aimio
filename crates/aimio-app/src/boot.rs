@@ -27,15 +27,23 @@ const WINDOW_MIN_HEIGHT: f64 = 480.;
 /// # 错误
 /// 窗口系统或渲染器初始化失败时返回 [`cpui::Error`]。
 pub fn run() -> Result<(), cpui::Error> {
-    // 单实例：两个进程会各持一份配置与译文缓存，最后保存者覆盖先保存者。
+    let args = parse_args();
+    // 单实例：第二个实例把路径转交给已运行实例（文件关联双击/右键打开），成功即退出。
     let _instance = match crate::single_instance::acquire() {
         crate::single_instance::Launch::First(guard) => guard,
         crate::single_instance::Launch::AlreadyRunning => {
+            if let Some(path) = &args.path {
+                let path = crate::workspace::absolute(&crate::workspace::native(path));
+                if path.exists() && crate::single_instance::send_to_running(&path.to_string_lossy())
+                {
+                    return Ok(());
+                }
+            }
             crate::single_instance::notify_running();
             return Ok(());
         }
     };
-    let args = parse_args();
+    crate::single_instance::start_incoming();
     // 启动一次性：确保配置目录存在，顺带清掉上次崩溃残留的原子写临时文件（发现 20d）。
     let _ = aimio_config::ensure_config_dir();
     let (config, config_file, config_error) = load_config();
@@ -61,7 +69,13 @@ pub fn run() -> Result<(), cpui::Error> {
         // 文档字体栈:系统默认 UI/等宽字体 + 随包 KaTeX 字体(preview::fonts)。
         .fonts(crate::preview::fonts::document_fonts())
         // 快捷键:DEFS 默认键 + 配置覆盖(shortcuts.rs 单一真源)。
-        .keymap(crate::shell::shortcuts::keymap(&config.shortcuts));
+        .keymap(crate::shell::shortcuts::keymap(&config.shortcuts))
+        .app_id("Aimio-MD");
+    // 窗口图标（cpui 分发文档）：与 exe/安装包图标同源的小尺寸 PNG；损坏不妨碍启动。
+    let options = match cpui::Bitmap::from_png(include_bytes!("../assets/brand/aimio-md.png")) {
+        Ok(icon) => options.icon(icon),
+        Err(_) => options,
+    };
     let app = App::new(
         args.path,
         args.mock_translator,
@@ -197,7 +211,8 @@ pub(crate) fn build_provider(
 
 /// 首帧启动恢复:命令行路径 → 文件夹加工作区 / 文档直接打开;无效路径与无参数走
 /// `config.startup` 的「启动时打开」。只跑一次(`startup_done` 置位)。
-pub(crate) fn apply_startup(app: &mut App, _ui: &mut cpui::Ui<'_>) {
+pub(crate) fn apply_startup(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    crate::single_instance::poll_incoming(app, ui);
     if app.startup_done {
         return;
     }
@@ -220,7 +235,7 @@ pub(crate) fn apply_startup(app: &mut App, _ui: &mut cpui::Ui<'_>) {
         return;
     }
     if path.is_file() {
-        app.switch_to(path);
+        app.open_external_file(path);
         return;
     }
     apply_startup_policy(app);
