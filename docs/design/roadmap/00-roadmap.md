@@ -25,7 +25,6 @@
 
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
-| Q-151 Mermaid 流程图连线正交圆角化（完整版） | 流程图连线由节点边界直连直线改为正交折线 + 圆角转弯（对齐 ArcMD 观感）：端口分配、跨层长边虚节点、barycenter 层序 + PAV 交叉轴、标签/子图标题预留、同层边/回边/自环/平行边路由、标签落点与底色；公共绘制层新增圆角折线 `DrawItem`，`flow.rs` 拆目录模块 | 进行中，待所有者实机目测验收（2026-12-17 已实施：`DrawItem::Polyline` 圆角/虚线、`DiagramSpec` 加圆角半径与流程层间距、`flow/` 拆五模块 + 子图打包让位；AI 自检 passed：新增 11 条路由几何单测，mermaid/diagrams_images/smoke_pages 与全量测试、fmt/clippy/check-size/check-secrets 通过，亮/暗及 TD/LR/RL/BT 离屏 shot 自查；sequence/class/state/er/pie 连线不动；方案 [plans/q-151-mermaid-flow-routing](../plans/q-151-mermaid-flow-routing.md)） |
 | Q-145 宫格缩略图按需预取与缓存释放 | 主页/资料库未展开不预取；展开资料库后台预取各工作区第一层（根文档 + 文件夹卡前纸文档）；点击工作区预取该工作区文档；缩略缓存 TTL + 字节/条数上限淘汰与闲置辅助会话释放 | 进行中（2026-12-17 已实施，AI 自检 passed；**所有者确认实机流畅暂无问题**；**后期待办：内存缓存管理机制效果验证**（TTL/字节上限/辅助缓存释放后实机内存回落，未给排期）；方案 [plans/q-145-gallery-thumb-prefetch](../plans/q-145-gallery-thumb-prefetch.md)） |
 | Phase-8 侧栏分组与右栏强绑定 | 总方向五大内置分组（主页/资料库/知识库/我的项目/其它仓库）+ 自定义分组；本轮只做并显示「主页」「资料库」：主页简单页（欢迎区 + 最近打开，收藏后续细调）、资料库 = 添加的文件夹（一级文件夹 = 一个资料库）→ 现有文件树 → 宫格/文档 + 概览占位；分组 ↔ 右栏强绑定（`active_section` + `ActiveSurface`，顶栏动作/左上添加/更多菜单/面包屑随表面显隐，设置返回保留表面）；自研侧栏虚拟行替代 cpui tree | 进行中（2026-12-17 核心切片已落地，AI 自检 passed；**所有者实机确认功能方向通过；布局/页面 UI 精修待所有者后续另行安排**；只读模式与权限门禁按所有者裁决延后至知识库阶段不生效、导出译文不限制；剩余：布局视觉精修、50k 性能实测、阶段报告；合同 [plans/phase-8](../plans/phase-8-sidebar-sections.md) / 设计稿 [specs/phase-8/00](../specs/phase-8/00-sidebar-sections.md) / 调研 [17](../research/17-sidebar-sections-tree-eval.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
 | Q-142 缩略图运行时模块与修复 | 缩略专用缩放/状态/缓存/首屏/静态策略独立成 `gallery/thumb/`，只调用正文渲染能力；缩略缓存跨页面常驻不清理；修复列表标记字号、缩略图片区点击穿透、带图文档显示/打开问题 | 进行中（2026-12-16 模块与修复已实施；AI 自检 passed；**待所有者实机复验**：ArcMD README 正文显示/打开卡顿/列表比例；见 [Phase-7.1 方案](../plans/phase-7.1-thumb-runtime.md) / [报告](../specs/phase-7/report.md) §2.3） |
@@ -34,6 +33,7 @@
 
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
+| Q-151 Mermaid 流程图连线正交圆角化（完整版） | 流程图连线由节点边界直连直线改为正交折线 + 圆角转弯（对齐 ArcMD 观感）：端口分配、跨层长边虚节点、barycenter 层序 + PAV 交叉轴、标签/子图标题预留、同层边/回边/自环/平行边路由、标签落点与底色；公共绘制层新增圆角折线 `DrawItem`，`flow.rs` 拆目录模块 | ✅ 2026-12-17 所有者实机验收通过；正交圆角连线（端口分配/虚节点层序/PAV 交叉轴/子图让位/回边·自环·平行边）+ 公共 `DrawItem::Polyline` + 11 条路由单测；spec phase-3 / visual-baseline 已更新 |
 | Q-150 脚注引用与定义行精修 | 正文脚注引用改 0.72em 上标偏移的普通数字（不再用字形过小的 Unicode 上标字符）；脚注定义行按 ArcMD 口径左侧 36z 标记列（编号 + 每个引用的 `↩` 回链，链接色，12z）与正文首行同行，不再另起一行 | ✅ 2026-12-17 所有者实机验收通过；`w4_content` 脚注往返测试同步，spec phase-6 §2.3 / 04-w4-details 已更新 |
 | Q-149 任务列表复选框样式精修 | 任务框按 ArcMD 口径 16z 方框圆角 4z：未完成 1z `task_border` 细边四边等宽清晰（`stroke_path` 描边替代外层填色+内层覆盖）；已完成 `link` 浅蓝实心底 + 白色对勾 | ✅ 2026-12-17 所有者实机验收通过（`stroke_path` 细边 + `link` 浅蓝实心白勾） |
 | Q-148 高亮内嵌加粗与粗体字面清晰度 | `==高亮==` 内可嵌加粗/斜体/代码等行内样式（`==**加粗**==`；高亮标记可跨兄弟行内节点），文档粗体字重 600→700 命中系统真实 Bold 字面，消除 cpui 合成描边导致的边缘发虚 | ✅ 2026-12-17 所有者实机验收通过；`aimio-md` parse 测试，spec phase-6 §2.3 / visual-baseline 已更新 |

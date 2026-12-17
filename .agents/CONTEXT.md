@@ -2,24 +2,25 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-17（会话主题：**Q-151 Mermaid 流程图连线正交圆角化——实施完成，待所有者实机目测验收**）
+- 更新：2026-12-17（会话主题：**Q-151 Mermaid 流程图连线正交圆角化——所有者验收通过并关行**）
 
 ## 当前状态（对照 roadmap 看板）
 
 - 治理级别：T2（标准）· 模板版本：v2.1。Phase-1~7 完成；**Q-143 / Q-146 / Q-147 / Q-148 /
-  Q-149 / Q-150 已所有者实机验收关行**；**Q-142 缩略图运行时仍待所有者实机复验**。
-- **Q-151 已实施、AI 自检 passed，待所有者实机目测验收**（2026-12-17）：
-  - 范围内：公共 `DrawItem::Polyline`（圆角折线/虚线）+ `paint.rs` 二次曲线倒圆角 + `layout.rs`
-    包围盒/平移分支；`DiagramSpec` 增 `edge_corner_radius = 8`、`flow_rank_gap_v/h = 46/52`
-    （均随字号/缩略缩放）；`mermaid/flow.rs` 拆为 `mermaid/flow/`（`mod.rs` / `graph.rs` /
-    `graph_algo.rs` / `node.rs` / `route.rs` + 测试文件）；四方向 canonical `(cross, primary)`、
-    DFS 回边 + longest-path rank + 虚节点/label dummy、barycenter 层序、通道标签/子图标题预留、
-    PAV 交叉轴 + 多级虚节点拉直、子图框打包让位、形状端口分配、六类正交圆角路径（直连/相邻弯/
-    多级/回边外侧/自环方括号/平行边 bow）、标签锚点带底色、线型与箭头保持。
+  Q-149 / Q-150 / Q-151 已所有者实机验收关行**；**Q-142 缩略图运行时仍待所有者实机复验**。
+- **Q-151 已验收关行**（2026-12-17）：
+  - 交付：公共 `DrawItem::Polyline`（圆角折线/虚线）+ `paint.rs` 二次曲线倒圆角 + `layout.rs`
+    包围盒/平移；`DiagramSpec` 增 `edge_corner_radius = 8`、`flow_rank_gap_v/h = 46/52`（随字号/
+    缩略缩放）；`mermaid/flow.rs` 拆为 `mermaid/flow/`（`mod.rs`/`graph.rs`/`graph_algo.rs`/
+    `node.rs`/`route.rs` + 测试）；四方向 canonical `(cross, primary)`、DFS 回边 + longest-path
+    rank + 虚节点/label dummy、barycenter 层序、通道标签/子图标题预留、PAV 交叉轴 + 多级虚节点
+    拉直、子图框打包让位、形状端口分配、六类正交圆角路径（直连/相邻弯/多级/回边外侧/自环方括号/
+    平行边 bow）、标签锚点带底色、线型与全部线头保持。
   - 不在范围：sequence/class/state/er/pie 连线不动；图片覆盖精修另行单独开版。
-  - 证据：`flow/tests.rs`+`flow/route_tests.rs` 11 条单测；`cargo test --workspace --locked`、
-    clippy `-D warnings`、fmt、check-size/check-secrets 全通过；离屏 shot 亮/暗与 TD/LR/RL/BT
-    自查通过（`tmp/shots/` 本地产物）。**所有者实机目测通过后才关行 Q-151**。
+  - 证据：`flow/tests.rs`+`route_tests.rs` 11 条单测；全量 `cargo test --workspace --locked`、
+    clippy `-D warnings`、fmt、check-size/check-secrets 通过；离屏 shot 亮/暗与 TD/LR/RL/BT 自查。
+  - 关键文件已接近 600 行：`graph_algo.rs` 579、`route.rs` 587、`flow/tests.rs` 396；
+    后续改 flow 路由先看体量、必要时拆文件。
 - **Q-145**：流畅性已确认；**后期待办：内存缓存机制效果验证**（TTL/字节上限/辅助缓存释放后实机
   内存回落，未给排期）。
 - **Phase-8 进行中**：侧栏分组/主页简单页/资料库概览功能方向已通过；**布局与页面 UI 精修待所有者
@@ -28,29 +29,23 @@
 
 ## 上轮完成了什么（3~5 条）
 
-- Q-151 Slice 0：`DrawItem::Polyline` 圆角/虚线绘制、`DiagramSpec` 新增圆角半径与流程层间距并接入
-  typography 两处缩放，typography_tests 补断言。
-- Q-151 Slice 1~2：拆 `mermaid/flow/` 目录；实现回边分类/虚节点/barycenter/通道/PAV/多级拉直/
-  子图打包、端口形状边界与六类正交圆角路由、标签与箭头；新增 `flow/tests.rs` + `route_tests.rs`
-  共 11 条几何单测并修齐 clippy。
-- 自检与视觉：全量 `cargo test --workspace --locked`、fmt、clippy、check-size/check-secrets 通过；
-  离屏 shot 检查 TD 导出流程、LR 子图+混合形状、回边/自环/平行边、RL/BT 及暗色。
-- 文档：更新 spec phase-3 Mermaid 文件/布局段、visual-baseline Mermaid 行、roadmap Q-151 状态、
-  CHANGELOG、Q-151 方案状态、本交接卡。
+- Q-151 实施：公共 `DrawItem::Polyline` 圆角/虚线绘制、`DiagramSpec` 新字段与 typography 缩放
+  断言；`mermaid/flow/` 拆模块实现回边/虚节点/barycenter/PAV/子图打包、端口形状边界与六类
+  正交圆角路由；新增 11 条几何单测并修齐 clippy。
+- 自检与视觉：全量测试、fmt、clippy、check-size/check-secrets 通过；离屏 shot 检查 TD 导出流程、
+  LR 子图+混合形状、回边/自环/平行边、RL/BT 及暗色。
+- 文档同步：spec phase-3 Mermaid 文件/布局段、visual-baseline Mermaid 行、CHANGELOG、Q-151 方案。
+- 所有者实机验收通过；roadmap Q-151 移入已完成区、CHANGELOG/方案状态改已验收、CONTEXT 重写并提交。
 
 ## 下一步（新会话从这里开工）
 
-1. **等所有者实机目测 Q-151**：打开含流程图的文档（如 `排版语法演示.md`）核对亮/暗主题下正交圆角
-   观感、标签压线、端口分散、子图框、回边/自环/平行边。有问题按 Q-151 方案 §7 边界情况微调
-   （不得改回斜直线/削弱正交性）；通过后：
-   - roadmap Q-151 移入已完成区（一句话结论 + 日期）；CHANGELOG 条目状态改已验收；
-   - 重写本卡并提交（`git commit`）。
+1. 债务清点：检查 roadmap §3 backlog / 未决问题，挑可推进项（或等所有者指派的下一任务）。
 2. 其它悬挂项：Q-142 缩略图实机复验；Q-145 内存缓存效果验证；Phase-8 布局/UI 精修（所有者安排）。
 3. 后续分组/权限：知识库阶段一并启权限门禁/只读/导出限制；主页收藏、概览数据源等延后。
+4. 图片覆盖精修按所有者安排另行单独开版（不在 Q-151 内）。
 
 ## 未决问题
 
-- Q-151 待所有者实机目测验收（流程、子图、回边/自环/平行边等边角按反馈微调）。
 - 图片覆盖精修单独开版（所有者另行安排）。
 - Q-145 内存缓存效果验证（后期待办）；Q-142 复验；Phase-8 布局/页面 UI 精修清单待所有者安排。
 - 既有框架限制续：cpui `ui.image` 转场首帧不渲染、目录停靠需窗宽 ≥1660、滚轮滑行手感；阅读固定
@@ -69,10 +64,10 @@
 - **离屏截图命令**：`cargo run -q -p aimio-app --example shot -- --page preview|document --path "..."`
   `--size 1000x1500 --out tmp/shots/x.png --wait-ms 300`；验收用文档由所有者本地提供（绝对路径勿写进
   仓库，`check-secrets` 会拦）。`document` 页是分栏窄宽，预览细节用 `--page preview` 更大。
-- **Q-151 Mermaid flow 结构**：`flow/` 文件已接近 600 行上限（`graph_algo.rs`/`route.rs`）；再加
-  路由逻辑先拆文件。几何测试在 `flow/tests.rs`（反 `pub(super)` 辅助）+ `flow/route_tests.rs`。
-  canonical 坐标 `(cross, primary)`，四方向只经 `Graph::map` 翻转；改路由别在局部乘方向。
-  端口边界需保持与 `node.rs::draw_node` 形状一致（六边形 inset `min(16, w*0.18)`）。
+- **Q-151 Mermaid flow 结构**：`flow/` 文件（`graph_algo.rs` 579、`route.rs` 587、`layout.rs` 573、
+  `typography.rs` 562）已近 600 行上限，再加逻辑先拆文件。几何测试在 `flow/tests.rs`（辅助
+  `pub(super)`）+ `flow/route_tests.rs`；canonical 坐标 `(cross, primary)`，四方向只经
+  `Graph::map` 翻转；端口边界需与 `node.rs::draw_node` 形状一致（六边形 inset `min(16, w*0.18)`）；
   子图框算原始成员包围盒 + `cluster_pad` + 顶部 24，非成员靠 `graph_algo::pack_subgraphs` 分离。
 - **Q-146 转场**：`render_over` 调用必须在 `title_bar::root` 的固定定位容器里始终声明、条件放内部
   （P-032）；主区底色只在 `Target::Snapshot` 时画；文档正文不做快照；`view_key` 失配 `cancel_snapshot`。
@@ -90,9 +85,9 @@
 - **右栏表面**：`App.active_surface()` 优先级 Settings > Home > LibraryOverview > LibraryContent；
   `open_document` 先 `enter_library_content()`；仅 Settings 时 `transition::cancel_all`。
 - **配置 v7**：`FORMAT_VERSION = 7`；改文案只改 `.ftl` 并跑 `cargo test -p aimio-i18n`。
-- **体量/分层**：源文件 600 行上限（`graph_algo.rs` 579、`route.rs` 587、`layout.rs` 573、
-  `typography.rs` 562、`md_view.rs` 557、`document_theme.rs` 565、`app.rs` 596、`tree.rs` 562）；
-  cpui 只在 `aimio-app`；禁 tokio；HTTP 唯一 ureq；原文仅保存写回。
+- **体量/分层**：源文件 600 行上限（`layout.rs` 573、`typography.rs` 562、`md_view.rs` 557、
+  `document_theme.rs` 565、`app.rs` 596、`tree.rs` 562）；cpui 只在 `aimio-app`；禁 tokio；
+  HTTP 唯一 ureq；原文仅保存写回。
 - **门禁**：`cargo fmt --all`、`cargo clippy --workspace --all-targets -- -D warnings`、
   `cargo test --workspace --locked`（`layout::translation_refills_translated_text` 并行偶发 5s 超时，
   单跑/复跑通过；`diagrams_images` 并发重时偶发失败）、Git Bash

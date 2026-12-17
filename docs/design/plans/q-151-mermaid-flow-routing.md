@@ -1,6 +1,6 @@
 # 方案：Q-151 Mermaid 流程图连线正交圆角化（完整版）
 
-- 状态：已实施，待所有者实机目测验收（2026-12-17；设计定稿 → AI 自检 passed，见 roadmap Q-151）
+- 状态：已实施，所有者实机验收通过（2026-12-17；见 roadmap Q-151）
 - 日期：2026-12-17
 - 关联：[Phase-3 W3 Mermaid 设计稿](../specs/phase-3/03-w3-mermaid-svg-images.md) · [visual-baseline](../ui/visual-baseline.md) · [roadmap Q-151](../roadmap/00-roadmap.md) · 参考实现：ArcMD Mermaid（路径见 `local/paths.md`，只参考算法与视觉参数，不复制代码）
 - 何时读：实施 Q-151（Mermaid 流程图布局/连线路由/绘制）或改 `preview/mermaid/` 的折线路径之前

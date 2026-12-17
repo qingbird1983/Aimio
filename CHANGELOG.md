@@ -7,7 +7,7 @@
 
 ### Added
 
-- **Mermaid 流程图连线正交圆角化（2026-12-17，Q-151，待所有者实机目测验收）**：
+- **Mermaid 流程图连线正交圆角化（2026-12-17，Q-151，已所有者实机验收）**：
   - 公共绘制层新增 `DrawItem::Polyline`（圆角折线 + 虚线样式，`paint.rs` 用二次曲线倒圆角、
     `layout.rs` 纳入包围盒/平移）；`DiagramSpec` 新增 `edge_corner_radius`（8）、
     `flow_rank_gap_v/h`（46/52），均随字号与缩略缩放。
