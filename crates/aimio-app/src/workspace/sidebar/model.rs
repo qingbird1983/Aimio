@@ -1,8 +1,8 @@
 //! 侧栏可见行扁平化：分组头、资料库条目（一级文件夹）、扫描文件树、空态行。
 //! 纯函数（不碰 UI），折叠的分组/工作区/目录子树不生成。
 
-use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::collections::{BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
 
 use crate::workspace::section::SectionId;
 use crate::workspace::{Entry, Kind, ScanOutcome, root_label};
@@ -39,6 +39,24 @@ pub(crate) struct Row {
     pub(crate) key: RowKey,
     pub(crate) kind: RowKind,
     pub(crate) depth: usize,
+    /// 祖先展开进度的乘积（1 = 完全展开）；折叠/展开动画期间用来压缩行高。
+    pub(crate) scale: f32,
+    /// 已展开的二级及更深目录祖先：(depth, 展开进度)，用于在左侧画发丝竖线。
+    pub(crate) guides: Vec<(usize, f32)>,
+}
+
+fn open_share(
+    path: &Path,
+    expanded: &BTreeSet<PathBuf>,
+    shown: &HashMap<PathBuf, f32>,
+) -> (bool, f32) {
+    let target = expanded.contains(path);
+    let share = shown
+        .get(path)
+        .copied()
+        .unwrap_or(if target { 1. } else { 0. })
+        .clamp(0., 1.);
+    (target, share)
 }
 
 pub(crate) fn build_rows(
@@ -46,17 +64,22 @@ pub(crate) fn build_rows(
     scanned: &[(PathBuf, ScanOutcome)],
     expanded: &BTreeSet<PathBuf>,
     library_expanded: bool,
+    shown: &HashMap<PathBuf, f32>,
 ) -> Vec<Row> {
     let mut rows = vec![
         Row {
             key: RowKey::Section(SectionId::Home),
             kind: RowKind::SectionHome,
             depth: 0,
+            scale: 1.,
+            guides: Vec::new(),
         },
         Row {
             key: RowKey::Section(SectionId::Library),
             kind: RowKind::SectionLibrary,
             depth: 0,
+            scale: 1.,
+            guides: Vec::new(),
         },
     ];
     if !library_expanded {
@@ -67,13 +90,15 @@ pub(crate) fn build_rows(
             key: RowKey::LibraryEmpty,
             kind: RowKind::LibraryEmpty,
             depth: 1,
+            scale: 1.,
+            guides: Vec::new(),
         });
         return rows;
     }
     for root in workspaces {
         let outcome = scanned.iter().find(|(dir, _)| dir == root);
         let truncated = outcome.is_some_and(|(_, outcome)| outcome.truncated);
-        let open = expanded.contains(root);
+        let (open, share) = open_share(root, expanded, shown);
         rows.push(Row {
             key: RowKey::Workspace(root.clone()),
             kind: RowKind::Workspace {
@@ -83,9 +108,13 @@ pub(crate) fn build_rows(
                 truncated,
             },
             depth: 1,
+            scale: 1.,
+            guides: Vec::new(),
         });
-        if open && let Some((_, outcome)) = outcome {
-            push_entries(&mut rows, &outcome.entries, 2, expanded);
+        if (open || share > 0.001)
+            && let Some((_, outcome)) = outcome
+        {
+            push_entries(&mut rows, &outcome.entries, 2, expanded, shown, share, &[]);
         }
     }
     rows
@@ -96,9 +125,17 @@ fn push_entries(
     entries: &[Entry],
     depth: usize,
     expanded: &BTreeSet<PathBuf>,
+    shown: &HashMap<PathBuf, f32>,
+    ancestor_scale: f32,
+    guides: &[(usize, f32)],
 ) {
     for entry in entries {
-        let open = entry.kind == Kind::Directory && expanded.contains(&entry.path);
+        let is_dir = entry.kind == Kind::Directory;
+        let (open, share) = if is_dir {
+            open_share(&entry.path, expanded, shown)
+        } else {
+            (false, 0.)
+        };
         rows.push(Row {
             key: RowKey::Entry(entry.path.clone()),
             kind: RowKind::Entry {
@@ -108,9 +145,23 @@ fn push_entries(
                 expanded: open,
             },
             depth,
+            scale: ancestor_scale,
+            guides: guides.to_vec(),
         });
-        if open {
-            push_entries(rows, &entry.children, depth + 1, expanded);
+        if is_dir && (open || share > 0.001) {
+            let mut child_guides = guides.to_vec();
+            if depth >= 2 {
+                child_guides.push((depth, share));
+            }
+            push_entries(
+                &mut *rows,
+                &entry.children,
+                depth + 1,
+                expanded,
+                shown,
+                ancestor_scale * share,
+                &child_guides,
+            );
         }
     }
 }
@@ -152,12 +203,12 @@ mod tests {
         let expanded = BTreeSet::from([root.clone(), PathBuf::from("ws/sub")]);
 
         let roots = std::slice::from_ref(&root);
-        let rows = build_rows(roots, &scanned, &expanded, false);
+        let rows = build_rows(roots, &scanned, &expanded, false, &HashMap::new());
         assert_eq!(rows.len(), 2, "collapsed library shows only section rows");
         assert!(matches!(rows[0].kind, RowKind::SectionHome));
         assert!(matches!(rows[1].kind, RowKind::SectionLibrary));
 
-        let rows = build_rows(roots, &scanned, &expanded, true);
+        let rows = build_rows(roots, &scanned, &expanded, true, &HashMap::new());
         // 顺序：主页 / 资料库 / 资料库条目 / 文件 a.md / 目录 sub / sub 下的 b.md
         assert_eq!(rows.len(), 6, "rows: {:?}", rows);
         assert!(
@@ -196,7 +247,7 @@ mod tests {
 
     #[test]
     fn empty_library_has_hint_row_and_collapsed_workspace_hides_children() {
-        let rows = build_rows(&[], &[], &BTreeSet::new(), true);
+        let rows = build_rows(&[], &[], &BTreeSet::new(), true, &HashMap::new());
         assert_eq!(rows.len(), 3);
         assert!(matches!(rows[2].kind, RowKind::LibraryEmpty));
         assert_eq!(rows[2].depth, 1);
@@ -209,7 +260,7 @@ mod tests {
                 truncated: true,
             },
         )];
-        let rows = build_rows(&[root], &scanned, &BTreeSet::new(), true);
+        let rows = build_rows(&[root], &scanned, &BTreeSet::new(), true, &HashMap::new());
         assert_eq!(rows.len(), 3, "collapsed workspace hides children");
         match &rows[2].kind {
             RowKind::Workspace {
@@ -222,5 +273,28 @@ mod tests {
             }
             other => panic!("expected workspace row, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn closing_nodes_keep_children_scaled_and_carry_guides() {
+        let root = PathBuf::from("ws");
+        let sub = PathBuf::from("ws/sub");
+        let scan = vec![(
+            root.clone(),
+            ScanOutcome {
+                entries: vec![dir("ws/sub", "sub", vec![file("ws/sub/b.md", "b.md")])],
+                truncated: false,
+            },
+        )];
+        // sub 已收起但折叠动画进行到一半（share=0.5）：子行保留、行高压缩，并带 guide。
+        let expanded = BTreeSet::from([root.clone()]);
+        let shown = HashMap::from([(root.clone(), 1.), (sub.clone(), 0.5)]);
+        let rows = build_rows(&[root], &scan, &expanded, true, &shown);
+        assert_eq!(rows.len(), 5, "rows: {rows:?}");
+        let child = &rows[4];
+        assert!(matches!(child.kind, RowKind::Entry { .. }));
+        assert_eq!(child.depth, 3);
+        assert!((child.scale - 0.5).abs() < 0.001);
+        assert_eq!(child.guides, vec![(2, 0.5)]);
     }
 }

@@ -4,12 +4,14 @@
 //! 带无障碍 TreeItem 名称的 canvas，点击与右键语义按行类型分派。
 
 use aimio_i18n::t;
-use std::path::PathBuf;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 use cpui::{Font, IconName, Rect, Sizing, Ui, accesskit::Role};
 
 use crate::app::{ActiveSurface, App};
 use crate::shell::menu::{self, MenuAction, MenuState, MenuTarget};
+use crate::ui::motion::Presence;
 use crate::ui::tokens::{NAV_GAP, NAV_PAD_INNER, NAV_PAD_X, nav_fill, nav_icon_slot};
 use crate::workspace::Kind;
 use crate::workspace::section::SectionId;
@@ -22,6 +24,17 @@ const NAV_ICON_LEFT: f32 = NAV_PAD_X + NAV_PAD_INNER;
 const NAV_RIGHT_INSET: f32 = NAV_PAD_X + NAV_PAD_INNER;
 /// 行尾 `+` 点击热区宽度(从右缘算起,覆盖 24 图标盒与右侧内边距)。
 const PLUS_HIT_FROM_RIGHT: f32 = NAV_RIGHT_INSET + 24.;
+/// 侧栏展开/折叠进度状态（按路径持久化在 ui.local）。
+const FOLD_KEY: &str = "sidebar-fold";
+
+/// 缩进档位：一级资料库（depth 1）与二级目录（depth 2）同档不缩进，三级起每级 +16。
+fn level_shift(depth: usize) -> usize {
+    if depth <= 1 { depth } else { depth - 1 }
+}
+
+fn slot_left(depth: usize) -> f32 {
+    NAV_ICON_LEFT + level_shift(depth) as f32 * ROW_DEPTH_INDENT
+}
 
 enum RowClick {
     Home,
@@ -31,12 +44,27 @@ enum RowClick {
     Entry { path: PathBuf, is_dir: bool },
 }
 
+struct PaintContext<'a> {
+    shown: &'a HashMap<PathBuf, f32>,
+    selected_path: &'a Option<PathBuf>,
+    content_selected: bool,
+    home_selected: bool,
+    library_overview_selected: bool,
+    library_current: bool,
+    library_expanded: bool,
+}
+
 struct PaintRow {
     label: String,
     truncated: bool,
     icon: Option<IconName>,
     depth: usize,
-    chevron: Option<f32>,
+    /// 顶级分组（资料库）固定的左侧箭头。
+    leading_chevron: Option<f32>,
+    /// 一级资料库 / 目录：常态显示 icon，悬停换成旋转 turn 的三角。
+    merge_turn: Option<f32>,
+    /// 祖先展开的二级及更深目录：(depth, 展开进度)，画左侧发丝竖线。
+    guides: Vec<(usize, f32)>,
     selected: bool,
     current_section: bool,
     plus: bool,
@@ -44,11 +72,41 @@ struct PaintRow {
 }
 
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
+    let now = ui.elapsed();
+    let motion = ui.theme().motion;
+    let reduced = app.config.reduce_motion;
+    let expanded_target = app.expanded.clone();
+    let (shown, fold_animating) =
+        ui.local_mut(FOLD_KEY, HashMap::<PathBuf, Presence>::new, |states| {
+            let mut animating = false;
+            let mut shown = HashMap::new();
+            for path in &expanded_target {
+                let state = states.entry(path.clone()).or_default();
+                let value = state.update(now, motion, reduced, true);
+                animating |= value.animating;
+                shown.insert(path.clone(), value.share);
+            }
+            for (path, state) in states.iter_mut() {
+                if expanded_target.contains(path) {
+                    continue;
+                }
+                let value = state.update(now, motion, reduced, false);
+                animating |= value.animating;
+                if value.share > 0.001 {
+                    shown.insert(path.clone(), value.share);
+                }
+            }
+            (shown, animating)
+        });
+    if fold_animating {
+        ui.request_repaint();
+    }
     let rows = model::build_rows(
         &app.workspaces,
         &app.scanned,
         &app.expanded,
         app.library_expanded,
+        &shown,
     );
     let surface = app.active_surface();
     let home_selected = surface == ActiveSurface::Home;
@@ -66,30 +124,39 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let mut clicks: Vec<RowClick> = Vec::new();
     let mut actions: Vec<MenuAction> = Vec::new();
 
-    let library_expanded = app.library_expanded;
+    let paint_ctx = PaintContext {
+        shown: &shown,
+        selected_path: &selected_path,
+        content_selected,
+        home_selected,
+        library_overview_selected,
+        library_current,
+        library_expanded: app.library_expanded,
+    };
+    let row_height = ui.theme().row_height;
     // 不预留额外滚动条槽:高亮左右各留 NAV_PAD_X(14) 已把滚动条让在右侧留白里,
-    // 与设置页左导航同口径(高亮不被槽挤窄)。
+    // 与设置页左导航同口径(高亮不被槽挤窄)。行高随展开/折叠进度伸缩（estimated 行高）。
     let list = ui
         .list(rows.len())
+        .estimated_row_height(row_height)
         .fill()
         .row_key(|index| rows[index].key.clone());
     list.show(|ui, index| {
         let row = &rows[index];
-        let paint = paint_row(
-            row,
-            &selected_path,
-            content_selected,
-            home_selected,
-            library_overview_selected,
-            library_current,
-            library_expanded,
-        );
+        let row_h = (row_height * row.scale).clamp(0., row_height);
+        let paint = paint_row(row, &paint_ctx);
         let label = paint.label.clone();
-        let response = ui
-            .canvas(Sizing::FILL, Sizing::FILL)
-            .aria_role(Role::TreeItem)
-            .aria_label(label)
-            .paint(move |p| draw_row(p, paint));
+        let (response, _) = ui
+            .column()
+            .w_fill()
+            .h(row_h)
+            .overflow_hidden()
+            .children_with_response(|ui| {
+                ui.canvas(Sizing::FILL, Sizing::FILL)
+                    .aria_role(Role::TreeItem)
+                    .aria_label(label)
+                    .paint(move |p| draw_row(p, paint, row_height))
+            });
         if response.clicked() {
             let pointer = ui.pointer();
             let rect = response.rect();
@@ -126,6 +193,27 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             });
         }
     });
+    // 可见的可展开行登记进进度表（初始为收起），点击展开时才有 0 → 1 的过渡。
+    ui.local_mut(FOLD_KEY, HashMap::<PathBuf, Presence>::new, |states| {
+        for row in &rows {
+            let path = match &row.kind {
+                RowKind::Workspace { root, .. } => Some(root),
+                RowKind::Entry {
+                    path,
+                    kind: Kind::Directory,
+                    ..
+                } => Some(path),
+                _ => None,
+            };
+            if let Some(path) = path
+                && !states.contains_key(path)
+            {
+                let mut presence = Presence::default();
+                presence.update(now, motion, reduced, expanded_target.contains(path));
+                states.insert(path.clone(), presence);
+            }
+        }
+    });
 
     for click in clicks {
         match click {
@@ -151,24 +239,26 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     }
 }
 
-fn paint_row(
-    row: &Row,
-    selected_path: &Option<PathBuf>,
-    content_selected: bool,
-    home_selected: bool,
-    library_overview_selected: bool,
-    library_current: bool,
-    library_expanded: bool,
-) -> PaintRow {
+fn turn_of(shown: &HashMap<PathBuf, f32>, path: &Path, expanded: bool) -> f32 {
+    shown
+        .get(path)
+        .copied()
+        .unwrap_or(if expanded { 1. } else { 0. })
+        .clamp(0., 1.)
+}
+
+fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
     match &row.kind {
         RowKind::SectionHome => PaintRow {
             label: SectionId::Home.title().to_owned(),
             truncated: false,
             icon: Some(SectionId::Home.icon()),
             depth: 0,
-            chevron: None,
-            selected: home_selected,
-            current_section: home_selected,
+            leading_chevron: None,
+            merge_turn: None,
+            guides: row.guides.clone(),
+            selected: ctx.home_selected,
+            current_section: ctx.home_selected,
             plus: false,
             empty: false,
         },
@@ -177,9 +267,11 @@ fn paint_row(
             truncated: false,
             icon: Some(SectionId::Library.icon()),
             depth: 0,
-            chevron: Some(if library_expanded { 1. } else { 0. }),
-            selected: library_overview_selected,
-            current_section: library_current,
+            leading_chevron: Some(if ctx.library_expanded { 1. } else { 0. }),
+            merge_turn: None,
+            guides: row.guides.clone(),
+            selected: ctx.library_overview_selected,
+            current_section: ctx.library_current,
             plus: true,
             empty: false,
         },
@@ -188,7 +280,9 @@ fn paint_row(
             truncated: false,
             icon: None,
             depth: row.depth,
-            chevron: None,
+            leading_chevron: None,
+            merge_turn: None,
+            guides: row.guides.clone(),
             selected: false,
             current_section: false,
             plus: false,
@@ -202,10 +296,12 @@ fn paint_row(
         } => PaintRow {
             label: label.clone(),
             truncated: *truncated,
-            icon: Some(IconName::Folder),
+            icon: Some(IconName::ShoppingBag),
             depth: row.depth,
-            chevron: Some(if *expanded { 1. } else { 0. }),
-            selected: content_selected && selected_path.as_ref() == Some(root),
+            leading_chevron: None,
+            merge_turn: Some(turn_of(ctx.shown, root, *expanded)),
+            guides: row.guides.clone(),
+            selected: ctx.content_selected && ctx.selected_path.as_ref() == Some(root),
             current_section: false,
             plus: false,
             empty: false,
@@ -224,8 +320,10 @@ fn paint_row(
                 IconName::FileText
             }),
             depth: row.depth,
-            chevron: (*kind == Kind::Directory).then_some(if *expanded { 1. } else { 0. }),
-            selected: content_selected && selected_path.as_ref() == Some(path),
+            leading_chevron: None,
+            merge_turn: (*kind == Kind::Directory).then(|| turn_of(ctx.shown, path, *expanded)),
+            guides: row.guides.clone(),
+            selected: ctx.content_selected && ctx.selected_path.as_ref() == Some(path),
             current_section: false,
             plus: false,
             empty: false,
@@ -233,8 +331,10 @@ fn paint_row(
     }
 }
 
-fn draw_row(p: &mut cpui::Painter<'_>, row: PaintRow) {
-    let (w, h) = p.size();
+fn draw_row(p: &mut cpui::Painter<'_>, row: PaintRow, full_height: f32) {
+    // 行高由外层裁剪容器控制（展开/折叠动画）；内容按完整行高布局，从顶部露出。
+    let w = p.size().0;
+    let h = full_height;
     let theme = *p.theme();
     let hovered = p.response().hovered();
     // 高亮与设置页左导航同口径:左右各 14、内高 28(上下各 1)、圆角 radius_sm,
@@ -253,9 +353,28 @@ fn draw_row(p: &mut cpui::Painter<'_>, row: PaintRow) {
         );
     }
     let icon_slot = nav_icon_slot(&theme);
+    // 展开目录左侧的发丝竖线（祖先连续画满行高，父行自己从三角下方接到行底）。
+    for &(depth, alpha) in &row.guides {
+        let x = slot_left(depth) + icon_slot / 2.;
+        p.rect(
+            Rect::new(x, 0., 1., h),
+            theme.border.alpha(alpha.clamp(0., 1.)),
+        );
+    }
+    if row.depth >= 2
+        && let Some(turn) = row.merge_turn
+        && turn > 0.001
+    {
+        let x = slot_left(row.depth) + icon_slot / 2.;
+        let top = h / 2. + 4.;
+        p.rect(
+            Rect::new(x, top, 1., (h - top).max(0.)),
+            theme.border.alpha(turn.clamp(0., 1.)),
+        );
+    }
     if row.empty {
         let font = Font::ui(theme.font_size_sm);
-        let icon_left = NAV_ICON_LEFT + row.depth as f32 * ROW_DEPTH_INDENT;
+        let icon_left = slot_left(row.depth);
         let x = icon_left + icon_slot + NAV_GAP;
         let text = truncate_text(p, font, &row.label, (w - x - NAV_RIGHT_INSET).max(0.));
         p.text(
@@ -266,16 +385,26 @@ fn draw_row(p: &mut cpui::Painter<'_>, row: PaintRow) {
         );
         return;
     }
-    let icon_left = NAV_ICON_LEFT + row.depth as f32 * ROW_DEPTH_INDENT;
+    let icon_left = slot_left(row.depth);
     let icon_color = if row.selected || hovered || row.current_section {
         theme.foreground
     } else {
         theme.muted_foreground
     };
-    if let Some(turn) = row.chevron {
+    if let Some(turn) = row.leading_chevron {
         paint_chevron(p, (icon_left - 6., h / 2.), turn, icon_color);
     }
-    if let Some(icon) = row.icon {
+    if let Some(turn) = row.merge_turn {
+        if hovered {
+            paint_chevron(p, (icon_left + icon_slot / 2., h / 2.), turn, icon_color);
+        } else if let Some(icon) = row.icon {
+            p.icon(
+                icon,
+                Rect::new(icon_left, (h - icon_slot) / 2., icon_slot, icon_slot),
+                icon_color,
+            );
+        }
+    } else if let Some(icon) = row.icon {
         p.icon(
             icon,
             Rect::new(icon_left, (h - icon_slot) / 2., icon_slot, icon_slot),
