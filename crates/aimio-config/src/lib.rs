@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 mod atomic;
 mod cancel;
 mod legacy;
+mod lenient;
 mod model;
 mod paths;
 mod preset;
@@ -47,7 +48,7 @@ pub use reading::{
 pub const FORMAT_VERSION: u32 = 7;
 
 /// 界面主题。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Theme {
     /// 跟随系统亮/暗外观（cpui `Appearance::System`）。
@@ -56,6 +57,12 @@ pub enum Theme {
     Light,
     Dark,
 }
+
+lenient_enum!(Theme {
+    "system" => Theme::System,
+    "light" => Theme::Light,
+    "dark" => Theme::Dark,
+});
 
 /// 界面语言选项（只影响界面文案，不影响文档内容与译文目标语言）。
 pub use aimio_i18n::LocaleChoice;
@@ -80,8 +87,10 @@ pub const RAIL_OPACITY_MAX: u8 = 100;
 /// 侧栏不透明度默认值（百分比）。
 pub const RAIL_OPACITY_DEFAULT: u8 = 72;
 
+use lenient::{lenient_enum, lenient_u8};
+
 /// 文档默认布局：打开文档时正文默认怎么摆。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DefaultLayout {
     /// 只编辑器。
@@ -93,8 +102,14 @@ pub enum DefaultLayout {
     Preview,
 }
 
+lenient_enum!(DefaultLayout {
+    "source" => DefaultLayout::Source,
+    "split" => DefaultLayout::Split,
+    "preview" => DefaultLayout::Preview,
+});
+
 /// 译文默认呈现方式：译文视图里原文与译文怎么摆。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DefaultTranslation {
     /// 译文替换原文（只显示译文）。
@@ -104,11 +119,16 @@ pub enum DefaultTranslation {
     SideBySide,
 }
 
+lenient_enum!(DefaultTranslation {
+    "replace" => DefaultTranslation::Replace,
+    "side_by_side" => DefaultTranslation::SideBySide,
+});
+
 /// 单栏正文列宽（Q-019）：只作用于预览 / 仅译文 / 仅原文这三处单栏视图。
 ///
 /// 档位与像素照参考项目 ArcMD `columnWidth`（`Narrow` / `Standard` / `Wide` / `Full`，
 /// 680 / 820 / 1040 / 铺满），像素值本身在界面层（`aimio-app::body_width`）——本 crate 是零 UI 的，只存枚举。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BodyWidth {
     /// 窄档列宽（680，Phase-6 W0）。
@@ -122,6 +142,13 @@ pub enum BodyWidth {
     Full,
 }
 
+lenient_enum!(BodyWidth {
+    "narrow" => BodyWidth::Narrow,
+    "standard" => BodyWidth::Standard,
+    "wide" => BodyWidth::Wide,
+    "full" => BodyWidth::Full,
+});
+
 /// 启动时打开什么（对应侧栏顶级分组，后续加分组时同样扩展）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -133,29 +160,15 @@ pub enum Startup {
     Library,
 }
 
-impl<'de> Deserialize<'de> for Startup {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        let raw = String::deserialize(deserializer)?;
-        Ok(match raw.as_str() {
-            "home" => Startup::Home,
-            "library" => Startup::Library,
-            // 旧版「上次的文档 / 上次的文件夹 / 空窗口」统一迁到默认主页。
-            "last_document" | "last_workspace" | "empty" => Startup::Home,
-            other => {
-                return Err(serde::de::Error::unknown_variant(
-                    other,
-                    &["home", "library"],
-                ));
-            }
-        })
-    }
-}
+lenient_enum!(Startup {
+    "home" => Startup::Home,
+    "library" => Startup::Library,
+    // 旧版「上次的文档 / 上次的文件夹 / 空窗口」统一迁到默认主页。
+    "last_document" | "last_workspace" | "empty" => Startup::Home,
+});
 
 /// 当前生效的翻译引擎。具体免费源 / 模型的选择另存，切换引擎不丢。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TranslationEngine {
     /// 内置免费源（开箱即用）。
@@ -164,6 +177,11 @@ pub enum TranslationEngine {
     /// 用户配置的大模型。
     Model,
 }
+
+lenient_enum!(TranslationEngine {
+    "free" => TranslationEngine::Free,
+    "model" => TranslationEngine::Model,
+});
 
 /// 翻译功能：引擎 + 免费源 + 模型调用设置。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -199,13 +217,18 @@ pub struct RecentDocument {
 }
 
 /// 大纲面板靠哪一侧（Q-044）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OutlineSide {
     #[default]
     Left,
     Right,
 }
+
+lenient_enum!(OutlineSide {
+    "left" => OutlineSide::Left,
+    "right" => OutlineSide::Right,
+});
 
 /// 应用配置。字段全部带默认值，配置文件缺字段时按默认值补齐。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -231,6 +254,7 @@ pub struct Config {
     /// 主区铺不透明底色，只有侧栏用半透明底色叠上去透出模糊。关闭时窗口回到 `Opaque`。
     pub rail_glass: bool,
     /// 侧栏底色不透明度，百分比，范围 `RAIL_OPACITY_MIN..=RAIL_OPACITY_MAX`（Q-016）。
+    #[serde(deserialize_with = "lenient_u8")]
     pub rail_opacity: u8,
     /// 打开文档时的默认布局（Q-016）。
     pub default_layout: DefaultLayout,
@@ -239,6 +263,7 @@ pub struct Config {
     /// 单栏正文列宽（Q-019）。分栏与逐段对照不套这个上限。
     pub body_width: BodyWidth,
     /// 阅读区正文字号（Phase-6 W0，12–28，默认 16）。
+    #[serde(deserialize_with = "lenient_u8")]
     pub reading_font_size: u8,
     /// 阅读区正文行高比（Phase-6 W0，1.2–2.2，默认 1.625）。
     pub reading_line_height: f32,
@@ -299,7 +324,12 @@ impl Default for Config {
 pub enum ConfigError {
     Io(std::io::Error),
     Json(serde_json::Error),
-    Version { found: u32, expected: u32 },
+    Version {
+        found: u32,
+        expected: u32,
+    },
+    /// version 字段存在但不是数字（手改写坏 / 文件损坏）。
+    VersionNotANumber,
 }
 
 impl std::fmt::Display for ConfigError {
@@ -309,6 +339,9 @@ impl std::fmt::Display for ConfigError {
             ConfigError::Json(error) => write!(f, "配置文件格式错误：{error}"),
             ConfigError::Version { found, expected } => {
                 write!(f, "配置文件版本不符：读到 {found}，期望 {expected}")
+            }
+            ConfigError::VersionNotANumber => {
+                write!(f, "配置文件版本号不是数字，期望 {FORMAT_VERSION}")
             }
         }
     }
@@ -356,7 +389,6 @@ impl Config {
                 .and_then(|model| model.params.disable_reasoning)
         });
         Self {
-            version: FORMAT_VERSION,
             theme: legacy.theme,
             language: legacy.language,
             providers: legacy.providers,
@@ -380,17 +412,9 @@ impl Config {
             default_layout: legacy.default_layout,
             default_translation: legacy.default_translation,
             body_width: legacy.body_width,
-            reading_font_size: READING_FONT_SIZE_DEFAULT,
-            reading_line_height: READING_LINE_HEIGHT_DEFAULT,
             sidebar_width: clamp_sidebar_width(legacy.sidebar_width),
-            outline_side: OutlineSide::default(),
-            shortcuts: BTreeMap::new(),
-            opened_file_hides_sidebar: true,
-            scroll_sync: None,
-            updates: UpdateSettings::default(),
-            proxy: ProxySettings::default(),
-            show_status_bar: false,
-            reduce_motion: false,
+            // 其余字段迁移期恒等默认值；用结构更新语法免三处手写同步（审计 18·20）。
+            ..Self::default()
         }
     }
 
@@ -412,10 +436,7 @@ impl Config {
         let version = match value.get("version") {
             None => 1,
             Some(found) => {
-                let found = found.as_u64().ok_or(ConfigError::Version {
-                    found: 0,
-                    expected: FORMAT_VERSION,
-                })?;
+                let found = found.as_u64().ok_or(ConfigError::VersionNotANumber)?;
                 // 超出 u32 的版本号必然不匹配当前版本，钳到最大值走拒绝分支。
                 u32::try_from(found).unwrap_or(u32::MAX)
             }
@@ -491,22 +512,6 @@ impl Config {
             },
         );
         self.recent.truncate(RECENT_LIMIT);
-    }
-
-    /// 添加工作区文件夹；已存在时返回 `false`。
-    pub fn add_workspace(&mut self, path: &str) -> bool {
-        if self.workspaces.iter().any(|item| item == path) {
-            return false;
-        }
-        self.workspaces.push(path.to_owned());
-        true
-    }
-
-    /// 移除工作区文件夹；不存在时返回 `false`。
-    pub fn remove_workspace(&mut self, path: &str) -> bool {
-        let before = self.workspaces.len();
-        self.workspaces.retain(|item| item != path);
-        self.workspaces.len() != before
     }
 
     /// 最近打开的文档。

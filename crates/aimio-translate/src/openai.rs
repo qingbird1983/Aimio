@@ -1,11 +1,11 @@
 //! OpenAI 兼容接口的 provider 实现（DeepSeek / 通义 / Kimi / 本地 Ollama 同协议）。
 
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::free::{MAX_ERROR_BODY_BYTES, read_json_limited};
+use crate::free::{read_json_limited, status_error};
 use crate::provider::{
     CancelToken, ProviderError, SYSTEM_PROMPT, TranslationProvider, TranslationRequest,
 };
@@ -223,6 +223,15 @@ impl TranslationProvider for OpenAiCompatible {
         if cancel.is_cancelled() {
             return Err(ProviderError::Cancelled);
         }
+        // 源文本字节预检（审计 18·17）：免费源层有 `MAX_TEXT_BYTES` 预切保证送译段
+        // 有界，LLM 层整段直发——超模型上下文的段落恒 400 且「重试失败段」永远同样
+        // 失败。预检让失败原因可诊断、不浪费一次 HTTP。
+        if request.source.len() > MAX_SOURCE_BYTES {
+            return Err(ProviderError::Protocol(format!(
+                "source text exceeds the {} byte limit; split the paragraph or use a model with a larger context window",
+                MAX_SOURCE_BYTES
+            )));
+        }
         let body = ChatRequest {
             model: &self.model,
             stream: true,
@@ -279,6 +288,9 @@ impl TranslationProvider for OpenAiCompatible {
 /// 累积译文的字节上限：正常译文远小于此；服务端失控输出直接中断，别把内存吃穿
 /// （对照 catalog.rs 的限量读，同一仓库同一标准，审计发现 19d）。
 const MAX_TRANSLATION_BYTES: usize = 1024 * 1024;
+/// 送译源文本字节上限（审计 18·17）：64KiB ≈ 两万+汉字，低于主流模型的可用上下文，
+/// 超过的段落直接报可诊断错误。
+const MAX_SOURCE_BYTES: usize = 64 * 1024;
 /// 单行 SSE 字节上限：一条 `data:` 行解析后最多 1MB 译文，行本身给足余量。
 const MAX_SSE_LINE_BYTES: usize = 2 * 1024 * 1024;
 /// 整条 SSE 响应最多读取的字节数（含心跳/空行/重复事件），防止空行洪泛。
@@ -355,7 +367,11 @@ fn read_sse_stream<R: BufRead>(
             on_chunk(&delta);
         }
         if finished {
+            // `finish_reason` 是协议约定的最后数据帧：见即收尾。部分网关发完最后帧后
+            // 既不发 `[DONE]` 也不关 chunked 流，继续等 EOF 会挂到单次读超时、把完整
+            // 译文整段丢弃（审计 18·5）。
             saw_end = true;
+            break;
         }
     }
     if translation.trim().is_empty() {
@@ -423,32 +439,9 @@ fn quoted_sample(data: &str) -> String {
     head
 }
 
-/// 把非 2xx 响应变成 `Status` 错误：限量读一次 body，提取 `{"error":{"message":...}}`
-/// 作为 `reason` 拼进文案；提取失败（截断 / 非 JSON / 无 message）维持只有状态码的人话。
-fn status_error(response: ureq::http::Response<ureq::Body>, code: u16) -> ProviderError {
-    let mut bytes = Vec::new();
-    let _ = response
-        .into_body()
-        .into_reader()
-        .take(MAX_ERROR_BODY_BYTES as u64)
-        .read_to_end(&mut bytes);
-    ProviderError::Status {
-        code,
-        reason: error_reason(&bytes),
-    }
-}
-
-/// 从响应体提取 `{"error":{"message":...}}`；不是合法 JSON / 没有 message 时返回 `None`。
-fn error_reason(body: &[u8]) -> Option<String> {
-    let text = std::str::from_utf8(body).ok()?;
-    let value: serde_json::Value = serde_json::from_str(text).ok()?;
-    value
-        .get("error")?
-        .get("message")?
-        .as_str()
-        .filter(|message| !message.trim().is_empty())
-        .map(str::to_owned)
-}
+// 非 2xx 的错误提取与免费源共用（审计 18·20：`crate::free::status_error` 是本处
+// 旧实现的严格超集——额外支持纯文本行与 HTML 排除，OpenAI 端点的 JSON
+// `error.message` 语义完全一致）。
 
 #[cfg(test)]
 mod tests {

@@ -31,6 +31,7 @@ workspace-rename-failed = 重命名失败：{ $error }
 workspace-delete-description = 将「{ $name }」移入{ common-trash }？
 workspace-delete-folder-description = 将「{ $name }」及其中的所有文件移入{ common-trash }？
 workspace-delete-confirm = 移入{ common-trash }
+workspace-delete-unsaved-warning = 当前文档「{ $name }」有未保存的改动，删除后将一并丢失（回收站里只有已保存的版本）。
 workspace-delete-failed = 删除失败：{ $error }
 workspace-move-failed = 移动失败：{ $error }
 workspace-move-exists = 目标目录已有同名文件或文件夹。

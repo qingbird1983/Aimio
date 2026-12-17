@@ -520,4 +520,33 @@ mod tests {
         let provider = build_provider(false, &config, None).expect("free provider");
         assert_eq!(provider.name(), "free:google");
     }
+
+    /// 坏配置的最后一道数据保护闸(审计 18·14):读失败 → 原文件改名 `.json.bad`
+    /// 保留现场、本会话可写;好文件不动。缺这条测试,把 rename 挪动 / 删掉的
+    /// 回归不会有任何警报。
+    #[test]
+    fn a_broken_config_is_backed_up_and_the_session_stays_writable() {
+        let dir = std::env::temp_dir().join(format!("aimio-boot-config-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.json");
+        std::fs::write(&path, "{not json").unwrap();
+
+        let (config, config_file, failure) = load_config_from(&path);
+        assert!(config_file.is_some(), "session must stay writable");
+        assert!(matches!(failure, Some(ConfigFailure::Read(_))));
+        assert_eq!(config, Config::default(), "fall back to defaults");
+        let bad = path.with_extension("json.bad");
+        assert_eq!(std::fs::read_to_string(&bad).unwrap(), "{not json");
+        assert!(!path.exists(), "original must be renamed away");
+
+        // 好文件不触发改名(先清掉前半段留下的备份)。
+        std::fs::remove_file(&bad).unwrap();
+        std::fs::write(&path, r#"{"version":7}"#).unwrap();
+        let (_config, config_file, failure) = load_config_from(&path);
+        assert!(failure.is_none());
+        assert!(config_file.is_some());
+        assert!(!bad.exists(), "no backup for a good file");
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

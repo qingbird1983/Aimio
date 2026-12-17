@@ -5,6 +5,7 @@ errors-provider-where-config-file = set provider base_url / model / api_key in {
 errors-provider-where-env = set AIMIO_MD_API_KEY / AIMIO_MD_BASE_URL / AIMIO_MD_MODEL
 errors-config-dir-unavailable = Config directory unavailable (no APPDATA / HOME), using built-in defaults
 errors-config-read-failed = Config read failed (using built-in defaults): { $error }
+    The broken file was kept as config.json.bad in the config directory; restore it manually after fixing.
 errors-config-write-failed = Config write failed: { $error }
 errors-cancelled = Cancelled
 errors-not-configured = Provider not configured: { $detail }

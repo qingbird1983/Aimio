@@ -174,6 +174,13 @@ pub(crate) fn render(
             match decode::decode_bytes(&bytes) {
                 Ok(content) => remote.insert_ready(url, content),
                 Err(error) => {
+                    // 缓存命中只验大小不验内容（审计 18·8）：解码失败说明文件损坏
+                    // （杀软隔离恢复 / 断电残片）——删掉它，下次渲染自然重新下载，
+                    // 否则该图在每个后续会话都命中坏缓存、永久失败。
+                    let _ = std::fs::remove_file(aimio_update::remote_image_cache_path(
+                        &cache_root,
+                        url,
+                    ));
                     remote
                         .entries
                         .insert(url.to_owned(), Entry::Failed(error.message()));

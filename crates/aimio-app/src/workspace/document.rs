@@ -11,11 +11,18 @@ use std::path::{Path, PathBuf};
 
 use aimio_translate::{FREE_FORMAT_VERSION, PROMPT_VERSION};
 
-use crate::app::{App, UnsavedProceed};
+use crate::app::App;
 use crate::settings::config_store::save_config;
 
 /// 应用显示名(窗口标题、任务栏;与配置目录同名)。
 pub(crate) const APP_NAME: &str = "Aimio-MD";
+
+/// 未保存确认后的落点:切换到另一篇,或关闭窗口(app.rs 的 `unsaved` 字段类型)。
+#[derive(Debug)]
+pub(crate) enum UnsavedProceed {
+    Switch(PathBuf),
+    CloseWindow,
+}
 
 /// 译文缓存目录:配置目录下的 `cache/`;配置目录不可用时退回文档同目录(旧行为)。
 pub(crate) fn cache_dir_for(document: &Path) -> PathBuf {
@@ -92,7 +99,11 @@ impl App {
     /// 取消 → 留在原文档(仍脏);保存 / 不保存 → 继续切换。
     pub(crate) fn open_document(&mut self, path: PathBuf) {
         self.enter_library_content();
-        if self.document_path.as_deref() == Some(path.as_path()) {
+        // 相同路径短路只对已加载的文档生效（审计 18·11）：读取失败的文档（临时占用、
+        // 网络盘瞬断）再次点击要能重载，而不是永远卡在失败页。
+        if self.document_path.as_deref() == Some(path.as_path())
+            && matches!(self.document, Document::Loaded { .. })
+        {
             self.main_view = crate::app::MainView::Document;
             return;
         }
@@ -134,6 +145,11 @@ impl App {
 
         self.document = document;
         self.document_path = Some(path.clone());
+        // 外部修改检测基线（审计 18·3）：载入成功时记下磁盘 mtime，保存前比对——
+        // 外部编辑器在同一文件上的改动不再被 Ctrl+S 无警告覆盖。
+        self.loaded_mtime = std::fs::metadata(&path)
+            .and_then(|meta| meta.modified())
+            .ok();
         // 图片相对路径基准 = 文档所在目录(预览的本地图片解析)。
         self.image_base = path.parent().map(Path::to_path_buf).unwrap_or_default();
         self.source = text.clone();

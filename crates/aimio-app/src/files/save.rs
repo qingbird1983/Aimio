@@ -49,12 +49,27 @@ impl App {
         let Some(path) = self.save_target() else {
             return false;
         };
+        // 外部修改检测（审计 18·3）：磁盘 mtime 与载入基线不一致时拒绝覆盖——
+        // 外部编辑器在同一文件上的改动被无警告覆盖是数据损失；用户可另存为
+        // 或关闭后重开。保存成功 / 另存成功都会刷新基线。
+        if let Some(baseline) = self.loaded_mtime
+            && let Ok(metadata) = std::fs::metadata(&path)
+            && let Ok(current) = metadata.modified()
+            && current != baseline
+        {
+            self.message = Some(t!("common-save-external-change").to_string());
+            return false;
+        }
         // 编辑器值即当前值(cpui textarea 直接绑定;M2 落位防抖镜像时保持同一口径)。
         let text = self.editor.clone();
         match write_document(&path, &text) {
             Ok(()) => {
                 self.saved_text = text;
                 self.dirty = false;
+                // 写盘后的 mtime 成为新基线（原子写 rename 后取，同一时刻读）。
+                self.loaded_mtime = std::fs::metadata(&path)
+                    .and_then(|meta| meta.modified())
+                    .ok();
                 self.message = Some(t!("common-saved").to_string());
                 true
             }
@@ -90,6 +105,10 @@ impl App {
                 self.document_path = Some(path.clone());
                 self.saved_text = text;
                 self.dirty = false;
+                // 另存成功后基线切到新路径（审计 18·3）。
+                self.loaded_mtime = std::fs::metadata(&path)
+                    .and_then(|meta| meta.modified())
+                    .ok();
                 // 新文档的路径派生状态：缓存、图片基准、最近访问都要跟着走，
                 // 否则后续译文会写进旧文档的缓存。
                 self.cache_file = Some(aimio_translate::cache_path(
@@ -121,13 +140,21 @@ pub(crate) fn handle_close_request(app: &mut App) -> bool {
     if app.dirty {
         // 点窗控 X 就是关窗：若已有切换文档的确认框，把落点改成关窗，
         // 复用同一个保存 / 不保存 / 取消三选，而不是让 X 静默失效。
-        app.unsaved = Some(crate::app::UnsavedProceed::CloseWindow);
+        app.unsaved = Some(crate::workspace::document::UnsavedProceed::CloseWindow);
         return false;
     }
     // 关窗前最后一次落盘:译文缓存(已译段只在内存里,不落盘就随窗口没了)
     // 与防抖中的配置(侧栏宽 / 设置页编辑)。
-    let _ = app.save_cache();
+    let cache_error = app.save_cache();
     crate::settings::config_store::save_config(app);
+    // 窗口即将销毁,UI 通道没有下一帧了:落盘失败用系统消息框兜底告知
+    // (审计 18·备忘——此前 `let _` 完全吞掉,丢的是已花费翻译成本的缓存)。
+    if let Some(error) = cache_error {
+        crate::single_instance::message_box(
+            &format!("{}: {}", t!("cmd-cache-write-failed"), error),
+            true,
+        );
+    }
     true
 }
 
@@ -162,6 +189,44 @@ mod tests {
         assert_eq!(
             app.message.as_deref(),
             Some(t!("common-save-target-exists"))
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 写盘失败时 dirty 必须保持 true、message 带原因(审计 18·14)——否则关窗
+    /// 守卫会放行未保存内容,静默丢文。
+    #[test]
+    fn save_failure_keeps_the_dirty_state_and_reports() {
+        let mut app = App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        // write_atomic 会自建父目录,所以用「文件被当目录」的路径保证失败:
+        // file.md 不是目录,其下的 sub.md 无法创建父目录。
+        let dir = std::env::temp_dir().join(format!("aimio-save-fail-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("file.md");
+        std::fs::write(&file, "x").unwrap();
+        let bad = file.join("sub.md");
+        app.document_path = Some(bad);
+        app.document = Document::Loaded {
+            name: "doc.md".to_owned(),
+            text: String::new(),
+        };
+        app.editor = "unsaved changes".to_owned();
+        app.saved_text = String::new();
+        app.dirty = true;
+
+        assert!(!app.save(), "save under a file-as-directory must fail");
+        assert!(app.dirty, "dirty must survive a failed save");
+        assert!(
+            app.message.is_some(),
+            "the failure must be reported, not swallowed"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

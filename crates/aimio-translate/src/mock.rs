@@ -15,7 +15,9 @@ pub struct EchoProvider {
 }
 
 impl EchoProvider {
-    /// 不延迟的假 provider。
+    /// 不延迟的假 provider。(`Default` 已按审计 18·20 删除:全仓无人调用;
+    /// 构造一律走 [`EchoProvider::new`] / [`EchoProvider::with_delay`]。)
+    #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
         Self {
             delay: Duration::ZERO,
@@ -25,12 +27,6 @@ impl EchoProvider {
     /// 带模拟延迟的假 provider。
     pub fn with_delay(delay: Duration) -> Self {
         Self { delay }
-    }
-}
-
-impl Default for EchoProvider {
-    fn default() -> Self {
-        Self::new()
     }
 }
 

@@ -74,14 +74,22 @@ impl TranslationProvider for GoogleFree {
             return Ok(request.source.clone());
         }
         let mut translations = Vec::with_capacity(prepared.texts().len());
-        for text in prepared.texts() {
+        let total = prepared.texts().len();
+        for (index, text) in prepared.texts().iter().enumerate() {
             if cancel.is_cancelled() {
                 return Err(ProviderError::Cancelled);
             }
             // prepare 已按与本接口一致的 `MAX_TEXT_BYTES` 字节预算切分（切点优先标点 /
             // 空白，绝不切断多字节字符），这里不再做第二次硬切。
             debug_assert!(text.len() <= MAX_TEXT_BYTES);
-            translations.push(self.request(text)?);
+            // 止损诊断（审计 18·13）：本源逐条请求、无批处理，表格类单元可拆出上百条；
+            // 失败带上段内进度，用户能判断「长表格中途限流」而非整段文本被拒。
+            // 真正的批处理取决于匿名接口的多 `q` 支持，不做凭空假设。
+            translations.push(
+                self.request(text).map_err(|error| {
+                    error.with_context(format!("segment {}/{}", index + 1, total))
+                })?,
+            );
         }
         let translation = prepared.restore(&translations)?;
         on_chunk(&translation);

@@ -24,6 +24,7 @@ mod platform {
     const ERROR_ALREADY_EXISTS: u32 = 183;
     const MB_OK: u32 = 0;
     const MB_ICONINFORMATION: u32 = 0x40;
+    const MB_ICONWARNING: u32 = 0x30;
 
     /// 互斥体句柄：Drop 时关闭；创建失败时允许应用继续运行，不把用户挡在门外。
     pub(crate) struct Guard(Handle);
@@ -73,7 +74,13 @@ mod platform {
     }
 
     pub(crate) fn notify_running() {
-        let text: Vec<u16> = std::ffi::OsStr::new("Aimio-MD 已在运行，请使用已打开的窗口。")
+        message_box("Aimio-MD 已在运行，请使用已打开的窗口。", false);
+    }
+
+    /// 阻塞式系统消息框：窗口销毁后没有 UI 可提示的写盘失败用它兜底
+    /// (关窗前译文缓存落盘失败，审计 18·备忘)。
+    pub(crate) fn message_box(text: &str, warning: bool) {
+        let text: Vec<u16> = std::ffi::OsStr::new(text)
             .encode_wide()
             .chain(std::iter::once(0))
             .collect();
@@ -81,13 +88,18 @@ mod platform {
             .encode_wide()
             .chain(std::iter::once(0))
             .collect();
-        // SAFETY: 两个字符串都以 NUL 结尾；阻塞到用户点确定（仅第二实例启动时）。
+        // SAFETY: 两个字符串都以 NUL 结尾；阻塞到用户点确定。
         unsafe {
             MessageBoxW(
                 std::ptr::null_mut(),
                 text.as_ptr(),
                 caption.as_ptr(),
-                MB_OK | MB_ICONINFORMATION,
+                MB_OK
+                    | if warning {
+                        MB_ICONWARNING
+                    } else {
+                        MB_ICONINFORMATION
+                    },
             );
         }
     }
@@ -120,6 +132,8 @@ mod platform {
     }
 
     pub(crate) fn notify_running() {}
+
+    pub(crate) fn message_box(_text: &str, _warning: bool) {}
 }
 
-pub(crate) use platform::{Launch, acquire, notify_running};
+pub(crate) use platform::{Launch, acquire, message_box, notify_running};

@@ -34,6 +34,7 @@ workspace-rename-failed = Rename failed: { $error }
 workspace-delete-description = Move “{ $name }” to the { common-trash }?
 workspace-delete-folder-description = Move “{ $name }” and everything in it to the { common-trash }?
 workspace-delete-confirm = Move to { common-trash }
+workspace-delete-unsaved-warning = The open document “{$name}” has unsaved changes that will be lost (the { common-trash } only holds the saved version).
 workspace-delete-failed = Delete failed: { $error }
 workspace-move-failed = Move failed: { $error }
 workspace-move-exists = The target folder already has an item with that name.

@@ -125,16 +125,24 @@ pub fn plain(path: &Path) -> PathBuf {
 /// 解析**失败**的条目原样保留、按原字符串去重——网络盘离线、移动硬盘未挂载只是
 /// 暂时的，静默删掉会让用户下次启动找不到工作区，还得重新添加一遍。
 /// 列表有变化时返回 `true`，调用方据此把配置写回盘。
+///
+/// 本函数跑在**首帧同步路径**（审计 18·18）：UNC（`\\server\share`）在网络不可达时
+/// 每次 `canonicalize` 可阻塞数秒，几十条叠加就是长时间白屏——UNC 条目跳过
+/// `canonicalize`，只按字符串去重；本地路径照常规范化。
 pub fn normalize_config_paths(config: &mut Config) -> bool {
     let mut changed = false;
 
-    // 工作区：可达的规范化写法 + 按解析键去重；暂不可达的原样保留 + 按字符串去重。
+    // 工作区：可达的规范化写法 + 按解析键去重；暂不可达 / UNC 的原样保留 + 按字符串去重。
     let mut resolved = HashSet::new();
     let mut unresolved = HashSet::new();
     let normalized: Vec<String> = config
         .workspaces
         .iter()
         .filter_map(|entry| {
+            // UNC 在首帧同步路径不做系统调用（见函数注释）。
+            if entry.starts_with(r"\\") {
+                return unresolved.insert(entry.clone()).then(|| entry.clone());
+            }
             let path = absolute(&native(Path::new(entry)));
             match std::fs::canonicalize(&path) {
                 Ok(key) => resolved.insert(key).then(|| path.display().to_string()),
@@ -155,6 +163,9 @@ pub fn normalize_config_paths(config: &mut Config) -> bool {
         .recent
         .iter()
         .filter_map(|item| {
+            if item.path.starts_with(r"\\") {
+                return unresolved.insert(item.path.clone()).then(|| item.clone());
+            }
             let path = absolute(&native(Path::new(&item.path)));
             match std::fs::canonicalize(&path) {
                 Ok(key) => resolved.insert(key).then(|| RecentDocument {

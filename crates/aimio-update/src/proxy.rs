@@ -209,7 +209,10 @@ fn probe_socks5(addr: SocketAddr) -> bool {
         return false;
     }
     let mut reply = [0u8; 2];
-    stream.read_exact(&mut reply).is_ok() && reply[0] == 0x05
+    // 回 `[05, 0x00]` 才是「选中无认证」；要求用户名/密码的服务器回 `[05, 0xFF]`
+    // （无可接受方法，RFC 1928），把它当可用代理会让自动检测产出必然握手失败的
+    // 地址（审计 18·10。HTTP 侧同理由 CONNECT 407 不在白名单排除）。
+    stream.read_exact(&mut reply).is_ok() && reply[0] == 0x05 && reply[1] == 0x00
 }
 
 fn probe_http_connect(addr: SocketAddr) -> bool {
@@ -401,6 +404,24 @@ mod tests {
             Some(format!("socks5h://127.0.0.1:{socks_port}").as_str())
         );
         socks_thread.join().unwrap();
+
+        // 要求认证的 SOCKS5 回 `[05, 0xFF]`（无可接受方法）：不得判为可用代理
+        // （审计 18·10——选它必然握手失败）。
+        let auth_socks = TcpListener::bind("127.0.0.1:0").unwrap();
+        let auth_port = auth_socks.local_addr().unwrap().port();
+        let auth_thread = std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = auth_socks.accept() {
+                let mut buf = [0u8; 3];
+                let _ = stream.read_exact(&mut buf);
+                let _ = stream.write_all(&[0x05, 0xFF]);
+            }
+        });
+        assert_eq!(
+            probe_port(auth_port, true),
+            None,
+            "auth-required socks5 must be rejected"
+        );
+        auth_thread.join().unwrap();
 
         // 模拟 HTTP 代理端口（不识别 SOCKS5，对 CONNECT 回 405——代理的典型拒绝响应）。
         let http = TcpListener::bind("127.0.0.1:0").unwrap();

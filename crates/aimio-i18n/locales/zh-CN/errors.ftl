@@ -5,6 +5,7 @@ errors-provider-where-config-file = 在 { $path } 填入 provider 的 base_url /
 errors-provider-where-env = 设置 AIMIO_MD_API_KEY / AIMIO_MD_BASE_URL / AIMIO_MD_MODEL
 errors-config-dir-unavailable = 配置目录不可用（缺少 APPDATA / HOME 环境变量），已用内置默认值
 errors-config-read-failed = 配置读取失败（已用内置默认值）：{ $error }
+    坏文件已原样备份为配置目录下的 config.json.bad，排查或手工恢复后可改回 config.json。
 errors-config-write-failed = 配置写入失败：{ $error }
 errors-cancelled = 已中断
 errors-not-configured = 未配置 provider：{ $detail }

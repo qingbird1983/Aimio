@@ -14,6 +14,11 @@ use cpui::Ui;
 
 use crate::app::App;
 
+/// 选区翻译事件:(发起时的选区尾, 发起时的内容快照, 译文或失败原因)。
+/// 快照整体比对而非只比长度——等长编辑也会让偏移失效(审计 18·4)。
+pub(crate) type SelectionPayload = (usize, String, Result<String, String>);
+pub(crate) type SelectionReceiver = std::sync::mpsc::Receiver<SelectionPayload>;
+
 /// 选区的包裹方案:返回 (操作字节范围, 替换文本, 操作后的选区)。
 ///
 /// 选区紧贴一对相同标记时视为已包裹 → 解包裹;空选区 → 插入成对标记、光标落中间;
@@ -124,9 +129,9 @@ impl App {
             return;
         };
         let tail = selection.end;
-        // 发起时的内容快照:落地时长度对不上(等待期间编辑过)就整体丢弃,
-        // 译文不能按旧偏移插进已改动的正文。
-        let content_len = self.editor.len();
+        // 发起时的内容快照（审计 18·4）：落地时整体比对不等就丢弃——只比长度挡不住
+        // 「删一处又加一处」的等长编辑，译文会按旧偏移插进无关位置、保存后写坏原文。
+        let content_snapshot = self.editor.clone();
         let (tx, rx) = std::sync::mpsc::channel();
         self.selection_rx = Some(rx);
         let waker = ui.waker();
@@ -136,7 +141,7 @@ impl App {
             let result = provider
                 .translate(&request, &cancel, &mut |_| {})
                 .map_err(|error| crate::i18n::provider_error(&error));
-            let _ = tx.send((tail, content_len, result));
+            let _ = tx.send((tail, content_snapshot, result));
             waker.wake();
         });
     }
@@ -146,7 +151,7 @@ impl App {
         let Some(rx) = self.selection_rx.as_ref() else {
             return;
         };
-        let (tail, content_len, result) = match rx.try_recv() {
+        let (tail, content_snapshot, result) = match rx.try_recv() {
             Ok(value) => value,
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
@@ -157,8 +162,8 @@ impl App {
         self.selection_rx = None;
         match result {
             Ok(translation) => {
-                // 等待期间文档编辑过:偏移已不可信,丢弃(静默;原文未被触碰)。
-                if self.editor.len() != content_len {
+                // 等待期间文档编辑过(含等长编辑):偏移已不可信,丢弃(静默;原文未被触碰)。
+                if self.editor != content_snapshot {
                     return;
                 }
                 let at = if self.editor.is_char_boundary(tail) {
@@ -247,7 +252,8 @@ mod tests {
         app.saved_text = String::new();
         let (tx, rx) = std::sync::mpsc::channel();
         app.selection_rx = Some(rx);
-        tx.send((5, 5, Ok("你好".to_owned()))).expect("send");
+        tx.send((5, "Hello".to_owned(), Ok("你好".to_owned())))
+            .expect("send");
         app.poll_selection();
         assert_eq!(app.editor, "Hello\n\n你好");
         assert!(app.dirty);
@@ -264,12 +270,13 @@ mod tests {
             None,
             None,
         );
-        // 发起时内容 5 字节;落地时文档已编辑变长:旧偏移不可信,整体丢弃。
+        // 发起时快照是 "Hello";落地时文档已编辑变长:旧偏移不可信,整体丢弃。
         app.editor = "Hello, brave new world".to_owned();
         app.saved_text = "Hello".to_owned();
         let (tx, rx) = std::sync::mpsc::channel();
         app.selection_rx = Some(rx);
-        tx.send((5, 5, Ok("你好".to_owned()))).expect("send");
+        tx.send((5, "Hello".to_owned(), Ok("你好".to_owned())))
+            .expect("send");
         app.poll_selection();
         assert_eq!(
             app.editor, "Hello, brave new world",
@@ -345,5 +352,30 @@ mod tests {
         // 单反引号包裹的选区再按 `**` 包裹:不是解包裹,是加粗。
         let (_, text, _) = plan(value, 3..5, "**");
         assert_eq!(text, "**cd**");
+    }
+
+    /// 等长编辑也要丢弃:旧守卫只比字节数,「删一处又补一处」会让译文插进
+    /// 无关位置、保存后写坏原文(审计 18·4)。
+    #[test]
+    fn equal_length_edits_still_drop_a_stale_selection() {
+        let mut app = crate::app::App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        app.editor = "Hello".to_owned();
+        app.saved_text = "Hello".to_owned();
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.selection_rx = Some(rx);
+        // 快照与现 editor 字节数相同(5 == 5),内容不同:旧守卫放行、新守卫丢弃。
+        tx.send((5, "01234".to_owned(), Ok("!!".to_owned())))
+            .expect("send");
+        app.poll_selection();
+        assert_eq!(app.editor, "Hello", "equal-length edits must still drop");
+        assert!(!app.dirty);
+        assert!(app.selection_rx.is_none());
     }
 }

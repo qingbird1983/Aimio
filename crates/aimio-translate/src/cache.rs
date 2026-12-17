@@ -141,6 +141,8 @@ impl TranslationCache {
     /// （当前文档正在用的）无论多少都保留。不同 scope 互不挤占。
     ///
     /// 只约束历史残留，不约束正在显示的译文——所以当前文档超过上限时也不会被删。
+    /// 已知取舍（审计 18·备忘）：非保留条目按**字典序**保留（非 LRU）——单用户桌面
+    /// 每 scope 1000 条本就宽裕，按写入顺序保留需要给条目加时间戳，成本大于收益。
     pub fn prune(&mut self, keep_keys: &[String], max_per_scope: usize) {
         if self.entries.len() <= max_per_scope {
             return;
@@ -177,7 +179,8 @@ impl TranslationCache {
         }
     }
 
-    /// 条目数（所有作用域合计）。
+    /// 条目数（所有作用域合计）；仅测试断言用（审计 18·20）。
+    #[cfg(test)]
     pub fn len(&self) -> usize {
         self.entries.len()
     }

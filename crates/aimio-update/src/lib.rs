@@ -43,11 +43,6 @@ pub(crate) fn user_agent() -> String {
     format!("Aimio/{}", current_version())
 }
 
-/// 默认下载目录：`%TEMP%\Aimio-update`（下载失败 / 中断时半成品可整体清理）。
-pub fn default_download_dir() -> std::path::PathBuf {
-    std::env::temp_dir().join("Aimio-update")
-}
-
 /// 更新通道失败集合。
 #[derive(Debug)]
 pub enum UpdateError {

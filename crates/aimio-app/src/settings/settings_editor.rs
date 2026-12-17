@@ -348,6 +348,11 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                         request = Some(Request::Test);
                                     }
                                 });
+                                // 明文存储的事实要让人看见(审计 18·备忘):避免落盘走环境变量。
+                                ui.text(t!("settings-api-key-plain-hint"))
+                                    .text_size(small)
+                                    .text_color(muted)
+                                    .truncate();
                             });
 
                             // 高级设置:折叠名称 / 地址 / 环境变量名 / 协议。

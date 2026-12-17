@@ -50,8 +50,26 @@ pub(crate) fn spawn(
     ui: &mut cpui::Ui<'_>,
     work: impl FnOnce() -> ProbeEvent + Send + 'static,
 ) {
+    spawn_on(app, ui, Slot::Probe, work);
+}
+
+/// 结果通道落点(审计 18·9):目录更新与普通探测分流,互不覆盖。
+pub(crate) enum Slot {
+    Probe,
+    Catalog,
+}
+
+fn spawn_on(
+    app: &mut App,
+    ui: &mut cpui::Ui<'_>,
+    slot: Slot,
+    work: impl FnOnce() -> ProbeEvent + Send + 'static,
+) {
     let (tx, rx) = std::sync::mpsc::channel();
-    app.probe_rx = Some(rx);
+    match slot {
+        Slot::Probe => app.probe_rx = Some(rx),
+        Slot::Catalog => app.catalog_rx = Some(rx),
+    }
     let waker = ui.waker();
     std::thread::spawn(move || {
         let event = work();
@@ -115,8 +133,13 @@ pub(crate) fn refresh_catalog(app: &mut App, ui: &mut cpui::Ui<'_>) {
     app.catalog_error = None;
     let proxy = crate::settings::settings_proxy::effective_proxy(app);
     let path = catalog_path();
-    spawn(app, ui, move || {
-        match aimio_translate::fetch_catalog(proxy.as_deref()) {
+    // 独立通道(审计 18·9):更新目录期间点「测试连接」不再覆盖本探测——
+    // 旧实现里目录结果会发进已被接管的通道,静默失败且按钮错误禁用。
+    spawn_on(
+        app,
+        ui,
+        Slot::Catalog,
+        move || match aimio_translate::fetch_catalog(proxy.as_deref()) {
             Ok((catalog, raw, _)) => {
                 if let Some(path) = &path {
                     if let Some(dir) = path.parent() {
@@ -127,8 +150,8 @@ pub(crate) fn refresh_catalog(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 ProbeEvent::Catalog(Ok(catalog))
             }
             Err(error) => ProbeEvent::Catalog(Err(error.to_string())),
-        }
-    });
+        },
+    );
 }
 
 /// 测试免费源(翻译页):发一句短翻译,结果写通知行(不写译文缓存)。
@@ -177,8 +200,26 @@ pub(crate) fn test_model(
     });
 }
 
-/// 每帧收割探测结果。
+/// 每帧收割探测结果(probe 与 catalog 两条通道分开收割,互不复位,审计 18·9)。
 pub(crate) fn poll(app: &mut App) {
+    if let Some(rx) = app.catalog_rx.as_ref() {
+        let mut events = Vec::new();
+        loop {
+            match rx.try_recv() {
+                Ok(event) => events.push(event),
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    // 目录线程 panic:`catalog_loading` 只由本通道解禁(发现 16a)。
+                    app.catalog_loading = false;
+                    app.catalog_rx = None;
+                    break;
+                }
+            }
+        }
+        for event in events {
+            handle(app, event);
+        }
+    }
     let Some(rx) = app.probe_rx.as_ref() else {
         return;
     };
@@ -188,75 +229,78 @@ pub(crate) fn poll(app: &mut App) {
             Ok(event) => events.push(event),
             Err(std::sync::mpsc::TryRecvError::Empty) => break,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                // 探测线程 panic:结果永不到达,编辑对话框的「测试中/拉取中」不能永挂;
-                // 模型页「更新目录」按钮同理,一并解禁(发现 16a)。
+                // 探测线程 panic:结果永不到达,编辑对话框的「测试中/拉取中」不能永挂
+                // (发现 16a;目录状态归 catalog 通道管)。
                 if let Some(edit) = app.settings_edit.as_mut() {
                     edit.busy = None;
                 }
-                app.catalog_loading = false;
                 app.probe_rx = None;
                 break;
             }
         }
     }
     for event in events {
-        match event {
-            ProbeEvent::Models { target, result } => {
-                if target != DRAFT || app.settings_edit.is_none() {
-                    continue;
-                }
-                let (fetched, failure) = match result {
-                    Ok(ids) => (Some(ids), None),
-                    Err(error) => (None, Some(error)),
-                };
-                let mut empty = false;
-                if let Some(edit) = app.settings_edit.as_mut() {
-                    edit.busy = None;
-                    if let Some(ids) = fetched {
-                        merged_available(edit, ids);
-                        empty = edit.available.is_empty();
-                    }
-                }
-                if let Some(error) = failure {
-                    app.message = Some(
-                        t!("settings-fetch-models-failed", error = error.to_string()).to_string(),
-                    );
-                } else if empty {
-                    app.message = Some(t!("settings-fetch-models-empty").to_string());
+        handle(app, event);
+    }
+}
+
+/// 单个探测事件的落地。
+fn handle(app: &mut App, event: ProbeEvent) {
+    match event {
+        ProbeEvent::Models { target, result } => {
+            if target != DRAFT || app.settings_edit.is_none() {
+                return;
+            }
+            let (fetched, failure) = match result {
+                Ok(ids) => (Some(ids), None),
+                Err(error) => (None, Some(error)),
+            };
+            let mut empty = false;
+            if let Some(edit) = app.settings_edit.as_mut() {
+                edit.busy = None;
+                if let Some(ids) = fetched {
+                    merged_available(edit, ids);
+                    empty = edit.available.is_empty();
                 }
             }
-            ProbeEvent::Test { target, result } => {
-                if let Some(edit) = app.settings_edit.as_mut()
-                    && target == DRAFT
-                {
-                    edit.busy = None;
-                }
-                app.message = Some(match result {
-                    Ok((count, ms)) => {
-                        t!("settings-test-connection-ok", count = count, ms = ms as u64).to_string()
-                    }
-                    Err(error) => {
-                        t!("settings-test-connection-failed", error = error.to_string()).to_string()
-                    }
-                });
+            if let Some(error) = failure {
+                app.message =
+                    Some(t!("settings-fetch-models-failed", error = error.to_string()).to_string());
+            } else if empty {
+                app.message = Some(t!("settings-fetch-models-empty").to_string());
             }
-            ProbeEvent::Free(result) => {
-                app.message = Some(match result {
-                    Ok(text) => t!("settings-test-free-ok", text = text).to_string(),
-                    Err(error) => {
-                        t!("settings-test-connection-failed", error = error.to_string()).to_string()
-                    }
-                });
+        }
+        ProbeEvent::Test { target, result } => {
+            if let Some(edit) = app.settings_edit.as_mut()
+                && target == DRAFT
+            {
+                edit.busy = None;
             }
-            ProbeEvent::Catalog(result) => {
-                app.catalog_loading = false;
-                match result {
-                    Ok(catalog) => {
-                        app.catalog = catalog;
-                        app.catalog_error = None;
-                    }
-                    Err(error) => app.catalog_error = Some(error),
+            app.message = Some(match result {
+                Ok((count, ms)) => {
+                    t!("settings-test-connection-ok", count = count, ms = ms as u64).to_string()
                 }
+                Err(error) => {
+                    t!("settings-test-connection-failed", error = error.to_string()).to_string()
+                }
+            });
+        }
+        ProbeEvent::Free(result) => {
+            app.message = Some(match result {
+                Ok(text) => t!("settings-test-free-ok", text = text).to_string(),
+                Err(error) => {
+                    t!("settings-test-connection-failed", error = error.to_string()).to_string()
+                }
+            });
+        }
+        ProbeEvent::Catalog(result) => {
+            app.catalog_loading = false;
+            match result {
+                Ok(catalog) => {
+                    app.catalog = catalog;
+                    app.catalog_error = None;
+                }
+                Err(error) => app.catalog_error = Some(error),
             }
         }
     }
@@ -320,9 +364,10 @@ mod tests {
             None,
         );
         app.catalog_loading = true;
-        // 探测线程 panic:sender 消失,目录结果事件永不到达(16a)。
+        // 目录线程 panic:sender 消失,结果事件永不到达(16a)。目录状态只归
+        // catalog_rx 复位(审计 18·9:probe 分支不再越权复位)。
         let (tx, rx) = std::sync::mpsc::channel::<ProbeEvent>();
-        app.probe_rx = Some(rx);
+        app.catalog_rx = Some(rx);
         drop(tx);
 
         poll(&mut app);

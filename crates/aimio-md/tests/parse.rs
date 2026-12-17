@@ -265,7 +265,6 @@ fn frontmatter_is_its_own_block() {
 fn html_img_parses_as_html_block() {
     let doc = Document::parse("<img src=\"Icon.png\" alt=\"图标\" width=\"240\">").unwrap();
     let kinds: Vec<_> = doc.blocks().iter().map(Node::kind).collect();
-    println!("{kinds:?}");
     assert!(matches!(kinds[0], NodeKind::Html { .. }));
 }
 
@@ -372,13 +371,12 @@ fn highlight_keeps_nested_inline_markup() {
 }
 
 #[test]
-fn reference_and_footnote_definitions_resolve() {
+fn reference_definitions_resolve() {
     let source = "\
-[链接][Ref] 和 ![图][IMG] 与脚注[^Note]。
+[链接][Ref] 和 ![图][IMG]。
 
 [ref]: https://example.com \"标题\"
 [img]: img.png
-[^note]: 脚注正文
 ";
     let doc = Document::parse(source).unwrap();
     let link = doc.link_definition(" REF ").expect("link definition");
@@ -387,14 +385,35 @@ fn reference_and_footnote_definitions_resolve() {
     let image = doc.link_definition("img").expect("image definition");
     assert_eq!(image.url, "img.png");
     assert!(doc.link_definition("missing").is_none());
+}
 
-    let footnote = doc
-        .footnote_definition("NOTE")
-        .expect("footnote definition");
-    assert!(matches!(
-        footnote.kind(),
-        NodeKind::FootnoteDefinition { identifier, .. } if identifier == "note"
-    ));
-    assert_eq!(doc.slice(footnote), "[^note]: 脚注正文");
-    assert!(doc.footnote_definition("missing").is_none());
+/// 递归数树深(修复后树深有界,此递归安全)。
+fn tree_depth(node: &aimio_md::Node) -> usize {
+    1 + node.children().iter().map(tree_depth).max().unwrap_or(0)
+}
+
+/// 超深嵌套不再栈溢出杀进程,子树折叠后所有节点范围仍切回原文(审计 18·1)。
+#[test]
+fn deeply_nested_document_folds_instead_of_overflowing() {
+    let source = format!("{}x", "> ".repeat(1500));
+    let doc = Document::parse(&source).expect("deep document parses");
+    assert_eq!(doc.blocks().len(), 1);
+    assert!(tree_depth(doc.root()) <= 300, "tree depth must be bounded");
+    let mut stack = vec![doc.root()];
+    while let Some(node) = stack.pop() {
+        assert_eq!(doc.slice(node), &source[node.range()]);
+        stack.extend(node.children().iter());
+    }
+}
+
+/// 原始崩溃条件复现:2MiB 后台线程(宫格扫描的口径)解析 1500 层 blockquote。
+/// 修复前此测试让测试进程直接 `STATUS_STACK_OVERFLOW`(栈溢出不是 panic)。
+#[test]
+fn deep_parse_survives_a_small_stack_thread() {
+    let source = format!("{}x", "> ".repeat(1500));
+    let handle = std::thread::Builder::new()
+        .stack_size(2 * 1024 * 1024)
+        .spawn(move || Document::parse(&source).is_ok())
+        .expect("spawn");
+    assert!(handle.join().expect("worker must not crash the process"));
 }

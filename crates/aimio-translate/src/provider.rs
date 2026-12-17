@@ -60,6 +60,32 @@ impl std::fmt::Display for ProviderError {
     }
 }
 
+impl ProviderError {
+    /// 给失败原因追加位置说明（如 `(segment 3/120)`）：取消透传不变，其余变体把
+    /// 说明拼进人话字段——逐条请求的免费源在长单元中途失败时，用户至少能判断
+    /// 是限流还是整段被拒（审计 18·13）。
+    pub fn with_context(self, note: impl std::fmt::Display) -> Self {
+        match self {
+            ProviderError::Cancelled => ProviderError::Cancelled,
+            ProviderError::NotConfigured(detail) => {
+                ProviderError::NotConfigured(format!("{detail} ({note})"))
+            }
+            ProviderError::Status { code, reason } => ProviderError::Status {
+                code,
+                reason: Some(match reason {
+                    Some(reason) if !reason.trim().is_empty() => format!("{reason} ({note})"),
+                    _ => format!("({note})"),
+                }),
+            },
+            ProviderError::Http(detail) => ProviderError::Http(format!("{detail} ({note})")),
+            ProviderError::Protocol(detail) => {
+                ProviderError::Protocol(format!("{detail} ({note})"))
+            }
+            ProviderError::Unsupported => ProviderError::Unsupported,
+        }
+    }
+}
+
 impl std::error::Error for ProviderError {}
 /// 翻译 provider：同步接口，在后台线程里调用（网络只出现在本 crate，standards/01 §2）。
 pub trait TranslationProvider: Send + Sync {

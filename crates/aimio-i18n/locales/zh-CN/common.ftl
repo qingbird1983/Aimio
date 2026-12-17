@@ -4,6 +4,7 @@ common-title-read-failed = （读取失败）
 common-no-document-name = 未打开文档
 common-saved = 已保存
 common-save-failed = 保存失败：{ $error }
+common-save-external-change = 文件已在磁盘上被其他程序修改，直接保存会覆盖那些改动；请先「另存为」或关闭后重新打开。
 common-save-target-exists = 目标文件已存在，未覆盖。
 common-unsaved-title = 保存改动？
 common-unsaved-description = 「{ $name }」有未保存的改动。

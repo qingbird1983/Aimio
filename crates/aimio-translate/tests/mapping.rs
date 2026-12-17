@@ -191,7 +191,8 @@ fn cache_round_trips_through_disk() {
     let loaded = TranslationCache::load(&path).unwrap();
     assert_eq!(loaded, cache);
     assert_eq!(loaded.get("键一"), Some("译文一"));
-    assert_eq!(loaded.len(), 2);
+    assert_eq!(loaded.get("键二"), Some("译文二"));
+    assert!(!loaded.is_empty());
 
     std::fs::remove_file(&path).unwrap();
 }

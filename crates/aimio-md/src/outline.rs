@@ -54,6 +54,11 @@ fn collect_text(node: &Node, out: &mut String) {
         | NodeKind::InlineMath { value } => {
             out.push_str(value);
         }
+        // 图片标题走 alt：setext 标题 `![alt](x)\n===` 的 fallback 会把下划线
+        // 一并当源码拼进来（审计 18·19）。
+        NodeKind::Image { alt, .. } | NodeKind::ImageReference { alt, .. } => {
+            out.push_str(alt);
+        }
         _ => {}
     }
     for child in node.children() {
@@ -98,5 +103,15 @@ mod tests {
         let items = headings("##\n\n正文\n");
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].text, "");
+    }
+
+    #[test]
+    fn setext_image_heading_uses_the_alt_text() {
+        // `![alt](x.png)` + setext `===` 下划线：fallback 会把下划线当源码拼进来，
+        // 大纲文本应取 alt（审计 18·19）。
+        let items = headings("![示意图](x.png)\n===\n");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].depth, 1);
+        assert_eq!(items[0].text, "示意图");
     }
 }

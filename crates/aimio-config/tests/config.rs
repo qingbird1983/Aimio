@@ -355,16 +355,7 @@ fn non_numeric_version_is_rejected_instead_of_silently_migrated() {
     std::fs::write(&path, r#"{"version":"6","providers":[]}"#).unwrap();
 
     let error = Config::load(&path).unwrap_err();
-    assert!(
-        matches!(
-            error,
-            ConfigError::Version {
-                found: 0,
-                expected: FORMAT_VERSION
-            }
-        ),
-        "{error}"
-    );
+    assert!(matches!(error, ConfigError::VersionNotANumber), "{error}");
     // load 自己不写盘：坏文件原样保留（改名备份是调用方 boot.rs 的职责）。
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),
@@ -495,20 +486,6 @@ fn remembered_documents_are_capped() {
 }
 
 #[test]
-fn workspaces_are_added_once_and_removed_by_path() {
-    let mut config = Config::default();
-
-    assert!(config.add_workspace("F:/docs"));
-    assert!(!config.add_workspace("F:/docs"));
-    assert!(config.add_workspace("F:/notes"));
-    assert_eq!(config.workspaces, ["F:/docs", "F:/notes"]);
-
-    assert!(config.remove_workspace("F:/docs"));
-    assert!(!config.remove_workspace("F:/docs"));
-    assert_eq!(config.workspaces, ["F:/notes"]);
-}
-
-#[test]
 fn startup_uses_stable_literals() {
     let json = serde_json::to_string(&Config {
         startup: Startup::Library,
@@ -517,6 +494,63 @@ fn startup_uses_stable_literals() {
     .unwrap();
 
     assert!(json.contains(r#""startup":"library""#), "{json}");
+}
+
+/// 手改配置写错一个枚举值 / 数值溢出只回退该字段,整份配置不再报废换默认
+/// (审计 18·7:API key / 工作区 / 最近文档不因一个笔误「消失」)。
+#[test]
+fn a_bad_enum_value_degrades_that_field_instead_of_the_whole_config() {
+    let dir = std::env::temp_dir().join("aimio-md-config-lenient");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("lenient.json");
+
+    let mut good = Config {
+        theme: Theme::Dark,
+        rail_opacity: 88,
+        workspaces: vec!["F:/docs".to_owned()],
+        ..Config::default()
+    };
+    good.remember_document("F:/docs/doc.md", 1700000000);
+    std::fs::write(&path, serde_json::to_string(&good).unwrap()).unwrap();
+
+    // 逐个注入手改笔误:大写枚举、未知枚举、u8 溢出。每轮从干净基线重新生成,
+    // 笔误之间互不污染。
+    let baseline = serde_json::to_string(&good).unwrap();
+    for broken in [
+        r#""theme": "Dark""#,
+        r#""theme": "midnight""#,
+        r#""rail_opacity": 300"#,
+    ] {
+        let patched = match broken {
+            s if s.starts_with("\"theme\"") => {
+                let re = baseline.replace("\"theme\":\"dark\"", s);
+                assert_ne!(re, baseline, "{s}");
+                re
+            }
+            s => {
+                let anchor = format!("\"rail_opacity\":{}", good.rail_opacity);
+                let re = baseline.replace(&anchor, s);
+                assert_ne!(re, baseline, "{s}");
+                re
+            }
+        };
+        std::fs::write(&path, patched).unwrap();
+
+        let config = Config::load(&path).expect("a single bad value must not reject the config");
+        assert_eq!(
+            config.workspaces,
+            ["F:/docs"],
+            "{broken}: workspaces survive"
+        );
+        assert_eq!(config.recent.len(), 1, "{broken}: recent survives");
+        assert!(config.rail_opacity >= 40 && config.rail_opacity <= 100);
+        if broken.starts_with("\"rail_opacity\"") {
+            assert_eq!(config.theme, Theme::Dark, "{broken}: theme survives");
+        }
+    }
+
+    std::fs::remove_file(&path).unwrap();
+    std::fs::remove_dir(&dir).unwrap();
 }
 
 #[test]

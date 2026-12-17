@@ -26,11 +26,6 @@ impl Document {
     pub fn link_definition(&self, identifier: &str) -> Option<&LinkDefinition> {
         self.definitions.get(&normalize(identifier))
     }
-
-    /// 按标识符查找脚注定义 `[^id]: ...` 的 AST 节点。
-    pub fn footnote_definition(&self, identifier: &str) -> Option<&Node> {
-        find_footnote(self.root(), &normalize(identifier))
-    }
 }
 
 /// 遍历整棵树收集 `Definition` 节点,按规范化标识符建索引(同名取首个)。
@@ -67,17 +62,6 @@ fn normalize(identifier: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ")
         .to_lowercase()
-}
-
-fn find_footnote<'a>(node: &'a Node, wanted: &str) -> Option<&'a Node> {
-    if let NodeKind::FootnoteDefinition { identifier, .. } = node.kind()
-        && normalize(identifier) == wanted
-    {
-        return Some(node);
-    }
-    node.children()
-        .iter()
-        .find_map(|child| find_footnote(child, wanted))
 }
 
 #[cfg(test)]

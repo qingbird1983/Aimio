@@ -118,6 +118,7 @@ settings-attachment-audio = Audio
 settings-attachment-video = Video
 settings-advanced = Advanced
 settings-key-env = API key env var
+settings-api-key-plain-hint = The key is stored unencrypted in the local config file (config.json). Use an env var (next field) to keep it off disk.
 settings-add-service = Add service
 settings-filter-services = Filter services
 settings-api-key-section = Connect with an API key

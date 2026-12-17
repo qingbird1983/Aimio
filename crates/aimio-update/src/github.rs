@@ -117,6 +117,11 @@ pub fn parse_release(raw: &Value) -> Result<ReleaseInfo, UpdateError> {
         .get("browser_download_url")
         .and_then(Value::as_str)
         .ok_or(UpdateError::MissingField("browser_download_url"))?;
+    // 更新资产一律走 https 下载地址（审计 18·备忘）：digest 与资产同源、防不了
+    // 发布仓库被篡改，强制 https 至少保住传输层 TLS 这一道纵深。
+    if !url.starts_with("https://") {
+        return Err(UpdateError::MissingField("https download url"));
+    }
     let size = asset.get("size").and_then(Value::as_u64).unwrap_or(0);
     let sha256 = asset
         .get("digest")
@@ -150,9 +155,15 @@ pub fn is_installer(asset_name: &str) -> bool {
 }
 
 /// 资产名必须匹配发布 tag 的版本号，避免把旧版本安装包当成本次发布。
+///
+/// 命名约定以 [`INSTALLER_ASSET_SUFFIX`] 为唯一真源（审计 18·20：改约定只改一处）。
 fn is_installer_for(asset_name: &str, tag_version: &str) -> bool {
     let lower = asset_name.to_ascii_lowercase();
-    let expected = format!("aimio-{}-setup.exe", tag_version.to_ascii_lowercase());
+    let expected = format!(
+        "aimio-{}{}",
+        tag_version.to_ascii_lowercase(),
+        INSTALLER_ASSET_SUFFIX
+    );
     lower == expected
 }
 
@@ -248,6 +259,19 @@ mod tests {
         assert!(info.is_newer_than("0.1.0"));
         assert!(!info.is_newer_than("0.2.0"));
         assert!(!info.is_newer_than("1.0.0"));
+    }
+
+    /// 非 https 的下载地址直接拒绝（审计 18·备忘）：发布侧被篡改时至少保住 TLS。
+    #[test]
+    fn rejects_non_https_download_urls() {
+        let mut raw = release_fixture();
+        raw["assets"][0]["browser_download_url"] = serde_json::json!(
+            "http://github.com/qingbird1983/Aimio/releases/download/v0.2.0/aimio-0.2.0-setup.exe"
+        );
+        assert!(matches!(
+            parse_release(&raw),
+            Err(UpdateError::MissingField("https download url"))
+        ));
     }
 
     #[test]

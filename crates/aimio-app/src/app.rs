@@ -21,13 +21,6 @@ use crate::workspace::document::{self, Document};
 /// 侧栏可见所需的最小主区宽(原版 WINDOW_MIN_WIDTH = 480)。
 const SIDEBAR_MIN_MAIN: f32 = 480.;
 
-/// 在途解析的结果:代次 + 解析后的文档与派生数据。
-pub(crate) type ParseOutcome = crate::translate::Parsed;
-
-/// 在途扫描的结果:代次 + (工作区根, 扫描结果) 列表。
-pub(crate) type ScanResults =
-    std::sync::mpsc::Receiver<(u64, Vec<(PathBuf, crate::workspace::ScanOutcome)>)>;
-
 /// 主视图:文档 / 宫格 / 设置(文档与宫格属于资料库内容层;设置页覆盖主区)。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum MainView {
@@ -65,17 +58,6 @@ impl From<aimio_config::DefaultLayout> for Layout {
     }
 }
 
-/// 未保存确认确认后的落点:切换到另一篇,或关闭窗口。
-#[derive(Debug)]
-pub(crate) enum UnsavedProceed {
-    Switch(PathBuf),
-    CloseWindow,
-}
-
-/// 选区翻译事件:(发起时的选区尾, 发起时的内容字节数, 译文或失败原因)。
-type SelectionPayload = (usize, usize, Result<String, String>);
-type SelectionReceiver = std::sync::mpsc::Receiver<SelectionPayload>;
-
 /// 应用主状态。单窗口单实例;字段按里程碑逐步加入,保持「声明即全部状态」。
 pub(crate) struct App {
     // ===== 启动(boot) =====
@@ -106,10 +88,13 @@ pub(crate) struct App {
     pub(crate) editor: String,
     /// 磁盘基线:dirty = 编辑器值 ≠ saved_text(内容比对,原版口径)。
     pub(crate) saved_text: String,
+    /// 载入时的磁盘 mtime:保存前比对,外部编辑器的改动不再被无警告覆盖(审计 18·3)。
+    pub(crate) loaded_mtime: Option<std::time::SystemTime>,
     /// 编辑器值上次比对后是否变化(避免每帧全串比较)。
     pub(crate) dirty: bool,
-    /// 未保存确认挂起的动作(切换目标 / 关窗),对话框确认后执行。
-    pub(crate) unsaved: Option<UnsavedProceed>,
+    /// 未保存确认挂起的动作(切换目标 / 关窗),对话框确认后执行
+    /// (落点枚举 `UnsavedProceed` 定义在 document.rs——唯一消费者)。
+    pub(crate) unsaved: Option<crate::workspace::document::UnsavedProceed>,
     /// 文件操作对话框(重命名 / 移动 / 删除确认),prompts.rs 每帧渲染。
     pub(crate) prompt: Option<crate::shell::prompts::Prompt>,
     /// 查找替换状态(编辑器渲染处消费)。
@@ -163,14 +148,15 @@ pub(crate) struct App {
     /// 原文代次:编辑器内容一变就 +1,作废全部在途解析与翻译。
     pub(crate) units_generation: u64,
     /// 在途解析的结果通道(单工作线程;收割后置 None)。
-    pub(crate) parse_rx: Option<std::sync::mpsc::Receiver<(u64, ParseOutcome)>>,
+    /// 在途解析结果:代次 + 解析后的文档与派生数据。
+    pub(crate) parse_rx: Option<std::sync::mpsc::Receiver<(u64, crate::translate::Parsed)>>,
     /// 解析在途时又收到新内容:落地后补跑一次(不为每次防抖叠加线程)。
     pub(crate) parse_pending: bool,
     /// 选区翻译的在途结果:(发起时的选区尾, 发起时的内容字节数, 译文或失败原因)。
     ///
     /// 内容快照用于落地校验:等待期间文档变过(长度对不上)就丢弃,译文不能
     /// 按旧偏移插进已改动的正文。
-    pub(crate) selection_rx: Option<SelectionReceiver>,
+    pub(crate) selection_rx: Option<crate::editor::editor_commands::SelectionReceiver>,
     /// 译文缓存与当前文档的缓存文件(配置目录按文档路径哈希)。
     pub(crate) cache: TranslationCache,
     pub(crate) cache_file: Option<PathBuf>,
@@ -233,8 +219,14 @@ pub(crate) struct App {
     pub(crate) catalog: aimio_translate::Catalog,
     pub(crate) catalog_loading: bool,
     pub(crate) catalog_error: Option<String>,
-    /// 设置页后台探测(测试连接 / 拉取模型 / 更新目录)的结果通道;每帧收割。
+    /// 宫格重建连续「无变化」次数:退避刷新 1s→…→16s(审计 18·12)。
+    pub(crate) gallery_idle_rebuilds: u32,
+    /// 设置页后台探测(测试连接 / 拉取模型)的结果通道;每帧收割。目录更新走
+    /// `catalog_rx` 独立通道——共用一个槽会被互相覆盖,目录结果静默丢失(审计 18·9)。
     pub(crate) probe_rx:
+        Option<std::sync::mpsc::Receiver<crate::settings::settings_probe::ProbeEvent>>,
+    /// models.dev 目录更新的专用结果通道(`catalog_loading` 只由它复位)。
+    pub(crate) catalog_rx:
         Option<std::sync::mpsc::Receiver<crate::settings::settings_probe::ProbeEvent>>,
     /// 代理设置的后台状态(自动检测 / 连通测试;见 settings_proxy)。
     pub(crate) proxy_ui: crate::settings::settings_proxy::ProxyUi,
@@ -246,9 +238,12 @@ pub(crate) struct App {
     pub(crate) gallery_thumbs: crate::gallery::thumb::SharedThumbStore,
     /// 当前目录的卡片缓存:(目录, 扫描代次, 语言, 构建时刻, 卡片)。
     pub(crate) gallery_cards: Option<(PathBuf, u64, aimio_i18n::Locale, f64, Vec<Card>)>,
-    /// 宫格周期刷新的后台任务(单在途):过期卡片续用,结果落地帧替换(审计 13·28)。
-    pub(crate) gallery_rebuild_rx:
-        Option<std::sync::mpsc::Receiver<crate::gallery::rebuild::RebuildResult>>,
+    /// 宫格周期刷新的后台任务(单在途):过期卡片续用,结果落地帧替换(审计 13·28);
+    /// 附带续用基准(落地时比对判断「无变化」以驱动退避,审计 18·12)。
+    pub(crate) gallery_rebuild_rx: Option<(
+        std::sync::mpsc::Receiver<crate::gallery::rebuild::RebuildResult>,
+        Vec<Card>,
+    )>,
     /// 宫格滚动偏移(上一帧读取,用于只声明可见行)。
     pub(crate) gallery_scroll: f32,
     /// 宫格槽位布局过渡状态(W3:无限画布式槽位模型;切目录自动重置)。
@@ -280,8 +275,11 @@ pub(crate) struct App {
     pub(crate) sidebar_auto_hidden: bool,
     /// 扫描代次:工作区增删后 +1,丢弃在途扫描结果。
     pub(crate) scan_generation: u64,
-    /// 在途扫描的结果通道(单工作线程;收割后置 None)。
-    pub(crate) scan_rx: Option<ScanResults>,
+    /// 在途扫描的结果通道(单工作线程;收割后置 None)。在途扫描结果:
+    /// 代次 + (工作区根, 扫描结果) 列表。
+    #[allow(clippy::type_complexity)]
+    pub(crate) scan_rx:
+        Option<std::sync::mpsc::Receiver<(u64, Vec<(PathBuf, crate::workspace::ScanOutcome)>)>>,
     /// 扫描在途时又收到重扫请求:落地后补跑一次。
     pub(crate) scan_pending: bool,
     /// 侧栏宽度最近一次变化的时间(elapsed 秒);350ms 无变化即落盘配置。
@@ -354,6 +352,7 @@ impl App {
             .collect();
         let active_workspace = workspaces.first().cloned();
         let dirty = false;
+        let loaded_mtime = None;
         let layout = config.default_layout.into();
         let sidebar_width = config.sidebar_width as f32;
         // models.dev 目录:启动只读缓存(原版同口径,不自动联网)。
@@ -377,6 +376,7 @@ impl App {
             editor: String::new(),
             saved_text: String::new(),
             dirty,
+            loaded_mtime,
             unsaved: None,
             prompt: None,
             main_view: MainView::default(),
@@ -403,6 +403,8 @@ impl App {
             catalog_loading: false,
             catalog_error: None,
             probe_rx: None,
+            catalog_rx: None,
+            gallery_idle_rebuilds: 0,
             proxy_ui: Default::default(),
             find: crate::editor::find_replace::FindState::default(),
             editor_response: None,

@@ -77,14 +77,26 @@
 
     #[test]
     fn status_body_error_message_is_extracted() {
+        // 与免费源共用同一套提取（审计 18·20）：超集语义——除 `error.message` 外
+        // 也认 `error` 字符串与非 JSON 文本首行（部分网关返回纯文本错误体）。
         assert_eq!(
-            error_reason(br#"{"error":{"message":"Insufficient Balance"}}"#),
+            crate::free::error_reason(br#"{"error":{"message":"Insufficient Balance"}}"#),
             Some("Insufficient Balance".to_owned())
         );
-        assert_eq!(error_reason(br#"{"error":{"code":429}}"#), None);
-        assert_eq!(error_reason(br#"{"error":"bare string"}"#), None);
-        assert_eq!(error_reason(b"{not json"), None);
-        assert_eq!(error_reason(b"\xff\xfe\xfd"), None);
+        assert_eq!(
+            crate::free::error_reason(br#"{"error":"bare string"}"#),
+            Some("bare string".to_owned())
+        );
+        assert_eq!(
+            crate::free::error_reason(b"plain text error"),
+            Some("plain text error".to_owned())
+        );
+        assert_eq!(crate::free::error_reason(br#"{"error":{"code":429}}"#), None);
+        assert_eq!(
+            crate::free::error_reason(b"{not json"),
+            Some("{not json".to_owned())
+        );
+        assert_eq!(crate::free::error_reason(b"\xff\xfe\xfd"), None);
     }
 
     #[test]
@@ -248,4 +260,87 @@ fn protocol_error_quotes_a_truncated_data_sample() {
         message.chars().count()
     );
     assert!(message.contains('…'), "truncated samples carry an ellipsis");
+}
+
+/// 模拟「发完最后帧后既不发 `[DONE]` 也不关流」的网关：数据读尽后再读返回
+/// `WouldBlock`（不 EOF）。修复前这里会一直读到超时（审计 18·5）。
+struct NeverClosing<'a> {
+    data: std::io::Cursor<&'a str>,
+}
+
+impl std::io::Read for NeverClosing<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self.data.read(buf) {
+            Ok(0) => Err(std::io::Error::new(
+                std::io::ErrorKind::WouldBlock,
+                "gateway keeps the chunked stream open",
+            )),
+            ok => ok,
+        }
+    }
+}
+
+impl std::io::BufRead for NeverClosing<'_> {
+    fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+        unreachable!("read_sse_stream 走 BufReader，fill_buf 在包装层");
+    }
+    fn consume(&mut self, _: usize) {}
+}
+
+#[test]
+fn finish_reason_closes_the_stream_without_eof() {
+    let cancel = CancelToken::new();
+    let body = concat!(
+        "data: {\"choices\":[{\"delta\":{\"content\":\"完整译文\"}}]}\n",
+        "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n",
+    );
+    let reader = std::io::BufReader::new(NeverClosing {
+        data: std::io::Cursor::new(body),
+    });
+    // 修复前：见 finish_reason 不收尾，继续 fill_buf 撞上 WouldBlock → Err(Http)，
+    // 已生成的整段译文被丢弃；修复后：见即收尾，译文照常返回。
+    let out = read_sse_stream(reader, &cancel, &mut |_| {}).expect("finish_reason must finalize");
+    assert_eq!(out, "完整译文");
+}
+
+/// 逐字节投喂（强制 UTF-8 多字节字符跨 `fill_buf` 边界切开）：行聚合后转 UTF-8，
+/// 译文必须完整；流在 data 行中间 EOF 时必须报协议错误而不是静默丢字节（审计 18·14）。
+#[test]
+fn multibyte_chunks_split_across_read_boundaries_survive() {
+    let cancel = CancelToken::new();
+    let body = concat!(
+        "data: {\"choices\":[{\"delta\":{\"content\":\"你好，世界 🚀\"}}]}\n",
+        "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n",
+    );
+    let reader = std::io::BufReader::with_capacity(1, OneByteAtATime { data: body.as_bytes() });
+    let out = read_sse_stream(reader, &cancel, &mut |_| {}).unwrap();
+    assert_eq!(out, "你好，世界 🚀");
+}
+
+/// 流在 data 行中间 EOF：整行是残缺 JSON，必须报协议错误（不能把残行静默当完整）。
+#[test]
+fn eof_mid_data_line_is_a_protocol_error() {
+    let cancel = CancelToken::new();
+    let body = "data: {\"choices\":[{\"delta\":{\"conten";
+    let reader = std::io::BufReader::new(std::io::Cursor::new(body));
+    let result = read_sse_stream(reader, &cancel, &mut |_| {});
+    assert!(matches!(result, Err(ProviderError::Protocol(_))));
+}
+
+struct OneByteAtATime<'a> {
+    data: &'a [u8],
+}
+
+impl std::io::Read for OneByteAtATime<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        if self.data.is_empty() {
+            return Ok(0);
+        }
+        buf[0] = self.data[0];
+        self.data = &self.data[1..];
+        Ok(1)
+    }
 }

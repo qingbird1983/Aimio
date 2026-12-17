@@ -53,7 +53,8 @@ pub fn default_path() -> Option<PathBuf> {
 ///
 /// 只在应用启动路径调一次：目录已存在时也照扫（残留正来自上次会话），
 /// 但不能挂进 [`crate::Config::save`]——每次写盘附带一次目录遍历得不偿失。
-/// 目录不可用时返回 `None`（调用方按配置目录缺失口径处理），清扫失败一律忽略。
+/// 配置目录不可用时返回 `None`；`create_dir_all` 失败时目录路径仍原样返回
+/// （清扫失败一律忽略，后续写盘会再报真正的 IO 错误）。
 pub fn ensure_config_dir() -> Option<PathBuf> {
     let dir = config_dir()?;
     if std::fs::create_dir_all(&dir).is_ok() {

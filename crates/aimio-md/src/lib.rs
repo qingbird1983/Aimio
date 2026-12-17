@@ -79,7 +79,7 @@ impl Document {
             Err(payload) => return Err(ParseError::Panic(panic_message(payload.as_ref()))),
         };
         let whole = 0..source.len();
-        let mut root = Node::from_mdast(root, &whole, source);
+        let mut root = Node::from_mdast(root, &whole, source, 0);
         root.split_highlights(source);
         let definitions = crate::references::collect_definitions(&root);
         Ok(Document {

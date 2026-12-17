@@ -63,13 +63,11 @@ impl App {
 
     /// 删除用户数据目录里的全部译文缓存,并清空内存缓存(当前视图回到未翻译)。
     pub(crate) fn clear_translation_cache(&mut self) {
-        let result = match aimio_config::cache_dir() {
-            Some(dir) if dir.exists() => clear_cache_directory(&dir),
-            Some(_) => Ok(()),
-            None => match &self.document_path {
-                Some(document) => std::fs::remove_file(aimio_translate::legacy_cache_path(
-                    document,
-                ))
+        // legacy 文件(文档目录的 `<doc>.zh.cache.json`)在哪个分支都要删:留着的话
+        // `load_cache` 在新位置为空时回读它,旧译文在下次打开文档时全部「复活」,
+        // 清除功能名不副实(审计 18·6)。NotFound 视为没有 legacy。
+        let legacy = match &self.document_path {
+            Some(document) => std::fs::remove_file(aimio_translate::legacy_cache_path(document))
                 .or_else(|error| {
                     if error.kind() == std::io::ErrorKind::NotFound {
                         Ok(())
@@ -77,8 +75,12 @@ impl App {
                         Err(error)
                     }
                 }),
-                None => Ok(()),
-            },
+            None => Ok(()),
+        };
+        let result = match aimio_config::cache_dir() {
+            Some(dir) if dir.exists() => clear_cache_directory(&dir).and(legacy),
+            Some(_) => legacy,
+            None => legacy,
         };
         match result {
             Ok(()) => {

@@ -127,11 +127,17 @@ fn render_prompt(app: &mut App, ui: &mut Ui<'_>, prompt: Prompt) -> Option<Promp
                 .and_then(|name| name.to_str())
                 .unwrap_or("")
                 .to_owned();
-            let description = if path.is_dir() {
-                t!("workspace-delete-folder-description", name = name).to_string()
+            let mut description = if path.is_dir() {
+                t!("workspace-delete-folder-description", name = &name).to_string()
             } else {
-                t!("workspace-delete-description", name = name).to_string()
+                t!("workspace-delete-description", name = &name).to_string()
             };
+            // 未保存警示（审计 18·2）：删除当前打开文档且有未保存编辑时明确告知。
+            if App::delete_needs_unsaved_warning(app, &path) {
+                description.push('\n');
+                description
+                    .push_str(&t!("workspace-delete-unsaved-warning", name = &name).to_string());
+            }
             let (mut confirmed, mut cancel) = (false, false);
             ui.dialog(KEY).title(t!("workspace-delete")).children(|ui| {
                 ui.text(description).muted();

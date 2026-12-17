@@ -282,6 +282,38 @@
 
 ### Fixed
 
+- **审计 18 全部 20 项修复（2026-12-17，Q-152，AI 自检 passed，待所有者实机验收）**：
+  发现清单见 [research/18](docs/design/research/18-ponytail-audit-2026-12-17.md)；新增回归测试 12 条。
+  - **进程崩溃面**：`aimio-md` 解析器 `from_mdast` 加树深上限（256），超深子树折叠为保留原文
+    range 的 `Other` 叶子——1500 层 blockquote（4KB 文件）曾让 2MiB 后台扫描线程直接
+    `STATUS_STACK_OVERFLOW` 杀死整个进程（栈溢出不是 panic，catch_unwind 拦不住）；2MiB 小栈
+    线程守护测试固化原始崩溃条件。
+  - **数据保护**：删除确认框对 dirty 的当前文档追加「未保存改动将一并丢失」警示（纯函数谓词 +
+    单测）；保存前比对载入 mtime，外部编辑器的改动不再被 Ctrl+S 无警告覆盖（`loaded_mtime`
+    基线随载入/保存/另存刷新 + 测试）；选区翻译落地改整快照比对，等长编辑不再让译文插错位置
+    （+ 等长守护测试）。
+  - **翻译链路**：SSE 见 `finish_reason` 即收尾（不关流的网关不再挂 120 秒后丢完整译文，
+    `WouldBlock` 假网关测试）；「清除译文缓存」两分支都删文档目录的 legacy 缓存（旧译文不再
+    复活）；Google 免费源逐条失败错误带段内进度（`segment k/N`）；微软源按 escape 膨胀上界
+    收紧 `MAX_TEXT_BYTES` 1600→900（密集 `<`/`&` 单条不再整批 400 + 预算测试）；LLM 源 64KiB
+    送译预检（超上下文段落给可诊断原因）。
+  - **配置与升级遗留**：偏好类枚举（Theme/Layout/Translation/Width/Startup/Engine/OutlineSide/
+    ProviderKind/Protocol）宽容反序列化 + `rail_opacity`/`reading_font_size` u8 溢出收敛
+    （手改一个值不再整份配置报废换默认，+ 注入测试）；`config.json.bad` 提示补恢复指引；
+    version 非数字报错文案不再误报「读到 0」；远程图片坏缓存解码失败即删（下次渲染自动重下）。
+  - **探测与检测**：models.dev 目录更新走独立 `catalog_rx` 通道（与「测试连接」互不覆盖，
+    catalog 不再静默失败）；SOCKS5 端口探测校验认证方法字节（要求认证的 `[05,0xFF]` 不再判
+    可用 + mock 测试）；读取失败的文档再次点击可重载（`Failed` 不再被相同路径短路）。
+  - **性能与冻结**：宫格重建连续无变化时刷新间隔 1s→2s→…→16s 退避（网络盘不再每秒一轮全量
+    walk）；首帧路径规范化对 UNC 条目跳过 `canonicalize`（断网启动不再数秒白屏）。
+  - **Lean 与备忘**：删除 `footnote_definition`/`find_footnote`、`Config::add_workspace`/
+    `remove_workspace`、`EchoProvider::default`、`TranslationCache::len`、`default_download_dir`
+    死代码；`status_error`/`error_reason` 双实现合一（free 版超集）；配置迁移函数改
+    `..Self::default()` 免三处手写；`is_installer_for` 接 `INSTALLER_ASSET_SUFFIX` 常量；
+    更新资产 URL 强制 https；`vendor_models` 改 host 边界匹配（`xopenai.com` 不再误配
+    `openai.com` + 边界测试）；设置页 API key 提示注明明文存储；关窗缓存落盘失败用系统消息框
+    告知（不再静默吞掉）；`node.rs` 4 处「math 不可达」失真注释修正；setext 图片标题大纲文本
+    取 alt（+ 测试）；`prune` 非 LRU 已知取舍写进文档注释。
 - **窗口壳拖动与阅读滚动位置修复（2026-12-17，已所有者实机验收）**：
   - 侧栏顶部顶栏空白区补 `.drag_window()`（`workspace/sidebar/mod.rs::render_header`）：所有页面
     的侧栏顶栏区域现在都能按住拖动窗口、双击最大化/还原；右栏顶栏保持原行为。

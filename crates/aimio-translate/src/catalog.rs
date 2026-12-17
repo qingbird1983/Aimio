@@ -253,26 +253,50 @@ pub fn save_cache(path: &Path, catalog: &Catalog, raw: &Value) -> Result<(), Cat
 /// 每行的上下文 / 输出 / 推理 / 附件也取自同一份目录。
 pub fn vendor_models(catalog: &Catalog, vendor_name: &str, base_url: &str) -> Vec<CatalogModel> {
     let name = normalize(vendor_name);
-    let base = normalize(base_url);
     catalog
         .models
         .iter()
         .filter(|entry| {
             let name_hit = !name.is_empty()
                 && (normalize(&entry.vendor_key) == name || normalize(&entry.vendor_name) == name);
-            let base_hit = !base.is_empty()
-                && entry.base_url.as_deref().is_some_and(|entry_base| {
-                    let entry_base = normalize(entry_base);
-                    !entry_base.is_empty()
-                        && (base.contains(&entry_base) || entry_base.contains(&base))
-                });
+            let base_hit = !base_url.is_empty()
+                && entry
+                    .base_url
+                    .as_deref()
+                    .is_some_and(|entry_base| hosts_match(base_url, entry_base));
             name_hit || base_hit
         })
         .cloned()
         .collect()
 }
 
-/// 归一化供应商 / 地址：小写、去非字母数字。
+/// 地址匹配按 **host** 判（审计 18·备忘）： host 全等或互为子域（`.` 边界对齐）。
+/// 此前的剥分隔符互含匹配会把 `xopenai.com` 误配到 `openai.com` 的官方模型上——
+/// `xopenaicom` 包含 `openaicom`，但两个 host 毫无从属关系。
+fn hosts_match(user_url: &str, entry_url: &str) -> bool {
+    let host = |url: &str| -> String {
+        let rest = url.split_once("://").map(|(_, rest)| rest).unwrap_or(url);
+        let authority = rest.split('/').next().unwrap_or_default();
+        authority
+            .rsplit_once(':')
+            .map(|(host, _)| host)
+            .unwrap_or(authority)
+            .to_ascii_lowercase()
+    };
+    let (user, entry) = (host(user_url), host(entry_url));
+    if user.is_empty() || entry.is_empty() {
+        return false;
+    }
+    user == entry
+        || user
+            .strip_suffix(&entry)
+            .is_some_and(|prefix| prefix.ends_with('.'))
+        || entry
+            .strip_suffix(&user)
+            .is_some_and(|prefix| prefix.ends_with('.'))
+}
+
+/// 归一化供应商名称：小写、去非字母数字。
 fn normalize(value: &str) -> String {
     value
         .chars()
@@ -416,5 +440,30 @@ mod tests {
         std::fs::write(&path, "{not json").unwrap();
         assert!(load_cache(&path).is_empty());
         std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn host_match_requires_a_domain_boundary() {
+        // 合法：host 全等 / 用户填根域 / 用户填子域。
+        assert!(hosts_match(
+            "https://api.deepseek.com/v1",
+            "https://api.deepseek.com"
+        ));
+        assert!(hosts_match(
+            "https://openai.com",
+            "https://api.openai.com/v1"
+        ));
+        assert!(hosts_match(
+            "https://api.openai.com/v1",
+            "https://openai.com"
+        ));
+        // 误配边界：`xopenai.com` 不是 `openai.com` 的从属域(审计 18·备忘)。
+        assert!(!hosts_match("https://xopenai.com", "https://openai.com"));
+        assert!(!hosts_match(
+            "https://notdeepseek.com",
+            "https://deepseek.com"
+        ));
+        // 端口与 scheme 不参与。
+        assert!(hosts_match("http://127.0.0.1:11434", "127.0.0.1"));
     }
 }

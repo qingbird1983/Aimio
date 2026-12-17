@@ -111,10 +111,10 @@ pub(crate) fn status_error(response: ureq::http::Response<ureq::Body>, code: u16
     }
 }
 
-/// 从免费源错误响应提取原因：
+/// 从错误响应提取原因（免费源与 OpenAI 兼容端点共用，审计 18·20）：
 /// - JSON 的 `error.message` / `error` 字符串 / 顶层 `message`；
 /// - 非 JSON 文本取首个非空行（截断到 160 字）；HTML 错误页返回 `None`（只有状态码人话）。
-fn error_reason(body: &[u8]) -> Option<String> {
+pub(crate) fn error_reason(body: &[u8]) -> Option<String> {
     let text = std::str::from_utf8(body).ok()?.trim();
     if text.is_empty() {
         return None;

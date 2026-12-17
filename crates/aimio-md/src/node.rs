@@ -15,8 +15,9 @@ pub enum Align {
 
 /// 节点种类：块 / 行内 / 样式段，数据随变体携带。
 ///
-/// 建模范围 = CommonMark + GFM（`ParseOptions::gfm()` 开启的构造），
-/// 未建模的节点（MDX / frontmatter 等未开启构造）归入 [`NodeKind::Other`]。
+/// 建模范围 = CommonMark + GFM（`ParseOptions::gfm()` 开启的构造）加 frontmatter
+/// 与 math（`lib.rs` 显式开启），未建模的节点（MDX / Toml 等未开启构造）归入
+/// [`NodeKind::Other`]。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NodeKind {
     // 块级
@@ -43,7 +44,7 @@ pub enum NodeKind {
     Yaml {
         value: String,
     },
-    /// 预留：`ParseOptions::gfm()` 不构造 math 节点，启用 math 支持时才有值。
+    /// 块级公式 `$$…$$`（math_flow 特性）。
     Math {
         value: String,
     },
@@ -79,7 +80,7 @@ pub enum NodeKind {
     InlineCode {
         value: String,
     },
-    /// 预留：`ParseOptions::gfm()` 不构造 inline math 节点，启用 math 支持时才有值。
+    /// 行内公式 `$…$`（math_text 特性）。
     InlineMath {
         value: String,
     },
@@ -149,11 +150,30 @@ impl Node {
     }
 
     /// 把 mdast 节点转成自有节点；`fallback` 用于解析库未给 position 的节点。
-    pub(crate) fn from_mdast(node: mdast::Node, fallback: &Range<usize>, source: &str) -> Self {
+    ///
+    /// 递归深度受 [`MAX_TREE_DEPTH`] 约束：超深子树折叠为保留原文范围的
+    /// [`NodeKind::Other`] 叶子。栈溢出不是 panic（catch_unwind 拦不住，审计 18·1），
+    /// 树深有界后本 crate 的全部递归（from_mdast / split_highlights / outline /
+    /// 递归 drop）都在固定栈预算内。
+    pub(crate) fn from_mdast(
+        node: mdast::Node,
+        fallback: &Range<usize>,
+        source: &str,
+        depth: usize,
+    ) -> Self {
         let range = node.position().map_or_else(
             || fallback.clone(),
             |position| clamp(position.start.offset..position.end.offset, source),
         );
+        if depth > MAX_TREE_DEPTH {
+            // 折叠为叶子：渲染侧 md_view 有 `_ =>` 通配臂，翻译侧 unit.rs 把
+            // Other 当原文保留，两侧都承接得住；原文内容不受影响（按 range 切片）。
+            return Node {
+                kind: NodeKind::Other,
+                range,
+                children: Vec::new(),
+            };
+        }
         let (kind, children) = match node {
             mdast::Node::Root(x) => (NodeKind::Root, x.children),
             mdast::Node::Paragraph(x) => (NodeKind::Paragraph, x.children),
@@ -181,7 +201,7 @@ impl Node {
                 },
                 Vec::new(),
             ),
-            // 预留：gfm() 不构造 math 节点，此臂当前不可达；启用 math 支持时生效。
+            // 块级公式：math_flow 已开启（lib.rs），`$$…$$` 产出此节点。
             mdast::Node::Math(x) => (NodeKind::Math { value: x.value }, Vec::new()),
             mdast::Node::Yaml(x) => (NodeKind::Yaml { value: x.value }, Vec::new()),
             mdast::Node::ThematicBreak(_) => (NodeKind::ThematicBreak, Vec::new()),
@@ -215,7 +235,7 @@ impl Node {
             mdast::Node::Emphasis(x) => (NodeKind::Emphasis, x.children),
             mdast::Node::Delete(x) => (NodeKind::Delete, x.children),
             mdast::Node::InlineCode(x) => (NodeKind::InlineCode { value: x.value }, Vec::new()),
-            // 预留：gfm() 不构造 inline math 节点，此臂当前不可达；启用 math 支持时生效。
+            // 行内公式：math_text 已开启（lib.rs），`$…$` 产出此节点。
             mdast::Node::InlineMath(x) => (NodeKind::InlineMath { value: x.value }, Vec::new()),
             mdast::Node::Break(_) => (NodeKind::Break, Vec::new()),
             mdast::Node::Link(x) => (
@@ -255,7 +275,7 @@ impl Node {
                 },
                 Vec::new(),
             ),
-            // MDX / frontmatter 构造未开启；保留范围与子节点，内容按原文切片取。
+            // MDX / Toml 等未开启构造；保留范围与子节点，内容按原文切片取。
             other => (
                 NodeKind::Other,
                 other.children().cloned().unwrap_or_default(),
@@ -263,7 +283,7 @@ impl Node {
         };
         let children = children
             .into_iter()
-            .map(|child| Node::from_mdast(child, &range, source))
+            .map(|child| Node::from_mdast(child, &range, source, depth + 1))
             .collect();
         Node {
             kind,
@@ -272,6 +292,10 @@ impl Node {
         }
     }
 }
+
+/// AST 树深上限（审计 18·1）：正常文档远低于此值；超过的子树折叠为 `Other` 叶子。
+/// 折叠阈值同时约束递归 drop 的栈开销。
+const MAX_TREE_DEPTH: usize = 256;
 
 /// 展平的行内片段：可切分的 `Text` 拆成文本区间与 `==` 标记；其余节点保持原样。
 enum Atom {
@@ -483,7 +507,7 @@ mod tests {
             })],
             position: None,
         });
-        let converted = Node::from_mdast(node, &(0..source.len()), source);
+        let converted = Node::from_mdast(node, &(0..source.len()), source, 0);
         assert_eq!(converted.range(), 0..source.len());
         assert_eq!(converted.children()[0].range(), 0..source.len());
     }

@@ -5,20 +5,25 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    BodyWidth, Config, DefaultLayout, DefaultTranslation, FORMAT_VERSION, Features, LocaleChoice,
-    ProviderKind, RAIL_OPACITY_DEFAULT, RAIL_OPACITY_MAX, RAIL_OPACITY_MIN, RecentDocument,
+    BodyWidth, Config, DefaultLayout, DefaultTranslation, LocaleChoice, ProviderKind,
+    RAIL_OPACITY_DEFAULT, RAIL_OPACITY_MAX, RAIL_OPACITY_MIN, RecentDocument,
     SIDEBAR_WIDTH_DEFAULT, Startup, Theme, TranslationEngine, clamp_sidebar_width,
 };
 
 /// 模型商接口协议。当前只支持 OpenAI 兼容；字段先落盘，后续加协议不必再改结构。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 pub enum Protocol {
     #[default]
-    #[serde(rename = "openai", alias = "open_ai")]
+    #[serde(rename = "openai")]
     OpenAi,
     #[serde(rename = "anthropic")]
     Anthropic,
 }
+
+crate::lenient::lenient_enum!(Protocol {
+    "openai" | "open_ai" => Protocol::OpenAi,
+    "anthropic" => Protocol::Anthropic,
+});
 
 /// 模型支持的附件类型（本期只落数据，UI 后续开放）。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -221,11 +226,9 @@ impl Config {
     /// `legacy_scope_model` 记住迁移出来的模型，只有它读旧缓存作用域。
     pub(crate) fn from_v1(v1: ConfigV1) -> Self {
         let mut config = Self {
-            version: FORMAT_VERSION,
             theme: v1.theme,
             language: v1.language,
             providers: Vec::new(),
-            features: Features::default(),
             workspaces: v1.workspaces,
             recent: v1.recent,
             startup: v1.startup,
@@ -234,17 +237,9 @@ impl Config {
             default_layout: v1.default_layout,
             default_translation: v1.default_translation,
             body_width: v1.body_width,
-            reading_font_size: crate::READING_FONT_SIZE_DEFAULT,
-            reading_line_height: crate::READING_LINE_HEIGHT_DEFAULT,
             sidebar_width: clamp_sidebar_width(v1.sidebar_width),
-            outline_side: crate::OutlineSide::default(),
-            shortcuts: std::collections::BTreeMap::new(),
-            opened_file_hides_sidebar: true,
-            scroll_sync: None,
-            updates: crate::UpdateSettings::default(),
-            proxy: crate::ProxySettings::default(),
-            show_status_bar: false,
-            reduce_motion: false,
+            // 其余字段迁移期恒等默认值；用结构更新语法免三处手写同步（审计 18·20）。
+            ..Self::default()
         };
 
         let old = v1.provider;

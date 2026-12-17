@@ -177,4 +177,27 @@ mod tests {
     fn unknown_entity_is_left_alone() {
         assert_eq!(decode_html("&unknown;"), "&unknown;");
     }
+
+    /// 密集 `<`/`&` 的单条在 escape 后也不得超批字符预算（审计 18·16：1→4/1→5
+    /// 膨胀可让不预切的 1600 字节单条顶过 4500 字符限整批 400）。预切预算
+    /// `MAX_TEXT_BYTES=900` 按膨胀上界收紧后，任一条 escape 后都贴线内。
+    #[test]
+    fn escaped_pieces_stay_within_the_batch_char_budget() {
+        for text in [
+            format!("a<{}", "<b".repeat(700)),
+            "amper&".repeat(200),
+            "汉字<混合&".repeat(180),
+        ] {
+            let prepared = prepare(&text);
+            for piece in prepared.texts() {
+                let escaped = escape_html(piece);
+                assert!(
+                    escaped.chars().count() <= MAX_BATCH_CHARS,
+                    "{}-byte piece escapes to {} chars",
+                    piece.len(),
+                    escaped.chars().count()
+                );
+            }
+        }
+    }
 }

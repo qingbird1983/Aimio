@@ -118,6 +118,7 @@ settings-attachment-audio = 音频
 settings-attachment-video = 视频
 settings-advanced = 高级设置
 settings-key-env = 环境变量名
+settings-api-key-plain-hint = key 明文保存在本机配置文件(config.json)中,不加密;也可改用环境变量(见下一项)避免落盘。
 settings-add-service = 添加服务
 settings-filter-services = 筛选服务
 settings-api-key-section = 用 API KEY 连接

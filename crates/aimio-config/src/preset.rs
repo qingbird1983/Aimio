@@ -1,9 +1,9 @@
 //! 内置模型商预设：种类与默认连接参数（设置页下拉顺序与填充值）。
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 /// 内置模型商预设。`Custom` 表示用户自己填地址与模型。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum ProviderKind {
     #[default]
@@ -12,6 +12,13 @@ pub enum ProviderKind {
     ZhipuGlm,
     Custom,
 }
+
+crate::lenient::lenient_enum!(ProviderKind {
+    "deepseek" => ProviderKind::DeepSeek,
+    "open_code_go" => ProviderKind::OpenCodeGo,
+    "zhipu_glm" => ProviderKind::ZhipuGlm,
+    "custom" => ProviderKind::Custom,
+});
 
 /// 模型商的默认连接参数。
 pub struct ProviderPreset {

@@ -208,6 +208,13 @@ impl App {
 
     // ── 删除 ───────────────────────────────────────────────────────────────────
 
+    /// 删除确认框是否要追加「未保存改动将一并丢失」警示(审计 18·2):目标是
+    /// 当前打开文档、有脏改动且确实是文件时成立——回收站只有磁盘版本,内存里的
+    /// 编辑内容删除后无处可寻。
+    pub(crate) fn delete_needs_unsaved_warning(app: &App, path: &Path) -> bool {
+        app.dirty && app.document_path.as_deref() == Some(path) && path.is_file()
+    }
+
     /// 删除到系统回收站,然后迁移状态;失败时原文件保持不动。
     pub(crate) fn perform_delete(&mut self, path: PathBuf) {
         // 目录进回收站前先收集子文档路径,成功后再清理对应缓存。
@@ -493,6 +500,35 @@ mod tests {
         app.image_base = from_dir.clone();
         app.rewrite_path_prefix(&from, &to);
         assert_eq!(app.image_base, to_dir);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// 删除当前文档且有脏改动时必须追加警示;不脏 / 删别的文件不警示(审计 18·2)。
+    #[test]
+    fn delete_warning_applies_only_to_the_dirty_open_document() {
+        let dir = std::env::temp_dir().join(format!("aimio-del-warn-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let doc = dir.join("doc.md");
+        std::fs::write(&doc, "content").unwrap();
+
+        let mut app = app();
+        app.document_path = Some(doc.clone());
+        app.dirty = true;
+        assert!(App::delete_needs_unsaved_warning(&app, &doc));
+
+        app.dirty = false;
+        assert!(
+            !App::delete_needs_unsaved_warning(&app, &doc),
+            "clean doc warns not"
+        );
+
+        let other = dir.join("other.md");
+        std::fs::write(&other, "x").unwrap();
+        app.dirty = true;
+        assert!(
+            !App::delete_needs_unsaved_warning(&app, &other),
+            "another path warns not"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 }
