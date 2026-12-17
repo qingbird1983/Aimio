@@ -190,7 +190,7 @@ fn task_checkbox_start(doc: &Document, item: &Node) -> Option<usize> {
     Some(item.range().start + relative)
 }
 
-/// 自绘任务框（ArcMD 口径：16z 方框圆角 4z；未完成细边 `task_border`，已完成填 `marker` 蓝 +
+/// 自绘任务框（ArcMD 口径：16z 方框圆角 4z；未完成细边 `task_border`，已完成填 `link` 浅蓝 +
 /// 白对勾）。描边走 `stroke_path` 保证四边等宽清晰。返回是否点击；点击由调用方记进 `links`
 /// （原文预览回写，译文视图忽略）。
 fn task_checkbox(ui: &mut Ui<'_>, checked: bool, colors: &ReadingStyle, label: &str) -> bool {
@@ -215,7 +215,8 @@ fn task_checkbox(ui: &mut Ui<'_>, checked: bool, colors: &ReadingStyle, label: &
         let y = ((line_height - size) / 2.0).max(0.0);
         let rect = Rect::new(x, y, size, size);
         if checked {
-            p.rounded(rect, radius, colors.marker);
+            // 实心块比细字更显饱和，用较轻的品牌蓝（link）追平序号文字观感。
+            p.rounded(rect, radius, colors.link);
             let mut check = cpui::Path::new();
             check
                 .move_to(x + size * 0.26, y + size * 0.52)

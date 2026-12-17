@@ -5,7 +5,7 @@
   不同且坐标落在半像素/亚像素上，栅格化后四边覆盖宽度不一致。
 - 修复：`preview/md_list.rs` 任务框改为 16z 方框 + 4z 圆角；未勾选用
   `Path::rounded_rect` + `p.stroke_path(StrokeStyle::new(stroke))` 画居中描边（路径向内缩
-  `stroke/2` 使外缘落在整数边界），四边等宽清晰；勾选填 `marker` 蓝 + Path 白对勾。
+  `stroke/2` 使外缘落在整数边界），四边等宽清晰；勾选填 `link` 浅蓝（实心块比细字更显饱和）+ Path 白对勾。
 - 预防：canvas 内画一致边框优先 `stroke_path`（支持圆角矩形与圆角连接），少用填色挖空；
   盒坐标尽量落在整数逻辑像素并保证 stroke 居中。
 - 验证：离屏 `shot` 裁切放大对照 `排版语法演示.md` 任务列表；workspace 测试全过。
