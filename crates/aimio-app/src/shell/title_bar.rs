@@ -195,17 +195,9 @@ fn sidebar_drag(app: &mut App, ui: &mut cpui::Ui<'_>, response: &cpui::Response)
     }
 }
 
-/// 窗口左上固定动作(覆盖侧栏,不随开合移动):侧栏开关 + 当前分组动作。
+/// 窗口左上固定动作(覆盖侧栏,不随开合移动):只留侧栏开关。
 ///
-/// 资料库内容显示「添加文件夹」;资料库概览改用分组行尾的 + 号;主页/设置隐藏;
-/// 宫格收起侧栏时隐藏添加(留给宫格页的 +)。
-fn shows_add(app: &App, sidebar: bool) -> bool {
-    match app.active_surface() {
-        ActiveSurface::LibraryContent => app.main_view != MainView::Gallery || sidebar,
-        ActiveSurface::LibraryOverview | ActiveSurface::Home | ActiveSurface::Settings => false,
-    }
-}
-
+/// 「添加文件夹」入口只在侧栏「资料库」分组行尾 `+`(Q-157 起顶栏不再重复)。
 fn left_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let window_width = ui.window_size().0;
     // 文档侧栏与设置导航共用同一个 sidebar_open / 宽度可见性判定。
@@ -225,20 +217,6 @@ fn left_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
             if crate::ui::components::sidebar_toggle_button(ui, !sidebar, hint).clicked() {
                 app.sidebar_open = !sidebar;
             }
-            if app.main_view == MainView::Settings {
-                // 设置页的返回入口在左下角(与侧栏底部「设置」同位置),左上只留侧栏开关。
-            } else if shows_add(app, sidebar) {
-                let add_hint = crate::shell::shortcuts::tooltip(
-                    &app.config,
-                    "add_folder",
-                    t!("workspace-add-folder"),
-                );
-                if crate::ui::components::toolbar_button(ui, IconName::FolderPlus, add_hint)
-                    .clicked()
-                {
-                    ui.show_file_dialog("add-folder", cpui::FileDialog::open_folder());
-                }
-            }
         });
 }
 
@@ -248,15 +226,8 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let sidebar = app.sidebar_visible(window_width);
     // 动作按可用宽度预算逐级让位(原版 render_title_actions 口径):
     // 先舍布局分段,再舍翻译组;窗控与面包屑优先。
-    // 侧栏收起时左上按钮组覆盖在主区顶栏上,留出内边距;宫格收起时添加按钮隐藏,
-    // 只留侧栏开关(52);其余页面留两个按钮(80)。
-    let pad = if sidebar {
-        10.
-    } else if shows_add(app, sidebar) {
-        80.
-    } else {
-        52.
-    };
+    // 侧栏收起时左上只有侧栏开关(覆盖在主区顶栏上),留出内边距 52。
+    let pad = if sidebar { 10. } else { 52. };
     let available = window_width - if sidebar { app.sidebar_width } else { 0. };
     let surface = app.active_surface();
     // 空态/概览/主页:布局 / 翻译 / 更多都无对象,整组隐藏,只留窗控。

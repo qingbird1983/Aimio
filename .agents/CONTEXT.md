@@ -2,7 +2,7 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-18（会话主题：**Q-156 设置页「显示」分区与显示格式筛选——已所有者实机验收；多格式选择器弹窗分类列表记 backlog**）
+- 更新：2026-12-18（会话主题：**Q-157 bug：顶栏左上移除重复的「添加文件夹」按钮——修复完成，待所有者实机验收**）
 
 ## 当前状态（对照 roadmap 看板）
 
@@ -25,10 +25,19 @@
     面板内按「文档类 / 图片类 / 代码类」三类分组列表勾选**（已记 roadmap §3.1 backlog，方案 §6/§11）。
   - 安装版（2026-12-18 验收后按新规则主动构建）：`dist/aimio-md-0.1.0-setup.exe`（6,662,322 字节；
     `cargo build --release -p aimio --locked` + `ISCC.exe installer\aimio-md.iss`；版本资源 0.1.0，未升版）。
+- **Q-157（2026-12-18 修复完成，待所有者实机验收）**：文档阅读页顶栏左上重复显示「添加文件夹」图标
+  （侧栏展开/收起都在）；入口已在侧栏「资料库」行尾 `+`。修复：`title_bar.rs` 删除 `shows_add` 与顶栏
+  添加文件夹按钮，`left_actions` 只留侧栏开关；侧栏收起时顶栏左侧内边距 `pad` 80 → 52；快捷键
+  Ctrl+Shift+O（`add_folder`）与资料库行尾 `+` 保留。新测 `tests/title_bar_actions.rs`（文档页展开/收起
+  侧栏均只剩 1 个左侧按钮）；亮色 shot 自查 `tmp/shots/q157-doc-topbar.png`；`cargo fmt` / `clippy -D warnings` /
+  `cargo test --workspace --locked` / `check-size` / `check-secrets` 通过；`pages.md`、`glossary.md`、
+  `specs/phase-8/00-sidebar-sections.md` 入口矩阵同步。验收通过后按规则主动构建安装版（默认仍 0.1.0）。
 
 ## 下一步（新会话从这里开工）
 
-1. **无待验收任务**；等所有者指派下一轮方向。**新规则**：今后功能/优化/修复经所有者验收合格后，
+1. **等所有者实机验收 Q-157**：打开文档阅读页，顶栏左上应只剩侧栏开关；按 Ctrl+] 收起侧栏也不出现
+   添加文件夹；添加文件夹只走资料库分组行尾 `+`（或快捷键 Ctrl+Shift+O）。验收通过后按规则主动构建
+   安装版（仍 0.1.0）并移入 roadmap 已完成表。**新规则**：功能/优化/修复经所有者验收合格后，
    **主动构建安装版**（`cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio-md.iss`）；
    无特别要求**默认不升级版本号**，升版本号须所有者明确通知（见 AGENTS.md 授权边界 / standards/05 §3）。
 2. Phase-8 剩余（待所有者安排）：布局/页面 UI 精修、50k 性能实测、阶段报告。
@@ -68,6 +77,9 @@
     显示名/卡片/打开链路；新格式默认不自动勾进已有配置。
   - `settings` 组体量最大（12 文件 / 3,727 行）；`app.rs` 598/600、`tree.rs` 584/600、`boot.rs` 575/600，
     再加内容前先拆/精炼；`docs/architecture/02-app-modules.md` 300/300 行（加行必须同步压行）。
+- **Q-157（顶栏动作）**：顶栏左上固定动作只允许侧栏开关（`title_bar::left_actions`）；「添加文件夹」入口
+  只在资料库分组行尾 `+`（`sidebar/tree.rs`）与快捷键 Ctrl+Shift+O，不要再挪回顶栏；`title_bar::bar`
+  左侧内边距 = 侧栏展开 10 / 收起 52。`toolbar_button` 仍供宫格动作与其它顶栏按钮使用。
 - **Q-155（已验收但仍有效）**：
   - 外部单文件入口只走 `boot::apply_startup` 文件分支与 `single_instance::poll_incoming` 的
     `App::open_external_file`；不要放回通用 `switch_to`。
