@@ -84,7 +84,9 @@
   外部代码按许可证纪律使用([standards/03](docs/design/standards/03-security.md))。
 - **授权边界**:**提交**在自测合格(门禁全连 + check-size + check-secrets)后主动执行,不必逐次询问
   (所有者授权,沿用原工程惯例);建分支、推送、开 PR、发布、改仓库设置仍须所有者明确要求该操作;
-  工具权限 ≠ 授权。
+  工具权限 ≠ 授权。**安装版**：功能、优化或修复经所有者验收合格后**主动构建安装版**（`cargo build --release
+  -p aimio --locked` → `ISCC.exe installer\aimio-md.iss` → `dist\aimio-md-{版本}-setup.exe`），不必询问；
+  无特别要求**默认不升级版本号**（沿用当前 Cargo / exe 版本），升级版本号须所有者明确通知。
 
 > 每条规则都挂执行器(机制 / 流程位置 / 疏导通道 / 显式纪律类);"为什么"在对应规范篇。
 > README 不逐轮改:仅重大变更(定位/架构/重要能力增删)或明显失真时修订——日常迭代只进 CHANGELOG 与 roadmap

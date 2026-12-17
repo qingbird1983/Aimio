@@ -22,6 +22,9 @@
 - 合并方式：merge 或 squash 皆可，但 merge commit 信息须保留分支语义。
 - 阶段里程碑：开工打 `phase-N.start`、验收通过打 `phase-N.end`（annotated tag，附一句话验收结论）。
 - 版本号：代码发布用 semver（`vX.Y.Z` tag）；文档里程碑沿用 CHANGELOG 的版本序列（§4）。
+- 安装版：功能、优化或修复经所有者验收合格后，**主动构建 Inno Setup 安装包**（不逐次询问；命令与产物见根
+  `AGENTS.md` 授权边界 + `installer/aimio-md.iss`，版本取自 exe 版本资源）。无特别要求**默认不升级版本号**；
+  升级版本号须所有者明确通知（改 workspace / 包版本后重新构建）。
 
 ## 4. CHANGELOG 义务（里程碑聚合制）
 

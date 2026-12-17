@@ -23,10 +23,14 @@
     `smoke_pages` 三新页；亮暗 shot 已自查（`tmp/shots/q156-*.png`）。
   - 验收备注（所有者）：当前一个格式直接勾选可接受；**未来多格式后格式选择器应改为按钮 + 弹窗面板，
     面板内按「文档类 / 图片类 / 代码类」三类分组列表勾选**（已记 roadmap §3.1 backlog，方案 §6/§11）。
+  - 安装版（2026-12-18 验收后按新规则主动构建）：`dist/aimio-md-0.1.0-setup.exe`（6,662,322 字节；
+    `cargo build --release -p aimio --locked` + `ISCC.exe installer\aimio-md.iss`；版本资源 0.1.0，未升版）。
 
 ## 下一步（新会话从这里开工）
 
-1. **无待验收任务**；等所有者指派下一轮方向。
+1. **无待验收任务**；等所有者指派下一轮方向。**新规则**：今后功能/优化/修复经所有者验收合格后，
+   **主动构建安装版**（`cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio-md.iss`）；
+   无特别要求**默认不升级版本号**，升版本号须所有者明确通知（见 AGENTS.md 授权边界 / standards/05 §3）。
 2. Phase-8 剩余（待所有者安排）：布局/页面 UI 精修、50k 性能实测、阶段报告。
 3. 悬挂项：图片覆盖精修另行开版；权限门禁/只读模式与设置页只读｜读写选择顺延至知识库阶段
    （见 Q-156 §6）；多格式查看与显示（`.txt`/图片/PDF）触发条件见 roadmap §3.1；**多格式落地时同时做
@@ -79,6 +83,7 @@
   Git Bash `bash scripts/check-size` / `check-secrets`（pwsh 里 `bash` 会落到 WSL，须用 Git 的
   `...\Git\bin\bash.exe`）。
 - 收尾三件套：重写 CONTEXT + 沉淀 pitfalls + check-size/check-secrets；提交在门禁全连后主动执行，
-  推送/发布/改设置须所有者明确要求。
+  推送/发布/改设置须所有者明确要求；**验收合格后主动构建安装版**（默认不升版本号，升版须所有者通知；
+  命令见 AGENTS.md 授权边界）。
 - 本机启动脚本在桌面 `Start-Aimio-Dev.bat`：会 `cargo build -p aimio` 再启动；运行中的 `aimio-md.exe`
   会锁住二进制，重启前须先关窗口与脚本窗口。
