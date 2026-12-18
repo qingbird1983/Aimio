@@ -46,7 +46,7 @@ pub(crate) fn rows(app: &mut App, ui: &mut Ui<'_>) {
                     .slider(&mut size, READING_FONT_SIZE_MIN..=READING_FONT_SIZE_MAX)
                     .step(1)
                     .w(SLIDER_WIDTH)
-                    .label(t!("settings-reading-font-size"))
+                    .aria_label(t!("settings-reading-font-size"))
                     .changed();
                 if changed {
                     app.config.reading_font_size = aimio_config::clamp_reading_font_size(size);
@@ -75,7 +75,7 @@ pub(crate) fn rows(app: &mut App, ui: &mut Ui<'_>) {
                     )
                     .step(0.1)
                     .w(SLIDER_WIDTH)
-                    .label(t!("settings-reading-line-height"))
+                    .aria_label(t!("settings-reading-line-height"))
                     .changed();
                 // 只在用户拖动后写回：默认值 1.625 不在 0.1 步进上，静止时不能被吸附吞成 1.6。
                 // 滑杆按步进吸附后的浮点值可能带尾差；落配置前归到一位小数。

@@ -26,6 +26,38 @@ mod workspace;
 /// 对外唯一入口(原版约定:lib.rs 只导出 `boot::run`)。
 pub use boot::run;
 
+/// 离屏/自检应用（与正式 App 同一状态；额外提供仅测试用的文件对话框注入钩子）。
+#[doc(hidden)]
+pub struct Offscreen(crate::app::App);
+
+impl cpui::App for Offscreen {
+    fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
+        cpui::App::ui(&mut self.0, ui);
+    }
+
+    fn paint(&mut self, tag: u32, frame: &mut cpui::Frame<'_>, rect: cpui::Rect) {
+        cpui::App::paint(&mut self.0, tag, frame, rect);
+    }
+
+    fn close_requested(&mut self, window: cpui::Window) -> bool {
+        cpui::App::close_requested(&mut self.0, window)
+    }
+}
+
+impl Offscreen {
+    /// 测试钩子：当前等待回答的文件对话框 key（如 `"open-file"`），无则 `None`。
+    #[doc(hidden)]
+    pub fn dialog_request(&self) -> Option<&'static str> {
+        self.0.dialogs.request()
+    }
+
+    /// 测试钩子：向在途 mock 对话框提交选择（下一帧由 `collect_results` 生效）。
+    #[doc(hidden)]
+    pub fn choose_file_dialog(&mut self, path: impl Into<std::path::PathBuf>) {
+        self.0.dialogs.answer(Some(path.into()));
+    }
+}
+
 /// 离屏自检入口(`examples/shot.rs`,ADR-0002):按页面名构造无窗口 App。
 /// 不属于对外 API;正式产物不使用。
 #[doc(hidden)]
@@ -34,8 +66,8 @@ pub fn offscreen(
     path: Option<std::path::PathBuf>,
     workspace: Option<std::path::PathBuf>,
     dark: bool,
-) -> impl cpui::App {
-    boot::offscreen(page, path, workspace, dark)
+) -> Offscreen {
+    Offscreen(boot::offscreen(page, path, workspace, dark))
 }
 
 /// 应用主题(离屏自检与实机同一套 token,截图才可信)。

@@ -61,7 +61,7 @@ pub fn open(
     workspace: Option<PathBuf>,
     dark: bool,
     size: (u32, u32),
-) -> Harness<impl cpui::App> {
+) -> Harness<aimio_app::Offscreen> {
     let setup = Setup::new()
         .size(size.0, size.1)
         .theme(aimio_app::theme(dark));

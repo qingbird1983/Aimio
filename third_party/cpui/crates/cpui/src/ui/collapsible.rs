@@ -239,8 +239,7 @@ impl<'a> Ui<'a> {
             let (sin, cos) = angle.sin_cos();
             let c = size / 2.0;
             let at = |x: f32, y: f32| (c + x * cos - y * sin, c + x * sin + y * cos);
-            // Local aimio-md patch: collapsible titles read as body ink.
-            let color = p.theme().foreground;
+            let color = p.theme().muted_foreground;
             p.line(at(-2.0, -4.0), at(2.0, 0.0), 1.5, color);
             p.line(at(2.0, 0.0), at(-2.0, 4.0), 1.5, color);
         })

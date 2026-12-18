@@ -82,8 +82,6 @@ impl<'a> Ui<'a> {
         let spec = TextSpec {
             text,
             font,
-            // Local aimio-md patch: regular text reads as body ink; secondary text opts
-            // into the lighter color with `.muted()`.
             color: self.text_color.unwrap_or(theme.foreground),
             wrap: !self.single_line,
             line_clamp: None,

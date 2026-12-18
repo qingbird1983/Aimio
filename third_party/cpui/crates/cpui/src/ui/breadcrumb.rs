@@ -229,8 +229,8 @@ impl Widget for BreadcrumbItem {
         if ui.activated(focused) {
             response.activate();
         }
-        // Local aimio-md patch: crumbs read as body ink; hover shows on the text itself.
-        let color = t.foreground;
+        let hover = ui.ctx.animate(id, 0, if response.hovered { 1.0 } else { 0.0 });
+        let color = t.muted_foreground.mix(t.foreground, hover);
         let style = part(&t, height).rounded(t.radius_sm).focus_ring(&t, ring).dimmed(&t, disabled);
         let node = ui.open(style, Content::Box);
         ui.interactive(id, node);

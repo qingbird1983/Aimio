@@ -42,8 +42,6 @@ pub struct Slider<'v, N> {
     step: Option<N>,
     width: Sizing,
     height: f32,
-    /// Local aimio-md patch: accessible name of the slider.
-    label: Option<String>,
 }
 
 impl<'a> Ui<'a> {
@@ -75,7 +73,6 @@ impl<'a> Ui<'a> {
             step: None,
             width: Sizing::FILL,
             height: THUMB,
-            label: None,
         };
         Element::new(self, slider)
     }
@@ -128,11 +125,6 @@ impl<N: Num> Element<'_, '_, Slider<'_, N>> {
     /// ```
     pub fn step(self, step: N) -> Self {
         self.with(|s| s.step = (step > N::from_f64(0.0)).then_some(step))
-    }
-
-    /// Local aimio-md patch: the slider's accessible name.
-    pub fn label(self, label: impl Into<String>) -> Self {
-        self.with(|s| s.label = Some(label.into()))
     }
 
     /// The width; a plain length is a fixed width.
@@ -273,7 +265,6 @@ impl<N: Num> Widget for Slider<'_, N> {
             step,
             width,
             height,
-            label,
         } = self;
         let disabled = ui.disabled;
         let (lo, hi) = N::bounds(&range);
@@ -305,13 +296,9 @@ impl<N: Num> Widget for Slider<'_, N> {
             p.rounded(Rect { w: x, ..track }, TRACK / 2.0, accent);
             thumb(p, x, accent, ring, hover);
         });
-        let name = label.map(|label| ui.push_text(label));
         if let Some(&(_, node)) = ui.ctx.widgets.last() {
             ui.focus_order(id, node);
             let access = ui.describe(id, node, accesskit::Role::Slider);
-            if let Some(name) = name {
-                access.label = name;
-            }
             let numeric = (value.to_f64(), start, hi.to_f64(), step.map(Num::to_f64));
             access.numeric = Some(numeric);
             access.disabled = disabled;

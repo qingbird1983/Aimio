@@ -86,9 +86,13 @@ fn open_file_shortcut_accepts_a_mocked_file_dialog_choice() {
         (1200, 800),
     );
 
-    let output = harness.shortcut(Shortcut::command('o'));
-    let (dialog_id, _dialog) = output.file_dialog.expect("Ctrl+O asks for an open dialog");
-    harness.ctx.input.file_dialog = Some((dialog_id, vec![second]));
+    let _ = harness.shortcut(Shortcut::command('o'));
+    assert_eq!(
+        harness.app.dialog_request(),
+        Some("open-file"),
+        "Ctrl+O asks for an open dialog"
+    );
+    harness.app.choose_file_dialog(second);
     harness.frame();
 
     common::wait_until(&mut harness, 3000, "second document loads", |h| {

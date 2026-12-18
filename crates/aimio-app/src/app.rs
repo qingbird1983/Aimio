@@ -95,6 +95,8 @@ pub(crate) struct App {
     /// 未保存确认挂起的动作(切换目标 / 关窗),对话框确认后执行
     /// (落点枚举 `UnsavedProceed` 定义在 document.rs——唯一消费者)。
     pub(crate) unsaved: Option<crate::workspace::document::UnsavedProceed>,
+    /// 系统文件对话框（ADR-0012，应用层 rfd + 线程回传）。
+    pub(crate) dialogs: crate::shell::dialogs::Dialogs,
     /// 文件操作对话框(重命名 / 移动 / 删除确认),prompts.rs 每帧渲染。
     pub(crate) prompt: Option<crate::shell::prompts::Prompt>,
     /// 查找替换状态(编辑器渲染处消费)。
@@ -363,6 +365,7 @@ impl App {
             dirty,
             loaded_mtime,
             unsaved: None,
+            dialogs: Default::default(),
             prompt: None,
             main_view: MainView::default(),
             active_section: crate::workspace::section::SectionId::Home,

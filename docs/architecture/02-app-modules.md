@@ -70,7 +70,7 @@ crates/aimio-app/src/
 ├── boot.rs                 启动链：参数 → 配置 → 工作区 → 首帧
 ├── single_instance.rs     进程单实例（平台壳）
 ├── shell/                  窗口壳
-│   ├── mod.rs
+│   ├── mod.rs · dialogs.rs 组入口 · 系统文件对话框（ADR-0012：rfd + 线程 + mpsc + Waker；mock 测试缝）
 │   ├── title_bar.rs        顶栏与根布局编排
 │   ├── menu.rs             菜单卡片与右键菜单
 │   ├── menu_actions.rs     菜单动作分发

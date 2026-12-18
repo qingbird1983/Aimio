@@ -7,18 +7,25 @@
 
 use std::ffi::OsString;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM, RECT};
+use windows_sys::Win32::System::Com::{
+    COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize,
+};
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::Controls::Dialogs::{
     CommDlgExtendedError, GetOpenFileNameW, GetSaveFileNameW, OFN_ALLOWMULTISELECT, OFN_EXPLORER,
     OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST, OPENFILENAMEW,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
+use windows_sys::Win32::UI::Shell::{
+    BFFM_INITIALIZED, BFFM_SETSELECTIONW, BIF_NEWDIALOGSTYLE, BIF_RETURNONLYFSDIRS, BROWSEINFOW,
+    SHBrowseForFolderW, SHGetPathFromIDListW,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DestroyWindow, EnumThreadWindows, GetPropW, GetWindowRect, IsWindowVisible,
-    RemovePropW, SetForegroundWindow, SetPropW, WS_EX_TOOLWINDOW, WS_POPUP,
+    RemovePropW, SendMessageW, SetForegroundWindow, SetPropW, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::Window;
@@ -28,6 +35,8 @@ use crate::platform::Done;
 
 /// UTF-16 units for the selected paths; a multiple selection holds all names.
 const BUFFER: usize = 32 * 1024;
+/// In UTF-16 units.
+const MAX_PATH: usize = 260;
 
 /// NUL-terminated UTF-16.
 fn wide(text: impl AsRef<std::ffi::OsStr>) -> Vec<u16> {
@@ -250,22 +259,50 @@ fn selected(buffer: &[u16], many: bool, file_offset: u16) -> Vec<PathBuf> {
         _ => parts,
     }
 }
+/// Selects the folder in `lpdata` on open.
+unsafe extern "system" fn select_initial(
+    window: HWND,
+    message: u32,
+    _: LPARAM,
+    data: LPARAM,
+) -> i32 {
+    if message == BFFM_INITIALIZED && data != 0 {
+        // SAFETY: `data` is `folder`'s NUL-terminated UTF-16, valid while the dialog is open.
+        unsafe { SendMessageW(window, BFFM_SETSELECTIONW, 1, data) };
+    }
+    0
+}
 
-/// Picks a folder with `IFileDialog`: the same explorer window as "Open file", not the old
-/// `SHBrowseForFolder` tree panel.
 fn folder(owner: HWND, dialog: &FileDialog) -> Option<Vec<PathBuf>> {
-    use windows::Win32::Foundation::HWND as WinHWND;
-    use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
-
-    // SAFETY: COM is initialized on this thread; the dialog and its items release themselves,
-    // and the shell allocates the display name, which is freed with `CoTaskMemFree`.
+    let title = dialog.title.as_ref().map(wide);
+    let directory = dialog.directory.as_deref().map(Path::as_os_str).map(wide);
+    let mut path = vec![0u16; MAX_PATH];
+    // SAFETY: shell APIs after initializing COM on this thread; zeroed structs are valid, strings
+    // live through the call, and the returned list is freed with `CoTaskMemFree`.
     unsafe {
-        let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
-        let picked = pick_folder(WinHWND(owner), dialog);
+        let com = CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32) >= 0;
+        let mut options: BROWSEINFOW = std::mem::zeroed();
+        options.hwndOwner = owner;
+        options.lpszTitle = title.as_ref().map_or(std::ptr::null(), |t| t.as_ptr());
+        options.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+        if let Some(directory) = &directory {
+            options.lpfn = Some(select_initial);
+            options.lParam = directory.as_ptr() as LPARAM;
+        }
+        let list = SHBrowseForFolderW(&options);
+        let found = !list.is_null() && SHGetPathFromIDListW(list, path.as_mut_ptr()) != 0;
+        if !list.is_null() {
+            CoTaskMemFree(list.cast());
+        }
         if com {
             CoUninitialize();
         }
-        Some(picked.into_iter().collect())
+        let length = path.iter().position(|&c| c == 0).unwrap_or(path.len());
+        // No folder: closed without choosing one.
+        Some(match found {
+            true => vec![PathBuf::from(OsString::from_wide(&path[..length]))],
+            false => Vec::new(),
+        })
     }
 }
 
@@ -327,42 +364,5 @@ mod tests {
     #[test]
     fn a_buffer_with_nothing_chosen_has_no_paths() {
         assert!(selected(&[0, 0], true, 0).is_empty());
-    }
-}
-
-/// The `IFileDialog` half of [`folder`]; `None` when cancelled or refused.
-unsafe fn pick_folder(
-    owner: windows::Win32::Foundation::HWND,
-    dialog: &FileDialog,
-) -> Option<PathBuf> {
-    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree};
-    use windows::Win32::UI::Shell::{
-        FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, FileOpenDialog, IFileDialog,
-        IShellItem, SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
-    };
-    use windows::core::HSTRING;
-
-    // SAFETY: the caller initialized COM; the nested `unsafe` blocks call the shell interfaces.
-    unsafe {
-        let shell: IFileDialog =
-            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
-        let options = shell.GetOptions().ok()?;
-        shell
-            .SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST)
-            .ok()?;
-        if let Some(title) = &dialog.title {
-            shell.SetTitle(&HSTRING::from(title.as_str())).ok()?;
-        }
-        if let Some(directory) = &dialog.directory {
-            let item: IShellItem =
-                SHCreateItemFromParsingName(&HSTRING::from(directory.as_os_str()), None).ok()?;
-            shell.SetFolder(&item).ok()?;
-        }
-        shell.Show(Some(owner)).ok()?;
-        let item = shell.GetResult().ok()?;
-        let name = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
-        let path = name.to_string().ok().map(PathBuf::from);
-        CoTaskMemFree(Some(name.0 as *const core::ffi::c_void));
-        path
     }
 }

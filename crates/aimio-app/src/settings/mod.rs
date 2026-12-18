@@ -217,7 +217,6 @@ fn content(app: &mut App, ui: &mut Ui<'_>) {
                         if app.settings_section == Section::Shortcuts {
                             let hint = t!("settings-shortcuts-search");
                             ui.text_input(&mut app.shortcut_query)
-                                .focus_ring(false)
                                 .placeholder(hint)
                                 .w(260.);
                         }

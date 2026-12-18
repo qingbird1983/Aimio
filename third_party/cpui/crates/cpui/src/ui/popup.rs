@@ -445,7 +445,6 @@ impl<'a> Ui<'a> {
             trigger: *trigger,
             side: Side::Bottom,
             align: Align::Start,
-            width: None,
         }
     }
 
@@ -1480,7 +1479,6 @@ pub struct DropdownMenu<'u, 'a> {
     trigger: Response,
     side: Side,
     align: Align,
-    width: Option<f32>,
 }
 
 impl<'a> DropdownMenu<'_, 'a> {
@@ -1508,7 +1506,7 @@ impl<'a> DropdownMenu<'_, 'a> {
     ///
     /// # Examples
     ///
-    /// ```no_run
+    /// ```
     /// # use cpui::Align;
     /// # cpui::doctest::show(move |ui| {
     /// let more = ui.button("More").response();
@@ -1519,14 +1517,6 @@ impl<'a> DropdownMenu<'_, 'a> {
     /// ```
     pub fn align(mut self, align: Align) -> Self {
         self.align = align;
-        self
-    }
-
-    /// A fixed width for the panel, in logical pixels; useful to match the width of the
-    /// trigger, as a select's list does. Without it the panel is at least `MENU_MIN_WIDTH`
-    /// and as wide as its items need.
-    pub fn width(mut self, width: f32) -> Self {
-        self.width = Some(width);
         self
     }
 
@@ -1547,7 +1537,6 @@ impl<'a> DropdownMenu<'_, 'a> {
     /// # });
     /// ```
     pub fn children<R>(self, f: impl FnOnce(&mut Ui<'a>) -> R) -> Option<R> {
-        let width = self.width;
         let ui = self.ui;
         let (id, anchor) = (self.trigger.id, self.trigger.last_rect);
         let toggle = ui.menu_toggle(&self.trigger, false);
@@ -1566,10 +1555,7 @@ impl<'a> DropdownMenu<'_, 'a> {
             align: self.align,
         }
         .following(id);
-        let style = move |s: Style| match width {
-            Some(width) => s.min_w(MENU_MIN_WIDTH).w(width).opacity(shown),
-            None => s.min_w(MENU_MIN_WIDTH).opacity(shown),
-        };
+        let style = |s: Style| s.min_w(MENU_MIN_WIDTH).opacity(shown);
         let (result, outcome) = ui.inert_unless(open, |ui| {
             ui.menu_panel(place, style, accesskit::Role::Menu, f)
         });

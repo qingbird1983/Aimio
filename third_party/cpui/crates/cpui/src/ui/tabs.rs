@@ -345,6 +345,7 @@ fn tab(
     let response = ui.respond(id);
     let t = ui.ctx.theme;
     let on = ui.ctx.animate(id, 0, if active { 1.0 } else { 0.0 });
+    let hover = ui.ctx.animate(id, 1, if response.hovered { 1.0 } else { 0.0 });
     let mut style = Style::row().px(t.spacing * 1.5).center().gap(CLOSE_GAP);
     if line {
         // Equal padding above the line keeps the text centered.
@@ -360,8 +361,7 @@ fn tab(
     // A disabled tab keeps its place for the bar to show it, and takes no pointer.
     ui.widget(id, node, disabled);
     let mut pressed = false;
-    // Local aimio-md patch: tab labels read as body ink; state shows on the underline/fill.
-    let color = t.foreground;
+    let color = t.muted_foreground.mix(t.foreground, hover).mix(t.foreground, on);
     let mut label = |ui: &mut Ui<'_>| {
         ui.text_leaf_range(text.clone(), t.font_size, color, false);
         if closable {

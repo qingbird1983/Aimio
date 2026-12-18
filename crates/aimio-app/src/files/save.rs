@@ -28,11 +28,10 @@ impl App {
             .and_then(|name| name.to_str())
             .unwrap_or("untitled.md")
             .to_owned();
-        ui.show_file_dialog(
-            "save-as",
-            cpui::FileDialog::save_file()
-                .filter("Markdown", &["md", "markdown"])
-                .file_name(name),
+        self.dialogs.open(
+            ui,
+            crate::shell::dialogs::FileAction::SaveAs,
+            crate::shell::dialogs::FileRequest::SaveMarkdown { name },
         );
     }
 

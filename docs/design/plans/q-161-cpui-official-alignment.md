@@ -1,6 +1,6 @@
 # 方案：Q-161 cpui 官方优先对齐（官方能力 → 应用层重构 → 最小快照补丁）
 
-- 状态：设计稿（2026-12-18 所有者裁决：模型配置/添加服务面板已精修，**暂不重构**，方案留档顺延；其余候选待确认）
+- 状态：实施中（2026-12-18 所有者裁决：模型配置/添加服务面板已精修，**暂不重构**，方案留档顺延；所有者启动迁移后 W2 已完成、W3 部分完成，剩余项待定/验收）
 - 日期：2026-12-18
 - 关联：[research/22 调研](../research/22-cpui-official-alignment.md) · [research/21 0.4.0 升级](../research/21-cpui-0.4-upgrade-evaluation.md) ·
   [roadmap Q-161](../roadmap/00-roadmap.md) · [ADR-0007](../adr/ADR-0007-cpui-dependency-for-remote.md) ·
@@ -105,6 +105,19 @@
     不切换概览；绝不弹真实 OS 窗口。
 - 删掉本地 `file_dialog.rs` `IFileDialog` 补丁（上游 0.4.0 的 `selected()` #476 修复保留在快照）。
 
+### 4.3 实施记录（2026-12-18）
+
+- 已按 ADR-0012 落地：`aimio-app` Windows 目标增加 `rfd 0.15.4`（`default-features = false`）；新增
+  `shell/dialogs.rs`（线程 + mpsc + `ui.waker()`，`App.dialogs` 状态，同时仅一个对话框）；调用点与
+  `collect_results` 已切换；`boot::offscreen` 启用 mock，测试经公开 `Offscreen::dialog_request` /
+  `choose_file_dialog` 注入；`input_and_dialogs` 与 `layout` 两条用例已更新并通过。
+- `third_party/cpui/crates/cpui/src/platform/windows/file_dialog.rs` 已恢复上游原样；快照剩余补丁 10 文件
+  （见 `third_party/cpui/AIMIO-MD-SNAPSHOT.md`）。
+- W3 同时完成可无缝对齐项：滑块 `.aria_label`（删 `slider.rs` 补丁）、设置页 `focus_ring(false)` 全部移除
+  （删 `text_input.rs` 补丁）、`DropdownMenu::width` 改应用固定宽容器（删 popup 宽度补丁）、删除未使用的
+  `text.rs` / `tabs.rs` / `collapsible.rs` / `breadcrumb.rs` / `tree.rs` / `table.rs` 样式补丁与
+  `cpui-icons` More 点补丁（应用自绘）。`open_context_menu_at` 等其余项见快照清单。
+
 ## 5. 本地补丁收敛顺序
 
 > 2026-12-18 裁决：W1（模型面板）顺延，不执行；W2~W5 是后续工程候选，需所有者指定是否启动、先做哪项。
@@ -113,10 +126,10 @@
 | 阶段 | 内容 | 验证 | 交付 |
 |---|---|---|---|
 | W1（⏳ 顺延） | ~~模型配置/添加服务 `dialog → sheet`~~ 面板已精修，暂不重构；方案仅留 §3 备选（若后期重启再评估 A/C/F） | 不适用 | 文档已更正方括号记录；app 不改 |
-| W2 | 文件对话框 `rfd`（ADR + 依赖登记 + 应用模块 + 测试缝 + 删 `IFileDialog` 补丁） | 门禁 + 离屏测试 + 实机打开/另存/选文件夹走查 | 平台文件框补丁归零 |
-| W3 | 官方用法替换：滑块 `.aria_label`；设置输入框 `unframed + focus_within`；下拉固定宽改 `Popover::w`（验证键盘/关闭行为）；右键/More 菜单按 target + 保持触发挂载重构；删未使用内置控件样式补丁（Tabs/Collapsible/Breadcrumb/Tree/Table/Sidebar） | 门禁 + 相关 Harness 测试 + 离屏图 | `focus_ring` / `DropdownMenu::width` / `Slider::label` / `open_context_menu_at`（若成功）/一批样式补丁删除 |
+| W2（✅ 2026-12-18 代码完成，待门禁 + 实机走查） | 文件对话框 `rfd`（ADR + 依赖登记 + 应用模块 + 测试缝 + 删 `IFileDialog` 补丁） | 门禁 + 离屏测试 + 实机打开/另存/选文件夹走查 | 平台文件框补丁归零 |
+| W3（🟡 2026-12-18 部分完成） | 官方用法替换：滑块 `.aria_label` ✅；设置页 `focus_ring(false)` 移除恢复官方焦点环 ✅；下拉固定宽改应用固定宽子容器 ✅（未用 `Popover::w`，避免弹出面板样式全变）；未使用的 Tabs/Collapsible/Breadcrumb/Tree/Table 样式补丁删除 ✅；`open_context_menu_at` 与 Menu/Sidebar/Segmented/Style::item 等保留待评估 | 门禁 + 相关 Harness 测试 + 离屏图 | 已删 10 个补丁文件 + `DropdownMenu::width`；详见快照清单 |
 | W4 | 应用层自定义组件：代码块胶囊按钮、顶栏图标按钮（按官方指南 `Widget`/`canvas` + `.focusable().keys().aria_*`），或退回官方 `Button` 变体（按 visual-baseline 决定） | 门禁 + 键盘/读屏测试 + 视觉走查 | 删除 `Button` 6 个覆写与图标档补丁 |
-| W5 | 剩余 C 类：富文本逐 run 样式等按 visual-baseline 决定“简化 / canvas 自绘 / 留最小补丁”；整理上游 PR 清单（Dialog 宽度、RichText run 样式、context menu at point、图标笔画/More 几何等） | 上游反馈；回收后评估删对应快照补丁 | 最终快照补丁清单（目标从 20 文件降到仅 C 类最小文件集） |
+| W5 | 剩余 C 类：富文本逐 run 样式等按 visual-baseline 决定“简化 / canvas 自绘 / 留最小补丁”；整理上游 PR 清单（Dialog 宽度、RichText run 样式、context menu at point、图标笔画等） | 上游反馈；回收后评估删对应快照补丁 | 最终快照补丁清单（目标从 20 文件降到仅 C 类最小文件集） |
 
 每阶段单独提交、单独验收；任何阶段若视觉/交互不被所有者接受，保留前一阶段不强行推进。
 

@@ -186,47 +186,49 @@ pub(crate) fn icon_select<T: Copy + PartialEq>(
     let mut chosen = None;
     ui.dropdown_menu(&trigger)
         .align(cpui::Align::Start)
-        .width(width)
         .children(|ui| {
-            for (index, (value, label, icon)) in options.iter().enumerate() {
-                let row_key = ("icon-select", key, index);
-                let lit = ui.local_mut(row_key, || false, |state| *state);
-                let is_current = *value == current;
-                let row = ui
-                    .row()
-                    .w_fill()
-                    .min_h(30.)
-                    .px(10.)
-                    .gap(8.)
-                    .items_center()
-                    .rounded(6.);
-                let row = if lit { row.bg(hover) } else { row };
-                let response = row
-                    .children_with_response(|ui| {
-                        let ink = if lit || is_current {
-                            ui.theme().foreground
-                        } else {
-                            ui.theme().muted_foreground
-                        };
-                        ui.icon(*icon)
-                            .size(crate::ui::tokens::ICON_MD)
-                            .text_color(ink);
-                        ui.text(*label).text_size(size).truncate();
-                        ui.spacer();
-                        if is_current {
-                            let ink = ui.theme().foreground;
-                            ui.icon(cpui::IconName::Check)
-                                .size(crate::ui::tokens::ICON_SM)
+            // The menu panel adds 4px on each side; hold the rows to the trigger's width.
+            ui.column().w(width - 8.).children(|ui| {
+                for (index, (value, label, icon)) in options.iter().enumerate() {
+                    let row_key = ("icon-select", key, index);
+                    let lit = ui.local_mut(row_key, || false, |state| *state);
+                    let is_current = *value == current;
+                    let row = ui
+                        .row()
+                        .w_fill()
+                        .min_h(30.)
+                        .px(10.)
+                        .gap(8.)
+                        .items_center()
+                        .rounded(6.);
+                    let row = if lit { row.bg(hover) } else { row };
+                    let response = row
+                        .children_with_response(|ui| {
+                            let ink = if lit || is_current {
+                                ui.theme().foreground
+                            } else {
+                                ui.theme().muted_foreground
+                            };
+                            ui.icon(*icon)
+                                .size(crate::ui::tokens::ICON_MD)
                                 .text_color(ink);
-                        }
-                    })
-                    .1;
-                ui.local_mut(row_key, || false, |state| *state = response.hovered());
-                if response.clicked() {
-                    chosen = Some(*value);
-                    ui.close_popover();
+                            ui.text(*label).text_size(size).truncate();
+                            ui.spacer();
+                            if is_current {
+                                let ink = ui.theme().foreground;
+                                ui.icon(cpui::IconName::Check)
+                                    .size(crate::ui::tokens::ICON_SM)
+                                    .text_color(ink);
+                            }
+                        })
+                        .1;
+                    ui.local_mut(row_key, || false, |state| *state = response.hovered());
+                    if response.clicked() {
+                        chosen = Some(*value);
+                        ui.close_popover();
+                    }
                 }
-            }
+            });
         });
     chosen
 }

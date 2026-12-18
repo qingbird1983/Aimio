@@ -1151,8 +1151,8 @@ impl Ui<'_> {
         widths: &mut [f32],
         style: Style,
     ) -> Option<usize> {
+        let muted = self.ctx.theme.muted_foreground;
         let mut sorted = None;
-        let ink = self.ctx.theme.foreground;
         let room = self.ctx.local_rect_of(table).map(|r| r.w);
         self.open(style, Content::Box);
         for (i, column) in columns.iter().enumerate() {
@@ -1174,8 +1174,7 @@ impl Ui<'_> {
             } else {
                 self.container(inner).children(|ui| {
                     let text = ui.widget_text(column.title).text_sm().font_bold();
-                    // Local aimio-md patch: table headers read as body ink.
-                    text.text_color(ink).truncate();
+                    text.text_color(muted).truncate();
                 });
             }
             if column.resizable {

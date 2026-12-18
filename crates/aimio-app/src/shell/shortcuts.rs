@@ -329,7 +329,11 @@ pub(crate) fn handle_actions(app: &mut App, ui: &mut Ui<'_>) {
         app.create_document(dir);
     }
     if ui.action(Action::AddFolder) {
-        ui.show_file_dialog("add-folder", cpui::FileDialog::open_folder());
+        app.dialogs.open(
+            ui,
+            crate::shell::dialogs::FileAction::AddFolder,
+            crate::shell::dialogs::FileRequest::Folder,
+        );
     }
     if ui.action(Action::ToggleSidebar) {
         app.sidebar_open = !app.sidebar_open;

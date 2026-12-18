@@ -274,7 +274,6 @@ fn manual_row(app: &mut App, ui: &mut Ui<'_>) {
             });
             if ui
                 .text_input(&mut app.config.proxy.address)
-                .focus_ring(false)
                 .placeholder(placeholder)
                 .w(260)
                 .changed()

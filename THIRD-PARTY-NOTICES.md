@@ -34,6 +34,7 @@
 
 - `gif` 0.14（MIT OR Apache-2.0）— GIF 首帧解码。
 - `roxmltree` 0.20（MIT OR Apache-2.0）— 本地 SVG 图片 XML 解析。
+- `rfd` 0.15.4（MIT）— 应用层系统文件对话框（打开/另存/选文件夹；ADR-0012）。源码与许可证见 crates.io 包。仅 Windows 目标启用，`default-features = false`。
 - 其余既有依赖见 `Cargo.lock` 与 `docs/design/standards/02-coding.md` 附录 A。
 
 ## 仅作参考、未复制代码

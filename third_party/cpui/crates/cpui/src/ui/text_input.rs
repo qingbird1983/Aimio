@@ -44,8 +44,6 @@ pub struct TextInput<'v> {
     bare: bool,
     /// No frame or padding, which the application draws around the input.
     unframed: bool,
-    /// Whether focus draws the ring around the frame; off keeps the tinted border and the caret.
-    focus_ring: bool,
     password: bool,
     revealable: bool,
     read_only: bool,
@@ -218,7 +216,6 @@ impl<'a> Ui<'a> {
             autofocus: false,
             bare: false,
             unframed: false,
-            focus_ring: true,
             password: false,
             revealable: false,
             read_only: false,
@@ -465,21 +462,6 @@ impl Element<'_, '_, TextInput<'_>> {
         self.with(|i| i.unframed = true)
     }
 
-    /// Whether focus draws the ring around the frame: by default the border tints to the accent
-    /// and a ring follows it. Off, the border still tints; only the ring is left out.
-    ///
-    /// # Examples
-    ///
-    /// ```no_run
-    /// # cpui::doctest::show(move |ui| {
-    /// let mut filter = String::new();
-    /// ui.text_input(&mut filter).focus_ring(false);
-    /// # });
-    /// ```
-    pub fn focus_ring(self, ring: bool) -> Self {
-        self.with(|i| i.focus_ring = ring)
-    }
-
     /// Draws every character as a dot.
     ///
     /// Copy and cut are blocked, assistive technology gets dots, and it is always single-line.
@@ -629,7 +611,6 @@ impl Widget for TextInput<'_> {
             autofocus,
             bare,
             unframed,
-            focus_ring,
             password,
             revealable,
             read_only,
@@ -1002,14 +983,11 @@ impl Widget for TextInput<'_> {
             let base = base.h(tall.unwrap_or(Sizing::Fixed(height + 2.0 * pad.1)));
             let base = match unframed {
                 true => base,
-                false => {
-                    let ring_strength = if focus_ring { ring } else { 0.0 };
-                    base.rounded(theme.radius).bg(theme.surface).field_frame(
-                        &theme,
-                        (hover, ring, ring_strength),
-                        invalid,
-                    )
-                }
+                false => (base.rounded(theme.radius).bg(theme.surface)).field_frame(
+                    &theme,
+                    (hover, ring, ring),
+                    invalid,
+                ),
             };
             base.dimmed(&theme, disabled)
         };

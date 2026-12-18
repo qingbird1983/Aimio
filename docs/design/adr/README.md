@@ -40,3 +40,4 @@ ADR 记录**一次重大决策**的背景、决定、理由与后果——回答
 | [ADR-0009](ADR-0009-gallery-vector-thumbnails.md) | 2026-12-16 | 宫格卡片缩略采用同管线矢量微缩（否决位图快照） | 生效 | 复用正文渲染管线以缩放后的 Typography 在卡片内实时矢量重绘页首一屏；无位图/无截图缓存；排版跟随当前阅读偏好与主题；移除旧文本缩略；部分取代 ADR-0002 |
 | [ADR-0010](ADR-0010-sidebar-sections-and-custom-tree.md) | 2026-12-17 | 侧栏改为分组容器，自研树行替代 cpui tree | 生效 | 分组↔右栏/顶栏入口强绑定（`active_section` + `ActiveSurface` + 设置返回保留表面）；`ui.list` 虚拟列表 + `canvas` 自绘行承载分组头/资料库条目/文件树；权限门禁与资料库只读延后至知识库阶段 |
 | [ADR-0011](ADR-0011-self-built-source-editor.md) | 2026-12-18 | 源码页编辑器改为 aimio-app 内自研控件 | 生效 | 基于 cpui 公开 `canvas`/`Painter`/IME API 自研轻量 Markdown 源码编辑器替换 `textarea`（行号+语法着色+页边滚动条+Tab 缩进+自研撤销）；不改 cpui、不新依赖、文本真源仍 `App.editor`；W0 原型先验证 API 缺口 |
+| [ADR-0012](ADR-0012-file-dialogs-via-rfd.md) | 2026-12-18 | 系统文件对话框改由应用层 `rfd` 提供 | 生效 | `aimio-app` Windows 目标引 `rfd 0.15.4`（default-features=false）；`shell/dialogs.rs` 线程+mpsc+Waker，mock 测试缝走 `Offscreen`；删除 cpui `IFileDialog` 快照补丁（对齐 Winc/plinth） |

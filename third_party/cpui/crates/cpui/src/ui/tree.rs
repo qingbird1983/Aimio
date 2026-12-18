@@ -894,9 +894,7 @@ impl<'a, T: PartialEq + Hash> TreeItem<'_, '_, 'a, T> {
                     ui.leaf(Style::default().w(ARROW), (0.0, 0.0), Content::Box);
                 }
                 if let Some(icon) = icon {
-                    // Local aimio-md patch: tree icons stay shallow until hovered or selected.
-                    let icon_color = t.muted_foreground.mix(t.foreground, on.max(hover));
-                    ui.icon_slot(&icon, t.font_size + 2.0, icon_color);
+                    ui.icon_slot(&icon, t.font_size + 2.0, t.muted_foreground);
                     ui.leaf(Style::default().w(6), (0.0, 0.0), Content::Box);
                 }
                 ui.text_from(label.clone()).truncate();

@@ -332,7 +332,6 @@ fn render_add_dialog(app: &mut App, ui: &mut Ui<'_>) {
                         let mut input = app.settings_add_filter.clone();
                         if ui
                             .text_input(&mut input)
-                            .focus_ring(false)
                             .placeholder(hint)
                             .w_fill()
                             .changed()

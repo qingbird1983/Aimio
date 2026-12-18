@@ -2,6 +2,7 @@
 //!
 //! 只放窗口级界面，不放页面内容；跨组引用走 `crate::<组>::<模块>`。
 
+pub(crate) mod dialogs;
 pub(crate) mod menu;
 pub(crate) mod menu_actions;
 pub(crate) mod more_menu;

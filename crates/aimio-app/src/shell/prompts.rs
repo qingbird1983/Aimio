@@ -164,27 +164,21 @@ fn render_prompt(app: &mut App, ui: &mut Ui<'_>, prompt: Prompt) -> Option<Promp
     }
 }
 
-/// 系统文件对话框结果收割:打开文件 / 打开文件夹 / 另存为 / 导出到(「更多」菜单里触发)。
-pub(crate) fn collect_results(app: &mut App, ui: &mut Ui<'_>) {
-    if let Some(paths) = ui.file_dialog_result("open-file")
-        && let Some(path) = paths.first()
-    {
-        app.open_document(path.clone());
-    }
-    if let Some(paths) = ui.file_dialog_result("add-folder")
-        && let Some(path) = paths.first()
-    {
-        crate::workspace::sidebar::add_workspace(app, path.clone());
-    }
-    if let Some(paths) = ui.file_dialog_result("save-as")
-        && let Some(path) = paths.first()
-    {
-        app.save_as(path.clone());
-    }
-    if let Some(paths) = ui.file_dialog_result("export-to")
-        && let Some(path) = paths.first()
-    {
-        app.export_now(path.clone());
+/// 系统文件对话框结果收割:打开文件 / 添加文件夹 / 另存为 / 导出到(「更多」菜单里触发)。
+pub(crate) fn collect_results(app: &mut App) {
+    let Some((action, picked)) = app.dialogs.take() else {
+        return;
+    };
+    let Some(path) = picked else {
+        return;
+    };
+    match action {
+        crate::shell::dialogs::FileAction::OpenFile => app.open_document(path),
+        crate::shell::dialogs::FileAction::AddFolder => {
+            crate::workspace::sidebar::add_workspace(app, path);
+        }
+        crate::shell::dialogs::FileAction::SaveAs => app.save_as(path),
+        crate::shell::dialogs::FileAction::ExportTo => app.export_now(path),
     }
 }
 

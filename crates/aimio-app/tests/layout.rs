@@ -1858,9 +1858,10 @@ fn library_row_plus_opens_add_folder_dialog_without_toggling_the_row() {
     harness.settle();
     let row = harness.get(Role::TreeItem, "资料库").rect();
     let plus = (row.x + row.w - 34., row.y + row.h / 2.);
-    let output = harness.click_at(plus);
-    assert!(
-        output.file_dialog.is_some(),
+    let _output = harness.click_at(plus);
+    assert_eq!(
+        harness.app.dialog_request(),
+        Some("add-folder"),
         "the library row + opens the add-folder dialog"
     );
     // + 只开文件夹对话框，不触发整行点击（不切概览）。

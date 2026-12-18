@@ -7,6 +7,23 @@
 
 ### Added
 
+- **cpui 官方优先对齐迁移（W2 + W3 部分，2026-12-18，Q-161，分支 `test/cpui-0.4-upgrade`，待验收）**：
+  - 文件对话框对齐 Winc/plinth：`aimio-app` 仅在 Windows 目标新增 `rfd 0.15.4`（MIT，`default-features = false`；
+    ADR-0012、standards/02 附录 A、THIRD-PARTY-NOTICES 已登记，Cargo.lock 新增 rfd 及平台锁定项），新增
+    `shell/dialogs.rs`：UI 线程构造带 parent/本地化标题/Markdown 过滤器的 `rfd::FileDialog`，后台
+    `std::thread` 弹窗 + `mpsc` + `ui.waker()` 回传结果，同一时刻只允许一个对话框；`workspace/document.rs`、
+    `files/save.rs`、`translate/translate_export.rs`、`shell/shortcuts.rs`、`workspace/sidebar/tree.rs` 改走
+    `app.dialogs`，`shell/prompts.rs::collect_results` 每帧收割并保持动作路由；`boot::offscreen` 启用 mock，
+    测试经 `Offscreen::dialog_request` / `choose_file_dialog` 注入；新增 `shell/dialogs.rs` 已登记
+    `docs/architecture/02-app-modules.md`。
+  - 快照补丁从 20 文件收敛到 10 文件（+311/−32）：删除 `Slider::label`（改用 `.aria_label`）、
+    `TextInput::focus_ring(false)`（设置页 8 处调用移除，恢复官方焦点环）、`DropdownMenu::width`（应用调用点
+    用 fixed-width 子容器保持菜单宽度与样式）、`text.rs` / `tabs.rs` / `collapsible.rs` / `breadcrumb.rs` /
+    `tree.rs` / `table.rs` 未用样式补丁、`platform/windows/file_dialog.rs` 的 `IFileDialog` 文件夹补丁
+    （恢复上游含 `selected()` 修复的原样）以及 `cpui-icons` More 点补丁（应用已统一自绘）。
+  - 保留并待所有者取舍的 10 文件补丁：RichText 逐 run 样式（3 文件）、Button 覆写与图标档、Menu/Sidebar/
+    Segmented 视觉、小图标笔画上限、`Style::item`、`open_context_menu_at`；详情与上游候选见
+    `third_party/cpui/AIMIO-MD-SNAPSHOT.md`。
 - **cpui 官方优先对齐调研与 Q-161 设计（2026-12-18，无应用行为改动）**：
   - 更正“模型配置面板受 cpui 512 限制”的旧结论：当时只核对了 `Ui::dialog`；官方 0.4.0 另有可设尺寸的
     `Sheet` / `Drawer` / `FloatingPanel` / overlay / 自定义组件；Winc 设置独立窗口默认 800×560（最小 660×480），

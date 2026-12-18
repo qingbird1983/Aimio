@@ -941,11 +941,9 @@ const fn draw(name: IconName, s: &mut Drawing) {
             s.arc((16.5, 7.5), 7.0, 60.68, 209.32);
         }
         I::More => {
-            // Radius 1.5 at the 24 grid, as Lucide draws more-horizontal: the three dots read as
-            // solid at 15 px, where a hairline circle all but disappears.
-            s.circle((5.0, 12.0), 1.5);
-            s.circle((12.0, 12.0), 1.5);
-            s.circle((19.0, 12.0), 1.5);
+            s.circle((5.0, 12.0), 0.01);
+            s.circle((12.0, 12.0), 0.01);
+            s.circle((19.0, 12.0), 0.01);
         }
         I::Pause => {
             s.line((9.0, 5.0), (9.0, 19.0));

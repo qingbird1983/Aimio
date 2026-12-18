@@ -61,10 +61,9 @@ pub(crate) fn select(
     // 面板与触发框同宽、左缘对齐(需求:下拉面板向左加宽到和上面框一样长)。
     let align = cpui::Align::Start;
     let mut chosen = None;
-    ui.dropdown_menu(&trigger)
-        .align(align)
-        .width(width)
-        .children(|ui| {
+    ui.dropdown_menu(&trigger).align(align).children(|ui| {
+        // The menu panel adds 4px on each side; hold the rows to the trigger's width.
+        ui.column().w(width - 8.).children(|ui| {
             for option in options {
                 let key = ("provider-select", option.value.clone());
                 let lit = ui.local_mut(&key, || false, |state| *state);
@@ -103,5 +102,6 @@ pub(crate) fn select(
                 }
             }
         });
+    });
     chosen
 }

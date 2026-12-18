@@ -50,6 +50,7 @@ fn guide_color(theme: &cpui::Theme, alpha: f32) -> cpui::Color {
 enum RowClick {
     Home,
     LibraryHeader,
+    AddFolder,
     Empty,
     FormatEmpty,
     Workspace(PathBuf),
@@ -194,7 +195,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             if crate::ui::components::icon_button(ui, IconName::Plus, &add_hint)
                                 .clicked()
                             {
-                                ui.show_file_dialog("add-folder", cpui::FileDialog::open_folder());
+                                clicks.push(RowClick::AddFolder);
                             }
                         });
                 }
@@ -293,8 +294,12 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                     crate::gallery::transition::start(app);
                 }
             }
-            RowClick::Empty => {
-                ui.show_file_dialog("add-folder", cpui::FileDialog::open_folder());
+            RowClick::AddFolder | RowClick::Empty => {
+                app.dialogs.open(
+                    ui,
+                    crate::shell::dialogs::FileAction::AddFolder,
+                    crate::shell::dialogs::FileRequest::Folder,
+                );
             }
             RowClick::FormatEmpty => {
                 app.open_settings();

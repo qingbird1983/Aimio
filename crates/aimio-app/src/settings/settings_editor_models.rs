@@ -68,7 +68,6 @@ pub(crate) fn available(
         let measured =
             crate::ui::motion::fold_vertical(ui, "available-models", open, known, SPACE_2, |ui| {
                 ui.text_input(&mut edit.query)
-                    .focus_ring(false)
                     .placeholder(t!("settings-search-models"))
                     .w_fill();
 
@@ -171,7 +170,6 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
                 .text_color(muted);
         });
         ui.text_input(&mut edit.search_added)
-            .focus_ring(false)
             .placeholder(t!("settings-search-added"))
             .w_fill();
         // 同上:不套小滚动,随整页滚动。

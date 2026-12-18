@@ -23,11 +23,10 @@ impl App {
             .and_then(|name| name.to_str())
             .unwrap_or("translation.zh.md")
             .to_owned();
-        ui.show_file_dialog(
-            "export-to",
-            cpui::FileDialog::save_file()
-                .filter("Markdown", &["md", "markdown"])
-                .file_name(suggested),
+        self.dialogs.open(
+            ui,
+            crate::shell::dialogs::FileAction::ExportTo,
+            crate::shell::dialogs::FileRequest::SaveMarkdown { name: suggested },
         );
     }
 
