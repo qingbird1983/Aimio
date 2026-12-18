@@ -140,7 +140,13 @@ pub(crate) fn slug(name: &str, base_url: &str, model_hint: Option<&str>) -> Opti
 | 免费源 logo | `FreeSource::Microsoft → microsoft`、`FreeSource::Google → google` |
 | 测试连接（翻译页） | 免费源：发一句「Hello, world.」短翻译；大模型：给**当前模型商下选中的当前模型**发同一句短文本，走一次真实翻译请求（带 `disable_reasoning` 与代理），按模型回复判断连通；成功 toast「测试通过：{回复文本}」，失败「连接失败：{error}」。与模型配置页的 `GET /models` 探测不同 |
 
-## 5. 对话框尺寸与滚动（2026-12-14 决策）
+## 5. 对话框尺寸与滚动（2026-12-14 决策；2026-12-18 更正）
+
+> **2026-12-18 更正**：“cpui 只能 512 宽”是当时只查了 `Ui::dialog` 得出的误判；cpui 0.4.0 另有可设尺寸的官方
+> `Sheet` / `Drawer` / `FloatingPanel` / overlay 与自定义组件路径，Winc/plinth 的大面板设置也由应用自算宽度。
+> 模型配置/添加服务改走官方大面板（建议 `Sheet` 960 两栏）的设计见
+> [Q-161 方案](../plans/q-161-cpui-official-alignment.md) §3 与 [research/22](../research/22-cpui-official-alignment.md)；
+> 下方 512 单栏内容保留为历史实现记录，W1 实施后按新设计更新。
 
 cpui 的 `Dialog` 宽度固定 512（`popup.rs` 的 `DIALOG_WIDTH`；结构体只有 `ui / id / title`，
 公开方法只有 `title()` / `children()`，没有宽度入口）。所有者拍板：**先用官方 512 尺寸

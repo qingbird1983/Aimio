@@ -2,53 +2,65 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-18（会话主题：**cpui 0.4.0 升级验证（分支 `test/cpui-0.4-upgrade`，Q-160）**——待所有者决定是否合并 main）
+- 更新：2026-12-18（会话主题：**Q-160 cpui 0.4.0 升级验证（分支） + Q-161 cpui 官方优先对齐调研/设计**——设计待所有者确认）
 
 ## 当前状态（对照 roadmap 看板）
 
 - 治理级别：T2（标准）· 模板版本：v2.1。Phase-1~9、Q-154~Q-159 已验收。
 - **当前分支 `test/cpui-0.4-upgrade`（基于 main `2e98337`，未合 main）**：
-  - 版本事实：crates.io `cpui` 四件套 0.4.0 已发布（2026-12-17T15:40:11Z，commit `e8edd7a`）。
-  - 直接切 crates.io 0.4.0 编译失败（22 错误）：仍缺本仓 `focus_ring(false)`、`open_context_menu_at`、
-    `DropdownMenu::width`、`icon_lit`、`Button::text_color/font_size`、`Slider::label`、`TextRun` 行内样式。
-  - 分支做法：以 0.4.0 为基线合并本地 dev 9 个未推送提交 + 16 文件未提交补丁（20 文件，+435/−99），
-    固定快照到 `third_party/cpui/`（根 `Cargo.toml` 相对路径 + `exclude = ["third_party/cpui"]`）；
-    快照根 `Cargo.toml` members 去掉 `tools/*`；补丁清单见 `third_party/cpui/AIMIO-MD-SNAPSHOT.md`。
-  - 冲突处理要点：光标闪烁沿用上游实现（删本地旧闪烁残留）；`file_dialog` 保留上游 #476 的 `selected()`
-    修复 + 本地 `IFileDialog`；`button`/`slider`/`table`/`rich` 合并上游新字段 + 本地补丁。
-  - 文档：新增 [research/21](docs/design/research/21-cpui-0.4-upgrade-evaluation.md)（0.4.0 变化摘要 +
-    优化候选 + 验证结果）；更新 roadmap Q-160、backlog（补丁回流上游）、CHANGELOG、ADR-0007 补记、
-    standards/02 附录 A、THIRD-PARTY-NOTICES、pitfall [P-042](.agents/pitfalls/P-042-cpui-040-missing-local-patches-and-nested-vendor-workspace.md)。
-  - 验证（passed）：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings`、
-    `cargo test --workspace --locked`、`cargo xtask selfcheck --shots`（含 check-size/check-secrets + 9 张离屏图，
-    目测无回退）、`cargo xtask selfcheck --perf`（长文档 document steady p95 1.4ms / preview 1.2ms；宫格 light p95 11.8ms，
-    预算 16.7ms）。已知既有 flake `layout::translation_refills_translated_text` 首轮偶发 5s 超时、复跑及 selfcheck 通过。
-    cpui 快照内单测：`cpui` 184 passed / 1 failed（`platform::windows::drop` 剪贴板 `OpenClipboard 失败 0x800401D0`，
-    单跑仍失败，模块未改动，判本机剪贴板占用/会话限制）；`cpui-icons` 7 passed；`cpui-render` 单测 not run
-    （测试引用上游 `assets/fonts`，快照未复制）；库 check passed。
-  - 验证（not run）：安装版未构建、未实机 UI 验收（分支待所有者决定合并后再做）、未改版本号 0.1.0、未推送。
+  - **Q-160 升级验证（已提交 `9197271`）**：crates.io 四件套 0.4.0（2026-12-17T15:40:11Z），直接切编译失败（22 错误，
+    缺本地 API）；以 0.4.0 为基线合并本地 9 提交 + 16 文件补丁（20 文件 +435/−99），固定快照 `third_party/cpui/`；
+    根 `Cargo.toml` 相对路径 + `exclude = ["third_party/cpui"]`。快照来源/补丁见
+    `third_party/cpui/AIMIO-MD-SNAPSHOT.md`。
+  - Q-160 验证：fmt/clippy/test --locked/selfcheck --shots/--perf 全过；9 张离屏图目测无回退；已知 flake
+    `translation_refills_translated_text` 首轮偶发；cpui 快照单测 184/185（剪贴板环境）、cpui-icons 7/7；
+    cpui-render 单测 not run（未复制上游 assets）。未建安装版、未实机验收。
+  - **Q-161 官方优先对齐调研/设计（本轮新增，待所有者确认方案与排期）**：
+    - 更正 512 误判：`settings-models.md` §5 原来说“cpui Dialog 限制 512 所以只能单栏”是只查了 `Ui::dialog`；
+      官方 0.4.0 另有可设尺寸的 `Sheet` / `Drawer` / `FloatingPanel` / overlay / 自定义组件（`canvas`/`Widget`）。
+      Winc 设置是独立窗口默认 800×560（最小 660×480）、自绘卡片/子页；plinth 是窗口内居中卡片 720×520
+      （边距 32，可改独立窗口最小 620×410）、自绘卡片/子页；都不是固定 512 对话框。
+    - 文件对话框：Winc/plinth 都是应用层直调 `rfd`（Windows `IFileOpenDialog/IFileSaveDialog` COM，含选文件夹，
+      Winc 处理 STA/COM+主窗禁用恢复，plinth 后台线程+set_parent）；cpui 内置 Windows 仍 `GetOpenFileNameW` +
+      `SHBrowseForFolder`。方案改应用层 `rfd` + 测试 mock 缝，删 cpui `IFileDialog` 补丁（需先补 ADR 引依赖）。
+    - 补丁归因 A/B/C（官方已有用错 / 官方机制可做改应用 / 官方真缺）：A：`Slider::label`→`.aria_label`、text.rs 注释；
+      B：模型 512 面板、文件对话框、`focus_ring(false)`→unframed+focus_within、`DropdownMenu::width`→Popover.w、
+      `open_context_menu_at`→context_menu/保持 trigger 挂载、Button 覆写→应用自定义组件、未使用内置控件样式删；
+      C：RichText 逐 run 样式、图标笔画/More 几何、内置复杂控件内部样式。
+    - 设计（`plans/q-161-cpui-official-alignment.md`）：W1 模型配置/添加服务改官方 `Sheet` 960 右侧大面板两栏
+      （备选：设置子页 C / 上游居中宽 Dialog F；不推荐非模态 FloatingPanel 或自绘 modal）；W2 文件对话框 `rfd`；
+      W3 官方用法替换+删未用样式；W4 胶囊/图标按钮应用自定义组件；W5 最小 C 类留快照 + 上游 PR 清单。
+    - 文档：[research/22](docs/design/research/22-cpui-official-alignment.md)、
+      [plans/q-161](docs/design/plans/q-161-cpui-official-alignment.md)、roadmap Q-161、CHANGELOG、
+      `settings-models.md` §5 更正注、pitfall [P-043](.agents/pitfalls/P-043-check-all-official-paths-before-calling-a-limit.md)。
+  - 本轮验证（passed，docs-only）：check-size（briefs/tmp 本地提醒）、check-secrets；未改 Rust 代码、未跑 cargo。
 
 ## 上一轮完成了什么
 
-- 全仓健康审计 20（research/20）与 Q-159 修复 10 项（所有者实机验收、重建安装版）。
-- 本轮：cpui 0.4.0 核查、分支升级验证（vendor 快照 + 全部门禁/离屏图/性能），评估 0.4.0 变化与项目优化点。
+- 全仓健康审计 20 / Q-159 修复 10 项（已验收）；Q-160 cpui 0.4.0 vendor 快照分支升级验证（门禁/离屏图/性能全过）。
+- 本轮完成 Q-161 调研（官方能力/Winc-plinth 大面板与文件对话框事实/补丁归因）与 W1~W5 设计稿，未动应用代码。
 
 ## 下一步（新会话从这里开工）
 
-1. 等所有者决定：是否合并 `test/cpui-0.4-upgrade` 到 main；若合并，实机走查中文标点换行/IME/设置页/宫格菜单
-   与上下文菜单，再按规则重建安装版（默认不升版本 0.1.0）。
-2. 合并前可按需复核 research/21 §5 的优化候选（`description_list`、新 `IconName`、`Slider::min_h`、
-   `Switch::min_w/min_h`、`track_pointer`、`profile_frames/frame_history`、`Theme::switch_thumb_off` 等），单独排期，
-   不要在升级分支顺手做。
-3. 长期：把本地 20 文件补丁按主题回流上游（backlog 已记）；回流后即可按 ADR-0007 切 crates.io 版本线。
-4. 既有悬挂项：Phase-8 布局视觉精修/50k 性能实测/阶段报告；图片覆盖精修另行开版；权限门禁/只读模式延后至知识库阶段；
+1. **等所有者确认 Q-161 方案**：模型面板用 `Sheet` 960（推荐）还是设置子页/上游宽 Dialog；是否批准引 `rfd`
+   （Windows 依赖，先立 ADR）；确认是否从 W1 开始实施（可先 W1+W2 验收再继续）。
+2. W1：`settings_editor.rs` / `settings_provider.rs` 的 `ui.dialog("provider-edit"/"provider-add")` 改
+   `ui.sheet(...).side(Right).size(960.).title(...)`；固定品牌头/滚动 body/固定页脚；两栏 >=760 宽，窄屏单栏；
+   更新 settings-models.md §5 与测试/离屏图；所有者视觉走查。
+3. W2：`aimio-app` 加 Windows `rfd`（ADR + standards/02 附录 A + THIRD-PARTY-NOTICES），应用层文件对话框模块
+   （`ui.window_handle()` 取 HWND；专用 STA 线程 + parent/window disable-restore；mpsc + `ui.waker()`；
+   offscreen mock 钩子替换 cpui `output.file_dialog` 测试缝）；替换 5 处调用；删 `IFileDialog` 补丁。
+4. W3~W5 按方案推进；当前 vendor 快照仍是待验收状态，合 main 前所有者决定。
+5. 既有悬挂项：Phase-8 布局视觉精修/50k 性能实测/阶段报告；图片覆盖精修另行开版；权限门禁/只读模式延后至知识库阶段；
    多格式查看与显示格式弹窗分类列表；Q-098 CI/更新通道；远程图/data URL 解码回填、lightbox 非本地高清（审计 20 备忘）。
 
 ## 未决问题 / 已知边界
 
-- 既有 flake：`translation_refills_translated_text`、`thumbnail_image_area_still_clicks_open_the_document`（parallel 偶发）。
-- 本机 `cpui` 仓库（`local/paths.md`）仍为 `dev` 分支未提交工作树；本分支快照已包含其补丁，勿再把两者混用。
-- 既有：Q-156 formats 为空空树提示；外部单文档不进资料库；安装器需 UAC；cpui `ui.image` 转场首帧、目录停靠需窗宽 ≥1660、
+- Q-161 方案未获所有者确认前不要改应用代码；Winc GPL 只读思路不抄代码；plinth Apache 可参考。
+- Sheet 形态与现居中弹窗不同，需截图/实机验收；自绘控件必须补齐焦点/键盘/读屏/IME。
+- 既有 flake：`translation_refills_translated_text`、`thumbnail_image_area_still_clicks_open_the_document`。
+- 本机 cpui 仓库（`local/paths.md`）仍是 dev 未提交工作树；本分支快照已包含其补丁，勿混用。
+- 其他：Q-156 formats 为空空树提示；外部单文档不进资料库；安装器需 UAC；cpui `ui.image` 转场首帧、目录停靠需窗宽 ≥1660、
   滚轮手感；审计 18 保留项（`==` O(N²)、API key 明文）。
 
 ## 偏差登记（按 standards/04 §5 自毁式流程）
@@ -59,7 +71,8 @@
 
 ## 关键提醒（坑/规范变更/易错点）
 
-- **P-042**：0.4.0 仍缺本地 API；vendor 嵌套 workspace 必须排除并处理 `tools/*`；光标闪烁用上游实现。
+- **P-043**：判“官方不支持”前查完官方全部入口 + 同类项目；512 是 Dialog 固定宽不是 cpui 上限。
+- **P-042**：0.4.0 仍缺本地 API；vendor 嵌套 workspace 需 `exclude` 并处理 `tools/*`；光标闪烁用上游实现。
 - **P-041**：深度上限处迭代丢弃剩余 mdast 子树；栈溢出不是 panic，`catch_unwind` 拦不住。
 - 宫格：卡片缓存键 = `(目录, scan_epoch, locale)`，不要每帧刷新构建时刻/加回定时后台重建；
   `ThumbStore` mtime 校验在后台线程；空卡片分支 `store_cards` 要在提前 return 前调用。
@@ -73,4 +86,3 @@
   Git Bash 跑 `scripts/check-size` / `check-secrets`、`cargo xtask selfcheck [--perf] [--shots]`。
 - 收尾三件套：重写 CONTEXT + 沉淀 pitfalls + check-size/check-secrets；提交在门禁全连后主动执行；推送/发布/
   改设置/合并 main 须所有者明确要求；安装版在验收后主动构建（默认不升版本）。桌面 `Start-Aimio-Dev.bat`。
-- 分支提醒：`test/cpui-0.4-upgrade` 未合并前不要改 main；提交/合并等所有者裁决。

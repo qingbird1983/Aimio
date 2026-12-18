@@ -7,6 +7,17 @@
 
 ### Added
 
+- **cpui 官方优先对齐调研与 Q-161 设计（2026-12-18，无应用行为改动）**：
+  - 更正“模型配置面板受 cpui 512 限制”的旧结论：当时只核对了 `Ui::dialog`；官方 0.4.0 另有可设尺寸的
+    `Sheet` / `Drawer` / `FloatingPanel` / overlay / 自定义组件；Winc 设置独立窗口默认 800×560（最小 660×480），
+    plinth 设置居中卡片 720×520（可改独立窗口，最小 620×410），均自绘布局且配置子页在卡片内切换。
+  - 文件对话框对齐 Winc/plinth：两者均应用层直调 `rfd`（Windows `IFileOpenDialog/IFileSaveDialog` COM，
+    含选文件夹），不走 cpui 内置 `FileDialog`；方案改应用层 `rfd` + 测试缝，删除 cpui `IFileDialog` 补丁。
+  - 本地补丁按 A（官方已有用错）/B（官方机制可做，改应用代码）/C（官方真缺）重新归因；Q-161 分 W1~W5：
+    模型面板 `Sheet` 960 两栏 → `rfd` → 官方用法替换与删未用样式补丁 → 应用自定义组件 → 保留最小 C 类并提上游。
+  - 文档：[research/22](docs/design/research/22-cpui-official-alignment.md)、
+    [Q-161 方案](docs/design/plans/q-161-cpui-official-alignment.md)；`settings-models.md` §5 已加更正注。
+    待所有者确认方案与排期后再进入 W1 实施。
 - **cpui 0.4.0 升级验证（2026-12-18，Q-160，分支 `test/cpui-0.4-upgrade`，待所有者验收）**：
   - crates.io `cpui` 四件套发布 0.4.0（2026-12-17T15:40:11Z）；直接切 crates.io 0.4.0 仍有 22 个编译错误
     （缺本仓 `focus_ring(false)` / `open_context_menu_at` / `DropdownMenu::width` / 行内 run 样式等本地补丁）。
