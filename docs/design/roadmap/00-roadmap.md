@@ -25,13 +25,13 @@
 
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
-| Q-162 顶栏/视图模式冻结口径与分隔线 | 分栏/源码冻结页宽四档、源码冻结顶栏翻译按钮与译文快捷键；核对其它布局逻辑冲突（查找/替换快捷键）；源码与分栏顶栏下加发丝分隔线 | 已完成待所有者验收（行为+视觉；单测/Harness 自测与 shot 截图通过；见 CHANGELOG Fixed） |
 | Phase-8 侧栏分组与右栏强绑定 | 主页/资料库内置分组、自研侧栏树、分组↔右栏强绑定与入口显隐 | 进行中（2026-12-17 首切片已由所有者验收通过；剩余布局视觉精修、50k 性能实测、阶段报告，待所有者安排；只读模式与权限门禁按裁决延后至知识库阶段；[方案](../plans/phase-8-sidebar-sections.md) / [设计稿](../specs/phase-8/00-sidebar-sections.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿与 git 历史）
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Q-162 顶栏/视图模式冻结口径与分隔线 | ✅ 2026-12-18 验收通过：分栏/源码冻结页宽四档、源码冻结翻译按钮与快捷键、查找/替换快捷键按编辑器可见门控；源码/分栏顶栏底发丝线（预览不加）；验收后重建安装版（0.1.0 未升） |
 | Q-161 cpui 官方优先对齐 + 自研收敛 | ✅ 2026-12-18 验收通过：W2 文件对话框 `rfd` + W3 部分、P1~P5 全部落地（NavRow/Segmented、自绘按钮与图标、应用层菜单、行内富文本、编辑器共享命令与右键菜单）；快照补丁归零、合入本地 `main`；W3 剩余与 W4/W5 未启动，按需另立；[调研](../research/22-cpui-official-alignment.md) / [方案](../plans/q-161-cpui-official-alignment.md) / [系统方案](../plans/q-161-ui-core-and-self-built-controls.md) / [ADR-0012](../adr/ADR-0012-file-dialogs-via-rfd.md) |
 | Q-160 cpui 0.4.0 升级验证 | ✅ 2026-12-18 合入本地 `main`（未推送）：`third_party/cpui` 0.4.0 与 crates.io 逐文件一致（0 补丁）；[调研](../research/21-cpui-0.4-upgrade-evaluation.md) / [快照来源](../../../third_party/cpui/AIMIO-MD-SNAPSHOT.md) |
 | Q-159 审计 20 修复 | ✅ 2026-12-18 验收通过：20 项全修并补齐回归测试；[调研](../research/20-ponytail-audit-2026-12-18.md) |
