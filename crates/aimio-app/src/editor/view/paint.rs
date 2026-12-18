@@ -185,12 +185,11 @@ fn paint_caret(
     caret_color: Color,
     preedit_color: Color,
 ) {
+    // `p.ime()` 仅在画布本帧聚焦时返回 Some；旧的 `state.focused` 在每帧开头重置，
+    // 绘制先于输入处理，读它会永远隐藏光标与 IME 定位。
     let Some(ime) = p.ime() else {
         return;
     };
-    if !state.focused {
-        return;
-    }
     let (offset_x, row) = {
         let measure = |s: &str| width_of(p, view.face, view.cell, s);
         layout.caret_x(text, state.cursor.caret, view.cell, &measure)

@@ -121,11 +121,6 @@ fn render_source_editor(app: &mut App, ui: &mut Ui<'_>) {
         ui.set_scroll_offset(&resp, 0.0);
         app.source_editor.scroll_top = false;
     }
-    // 光标闪烁半周期重绘。
-    if app.source_editor.focused {
-        ui.request_repaint_after(Duration::from_millis((500 - elapsed % 500) as u64));
-    }
-
     let (canvas, scroll_resp) = ui.scroll().w_fill().h_fill().children_with_response(|ui| {
         let editor = &app.editor;
         let state = &app.source_editor;
@@ -139,6 +134,10 @@ fn render_source_editor(app: &mut App, ui: &mut Ui<'_>) {
     });
     app.editor_response = Some(scroll_resp);
     input::handle_input(app, ui, &canvas, &view);
+    // 光标闪烁半周期重绘：handle_input 已把 focused 更新为本帧真实聚焦态。
+    if app.source_editor.focused {
+        ui.request_repaint_after(Duration::from_millis((500 - elapsed % 500) as u64));
+    }
     input::scroll_caret_into_view(app, ui, &scroll_resp, &view);
     context_menu(app, ui, &canvas);
 }

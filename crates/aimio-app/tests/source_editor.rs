@@ -296,3 +296,63 @@ fn mouse_click_places_the_caret_in_the_first_line() {
     );
     assert_eq!(value.lines().count(), 3, "line count unchanged");
 }
+
+fn editor_pixels(harness: &Harness<impl cpui::App>, rect: cpui::Rect) -> Vec<u32> {
+    let snapshot = harness.snapshot();
+    let scale = snapshot.width as f32 / 1300.0;
+    let stride = snapshot.width as usize;
+    let x0 = (rect.x * scale).floor().max(0.0) as usize;
+    let y0 = (rect.y * scale).floor().max(0.0) as usize;
+    let x1 = (rect.right() * scale).ceil().min(snapshot.width as f32) as usize;
+    let y1 = (rect.bottom() * scale).ceil().min(snapshot.height as f32) as usize;
+    let mut pixels = Vec::new();
+    for y in y0..y1 {
+        for x in x0..x1 {
+            pixels.push(snapshot.pixels[y * stride + x]);
+        }
+    }
+    pixels
+}
+
+#[test]
+fn focused_editor_draws_and_blinks_the_caret() {
+    use std::time::Duration;
+    let (fixture, doc) = common::with_doc("source-caret", "alpha\nbeta\n");
+    let mut harness = common::open(
+        "document",
+        Some(doc),
+        Some(fixture.root.clone()),
+        false,
+        (1300, 820),
+    );
+    let rect = harness.only(Role::MultilineTextInput).rect();
+    let unfocused = editor_pixels(&harness, rect);
+
+    // 点行号区：聚焦并把光标落在 0 列（不与字形重叠）。
+    harness.click_at((rect.x + 10.0, rect.y + 12.0));
+    harness.settle();
+
+    // 半周期内必须重绘出光标竖条：把 focused 时编辑区像素与失焦基线区分开。
+    let mut focused = None;
+    for _ in 0..30 {
+        let pixels = editor_pixels(&harness, rect);
+        if pixels != unfocused {
+            focused = Some(pixels);
+            break;
+        }
+        harness.advance(Duration::from_millis(50));
+    }
+    let focused = focused.expect("focused editor paints the caret within one blink period");
+
+    // 再过半周期，cursor 像素必须熄灭（闪烁重绘已调度）。
+    let mut hidden = false;
+    for _ in 0..30 {
+        harness.advance(Duration::from_millis(50));
+        if editor_pixels(&harness, rect) == unfocused {
+            hidden = true;
+            break;
+        }
+    }
+    assert!(hidden, "caret blinks off after half a period");
+    assert_ne!(focused, unfocused);
+}

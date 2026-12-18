@@ -463,6 +463,13 @@
 
 ### Fixed
 
+- **源码编辑器光标消失 / 无法闪烁（2026-12-18，Q-161 伴随修复）**：审计 20·8 在 `paint_caret` 里加的
+  `state.focused` 判断读到的是每帧开头被重置的上一帧状态（绘制早于 `handle_input`），0.4 升级后光标竖条
+  与 `Painter::ime_caret` 永不绘制，输入法候选窗失去定位；半周期重绘也在 `handle_input` 前读取旧 `focused`
+  而从不调度。修复：光标与 IME 仅以本帧 `Painter::ime()`（画布聚焦才返回 `Some`）为准；闪烁重绘移到
+  `handle_input` 更新聚焦态之后；新增 `source_editor::focused_editor_draws_and_blinks_the_caret` 像素回归
+  （聚焦必绘光标、半周期后熄灭）。
+
 - **修复审计 20 全部发现（2026-12-18，Q-159，已所有者实机验收）**：见
   [research/20](docs/design/research/20-ponytail-audit-2026-12-18.md)。
   - 所有者实机验收通过；验收后按规则重建安装版 `dist/aimio-md-0.1.0-setup.exe`
