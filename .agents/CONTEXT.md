@@ -22,8 +22,8 @@
     样式补丁、`platform/windows/file_dialog.rs` 的 `IFileDialog` 文件夹补丁（恢复上游 0.4.0 原样，含
     `selected()` #476 修复）、`cpui-icons` More 点补丁（应用已自绘）。另按所有者“非常规/难定制控件应用层自研”
     原则，设置页左导航改 `ui/components.rs::settings_nav_row` 自研 canvas 行（Enter/Space、Role::Link、焦点环），
-    删除 `ui/sidebar.rs` 补丁；新增 `sidebar_standard` 键盘激活测试。`third_party/cpui/AIMIO-MD-SNAPSHOT.md`
-    已重写。
+    删除 `ui/sidebar.rs` 补丁（`4f7fb2d`，提前于方案落地）；新增 `sidebar_standard` 键盘激活测试。
+    `third_party/cpui/AIMIO-MD-SNAPSHOT.md` 已重写。**注意：所有者要求先出系统方案再动代码；确认前不再改代码。**
   - **保留的 9 个快照补丁文件（待按新原则继续自研/收敛，不再默认劝留）**：`rich.rs` + `ui/rich_text.rs` +
     `ui/rich_text/tests.rs`（逐 run 样式）、`ui/button.rs`（6 覆写 + 图标档）、`ui/menu.rs`、
     `ui/segmented.rs`、`ui/icon.rs`（小图标笔画上限 1.25）、`style.rs`（`Style::item`）、`ui/popup.rs`
@@ -51,11 +51,13 @@
 
 ## 下一步（新会话从这里开工）
 
-1. **Q-161 继续按原则自研收敛**（cpui = UI 核心；通用常规组件可用官方；非常规/难定制控件应用层自研，不再改
-   cpui 内部）：分段控件（10 处）→ 自研替代 `ui.segmented`；代码块胶囊/工具条图标按钮 → 自研替代
-   `ui/button` 覆写；菜单行/面板视觉（`ui/menu.rs` + `Style::item`）→ 应用层菜单行/面板或接受官方默认；
-   图标笔画 → 应用 icon 绘制层或接受官方；预览行内富文本逐 run 排版 → aimio-app 自研排版（既定 md 渲染排版
-   全自研方向），删除 `rich.rs`/`rich_text.rs` 补丁；`open_context_menu_at` → 推上游或自研菜单状态。
+1. **等待所有者确认系统方案** `docs/design/plans/q-161-ui-core-and-self-built-controls.md`（cpui=UI 核心；非常规/
+   难定制控件应用层自研；阶段 P0~P5；含编辑器右键菜单与行内富文本自研）。**确认前不再动代码**；`4f7fb2d`（设置页
+   左导航提前自研）保留或回退待所有者定。确认后按原则继续：
+   分段控件（10 处）→ 自研替代 `ui.segmented`；代码块胶囊/工具条图标按钮 → 自研替代 `ui/button` 覆写；
+   菜单行/面板视觉与 `open_context_menu_at`（`ui/menu.rs`/`style.rs`/`popup.rs`）→ 应用层菜单系统；
+   图标笔画 → 应用 icon 绘制层或接受官方；预览行内富文本逐 run 排版 → 自研 `preview/inline_text`（删
+   `rich.rs`/`rich_text.rs` 补丁）。
 2. **源码编辑器右键菜单补齐**：剪切/复制/粘贴/全选/撤销/重做（当前 `editor/view/mod.rs::context_menu` 只有粗体/
    行内代码/链接/翻译选区）；与键盘共用应用层编辑命令，不用 cpui 补丁（编辑器本来就是自研 canvas + IME）。
 3. **Q-160/Q-161 分支**仍待所有者决定合并 main；合并后按规则重建安装版（默认不升 0.1.0）。

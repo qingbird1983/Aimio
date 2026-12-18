@@ -1,6 +1,6 @@
 # 方案：Q-161 cpui 官方优先对齐（官方能力 → 应用层重构 → 最小快照补丁）
 
-- 状态：实施中（2026-12-18 所有者裁决：模型配置/添加服务面板已精修，**暂不重构**，方案留档顺延；所有者启动迁移后 W2 已完成并**实机验收通过**（安装版已重建）、W3 部分完成，剩余项待定）
+- 状态：实施中（2026-12-18 所有者裁决：模型配置/添加服务面板已精修，**暂不重构**，方案留档顺延；所有者启动迁移后 W2 已完成并**实机验收通过**（安装版已重建）、W3 部分完成；**后续按系统方案 [q-161-ui-core-and-self-built-controls](q-161-ui-core-and-self-built-controls.md) 执行，待所有者确认后方可继续动代码**）
 - 日期：2026-12-18
 - 关联：[research/22 调研](../research/22-cpui-official-alignment.md) · [research/21 0.4.0 升级](../research/21-cpui-0.4-upgrade-evaluation.md) ·
   [roadmap Q-161](../roadmap/00-roadmap.md) · [ADR-0007](../adr/ADR-0007-cpui-dependency-for-remote.md) ·
