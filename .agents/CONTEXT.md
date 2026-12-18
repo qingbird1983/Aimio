@@ -7,7 +7,7 @@
 ## 当前状态（对照 roadmap 看板）
 
 - 治理级别：T2（标准）· 模板版本：v2.1。Phase-1~9、Q-154~Q-159 已验收。
-- **当前分支 `test/cpui-0.4-upgrade`（未合 main、未推送，版本保持 0.1.0）**。Q-161 系统方案（`docs/design/plans/
+- **`test/cpui-0.4-upgrade` 已并入本地 `main`（2026-12-18；未推送，版本保持 0.1.0）**。Q-161 系统方案（`docs/design/plans/
   q-161-ui-core-and-self-built-controls.md`）P0~P5 全部实现并提交：
   - **P1 已验收**（所有者“其它通过”）；光标 bug 修复 `95393fc`。
   - **P2 已提交 `26d4d9f`，待验收**：`ui/icons.rs` + `ui/buttons.rs`；删 `ui/button.rs`、`ui/icon.rs` 补丁。
@@ -22,7 +22,7 @@
   （`third_party/cpui/AIMIO-MD-SNAPSHOT.md` 已更新；新增直接依赖 `icu_segmenter`/`unicode-segmentation` 与 cpui 同版本，
   Cargo.lock 无新增包，已登记 `standards/02` 附录 A）。
 - 历史提交：`9197271` cpui 0.4.0 快照升级；`9fe757f` W2 rfd + W3 部分对齐；`4f7fb2d` 设置页左导航；`0d8fb5d` 设计稿；
-  `55e9306` P1；`95393fc` 光标修复；`26d4d9f` P2；`c52667c` P3；`a17ae09` P4；`53fb803` P5；`b29e47b` 缩略图点击回归修复。W2 已实机验收并重建安装版。
+  `55e9306` P1；`95393fc` 光标修复；`26d4d9f` P2；`c52667c` P3；`a17ae09` P4；`53fb803` P5；`b29e47b` 缩略图点击回归修复；`73c3446` 验收记录。W2 已实机验收并重建安装版。
 - **Q-161 模型配置/添加服务面板**：所有者裁决暂不重构（方案留档顺延）；W4/W5 不自动开工。
 
 ## 本轮（P5）完成了什么
@@ -61,7 +61,7 @@
 2. 其余待验收项合格后按规则构建安装版（默认不升版本 0.1.0）：`cargo build --release -p aimio --locked` →
    `ISCC.exe installer\aimio-md.iss` → `dist\aimio-md-0.1.0-setup.exe`（最近一次因缩略图回归修复已重建，
    6,887,691 字节）；不推送、不合 main（须所有者明确要求）。
-3. 若所有者决定合并 main：Q-160/Q-161 分支待处理；README 重大定位调整时按需同步。
+3. 分支已于 2026-12-18 合并入本地 `main`（未推送）；推送、发布、打 tag 待所有者明确要求；README 重大定位调整时按需同步。
 
 ## 已知边界 / 验收备注
 
