@@ -25,6 +25,7 @@
 | 开发过程区(design/ 里有什么) | [docs/design/README.md](docs/design/README.md)——roadmap / standards / plans / specs / ui / adr / research |
 | 文档受众与分区 | [docs/AGENTS.md](docs/AGENTS.md)(受众宪法:谁读什么、放哪里、怎么登记) |
 | 做 UI / 改界面 | [standards/10](docs/design/standards/10-ui-delivery.md)(完成度分级与交付循环)+ [docs/design/ui/visual-baseline.md](docs/design/ui/visual-baseline.md)(视觉基准,开工先读)+ [icon-system](docs/design/ui/icon-system.md)(图标尺寸/颜色/按钮盒)+ [typography](docs/design/ui/typography.md)(界面字号/字重/颜色)+ [layout-standards](docs/design/ui/layout-standards.md)(滚动条安全距离与页边距标准) |
+| 查官方文档 / 依赖用法(每轮先读) | [cpui 官方中文指南](https://cpui.io/zh-cn/guides/guide/)(按需读 布局 / 主题 / 自定义组件 / 无障碍 / 输入法等)+ 快照源码 `third_party/cpui/`;其他依赖查其官方文档/源码;同类实现见 `local/paths.md` |
 | 写码纪律(写代码时的默认工作方式) | [.agents/skills/ponytail/](.agents/skills/ponytail/SKILL.md)——最小完整改动(MIT,vendored,语言无关) |
 | 查术语 | [docs/glossary.md](docs/glossary.md) |
 | 读所有者的参考/建议材料 | [briefs/](briefs/README.md)——本地输入区(不入库);对齐后结论必须沉淀进 `docs/` 对应区域 |
@@ -66,7 +67,11 @@
 - **开工**:先清点债务(backlog + CONTEXT 未决 + 上轮移交),能收的收、不能收的移交并注明去向
   ([standards/08 §2](docs/design/standards/08-ai-collaboration.md));
   然后任务先行——按双轨判定(roadmap §2)在看板建 Q 行或认领 Phase 工作单元(目标 / 交付形态 / 自验方式,缺一不成行)。
-- **干活**:设计有变更先改文档再改代码([standards/06](docs/design/standards/06-documentation.md));
+- **干活**:**先精读官方文档再动手**——每轮实现/修复功能前,先读相关官方文档并研究透彻
+  (cpui 从 [官方中文指南](https://cpui.io/zh-cn/guides/guide/) 入手,按功能读 布局 / 主题 / 自定义组件 / 无障碍 /
+  输入法 等;查官方全部入口、推荐写法与同类实现 `local/paths.md`),不只看一个 API 就断定"框架限制"(P-043);
+  官方优先顺序:官方现成组件 → 官方另一种机制 → 应用层按自定义组件指南组合/自绘 → 最后才最小快照补丁并登记上游候选。
+  设计有变更先改文档再改代码([standards/06](docs/design/standards/06-documentation.md));
   新功能遵循「产品流程先行」([standards/08 §3](docs/design/standards/08-ai-collaboration.md));
   满足 ADR 立项门槛的决策先写 ADR(门槛见 [adr/README.md](docs/design/adr/README.md));
   修 bug 先写复现测试([standards/07](docs/design/standards/07-testing.md));行为/UI 改动按

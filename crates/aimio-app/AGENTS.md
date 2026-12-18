@@ -3,6 +3,12 @@
 cpui 接触面**全仓唯一**在本 crate。改本区域前先读根 `AGENTS.md` 与本文件;视觉类改动另读
 [visual-baseline](../../docs/design/ui/visual-baseline.md) 并过 [standards/10](../../docs/design/standards/10-ui-delivery.md) 交付循环。
 
+**官方文档先行（每轮实现/修复前必做）**：先精读相关官方文档并研究透彻——cpui 从
+[官方中文指南](https://cpui.io/zh-cn/guides/guide/) 进入，按需读布局、主题、自定义组件、无障碍、输入法等，
+并对照快照源码 `third_party/cpui/` 与同类实现（`local/paths.md`）；先查官方全部入口与推荐写法，再决定怎么用，
+不要只查一个 API 就下“框架限制”结论（P-043）。官方优先：现成组件 → 官方其它机制 → 应用层自定义组件/画布 →
+最后才最小快照补丁并登记上游候选。
+
 1. **immediate-mode**:状态平铺在 `app::App` 结构体上,每帧由 `ui()` 重新声明界面;不用 Entity/回调持有状态。
 2. **借用纪律**:children 闭包先取文案/数据再构建(闭包不能再借 `App`);模态确认用 take-then-restore;
    mpsc 事件 drain 到 Vec 后处理;树渲染用解构取 disjoint 字段。

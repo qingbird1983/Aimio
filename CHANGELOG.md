@@ -17,7 +17,10 @@
     模型面板 `Sheet` 960 两栏 → `rfd` → 官方用法替换与删未用样式补丁 → 应用自定义组件 → 保留最小 C 类并提上游。
   - 文档：[research/22](docs/design/research/22-cpui-official-alignment.md)、
     [Q-161 方案](docs/design/plans/q-161-cpui-official-alignment.md)；`settings-models.md` §5 已加更正注。
-    待所有者确认方案与排期后再进入 W1 实施。
+  - 所有者裁决（2026-12-18）：模型配置/添加模型商面板已精修、**暂不重构替换**（方案留档顺延，后期需要再单独立项）；
+    这两个案例只作“限制不一定是框架的”方法示例。W2~W5（`rfd` 文件对话框等）保留为待指定候选，不自动开工。
+  - 所有者立规（2026-12-18）：每轮实现功能前先精读相关官方文档、研究透彻再动手；已写入根 `AGENTS.md`、
+    `crates/aimio-app/AGENTS.md` 与 CONTEXT，官方文档索引链接加入根 AGENTS 文档索引。
 - **cpui 0.4.0 升级验证（2026-12-18，Q-160，分支 `test/cpui-0.4-upgrade`，待所有者验收）**：
   - crates.io `cpui` 四件套发布 0.4.0（2026-12-17T15:40:11Z）；直接切 crates.io 0.4.0 仍有 22 个编译错误
     （缺本仓 `focus_ring(false)` / `open_context_menu_at` / `DropdownMenu::width` / 行内 run 样式等本地补丁）。

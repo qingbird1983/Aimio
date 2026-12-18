@@ -144,9 +144,9 @@ pub(crate) fn slug(name: &str, base_url: &str, model_hint: Option<&str>) -> Opti
 
 > **2026-12-18 更正**：“cpui 只能 512 宽”是当时只查了 `Ui::dialog` 得出的误判；cpui 0.4.0 另有可设尺寸的官方
 > `Sheet` / `Drawer` / `FloatingPanel` / overlay 与自定义组件路径，Winc/plinth 的大面板设置也由应用自算宽度。
-> 模型配置/添加服务改走官方大面板（建议 `Sheet` 960 两栏）的设计见
-> [Q-161 方案](../plans/q-161-cpui-official-alignment.md) §3 与 [research/22](../research/22-cpui-official-alignment.md)；
-> 下方 512 单栏内容保留为历史实现记录，W1 实施后按新设计更新。
+> 所有者已裁决：模型配置/添加模型商面板**已精修，暂不重构替换**；大面板方案（`Sheet` 960 等）仅作为备选设计留档
+> [Q-161 方案](../plans/q-161-cpui-official-alignment.md) §3 与 [research/22](../research/22-cpui-official-alignment.md)，
+> 后期需要时再单独立项；下方 512 单栏内容保留为历史实现记录。
 
 cpui 的 `Dialog` 宽度固定 512（`popup.rs` 的 `DIALOG_WIDTH`；结构体只有 `ui / id / title`，
 公开方法只有 `title()` / `children()`，没有宽度入口）。所有者拍板：**先用官方 512 尺寸
