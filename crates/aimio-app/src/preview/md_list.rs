@@ -94,6 +94,9 @@ pub(crate) fn render_list(
             // ArcMD：已完成任务文本用 TaskDone 色 + 删除线。
             let mut item_style = *colors;
             item_style.list_depth = level + 1;
+            if item_style.content_width > 0.0 {
+                item_style.content_width = (item_style.content_width - spec.indent).max(1.0);
+            }
             if checked == Some(true) {
                 item_style.colors.text = colors.task_done;
                 item_style.strike = true;

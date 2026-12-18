@@ -65,7 +65,8 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
         // 四段宽度分段需要容纳中文标签与内边距；固定 216 与官方面板的自适应宽度观感一致。
         m.width(216.);
         // 文档页宽:标题行 + 分段选择,嵌在一级菜单里(不再有二级面板)。
-        m.custom(move |ui| {
+        // 闭包借用外层 `width`（不能 `move` 捕获拷贝，否则切换只改局部副本、外层永不保存）。
+        m.custom(|ui| {
             let (row_height, icon_size) = {
                 let theme = ui.theme();
                 (theme.row_height, theme.font_size + 5.)
@@ -168,5 +169,47 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
         MoreAction::SaveAs => app.prompt_save_as(ui),
         MoreAction::Export => app.export(),
         MoreAction::ExportTo => app.prompt_export_to(ui),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cpui_test::{Harness, Role, Setup};
+
+    /// 「更多」菜单里的文档页宽分段必须把选择写回配置（闭包不能 move 捕获副本）。
+    #[test]
+    fn page_width_segment_inside_more_menu_saves_the_choice() {
+        let root = std::env::temp_dir().join(format!("aimio-more-menu-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let file = root.join("doc.md");
+        std::fs::write(&file, "# Title\n\nBody.\n").unwrap();
+        let mut harness = Harness::with(
+            Setup::new().size(1300, 820),
+            crate::boot::offscreen("document", Some(file), Some(root.clone()), false),
+        );
+        harness.app.config_file = None;
+        harness.settle();
+        harness.click(Role::Button, aimio_i18n::tr("menu-more"));
+        harness.settle();
+
+        for target in [
+            BodyWidth::Narrow,
+            BodyWidth::Full,
+            BodyWidth::Wide,
+            BodyWidth::Standard,
+        ] {
+            let label = match target {
+                BodyWidth::Narrow => aimio_i18n::tr("settings-width-narrow"),
+                BodyWidth::Standard => aimio_i18n::tr("settings-width-standard"),
+                BodyWidth::Wide => aimio_i18n::tr("settings-width-wide"),
+                BodyWidth::Full => aimio_i18n::tr("settings-width-full"),
+            };
+            harness.click(Role::RadioButton, label);
+            harness.settle();
+            assert_eq!(harness.app.config.body_width, target, "click {label}");
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -117,7 +117,8 @@ fn reading_body(
         }
         app.reading_style_key = Some(style_key);
     }
-    let colors = style;
+    let mut colors = style;
+    colors.content_width = geo.column;
     let base = app.image_base.clone();
     if app.translation_on {
         // 译文视图与原文共用阅读滚动外壳(列宽/页边距在 translate_view 内部)。
@@ -352,50 +353,5 @@ fn render_editor_pane(app: &mut App, ui: &mut cpui::Ui<'_>) {
 }
 
 #[cfg(test)]
-mod tests {
-    use cpui_test::{Harness, Role, Setup};
-    use std::time::Duration;
-
-    /// 连续滚轮滚动时 offset 单调前进，不因窗口化/高度回填回退或大幅跳变。
-    #[test]
-    fn wheel_scroll_offsets_move_forward_smoothly() {
-        let root = std::env::temp_dir().join(format!("aimio-scroll-feel-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let mut text = String::new();
-        for index in 0..120 {
-            text.push_str(&format!("段落 {index}。\n\n"));
-        }
-        let path = root.join("long.md");
-        std::fs::write(&path, text).unwrap();
-        let mut harness = Harness::with(
-            Setup::new().size(1000, 700).motion(true),
-            crate::boot::offscreen("preview", Some(path), None, false),
-        );
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        while harness.find(Role::Label, "段落 0。").is_none() {
-            assert!(std::time::Instant::now() < deadline, "文档未落地");
-            harness.frame();
-            std::thread::sleep(Duration::from_millis(2));
-        }
-        let mut offsets = Vec::new();
-        for _ in 0..20 {
-            harness.ctx.input.scroll_notches = true;
-            harness.scroll_at((700., 400.), 0., 80.);
-            harness.advance(Duration::from_millis(16));
-            offsets.push(harness.app.preview_scroll);
-        }
-        for pair in offsets.windows(2) {
-            assert!(
-                pair[1] + 0.5 >= pair[0],
-                "content moved backwards while scrolling down: {offsets:?}"
-            );
-            assert!(
-                pair[1] - pair[0] < 200.,
-                "one frame jumped while scrolling: {offsets:?}"
-            );
-        }
-        assert!(offsets.last().copied().unwrap_or(0.) > offsets[0] + 100.);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-}
+#[path = "panes_tests.rs"]
+mod tests;

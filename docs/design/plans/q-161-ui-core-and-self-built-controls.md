@@ -161,6 +161,8 @@ aimio-app
     菜单图标回到 1.25 笔画。编辑器右键菜单动作在 P3 曾过渡为执行前临时置 `source_editor.focused = true`，P5 已改共享命令层并移除。
   - 验收：fmt/clippy/test --workspace/selfcheck --shots/check-size/check-secrets 通过；9 张离屏图重出，另出
     `tmp/shots/more-menu.png` 目测菜单面板/分段头部正常。
+  - 回归修复（合入 main 后，2026-12-18）：`shell/more_menu.rs` 的 `m.custom` 闭包曾 `move` 捕获 `width`（`BodyWidth`）
+    副本，页宽四档点击只改副本不写回配置；已改为借用外层 `width` 并新增四档点击单测。
 
 ### 3.5 P4：预览行内富文本引擎
 
@@ -196,6 +198,10 @@ aimio-app
   - 回归修复（交付后）：不可选段落（缩略图等纯展示）的正文画布改为 `pointer_events_none()`（passive）且不建链接
     热点——否则画布盖住卡片命中层，点缩略文字打不开文档；与 cpui `rich_text` 不可选时不注册 widget 同口径。
     新增 `tests/gallery_card_click.rs` 回归。可选正文的拖选/链接交互不变。
+  - 回归修复（合入 main 后，2026-12-18）：`InlineParagraph` 折行宽度改用 `ReadingStyle.content_width`（不再依赖
+    `ui.available_width()` 首 pass 回退窗口宽）：表格列宽/单元格、md 段落/标题、HTML 段落/标题/表格、代码块行宽
+    全部显式传入；引用/列表/callout/脚注按缩进递减、缩略图用缩略内容宽。消除长表格/长文档向上跳页与滚到底回弹
+    （窗口化高度表回填不再逐 pass 振荡）；新增 `workspace/panes_tests.rs` 两条回归，9 张自检截图逐字节不变。
 
 ### 3.6 P5：编辑器共享编辑命令与右键菜单
 

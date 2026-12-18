@@ -25,13 +25,14 @@ impl ThumbParams {
         let page_w = self.page_width().max(1.);
         let ratio = (area.w / page_w).max(0.01);
         let typo = self.style.typo.scaled(ratio);
+        let margin = typo.page.margin_x;
+        let content_w = (area.w - margin * 2.).max(1.);
         let style = ReadingStyle {
             typo,
             still: true,
+            content_width: content_w,
             ..self.style
         };
-        let margin = typo.page.margin_x;
-        let content_w = (area.w - margin * 2.).max(1.);
         ThumbScale {
             style,
             margin,

@@ -229,6 +229,11 @@ pub(crate) fn render_paragraph(
             for part in parts {
                 match part {
                     Part::Inline(from, to) => {
+                        let width = if colors.content_width > 0.0 {
+                            colors.content_width
+                        } else {
+                            ui.available_width()
+                        };
                         let element = inline_text::rich_text(ui, |t| {
                             md_inline::render_children(
                                 t,
@@ -239,6 +244,7 @@ pub(crate) fn render_paragraph(
                                 &mut code.session.html,
                             );
                         })
+                        .w(width)
                         .line_height(colors.typo.body.line_height)
                         .text_size(colors.typo.body.size);
                         if !colors.still
@@ -380,7 +386,12 @@ fn render_html_table(
             max_chars[column] = max_chars[column].max(chars);
         }
     }
-    let available = ui.available_width().max(1.0);
+    let available = if colors.content_width > 0.0 {
+        colors.content_width
+    } else {
+        ui.available_width()
+    }
+    .max(1.0);
     let (widths, scroll) = crate::preview::table::layout_widths(
         &max_chars,
         available,
@@ -419,12 +430,13 @@ fn render_html_table(
                                     return;
                                 };
                                 let align = text_align(cell.align);
+                                let inner_width = (width - spec.pad_x * 2.0).max(1.0);
                                 let element = inline_text::rich_text(ui, |t| {
                                     for piece in &cell.pieces {
                                         push_piece(t, piece, colors);
                                     }
                                 })
-                                .w_fill()
+                                .w(inner_width)
                                 .line_height(spec.line_height)
                                 .text_size(spec.size)
                                 .text_align(align);
@@ -477,12 +489,17 @@ fn render_rich(
     colors: &ReadingStyle,
     links: &mut Option<LinkClick>,
 ) {
+    let width = if colors.content_width > 0.0 {
+        colors.content_width
+    } else {
+        ui.available_width()
+    };
     let element = inline_text::rich_text(ui, |t| {
         for piece in pieces {
             push_piece(t, piece, colors);
         }
     })
-    .w_fill()
+    .w(width)
     .line_height(colors.typo.body.line_height)
     .text_size(colors.typo.body.size)
     .text_align(text_align(align));
@@ -502,12 +519,17 @@ fn render_heading(
     links: &mut Option<LinkClick>,
 ) {
     let spec = colors.typo.heading(level);
+    let width = if colors.content_width > 0.0 {
+        colors.content_width
+    } else {
+        ui.available_width()
+    };
     let element = inline_text::rich_text(ui, |t| {
         for piece in pieces {
             push_piece(t, piece, colors);
         }
     })
-    .w_fill()
+    .w(width)
     .line_height(spec.line_height)
     .text_size(spec.size)
     .text_align(text_align(align));

@@ -172,8 +172,23 @@ pub(crate) fn try_render(
                         .font_weight(FontWeight(colors.typo.bold_weight))
                         .text_color(tone.ink);
                     if let Some(body_doc) = body_doc.as_ref() {
+                        let mut body_style = *colors;
+                        if body_style.content_width > 0.0 {
+                            // 卡片左右内边距 16z×2 + 图标列 24z + 行间距 8z。
+                            body_style.content_width =
+                                (body_style.content_width - 64. * z).max(1.0);
+                        }
                         for block in body_doc.blocks() {
-                            render_block(ui, base, body_doc, block, colors, depth + 1, links, code);
+                            render_block(
+                                ui,
+                                base,
+                                body_doc,
+                                block,
+                                &body_style,
+                                depth + 1,
+                                links,
+                                code,
+                            );
                         }
                     }
                 });

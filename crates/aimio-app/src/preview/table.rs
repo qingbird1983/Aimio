@@ -279,10 +279,12 @@ fn render_row(
                             );
                         });
                     } else {
+                        // 显式给单元格内宽：`w_fill()` 走 `ui.available_width()`，新声明容器首 pass
+                        // 会回退窗口宽，长表格高度逐 pass 收敛并在窗口化回填里来回跳（跳页/弹闪）。
                         let element = inline_text::rich_text(ui, |t| {
                             render_cell_runs(t, doc, cell, colors, header, footnotes, html_cache);
                         })
-                        .w_fill()
+                        .w(inner_width)
                         .line_height(spec.line_height)
                         .text_size(spec.size)
                         .text_align(text_align(aligns[column]));
@@ -344,7 +346,12 @@ pub(crate) fn render(
         _ => vec![MdAlign::None; columns],
     };
 
-    let available = ui.available_width().max(1.0);
+    let available = if colors.content_width > 0.0 {
+        colors.content_width
+    } else {
+        ui.available_width()
+    }
+    .max(1.0);
     let system = ui.font_system().clone();
     let mut key_hasher = DefaultHasher::new();
     doc.slice(node).hash(&mut key_hasher);

@@ -67,6 +67,11 @@ pub(crate) fn render_document(
     offset: f32,
     code: &mut code::CodeCtx<'_>,
 ) -> OutlineMap {
+    let mut style = *colors;
+    if style.content_width <= 0.0 {
+        style.content_width = ui.available_width();
+    }
+    let colors = &style;
     // 脚注索引由调用方填好（App 在解析落地时构建一次；每帧全树重建是审计 13·21 的
     // 空烧源，`render_markdown` 的单段索引例外——树小，按段覆盖）。
     let mut map = OutlineMap {
@@ -199,6 +204,11 @@ pub(crate) fn render_markdown(
     code: &mut code::CodeCtx<'_>,
     first_document_block: bool,
 ) -> (Option<LinkClick>, RowSpacing) {
+    let mut style = *colors;
+    if style.content_width <= 0.0 {
+        style.content_width = ui.available_width();
+    }
+    let colors = &style;
     code.session.tables.clear_viewport();
     code.footnotes = std::rc::Rc::new(footnote::FootnoteIndex::build(doc));
     let mut links = None;
@@ -461,6 +471,11 @@ fn render_heading(
         );
         return;
     }
+    let width = if colors.content_width > 0.0 {
+        colors.content_width
+    } else {
+        ui.available_width()
+    };
     let element = inline_text::rich_text(ui, |t| {
         render_runs_weighted(
             t,
@@ -472,7 +487,7 @@ fn render_heading(
             html_cache,
         );
     })
-    .w_fill()
+    .w(width)
     .line_height(spec.line_height)
     .text_size(spec.size)
     .text_align(colors.block_align);
@@ -494,10 +509,15 @@ pub(crate) fn render_runs_paragraph(
     html_cache: &mut crate::preview::html::HtmlCache,
 ) {
     // 行高交给文字自身:wrap 后按行数长高;手动给容器定高会把多行段落压成一行。
+    let width = if colors.content_width > 0.0 {
+        colors.content_width
+    } else {
+        ui.available_width()
+    };
     let element = inline_text::rich_text(ui, |t| {
         render_runs_weighted(t, doc, node, colors, None, footnotes, html_cache);
     })
-    .w_fill()
+    .w(width)
     .line_height(colors.typo.body.line_height)
     .text_size(colors.typo.body.size)
     .text_align(colors.block_align);
@@ -529,6 +549,9 @@ fn render_quote(
     // 引用文字用说明色（ArcMD Caption）；嵌套块继承。
     let mut quoted = *colors;
     quoted.colors.text = colors.caption;
+    if quoted.content_width > 0.0 {
+        quoted.content_width = (quoted.content_width - spec.bar_width - spec.gap).max(1.0);
+    }
     // items_stretch:左竖线随内容高度撑满(否则空列高度为 0,看不见)。
     ui.row()
         .w_fill()

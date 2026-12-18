@@ -523,6 +523,10 @@ fn render_code_line(
     .text_color(colors.code_text);
     if scroll {
         element.truncate().w(line_width);
+    } else if colors.content_width > 0.0 {
+        // 折行宽度 = 卡内内容宽（扣除卡右内边距与行号列），不依赖新容器首 pass 的
+        // `available_width`（会回退窗口宽，长代码块高度来回跳）。
+        element.w((colors.content_width - spec.code_right - spec.code_left).max(1.0));
     } else {
         element.w_fill();
     }

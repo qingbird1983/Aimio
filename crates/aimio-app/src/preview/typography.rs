@@ -525,6 +525,9 @@ pub(crate) struct ReadingStyle {
     pub(crate) still: bool,
     /// 列表嵌套层级（0=顶层）；决定无序圆点/方块与有序数字/字母/罗马序号的循环样式。
     pub(crate) list_depth: usize,
+    /// 当前块可用的内容宽度（阅读列/缩略图/嵌套缩进后；0 = 未定，调用方用 `available_width` 兜底）。
+    /// 表格列宽与行内折行据此一次算对，不依赖新声明容器首 pass 的窗口宽回退。
+    pub(crate) content_width: f32,
 }
 
 impl ReadingStyle {
@@ -536,6 +539,7 @@ impl ReadingStyle {
             block_align: cpui::Align::Start,
             still: false,
             list_depth: 0,
+            content_width: 0.0,
         }
     }
 

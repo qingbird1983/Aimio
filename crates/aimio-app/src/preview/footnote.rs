@@ -181,12 +181,16 @@ pub(crate) fn render_definition(
                 click_link(&url, links);
             }
         }
+        let mut body_style = *colors;
+        if info.is_some() && body_style.content_width > 0.0 {
+            body_style.content_width = (body_style.content_width - 36. * z).max(1.0);
+        }
         ui.column()
             .w_fill()
             .gap(colors.typo.block_gap)
             .children(|ui| {
                 for child in node.children() {
-                    render_block(ui, base, doc, child, colors, 0, links, code);
+                    render_block(ui, base, doc, child, &body_style, 0, links, code);
                 }
             });
     });
