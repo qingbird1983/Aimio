@@ -3,7 +3,7 @@
 
 use aimio_richtext::{
     Align, Block, BlockKind, Eol, InlineObject, LinkTarget, Marks, OBJECT_CHAR, RichDoc, RichText,
-    import, inline_markdown, semantic_hash, serialize_block,
+    check_invariants, import, inline_markdown, semantic_hash, serialize_block,
 };
 
 /// 全语法语料（同测试用完整文档）。
@@ -61,6 +61,34 @@ fn corpus() -> Vec<(&'static str, &'static str)> {
         ),
         ("no trailing newline", "# 标题\n\n尾段没有换行"),
         ("consecutive blank lines", "段一\n\n\n\n段二\n"),
+        (
+            "entities whitespace and code spans",
+            "trailing space \n\n&#32;leading space\n\na&#9;b 与 ` a ` 与 ``a`b`` 与 `  ` 结束\n\n&#32;**加粗**\n",
+        ),
+        (
+            "setext heading and empty blocks",
+            "Setext Title\n============\n\n#\n\n-\n\n>\n\n$$\n\n$$\n\n```\n\n```\n\n[^n]:\n",
+        ),
+        (
+            "short and extra table cells",
+            "| a | b |\n| --- | :---: |\n| c |\n\n| x |\n| --- |\n| y | ignored |\n",
+        ),
+        (
+            "objects wrapped by marks and links",
+            "[![图](a.png)](https://e.com) 与 **<kbd>Ctrl</kbd>** 与 **~~==嵌套==~~**\n",
+        ),
+        (
+            "style combinations and spacing",
+            "a**~~b~~** c *x* **y** ~~z~~ ==h== `k`\n",
+        ),
+        (
+            "code fence trailing blank line",
+            "```\na\n\n```\n\n````\n```\nnested\n```\n````\n",
+        ),
+        (
+            "escaped literals",
+            "\\*not emphasis\\* 与 \\# 非标题 与 1\\. 非列表 与 a \\| b 与 \\<tag\\> 与 \\$5 与 \\`x\\`\n",
+        ),
     ]
 }
 
@@ -68,6 +96,7 @@ fn corpus() -> Vec<(&'static str, &'static str)> {
 fn corpus_import_export_is_byte_identical() {
     for (name, source) in corpus() {
         let doc = import(source).unwrap_or_else(|error| panic!("{name}: import failed: {error}"));
+        check_invariants(&doc).unwrap_or_else(|error| panic!("{name}: invariants: {error}"));
         assert_eq!(
             doc.export(),
             source,
@@ -108,6 +137,9 @@ fn corpus_blocks_serialize_and_reimport_semantically() {
             }
             let reparsed = import(&fragment)
                 .unwrap_or_else(|error| panic!("{name} block {index}: reimport failed: {error}"));
+            check_invariants(&reparsed).unwrap_or_else(|error| {
+                panic!("{name} block {index}: reimport invariants: {error}")
+            });
             assert_eq!(
                 reparsed.blocks.len(),
                 1 + definitions.len(),

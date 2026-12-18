@@ -3,18 +3,29 @@
 //! - 零 UI、零网络、零新外部依赖（仅依赖 workspace 内 `aimio-md`）。
 //! - 导入复用 `aimio-md`/markdown-rs AST 与原文偏移，不自建第二解析器。
 //! - 未编辑顶层块按原文范围保留字节；编辑过的顶层块规范化重序列化，经源区间补丁写回。
-//!
-//! W0 原型范围：模型 + 导入 + 序列化 + 源区间补丁；编辑规则/事务/撤销由 W1 补齐。
+//! - 纯函数编辑规划（`edit`）+ 统一 apply / 快照撤销（`history`）+ 不变量检查（`invariants`）。
 
+mod edit;
 mod export;
+mod history;
 mod import;
 mod inline;
+mod invariants;
 mod model;
+mod mutation;
+mod sync;
+mod text;
 
+pub use edit::{
+    EditError, EditKind, EditPlan, FormatMark, SourcePatch, delete_selection, insert_text,
+    split_block, toggle_format, toggle_task,
+};
 pub use export::{ExportError, serialize_block};
+pub use history::{History, MAX_HISTORY_BYTES, MAX_HISTORY_STEPS, RichEditor};
 pub use import::import;
 pub use inline::inline_markdown;
+pub use invariants::check_invariants;
 pub use model::{
-    Align, Block, BlockId, BlockKind, CalloutHead, DocPos, Eol, InlineObject, LinkTarget, Marks,
-    OBJECT_CHAR, PlacePath, RichDoc, RichText, Run, semantic_hash,
+    Align, Block, BlockId, BlockKind, CalloutHead, DocPos, DocSelection, Eol, InlineObject,
+    LinkTarget, Marks, OBJECT_CHAR, PlacePath, RichDoc, RichText, Run, semantic_hash,
 };

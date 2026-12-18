@@ -270,7 +270,7 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
 
 ## 与其他模块的关系
 
-- 依赖：`aimio-md`（AST/大纲）、`aimio-richtext`（Phase-10 富文档模型/往返，W1 起）、`aimio-translate`（切分/缓存/provider）、`aimio-config`（配置）、界面文案（`.ftl`）与 cpui；cpui 只在本 crate。
+- 依赖：`aimio-md`（AST/大纲）、`aimio-richtext`（Phase-10 富文档模型/往返/编辑事务与撤销，W2 接入）、`aimio-translate`（切分/缓存/provider）、`aimio-config`（配置）、界面文案（`.ftl`）与 cpui；cpui 只在本 crate。
 - 不新增 crate：后端基座候选仍在 `workspace/`、`files/` 组内，按「风险与待决」的条件再提升。
 
 ## 风险与待决

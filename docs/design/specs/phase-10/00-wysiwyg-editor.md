@@ -47,11 +47,13 @@
 
 ```
 crates/aimio-richtext/            新增零 UI 逻辑 crate（仅依赖 workspace 内 aimio-md；不引外部新依赖）
-├── model.rs                      RichDoc / Block / BlockKind / Inline / Marks / BlockId / DocPos
+├── model.rs / text.rs            RichDoc / Block / BlockKind / Inline / Marks / BlockId / DocPos / 选区 / 语义哈希
 ├── import.rs                     富模型 ← aimio_md::Document + 原文范围（复用 markdown-rs AST，不自建解析器）
-├── export.rs                     顶层块规范化序列化 + 语义哈希 + 源区间补丁（未改块原字节保留）
-├── edit.rs                       纯函数编辑规则与事务（Enter/Backspace/缩进/格式/表格/撤销逆操作）
-└── tests / fixtures              往返语料、随机编辑势、转义/CRLF/围栏/表格/公式用例
+├── export.rs / inline.rs         顶层块规范化序列化 + 行内 marks 序列化 + 语义哈希 + 源区间补丁（未改块原字节保留）
+├── edit.rs / mutation.rs / sync.rs  纯函数编辑规划与校验 + 模型修改 + 顶层 diff/补丁同步（W1）
+├── history.rs                    快照撤销历史 History（100 步 / 256MB）+ RichEditor façade（W1）
+├── invariants.rs                 模型不变量检查（W1）
+└── tests / fixtures              往返语料、编辑事务、随机编辑不变量 fuzz（W1）
 
 crates/aimio-app/src/richtext/    新增 UI 编辑组（登记 02-app-modules；不改 cpui）
 ├── mod.rs                        App 侧富编辑状态入口、模型↔投影同步、dirty/外部变化失效
@@ -130,11 +132,22 @@ pub enum BlockKind {
 }
 
 pub struct DocPos { pub block: BlockId, pub path: PlacePath, pub offset: usize }
-// PlacePath = 块自身文本（含表格单元格等子位置）| 子块序号路径；顺序由文档序定义
+pub enum PlacePath {
+    Text,                          // 块自身文本（Paragraph/Heading/CodeBlock/列表项/引用首段等）
+    Cell(u32),                     // 表格单元格：row * cols + col（row 0 为表头）
+    Child(u32, Box<PlacePath>),    // 嵌套子块 index 后的子位置
+}
+pub struct DocSelection { pub anchor: DocPos, pub caret: DocPos } // 按文档序比较，anchor==caret 为光标
 ```
 
 - 导入从 `aimio_md::Document` 顶层块出发递归转换；每个顶层块记录原文字节范围；`origin_hash` 计算规范
-  语义哈希（model 结构哈希，与原文空白/定界符无关）用于核对未改块与测试。
+  语义哈希（model 结构哈希，与原文空白/定界符无关）用于核对未改块与测试；替换/编辑块后刷新受影响块
+  及其子块的 `origin_hash`，未编辑块保持原值。
+- W1 定稿补充：导入 callout 仍按预览同口径拆头 + 重解析正文（子块 source 相对正文）；GFM 表格导入
+  按表头列数归一化（`align` 补齐/截断、行截断/补空单元）；列表 `spread` 不入模型；空段落导入保留、
+  删除后剪枝（顶层移除、嵌套从父 `children` 移除），空文档允许零块且 `DocPos::start()` 以 block 0
+  作哨兵，向空文档插入文本自动建空段落；空标题/代码/公式/列表项/引用/脚注定义可序列化往返。
+  行内对象（Break/RawHtml/公式/图片/引用图/脚注引用）导入时清文本样式位，仅 Break 禁 link。
 - 文本偏移一律 UTF-8 字节；光标位置始终落在字符边界（复用 Phase-9 `clamp_pos` 口径）。模型内部偏移
   与 Markdown 源字节偏移不混用：编辑只产生模型事务，写完才序列化成 Markdown。
 - **扁平 runs 而非嵌套 Inline 树**（quiet-md/plinth 共同经验）：块文本是一个 `String`，样式是覆盖
@@ -157,6 +170,11 @@ pub struct DocPos { pub block: BlockId, pub path: PlacePath, pub offset: usize }
   标记补位；链接 URL/标题按需转义；数学 `$$` 块与行内 `$` 的空格/转义；引用块逐行加前缀；列表续行
   缩进；callout 头保留；frontmatter/HTML/定义块原样。写入前校验序列化文本不含破坏相邻块边界的裸空行
   规则（块间以单个空行/原分隔保持不变）。
+- W1 实测补充：行首/行尾空白与 Tab 用 HTML 字符引用 `&#32;`/`&#9;` 保住（markdown-rs 会解码回
+  Text）；行内 marks 采用栈式 wrapper 分组（共享外层标记跨相邻 runs 保持开启，外层→内层顺序
+  Link → Highlight → Italic → Bold → Delete）；若常规定界符因 CommonMark 侧翼/转义/高亮拆分边界
+  无法让 `import` 还原同一 `RichText`，`inline_markdown` 自动退回 HTML 标签
+  （`<strong>`/`<em>`/`<del>`/`<mark>`），导入侧配对还原为 marks（未配对保留 `RawHtml`）。
 - 拆分/合并/删除块：事务在模型层产生新块序列并给出旧范围→新文本替换；新块间使用文档默认块分隔
   （`eol + eol`）；删除块连同其分隔处理；例：拆段 `old_range -> "A\n\nB"`。
 - **校验与回退**：事务提交后可在调试/测试核对受影响块重导入语义等价（`import(serialize(block))` 规范
@@ -168,14 +186,26 @@ pub struct DocPos { pub block: BlockId, pub path: PlacePath, pub offset: usize }
 
 ### 4.3 事务、选区与撤销
 
-- 纯函数规则层输出 `EditPlan { patches, selection_after }`；所有修改走统一 `apply`，拒绝非法范围
-  （字符边界/结构边界）。模型事务分为：文本输入/删除、IME 提交、结构操作（拆块/并块/缩进/改块类型/
-  表格行列/任务勾选）、格式切换、粘贴、外部/查找替换。
-- 撤销/重做：`History` 记录每组「受影响顶层块旧值/新值 + 源补丁逆/正向 + 前后选区」（上限 100 步）；
-  连续打字合并、连续删除合并、结构/粘贴/查找全部替换独立一步；IME 预编辑不进模型/历史，提交为一事务；
-  切文档/重导入清空。模型撤销后同样恢复 `App.editor` 源区间补丁，保持投影一致。备选简化实现是整文档
-  快照（quiet-md 做法：`Arc<Document>` 快照 + 步数/字节预算 500 步 / 256 MB、700 ms 打字合并、`begin_group/
-  end_group`）；W1 用性能实测在「块补丁」与「快照」间定稿（无论哪种都须同步恢复 `App.editor` 投影）。
+- 纯函数规则层输出 `EditPlan { kind, patches, selection_after, doc_after }`；所有修改走统一
+  `RichEditor::apply`，拒绝非法范围（字符边界/结构边界）。模型事务分为：文本输入/删除、IME 提交、
+  结构操作（拆块/并块/缩进/改块类型/表格行列/任务勾选）、格式切换、粘贴、外部/查找替换。
+- **W1 定稿实现**（实际落地的最小完整集比规划分期收窄，余下由 W2~W4 按需补规则）：
+  - 已落地纯函数规划：`insert_text` / `delete_selection` / `split_block` / `toggle_format` /
+    `toggle_task`；非法位置/文本/范围/不支持结构返回 `EditError` 且无副作用。W1 边界：多行插入仅
+    代码块允许；`split_block` 仅段落/标题中间位置；跨块删除仅顶层段落/标题间与同表格跨单元格；
+    格式切换覆盖加粗/斜体/删除线/高亮/行内代码，按 `char::is_whitespace` 首尾 trim 选区（只含空白
+    报 `Unsupported`），空选区为 no-op。
+  - 统一 apply：纯函数先克隆 `RichDoc` 修改，再按顶层块前缀/后缀 diff（`Block ==`）只重序列化受影响
+    区段，经源区间补丁写回 `source`，其余顶层块原字节保留；debug 构建下自动运行 `check_invariants`。
+  - **撤销/重做定稿为整文档快照**（quiet-md 路线）：`History` 保存 `RichDoc` 快照（含 `source` 投影）
+    + 前后选区，上限 100 步 / 256 MB 近似字节预算（按文本字节估算，超出从最旧步裁剪，至少保留 1 步）；
+    连续 `Typing`/`Deleting` 按 kind + group + `selection_after == before_selection` 合并，
+    `break_group`（光标移动/失焦/切文档）断组，IME 提交独立一步；undo/redo 同时恢复模型、`source`
+    投影与选区；`reload` 清空历史。不采用块补丁逆操作：块级 diff 需要额外维护每步受影响块旧字节，
+    而快照实测已满足 200KB 目标（见 §11 W1 实测），代码量与出错面更小。
+  - `RichEditor` façade 提供 `type_text`/`ime_commit`/`insert_text`/`delete_selection`/`delete_backward`/
+    `delete_forward`/`split_at_caret`/`toggle_format`/`toggle_task`/`undo`/`redo`/`set_selection`/
+    `select_caret`/`select`/`select_all`/`export`/`from_source`/`reload`。
 - 选区：`DocSelection { anchor: DocPos, caret: DocPos }`；按模型文档序比较；跨块/表格单元格/列表项
   选区表示为有序区间；移动/扩选由命令层计算（字符/词/行/块边界、折行视觉上下移动保持 preferred_x，
   折行亲和性由布局层返回）。
@@ -356,7 +386,31 @@ pub struct DocPos { pub block: BlockId, pub path: PlacePath, pub offset: usize }
     `aimio-app/src/richtext/` 复用该几何/缓存思路并接现有 `preview/inline_text` 样式规格。原型未验证
     真实系统 IME 候选窗与真实键盘布局（离屏 Harness 限制，W2/W5 实机验收）。
   - 沉淀：`.agents/pitfalls/P-047-markdown-reference-nodes-need-definition-blocks.md`。
-- W1~W5：实施时逐批记录落位、测试、性能数据。
+- **W1（2026-12-19，通过）**：
+  - **模型/编解码补全**：`model.rs` 拆出 `text.rs`（`RichText` 编辑辅助与 clamping）；新增
+    `PlacePath::{Text,Cell,Child}`、`DocSelection`、位置导航与 `editable_leaves`；新增
+    `invariants.rs`（`check_invariants`）与 `edit.rs`/`mutation.rs`/`sync.rs`/`history.rs`。
+    导入补 HTML 格式标签配对（`<strong>`/`<em>`/`<del>`/`<mark>` 及 `b`/`i`/`s`/`strike`）与对象
+    marks 清洗、表格行列归一化；序列化补字符引用空白逃逸、栈式 wrapper 分组与 HTML 标签回退
+    （仅当常规定界符重导入不能还原同一 `RichText` 时触发）。
+  - **测试**：`tests/roundtrip.rs` 10 测（16 组语料未编辑字节一致 + 逐块重导入语义一致 + 新边界：
+    字符引用空白/Tab/code span/空块/表格少列多列/对象包裹 marks-link/样式组合/围栏尾空行/转义字面量/
+    源范围不重叠）；`tests/edit.rs` 14 测（连续打字/退格合并、IME/断组、拆分与跨块删除邻块字节保留、
+    清空剪枝与复活、格式切换与 256 组 marks 组合往返、HTML 标签导入与回退、表格单元格编辑 + 任务
+    勾选、非法编辑拒绝无副作用、reload 清历史、100 步上限）；`tests/fuzz.rs` 4 测（4 种子文档 × 90 步
+    随机插入/删除/拆分/格式/勾选；每步 `check_invariants` + 导出→重导入语义哈希一致 + 单步 undo→redo
+    精确还原；末尾全部 undo→redo 精确还原初始/最终文档与选区；实际应用 60~66 步/种子，拒绝的非法
+    操作不计历史）。
+  - **快照历史实测（release，`RichEditor`，200,170 bytes / 1,640 块）**：每步 IME 提交（含克隆 +
+    顶层 diff/同步 + 快照入栈）约 **0.99 ms/步**；90 步历史 `undo_bytes` ≈ **34.9 MB**（约 0.39 MB/步，
+    含 `source` 投影与块文本）；100 步上限下远低于 256 MB 预算。结论：整文档快照在 200KB 目标文档上
+    足够快/可接受，定稿快照历史（§4.3），不为块补丁逆操作增加复杂度。
+  - **已知边界/顺延**：W1 仅代码块允许插入换行、拆分仅段落/标题、跨块删除仅顶层段落/标题与同表格
+    跨单元格；列表/引用/表格结构操作、快捷键命令、富粘贴、查找替换等规则由 W2~W4 按 UX 批次补。
+    fuzz 的导出→重导入按整篇文档核对（含定义块上下文，遵循 P-047）。序列化回退到 HTML 标签时，编辑块
+    的规范化输出会含 `<strong>` 等标签文本（导入侧仍识别为 marks，语义往返一致；是否做视觉零标记见
+    界面层只渲染 marks，不展示源）。
+- W2~W5：实施时逐批记录落位、测试、性能数据。
 
 ## 12. 取舍与已知限制
 

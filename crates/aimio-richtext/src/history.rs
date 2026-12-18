@@ -1,0 +1,373 @@
+//! 撤销/重做历史与富编辑器 façade（Phase-10 §4.3）。
+//!
+//! 历史实现采用整文档快照（W1 实测后定稿，见设计稿 §11）：每次提交保存变更前快照，
+//! 撤销/重做同时恢复文档投影 `source` 与选区；连续 Typing / Deleting 合并一步；
+//! 上限 100 步、快照字节预算 256 MB。
+
+use std::collections::VecDeque;
+
+use aimio_md::ParseError;
+
+use crate::edit::{self, EditError, EditKind, EditPlan, FormatMark};
+use crate::import::import;
+use crate::model::*;
+
+pub const MAX_HISTORY_STEPS: usize = 100;
+pub const MAX_HISTORY_BYTES: usize = 256 * 1024 * 1024;
+
+struct Step {
+    kind: EditKind,
+    group: u64,
+    /// undo 栈存变更前文档；redo 栈存变更后文档。
+    doc: RichDoc,
+    selection_before: DocSelection,
+    selection_after: DocSelection,
+    bytes: usize,
+}
+
+/// 撤销/重做历史（快照式；与 `RichEditor` 配合）。
+#[derive(Default)]
+pub struct History {
+    undo: VecDeque<Step>,
+    redo: Vec<Step>,
+    undo_bytes: usize,
+    redo_bytes: usize,
+    group: u64,
+    merge_blocked: bool,
+}
+
+impl History {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn clear(&mut self) {
+        self.undo.clear();
+        self.redo.clear();
+        self.undo_bytes = 0;
+        self.redo_bytes = 0;
+        self.group = self.group.wrapping_add(1);
+        self.merge_blocked = false;
+    }
+
+    /// 手动断开连续合并组（UI 在光标移动/失焦/切文档时调用）。
+    pub fn break_group(&mut self) {
+        self.group = self.group.wrapping_add(1);
+        self.merge_blocked = false;
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+
+    pub fn undo_steps(&self) -> usize {
+        self.undo.len()
+    }
+
+    pub fn redo_steps(&self) -> usize {
+        self.redo.len()
+    }
+
+    pub fn undo_bytes(&self) -> usize {
+        self.undo_bytes
+    }
+
+    pub fn redo_bytes(&self) -> usize {
+        self.redo_bytes
+    }
+
+    pub(crate) fn record(
+        &mut self,
+        before_doc: &RichDoc,
+        before_selection: &DocSelection,
+        after_selection: &DocSelection,
+        kind: EditKind,
+    ) {
+        let merge = !self.merge_blocked
+            && kind.mergeable()
+            && self.undo.back().is_some_and(|last| {
+                last.kind == kind
+                    && last.group == self.group
+                    && last.selection_after == *before_selection
+            });
+        if merge {
+            if let Some(last) = self.undo.back_mut() {
+                last.selection_after = after_selection.clone();
+            }
+            self.redo.clear();
+            self.redo_bytes = 0;
+            return;
+        }
+        let bytes = snapshot_bytes(before_doc);
+        self.undo.push_back(Step {
+            kind,
+            group: self.group,
+            doc: before_doc.clone(),
+            selection_before: before_selection.clone(),
+            selection_after: after_selection.clone(),
+            bytes,
+        });
+        self.undo_bytes += bytes;
+        self.redo.clear();
+        self.redo_bytes = 0;
+        self.merge_blocked = false;
+        self.trim();
+    }
+
+    fn trim(&mut self) {
+        while self.undo.len() > MAX_HISTORY_STEPS {
+            if let Some(step) = self.undo.pop_front() {
+                self.undo_bytes = self.undo_bytes.saturating_sub(step.bytes);
+            }
+        }
+        while self.undo.len() > 1 && self.undo_bytes + self.redo_bytes > MAX_HISTORY_BYTES {
+            if let Some(step) = self.undo.pop_front() {
+                self.undo_bytes = self.undo_bytes.saturating_sub(step.bytes);
+            }
+        }
+    }
+
+    pub(crate) fn undo(&mut self, doc: &mut RichDoc, selection: &mut DocSelection) -> bool {
+        let Some(step) = self.undo.pop_back() else {
+            return false;
+        };
+        self.undo_bytes = self.undo_bytes.saturating_sub(step.bytes);
+        let current = doc.clone();
+        let bytes = snapshot_bytes(&current);
+        self.redo.push(Step {
+            kind: step.kind,
+            group: step.group,
+            doc: current,
+            selection_before: step.selection_before.clone(),
+            selection_after: step.selection_after.clone(),
+            bytes,
+        });
+        self.redo_bytes += bytes;
+        *doc = step.doc;
+        *selection = step.selection_before;
+        self.merge_blocked = true;
+        true
+    }
+
+    pub(crate) fn redo(&mut self, doc: &mut RichDoc, selection: &mut DocSelection) -> bool {
+        let Some(step) = self.redo.pop() else {
+            return false;
+        };
+        self.redo_bytes = self.redo_bytes.saturating_sub(step.bytes);
+        let current = doc.clone();
+        let bytes = snapshot_bytes(&current);
+        self.undo.push_back(Step {
+            kind: step.kind,
+            group: self.group,
+            doc: current,
+            selection_before: step.selection_before.clone(),
+            selection_after: step.selection_after.clone(),
+            bytes,
+        });
+        self.undo_bytes += bytes;
+        *doc = step.doc;
+        *selection = step.selection_after;
+        self.merge_blocked = true;
+        true
+    }
+}
+
+fn snapshot_bytes(doc: &RichDoc) -> usize {
+    fn add(blocks: &[Block], bytes: &mut usize) {
+        for block in blocks {
+            *bytes += block.text.text.len();
+            if let BlockKind::Table { header, rows, .. } = &block.kind {
+                *bytes += header.iter().map(|cell| cell.text.len()).sum::<usize>();
+                *bytes += rows
+                    .iter()
+                    .flatten()
+                    .map(|cell| cell.text.len())
+                    .sum::<usize>();
+            }
+            add(&block.children, bytes);
+        }
+    }
+    let mut bytes = doc.source.len();
+    add(&doc.blocks, &mut bytes);
+    bytes
+}
+
+/// 富编辑器状态：文档模型 + 选区 + 历史；所有编辑经纯函数规划后统一落位。
+pub struct RichEditor {
+    pub doc: RichDoc,
+    pub selection: DocSelection,
+    pub history: History,
+}
+
+impl RichEditor {
+    pub fn new(doc: RichDoc) -> Self {
+        let selection = DocSelection::caret(doc.start_pos());
+        Self {
+            doc,
+            selection,
+            history: History::new(),
+        }
+    }
+
+    pub fn from_source(source: &str) -> Result<Self, ParseError> {
+        Ok(Self::new(import(source)?))
+    }
+
+    /// 外部改写/切换文档后重导入：清空历史，选区回到文首。
+    pub fn reload(&mut self, source: &str) -> Result<(), ParseError> {
+        let doc = import(source)?;
+        self.selection = DocSelection::caret(doc.start_pos());
+        self.doc = doc;
+        self.history.clear();
+        Ok(())
+    }
+
+    /// 统一 apply：记录历史并切换到规划结果。
+    pub fn apply(&mut self, plan: EditPlan) {
+        self.history
+            .record(&self.doc, &self.selection, &plan.selection_after, plan.kind);
+        self.doc = plan.doc_after;
+        self.selection = plan.selection_after;
+    }
+
+    pub fn insert_text(&mut self, text: &str, kind: EditKind) -> Result<(), EditError> {
+        let plan = edit::insert_text(&self.doc, &self.selection, text, kind)?;
+        self.apply(plan);
+        Ok(())
+    }
+
+    pub fn type_text(&mut self, text: &str) -> Result<(), EditError> {
+        self.insert_text(text, EditKind::Typing)
+    }
+
+    pub fn ime_commit(&mut self, text: &str) -> Result<(), EditError> {
+        self.insert_text(text, EditKind::Ime)
+    }
+
+    pub fn delete_selection(&mut self, kind: EditKind) -> Result<(), EditError> {
+        let plan = edit::delete_selection(&self.doc, &self.selection, kind)?;
+        self.apply(plan);
+        Ok(())
+    }
+
+    /// Backspace：删除光标前一个字符（选区合并/删除规则复用 `delete_selection`）。
+    pub fn delete_backward(&mut self) -> Result<(), EditError> {
+        let caret = self.selection.caret.clone();
+        let text = self
+            .doc
+            .text_at(&caret)
+            .ok_or_else(|| EditError::InvalidPosition("caret is not an editable leaf".into()))?;
+        if caret.offset == 0 {
+            return Err(EditError::EmptySelection);
+        }
+        let before = prev_char_boundary(&text.text, caret.offset);
+        let selection = DocSelection::new(
+            DocPos {
+                offset: before,
+                ..caret.clone()
+            },
+            caret,
+        );
+        let plan = edit::delete_selection(&self.doc, &selection, EditKind::Deleting)?;
+        self.apply(plan);
+        Ok(())
+    }
+
+    /// Delete：删除光标后一个字符。
+    pub fn delete_forward(&mut self) -> Result<(), EditError> {
+        let caret = self.selection.caret.clone();
+        let text = self
+            .doc
+            .text_at(&caret)
+            .ok_or_else(|| EditError::InvalidPosition("caret is not an editable leaf".into()))?;
+        if caret.offset >= text.text.len() {
+            return Err(EditError::EmptySelection);
+        }
+        let after = next_char_boundary(&text.text, caret.offset);
+        let selection = DocSelection::new(
+            caret.clone(),
+            DocPos {
+                offset: after,
+                ..caret
+            },
+        );
+        let plan = edit::delete_selection(&self.doc, &selection, EditKind::Deleting)?;
+        self.apply(plan);
+        Ok(())
+    }
+
+    pub fn split_at_caret(&mut self) -> Result<(), EditError> {
+        let plan = edit::split_block(&self.doc, &self.selection.caret)?;
+        self.apply(plan);
+        Ok(())
+    }
+
+    pub fn toggle_format(&mut self, mark: FormatMark) -> Result<(), EditError> {
+        let plan = edit::toggle_format(&self.doc, &self.selection, mark)?;
+        self.apply(plan);
+        Ok(())
+    }
+
+    pub fn toggle_task(&mut self, block_id: BlockId) -> Result<(), EditError> {
+        let plan = edit::toggle_task(&self.doc, block_id, &self.selection)?;
+        self.apply(plan);
+        Ok(())
+    }
+
+    pub fn undo(&mut self) -> bool {
+        self.history.undo(&mut self.doc, &mut self.selection)
+    }
+
+    pub fn redo(&mut self) -> bool {
+        self.history.redo(&mut self.doc, &mut self.selection)
+    }
+
+    pub fn set_selection(&mut self, selection: DocSelection) {
+        self.history.break_group();
+        self.selection = selection;
+    }
+
+    pub fn select_caret(&mut self, pos: DocPos) {
+        self.set_selection(DocSelection::caret(pos));
+    }
+
+    pub fn select(&mut self, anchor: DocPos, caret: DocPos) {
+        self.set_selection(DocSelection::new(anchor, caret));
+    }
+
+    pub fn select_all(&mut self) {
+        self.set_selection(DocSelection::new(self.doc.start_pos(), self.doc.end_pos()));
+    }
+
+    pub fn export(&self) -> &str {
+        self.doc.export()
+    }
+}
+
+fn prev_char_boundary(text: &str, at: usize) -> usize {
+    let mut pos = at.min(text.len());
+    if pos == 0 {
+        return 0;
+    }
+    pos -= 1;
+    while pos > 0 && !text.is_char_boundary(pos) {
+        pos -= 1;
+    }
+    pos
+}
+
+fn next_char_boundary(text: &str, at: usize) -> usize {
+    let mut pos = at.min(text.len());
+    if pos >= text.len() {
+        return text.len();
+    }
+    pos += 1;
+    while pos < text.len() && !text.is_char_boundary(pos) {
+        pos += 1;
+    }
+    pos
+}

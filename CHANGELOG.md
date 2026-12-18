@@ -18,6 +18,22 @@
     稳态滚动 p95 0.46ms、单字输入 p95 0.56ms（预算 16.7ms）。
   - 设计稿 §11 回填 W0 结论与模型微调（`InlineObject::ImageRef`）；同步 architecture/overview、
     02-app-modules、standards/01 crate 表、根 AGENTS 仓库地图、crate README；沉淀 P-047。
+- **Phase-10 W1 模型/编解码/事务/撤销/不变量（2026-12-19，通过）**：
+  - `crates/aimio-richtext` 补齐 W1：`text.rs`（`RichText` 编辑辅助）、`edit.rs`（纯函数
+    `insert_text`/`delete_selection`/`split_block`/`toggle_format`/`toggle_task` + `EditPlan`/
+    `SourcePatch`/`EditError`）、`mutation.rs`（选区删除/插入/剪枝/任务项降级）、`sync.rs`（顶层块
+    diff → 源区间补丁 → `source` 投影与 `origin_hash` 同步）、`history.rs`（快照历史 `History`
+    100 步/256MB + `RichEditor` façade，连续 Typing/Deleting 合并、IME 独立一步、undo/redo 同步恢复
+    模型/投影/选区）、`invariants.rs`（`check_invariants`）。`PlacePath::{Text,Cell,Child}` +
+    `DocSelection` + 位置导航；导入补 HTML 格式标签配对（`<strong>`/`<em>`/`<del>`/`<mark>` 等）与
+    对象 marks 清洗、表格列归一化；序列化补字符引用空白（`&#32;`/`&#9;`）、栈式 marks wrapper 与
+    边界不往返时自动 HTML 标签回退。
+  - 测试：`tests/roundtrip.rs` 10 测、`tests/edit.rs` 14 测、`tests/fuzz.rs` 4 测（4 种子文档 × 90 步
+    随机编辑；每步不变量 + 导出→重导入语义哈希一致 + 单步 undo→redo 与全部 undo→redo 精确还原）。
+  - 快照历史实测（release，200,170 bytes/1,640 块）：≈0.99 ms/步、90 步历史 ≈34.9 MB，定稿整文档
+    快照方案（不为块补丁逆操作加复杂度）。
+  - 设计稿 §3/§4.1/§4.2/§4.3/§11 回填 W1 结论；roadmap Phase-10 状态推进到 W2 待实施；crate README
+    更新。
 - **所见即所得编辑器规划与设计定稿（2026-12-18，Phase-10）**：
   - 调研 [research/24](docs/design/research/24-wysiwyg-editor-references.md)（Winc / plinth / ArcMD 只读调研）、
     方案合同 [plans/phase-10-wysiwyg-editor.md](docs/design/plans/phase-10-wysiwyg-editor.md)、设计稿

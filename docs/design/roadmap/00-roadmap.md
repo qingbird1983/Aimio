@@ -26,7 +26,7 @@
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
 | Phase-8 侧栏分组与右栏强绑定 | 主页/资料库内置分组、自研侧栏树、分组↔右栏强绑定与入口显隐 | 进行中（2026-12-17 首切片已由所有者验收通过；剩余布局视觉精修、50k 性能实测、阶段报告，待所有者安排；只读模式与权限门禁按裁决延后至知识库阶段；[方案](../plans/phase-8-sidebar-sections.md) / [设计稿](../specs/phase-8/00-sidebar-sections.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
-| Phase-10 所见即所得编辑器 | ArcMD 式富文档模型 + Markdown 往返编解码 + 锁/编辑两态（锁住阅读可翻译、解锁编辑禁翻译）；顶栏布局分段改锁按钮，源码/分栏移入更多菜单 | W0 通过（2026-12-19：`aimio-richtext` 往返语料 10 测全绿；cpui 可编辑块原型 `--check` 10 项过、200KB release 滚动/输入 p95 0.46/0.56ms）；W1 模型与编解码待实施；[方案](../plans/phase-10-wysiwyg-editor.md) / [设计稿](../specs/phase-10/00-wysiwyg-editor.md) / [ADR-0013](../adr/ADR-0013-rich-document-model-wysiwyg.md) |
+| Phase-10 所见即所得编辑器 | ArcMD 式富文档模型 + Markdown 往返编解码 + 锁/编辑两态（锁住阅读可翻译、解锁编辑禁翻译）；顶栏布局分段改锁按钮，源码/分栏移入更多菜单 | W0 通过（2026-12-19：`aimio-richtext` 往返语料 10 测全绿；cpui 可编辑块原型 `--check` 10 项过、200KB release 滚动/输入 p95 0.46/0.56ms）；W1 通过（2026-12-19：模型/编解码/编辑事务/快照撤销/不变量检查 + 编辑 14 测与随机编辑 fuzz 4 测全绿，快照历史 200KB 实测 0.99ms/步）；W2 锁/两态与首屏编辑待实施；[方案](../plans/phase-10-wysiwyg-editor.md) / [设计稿](../specs/phase-10/00-wysiwyg-editor.md) / [ADR-0013](../adr/ADR-0013-rich-document-model-wysiwyg.md) |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿与 git 历史）
 

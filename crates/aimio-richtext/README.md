@@ -1,29 +1,53 @@
 # aimio-richtext
 
-所见即所得富文档模型与 Markdown 往返编解码（Phase-10；零 UI、零网络）。
+所见即所得富文档模型、Markdown 往返编解码、编辑事务与撤销历史（Phase-10；零 UI、零网络）。
 
 ## 用途
 
-- **富文档模型**（`model.rs`）：顶层块 + 扁平 `RichText { text, runs }`（runs 携带 `Marks`：
+- **富文档模型**（`model.rs` / `text.rs`）：顶层块 + 扁平 `RichText { text, runs }`（runs 携带 `Marks`：
   粗体/斜体/删除线/高亮/行内代码/链接/行内对象）；行内对象（公式/图片/引用图/脚注引用/内联 HTML/
-  换行）占一个 `U+FFFC` 字符；块有稳定 `BlockId`、原文范围与语义哈希。
+  换行）占一个 `U+FFFC` 字符；块有稳定 `BlockId`、原文范围与语义哈希。`PlacePath` 定位块文本 /
+  表格单元格 / 嵌套子块；`DocPos` / `DocSelection` 按模型文档序比较。
 - **导入**（`import.rs`）：复用 `aimio-md`/markdown-rs 的 AST 与原文字节范围，不自建第二解析器；
   覆盖标题/段落/列表/任务/引用/callout/代码围栏/GFM 表格/公式/Mermaid（代码块 lang）/HTML/脚注/
-  引用定义/frontmatter/分隔线；callout 按预览同口径保留头原文。
-- **导出与源区间补丁**（`export.rs`）：未编辑顶层块不重序列化（导出即文件投影 `source`，字节一致）；
-  编辑过的顶层块规范化重序列化，经源区间补丁写回，其余字节不变；支持拆分为多个新块（默认块分隔
-  `eol + eol`）。序列化失败/为空时拒绝并保持文档不变。
-- **W0 范围**：模型 + 导入 + 序列化 + 补丁 + 往返语料测试；编辑规则/事务/撤销在 W1 补齐。
+  引用定义/frontmatter/分隔线；callout 按预览同口径保留头原文；HTML 格式标签
+  （`<strong>`/`<em>`/`<del>`/`<mark>` 等）配对导入为 marks，未配对保留为 `RawHtml`。
+- **导出与源区间补丁**（`export.rs` / `inline.rs`）：未编辑顶层块不重序列化（导出即文件投影
+  `source`，字节一致）；编辑过的顶层块规范化重序列化，经源区间补丁写回，其余字节不变；支持拆分为
+  多个新块（默认块分隔 `eol + eol`）。序列化失败/为空时拒绝并保持文档不变。行内 marks 用栈式
+  定界符（外层→内层 Link→Highlight→Italic→Bold→Delete）；若 CommonMark 侧翼/转义边界下不往返，
+  自动退回 HTML 标签 `<strong>`/`<em>`/`<del>`/`<mark>`（导入侧还原为 marks）。
+- **编辑事务**（`edit.rs` / `mutation.rs` / `sync.rs`）：纯函数规划 `insert_text` / `delete_selection` /
+  `split_block` / `toggle_format` / `toggle_task` 输出 `EditPlan { kind, patches, selection_after,
+  doc_after }`；非法位置/范围/不支持结构返回 `EditError` 且不改文档。规划先克隆模型修改，再按顶层
+  块 diff 仅重序列化受影响区段并刷新源范围与 `origin_hash`，其余顶层块原字节保留。W1 支持：
+  - 段内插入/删除（多行插入仅代码块允许；空文档自动建段落；空段落删除后剪枝、可再输入复活）；
+  - 段落/标题中间拆分、顶层段落/标题间跨块删除、同表格跨单元格删除；
+  - 加粗/斜体/删除线/高亮/行内代码切换（混合选区归一、首尾空白 trim、不可序列化时拒绝）；
+  - 任务勾选（空任务项无子块时降级为普通列表项以免往返丢勾选态）。
+- **撤销/重做与 façade**（`history.rs`）：`History` 整文档快照历史（上限 100 步 / 256 MB 近似字节
+  预算），连续 `Typing`/`Deleting` 按 kind + group + 选区相接合并，`break_group` 断组，IME 提交独立
+  一步；undo/redo 同时恢复 `doc`、`source` 投影与选区。`RichEditor` 提供类型/删除/IME/拆分/格式/
+  勾选/选区/导出/重载（`reload` 清历史）；所有修改统一经 `apply(EditPlan)` 落位。
+- **不变量**（`invariants.rs`）：`check_invariants(doc)` 检查 BlockId 唯一、runs 在界内且不重叠、
+  runs 连续合并且覆盖全文、行内对象仅单字符 U+FFFC、代码块文本无 marks、表格列数一致、
+  `source` 范围不重叠等；debug 构建下 `finish_plan` 自动运行。
 
 ## 用法
 
 ```rust
-use aimio_richtext::{RichText, import};
+use aimio_richtext::{History, RichEditor, import};
 
 let mut doc = import("# 标题\n\n正文 **粗体**\n").unwrap();
 assert_eq!(doc.export(), "# 标题\n\n正文 **粗体**\n");
-doc.edit_block(1, |block| block.text = RichText::plain("改后的正文")).unwrap();
+doc.edit_block(1, |block| block.text = aimio_richtext::RichText::plain("改后的正文")).unwrap();
 assert_eq!(doc.export(), "# 标题\n\n改后的正文\n");
+
+let mut editor = RichEditor::from_source("正文\n").unwrap();
+editor.type_text("新").unwrap();
+assert_eq!(editor.export(), "新正文\n");
+assert!(editor.undo());
+assert_eq!(editor.export(), "正文\n");
 ```
 
 ## 测试
@@ -31,6 +55,14 @@ assert_eq!(doc.export(), "# 标题\n\n改后的正文\n");
 ```bash
 cargo test -p aimio-richtext
 ```
+
+- `tests/roundtrip.rs`：语料往返保真（16 组未编辑字节一致）、逐块规范化序列化/语义等价、源区间补丁、
+  CRLF、转义/围栏/表格/公式/空块/字符引用空白等边界。
+- `tests/edit.rs`：不变量、连续输入/删除合并、IME/断组、拆分/跨块删除/邻块字节保留、清空剪枝与
+  复活、格式切换与 256 组 marks 组合往返、HTML 标签导入与回退、表格编辑/任务勾选、非法编辑拒绝、
+  重载清历史、100 步上限。
+- `tests/fuzz.rs`：确定性伪随机编辑（4 个种子文档 × 90 步），每步校验不变量、导出→重导入语义哈希
+  一致、单步 undo→redo 精确还原、全部 undo→redo 精确还原且历史步数有界。
 
 ## 依赖边界
 

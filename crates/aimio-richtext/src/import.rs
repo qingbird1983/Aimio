@@ -152,7 +152,6 @@ fn raw_slice(doc: &Document, node: &Node) -> String {
 }
 
 fn convert_table(align: &[MdAlign], node: &Node, doc: &Document) -> BlockKind {
-    let align: Vec<Align> = align.iter().map(|a| convert_align(*a)).collect();
     let mut rows_nodes = node.children().iter();
     let mut header = Vec::new();
     let mut rows = Vec::new();
@@ -162,17 +161,32 @@ fn convert_table(align: &[MdAlign], node: &Node, doc: &Document) -> BlockKind {
             .iter()
             .map(|cell| inline_children(cell, doc, Marks::default()))
             .collect();
-        for row in rows_nodes {
-            rows.push(
-                row.children()
-                    .iter()
-                    .map(|cell| inline_children(cell, doc, Marks::default()))
-                    .collect(),
-            );
+        let cols = header.len();
+        let mut normalized_align: Vec<Align> =
+            align.iter().take(cols).map(|a| convert_align(*a)).collect();
+        while normalized_align.len() < cols {
+            normalized_align.push(Align::None);
         }
+        for row in rows_nodes {
+            let mut cells: Vec<RichText> = row
+                .children()
+                .iter()
+                .take(cols)
+                .map(|cell| inline_children(cell, doc, Marks::default()))
+                .collect();
+            while cells.len() < cols {
+                cells.push(RichText::default());
+            }
+            rows.push(cells);
+        }
+        return BlockKind::Table {
+            align: normalized_align,
+            header,
+            rows,
+        };
     }
     BlockKind::Table {
-        align,
+        align: Vec::new(),
         header,
         rows,
     }
@@ -190,13 +204,87 @@ fn convert_align(align: MdAlign) -> Align {
 /// 把行内子树摊平成扁平文本 + 样式 runs。
 fn inline_children(node: &Node, doc: &Document, marks: Marks) -> RichText {
     let mut out = RichText::default();
-    for child in node.children() {
-        append_inline(child, doc, &marks, &mut out);
-    }
+    append_inline_nodes(node.children(), doc, &marks, &mut out);
     out
 }
 
+fn append_inline_nodes(nodes: &[Node], doc: &Document, marks: &Marks, out: &mut RichText) {
+    let mut index = 0;
+    while index < nodes.len() {
+        let node = &nodes[index];
+        if let NodeKind::Html { value } = node.kind()
+            && let Some((tag, false)) = formatting_tag(value)
+            && let Some(end) = find_formatting_close(nodes, index + 1, tag)
+        {
+            let mut next = marks.clone();
+            match tag {
+                "strong" => next.bold = true,
+                "em" => next.italic = true,
+                "del" => next.delete = true,
+                "mark" => next.highlight = true,
+                _ => {}
+            }
+            append_inline_nodes(&nodes[index + 1..end], doc, &next, out);
+            index = end + 1;
+            continue;
+        }
+        append_inline(node, doc, marks, out);
+        index += 1;
+    }
+}
+
+fn formatting_tag(raw: &str) -> Option<(&'static str, bool)> {
+    let trimmed = raw.trim();
+    if trimmed.len() < 3 || !trimmed.starts_with('<') || !trimmed.ends_with('>') {
+        return None;
+    }
+    let body = &trimmed[1..trimmed.len() - 1];
+    let (closing, name) = match body.strip_prefix('/') {
+        Some(rest) => (true, rest),
+        None => (false, body),
+    };
+    let name = name.trim().to_ascii_lowercase();
+    let tag = match name.as_str() {
+        "strong" | "b" => "strong",
+        "em" | "i" => "em",
+        "del" | "s" | "strike" => "del",
+        "mark" => "mark",
+        _ => return None,
+    };
+    Some((tag, closing))
+}
+
+fn find_formatting_close(nodes: &[Node], start: usize, tag: &str) -> Option<usize> {
+    let mut depth = 0usize;
+    for (offset, node) in nodes.get(start..)?.iter().enumerate() {
+        if let NodeKind::Html { value } = node.kind()
+            && let Some((found, closing)) = formatting_tag(value)
+            && found == tag
+        {
+            if closing {
+                if depth == 0 {
+                    return Some(start + offset);
+                }
+                depth -= 1;
+            } else {
+                depth += 1;
+            }
+        }
+    }
+    None
+}
+
 fn object(rich: &mut RichText, mut marks: Marks, object: InlineObject) {
+    // 行内对象不携带文本样式位：包住原子对象的粗体/斜体等样式留给定界符内的可见文本；
+    // 换行对象不携带链接（链接不跨硬换行序列化）。
+    marks.bold = false;
+    marks.italic = false;
+    marks.delete = false;
+    marks.highlight = false;
+    marks.code = false;
+    if !object.allows_link() {
+        marks.link = None;
+    }
     marks.inline = Some(object);
     rich.push(&OBJECT_CHAR.to_string(), marks);
 }
@@ -207,30 +295,22 @@ fn append_inline(node: &Node, doc: &Document, marks: &Marks, out: &mut RichText)
         NodeKind::Strong => {
             let mut next = marks.clone();
             next.bold = true;
-            for child in node.children() {
-                append_inline(child, doc, &next, out);
-            }
+            append_inline_nodes(node.children(), doc, &next, out);
         }
         NodeKind::Emphasis => {
             let mut next = marks.clone();
             next.italic = true;
-            for child in node.children() {
-                append_inline(child, doc, &next, out);
-            }
+            append_inline_nodes(node.children(), doc, &next, out);
         }
         NodeKind::Delete => {
             let mut next = marks.clone();
             next.delete = true;
-            for child in node.children() {
-                append_inline(child, doc, &next, out);
-            }
+            append_inline_nodes(node.children(), doc, &next, out);
         }
         NodeKind::Highlight => {
             let mut next = marks.clone();
             next.highlight = true;
-            for child in node.children() {
-                append_inline(child, doc, &next, out);
-            }
+            append_inline_nodes(node.children(), doc, &next, out);
         }
         NodeKind::InlineCode { value } => {
             let mut next = marks.clone();
@@ -249,9 +329,7 @@ fn append_inline(node: &Node, doc: &Document, marks: &Marks, out: &mut RichText)
                 url: url.clone(),
                 title: title.clone(),
             });
-            for child in node.children() {
-                append_inline(child, doc, &next, out);
-            }
+            append_inline_nodes(node.children(), doc, &next, out);
         }
         NodeKind::Image { alt, url, title } => {
             object(
@@ -270,9 +348,7 @@ fn append_inline(node: &Node, doc: &Document, marks: &Marks, out: &mut RichText)
                 identifier: identifier.clone(),
                 label: label.clone(),
             });
-            for child in node.children() {
-                append_inline(child, doc, &next, out);
-            }
+            append_inline_nodes(node.children(), doc, &next, out);
         }
         NodeKind::ImageReference {
             identifier,
