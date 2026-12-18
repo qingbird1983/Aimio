@@ -31,7 +31,11 @@ impl App {
     }
 
     /// 更多菜单里的「译文 / 对照」:点已勾选的模式回原文,否则切入该模式。
+    /// 源码布局没有译文区域,与菜单冻结/快捷键口径一致直接忽略。
     pub(crate) fn set_translation_view(&mut self, side: bool, ui: &mut cpui::Ui<'_>) {
+        if self.layout == Layout::Source {
+            return;
+        }
         if self.translation_on && self.translation_side_by_side == side {
             self.translation_on = false;
             self.visible_blocks = None;

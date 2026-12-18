@@ -10,7 +10,8 @@ use std::path::Path;
 
 use cpui::{Keymap, Ui};
 
-use crate::app::{App, Layout};
+use crate::app::{ActiveSurface, App, Layout, MainView};
+use crate::workspace::document::Document;
 
 cpui::actions! {
     /// Aimio-MD 的全局动作(动作 id 进配置 `shortcuts` 覆盖表)。
@@ -363,10 +364,11 @@ pub(crate) fn handle_actions(app: &mut App, ui: &mut Ui<'_>) {
         app.translate_selection(ui);
     }
     // 编辑器命令:作用于上一帧渲染的 textarea response(见 editor_commands)。
-    if ui.action(Action::Find) {
+    // 查找条只在源码编辑器列渲染:预览/宫格/主页/设置下快捷键不改变隐藏的查找状态。
+    if ui.action(Action::Find) && editor_visible(app) {
         app.toggle_find();
     }
-    if ui.action(Action::Replace) {
+    if ui.action(Action::Replace) && editor_visible(app) {
         app.toggle_replace();
     }
     if ui.action(Action::Bold) {
@@ -378,6 +380,14 @@ pub(crate) fn handle_actions(app: &mut App, ui: &mut Ui<'_>) {
     if ui.action(Action::Link) {
         app.insert_selection_link();
     }
+}
+
+/// 源码编辑器是否在屏幕上（查找/替换仅对编辑器有效；预览/宫格/主页无查找条）。
+fn editor_visible(app: &App) -> bool {
+    app.main_view == MainView::Document
+        && app.active_surface() == ActiveSurface::LibraryContent
+        && matches!(app.document, Document::Loaded { .. })
+        && app.layout != Layout::Preview
 }
 
 /// 录制:/点击键位按钮后,下一组按键写入配置并重建键位表;Escape 取消。

@@ -2,90 +2,81 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-18（会话主题：**两项修复验收通过 + 路线图/待办整理 + 安装版重建 + tmp/target 清理**；分支 `main`）
+- 更新：2026-12-18（会话主题：**Q-162 顶栏/视图模式冻结口径 + 源码·分栏顶栏发丝分隔线，待所有者验收**；分支 `main`）
 
 ## 当前状态（对照 roadmap 看板）
 
-- 治理级别：T2（标准）· 模板版本：v2.1。Phase-1~9、Q-154~Q-159 已验收。
-- **`main`（本地，未推送；无 remote）**：`test/cpui-0.4-upgrade` 已快进合入（`fc4bba0`，原分支已删），
-  随后文档提交 `b215314`（现行文档 cpui 0.3 → 0.4、依赖表失真表述订正）。版本保持 **0.1.0**。
-- **cpui 0.4.0 无本地源码补丁**：`third_party/cpui` workspace 0.4.0，四个 crate（cpui / cpui-icons / cpui-render /
-  cpui-test）的 `src` 与 crates.io `cpui 0.4.0` 逐文件哈希 0 差异（`THIRD-PARTY-NOTICES.md`、快照文档已同步）。
-- Q-161 P0~P5：**P1~P5 全部完成并经所有者验收通过（2026-12-18）**；P4 含交付后缩略图点击回归修复 `b29e47b`；
-  W2+W3 部分、系统方案 P1~P5 均已验收；W3 剩余与 W4/W5 未启动，按需另立。Q-161 方案见
-  `docs/design/plans/q-161-ui-core-and-self-built-controls.md`。
-- **本轮两项修复已提交 `73734a8` 并经所有者验收通过（2026-12-18）**：阅读滚动跳页/到底回弹修复、顶栏「更多」
-  菜单页宽四档修复。验收后按规则重建安装版 `dist/aimio-md-0.1.0-setup.exe`（6,887,093 字节，0.1.0 未升）。
-- **路线图已整理**（`docs/design/roadmap/00-roadmap.md`）：任务看板压成结论一行、已完成项归并；Backlog 移除
-  cpui 补丁回流（已 0 补丁）、窗口化锚定移入部分实现、补入卸载清理核验；决策日志/风险簿只留现行有效条目。
-- **清理（2026-12-18）**：`tmp/` 已清空；仓库 `target/`（约 15.6GB）构建缓存已删（`dist/` 安装版与 `local/`、`briefs/`
-  未动；`~/.cargo` 未动）；下次构建会重新拉取/编译。
-- Q-161 模型配置/添加服务面板：所有者裁决暂不重构（顺延）；W4/W5 不自动开工。
+- 治理级别：T2（标准）· 模板版本：v2.1。Phase-1~9、Q-154~Q-161 已验收。
+- **`main`（本地，未推送；无 remote）**：Q-160/Q-161 已合入，`third_party/cpui` workspace 0.4.0 与 crates.io 逐文件一致
+  （0 本地补丁）。版本保持 **0.1.0**。
+- **本轮 Q-162 改动已提交（`main` 最新提交，待所有者验收）**：逻辑冻结口径 + 源码/分栏顶栏底部分隔线。
+- 上一轮滚动跳页 / 到底回弹与「更多」页宽四档修复已验收（`73734a8`，安装版 `dist/aimio-md-0.1.0-setup.exe` 6,887,093 字节）。
+- 路线图（`docs/design/roadmap/00-roadmap.md`）§1.1 已登记 Q-162 进行中行（待验收）；Backlog 未变。
 
-## 本轮修复（根因与做法）
+## 本轮 Q-162 改了什么（根因 / 口径）
 
-- **滚动跳页 / 滚到底弹簧回弹（预览页与双栏都有；源码页没有；0.3 起已有）**：
-  - 根因：P4 `InlineParagraph` 在 build 阶段用 `ui.available_width()` 决定折行宽度，而 cpui 对**新声明容器首 pass**
-    会把可用宽回退为**窗口宽**，同帧后续 relayout pass 才收敛到阅读列宽（820 等）。窗口化滚动时块容器/单元格容器
-    id 随声明窗口变化 → 表格列宽/单元格、长段落、代码行高度逐 pass 变化（实测表 33：1450→2014→2794，块 57
-    224↔158，65/66 86↔60）。`BlockWindow` 只在 `stable`（跨帧同 range）时回填上一帧布局的 `rect.h`，中间值被
-    当实测 → `plan.total` / `range`（31..34 ↔ 31..36）来回摆 → 向上滚瞬间跳到不相邻段落；中文 README 到底
-    offset 回弹 66px 并反复（源码页不经阅读渲染无此问题）。
-  - 修复：`ReadingStyle` 加 `content_width`（`typography.rs`，0=未定）；`reading_body` 设 `geo.column`；
-    `render_document` / `render_markdown` 入口兜底 `ui.available_width()`；缩略图 `scale.rs` 设 `content_w`。
-    所有折行宽度显式用 `content_width`：`md_view` 段落/标题，`html` 段落/标题/表格（列宽与单元格），`table` 列宽
-    （`available`）与单元格 `.w(inner_width)`，`code` 卡内折行 `content_width - code_right - code_left`；
-    嵌套按实际缩进扣减：`md_list` 减 `spec.indent`，`render_quote` 减 `bar_width + gap`，`callout` 减 `64z`，
-    `footnote` 有编号时减 `36z`。`inline_text` 自身 `place()` 未改（仍支持 `.w_fill()`，目前调用点全部显式 `.w(...)`）。
-  - 测试（`panes_tests.rs`）：`long_table_scroll_keeps_visible_content_continuous`（长表格 + 前后段落快速滚到底
-    后上滚 50 帧，逐帧同标签屏幕 y 位移 = 滚动偏移位移 ±1.5px）；`long_document_scroll_stays_stable_at_bottom`
-    （长段落 + 长代码块：80 次滚轮到底后继续 60 次 `preview_scroll` 不回退，上滚 40 帧连续）。已实测：回退 table
-    修复（`.w_fill()`/available）或回退 code 修复，测试均失败；修复后通过。9 张 `selfcheck --shots` 截图与修复前
-    **逐字节一致**（显式宽度与原最终收敛布局一致）。
-- **「更多」菜单文档页宽四档点击不切换**：
-  - 根因：P3 迁移 `shell/more_menu.rs` 的 `m.custom(move |ui| { segmented(ui, &mut width) ... })` 把外层
-    `width: BodyWidth`（Copy）按值捕获进闭包，点击只改闭包副本；外层 `width` 永远等于旧配置，`if width !=
-    app.config.body_width` 不触发。
-  - 修复：去掉 `move` 借用外层 `width`（other `custom` 调用点是 `icon_select`/`provider_select`，返回 `Some` 不受影响）。
-    新增 `shell/more_menu.rs` 单测 `page_width_segment_inside_more_menu_saves_the_choice`：顺次点击窄/全宽/较宽/标准，
-    断言 `config.body_width` 更新（测试内 `config_file = None` 避免写真实配置）。
-- 门禁：fmt / clippy `--all-targets -D warnings` / `cargo test --workspace --locked`（lib 343 + 全量）/ selfcheck --shots /
-  check-size（通过，briefs/tmp 既有提醒）/ check-secrets 通过。
+- **逻辑冲突核对结论**：
+  - 页宽四档只作用于预览页正文列（`reading_geometry::geometry(capped=true)` 读 `body_width`；分栏 `capped=false`、
+    源码编辑器均不读）→ 分栏/源码下「更多」菜单页宽标题与四段分段淡显冻结（仍显示当前档、不可点）。
+  - 翻译视图只在非源码布局渲染（分栏右栏 / 预览页）→ 源码布局下顶栏翻译按钮淡显冻结；翻译运行中保留
+    「取消翻译」（否则切源码后无法中断）；源码下失败重试按钮也禁用；`Ctrl+T` 原有 Source guard，新增
+    `set_translation_view` Source guard（译文/对照快捷键与菜单项同口径）。
+  - 核对发现另一处同类冲突：`Ctrl+F` / `Ctrl+H` 在预览/宫格/主页/设置下会切换不可见的隐藏查找条 → 在
+    `shell/shortcuts.rs` 用 `editor_visible` 门控（仅 LibraryContent 文档页已加载且非预览布局）。
+- **实现位置**：
+  - `ui/buttons.rs`：`toolbar_button(ui, icon, tooltip, enabled)` 支持禁用态（不画 hover/按压、图标用
+    `theme.muted_foreground.alpha(theme.disabled_opacity)`、不 focusable/Tab、`ButtonResponse.clicked()` 恒 false）；
+    `icon_button` / `sidebar_toggle_button` 口径不变。
+  - `shell/more_menu.rs`：`width_frozen = layout != Preview`，标题 icon/文字 alpha 淡化，四段 `.disabled(width_frozen)`。
+  - `translate/translate_group.rs`：`toggle_button` 禁用条件 `layout == Source && !running`；`retry_button` Source 禁用。
+  - `translate/translate_window.rs`：`set_translation_view` Source 直接 return。
+  - `shell/title_bar.rs`：`main_column` 在 `bar` 下、文档页（`document_path.is_some()`）且 `layout != Preview` 时插入
+    1px `ui.theme().border` 横线（占 1px 布局高度）。
+- **测试**：
+  - `shell/more_menu`：预览四档写配置；分栏/源码点击不改配置（原测试改 boot `"preview"`，因 `"document"` 走 Split）。
+  - `translate/translate_group`：源码按钮/Ctrl+T/Ctrl+Shift+1 冻结；预览按钮可进入译文。
+  - `ui/buttons`：禁用工具条按钮鼠标点击不激活。
+  - `tests/title_bar_actions`：源码(`editor`)/分栏(`document`) y=48 像素 = theme border；预览 != border。
+  - `tests/source_editor`：预览下 Ctrl+F/Ctrl+H 不留隐藏查找条，切源码后 Ctrl+F 正常。
+
+## 自测 / 门禁证据（分级）
+
+- `cargo fmt --all -- --check`：passed
+- `cargo clippy --workspace --all-targets --locked -- -D warnings`：passed
+- `cargo test --workspace --locked`：passed（含新增单测/Harness/集成）
+- `cargo xtask selfcheck --shots`：passed（9 张标准截图重出；check-size、check-secrets 通过）
+- 视觉自查：shot 生成并目测 `tmp/shots/editor-more-frozen.png`、`split-more-frozen.png`、`preview-more-enabled.png`
+  （冻结/可用对比正常；报告已提交，临时产物已清）。
+- **未自测项**：所有者实机目测验收（standards/10；冻结淡显程度、分隔线观感）→ 待所有者。
+- 既有 flake 记录不变：`translation_refills_translated_text`（5s 偶发）、
+  `thumbnail_image_area_still_clicks_open_the_document`；快照剪贴板单测 184/185。
 
 ## 下一步（新会话从这里开工）
 
-1. 当前无待验收修复；后续任务由所有者从路线图 §3 Backlog 指定/立项（路线图已整理，按防流水账规则维护）。
-2. 下次构建安装版（默认不升版本 0.1.0）：`cargo build --release -p aimio --locked` →
-   `ISCC.exe installer\aimio-md.iss` → `dist\aimio-md-0.1.0-setup.exe`（target 已清，首次需重新拉取/编译，耗时较长）。
-3. 推送/tag/发布须所有者明确要求（当前 `main` 仅本地，无 remote）。
+1. **等待所有者验收 Q-162**：验证点在真实窗口（亮/暗）：
+   - 源码页：「更多」页宽四档淡显冻结；顶栏翻译按钮淡显冻结；顶栏下有 1px 发丝线；切换到分栏恢复翻译按钮可点。
+   - 分栏页：「更多」页宽四档淡显冻结；翻译按钮正常；顶栏下有发丝线。
+   - 预览页：页宽四档正常切换；无顶栏发丝线；翻译按钮正常。
+   - 验收通过后：将 roadmap Q-162 从「进行中」移到已完成/已验收行（一句话结论），并按规则重建安装版：
+     `cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio-md.iss` → `dist\aimio-md-0.1.0-setup.exe`
+     （默认不升版本 0.1.0）。
+2. 未验收前不推、不发起 PR；推送/tag/发布须所有者明确要求（当前无 remote）。
+3. 后续任务按路线图 §3 Backlog 指定/立项；Phase-8 收尾、W3 剩余、W4/W5 不自动开工。
 
 ## 已知边界 / 注意事项
 
-- `ReadingStyle.content_width` 是运行时宽度：新增渲染入口若传入 0，会在 `render_document`/`render_markdown` 兜底
-  `ui.available_width()`；若在测试直接调 `render_block_inner`/`table::render` 需自行设 `content_width`（`table` 有
-  `0` 回退 `available_width`）。新增缩进容器必须同步扣减 `content_width`，否则文本/表格会过宽。
-- cpui 原生 `RichText` 由 layout 折行不受 `available_width` 首 pass 影响；P4 自研 `InlineParagraph` 在 build 阶段
-  算高度，必须显式宽度。后续若新增自绘画布依赖 `available_width`，先考虑窗口化回填稳定性。
-- P4 行内富文本：双向混合行按基础字体 clusters 近似；跨行链接仅首片段可 Tab 聚焦；链接中键未启用；选区按文本
-  hash + canvas Id 校验；非 `selectable` 段落 canvas 必须 passive（否则缩略图吞卡片点击，`tests/gallery_card_click.rs`）。
-- P5 编辑器：离屏 Harness `ui.clipboard_text()` 回退系统剪贴板（菜单跨帧粘贴不做 Harness 断言）；菜单与键盘共用
-  `EditorCommand::available`（只读/运行中/选区/撤销栈）；`model.rs` 599 行贴 600 上限。
-- 既有 flake：`translation_refills_translated_text`（5s 偶发）、`thumbnail_image_area_still_clicks_open_the_document`；
-  cpui 快照剪贴板单测 184/185。`gallery` 自检图受 `xtask samples` 重写目录顺序影响（非像素稳定）。
-- 快照补丁 0：后续升级 cpui = 替换快照 + 跑门禁；新增依赖仍需先查 ADR 门槛 + `standards/02` 附录 A + 通知文件 + lock。
-- 真实系统文件对话框不能在离屏 Harness 验证（mock 只覆盖请求登记/路由）。
+- 本轮新增 `toolbar_button` 第 4 参数 `enabled`；新工具条按钮须显式传 `true`/启用条件。禁用态目前是自绘视觉 + 不响应，
+  canvas 无障碍 `disabled` 标记受 cpui `ui.canvas` 无 `.disabled()` 限制，后续若需读屏禁用语义需改 Widget 包装。
+- 分隔线占主区列布局高度 1px（y=48 起 1px），有文档路径且 `layout != Preview` 才出现；空态（无文档路径）不加。
+- 源码布局 `translation_on` 状态可保留（切回预览/分栏继续译文），非运行中仅冻结入口、不强行关闭。
+- `ReadingStyle.content_width` 运行时宽度、cpui 首 pass 宽度回退、P4/P5 边界同上一轮（详见架构/方案与测试）。
+- 门禁命令：`cargo fmt --all --check`；`cargo clippy --workspace --all-targets --locked -- -D warnings`；
+  `cargo test --workspace --locked`；`cargo xtask selfcheck --shots`；
+  `& 'C:\Program Files\Git\bin\bash.exe' scripts/check-size` 与 `scripts/check-secrets`。
+- 提交在门禁全连后主动执行；安装版在所有者验收后主动构建（不升版本）；文档/UI 变更按 `standards/06`/`10`。
 
 ## 偏差登记（按 standards/04 §5）
 
 - 豁免：govern verify 残留断言报 .zcode 目录；理由：ZCode 工具本地产物（gitignore 已拦）；解除条件：工具迁移或
   govern 支持偏差登记；复查：2027-01-12。
 - 不做：GPUI 特供 FPS HUD；Q-076 旧缓存布局迁移。
-
-## 关键提醒（门禁/流程）
-
-- 门禁：`cargo fmt --all --check`；`cargo clippy --workspace --all-targets --locked -- -D warnings`；
-  `cargo test --workspace --locked`；`cargo xtask selfcheck --shots`；
-  `& 'C:\Program Files\Git\bin\bash.exe' scripts/check-size` 与 `scripts/check-secrets`（PowerShell 的 `bash` 是 WSL 占位符）。
-  注：2026-12-18 清理 `target/` 后首次跑 cargo 会重新编译，属预期。
-- 提交在门禁全连后主动执行；推送/发布/改设置/建分支须所有者明确要求；安装版在验收后主动构建（不升版本）。
-- 每轮收尾：重写 CONTEXT、沉淀 pitfalls/经验、check-size/check-secrets；证据分级 passed/failed/skipped/blocked/not run。

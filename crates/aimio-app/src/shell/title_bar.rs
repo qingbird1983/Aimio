@@ -135,6 +135,15 @@ fn main_column(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
     ui.column().w_fill().h_fill().children(|ui| {
         bar(app, ui);
+        // 源码 / 分栏页:顶栏与页面之间加一根发丝分隔线(为后续顶栏工具按钮预留分界)。
+        if app.main_view == MainView::Document
+            && app.active_surface() == ActiveSurface::LibraryContent
+            && app.document_path.is_some()
+            && app.layout != Layout::Preview
+        {
+            let border = ui.theme().border;
+            ui.column().w_fill().h(1.).bg(border).children(|_| {});
+        }
         // 转场动画激活:主区内容跳过真实视图,由 root 尾部的 render_over 画位图
         // 合成(§7.1;absolute 层放在 root 直接子处——深嵌套的同款声明不渲染)。
         if crate::gallery::transition::render_active(app) {
@@ -288,11 +297,11 @@ fn gallery_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
     };
     let new_hint =
         crate::shell::shortcuts::tooltip(&app.config, "new_document", t!("workspace-new-document"));
-    if crate::ui::components::toolbar_button(ui, IconName::Plus, new_hint).clicked() {
+    if crate::ui::components::toolbar_button(ui, IconName::Plus, new_hint, true).clicked() {
         app.create_document(dir.clone());
     }
     let more_hint = t!("menu-more");
-    let trigger = crate::ui::components::toolbar_button(ui, IconName::More, more_hint);
+    let trigger = crate::ui::components::toolbar_button(ui, IconName::More, more_hint, true);
     let align = crate::ui::components::menu_align(ui, &trigger);
     let dir_count = app.dir_count();
     let target = crate::shell::menu::MenuTarget::Folder(dir);

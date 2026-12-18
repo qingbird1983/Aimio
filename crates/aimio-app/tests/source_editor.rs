@@ -187,6 +187,45 @@ fn typing_keeps_the_caret_inside_the_viewport() {
 }
 
 #[test]
+fn find_and_replace_shortcuts_are_ignored_outside_editor_layouts() {
+    let (fixture, doc) = common::with_doc("source-find-layout", "# Title\n\nBody text.\n");
+    let mut harness = common::open(
+        "preview",
+        Some(doc),
+        Some(fixture.root.clone()),
+        false,
+        (1300, 820),
+    );
+    common::wait_until(&mut harness, 5000, "preview loaded", |h| {
+        h.all(Role::Label)
+            .iter()
+            .any(|label| label.name() == Some("Title"))
+    });
+    harness.shortcut(Shortcut::command('f'));
+    harness.settle();
+    harness.shortcut(Shortcut::command('h'));
+    harness.settle();
+    assert!(
+        harness.all(Role::TextInput).is_empty(),
+        "preview has no find bar"
+    );
+    // 切回源码布局后，预览里的 Ctrl+F/Ctrl+H 不应留下隐藏的查找面板。
+    harness.shortcut(Shortcut::command('1'));
+    harness.settle();
+    assert!(
+        harness.all(Role::TextInput).is_empty(),
+        "find bar must not open from preview shortcut"
+    );
+    // 源码布局下快捷键照常生效。
+    harness.shortcut(Shortcut::command('f'));
+    harness.settle();
+    assert!(
+        !harness.all(Role::TextInput).is_empty(),
+        "Ctrl+F opens the find bar in source layout"
+    );
+}
+
+#[test]
 fn replace_all_is_one_undo_step() {
     let (fixture, doc) = common::with_doc("source-replace", "foo bar foo\nfoo\n");
     let mut harness = common::open(

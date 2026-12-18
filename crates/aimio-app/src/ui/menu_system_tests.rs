@@ -25,7 +25,7 @@ impl MenuApp {
 impl App for MenuApp {
     fn ui(&mut self, ui: &mut Ui<'_>) {
         self.menus.begin_frame();
-        let trigger = crate::ui::buttons::toolbar_button(ui, IconName::More, "More");
+        let trigger = crate::ui::buttons::toolbar_button(ui, IconName::More, "More", true);
         if trigger.clicked() {
             self.trigger_clicks += 1;
         }

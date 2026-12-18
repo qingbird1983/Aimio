@@ -45,11 +45,12 @@ impl Deref for ButtonResponse {
     }
 }
 
-fn finish(response: Response, ui: &mut Ui<'_>) -> ButtonResponse {
-    let keyboard = response.focused()
+fn finish(response: Response, ui: &mut Ui<'_>, enabled: bool) -> ButtonResponse {
+    let keyboard = enabled
+        && response.focused()
         && (ui.key_pressed_on(&response, Key::Enter) || ui.key_pressed_on(&response, Key::Space));
     ButtonResponse {
-        activated: response.clicked() || keyboard,
+        activated: enabled && (response.clicked() || keyboard),
         response,
     }
 }
@@ -60,19 +61,19 @@ pub(crate) fn icon_button(
     icon: IconName,
     tooltip: impl Display,
 ) -> ButtonResponse {
-    let theme = ui.theme();
-    let icon_size = theme.font_size_sm + 2.0;
-    icon_button_in(ui, icon, SMALL_BOX, icon_size, tooltip)
+    let icon_size = ui.theme().font_size_sm + 2.0;
+    icon_button_in(ui, icon, SMALL_BOX, icon_size, tooltip, true)
 }
 
-/// 主工具条图标按钮（32×32，图标外框随字号 = 字号 + 5）。
+/// 主工具条图标按钮（32×32，图标外框随字号 = 字号 + 5）；`enabled=false` 时淡显冻结。
 pub(crate) fn toolbar_button(
     ui: &mut Ui<'_>,
     icon: IconName,
     tooltip: impl Display,
+    enabled: bool,
 ) -> ButtonResponse {
     let icon_size = nav_icon_slot(&ui.theme());
-    icon_button_in(ui, icon, TOOLBAR_BOX, icon_size, tooltip)
+    icon_button_in(ui, icon, TOOLBAR_BOX, icon_size, tooltip, enabled)
 }
 
 fn icon_button_in(
@@ -81,21 +82,22 @@ fn icon_button_in(
     box_size: f32,
     icon_size: f32,
     tooltip: impl Display,
+    enabled: bool,
 ) -> ButtonResponse {
     let tooltip = tooltip.to_string();
     let theme = ui.theme();
     let scale = ui.scale_factor();
-    let response = ui
-        .canvas(box_size, box_size)
-        .rounded(box_size / 2.0)
-        .focusable()
-        .keys(ACTIVATE)
+    let mut canvas = ui.canvas(box_size, box_size).rounded(box_size / 2.0);
+    if enabled {
+        canvas = canvas.focusable().keys(ACTIVATE);
+    }
+    let response = canvas
         .aria_role(Role::Button)
         .aria_label(tooltip.as_str())
         .paint(move |p| {
             let (w, h) = p.size();
-            let hovered = p.response().hovered();
-            let pressed = p.response().pressed();
+            let hovered = enabled && p.response().hovered();
+            let pressed = enabled && p.response().pressed();
             let alpha = if pressed {
                 PRESSED_ALPHA
             } else if hovered {
@@ -110,7 +112,9 @@ fn icon_button_in(
                     theme.foreground.alpha(alpha),
                 );
             }
-            let ink = if hovered || pressed {
+            let ink = if !enabled {
+                theme.muted_foreground.alpha(theme.disabled_opacity)
+            } else if hovered || pressed {
                 theme.foreground
             } else {
                 theme.muted_foreground
@@ -133,7 +137,7 @@ fn icon_button_in(
             }
         });
     ui.tooltip(&response, tooltip.as_str());
-    finish(response, ui)
+    finish(response, ui, enabled)
 }
 
 /// 「更多」三点：官方 More 在 13~15px 图标下点半径不足 1px，这里按盒尺寸自绘
@@ -192,7 +196,7 @@ pub(crate) fn sidebar_toggle_button(
             paint_sidebar_toggle(p, collapsed, color);
         });
     ui.tooltip(&response, tooltip.as_str());
-    finish(response, ui)
+    finish(response, ui, true)
 }
 
 /// 侧栏开关图标：圆角矩形框 + 框内左侧竖线 + 方向三角（24 网格，外框随机型字号 + 5）。
@@ -320,6 +324,7 @@ mod tests {
     struct Buttons {
         clicks: u32,
         pill_clicks: u32,
+        frozen_clicks: u32,
     }
 
     impl App for Buttons {
@@ -328,8 +333,11 @@ mod tests {
                 if icon_button(ui, IconName::Close, "Close").clicked() {
                     self.clicks += 1;
                 }
-                if toolbar_button(ui, IconName::Plus, "New").clicked() {
+                if toolbar_button(ui, IconName::Plus, "New", true).clicked() {
                     self.clicks += 1;
+                }
+                if toolbar_button(ui, IconName::Globe, "Frozen", false).clicked() {
+                    self.frozen_clicks += 1;
                 }
                 if sidebar_toggle_button(ui, false, "Toggle sidebar").clicked() {
                     self.clicks += 1;
@@ -358,11 +366,13 @@ mod tests {
             Buttons {
                 clicks: 0,
                 pill_clicks: 0,
+                frozen_clicks: 0,
             },
         );
         harness.settle();
         harness.get(TestRole::Button, "Close");
         harness.get(TestRole::Button, "New");
+        harness.get(TestRole::Button, "Frozen");
         harness.get(TestRole::Button, "Toggle sidebar");
         harness.get(TestRole::Button, "Copy");
 
@@ -388,5 +398,12 @@ mod tests {
         harness.key(Key::Enter);
         harness.settle();
         assert_eq!(harness.app.pill_clicks, 1, "pill activates by keyboard");
+
+        harness.click(TestRole::Button, "Frozen");
+        harness.settle();
+        assert_eq!(
+            harness.app.frozen_clicks, 0,
+            "disabled button ignores clicks"
+        );
     }
 }

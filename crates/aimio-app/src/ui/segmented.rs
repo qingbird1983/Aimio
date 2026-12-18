@@ -125,8 +125,7 @@ impl<V> SegmentedItemData<V> {
         self
     }
 
-    /// 禁用单个分段（控件契约；当前应用调用点尚未用到）。
-    #[allow(dead_code)]
+    /// 禁用单个分段（如分栏/源码下无效的页宽档位：仍显示当前档但不可操作）。
     pub(crate) fn disabled(&mut self, disabled: bool) -> &mut Self {
         self.disabled = disabled;
         self

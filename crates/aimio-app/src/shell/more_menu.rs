@@ -23,7 +23,7 @@ enum MoreAction {
 
 pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let more_hint = t!("menu-more");
-    let trigger = crate::ui::components::toolbar_button(ui, IconName::More, more_hint);
+    let trigger = crate::ui::components::toolbar_button(ui, IconName::More, more_hint, true);
     let align = crate::ui::components::menu_align(ui, &trigger);
     let (page_width, translation, side_by_side, open_file) = (
         t!("menu-page-width"),
@@ -50,6 +50,8 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
         (IconName::Globe, IconName::Compare)
     };
     let frozen = app.layout == Layout::Source;
+    // 页宽四档只作用于预览页的正文字列;分栏与源码不读该配置,淡显冻结避免无效点击。
+    let width_frozen = app.layout != Layout::Preview;
     let dirty = app.dirty;
     let can_save_as = app.document_path.is_some();
     let can_export = can_save_as && app.units_ready;
@@ -67,9 +69,14 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
         // 文档页宽:标题行 + 分段选择,嵌在一级菜单里(不再有二级面板)。
         // 闭包借用外层 `width`（不能 `move` 捕获拷贝，否则切换只改局部副本、外层永不保存）。
         m.custom(|ui| {
-            let (row_height, icon_size) = {
+            let (row_height, icon_size, width_ink) = {
                 let theme = ui.theme();
-                (theme.row_height, theme.font_size + 5.)
+                let ink = if width_frozen {
+                    theme.muted_foreground.alpha(theme.disabled_opacity)
+                } else {
+                    theme.muted_foreground
+                };
+                (theme.row_height, theme.font_size + 5., ink)
             };
             ui.row()
                 .w_fill()
@@ -79,9 +86,8 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 .px(8.)
                 .items_center()
                 .children(|ui| {
-                    let muted = ui.theme().muted_foreground;
-                    crate::ui::icons::icon(ui, IconName::AngleBrackets, icon_size, muted);
-                    ui.text(page_width).muted();
+                    crate::ui::icons::icon(ui, IconName::AngleBrackets, icon_size, width_ink);
+                    ui.text(page_width).text_color(width_ink);
                 });
             // 分段底色左右各留 8:左缘贴图标左缘,右缘留同样的边距;四段等分。
             ui.column().w_fill().px(8.).children(|ui| {
@@ -89,10 +95,18 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
                     .w_fill()
                     .aria_label(t!("settings-body-width"))
                     .children(|group| {
-                        group.item(BodyWidth::Narrow, width_labels.0);
-                        group.item(BodyWidth::Standard, width_labels.1);
-                        group.item(BodyWidth::Wide, width_labels.2);
-                        group.item(BodyWidth::Full, width_labels.3);
+                        group
+                            .item(BodyWidth::Narrow, width_labels.0)
+                            .disabled(width_frozen);
+                        group
+                            .item(BodyWidth::Standard, width_labels.1)
+                            .disabled(width_frozen);
+                        group
+                            .item(BodyWidth::Wide, width_labels.2)
+                            .disabled(width_frozen);
+                        group
+                            .item(BodyWidth::Full, width_labels.3)
+                            .disabled(width_frozen);
                     });
             });
             None
@@ -187,7 +201,7 @@ mod tests {
         std::fs::write(&file, "# Title\n\nBody.\n").unwrap();
         let mut harness = Harness::with(
             Setup::new().size(1300, 820),
-            crate::boot::offscreen("document", Some(file), Some(root.clone()), false),
+            crate::boot::offscreen("preview", Some(file), Some(root.clone()), false),
         );
         harness.app.config_file = None;
         harness.settle();
@@ -209,6 +223,61 @@ mod tests {
             harness.click(Role::RadioButton, label);
             harness.settle();
             assert_eq!(harness.app.config.body_width, target, "click {label}");
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// 分栏与源码不读正文列宽配置：四档分段淡显冻结，点击不改配置。
+    #[test]
+    fn page_width_segment_is_frozen_in_split_and_source() {
+        let root =
+            std::env::temp_dir().join(format!("aimio-more-menu-frozen-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let file = root.join("doc.md");
+        std::fs::write(&file, "# Title\n\nBody.\n").unwrap();
+        let mut harness = Harness::with(
+            Setup::new().size(1300, 820),
+            crate::boot::offscreen("document", Some(file), Some(root.clone()), false),
+        );
+        harness.app.config_file = None;
+        harness.settle();
+        let before = harness.app.config.body_width;
+        assert!(
+            matches!(harness.app.layout, Layout::Split),
+            "document offscreen defaults to split layout"
+        );
+
+        harness.click(Role::Button, aimio_i18n::tr("menu-more"));
+        harness.settle();
+        let label = |target: BodyWidth| match target {
+            BodyWidth::Narrow => aimio_i18n::tr("settings-width-narrow"),
+            BodyWidth::Standard => aimio_i18n::tr("settings-width-standard"),
+            BodyWidth::Wide => aimio_i18n::tr("settings-width-wide"),
+            BodyWidth::Full => aimio_i18n::tr("settings-width-full"),
+        };
+        for target in [BodyWidth::Narrow, BodyWidth::Wide, BodyWidth::Full] {
+            harness.click(Role::RadioButton, label(target));
+            harness.settle();
+            assert_eq!(
+                harness.app.config.body_width,
+                before,
+                "split layout must ignore page width {}",
+                label(target)
+            );
+        }
+
+        harness.app.layout = Layout::Source;
+        harness.settle();
+        for target in [BodyWidth::Narrow, BodyWidth::Wide, BodyWidth::Full] {
+            harness.click(Role::RadioButton, label(target));
+            harness.settle();
+            assert_eq!(
+                harness.app.config.body_width,
+                before,
+                "source layout must ignore page width {}",
+                label(target)
+            );
         }
         let _ = std::fs::remove_dir_all(&root);
     }
