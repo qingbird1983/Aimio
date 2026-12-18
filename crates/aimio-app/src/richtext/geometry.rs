@@ -2,11 +2,11 @@
 
 use std::ops::Range;
 
-use aimio_richtext::{DocPos, RichDoc};
+use aimio_richtext::{BlockId, DocPos, RichDoc};
 use cpui::{Font, FontSystem};
 
 use super::RichEditorState;
-use super::display::DisplayBlock;
+use super::display::{DisplayBlock, Marker};
 use super::layout::{BlockLayout, hit_line, line_for_offset, measure_range};
 
 pub(crate) fn find_display_block(state: &RichEditorState, pos: &DocPos) -> Option<usize> {
@@ -64,6 +64,54 @@ pub(crate) fn caret_geom_state(
         pos.offset,
         measure,
     ))
+}
+
+/// 任务框矩形（内容坐标；绘制与命中同一口径）。
+pub(crate) fn task_box(
+    text_left: f32,
+    content_top: f32,
+    line_h: f32,
+    body_size: f32,
+) -> (f32, f32, f32) {
+    let size = 14.0 * (body_size / 16.0).max(0.75);
+    let x = text_left - 20.0;
+    let y = content_top + (line_h - size) * 0.5;
+    (x, y, size)
+}
+
+/// 命中任务框的任务列表项块 id（内容坐标；外扩 2px 便于点击）。
+pub(crate) fn task_item_at(
+    state: &RichEditorState,
+    body_size: f32,
+    x: f32,
+    y: f32,
+) -> Option<BlockId> {
+    for (index, block) in state.blocks.iter().enumerate() {
+        let Some(Marker::Task { item, .. }) = &block.marker else {
+            continue;
+        };
+        let Some(cached) = state.cache.get(&block.key) else {
+            continue;
+        };
+        if cached.rev != block.rev {
+            continue;
+        }
+        let Some(&origin_y) = state.ys.get(index) else {
+            continue;
+        };
+        let layout = &cached.layout;
+        let (bx, by, size) = task_box(
+            state.col_x + layout.text_x,
+            origin_y + layout.top_pad,
+            layout.line_h,
+            body_size,
+        );
+        let pad = 2.0;
+        if x >= bx - pad && x <= bx + size + pad && y >= by - pad && y <= by + size + pad {
+            return Some(*item);
+        }
+    }
+    None
 }
 
 /// 内容坐标（canvas 局部，原点 = 内容顶）→ 文档位置；点击非可编辑复杂块落到相邻可编辑块边界。

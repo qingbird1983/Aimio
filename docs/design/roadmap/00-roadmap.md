@@ -26,7 +26,7 @@
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
 | Phase-8 侧栏分组与右栏强绑定 | 主页/资料库内置分组、自研侧栏树、分组↔右栏强绑定与入口显隐 | 进行中（2026-12-17 首切片已由所有者验收通过；剩余布局视觉精修、50k 性能实测、阶段报告，待所有者安排；只读模式与权限门禁按裁决延后至知识库阶段；[方案](../plans/phase-8-sidebar-sections.md) / [设计稿](../specs/phase-8/00-sidebar-sections.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
-| Phase-10 所见即所得编辑器 | ArcMD 式富文档模型 + Markdown 往返编解码 + 锁/编辑两态（锁住阅读可翻译、解锁编辑禁翻译）；顶栏锁按钮，源码/分栏移入更多菜单 | W0/W1/W2 通过（2026-12-19：W0 往返原型+cpui 可编辑块原型 200KB 滚动/输入 p95 0.46/0.56ms；W1 模型/编解码/事务/快照撤销/不变量+fuzz；W2 锁按钮与更多菜单布局入口、翻译互斥、解锁富编辑页基础块+输入/删除/撤销/IME/复制剪切/保存，Harness 5 测）；W3 结构编辑与格式命令待实施；[方案](../plans/phase-10-wysiwyg-editor.md) / [设计稿](../specs/phase-10/00-wysiwyg-editor.md) / [ADR-0013](../adr/ADR-0013-rich-document-model-wysiwyg.md) |
+| Phase-10 所见即所得编辑器 | ArcMD 式富文档模型 + Markdown 往返编解码 + 锁/编辑两态（锁住阅读可翻译、解锁编辑禁翻译）；顶栏锁按钮，源码/分栏移入更多菜单 | W0/W1/W2/W3 通过（2026-12-19：W0 往返原型+cpui 可编辑块原型 200KB 滚动/输入 p95 0.46/0.56ms；W1 模型/编解码/事务/快照撤销/不变量+fuzz；W2 锁按钮与更多菜单布局入口、翻译互斥、解锁富编辑页基础块+输入/删除/撤销/IME/复制剪切/保存，Harness 5 测；W3 任务框点击、段尾/空段回车、跨块退格合并、多行粘贴、格式快捷键/右键菜单、链接面板、拖选自动滚动，规则 6 测 + Harness 8 测）；W4 表格/复杂块与 W5 视觉/性能待实施；[方案](../plans/phase-10-wysiwyg-editor.md) / [设计稿](../specs/phase-10/00-wysiwyg-editor.md) / [ADR-0013](../adr/ADR-0013-rich-document-model-wysiwyg.md) |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿与 git 历史）
 

@@ -178,6 +178,13 @@ impl Block {
         block.origin_hash = semantic_hash(&block);
         block
     }
+
+    /// 空段落：Markdown 投影中没有字节表示，编辑期只作光标占位（见 `sync`）。
+    pub(crate) fn is_blank_paragraph(&self) -> bool {
+        matches!(self.kind, BlockKind::Paragraph)
+            && self.text.text.is_empty()
+            && self.children.is_empty()
+    }
 }
 
 /// 富文档：顶层块 + 换行风格 + 文件投影快照。
@@ -215,11 +222,16 @@ impl RichDoc {
         block
     }
 
-    /// 整篇文档的语义哈希（不含 source/id/range）。
+    /// 整篇文档的语义哈希（不含 source/id/range；空段落无投影表示，不参与哈希）。
     pub fn semantic_hash(&self) -> u64 {
         let mut hasher = DefaultHasher::new();
-        self.blocks.len().hash(&mut hasher);
-        for block in &self.blocks {
+        let blocks: Vec<&Block> = self
+            .blocks
+            .iter()
+            .filter(|block| !block.is_blank_paragraph())
+            .collect();
+        blocks.len().hash(&mut hasher);
+        for block in blocks {
             hash_block(block, &mut hasher);
         }
         hasher.finish()

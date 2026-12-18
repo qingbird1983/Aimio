@@ -13,12 +13,13 @@ mod inline;
 mod invariants;
 mod model;
 mod mutation;
+mod paste;
 mod sync;
 mod text;
 
 pub use edit::{
-    EditError, EditKind, EditPlan, FormatMark, SourcePatch, delete_selection, insert_text,
-    split_block, toggle_format, toggle_task,
+    EditError, EditKind, EditPlan, FormatMark, SourcePatch, delete_selection, insert_text, paste,
+    set_link, split_block, toggle_format, toggle_task,
 };
 pub use export::{ExportError, serialize_block};
 pub use history::{History, MAX_HISTORY_BYTES, MAX_HISTORY_STEPS, RichEditor};

@@ -179,9 +179,8 @@ fn paint_marker(
             );
         }
         Marker::Task { checked, .. } => {
-            let size = 14.0 * (typo.body.size / 16.0).max(0.75);
-            let x = text_left - 20.0;
-            let y = content_top + (layout.line_h - size) * 0.5;
+            let (x, y, size) =
+                geometry::task_box(text_left, content_top, layout.line_h, typo.body.size);
             let border = if *checked {
                 colors.task_done
             } else {

@@ -3,10 +3,12 @@
 //! 锁住阅读页继续走现有预览（`workspace::panes::reading`）；本组只在
 //! `Layout::Preview && !page_locked` 时渲染。模型/事务/撤销/投影补丁在
 //! `aimio-richtext`；这里负责展示项、布局缓存、自绘、命中/选区/输入/IME/剪贴板。
-//! 块范围（W2）：段落/标题/列表/引用/callout/代码/分隔线可编辑显示；其余复杂块
-//! 以只读源码文本显示（源码框与预览见 W4）。W2 不实现任务框点击与结构快捷键（W3）。
+//! 块范围（W2/W3）：段落/标题/列表/引用/callout/代码/分隔线可编辑显示；其余复杂块
+//! 以只读源码文本显示（源码框与预览见 W4）；W3 补任务框点击、段尾/空段回车、跨块
+//! 退格合并、多行粘贴、格式快捷键/右键菜单、链接面板与拖选自动滚动。
 
 mod bridge;
+mod command;
 mod display;
 mod geometry;
 mod input;
@@ -15,6 +17,8 @@ mod navigate;
 mod paint;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_w3;
 
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -43,6 +47,10 @@ pub(crate) struct RichEditorState {
     pub(crate) preferred_x: Option<f32>,
     pub(crate) follow: bool,
     pub(crate) last_preedit: String,
+    pub(crate) link_edit: Option<command::LinkEdit>,
+    pub(crate) refocus: bool,
+    /// 右键菜单打开时缓存的剪贴板文本（只在菜单将打开那帧读取一次系统剪贴板）。
+    pub(crate) menu_clipboard: Option<String>,
 }
 
 impl RichEditorState {
@@ -57,6 +65,9 @@ impl RichEditorState {
         self.preferred_x = None;
         self.follow = false;
         self.last_preedit.clear();
+        self.link_edit = None;
+        self.refocus = false;
+        self.menu_clipboard = None;
     }
 
     /// 文档模型变化后重建展示项，并只保留仍存在的布局缓存（未改块缓存命中）。
@@ -101,6 +112,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     app.rich_editor.col_w = geo.column;
     let fonts = ui.font_system().clone();
     layout::ensure_layout(&mut app.rich_editor, &fonts, &style, geo.column);
+    // 链接 URL 输入条（打开时占据正文上方一行）。
+    command::render_link_panel(app, ui);
     let content_h = app
         .rich_editor
         .content_h
@@ -132,9 +145,27 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         .unwrap_or_else(|| ui.window_size().1);
     app.rich_editor.view_offset = offset;
     app.rich_editor.view_h = view_h.max(1.0);
-    input::handle_input(app, ui, &canvas, &style, &fonts);
+    input::handle_input(app, ui, &canvas, &scroll_resp, &style, &fonts);
+    if app.rich_editor.refocus {
+        ui.focus(&canvas);
+        app.rich_editor.refocus = false;
+        app.rich_editor.focused = true;
+    }
+    command::context_menu(app, ui, &canvas);
     if app.rich_editor.focused {
         ui.request_repaint_after(Duration::from_millis((500 - elapsed % 500) as u64));
     }
     input::scroll_caret_into_view(app, ui, &scroll_resp, &fonts);
+}
+
+impl App {
+    /// 格式快捷键入口（快捷键层调用；门控在 command 内）。
+    pub(crate) fn rich_toggle_format(&mut self, mark: aimio_richtext::FormatMark) {
+        command::toggle_format_shortcut(self, mark);
+    }
+
+    /// 链接快捷键入口。
+    pub(crate) fn rich_open_link(&mut self) {
+        command::open_link_shortcut(self);
+    }
 }

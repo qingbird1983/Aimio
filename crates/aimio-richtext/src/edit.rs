@@ -202,6 +202,26 @@ fn mark_set(marks: &mut Marks, mark: FormatMark, value: bool) {
     }
 }
 
+fn trim_selection_range(
+    doc: &RichDoc,
+    start: &DocPos,
+    end: usize,
+) -> Result<(usize, usize), EditError> {
+    let text = doc
+        .text_at(start)
+        .ok_or_else(|| EditError::InvalidPosition("format target missing".into()))?;
+    let slice = &text.text[start.offset..end];
+    let trimmed = slice.trim();
+    if trimmed.is_empty() {
+        return Err(EditError::Unsupported(
+            "selection contains only whitespace".into(),
+        ));
+    }
+    let leading = slice.len() - slice.trim_start().len();
+    let trailing = slice.len() - slice.trim_end().len();
+    Ok((start.offset + leading, end - trailing))
+}
+
 fn validate_selection_after(work: &RichDoc, selection: &DocSelection) -> Result<(), EditError> {
     if work.blocks.is_empty() {
         if selection.anchor != DocPos::start() || selection.caret != DocPos::start() {
@@ -272,8 +292,36 @@ pub fn delete_selection(
     finish_plan(doc, work, kind, DocSelection::caret(caret))
 }
 
-/// 在段落/标题块内部拆分（`at.offset` 需严格位于文本中间）；新块同级插在其后。
+/// 在段落/标题块内部或段尾拆分（`at.offset` 须在文本中间或段尾；空段允许 0）；
+/// 新块同级插在其后（标题拆出的新块/段尾新块恒为段落）。
 pub fn split_block(doc: &RichDoc, at: &DocPos) -> Result<EditPlan, EditError> {
+    if doc.blocks.is_empty() {
+        if at != &DocPos::start() {
+            return Err(EditError::InvalidPosition(
+                "empty document only accepts sentinel caret".into(),
+            ));
+        }
+        // 空文档虚拟空段回车：建两个空段落（占位、无投影），光标落第二段。
+        let mut work = doc.clone();
+        let first = work.alloc_id();
+        let mut first_block = Block::new(BlockKind::Paragraph, RichText::default(), Vec::new());
+        first_block.id = first;
+        let second = work.alloc_id();
+        let mut second_block = Block::new(BlockKind::Paragraph, RichText::default(), Vec::new());
+        second_block.id = second;
+        work.blocks.push(first_block);
+        work.blocks.push(second_block);
+        return finish_plan(
+            doc,
+            work,
+            EditKind::Structure,
+            DocSelection::caret(DocPos {
+                block: second,
+                path: PlacePath::Text,
+                offset: 0,
+            }),
+        );
+    }
     validate_pos(doc, at)?;
     let mut work = doc.clone();
     let kind = leaf_block_ref(&work, at)
@@ -285,9 +333,15 @@ pub fn split_block(doc: &RichDoc, at: &DocPos) -> Result<EditPlan, EditError> {
         ));
     }
     let len = work.text_at(at).map(|text| text.text.len()).unwrap_or(0);
-    if at.offset == 0 || at.offset >= len {
+    if at.offset > len || (len > 0 && at.offset == 0) {
         return Err(EditError::InvalidRange(
-            "split offset must lie strictly inside block text".into(),
+            "split offset must lie inside or at the end of a non-empty text block".into(),
+        ));
+    }
+    // 嵌套段落暂不拆空尾段（列表项内空段落无投影表示，列表续行留 W3 后续/列表专项）。
+    if at.path != PlacePath::Text && at.offset == len {
+        return Err(EditError::Unsupported(
+            "tail split inside nested block".into(),
         ));
     }
     let tail = {
@@ -363,21 +417,7 @@ pub fn toggle_format(
         ));
     }
     // 样式范围两端空白外移（Markdown 强调定界符不能贴着空白；也符合编辑器习惯）。
-    let (trim_start, trim_end) = {
-        let text = doc
-            .text_at(&start)
-            .ok_or_else(|| EditError::InvalidPosition("format target missing".into()))?;
-        let slice = &text.text[start.offset..end.offset];
-        let trimmed = slice.trim();
-        if trimmed.is_empty() {
-            return Err(EditError::Unsupported(
-                "selection contains only whitespace".into(),
-            ));
-        }
-        let leading = slice.len() - slice.trim_start().len();
-        let trailing = slice.len() - slice.trim_end().len();
-        (start.offset + leading, end.offset - trailing)
-    };
+    let (trim_start, trim_end) = trim_selection_range(doc, &start, end.offset)?;
     let all_true = {
         let text = doc
             .text_at(&start)
@@ -411,6 +451,87 @@ pub fn toggle_format(
         mark_set(marks, mark, !all_true);
     });
     finish_plan(doc, work, EditKind::Format, selection.clone())
+}
+
+/// 给单叶非代码块选区设置/清除行内链接（`url` 为 `None` 或空白时清除；首尾空白外移）。
+pub fn set_link(
+    doc: &RichDoc,
+    selection: &DocSelection,
+    url: Option<&str>,
+) -> Result<EditPlan, EditError> {
+    if doc.blocks.is_empty() {
+        return Err(EditError::InvalidPosition("document is empty".into()));
+    }
+    validate_selection(doc, selection)?;
+    let (start, end) = doc.ordered_selection(selection);
+    if start == end {
+        return Err(EditError::EmptySelection);
+    }
+    if start.block != end.block || start.path != end.path {
+        return Err(EditError::Unsupported(
+            "link requires a single-leaf selection".into(),
+        ));
+    }
+    let kind = leaf_block_ref(doc, &start)
+        .map(|block| block.kind.clone())
+        .ok_or_else(|| EditError::InvalidPosition("link target missing".into()))?;
+    if matches!(kind, BlockKind::CodeBlock { .. }) {
+        return Err(EditError::Unsupported(
+            "links are not allowed in code blocks".into(),
+        ));
+    }
+    let (trim_start, trim_end) = trim_selection_range(doc, &start, end.offset)?;
+    {
+        let text = doc
+            .text_at(&start)
+            .ok_or_else(|| EditError::InvalidPosition("link target missing".into()))?;
+        let overlapping: Vec<&Run> = text
+            .runs
+            .iter()
+            .filter(|run| run.range.end > trim_start && run.range.start < trim_end)
+            .collect();
+        if overlapping.is_empty() {
+            return Err(EditError::EmptySelection);
+        }
+        if overlapping.iter().any(|run| run.marks.inline.is_some()) {
+            return Err(EditError::Unsupported(
+                "link across an inline object".into(),
+            ));
+        }
+    }
+    let target = url
+        .map(str::trim)
+        .filter(|url| !url.is_empty())
+        .map(|url| LinkTarget::Inline {
+            url: url.to_owned(),
+            title: None,
+        });
+    let mut work = doc.clone();
+    let text = work
+        .text_at_mut(&start)
+        .ok_or_else(|| EditError::InvalidPosition("link target missing".into()))?;
+    text.edit_marks(trim_start..trim_end, |marks| {
+        marks.link = target.clone();
+    });
+    finish_plan(doc, work, EditKind::Format, selection.clone())
+}
+
+/// 粘贴纯文本（W3）：单换行在段内转硬换行、空行分段；代码块保留原始换行；
+/// 独立撤销步（`EditKind::Paste` 不合并）。
+pub fn paste(doc: &RichDoc, selection: &DocSelection, text: &str) -> Result<EditPlan, EditError> {
+    let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
+    if normalized.is_empty() {
+        return Err(EditError::InvalidText("empty text".into()));
+    }
+    if normalized.contains(OBJECT_CHAR) {
+        return Err(EditError::InvalidText("text contains U+FFFC".into()));
+    }
+    let mut work = doc.clone();
+    if !work.blocks.is_empty() {
+        validate_selection(&work, selection)?;
+    }
+    let caret = crate::paste::paste_in_work(&mut work, selection, &normalized)?;
+    finish_plan(doc, work, EditKind::Paste, DocSelection::caret(caret))
 }
 
 /// 切换任务列表项勾选状态（仅 `ListItem { checked: Some(_) }`）。

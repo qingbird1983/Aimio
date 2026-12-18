@@ -20,9 +20,19 @@ pub(crate) enum DisplayKind {
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Marker {
-    Bullet { depth: usize },
-    Number { label: String, depth: usize },
-    Task { checked: bool, depth: usize },
+    Bullet {
+        depth: usize,
+    },
+    Number {
+        label: String,
+        depth: usize,
+    },
+    Task {
+        checked: bool,
+        depth: usize,
+        /// 任务列表项自身块 id（点击任务框切换用）。
+        item: BlockId,
+    },
 }
 
 #[derive(Clone)]
@@ -225,7 +235,11 @@ fn list_marker(
         checked: Some(checked),
     } = block.kind
     {
-        return Some(Marker::Task { checked, depth });
+        return Some(Marker::Task {
+            checked,
+            depth,
+            item: block.id,
+        });
     }
     if ordered {
         Some(Marker::Number {

@@ -28,6 +28,12 @@ cpui::actions! {
         AddFolder = "add-folder",
         /// 加粗选区(Ctrl+B;编辑器)。
         Bold = "bold",
+        /// 斜体选区(Ctrl+I;编辑器)。
+        Italic = "italic",
+        /// 删除线选区(Ctrl+Shift+X;编辑器)。
+        Strikethrough = "strikethrough",
+        /// 高亮选区(Ctrl+Shift+H;编辑器)。
+        Highlight = "highlight",
         /// 行内代码(`` Ctrl+` ``;编辑器)。
         InlineCode = "inline-code",
         /// 链接选区(Ctrl+K;编辑器)。
@@ -138,6 +144,27 @@ pub(crate) const DEFS: &[Def] = &[
         group: Group::Document,
         default: "mod-b",
         action: Action::Bold,
+    },
+    Def {
+        id: "italic",
+        label: "settings-editor-selection-italic",
+        group: Group::Document,
+        default: "mod-i",
+        action: Action::Italic,
+    },
+    Def {
+        id: "strikethrough",
+        label: "settings-editor-selection-strike",
+        group: Group::Document,
+        default: "mod-shift-d",
+        action: Action::Strikethrough,
+    },
+    Def {
+        id: "highlight",
+        label: "settings-editor-selection-highlight",
+        group: Group::Document,
+        default: "mod-shift-h",
+        action: Action::Highlight,
     },
     Def {
         id: "inline_code",
@@ -372,13 +399,46 @@ pub(crate) fn handle_actions(app: &mut App, ui: &mut Ui<'_>) {
         app.toggle_replace();
     }
     if ui.action(Action::Bold) {
-        app.toggle_selection_wrap("**");
+        if app.is_editing_page() {
+            app.rich_toggle_format(aimio_richtext::FormatMark::Bold);
+        } else {
+            app.toggle_selection_wrap("**");
+        }
+    }
+    if ui.action(Action::Italic) {
+        if app.is_editing_page() {
+            app.rich_toggle_format(aimio_richtext::FormatMark::Italic);
+        } else {
+            app.toggle_selection_wrap("*");
+        }
+    }
+    if ui.action(Action::Strikethrough) {
+        if app.is_editing_page() {
+            app.rich_toggle_format(aimio_richtext::FormatMark::Delete);
+        } else {
+            app.toggle_selection_wrap("~~");
+        }
+    }
+    if ui.action(Action::Highlight) {
+        if app.is_editing_page() {
+            app.rich_toggle_format(aimio_richtext::FormatMark::Highlight);
+        } else {
+            app.toggle_selection_wrap("==");
+        }
     }
     if ui.action(Action::InlineCode) {
-        app.toggle_selection_wrap("`");
+        if app.is_editing_page() {
+            app.rich_toggle_format(aimio_richtext::FormatMark::Code);
+        } else {
+            app.toggle_selection_wrap("`");
+        }
     }
     if ui.action(Action::Link) {
-        app.insert_selection_link();
+        if app.is_editing_page() {
+            app.rich_open_link();
+        } else {
+            app.insert_selection_link();
+        }
     }
 }
 

@@ -11,7 +11,7 @@ use cpui_test::{Harness, Role, Setup};
 use super::display::{DisplayKind, Marker};
 use crate::app::{App, Layout};
 
-fn open_document(tag: &str, markdown: &str) -> (Harness<App>, PathBuf) {
+pub(super) fn open_document(tag: &str, markdown: &str) -> (Harness<App>, PathBuf) {
     let root = std::env::temp_dir().join(format!("aimio-richtext-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
@@ -33,7 +33,7 @@ fn open_document(tag: &str, markdown: &str) -> (Harness<App>, PathBuf) {
     (harness, root)
 }
 
-fn unlock(harness: &mut Harness<App>) {
+pub(super) fn unlock(harness: &mut Harness<App>) {
     let locked = tr("richtext-lock-locked");
     harness.click(Role::Button, locked);
     harness.settle();
@@ -41,7 +41,7 @@ fn unlock(harness: &mut Harness<App>) {
     assert!(harness.app.is_editing_page());
 }
 
-fn editor_rect(harness: &Harness<App>) -> cpui::Rect {
+pub(super) fn editor_rect(harness: &Harness<App>) -> cpui::Rect {
     let label = tr("richtext-editor-label");
     harness
         .find(Role::MultilineTextInput, label)
@@ -50,7 +50,7 @@ fn editor_rect(harness: &Harness<App>) -> cpui::Rect {
 }
 
 /// 含关键字段落的内容坐标点击点（canvas 局部坐标）。
-fn paragraph_point(harness: &Harness<App>, needle: &str) -> (f32, f32) {
+pub(super) fn paragraph_point(harness: &Harness<App>, needle: &str) -> (f32, f32) {
     let state = &harness.app.rich_editor;
     let index = state
         .blocks

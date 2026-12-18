@@ -1,4 +1,8 @@
 //! 顶层模型 diff 与文件投影源区间补丁同步。
+//!
+//! 顶层空段落（`Block::is_blank_paragraph`）在 Markdown 投影中无字节表示：编辑期保留在
+//! 文档中作光标占位/段尾回车的新段，同步时跳过序列化并用空 `source` 锚点定位；
+//! 首次输入后它变成普通块，再以顶层插入补丁写入投影。
 
 use std::ops::Range;
 
@@ -26,6 +30,26 @@ fn shift_range(range: &Range<usize>, delta: isize, boundary: usize) -> Range<usi
     shift(range.start)..shift(range.end)
 }
 
+/// 空段落的锚点：后一个非空块起点（插入在此前）优先，否则前一非空块终点。
+fn anchor_blank_blocks(blocks: &mut [Block]) {
+    for index in 0..blocks.len() {
+        if !blocks[index].is_blank_paragraph() {
+            continue;
+        }
+        let next = blocks[index + 1..]
+            .iter()
+            .find(|block| !block.is_blank_paragraph())
+            .map(|block| block.source.start);
+        let prev = blocks[..index]
+            .iter()
+            .rev()
+            .find(|block| !block.is_blank_paragraph())
+            .map(|block| block.source.end);
+        let at = next.or(prev).unwrap_or(0);
+        blocks[index].source = at..at;
+    }
+}
+
 fn resync(
     work: &mut RichDoc,
     old: &RichDoc,
@@ -36,64 +60,124 @@ fn resync(
         return Ok(Vec::new());
     }
     let sep = format!("{}{}", old.eol.as_str(), old.eol.as_str());
-    let pieces: Vec<String> = work.blocks[new_range.clone()]
-        .iter()
-        .map(|block| serialize_block(block, old.eol))
-        .collect::<Result<Vec<_>, _>>()?;
-    for piece in &pieces {
-        if piece.trim().is_empty() {
-            return Err(EditError::Serialize("serialized block is empty".into()));
+    let mut pieces = Vec::with_capacity(new_range.len());
+    for block in &work.blocks[new_range.clone()] {
+        if block.is_blank_paragraph() {
+            pieces.push(String::new());
+        } else {
+            let piece = serialize_block(block, old.eol)?;
+            if piece.trim().is_empty() {
+                return Err(EditError::Serialize("serialized block is empty".into()));
+            }
+            pieces.push(piece);
         }
     }
-    let (span, replacement) = if pieces.is_empty() {
-        if old_range.start == 0 && old_range.end == old.blocks.len() {
-            (0..old.source.len(), String::new())
-        } else if old_range.end < old.blocks.len() {
-            (
-                old.blocks[old_range.start].source.start..old.blocks[old_range.end].source.start,
-                String::new(),
-            )
+    let old_eff: Vec<usize> = old_range
+        .clone()
+        .filter(|&index| !old.blocks[index].is_blank_paragraph())
+        .collect();
+    let new_eff: Vec<usize> = pieces
+        .iter()
+        .enumerate()
+        .filter(|(_, piece)| !piece.is_empty())
+        .map(|(offset, _)| new_range.start + offset)
+        .collect();
+    let joined = pieces
+        .iter()
+        .filter(|piece| !piece.is_empty())
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(&sep);
+
+    let mut leading = 0usize;
+    let (span, replacement) = if old_eff.is_empty() {
+        if new_eff.is_empty() {
+            (0..0, String::new())
         } else {
-            (
-                old.blocks[old_range.start - 1].source.end
-                    ..old.blocks[old_range.end - 1].source.end,
-                String::new(),
-            )
+            // 插入非空块（可能取代空段占位）：后侧非空块前插入，否则末尾前置分隔。
+            let next = (old_range.end..old.blocks.len())
+                .find(|&index| !old.blocks[index].is_blank_paragraph());
+            if let Some(index) = next {
+                let at = old.blocks[index].source.start;
+                (at..at, format!("{joined}{sep}"))
+            } else {
+                let prev = (0..old_range.start)
+                    .rev()
+                    .find(|&index| !old.blocks[index].is_blank_paragraph());
+                match prev {
+                    Some(index) => {
+                        let at = old.blocks[index].source.end;
+                        leading = sep.len();
+                        (at..at, format!("{sep}{joined}"))
+                    }
+                    None => (0..old.source.len(), joined),
+                }
+            }
         }
-    } else if old_range.is_empty() {
-        if !old.blocks.is_empty() {
-            return Err(EditError::Unsupported(
-                "top-level insertion before existing block".into(),
-            ));
-        }
-        (0..old.source.len(), pieces.join(&sep))
     } else {
-        (
-            old.blocks[old_range.start].source.start..old.blocks[old_range.end - 1].source.end,
-            pieces.join(&sep),
-        )
+        let first = old_eff[0];
+        let last = *old_eff.last().unwrap_or(&first);
+        if new_eff.is_empty() {
+            // 纯删除：后侧有非空块则连带其后分隔，否则连带前分隔；全删清空投影。
+            let next =
+                (last + 1..old.blocks.len()).find(|&index| !old.blocks[index].is_blank_paragraph());
+            if let Some(index) = next {
+                let end = old.blocks[index].source.start;
+                (old.blocks[first].source.start..end, String::new())
+            } else if let Some(index) = (0..first)
+                .rev()
+                .find(|&index| !old.blocks[index].is_blank_paragraph())
+            {
+                (
+                    old.blocks[index].source.end..old.blocks[last].source.end,
+                    String::new(),
+                )
+            } else {
+                (0..old.source.len(), String::new())
+            }
+        } else {
+            let mut span = old.blocks[first].source.start..old.blocks[last].source.end;
+            // 部分顶层块（列表）的原生 source 范围含块后换行；替换文本不以换行结尾时
+            // 保留该换行作为块分隔，避免吞掉邻块空行。
+            if !joined.is_empty() && !joined.ends_with('\n') {
+                let consumed = &old.source[span.clone()];
+                if consumed.ends_with("\r\n") {
+                    span.end -= 2;
+                } else if consumed.ends_with('\n') {
+                    span.end -= 1;
+                }
+            }
+            (span, joined)
+        }
     };
-    let delta = replacement.len() as isize - (span.end - span.start) as isize;
-    let mut new_source =
-        String::with_capacity(old.source.len() - (span.end - span.start) + replacement.len());
+    let span_len = span.end - span.start;
+    let delta = replacement.len() as isize - span_len as isize;
+    let mut new_source = String::with_capacity(old.source.len() - span_len + replacement.len());
     new_source.push_str(&old.source[..span.start]);
     new_source.push_str(&replacement);
     new_source.push_str(&old.source[span.end..]);
     work.source = new_source;
     work.eol = old.eol;
 
-    // 未改前缀块保持原范围；替换块按新文本长度分配范围；后缀块整体平移。
-    let prefix_len = old_range.start.min(new_range.start);
-    for index in 0..prefix_len {
+    // 未改前缀块保持原范围；新范围非空块按新文本长度依次分配（空块最后统一重算锚点）。
+    for index in 0..old_range.start {
         work.blocks[index].source = old.blocks[index].source.clone();
     }
-    let mut cursor = span.start;
-    for (offset, index) in new_range.clone().enumerate() {
-        let len = pieces[offset].len();
-        let block = &mut work.blocks[index];
-        block.source = cursor..cursor + len;
-        refresh_origins(block);
-        cursor += len + sep.len();
+    let mut cursor = span.start + leading;
+    let mut first_piece = true;
+    for (offset, piece) in pieces.iter().enumerate() {
+        if piece.is_empty() {
+            continue;
+        }
+        if !first_piece {
+            cursor += sep.len();
+        }
+        first_piece = false;
+        let index = new_range.start + offset;
+        let len = piece.len();
+        work.blocks[index].source = cursor..cursor + len;
+        refresh_origins(&mut work.blocks[index]);
+        cursor += len;
     }
     let suffix = old.blocks.len() - old_range.end;
     let new_suffix_start = new_range.end;
@@ -107,7 +191,8 @@ fn resync(
         let block = &mut work.blocks[new_suffix_start + offset];
         block.source = shift_range(&old_block.source, delta, span.end);
     }
-    if span.start == span.end && replacement.is_empty() {
+    anchor_blank_blocks(&mut work.blocks);
+    if span.is_empty() && replacement.is_empty() {
         return Ok(Vec::new());
     }
     Ok(vec![SourcePatch {

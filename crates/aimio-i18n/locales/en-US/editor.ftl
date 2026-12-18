@@ -18,3 +18,5 @@ richtext-lock-blocked-running = Cannot unlock while translation is running
 richtext-translation-disabled = Translation is unavailable while editing; lock the page first
 richtext-editor-label = Rich-text editor
 richtext-parse-failed = Cannot open the editor page: { $error }
+richtext-link-placeholder = Link URL (Enter to apply, Esc to cancel)
+richtext-link-apply = Apply

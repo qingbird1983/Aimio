@@ -80,7 +80,7 @@ fn fuzz_seed(seed: u64, initial_source: &str, iterations: usize) {
             applied += 1;
             continue;
         }
-        let choice = rng.below(10);
+        let choice = rng.below(12);
         let result: Result<(), aimio_richtext::EditError> = match choice {
             0..=3 => {
                 // 随机插入
@@ -198,6 +198,52 @@ fn fuzz_seed(seed: u64, initial_source: &str, iterations: usize) {
                 ];
                 let mark = marks[rng.below(marks.len())];
                 let plan = toggle_format(&editor.doc, &selection, mark);
+                match plan {
+                    Ok(plan) => {
+                        editor.selection = selection;
+                        editor.apply(plan);
+                        Ok(())
+                    }
+                    Err(error) => Err(error),
+                }
+            }
+            10 => {
+                // 拆分块（任意边界：中间/段尾/空段；非法边界由规则拒绝）
+                let (leaf_start, _) = &leaves[rng.below(leaves.len())];
+                let text = editor.doc.text_at(leaf_start).unwrap().text.clone();
+                let cuts = boundaries(&text);
+                let offset = cuts[rng.below(cuts.len())];
+                let selection = DocSelection::caret(DocPos {
+                    offset,
+                    ..leaf_start.clone()
+                });
+                let plan = split_block(&editor.doc, &selection.caret);
+                match plan {
+                    Ok(plan) => {
+                        editor.selection = selection;
+                        editor.apply(plan);
+                        Ok(())
+                    }
+                    Err(error) => Err(error),
+                }
+            }
+            11 => {
+                // 纯文本粘贴（单/多行/空行分段/代码块换行）
+                let (leaf_start, _) = &leaves[rng.below(leaves.len())];
+                let text = editor.doc.text_at(leaf_start).unwrap().text.clone();
+                let cuts = boundaries(&text);
+                let offset = cuts[rng.below(cuts.len())];
+                let selection = DocSelection::caret(DocPos {
+                    offset,
+                    ..leaf_start.clone()
+                });
+                let chunks = ["x", "alpha", "\n", "\n\n", "beta", " ", "中文"];
+                let mut paste_text = String::new();
+                let count = 1 + rng.below(4);
+                for _ in 0..count {
+                    paste_text.push_str(chunks[rng.below(chunks.len())]);
+                }
+                let plan = aimio_richtext::paste(&editor.doc, &selection, &paste_text);
                 match plan {
                     Ok(plan) => {
                         editor.selection = selection;

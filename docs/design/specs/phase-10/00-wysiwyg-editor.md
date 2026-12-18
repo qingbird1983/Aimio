@@ -1,6 +1,6 @@
 # Phase-10 设计稿：所见即所得编辑器（富文档模型 + 锁/编辑两态）
 
-- 状态：实施中（2026-12-18 设计定稿；2026-12-19 W0~W2 已通过，W3~W5 待实施）
+- 状态：实施中（2026-12-18 设计定稿；2026-12-19 W0~W3 已通过，W4~W5 待实施）
 - 日期：2026-12-18
 - 关联：[Phase-10 合同](../../plans/phase-10-wysiwyg-editor.md) ·
   [ADR-0013](../../adr/ADR-0013-rich-document-model-wysiwyg.md) · [research/24](../../research/24-wysiwyg-editor-references.md) ·
@@ -437,7 +437,32 @@ pub struct DocSelection { pub anchor: DocPos, pub caret: DocPos } // 按文档�
   - **W2 边界/顺延**：复杂块在编辑页只读（W4 源码框+预览）；任务框点击、Enter 段尾/空段拆分、
     退格跨块合并、缩进、格式快捷键/右键菜单、跨块拖选自动滚动优化等 W3；编辑页目录层隐藏（W4 模型
     标题接）；块级布局缓存每帧仍遍历全部缓存（W5 性能实测定阈值）。
-- W3~W5：实施时逐批记录落位、测试、性能数据。
+- **W3（2026-12-19，通过）**：
+  - **模型规则**（`aimio-richtext`）：`edit.rs` 扩 `split_block`（段落/标题段尾与空段落回车新建空段落；
+    空文档建两个空段占位；嵌套段尾仍拒绝）；新增 `paste.rs`（`paste_in_work`：单换行转硬换行 `Break`、
+    空行分段、代码块保留原始换行、标题多行/嵌套多段拒绝）与 `set_link`（单叶非代码选区设/清链接、
+    首尾空白外移）；`history.rs` 扩 `delete_backward`/`delete_forward` 顶层段落/标题跨块合并/删除及
+    `paste`/`set_link` façade；`sync.rs` 支持顶层空段占位（不序列化、空 `source` 锚点、首次输入再
+    以顶层插入补丁写入投影）与顶层插入/删除，列表编辑保留块后换行；`semantic_hash` 忽略空段；
+    fuzz 扩至 12 类操作（含随机段尾/空段拆分与粘贴）。
+  - **编辑页**（`richtext/`）：新增 `command.rs`：格式快捷键分流（Bold/Italic/Strikethrough/
+    Highlight/InlineCode/Link）、链接 URL 输入面板（Enter/应用写入，Esc/取消）、右键菜单（撤销/重做/
+    剪切/复制/粘贴/全选 + 五格式/链接；剪贴板只在菜单将打开那帧读取一次缓存）；`input.rs` 任务框命中
+    （`Marker::Task` 带列表项 id，点击切换为一步撤销）、粘贴走 `editor.paste`、拖选靠近视口上下边缘
+    自动滚动（28px 边缘/每帧 24px，释放保留偏移）；`display/paint/geometry` 共用任务框几何；
+    `shell/shortcuts.rs` 新增 `Italic`(Ctrl+I)/`Strikethrough`(Ctrl+Shift+D，避开 cpui
+    Ctrl+Shift+X→Cut)/`Highlight`(Ctrl+Shift+H) 动作与 DEFS，源码编辑器仍走包裹；i18n 补三格式与链接
+    面板文案。
+  - **测试**：`aimio-richtext` 新增 `tests/structure.rs` 6 测（段尾/标题尾/文末/空文档拆分与空段输入、
+    跨块退格合并与空段删除、单/多行粘贴/空行分段/跨块替换/空文档/代码块/拒绝形式、链接设置/清除/叠加
+    与拒绝；均含不变量+导出重导入语义往返+撤销）；`tests/edit.rs` 拆分边界断言同步；`tests/fuzz.rs`
+    12 路随机操作。`aimio-app` 新增 `richtext::tests_w3` 8 测 Harness（任务框点击一步撤销、段尾/空段/
+    标题尾/空文档回车与输入、跨块退格与空段删除、Ctrl+V 多行粘贴与代码块、五格式快捷键、右键菜单项与
+    格式应用、链接面板应用/Esc、长文档拖选自动滚动）；`cargo test --workspace` 全绿（aimio-app 370 lib）。
+  - **边界/顺延**：列表续行/缩进/退出、引用/callout 续段、块类型转换、空选区 pending marks、模型
+    查找替换/全部替换、跨块拖选微调仍顺延；空段仅编辑期占位（不写入投影，重开文档不留空段）；编辑页
+    复杂块仍只读（W4）。
+- W4~W5：实施时逐批记录落位、测试、性能数据。
 
 ## 12. 取舍与已知限制
 

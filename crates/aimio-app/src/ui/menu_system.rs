@@ -77,6 +77,11 @@ impl MenuSystem {
         });
     }
 
+    /// 该目标对应的右键/下拉菜单当前是否打开。
+    pub(crate) fn is_open_on(&self, target: &Response) -> bool {
+        self.is_open(target.id())
+    }
+
     fn is_open(&self, key: Id) -> bool {
         self.open.as_ref().is_some_and(|open| open.key == key)
     }

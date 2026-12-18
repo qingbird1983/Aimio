@@ -665,10 +665,16 @@ fn invalid_positions_and_ranges_are_rejected_without_side_effects() {
         toggle_format(&doc, &sel(text_pos(&doc, 0, 0)), FormatMark::Bold),
         Err(EditError::EmptySelection)
     ));
-    // 拆分边界。
-    for offset in [0usize, 3] {
-        assert!(split_block(&doc, &text_pos(&doc, 0, offset)).is_err());
-    }
+    // 拆分边界：非空段段首拒绝；段尾回车合法（新建空段落，投影不变）。
+    assert!(split_block(&doc, &text_pos(&doc, 0, 0)).is_err());
+    let end_split = split_block(&doc, &text_pos(&doc, 0, 3)).unwrap();
+    assert_eq!(end_split.doc_after.export(), source);
+    assert_eq!(end_split.selection_after.caret.offset, 0);
+    assert!(
+        matches!(end_split.doc_after.blocks[1].kind, BlockKind::Paragraph)
+            && end_split.doc_after.blocks[1].text.is_empty()
+    );
+    roundtrip(&end_split.doc_after, "split at paragraph end");
     // 表格块不可拆分。
     let table_id = doc.blocks[1].id;
     assert!(matches!(

@@ -254,15 +254,32 @@ impl RichEditor {
         Ok(())
     }
 
-    /// Backspace：删除光标前一个字符（选区合并/删除规则复用 `delete_selection`）。
+    /// Backspace：删除选区或光标前一个字符；块首跨块合并前一可编辑叶（顶层段落/标题）。
     pub fn delete_backward(&mut self) -> Result<(), EditError> {
+        if !self.selection.is_empty() {
+            return self.delete_selection(EditKind::Deleting);
+        }
         let caret = self.selection.caret.clone();
         let text = self
             .doc
             .text_at(&caret)
             .ok_or_else(|| EditError::InvalidPosition("caret is not an editable leaf".into()))?;
         if caret.offset == 0 {
-            return Err(EditError::EmptySelection);
+            let leaves = self.doc.editable_leaves();
+            let Some(index) = leaves
+                .iter()
+                .position(|(start, _)| start.block == caret.block && start.path == caret.path)
+            else {
+                return Err(EditError::EmptySelection);
+            };
+            if index == 0 {
+                return Err(EditError::EmptySelection);
+            }
+            let prev_end = leaves[index - 1].1.clone();
+            let selection = DocSelection::new(prev_end, caret);
+            let plan = edit::delete_selection(&self.doc, &selection, EditKind::Deleting)?;
+            self.apply(plan);
+            return Ok(());
         }
         let before = prev_char_boundary(&text.text, caret.offset);
         let selection = DocSelection::new(
@@ -277,15 +294,31 @@ impl RichEditor {
         Ok(())
     }
 
-    /// Delete：删除光标后一个字符。
+    /// Delete：删除选区或光标后一个字符；块尾跨块并入下一可编辑叶（顶层段落/标题）。
     pub fn delete_forward(&mut self) -> Result<(), EditError> {
+        if !self.selection.is_empty() {
+            return self.delete_selection(EditKind::Deleting);
+        }
         let caret = self.selection.caret.clone();
         let text = self
             .doc
             .text_at(&caret)
             .ok_or_else(|| EditError::InvalidPosition("caret is not an editable leaf".into()))?;
         if caret.offset >= text.text.len() {
-            return Err(EditError::EmptySelection);
+            let leaves = self.doc.editable_leaves();
+            let Some(index) = leaves
+                .iter()
+                .position(|(start, _)| start.block == caret.block && start.path == caret.path)
+            else {
+                return Err(EditError::EmptySelection);
+            };
+            let Some((next_start, _)) = leaves.get(index + 1) else {
+                return Err(EditError::EmptySelection);
+            };
+            let selection = DocSelection::new(caret, next_start.clone());
+            let plan = edit::delete_selection(&self.doc, &selection, EditKind::Deleting)?;
+            self.apply(plan);
+            return Ok(());
         }
         let after = next_char_boundary(&text.text, caret.offset);
         let selection = DocSelection::new(
@@ -296,6 +329,20 @@ impl RichEditor {
             },
         );
         let plan = edit::delete_selection(&self.doc, &selection, EditKind::Deleting)?;
+        self.apply(plan);
+        Ok(())
+    }
+
+    /// 设置/清除选区行内链接（W3）。
+    pub fn set_link(&mut self, url: Option<&str>) -> Result<(), EditError> {
+        let plan = edit::set_link(&self.doc, &self.selection, url)?;
+        self.apply(plan);
+        Ok(())
+    }
+
+    /// 粘贴纯文本（W3）：多行按硬换行/空行分段规则插入，独立撤销步。
+    pub fn paste(&mut self, text: &str) -> Result<(), EditError> {
+        let plan = edit::paste(&self.doc, &self.selection, text)?;
         self.apply(plan);
         Ok(())
     }

@@ -7,6 +7,22 @@
 
 ### Added
 
+- **Phase-10 W3 结构编辑与格式命令（2026-12-19，通过）**：
+  - `aimio-richtext`：`split_block` 支持段落/标题段尾与空段落回车新建空段落、空文档建两个空段占位；
+    新增 `paste`（单换行转硬换行 `Break`、空行分段、代码块保留换行、标题多行/嵌套多段拒绝）与
+    `set_link`；`RichEditor::delete_backward/delete_forward` 顶层跨块合并/删除；`sync.rs` 支持顶层
+    空段占位（不序列化、空 source 锚点、首次输入插入投影）与顶层插入/删除，列表编辑保留块后换行；
+    `semantic_hash` 忽略空段；fuzz 扩到 12 类操作。
+  - `crates/aimio-app/src/richtext/`：新增 `command.rs`（格式快捷键分流、链接 URL 面板、右键菜单
+    撤销/重做/剪切/复制/粘贴/全选 + 五格式/链接，剪贴板开启菜单时读一次缓存）；任务框点击（`Marker::Task`
+    带列表项 id，一步撤销）；粘贴走 `editor.paste`；拖选视口上下边缘自动滚动；快捷键新增
+    `Italic`(Ctrl+I)/`Strikethrough`(Ctrl+Shift+D)/`Highlight`(Ctrl+Shift+H) 并补 i18n 文案。
+  - 测试：`aimio-richtext` 新增 `tests/structure.rs` 6 测；`aimio-app` 新增 `richtext::tests_w3`
+    8 测 Harness；`cargo test --workspace` 全绿（aimio-app 370 lib + 全部集成）；门禁全绿。
+  - 边界/顺延：列表续行/缩进/退出、引用续段、块类型转换、空选区 pending marks、模型查找替换/全部替换
+    仍顺延；空段仅编辑期占位（不写投影）；复杂块仍只读（W4）。
+  - 设计稿 §11 回填 W3 记录；roadmap Phase-10 状态推进到 W4；crate README 更新；P-049（cpui 剪贴板
+    只在菜单打开帧读取缓存，避免并行 Harness 堆损坏）、P-050（列表块 source 范围含块后换行）。
 - **Phase-10 W2 锁/编辑两态与首屏编辑（2026-12-19，通过）**：
   - 顶栏布局三分段替换为锁按钮（Lock/Unlock + tooltip/aria/键盘）：默认锁住阅读页（可翻译、任务勾选
     只读）；点击解锁进入所见即所得编辑页；源码/分栏下显示 Unlock，点击回预览并锁住；「更多」菜单新增

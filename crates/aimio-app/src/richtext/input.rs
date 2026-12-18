@@ -17,10 +17,10 @@ pub(crate) fn handle_input(
     app: &mut App,
     ui: &mut Ui<'_>,
     canvas: &Response,
+    scroll: &Response,
     style: &ReadingStyle,
     fonts: &FontSystem,
 ) {
-    let _ = style;
     let rect = canvas.rect();
     let pointer = ui.input().pointer;
     let pressed = ui.input().pressed;
@@ -30,25 +30,60 @@ pub(crate) fn handle_input(
     app.rich_editor.focused = focused;
     let mut changed = false;
     let mut redraw = false;
+    let mut task_clicked = false;
 
-    // ---- 鼠标：聚焦落光标 / 拖选 / 双击选词 / 三击选块 ----
+    // ---- 鼠标：任务框切换 / 聚焦落光标 / 拖选（边缘自动滚动）/ 双击选词 / 三击选块 ----
     if let Some(pt) = pointer {
         let inside =
             pt.0 >= rect.x && pt.0 <= rect.right() && pt.1 >= rect.y && pt.1 <= rect.bottom();
         if pressed && canvas.pressed() && inside {
             ui.focus(canvas);
             app.rich_editor.focused = true;
-            let pos = geometry::hit_pos(&app.rich_editor, fonts, pt.0 - rect.x, pt.1 - rect.y);
-            if let Some(editor) = app.rich_editor.editor.as_mut() {
-                editor.select_caret(pos.clone());
+            let local_x = pt.0 - rect.x;
+            let local_y = pt.1 - rect.y;
+            if let Some(item) =
+                geometry::task_item_at(&app.rich_editor, style.typo.body.size, local_x, local_y)
+            {
+                let ok = with_editor(app, |editor| editor.toggle_task(item).is_ok());
+                if ok {
+                    changed = true;
+                    app.rich_editor.follow = false;
+                }
+                app.rich_editor.dragging = None;
+                task_clicked = true;
+                redraw = true;
+            } else {
+                let pos = geometry::hit_pos(&app.rich_editor, fonts, local_x, local_y);
+                if let Some(editor) = app.rich_editor.editor.as_mut() {
+                    editor.select_caret(pos.clone());
+                }
+                app.rich_editor.dragging = Some(pos);
+                app.rich_editor.preferred_x = None;
+                app.rich_editor.follow = true;
+                redraw = true;
             }
-            app.rich_editor.dragging = Some(pos);
-            app.rich_editor.preferred_x = None;
-            app.rich_editor.follow = true;
-            redraw = true;
         } else if let Some(anchor) = app.rich_editor.dragging.clone()
             && down
         {
+            // 拖到视口上下边缘时逐帧自动滚动并更新选区。
+            let viewport = scroll.rect();
+            let edge = 28.0;
+            let offset = ui.scroll_offset(scroll);
+            let max_offset = ui
+                .scroll_metrics(scroll)
+                .map_or(f32::MAX, |metrics| metrics.max_offset());
+            let vy = pt.1 - viewport.y;
+            let target = if vy < edge {
+                (offset - 24.0).max(0.0)
+            } else if vy > viewport.h - edge {
+                (offset + 24.0).min(max_offset)
+            } else {
+                offset
+            };
+            if (target - offset).abs() > 0.5 {
+                ui.set_scroll_offset(scroll, target);
+                ui.request_repaint();
+            }
             let pos = geometry::hit_pos(&app.rich_editor, fonts, pt.0 - rect.x, pt.1 - rect.y);
             if let Some(editor) = app.rich_editor.editor.as_mut() {
                 editor.selection = DocSelection::new(anchor, pos);
@@ -62,7 +97,7 @@ pub(crate) fn handle_input(
     if canvas.hovered() {
         ui.set_cursor(CursorIcon::Text);
     }
-    if canvas.clicked() {
+    if canvas.clicked() && !task_clicked {
         let pos = pointer.map_or_else(
             || {
                 app.rich_editor
@@ -106,7 +141,7 @@ pub(crate) fn handle_input(
             app.rich_editor.last_preedit = preedit;
             if !raw.is_empty() {
                 let ok = if pasted {
-                    insert_text(app, &raw, false)
+                    paste_text(app, &raw)
                 } else if was_composing {
                     insert_text(app, &raw, true)
                 } else {
@@ -236,7 +271,21 @@ fn normalize_newlines(raw: &str) -> String {
     }
 }
 
-/// 输入文本（普通打字合并、IME 提交独立一步、粘贴）；W1 边界：含换行的插入仅代码块允许。
+/// 粘贴文本（IME pasted 路径与右键粘贴共用）：多行转硬换行/空行分段，独立撤销步。
+fn paste_text(app: &mut App, raw: &str) -> bool {
+    let text = normalize_newlines(raw);
+    if text.is_empty() {
+        return false;
+    }
+    let ok = with_editor(app, |editor| editor.paste(&text).is_ok());
+    if ok {
+        app.rich_editor.follow = true;
+        app.rich_editor.preferred_x = None;
+    }
+    ok
+}
+
+/// 输入文本（普通打字合并、IME 提交独立一步；换行/粘贴走 `paste_text`）。
 fn insert_text(app: &mut App, raw: &str, ime_commit: bool) -> bool {
     let text = normalize_newlines(raw);
     if text.is_empty() {
@@ -256,7 +305,7 @@ fn insert_text(app: &mut App, raw: &str, ime_commit: bool) -> bool {
     ok
 }
 
-fn copy_selection(app: &mut App, ui: &mut Ui<'_>, cut: bool) -> bool {
+pub(crate) fn copy_selection(app: &mut App, ui: &mut Ui<'_>, cut: bool) -> bool {
     let text = app
         .rich_editor
         .editor
