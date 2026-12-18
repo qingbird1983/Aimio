@@ -8,7 +8,7 @@
 
 - 治理级别：T2（标准）· 模板版本：v2.1。Phase-1~9、Q-154~Q-159 已验收。
 - **当前分支 `test/cpui-0.4-upgrade`（基于 main `2e98337`，未合 main、未推送）**。
-- **本轮迁移已完成并自测通过（待提交/实机验收）**：
+- **本轮迁移已提交 `9fe757f`、所有者实机验收通过、安装版已重建**：
   - **W2 文件对话框 `rfd`（ADR-0012）**：`crates/aimio-app/Cargo.toml` 加 Windows 目标依赖
     `rfd = { version = "0.15", default-features = false }`（锁 0.15.4）；新增 `shell/dialogs.rs`（`App.dialogs`，
     UI 线程构造 + `set_parent(&*ui)`，后台 `std::thread` 弹窗 + `mpsc` + `ui.waker()`，同时只允许一个在途框，
@@ -35,8 +35,8 @@
     check-size/check-secrets）全通过；9 张离屏图已重出并目测正常（删官方样式补丁后表格表头等恢复官方
     muted 默认，可见变化已在 CHANGELOG 说明）。Git Bash 直接跑 `scripts/check-size` 与 `scripts/check-secrets`
     也通过（PowerShell 里直接 `bash` 是 WSL 占位符，须用 `C:\Program Files\Git\bin\bash.exe`）。
-  - **未验（not run/需实机）**：真实 Windows 系统文件对话框的弹出/父窗口/取消/焦点归还；未构建安装版（版本仍
-    0.1.0），未推送。
+  - **验收与安装版（passed，真实环境）**：所有者实机走查文件对话框通过（“没发现有什么太大的变化”）；验收后
+    已按规则重建 `dist/aimio-md-0.1.0-setup.exe`（6,859,353 字节，0.1.0 未升）。未推送、未合并 main。
 - **Q-160 cpui 0.4.0 升级验证（此前提交 `9197271`）**：快照 `third_party/cpui/`，crates.io 0.4.0 直接切会
   因 22 错误失败；已 vendor + 门禁通过；待所有者验收/合并。
 - **Q-161 历史记录**：调研/设计提交 `c9f56c8` 等；模型配置/添加服务面板所有者裁决**暂不重构**（方案留档
@@ -49,14 +49,11 @@
 
 ## 下一步（新会话从这里开工）
 
-1. **所有者实机走查 W2**：打开文件（Ctrl+O）、另存为（Ctrl+Shift+S）、导出到（更多菜单）、资料库行尾 `+`
-   添加文件夹、空态行添加文件夹；确认现代 COM 对话框、父窗口/模态禁用、取消无副作用、焦点回到主窗。
-   走查通过后再决定是否合并 main / 构建安装版（验收后按规则主动构建，默认不升版本）。
-2. **Q-161 剩余取舍**：W3 剩余 `open_context_menu_at` 与 Menu/Sidebar/Segmented/`Style::item` 等是否能再
+1. **Q-161 剩余取舍**：W3 剩余 `open_context_menu_at` 与 Menu/Sidebar/Segmented/`Style::item` 等是否能再
    对齐；W4（Button 覆写 → 自定义组件/官方变体）；W5（RichText 逐 run 样式、小图标笔画上限之去留与上游 PR
    清单）。未获所有者指定前不自动改写这些补丁。
-3. **Q-160/Q-161 分支**仍待所有者决定合并 main；合并后按规则重建安装版（默认不升 0.1.0）。
-4. 既有悬挂项：Phase-8 布局视觉精修/50k 性能实测/阶段报告；图片覆盖精修；权限门禁/只读模式延后至知识库
+2. **Q-160/Q-161 分支**仍待所有者决定合并 main；合并后按规则重建安装版（默认不升 0.1.0）。
+3. 既有悬挂项：Phase-8 布局视觉精修/50k 性能实测/阶段报告；图片覆盖精修；权限门禁/只读模式延后至知识库
    阶段；多格式查看与显示格式弹窗分类列表；Q-098 CI/更新通道；远程图/data URL 解码回填等。
 
 ## 未决问题 / 已知边界

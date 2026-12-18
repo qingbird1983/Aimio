@@ -24,6 +24,8 @@
   - 保留并待所有者取舍的 10 文件补丁：RichText 逐 run 样式（3 文件）、Button 覆写与图标档、Menu/Sidebar/
     Segmented 视觉、小图标笔画上限、`Style::item`、`open_context_menu_at`；详情与上游候选见
     `third_party/cpui/AIMIO-MD-SNAPSHOT.md`。
+  - 验收（2026-12-18）：所有者实机走查通过（“没发现有什么太大的变化”）；按规则重建安装版
+    `dist/aimio-md-0.1.0-setup.exe`（6,859,353 字节，0.1.0 未升）；未推送、未合并 main。
 - **cpui 官方优先对齐调研与 Q-161 设计（2026-12-18，无应用行为改动）**：
   - 更正“模型配置面板受 cpui 512 限制”的旧结论：当时只核对了 `Ui::dialog`；官方 0.4.0 另有可设尺寸的
     `Sheet` / `Drawer` / `FloatingPanel` / overlay / 自定义组件；Winc 设置独立窗口默认 800×560（最小 660×480），
