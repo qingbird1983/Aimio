@@ -78,9 +78,8 @@ crates/aimio-app/src/
 │   ├── prompts.rs          文件操作确认对话框
 │   └── notice.rs           toast 通知
 ├── ui/                     通用界面基础（不读 App）
-│   ├── mod.rs
 │   ├── tokens.rs           应用主题 token
-│   ├── components.rs       设置页通用控件
+│   ├── components.rs · segmented.rs  通用自研控件（NavRow 等）· 自研分段控件（键盘/aria/disabled）
 │   └── motion/             动效标准库（不读 App）
 │       ├── mod.rs          时长规格表 + 预设 fold / hover / reveal / fold_vertical
 │       ├── spring.rs       Spring 物理弹簧 + spring_curve

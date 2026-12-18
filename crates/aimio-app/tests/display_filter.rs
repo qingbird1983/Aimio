@@ -38,7 +38,7 @@ fn settings_display_toggle_filters_tree_and_empty_state_returns_to_settings() {
     );
 
     // 回到资料库：只留含 .md 的目录与 .md 文件。
-    harness.click(Role::Label, common::label("settings-back"));
+    harness.click(Role::Link, common::label("settings-back"));
     harness.settle();
     harness.get(Role::TreeItem, &root_name);
     harness.get(Role::TreeItem, "a.md");
@@ -53,7 +53,7 @@ fn settings_display_toggle_filters_tree_and_empty_state_returns_to_settings() {
     );
 
     // 从侧栏底部回到设置，取消勾选 .md：卡片提示 + 资料库树空态引导。
-    harness.click(Role::Label, common::label("workspace-settings"));
+    harness.click(Role::Link, common::label("workspace-settings"));
     harness.settle();
     harness.click(Role::CheckBox, checkbox_label);
     harness.settle();
@@ -63,7 +63,7 @@ fn settings_display_toggle_filters_tree_and_empty_state_returns_to_settings() {
     );
     harness.get(Role::Label, common::label("settings-display-formats-empty"));
 
-    harness.click(Role::Label, common::label("settings-back"));
+    harness.click(Role::Link, common::label("settings-back"));
     harness.settle();
     assert!(
         harness.find(Role::TreeItem, "a.md").is_none(),
@@ -78,7 +78,7 @@ fn settings_display_toggle_filters_tree_and_empty_state_returns_to_settings() {
     harness.get(Role::CheckBox, checkbox_label);
     harness.click(Role::CheckBox, checkbox_label);
     harness.settle();
-    harness.click(Role::Label, common::label("settings-back"));
+    harness.click(Role::Link, common::label("settings-back"));
     harness.settle();
     harness.get(Role::TreeItem, "a.md");
     harness.click(Role::TreeItem, "sub");

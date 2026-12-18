@@ -175,13 +175,7 @@ fn render_footer(app: &mut App, ui: &mut cpui::Ui<'_>) {
         .pt(SPACE_1)
         .pb(SPACE_3)
         .children(|ui| {
-            let row = crate::ui::components::nav_action_row(
-                ui,
-                "settings-row",
-                IconName::Settings,
-                settings,
-            );
-            if row.clicked() {
+            if crate::ui::components::nav_row(ui, IconName::Settings, settings, false) {
                 app.toggle_settings();
             }
         });

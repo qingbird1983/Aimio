@@ -172,10 +172,12 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             t!("settings-proxy-mode-desc"),
             |ui| {
                 let mut mode = app.config.proxy.mode;
-                ui.segmented(&mut mode).children(|group| {
-                    group.item(ProxyMode::Auto, t!("settings-proxy-auto"));
-                    group.item(ProxyMode::Manual, t!("settings-proxy-manual"));
-                });
+                crate::ui::segmented::segmented(ui, &mut mode)
+                    .aria_label(t!("settings-proxy-mode"))
+                    .children(|group| {
+                        group.item(ProxyMode::Auto, t!("settings-proxy-auto"));
+                        group.item(ProxyMode::Manual, t!("settings-proxy-manual"));
+                    });
                 if mode != app.config.proxy.mode {
                     app.config.proxy.mode = mode;
                     app.proxy_ui.test_result = None;

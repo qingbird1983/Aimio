@@ -470,6 +470,7 @@ impl<V: PartialEq> Widget for SegmentedItem<'_, '_, V> {
         }
         let t = ui.ctx.theme;
         let on = ui.ctx.animate(id, 0, f32::from(selected));
+        let hover = ui.ctx.animate(id, 1, f32::from(response.hovered));
         let (height, font) = (size.height(&t), size.font(&t));
         let icon_only = icon_only && icon.is_some();
         debug_assert!(
@@ -545,8 +546,7 @@ impl<V: PartialEq> Widget for SegmentedItem<'_, '_, V> {
         } else if !hidden {
             ui.focus_order(id, node);
         }
-        // Local aimio-md patch: segmented labels read as body ink; state shows on the fill.
-        let color = t.foreground;
+        let color = t.muted_foreground.mix(t.foreground, hover.max(on));
         if let Some(icon) = icon {
             ui.icon_slot(&icon, font + 2.0, color);
         }

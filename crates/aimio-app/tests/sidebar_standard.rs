@@ -63,7 +63,7 @@ fn sidebar_rows_footer_and_back_follow_settings_nav_standard() {
         );
         let selected = rail.get(Role::TreeItem, "a.md").rect();
         let settings_label = common::label("workspace-settings");
-        let footer = rail.get(Role::Label, settings_label).rect();
+        let footer = rail.get(Role::Link, settings_label).rect();
 
         // 设置页：选中导航项（通用）+ 未选中导航项（外观）+ 左下返回入口。
         let mut settings = common::open("settings", None, None, dark, (1100, 760));
@@ -74,12 +74,14 @@ fn sidebar_rows_footer_and_back_follow_settings_nav_standard() {
             .get(Role::Link, common::label("settings-appearance"))
             .rect();
         let back = settings
-            .get(Role::Label, common::label("settings-back"))
+            .get(Role::Link, common::label("settings-back"))
             .rect();
 
-        // 文字左缘对齐（图标槽 18 + 间隔 4 + 左缘 14 + 内边距 8）。
-        assert_eq!(footer.x, 44., "dark={dark}: footer text x");
-        assert_eq!(back.x, 44., "dark={dark}: back text x");
+        // 链接盒是高亮整行：左缘 14；主侧栏内容宽 279、设置页 rail 宽 280。
+        assert_eq!(footer.x, 14., "dark={dark}: footer row left");
+        assert_eq!(footer.w, 251., "dark={dark}: footer row width");
+        assert_eq!(back.x, 14., "dark={dark}: back row left");
+        assert_eq!(back.w, 252., "dark={dark}: back row width");
 
         // 设置页左导航项的高亮盒:左缘 14、宽 252,高 28(与主侧栏同标准;
         // 主侧栏内容宽 = 280 - 1px 右缘发丝线,所以高亮右缘比设置页早 1px)。
@@ -146,7 +148,7 @@ fn sidebar_rows_footer_and_back_follow_settings_nav_standard() {
             28.,
             "dark={dark}: footer highlight height"
         );
-        let footer_fill = pixel(rail_snapshot, width, footer.x - 4., footer_y);
+        let footer_fill = pixel(rail_snapshot, width, footer.x + 4., footer_y);
         assert_ne!(
             footer_fill, footer_bg,
             "dark={dark}: footer row lights up on hover"
@@ -187,7 +189,7 @@ fn sidebar_rows_footer_and_back_follow_settings_nav_standard() {
             back_span, current_span,
             "dark={dark}: back hover highlight inset"
         );
-        let back_fill = pixel(snapshot, width, back.x - 4., back_y);
+        let back_fill = pixel(snapshot, width, back.x + 27., back_y);
         assert_eq!(
             back_fill, footer_fill,
             "dark={dark}: back hover fill equals footer hover fill"

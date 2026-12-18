@@ -31,7 +31,19 @@
     自绘、复用侧栏导航 token；`.focusable().keys(&[Enter, Space])` + `Role::Link` + `aria_label` +
     焦点环 + `my(1)` 行高 28）；`settings/mod.rs` 的 8 项导航改调它；删除快照 `ui/sidebar.rs` 补丁
     （恢复上游原样）。新增 `sidebar_standard::settings_nav_rows_activate_by_keyboard` 键盘激活测试，
-    原像素标准测试通过。快照剩余补丁 9 文件（+301/−28）。
+    原像素标准测试通过。
+  - **P1（NavRow 统一 + 应用层 Segmented，2026-12-18，分支 `test/cpui-0.4-upgrade`）**：
+    - `ui/components.rs::nav_action_row` 与 `settings_nav_row` 合并为 `nav_row(ui, icon, label, selected)`，
+      覆盖设置页左导航 8 项、设置页返回 `back_entry` 与文档侧栏底部设置入口 `render_footer`；统一 `Role::Link`、
+      `aria_label`、Enter/Space/点击与焦点环；`sidebar_standard`、`display_filter`、`layout` 的查找改用 `Role::Link`，
+      几何断言保持整行 28 高（设置页 252 宽、主侧栏内容 251 宽）。
+    - 新增应用层 `crates/aimio-app/src/ui/segmented.rs`：自绘 track + items（token 取 `SEGMENT_INSET`、字号/圆角/间距），
+      支持点击、左右/Home/End 移动并跳过禁用项、Tab 只停在选中项、Enter/Space 选中、aria `RadioGroup`/`RadioButton`
+      与 `aria_label`、icon-only/tooltip、`w_fill` 等分；替换全部 10 处 `ui.segmented`（顶栏布局、设置主题/侧栏布局/
+      默认布局/正文宽度/代理模式/默认译文视图/并发/翻译引擎、更多菜单正文宽度）；各设置项与顶栏布局组均补 `aria_label`。
+    - `third_party/cpui/.../ui/segmented.rs` 恢复上游 0.4.0 原样；快照补丁 **9 → 8 文件（+299/−26）**，
+      `ui/sidebar.rs` 保持上游原样。新增 `ui::segmented` 两条 Harness 单测（role/键盘/禁用跳过/点击）；
+      fmt/clippy/test/selfcheck --shots/check-size/check-secrets 通过，9 张离屏图已重出。未推送、未合并 main、未升级版本。
 - **cpui 官方优先对齐调研与 Q-161 设计（2026-12-18，无应用行为改动）**：
   - 更正“模型配置面板受 cpui 512 限制”的旧结论：当时只核对了 `Ui::dialog`；官方 0.4.0 另有可设尺寸的
     `Sheet` / `Drawer` / `FloatingPanel` / overlay / 自定义组件；Winc 设置独立窗口默认 800×560（最小 660×480），

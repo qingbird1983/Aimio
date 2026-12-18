@@ -2,72 +2,58 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-18（会话主题：**Q-161 迁移落地——W2 文件对话框 rfd + W3 部分官方对齐与补丁收敛**；分支 `test/cpui-0.4-upgrade`）
+- 更新：2026-12-18（会话主题：**Q-161 P1——NavRow 统一 + 应用层 Segmented**；分支 `test/cpui-0.4-upgrade`）
 
 ## 当前状态（对照 roadmap 看板）
 
 - 治理级别：T2（标准）· 模板版本：v2.1。Phase-1~9、Q-154~Q-159 已验收。
-- **当前分支 `test/cpui-0.4-upgrade`（基于 main `2e98337`，未合 main、未推送）**。
-- **本轮迁移已提交 `9fe757f`、所有者实机验收通过、安装版已重建**：
-  - **W2 文件对话框 `rfd`（ADR-0012）**：`crates/aimio-app/Cargo.toml` 加 Windows 目标依赖
-    `rfd = { version = "0.15", default-features = false }`（锁 0.15.4）；新增 `shell/dialogs.rs`（`App.dialogs`，
-    UI 线程构造 + `set_parent(&*ui)`，后台 `std::thread` 弹窗 + `mpsc` + `ui.waker()`，同时只允许一个在途框，
-    每帧 `shell/prompts.rs::collect_results` 收割）；5 处调用点（document/save/export/shortcuts/tree）改走
-    `app.dialogs.open`；`boot::offscreen` 启用 mock；`lib.rs` 的 `offscreen` 改返回具体 `Offscreen` 包装，
-    暴露 `dialog_request()` / `choose_file_dialog()` 测试钩子；`common::open` 返回
-    `Harness<aimio_app::Offscreen>`；`input_and_dialogs` 与 `layout` 两条对话框用例已改并测试通过。
-  - **快照补丁收敛（20 → 9 文件，+301/−28）**：删 `Slider::label`（改 `.aria_label`）、
-    `TextInput::focus_ring(false)`（8 处调用移除，恢复官方焦点环）、`DropdownMenu::width`（应用调用点固定宽
-    子容器 `width - 8`）、`text.rs` / `tabs.rs` / `collapsible.rs` / `breadcrumb.rs` / `tree.rs` / `table.rs`
-    样式补丁、`platform/windows/file_dialog.rs` 的 `IFileDialog` 文件夹补丁（恢复上游 0.4.0 原样，含
-    `selected()` #476 修复）、`cpui-icons` More 点补丁（应用已自绘）。另按所有者“非常规/难定制控件应用层自研”
-    原则，设置页左导航改 `ui/components.rs::settings_nav_row` 自研 canvas 行（Enter/Space、Role::Link、焦点环），
-    删除 `ui/sidebar.rs` 补丁（`4f7fb2d`，提前于方案落地）；新增 `sidebar_standard` 键盘激活测试。
-    `third_party/cpui/AIMIO-MD-SNAPSHOT.md` 已重写。**注意：所有者要求先出系统方案再动代码；确认前不再改代码。**
-  - **保留的 9 个快照补丁文件（待按新原则继续自研/收敛，不再默认劝留）**：`rich.rs` + `ui/rich_text.rs` +
-    `ui/rich_text/tests.rs`（逐 run 样式）、`ui/button.rs`（6 覆写 + 图标档）、`ui/menu.rs`、
-    `ui/segmented.rs`、`ui/icon.rs`（小图标笔画上限 1.25）、`style.rs`（`Style::item`）、`ui/popup.rs`
-    （仅 `open_context_menu_at`，2 处调用）。详情与上游候选见快照清单。
-  - **文档**：新增 `docs/design/adr/ADR-0012-file-dialogs-via-rfd.md` 并登记 adr/README INDEX；
-    `standards/02` 附录 A 加 `rfd`；`THIRD-PARTY-NOTICES.md` 加 `rfd 0.15.4`；`docs/architecture/02-app-modules.md`
-    登记 `shell/dialogs.rs`；q-161 方案 §4.3/W 表、research/22 §6、roadmap Q-161、CHANGELOG 已更新；
-    `.agents/pitfalls/P-044-file-dialog-rfd-test-seam-and-mock-switch.md` 新沉淀。
-  - **验证（passed，mock/离屏级）**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets
-    --locked -- -D warnings`、`cargo test --workspace --locked`、`cargo xtask selfcheck --shots`（含
-    check-size/check-secrets）全通过；9 张离屏图已重出并目测正常（删官方样式补丁后表格表头等恢复官方
-    muted 默认，可见变化已在 CHANGELOG 说明）。Git Bash 直接跑 `scripts/check-size` 与 `scripts/check-secrets`
-    也通过（PowerShell 里直接 `bash` 是 WSL 占位符，须用 `C:\Program Files\Git\bin\bash.exe`）。
-  - **验收与安装版（passed，真实环境）**：所有者实机走查文件对话框通过（“没发现有什么太大的变化”）；验收后
-    已按规则重建 `dist/aimio-md-0.1.0-setup.exe`（6,859,353 字节，0.1.0 未升）。未推送、未合并 main。
-- **Q-160 cpui 0.4.0 升级验证（此前提交 `9197271`）**：快照 `third_party/cpui/`，crates.io 0.4.0 直接切会
-  因 22 错误失败；已 vendor + 门禁通过；待所有者验收/合并。
-- **Q-161 历史记录**：调研/设计提交 `c9f56c8` 等；模型配置/添加服务面板所有者裁决**暂不重构**（方案留档
-  顺延）；Q-161 W3 剩余/W4/W5 尚未执行。
+- **当前分支 `test/cpui-0.4-upgrade`（基于 main `2e98337`，未合 main、未推送，版本保持 0.1.0）**。
+- 系统方案 `docs/design/plans/q-161-ui-core-and-self-built-controls.md` 已获所有者确认并开工（保留 `4f7fb2d` 作 P1 起点）。
+- **P1 已完成（本轮，未合 main、未升版本；等待所有者 UI 目测验收）**：
+  - `ui/components.rs::nav_row`：统一 `settings_nav_row` 与 `nav_action_row`，覆盖设置页左导航 8 项、设置页返回
+    `settings/mod.rs::back_entry` 与文档侧栏底部设置入口 `workspace/sidebar/mod.rs::render_footer`；canvas + Painter、
+    28px 高亮 + `nav_fill/nav_icon_slot/NAV_GAP`、`Role::Link` + aria_label + Enter/Space/点击 + 焦点环。
+  - 新增 `crates/aimio-app/src/ui/segmented.rs`（应用层 `segmented()`）：track + items、`SEGMENT_INSET` 等 token；
+    点击、左右/Home/End 移动（跳过 disabled）、Tab 只停在选中项、Enter/Space 选中、`RadioGroup`/`RadioButton` +
+    aria_label、icon-only/tooltip、`w_fill` 等分；替换全部 10 处 `ui.segmented`（顶栏布局、设置主题/侧栏布局/
+    默认布局/正文宽度/代理模式/默认译文视图/并发/翻译引擎、更多菜单正文宽度），各处设置项/顶栏组补了组 aria_label。
+    切换值时调用 `ui.waker().wake()` 让当帧稍后的选中高亮在下一帧立即刷新。
+  - `third_party/cpui/.../ui/segmented.rs` 已恢复上游 0.4.0 原样；快照补丁 **9 → 8 文件（+299/−26）**：
+    `rich.rs`、`ui/rich_text.rs`、`ui/rich_text/tests.rs`、`ui/button.rs`、`ui/icon.rs`、`ui/menu.rs`、`style.rs`、`ui/popup.rs`。
+  - 测试：`ui/segmented.rs` 两条 Harness 单测（RadioGroup/RadioButton + Tab/左右/Home/End + 跳过禁用 + 点击）；
+    `sidebar_standard` 改 `Role::Link` 整行矩形断言（footer 14/251、back 14/252）并通过；`display_filter`、`layout`
+    （`the_settings_row_in_the_rail_lights_up`）改用 `Role::Link`；`layout` 48/48 通过。
+  - 文档：`AIMIO-MD-SNAPSHOT.md`（8 文件 +299/−26、segmented 移入已删除列表、sidebar 说明改 `nav_row`）、
+    `CHANGELOG.md`、`q-161-ui-core-and-self-built-controls.md`（状态/§2.2/§3.2/§4/§6）、
+    `architecture/02-app-modules.md`（登记 `ui/segmented.rs`）、`icon-system.md`、`typography.md`。
+  - 验证：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings`、
+    `cargo test --workspace --locked`（已知 flake 单跑通过）、`cargo xtask selfcheck --shots`（9 张离屏图）、
+    Git Bash `scripts/check-size` / `scripts/check-secrets` 通过；待所有者目测 P1 截图/实机后验收。
+- 历史（已提交）：`9197271` cpui 0.4.0 快照升级；`9fe757f` W2 rfd 文件对话框 + W3 部分对齐；`4f7fb2d` 设置页左导航自研；
+  `0d8fb5d` 系统设计稿。W2 已所有者实机验收通过并重建安装版（0.1.0）。
+- **Q-161 模型配置/添加服务面板**：所有者裁决暂不重构（方案留档顺延）；W4/W5 不自动开工。
 
 ## 上一轮完成了什么
 
-- Q-160 升级验证（分支快照、门禁/离屏图/性能）；Q-161 官方优先对齐调研与设计（Winc/plinth 对照、补丁
-  A/B/C 归因、W1~W5 方案）；所有者裁决模型面板暂不重构。
+- 完成 Q-161 P1：NavRow 三处统一、应用层 Segmented 替换 10 处、恢复 cpui `ui/segmented.rs` 上游、8 文件补丁、
+  相关 Harness/布局测试与文档更新；门禁与离屏图全通过；尚未提交/尚未实机验收。
 
 ## 下一步（新会话从这里开工）
 
-1. **等待所有者确认系统方案** `docs/design/plans/q-161-ui-core-and-self-built-controls.md`（cpui=UI 核心；非常规/
-   难定制控件应用层自研；阶段 P0~P5；含编辑器右键菜单与行内富文本自研）。**确认前不再动代码**；`4f7fb2d`（设置页
-   左导航提前自研）保留或回退待所有者定。确认后按原则继续：
-   分段控件（10 处）→ 自研替代 `ui.segmented`；代码块胶囊/工具条图标按钮 → 自研替代 `ui/button` 覆写；
-   菜单行/面板视觉与 `open_context_menu_at`（`ui/menu.rs`/`style.rs`/`popup.rs`）→ 应用层菜单系统；
-   图标笔画 → 应用 icon 绘制层或接受官方；预览行内富文本逐 run 排版 → 自研 `preview/inline_text`（删
-   `rich.rs`/`rich_text.rs` 补丁）。
-2. **源码编辑器右键菜单补齐**：剪切/复制/粘贴/全选/撤销/重做（当前 `editor/view/mod.rs::context_menu` 只有粗体/
-   行内代码/链接/翻译选区）；与键盘共用应用层编辑命令，不用 cpui 补丁（编辑器本来就是自研 canvas + IME）。
-3. **Q-160/Q-161 分支**仍待所有者决定合并 main；合并后按规则重建安装版（默认不升 0.1.0）。
-4. 既有悬挂项：Phase-8 布局视觉精修/50k 性能实测/阶段报告；图片覆盖精修；权限门禁/只读模式延后至知识库
-   阶段；多格式查看与显示格式弹窗分类列表；Q-098 CI/更新通道；远程图/data URL 解码回填等。
+1. **等待所有者对 P1 的 UI 目测/实机验收**（重点：设置页各分段控件外观/点击、键盘左右/Home/End/Tab/Enter/Space、
+   顶栏布局 segmented、更多菜单宽度 segmented、设置页/文档侧栏底部/返回导航行 hover/键盘）。验收后再按规则构建安装版；
+   验收前不进入 P2。
+2. 所有者验收 P1 后进入 **P2（按钮与图标）**：常规文字按钮用官方默认外观；应用层 `PillButton`（代码块胶囊）/
+   `IconButton`/`ToolbarButton`/`more_button` 自研；`ui::icons::paint` 基于 `cpui_icons::IconName::shapes()` +
+   `placement()` + Painter 统一笔画；删 `ui/button.rs`、`ui/icon.rs`。先查官方文档/快照源码与 Winc/plinth 先例。
+3. 后续 **P3 应用层菜单系统**（删 `ui/menu.rs`/`style.rs`/`ui/popup.rs`，含编辑器右键菜单与更多菜单），
+   **P4 自研 `preview/inline_text`**（删 `rich.rs`/`ui/rich_text.rs`/`ui/rich_text/tests.rs`），
+   **P5 编辑器共享编辑命令 + 右键菜单补齐**（剪切/复制/粘贴/全选/撤销/重做）。每阶段单独提交/验收。
+4. 长期：Q-160/Q-161 分支待所有者决定合并 main；合并后按规则重建安装版（默认不升 0.1.0）。
 
 ## 未决问题 / 已知边界
 
-- 真实系统文件对话框不能在离屏 Harness 中验证（mock 只覆盖请求登记与结果路由）；Q-161 W3 剩余/W4/W5
-  未指定前不动。
+- 真实系统文件对话框不能在离屏 Harness 中验证（mock 只覆盖请求登记与结果路由）。
 - Winc 为 GPL-3.0 只读思路、禁止复制代码；plinth Apache-2.0 可参考并保留声明。
 - 模型配置/添加模型商面板已精修暂不重构；不要因旧 512 记录再提议立即改。
 - 既有 flake：`translation_refills_translated_text`（5s 超时偶发）、
@@ -87,6 +73,9 @@
 - **官方文档与同类先例先行（2026-12-18 所有者立规）**：每轮设计/实现前先精读相关官方文档与快照源码，
   并**主动查 Winc / plinth 同类实现**（`local/paths.md`；Winc GPL 只读思路禁抄代码，plinth Apache-2.0
   可参考保留声明）；不把单个 API 默认值当框架限制（P-043）。
+- **P1 实现要点**：canvas paint 闭包在声明时立即记录命令，因此 Segmented 的值变更需要 `ui.waker().wake()` 触发下一帧
+  刷新高亮；Segmented 单项用 `ui.add(Widget).tab_stop(selected)` 才能在 focusables 层正确跳过未选中项；
+  widget 返回的是内部 track 的 response（`.1`），aria role 挂在 `ui.add(widget)` 外层 Element 上。
 - **新增依赖**：先写 ADR（门槛 #3）→ `standards/02` 附录 A 登记 → `THIRD-PARTY-NOTICES.md` → `Cargo.lock`
   更新；Windows 专属依赖放 `[target.'cfg(windows)'.dependencies]`（ADR-0012/rfd 例）。
 - **P-044**：应用层替换 cpui 内置能力时，测试 mock 开关只能在离屏构造启用（不要复用 `--mock-translator`

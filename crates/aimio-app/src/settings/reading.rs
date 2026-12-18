@@ -100,12 +100,14 @@ pub(crate) fn rows(app: &mut App, ui: &mut Ui<'_>) {
         t!("settings-body-width-desc"),
         |ui| {
             let mut width = app.config.body_width;
-            ui.segmented(&mut width).children(|group| {
-                group.item(BodyWidth::Narrow, t!("settings-width-narrow"));
-                group.item(BodyWidth::Standard, t!("settings-width-standard"));
-                group.item(BodyWidth::Wide, t!("settings-width-wide"));
-                group.item(BodyWidth::Full, t!("settings-width-full"));
-            });
+            crate::ui::segmented::segmented(ui, &mut width)
+                .aria_label(t!("settings-body-width"))
+                .children(|group| {
+                    group.item(BodyWidth::Narrow, t!("settings-width-narrow"));
+                    group.item(BodyWidth::Standard, t!("settings-width-standard"));
+                    group.item(BodyWidth::Wide, t!("settings-width-wide"));
+                    group.item(BodyWidth::Full, t!("settings-width-full"));
+                });
             if width != app.config.body_width {
                 app.config.body_width = width;
                 save_config(app);

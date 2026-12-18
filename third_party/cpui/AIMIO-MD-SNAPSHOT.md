@@ -10,7 +10,7 @@
 
 ## 本地补丁（相对上游 0.4.0，2026-12-18 对齐迁移后）
 
-按 Q-161 迁移（先删能对齐官方的，只留官方真缺/自研视觉）后，共改动 **9 个文件**（合计约 +301 / −28）：
+按 Q-161 迁移（先删能对齐官方的，只留官方真缺/自研视觉）后，共改动 **8 个文件**（合计约 +299 / −26）：
 
 - `cpui-icons`：无本地改动（More 点几何由应用 `ui/components.rs` 自绘，快照恢复上游）。
 - `cpui/src/platform/windows/file_dialog.rs`：无本地改动（应用层改用 `rfd`，ADR-0012；恢复上游 0.4.0
@@ -21,7 +21,6 @@
   覆写；按钮文字取 `foreground`、icon-only 按钮图标默认浅、悬停/选中加深（保留上游 0.4.0 的 `focus_only` 块）。
 - `cpui/src/ui/menu.rs`：菜单项墨色 `foreground`；菜单图标默认浅、悬停/选中/子菜单/`icon_lit` 加深；
   图标盒 `font_size + 5`（18px 档）；子菜单箭头跟随图标规则。
-- `cpui/src/ui/segmented.rs`：分段标签取 `foreground`（选中态由底色表达）。
 - `cpui/src/ui/icon.rs`：≤20px 小图标笔画上限 1.25 逻辑像素（对齐 Winc/plinth 线重，图标放大不变粗）。
 - `cpui/src/style.rs`：`Style::item` 高亮行高 −2、上下各 my(1)、底色 `foreground.alpha(0.072 * lit)`。
 - `cpui/src/ui/popup.rs`：仅 `Ui::open_context_menu_at`（`6af22bf`）；`DropdownMenu::width` 已删，应用
@@ -38,10 +37,13 @@
 - `platform/windows/file_dialog.rs`（`IFileDialog` 文件夹补丁）：应用层改用 `rfd`（ADR-0012）。
 - `cpui-icons/src/lib.rs`（More 点半径 1.5）：应用所有 More 入口已经走 `ui/components.rs` 的
   `more_button` 自绘 canvas，快照该补丁不再需要。
-- `ui/sidebar.rs`（2026-12-18 追加）：设置页左导航改 `aimio-app` 自研 canvas 行
-  （`ui/components.rs::settings_nav_row`，复用侧栏导航标准 + Enter/Space 键盘激活 + `Role::Link`），
-  官方 `sidebar_item` 不再被应用使用，补丁删除。
+- `ui/sidebar.rs`（2026-12-18 追加）：设置页左导航、设置返回与文档侧栏底部设置入口统一改走
+  `aimio-app` 自研 canvas 行 `ui/components.rs::nav_row`（复用侧栏导航标准 + Enter/Space 键盘激活 +
+  `Role::Link`），官方 `sidebar_item` 不再被应用使用，补丁删除。
+- `ui/segmented.rs`（2026-12-18 P1）：分段控件改 `aimio-app` 自研 `ui/segmented.rs`（点选 + Tab/方向键/
+  Home/End/Enter/Space + 禁用跳过 + `RadioGroup`/`RadioButton` + 组名），替换 10 处 `ui.segmented`，
+  官方 `ui/segmented.rs` 恢复上游原样。
 
 ## 同步方式
 
-下次同步上游时以新版本上游快照为基线，重放上述 10 个文件的差异；不要直接把本快照当作上游源码回写。
+下次同步上游时以新版本上游快照为基线，重放上述 8 个文件的差异；不要直接把本快照当作上游源码回写。

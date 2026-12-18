@@ -134,13 +134,7 @@ fn back_entry(app: &mut App, ui: &mut Ui<'_>) {
         .bottom(SPACE_3)
         .w(SETTINGS_NAV_WIDTH - pad * 2.)
         .children(|ui| {
-            let row = crate::ui::components::nav_action_row(
-                ui,
-                "settings-back-row",
-                IconName::ArrowLeft,
-                label,
-            );
-            if row.clicked() {
+            if crate::ui::components::nav_row(ui, IconName::ArrowLeft, label, false) {
                 app.close_settings();
             }
         });
@@ -176,7 +170,7 @@ fn nav_column(app: &mut App, ui: &mut Ui<'_>, progress: f32) {
                                 Section::ALL.map(|section| section.label());
                             for (section, label) in Section::ALL.into_iter().zip(labels) {
                                 let selected = app.settings_section == section;
-                                if crate::ui::components::settings_nav_row(
+                                if crate::ui::components::nav_row(
                                     ui,
                                     section.icon(),
                                     label,
@@ -336,17 +330,19 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
     card(ui, |ui| {
         setting_row(ui, t!("settings-theme"), t!("settings-theme-desc"), |ui| {
             let mut theme = app.config.theme;
-            ui.segmented(&mut theme).children(|group| {
-                group.item(
-                    aimio_config::Theme::System,
-                    t!("settings-theme-option-system"),
-                );
-                group.item(
-                    aimio_config::Theme::Light,
-                    t!("settings-theme-option-light"),
-                );
-                group.item(aimio_config::Theme::Dark, t!("settings-theme-option-dark"));
-            });
+            crate::ui::segmented::segmented(ui, &mut theme)
+                .aria_label(t!("settings-theme"))
+                .children(|group| {
+                    group.item(
+                        aimio_config::Theme::System,
+                        t!("settings-theme-option-system"),
+                    );
+                    group.item(
+                        aimio_config::Theme::Light,
+                        t!("settings-theme-option-light"),
+                    );
+                    group.item(aimio_config::Theme::Dark, t!("settings-theme-option-dark"));
+                });
             if theme != app.config.theme {
                 app.config.theme = theme;
                 ui.set_appearance(crate::ui::tokens::appearance(theme));
@@ -380,16 +376,18 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
             t!("settings-outline-side-desc"),
             |ui| {
                 let mut side = app.config.outline_side;
-                ui.segmented(&mut side).children(|group| {
-                    group.item(
-                        aimio_config::OutlineSide::Left,
-                        t!("settings-outline-side-left"),
-                    );
-                    group.item(
-                        aimio_config::OutlineSide::Right,
-                        t!("settings-outline-side-right"),
-                    );
-                });
+                crate::ui::segmented::segmented(ui, &mut side)
+                    .aria_label(t!("settings-outline-side"))
+                    .children(|group| {
+                        group.item(
+                            aimio_config::OutlineSide::Left,
+                            t!("settings-outline-side-left"),
+                        );
+                        group.item(
+                            aimio_config::OutlineSide::Right,
+                            t!("settings-outline-side-right"),
+                        );
+                    });
                 if side != app.config.outline_side {
                     app.config.outline_side = side;
                     save_config(app);
@@ -403,17 +401,19 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
             t!("settings-default-layout-desc"),
             |ui| {
                 let mut layout = app.config.default_layout;
-                ui.segmented(&mut layout).children(|group| {
-                    group.item(
-                        aimio_config::DefaultLayout::Source,
-                        t!("menu-layout-source"),
-                    );
-                    group.item(aimio_config::DefaultLayout::Split, t!("menu-layout-split"));
-                    group.item(
-                        aimio_config::DefaultLayout::Preview,
-                        t!("menu-pane-preview"),
-                    );
-                });
+                crate::ui::segmented::segmented(ui, &mut layout)
+                    .aria_label(t!("settings-default-layout"))
+                    .children(|group| {
+                        group.item(
+                            aimio_config::DefaultLayout::Source,
+                            t!("menu-layout-source"),
+                        );
+                        group.item(aimio_config::DefaultLayout::Split, t!("menu-layout-split"));
+                        group.item(
+                            aimio_config::DefaultLayout::Preview,
+                            t!("menu-pane-preview"),
+                        );
+                    });
                 if layout != app.config.default_layout {
                     app.config.default_layout = layout;
                     app.layout = layout.into();

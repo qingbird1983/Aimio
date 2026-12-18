@@ -52,13 +52,15 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             t!("settings-default-translation-desc"),
             |ui| {
                 let mut mode = app.config.default_translation;
-                ui.segmented(&mut mode).children(|group| {
-                    group.item(DefaultTranslation::Replace, t!("menu-translation-view"));
-                    group.item(
-                        DefaultTranslation::SideBySide,
-                        t!("menu-translation-side-by-side-short"),
-                    );
-                });
+                crate::ui::segmented::segmented(ui, &mut mode)
+                    .aria_label(t!("settings-default-translation"))
+                    .children(|group| {
+                        group.item(DefaultTranslation::Replace, t!("menu-translation-view"));
+                        group.item(
+                            DefaultTranslation::SideBySide,
+                            t!("menu-translation-side-by-side-short"),
+                        );
+                    });
                 if mode != app.config.default_translation {
                     app.config.default_translation = mode;
                     app.translation_side_by_side = mode == DefaultTranslation::SideBySide;
@@ -89,11 +91,13 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                     })
                     .collect();
                 let mut value = app.config.translation_concurrency();
-                ui.segmented(&mut value).children(|group| {
-                    for (choice, label) in &labels {
-                        group.item(*choice, label.as_str());
-                    }
-                });
+                crate::ui::segmented::segmented(ui, &mut value)
+                    .aria_label(t!("settings-concurrency"))
+                    .children(|group| {
+                        for (choice, label) in &labels {
+                            group.item(*choice, label.as_str());
+                        }
+                    });
                 if value != app.config.translation_concurrency() {
                     app.config.features.translation.concurrency = Some(value);
                     save_config(app);
@@ -125,10 +129,12 @@ fn engine_row(app: &mut App, ui: &mut Ui<'_>, engine: TranslationEngine) {
     let desc = t!("settings-translation-service-desc");
     setting_row(ui, label, desc, |ui| {
         let mut value = engine;
-        ui.segmented(&mut value).children(|group| {
-            group.item(TranslationEngine::Free, free_label);
-            group.item(TranslationEngine::Model, model_label);
-        });
+        crate::ui::segmented::segmented(ui, &mut value)
+            .aria_label(t!("settings-translation-service"))
+            .children(|group| {
+                group.item(TranslationEngine::Free, free_label);
+                group.item(TranslationEngine::Model, model_label);
+            });
         if value != engine {
             app.config.features.translation.engine = value;
             save_config(app);

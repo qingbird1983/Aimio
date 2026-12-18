@@ -445,23 +445,25 @@ fn layout_segment(app: &mut App, ui: &mut cpui::Ui<'_>) {
         crate::shell::shortcuts::tooltip(&app.config, "layout_split", split),
         crate::shell::shortcuts::tooltip(&app.config, "layout_preview", preview),
     );
-    ui.segmented(&mut app.layout).children(|group| {
-        group
-            .item(Layout::Source, source.as_str())
-            .icon(IconName::Code)
-            .icon_only()
-            .tooltip(source.as_str());
-        group
-            .item(Layout::Split, split.as_str())
-            .icon(IconName::SplitView)
-            .icon_only()
-            .tooltip(split.as_str());
-        group
-            .item(Layout::Preview, preview.as_str())
-            .icon(IconName::Eye)
-            .icon_only()
-            .tooltip(preview.as_str());
-    });
+    crate::ui::segmented::segmented(ui, &mut app.layout)
+        .aria_label(t!("settings-default-layout"))
+        .children(|group| {
+            group
+                .item(Layout::Source, source.as_str())
+                .icon(IconName::Code)
+                .icon_only()
+                .tooltip(source.as_str());
+            group
+                .item(Layout::Split, split.as_str())
+                .icon(IconName::SplitView)
+                .icon_only()
+                .tooltip(split.as_str());
+            group
+                .item(Layout::Preview, preview.as_str())
+                .icon(IconName::Eye)
+                .icon_only()
+                .tooltip(preview.as_str());
+        });
 }
 
 /// 窗口控制:最小化 / 最大化还原 / 关闭。44×48 满高按钮(原版),悬停铺满,

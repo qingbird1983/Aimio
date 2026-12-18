@@ -63,7 +63,7 @@
 | 区块 | 入口 | 图标尺寸 | 明暗规则 |
 |---|---|---|---|
 | 顶栏 | `toolbar_button`（32 按钮 / 「更多」三点自绘） | 外框 18（字号 + 5）、描边 1.25 | 默认 `muted_foreground`，悬停 `foreground` |
-| 侧栏 | 自研树行 / `nav_action_row` / cpui `sidebar_item` 本地补丁 | 外框 18（字号 + 5）、与文字间隔 4、描边 1.25 | 默认 `muted_foreground`，悬停 / 当前 / 选中 `foreground` |
+| 侧栏 | 自研树行 / `nav_row`（设置导航/返回/底部入口） | 外框 18（字号 + 5）、与文字间隔 4、描边 1.25 | 默认 `muted_foreground`，悬停 / 当前 / 选中 `foreground` |
 | 菜单面板 | cpui `menu_item`（右键菜单、卡片三点菜单、顶栏「更多」等，统一 `context_menu` / `dropdown_menu`） | 外框 18（字号 + 5）、描边 1.25 | 图标默认 `muted_foreground`，悬停 / 聚焦 / 子菜单展开 / 选中（checked、toggled、`icon_lit`）`foreground`；文字保持前景色；危险项文字与图标用 `danger`；勾选标记 `accent` |
 
 - 菜单面板里的自绘例外：`more_menu` 的「文档页宽」标题行图标用 `muted_foreground`；供应商下拉的品牌 logo

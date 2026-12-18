@@ -68,12 +68,15 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
             });
         // 分段底色左右各留 8:左缘贴图标左缘,右缘留同样的边距;三段等分。
         ui.column().w_fill().px(8.).children(|ui| {
-            ui.segmented(&mut width).w_fill().children(|group| {
-                group.item(BodyWidth::Narrow, width_labels.0);
-                group.item(BodyWidth::Standard, width_labels.1);
-                group.item(BodyWidth::Wide, width_labels.2);
-                group.item(BodyWidth::Full, width_labels.3);
-            });
+            crate::ui::segmented::segmented(ui, &mut width)
+                .w_fill()
+                .aria_label(t!("settings-body-width"))
+                .children(|group| {
+                    group.item(BodyWidth::Narrow, width_labels.0);
+                    group.item(BodyWidth::Standard, width_labels.1);
+                    group.item(BodyWidth::Wide, width_labels.2);
+                    group.item(BodyWidth::Full, width_labels.3);
+                });
         });
         ui.menu_separator();
         let translation_item = ui.menu_item(translation).icon(translation_icon);

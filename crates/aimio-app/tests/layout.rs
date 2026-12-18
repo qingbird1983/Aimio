@@ -432,9 +432,9 @@ fn the_settings_row_in_the_rail_lights_up() {
         ),
     );
     harness.settle();
-    let row = harness.get(Role::Label, "设置").rect();
-    // 文字左侧仍在行内(行有 8px 内边距),避开字形取底色。
-    let at = (row.x - 4., row.y + row.h / 2.);
+    let row = harness.get(Role::Link, "设置").rect();
+    // 链接盒是整行高亮；取左侧 8px 内边距内、图标外的点作底色。
+    let at = (row.x + 4., row.y + row.h / 2.);
     let before = pixel_at(harness.snapshot(), 1300., at.0, at.1);
     harness.move_to(at);
     harness.settle();

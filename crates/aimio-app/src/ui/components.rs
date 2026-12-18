@@ -342,59 +342,12 @@ pub(crate) fn menu_align(ui: &Ui<'_>, trigger: &cpui::Response) -> cpui::Align {
     }
 }
 
-/// 侧栏底部动作行(设置入口 / 设置页返回):几何、明暗与悬停高亮对齐设置页左导航行。
+/// 侧栏导航行统一组件（设置页左导航、设置返回、文档侧栏底部设置入口共用）。
 ///
-/// 调用方负责外层左右 [`NAV_PAD_X`](crate::ui::tokens::NAV_PAD_X);本行自带上下各 1 留白。
-pub(crate) fn nav_action_row(
-    ui: &mut Ui<'_>,
-    key: &'static str,
-    icon: cpui::IconName,
-    label: &str,
-) -> cpui::Response {
-    let theme = ui.theme();
-    let hovered = ui.local_mut(key, || false, |state| *state);
-    let row = ui
-        .row()
-        .w_fill()
-        .h(theme.row_height - 2.)
-        .my(1.)
-        .items_center()
-        .gap(NAV_GAP)
-        .px(NAV_PAD_INNER)
-        .rounded(theme.radius_sm);
-    let row = if hovered {
-        row.bg(nav_fill(&theme, 0.5))
-    } else {
-        row
-    };
-    let response = row
-        .children_with_response(|ui| {
-            // 图标默认浅、悬停到前景；文字保持正文色(与设置页左导航一致)。
-            let icon_color = if hovered {
-                theme.foreground
-            } else {
-                theme.muted_foreground
-            };
-            ui.icon(icon)
-                .size(nav_icon_slot(&theme))
-                .text_color(icon_color);
-            ui.text(label);
-        })
-        .1;
-    ui.local_mut(key, || false, |state| *state = response.hovered());
-    response
-}
-
-/// 设置页左侧导航项：自研行（canvas + Painter，替代 cpui `ui.sidebar_item`）。
-///
-/// 复用侧栏导航标准（`NAV_GAP` / `nav_icon_slot` / `nav_fill`）：高亮行 28 高、上下各 1 留白；
-/// 键盘 Enter/Space 激活，读屏为 `Link`（当前项由调用方传 `selected`）。返回是否被激活。
-pub(crate) fn settings_nav_row(
-    ui: &mut Ui<'_>,
-    icon: cpui::IconName,
-    label: &str,
-    selected: bool,
-) -> bool {
+/// 自研 canvas + Painter：几何/明暗复用侧栏导航 token（`NAV_GAP` / `nav_icon_slot` / `nav_fill`），
+/// 高亮行 28 高、上下各 1 留白；键盘 Enter/Space 激活，读屏 `Link`；`selected` 画选中态。
+/// 调用方负责外层左右 [`NAV_PAD_X`](crate::ui::tokens::NAV_PAD_X)。返回是否被激活。
+pub(crate) fn nav_row(ui: &mut Ui<'_>, icon: cpui::IconName, label: &str, selected: bool) -> bool {
     let theme = ui.theme();
     let font = cpui::Font::ui(theme.font_size);
     let metrics = ui.font_system().metrics(font);
