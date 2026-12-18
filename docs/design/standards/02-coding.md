@@ -19,7 +19,7 @@
 
 - 锁文件（lockfile / requirements hash 等）一律提交入库；依赖版本锁定。
 - 锁文件一律提交入库(`Cargo.lock`);依赖版本锁定。
-- 本项目语言:Rust(edition 2024);MSRV 1.89(跟随 cpui 0.3,随其升级同步修订),`rust-toolchain.toml` 固定 stable 工具链入库。
+- 本项目语言:Rust(edition 2024);MSRV 1.89(跟随 cpui 0.4,随其升级同步修订),`rust-toolchain.toml` 固定 stable 工具链入库。
 
 ## 2. 错误处理
 
@@ -64,7 +64,7 @@
 
 | 依赖 | 版本线 | 用途 | 为何必须 | 维护方 | 备选与否决理由 |
 |---|---|---|---|---|---|
-| cpui / cpui-icons / cpui-render / cpui-test | 0.4(**固定快照** `third_party/cpui/`，上游 0.4.0 + 本仓补丁；来源见 [AIMIO-MD-SNAPSHOT](../../../third_party/cpui/AIMIO-MD-SNAPSHOT.md) 与 [ADR-0007](../adr/ADR-0007-cpui-dependency-for-remote.md)；长期待补丁回流后切 crates.io) | UI 框架(CPU 渲染 immediate-mode)、图标、渲染器与离屏测试 | 项目指定技术栈(ADR-0001) | Apache-2.0;上游 0.x minor 可能破坏 API；0.4.0 仍缺本仓 `focus_ring(false)` / `open_context_menu_at` / 行内样式等补丁，直接切 crates.io 0.4.0 编译失败 |
+| cpui / cpui-icons / cpui-render / cpui-test | 0.4(**固定快照** `third_party/cpui/`，上游 0.4.0 原样、本地补丁 0；来源见 [AIMIO-MD-SNAPSHOT](../../../third_party/cpui/AIMIO-MD-SNAPSHOT.md) 与 [ADR-0007](../adr/ADR-0007-cpui-dependency-for-remote.md)；后续升级 = 替换快照 + 跑门禁) | UI 框架(CPU 渲染 immediate-mode)、图标、渲染器与离屏测试 | 项目指定技术栈(ADR-0001) | Apache-2.0;上游 0.x minor 可能破坏 API |
 | markdown | 1.0.0 | `aimio-md`:CommonMark+GFM → mdast,AST+原文偏移 | 与原版同源;MIT;已知 panic(#275)→ 调用方 `catch_unwind` | 否决 pulldown-cmark(事件流不同源) |
 | serde / serde_json | 1 / 1 | 配置与译文缓存序列化 | 事实标准;MIT OR Apache-2.0 | 开 derive;不为配置另引 TOML |
 | sha2 | 0.10 | 块内容哈希键(SHA-256) | `DefaultHasher` 不跨版本稳定;RustCrypto | MIT OR Apache-2.0 |

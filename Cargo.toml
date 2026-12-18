@@ -7,7 +7,7 @@ exclude = ["third_party/cpui"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-# 跟随 cpui 0.3 的 MSRV（1.89）；逻辑层自 Aimio 迁入，实测在该线内编译。
+# 跟随 cpui 0.4 的 MSRV（1.89）；逻辑层自 Aimio 迁入，实测在该线内编译。
 rust-version = "1.89"
 publish = false        # 实验项目；LICENSE 现为"保留所有权利"占位
 

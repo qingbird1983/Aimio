@@ -5,7 +5,7 @@
 - 何时读:读源码、动 crate 边界或分层红线前
 
 Aimio-MD 把外文 Markdown 翻译成中文阅读:逐段对照,译文不覆盖原文。
-分层与逻辑行为完全沿用原 Aimio;唯一的大变更是 **UI 栈:gpui-kit 0.13 → cpui 0.3**。
+分层与逻辑行为完全沿用原 Aimio;唯一的大变更是 **UI 栈:gpui-kit 0.13 → cpui 0.4**。
 
 ## Crate 分层
 
@@ -25,7 +25,7 @@ xtask ── aimio-md / aimio-translate(纯逻辑,无 UI)
 
 ## GPUI → cpui 关键映射
 
-| 原实现(gpui-kit) | 复刻实现(cpui 0.3) |
+| 原实现(gpui-kit) | 复刻实现(cpui 0.4) |
 |---|---|
 | `Entity<T>` 状态体 + Render | immediate-mode:`App` struct `&mut self`,每帧重声明 |
 | `cx.spawn` / `Task` 后台 | `std::thread` + `mpsc` + `ui.waker()` 唤醒 |
