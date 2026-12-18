@@ -474,27 +474,6 @@ impl<'a> Ui<'a> {
         }
     }
 
-    /// Opens the context menu of `target` at `at` (logical window pixels), as a secondary
-    /// click there would: declare it with [`context_menu`](Ui::context_menu).
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # cpui::doctest::show(move |ui| {
-    /// let row = ui.button("row").ghost().response();
-    /// if row.clicked() {
-    ///     ui.open_context_menu_at(&row, (120.0, 48.0));
-    /// }
-    /// ui.context_menu(&row).children(|ui| {
-    ///     ui.menu_item("Rename");
-    /// });
-    /// # });
-    /// ```
-    pub fn open_context_menu_at(&mut self, target: &Response, at: (f32, f32)) {
-        let frame = self.ctx.frames;
-        self.ctx.menus.insert(target.id(), (at, frame));
-    }
-
     /// Opens the dialog `key`; [`Ui::dialog`] or [`Ui::alert_dialog`] shows it from the next pass.
     ///
     /// However the dialog, sheet or drawer closes, focus then goes back to the widget that had

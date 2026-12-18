@@ -17,8 +17,10 @@ pub(crate) struct Choice {
 }
 
 /// 下拉:返回新选中的值(没选时为 `None`)。宽度固定,触发按钮高 32。
+/// 面板由应用层 `ui/menu_system.rs` 自绘（同宽、左侧对齐）。
 pub(crate) fn select(
     ui: &mut Ui<'_>,
+    menus: &mut crate::ui::menu_system::MenuSystem,
     width: f32,
     current: Option<&str>,
     options: &[Choice],
@@ -57,11 +59,9 @@ pub(crate) fn select(
         })
         .1;
     // 面板与触发框同宽、左缘对齐(需求:下拉面板向左加宽到和上面框一样长)。
-    let align = cpui::Align::Start;
-    let mut chosen = None;
-    ui.dropdown_menu(&trigger).align(align).children(|ui| {
-        // The menu panel adds 4px on each side; hold the rows to the trigger's width.
-        ui.column().w(width - 8.).children(|ui| {
+    crate::ui::menu_system::dropdown(ui, menus, &trigger, cpui::Align::Start, |m| {
+        m.width(width);
+        m.custom(move |ui| {
             for option in options {
                 let key = ("provider-select", option.value.clone());
                 let lit = ui.local_mut(&key, || false, |state| *state);
@@ -98,11 +98,10 @@ pub(crate) fn select(
                     .1;
                 ui.local_mut(&key, || false, |state| *state = response.hovered());
                 if response.clicked() {
-                    chosen = Some(option.value.clone());
-                    ui.close_popover();
+                    return Some(option.value.clone());
                 }
             }
-        });
-    });
-    chosen
+            None
+        })
+    })
 }

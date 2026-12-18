@@ -295,6 +295,7 @@ fn render_general(app: &mut App, ui: &mut Ui<'_>) {
                 ];
                 let startup = crate::ui::components::icon_select(
                     ui,
+                    &mut app.menu,
                     200.,
                     app.config.startup,
                     "startup",

@@ -61,6 +61,21 @@
       另出代码块胶囊 hover 与顶栏 More hover 图目测（`tmp/shots/code-pill*.png`、`topbar-hover.png`）。
     - 伴随修复：源码编辑器光标/IME 绘制与闪烁（`paint_caret` 改以 `Painter::ime()` 聚焦为准，闪烁重绘移到
       `handle_input` 之后；新增 `focused_editor_draws_and_blinks_the_caret` 像素回归；提交 `95393fc`）。
+  - **P3（应用层菜单系统，2026-12-18，分支 `test/cpui-0.4-upgrade`，待所有者验收）**：
+    - 新增 `crates/aimio-app/src/ui/menu_system.rs`（`MenuSystem` 挂 `App::menu`，同一时刻只开一个菜单；
+      `MenuBuilder`/`Item` 声明条目与自定义段；`dropdown`/`context`/`MenuSystem::open_at`；面板用公开 `Ui::overlay`
+      + `Place` 定位 + 全屏透明遮罩接外部点击；Esc/外部点击关闭并归还焦点）与 `ui/menu_row.rs`（自绘菜单行：
+      18px 图标盒、`icons::paint` 1.25 笔画、`nav_fill` 高亮、快捷键/勾选/危险/禁用），测试在
+      `ui/menu_system_tests.rs`（指针选中、禁用不触发、Home/End/Enter、Esc、外部点击不穿透、焦点归还、`Role::Menu`）。
+    - 全量迁移至自研菜单：顶栏「更多」（自定义页宽分段 + 216 固定宽）、顶栏宫格/新建菜单、侧栏行右键菜单、宫格卡片
+      右键/「⋯」菜单（`open_at`）、编辑器右键菜单、设置服务商菜单、`icon_select`/`provider_select` 下拉；删除
+      `workspace/sidebar_row.rs`；应用层不再调用官方 `menu_item`/`dropdown_menu`/`context_menu`/`menu_separator`/
+      `close_popover`/`open_context_menu_at`。
+    - `third_party/cpui/.../ui/menu.rs`、`style.rs`、`ui/popup.rs` 恢复上游 0.4.0 原样：快照补丁 **6 → 3 文件
+      （+141/−4）**（只剩 P4 待删的 `rich.rs`、`ui/rich_text.rs`、`ui/rich_text/tests.rs`）；菜单图标回到 1.25 笔画。
+    - 验收：fmt/clippy/test --workspace（单测 328）/selfcheck --shots（9 图）/check-size/check-secrets 通过；另出
+      `tmp/shots/more-menu.png` 目测面板/分段头部正常。未推送、未合并 main、未升版本。
+    - 已知 flake：`translation_refills_translated_text` 偶发 5s 超时（本轮一次失败后单跑通过）。
 - **cpui 官方优先对齐调研与 Q-161 设计（2026-12-18，无应用行为改动）**：
   - 更正“模型配置面板受 cpui 512 限制”的旧结论：当时只核对了 `Ui::dialog`；官方 0.4.0 另有可设尺寸的
     `Sheet` / `Drawer` / `FloatingPanel` / overlay / 自定义组件；Winc 设置独立窗口默认 800×560（最小 660×480），

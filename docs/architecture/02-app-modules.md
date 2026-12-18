@@ -80,7 +80,7 @@ crates/aimio-app/src/
 ├── ui/                     通用界面基础（不读 App）
 │   ├── tokens.rs           应用主题 token
 │   ├── components.rs · segmented.rs  通用自研容器/行控件（NavRow 等）· 自研分段控件（键盘/aria/disabled）
-│   ├── buttons.rs · icons.rs  自研按钮族（图标/工具条/侧栏开关/胶囊）· 应用层图标绘制（笔画 1.25）
+│   ├── buttons.rs · icons.rs · menu_system.rs  自研按钮族 · 图标绘制 · 菜单/下拉面板（overlay + 遮罩）
 │   └── motion/             动效标准库（不读 App）
 │       ├── mod.rs          时长规格表 + 预设 fold / hover / reveal / fold_vertical
 │       ├── spring.rs       Spring 物理弹簧 + spring_curve
@@ -95,8 +95,7 @@ crates/aimio-app/src/
 │   │   ├── mod.rs          扫描调度、拖宽、同步 sync_to、底部设置
 │   │   ├── model.rs        可见行扁平化（纯逻辑）
 │   │   └── paint.rs · tree.rs  截断文本/折叠箭头原语 · `ui.list`+canvas 行/命中/菜单
-│   ├── sidebar_row.rs · document.rs  行菜单渲染 · 文档状态/打开/切换/未保存事务
-│   ├── document_trail.rs · links.rs  面包屑链（零 UI） · 任务/锚点/相对文档动作
+│   ├── document.rs · document_trail.rs · links.rs  文档状态/打开/切换/未保存事务 · 面包屑链（零 UI） · 任务/锚点/相对文档动作
 │   ├── outline.rs · panes.rs · status_bar.rs  目录面板 · 正文区容器 · 阅读状态栏
 ├── preview/                渲染演化区：块分发 + 各环节（Phase-3 W0 起）
 │   ├── mod.rs

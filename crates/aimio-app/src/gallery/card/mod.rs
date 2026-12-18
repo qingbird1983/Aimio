@@ -98,6 +98,7 @@ fn card_pose(state: &CardSpring) -> FolderPose {
 /// library.rs 也是几何口径(自管命中表,按钮矩形与卡矩形不互斥)。
 /// 弹簧 advance 放在命中层之后、绘制层之前:目标用**本帧**几何悬停,无滞后一帧,
 /// 变化帧即动即 repaint,不依赖下一帧是否存在。
+#[allow(clippy::too_many_arguments)]
 pub(super) fn card_view(
     ui: &mut Ui<'_>,
     card: &Card,
@@ -106,6 +107,7 @@ pub(super) fn card_view(
     reduced: bool,
     buttons: CardButtons,
     thumbs: Option<&mut gallery_thumb::ThumbLayer<'_>>,
+    menus: &mut crate::ui::menu_system::MenuSystem,
 ) -> CardHit {
     let theme = ui.theme();
     let mut pose = FolderPose {
@@ -297,7 +299,7 @@ pub(super) fn card_view(
             let rect = hit.rect();
             (rect.x + rect.w / 2., rect.y + rect.h / 2.)
         });
-        ui.open_context_menu_at(&hit, at);
+        menus.open_at(&hit, at);
     }
     CardHit {
         clicked: hit.clicked() || r.clicked(),
@@ -455,7 +457,17 @@ mod tests {
                     front: None,
                     layers: 0,
                 };
-                let hit = card_view(ui, &card, 200., 240., true, CardButtons::default(), None);
+                let mut menus = crate::ui::menu_system::MenuSystem::default();
+                let hit = card_view(
+                    ui,
+                    &card,
+                    200.,
+                    240.,
+                    true,
+                    CardButtons::default(),
+                    None,
+                    &mut menus,
+                );
                 assert!(hit.new_doc.is_none() && hit.more.is_none());
                 if hit.clicked {
                     self.clicked = true;

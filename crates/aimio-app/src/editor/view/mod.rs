@@ -142,57 +142,61 @@ fn render_source_editor(app: &mut App, ui: &mut Ui<'_>) {
     context_menu(app, ui, &canvas);
 }
 
-/// 编辑器右键菜单（原版四项：加粗 / 行内代码 / 链接 / 选区翻译）。
+enum EditorMenuAction {
+    Bold,
+    Code,
+    Link,
+    Translate,
+}
+
+/// 编辑器右键菜单（加粗 / 行内代码 / 链接 / 选区翻译；P5 再补剪切/复制/粘贴/全选/撤销/重做）。
 fn context_menu(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) {
-    let (bold, code, link) = (
+    let (bold, code, link, translate) = (
         t!("settings-editor-selection-bold"),
         t!("settings-editor-selection-code"),
         t!("settings-editor-selection-link"),
+        t!("settings-translate-selection"),
     );
-    ui.context_menu(canvas).children(|ui| {
-        if crate::shell::menu::shortcut(
-            ui.menu_item(bold).icon(IconName::Bold),
-            &app.config,
-            "bold",
-        )
-        .clicked()
-        {
-            app.toggle_selection_wrap("**");
-            ui.close_popover();
-        }
-        if crate::shell::menu::shortcut(
-            ui.menu_item(code).icon(IconName::Code),
-            &app.config,
-            "inline_code",
-        )
-        .clicked()
-        {
-            app.toggle_selection_wrap("`");
-            ui.close_popover();
-        }
-        if crate::shell::menu::shortcut(
-            ui.menu_item(link).icon(IconName::ExternalLink),
-            &app.config,
-            "link",
-        )
-        .clicked()
-        {
-            app.insert_selection_link();
-            ui.close_popover();
-        }
-        ui.menu_separator();
-        if crate::shell::menu::shortcut(
-            ui.menu_item(t!("settings-translate-selection"))
-                .icon(IconName::Globe),
-            &app.config,
-            "translate_selection",
-        )
-        .clicked()
-        {
-            app.translate_selection(ui);
-            ui.close_popover();
-        }
+    let bold_hint = crate::shell::menu::shortcut_text(&app.config, "bold");
+    let code_hint = crate::shell::menu::shortcut_text(&app.config, "inline_code");
+    let link_hint = crate::shell::menu::shortcut_text(&app.config, "link");
+    let translate_hint = crate::shell::menu::shortcut_text(&app.config, "translate_selection");
+    let chosen = crate::ui::menu_system::context(ui, &mut app.menu, canvas, |m| {
+        use crate::ui::menu_system::Item;
+        m.item(
+            Item::new(bold).icon(IconName::Bold).shortcut_if(bold_hint),
+            EditorMenuAction::Bold,
+        );
+        m.item(
+            Item::new(code).icon(IconName::Code).shortcut_if(code_hint),
+            EditorMenuAction::Code,
+        );
+        m.item(
+            Item::new(link)
+                .icon(IconName::ExternalLink)
+                .shortcut_if(link_hint),
+            EditorMenuAction::Link,
+        );
+        m.separator();
+        m.item(
+            Item::new(translate)
+                .icon(IconName::Globe)
+                .shortcut_if(translate_hint),
+            EditorMenuAction::Translate,
+        );
     });
+    let Some(action) = chosen else {
+        return;
+    };
+    // P3 过渡：菜单行获得焦点后编辑器画布失焦；编辑命令仍按本帧可见编辑器执行。
+    // P5 会改为共享编辑命令层，不再依赖 focused 标记。
+    app.source_editor.focused = true;
+    match action {
+        EditorMenuAction::Bold => app.toggle_selection_wrap("**"),
+        EditorMenuAction::Code => app.toggle_selection_wrap("`"),
+        EditorMenuAction::Link => app.insert_selection_link(),
+        EditorMenuAction::Translate => app.translate_selection(ui),
+    }
 }
 
 #[cfg(test)]

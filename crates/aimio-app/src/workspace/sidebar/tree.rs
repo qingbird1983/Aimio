@@ -144,6 +144,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         dir_count: app.dir_count(),
     };
     let config = &app.config;
+    let menus = &mut app.menu;
     let add_hint =
         crate::shell::shortcuts::tooltip(config, "add_folder", t!("workspace-add-folder"));
     let mut clicks: Vec<RowClick> = Vec::new();
@@ -246,9 +247,11 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         };
         if let Some(target) = target {
             let items = menu::menu_items(&target, &menu_state);
-            ui.context_menu(&response).children(|ui| {
-                crate::workspace::sidebar_row::menu_items(ui, &items, &mut actions, config);
-            });
+            if let Some(action) = crate::ui::menu_system::context(ui, menus, &response, |m| {
+                crate::shell::menu::fill_entries(m, &items, config);
+            }) {
+                actions.push(action);
+            }
         }
     });
     if let Some(snapshotable) = pressed_nav {

@@ -53,6 +53,7 @@ pub(crate) fn render_grid(
     body: f32,
     viewport_h: Option<f32>,
     mut thumbs: Option<&mut thumb::ThumbLayer<'_>>,
+    menus: &mut crate::ui::menu_system::MenuSystem,
 ) {
     if cards.is_empty() {
         ui.column()
@@ -94,6 +95,7 @@ pub(crate) fn render_grid(
                                 false,
                                 CardButtons::for_card(card.dir),
                                 thumbs.as_deref_mut(),
+                                menus,
                             );
                         }
                     });

@@ -208,15 +208,30 @@ pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState) -> Vec<MenuEntr
     items
 }
 
-/// 菜单项右侧的快捷键(动作 id → 当前键位;无该动作时原样返回)。
-pub(crate) fn shortcut<'u, 'a>(
-    item: cpui::Element<'u, 'a, cpui::MenuItem>,
+/// 菜单项右侧的快捷键文本（动作 id → 配置键位的人类可读文本，如 `Ctrl+S`）。
+pub(crate) fn shortcut_text(config: &aimio_config::Config, id: &str) -> Option<String> {
+    crate::shell::shortcuts::hint(config, id).map(|shortcut| shortcut.to_string())
+}
+
+/// 把一组菜单条目（图标 / 禁用 / 危险 / 快捷键 / 分隔线）填入应用层菜单构建器；
+/// 选中值即 `MenuAction`。侧栏、宫格卡片与顶栏宫格动作共用这一份。
+pub(crate) fn fill_entries(
+    builder: &mut crate::ui::menu_system::MenuBuilder<'_, MenuAction>,
+    items: &[MenuEntry],
     config: &aimio_config::Config,
-    id: &str,
-) -> cpui::Element<'u, 'a, cpui::MenuItem> {
-    match crate::shell::shortcuts::hint(config, id) {
-        Some(hint) => item.shortcut(hint),
-        None => item,
+) {
+    for entry in items {
+        let mut item = crate::ui::menu_system::Item::new(aimio_i18n::tr(entry.label))
+            .icon(entry.icon)
+            .disabled(!entry.enabled);
+        if entry.danger {
+            item = item.danger();
+        }
+        item = item.shortcut_if(entry.shortcut.and_then(|id| shortcut_text(config, id)));
+        builder.item(item, entry.action.clone());
+        if entry.divider_after {
+            builder.separator();
+        }
     }
 }
 

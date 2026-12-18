@@ -1,6 +1,6 @@
 # 界面图标标准
 
-- 状态：现行（2026-12-18，Q-161 P2 后）
+- 状态：现行（2026-12-18，Q-161 P3 后菜单自研）
 - 何时读：新增或修改任何 SVG 图标、图标按钮、工具栏、悬停高亮之前；视觉类验收前
 - 关联：[visual-baseline](visual-baseline.md) · [standards/10](../standards/10-ui-delivery.md) · Winc（只参考参数与口径，不搬代码）
 
@@ -68,12 +68,11 @@
 |---|---|---|---|
 | 顶栏 | `toolbar_button`（32 按钮 / 「更多」三点自绘） | 外框 18（字号 + 5）、描边 1.25 | 默认 `muted_foreground`，悬停 `foreground` |
 | 侧栏 | 自研树行 / `nav_row`（设置导航/返回/底部入口） | 外框 18（字号 + 5）、与文字间隔 4、描边 1.25 | 默认 `muted_foreground`，悬停 / 当前 / 选中 `foreground` |
-| 菜单面板 | cpui `menu_item`（右键菜单、卡片三点菜单、顶栏「更多」等，统一 `context_menu` / `dropdown_menu`） | 外框 18（字号 + 5）；当前官方默认描边 1.5（P3 自研菜单后回到 1.25） | 图标默认 `muted_foreground`，悬停 / 聚焦 / 子菜单展开 / 选中（checked、toggled、`icon_lit`）`foreground`；文字保持前景色；危险项文字与图标用 `danger`；勾选标记 `accent` |
+| 菜单面板 | 自研 `ui/menu_system.rs` + `ui/menu_row.rs`（右键菜单、卡片三点菜单、顶栏「更多」、下拉选择等） | 外框 18（字号 + 5）、描边 1.25 | 图标默认 `muted_foreground`，悬停 / 聚焦 / 选中（checked、`icon_lit`）`foreground`；文字保持前景色；危险项文字与图标用 `danger`；勾选标记 `accent` |
 
 - 菜单面板里的自绘例外：`more_menu` 的「文档页宽」标题行图标用 `muted_foreground`；供应商下拉的品牌 logo
   按品牌尺寸规则（16），不属于线性图标。
-- 菜单项图标颜色与尺寸：当前仍由 cpui 本地 `ui/menu.rs` 补丁统一（图标档/浅灰→加深）；P3 自研菜单后
-  改走 `ui::icons::paint` 与本节标准。
+- 菜单项图标统一走 `ui/menu_row.rs`（`icons::paint` 1.25 笔画）与本节标准；不再依赖 cpui 本地 `ui/menu.rs` 补丁（已恢复上游）。
 - 常规文字按钮（取消/保存/更新/连接测试等）直接 `ui.button(...)` 官方默认外观，不另设图标尺寸/颜色。
 
 ## 4. 唯一入口

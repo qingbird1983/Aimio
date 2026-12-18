@@ -21,6 +21,7 @@ pub(crate) use crate::ui::buttons::{icon_button, sidebar_toggle_button, toolbar_
 /// 选项行 = 图标 + 文字,当前项行尾打勾;`key` 用于行悬停状态去重。
 pub(crate) fn icon_select<T: Copy + PartialEq>(
     ui: &mut Ui<'_>,
+    menus: &mut crate::ui::menu_system::MenuSystem,
     width: f32,
     current: T,
     key: &'static str,
@@ -54,55 +55,46 @@ pub(crate) fn icon_select<T: Copy + PartialEq>(
             );
         })
         .1;
-    let mut chosen = None;
-    ui.dropdown_menu(&trigger)
-        .align(cpui::Align::Start)
-        .children(|ui| {
-            // The menu panel adds 4px on each side; hold the rows to the trigger's width.
-            ui.column().w(width - 8.).children(|ui| {
-                for (index, (value, label, icon)) in options.iter().enumerate() {
-                    let row_key = ("icon-select", key, index);
-                    let lit = ui.local_mut(row_key, || false, |state| *state);
-                    let is_current = *value == current;
-                    let row = ui
-                        .row()
-                        .w_fill()
-                        .min_h(30.)
-                        .px(10.)
-                        .gap(8.)
-                        .items_center()
-                        .rounded(6.);
-                    let row = if lit { row.bg(hover) } else { row };
-                    let response = row
-                        .children_with_response(|ui| {
-                            let ink = if lit || is_current {
-                                ui.theme().foreground
-                            } else {
-                                ui.theme().muted_foreground
-                            };
-                            icons::icon(ui, *icon, crate::ui::tokens::ICON_MD, ink);
-                            ui.text(*label).text_size(size).truncate();
-                            ui.spacer();
-                            if is_current {
-                                let ink = ui.theme().foreground;
-                                icons::icon(
-                                    ui,
-                                    cpui::IconName::Check,
-                                    crate::ui::tokens::ICON_SM,
-                                    ink,
-                                );
-                            }
-                        })
-                        .1;
-                    ui.local_mut(row_key, || false, |state| *state = response.hovered());
-                    if response.clicked() {
-                        chosen = Some(*value);
-                        ui.close_popover();
-                    }
+    crate::ui::menu_system::dropdown(ui, menus, &trigger, cpui::Align::Start, |m| {
+        m.width(width);
+        m.custom(move |ui| {
+            for (index, (value, label, icon)) in options.iter().enumerate() {
+                let row_key = ("icon-select", key, index);
+                let lit = ui.local_mut(row_key, || false, |state| *state);
+                let is_current = *value == current;
+                let row = ui
+                    .row()
+                    .w_fill()
+                    .min_h(30.)
+                    .px(10.)
+                    .gap(8.)
+                    .items_center()
+                    .rounded(6.);
+                let row = if lit { row.bg(hover) } else { row };
+                let response = row
+                    .children_with_response(|ui| {
+                        let ink = if lit || is_current {
+                            ui.theme().foreground
+                        } else {
+                            ui.theme().muted_foreground
+                        };
+                        icons::icon(ui, *icon, crate::ui::tokens::ICON_MD, ink);
+                        ui.text(*label).text_size(size).truncate();
+                        ui.spacer();
+                        if is_current {
+                            let ink = ui.theme().foreground;
+                            icons::icon(ui, cpui::IconName::Check, crate::ui::tokens::ICON_SM, ink);
+                        }
+                    })
+                    .1;
+                ui.local_mut(row_key, || false, |state| *state = response.hovered());
+                if response.clicked() {
+                    return Some(*value);
                 }
-            });
-        });
-    chosen
+            }
+            None
+        })
+    })
 }
 
 /// 弹出面板的对齐:按触发器在窗口的横向位置选——靠左向右伸(Start)、靠右向左伸(End)、

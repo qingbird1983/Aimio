@@ -1,7 +1,7 @@
 # 方案：cpui 只作 UI 核心，非常规/难定制控件由 aimio-app 自研
 
 - 状态：已确认并按阶段实施；**P0 完成、P1（NavRow 统一 + 应用层 Segmented）已验收、P2（按钮与图标）已完成
-  （2026-12-18）**，P3~P5 待逐阶段提交/验收
+  （待验收）、P3（应用层菜单系统）已完成（待验收，2026-12-18）**，P4~P5 待逐阶段提交/验收
 - 日期：2026-12-18
 - 关联：[Q-161 方案](q-161-cpui-official-alignment.md) · [research/22](../research/22-cpui-official-alignment.md) ·
   [ADR-0001](../adr/ADR-0001-cpui-replatform.md) · [ADR-0011](../adr/ADR-0011-self-built-source-editor.md) ·
@@ -36,19 +36,19 @@
 - 文档侧栏树（`workspace/sidebar/*`：`ui.list` + canvas 自绘行）、源码编辑器（`editor/*`：canvas + IME，ADR-0011）、
   宫格卡片/缩略图/转场（`gallery/*`）、设置卡片/行容器与主题 token（`ui/components.rs`、`ui/tokens.rs`）。
 
-### 2.2 仍依赖官方组件 / 剩余快照补丁（6 个文件，+200/−10；P2 完成时点）
+### 2.2 仍依赖官方组件 / 剩余快照补丁（3 个文件，+141/−4；P3 完成时点）
 
 | 补丁/依赖 | 应用里实际用到的地方 | 当前性质 | 目标处置（阶段） |
 |---|---|---|---|
 | `ui/rich_text.rs` + `rich.rs` + tests | `preview/` 5 文件 9 处 `ui.rich_text`：正文段落、表格单元格、HTML、代码行、脚注 | 官方缺逐 run 字号/基线/圆角/内边距/边框 | 应用层自研行内文本引擎替换（**P4**），删 3 补丁 |
 | `ui/button.rs` | 24 处 `ui.button(...)`（常规文字按钮）+ 代码块胶囊 6 覆写 | 外观偏好 + 胶囊/工具条覆盖 API | **已完成 P2**：常规按钮恢复官方默认；胶囊/图标/工具条按钮改 `ui/buttons.rs` 自研，补丁已删 |
-| `ui/menu.rs` + `style.rs`（`Style::item`） | 17 处 `ui.menu_item`、5 处 `dropdown_menu`、3 处 `context_menu`；菜单行与设置左导航行高/底色 | 菜单行外观/图标档/`icon_lit`；`Style::item` 行高/底色 | 应用层菜单系统（行/面板/状态/键盘/浮层）替换（**P3**）；`Style::item` 随之删补丁 |
+| `ui/menu.rs` + `style.rs`（`Style::item`） | 17 处 `ui.menu_item`、5 处 `dropdown_menu`、3 处 `context_menu`；菜单行与设置左导航行高/底色 | 菜单行外观/图标档/`icon_lit`；`Style::item` 行高/底色 | **已完成 P3**：应用层 `ui/menu_system.rs` + `ui/menu_row.rs` 替换全部菜单/下拉/右键菜单，补丁已删 |
 | `ui/segmented.rs` | 10 处 `ui.segmented`：顶栏布局、设置主题/侧栏/译文/宽度、更多菜单宽度等 | 标签颜色偏好 | **已完成 P1**：应用层 `ui/segmented.rs` 自研组件替换全部 10 处，补丁已删 |
-| `ui/icon.rs` | 62 处 `ui.icon(...)`（实际调用 21 处）+ 官方控件内部图标 | ≤20px 笔画封顶 1.25px | **已完成 P2**：应用自绘 `ui/icons.rs::paint`（`shapes()`/`placement()` + Painter），补丁已删；官方控件内部图标保持官方默认（18px 线宽 1.5，菜单待 P3 回到 1.25） |
-| `ui/popup.rs`（仅 `open_context_menu_at`） | 宫格卡片右键/装饰层、悬停 More 按钮点开菜单，2 处 | 官方菜单只能在目标自身右键打开 | 应用层菜单状态（**P3**）替代，删补丁 |
+| `ui/icon.rs` | 62 处 `ui.icon(...)`（实际调用 21 处）+ 官方控件内部图标 | ≤20px 笔画封顶 1.25px | **已完成 P2**：应用自绘 `ui/icons.rs::paint`（`shapes()`/`placement()` + Painter），补丁已删；菜单图标 P3 自研后回到 1.25，其余官方控件内部图标保持官方默认（18px 线宽 1.5） |
+| `ui/popup.rs`（仅 `open_context_menu_at`） | 宫格卡片右键/装饰层、悬停 More 按钮点开菜单，2 处 | 官方菜单只能在目标自身右键打开 | **已完成 P3**：应用层 `MenuSystem::open_at` 替代，补丁已删 |
 | `ui/sidebar.rs` | 设置页左侧 8 项导航（原 `ui.sidebar_item`） | 外观/图标档偏好 | **已完成 P1**：统一 `ui/components.rs::nav_row`，补丁已删 |
 | `ui/components.rs::nav_action_row` | 设置返回、文档侧栏底部设置入口 | 自研行但无键盘/读屏语义 | **已完成 P1**：已并入 `nav_row`（`Role::Link`、Enter/Space、焦点环） |
-| 下拉/菜单宿主 | `icon_select` / `provider_select` 触发器自绘，面板借官方 `dropdown_menu`；`more_menu` 头部使用应用层 `segmented` | 自研触发器 + 官方菜单壳 | P3 切应用层菜单系统；下拉/菜单壳替换 |
+| 下拉/菜单宿主 | `icon_select` / `provider_select` 触发器自绘，面板改走应用层 `menu_system`（`MenuBuilder::custom` + 固定宽）；`more_menu` 头部使用应用层 `segmented` | 自研触发器 + 自研菜单壳 | **已完成 P3**：全部迁入 `ui/menu_system.rs`，无官方菜单调用残留 |
 
 ### 2.3 源码编辑器与右键菜单（本次问题专项）
 
@@ -133,7 +133,7 @@ aimio-app
   - 测试：`ui::icons` 3 条单测（线宽封顶/全部图标墨迹/占位控件）；`ui::buttons` Harness 测试（role 名称、
     指针点击、Enter/Space 激活胶囊按钮）；全量测试与 9 张离屏图通过，另出代码块/顶栏 hover 图目测。待所有者验收。
 
-### 3.4 P3：应用层菜单系统
+### 3.4 P3：应用层菜单系统（已完成，2026-12-18 待验收）
 
 - 模块：`ui/menu_system.rs`（或 `ui/menu/`）：
   - `MenuModel`：`MenuEntry`（label/icon/shortcut/checked/toggled/danger/disabled/separator/自定义头部）+ 触发方式
@@ -145,6 +145,21 @@ aimio-app
 - 迁移所有现有菜单：顶栏更多菜单（含宽度分段头部）、卡片右键/More 菜单、侧栏行菜单、编辑器右键菜单、设置服务商菜单、
   `icon_select`/`provider_select` 下拉面板。范围不含子菜单（当前应用未使用）；若未来需要再在模型上扩展。
 - 删除 `ui/menu.rs`、`style.rs`、`popup.rs` 三补丁。
+- **P3 落地记录（2026-12-18）**：
+  - 新增 `crates/aimio-app/src/ui/menu_system.rs`（`MenuSystem` 挂 `App::menu`、`MenuBuilder`、`Item`、`dropdown`/`context`、
+    `MenuSystem::open_at`、`MenuPanelWidget`）与 `ui/menu_row.rs`（`MenuRowWidget`：18px 图标盒、`icons::paint` 1.25 笔画、
+    `nav_fill` 高亮、快捷键/勾选/危险/禁用、`Role::MenuItem` + focusable + keys），测试在 `ui/menu_system_tests.rs`；
+    菜单系统单测覆盖指针选中、禁用不触发、键盘 Home/End/Enter、Esc、外部点击不穿透、焦点归还与 `Role::Menu`。
+  - 全量迁移：`shell/more_menu.rs`（`MenuBuilder::custom` 页宽分段 + 固定 216 宽）、`shell/title_bar.rs`、`shell/menu.rs`
+    （新增 `fill_entries`/`shortcut_text`）、`workspace/sidebar/tree.rs`、`gallery/mod.rs` + `gallery/grid.rs` +
+    `gallery/card/mod.rs` + `gallery/snapshot.rs`、`editor/view/mod.rs`、`settings/settings_provider.rs`、
+    `ui/components.rs::icon_select`、`ui/provider_select.rs::select`、`settings/mod.rs`、`settings/settings_translation.rs`；
+    删除 `workspace/sidebar_row.rs`；应用层已无 `menu_item`/`dropdown_menu`/`context_menu`/`menu_separator`/
+    `close_popover`/`open_context_menu_at` 调用。
+  - `third_party/cpui/.../ui/menu.rs`、`style.rs`、`ui/popup.rs` 恢复上游 0.4.0 原样：快照补丁 **6 → 3 文件（+141/−4）**；
+    菜单图标回到 1.25 笔画。编辑器右键菜单动作在 P3 过渡为执行前临时置 `source_editor.focused = true`，P5 改共享命令层。
+  - 验收：fmt/clippy/test --workspace/selfcheck --shots/check-size/check-secrets 通过；9 张离屏图重出，另出
+    `tmp/shots/more-menu.png` 目测菜单面板/分段头部正常。
 
 ### 3.5 P4：预览行内富文本引擎
 
@@ -173,7 +188,7 @@ aimio-app
 | P0 | 冻结：不再加控件样式补丁；确认本方案；决定 `4f7fb2d` 保留或回退 | 无 | 所有者确认方案 |
 | P1 **（已完成）** | `NavRow` 统一（含设置导航/返回/底部入口）+ 应用层 `Segmented` 替换 10 处 | `ui/segmented.rs`（`ui/sidebar.rs` 已删） | Harness 指针/键盘/aria/禁用 + `sidebar_standard` + shots |
 | P2 **（已完成，待验收）** | 自研 `PillButton`/`IconButton`/`ToolbarButton` + 应用图标绘制；常规按钮走官方默认 | `ui/button.rs`、`ui/icon.rs`（已删，补丁 8→6 文件 +200/−10） | `ui::icons`/`ui::buttons` 单测（角色名称/点击/键盘/线宽）+ 代码块/顶栏截图目测 |
-| P3 | 应用层菜单系统（模型/面板/行/状态）+ 迁移全部 17 menu_item/5 dropdown/3 context/编辑器/更多菜单/下拉选择 | `ui/menu.rs`、`style.rs`、`ui/popup.rs` | 键盘上下/Enter/Esc/外部点击/焦点归还/禁用/aria + 菜单截图 |
+| P3 **（已完成，待验收）** | 应用层菜单系统（模型/面板/行/状态）+ 迁移全部 17 menu_item/5 dropdown/3 context/编辑器/更多菜单/下拉选择 | `ui/menu.rs`、`style.rs`、`ui/popup.rs`（已删，补丁 6→3 文件 +141/−4） | 键盘上下/Enter/Esc/外部点击/焦点归还/禁用/aria + 菜单截图 |
 | P4 | 自研行内富文本引擎替换 9 处 `ui.rich_text` | `rich.rs`、`ui/rich_text.rs`、`ui/rich_text/tests.rs` | 折行/链接/选区/双向/上下标/kbd/表格/脚注测试 + 全页面 shots |
 | P5 | 编辑器共享编辑命令 + 右键菜单补齐（剪切/复制/粘贴/全选/撤销/重做 + 现有项） | 无（依赖 P3 菜单） | 右键菜单/只读/剪贴板/快捷键单测 |
 
@@ -199,4 +214,4 @@ aimio-app
 
 - 2026-12-18：所有者确认按本方案作为 Q-161 后续正式实施设计（P0→P5），并保留 `4f7fb2d` 设置页左导航自研作为 P1 起点。
 - 常规文字按钮接受官方默认外观；P3 菜单自研；P4 行内富文本与 P5 编辑器右键菜单纳入同一计划。
-- 每阶段单独提交、单独验收；P1 已验收（2026-12-18 所有者“其它通过”），P2 已提交待验收；P3 开始前按同一流程继续。
+- 每阶段单独提交、单独验收；P1 已验收（2026-12-18 所有者“其它通过”），P2 已提交待验收；P3 已完成待验收，继续按同一流程推进 P4/P5。

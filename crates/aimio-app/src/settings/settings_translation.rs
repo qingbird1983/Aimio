@@ -167,9 +167,14 @@ fn free_source_row(app: &mut App, ui: &mut Ui<'_>) {
         })
         .collect();
     setting_row(ui, label, desc, |ui| {
-        if let Some(value) =
-            crate::ui::provider_select::select(ui, 200., Some(current.as_str()), &options, "")
-        {
+        if let Some(value) = crate::ui::provider_select::select(
+            ui,
+            &mut app.menu,
+            200.,
+            Some(current.as_str()),
+            &options,
+            "",
+        ) {
             app.config.features.translation.free_source = Some(value);
             save_config(app);
         }
@@ -206,7 +211,9 @@ fn provider_row(app: &mut App, ui: &mut Ui<'_>) {
         } else {
             Some(current.as_str())
         };
-        if let Some(value) = crate::ui::provider_select::select(ui, 220., selection, &options, "") {
+        if let Some(value) =
+            crate::ui::provider_select::select(ui, &mut app.menu, 220., selection, &options, "")
+        {
             let first = app
                 .config
                 .provider(&value)

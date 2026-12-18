@@ -234,6 +234,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                         reduced,
                                         CardButtons::for_card(slot.card.dir),
                                         Some(&mut layer),
+                                        &mut app.menu,
                                     );
                                     // 转场意图:按住卡片登记(帧首先捕获旧画面;§7.1)。
                                     // 文件夹导航与文档打开统一只旧画面淡出（目标页实时渲染）：
@@ -275,19 +276,20 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                         && more.clicked()
                                     {
                                         let rect = more.rect();
-                                        ui.open_context_menu_at(
+                                        app.menu.open_at(
                                             &hit.hit,
                                             (rect.x + rect.w / 2., rect.y + rect.h / 2.),
                                         );
                                     }
                                     // 菜单挂在卡本体上、每帧声明:鼠标移到菜单时按钮随悬停回落
-                                    // 或消失,菜单仍可操作;右键打开由 context_menu 自己识别。
+                                    // 或消失,菜单仍可操作;右键/「⋯」打开由卡片命中层登记。
                                     show_card_menu(
                                         ui,
                                         &app.config,
                                         card_menu_target(&slot.card),
                                         MenuState { dir_count },
                                         &hit.hit,
+                                        &mut app.menu,
                                         &mut actions,
                                     );
                                 });
@@ -357,38 +359,22 @@ fn card_menu_target(card: &Card) -> MenuTarget {
 }
 
 /// 渲染一张卡的上下文菜单(卡本体右键与「⋯」按钮同一份菜单)。
+#[allow(clippy::too_many_arguments)]
 fn show_card_menu(
     ui: &mut Ui<'_>,
     config: &aimio_config::Config,
     target: MenuTarget,
     state: MenuState,
     response: &cpui::Response,
+    menus: &mut crate::ui::menu_system::MenuSystem,
     actions: &mut Vec<MenuAction>,
 ) {
-    ui.context_menu(response).children(|ui| {
-        for item in menu::menu_items(&target, &state) {
-            let element = ui.menu_item(aimio_i18n::tr(item.label)).icon(item.icon);
-            let element = match item
-                .shortcut
-                .and_then(|id| crate::shell::shortcuts::hint(config, id))
-            {
-                Some(hint) => element.shortcut(hint),
-                None => element,
-            };
-            let element = if item.danger {
-                element.danger()
-            } else {
-                element
-            };
-            let element = element.disabled(!item.enabled);
-            if element.clicked() {
-                actions.push(item.action);
-            }
-            if item.divider_after {
-                ui.menu_separator();
-            }
-        }
-    });
+    let items = menu::menu_items(&target, &state);
+    if let Some(action) = crate::ui::menu_system::context(ui, menus, response, |m| {
+        crate::shell::menu::fill_entries(m, &items, config);
+    }) {
+        actions.push(action);
+    }
 }
 
 /// 宫格面包屑(顶栏):目录栈链,点某一级回到该目录。

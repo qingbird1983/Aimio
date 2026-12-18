@@ -2285,17 +2285,13 @@ impl Style {
     /// assert_eq!(hovered.min_height, theme.row_height);
     /// ```
     pub fn item(theme: &Theme, lit: f32) -> Style {
-        // 只有交互时才有底色:lit=0 完全透明,未悬停的行不带一层“暗影”。
-        // 高亮高 28、上下各留 1,相邻高亮之间正好 2px。
-        let fill = theme.foreground.alpha(0.072 * lit);
         Style::row()
             .w_fill()
-            .min_h(theme.row_height - 2.)
-            .my(1.)
+            .min_h(theme.row_height)
             .gap(8)
             .px(ITEM_PADDING)
             .rounded(theme.radius_sm)
-            .bg(fill)
+            .bg(theme.muted.alpha(lit))
     }
 
     /// Fades the subtree when `disabled`, as every disabled widget looks.

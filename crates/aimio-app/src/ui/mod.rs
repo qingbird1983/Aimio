@@ -5,6 +5,8 @@
 pub(crate) mod buttons;
 pub(crate) mod components;
 pub(crate) mod icons;
+pub(crate) mod menu_row;
+pub(crate) mod menu_system;
 pub(crate) mod motion;
 pub(crate) mod provider_logo;
 pub(crate) mod provider_select;

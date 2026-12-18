@@ -93,8 +93,6 @@ pub(super) struct MenuRow {
     /// A second, quieter line under the text.
     pub(super) description: Option<Range<u32>>,
     pub(super) icon: Option<IconSource>,
-    /// Local aimio-md patch: draw the icon in the foreground at rest (active/selected item).
-    pub(super) icon_lit: bool,
     pub(super) shortcut: Option<Shortcut>,
     pub(super) danger: bool,
     pub(super) action: Option<ActionKey>,
@@ -358,21 +356,7 @@ impl<'a> Ui<'a> {
         }
         let lit = response.hovered || focused || row.submenu == Some(true);
         let hover = ui.ctx.animate(id, 0, if lit { 1.0 } else { 0.0 });
-        let color = if row.danger {
-            t.danger
-        } else {
-            // Local aimio-md patch: menu items read as body ink; hover shows on the row fill.
-            t.foreground
-        };
-        // Local aimio-md patch: menu icons rest muted and turn to ink on hover, focus, an open
-        // submenu, or selection (checked/toggled/icon_lit); danger items keep the danger color.
-        let selected = row.icon_lit || row.checked == Some(true) || row.toggled == Some(true);
-        let icon_hot = hover.max(if selected { 1.0 } else { 0.0 });
-        let icon_color = if row.danger {
-            t.danger
-        } else {
-            t.muted_foreground.mix(t.foreground, icon_hot)
-        };
+        let color = if row.danger { t.danger } else { t.foreground };
         let mut style = Style::item(&t, hover).dimmed(&t, disabled);
         if row.description.is_some() {
             // Two lines need room above and below that one line gets from the row height.
@@ -384,12 +368,10 @@ impl<'a> Ui<'a> {
             ui.ctx.menu_items.push((id, node));
         }
         ui.nested(id, |ui| {
-            // Local aimio-md patch: 18px icon box (visible ~13.5px), same scale as top bar and
-            // sidebar navigation icons.
-            let icon_size = t.font_size + 5.0;
+            let icon_size = t.font_size + 2.0;
             if let Some(icon) = row.icon {
                 ui.menu_icons.1 = true;
-                ui.icon_slot(&icon, icon_size, icon_color);
+                ui.icon_slot(&icon, icon_size, color);
             } else if ui.menu_icons.0 {
                 ui.leaf(
                     Style::default().w(icon_size).h(icon_size),
@@ -418,12 +400,7 @@ impl<'a> Ui<'a> {
             }
             if row.submenu.is_some() {
                 ui.leaf(Style::default().w(SHORTCUT_GAP), (0.0, 0.0), Content::Box);
-                // Local aimio-md patch: the submenu arrow follows the menu icon color rule.
-                let c = ARROW / 2.0;
-                ui.canvas(ARROW, ARROW).paint(move |p| {
-                    p.line((c - 2.0, c - 4.0), (c + 2.0, c), 1.25, icon_color);
-                    p.line((c + 2.0, c), (c - 2.0, c + 4.0), 1.25, icon_color);
-                });
+                ui.chevron(ARROW, 0.0);
                 ui.part_of_parent();
             }
             // An item switched off keeps the room of its check, so that nothing moves.
@@ -674,11 +651,6 @@ impl Element<'_, '_, MenuItem> {
     /// ```
     pub fn icon(self, icon: impl Into<IconSource>) -> Self {
         self.with(|m| m.row.icon = Some(icon.into()))
-    }
-
-    /// Local aimio-md patch: an active/selected item whose icon stays in the foreground at rest.
-    pub fn icon_lit(self) -> Self {
-        self.with(|m| m.row.icon_lit = true)
     }
 
     /// Shows the keyboard shortcut of the same command at the end of the item. It does not

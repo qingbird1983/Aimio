@@ -59,7 +59,15 @@ fn render_providers(app: &mut App, ui: &mut Ui<'_>) {
         ui.column().w_fill().gap(8.).children(|ui| {
             for provider in providers {
                 card(ui, |ui| {
-                    row(ui, provider, &mut edit, &mut remove, &mut toggle, &mut test);
+                    row(
+                        ui,
+                        &mut app.menu,
+                        provider,
+                        &mut edit,
+                        &mut remove,
+                        &mut toggle,
+                        &mut test,
+                    );
                 });
             }
         });
@@ -90,6 +98,7 @@ fn render_providers(app: &mut App, ui: &mut Ui<'_>) {
 /// 一个服务卡:logo 24 / 名称 + 摘要 / 开关 / ⋯(原版 h_flex:min_h 62、gap 12、px 16)。
 fn row(
     ui: &mut Ui<'_>,
+    menus: &mut crate::ui::menu_system::MenuSystem,
     provider: &ProviderProfile,
     edit: &mut Option<String>,
     remove: &mut Option<String>,
@@ -156,25 +165,33 @@ fn row(
             let edit_label = t!("settings-provider-edit");
             let test_label = t!("settings-test-connection");
             let delete = t!("settings-remove-folder");
-            ui.dropdown_menu(&trigger).children(|ui| {
-                if ui.menu_item(edit_label).icon(IconName::Edit).clicked() {
-                    *edit = Some(id.clone());
-                    ui.close_popover();
-                }
-                if ui.menu_item(test_label).icon(IconName::Play).clicked() {
-                    *test = Some(test_target.clone());
-                    ui.close_popover();
-                }
-                if ui
-                    .menu_item(delete)
-                    .icon(IconName::Trash)
-                    .danger()
-                    .clicked()
-                {
-                    *remove = Some(id.clone());
-                    ui.close_popover();
-                }
-            });
+            enum ProviderMenu {
+                Edit,
+                Test,
+                Delete,
+            }
+            let chosen =
+                crate::ui::menu_system::dropdown(ui, menus, &trigger, cpui::Align::Start, |m| {
+                    use crate::ui::menu_system::Item;
+                    m.item(
+                        Item::new(edit_label).icon(IconName::Edit),
+                        ProviderMenu::Edit,
+                    );
+                    m.item(
+                        Item::new(test_label).icon(IconName::Play),
+                        ProviderMenu::Test,
+                    );
+                    m.item(
+                        Item::new(delete).icon(IconName::Trash).danger(),
+                        ProviderMenu::Delete,
+                    );
+                });
+            match chosen {
+                Some(ProviderMenu::Edit) => *edit = Some(id.clone()),
+                Some(ProviderMenu::Test) => *test = Some(test_target.clone()),
+                Some(ProviderMenu::Delete) => *remove = Some(id.clone()),
+                None => {}
+            }
         });
 }
 

@@ -25,7 +25,6 @@ mod scroll_persist_tests;
 pub(crate) mod scroll_sync;
 pub(crate) mod section;
 pub(crate) mod sidebar;
-pub(crate) mod sidebar_row;
 pub(crate) mod status_bar;
 
 use std::collections::HashSet;

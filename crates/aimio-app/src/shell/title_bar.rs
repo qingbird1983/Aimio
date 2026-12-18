@@ -297,33 +297,12 @@ fn gallery_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let dir_count = app.dir_count();
     let target = crate::shell::menu::MenuTarget::Folder(dir);
     let state = crate::shell::menu::MenuState { dir_count };
-    let mut actions: Vec<crate::shell::menu::MenuAction> = Vec::new();
+    let items = crate::shell::menu::menu_items(&target, &state);
     let config = &app.config;
-    ui.dropdown_menu(&trigger).align(align).children(|ui| {
-        for entry in crate::shell::menu::menu_items(&target, &state) {
-            let element = ui.menu_item(aimio_i18n::tr(entry.label)).icon(entry.icon);
-            let element = match entry
-                .shortcut
-                .and_then(|id| crate::shell::shortcuts::hint(config, id))
-            {
-                Some(hint) => element.shortcut(hint),
-                None => element,
-            };
-            let element = if entry.danger {
-                element.danger()
-            } else {
-                element
-            };
-            let element = element.disabled(!entry.enabled);
-            if element.clicked() {
-                actions.push(entry.action.clone());
-            }
-            if entry.divider_after {
-                ui.menu_separator();
-            }
-        }
+    let chosen = crate::ui::menu_system::dropdown(ui, &mut app.menu, &trigger, align, |m| {
+        crate::shell::menu::fill_entries(m, &items, config);
     });
-    for action in actions {
+    if let Some(action) = chosen {
         app.menu_action(action, ui);
     }
 }
