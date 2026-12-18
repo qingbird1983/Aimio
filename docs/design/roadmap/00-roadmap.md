@@ -26,13 +26,13 @@
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
 | Phase-8 侧栏分组与右栏强绑定 | 主页/资料库内置分组、自研侧栏树、分组↔右栏强绑定与入口显隐 | 进行中（2026-12-17 首切片已由所有者验收通过；剩余布局视觉精修、50k 性能实测、阶段报告，待所有者安排；只读模式与权限门禁按裁决延后至知识库阶段；[方案](../plans/phase-8-sidebar-sections.md) / [设计稿](../specs/phase-8/00-sidebar-sections.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
-| Q-163 修复审计 23 | 修复 [research/23](../research/23-ponytail-audit-2026-12-18.md) 全部 13 项：图片缓存同帧多图/远程超预算、大小写路径迁移、扫描深度上限、行内文本 Ctrl+A 与重复段落选区、首帧配置规范化零 IO、缩略任务预算无 stat、Mermaid 节点上限、URL query/fragment 重定向、菜单撤销重做跟随与 Lean 清理；交付形态 = 源码修复 + 回归测试；自验 = fmt/clippy/test/selfcheck/check-size/check-secrets | 进行中（2026-12-18 AI 侧修复完成、回归测试与门禁全过；待所有者验收） |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿与 git 历史）
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
 | Q-162 顶栏/视图模式冻结口径与分隔线 | ✅ 2026-12-18 验收通过：分栏/源码冻结页宽四档、源码冻结翻译按钮与快捷键、查找/替换快捷键按编辑器可见门控；源码/分栏顶栏底发丝线（预览不加）；验收后重建安装版（0.1.0 未升） |
+| Q-163 修复审计 23 | ✅ 2026-12-18 验收通过：审计 23 全部 13 项修复并补回归测试（图片缓存同帧多图/远程超预算、大小写路径迁移、扫描深度上限、行内文本选区、首帧规范化零 IO、宫格任务预算无 stat、Mermaid 节点上限、重定向解析、菜单撤销重做跟随、Lean 清理）；验收后重建安装版（0.1.0 未升）；[调研](../research/23-ponytail-audit-2026-12-18.md) |
 | Q-161 cpui 官方优先对齐 + 自研收敛 | ✅ 2026-12-18 验收通过：W2 文件对话框 `rfd` + W3 部分、P1~P5 全部落地（NavRow/Segmented、自绘按钮与图标、应用层菜单、行内富文本、编辑器共享命令与右键菜单）；快照补丁归零、合入本地 `main`；W3 剩余与 W4/W5 未启动，按需另立；[调研](../research/22-cpui-official-alignment.md) / [方案](../plans/q-161-cpui-official-alignment.md) / [系统方案](../plans/q-161-ui-core-and-self-built-controls.md) / [ADR-0012](../adr/ADR-0012-file-dialogs-via-rfd.md) |
 | Q-160 cpui 0.4.0 升级验证 | ✅ 2026-12-18 合入本地 `main`（未推送）：`third_party/cpui` 0.4.0 与 crates.io 逐文件一致（0 补丁）；[调研](../research/21-cpui-0.4-upgrade-evaluation.md) / [快照来源](../../../third_party/cpui/AIMIO-MD-SNAPSHOT.md) |
 | Q-159 审计 20 修复 | ✅ 2026-12-18 验收通过：20 项全修并补齐回归测试；[调研](../research/20-ponytail-audit-2026-12-18.md) |
@@ -106,6 +106,7 @@
 | 权限 | **两仓库类分组的权限与 Git 管理** | 未开始；Phase-8 仅预留权限扩展位，不预埋 Git 能力 |
 | 治理 | i18n 宏级 CI 消费检查（未消费 key 自动发现） | 未实现；先于远端 CI 评估静态检查方案 |
 | 测试 | `thumbnail_image_area_still_clicks_open_the_document` 并行偶发失败 | 待查：`cargo test --workspace --locked` 偶发失败、单跑通过；查并行共享状态/竞态（2026-12-18 记录） |
+| 代码卫生 | 全仓重复代码 / 长函数与死状态清理（静态扫描） | 未开始；2026-12-18 检查发现：`workspace/panes.rs` 与 `translate/translate_view.rs` 滚动跳跃状态机/缓存 take-restore 重复；`mermaid/{class,er}.rs` 与 `mermaid/parse/{class,er}.rs` 布局/解析重复；`aimio-translate/free/{google,microsoft}.rs` provider 样板重复；`examples/perf*.rs` 采样重复；`too_many_lines` 64 处（`mermaid/sequence.rs` 512 行、`flow/graph.rs` 416 行等）、`cognitive_complexity` 10 处；`redundant_clone` 71 处提示；`math/inline_source::tokenize` 仅测试使用、`ConfigV1.version` 未读、`rail_*` 配置仅测试引用。建议分批 Q 任务提取共享 helper 并在评估后再删字段 |
 | 清理 | Phase-1 §10 卸载式清理核验（安装/卸载残留） | 未验证：安装版已落地（Q-155），待安排实机卸载/重装核验 |
 
 ### 3.2 部分实现（已有基础，缺后续）
