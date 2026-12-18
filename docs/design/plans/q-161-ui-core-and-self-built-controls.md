@@ -1,8 +1,8 @@
 # 方案：cpui 只作 UI 核心，非常规/难定制控件由 aimio-app 自研
 
 - 状态：已确认并按阶段实施；**P0 完成、P1（NavRow 统一 + 应用层 Segmented）已验收、P2（按钮与图标）已完成
-  （待验收）、P3（应用层菜单系统）已完成（待验收）、P4（自研行内富文本）已完成（待验收，2026-12-18）**，
-  P5 待提交/验收
+  （待验收）、P3（应用层菜单系统）已完成（待验收）、P4（自研行内富文本）已完成（待验收）、P5（编辑器共享编辑命令 +
+  右键菜单）已完成（待验收，2026-12-18）**；全部阶段已提交，待所有者验收
 - 日期：2026-12-18
 - 关联：[Q-161 方案](q-161-cpui-official-alignment.md) · [research/22](../research/22-cpui-official-alignment.md) ·
   [ADR-0001](../adr/ADR-0001-cpui-replatform.md) · [ADR-0011](../adr/ADR-0011-self-built-source-editor.md) ·
@@ -158,7 +158,7 @@ aimio-app
     删除 `workspace/sidebar_row.rs`；应用层已无 `menu_item`/`dropdown_menu`/`context_menu`/`menu_separator`/
     `close_popover`/`open_context_menu_at` 调用。
   - `third_party/cpui/.../ui/menu.rs`、`style.rs`、`ui/popup.rs` 恢复上游 0.4.0 原样：快照补丁 **6 → 3 文件（+141/−4）**；
-    菜单图标回到 1.25 笔画。编辑器右键菜单动作在 P3 过渡为执行前临时置 `source_editor.focused = true`，P5 改共享命令层。
+    菜单图标回到 1.25 笔画。编辑器右键菜单动作在 P3 曾过渡为执行前临时置 `source_editor.focused = true`，P5 已改共享命令层并移除。
   - 验收：fmt/clippy/test --workspace/selfcheck --shots/check-size/check-secrets 通过；9 张离屏图重出，另出
     `tmp/shots/more-menu.png` 目测菜单面板/分段头部正常。
 
@@ -202,6 +202,29 @@ aimio-app
 - 右键菜单项（应用层 `MenuRow`）：撤销/重做（看可用栈）、剪切/复制（有选区且可写/可读）、粘贴（可写且剪贴板有文本或允许尝试）、
   全选、分隔、粗体/行内代码/链接、翻译选区；右键保留选区/移动光标规则沿用现有逻辑。
 - 新增 Harness 测试：右键菜单条目/禁用态、执行后编辑内容与剪贴板输出、只读文档禁用、键盘快捷键同路径回归。
+- **P5 落地记录（2026-12-18）**：
+  - 新增 `crates/aimio-app/src/editor/commands.rs`：`EditorCommand`（Cut/Copy/Paste/SelectAll/Undo/Redo/Bold/Code/Link/
+    Translate）与 `App::run_editor_command(ui, command, pasted)`——集中门控 `available`（运行中/只读、选区、撤销/重做栈、
+    翻译 inflight）与执行（`ui.copy_text`、`ui.clipboard_text()`/IME 粘贴文本、`editor_replace`、`wrap_plan`/`link_plan`、
+    选区恢复、dirty 刷新、选区翻译后台任务）；`EditorState::can_undo/can_redo`。
+  - 键盘路径（`editor/view/input.rs`）：`Key::Undo/Redo/Copy/Cut/SelectAll` 与 IME 粘贴统一走 `run_editor_command`；
+    `editor/editor_commands.rs` 的全局快捷键包装（`toggle_selection_wrap`/`insert_selection_link`/`translate_selection`）
+    保留聚焦门控并委托到共享命令层（`wrap_selection`/`link_selection`）；移除全局快捷键与菜单两份逻辑。
+  - 编辑器右键菜单（`editor/view/mod.rs::context_menu`）补全为：撤销/重做、剪切/复制/粘贴/全选、加粗/行内代码/插入链接、
+    翻译选区；各项由 `EditorCommand::available` 驱动禁用态，图标 `Undo/Redo/Scissors/Copy/Clipboard/SquareCheck/...`，
+    快捷键提示 `Ctrl+Z`/`Ctrl+Shift+Z`/`Ctrl+X`/`Ctrl+C`/`Ctrl+V`/`Ctrl+A`；去掉 P3 过渡的 `source_editor.focused = true`
+    hack（菜单关闭时由 P3 `MenuSystem` 把焦点归还编辑器画布）。新增 i18n 文案 `menu-undo`/`menu-redo`/`menu-cut`/
+    `menu-copy`/`menu-paste`（zh-CN + en-US）。
+  - 修复：编辑器 `handle_input` 的鼠标按下开始选区改为检查 `canvas.pressed()`（画布自身接到按下），否则点击覆盖在
+    画布上的菜单项时会把选区折叠成光标（菜单存在于画布上方时必须按命中目标判断）。
+  - 测试：`editor::commands` 3 条单测（可用性/只读/运行中、包裹选区与恢复、粘贴换行与替换选区）；新增
+    `crates/aimio-app/tests/editor_menu.rs` 3 条 Harness 测试（菜单条目/禁用态/复制/剪切/撤销/重做/全选/焦点归还、
+    加粗/行内代码/链接经菜单执行并保持选区、键盘 Ctrl+C/X/Z/Y 与输入同路径）；既有 `source_editor`/`layout`
+    `editor_context_menu_offers_selection_commands` 等全量通过。fmt/clippy/test --workspace/selfcheck --shots/
+    check-size/check-secrets 通过。
+  - 说明：离屏 Harness 的 `ui.clipboard_text()` 回退到系统剪贴板（cpui offscreen 平台行为），菜单粘贴的跨帧读剪贴板
+    不在 Harness 断言（`paste_text` 已单测；剪贴板输出由 Copy/Cut 测试覆盖）；只读/运行中禁用由命令层单测覆盖
+    （菜单禁用态与其共用 `EditorCommand::available`）。
 
 ## 4. 阶段计划与完成定义
 
@@ -212,7 +235,7 @@ aimio-app
 | P2 **（已完成，待验收）** | 自研 `PillButton`/`IconButton`/`ToolbarButton` + 应用图标绘制；常规按钮走官方默认 | `ui/button.rs`、`ui/icon.rs`（已删，补丁 8→6 文件 +200/−10） | `ui::icons`/`ui::buttons` 单测（角色名称/点击/键盘/线宽）+ 代码块/顶栏截图目测 |
 | P3 **（已完成，待验收）** | 应用层菜单系统（模型/面板/行/状态）+ 迁移全部 17 menu_item/5 dropdown/3 context/编辑器/更多菜单/下拉选择 | `ui/menu.rs`、`style.rs`、`ui/popup.rs`（已删，补丁 6→3 文件 +141/−4） | 键盘上下/Enter/Esc/外部点击/焦点归还/禁用/aria + 菜单截图 |
 | P4 **（已完成，待验收）** | 自研 `preview/inline_text/` 行内富文本引擎替换 9 处 `ui.rich_text` | `rich.rs`、`ui/rich_text.rs`、`ui/rich_text/tests.rs`（已删，补丁 **3→0** 文件） | 折行/链接/选区/双向/上下标/kbd/表格/脚注测试（9 条新增 + 全量）+ 全页面 shots |
-| P5 | 编辑器共享编辑命令 + 右键菜单补齐（剪切/复制/粘贴/全选/撤销/重做 + 现有项） | 无（依赖 P3 菜单） | 右键菜单/只读/剪贴板/快捷键单测 |
+| P5 **（已完成，待验收）** | 编辑器共享编辑命令 + 右键菜单补齐（剪切/复制/粘贴/全选/撤销/重做 + 现有项） | 无（依赖 P3 菜单） | 右键菜单/只读/剪贴板/快捷键单测（`editor::commands` 3 + `tests/editor_menu.rs` 3 + 既有全量） |
 
 **完成定义**：`third_party/cpui/` 只剩干净上游 0.4.0（0 个本地补丁文件，或最多一个已登记退出条件的上游内核 API 临时补丁）；
 后续升级 = 替换快照 + 跑门禁，不再手工重放样式 diff；所有自研控件有键盘/读屏/禁用契约测试。
@@ -236,4 +259,4 @@ aimio-app
 
 - 2026-12-18：所有者确认按本方案作为 Q-161 后续正式实施设计（P0→P5），并保留 `4f7fb2d` 设置页左导航自研作为 P1 起点。
 - 常规文字按钮接受官方默认外观；P3 菜单自研；P4 行内富文本与 P5 编辑器右键菜单纳入同一计划。
-- 每阶段单独提交、单独验收；P1 已验收（2026-12-18 所有者“其它通过”），P2/P3/P4 已完成并提交、待验收；继续按同一流程推进 P5。
+- 每阶段单独提交、单独验收；P1 已验收（2026-12-18 所有者“其它通过”），P2/P3/P4/P5 已完成并提交、待验收。

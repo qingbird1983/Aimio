@@ -135,7 +135,7 @@ crates/aimio-app/src/
 │   └── body_width.rs       正文列宽四档（像素只在 UI 层）
 ├── editor/                 自研源码编辑器（Phase-9：model/layout/highlight/view）与编辑命令
 │   ├── mod.rs              App 编辑替换统一入口（刷新 dirty）；model_tests.rs 单测
-│   ├── editor_commands.rs  选区命令 + 选区翻译
+│   ├── editor_commands.rs · commands.rs  选区命令/包裹链接计划（快捷键门控）与共享编辑命令层（P5：键盘/右键菜单统一门控与执行）
 │   └── find_replace.rs     查找替换（匹配逻辑 + 查找条）
 ├── translate/              翻译流程与视图
 │   ├── mod.rs              单元/缓存/会话编排

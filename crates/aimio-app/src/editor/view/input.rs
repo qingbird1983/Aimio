@@ -176,7 +176,8 @@ pub(crate) fn handle_input(app: &mut App, ui: &mut Ui<'_>, canvas: &Response, vi
 
     // 鼠标：按下聚焦并定位 / 开始拖拽；按住移动扩选；松开结束。
     if let Some(pt) = pointer {
-        if pressed && inside(pt, rect) {
+        // 只有画布本身接到这次按下（未被菜单/浮层盖住）才开始定位/拖选。
+        if pressed && canvas.pressed() && inside(pt, rect) {
             ui.focus(canvas);
             app.source_editor.focused = true;
             let pos = hit(app, ui, view, pt, rect);
@@ -224,20 +225,23 @@ pub(crate) fn handle_input(app: &mut App, ui: &mut Ui<'_>, canvas: &Response, vi
         app.source_editor.focused = true;
     }
 
-    let mut copied: Option<String> = None;
     let mut clear_focus = false;
     if focused {
+        use crate::editor::commands::EditorCommand;
         // 1. 提交文本 / 粘贴（IME 组合见视图绘制；此处只取已提交文本）。
+        //    粘贴走共享命令层（与右键菜单「粘贴」同一实现）。
         let incoming = ui
             .ime_on(canvas)
             .map(|ime| (ime.text().to_owned(), ime.pasted()));
         if let Some((raw, pasted)) = incoming
             && !raw.is_empty()
-            && !readonly
         {
-            let text = normalize_newlines(&raw);
-            let join = if pasted { Join::Never } else { Join::Typing };
-            insert_text(app, &text, join);
+            if pasted {
+                app.run_editor_command(ui, EditorCommand::Paste, Some(&raw));
+            } else if !readonly {
+                let text = normalize_newlines(&raw);
+                insert_text(app, &text, Join::Typing);
+            }
         }
         // 2. 按键序列（按到达顺序处理）。
         let keys: Vec<Key> = ui.input().keys.clone();
@@ -265,28 +269,21 @@ pub(crate) fn handle_input(app: &mut App, ui: &mut Ui<'_>, canvas: &Response, vi
                 Key::Enter if !readonly => {
                     insert_text(app, "\n", Join::Typing);
                 }
-                Key::Undo if !readonly => {
-                    app.source_editor.undo(&mut app.editor);
+                Key::Undo => {
+                    app.run_editor_command(ui, EditorCommand::Undo, None);
                 }
-                Key::Redo if !readonly => {
-                    app.source_editor.redo(&mut app.editor);
+                Key::Redo => {
+                    app.run_editor_command(ui, EditorCommand::Redo, None);
                 }
                 Key::Copy => {
-                    let selection = app.source_editor.cursor.selection();
-                    if !selection.is_empty() {
-                        copied = app.editor.get(selection).map(str::to_owned);
-                    }
+                    app.run_editor_command(ui, EditorCommand::Copy, None);
                 }
-                Key::Cut if !readonly => {
-                    let selection = app.source_editor.cursor.selection();
-                    if !selection.is_empty() {
-                        copied = app.editor.get(selection.clone()).map(str::to_owned);
-                        let state = &mut app.source_editor;
-                        let text = &mut app.editor;
-                        state.replace(text, selection, "", Join::Never);
-                    }
+                Key::Cut => {
+                    app.run_editor_command(ui, EditorCommand::Cut, None);
                 }
-                Key::SelectAll => app.source_editor.select(0..app.editor.len()),
+                Key::SelectAll => {
+                    app.run_editor_command(ui, EditorCommand::SelectAll, None);
+                }
                 Key::Left | Key::Right => {
                     let right = key == Key::Right;
                     let state = &mut app.source_editor;
@@ -347,9 +344,6 @@ pub(crate) fn handle_input(app: &mut App, ui: &mut Ui<'_>, canvas: &Response, vi
                 Key::Escape => clear_focus = true,
                 _ => {}
             }
-        }
-        if let Some(text) = copied {
-            ui.copy_text(text);
         }
         if clear_focus {
             ui.clear_focus();

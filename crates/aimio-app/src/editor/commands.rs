@@ -1,0 +1,274 @@
+//! 源码编辑器共享编辑命令（Q-161 P5）：键盘路径（`view/input.rs`）与右键菜单共用同一实现。
+//!
+//! [`EditorCommand::available`] 集中门控（运行中/只读、选区、撤销/重做栈、翻译 inflight），
+//! [`App::run_editor_command`] 集中执行（写剪贴板、剪贴板粘贴、替换、撤销/重做、包裹/链接/翻译）。
+//! 全局快捷键的包装（`editor_commands.rs`）仍先检查编辑器聚焦再委托到本层；菜单路径不依赖
+//! 编辑器是否失焦（菜单行聚焦导致编辑器失焦时命令仍可执行）。
+
+use cpui::Ui;
+
+use crate::app::App;
+use crate::editor::editor_commands::{link_plan, wrap_plan};
+use crate::editor::model::Join;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EditorCommand {
+    Cut,
+    Copy,
+    Paste,
+    SelectAll,
+    Undo,
+    Redo,
+    Bold,
+    Code,
+    Link,
+    Translate,
+}
+
+impl EditorCommand {
+    /// 命令当前是否可用（菜单禁用态 + 键盘执行门控共用）。
+    pub(crate) fn available(self, app: &App) -> bool {
+        let editable = !app.running && !app.source_editor.readonly;
+        let selection = app.source_editor.cursor.selection();
+        let has_selection = !selection.is_empty();
+        match self {
+            Self::Cut => editable && has_selection,
+            Self::Copy => has_selection,
+            Self::Paste => editable,
+            Self::SelectAll => true,
+            Self::Undo => editable && app.source_editor.can_undo(),
+            Self::Redo => editable && app.source_editor.can_redo(),
+            Self::Bold | Self::Code | Self::Link => editable,
+            Self::Translate => {
+                editable
+                    && has_selection
+                    && app
+                        .editor
+                        .get(selection)
+                        .is_some_and(|text| !text.trim().is_empty())
+                    && app.selection_rx.is_none()
+            }
+        }
+    }
+}
+
+impl App {
+    /// 执行一条编辑命令；`pasted` 为 IME/键盘已提交的粘贴文本（菜单粘贴传 `None` 读剪贴板）。
+    /// 返回是否实际执行。
+    pub(crate) fn run_editor_command(
+        &mut self,
+        ui: &mut Ui<'_>,
+        command: EditorCommand,
+        pasted: Option<&str>,
+    ) -> bool {
+        if !command.available(self) {
+            return false;
+        }
+        let selection = self.source_editor.cursor.selection();
+        let handled = match command {
+            EditorCommand::Cut => {
+                let Some(text) = self.editor.get(selection.clone()).map(str::to_owned) else {
+                    return false;
+                };
+                if self.editor_replace(selection, "", Join::Never) {
+                    ui.copy_text(text);
+                    true
+                } else {
+                    false
+                }
+            }
+            EditorCommand::Copy => {
+                let Some(text) = self.editor.get(selection).map(str::to_owned) else {
+                    return false;
+                };
+                if text.is_empty() {
+                    false
+                } else {
+                    ui.copy_text(text);
+                    true
+                }
+            }
+            EditorCommand::Paste => {
+                let raw = match pasted {
+                    Some(text) => text.to_owned(),
+                    None => ui.clipboard_text().unwrap_or_default(),
+                };
+                self.paste_text(&raw)
+            }
+            EditorCommand::SelectAll => {
+                self.source_editor.select(0..self.editor.len());
+                true
+            }
+            EditorCommand::Undo => self.source_editor.undo(&mut self.editor),
+            EditorCommand::Redo => self.source_editor.redo(&mut self.editor),
+            EditorCommand::Bold => self.wrap_selection("**"),
+            EditorCommand::Code => self.wrap_selection("`"),
+            EditorCommand::Link => self.link_selection(),
+            EditorCommand::Translate => {
+                self.start_selection_translation(ui);
+                true
+            }
+        };
+        if handled {
+            self.dirty = self.editor != self.saved_text;
+        }
+        handled
+    }
+
+    /// 粘贴文本（统一换行；替换选区或插入光标处）。命令层与键盘 IME 粘贴共用。
+    pub(crate) fn paste_text(&mut self, raw: &str) -> bool {
+        if raw.is_empty() {
+            return false;
+        }
+        let text = raw.replace("\r\n", "\n").replace('\r', "\n");
+        self.editor_cursor_replace(&text, Join::Never)
+    }
+
+    /// 用 `with` 替换光标处选区（或插入到光标）。
+    fn editor_cursor_replace(&mut self, with: &str, join: Join) -> bool {
+        self.source_editor.cursor.clamp(&self.editor);
+        let range = if self.source_editor.cursor.has_selection() {
+            self.source_editor.cursor.selection()
+        } else {
+            let caret = self.source_editor.cursor.caret;
+            caret..caret
+        };
+        self.editor_replace(range, with, join)
+    }
+
+    /// 选区包裹/解包（加粗 `**`、行内代码 `` ` ``），恢复选区。
+    pub(crate) fn wrap_selection(&mut self, marker: &'static str) -> bool {
+        let selection = self.source_editor.cursor.selection();
+        let (range, text, restored) = wrap_plan(&self.editor, selection, marker);
+        let changed = self.editor_replace(range, &text, Join::Never);
+        self.source_editor.select(restored);
+        changed
+    }
+
+    /// 选区转 `[文本]()` 并停在 URL 位置。
+    pub(crate) fn link_selection(&mut self) -> bool {
+        let selection = self.source_editor.cursor.selection();
+        let (range, text, restored) = link_plan(&self.editor, selection);
+        let changed = self.editor_replace(range, &text, Join::Never);
+        self.source_editor.select(restored);
+        changed
+    }
+
+    /// 启动选区翻译后台任务（`poll_selection` 每帧收割并插入译文）。
+    fn start_selection_translation(&mut self, ui: &mut Ui<'_>) {
+        if self.running || self.selection_rx.is_some() {
+            return;
+        }
+        let selection = self.source_editor.cursor.selection();
+        let text = self
+            .editor
+            .get(selection.clone())
+            .unwrap_or_default()
+            .to_owned();
+        if text.trim().is_empty() {
+            self.message = Some(aimio_i18n::t!("settings-translate-selection-empty").to_string());
+            return;
+        }
+        let Some(provider) = self.provider.clone() else {
+            self.message = Some(aimio_i18n::t!("commands-translate-needs-provider").to_string());
+            return;
+        };
+        let tail = selection.end;
+        // 翻译期间内容快照：回流时只有原文未变才插入，避免长编辑后按旧偏移错位。
+        let content_snapshot = self.editor.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.selection_rx = Some(rx);
+        let waker = ui.waker();
+        std::thread::spawn(move || {
+            let request = aimio_translate::TranslationRequest::to_chinese(text);
+            let cancel = aimio_translate::CancelToken::new();
+            let result = provider
+                .translate(&request, &cancel, &mut |_| {})
+                .map_err(|error| crate::i18n::provider_error(&error));
+            let _ = tx.send((tail, content_snapshot, result));
+            waker.wake();
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::EditorCommand::*;
+    use crate::editor::model::Cursor;
+
+    fn app_with(text: &str) -> crate::app::App {
+        let mut app = crate::app::App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        app.editor = text.to_owned();
+        app.saved_text = text.to_owned();
+        app
+    }
+
+    #[test]
+    fn availability_tracks_selection_history_and_readonly() {
+        let mut app = app_with("hello");
+        app.source_editor.select(0..5);
+        assert!(Copy.available(&app));
+        assert!(Cut.available(&app));
+        assert!(Paste.available(&app));
+        assert!(SelectAll.available(&app));
+        assert!(Bold.available(&app) && Code.available(&app) && Link.available(&app));
+        assert!(!Undo.available(&app) && !Redo.available(&app));
+        assert!(
+            Translate.available(&app),
+            "no provider is reported at run time"
+        );
+
+        // No selection: copy/cut/translate are disabled; wrap commands remain available.
+        app.source_editor.cursor = Cursor::at(2);
+        assert!(!Copy.available(&app));
+        assert!(!Cut.available(&app));
+        assert!(!Translate.available(&app));
+        assert!(Bold.available(&app));
+
+        // Readonly/running: only Copy (and SelectAll) remain available.
+        app.source_editor.select(0..5);
+        app.running = true;
+        app.source_editor.readonly = true;
+        assert!(Copy.available(&app));
+        assert!(SelectAll.available(&app));
+        for cmd in [Cut, Paste, Undo, Redo, Bold, Code, Link, Translate] {
+            assert!(
+                !cmd.available(&app),
+                "{cmd:?} must be disabled while running"
+            );
+        }
+    }
+
+    #[test]
+    fn paste_text_replaces_selection_and_normalizes_newlines() {
+        let mut app = app_with("hello world");
+        app.source_editor.select(6..11);
+        assert!(app.paste_text("there\r\nfriend"));
+        assert_eq!(app.editor, "hello there\nfriend");
+        assert_eq!(app.source_editor.cursor.selection(), 18..18);
+        assert!(app.dirty);
+        assert!(!app.paste_text(""));
+    }
+
+    #[test]
+    fn wrap_and_link_commands_edit_and_keep_selection() {
+        let mut app = app_with("ab cd");
+        app.source_editor.select(3..5);
+        assert!(app.wrap_selection("**"));
+        assert_eq!(app.editor, "ab **cd**");
+        assert_eq!(app.source_editor.cursor.selection(), 5..7);
+        assert!(app.wrap_selection("**"));
+        assert_eq!(app.editor, "ab cd");
+        app.source_editor.select(0..2);
+        assert!(app.link_selection());
+        assert_eq!(app.editor, "[ab]() cd");
+        assert_eq!(app.source_editor.cursor.selection(), 5..5);
+    }
+}

@@ -138,7 +138,6 @@ struct History {
     undo: VecDeque<EditGroup>,
     redo: Vec<EditGroup>,
 }
-
 impl History {
     fn push(&mut self, group: EditGroup) {
         self.redo.clear();
@@ -324,6 +323,11 @@ impl EditorState {
         self.cursor.clamp(text);
         true
     }
+
+    #[rustfmt::skip]
+    pub(crate) fn can_undo(&self) -> bool { !self.history.undo.is_empty() }
+    #[rustfmt::skip]
+    pub(crate) fn can_redo(&self) -> bool { !self.history.redo.is_empty() }
 
     pub(crate) fn undo(&mut self, text: &mut String) -> bool {
         let Some(group) = self.history.undo.pop_back() else {

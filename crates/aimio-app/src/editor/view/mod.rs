@@ -142,60 +142,121 @@ fn render_source_editor(app: &mut App, ui: &mut Ui<'_>) {
     context_menu(app, ui, &canvas);
 }
 
-enum EditorMenuAction {
-    Bold,
-    Code,
-    Link,
-    Translate,
-}
-
-/// 编辑器右键菜单（加粗 / 行内代码 / 链接 / 选区翻译；P5 再补剪切/复制/粘贴/全选/撤销/重做）。
+/// 编辑器右键菜单：撤销/重做、剪切/复制/粘贴/全选、选区命令（加粗/行内代码/插入链接）、
+/// 翻译选区。统一经共享命令层 `editor::commands` 执行与门控（与键盘路径同一实现）。
 fn context_menu(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) {
+    use crate::editor::commands::EditorCommand;
+    use crate::ui::menu_system::Item;
+    let (undo, redo) = (t!("menu-undo"), t!("menu-redo"));
+    let (cut, copy, paste, select_all) = (
+        t!("menu-cut"),
+        t!("menu-copy"),
+        t!("menu-paste"),
+        t!("settings-select-all"),
+    );
     let (bold, code, link, translate) = (
         t!("settings-editor-selection-bold"),
         t!("settings-editor-selection-code"),
         t!("settings-editor-selection-link"),
         t!("settings-translate-selection"),
     );
+    let undo_hint = Some(cpui::Shortcut::command('z').to_string());
+    let redo_hint = Some(cpui::Shortcut::command('z').shift().to_string());
+    let cut_hint = Some(cpui::Shortcut::command('x').to_string());
+    let copy_hint = Some(cpui::Shortcut::command('c').to_string());
+    let paste_hint = Some(cpui::Shortcut::command('v').to_string());
+    let select_hint = Some(cpui::Shortcut::command('a').to_string());
     let bold_hint = crate::shell::menu::shortcut_text(&app.config, "bold");
     let code_hint = crate::shell::menu::shortcut_text(&app.config, "inline_code");
     let link_hint = crate::shell::menu::shortcut_text(&app.config, "link");
     let translate_hint = crate::shell::menu::shortcut_text(&app.config, "translate_selection");
+    let (can_undo, can_redo) = (
+        EditorCommand::Undo.available(app),
+        EditorCommand::Redo.available(app),
+    );
+    let (can_cut, can_copy, can_paste) = (
+        EditorCommand::Cut.available(app),
+        EditorCommand::Copy.available(app),
+        EditorCommand::Paste.available(app),
+    );
+    let can_edit = EditorCommand::Bold.available(app);
+    let can_translate = EditorCommand::Translate.available(app);
     let chosen = crate::ui::menu_system::context(ui, &mut app.menu, canvas, |m| {
-        use crate::ui::menu_system::Item;
         m.item(
-            Item::new(bold).icon(IconName::Bold).shortcut_if(bold_hint),
-            EditorMenuAction::Bold,
+            Item::new(undo)
+                .icon(IconName::Undo)
+                .shortcut_if(undo_hint)
+                .disabled(!can_undo),
+            EditorCommand::Undo,
         );
         m.item(
-            Item::new(code).icon(IconName::Code).shortcut_if(code_hint),
-            EditorMenuAction::Code,
+            Item::new(redo)
+                .icon(IconName::Redo)
+                .shortcut_if(redo_hint)
+                .disabled(!can_redo),
+            EditorCommand::Redo,
+        );
+        m.separator();
+        m.item(
+            Item::new(cut)
+                .icon(IconName::Scissors)
+                .shortcut_if(cut_hint)
+                .disabled(!can_cut),
+            EditorCommand::Cut,
+        );
+        m.item(
+            Item::new(copy)
+                .icon(IconName::Copy)
+                .shortcut_if(copy_hint)
+                .disabled(!can_copy),
+            EditorCommand::Copy,
+        );
+        m.item(
+            Item::new(paste)
+                .icon(IconName::Clipboard)
+                .shortcut_if(paste_hint)
+                .disabled(!can_paste),
+            EditorCommand::Paste,
+        );
+        m.item(
+            Item::new(select_all)
+                .icon(IconName::SquareCheck)
+                .shortcut_if(select_hint),
+            EditorCommand::SelectAll,
+        );
+        m.separator();
+        m.item(
+            Item::new(bold)
+                .icon(IconName::Bold)
+                .shortcut_if(bold_hint)
+                .disabled(!can_edit),
+            EditorCommand::Bold,
+        );
+        m.item(
+            Item::new(code)
+                .icon(IconName::Code)
+                .shortcut_if(code_hint)
+                .disabled(!can_edit),
+            EditorCommand::Code,
         );
         m.item(
             Item::new(link)
                 .icon(IconName::ExternalLink)
-                .shortcut_if(link_hint),
-            EditorMenuAction::Link,
+                .shortcut_if(link_hint)
+                .disabled(!can_edit),
+            EditorCommand::Link,
         );
         m.separator();
         m.item(
             Item::new(translate)
                 .icon(IconName::Globe)
-                .shortcut_if(translate_hint),
-            EditorMenuAction::Translate,
+                .shortcut_if(translate_hint)
+                .disabled(!can_translate),
+            EditorCommand::Translate,
         );
     });
-    let Some(action) = chosen else {
-        return;
-    };
-    // P3 过渡：菜单行获得焦点后编辑器画布失焦；编辑命令仍按本帧可见编辑器执行。
-    // P5 会改为共享编辑命令层，不再依赖 focused 标记。
-    app.source_editor.focused = true;
-    match action {
-        EditorMenuAction::Bold => app.toggle_selection_wrap("**"),
-        EditorMenuAction::Code => app.toggle_selection_wrap("`"),
-        EditorMenuAction::Link => app.insert_selection_link(),
-        EditorMenuAction::Translate => app.translate_selection(ui),
+    if let Some(command) = chosen {
+        app.run_editor_command(ui, command, None);
     }
 }
 

@@ -94,6 +94,21 @@
       `document`/`preview` 图目测：kbd 边框圆角、行内 code 胶囊、H₂O 下标、x² 上标、链接与表格正常（旧图对照显示
       旧补丁版未正确呈现上标与 kbd 边框）；`gallery` 图因 `xtask samples` 重写样本顺序而变化，新图缩略卡正常。
     - 已知边界：双向混合行用段落基础字体 clusters 近似跨字体宽度；跨行链接仅首片段可键盘聚焦；链接中键未启用。
+  - **P5（编辑器共享编辑命令与右键菜单，2026-12-18，分支 `test/cpui-0.4-upgrade`，待所有者验收）**：
+    - 新增 `crates/aimio-app/src/editor/commands.rs`：`EditorCommand`（Cut/Copy/Paste/SelectAll/Undo/Redo/Bold/Code/
+      Link/Translate）集中 `available` 门控（运行中/只读、选区、撤销/重做栈、翻译 inflight）与 `App::run_editor_command`
+      执行（`ui.copy_text`/`ui.clipboard_text()`/IME 粘贴文本、`editor_replace`、选区恢复、dirty、翻译后台任务）；
+      `EditorState::can_undo/can_redo`；键盘 `Key::Undo/Redo/Copy/Cut/SelectAll`、IME 粘贴与右键菜单共用这一实现；
+      全局快捷键包装保留聚焦门控并委托共享底层。
+    - 编辑器右键菜单补全：撤销/重做、剪切/复制/粘贴/全选、加粗/行内代码/插入链接、翻译选区；菜单项由 `available`
+      驱动禁用态；去掉 P3 过渡的 `source_editor.focused = true`（菜单关闭由菜单系统归还焦点）；新增 i18n 文案
+      `menu-undo`/`menu-redo`/`menu-cut`/`menu-copy`/`menu-paste`（zh-CN + en-US）。
+    - 修复：编辑器鼠标按下开始选区改为要求 `canvas.pressed()`（画布自身命中），否则点击覆盖画布上的菜单项会把选区
+      折叠成光标。
+    - 测试：`editor::commands` 3 条单测（可用性/只读/运行中、包裹与选区恢复、粘贴换行）；新增 `tests/editor_menu.rs`
+      3 条 Harness 测试（菜单条目/禁用态/复制/剪切/撤销/重做/全选/焦点归还、菜单加粗/代码/链接、键盘 Ctrl+C/X/Z/Y
+      同路径）；全量测试、selfcheck --shots、check-size/check-secrets 通过。离屏 Harness 的 `ui.clipboard_text()` 读系统
+      剪贴板，菜单粘贴的跨帧读取不做 Harness 断言（`paste_text` 单测；剪贴板输出由 Copy/Cut 覆盖）。
 - **cpui 官方优先对齐调研与 Q-161 设计（2026-12-18，无应用行为改动）**：
   - 更正“模型配置面板受 cpui 512 限制”的旧结论：当时只核对了 `Ui::dialog`；官方 0.4.0 另有可设尺寸的
     `Sheet` / `Drawer` / `FloatingPanel` / overlay / 自定义组件；Winc 设置独立窗口默认 800×560（最小 660×480），

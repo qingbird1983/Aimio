@@ -66,69 +66,33 @@ pub(crate) fn link_plan(
 }
 
 impl App {
-    /// 选区命令的前提:自研源码编辑器本帧可见且聚焦，且不在翻译只读冻结期。
-    fn editor_target(&self) -> Option<Range<usize>> {
-        (self.source_editor.focused && !self.running && !self.source_editor.readonly)
-            .then(|| self.source_editor.cursor.selection())
+    /// 全局快捷键包装的前提：源码编辑器聚焦且可写（菜单/键盘路径走共享命令层，不依赖此门控）。
+    fn editor_editable_focused(&self) -> bool {
+        self.source_editor.focused && !self.running && !self.source_editor.readonly
     }
 
-    /// 加粗 / 行内代码:按标记包裹或解包裹当前选区。
+    /// 加粗 / 行内代码（全局快捷键入口）：按标记包裹或解包裹当前选区。
     pub(crate) fn toggle_selection_wrap(&mut self, marker: &'static str) {
-        let Some(selection) = self.editor_target() else {
+        if !self.editor_editable_focused() {
             return;
-        };
-        let (range, text, restored) = wrap_plan(&self.editor, selection, marker);
-        self.editor_replace(range, &text, Join::Never);
-        self.source_editor.select(restored);
+        }
+        self.wrap_selection(marker);
     }
 
-    /// 链接:把当前选区包成 `[文本]()`,光标落括号内等输入 URL。
+    /// 插入链接（全局快捷键入口）：把当前选区包成 `[文本]()`。
     pub(crate) fn insert_selection_link(&mut self) {
-        let Some(selection) = self.editor_target() else {
+        if !self.editor_editable_focused() {
             return;
-        };
-        let (range, text, restored) = link_plan(&self.editor, selection);
-        self.editor_replace(range, &text, Join::Never);
-        self.source_editor.select(restored);
+        }
+        self.link_selection();
     }
 
-    /// 翻译选区:选中文本直调 provider,译文插到选区之后(原文保留;原版 `translate_selection`)。
-    ///
-    /// 独立于全文批次:不冻结编辑器、不写块缓存;同一时刻只跑一个选区翻译。
+    /// 翻译选区（全局快捷键入口）：仅编辑器聚焦时触发；执行与门控在共享命令层。
     pub(crate) fn translate_selection(&mut self, ui: &mut Ui<'_>) {
-        if self.running || self.selection_rx.is_some() || !self.source_editor.focused {
+        if !self.source_editor.focused || self.running {
             return;
         }
-        let selection = self.source_editor.cursor.selection();
-        let text = self
-            .editor
-            .get(selection.clone())
-            .unwrap_or_default()
-            .to_owned();
-        if text.trim().is_empty() {
-            self.message = Some(t!("settings-translate-selection-empty").to_string());
-            return;
-        }
-        let Some(provider) = self.provider.clone() else {
-            self.message = Some(t!("commands-translate-needs-provider").to_string());
-            return;
-        };
-        let tail = selection.end;
-        // 发起时的内容快照（审计 18·4）：落地时整体比对不等就丢弃——只比长度挡不住
-        // 「删一处又加一处」的等长编辑，译文会按旧偏移插进无关位置、保存后写坏原文。
-        let content_snapshot = self.editor.clone();
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.selection_rx = Some(rx);
-        let waker = ui.waker();
-        std::thread::spawn(move || {
-            let request = aimio_translate::TranslationRequest::to_chinese(text);
-            let cancel = aimio_translate::CancelToken::new();
-            let result = provider
-                .translate(&request, &cancel, &mut |_| {})
-                .map_err(|error| crate::i18n::provider_error(&error));
-            let _ = tx.send((tail, content_snapshot, result));
-            waker.wake();
-        });
+        self.run_editor_command(ui, crate::editor::commands::EditorCommand::Translate, None);
     }
 
     /// 每帧收割选区译文:插入到发起时的选区尾(文档变过则丢弃,见 `translate_selection`)。
