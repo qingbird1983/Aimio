@@ -7,6 +7,18 @@
 
 ### Added
 
+- **所见即所得编辑器规划与设计定稿（2026-12-18，Phase-10）**：
+  - 调研 [research/24](docs/design/research/24-wysiwyg-editor-references.md)（Winc / plinth / ArcMD 只读调研）、
+    方案合同 [plans/phase-10-wysiwyg-editor.md](docs/design/plans/phase-10-wysiwyg-editor.md)、设计稿
+    [specs/phase-10/00-wysiwyg-editor.md](docs/design/specs/phase-10/00-wysiwyg-editor.md)、
+    [ADR-0013](docs/design/adr/ADR-0013-rich-document-model-wysiwyg.md)；尚未写实现代码。
+  - 方向（所有者两轮 grilling 确认）：走 ArcMD 式富文档模型（新零 UI `aimio-richtext` + `aimio-app`
+    新 `richtext/` 排版编辑层；Markdown 未改顶层块原字节保留、`App.editor` 留作文件投影），否决
+    reveal（光标显源标记）；一把锁分阅读（默认锁住、可翻译）/编辑（解锁进所见即所得、禁翻译）两态，
+    顶栏布局分段改锁按钮，源码/分栏移入更多菜单（Phase-9 源码编辑器保留）；首期核心正文块 + 代码/
+    表格直接编辑，公式/Mermaid/HTML/frontmatter 切源码框保留预览；W0 先过往返保真与原型 spike 门。
+  - 里程碑 W0 往返 spike → W1 模型与编解码 → W2 锁/两态与首屏编辑 → W3 结构/格式/查找 →
+    W4 表格/复杂块 → W5 视觉/性能/验收。
 - **cpui 官方优先对齐迁移（W2 + W3 部分，2026-12-18，Q-161，分支 `test/cpui-0.4-upgrade`，待验收）**：
   - 文件对话框对齐 Winc/plinth：`aimio-app` 仅在 Windows 目标新增 `rfd 0.15.4`（MIT，`default-features = false`；
     ADR-0012、standards/02 附录 A、THIRD-PARTY-NOTICES 已登记，Cargo.lock 新增 rfd 及平台锁定项），新增
