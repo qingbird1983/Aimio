@@ -1,0 +1,87 @@
+//! `App` 与富编辑会话的桥：锁/布局状态机、导入同步、编辑写回投影与 dirty。
+
+use aimio_i18n::t;
+
+use crate::app::{App, Layout};
+
+impl App {
+    /// 当前是否处于解锁编辑页（`Layout::Preview && !page_locked`）。
+    pub(crate) fn is_editing_page(&self) -> bool {
+        self.layout == Layout::Preview && !self.page_locked
+    }
+
+    /// 切换布局三态（菜单/快捷键共用）：源码/分栏没有编辑态，离开 Preview 即回到锁住；
+    /// 从源码/分栏回 Preview 时阅读页默认锁住；已在 Preview 时保持当前锁态。
+    pub(crate) fn set_layout(&mut self, layout: Layout) {
+        if layout == self.layout {
+            return;
+        }
+        if layout != Layout::Preview {
+            self.page_locked = true;
+        }
+        self.layout = layout;
+    }
+
+    /// 顶栏锁按钮：锁住阅读 ↔ 解锁编辑页；翻译进行中禁止解锁并提示；
+    /// 源码/分栏下点击切回预览并锁住。
+    pub(crate) fn toggle_lock(&mut self) {
+        match self.layout {
+            Layout::Preview if !self.page_locked => {
+                self.page_locked = true;
+            }
+            Layout::Preview => {
+                if self.running {
+                    self.message = Some(t!("richtext-lock-blocked-running").to_string());
+                    return;
+                }
+                self.translation_on = false;
+                self.visible_blocks = None;
+                self.scroll_jump = None;
+                self.jump_row = None;
+                self.page_locked = false;
+                if let Err(error) = self.ensure_rich_session() {
+                    self.page_locked = true;
+                    self.message = Some(t!("richtext-parse-failed", error = error).to_string());
+                }
+            }
+            Layout::Source | Layout::Split => {
+                self.layout = Layout::Preview;
+                self.page_locked = true;
+            }
+        }
+    }
+
+    /// 确保富编辑会话与 `App.editor` 一致：首次解锁导入；外部改写过投影则重导入并清历史。
+    pub(crate) fn ensure_rich_session(&mut self) -> Result<(), String> {
+        let synced =
+            self.rich_editor.editor.is_some() && self.rich_editor.synced_text == self.editor;
+        if synced {
+            return Ok(());
+        }
+        let editor = aimio_richtext::RichEditor::from_source(&self.editor)
+            .map_err(|error| error.to_string())?;
+        self.rich_editor.editor = Some(editor);
+        self.rich_editor.synced_text = self.editor.clone();
+        self.rich_editor.rebuild();
+        self.rich_editor.focus_reset();
+        Ok(())
+    }
+
+    /// 编辑事务落位后写回 `App.editor` 投影并刷新 dirty；同步 `synced_text` 防误判外部修改。
+    pub(crate) fn sync_rich_to_app(&mut self) {
+        let Some(exported) = self
+            .rich_editor
+            .editor
+            .as_ref()
+            .map(|editor| editor.export().to_owned())
+        else {
+            return;
+        };
+        self.rich_editor.rebuild();
+        if self.editor != exported {
+            self.editor = exported;
+            self.rich_editor.synced_text = self.editor.clone();
+            self.dirty = self.editor != self.saved_text;
+        }
+    }
+}

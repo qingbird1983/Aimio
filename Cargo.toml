@@ -17,6 +17,7 @@ aimio-app = { path = "crates/aimio-app" }
 # 逻辑层（自 Aimio v0.1.4 迁入，见 docs/design/adr/0001-cpui-replatform.md）。
 # aimio-update：代理自动检测 / 连通测试（通用 › 代理，Q-064）；应用内更新随 M6 接入。
 aimio-md = { path = "crates/aimio-md" }
+aimio-richtext = { path = "crates/aimio-richtext" }
 aimio-translate = { path = "crates/aimio-translate" }
 aimio-config = { path = "crates/aimio-config" }
 aimio-i18n = { path = "crates/aimio-i18n" }

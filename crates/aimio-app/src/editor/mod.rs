@@ -26,8 +26,10 @@ impl App {
     }
 
     /// 外部直接改写 `app.editor` 后同步编辑器状态（清历史、光标夹紧、刷新 dirty）。
+    /// 富编辑会话由 `synced_text` 比对自动重导入；这里同步清掉旧会话避免残留选区/历史。
     pub(crate) fn editor_external_change(&mut self) {
         self.source_editor.invalidate(&self.editor);
+        self.rich_editor.clear();
         self.dirty = self.editor != self.saved_text;
     }
 }

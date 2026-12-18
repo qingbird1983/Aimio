@@ -17,6 +17,7 @@ mod editor;
 mod files;
 mod gallery;
 mod preview;
+mod richtext;
 mod settings;
 mod shell;
 mod translate;

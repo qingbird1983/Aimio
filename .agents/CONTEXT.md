@@ -2,75 +2,76 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-19（会话主题：**Phase-10 W1 模型/编解码/事务/撤销/不变量通过**；分支 `main`）
+- 更新：2026-12-19（会话主题：**Phase-10 W2 锁/编辑两态与首屏编辑通过**；分支 `main`）
 
 ## 当前状态（对照 roadmap 看板）
 
 - 治理级别：T2（标准）· 模板版本：v2.1。Phase-1~9、Q-154~Q-163 已验收。
-- **Phase-10 W0、W1 已通过**（roadmap §1.1）：`crates/aimio-richtext` 逻辑层完备（模型/导入/导出/
-  编辑事务/快照撤销/不变量/fuzz），W2 待开工。
-- `aimio-richtext` 当前结构：
-  - `model.rs`（RichDoc/Block/BlockKind/BlockId/PlacePath/DocPos/DocSelection/位置导航/`editable_leaves`/
-    语义哈希）+ `text.rs`（`RichText`/`Run`/`Marks`/行内对象与编辑辅助）；
-  - `import.rs`（复用 aimio-md AST + 源范围 + callout 正文重解析 + HTML 格式标签配对 + 表格列归一化 +
-    对象 marks 清洗）；
-  - `inline.rs`（栈式 marks 序列化、字符引用空白逃逸、边界不往返自动 HTML 标签回退）+ `export.rs`
-    （顶层块规范化序列化、源区间补丁、`edit_block`/`replace_block`）；
-  - `edit.rs`（纯函数 `insert_text`/`delete_selection`/`split_block`/`toggle_format`/`toggle_task`、
-    `EditPlan`/`SourcePatch`/`EditError`/`FormatMark`）+ `mutation.rs`（删除/插入/剪枝/任务项降级）+
-    `sync.rs`（顶层块 diff → 源区间补丁 → `source` 与 `origin_hash` 同步）；
-  - `history.rs`（快照历史 `History`：100 步 / 256MB 近似字节；连续 Typing/Deleting 按 kind+group+选区
-    相接合并；IME/结构/格式独立一步；undo/redo 恢复 `doc`/`source`/选区；`RichEditor` façade）+
-    `invariants.rs`（`check_invariants`，debug 下 apply 自动跑）。
-  - 测试：`tests/roundtrip.rs` 10 测、`tests/edit.rs` 14 测、`tests/fuzz.rs` 4 测（4 种子 × 90 步随机编辑，
-    每步不变量 + 导出→重导入语义哈希 + undo→redo 精确还原）。
-  - 根 `Cargo.toml` `[workspace.dependencies]` 尚未登记 `aimio-richtext`（W2 接 app 时再加）。
-- 原型 `crates/aimio-app/examples/wysiwyg_lab/`（W0；`main.rs`+`layout.rs`）仍在；W2 正式
-  `aimio-app/src/richtext/` 组尚未建。
-- 文档已同步：设计稿 §3/§4.1/§4.2/§4.3/§11（W1 记录 + 快照历史定稿 + 实测数据）；roadmap Phase-10
-  状态；CHANGELOG；02-app-modules；根 AGENTS 仓库地图；`crates/aimio-richtext/README.md`。
+- **Phase-10 W0~W2 已通过**（roadmap §1.1）：`aimio-richtext` 逻辑层完备 + `aimio-app` 锁/两态与
+  所见即所得首屏编辑可用；W3 结构编辑与格式命令待开工。
+- 新组 `crates/aimio-app/src/richtext/`（已登记 02-app-modules / `aimio-app/AGENTS` / 根 AGENTS）：
+  - `mod.rs`（`RichEditorState` 会话缓存/渲染入口）、`bridge.rs`（`is_editing_page`/`set_layout`/
+    `toggle_lock`/`ensure_rich_session`/`sync_rich_to_app`）；
+  - `display.rs`（`RichDoc` → 展示项：段落/标题/列表/引用/callout/代码/分隔线/只读复杂块 + Marker）、
+    `layout.rs`（折行/样式 spans/布局缓存 `CachedLayout`）、`geometry.rs`（命中/光标/选区/复制文本）；
+  - `paint.rs`（可见块自绘/选区/标记/代码卡/光标/IME 预编辑）、`input.rs`（输入/IME/撤销/剪贴板/
+    滚动跟随）、`navigate.rs`（左右上下/Home/End/双击选词/三击选块）、`tests.rs`（5 Harness 测试）。
+- `App` 新字段：`page_locked: bool`（默认 true）、`rich_editor: RichEditorState`；`App.is_editing_page()
+  = layout == Preview && !page_locked`。顶栏 `layout_segment` 已替换为 `lock_button`；更多菜单顶部新增
+  源码/分栏/阅读页或编辑页入口；`translate_group`/`translate_window`/`more_menu`/`shortcuts` 走
+  `set_layout` 与编辑页翻译门控；锁住阅读页任务勾选点击忽略（`links.rs`）。
+- `Cargo.toml`：根 `[workspace.dependencies]` 已登记 `aimio-richtext`；`aimio-app` 已依赖。
+- i18n 新增：`menu-pane-reading`/`menu-pane-editing`（menu.ftl）；`richtext-lock-locked`/
+  `richtext-lock-editing`/`richtext-lock-blocked-running`/`richtext-translation-disabled`/
+  `richtext-editor-label`/`richtext-parse-failed`（editor.ftl）。
+- 文档已同步：设计稿 §3/§11 W2 记录 + 状态行；roadmap；CHANGELOG；02-app-modules（richtext 组，
+  294 行）；aimio-app/AGENTS；根 AGENTS；aimio-richtext README；P-048。
 
-## W1 实测结果（2026-12-19）
+## W2 实测结果（2026-12-19）
 
-- `cargo test -p aimio-richtext`：roundtrip 10 + edit 14 + fuzz 4 全过。fuzz 每种子迭代 90 步（实际应用
-  60~66 步，非法操作返回 `EditError` 不计历史）；末尾全部 undo→redo 精确还原初始/最终文档与选区。
-- 快照历史基准（release，200,170 bytes / 1,640 块，90 次 IME 提交）：≈0.99 ms/步，90 步
-  `undo_bytes` ≈ 34.9 MB；远低于 256MB 预算 → 定稿整文档快照（不实现块补丁逆操作）。
-- 门禁（2026-12-19）：见下方命令；本轮提交前全绿（check-size 仅既有 briefs 66>30 提醒）。
+- `richtext::tests` 5 测通过（Harness）：锁按钮/两态/翻译门控/源码回锁/列宽几何；打字/End 合并撤销/
+  重做/保存写盘 + 邻块字节保留；IME 预编辑像素差分/提交独立步/双击选词复制剪切撤销；外部改写重导入
+  清历史/锁住回态/清文档释放；基础块渲染/只读表格/编辑后邻块保留。
+- `cargo test -p aimio-app --locked`：362 lib + 全部集成测试通过（旧 `links` 任务勾选测试改为锁住
+  阅读页忽略点击）。
+- 视觉自查（`examples/shot` 离屏，`tmp/shots/` 未入库）：亮/暗解锁编辑页、锁住阅读页、更多菜单布局
+  三项；列宽与预览对齐、锁按钮图标/位置正常、代码卡/列表/任务/引用/分隔线/只读表格可读。
+- 门禁（提交前）：fmt/clippy/test/selfcheck --shots/check-size/check-secrets。
 
 ## 下一步（新会话从这里开工）
 
-1. **W2 锁/编辑两态与首屏编辑**：`App.page_locked` 默认 `true`；顶栏 `layout_segment` 三分段改锁按钮
-   （Lock/Unlock + i18n aria/tooltip/键盘）；更多菜单加源码/分栏/阅读编辑页入口；翻译互斥（翻译中禁解锁
-   并提示、解锁页禁翻译入口/快捷键/选区翻译、锁回恢复）；锁住阅读沿用现有预览；解锁导入 `App.editor`
-   换 `RichEditor` 并搭 `crates/aimio-app/src/richtext/` 组（几何/窗口化/按块哈希缓存/块绘制/输入/IME），
-   接 `preview/inline_text` 样式规格；写回经 `bridge` 更新 `App.editor`/dirty/预览防抖；根
-   `Cargo.toml` 登记 `aimio-richtext`；Harness 行为测试 + 布局数值断言。
-2. **W3~W5**：结构编辑（Enter/Backspace 合并/缩进/任务/引用/callout）、格式命令 + 右键菜单、跨块选区、
-   模型查找替换、源码/分栏同步重导入 → 表格/代码/公式/Mermaid/HTML/frontmatter/图片 → 视觉/性能/
-   自检矩阵/阶段报告。
-3. 开工前按流程：读本卡 → roadmap §1.1 Phase-10 行 → phase-10 方案/设计稿/ADR-0013 → 既定门禁；
-   commit 在自测合格后主动执行；版本号默认不升。
+1. **W3 结构编辑与格式命令**：
+   - `aimio-richtext` 扩规则：段尾/空段 Enter 拆分与跨块退格合并（依赖 W3 虚拟空段/剪枝规则）、列表
+     续行/缩进/退出、引用/callout 续段、任务勾选（`toggle_task` 已存在，编辑页任务框点击命中接上）、
+     块类型转换（段落/标题/列表/引用/代码）、多行粘贴（段内硬换行/空行分段）。
+   - `aimio-app/src/richtext`：Enter/Backspace/Tab 等结构键；任务框点击；加粗/斜体/删除线/高亮/行内
+     代码/链接格式命令（快捷键 + 右键菜单，复用/适配 W1 `toggle_format`；空选区 pending marks 可选）；
+     跨块拖选自动滚动；双击/三击已具备。
+   - 编辑页查找替换（模型可见文本匹配、全部替换一步撤销；复用既有查找条 UI 或在 richtext 内新条）；
+     源码/分栏改后回编辑页同步重导入（已有 `synced_text` 检测，补 Harness 测试）。
+   - Harness 行为矩阵 + `aimio-richtext` 规则单测；`check-size` 注意单文件 ≤600。
+2. **W4**：表格单元格富编辑 + Tab/Enter/行列/对齐；代码块源码框 + 高亮/语言；块公式/Mermaid/HTML
+   源码框 + 预览；行内公式胶囊；frontmatter/脚注/定义保真；图片 alt/url；编辑页目录层按模型标题。
+3. **W5**：亮暗视觉对齐、200KB 编辑/滚动性能基准 + 1MB 降级、无障碍、自检矩阵、阶段报告、所有者验收。
+4. 开工前按流程：读本卡 → roadmap §1.1 Phase-10 行 → phase-10 方案/设计稿/ADR-0013 → 门禁；
+   commit 自测合格后主动执行；版本号默认不升。
 
-## W2 开工注意（W1 遗留边界）
+## W3 开工注意（W2 遗留边界）
 
-- `RichEditor` 的 W1 操作集有意收窄：多行插入仅代码块允许；`split_block` 仅段落/标题中间；跨块删除仅
-  顶层段落/标题间与同表格跨单元格；格式切换首尾空白 trim、只含空白报 `Unsupported`；任务勾选无子块
-  空项降级普通列表项。其余结构/快捷键/粘贴/查找规则 W2~W4 补。
-- 行内 marks 常规序列化在边界不往返时退回 HTML 标签（`<strong>`/`<em>`/`<del>`/`<mark>`），导入侧配对
-  还原 marks、未配对留 `RawHtml`；界面层只渲染 marks（不显示源标签），保存文件可能含这些标签。
-- callout 子块正文按预览同口径重解析（嵌套 source 相对正文；仅顶层 source 用于补丁）；列表 spread
-  不入模型；空文档允许零块，插入文本自动建段落。
-- P-047：引用链接/图片/脚注引用逐块重解析须附定义块上下文；fuzz 整篇核对已规避。
-- 原型 `layout.rs` 为 spike 代码不直接搬运；W0 未验证真实系统 IME 候选窗与真实键盘布局（W2/W5 实机）。
-- 既有债务仍在 roadmap backlog（代码卫生、thumbnail 偶发测试、Phase-8 剩余、Phase-1 §10 卸载核验）。
+- 解锁编辑页复杂块（Table/MathBlock/HtmlBlock/Frontmatter/FootnoteDefinition/Definition/Raw）目前只读
+  源码文本（`DisplayKind::Raw`），不可点击编辑；W4 接源码框 + 预览。
+- Enter 仅在段落/标题**中间**拆分成功（W1 `split_at_caret` 边界），段尾/空段 Enter 目前 no-op；退格在
+  块首不跨块合并；多行粘贴只在代码块成功；Tab 仅代码块插入 4 空格；任务框仅绘制不可点击。
+- 编辑页翻译门控：禁用按钮/菜单项/快捷键并强制 `translation_on=false`；`app.message` 被 toast 每帧
+  `take`，测试不要断言它（P-048）；crate 内 Harness 单测需手动 `harness.ctx.set_keymap(crate::default_keymap())`。
+- 布局缓存每帧仍遍历全部展示项与缓存（只重排改动块）；W5 200KB 基准调优/阈值。
+- 折叠/拖选自动滚动尚未实现（W0 原型有，正式组 W3 补）。
 
 ## 门禁命令
 
 - `cargo fmt --all -- --check`
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`
 - `cargo test --workspace --locked`
-- `cargo run --release -q -p aimio-app --example wysiwyg_lab -- --check|--bench`
 - `cargo xtask selfcheck --shots`
 - `& 'C:\Program Files\Git\bin\bash.exe' scripts/check-size` 与 `scripts/check-secrets`
 

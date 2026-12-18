@@ -80,7 +80,6 @@ pub(crate) struct App {
     pub(crate) provider: Option<Arc<dyn TranslationProvider>>,
     /// 上次重建 provider 时的配置指纹。
     pub(crate) engine_fingerprint: Option<crate::translate::EngineFingerprint>,
-
     // ===== 文档(document) =====
     pub(crate) document: Document,
     pub(crate) document_path: Option<PathBuf>,
@@ -105,7 +104,6 @@ pub(crate) struct App {
     pub(crate) find: crate::editor::find_replace::FindState,
     pub(crate) editor_response: Option<cpui::Response>,
     pub(crate) source_editor: crate::editor::model::EditorState,
-
     // ===== 翻译(translate;M3) =====
     /// 编辑器内容的镜像:200ms 防抖后 apply_source,解析/预览/导出都以它为准。
     pub(crate) source: String,
@@ -197,7 +195,6 @@ pub(crate) struct App {
     pub(crate) settings_edit: Option<crate::settings::settings_editor::ProviderEdit>,
     /// 清除译文缓存确认挂起。
     pub(crate) clear_cache_confirm: bool,
-
     // ===== 视图 =====
     pub(crate) main_view: MainView,
     /// 侧栏当前分组(主页 / 资料库;未实现分组后续扩展)。
@@ -247,9 +244,11 @@ pub(crate) struct App {
     /// 进出转场的状态机(gallery-cards §7:离屏快照 + 双位图合成)。
     pub(crate) transition: crate::gallery::transition::State,
     pub(crate) layout: Layout,
+    /// Phase-10：锁/编辑两态（默认锁住阅读页）与解锁编辑页会话状态。
+    pub(crate) page_locked: bool,
+    pub(crate) rich_editor: crate::richtext::RichEditorState,
     /// 分栏右栏宽度(320..1000;拖动不落盘,原版只存内存)。
     pub(crate) split_pane: f32,
-
     // ===== 侧栏(sidebar) =====
     pub(crate) workspaces: Vec<PathBuf>,
     /// 侧栏当前显示的工作区(顶部下拉切换;空 = 无工作区)。
@@ -443,6 +442,8 @@ impl App {
             settings_edit: None,
             clear_cache_confirm: false,
             layout,
+            page_locked: true,
+            rich_editor: Default::default(),
             split_pane: 620.,
             workspaces,
             active_workspace,

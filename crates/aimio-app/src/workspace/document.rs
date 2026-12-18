@@ -185,6 +185,8 @@ impl App {
         self.source_dirty_at = None;
         self.message = cache_error
             .map(|error| t!("cmd-cache-write-failed", error = error.to_string()).to_string());
+        self.page_locked = true;
+        self.rich_editor.clear();
         self.layout = self.config.default_layout.into();
         self.translation_on = false;
         self.enter_library_content();
@@ -259,6 +261,8 @@ impl App {
         self.message = None;
         self.cache = aimio_translate::TranslationCache::new();
         self.cache_file = None;
+        self.page_locked = true;
+        self.rich_editor.clear();
         self.layout = self.config.default_layout.into();
         self.translation_on = false;
         self.preview_scroll = 0.;

@@ -19,7 +19,12 @@ impl App {
     }
 
     /// 任务勾选：等长替换原文 `[ ]` ↔ `[x]`，同步编辑器并标脏（原文仅由保存写盘）。
+    ///
+    /// 锁住的阅读页为只读（Phase-10）：任务勾选点击忽略；编辑页的任务框切换走模型事务（W3）。
     fn toggle_task_at(&mut self, start: usize) {
+        if self.layout == crate::app::Layout::Preview && self.page_locked {
+            return;
+        }
         // 防抖期间编辑器与解析源偏移不一致：等同步落地后再点，避免改错位置。
         // 解析在途时预览仍显示旧 AST，旧偏移同样不能用于当前 source。
         if self.editor != self.source || !self.units_ready {
@@ -236,8 +241,10 @@ mod tests {
         assert_eq!(percent_decode("%E4%B8%AD%E6%96%87"), "中文");
     }
 
+    /// W2 起阅读页默认锁住（只读）：任务勾选点击忽略，不改原文、不标脏。
+    /// 解锁编辑页的任务框切换走模型事务（W3 落位）。
     #[test]
-    fn task_toggle_rewrites_source_in_place_and_marks_dirty() {
+    fn locked_reading_page_ignores_task_toggle() {
         let root = std::env::temp_dir().join(format!("aimio-task-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
@@ -254,40 +261,17 @@ mod tests {
             harness.frame();
             std::thread::sleep(Duration::from_millis(2));
         }
+        assert!(
+            harness.app.page_locked,
+            "preview opens the locked reading page"
+        );
         let label = aimio_i18n::t!("preview-task-toggle", text = "待办一项".to_owned());
         harness.click(Role::CheckBox, &label);
         harness.settle();
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while !harness.app.units_ready {
-            assert!(Instant::now() < deadline, "重解析未落地");
-            harness.frame();
-            std::thread::sleep(Duration::from_millis(2));
-        }
-        assert_eq!(
-            harness.app.source,
-            "# 任务\n\n- [x] 待办一项\n- [x] 已完成项\n"
-        );
-        assert_eq!(harness.app.editor, harness.app.source);
-        assert!(harness.app.dirty);
+        assert_eq!(harness.app.source, markdown);
+        assert_eq!(harness.app.editor, markdown);
         assert_eq!(harness.app.saved_text, markdown);
-        let doc = harness.app.source_doc.as_ref().expect("doc");
-        let checked = doc
-            .blocks()
-            .iter()
-            .flat_map(|block| block.children())
-            .filter_map(|item| match item.kind() {
-                aimio_md::NodeKind::ListItem { checked, .. } => Some(*checked),
-                _ => None,
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(checked, vec![Some(true), Some(true)]);
-
-        // 再点已完成项：回写为 `[ ]`。
-        let done_label = aimio_i18n::t!("preview-task-toggle", text = "已完成项".to_owned());
-        harness.click(Role::CheckBox, &done_label);
-        harness.settle();
-        assert!(harness.app.source.contains("- [ ] 已完成项"));
-        assert!(harness.app.source.contains("- [x] 待办一项"));
+        assert!(!harness.app.dirty);
         let _ = std::fs::remove_dir_all(&root);
     }
 

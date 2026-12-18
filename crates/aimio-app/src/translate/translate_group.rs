@@ -36,7 +36,7 @@ pub(crate) fn retry_button(app: &mut App, ui: &mut cpui::Ui<'_>) {
         return;
     }
     let label = t!("commands-retry-failed");
-    let frozen = app.layout == Layout::Source;
+    let frozen = app.layout == Layout::Source || app.is_editing_page();
     if ui
         .button(label)
         .small()
@@ -59,7 +59,7 @@ pub(crate) fn toggle_button(app: &mut App, ui: &mut cpui::Ui<'_>) {
     } else {
         (IconName::Globe, t!("menu-translate-all"))
     };
-    let enabled = app.layout != Layout::Source || app.running;
+    let enabled = (app.layout != Layout::Source && !app.is_editing_page()) || app.running;
     // 三个状态都是同一个切换动作(快捷键 Ctrl+T):tooltip 统一附上键位。
     let hint = crate::shell::shortcuts::tooltip(&app.config, "translate", hint);
     if crate::ui::components::toolbar_button(ui, icon, hint, enabled).clicked() {

@@ -109,6 +109,7 @@ pub(crate) struct SegmentedItemData<V> {
     disabled: bool,
 }
 
+#[allow(dead_code)]
 impl<V> SegmentedItemData<V> {
     pub(crate) fn icon(&mut self, icon: IconName) -> &mut Self {
         self.icon = Some(icon);

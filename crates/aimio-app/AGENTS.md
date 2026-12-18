@@ -19,7 +19,7 @@ cpui 接触面**全仓唯一**在本 crate。改本区域前先读根 `AGENTS.md
 
 ## 目录分区(2026-12-14,Q-100)
 
-`src/` 按产品领域分 9 组 + 入口层(全貌、替换接缝与动效边界见
+`src/` 按产品领域分 10 组 + 入口层(全貌、替换接缝与动效边界见
 [docs/architecture/02-app-modules.md](../../docs/architecture/02-app-modules.md)):
 
 | 组 | 职责 |
@@ -29,6 +29,7 @@ cpui 接触面**全仓唯一**在本 crate。改本区域前先读根 `AGENTS.md
 | `workspace/` | 侧栏、文档、正文区容器、大纲、状态栏、扫描 |
 | `preview/` | Markdown 渲染、窗口化、图片、阅读主题 |
 | `editor/` | 选区命令、查找替换 |
+| `richtext/` | 所见即所得编辑页（Phase-10：解锁态渲染/输入/IME/撤销、锁与状态机桥） |
 | `translate/` | 翻译会话、视图、导出 |
 | `settings/` | 设置页、探测、配置写回 |
 | `files/` | 文件动作、fs 辅助、保存 |

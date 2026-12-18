@@ -343,13 +343,13 @@ pub(crate) fn handle_actions(app: &mut App, ui: &mut Ui<'_>) {
         app.toggle_settings();
     }
     if ui.action(Action::LayoutSource) {
-        app.layout = Layout::Source;
+        app.set_layout(Layout::Source);
     }
     if ui.action(Action::LayoutSplit) {
-        app.layout = Layout::Split;
+        app.set_layout(Layout::Split);
     }
     if ui.action(Action::LayoutPreview) {
-        app.layout = Layout::Preview;
+        app.set_layout(Layout::Preview);
     }
     if ui.action(Action::Translate) {
         app.toggle_translation(ui);

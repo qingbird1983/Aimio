@@ -14,6 +14,9 @@ use crate::ui::menu_system::{self, Item};
 enum MoreAction {
     Translation,
     SideBySide,
+    LayoutSource,
+    LayoutSplit,
+    LayoutPreview,
     OpenFile,
     Save,
     SaveAs,
@@ -39,6 +42,14 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
     );
     let (save_label, save_as_label) = (t!("menu-save"), t!("menu-save-as"));
     let (export_label, export_to_label) = (t!("menu-export-translation"), t!("menu-export-to"));
+    let (source_label, split_label) = (t!("menu-layout-source"), t!("menu-layout-split"));
+    let layout = app.layout;
+    let editing = app.is_editing_page();
+    let page_label = if editing {
+        t!("menu-pane-editing")
+    } else {
+        t!("menu-pane-reading")
+    };
     let side = app.translation_side_by_side;
     let translation_on = app.translation_on;
     // 当前视图用前置 ✓ 表示。
@@ -49,14 +60,18 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
     } else {
         (IconName::Globe, IconName::Compare)
     };
-    let frozen = app.layout == Layout::Source;
-    // 页宽四档只作用于预览页的正文字列;分栏与源码不读该配置,淡显冻结避免无效点击。
-    let width_frozen = app.layout != Layout::Preview;
+    // 源码布局与解锁编辑页没有可用译文区：译文/对照项淡显冻结。
+    let frozen = layout == Layout::Source || editing;
+    // 页宽四档只作用于预览/编辑页的正文字列;分栏与源码不读该配置,淡显冻结避免无效点击。
+    let width_frozen = layout != Layout::Preview;
     let dirty = app.dirty;
     let can_save_as = app.document_path.is_some();
     let can_export = can_save_as && app.units_ready;
     let translation_hint = crate::shell::menu::shortcut_text(&app.config, "translation_replace");
     let side_hint = crate::shell::menu::shortcut_text(&app.config, "translation_side_by_side");
+    let source_hint = crate::shell::menu::shortcut_text(&app.config, "layout_source");
+    let split_hint = crate::shell::menu::shortcut_text(&app.config, "layout_split");
+    let layout_hint = crate::shell::menu::shortcut_text(&app.config, "layout_preview");
     let open_hint = crate::shell::menu::shortcut_text(&app.config, "open_file");
     let save_hint = crate::shell::menu::shortcut_text(&app.config, "save");
     let save_as_hint = crate::shell::menu::shortcut_text(&app.config, "save_as");
@@ -111,6 +126,39 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
             });
             None
         });
+        m.separator();
+        let source_item = Item::new(source_label)
+            .icon(IconName::Code)
+            .shortcut_if(source_hint);
+        let source_item = if layout == Layout::Source {
+            source_item.icon_lit()
+        } else {
+            source_item
+        };
+        m.item(source_item, MoreAction::LayoutSource);
+        let split_item = Item::new(split_label)
+            .icon(IconName::SplitView)
+            .shortcut_if(split_hint);
+        let split_item = if layout == Layout::Split {
+            split_item.icon_lit()
+        } else {
+            split_item
+        };
+        m.item(split_item, MoreAction::LayoutSplit);
+        let page_icon = if editing {
+            IconName::Unlock
+        } else {
+            IconName::Lock
+        };
+        let page_item = Item::new(page_label)
+            .icon(page_icon)
+            .shortcut_if(layout_hint);
+        let page_item = if layout == Layout::Preview {
+            page_item.icon_lit()
+        } else {
+            page_item
+        };
+        m.item(page_item, MoreAction::LayoutPreview);
         m.separator();
         let translation_item = Item::new(translation)
             .icon(translation_icon)
@@ -176,6 +224,9 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
     match action {
         MoreAction::Translation => app.set_translation_view(false, ui),
         MoreAction::SideBySide => app.set_translation_view(true, ui),
+        MoreAction::LayoutSource => app.set_layout(Layout::Source),
+        MoreAction::LayoutSplit => app.set_layout(Layout::Split),
+        MoreAction::LayoutPreview => app.set_layout(Layout::Preview),
         MoreAction::OpenFile => app.prompt_open_file(ui),
         MoreAction::Save => {
             app.save();

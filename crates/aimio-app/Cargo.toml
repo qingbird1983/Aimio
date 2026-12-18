@@ -12,6 +12,7 @@ cpui = { workspace = true }
 cpui-icons = { workspace = true }
 # 逻辑层：文档解析与块模型 / 翻译闭环 / 配置读写 / 界面文案 / 代理检测与连通测试。
 aimio-md = { workspace = true }
+aimio-richtext = { workspace = true }
 aimio-translate = { workspace = true }
 aimio-config = { workspace = true }
 aimio-i18n = { workspace = true }

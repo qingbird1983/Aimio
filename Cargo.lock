@@ -161,6 +161,7 @@ dependencies = [
  "aimio-config",
  "aimio-i18n",
  "aimio-md",
+ "aimio-richtext",
  "aimio-translate",
  "aimio-update",
  "cpui",

@@ -1,0 +1,315 @@
+//! 富编辑页输入：鼠标选区（点击/拖选/双击选词/三击选块）、键盘移动与编辑、
+//! IME 预编辑/提交（独立撤销步）、撤销/重做、复制/剪切/粘贴与滚动跟随。
+//!
+//! 所有文档修改都经 `aimio_richtext::RichEditor` 事务（纯函数规划 + 快照历史），
+//! 完成后 `sync_rich_to_app` 把投影写回 `App.editor` 并刷新 dirty。
+
+use aimio_richtext::{DocPos, DocSelection, EditKind, RichEditor};
+use cpui::{CursorIcon, Font, FontSystem, Key, Response, Ui};
+
+use crate::app::App;
+use crate::preview::document_theme::ReadingStyle;
+
+use super::display::DisplayKind;
+use super::{geometry, navigate};
+
+pub(crate) fn handle_input(
+    app: &mut App,
+    ui: &mut Ui<'_>,
+    canvas: &Response,
+    style: &ReadingStyle,
+    fonts: &FontSystem,
+) {
+    let _ = style;
+    let rect = canvas.rect();
+    let pointer = ui.input().pointer;
+    let pressed = ui.input().pressed;
+    let down = ui.input().down;
+    let shift = ui.input().shift;
+    let focused = canvas.focused();
+    app.rich_editor.focused = focused;
+    let mut changed = false;
+    let mut redraw = false;
+
+    // ---- 鼠标：聚焦落光标 / 拖选 / 双击选词 / 三击选块 ----
+    if let Some(pt) = pointer {
+        let inside =
+            pt.0 >= rect.x && pt.0 <= rect.right() && pt.1 >= rect.y && pt.1 <= rect.bottom();
+        if pressed && canvas.pressed() && inside {
+            ui.focus(canvas);
+            app.rich_editor.focused = true;
+            let pos = geometry::hit_pos(&app.rich_editor, fonts, pt.0 - rect.x, pt.1 - rect.y);
+            if let Some(editor) = app.rich_editor.editor.as_mut() {
+                editor.select_caret(pos.clone());
+            }
+            app.rich_editor.dragging = Some(pos);
+            app.rich_editor.preferred_x = None;
+            app.rich_editor.follow = true;
+            redraw = true;
+        } else if let Some(anchor) = app.rich_editor.dragging.clone()
+            && down
+        {
+            let pos = geometry::hit_pos(&app.rich_editor, fonts, pt.0 - rect.x, pt.1 - rect.y);
+            if let Some(editor) = app.rich_editor.editor.as_mut() {
+                editor.selection = DocSelection::new(anchor, pos);
+            }
+            redraw = true;
+        }
+        if !down {
+            app.rich_editor.dragging = None;
+        }
+    }
+    if canvas.hovered() {
+        ui.set_cursor(CursorIcon::Text);
+    }
+    if canvas.clicked() {
+        let pos = pointer.map_or_else(
+            || {
+                app.rich_editor
+                    .editor
+                    .as_ref()
+                    .map(|editor| editor.doc.start_pos())
+                    .unwrap_or_else(DocPos::start)
+            },
+            |pt| geometry::hit_pos(&app.rich_editor, fonts, pt.0 - rect.x, pt.1 - rect.y),
+        );
+        if canvas.clicks() >= 3 {
+            navigate::select_block(app, &pos);
+        } else if canvas.double_clicked() {
+            navigate::select_word(app, &pos);
+        }
+        redraw = true;
+    }
+    if canvas.secondary_clicked()
+        && let Some(pt) = pointer
+    {
+        let pos = geometry::hit_pos(&app.rich_editor, fonts, pt.0 - rect.x, pt.1 - rect.y);
+        let inside_selection = app.rich_editor.editor.as_ref().is_some_and(|editor| {
+            !editor.selection.is_empty()
+                && navigate::selection_contains(&editor.doc, &editor.selection, &pos)
+        });
+        if !inside_selection && let Some(editor) = app.rich_editor.editor.as_mut() {
+            editor.select_caret(pos);
+        }
+        ui.focus(canvas);
+        app.rich_editor.focused = true;
+        redraw = true;
+    }
+
+    // ---- 键盘与 IME ----
+    if focused {
+        if let Some(ime) = ui.ime_on(canvas) {
+            let raw = ime.text().to_owned();
+            let pasted = ime.pasted();
+            let preedit = ime.preedit().to_owned();
+            let was_composing = !app.rich_editor.last_preedit.is_empty();
+            app.rich_editor.last_preedit = preedit;
+            if !raw.is_empty() {
+                let ok = if pasted {
+                    insert_text(app, &raw, false)
+                } else if was_composing {
+                    insert_text(app, &raw, true)
+                } else {
+                    insert_text(app, &raw, false)
+                };
+                changed |= ok;
+            }
+        } else {
+            app.rich_editor.last_preedit.clear();
+        }
+        let keys: Vec<Key> = ui.input().keys.clone();
+        for key in keys {
+            redraw = true;
+            match key {
+                Key::Backspace => {
+                    let ok = with_editor(app, |editor| editor.delete_backward().is_ok());
+                    if ok {
+                        app.rich_editor.follow = true;
+                        app.rich_editor.preferred_x = None;
+                    }
+                    changed |= ok;
+                }
+                Key::Delete => {
+                    let ok = with_editor(app, |editor| editor.delete_forward().is_ok());
+                    if ok {
+                        app.rich_editor.follow = true;
+                        app.rich_editor.preferred_x = None;
+                    }
+                    changed |= ok;
+                }
+                Key::Enter => {
+                    let code = current_kind(app).is_some_and(|kind| kind == DisplayKind::Code);
+                    let ok = if code {
+                        with_editor(app, |editor| editor.type_text("\n").is_ok())
+                    } else {
+                        with_editor(app, |editor| editor.split_at_caret().is_ok())
+                    };
+                    if ok {
+                        app.rich_editor.follow = true;
+                        app.rich_editor.preferred_x = None;
+                    }
+                    changed |= ok;
+                }
+                Key::Tab => {
+                    ui.take_key(Key::Tab);
+                    if current_kind(app).is_some_and(|kind| kind == DisplayKind::Code) {
+                        let ok = with_editor(app, |editor| editor.type_text("    ").is_ok());
+                        changed |= ok;
+                    }
+                }
+                Key::Undo => {
+                    let ok = with_editor(app, RichEditor::undo);
+                    if ok {
+                        app.rich_editor.follow = true;
+                        app.rich_editor.preferred_x = None;
+                    }
+                    changed |= ok;
+                }
+                Key::Redo => {
+                    let ok = with_editor(app, RichEditor::redo);
+                    if ok {
+                        app.rich_editor.follow = true;
+                        app.rich_editor.preferred_x = None;
+                    }
+                    changed |= ok;
+                }
+                Key::Copy => {
+                    let _ = copy_selection(app, ui, false);
+                }
+                Key::Cut => {
+                    let cut = copy_selection(app, ui, true);
+                    if cut {
+                        app.rich_editor.follow = true;
+                        app.rich_editor.preferred_x = None;
+                    }
+                    changed |= cut;
+                }
+                Key::SelectAll => {
+                    let _ = with_editor(app, |editor| {
+                        editor.select_all();
+                        true
+                    });
+                }
+                Key::Left => navigate::move_horizontal(app, false, shift),
+                Key::Right => navigate::move_horizontal(app, true, shift),
+                Key::Up => navigate::move_vertical(app, fonts, false, shift),
+                Key::Down => navigate::move_vertical(app, fonts, true, shift),
+                Key::Home => navigate::move_line_edge(app, false, shift),
+                Key::End => navigate::move_line_edge(app, true, shift),
+                Key::Escape => {
+                    ui.clear_focus();
+                    app.rich_editor.focused = false;
+                    app.rich_editor.last_preedit.clear();
+                }
+                _ => {}
+            }
+        }
+    }
+    if changed {
+        app.sync_rich_to_app();
+        redraw = true;
+    }
+    if redraw {
+        ui.request_repaint();
+    }
+}
+
+fn with_editor(app: &mut App, action: impl FnOnce(&mut RichEditor) -> bool) -> bool {
+    let Some(editor) = app.rich_editor.editor.as_mut() else {
+        return false;
+    };
+    action(editor)
+}
+
+fn current_kind(app: &App) -> Option<DisplayKind> {
+    let state = &app.rich_editor;
+    let editor = state.editor.as_ref()?;
+    let index = geometry::find_display_block(state, &editor.selection.caret)?;
+    state.blocks.get(index).map(|block| block.kind)
+}
+
+fn normalize_newlines(raw: &str) -> String {
+    if raw.contains('\r') {
+        raw.replace("\r\n", "\n").replace('\r', "\n")
+    } else {
+        raw.to_owned()
+    }
+}
+
+/// 输入文本（普通打字合并、IME 提交独立一步、粘贴）；W1 边界：含换行的插入仅代码块允许。
+fn insert_text(app: &mut App, raw: &str, ime_commit: bool) -> bool {
+    let text = normalize_newlines(raw);
+    if text.is_empty() {
+        return false;
+    }
+    let ok = with_editor(app, |editor| {
+        if ime_commit {
+            editor.ime_commit(&text).is_ok()
+        } else {
+            editor.type_text(&text).is_ok()
+        }
+    });
+    if ok {
+        app.rich_editor.follow = true;
+        app.rich_editor.preferred_x = None;
+    }
+    ok
+}
+
+fn copy_selection(app: &mut App, ui: &mut Ui<'_>, cut: bool) -> bool {
+    let text = app
+        .rich_editor
+        .editor
+        .as_ref()
+        .map(|editor| geometry::selection_text(&editor.doc, &editor.selection))
+        .unwrap_or_default();
+    if text.is_empty() {
+        return false;
+    }
+    ui.copy_text(text);
+    if !cut {
+        return false;
+    }
+    with_editor(app, |editor| {
+        editor.delete_selection(EditKind::Deleting).is_ok()
+    })
+}
+
+/// 输入/移动后把光标所在行滚入视口（上下留一行）；只在 `follow` 置位时执行。
+pub(crate) fn scroll_caret_into_view(
+    app: &mut App,
+    ui: &mut Ui<'_>,
+    scroll: &Response,
+    fonts: &FontSystem,
+) {
+    let state = &mut app.rich_editor;
+    if !state.follow {
+        return;
+    }
+    let Some(editor) = state.editor.as_ref() else {
+        state.follow = false;
+        return;
+    };
+    let caret = editor.selection.caret.clone();
+    let measure = |font: Font, text: &str| fonts.measure(font, text);
+    let Some((_, cy, line_h)) = geometry::caret_geom_state(state, &caret, &measure) else {
+        return;
+    };
+    if state.view_h <= 1.0 {
+        state.follow = false;
+        return;
+    }
+    state.follow = false;
+    let offset = ui.scroll_offset(scroll);
+    let margin = line_h.max(16.0);
+    let target = if cy - margin < offset {
+        (cy - margin).max(0.0)
+    } else if cy + line_h + margin > offset + state.view_h {
+        cy + line_h + margin - state.view_h
+    } else {
+        offset
+    };
+    if (target - offset).abs() > 0.5 {
+        ui.set_scroll_offset(scroll, target);
+    }
+}

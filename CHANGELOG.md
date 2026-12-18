@@ -7,6 +7,22 @@
 
 ### Added
 
+- **Phase-10 W2 锁/编辑两态与首屏编辑（2026-12-19，通过）**：
+  - 顶栏布局三分段替换为锁按钮（Lock/Unlock + tooltip/aria/键盘）：默认锁住阅读页（可翻译、任务勾选
+    只读）；点击解锁进入所见即所得编辑页；源码/分栏下显示 Unlock，点击回预览并锁住；「更多」菜单新增
+    源码/分栏/阅读页或编辑页布局入口（当前项点亮 + 快捷键）。翻译互斥：翻译中禁解锁并提示；解锁编辑页
+    禁用翻译按钮/菜单项/快捷键/重试并关闭译文视图，锁回恢复；切文档/清文档回锁住。
+  - 新增 `crates/aimio-app/src/richtext/` 组（Phase-10 W2；登记 02-app-modules / AGENTS / crate 地图；
+    根 `Cargo.toml` 与 `aimio-app` 接入 `aimio-richtext`）：正文列宽/边距复用阅读几何；自绘基础块
+    （段落/标题/列表 bullet·编号·任务框/引用/callout 头/代码卡/分隔线；表格等复杂块只读源码文本）、
+    行内 marks、选区/光标/IME 预编辑与 `ime_caret`；点击/拖选/双击选词/三击选块/方向键/Home/End、
+    输入/退格删除/IME 提交独立撤销步/连续打字合并/撤销重做/复制剪切（单行粘贴经 IME pasted）、Enter
+    代码换行或段中拆分、滚动跟随光标；编辑经 `RichEditor` 投影写回 `App.editor` 刷新 dirty，保存写盘、
+    外部改写检测后重导入清历史。
+  - 测试：`richtext::tests` 5 个 Harness 行为/几何测试；原任务勾选测试更新为锁住阅读页忽略点击；
+    `cargo test -p aimio-app` 362 lib + 全部集成测试通过；离屏 shot 自查亮/暗编辑页与更多菜单（未入库）。
+  - 设计稿 §3/§11 回填 W2 记录；roadmap Phase-10 推进到 W3 待实施；沉淀 P-048（单测 Harness 需装
+    keymap、`app.message` 被 toast 每帧消费）。
 - **Phase-10 W0 spike 通过（2026-12-19）**：
   - 新增零 UI 逻辑 crate `crates/aimio-richtext`（`model`/`import`/`export` 原型；仅依赖 `aimio-md`）：
     块树 + 扁平 `RichText`/`Marks` runs + `BlockId` + 行内 `U+FFFC` 对象；导入复用 `aimio-md` AST，

@@ -1,0 +1,183 @@
+//! 富编辑页几何：块定位、命中、光标矩形与选区交集（布局数据由 `layout` 生成）。
+
+use std::ops::Range;
+
+use aimio_richtext::{DocPos, RichDoc};
+use cpui::{Font, FontSystem};
+
+use super::RichEditorState;
+use super::display::DisplayBlock;
+use super::layout::{BlockLayout, hit_line, line_for_offset, measure_range};
+
+pub(crate) fn find_display_block(state: &RichEditorState, pos: &DocPos) -> Option<usize> {
+    state
+        .blocks
+        .iter()
+        .position(|block| block.editable && block.id == pos.block && block.path == pos.path)
+}
+
+pub(crate) fn doc_pos(block: &DisplayBlock, offset: usize) -> DocPos {
+    DocPos {
+        block: block.id,
+        path: block.path.clone(),
+        offset,
+    }
+}
+
+pub(crate) fn caret_geom_in_block(
+    col_x: f32,
+    origin_y: f32,
+    layout: &BlockLayout,
+    text: &str,
+    offset: usize,
+    measure: &dyn Fn(Font, &str) -> f32,
+) -> (f32, f32, f32) {
+    let (_, line) = line_for_offset(&layout.lines, offset);
+    let start = line.range.start.min(text.len());
+    let end = offset.clamp(start, line.range.end.min(text.len()));
+    let x_local = measure_range(measure, &layout.spans, text, start..end);
+    (
+        col_x + layout.text_x + x_local,
+        origin_y + layout.top_pad + line.top,
+        layout.line_h,
+    )
+}
+
+/// 当前光标几何（内容坐标）；布局缓存过期（编辑后同帧）时返回 `None` 等下一帧。
+pub(crate) fn caret_geom_state(
+    state: &RichEditorState,
+    pos: &DocPos,
+    measure: &dyn Fn(Font, &str) -> f32,
+) -> Option<(f32, f32, f32)> {
+    let index = find_display_block(state, pos)?;
+    let block = state.blocks.get(index)?;
+    let cached = state.cache.get(&block.key)?;
+    if cached.rev != block.rev {
+        return None;
+    }
+    let origin_y = *state.ys.get(index)?;
+    Some(caret_geom_in_block(
+        state.col_x,
+        origin_y,
+        &cached.layout,
+        &block.text,
+        pos.offset,
+        measure,
+    ))
+}
+
+/// 内容坐标（canvas 局部，原点 = 内容顶）→ 文档位置；点击非可编辑复杂块落到相邻可编辑块边界。
+pub(crate) fn hit_pos(state: &RichEditorState, fonts: &FontSystem, x: f32, y: f32) -> DocPos {
+    if state.blocks.is_empty() {
+        return DocPos::start();
+    }
+    let picked = state
+        .ys
+        .partition_point(|&top| top <= y)
+        .saturating_sub(1)
+        .min(state.blocks.len() - 1);
+    if !state.blocks[picked].editable {
+        if let Some(index) = (picked + 1..state.blocks.len()).find(|&i| state.blocks[i].editable) {
+            return doc_pos(&state.blocks[index], 0);
+        }
+        if let Some(index) = (0..picked).rev().find(|&i| state.blocks[i].editable) {
+            let len = state.blocks[index].text.len();
+            return doc_pos(&state.blocks[index], len);
+        }
+        return DocPos::start();
+    }
+    let block = &state.blocks[picked];
+    let Some(cached) = state.cache.get(&block.key) else {
+        return doc_pos(block, 0);
+    };
+    let layout = &cached.layout;
+    let origin_y = state.ys.get(picked).copied().unwrap_or(0.0);
+    let local_y = y - origin_y - layout.top_pad;
+    let rows = layout.lines.len().max(1);
+    let row = if local_y <= 0.0 {
+        0
+    } else {
+        ((local_y / layout.line_h.max(1.0)).floor() as usize).min(rows - 1)
+    };
+    let line = &layout.lines[row.min(layout.lines.len().saturating_sub(1))];
+    let local_x = x - (state.col_x + layout.text_x);
+    let offset = hit_line(fonts, &block.text, &layout.spans, line, local_x);
+    doc_pos(block, offset)
+}
+
+/// 某展示项与当前选区的交集（字节范围）；不在选区/不可编辑 → `None`。
+pub(crate) fn block_selection(state: &RichEditorState, index: usize) -> Option<Range<usize>> {
+    use std::cmp::Ordering;
+    let editor = state.editor.as_ref()?;
+    if editor.selection.is_empty() {
+        return None;
+    }
+    let block = state.blocks.get(index)?;
+    if !block.editable {
+        return None;
+    }
+    let doc = &editor.doc;
+    let (start, end) = doc.ordered_selection(&editor.selection);
+    let block_start = DocPos {
+        block: block.id,
+        path: block.path.clone(),
+        offset: 0,
+    };
+    let block_end = DocPos {
+        block: block.id,
+        path: block.path.clone(),
+        offset: block.text.len(),
+    };
+    if doc.cmp_pos(&block_end, &start) == Ordering::Less
+        || doc.cmp_pos(&block_start, &end) == Ordering::Greater
+    {
+        return None;
+    }
+    let from = if doc.cmp_pos(&start, &block_start) == Ordering::Greater {
+        start.offset.min(block.text.len())
+    } else {
+        0
+    };
+    let to = if doc.cmp_pos(&end, &block_end) == Ordering::Less {
+        end.offset.min(block.text.len())
+    } else {
+        block.text.len()
+    };
+    if from < to { Some(from..to) } else { None }
+}
+
+/// 选区覆盖的可见模型文本（复制/剪切用；叶间以 `\n` 连接）。
+pub(crate) fn selection_text(doc: &RichDoc, selection: &aimio_richtext::DocSelection) -> String {
+    use std::cmp::Ordering;
+    let (start, end) = doc.ordered_selection(selection);
+    if start == end {
+        return String::new();
+    }
+    let mut parts = Vec::new();
+    for (leaf_start, leaf_end) in doc.editable_leaves() {
+        if doc.cmp_pos(&leaf_end, &start) == Ordering::Less
+            || doc.cmp_pos(&leaf_start, &end) == Ordering::Greater
+        {
+            continue;
+        }
+        let Some(text) = doc.text_at(&leaf_start) else {
+            continue;
+        };
+        let from = if doc.cmp_pos(&start, &leaf_start) == Ordering::Greater {
+            start.offset.min(text.text.len())
+        } else {
+            0
+        };
+        let to = if doc.cmp_pos(&end, &leaf_end) == Ordering::Less {
+            end.offset.min(text.text.len())
+        } else {
+            text.text.len()
+        };
+        if from < to
+            && let Some(slice) = text.text.get(from..to)
+        {
+            parts.push(slice.to_owned());
+        }
+    }
+    parts.join("\n")
+}

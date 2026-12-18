@@ -1,6 +1,6 @@
 # Phase-10 设计稿：所见即所得编辑器（富文档模型 + 锁/编辑两态）
 
-- 状态：设计定稿（2026-12-18 所有者 grilling 确认；待实施，先过 W0 spike 门）
+- 状态：实施中（2026-12-18 设计定稿；2026-12-19 W0~W2 已通过，W3~W5 待实施）
 - 日期：2026-12-18
 - 关联：[Phase-10 合同](../../plans/phase-10-wysiwyg-editor.md) ·
   [ADR-0013](../../adr/ADR-0013-rich-document-model-wysiwyg.md) · [research/24](../../research/24-wysiwyg-editor-references.md) ·
@@ -55,14 +55,13 @@ crates/aimio-richtext/            新增零 UI 逻辑 crate（仅依赖 workspac
 ├── invariants.rs                 模型不变量检查（W1）
 └── tests / fixtures              往返语料、编辑事务、随机编辑不变量 fuzz（W1）
 
-crates/aimio-app/src/richtext/    新增 UI 编辑组（登记 02-app-modules；不改 cpui）
-├── mod.rs                        App 侧富编辑状态入口、模型↔投影同步、dirty/外部变化失效
-├── bridge.rs                     RichDoc 导入/补丁应用到 App.editor、与源码编辑器互斥同步
-├── layout/                       块几何/窗口化/按块哈希缓存、行内布局模型映射（扩展 preview/inline_text）
-├── view/                         解锁编辑页渲染（块绘制、光标/选区、IME、源码框、表格/代码/复杂块）
-├── input/                        指针（点击/拖拽/双击三击/跨块）、键盘、IME、剪贴板、滚动跟随
-├── commands.rs                   格式/块类型/表格/剪贴板等命令与右键菜单入口
-└── find.rs                       编辑页模型文本查找/替换（独立于源码查找或适配既有 find 条）
+crates/aimio-app/src/richtext/    新增 UI 编辑组（Phase-10 W2；登记 02-app-modules；不改 cpui）
+├── mod.rs                        App 侧富编辑会话 RichEditorState + 渲染入口（滚动容器 + 自绘 canvas）
+├── bridge.rs                     锁/布局状态机（解锁/锁回/翻译门控）、导入同步、投影写回与 dirty
+├── display.rs                    富模型 → 展示项（段落/标题/代码/引用/列表/callout/只读复杂块/分隔线）
+├── layout.rs / geometry.rs       折行与样式 spans、布局缓存 · 命中/光标/选区交集/复制文本
+├── paint.rs                      可见块自绘（runs/选区/标记/代码卡/光标/IME 预编辑）
+└── input.rs / navigate.rs        输入/IME/撤销/剪贴板/滚动跟随 · 光标移动/双击选词/三击选块
 ```
 
 - **状态平铺**：`App` 新增 `rich_editor: RichEditorState`（模型/光标选区/撤销/布局缓存/焦点）与
@@ -410,7 +409,35 @@ pub struct DocSelection { pub anchor: DocPos, pub caret: DocPos } // 按文档�
     fuzz 的导出→重导入按整篇文档核对（含定义块上下文，遵循 P-047）。序列化回退到 HTML 标签时，编辑块
     的规范化输出会含 `<strong>` 等标签文本（导入侧仍识别为 marks，语义往返一致；是否做视觉零标记见
     界面层只渲染 marks，不展示源）。
-- W2~W5：实施时逐批记录落位、测试、性能数据。
+- **W2（2026-12-19，通过）**：
+  - **状态与锁**：`App.page_locked`（默认 `true`）+ `App.rich_editor: RichEditorState`；`set_layout`
+    离开 Preview 即回锁住、从源码/分栏回 Preview 默认锁住（已在 Preview 保持锁态）；顶栏
+    `layout_segment` 三分段替换为锁按钮（Lock/Unlock 图标 + i18n tooltip/aria + 键盘激活）；
+    「更多」菜单顶部新增布局入口（源码/分栏/阅读页或编辑页：按当前锁态显示、当前项点亮、带快捷键）。
+    翻译互斥：翻译中解锁被拒并 toast 提示；解锁编辑页禁用翻译按钮/更多菜单译文项/快捷键/重试并强制
+    `translation_on = false`，锁回恢复；锁住阅读页任务勾选点击忽略（编辑页任务框切换顺延 W3）。
+    切文档/清文档回锁住并释放会话；保存/dirty/外部修改/另存为沿用 `App.editor` 投影。
+  - **编辑页**（`crates/aimio-app/src/richtext/` 新组，已登记 02-app-modules / `aimio-app/AGENTS` /
+    根 AGENTS 仓库地图；`aimio-richtext` 已登记根 `Cargo.toml` workspace 依赖）：`RichEditorState` +
+    bridge 会话同步（`synced_text` 比对，外部改写重导入清历史；`editor_external_change` 显式清会话）；
+    display/layout/geometry 展示项与按叶身份+修订+列宽的布局缓存（只重排改动块）；自绘基础块
+    （标题/段落/列表 bullet/编号/任务框/引用竖线/callout 头/代码卡/分隔线；表格/公式/HTML/frontmatter/
+    定义/脚注等复杂块 W2 以只读源码文本显示）、行内 marks（粗/斜/删/高亮/代码/链接）、选区/光标/
+    IME 预编辑 + `ime_caret`；正文列宽与边距复用 `reading_geometry`（列宽数值断言）。输入：点击/
+    拖选/双击选词/三击选块/方向键与 Home/End/Shift 扩选、IME 提交独立撤销步、连续打字/退格合并、
+    撤销/重做、复制/剪切（单行粘贴经 IME pasted 路径；多行粘贴 W3 结构编辑）、Enter 代码换行或
+    段落/标题中间拆分（W1 边界）、滚动跟随光标；canvas `MultilineTextInput` + aria label/value。
+  - **测试**：`richtext::tests` 5 测（Harness）：锁按钮/两态/翻译门控/源码回锁/列宽几何；打字+
+    End 定位+合并撤销/重做+保存写盘且邻块不变；IME 预编辑像素差分+提交独立步+双击选词复制剪切撤销；
+    外部改写重导入清历史/锁住态/清文档释放；基础块渲染（标题/段落/列表/任务/引用/代码/分隔线/只读
+    表格）与编辑后邻块字节保留。原 `links` 任务勾选测试更新为锁住阅读页忽略点击。
+  - **视觉自查**：`examples/shot` 离屏查看亮/暗解锁编辑页、锁住阅读页与「更多」菜单（未入库）：
+    锁按钮位置居中、列宽与预览一致、列表/任务/引用/代码卡/分隔线/只读表格显示正常、布局菜单三项与
+    快捷键齐备。
+  - **W2 边界/顺延**：复杂块在编辑页只读（W4 源码框+预览）；任务框点击、Enter 段尾/空段拆分、
+    退格跨块合并、缩进、格式快捷键/右键菜单、跨块拖选自动滚动优化等 W3；编辑页目录层隐藏（W4 模型
+    标题接）；块级布局缓存每帧仍遍历全部缓存（W5 性能实测定阈值）。
+- W3~W5：实施时逐批记录落位、测试、性能数据。
 
 ## 12. 取舍与已知限制
 

@@ -4,8 +4,8 @@
 //! (`integrated_title_bar` 仅 macOS 生效):拖拽区标 `.drag_window()`,
 //! 窗口按钮调 `minimize_window` / `set_window_maximized` / `request_close`。
 //!
-//! 顶栏动作对齐原版:文档页 = 面包屑 + 布局分段 + 主题 + 更多(…)+ 窗口控制;
-//! 打开文件/文件夹、宫格、设置、翻译与导出收进「更多」,不再铺满顶栏。
+//! 顶栏动作（Phase-10 W2 起）：文档页 = 面包屑 + 锁按钮（阅读/编辑两态）+ 翻译组 +
+//! 更多(…，含源码/分栏/阅读编辑页布局入口)+ 窗口控制；打开文件/文件夹、宫格、设置收进侧栏/更多。
 
 use aimio_i18n::t;
 use cpui::IconName;
@@ -274,7 +274,7 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
                     divider(ui);
                 } else if app.main_view == MainView::Document {
                     if show_pane {
-                        layout_segment(app, ui);
+                        lock_button(app, ui);
                         divider(ui);
                     }
                     if show_translate {
@@ -424,37 +424,24 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>, max_width: f32) {
     }
 }
 
-/// 布局分段:源码 / 分栏 / 预览(图标 + tooltip)。
-fn layout_segment(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    let (source, split, preview) = (
-        t!("menu-layout-source"),
-        t!("menu-layout-split"),
-        t!("menu-pane-preview"),
-    );
-    let (source, split, preview) = (
-        crate::shell::shortcuts::tooltip(&app.config, "layout_source", source),
-        crate::shell::shortcuts::tooltip(&app.config, "layout_split", split),
-        crate::shell::shortcuts::tooltip(&app.config, "layout_preview", preview),
-    );
-    crate::ui::segmented::segmented(ui, &mut app.layout)
-        .aria_label(t!("settings-default-layout"))
-        .children(|group| {
-            group
-                .item(Layout::Source, source.as_str())
-                .icon(IconName::Code)
-                .icon_only()
-                .tooltip(source.as_str());
-            group
-                .item(Layout::Split, split.as_str())
-                .icon(IconName::SplitView)
-                .icon_only()
-                .tooltip(split.as_str());
-            group
-                .item(Layout::Preview, preview.as_str())
-                .icon(IconName::Eye)
-                .icon_only()
-                .tooltip(preview.as_str());
-        });
+/// 锁按钮（Phase-10）：一把锁分两态——锁住阅读页（可翻译）/解锁编辑页（禁翻译）；
+/// 源码与分栏下显示 Unlock，点击切回预览并锁住。
+fn lock_button(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    let locked_reading = app.layout == Layout::Preview && app.page_locked;
+    let editing = app.layout == Layout::Preview && !app.page_locked;
+    let icon = if locked_reading {
+        IconName::Lock
+    } else {
+        IconName::Unlock
+    };
+    let label = if editing {
+        t!("richtext-lock-editing")
+    } else {
+        t!("richtext-lock-locked")
+    };
+    if crate::ui::components::toolbar_button(ui, icon, label, true).clicked() {
+        app.toggle_lock();
+    }
 }
 
 /// 窗口控制:最小化 / 最大化还原 / 关闭。44×48 满高按钮(原版),悬停铺满,

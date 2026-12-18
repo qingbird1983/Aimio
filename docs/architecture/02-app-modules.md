@@ -39,6 +39,7 @@ graph LR
     ws[workspace<br/>侧栏 / 文档 / 正文区]
     preview[preview<br/>Markdown 渲染]
     editor[editor<br/>选区 / 查找替换]
+    richtext[richtext<br/>所见即所得编辑页]
     translate[translate<br/>翻译会话与视图]
     settings[settings<br/>设置页与配置]
     files[files<br/>文件动作与保存]
@@ -50,6 +51,7 @@ graph LR
     shell --> gallery
     ws --> preview
     ws --> editor
+    ws --> richtext
     ws --> translate
     ws --> files
     preview --> ui
@@ -61,7 +63,7 @@ graph LR
 ### 目标目录
 
 组根统一用 `mod.rs`（原 `workspace.rs` / `translate.rs` / `settings.rs` / `gallery.rs` /
-`gallery/card.rs` 改名为对应 `mod.rs`，模块路径不变）；`lib.rs` 只声明 9 个组与 3 个入口模块。
+`gallery/card.rs` 改名为对应 `mod.rs`，模块路径不变）；`lib.rs` 只声明 10 个组与 3 个入口模块。
 
 ```text
 crates/aimio-app/src/
@@ -137,6 +139,10 @@ crates/aimio-app/src/
 │   ├── mod.rs              App 编辑替换统一入口（刷新 dirty）；model_tests.rs 单测
 │   ├── editor_commands.rs · commands.rs  选区命令/包裹链接计划（快捷键门控）与共享编辑命令层（P5：键盘/右键菜单统一门控与执行）
 │   └── find_replace.rs     查找替换（匹配逻辑 + 查找条）
+├── richtext/               所见即所得编辑页（Phase-10 W2：解锁态；锁/两态状态机与桥）
+│   ├── mod.rs · bridge.rs  会话状态/渲染入口 · 锁与布局状态机、导入同步与投影写回
+│   ├── display.rs · layout.rs · geometry.rs  块树→展示项/标记 · 折行与样式 spans · 命中/光标/选区
+│   └── paint.rs · input.rs · navigate.rs  自绘/IME 预编辑 · 输入/撤销/剪贴板 · 光标移动与选词
 ├── translate/              翻译流程与视图
 │   ├── mod.rs              单元/缓存/会话编排
 │   ├── translate_run.rs    会话执行
@@ -193,22 +199,10 @@ crates/aimio-app/src/
 
 - 现阶段层间接口就是「函数 + 数据结构」，不预造 trait；出现第二个实现（例如表格自研与 cpui 内置并存）再抽接口——与 `TranslationProvider` 同理，有真实替换需求才抽象。
 - Phase-3 W0 已把代码/数学/Mermaid/HTML/脚注立成 `preview/` 下独立环节文件，`md_view` 只保留块分发与通用块布局；Phase-6 W0 排版规格表拆到 `preview/typography.rs`（`ReadingStyle` 携带颜色+按阅读偏好推导的 `Typography`，原文/译文/分栏共用）。
-- Phase-3 W1 代码块增强在 `code.rs` + `highlight/`：词法高亮只保留按行状态机扫描并改写为字节
-  偏移，`HighlightCache`（内容哈希 LRU 上限 64）与折行/复制反馈会话状态挂 `App::code_session`；
-  `CodeCtx` 把会话句柄沿 `md_view` 递归透传；语法色表 `SyntaxColors` 归 `document_theme`。
-- Phase-3 W2 公式在 `math/` + `fonts.rs`：解析/布局适配 plinth（Apache-2.0 声明保留），输出
-  cpui `canvas` 绘制项（文字/矩形/线段）；块级居中、行内段落由 `math/inline.rs` 自绘混排
-  （不撑行高、失败回退原文）；`MathCache`（源码+显示模式+字号+颜色，上限 128，失败也缓存）
-  挂 `App::math_cache`，经 `CodeCtx.math` 透传；`MathSpec` 进 `TYPOGRAPHY`；20 个 KaTeX 字体注册成
-  8 个固定顺序的 `FontKind::Custom(0..7)` 栈（`preview/fonts.rs` 常量）。
+- Phase-3 W1 代码块增强在 `code.rs` + `highlight/`：词法高亮只保留按行状态机扫描并改写为字节偏移，`HighlightCache`（内容哈希 LRU 上限 64）与折行/复制反馈会话状态挂 `App::code_session`；`CodeCtx` 把会话句柄沿 `md_view` 递归透传；语法色表 `SyntaxColors` 归 `document_theme`。
+- Phase-3 W2 公式在 `math/` + `fonts.rs`：解析/布局适配 plinth（Apache-2.0 声明保留），输出 cpui `canvas` 绘制项（文字/矩形/线段）；块级居中、行内段落由 `math/inline.rs` 自绘混排（不撑行高、失败回退原文）；`MathCache`（源码+显示模式+字号+颜色，上限 128，失败也缓存）挂 `App::math_cache`，经 `CodeCtx.math` 透传；`MathSpec` 进 `TYPOGRAPHY`；20 个 KaTeX 字体注册成 8 个固定顺序的 `FontKind::Custom(0..7)` 栈（`preview/fonts.rs` 常量）。
 - 含行内公式的段落/标题不走 `rich_text`，由 `math/inline.rs` 整段 `canvas` 自绘并保留链接点击；不含公式的段落零回归。
-- Phase-3 W3 图表与图片：Mermaid 解析适配 plinth-markdown（Apache-2.0 声明保留）、布局参考
-  plinth-typeset `diagram` 自研，`MermaidCache` 按（源码+亮暗+宽度+底色）LRU 64；图片
-  `md_image/` 含 SVG 子集（渐变近似、`<image>` 忽略、圆弧/`<use>` 占位）与 GIF 首帧；远程
-  下载/缓存只在 `aimio-update::remote_image`，`RemoteImages` 后台线程+`mpsc`+`ui.waker()`。
-  W3 验收修正：`html/` 先行 HTML 白名单图片部分（`img`/`picture` 暗色源、内联混排、流式
-  图片、width）；`BlockWindow` 仅在连续同窗口帧回填测量，目录跳转按实际渲染对齐（P-018）；
-  `diagram_theme` 提供 `DiagramSpec`/`DiagramColors`。
+- Phase-3 W3 图表与图片：Mermaid 解析适配 plinth-markdown（Apache-2.0 声明保留）、布局参考 plinth-typeset `diagram` 自研，`MermaidCache` 按（源码+亮暗+宽度+底色）LRU 64；图片 `md_image/` 含 SVG 子集（渐变近似、`<image>` 忽略、圆弧/`<use>` 占位）与 GIF 首帧；远程下载/缓存只在 `aimio-update::remote_image`，`RemoteImages` 后台线程+`mpsc`+`ui.waker()`。W3 验收修正：`html/` 先行 HTML 白名单图片部分（`img`/`picture` 暗色源、内联混排、流式图片、width）；`BlockWindow` 仅在连续同窗口帧回填测量，目录跳转按实际渲染对齐（P-018）；`diagram_theme` 提供 `DiagramSpec`/`DiagramColors`。
 - Phase-3 W4：HTML align/`h1-h6`/details/width 边界、脚注编号+`↩`+跳转、引用解析、`==高亮==` 落地；拆分 `md_extra.rs`/`math/inline_tests.rs`；详见 [04-w4 设计稿](../design/specs/phase-3/04-w4-html-footnotes-highlight.md)。
 - Phase-3 W5：自研表格 `table.rs`（内容量权重列宽、≤5 列铺满/>5 列横向滚动、行间与列竖线、`table_border` 边线、富文本单元格、表头底色/圆角）+ `lightbox.rs`（点击块级图片开遮罩，Esc/遮罩/按钮关闭，1x~3x 缩放/拖动，`App.lightbox` 根层覆盖且模态门控）；详见 [05-w5 设计稿](../design/specs/phase-3/05-w5-table-lightbox.md)。
 
@@ -236,6 +230,7 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
 | workspace | 分组侧栏与自研树行、主页简单页、资料库概览占位、文档打开/切换、正文区容器、大纲、状态栏、工作区扫描 | 不放 Markdown 渲染 |
 | preview | 块级/行内渲染、窗口化、图片、阅读主题、列宽 | 不改文档状态 |
 | editor | 自研源码编辑器（模型/排版/着色/视图）、选区命令、查找替换 | 不渲染预览正文（在 preview） |
+| richtext | 解锁编辑页富文本渲染/输入/IME/撤销/剪贴板；锁与布局状态机、投影同步桥（Phase-10 W2） | 不做 Markdown 往返/事务（在 `aimio-richtext`）、不改预览渲染 |
 | translate | 翻译会话、译文视图、导出、对照窗口化 | 不做 Markdown 解析（在 `aimio-md`） |
 | settings | 设置八页（含显示，Q-156）、模型编辑、后台探测、配置写回 | 不碰文档内容 |
 | files | 文件动作、fs 辅助、保存与关窗确认 | 不做界面布局 |

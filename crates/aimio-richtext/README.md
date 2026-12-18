@@ -66,6 +66,6 @@ cargo test -p aimio-richtext
 
 ## 依赖边界
 
-只依赖 workspace 内 `aimio-md`（markdown-rs AST）；零 UI、零网络、无新外部依赖。W2 接入
-`aimio-app` 时再在根 `Cargo.toml` 的 `[workspace.dependencies]` 登记依赖（当前作为 workspace 成员
-由 `crates/*` 纳入）。设计见 `docs/design/specs/phase-10/00-wysiwyg-editor.md` 与 ADR-0013。
+只依赖 workspace 内 `aimio-md`（markdown-rs AST）；零 UI、零网络、无新外部依赖。W2 起已接入
+`aimio-app`（根 `Cargo.toml` 的 `[workspace.dependencies]` 已登记 `aimio-richtext`）。设计见
+`docs/design/specs/phase-10/00-wysiwyg-editor.md` 与 ADR-0013。

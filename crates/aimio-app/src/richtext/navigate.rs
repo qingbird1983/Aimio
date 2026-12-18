@@ -1,0 +1,339 @@
+//! 富编辑页光标移动与选区：左右/上下/行首尾、双击选词、三击选块（纯状态操作，不改文档）。
+
+use std::ops::Range;
+
+use aimio_richtext::{DocPos, DocSelection};
+use cpui::{Font, FontSystem};
+
+use crate::app::App;
+
+use super::{RichEditorState, geometry, layout};
+
+fn apply_caret_move(app: &mut App, pos: DocPos, shift: bool, preferred_x: Option<f32>) {
+    let state = &mut app.rich_editor;
+    if let Some(editor) = state.editor.as_mut() {
+        if shift {
+            editor.selection.caret = pos;
+        } else {
+            editor.select_caret(pos);
+        }
+    }
+    state.preferred_x = preferred_x;
+    state.follow = true;
+}
+
+fn neighbor_editable(state: &RichEditorState, index: usize, forward: bool) -> Option<usize> {
+    if forward {
+        (index + 1..state.blocks.len()).find(|&i| state.blocks[i].editable)
+    } else {
+        (0..index).rev().find(|&i| state.blocks[i].editable)
+    }
+}
+
+pub(super) fn move_horizontal(app: &mut App, right: bool, shift: bool) {
+    let target = {
+        let state = &app.rich_editor;
+        let Some(editor) = state.editor.as_ref() else {
+            return;
+        };
+        if !shift && !editor.selection.is_empty() {
+            let (start, end) = editor.doc.ordered_selection(&editor.selection);
+            Some(if right { end } else { start })
+        } else {
+            let caret = &editor.selection.caret;
+            geometry::find_display_block(state, caret).and_then(|index| {
+                let block = &state.blocks[index];
+                let at = caret.offset.min(block.text.len());
+                let to = if right {
+                    next_boundary(&block.text, at)
+                } else {
+                    prev_boundary(&block.text, at)
+                };
+                if to != at {
+                    Some(DocPos {
+                        block: block.id,
+                        path: block.path.clone(),
+                        offset: to,
+                    })
+                } else {
+                    neighbor_editable(state, index, right).map(|other| {
+                        let target = &state.blocks[other];
+                        DocPos {
+                            block: target.id,
+                            path: target.path.clone(),
+                            offset: if right { 0 } else { target.text.len() },
+                        }
+                    })
+                }
+            })
+        }
+    };
+    if let Some(pos) = target {
+        apply_caret_move(app, pos, shift, None);
+    }
+}
+
+pub(super) fn move_vertical(app: &mut App, fonts: &FontSystem, down: bool, shift: bool) {
+    let measure = |font: Font, text: &str| fonts.measure(font, text);
+    let target = {
+        let state = &app.rich_editor;
+        let Some(editor) = state.editor.as_ref() else {
+            return;
+        };
+        let pos = if !shift && !editor.selection.is_empty() {
+            let (start, end) = editor.doc.ordered_selection(&editor.selection);
+            if down { end } else { start }
+        } else {
+            editor.selection.caret.clone()
+        };
+        let Some(index) = geometry::find_display_block(state, &pos) else {
+            return;
+        };
+        let block = &state.blocks[index];
+        let Some(cached) = state.cache.get(&block.key) else {
+            return;
+        };
+        if cached.rev != block.rev {
+            return;
+        }
+        let block_layout = &cached.layout;
+        let origin_y = state.ys.get(index).copied().unwrap_or(0.0);
+        let (cx, cy, _) = geometry::caret_geom_in_block(
+            state.col_x,
+            origin_y,
+            block_layout,
+            &block.text,
+            pos.offset,
+            &measure,
+        );
+        let px = state.preferred_x.unwrap_or(cx);
+        let rows = block_layout.lines.len();
+        if rows == 0 {
+            return;
+        }
+        let row = (((cy - origin_y - block_layout.top_pad) / block_layout.line_h.max(1.0)).round()
+            as usize)
+            .min(rows - 1);
+        let hit_in_block = |index: usize, line_index: usize| -> Option<usize> {
+            let block = &state.blocks[index];
+            let cached = state.cache.get(&block.key)?;
+            if cached.rev != block.rev {
+                return None;
+            }
+            let layout = &cached.layout;
+            let line = layout.lines.get(line_index)?;
+            let local_x = px - (state.col_x + layout.text_x);
+            Some(layout::hit_line(
+                fonts,
+                &block.text,
+                &layout.spans,
+                line,
+                local_x,
+            ))
+        };
+        if down {
+            if row + 1 < rows {
+                hit_in_block(index, row + 1).map(|offset| (index, offset, px))
+            } else {
+                neighbor_editable(state, index, true).map(|other| {
+                    let offset = hit_in_block(other, 0).unwrap_or(0);
+                    (other, offset, px)
+                })
+            }
+        } else if row > 0 {
+            hit_in_block(index, row - 1).map(|offset| (index, offset, px))
+        } else {
+            neighbor_editable(state, index, false).map(|other| {
+                let lines = state
+                    .cache
+                    .get(&state.blocks[other].key)
+                    .map(|cached| cached.layout.lines.len())
+                    .unwrap_or(0);
+                let offset = if lines > 0 {
+                    hit_in_block(other, lines - 1).unwrap_or(state.blocks[other].text.len())
+                } else {
+                    state.blocks[other].text.len()
+                };
+                (other, offset, px)
+            })
+        }
+    };
+    if let Some((index, offset, px)) = target {
+        let pos = {
+            let state = &app.rich_editor;
+            let block = &state.blocks[index];
+            DocPos {
+                block: block.id,
+                path: block.path.clone(),
+                offset,
+            }
+        };
+        apply_caret_move(app, pos, shift, Some(px));
+    }
+}
+
+pub(super) fn move_line_edge(app: &mut App, end: bool, shift: bool) {
+    let target = {
+        let state = &app.rich_editor;
+        let Some(editor) = state.editor.as_ref() else {
+            return;
+        };
+        let caret = &editor.selection.caret;
+        geometry::find_display_block(state, caret).and_then(|index| {
+            let block = &state.blocks[index];
+            let cached = state.cache.get(&block.key)?;
+            let line = layout::line_for_offset(&cached.layout.lines, caret.offset).1;
+            let offset = if end {
+                line.range.end
+            } else {
+                line.range.start
+            };
+            Some(DocPos {
+                block: block.id,
+                path: block.path.clone(),
+                offset: offset.min(block.text.len()),
+            })
+        })
+    };
+    if let Some(pos) = target {
+        apply_caret_move(app, pos, shift, None);
+    }
+}
+
+pub(super) fn select_word(app: &mut App, pos: &DocPos) {
+    let selection = {
+        let state = &app.rich_editor;
+        geometry::find_display_block(state, pos).map(|index| {
+            let block = &state.blocks[index];
+            let range = word_range(&block.text, pos.offset);
+            DocSelection::new(
+                DocPos {
+                    block: block.id,
+                    path: block.path.clone(),
+                    offset: range.start,
+                },
+                DocPos {
+                    block: block.id,
+                    path: block.path.clone(),
+                    offset: range.end,
+                },
+            )
+        })
+    };
+    if let Some(selection) = selection {
+        apply_selection(app, selection);
+    }
+}
+
+pub(super) fn select_block(app: &mut App, pos: &DocPos) {
+    let selection = {
+        let state = &app.rich_editor;
+        geometry::find_display_block(state, pos).map(|index| {
+            let block = &state.blocks[index];
+            let path = block.path.clone();
+            (
+                DocPos {
+                    block: block.id,
+                    path: path.clone(),
+                    offset: 0,
+                },
+                DocPos {
+                    block: block.id,
+                    path,
+                    offset: block.text.len(),
+                },
+            )
+        })
+    };
+    if let Some((anchor, caret)) = selection {
+        apply_selection(app, DocSelection::new(anchor, caret));
+    }
+}
+
+fn apply_selection(app: &mut App, selection: DocSelection) {
+    if let Some(editor) = app.rich_editor.editor.as_mut() {
+        editor.set_selection(selection);
+    }
+    app.rich_editor.preferred_x = None;
+}
+
+pub(super) fn selection_contains(
+    doc: &aimio_richtext::RichDoc,
+    selection: &DocSelection,
+    pos: &DocPos,
+) -> bool {
+    use std::cmp::Ordering;
+    let (start, end) = doc.ordered_selection(selection);
+    doc.cmp_pos(pos, &start) != Ordering::Less && doc.cmp_pos(pos, &end) != Ordering::Greater
+}
+
+fn char_class(ch: char) -> u8 {
+    if ch.is_whitespace() {
+        0
+    } else if ch.is_alphanumeric() || ch == '_' {
+        1
+    } else {
+        2
+    }
+}
+
+fn word_range(text: &str, pos: usize) -> Range<usize> {
+    let pos = clamp_boundary(text, pos);
+    let before = text[..pos].chars().next_back();
+    let after = text[pos..].chars().next();
+    let class = match before.map(char_class) {
+        Some(0) | None => match after.map(char_class) {
+            Some(c) if c != 0 => c,
+            Some(_) => 0,
+            None => return pos..pos,
+        },
+        Some(c) => c,
+    };
+    let mut start = pos;
+    let mut end = pos;
+    while let Some(ch) = text[..start].chars().next_back() {
+        if char_class(ch) != class {
+            break;
+        }
+        start -= ch.len_utf8();
+    }
+    while let Some(ch) = text[end..].chars().next() {
+        if char_class(ch) != class {
+            break;
+        }
+        end += ch.len_utf8();
+    }
+    start..end
+}
+
+fn clamp_boundary(text: &str, offset: usize) -> usize {
+    let mut at = offset.min(text.len());
+    while at > 0 && !text.is_char_boundary(at) {
+        at -= 1;
+    }
+    at
+}
+
+fn prev_boundary(text: &str, at: usize) -> usize {
+    let mut pos = clamp_boundary(text, at);
+    if pos == 0 {
+        return 0;
+    }
+    pos -= 1;
+    while pos > 0 && !text.is_char_boundary(pos) {
+        pos -= 1;
+    }
+    pos
+}
+
+fn next_boundary(text: &str, at: usize) -> usize {
+    let mut pos = clamp_boundary(text, at);
+    if pos >= text.len() {
+        return text.len();
+    }
+    pos += 1;
+    while pos < text.len() && !text.is_char_boundary(pos) {
+        pos += 1;
+    }
+    pos
+}

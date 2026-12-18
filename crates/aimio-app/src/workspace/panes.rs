@@ -35,7 +35,9 @@ pub(crate) fn render_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
                     Layout::Source => render_editor_pane(app, ui),
                     // 分栏:编辑器 | 右栏(预览或译文),中缝可拖宽(320..1000,原版口径)。
                     Layout::Split => render_split(app, ui),
-                    Layout::Preview => render_page(app, ui),
+                    // 预览页 = 阅读/编辑两态（Phase-10）：默认锁住阅读；解锁进入所见即所得编辑页。
+                    Layout::Preview if app.page_locked => render_page(app, ui),
+                    Layout::Preview => crate::richtext::render(app, ui),
                 },
             }
         });
@@ -43,8 +45,9 @@ pub(crate) fn render_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
         if loaded {
             crate::workspace::status_bar::render(app, ui);
         }
-        // 目录层:预览挂整栏,分栏挂右栏(相对文档区左移);源码布局没有阅读栏,不挂。
-        if loaded && layout != Layout::Source {
+        // 目录层:预览挂整栏,分栏挂右栏(相对文档区左移);源码布局与解锁编辑页不挂
+        //（编辑页按模型标题定位的目录顺延 W4）。
+        if loaded && layout != Layout::Source && !(layout == Layout::Preview && !app.page_locked) {
             let window = ui.window_size().0;
             let rail = if app.sidebar_visible(window) {
                 app.sidebar_width

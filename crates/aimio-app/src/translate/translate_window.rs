@@ -36,6 +36,10 @@ impl App {
         if self.layout == Layout::Source {
             return;
         }
+        if self.is_editing_page() {
+            self.message = Some(t!("richtext-translation-disabled").to_string());
+            return;
+        }
         if self.translation_on && self.translation_side_by_side == side {
             self.translation_on = false;
             self.visible_blocks = None;
@@ -63,6 +67,10 @@ impl App {
             return;
         }
         if self.layout == Layout::Source {
+            return;
+        }
+        if self.is_editing_page() {
+            self.message = Some(t!("richtext-translation-disabled").to_string());
             return;
         }
         if self.translation_on {
