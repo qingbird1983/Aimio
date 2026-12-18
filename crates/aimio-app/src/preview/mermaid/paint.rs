@@ -17,7 +17,18 @@ fn unit(a: (f32, f32), b: (f32, f32)) -> (f32, (f32, f32)) {
 }
 
 pub(crate) fn draw(painter: &mut Painter<'_>, layout: &DiagramLayout, system: &FontSystem) {
+    draw_at(painter, layout, 0.0, 0.0, system);
+}
+
+pub(crate) fn draw_at(
+    painter: &mut Painter<'_>,
+    layout: &DiagramLayout,
+    origin_x: f32,
+    origin_y: f32,
+    system: &FontSystem,
+) {
     let s = layout.scale;
+    let (ox, oy) = (origin_x, origin_y);
     for item in &layout.items {
         match item {
             DrawItem::Fill {
@@ -25,7 +36,7 @@ pub(crate) fn draw(painter: &mut Painter<'_>, layout: &DiagramLayout, system: &F
                 radius,
                 color,
             } => {
-                let scaled = Rect::new(rect.x * s, rect.y * s, rect.w * s, rect.h * s);
+                let scaled = Rect::new(ox + rect.x * s, oy + rect.y * s, rect.w * s, rect.h * s);
                 painter.rounded(scaled, radius * s, *color);
             }
             DrawItem::Outline {
@@ -34,7 +45,7 @@ pub(crate) fn draw(painter: &mut Painter<'_>, layout: &DiagramLayout, system: &F
                 width,
                 color,
             } => {
-                let scaled = Rect::new(rect.x * s, rect.y * s, rect.w * s, rect.h * s);
+                let scaled = Rect::new(ox + rect.x * s, oy + rect.y * s, rect.w * s, rect.h * s);
                 let mut path = Path::new();
                 path.rounded_rect(scaled, radius * s);
                 painter.stroke_path(&path, StrokeStyle::new((width * s).max(0.5)), *color);
@@ -44,9 +55,9 @@ pub(crate) fn draw(painter: &mut Painter<'_>, layout: &DiagramLayout, system: &F
                     continue;
                 }
                 let mut path = Path::new();
-                path.move_to(points[0].0 * s, points[0].1 * s);
+                path.move_to(ox + points[0].0 * s, oy + points[0].1 * s);
                 for point in &points[1..] {
-                    path.line_to(point.0 * s, point.1 * s);
+                    path.line_to(ox + point.0 * s, oy + point.1 * s);
                 }
                 path.close();
                 painter.fill_path(&path, FillRule::NonZero, *color);
@@ -61,7 +72,8 @@ pub(crate) fn draw(painter: &mut Painter<'_>, layout: &DiagramLayout, system: &F
                 }
                 let mut path = Path::new();
                 for &(a, b) in lines {
-                    path.move_to(a.0 * s, a.1 * s).line_to(b.0 * s, b.1 * s);
+                    path.move_to(ox + a.0 * s, oy + a.1 * s)
+                        .line_to(ox + b.0 * s, oy + b.1 * s);
                 }
                 painter.stroke_path(&path, StrokeStyle::new((width * s).max(0.5)), *color);
             }
@@ -76,26 +88,26 @@ pub(crate) fn draw(painter: &mut Painter<'_>, layout: &DiagramLayout, system: &F
                     continue;
                 }
                 let mut path = Path::new();
-                path.move_to(points[0].0 * s, points[0].1 * s);
+                path.move_to(ox + points[0].0 * s, oy + points[0].1 * s);
                 for i in 1..points.len() - 1 {
                     let (p, cur, n) = (points[i - 1], points[i], points[i + 1]);
                     let (d1, u1) = unit(p, cur);
                     let (d2, u2) = unit(cur, n);
                     if d1 >= 2.0 && d2 >= 2.0 && *radius > 0.0 {
                         let r = radius.min(d1.min(d2) * 0.35);
-                        path.line_to((cur.0 - u1.0 * r) * s, (cur.1 - u1.1 * r) * s);
+                        path.line_to(ox + (cur.0 - u1.0 * r) * s, oy + (cur.1 - u1.1 * r) * s);
                         path.quad_to(
-                            cur.0 * s,
-                            cur.1 * s,
-                            (cur.0 + u2.0 * r) * s,
-                            (cur.1 + u2.1 * r) * s,
+                            ox + cur.0 * s,
+                            oy + cur.1 * s,
+                            ox + (cur.0 + u2.0 * r) * s,
+                            oy + (cur.1 + u2.1 * r) * s,
                         );
                     } else {
-                        path.line_to(cur.0 * s, cur.1 * s);
+                        path.line_to(ox + cur.0 * s, oy + cur.1 * s);
                     }
                 }
                 let last = points[points.len() - 1];
-                path.line_to(last.0 * s, last.1 * s);
+                path.line_to(ox + last.0 * s, oy + last.1 * s);
                 let stroke = StrokeStyle::new((width * s).max(0.5));
                 match dash {
                     Some((d, g)) => {
@@ -120,8 +132,8 @@ pub(crate) fn draw(painter: &mut Painter<'_>, layout: &DiagramLayout, system: &F
                 }
                 let metrics = system.metrics(font);
                 let width = system.measure(font, text);
-                let left = x * s;
-                let top = baseline * s - metrics.ascent;
+                let left = ox + x * s;
+                let top = oy + baseline * s - metrics.ascent;
                 if let Some(bg) = background {
                     let pad_x = 4.0 * s;
                     painter.rounded(

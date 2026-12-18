@@ -11,6 +11,7 @@ use aimio_md::ParseError;
 use crate::edit::{self, EditError, EditKind, EditPlan, FormatMark};
 use crate::import::import;
 use crate::model::*;
+use crate::table::TableEdit;
 
 pub const MAX_HISTORY_STEPS: usize = 100;
 pub const MAX_HISTORY_BYTES: usize = 256 * 1024 * 1024;
@@ -343,6 +344,63 @@ impl RichEditor {
     /// 粘贴纯文本（W3）：多行按硬换行/空行分段规则插入，独立撤销步。
     pub fn paste(&mut self, text: &str) -> Result<(), EditError> {
         let plan = edit::paste(&self.doc, &self.selection, text)?;
+        self.apply(plan);
+        Ok(())
+    }
+
+    /// 源码框块整体替换源字符串（W4；公式/HTML/…）：选区落原块 `Text` 偏移。
+    pub fn edit_source_block(
+        &mut self,
+        block_id: BlockId,
+        text: &str,
+        offset: usize,
+        kind: EditKind,
+    ) -> Result<(), EditError> {
+        let plan = crate::source::set_source_block(&self.doc, block_id, text, offset, kind)?;
+        self.apply(plan);
+        Ok(())
+    }
+
+    /// 表格结构操作（W4：行列增删/列对齐）。
+    pub fn edit_table(
+        &mut self,
+        block_id: BlockId,
+        row: usize,
+        col: usize,
+        op: TableEdit,
+    ) -> Result<(), EditError> {
+        let plan = crate::table::edit_table(&self.doc, block_id, row, col, op, &self.selection)?;
+        self.apply(plan);
+        Ok(())
+    }
+
+    /// 修改代码块围栏语言（W4）。
+    pub fn set_code_language(
+        &mut self,
+        block_id: BlockId,
+        language: Option<&str>,
+    ) -> Result<(), EditError> {
+        let plan =
+            crate::source::set_code_language(&self.doc, block_id, language, &self.selection)?;
+        self.apply(plan);
+        Ok(())
+    }
+
+    /// 修改行内图片 `url`/`alt`（W4）。
+    pub fn set_inline_image(
+        &mut self,
+        pos: &DocPos,
+        url: &str,
+        alt: &str,
+    ) -> Result<(), EditError> {
+        let plan = crate::source::set_inline_image(&self.doc, pos, url, alt)?;
+        self.apply(plan);
+        Ok(())
+    }
+
+    /// 修改行内公式 TeX（W4）。
+    pub fn set_inline_math(&mut self, pos: &DocPos, tex: &str) -> Result<(), EditError> {
+        let plan = crate::source::set_inline_math(&self.doc, pos, tex)?;
         self.apply(plan);
         Ok(())
     }

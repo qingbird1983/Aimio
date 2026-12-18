@@ -2,67 +2,64 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-19（会话主题：**Phase-10 W3 结构编辑与格式命令通过**；分支 `main`）
+- 更新：2026-12-19（会话主题：**Phase-10 W4 表格、复杂块与图片通过**；分支 `main`）
 
 ## 当前状态（对照 roadmap 看板）
 
 - 治理级别：T2（标准）· 模板版本：v2.1。Phase-1~9、Q-154~Q-163 已验收。
-- **Phase-10 W0~W3 已通过**（roadmap §1.1）：`aimio-richtext` 逻辑层 + `aimio-app` 解锁编辑页
-  已具备首屏编辑、结构编辑（任务/段尾与空段回车/跨块退格/多行粘贴）、格式快捷键与右键菜单、
-  链接面板、拖选自动滚动；W4（表格/复杂块源码框与预览/行内公式/目录层）与 W5（视觉/性能/验收）待开工。
-- 新组 `crates/aimio-app/src/richtext/`（已登记 02-app-modules / `aimio-app/AGENTS` / 根 AGENTS）：
-  - `mod.rs`（`RichEditorState` 会话缓存/渲染入口/链接条/右键菜单挂接）、`bridge.rs`（`is_editing_page`/
-    `set_layout`/`toggle_lock`/`ensure_rich_session`/`sync_rich_to_app`）；
-  - `display.rs`（`RichDoc` → 展示项：段落/标题/列表/引用/callout/代码/分隔线/只读复杂块 + Marker，
-    `Marker::Task` 带列表项 id）、`layout.rs`（折行/样式 spans/布局缓存）、`geometry.rs`（命中/光标/
-    选区/复制文本/任务框几何与命中）；
-  - `paint.rs`（可见块自绘/选区/标记/代码卡/光标/IME 预编辑）、`input.rs`（输入/IME/撤销/粘贴/剪贴板/
-    任务框点击/拖选自动滚动/滚动跟随）、`navigate.rs`（方向/Home/End/双击/三击）、`command.rs`
-    （格式快捷键分流/链接 URL 面板/编辑页右键菜单）、`tests.rs`（5 测）、`tests_w3.rs`（8 测 Harness）。
-- `aimio-richtext`（W3 扩展）：`edit.rs`（`split_block` 段尾/空段/空文档占位、`set_link`、`paste`）、
-  `paste.rs`（硬换行 `Break`/空行分段/代码块换行/拒绝形式）、`history.rs`（跨块 `delete_backward`/
-  `delete_forward`、`paste`/`set_link`）、`sync.rs`（顶层空段占位与插入/删除补丁、列表块后换行保留）、
-  `model.rs`（`is_blank_paragraph`、`semantic_hash` 忽略空段）；测试 `tests/structure.rs` 6 测，
-  `tests/fuzz.rs` 12 类随机操作。
-- `Cargo.toml`：根 `[workspace.dependencies]` 已登记 `aimio-richtext`；`aimio-app` 已依赖。
-- 快捷键：新增 `Italic`(Ctrl+I)/`Strikethrough`(Ctrl+Shift+D)/`Highlight`(Ctrl+Shift+H) 动作与
-  DEFS；编辑页聚焦时分流到富编辑器，源码编辑器走包裹。i18n 新增三格式与 `richtext-link-*` 文案。
-- 文档已同步：设计稿 §11 W3 记录 + 状态行；roadmap；CHANGELOG；02-app-modules（294 行内）；
-  aimio-richtext README；P-049（cpui 剪贴板只在菜单打开帧读缓存，避免并行 Harness 堆损坏）、
-  P-050（列表顶层 source 范围含块后换行，同步保留）。
+- **Phase-10 W0~W4 已通过**（roadmap §1.1）：`aimio-richtext` 逻辑层 + `aimio-app` 解锁编辑页具备
+  首屏编辑、W3 结构/格式/粘贴/拖选自动滚动、W4 表格单元格编辑与行列/对齐、代码高亮与语言面板、
+  公式/Mermaid/HTML 源码框+预览、行内公式/图片胶囊及 alt/url·TeX 面板、编辑页目录层；W5 待开工。
+- `crates/aimio-app/src/richtext/`（已登记 02-app-modules / `aimio-app/AGENTS` / 根 AGENTS）：
+  - `mod.rs`（会话/渲染/目录定位）、`bridge.rs`、`command.rs`（链接/语言/图片/公式输入面板与快捷键
+    分流）、`menu.rs`（编辑页右键菜单：格式/表格行列对齐/代码语言/行内对象）、`preview.rs`
+    （公式/Mermaid 预览缓存）、`display.rs`（TableCell 扁平/源码框/代码语言/任务 id）、`layout.rs` +
+    `layout_inline.rs`（表格等高/高亮 spans/源码框卡片与预览区/对象胶囊与 Break 折行）、`geometry.rs`、
+    `paint.rs`（网格/高亮/预览/胶囊）、`input.rs`（源码框编辑/表格导航/粘贴/拖选滚动）、`navigate.rs`
+    （表格 Tab/Enter）、`tests.rs` 5 测、`tests_w3.rs` 8 测、`tests_w4.rs` 6 测。
+- `aimio-richtext`（W4 扩展）：新增 `table.rs`（`TableEdit` 行列/对齐）、`source.rs`（源码框替换/
+  代码语言/行内图片与公式修改）；`model.rs` 源码字段访问；`edit.rs` `validate_pos` 接受源码框位置；
+  `history.rs` façade 扩 `edit_table`/`edit_source_block`/`set_code_language`/`set_inline_image`/
+  `set_inline_math`；测试 `tests/w4.rs` 5 测。
+- `preview/`（W4 小改）：`math::draw_box`、`mermaid::{layout_preview, draw_layout_at}` + `paint::draw_at`、
+  `html/preview_text.rs`（HTML 纯文本预览，html/mod.rs 拆分守 600 行）。
+- `workspace/panes.rs`：解锁编辑页也显示目录层；`richtext/mod.rs` 按模型标题顺序定位（`outline_target`）
+  并按光标所在标题跟踪 `outline_active`。
+- i18n：`editor.ftl` 新增链接面板、代码语言、表格行列/对齐、行内图片/公式编辑键（zh-CN/en-US）。
+- 文档已同步：设计稿 §11 W4 记录 + 状态行；roadmap；CHANGELOG；02-app-modules；aimio-app/AGENTS；
+  aimio-richtext README。
 
-## W3 实测结果（2026-12-19）
+## W4 实测结果（2026-12-19）
 
-- `aimio-richtext`：roundtrip 10 + edit 14 + structure 6 + fuzz 4 测通过。
-- `aimio-app`：lib 370 测（含 `richtext::tests` 5 + `tests_w3` 8 Harness）+ 全部集成测试通过；
-  `cargo clippy --workspace --all-targets --locked -- -D warnings` 通过。
-- 行为覆盖：任务框点击一步撤销；段尾/空段/标题尾/空文档回车与输入；跨块退格合并与空段删除；
-  Ctrl+V 多行粘贴（硬换行/空行分段）与代码块换行；五格式快捷键；右键菜单项与格式应用；链接面板
-  应用/Esc 取消；长文档拖选到视口底部自动滚动并扩选。
-- 门禁（提交前）：fmt/clippy/test/selfcheck --shots/check-size/check-secrets。
+- `aimio-richtext`：roundtrip 10 + edit 14 + structure 6 + w4 5 + fuzz 4 测通过。
+- `aimio-app`：lib 376 测（含 `richtext::tests` 5 + `tests_w3` 8 + `tests_w4` 6 Harness）+ 全部集成。
+- 覆盖：表格单元格编辑/Tab·Shift+Tab/Enter 下行与末行插行/右键行列增删与列对齐；代码块词法高亮、
+  语言标题与右键语言面板；公式/HTML 源码框可编辑 + 公式/Mermaid 矢量预览与 HTML 纯文本预览；行内
+  公式/图片胶囊、硬换行分行、frontmatter/脚注/引用定义保真；右键图片 alt/url 与公式 TeX 面板（撤销）；
+  编辑页目录列表/跳转/高亮。
+- 门禁（提交前）：fmt/clippy/test/workspace/selfcheck --shots/check-size/check-secrets。
 
 ## 下一步（新会话从这里开工）
 
-1. **W4 表格与复杂块**：
-   - 表格单元格富编辑（当前表格只读源码文本）+ Tab/Shift+Tab 导航、Enter 下行、行列/对齐右键；
-   - 代码块源码框 + 高亮/语言标题；块级公式/Mermaid/HTML 源码框 + 预览；行内公式胶囊；
-     frontmatter/脚注/定义保真；图片 alt/url；编辑页目录层按模型标题。
-2. **W5**：亮暗视觉对齐、200KB 编辑/滚动性能基准 + 1MB 降级、无障碍、自检矩阵、阶段报告、
-   所有者验收与安装版。
-3. 开工前按流程：读本卡 → roadmap §1.1 Phase-10 行 → phase-10 方案/设计稿/ADR-0013 → 门禁；
+1. **W5 视觉精修、性能与验收**：
+   - 与预览样式对齐（亮暗/标题/列表/代码/表格），锁住↔解锁视觉核对；可选改善 W4 边界：表格对齐
+     视觉、HTML 样式预览、图片位图绘制（编辑页画布目前无 bitmap 绘制能力）。
+   - 200KB 编辑/滚动性能基准（`wysiwyg`/`wysiwyg_200k`）+ 1MB 降级阈值；无障碍 role/label 复核；
+   - 自检矩阵、阶段报告（`specs/phase-10/report.md`）；A1~A10 逐条；所有者实机验收与安装版。
+2. 开工前按流程：读本卡 → roadmap §1.1 Phase-10 行 → phase-10 方案/设计稿/ADR-0013 → 门禁；
    commit 自测合格后主动执行；版本号默认不升。
 
-## 已知边界（W3 顺延，不阻塞 W4 主线）
+## 已知边界（W4 顺延，不阻塞 W5 主线）
 
-- 列表续行/缩进/退出、引用/callout 续段、块类型转换（段落/标题/列表/引用/代码转换）、空选区
-  pending marks（空选区格式命令当前 no-op）、模型查找替换/全部替换（含全部替换一步撤销）、
+- 编辑页图片按 alt 胶囊显示并支持 alt/url 面板（真实位图内嵌画布绘制未做；锁住阅读页仍走现有
+  `preview/md_image`）；HTML 预览为同解析口径纯文本；表格对齐仅模型/导出（视觉左对齐）。
+- 编辑页目录按模型标题顺序定位，当前高亮跟随光标所在标题（非滚动位置）。
+- 列表续行/缩进/退出、引用/callout 续段、块类型转换、空选区 pending marks、模型查找替换/全部替换、
   跨块拖选微调仍顺延。
-- 空段仅编辑期占位（不写投影，保存重开不留空段）；嵌套段落段尾/空段回车拒绝（列表项内空段
-  无投影表示）；跨块退格合并仅顶层段落/标题，嵌套列表项/表格跨块返回拒绝（no-op）。
-- 解锁编辑页复杂块仍只读（W4）；编辑页目录层隐藏（W4）。
-- 右键菜单剪贴板只在菜单将打开那帧读一次并缓存（P-049）；上下文菜单 `Paste` 仅在系统剪贴板
-  非空时可用。
-- 布局缓存每帧仍遍历全部展示项与缓存（只重排改动块）；W5 200KB 基准调优/阈值。
+- 空段仅编辑期占位（不写投影）；源码框/表格结构操作走 `EditKind::Structure`；行内对象编辑走
+  `EditKind::Format`（不合并）。
+- 剪贴板只在菜单将打开那帧读一次缓存（P-049）；列表顶层 source 含块后换行需保留分隔（P-050）。
+- 布局缓存每帧仍遍历全部展示项与缓存（只重排改动块）；W5 基准调优阈值。
 
 ## 门禁命令
 

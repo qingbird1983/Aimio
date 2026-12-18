@@ -108,6 +108,19 @@ pub(crate) fn validate_pos(doc: &RichDoc, pos: &DocPos) -> Result<(), EditError>
         )));
     }
     let Some(text) = doc.text_at(pos) else {
+        // 源码框块（公式/HTML/frontmatter/定义/raw）的 Text 位置按源字符串校验。
+        if pos.path == PlacePath::Text
+            && let Some(source) = leaf_block_ref(doc, pos).and_then(crate::model::source_text)
+        {
+            if pos.offset > source.len() || !source.is_char_boundary(pos.offset) {
+                return Err(EditError::InvalidPosition(format!(
+                    "source offset {} invalid for length {}",
+                    pos.offset,
+                    source.len()
+                )));
+            }
+            return Ok(());
+        }
         return Err(EditError::InvalidPosition(format!(
             "path {:?} does not resolve to an editable leaf",
             pos.path
@@ -235,7 +248,7 @@ fn validate_selection_after(work: &RichDoc, selection: &DocSelection) -> Result<
     }
 }
 
-fn finish_plan(
+pub(crate) fn finish_plan(
     old: &RichDoc,
     mut work: RichDoc,
     kind: EditKind,

@@ -38,6 +38,8 @@ struct Entry {
     result: Result<Rc<layout::DiagramLayout>, MermaidError>,
 }
 
+pub(crate) use layout::DiagramLayout;
+
 /// Mermaid 布局缓存（挂在 `App` 上经 `CodeCtx.mermaid` 传递）。
 #[derive(Default)]
 pub(crate) struct MermaidCache {
@@ -112,6 +114,31 @@ impl MermaidCache {
     fn len(&self) -> usize {
         self.entries.len()
     }
+}
+
+/// 编辑页预览用：取图表布局（失败返回 `None`，错误缓存仍生效）。
+pub(crate) fn layout_preview(
+    cache: &mut MermaidCache,
+    source: &str,
+    colors: &ReadingStyle,
+    available: f32,
+    background: Color,
+    system: &cpui::FontSystem,
+) -> Option<Rc<DiagramLayout>> {
+    cache
+        .layout(source, colors, available, background, system)
+        .ok()
+}
+
+/// 编辑页预览用：把布局画到外部画布的 `(origin_x, origin_y)` 原点。
+pub(crate) fn draw_layout_at(
+    painter: &mut cpui::Painter<'_>,
+    layout: &DiagramLayout,
+    origin_x: f32,
+    origin_y: f32,
+    system: &cpui::FontSystem,
+) {
+    paint::draw_at(painter, layout, origin_x, origin_y, system);
 }
 
 /// 渲染 `mermaid` 代码块：成功为居中 canvas，失败为错误提示 + 源码回退。

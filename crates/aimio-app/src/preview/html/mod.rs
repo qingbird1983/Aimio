@@ -1,12 +1,12 @@
 //! HTML 环节：白名单子集（Phase-3；图片先行）：块级/行内渲染 + `img`/`picture` 图片。
 //!
 //! 手写扫描器（`parse`）不执行脚本/CSS，注释与未知标签的样式丢弃、未知标签保留文字。
-//! 图片复用 `md_image`（本地/data/远程与 SVG/GIF 子集）；`picture` 按暗色主题选 `source`。
-
 mod align;
 mod build;
 mod img;
 mod parse;
+mod preview_text;
+pub(crate) use preview_text::preview_text;
 
 pub(crate) use align::track_align;
 

@@ -1,39 +1,22 @@
-//! 富编辑页排版与几何：块折行（UAX#14）、行内样式 spans、行/块几何、命中与光标。
+//! 富编辑页块布局与几何：按展示项缓存块布局，统一计算正文列内的折行/表格/源码框/预览。
 //!
+//! 行内样式 spans、UAX#14 折行与命中在 `layout_inline`（拆分以守住单文件 ≤600 行）。
 //! 布局按 `(叶身份, 内容修订, 列宽)` 缓存（见 `RichEditorState.cache`）；只重排改动块。
-//! 字体/字号/行高/亮暗变化时由渲染入口清空缓存。
 
-use std::ops::Range;
+use std::cell::RefCell;
 
 use cpui::{Color, Font, FontSystem, FontWeight};
-use icu_segmenter::LineSegmenter;
-use icu_segmenter::options::LineBreakOptions;
-use unicode_segmentation::UnicodeSegmentation;
 
-use crate::preview::document_theme::{DocumentColors, ReadingStyle, Typography};
+use crate::preview::document_theme::{DocumentColors, ReadingStyle};
+use crate::preview::highlight::{TokenKind, highlight_source, resolve_fence};
 
-use super::RichEditorState;
-use super::display::{DisplayBlock, DisplayKind};
+use super::display::{DisplayBlock, DisplayKind, SourceKind};
+use super::preview::PreviewCaches;
+use super::{RichEditorState, layout_inline};
 
-const BREAKS: icu_segmenter::LineSegmenterBorrowed<'static> =
-    LineSegmenter::new_for_non_complex_scripts(LineBreakOptions::default());
-
-#[derive(Clone)]
-pub(crate) struct StyleSpan {
-    pub(crate) range: Range<usize>,
-    pub(crate) font: Font,
-    pub(crate) color: Color,
-    pub(crate) code_bg: bool,
-    pub(crate) highlight: bool,
-    pub(crate) strike: bool,
-    pub(crate) link: bool,
-}
-
-#[derive(Clone)]
-pub(crate) struct Line {
-    pub(crate) range: Range<usize>,
-    pub(crate) top: f32,
-}
+pub(crate) use layout_inline::{
+    Line, OBJECT_PAD, StyleSpan, font_at, hit_line, line_for_offset, measure_range, object_label,
+};
 
 #[derive(Clone)]
 pub(crate) struct BlockLayout {
@@ -53,6 +36,15 @@ pub(crate) struct BlockLayout {
     pub(crate) card_x: f32,
     pub(crate) card_w: f32,
     pub(crate) card_pad_y: f32,
+    /// 表格单元格等高后的行高（0 表示非表格）。
+    pub(crate) cell_h: f32,
+    /// 卡片后的预览区高度（0 表示无预览）与顶部偏移（相对块顶）。
+    pub(crate) preview_h: f32,
+    pub(crate) preview_top: f32,
+    /// HTML 纯文本预览（仅在布局时生成并缓存到布局项）。
+    pub(crate) preview_text: String,
+    pub(crate) preview_spans: Vec<StyleSpan>,
+    pub(crate) preview_lines: Vec<Line>,
 }
 
 pub(crate) struct CachedLayout {
@@ -67,19 +59,24 @@ pub(crate) fn ensure_layout(
     fonts: &FontSystem,
     style: &ReadingStyle,
     width: f32,
+    background: Color,
 ) {
     let count = state.blocks.len();
-    for index in 0..count {
-        let block = &state.blocks[index];
-        let fresh = state
-            .cache
+    let RichEditorState {
+        blocks,
+        cache,
+        preview,
+        ..
+    } = state;
+    for (index, block) in blocks.iter().enumerate() {
+        let fresh = cache
             .get(&block.key)
             .is_some_and(|cached| cached.rev == block.rev && (cached.width - width).abs() < 0.01);
         if fresh {
             continue;
         }
-        let layout = layout_block(block, index == 0, fonts, style, width);
-        state.cache.insert(
+        let layout = layout_block(block, index == 0, fonts, style, width, background, preview);
+        cache.insert(
             block.key,
             CachedLayout {
                 rev: block.rev,
@@ -88,6 +85,7 @@ pub(crate) fn ensure_layout(
             },
         );
     }
+    equalize_table_rows(blocks, cache, style.typo.block_gap);
     state.ys.clear();
     state.ys.reserve(count);
     let mut y = 0.0;
@@ -101,12 +99,149 @@ pub(crate) fn ensure_layout(
     state.content_h = y;
 }
 
+/// 同一表格行的单元格等高；末行附带块后间距。
+fn equalize_table_rows(
+    blocks: &[DisplayBlock],
+    cache: &mut std::collections::HashMap<u64, CachedLayout>,
+    gap: f32,
+) {
+    let mut index = 0usize;
+    while index < blocks.len() {
+        if blocks[index].table.is_none() {
+            index += 1;
+            continue;
+        }
+        let table_id = blocks[index].id;
+        let start = index;
+        while index < blocks.len() && blocks[index].table.is_some() && blocks[index].id == table_id
+        {
+            index += 1;
+        }
+        let slice = &blocks[start..index];
+        let max_row = slice
+            .iter()
+            .filter_map(|block| block.table.as_ref())
+            .map(|meta| meta.row)
+            .max()
+            .unwrap_or(0);
+        let mut heights = vec![0.0f32; max_row + 1];
+        for block in slice {
+            let Some(meta) = &block.table else {
+                continue;
+            };
+            let Some(cached) = cache.get(&block.key) else {
+                continue;
+            };
+            let raw = cached.layout.content_h + cached.layout.card_pad_y * 2.0;
+            heights[meta.row] = heights[meta.row].max(raw);
+        }
+        for block in slice {
+            let Some(meta) = &block.table else {
+                continue;
+            };
+            let Some(cached) = cache.get_mut(&block.key) else {
+                continue;
+            };
+            let row_h = heights[meta.row].max(1.0);
+            cached.layout.cell_h = row_h;
+            cached.layout.height = row_h + if meta.row == max_row { gap } else { 0.0 };
+        }
+    }
+}
+
+fn code_spans(
+    text: &str,
+    lang: Option<&str>,
+    font: Font,
+    base: Color,
+    colors: &DocumentColors,
+) -> Vec<StyleSpan> {
+    let language = lang.and_then(resolve_fence);
+    if language.is_none() || text.is_empty() {
+        return vec![StyleSpan {
+            range: 0..text.len(),
+            font,
+            color: base,
+            code_bg: false,
+            highlight: false,
+            strike: false,
+            link: false,
+            object: None,
+        }];
+    }
+    let mut spans: Vec<StyleSpan> = Vec::new();
+    let mut base_offset = 0usize;
+    let plain = |range: std::ops::Range<usize>| StyleSpan {
+        range,
+        font,
+        color: base,
+        code_bg: false,
+        highlight: false,
+        strike: false,
+        link: false,
+        object: None,
+    };
+    for tokens in highlight_source(language, text) {
+        if base_offset > text.len() {
+            break;
+        }
+        let line_end = text[base_offset..]
+            .find('\n')
+            .map(|offset| base_offset + offset)
+            .unwrap_or(text.len());
+        let mut at = base_offset;
+        for token in tokens {
+            let start = (base_offset + token.start).min(line_end);
+            let end = (base_offset + token.end).min(line_end);
+            if start < at || end <= start {
+                continue;
+            }
+            if start > at {
+                spans.push(plain(at..start));
+            }
+            let color = match token.kind {
+                TokenKind::Text => base,
+                kind => colors.syntax.of(kind),
+            };
+            spans.push(StyleSpan {
+                range: start..end,
+                font,
+                color,
+                code_bg: false,
+                highlight: false,
+                strike: false,
+                link: false,
+                object: None,
+            });
+            at = end;
+        }
+        if at < line_end {
+            spans.push(plain(at..line_end));
+        }
+        base_offset = if line_end < text.len() {
+            line_end + 1
+        } else {
+            text.len()
+        };
+    }
+    if spans.is_empty() {
+        spans.push(plain(0..text.len()));
+    }
+    spans
+}
+
+fn is_mermaid(lang: Option<&str>) -> bool {
+    lang.is_some_and(|lang| lang.trim().eq_ignore_ascii_case("mermaid"))
+}
+
 fn layout_block(
     block: &DisplayBlock,
     first: bool,
     fonts: &FontSystem,
     style: &ReadingStyle,
     width: f32,
+    background: Color,
+    preview: &RefCell<PreviewCaches>,
 ) -> BlockLayout {
     let typo = style.typo;
     let colors = style.colors;
@@ -114,6 +249,34 @@ fn layout_block(
     let list_indent = block.list_depth as f32 * typo.list.indent;
     let base_x = quote_indent + list_indent;
     let gap = typo.block_gap;
+    let empty_extra = || (0.0, 0.0, String::new(), Vec::new(), Vec::new());
+    let base_layout = |height: f32,
+                       top_pad: f32,
+                       text_x: f32,
+                       content_h: f32,
+                       font_size: f32,
+                       line_h: f32,
+                       spans: Vec<StyleSpan>,
+                       lines: Vec<Line>| BlockLayout {
+        height,
+        top_pad,
+        text_x,
+        content_h,
+        font_size,
+        line_h,
+        spans,
+        lines,
+        card: false,
+        card_x: 0.0,
+        card_w: 0.0,
+        card_pad_y: 0.0,
+        cell_h: 0.0,
+        preview_h: empty_extra().0,
+        preview_top: empty_extra().1,
+        preview_text: empty_extra().2,
+        preview_spans: empty_extra().3,
+        preview_lines: empty_extra().4,
+    };
     match block.kind {
         DisplayKind::Paragraph => {
             let size = typo.body.size;
@@ -123,24 +286,21 @@ fn layout_block(
             } else {
                 colors.text
             };
-            let spans = text_spans(block, Font::ui(size), size, base_color, &typo, &colors);
+            let spans =
+                layout_inline::text_spans(block, Font::ui(size), size, base_color, &typo, &colors);
             let inner_w = (width - base_x).max(40.0);
-            let lines = wrap_text(fonts, &block.text, &spans, inner_w, line_h);
+            let lines = layout_inline::wrap_text(fonts, &block.text, &spans, inner_w, line_h);
             let content_h = lines.len().max(1) as f32 * line_h;
-            BlockLayout {
-                height: content_h + gap,
-                top_pad: 0.0,
-                text_x: base_x,
+            base_layout(
+                content_h + gap,
+                0.0,
+                base_x,
                 content_h,
-                font_size: size,
+                size,
                 line_h,
                 spans,
                 lines,
-                card: false,
-                card_x: 0.0,
-                card_w: 0.0,
-                card_pad_y: 0.0,
-            }
+            )
         }
         DisplayKind::Heading(level) => {
             let spec = typo.heading_at(level.clamp(1, 6), first);
@@ -152,24 +312,21 @@ fn layout_block(
                 colors.text
             };
             let base_font = Font::ui(size).weight(FontWeight(typo.heading_weight));
-            let spans = text_spans(block, base_font, size, base_color, &typo, &colors);
+            let spans =
+                layout_inline::text_spans(block, base_font, size, base_color, &typo, &colors);
             let inner_w = (width - base_x).max(40.0);
-            let lines = wrap_text(fonts, &block.text, &spans, inner_w, line_h);
+            let lines = layout_inline::wrap_text(fonts, &block.text, &spans, inner_w, line_h);
             let content_h = lines.len().max(1) as f32 * line_h;
-            BlockLayout {
-                height: spec.top + content_h + spec.bottom,
-                top_pad: spec.top,
-                text_x: base_x,
+            base_layout(
+                spec.top + content_h + spec.bottom,
+                spec.top,
+                base_x,
                 content_h,
-                font_size: size,
+                size,
                 line_h,
                 spans,
                 lines,
-                card: false,
-                card_x: 0.0,
-                card_w: 0.0,
-                card_pad_y: 0.0,
-            }
+            )
         }
         DisplayKind::Code => {
             let z = (typo.body.size / 16.0).max(0.75);
@@ -177,6 +334,66 @@ fn layout_block(
             let line_h = typo.code.line_height;
             let pad_x = 14.0 * z;
             let pad_y = 12.0 * z;
+            let header_h = 20.0 * z;
+            let card_x = base_x;
+            let card_w = (width - base_x).max(40.0);
+            let text_x = base_x + pad_x;
+            let font = Font::mono(size);
+            let spans = code_spans(
+                &block.text,
+                block.code_lang.as_deref(),
+                font,
+                colors.code_text,
+                &colors,
+            );
+            let inner_w = (width - text_x - pad_x).max(40.0);
+            let lines = layout_inline::wrap_text(fonts, &block.text, &spans, inner_w, line_h);
+            let content_h = lines.len().max(1) as f32 * line_h;
+            let top_pad = header_h + pad_y;
+            let card_bottom = top_pad + content_h + pad_y;
+            let mut preview_h = 0.0;
+            if is_mermaid(block.code_lang.as_deref()) {
+                let mut caches = preview.borrow_mut();
+                preview_h = crate::preview::mermaid::layout_preview(
+                    &mut caches.mermaid,
+                    &block.text,
+                    style,
+                    card_w,
+                    background,
+                    fonts,
+                )
+                .map(|layout| layout.canvas_size().1 + 12.0)
+                .unwrap_or(0.0);
+            }
+            let preview_top = if preview_h > 0.0 {
+                card_bottom + 12.0
+            } else {
+                0.0
+            };
+            let mut layout = base_layout(
+                card_bottom + preview_h + gap,
+                top_pad,
+                text_x,
+                content_h,
+                size,
+                line_h,
+                spans,
+                lines,
+            );
+            layout.card = true;
+            layout.card_x = card_x;
+            layout.card_w = card_w;
+            layout.card_pad_y = pad_y;
+            layout.preview_h = preview_h;
+            layout.preview_top = preview_top;
+            layout
+        }
+        DisplayKind::Source(kind) => {
+            let z = (typo.body.size / 16.0).max(0.75);
+            let size = typo.code.size * 0.95;
+            let line_h = typo.code.line_height;
+            let pad_x = 12.0 * z;
+            let pad_y = 10.0 * z;
             let card_x = base_x;
             let card_w = (width - base_x).max(40.0);
             let text_x = base_x + pad_x;
@@ -188,24 +405,116 @@ fn layout_block(
                 highlight: false,
                 strike: false,
                 link: false,
+                object: None,
             }];
             let inner_w = (width - text_x - pad_x).max(40.0);
-            let lines = wrap_text(fonts, &block.text, &spans, inner_w, line_h);
+            let lines = layout_inline::wrap_text(fonts, &block.text, &spans, inner_w, line_h);
             let content_h = lines.len().max(1) as f32 * line_h;
-            BlockLayout {
-                height: pad_y * 2.0 + content_h + gap,
-                top_pad: pad_y,
+            let card_bottom = pad_y * 2.0 + content_h;
+            let mut preview_h = 0.0;
+            let mut preview_text = String::new();
+            let mut preview_spans = Vec::new();
+            let mut preview_lines = Vec::new();
+            match kind {
+                SourceKind::Math => {
+                    let spec = typo.math;
+                    let mut caches = preview.borrow_mut();
+                    if let Some(math) =
+                        caches
+                            .math
+                            .layout(&block.text, true, spec.display_size, colors.text, fonts)
+                    {
+                        preview_h = math.asc + math.desc + spec.pad_y * 2.0 + 12.0;
+                    }
+                }
+                SourceKind::Html => {
+                    preview_text = crate::preview::html::preview_text(&block.text, colors.is_dark);
+                    if !preview_text.is_empty() {
+                        let caption_size = typo.body.size * 0.94;
+                        let caption_line = typo.body.line_height;
+                        preview_spans.push(StyleSpan {
+                            range: 0..preview_text.len(),
+                            font: Font::ui(caption_size),
+                            color: colors.caption,
+                            code_bg: false,
+                            highlight: false,
+                            strike: false,
+                            link: false,
+                            object: None,
+                        });
+                        preview_lines = layout_inline::wrap_text(
+                            fonts,
+                            &preview_text,
+                            &preview_spans,
+                            (width - base_x).max(40.0),
+                            caption_line,
+                        );
+                        preview_h = preview_lines.len() as f32 * caption_line + 12.0;
+                    }
+                }
+            }
+            let preview_top = if preview_h > 0.0 {
+                card_bottom + 12.0
+            } else {
+                0.0
+            };
+            let mut layout = base_layout(
+                card_bottom + preview_h + gap,
+                pad_y,
                 text_x,
                 content_h,
-                font_size: size,
+                size,
                 line_h,
                 spans,
                 lines,
-                card: true,
-                card_x,
-                card_w,
-                card_pad_y: pad_y,
+            );
+            layout.card = true;
+            layout.card_x = card_x;
+            layout.card_w = card_w;
+            layout.card_pad_y = pad_y;
+            layout.preview_h = preview_h;
+            layout.preview_top = preview_top;
+            layout.preview_text = preview_text;
+            layout.preview_spans = preview_spans;
+            layout.preview_lines = preview_lines;
+            layout
+        }
+        DisplayKind::TableCell => {
+            let size = typo.body.size;
+            let line_h = typo.body.line_height;
+            let pad_x = 8.0;
+            let pad_y = 6.0;
+            let (cols, col, header) = block
+                .table
+                .as_ref()
+                .map(|meta| (meta.cols.max(1), meta.col, meta.header))
+                .unwrap_or((1, 0, false));
+            let cell_w = ((width - base_x).max(40.0)) / cols as f32;
+            let card_x = base_x + col as f32 * cell_w;
+            let text_x = card_x + pad_x;
+            let mut font = Font::ui(size);
+            if header {
+                font = font.weight(FontWeight(typo.bold_weight));
             }
+            let spans = layout_inline::text_spans(block, font, size, colors.text, &typo, &colors);
+            let inner_w = (cell_w - pad_x * 2.0).max(20.0);
+            let lines = layout_inline::wrap_text(fonts, &block.text, &spans, inner_w, line_h);
+            let content_h = lines.len().max(1) as f32 * line_h;
+            let mut layout = base_layout(
+                content_h + pad_y * 2.0,
+                pad_y,
+                text_x,
+                content_h,
+                size,
+                line_h,
+                spans,
+                lines,
+            );
+            layout.card_x = card_x;
+            layout.card_w = cell_w;
+            layout.card_pad_y = pad_y;
+            layout.cell_h = content_h + pad_y * 2.0;
+            layout
         }
         DisplayKind::Raw => {
             let size = typo.code.size * 0.95;
@@ -221,254 +530,37 @@ fn layout_block(
                     highlight: false,
                     strike: false,
                     link: false,
+                    object: None,
                 }]
             };
             let text_x = base_x + 2.0;
             let inner_w = (width - text_x - 4.0).max(40.0);
-            let lines = wrap_text(fonts, &block.text, &spans, inner_w, line_h);
+            let lines = layout_inline::wrap_text(fonts, &block.text, &spans, inner_w, line_h);
             let content_h = lines.len().max(1) as f32 * line_h;
-            BlockLayout {
-                height: content_h + gap,
-                top_pad: 2.0,
+            base_layout(
+                content_h + gap,
+                2.0,
                 text_x,
                 content_h,
-                font_size: size,
+                size,
                 line_h,
                 spans,
                 lines,
-                card: false,
-                card_x: 0.0,
-                card_w: 0.0,
-                card_pad_y: 0.0,
-            }
+            )
         }
-        DisplayKind::ThematicBreak => BlockLayout {
-            height: 24.0 + gap,
-            top_pad: 12.0,
-            text_x: base_x,
-            content_h: 0.0,
-            font_size: typo.body.size,
-            line_h: 24.0,
-            spans: Vec::new(),
-            lines: Vec::new(),
-            card: false,
-            card_x: 0.0,
-            card_w: 0.0,
-            card_pad_y: 0.0,
-        },
-    }
-}
-
-fn text_spans(
-    block: &DisplayBlock,
-    base_font: Font,
-    size: f32,
-    base_color: Color,
-    typo: &Typography,
-    colors: &DocumentColors,
-) -> Vec<StyleSpan> {
-    let len = block.text.len();
-    let mut spans: Vec<StyleSpan> = Vec::new();
-    if len == 0 {
-        return spans;
-    }
-    let plain = |range: Range<usize>| StyleSpan {
-        range,
-        font: base_font,
-        color: base_color,
-        code_bg: false,
-        highlight: false,
-        strike: false,
-        link: false,
-    };
-    if block.runs.is_empty() {
-        spans.push(plain(0..len));
-        return spans;
-    }
-    let mut cursor = 0usize;
-    for run in &block.runs {
-        let start = run.range.start.min(len).max(cursor);
-        let end = run.range.end.min(len).max(start);
-        if start > cursor {
-            spans.push(plain(cursor..start));
-        }
-        if end > start {
-            let marks = &run.marks;
-            let mut font = base_font;
-            if marks.code {
-                font = Font::mono(size * typo.inline_code_ratio);
-            }
-            if marks.bold {
-                font = font.weight(FontWeight(typo.bold_weight));
-            }
-            if marks.italic {
-                font = font.italic();
-            }
-            let color = if marks.link.is_some() {
-                colors.link
-            } else if marks.delete {
-                colors.caption
-            } else {
-                base_color
-            };
-            spans.push(StyleSpan {
-                range: start..end,
-                font,
-                color,
-                code_bg: marks.code,
-                highlight: marks.highlight && !marks.code,
-                strike: marks.delete,
-                link: marks.link.is_some(),
-            });
-        }
-        cursor = end.max(cursor);
-    }
-    if cursor < len {
-        spans.push(plain(cursor..len));
-    }
-    spans
-}
-
-fn trim_ws(text: &str, range: Range<usize>) -> Range<usize> {
-    let slice = &text[range.clone()];
-    let trimmed = slice.trim_end_matches([' ', '\t', '\r']);
-    range.start..range.start + trimmed.len()
-}
-
-/// 贪心折行（UAX#14 断行单元；超宽单元按字素拆分）；按 `\n` 硬分行。
-fn wrap_text(
-    fonts: &FontSystem,
-    text: &str,
-    spans: &[StyleSpan],
-    width: f32,
-    line_h: f32,
-) -> Vec<Line> {
-    let measure = |font: Font, s: &str| fonts.measure(font, s);
-    let width = width.max(1.0);
-    let mut lines: Vec<Line> = Vec::new();
-    let mut base = 0usize;
-    for para in text.split('\n') {
-        let end = base + para.len();
-        let mut line_start = base;
-        let mut row_cursor = lines.len();
-        let mut unit_start = 0usize;
-        let mut x = 0.0f32;
-        let mut has_ink = false;
-        for at in BREAKS.segment_str(para).filter(|&at| at > 0) {
-            let unit = unit_start..at.min(para.len());
-            let abs = base + unit.start..base + unit.end;
-            let w = measure_range(&measure, spans, text, abs.clone());
-            let ink = !text[abs.clone()].trim().is_empty();
-            if !has_ink && w > width && unit.len() > 1 {
-                let mut at_abs = base + unit.start;
-                for g in para[unit.clone()].graphemes(true) {
-                    let g_range = at_abs..at_abs + g.len();
-                    let gw = measure_range(&measure, spans, text, g_range.clone());
-                    let visible = !g.trim().is_empty();
-                    if has_ink && visible && x + gw > width {
-                        lines.push(Line {
-                            range: trim_ws(text, line_start..at_abs),
-                            top: row_cursor as f32 * line_h,
-                        });
-                        row_cursor += 1;
-                        line_start = at_abs;
-                        x = 0.0;
-                        has_ink = false;
-                    }
-                    x += gw;
-                    has_ink |= visible;
-                    at_abs += g.len();
-                }
-                unit_start = at;
-                continue;
-            }
-            if has_ink && x + w > width {
-                lines.push(Line {
-                    range: trim_ws(text, line_start..base + unit.start),
-                    top: row_cursor as f32 * line_h,
-                });
-                row_cursor += 1;
-                line_start = base + unit.start;
-                x = 0.0;
-                has_ink = false;
-            }
-            x += w;
-            has_ink |= ink;
-            unit_start = at;
-        }
-        lines.push(Line {
-            range: trim_ws(text, line_start..end),
-            top: row_cursor as f32 * line_h,
-        });
-        base = end + 1;
-    }
-    if lines.is_empty() {
-        lines.push(Line {
-            range: 0..0,
-            top: 0.0,
-        });
-    }
-    lines
-}
-
-pub(crate) fn measure_range(
-    measure: &dyn Fn(Font, &str) -> f32,
-    spans: &[StyleSpan],
-    text: &str,
-    range: Range<usize>,
-) -> f32 {
-    let start = range.start.min(text.len());
-    let end = range.end.min(text.len()).max(start);
-    let mut width = 0.0;
-    for span in spans {
-        let lo = start.max(span.range.start);
-        let hi = end.min(span.range.end);
-        if lo < hi && text.is_char_boundary(lo) && text.is_char_boundary(hi) {
-            width += measure(span.font, &text[lo..hi]);
+        DisplayKind::ThematicBreak => {
+            let mut layout = base_layout(
+                24.0 + gap,
+                12.0,
+                base_x,
+                0.0,
+                typo.body.size,
+                24.0,
+                Vec::new(),
+                Vec::new(),
+            );
+            layout.top_pad = 12.0;
+            layout
         }
     }
-    width
-}
-
-pub(crate) fn font_at(spans: &[StyleSpan], offset: usize, fallback: Font) -> Font {
-    spans
-        .iter()
-        .find(|span| span.range.contains(&offset))
-        .or_else(|| spans.last())
-        .map_or(fallback, |span| span.font)
-}
-
-pub(crate) fn line_for_offset(lines: &[Line], offset: usize) -> (usize, &Line) {
-    for (index, line) in lines.iter().enumerate() {
-        if offset <= line.range.end {
-            return (index, line);
-        }
-    }
-    let last = lines.len().saturating_sub(1);
-    (last, &lines[last])
-}
-
-/// 命中一条行内位置：`x` 为相对文本左缘的局部坐标 → 字节偏移。
-pub(crate) fn hit_line(
-    fonts: &FontSystem,
-    text: &str,
-    spans: &[StyleSpan],
-    line: &Line,
-    x: f32,
-) -> usize {
-    let fallback = Font::ui(14.0);
-    let mut acc = 0.0f32;
-    let mut offset = line.range.start.min(text.len());
-    let end = line.range.end.min(text.len());
-    for ch in text[offset..end].chars() {
-        let font = font_at(spans, offset, fallback);
-        let mut buf = [0u8; 4];
-        let w = fonts.measure(font, ch.encode_utf8(&mut buf));
-        if x < acc + w / 2.0 {
-            break;
-        }
-        acc += w;
-        offset += ch.len_utf8();
-    }
-    offset.clamp(line.range.start.min(text.len()), end)
 }

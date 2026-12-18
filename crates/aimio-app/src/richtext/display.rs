@@ -7,15 +7,34 @@
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
-use aimio_richtext::{Block, BlockId, BlockKind, PlacePath, RichDoc, RichText, Run};
+use aimio_richtext::{Align, Block, BlockId, BlockKind, PlacePath, RichDoc, Run};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum DisplayKind {
     Paragraph,
     Heading(u8),
     Code,
+    TableCell,
+    /// 可编辑源码框（公式/HTML）：块内源码文本 + 预览区。
+    Source(SourceKind),
     Raw,
     ThematicBreak,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum SourceKind {
+    Math,
+    Html,
+}
+
+/// 表格单元格元信息（展示项与表格块 id 对应；用于网格布局/绘制与行列表项）。
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct TableCellMeta {
+    pub(crate) row: usize,
+    pub(crate) col: usize,
+    pub(crate) cols: usize,
+    pub(crate) align: Align,
+    pub(crate) header: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -47,10 +66,20 @@ pub(crate) struct DisplayBlock {
     pub(crate) quote_depth: usize,
     pub(crate) list_depth: usize,
     pub(crate) marker: Option<Marker>,
+    /// 表格单元格元信息（仅 `DisplayKind::TableCell`）。
+    pub(crate) table: Option<TableCellMeta>,
+    /// 代码块围栏语言（仅 `DisplayKind::Code`；含 `mermaid`）。
+    pub(crate) code_lang: Option<String>,
     /// 布局缓存键（叶身份：id + path）。
     pub(crate) key: u64,
     /// 内容修订哈希（内容/marks/标记变化才重排）。
     pub(crate) rev: u64,
+}
+
+impl DisplayKind {
+    pub(crate) fn is_source(self) -> bool {
+        matches!(self, Self::Source(_))
+    }
 }
 
 pub(crate) fn collect_display(doc: &RichDoc) -> Vec<DisplayBlock> {
@@ -80,11 +109,11 @@ fn walk(
 ) {
     let mut marker = marker;
     match &block.kind {
-        BlockKind::Paragraph | BlockKind::Heading { .. } | BlockKind::CodeBlock { .. } => {
+        BlockKind::Paragraph | BlockKind::Heading { .. } => {
             let kind = match &block.kind {
                 BlockKind::Paragraph => DisplayKind::Paragraph,
                 BlockKind::Heading { level } => DisplayKind::Heading(*level),
-                _ => DisplayKind::Code,
+                _ => unreachable!(),
             };
             let mut item = empty_block(kind, top, path_for(indices, PlacePath::Text), true);
             item.text = block.text.text.clone();
@@ -94,6 +123,99 @@ fn walk(
             item.marker = marker.take();
             stamp(&mut item);
             out.push(item);
+        }
+        BlockKind::CodeBlock { lang } => {
+            let mut item = empty_block(
+                DisplayKind::Code,
+                top,
+                path_for(indices, PlacePath::Text),
+                true,
+            );
+            item.text = block.text.text.clone();
+            item.runs = block.text.runs.clone();
+            item.quote_depth = quote_depth;
+            item.list_depth = list_depth;
+            item.marker = marker.take();
+            item.code_lang = lang.clone();
+            stamp(&mut item);
+            out.push(item);
+        }
+        BlockKind::MathBlock { tex } => {
+            let mut item = empty_block(
+                DisplayKind::Source(SourceKind::Math),
+                top,
+                path_for(indices, PlacePath::Text),
+                true,
+            );
+            item.text = tex.clone();
+            item.quote_depth = quote_depth;
+            item.list_depth = list_depth;
+            item.marker = marker.take();
+            stamp(&mut item);
+            out.push(item);
+        }
+        BlockKind::HtmlBlock { raw } => {
+            let mut item = empty_block(
+                DisplayKind::Source(SourceKind::Html),
+                top,
+                path_for(indices, PlacePath::Text),
+                true,
+            );
+            item.text = raw.clone();
+            item.quote_depth = quote_depth;
+            item.list_depth = list_depth;
+            item.marker = marker.take();
+            stamp(&mut item);
+            out.push(item);
+        }
+        BlockKind::Table {
+            align,
+            header,
+            rows,
+        } => {
+            let cols = header.len();
+            if cols == 0 {
+                let mut raw = empty_block(
+                    DisplayKind::Raw,
+                    top,
+                    path_for(indices, PlacePath::Text),
+                    false,
+                );
+                raw.quote_depth = quote_depth;
+                raw.list_depth = list_depth;
+                stamp(&mut raw);
+                out.push(raw);
+            } else {
+                for row in 0..=rows.len() {
+                    for col in 0..cols {
+                        let cell = row * cols + col;
+                        let rich = if row == 0 {
+                            &header[col]
+                        } else {
+                            &rows[row - 1][col]
+                        };
+                        let mut item = empty_block(
+                            DisplayKind::TableCell,
+                            top,
+                            path_for(indices, PlacePath::Cell(cell as u32)),
+                            true,
+                        );
+                        item.text = rich.text.clone();
+                        item.runs = rich.runs.clone();
+                        item.quote_depth = quote_depth;
+                        item.list_depth = list_depth;
+                        item.table = Some(TableCellMeta {
+                            row,
+                            col,
+                            cols,
+                            align: align.get(col).copied().unwrap_or(Align::None),
+                            header: row == 0,
+                        });
+                        stamp(&mut item);
+                        out.push(item);
+                    }
+                }
+            }
         }
         BlockKind::List { ordered, start } => {
             for (index, item_block) in block.children.iter().enumerate() {
@@ -252,27 +374,12 @@ fn list_marker(
 }
 
 fn raw_text(kind: &BlockKind) -> String {
-    let join = |cells: &[RichText]| {
-        cells
-            .iter()
-            .map(|cell| cell.text.as_str())
-            .collect::<Vec<_>>()
-            .join(" | ")
-    };
     match kind {
-        BlockKind::Table { header, rows, .. } => {
-            let mut lines = Vec::with_capacity(rows.len() + 1);
-            lines.push(join(header));
-            for row in rows {
-                lines.push(join(row));
-            }
-            lines.join("\n")
-        }
-        BlockKind::MathBlock { tex } => format!("$$\n{tex}\n$$"),
         BlockKind::HtmlBlock { raw }
         | BlockKind::Frontmatter { raw }
         | BlockKind::Definition { raw }
         | BlockKind::Raw { raw } => raw.clone(),
+        BlockKind::MathBlock { tex } => format!("$$\n{tex}\n$$"),
         _ => String::new(),
     }
 }
@@ -288,6 +395,8 @@ fn empty_block(kind: DisplayKind, id: BlockId, path: PlacePath, editable: bool) 
         quote_depth: 0,
         list_depth: 0,
         marker: None,
+        table: None,
+        code_lang: None,
         key: 0,
         rev: 0,
     }
@@ -336,5 +445,7 @@ fn stamp(item: &mut DisplayBlock) {
     item.quote_depth.hash(&mut revision);
     item.list_depth.hash(&mut revision);
     item.marker.hash(&mut revision);
+    item.table.hash(&mut revision);
+    item.code_lang.hash(&mut revision);
     item.rev = revision.finish();
 }

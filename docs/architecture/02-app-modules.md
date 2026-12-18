@@ -139,10 +139,10 @@ crates/aimio-app/src/
 │   ├── mod.rs              App 编辑替换统一入口（刷新 dirty）；model_tests.rs 单测
 │   ├── editor_commands.rs · commands.rs  选区命令/包裹链接计划（快捷键门控）与共享编辑命令层（P5：键盘/右键菜单统一门控与执行）
 │   └── find_replace.rs     查找替换（匹配逻辑 + 查找条）
-├── richtext/               所见即所得编辑页（Phase-10 W2~W3：解锁态；锁/两态状态机与桥）
-│   ├── mod.rs · bridge.rs  会话状态/渲染入口/链接条 · 锁与布局状态机、导入同步与投影写回
-│   ├── display.rs · layout.rs · geometry.rs  块树→展示项/标记（任务项 id）· 折行与样式 spans · 命中/光标/选区/任务框
-│   └── paint.rs · input.rs · navigate.rs · command.rs  自绘/IME · 输入/撤销/剪贴板/拖选自动滚动 · 光标移动与选词 · 格式/链接/右键菜单
+├── richtext/               所见即所得编辑页（Phase-10 W2~W4：解锁态；锁/两态状态机与桥）
+│   ├── mod.rs · bridge.rs · preview.rs  会话状态/渲染入口/目录定位/输入条 · 锁与投影同步 · 公式/Mermaid 预览缓存
+│   ├── display.rs · layout.rs · layout_inline.rs · geometry.rs  块树→展示项（表格单元格/源码框）· 块布局/表格等高/高亮 · 行内折行与对象胶囊 · 命中/选区
+│   └── paint.rs · input.rs · navigate.rs · command.rs · menu.rs  自绘/预览 · 输入/源码框/粘贴/表格导航 · 光标与表格步进 · 链接/语言/图片/公式面板 · 右键菜单
 ├── translate/              翻译流程与视图
 │   ├── mod.rs              单元/缓存/会话编排
 │   ├── translate_run.rs    会话执行
@@ -230,7 +230,7 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
 | workspace | 分组侧栏与自研树行、主页简单页、资料库概览占位、文档打开/切换、正文区容器、大纲、状态栏、工作区扫描 | 不放 Markdown 渲染 |
 | preview | 块级/行内渲染、窗口化、图片、阅读主题、列宽 | 不改文档状态 |
 | editor | 自研源码编辑器（模型/排版/着色/视图）、选区命令、查找替换 | 不渲染预览正文（在 preview） |
-| richtext | 解锁编辑页富文本渲染/输入/IME/撤销/剪贴板/格式命令/右键菜单；锁与布局状态机、投影同步桥（Phase-10 W2~W3） | 不做 Markdown 往返/事务（在 `aimio-richtext`）、不改预览渲染 |
+| richtext | 解锁编辑页富文本渲染/输入/IME/撤销/剪贴板/格式命令/右键菜单/表格与复杂块源码框/预览；锁与布局状态机、投影同步桥（Phase-10 W2~W4） | 不做 Markdown 往返/事务（在 `aimio-richtext`）、不改预览渲染 |
 | translate | 翻译会话、译文视图、导出、对照窗口化 | 不做 Markdown 解析（在 `aimio-md`） |
 | settings | 设置八页（含显示，Q-156）、模型编辑、后台探测、配置写回 | 不碰文档内容 |
 | files | 文件动作、fs 辅助、保存与关窗确认 | 不做界面布局 |

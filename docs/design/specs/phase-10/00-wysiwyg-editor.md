@@ -1,6 +1,6 @@
 # Phase-10 设计稿：所见即所得编辑器（富文档模型 + 锁/编辑两态）
 
-- 状态：实施中（2026-12-18 设计定稿；2026-12-19 W0~W3 已通过，W4~W5 待实施）
+- 状态：实施中（2026-12-18 设计定稿；2026-12-19 W0~W4 已通过，W5 待实施）
 - 日期：2026-12-18
 - 关联：[Phase-10 合同](../../plans/phase-10-wysiwyg-editor.md) ·
   [ADR-0013](../../adr/ADR-0013-rich-document-model-wysiwyg.md) · [research/24](../../research/24-wysiwyg-editor-references.md) ·
@@ -462,7 +462,26 @@ pub struct DocSelection { pub anchor: DocPos, pub caret: DocPos } // 按文档�
   - **边界/顺延**：列表续行/缩进/退出、引用/callout 续段、块类型转换、空选区 pending marks、模型
     查找替换/全部替换、跨块拖选微调仍顺延；空段仅编辑期占位（不写入投影，重开文档不留空段）；编辑页
     复杂块仍只读（W4）。
-- W4~W5：实施时逐批记录落位、测试、性能数据。
+- **W4（2026-12-19，通过）**：
+  - **模型规则**（`aimio-richtext`）：新增 `table.rs`（`TableEdit` 行/列增删与列对齐；表头/末列不可
+    删）、`source.rs`（`set_source_block` 整体替换源码框、`set_code_language`、`set_inline_image`、
+    `set_inline_math`）；`validate_pos` 接受源码框 `Text` 偏移；`history.rs` façade 扩 5 个方法；
+    新增 `tests/w4.rs` 5 测（表格/源码框/语言/行内对象编辑与拒绝 + 往返/撤销）。
+  - **编辑页**（`richtext/`）：`display.rs` 表格摊平为可编辑 `TableCell`（行列/表头/对齐元信息）、
+    公式/HTML 为可编辑 `Source` 块、代码块带围栏语言；`layout.rs` 拆出 `layout_inline.rs`（对象胶囊
+    宽度/Break 分段折行/命中），新增表格列宽与行等高、代码高亮 spans、源码框卡片 + 公式/Mermaid
+    矢量预览 + HTML 纯文本预览（`PreviewCaches` 缓存）；`paint.rs` 画表格网格/语言标题/预览/行内对象
+    胶囊；`input.rs` 源码框内打字/退格/Enter/Tab/粘贴与表格 Tab/Shift+Tab、Enter 下行（末行插行）、
+    单元格首尾退格切格；`command.rs` 拆出 `menu.rs`，补表格行列/对齐、代码语言面板、行内图片 alt/url
+    与公式 TeX 面板；`preview/{math,mermaid,html}` 加 Painter/文本预览包装；`panes.rs` 解锁编辑页显示
+    目录层，按模型标题定位并按光标跟踪当前标题。
+  - **测试/门禁**：`richtext::tests_w4` 6 测 Harness（表格编辑/Tab/Enter/右键行列对齐、代码高亮/
+    语言面板/Mermaid 预览、Math/HTML 源码框编辑与预览、行内胶囊/硬换行/文档保真、图片/公式面板、
+    编辑页目录跳转）；`cargo test --workspace` 全绿；fmt/clippy/test/selfcheck --shots/check-size/
+    check-secrets 通过。
+  - **边界/顺延**：图片在编辑页以 alt 胶囊显示并支持 alt/url 面板编辑（真实位图内嵌画布绘制未做，
+    锁住阅读页仍走现有预览）；HTML 预览为同解析口径纯文本（样式渲染顺延）；表格对齐仅模型/导出（视觉左对齐）；目录当前跟随光标标题；列表续行/缩进/引用续段、块类型转换、空选区 pending marks、查找替换仍顺延。
+- W5：实施时逐批记录落位、测试、性能数据。
 
 ## 12. 取舍与已知限制
 

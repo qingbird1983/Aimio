@@ -23,6 +23,17 @@ use crate::preview::document_theme::ReadingStyle;
 
 pub(crate) use layout::MathBox;
 
+/// 编辑页等外部画布直接绘制公式盒（`origin_x` 左端、`baseline_y` 基线）。
+pub(crate) fn draw_box(
+    painter: &mut cpui::Painter<'_>,
+    math: &MathBox,
+    origin_x: f32,
+    baseline_y: f32,
+    system: &FontSystem,
+) {
+    paint::draw(painter, math, origin_x, baseline_y, system);
+}
+
 /// 公式布局缓存上限（条）。
 const CACHE_LIMIT: usize = 128;
 /// 含行内公式段落的混排布局缓存上限（条）：段落 tokens 可达数万项，条数收紧。

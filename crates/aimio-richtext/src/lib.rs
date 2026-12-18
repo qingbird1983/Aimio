@@ -14,7 +14,9 @@ mod invariants;
 mod model;
 mod mutation;
 mod paste;
+mod source;
 mod sync;
+mod table;
 mod text;
 
 pub use edit::{
@@ -30,3 +32,5 @@ pub use model::{
     Align, Block, BlockId, BlockKind, CalloutHead, DocPos, DocSelection, Eol, InlineObject,
     LinkTarget, Marks, OBJECT_CHAR, PlacePath, RichDoc, RichText, Run, semantic_hash,
 };
+pub use source::{set_code_language, set_inline_image, set_inline_math, set_source_block};
+pub use table::{TableEdit, edit_table};

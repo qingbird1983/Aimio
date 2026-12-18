@@ -17,18 +17,21 @@
   多个新块（默认块分隔 `eol + eol`）。序列化失败/为空时拒绝并保持文档不变。行内 marks 用栈式
   定界符（外层→内层 Link→Highlight→Italic→Bold→Delete）；若 CommonMark 侧翼/转义边界下不往返，
   自动退回 HTML 标签 `<strong>`/`<em>`/`<del>`/`<mark>`（导入侧还原为 marks）。
-- **编辑事务**（`edit.rs` / `mutation.rs` / `sync.rs` / `paste.rs`）：纯函数规划 `insert_text` /
-  `delete_selection` / `split_block` / `toggle_format` / `toggle_task` / `paste` / `set_link` 输出
-  `EditPlan { kind, patches, selection_after, doc_after }`；非法位置/范围/不支持结构返回 `EditError`
-  且不改文档。规划先克隆模型修改，再按顶层块 diff 仅重序列化受影响区段并刷新源范围与 `origin_hash`，
-  其余顶层块原字节保留。W1/W3 支持：
+- **编辑事务**（`edit.rs` / `mutation.rs` / `sync.rs` / `paste.rs` / `table.rs` / `source.rs`）：
+  纯函数规划 `insert_text` / `delete_selection` / `split_block` / `toggle_format` / `toggle_task` /
+  `paste` / `set_link` / `edit_table` / `set_source_block` / `set_code_language` / `set_inline_image` /
+  `set_inline_math` 输出 `EditPlan { kind, patches, selection_after, doc_after }`；非法位置/范围/不支持
+  结构返回 `EditError` 且不改文档。规划先克隆模型修改，再按顶层块 diff 仅重序列化受影响区段并刷新源
+  范围与 `origin_hash`，其余顶层块原字节保留。W1/W3/W4 支持：
   - 段内插入/删除（多行插入仅代码块允许；空文档自动建段落；空段落删除后剪枝、可再输入复活）；
   - 段落/标题中间拆分与段尾/空段回车新建空段落（空文档建两个空段占位；嵌套段尾暂拒绝）、顶层
     段落/标题间跨块删除与退格/Delete 合并、同表格跨单元格删除；
   - 加粗/斜体/删除线/高亮/行内代码切换（混合选区归一、首尾空白 trim、不可序列化时拒绝）与链接设置/清除；
   - 任务勾选（空任务项无子块时降级为普通列表项以免往返丢勾选态）；
   - 纯文本粘贴：单换行转硬换行 `Break`（占位对象）、空行分段、代码块保留原始换行、标题多行与嵌套
-    多段拒绝；编辑期顶层空段不序列化（`sync` 空 source 锚点，首次输入才插入投影，`semantic_hash` 忽略）。
+    多段拒绝；编辑期顶层空段不序列化（`sync` 空 source 锚点，首次输入才插入投影，`semantic_hash` 忽略）；
+  - W4：表格行/列增删与列对齐（`TableEdit`，表头/末列不可删）、源码框块整体替换（公式/HTML 等）、
+    代码块围栏语言、行内图片 `url`/`alt` 与行内公式 TeX 修改（保留 title；空值/类型不符拒绝）。
 - **撤销/重做与 façade**（`history.rs`）：`History` 整文档快照历史（上限 100 步 / 256 MB 近似字节
   预算），连续 `Typing`/`Deleting` 按 kind + group + 选区相接合并，`break_group` 断组，IME 提交独立
   一步；undo/redo 同时恢复 `doc`、`source` 投影与选区。`RichEditor` 提供类型/删除（含跨块退格/Delete
@@ -71,6 +74,8 @@ cargo test -p aimio-richtext
   步数有界。
 - `tests/structure.rs`：W3 规则——段尾/标题尾/文末/空文档拆分与空段输入、跨块退格合并与空段删除、
   单/多行粘贴（硬换行/空行分段/跨块替换/空文档/代码块/拒绝形式）、链接设置/清除/叠加与拒绝。
+- `tests/w4.rs`：W4 规则——表格行/列/对齐操作与拒绝、源码框编辑保邻块/撤销、代码块语言、行内图片/
+  公式对象编辑与拒绝（均校验不变量 + 导出重导入语义往返）。
 
 ## 依赖边界
 

@@ -1,14 +1,15 @@
 //! 富编辑页自绘：可见块裁剪、文本 runs、选区、引用竖线、列表标记、代码卡片、
 //! 光标/IME 预编辑（预编辑画在光标处并 `ime_caret` 定位候选窗）。
 
-use cpui::{Color, Font, Painter, Rect};
+use cpui::{Color, Font, FontSystem, Painter, Rect};
 
 use aimio_richtext::{OBJECT_CHAR, PlacePath};
 
 use crate::preview::document_theme::ReadingStyle;
+use crate::preview::highlight::{language_label, resolve_fence};
 
 use super::RichEditorState;
-use super::display::{DisplayKind, Marker};
+use super::display::{DisplayKind, Marker, SourceKind};
 use super::geometry;
 use super::layout::{self, BlockLayout};
 
@@ -21,6 +22,7 @@ pub(crate) fn paint(
     ink: Color,
     background: Color,
     caret_visible: bool,
+    fonts: &FontSystem,
 ) {
     let typo = style.typo;
     let colors = style.colors;
@@ -53,35 +55,68 @@ pub(crate) fn paint(
                 colors.quote_border,
             );
         }
-        match block.kind {
-            DisplayKind::ThematicBreak => {
-                let y = origin_y + layout.top_pad;
-                p.line(
-                    (col_x + layout.text_x, y),
-                    (col_x + state.col_w, y),
-                    1.0,
-                    colors.divider,
-                );
-                continue;
+        if block.kind == DisplayKind::ThematicBreak {
+            let y = origin_y + layout.top_pad;
+            p.line(
+                (col_x + layout.text_x, y),
+                (col_x + state.col_w, y),
+                1.0,
+                colors.divider,
+            );
+            continue;
+        }
+        if let Some(meta) = &block.table {
+            let x = col_x + layout.card_x;
+            let y = origin_y;
+            let w = layout.card_w;
+            let h = layout.cell_h.max(layout.height);
+            if meta.header {
+                p.rect(Rect::new(x, y, w, h), colors.table_header);
             }
-            DisplayKind::Code if layout.card => {
-                let card_top = origin_y + layout.top_pad - layout.card_pad_y;
-                let rect = Rect::new(
-                    col_x + layout.card_x,
-                    card_top,
-                    layout.card_w,
-                    layout.content_h + layout.card_pad_y * 2.0,
-                );
-                p.rounded(rect, typo.code.radius, colors.code_border);
-                let inner = Rect::new(
-                    rect.x + 1.0,
-                    rect.y + 1.0,
-                    (rect.w - 2.0).max(0.0),
-                    (rect.h - 2.0).max(0.0),
-                );
-                p.rounded(inner, (typo.code.radius - 1.0).max(0.0), colors.code_fill);
+            for (a, b) in [
+                ((x, y), (x + w, y)),
+                ((x, y + h), (x + w, y + h)),
+                ((x, y), (x, y + h)),
+                ((x + w, y), (x + w, y + h)),
+            ] {
+                p.line(a, b, 1.0, colors.table_line);
             }
-            _ => {}
+        }
+        if layout.card && block.table.is_none() {
+            let card_top = origin_y + layout.top_pad - layout.card_pad_y;
+            let rect = Rect::new(
+                col_x + layout.card_x,
+                card_top,
+                layout.card_w,
+                layout.content_h + layout.card_pad_y * 2.0,
+            );
+            p.rounded(rect, typo.code.radius, colors.code_border);
+            let inner = Rect::new(
+                rect.x + 1.0,
+                rect.y + 1.0,
+                (rect.w - 2.0).max(0.0),
+                (rect.h - 2.0).max(0.0),
+            );
+            p.rounded(inner, (typo.code.radius - 1.0).max(0.0), colors.code_fill);
+        }
+        if block.kind == DisplayKind::Code {
+            let label = if block
+                .code_lang
+                .as_deref()
+                .is_some_and(|lang| lang.trim().eq_ignore_ascii_case("mermaid"))
+            {
+                "Mermaid".to_owned()
+            } else {
+                let language = block.code_lang.as_deref().and_then(resolve_fence);
+                language_label(block.code_lang.as_deref(), language)
+            };
+            let header_font = Font::ui((typo.body.size * 0.78).max(10.0));
+            p.text(
+                header_font,
+                (col_x + layout.card_x + 2.0, origin_y + 1.0),
+                label,
+                colors.caption,
+            );
         }
         if let Some(marker) = &block.marker {
             paint_marker(p, marker, text_left, content_top, layout, style, background);
@@ -97,6 +132,62 @@ pub(crate) fn paint(
             selection_color,
             &colors,
         );
+        if matches!(block.kind, DisplayKind::Source(SourceKind::Html))
+            && !layout.preview_lines.is_empty()
+        {
+            let preview_left = col_x + layout.card_x + 2.0;
+            let preview_top = origin_y + layout.preview_top;
+            for line in &layout.preview_lines {
+                let mut x = preview_left;
+                let line_y = preview_top + line.top;
+                for span in &layout.preview_spans {
+                    let lo = line.range.start.max(span.range.start);
+                    let hi = line.range.end.min(span.range.end);
+                    if lo >= hi {
+                        continue;
+                    }
+                    let slice = &layout.preview_text[lo..hi];
+                    let width = p.measure(span.font, slice);
+                    p.text(span.font, (x, line_y), slice, span.color);
+                    x += width;
+                }
+            }
+        }
+        match block.kind {
+            DisplayKind::Source(SourceKind::Math) if layout.preview_h > 0.0 => {
+                let spec = style.typo.math;
+                let mut caches = state.preview.borrow_mut();
+                if let Some(math) = caches.math.layout(
+                    &block.text,
+                    true,
+                    spec.display_size,
+                    style.colors.text,
+                    fonts,
+                ) {
+                    let origin_x =
+                        col_x + layout.card_x + ((layout.card_w - math.w).max(0.0)) * 0.5;
+                    let baseline = origin_y + layout.preview_top + spec.pad_y + math.asc;
+                    crate::preview::math::draw_box(p, &math, origin_x, baseline, fonts);
+                }
+            }
+            DisplayKind::Code if layout.preview_h > 0.0 && layout.card => {
+                let mut caches = state.preview.borrow_mut();
+                if let Some(diagram) = crate::preview::mermaid::layout_preview(
+                    &mut caches.mermaid,
+                    &block.text,
+                    style,
+                    layout.card_w,
+                    background,
+                    fonts,
+                ) {
+                    let (width, _) = diagram.canvas_size();
+                    let origin_x = col_x + layout.card_x + ((layout.card_w - width).max(0.0)) * 0.5;
+                    let origin_y = origin_y + layout.preview_top;
+                    crate::preview::mermaid::draw_layout_at(p, &diagram, origin_x, origin_y, fonts);
+                }
+            }
+            _ => {}
+        }
         if let Some(editor) = state.editor.as_ref()
             && state.focused
             && block.editable
@@ -253,6 +344,31 @@ fn paint_lines(
             let lo = line.range.start.max(span.range.start);
             let hi = line.range.end.min(span.range.end);
             if lo >= hi {
+                continue;
+            }
+            if let Some(object) = &span.object {
+                if object.is_break() {
+                    continue;
+                }
+                let label = layout::object_label(object);
+                let width = p.measure(span.font, &label) + layout::OBJECT_PAD;
+                let chip = Rect::new(x, line_y + 1.0, width, (layout.line_h - 2.0).max(1.0));
+                p.rounded(chip, 4.0, colors.inline_fill);
+                p.text(
+                    span.font,
+                    (x + layout::OBJECT_PAD * 0.5, line_y),
+                    label,
+                    colors.inline_text,
+                );
+                if span.strike {
+                    let mid = line_y + layout.line_h * 0.56;
+                    p.line((x, mid), (x + width, mid), 1.0, span.color);
+                }
+                if span.link {
+                    let under = line_y + layout.line_h - 4.0;
+                    p.line((x, under), (x + width, under), 1.0, span.color);
+                }
+                x += width;
                 continue;
             }
             let slice = &block.text[lo..hi];

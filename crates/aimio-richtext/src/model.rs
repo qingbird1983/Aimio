@@ -187,6 +187,29 @@ impl Block {
     }
 }
 
+/// 源码框块的文本字段（公式/HTML/frontmatter/定义/raw）；其余块返回 `None`。
+pub(crate) fn source_text(block: &Block) -> Option<&str> {
+    match &block.kind {
+        BlockKind::MathBlock { tex } => Some(tex),
+        BlockKind::HtmlBlock { raw }
+        | BlockKind::Frontmatter { raw }
+        | BlockKind::Definition { raw }
+        | BlockKind::Raw { raw } => Some(raw),
+        _ => None,
+    }
+}
+
+pub(crate) fn source_text_mut(block: &mut Block) -> Option<&mut String> {
+    match &mut block.kind {
+        BlockKind::MathBlock { tex } => Some(tex),
+        BlockKind::HtmlBlock { raw }
+        | BlockKind::Frontmatter { raw }
+        | BlockKind::Definition { raw }
+        | BlockKind::Raw { raw } => Some(raw),
+        _ => None,
+    }
+}
+
 /// 富文档：顶层块 + 换行风格 + 文件投影快照。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RichDoc {

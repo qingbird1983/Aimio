@@ -7,6 +7,20 @@
 
 ### Added
 
+- **Phase-10 W4 表格、复杂块与图片（2026-12-19，通过）**：
+  - `aimio-richtext`：新增 `table.rs`（行列增删/列对齐 `TableEdit`，表头与末列保护）与 `source.rs`
+    （源码框替换、代码块语言、行内图片 alt/url、行内公式 TeX 编辑）；`validate_pos` 接受源码框位置；
+    façade 扩对应 5 方法；新增 `tests/w4.rs` 5 测。
+  - `crates/aimio-app/src/richtext/`：表格单元格直接编辑 + 网格绘制/等高布局 + Tab/Shift+Tab 与
+    Enter 下行（末行插新行）+ 右键行列/对齐；代码块词法高亮与语言标题、右键语言面板；公式/HTML 源码框
+    可编辑并保留画布内公式/Mermaid 矢量预览与 HTML 纯文本预览；行内公式/图片以胶囊显示并经右键面板编辑
+    alt/url 与 TeX；硬换行对象正确分行；`layout_inline.rs`/`menu.rs`/`preview.rs` 拆分守 600 行；
+    `panes.rs` 解锁编辑页显示目录层并按模型标题定位/跟踪。
+  - 测试：`richtext::tests_w4` 6 测 Harness（表格/代码/Math·HTML 源码框/行内对象/图片公式面板/目录）；
+    `cargo test --workspace` 全绿；fmt/clippy/test/selfcheck --shots/check-size/check-secrets 通过。
+  - 边界/顺延：编辑页图片为 alt 胶囊（真实位图绘制未入画布，锁住阅读页仍用现有预览）；HTML 预览为同
+    解析口径纯文本；表格对齐当前仅模型/导出（视觉左对齐）；编辑页目录跟随光标标题。
+  - 设计稿 §11 回填 W4 记录；roadmap Phase-10 推进到 W5；crate README/architecture/02 同步。
 - **Phase-10 W3 结构编辑与格式命令（2026-12-19，通过）**：
   - `aimio-richtext`：`split_block` 支持段落/标题段尾与空段落回车新建空段落、空文档建两个空段占位；
     新增 `paste`（单换行转硬换行 `Break`、空行分段、代码块保留换行、标题多行/嵌套多段拒绝）与

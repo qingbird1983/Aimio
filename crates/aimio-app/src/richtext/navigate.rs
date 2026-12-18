@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use aimio_richtext::{DocPos, DocSelection};
+use aimio_richtext::{DocPos, DocSelection, TableEdit};
 use cpui::{Font, FontSystem};
 
 use crate::app::App;
@@ -255,6 +255,105 @@ fn apply_selection(app: &mut App, selection: DocSelection) {
         editor.set_selection(selection);
     }
     app.rich_editor.preferred_x = None;
+}
+
+/// Tab / Shift+Tab 在表格单元格间移动（同一表格内，选住目标单元格内容）。
+pub(super) fn table_step(app: &mut App, forward: bool, shift: bool) -> bool {
+    let selection = {
+        let state = &app.rich_editor;
+        let Some(editor) = state.editor.as_ref() else {
+            return false;
+        };
+        let Some(index) = geometry::find_display_block(state, &editor.selection.caret) else {
+            return false;
+        };
+        let block = &state.blocks[index];
+        if block.table.is_none() {
+            return false;
+        }
+        let next = if forward {
+            (index + 1..state.blocks.len())
+                .find(|&i| state.blocks[i].id == block.id && state.blocks[i].table.is_some())
+        } else {
+            (0..index)
+                .rev()
+                .find(|&i| state.blocks[i].id == block.id && state.blocks[i].table.is_some())
+        };
+        next.map(|other| {
+            let target = &state.blocks[other];
+            DocSelection::new(
+                DocPos {
+                    block: target.id,
+                    path: target.path.clone(),
+                    offset: 0,
+                },
+                DocPos {
+                    block: target.id,
+                    path: target.path.clone(),
+                    offset: target.text.len(),
+                },
+            )
+        })
+    };
+    let Some(selection) = selection else {
+        return false;
+    };
+    let _ = shift;
+    apply_selection(app, selection);
+    app.rich_editor.follow = true;
+    true
+}
+
+/// Enter 在表格内：同列下一行；已在末行则插入新行（返回 Some(是否改了文档)）。
+pub(super) fn table_enter(app: &mut App) -> Option<bool> {
+    let (block_id, row, col, cols, offset) = {
+        let state = &app.rich_editor;
+        let editor = state.editor.as_ref()?;
+        let index = geometry::find_display_block(state, &editor.selection.caret)?;
+        let block = &state.blocks[index];
+        let meta = block.table.as_ref()?;
+        (
+            block.id,
+            meta.row,
+            meta.col,
+            meta.cols,
+            editor.selection.caret.offset,
+        )
+    };
+    let next = {
+        let state = &app.rich_editor;
+        state.blocks.iter().find_map(|block| {
+            let meta = block.table.as_ref()?;
+            (block.id == block_id && meta.row == row + 1 && meta.col == col).then(|| {
+                let offset = offset.min(block.text.len());
+                DocPos {
+                    block: block.id,
+                    path: block.path.clone(),
+                    offset,
+                }
+            })
+        })
+    };
+    if let Some(pos) = next {
+        apply_caret_move(app, pos, false, None);
+        return Some(false);
+    }
+    let ok = app.rich_editor.editor.as_mut().is_some_and(|editor| {
+        editor
+            .edit_table(
+                block_id,
+                row,
+                col.min(cols.max(1) - 1),
+                TableEdit::InsertRowBelow,
+            )
+            .is_ok()
+    });
+    if ok {
+        app.sync_rich_to_app();
+        app.rich_editor.follow = true;
+        app.rich_editor.preferred_x = None;
+    }
+    Some(ok)
 }
 
 pub(super) fn selection_contains(

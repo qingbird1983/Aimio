@@ -45,9 +45,9 @@ pub(crate) fn render_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
         if loaded {
             crate::workspace::status_bar::render(app, ui);
         }
-        // 目录层:预览挂整栏,分栏挂右栏(相对文档区左移);源码布局与解锁编辑页不挂
-        //（编辑页按模型标题定位的目录顺延 W4）。
-        if loaded && layout != Layout::Source && !(layout == Layout::Preview && !app.page_locked) {
+        // 目录层:预览（锁住阅读/解锁编辑）挂整栏,分栏挂右栏(相对文档区左移);源码布局不挂。
+        // 解锁编辑页目录同样按模型标题顺序定位与滚动跟踪（W4）。
+        if loaded && layout != Layout::Source {
             let window = ui.window_size().0;
             let rail = if app.sidebar_visible(window) {
                 app.sidebar_width

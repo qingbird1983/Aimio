@@ -140,7 +140,16 @@ pub(crate) fn handle_input(
             let was_composing = !app.rich_editor.last_preedit.is_empty();
             app.rich_editor.last_preedit = preedit;
             if !raw.is_empty() {
-                let ok = if pasted {
+                let ok = if current_kind(app).is_some_and(DisplayKind::is_source) {
+                    let kind = if pasted {
+                        EditKind::Paste
+                    } else if was_composing {
+                        EditKind::Ime
+                    } else {
+                        EditKind::Typing
+                    };
+                    source_insert(app, &raw, kind)
+                } else if pasted {
                     paste_text(app, &raw)
                 } else if was_composing {
                     insert_text(app, &raw, true)
@@ -157,7 +166,16 @@ pub(crate) fn handle_input(
             redraw = true;
             match key {
                 Key::Backspace => {
-                    let ok = with_editor(app, |editor| editor.delete_backward().is_ok());
+                    let kind = current_kind(app);
+                    let ok = if kind.is_some_and(DisplayKind::is_source) {
+                        source_backspace(app)
+                    } else if kind == Some(DisplayKind::TableCell) && current_caret_offset(app) == 0
+                    {
+                        let _ = navigate::table_step(app, false, false);
+                        false
+                    } else {
+                        with_editor(app, |editor| editor.delete_backward().is_ok())
+                    };
                     if ok {
                         app.rich_editor.follow = true;
                         app.rich_editor.preferred_x = None;
@@ -165,7 +183,15 @@ pub(crate) fn handle_input(
                     changed |= ok;
                 }
                 Key::Delete => {
-                    let ok = with_editor(app, |editor| editor.delete_forward().is_ok());
+                    let kind = current_kind(app);
+                    let ok = if kind.is_some_and(DisplayKind::is_source) {
+                        source_delete(app)
+                    } else if kind == Some(DisplayKind::TableCell) && caret_at_end(app) {
+                        let _ = navigate::table_step(app, true, false);
+                        false
+                    } else {
+                        with_editor(app, |editor| editor.delete_forward().is_ok())
+                    };
                     if ok {
                         app.rich_editor.follow = true;
                         app.rich_editor.preferred_x = None;
@@ -173,8 +199,12 @@ pub(crate) fn handle_input(
                     changed |= ok;
                 }
                 Key::Enter => {
-                    let code = current_kind(app).is_some_and(|kind| kind == DisplayKind::Code);
-                    let ok = if code {
+                    let kind = current_kind(app);
+                    let ok = if kind.is_some_and(DisplayKind::is_source) {
+                        source_insert(app, "\n", EditKind::Structure)
+                    } else if kind == Some(DisplayKind::TableCell) {
+                        navigate::table_enter(app).unwrap_or(false)
+                    } else if kind == Some(DisplayKind::Code) {
                         with_editor(app, |editor| editor.type_text("\n").is_ok())
                     } else {
                         with_editor(app, |editor| editor.split_at_caret().is_ok())
@@ -187,9 +217,14 @@ pub(crate) fn handle_input(
                 }
                 Key::Tab => {
                     ui.take_key(Key::Tab);
-                    if current_kind(app).is_some_and(|kind| kind == DisplayKind::Code) {
+                    let kind = current_kind(app);
+                    if kind == Some(DisplayKind::Code) {
                         let ok = with_editor(app, |editor| editor.type_text("    ").is_ok());
                         changed |= ok;
+                    } else if kind.is_some_and(DisplayKind::is_source) {
+                        changed |= source_insert(app, "    ", EditKind::Typing);
+                    } else if kind == Some(DisplayKind::TableCell) {
+                        let _ = navigate::table_step(app, !shift, shift);
                     }
                 }
                 Key::Undo => {
@@ -263,6 +298,147 @@ fn current_kind(app: &App) -> Option<DisplayKind> {
     state.blocks.get(index).map(|block| block.kind)
 }
 
+fn current_caret_offset(app: &App) -> usize {
+    app.rich_editor
+        .editor
+        .as_ref()
+        .map_or(0, |editor| editor.selection.caret.offset)
+}
+
+fn caret_at_end(app: &App) -> bool {
+    let state = &app.rich_editor;
+    let Some(editor) = state.editor.as_ref() else {
+        return false;
+    };
+    geometry::find_display_block(state, &editor.selection.caret).is_some_and(|index| {
+        state
+            .blocks
+            .get(index)
+            .is_some_and(|block| editor.selection.caret.offset >= block.text.len())
+    })
+}
+
+struct SourceCtx {
+    block: aimio_richtext::BlockId,
+    text: String,
+    caret: usize,
+    selection: Option<(usize, usize)>,
+}
+
+fn source_ctx(app: &App) -> Option<SourceCtx> {
+    let state = &app.rich_editor;
+    let editor = state.editor.as_ref()?;
+    let index = geometry::find_display_block(state, &editor.selection.caret)?;
+    let block = state.blocks.get(index)?;
+    if !block.kind.is_source() {
+        return None;
+    }
+    let caret = editor.selection.caret.offset.min(block.text.len());
+    let selection = if editor.selection.is_empty() {
+        None
+    } else {
+        let (start, end) = editor.doc.ordered_selection(&editor.selection);
+        if start.block == block.id
+            && end.block == block.id
+            && start.path == aimio_richtext::PlacePath::Text
+            && end.path == aimio_richtext::PlacePath::Text
+        {
+            let lo = start.offset.min(block.text.len());
+            let hi = end.offset.min(block.text.len());
+            Some((lo.min(hi), lo.max(hi)))
+        } else {
+            None
+        }
+    };
+    Some(SourceCtx {
+        block: block.id,
+        text: block.text.clone(),
+        caret,
+        selection,
+    })
+}
+
+fn source_apply(
+    app: &mut App,
+    block: aimio_richtext::BlockId,
+    text: &str,
+    caret: usize,
+    kind: EditKind,
+) -> bool {
+    let ok = with_editor(app, |editor| {
+        editor.edit_source_block(block, text, caret, kind).is_ok()
+    });
+    if ok {
+        app.rich_editor.follow = true;
+        app.rich_editor.preferred_x = None;
+    }
+    ok
+}
+
+fn source_insert(app: &mut App, raw: &str, kind: EditKind) -> bool {
+    let Some(ctx) = source_ctx(app) else {
+        return false;
+    };
+    let text = normalize_newlines(raw);
+    let (lo, hi) = ctx.selection.unwrap_or((ctx.caret, ctx.caret));
+    let lo = lo.min(ctx.text.len());
+    let hi = hi.min(ctx.text.len()).max(lo);
+    if !ctx.text.is_char_boundary(lo) || !ctx.text.is_char_boundary(hi) {
+        return false;
+    }
+    let mut next = String::with_capacity(ctx.text.len() + text.len());
+    next.push_str(&ctx.text[..lo]);
+    next.push_str(&text);
+    next.push_str(&ctx.text[hi..]);
+    source_apply(app, ctx.block, &next, lo + text.len(), kind)
+}
+
+fn source_backspace(app: &mut App) -> bool {
+    let Some(ctx) = source_ctx(app) else {
+        return false;
+    };
+    if let Some((lo, hi)) = ctx.selection
+        && lo < hi
+    {
+        let mut next = ctx.text.clone();
+        next.replace_range(lo..hi, "");
+        return source_apply(app, ctx.block, &next, lo, EditKind::Deleting);
+    }
+    if ctx.caret == 0 {
+        return false;
+    }
+    let mut prev = ctx.caret - 1;
+    while prev > 0 && !ctx.text.is_char_boundary(prev) {
+        prev -= 1;
+    }
+    let mut next = ctx.text.clone();
+    next.replace_range(prev..ctx.caret, "");
+    source_apply(app, ctx.block, &next, prev, EditKind::Deleting)
+}
+
+fn source_delete(app: &mut App) -> bool {
+    let Some(ctx) = source_ctx(app) else {
+        return false;
+    };
+    if let Some((lo, hi)) = ctx.selection
+        && lo < hi
+    {
+        let mut next = ctx.text.clone();
+        next.replace_range(lo..hi, "");
+        return source_apply(app, ctx.block, &next, lo, EditKind::Deleting);
+    }
+    if ctx.caret >= ctx.text.len() {
+        return false;
+    }
+    let mut next = ctx.caret + 1;
+    while next < ctx.text.len() && !ctx.text.is_char_boundary(next) {
+        next += 1;
+    }
+    let mut text = ctx.text.clone();
+    text.replace_range(ctx.caret..next, "");
+    source_apply(app, ctx.block, &text, ctx.caret, EditKind::Deleting)
+}
+
 fn normalize_newlines(raw: &str) -> String {
     if raw.contains('\r') {
         raw.replace("\r\n", "\n").replace('\r', "\n")
@@ -310,7 +486,7 @@ pub(crate) fn copy_selection(app: &mut App, ui: &mut Ui<'_>, cut: bool) -> bool 
         .rich_editor
         .editor
         .as_ref()
-        .map(|editor| geometry::selection_text(&editor.doc, &editor.selection))
+        .map(|editor| geometry::selection_text_state(&app.rich_editor, &editor.selection))
         .unwrap_or_default();
     if text.is_empty() {
         return false;
@@ -318,6 +494,14 @@ pub(crate) fn copy_selection(app: &mut App, ui: &mut Ui<'_>, cut: bool) -> bool 
     ui.copy_text(text);
     if !cut {
         return false;
+    }
+    if let Some(ctx) = source_ctx(app)
+        && let Some((lo, hi)) = ctx.selection
+        && lo < hi
+    {
+        let mut next = ctx.text.clone();
+        next.replace_range(lo..hi, "");
+        return source_apply(app, ctx.block, &next, lo, EditKind::Deleting);
     }
     with_editor(app, |editor| {
         editor.delete_selection(EditKind::Deleting).is_ok()

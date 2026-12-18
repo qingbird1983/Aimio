@@ -13,12 +13,17 @@ mod display;
 mod geometry;
 mod input;
 mod layout;
+mod layout_inline;
+mod menu;
 mod navigate;
 mod paint;
+mod preview;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_w3;
+#[cfg(test)]
+mod tests_w4;
 
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -51,6 +56,13 @@ pub(crate) struct RichEditorState {
     pub(crate) refocus: bool,
     /// 右键菜单打开时缓存的剪贴板文本（只在菜单将打开那帧读取一次系统剪贴板）。
     pub(crate) menu_clipboard: Option<String>,
+    /// 复杂块预览缓存（公式/Mermaid；布局与绘制共用）。
+    pub(crate) preview: std::cell::RefCell<preview::PreviewCaches>,
+    /// 代码块语言输入面板（右键菜单入口）。
+    pub(crate) lang_edit: Option<command::LangEdit>,
+    /// 行内图片 / 行内公式编辑面板。
+    pub(crate) image_edit: Option<command::ImageEdit>,
+    pub(crate) math_edit: Option<command::MathEdit>,
 }
 
 impl RichEditorState {
@@ -68,6 +80,9 @@ impl RichEditorState {
         self.link_edit = None;
         self.refocus = false;
         self.menu_clipboard = None;
+        self.lang_edit = None;
+        self.image_edit = None;
+        self.math_edit = None;
     }
 
     /// 文档模型变化后重建展示项，并只保留仍存在的布局缓存（未改块缓存命中）。
@@ -111,9 +126,43 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     app.rich_editor.col_x = geo.side_space();
     app.rich_editor.col_w = geo.column;
     let fonts = ui.font_system().clone();
-    layout::ensure_layout(&mut app.rich_editor, &fonts, &style, geo.column);
-    // 链接 URL 输入条（打开时占据正文上方一行）。
+    let background = ui.theme().background;
+    layout::ensure_layout(&mut app.rich_editor, &fonts, &style, geo.column, background);
+    // 链接/代码语言/行内对象输入条（打开时占据正文上方一行）。
     command::render_link_panel(app, ui);
+    command::render_lang_panel(app, ui);
+    command::render_image_panel(app, ui);
+    command::render_math_panel(app, ui);
+    let headings: Vec<usize> = app
+        .rich_editor
+        .blocks
+        .iter()
+        .enumerate()
+        .filter(|(_, block)| matches!(block.kind, display::DisplayKind::Heading(_)))
+        .map(|(index, _)| index)
+        .collect();
+    let jump_heading = if headings.is_empty() {
+        None
+    } else {
+        app.outline_target.take()
+    };
+    if let Some(target) = jump_heading
+        && let Some(&index) = headings.get(target)
+        && let Some(block) = app.rich_editor.blocks.get(index)
+    {
+        let pos = aimio_richtext::DocPos {
+            block: block.id,
+            path: block.path.clone(),
+            offset: 0,
+        };
+        if let Some(editor) = app.rich_editor.editor.as_mut() {
+            editor.select_caret(pos);
+        }
+        app.rich_editor.follow = true;
+        app.outline_active = Some(target);
+        app.outline_reveal = true;
+        ui.request_repaint();
+    }
     let content_h = app
         .rich_editor
         .content_h
@@ -122,7 +171,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let caret_visible = elapsed % 1000 < 500;
     let selection = ui.theme().selection;
     let ink = ui.theme().foreground;
-    let background = ui.theme().background;
     let label = aimio_i18n::t!("richtext-editor-label");
     let (canvas, scroll_resp) = ui.scroll().w_fill().h_fill().children_with_response(|ui| {
         let state = &app.rich_editor;
@@ -136,7 +184,18 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             .aria_role(cpui::accesskit::Role::MultilineTextInput)
             .aria_label(label)
             .aria_value(value)
-            .paint(|p| paint::paint(p, state, &style, selection, ink, background, caret_visible))
+            .paint(|p| {
+                paint::paint(
+                    p,
+                    state,
+                    &style,
+                    selection,
+                    ink,
+                    background,
+                    caret_visible,
+                    &fonts,
+                )
+            })
     });
     let offset = ui.scroll_offset(&scroll_resp);
     let view_h = ui
@@ -145,13 +204,28 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         .unwrap_or_else(|| ui.window_size().1);
     app.rich_editor.view_offset = offset;
     app.rich_editor.view_h = view_h.max(1.0);
+    if app.outline_open && !headings.is_empty() && jump_heading.is_none() {
+        let caret_index = app.rich_editor.editor.as_ref().and_then(|editor| {
+            geometry::find_display_block(&app.rich_editor, &editor.selection.caret)
+        });
+        let active = match caret_index {
+            Some(caret) => headings.iter().rposition(|&index| index <= caret),
+            None => headings.iter().rposition(|&index| {
+                app.rich_editor.ys.get(index).copied().unwrap_or(f32::MAX) <= offset + 48.0
+            }),
+        };
+        if active != app.outline_active {
+            app.outline_active = active;
+            app.outline_reveal = true;
+        }
+    }
     input::handle_input(app, ui, &canvas, &scroll_resp, &style, &fonts);
     if app.rich_editor.refocus {
         ui.focus(&canvas);
         app.rich_editor.refocus = false;
         app.rich_editor.focused = true;
     }
-    command::context_menu(app, ui, &canvas);
+    menu::context_menu(app, ui, &canvas);
     if app.rich_editor.focused {
         ui.request_repaint_after(Duration::from_millis((500 - elapsed % 500) as u64));
     }

@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use aimio_richtext::{BlockId, DocPos, RichDoc};
+use aimio_richtext::{BlockId, DocPos};
 use cpui::{Font, FontSystem};
 
 use super::RichEditorState;
@@ -194,35 +194,59 @@ pub(crate) fn block_selection(state: &RichEditorState, index: usize) -> Option<R
     if from < to { Some(from..to) } else { None }
 }
 
-/// 选区覆盖的可见模型文本（复制/剪切用；叶间以 `\n` 连接）。
-pub(crate) fn selection_text(doc: &RichDoc, selection: &aimio_richtext::DocSelection) -> String {
+/// 当前光标所在表格单元格元信息：(表格块 id, row, col, cols)。
+pub(crate) fn current_table_cell(
+    state: &RichEditorState,
+    pos: &DocPos,
+) -> Option<(BlockId, usize, usize, usize)> {
+    let index = find_display_block(state, pos)?;
+    let block = state.blocks.get(index)?;
+    let meta = block.table.as_ref()?;
+    Some((block.id, meta.row, meta.col, meta.cols))
+}
+
+/// 选区覆盖的可见模型文本（按展示项；含表格单元格与源码框，叶间以 `\n` 连接）。
+pub(crate) fn selection_text_state(
+    state: &RichEditorState,
+    selection: &aimio_richtext::DocSelection,
+) -> String {
     use std::cmp::Ordering;
-    let (start, end) = doc.ordered_selection(selection);
+    let Some(editor) = state.editor.as_ref() else {
+        return String::new();
+    };
+    let (start, end) = editor.doc.ordered_selection(selection);
     if start == end {
         return String::new();
     }
     let mut parts = Vec::new();
-    for (leaf_start, leaf_end) in doc.editable_leaves() {
-        if doc.cmp_pos(&leaf_end, &start) == Ordering::Less
-            || doc.cmp_pos(&leaf_start, &end) == Ordering::Greater
+    for block in state.blocks.iter().filter(|block| block.editable) {
+        let block_start = DocPos {
+            block: block.id,
+            path: block.path.clone(),
+            offset: 0,
+        };
+        let block_end = DocPos {
+            block: block.id,
+            path: block.path.clone(),
+            offset: block.text.len(),
+        };
+        if editor.doc.cmp_pos(&block_end, &start) == Ordering::Less
+            || editor.doc.cmp_pos(&block_start, &end) == Ordering::Greater
         {
             continue;
         }
-        let Some(text) = doc.text_at(&leaf_start) else {
-            continue;
-        };
-        let from = if doc.cmp_pos(&start, &leaf_start) == Ordering::Greater {
-            start.offset.min(text.text.len())
+        let from = if editor.doc.cmp_pos(&start, &block_start) == Ordering::Greater {
+            start.offset.min(block.text.len())
         } else {
             0
         };
-        let to = if doc.cmp_pos(&end, &leaf_end) == Ordering::Less {
-            end.offset.min(text.text.len())
+        let to = if editor.doc.cmp_pos(&end, &block_end) == Ordering::Less {
+            end.offset.min(block.text.len())
         } else {
-            text.text.len()
+            block.text.len()
         };
         if from < to
-            && let Some(slice) = text.text.get(from..to)
+            && let Some(slice) = block.text.get(from..to)
         {
             parts.push(slice.to_owned());
         }

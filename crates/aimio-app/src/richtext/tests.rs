@@ -330,7 +330,11 @@ fn base_blocks_render_in_editing_page() {
     assert!(kinds.contains(&DisplayKind::Paragraph));
     assert!(kinds.contains(&DisplayKind::Code));
     assert!(kinds.contains(&DisplayKind::ThematicBreak));
-    assert!(kinds.contains(&DisplayKind::Raw), "table shown read-only");
+    assert!(
+        kinds.contains(&DisplayKind::TableCell),
+        "table cells render editable"
+    );
+    assert!(state.blocks.iter().any(|block| block.table.is_some()));
     let markers: Vec<&Marker> = state
         .blocks
         .iter()
