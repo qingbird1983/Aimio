@@ -64,7 +64,7 @@
 
 | 依赖 | 版本线 | 用途 | 为何必须 | 维护方 | 备选与否决理由 |
 |---|---|---|---|---|---|
-| cpui / cpui-icons / cpui-render / cpui-test | 0.3(**本地开发 path**,路径见 `local/paths.md`;推送远端前按 [ADR-0007](../adr/ADR-0007-cpui-dependency-for-remote.md) vendor 快照,长期切 crates.io) | UI 框架(CPU 渲染 immediate-mode)、图标、渲染器与离屏测试 | 项目指定技术栈(ADR-0001) | Apache-2.0;高频迭代期 path 引用,**0.x minor 可能破坏 API**;当前使用 v0.3.0 之后的 `focus_ring` / `open_context_menu_at`,不能直接切 0.3.0 |
+| cpui / cpui-icons / cpui-render / cpui-test | 0.4(**固定快照** `third_party/cpui/`，上游 0.4.0 + 本仓补丁；来源见 [AIMIO-MD-SNAPSHOT](../../../third_party/cpui/AIMIO-MD-SNAPSHOT.md) 与 [ADR-0007](../adr/ADR-0007-cpui-dependency-for-remote.md)；长期待补丁回流后切 crates.io) | UI 框架(CPU 渲染 immediate-mode)、图标、渲染器与离屏测试 | 项目指定技术栈(ADR-0001) | Apache-2.0;上游 0.x minor 可能破坏 API；0.4.0 仍缺本仓 `focus_ring(false)` / `open_context_menu_at` / 行内样式等补丁，直接切 crates.io 0.4.0 编译失败 |
 | markdown | 1.0.0 | `aimio-md`:CommonMark+GFM → mdast,AST+原文偏移 | 与原版同源;MIT;已知 panic(#275)→ 调用方 `catch_unwind` | 否决 pulldown-cmark(事件流不同源) |
 | serde / serde_json | 1 / 1 | 配置与译文缓存序列化 | 事实标准;MIT OR Apache-2.0 | 开 derive;不为配置另引 TOML |
 | sha2 | 0.10 | 块内容哈希键(SHA-256) | `DefaultHasher` 不跨版本稳定;RustCrypto | MIT OR Apache-2.0 |

@@ -86,3 +86,11 @@
 - **滑块无障碍名**（2026-12-16，Phase-6 W2）：`ui/slider.rs` 为 `Slider` 增加 `label(...)`
   （设置页字号/行距滑杆的 accessible name）。
 - `crates/cpui/src/platform/windows/file_dialog.rs`：既有未提交修改（所有者保留，vendor 前确认）。
+
+## 补记（2026-12-18）
+
+- 上游于 2026-12-17 发布 0.4.0（commit `e8edd7a`），但仍不含本仓本地补丁（`focus_ring(false)`、
+  `open_context_menu_at`、`DropdownMenu::width`、行内 run 样式、滑杆无障碍名、按钮覆写、`IFileDialog` 等）；
+  直接切 crates.io 0.4.0 编译失败（22 个错误）。
+- 已在分支 `test/cpui-0.4-upgrade` 按本文把 0.4.0 + 本地补丁固化为 `third_party/cpui/` 快照并跑门禁/离屏视觉自检；
+  长期切 crates.io 的目标不变，前置条件为本仓补丁回流上游（见 [research/21](research/21-cpui-0.4-upgrade-evaluation.md)）。

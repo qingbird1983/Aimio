@@ -7,6 +7,20 @@
 
 ### Added
 
+- **cpui 0.4.0 升级验证（2026-12-18，Q-160，分支 `test/cpui-0.4-upgrade`，待所有者验收）**：
+  - crates.io `cpui` 四件套发布 0.4.0（2026-12-17T15:40:11Z）；直接切 crates.io 0.4.0 仍有 22 个编译错误
+    （缺本仓 `focus_ring(false)` / `open_context_menu_at` / `DropdownMenu::width` / 行内 run 样式等本地补丁）。
+  - 以 0.4.0 为基线合并本地 9 个未推送提交与未提交补丁（共 20 文件，+435/−99），按 ADR-0007 固定快照到
+    `third_party/cpui/`（四个 crate；来源/补丁清单见 `third_party/cpui/AIMIO-MD-SNAPSHOT.md`）；
+    `Cargo.toml` 切 `third_party/cpui` 并 `exclude` 该目录；`THIRD-PARTY-NOTICES.md` 与 standards/02 附录 A 已登记。
+  - 升级收益：中文标点避头尾/可忽略字符/IME 候选窗与焦点修复；Windows 不变帧跳过、局部重绘合并、空闲缓冲释放；
+    新增 `description_list`、`profile_frames`、`inspect_focus`、`track_pointer`、滑杆/开关热区等候选能力。
+  - 验证：`cargo fmt --all -- --check`、`clippy --workspace --all-targets --locked -- -D warnings`、
+    `cargo test --workspace --locked`、`cargo xtask selfcheck --shots`（含 check-size/check-secrets 与 9 张离屏图）
+    全部通过；9 张离屏图目测无明显回归。已知既有 flake `translation_refills_translated_text` 首轮超时、复跑通过。
+    cpui 快照内 `cpui` 单测 184/185 通过（剪贴板测试受本机 `OpenClipboard` 占用失败，模块未改动）；
+    `cpui-render` 单测因快照未复制上游 `assets/fonts` 未跑。未升版本、未构建安装版、未合并 main。
+    详见 [research/21](docs/design/research/21-cpui-0.4-upgrade-evaluation.md)。
 - **模型目录懒加载 + 宫格缩略图按目录按需加载（2026-12-18，Q-158，已所有者实机验收）**：
   - 所有者实机验收通过（内存占用已减少很多）；验收后按规则重建安装版 `dist/aimio-md-0.1.0-setup.exe`（6,685,452 字节，0.1.0 未升）。
   - 模型目录：启动不再读 `models-dev.json`（原常驻约 9 MB / 解析峰值约 31 MB）；进入设置→模型页才在

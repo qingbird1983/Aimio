@@ -22,6 +22,14 @@
 - 许可：SIL Open Font License 1.1。完整文本见 `crates/aimio-app/assets/fonts/katex/OFL.txt`。
 - 保留字体名：KaTeX_Main, KaTeX_Math, KaTeX_AMS, KaTeX_Size1 等（以 OFL.txt 为准）。
 
+## cpui（Apache-2.0）
+
+- 来源：https://github.com/DEEIX-AI/cpui，`v0.4.0`（commit `e8edd7a956eecd9c3a9337678973c05d7eb5bd41`，2026-12-17）。
+- 许可：Apache License 2.0。完整 `LICENSE` / `NOTICE` / `TRADEMARKS.md` 见 `third_party/cpui/`。
+- 使用方式：`third_party/cpui/` 内固定快照（四个 crate：`cpui` / `cpui-icons` / `cpui-render` / `cpui-test`），
+  在上游 0.4.0 基础上叠加本仓本地补丁；来源、补丁清单与冲突处理见
+  `third_party/cpui/AIMIO-MD-SNAPSHOT.md`（决策见 ADR-0007）。
+
 ## crates.io 依赖
 
 - `gif` 0.14（MIT OR Apache-2.0）— GIF 首帧解码。

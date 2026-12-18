@@ -25,6 +25,7 @@
 
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
+| Q-160 cpui 0.4.0 升级验证（分支 `test/cpui-0.4-upgrade`） | 核对 crates.io 0.4.0 发布与变化；以 0.4.0 + 本仓本地补丁建 vendor 快照切依赖；跑门禁、离屏视觉自检并沉淀优化点；不改 main、不升版本 | 进行中（2026-12-18 分支自测通过：fmt/clippy/test --locked/selfcheck --shots 全通过，9 张离屏图目测正常；待所有者决定是否合并与实机验收；详见 [research/21](../research/21-cpui-0.4-upgrade-evaluation.md) / [快照来源](../../../third_party/cpui/AIMIO-MD-SNAPSHOT.md)） |
 | Q-158 模型目录懒加载 + 宫格缩略图按目录按需加载 | 模型目录懒加载（进入设置→模型页才后台读，离开释放）；缩略图只属当前激活目录（根文档先→文件夹卡前纸后，固定骨架占位+后台解析+180ms 淡入，切目录/离开宫格清空文档与辅助缓存，不再预取其它目录/工作区）；文件夹卡只取直接子项排序第一份 md（不递归、背层纯装饰）；转场离屏 target 空闲释放；内存压力测试 | ✅ 2026-12-18 所有者实机验收通过（内存占用明显减少；验收后按规则重建安装版 `dist/aimio-md-0.1.0-setup.exe`，0.1.0 未升；AI 自检 selfcheck --shots --perf 全通过；离屏压力 Aimio-MD 宫格 36→14.9MB、10 次进出 growth 0.66MB；[方案](../plans/q-158-gallery-thumb-on-demand.md) §6） |
 | Phase-8 侧栏分组与右栏强绑定 | 总方向五大内置分组（主页/资料库/知识库/我的项目/其它仓库）+ 自定义分组；本轮只做并显示「主页」「资料库」：主页简单页（欢迎区 + 最近打开，收藏后续细调）、资料库 = 添加的文件夹（一级文件夹 = 一个资料库）→ 现有文件树 → 宫格/文档 + 概览占位；分组 ↔ 右栏强绑定（`active_section` + `ActiveSurface`，顶栏动作/左上添加/更多菜单/面包屑随表面显隐，设置返回保留表面）；自研侧栏虚拟行替代 cpui tree | 进行中（2026-12-17 核心切片已落地且**所有者实机验收通过**；剩余：布局视觉精修、50k 性能实测、阶段报告——待所有者安排；只读模式与权限门禁按所有者裁决延后至知识库阶段不生效、导出译文不限制；合同 [plans/phase-8](../plans/phase-8-sidebar-sections.md) / 设计稿 [specs/phase-8/00](../specs/phase-8/00-sidebar-sections.md) / 调研 [17](../research/17-sidebar-sections-tree-eval.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
 
@@ -123,6 +124,7 @@
 | 视图 | **资料库概览页内容**（资料库统计 + 活跃度 + 最近打开；以及主页阅读/翻译统计） | 未实现；Phase-8 仅资料库概览占位、主页只做欢迎+最近；须先定数据源/采集/持久化与隐私边界，再独立设计稿/配置版本 |
 | 权限 | **两仓库类分组的权限与 Git 相关管理**（我的项目/其它仓库：仓库操作、分支/提交等权限拆分） | 未开始；详细未想好；Phase-8 仅预留权限能力集扩展位，不预埋 Git 能力；届时另立设计/ADR |
 | 测试 | `gallery::thumb::state::tests::thumbnail_image_area_still_clicks_open_the_document` 并行偶发失败 | 2026-12-18 文档轮发现：`cargo test --workspace --locked` 下两次失败、单跑通过；须查并行共享状态/竞态 |
+| 依赖 | cpui 本地补丁回流上游（20 文件：focus/open_context_menu_at/行内 run 样式/按钮覆写/IFileDialog 等） | 未开始；2026-12-18 验证 crates.io 0.4.0 仍缺这些 API、直接切编译失败；回流后才能按 ADR-0007 切 crates.io，见 [research/21](../research/21-cpui-0.4-upgrade-evaluation.md) §5 |
 
 ### 3.2 部分实现（已有基础，缺后续）
 
