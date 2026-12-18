@@ -6,8 +6,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::preview::inline_text::{InlineRun, InlineUi};
 use aimio_md::{Document, Node, NodeKind};
-use cpui::RichTextUi;
 
 use crate::preview::document_theme::ReadingStyle;
 use crate::preview::footnote::{FOOTNOTE_DEF_PREFIX, FootnoteIndex};
@@ -95,7 +95,7 @@ impl HtmlState {
 
 /// 渲染任意一组行内子节点（HTML/图片混排段落分段与脚注定义用），默认样式。
 pub(crate) fn render_children(
-    t: &mut RichTextUi<'_, '_, String>,
+    t: &mut InlineUi<'_>,
     doc: &Document,
     children: &[Node],
     colors: &ReadingStyle,
@@ -115,7 +115,7 @@ pub(crate) fn render_children(
 
 /// 渲染表格单元格（W5）：行内富文本；表头整格用表头字重（ArcMD 500）。
 pub(crate) fn render_cell_runs(
-    t: &mut RichTextUi<'_, '_, String>,
+    t: &mut InlineUi<'_>,
     doc: &Document,
     node: &Node,
     colors: &ReadingStyle,
@@ -139,7 +139,7 @@ pub(crate) fn render_cell_runs(
 
 /// 渲染一个块节点的全部行内子节点(链接键 = url 字符串);整段可套显式字重(标题)。
 pub(crate) fn render_runs_weighted(
-    t: &mut RichTextUi<'_, '_, String>,
+    t: &mut InlineUi<'_>,
     doc: &Document,
     node: &Node,
     colors: &ReadingStyle,
@@ -162,7 +162,7 @@ pub(crate) fn render_runs_weighted(
 }
 
 fn render_children_runs(
-    t: &mut RichTextUi<'_, '_, String>,
+    t: &mut InlineUi<'_>,
     doc: &Document,
     children: &[Node],
     colors: &ReadingStyle,
@@ -186,7 +186,7 @@ fn render_children_runs(
 }
 
 fn render_one_run(
-    t: &mut RichTextUi<'_, '_, String>,
+    t: &mut InlineUi<'_>,
     doc: &Document,
     node: &Node,
     colors: &ReadingStyle,
@@ -375,7 +375,7 @@ pub(crate) fn image_source(doc: &Document, node: &Node) -> Option<(String, Strin
 }
 
 /// 按累积样式给 run 上色;`link` 表示用文档链接色（ArcMD Accent）。
-fn apply_style(run: cpui::TextRun<'_>, colors: &ReadingStyle, style: Inline, link: bool) {
+fn apply_style(run: InlineRun<'_>, colors: &ReadingStyle, style: Inline, link: bool) {
     let run = apply_emphasis(run, colors, style);
     if style.kbd {
         run.text_color(colors.inline_text);
@@ -387,11 +387,7 @@ fn apply_style(run: cpui::TextRun<'_>, colors: &ReadingStyle, style: Inline, lin
 }
 
 /// 字重 / 斜体 / 删除线 / 高亮底色（不含文字色）。
-fn apply_emphasis<'r>(
-    run: cpui::TextRun<'r>,
-    colors: &ReadingStyle,
-    style: Inline,
-) -> cpui::TextRun<'r> {
+fn apply_emphasis<'r>(run: InlineRun<'r>, colors: &ReadingStyle, style: Inline) -> InlineRun<'r> {
     let weight = if style.bold {
         Some(colors.typo.bold_weight.max(style.weight.unwrap_or(0)))
     } else {

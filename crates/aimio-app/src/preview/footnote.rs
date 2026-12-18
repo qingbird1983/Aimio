@@ -10,6 +10,7 @@ use aimio_md::{Document, Node, NodeKind};
 
 use crate::preview::code::CodeCtx;
 use crate::preview::document_theme::ReadingStyle;
+use crate::preview::inline_text;
 use crate::preview::md_view::{LinkClick, click_link, render_block};
 
 /// 正文引用点击 → 跳脚注定义的内部 URL 前缀。
@@ -162,19 +163,18 @@ pub(crate) fn render_definition(
     let z = colors.typo.body.size / 16.;
     ui.row().w_fill().items_start().children(|ui| {
         if let Some((number, count)) = info {
-            let element = ui
-                .rich_text::<String>(|t| {
-                    let run = t.text(format!("{number}"));
+            let element = inline_text::rich_text(ui, |t| {
+                let run = t.text(format!("{number}"));
+                let _ = run.text_color(colors.link);
+                for index in 0..count {
+                    let _ = t.text(" ");
+                    let run = t.link("↩", format!("{FOOTNOTE_REF_PREFIX}{number}/{index}"));
                     let _ = run.text_color(colors.link);
-                    for index in 0..count {
-                        let _ = t.text(" ");
-                        let run = t.link("↩", format!("{FOOTNOTE_REF_PREFIX}{number}/{index}"));
-                        let _ = run.text_color(colors.link);
-                    }
-                })
-                .w(36. * z)
-                .line_height(colors.typo.body.line_height)
-                .text_size(12. * z);
+                }
+            })
+            .w(36. * z)
+            .line_height(colors.typo.body.line_height)
+            .text_size(12. * z);
             if !colors.still
                 && let Some(url) = element.selectable().clicked_key()
             {

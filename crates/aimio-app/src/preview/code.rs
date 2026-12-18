@@ -15,6 +15,7 @@ use cpui::{FontWeight, IconName, Rect, Ui};
 
 use crate::preview::document_theme::{CodeSpec, ReadingStyle, SyntaxColors};
 use crate::preview::highlight::{HighlightCache, Token, TokenKind, language_label, resolve_fence};
+use crate::preview::inline_text;
 
 /// 复制成功态的保持时间（ArcMD pill：1500ms）。
 const COPY_FEEDBACK: Duration = Duration::from_millis(1500);
@@ -514,11 +515,12 @@ fn render_code_line(
     line_width: f32,
 ) {
     let syntax = &colors.syntax;
-    let element = ui
-        .rich_text::<()>(|t| push_line_runs(t, line, tokens, syntax, colors.code_text))
-        .text_size(spec.size)
-        .line_height(spec.line_height)
-        .text_color(colors.code_text);
+    let element = inline_text::rich_text(ui, |t| {
+        push_line_runs(t, line, tokens, syntax, colors.code_text)
+    })
+    .text_size(spec.size)
+    .line_height(spec.line_height)
+    .text_color(colors.code_text);
     if scroll {
         element.truncate().w(line_width);
     } else {
@@ -528,7 +530,7 @@ fn render_code_line(
 
 /// 一行 token 转 `rich_text` runs：纯文本/token 间隙用代码文字色补齐，空行补空格保行高。
 fn push_line_runs(
-    t: &mut cpui::RichTextUi<'_, '_, ()>,
+    t: &mut inline_text::InlineUi<'_>,
     line: &str,
     tokens: &[Token],
     syntax: &SyntaxColors,

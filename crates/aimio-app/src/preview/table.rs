@@ -16,6 +16,7 @@ use cpui::{Align as TextAlign, Font, IconName, Rect, Ui};
 
 use crate::preview::document_theme::ReadingStyle;
 use crate::preview::footnote::FootnoteIndex;
+use crate::preview::inline_text;
 use crate::preview::math::{self, MathCache};
 use crate::preview::md_inline::{plain_text, render_cell_runs};
 use crate::preview::md_view::{LinkClick, click_link};
@@ -278,16 +279,13 @@ fn render_row(
                             );
                         });
                     } else {
-                        let element = ui
-                            .rich_text::<String>(|t| {
-                                render_cell_runs(
-                                    t, doc, cell, colors, header, footnotes, html_cache,
-                                );
-                            })
-                            .w_fill()
-                            .line_height(spec.line_height)
-                            .text_size(spec.size)
-                            .text_align(text_align(aligns[column]));
+                        let element = inline_text::rich_text(ui, |t| {
+                            render_cell_runs(t, doc, cell, colors, header, footnotes, html_cache);
+                        })
+                        .w_fill()
+                        .line_height(spec.line_height)
+                        .text_size(spec.size)
+                        .text_align(text_align(aligns[column]));
                         if !colors.still
                             && let Some(url) = element.selectable().clicked_key()
                         {

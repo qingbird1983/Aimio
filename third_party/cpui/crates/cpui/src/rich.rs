@@ -40,16 +40,6 @@ pub(crate) struct Run {
     pub(crate) background: Option<Color>,
     pub(crate) underline: bool,
     pub(crate) line_through: bool,
-    /// Scale of this run's font relative to the paragraph's size (`1.0` by default).
-    pub(crate) font_scale: f32,
-    /// Baseline offset in em of the paragraph's size (positive moves down).
-    pub(crate) baseline_shift: f32,
-    /// Overrides the run kind's default background corner radius.
-    pub(crate) bg_radius: Option<f32>,
-    /// Overrides the run kind's default horizontal padding inside its background.
-    pub(crate) pad: Option<f32>,
-    /// Border around the run's background, drawn behind the glyphs.
-    pub(crate) border: Option<(Color, f32)>,
     /// Set by the application; `None` takes the paragraph's.
     pub(crate) tabular_nums: Option<bool>,
     /// Of a link or tag: the pointer over it (0–1), held on it, and its focus ring (0–1).
@@ -72,10 +62,6 @@ pub(crate) struct Look {
     /// Strength of the underline, 0–1.
     pub(crate) underline: f32,
     pub(crate) line_through: bool,
-    /// Baseline offset in logical pixels (positive moves down).
-    pub(crate) baseline_shift: f32,
-    /// Border around the run's background.
-    pub(crate) border: Option<(Color, f32)>,
 }
 
 impl Run {
@@ -90,11 +76,6 @@ impl Run {
             background: None,
             underline: false,
             line_through: false,
-            font_scale: 1.0,
-            baseline_shift: 0.0,
-            bg_radius: None,
-            pad: None,
-            border: None,
             tabular_nums: None,
             hover: 0.0,
             pressed: false,
@@ -107,8 +88,6 @@ impl Run {
                 radius: 0.0,
                 underline: 0.0,
                 line_through: false,
-                baseline_shift: 0.0,
-                border: None,
             },
         }
     }
@@ -592,10 +571,6 @@ pub(crate) fn paint(
             let (left, right) = (piece.pads.0 > 0.0, piece.pads.1 > 0.0);
             let (l, rr) = (if left { r } else { 0.0 }, if right { r } else { 0.0 });
             frame.rect_clipped(rect, [l, rr, rr, l], bg, clip);
-            if let Some((border, width)) = look.border {
-                let path = Stroke::rounded_rect(rect, r);
-                frame.stroke(&path, width, border, clip);
-            }
         }
         let lo = selected.0.max(piece.text.0);
         let hi = selected.1.min(piece.text.1);
@@ -652,7 +627,7 @@ pub(crate) fn paint(
     }
     for piece in p.pieces {
         let look = &p.runs[piece.run as usize].look;
-        let y = baseline(frame, piece.row) + look.baseline_shift;
+        let y = baseline(frame, piece.row);
         let x = inner.x + piece.x;
         let rm = frame.metrics(look.font);
         let thickness = (look.font.size / 14.0).max(1.0);

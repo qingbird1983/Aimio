@@ -21,6 +21,9 @@ trash = "5"
 # Phase-3 W3：GIF 首帧（gif）与 SVG XML 解析（roxmltree），W0 已准入并锁 Cargo.lock。
 gif = { workspace = true }
 roxmltree = { workspace = true }
+# Q-161 P4 自研行内富文本折行：与 cpui 快照同版本（传递依赖已在 Cargo.lock）。
+icu_segmenter = { workspace = true }
+unicode-segmentation = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 # ADR-0012：系统文件对话框走应用层 rfd（现代 IFileOpenDialog/IFileSaveDialog，含选文件夹）；

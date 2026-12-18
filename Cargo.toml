@@ -40,6 +40,9 @@ sha2 = "0.10"
 ureq = { version = "3.5", features = ["json", "socks-proxy"] }
 # Markdown 解析（wooorm/markdown-rs，mdast）。
 markdown = "1.0.0"
+# Q-161 P4 行内富文本：折行（UAX#14）与字素切分沿用 cpui 同版本传递依赖（已在 Cargo.lock，不新增 crate）。
+icu_segmenter = { version = "2", default-features = false, features = ["compiled_data"] }
+unicode-segmentation = "1"
 # Phase-3 W0 准入小库（W3 使用）：GIF 首帧解码、SVG 图片 XML 解析。
 gif = "0.14"
 roxmltree = "0.20"

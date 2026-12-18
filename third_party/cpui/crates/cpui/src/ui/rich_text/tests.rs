@@ -96,20 +96,3 @@ fn a_run_s_own_colors_win() {
         assert_eq!((look.color, look.background), (ink, Some(tint)), "{kind:?}");
     }
 }
-
-#[test]
-fn local_patch_run_overrides_reach_the_look() {
-    let t = Theme::light();
-    let border = Color::hex(0x112233);
-    let mut r = run(RunKind::Code);
-    r.font_scale = 0.875;
-    r.baseline_shift = 0.25;
-    r.bg_radius = Some(2.0);
-    r.pad = Some(3.0);
-    r.border = Some((border, 1.0));
-    let look = look(&r, &t, 16.0, t.foreground, Default::default());
-    assert_eq!(look.font.size, 14.0);
-    assert_eq!(look.baseline_shift, 4.0);
-    assert_eq!((look.radius, look.pad), (2.0, 3.0));
-    assert_eq!(look.border, Some((border, 1.0)));
-}

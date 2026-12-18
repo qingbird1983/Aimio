@@ -18,7 +18,9 @@ use std::path::Path;
 use std::rc::Rc;
 
 use aimio_md::{Document, Node as MdNode, NodeKind};
-use cpui::{Align as TextAlign, RichTextUi, Ui};
+use cpui::{Align as TextAlign, Ui};
+
+use crate::preview::inline_text::{self, InlineUi};
 
 use self::build::{Align, Block, HtmlTable, ImageSpec, Piece, WidthSpec, blocks_of};
 use crate::preview::code::CodeCtx;
@@ -227,19 +229,18 @@ pub(crate) fn render_paragraph(
             for part in parts {
                 match part {
                     Part::Inline(from, to) => {
-                        let element = ui
-                            .rich_text::<String>(|t| {
-                                md_inline::render_children(
-                                    t,
-                                    doc,
-                                    &children[from..to],
-                                    colors,
-                                    &code.footnotes,
-                                    &mut code.session.html,
-                                );
-                            })
-                            .line_height(colors.typo.body.line_height)
-                            .text_size(colors.typo.body.size);
+                        let element = inline_text::rich_text(ui, |t| {
+                            md_inline::render_children(
+                                t,
+                                doc,
+                                &children[from..to],
+                                colors,
+                                &code.footnotes,
+                                &mut code.session.html,
+                            );
+                        })
+                        .line_height(colors.typo.body.line_height)
+                        .text_size(colors.typo.body.size);
                         if !colors.still
                             && let Some(url) = element.selectable().clicked_key()
                         {
@@ -313,7 +314,7 @@ fn render_blocks(
 /// 走 [`HtmlCache`]：行内片段此前每帧全量重解析，GitHub 风格 README 一次几十个
 /// 片段即每帧几十次 parse（审计 16·9）。
 pub(crate) fn inline_runs(
-    t: &mut RichTextUi<'_, '_, String>,
+    t: &mut InlineUi<'_>,
     value: &str,
     colors: &ReadingStyle,
     cache: &mut HtmlCache,
@@ -418,16 +419,15 @@ fn render_html_table(
                                     return;
                                 };
                                 let align = text_align(cell.align);
-                                let element = ui
-                                    .rich_text::<String>(|t| {
-                                        for piece in &cell.pieces {
-                                            push_piece(t, piece, colors);
-                                        }
-                                    })
-                                    .w_fill()
-                                    .line_height(spec.line_height)
-                                    .text_size(spec.size)
-                                    .text_align(align);
+                                let element = inline_text::rich_text(ui, |t| {
+                                    for piece in &cell.pieces {
+                                        push_piece(t, piece, colors);
+                                    }
+                                })
+                                .w_fill()
+                                .line_height(spec.line_height)
+                                .text_size(spec.size)
+                                .text_align(align);
                                 if !colors.still
                                     && let Some(url) = element.selectable().clicked_key()
                                 {
@@ -477,16 +477,15 @@ fn render_rich(
     colors: &ReadingStyle,
     links: &mut Option<LinkClick>,
 ) {
-    let element = ui
-        .rich_text::<String>(|t| {
-            for piece in pieces {
-                push_piece(t, piece, colors);
-            }
-        })
-        .w_fill()
-        .line_height(colors.typo.body.line_height)
-        .text_size(colors.typo.body.size)
-        .text_align(text_align(align));
+    let element = inline_text::rich_text(ui, |t| {
+        for piece in pieces {
+            push_piece(t, piece, colors);
+        }
+    })
+    .w_fill()
+    .line_height(colors.typo.body.line_height)
+    .text_size(colors.typo.body.size)
+    .text_align(text_align(align));
     if !colors.still
         && let Some(url) = element.selectable().clicked_key()
     {
@@ -503,16 +502,15 @@ fn render_heading(
     links: &mut Option<LinkClick>,
 ) {
     let spec = colors.typo.heading(level);
-    let element = ui
-        .rich_text::<String>(|t| {
-            for piece in pieces {
-                push_piece(t, piece, colors);
-            }
-        })
-        .w_fill()
-        .line_height(spec.line_height)
-        .text_size(spec.size)
-        .text_align(text_align(align));
+    let element = inline_text::rich_text(ui, |t| {
+        for piece in pieces {
+            push_piece(t, piece, colors);
+        }
+    })
+    .w_fill()
+    .line_height(spec.line_height)
+    .text_size(spec.size)
+    .text_align(text_align(align));
     if !colors.still
         && let Some(url) = element.selectable().clicked_key()
     {
@@ -520,7 +518,7 @@ fn render_heading(
     }
 }
 
-fn push_piece(t: &mut RichTextUi<'_, '_, String>, piece: &Piece, colors: &ReadingStyle) {
+fn push_piece(t: &mut InlineUi<'_>, piece: &Piece, colors: &ReadingStyle) {
     let z = colors.typo.body.size / 16.;
     let run = if piece.kbd {
         t.text(piece.text.clone())

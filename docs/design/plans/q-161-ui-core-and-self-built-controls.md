@@ -1,7 +1,8 @@
 # 方案：cpui 只作 UI 核心，非常规/难定制控件由 aimio-app 自研
 
 - 状态：已确认并按阶段实施；**P0 完成、P1（NavRow 统一 + 应用层 Segmented）已验收、P2（按钮与图标）已完成
-  （待验收）、P3（应用层菜单系统）已完成（待验收，2026-12-18）**，P4~P5 待逐阶段提交/验收
+  （待验收）、P3（应用层菜单系统）已完成（待验收）、P4（自研行内富文本）已完成（待验收，2026-12-18）**，
+  P5 待提交/验收
 - 日期：2026-12-18
 - 关联：[Q-161 方案](q-161-cpui-official-alignment.md) · [research/22](../research/22-cpui-official-alignment.md) ·
   [ADR-0001](../adr/ADR-0001-cpui-replatform.md) · [ADR-0011](../adr/ADR-0011-self-built-source-editor.md) ·
@@ -36,11 +37,11 @@
 - 文档侧栏树（`workspace/sidebar/*`：`ui.list` + canvas 自绘行）、源码编辑器（`editor/*`：canvas + IME，ADR-0011）、
   宫格卡片/缩略图/转场（`gallery/*`）、设置卡片/行容器与主题 token（`ui/components.rs`、`ui/tokens.rs`）。
 
-### 2.2 仍依赖官方组件 / 剩余快照补丁（3 个文件，+141/−4；P3 完成时点）
+### 2.2 仍依赖官方组件 / 剩余快照补丁（0 个源码文件；P4 完成时点）
 
 | 补丁/依赖 | 应用里实际用到的地方 | 当前性质 | 目标处置（阶段） |
 |---|---|---|---|
-| `ui/rich_text.rs` + `rich.rs` + tests | `preview/` 5 文件 9 处 `ui.rich_text`：正文段落、表格单元格、HTML、代码行、脚注 | 官方缺逐 run 字号/基线/圆角/内边距/边框 | 应用层自研行内文本引擎替换（**P4**），删 3 补丁 |
+| `ui/rich_text.rs` + `rich.rs` + tests | `preview/` 5 文件 9 处 `ui.rich_text`：正文段落、表格单元格、HTML、代码行、脚注 | 官方缺逐 run 字号/基线/圆角/内边距/边框 | **已完成 P4**：应用层 `preview/inline_text/` 自研行内富文本替换，补丁已删 |
 | `ui/button.rs` | 24 处 `ui.button(...)`（常规文字按钮）+ 代码块胶囊 6 覆写 | 外观偏好 + 胶囊/工具条覆盖 API | **已完成 P2**：常规按钮恢复官方默认；胶囊/图标/工具条按钮改 `ui/buttons.rs` 自研，补丁已删 |
 | `ui/menu.rs` + `style.rs`（`Style::item`） | 17 处 `ui.menu_item`、5 处 `dropdown_menu`、3 处 `context_menu`；菜单行与设置左导航行高/底色 | 菜单行外观/图标档/`icon_lit`；`Style::item` 行高/底色 | **已完成 P3**：应用层 `ui/menu_system.rs` + `ui/menu_row.rs` 替换全部菜单/下拉/右键菜单，补丁已删 |
 | `ui/segmented.rs` | 10 处 `ui.segmented`：顶栏布局、设置主题/侧栏/译文/宽度、更多菜单宽度等 | 标签颜色偏好 | **已完成 P1**：应用层 `ui/segmented.rs` 自研组件替换全部 10 处，补丁已删 |
@@ -171,6 +172,27 @@ aimio-app
 - 替换 5 个文件 9 处 `ui.rich_text`（`md_view`、`table`、`html`、`code`、`footnote`）；分批：先段落→表格/HTML→代码/脚注；
   每批对照离屏图与测试，最终删除 `rich.rs`、`ui/rich_text.rs`、`ui/rich_text/tests.rs` 三个补丁。
 - 这是风险最高阶段（折行/双向/选区/链接命中/缓存），需独立测试（含 CJK/英文/超链接/脚注上下标/kbd/行内代码/高亮/表格）。
+- **P4 落地记录（2026-12-18）**：
+  - 新增 `crates/aimio-app/src/preview/inline_text/`：`mod.rs`（`InlineUi`/`InlineRun` 构建器与 `InlineParagraph`
+    放置；`w_fill`/`w`/`line_height`/`text_size`/`text_color`/`text_align`/`truncate`/`selectable`/`clicked_key`）、
+    `layout.rs`（run 样式解析、`Measure`、片段/链接几何、`hit` 字节映射、双向行 clusters 重排）、
+    `wrap.rs`（与 cpui 同口径的测量与折行：`icu_segmenter` UAX#14 + 中英混排 + 全角标点夹挤 + 行首禁则 +
+    字素拆分 + 硬换行 + 截断省略号）、`paint.rs`（背景/边框/选区/字形/删除线/省略号/链接下划线）、
+    `state.rs`（全局单例选区：拖选、双击选词、三击/Ctrl+A 全选、Ctrl+C/Copy 复制）；测试在 `tests.rs`。
+  - 替换 5 文件 9 处 `ui.rich_text`：`md_view.rs`（2）、`table.rs`（1）、`html/mod.rs`（4）、`code.rs`（1）、
+    `footnote.rs`（1）；`md_inline.rs` 的 `render_children`/`render_cell_runs`/`render_runs_weighted`、`html::inline_runs`/
+    `push_piece`、`code::push_line_runs` 改用 `InlineUi`/`InlineRun`；`code.rs`/`table.rs`/`footnote.rs`/`md_view.rs` 接入模块。
+    链接仍返回 `Option<String>` 键（点击命中 + Enter/Space 键盘激活 + `Role::Link`；每链接首片段为可聚焦/无障碍热点，
+    其余行片段只接鼠标）；可选文本经画布手势拖选与复制，段落 `Role::Label` + `aria_value` 全文。
+  - `third_party/cpui/.../rich.rs`、`ui/rich_text.rs`、`ui/rich_text/tests.rs` 恢复上游 0.4.0 原样：
+    快照补丁 **3 → 0 源码文件**（`third_party/cpui` 与上游 0.4.0 一致；后续升级 = 替换快照 + 跑门禁）。
+  - 依赖：`aimio-app` 直接依赖 `icu_segmenter = 2`（`compiled_data`）与 `unicode-segmentation = 1`，与 cpui 同版本同特性，
+    均为 Cargo.lock 既有包（无新增包）；已登记 `standards/02` 附录 A。新增模块登记 `architecture/02`。
+  - 测试：`ui::inline_text` 9 条（中英折行不超宽、CJK 禁则标点不居行首、截断省略号、上下标字号/基线偏移、命中字节映射、
+    双向混合行、Harness 链接点击/Tab+Enter/Space、拖选+Ctrl+C 复制、双击/Ctrl+A 全选与剪贴板）；全量测试通过；
+    `selfcheck --shots` 9 图通过，`document`/`preview` 图目测：kbd 边框圆角、行内代码胶囊、H₂O 下标、x² 上标、链接与表格正常
+    （与旧图差异为新版本按设计样式正确渲染上标/kbd 边框；`gallery` 缩略图因 `xtask samples` 重写样本目录顺序而变化，
+    新图卡片/缩略图正常）。已知边界：双向行以段落基础字体 clusters 近似混合字体宽度；跨行链接仅首片段可键盘聚焦。
 
 ### 3.6 P5：编辑器共享编辑命令与右键菜单
 
@@ -189,7 +211,7 @@ aimio-app
 | P1 **（已完成）** | `NavRow` 统一（含设置导航/返回/底部入口）+ 应用层 `Segmented` 替换 10 处 | `ui/segmented.rs`（`ui/sidebar.rs` 已删） | Harness 指针/键盘/aria/禁用 + `sidebar_standard` + shots |
 | P2 **（已完成，待验收）** | 自研 `PillButton`/`IconButton`/`ToolbarButton` + 应用图标绘制；常规按钮走官方默认 | `ui/button.rs`、`ui/icon.rs`（已删，补丁 8→6 文件 +200/−10） | `ui::icons`/`ui::buttons` 单测（角色名称/点击/键盘/线宽）+ 代码块/顶栏截图目测 |
 | P3 **（已完成，待验收）** | 应用层菜单系统（模型/面板/行/状态）+ 迁移全部 17 menu_item/5 dropdown/3 context/编辑器/更多菜单/下拉选择 | `ui/menu.rs`、`style.rs`、`ui/popup.rs`（已删，补丁 6→3 文件 +141/−4） | 键盘上下/Enter/Esc/外部点击/焦点归还/禁用/aria + 菜单截图 |
-| P4 | 自研行内富文本引擎替换 9 处 `ui.rich_text` | `rich.rs`、`ui/rich_text.rs`、`ui/rich_text/tests.rs` | 折行/链接/选区/双向/上下标/kbd/表格/脚注测试 + 全页面 shots |
+| P4 **（已完成，待验收）** | 自研 `preview/inline_text/` 行内富文本引擎替换 9 处 `ui.rich_text` | `rich.rs`、`ui/rich_text.rs`、`ui/rich_text/tests.rs`（已删，补丁 **3→0** 文件） | 折行/链接/选区/双向/上下标/kbd/表格/脚注测试（9 条新增 + 全量）+ 全页面 shots |
 | P5 | 编辑器共享编辑命令 + 右键菜单补齐（剪切/复制/粘贴/全选/撤销/重做 + 现有项） | 无（依赖 P3 菜单） | 右键菜单/只读/剪贴板/快捷键单测 |
 
 **完成定义**：`third_party/cpui/` 只剩干净上游 0.4.0（0 个本地补丁文件，或最多一个已登记退出条件的上游内核 API 临时补丁）；
@@ -214,4 +236,4 @@ aimio-app
 
 - 2026-12-18：所有者确认按本方案作为 Q-161 后续正式实施设计（P0→P5），并保留 `4f7fb2d` 设置页左导航自研作为 P1 起点。
 - 常规文字按钮接受官方默认外观；P3 菜单自研；P4 行内富文本与 P5 编辑器右键菜单纳入同一计划。
-- 每阶段单独提交、单独验收；P1 已验收（2026-12-18 所有者“其它通过”），P2 已提交待验收；P3 已完成待验收，继续按同一流程推进 P4/P5。
+- 每阶段单独提交、单独验收；P1 已验收（2026-12-18 所有者“其它通过”），P2/P3/P4 已完成并提交、待验收；继续按同一流程推进 P5。

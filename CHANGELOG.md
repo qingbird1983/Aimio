@@ -76,6 +76,24 @@
     - 验收：fmt/clippy/test --workspace（单测 328）/selfcheck --shots（9 图）/check-size/check-secrets 通过；另出
       `tmp/shots/more-menu.png` 目测面板/分段头部正常。未推送、未合并 main、未升版本。
     - 已知 flake：`translation_refills_translated_text` 偶发 5s 超时（本轮一次失败后单跑通过）。
+  - **P4（自研行内富文本，2026-12-18，分支 `test/cpui-0.4-upgrade`，待所有者验收）**：
+    - 新增 `crates/aimio-app/src/preview/inline_text/`：`mod.rs`（`InlineUi`/`InlineRun` 构建器、`InlineParagraph` 放置；
+      `w_fill`/`w`/`line_height`/`text_size`/`text_color`/`text_align`/`truncate`/`selectable`/`clicked_key`）、
+      `layout.rs`（run 样式解析、片段/链接几何、`hit` 字节映射、双向行 clusters 重排）、`wrap.rs`（`icu_segmenter`
+      UAX#14 折行 + 全角标点夹挤 + 行首禁则 + 字素拆分 + 硬换行 + 截断省略号，与 cpui 同口径）、`paint.rs`（背景/边框/
+      选区/字形/删除线/省略号/链接悬停下划线）、`state.rs`（全局单例选区：拖选/双击选词/三击或 Ctrl+A 全选/Ctrl+C 复制）、
+      `tests.rs`（9 条单元 + Harness 测试：中英折行不超宽、CJK 禁则、截断省略号、上下标偏移、命中映射、双向混合行、
+      链接点击/Tab+Enter/Space、拖选+复制、双击/全选+剪贴板）。
+    - 替换 5 文件 9 处 `ui.rich_text`（`md_view.rs` 2、`table.rs` 1、`html/mod.rs` 4、`code.rs` 1、`footnote.rs` 1）；
+      `md_inline.rs`/`html::inline_runs`/`html::push_piece`/`code::push_line_runs` 改用 `InlineUi`/`InlineRun`；
+      `aimio-app` 直接依赖 `icu_segmenter` 2（`compiled_data`）与 `unicode-segmentation` 1（与 cpui 同版本同特性，
+      Cargo.lock 无新增包；登记 `standards/02` 附录 A）。
+    - `third_party/cpui/.../rich.rs`、`ui/rich_text.rs`、`ui/rich_text/tests.rs` 恢复上游 0.4.0 原样：快照补丁
+      **3 → 0 源码文件**（与上游 0.4.0 一致，后续升级 = 替换快照 + 跑门禁）。
+    - 验收：fmt/clippy --workspace/test --workspace/selfcheck --shots/check-size/check-secrets 通过；
+      `document`/`preview` 图目测：kbd 边框圆角、行内 code 胶囊、H₂O 下标、x² 上标、链接与表格正常（旧图对照显示
+      旧补丁版未正确呈现上标与 kbd 边框）；`gallery` 图因 `xtask samples` 重写样本顺序而变化，新图缩略卡正常。
+    - 已知边界：双向混合行用段落基础字体 clusters 近似跨字体宽度；跨行链接仅首片段可键盘聚焦；链接中键未启用。
 - **cpui 官方优先对齐调研与 Q-161 设计（2026-12-18，无应用行为改动）**：
   - 更正“模型配置面板受 cpui 512 限制”的旧结论：当时只核对了 `Ui::dialog`；官方 0.4.0 另有可设尺寸的
     `Sheet` / `Drawer` / `FloatingPanel` / overlay / 自定义组件；Winc 设置独立窗口默认 800×560（最小 660×480），

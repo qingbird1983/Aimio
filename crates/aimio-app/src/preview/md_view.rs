@@ -13,7 +13,7 @@ use crate::preview::document_theme::{HeadingSpec, ReadingStyle};
 use crate::preview::md_extra::{RowSpacing, block_spacing, render_frontmatter, row_spacing};
 use crate::preview::md_inline::{image_source, render_runs_weighted};
 use crate::preview::md_window::BlockWindow;
-use crate::preview::{code, footnote, html, math, md_image, mermaid, table};
+use crate::preview::{code, footnote, html, inline_text, math, md_image, mermaid, table};
 
 #[path = "link_action.rs"]
 mod link_action;
@@ -461,22 +461,21 @@ fn render_heading(
         );
         return;
     }
-    let element = ui
-        .rich_text::<String>(|t| {
-            render_runs_weighted(
-                t,
-                doc,
-                node,
-                colors,
-                Some(colors.typo.heading_weight),
-                footnotes,
-                html_cache,
-            );
-        })
-        .w_fill()
-        .line_height(spec.line_height)
-        .text_size(spec.size)
-        .text_align(colors.block_align);
+    let element = inline_text::rich_text(ui, |t| {
+        render_runs_weighted(
+            t,
+            doc,
+            node,
+            colors,
+            Some(colors.typo.heading_weight),
+            footnotes,
+            html_cache,
+        );
+    })
+    .w_fill()
+    .line_height(spec.line_height)
+    .text_size(spec.size)
+    .text_align(colors.block_align);
     if !colors.still
         && let Some(url) = element.selectable().clicked_key()
     {
@@ -495,14 +494,13 @@ pub(crate) fn render_runs_paragraph(
     html_cache: &mut crate::preview::html::HtmlCache,
 ) {
     // 行高交给文字自身:wrap 后按行数长高;手动给容器定高会把多行段落压成一行。
-    let element = ui
-        .rich_text::<String>(|t| {
-            render_runs_weighted(t, doc, node, colors, None, footnotes, html_cache);
-        })
-        .w_fill()
-        .line_height(colors.typo.body.line_height)
-        .text_size(colors.typo.body.size)
-        .text_align(colors.block_align);
+    let element = inline_text::rich_text(ui, |t| {
+        render_runs_weighted(t, doc, node, colors, None, footnotes, html_cache);
+    })
+    .w_fill()
+    .line_height(colors.typo.body.line_height)
+    .text_size(colors.typo.body.size)
+    .text_align(colors.block_align);
     if !colors.still
         && let Some(url) = element.selectable().clicked_key()
     {

@@ -548,99 +548,6 @@ impl TextRun<'_> {
         self
     }
 
-    /// Scale this run's font relative to the paragraph's size, without changing the line height.
-    /// `0.875` is a common size for inline code; `1.0` is the paragraph's size.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # cpui::doctest::show(move |ui| {
-    /// ui.rich_text::<()>(|t| {
-    ///     t.text("Use ");
-    ///     t.code("cargo test").font_scale(0.875);
-    /// });
-    /// # });
-    /// ```
-    pub fn font_scale(self, scale: f32) -> Self {
-        self.run.font_scale = if scale.is_finite() && scale > 0.0 {
-            scale
-        } else {
-            1.0
-        };
-        self
-    }
-
-    /// Shift the run's baseline by `em` of the paragraph's size; positive moves down (subscript),
-    /// negative moves up (superscript). The line height is unchanged.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # cpui::doctest::show(move |ui| {
-    /// ui.rich_text::<()>(|t| {
-    ///     t.text("H");
-    ///     t.text("2").font_scale(0.72).baseline_shift(0.18);
-    /// });
-    /// # });
-    /// ```
-    pub fn baseline_shift(self, em: f32) -> Self {
-        self.run.baseline_shift = if em.is_finite() { em } else { 0.0 };
-        self
-    }
-
-    /// Overrides the background corner radius used by [`bg`](Self::bg), code and tags.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # cpui::doctest::show(move |ui| {
-    /// let mark = ui.theme().warning.alpha(0.3);
-    /// ui.rich_text::<()>(|t| {
-    ///     t.text("highlight").bg(mark).bg_radius(2.0);
-    /// });
-    /// # });
-    /// ```
-    pub fn bg_radius(self, radius: f32) -> Self {
-        self.run.bg_radius = Some(radius.max(0.0));
-        self
-    }
-
-    /// Overrides the horizontal padding inside this run's background (inline code defaults to 4).
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # cpui::doctest::show(move |ui| {
-    /// ui.rich_text::<()>(|t| {
-    ///     t.text("Ctrl").pad_x(6.0).bg(ui.theme().secondary).bg_radius(4.0);
-    /// });
-    /// # });
-    /// ```
-    pub fn pad_x(self, pad: f32) -> Self {
-        self.run.pad = Some(pad.max(0.0));
-        self
-    }
-
-    /// Draws a border of `width` around this run's background (behind the glyphs).
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # cpui::doctest::show(move |ui| {
-    /// ui.rich_text::<()>(|t| {
-    ///     let bg = ui.theme().secondary;
-    ///     let border = ui.theme().border;
-    ///     t.text("Ctrl").bg(bg).bg_radius(4.0).border(border, 1.0);
-    /// });
-    /// # });
-    /// ```
-    pub fn border(self, color: Color, width: f32) -> Self {
-        if width > 0.0 {
-            self.run.border = Some((color, width));
-        }
-        self
-    }
-
     /// Whether digits have one width, so that numbers line up in columns and keep their place as
     /// they change, as in a timer or a table. Fonts without tabular figures keep their digits.
     /// `false` keeps the font's own digits, also where the paragraph gives them one width.
@@ -1099,7 +1006,7 @@ fn look(run: &Run, t: &Theme, size: f32, color: Color, inherited: InheritedFont)
         false => inherited.kind.unwrap_or(FontKind::Ui),
     };
     let weight = run.weight.or(inherited.weight).unwrap_or_default();
-    let mut font = Font::new(kind, size * run.font_scale).weight(weight);
+    let mut font = Font::new(kind, size).weight(weight);
     font.italic = run.italic.or(inherited.italic).unwrap_or(false);
     let hover = run.hover;
     let (ink, background, pad, radius) = match run.kind {
@@ -1122,12 +1029,10 @@ fn look(run: &Run, t: &Theme, size: f32, color: Color, inherited: InheritedFont)
         font,
         color: run.color.unwrap_or(ink),
         background: run.background.or(background),
-        pad: run.pad.unwrap_or(pad),
-        radius: run.bg_radius.unwrap_or(radius),
+        pad,
+        radius,
         underline: if run.underline { 1.0 } else { underline },
         line_through: run.line_through,
-        baseline_shift: run.baseline_shift * size,
-        border: run.border,
     }
 }
 

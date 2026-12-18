@@ -8,24 +8,21 @@
   `crates/cpui-render`、`crates/cpui-test`）；未复制 `.git`、`examples`、`docs`、`crates/cpui-desktop`、
   `crates/cpui-notify` 与 `tools`。
 
-## 本地补丁（相对上游 0.4.0，2026-12-18 Q-161 P3 后）
+## 本地补丁（相对上游 0.4.0，2026-12-18 Q-161 P4 后）
 
-按 Q-161「cpui 只作 UI 核心，非常规控件应用层自研」收敛后，共改动 **3 个文件**（`src` 合计约 +141 / −4）：
+按 Q-161「cpui 只作 UI 核心，非常规控件应用层自研」收敛后，**0 个源码文件改动**（`src` 与上游 0.4.0 一致）：
 
-- `cpui-icons`：无本地改动（More 点几何由应用 `ui/buttons.rs` 自绘；快照恢复上游）。
-- `cpui/src/platform/windows/file_dialog.rs`：无本地改动（应用层改用 `rfd`，ADR-0012；恢复上游 0.4.0
-  原样，含 `selected()` 短路径修复 #476 与对应测试）。
-- `cpui/src/ui/button.rs`、`ui/icon.rs`：无本地改动（P2）：常规按钮官方默认；胶囊/图标按钮应用 `ui/buttons.rs`
-  自绘，应用图标 `ui/icons.rs` 自绘（≤20px 笔画封顶 1.25）。官方控件内部图标保持官方默认线宽。
-- `cpui/src/ui/menu.rs`、`style.rs`（`Style::item`）、`ui/popup.rs`（`open_context_menu_at`）：无本地改动（P3）：
-  应用层菜单/下拉面板改 `ui/menu_system.rs` 自绘（`MenuSystem` 挂 `App::menu`、`Ui::overlay` + `Place` 定位、
-  全屏透明遮罩、`Role::Menu`/`Role::MenuItem`、键盘 Up/Down/Home/End/Enter/Space/Esc、外部点击关闭与焦点归还）；
-  菜单行图标 1.25 笔画；常规下拉（`icon_select` / `provider_select`）与「更多」自定义头部都经 `MenuBuilder::custom`。
-- `cpui/src/rich.rs`、`ui/rich_text.rs`、`ui/rich_text/tests.rs`：行内 run 级 `font_scale` / `baseline_shift` /
-  `bg_radius` / `pad_x` / `border` 样式与测试（官方 0.4.0 `TextRun` 无逐 run 字号缩放/基线/圆角/边框；**P4** 删）。
+- 无本地改动（`third_party/cpui/` 快照与上游 0.4.0 源码一致；后续升级 = 替换快照 + 跑门禁）。
+- 应用层自研替代（均已从快照恢复上游原样）：`cpui-icons` More 点 → `ui/buttons.rs`；`ui/button.rs` 常规按钮官方默认、
+  图标/工具条/胶囊按钮 → `ui/buttons.rs` + `ui/icons.rs`；`ui/icon.rs` → `ui/icons.rs::paint`；`ui/menu.rs`、`style.rs`
+  （`Style::item`）、`ui/popup.rs`（`open_context_menu_at`）→ `ui/menu_system.rs` + `ui/menu_row.rs`；
+  `rich.rs`、`ui/rich_text.rs`、`ui/rich_text/tests.rs` → `preview/inline_text/`（P4）；`platform/windows/file_dialog.rs`
+  → 应用层 `rfd`（ADR-0012）；`ui/sidebar.rs`/`ui/segmented.rs` 等早期补丁见下。
 
 ## 已移除的本地补丁（2026-12-18）
 
+- `rich.rs`、`ui/rich_text.rs`、`ui/rich_text/tests.rs`（Q-161 **P4**）：删除本地 DIFF 后，所有本地补丁文件都已恢复上游。
+  行内富文本改为应用层 `preview/inline_text/`（run 构建 + 测量/UAX#14 折行 + 画面绘制 + 链接热点 + 选区复制），`md_view`/`table`/`html`/`code`/`footnote` 9 处 `ui.rich_text` 全部替换。
 - `ui/menu.rs`、`style.rs`、`ui/popup.rs`（Q-161 **P3**）：应用层菜单系统替换全部菜单/下拉/右键菜单，见上。
 - `ui/button.rs`、`ui/icon.rs`（Q-161 **P2**）：常规按钮恢复上游；图标与图标按钮/胶囊按钮应用层自研。
 - `ui/slider.rs`（`Slider::label`）：改用官方 `.aria_label(...)`（`settings/reading.rs`）。
@@ -42,5 +39,6 @@
 
 ## 同步方式
 
-下次同步上游时以新版本上游快照为基线，重放上述 3 个文件的差异；不要直接把本快照当作上游源码回写。
+下次同步上游时以新版本上游快照为基线，重放上述 0 个文件的差异（直接替换快照即可）；不要直接把本快照当作上游源码回写。
+（说明：LICENSE/NOTICE 等文本文件的行尾差异不属于源码补丁。）
 

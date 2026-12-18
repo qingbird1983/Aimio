@@ -168,9 +168,11 @@ dependencies = [
  "cpui-render",
  "cpui-test",
  "gif",
+ "icu_segmenter",
  "rfd",
  "roxmltree",
  "trash",
+ "unicode-segmentation",
 ]
 
 [[package]]

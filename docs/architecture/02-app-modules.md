@@ -104,6 +104,7 @@ crates/aimio-app/src/
 │   ├── md_extra.rs         通用块辅助：frontmatter/块间距/系统浏览器打开（W4 自 md_view 拆出）
 │   ├── md_window.rs        预览窗口化
 │   ├── md_inline.rs        行内样式 → runs（`==高亮==` / 引用式链接图片 / 脚注上标 / 表格单元格富文本）
+│   ├── inline_text/        自研行内富文本（Q-161 P4）：mod 构建/放置；layout 样式+片段+链接几何；wrap 测量/UAX#14 折行；paint 绘制；state 选区与复制
 │   ├── table.rs            表格环节：自研布局/内容量权重列宽/行间列竖线/富文本单元格；W3 复制 TSV；W4 公式单元格与大表行虚拟化（table_tests.rs 测试拆分）
 │   ├── lightbox.rs         图片 lightbox（W5）：全窗遮罩 / 1x~3x 缩放 / 拖动平移
 │   ├── md_image/           图片环节（W3：SVG 子集 / GIF 首帧 / 远程图片会话；W5 点击开 lightbox）

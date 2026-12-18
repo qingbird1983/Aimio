@@ -30,7 +30,7 @@ xtask ── aimio-md / aimio-translate(纯逻辑,无 UI)
 | `Entity<T>` 状态体 + Render | immediate-mode:`App` struct `&mut self`,每帧重声明 |
 | `cx.spawn` / `Task` 后台 | `std::thread` + `mpsc` + `ui.waker()` 唤醒 |
 | gpui-kit `Editor`(rope+tree-sitter+行号) | M2 先 `textarea`(mono,内置 undo/IME);自定义编辑器为后续阶段 |
-| gpui-kit `TextView`(Markdown 渲染) | 自建 `md_view`:column 块级 + `rich_text` 行内 + canvas(表格/代码底)+ 虚拟 list |
+| gpui-kit `TextView`(Markdown 渲染) | 自建 `md_view`:column 块级 + 自研 `inline_text` 行内 + canvas(表格/代码底)+ 虚拟 list |
 | 树 / 虚拟列表 / 分段 / 菜单 / 对话框 / Toast | 自研树 canvas / `list(KeyedList)` / 自研 `ui/segmented` / 自研 `ui/menu_system` / `alert_dialog` / `toast` |
 | actions + `KeyBinding` | `actions!` + `Keymap`(`with_overrides` → 快捷键录制与持久化) |
 | 通知层 notice.rs | `ui.toast`(tone/duration/key 同类替换) |
