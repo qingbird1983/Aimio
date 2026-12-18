@@ -4,7 +4,7 @@
 //! 每帧由 [`cpui::App::ui`] 重新声明界面。状态分组与原 Aimio `app.rs` 对齐,
 //! 随里程碑逐段落位:翻译(M3)→ 预览渲染(M4)→ 配置镜像(M5)→ 宫格(M6)。
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -212,8 +212,10 @@ pub(crate) struct App {
     pub(crate) shortcut_capture: Option<&'static str>,
     /// 快捷键页搜索词。
     pub(crate) shortcut_query: String,
-    /// models.dev 目录(启动只读缓存,不自动联网;设置·模型页手动更新)。
+    /// models.dev 目录（Q-158 懒加载：进入设置·模型页才后台读缓存，离开释放）。
     pub(crate) catalog: aimio_translate::Catalog,
+    /// 目录是否已加载/已尝试加载（空目录与未加载区分）。
+    pub(crate) catalog_loaded: bool,
     pub(crate) catalog_loading: bool,
     pub(crate) catalog_error: Option<String>,
     /// 宫格重建连续「无变化」次数:退避刷新 1s→…→16s(审计 18·12)。
@@ -244,9 +246,7 @@ pub(crate) struct App {
     pub(crate) gallery_scroll: f32,
     /// 宫格槽位布局过渡状态(W3:无限画布式槽位模型;切目录自动重置)。
     pub(crate) gallery_layout: crate::gallery::layout::State,
-    /// 文件夹卡的纸源(目录 → 修改代次 + 最新文档列表)；扫描落地/格式变更后按代次重建。
-    pub(crate) folder_docs: HashMap<PathBuf, (u64, Vec<crate::gallery::data::FolderDoc>)>,
-    /// 工作区扫描代次:每次扫描落地 +1(folder_docs 的失效键)。
+    /// 工作区扫描代次:每次扫描落地 +1(卡片/缩略失效键)。
     pub(crate) scan_epoch: u64,
     /// 进出转场的状态机(gallery-cards §7:离屏快照 + 双位图合成)。
     pub(crate) transition: crate::gallery::transition::State,
@@ -352,10 +352,6 @@ impl App {
         let loaded_mtime = None;
         let layout = config.default_layout.into();
         let sidebar_width = config.sidebar_width as f32;
-        // models.dev 目录:启动只读缓存(原版同口径,不自动联网)。
-        let catalog = crate::settings::settings_probe::catalog_path()
-            .map(|path| aimio_translate::load_catalog_cache(&path))
-            .unwrap_or_default();
         Self {
             startup_path,
             startup_done: false,
@@ -388,7 +384,6 @@ impl App {
             gallery_cards: None,
             gallery_scroll: 0.,
             gallery_layout: Default::default(),
-            folder_docs: HashMap::new(),
             scan_epoch: 0,
             transition: crate::gallery::transition::State::default(),
             settings_section: crate::settings::Section::default(),
@@ -396,7 +391,8 @@ impl App {
             settings_add_filter: String::new(),
             shortcut_capture: None,
             shortcut_query: String::new(),
-            catalog,
+            catalog: aimio_translate::Catalog::default(),
+            catalog_loaded: false,
             catalog_loading: false,
             catalog_error: None,
             probe_rx: None,

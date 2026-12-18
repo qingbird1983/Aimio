@@ -13,6 +13,20 @@ fn temp_root(name: &str) -> PathBuf {
     root
 }
 
+/// 等后台缩略解析落地并让淡入在虚拟时钟上走完（Harness `settle` 会推进 repaint）。
+fn load_ready(harness: &mut cpui_test::Harness<crate::app::App>) {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        harness.frame();
+        let cached = harness.app.gallery_thumbs.borrow().cached_docs();
+        if cached > 0 || Instant::now() >= deadline {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    harness.settle();
+}
+
 #[test]
 fn empty_or_missing_documents_are_rejected() {
     let root = temp_root("empty");
@@ -43,44 +57,89 @@ fn prefix_parse_truncates_on_a_utf8_boundary() {
 }
 
 #[test]
-fn idle_cache_expires_and_releases_aux_state() {
-    let root = temp_root("idle");
-    let path = root.join("doc.md");
-    std::fs::write(&path, "# A\n\nbody\n").expect("write");
+fn only_current_dir_paths_are_kept_and_empty_parse_is_a_failed_entry() {
+    let root = temp_root("retain");
+    let a = root.join("a.md");
+    let b = root.join("b.md");
+    std::fs::write(&a, "# A\n\nbody\n").expect("write");
+    std::fs::write(&b, "# B\n\nbody\n").expect("write");
+    let modified = std::fs::metadata(&a).and_then(|m| m.modified()).ok();
     let mut store = ThumbStore::default();
-    assert!(store.load(&path).is_some());
+    store.insert_prefetched(a.clone(), modified, parse_document(&a), Duration::ZERO);
+    store.insert_prefetched(
+        b.clone(),
+        modified,
+        parse_document(&root.join("missing.md")),
+        Duration::ZERO,
+    );
+    assert_eq!(store.cached_docs(), 2);
+    assert!(store.total_bytes > 0);
+    // 解析失败也落条目（None），避免对不可读文档逐帧重试。
+    assert!(
+        store
+            .docs
+            .get(&b)
+            .is_some_and(|cached| cached.doc.is_none())
+    );
+
+    store.retain_docs(std::slice::from_ref(&a));
     assert_eq!(store.cached_docs(), 1);
-    assert!(store.total_bytes > 0, "cache tracks estimated bytes");
-
-    // 文档空闲超过 TTL：文档条目释放，但辅助会话整体空闲未到 AUX TTL 仍保留。
-    let later = Instant::now() + DOC_IDLE_TTL + Duration::from_secs(1);
-    store.evict_idle(later);
-    assert_eq!(store.cached_docs(), 0);
-    assert_eq!(store.total_bytes, 0);
-    assert!(!store.aux_cleared());
-
-    // 整体空闲达到 AUX TTL：辅助渲染会话缓存一并释放。
-    let later = Instant::now() + AUX_IDLE_TTL + Duration::from_secs(1);
-    store.evict_idle(later);
-    assert!(store.aux_cleared());
+    assert!(store.docs.contains_key(&a));
+    assert!(!store.docs.contains_key(&b));
     std::fs::remove_dir_all(&root).ok();
 }
 
 #[test]
-fn byte_budget_evicts_least_recently_used_documents() {
+fn clear_all_drops_document_and_aux_caches_and_cancels_tasks() {
+    let root = temp_root("clear");
+    let path = root.join("doc.md");
+    std::fs::write(&path, "# A\n\nbody\n").expect("write");
+    let modified = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
     let mut store = ThumbStore::default();
-    let now = Instant::now();
-    store.last_activity = Some(now);
+    store.insert_prefetched(
+        path.clone(),
+        modified,
+        parse_document(&path),
+        Duration::ZERO,
+    );
+    store.prefetch.tasks = vec![path.clone()];
+    store.prefetch.key = Some((Some(root.clone()), 1));
+    assert_eq!(store.cached_docs(), 1);
+    assert!(store.total_bytes > 0);
+
+    let generation_before = store
+        .prefetch
+        .generation
+        .load(std::sync::atomic::Ordering::Relaxed);
+    store.clear_all();
+    assert_eq!(store.cached_docs(), 0);
+    assert_eq!(store.total_bytes, 0);
+    assert!(store.prefetch.tasks.is_empty());
+    assert!(store.prefetch.key.is_none());
+    assert!(store.prefetch.rx.is_none());
+    assert!(
+        store
+            .prefetch
+            .generation
+            .load(std::sync::atomic::Ordering::Relaxed)
+            > generation_before,
+        "clear must cancel in-flight generation"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn byte_budget_evicts_least_recently_revealed_documents() {
+    let mut store = ThumbStore::default();
     let half = MAX_BYTES / 2;
-    for index in 0..3 {
+    for index in 0..3u64 {
         store.docs.insert(
             PathBuf::from(format!("d{index}.md")),
             CachedDoc {
                 modified: None,
                 doc: None,
-                last_used: index,
-                last_used_at: now,
                 bytes: half,
+                revealed_at: Some(Duration::from_secs(index)),
             },
         );
         store.total_bytes += half;
@@ -94,22 +153,94 @@ fn byte_budget_evicts_least_recently_used_documents() {
     );
 }
 
-#[test]
-fn document_cache_survives_repeated_loads_and_evicts_oldest() {
-    let root = temp_root("cache");
-    let path = root.join("doc.md");
-    std::fs::write(&path, "# A\n\nbody\n").expect("write");
-    let mut store = ThumbStore::default();
-    let first = store.load(&path).expect("first parse");
-    let second = store.load(&path).expect("cache hit");
-    assert!(Rc::ptr_eq(&first, &second), "same mtime reuses parsed doc");
-    for index in 0..=MAX_DOCS {
-        let p = root.join(format!("d{index}.md"));
-        std::fs::write(&p, "# D\n\nbody\n").expect("write");
-        store.load(&p);
+struct FadeProbe {
+    store: ThumbStore,
+    path: PathBuf,
+    animate: bool,
+}
+
+impl cpui::App for FadeProbe {
+    fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
+        let params = ThumbParams {
+            style: crate::preview::document_theme::ReadingStyle::new(false, 16, 1.625),
+            column: 820.,
+        };
+        let now = ui.elapsed();
+        let area = Rect::new(10., 10., 200., 240.);
+        let _ = self
+            .store
+            .render(ui, &self.path, area, &params, now, self.animate);
     }
-    assert!(store.docs.len() <= MAX_DOCS, "cache stays bounded");
-    assert_eq!(store.cached_docs(), MAX_DOCS);
+}
+
+fn fade_harness(root: &Path, animate: bool) -> (cpui_test::Harness<FadeProbe>, PathBuf) {
+    let path = root.join("doc.md");
+    std::fs::write(&path, "# A\n\nbody text\n\n- item\n").expect("write");
+    let modified = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+    let mut store = ThumbStore::default();
+    store.insert_prefetched(
+        path.clone(),
+        modified,
+        parse_document(&path),
+        Duration::ZERO,
+    );
+    let setup = cpui_test::Setup::new()
+        .size(320, 320)
+        .motion(true)
+        .fonts(crate::preview::fonts::document_fonts());
+    let harness = cpui_test::Harness::with(
+        setup,
+        FadeProbe {
+            store,
+            path: path.clone(),
+            animate,
+        },
+    );
+    (harness, path)
+}
+
+#[test]
+fn missing_thumbnail_renders_skeleton_without_scheduling_animation_frames() {
+    let root = temp_root("skeleton");
+    let path = root.join("pending.md");
+    let setup = cpui_test::Setup::new().size(320, 320).motion(true);
+    let harness = cpui_test::Harness::with(
+        setup,
+        FadeProbe {
+            store: ThumbStore::default(),
+            path: path.clone(),
+            animate: true,
+        },
+    );
+    let mut harness = harness;
+    let output = harness.frame();
+    assert!(
+        !output.repaint,
+        "loading skeleton must request no animation frames"
+    );
+    assert_eq!(harness.app.store.cached_docs(), 0);
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn ready_thumbnail_fades_in_over_reveal_window_and_respects_reduce_motion() {
+    let root = temp_root("fade");
+    let (mut harness, _) = fade_harness(&root, true);
+    let output = harness.frame();
+    assert!(output.repaint, "progress 0 must keep animating");
+    let output = harness.advance(Duration::from_millis(90));
+    assert!(output.repaint, "still fading mid-window");
+    let output = harness.advance(Duration::from_millis(200));
+    assert!(!output.repaint, "fade completes after the reveal window");
+    drop(harness);
+
+    // reduce_motion / 无动效：直接显示，不请求动画帧。
+    let (mut harness, _) = fade_harness(&root, false);
+    let output = harness.frame();
+    assert!(
+        !output.repaint,
+        "reduce_motion shows the ready thumbnail immediately"
+    );
     std::fs::remove_dir_all(&root).ok();
 }
 
@@ -134,6 +265,7 @@ fn thumbnail_image_area_still_clicks_open_the_document() {
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
     harness.settle();
+    load_ready(&mut harness);
     let rect = harness.get(cpui_test::Role::Button, "doc").rect();
     harness.click_at((rect.x + rect.w / 2., rect.y + rect.h * 0.45));
     harness.settle();
@@ -168,6 +300,7 @@ fn thumbnail_caps_the_first_huge_code_block() {
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
     harness.settle();
+    load_ready(&mut harness);
     let rect = harness.get(cpui_test::Role::Button, "doc").rect();
     // 24 行 × ~18px 行高 ≈ 440px；500 行全量声明会是 ~9000px。
     assert!(
@@ -198,6 +331,7 @@ fn thumbnail_content_is_static_and_clicks_open_the_document() {
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
     harness.settle();
+    load_ready(&mut harness);
     let rect = harness.get(cpui_test::Role::Button, "doc").rect();
     harness.click_at((rect.x + rect.w / 2., rect.y + rect.h * 0.45));
     harness.settle();

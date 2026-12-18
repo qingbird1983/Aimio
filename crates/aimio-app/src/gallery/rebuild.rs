@@ -5,15 +5,10 @@
 //! 帧首 [`poll_rebuild`] 收割落地。卡片缩略正文由 `gallery/thumb/` 按需
 //! 从磁盘解析渲染(Phase-7:旧文件头文本缩略链路已移除)。
 
-use aimio_config::ContentFormat;
-use aimio_i18n::t;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use crate::app::App;
-use crate::gallery::data::{
-    Card, FolderDoc, GalleryEntry, card_data, current_dir, display_name, entries_for, store_cards,
-};
-use crate::workspace::Kind;
+use crate::gallery::data::{Card, GalleryEntry, card_data, current_dir, entries_for, store_cards};
 
 /// 卡片列表刷新间隔：文件内容变化不必每帧 stat，1 秒一次足够。
 const CARD_REFRESH_SECS: f64 = 1.0;
@@ -60,11 +55,10 @@ pub(crate) fn cards_for(app: &mut App, now: f64, waker: cpui::Waker) -> Vec<Card
     {
         let entries = entries_for(app);
         let (epoch, locale) = (app.scan_epoch, aimio_i18n::locale());
-        let formats = app.config.display.library.formats.clone();
         let (tx, rx) = std::sync::mpsc::channel::<RebuildResult>();
         let baseline = stale.clone().unwrap_or_default();
         std::thread::spawn(move || {
-            let cards = rebuild_cards_offline(&entries, &formats);
+            let cards = rebuild_cards_offline(&entries);
             let _ = tx.send((dir, epoch, locale, cards));
             waker.wake();
         });
@@ -76,7 +70,7 @@ pub(crate) fn cards_for(app: &mut App, now: f64, waker: cpui::Waker) -> Vec<Card
             // 冷启动:同步构建一次(首帧一次性成本;周期刷新都走后台)。
             let cards = {
                 let entries = entries_for(app);
-                entries.iter().map(|entry| card_data(app, entry)).collect()
+                entries.iter().map(card_data).collect()
             };
             store_cards(app, cards, now);
             app.gallery_cards
@@ -87,7 +81,7 @@ pub(crate) fn cards_for(app: &mut App, now: f64, waker: cpui::Waker) -> Vec<Card
     }
 }
 
-/// 帧首收割后台重建结果 + 缩略图按需预取/空闲释放（Q-145）。
+/// 帧首收割后台重建结果 + 缩略图按当前目录按需加载（Q-158）。
 pub(crate) fn poll_rebuild(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let now = ui.elapsed().as_secs_f64();
     crate::gallery::thumb::prefetch::poll(app, ui);
@@ -112,14 +106,6 @@ fn poll_cards(app: &mut App, now: f64) {
                 && epoch == app.scan_epoch
                 && locale == aimio_i18n::locale()
             {
-                // 后台 walk 的纸源回填 folder_docs 缓存（审计 16·14）：否则
-                // snapshot_state 的同步路径仍要在帧内递归 walk 一遍。
-                for card in &cards {
-                    if card.dir {
-                        app.folder_docs
-                            .insert(card.path.clone(), (epoch, card.papers.clone()));
-                    }
-                }
                 // 与续用基准一致 = 本轮无变化：退避加档；有变化回 1s（审计 18·12）。
                 // 冷启动（无基准）视作有变化。
                 app.gallery_idle_rebuilds = if !baseline.is_empty() && baseline == cards {
@@ -137,32 +123,7 @@ fn poll_cards(app: &mut App, now: f64) {
     }
 }
 
-/// 后台重建:纯 IO + 纯函数,不碰 `App`。与 `card_data` 同语义。
-fn rebuild_cards_offline(entries: &[GalleryEntry], formats: &[ContentFormat]) -> Vec<Card> {
-    entries
-        .iter()
-        .map(|entry| {
-            let (dir, count, papers) = match entry.kind {
-                Kind::Directory => (
-                    true,
-                    entry.child_count,
-                    walk_folder_docs(&entry.path, formats),
-                ),
-                Kind::File => (false, 0, Vec::new()),
-            };
-            let count_label = t!("workspace-gallery-item-count", count = count).to_string();
-            Card {
-                path: entry.path.clone(),
-                dir,
-                name: display_name(entry),
-                count_label,
-                papers,
-            }
-        })
-        .collect()
-}
-
-/// 不依赖 `App` 的文件夹纸源收集：与同步路径共用一份实现（审计 16·20）。
-fn walk_folder_docs(dir: &Path, formats: &[ContentFormat]) -> Vec<FolderDoc> {
-    crate::gallery::data::folder_docs_from_walk(dir, formats)
+/// 后台重建：卡片数据全部派生自扫描树（纯内存、无 I/O），与 `card_data` 同语义。
+fn rebuild_cards_offline(entries: &[GalleryEntry]) -> Vec<Card> {
+    entries.iter().map(card_data).collect()
 }

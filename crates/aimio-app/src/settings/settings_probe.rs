@@ -7,7 +7,8 @@ use std::time::Instant;
 
 use aimio_translate::{OpenAiCompatible, TranslationProvider};
 
-use crate::app::App;
+use crate::app::{App, MainView};
+use crate::settings::Section;
 
 /// 编辑草稿的探测目标名(与已存基座 id 区分)。
 pub(crate) const DRAFT: &str = "draft";
@@ -124,6 +125,27 @@ pub(crate) fn test_connection(
     });
 }
 
+/// 目录缓存是否处于使用现场（设置 → 模型页）；离开即释放（Q-158 懒加载）。
+fn catalog_active(app: &App) -> bool {
+    app.main_view == MainView::Settings && app.settings_section == Section::Models
+}
+
+/// 进入设置「模型」页时首次后台加载本地目录缓存（Q-158）；不阻塞 UI 帧。
+pub(crate) fn ensure_catalog_loaded(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    if app.catalog_loaded || app.catalog_loading {
+        return;
+    }
+    app.catalog_loading = true;
+    app.catalog_error = None;
+    let path = catalog_path();
+    spawn_on(app, ui, Slot::Catalog, move || {
+        let catalog = path
+            .map(|path| aimio_translate::load_catalog_cache(&path))
+            .unwrap_or_default();
+        ProbeEvent::Catalog(Ok(catalog))
+    });
+}
+
 /// 更新 models.dev 目录(模型页底部按钮)。
 pub(crate) fn refresh_catalog(app: &mut App, ui: &mut cpui::Ui<'_>) {
     if app.catalog_loading {
@@ -202,6 +224,11 @@ pub(crate) fn test_model(
 
 /// 每帧收割探测结果(probe 与 catalog 两条通道分开收割,互不复位,审计 18·9)。
 pub(crate) fn poll(app: &mut App) {
+    // Q-158：离开设置「模型」页即释放模型目录常驻内存。
+    if app.catalog_loaded && !catalog_active(app) {
+        app.catalog = aimio_translate::Catalog::default();
+        app.catalog_loaded = false;
+    }
     if let Some(rx) = app.catalog_rx.as_ref() {
         let mut events = Vec::new();
         loop {
@@ -298,6 +325,7 @@ fn handle(app: &mut App, event: ProbeEvent) {
             match result {
                 Ok(catalog) => {
                     app.catalog = catalog;
+                    app.catalog_loaded = true;
                     app.catalog_error = None;
                 }
                 Err(error) => app.catalog_error = Some(error),
@@ -351,6 +379,60 @@ mod tests {
             app.settings_edit.as_ref().expect("edit").busy.is_none(),
             "the edit dialog must not stay busy forever"
         );
+    }
+
+    fn sample_catalog() -> aimio_translate::Catalog {
+        aimio_translate::Catalog {
+            models: vec![aimio_translate::CatalogModel {
+                vendor_key: "demo".to_owned(),
+                vendor_name: "Demo".to_owned(),
+                base_url: None,
+                id: "demo-1".to_owned(),
+                name: Some("Demo 1".to_owned()),
+                context_window: Some(4096),
+                max_output: Some(1024),
+                reasoning: Vec::new(),
+                attachment: false,
+                input_modalities: vec!["text".to_owned()],
+            }],
+            vendor_count: 1,
+            fetched_at: None,
+        }
+    }
+
+    #[test]
+    fn catalog_is_lazy_and_released_after_leaving_models_section() {
+        // 启动：不读模型目录（Q-158）。
+        let mut app = crate::app::App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        assert!(!app.catalog_loaded, "startup must not load the catalog");
+        assert!(app.catalog.is_empty());
+
+        // 不在模型页时即使结果落地也会在下一帧释放。
+        handle(&mut app, ProbeEvent::Catalog(Ok(sample_catalog())));
+        poll(&mut app);
+        assert!(!app.catalog_loaded);
+        assert!(app.catalog.is_empty());
+
+        // 在设置→模型页：加载结果保留。
+        app.main_view = MainView::Settings;
+        app.settings_section = Section::Models;
+        handle(&mut app, ProbeEvent::Catalog(Ok(sample_catalog())));
+        poll(&mut app);
+        assert!(app.catalog_loaded);
+        assert_eq!(app.catalog.len(), 1);
+
+        // 切到其它设置分区：立即释放（不在「设置→模型」使用现场）。
+        app.settings_section = Section::General;
+        poll(&mut app);
+        assert!(!app.catalog_loaded);
+        assert!(app.catalog.is_empty());
     }
 
     #[test]

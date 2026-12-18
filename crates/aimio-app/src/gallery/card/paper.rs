@@ -4,7 +4,7 @@ use std::hash::{Hash, Hasher};
 
 use cpui::{Color, FillRule, Font, Painter, Rect};
 
-use super::super::data::FolderDoc;
+use super::super::data::Card;
 use super::thumb::clamp_text;
 
 /// 文件夹卡里的纸:0.8 卡宽 × 0.64 卡高、圆角 10、起始 x 偏移 0.10 卡宽(§3.2)。
@@ -28,13 +28,7 @@ pub(super) const PAPER_POSE: [[(f32, f32, f32); 2]; 3] = [
 
 /// 一张纸:阴影(非旋转矩形,blur 10 / offset 3 的两层近似)+ 旋转圆角纸面
 /// + 前层标题与文本缩略 / 背层手绘草图条(§3.2、§3.3)。
-pub(super) fn paint_paper(
-    p: &mut Painter<'_>,
-    doc: &FolderDoc,
-    rect: Rect,
-    tilt: f32,
-    front: bool,
-) {
+pub(super) fn paint_paper(p: &mut Painter<'_>, card: &Card, rect: Rect, tilt: f32, layer: usize) {
     let (paper, ink, muted) = {
         let theme = p.theme();
         (theme.surface, theme.foreground, theme.muted_foreground)
@@ -63,18 +57,21 @@ pub(super) fn paint_paper(
         paper,
     );
 
-    if front {
-        // 前层(最新文档):标题 file_stem 12 常规（与文档卡标题同字体、同字重）；正文缩略自 Phase-7 起由
+    if layer == 0 {
+        // 前层(唯一前纸):标题 file_stem 12 常规（与文档卡标题同字体、同字重）；正文缩略自 Phase-7 起由
         // `gallery/thumb/` 以同管线矢量微缩叠在标题下(元素层,见 card.rs)。
         let pad = 12.;
-        let title_font = Font::ui(12.);
-        let title = clamp_text(p, title_font, &doc.title, rect.w - pad * 2.);
-        p.text(title_font, (rect.x + pad, rect.y + pad), title, ink);
+        if let Some(front) = &card.front {
+            let title_font = Font::ui(12.);
+            let title = clamp_text(p, title_font, &front.title, rect.w - pad * 2.);
+            p.text(title_font, (rect.x + pad, rect.y + pad), title, ink);
+        }
     } else {
-        // 背层:手绘草图条(xorshift 种子 = 路径哈希;§3.3)。条不随纸旋转(≤3° 不可辨),
-        // 但内缩 14px 避免条角在旋转后露出纸边。
+        // 背层:纯装饰白卡 + 手绘草图条（xorshift 种子 = 卡片路径哈希 + 层序号，不依赖文档；
+        // §3.3）。条不随纸旋转(≤3° 不可辨),但内缩 14px 避免条角在旋转后露出纸边。
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        doc.path.hash(&mut hasher);
+        card.path.hash(&mut hasher);
+        layer.hash(&mut hasher);
         paint_sketch(p, rect.inset(14., 14.), hasher.finish(), ink, muted);
     }
 }

@@ -13,6 +13,8 @@ use crate::ui::tokens::{SETTINGS_ROW_MIN_H, SETTINGS_ROW_PAD_X, SPACE_3};
 
 /// 模型分区:提示行 + 服务列表 + 目录状态(标题行的添加服务由页面层给)。
 pub(crate) fn render_models(app: &mut App, ui: &mut Ui<'_>) {
+    // Q-158：目录懒加载——进入模型页才在后台读本地缓存，离开设置即释放。
+    crate::settings::settings_probe::ensure_catalog_loaded(app, ui);
     let hint = t!("settings-models-hint");
     let small = ui.theme().font_size_sm;
     let muted = ui.theme().muted_foreground;

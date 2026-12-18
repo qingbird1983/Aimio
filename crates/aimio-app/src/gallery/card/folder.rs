@@ -144,8 +144,9 @@ pub(super) fn paint_folder(p: &mut Painter<'_>, card: &Card, pose: &FolderPose) 
         rect,
     );
 
-    // 文档堆(§3):从后往前,各层按各自弹簧进度插值(dx / top / 旋转)。
-    for i in (0..card.papers.len().min(3)).rev() {
+    // 文档堆(§3):从后往前,各层按各自弹簧进度插值(dx / top / 旋转)。层数由直接 .md 数
+    // 决定；只有前层取前纸，背层不读文档。
+    for i in (0..(card.layers.min(3) as usize)).rev() {
         let [rest, rise] = PAPER_POSE[i];
         let progress = pose.papers[i];
         let dx = (rest.0 + rise.0 * progress) * rect.w;
@@ -157,7 +158,7 @@ pub(super) fn paint_folder(p: &mut Painter<'_>, card: &Card, pose: &FolderPose) 
             PAPER_W * rect.w,
             PAPER_H * rect.h,
         );
-        paint_paper(p, &card.papers[i], sheet, tilt, i == 0);
+        paint_paper(p, card, sheet, tilt, i);
     }
 
     // 口袋(§2.3):左肩 49%h / 右肩 54%h;悬停下沉 3%h、左右外扩 3px;按下再沉 5%h×dip。

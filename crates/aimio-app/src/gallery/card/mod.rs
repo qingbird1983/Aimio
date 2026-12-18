@@ -201,17 +201,20 @@ pub(super) fn card_view(
         // 4b) 同管线矢量缩略（Phase-7 / ADR-0009）：卡纸缩略区叠一层只读元素树，
         //     纸仍由 canvas 自绘；容器禁指针，点击/悬停仍落在卡片命中层。
         if let Some(layer) = thumbs {
-            let gallery_thumb::ThumbLayer { state, params } = layer;
+            let now = layer.now;
+            let animate = layer.animate;
+            let state = &mut *layer.state;
+            let params = layer.params;
             if card.dir {
-                if let Some(front) = card.papers.first()
+                if let Some(front) = card.front.as_ref()
                     && let Some(area) = folder_thumb_area(width, height, &pose)
-                    && !state.render(ui, &front.path, area, params)
+                    && !state.render(ui, &front.path, area, params, now, animate)
                 {
                     gallery_thumb::render_placeholder(ui, area);
                 }
             } else {
                 let area = document_thumb_area(width, height, pose.flap);
-                if !state.render(ui, &card.path, area, params) {
+                if !state.render(ui, &card.path, area, params, now, animate) {
                     gallery_thumb::render_placeholder(ui, area);
                 }
             }
@@ -451,7 +454,8 @@ mod tests {
                     dir: true,
                     name: "repo".into(),
                     count_label: "0 项".into(),
-                    papers: Vec::new(),
+                    front: None,
+                    layers: 0,
                 };
                 let hit = card_view(ui, &card, 200., 240., true, CardButtons::default(), None);
                 assert!(hit.new_doc.is_none() && hit.more.is_none());

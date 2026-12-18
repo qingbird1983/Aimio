@@ -4,10 +4,8 @@
 //! 缩略内容由 `gallery/thumb/` 模块以正文同管线实时矢量绘制(Phase-7,旧文本缩略已移除);
 //! 渲染在 `gallery.rs`(网格)与 `gallery/card.rs`(卡片)。
 
-use aimio_config::ContentFormat;
 use aimio_i18n::t;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 use crate::app::App;
 use crate::workspace::{Entry, Kind};
@@ -24,15 +22,35 @@ pub(crate) struct GalleryEntry {
     pub(crate) name: String,
     pub(crate) kind: Kind,
     pub(crate) child_count: usize,
+    /// 文件夹卡的唯一前纸（直接子项排序第一份 `.md`）与纸叠层数（直接 `.md` 数，≤3）。
+    pub(crate) front: Option<FolderDoc>,
+    pub(crate) layers: u8,
 }
 
 impl From<&Entry> for GalleryEntry {
     fn from(entry: &Entry) -> Self {
+        // 扫描树已按当前排序过滤；直接取第一份 .md 即「当前排序第一份」，不递归、不读盘。
+        let front = entry
+            .children
+            .iter()
+            .find(|child| matches!(child.kind, Kind::File))
+            .map(|child| FolderDoc {
+                path: child.path.clone(),
+                title: crate::workspace::markdown_stem(&child.name).to_owned(),
+            });
+        let layers = entry
+            .children
+            .iter()
+            .filter(|child| matches!(child.kind, Kind::File))
+            .count()
+            .min(3) as u8;
         Self {
             path: entry.path.clone(),
             name: entry.name.clone(),
             kind: entry.kind,
             child_count: entry.children.len(),
+            front,
+            layers,
         }
     }
 }
@@ -56,6 +74,9 @@ pub(crate) struct SnapshotState {
     pub(crate) thumb: crate::gallery::thumb::ThumbParams,
     /// 主区可见高度：快照只绘制到视口底，视口外卡片不参与缩略渲染。
     pub(crate) main_h: f32,
+    /// 主画面帧时钟与动效开关（缩略淡入进度与主画面一致）。
+    pub(crate) now: std::time::Duration,
+    pub(crate) animate: bool,
 }
 
 /// 克隆当前宫格页的窄渲染状态(转场快照用;gallery-cards §7.1)。
@@ -63,6 +84,7 @@ pub(crate) fn snapshot_state(
     app: &mut App,
     main_size: (f32, f32),
     thumb: crate::gallery::thumb::ThumbParams,
+    now: std::time::Duration,
 ) -> SnapshotState {
     crate::workspace::filter::ensure_visible(app);
     let body = (main_size.0 - crate::gallery::ROW_PAD * 2.).max(160.);
@@ -76,15 +98,15 @@ pub(crate) fn snapshot_state(
     let grid = crate::gallery::grid::grid_geometry(body, has_folders);
     let visible_rows = (main_size.1 / grid.row_h).ceil() as usize + 1;
     let take = (visible_rows * grid.cols).min(entries.len());
-    let cards: Vec<Card> = entries[..take]
-        .iter()
-        .map(|entry| card_data(app, entry))
-        .collect();
+    let animate = !app.config.reduce_motion;
+    let cards: Vec<Card> = entries[..take].iter().map(card_data).collect();
     SnapshotState {
         cards,
         body,
         thumb,
         main_h: main_size.1,
+        now,
+        animate,
     }
 }
 
@@ -96,92 +118,18 @@ pub(crate) struct Card {
     pub(crate) name: String,
     /// 目录项数("N 项",i18n 已在数据层填好)。
     pub(crate) count_label: String,
-    /// 文件夹卡的纸源(mtime 新→旧,≤3 层;gallery-cards §3.1)。
-    pub(crate) papers: Vec<FolderDoc>,
+    /// 文件夹卡的唯一前纸（直接子项当前排序第一份 `.md`；gallery-cards §3.1）。
+    pub(crate) front: Option<FolderDoc>,
+    /// 文件夹卡纸叠层数（直接 `.md` 数量,≤3；背层纯装饰）。
+    pub(crate) layers: u8,
 }
 
-/// 文件夹卡的纸源:目录内最新的一批文档(前层是最新修改的)。
+/// 文件夹卡前纸。
 #[derive(Clone, PartialEq)]
 pub(crate) struct FolderDoc {
     pub(crate) path: PathBuf,
     /// 显示名(file_stem;前纸标题)。
     pub(crate) title: String,
-}
-
-/// 收集文件夹卡的纸源:递归目录(mtime 新→旧;≤32 目录、深 ≤8、≤512 文件,§3.1),
-/// 只收所选格式文档;按扫描代次缓存,不逐帧 stat。
-pub(crate) fn collect_folder_docs(app: &mut App, dir: &Path) -> Vec<FolderDoc> {
-    if let Some((epoch, docs)) = app.folder_docs.get(dir)
-        && *epoch == app.scan_epoch
-    {
-        return docs.clone();
-    }
-    let formats = app.config.display.library.formats.clone();
-    let docs = folder_docs_from_walk(dir, &formats);
-    app.folder_docs
-        .insert(dir.to_owned(), (app.scan_epoch, docs.clone()));
-    docs
-}
-
-/// 目录纸源的纯收集（walk + mtime 新→旧 + 前 3 份）：同步路径与后台重建共用
-/// 一份实现（审计 16·20，消除两份人肉同步拷贝）。
-pub(crate) fn folder_docs_from_walk(dir: &Path, formats: &[ContentFormat]) -> Vec<FolderDoc> {
-    if formats.is_empty() {
-        return Vec::new();
-    }
-    let mut files: Vec<(SystemTime, PathBuf)> = Vec::new();
-    let mut dirs_left = 32usize;
-    walk_selected_files(dir, 0, &mut dirs_left, &mut files, formats);
-    files.sort_by_key(|entry| std::cmp::Reverse(entry.0));
-    files
-        .into_iter()
-        .take(3)
-        .map(|(_, path)| FolderDoc {
-            title: path
-                .file_stem()
-                .and_then(|stem| stem.to_str())
-                .unwrap_or("")
-                .to_owned(),
-            path,
-        })
-        .collect()
-}
-
-/// 深度优先收集目录下所选格式文件(带 mtime);目录数 / 文件数 / 深度三重上限。
-pub(crate) fn walk_selected_files(
-    dir: &Path,
-    depth: usize,
-    dirs_left: &mut usize,
-    files: &mut Vec<(SystemTime, PathBuf)>,
-    formats: &[ContentFormat],
-) {
-    if depth > 8 || files.len() >= 512 {
-        return;
-    }
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        if files.len() >= 512 {
-            return;
-        }
-        let path = entry.path();
-        let Ok(kind) = entry.file_type() else {
-            continue;
-        };
-        if kind.is_dir() {
-            if *dirs_left == 0 {
-                continue;
-            }
-            *dirs_left -= 1;
-            walk_selected_files(&path, depth + 1, dirs_left, files, formats);
-        } else if crate::workspace::filter::is_selected(&path, formats)
-            && let Ok(meta) = entry.metadata()
-            && let Ok(modified) = meta.modified()
-        {
-            files.push((modified, path));
-        }
-    }
 }
 
 /// 当前目录的直接子项(从扫描树摘出;目录在前)。
@@ -264,14 +212,11 @@ where
     None
 }
 
-/// 抓一张卡的数据;文件夹卡取最新文档做前纸(mtime 新→旧,§3.1)。
-pub(crate) fn card_data(app: &mut App, entry: &GalleryEntry) -> Card {
-    let (dir, count, papers) = match entry.kind {
-        Kind::Directory => {
-            let papers = collect_folder_docs(app, &entry.path);
-            (true, entry.child_count, papers)
-        }
-        Kind::File => (false, 0, Vec::new()),
+/// 抓一张卡的数据;文件夹卡前纸/层数已由扫描树派生（§3.1），无文件系统 I/O。
+pub(crate) fn card_data(entry: &GalleryEntry) -> Card {
+    let (dir, count, front, layers) = match entry.kind {
+        Kind::Directory => (true, entry.child_count, entry.front.clone(), entry.layers),
+        Kind::File => (false, 0, None, 0),
     };
     let count_label = t!("workspace-gallery-item-count", count = count).to_string();
     Card {
@@ -279,7 +224,8 @@ pub(crate) fn card_data(app: &mut App, entry: &GalleryEntry) -> Card {
         dir,
         name: display_name(entry),
         count_label,
-        papers,
+        front,
+        layers,
     }
 }
 
@@ -313,6 +259,55 @@ mod tests {
             Path::new("D:\\资料\\笔记"),
             Path::new("d:\\资料\\笔记")
         ));
+    }
+
+    #[test]
+    fn folder_front_is_first_direct_markdown_by_order_and_layers_cap_at_three() {
+        let root = std::env::temp_dir().join(format!(
+            "aimio-folder-front-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(root.join("sub/deep")).expect("temp tree");
+        std::fs::write(root.join("sub/a.md"), "# A\n").expect("write");
+        std::fs::write(root.join("sub/b.md"), "# B\n").expect("write");
+        std::fs::write(root.join("sub/c.md"), "# C\n").expect("write");
+        std::fs::write(root.join("sub/z.md"), "# Z\n").expect("write");
+        std::fs::write(root.join("sub/deep/only.md"), "# Deep\n").expect("write");
+        std::fs::create_dir_all(root.join("onlydeep/deep")).expect("temp tree");
+        std::fs::write(root.join("onlydeep/deep/only.md"), "# Deep\n").expect("write");
+
+        let tree = crate::workspace::scan(&root).entries;
+        let sub = tree
+            .iter()
+            .find(|entry| entry.name == "sub")
+            .expect("sub entry");
+        let sub_card = GalleryEntry::from(sub);
+        let front = sub_card.front.expect("direct markdown front");
+        assert!(
+            front.path.ends_with("sub/a.md"),
+            "front must be the first direct markdown in current order, got {:?}",
+            front.path
+        );
+        assert_eq!(front.title, "a");
+        assert_eq!(
+            sub_card.layers, 3,
+            "stack layers follow direct markdown count, capped at 3"
+        );
+
+        // 不递归子目录：没有直接 .md 的文件夹无前纸、0 层。
+        let only_deep = tree
+            .iter()
+            .find(|entry| entry.name == "onlydeep")
+            .expect("onlydeep entry");
+        let deep_card = GalleryEntry::from(only_deep);
+        assert!(deep_card.front.is_none());
+        assert_eq!(deep_card.layers, 0);
+
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[test]

@@ -9,6 +9,7 @@
 //! 画进 Offscreen(drag_out 的 Chip 是同款机制)。
 
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use cpui::{Bitmap, Context, Offscreen, Ui};
 
@@ -53,7 +54,10 @@ pub(crate) fn can_capture(app: &App) -> bool {
 }
 
 /// 场景的转场视图来源:视图键 + 主区矩形 + 快照渲染函数。
-pub(crate) fn view_source(app: &App, ui: &Ui<'_>) -> ViewSource {
+/// 帧首先回收空闲超时的离屏 target（Q-158）。
+pub(crate) fn view_source(app: &App, ui: &mut Ui<'_>) -> ViewSource {
+    release_idle_target();
+    schedule_release_if_retained(ui);
     ViewSource {
         key: view_key(app),
         main: main_rect(app, ui),
@@ -101,6 +105,7 @@ fn capture_state(
     app: &mut App,
     main_size: (f32, f32),
     thumb: crate::gallery::thumb::ThumbParams,
+    now: Duration,
 ) -> Option<SnapshotView> {
     match app.active_surface() {
         ActiveSurface::Home => Some(SnapshotView::Home(crate::workspace::home::recent_items(
@@ -109,7 +114,7 @@ fn capture_state(
         ActiveSurface::LibraryOverview => Some(SnapshotView::LibraryOverview),
         ActiveSurface::LibraryContent if app.main_view == MainView::Gallery => {
             Some(SnapshotView::Gallery(Box::new(
-                crate::gallery::data::snapshot_state(app, main_size, thumb),
+                crate::gallery::data::snapshot_state(app, main_size, thumb, now),
             )))
         }
         _ => None,
@@ -117,17 +122,24 @@ fn capture_state(
 }
 
 /// 离屏渲染当前页(窄状态克隆,§7.1),转 RGBA 位图。
-pub(crate) fn capture(app: &mut App, ui: &Ui<'_>, main: (f32, f32, f32, f32)) -> Option<Bitmap> {
+pub(crate) fn capture(
+    app: &mut App,
+    ui: &mut Ui<'_>,
+    main: (f32, f32, f32, f32),
+) -> Option<Bitmap> {
     let (mw, mh) = (main.2, main.3);
     let scale = ui.scale_factor();
     if mw <= 0. || mh <= 0. || scale <= 0. || !can_capture(app) {
         return None;
     }
     // 复用同一块离屏 target：保留字形/文本光栅缓存，否则每次导航都要冷建字体图集
-    // （实测首帧 18ms → 复用后 ~3ms）；尺寸/缩放变化时重建。
-    let mut cached = SNAPSHOT_TARGET.with(|slot| slot.borrow_mut().take());
-    let mut target = match cached.take() {
-        Some((w, h, s, target)) if (w - mw).abs() < 0.5 && (h - mh).abs() < 0.5 && s == scale => {
+    // （实测首帧 18ms → 复用后 ~3ms）；尺寸/缩放变化时重建。空闲超时由
+    // `release_idle_target` 在帧首释放（Q-158）。
+    let cached = SNAPSHOT_TARGET.with(|slot| slot.borrow_mut().take());
+    let mut target = match cached {
+        Some((w, h, s, target, _))
+            if (w - mw).abs() < 0.5 && (h - mh).abs() < 0.5 && s == scale =>
+        {
             target
         }
         _ => Offscreen::with_fonts(mw, mh, scale, &crate::preview::fonts::document_fonts()).ok()?,
@@ -137,6 +149,7 @@ pub(crate) fn capture(app: &mut App, ui: &Ui<'_>, main: (f32, f32, f32, f32)) ->
     // 第一帧就把状态取空,第二帧渲染的是纯白背景——snapshot 取最后一帧,位图整张白。
     // 填一次槽(离屏 Context 首帧 relayout 多 pass,SnapshotApp 按 clone 读取,
     // 不消耗槽;此前 take 式读取让最后一 pass 拿到空,快照整张白)。
+    let now = ui.elapsed();
     let style = app.reading_style(ui.theme().is_dark());
     let column = crate::preview::body_width::column_width(app.config.body_width)
         .unwrap_or(crate::preview::body_width::STANDARD);
@@ -144,7 +157,7 @@ pub(crate) fn capture(app: &mut App, ui: &Ui<'_>, main: (f32, f32, f32, f32)) ->
     // 快照与实时宫格共享同一份常驻缩略状态（克隆 Rc，不 take、不清缓存）。
     let thumbs = std::rc::Rc::clone(&app.gallery_thumbs);
     SNAPSHOT_THUMBS.with(|slot| *slot.borrow_mut() = Some(thumbs));
-    *SNAPSHOT.lock().unwrap_or_else(|e| e.into_inner()) = capture_state(app, (mw, mh), thumb);
+    *SNAPSHOT.lock().unwrap_or_else(|e| e.into_inner()) = capture_state(app, (mw, mh), thumb, now);
     let mut snapshot_app = SnapshotApp;
     ctx.frame(&mut target, &mut snapshot_app);
     ctx.frame(&mut target, &mut snapshot_app);
@@ -163,20 +176,51 @@ pub(crate) fn capture(app: &mut App, ui: &Ui<'_>, main: (f32, f32, f32, f32)) ->
         }
         (shot.width, shot.height, rgba)
     };
-    SNAPSHOT_TARGET.with(|slot| *slot.borrow_mut() = Some((mw, mh, scale, target)));
+    SNAPSHOT_TARGET.with(|slot| {
+        *slot.borrow_mut() = Some((mw, mh, scale, target, Instant::now()));
+    });
+    ui.request_repaint_after(SNAPSHOT_IDLE);
     Bitmap::from_rgba(width, height, rgba)
+}
+
+/// 离屏 target 空闲超时（Q-158）：转场结束保留 2 s 供连续导航复用，之后释放
+/// 主区像素缓冲与独立 FontSystem/字形缓存。
+const SNAPSHOT_IDLE: Duration = Duration::from_secs(2);
+
+/// 帧首回收空闲超时的离屏 target（释放 ~3.9 MB 像素 + 离屏字体缓存）。
+pub(crate) fn release_idle_target() {
+    SNAPSHOT_TARGET.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        if slot
+            .as_ref()
+            .is_some_and(|(_, _, _, _, last)| last.elapsed() >= SNAPSHOT_IDLE)
+        {
+            *slot = None;
+        }
+    });
+}
+
+/// 离屏 target 仍驻留时预约 2 s 后一帧执行回收（cpui 的 `request_repaint_after`
+/// 只在本帧生效：收尾帧/动画帧每帧续约，最后一帧之后的 2 s 唤醒清理）。
+pub(crate) fn schedule_release_if_retained(ui: &mut Ui<'_>) {
+    if SNAPSHOT_TARGET.with(|slot| slot.borrow().is_some()) {
+        ui.request_repaint_after(SNAPSHOT_IDLE);
+    }
 }
 
 /// 快照渲染的状态槽(帧首写入,离屏渲染帧内取走;不跨帧持有锁)。
 static SNAPSHOT: Mutex<Option<SnapshotView>> = Mutex::new(None);
+
+/// 复用的离屏 target：(宽, 高, 缩放, 渲染器, 最后使用时刻)。
+type SnapshotTarget = (f32, f32, f32, Offscreen, Instant);
 
 // 快照渲染期间共享的缩略状态（克隆 Rc；同 UI 线程，渲染结束即释放引用）。
 thread_local! {
     static SNAPSHOT_THUMBS: std::cell::RefCell<
         Option<std::rc::Rc<std::cell::RefCell<crate::gallery::thumb::ThumbStore>>>,
     > = const { std::cell::RefCell::new(None) };
-    /// 复用的离屏 target（尺寸, 缩放, renderer 字形缓存）；同一 UI 线程。
-    static SNAPSHOT_TARGET: std::cell::RefCell<Option<(f32, f32, f32, Offscreen)>> =
+    /// 复用的离屏 target（尺寸, 缩放, renderer 字形缓存, 最后使用时刻）；同一 UI 线程。
+    static SNAPSHOT_TARGET: std::cell::RefCell<Option<SnapshotTarget>> =
         const { std::cell::RefCell::new(None) };
 }
 
@@ -214,6 +258,8 @@ impl cpui::App for SnapshotApp {
                                     let mut layer = crate::gallery::thumb::ThumbLayer {
                                         state: &mut store,
                                         params: &state.thumb,
+                                        now: state.now,
+                                        animate: state.animate,
                                     };
                                     crate::gallery::render_grid(
                                         ui,
@@ -238,5 +284,42 @@ impl cpui::App for SnapshotApp {
                     crate::gallery::debug_log("snapshot: EMPTY STATE");
                 }
             });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn idle_snapshot_target_is_released_while_fresh_target_is_kept() {
+        let target = Offscreen::new(8., 8., 1.).expect("offscreen");
+        SNAPSHOT_TARGET.with(|slot| {
+            *slot.borrow_mut() = Some((
+                8.,
+                8.,
+                1.,
+                target,
+                Instant::now() - SNAPSHOT_IDLE - Duration::from_millis(100),
+            ));
+        });
+        release_idle_target();
+        assert!(
+            SNAPSHOT_TARGET.with(|slot| slot.borrow().is_none()),
+            "idle offscreen target must be released"
+        );
+
+        let target = Offscreen::new(8., 8., 1.).expect("offscreen");
+        SNAPSHOT_TARGET.with(|slot| {
+            *slot.borrow_mut() = Some((8., 8., 1., target, Instant::now()));
+        });
+        release_idle_target();
+        assert!(
+            SNAPSHOT_TARGET.with(|slot| slot.borrow().is_some()),
+            "fresh offscreen target stays for consecutive transitions"
+        );
+        SNAPSHOT_TARGET.with(|slot| {
+            *slot.borrow_mut() = None;
+        });
     }
 }

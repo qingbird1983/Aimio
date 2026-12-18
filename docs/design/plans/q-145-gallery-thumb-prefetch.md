@@ -1,6 +1,6 @@
 # 方案：Q-145 宫格缩略图按需预取与缓存释放
 
-- 状态：已实施，待所有者实机验收（2026-12-17；AI 自检 passed）
+- 状态：已被 [Q-158](q-158-gallery-thumb-on-demand.md) 取代（2026-12-18；缩略图改为只缓存当前激活目录、不预取其它目录/工作区，文件夹前纸口径改为直接子项排序第一份；本文件保留作历史依据）
 - 日期：2026-12-17
 - 关联：[Phase-7.1 缩略图运行时](phase-7.1-thumb-runtime.md) · [Phase-8 侧栏分组](phase-8-sidebar-sections.md) · [gallery-cards](../ui/gallery-cards.md) · [ADR-0009](../adr/ADR-0009-gallery-vector-thumbnails.md)
 - 何时读：改宫格缩略图缓存、预扫描/预热、内存上限或释放时机之前

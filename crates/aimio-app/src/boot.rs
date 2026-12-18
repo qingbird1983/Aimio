@@ -389,6 +389,8 @@ pub(crate) fn offscreen(
         _ => None,
     };
     let mut app = App::new(startup, true, config, None, None, provider);
+    // Q-158：离屏自检不读取真实用户缓存（测试稳定/不把个人目录带进截图）；目录视为已处理=空。
+    app.catalog_loaded = true;
     // 打开文档会重置 translation_on，所以译文视图在文档就绪后再切（`App::ui` 里兑现）。
     app.translation_side_by_side = both;
     if both {

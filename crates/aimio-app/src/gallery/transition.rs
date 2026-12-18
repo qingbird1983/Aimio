@@ -38,7 +38,7 @@ impl ViewKey {
 }
 
 /// 快照渲染函数(场景提供):把当前视图渲染进主区同尺寸位图;`None` = 捕获失败(走降级)。
-pub(crate) type CaptureFn = fn(&mut App, &Ui<'_>, (f32, f32, f32, f32)) -> Option<Bitmap>;
+pub(crate) type CaptureFn = fn(&mut App, &mut Ui<'_>, (f32, f32, f32, f32)) -> Option<Bitmap>;
 
 /// 场景每帧交给骨架的视图描述(骨架不读宫格栈、不调宫格渲染)。
 pub(crate) struct ViewSource {

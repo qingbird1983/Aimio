@@ -316,7 +316,8 @@ mod tests {
             dir,
             name: format!("card-{index}"),
             count_label: String::new(),
-            papers: Vec::new(),
+            front: None,
+            layers: 0,
         }
     }
 

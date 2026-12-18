@@ -137,6 +137,13 @@ fn main() {
     let mut harness =
         cpui_test::Harness::with(setup, aimio_app::offscreen(&page, path, workspace, dark));
     harness.settle();
+    // Q-158：宫格缩略图改为后台按目录加载 + 淡入；未显式给 --wait-ms 时也等待后台与
+    // 淡入走完再截图，避免自检图拍到固定骨架。
+    let wait_ms = if wait_ms == 0 && (page == "gallery" || page.starts_with("gallery+")) {
+        1000
+    } else {
+        wait_ms
+    };
     // 后台解析(大文档约 130ms)在真实时间上跑:等待期间持续画帧,让结果落地。
     if wait_ms > 0 {
         let deadline = std::time::Instant::now() + std::time::Duration::from_millis(wait_ms);

@@ -7,6 +7,22 @@
 
 ### Added
 
+- **模型目录懒加载 + 宫格缩略图按目录按需加载（2026-12-18，Q-158，AI 自检 passed，待所有者实机验收）**：
+  - 模型目录：启动不再读 `models-dev.json`（原常驻约 9 MB / 解析峰值约 31 MB）；进入设置→模型页才在
+    后台读本地缓存，切到其它设置分区或离开设置页即释放；离屏自检不读真实用户缓存。
+  - 缩略图只属当前激活宫格目录：进入目录首帧先显示固定矢量骨架占位，后台按「当前目录根文档（当前排序）
+    → 文件夹卡前纸」顺序解析（单篇 64 KiB 前缀，≤128 篇/12 MiB 预算），就绪后 180ms 交叉淡入
+    （`reduce_motion` 直接显示）；不再预取其它目录/工作区；切目录或离开宫格立即清空文档缓存与
+    CodeSession/Math/Mermaid/Remote/ImageCache 并取消在途任务；删除旧的 TTL/续命/递归工作区预取逻辑。
+  - 文件夹卡纸源：只取该文件夹**直接子项当前排序第一份 `.md`** 作为唯一前纸（不再递归、不按 mtime 另排），
+    叠层数 = 直接 `.md` 数（≤3）；第二/三层为纯装饰白卡/假横线（草图种子=卡片路径哈希），删除
+    `folder_docs`/递归 walk 缓存。
+  - 转场离屏快照 target 转场后空闲 2 s 释放（约 3.9 MB 主区像素 + 离屏 FontSystem/字形缓存），连续导航
+    期间仍复用。
+  - 内存压力测试工具 `examples/mem_probe.rs`（离屏 Harness，按场景独立子进程测私有提交/工作集）：
+    release 实测空页 6.93 MB、Aimio-MD 根目录宫格 14.89 MB（较优化前同款离屏对照 36.0–36.8 MB 约 −21 MB），
+    10 次进出子目录累积 0.66 MB（限值 2.5，PASS）；`cargo xtask selfcheck --shots --perf` 全通过
+    （宫格 p95 12.5 ms < 16.7）。详见 [Q-158 方案](docs/design/plans/q-158-gallery-thumb-on-demand.md) §6。
 - **自研源码编辑器（2026-12-18，Phase-9，已所有者实机验收）**：
   - 所有者实机验收通过；验收后按规则重建安装版 `dist/aimio-md-0.1.0-setup.exe`（6,685,585 字节，0.1.0，
     默认不升版本号；`cargo build --release -p aimio --locked` + `ISCC.exe installer\aimio-md.iss`）。

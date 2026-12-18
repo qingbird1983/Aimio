@@ -165,7 +165,7 @@ crates/aimio-app/src/
     ├── motion.rs           卡片弹簧常数与 CardSpring（业务）
     ├── rebuild.rs          宫格周期后台重建（卡片列表 stale-while-revalidate）
     ├── snapshot.rs         宫格快照来源（视图键 + 离屏渲染；转场骨架的场景实现）
-    ├── thumb/             缩略图专用模块（Phase-7.1）：scale 缩放 / state 状态与会话缓存 / render 首屏渲染 / 占位
+    ├── thumb/             缩略图专用模块（Phase-7.1 / Q-158）：scale 缩放 / state 当前目录缓存与淡入状态机 / skeleton 固定骨架 / prefetch 当前目录按需后台加载 / render 首屏渲染
     ├── transition.rs       页面转场骨架（场景无关：意图 / 位图合成 / 降级）
     └── card/               卡片绘制（mod 卡面与缩略元素层叠 / folder 文件夹卡 / paper 纸堆 / thumb 纸与标题）
 ```

@@ -75,6 +75,13 @@ fn main() -> ExitCode {
         println!("enter {name} frames ms: {}", frames.join(" "));
         return ExitCode::SUCCESS;
     }
+    // Q-158：缩略图后台按目录加载并淡入；先真实等待加载/淡入完成，再测稳态帧。
+    let deadline = Instant::now() + std::time::Duration::from_millis(600);
+    while Instant::now() < deadline {
+        harness.advance(std::time::Duration::from_millis(5));
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    harness.settle();
     let mut samples: Vec<f64> = (0..40)
         .map(|_| {
             let start = Instant::now();

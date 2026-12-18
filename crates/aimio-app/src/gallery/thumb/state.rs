@@ -1,8 +1,9 @@
-//! 缩略图状态管理（Phase-7 重构）：解析文档缓存、独立渲染会话与错误占位。
+//! 缩略图状态（Q-158）：仅当前激活目录的解析结果缓存 + 骨架→真实淡入状态机。
 //!
 //! 状态挂 `App.gallery_thumbs`（`Rc<RefCell<ThumbStore>>`，与转场快照共享）。
-//! 2026-12-17 起按 Q-145：按需后台预取 + 空闲 TTL / 字节与条数上限主动释放；
-//! 不再随进程常驻不清理（见 `plans/q-145-gallery-thumb-prefetch.md`）。
+//! 只保存当前宫格目录视图所需文档（根文档 + 文件夹卡前纸）；切目录/离开宫格由
+//! `prefetch::poll` 原地 `clear_all` 并取消在途任务。未命中不再同步解析：先画固定骨架，
+//! 后台解析结果经 `prefetch` 回传后按帧时钟 180ms 交叉淡化。
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -20,29 +21,25 @@ use crate::preview::md_image::ImageCache;
 use crate::preview::md_image::remote::RemoteImages;
 use crate::preview::mermaid::MermaidCache;
 
-/// 解析文档缓存条数上限（按路径 + mtime 复用；LRU 逐出）。
+/// 当前目录缓存条数上限（单目录直接子项；超出部分停在骨架）。
 pub(crate) const MAX_DOCS: usize = 128;
-/// 估算字节上限（单篇 ≈ 源前缀 × 2 + 固定开销），控制常驻内存。
-const MAX_BYTES: usize = 12 * 1024 * 1024;
-/// 单次后台预取任务上限（与缓存容量同量级，避免空转解析被立刻淘汰的文档）。
-pub(crate) const PRELOAD_MAX: usize = 128;
-/// 文档缓存空闲 TTL：超过此时长未使用（含预取后一直未渲染）即释放。
-pub(crate) const DOC_IDLE_TTL: Duration = Duration::from_secs(300);
-/// 文档缓存已空且整体空闲多久后释放辅助渲染会话缓存。
-pub(crate) const AUX_IDLE_TTL: Duration = Duration::from_secs(600);
-/// 帧内淘汰检查节流。
-const EVICT_INTERVAL: Duration = Duration::from_secs(1);
+/// 当前目录缓存估算字节上限；任务队列与缓存共用同一预算。
+pub(crate) const MAX_BYTES: usize = 12 * 1024 * 1024;
 /// 缩略只解析文档前缀：页首一屏排版内容远小于此，避免长文档冷启动整篇解析。
-const PREFIX_BYTES: usize = 64 * 1024;
+pub(crate) const PREFIX_BYTES: usize = 64 * 1024;
 /// 单篇估算固定开销（AST/脚注/路径等）。
-const DOC_FIXED_BYTES: usize = 2048;
+pub(crate) const DOC_FIXED_BYTES: usize = 2048;
+/// 就绪后的交叉淡化时长（Q-158）。
+pub(crate) const REVEAL: Duration = Duration::from_millis(180);
+/// mtime 校验节流（审计 16·14）。
+const STAT_INTERVAL: Duration = Duration::from_secs(1);
 
 struct CachedDoc {
     modified: Option<SystemTime>,
     doc: Option<Rc<ThumbDoc>>,
-    last_used: u64,
-    last_used_at: Instant,
     bytes: usize,
+    /// 就绪帧时钟（`ui.elapsed`）；用于 180ms 淡入进度。`None` 视为立即显示。
+    revealed_at: Option<Duration>,
 }
 
 struct ThumbDoc {
@@ -52,19 +49,15 @@ struct ThumbDoc {
     base: PathBuf,
 }
 
-/// 缩略图状态管理器（有界文档缓存 + 独立渲染会话 + 后台预取）。
+/// 缩略图状态管理器（有界当前目录文档缓存 + 独立渲染会话 + 后台加载）。
 #[derive(Default)]
 pub(crate) struct ThumbStore {
+    /// 当前绑定的宫格目录（`None` = 未进入宫格/已离场，缓存应为空）。
+    pub(super) dir: Option<PathBuf>,
     docs: HashMap<PathBuf, CachedDoc>,
-    tick: u64,
     total_bytes: usize,
-    pub(super) last_activity: Option<Instant>,
-    last_evict: Option<Instant>,
-    pub(super) aux_cleared: bool,
     pub(super) prefetch: super::prefetch::PrefetchState,
-    /// mtime 校验节流（审计 16·14）：每秒最多一次真实 `fs::metadata`——
-    /// 20 卡 × 60fps ≈ 1200 stat/s 是纯空转；文件变化一秒内被感知。
-    last_stat: Option<Instant>,
+    pub(super) last_stat: Option<Instant>,
     session: CodeSession,
     math: MathCache,
     mermaid: MermaidCache,
@@ -78,47 +71,48 @@ pub(crate) struct ThumbStore {
 }
 
 impl ThumbStore {
-    /// 在卡片内 `area`（卡界坐标）渲染 `path` 文档的矢量缩略；返回是否已渲染
-    /// （读不到 / 解析失败 / 空文档返回 false，由调用方决定占位）。
+    /// 在卡片内 `area`（卡界坐标）渲染 `path` 的矢量缩略；返回是否已处理
+    /// （`true` = 已画骨架/就绪内容；`false` = 解析失败或空文档，由调用方画异常图标占位）。
+    ///
+    /// 未命中缓存只画固定骨架，绝不在这里读盘解析（同步解析会卡 UI 帧，见 Q-158）。
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn render(
         &mut self,
         ui: &mut Ui<'_>,
         path: &Path,
         area: Rect,
         params: &ThumbParams,
+        now: Duration,
+        animate: bool,
     ) -> bool {
         if area.w < 8. || area.h < 8. {
             return false;
         }
-        let Some(thumb) = self.load(path) else {
-            return false;
+        let ready: Option<Rc<ThumbDoc>> = match self.docs.get(path) {
+            Some(cached) => match &cached.doc {
+                Some(doc) => Some(Rc::clone(doc)),
+                // 解析失败/空文档：保留旧的异常居中图标占位。
+                None => return false,
+            },
+            // 尚未解析完成（后台任务在途）：画固定骨架，等待淡入。
+            None => None,
         };
-        self.last_activity = Some(Instant::now());
-        self.aux_cleared = false;
-        if thumb.doc.blocks().is_empty() {
-            return false;
-        }
-        let scale = params.at(area);
-        // 远程图只读缓存目录；未命中由 `style.still` 走占位（不联网）。
-        self.remote.configure(None, aimio_config::cache_dir());
-        let mut code = CodeCtx::new(
-            &mut self.session,
-            &mut self.math,
-            &mut self.mermaid,
-            &mut self.remote,
-            &mut self.lightbox,
-            &mut self.images,
-        );
-        code.footnotes = Rc::clone(&thumb.footnotes);
-        // 缩略行数预算（审计 16·8）：首块无条件渲染、顶层裁剪管不到块内——
-        // 一屏约 24 行代码 / 12 行表格，超出部分留在纸外不声明。
-        code.max_code_lines = Some(24);
-        code.max_table_rows = Some(12);
-        let margin = scale.margin;
-        let top = scale.top;
-        let content_w = scale.content_w;
-        let view_h = scale.view_h;
-        let style = scale.style;
+        let progress = match &ready {
+            Some(_) if animate => self
+                .docs
+                .get(path)
+                .and_then(|cached| cached.revealed_at)
+                .map(|at| {
+                    (now.saturating_sub(at).as_secs_f32() / REVEAL.as_secs_f32()).clamp(0., 1.)
+                })
+                .unwrap_or(1.),
+            _ => 1.,
+        };
+        // 骨架层：未就绪全显；淡入中随进度退场（始终声明，固定外层兄弟顺序，P-032）。
+        super::skeleton::render(ui, area, if ready.is_some() { 1. - progress } else { 1. });
+        // 真实层：始终声明同位置外层容器（未就绪时为空容器 opacity 0），避免条件增删兄弟节点。
+        let visible = ready.is_some();
+        let fade = if visible { progress } else { 0. };
         ui.column()
             .absolute()
             .left(area.x)
@@ -126,66 +120,60 @@ impl ThumbStore {
             .w(area.w)
             .h(area.h)
             .overflow_hidden()
-            // 缩略是纯视觉：整个子树禁用指针/键盘/可访问交互（控件不注册命中）。
             .disabled(true)
+            .opacity(fade)
             .children(|ui| {
-                ui.column().w_fill().pt(top).px(margin).children(|ui| {
-                    super::render::render(
-                        ui,
-                        &thumb.base,
-                        &thumb.doc,
-                        &style,
-                        &mut code,
-                        content_w,
-                        view_h,
-                    );
-                });
+                let Some(thumb) = ready else {
+                    return;
+                };
+                if thumb.doc.blocks().is_empty() {
+                    return;
+                }
+                let scale = params.at(area);
+                // 远程图只读缓存目录；未命中由 `style.still` 走占位（不联网）。
+                self.remote.configure(None, aimio_config::cache_dir());
+                let mut code = CodeCtx::new(
+                    &mut self.session,
+                    &mut self.math,
+                    &mut self.mermaid,
+                    &mut self.remote,
+                    &mut self.lightbox,
+                    &mut self.images,
+                );
+                code.footnotes = Rc::clone(&thumb.footnotes);
+                // 缩略行数预算（审计 16·8）：首块无条件渲染、顶层裁剪管不到块内——
+                // 一屏约 24 行代码 / 12 行表格，超出部分留在纸外不声明。
+                code.max_code_lines = Some(24);
+                code.max_table_rows = Some(12);
+                ui.column()
+                    .w_fill()
+                    .pt(scale.top)
+                    .px(scale.margin)
+                    .children(|ui| {
+                        super::render::render(
+                            ui,
+                            &thumb.base,
+                            &thumb.doc,
+                            &scale.style,
+                            &mut code,
+                            scale.content_w,
+                            scale.view_h,
+                        );
+                    });
             });
+        if visible && progress < 1. && animate {
+            ui.request_repaint();
+        }
         true
     }
 
-    /// 按路径 + mtime 取解析结果；文件变更或首次读取时解析；受条数/字节上限约束。
-    fn load(&mut self, path: &Path) -> Option<Rc<ThumbDoc>> {
-        let now = Instant::now();
-        let stat_allowed = self
-            .last_stat
-            .is_none_or(|at| now.duration_since(at).as_secs_f32() >= 1.0);
-        if stat_allowed {
-            self.last_stat = Some(now);
-        }
-        let modified = if stat_allowed {
-            std::fs::metadata(path)
-                .and_then(|meta| meta.modified())
-                .ok()
-        } else {
-            // 节流窗口内沿用缓存里的 mtime：未缓存的路径取 None，照常走解析分支。
-            self.docs.get(path).and_then(|cached| cached.modified)
-        };
-        self.tick = self.tick.wrapping_add(1);
-        let tick = self.tick;
-        if let Some(cached) = self.docs.get_mut(path)
-            && cached.modified == modified
-        {
-            cached.last_used = tick;
-            cached.last_used_at = now;
-            self.last_activity = Some(now);
-            self.aux_cleared = false;
-            return cached.doc.clone();
-        }
-        let parsed = parse_document(path).map(wrap_parsed);
-        self.insert_at(path.to_owned(), modified, parsed, tick, now);
-        self.last_activity = Some(now);
-        self.aux_cleared = false;
-        self.docs.get(path).and_then(|cached| cached.doc.clone())
-    }
-
-    /// 预取结果落地：同路径同 mtime 已在缓存则跳过；否则替换并受上限约束。
+    /// 后台结果落地：仅当路径仍在当前目录任务列表内；同路径同 mtime 已缓存则跳过。
     pub(super) fn insert_prefetched(
         &mut self,
         path: PathBuf,
         modified: Option<SystemTime>,
         parsed: Option<(aimio_md::Document, PathBuf)>,
-        now: Instant,
+        now: Duration,
     ) {
         if let Some(cached) = self.docs.get(&path) {
             let up_to_date = cached.modified == modified
@@ -194,38 +182,39 @@ impl ThumbStore {
                 return;
             }
         }
-        self.tick = self.tick.wrapping_add(1);
-        let tick = self.tick;
-        let parsed = parsed.map(wrap_parsed);
-        self.insert_at(path, modified, parsed, tick, now);
-        self.last_activity = Some(now);
-        self.aux_cleared = false;
-    }
-
-    fn insert_at(
-        &mut self,
-        path: PathBuf,
-        modified: Option<SystemTime>,
-        parsed: Option<Rc<ThumbDoc>>,
-        tick: u64,
-        now: Instant,
-    ) {
+        let doc = parsed.and_then(|(doc, base)| {
+            if doc.blocks().is_empty() {
+                return None;
+            }
+            let footnotes = Rc::new(FootnoteIndex::build(&doc));
+            Some(Rc::new(ThumbDoc {
+                doc,
+                footnotes,
+                base,
+            }))
+        });
+        let bytes = match &doc {
+            Some(thumb) => thumb.doc.source().len().saturating_mul(2) + DOC_FIXED_BYTES,
+            None => 64,
+        };
         if let Some(old) = self.docs.remove(&path) {
             self.total_bytes = self.total_bytes.saturating_sub(old.bytes);
         }
-        let bytes = doc_bytes(&parsed);
-        self.total_bytes = self.total_bytes.saturating_add(bytes);
         self.docs.insert(
             path,
             CachedDoc {
                 modified,
-                doc: parsed,
-                last_used: tick,
-                last_used_at: now,
+                doc,
                 bytes,
+                revealed_at: Some(now),
             },
         );
+        self.total_bytes = self.total_bytes.saturating_add(bytes);
         self.enforce_bounds();
+    }
+
+    pub(super) fn has_doc(&self, path: &Path) -> bool {
+        self.docs.contains_key(path)
     }
 
     fn remove_doc(&mut self, path: &Path) {
@@ -234,13 +223,55 @@ impl ThumbStore {
         }
     }
 
-    /// 条数 / 字节上限淘汰：按最久未使用（tick）逐出。
+    /// 只保留当前目录任务列表中的缓存（扫描树变化/换目录后清理）。
+    pub(super) fn retain_docs(&mut self, tasks: &[PathBuf]) {
+        let keep: HashSet<&PathBuf> = tasks.iter().collect();
+        let mut removed = 0usize;
+        self.docs.retain(|path, cached| {
+            if keep.contains(path) {
+                true
+            } else {
+                removed += cached.bytes;
+                false
+            }
+        });
+        self.total_bytes = self.total_bytes.saturating_sub(removed);
+    }
+
+    /// 节流校验已缓存文档 mtime；变化/消失的移除，由下一帧任务重排重新加载。
+    pub(super) fn prune_stale(&mut self, tasks: &[PathBuf], now: Instant) {
+        let due = self
+            .last_stat
+            .is_none_or(|at| now.duration_since(at) >= STAT_INTERVAL);
+        if !due {
+            return;
+        }
+        self.last_stat = Some(now);
+        let stale: Vec<PathBuf> = tasks
+            .iter()
+            .filter(|path| {
+                let Some(cached) = self.docs.get(path.as_path()) else {
+                    return false;
+                };
+                let modified = std::fs::metadata(path)
+                    .and_then(|meta| meta.modified())
+                    .ok();
+                modified != cached.modified
+            })
+            .cloned()
+            .collect();
+        for path in stale {
+            self.remove_doc(&path);
+        }
+    }
+
+    /// 容量兜底：超条数/估算字节上限时淘汰最早就绪的条目。
     fn enforce_bounds(&mut self) {
         while self.docs.len() > MAX_DOCS || self.total_bytes > MAX_BYTES {
             let Some(oldest) = self
                 .docs
                 .iter()
-                .min_by_key(|(_, cached)| cached.last_used)
+                .min_by_key(|(_, cached)| cached.revealed_at)
                 .map(|(path, _)| path.clone())
             else {
                 break;
@@ -249,101 +280,28 @@ impl ThumbStore {
         }
     }
 
-    /// 主动释放：过期空闲文档 + 条数/字节上限；缓存全空且空闲超 TTL 时重置辅助缓存。
-    pub(super) fn evict_idle(&mut self, now: Instant) {
-        let expired: Vec<PathBuf> = self
-            .docs
-            .iter()
-            .filter(|(_, cached)| {
-                now.saturating_duration_since(cached.last_used_at) >= DOC_IDLE_TTL
-            })
-            .map(|(path, _)| path.clone())
-            .collect();
-        for path in expired {
-            self.remove_doc(&path);
-        }
-        self.enforce_bounds();
-        let idle = self
-            .last_activity
-            .is_none_or(|at| now.saturating_duration_since(at) >= AUX_IDLE_TTL);
-        if self.docs.is_empty() && idle && !self.aux_cleared {
-            self.clear_aux();
-            self.aux_cleared = true;
-        }
-    }
-
-    pub(super) fn cached_paths(&self) -> HashSet<PathBuf> {
-        self.docs.keys().cloned().collect()
-    }
-
-    #[cfg(test)]
-    pub(crate) fn aux_cleared(&self) -> bool {
-        self.aux_cleared
-    }
-
-    /// 距离下一次定时清理的剩余时间（无待清理缓存返回 None）。
-    pub(super) fn next_cleanup_in(&self, now: Instant) -> Option<Duration> {
-        if let Some(deadline) = self
-            .docs
-            .values()
-            .map(|cached| cached.last_used_at + DOC_IDLE_TTL)
-            .min()
-        {
-            return Some(deadline.saturating_duration_since(now));
-        }
-        if self.aux_cleared {
-            return None;
-        }
-        self.last_activity
-            .map(|at| (at + AUX_IDLE_TTL).saturating_duration_since(now))
-    }
-
-    /// 帧内节流检查：每秒最多执行一次淘汰。
-    pub(super) fn maybe_evict(&mut self, now: Instant) {
-        let due = self
-            .last_evict
-            .is_none_or(|at| now.saturating_duration_since(at) >= EVICT_INTERVAL);
-        if !due {
-            return;
-        }
-        self.last_evict = Some(now);
-        self.evict_idle(now);
-    }
-
-    /// 释放独立渲染会话与附图缓存（代码高亮 / 公式 / Mermaid / 本地与远程图片）。
-    fn clear_aux(&mut self) {
+    /// 原地清空：当前目录文档缓存 + 辅助渲染缓存 + 取消在途任务（Q-158）。
+    pub(super) fn clear_all(&mut self) {
+        self.prefetch.cancel();
+        self.docs.clear();
+        self.docs.shrink_to_fit();
+        self.total_bytes = 0;
+        self.last_stat = None;
         self.session = CodeSession::default();
         self.math = MathCache::default();
         self.mermaid = MermaidCache::default();
         self.remote = RemoteImages::default();
         self.images = ImageCache::default();
-        self.docs.shrink_to_fit();
-    }
-
-    /// 点击工作区：登记一次后台预取请求（下一帧 UI 线程启动工作线程）。
-    pub(crate) fn request_workspace(&mut self, root: PathBuf) {
-        self.prefetch.pending_workspace = Some(root);
     }
 
     #[cfg(test)]
     pub(crate) fn cached_docs(&self) -> usize {
         self.docs.len()
     }
-}
 
-fn wrap_parsed((doc, base): (aimio_md::Document, PathBuf)) -> Rc<ThumbDoc> {
-    let footnotes = Rc::new(FootnoteIndex::build(&doc));
-    Rc::new(ThumbDoc {
-        doc,
-        footnotes,
-        base,
-    })
-}
-
-fn doc_bytes(doc: &Option<Rc<ThumbDoc>>) -> usize {
-    match doc {
-        Some(thumb) => thumb.doc.source().len().saturating_mul(2) + DOC_FIXED_BYTES,
-        None => 64,
+    #[cfg(test)]
+    pub(crate) fn cached_paths(&self) -> HashSet<PathBuf> {
+        self.docs.keys().cloned().collect()
     }
 }
 

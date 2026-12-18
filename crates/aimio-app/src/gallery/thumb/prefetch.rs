@@ -1,26 +1,28 @@
-//! 缩略图按需后台预取（Q-145）：`std::thread` + `mpsc` + `ui.waker()`（禁 tokio）。
+//! 当前目录缩略图按需后台加载（Q-158）。
 //!
-//! 触发规则（不提前扫描）：
-//! - 主页 / 资料库未展开：不预取；
-//! - 资料库展开（资料库表面）：预取各已添加工作区第一层（根目录文档 + 根文件夹前纸）；
-//! - 点击工作区（宫格根页）：预取该工作区文档（第一层优先，其余递归补齐）。
-//!
-//! 结果流式回传并写入 `ThumbStore` 解析前缀缓存；空闲释放与预算淘汰在 `state.rs`。
+//! 规则（所有者定稿）：
+//! - 只在进入宫格目录时加载**当前目录视图**所需文档：先根文档（直接 `.md`，当前排序），
+//!   再文件夹卡的唯一前纸（直接子项排序第一份 `.md`）；不递归、不预取其它目录/工作区。
+//! - 切目录/离开宫格：`ThumbStore::clear_all` 原地清空文档+辅助缓存并取消在途线程。
+//! - 目录任务列表按 `(激活目录, scan_epoch)` 缓存，不逐帧读盘统计；文件 mtime 由
+//!   `ThumbStore::prune_stale` 节流校验。
+//! - 结果流式回传写入 `ThumbStore`（记录就绪帧时钟供淡入）；`BATCH` 控制每批回传数量。
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Instant, SystemTime};
 
-use aimio_config::ContentFormat;
 use cpui::Ui;
 
 use crate::app::{ActiveSurface, App, MainView};
-use crate::workspace::{Entry, Kind};
+use crate::workspace::Kind;
 
-use super::state::{PRELOAD_MAX, ThumbStore, parse_document};
+use super::state::{
+    DOC_FIXED_BYTES, MAX_BYTES, MAX_DOCS, PREFIX_BYTES, ThumbStore, parse_document,
+};
 
 /// 后台线程每批回传的文档数（解析结果由 UI 帧首收割写入缓存）。
 const BATCH: usize = 4;
@@ -36,47 +38,77 @@ pub(super) enum PrefetchUpdate {
     Done,
 }
 
+#[derive(Default)]
 pub(super) struct PrefetchState {
     pub(super) rx: Option<Receiver<PrefetchUpdate>>,
-    generation: Arc<AtomicU64>,
-    pub(super) seen_library: Option<(u64, Vec<PathBuf>)>,
-    pub(super) seen_workspace: Option<(u64, PathBuf)>,
-    pub(super) pending_workspace: Option<PathBuf>,
+    pub(super) generation: Arc<AtomicU64>,
+    /// 当前目录期望任务（按优先级排序）。
+    pub(super) tasks: Vec<PathBuf>,
+    /// 已交给在途线程、尚未落地的路径。
+    pub(super) inflight: HashSet<PathBuf>,
+    /// 任务列表对应的 (激活目录, scan_epoch)；未计算过为 None。
+    pub(super) key: Option<(Option<PathBuf>, u64)>,
 }
 
-impl Default for PrefetchState {
-    fn default() -> Self {
-        Self {
-            rx: None,
-            generation: Arc::new(AtomicU64::new(0)),
-            seen_library: None,
-            seen_workspace: None,
-            pending_workspace: None,
-        }
+impl PrefetchState {
+    /// 丢弃在途线程并清空任务记录（generation 递增让旧线程自行退出）。
+    pub(super) fn cancel(&mut self) {
+        self.generation.fetch_add(1, Ordering::Relaxed);
+        self.rx = None;
+        self.inflight.clear();
+        self.tasks.clear();
+        self.key = None;
     }
 }
 
-enum PreloadTask {
-    Doc(PathBuf),
-    FolderFront(PathBuf),
-}
-
-/// 每帧由 `rebuild::poll_rebuild` 转发：收割预取结果、节流淘汰、按状态触发预取。
+/// 每帧由 `rebuild::poll_rebuild` 转发：绑定当前目录、收割结果、失效重排、启动缺失任务。
 pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
     crate::workspace::filter::ensure_visible(app);
-    let now = Instant::now();
-    let waker = ui.waker();
+    let now = ui.elapsed();
+    let active = active_gallery_dir(app);
     let thumbs = std::rc::Rc::clone(&app.gallery_thumbs);
     let mut store = thumbs.borrow_mut();
 
-    // 1) 收割后台预取结果（流式批次）。
+    // 1) 目录绑定/解绑：切换目录或离开宫格 → 原地清空全部缓存并取消在途。
+    let dir_changed = store.dir != active;
+    if dir_changed {
+        store.clear_all();
+        store.dir = active.clone();
+    }
+
+    // 2) 期望任务列表（按 目录+扫描代次 缓存；不逐帧读盘）。
+    let key = (active.clone(), app.scan_epoch);
+    let tasks_changed = store.prefetch.key.as_ref() != Some(&key);
+    let tasks: Vec<PathBuf> = if tasks_changed {
+        let tasks = active
+            .as_ref()
+            .map(|dir| dir_tasks(app, dir))
+            .unwrap_or_default();
+        store.retain_docs(&tasks);
+        let restart = store.prefetch.rx.is_some()
+            && tasks
+                .iter()
+                .any(|path| !store.has_doc(path) && !store.prefetch.inflight.contains(path));
+        if restart {
+            store.prefetch.cancel();
+        }
+        store.prefetch.key = Some(key);
+        store.prefetch.tasks = tasks.clone();
+        tasks
+    } else {
+        store.prefetch.tasks.clone()
+    };
+
+    // 3) 收割后台结果（仅保留仍属当前任务列表的路径）。
     if let Some(rx) = store.prefetch.rx.take() {
         let mut closed = false;
         loop {
             match rx.try_recv() {
                 Ok(PrefetchUpdate::Batch(items)) => {
                     for item in items {
-                        store.insert_prefetched(item.path, item.modified, item.parsed, now);
+                        if store.prefetch.tasks.contains(&item.path) {
+                            store.insert_prefetched(item.path, item.modified, item.parsed, now);
+                        }
                     }
                 }
                 Ok(PrefetchUpdate::Done) => {
@@ -90,179 +122,92 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
                 }
             }
         }
-        if !closed {
+        if closed {
+            store.prefetch.inflight.clear();
+        } else {
             store.prefetch.rx = Some(rx);
         }
     }
 
-    // 2) 空闲 TTL / 预算淘汰（帧内节流）。
-    store.maybe_evict(now);
-
-    // 3) 触发判定。
-    let surface = app.active_surface();
-    let gallery =
-        surface == ActiveSurface::LibraryContent && matches!(app.main_view, MainView::Gallery);
-    let library_live = app.library_expanded
-        && matches!(
-            surface,
-            ActiveSurface::LibraryOverview | ActiveSurface::LibraryContent
-        );
-    if !library_live {
-        store.prefetch.seen_library = None;
-    }
-    if !gallery {
-        store.prefetch.seen_workspace = None;
+    // 4) 节流校验已缓存文档 mtime；变化/消失的移除后由缺失检查重新排队。
+    if !tasks.is_empty() {
+        store.prune_stale(&tasks, Instant::now());
     }
 
-    let mut library_key = None;
-    let mut pending = None;
-    if library_live && !app.workspaces.is_empty() && !app.visibility.visible.is_empty() {
-        let key = (app.scan_epoch, app.workspaces.clone());
-        if store.prefetch.seen_library.as_ref() != Some(&key) {
-            library_key = Some(key);
-            pending = Some(first_layer_tasks(app));
-        }
-    }
-    // 点击工作区：`gallery::open` 写入的待处理请求优先；抢占尚未开始的资料库预热。
-    let mut workspace_root = None;
-    if let Some(root) = store.prefetch.pending_workspace.take() {
-        if app.visibility.visible.is_empty() {
-            store.prefetch.pending_workspace = Some(root);
-        } else {
-            workspace_root = Some(root);
-        }
-    }
-    if let Some(root) = workspace_root {
-        let key = (app.scan_epoch, root.clone());
-        pending = Some(workspace_tasks(app, &root));
-        store.prefetch.seen_workspace = Some(key);
-        if let Some(key) = library_key.take() {
-            // 工作区请求抢占资料库预热：标记已处理，避免下一帧来回抢占。
-            store.prefetch.seen_library = Some(key);
-        }
-    } else if let Some(key) = library_key {
-        store.prefetch.seen_library = Some(key);
-    }
-    if let Some(tasks) = pending {
-        let formats = app.config.display.library.formats.clone();
-        start_prefetch(&mut store, tasks, waker, formats);
-    }
-
-    // 4) 有缓存时预约下一次到期点唤醒：空闲也会主动释放，不 60fps 空转。
-    if let Some(delay) = store.next_cleanup_in(now) {
-        ui.request_repaint_after(delay.max(Duration::from_secs(1)));
-    }
-}
-
-fn first_layer_tasks(app: &App) -> Vec<PreloadTask> {
-    let mut tasks = Vec::new();
-    let mut seen = HashSet::new();
-    for root in &app.workspaces {
-        let Some((_, outcome)) = app
-            .visibility
-            .visible
+    // 5) 启动缺失任务（同一时刻只有一个后台线程；切目录/任务变更已由 generation 取消旧线程）。
+    if store.prefetch.rx.is_none() {
+        let missing: Vec<PathBuf> = tasks
             .iter()
-            .find(|(scanned, _)| crate::gallery::data::same_path(scanned, root))
-        else {
-            continue;
-        };
-        push_first_layer(&outcome.entries, &mut tasks, &mut seen);
-        if tasks.len() >= PRELOAD_MAX {
-            break;
+            .filter(|path| {
+                !store.has_doc(path.as_path()) && !store.prefetch.inflight.contains(path.as_path())
+            })
+            .cloned()
+            .collect();
+        if !missing.is_empty() {
+            start_prefetch(&mut store, missing, ui.waker());
         }
     }
-    tasks
 }
 
-fn workspace_tasks(app: &App, root: &Path) -> Vec<PreloadTask> {
-    let Some((_, outcome)) = app
-        .visibility
-        .visible
-        .iter()
-        .find(|(scanned, _)| crate::gallery::data::same_path(scanned, root))
-    else {
+/// 当前激活宫格目录：仅资料库内容层 + 宫格视图（离开宫格/文档/设置/主页 = None）。
+fn active_gallery_dir(app: &App) -> Option<PathBuf> {
+    (app.active_surface() == ActiveSurface::LibraryContent && app.main_view == MainView::Gallery)
+        .then(|| crate::gallery::data::current_dir(app))
+        .flatten()
+}
+
+/// 当前目录视图的加载顺序：根文档（当前排序）先 → 文件夹卡前纸（当前排序）后。
+///
+/// 只取直接子项；预算（条数 `MAX_DOCS` / 估算字节 `MAX_BYTES`）在任务层截断——
+/// 超出预算的卡片停在固定骨架，不反复请求。估算按文件长度上限 64 KiB 口径。
+fn dir_tasks(app: &App, dir: &Path) -> Vec<PathBuf> {
+    let Some(entries) = crate::gallery::data::entries_under(app, dir) else {
         return Vec::new();
     };
-    let mut tasks = Vec::new();
-    let mut seen = HashSet::new();
-    push_first_layer(&outcome.entries, &mut tasks, &mut seen);
-    collect_docs(&outcome.entries, &mut tasks, &mut seen);
+    let root_docs = entries
+        .iter()
+        .filter(|entry| matches!(entry.kind, Kind::File))
+        .map(|entry| entry.path.clone());
+    let folder_fronts = entries
+        .iter()
+        .filter(|entry| matches!(entry.kind, Kind::Directory))
+        .filter_map(|entry| entry.front.as_ref().map(|front| front.path.clone()));
+    let mut tasks: Vec<PathBuf> = Vec::new();
+    let mut bytes = 0usize;
+    for path in root_docs.chain(folder_fronts) {
+        if tasks.len() >= MAX_DOCS {
+            break;
+        }
+        if tasks.contains(&path) {
+            continue;
+        }
+        let len = std::fs::metadata(&path)
+            .map(|meta| (meta.len() as usize).min(PREFIX_BYTES))
+            .unwrap_or(0);
+        let estimate = len.saturating_mul(2).saturating_add(DOC_FIXED_BYTES);
+        if bytes.saturating_add(estimate) > MAX_BYTES && !tasks.is_empty() {
+            break;
+        }
+        bytes = bytes.saturating_add(estimate);
+        tasks.push(path);
+    }
     tasks
 }
 
-/// 第一层：根目录文档 + 根目录每个文件夹的前纸文档（后台解析）。
-/// 可见树里的文件已是所选格式，无需再按格式过滤。
-fn push_first_layer(entries: &[Entry], tasks: &mut Vec<PreloadTask>, seen: &mut HashSet<PathBuf>) {
-    for entry in entries {
-        if tasks.len() >= PRELOAD_MAX {
-            return;
-        }
-        match entry.kind {
-            Kind::File => {
-                if seen.insert(entry.path.clone()) {
-                    tasks.push(PreloadTask::Doc(entry.path.clone()));
-                }
-            }
-            Kind::Directory if seen.insert(entry.path.clone()) => {
-                tasks.push(PreloadTask::FolderFront(entry.path.clone()));
-            }
-            _ => {}
-        }
-    }
-}
-
-/// 递归收集工作区内全部可见文档（第一层优先，已加入的路径去重）。
-fn collect_docs(entries: &[Entry], tasks: &mut Vec<PreloadTask>, seen: &mut HashSet<PathBuf>) {
-    for entry in entries {
-        if tasks.len() >= PRELOAD_MAX {
-            return;
-        }
-        match entry.kind {
-            Kind::File => {
-                if seen.insert(entry.path.clone()) {
-                    tasks.push(PreloadTask::Doc(entry.path.clone()));
-                }
-            }
-            Kind::Directory => collect_docs(&entry.children, tasks, seen),
-        }
-    }
-}
-
-fn start_prefetch(
-    store: &mut ThumbStore,
-    tasks: Vec<PreloadTask>,
-    waker: cpui::Waker,
-    formats: Vec<ContentFormat>,
-) {
+fn start_prefetch(store: &mut ThumbStore, tasks: Vec<PathBuf>, waker: cpui::Waker) {
     if tasks.is_empty() {
         return;
     }
-    let skip = store.cached_paths();
     let generation = Arc::clone(&store.prefetch.generation);
     let token = generation.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
     let (tx, rx) = mpsc::channel();
+    store.prefetch.inflight = tasks.iter().cloned().collect();
     store.prefetch.rx = Some(rx);
     std::thread::spawn(move || {
-        let mut seen = skip;
         let mut batch = Vec::new();
-        for task in tasks {
+        for path in tasks {
             if generation.load(Ordering::Relaxed) != token {
                 return;
-            }
-            let path = match task {
-                PreloadTask::Doc(path) => path,
-                PreloadTask::FolderFront(dir) => {
-                    match crate::gallery::data::folder_docs_from_walk(&dir, &formats)
-                        .into_iter()
-                        .next()
-                    {
-                        Some(doc) => doc.path,
-                        None => continue,
-                    }
-                }
-            };
-            if !seen.insert(path.clone()) {
-                continue;
             }
             let modified = std::fs::metadata(&path)
                 .and_then(|meta| meta.modified())
@@ -304,13 +249,14 @@ fn flush(tx: &Sender<PrefetchUpdate>, waker: &cpui::Waker, batch: &mut Vec<Prefe
 mod tests {
     use super::*;
     use cpui_test::{Harness, Role, Setup};
+    use std::time::Duration;
 
     fn temp_root(name: &str) -> PathBuf {
         let root = std::env::temp_dir().join(format!(
-            "aimio-prefetch-{name}-{}-{}",
+            "aimio-ondemand-{name}-{}-{}",
             std::process::id(),
             SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+                .duration_since(SystemTime::UNIX_EPOCH)
                 .expect("time")
                 .as_nanos()
         ));
@@ -318,19 +264,16 @@ mod tests {
         root
     }
 
-    fn cached(harness: &Harness<App>) -> usize {
-        harness.app.gallery_thumbs.borrow().cached_docs()
-    }
-
-    fn spin(
-        harness: &mut Harness<App>,
+    fn spin<A: cpui::App>(
+        harness: &mut Harness<A>,
         millis: u64,
-        mut ready: impl FnMut(&Harness<App>) -> bool,
+        mut ready: impl FnMut(&Harness<A>) -> bool,
     ) -> bool {
         let deadline = Instant::now() + Duration::from_millis(millis);
         loop {
             harness.frame();
             if ready(harness) {
+                harness.settle();
                 return true;
             }
             if Instant::now() >= deadline {
@@ -341,74 +284,93 @@ mod tests {
     }
 
     #[test]
-    fn cold_on_home_and_collapsed_library_then_warms_on_expand_and_workspace_entry() {
-        let root = temp_root("flow");
+    fn entering_dir_loads_roots_then_folder_fronts_only_and_clears_on_leave() {
+        let root = temp_root("order");
+        std::fs::write(root.join("b.md"), "# B\n\nbody\n").expect("write");
         std::fs::write(root.join("a.md"), "# A\n\nbody\n").expect("write");
-        std::fs::create_dir_all(root.join("rich")).expect("mkdir");
-        std::fs::write(root.join("rich/one.md"), "# One\n\nbody\n").expect("write");
-        std::fs::write(root.join("rich/two.md"), "# Two\n\nbody\n").expect("write");
-        let front =
-            crate::gallery::data::folder_docs_from_walk(&root.join("rich"), &[ContentFormat::Md])
-                .into_iter()
-                .next()
-                .map(|doc| doc.path)
-                .expect("folder front");
-        let front_other = if front.ends_with("one.md") {
-            root.join("rich/two.md")
-        } else {
-            root.join("rich/one.md")
-        };
-        let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
-        let mut harness: Harness<App> = Harness::with(
+        std::fs::create_dir_all(root.join("sub/deep")).expect("mkdir");
+        std::fs::write(root.join("sub/one.md"), "# One\n\nbody\n").expect("write");
+        std::fs::write(root.join("sub/two.md"), "# Two\n\nbody\n").expect("write");
+        std::fs::write(root.join("sub/deep/three.md"), "# Three\n\nbody\n").expect("write");
+        std::fs::create_dir_all(root.join("empty")).expect("mkdir");
+        let mut harness: Harness<_> = Harness::with(
             Setup::new().size(1200, 820),
-            crate::boot::offscreen("fresh", None, Some(root.clone()), false),
+            crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
         );
         harness.settle();
 
-        // 1) 主页启动：不预取（即使多跑几帧）。
-        spin(&mut harness, 80, |_| false);
-        assert_eq!(cached(&harness), 0, "home startup must not prefetch");
-
-        // 2) 资料库概览但未展开：仍不预取。
-        harness.click(Role::TreeItem, "资料库");
-        harness.settle();
-        spin(&mut harness, 80, |_| false);
-        assert_eq!(cached(&harness), 0, "collapsed library must not prefetch");
-
-        // 3) 展开资料库：后台预热第一层 = 根文档 + 文件夹前纸。
-        harness.click(Role::TreeItem, "资料库");
-        harness.settle();
+        // 只加载当前目录视图：根文档 a,b → 文件夹卡前纸 sub/one（直接子项第一份）；
+        // sub/two、deep/three 是更深层内容，进入对应目录前不加载。
+        let expected = vec![
+            root.join("a.md"),
+            root.join("b.md"),
+            root.join("sub/one.md"),
+        ];
+        assert_eq!(harness.app.gallery_thumbs.borrow().prefetch.tasks, expected);
         assert!(
             spin(&mut harness, 3000, |h| {
                 let store = h.app.gallery_thumbs.borrow();
-                let paths = store.cached_paths();
-                paths.contains(&root.join("a.md")) && paths.contains(&front)
+                let cached = store.cached_paths();
+                cached.contains(&root.join("a.md"))
+                    && cached.contains(&root.join("b.md"))
+                    && cached.contains(&root.join("sub/one.md"))
             }),
-            "expanding library preloads first-layer docs"
+            "current directory view should warm up"
         );
-        // 文件夹内另一篇非前纸文档此刻还没被第一层预热。
-        assert!(
-            !harness
-                .app
-                .gallery_thumbs
-                .borrow()
-                .cached_paths()
-                .contains(&front_other),
-            "first layer only warms folder front paper"
-        );
+        {
+            let store = harness.app.gallery_thumbs.borrow();
+            assert_eq!(
+                store.cached_docs(),
+                3,
+                "only current directory view is cached"
+            );
+            assert!(!store.cached_paths().contains(&root.join("sub/two.md")));
+            assert!(
+                !store
+                    .cached_paths()
+                    .contains(&root.join("sub/deep/three.md"))
+            );
+        }
 
-        // 4) 点击工作区：后台补齐该工作区下其余文档。
-        harness.click(Role::TreeItem, &root_name);
+        // 进入子目录：旧目录缓存清空，按同一规则加载 sub 的直接子项与前纸。
+        harness.click(Role::Button, "sub");
         harness.settle();
+        let expected_sub = vec![
+            root.join("sub/one.md"),
+            root.join("sub/two.md"),
+            root.join("sub/deep/three.md"),
+        ];
+        assert_eq!(
+            harness.app.gallery_thumbs.borrow().prefetch.tasks,
+            expected_sub
+        );
         assert!(
             spin(&mut harness, 3000, |h| {
                 let store = h.app.gallery_thumbs.borrow();
-                let paths = store.cached_paths();
-                paths.contains(&root.join("a.md"))
-                    && paths.contains(&root.join("rich/one.md"))
-                    && paths.contains(&root.join("rich/two.md"))
+                let cached = store.cached_paths();
+                cached.contains(&root.join("sub/one.md"))
+                    && cached.contains(&root.join("sub/two.md"))
+                    && cached.contains(&root.join("sub/deep/three.md"))
             }),
-            "entering a workspace warms all docs under it"
+            "subdirectory view should warm up"
+        );
+        {
+            let store = harness.app.gallery_thumbs.borrow();
+            assert_eq!(store.cached_docs(), 3);
+            assert!(
+                !store.cached_paths().contains(&root.join("a.md")),
+                "old directory cache must be dropped after navigation"
+            );
+        }
+
+        // 打开文档离开宫格：全部清空。
+        harness.click(Role::Button, "one");
+        harness.settle();
+        harness.frame();
+        assert_eq!(
+            harness.app.gallery_thumbs.borrow().cached_docs(),
+            0,
+            "leaving the gallery must drop the thumbnail cache"
         );
 
         std::fs::remove_dir_all(&root).ok();
