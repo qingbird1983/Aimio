@@ -2,7 +2,7 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-18（会话主题：**合入 main + 修复阅读区滚动跳页/到底回弹 + 修复「更多」菜单页宽四档不能切换**；分支 `main`）
+- 更新：2026-12-18（会话主题：**两项修复验收通过 + 路线图/待办整理 + 安装版重建 + tmp/target 清理**；分支 `main`）
 
 ## 当前状态（对照 roadmap 看板）
 
@@ -11,14 +11,15 @@
   随后文档提交 `b215314`（现行文档 cpui 0.3 → 0.4、依赖表失真表述订正）。版本保持 **0.1.0**。
 - **cpui 0.4.0 无本地源码补丁**：`third_party/cpui` workspace 0.4.0，四个 crate（cpui / cpui-icons / cpui-render /
   cpui-test）的 `src` 与 crates.io `cpui 0.4.0` 逐文件哈希 0 差异（`THIRD-PARTY-NOTICES.md`、快照文档已同步）。
-- Q-161 P0~P5：P1 已验收；P2/P3/P4/P5 已提交待验收（P4 含交付后缩略图点击回归修复 `b29e47b`，已验收并重建
-  安装版 `dist/aimio-md-0.1.0-setup.exe` 6,887,691 字节）。Q-161 方案见 `docs/design/plans/q-161-ui-core-and-self-built-controls.md`。
-- **本轮工作树改动未提交（待验收）**：
-  - 滚动跳页/到底回弹修复：`ReadingStyle.content_width` 稳定列宽，行内富文本/表格/代码/HTML 折行宽度显式传入；
-    新增 `crates/aimio-app/src/workspace/panes_tests.rs`（原 `panes.rs` 测试移出，另加 2 条回归）；
-    `panes.rs` 原 `#[cfg(test)] mod tests` 改为 `#[path = "panes_tests.rs"]`。
-  - 「更多」菜单文档页宽四档修复：`shell/more_menu.rs` 闭包去掉 `move` 借用外层 `width`；新增单测。
-  - 文档：CHANGELOG Fixed、Q-161 方案 P3/P4 回归修复记录、roadmap Q-161 行、本 CONTEXT。
+- Q-161 P0~P5：**P1~P5 全部完成并经所有者验收通过（2026-12-18）**；P4 含交付后缩略图点击回归修复 `b29e47b`；
+  W2+W3 部分、系统方案 P1~P5 均已验收；W3 剩余与 W4/W5 未启动，按需另立。Q-161 方案见
+  `docs/design/plans/q-161-ui-core-and-self-built-controls.md`。
+- **本轮两项修复已提交 `73734a8` 并经所有者验收通过（2026-12-18）**：阅读滚动跳页/到底回弹修复、顶栏「更多」
+  菜单页宽四档修复。验收后按规则重建安装版 `dist/aimio-md-0.1.0-setup.exe`（6,887,093 字节，0.1.0 未升）。
+- **路线图已整理**（`docs/design/roadmap/00-roadmap.md`）：任务看板压成结论一行、已完成项归并；Backlog 移除
+  cpui 补丁回流（已 0 补丁）、窗口化锚定移入部分实现、补入卸载清理核验；决策日志/风险簿只留现行有效条目。
+- **清理（2026-12-18）**：`tmp/` 已清空；仓库 `target/`（约 15.6GB）构建缓存已删（`dist/` 安装版与 `local/`、`briefs/`
+  未动；`~/.cargo` 未动）；下次构建会重新拉取/编译。
 - Q-161 模型配置/添加服务面板：所有者裁决暂不重构（顺延）；W4/W5 不自动开工。
 
 ## 本轮修复（根因与做法）
@@ -53,12 +54,10 @@
 
 ## 下一步（新会话从这里开工）
 
-1. **等待所有者实机验收本轮两项修复**（未提交工作树；按惯例验收后提交并重建安装版，若验收前需提交先跑门禁）。
-   验证点：`F:\Warehouse\Gitee\plinth\README.zh-CN.md`（到底不再弹）与 `docs/design/roadmap/00-roadmap.md`
-   （长表格/长文档上滚不跳页）；预览页与双栏都试；顶栏「更多」→ 文档页宽 4 档点击即切换并保持新值。
-2. 验收合格后按规则构建安装版（不升版本 0.1.0）：`cargo build --release -p aimio --locked` →
-   `ISCC.exe installer\aimio-md.iss` → `dist\aimio-md-0.1.0-setup.exe`；提交本轮改动（含 CHANGELOG/方案/roadmap/CONTEXT）。
-3. 其他 P2/P3/P5 与 P4 剩余视觉/交互项仍待验收；推送/tag/发布须所有者明确要求。
+1. 当前无待验收修复；后续任务由所有者从路线图 §3 Backlog 指定/立项（路线图已整理，按防流水账规则维护）。
+2. 下次构建安装版（默认不升版本 0.1.0）：`cargo build --release -p aimio --locked` →
+   `ISCC.exe installer\aimio-md.iss` → `dist\aimio-md-0.1.0-setup.exe`（target 已清，首次需重新拉取/编译，耗时较长）。
+3. 推送/tag/发布须所有者明确要求（当前 `main` 仅本地，无 remote）。
 
 ## 已知边界 / 注意事项
 
@@ -87,5 +86,6 @@
 - 门禁：`cargo fmt --all --check`；`cargo clippy --workspace --all-targets --locked -- -D warnings`；
   `cargo test --workspace --locked`；`cargo xtask selfcheck --shots`；
   `& 'C:\Program Files\Git\bin\bash.exe' scripts/check-size` 与 `scripts/check-secrets`（PowerShell 的 `bash` 是 WSL 占位符）。
+  注：2026-12-18 清理 `target/` 后首次跑 cargo 会重新编译，属预期。
 - 提交在门禁全连后主动执行；推送/发布/改设置/建分支须所有者明确要求；安装版在验收后主动构建（不升版本）。
 - 每轮收尾：重写 CONTEXT、沉淀 pitfalls/经验、check-size/check-secrets；证据分级 passed/failed/skipped/blocked/not run。
