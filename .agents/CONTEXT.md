@@ -2,7 +2,7 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-18（会话主题：**Q-161 P3 菜单 + P4 行内富文本 + P5 编辑器共享编辑命令全部完成**；分支 `test/cpui-0.4-upgrade`）
+- 更新：2026-12-18（会话主题：**Q-161 P3 菜单 + P4 行内富文本 + P5 编辑器共享编辑命令完成；P4 缩略图点击回归修复并验收**；分支 `test/cpui-0.4-upgrade`）
 
 ## 当前状态（对照 roadmap 看板）
 
@@ -13,14 +13,16 @@
   - **P2 已提交 `26d4d9f`，待验收**：`ui/icons.rs` + `ui/buttons.rs`；删 `ui/button.rs`、`ui/icon.rs` 补丁。
   - **P3 已提交 `c52667c`，待验收**：`ui/menu_system.rs` + `ui/menu_row.rs` + tests；删 `ui/menu.rs`、`style.rs`、`ui/popup.rs`。
   - **P4 已提交 `a17ae09`，待验收**：`preview/inline_text/`（mod/layout/wrap/paint/state/tests），替换 5 文件 9 处
-    `ui.rich_text`；删 `rich.rs`、`ui/rich_text.rs`、`ui/rich_text/tests.rs`。
+    `ui.rich_text`；删 `rich.rs`、`ui/rich_text.rs`、`ui/rich_text/tests.rs`。交付后回归修复 `b29e47b`
+    （不可选行内段落画布 passive，宫格缩略图点击打开文档）**已由所有者实机验收通过**，验收后按规则重建安装版
+    `dist/aimio-md-0.1.0-setup.exe`（6,887,691 字节，0.1.0 未升）；P4 其余视觉/交互项仍待验收。
   - **P5 已完成并提交，待验收**：`editor/commands.rs` 共享编辑命令层 + 编辑器右键菜单补全（撤销/重做/剪切/复制/粘贴/
     全选 + 加粗/行内代码/插入链接/翻译选区 + 禁用态），去掉 P3 focused 过渡 hack，修复菜单点击折叠选区。
 - **快照补丁：0 个源码文件（`third_party/cpui/` 与上游 0.4.0 一致）**；后续升级 = 替换快照 + 跑门禁
   （`third_party/cpui/AIMIO-MD-SNAPSHOT.md` 已更新；新增直接依赖 `icu_segmenter`/`unicode-segmentation` 与 cpui 同版本，
   Cargo.lock 无新增包，已登记 `standards/02` 附录 A）。
 - 历史提交：`9197271` cpui 0.4.0 快照升级；`9fe757f` W2 rfd + W3 部分对齐；`4f7fb2d` 设置页左导航；`0d8fb5d` 设计稿；
-  `55e9306` P1；`95393fc` 光标修复；`26d4d9f` P2；`c52667c` P3；`a17ae09` P4；P5 见 `git log`。W2 已实机验收并重建安装版。
+  `55e9306` P1；`95393fc` 光标修复；`26d4d9f` P2；`c52667c` P3；`a17ae09` P4；`53fb803` P5；`b29e47b` 缩略图点击回归修复。W2 已实机验收并重建安装版。
 - **Q-161 模型配置/添加服务面板**：所有者裁决暂不重构（方案留档顺延）；W4/W5 不自动开工。
 
 ## 本轮（P5）完成了什么
@@ -56,8 +58,9 @@
    - 行内富文本（P4）：kbd 边框圆角、行内代码胶囊、H₂O 下标 / x² 上标、高亮、链接悬停下划线/点击/Tab+Enter、拖选/Ctrl+C。
    - 编辑器右键菜单与共享命令（P5）：撤销/重做/剪切/复制/粘贴/全选、禁用态、只读（翻译运行中）禁用、编辑器
      快捷键 Ctrl+C/X/V/Z/Y/A 回归、点击菜单项后选区保持/焦点回到编辑器。
-2. 验收合格后按规则构建安装版（默认不升版本 0.1.0）：`cargo build --release -p aimio --locked` →
-   `ISCC.exe installer\aimio-md.iss` → `dist\aimio-md-0.1.0-setup.exe`；不推送、不合 main（须所有者明确要求）。
+2. 其余待验收项合格后按规则构建安装版（默认不升版本 0.1.0）：`cargo build --release -p aimio --locked` →
+   `ISCC.exe installer\aimio-md.iss` → `dist\aimio-md-0.1.0-setup.exe`（最近一次因缩略图回归修复已重建，
+   6,887,691 字节）；不推送、不合 main（须所有者明确要求）。
 3. 若所有者决定合并 main：Q-160/Q-161 分支待处理；README 重大定位调整时按需同步。
 
 ## 已知边界 / 验收备注
@@ -65,7 +68,7 @@
 - P4 行内富文本：双向混合行用段落基础字体 `FontSystem::clusters` 重排/定位，跨 run 不同字体宽度为近似（纯 LTR/CJK 精确）；
   跨行链接仅首片段可 Tab 聚焦/进入无障碍树（其余片段可鼠标点/悬停）；选区展示按文本 hash + canvas Id 校验；
   链接中键未启用（应用无调用点）。交付后回归修复：不可选段落（缩略图纯展示）正文画布 passive 且不建链接热点，
-  否则会吞掉卡片点击（`tests/gallery_card_click.rs` 回归）。
+  否则会吞掉卡片点击（`tests/gallery_card_click.rs` 回归；已实机验收并重建安装版）。
 - P5：离屏 Harness 的 `ui.clipboard_text()` 回退系统剪贴板（cpui 平台行为），菜单跨帧粘贴不做 Harness 断言
   （`paste_text` 单测覆盖；剪贴板输出由 Copy/Cut 断言）；只读/运行中禁用由 `EditorCommand::available` 单测覆盖
   （菜单与键盘共用同一 available）。键盘粘贴走 cpui IME `pasted` 文本 → 命令层 `Paste`。
