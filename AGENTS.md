@@ -29,7 +29,7 @@
 | 写码纪律(写代码时的默认工作方式) | [.agents/skills/ponytail/](.agents/skills/ponytail/SKILL.md)——最小完整改动(MIT,vendored,语言无关) |
 | 查术语 | [docs/glossary.md](docs/glossary.md) |
 | 读所有者的参考/建议材料 | [briefs/](briefs/README.md)——本地输入区(不入库);对齐后结论必须沉淀进 `docs/` 对应区域 |
-| 查参考实现的源码 | `local/paths.md`(本机路径表,不入库)——提到已登记的参考项目时**先查这里**,不要重新问路径 |
+| 查参考实现 / 同类技术先例（Winc · plinth） | `local/paths.md`（本机路径表，不入库）——**每轮设计前主动查** Winc / plinth 对应功能怎么做（文件对话框、设置大面板、菜单、滚动、弹层等），它们是技术实现思路的先例与样板，不要闭门造车、不要等所有者提醒；Winc（GPL-3.0）只读思路禁抄代码，plinth（Apache-2.0）可参考并保留声明 |
 
 ## 仓库地图(区域路由)
 
@@ -70,6 +70,8 @@
 - **干活**:**先精读官方文档再动手**——每轮实现/修复功能前,先读相关官方文档并研究透彻
   (cpui 从 [官方中文指南](https://cpui.io/zh-cn/guides/guide/) 入手,按功能读 布局 / 主题 / 自定义组件 / 无障碍 /
   输入法 等;查官方全部入口、推荐写法与同类实现 `local/paths.md`),不只看一个 API 就断定"框架限制"(P-043);
+  **设计前还要主动查 Winc / plinth 的同类实现**(`local/paths.md`;它们是技术实现思路的先例与样板,不要闭门造车、
+  不要等所有者提醒;Winc GPL 只读思路禁抄代码,plinth Apache-2.0 可参考保留声明);
   官方优先顺序:官方现成组件 → 官方另一种机制 → 应用层按自定义组件指南组合/自绘 → 最后才最小快照补丁并登记上游候选。
   设计有变更先改文档再改代码([standards/06](docs/design/standards/06-documentation.md));
   新功能遵循「产品流程先行」([standards/08 §3](docs/design/standards/08-ai-collaboration.md));

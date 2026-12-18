@@ -19,8 +19,9 @@
     [Q-161 方案](docs/design/plans/q-161-cpui-official-alignment.md)；`settings-models.md` §5 已加更正注。
   - 所有者裁决（2026-12-18）：模型配置/添加模型商面板已精修、**暂不重构替换**（方案留档顺延，后期需要再单独立项）；
     这两个案例只作“限制不一定是框架的”方法示例。W2~W5（`rfd` 文件对话框等）保留为待指定候选，不自动开工。
-  - 所有者立规（2026-12-18）：每轮实现功能前先精读相关官方文档、研究透彻再动手；已写入根 `AGENTS.md`、
-    `crates/aimio-app/AGENTS.md` 与 CONTEXT，官方文档索引链接加入根 AGENTS 文档索引。
+  - 所有者立规（2026-12-18）：每轮实现功能前先精读相关官方文档、研究透彻再动手；每轮设计前还要主动查
+    Winc / plinth 同类实现（先例与样板，不等所有者提醒；Winc GPL 只读思路禁抄代码，plinth Apache 可参考保留声明）；
+    已写入根 `AGENTS.md`、`crates/aimio-app/AGENTS.md`、CONTEXT 与 P-043，官方文档索引链接加入根 AGENTS 文档索引。
 - **cpui 0.4.0 升级验证（2026-12-18，Q-160，分支 `test/cpui-0.4-upgrade`，待所有者验收）**：
   - crates.io `cpui` 四件套发布 0.4.0（2026-12-17T15:40:11Z）；直接切 crates.io 0.4.0 仍有 22 个编译错误
     （缺本仓 `focus_ring(false)` / `open_context_menu_at` / `DropdownMenu::width` / 行内 run 样式等本地补丁）。

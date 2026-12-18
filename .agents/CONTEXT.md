@@ -70,9 +70,11 @@
 
 ## 关键提醒（坑/规范变更/易错点）
 
-- **官方文档先行（2026-12-18 所有者立规）**：每轮实现/修复前先精读相关官方文档并研究透彻（cpui：
-  https://cpui.io/zh-cn/guides/guide/ 及 布局/主题/自定义组件/无障碍/输入法 等；对照快照源码与同类实现）；
-  不把单个 API 默认值当框架限制（P-043）。已写入根 `AGENTS.md` 与 `crates/aimio-app/AGENTS.md`。
+- **官方文档与同类先例先行（2026-12-18 所有者立规）**：每轮设计/实现前先精读相关官方文档并研究透彻（cpui：
+  https://cpui.io/zh-cn/guides/guide/ 及 布局/主题/自定义组件/无障碍/输入法 等；对照快照源码），并**主动查
+  Winc / plinth 的同类实现**（`local/paths.md`；技术思路的先例与样板，不等所有者提醒；Winc GPL 只读思路禁抄代码，
+  plinth Apache-2.0 可参考保留声明）；不把单个 API 默认值当框架限制（P-043）。已写入根 `AGENTS.md` 与
+  `crates/aimio-app/AGENTS.md`。
 - **P-043**：判“官方不支持”前查完官方全部入口 + 同类项目；512 是 Dialog 固定宽不是 cpui 上限；模型面板已精修暂不重构（备选留档）。
 - **P-042**：0.4.0 仍缺本地 API；vendor 嵌套 workspace 需 `exclude` 并处理 `tools/*`；光标闪烁用上游实现。
 - **P-041**：深度上限处迭代丢弃剩余 mdast 子树；栈溢出不是 panic，`catch_unwind` 拦不住。
