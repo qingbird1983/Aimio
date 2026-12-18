@@ -107,6 +107,7 @@ pub struct Marks {
 }
 pub enum InlineObject {
     Math(String), Image { url: String, alt: String, title: Option<String> },
+    ImageRef { identifier: String, label: Option<String>, alt: String },
     FootnoteRef { identifier: String, label: Option<String> }, RawHtml { raw: String },
     Break { hard: bool },
 }
@@ -330,9 +331,31 @@ pub struct DocPos { pub block: BlockId, pub path: PlacePath, pub offset: usize }
 | 模型↔投影同步 | 模拟事务写回 `editor`，未触达字节不变、dirty 正确、预览防抖解析一致 | 修正补丁边界/分隔规则；保留 X0 测试锁住 |
 | 锁与翻译门控原型 | 默认锁住、解锁/锁回、翻译中禁解锁、译文视图自动关闭行为与状态机一致（可用离屏 Harness 验证） | 调整状态机路由；W2 前定稿 |
 
-## 11. 实施记录（待各批回填）
+## 11. 实施记录（W0 已回填；W1~W5 实施时逐批记录）
 
-- W0：待实施后回填（原型结论/语料结果/耗时/调整）。
+- **W0（2026-12-19，通过）**：
+  - **逻辑往返原型**：新建 `crates/aimio-richtext`（W0 范围：`model`/`import`/`export` + 源区间补丁；
+    编辑规则/事务/撤销留 W1）。导入复用 `aimio-md` AST；覆盖标题/段落/各 marks/行内链接与引用链接/
+    图片与引用图/列表任务嵌套/引用/callout/代码围栏（嵌套反引号、空块）/GFM 表格（对齐与 `\|` 转义）/
+    块与行内公式/Mermaid（代码块 lang）/HTML（块与内联文本）/脚注/引用定义/frontmatter/分隔线/CRLF/
+    尾换行/连续空行/硬换行。
+  - **往返结果**：16 组语料「导入→不编辑→导出」字节一致；逐块规范化序列化→（附定义块）重导入语义
+    哈希一致，且二次序列化稳定；单块编辑/拆分/表格单元格编辑/CRLF 编辑只改目标块源区间、邻块字节
+    不变；非法/空序列化拒绝且文档不变。
+  - **模型口径微调**：`InlineObject` 增 `ImageRef { identifier, label, alt }`（§4.1 已补，引用式图片
+    需保留标识符）；callout 子块按预览同口径重解析正文（嵌套子块 source 范围相对正文，仅顶层块范围用于
+    补丁）；列表 `spread` 不入模型（语义哈希忽略，编辑块规范化为紧凑列表）。
+  - **cpui 可编辑块原型**：`crates/aimio-app/examples/wysiwyg_lab/`（`main.rs` + `layout.rs`；不改 cpui、
+    不引新外部依赖）——单 canvas `.ime()` + `FontSystem` 折行/run 字体，段落/标题/代码/表格绘制，命中/
+    光标/选区、跨块拖选与视口边缘自动滚动、双击选词/三击选块、IME 预编辑绘制 + `p.ime_caret` 候选窗
+    定位与提交、滚动跟随光标；`--check` 10 项全 PASS（focus/typing/跨块拖选/跨块替换/双击选词/IME
+    预编辑+提交/代码编辑/表格单元格+Tab/滚动跟随/拖选自动滚动）。
+  - **200KB 基准（release，`--bench`，1300×820，`aimio_app::document_fonts()`）**：200,060 bytes /
+    1,670 blocks；首帧全量排版 open≈25ms（一次性）；稳态滚动 p95 0.46ms、单字输入 p95 0.56ms（预算
+    16.7ms，PASS）。结论：cpui 公开 canvas/FontSystem/IME/scroll 能力足够承载编辑层；W2 在
+    `aimio-app/src/richtext/` 复用该几何/缓存思路并接现有 `preview/inline_text` 样式规格。原型未验证
+    真实系统 IME 候选窗与真实键盘布局（离屏 Harness 限制，W2/W5 实机验收）。
+  - 沉淀：`.agents/pitfalls/P-047-markdown-reference-nodes-need-definition-blocks.md`。
 - W1~W5：实施时逐批记录落位、测试、性能数据。
 
 ## 12. 取舍与已知限制

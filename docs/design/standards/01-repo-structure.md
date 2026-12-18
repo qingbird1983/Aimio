@@ -72,6 +72,7 @@ crate 划分(逻辑层自原 Aimio v0.1.4 迁入,crate 名不变;UI 层唯一 cp
 | crate | 职责 | 依赖边界 |
 |---|---|---|
 | `aimio-md` | Markdown → AST(块/行内/样式段 + 原文偏移 + 大纲) | 只依赖 markdown |
+| `aimio-richtext` | 富文档模型(块/行内 runs/BlockId)+ Markdown 往返编解码(Phase-10) | 零 UI;只依赖 `aimio-md` |
 | `aimio-translate` | 块切分与哈希键、provider 抽象(OpenAI 兼容/免费源/mock)、译文缓存 | 零 UI;**翻译网络只在此 crate**;不产出界面文案（错误结构化，由 UI 取 `.ftl`） |
 | `aimio-i18n` | 界面文案(Fluent catalog，`t!` / `tr`) | 零 UI、零网络；文案在 `locales/<tag>/<区域>.ftl` |
 | `aimio-config` | 配置结构(v6)、路径与缓存目录(`%APPDATA%\Aimio-MD`)、原子写 | 零 UI;只依赖 serde/serde_json |

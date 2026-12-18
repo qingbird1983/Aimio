@@ -7,6 +7,17 @@
 
 ### Added
 
+- **Phase-10 W0 spike 通过（2026-12-19）**：
+  - 新增零 UI 逻辑 crate `crates/aimio-richtext`（`model`/`import`/`export` 原型；仅依赖 `aimio-md`）：
+    块树 + 扁平 `RichText`/`Marks` runs + `BlockId` + 行内 `U+FFFC` 对象；导入复用 `aimio-md` AST，
+    未编辑顶层块原字节保留，编辑/拆分块规范化序列化经源区间补丁写回，其余字节不变。语料 16 组
+    「导入→不编辑→导出」字节一致 + 逐块重导入语义一致 + 编辑/拆分/表格/CRLF/拒绝非法编辑共 10 测。
+  - 新增 cpui 可编辑块原型 `crates/aimio-app/examples/wysiwyg_lab/`（不改 cpui、不引新依赖）：段落/
+    标题/代码/表格 canvas 富文本折行、命中/光标/选区、跨块拖选+自动滚动、双击/三击、IME 预编辑+提交、
+    滚动跟随；`--check` 10 项全过；200KB release 基准 200,060 bytes/1,670 blocks，首帧全量排版≈25ms，
+    稳态滚动 p95 0.46ms、单字输入 p95 0.56ms（预算 16.7ms）。
+  - 设计稿 §11 回填 W0 结论与模型微调（`InlineObject::ImageRef`）；同步 architecture/overview、
+    02-app-modules、standards/01 crate 表、根 AGENTS 仓库地图、crate README；沉淀 P-047。
 - **所见即所得编辑器规划与设计定稿（2026-12-18，Phase-10）**：
   - 调研 [research/24](docs/design/research/24-wysiwyg-editor-references.md)（Winc / plinth / ArcMD 只读调研）、
     方案合同 [plans/phase-10-wysiwyg-editor.md](docs/design/plans/phase-10-wysiwyg-editor.md)、设计稿

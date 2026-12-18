@@ -203,6 +203,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "aimio-richtext"
+version = "0.1.0"
+dependencies = [
+ "aimio-md",
+]
+
+[[package]]
 name = "aimio-translate"
 version = "0.1.0"
 dependencies = [

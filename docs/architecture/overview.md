@@ -13,6 +13,7 @@ Aimio-MD 把外文 Markdown 翻译成中文阅读:逐段对照,译文不覆盖�
 aimio (exe 薄壳,产物 aimio-md.exe)
  └─ aimio-app ──┬─ cpui + cpui-icons (UI 框架,唯一接触面)
                 ├─ aimio-md          Markdown → AST(块/行内)+ 原文偏移 + 大纲
+                ├─ aimio-richtext    富文档模型 + Markdown 往返编解码(Phase-10;零 UI)
                 ├─ aimio-translate   切分/哈希键/失效计划/缓存/provider/免费源/视图导出(网络)
                 ├─ aimio-config      配置 v6/读写/原子写/代理
                 ├─ aimio-i18n        界面文案(Fluent catalog + t!)，语言选择

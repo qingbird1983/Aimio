@@ -41,6 +41,7 @@
 | `aimio-md/`:Windows 可执行入口(薄壳)、图标/版本资源 | [docs/architecture/overview.md](docs/architecture/overview.md) |
 | `crates/aimio-app/`:UI 层(cpui 窗口/侧栏/宫格/预览编辑/译文/设置/菜单/快捷键) | [crates/aimio-app/AGENTS.md](crates/aimio-app/AGENTS.md) |
 | `crates/aimio-md/`:Markdown 解析(CommonMark+GFM → AST + 原文偏移 + 大纲) | [crates/aimio-md/README.md](crates/aimio-md/README.md) |
+| `crates/aimio-richtext/`:富文档模型(块/行内 runs/BlockId)+ Markdown 往返编解码(零 UI) | [crates/aimio-richtext/README.md](crates/aimio-richtext/README.md) |
 | `crates/aimio-translate/`:块切分、哈希缓存、LLM/免费翻译源 | [crates/aimio-translate/README.md](crates/aimio-translate/README.md) |
 | `crates/aimio-config/`:配置结构、路径与缓存目录(`%APPDATA%\Aimio-MD`) | [crates/aimio-config/README.md](crates/aimio-config/README.md) |
 | `crates/aimio-i18n/`:界面文案(Fluent catalog + `t!`，含语言选择) | [crates/aimio-i18n/README.md](crates/aimio-i18n/README.md) |
