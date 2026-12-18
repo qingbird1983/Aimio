@@ -218,8 +218,6 @@ pub(crate) struct App {
     pub(crate) catalog_loaded: bool,
     pub(crate) catalog_loading: bool,
     pub(crate) catalog_error: Option<String>,
-    /// 宫格重建连续「无变化」次数:退避刷新 1s→…→16s(审计 18·12)。
-    pub(crate) gallery_idle_rebuilds: u32,
     /// 设置页后台探测结果通道;每帧收割(目录更新走 `catalog_rx`,共槽会互相覆盖,审计 18·9)。
     pub(crate) probe_rx:
         Option<std::sync::mpsc::Receiver<crate::settings::settings_probe::ProbeEvent>>,
@@ -234,14 +232,8 @@ pub(crate) struct App {
     pub(crate) gallery_scroll_reset: bool,
     /// 缩略图状态管理器（跨宫格页面/视图切换常驻；与转场快照共享的 Rc）。
     pub(crate) gallery_thumbs: crate::gallery::thumb::SharedThumbStore,
-    /// 当前目录的卡片缓存:(目录, 扫描代次, 语言, 构建时刻, 卡片)。
-    pub(crate) gallery_cards: Option<(PathBuf, u64, aimio_i18n::Locale, f64, Vec<Card>)>,
-    /// 宫格周期刷新的后台任务(单在途):过期卡片续用,结果落地帧替换(审计 13·28);
-    /// 附带续用基准(落地时比对判断「无变化」以驱动退避,审计 18·12)。
-    pub(crate) gallery_rebuild_rx: Option<(
-        std::sync::mpsc::Receiver<crate::gallery::rebuild::RebuildResult>,
-        Vec<Card>,
-    )>,
+    /// 当前目录的卡片缓存:(目录, 扫描代次, 语言, 卡片)；键变时同步重建（审计 20·7）。
+    pub(crate) gallery_cards: Option<(PathBuf, u64, aimio_i18n::Locale, Vec<Card>)>,
     /// 宫格滚动偏移(上一帧读取,用于只声明可见行)。
     pub(crate) gallery_scroll: f32,
     /// 宫格槽位布局过渡状态(W3:无限画布式槽位模型;切目录自动重置)。
@@ -380,7 +372,6 @@ impl App {
             gallery_stack: Vec::new(),
             gallery_scroll_reset: false,
             gallery_thumbs: Default::default(),
-            gallery_rebuild_rx: None,
             gallery_cards: None,
             gallery_scroll: 0.,
             gallery_layout: Default::default(),
@@ -397,7 +388,6 @@ impl App {
             catalog_error: None,
             probe_rx: None,
             catalog_rx: None,
-            gallery_idle_rebuilds: 0,
             proxy_ui: Default::default(),
             find: crate::editor::find_replace::FindState::default(),
             editor_response: None,
@@ -509,6 +499,9 @@ impl App {
 
 impl cpui::App for App {
     fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
+        // 聚焦态只反映本帧渲染出的源码编辑器；切到预览/主页/设置后不能残留
+        // 旧焦点让全局快捷键改到看不见的编辑器（审计 20·3）。
+        self.source_editor.focused = false;
         // 全局消息位置:固定中下(cpui toast 默认右下,这里统一)。
         ui.set_toast_position(cpui::ToastPosition::BottomCenter);
 
@@ -528,7 +521,7 @@ impl cpui::App for App {
 
         // 侧栏扫描结果落地(每帧收割一次后台扫描)。
         crate::workspace::sidebar::poll_scan(self);
-        // 宫格周期刷新的后台重建落地(过期卡片续用,落地帧替换——审计 13·28)。
+        // 宫格缩略图按当前目录按需加载（Q-158；审计 20·5 校验已移后台线程）。
         crate::gallery::rebuild::poll_rebuild(self, ui);
         // 设置页后台探测结果(测试连接 / 拉取模型 / 目录更新)。
         crate::settings::settings_probe::poll(self);

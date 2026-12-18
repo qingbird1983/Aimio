@@ -188,6 +188,9 @@ fn paint_caret(
     let Some(ime) = p.ime() else {
         return;
     };
+    if !state.focused {
+        return;
+    }
     let (offset_x, row) = {
         let measure = |s: &str| width_of(p, view.face, view.cell, s);
         layout.caret_x(text, state.cursor.caret, view.cell, &measure)

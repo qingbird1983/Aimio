@@ -406,11 +406,12 @@ fn deeply_nested_document_folds_instead_of_overflowing() {
     }
 }
 
-/// 原始崩溃条件复现:2MiB 后台线程(宫格扫描的口径)解析 1500 层 blockquote。
+/// 原始崩溃条件复现:2MiB 后台线程(宫格扫描的口径)解析 20k 层 blockquote。
 /// 修复前此测试让测试进程直接 `STATUS_STACK_OVERFLOW`(栈溢出不是 panic)。
+/// 20k 层才能在 2MiB 栈上压出上限处 mdast 子树的递归 drop(审计 20·1)。
 #[test]
 fn deep_parse_survives_a_small_stack_thread() {
-    let source = format!("{}x", "> ".repeat(1500));
+    let source = format!("{}x", "> ".repeat(20_000));
     let handle = std::thread::Builder::new()
         .stack_size(2 * 1024 * 1024)
         .spawn(move || Document::parse(&source).is_ok())

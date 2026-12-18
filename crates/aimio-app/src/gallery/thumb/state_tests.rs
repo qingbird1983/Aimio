@@ -1,4 +1,5 @@
 use super::*;
+use std::time::Instant;
 
 fn temp_root(name: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!(
@@ -125,6 +126,25 @@ fn clear_all_drops_document_and_aux_caches_and_cancels_tasks() {
             > generation_before,
         "clear must cancel in-flight generation"
     );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn stale_marks_only_remove_entries_whose_snapshot_is_still_current() {
+    let root = temp_root("stale");
+    let a = root.join("a.md");
+    let b = root.join("b.md");
+    std::fs::write(&a, "# A\n").expect("write");
+    std::fs::write(&b, "# B\n").expect("write");
+    let modified_a = std::fs::metadata(&a).and_then(|m| m.modified()).ok();
+    let modified_b = std::fs::metadata(&b).and_then(|m| m.modified()).ok();
+    let mut store = ThumbStore::default();
+    store.insert_prefetched(a.clone(), modified_a, parse_document(&a), Duration::ZERO);
+    store.insert_prefetched(b.clone(), modified_b, parse_document(&b), Duration::ZERO);
+    // a 的旧值匹配 → 移除；b 的标记是过期快照（None != Some）→ 保留。
+    store.apply_stale_marks(vec![(a.clone(), modified_a), (b.clone(), None)]);
+    assert!(!store.cached_paths().contains(&a));
+    assert!(store.cached_paths().contains(&b));
     std::fs::remove_dir_all(&root).ok();
 }
 

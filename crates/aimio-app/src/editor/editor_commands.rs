@@ -66,10 +66,9 @@ pub(crate) fn link_plan(
 }
 
 impl App {
-    /// 选区命令的前提:自研源码编辑器聚焦（`focused` 由视图每帧按 canvas 焦点写入）。
+    /// 选区命令的前提:自研源码编辑器本帧可见且聚焦，且不在翻译只读冻结期。
     fn editor_target(&self) -> Option<Range<usize>> {
-        self.source_editor
-            .focused
+        (self.source_editor.focused && !self.running && !self.source_editor.readonly)
             .then(|| self.source_editor.cursor.selection())
     }
 
@@ -97,7 +96,7 @@ impl App {
     ///
     /// 独立于全文批次:不冻结编辑器、不写块缓存;同一时刻只跑一个选区翻译。
     pub(crate) fn translate_selection(&mut self, ui: &mut Ui<'_>) {
-        if self.running || self.selection_rx.is_some() {
+        if self.running || self.selection_rx.is_some() || !self.source_editor.focused {
             return;
         }
         let selection = self.source_editor.cursor.selection();
@@ -148,8 +147,8 @@ impl App {
         self.selection_rx = None;
         match result {
             Ok(translation) => {
-                // 等待期间文档编辑过(含等长编辑):偏移已不可信,丢弃(静默;原文未被触碰)。
-                if self.editor != content_snapshot {
+                // 等待期间文档编辑过(含等长编辑)或全文翻译进入只读冻结:丢弃(静默;原文未被触碰)。
+                if self.editor != content_snapshot || self.running {
                     return;
                 }
                 let at = if self.editor.is_char_boundary(tail) {
@@ -329,6 +328,66 @@ mod tests {
             app.selection_rx.is_none(),
             "an inflight selection translation must not survive clear_document"
         );
+    }
+
+    #[test]
+    fn write_commands_require_visible_focus_and_are_blocked_while_running() {
+        let mut app = crate::app::App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        app.editor = "Hello".to_owned();
+        app.saved_text = "Hello".to_owned();
+        app.source_editor.select(0..5);
+        // 没有可见焦点（如切到预览/主页残留焦点）：写命令不生效。
+        app.source_editor.focused = false;
+        app.toggle_selection_wrap("**");
+        app.insert_selection_link();
+        assert_eq!(app.editor, "Hello");
+
+        // 翻译只读冻结期：即使有焦点也不能改文档。
+        app.source_editor.focused = true;
+        app.running = true;
+        app.source_editor.readonly = true;
+        app.toggle_selection_wrap("**");
+        app.insert_selection_link();
+        assert_eq!(app.editor, "Hello");
+        assert!(!app.dirty);
+
+        app.running = false;
+        app.source_editor.readonly = false;
+        app.toggle_selection_wrap("**");
+        assert_eq!(app.editor, "**Hello**");
+    }
+
+    #[test]
+    fn selection_translation_is_dropped_when_full_translation_starts() {
+        let mut app = crate::app::App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        app.editor = "Hello".to_owned();
+        app.saved_text = "Hello".to_owned();
+        app.running = true;
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.selection_rx = Some(rx);
+        tx.send((5, "Hello".to_owned(), Ok("你好".to_owned())))
+            .expect("send");
+        app.poll_selection();
+        assert_eq!(
+            app.editor, "Hello",
+            "readonly freeze must drop in-flight insert"
+        );
+        assert!(!app.dirty);
+        assert!(app.selection_rx.is_none());
     }
 
     #[test]

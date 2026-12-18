@@ -55,10 +55,10 @@ impl From<&Entry> for GalleryEntry {
     }
 }
 
-/// 渲染完成后把卡片放回缓存（目录 / 扫描代次 / 语言 / 构建时刻）。
-pub(crate) fn store_cards(app: &mut App, cards: Vec<Card>, now: f64) {
+/// 渲染完成后把卡片放回缓存（目录 / 扫描代次 / 语言）。
+pub(crate) fn store_cards(app: &mut App, cards: Vec<Card>) {
     if let Some(dir) = current_dir(app) {
-        app.gallery_cards = Some((dir, app.scan_epoch, aimio_i18n::locale(), now, cards));
+        app.gallery_cards = Some((dir, app.scan_epoch, aimio_i18n::locale(), cards));
     }
 }
 

@@ -2,58 +2,59 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-18（会话主题：**Q-158 模型目录懒加载 + 宫格缩略图按目录按需加载**——已所有者实机验收通过（内存占用明显减少），已重建安装版；0.1.0 未升）
+- 更新：2026-12-18（会话主题：**全仓健康审计 20 + Q-159 修复全部 10 项**——AI 侧完成，待所有者验收）
 
 ## 当前状态（对照 roadmap 看板）
 
-- 治理级别：T2（标准）· 模板版本：v2.1。Phase-1~9 已验收；Phase-8 核心切片已验收；Q-155~Q-157 已验收。
-- **Q-158 模型目录懒加载 + 宫格缩略图按目录按需加载（2026-12-18 已所有者实机验收通过）**：
-  - 验收：所有者实机验证通过（内存占用已减少很多）；验收后按规则重建安装版
-    `dist/aimio-md-0.1.0-setup.exe`（6,685,452 字节；0.1.0 未升；`cargo build --release -p aimio --locked`
-    + `ISCC.exe installer\aimio-md.iss`）。
-  - 模型目录：`App::new` 不再读 `models-dev.json`（原常驻约 9 MB / 解析峰值约 31 MB）；`render_models`
-    触发 `ensure_catalog_loaded` 后台读本地缓存（复用 `Slot::Catalog` 通道）；`settings_probe::poll` 在非
-    「设置→模型」时释放（`catalog_loaded` 复位）；`boot::offscreen` 将目录视为已处理=空，不读真实缓存。
-  - 缩略图：`ThumbStore` 绑定当前宫格目录（仅资料库内容层 + 宫格视图）；任务顺序 = 根文档（当前排序）→
-    文件夹卡前纸（直接子项当前排序第一份 `.md`）；单篇 64 KiB 前缀、≤128 篇/12 MiB 预算；不再同步解析，
-    未就绪画固定骨架（`thumb/skeleton.rs`），就绪 180ms 交叉淡入（`ui.elapsed` 帧时钟；快照沿用主画面
-    时钟；`reduce_motion` 直接显示）；切目录/离开宫格 `clear_all`（文档 + CodeSession/Math/Mermaid/Remote/
-    ImageCache，generation 取消在途）；删 TTL 续命/递归工作区预取。
-  - 文件夹卡：`Card.front: Option<FolderDoc>` + `Card.layers`（直接 .md 数 ≤3）；背层白卡/假横线草图为纯
-    装饰（种子 = 卡片路径哈希 + 层序号）；删 `folder_docs_from_walk`/`collect_folder_docs`/`app.folder_docs`。
-  - 转场离屏 target：`SNAPSHOT_TARGET` 记最后使用时刻；`view_source` 帧首按真实时间 ≥2 s 释放，每帧
-    `schedule_release_if_retained` 续约 `request_repaint_after`（cpui 定时唤醒仅本帧生效）；连续导航复用。
-  - 工具/自检：`examples/mem_probe.rs`（独立子进程测私有提交/工作集）、`shot` 宫格页默认等 1000ms、
-    `perf_gallery` 先等后台与淡入完成再测稳态。
-  - 验证：`cargo xtask selfcheck --shots --perf` 全通过（fmt/clippy/check/test/check-size/check-secrets；
-    长文 p95 1.7 ms；宫格 steady p50 11.3 / p95 12.5 / max 12.7 ms < 16.7；9 页离屏图 + Aimio-MD 宫格
-    截图目测真实缩略图/文件夹前纸正常）。新增/改写测试见方案 §6。
-  - 内存压力（release `mem_probe -- --all <Aimio-MD 工作区>`）：empty 6.93 MB；Aimio-MD 根
-    宫格 14.89 MB（+7.96；优化前同款离屏对照 36.0–36.8 → 约 −21 MB）；cycle（40+40 文档 × 10 次进出）
-    前/后半中位 growth 0.66 MB（限值 2.5，PASS），离开宫格后 17.44 MB。离屏绝对值≠安装版，真实窗口
-    与 plinth 对照待所有者验收。
-  - 文档：方案 [plans/q-158-gallery-thumb-on-demand.md](docs/design/plans/q-158-gallery-thumb-on-demand.md)
-    §6；`gallery-cards.md` §3.1/§3.3、`q-145` 已标注被取代、architecture/02、roadmap 看板/决策日志、
-    CHANGELOG、pitfalls P-040。
+- 治理级别：T2（标准）· 模板版本：v2.1。Phase-1~9 已验收；Q-154~Q-158 已验收。
+- **Q-159 修复审计 20（2026-12-18 AI 侧完成，待所有者验收）**：
+  - 需求/审计：[research/20](docs/design/research/20-ponytail-audit-2026-12-18.md)；roadmap 看板已建 Q-159 行。
+  - Must：① `aimio-md` 深度上限处用显式工作栈迭代丢弃剩余 mdast 子树（20k 层 blockquote 在 2MiB
+    线程栈不再栈溢出；测试加深到 20k）；② 编辑器编辑清空 layout 时保留 `follow`，下一帧重建排版后再
+    把光标滚入视口（底行输入/长行折行不再盲打，`tests/source_editor.rs` 覆盖）；③ `App::ui` 帧首清
+    `source_editor.focused`，写命令（加粗/代码/链接/选区翻译/查找替换）统一要求本帧可见焦点且
+    `!running && !readonly`，选区翻译在只读期丢弃（隐藏编辑器 Ctrl+B 不改文本的 Harness 测试 + 单测）。
+  - Should：④ `RemoteImages` 的 `ReadyEntry`/`oversized` 记 `px`，显示变宽时按磁盘缓存重解码升级
+    （并修同 URL 字节账/oversized 槽清理）；⑤ 宫格 mtime 校验移到后台线程（`stat_rx` + 1s 节流，
+    UI 只收割过期标记，网络盘不再在 UI 线程每秒 stat）；⑥ 单实例管道空连接/空消息 `continue` 不再
+    退出监听（空连接后再发路径仍到达的测试）；⑦ 删掉 `built_at` 每帧续命导致永不触发的宫格定时/
+    退避/后台重建与 App 两字段（卡片按 `(目录, scan_epoch, locale)` 同步重建；空目录提前保存缓存）；
+    ⑧ 失焦不画光标/IME 预编辑（`paint_caret` 查 `state.focused`）；⑨ 修 probe 测试断言
+    `catalog_rx.is_none()` 并补上述回归测试；⑩ 清 `word_right` 死代码与注释。
+  - Lean：净删宫格死机制约 60 行；0 依赖变化；版本 0.1.0 未升。
+  - 文档：roadmap Q-159、CHANGELOG（Fixed）、research/20 更新记录、pitfall P-041；本卡重写。
+  - 验证（passed）：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings`、
+    `cargo test --workspace --locked`（含新回归测试）、`scripts/check-size`（仅 briefs/tmp 本地提醒）、
+    `scripts/check-secrets`。
+  - 验证（not run）：`cargo xtask selfcheck --shots --perf` 未跑；实机验收未做（待所有者）；安装版
+    未重建（按规则验收通过后再建：`cargo build --release -p aimio --locked` + `ISCC.exe installer\aimio-md.iss`）。
+
+## 上一轮完成了什么
+
+- 全仓健康审计（research/20）：发现 3 Must / 6 Should / 1 Nice + 低危备忘，并落盘登记（提交 `e28decb`）。
+- Q-159 修复全部 10 项并补测试（见上）；`aimio-md` 20k 层解析探针由崩溃转绿；门禁全绿。
+- 既有 Q-158（模型目录懒加载 + 宫格缩略图按目录按需加载）与 Phase-9（自研源码编辑器）保持已验收状态。
 
 ## 下一步（新会话从这里开工）
 
-1. **无待验收任务**；等所有者指派下一轮方向。Q-158 已验收并重建安装版 `dist/aimio-md-0.1.0-setup.exe`
-   （0.1.0 未升）。
-2. 悬挂项（延续）：Phase-8 布局视觉精修/50k 性能实测/阶段报告；图片覆盖精修另行开版；权限门禁/只读模式
-   延后至知识库阶段；多格式查看与显示格式弹窗分类列表；Q-098 CI/更新通道。
-3. 本轮新边界/可顺延：超大目录超过 128 篇/12 MiB 预算的卡片停在骨架（滚动按需再排可记 backlog）；
-   文件夹卡不再显示子目录前纸（按所有者口径只取直接子项第一份）；首次进目录/切目录有明显骨架淡入
-   （如所有者要更短/更快可调 180ms 或减少错峰）。
+1. **待所有者验收 Q-159**。建议实机目测点：编辑器底行连续回车/长行折行是否自动滚动；点侧栏失焦
+   后光标是否消失；切纯预览按 Ctrl+B 是否不再改隐藏源码；翻译运行中右键/替换是否冻结；带远程图
+   文档从分栏切预览是否清晰；宫格/网络盘是否流畅；双击 `.md` 外部转交仍正常。
+2. 验收通过后按规则主动重建安装版（默认不升版本，产物 `dist/aimio-md-0.1.0-setup.exe`），并回填
+   roadmap Q-159 状态与 CHANGELOG；未验收前不动。
+3. 既有悬挂项（延续）：Phase-8 布局视觉精修/50k 性能实测/阶段报告；图片覆盖精修另行开版；权限门禁/
+   只读模式延后至知识库阶段；多格式查看与显示格式弹窗分类列表；Q-098 CI/更新通道。
 
 ## 未决问题 / 已知边界
 
-- Q-158 验收注意：`cargo test --workspace --locked` 首轮并行时既有 `layout::translation_refills_translated_text`
-  因 5s 等待超时失败 1 次；单跑与随后 `selfcheck` 全量通过（既有并行竞态，非本轮引入，待后续查）。
-- 离屏 `boot::offscreen` 将模型目录视为空且不加载（测试稳定）；真实模型目录懒加载行为由
-  `settings_probe::poll` 单测覆盖，首次进入模型页后台读、离开释放。
+- 审计 20 低危备忘（不阻塞验收）：远程下载完成后的解码回填与 data URL 同步解码仍在 UI 线程
+  （roadmap backlog 已登记）；lightbox 非本地/远程/GIF 不补高清（已登记）；本地 PNG/JPEG 先全尺寸
+  解码再缩小，峰值取决于 cpui 格式上限（PNG 64MB / JPEG·WebP 256MB，2 路并发约 512MB）；本地图片
+  按 `max_px` 分键在拖宽窗口/侧栏时每档宽度重起后台解码（可后续量化档位/复用更大缓存）。
 - 既有：Q-156 formats 为空空树提示；外部单文档不进资料库；安装器需 UAC；cpui `ui.image` 转场首帧、
   目录停靠需窗宽 ≥1660、滚轮手感；审计 18 保留项（`==` O(N²)、API key 明文）。
+- 既有测试偶发：`layout::translation_refills_translated_text` 偶发 5s 超时、`gallery::thumb::state::
+  thumbnail_image_area_still_clicks_open_the_document` 偶发失败（roadmap backlog 已登记）。
 
 ## 偏差登记（按 standards/04 §5 自毁式流程）
 
@@ -63,29 +64,23 @@
 
 ## 关键提醒（坑/规范变更/易错点）
 
-- **Q-158 改缩略/宫格前必读**：
-  - 缩略缓存只属当前宫格目录；`prefetch::poll` 负责绑定/清空/有序任务（根文档→文件夹卡前纸）；`ThumbStore::render`
-    只读缓存/画骨架或淡入，**禁止在 render 里同步解析**；切目录/离开宫格清空并 `generation` 取消在途。
-  - 文件夹卡前纸 = 扫描树直接子项里当前排序第一份 `.md`（`GalleryEntry.front/layers`），不递归不读盘；
-    背层用固定草图种子（卡片路径哈希+层序号），不依赖文档；`GalleryEntry::from` 是唯一派生点。
-  - `ThumbLayer { state, params, now, animate }`：`now` 用主画面帧时钟（真实页 `ui.elapsed`，快照沿用
-    `SnapshotState.now`）；`reduce_motion` 直接 progress=1；骨架/真实层始终成对声明保持节点数稳定。
-  - cpui `request_repaint_after` 仅本帧生效：空闲释放/定时器需每帧续约（`snapshot::schedule_release_if_retained`）。
-  - 自检/截图等待：`shot` gallery 页默认 `wait_ms=1000`；`perf_gallery` 先真实等待 600ms 再测稳态；
-    `mem_probe` 子进程用私有提交比较，别在单进程里跨场景比。
-- 模型目录：`App.catalog_loaded` 区分未加载/空；`settings_probe::poll` 非 Models 分区释放；offscreen 视为已处理=空；
-  不要在 `App::new` 加回读缓存。
-- **Phase-9（改源码编辑器必读）**：`Tab` 需 `ui.take_key(Key::Tab)`；`Escape` 走 `ui.clear_focus()`；滚动容器
-  `rect()` 为 0（用 `scroll_metrics`/`available_width`）；文本真源 `App.editor` 走 `editor_replace`/`editor_external_change`；
-  体量：`app.rs` 595/600、`architecture/02` 300/300（加行先压）、`model.rs` ~598、`thumb/state.rs` 366 已重写。
-- **Q-156**：读侧栏/宫格前先 `workspace::filter::ensure_visible(app)`；失效事件 `scan_epoch`/`keep_new_dir`/当前目录；
-  `formats` 空 → 空树提示。
-- **Q-157**：顶栏左上固定动作只允许侧栏开关；添加文件夹只在资料库行尾 `+` 与 Ctrl+Shift+O。
-- **Q-155/Q-154**：外部单文件只走 `boot::apply_startup` 文件分支与 `single_instance`；图片 `Raster.size` 原图、
-  `ImageCache` 键含 `max_px`、lightbox 高清只认本地路径。
-- cpui 隐式 ID（P-032）——条件兄弟元素改后续 ID，占位容器/浮层始终声明；`aimio-md` 树深 256；宽容枚举
-  `aimio-config/src/lenient.rs`；cpui 只在 `aimio-app`；禁 tokio；HTTP 唯一 ureq；原文仅保存写回。
+- **P-041**：递归防护要覆盖构造/转换/使用/**Drop** 四个阶段；深度上限处剩余 mdast 用显式栈丢弃
+  （`node.rs::drop_mdast_iteratively`）。栈溢出不是 panic，`catch_unwind` 拦不住；测试要覆盖真实
+  崩溃规模（2 万层 + 2MiB 线程栈）。
+- 宫格：卡片缓存键 = `(目录, scan_epoch, locale)`，不要每帧刷新构建时刻/加回定时后台重建；
+  `ThumbStore` mtime 校验在后台线程（`prefetch::stat_rx`），`apply_stale_marks` 只删仍匹配旧
+  modified 的条目；空卡片分支 `store_cards` 要在提前 return 前调用。
+- 编辑器：`App::ui` 帧首清 `source_editor.focused`，由源码视图 `handle_input` 当帧重写；所有写命令
+  走 `editor_target()`（要求本帧焦点 + `!running && !readonly`）或显式同样门控；`follow` 在 layout
+  为 None 时不要清（下一帧排版后滚动）；`paint_caret` 只在 `state.focused` 时绘制。
+- 远程图片：`RemoteImages` 条目记录 `px`，显示宽度变大要从磁盘缓存重解码；插入/替换 Ready 要
+  正确扣旧字节、清同 URL 的 oversized 槽。
+- 单实例：`listen_loop` 空消息/坏连接只忽略继续监听，不能退出线程（测试不再用空消息当退出开关）。
+- Q-158/Phase-9 延续：缩略缓存只属当前宫格目录（`prefetch::poll` 绑定/清空/有序任务；`ThumbStore::render`
+  禁止同步解析）；模型目录懒加载（`catalog_loaded` 区分未加载/空，离开模型页释放，`App::new` 不读缓存）；
+  Tab 需 `ui.take_key(Key::Tab)`，Escape `ui.clear_focus()`，文本真源 `App.editor` 走 `editor_replace`/
+  `editor_external_change`；Q-156 读侧栏/宫格前 `filter::ensure_visible(app)`。
 - 门禁：`cargo fmt --all`、`clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace --locked`、
   Git Bash `...\Git\bin\bash.exe` 跑 `scripts/check-size` / `check-secrets`、`cargo xtask selfcheck [--perf] [--shots]`。
-- 收尾三件套：重写 CONTEXT + 沉淀 pitfalls + check-size/check-secrets；提交在门禁全连后主动执行；推送/发布/改设置
-  须所有者明确要求。桌面 `Start-Aimio-Dev.bat`（先 cargo build；运行中 exe 锁二进制，重启前先关窗口）。
+- 收尾三件套：重写 CONTEXT + 沉淀 pitfalls + check-size/check-secrets；提交在门禁全连后主动执行；推送/发布/
+  改设置须所有者明确要求；安装版在所有者验收后主动构建（默认不升版本）。桌面 `Start-Aimio-Dev.bat`。

@@ -293,8 +293,10 @@ mod platform {
                 DisconnectNamedPipe(handle);
                 CloseHandle(handle);
             }
+            // 空连接/空消息只是坏客户端（如第二实例连上后崩在写之前）：继续监听，
+            // 不能退出线程，否则本次会话剩余的文件转交全部失效（审计 20·6）。
             match String::from_utf8(data) {
-                Ok(message) if message.is_empty() => break,
+                Ok(message) if message.is_empty() => {}
                 Ok(message) => on_message(message),
                 Err(_) => {}
             }
@@ -344,17 +346,16 @@ mod platform {
         }
 
         #[test]
-        fn a_path_sent_over_the_pipe_reaches_the_listener() {
+        fn a_path_sent_over_the_pipe_reaches_the_listener_and_survives_empty_connections() {
             let pipe = format!(r"\\.\pipe\Aimio-MD-test-{}-ipc", std::process::id());
             let (tx, rx) = mpsc::channel();
-            let listener = {
-                let pipe = pipe.clone();
-                std::thread::spawn(move || {
-                    listen_loop(&pipe, |message| {
-                        let _ = tx.send(message);
-                    });
-                })
-            };
+            // 监听线程常驻（管道循环），测试进程退出时随之结束；进程内唯一管道名。
+            let listener_pipe = pipe.clone();
+            std::thread::spawn(move || {
+                listen_loop(&listener_pipe, |message| {
+                    let _ = tx.send(message);
+                });
+            });
             let path = r"C:\tmp\笔记.md";
             assert!(send_message(&pipe, path), "listener must be reachable");
             assert_eq!(
@@ -362,9 +363,45 @@ mod platform {
                 path,
                 "transferred path arrives intact"
             );
-            // 空消息让测试监听线程收尾退出。
-            let _ = send_message(&pipe, "");
-            listener.join().unwrap();
+
+            // 一个连上管道却不写数据就关闭的坏客户端：监听线程必须继续工作。
+            let name = wide(&pipe);
+            let mut raw = std::ptr::null_mut();
+            for _ in 0..SEND_ATTEMPTS {
+                raw = unsafe {
+                    CreateFileW(
+                        name.as_ptr(),
+                        FILE_GENERIC_WRITE,
+                        0,
+                        std::ptr::null_mut(),
+                        OPEN_EXISTING,
+                        FILE_ATTRIBUTE_NORMAL,
+                        std::ptr::null_mut(),
+                    )
+                };
+                if !raw.is_null() && raw as isize != INVALID_HANDLE_VALUE {
+                    break;
+                }
+                std::thread::sleep(SEND_RETRY);
+            }
+            assert!(
+                !raw.is_null() && raw as isize != INVALID_HANDLE_VALUE,
+                "raw probe connection"
+            );
+            unsafe {
+                CloseHandle(raw);
+            }
+
+            let second = r"C:\tmp\after-empty.md";
+            assert!(
+                send_message(&pipe, second),
+                "listener must stay alive after an empty connection"
+            );
+            assert_eq!(
+                rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+                second,
+                "a later path still arrives"
+            );
         }
     }
 }

@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
-use std::time::{Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use cpui::Ui;
 
@@ -26,6 +26,8 @@ use super::state::{
 
 /// 后台线程每批回传的文档数（解析结果由 UI 帧首收割写入缓存）。
 const BATCH: usize = 4;
+/// mtime 校验节流（审计 16·14）；校验本身在后台线程做（审计 20·5）。
+const STAT_INTERVAL: Duration = Duration::from_secs(1);
 
 pub(super) struct PrefetchedDoc {
     pub(super) path: PathBuf,
@@ -38,6 +40,9 @@ pub(super) enum PrefetchUpdate {
     Done,
 }
 
+/// 后台 mtime 校验回传的过期标记：(路径, 校验时的旧 modified)。
+type StatMarks = Vec<(PathBuf, Option<SystemTime>)>;
+
 #[derive(Default)]
 pub(super) struct PrefetchState {
     pub(super) rx: Option<Receiver<PrefetchUpdate>>,
@@ -48,6 +53,9 @@ pub(super) struct PrefetchState {
     pub(super) inflight: HashSet<PathBuf>,
     /// 任务列表对应的 (激活目录, scan_epoch)；未计算过为 None。
     pub(super) key: Option<(Option<PathBuf>, u64)>,
+    /// 后台 mtime 校验在途结果（只回传变化/消失的 (路径, 旧 modified)）。
+    stat_rx: Option<Receiver<StatMarks>>,
+    last_stat: Option<Instant>,
 }
 
 impl PrefetchState {
@@ -58,6 +66,8 @@ impl PrefetchState {
         self.inflight.clear();
         self.tasks.clear();
         self.key = None;
+        self.stat_rx = None;
+        self.last_stat = None;
     }
 }
 
@@ -129,10 +139,9 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
         }
     }
 
-    // 4) 节流校验已缓存文档 mtime；变化/消失的移除后由缺失检查重新排队。
-    if !tasks.is_empty() {
-        store.prune_stale(&tasks, Instant::now());
-    }
+    // 4) 后台节流校验已缓存文档 mtime；变化/消失的移除后由缺失检查重新排队（审计 20·5）。
+    harvest_stat_checks(&mut store);
+    schedule_stat_check(&mut store, &tasks, ui.waker());
 
     // 5) 启动缺失任务（同一时刻只有一个后台线程；切目录/任务变更已由 generation 取消旧线程）。
     if store.prefetch.rx.is_none() {
@@ -192,6 +201,58 @@ fn dir_tasks(app: &App, dir: &Path) -> Vec<PathBuf> {
         tasks.push(path);
     }
     tasks
+}
+
+/// 收割后台 mtime 校验完成的旧条目标记，应用到缓存（只删仍匹配旧 modified 的）。
+fn harvest_stat_checks(store: &mut ThumbStore) {
+    let Some(rx) = store.prefetch.stat_rx.take() else {
+        return;
+    };
+    match rx.try_recv() {
+        Ok(stale) => store.apply_stale_marks(stale),
+        Err(TryRecvError::Empty) => store.prefetch.stat_rx = Some(rx),
+        Err(TryRecvError::Disconnected) => {}
+    }
+}
+
+/// 每秒一次在后台线程 stat 当前任务里的已缓存文档；UI 线程只收发结果（审计 20·5）。
+fn schedule_stat_check(store: &mut ThumbStore, tasks: &[PathBuf], waker: cpui::Waker) {
+    if tasks.is_empty() || store.prefetch.stat_rx.is_some() {
+        return;
+    }
+    let now = Instant::now();
+    if store
+        .prefetch
+        .last_stat
+        .is_some_and(|at| now.duration_since(at) < STAT_INTERVAL)
+    {
+        return;
+    }
+    let marks = store.stat_marks(tasks);
+    if marks.is_empty() {
+        return;
+    }
+    store.prefetch.last_stat = Some(now);
+    let generation = Arc::clone(&store.prefetch.generation);
+    let token = generation.load(Ordering::Relaxed);
+    let (tx, rx) = mpsc::channel();
+    store.prefetch.stat_rx = Some(rx);
+    std::thread::spawn(move || {
+        let mut stale: StatMarks = Vec::new();
+        for (path, old) in marks {
+            if generation.load(Ordering::Relaxed) != token {
+                return;
+            }
+            let modified = std::fs::metadata(&path)
+                .and_then(|meta| meta.modified())
+                .ok();
+            if modified != old {
+                stale.push((path, old));
+            }
+        }
+        let _ = tx.send(stale);
+        waker.wake();
+    });
 }
 
 fn start_prefetch(store: &mut ThumbStore, tasks: Vec<PathBuf>, waker: cpui::Waker) {

@@ -168,6 +168,9 @@ impl Node {
         if depth > MAX_TREE_DEPTH {
             // 折叠为叶子：渲染侧 md_view 有 `_ =>` 通配臂，翻译侧 unit.rs 把
             // Other 当原文保留，两侧都承接得住；原文内容不受影响（按 range 切片）。
+            // 剩余 mdast 子树用显式栈拆掉再 drop——直接丢弃会递归释放数万层子节点，
+            // 2MiB 后台线程栈照样溢出（审计 20·1）。
+            drop_mdast_iteratively(node);
             return Node {
                 kind: NodeKind::Other,
                 range,
@@ -296,6 +299,16 @@ impl Node {
 /// AST 树深上限（审计 18·1）：正常文档远低于此值；超过的子树折叠为 `Other` 叶子。
 /// 折叠阈值同时约束递归 drop 的栈开销。
 const MAX_TREE_DEPTH: usize = 256;
+
+/// 用显式工作栈逐层取走子节点并丢弃，避免深 mdast 子树递归 Drop 溢出（审计 20·1）。
+fn drop_mdast_iteratively(root: mdast::Node) {
+    let mut stack = vec![root];
+    while let Some(mut node) = stack.pop() {
+        if let Some(children) = node.children_mut() {
+            stack.append(children);
+        }
+    }
+}
 
 /// 展平的行内片段：可切分的 `Text` 拆成文本区间与 `==` 标记；其余节点保持原样。
 enum Atom {

@@ -1,42 +1,21 @@
-//! 宫格周期刷新(审计 13·28):过期卡片续用 + 后台线程全量重建,落地帧替换。
+//! 宫格卡片缓存 + 缩略图按当前目录按需加载的帧首入口。
 //!
-//! 此前缓存过期后在**渲染帧内**同步重建,大目录上每秒一次几十毫秒的帧尖刺;
-//! 现在过期后 stale-while-revalidate:先返回旧卡,后台线程做纯 IO(目录纸源),
-//! 帧首 [`poll_rebuild`] 收割落地。卡片缩略正文由 `gallery/thumb/` 按需
-//! 从磁盘解析渲染(Phase-7:旧文件头文本缩略链路已移除)。
-
-use std::path::PathBuf;
+//! 卡片数据全部派生自可见扫描树（纯内存、无 I/O），按 `(目录, scan_epoch, 语言)`
+//! 缓存、键变时同步重建——不再有 1s 定时刷新/退避/后台线程（审计 20·7：旧实现的
+//! `built_at` 每帧被 `store_cards` 续命导致那套机制永远不触发，而卡片已是纯内存派生）。
 
 use crate::app::App;
-use crate::gallery::data::{Card, GalleryEntry, card_data, current_dir, entries_for, store_cards};
+use crate::gallery::data::{Card, card_data, current_dir, entries_for, store_cards};
 
-/// 卡片列表刷新间隔：文件内容变化不必每帧 stat，1 秒一次足够。
-const CARD_REFRESH_SECS: f64 = 1.0;
-
-/// 刷新间隔退避（审计 18·12）：重建结果连续无变化时 1s→2s→…→16s 封顶——
-/// 稳态停在宫格页不再每秒 spawn 一轮全量 walk（网络盘上每轮多次 RTT 的持续 IO）。
-/// 目录 / 代次 / 语言一变即回到 1s。
-fn refresh_backoff(idle_rebuilds: u32) -> f64 {
-    CARD_REFRESH_SECS * (1u32 << idle_rebuilds.min(4)) as f64
-}
-
-/// 一次后台重建的落地结果:`(目录, 扫描代次, 语言, 卡片)`。
-pub(crate) type RebuildResult = (PathBuf, u64, aimio_i18n::Locale, Vec<Card>);
-
-/// 取当前目录的卡片；命中缓存直接复用，避免每帧 stat 与重建。
-///
-/// 缓存过期后不再在渲染帧内同步全量重建（大目录上每秒一次几十毫秒的帧尖刺，
-/// 审计 13·28）：有过期卡片就**续用**并发起后台重建，落地帧首替换；无卡片可
-/// 续用（首次进目录 / 换目录 / 换语言）才同步构建一次。
-pub(crate) fn cards_for(app: &mut App, now: f64, waker: cpui::Waker) -> Vec<Card> {
+/// 取当前目录的卡片：键命中直接复用缓存，否则同步重建并写回。
+pub(crate) fn cards_for(app: &mut App) -> Vec<Card> {
     crate::workspace::filter::ensure_visible(app);
     let dir = current_dir(app);
     let fresh = match &app.gallery_cards {
-        Some((cached_dir, epoch, locale, built_at, _)) => {
+        Some((cached_dir, epoch, locale, _)) => {
             Some(cached_dir.as_path()) == dir.as_deref()
                 && *epoch == app.scan_epoch
                 && *locale == aimio_i18n::locale()
-                && now - *built_at < refresh_backoff(app.gallery_idle_rebuilds)
         }
         None => false,
     };
@@ -44,86 +23,45 @@ pub(crate) fn cards_for(app: &mut App, now: f64, waker: cpui::Waker) -> Vec<Card
         return app
             .gallery_cards
             .take()
-            .map(|(_, _, _, _, cards)| cards)
+            .map(|(_, _, _, cards)| cards)
             .unwrap_or_default();
     }
-    let stale = app.gallery_cards.take().map(|(_, _, _, _, cards)| cards);
-    // 后台重建单在途;目录 / 代次 / 语言在 spawn 与落地两处校验,不匹配的结果丢弃。
-    // stale 基准随通道携带:落地时比对是否「无变化」驱动退避(审计 18·12)。
-    if app.gallery_rebuild_rx.is_none()
-        && let Some(dir) = dir
-    {
-        let entries = entries_for(app);
-        let (epoch, locale) = (app.scan_epoch, aimio_i18n::locale());
-        let (tx, rx) = std::sync::mpsc::channel::<RebuildResult>();
-        let baseline = stale.clone().unwrap_or_default();
-        std::thread::spawn(move || {
-            let cards = rebuild_cards_offline(&entries);
-            let _ = tx.send((dir, epoch, locale, cards));
-            waker.wake();
-        });
-        app.gallery_rebuild_rx = Some((rx, baseline));
-    }
-    match stale {
-        Some(cards) => cards,
-        None => {
-            // 冷启动:同步构建一次(首帧一次性成本;周期刷新都走后台)。
-            let cards = {
-                let entries = entries_for(app);
-                entries.iter().map(card_data).collect()
-            };
-            store_cards(app, cards, now);
-            app.gallery_cards
-                .take()
-                .map(|(_, _, _, _, cards)| cards)
-                .unwrap_or_default()
-        }
-    }
+    let cards: Vec<Card> = entries_for(app).iter().map(card_data).collect();
+    store_cards(app, cards);
+    app.gallery_cards
+        .take()
+        .map(|(_, _, _, cards)| cards)
+        .unwrap_or_default()
 }
 
-/// 帧首收割后台重建结果 + 缩略图按当前目录按需加载（Q-158）。
+/// 帧首收割缩略图按当前目录按需加载（Q-158）。
 pub(crate) fn poll_rebuild(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    let now = ui.elapsed().as_secs_f64();
     crate::gallery::thumb::prefetch::poll(app, ui);
-    poll_cards(app, now);
 }
 
-/// 收割后台重建结果:目录 / 扫描代次 / 语言仍匹配才替换缓存;线程异常退出
-/// 自愈释放通道(不卡后续重建)。
-fn poll_cards(app: &mut App, now: f64) {
-    let Some((rx, _)) = app.gallery_rebuild_rx.as_ref() else {
-        return;
-    };
-    match rx.try_recv() {
-        Ok((dir, epoch, locale, cards)) => {
-            // take 掉整个 tuple(通道 + 续用基准);Ok 分支才需要基准做退避比较。
-            let baseline = app
-                .gallery_rebuild_rx
-                .take()
-                .map(|(_, baseline)| baseline)
-                .unwrap_or_default();
-            if Some(&dir) == current_dir(app).as_ref()
-                && epoch == app.scan_epoch
-                && locale == aimio_i18n::locale()
-            {
-                // 与续用基准一致 = 本轮无变化：退避加档；有变化回 1s（审计 18·12）。
-                // 冷启动（无基准）视作有变化。
-                app.gallery_idle_rebuilds = if !baseline.is_empty() && baseline == cards {
-                    app.gallery_idle_rebuilds.saturating_add(1)
-                } else {
-                    0
-                };
-                app.gallery_cards = Some((dir, epoch, locale, now, cards));
-            }
-        }
-        Err(std::sync::mpsc::TryRecvError::Empty) => {}
-        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-            app.gallery_rebuild_rx = None;
-        }
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn empty_gallery_keeps_its_card_cache_between_frames() {
+        let root = std::env::temp_dir().join(format!(
+            "aimio-empty-gallery-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).expect("temp dir");
+        let mut harness = cpui_test::Harness::with(
+            cpui_test::Setup::new().size(900, 700),
+            crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+        );
+        harness.settle();
+        harness.frame();
+        assert!(
+            harness.app.gallery_cards.is_some(),
+            "empty directory cards must stay cached between frames (audit 20.7)"
+        );
+        std::fs::remove_dir_all(&root).ok();
     }
-}
-
-/// 后台重建：卡片数据全部派生自扫描树（纯内存、无 I/O），与 `card_data` 同语义。
-fn rebuild_cards_offline(entries: &[GalleryEntry]) -> Vec<Card> {
-    entries.iter().map(card_data).collect()
 }

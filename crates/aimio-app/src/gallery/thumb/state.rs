@@ -8,7 +8,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 use cpui::{IconName, Rect, Ui};
 
@@ -31,8 +31,6 @@ pub(crate) const PREFIX_BYTES: usize = 64 * 1024;
 pub(crate) const DOC_FIXED_BYTES: usize = 2048;
 /// 就绪后的交叉淡化时长（Q-158）。
 pub(crate) const REVEAL: Duration = Duration::from_millis(180);
-/// mtime 校验节流（审计 16·14）。
-const STAT_INTERVAL: Duration = Duration::from_secs(1);
 
 struct CachedDoc {
     modified: Option<SystemTime>,
@@ -57,7 +55,6 @@ pub(crate) struct ThumbStore {
     docs: HashMap<PathBuf, CachedDoc>,
     total_bytes: usize,
     pub(super) prefetch: super::prefetch::PrefetchState,
-    pub(super) last_stat: Option<Instant>,
     session: CodeSession,
     math: MathCache,
     mermaid: MermaidCache,
@@ -238,30 +235,28 @@ impl ThumbStore {
         self.total_bytes = self.total_bytes.saturating_sub(removed);
     }
 
-    /// 节流校验已缓存文档 mtime；变化/消失的移除，由下一帧任务重排重新加载。
-    pub(super) fn prune_stale(&mut self, tasks: &[PathBuf], now: Instant) {
-        let due = self
-            .last_stat
-            .is_none_or(|at| now.duration_since(at) >= STAT_INTERVAL);
-        if !due {
-            return;
-        }
-        self.last_stat = Some(now);
-        let stale: Vec<PathBuf> = tasks
+    /// 供后台 mtime 校验的缓存快照（路径 + 当前记录的 modified）。
+    pub(super) fn stat_marks(&self, tasks: &[PathBuf]) -> Vec<(PathBuf, Option<SystemTime>)> {
+        tasks
             .iter()
-            .filter(|path| {
-                let Some(cached) = self.docs.get(path.as_path()) else {
-                    return false;
-                };
-                let modified = std::fs::metadata(path)
-                    .and_then(|meta| meta.modified())
-                    .ok();
-                modified != cached.modified
+            .filter_map(|path| {
+                self.docs
+                    .get(path.as_path())
+                    .map(|cached| (path.clone(), cached.modified))
             })
-            .cloned()
-            .collect();
-        for path in stale {
-            self.remove_doc(&path);
+            .collect()
+    }
+
+    /// 应用后台校验结果：只有缓存记录仍与校验时的旧值一致才移除（审计 20·5）。
+    pub(super) fn apply_stale_marks(&mut self, stale: Vec<(PathBuf, Option<SystemTime>)>) {
+        for (path, old) in stale {
+            if self
+                .docs
+                .get(&path)
+                .is_some_and(|cached| cached.modified == old)
+            {
+                self.remove_doc(&path);
+            }
         }
     }
 
@@ -286,7 +281,6 @@ impl ThumbStore {
         self.docs.clear();
         self.docs.shrink_to_fit();
         self.total_bytes = 0;
-        self.last_stat = None;
         self.session = CodeSession::default();
         self.math = MathCache::default();
         self.mermaid = MermaidCache::default();

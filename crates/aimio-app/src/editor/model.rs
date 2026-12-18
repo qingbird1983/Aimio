@@ -512,7 +512,7 @@ impl EditorState {
     }
 }
 
-/// 前后字符边界（按 Unicode 标量值；组合字符边界归到前一簇，够用）。
+/// 前后字符边界（按 Unicode 标量边界；不额外拆/合组合字符簇）。
 pub(crate) fn prev_boundary(text: &str, pos: usize) -> usize {
     let pos = clamp_pos(text, pos);
     if pos == 0 {
@@ -571,14 +571,11 @@ pub(crate) fn word_left(text: &str, pos: usize) -> usize {
 
 pub(crate) fn word_right(text: &str, pos: usize) -> usize {
     let mut pos = clamp_pos(text, pos);
-    let mut chars = text[pos..].chars();
-    while let Some(ch) = chars.next() {
+    for ch in text[pos..].chars() {
+        pos += ch.len_utf8();
         if !ch.is_whitespace() {
-            pos += ch.len_utf8();
             break;
         }
-        pos += ch.len_utf8();
-        let _ = chars.clone();
     }
     let rest = &text[pos..];
     let Some(class) = rest.chars().next().map(word_class).filter(|&c| c != 0) else {

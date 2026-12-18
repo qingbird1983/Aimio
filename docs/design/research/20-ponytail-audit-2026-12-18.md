@@ -200,3 +200,4 @@ Not checked: `aimio-translate` / `aimio-config` / `aimio-update` / `aimio-md` �
 ## 更新记录
 
 - 2026-12-18:初稿(全仓深审新代码 + 上轮修复抽验 + 深层嵌套解析运行探针;发现清单供建 Q 行认领)。
+- 2026-12-18:Q-159 修复全部 10 项并补回归测试（见 roadmap Q-159 / CHANGELOG）；原结论冻结不改。

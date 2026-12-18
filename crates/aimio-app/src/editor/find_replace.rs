@@ -83,6 +83,9 @@ impl App {
 
     /// 替换当前命中(独立撤销步);随后命中列表下一帧重算。
     pub(crate) fn replace_current(&mut self) {
+        if self.running || self.source_editor.readonly {
+            return;
+        }
         let Some(range) = self.find.matches.get(self.find.current).cloned() else {
             return;
         };
@@ -92,6 +95,9 @@ impl App {
 
     /// 全部替换:一组编辑一步撤销;命中列表下一帧按新内容重算。
     pub(crate) fn replace_all(&mut self) {
+        if self.running || self.source_editor.readonly {
+            return;
+        }
         let replacement = self.find.replacement.clone();
         let edits: Vec<TextEdit> = self
             .find
@@ -307,6 +313,35 @@ mod tests {
         // 模拟替换掉后一处：内容变了，旧范围不能继续用于下一次替换。
         sync_matches(&mut state, "foo bar");
         assert_eq!(state.matches, vec![0..3]);
+    }
+
+    #[test]
+    fn replace_commands_respect_the_translation_readonly_freeze() {
+        let mut app = crate::app::App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        app.editor = "foo foo".to_owned();
+        app.saved_text = "foo foo".to_owned();
+        app.find.query = "foo".to_owned();
+        app.find.replacement = "bar".to_owned();
+        sync_matches(&mut app.find, &app.editor);
+        app.running = true;
+        app.source_editor.readonly = true;
+        app.replace_current();
+        app.replace_all();
+        assert_eq!(app.editor, "foo foo", "readonly freeze blocks replacements");
+        assert!(!app.dirty);
+
+        app.running = false;
+        app.source_editor.readonly = false;
+        sync_matches(&mut app.find, &app.editor);
+        app.replace_all();
+        assert_eq!(app.editor, "bar bar");
     }
 
     #[test]

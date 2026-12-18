@@ -454,7 +454,7 @@ mod tests {
 
         poll(&mut app);
 
-        assert!(app.probe_rx.is_none(), "dead channel must be released");
+        assert!(app.catalog_rx.is_none(), "dead channel must be released");
         assert!(
             !app.catalog_loading,
             "the catalog refresh button must not stay disabled forever"

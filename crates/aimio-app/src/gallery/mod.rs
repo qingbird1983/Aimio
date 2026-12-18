@@ -86,8 +86,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     ui.column().w_fill().h_fill().children(|ui| {
         let dir_count = app.dir_count();
         let elapsed = ui.elapsed();
-        let now = elapsed.as_secs_f64();
-        let cards = cards_for(app, now, ui.waker());
+        let cards = cards_for(app);
         let reduced = app.config.reduce_motion;
         let mut open: Option<(bool, PathBuf)> = None;
         let mut actions: Vec<MenuAction> = Vec::new();
@@ -120,6 +119,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 app.open_settings();
                 app.settings_section = crate::settings::Section::Display;
             }
+            store_cards(app, cards);
             return;
         }
 
@@ -308,7 +308,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         if frame.moving {
             ui.request_repaint();
         }
-        store_cards(app, cards, now);
+        store_cards(app, cards);
 
         match open {
             Some((true, dir)) => {

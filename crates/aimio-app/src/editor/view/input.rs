@@ -374,10 +374,12 @@ pub(crate) fn scroll_caret_into_view(
     if !app.source_editor.follow || view.view_h <= 1.0 {
         return;
     }
-    app.source_editor.follow = false;
+    // 编辑刚把 layout 清空时保留 follow：排版下一帧开头重建后再滚，否则底行
+    // 打字/折行越界后永远不跟光标（审计 20·2）。
     let Some(layout) = app.source_editor.layout.as_ref() else {
         return;
     };
+    app.source_editor.follow = false;
     let row = layout.row_of(app.source_editor.cursor.caret);
     let top = PAD_TOP + row as f32 * view.line_h;
     let bottom = top + view.line_h;

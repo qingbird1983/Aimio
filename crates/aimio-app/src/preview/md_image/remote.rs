@@ -30,6 +30,8 @@ struct ReadyEntry {
     content: ImageContent,
     bytes: usize,
     tick: u64,
+    /// 解码时使用的目标显示宽度；显示变宽且磁盘缓存还在时据此升级重解码（审计 20·4）。
+    px: u32,
 }
 
 enum Entry {
@@ -43,7 +45,7 @@ pub(crate) struct RemoteImages {
     entries: HashMap<String, Entry>,
     bytes: usize,
     tick: u64,
-    oversized: Option<(String, ImageContent)>,
+    oversized: Option<(String, u32, ImageContent)>,
     /// 在飞下载线程数：spawn 前 +1、线程收尾 -1（线程侧持有，条目被清也不泄漏）。
     inflight: Arc<AtomicUsize>,
     /// 因在飞满额被推迟的 URL；下次该 URL 被渲染（仍可见）时按当时余量重试。
@@ -94,15 +96,32 @@ impl RemoteImages {
 
     /// 插入一条解码结果（磁盘缓存命中与下载完成共用）：预算内做 LRU 淘汰，
     /// 单张超预算进 `oversized` 单槽——绝不把同一位图每帧重新解码（审计 16·1）。
-    fn insert_ready(&mut self, url: &str, content: ImageContent) {
-        self.insert_ready_with_budget(url, content, REMOTE_IMAGE_CACHE_BYTES);
+    fn insert_ready(&mut self, url: &str, content: ImageContent, px: u32) {
+        self.insert_ready_with_budget(url, content, px, REMOTE_IMAGE_CACHE_BYTES);
     }
 
-    fn insert_ready_with_budget(&mut self, url: &str, content: ImageContent, budget: usize) {
+    fn insert_ready_with_budget(
+        &mut self,
+        url: &str,
+        content: ImageContent,
+        px: u32,
+        budget: usize,
+    ) {
+        // 同 URL 重解码升级时旧条目（或旧 oversized 槽）先清掉，避免字节账重复计。
+        if let Some(Entry::Ready(old)) = self.entries.remove(url) {
+            self.bytes = self.bytes.saturating_sub(old.bytes);
+        }
         let size = content.bytes();
         if size > budget {
-            self.oversized = Some((url.to_owned(), content));
+            self.oversized = Some((url.to_owned(), px, content));
             return;
+        }
+        if self
+            .oversized
+            .as_ref()
+            .is_some_and(|(key, _, _)| key == url)
+        {
+            self.oversized = None;
         }
         while self.bytes + size > budget
             && let Some(oldest) = self
@@ -128,6 +147,7 @@ impl RemoteImages {
                 content,
                 bytes: size,
                 tick,
+                px,
             }),
         );
     }
@@ -159,7 +179,22 @@ pub(crate) fn render(
 ) {
     // 单张超预算的大图常驻专用槽位：同 URL 命中直接复用，不重复解码。
     let max_px = display_max_px(ui, colors, options);
-    if let Some((cached_key, _)) = &remote.oversized
+    // 显示变宽（切分栏→预览 / 拉宽窗口）而缓存是按更小宽度解码的：从磁盘缓存重解码升级。
+    let needs_upgrade = match remote.entries.get(url) {
+        Some(Entry::Ready(ready)) => ready.px < max_px,
+        _ => false,
+    } || remote
+        .oversized
+        .as_ref()
+        .is_some_and(|(key, px, _)| key == url && *px < max_px);
+    if needs_upgrade
+        && let Some(root) = remote.cache_root.clone()
+        && let Some(bytes) = aimio_update::read_cached_remote_image(&root, url)
+        && let Ok(decoded) = decode::decode_bytes_scaled_raw(&bytes, Some(ScaleTo::Width(max_px)))
+    {
+        remote.insert_ready(url, decoded.into_content(), max_px);
+    }
+    if let Some((cached_key, _, _)) = &remote.oversized
         && cached_key == url
     {
         return render_state(ui, url, alt, colors, remote, options, lightbox, player);
@@ -176,7 +211,7 @@ pub(crate) fn render(
             match decode::decode_bytes_scaled_raw(&bytes, Some(ScaleTo::Width(max_px)))
                 .map(DecodedImage::into_content)
             {
-                Ok(content) => remote.insert_ready(url, content),
+                Ok(content) => remote.insert_ready(url, content, max_px),
                 Err(error) => {
                     // 缓存命中只验大小不验内容（审计 18·8）：解码失败说明文件损坏
                     // （杀软隔离恢复 / 断电残片）——删掉它，下次渲染自然重新下载，
@@ -236,7 +271,7 @@ pub(crate) fn render(
         _ => None,
     };
     match update {
-        Some(Ok(content)) => remote.insert_ready(url, content),
+        Some(Ok(content)) => remote.insert_ready(url, content, max_px),
         Some(Err(reason)) => {
             remote.entries.insert(url.to_owned(), Entry::Failed(reason));
         }
@@ -256,7 +291,7 @@ fn render_state(
     lightbox: &mut Lightbox,
     player: &mut GifPlayer,
 ) {
-    if let Some((cached_key, content)) = &remote.oversized
+    if let Some((cached_key, _, content)) = &remote.oversized
         && cached_key == url
     {
         return draw_content(
@@ -404,15 +439,15 @@ mod tests {
     #[test]
     fn budget_evicts_oldest_ready_entries() {
         let mut remote = RemoteImages::default();
-        remote.insert_ready_with_budget("a", tiny_content(8), 16);
-        remote.insert_ready_with_budget("b", tiny_content(8), 16);
+        remote.insert_ready_with_budget("a", tiny_content(8), 100, 16);
+        remote.insert_ready_with_budget("b", tiny_content(8), 100, 16);
         assert_eq!(remote.entries.len(), 2);
         // 刷新 a 的使用时间，让 b 成为最旧。
         remote.tick += 1;
         if let Some(Entry::Ready(ready)) = remote.entries.get_mut("a") {
             ready.tick = remote.tick;
         }
-        remote.insert_ready_with_budget("c", tiny_content(8), 16);
+        remote.insert_ready_with_budget("c", tiny_content(8), 100, 16);
         assert!(
             !remote.entries.contains_key("b"),
             "oldest entry must be evicted when the budget is full"
@@ -425,15 +460,104 @@ mod tests {
     #[test]
     fn oversized_image_gets_its_own_slot() {
         let mut remote = RemoteImages::default();
-        remote.insert_ready_with_budget("big", tiny_content(32), 16);
+        remote.insert_ready_with_budget("big", tiny_content(32), 100, 16);
         assert!(
-            matches!(&remote.oversized, Some((key, _)) if key == "big"),
+            matches!(&remote.oversized, Some((key, _, _)) if key == "big"),
             "oversized content lives in its own slot"
         );
         assert_eq!(remote.bytes, 0);
         // 再次插入同 URL（模拟下帧缓存命中重走插入路径）不复制第二份。
-        remote.insert_ready_with_budget("big", tiny_content(32), 16);
-        assert_eq!(remote.oversized.as_ref().map(|(_, c)| c.bytes()), Some(32));
+        remote.insert_ready_with_budget("big", tiny_content(32), 100, 16);
+        assert_eq!(
+            remote.oversized.as_ref().map(|(_, _, c)| c.bytes()),
+            Some(32)
+        );
+    }
+
+    /// 审计 20·4：先按窄宽度解码，显示变宽后从磁盘缓存重解码升级到更大像素。
+    #[test]
+    fn remote_image_upgrades_when_display_width_grows() {
+        struct Probe {
+            remote: RemoteImages,
+            lightbox: Lightbox,
+            player: GifPlayer,
+            colors: ReadingStyle,
+            url: String,
+            width: f32,
+        }
+        impl cpui::App for Probe {
+            fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
+                render(
+                    ui,
+                    &self.url,
+                    "alt",
+                    &self.colors,
+                    &mut self.remote,
+                    ImageOptions {
+                        max_width: Some(self.width),
+                        caption: false,
+                        compact: false,
+                    },
+                    &mut self.lightbox,
+                    &mut self.player,
+                );
+            }
+        }
+        let root = std::env::temp_dir().join(format!(
+            "aimio-remote-upgrade-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        let url = "https://example.invalid/hero.png".to_owned();
+        let cache_path = aimio_update::remote_image_cache_path(&root, &url);
+        if let Some(parent) = cache_path.parent() {
+            std::fs::create_dir_all(parent).expect("cache dir");
+        }
+        let rgba = [200u8, 100, 50, 255].repeat(240 * 80);
+        let png = cpui_render::png::encode(240, 80, &rgba);
+        std::fs::write(&cache_path, png).expect("cache png");
+
+        let mut probe = Probe {
+            remote: RemoteImages::default(),
+            lightbox: Lightbox::default(),
+            player: GifPlayer::default(),
+            colors: ReadingStyle::new(false, 16, 1.625),
+            url: url.clone(),
+            width: 60.0,
+        };
+        probe.remote.configure(None, Some(root.clone()));
+        let mut harness = cpui_test::Harness::with(cpui_test::Setup::new().size(320, 240), probe);
+        harness.settle();
+        let first = match harness.app.remote.entries.get(&url) {
+            Some(Entry::Ready(ready)) => {
+                let ImageContent::Bitmap(raster) = &ready.content else {
+                    panic!("expected bitmap");
+                };
+                (ready.px, raster.bitmap().size().0)
+            }
+            Some(Entry::Failed(reason)) => panic!("first render failed: {reason}"),
+            Some(Entry::Pending(_)) => panic!("first render pending"),
+            None => panic!("first render missing entry"),
+        };
+        harness.app.width = 180.0;
+        harness.settle();
+        let second = match harness.app.remote.entries.get(&url) {
+            Some(Entry::Ready(ready)) => {
+                let ImageContent::Bitmap(raster) = &ready.content else {
+                    panic!("expected bitmap");
+                };
+                (ready.px, raster.bitmap().size().0)
+            }
+            _ => panic!("upgraded entry missing"),
+        };
+        assert!(
+            second.0 > first.0 && second.1 > first.1,
+            "wider display must re-decode a larger bitmap: {first:?} -> {second:?}"
+        );
+        std::fs::remove_dir_all(&root).ok();
     }
 
     /// 审计 16·13：在飞线程达到上限时新下载被推迟记录，不无限 spawn；

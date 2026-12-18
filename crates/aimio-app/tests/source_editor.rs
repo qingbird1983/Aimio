@@ -135,6 +135,58 @@ fn selection_commands_wrap_and_unwrap() {
 }
 
 #[test]
+fn shortcuts_do_not_edit_the_hidden_editor_outside_the_source_view() {
+    let (fixture, doc) = common::with_doc("source-hidden", "hello");
+    let mut harness = common::open(
+        "document",
+        Some(doc),
+        Some(fixture.root.clone()),
+        false,
+        (1300, 820),
+    );
+    focus_editor(&mut harness);
+    harness.shortcut(Shortcut::command('a'));
+    // 切到纯预览（编辑器不再渲染）再按加粗：不能改隐藏的源码文本。
+    harness.shortcut(Shortcut::command('3'));
+    harness.settle();
+    assert!(
+        harness.all(Role::MultilineTextInput).is_empty(),
+        "preview-only hides the source editor"
+    );
+    harness.shortcut(Shortcut::command('b'));
+    harness.settle();
+    // 回到源码布局核对文本未被改动。
+    harness.shortcut(Shortcut::command('1'));
+    harness.settle();
+    assert_eq!(editor_value(&harness), "hello");
+}
+
+#[test]
+fn typing_keeps_the_caret_inside_the_viewport() {
+    let text = (0..80).map(|i| format!("line {i}\n")).collect::<String>();
+    let (fixture, doc) = common::with_doc("source-scroll", &text);
+    let mut harness = common::open(
+        "document",
+        Some(doc),
+        Some(fixture.root.clone()),
+        false,
+        (1300, 600),
+    );
+    focus_editor(&mut harness);
+    let before = harness.only(Role::MultilineTextInput).rect();
+    // 连续回车把光标推到视口底之外；滚动跟随后画布整体上移。
+    for _ in 0..60 {
+        harness.key(Key::Enter);
+    }
+    harness.settle();
+    let after = harness.only(Role::MultilineTextInput).rect();
+    assert!(
+        after.y < before.y - 10.0,
+        "typing past the viewport must scroll the editor: before={before:?} after={after:?}"
+    );
+}
+
+#[test]
 fn replace_all_is_one_undo_step() {
     let (fixture, doc) = common::with_doc("source-replace", "foo bar foo\nfoo\n");
     let mut harness = common::open(
