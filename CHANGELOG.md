@@ -397,8 +397,10 @@
 
 ### Fixed
 
-- **修复审计 20 全部发现（2026-12-18，Q-159）**：见
+- **修复审计 20 全部发现（2026-12-18，Q-159，已所有者实机验收）**：见
   [research/20](docs/design/research/20-ponytail-audit-2026-12-18.md)。
+  - 所有者实机验收通过；验收后按规则重建安装版 `dist/aimio-md-0.1.0-setup.exe`
+    （6,685,047 字节；0.1.0 未升；`cargo build --release -p aimio --locked` + `ISCC.exe installer\aimio-md.iss`）。
   - 解析器：`from_mdast` 在深度上限处用显式工作栈迭代丢弃剩余 mdast 子树，补上 20k 层 blockquote 在
     2MiB 栈线程上的栈溢出崩溃（审计 20·1；回归测试加强到 20k 层）；
   - 源码编辑器：编辑清空 layout 时保留 `follow`，排版下一帧重建后再把光标滚入视口（底行输入/长行折行

@@ -2,12 +2,12 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-18（会话主题：**全仓健康审计 20 + Q-159 修复全部 10 项**——AI 侧完成，待所有者验收）
+- 更新：2026-12-18（会话主题：**全仓健康审计 20 + Q-159 修复全部 10 项**——已所有者实机验收通过，已重建安装版）
 
 ## 当前状态（对照 roadmap 看板）
 
-- 治理级别：T2（标准）· 模板版本：v2.1。Phase-1~9 已验收；Q-154~Q-158 已验收。
-- **Q-159 修复审计 20（2026-12-18 AI 侧完成，待所有者验收）**：
+- 治理级别：T2（标准）· 模板版本：v2.1。Phase-1~9 已验收；Q-154~Q-159 已验收。
+- **Q-159 修复审计 20（2026-12-18 已所有者实机验收通过；验收后按规则重建安装版）**：
   - 需求/审计：[research/20](docs/design/research/20-ponytail-audit-2026-12-18.md)；roadmap 看板已建 Q-159 行。
   - Must：① `aimio-md` 深度上限处用显式工作栈迭代丢弃剩余 mdast 子树（20k 层 blockquote 在 2MiB
     线程栈不再栈溢出；测试加深到 20k）；② 编辑器编辑清空 layout 时保留 `follow`，下一帧重建排版后再
@@ -23,27 +23,27 @@
     `catalog_rx.is_none()` 并补上述回归测试；⑩ 清 `word_right` 死代码与注释。
   - Lean：净删宫格死机制约 60 行；0 依赖变化；版本 0.1.0 未升。
   - 文档：roadmap Q-159、CHANGELOG（Fixed）、research/20 更新记录、pitfall P-041；本卡重写。
+  - 验收：所有者实机验收通过（2026-12-18）；验收后按规则重建安装版 `dist/aimio-md-0.1.0-setup.exe`
+    （6,685,047 字节；0.1.0 未升；`cargo build --release -p aimio --locked` + `ISCC.exe installer\aimio-md.iss`）。
   - 验证（passed）：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings`、
     `cargo test --workspace --locked`（含新回归测试）、`scripts/check-size`（仅 briefs/tmp 本地提醒）、
-    `scripts/check-secrets`。
-  - 验证（not run）：`cargo xtask selfcheck --shots --perf` 未跑；实机验收未做（待所有者）；安装版
-    未重建（按规则验收通过后再建：`cargo build --release -p aimio --locked` + `ISCC.exe installer\aimio-md.iss`）。
+    `scripts/check-secrets`、release 构建与安装器编译成功。
+  - 验证（not run）：`cargo xtask selfcheck --shots --perf` 未跑；安装版未实机安装复验。
 
 ## 上一轮完成了什么
 
 - 全仓健康审计（research/20）：发现 3 Must / 6 Should / 1 Nice + 低危备忘，并落盘登记（提交 `e28decb`）。
-- Q-159 修复全部 10 项并补测试（见上）；`aimio-md` 20k 层解析探针由崩溃转绿；门禁全绿。
+- Q-159 修复全部 10 项并补测试（见上）；`aimio-md` 20k 层解析探针由崩溃转绿；门禁全绿；所有者实机
+  验收通过后重建安装版 `dist/aimio-md-0.1.0-setup.exe`（6,685,047 字节）。
 - 既有 Q-158（模型目录懒加载 + 宫格缩略图按目录按需加载）与 Phase-9（自研源码编辑器）保持已验收状态。
 
 ## 下一步（新会话从这里开工）
 
-1. **待所有者验收 Q-159**。建议实机目测点：编辑器底行连续回车/长行折行是否自动滚动；点侧栏失焦
-   后光标是否消失；切纯预览按 Ctrl+B 是否不再改隐藏源码；翻译运行中右键/替换是否冻结；带远程图
-   文档从分栏切预览是否清晰；宫格/网络盘是否流畅；双击 `.md` 外部转交仍正常。
-2. 验收通过后按规则主动重建安装版（默认不升版本，产物 `dist/aimio-md-0.1.0-setup.exe`），并回填
-   roadmap Q-159 状态与 CHANGELOG；未验收前不动。
-3. 既有悬挂项（延续）：Phase-8 布局视觉精修/50k 性能实测/阶段报告；图片覆盖精修另行开版；权限门禁/
+1. **无待验收任务**；等所有者指派下一轮方向。
+2. 既有悬挂项（延续）：Phase-8 布局视觉精修/50k 性能实测/阶段报告；图片覆盖精修另行开版；权限门禁/
    只读模式延后至知识库阶段；多格式查看与显示格式弹窗分类列表；Q-098 CI/更新通道。
+3. 审计 20 低危备忘（不阻塞）：远程下载完成后的解码回填与 data URL 同步解码仍在 UI 线程；lightbox
+   非本地/远程/GIF 不补高清；本地图片按 `max_px` 分键在拖宽窗口时每档重起后台解码（可后续量化档位）。
 
 ## 未决问题 / 已知边界
 
