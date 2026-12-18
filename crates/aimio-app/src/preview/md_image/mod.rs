@@ -490,13 +490,15 @@ pub(crate) fn render_placeholder(
     compact: bool,
 ) {
     let z = colors.typo.body.size / 16.;
+    let default_icon = ui.theme().font_size + 2.0;
+    let default_ink = ui.theme().foreground;
     if compact {
         ui.column().gap(2. * z).children(|ui| {
             // 缩略静态：占位图标按同一比例缩放；普通模式保持默认图标尺寸。
             if colors.still {
-                let _ = ui.icon(IconName::FileImage).size(16. * z);
+                crate::ui::icons::icon(ui, IconName::FileImage, 16. * z, default_ink);
             } else {
-                let _ = ui.icon(IconName::FileImage);
+                crate::ui::icons::icon(ui, IconName::FileImage, default_icon, default_ink);
             }
             if let Some(message) = message {
                 ui.text(message)
@@ -517,9 +519,9 @@ pub(crate) fn render_placeholder(
         .children(|ui| {
             ui.row().gap(6. * z).children(|ui| {
                 if colors.still {
-                    let _ = ui.icon(IconName::FileImage).size(16. * z);
+                    crate::ui::icons::icon(ui, IconName::FileImage, 16. * z, default_ink);
                 } else {
-                    let _ = ui.icon(IconName::FileImage);
+                    crate::ui::icons::icon(ui, IconName::FileImage, default_icon, default_ink);
                 }
                 ui.text(format!(
                     "{}({url})",

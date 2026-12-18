@@ -392,9 +392,12 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>, max_width: f32) {
         .children(|ui| {
             for (index, (label, dir)) in trail.iter().enumerate() {
                 if index > 0 {
-                    ui.icon(IconName::ChevronRight)
-                        .size(crate::ui::tokens::ICON_SM)
-                        .text_color(chevron);
+                    crate::ui::icons::icon(
+                        ui,
+                        IconName::ChevronRight,
+                        crate::ui::tokens::ICON_SM,
+                        chevron,
+                    );
                 }
                 if index == last {
                     // 当前文件名:加深但不高亮、不加粗。
@@ -520,7 +523,7 @@ fn control_button(ui: &mut cpui::Ui<'_>, key: &'static str, icon: IconName, dang
         .justify_center()
         .bg(background)
         .children_with_response(|ui| {
-            ui.icon(icon).size(ICON).text_color(color);
+            crate::ui::icons::icon(ui, icon, ICON, color);
         })
         .1;
     ui.local_mut(

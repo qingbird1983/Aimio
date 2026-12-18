@@ -415,9 +415,12 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
     ui.row().gap(6.).items_center().children(|ui| {
         if start > 0 {
             ui.text("…").muted().text_size(size);
-            ui.icon(IconName::ChevronRight)
-                .size(crate::ui::tokens::ICON_SM)
-                .text_color(chevron);
+            crate::ui::icons::icon(
+                ui,
+                IconName::ChevronRight,
+                crate::ui::tokens::ICON_SM,
+                chevron,
+            );
         }
         // 预克隆 (index, label):循环体内要可变借 app(转场意图),不能悬着栈的迭代。
         let crumbs: Vec<(usize, String)> = app
@@ -439,9 +442,12 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
             .collect();
         for (index, label) in crumbs {
             if index > start {
-                ui.icon(IconName::ChevronRight)
-                    .size(crate::ui::tokens::ICON_SM)
-                    .text_color(chevron);
+                crate::ui::icons::icon(
+                    ui,
+                    IconName::ChevronRight,
+                    crate::ui::tokens::ICON_SM,
+                    chevron,
+                );
             }
             if index == last {
                 ui.text(label).text_size(size).truncate();

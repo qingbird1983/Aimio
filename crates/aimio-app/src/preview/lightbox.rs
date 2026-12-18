@@ -177,9 +177,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             let close_hint = t!("preview-lightbox-close");
             ui.column().absolute().right(20.).top(20.).children(|ui| {
                 if overlay_button(ui, ("lb", 0), close_hint, 36.0, |ui| {
-                    ui.icon(IconName::Close)
-                        .size(16.)
-                        .text_color(Color::hex(OVERLAY_FG));
+                    crate::ui::icons::icon(ui, IconName::Close, 16., Color::hex(OVERLAY_FG));
                 }) {
                     close = true;
                 }

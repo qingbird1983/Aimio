@@ -366,6 +366,7 @@ impl Widget for SegmentedItemWidget {
         let content_w = icon_w + text_w;
         let text_y = (height - (ascent + descent)) / 2.0;
         let canvas_width = width;
+        let scale = ui.scale_factor();
         ui.canvas(canvas_width, height)
             .rounded(theme.radius_sm)
             .focusable()
@@ -388,7 +389,7 @@ impl Widget for SegmentedItemWidget {
                     p.rounded(Rect::new(0.0, 0.0, w, h), theme.radius_sm, theme.surface);
                 }
                 if let Some(icon) = icon {
-                    p.icon(icon, icon_rect, text_color);
+                    crate::ui::icons::paint(p, icon, icon_rect, text_color, scale);
                 }
                 if !icon_only && !label.is_empty() {
                     p.text(font, (text_x, text_y), label.as_str(), text_color);

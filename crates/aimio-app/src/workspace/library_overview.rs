@@ -12,9 +12,7 @@ pub(crate) fn render(ui: &mut Ui<'_>) {
     let small = ui.theme().font_size_sm;
     ui.column().w_fill().h_fill().center().children(|ui| {
         ui.column().items_center().gap(6.).children(|ui| {
-            ui.icon(IconName::FolderOpen)
-                .size(crate::ui::tokens::ICON_MD)
-                .text_color(muted);
+            crate::ui::icons::icon(ui, IconName::FolderOpen, crate::ui::tokens::ICON_MD, muted);
             ui.text(title).text_size(20.).text_color(ink);
             ui.text(hint).muted().text_size(small);
         });

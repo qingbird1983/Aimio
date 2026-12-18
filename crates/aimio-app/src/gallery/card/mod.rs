@@ -275,9 +275,7 @@ pub(super) fn card_view(
                     from_top,
                     reveal,
                     |ui| {
-                        ui.icon(cpui::IconName::Plus)
-                            .size(icon)
-                            .text_color(theme.foreground);
+                        crate::ui::icons::icon(ui, cpui::IconName::Plus, icon, theme.foreground);
                     },
                 )
             });

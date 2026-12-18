@@ -317,9 +317,7 @@ pub(crate) fn render_placeholder(ui: &mut Ui<'_>, area: Rect) {
         .items_center()
         .justify_center()
         .children(|ui| {
-            ui.icon(IconName::FileText)
-                .size(icon)
-                .text_color(muted.alpha(0.55));
+            crate::ui::icons::icon(ui, IconName::FileText, icon, muted.alpha(0.55));
         });
 }
 

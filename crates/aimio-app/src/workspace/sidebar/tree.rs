@@ -179,11 +179,12 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             .h(row_h)
             .overflow_hidden()
             .children_with_response(|ui| {
+                let scale = ui.scale_factor();
                 let response = ui
                     .canvas(Sizing::FILL, Sizing::FILL)
                     .aria_role(Role::TreeItem)
                     .aria_label(label)
-                    .paint(move |p| draw_row(p, paint, row_height));
+                    .paint(move |p| draw_row(p, paint, row_height, scale));
                 if is_library {
                     ui.column()
                         .absolute()
@@ -427,7 +428,7 @@ fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
     }
 }
 
-fn draw_row(p: &mut cpui::Painter<'_>, row: PaintRow, full_height: f32) {
+fn draw_row(p: &mut cpui::Painter<'_>, row: PaintRow, full_height: f32, scale: f32) {
     // 行高由外层裁剪容器控制（展开/折叠动画）；内容按完整行高布局，从顶部露出。
     let w = p.size().0;
     let h = full_height;
@@ -492,17 +493,21 @@ fn draw_row(p: &mut cpui::Painter<'_>, row: PaintRow, full_height: f32) {
         if hovered {
             paint_chevron(p, (icon_left + icon_slot / 2., h / 2.), turn, icon_color);
         } else if let Some(icon) = row.icon {
-            p.icon(
+            crate::ui::icons::paint(
+                p,
                 icon,
                 Rect::new(icon_left, (h - icon_slot) / 2., icon_slot, icon_slot),
                 icon_color,
+                scale,
             );
         }
     } else if let Some(icon) = row.icon {
-        p.icon(
+        crate::ui::icons::paint(
+            p,
             icon,
             Rect::new(icon_left, (h - icon_slot) / 2., icon_slot, icon_slot),
             icon_color,
+            scale,
         );
     }
     let label_font = Font::ui(theme.font_size);

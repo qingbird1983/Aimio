@@ -61,9 +61,7 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
             .items_center()
             .children(|ui| {
                 let muted = ui.theme().muted_foreground;
-                ui.icon(IconName::AngleBrackets)
-                    .size(icon_size)
-                    .text_color(muted);
+                crate::ui::icons::icon(ui, IconName::AngleBrackets, icon_size, muted);
                 ui.text(page_width).muted();
             });
         // 分段底色左右各留 8:左缘贴图标左缘,右缘留同样的边距;三段等分。

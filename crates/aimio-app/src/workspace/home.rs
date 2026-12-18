@@ -103,9 +103,12 @@ fn view(items: &[RecentItem], ui: &mut Ui<'_>) -> (bool, Option<PathBuf>) {
                 .gap(8.)
                 .children(|ui| {
                     ui.row().items_center().gap(8.).children(|ui| {
-                        ui.icon(IconName::Home)
-                            .size(crate::ui::tokens::ICON_MD)
-                            .text_color(muted);
+                        crate::ui::icons::icon(
+                            ui,
+                            IconName::Home,
+                            crate::ui::tokens::ICON_MD,
+                            muted,
+                        );
                         ui.text(title).text_size(20.).text_color(ink);
                     });
                     ui.text(hint).text_size(small).text_color(muted);
@@ -119,6 +122,7 @@ fn view(items: &[RecentItem], ui: &mut Ui<'_>) -> (bool, Option<PathBuf>) {
                         let path = item.path.clone();
                         let name = item.name.clone();
                         let folder = item.folder.clone();
+                        let scale = ui.scale_factor();
                         let row = ui
                             .canvas(Sizing::FILL, ROW_HEIGHT)
                             .aria_role(cpui::accesskit::Role::Button)
@@ -143,10 +147,12 @@ fn view(items: &[RecentItem], ui: &mut Ui<'_>) -> (bool, Option<PathBuf>) {
                                 } else {
                                     theme.muted_foreground
                                 };
-                                p.icon(
+                                crate::ui::icons::paint(
+                                    p,
                                     IconName::FileText,
                                     Rect::new(16., (h - 16.) / 2., 16., 16.),
                                     icon_color,
+                                    scale,
                                 );
                                 let name_font = Font::ui(13.);
                                 let path_font = Font::ui(11.);

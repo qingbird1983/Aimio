@@ -395,17 +395,21 @@ pub(crate) fn pill_button(
             colors.code_header_ink,
         )
     };
-    ui.button(label.to_owned())
-        .ghost()
-        .small()
-        .icon(icon)
-        .text_color(ink)
-        .fills(bg, hover, hover)
-        .corner_radius(spec.pill_radius)
-        .pad_x(spec.pill_pad_x)
-        .control_height(spec.pill_height)
-        .font_size(spec.pill_font)
-        .clicked()
+    crate::ui::buttons::pill_button(
+        ui,
+        icon,
+        label,
+        crate::ui::buttons::PillStyle {
+            bg,
+            hover,
+            ink,
+            height: spec.pill_height,
+            radius: spec.pill_radius,
+            pad_x: spec.pill_pad_x,
+            font_size: spec.pill_font,
+            icon_size: spec.pill_font + 2.0,
+        },
+    )
 }
 
 fn hash_content(lang: Option<&str>, value: &str) -> u64 {

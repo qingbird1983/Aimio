@@ -209,16 +209,7 @@ impl Shapes {
             source.len() <= MOST,
             "an icon of more shapes than are drawn"
         );
-        // Local aimio-md patch: cap small UI icon strokes at 1.25 logical px (matching Winc /
-        // Plinth line weight) so enlarged 18px icons do not get heavier; larger icons stay
-        // proportional.
-        let scaled = cpui_icons::STROKE_WIDTH * rect.w / cpui_icons::GRID;
-        let width = if rect.w <= 20.0 {
-            scaled.min(1.25)
-        } else {
-            scaled
-        };
-        let place = placement(name, rect.w * scale, width * scale);
+        let place = placement(name, rect.w * scale);
         let unit = place.side / scale / cpui_icons::GRID;
         let origin = (
             rect.x + place.offset.0 / scale,
@@ -229,7 +220,7 @@ impl Shapes {
             items: [Stroke::Line(0.0, 0.0, 0.0, 0.0); MOST],
             len: 0,
             // Every icon of a size is drawn with strokes of one width.
-            width,
+            width: cpui_icons::STROKE_WIDTH * rect.w / cpui_icons::GRID,
         };
         for (slot, shape) in shapes.items.iter_mut().zip(&source) {
             *slot = match *shape {
@@ -266,21 +257,19 @@ impl Shapes {
     }
 }
 
-/// [`IconName::placement`] of `name` at `side` physical pixels with `width` physical pixels of
-/// stroke, kept from the frame before: it is the same in every frame, and takes several times as
-/// long to find as the strokes take to place.
-fn placement(name: IconName, side: f32, width: f32) -> Placement {
+/// [`IconName::placement`] of `name` at `side` physical pixels, kept from the frame before: it is
+/// the same in every frame, and takes several times as long to find as the strokes take to place.
+fn placement(name: IconName, side: f32) -> Placement {
     /// How many placements are kept before all are forgotten.
     const REMEMBERED: usize = 512;
     thread_local! {
-        static KNOWN: RefCell<HashMap<(IconName, u32, u32), Placement>> =
-            RefCell::new(HashMap::new());
+        static KNOWN: RefCell<HashMap<(IconName, u32), Placement>> = RefCell::new(HashMap::new());
     }
-    let key = (name, side.to_bits(), width.to_bits());
+    let key = (name, side.to_bits());
     if let Some(known) = KNOWN.with_borrow(|known| known.get(&key).copied()) {
         return known;
     }
-    let place = name.placement(side, width);
+    let place = name.placement(side, cpui_icons::STROKE_WIDTH * side / cpui_icons::GRID);
     KNOWN.with_borrow_mut(|known| {
         if known.len() >= REMEMBERED {
             known.clear();

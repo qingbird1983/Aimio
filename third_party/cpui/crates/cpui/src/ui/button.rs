@@ -67,14 +67,6 @@ pub struct Button {
     focusable_when_disabled: bool,
     /// The action triggered on click and its first key.
     action: Option<(ActionKey, Option<Shortcut>)>,
-    /// Local aimio-md patch: explicit pill overrides (text ink, rest/hover/pressed fills,
-    /// corner radius, horizontal padding, font size) for code card pills.
-    fg: Option<cpui_render::Color>,
-    fill: Option<(cpui_render::Color, cpui_render::Color, cpui_render::Color)>,
-    radius: Option<f32>,
-    px: Option<f32>,
-    height: Option<f32>,
-    font_size: Option<f32>,
 }
 
 impl<'a> Ui<'a> {
@@ -109,12 +101,6 @@ impl<'a> Ui<'a> {
             loading: false,
             focusable_when_disabled: false,
             action: None,
-            fg: None,
-            fill: None,
-            radius: None,
-            px: None,
-            height: None,
-            font_size: None,
         };
         Element::new(self, button)
     }
@@ -308,41 +294,6 @@ impl Element<'_, '_, Button> {
         self.with(|b| b.icon_only = true)
     }
 
-    /// Local aimio-md patch: the text and icon color.
-    pub fn text_color(self, color: cpui_render::Color) -> Self {
-        self.with(|b| b.fg = Some(color))
-    }
-
-    /// Local aimio-md patch: the rest, hover and pressed background fills.
-    pub fn fills(
-        self,
-        rest: cpui_render::Color,
-        hover: cpui_render::Color,
-        pressed: cpui_render::Color,
-    ) -> Self {
-        self.with(|b| b.fill = Some((rest, hover, pressed)))
-    }
-
-    /// Local aimio-md patch: overrides the corner radius.
-    pub fn corner_radius(self, radius: f32) -> Self {
-        self.with(|b| b.radius = Some(radius))
-    }
-
-    /// Local aimio-md patch: overrides the horizontal padding.
-    pub fn pad_x(self, padding: f32) -> Self {
-        self.with(|b| b.px = Some(padding))
-    }
-
-    /// Local aimio-md patch: overrides the control height.
-    pub fn control_height(self, height: f32) -> Self {
-        self.with(|b| b.height = Some(height))
-    }
-
-    /// Local aimio-md patch: overrides the font (and icon) size.
-    pub fn font_size(self, size: f32) -> Self {
-        self.with(|b| b.font_size = Some(size))
-    }
-
     /// While `loading`, shows a spinner in place of the icon and ignores clicks.
     ///
     /// # Examples
@@ -453,8 +404,7 @@ impl Widget for Button {
                 t.secondary,
                 t.secondary.mix(t.secondary_foreground, 0.05),
                 t.secondary.mix(t.secondary_foreground, 0.1),
-                // Local aimio-md patch: button labels read as body ink.
-                t.foreground,
+                t.secondary_foreground,
                 None,
             ),
             ButtonVariant::Outline => (
@@ -466,8 +416,8 @@ impl Widget for Button {
             ),
             ButtonVariant::Ghost => (
                 clear,
-                t.foreground.alpha(0.06),
-                t.foreground.alpha(0.10),
+                t.muted,
+                t.muted.mix(t.foreground, 0.06),
                 t.foreground,
                 None,
             ),
@@ -479,8 +429,6 @@ impl Widget for Button {
                 None,
             ),
         };
-        let (bg, over, down) = self.fill.unwrap_or((bg, over, down));
-        let text = self.fg.unwrap_or(text);
         let background = if response.pressed {
             down
         } else {
@@ -491,18 +439,16 @@ impl Widget for Button {
             self.size.padding(&t),
             self.size.font(&t),
         );
-        let height = self.height.unwrap_or(height);
-        let px = self.px.unwrap_or(if self.variant == ButtonVariant::Link {
+        let px = if self.variant == ButtonVariant::Link {
             2.0
         } else {
             px
-        });
-        let size = self.font_size.unwrap_or(size);
+        };
         let mut style = Style::row()
             .w(self.width)
             .h(height)
             .px(px)
-            .rounded(self.radius.unwrap_or(t.radius))
+            .rounded(t.radius)
             .bg(background)
             .center();
         if let Some(border) = border {
@@ -511,15 +457,6 @@ impl Widget for Button {
         style = style.dimmed(&t, disabled && !self.loading);
         style = style.focus_ring(&t, ring);
         let icon_size = size + 2.0;
-        // 普通按钮的文字默认浅灰,悬停/按下加深到前景;主按钮与链接保持自身前景。
-        let text = if self.fg.is_some() {
-            text
-        } else {
-            match self.variant {
-                ButtonVariant::Primary | ButtonVariant::Danger | ButtonVariant::Link => text,
-                _ => text.mix(t.foreground, hover),
-            }
-        };
         let icon = if self.loading { None } else { self.icon };
         let has_icon = self.loading || icon.is_some();
         let icon_only = self.icon_only && has_icon;
@@ -538,19 +475,10 @@ impl Widget for Button {
             ui.widget(id, node, true);
             ui.ctx.focusables.push((id, node));
         }
-        // Local aimio-md patch: icon-only buttons keep the icon shallow until hovered, while
-        // labelled buttons keep the icon in the label's color.
-        let icon_color = if icon_only
-            && !matches!(self.variant, ButtonVariant::Primary | ButtonVariant::Danger)
-        {
-            t.muted_foreground.mix(t.foreground, hover)
-        } else {
-            text
-        };
         if self.loading {
-            ui.spinner_leaf(icon_size, icon_color);
+            ui.spinner_leaf(icon_size, text);
         } else if let Some(icon) = icon {
-            ui.icon_slot(&icon, icon_size, icon_color);
+            ui.icon_slot(&icon, icon_size, text);
         }
         if !icon_only {
             ui.text_leaf_range(self.text.clone(), size, text, false);

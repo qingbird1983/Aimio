@@ -163,9 +163,7 @@ pub(crate) fn try_render(
                     .items_center()
                     .justify_center()
                     .children(|ui| {
-                        ui.icon(icon(parsed.kind))
-                            .size(18. * z)
-                            .text_color(tone.ink);
+                        crate::ui::icons::icon(ui, icon(parsed.kind), 18. * z, tone.ink);
                     });
                 ui.column().w_fill().gap(8. * z).children(|ui| {
                     ui.text(title)

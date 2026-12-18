@@ -44,6 +44,23 @@
     - `third_party/cpui/.../ui/segmented.rs` 恢复上游 0.4.0 原样；快照补丁 **9 → 8 文件（+299/−26）**，
       `ui/sidebar.rs` 保持上游原样。新增 `ui::segmented` 两条 Harness 单测（role/键盘/禁用跳过/点击）；
       fmt/clippy/test/selfcheck --shots/check-size/check-secrets 通过，9 张离屏图已重出。未推送、未合并 main、未升级版本。
+  - **P2（按钮与图标，2026-12-18，分支 `test/cpui-0.4-upgrade`，待所有者验收）**：
+    - 常规文字按钮改回官方 `ui.button(...)` 默认外观（接受官方 hover/文字色/图标默认）；`preview/code.rs`
+      的 6 个 Button 覆写调用（`text_color`/`fills`/`corner_radius`/`pad_x`/`control_height`/`font_size`）移除。
+    - 新增 `crates/aimio-app/src/ui/icons.rs`：`icons::paint` 基于 `cpui_icons::IconName::shapes()` +
+      `placement()` 构造单条 Path 用 `Painter::stroke_path` 圆头圆角描边（物理像素对齐、≤20px 笔画封顶 1.25）；
+      `icons::icon` 占位控件替换应用全部 21 处 `ui.icon`；`nav_row`/`segmented`/侧栏树行/首页行内自绘图标同步切换。
+      W0 对照：16px 下与补丁版官方图标仅 4~7 像素（抗锯齿/交点）差异。
+    - 新增 `crates/aimio-app/src/ui/buttons.rs`：自研 canvas 按钮族 `icon_button`（24×24）/ `toolbar_button`
+      （32×32，含 More 三点）/ `sidebar_toggle_button`（32×32）/ `pill_button`（代码块标题栏胶囊，自绘底色/
+      图标/文字）；统一 `Role::Button`、tooltip 作 aria 名称与提示、Tab 聚焦、Enter/Space 激活、焦点环、
+      圆形 hover/pressed 气泡；`ui/components.rs` 保留原入口 re-export。
+    - `third_party/cpui/.../ui/button.rs`、`ui/icon.rs` 恢复上游 0.4.0 原样：快照补丁 **8 → 6 文件（+200/−10）**；
+      官方控件内部图标回到官方默认线宽（18px 外框 1.5，菜单待 P3 自研回 1.25）。
+    - 测试：`ui::icons` 3 条 + `ui::buttons` 1 条 Harness 单测；全量测试/selfcheck --shots（9 图）通过；
+      另出代码块胶囊 hover 与顶栏 More hover 图目测（`tmp/shots/code-pill*.png`、`topbar-hover.png`）。
+    - 伴随修复：源码编辑器光标/IME 绘制与闪烁（`paint_caret` 改以 `Painter::ime()` 聚焦为准，闪烁重绘移到
+      `handle_input` 之后；新增 `focused_editor_draws_and_blinks_the_caret` 像素回归；提交 `95393fc`）。
 - **cpui 官方优先对齐调研与 Q-161 设计（2026-12-18，无应用行为改动）**：
   - 更正“模型配置面板受 cpui 512 限制”的旧结论：当时只核对了 `Ui::dialog`；官方 0.4.0 另有可设尺寸的
     `Sheet` / `Drawer` / `FloatingPanel` / overlay / 自定义组件；Winc 设置独立窗口默认 800×560（最小 660×480），

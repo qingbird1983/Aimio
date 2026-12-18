@@ -53,9 +53,7 @@ pub(crate) fn select(
             ui.text(label.clone()).text_size(size).truncate();
             ui.spacer();
             let muted = ui.theme().muted_foreground;
-            ui.icon(IconName::ChevronDown)
-                .size(crate::ui::tokens::ICON_SM)
-                .text_color(muted);
+            crate::ui::icons::icon(ui, IconName::ChevronDown, crate::ui::tokens::ICON_SM, muted);
         })
         .1;
     // 面板与触发框同宽、左缘对齐(需求:下拉面板向左加宽到和上面框一样长)。
@@ -89,9 +87,12 @@ pub(crate) fn select(
                         ui.spacer();
                         if current == Some(option.value.as_str()) {
                             let ink = ui.theme().foreground;
-                            ui.icon(IconName::Check)
-                                .size(crate::ui::tokens::ICON_SM)
-                                .text_color(ink);
+                            crate::ui::icons::icon(
+                                ui,
+                                IconName::Check,
+                                crate::ui::tokens::ICON_SM,
+                                ink,
+                            );
                         }
                     })
                     .1;

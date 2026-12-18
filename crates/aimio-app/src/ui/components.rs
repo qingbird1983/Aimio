@@ -5,147 +5,17 @@
 //! 设置行 18/17 内边距、最小高 62、行间 1px 分隔线(左右内缩 18,不到卡片边)。
 //! 颜色 / 字号 / 间距取 [`crate::ui::tokens`] 与 cpui 主题语义字段。
 
+use cpui::{Rect, Sizing, Ui};
+
+use crate::ui::icons;
 use crate::ui::tokens::{
     NAV_GAP, NAV_PAD_INNER, SETTINGS_CARD_RADIUS, SETTINGS_ROW_MIN_H, SETTINGS_ROW_PAD_X,
     SETTINGS_ROW_PAD_Y, SPACE_4, nav_fill, nav_icon_slot,
 };
-use cpui::{Color, FillRule, Painter, Path, Rect, Sizing, StrokeStyle, Ui};
 
-/// 图标按钮的唯一入口:ghost、24×24、图标随 small 档;悬停高亮铺满整个盒子,
-/// 图标由组件从浅灰加深到前景(界面图标标准见 `docs/design/ui/icon-system.md`)。
-/// 悬停气泡 = 圆形(半径 12 = 盒宽一半),不再露出方角。
-pub(crate) fn icon_button(
-    ui: &mut Ui<'_>,
-    icon: cpui::IconName,
-    tooltip: impl std::fmt::Display,
-) -> cpui::Response {
-    if icon == cpui::IconName::More {
-        return more_button(ui, 24., 13., tooltip);
-    }
-    // 按钮本身没有圆角参数:套一层 24 圆角 12 + overflow_hidden,把悬停底色裁成圆气泡。
-    let (response, _) = ui
-        .column()
-        .w(24.)
-        .h(24.)
-        .rounded(12.)
-        .overflow_hidden()
-        .children_with_response(|ui| {
-            ui.button("")
-                .ghost()
-                .small()
-                .icon(icon)
-                .icon_only()
-                .tooltip(tooltip)
-                .response()
-        });
-    response
-}
-
-/// 透明 1×1 位图:给自绘按钮占住 icon_only 的方形按钮盒。
-///
-/// 没有图标的 ghost 按钮宽度由空文本决定(< 盒宽),外层圆角裁剪会把悬停气泡右侧切平;
-/// 有图标时 cpui 才用 `style.w(height)` 撑成正方形。
-fn blank_icon() -> &'static cpui::Bitmap {
-    static BLANK: std::sync::OnceLock<cpui::Bitmap> = std::sync::OnceLock::new();
-    BLANK.get_or_init(|| {
-        cpui::Bitmap::from_rgba(1, 1, vec![0u8; 4]).expect("1x1 transparent bitmap")
-    })
-}
-
-/// 「更多」三点按钮:官方 More 在 15/13px 图标下点半径不足 1px,
-/// 图标位用透明占位保住按钮盒,三点按按钮尺寸自绘(24 网格坐标)。
-fn more_button(
-    ui: &mut Ui<'_>,
-    box_size: f32,
-    icon_size: f32,
-    tooltip: impl std::fmt::Display,
-) -> cpui::Response {
-    let (response, _) = ui
-        .column()
-        .w(box_size)
-        .h(box_size)
-        .rounded(box_size / 2.)
-        .overflow_hidden()
-        .children_with_response(|ui| {
-            let response = ui
-                .button("")
-                .ghost()
-                .icon(blank_icon())
-                .icon_only()
-                .tooltip(tooltip)
-                .response();
-            let theme = ui.theme();
-            let ink = if response.hovered() {
-                theme.foreground
-            } else {
-                theme.muted_foreground
-            };
-            ui.column()
-                .absolute()
-                .left(0.)
-                .top(0.)
-                .w(box_size)
-                .h(box_size)
-                .children(|ui| {
-                    ui.canvas(Sizing::FILL, Sizing::FILL)
-                        .pointer_events_none()
-                        .paint(move |p| {
-                            let (w, h) = p.size();
-                            let (cx, cy) = (w / 2., h / 2.);
-                            // 官方点:24 网格 x = 5/12/19,半径 1.5。
-                            let gap = icon_size * 7. / 24.;
-                            let radius = (icon_size * 1.5 / 24.).max(1.1);
-                            for dx in [-gap, 0., gap] {
-                                p.rounded(
-                                    Rect::new(
-                                        cx + dx - radius,
-                                        cy - radius,
-                                        radius * 2.,
-                                        radius * 2.,
-                                    ),
-                                    radius,
-                                    ink,
-                                );
-                            }
-                        });
-                });
-            response
-        });
-    response
-}
-
-/// 主工具条的图标按钮(文档/宫格/设置顶栏、侧栏头部):32×32,medium 档。
-///
-/// 行内/列表行尾仍用 [`icon_button`](24);两档之外不再自定尺寸。
-/// 悬停气泡 = 圆形(半径 16 = 盒宽一半)。
-pub(crate) fn toolbar_button(
-    ui: &mut Ui<'_>,
-    icon: cpui::IconName,
-    tooltip: impl std::fmt::Display,
-) -> cpui::Response {
-    // cpui 按钮的图标外框 = 字号 + 2;字号 +3 得到 18 外框(可见约 14~15px),与导航行图标同观感。
-    let font = ui.theme().font_size + 3.;
-    let icon_box = font + 2.;
-    if icon == cpui::IconName::More {
-        return more_button(ui, 32., icon_box, tooltip);
-    }
-    let (response, _) = ui
-        .column()
-        .w(32.)
-        .h(32.)
-        .rounded(16.)
-        .overflow_hidden()
-        .children_with_response(|ui| {
-            ui.button("")
-                .ghost()
-                .font_size(font)
-                .icon(icon)
-                .icon_only()
-                .tooltip(tooltip)
-                .response()
-        });
-    response
-}
+// 按钮族（图标按钮 / 工具条按钮 / 侧栏开关 / 胶囊按钮）在 `ui::buttons` 自研；
+// 这里保留原入口路径，调用点不变。
+pub(crate) use crate::ui::buttons::{icon_button, sidebar_toggle_button, toolbar_button};
 
 /// 带前置图标的设置下拉(如「启动时打开」):触发按钮高 32 与设置页其它控件同行,
 /// 选项行 = 图标 + 文字,当前项行尾打勾;`key` 用于行悬停状态去重。
@@ -172,15 +42,16 @@ pub(crate) fn icon_select<T: Copy + PartialEq>(
         .children_with_response(|ui| {
             let muted = ui.theme().muted_foreground;
             if let Some((_, label, icon)) = selected {
-                ui.icon(*icon)
-                    .size(crate::ui::tokens::ICON_MD)
-                    .text_color(muted);
+                icons::icon(ui, *icon, crate::ui::tokens::ICON_MD, muted);
                 ui.text(*label).text_size(size).truncate();
             }
             ui.spacer();
-            ui.icon(cpui::IconName::ChevronDown)
-                .size(crate::ui::tokens::ICON_SM)
-                .text_color(muted);
+            icons::icon(
+                ui,
+                cpui::IconName::ChevronDown,
+                crate::ui::tokens::ICON_SM,
+                muted,
+            );
         })
         .1;
     let mut chosen = None;
@@ -209,16 +80,17 @@ pub(crate) fn icon_select<T: Copy + PartialEq>(
                             } else {
                                 ui.theme().muted_foreground
                             };
-                            ui.icon(*icon)
-                                .size(crate::ui::tokens::ICON_MD)
-                                .text_color(ink);
+                            icons::icon(ui, *icon, crate::ui::tokens::ICON_MD, ink);
                             ui.text(*label).text_size(size).truncate();
                             ui.spacer();
                             if is_current {
                                 let ink = ui.theme().foreground;
-                                ui.icon(cpui::IconName::Check)
-                                    .size(crate::ui::tokens::ICON_SM)
-                                    .text_color(ink);
+                                icons::icon(
+                                    ui,
+                                    cpui::IconName::Check,
+                                    crate::ui::tokens::ICON_SM,
+                                    ink,
+                                );
                             }
                         })
                         .1;
@@ -231,100 +103,6 @@ pub(crate) fn icon_select<T: Copy + PartialEq>(
             });
         });
     chosen
-}
-
-/// 侧栏开关专用按钮:圆角框 + 竖线 + 方向三角(自绘,固定中心)。
-///
-/// 展开时三角朝左(点击收起),收起时朝右(点击展开)。普通图标按钮的两种字形
-/// 不对称,切换时会有约 1px 位移;这里按同一个中心绘制避开(P-011 的图标中心问题)。
-pub(crate) fn sidebar_toggle_button(
-    ui: &mut Ui<'_>,
-    collapsed: bool,
-    tooltip: impl std::fmt::Display,
-) -> cpui::Response {
-    let (response, _) = ui
-        .column()
-        .w(32.)
-        .h(32.)
-        .rounded(16.)
-        .overflow_hidden()
-        .children_with_response(|ui| {
-            let response = ui
-                .button("")
-                .ghost()
-                .icon(blank_icon())
-                .icon_only()
-                .tooltip(tooltip)
-                .response();
-            let theme = ui.theme();
-            let color = if response.hovered() {
-                theme.foreground
-            } else {
-                theme.muted_foreground
-            };
-            ui.column()
-                .absolute()
-                .left(0.)
-                .top(0.)
-                .w(32.)
-                .h(32.)
-                .children(|ui| {
-                    ui.canvas(Sizing::FILL, Sizing::FILL)
-                        .pointer_events_none()
-                        .paint(move |p| paint_sidebar_toggle(p, collapsed, color));
-                });
-            response
-        });
-    response
-}
-
-/// 侧栏开关图标:圆角矩形框 + 框内左侧竖线 + 方向三角。
-///
-/// 坐标按 cpui 图标的 24 网格(框 18 宽、描边 2),缩到 15px 档;与邻排图标同尺寸,
-/// 不按按钮盒画满,否则看起来比其它图标大一级。两种状态共用框与竖线,只换三角方向。
-fn paint_sidebar_toggle(p: &mut Painter<'_>, collapsed: bool, color: Color) {
-    let (w, h) = p.size();
-    let (cx, cy) = (w / 2., h / 2.);
-    // 与同排 toolbar_button 图标外框(字号 + 5 = 18)同档,墨迹约 13.5px。
-    let u = (p.theme().font_size + 5.) / 24.;
-    let at = |x: f32, y: f32| (cx + (x - 12.) * u, cy + (y - 12.) * u);
-    let half = 9. * u;
-    let radius = 2. * u;
-    let (l, t, r, b) = (cx - half, cy - half, cx + half, cy + half);
-    let mut outline = Path::new();
-    outline
-        .move_to(l + radius, t)
-        .line_to(r - radius, t)
-        .quad_to(r, t, r, t + radius)
-        .line_to(r, b - radius)
-        .quad_to(r, b, r - radius, b)
-        .line_to(l + radius, b)
-        .quad_to(l, b, l, b - radius)
-        .line_to(l, t + radius)
-        .quad_to(l, t, l + radius, t)
-        .close();
-    p.stroke_path(&outline, StrokeStyle::new(1.25), color);
-    // 框内左侧竖线(侧栏边界,x=9/24);两种状态都不动。
-    let (sx, sy0) = at(9., 3.);
-    let (_, sy1) = at(9., 21.);
-    p.line((sx, sy0), (sx, sy1), 1.25, color);
-    // 三角:展开朝左(尖 12.5 / 底 16.5),收起朝右(尖 17.5 / 底 13.5);
-    // 官方字形在 15px 下只有 1.9×3.8px,方向看不清,这里按 4×8 网格放大一点。
-    let (tip_x, base_x) = if collapsed {
-        (17.5, 13.5)
-    } else {
-        (12.5, 16.5)
-    };
-    let (tx, ty) = at(tip_x, 12.);
-    let (bx, by0) = at(base_x, 8.);
-    let (_, by1) = at(base_x, 16.);
-    let mut arrow = Path::new();
-    arrow
-        .move_to(bx, by0)
-        .line_to(tx, ty)
-        .line_to(bx, by1)
-        .close();
-    p.fill_path(&arrow, FillRule::NonZero, color);
 }
 
 /// 弹出面板的对齐:按触发器在窗口的横向位置选——靠左向右伸(Start)、靠右向左伸(End)、
@@ -354,6 +132,7 @@ pub(crate) fn nav_row(ui: &mut Ui<'_>, icon: cpui::IconName, label: &str, select
     let icon_slot = nav_icon_slot(&theme);
     let (radius, row_h) = (theme.radius_sm, theme.row_height - 2.);
     let ink = theme.foreground;
+    let scale = ui.scale_factor();
     let response = ui
         .column()
         .w_fill()
@@ -383,10 +162,12 @@ pub(crate) fn nav_row(ui: &mut Ui<'_>, icon: cpui::IconName, label: &str, select
                     } else {
                         theme.muted_foreground
                     };
-                    p.icon(
+                    icons::paint(
+                        p,
                         icon,
                         Rect::new(NAV_PAD_INNER, (h - icon_slot) / 2., icon_slot, icon_slot),
                         icon_color,
+                        scale,
                     );
                     let x = NAV_PAD_INNER + icon_slot + NAV_GAP;
                     let y = (h - (metrics.ascent + metrics.descent)) / 2.;

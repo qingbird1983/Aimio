@@ -79,7 +79,8 @@ crates/aimio-app/src/
 │   └── notice.rs           toast 通知
 ├── ui/                     通用界面基础（不读 App）
 │   ├── tokens.rs           应用主题 token
-│   ├── components.rs · segmented.rs  通用自研控件（NavRow 等）· 自研分段控件（键盘/aria/disabled）
+│   ├── components.rs · segmented.rs  通用自研容器/行控件（NavRow 等）· 自研分段控件（键盘/aria/disabled）
+│   ├── buttons.rs · icons.rs  自研按钮族（图标/工具条/侧栏开关/胶囊）· 应用层图标绘制（笔画 1.25）
 │   └── motion/             动效标准库（不读 App）
 │       ├── mod.rs          时长规格表 + 预设 fold / hover / reveal / fold_vertical
 │       ├── spring.rs       Spring 物理弹簧 + spring_curve

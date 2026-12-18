@@ -2,7 +2,9 @@
 //!
 //! 本组不读 `App`、不带业务参数；任何场景都可调用。
 
+pub(crate) mod buttons;
 pub(crate) mod components;
+pub(crate) mod icons;
 pub(crate) mod motion;
 pub(crate) mod provider_logo;
 pub(crate) mod provider_select;
