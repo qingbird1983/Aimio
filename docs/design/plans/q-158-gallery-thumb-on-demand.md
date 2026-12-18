@@ -1,6 +1,6 @@
 # 方案：Q-158 模型目录懒加载与宫格缩略图按目录按需加载
 
-- 状态：实施完成，待所有者实机验收（2026-12-18；门禁/自检/内存压力测试 passed）
+- 状态：已验收（所有者实机验证通过，2026-12-18：内存占用已减少很多）
 - 日期：2026-12-18
 - 关联：[Q-145 缩略图预取与缓存释放](q-145-gallery-thumb-prefetch.md) · [Q-154 图片内存](q-154-image-memory.md) · [gallery-cards](../ui/gallery-cards.md) · [Phase-7 矢量缩略图](phase-7-gallery-vector-thumbnails.md) · [Q-146 转场](q-146-page-transitions.md)
 - 何时读：改宫格缩略图缓存/预取/占位淡入、文件夹卡纸源、模型目录加载或转场离屏 target 生命周期之前
