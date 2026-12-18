@@ -19,6 +19,9 @@
     表格直接编辑，公式/Mermaid/HTML/frontmatter 切源码框保留预览；W0 先过往返保真与原型 spike 门。
   - 里程碑 W0 往返 spike → W1 模型与编解码 → W2 锁/两态与首屏编辑 → W3 结构/格式/查找 →
     W4 表格/复杂块 → W5 视觉/性能/验收。
+  - 补充参考 quiet-md（Rust + GPUI，MIT，只学思路/不搬代码）：其零 GPUI 核心 `fdl_core` 为富文档模型 +
+    Markdown 原字节保留写法；设计稿已对齐其扁平 `RichText`/`Runs`/`Marks` + U+FFFC 行内对象做法，
+    并纳入随机编辑不变量 fuzz 测试思路（GPUI 渲染层不可搬，cpui 侧排版仍自研）。
 - **cpui 官方优先对齐迁移（W2 + W3 部分，2026-12-18，Q-161，分支 `test/cpui-0.4-upgrade`，待验收）**：
   - 文件对话框对齐 Winc/plinth：`aimio-app` 仅在 Windows 目标新增 `rfd 0.15.4`（MIT，`default-features = false`；
     ADR-0012、standards/02 附录 A、THIRD-PARTY-NOTICES 已登记，Cargo.lock 新增 rfd 及平台锁定项），新增

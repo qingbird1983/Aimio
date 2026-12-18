@@ -59,7 +59,9 @@
 - 既有搭售债务仍在 roadmap backlog：代码卫生、`thumbnail_image_area...` 偶发测试、Phase-8 剩余、
   Phase-1 §10 卸载核验；本轮未收。
 - 本机 review 参考：Winc GPL-3.0 只读思路禁抄代码；plinth Apache-2.0 参考/复制留声明；ArcMD MIT 参考
-  思路/规格不搬 Go 代码；路径见 `local/paths.md`。
+  思路/规格不搬 Go 代码；quiet-md MIT 但本地口径「学风格不搬代码」——其零 GPUI 核心 `fdl_core`
+  （扁平 RichText+runs+Marks、U+FFFC 行内对象、原字节保留、随机编辑 fuzz）已对照进设计稿 §4.1/§4.3/§9，
+  GPUI 渲染层不可搬；路径见 `local/paths.md`。
 - 门禁命令：`cargo fmt --all -- --check`；`cargo clippy --workspace --all-targets --locked -- -D warnings`；
   `cargo test --workspace --locked`；`cargo xtask selfcheck --shots`；
   `& 'C:\Program Files\Git\bin\bash.exe' scripts/check-size` 与 `scripts/check-secrets`。

@@ -88,46 +88,58 @@ pub struct RichDoc {
 pub struct Block {
     pub id: BlockId,                 // 文档内稳定 ID（编辑/缓存/选区/撤销引用；重导入重置）
     pub kind: BlockKind,
+    pub text: RichText,              // 块自身文本（段落/标题/列表项/引用首段/代码文本等；容器可空）
+    pub children: Vec<Block>,        // 嵌套子块（列表项多段、引用/脚注正文）
     pub source: Range<usize>,        // 顶层块在 source 中的字节范围（补丁更新）
     pub origin_hash: u64,            // 导入时语义哈希（核对未改块）
 }
 
+/// 扁平文本 + 样式 runs（对齐 quiet-md `RichText`/`Run` 与 plinth 经验）：
+/// 不再用嵌套 Inline 树——所有编辑/选区/光标/序列化都按块内 UTF-8 字节偏移线性做。
+pub struct RichText { pub text: String, pub runs: Vec<Run> }
+pub struct Run { pub range: Range<usize>, pub marks: Marks } // range 指向 text；相邻同 marks 合并
+
+#[derive(Clone, Default, PartialEq, Eq, Hash)]
+pub struct Marks {
+    pub bold: bool, pub italic: bool, pub delete: bool, pub highlight: bool, pub code: bool,
+    pub link: Option<LinkTarget>,     // Inline { url, title } | Ref { identifier, label }
+    pub inline: Option<InlineObject>, // 原子对象占 U+FFFC 一个字符（quiet-md 同口径）
+}
+pub enum InlineObject {
+    Math(String), Image { url: String, alt: String, title: Option<String> },
+    FootnoteRef { identifier: String, label: Option<String> }, RawHtml { raw: String },
+    Break { hard: bool },
+}
+
 pub enum BlockKind {
-    Paragraph { inlines: Vec<Inline> },
-    Heading { level: u8, inlines: Vec<Inline> },
-    Blockquote { callout: Option<CalloutHead>, children: Vec<Block> }, // callout 头原样保留
-    List { ordered: bool, start: Option<u32>, items: Vec<ListItem> },  // ListItem { checked, blocks }
-    CodeBlock { lang: Option<String>, text: String },                  // 源码框编辑 + 词法高亮
-    Table { align: Vec<Align>, header: Vec<TableCell>, rows: Vec<Vec<TableCell>> }, // GFM，无合并格
+    Paragraph,
+    Heading { level: u8 },
+    Blockquote { callout: Option<CalloutHead> },                       // callout 头原样保留
+    List { ordered: bool, start: Option<u32> },                        // 列表项为 ListItem 子块
+    ListItem { checked: Option<bool> },
+    CodeBlock { lang: Option<String> },                                // 文本存 Block.text（源码框 + 高亮）
+    Table { align: Vec<Align>, header: Vec<RichText>, rows: Vec<Vec<RichText>> }, // GFM，无合并格
     MathBlock { tex: String },                                         // 源码框 + 预览
     HtmlBlock { raw: String },                                         // 源码框 + 预览
     ThematicBreak,
-    FootnoteDefinition { identifier: String, label: Option<String>, blocks: Vec<Block> },
+    FootnoteDefinition { identifier: String, label: Option<String> },
     Frontmatter { raw: String },                                       // YAML 源框
     Definition { raw: String },                                        // 引用式链接/图片定义原样保留
     Raw { raw: String },                                               // 未支持/未知语法兜底
 }
 
-pub enum Inline {
-    Text { text: String, marks: Marks }, // Marks: STRONG | EMPHASIS | DELETE | HIGHLIGHT
-    Code { text: String },
-    Math { tex: String },
-    Link { url: String, title: Option<String>, children: Vec<Inline> },
-    RefLink { identifier: String, label: Option<String>, children: Vec<Inline> },
-    Image { url: String, alt: String, title: Option<String> },         // RefImage 另存 identifier
-    FootnoteRef { identifier: String, label: Option<String> },
-    RawHtml { raw: String },                                           // 行内 HTML 原子保留
-    Break { hard: bool },
-}
-
 pub struct DocPos { pub block: BlockId, pub path: PlacePath, pub offset: usize }
-// PlacePath = Inline 路径 | TableCell { row, col, header } | ListItem 内块路径 | 等；顺序由文档序定义
+// PlacePath = 块自身文本（含表格单元格等子位置）| 子块序号路径；顺序由文档序定义
 ```
 
 - 导入从 `aimio_md::Document` 顶层块出发递归转换；每个顶层块记录原文字节范围；`origin_hash` 计算规范
   语义哈希（model 结构哈希，与原文空白/定界符无关）用于核对未改块与测试。
 - 文本偏移一律 UTF-8 字节；光标位置始终落在字符边界（复用 Phase-9 `clamp_pos` 口径）。模型内部偏移
   与 Markdown 源字节偏移不混用：编辑只产生模型事务，写完才序列化成 Markdown。
+- **扁平 runs 而非嵌套 Inline 树**（quiet-md/plinth 共同经验）：块文本是一个 `String`，样式是覆盖
+  字节范围的 `Marks`（链接/加粗/斜体可自然叠加）；行内对象用 U+FFFC 原子占位 + runs 上 `InlineObject`
+  元数据，选区/光标不会穿过对象内部；标记显隐、嵌套强调配平都不存在（没有源标记概念）。导入把
+  mdast 行内树摊平成 runs（`Highlight` 拆成 marks 叠加），序列化再按 marks 生成定界符。
 - 覆盖边界：callout 作为 Blockquote 特例保留头行类型，首期正文可编辑、类型/标题修改不做；定义块/
   frontmatter 原样保留为可展开源框；未支持语法/行内 HTML 原子保留；不因模型装不下而丢原文。
 
@@ -160,7 +172,9 @@ pub struct DocPos { pub block: BlockId, pub path: PlacePath, pub offset: usize }
   表格行列/任务勾选）、格式切换、粘贴、外部/查找替换。
 - 撤销/重做：`History` 记录每组「受影响顶层块旧值/新值 + 源补丁逆/正向 + 前后选区」（上限 100 步）；
   连续打字合并、连续删除合并、结构/粘贴/查找全部替换独立一步；IME 预编辑不进模型/历史，提交为一事务；
-  切文档/重导入清空。模型撤销后同样恢复 `App.editor` 源区间补丁，保持投影一致。
+  切文档/重导入清空。模型撤销后同样恢复 `App.editor` 源区间补丁，保持投影一致。备选简化实现是整文档
+  快照（quiet-md 做法：`Arc<Document>` 快照 + 步数/字节预算 500 步 / 256 MB、700 ms 打字合并、`begin_group/
+  end_group`）；W1 用性能实测在「块补丁」与「快照」间定稿（无论哪种都须同步恢复 `App.editor` 投影）。
 - 选区：`DocSelection { anchor: DocPos, caret: DocPos }`；按模型文档序比较；跨块/表格单元格/列表项
   选区表示为有序区间；移动/扩选由命令层计算（字符/词/行/块边界、折行视觉上下移动保持 preferred_x，
   折行亲和性由布局层返回）。
@@ -294,7 +308,7 @@ pub struct DocPos { pub block: BlockId, pub path: PlacePath, pub offset: usize }
 | 批次 | 内容 | 测试/自验 |
 |---|---|---|
 | W0 spike | `aimio-richtext` 往返原型 + cpui 可编辑块原型（段落/代码/表格 canvas、命中、光标、选区、IME、滚动、200KB 帧耗）；结论回写 §11 | 原型测试/语料/耗时；不可绕缺口报所有者 |
-| W1 | `crates/aimio-richtext` 模型/导入/序列化/源区间补丁/事务/撤销/语义哈希；workspace 与文档同步 | 纯逻辑单测：导入覆盖/未改字节/邻块不变/CRLF/转义/围栏/表格/公式/随机编辑势/撤销逆操作/拒绝非法编辑 |
+| W1 | `crates/aimio-richtext` 模型/导入/序列化/源区间补丁/事务/撤销/语义哈希；workspace 与文档同步 | 纯逻辑单测：导入覆盖/未改字节/邻块不变/CRLF/转义/围栏/表格/公式/撤销逆操作/拒绝非法编辑；借鉴 quiet-md 的随机编辑不变量 fuzz：BlockId 唯一、runs 在界内不重叠、行内对象仅单字符 U+FFFC、代码块无 marks、撤销→重做回到原态、序列化→重导入等价 |
 | W2 | 锁按钮/更多菜单/翻译互斥/默认锁住；解锁导入与富编辑基础渲染（段落/标题/列表/引用/代码/分隔线）+ 输入/删除/撤销/IME/剪贴板/保存/dirty/外部修改 | Harness 行为：锁/翻译门控/更多菜单/源码布局零回归/输入保存撤销/IME 提交/切文档；布局断言 |
 | W3 | 结构编辑（回车/退格/缩进/任务/引用/callout）、格式命令与右键菜单、跨块选区/双击三击/拖选、模型查找替换、源码/分栏同步重导入 | Harness 行为矩阵 + 规则单测；全部替换一步撤销；跨块选区；IME 组合；格式混合选区 |
 | W4 | 表格编辑/行列导航、代码块源码框、公式/Mermaid/HTML 源码框+预览、行内公式胶囊、frontmatter/脚注/定义保真、图片 alt/url | 表格/复杂块行为测试 + 往返语料；未编辑块字节不变再次核对 |

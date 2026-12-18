@@ -96,6 +96,38 @@ roadmap §3.3 把「富编辑器（所见即所得 WYSIWYG，非源码模式）�
 5. **许可边界**：plinth（Apache-2.0）可参考/复制并保留声明，但其代码依赖自家渲染类型；Winc 仅思路；
    ArcMD（MIT）只参考规格与思路（Go 代码不复制）。
 
+## 补充（2026-12-18）：quiet-md（Rust + GPUI，MIT）
+
+所有者补充参考 `F:\Warehouse\Github\quiet-md`（路径见 `local/paths.md`）。只读核对 `docs/ARCHITECTURE.md`、
+`crates/core/Cargo.toml`、`crates/core/src/{model.rs,markdown.rs,editor/core.rs,editor/fuzz_tests.rs}` 与
+`src/editor/` 文件规模；未运行构建/测试。按本地纪律「学风格不搬代码」，以下只记架构与思路。
+
+- **与 ArcMD 同属真·富编辑**：内存文档是块树（`Document` → `Vec<Block>` → `RichText`），编辑时没有
+  语法标记概念；README 描述输入 `#`/`-`/`[]`/`>` 即时格式化、`/` 菜单、表格合并单元格等。原生富格式
+  为 DocxXML（`docxml.rs`，load→edit→save 无损）；Markdown 文件另走 `markdown.rs::parse_file` /
+  `write_file_with(original)`，以 `Options::original` + `preserve(pieces)` 把未改块原样写回——与本轮
+  Phase-10「顶层块原字节保留 + 编辑块重序列化」路线一致，可作为 Markdown 保真测试语料的先例。
+- **GPUI 只在上层，文档引擎零 GPUI**：`crates/core`（`fdl_core`，约 3.6 万行含约 2 万行白板；去掉白板
+  约 1.6 万行）独立编译测试，含 `model.rs`、`docxml.rs`、`editor/core.rs`（约 7~8k 行）、
+  `editor/table_ops.rs`、`editor/fuzz_tests.rs`、`markdown.rs`、`paste.rs`。GPUI 仅在根 crate 的
+  `src/editor/`（view 195KB / render 154KB / text 等）做绘制与事件。**可借鉴的是核心模型/编辑引擎/
+  测试方法；GPUI 视图与渲染代码不可搬到 cpui**。
+- **模型要点**：`Block { id: BlockId, kind, text: RichText, children, ... }`，`RichText { text: String,
+  runs: Vec<Run> }` + `Marks` 位标志（bold/italic/underline/strike/code/link/color/…）；行内对象（公式/
+  图片/脚注/…）在文本里占一个 U+FFFC 字符，元数据挂在 runs/Marks 上，选区与光标不穿过对象内部；
+  `BlockKind::nests()`/`is_container()` 决定子块关系（列表项为块 + 子块，非独立 List 容器）。
+- **编辑与测试**：编辑引擎 `Core` 提供 `checkpoint(kind)`（连续打字 700ms 合并、`begin_group/end_group`）
+  → 结构操作 → 通知视图；撤销用**整文档快照** `Arc<Snapshot>`（500 步 / 约 256 MB 预算、至少 20 步）。
+  `fuzz_tests.rs` 随机编辑后检查不变量（BlockId 唯一、runs 界内不重叠、代码块无样式、选区两端同作用域、
+  保存重载一致、撤销再重做完备还原等）；`markdown.rs` 大量 `preserved()` 测试覆盖未改块保真。
+- **虚拟化**：GPUI `List` 以块哈希为行键，前缀/后缀不变时 `splice`，只重测变化行；按文本长度哈希在
+  同长度样式修改时可能暂时陈旧（引为键设计注意）。此层依赖 GPUI，不能照搬，只能借鉴「按块键复用 +
+  只重排可见/变化块」。
+
+对本轮的影响：quiet-md 从 Rust 侧验证了富文档模型 + 零 UI 核心引擎 + Markdown 原字节保留的可行性；
+Phase-10 设计稿 §4.1 已对齐其扁平 `RichText`/`Runs`/`Marks` + U+FFFC 原子对象做法，§4.3 记录快照撤销
+备选，§9 纳入随机编辑不变量 fuzz；其 GPUI 渲染/输入层仍由我们基于 cpui 自研。
+
 ## 对本项目的影响
 
 - 待所有者 grilling 决策：产品形态（reveal 实时排版 / 富文档模型 / 轻量折中）、编辑入口（预览升格 /
@@ -109,3 +141,5 @@ roadmap §3.3 把「富编辑器（所见即所得 WYSIWYG，非源码模式）�
 
 - 2026-12-18：初稿（三仓只读调研 + 本仓现状对照；决策待 grilling）
 - 2026-12-18：所有者 grilling 两轮确认走 ArcMD 式富文档模型（ADR-0013）+ 锁/阅读编辑两态；Phase-10 合同与设计稿落盘
+- 2026-12-18：补充 quiet-md（Rust + GPUI，MIT）调研：核心 `fdl_core` 零 GPUI 的富文档模型/编辑引擎/
+  Markdown 原字节保留写法与 Phase-10 一致，设计稿 §4.1 已对齐其扁平 `RichText`+runs+Marks+U+FFFC 对象做法
