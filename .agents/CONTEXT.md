@@ -64,7 +64,8 @@
 
 - P4 行内富文本：双向混合行用段落基础字体 `FontSystem::clusters` 重排/定位，跨 run 不同字体宽度为近似（纯 LTR/CJK 精确）；
   跨行链接仅首片段可 Tab 聚焦/进入无障碍树（其余片段可鼠标点/悬停）；选区展示按文本 hash + canvas Id 校验；
-  链接中键未启用（应用无调用点）。
+  链接中键未启用（应用无调用点）。交付后回归修复：不可选段落（缩略图纯展示）正文画布 passive 且不建链接热点，
+  否则会吞掉卡片点击（`tests/gallery_card_click.rs` 回归）。
 - P5：离屏 Harness 的 `ui.clipboard_text()` 回退系统剪贴板（cpui 平台行为），菜单跨帧粘贴不做 Harness 断言
   （`paste_text` 单测覆盖；剪贴板输出由 Copy/Cut 断言）；只读/运行中禁用由 `EditorCommand::available` 单测覆盖
   （菜单与键盘共用同一 available）。键盘粘贴走 cpui IME `pasted` 文本 → 命令层 `Paste`。
@@ -97,6 +98,9 @@
   `available_width()` 折行但画布用 `Sizing::FILL`（固定宽会撑坏表格单元格测量）；`FontSystem::clusters/
   selection_spans/index_at` 公开，`Painter` 无 fonts；`Path::rounded_rect` + `StrokeStyle::new` 画 kbd 描边；
   选区是 thread-local 单选区（同 cpui `text_selection`）；`Key::Copy`/`Key::SelectAll` 在 `ui.input().keys`。
+- **P4 命中坑**：`InlineParagraph` 非 `selectable`（如宫格缩略图，调用方短路未调 `.selectable()`）的正文 canvas
+  必须 `pointer_events_none()` 且不建链接热点，否则作为 topmost hit 盖住卡片命中层、点缩略文字打不开文档
+  （cpui `rich_text` 不可选时本就不把自身 push 进 `ctx.widgets`）。
 - **P3 实现要点**：菜单 `Ui::overlay(Place)` + `Role::Menu`；行 `ui.canvas + .keys(KEYS)`；键盘激活
   `ui.key_pressed_on`；Esc 用原始 `input.keys` + `take_key`；关闭 `clear_focus` + `return_focus` + `request_repaint`；
   `MenuBuilder::custom` 返回 `Some(value)` 即选中；绝对定位 `ui.column().absolute().left(x).top(y)` 可叠加热点。

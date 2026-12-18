@@ -193,6 +193,9 @@ aimio-app
     `selfcheck --shots` 9 图通过，`document`/`preview` 图目测：kbd 边框圆角、行内代码胶囊、H₂O 下标、x² 上标、链接与表格正常
     （与旧图差异为新版本按设计样式正确渲染上标/kbd 边框；`gallery` 缩略图因 `xtask samples` 重写样本目录顺序而变化，
     新图卡片/缩略图正常）。已知边界：双向行以段落基础字体 clusters 近似混合字体宽度；跨行链接仅首片段可键盘聚焦。
+  - 回归修复（交付后）：不可选段落（缩略图等纯展示）的正文画布改为 `pointer_events_none()`（passive）且不建链接
+    热点——否则画布盖住卡片命中层，点缩略文字打不开文档；与 cpui `rich_text` 不可选时不注册 widget 同口径。
+    新增 `tests/gallery_card_click.rs` 回归。可选正文的拖选/链接交互不变。
 
 ### 3.6 P5：编辑器共享编辑命令与右键菜单
 

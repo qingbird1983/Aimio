@@ -304,6 +304,9 @@ impl<'u, 'a> InlineParagraph<'u, 'a> {
             .children(|ui| {
                 // 填充宽度交给布局分配（Sizing::FILL），不用 available_width 的瞬时值撑开父容器测量；
                 // 折行用的 layout.width 在宽度收敛 pass 后与实际宽度一致。
+                // 可选文本才参与命中：纯展示段落（如宫格缩略图）用 passive 画布，
+                // 否则画布会盖住卡片命中层、把打开文档的点击吞掉（与 cpui `rich_text`
+                // 不可选时不注册 widget 同口径）。
                 let body = ui
                     .canvas(
                         if fill {
@@ -314,11 +317,17 @@ impl<'u, 'a> InlineParagraph<'u, 'a> {
                         layout.height,
                     )
                     .aria_role(Role::Label)
-                    .aria_value(layout.text.as_str())
-                    .paint(|p| paint::body(p, &layout, &bands));
-                if selectable {
-                    state::interact(ui, &body, &layout, hash);
+                    .aria_value(layout.text.as_str());
+                let body = if selectable {
+                    body.paint(|p| paint::body(p, &layout, &bands))
+                } else {
+                    body.pointer_events_none()
+                        .paint(|p| paint::body(p, &layout, &bands))
+                };
+                if !selectable {
+                    return;
                 }
+                state::interact(ui, &body, &layout, hash);
                 for region in &layout.links {
                     let (primary, key, label) =
                         (region.primary, region.key.clone(), region.label.clone());

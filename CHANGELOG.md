@@ -528,6 +528,12 @@
 
 ### Fixed
 
+- **宫格卡片缩略图 — 点文字区域打不开文档（2026-12-18，Q-161 P4 回归，分支 `test/cpui-0.4-upgrade`）**：P4 自研行内
+  富文本把段落换成自绘画布，纯展示段落（缩略图等未调用 `selectable()` 的 `InlineParagraph`）的正文画布仍注册为
+  可命中 widget，盖住卡片命中层，点缩略文字不触发打开（要连点 3~4 下落到空隙才开）。修复：不可选段落正文画布
+  改为 `pointer_events_none()`（passive）且不建链接热点，与 cpui `rich_text` 不可选时不注册 widget 同口径；
+  可选正文的拖选/链接交互不变。新增 `tests/gallery_card_click.rs` 回归（缩略图就绪后点正文文字中心即打开文档）。
+
 - **源码编辑器光标消失 / 无法闪烁（2026-12-18，Q-161 伴随修复）**：审计 20·8 在 `paint_caret` 里加的
   `state.focused` 判断读到的是每帧开头被重置的上一帧状态（绘制早于 `handle_input`），0.4 升级后光标竖条
   与 `Painter::ime_caret` 永不绘制，输入法候选窗失去定位；半周期重绘也在 `handle_input` 前读取旧 `focused`
