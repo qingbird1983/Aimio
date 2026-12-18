@@ -153,21 +153,15 @@ impl<V: PartialEq> Widget for SidebarItem<'_, V> {
         let on = ui.ctx.animate(id, 0, if selected { 1.0 } else { 0.0 });
         let hover = ui.ctx.animate(id, 1, if response.hovered { 1.0 } else { 0.0 });
         let lit = on.max(hover * 0.5);
-        // Local aimio-md patch: tighter icon-to-label gap (tokens::NAV_GAP) for sidebar rows.
-        let style = Style::item(&t, lit).gap(4.0).focus_ring(&t, ring).dimmed(&t, disabled);
+        let style = Style::item(&t, lit).focus_ring(&t, ring).dimmed(&t, disabled);
         let node = ui.open(style, Content::Box);
         ui.interactive(id, node);
         ui.nested(id, |ui| {
-            // Local aimio-md patch: labels read as body ink; the icon stays shallow until the
-            // row is hovered or selected.
-            let color = t.foreground;
-            let icon_color = t.muted_foreground.mix(t.foreground, on.max(hover));
             if let Some(icon) = icon {
-                // Local aimio-md patch: 24-grid glyphs ink ~18/24; a +5 box (~13.5px ink at 13px
-                // text) matches the optical size of Winc's nav icons (tokens::nav_icon_slot).
-                ui.icon_slot(&icon, t.font_size + 5.0, icon_color);
+                let color = t.muted_foreground.mix(t.foreground, on);
+                ui.icon_slot(&icon, t.font_size + 2.0, color);
             }
-            let label = ui.text_from(text.clone()).text_color(color);
+            let label = ui.text_from(text.clone()).text_color(t.foreground);
             label.truncate();
             ui.spacer();
             if !badge.is_empty() {

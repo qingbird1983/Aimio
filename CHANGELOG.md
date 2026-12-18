@@ -26,6 +26,12 @@
     `third_party/cpui/AIMIO-MD-SNAPSHOT.md`。
   - 验收（2026-12-18）：所有者实机走查通过（“没发现有什么太大的变化”）；按规则重建安装版
     `dist/aimio-md-0.1.0-setup.exe`（6,859,353 字节，0.1.0 未升）；未推送、未合并 main。
+- **Q-161 继续自研收敛（2026-12-18 追加，方向：cpui 作 UI 核心，非常规/难定制控件应用层自研）**：
+  - 设置页左导航不再用官方 `ui.sidebar_item`：新增 `ui/components.rs::settings_nav_row`（canvas + Painter
+    自绘、复用侧栏导航 token；`.focusable().keys(&[Enter, Space])` + `Role::Link` + `aria_label` +
+    焦点环 + `my(1)` 行高 28）；`settings/mod.rs` 的 8 项导航改调它；删除快照 `ui/sidebar.rs` 补丁
+    （恢复上游原样）。新增 `sidebar_standard::settings_nav_rows_activate_by_keyboard` 键盘激活测试，
+    原像素标准测试通过。快照剩余补丁 9 文件（+301/−28）。
 - **cpui 官方优先对齐调研与 Q-161 设计（2026-12-18，无应用行为改动）**：
   - 更正“模型配置面板受 cpui 512 限制”的旧结论：当时只核对了 `Ui::dialog`；官方 0.4.0 另有可设尺寸的
     `Sheet` / `Drawer` / `FloatingPanel` / overlay / 自定义组件；Winc 设置独立窗口默认 800×560（最小 660×480），

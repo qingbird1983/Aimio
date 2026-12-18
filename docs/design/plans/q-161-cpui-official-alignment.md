@@ -129,7 +129,7 @@
 |---|---|---|---|
 | W1（⏳ 顺延） | ~~模型配置/添加服务 `dialog → sheet`~~ 面板已精修，暂不重构；方案仅留 §3 备选（若后期重启再评估 A/C/F） | 不适用 | 文档已更正方括号记录；app 不改 |
 | W2（✅ 2026-12-18 代码完成；所有者实机验收通过） | 文件对话框 `rfd`（ADR + 依赖登记 + 应用模块 + 测试缝 + 删 `IFileDialog` 补丁） | 门禁 + 离屏测试 + 实机打开/另存/选文件夹走查 | 平台文件框补丁归零 |
-| W3（🟡 2026-12-18 部分完成） | 官方用法替换：滑块 `.aria_label` ✅；设置页 `focus_ring(false)` 移除恢复官方焦点环 ✅；下拉固定宽改应用固定宽子容器 ✅（未用 `Popover::w`，避免弹出面板样式全变）；未使用的 Tabs/Collapsible/Breadcrumb/Tree/Table 样式补丁删除 ✅；`open_context_menu_at` 与 Menu/Sidebar/Segmented/Style::item 等保留待评估 | 门禁 + 相关 Harness 测试 + 离屏图 | 已删 10 个补丁文件 + `DropdownMenu::width`；详见快照清单 |
+| W3（🟡 2026-12-18 部分完成；设置页左导航已自研） | 官方用法替换：滑块 `.aria_label` ✅；设置页 `focus_ring(false)` 移除恢复官方焦点环 ✅；下拉固定宽改应用固定宽子容器 ✅（未用 `Popover::w`，避免弹出面板样式全变）；未使用的 Tabs/Collapsible/Breadcrumb/Tree/Table 样式补丁删除 ✅；设置页左导航改应用层 `settings_nav_row` 自研 canvas 行、删 `ui/sidebar.rs` ✅；`open_context_menu_at` 与 Menu/Segmented/Style::item/Button/Icon 等保留待继续自研 | 门禁 + 相关 Harness 测试 + 离屏图 | 已删 11 个补丁文件 + `DropdownMenu::width`；详见快照清单 |
 | W4 | 应用层自定义组件：代码块胶囊按钮、顶栏图标按钮（按官方指南 `Widget`/`canvas` + `.focusable().keys().aria_*`），或退回官方 `Button` 变体（按 visual-baseline 决定） | 门禁 + 键盘/读屏测试 + 视觉走查 | 删除 `Button` 6 个覆写与图标档补丁 |
 | W5 | 剩余 C 类：富文本逐 run 样式等按 visual-baseline 决定“简化 / canvas 自绘 / 留最小补丁”；整理上游 PR 清单（Dialog 宽度、RichText run 样式、context menu at point、图标笔画等） | 上游反馈；回收后评估删对应快照补丁 | 最终快照补丁清单（目标从 20 文件降到仅 C 类最小文件集） |
 

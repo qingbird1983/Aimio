@@ -385,6 +385,68 @@ pub(crate) fn nav_action_row(
     response
 }
 
+/// 设置页左侧导航项：自研行（canvas + Painter，替代 cpui `ui.sidebar_item`）。
+///
+/// 复用侧栏导航标准（`NAV_GAP` / `nav_icon_slot` / `nav_fill`）：高亮行 28 高、上下各 1 留白；
+/// 键盘 Enter/Space 激活，读屏为 `Link`（当前项由调用方传 `selected`）。返回是否被激活。
+pub(crate) fn settings_nav_row(
+    ui: &mut Ui<'_>,
+    icon: cpui::IconName,
+    label: &str,
+    selected: bool,
+) -> bool {
+    let theme = ui.theme();
+    let font = cpui::Font::ui(theme.font_size);
+    let metrics = ui.font_system().metrics(font);
+    let icon_slot = nav_icon_slot(&theme);
+    let (radius, row_h) = (theme.radius_sm, theme.row_height - 2.);
+    let ink = theme.foreground;
+    let response = ui
+        .column()
+        .w_fill()
+        .my(1.)
+        .children_with_response(|ui| {
+            ui.canvas(Sizing::FILL, row_h)
+                .rounded(radius)
+                .focusable()
+                .keys(&[cpui::Key::Enter, cpui::Key::Space])
+                .aria_role(cpui::accesskit::Role::Link)
+                .aria_label(label)
+                .paint(move |p| {
+                    let (w, h) = p.size();
+                    let hovered = p.response().hovered();
+                    let lit = if selected {
+                        1.0
+                    } else if hovered {
+                        0.5
+                    } else {
+                        0.0
+                    };
+                    if lit > 0.0 {
+                        p.rounded(Rect::new(0.0, 0.0, w, h), radius, nav_fill(&theme, lit));
+                    }
+                    let icon_color = if selected || hovered {
+                        ink
+                    } else {
+                        theme.muted_foreground
+                    };
+                    p.icon(
+                        icon,
+                        Rect::new(NAV_PAD_INNER, (h - icon_slot) / 2., icon_slot, icon_slot),
+                        icon_color,
+                    );
+                    let x = NAV_PAD_INNER + icon_slot + NAV_GAP;
+                    let y = (h - (metrics.ascent + metrics.descent)) / 2.;
+                    p.text(font, (x, y), label, ink);
+                })
+        })
+        .0;
+    response.clicked()
+        || (response.focused()
+            && (ui.key_pressed_on(&response, cpui::Key::Enter)
+                || ui.key_pressed_on(&response, cpui::Key::Space)))
+}
+
 /// 分组标题:卡片上方的标题(原版 15px,前景 80%,不是小号灰字)。
 pub(crate) fn group_label(ui: &mut Ui<'_>, label: impl std::fmt::Display) {
     let color = ui.theme().foreground;

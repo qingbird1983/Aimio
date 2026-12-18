@@ -16,16 +16,18 @@
     `app.dialogs.open`；`boot::offscreen` 启用 mock；`lib.rs` 的 `offscreen` 改返回具体 `Offscreen` 包装，
     暴露 `dialog_request()` / `choose_file_dialog()` 测试钩子；`common::open` 返回
     `Harness<aimio_app::Offscreen>`；`input_and_dialogs` 与 `layout` 两条对话框用例已改并测试通过。
-  - **快照补丁收敛（20 → 10 文件，+311/−32）**：删 `Slider::label`（改 `.aria_label`）、
+  - **快照补丁收敛（20 → 9 文件，+301/−28）**：删 `Slider::label`（改 `.aria_label`）、
     `TextInput::focus_ring(false)`（8 处调用移除，恢复官方焦点环）、`DropdownMenu::width`（应用调用点固定宽
     子容器 `width - 8`）、`text.rs` / `tabs.rs` / `collapsible.rs` / `breadcrumb.rs` / `tree.rs` / `table.rs`
     样式补丁、`platform/windows/file_dialog.rs` 的 `IFileDialog` 文件夹补丁（恢复上游 0.4.0 原样，含
-    `selected()` #476 修复）、`cpui-icons` More 点补丁（应用已自绘）。`third_party/cpui/AIMIO-MD-SNAPSHOT.md`
+    `selected()` #476 修复）、`cpui-icons` More 点补丁（应用已自绘）。另按所有者“非常规/难定制控件应用层自研”
+    原则，设置页左导航改 `ui/components.rs::settings_nav_row` 自研 canvas 行（Enter/Space、Role::Link、焦点环），
+    删除 `ui/sidebar.rs` 补丁；新增 `sidebar_standard` 键盘激活测试。`third_party/cpui/AIMIO-MD-SNAPSHOT.md`
     已重写。
-  - **保留的 10 个快照补丁文件（待取舍）**：`rich.rs` + `ui/rich_text.rs` + `ui/rich_text/tests.rs`
-    （逐 run 样式）、`ui/button.rs`（6 覆写 + 图标档）、`ui/menu.rs`、`ui/sidebar.rs`、`ui/segmented.rs`、
-    `ui/icon.rs`（小图标笔画上限 1.25）、`style.rs`（`Style::item`）、`ui/popup.rs`（仅
-    `open_context_menu_at`，2 处调用）。详情与上游候选见快照清单。
+  - **保留的 9 个快照补丁文件（待按新原则继续自研/收敛，不再默认劝留）**：`rich.rs` + `ui/rich_text.rs` +
+    `ui/rich_text/tests.rs`（逐 run 样式）、`ui/button.rs`（6 覆写 + 图标档）、`ui/menu.rs`、
+    `ui/segmented.rs`、`ui/icon.rs`（小图标笔画上限 1.25）、`style.rs`（`Style::item`）、`ui/popup.rs`
+    （仅 `open_context_menu_at`，2 处调用）。详情与上游候选见快照清单。
   - **文档**：新增 `docs/design/adr/ADR-0012-file-dialogs-via-rfd.md` 并登记 adr/README INDEX；
     `standards/02` 附录 A 加 `rfd`；`THIRD-PARTY-NOTICES.md` 加 `rfd 0.15.4`；`docs/architecture/02-app-modules.md`
     登记 `shell/dialogs.rs`；q-161 方案 §4.3/W 表、research/22 §6、roadmap Q-161、CHANGELOG 已更新；
@@ -49,11 +51,15 @@
 
 ## 下一步（新会话从这里开工）
 
-1. **Q-161 剩余取舍**：W3 剩余 `open_context_menu_at` 与 Menu/Sidebar/Segmented/`Style::item` 等是否能再
-   对齐；W4（Button 覆写 → 自定义组件/官方变体）；W5（RichText 逐 run 样式、小图标笔画上限之去留与上游 PR
-   清单）。未获所有者指定前不自动改写这些补丁。
-2. **Q-160/Q-161 分支**仍待所有者决定合并 main；合并后按规则重建安装版（默认不升 0.1.0）。
-3. 既有悬挂项：Phase-8 布局视觉精修/50k 性能实测/阶段报告；图片覆盖精修；权限门禁/只读模式延后至知识库
+1. **Q-161 继续按原则自研收敛**（cpui = UI 核心；通用常规组件可用官方；非常规/难定制控件应用层自研，不再改
+   cpui 内部）：分段控件（10 处）→ 自研替代 `ui.segmented`；代码块胶囊/工具条图标按钮 → 自研替代
+   `ui/button` 覆写；菜单行/面板视觉（`ui/menu.rs` + `Style::item`）→ 应用层菜单行/面板或接受官方默认；
+   图标笔画 → 应用 icon 绘制层或接受官方；预览行内富文本逐 run 排版 → aimio-app 自研排版（既定 md 渲染排版
+   全自研方向），删除 `rich.rs`/`rich_text.rs` 补丁；`open_context_menu_at` → 推上游或自研菜单状态。
+2. **源码编辑器右键菜单补齐**：剪切/复制/粘贴/全选/撤销/重做（当前 `editor/view/mod.rs::context_menu` 只有粗体/
+   行内代码/链接/翻译选区）；与键盘共用应用层编辑命令，不用 cpui 补丁（编辑器本来就是自研 canvas + IME）。
+3. **Q-160/Q-161 分支**仍待所有者决定合并 main；合并后按规则重建安装版（默认不升 0.1.0）。
+4. 既有悬挂项：Phase-8 布局视觉精修/50k 性能实测/阶段报告；图片覆盖精修；权限门禁/只读模式延后至知识库
    阶段；多格式查看与显示格式弹窗分类列表；Q-098 CI/更新通道；远程图/data URL 解码回填等。
 
 ## 未决问题 / 已知边界

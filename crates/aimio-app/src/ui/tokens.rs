@@ -15,7 +15,7 @@ pub(crate) const SPACE_4: f32 = 16.;
 /// 自绘列表行(主页最近打开 / 供应商下拉)的高亮圆角(原版 9;卡片走 `theme.radius_lg` = 12)。
 pub(crate) const RADIUS_ITEM: f32 = 9.;
 
-/// 侧栏导航行统一标准,与设置页左导航(`ui.sidebar_item` / cpui `Style::item`)同口径:
+/// 侧栏导航行统一标准（自研侧栏树、设置页左导航与底部入口共用）：
 /// 高亮左右各留 14、行高 30 内高亮 28(上下各 1)、内边距 8、圆角 `theme.radius_sm`;
 /// 图标槽 = 字号 + 5(当前 18,可见墨迹约 13.5)、与文字间隔 4。
 /// 主侧栏树行、底部设置入口与设置页返回共用。
@@ -31,7 +31,7 @@ pub(crate) fn nav_fill(theme: &Theme, lit: f32) -> Color {
 /// 导航行图标外框边长 = 字号 + 5(当前 18,随系统字号缩放)。
 ///
 /// cpui 图标在 24 网格里字形约占 18 格:外框 18 时可见墨迹约 13.5px、描边 1.5,
-/// 观感对齐 Winc 导航图标(可见 12~15);与 cpui `sidebar_item` 本地补丁同口径。
+/// 观感对齐 Winc 导航图标(可见 12~15)。
 pub(crate) fn nav_icon_slot(theme: &Theme) -> f32 {
     theme.font_size + 5.
 }

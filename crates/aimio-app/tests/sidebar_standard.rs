@@ -200,3 +200,42 @@ fn sidebar_rows_footer_and_back_follow_settings_nav_standard() {
         );
     }
 }
+
+#[test]
+fn settings_nav_rows_activate_by_keyboard() {
+    let width = 1100.;
+    let mut settings = common::open("settings", None, None, false, (1100, 760));
+    let general_name = common::label("settings-general");
+    let appearance_name = common::label("settings-appearance");
+    let general = settings.get(Role::Link, general_name).rect();
+    let appearance = settings.get(Role::Link, appearance_name).rect();
+
+    settings.click_at((general.x + 20., general.y + general.h / 2.));
+    settings.settle();
+    settings.key(cpui::Key::Tab);
+    settings.settle();
+    let focused = settings.focused();
+    assert_eq!(
+        focused.as_ref().and_then(|element| element.name()),
+        Some(appearance_name),
+        "Tab moves focus to the next settings nav row"
+    );
+
+    let y = appearance.y + appearance.h / 2.;
+    let interior_x = appearance.x + appearance.w - 20.;
+    let bg_x = 5.;
+    let before = settings.snapshot();
+    assert_eq!(
+        pixel(before, width, interior_x, y),
+        pixel(before, width, bg_x, y),
+        "the focused but unselected nav row has no fill"
+    );
+    settings.key(cpui::Key::Enter);
+    settings.settle();
+    let after = settings.snapshot();
+    assert_ne!(
+        pixel(after, width, interior_x, y),
+        pixel(after, width, bg_x, y),
+        "Enter activates the focused settings nav row"
+    );
+}

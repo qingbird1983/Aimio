@@ -175,8 +175,15 @@ fn nav_column(app: &mut App, ui: &mut Ui<'_>, progress: f32) {
                             let labels: [&'static str; 8] =
                                 Section::ALL.map(|section| section.label());
                             for (section, label) in Section::ALL.into_iter().zip(labels) {
-                                ui.sidebar_item(&mut app.settings_section, section, label)
-                                    .icon(section.icon());
+                                let selected = app.settings_section == section;
+                                if crate::ui::components::settings_nav_row(
+                                    ui,
+                                    section.icon(),
+                                    label,
+                                    selected,
+                                ) {
+                                    app.settings_section = section;
+                                }
                             }
                         });
                     });
