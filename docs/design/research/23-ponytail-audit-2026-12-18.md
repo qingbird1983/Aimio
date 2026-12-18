@@ -173,3 +173,8 @@ Not checked: `third_party/cpui/` 未逐文件重读(仅 grep 确认 `request_clo
 解析上限缺口);`preview/math/tex` 余下命令表、`preview/highlight` 语言词法表、`preview/svg` 渲染细节、`ui/`
 图标/logo 绘制细节未逐行;`examples/*` 与 `xtask/*` 未审;`.ftl` 文案与语言切换显示未审;未实机运行、
 未实测网络盘与真实远程服务器、未跑 `cargo test`/`clippy`(见文首证据说明)。
+
+## 更新记录
+
+- 2026-12-18:初稿(全仓深审新代码 + Q-159~Q-162 抽验 + 逻辑层旧文件;发现清单供建 Q 行认领)。
+- 2026-12-18:Q-163 修复全部 13 项并补回归测试(见 roadmap Q-163 / CHANGELOG);原结论冻结不改。

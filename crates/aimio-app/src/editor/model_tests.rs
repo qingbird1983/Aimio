@@ -42,6 +42,18 @@ fn typing_merges_into_one_undo_step_and_undo_redo_restore_cursor() {
 }
 
 #[test]
+fn undo_and_redo_commands_request_caret_follow() {
+    let (mut text, mut state) = state_with("");
+    state.replace(&mut text, 0..0, "a", Join::Typing);
+    state.follow = false;
+    assert!(state.undo(&mut text));
+    assert!(state.follow, "undo must scroll the caret into view");
+    state.follow = false;
+    assert!(state.redo(&mut text));
+    assert!(state.follow, "redo must scroll the caret into view");
+}
+
+#[test]
 fn deleting_merges_backspace_and_delete_chains() {
     let (mut text, mut state) = state_with("abcd");
     state.select(2..2);

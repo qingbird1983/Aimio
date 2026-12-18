@@ -214,7 +214,12 @@ impl App {
     /// 当前打开文档、有脏改动且确实是文件时成立——回收站只有磁盘版本,内存里的
     /// 编辑内容删除后无处可寻。
     pub(crate) fn delete_needs_unsaved_warning(app: &App, path: &Path) -> bool {
-        app.dirty && app.document_path.as_deref() == Some(path) && path.is_file()
+        app.dirty
+            && app
+                .document_path
+                .as_deref()
+                .is_some_and(|current| crate::workspace::same_path(current, path))
+            && path.is_file()
     }
 
     /// 删除到系统回收站,然后迁移状态;失败时原文件保持不动。
@@ -242,7 +247,11 @@ impl App {
     /// 内未落盘的译文立即写进缓存文件(`save_cache` 是无条件立即写;节流只在
     /// 批次收尾做),随后整文件改名才能把最新内容带到新路径。
     fn flush_current_cache_before_migration(&mut self, path: &Path) {
-        if self.document_path.as_deref() == Some(path) {
+        if self
+            .document_path
+            .as_deref()
+            .is_some_and(|current| crate::workspace::same_path(current, path))
+        {
             let _ = self.save_cache();
         }
     }
@@ -321,7 +330,8 @@ impl App {
 
     /// 删除后,把命中该子树的状态全部移除;当前文档被删则清空到空态。
     pub(crate) fn drop_path_prefix(&mut self, path: &Path) {
-        let hits = |candidate: &Path| candidate == path || candidate.starts_with(path);
+        let hits =
+            |candidate: &Path| crate::workspace::strip_path_prefix(candidate, path).is_some();
 
         if self.document_path.as_deref().is_some_and(hits) {
             self.clear_document();
@@ -530,6 +540,53 @@ mod tests {
         assert!(
             !App::delete_needs_unsaved_warning(&app, &other),
             "another path warns not"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn mixed_case_path_spelling_follows_rename_and_delete() {
+        let dir = std::env::temp_dir().join(format!(
+            "aimio-case-path-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let disk_from = dir.join("Notes.md");
+        std::fs::write(&disk_from, "hi").unwrap();
+        // 取与磁盘实际写法不同的大小写变体（只有 Windows 上大小写不同仍指同一文件）。
+        let mut spelling = disk_from.to_string_lossy().to_ascii_lowercase();
+        if Path::new(&spelling) == disk_from.as_path() {
+            spelling = disk_from.to_string_lossy().to_ascii_uppercase();
+        }
+        let mixed = PathBuf::from(spelling);
+        assert_ne!(mixed, disk_from);
+        let target = dir.join("Memo.md");
+        let mut app = app();
+        app.document_path = Some(mixed.clone());
+        app.rewrite_path_prefix(&disk_from, &target);
+        assert_eq!(
+            app.document_path,
+            Some(target),
+            "rename/move must follow mixed-case spelling"
+        );
+
+        app.document_path = Some(mixed);
+        app.workspaces = vec![dir.to_string_lossy().to_ascii_uppercase().into()];
+        app.dirty = true;
+        assert!(App::delete_needs_unsaved_warning(&app, &disk_from));
+        app.drop_path_prefix(&dir);
+        assert!(
+            app.document_path.is_none(),
+            "delete must clear mixed-case current document"
+        );
+        assert!(
+            app.workspaces.is_empty(),
+            "delete must drop mixed-case workspace"
         );
         std::fs::remove_dir_all(&dir).ok();
     }

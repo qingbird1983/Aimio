@@ -1,9 +1,9 @@
-//! 菜单项行绘制（P3 自研）：18px 图标盒、1.25 笔画、`nav_fill` 高亮、快捷键与勾选态。
+//! 菜单项行绘制（P3 自研）：18px 图标盒、1.25 笔画、`nav_fill` 高亮、快捷键与危险色。
 
 use cpui::{Font, Key, Painter, Rect, Response, Ui, Widget};
 
 use crate::ui::icons;
-use crate::ui::menu_system::{CHECK_W, ICON_GAP, Item, ROW_HEIGHT, ROW_PAD_X};
+use crate::ui::menu_system::{ICON_GAP, Item, ROW_HEIGHT, ROW_PAD_X};
 use crate::ui::tokens::nav_fill;
 
 const KEYS: &[Key] = &[
@@ -20,7 +20,6 @@ pub(super) struct MenuRowWidget {
     pub(super) spec: Item,
     pub(super) width: f32,
     pub(super) any_icon: bool,
-    pub(super) any_check: bool,
     pub(super) scale: f32,
 }
 
@@ -30,7 +29,6 @@ impl Widget for MenuRowWidget {
             spec,
             width,
             any_icon,
-            any_check,
             scale,
         } = self;
         let Item {
@@ -40,7 +38,6 @@ impl Widget for MenuRowWidget {
             danger,
             disabled,
             icon_lit,
-            checked,
         } = spec;
         let theme = ui.theme();
         let font = Font::ui(theme.font_size);
@@ -80,7 +77,7 @@ impl Widget for MenuRowWidget {
                 } else {
                     theme.foreground.alpha(dim)
                 };
-                let selected = icon_lit || checked == Some(true);
+                let selected = icon_lit;
                 let icon_color = if danger {
                     theme.danger.alpha(dim)
                 } else if lit || selected {
@@ -104,17 +101,7 @@ impl Widget for MenuRowWidget {
                 }
                 let text_y = (h - (ascent + descent)) / 2.0;
                 p.text(font, (x, text_y), label.as_str(), text_color);
-                let mut right = w - ROW_PAD_X;
-                if any_check {
-                    let cx = right - CHECK_W;
-                    if checked == Some(true) {
-                        let accent = theme.accent.alpha(dim);
-                        let cy = (h - 8.0) / 2.0;
-                        p.line((cx + 1.0, cy + 4.0), (cx + 4.0, cy + 7.0), 1.5, accent);
-                        p.line((cx + 4.0, cy + 7.0), (cx + 9.0, cy + 1.0), 1.5, accent);
-                    }
-                    right = cx - 6.0;
-                }
+                let right = w - ROW_PAD_X;
                 if let Some(hint) = shortcut.as_deref() {
                     let hint_x = (right - shortcut_w).max(x);
                     let hint_y = (h - (small_ascent + small_descent)) / 2.0;

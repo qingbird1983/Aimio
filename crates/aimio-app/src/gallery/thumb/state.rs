@@ -68,6 +68,11 @@ pub(crate) struct ThumbStore {
 }
 
 impl ThumbStore {
+    /// 每帧开头推进图片缓存 pass（同帧多图不触发淘汰瀑布；见 `md_image::cache`）。
+    pub(crate) fn begin_frame(&mut self) {
+        self.images.begin_frame();
+    }
+
     /// 在卡片内 `area`（卡界坐标）渲染 `path` 的矢量缩略；返回是否已处理
     /// （`true` = 已画骨架/就绪内容；`false` = 解析失败或空文档，由调用方画异常图标占位）。
     ///

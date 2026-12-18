@@ -239,9 +239,10 @@ pub(crate) fn fill_entries(
 ///
 /// `path == from` 时 relative 为空,`to.join("")` 会带出尾部分隔符
 /// (`b.md\`)——组件相等但字符串不同,缓存按路径字符串哈希就会分叉,
-/// 所以空 relative 直接返回 `to` 本身。
+/// 所以空 relative 直接返回 `to` 本身。Windows 大小写写法差异经
+/// `workspace::strip_path_prefix` 按分量忽略。
 pub(crate) fn map_path(path: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
-    path.strip_prefix(from).ok().map(|relative| {
+    crate::workspace::strip_path_prefix(path, from).map(|relative| {
         if relative.as_os_str().is_empty() {
             to.to_path_buf()
         } else {

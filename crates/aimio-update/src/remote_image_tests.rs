@@ -247,6 +247,14 @@
             resolve_url("https://a.example/dir/img.png", "/x.png").as_deref(),
             Some("https://a.example/x.png")
         );
+        assert_eq!(
+            resolve_url("https://a.example/dir/img.png?old=1#top", "?token=2").as_deref(),
+            Some("https://a.example/dir/img.png?token=2")
+        );
+        assert_eq!(
+            resolve_url("https://a.example/dir/img.png?old=1#top", "#bottom").as_deref(),
+            Some("https://a.example/dir/img.png?old=1")
+        );
     }
 
     /// 审计 16·10：SSRF 校验拒绝路径的直接单测——此前 `cfg!(test)` 后门让整条

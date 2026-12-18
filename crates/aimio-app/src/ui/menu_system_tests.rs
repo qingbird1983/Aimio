@@ -8,7 +8,6 @@ struct MenuApp {
     menus: MenuSystem,
     trigger_clicks: u32,
     last: Option<&'static str>,
-    checks: bool,
 }
 
 impl MenuApp {
@@ -17,7 +16,6 @@ impl MenuApp {
             menus: MenuSystem::default(),
             trigger_clicks: 0,
             last: None,
-            checks: false,
         }
     }
 }
@@ -29,14 +27,12 @@ impl App for MenuApp {
         if trigger.clicked() {
             self.trigger_clicks += 1;
         }
-        let checks = self.checks;
         let mut chosen =
             crate::ui::menu_system::dropdown(ui, &mut self.menus, &trigger, Align::Start, |m| {
                 m.item(Item::new("Open").icon(IconName::FolderOpen), "open");
                 m.item(Item::new("Disabled").disabled(true), "disabled");
                 m.separator();
                 m.item(Item::new("Delete").icon(IconName::Trash).danger(), "delete");
-                m.item(Item::new("Toggle").checked(checks), "toggle");
             });
         if chosen.is_none() {
             let target = ui
@@ -53,9 +49,6 @@ impl App for MenuApp {
         }
         if let Some(value) = chosen {
             self.last = Some(value);
-            if value == "toggle" {
-                self.checks = !self.checks;
-            }
         }
         self.menus.end_frame();
     }
@@ -89,17 +82,18 @@ fn dropdown_opens_by_click_and_keyboard_and_selects() {
     assert_eq!(focused.node.role(), TestRole::Button);
     assert_eq!(focused.name(), Some("More"));
 
-    // Keyboard: open with click, Down moves past disabled?  Order: Open, Disabled(skip), Delete, Toggle.
+    // Keyboard: open with click, Down moves past disabled items.
+    // Order: Open, Disabled(skip), Delete.
     harness.click(TestRole::Button, "More");
     harness.settle();
-    // First enabled row focused on open. Down moves to Delete, End to Toggle, Home to Open.
+    // First enabled row focused on open. End to Delete, Home to Open.
     harness.key(Key::End);
     harness.settle();
     harness.key(Key::Enter);
     harness.settle();
-    assert_eq!(harness.app.last, Some("toggle"));
-    // Toggle stays open (checked item).
-    harness.get(TestRole::MenuItem, "Toggle");
+    assert_eq!(harness.app.last, Some("delete"));
+    harness.click(TestRole::Button, "More");
+    harness.settle();
     harness.key(Key::Home);
     harness.settle();
     harness.key(Key::Enter);

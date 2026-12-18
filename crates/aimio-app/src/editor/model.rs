@@ -240,6 +240,7 @@ impl EditorState {
         self.rev = self.rev.wrapping_add(1);
         self.layout = None;
         self.preferred_x = None;
+        self.follow = true;
     }
 
     fn ensure_index(&mut self, text: &str) {
@@ -275,7 +276,6 @@ impl EditorState {
         });
         self.bump();
         self.cursor = cursor_after;
-        self.follow = true;
     }
 
     pub(crate) fn replace(

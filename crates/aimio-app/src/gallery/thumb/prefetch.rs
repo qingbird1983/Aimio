@@ -168,7 +168,8 @@ fn active_gallery_dir(app: &App) -> Option<PathBuf> {
 /// 当前目录视图的加载顺序：根文档（当前排序）先 → 文件夹卡前纸（当前排序）后。
 ///
 /// 只取直接子项；预算（条数 `MAX_DOCS` / 估算字节 `MAX_BYTES`）在任务层截断——
-/// 超出预算的卡片停在固定骨架，不反复请求。估算按文件长度上限 64 KiB 口径。
+/// 超出预算的卡片停在固定骨架，不反复请求。预算按固定最坏估算，不在 UI 线程逐文件
+/// `metadata`（网络盘上一个目录上百次 stat 会冻结帧；审计 23·7）。
 fn dir_tasks(app: &App, dir: &Path) -> Vec<PathBuf> {
     let Some(entries) = crate::gallery::data::entries_under(app, dir) else {
         return Vec::new();
@@ -181,6 +182,9 @@ fn dir_tasks(app: &App, dir: &Path) -> Vec<PathBuf> {
         .iter()
         .filter(|entry| matches!(entry.kind, Kind::Directory))
         .filter_map(|entry| entry.front.as_ref().map(|front| front.path.clone()));
+    let estimate = PREFIX_BYTES
+        .saturating_mul(2)
+        .saturating_add(DOC_FIXED_BYTES);
     let mut tasks: Vec<PathBuf> = Vec::new();
     let mut bytes = 0usize;
     for path in root_docs.chain(folder_fronts) {
@@ -190,10 +194,6 @@ fn dir_tasks(app: &App, dir: &Path) -> Vec<PathBuf> {
         if tasks.contains(&path) {
             continue;
         }
-        let len = std::fs::metadata(&path)
-            .map(|meta| (meta.len() as usize).min(PREFIX_BYTES))
-            .unwrap_or(0);
-        let estimate = len.saturating_mul(2).saturating_add(DOC_FIXED_BYTES);
         if bytes.saturating_add(estimate) > MAX_BYTES && !tasks.is_empty() {
             break;
         }
@@ -434,6 +434,32 @@ mod tests {
             "leaving the gallery must drop the thumbnail cache"
         );
 
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn dir_tasks_budget_uses_fixed_worst_case_without_stat() {
+        let root = temp_root("budget");
+        for index in 0..140 {
+            std::fs::write(root.join(format!("note-{index:03}.md")), "x").expect("write");
+        }
+        let worst = PREFIX_BYTES * 2 + DOC_FIXED_BYTES;
+        let expected = MAX_BYTES / worst;
+        assert!(
+            expected < MAX_DOCS,
+            "worst-case estimate must bind before MAX_DOCS"
+        );
+        let mut harness = Harness::with(
+            Setup::new().size(1200, 820),
+            crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+        );
+        harness.settle();
+        let tasks = harness.app.gallery_thumbs.borrow().prefetch.tasks.clone();
+        assert_eq!(
+            tasks.len(),
+            expected,
+            "task budget must use the fixed worst-case estimate, not per-file metadata"
+        );
         std::fs::remove_dir_all(&root).ok();
     }
 }

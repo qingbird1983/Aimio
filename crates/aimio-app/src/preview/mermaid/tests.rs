@@ -429,3 +429,20 @@ fn new_diagrams_fail_cleanly_on_empty_input_and_node_limit() {
         Err(MermaidError::TooManyEdges)
     ));
 }
+
+#[test]
+fn flowchart_rejects_too_many_nodes_without_edges() {
+    let many = format!(
+        "flowchart TD\n{}",
+        (0..301).map(|i| format!("n{i}\n")).collect::<String>()
+    );
+    assert!(
+        matches!(parse(&many), Err(MermaidError::TooManyNodes)),
+        "node-only flowcharts must hit the node cap without relying on edges"
+    );
+    let below = format!(
+        "flowchart TD\n{}",
+        (0..300).map(|i| format!("n{i}\n")).collect::<String>()
+    );
+    assert!(parse(&below).is_ok(), "node count at the cap remains valid");
+}

@@ -38,6 +38,9 @@ const IGNORED_DIRS: &[&str] = &["node_modules", "target"];
 /// 单个工作区的扫描条目上限（文件 + 目录合计，Q-083）：误把整盘当工作区时
 /// 停止递归，而不是把几十万条目全部驻内存。超过即置 `truncated`，树上提示。
 pub const SCAN_MAX_ENTRIES: usize = 50_000;
+/// 扫描递归深度上限（审计 23·4）：极深目录树可在 2MiB 后台线程栈溢出直接杀进程；
+/// 超过即不再下探并置 `truncated`。
+pub const SCAN_MAX_DEPTH: usize = 64;
 
 /// 一个工作区的扫描结果：条目树 + 是否被上限截断。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -118,6 +121,60 @@ pub fn plain(path: &Path) -> PathBuf {
     PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(&text))
 }
 
+/// 路径前缀剥离：Windows 上按分量做 ASCII 大小写不敏感比较（盘符/目录写法不同
+/// 也必须命中改名、移动、删除后的状态迁移）；其他平台保持大小写敏感。
+pub(crate) fn strip_path_prefix(path: &Path, prefix: &Path) -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        let (path, prefix) = (plain(path), plain(prefix));
+        let mut rest = path.components();
+        for wanted in prefix.components() {
+            let got = rest.next()?;
+            if !got
+                .as_os_str()
+                .to_string_lossy()
+                .eq_ignore_ascii_case(&wanted.as_os_str().to_string_lossy())
+            {
+                return None;
+            }
+        }
+        Some(rest.as_path().to_path_buf())
+    }
+    #[cfg(not(windows))]
+    {
+        path.strip_prefix(prefix).ok().map(Path::to_path_buf)
+    }
+}
+
+/// 同一路径判定（Windows 忽略大小写写法差异；不做 IO）。
+pub(crate) fn same_path(a: &Path, b: &Path) -> bool {
+    a == b || strip_path_prefix(a, b).is_some_and(|rest| rest.as_os_str().is_empty())
+}
+
+/// 配置路径的纯字符串规范化（无文件系统调用）：统一原生分隔符、去 `\\?\`，
+/// 相对路径按当前工作目录补绝对路径。
+fn normalize_path_text(raw: &str) -> String {
+    let path = native(Path::new(raw));
+    let path = if path.is_absolute() {
+        path
+    } else if let Ok(cwd) = std::env::current_dir() {
+        native(&cwd.join(path))
+    } else {
+        path
+    };
+    plain(&path).to_string_lossy().into_owned()
+}
+
+#[cfg(windows)]
+fn path_dedupe_key(path: &str) -> String {
+    path.to_ascii_lowercase()
+}
+
+#[cfg(not(windows))]
+fn path_dedupe_key(path: &str) -> String {
+    path.to_owned()
+}
+
 /// 把配置里的路径全部规范化成绝对路径：工作区与最近文档各来一遍。
 ///
 /// 相对路径的语义依赖启动目录，同一个目录会以不同写法在侧栏出现两次；
@@ -126,28 +183,18 @@ pub fn plain(path: &Path) -> PathBuf {
 /// 暂时的，静默删掉会让用户下次启动找不到工作区，还得重新添加一遍。
 /// 列表有变化时返回 `true`，调用方据此把配置写回盘。
 ///
-/// 本函数跑在**首帧同步路径**（审计 18·18）：UNC（`\\server\share`）在网络不可达时
-/// 每次 `canonicalize` 可阻塞数秒，几十条叠加就是长时间白屏——UNC 条目跳过
-/// `canonicalize`，只按字符串去重；本地路径照常规范化。
+/// 本函数跑在**首帧同步路径**（审计 18·18 / 23·6）：不做 `canonicalize`，
+/// 映射网络盘（`Z:\...`）、UNC（`\\server\share` / `//server/share`）与普通本地
+/// 盘一样只做纯字符串规范化与大小写折叠去重，避免离线网络盘阻塞首帧。
 pub fn normalize_config_paths(config: &mut Config) -> bool {
     let mut changed = false;
-
-    // 工作区：可达的规范化写法 + 按解析键去重；暂不可达 / UNC 的原样保留 + 按字符串去重。
-    let mut resolved = HashSet::new();
-    let mut unresolved = HashSet::new();
+    let mut seen = HashSet::new();
     let normalized: Vec<String> = config
         .workspaces
         .iter()
         .filter_map(|entry| {
-            // UNC 在首帧同步路径不做系统调用（见函数注释）。
-            if entry.starts_with(r"\\") {
-                return unresolved.insert(entry.clone()).then(|| entry.clone());
-            }
-            let path = absolute(&native(Path::new(entry)));
-            match std::fs::canonicalize(&path) {
-                Ok(key) => resolved.insert(key).then(|| path.display().to_string()),
-                Err(_) => unresolved.insert(entry.clone()).then(|| entry.clone()),
-            }
+            let path = normalize_path_text(entry);
+            seen.insert(path_dedupe_key(&path)).then_some(path)
         })
         .collect();
     if normalized != config.workspaces {
@@ -157,28 +204,17 @@ pub fn normalize_config_paths(config: &mut Config) -> bool {
 
     // `recent` 同理（列表最新在前，保留先出现的那条）；可达条目按解析键去重——
     // `F:\a.md` 与 `f:\a.md` 在 Windows 上是同一文件，不该在列表里并存两条。
-    let mut resolved = HashSet::new();
-    let mut unresolved = HashSet::new();
+    let mut seen = HashSet::new();
     let normalized_recent: Vec<RecentDocument> = config
         .recent
         .iter()
         .filter_map(|item| {
-            if item.path.starts_with(r"\\") {
-                return unresolved.insert(item.path.clone()).then(|| item.clone());
-            }
-            let path = absolute(&native(Path::new(&item.path)));
-            match std::fs::canonicalize(&path) {
-                Ok(key) => resolved.insert(key).then(|| RecentDocument {
-                    path: path.display().to_string(),
+            let path = normalize_path_text(&item.path);
+            seen.insert(path_dedupe_key(&path))
+                .then_some(RecentDocument {
+                    path,
                     opened_at: item.opened_at,
-                }),
-                Err(_) => unresolved
-                    .insert(item.path.clone())
-                    .then(|| RecentDocument {
-                        path: item.path.clone(),
-                        opened_at: item.opened_at,
-                    }),
-            }
+                })
         })
         .collect();
     if normalized_recent != config.recent {
@@ -193,11 +229,11 @@ pub fn normalize_config_paths(config: &mut Config) -> bool {
 pub fn scan(root: &Path) -> ScanOutcome {
     let mut budget = SCAN_MAX_ENTRIES;
     let mut truncated = false;
-    let entries = read_dir(root, &mut budget, &mut truncated);
+    let entries = read_dir(root, 0, &mut budget, &mut truncated);
     ScanOutcome { entries, truncated }
 }
 
-fn read_dir(dir: &Path, budget: &mut usize, truncated: &mut bool) -> Vec<Entry> {
+fn read_dir(dir: &Path, depth: usize, budget: &mut usize, truncated: &mut bool) -> Vec<Entry> {
     let Ok(reader) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -223,6 +259,10 @@ fn read_dir(dir: &Path, budget: &mut usize, truncated: &mut bool) -> Vec<Entry> 
             if name.starts_with('.') || IGNORED_DIRS.contains(&name.as_str()) {
                 continue;
             }
+            if depth >= SCAN_MAX_DEPTH {
+                *truncated = true;
+                continue;
+            }
             if *budget == 0 {
                 *truncated = true;
                 break;
@@ -230,7 +270,7 @@ fn read_dir(dir: &Path, budget: &mut usize, truncated: &mut bool) -> Vec<Entry> 
             // 目录本身占一条预算，再递归它的子项。
             *budget -= 1;
             // 空目录也保留：新建文件夹要立刻可见（Q-052）。
-            let children = read_dir(&path, budget, truncated);
+            let children = read_dir(&path, depth + 1, budget, truncated);
             entries.push(Entry::directory(path, name, children));
         } else if file_type.is_file() && is_markdown(&path) {
             if *budget == 0 {
@@ -332,7 +372,7 @@ mod tests {
         }
         let mut budget = 3;
         let mut truncated = false;
-        let entries = read_dir(&dir, &mut budget, &mut truncated);
+        let entries = read_dir(&dir, 0, &mut budget, &mut truncated);
         assert_eq!(entries.len(), 3, "budget must cap the collected entries");
         assert_eq!(budget, 0);
         assert!(truncated, "a skipped entry must set the truncated flag");
@@ -353,7 +393,7 @@ mod tests {
         }
         let mut budget = 3;
         let mut truncated = false;
-        let entries = read_dir(&dir, &mut budget, &mut truncated);
+        let entries = read_dir(&dir, 0, &mut budget, &mut truncated);
         assert_eq!(
             entries.len(),
             3,
@@ -362,5 +402,63 @@ mod tests {
         assert_eq!(budget, 0);
         assert!(!truncated, "exactly filling the budget is not truncation");
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn deep_directory_tree_stops_at_depth_limit() {
+        let dir = scratch("deep");
+        let mut deep = dir.clone();
+        for _ in 0..(SCAN_MAX_DEPTH + 10) {
+            deep.push("d");
+            std::fs::create_dir(&deep).expect("nested dir");
+        }
+        let outcome = scan(&dir);
+        assert!(
+            outcome.truncated,
+            "depth cutoff must mark the scan truncated"
+        );
+        let mut node = &outcome.entries[..];
+        let mut depth = 0;
+        while let Some(child) = node.iter().find(|entry| entry.kind == Kind::Directory) {
+            depth += 1;
+            node = &child.children;
+        }
+        assert_eq!(depth, SCAN_MAX_DEPTH, "scan recursion must stop at the cap");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn normalize_config_paths_is_pure_and_folds_network_spellings() {
+        let mut config = Config {
+            workspaces: vec![
+                r"\\server\share\docs".into(),
+                r"//SERVER/share/docs".into(),
+                r"Z:\Offline\docs".into(),
+                r"z:\offline\DOCS".into(),
+            ],
+            recent: vec![
+                RecentDocument {
+                    path: r"\\server\share\a.md".into(),
+                    opened_at: 2,
+                },
+                RecentDocument {
+                    path: r"//server/share/A.md".into(),
+                    opened_at: 1,
+                },
+            ],
+            ..Config::default()
+        };
+        assert!(normalize_config_paths(&mut config));
+        assert_eq!(
+            config.workspaces,
+            vec![r"\\server\share\docs", r"Z:\Offline\docs"]
+        );
+        assert_eq!(config.recent.len(), 1);
+        assert_eq!(config.recent[0].opened_at, 2);
+        assert!(
+            !normalize_config_paths(&mut config),
+            "normalization must be idempotent"
+        );
     }
 }

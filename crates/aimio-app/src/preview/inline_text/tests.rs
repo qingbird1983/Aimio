@@ -291,3 +291,89 @@ fn double_click_selects_word_and_ctrl_a_selects_all() {
     let frame = harness.shortcut(Shortcut::command('c'));
     assert!(frame.clipboard.is_some());
 }
+
+#[test]
+fn ctrl_a_selects_all_without_prior_selection() {
+    let mut harness = Harness::with(Setup::new().size(600, 320), InlineApp::new());
+    harness.settle();
+    let rect = label_rect(&harness);
+    harness.move_to((rect.x + 24.0, rect.y + 10.0));
+    harness.settle();
+    harness.key(Key::SelectAll);
+    harness.settle();
+    let frame = harness.key(Key::Copy);
+    let text = frame
+        .clipboard
+        .expect("Ctrl+A must create a selection from scratch");
+    assert!(
+        text.contains("Read ") && text.contains("notes"),
+        "unexpected copied text: {text:?}"
+    );
+}
+
+struct DuplicateApp;
+
+impl App for DuplicateApp {
+    fn ui(&mut self, ui: &mut Ui<'_>) {
+        ui.column().w(320.0).p(16.0).gap(12.0).children(|ui| {
+            for _ in 0..2 {
+                let element = rich_text(ui, |t| {
+                    t.text("Same paragraph text.");
+                })
+                .w_fill()
+                .line_height(22.0)
+                .text_size(15.0)
+                .selectable();
+                let _ = element.clicked_key();
+            }
+        });
+    }
+}
+
+fn changed_pixels_in(before: &[u32], after: &[u32], width: u32, rect: Rect) -> usize {
+    let stride = width.max(1) as usize;
+    let height = before.len() / stride;
+    let x0 = rect.x.floor().max(0.0) as usize;
+    let y0 = rect.y.floor().max(0.0) as usize;
+    let x1 = ((rect.x + rect.w).ceil().max(0.0) as usize).min(stride);
+    let y1 = ((rect.y + rect.h).ceil().max(0.0) as usize).min(height);
+    let mut changed = 0;
+    for y in y0.min(height)..y1 {
+        for x in x0.min(stride)..x1 {
+            let index = y * stride + x;
+            if before[index] != after[index] {
+                changed += 1;
+            }
+        }
+    }
+    changed
+}
+
+#[test]
+fn duplicate_paragraphs_highlight_only_the_selected_owner() {
+    let mut harness = Harness::with(Setup::new().size(600, 320), DuplicateApp);
+    harness.settle();
+    let mut rects: Vec<Rect> = harness
+        .all(Role::Label)
+        .iter()
+        .map(|element| element.rect())
+        .collect();
+    rects.sort_by(|a, b| a.y.total_cmp(&b.y));
+    assert_eq!(rects.len(), 2, "two identical paragraphs rendered");
+    let before = harness.snapshot().pixels.clone();
+    let width = harness.snapshot().width;
+    harness.move_to((rects[0].x + 20.0, rects[0].y + 8.0));
+    harness.settle();
+    harness.key(Key::SelectAll);
+    harness.settle();
+    let after = harness.snapshot().pixels.clone();
+    assert!(
+        changed_pixels_in(&before, &after, width, rects[0]) > 0,
+        "selected paragraph must draw highlight bands"
+    );
+    assert_eq!(
+        changed_pixels_in(&before, &after, width, rects[1]),
+        0,
+        "an identical paragraph without selection ownership must stay unhighlighted"
+    );
+}

@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use super::{MermaidError, label};
+use super::{MAX_NODES, MermaidError, label};
 
 /// 流程图的方向。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,10 +102,14 @@ pub(super) fn flowchart(dir: Dir, lines: &[&str]) -> Result<Flow, MermaidError> 
         },
         open: Vec::new(),
         ids: HashMap::new(),
+        too_many_nodes: false,
     };
     for line in lines {
         for statement in line.split(';') {
             b.statement(statement.trim());
+            if b.too_many_nodes {
+                return Err(MermaidError::TooManyNodes);
+            }
             if b.flow.edges.len() > MAX_EDGES {
                 return Err(MermaidError::TooManyEdges);
             }
@@ -119,10 +123,14 @@ struct FlowBuilder {
     /// 尚未遇到 `end` 的 `subgraph`，内容为 [`Flow::groups`] 的序号。
     open: Vec<usize>,
     ids: HashMap<String, usize>,
+    too_many_nodes: bool,
 }
 
 impl FlowBuilder {
     fn finish(mut self) -> Result<Flow, MermaidError> {
+        if self.too_many_nodes {
+            return Err(MermaidError::TooManyNodes);
+        }
         if self.flow.edges.len() > MAX_EDGES {
             return Err(MermaidError::TooManyEdges);
         }
@@ -136,10 +144,15 @@ impl FlowBuilder {
     }
 
     /// 名字是 `id` 的节点，没有时新建一个（形状、文字先按名字）。
-    fn node(&mut self, id: &str) -> usize {
+    /// 新建超过 [`MAX_NODES`] 时置 `too_many_nodes` 并由外层返回 `TooManyNodes`。
+    fn node(&mut self, id: &str) -> Option<usize> {
         let i = match self.ids.get(id) {
             Some(&i) => i,
             None => {
+                if self.flow.nodes.len() >= MAX_NODES {
+                    self.too_many_nodes = true;
+                    return None;
+                }
                 self.flow.nodes.push(Node {
                     id: id.to_owned(),
                     label: id.to_owned(),
@@ -153,7 +166,7 @@ impl FlowBuilder {
         for &group in &self.open {
             self.flow.groups[group].members.push(i);
         }
-        i
+        Some(i)
     }
 
     fn statement(&mut self, s: &str) {
@@ -232,7 +245,7 @@ impl FlowBuilder {
         }
         let id = &s[..end];
         let mut rest = &s[end..];
-        let i = self.node(id);
+        let i = self.node(id)?;
         if let Some((shape, text, after)) = shape(rest) {
             let node = &mut self.flow.nodes[i];
             node.shape = shape;

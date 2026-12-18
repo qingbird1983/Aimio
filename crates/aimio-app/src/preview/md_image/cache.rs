@@ -10,10 +10,13 @@ use cpui::Waker;
 use super::decode::DecodedImage;
 use super::{ImageContent, ImageError};
 
-/// 缓存条目上限（含在途 Pending）。
+/// 缓存条目上限（含在途 Pending）：只约束陈旧条目；同一渲染 pass 正在使用的
+/// 活动图片允许在字节预算内超出（一屏 >16 张图不产生淘汰瀑布）。
 pub(crate) const IMAGE_CACHE_MAX_ENTRIES: usize = 16;
 /// 缓存字节上限：只存显示尺寸位图后，16 MiB 足够覆盖一屏图片；单张超限时独占一条。
 pub(crate) const IMAGE_CACHE_MAX_BYTES: usize = 16 * 1024 * 1024;
+/// 单帧活动集硬上限（防止一帧声明上百张图时条目数无界增长）；正常一屏远小于此值。
+const IMAGE_CACHE_MAX_ACTIVE_ENTRIES: usize = IMAGE_CACHE_MAX_ENTRIES * 8;
 /// 同时进行的本地位图解码上限：避免一屏多张大图并行解码造成瞬时内存尖峰。
 const MAX_CONCURRENT_DECODES: usize = 2;
 static DECODE_SLOTS: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
@@ -47,6 +50,8 @@ struct CachedImage {
     slot: Slot,
     bytes: usize,
     tick: u64,
+    /// 最近一次被 `lookup`/`store` 触碰的渲染 pass（帧）号；淘汰先动陈旧条目。
+    pass: u64,
 }
 
 enum Slot {
@@ -69,11 +74,17 @@ pub(crate) struct ImageCache {
     entries: HashMap<(String, u32), CachedImage>,
     bytes: usize,
     tick: u64,
+    pass: u64,
 }
 
 impl ImageCache {
     pub(crate) fn new() -> Self {
         Self::default()
+    }
+
+    /// 每帧开头推进渲染 pass（同帧内所有图片查询/插入共用同一 pass）。
+    pub(crate) fn begin_frame(&mut self) {
+        self.pass = self.pass.wrapping_add(1);
     }
 
     /// 文档目录变化时整体清空，旧文档的位图不留在内存里。
@@ -102,6 +113,7 @@ impl ImageCache {
                 return CacheLookup::Miss;
             };
             entry.tick = tick;
+            entry.pass = self.pass;
             match &mut entry.slot {
                 Slot::Ready(result) => CacheLookup::Ready(result.clone()),
                 Slot::Pending(rx) => match rx.try_recv() {
@@ -197,15 +209,48 @@ impl ImageCache {
         }
         self.tick = self.tick.wrapping_add(1);
         let tick = self.tick;
-        self.entries.insert(key, CachedImage { slot, bytes, tick });
+        let pass = self.pass;
+        self.entries.insert(
+            key,
+            CachedImage {
+                slot,
+                bytes,
+                tick,
+                pass,
+            },
+        );
         self.bytes = self.bytes.saturating_add(bytes);
         self.enforce_bounds();
     }
 
-    /// 条目 / 字节上限淘汰：按最久未使用逐出；只剩一条时允许超预算独占。
+    /// 淘汰顺序：先逐出本帧未访问的陈旧条目（条目数或字节超限时）；若本帧活动集
+    /// 本身超出字节预算/硬上限，再按 LRU 逐出活动条目（只剩一条时允许超预算独占）。
+    ///
+    /// 一帧可见 >16 张图时，若在插入第 17 张时按全量 LRU 淘汰会逐出后面尚未轮到的
+    /// 图片，整帧形成淘汰瀑布、每帧全部重新解码；活动集在字节预算内不按旧条数上限淘汰。
     fn enforce_bounds(&mut self) {
-        while self.entries.len() > IMAGE_CACHE_MAX_ENTRIES
-            || (self.entries.len() > 1 && self.bytes > IMAGE_CACHE_MAX_BYTES)
+        loop {
+            let over_entries = self.entries.len() > IMAGE_CACHE_MAX_ENTRIES;
+            let over_bytes = self.entries.len() > 1 && self.bytes > IMAGE_CACHE_MAX_BYTES;
+            if !over_entries && !over_bytes {
+                break;
+            }
+            let Some(oldest) = self
+                .entries
+                .iter()
+                .filter(|(_, cached)| cached.pass != self.pass)
+                .min_by_key(|(_, cached)| cached.tick)
+                .map(|(key, _)| key.clone())
+            else {
+                break;
+            };
+            if let Some(removed) = self.entries.remove(&oldest) {
+                self.bytes = self.bytes.saturating_sub(removed.bytes);
+            }
+        }
+        while self.entries.len() > 1
+            && (self.bytes > IMAGE_CACHE_MAX_BYTES
+                || self.entries.len() > IMAGE_CACHE_MAX_ACTIVE_ENTRIES)
         {
             let Some(oldest) = self
                 .entries
@@ -255,7 +300,8 @@ mod tests {
                 .sync_load(&index.to_string(), 100, || Ok(tiny()))
                 .expect("load tiny");
         }
-        // 命中 0 提升为最近使用。
+        // 下一帧再命中 / 插入：陈旧条目按 LRU 淘汰，刚用过的 0 保留。
+        cache.begin_frame();
         cache
             .sync_load("0", 100, || panic!("must hit cache"))
             .expect("hit");
@@ -269,6 +315,48 @@ mod tests {
             CacheLookup::Ready(Ok(_))
         ));
         assert!(cache.len() <= IMAGE_CACHE_MAX_ENTRIES);
+    }
+
+    #[test]
+    fn same_frame_more_than_cache_capacity_does_not_thrash() {
+        let mut cache = ImageCache::new();
+        let mut loads = [0usize; 2];
+        for count in &mut loads {
+            cache.begin_frame();
+            for index in 0..17 {
+                cache
+                    .sync_load(&format!("img-{index}"), 100, || {
+                        *count += 1;
+                        Ok(tiny())
+                    })
+                    .expect("load");
+            }
+        }
+        assert_eq!(loads[0], 17);
+        assert_eq!(loads[1], 0, "visible images must stay cached across frames");
+        assert_eq!(
+            cache.len(),
+            17,
+            "same-frame active working set may exceed the stale-entry cap within budget"
+        );
+    }
+
+    #[test]
+    fn bytes_budget_still_evicts_within_one_frame() {
+        let mut cache = ImageCache::new();
+        cache.begin_frame();
+        cache
+            .sync_load("big1", 100, || Ok(fake_gif(IMAGE_CACHE_MAX_BYTES)))
+            .expect("first");
+        cache
+            .sync_load("big2", 100, || Ok(fake_gif(IMAGE_CACHE_MAX_BYTES)))
+            .expect("second");
+        assert!(matches!(
+            cache.lookup("big2", 100),
+            CacheLookup::Ready(Ok(_))
+        ));
+        assert!(matches!(cache.lookup("big1", 100), CacheLookup::Miss));
+        assert_eq!(cache.len(), 1, "byte budget evicts oldest active entry");
     }
 
     #[test]

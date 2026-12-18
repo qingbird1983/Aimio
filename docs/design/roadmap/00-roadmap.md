@@ -26,6 +26,7 @@
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
 | Phase-8 侧栏分组与右栏强绑定 | 主页/资料库内置分组、自研侧栏树、分组↔右栏强绑定与入口显隐 | 进行中（2026-12-17 首切片已由所有者验收通过；剩余布局视觉精修、50k 性能实测、阶段报告，待所有者安排；只读模式与权限门禁按裁决延后至知识库阶段；[方案](../plans/phase-8-sidebar-sections.md) / [设计稿](../specs/phase-8/00-sidebar-sections.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
+| Q-163 修复审计 23 | 修复 [research/23](../research/23-ponytail-audit-2026-12-18.md) 全部 13 项：图片缓存同帧多图/远程超预算、大小写路径迁移、扫描深度上限、行内文本 Ctrl+A 与重复段落选区、首帧配置规范化零 IO、缩略任务预算无 stat、Mermaid 节点上限、URL query/fragment 重定向、菜单撤销重做跟随与 Lean 清理；交付形态 = 源码修复 + 回归测试；自验 = fmt/clippy/test/selfcheck/check-size/check-secrets | 进行中（2026-12-18 AI 侧修复完成、回归测试与门禁全过；待所有者验收） |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿与 git 历史）
 

@@ -506,6 +506,8 @@ impl App {
 impl cpui::App for App {
     fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
         self.menu.begin_frame();
+        self.image_cache.begin_frame();
+        self.gallery_thumbs.borrow_mut().begin_frame();
         // 聚焦态只反映本帧渲染出的源码编辑器；切到预览/主页/设置后不能残留
         // 旧焦点让全局快捷键改到看不见的编辑器（审计 20·3）。
         self.source_editor.focused = false;

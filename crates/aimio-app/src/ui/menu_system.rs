@@ -27,7 +27,6 @@ pub(super) const ROW_HEIGHT: f32 = 30.0;
 pub(super) const ROW_PAD_X: f32 = 8.0;
 pub(super) const ICON_GAP: f32 = 8.0;
 const SHORTCUT_GAP: f32 = 16.0;
-pub(super) const CHECK_W: f32 = 10.0;
 
 /// 应用级菜单状态（唯一打开项；加在 `App` 上）。
 #[derive(Default)]
@@ -105,7 +104,6 @@ pub(crate) struct Item {
     pub(super) danger: bool,
     pub(super) disabled: bool,
     pub(super) icon_lit: bool,
-    pub(super) checked: Option<bool>,
 }
 
 impl Item {
@@ -117,7 +115,6 @@ impl Item {
             danger: false,
             disabled: false,
             icon_lit: false,
-            checked: None,
         }
     }
 
@@ -146,13 +143,6 @@ impl Item {
     /// 当前项：图标停在墨色（如顶栏「更多」的译文/对照当前视图）。
     pub(crate) fn icon_lit(mut self) -> Self {
         self.icon_lit = true;
-        self
-    }
-
-    /// 切换类菜单项的勾选态（当前应用菜单未使用；供后续 checked/toggled 项）。
-    #[allow(dead_code)]
-    pub(crate) fn checked(mut self, checked: bool) -> Self {
-        self.checked = Some(checked);
         self
     }
 }
@@ -311,9 +301,6 @@ fn render_open<'c, T>(
     let any_icon = entries
         .iter()
         .any(|entry| matches!(entry, Entry::Item(item, _) if item.icon.is_some()));
-    let any_check = entries
-        .iter()
-        .any(|entry| matches!(entry, Entry::Item(item, _) if item.checked.is_some()));
     let max_row_w = entries
         .iter()
         .filter_map(|entry| match entry {
@@ -328,9 +315,6 @@ fn render_open<'c, T>(
             w += ui.font_system().measure(font, &item.label);
             if let Some(hint) = &item.shortcut {
                 w += SHORTCUT_GAP + ui.font_system().measure(small, hint);
-            }
-            if any_check {
-                w += CHECK_W + 6.0;
             }
             w
         })
@@ -348,7 +332,6 @@ fn render_open<'c, T>(
 
     let mut state = PanelState {
         chosen: None,
-        keep_open: false,
         rows: Vec::new(),
     };
     let widget = MenuPanelWidget {
@@ -357,7 +340,6 @@ fn render_open<'c, T>(
         panel_w,
         entries,
         any_icon,
-        any_check,
         state: &mut state,
     };
     let _ = ui.add(widget).aria_role(Role::Menu).response();
@@ -372,9 +354,7 @@ fn render_open<'c, T>(
     }
 
     if let Some(value) = state.chosen.take() {
-        if !state.keep_open {
-            close_menu(ui, menus);
-        }
+        close_menu(ui, menus);
         return Some(value);
     }
 
@@ -417,7 +397,6 @@ fn render_open<'c, T>(
 
 struct PanelState<T> {
     chosen: Option<T>,
-    keep_open: bool,
     rows: Vec<Response>,
 }
 
@@ -427,7 +406,6 @@ struct MenuPanelWidget<'c, 's, T> {
     inner_w: f32,
     entries: Vec<Entry<'c, T>>,
     any_icon: bool,
-    any_check: bool,
     state: &'s mut PanelState<T>,
 }
 
@@ -439,7 +417,6 @@ impl<T> Widget for MenuPanelWidget<'_, '_, T> {
             inner_w,
             entries,
             any_icon,
-            any_check,
             state,
         } = self;
         let scale = ui.scale_factor();
@@ -462,13 +439,11 @@ impl<T> Widget for MenuPanelWidget<'_, '_, T> {
                         Entry::Item(spec, value) => {
                             let aria = spec.label.clone();
                             let disabled = spec.disabled;
-                            let is_check = spec.checked.is_some();
                             let row = ui
                                 .add(MenuRowWidget {
                                     spec,
                                     width: inner_w,
                                     any_icon,
-                                    any_check,
                                     scale,
                                 })
                                 .aria_role(Role::MenuItem)
@@ -483,11 +458,8 @@ impl<T> Widget for MenuPanelWidget<'_, '_, T> {
                                 || (row.focused()
                                     && (ui.key_pressed_on(&row, Key::Enter)
                                         || ui.key_pressed_on(&row, Key::Space)));
-                            if activated {
-                                if state.chosen.is_none() {
-                                    state.chosen = Some(value);
-                                }
-                                state.keep_open = is_check;
+                            if activated && state.chosen.is_none() {
+                                state.chosen = Some(value);
                             }
                             state.rows.push(row);
                         }

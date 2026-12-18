@@ -230,6 +230,9 @@ fn request_image(
 
 fn resolve_url(base: &str, location: &str) -> Option<String> {
     let location = location.trim();
+    if location.is_empty() {
+        return Some(base.split('#').next().unwrap_or(base).to_owned());
+    }
     if !is_supported_url(location) {
         if location.starts_with("//") {
             let scheme = base.split("://").next()?;
@@ -241,6 +244,19 @@ fn resolve_url(base: &str, location: &str) -> Option<String> {
         let origin = &base[..scheme_end + 3 + auth_end];
         if location.starts_with('/') {
             return Some(format!("{origin}{location}"));
+        }
+        // 仅 query / fragment 的重定向指向 base 自身路径：`?q` 换掉旧 query 与
+        // fragment，`#frag` 同资源（HTTP 不发送 fragment，直接忽略）。
+        if location.starts_with('?') {
+            let base_path = base
+                .split('#')
+                .next()
+                .and_then(|value| value.split('?').next())
+                .unwrap_or(base);
+            return Some(format!("{base_path}{location}"));
+        }
+        if location.starts_with('#') {
+            return Some(base.split('#').next().unwrap_or(base).to_owned());
         }
         let path = after[auth_end..].split(['?', '#']).next().unwrap_or("");
         let dir = match path.rfind('/') {

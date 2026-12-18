@@ -28,12 +28,13 @@ fn clamp_range(anchor: usize, focus: usize, len: usize) -> Range<usize> {
     a.min(b)..a.max(b)
 }
 
-/// 绘制用：本段落当前可见的选区（按文本哈希匹配；同一时刻全局只有一段有真选区）。
-pub(super) fn visible(hash: u64, len: usize) -> Option<Range<usize>> {
+/// 绘制用：本段落当前可见的选区（段落身份与文本哈希都匹配；同一时刻只有一个
+/// 段落拥有选区，内容相同的重复段落不会同时高亮）。
+pub(super) fn visible(owner: Id, hash: u64, len: usize) -> Option<Range<usize>> {
     SELECTION.with(|cell| {
         let slot = cell.borrow();
         let sel = slot.as_ref()?;
-        if sel.hash != hash {
+        if sel.owner != owner || sel.hash != hash {
             return None;
         }
         let range = clamp_range(sel.anchor, sel.focus, len.min(sel.len));
@@ -197,17 +198,33 @@ pub(super) fn interact(ui: &mut Ui<'_>, body: &Response, layout: &Layout, hash: 
     });
     if select_all && (inside || owner) {
         SELECTION.with(|cell| {
-            if let Some(sel) = cell.borrow_mut().as_mut()
-                && (sel.owner == id || inside)
-            {
-                sel.owner = id;
-                sel.anchor = 0;
-                sel.focus = layout.text.len();
-                sel.dragging = false;
-                sel.hash = hash;
-                sel.rect = rect;
-                sel.len = layout.text.len();
-                changed = true;
+            let mut slot = cell.borrow_mut();
+            match slot.as_mut() {
+                Some(sel) if sel.owner == id || inside => {
+                    sel.owner = id;
+                    sel.anchor = 0;
+                    sel.focus = layout.text.len();
+                    sel.dragging = false;
+                    sel.hash = hash;
+                    sel.rect = rect;
+                    sel.len = layout.text.len();
+                    changed = true;
+                }
+                Some(_) => {}
+                // 未点击过任何段落（全局还没有选区）时指针在段内按 Ctrl+A 也应全选。
+                None if inside => {
+                    *slot = Some(Selection {
+                        owner: id,
+                        anchor: 0,
+                        focus: layout.text.len(),
+                        dragging: false,
+                        hash,
+                        rect,
+                        len: layout.text.len(),
+                    });
+                    changed = true;
+                }
+                None => {}
             }
         });
     }

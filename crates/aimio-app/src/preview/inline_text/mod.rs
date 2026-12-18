@@ -284,16 +284,7 @@ impl<'u, 'a> InlineParagraph<'u, 'a> {
         );
         let hash = hash_text(&layout.text, self.size);
         let selectable = self.selectable;
-        let shown = if selectable {
-            state::visible(hash, layout.text.len())
-        } else {
-            None
-        };
-        let bands = match shown {
-            Some(range) => paint::selection_bands(ui.font_system(), &layout, range),
-            None => Vec::new(),
-        };
-
+        let system = ui.font_system().clone();
         let mut clicked: Option<String> = None;
         ui.column()
             .w(if fill {
@@ -319,10 +310,16 @@ impl<'u, 'a> InlineParagraph<'u, 'a> {
                     .aria_role(Role::Label)
                     .aria_value(layout.text.as_str());
                 let body = if selectable {
-                    body.paint(|p| paint::body(p, &layout, &bands))
+                    // 选区高亮按 canvas id（段落身份）判定，重复内容段落不会串联高亮。
+                    body.paint(|p| {
+                        let bands = state::visible(p.response().id(), hash, layout.text.len())
+                            .map(|range| paint::selection_bands(&system, &layout, range))
+                            .unwrap_or_default();
+                        paint::body(p, &layout, &bands);
+                    })
                 } else {
                     body.pointer_events_none()
-                        .paint(|p| paint::body(p, &layout, &bands))
+                        .paint(|p| paint::body(p, &layout, &[]))
                 };
                 if !selectable {
                     return;
