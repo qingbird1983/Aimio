@@ -173,3 +173,13 @@
 
 - 待 W0 开工后按批次回填：交付文件、关键决策微调、门禁证据（`passed / failed / skipped / not run` 分级）、
   性能数字、已知边界与顺延变化。
+- **W0 模型规则与事务（2026-12-19，模型层完成，passed）**：`aimio-richtext` 新增 `flow` / `convert` /
+  `rules` / `search` / `clipboard` / `callout` 模块并扩展 `paste` / `source` / `edit` / `mutation` /
+  `history` / `import` / `inline`；大文件按目录子模块拆分（`flow/`、`convert/`、`edit/`、`history/`）
+  以过 `check-size` 源文件 600 行上限。证据：`cargo test -p aimio-richtext --locked`（新增
+  `phase11_structure` 20 题、`phase11_search` 6 题、`phase11_paste` 5 题、`phase11_clipboard` 5 题，
+  fuzz 扩到 21 类操作）通过；`cargo clippy -p aimio-richtext --all-targets --locked -- -D warnings`、
+  `cargo fmt --all -- --check`、`bash scripts/check-size`、`bash scripts/check-secrets` 通过。实施差异：
+  硬换行 `Break` 在段落首尾/相邻/表格单元格输出 `<br>`（独立 `<br>` 块导入为仅含 Break 的 Paragraph），
+  行内对象保持独立 run 不参与同 marks 合并；`set_callout_head` 增加 selection 参数以产出单步 `EditPlan`。
+  W0 未接入 `aimio-app`（W1 起）；W1 前仍待核对块转换快捷键/AltGr 与 cpui 浮层/裁剪/滚轮 API。

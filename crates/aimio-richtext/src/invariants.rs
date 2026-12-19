@@ -1,7 +1,7 @@
 //! 富文档不变量检查（测试 / 随机编辑 fuzz 用；运行时热路径不调用）。
 //!
 //! 检查项：BlockId 唯一非零、顶层源范围有序不重叠、origin_hash 与语义哈希一致、
-//! runs 连续覆盖且相邻同 marks 已合并、行内对象仅单字符 `U+FFFC` 且不携带文本样式、
+//! runs 连续覆盖且相邻同 marks（行内对象除外）已合并、行内对象仅单字符 `U+FFFC` 且不携带文本样式、
 //! 代码块无 marks、表格列数一致、容器块自身文本为空。
 
 use std::collections::HashSet;
@@ -186,7 +186,8 @@ fn check_rich_text(rt: &RichText, path: &str) -> Result<(), String> {
                 "{path}: runs[{index}] 含裸 U+FFFC 字符但无行内对象标记"
             ));
         }
-        if previous.is_some_and(|marks| marks == &run.marks) {
+        // 行内对象各占一个 run（相邻同类型对象也保持独立），不参与同 marks 合并。
+        if run.marks.inline.is_none() && previous.is_some_and(|marks| marks == &run.marks) {
             return Err(format!("{path}: runs[{index}] 与上一 run 样式相同但未合并"));
         }
         previous = Some(&run.marks);

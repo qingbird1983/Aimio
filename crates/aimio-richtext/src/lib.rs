@@ -1,12 +1,18 @@
-//! 富文档模型与 Markdown 往返编解码（Phase-10 设计稿 §4）。
+//! 富文档模型与 Markdown 往返编解码（Phase-10 设计稿 §4；Phase-11 扩展结构规则/查找/剪贴板）。
 //!
 //! - 零 UI、零网络、零新外部依赖（仅依赖 workspace 内 `aimio-md`）。
 //! - 导入复用 `aimio-md`/markdown-rs AST 与原文偏移，不自建第二解析器。
 //! - 未编辑顶层块按原文范围保留字节；编辑过的顶层块规范化重序列化，经源区间补丁写回。
-//! - 纯函数编辑规划（`edit`）+ 统一 apply / 快照撤销（`history`）+ 不变量检查（`invariants`）。
+//! - 纯函数编辑规划（`edit` / `flow` / `convert` / `rules` / `search` / `clipboard`）
+//!   + 统一 apply / 快照撤销（`history`）+ 不变量检查（`invariants`）。
 
+pub mod callout;
+pub mod clipboard;
+pub mod convert;
 mod edit;
 mod export;
+pub mod flow;
+mod hash;
 mod history;
 mod import;
 mod inline;
@@ -14,14 +20,22 @@ mod invariants;
 mod model;
 mod mutation;
 mod paste;
+pub mod rules;
+pub mod search;
 mod source;
 mod sync;
 mod table;
 mod text;
 
+pub use callout::{CalloutKind, format_head, parse_head};
+pub use clipboard::{rich_text_slice_markdown, selection_markdown};
+pub use convert::{
+    BlockTarget, ConvertOptions, InsertBlock, insert_block, set_block_kind, set_block_kind_with,
+};
 pub use edit::{
-    EditError, EditKind, EditPlan, FormatMark, SourcePatch, delete_selection, insert_text, paste,
-    set_link, split_block, toggle_format, toggle_task,
+    EditError, EditKind, EditPlan, FormatMark, SourcePatch, apply_link, delete_selection,
+    insert_cell_break, insert_line_break, insert_text, insert_text_styled, paste, set_link,
+    split_block, toggle_format, toggle_task,
 };
 pub use export::{ExportError, serialize_block};
 pub use history::{History, MAX_HISTORY_BYTES, MAX_HISTORY_STEPS, RichEditor};
@@ -32,5 +46,13 @@ pub use model::{
     Align, Block, BlockId, BlockKind, CalloutHead, DocPos, DocSelection, Eol, InlineObject,
     LinkTarget, Marks, OBJECT_CHAR, PlacePath, RichDoc, RichText, Run, semantic_hash,
 };
-pub use source::{set_code_language, set_inline_image, set_inline_math, set_source_block};
+pub use paste::{looks_structured_markdown, paste_markdown};
+pub use rules::{BlockRule, RuleTrigger, apply_block_rule, detect_block_rule};
+pub use search::{
+    FIND_MATCH_LIMIT, FindMatch, FindResults, find_ranges, replace_all, replace_match,
+};
+pub use source::{
+    set_callout_head, set_code_language, set_inline_image, set_inline_image_full,
+    set_inline_image_ref, set_inline_math, set_source_block,
+};
 pub use table::{TableEdit, edit_table};

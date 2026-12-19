@@ -14,6 +14,9 @@ use crate::model::*;
 use crate::mutation::{delete_selection_in_work, insert_text_in_work};
 use crate::sync::resync_diff;
 
+mod ops;
+pub use ops::{apply_link, insert_cell_break, insert_line_break, paste, set_link, toggle_task};
+
 /// 事务种类（决定历史合并：仅连续 Typing / Deleting 合并一步）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum EditKind {
@@ -277,6 +280,17 @@ pub fn insert_text(
     text: &str,
     kind: EditKind,
 ) -> Result<EditPlan, EditError> {
+    insert_text_styled(doc, selection, text, kind, None)
+}
+
+/// 同 [`insert_text`]，新文本写入指定的文本样式（`None` = 无样式）；链接/行内对象位忽略。
+pub fn insert_text_styled(
+    doc: &RichDoc,
+    selection: &DocSelection,
+    text: &str,
+    kind: EditKind,
+    marks: Option<&Marks>,
+) -> Result<EditPlan, EditError> {
     let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
     if normalized.is_empty() {
         return Err(EditError::InvalidText("empty text".into()));
@@ -288,7 +302,8 @@ pub fn insert_text(
     if !work.blocks.is_empty() {
         validate_selection(&work, selection)?;
     }
-    let caret = insert_text_in_work(&mut work, selection, &normalized)?;
+    let marks = marks.map(Marks::text_style).unwrap_or_default();
+    let caret = insert_text_in_work(&mut work, selection, &normalized, &marks)?;
     finish_plan(doc, work, kind, DocSelection::caret(caret))
 }
 
@@ -334,9 +349,16 @@ pub fn split_block(doc: &RichDoc, at: &DocPos) -> Result<EditPlan, EditError> {
         );
     }
     validate_pos(doc, at)?;
-    // 只有段落/标题可拆分；其余块种类（含表格/代码）统一拒绝。
     let mut work = doc.clone();
-    let kind = leaf_block_ref(&work, at)
+    let caret = split_block_in_work(&mut work, at)?;
+    finish_plan(doc, work, EditKind::Structure, DocSelection::caret(caret))
+}
+
+/// 在既有文档（非空）的工作副本上执行段落/标题拆分，返回新选区 caret。
+pub(crate) fn split_block_in_work(work: &mut RichDoc, at: &DocPos) -> Result<DocPos, EditError> {
+    validate_pos(work, at)?;
+    // 只有段落/标题可拆分；其余块种类（含表格/代码）统一拒绝。
+    let kind = leaf_block_ref(work, at)
         .map(|block| block.kind.clone())
         .ok_or_else(|| EditError::InvalidPosition("split target missing".into()))?;
     if !matches!(kind, BlockKind::Paragraph | BlockKind::Heading { .. }) {
@@ -350,7 +372,7 @@ pub fn split_block(doc: &RichDoc, at: &DocPos) -> Result<EditPlan, EditError> {
             "split offset must lie inside or at the end of a non-empty text block".into(),
         ));
     }
-    // 嵌套段落暂不拆空尾段（列表项内空段落无投影表示，列表续行留 W3 后续/列表专项）。
+    // 嵌套段落暂不拆空尾段（列表项内空段落无投影表示，列表续行留后续/列表专项）。
     if at.path != PlacePath::Text && at.offset == len {
         return Err(EditError::Unsupported(
             "tail split inside nested block".into(),
@@ -369,16 +391,16 @@ pub fn split_block(doc: &RichDoc, at: &DocPos) -> Result<EditPlan, EditError> {
     let new_id = work.alloc_id();
     let mut new_block = Block::new(new_kind, tail, Vec::new());
     new_block.id = new_id;
-    let selection_pos = if at.path == PlacePath::Text {
+    if at.path == PlacePath::Text {
         let top_index = work
             .top_index(at.block)
             .ok_or_else(|| EditError::InvalidPosition("split target missing".into()))?;
         work.blocks.insert(top_index + 1, new_block);
-        DocPos {
+        Ok(DocPos {
             block: new_id,
             path: PlacePath::Text,
             offset: 0,
-        }
+        })
     } else {
         let top_index = work
             .top_index(at.block)
@@ -387,26 +409,22 @@ pub fn split_block(doc: &RichDoc, at: &DocPos) -> Result<EditPlan, EditError> {
         insert_sibling_after(children, &at.path, new_block)?;
         let path = bump_last_child_index(&at.path)
             .ok_or_else(|| EditError::Unsupported("split path is not nested text".into()))?;
-        DocPos {
+        Ok(DocPos {
             block: at.block,
             path,
             offset: 0,
-        }
-    };
-    finish_plan(
-        doc,
-        work,
-        EditKind::Structure,
-        DocSelection::caret(selection_pos),
-    )
+        })
+    }
 }
 
-/// 切换选区内行内样式（混合选区归一到全开/全关；仅支持单叶选区）。
+/// 切换选区行内样式（跨可编辑叶按叶应用，跳过代码块与行内对象；混合归一全开/全关）。
 pub fn toggle_format(
     doc: &RichDoc,
     selection: &DocSelection,
     mark: FormatMark,
 ) -> Result<EditPlan, EditError> {
+    use std::cmp::Ordering;
+
     if doc.blocks.is_empty() {
         return Err(EditError::InvalidPosition("document is empty".into()));
     }
@@ -415,26 +433,47 @@ pub fn toggle_format(
     if start == end {
         return Err(EditError::EmptySelection);
     }
-    if start.block != end.block || start.path != end.path {
-        return Err(EditError::Unsupported(
-            "format requires a single-leaf selection".into(),
-        ));
-    }
-    let kind = leaf_block_ref(doc, &start)
-        .map(|block| block.kind.clone())
-        .ok_or_else(|| EditError::InvalidPosition("format target missing".into()))?;
-    if matches!(kind, BlockKind::CodeBlock { .. }) {
-        return Err(EditError::Unsupported(
-            "format marks are not allowed in code blocks".into(),
-        ));
-    }
-    // 样式范围两端空白外移（Markdown 强调定界符不能贴着空白；也符合编辑器习惯）。
-    let (trim_start, trim_end) = trim_selection_range(doc, &start, end.offset)?;
-    let all_true = {
-        let text = doc
-            .text_at(&start)
+    let single_leaf = start.block == end.block && start.path == end.path;
+    let mut targets: Vec<(DocPos, usize, usize)> = Vec::new();
+    for (leaf_start, leaf_end) in doc.editable_leaves() {
+        if doc.cmp_pos(&leaf_end, &start) != Ordering::Greater
+            || doc.cmp_pos(&leaf_start, &end) != Ordering::Less
+        {
+            continue;
+        }
+        let Some(text) = doc.text_at(&leaf_start) else {
+            continue;
+        };
+        let kind = leaf_block_ref(doc, &leaf_start)
+            .map(|block| block.kind.clone())
             .ok_or_else(|| EditError::InvalidPosition("format target missing".into()))?;
-        let slice = &text.text[trim_start..trim_end];
+        if matches!(kind, BlockKind::CodeBlock { .. }) {
+            continue;
+        }
+        let len = text.text.len();
+        let from = if start.block == leaf_start.block && start.path == leaf_start.path {
+            start.offset.min(len)
+        } else {
+            0
+        };
+        let to = if end.block == leaf_start.block && end.path == leaf_start.path {
+            end.offset.min(len)
+        } else {
+            len
+        };
+        if from >= to {
+            continue;
+        }
+        // 样式范围两端空白外移（Markdown 强调定界符不能贴着空白）。
+        let slice = &text.text[from..to];
+        let trimmed = slice.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let lead = slice.len() - slice.trim_start().len();
+        let trail = slice.len() - slice.trim_end().len();
+        let ts = from + lead;
+        let te = to - trail;
         if mark == FormatMark::Code && slice.contains('\n') {
             return Err(EditError::Unsupported(
                 "code mark requires single-line text".into(),
@@ -443,131 +482,49 @@ pub fn toggle_format(
         let overlapping: Vec<&Run> = text
             .runs
             .iter()
-            .filter(|run| run.range.end > trim_start && run.range.start < trim_end)
+            .filter(|run| run.range.end > ts && run.range.start < te)
             .collect();
         if overlapping.is_empty() {
-            return Err(EditError::EmptySelection);
+            continue;
         }
-        if overlapping.iter().any(|run| run.marks.inline.is_some()) {
+        // 单叶选区跨行内对象保持既有拒绝（不改链接/对象周边语义）；跨叶跳过对象 run。
+        if single_leaf && overlapping.iter().any(|run| run.marks.inline.is_some()) {
             return Err(EditError::Unsupported(
                 "format across an inline object".into(),
             ));
         }
-        overlapping.iter().all(|run| mark_get(&run.marks, mark))
-    };
-    let mut work = doc.clone();
-    let text = work
-        .text_at_mut(&start)
-        .ok_or_else(|| EditError::InvalidPosition("format target missing".into()))?;
-    text.edit_marks(trim_start..trim_end, |marks| {
-        mark_set(marks, mark, !all_true);
-    });
-    finish_plan(doc, work, EditKind::Format, selection.clone())
-}
-
-/// 给单叶非代码块选区设置/清除行内链接（`url` 为 `None` 或空白时清除；首尾空白外移）。
-pub fn set_link(
-    doc: &RichDoc,
-    selection: &DocSelection,
-    url: Option<&str>,
-) -> Result<EditPlan, EditError> {
-    if doc.blocks.is_empty() {
-        return Err(EditError::InvalidPosition("document is empty".into()));
+        if overlapping.iter().all(|run| run.marks.inline.is_some()) {
+            continue;
+        }
+        targets.push((leaf_start, ts, te));
     }
-    validate_selection(doc, selection)?;
-    let (start, end) = doc.ordered_selection(selection);
-    if start == end {
-        return Err(EditError::EmptySelection);
+    if targets.is_empty() {
+        let message = if single_leaf {
+            "selection contains only whitespace or non-formattable runs"
+        } else {
+            "selection has no formattable text"
+        };
+        return Err(EditError::Unsupported(message.into()));
     }
-    if start.block != end.block || start.path != end.path {
-        return Err(EditError::Unsupported(
-            "link requires a single-leaf selection".into(),
-        ));
-    }
-    let kind = leaf_block_ref(doc, &start)
-        .map(|block| block.kind.clone())
-        .ok_or_else(|| EditError::InvalidPosition("link target missing".into()))?;
-    if matches!(kind, BlockKind::CodeBlock { .. }) {
-        return Err(EditError::Unsupported(
-            "links are not allowed in code blocks".into(),
-        ));
-    }
-    let (trim_start, trim_end) = trim_selection_range(doc, &start, end.offset)?;
-    {
+    let mut all_true = true;
+    for (leaf_start, ts, te) in &targets {
         let text = doc
-            .text_at(&start)
-            .ok_or_else(|| EditError::InvalidPosition("link target missing".into()))?;
-        let overlapping: Vec<&Run> = text
-            .runs
-            .iter()
-            .filter(|run| run.range.end > trim_start && run.range.start < trim_end)
-            .collect();
-        if overlapping.is_empty() {
-            return Err(EditError::EmptySelection);
-        }
-        if overlapping.iter().any(|run| run.marks.inline.is_some()) {
-            return Err(EditError::Unsupported(
-                "link across an inline object".into(),
-            ));
+            .text_at(leaf_start)
+            .ok_or_else(|| EditError::InvalidPosition("format target missing".into()))?;
+        for run in text.runs.iter().filter(|run| {
+            run.marks.inline.is_none() && run.range.end > *ts && run.range.start < *te
+        }) {
+            if !mark_get(&run.marks, mark) {
+                all_true = false;
+            }
         }
     }
-    let target = url
-        .map(str::trim)
-        .filter(|url| !url.is_empty())
-        .map(|url| LinkTarget::Inline {
-            url: url.to_owned(),
-            title: None,
-        });
     let mut work = doc.clone();
-    let text = work
-        .text_at_mut(&start)
-        .ok_or_else(|| EditError::InvalidPosition("link target missing".into()))?;
-    text.edit_marks(trim_start..trim_end, |marks| {
-        marks.link = target.clone();
-    });
+    for (leaf_start, ts, te) in &targets {
+        let text = work
+            .text_at_mut(leaf_start)
+            .ok_or_else(|| EditError::InvalidPosition("format target missing".into()))?;
+        text.edit_text_marks(*ts..*te, |marks| mark_set(marks, mark, !all_true));
+    }
     finish_plan(doc, work, EditKind::Format, selection.clone())
-}
-
-/// 粘贴纯文本（W3）：单换行在段内转硬换行、空行分段；代码块保留原始换行；
-/// 独立撤销步（`EditKind::Paste` 不合并）。
-pub fn paste(doc: &RichDoc, selection: &DocSelection, text: &str) -> Result<EditPlan, EditError> {
-    let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
-    if normalized.is_empty() {
-        return Err(EditError::InvalidText("empty text".into()));
-    }
-    if normalized.contains(OBJECT_CHAR) {
-        return Err(EditError::InvalidText("text contains U+FFFC".into()));
-    }
-    let mut work = doc.clone();
-    if !work.blocks.is_empty() {
-        validate_selection(&work, selection)?;
-    }
-    let caret = crate::paste::paste_in_work(&mut work, selection, &normalized)?;
-    finish_plan(doc, work, EditKind::Paste, DocSelection::caret(caret))
-}
-
-/// 切换任务列表项勾选状态（仅 `ListItem { checked: Some(_) }`）。
-pub fn toggle_task(
-    doc: &RichDoc,
-    block_id: BlockId,
-    selection: &DocSelection,
-) -> Result<EditPlan, EditError> {
-    if doc.blocks.is_empty() {
-        return Err(EditError::InvalidPosition("document is empty".into()));
-    }
-    validate_selection(doc, selection)?;
-    let mut work = doc.clone();
-    let block = work
-        .find_block_mut(block_id)
-        .ok_or_else(|| EditError::InvalidPosition(format!("unknown block id {block_id}")))?;
-    let BlockKind::ListItem {
-        checked: Some(flag),
-    } = &mut block.kind
-    else {
-        return Err(EditError::Unsupported(
-            "block is not a task list item".into(),
-        ));
-    };
-    *flag = !*flag;
-    finish_plan(doc, work, EditKind::Structure, selection.clone())
 }

@@ -162,7 +162,7 @@ fn write_inline(rich: &RichText, writer: &mut InlineWriter, html_tags: bool) {
         return;
     }
     let mut stack: Vec<Wrapper> = Vec::new();
-    for run in &rich.runs {
+    for (index, run) in rich.runs.iter().enumerate() {
         let Some(text) = rich.text.get(run.range.clone()) else {
             continue;
         };
@@ -178,7 +178,16 @@ fn write_inline(rich: &RichText, writer: &mut InlineWriter, html_tags: bool) {
             stack.push(wrapper.clone());
         }
         if let Some(object) = &run.marks.inline {
-            write_object(object, writer);
+            // 行首/行尾/相邻的换行对象无法用 `  \n` 表达（Markdown 会吞掉空行处的硬换行），
+            // 改用行内 `<br>`（导入侧同还原为 Break），保证导出→重导入语义不变。
+            if matches!(object, InlineObject::Break { .. })
+                && !writer.table_cell
+                && break_needs_tag(rich, index)
+            {
+                writer.raw("<br>");
+            } else {
+                write_object(object, writer);
+            }
         } else if run.marks.code {
             write_code_span(text, writer);
         } else {
@@ -188,6 +197,37 @@ fn write_inline(rich: &RichText, writer: &mut InlineWriter, html_tags: bool) {
     while let Some(wrapper) = stack.pop() {
         close_wrapper(&wrapper, writer, html_tags);
     }
+}
+
+/// 换行对象前后是否都有同一行/下一行的可见内容；缺一侧即无法用 `  \n` 往返。
+fn break_needs_tag(rich: &RichText, index: usize) -> bool {
+    let has_before = rich.runs[..index].iter().rev().find_map(|run| {
+        if let Some(object) = &run.marks.inline {
+            return match object {
+                InlineObject::Break { .. } => Some(false),
+                _ => Some(true),
+            };
+        }
+        let slice = rich.text.get(run.range.clone())?;
+        if slice.is_empty() {
+            return None;
+        }
+        Some(slice.rfind('\n').is_none_or(|at| at + 1 < slice.len()))
+    });
+    let has_after = rich.runs[index + 1..].iter().find_map(|run| {
+        if let Some(object) = &run.marks.inline {
+            return match object {
+                InlineObject::Break { .. } => Some(false),
+                _ => Some(true),
+            };
+        }
+        let slice = rich.text.get(run.range.clone())?;
+        if slice.is_empty() {
+            return None;
+        }
+        Some(slice.find('\n').is_none_or(|at| at > 0))
+    });
+    has_before != Some(true) || has_after != Some(true)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -474,10 +514,14 @@ fn write_object(object: &InlineObject, writer: &mut InlineWriter) {
         }
         InlineObject::RawHtml { raw } => writer.raw(raw),
         InlineObject::Break { hard } => {
-            if *hard {
-                writer.raw("  ");
+            if writer.table_cell {
+                writer.raw("<br>");
+            } else {
+                if *hard {
+                    writer.raw("  ");
+                }
+                writer.newline();
             }
-            writer.newline();
         }
     }
 }

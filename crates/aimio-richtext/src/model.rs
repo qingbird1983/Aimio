@@ -5,6 +5,8 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
 
+use crate::hash::hash_block;
+pub use crate::hash::semantic_hash;
 pub use crate::text::*;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -228,7 +230,14 @@ pub struct RichDoc {
 
 impl RichDoc {
     pub(crate) fn new(blocks: Vec<Block>, source: String) -> Self {
-        let max_id = blocks.iter().map(|block| block.id).max().unwrap_or(0);
+        fn max_id(blocks: &[Block]) -> BlockId {
+            let mut max = 0;
+            for block in blocks {
+                max = max.max(block.id).max(max_id(&block.children));
+            }
+            max
+        }
+        let max_id = max_id(&blocks);
         Self {
             blocks,
             eol: Eol::detect(&source),
@@ -453,7 +462,11 @@ pub(crate) fn path_from_indices(indices: &[u32], leaf: PlacePath) -> PlacePath {
     path
 }
 
-fn first_pos_in_block(block: &Block, top: BlockId, indices: &mut Vec<u32>) -> Option<DocPos> {
+pub(crate) fn first_pos_in_block(
+    block: &Block,
+    top: BlockId,
+    indices: &mut Vec<u32>,
+) -> Option<DocPos> {
     match &block.kind {
         BlockKind::Paragraph | BlockKind::Heading { .. } | BlockKind::CodeBlock { .. } => {
             Some(DocPos {
@@ -480,7 +493,11 @@ fn first_pos_in_block(block: &Block, top: BlockId, indices: &mut Vec<u32>) -> Op
     }
 }
 
-fn last_pos_in_block(block: &Block, top: BlockId, indices: &mut Vec<u32>) -> Option<DocPos> {
+pub(crate) fn last_pos_in_block(
+    block: &Block,
+    top: BlockId,
+    indices: &mut Vec<u32>,
+) -> Option<DocPos> {
     match &block.kind {
         BlockKind::Paragraph | BlockKind::Heading { .. } | BlockKind::CodeBlock { .. } => {
             Some(DocPos {
@@ -571,21 +588,5 @@ pub(crate) fn table_cell_mut(block: &mut Block, cell: usize) -> Option<&mut Rich
         header.get_mut(col)
     } else {
         rows.get_mut(row - 1).and_then(|row| row.get_mut(col))
-    }
-}
-
-/// 块语义哈希：种类 + 文本 + 子块（不含 id/source/origin_hash）。
-pub fn semantic_hash(block: &Block) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    hash_block(block, &mut hasher);
-    hasher.finish()
-}
-
-fn hash_block(block: &Block, hasher: &mut DefaultHasher) {
-    block.kind.hash(hasher);
-    block.text.hash(hasher);
-    block.children.len().hash(hasher);
-    for child in &block.children {
-        hash_block(child, hasher);
     }
 }

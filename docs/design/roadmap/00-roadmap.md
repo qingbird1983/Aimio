@@ -26,7 +26,7 @@
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
 | Phase-8 侧栏分组与右栏强绑定 | 主页/资料库内置分组、自研侧栏树、分组↔右栏强绑定与入口显隐 | 进行中（2026-12-17 首切片已由所有者验收通过；剩余布局视觉精修、50k 性能实测、阶段报告，待所有者安排；只读模式与权限门禁按裁决延后至知识库阶段；[方案](../plans/phase-8-sidebar-sections.md) / [设计稿](../specs/phase-8/00-sidebar-sections.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
-| Phase-11 所见即所得编辑器完善（写作闭环 + 交互体验） | 结构编辑、块转换与块级输入规则、pending marks、编辑页查找/替换、选区浮动工具栏与斜杠命令、链接/公式就地编辑、表格基础修复、Markdown/TSV 剪贴板、代码块/callout/frontmatter 手感（W0~W5） | 进行中（2026-12-19 规划定稿，待所有者确认后实施；[方案](../plans/phase-11-wysiwyg-writing-flow.md) / [设计稿](../specs/phase-11/00-wysiwyg-writing-flow.md)） |
+| Phase-11 所见即所得编辑器完善（写作闭环 + 交互体验） | 结构编辑、块转换与块级输入规则、pending marks、编辑页查找/替换、选区浮动工具栏与斜杠命令、链接/公式就地编辑、表格基础修复、Markdown/TSV 剪贴板、代码块/callout/frontmatter 手感（W0~W5） | 进行中（2026-12-19 W0 模型规则与事务完成并通过 `aimio-richtext` 单测/fuzz；W1 结构编辑接入与快捷键/浮层核对待开工；[方案](../plans/phase-11-wysiwyg-writing-flow.md) / [设计稿](../specs/phase-11/00-wysiwyg-writing-flow.md)） |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿与 git 历史）
 

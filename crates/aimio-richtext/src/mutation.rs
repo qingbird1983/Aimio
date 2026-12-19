@@ -389,7 +389,9 @@ pub(crate) fn insert_text_in_work(
     work: &mut RichDoc,
     selection: &DocSelection,
     text: &str,
+    marks: &Marks,
 ) -> Result<DocPos, EditError> {
+    let style = marks.text_style();
     if work.blocks.is_empty() {
         if text.contains('\n') {
             return Err(EditError::Unsupported(
@@ -398,7 +400,7 @@ pub(crate) fn insert_text_in_work(
         }
         let id = work.alloc_id();
         let mut rich = RichText::default();
-        rich.push(text, Marks::default());
+        rich.push(text, style);
         let mut block = Block::new(BlockKind::Paragraph, rich, Vec::new());
         block.id = id;
         work.blocks.push(block);
@@ -420,7 +422,7 @@ pub(crate) fn insert_text_in_work(
             }
             let id = work.alloc_id();
             let mut rich = RichText::default();
-            rich.push(text, Marks::default());
+            rich.push(text, style);
             let mut block = Block::new(BlockKind::Paragraph, rich, Vec::new());
             block.id = id;
             work.blocks.push(block);
@@ -433,18 +435,19 @@ pub(crate) fn insert_text_in_work(
         caret
     };
     validate_pos(work, &caret)?;
-    if text.contains('\n')
-        && leaf_block_ref(work, &caret)
-            .is_none_or(|block| !matches!(block.kind, BlockKind::CodeBlock { .. }))
-    {
+    let is_code = leaf_block_ref(work, &caret)
+        .is_some_and(|block| matches!(block.kind, BlockKind::CodeBlock { .. }));
+    if text.contains('\n') && !is_code {
         return Err(EditError::Unsupported(
             "newline insertion requires a code block".into(),
         ));
     }
+    // 代码块文本必须无 marks；其余叶按传入文本样式写入。
+    let style = if is_code { Marks::default() } else { style };
     let rich = work
         .text_at_mut(&caret)
         .ok_or_else(|| EditError::InvalidPosition("insert target leaf missing".into()))?;
-    rich.insert_text(caret.offset, text, Marks::default());
+    rich.insert_text(caret.offset, text, style);
     Ok(DocPos {
         offset: caret.offset + text.len(),
         ..caret

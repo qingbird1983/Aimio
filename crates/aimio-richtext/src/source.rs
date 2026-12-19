@@ -2,6 +2,7 @@
 
 use std::ops::Range;
 
+use crate::callout::{CalloutKind, format_head};
 use crate::edit::{EditError, EditKind, EditPlan, finish_plan, validate_pos, validate_selection};
 use crate::model::*;
 
@@ -68,6 +69,32 @@ pub fn set_inline_image(
     alt: &str,
 ) -> Result<EditPlan, EditError> {
     validate_pos(doc, pos)?;
+    let text = doc
+        .text_at(pos)
+        .ok_or_else(|| EditError::InvalidPosition("image target missing".into()))?;
+    let range = object_run_at(text, pos.offset)
+        .ok_or_else(|| EditError::Unsupported("caret is not on an inline object".into()))?;
+    let existing_title = text
+        .runs
+        .iter()
+        .find(|run| run.range == range)
+        .and_then(|run| match &run.marks.inline {
+            Some(InlineObject::Image { title, .. }) => Some(title.clone()),
+            _ => None,
+        })
+        .ok_or_else(|| EditError::Unsupported("inline object is not an image".into()))?;
+    set_inline_image_full(doc, pos, url, alt, existing_title.as_deref())
+}
+
+/// 修改行内图片对象的 `url`/`alt`/`title`（`title` 空白等价清除）。
+pub fn set_inline_image_full(
+    doc: &RichDoc,
+    pos: &DocPos,
+    url: &str,
+    alt: &str,
+    title: Option<&str>,
+) -> Result<EditPlan, EditError> {
+    validate_pos(doc, pos)?;
     let url = url.trim();
     if url.is_empty() {
         return Err(EditError::InvalidText("image url is empty".into()));
@@ -78,21 +105,20 @@ pub fn set_inline_image(
         .ok_or_else(|| EditError::InvalidPosition("image target missing".into()))?;
     let range = object_run_at(text, pos.offset)
         .ok_or_else(|| EditError::Unsupported("caret is not on an inline object".into()))?;
-    let title = {
-        let run = text
-            .runs
-            .iter()
-            .find(|run| run.range == range)
-            .ok_or_else(|| EditError::InvalidPosition("object run missing".into()))?;
-        match &run.marks.inline {
-            Some(InlineObject::Image { title, .. }) => title.clone(),
-            _ => {
-                return Err(EditError::Unsupported(
-                    "inline object is not an image".into(),
-                ));
-            }
-        }
-    };
+    let is_image = text
+        .runs
+        .iter()
+        .find(|run| run.range == range)
+        .is_some_and(|run| matches!(run.marks.inline, Some(InlineObject::Image { .. })));
+    if !is_image {
+        return Err(EditError::Unsupported(
+            "inline object is not an image".into(),
+        ));
+    }
+    let title = title
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned);
     if let Some(run) = text.runs.iter_mut().find(|run| run.range == range) {
         run.marks.inline = Some(InlineObject::Image {
             url: url.to_owned(),
@@ -109,6 +135,88 @@ pub fn set_inline_image(
             ..pos.clone()
         }),
     )
+}
+
+/// 修改行内引用图对象的标识 / label / alt（`pos` 落在对象 run 起点或终点）。
+pub fn set_inline_image_ref(
+    doc: &RichDoc,
+    pos: &DocPos,
+    identifier: &str,
+    label: Option<&str>,
+    alt: &str,
+) -> Result<EditPlan, EditError> {
+    validate_pos(doc, pos)?;
+    let identifier = identifier.trim();
+    if identifier.is_empty() {
+        return Err(EditError::InvalidText("image identifier is empty".into()));
+    }
+    let mut work = doc.clone();
+    let text = work
+        .text_at_mut(pos)
+        .ok_or_else(|| EditError::InvalidPosition("image target missing".into()))?;
+    let range = object_run_at(text, pos.offset)
+        .ok_or_else(|| EditError::Unsupported("caret is not on an inline object".into()))?;
+    let is_ref = text
+        .runs
+        .iter()
+        .find(|run| run.range == range)
+        .is_some_and(|run| matches!(run.marks.inline, Some(InlineObject::ImageRef { .. })));
+    if !is_ref {
+        return Err(EditError::Unsupported(
+            "inline object is not an image reference".into(),
+        ));
+    }
+    let label = label
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned);
+    if let Some(run) = text.runs.iter_mut().find(|run| run.range == range) {
+        run.marks.inline = Some(InlineObject::ImageRef {
+            identifier: identifier.to_owned(),
+            label,
+            alt: alt.to_owned(),
+        });
+    }
+    finish_plan(
+        doc,
+        work,
+        EditKind::Format,
+        DocSelection::caret(DocPos {
+            offset: range.start,
+            ..pos.clone()
+        }),
+    )
+}
+
+/// 设置/清除 callout 头（`None` 变普通引用；未编辑的 raw 保留原样）。
+pub fn set_callout_head(
+    doc: &RichDoc,
+    block_id: BlockId,
+    head: Option<(CalloutKind, Option<&str>)>,
+    selection: &DocSelection,
+) -> Result<EditPlan, EditError> {
+    validate_selection(doc, selection)?;
+    let mut work = doc.clone();
+    let block = work
+        .find_block_mut(block_id)
+        .ok_or_else(|| EditError::InvalidPosition(format!("unknown block id {block_id}")))?;
+    let BlockKind::Blockquote { callout } = &mut block.kind else {
+        return Err(EditError::Unsupported("block is not a blockquote".into()));
+    };
+    *callout = match head {
+        Some((kind, title)) => {
+            if title.is_some_and(|value| value.contains(['\n', '\r'])) {
+                return Err(EditError::InvalidText(
+                    "callout title must be single line".into(),
+                ));
+            }
+            Some(CalloutHead {
+                raw: format_head(kind, title),
+            })
+        }
+        None => None,
+    };
+    finish_plan(doc, work, EditKind::Structure, selection.clone())
 }
 
 /// 修改行内公式对象的 TeX 源码（`pos` 落在对象 run 起点或终点）。

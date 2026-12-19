@@ -13,6 +13,9 @@ use crate::import::import;
 use crate::model::*;
 use crate::table::TableEdit;
 
+mod phase11;
+use phase11::{next_char_boundary, prev_char_boundary};
+
 pub const MAX_HISTORY_STEPS: usize = 100;
 pub const MAX_HISTORY_BYTES: usize = 256 * 1024 * 1024;
 
@@ -202,6 +205,9 @@ pub struct RichEditor {
     pub doc: RichDoc,
     pub selection: DocSelection,
     pub history: History,
+    /// 空选区格式命令待定样式（只含 5 个文本样式位；不进撤销快照）。
+    pub pending_marks: Option<Marks>,
+    revision: u64,
 }
 
 impl RichEditor {
@@ -211,6 +217,8 @@ impl RichEditor {
             doc,
             selection,
             history: History::new(),
+            pending_marks: None,
+            revision: 0,
         }
     }
 
@@ -224,19 +232,125 @@ impl RichEditor {
         self.selection = DocSelection::caret(doc.start_pos());
         self.doc = doc;
         self.history.clear();
+        self.pending_marks = None;
+        self.revision = self.revision.wrapping_add(1);
         Ok(())
+    }
+
+    /// 文档修订号（每次 apply/undo/redo/reload 自增；UI 查找/高亮缓存以此失效）。
+    pub fn rev(&self) -> u64 {
+        self.revision
     }
 
     /// 统一 apply：记录历史并切换到规划结果。
     pub fn apply(&mut self, plan: EditPlan) {
-        self.history
-            .record(&self.doc, &self.selection, &plan.selection_after, plan.kind);
-        self.doc = plan.doc_after;
+        self.revision = self.revision.wrapping_add(1);
+        let changed = plan.doc_after != self.doc;
+        if changed {
+            self.history
+                .record(&self.doc, &self.selection, &plan.selection_after, plan.kind);
+            self.doc = plan.doc_after;
+        }
         self.selection = plan.selection_after;
+        if !matches!(
+            plan.kind,
+            EditKind::Typing | EditKind::Deleting | EditKind::Ime
+        ) {
+            self.pending_marks = None;
+        }
+    }
+
+    fn plain_leaf_at(&self, pos: &DocPos) -> bool {
+        if self.doc.blocks.is_empty() {
+            return false;
+        }
+        self.doc.text_at(pos).is_none()
+            || crate::edit::leaf_block_ref(&self.doc, pos)
+                .is_some_and(|block| matches!(block.kind, BlockKind::CodeBlock { .. }))
+    }
+
+    fn effective_at(&self, doc: &RichDoc, pos: &DocPos) -> Marks {
+        let Some(text) = doc.text_at(pos) else {
+            return Marks::default();
+        };
+        if crate::edit::leaf_block_ref(doc, pos)
+            .is_some_and(|block| matches!(block.kind, BlockKind::CodeBlock { .. }))
+        {
+            return Marks::default();
+        }
+        if pos.offset == 0 || text.text.is_empty() {
+            return Marks::default();
+        }
+        let prev = prev_char_boundary(&text.text, pos.offset.min(text.text.len()));
+        let marks = text.marks_at(prev);
+        if marks.inline.is_some() {
+            Marks::default()
+        } else {
+            marks.text_style()
+        }
+    }
+
+    fn effective_marks_for_insert(&self) -> Marks {
+        if !self.doc.blocks.is_empty() && self.plain_leaf_at(&self.selection.caret) {
+            return Marks::default();
+        }
+        if let Some(pending) = &self.pending_marks {
+            return pending.text_style();
+        }
+        if self.selection.is_empty() {
+            return self.effective_at(&self.doc, &self.selection.caret);
+        }
+        let mut scratch = self.doc.clone();
+        let caret = crate::mutation::delete_selection_in_work(&mut scratch, &self.selection)
+            .unwrap_or_else(|_| self.selection.caret.clone());
+        self.effective_at(&scratch, &caret)
+    }
+
+    /// 当前有效文本样式（pending 优先，否则继承光标前一个字符的文本样式；
+    /// 空选区格式命令/浮动工具栏激活态共用）。
+    pub fn effective_marks(&self) -> Marks {
+        if !self.doc.blocks.is_empty() && self.plain_leaf_at(&self.selection.caret) {
+            return Marks::default();
+        }
+        if self.selection.is_empty() {
+            if let Some(pending) = &self.pending_marks {
+                return pending.text_style();
+            }
+            return self.effective_at(&self.doc, &self.selection.caret);
+        }
+        self.pending_marks
+            .as_ref()
+            .map(Marks::text_style)
+            .unwrap_or_default()
+    }
+
+    /// 空选区格式命令：切换待定样式位（不记历史、不改文档）。
+    pub fn toggle_pending(&mut self, mark: FormatMark) {
+        if !self.doc.blocks.is_empty() && self.plain_leaf_at(&self.selection.caret) {
+            return;
+        }
+        let mut base = match &self.pending_marks {
+            Some(pending) => pending.text_style(),
+            None => self.effective_at(&self.doc, &self.selection.caret),
+        };
+        match mark {
+            FormatMark::Bold => base.bold = !base.bold,
+            FormatMark::Italic => base.italic = !base.italic,
+            FormatMark::Delete => base.delete = !base.delete,
+            FormatMark::Highlight => base.highlight = !base.highlight,
+            FormatMark::Code => base.code = !base.code,
+        }
+        self.pending_marks = Some(base);
+    }
+
+    /// 清除待定样式（Esc/失焦/离开编辑页/切布局等）。
+    pub fn clear_pending(&mut self) {
+        self.pending_marks = None;
     }
 
     pub fn insert_text(&mut self, text: &str, kind: EditKind) -> Result<(), EditError> {
-        let plan = edit::insert_text(&self.doc, &self.selection, text, kind)?;
+        let marks = self.effective_marks_for_insert();
+        let plan = edit::insert_text_styled(&self.doc, &self.selection, text, kind, Some(&marks))?;
         self.apply(plan);
         Ok(())
     }
@@ -424,16 +538,27 @@ impl RichEditor {
     }
 
     pub fn undo(&mut self) -> bool {
-        self.history.undo(&mut self.doc, &mut self.selection)
+        let changed = self.history.undo(&mut self.doc, &mut self.selection);
+        if changed {
+            self.pending_marks = None;
+            self.revision = self.revision.wrapping_add(1);
+        }
+        changed
     }
 
     pub fn redo(&mut self) -> bool {
-        self.history.redo(&mut self.doc, &mut self.selection)
+        let changed = self.history.redo(&mut self.doc, &mut self.selection);
+        if changed {
+            self.pending_marks = None;
+            self.revision = self.revision.wrapping_add(1);
+        }
+        changed
     }
 
     pub fn set_selection(&mut self, selection: DocSelection) {
         self.history.break_group();
         self.selection = selection;
+        self.pending_marks = None;
     }
 
     pub fn select_caret(&mut self, pos: DocPos) {
@@ -451,28 +576,4 @@ impl RichEditor {
     pub fn export(&self) -> &str {
         self.doc.export()
     }
-}
-
-fn prev_char_boundary(text: &str, at: usize) -> usize {
-    let mut pos = at.min(text.len());
-    if pos == 0 {
-        return 0;
-    }
-    pos -= 1;
-    while pos > 0 && !text.is_char_boundary(pos) {
-        pos -= 1;
-    }
-    pos
-}
-
-fn next_char_boundary(text: &str, at: usize) -> usize {
-    let mut pos = at.min(text.len());
-    if pos >= text.len() {
-        return text.len();
-    }
-    pos += 1;
-    while pos < text.len() && !text.is_char_boundary(pos) {
-        pos += 1;
-    }
-    pos
 }

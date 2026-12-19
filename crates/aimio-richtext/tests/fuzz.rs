@@ -5,9 +5,14 @@
 //! - 语义往返：导出 Markdown 重新导入后语义哈希一致
 //! - 撤销/重做：单步 undo→redo 还原当前态；undo 全部回到初始文档；redo 全部回到最终态
 
+use aimio_richtext::convert::BlockTarget;
+use aimio_richtext::convert::InsertBlock;
+use aimio_richtext::search::find;
 use aimio_richtext::{
-    BlockKind, DocPos, DocSelection, EditKind, FormatMark, RichDoc, RichEditor, check_invariants,
-    delete_selection, import, insert_text, split_block, toggle_format, toggle_task,
+    BlockKind, DocPos, DocSelection, EditError, EditKind, EditPlan, FormatMark, RichDoc,
+    RichEditor, check_invariants, delete_selection, flow, import, insert_block, insert_text,
+    paste_markdown, replace_all, replace_match, set_block_kind, split_block, toggle_format,
+    toggle_task,
 };
 
 struct Rng(u64);
@@ -42,10 +47,7 @@ fn valid_state(doc: &RichDoc, context: &str) {
     let text = doc.export();
     let reimported = import(text).unwrap_or_else(|error| panic!("{context}: reimport: {error}"));
     if reimported.semantic_hash() != doc.semantic_hash() {
-        panic!(
-            "{context}: semantic mismatch after export: {text:?}\nORIG={:#?}\nNEW={:#?}",
-            doc.blocks, reimported.blocks
-        );
+        panic!("{context}: semantic mismatch after export: {text:?}");
     }
 }
 
@@ -56,6 +58,32 @@ fn all_task_items(blocks: &[aimio_richtext::Block], out: &mut Vec<u64>) {
         }
         all_task_items(&block.children, out);
     }
+}
+
+fn random_caret(doc: &RichDoc, rng: &mut Rng) -> DocPos {
+    let leaves = doc.editable_leaves();
+    let (leaf_start, _) = &leaves[rng.below(leaves.len())];
+    let text = doc.text_at(leaf_start).unwrap().text.clone();
+    let cuts = boundaries(&text);
+    let offset = cuts[rng.below(cuts.len())];
+    DocPos {
+        offset,
+        ..leaf_start.clone()
+    }
+}
+
+/// 只应用真正改变文档的 plan（无变化不产生历史步，避免 undo/redo 计数失真）。
+fn apply_changed(
+    editor: &mut RichEditor,
+    selection: DocSelection,
+    plan: EditPlan,
+) -> Result<(), EditError> {
+    if plan.doc_after == editor.doc {
+        return Err(EditError::EmptySelection);
+    }
+    editor.selection = selection;
+    editor.apply(plan);
+    Ok(())
 }
 
 fn fuzz_seed(seed: u64, initial_source: &str, iterations: usize) {
@@ -80,7 +108,7 @@ fn fuzz_seed(seed: u64, initial_source: &str, iterations: usize) {
             applied += 1;
             continue;
         }
-        let choice = rng.below(12);
+        let choice = rng.below(21);
         let result: Result<(), aimio_richtext::EditError> = match choice {
             0..=3 => {
                 // 随机插入
@@ -253,7 +281,7 @@ fn fuzz_seed(seed: u64, initial_source: &str, iterations: usize) {
                     Err(error) => Err(error),
                 }
             }
-            _ => {
+            12 => {
                 // 任务勾选（没有任务项则跳过）
                 let mut tasks = Vec::new();
                 all_task_items(&editor.doc.blocks, &mut tasks);
@@ -268,6 +296,129 @@ fn fuzz_seed(seed: u64, initial_source: &str, iterations: usize) {
                     Ok(plan) => {
                         editor.apply(plan);
                         Ok(())
+                    }
+                    Err(error) => Err(error),
+                }
+            }
+            13 => {
+                // 回车 / Shift+Enter 结构规则
+                let selection = DocSelection::caret(random_caret(&editor.doc, &mut rng));
+                let shift = rng.below(4) == 0;
+                match flow::enter(&editor.doc, &selection, shift) {
+                    Ok(plan) => apply_changed(&mut editor, selection, plan),
+                    Err(error) => Err(error),
+                }
+            }
+            14 => {
+                // Tab / Shift+Tab 列表缩进与代码块缩进
+                let selection = DocSelection::caret(random_caret(&editor.doc, &mut rng));
+                let shift = rng.below(3) == 0;
+                match flow::tab(&editor.doc, &selection, shift) {
+                    Ok(plan) => apply_changed(&mut editor, selection, plan),
+                    Err(error) => Err(error),
+                }
+            }
+            15 => {
+                // 退格结构规则（未命中则算拒绝，普通删除已由 4..=6 覆盖）
+                let selection = DocSelection::caret(random_caret(&editor.doc, &mut rng));
+                match flow::backspace(&editor.doc, &selection) {
+                    Ok(Some(plan)) => apply_changed(&mut editor, selection, plan),
+                    Ok(None) => Err(EditError::Unsupported("no structural backspace".into())),
+                    Err(error) => Err(error),
+                }
+            }
+            16 => {
+                // 顶层块转换（含 ThematicBreak 拒绝路径）
+                let targets = [
+                    BlockTarget::Paragraph,
+                    BlockTarget::Heading(1),
+                    BlockTarget::Heading(3),
+                    BlockTarget::BulletList,
+                    BlockTarget::OrderedList,
+                    BlockTarget::TaskList,
+                    BlockTarget::Blockquote,
+                    BlockTarget::CodeBlock,
+                    BlockTarget::ThematicBreak,
+                ];
+                let target = targets[rng.below(targets.len())];
+                let selection = DocSelection::caret(random_caret(&editor.doc, &mut rng));
+                match set_block_kind(&editor.doc, &selection, None, target) {
+                    Ok(plan) => apply_changed(&mut editor, selection, plan),
+                    Err(error) => Err(error),
+                }
+            }
+            17 => {
+                // 插入块（表格/代码/公式/callout/分隔线/图片）
+                let blocks = [
+                    InsertBlock::Table { cols: 2 },
+                    InsertBlock::Table { cols: 3 },
+                    InsertBlock::CodeBlock,
+                    InsertBlock::MathBlock,
+                    InsertBlock::Callout,
+                    InsertBlock::ThematicBreak,
+                    InsertBlock::Image,
+                ];
+                let block = blocks[rng.below(blocks.len())];
+                let selection = DocSelection::caret(random_caret(&editor.doc, &mut rng));
+                match insert_block(&editor.doc, &selection, None, block) {
+                    Ok(plan) => apply_changed(&mut editor, selection, plan),
+                    Err(error) => Err(error),
+                }
+            }
+            18 => {
+                // 结构化 Markdown / TSV 粘贴（非顶层/拒绝片段走 Err）
+                let snippets = [
+                    "- one\n- two",
+                    "> quote",
+                    "# H\n\npara",
+                    "A\tB\n1\t2",
+                    "```rust\nfn x() {}\n```",
+                    "---\n\npara",
+                    "$$ x $$",
+                    "| A | B |\n| --- | --- |\n| 1 | 2 |",
+                    "1. one\n2. two",
+                    "not structured",
+                    "**only bold**",
+                    "Title\n=====\n\nbody",
+                ];
+                let selection = DocSelection::caret(random_caret(&editor.doc, &mut rng));
+                match paste_markdown(&editor.doc, &selection, snippets[rng.below(snippets.len())]) {
+                    Ok(plan) => apply_changed(&mut editor, selection, plan),
+                    Err(error) => Err(error),
+                }
+            }
+            19 => {
+                // 替换当前匹配（随机命中/替换串）
+                let queries = ["a", "中", "x", "word", "alpha", "beta", " ", "é", "1"];
+                let query = queries[rng.below(queries.len())];
+                let found = find(&editor.doc, query);
+                if found.matches.is_empty() {
+                    rejected += 1;
+                    continue;
+                }
+                let matched = &found.matches[rng.below(found.matches.len())];
+                let replacements = ["", "x", "替换", " ", "Y", "**", "_", "\\"];
+                let replacement = replacements[rng.below(replacements.len())];
+                let selection = DocSelection::caret(editor.doc.start_pos());
+                match replace_match(&editor.doc, &selection, matched, replacement) {
+                    Ok(plan) => apply_changed(&mut editor, selection, plan),
+                    Err(error) => Err(error),
+                }
+            }
+            _ => {
+                // 全部替换（查询须有至少一个命中）
+                let queries = ["a", "中", "x", "word", "alpha", "beta", " ", "é", "1"];
+                let query = queries[rng.below(queries.len())];
+                if find(&editor.doc, query).matches.is_empty() {
+                    rejected += 1;
+                    continue;
+                }
+                let replacements = ["", "x", "替换", " ", "Y", "**"];
+                let replacement = replacements[rng.below(replacements.len())];
+                match replace_all(&editor.doc, query, replacement) {
+                    Ok(plan) => {
+                        let selection = editor.selection.clone();
+                        apply_changed(&mut editor, selection, plan)
                     }
                     Err(error) => Err(error),
                 }

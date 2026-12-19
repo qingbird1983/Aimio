@@ -93,13 +93,25 @@ fn convert_block(node: &Node, doc: &Document, next_id: &mut u64) -> Result<Block
             Vec::new(),
         ),
         NodeKind::ThematicBreak => (BlockKind::ThematicBreak, RichText::default(), Vec::new()),
-        NodeKind::Html { .. } => (
-            BlockKind::HtmlBlock {
-                raw: raw_slice(doc, node),
-            },
-            RichText::default(),
-            Vec::new(),
-        ),
+        NodeKind::Html { .. } => {
+            let raw = raw_slice(doc, node);
+            // 独占一块的 `<br>` 是「仅含硬换行的段落」的规范序列化形式，还原为可编辑段落。
+            if is_br_tag(&raw) {
+                let mut text = RichText::default();
+                object(
+                    &mut text,
+                    Marks::default(),
+                    InlineObject::Break { hard: true },
+                );
+                (BlockKind::Paragraph, text, Vec::new())
+            } else {
+                (
+                    BlockKind::HtmlBlock { raw },
+                    RichText::default(),
+                    Vec::new(),
+                )
+            }
+        }
         NodeKind::Table { align } => (
             convert_table(align, node, doc),
             RichText::default(),
@@ -132,6 +144,60 @@ fn convert_block(node: &Node, doc: &Document, next_id: &mut u64) -> Result<Block
     let mut block = Block::new(kind, text, children);
     block.id = id;
     block.source = node.range();
+
+    // 空任务标记 `- [ ]` / `- [x]` 在 GFM AST 里会退化成正文字面量；按勾选态归一为可编辑空任务项。
+    if matches!(node.kind(), NodeKind::ListItem { checked: None, .. })
+        && block.children.len() == 1
+        && matches!(block.children[0].kind, BlockKind::Paragraph)
+        && let Some(para_node) = node.children().first()
+    {
+        let raw = doc
+            .source()
+            .get(para_node.range())
+            .unwrap_or_default()
+            .trim();
+        let flag = match raw {
+            "[ ]" => Some(false),
+            "[x]" | "[X]" => Some(true),
+            _ => None,
+        };
+        if let Some(flag) = flag
+            && block.children[0].text.text == raw
+            && block.children[0]
+                .text
+                .runs
+                .iter()
+                .all(|run| run.marks.is_plain())
+        {
+            block.kind = BlockKind::ListItem {
+                checked: Some(flag),
+            };
+            block.children[0].text = RichText::default();
+        }
+    }
+
+    // 容器块（引用/列表项/脚注定义）统一带一个可编辑空段落子块：空块规范化表示，
+    // 序列化忽略空段、重导入仍归一（编辑期光标有落点）。
+    if matches!(
+        block.kind,
+        BlockKind::Blockquote { .. }
+            | BlockKind::ListItem { .. }
+            | BlockKind::FootnoteDefinition { .. }
+    ) && block.children.is_empty()
+    {
+        let child_id = *next_id;
+        *next_id += 1;
+        let mut child = Block::new(BlockKind::Paragraph, RichText::default(), Vec::new());
+        child.id = child_id;
+        block.children.push(child);
+    }
+    // 归一修改了块/子块后刷新 origin_hash（不变量要求一致）。
+    for child in &mut block.children {
+        if child.origin_hash != semantic_hash(child) {
+            child.origin_hash = semantic_hash(child);
+        }
+    }
+    block.origin_hash = semantic_hash(&block);
     Ok(block)
 }
 
@@ -307,6 +373,18 @@ fn object(rich: &mut RichText, mut marks: Marks, object: InlineObject) {
     rich.push(&OBJECT_CHAR.to_string(), marks);
 }
 
+fn is_br_tag(raw: &str) -> bool {
+    let Some(body) = raw
+        .trim()
+        .strip_prefix('<')
+        .and_then(|s| s.strip_suffix('>'))
+    else {
+        return false;
+    };
+    let body = body.trim().trim_end_matches('/').trim();
+    body.eq_ignore_ascii_case("br")
+}
+
 fn append_inline(node: &Node, doc: &Document, marks: &Marks, out: &mut RichText) {
     match node.kind() {
         NodeKind::Text { value } => out.push(value, marks.clone()),
@@ -394,11 +472,15 @@ fn append_inline(node: &Node, doc: &Document, marks: &Marks, out: &mut RichText)
             );
         }
         NodeKind::Html { value } => {
-            object(
-                out,
-                marks.clone(),
-                InlineObject::RawHtml { raw: value.clone() },
-            );
+            if is_br_tag(value) {
+                object(out, marks.clone(), InlineObject::Break { hard: true });
+            } else {
+                object(
+                    out,
+                    marks.clone(),
+                    InlineObject::RawHtml { raw: value.clone() },
+                );
+            }
         }
         // 未知行内节点：原文切片按原始 HTML 对象保留。
         _ => {

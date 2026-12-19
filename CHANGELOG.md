@@ -7,6 +7,21 @@
 
 ### Added
 
+- **Phase-11 W0 模型规则与事务（2026-12-19，模型层完成，AI 自测通过）**：
+  - `aimio-richtext` 新增 `flow`（Enter/Tab/Backspace 列表/引用/代码块/任务结构规则）、`convert`（顶层块
+    转换矩阵、cleanup、插入表格/代码/公式/callout/分隔线/图片）、`rules`（半角/全角块级输入规则与两步
+    撤销）、`search`（find/replace/replace_all，跳过对象/源码框、10,000 上限）、`clipboard`（选区
+    Markdown 切片与表格 TSV/GFM）、`callout`；扩展 `paste`（结构化 Markdown/TSV 粘贴、邻块字节保留）、
+    `edit`（跨叶格式、带 marks 插入、硬换行、完整链接命令、图片 title/引用图）、`source`（callout 头）、
+    `history`（`pending_marks`、`revision` 与全部 Phase-11 façade）、`import`/`inline`（`<br>`↔`Break`
+    与段首/段尾/相邻/独立段落 `<br>` 规范化往返）；大文件按目录拆分子模块以过 `check-size`。
+  - 测试：新增 `tests/phase11_structure.rs`（20 题）、`phase11_search.rs`（6 题）、`phase11_paste.rs`
+    （5 题）、`phase11_clipboard.rs`（5 题）；`tests/fuzz.rs` 扩到 21 类操作（结构规则/转换/插入/
+    结构化粘贴/替换），每步校验不变量、语义往返与撤销重做精确一致。
+  - 门禁：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings`、
+    `cargo test --workspace --locked`、`bash scripts/check-size`、`bash scripts/check-secrets` 通过；
+    `cargo xtask selfcheck --perf --shots` 为 W5 项，本轮 not run。W0 未接线 `aimio-app`；设计稿
+    `specs/phase-11/01-ui-interaction.md §9` 已回填实施记录。
 - **Phase-10 W7 图片源码化与剩余块对齐（2026-12-19，所有者验收通过）**：
   - 独占图片块改为可编辑 Markdown 源码：`aimio-richtext` 新增 `BlockKind::Image { source }`（导入单图片段落
     为源块、导出原文、源字符串事务/撤销/空源拒绝，行内图片对象不变）；编辑页显示 fallback 源码框

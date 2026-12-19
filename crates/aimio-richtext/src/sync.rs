@@ -192,6 +192,10 @@ fn resync(
         block.source = shift_range(&old_block.source, delta, span.end);
     }
     anchor_blank_blocks(&mut work.blocks);
+    // 新范围内的空段占位不参与序列化，但也刷新 origin_hash，保持不变量一致。
+    for index in new_range {
+        refresh_origins(&mut work.blocks[index]);
+    }
     if span.is_empty() && replacement.is_empty() {
         return Ok(Vec::new());
     }

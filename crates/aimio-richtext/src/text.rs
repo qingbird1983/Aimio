@@ -104,6 +104,19 @@ impl Marks {
     pub fn has_text_style(&self) -> bool {
         self.bold || self.italic || self.delete || self.highlight || self.code
     }
+
+    /// 只保留 5 个文本样式位（丢弃链接与行内对象元数据）。
+    pub fn text_style(&self) -> Marks {
+        Marks {
+            bold: self.bold,
+            italic: self.italic,
+            delete: self.delete,
+            highlight: self.highlight,
+            code: self.code,
+            link: None,
+            inline: None,
+        }
+    }
 }
 
 /// 覆盖文本字节范围的样式段；相邻同 marks 已合并，runs 连续无空洞。
@@ -139,6 +152,7 @@ impl RichText {
         if let Some(last) = self.runs.last_mut()
             && last.marks == marks
             && last.range.end == start
+            && marks.inline.is_none()
         {
             last.range.end = end;
         } else {
@@ -197,6 +211,7 @@ impl RichText {
             if let Some(last) = merged.last_mut()
                 && last.marks == run.marks
                 && last.range.end == run.range.start
+                && run.marks.inline.is_none()
             {
                 last.range.end = run.range.end;
             } else {
@@ -269,6 +284,23 @@ impl RichText {
         self.split_run_at(end);
         for run in &mut self.runs {
             if run.range.start >= start && run.range.end <= end {
+                update(&mut run.marks);
+            }
+        }
+        self.normalize_runs();
+    }
+
+    /// 对与范围相交的文本 runs（跳过行内对象 run）应用 marks 修改；边界自动切分 run。
+    pub fn edit_text_marks(&mut self, range: Range<usize>, mut update: impl FnMut(&mut Marks)) {
+        let start = range.start.min(self.text.len());
+        let end = range.end.min(self.text.len()).max(start);
+        if start >= end {
+            return;
+        }
+        self.split_run_at(start);
+        self.split_run_at(end);
+        for run in &mut self.runs {
+            if run.range.start >= start && run.range.end <= end && run.marks.inline.is_none() {
                 update(&mut run.marks);
             }
         }
