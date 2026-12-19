@@ -26,14 +26,12 @@
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
 | Phase-8 侧栏分组与右栏强绑定 | 主页/资料库内置分组、自研侧栏树、分组↔右栏强绑定与入口显隐 | 进行中（2026-12-17 首切片已由所有者验收通过；剩余布局视觉精修、50k 性能实测、阶段报告，待所有者安排；只读模式与权限门禁按裁决延后至知识库阶段；[方案](../plans/phase-8-sidebar-sections.md) / [设计稿](../specs/phase-8/00-sidebar-sections.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
-| Phase-10 W7 图片源码化与剩余块对齐 | 独占图片块改为可编辑 Markdown 源码框+下方预览；行内 `<kbd>/<sub>/<sup>` 同预览样式；核对嵌套列表/引用/callout/代码/表格/Mermaid 失败回退 | 进行中（2026-12-19 实现+自动化通过：`aimio-richtext` 新增 `Image { source }` 源块（导入/导出/未编辑字节保留/源字符串事务撤销）；编辑页 fallback 源码框+`md_image` 预览/题注、行内图片仍胶囊；行内 HTML 隐藏标签并渲染键帽/上下标；Mermaid 失败 `⚠` 行；`tests/image_source.rs` 2 测 + `tests_align` 5 测；亮暗/综合样本 shot 核对，待所有者验收） |
-| Phase-10 W6 编辑页逐块排版对齐 | 编辑页块种类/行内/表格/代码/callout/引用/列表/脚注与预览自研排版同口径（表格智能列宽、块间距、行盒基线、同源折行） | 进行中（2026-12-19 实现+自动化通过：按内容权重列宽/行等高垂直居中/圆角外框+表头+网格线；块外间距 `block_spacing`；行内样式/基线/折行复用 `preview::inline_text::wrap_styled`；代码卡行号+pill、callout 卡片、引用竖线、列表层级/任务框、脚注上标编号+回链、frontmatter 摘要；`tests_align` 4 测 + 全套门禁通过，亮暗 `wysiwyg`/`preview` shot 对照；待所有者目测验收） |
-| Phase-10 所见即所得编辑器 | ArcMD 式富文档模型 + Markdown 往返编解码 + 锁/编辑两态（锁住阅读可翻译、解锁编辑禁翻译）；顶栏锁按钮，源码/分栏移入更多菜单 | W0/W1/W2/W3/W4 通过（2026-12-19：W0 往返原型+cpui 可编辑块原型 200KB 滚动/输入 p95 0.46/0.56ms；W1 模型/编解码/事务/快照撤销/不变量+fuzz；W2 锁按钮与更多菜单布局入口、翻译互斥、解锁富编辑页基础块+输入/删除/撤销/IME/复制剪切/保存，Harness 5 测；W3 任务框点击、段尾/空段回车、跨块退格合并、多行粘贴、格式快捷键/右键菜单、链接面板、拖选自动滚动，规则 6 测 + Harness 8 测；W4 表格单元格编辑/Tab·Enter/行列对齐菜单、代码高亮与语言面板、公式/Mermaid/HTML 源码框+预览、行内对象胶囊与图片 alt/url 面板、编辑页目录，规则 5 测 + Harness 6 测）；W5 视觉对齐（页首尾/任务框/圆点/代码卡）、独占图片位图叠加绘制、表格网格/列对齐、512KB 降级与 200KB/1MB 基准（200KB 稳态 p95 1.16ms/滚动 2.24ms/输入 9.52ms；1MB 打开 2.18s/滚动 14.64ms，输入 45.8ms 记边界）、无障碍 + tests_w5 4 测，自动化通过待所有者实机验收；[报告](../specs/phase-10/report.md) / [方案](../plans/phase-10-wysiwyg-editor.md) / [设计稿](../specs/phase-10/00-wysiwyg-editor.md) / [ADR-0013](../adr/ADR-0013-rich-document-model-wysiwyg.md) |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿与 git 历史）
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Phase-10 所见即所得编辑器 | ✅ 2026-12-19 所有者验收通过（W0~W7）：富文档模型与 Markdown 往返编解码、锁/编辑两态、编辑页逐块排版对齐预览（表格智能列宽/块间距/行盒基线/同源折行）、图片源码框+预览、行内 `<kbd>/<sub>/<sup>` 键帽上下标；200KB 稳态 p95 1.41ms/滚动 2.55ms/输入 9.23ms；已知边界与 A5/A6 顺延见 [报告](../specs/phase-10/report.md)；[方案](../plans/phase-10-wysiwyg-editor.md) / [设计稿](../specs/phase-10/00-wysiwyg-editor.md) / [ADR-0013](../adr/ADR-0013-rich-document-model-wysiwyg.md) |
 | Q-162 顶栏/视图模式冻结口径与分隔线 | ✅ 2026-12-18 验收通过：分栏/源码冻结页宽四档、源码冻结翻译按钮与快捷键、查找/替换快捷键按编辑器可见门控；源码/分栏顶栏底发丝线（预览不加）；验收后重建安装版（0.1.0 未升） |
 | Q-163 修复审计 23 | ✅ 2026-12-18 验收通过：审计 23 全部 13 项修复并补回归测试（图片缓存同帧多图/远程超预算、大小写路径迁移、扫描深度上限、行内文本选区、首帧规范化零 IO、宫格任务预算无 stat、Mermaid 节点上限、重定向解析、菜单撤销重做跟随、Lean 清理）；验收后重建安装版（0.1.0 未升）；[调研](../research/23-ponytail-audit-2026-12-18.md) |
 | Q-161 cpui 官方优先对齐 + 自研收敛 | ✅ 2026-12-18 验收通过：W2 文件对话框 `rfd` + W3 部分、P1~P5 全部落地（NavRow/Segmented、自绘按钮与图标、应用层菜单、行内富文本、编辑器共享命令与右键菜单）；快照补丁归零、合入本地 `main`；W3 剩余与 W4/W5 未启动，按需另立；[调研](../research/22-cpui-official-alignment.md) / [方案](../plans/q-161-cpui-official-alignment.md) / [系统方案](../plans/q-161-ui-core-and-self-built-controls.md) / [ADR-0012](../adr/ADR-0012-file-dialogs-via-rfd.md) |
