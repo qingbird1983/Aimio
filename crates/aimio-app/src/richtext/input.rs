@@ -12,10 +12,10 @@ use cpui::{CursorIcon, Font, FontSystem, Key, Response, Ui};
 use crate::app::App;
 use crate::preview::document_theme::ReadingStyle;
 
-use super::command::{LangEdit, with_editor};
+use super::command::with_editor;
 use super::display::DisplayKind;
 use super::input_source::{normalize_newlines, source_backspace, source_delete, source_insert};
-use super::{callout_panel, chrome, geometry, inline_panels, navigate, slash, table_scroll};
+use super::{chrome, geometry, inline_panels, navigate, slash, table_scroll};
 
 /// 输入规则应用：命中且触发键一致时执行转换（单步 Structure，保留两段撤销）。
 fn apply_rule(editor: &mut RichEditor, trigger: RuleTrigger) -> bool {
@@ -70,57 +70,6 @@ pub(crate) fn handle_input(
             if let Some(id) = table_scroll::hit_bar(&app.rich_editor, local_x, local_y) {
                 app.rich_editor.table_drag = Some(id);
                 table_scroll::drag_to(&mut app.rich_editor, id, local_x);
-                app.rich_editor.dragging = None;
-                redraw = true;
-            } else if let Some(hit) = chrome::code_chrome_at(&app.rich_editor, local_x, local_y) {
-                match hit {
-                    chrome::CodeChrome::Language(id) => {
-                        let value = app
-                            .rich_editor
-                            .blocks
-                            .iter()
-                            .find(|block| block.kind == DisplayKind::Code && block.own_id == id)
-                            .and_then(|block| block.code_lang.clone())
-                            .unwrap_or_default();
-                        app.rich_editor.lang_edit = Some(LangEdit {
-                            block: id,
-                            value,
-                            focus: true,
-                        });
-                    }
-                    chrome::CodeChrome::Copy(id) => {
-                        let text = app
-                            .rich_editor
-                            .blocks
-                            .iter()
-                            .find(|block| block.kind == DisplayKind::Code && block.own_id == id)
-                            .map(|block| block.text.clone());
-                        if let Some(text) = text {
-                            ui.copy_text(text);
-                            let now = ui.elapsed().as_millis() as u64;
-                            app.rich_editor.copied_code = Some((id, now + 1200));
-                        }
-                    }
-                }
-                app.rich_editor.dragging = None;
-                redraw = true;
-            } else if let Some(id) = chrome::callout_head_at(&app.rich_editor, local_x, local_y) {
-                callout_panel::open_callout(app, id);
-                app.rich_editor.dragging = None;
-                redraw = true;
-            } else if let Some(id) =
-                chrome::frontmatter_toggle_at(&app.rich_editor, local_x, local_y)
-            {
-                chrome::toggle_frontmatter(app, id);
-                app.rich_editor.dragging = None;
-                redraw = true;
-            } else if let Some((pos, object)) =
-                chrome::object_at_point(&app.rich_editor, fonts, local_x, local_y)
-            {
-                inline_panels::open_object_edit(app, pos.clone(), &object);
-                if let Some(editor) = app.rich_editor.editor.as_mut() {
-                    editor.select_caret(pos);
-                }
                 app.rich_editor.dragging = None;
                 redraw = true;
             } else if let Some(item) = geometry::task_item_at(

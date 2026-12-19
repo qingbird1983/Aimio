@@ -37,7 +37,9 @@
   - Phase-11 W0 增补：`edit/{mod,ops}.rs` 跨叶格式切换、带 marks 插入、`insert_line_break`/
     `insert_cell_break`、完整链接命令 `apply_link`（选区改/设/清链接、光标在链接内编辑/移除、光标处
     新建）、`set_inline_image_full`/`set_inline_image_ref`/`set_callout_head`；`source.rs` 保留旧
-    `set_inline_image` 签名。
+    `set_inline_image` 签名；`set_source_block` 对空 frontmatter raw（trim 后为空）返回 `InvalidText` 保持原值。
+    W4 接入：UI 剪贴板复制/粘贴调 `selection_markdown`/`looks_structured_markdown`/`paste_markdown`，源码框
+    （公式/HTML/图片/frontmatter）编辑走 `edit_source_block`；非法 YAML 仅按 raw 原样保留不重解析。
 - **结构编辑与块转换**（`flow/{mod,list,code,backspace}.rs` / `convert/{mod,apply}.rs` / `rules.rs` /
   `callout.rs`）：`flow::enter`/`tab`/`backspace` 与 `flow::enter(shift=true)` 实现列表项续行/缩进/
   反缩进/合并/退出、引用续段/退出、代码块自动缩进/多行 Tab、任务列表项续行、段内/单元格 `Break` 插入。

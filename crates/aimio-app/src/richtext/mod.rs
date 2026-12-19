@@ -11,6 +11,7 @@ mod boxes;
 mod bridge;
 mod callout_panel;
 mod chrome;
+mod chrome_ui;
 mod clipboard;
 mod command;
 mod display;
@@ -58,6 +59,8 @@ mod tests_phase11_w3_table;
 mod tests_phase11_w4;
 #[cfg(test)]
 mod tests_phase11_w4_blocks;
+#[cfg(test)]
+mod tests_phase11_w5;
 #[cfg(test)]
 mod tests_regression;
 #[cfg(test)]
@@ -380,6 +383,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             app.outline_reveal = true;
         }
     }
+    // 自绘 chrome 透明可访问按钮先于公式浮层遮罩渲染：遮罩仍盖住 chrome 按钮。
+    chrome_ui::render(app, ui, &canvas);
     // 公式浮层在输入处理前渲染：当帧由 Enter/菜单打开的浮层下一帧出现，避免同帧 Enter 被输入框当作提交。
     inline_panels::render_math_panel(app, ui, &canvas);
     input::handle_input(

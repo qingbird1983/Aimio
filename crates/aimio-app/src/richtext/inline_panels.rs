@@ -3,6 +3,7 @@
 
 use aimio_i18n::t;
 use aimio_richtext::{BlockId, DocPos, InlineObject, PlacePath};
+use cpui::accesskit::Role;
 use cpui::{Font, Key, Place, Style, Ui};
 
 use crate::app::App;
@@ -287,18 +288,25 @@ pub(crate) fn render_math_panel(app: &mut App, ui: &mut Ui<'_>, canvas: &cpui::R
             }
             let math_for_paint = math.clone();
             let fonts_for_paint = fonts.clone();
-            ui.canvas(inner_w, preview_h).paint(move |p| {
-                let Some(math) = math_for_paint.as_ref() else {
-                    let top =
-                        super::paint_code::line_text_top(&fonts_for_paint, font, 0.0, preview_h);
-                    p.text(font, (4.0, top), error_label, muted);
-                    return;
-                };
-                let ox = ((inner_w - math.w) * 0.5).max(0.0);
-                let baseline =
-                    pad + (preview_h - pad * 2.0 - math.asc - math.desc) * 0.5 + math.asc;
-                crate::preview::math::draw_box(p, math, ox, baseline, &fonts_for_paint);
-            });
+            ui.canvas(inner_w, preview_h)
+                .aria_role(Role::Image)
+                .aria_label(t!("richtext-inline-math-preview"))
+                .paint(move |p| {
+                    let Some(math) = math_for_paint.as_ref() else {
+                        let top = super::paint_code::line_text_top(
+                            &fonts_for_paint,
+                            font,
+                            0.0,
+                            preview_h,
+                        );
+                        p.text(font, (4.0, top), error_label, muted);
+                        return;
+                    };
+                    let ox = ((inner_w - math.w) * 0.5).max(0.0);
+                    let baseline =
+                        pad + (preview_h - pad * 2.0 - math.asc - math.desc) * 0.5 + math.asc;
+                    crate::preview::math::draw_box(p, math, ox, baseline, &fonts_for_paint);
+                });
             ui.row().gap(6).children(|ui| {
                 if ui.button(apply_label).small().clicked() {
                     submit = true;

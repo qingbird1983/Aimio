@@ -197,8 +197,7 @@ fn code_block_pill_copy_button_and_menu() {
         origin_y + pill.y + pill.h * 0.5,
     );
     let id = block.own_id;
-    let out = harness.press_at(copy_pt);
-    harness.release_at(copy_pt);
+    let out = harness.click_at(copy_pt);
     harness.settle();
     assert!(
         out.clipboard

@@ -7,6 +7,26 @@
 
 ### Added
 
+- **Phase-11 W5 收尾与验收（2026-12-19，AI 自检通过，所有者实机验收 not run）**：
+  - 全量门禁通过：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D
+    warnings`、`cargo test --workspace --locked`（`aimio-app` lib 421 passed）、`cargo xtask selfcheck --perf
+    --shots`（含 9 页标准自检图）、`scripts/check-size`、`scripts/check-secrets`。
+  - 性能（release）：`wysiwyg_200k` open 150.8ms / steady p95 1.56ms / scroll p95 3.90ms / type p95 9.98ms
+    （≤16.7ms PASS；相对 Phase-10 基线 1.41/2.55/9.23 略高 +0.15/+1.35/+0.75ms，独立复跑 1.56~2.33 /
+    3.53~4.55 / 9.98~12.26ms，预算内但如实登记偏差）；`wysiwyg_code` 25.9 / 0.47 / 2.38 / 9.19ms PASS；
+    `wysiwyg_1m` open 2260.1ms（≤4s）、滚动 p95 21.23ms（≤50ms）PASS，输入 p95 53.56ms 为 heavy 已知边界；
+    `gallery` p95 1.9ms。
+  - 亮暗截图：selfcheck 9 页亮色 + 另行生成 `tmp/shots/w5/{light,dark}/`（9 页暗色 + `wysiwyg.png` 与
+    `w5-mini.md` 综合样张亮暗）；逐张自查 frontmatter 摘要、callout 卡片、代码卡 pill/复制/行号高亮、
+    行内胶囊、宽表底部滚动条与亮暗 token 一致。
+  - 无障碍与自绘控件语义：新增 `richtext/chrome_ui.rs`，为代码卡语言 pill、复制代码/已复制代码、callout 头、
+    frontmatter 展开/折叠、行内公式/图片/引用图胶囊叠透明非聚焦 `Role::Button` + aria label + tooltip
+    （动作与画布路径一致，移除 input.rs 重复命中分支）；公式浮层实时预览 canvas 增 `Role::Image` +
+    `richtext-inline-math-preview`；i18n 增 `richtext-code-copied`、`richtext-frontmatter-expand/fold`、
+    `richtext-inline-math-preview`。新增 Harness `tests_phase11_w5.rs`（self-drawn chrome 按钮角色/名称/点击
+    动作、公式预览 Image 角色、浮层与下拉/斜杠 MenuItem、Esc 关闭）。`tests/code_block.rs` 4 题改用
+    `common::wait_until` 等待后台解析，修复自检竞态 flake。阶段报告见 `docs/design/specs/phase-11/report.md`。
+  - 未执行（not run）：所有者实机验收与安装版构建（待所有者验收合格后按惯例构建，沿用 0.1.0）。
 - **Phase-11 W4 剪贴板与复杂块 UI（2026-12-19，UI 层完成，AI 自测通过）**：
   - **剪贴板**：`input.rs` 复制/剪切改调模型 `aimio_richtext::selection_markdown`（marks/块前缀/整表 GFM/
     单元格 TSV），删除 `geometry.rs` 手写 `selected_markdown`/`object_markdown`；新增 `richtext/clipboard.rs`

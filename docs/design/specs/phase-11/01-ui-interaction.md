@@ -286,3 +286,28 @@
   frontmatter 折叠按钮为画布内自绘命中区（编辑器 canvas 统一 aria label，无独立按钮无障碍节点）；空
   frontmatter raw 删除被静默拒绝（保持原值）；公式浮层外点取消有遮罩实现，Harness 以 Esc 覆盖取消路径；
   源码框复制仍按整个块源文本输出（部分选择输出选中源文本行内切片口径见模型）。
+- **W5 收尾与验收（2026-12-19，AI 自检通过；所有者实机验收 not run）**：新增 `richtext/chrome_ui.rs`：
+  为代码卡语言 pill、复制代码/已复制代码、callout 头、frontmatter 展开/折叠、行内公式/图片/引用图胶囊叠
+  透明非聚焦 `Role::Button` + aria label + tooltip 的 overlay 按钮，按视口 `ys.partition_point` 只收集可见
+  块；动作与画布路径一致（语言面板/复制+`copied_code`/callout 面板/frontmatter 切换/行内对象面板），
+  `input.rs` 移除重复画布命中分支；公式浮层实时预览 canvas 增 `Role::Image` + `richtext-inline-math-preview`。
+  i18n 增 `richtext-code-copied`、`richtext-frontmatter-expand/fold`、`richtext-inline-math-preview`。新增
+  Harness `tests_phase11_w5.rs` 1 题（chrome 按钮 Role/aria/点击动作、frontmatter 展开折叠、callout 面板、
+  语言面板、复制后标签切换与 1.4s 回退、公式/图片胶囊可访问名称与面板、工具栏按钮/下拉 MenuItem、公式
+  预览 Image、斜杠菜单 MenuItem）；`tests/code_block.rs` 4 题改用 `common::wait_until` 等待后台解析，
+  修复自检竞态 flake。门禁证据：`cargo fmt --check`、`clippy --workspace --all-targets --locked -- -D
+  warnings`、`test --workspace --locked`（`aimio-app` lib 421 passed）、`cargo xtask selfcheck --perf
+  --shots` 全 PASS、`scripts/check-size`（仅 briefs/tmp 软提醒）、`scripts/check-secrets` 通过。性能（release，
+  1300×820 亮色）：200KB `document` 12.4/1.7ms、`preview` 12.1/1.2ms、`wysiwyg_200k` open 150.8ms / steady
+  p95 1.56ms / scroll p95 3.90ms (max 4.00) / type p95 9.98ms (max 14.45)（≤16.7ms PASS；独立复跑
+  1.56~2.33 / 3.53~4.55 / 9.98~12.26ms；相对 Phase-10 基线 1.41/2.55/9.23 略高 +0.15/+1.35/+0.75ms，预算内
+  如实登记偏差）；`wysiwyg_code` 25.9/0.47/2.38/9.19ms PASS；1MB heavy open 2260.1ms（≤4s）、steady
+  12.63ms、scroll p95 21.23ms (max 22.65，≤50ms)、type p95 53.56ms PASS（heavy 口径；输入为已知边界）；
+  `gallery` p95 1.9ms。
+  亮暗截图：`tmp/shots/selfcheck/` 9 页亮色；`tmp/shots/w5/{light,dark}/` 9 页暗色 + `wysiwyg.png` /
+  `wysiwyg-w5.png`（`w5-mini.md` 含 frontmatter/callout/代码卡/宽表/行内胶囊），逐张自查无截断/重叠、亮暗
+  token 一致。无障碍复核：编辑 canvas 为 `MultilineTextInput` + label/value（>256KB 截断前缀）；浮层按钮/
+  菜单项/输入/分段控件/公式预览角色齐全；已知边界：透明 chrome 按钮为非聚焦 canvas（有 Role/名称/tooltip，
+  不等同 Tab 焦点控件），表格横向滚动条无独立 ScrollBar 节点（键盘方向键/Tab 自动滚入），完整读屏逐块
+  编辑语义不作硬验收。详见 [阶段报告](report.md)。未执行（not run）：所有者实机验收、安装版构建（待验收后
+  按惯例执行，沿用 0.1.0）。
