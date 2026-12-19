@@ -20,6 +20,7 @@ pub(crate) fn paint(
     background: Color,
     caret_visible: bool,
     fonts: &FontSystem,
+    now_ms: u64,
 ) {
     let typo = style.typo;
     let colors = style.colors;
@@ -92,7 +93,10 @@ pub(crate) fn paint(
             continue;
         }
         if layout.card {
-            paint_code::paint_card(p, block, layout, origin_y, col_x, style, fonts);
+            let copied = state
+                .copied_code
+                .is_some_and(|(id, until)| id == block.own_id && now_ms < until);
+            paint_code::paint_card(p, block, layout, origin_y, col_x, style, fonts, copied);
         }
         if block.kind == super::display::DisplayKind::Frontmatter {
             let z = typo.body.size / 16.0;

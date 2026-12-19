@@ -255,3 +255,34 @@
   `Shift+Enter` 保留）；浮条悬浮会遮挡选区上方正文（Esc 收起或点别处；`tests_w4` 已相应更新）；表格横向
   滚轮仅在指针位于可滚表视口内消费，非可滚表/表外仍滚页面；转换下拉/斜杠行不提供键盘循环（斜杠有
   ↑↓，转换下拉为鼠标点击）；窄窗口下转换下拉 12 项可能限制在 60% 视口高度以内而不可滚动。
+- **W4 剪贴板与复杂块 UI（2026-12-19，UI 层完成，AI 自测通过）**：新增 `richtext/clipboard.rs`（复制/剪切改走
+  模型 `selection_markdown`，`geometry.rs` 删手写 `selected_markdown`/`object_markdown`；粘贴统一入口：
+  `looks_structured_markdown` 命中先 `paste_markdown`，失败/非结构化回退 `editor.paste`，`plain=true` 强制
+  纯文本，源码框内走 `source_insert` 修右键粘贴；IME pasted、右键 Paste/PastePlain 共用）、
+  `richtext/inline_panels.rs`（`MathEdit` 锚定胶囊的 `Ui::overlay(Place::At)` + `Place::Fill` 遮罩：TeX 输入
+  autofocus + `MathCache` 实时预览 + 错误行 + 应用/取消，点击胶囊或对象选区 Enter 打开，Esc/外点取消，
+  浮层改在 `handle_input` 前渲染避免当帧 Enter 被输入框当提交；`ImageEdit` 扩 `ImageKind::{Image,ImageRef}`
+  三字段 url/alt/title 或 identifier/label/alt，右键与点击胶囊/对象选区 Enter 同一入口，import shorthand 的
+  label 等于 identifier 时预填为空）、`richtext/callout_panel.rs`（`CalloutEdit` 顶部条：应用层分段控件 5 类
+  + 无 + 标题 + 应用/取消，点击 callout 头/右键编辑进入，`set_callout_head` 一步撤销；普通引用右键「转为
+  提示块 ▸」经 `menu_groups::callout_choices` 直接设置默认标题）、`richtext/chrome.rs`（代码卡 pill/复制
+  按钮命中、callout 头命中、frontmatter 展开/折叠命中、行内对象胶囊矩形 `object_rect_state` 与点击/选区
+  命中）、`display_stamp.rs`（展示项修订戳从 `display.rs` 拆出守 600 行）。`BlockLayout` 增
+  `chrome_pill/chrome_copy/chrome_fold`；`paint_code` 常显复制图标与 1.2s 已复制切换（`copied_code` 按
+  `ui.elapsed` 过期重绘），右键菜单加「复制代码」；frontmatter 展开为 `SourceKind::Frontmatter` 源码框
+  （`collect_display` 接收 `expanded_frontmatter`，卡片右上折叠按钮收起；文本走 `source_insert`，
+  `set_source_block` 拒绝空 raw 保持原值，非法 YAML 原样 raw 保留不重解析）。i18n 补
+  `richtext-code-copy-action`、`richtext-image-title-placeholder`、`richtext-image-ref-*`、
+  `richtext-inline-math-error`、`richtext-callout-*`。证据：Harness `tests_phase11_w4.rs` 4 题 +
+  `tests_phase11_w4_blocks.rs` 2 题（复制 Markdown、结构化 Markdown/TSV 粘贴/回退/纯文本/源码框粘贴；代码
+  pill/复制按钮/复制菜单；公式浮层点击与对象选区 Enter/应用/Esc、图片 title 与引用图标识/alt、右键入口；
+  callout 编辑/清除/引用转换/右键入口；frontmatter 展开编辑/空 raw 拒绝/非法 YAML 保留/折叠/公式源码框
+  粘贴），`tests_w4` 图片面板断言改为 3 输入；`cargo fmt --check`、`clippy --workspace --all-targets
+  --locked -- -D warnings`、`test --workspace --locked`、Git Bash `scripts/check-size`（仅 briefs/tmp 软提醒）
+  与 `scripts/check-secrets` 通过；`selfcheck --perf --shots` 属 W5，本轮 not run（亮暗 shot 未产出）。cpui
+  核对：行内公式浮层沿用 W3 的 `Ui::overlay(Place::At/Fill)`；text_input 在遮罩上层 overlay 中可正常输入与
+  提交，需在 `handle_input` 前渲染避免同帧 Enter 误提交；`Input.text` 注入粘贴在 Harness 可模拟 IME 粘贴
+  路径，系统剪贴板右键粘贴由 `menu_clipboard` 打开菜单帧读取一次。已知边界：代码块 pill/复制按钮与
+  frontmatter 折叠按钮为画布内自绘命中区（编辑器 canvas 统一 aria label，无独立按钮无障碍节点）；空
+  frontmatter raw 删除被静默拒绝（保持原值）；公式浮层外点取消有遮罩实现，Harness 以 Esc 覆盖取消路径；
+  源码框复制仍按整个块源文本输出（部分选择输出选中源文本行内切片口径见模型）。

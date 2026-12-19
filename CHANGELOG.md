@@ -7,6 +7,41 @@
 
 ### Added
 
+- **Phase-11 W4 剪贴板与复杂块 UI（2026-12-19，UI 层完成，AI 自测通过）**：
+  - **剪贴板**：`input.rs` 复制/剪切改调模型 `aimio_richtext::selection_markdown`（marks/块前缀/整表 GFM/
+    单元格 TSV），删除 `geometry.rs` 手写 `selected_markdown`/`object_markdown`；新增 `richtext/clipboard.rs`
+    统一粘贴：`looks_structured_markdown` 命中先试 `paste_markdown`（列表/表格/代码等结构化块），失败或
+    非结构化回退 `editor.paste` 原规则；`plain=true` 强制纯文本；源码框（公式/HTML/图片/frontmatter）内
+    粘贴改走 `source_insert`（修右键粘贴与 IME 粘贴路径不一致）。IME pasted 与右键 Paste/Paste as plain
+    text 均经该入口。
+  - **行内公式就地浮层 / 图片与引用图面板**（新增 `richtext/inline_panels.rs`）：`MathEdit` 改为锚定对象
+    胶囊的 `Ui::overlay(Place::At)` 卡片（`Place::Fill` 透明遮罩接外点取消）：TeX 输入（每帧 autofocus）+
+    下方实时渲染预览（复用 `MathCache`，失败显示错误行）+ 应用/取消；点击公式胶囊或对象选区按 Enter 打开，
+    Esc/外点取消，Enter/应用走 `set_inline_math` 一步撤销；浮层在 `input::handle_input` 之前渲染，避免当帧
+    Enter 被新输入框误当提交。`ImageEdit` 扩 `ImageKind::{Image, ImageRef}`：图片三字段 url/alt/title，
+    引用图 identifier/label/alt（导入 shorthand 的 label 等于 identifier 时预填为空，改标识即改引用）；
+    点击胶囊或对象选区 Enter 打开，右键菜单 `EditImage` 同时匹配 `Image` 与 `ImageRef`，失败 toast 保持面板。
+  - **代码块 chrome / callout / frontmatter**：`BlockLayout` 增 `chrome_pill`/`chrome_copy`/`chrome_fold`
+    （相对卡片左上，布局算、绘制与命中共用）；`paint_code` 常显复制按钮（`Copy`/已复制 1.2s 切换 `Check` +
+    成功底色，`copied_code: Option<(id, until_ms)>` 基于 `ui.elapsed` 过期重绘）；`input.rs` 按下先判 pill
+    （打开语言面板预填当前语言）与复制按钮（`ui.copy_text` 代码文本），右键菜单补「复制代码」。新增
+    `richtext/callout_panel.rs`：点击 callout 卡片头或右键「编辑提示块…」打开顶部条（应用层分段控件 5 类 +
+    无、标题输入、应用/取消），应用/清除走 `set_callout_head` 一步撤销；普通引用右键「转为提示块 ▸ 类型」
+    经 `menu_groups::callout_choices` 直接设置默认标题 callout。frontmatter 摘要行点击/箭头展开为
+    `DisplayKind::Source(SourceKind::Frontmatter)` 源码框（可编辑 raw，卡片右上角折叠按钮收起），`display`
+    收集接收 `expanded_frontmatter` 集合、`chrome.rs` 负责点击命中/切换/对象胶囊矩形与命中；模型
+    `set_source_block` 拒绝空 frontmatter raw（保持原值），非法 YAML 原样保留不重新解析；`display` 的修订
+    戳拆到新 `display_stamp.rs` 以守 600 行上限。
+  - i18n：zh-CN/en-US 补 `richtext-code-copy-action`、`richtext-image-title-placeholder`、
+    `richtext-image-ref-*`、`richtext-inline-math-error`、`richtext-callout-*`（5 类型名/无/标题/编辑/转换）。
+  - 测试与门禁：新增 Harness `tests_phase11_w4.rs`（4 题：复制 Markdown、结构化 Markdown/TSV 粘贴/回退/
+    纯文本/源码框粘贴；代码 pill/复制按钮/菜单；公式浮层点击与对象选区 Enter/Ctrl+A 应用/Esc/实时预览、
+    图片与引用图三字段；callout 面板编辑/清除/引用转换/右键入口）+ `tests_phase11_w4_blocks.rs`（2 题：
+    frontmatter 展开编辑/空 raw 拒绝/非法 YAML 保留/折叠；公式源码框粘贴）；`tests_w4` 图片面板断言改 3 输入。
+    `cargo fmt --check`、`clippy --workspace --all-targets --locked -- -D warnings`、`test --workspace
+    --locked`、`scripts/check-size`、`scripts/check-secrets` 通过；`selfcheck --perf --shots` 属 W5，本轮 not run。
+    已知边界：代码块标题栏 copy/pill 为画布内自绘命中区（编辑器 canvas 统一 aria label，无独立按钮节点）；
+    frontmatter 空 raw 删除被静默拒绝保持原值；公式浮层外点遮罩与 Esc 均取消（Esc 已 Harness 覆盖）。
 - **Phase-11 W3 浮动工具栏、斜杠命令与表格修复（2026-12-19，UI 层完成，AI 自测通过）**：
   - 新增 `aimio-app/src/richtext/toolbar.rs`：选区浮动工具栏（Bold/Italic/Strikethrough/Highlight/
     InlineCode/Link + Convert ▾）挂在 canvas 后的 `Ui::overlay(Place::At)` 窗口坐标层，自绘非聚焦按钮

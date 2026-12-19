@@ -12,12 +12,10 @@ use cpui::{CursorIcon, Font, FontSystem, Key, Response, Ui};
 use crate::app::App;
 use crate::preview::document_theme::ReadingStyle;
 
-use super::command::with_editor;
+use super::command::{LangEdit, with_editor};
 use super::display::DisplayKind;
-use super::input_source::{
-    normalize_newlines, source_backspace, source_cut_selection, source_delete, source_insert,
-};
-use super::{geometry, navigate, slash, table_scroll};
+use super::input_source::{normalize_newlines, source_backspace, source_delete, source_insert};
+use super::{callout_panel, chrome, geometry, inline_panels, navigate, slash, table_scroll};
 
 /// 输入规则应用：命中且触发键一致时执行转换（单步 Structure，保留两段撤销）。
 fn apply_rule(editor: &mut RichEditor, trigger: RuleTrigger) -> bool {
@@ -72,6 +70,57 @@ pub(crate) fn handle_input(
             if let Some(id) = table_scroll::hit_bar(&app.rich_editor, local_x, local_y) {
                 app.rich_editor.table_drag = Some(id);
                 table_scroll::drag_to(&mut app.rich_editor, id, local_x);
+                app.rich_editor.dragging = None;
+                redraw = true;
+            } else if let Some(hit) = chrome::code_chrome_at(&app.rich_editor, local_x, local_y) {
+                match hit {
+                    chrome::CodeChrome::Language(id) => {
+                        let value = app
+                            .rich_editor
+                            .blocks
+                            .iter()
+                            .find(|block| block.kind == DisplayKind::Code && block.own_id == id)
+                            .and_then(|block| block.code_lang.clone())
+                            .unwrap_or_default();
+                        app.rich_editor.lang_edit = Some(LangEdit {
+                            block: id,
+                            value,
+                            focus: true,
+                        });
+                    }
+                    chrome::CodeChrome::Copy(id) => {
+                        let text = app
+                            .rich_editor
+                            .blocks
+                            .iter()
+                            .find(|block| block.kind == DisplayKind::Code && block.own_id == id)
+                            .map(|block| block.text.clone());
+                        if let Some(text) = text {
+                            ui.copy_text(text);
+                            let now = ui.elapsed().as_millis() as u64;
+                            app.rich_editor.copied_code = Some((id, now + 1200));
+                        }
+                    }
+                }
+                app.rich_editor.dragging = None;
+                redraw = true;
+            } else if let Some(id) = chrome::callout_head_at(&app.rich_editor, local_x, local_y) {
+                callout_panel::open_callout(app, id);
+                app.rich_editor.dragging = None;
+                redraw = true;
+            } else if let Some(id) =
+                chrome::frontmatter_toggle_at(&app.rich_editor, local_x, local_y)
+            {
+                chrome::toggle_frontmatter(app, id);
+                app.rich_editor.dragging = None;
+                redraw = true;
+            } else if let Some((pos, object)) =
+                chrome::object_at_point(&app.rich_editor, fonts, local_x, local_y)
+            {
+                inline_panels::open_object_edit(app, pos.clone(), &object);
+                if let Some(editor) = app.rich_editor.editor.as_mut() {
+                    editor.select_caret(pos);
+                }
                 app.rich_editor.dragging = None;
                 redraw = true;
             } else if let Some(item) = geometry::task_item_at(
@@ -224,7 +273,7 @@ pub(crate) fn handle_input(
                     };
                     source_insert(app, &raw, kind)
                 } else if pasted {
-                    paste_text(app, &raw)
+                    super::clipboard::paste_clipboard(app, &raw, false)
                 } else if was_composing {
                     insert_text(app, &raw, true)
                 } else {
@@ -276,6 +325,10 @@ pub(crate) fn handle_input(
                     changed |= ok;
                 }
                 Key::Enter => {
+                    if !shift && let Some((pos, object)) = chrome::selected_object(app) {
+                        inline_panels::open_object_edit(app, pos, &object);
+                        continue;
+                    }
                     let kind = current_kind(app);
                     let ok = if kind.is_some_and(DisplayKind::is_source) {
                         source_insert(app, "\n", EditKind::Structure)
@@ -328,10 +381,10 @@ pub(crate) fn handle_input(
                     changed |= ok;
                 }
                 Key::Copy => {
-                    let _ = copy_selection(app, ui, false);
+                    let _ = super::clipboard::copy_selection(app, ui, false);
                 }
                 Key::Cut => {
-                    let cut = copy_selection(app, ui, true);
+                    let cut = super::clipboard::copy_selection(app, ui, true);
                     if cut {
                         app.rich_editor.follow = true;
                         app.rich_editor.preferred_x = None;
@@ -402,20 +455,6 @@ fn caret_at_end(app: &App) -> bool {
     })
 }
 
-/// 粘贴文本（IME pasted 路径与右键粘贴共用）：多行转硬换行/空行分段，独立撤销步。
-fn paste_text(app: &mut App, raw: &str) -> bool {
-    let text = normalize_newlines(raw);
-    if text.is_empty() {
-        return false;
-    }
-    let ok = with_editor(app, |editor| editor.paste(&text).is_ok());
-    if ok {
-        app.rich_editor.follow = true;
-        app.rich_editor.preferred_x = None;
-    }
-    ok
-}
-
 /// 输入文本（普通打字合并、IME 提交独立一步；换行/粘贴走 `paste_text`）；
 /// 输入成功且结尾为空格/全角空格时检测并执行块级输入规则（两段撤销）。
 fn insert_text(app: &mut App, raw: &str, ime_commit: bool) -> bool {
@@ -441,28 +480,6 @@ fn insert_text(app: &mut App, raw: &str, ime_commit: bool) -> bool {
         slash::after_text_input(app, &text);
     }
     ok
-}
-
-pub(crate) fn copy_selection(app: &mut App, ui: &mut Ui<'_>, cut: bool) -> bool {
-    let text = app
-        .rich_editor
-        .editor
-        .as_ref()
-        .map(|editor| geometry::selection_text_state(&app.rich_editor, &editor.selection))
-        .unwrap_or_default();
-    if text.is_empty() {
-        return false;
-    }
-    ui.copy_text(text);
-    if !cut {
-        return false;
-    }
-    if let Some(ok) = source_cut_selection(app) {
-        return ok;
-    }
-    with_editor(app, |editor| {
-        editor.delete_selection(EditKind::Deleting).is_ok()
-    })
 }
 
 /// 输入/移动后把光标所在行滚入视口（上下留一行）；只在 `follow` 置位时执行。

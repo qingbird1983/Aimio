@@ -347,7 +347,7 @@ fn inline_math_and_image_context_menu_edit_panels() {
     harness.click(Role::MenuItem, tr("richtext-image-edit"));
     harness.settle();
     let inputs = harness.all(Role::TextInput);
-    assert_eq!(inputs.len(), 2, "image panel has url + alt inputs");
+    assert_eq!(inputs.len(), 3, "image panel has url + alt + title inputs");
     harness.shortcut(Shortcut::command('a'));
     harness.settle();
     harness.type_text("new.png");

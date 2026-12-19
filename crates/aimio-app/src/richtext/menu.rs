@@ -2,7 +2,8 @@
 
 use aimio_i18n::t;
 use aimio_richtext::{
-    BlockId, BlockTarget, FormatMark, InlineObject, InsertBlock, PlacePath, TableEdit,
+    BlockId, BlockTarget, CalloutKind as ModelCalloutKind, FormatMark, InlineObject, InsertBlock,
+    TableEdit,
 };
 use cpui::{IconName, Response, Ui};
 
@@ -10,76 +11,56 @@ use crate::app::App;
 use crate::ui::menu_system::Item;
 
 use super::command::{
-    ImageEdit, LangEdit, MathEdit, after_edit, apply_format, caret_in_link, open_link_panel,
-    paste_plain, remove_link, run_block_target, run_insert, with_editor,
+    LangEdit, after_edit, apply_format, caret_in_link, open_link_panel, remove_link,
+    run_block_target, run_insert, with_editor,
 };
-use super::geometry;
-use super::menu_groups;
+use super::{callout_panel, geometry, inline_panels, menu_groups};
 
 /// 编辑页右键菜单内可展开分组。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MenuGroup {
     Convert,
     Insert,
+    Callout,
 }
 
-#[derive(Clone)]
-enum InlineTarget {
-    Image {
-        block: BlockId,
-        path: PlacePath,
-        offset: usize,
-        url: String,
-        alt: String,
-    },
-    Math {
-        block: BlockId,
-        path: PlacePath,
-        offset: usize,
-        tex: String,
-    },
-}
-
-fn inline_target(app: &App, want_math: bool) -> Option<InlineTarget> {
+fn inline_target(app: &App, want_math: bool) -> Option<(aimio_richtext::DocPos, InlineObject)> {
     let state = &app.rich_editor;
     let editor = state.editor.as_ref()?;
     let index = geometry::find_display_block(state, &editor.selection.caret)?;
     let block = state.blocks.get(index)?;
     let offset = editor.selection.caret.offset.min(block.text.len());
-    let is_match = |run: &&aimio_richtext::Run| {
+    let is_match = |object: &InlineObject| {
         matches!(
-            (&run.marks.inline, want_math),
-            (Some(InlineObject::Math(_)), true) | (Some(InlineObject::Image { .. }), false)
+            (object, want_math),
+            (InlineObject::Math(_), true)
+                | (
+                    InlineObject::Image { .. } | InlineObject::ImageRef { .. },
+                    false
+                )
         )
     };
-    let run = block
-        .runs
-        .iter()
-        .filter(is_match)
-        .min_by_key(|run| {
-            if run.range.start <= offset && offset <= run.range.end {
-                0u8
-            } else {
-                1u8
-            }
-        })?
-        .clone();
-    match run.marks.inline {
-        Some(InlineObject::Math(tex)) => Some(InlineTarget::Math {
-            block: block.id,
-            path: block.path.clone(),
-            offset: run.range.start,
-            tex,
-        }),
-        Some(InlineObject::Image { url, alt, .. }) => Some(InlineTarget::Image {
-            block: block.id,
-            path: block.path.clone(),
-            offset: run.range.start,
-            url,
-            alt,
-        }),
-        _ => None,
+    let mut best: Option<(&aimio_richtext::Run, u8)> = None;
+    for run in &block.runs {
+        let Some(object) = run.marks.inline.as_ref().filter(|object| is_match(object)) else {
+            continue;
+        };
+        let _ = object;
+        let rank = u8::from(!(run.range.start <= offset && offset <= run.range.end));
+        if best.is_none_or(|(_, current)| rank < current) {
+            best = Some((run, rank));
+        }
     }
+    let (run, _) = best?;
+    let object = run.marks.inline.clone()?;
+    Some((
+        aimio_richtext::DocPos {
+            block: block.id,
+            path: block.path.clone(),
+            offset: run.range.start,
+        },
+        object,
+    ))
 }
 
 #[derive(Clone, Copy)]
@@ -114,8 +95,11 @@ enum RichCommand {
     Insert(InsertBlock),
     Table(TableEdit),
     CodeLanguage,
+    CopyCode,
     EditImage,
     EditMath,
+    EditCallout(BlockId),
+    ConvertCallout(BlockId, ModelCalloutKind),
 }
 
 /// 编辑页右键菜单（共享 `ui::menu_system::context`）：编辑/格式/链接/表格/代码语言命令。
@@ -197,9 +181,16 @@ pub(crate) fn context_menu(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) {
         let state = &app.rich_editor;
         let index = geometry::find_display_block(state, &editor.selection.caret)?;
         let block = state.blocks.get(index)?;
-        (block.kind == super::display::DisplayKind::Code)
-            .then(|| (block.own_id, block.code_lang.clone().unwrap_or_default()))
+        (block.kind == super::display::DisplayKind::Code).then(|| {
+            (
+                block.own_id,
+                block.code_lang.clone().unwrap_or_default(),
+                block.text.clone(),
+            )
+        })
     });
+    let callout_id = callout_panel::caret_callout_id(app);
+    let quote_id = callout_panel::caret_quote_id(app);
     let table_labels = (
         t!("richtext-table-row-above"),
         t!("richtext-table-row-below"),
@@ -215,6 +206,10 @@ pub(crate) fn context_menu(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) {
         t!("richtext-table-align-right"),
     );
     let code_lang_label = t!("richtext-code-language-action");
+    let code_copy_label = t!("richtext-code-copy-action");
+    let callout_edit_label = t!("richtext-callout-edit");
+    let callout_convert_label = t!("richtext-callout-convert");
+    let callout_choices = menu_groups::callout_choices();
     let image_target = inline_target(app, false);
     let math_target = inline_target(app, true);
     let image_label = t!("richtext-image-edit");
@@ -328,15 +323,33 @@ pub(crate) fn context_menu(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) {
             ) {
                 return Some(RichCommand::Convert(target));
             }
-            menu_groups::render_group(
+            if let Some(kind) = menu_groups::render_group(
                 ui,
                 &mut expand,
                 MenuGroup::Insert,
                 insert_label,
                 &insert_choices,
-            )
-            .map(RichCommand::Insert)
+            ) {
+                return Some(RichCommand::Insert(kind));
+            }
+            if let Some(quote) = quote_id {
+                return menu_groups::render_group(
+                    ui,
+                    &mut expand,
+                    MenuGroup::Callout,
+                    callout_convert_label,
+                    &callout_choices,
+                )
+                .map(|kind| RichCommand::ConvertCallout(quote, kind));
+            }
+            None
         });
+        if let Some(id) = callout_id {
+            m.item(
+                Item::new(callout_edit_label).icon(IconName::Lightbulb),
+                RichCommand::EditCallout(id),
+            );
+        }
         if table_ctx.is_some() {
             m.separator();
             let (above, below, delete_row, left, right, delete_col) = table_labels;
@@ -394,6 +407,10 @@ pub(crate) fn context_menu(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) {
                 Item::new(code_lang_label).icon(IconName::Code),
                 RichCommand::CodeLanguage,
             );
+            m.item(
+                Item::new(code_copy_label).icon(IconName::Copy),
+                RichCommand::CopyCode,
+            );
         }
         if image_target.is_some() || math_target.is_some() {
             m.separator();
@@ -425,18 +442,18 @@ pub(crate) fn context_menu(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) {
     match command {
         RichCommand::Undo => changed = with_editor(app, |editor| editor.undo()),
         RichCommand::Redo => changed = with_editor(app, |editor| editor.redo()),
-        RichCommand::Cut => changed = super::input::copy_selection(app, ui, true),
+        RichCommand::Cut => changed = super::clipboard::copy_selection(app, ui, true),
         RichCommand::Copy => {
-            let _ = super::input::copy_selection(app, ui, false);
+            let _ = super::clipboard::copy_selection(app, ui, false);
         }
         RichCommand::Paste => {
             if let Some(text) = clipboard.as_deref() {
-                changed = with_editor(app, |editor| editor.paste(text).is_ok());
+                changed = super::clipboard::paste_clipboard(app, text, false);
             }
         }
         RichCommand::PastePlain => {
             if let Some(text) = clipboard.as_deref() {
-                let _ = paste_plain(app, text);
+                let _ = super::clipboard::paste_clipboard(app, text, true);
             }
         }
         RichCommand::SelectAll => {
@@ -466,49 +483,34 @@ pub(crate) fn context_menu(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) {
             }
         }
         RichCommand::CodeLanguage => {
-            if let Some((block, lang)) = code_ctx {
+            if let Some((block, lang, _)) = code_ctx.as_ref() {
                 app.rich_editor.lang_edit = Some(LangEdit {
-                    block,
-                    value: lang,
+                    block: *block,
+                    value: lang.clone(),
                     focus: true,
                 });
+            }
+        }
+        RichCommand::CopyCode => {
+            if let Some((block, _, text)) = code_ctx.as_ref() {
+                ui.copy_text(text.clone());
+                let now = ui.elapsed().as_millis() as u64;
+                app.rich_editor.copied_code = Some((*block, now + 1200));
             }
         }
         RichCommand::EditImage => {
-            if let Some(InlineTarget::Image {
-                block,
-                path,
-                offset,
-                url,
-                alt,
-            }) = image_target
-            {
-                app.rich_editor.image_edit = Some(ImageEdit {
-                    block,
-                    path,
-                    offset,
-                    url,
-                    alt,
-                    focus: true,
-                });
+            if let Some((pos, object)) = image_target {
+                inline_panels::open_object_edit(app, pos, &object);
             }
         }
         RichCommand::EditMath => {
-            if let Some(InlineTarget::Math {
-                block,
-                path,
-                offset,
-                tex,
-            }) = math_target
-            {
-                app.rich_editor.math_edit = Some(MathEdit {
-                    block,
-                    path,
-                    offset,
-                    tex,
-                    focus: true,
-                });
+            if let Some((pos, object)) = math_target {
+                inline_panels::open_object_edit(app, pos, &object);
             }
+        }
+        RichCommand::EditCallout(id) => callout_panel::open_callout(app, id),
+        RichCommand::ConvertCallout(id, kind) => {
+            let _ = callout_panel::convert_quote(app, id, kind);
         }
     }
     if changed {

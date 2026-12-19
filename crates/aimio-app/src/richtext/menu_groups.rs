@@ -2,7 +2,8 @@
 
 use aimio_i18n::t;
 use aimio_richtext::{
-    Block, BlockKind, BlockTarget, DocSelection, InsertBlock, OBJECT_CHAR, PlacePath, RichDoc,
+    Block, BlockKind, BlockTarget, CalloutKind, DocSelection, InsertBlock, OBJECT_CHAR, PlacePath,
+    RichDoc,
 };
 use cpui::{IconName, Ui};
 
@@ -238,6 +239,46 @@ pub(crate) fn insert_choices(app: &App) -> Vec<Choice<InsertBlock>> {
         icon,
         shortcut: None,
         disabled: !can_insert,
+    })
+    .collect()
+}
+
+/// 普通引用「转为提示块 ▸」类型候选（5 种标准 callout）。
+pub(crate) fn callout_choices() -> Vec<Choice<CalloutKind>> {
+    [
+        (
+            CalloutKind::Note,
+            t!("richtext-callout-note"),
+            IconName::Info,
+        ),
+        (
+            CalloutKind::Tip,
+            t!("richtext-callout-tip"),
+            IconName::Lightbulb,
+        ),
+        (
+            CalloutKind::Important,
+            t!("richtext-callout-important"),
+            IconName::Alert,
+        ),
+        (
+            CalloutKind::Warning,
+            t!("richtext-callout-warning"),
+            IconName::Warning,
+        ),
+        (
+            CalloutKind::Caution,
+            t!("richtext-callout-caution"),
+            IconName::Stop,
+        ),
+    ]
+    .into_iter()
+    .map(|(value, label, icon)| Choice {
+        value,
+        label,
+        icon,
+        shortcut: None,
+        disabled: false,
     })
     .collect()
 }

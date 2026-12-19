@@ -2,10 +2,11 @@
 //! 行号列；源码框按 `render_fallback` 卡片规格）。
 
 use aimio_richtext::OBJECT_CHAR;
-use cpui::{Color, Corners, Font, FontSystem, FontWeight, Painter, Path, Rect, StrokeStyle};
+use cpui::{
+    Color, Corners, Font, FontSystem, FontWeight, IconName, Painter, Path, Rect, StrokeStyle,
+};
 
 use crate::preview::document_theme::ReadingStyle;
-use crate::preview::highlight::{language_label, resolve_fence};
 
 use super::display::{DisplayBlock, DisplayKind};
 use super::layout::BlockLayout;
@@ -19,6 +20,7 @@ pub(crate) fn line_text_top(fonts: &FontSystem, font: Font, line_top: f32, line_
 }
 
 /// 画代码卡/源码框卡片本体与装饰（在文本字形之前画；预览区由 `paint.rs` 另画）。
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn paint_card(
     p: &mut Painter<'_>,
     block: &DisplayBlock,
@@ -27,10 +29,10 @@ pub(crate) fn paint_card(
     col_x: f32,
     style: &ReadingStyle,
     fonts: &FontSystem,
+    copied: bool,
 ) {
     let spec = &style.typo.code;
     let colors = style.colors;
-    let z = style.typo.body.size / 16.0;
     let x = col_x + layout.card_x;
     let y = origin_y;
     let w = layout.card_w;
@@ -52,37 +54,53 @@ pub(crate) fn paint_card(
         };
         p.rounded(Rect::new(x, y, w, head_h), corners, colors.code_header_fill);
         p.rect(Rect::new(x, y + head_h, w, 1.0), colors.code_header_divider);
-        // 语言 pill：高 24z、圆角 6z、12z 字重 500、最小宽 56z、水平内边距 10z。
-        let label = if block
-            .code_lang
-            .as_deref()
-            .is_some_and(|lang| lang.trim().eq_ignore_ascii_case("mermaid"))
-        {
-            "Mermaid".to_owned()
-        } else {
-            let language = block.code_lang.as_deref().and_then(resolve_fence);
-            language_label(block.code_lang.as_deref(), language)
-        };
-        let font = Font::ui(spec.header_size).weight(FontWeight(500));
-        let text_w = p.measure(font, &label);
-        let pill_w = (text_w + spec.pill_pad_x * 2.0).max(56.0 * (spec.size / 14.0));
-        let pill_h = spec.pill_height;
-        let pill_x = x + spec.pill_edge;
-        let pill_y = y + (head_h - pill_h) * 0.5;
-        p.rounded(
-            Rect::new(pill_x, pill_y, pill_w, pill_h),
-            spec.pill_radius,
-            colors.code_pill_fill,
-        );
-        p.text(
-            font,
-            (
-                pill_x + (pill_w - text_w) * 0.5,
-                line_text_top(fonts, font, pill_y, pill_h),
-            ),
-            &label,
-            colors.code_header_ink,
-        );
+        // 语言 pill：矩形由布局计算（标题栏左侧）；文本居中。
+        if let Some(pill) = layout.chrome_pill {
+            let label = super::layout_code::code_pill_label(block.code_lang.as_deref());
+            let font = Font::ui(spec.header_size).weight(FontWeight(500));
+            let text_w = p.measure(font, &label);
+            let px = x + pill.x;
+            let py = y + pill.y;
+            p.rounded(
+                Rect::new(px, py, pill.w, pill.h),
+                spec.pill_radius,
+                colors.code_pill_fill,
+            );
+            p.text(
+                font,
+                (
+                    px + (pill.w - text_w) * 0.5,
+                    line_text_top(fonts, font, py, pill.h),
+                ),
+                &label,
+                colors.code_header_ink,
+            );
+        }
+        // 复制按钮：常显小图标；刚复制 1.2s 内切换 Check 图标 + 成功底色。
+        if let Some(copy) = layout.chrome_copy {
+            let rect = Rect::new(x + copy.x, y + copy.y, copy.w, copy.h);
+            if copied {
+                p.rounded(rect, spec.pill_radius, colors.code_copied_fill);
+            }
+            let inset = (copy.w * 0.22).max(3.0);
+            let icon_rect = Rect::new(
+                rect.x + inset,
+                rect.y + inset,
+                (copy.w - inset * 2.0).max(1.0),
+                (copy.h - inset * 2.0).max(1.0),
+            );
+            let icon = if copied {
+                IconName::Check
+            } else {
+                IconName::Copy
+            };
+            let ink = if copied {
+                colors.code_copied_ink
+            } else {
+                colors.code_header_ink
+            };
+            p.icon(icon, icon_rect, ink);
+        }
         // 行号列（源行数 ≥2）：右对齐锚点距卡片左缘 `gutter_right`（38z）。
         if layout.code_numbers {
             let num_font = Font::ui(spec.gutter_size);
@@ -101,7 +119,20 @@ pub(crate) fn paint_card(
             }
         }
     }
-    let _ = z;
+    if let Some(fold) = layout.chrome_fold {
+        let rect = Rect::new(x + fold.x, y + fold.y, fold.w, fold.h);
+        let inset = (fold.w * 0.2).max(2.0);
+        p.icon(
+            IconName::ChevronUp,
+            Rect::new(
+                rect.x + inset,
+                rect.y + inset,
+                (fold.w - inset * 2.0).max(1.0),
+                (fold.h - inset * 2.0).max(1.0),
+            ),
+            colors.caption,
+        );
+    }
     let mut path = Path::new();
     path.rounded_rect(Rect::new(x, y, w, h), radius);
     p.stroke_path(&path, StrokeStyle::new(spec.border), colors.code_border);

@@ -4,15 +4,14 @@
 //! （顶层块 id + 嵌套 Child 索引 + 叶 PlacePath）。同时携带与预览对齐所需的顶层/嵌套
 //! 元信息（顶层首项、引用层 ids、callout 组、任务完成态、callout/脚注额外缩进）。
 
-use std::collections::HashMap;
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
+use std::collections::{HashMap, HashSet};
 
 use aimio_richtext::{Align, Block, BlockId, BlockKind, OBJECT_CHAR, PlacePath, RichDoc, Run};
 
 use crate::preview::document_theme::CalloutKind;
 
 use super::display_meta::DocMeta;
+use super::display_stamp::stamp;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum DisplayKind {
@@ -37,6 +36,8 @@ pub(crate) enum SourceKind {
     Math,
     Image,
     Html,
+    /// 展开为源码框编辑的 frontmatter（折叠态为 `DisplayKind::Frontmatter` 摘要行）。
+    Frontmatter,
 }
 
 pub(crate) use super::display_meta::ImageMeta;
@@ -135,7 +136,7 @@ struct WalkCtx {
     quotes: Vec<BlockId>,
 }
 
-pub(crate) fn collect_display(doc: &RichDoc) -> Vec<DisplayBlock> {
+pub(crate) fn collect_display(doc: &RichDoc, expanded: &HashSet<BlockId>) -> Vec<DisplayBlock> {
     let mut out = Vec::new();
     if doc.blocks.is_empty() {
         let mut blank = empty_block(DisplayKind::Paragraph, 0, PlacePath::Text, true);
@@ -152,7 +153,15 @@ pub(crate) fn collect_display(doc: &RichDoc) -> Vec<DisplayBlock> {
         }
         let before = out.len();
         let ctx = WalkCtx::default();
-        walk(block, block.id, &mut Vec::new(), ctx, &meta, &mut out);
+        walk(
+            block,
+            block.id,
+            &mut Vec::new(),
+            ctx,
+            &meta,
+            &mut out,
+            expanded,
+        );
         if out.len() > before {
             out[before].top_first = true;
             out[before].first_doc = top_index == 0;
@@ -183,6 +192,7 @@ fn walk(
     ctx: WalkCtx,
     meta: &DocMeta,
     out: &mut Vec<DisplayBlock>,
+    expanded_frontmatter: &HashSet<BlockId>,
 ) {
     let mut ctx = ctx;
     ctx.own_id = block.id;
@@ -339,14 +349,30 @@ fn walk(
                             indices.push(child_index as u32);
                             let mut child_ctx = item_ctx.clone();
                             child_ctx.marker = marker.take();
-                            walk(child, top, indices, child_ctx, meta, out);
+                            walk(
+                                child,
+                                top,
+                                indices,
+                                child_ctx,
+                                meta,
+                                out,
+                                expanded_frontmatter,
+                            );
                             indices.pop();
                         }
                     }
                 } else {
                     let mut child_ctx = item_ctx;
                     child_ctx.marker = Some(marker);
-                    walk(item_block, top, indices, child_ctx, meta, out);
+                    walk(
+                        item_block,
+                        top,
+                        indices,
+                        child_ctx,
+                        meta,
+                        out,
+                        expanded_frontmatter,
+                    );
                 }
                 indices.pop();
             }
@@ -361,7 +387,15 @@ fn walk(
                 indices.push(child_index as u32);
                 let mut child_ctx = item_ctx.clone();
                 child_ctx.marker = marker.take();
-                walk(child, top, indices, child_ctx, meta, out);
+                walk(
+                    child,
+                    top,
+                    indices,
+                    child_ctx,
+                    meta,
+                    out,
+                    expanded_frontmatter,
+                );
                 indices.pop();
             }
         }
@@ -391,7 +425,15 @@ fn walk(
                 indices.push(index as u32);
                 let mut child_ctx = item_ctx.clone();
                 child_ctx.marker = marker.take();
-                walk(child, top, indices, child_ctx, meta, out);
+                walk(
+                    child,
+                    top,
+                    indices,
+                    child_ctx,
+                    meta,
+                    out,
+                    expanded_frontmatter,
+                );
                 indices.pop();
             }
             if out.len() > head_pos
@@ -408,7 +450,15 @@ fn walk(
                 indices.push(index as u32);
                 let mut child_ctx = quote_ctx.clone();
                 child_ctx.marker = marker.take();
-                walk(child, top, indices, child_ctx, meta, out);
+                walk(
+                    child,
+                    top,
+                    indices,
+                    child_ctx,
+                    meta,
+                    out,
+                    expanded_frontmatter,
+                );
                 indices.pop();
             }
         }
@@ -435,18 +485,31 @@ fn walk(
             body_ctx.marker = None;
             for (index, child) in block.children.iter().enumerate() {
                 indices.push(index as u32);
-                walk(child, top, indices, body_ctx.clone(), meta, out);
+                walk(
+                    child,
+                    top,
+                    indices,
+                    body_ctx.clone(),
+                    meta,
+                    out,
+                    expanded_frontmatter,
+                );
                 indices.pop();
             }
         }
         BlockKind::Frontmatter { raw } => {
-            let mut item = empty_block(
-                DisplayKind::Frontmatter,
-                top,
-                leaf(indices, PlacePath::Text),
-                false,
-            );
-            item.text = super::display_meta::frontmatter_summary(raw);
+            let expanded = expanded_frontmatter.contains(&block.id);
+            let kind = if expanded {
+                DisplayKind::Source(SourceKind::Frontmatter)
+            } else {
+                DisplayKind::Frontmatter
+            };
+            let mut item = empty_block(kind, top, leaf(indices, PlacePath::Text), expanded);
+            item.text = if expanded {
+                raw.clone()
+            } else {
+                super::display_meta::frontmatter_summary(raw)
+            };
             fill(&mut item, &ctx, ctx.marker.clone(), meta);
             stamp(&mut item);
             out.push(item);
@@ -515,61 +578,4 @@ fn wrap_indices(indices: &[u32], leaf: PlacePath) -> PlacePath {
 
 fn path_for(indices: &[u32], leaf: PlacePath) -> PlacePath {
     wrap_indices(indices, leaf)
-}
-
-fn hash_path(path: &PlacePath, hasher: &mut DefaultHasher) {
-    match path {
-        PlacePath::Text => 0u8.hash(hasher),
-        PlacePath::Cell(cell) => {
-            1u8.hash(hasher);
-            cell.hash(hasher);
-        }
-        PlacePath::Child(index, rest) => {
-            2u8.hash(hasher);
-            index.hash(hasher);
-            hash_path(rest, hasher);
-        }
-    }
-}
-
-fn callout_kind_code(kind: CalloutKind) -> u8 {
-    match kind {
-        CalloutKind::Note => 1,
-        CalloutKind::Tip => 2,
-        CalloutKind::Important => 3,
-        CalloutKind::Warning => 4,
-        CalloutKind::Caution => 5,
-    }
-}
-
-fn stamp(item: &mut DisplayBlock) {
-    let mut identity = DefaultHasher::new();
-    item.id.hash(&mut identity);
-    hash_path(&item.path, &mut identity);
-    item.key = identity.finish();
-    let mut revision = DefaultHasher::new();
-    item.kind.hash(&mut revision);
-    item.text.hash(&mut revision);
-    for run in &item.runs {
-        run.range.hash(&mut revision);
-        run.marks.hash(&mut revision);
-    }
-    item.editable.hash(&mut revision);
-    item.quote_depth.hash(&mut revision);
-    item.list_depth.hash(&mut revision);
-    item.marker.hash(&mut revision);
-    item.table.hash(&mut revision);
-    item.image.hash(&mut revision);
-    item.code_lang.hash(&mut revision);
-    item.task_done.hash(&mut revision);
-    item.extra_left.to_bits().hash(&mut revision);
-    item.extra_right.to_bits().hash(&mut revision);
-    item.callout_kind.map(callout_kind_code).hash(&mut revision);
-    item.first_doc.hash(&mut revision);
-    if !item.footnote_refs.is_empty() {
-        let mut refs: Vec<(&String, &u32)> = item.footnote_refs.iter().collect();
-        refs.sort_by(|a, b| a.0.cmp(b.0));
-        refs.hash(&mut revision);
-    }
-    item.rev = revision.finish();
 }

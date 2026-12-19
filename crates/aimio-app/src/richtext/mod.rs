@@ -9,13 +9,18 @@
 
 mod boxes;
 mod bridge;
+mod callout_panel;
+mod chrome;
+mod clipboard;
 mod command;
 mod display;
 mod display_meta;
+mod display_stamp;
 mod find;
 mod geometry;
 mod image;
 mod inline_html;
+mod inline_panels;
 mod input;
 mod input_source;
 mod layout;
@@ -49,6 +54,10 @@ mod tests_phase11_ui;
 mod tests_phase11_w3;
 #[cfg(test)]
 mod tests_phase11_w3_table;
+#[cfg(test)]
+mod tests_phase11_w4;
+#[cfg(test)]
+mod tests_phase11_w4_blocks;
 #[cfg(test)]
 mod tests_regression;
 #[cfg(test)]
@@ -105,6 +114,10 @@ pub(crate) struct RichEditorState {
     pub(crate) refocus: bool,
     /// 右键菜单打开时缓存的剪贴板文本（只在菜单将打开那帧读取一次系统剪贴板）。
     pub(crate) menu_clipboard: Option<String>,
+    /// 代码块刚复制：`(块自身 id, 提示失效时间 ms，基于 ui.elapsed)`。
+    pub(crate) copied_code: Option<(u64, u64)>,
+    /// 展开为源码框编辑的 frontmatter 块 id（仅 UI 态，rebuild 后保持）。
+    pub(crate) expanded_frontmatter: HashSet<aimio_richtext::BlockId>,
     /// 复杂块预览缓存（公式/Mermaid；布局与绘制共用）。
     pub(crate) preview: std::cell::RefCell<preview::PreviewCaches>,
     /// 独占段落图片的解码/加载状态（按展示项 key）。
@@ -118,9 +131,11 @@ pub(crate) struct RichEditorState {
     pub(crate) quote_bars: Vec<boxes::QuoteBar>,
     /// 代码块语言输入面板（右键菜单入口）。
     pub(crate) lang_edit: Option<command::LangEdit>,
-    /// 行内图片 / 行内公式编辑面板。
-    pub(crate) image_edit: Option<command::ImageEdit>,
-    pub(crate) math_edit: Option<command::MathEdit>,
+    /// 行内图片 / 引用图编辑面板与行内公式浮层。
+    pub(crate) image_edit: Option<inline_panels::ImageEdit>,
+    pub(crate) math_edit: Option<inline_panels::MathEdit>,
+    /// callout 头编辑条状态（点击卡片头/右键进入）。
+    pub(crate) callout_edit: Option<callout_panel::CalloutEdit>,
 }
 
 impl RichEditorState {
@@ -147,6 +162,9 @@ impl RichEditorState {
         self.lang_edit = None;
         self.image_edit = None;
         self.math_edit = None;
+        self.callout_edit = None;
+        self.copied_code = None;
+        self.expanded_frontmatter.clear();
         if let Some(editor) = self.editor.as_mut() {
             editor.clear_pending();
         }
@@ -166,6 +184,9 @@ impl RichEditorState {
         self.slash = None;
         self.toolbar.dismissed = false;
         self.table_drag = None;
+        self.image_edit = None;
+        self.math_edit = None;
+        self.callout_edit = None;
     }
 
     /// 文档模型变化后重建展示项，并只保留仍存在的布局缓存（未改块缓存命中）。
@@ -177,7 +198,7 @@ impl RichEditorState {
             self.content_h = 0.0;
             return;
         };
-        self.blocks = display::collect_display(&editor.doc);
+        self.blocks = display::collect_display(&editor.doc, &self.expanded_frontmatter);
         let keys: HashSet<u64> = self.blocks.iter().map(|block| block.key).collect();
         self.cache.retain(|key, _| keys.contains(key));
         self.images.retain(|key, _| keys.contains(key));
@@ -250,11 +271,11 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             viewport,
         );
     }
-    // 链接/代码语言/行内对象输入条（打开时占据正文上方一行）。
+    // 链接/代码语言/行内图片/callout 输入条（打开时占据正文上方一行）。
     command::render_link_panel(app, ui);
     command::render_lang_panel(app, ui);
-    command::render_image_panel(app, ui);
-    command::render_math_panel(app, ui);
+    inline_panels::render_image_panel(app, ui);
+    callout_panel::render_panel(app, ui);
     let headings: Vec<usize> = app
         .rich_editor
         .blocks
@@ -328,6 +349,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                     background,
                     caret_visible,
                     &fonts,
+                    elapsed as u64,
                 )
             });
         image::overlay(ui, state, &style);
@@ -358,6 +380,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             app.outline_reveal = true;
         }
     }
+    // 公式浮层在输入处理前渲染：当帧由 Enter/菜单打开的浮层下一帧出现，避免同帧 Enter 被输入框当作提交。
+    inline_panels::render_math_panel(app, ui, &canvas);
     input::handle_input(
         app,
         ui,
@@ -373,6 +397,14 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         app.rich_editor.focused = true;
     }
     menu::context_menu(app, ui, &canvas);
+    let now_ms = ui.elapsed().as_millis() as u64;
+    if let Some((_, until)) = app.rich_editor.copied_code {
+        if now_ms >= until {
+            app.rich_editor.copied_code = None;
+        } else {
+            ui.request_repaint_after(Duration::from_millis((until - now_ms).max(16)));
+        }
+    }
     find::render_row(app, ui);
     toolbar::render(app, ui, &canvas);
     slash::render(app, ui, &canvas);

@@ -283,6 +283,12 @@ pub fn set_source_block(
     let block = work
         .find_block_mut(block_id)
         .ok_or_else(|| EditError::InvalidPosition(format!("unknown block id {block_id}")))?;
+    // 空 frontmatter 无法导出合法 `---` 头：拒绝并保持原值（W4 边界）。
+    if matches!(block.kind, BlockKind::Frontmatter { .. }) && text.trim().is_empty() {
+        return Err(EditError::InvalidText(
+            "frontmatter source cannot be empty".into(),
+        ));
+    }
     let field = crate::model::source_text_mut(block)
         .ok_or_else(|| EditError::Unsupported("block has no editable source".into()))?;
     *field = text.to_owned();

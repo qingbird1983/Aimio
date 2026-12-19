@@ -6,7 +6,7 @@
 
 use std::cell::RefCell;
 
-use cpui::{Color, Font, FontSystem, FontWeight};
+use cpui::{Color, Font, FontSystem, FontWeight, Rect};
 
 use crate::preview::document_theme::{ReadingStyle, Typography, callout_tone};
 
@@ -68,6 +68,10 @@ pub(crate) struct BlockLayout {
     pub(crate) card_h: f32,
     /// 代码块行号列（源行数 ≥2）。
     pub(crate) code_numbers: bool,
+    /// 代码卡标题栏语言 pill / 复制按钮 / 展开 frontmatter 折叠按钮（相对卡片左上）。
+    pub(crate) chrome_pill: Option<Rect>,
+    pub(crate) chrome_copy: Option<Rect>,
+    pub(crate) chrome_fold: Option<Rect>,
     /// 表格单元格：等高后的行高与上下内边距。
     pub(crate) cell_h: f32,
     pub(crate) cell_pad_y: f32,
@@ -125,6 +129,9 @@ pub(crate) fn blank_layout(size: f32, line_h: f32) -> BlockLayout {
         card_w: 0.0,
         card_h: 0.0,
         code_numbers: false,
+        chrome_pill: None,
+        chrome_copy: None,
+        chrome_fold: None,
         cell_h: 0.0,
         cell_pad_y: 0.0,
         preview_h: 0.0,

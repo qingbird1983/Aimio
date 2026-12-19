@@ -2,10 +2,10 @@
 
 use std::cell::RefCell;
 
-use cpui::{Color, Font, FontSystem};
+use cpui::{Color, Font, FontSystem, FontWeight, Rect};
 
 use crate::preview::document_theme::{DocumentColors, ReadingStyle};
-use crate::preview::highlight::{TokenKind, resolve_fence};
+use crate::preview::highlight::{TokenKind, language_label, resolve_fence};
 
 use super::display::{DisplayBlock, SourceKind};
 use super::layout::{BlockLayout, base_layout};
@@ -113,6 +113,16 @@ fn code_spans(
     spans
 }
 
+/// 代码卡标题栏语言 pill 文本（Mermaid 特判与 `paint_code` 同口径）。
+pub(crate) fn code_pill_label(lang: Option<&str>) -> String {
+    if lang.is_some_and(|value| value.trim().eq_ignore_ascii_case("mermaid")) {
+        "Mermaid".to_owned()
+    } else {
+        let language = lang.and_then(resolve_fence);
+        language_label(lang, language)
+    }
+}
+
 /// 代码块卡片：标题栏 36z（语言 pill + 底部 1px 线）、正文 pt 12z/pb 14z/pr 18z、
 /// 文本左侧 56z、行号右对齐 38z（源行数 ≥2 才显示）、折行宽 = 卡片宽 - 56z - 18z。
 pub(crate) fn layout_code(
@@ -207,6 +217,24 @@ pub(crate) fn layout_code(
     layout.card_w = card_w;
     layout.card_h = card_h;
     layout.code_numbers = show_numbers;
+    let header_font = Font::ui(spec.header_size).weight(FontWeight(500));
+    let pill_label = code_pill_label(block.code_lang.as_deref());
+    let text_w = fonts.measure(header_font, &pill_label);
+    let pill_w = (text_w + spec.pill_pad_x * 2.0).max(56.0 * (spec.size / 14.0));
+    let head_h = (header_h - 1.0).max(1.0);
+    layout.chrome_pill = Some(Rect::new(
+        spec.pill_edge,
+        (head_h - spec.pill_height) * 0.5,
+        pill_w,
+        spec.pill_height,
+    ));
+    let copy_size = 24.0 * (spec.size / 14.0);
+    layout.chrome_copy = Some(Rect::new(
+        (card_w - spec.pill_edge - copy_size).max(spec.pill_edge),
+        (head_h - copy_size) * 0.5,
+        copy_size,
+        copy_size,
+    ));
     layout.preview_h = preview_h;
     layout.preview_top = preview_top;
     layout.preview_text = preview_text;
@@ -302,6 +330,7 @@ pub(crate) fn layout_source(
                 preview_glyph_h = cap.glyph_h;
             }
         }
+        SourceKind::Frontmatter => {}
     }
     let z = (typo.body.size / 16.0).max(0.75);
     let gap = if preview_h > 0.0 && matches!(kind, SourceKind::Html | SourceKind::Image) {
@@ -337,6 +366,15 @@ pub(crate) fn layout_source(
             caption.y += preview_top;
         }
         layout.image = Some(img);
+    }
+    if matches!(kind, SourceKind::Frontmatter) {
+        let size = 24.0 * z;
+        layout.chrome_fold = Some(Rect::new(
+            (card_w - spec.pill_edge - size).max(0.0),
+            spec.fallback_pad_y * 0.4,
+            size,
+            size,
+        ));
     }
     layout
 }
