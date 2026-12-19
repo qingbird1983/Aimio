@@ -67,6 +67,8 @@ pub(crate) struct App {
     pub(crate) startup_done: bool,
     /// 离屏自检后缀 `+translation` / `+both`：文档就绪后进入译文视图（`Some(true)` = 对照）。
     pub(crate) offscreen_translation: Option<bool>,
+    /// 离屏自检页 `wysiwyg`：文档就绪后解锁进入所见即所得编辑页。
+    pub(crate) offscreen_unlock: bool,
     /// 自检钩子:首帧文档就绪后自动开始全文翻译(`+translate-run`)。
     pub(crate) debug_translate: bool,
     /// `--mock-translator`:演示引擎走通闭环(M3 用)。
@@ -351,6 +353,7 @@ impl App {
             startup_path,
             startup_done: false,
             offscreen_translation: None,
+            offscreen_unlock: false,
             debug_translate: false,
             mock,
             config,
@@ -557,6 +560,8 @@ impl cpui::App for App {
             self.offscreen_translation = None;
             self.set_translation_view(side, ui);
         }
+        // 自检：文档就绪后自动解锁进入编辑页（offscreen 的 `wysiwyg`）。
+        crate::richtext::poll_offscreen_unlock(self);
         // 窗口化翻译的滚动轮询节拍(进入译文期间)。
         self.poll_scroll_window(ui);
 
@@ -578,18 +583,9 @@ impl cpui::App for App {
         self.menu.end_frame();
     }
 
-    /// 转场位图层:App::paint 直通渲染器画像素(custom_area 的 tag 分发)。
+    /// 位图层（转场 / 编辑页图片）：`App::paint` 直通渲染器画像素（`custom_area` 的 tag 分发）。
     fn paint(&mut self, tag: u32, frame: &mut cpui::Frame<'_>, rect: cpui::Rect) {
-        use crate::gallery::transition::PAINT_TAG_PREFIX;
-        if (tag & 0xFFFF_0000) == PAINT_TAG_PREFIX
-            && let Some(plan) = self.transition.paint_plans.get((tag & 0xFFFF) as usize)
-        {
-            let bounds = frame.bounds();
-            let (bw, bh) = plan.bitmap.size();
-            frame.with_opacity(plan.opacity, |f| {
-                f.pixels_scaled(rect, bw, bh, plan.bitmap.rgba(), bounds);
-            });
-        }
+        crate::paint_layer::paint(self, tag, frame, rect);
     }
 
     /// 关窗拦截:有未保存改动先确认;否则落盘缓存与防抖中的配置后放行。

@@ -284,6 +284,15 @@ pub(crate) fn samples() -> io::Result<()> {
 
     let long = long_sample();
     fs::write(dir.join("long.md"), &long)?;
+    // 1MB 大文档降级样本（W5）：5 份长文拼接 ≈1.03MB，确认跨过 512KB 降级阈值。
+    let mut large = String::with_capacity(long.len() * 5 + 16);
+    for index in 0..5 {
+        if index > 0 {
+            large.push_str("\n\n");
+        }
+        large.push_str(&long);
+    }
+    fs::write(dir.join("large.md"), &large)?;
 
     println!("样本文档已写入 {}", dir.display());
     println!(
@@ -291,8 +300,12 @@ pub(crate) fn samples() -> io::Result<()> {
         sample.chars().count()
     );
     println!(
-        "  long.md    {} 字符（滚动预算验收用）",
+        "  long.md    {} 字符（200KB 滚动预算验收用）",
         long.chars().count()
+    );
+    println!(
+        "  large.md   {} 字符（1MB 降级验收用）",
+        large.chars().count()
     );
     Ok(())
 }
@@ -312,6 +325,19 @@ mod tests {
     #[test]
     fn long_sample_reaches_budget_length() {
         assert!(long_sample().chars().count() >= LONG_SAMPLE_CHARS);
+    }
+
+    #[test]
+    fn large_sample_crosses_one_megabyte() {
+        let long = long_sample();
+        let mut large = String::new();
+        for index in 0..5 {
+            if index > 0 {
+                large.push_str("\n\n");
+            }
+            large.push_str(&long);
+        }
+        assert!(large.len() > 1_000_000);
     }
 
     #[test]

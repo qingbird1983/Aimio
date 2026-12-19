@@ -36,6 +36,34 @@ pub(crate) struct StyleSpan {
 pub(crate) struct Line {
     pub(crate) range: Range<usize>,
     pub(crate) top: f32,
+    /// 行左缘相对文本左缘的偏移（表格单元格按列对齐；其余为 0）。
+    pub(crate) x: f32,
+}
+
+/// 按列对齐把每行在 `inner_w` 内水平偏移（Center/Right；Left/None 保持 0）。
+pub(crate) fn align_lines(
+    fonts: &FontSystem,
+    lines: &mut [Line],
+    spans: &[StyleSpan],
+    text: &str,
+    inner_w: f32,
+    align: aimio_richtext::Align,
+) {
+    if matches!(
+        align,
+        aimio_richtext::Align::None | aimio_richtext::Align::Left
+    ) {
+        return;
+    }
+    let measure = |font: Font, s: &str| fonts.measure(font, s);
+    for line in lines {
+        let w = measure_range(&measure, spans, text, line.range.clone());
+        line.x = match align {
+            aimio_richtext::Align::Center => ((inner_w - w) * 0.5).max(0.0),
+            aimio_richtext::Align::Right => (inner_w - w).max(0.0),
+            _ => 0.0,
+        };
+    }
 }
 
 /// 行内对象在画布里的胶囊标签（原子对象占一个字节字符但显示为可读文本）。
@@ -225,6 +253,7 @@ pub(crate) fn wrap_text(
                         lines.push(Line {
                             range: trim_ws(text, line_start..at_abs),
                             top: row_cursor as f32 * line_h,
+                            x: 0.0,
                         });
                         row_cursor += 1;
                         line_start = at_abs;
@@ -242,6 +271,7 @@ pub(crate) fn wrap_text(
                 lines.push(Line {
                     range: trim_ws(text, line_start..base + unit.start),
                     top: row_cursor as f32 * line_h,
+                    x: 0.0,
                 });
                 row_cursor += 1;
                 line_start = base + unit.start;
@@ -255,12 +285,14 @@ pub(crate) fn wrap_text(
         lines.push(Line {
             range: trim_ws(text, line_start..end),
             top: row_cursor as f32 * line_h,
+            x: 0.0,
         });
     }
     if lines.is_empty() {
         lines.push(Line {
             range: 0..0,
             top: 0.0,
+            x: 0.0,
         });
     }
     lines
@@ -304,6 +336,15 @@ pub(crate) fn font_at(spans: &[StyleSpan], offset: usize, fallback: Font) -> Fon
 }
 
 pub(crate) fn line_for_offset(lines: &[Line], offset: usize) -> (usize, &Line) {
+    if lines.is_empty() {
+        // 大文档降级下光标块可能尚未真实排版（空 lines）：返回零行占位，下一帧重排。
+        static EMPTY: Line = Line {
+            range: 0..0,
+            top: 0.0,
+            x: 0.0,
+        };
+        return (0, &EMPTY);
+    }
     for (index, line) in lines.iter().enumerate() {
         if offset <= line.range.end {
             return (index, line);

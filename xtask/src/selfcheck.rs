@@ -88,7 +88,22 @@ pub(crate) fn run(perf: bool, shots: bool) -> Result<(), Box<dyn std::error::Err
                 "--",
                 "tmp/samples/long.md",
             ],
-            "perf 长文档帧耗（p95 ≤ 16.7ms）",
+            "perf 文档/预览/编辑页帧耗（wysiwyg_200k，p95 ≤ 16.7ms）",
+        )
+        .map_err(|error| -> Box<dyn std::error::Error> { error.into() })?;
+        cargo(
+            &[
+                "run",
+                "-q",
+                "--release",
+                "-p",
+                "aimio-app",
+                "--example",
+                "perf",
+                "--",
+                "tmp/samples/large.md",
+            ],
+            "perf 1MB 编辑页降级（可打开/可滚动不卡死）",
         )
         .map_err(|error| -> Box<dyn std::error::Error> { error.into() })?;
         cargo(

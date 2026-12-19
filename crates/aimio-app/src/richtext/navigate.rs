@@ -122,7 +122,7 @@ pub(super) fn move_vertical(app: &mut App, fonts: &FontSystem, down: bool, shift
             }
             let layout = &cached.layout;
             let line = layout.lines.get(line_index)?;
-            let local_x = px - (state.col_x + layout.text_x);
+            let local_x = px - (state.col_x + layout.text_x + line.x);
             Some(layout::hit_line(
                 fonts,
                 &block.text,

@@ -45,108 +45,120 @@ pub(crate) struct BlockLayout {
     pub(crate) preview_text: String,
     pub(crate) preview_spans: Vec<StyleSpan>,
     pub(crate) preview_lines: Vec<Line>,
+    /// 独占段落图片的显示几何（仅图片块）。
+    pub(crate) image: Option<super::image::LayoutImage>,
 }
 
 pub(crate) struct CachedLayout {
     pub(crate) rev: u64,
     pub(crate) width: f32,
+    /// 图片加载态戳记（未变则复用布局）。
+    pub(crate) image_stamp: u64,
+    /// 大文档降级下的占位估算布局（滚入视口后替换为真实布局）。
+    pub(crate) estimated: bool,
     pub(crate) layout: BlockLayout,
 }
 
 /// 确保每个展示项的布局已缓存，并累计各块顶坐标（`ys`）与内容总高。
+/// `viewport = (滚动偏移, 视口高)`：≥512KB 文档只真实排版视口附近（±一屏）与光标块。
 pub(crate) fn ensure_layout(
     state: &mut RichEditorState,
     fonts: &FontSystem,
     style: &ReadingStyle,
     width: f32,
     background: Color,
+    viewport: (f32, f32),
 ) {
-    let count = state.blocks.len();
+    let heavy = state
+        .editor
+        .as_ref()
+        .is_some_and(|editor| editor.doc.source.len() >= super::layout_estimate::HEAVY_DOC_BYTES);
+    let caret_block = state
+        .editor
+        .as_ref()
+        .map(|editor| editor.selection.caret.block);
+    let (view_top, view_h) = viewport;
+    let overscan = view_h.max(300.0);
+    let view_bottom = view_top + view_h;
     let RichEditorState {
         blocks,
         cache,
         preview,
+        images,
         ..
     } = state;
+    let mut running_y = style.typo.page.top;
     for (index, block) in blocks.iter().enumerate() {
-        let fresh = cache
+        let image_stamp = images
             .get(&block.key)
-            .is_some_and(|cached| cached.rev == block.rev && (cached.width - width).abs() < 0.01);
+            .map_or(0, super::image::ImageVisual::stamp);
+        let cached = cache.get(&block.key).map(|cached| {
+            (
+                cached.layout.height,
+                cached.rev,
+                cached.width,
+                cached.image_stamp,
+                cached.estimated,
+            )
+        });
+        let estimated_h = match cached {
+            Some((height, ..)) => height,
+            None => super::layout_estimate::estimate_layout(block, style, width, index == 0).height,
+        };
+        let in_view =
+            running_y + estimated_h >= view_top - overscan && running_y <= view_bottom + overscan;
+        let want_real = !heavy || in_view || caret_block == Some(block.id);
+        let fresh = cached.is_some_and(|(_, rev, cached_width, cached_stamp, estimated)| {
+            rev == block.rev
+                && (cached_width - width).abs() < 0.01
+                && cached_stamp == image_stamp
+                && estimated == !want_real
+        });
         if fresh {
+            running_y += estimated_h;
             continue;
         }
-        let layout = layout_block(block, index == 0, fonts, style, width, background, preview);
+        let (layout, estimated) = if want_real {
+            (
+                layout_block(
+                    block,
+                    index == 0,
+                    fonts,
+                    style,
+                    width,
+                    background,
+                    preview,
+                    images.get(&block.key),
+                ),
+                false,
+            )
+        } else {
+            (
+                super::layout_estimate::estimate_layout(block, style, width, index == 0),
+                true,
+            )
+        };
+        running_y += layout.height;
         cache.insert(
             block.key,
             CachedLayout {
                 rev: block.rev,
                 width,
+                image_stamp,
+                estimated,
                 layout,
             },
         );
     }
-    equalize_table_rows(blocks, cache, style.typo.block_gap);
-    state.ys.clear();
-    state.ys.reserve(count);
-    let mut y = 0.0;
-    for block in &state.blocks {
-        state.ys.push(y);
-        y += state
-            .cache
-            .get(&block.key)
-            .map_or(0.0, |cached| cached.layout.height);
-    }
-    state.content_h = y;
-}
-
-/// 同一表格行的单元格等高；末行附带块后间距。
-fn equalize_table_rows(
-    blocks: &[DisplayBlock],
-    cache: &mut std::collections::HashMap<u64, CachedLayout>,
-    gap: f32,
-) {
-    let mut index = 0usize;
-    while index < blocks.len() {
-        if blocks[index].table.is_none() {
-            index += 1;
-            continue;
-        }
-        let table_id = blocks[index].id;
-        let start = index;
-        while index < blocks.len() && blocks[index].table.is_some() && blocks[index].id == table_id
-        {
-            index += 1;
-        }
-        let slice = &blocks[start..index];
-        let max_row = slice
-            .iter()
-            .filter_map(|block| block.table.as_ref())
-            .map(|meta| meta.row)
-            .max()
-            .unwrap_or(0);
-        let mut heights = vec![0.0f32; max_row + 1];
-        for block in slice {
-            let Some(meta) = &block.table else {
-                continue;
-            };
-            let Some(cached) = cache.get(&block.key) else {
-                continue;
-            };
-            let raw = cached.layout.content_h + cached.layout.card_pad_y * 2.0;
-            heights[meta.row] = heights[meta.row].max(raw);
-        }
-        for block in slice {
-            let Some(meta) = &block.table else {
-                continue;
-            };
-            let Some(cached) = cache.get_mut(&block.key) else {
-                continue;
-            };
-            let row_h = heights[meta.row].max(1.0);
-            cached.layout.cell_h = row_h;
-            cached.layout.height = row_h + if meta.row == max_row { gap } else { 0.0 };
-        }
-    }
+    state.content_h = super::table_layout::layout_positions(
+        blocks,
+        cache,
+        &mut state.ys,
+        style.typo.block_gap,
+        style.typo.table.min_row_height,
+        style.typo.page.top,
+        style.typo.page.bottom,
+    );
 }
 
 fn code_spans(
@@ -234,6 +246,7 @@ fn is_mermaid(lang: Option<&str>) -> bool {
     lang.is_some_and(|lang| lang.trim().eq_ignore_ascii_case("mermaid"))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn layout_block(
     block: &DisplayBlock,
     first: bool,
@@ -242,6 +255,7 @@ fn layout_block(
     width: f32,
     background: Color,
     preview: &RefCell<PreviewCaches>,
+    image_visual: Option<&super::image::ImageVisual>,
 ) -> BlockLayout {
     let typo = style.typo;
     let colors = style.colors;
@@ -276,7 +290,19 @@ fn layout_block(
         preview_text: empty_extra().2,
         preview_spans: empty_extra().3,
         preview_lines: empty_extra().4,
+        image: None,
     };
+    if block.image.is_some() {
+        return super::image::layout_image_block(
+            block,
+            image_visual,
+            base_x,
+            width,
+            gap,
+            style,
+            fonts,
+        );
+    }
     match block.kind {
         DisplayKind::Paragraph => {
             let size = typo.body.size;
@@ -334,7 +360,7 @@ fn layout_block(
             let line_h = typo.code.line_height;
             let pad_x = 14.0 * z;
             let pad_y = 12.0 * z;
-            let header_h = 20.0 * z;
+            let header_h = typo.code.header_height;
             let card_x = base_x;
             let card_w = (width - base_x).max(40.0);
             let text_x = base_x + pad_x;
@@ -480,25 +506,27 @@ fn layout_block(
             layout
         }
         DisplayKind::TableCell => {
-            let size = typo.body.size;
-            let line_h = typo.body.line_height;
-            let pad_x = 8.0;
-            let pad_y = 6.0;
-            let (cols, col, header) = block
+            let spec = typo.table;
+            let size = spec.size;
+            let line_h = spec.line_height;
+            let pad_x = spec.pad_x;
+            let pad_y = spec.pad_y;
+            let (cols, col, align, header) = block
                 .table
                 .as_ref()
-                .map(|meta| (meta.cols.max(1), meta.col, meta.header))
-                .unwrap_or((1, 0, false));
+                .map(|meta| (meta.cols.max(1), meta.col, meta.align, meta.header))
+                .unwrap_or((1, 0, aimio_richtext::Align::None, false));
             let cell_w = ((width - base_x).max(40.0)) / cols as f32;
             let card_x = base_x + col as f32 * cell_w;
             let text_x = card_x + pad_x;
             let mut font = Font::ui(size);
             if header {
-                font = font.weight(FontWeight(typo.bold_weight));
+                font = font.weight(FontWeight(typo.table_header_weight));
             }
             let spans = layout_inline::text_spans(block, font, size, colors.text, &typo, &colors);
             let inner_w = (cell_w - pad_x * 2.0).max(20.0);
-            let lines = layout_inline::wrap_text(fonts, &block.text, &spans, inner_w, line_h);
+            let mut lines = layout_inline::wrap_text(fonts, &block.text, &spans, inner_w, line_h);
+            layout_inline::align_lines(fonts, &mut lines, &spans, &block.text, inner_w, align);
             let content_h = lines.len().max(1) as f32 * line_h;
             let mut layout = base_layout(
                 content_h + pad_y * 2.0,

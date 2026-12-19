@@ -29,7 +29,12 @@ pub(crate) fn paint(
     let visible_top = state.view_offset;
     let visible_bottom = state.view_offset + state.view_h.max(1.0);
     let col_x = state.col_x;
-    for (index, block) in state.blocks.iter().enumerate() {
+    // 视口上方块只二分跳过（大文档 1MB 时避免每帧从 0 遍历）；多取一格防高块跨界。
+    let start = state
+        .ys
+        .partition_point(|&top| top < visible_top)
+        .saturating_sub(1);
+    for (index, block) in state.blocks.iter().enumerate().skip(start) {
         let Some(cached) = state.cache.get(&block.key) else {
             continue;
         };
@@ -69,7 +74,7 @@ pub(crate) fn paint(
             let x = col_x + layout.card_x;
             let y = origin_y;
             let w = layout.card_w;
-            let h = layout.cell_h.max(layout.height);
+            let h = layout.cell_h.max(1.0);
             if meta.header {
                 p.rect(Rect::new(x, y, w, h), colors.table_header);
             }
@@ -83,12 +88,17 @@ pub(crate) fn paint(
             }
         }
         if layout.card && block.table.is_none() {
-            let card_top = origin_y + layout.top_pad - layout.card_pad_y;
+            let header_h = if block.kind == DisplayKind::Code {
+                typo.code.header_height
+            } else {
+                0.0
+            };
+            let card_top = origin_y + layout.top_pad - layout.card_pad_y - header_h;
             let rect = Rect::new(
                 col_x + layout.card_x,
                 card_top,
                 layout.card_w,
-                layout.content_h + layout.card_pad_y * 2.0,
+                layout.content_h + layout.card_pad_y * 2.0 + header_h,
             );
             p.rounded(rect, typo.code.radius, colors.code_border);
             let inner = Rect::new(
@@ -100,6 +110,14 @@ pub(crate) fn paint(
             p.rounded(inner, (typo.code.radius - 1.0).max(0.0), colors.code_fill);
         }
         if block.kind == DisplayKind::Code {
+            let header_h = typo.code.header_height;
+            let divider_y = origin_y + header_h;
+            p.line(
+                (col_x + layout.card_x, divider_y),
+                (col_x + layout.card_x + layout.card_w, divider_y),
+                1.0,
+                colors.code_header_divider,
+            );
             let label = if block
                 .code_lang
                 .as_deref()
@@ -110,28 +128,35 @@ pub(crate) fn paint(
                 let language = block.code_lang.as_deref().and_then(resolve_fence);
                 language_label(block.code_lang.as_deref(), language)
             };
-            let header_font = Font::ui((typo.body.size * 0.78).max(10.0));
+            let header_font = Font::ui(typo.code.header_size);
             p.text(
                 header_font,
-                (col_x + layout.card_x + 2.0, origin_y + 1.0),
+                (
+                    col_x + layout.card_x + 14.0 * (typo.body.size / 16.0).max(0.75),
+                    origin_y + (header_h - typo.code.header_size * 1.4).max(0.0) * 0.5,
+                ),
                 label,
-                colors.caption,
+                colors.code_header_ink,
             );
         }
         if let Some(marker) = &block.marker {
             paint_marker(p, marker, text_left, content_top, layout, style, background);
         }
         let selection = geometry::block_selection(state, index);
-        paint_lines(
-            p,
-            block,
-            layout,
-            text_left,
-            content_top,
-            selection.as_ref(),
-            selection_color,
-            &colors,
-        );
+        if let Some(img) = &layout.image {
+            super::image::paint_image(p, state, block, img, origin_y, col_x, style, fonts);
+        } else {
+            paint_lines(
+                p,
+                block,
+                layout,
+                text_left,
+                content_top,
+                selection.as_ref(),
+                selection_color,
+                &colors,
+            );
+        }
         if matches!(block.kind, DisplayKind::Source(SourceKind::Html))
             && !layout.preview_lines.is_empty()
         {
@@ -246,17 +271,33 @@ fn paint_marker(
     let colors = style.colors;
     match marker {
         Marker::Bullet { depth } => {
-            let cx = text_left - 10.0;
+            let size = typo.list.dot_size;
+            let cx = text_left - typo.list.marker_offset + size * 0.5;
             let cy = content_top + layout.line_h * 0.5;
-            let r = (typo.list.dot_size * 0.5).max(1.5);
-            if depth.is_multiple_of(3) {
-                p.rect(Rect::new(cx - r, cy - r, r * 2.0, r * 2.0), colors.marker);
-            } else {
-                p.rounded(
+            let r = (size * 0.5).max(1.5);
+            match depth % 3 {
+                1 => p.rounded(
                     Rect::new(cx - r, cy - r, r * 2.0, r * 2.0),
                     r,
                     colors.marker,
-                );
+                ),
+                2 => {
+                    let stroke = 1.0f32.max(typo.body.size / 16.0);
+                    p.circle(
+                        (cx, cy),
+                        ((size - stroke) * 0.5).max(0.0),
+                        stroke,
+                        colors.marker,
+                    );
+                }
+                _ => {
+                    let half = typo.list.square_size * 0.5;
+                    p.rounded(
+                        Rect::new(cx - half, cy - half, half * 2.0, half * 2.0),
+                        0.5,
+                        colors.marker,
+                    );
+                }
             }
         }
         Marker::Number { label, .. } => {
@@ -272,28 +313,32 @@ fn paint_marker(
         Marker::Task { checked, .. } => {
             let (x, y, size) =
                 geometry::task_box(text_left, content_top, layout.line_h, typo.body.size);
-            let border = if *checked {
-                colors.task_done
-            } else {
-                colors.task_border
-            };
-            p.rounded(Rect::new(x, y, size, size), 3.0, border);
-            let inner = Rect::new(x + 1.5, y + 1.5, size - 3.0, size - 3.0);
-            p.rounded(inner, 1.8, background);
+            let z = (typo.body.size / 16.0).max(0.75);
+            let radius = 4.0 * z;
             if *checked {
-                let c = colors.text;
-                p.line(
-                    (x + size * 0.24, y + size * 0.52),
-                    (x + size * 0.44, y + size * 0.72),
-                    1.6,
-                    c,
+                // 对齐预览：已勾选 = 实心 link 色圆角框 + 背景色勾。
+                p.rounded(Rect::new(x, y, size, size), radius, colors.link);
+                p.stroke_path(
+                    &{
+                        let mut path = cpui::Path::new();
+                        path.move_to(x + size * 0.26, y + size * 0.52)
+                            .line_to(x + size * 0.43, y + size * 0.68)
+                            .line_to(x + size * 0.74, y + size * 0.34);
+                        path
+                    },
+                    cpui::StrokeStyle::new(1.75 * z),
+                    background,
                 );
-                p.line(
-                    (x + size * 0.44, y + size * 0.72),
-                    (x + size * 0.78, y + size * 0.30),
-                    1.6,
-                    c,
+            } else {
+                let width = 1.5 * z;
+                p.rounded(Rect::new(x, y, size, size), radius, colors.task_border);
+                let inner = Rect::new(
+                    x + width,
+                    y + width,
+                    (size - width * 2.0).max(0.0),
+                    (size - width * 2.0).max(0.0),
                 );
+                p.rounded(inner, (radius - width).max(0.0), background);
             }
         }
     }
@@ -312,6 +357,7 @@ fn paint_lines(
 ) {
     for line in &layout.lines {
         let line_y = content_top + line.top;
+        let line_left = text_left + line.x;
         if let Some(selected) = selection {
             let lo = selected.start.max(line.range.start).min(line.range.end);
             let hi = selected.end.min(line.range.end).max(line.range.start);
@@ -334,12 +380,12 @@ fn paint_lines(
                     )
                 };
                 p.rect(
-                    Rect::new(text_left + x1, line_y, (x2 - x1).max(1.0), layout.line_h),
+                    Rect::new(line_left + x1, line_y, (x2 - x1).max(1.0), layout.line_h),
                     selection_color,
                 );
             }
         }
-        let mut x = text_left;
+        let mut x = line_left;
         for span in &layout.spans {
             let lo = line.range.start.max(span.range.start);
             let hi = line.range.end.min(span.range.end);

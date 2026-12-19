@@ -11,19 +11,24 @@ mod bridge;
 mod command;
 mod display;
 mod geometry;
+mod image;
 mod input;
 mod layout;
+mod layout_estimate;
 mod layout_inline;
 mod menu;
 mod navigate;
 mod paint;
 mod preview;
+mod table_layout;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_w3;
 #[cfg(test)]
 mod tests_w4;
+#[cfg(test)]
+mod tests_w5;
 
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -31,6 +36,9 @@ use std::time::Duration;
 use cpui::{Sizing, Ui};
 
 use crate::app::App;
+
+pub(crate) use bridge::poll_offscreen_unlock;
+pub(crate) use image::IMAGE_PAINT_TAG_PREFIX;
 
 /// 富编辑会话状态（平铺在 `App.rich_editor`）。
 #[derive(Default)]
@@ -58,6 +66,10 @@ pub(crate) struct RichEditorState {
     pub(crate) menu_clipboard: Option<String>,
     /// 复杂块预览缓存（公式/Mermaid；布局与绘制共用）。
     pub(crate) preview: std::cell::RefCell<preview::PreviewCaches>,
+    /// 独占段落图片的解码/加载状态（按展示项 key）。
+    pub(crate) images: HashMap<u64, image::ImageVisual>,
+    /// 本帧位图叠加层绘制计划（`App::paint` 按下标取位图）。
+    pub(crate) image_paints: Vec<Option<cpui::Bitmap>>,
     /// 代码块语言输入面板（右键菜单入口）。
     pub(crate) lang_edit: Option<command::LangEdit>,
     /// 行内图片 / 行内公式编辑面板。
@@ -97,6 +109,7 @@ impl RichEditorState {
         self.blocks = display::collect_display(&editor.doc);
         let keys: HashSet<u64> = self.blocks.iter().map(|block| block.key).collect();
         self.cache.retain(|key, _| keys.contains(key));
+        self.images.retain(|key, _| keys.contains(key));
     }
 }
 
@@ -127,7 +140,31 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     app.rich_editor.col_w = geo.column;
     let fonts = ui.font_system().clone();
     let background = ui.theme().background;
-    layout::ensure_layout(&mut app.rich_editor, &fonts, &style, geo.column, background);
+    let base = app.image_base.clone();
+    let max_px = (geo.column.max(1.0) * ui.scale_factor())
+        .ceil()
+        .clamp(1.0, f32::from(u16::MAX)) as u32;
+    let mut image_cache = std::mem::take(&mut app.image_cache);
+    image::prepare_images(
+        &mut app.rich_editor,
+        &mut image_cache,
+        &base,
+        max_px,
+        ui.waker(),
+    );
+    app.image_cache = image_cache;
+    let viewport = (
+        app.rich_editor.view_offset,
+        app.rich_editor.view_h.max(ui.window_size().1),
+    );
+    layout::ensure_layout(
+        &mut app.rich_editor,
+        &fonts,
+        &style,
+        geo.column,
+        background,
+        viewport,
+    );
     // 链接/代码语言/行内对象输入条（打开时占据正文上方一行）。
     command::render_link_panel(app, ui);
     command::render_lang_panel(app, ui);
@@ -173,13 +210,25 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let ink = ui.theme().foreground;
     let label = aimio_i18n::t!("richtext-editor-label");
     let (canvas, scroll_resp) = ui.scroll().w_fill().h_fill().children_with_response(|ui| {
-        let state = &app.rich_editor;
-        let value = state
-            .editor
-            .as_ref()
-            .map(aimio_richtext::RichEditor::export)
-            .unwrap_or("");
-        ui.canvas(Sizing::FILL, content_h)
+        let state = &mut app.rich_editor;
+        // 无障碍值用已同步的投影文本（每键 sync 后最新），避免每帧重导出整篇大文档；
+        // 大文档（降级）只提供前缀摘要，避免每帧复制整篇 1MB 文本进无障碍树。
+        let value = if state.editor.is_some() {
+            let text = state.synced_text.as_str();
+            if text.len() <= 256 * 1024 {
+                text
+            } else {
+                let mut end = 64 * 1024;
+                while end > 0 && !text.is_char_boundary(end) {
+                    end -= 1;
+                }
+                &text[..end]
+            }
+        } else {
+            ""
+        };
+        let canvas = ui
+            .canvas(Sizing::FILL, content_h)
             .ime()
             .aria_role(cpui::accesskit::Role::MultilineTextInput)
             .aria_label(label)
@@ -195,7 +244,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                     caret_visible,
                     &fonts,
                 )
-            })
+            });
+        image::overlay(ui, state, &style);
+        canvas
     });
     let offset = ui.scroll_offset(&scroll_resp);
     let view_h = ui

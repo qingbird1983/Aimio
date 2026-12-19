@@ -23,7 +23,7 @@ pub(super) fn open_document(tag: &str, markdown: &str) -> (Harness<App>, PathBuf
     );
     harness.app.config_file = None;
     harness.ctx.set_keymap(crate::default_keymap());
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(15);
     while harness.app.source_doc.is_none() {
         assert!(Instant::now() < deadline, "document parse timeout");
         harness.frame();

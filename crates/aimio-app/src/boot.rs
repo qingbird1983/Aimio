@@ -338,7 +338,7 @@ pub(crate) fn offscreen(
         language: aimio_i18n::LocaleChoice::Fixed(aimio_i18n::Locale::ZhCn),
         // 打开文档会按 config.default_layout 重置布局,所以预览/源码页要在配置里指定。
         default_layout: match page {
-            "preview" => aimio_config::DefaultLayout::Preview,
+            "preview" | "wysiwyg" => aimio_config::DefaultLayout::Preview,
             "editor" => aimio_config::DefaultLayout::Source,
             _ => aimio_config::DefaultLayout::Split,
         },
@@ -385,12 +385,13 @@ pub(crate) fn offscreen(
     }
     let provider = build_provider(true, &config, None);
     let startup = match page {
-        "document" | "preview" | "editor" => path.clone(),
+        "document" | "preview" | "editor" | "wysiwyg" => path.clone(),
         _ => None,
     };
     let mut app = App::new(startup, true, config, None, None, provider);
     // 离屏/自检不弹真实系统文件对话框；测试经公开钩子注入选择（ADR-0012）。
     app.dialogs.enable_mock();
+    app.offscreen_unlock = page == "wysiwyg";
     // Q-158：离屏自检不读取真实用户缓存（测试稳定/不把个人目录带进截图）；目录视为已处理=空。
     app.catalog_loaded = true;
     // 打开文档会重置 translation_on，所以译文视图在文档就绪后再切（`App::ui` 里兑现）。

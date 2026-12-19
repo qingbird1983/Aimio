@@ -29,13 +29,13 @@ cpui 接触面**全仓唯一**在本 crate。改本区域前先读根 `AGENTS.md
 | `workspace/` | 侧栏、文档、正文区容器、大纲、状态栏、扫描 |
 | `preview/` | Markdown 渲染、窗口化、图片、阅读主题 |
 | `editor/` | 选区命令、查找替换 |
-| `richtext/` | 所见即所得编辑页（Phase-10：解锁渲染/输入/IME/撤销/格式与右键菜单/表格与复杂块源码框/预览、锁与状态机桥） |
+| `richtext/` | 所见即所得编辑页（Phase-10：解锁渲染/输入/IME/撤销/格式与右键菜单/表格与复杂块源码框/预览/独占图片位图叠加/大文档降级、锁与状态机桥） |
 | `translate/` | 翻译会话、视图、导出 |
 | `settings/` | 设置页、探测、配置写回 |
 | `files/` | 文件动作、fs 辅助、保存 |
 | `gallery/` | 宫格、卡片、转场 |
 
-入口层:`lib.rs` / `app.rs` / `boot.rs` / `i18n.rs` / `single_instance.rs`。界面文案在
+入口层:`lib.rs` / `app.rs` / `boot.rs` / `i18n.rs` / `single_instance.rs` / `paint_layer.rs`（`custom_area` 位图分发）。界面文案在
 `crates/aimio-i18n/locales/<tag>/*.ftl`（`t!` / `tr`），`i18n.rs` 只做语言应用与
 provider 错误映射；不新增第二套文案表。新文件先归既有组;确需新组时
 先改 02-app-modules 并登记。组根统一 `mod.rs`,组内模块 `pub(crate) mod`,跨组引用

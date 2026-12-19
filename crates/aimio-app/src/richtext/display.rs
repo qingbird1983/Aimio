@@ -7,7 +7,9 @@
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
-use aimio_richtext::{Align, Block, BlockId, BlockKind, PlacePath, RichDoc, Run};
+use aimio_richtext::{
+    Align, Block, BlockId, BlockKind, InlineObject, OBJECT_CHAR, PlacePath, RichDoc, Run,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum DisplayKind {
@@ -25,6 +27,13 @@ pub(crate) enum DisplayKind {
 pub(crate) enum SourceKind {
     Math,
     Html,
+}
+
+/// 独占段落图片（与预览块级图片同口径：整段仅一个 Image 对象）。
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct ImageMeta {
+    pub(crate) url: String,
+    pub(crate) alt: String,
 }
 
 /// 表格单元格元信息（展示项与表格块 id 对应；用于网格布局/绘制与行列表项）。
@@ -68,6 +77,8 @@ pub(crate) struct DisplayBlock {
     pub(crate) marker: Option<Marker>,
     /// 表格单元格元信息（仅 `DisplayKind::TableCell`）。
     pub(crate) table: Option<TableCellMeta>,
+    /// 独占段落图片（仅 `DisplayKind::Paragraph`；以真实位图/矢量块显示）。
+    pub(crate) image: Option<ImageMeta>,
     /// 代码块围栏语言（仅 `DisplayKind::Code`；含 `mermaid`）。
     pub(crate) code_lang: Option<String>,
     /// 布局缓存键（叶身份：id + path）。
@@ -121,6 +132,7 @@ fn walk(
             item.quote_depth = quote_depth;
             item.list_depth = list_depth;
             item.marker = marker.take();
+            item.image = image_meta(&block.text);
             stamp(&mut item);
             out.push(item);
         }
@@ -396,9 +408,28 @@ fn empty_block(kind: DisplayKind, id: BlockId, path: PlacePath, editable: bool) 
         list_depth: 0,
         marker: None,
         table: None,
+        image: None,
         code_lang: None,
         key: 0,
         rev: 0,
+    }
+}
+
+/// 整段仅一个行内图片对象时返回图片元信息（`![alt](url)` 独占段落）。
+fn image_meta(text: &aimio_richtext::RichText) -> Option<ImageMeta> {
+    if !text.text.starts_with(OBJECT_CHAR) || text.text.chars().count() != 1 {
+        return None;
+    }
+    let run = text
+        .runs
+        .iter()
+        .find(|run| matches!(run.marks.inline, Some(InlineObject::Image { .. })))?;
+    match &run.marks.inline {
+        Some(InlineObject::Image { url, alt, .. }) => Some(ImageMeta {
+            url: url.clone(),
+            alt: alt.clone(),
+        }),
+        _ => None,
     }
 }
 
@@ -446,6 +477,7 @@ fn stamp(item: &mut DisplayBlock) {
     item.list_depth.hash(&mut revision);
     item.marker.hash(&mut revision);
     item.table.hash(&mut revision);
+    item.image.hash(&mut revision);
     item.code_lang.hash(&mut revision);
     item.rev = revision.finish();
 }

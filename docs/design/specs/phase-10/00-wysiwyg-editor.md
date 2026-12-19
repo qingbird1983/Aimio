@@ -1,6 +1,6 @@
 # Phase-10 设计稿：所见即所得编辑器（富文档模型 + 锁/编辑两态）
 
-- 状态：实施中（2026-12-18 设计定稿；2026-12-19 W0~W4 已通过，W5 待实施）
+- 状态：实施完成（2026-12-18 设计定稿；2026-12-19 W0~W5 自动化通过，待所有者实机验收）
 - 日期：2026-12-18
 - 关联：[Phase-10 合同](../../plans/phase-10-wysiwyg-editor.md) ·
   [ADR-0013](../../adr/ADR-0013-rich-document-model-wysiwyg.md) · [research/24](../../research/24-wysiwyg-editor-references.md) ·
@@ -267,12 +267,12 @@ pub struct DocSelection { pub anchor: DocPos, pub caret: DocPos } // 按文档�
 | 块 | 显示与编辑 | 规格/复用 |
 |---|---|---|
 | 段落/标题 | 富文本 runs + 光标/选区；无标记 | 复用 `md_inline` 样式映射与 `ReadingStyle`/标题规格；标题层级由块类型决定 |
-| 列表/任务 | 项目符号/编号/任务框由块类型绘制（不显示 `-`/`1.`/`[ ]` 源标记）；项内块富编辑；任务框点击切换 | 复用 `md_list` 视觉规格；序号自动重排 |
+| 列表/任务 | 项目符号/编号/任务框由块类型绘制（不显示 `-`/`1.`/`[ ]` 源标记）；项内块富编辑；任务框点击切换 | 复用 `md_list` 视觉规格（圆点层级/任务框 16z/位置对齐预览）；序号自动重排 |
 | 引用/callout | 左竖线/底色与既有 callout 规格；正文富编辑；callout 头保留类型样式 | 复用 `callout`/引用规格 |
-| 代码块 | 等宽源码框（边框/圆角/底色）；语言标题可改；Enter 换行/Tab 缩进 | 复用 `preview/code` 视觉与 `preview/highlight` 词法着色；行号/折行首期简化（W4 定） |
-| 表格 | 单元格富文本直接编辑；当前单元格光标/选区；Tab/Shift+Tab 导航、Enter 下行；右键行列增删/对齐 | 复用 `preview/table` 列宽算法/边框规格；无合并格/底色 |
-| 公式/Mermaid/HTML | 块级：源码框编辑 + 下方（或上方）现有渲染预览；行内公式：渲染展示，光标进入变源码胶囊 | 复用 `preview/math`/`mermaid`/`html` 解析渲染与缓存；行内公式胶囊需焦点内编辑 |
-| 图片/脚注 | 图片按既有渲染显示；脚注引用上标、定义块富编辑正文；alt/url 轻量编辑（W4） | 复用 `md_image`/`footnote` 规格 |
+| 代码块 | 等宽源码框（边框/圆角/底色）；语言标题在 36z 标题栏（含分割线）可改；Enter 换行/Tab 缩进 | 复用 `preview/code` 视觉与 `preview/highlight` 词法着色；行号/折行按钮/阴影首期简化（W4 定） |
+| 表格 | 单元格富文本直接编辑；同一行共享行顶、行等高、按 GFM 列对齐绘制/命中；当前单元格光标/选区；Tab/Shift+Tab 导航、Enter 下行；右键行列增删/对齐 | 复用 `TableSpec`（内边距/最小行高/表头字重/边框色）；列宽编辑页均分（预览为权重列宽，宽表不横滚）；无合并格/底色 |
+| 公式/Mermaid/HTML | 块级：源码框编辑 + 下方（或上方）现有渲染预览；行内公式：胶囊显示，右键 TeX 面板编辑 | 复用 `preview/math`/`mermaid`/`html` 解析渲染与缓存；HTML 预览为纯文本 |
+| 图片/脚注 | 独占段落图片复用 `md_image` 解码/缓存：位图经内容层 `custom_area`+`App::paint` 叠加绘制（圆角/指针穿透），SVG 画布内矢量绘制，加载中/失败/远程占位卡 + alt 题注；行内图片仍为胶囊，右键面板改 alt/url；脚注引用上标、定义块保真 | 复用 `md_image`/`footnote` 规格；远程图片在编辑页不加载 |
 | frontmatter/定义/raw | 顶部 YAML 源框/折叠源行（保留原文）；不显示为正文 | 原样保留与源区间补丁；属性面板不做 |
 
 - 亮暗主题、字号/行高/正文列宽四档沿用阅读偏好；页边距/正文列居中沿用 `reading_geometry` 的
@@ -332,6 +332,10 @@ pub struct DocSelection { pub anchor: DocPos, pub caret: DocPos } // 按文档�
 - 边界：空文档（空段可输入）；超长单块（行内折行/缓存上限，W4 实测）；深嵌套列表/引用（模型导入
   深度上限，同 aimio-md `MAX_TREE_DEPTH` 防栈溢出）；非法 UTF-8 不可能（String）；粘贴超大文本上限
   与提示；撤销栈 100 步；宽表格横滚沿用表模块。
+- W5 定阈值与实测（release）：**≥512KB 降级**——离屏块估算高度占位、仅视口 ±一屏与光标块真实排版、
+  滚入重排；200KB（205,578B）open 149.6ms、稳态 p95 1.16ms、滚动 p95 2.24ms、输入 p95 9.52ms（预算
+  16.7ms PASS）；1MB（1,027,900B）open 2.18s、稳态 7.41ms、滚动 p95 14.64ms（降级口径 ≤50ms PASS）、
+  输入 p95 45.8ms（重文档输入未达 16.7，记边界）。
 
 ## 9. 里程碑与测试计划
 
@@ -371,9 +375,8 @@ pub struct DocSelection { pub anchor: DocPos, pub caret: DocPos } // 按文档�
   - **往返结果**：16 组语料「导入→不编辑→导出」字节一致；逐块规范化序列化→（附定义块）重导入语义
     哈希一致，且二次序列化稳定；单块编辑/拆分/表格单元格编辑/CRLF 编辑只改目标块源区间、邻块字节
     不变；非法/空序列化拒绝且文档不变。
-  - **模型口径微调**：`InlineObject` 增 `ImageRef { identifier, label, alt }`（§4.1 已补，引用式图片
-    需保留标识符）；callout 子块按预览同口径重解析正文（嵌套子块 source 范围相对正文，仅顶层块范围用于
-    补丁）；列表 `spread` 不入模型（语义哈希忽略，编辑块规范化为紧凑列表）。
+  - **模型口径微调**：`InlineObject` 增 `ImageRef { identifier, label, alt }`（§4.1 已补）；callout 子块按
+    预览同口径重解析正文（嵌套子块 source 相对正文，仅顶层块范围用于补丁）；列表 `spread` 不入模型。
   - **cpui 可编辑块原型**：`crates/aimio-app/examples/wysiwyg_lab/`（`main.rs` + `layout.rs`；不改 cpui、
     不引新外部依赖）——单 canvas `.ime()` + `FontSystem` 折行/run 字体，段落/标题/代码/表格绘制，命中/
     光标/选区、跨块拖选与视口边缘自动滚动、双击选词/三击选块、IME 预编辑绘制 + `p.ime_caret` 候选窗
@@ -463,25 +466,23 @@ pub struct DocSelection { pub anchor: DocPos, pub caret: DocPos } // 按文档�
     查找替换/全部替换、跨块拖选微调仍顺延；空段仅编辑期占位（不写入投影，重开文档不留空段）；编辑页
     复杂块仍只读（W4）。
 - **W4（2026-12-19，通过）**：
-  - **模型规则**（`aimio-richtext`）：新增 `table.rs`（`TableEdit` 行/列增删与列对齐；表头/末列不可
-    删）、`source.rs`（`set_source_block` 整体替换源码框、`set_code_language`、`set_inline_image`、
-    `set_inline_math`）；`validate_pos` 接受源码框 `Text` 偏移；`history.rs` façade 扩 5 个方法；
-    新增 `tests/w4.rs` 5 测（表格/源码框/语言/行内对象编辑与拒绝 + 往返/撤销）。
-  - **编辑页**（`richtext/`）：`display.rs` 表格摊平为可编辑 `TableCell`（行列/表头/对齐元信息）、
-    公式/HTML 为可编辑 `Source` 块、代码块带围栏语言；`layout.rs` 拆出 `layout_inline.rs`（对象胶囊
-    宽度/Break 分段折行/命中），新增表格列宽与行等高、代码高亮 spans、源码框卡片 + 公式/Mermaid
-    矢量预览 + HTML 纯文本预览（`PreviewCaches` 缓存）；`paint.rs` 画表格网格/语言标题/预览/行内对象
-    胶囊；`input.rs` 源码框内打字/退格/Enter/Tab/粘贴与表格 Tab/Shift+Tab、Enter 下行（末行插行）、
-    单元格首尾退格切格；`command.rs` 拆出 `menu.rs`，补表格行列/对齐、代码语言面板、行内图片 alt/url
-    与公式 TeX 面板；`preview/{math,mermaid,html}` 加 Painter/文本预览包装；`panes.rs` 解锁编辑页显示
-    目录层，按模型标题定位并按光标跟踪当前标题。
-  - **测试/门禁**：`richtext::tests_w4` 6 测 Harness（表格编辑/Tab/Enter/右键行列对齐、代码高亮/
-    语言面板/Mermaid 预览、Math/HTML 源码框编辑与预览、行内胶囊/硬换行/文档保真、图片/公式面板、
-    编辑页目录跳转）；`cargo test --workspace` 全绿；fmt/clippy/test/selfcheck --shots/check-size/
-    check-secrets 通过。
-  - **边界/顺延**：图片在编辑页以 alt 胶囊显示并支持 alt/url 面板编辑（真实位图内嵌画布绘制未做，
-    锁住阅读页仍走现有预览）；HTML 预览为同解析口径纯文本（样式渲染顺延）；表格对齐仅模型/导出（视觉左对齐）；目录当前跟随光标标题；列表续行/缩进/引用续段、块类型转换、空选区 pending marks、查找替换仍顺延。
-- W5：实施时逐批记录落位、测试、性能数据。
+  - **模型规则**：新增 `table.rs`（`TableEdit` 行列/对齐，表头/末列保护）、`source.rs`（源码框替换/语言/
+    行内图片与公式）；`validate_pos` 接受源码框偏移；`history.rs` 扩 5 方法；`tests/w4.rs` 5 测。
+  - **编辑页**：`display.rs` 表格摊平为 `TableCell`、公式/HTML 为 `Source`、`code_lang`；`layout.rs` 拆
+    `layout_inline.rs`（胶囊/Break 折行/命中），表格列宽与行等高、代码高亮 spans、源码框卡片+公式/Mermaid
+    预览+HTML 纯文本预览（`PreviewCaches`）；`paint.rs` 网格/语言标题/预览/胶囊；`input.rs` 源码框编辑与
+    表格 Tab/Enter、单元格首尾退格；`command.rs` 拆 `menu.rs` 补表格/语言/图片/公式面板；`preview/{math,
+    mermaid,html}` 加 Painter/文本预览包装；`panes.rs` 解锁编辑页显示目录并按光标跟踪标题。
+  - **测试/门禁**：`tests_w4` 6 测 Harness；`cargo test --workspace` 全绿；fmt/clippy/selfcheck --shots/
+    check-size/check-secrets 通过。
+  - **边界（W5 已补）**：真实图片位图、表格对齐视觉、编辑页目录滚动跟踪；HTML 纯文本预览、列表续行/
+    缩进/引用续段、块类型转换、空选区 pending marks、查找替换仍顺延。
+- **W5（2026-12-19，自动化通过，待所有者实机验收）**：
+  - **视觉**：表格按行分组 `ys`（修 W4 纵向堆叠）+ 列对齐 `Line.x` 同步绘制/光标/命中 + `TableSpec`；任务框/圆点层级对齐 `md_list`；代码卡 36z 标题栏+分割线；页首/页尾复用 `typo.page`；亮暗 shot 自查。
+  - **图片**：独占段落图片复用 `md_image` 解码/缓存，位图经内容层 `custom_area`+`App::paint` 叠加（圆角/指针穿透），SVG 画布内矢量，占位卡+alt 题注；行内图片仍胶囊；新增 `image.rs`/`paint_layer.rs`/`table_layout.rs`/`layout_estimate.rs`；无新依赖不改 cpui。
+  - **性能/降级**：`perf.rs` 增编辑页基准（200KB=`wysiwyg_200k`）；≥512KB 离屏块估算、视口±一屏/光标块真实排版；`xtask samples` 增 1MB `large.md` 与 `selfcheck --perf` 降级步骤；实测见 §8（200KB 输入 9.52ms 内 PASS；1MB 打开 2.18s/滚动 14.64ms heavy PASS、输入 45.8ms 记边界）。
+  - **无障碍/测试/验收**：canvas role/label/value（≥256KB 取 64KB 前缀）+ 输入面板 `aria_label`；`tests_w5` 4 测；阶段报告 `specs/phase-10/report.md` A1~A10；门禁 fmt/clippy/test/selfcheck --perf --shots/check-size/check-secrets 全绿。
+  - **未达/顺延**：编辑页查找/替换、列表续行/缩进/引用续段、块类型转换、行内公式“光标进入”（现胶囊+右键 TeX 面板）；所有者实机验收待办。
 
 ## 12. 取舍与已知限制
 

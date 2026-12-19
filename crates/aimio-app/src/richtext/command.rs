@@ -109,7 +109,11 @@ pub(crate) fn render_link_panel(app: &mut App, ui: &mut Ui<'_>) {
         .bg(theme.surface)
         .children(|ui| {
             ui.text(label).muted();
-            let mut input = ui.text_input(&mut link.url).placeholder(placeholder).w(280);
+            let mut input = ui
+                .text_input(&mut link.url)
+                .placeholder(placeholder)
+                .aria_label(label)
+                .w(280);
             if link.focus {
                 input = input.autofocus();
                 link.focus = false;
@@ -165,6 +169,7 @@ pub(crate) fn render_lang_panel(app: &mut App, ui: &mut Ui<'_>) {
             let mut input = ui
                 .text_input(&mut edit.value)
                 .placeholder(placeholder)
+                .aria_label(label)
                 .w(220);
             if edit.focus {
                 input = input.autofocus();
@@ -224,6 +229,7 @@ pub(crate) fn render_image_panel(app: &mut App, ui: &mut Ui<'_>) {
             let mut url = ui
                 .text_input(&mut edit.url)
                 .placeholder(url_placeholder)
+                .aria_label(url_placeholder)
                 .w(200);
             if edit.focus {
                 url = url.autofocus();
@@ -235,6 +241,7 @@ pub(crate) fn render_image_panel(app: &mut App, ui: &mut Ui<'_>) {
             let alt = ui
                 .text_input(&mut edit.alt)
                 .placeholder(alt_placeholder)
+                .aria_label(alt_placeholder)
                 .w(140);
             if alt.submitted() {
                 submit = true;
@@ -289,7 +296,11 @@ pub(crate) fn render_math_panel(app: &mut App, ui: &mut Ui<'_>) {
         .bg(theme.surface)
         .children(|ui| {
             ui.text(label).muted();
-            let mut input = ui.text_input(&mut edit.tex).placeholder(placeholder).w(260);
+            let mut input = ui
+                .text_input(&mut edit.tex)
+                .placeholder(placeholder)
+                .aria_label(label)
+                .w(260);
             if edit.focus {
                 input = input.autofocus();
                 edit.focus = false;

@@ -11,6 +11,7 @@
 mod app;
 mod boot;
 mod i18n;
+mod paint_layer;
 mod single_instance;
 
 mod editor;

@@ -7,6 +7,26 @@
 
 ### Added
 
+- **Phase-10 W5 视觉精修、性能与验收（2026-12-19，自动化通过，待所有者实机验收）**：
+  - 视觉：表格网格按行分组 `ys`（修 W4 扁平单元格纵向堆叠错位）+ 列对齐 `Line.x` 同步绘制/光标/命中/键盘
+    左右移动 + `TableSpec`（内边距/最小行高/表头字重）；列表圆点层级与任务框对齐预览；代码卡 36z 标题栏+
+    分割线；页首/页尾复用 `typo.page`（锁住↔解锁内容起点一致）；亮暗 `wysiwyg`/`preview` shot 自查。
+  - 编辑页图片：独占段落图片复用 `preview/md_image` 解码/缓存；位图经内容层 `custom_area` +
+    `App::paint` `pixels_scaled` 叠加（圆角裁剪/指针穿透；`paint_layer.rs` 统一转场/图片分发），SVG 画布内
+    矢量，加载中/失败/远程占位卡 + alt 题注；行内图片仍胶囊（右键 alt/url 面板）；i18n 增
+    `richtext-image-failed`/`richtext-image-remote`；无新依赖、不改 cpui。
+  - 性能/降级：`examples/perf.rs` 增编辑页基准（200KB 标 `wysiwyg_200k`、1MB 标 `wysiwyg_1m`）；≥512KB
+    降级（`layout_estimate.rs` 估算占位，视口 ± 一屏/光标块真实排版，滚入重排）；`xtask samples` 增 1MB
+    `large.md`，`selfcheck --perf` 增 1MB 降级步骤。实测 release：200KB open 149.6ms、稳态 p95 1.16ms、
+    滚动 2.24ms、输入 9.52ms（预算 16.7ms PASS）；1MB open 2.18s、稳态 7.41ms、滚动 14.64ms（heavy PASS）、
+    输入 45.8ms（记边界）。
+  - 无障碍：canvas `MultilineTextInput` role/label/value（value 用已同步投影；≥256KB 取 64KB 前缀摘要）；
+    链接/语言/图片/公式面板 `text_input` 补 `aria_label`。
+  - 测试/文档：新增 `richtext::tests_w5` 4 测（表格网格/对齐/列命中、图片位图帧缓冲像素+面板名称、1MB
+    降级估算/滚入重排、canvas role/label）；阶段报告 `docs/design/specs/phase-10/report.md`（A1~A10 逐条
+    证据与缺口）；设计稿 §6/§8/§11、roadmap、architecture/02 同步。
+  - 未达/顺延（记 backlog）：编辑页查找/替换（A6）、列表续行/缩进/引用续段/块类型转换/空选区 pending
+    marks（A5）、行内公式“光标进入”形态（现胶囊+右键 TeX 面板，A7 口径偏差）；1MB 打开/输入优化。
 - **Phase-10 W4 表格、复杂块与图片（2026-12-19，通过）**：
   - `aimio-richtext`：新增 `table.rs`（行列增删/列对齐 `TableEdit`，表头与末列保护）与 `source.rs`
     （源码框替换、代码块语言、行内图片 alt/url、行内公式 TeX 编辑）；`validate_pos` 接受源码框位置；

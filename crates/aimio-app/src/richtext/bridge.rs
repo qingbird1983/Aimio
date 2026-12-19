@@ -4,6 +4,14 @@ use aimio_i18n::t;
 
 use crate::app::{App, Layout};
 
+/// 离屏自检页 `wysiwyg`：文档就绪后自动解锁进入编辑页。
+pub(crate) fn poll_offscreen_unlock(app: &mut App) {
+    if app.offscreen_unlock && app.units_ready {
+        app.offscreen_unlock = false;
+        app.toggle_lock();
+    }
+}
+
 impl App {
     /// 当前是否处于解锁编辑页（`Layout::Preview && !page_locked`）。
     pub(crate) fn is_editing_page(&self) -> bool {

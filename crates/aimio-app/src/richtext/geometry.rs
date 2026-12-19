@@ -37,7 +37,7 @@ pub(crate) fn caret_geom_in_block(
     let end = offset.clamp(start, line.range.end.min(text.len()));
     let x_local = measure_range(measure, &layout.spans, text, start..end);
     (
-        col_x + layout.text_x + x_local,
+        col_x + layout.text_x + line.x + x_local,
         origin_y + layout.top_pad + line.top,
         layout.line_h,
     )
@@ -73,8 +73,9 @@ pub(crate) fn task_box(
     line_h: f32,
     body_size: f32,
 ) -> (f32, f32, f32) {
-    let size = 14.0 * (body_size / 16.0).max(0.75);
-    let x = text_left - 20.0;
+    let z = (body_size / 16.0).max(0.75);
+    let size = 16.0 * z;
+    let x = text_left - 24.0 * z;
     let y = content_top + (line_h - size) * 0.5;
     (x, y, size)
 }
@@ -119,11 +120,43 @@ pub(crate) fn hit_pos(state: &RichEditorState, fonts: &FontSystem, x: f32, y: f3
     if state.blocks.is_empty() {
         return DocPos::start();
     }
-    let picked = state
+    let mut picked = state
         .ys
         .partition_point(|&top| top <= y)
         .saturating_sub(1)
         .min(state.blocks.len() - 1);
+    // 表格单元格扁平堆叠：按 x 在同表格同行里选列（ys 同行共享行顶）。
+    if let Some(meta) = state.blocks[picked].table.as_ref() {
+        let table_id = state.blocks[picked].id;
+        let row = meta.row;
+        let mut best: Option<(f32, usize)> = None;
+        for (index, block) in state.blocks.iter().enumerate() {
+            let Some(cell) = &block.table else {
+                continue;
+            };
+            if block.id != table_id || cell.row != row {
+                continue;
+            }
+            let Some(cached) = state.cache.get(&block.key) else {
+                continue;
+            };
+            let left = state.col_x + cached.layout.card_x;
+            let right = left + cached.layout.card_w;
+            let dist = if x < left {
+                left - x
+            } else if x > right {
+                x - right
+            } else {
+                0.0
+            };
+            if best.is_none_or(|(nearest, _)| dist < nearest) {
+                best = Some((dist, index));
+            }
+        }
+        if let Some((_, index)) = best {
+            picked = index;
+        }
+    }
     if !state.blocks[picked].editable {
         if let Some(index) = (picked + 1..state.blocks.len()).find(|&i| state.blocks[i].editable) {
             return doc_pos(&state.blocks[index], 0);
@@ -139,6 +172,9 @@ pub(crate) fn hit_pos(state: &RichEditorState, fonts: &FontSystem, x: f32, y: f3
         return doc_pos(block, 0);
     };
     let layout = &cached.layout;
+    if layout.lines.is_empty() {
+        return doc_pos(block, 0);
+    }
     let origin_y = state.ys.get(picked).copied().unwrap_or(0.0);
     let local_y = y - origin_y - layout.top_pad;
     let rows = layout.lines.len().max(1);
@@ -148,7 +184,7 @@ pub(crate) fn hit_pos(state: &RichEditorState, fonts: &FontSystem, x: f32, y: f3
         ((local_y / layout.line_h.max(1.0)).floor() as usize).min(rows - 1)
     };
     let line = &layout.lines[row.min(layout.lines.len().saturating_sub(1))];
-    let local_x = x - (state.col_x + layout.text_x);
+    let local_x = x - (state.col_x + layout.text_x + line.x);
     let offset = hit_line(fonts, &block.text, &layout.spans, line, local_x);
     doc_pos(block, offset)
 }
