@@ -26,7 +26,7 @@
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
 | Phase-8 侧栏分组与右栏强绑定 | 主页/资料库内置分组、自研侧栏树、分组↔右栏强绑定与入口显隐 | 进行中（2026-12-17 首切片已由所有者验收通过；剩余布局视觉精修、50k 性能实测、阶段报告，待所有者安排；只读模式与权限门禁按裁决延后至知识库阶段；[方案](../plans/phase-8-sidebar-sections.md) / [设计稿](../specs/phase-8/00-sidebar-sections.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
-| Phase-11 所见即所得编辑器完善（写作闭环 + 交互体验） | 结构编辑、块转换与块级输入规则、pending marks、编辑页查找/替换、选区浮动工具栏与斜杠命令、链接/公式就地编辑、表格基础修复、Markdown/TSV 剪贴板、代码块/callout/frontmatter 手感（W0~W5） | 进行中（2026-12-19 W0 模型规则与事务、W1 结构编辑/块转换/输入规则/pending/链接面板/右键菜单分组、W2 编辑页查找/替换完成并通过 Harness/单测，块转换快捷键因 AltGr 冲突默认留空可录制；下一步 W3 浮动工具栏/斜杠菜单/表格横滚与同列方向键；[方案](../plans/phase-11-wysiwyg-writing-flow.md) / [设计稿](../specs/phase-11/00-wysiwyg-writing-flow.md)） |
+| Phase-11 所见即所得编辑器完善（写作闭环 + 交互体验） | 结构编辑、块转换与块级输入规则、pending marks、编辑页查找/替换、选区浮动工具栏与斜杠命令、链接/公式就地编辑、表格基础修复、Markdown/TSV 剪贴板、代码块/callout/frontmatter 手感（W0~W5） | 进行中（2026-12-19 W0 模型规则与事务、W1 结构编辑/块转换/输入规则/pending/链接面板/右键菜单分组、W2 编辑页查找/替换、W3 选区浮动工具栏/斜杠命令/宽表横滚与同列方向键/单元格 `<br>` 探针完成并通过 Harness/单测，块转换快捷键因 AltGr 冲突默认留空可录制；单元格 `<br>` 在阅读预览渲染为空格登记边界；下一步 W4 剪贴板 Markdown/TSV/复杂块 UI；[方案](../plans/phase-11-wysiwyg-writing-flow.md) / [设计稿](../specs/phase-11/00-wysiwyg-writing-flow.md)） |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿与 git 历史）
 

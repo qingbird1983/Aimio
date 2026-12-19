@@ -17,7 +17,7 @@ use super::display::DisplayKind;
 use super::input_source::{
     normalize_newlines, source_backspace, source_cut_selection, source_delete, source_insert,
 };
-use super::{geometry, navigate};
+use super::{geometry, navigate, slash, table_scroll};
 
 /// 输入规则应用：命中且触发键一致时执行转换（单步 Structure，保留两段撤销）。
 fn apply_rule(editor: &mut RichEditor, trigger: RuleTrigger) -> bool {
@@ -44,6 +44,7 @@ pub(crate) fn handle_input(
     scroll: &Response,
     style: &ReadingStyle,
     fonts: &FontSystem,
+    previous_view_offset: f32,
 ) {
     let rect = canvas.rect();
     let pointer = ui.input().pointer;
@@ -68,7 +69,12 @@ pub(crate) fn handle_input(
             app.rich_editor.focused = true;
             let local_x = pt.0 - rect.x;
             let local_y = pt.1 - rect.y;
-            if let Some(item) = geometry::task_item_at(
+            if let Some(id) = table_scroll::hit_bar(&app.rich_editor, local_x, local_y) {
+                app.rich_editor.table_drag = Some(id);
+                table_scroll::drag_to(&mut app.rich_editor, id, local_x);
+                app.rich_editor.dragging = None;
+                redraw = true;
+            } else if let Some(item) = geometry::task_item_at(
                 &app.rich_editor,
                 style.typo.list.indent,
                 style.typo.body.size,
@@ -93,6 +99,14 @@ pub(crate) fn handle_input(
                 app.rich_editor.follow = true;
                 redraw = true;
             }
+        } else if let Some(id) = app.rich_editor.table_drag
+            && down
+        {
+            let local_x = pt.0 - rect.x;
+            table_scroll::drag_to(&mut app.rich_editor, id, local_x);
+            ui.focus(canvas);
+            app.rich_editor.focused = true;
+            redraw = true;
         } else if let Some(anchor) = app.rich_editor.dragging.clone()
             && down
         {
@@ -124,6 +138,34 @@ pub(crate) fn handle_input(
         }
         if !down {
             app.rich_editor.dragging = None;
+            app.rich_editor.table_drag = None;
+        }
+        // 宽表横向滚动：指针在可滚表视口内时，横向 delta 或 Shift+纵向滚轮消费为表格偏移，
+        // 并抵消 cpui 路由给外层页面滚动容器的纵向滚动。
+        let wheel = ui.input().scroll;
+        let wheel_x = ui.input().scroll_x;
+        if inside && (wheel.abs() > 0.01 || wheel_x.abs() > 0.01) {
+            let delta = if wheel_x.abs() > 0.01 {
+                wheel_x
+            } else if shift {
+                wheel
+            } else {
+                0.0
+            };
+            let local_x = pt.0 - rect.x;
+            let local_y = pt.1 - rect.y;
+            if delta != 0.0
+                && let Some(id) = table_scroll::table_at_point(&app.rich_editor, local_x, local_y)
+                && table_scroll::scroll_by(&mut app.rich_editor, id, delta)
+            {
+                if wheel != 0.0 {
+                    ui.set_scroll_offset(scroll, previous_view_offset);
+                    app.rich_editor.view_offset = previous_view_offset;
+                }
+                ui.focus(canvas);
+                app.rich_editor.focused = true;
+                redraw = true;
+            }
         }
     }
     if canvas.hovered() {
@@ -196,6 +238,9 @@ pub(crate) fn handle_input(
         let keys: Vec<Key> = ui.input().keys.clone();
         for key in keys {
             redraw = true;
+            if slash::intercept_key(app, key) {
+                continue;
+            }
             match key {
                 Key::Backspace => {
                     let kind = current_kind(app);
@@ -308,6 +353,8 @@ pub(crate) fn handle_input(
                 Key::Escape => {
                     if app.rich_editor.find.open {
                         super::find::close_and_refocus(app);
+                    } else if super::toolbar::dismiss(app) {
+                        // Esc 仅收起浮动工具栏，保留选区与编辑焦点直到下次选区变化。
                     } else {
                         ui.clear_focus();
                         app.rich_editor.focused = false;
@@ -391,6 +438,7 @@ fn insert_text(app: &mut App, raw: &str, ime_commit: bool) -> bool {
     if ok {
         app.rich_editor.follow = true;
         app.rich_editor.preferred_x = None;
+        slash::after_text_input(app, &text);
     }
     ok
 }
@@ -433,6 +481,9 @@ pub(crate) fn scroll_caret_into_view(
         return;
     };
     let caret = editor.selection.caret.clone();
+    if let Some(index) = geometry::find_display_block(state, &caret) {
+        table_scroll::ensure_cell_visible(state, index);
+    }
     let measure = |font: Font, text: &str| fonts.measure(font, text);
     let Some((_, cy, line_h)) = geometry::caret_geom_state(state, &caret, &measure) else {
         return;

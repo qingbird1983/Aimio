@@ -75,7 +75,117 @@ pub(super) fn move_horizontal(app: &mut App, right: bool, shift: bool) {
     }
 }
 
+/// 光标端点在表格单元格：上下按同列移动（row ± 1；越界到表前后最近可编辑叶，
+/// 没有则到本表首/末格）。
+fn table_vertical_target(state: &RichEditorState, pos: &DocPos, down: bool) -> Option<DocPos> {
+    let (table_id, row, col, _cols) = geometry::current_table_cell(state, pos)?;
+    if down {
+        if let Some(target) = state.blocks.iter().find(|block| {
+            block.own_id == table_id
+                && block
+                    .table
+                    .as_ref()
+                    .is_some_and(|meta| meta.row == row + 1 && meta.col == col)
+        }) {
+            let mut offset = pos.offset.min(target.text.len());
+            while offset > 0 && !target.text.is_char_boundary(offset) {
+                offset -= 1;
+            }
+            return Some(DocPos {
+                block: target.id,
+                path: target.path.clone(),
+                offset,
+            });
+        }
+    } else if row > 0
+        && let Some(target) = state.blocks.iter().find(|block| {
+            block.own_id == table_id
+                && block
+                    .table
+                    .as_ref()
+                    .is_some_and(|meta| meta.row == row - 1 && meta.col == col)
+        })
+    {
+        let mut offset = pos.offset.min(target.text.len());
+        while offset > 0 && !target.text.is_char_boundary(offset) {
+            offset -= 1;
+        }
+        return Some(DocPos {
+            block: target.id,
+            path: target.path.clone(),
+            offset,
+        });
+    }
+    let index = geometry::find_display_block(state, pos)?;
+    let mut start = index;
+    while start > 0
+        && state.blocks[start - 1].own_id == table_id
+        && state.blocks[start - 1].table.is_some()
+    {
+        start -= 1;
+    }
+    let mut end = index;
+    while end + 1 < state.blocks.len()
+        && state.blocks[end + 1].own_id == table_id
+        && state.blocks[end + 1].table.is_some()
+    {
+        end += 1;
+    }
+    if down {
+        if let Some(target) = (end + 1..state.blocks.len()).find(|&i| state.blocks[i].editable) {
+            let block = &state.blocks[target];
+            return Some(DocPos {
+                block: block.id,
+                path: block.path.clone(),
+                offset: 0,
+            });
+        }
+        let last = (start..=end)
+            .rev()
+            .find(|&i| state.blocks[i].table.is_some())?;
+        let block = &state.blocks[last];
+        return Some(DocPos {
+            block: block.id,
+            path: block.path.clone(),
+            offset: block.text.len(),
+        });
+    }
+    if let Some(target) = (0..start).rev().find(|&i| state.blocks[i].editable) {
+        let block = &state.blocks[target];
+        return Some(DocPos {
+            block: block.id,
+            path: block.path.clone(),
+            offset: block.text.len(),
+        });
+    }
+    let first = (start..=end).find(|&i| state.blocks[i].table.is_some())?;
+    let block = &state.blocks[first];
+    Some(DocPos {
+        block: block.id,
+        path: block.path.clone(),
+        offset: 0,
+    })
+}
+
 pub(super) fn move_vertical(app: &mut App, fonts: &FontSystem, down: bool, shift: bool) {
+    // 表格单元格：上下同列移动（Shift 扩选跨格；表头向上/末行向下按越界规则）。
+    let table_target = {
+        let state = &app.rich_editor;
+        let Some(editor) = state.editor.as_ref() else {
+            return;
+        };
+        let pos = if !shift && !editor.selection.is_empty() {
+            let (start, end) = editor.doc.ordered_selection(&editor.selection);
+            if down { end } else { start }
+        } else {
+            editor.selection.caret.clone()
+        };
+        table_vertical_target(state, &pos, down)
+    };
+    if let Some(pos) = table_target {
+        apply_caret_move(app, pos, shift, None);
+        return;
+    }
     let measure = |font: Font, text: &str| fonts.measure(font, text);
     let target = {
         let state = &app.rich_editor;

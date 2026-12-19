@@ -7,6 +7,38 @@
 
 ### Added
 
+- **Phase-11 W3 浮动工具栏、斜杠命令与表格修复（2026-12-19，UI 层完成，AI 自测通过）**：
+  - 新增 `aimio-app/src/richtext/toolbar.rs`：选区浮动工具栏（Bold/Italic/Strikethrough/Highlight/
+    InlineCode/Link + Convert ▾）挂在 canvas 后的 `Ui::overlay(Place::At)` 窗口坐标层，自绘非聚焦按钮
+    （按下时请求焦点回 canvas，不抢编辑器焦点），选区首行居中并 clamp 正文列，上方空间不足翻到选区下方；
+    格式激活态按选区内全部可见文本判定（含链接全在 link run）、tooltip + aria label；转换下拉复用
+    `menu_groups::convert_choices` 经 `run_block_target` 同一命令分发；Esc 收起工具栏保留选区/焦点直到
+    选区变化，源码框内选区不显示。
+  - 新增 `aimio-app/src/richtext/slash.rs` + `popup.rs`：顶层 Paragraph/Heading 行首或空白后输入 `/`
+    弹出斜杠菜单（17 项：正文/标题 1~6/无序/有序/任务/引用/提示块/代码块/公式块/表格/分隔线/图片，
+    中英/拼音别名子串过滤）；`↑↓` 循环、`Enter/Tab` 确认、`Esc` 关闭、点击确认；无匹配显示
+    「无匹配项」；确认以 `cleanup = [trigger, caret)` 调模型 `set_block_kind`/`insert_block` 单步
+    Structure 一步撤销；菜单锚定 `/` 光标行，上下翻转/clamp 正文列，最大高度视口 60% 内部滚动保持
+    选中可见；列表/引用/表格/代码块/源码框内不触发。`popup.rs` 为两者共用的 32px 行自绘弹层
+    （aria `Role::MenuItem`，外部点击遮罩，不抢焦点）。
+  - 表格修复：`boxes.rs`/`table_layout.rs`/`layout.rs` 增 `viewport_w`/`scrollable`/`offset_x` 与
+    `RichEditorState.table_hscroll`（按表 id 存偏移并每帧 clamp/retain），`table_scroll.rs` 负责滚动条
+    几何/绘制/拖动、横向滚轮与 Shift+滚轮（抵消外层页面滚动）、光标单元格最小可见对齐；`paint_table.rs`
+    按视口裁剪网格/圆角/表头底色并绘制表底滚动条；`paint.rs` 拆出 `paint_inline.rs`，表格单元格按偏移
+    绘制并对文本/选区/高亮/对象/光标手动画字形截断（cpui `Painter` 无公开裁剪 API）；`geometry.rs`
+    命中/光标几何应用偏移并钳在视口内；`navigate.rs` 表格内 `↑↓` 按同列移动（Shift 扩选成跨格选区，
+    表头再上/末行再下越界到相邻可编辑叶）；`input.rs` 接入滚动条拖动/滚轮/斜杠键盘拦截/表格自动滚动。
+  - 单元格 `Shift+Enter` `<br>` 探针：导出/重导入往返一致、编辑页表格单元格折为 2 行且行高随内容增长；
+    锁定阅读页预览将单元格 `<br>` 渲染为空格（"x z"）而非换行——登记为已知边界（预览管线本轮不改，
+    编辑页单元格 `Shift+Enter` 保留）。
+  - 测试与门禁：新增 Harness `tests_phase11_w3.rs`（4 题：浮条位置/翻转/按钮/点击不丢焦点/转换下拉/
+    激活态像素/Esc/源码框隐藏；斜杠过滤/键盘/点击/清理一步撤销/空白与 Esc/滚动/上下文门控）+
+    `tests_phase11_w3_table.rs`（4 题：宽表偏移 clamp/横向与 Shift 滚轮/滚动条拖动/命中与光标偏移/
+    视口裁剪像素；同列方向键/跨格 Shift 选区/越界；方向键自动滚动表格；单元格 `<br>` 往返/编辑页布局/
+    预览边界）；既有 `tests_w4` 在 Shift+Tab 选区后点击表头前补 Esc 收起浮条；`cargo fmt --check`/
+    `clippy --workspace --all-targets --locked -D warnings`/`test --workspace --locked`、
+    `scripts/check-size`、`scripts/check-secrets` 通过；`selfcheck --perf --shots` 属 W5，本轮 not run。
+  - i18n 新增 zh-CN/en-US `richtext-slash-empty`；`aimio-app` 源文件均 ≤600 行。
 - **Phase-11 W2 编辑页查找/替换（2026-12-19，UI 层完成，AI 自测通过）**：
   - 新增 `aimio-app/src/richtext/find.rs`：`FindEdit` 状态与按 `(query, editor.rev())` 重算缓存、按叶
     分组命中索引（绘制/定位只读）；`Ctrl+F`/`Ctrl+H` 在编辑页门控（与源码 `App.find` 独立互不污染），

@@ -187,6 +187,7 @@ pub(crate) fn ensure_layout(
             tables,
             callouts,
             quote_bars,
+            table_hscroll,
             ..
         } = state;
         let mut running_y = style.typo.page.top;
@@ -287,6 +288,7 @@ pub(crate) fn ensure_layout(
             tables,
             callouts,
             quote_bars,
+            table_hscroll,
         )
     };
     state.content_h = content_h;

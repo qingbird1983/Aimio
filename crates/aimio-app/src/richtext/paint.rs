@@ -2,22 +2,13 @@
 //! `inline_text` 同口径的基线/背景/删除线）、列表标记、代码卡、预览区、光标/IME。
 use super::geometry;
 use super::image;
-use super::layout::{self, BlockLayout, Line, StyleSpan};
+use super::layout::{self, BlockLayout};
 use super::layout_inline::font_box;
-use super::layout_inline::span_piece;
+use super::paint_inline::{self, LineBox};
 use super::{RichEditorState, find, paint_code, paint_table};
-use crate::preview::document_theme::{DocumentColors, ReadingStyle};
+use crate::preview::document_theme::ReadingStyle;
 use aimio_richtext::PlacePath;
-use cpui::{Color, Corners, Font, FontSystem, LineCap, LineJoin, Painter, Path, Rect, StrokeStyle};
-use std::ops::Range;
-/// 行盒度量（主文本/preview 文本共用）。
-#[derive(Clone, Copy)]
-struct LineBox {
-    line_h: f32,
-    baseline: f32,
-    glyph_top: f32,
-    glyph_h: f32,
-}
+use cpui::{Color, Font, FontSystem, LineCap, LineJoin, Painter, Path, Rect, StrokeStyle};
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn paint(
@@ -69,7 +60,27 @@ pub(crate) fn paint(
             break;
         }
         let content_top = origin_y + layout.top_pad;
-        let text_left = col_x + layout.text_x;
+        // 表格单元格：按所属表格视口横向偏移/裁剪；完全在视口外的单元格不绘制。
+        let (table_off, clip) = if block.table.is_some() {
+            match state.tables.get(&block.own_id) {
+                Some(table) => {
+                    let view_left = col_x + table.x;
+                    let view_right = view_left + table.viewport_w;
+                    let off = table.offset_x;
+                    let cell_left = col_x + layout.card_x - off;
+                    let cell_right = cell_left + layout.card_w;
+                    if table.viewport_w <= 1.0 || cell_right <= view_left || cell_left >= view_right
+                    {
+                        continue;
+                    }
+                    (off, Some((view_left, view_right)))
+                }
+                None => (0.0, None),
+            }
+        } else {
+            (0.0, None)
+        };
+        let text_left = col_x + layout.text_x - table_off;
         if block.kind == super::display::DisplayKind::ThematicBreak {
             let y = origin_y + layout.top_pad;
             p.line(
@@ -127,7 +138,7 @@ pub(crate) fn paint(
                     glyph_top: layout.glyph_top,
                     glyph_h: layout.glyph_h,
                 };
-                paint_styled(
+                paint_inline::paint_styled(
                     p,
                     &block.text,
                     &layout.spans,
@@ -141,6 +152,7 @@ pub(crate) fn paint(
                     highlights,
                     &colors,
                     fonts,
+                    clip,
                 );
             }
             image::paint_image(p, state, block, img, origin_y, col_x, style, fonts);
@@ -151,7 +163,7 @@ pub(crate) fn paint(
                 glyph_top: layout.glyph_top,
                 glyph_h: layout.glyph_h,
             };
-            paint_styled(
+            paint_inline::paint_styled(
                 p,
                 &block.text,
                 &layout.spans,
@@ -165,6 +177,7 @@ pub(crate) fn paint(
                 highlights,
                 &colors,
                 fonts,
+                clip,
             );
         }
         paint_preview(
@@ -193,7 +206,7 @@ pub(crate) fn paint(
                 let geom = {
                     let measure = |font: Font, text: &str| p.measure(font, text);
                     geometry::caret_geom_in_block(
-                        state.col_x,
+                        state.col_x - table_off,
                         origin_y,
                         layout,
                         &block.text,
@@ -202,6 +215,9 @@ pub(crate) fn paint(
                     )
                 };
                 let (cx, cy, line_h) = geom;
+                if clip.is_some_and(|(left, right)| cx < left - 1.0 || cx > right + 1.0) {
+                    continue;
+                }
                 let mut caret_x = cx;
                 let preedit = p
                     .ime()
@@ -297,7 +313,7 @@ fn paint_preview(
                 glyph_top: layout.preview_glyph_top,
                 glyph_h: layout.preview_glyph_h,
             };
-            paint_styled(
+            paint_inline::paint_styled(
                 p,
                 &layout.preview_text,
                 &layout.preview_spans,
@@ -314,6 +330,7 @@ fn paint_preview(
                 },
                 &style.colors,
                 fonts,
+                None,
             );
         }
         DisplayKind::Code if !layout.preview_lines.is_empty() => {
@@ -323,7 +340,7 @@ fn paint_preview(
                 glyph_top: layout.preview_glyph_top,
                 glyph_h: layout.preview_glyph_h,
             };
-            paint_styled(
+            paint_inline::paint_styled(
                 p,
                 &layout.preview_text,
                 &layout.preview_spans,
@@ -340,6 +357,7 @@ fn paint_preview(
                 },
                 &style.colors,
                 fonts,
+                None,
             );
         }
         DisplayKind::Code if layout.preview_h > 0.0 && layout.card => {
@@ -360,137 +378,6 @@ fn paint_preview(
             }
         }
         _ => {}
-    }
-}
-
-/// 行内富文本绘制（主文本与 HTML 纯文本预览共用）：对齐预览 `inline_text::paint`：
-/// 背景/高亮按字形框（`glyph_top..glyph_h`）、文本按 `baseline - own_baseline`、
-/// 删除线在 x-height 中部、链接默认无下划线（预览仅 hover/focus 显示）。
-#[allow(clippy::too_many_arguments)]
-fn paint_styled(
-    p: &mut Painter<'_>,
-    text: &str,
-    spans: &[StyleSpan],
-    lines: &[Line],
-    text_left: f32,
-    content_top: f32,
-    line_box: LineBox,
-    visible: (f32, f32),
-    selection: Option<&Range<usize>>,
-    selection_color: Color,
-    highlights: find::Highlights<'_>,
-    colors: &DocumentColors,
-    fonts: &FontSystem,
-) {
-    let measure = |font: Font, s: &str| fonts.measure(font, s);
-    for line in lines {
-        let line_y = content_top + line.top;
-        if line_y + line_box.line_h < visible.0 || line_y > visible.1 {
-            continue;
-        }
-        let line_left = text_left + line.x;
-        if !highlights.marks.is_empty() {
-            find::paint_line_highlights(
-                p,
-                highlights.marks,
-                highlights.current,
-                &measure,
-                spans,
-                text,
-                line,
-                line_left,
-                line_y,
-                line_box.line_h,
-            );
-        }
-        if let Some(selected) = selection {
-            let lo = selected.start.max(line.range.start).min(line.range.end);
-            let hi = selected.end.min(line.range.end).max(line.range.start);
-            if lo < hi {
-                let x1 = layout::measure_range(&measure, spans, text, line.range.start..lo);
-                let x2 = layout::measure_range(&measure, spans, text, line.range.start..hi);
-                p.rect(
-                    Rect::new(line_left + x1, line_y, (x2 - x1).max(1.0), line_box.line_h),
-                    selection_color,
-                );
-            }
-        }
-        let mut x = line_left;
-        for span in layout::spans_in_range(spans, line.range.clone()) {
-            if span.hidden {
-                continue;
-            }
-            let lo = line.range.start.max(span.range.start);
-            let hi = line.range.end.min(span.range.end);
-            if lo >= hi {
-                continue;
-            }
-            if let Some(text) = &span.object_text {
-                let ty = line_y + line_box.baseline - span.own_baseline + span.shift;
-                paint_code::paint_slice(p, text, 0, text.len(), span.font, (x, ty), span.color);
-                x += fonts.measure(span.font, text);
-                continue;
-            }
-            if let Some(object) = &span.object {
-                if object.is_break() {
-                    continue;
-                }
-                let label = layout::object_label(object);
-                let width = fonts.measure(span.font, &label) + layout::OBJECT_PAD;
-                let chip = Rect::new(x, line_y + 1.0, width, (line_box.line_h - 2.0).max(1.0));
-                p.rounded(chip, 4.0, colors.inline_fill);
-                let ty = line_y + line_box.baseline - span.own_baseline;
-                p.text(
-                    span.font,
-                    (x + layout::OBJECT_PAD * 0.5, ty),
-                    label,
-                    colors.inline_text,
-                );
-                if span.strike {
-                    let thickness = (span.font.size / 14.0).max(1.0);
-                    let sy = line_y + line_box.baseline - span.x_height * 0.5 - thickness * 0.5;
-                    p.rect(Rect::new(x, sy, width, thickness), span.color);
-                }
-                x += width;
-                continue;
-            }
-            let slice = &text[lo..hi];
-            if slice.is_empty() {
-                continue;
-            }
-            let (lead, w, trail) = span_piece(&measure, span, text, lo, hi);
-            if let Some(bg) = span.bg {
-                let radius = span.bg_radius.min(line_box.glyph_h * 0.5).max(0.0);
-                let corners = Corners {
-                    top_left: if lo == span.range.start { radius } else { 0.0 },
-                    top_right: if hi == span.range.end { radius } else { 0.0 },
-                    bottom_right: if hi == span.range.end { radius } else { 0.0 },
-                    bottom_left: if lo == span.range.start { radius } else { 0.0 },
-                };
-                let rect = Rect::new(
-                    x,
-                    line_y + line_box.glyph_top,
-                    lead + w + trail,
-                    line_box.glyph_h,
-                );
-                p.rounded(rect, corners, bg);
-                if let Some((border, width)) = span.border {
-                    let mut path = Path::new();
-                    path.rounded_rect(rect, corners);
-                    p.stroke_path(&path, StrokeStyle::new(width), border);
-                }
-            }
-            let text_x = x + lead;
-            let text_y = line_y + line_box.baseline - span.own_baseline + span.shift;
-            paint_code::paint_slice(p, text, lo, hi, span.font, (text_x, text_y), span.color);
-            if span.strike {
-                let thickness = (span.font.size / 14.0).max(1.0);
-                let sy =
-                    line_y + line_box.baseline + span.shift - span.x_height * 0.5 - thickness * 0.5;
-                p.rect(Rect::new(text_x, sy, w, thickness), span.color);
-            }
-            x += lead + w + trail;
-        }
     }
 }
 

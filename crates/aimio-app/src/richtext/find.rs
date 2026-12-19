@@ -294,6 +294,7 @@ pub(crate) fn paint_line_highlights(
     line_left: f32,
     line_y: f32,
     line_h: f32,
+    clip: Option<(f32, f32)>,
 ) {
     let from = marks.partition_point(|mark| mark.range.end <= line.range.start);
     for mark in marks[from..]
@@ -305,17 +306,22 @@ pub(crate) fn paint_line_highlights(
         if lo >= hi {
             continue;
         }
-        let x1 = layout::measure_range(measure, spans, text, line.range.start..lo);
-        let x2 = layout::measure_range(measure, spans, text, line.range.start..hi);
+        let x1 = line_left + layout::measure_range(measure, spans, text, line.range.start..lo);
+        let x2 = line_left + layout::measure_range(measure, spans, text, line.range.start..hi);
+        let (x1, x2) = if let Some((left, right)) = clip {
+            (x1.max(left), x2.min(right))
+        } else {
+            (x1, x2)
+        };
+        if x2 <= x1 {
+            continue;
+        }
         let color = if mark.index == current {
             crate::editor::find_replace::HIGHLIGHT_CURRENT
         } else {
             crate::editor::find_replace::HIGHLIGHT_CURRENT.alpha(0.22)
         };
-        p.rect(
-            Rect::new(line_left + x1, line_y, (x2 - x1).max(1.0), line_h),
-            color,
-        );
+        p.rect(Rect::new(x1, line_y, (x2 - x1).max(1.0), line_h), color);
     }
 }
 

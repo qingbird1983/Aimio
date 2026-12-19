@@ -28,9 +28,13 @@ mod menu_groups;
 mod navigate;
 mod paint;
 mod paint_code;
+mod paint_inline;
 mod paint_table;
+mod popup;
 mod preview;
+mod slash;
 mod table_layout;
+mod table_scroll;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -42,6 +46,10 @@ mod tests_phase11_find;
 #[cfg(test)]
 mod tests_phase11_ui;
 #[cfg(test)]
+mod tests_phase11_w3;
+#[cfg(test)]
+mod tests_phase11_w3_table;
+#[cfg(test)]
 mod tests_regression;
 #[cfg(test)]
 mod tests_w3;
@@ -49,6 +57,7 @@ mod tests_w3;
 mod tests_w4;
 #[cfg(test)]
 mod tests_w5;
+mod toolbar;
 
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -83,6 +92,14 @@ pub(crate) struct RichEditorState {
     pub(crate) link_edit: Option<command::LinkEdit>,
     /// 编辑页查找/替换状态（与源码编辑器 `App.find` 独立）。
     pub(crate) find: find::FindEdit,
+    /// 每张宽表横向滚动偏移（按表格块自身 id；布局时 clamp）。
+    pub(crate) table_hscroll: HashMap<u64, f32>,
+    /// 正在拖动的表格滚动条所属表 id。
+    pub(crate) table_drag: Option<u64>,
+    /// 选区浮动工具栏状态（Esc 隐藏/下拉展开）。
+    pub(crate) toolbar: toolbar::ToolbarState,
+    /// 斜杠命令菜单状态（仅顶层 Paragraph/Heading 光标处触发）。
+    pub(crate) slash: Option<slash::SlashMenu>,
     /// 右键菜单内展开的分组（关闭菜单/失焦/切文档清空）。
     pub(crate) menu_expand: Option<menu::MenuGroup>,
     pub(crate) refocus: bool,
@@ -120,6 +137,10 @@ impl RichEditorState {
         self.last_preedit.clear();
         self.link_edit = None;
         self.find = Default::default();
+        self.table_hscroll.clear();
+        self.table_drag = None;
+        self.toolbar = Default::default();
+        self.slash = None;
         self.menu_expand = None;
         self.refocus = false;
         self.menu_clipboard = None;
@@ -142,6 +163,9 @@ impl RichEditorState {
     pub(crate) fn blur(&mut self) {
         self.focused = false;
         self.clear_pending();
+        self.slash = None;
+        self.toolbar.dismissed = false;
+        self.table_drag = None;
     }
 
     /// 文档模型变化后重建展示项，并只保留仍存在的布局缓存（未改块缓存命中）。
@@ -310,12 +334,15 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         canvas
     });
     let offset = ui.scroll_offset(&scroll_resp);
+    let previous_view_offset = app.rich_editor.view_offset;
     let view_h = ui
         .scroll_metrics(&scroll_resp)
         .map(|metrics| metrics.viewport)
         .unwrap_or_else(|| ui.window_size().1);
     app.rich_editor.view_offset = offset;
     app.rich_editor.view_h = view_h.max(1.0);
+    slash::validate(&mut app.rich_editor);
+    toolbar::sync(&mut app.rich_editor);
     if app.outline_open && !headings.is_empty() && jump_heading.is_none() {
         let caret_index = app.rich_editor.editor.as_ref().and_then(|editor| {
             geometry::find_display_block(&app.rich_editor, &editor.selection.caret)
@@ -331,7 +358,15 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             app.outline_reveal = true;
         }
     }
-    input::handle_input(app, ui, &canvas, &scroll_resp, &style, &fonts);
+    input::handle_input(
+        app,
+        ui,
+        &canvas,
+        &scroll_resp,
+        &style,
+        &fonts,
+        previous_view_offset,
+    );
     if app.rich_editor.refocus {
         ui.focus(&canvas);
         app.rich_editor.refocus = false;
@@ -339,6 +374,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     }
     menu::context_menu(app, ui, &canvas);
     find::render_row(app, ui);
+    toolbar::render(app, ui, &canvas);
+    slash::render(app, ui, &canvas);
     if app.rich_editor.focused {
         ui.request_repaint_after(Duration::from_millis((500 - elapsed % 500) as u64));
     }

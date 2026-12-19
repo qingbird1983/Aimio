@@ -77,3 +77,4 @@ richtext-link-title-label = 标题（可选）
 richtext-link-title-placeholder = 标题（可选）
 richtext-link-ref-placeholder = 引用标识：{ $target }
 richtext-link-text-required = 请填写链接文字和地址
+richtext-slash-empty = 无匹配项

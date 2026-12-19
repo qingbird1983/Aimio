@@ -221,3 +221,37 @@
   `find_ranges`）与 `tests/source_editor.rs` 10 题回归通过。门禁 fmt/clippy/test/check-size/check-secrets
   通过；`selfcheck --perf --shots` 属 W5，本轮 not run。已知边界：查找条为顶部/底部行式外壳（非浮层），
   路径/命中计数每次重算受 10,000 上限截断。
+- **W3 浮动工具栏、斜杠命令与表格修复（2026-12-19，UI 层完成，AI 自测通过）**：新增
+  `richtext/toolbar.rs`（`ToolbarState { dismissed, convert_open, first, seen }`：非空选区、聚焦、非拖选、
+  非源码框时显示；自绘非聚焦 `Role::Button` canvas + tooltip + aria label，按下时 `ui.focus(canvas)` 防
+  焦点被清；`Ui::overlay(Place::At)` 按选区首行居中并 clamp 正文列/窗口，上方不足翻到选区下方；格式激活
+  态按选区内可见文本全开（链接全在 link run 亦点亮）；Convert 下拉经 `menu_groups::convert_choices` +
+  `run_block_target` 同命令分发；Esc 仅收起浮条保留选区与焦点直到选区变化）、`richtext/slash.rs`
+  （`SlashMenu { block, path, trigger_offset, query, selected, first }`：顶层 Paragraph/Heading 行首或空白
+  后输入 `/` 打开，17 候选按 id/中文/英文/拼音别名子串过滤，`↑↓`/Enter/Tab/Esc/点击，无匹配行，确认以
+  `cleanup = [trigger, caret)` 调 `set_block_kind`/`insert_block` 单步 Structure 撤销；锚定 `/` 光标行、
+  翻转/clamp、最大高 60% 视口滚动；`validate` 读取 `editor.doc` live 文本避免同帧 display 未重建）与
+  `richtext/popup.rs`（共用 32px 行自绘弹层，`Role::MenuItem`，外部点击遮罩，不抢焦点）；表格侧
+  `table_scroll.rs`、`TableMetrics/TableBox` 增 `content_w/viewport_w/scrollable/offset_x` 与
+  `RichEditorState.table_hscroll/table_drag`，布局每帧 clamp/retain；`paint_table.rs` 按视口裁剪网格/表头
+  底色/边线并绘制表底滚动条（轨道/滑块，拖动按比例改偏移）；`paint.rs` 拆分 `paint_inline.rs`（原文件
+  594→约 480 行以过 600 行上限），单元格文本/选区/高亮/对象按字形手工裁剪（cpui `Painter` 无公开裁剪）；
+  `geometry.rs` 命中/光标按偏移换算，`navigate.rs` 表格内 `↑↓` 同列移动（Shift 保留 anchor 跨格选区，
+  表头再上/末行再下越界到相邻可编辑叶），`scroll_caret_into_view` 调用 `ensure_cell_visible` 最小滚动使
+  目标格可见。i18n 补 zh-CN/en-US `richtext-slash-empty`。证据：新增 Harness
+  `tests_phase11_w3.rs` 4 题 + `tests_phase11_w3_table.rs` 4 题（浮条显示/位置/翻转/激活态像素/点击不丢
+  焦点/转换下拉/Esc/源码框隐藏；斜杠触发/过滤/键盘/点击/一步撤销/空白与 Esc/滚动/上下文门控；宽表偏移
+  clamp/横向与 Shift+滚轮/滚动条拖动/命中与光标偏移/视口外背景像素；同列方向键/Shift 跨格/越界；方向键
+  自动滚动表格；单元格 `<br>` 往返/编辑页 2 行布局与行高/预览不出现字面 `<br>`），`tests_w4` 在
+  Shift+Tab 选区后点击表头前补 Esc 收起浮条；`cargo fmt --check`、`clippy --workspace --all-targets
+  --locked -- -D warnings`、`test --workspace --locked`（`aimio-app` lib 414 passed）、Git Bash
+  `scripts/check-size`（仅 briefs/tmp 本地目录软提醒）与 `scripts/check-secrets` 通过；`selfcheck --perf
+  --shots` 属 W5，本轮 not run（亮暗 shot 未单独产出）。cpui 核对：`Painter` 无裁剪 API → 表格视口手动
+  裁剪（网格裁矩形、行内按字形截断）；`Input.scroll/scroll_x/shift` 可用，但 `Context::route_scroll` 在
+  App UI 前把纵向滚轮路由给外层页面 scroll → 表内 Shift+滚轮通过 `set_scroll_offset(previous)` 抵消并
+  消费为横向偏移（Harness 验证 `view_offset` 不变）；浮条/斜杠/下拉统一用 `Ui::overlay(Place::At/Fill)`
+  + 自绘非聚焦 canvas（未复用会接管焦点的 `menu_system`），遮罩接外部点击并在按下帧请求焦点回 canvas。
+  已知边界：单元格 `<br>` 在锁定阅读预览渲染为空格而非换行（模型往返与编辑页折行/行高均通过，编辑页
+  `Shift+Enter` 保留）；浮条悬浮会遮挡选区上方正文（Esc 收起或点别处；`tests_w4` 已相应更新）；表格横向
+  滚轮仅在指针位于可滚表视口内消费，非可滚表/表外仍滚页面；转换下拉/斜杠行不提供键盘循环（斜杠有
+  ↑↓，转换下拉为鼠标点击）；窄窗口下转换下拉 12 项可能限制在 60% 视口高度以内而不可滚动。

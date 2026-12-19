@@ -17,6 +17,10 @@ pub(crate) struct TableMetrics {
     pub(crate) x: f32,
     pub(crate) widths: Vec<f32>,
     pub(crate) total: f32,
+    /// 列总宽（含列竖线；`total` 同值，保留规格字段语义）。
+    pub(crate) content_w: f32,
+    pub(crate) viewport_w: f32,
+    pub(crate) scrollable: bool,
 }
 
 fn plain_chars(block: &DisplayBlock) -> usize {
@@ -66,7 +70,7 @@ pub(crate) fn compute_metrics(
                 max_chars[meta.col] = max_chars[meta.col].max(plain_chars(block));
             }
         }
-        let (widths, _scroll) = crate::preview::table::layout_widths(
+        let (widths, scroll) = crate::preview::table::layout_widths(
             &max_chars,
             available,
             spec.max_auto_columns,
@@ -80,6 +84,9 @@ pub(crate) fn compute_metrics(
                 x: base,
                 widths,
                 total,
+                content_w: total,
+                viewport_w: available,
+                scrollable: scroll,
             },
         );
     }
@@ -176,6 +183,7 @@ pub(crate) fn layout_positions(
     tables_out: &mut HashMap<BlockId, TableBox>,
     callouts_out: &mut Vec<CalloutBox>,
     quotes_out: &mut Vec<QuoteBar>,
+    hscroll: &mut HashMap<BlockId, f32>,
 ) -> f32 {
     let typo = style.typo;
     let spec = typo.table;
@@ -258,6 +266,27 @@ pub(crate) fn layout_positions(
                 },
                 |metric| (metric.x, metric.widths.clone(), metric.total),
             );
+            let viewport_w = metrics.get(&id).map_or_else(
+                || (column_w - quote_indent(block, &typo)).max(1.0),
+                |metric| metric.viewport_w.max(1.0),
+            );
+            let scrollable = metrics.get(&id).is_some_and(|metric| metric.scrollable);
+            let content_w = metrics.get(&id).map_or(total, |metric| metric.content_w);
+            let max_offset = if scrollable {
+                (content_w - viewport_w).max(0.0)
+            } else {
+                0.0
+            };
+            let offset_x = hscroll
+                .get(&id)
+                .copied()
+                .unwrap_or(0.0)
+                .clamp(0.0, max_offset);
+            if scrollable {
+                hscroll.insert(id, offset_x);
+            } else {
+                hscroll.remove(&id);
+            }
             tables_out.insert(
                 id,
                 TableBox {
@@ -270,6 +299,9 @@ pub(crate) fn layout_positions(
                     border: spec.border,
                     radius: spec.radius,
                     cols: block.table.as_ref().map_or(1, |meta| meta.cols),
+                    viewport_w,
+                    scrollable,
+                    offset_x,
                 },
             );
             update_quotes(&mut quote_map, &block.quotes, table_top, total_h);
@@ -333,6 +365,7 @@ pub(crate) fn layout_positions(
     quotes_out.clear();
     quotes_out.extend(quote_map.into_values());
     quotes_out.sort_by(|a, b| a.depth.cmp(&b.depth).then(a.y.total_cmp(&b.y)));
+    hscroll.retain(|id, _| tables_out.contains_key(id));
     y + typo.page.bottom
 }
 

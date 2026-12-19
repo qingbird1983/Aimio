@@ -56,14 +56,22 @@ pub(crate) fn caret_geom_state(
         return None;
     }
     let origin_y = *state.ys.get(index)?;
-    Some(caret_geom_in_block(
+    let (mut x, y, h) = caret_geom_in_block(
         state.col_x,
         origin_y,
         &cached.layout,
         &block.text,
         pos.offset,
         measure,
-    ))
+    );
+    // 表格单元格按表格横向偏移换算到视口坐标（与绘制/命中共用口径）。
+    if block.table.is_some() {
+        x -= state
+            .tables
+            .get(&block.own_id)
+            .map_or(0.0, |table| table.offset_x);
+    }
+    Some((x, y, h))
 }
 
 /// 任务框矩形（内容坐标；绘制与命中同一口径；`indent` = 列表标记列宽）。
@@ -128,36 +136,43 @@ pub(crate) fn hit_pos(state: &RichEditorState, fonts: &FontSystem, x: f32, y: f3
         .partition_point(|&top| top <= y)
         .saturating_sub(1)
         .min(state.blocks.len() - 1);
-    // 表格单元格扁平堆叠：按 x 在同表格同行里选列（ys 同行共享行顶）。
+    // 表格单元格扁平堆叠：按 x 在同表格同行里选列（ys 同行共享行顶）；
+    // 列 x 按表格横向偏移换算，先钳到表格视口内（只命中可见列）。
     if let Some(meta) = state.blocks[picked].table.as_ref() {
         let table_id = state.blocks[picked].own_id;
         let row = meta.row;
-        let mut best: Option<(f32, usize)> = None;
-        for (index, block) in state.blocks.iter().enumerate() {
-            let Some(cell) = &block.table else {
-                continue;
-            };
-            if block.own_id != table_id || cell.row != row {
-                continue;
+        if let Some(table) = state.tables.get(&table_id) {
+            let offset = table.offset_x;
+            let view_left = state.col_x + table.x;
+            let view_right = view_left + table.viewport_w;
+            let probe_x = x.clamp(view_left, view_right.max(view_left));
+            let mut best: Option<(f32, usize)> = None;
+            for (index, block) in state.blocks.iter().enumerate() {
+                let Some(cell) = &block.table else {
+                    continue;
+                };
+                if block.own_id != table_id || cell.row != row {
+                    continue;
+                }
+                let Some(cached) = state.cache.get(&block.key) else {
+                    continue;
+                };
+                let left = state.col_x + cached.layout.card_x - offset;
+                let right = left + cached.layout.card_w;
+                let dist = if probe_x < left {
+                    left - probe_x
+                } else if probe_x > right {
+                    probe_x - right
+                } else {
+                    0.0
+                };
+                if best.is_none_or(|(nearest, _)| dist < nearest) {
+                    best = Some((dist, index));
+                }
             }
-            let Some(cached) = state.cache.get(&block.key) else {
-                continue;
-            };
-            let left = state.col_x + cached.layout.card_x;
-            let right = left + cached.layout.card_w;
-            let dist = if x < left {
-                left - x
-            } else if x > right {
-                x - right
-            } else {
-                0.0
-            };
-            if best.is_none_or(|(nearest, _)| dist < nearest) {
-                best = Some((dist, index));
+            if let Some((_, index)) = best {
+                picked = index;
             }
-        }
-        if let Some((_, index)) = best {
-            picked = index;
         }
     }
     if !state.blocks[picked].editable {

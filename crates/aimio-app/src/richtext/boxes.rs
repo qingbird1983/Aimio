@@ -14,6 +14,11 @@ pub(crate) struct TableBox {
     pub(crate) border: f32,
     pub(crate) radius: f32,
     pub(crate) cols: usize,
+    /// 表格可用视口宽（正文列去缩进，横向滚动裁剪范围）。
+    pub(crate) viewport_w: f32,
+    /// 列总宽超过视口 → 可横向滚动（offset_x 已按最大偏移 clamp）。
+    pub(crate) scrollable: bool,
+    pub(crate) offset_x: f32,
 }
 
 /// Callout 卡片范围（内容坐标：`y` 含上下 16z 卡片内边距）。

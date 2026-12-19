@@ -91,7 +91,9 @@ fn table_cells_edit_navigate_and_context_menu() {
         .clone();
     assert_eq!(selection.caret.path, PlacePath::Cell(2));
 
-    // Enter 在表头进入下一行同列；在末行插入新行。
+    // Enter 在表头进入下一行同列；在末行插入新行（先 Esc 收起选区浮动工具栏，避免其覆盖表头）。
+    harness.key(Key::Escape);
+    harness.settle();
     click_block(&mut harness, "H1");
     harness.key(Key::Enter);
     harness.settle();

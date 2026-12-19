@@ -77,3 +77,4 @@ richtext-link-title-label = Title (optional)
 richtext-link-title-placeholder = Title (optional)
 richtext-link-ref-placeholder = Reference: { $target }
 richtext-link-text-required = Enter link text and URL
+richtext-slash-empty = No matching commands
