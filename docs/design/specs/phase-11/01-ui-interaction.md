@@ -199,3 +199,25 @@
   测试：Harness `tests_phase11.rs`（3 题：结构/规则/pending）+ `tests_phase11_ui.rs`（3 题：链接面板/右键菜单/
   快捷键门控）、`shortcuts_tests.rs`（未绑定默认 + 录制覆盖 + keymap 映射）；门禁 fmt/clippy/test/check-size/
   check-secrets 通过；`selfcheck --perf --shots` 属 W5，本轮 not run。
+- **W2 编辑页查找/替换（2026-12-19，UI 层完成，AI 自测通过）**：新增 `aimio-app/src/richtext/find.rs`：
+  `FindEdit` 状态（`open/replace_open/query/replacement/results/current/searched_query/searched_revision` +
+  `focus_query/bar_focused/scroll_pending` 与按叶分组 `marks` 索引），仅在 query 或 `editor.rev()` 变化时
+  调用 `aimio_richtext::search::find` 重算，`current` clamp/查询变化归零；`paint.rs` 对可见可编辑叶叠加命中
+  背景（全部 `HIGHLIGHT_CURRENT.alpha(0.22)`、当前实色 `0xfab818`，绘制函数 `find::paint_line_highlights`，
+  不改 layout 缓存），命中滚动 `find::scroll_to_match` 用命中起点 `DocPos` 的 caret 几何或估算块 y 调整滚动
+  偏移一次，不改编辑器选区；替换当前用模型 `RichEditor::replace_match`（独立 `EditKind::Other` 步）后在
+  新 revision 上定位到替换点之后的下一个命中，全部替换用 `replace_all`（`EditKind::ReplaceAll` 一步撤销），
+  失败走 `richtext-edit-unsupported` toast；10,000 上限在计数旁显示 `+` 并附 tooltip。`editor/find_replace.rs`
+  抽共享外壳 `render_find_bar`（`FindBarState`/`FindBarAction`，源码与编辑页各自持有状态）；搜索算法改调
+  `aimio_richtext::search::find_ranges` 单一真源。快捷键门控在 `shell/shortcuts.rs`：`is_editing_page()` 走
+  `rich_toggle_find/replace`，其余 `editor_visible` 走原 `toggle_find/replace`，两套查找状态互不污染。
+  Esc 只在 `bar_focused`（上一帧查找条输入框聚焦）时由查找条消费并回焦编辑区；编辑区聚焦且条打开时
+  `input.rs` Esc 关条并 `refocus`。共享外壳 additive 行为：查询框 Shift+Enter = 上一个、替换输入 Enter =
+  替换当前（源码查找 Enter/按钮/全部替换原行为保持）。i18n 新增 zh-CN/en-US `editor-replace-current`/
+  `editor-replace-toggle`/`editor-search-close`/`editor-search-truncated`。测试：Harness
+  `tests_phase11_find.rs` 4 题（Ctrl+F/H 与布局互不污染/Esc 回焦、可见叶匹配/跳过行内对象与公式源码框/
+  代码块与表格单元格/10,000 上限 `+`、当前实色与其它淡色像素断言/Enter 与 Shift+Enter 跳转滚动/不改选区、
+  替换当前与全部替换一步撤销/中文/无命中 toast）；既有 `editor/find_replace.rs` 单测（算法改调
+  `find_ranges`）与 `tests/source_editor.rs` 10 题回归通过。门禁 fmt/clippy/test/check-size/check-secrets
+  通过；`selfcheck --perf --shots` 属 W5，本轮 not run。已知边界：查找条为顶部/底部行式外壳（非浮层），
+  路径/命中计数每次重算受 10,000 上限截断。

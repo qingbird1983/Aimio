@@ -167,11 +167,20 @@ pub(crate) fn handle_actions(app: &mut App, ui: &mut Ui<'_>) {
     }
     // 编辑器命令:作用于上一帧渲染的 textarea response(见 editor_commands)。
     // 查找条只在源码编辑器列渲染:预览/宫格/主页/设置下快捷键不改变隐藏的查找状态。
-    if ui.action(Action::Find) && editor_visible(app) {
-        app.toggle_find();
+    // 编辑页走自己的 `RichEditorState.find`（与源码查找状态互不污染）。
+    if ui.action(Action::Find) {
+        if app.is_editing_page() {
+            app.rich_toggle_find();
+        } else if editor_visible(app) {
+            app.toggle_find();
+        }
     }
-    if ui.action(Action::Replace) && editor_visible(app) {
-        app.toggle_replace();
+    if ui.action(Action::Replace) {
+        if app.is_editing_page() {
+            app.rich_toggle_replace();
+        } else if editor_visible(app) {
+            app.toggle_replace();
+        }
     }
     if ui.action(Action::Bold) {
         if app.is_editing_page() {

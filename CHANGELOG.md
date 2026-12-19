@@ -7,6 +7,24 @@
 
 ### Added
 
+- **Phase-11 W2 编辑页查找/替换（2026-12-19，UI 层完成，AI 自测通过）**：
+  - 新增 `aimio-app/src/richtext/find.rs`：`FindEdit` 状态与按 `(query, editor.rev())` 重算缓存、按叶
+    分组命中索引（绘制/定位只读）；`Ctrl+F`/`Ctrl+H` 在编辑页门控（与源码 `App.find` 独立互不污染），
+    底部查找条复用 `editor/find_replace.rs` 抽出的 `render_find_bar` 外壳，查询框自动聚焦、Esc 关条并回焦
+    编辑区；替换当前（独立撤销步，焦点定位到替换点之后的下一个命中）、全部替换（一步撤销）、中文替换、
+    无命中/空查询 toast。
+  - 命中高亮：`paint.rs` + `aimio_richtext::search::find` 可见文本叶范围叠加（全部命中淡琥珀
+    `HIGHLIGHT_CURRENT.alpha(0.22)`、当前命中实色 `0xfab818`；不改 layout 缓存；跳过源码框/行内对象）；
+    当前命中变化（查询/Enter/Shift+Enter/按钮/替换）滚动到命中可见（不改选区）；10,000 上限在计数处
+    显示 `+` 与提示。
+  - 复用与兼容：源码查找改为调用 `aimio_richtext::search::find_ranges`（单一算法真源），`FindState` 保持
+    外观/计数/替换行为零回归；共享条补输入框聚焦时的 Esc 关闭、Shift+Enter 上一个、替换输入 Enter 替换
+    当前；i18n 补 zh-CN/en-US 查找条提示键（`editor-replace-current`/`editor-replace-toggle`/
+    `editor-search-close`/`editor-search-truncated`）。
+  - 测试与门禁：`richtext/tests_phase11_find.rs` 4 题（门控/互不污染、可见叶/跳过对象与源码框/上限标记、
+    高亮像素与跳转滚动、替换当前/全部一步撤销与中文替换/无命中 toast）；既有 `source_editor` 10 题与
+    `editor/find_replace.rs` 单测通过。`cargo fmt`/`clippy`/`test --workspace --locked`、`scripts/check-size`、
+    `scripts/check-secrets` 通过；`selfcheck --perf --shots` 属 W5，本轮 not run。
 - **Phase-11 W1 结构编辑、块转换、pending 与链接面板（2026-12-19，UI 层完成，AI 自测通过）**：
   - `aimio-app/src/richtext/` 接入 `aimio-richtext` W0 规则：`input.rs` 把 Enter/Shift+Enter/Tab/
     Shift+Tab/Backspace 路由到 `flow`、输入成功检测 `rules`（空格/全角/Enter，两段撤销），拖选/方向键/

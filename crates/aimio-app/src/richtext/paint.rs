@@ -5,7 +5,7 @@ use super::image;
 use super::layout::{self, BlockLayout, Line, StyleSpan};
 use super::layout_inline::font_box;
 use super::layout_inline::span_piece;
-use super::{RichEditorState, paint_code, paint_table};
+use super::{RichEditorState, find, paint_code, paint_table};
 use crate::preview::document_theme::{DocumentColors, ReadingStyle};
 use aimio_richtext::PlacePath;
 use cpui::{Color, Corners, Font, FontSystem, LineCap, LineJoin, Painter, Path, Rect, StrokeStyle};
@@ -113,6 +113,10 @@ pub(crate) fn paint(
             );
         }
         let selection = geometry::block_selection(state, index);
+        let highlights = find::Highlights {
+            marks: state.find.marks_for(block.id, &block.path),
+            current: state.find.current,
+        };
         if let Some(img) = &layout.image {
             // 可编辑图片源码块：源码文本在上方卡片内，图片预览在下方；旧行内图片独占块只画预览。
             if block.kind == super::display::DisplayKind::Source(super::display::SourceKind::Image)
@@ -134,6 +138,7 @@ pub(crate) fn paint(
                     (visible_top, visible_bottom),
                     selection.as_ref(),
                     selection_color,
+                    highlights,
                     &colors,
                     fonts,
                 );
@@ -157,6 +162,7 @@ pub(crate) fn paint(
                 (visible_top, visible_bottom),
                 selection.as_ref(),
                 selection_color,
+                highlights,
                 &colors,
                 fonts,
             );
@@ -302,6 +308,10 @@ fn paint_preview(
                 visible,
                 None,
                 selection_color,
+                find::Highlights {
+                    marks: &[],
+                    current: 0,
+                },
                 &style.colors,
                 fonts,
             );
@@ -324,6 +334,10 @@ fn paint_preview(
                 visible,
                 None,
                 selection_color,
+                find::Highlights {
+                    marks: &[],
+                    current: 0,
+                },
                 &style.colors,
                 fonts,
             );
@@ -364,6 +378,7 @@ fn paint_styled(
     visible: (f32, f32),
     selection: Option<&Range<usize>>,
     selection_color: Color,
+    highlights: find::Highlights<'_>,
     colors: &DocumentColors,
     fonts: &FontSystem,
 ) {
@@ -374,6 +389,20 @@ fn paint_styled(
             continue;
         }
         let line_left = text_left + line.x;
+        if !highlights.marks.is_empty() {
+            find::paint_line_highlights(
+                p,
+                highlights.marks,
+                highlights.current,
+                &measure,
+                spans,
+                text,
+                line,
+                line_left,
+                line_y,
+                line_box.line_h,
+            );
+        }
         if let Some(selected) = selection {
             let lo = selected.start.max(line.range.start).min(line.range.end);
             let hi = selected.end.min(line.range.end).max(line.range.start);

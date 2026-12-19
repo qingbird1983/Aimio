@@ -1,13 +1,14 @@
-//! 编辑器查找替换(原版走 gpui-kit Editor 内置面板;cpui textarea 无内置,自做面板)。
+//! 查找替换条(源码编辑器与富编辑页共享外壳;cpui textarea 无内置,自做面板)。
 //!
-//! 基础版口径:ASCII 大小写不敏感的子串搜索;Enter / 按钮跳命中;
-//! 单处替换独立撤销步、全部替换一组一步撤销(P9 自研编辑器统一走模型)。
-//! 匹配高亮由编辑器视图绘制(全部命中淡色 + 当前命中实色)。
+//! 基础版口径:ASCII 大小写不敏感的子串搜索(算法单一真源在 `aimio_richtext::search::find_ranges`);
+//! Enter / 按钮跳命中;单处替换独立撤销步、全部替换一组一步撤销(P9 自研编辑器统一走模型)。
+//! 匹配高亮由各视图绘制(全部命中淡色 + 当前命中实色)。
 
 use aimio_i18n::t;
+use aimio_richtext::search::find_ranges;
 use std::ops::Range;
 
-use cpui::{Color, IconName, Ui};
+use cpui::{Color, IconName, Key, Ui};
 
 use crate::app::App;
 use crate::editor::model::{Join, TextEdit};
@@ -29,6 +30,8 @@ pub(crate) struct FindState {
     /// 最近一次计算 matches 时的编辑器内容(替换 / 切换文档后偏移会失效)。
     pub(crate) snapshot: String,
     pub(crate) current: usize,
+    /// 上一帧查找条输入框是否聚焦（Esc 仅此时由查找条消费）。
+    pub(crate) bar_focused: bool,
 }
 
 impl FindState {
@@ -49,7 +52,7 @@ pub(crate) fn sync_matches(state: &mut FindState, value: &str) {
     }
     state.searched = state.query.clone();
     state.snapshot = value.to_owned();
-    state.matches = matches(value, &state.query);
+    state.matches = find_ranges(value, &state.query);
     state.current = 0;
 }
 
@@ -125,10 +128,46 @@ impl App {
     }
 }
 
-/// 查找面板渲染:编辑器列底部一行;替换开时展开替换行。
-pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>) {
-    if !app.find.open {
-        return;
+/// 查找条输入状态（源码与编辑页共用；各自持有自己的字符串）。
+pub(crate) struct FindBarState<'a> {
+    pub(crate) query: &'a mut String,
+    pub(crate) replacement: &'a mut String,
+    pub(crate) replace_open: &'a mut bool,
+    /// 上一帧查找条输入框是否聚焦（由本函数每帧更新）。
+    pub(crate) bar_focused: &'a mut bool,
+    /// 首次渲染查询框时自动聚焦（编辑页打开查找条用）。
+    pub(crate) focus_query: bool,
+}
+
+/// 查找条上用户触发的动作（调用方按自己的查找状态处理）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FindBarAction {
+    Next,
+    Previous,
+    ReplaceCurrent,
+    ReplaceAll,
+    Close,
+}
+
+/// 共享查找条外壳：查询输入 + 计数 + 上/下 + 展开替换 + 替换/全部 + 关闭。
+/// 返回本帧触发的动作；Esc 关闭由外壳统一消费。
+pub(crate) fn render_find_bar(
+    ui: &mut Ui<'_>,
+    state: FindBarState<'_>,
+    current: usize,
+    count: usize,
+    truncated: bool,
+) -> Option<FindBarAction> {
+    let FindBarState {
+        query,
+        replacement,
+        replace_open,
+        bar_focused,
+        focus_query,
+    } = state;
+    if *bar_focused && ui.take_key(Key::Escape) {
+        *bar_focused = false;
+        return Some(FindBarAction::Close);
     }
     let theme = ui.theme();
     let (find_label, with_label, all_label) = (
@@ -136,6 +175,9 @@ pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>) {
         t!("editor-replace-with"),
         t!("editor-replace-all"),
     );
+    let shift_held = ui.input().shift;
+    let mut action = None;
+    let mut input_focused = false;
 
     ui.row()
         .items_center()
@@ -144,20 +186,28 @@ pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>) {
         .px(8)
         .bg(theme.surface)
         .children(|ui| {
-            let input = ui
-                .text_input(&mut app.find.query)
-                .placeholder(find_label)
-                .w(180);
-            if input.submitted() {
-                app.find_jump(true);
+            let mut input = ui.text_input(query).placeholder(find_label).w(180);
+            if focus_query {
+                input = input.autofocus();
+            }
+            let response = input.response();
+            input_focused |= response.focused();
+            if response.submitted() {
+                action = Some(if shift_held {
+                    FindBarAction::Previous
+                } else {
+                    FindBarAction::Next
+                });
             }
 
-            let count = app.find.matches.len();
-            if !app.find.query.is_empty() {
+            if !query.is_empty() {
                 if count == 0 {
                     ui.text("0").muted();
                 } else {
-                    ui.text(format_args!("{}/{}", app.find.current + 1, count));
+                    ui.text(format_args!("{}/{}", current + 1, count));
+                }
+                if truncated {
+                    ui.text("+").muted().tooltip(t!("editor-search-truncated"));
                 }
             }
 
@@ -165,21 +215,23 @@ pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>) {
                 .button("")
                 .ghost()
                 .small()
+                .aria_label(t!("editor-search-previous"))
                 .tooltip(t!("editor-search-previous"))
                 .icon(IconName::ChevronUp)
                 .clicked()
             {
-                app.find_jump(false);
+                action = Some(FindBarAction::Previous);
             }
             if ui
                 .button("")
                 .ghost()
                 .small()
+                .aria_label(t!("editor-search-next"))
                 .tooltip(t!("editor-search-next"))
                 .icon(IconName::ChevronDown)
                 .clicked()
             {
-                app.find_jump(true);
+                action = Some(FindBarAction::Next);
             }
 
             // 展开替换行的开关;展开后给替换输入与两个动作。
@@ -187,31 +239,38 @@ pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>) {
                 .button("")
                 .ghost()
                 .small()
-                .icon(if app.find.replace_open {
+                .aria_label(t!("editor-replace-toggle"))
+                .tooltip(t!("editor-replace-toggle"))
+                .icon(if *replace_open {
                     IconName::ChevronDown
                 } else {
                     IconName::ChevronRight
                 })
                 .clicked();
             if expanded {
-                app.find.replace_open = !app.find.replace_open;
+                *replace_open = !*replace_open;
             }
 
-            if app.find.replace_open {
-                ui.text_input(&mut app.find.replacement)
-                    .placeholder(with_label)
-                    .w(180);
+            if *replace_open {
+                let input = ui.text_input(replacement).placeholder(with_label).w(180);
+                let response = input.response();
+                input_focused |= response.focused();
+                if response.submitted() {
+                    action = Some(FindBarAction::ReplaceCurrent);
+                }
                 if ui
                     .button("")
                     .ghost()
                     .small()
+                    .aria_label(t!("editor-replace-current"))
+                    .tooltip(t!("editor-replace-current"))
                     .icon(IconName::Repeat)
                     .clicked()
                 {
-                    app.replace_current();
+                    action = Some(FindBarAction::ReplaceCurrent);
                 }
                 if ui.button(all_label).small().clicked() {
-                    app.replace_all();
+                    action = Some(FindBarAction::ReplaceAll);
                 }
             }
 
@@ -221,47 +280,50 @@ pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>) {
                 .button("")
                 .ghost()
                 .small()
+                .aria_label(t!("editor-search-close"))
+                .tooltip(t!("editor-search-close"))
                 .icon(IconName::Close)
                 .clicked()
             {
-                app.find.open = false;
+                action = Some(FindBarAction::Close);
             }
         });
+    *bar_focused = input_focused;
+    action
 }
 
-/// ASCII 大小写不敏感的子串搜索;非重叠语义(命中后跳到命中末尾继续,
-/// 编辑器惯例;「全部替换」按列表逐个改才不会错位),窗口起点落在字符边界
-/// (多字节安全)。
-pub(crate) fn matches(value: &str, needle: &str) -> Vec<Range<usize>> {
-    let mut ranges = Vec::new();
-    if needle.is_empty() {
-        return ranges;
+/// 源码查找面板渲染:编辑器列底部一行;替换开时展开替换行。
+pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>) {
+    if !app.find.open {
+        return;
     }
-    let hay = value.as_bytes();
-    let needle_bytes = needle.as_bytes();
-    if needle_bytes.len() > hay.len() {
-        return ranges;
-    }
-    // 逐字节推进、只在字符边界比较(needle 是合法 UTF-8,命中末尾必是边界)。
-    let mut start = 0;
-    while start <= hay.len() - needle_bytes.len() {
-        if value.is_char_boundary(start) {
-            let end = start + needle_bytes.len();
-            let window = &hay[start..end];
-            if window
-                .iter()
-                .zip(needle_bytes)
-                .all(|(byte, wanted)| byte.eq_ignore_ascii_case(wanted))
-            {
-                ranges.push(start..end);
-                // 命中后跳过整段,不产出重叠命中。
-                start = end;
-                continue;
-            }
+    let current = app.find.current;
+    let count = app.find.matches.len();
+    let action = render_find_bar(
+        ui,
+        FindBarState {
+            query: &mut app.find.query,
+            replacement: &mut app.find.replacement,
+            replace_open: &mut app.find.replace_open,
+            bar_focused: &mut app.find.bar_focused,
+            focus_query: false,
+        },
+        current,
+        count,
+        false,
+    );
+    match action {
+        Some(FindBarAction::Next) => app.find_jump(true),
+        Some(FindBarAction::Previous) => app.find_jump(false),
+        Some(FindBarAction::ReplaceCurrent) => app.replace_current(),
+        Some(FindBarAction::ReplaceAll) => app.replace_all(),
+        Some(FindBarAction::Close) => {
+            app.find.open = false;
+            app.find.replace_open = false;
+            app.find.bar_focused = false;
         }
-        start += 1;
+        None => {}
     }
-    ranges
 }
 
 #[cfg(test)]
@@ -270,35 +332,35 @@ mod tests {
 
     #[test]
     fn ascii_case_insensitive_matches() {
-        let hits = matches("Hello hello HELLO", "hello");
+        let hits = find_ranges("Hello hello HELLO", "hello");
         assert_eq!(hits, vec![0..5, 6..11, 12..17]);
     }
 
     #[test]
     fn multibyte_text_is_safe() {
-        let hits = matches("文字abc文字", "abc");
+        let hits = find_ranges("文字abc文字", "abc");
         assert_eq!(hits, vec![6..9]);
     }
 
     #[test]
     fn overlapping_hits_are_not_reported() {
         // 重叠命中会让「全部替换」按列表逐个改时错位改文;标准语义是非重叠。
-        assert_eq!(matches("aaaa", "aa"), vec![0..2, 2..4]);
-        assert_eq!(matches("ababa", "aba"), vec![0..3]);
-        assert_eq!(matches("aaa", "aa"), vec![0..2]);
+        assert_eq!(find_ranges("aaaa", "aa"), vec![0..2, 2..4]);
+        assert_eq!(find_ranges("ababa", "aba"), vec![0..3]);
+        assert_eq!(find_ranges("aaa", "aa"), vec![0..2]);
     }
 
     #[test]
     fn overlapping_hits_stay_safe_with_multibyte_text() {
         // 「一二一二一」找「一二一」:命中 0..9 后跳到末尾,不再报 6..15。
-        assert_eq!(matches("一二一二一", "一二一"), vec![0..9]);
+        assert_eq!(find_ranges("一二一二一", "一二一"), vec![0..9]);
         // 叠词场景(审计触发的真实案例)。
-        assert_eq!(matches("天天天天", "天天"), vec![0..6, 6..12]);
+        assert_eq!(find_ranges("天天天天", "天天"), vec![0..6, 6..12]);
     }
 
     #[test]
     fn empty_needle_has_no_matches() {
-        assert!(matches("abc", "").is_empty());
+        assert!(find_ranges("abc", "").is_empty());
     }
 
     #[test]

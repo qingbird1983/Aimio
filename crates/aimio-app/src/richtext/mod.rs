@@ -12,6 +12,7 @@ mod bridge;
 mod command;
 mod display;
 mod display_meta;
+mod find;
 mod geometry;
 mod image;
 mod inline_html;
@@ -36,6 +37,8 @@ mod tests;
 mod tests_align;
 #[cfg(test)]
 mod tests_phase11;
+#[cfg(test)]
+mod tests_phase11_find;
 #[cfg(test)]
 mod tests_phase11_ui;
 #[cfg(test)]
@@ -78,6 +81,8 @@ pub(crate) struct RichEditorState {
     pub(crate) follow: bool,
     pub(crate) last_preedit: String,
     pub(crate) link_edit: Option<command::LinkEdit>,
+    /// 编辑页查找/替换状态（与源码编辑器 `App.find` 独立）。
+    pub(crate) find: find::FindEdit,
     /// 右键菜单内展开的分组（关闭菜单/失焦/切文档清空）。
     pub(crate) menu_expand: Option<menu::MenuGroup>,
     pub(crate) refocus: bool,
@@ -114,6 +119,7 @@ impl RichEditorState {
         self.follow = false;
         self.last_preedit.clear();
         self.link_edit = None;
+        self.find = Default::default();
         self.menu_expand = None;
         self.refocus = false;
         self.menu_clipboard = None;
@@ -161,6 +167,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         app.message = Some(aimio_i18n::t!("richtext-parse-failed", error = error).to_string());
         return;
     }
+    find::sync_state(&mut app.rich_editor);
     let style = app.reading_style(ui.theme().is_dark());
     let geo = crate::workspace::reading_geometry::geometry(
         ui.available_width(),
@@ -331,10 +338,12 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         app.rich_editor.focused = true;
     }
     menu::context_menu(app, ui, &canvas);
+    find::render_row(app, ui);
     if app.rich_editor.focused {
         ui.request_repaint_after(Duration::from_millis((500 - elapsed % 500) as u64));
     }
     input::scroll_caret_into_view(app, ui, &scroll_resp, &fonts);
+    find::scroll_to_match(app, ui, &scroll_resp, &fonts);
 }
 
 impl App {

@@ -306,10 +306,14 @@ pub(crate) fn handle_input(
                 Key::Home => navigate::move_line_edge(app, false, shift),
                 Key::End => navigate::move_line_edge(app, true, shift),
                 Key::Escape => {
-                    ui.clear_focus();
-                    app.rich_editor.focused = false;
-                    app.rich_editor.last_preedit.clear();
-                    app.rich_editor.clear_pending();
+                    if app.rich_editor.find.open {
+                        super::find::close_and_refocus(app);
+                    } else {
+                        ui.clear_focus();
+                        app.rich_editor.focused = false;
+                        app.rich_editor.last_preedit.clear();
+                        app.rich_editor.clear_pending();
+                    }
                 }
                 _ => {}
             }

@@ -4,7 +4,11 @@ editor-search = 查找
 editor-search-previous = 上一个命中
 editor-search-next = 下一个命中
 editor-replace-with = 替换为
+editor-replace-current = 替换当前
+editor-replace-toggle = 展开或收起替换
 editor-replace-all = 全部替换
+editor-search-close = 关闭查找
+editor-search-truncated = 仅显示前 10,000 个命中
 
 ## Source editor canvas (Phase-9).
 

@@ -4,7 +4,11 @@ editor-search = Find
 editor-search-previous = Previous match
 editor-search-next = Next match
 editor-replace-with = Replace with
+editor-replace-current = Replace current
+editor-replace-toggle = Show or hide replace
 editor-replace-all = Replace all
+editor-search-close = Close find
+editor-search-truncated = Only the first 10,000 matches are shown
 
 ## Source editor canvas (Phase-9).
 
