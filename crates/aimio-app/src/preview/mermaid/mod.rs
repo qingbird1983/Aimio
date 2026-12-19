@@ -77,7 +77,7 @@ impl MermaidCache {
         Some(result)
     }
 
-    fn layout(
+    pub(crate) fn layout(
         &mut self,
         source: &str,
         colors: &ReadingStyle,
@@ -190,7 +190,7 @@ pub(crate) fn render_block(
     }
 }
 
-fn error_message(error: &MermaidError) -> String {
+pub(crate) fn error_message(error: &MermaidError) -> String {
     match error {
         MermaidError::Empty => {
             t!("preview-mermaid-parse-failed", reason = "empty source").to_string()

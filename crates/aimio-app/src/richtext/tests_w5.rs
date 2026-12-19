@@ -100,11 +100,24 @@ fn image_block_draws_bitmap_and_inline_stays_chip() {
     harness.settle();
     let state = &harness.app.rich_editor;
     let first = &state.blocks[0];
+    assert_eq!(
+        first.kind,
+        super::display::DisplayKind::Source(super::display::SourceKind::Image),
+        "exclusive image is an editable source block"
+    );
     assert!(
-        first.image.is_some(),
-        "exclusive image paragraph is an image block"
+        first.image.is_some() && first.text.starts_with("![位图图片]("),
+        "source box text + parsed preview metadata"
     );
     let layout = &state.cache.get(&first.key).unwrap().layout;
+    assert!(layout.card && layout.card_h > 0.0);
+    assert!(
+        layout
+            .image
+            .as_ref()
+            .is_some_and(|img| img.y >= layout.card_h),
+        "image preview sits below the source card"
+    );
     let img = layout.image.as_ref().expect("image layout");
     assert_eq!(img.kind, ImageLayoutKind::Bitmap);
     assert!((img.w - 120.0).abs() < 0.5 && (img.h - 60.0).abs() < 0.5);
@@ -161,19 +174,21 @@ fn image_block_draws_bitmap_and_inline_stays_chip() {
         pixel(x0 + 30.0, y0 + 30.0)
     );
 
-    // 右键独占图片 → 图片面板，两个输入框有无障碍名称。
-    harness.secondary_click_at((x0 + 60.0, y0 + 30.0));
+    // 源码框可编辑：点击源码行进入并输入字符，写回模型源字符串与投影。
+    let source_y = state.ys[0] + layout.top_pad + 10.0;
+    harness.click_at((
+        rect.x + state.col_x + layout.text_x + 4.0,
+        rect.y + source_y - state.view_offset,
+    ));
     harness.settle();
-    harness.click(Role::MenuItem, tr("richtext-image-edit"));
+    harness.type_text(" ");
     harness.settle();
-    let names: Vec<String> = harness
-        .all(Role::TextInput)
-        .iter()
-        .filter_map(|element| element.name().map(str::to_owned))
-        .collect();
-    assert_eq!(names.len(), 2, "url + alt inputs");
-    assert!(names.contains(&tr("richtext-image-url-placeholder").to_string()));
-    assert!(names.contains(&tr("richtext-image-alt-placeholder").to_string()));
+    let state = &harness.app.rich_editor;
+    assert!(
+        state.blocks[0].text.starts_with(" !["),
+        "typed char lands in image source: {:?}",
+        state.blocks[0].text
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 

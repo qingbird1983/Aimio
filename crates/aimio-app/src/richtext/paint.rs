@@ -119,6 +119,29 @@ pub(crate) fn paint(
         }
         let selection = geometry::block_selection(state, index);
         if let Some(img) = &layout.image {
+            // 可编辑图片源码块：源码文本在上方卡片内，图片预览在下方；旧行内图片独占块只画预览。
+            if block.kind == super::display::DisplayKind::Source(super::display::SourceKind::Image)
+            {
+                let line_box = LineBox {
+                    line_h: layout.line_h,
+                    baseline: layout.baseline,
+                    glyph_top: layout.glyph_top,
+                    glyph_h: layout.glyph_h,
+                };
+                paint_styled(
+                    p,
+                    &block.text,
+                    &layout.spans,
+                    &layout.lines,
+                    text_left,
+                    content_top,
+                    line_box,
+                    selection.as_ref(),
+                    selection_color,
+                    &colors,
+                    fonts,
+                );
+            }
             image::paint_image(p, state, block, img, origin_y, col_x, style, fonts);
         } else {
             let line_box = LineBox {
@@ -286,6 +309,27 @@ fn paint_preview(
                 fonts,
             );
         }
+        DisplayKind::Code if !layout.preview_lines.is_empty() => {
+            let line_box = LineBox {
+                line_h: layout.preview_line_h,
+                baseline: layout.preview_baseline,
+                glyph_top: layout.preview_glyph_top,
+                glyph_h: layout.preview_glyph_h,
+            };
+            paint_styled(
+                p,
+                &layout.preview_text,
+                &layout.preview_spans,
+                &layout.preview_lines,
+                col_x + layout.card_x,
+                origin_y + layout.preview_top,
+                line_box,
+                None,
+                selection_color,
+                &style.colors,
+                fonts,
+            );
+        }
         DisplayKind::Code if layout.preview_h > 0.0 && layout.card => {
             let mut caches = state.preview.borrow_mut();
             if let Some(diagram) = crate::preview::mermaid::layout_preview(
@@ -342,6 +386,9 @@ fn paint_styled(
         }
         let mut x = line_left;
         for span in spans {
+            if span.hidden {
+                continue;
+            }
             let lo = line.range.start.max(span.range.start);
             let hi = line.range.end.min(span.range.end);
             if lo >= hi {
@@ -389,16 +436,18 @@ fn paint_styled(
                     bottom_right: if hi == span.range.end { radius } else { 0.0 },
                     bottom_left: if lo == span.range.start { radius } else { 0.0 },
                 };
-                p.rounded(
-                    Rect::new(
-                        x,
-                        line_y + line_box.glyph_top,
-                        lead + w + trail,
-                        line_box.glyph_h,
-                    ),
-                    corners,
-                    bg,
+                let rect = Rect::new(
+                    x,
+                    line_y + line_box.glyph_top,
+                    lead + w + trail,
+                    line_box.glyph_h,
                 );
+                p.rounded(rect, corners, bg);
+                if let Some((border, width)) = span.border {
+                    let mut path = Path::new();
+                    path.rounded_rect(rect, corners);
+                    p.stroke_path(&path, StrokeStyle::new(width), border);
+                }
             }
             let text_x = x + lead;
             let text_y = line_y + line_box.baseline - span.own_baseline + span.shift;

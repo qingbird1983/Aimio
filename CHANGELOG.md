@@ -7,6 +7,19 @@
 
 ### Added
 
+- **Phase-10 W7 图片源码化与剩余块对齐（2026-12-19，自动化通过，待所有者实机验收）**：
+  - 独占图片块改为可编辑 Markdown 源码：`aimio-richtext` 新增 `BlockKind::Image { source }`（导入单图片段落
+    为源块、导出原文、源字符串事务/撤销/空源拒绝，行内图片对象不变）；编辑页显示 fallback 源码框
+    （`![alt](url)`）+ 下方 `md_image` 预览与 alt 题注；行内图片仍为胶囊（右键 alt/url 面板）。
+  - 剩余块核对：行内 HTML `<kbd>/<sub>/<sup>` 在编辑页隐藏标签并按预览样式渲染（0.84em 键帽 500 字重+
+    Popover 底/1px 边/圆角 4.5z，上下标 0.72em 基线偏移；标签在模型保留可往返）；Mermaid 失败预览补 `⚠`
+    错误行（源码卡即源码框）；嵌套列表/引用/多段引用/callout 内列表与代码/表格内行内样式/脚注/分隔线
+    经综合样本亮暗截图核对与预览一致。
+  - 测试与门禁：`aimio-richtext` 新增 `tests/image_source.rs` 2 测；`richtext::tests_w5` 图片测试改为源码框
+    编辑+预览断言；`tests_align.rs` 增 inline HTML 断言（5 测）；fmt/clippy/test/selfcheck --perf --shots/
+    check-size/check-secrets 全绿（详见 `report.md`）。
+  - 边界：行内其他 HTML/行内公式/图片仍原子胶囊；HTML 块为源码框+纯文本预览；宽表 >5 列无横向滚动裁切；
+    图片无阴影；frontmatter 仅摘要行不展开；Math 失败仅源码卡。
 - **Phase-10 W6 编辑页逐块排版对齐预览（2026-12-19，自动化通过，待所有者实机验收）**：
   - 与预览自研渲染同口径：表格按内容量权重智能列宽（≤5 列铺满正文列、>5 列每列最小列宽）、同行等高
     垂直居中、圆角外框/表头整行底色/行间列间 1px 线；块外间距按 `block_spacing`（标题规格表、表格 22z、

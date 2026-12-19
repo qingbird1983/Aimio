@@ -10,6 +10,7 @@ use crate::preview::document_theme::{DocumentColors, Typography};
 use crate::preview::inline_text::wrap_styled;
 
 use super::display::DisplayBlock;
+use super::inline_html::{HtmlCounters, consume_html_tags};
 
 pub(crate) const OBJECT_PAD: f32 = 8.0;
 
@@ -31,9 +32,48 @@ pub(crate) struct StyleSpan {
     pub(crate) object_text: Option<String>,
     /// 基线垂直偏移（脚注引用上标 `-0.35em`）。
     pub(crate) shift: f32,
+    /// 键帽边框（行内 HTML `<kbd>`）。
+    pub(crate) border: Option<(Color, f32)>,
+    /// 零宽隐藏片段（行内 HTML `<kbd>/<sub>/<sup>` 开闭标签本身）。
+    pub(crate) hidden: bool,
     /// `Painter::text` 自身的基线偏移（对齐预览 `Span.own_baseline`）。
     pub(crate) own_baseline: f32,
     pub(crate) x_height: f32,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn make_span(
+    range: Range<usize>,
+    font: Font,
+    color: Color,
+    bg: Option<Color>,
+    bg_radius: f32,
+    pad_x: f32,
+    strike: bool,
+    object: Option<InlineObject>,
+    object_text: Option<String>,
+    shift: f32,
+    border: Option<(Color, f32)>,
+    hidden: bool,
+    fonts: &FontSystem,
+) -> StyleSpan {
+    let (own, x_height) = font_box(fonts, font);
+    StyleSpan {
+        range,
+        font,
+        color,
+        bg,
+        bg_radius,
+        pad_x,
+        strike,
+        object,
+        object_text,
+        shift,
+        border,
+        hidden,
+        own_baseline: own,
+        x_height,
+    }
 }
 
 #[derive(Clone)]
@@ -120,84 +160,108 @@ pub(crate) fn text_spans(
     if len == 0 {
         return spans;
     }
-    let boxed = |font: Font| font_box(fonts, font);
-    let (own, x_height) = boxed(base_font);
-    let plain = |range: Range<usize>| {
-        if range.is_empty() {
-            return None;
-        }
-        Some(StyleSpan {
-            range,
-            font: base_font,
-            color: base_color,
-            bg: None,
-            bg_radius: 0.0,
-            pad_x: 0.0,
-            strike: strike_all,
-            object: None,
-            object_text: None,
-            shift: 0.0,
-            own_baseline: own,
-            x_height,
-        })
-    };
+    let mut html = HtmlCounters::default();
     if block.runs.is_empty() {
-        if let Some(span) = plain(0..len) {
-            spans.push(span);
-        }
+        spans.push(make_span(
+            0..len,
+            base_font,
+            base_color,
+            None,
+            0.0,
+            0.0,
+            strike_all,
+            None,
+            None,
+            0.0,
+            None,
+            false,
+            fonts,
+        ));
         return spans;
     }
     let mut cursor = 0usize;
+    let plain = |range: Range<usize>, spans: &mut Vec<StyleSpan>| {
+        if !range.is_empty() {
+            spans.push(make_span(
+                range, base_font, base_color, None, 0.0, 0.0, strike_all, None, None, 0.0, None,
+                false, fonts,
+            ));
+        }
+    };
     for run in &block.runs {
         let start = run.range.start.min(len).max(cursor);
         let end = run.range.end.min(len).max(start);
-        if start > cursor
-            && let Some(span) = plain(cursor..start)
-        {
-            spans.push(span);
+        if start > cursor {
+            plain(cursor..start, &mut spans);
         }
         if end > start {
             let marks = &run.marks;
             if let Some(object) = &marks.inline {
+                if let InlineObject::RawHtml { raw } = object {
+                    let mut next = html;
+                    if consume_html_tags(raw, &mut next) {
+                        html = next;
+                        spans.push(make_span(
+                            start..end,
+                            base_font,
+                            base_color,
+                            None,
+                            0.0,
+                            0.0,
+                            false,
+                            Some(object.clone()),
+                            None,
+                            0.0,
+                            None,
+                            true,
+                            fonts,
+                        ));
+                        cursor = end.max(cursor);
+                        continue;
+                    }
+                }
                 if let InlineObject::FootnoteRef { identifier, .. } = object
                     && let Some(number) = block.footnote_refs.get(identifier)
                 {
-                    let font = Font::ui(size * 0.72);
-                    let (own, x_height) = boxed(font);
-                    spans.push(StyleSpan {
-                        range: start..end,
-                        font,
-                        color: colors.link,
-                        bg: None,
-                        bg_radius: 0.0,
-                        pad_x: 0.0,
-                        strike: false,
-                        object: Some(object.clone()),
-                        object_text: Some(number.to_string()),
-                        shift: -0.35 * size,
-                        own_baseline: own,
-                        x_height,
-                    });
+                    spans.push(make_span(
+                        start..end,
+                        Font::ui(size * 0.72),
+                        colors.link,
+                        None,
+                        0.0,
+                        0.0,
+                        false,
+                        Some(object.clone()),
+                        Some(number.to_string()),
+                        -0.35 * size,
+                        None,
+                        false,
+                        fonts,
+                    ));
                     cursor = end.max(cursor);
                     continue;
                 }
-                spans.push(StyleSpan {
-                    range: start..end,
-                    font: base_font,
-                    color: base_color,
-                    bg: None,
-                    bg_radius: 0.0,
-                    pad_x: 0.0,
-                    strike: false,
-                    object: Some(object.clone()),
-                    object_text: None,
-                    shift: 0.0,
-                    own_baseline: own,
-                    x_height,
-                });
+                spans.push(make_span(
+                    start..end,
+                    base_font,
+                    base_color,
+                    None,
+                    0.0,
+                    0.0,
+                    false,
+                    Some(object.clone()),
+                    None,
+                    0.0,
+                    None,
+                    false,
+                    fonts,
+                ));
                 cursor = end.max(cursor);
                 continue;
             }
+            let kbd = html.kbd > 0;
+            let sub = html.sub > 0 && html.sup == 0;
+            let sup = html.sup > 0;
             let mut font = base_font;
             if marks.code {
                 font = Font::mono(size * typo.inline_code_ratio);
@@ -208,42 +272,63 @@ pub(crate) fn text_spans(
             if marks.italic {
                 font = font.italic();
             }
-            let (own, x_height) = boxed(font);
-            let color = if marks.link.is_some() {
+            if kbd {
+                font.size = base_font.size * 0.84;
+                font.weight = cpui::FontWeight(font.weight.0.max(500));
+            }
+            if sub || sup {
+                font.size = base_font.size * 0.72;
+            }
+            let color = if kbd {
+                colors.inline_text
+            } else if marks.link.is_some() {
                 colors.link
             } else if marks.code {
                 colors.inline_text
             } else {
                 base_color
             };
-            let (bg, bg_radius, pad_x) = if marks.code {
-                (Some(colors.inline_fill), 4.0 * z, 4.0 * z)
+            let (bg, bg_radius, pad_x, border) = if kbd {
+                (
+                    Some(colors.code_header_fill),
+                    4.5 * z,
+                    3.5 * z,
+                    Some((colors.code_border, 1.0)),
+                )
+            } else if marks.code {
+                (Some(colors.inline_fill), 4.0 * z, 4.0 * z, None)
             } else if marks.highlight {
-                (Some(colors.highlight_bg), 2.0 * z, 0.0)
+                (Some(colors.highlight_bg), 2.0 * z, 0.0, None)
             } else {
-                (None, 0.0, 0.0)
+                (None, 0.0, 0.0, None)
             };
-            spans.push(StyleSpan {
-                range: start..end,
+            let shift = if sub {
+                0.18 * size
+            } else if sup {
+                -0.35 * size
+            } else {
+                0.0
+            };
+            spans.push(make_span(
+                start..end,
                 font,
                 color,
                 bg,
                 bg_radius,
                 pad_x,
-                strike: marks.delete || strike_all,
-                object: None,
-                object_text: None,
-                shift: 0.0,
-                own_baseline: own,
-                x_height,
-            });
+                marks.delete || strike_all,
+                None,
+                None,
+                shift,
+                border,
+                false,
+                fonts,
+            ));
         }
         cursor = end.max(cursor);
     }
-    if cursor < len
-        && let Some(span) = plain(cursor..len)
-    {
-        spans.push(span);
+    if cursor < len {
+        plain(cursor..len, &mut spans);
     }
     spans
 }
@@ -326,6 +411,9 @@ pub(crate) fn measure_range(
     let end = range.end.min(text.len()).max(start);
     let mut width = 0.0;
     for span in spans {
+        if span.hidden {
+            continue;
+        }
         let lo = start.max(span.range.start);
         let hi = end.min(span.range.end);
         if lo >= hi {
@@ -418,21 +506,32 @@ pub(crate) fn hit_line(
             break;
         };
         let span = spans.iter().find(|span| span.range.contains(&offset));
+        let hidden = span.is_some_and(|span| span.hidden);
         let font = span.map_or(fallback, |span| span.font);
         let object = span.and_then(|span| span.object.as_ref());
-        let lead = span
-            .filter(|span| offset == span.range.start)
-            .map_or(0.0, |span| span.pad_x);
-        let trail = span
-            .filter(|span| offset + ch.len_utf8() == span.range.end)
-            .map_or(0.0, |span| span.pad_x);
+        let lead = if hidden {
+            0.0
+        } else {
+            span.filter(|span| offset == span.range.start)
+                .map_or(0.0, |span| span.pad_x)
+        };
+        let trail = if hidden {
+            0.0
+        } else {
+            span.filter(|span| offset + ch.len_utf8() == span.range.end)
+                .map_or(0.0, |span| span.pad_x)
+        };
         let mut buf = [0u8; 4];
-        let w = match object {
-            Some(object) if ch == OBJECT_CHAR && !object.is_break() => {
-                span.map_or(0.0, |span| span_object_width(&measure, span))
+        let w = if hidden {
+            0.0
+        } else {
+            match object {
+                Some(object) if ch == OBJECT_CHAR && !object.is_break() => {
+                    span.map_or(0.0, |span| span_object_width(&measure, span))
+                }
+                Some(object) if object.is_break() => 0.0,
+                _ => fonts.measure(font, ch.encode_utf8(&mut buf)),
             }
-            Some(object) if object.is_break() => 0.0,
-            _ => fonts.measure(font, ch.encode_utf8(&mut buf)),
         };
         if x < acc + lead + w * 0.5 {
             break;
@@ -451,6 +550,9 @@ pub(crate) fn span_piece(
     lo: usize,
     hi: usize,
 ) -> (f32, f32, f32) {
+    if span.hidden {
+        return (0.0, 0.0, 0.0);
+    }
     let lead = if lo == span.range.start {
         span.pad_x
     } else {

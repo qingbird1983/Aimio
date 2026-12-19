@@ -167,6 +167,60 @@ fn inline_styles_and_line_box_follow_preview() {
 }
 
 #[test]
+fn inline_html_kbd_sub_sup_render_like_preview() {
+    let markdown = "H<sub>2</sub>O x<sup>2</sup> 按键 <kbd>Ctrl</kbd> 结束\n";
+    let (mut harness, root) = open_document("align-html", markdown);
+    unlock(&mut harness);
+    let style = harness.app.reading_style(false);
+    let typo = style.typo;
+    let colors = style.colors;
+    let state = &harness.app.rich_editor;
+    let (_, para) = find(&state.blocks, |b| b.text.contains("Ctrl"));
+    let layout = &state.cache.get(&para.key).unwrap().layout;
+    let text = &para.text;
+    let hidden: Vec<_> = layout.spans.iter().filter(|span| span.hidden).collect();
+    assert_eq!(hidden.len(), 6, "six kbd/sub/sup tag objects hidden");
+    assert!(
+        hidden.iter().all(|span| span.object.is_some()),
+        "tag objects stay in model for roundtrip"
+    );
+    let sub = span(layout, text, "2");
+    assert!((sub.font.size - typo.body.size * 0.72).abs() < 0.01);
+    assert!((sub.shift - 0.18 * typo.body.size).abs() < 0.01);
+    let sup_span = layout
+        .spans
+        .iter()
+        .find(|s| !s.hidden && &text[s.range.clone()] == "2" && s.shift < 0.0)
+        .expect("superscript span");
+    assert!((sup_span.shift + 0.35 * typo.body.size).abs() < 0.01);
+    let kbd = span(layout, text, "Ctrl");
+    assert!((kbd.font.size - typo.body.size * 0.84).abs() < 0.01);
+    assert_eq!(kbd.font.weight.0, 500);
+    assert_eq!(kbd.color, colors.inline_text);
+    assert_eq!(kbd.bg, Some(colors.code_header_fill));
+    assert_eq!(kbd.border, Some((colors.code_border, 1.0)));
+    // 标签零宽：整行宽度等于可见文本宽度之和（不含 6 个隐藏标签）。
+    let fonts = cpui::FontSystem::new(&crate::preview::fonts::document_fonts()).expect("fonts");
+    let measure = |font: cpui::Font, s: &str| fonts.measure(font, s);
+    let line = &layout.lines[0];
+    let with_tags =
+        super::layout_inline::measure_range(&measure, &layout.spans, text, line.range.clone());
+    let sum: f32 = layout
+        .spans
+        .iter()
+        .filter(|s| !s.hidden)
+        .map(|s| {
+            super::layout_inline::measure_range(&measure, &layout.spans, text, s.range.clone())
+        })
+        .sum();
+    assert!(
+        (with_tags - sum).abs() < 0.5,
+        "hidden tags contribute zero width ({with_tags} vs {sum})"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn callout_card_and_quote_bar_geometry() {
     let markdown = "> 引用文本\n\n> [!TIP]\n> 提示内容\n";
     let (mut harness, root) = open_document("align-callout", markdown);

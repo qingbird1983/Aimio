@@ -14,6 +14,7 @@ mod display;
 mod display_meta;
 mod geometry;
 mod image;
+mod inline_html;
 mod input;
 mod layout;
 mod layout_code;

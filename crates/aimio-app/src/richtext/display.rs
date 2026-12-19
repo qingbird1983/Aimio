@@ -8,9 +8,7 @@ use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
-use aimio_richtext::{
-    Align, Block, BlockId, BlockKind, InlineObject, OBJECT_CHAR, PlacePath, RichDoc, RichText, Run,
-};
+use aimio_richtext::{Align, Block, BlockId, BlockKind, OBJECT_CHAR, PlacePath, RichDoc, Run};
 
 use crate::preview::document_theme::CalloutKind;
 
@@ -37,15 +35,11 @@ pub(crate) enum DisplayKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum SourceKind {
     Math,
+    Image,
     Html,
 }
 
-/// 独占段落图片（与预览块级图片同口径：整段仅一个 Image/可解析的 ImageRef 对象）。
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct ImageMeta {
-    pub(crate) url: String,
-    pub(crate) alt: String,
-}
+pub(crate) use super::display_meta::ImageMeta;
 
 /// 表格单元格元信息（展示项与表格块 id 对应；用于网格布局/绘制与行列表项）。
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -198,7 +192,7 @@ fn walk(
             item.text = block.text.text.clone();
             item.runs = block.text.runs.clone();
             fill(&mut item, &ctx, ctx.marker.clone(), meta);
-            item.image = image_meta(&block.text, &meta.definitions);
+            item.image = super::display_meta::image_meta(&block.text, &meta.definitions);
             stamp(&mut item);
             out.push(item);
         }
@@ -220,6 +214,19 @@ fn walk(
                 true,
             );
             item.text = tex.clone();
+            fill(&mut item, &ctx, ctx.marker.clone(), meta);
+            stamp(&mut item);
+            out.push(item);
+        }
+        BlockKind::Image { source } => {
+            let mut item = empty_block(
+                DisplayKind::Source(SourceKind::Image),
+                top,
+                leaf(indices, PlacePath::Text),
+                true,
+            );
+            item.text = source.clone();
+            item.image = super::display_meta::image_source_meta(source, &meta.definitions);
             fill(&mut item, &ctx, ctx.marker.clone(), meta);
             stamp(&mut item);
             out.push(item);
@@ -488,37 +495,6 @@ fn empty_block(kind: DisplayKind, id: BlockId, path: PlacePath, editable: bool) 
         footnote_refs: HashMap::new(),
         key: 0,
         rev: 0,
-    }
-}
-
-/// 整段仅一个行内图片对象（或可解析定义的引用图）时返回图片元信息。
-fn image_meta(text: &RichText, defs: &HashMap<String, String>) -> Option<ImageMeta> {
-    if !text.text.starts_with(OBJECT_CHAR) || text.text.chars().count() != 1 {
-        return None;
-    }
-    let run = text.runs.iter().find(|run| {
-        matches!(
-            run.marks.inline,
-            Some(InlineObject::Image { .. } | InlineObject::ImageRef { .. })
-        )
-    })?;
-    match &run.marks.inline {
-        Some(InlineObject::Image { url, alt, .. }) => Some(ImageMeta {
-            url: url.clone(),
-            alt: alt.clone(),
-        }),
-        Some(InlineObject::ImageRef {
-            identifier, alt, ..
-        }) => {
-            let url = defs
-                .get(&super::display_meta::normalize_label(identifier))?
-                .clone();
-            Some(ImageMeta {
-                url,
-                alt: alt.clone(),
-            })
-        }
-        _ => None,
     }
 }
 

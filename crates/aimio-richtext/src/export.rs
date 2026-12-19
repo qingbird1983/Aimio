@@ -60,6 +60,12 @@ pub fn serialize_block(block: &Block, eol: Eol) -> Result<String, ExportError> {
             rows,
         } => serialize_table(align, header, rows, eol),
         BlockKind::MathBlock { tex } => Ok(format!("$${nl}{tex}{nl}$$")),
+        BlockKind::Image { source } => {
+            if source.trim().is_empty() {
+                return Err(ExportError::new("image source is empty"));
+            }
+            Ok(source.clone())
+        }
         BlockKind::HtmlBlock { raw }
         | BlockKind::Frontmatter { raw }
         | BlockKind::Definition { raw }

@@ -327,9 +327,16 @@ fn layout_block(
         DisplayKind::Code => {
             layout_code::layout_code(block, base, avail, fonts, style, background, preview)
         }
-        DisplayKind::Source(kind) => {
-            layout_code::layout_source(block, kind, base, avail, fonts, style, preview)
-        }
+        DisplayKind::Source(kind) => layout_code::layout_source(
+            block,
+            kind,
+            base,
+            avail,
+            fonts,
+            style,
+            preview,
+            image_visual,
+        ),
         DisplayKind::TableCell => {
             let (cell_x, cell_w) = cell.unwrap_or((base, avail));
             let spec = typo.table;

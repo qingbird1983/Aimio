@@ -112,6 +112,10 @@ pub enum BlockKind {
     MathBlock {
         tex: String,
     },
+    /// 独占图片段落的可编辑 Markdown 源码（`![alt](url)` 等；解析预览在 UI 层）。
+    Image {
+        source: String,
+    },
     HtmlBlock {
         raw: String,
     },
@@ -191,6 +195,7 @@ impl Block {
 pub(crate) fn source_text(block: &Block) -> Option<&str> {
     match &block.kind {
         BlockKind::MathBlock { tex } => Some(tex),
+        BlockKind::Image { source } => Some(source),
         BlockKind::HtmlBlock { raw }
         | BlockKind::Frontmatter { raw }
         | BlockKind::Definition { raw }
@@ -202,6 +207,7 @@ pub(crate) fn source_text(block: &Block) -> Option<&str> {
 pub(crate) fn source_text_mut(block: &mut Block) -> Option<&mut String> {
     match &mut block.kind {
         BlockKind::MathBlock { tex } => Some(tex),
+        BlockKind::Image { source } => Some(source),
         BlockKind::HtmlBlock { raw }
         | BlockKind::Frontmatter { raw }
         | BlockKind::Definition { raw }

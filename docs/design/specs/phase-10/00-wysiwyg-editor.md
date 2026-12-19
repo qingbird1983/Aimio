@@ -122,6 +122,7 @@ pub enum BlockKind {
     CodeBlock { lang: Option<String> },                                // 文本存 Block.text（源码框 + 高亮）
     Table { align: Vec<Align>, header: Vec<RichText>, rows: Vec<Vec<RichText>> }, // GFM，无合并格
     MathBlock { tex: String },                                         // 源码框 + 预览
+    Image { source: String },                                          // 独占图片源码框 + 预览
     HtmlBlock { raw: String },                                         // 源码框 + 预览
     ThematicBreak,
     FootnoteDefinition { identifier: String, label: Option<String> },
@@ -272,7 +273,7 @@ pub struct DocSelection { pub anchor: DocPos, pub caret: DocPos } // 按文档�
 | 代码块 | 等宽源码框（边框/圆角/底色）；语言标题在 36z 标题栏（含分割线）可改；Enter 换行/Tab 缩进 | 复用 `preview/code` 视觉与 `preview/highlight` 词法着色；行号/折行按钮/阴影首期简化（W4 定） |
 | 表格 | 单元格富文本直接编辑；同一行共享行顶、行等高、按 GFM 列对齐绘制/命中；当前单元格光标/选区；Tab/Shift+Tab 导航、Enter 下行；右键行列增删/对齐 | 复用 `TableSpec`（内边距/最小行高/表头字重/边框色）；列宽编辑页均分（预览为权重列宽，宽表不横滚）；无合并格/底色 |
 | 公式/Mermaid/HTML | 块级：源码框编辑 + 下方（或上方）现有渲染预览；行内公式：胶囊显示，右键 TeX 面板编辑 | 复用 `preview/math`/`mermaid`/`html` 解析渲染与缓存；HTML 预览为纯文本 |
-| 图片/脚注 | 独占段落图片复用 `md_image` 解码/缓存：位图经内容层 `custom_area`+`App::paint` 叠加绘制（圆角/指针穿透），SVG 画布内矢量绘制，加载中/失败/远程占位卡 + alt 题注；行内图片仍为胶囊，右键面板改 alt/url；脚注引用上标、定义块保真 | 复用 `md_image`/`footnote` 规格；远程图片在编辑页不加载 |
+| 图片/脚注 | 独占图片块为可编辑 Markdown 源码框（`![alt](url)`，fallback 卡片）+ 下方图片预览（复用 `md_image` 解码/缓存：位图经内容层叠加、SVG 画布内矢量、占位卡 + alt 题注）；行内图片仍为胶囊，右键面板改 alt/url；脚注引用上标、定义块保真 | 复用 `md_image`/`footnote` 规格；远程图片在编辑页不加载 |
 | frontmatter/定义/raw | 顶部 YAML 源框/折叠源行（保留原文）；不显示为正文 | 原样保留与源区间补丁；属性面板不做 |
 
 - 亮暗主题、字号/行高/正文列宽四档沿用阅读偏好；页边距/正文列居中沿用 `reading_geometry` 的
@@ -479,7 +480,8 @@ pub struct DocSelection { pub anchor: DocPos, pub caret: DocPos } // 按文档�
     缩进/引用续段、块类型转换、空选区 pending marks、查找替换仍顺延。
 - **W5（2026-12-19，自动化通过）**：表格行分组 `ys`+列对齐 `Line.x`+`TableSpec`、任务/圆点/代码卡/页首尾对齐预览；独占段落图片复用 `md_image` 位图经 `custom_area`+`App::paint` 叠加（`image.rs`/`paint_layer.rs`）；≥512KB 离屏估算降级与 200KB/1MB 基准（`perf.rs`/`xtask`）；`tests_w5` 4 测 + 无障碍；详见 `report.md`。
 - **W6（2026-12-19，自动化通过，待验收）**：编辑页逐块排版与预览自研渲染对齐——`display_meta.rs`/`boxes.rs`/`layout_code.rs`/`paint_code.rs`/`paint_table.rs` 拆分；表格按内容权重列宽+行等高垂直居中+圆角外框/表头/网格线，块外间距 `block_spacing` 同口径；行内样式/行盒基线/折行复用 `preview::inline_text::wrap_styled`；代码卡行号/pill、callout 卡片/引用竖线、列表层级/任务框、脚注上标编号+回链、frontmatter 摘要；`tests_align` 4 测。
-- **W6 边界**：行内 HTML（`<kbd>/<sub>/<sup>`）仍原子胶囊；行内公式/图片仍胶囊；HTML 块为源码框+纯文本预览；宽表 >5 列按最小列宽延伸但无横向滚动裁切；图片无阴影；frontmatter 仅摘要行；Mermaid/Math 失败提示近似。
+- **W6 边界**：行内其他 HTML 仍原子胶囊；行内公式/图片仍胶囊；HTML 块为源码框+纯文本预览；宽表 >5 列按最小列宽延伸但无横向滚动裁切；图片无阴影；frontmatter 仅摘要行；Math 失败仅源码卡。
+- **W7（2026-12-19，自动化通过，待验收）**：独占图片块导入为 `BlockKind::Image { source }`（可编辑 Markdown 源码框 fallback 卡片）+ 下方 `md_image` 预览/题注（行内图片仍胶囊、右键 alt/url）；行内 HTML `<kbd>/<sub>/<sup>` 在编辑页隐藏标签并同预览样式渲染（`inline_html.rs`）；Mermaid 失败预览补 `⚠` 错误行；新增 `tests/image_source.rs` 2 测与 `tests_align` inline HTML 断言。
 
 ## 12. 取舍与已知限制
 

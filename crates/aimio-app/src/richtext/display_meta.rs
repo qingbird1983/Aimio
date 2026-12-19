@@ -2,7 +2,8 @@
 
 use std::collections::HashMap;
 
-use aimio_richtext::{Block, BlockKind, InlineObject, RichDoc, RichText};
+use aimio_md::{Document, NodeKind};
+use aimio_richtext::{Block, BlockKind, InlineObject, OBJECT_CHAR, RichDoc, RichText};
 
 use crate::preview::callout::{default_title, parse_callout_head};
 use crate::preview::document_theme::CalloutKind;
@@ -112,6 +113,76 @@ fn definition_url(after: &str) -> Option<String> {
         .next()
         .filter(|token| !token.is_empty())
         .map(str::to_owned)
+}
+
+/// 独占段落图片（与预览块级图片同口径：整段仅一个 Image/可解析的 ImageRef 对象）。
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct ImageMeta {
+    pub(crate) url: String,
+    pub(crate) alt: String,
+}
+
+/// 解析独占图片源码块为预览所需的图片元信息：仅接受整段恰好一张图片（含可解析引用图），
+/// 其余（编辑中/无效源码）无预览。
+pub(crate) fn image_source_meta(source: &str, defs: &HashMap<String, String>) -> Option<ImageMeta> {
+    if source.trim().is_empty() {
+        return None;
+    }
+    let doc = Document::parse(source).ok()?;
+    let blocks = doc.blocks();
+    if blocks.len() != 1 || !matches!(blocks[0].kind(), NodeKind::Paragraph) {
+        return None;
+    }
+    let mut children = blocks[0].children().iter();
+    let only = children.next()?;
+    if children.next().is_some() {
+        return None;
+    }
+    match only.kind() {
+        NodeKind::Image { alt, url, .. } => Some(ImageMeta {
+            url: url.clone(),
+            alt: alt.clone(),
+        }),
+        NodeKind::ImageReference {
+            identifier, alt, ..
+        } => {
+            let url = defs.get(&normalize_label(identifier))?.clone();
+            Some(ImageMeta {
+                url,
+                alt: alt.clone(),
+            })
+        }
+        _ => None,
+    }
+}
+
+/// 整段仅一个行内图片对象（或可解析定义的引用图）时返回图片元信息。
+pub(crate) fn image_meta(text: &RichText, defs: &HashMap<String, String>) -> Option<ImageMeta> {
+    if !text.text.starts_with(OBJECT_CHAR) || text.text.chars().count() != 1 {
+        return None;
+    }
+    let run = text.runs.iter().find(|run| {
+        matches!(
+            run.marks.inline,
+            Some(InlineObject::Image { .. } | InlineObject::ImageRef { .. })
+        )
+    })?;
+    match &run.marks.inline {
+        Some(InlineObject::Image { url, alt, .. }) => Some(ImageMeta {
+            url: url.clone(),
+            alt: alt.clone(),
+        }),
+        Some(InlineObject::ImageRef {
+            identifier, alt, ..
+        }) => {
+            let url = defs.get(&normalize_label(identifier))?.clone();
+            Some(ImageMeta {
+                url,
+                alt: alt.clone(),
+            })
+        }
+        _ => None,
+    }
 }
 
 /// callout 头行（`[!NOTE] 可选标题`）→ 类型与显示标题（缺省类型名走 i18n）。

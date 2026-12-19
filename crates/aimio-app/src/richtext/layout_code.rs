@@ -34,6 +34,8 @@ fn code_span(
         object: None,
         object_text: None,
         shift: 0.0,
+        border: None,
+        hidden: false,
         own_baseline: own,
         x_height,
     }
@@ -125,23 +127,52 @@ pub(crate) fn layout_code(
     let top_pad = header_h + spec.body_pad_top;
     let card_h = header_h + spec.body_pad_top + content_h + spec.code_bottom;
     let mut preview_h = 0.0f32;
+    let mut preview_text = String::new();
+    let mut preview_spans = Vec::new();
+    let mut preview_lines = Vec::new();
+    let mut preview_line_h = 0.0f32;
+    let mut preview_baseline = 0.0f32;
+    let mut preview_glyph_top = 0.0f32;
+    let mut preview_glyph_h = 0.0f32;
+    let mut preview_gap = 0.0f32;
     if is_mermaid(block.code_lang.as_deref()) {
         let mut caches = preview.borrow_mut();
         let pad = 18.0 * (typo.body.size / 16.0);
-        preview_h = crate::preview::mermaid::layout_preview(
-            &mut caches.mermaid,
-            &block.text,
-            style,
-            card_w,
-            background,
-            fonts,
-        )
-        .map(|layout| layout.canvas_size().1 + pad * 2.0)
-        .unwrap_or(0.0);
+        match caches
+            .mermaid
+            .layout(&block.text, style, card_w, background, fonts)
+        {
+            Ok(layout) => preview_h = layout.canvas_size().1 + pad * 2.0,
+            Err(error) => {
+                // 失败回退与预览同口径：`⚠ 错误` 行（源码卡本身即上方可编辑源码框）。
+                preview_text = format!("⚠ {}", crate::preview::mermaid::error_message(&error));
+                let size = typo.body.size;
+                let line_h = typo.body.line_height;
+                let font = Font::ui(size);
+                preview_spans.push(code_span(
+                    0..preview_text.len(),
+                    font,
+                    colors.caption,
+                    fonts,
+                ));
+                preview_lines = wrap_text(fonts, &preview_text, &preview_spans, card_w, line_h);
+                preview_h = preview_lines.len() as f32 * line_h;
+                let cap = base_layout(style, fonts, size, line_h);
+                preview_line_h = line_h;
+                preview_baseline = cap.baseline;
+                preview_glyph_top = cap.glyph_top;
+                preview_glyph_h = cap.glyph_h;
+                preview_gap = 8.0 * (typo.body.size / 16.0);
+            }
+        }
     }
-    let preview_top = if preview_h > 0.0 { card_h } else { 0.0 };
+    let preview_top = if preview_h > 0.0 {
+        card_h + preview_gap
+    } else {
+        0.0
+    };
     let mut layout = base_layout(style, fonts, spec.size, spec.line_height);
-    layout.height = card_h + preview_h;
+    layout.height = card_h + preview_gap + preview_h;
     layout.top_pad = top_pad;
     layout.text_x = base_x + spec.code_left;
     layout.inner_w = wrap_w;
@@ -155,11 +186,19 @@ pub(crate) fn layout_code(
     layout.code_numbers = show_numbers;
     layout.preview_h = preview_h;
     layout.preview_top = preview_top;
+    layout.preview_text = preview_text;
+    layout.preview_spans = preview_spans;
+    layout.preview_lines = preview_lines;
+    layout.preview_line_h = preview_line_h;
+    layout.preview_baseline = preview_baseline;
+    layout.preview_glyph_top = preview_glyph_top;
+    layout.preview_glyph_h = preview_glyph_h;
     layout
 }
 
 /// 源码框（公式/HTML）：按 `preview/code.rs::render_fallback` 卡片规格（圆角 8z、
 /// 内边距 20z/16z、mono 14z/22z）+ 下方预览区（公式 pad_y、Mermaid 18z、HTML 纯文本）。
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn layout_source(
     block: &DisplayBlock,
     kind: SourceKind,
@@ -168,6 +207,7 @@ pub(crate) fn layout_source(
     fonts: &FontSystem,
     style: &ReadingStyle,
     preview: &RefCell<PreviewCaches>,
+    image_visual: Option<&super::image::ImageVisual>,
 ) -> BlockLayout {
     let typo = style.typo;
     let colors = style.colors;
@@ -194,6 +234,7 @@ pub(crate) fn layout_source(
     let mut preview_baseline = 0.0f32;
     let mut preview_glyph_top = 0.0f32;
     let mut preview_glyph_h = 0.0f32;
+    let mut preview_image = None;
     match kind {
         SourceKind::Math => {
             let math_spec = typo.math;
@@ -206,6 +247,20 @@ pub(crate) fn layout_source(
                 fonts,
             ) {
                 preview_h = math.asc + math.desc + math_spec.pad_y * 2.0;
+            }
+        }
+        SourceKind::Image => {
+            if let Some(meta) = &block.image {
+                let geo = super::image::image_geometry(
+                    image_visual,
+                    base_x,
+                    base_x + card_w,
+                    &meta.alt,
+                    fonts,
+                    style,
+                );
+                preview_h = geo.total_h;
+                preview_image = Some(geo.image);
             }
         }
         SourceKind::Html => {
@@ -226,7 +281,7 @@ pub(crate) fn layout_source(
         }
     }
     let z = (typo.body.size / 16.0).max(0.75);
-    let gap = if preview_h > 0.0 && matches!(kind, SourceKind::Html) {
+    let gap = if preview_h > 0.0 && matches!(kind, SourceKind::Html | SourceKind::Image) {
         8.0 * z
     } else {
         0.0
@@ -253,5 +308,12 @@ pub(crate) fn layout_source(
     layout.preview_baseline = preview_baseline;
     layout.preview_glyph_top = preview_glyph_top;
     layout.preview_glyph_h = preview_glyph_h;
+    if let Some(mut img) = preview_image {
+        img.y += preview_top;
+        if let Some(caption) = &mut img.caption {
+            caption.y += preview_top;
+        }
+        layout.image = Some(img);
+    }
     layout
 }

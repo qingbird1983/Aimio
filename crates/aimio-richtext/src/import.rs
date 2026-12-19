@@ -27,11 +27,20 @@ fn convert_block(
     let id = *next_id;
     *next_id += 1;
     let (kind, text, children) = match node.kind() {
-        NodeKind::Paragraph => (
-            BlockKind::Paragraph,
-            inline_children(node, doc, Marks::default()),
-            Vec::new(),
-        ),
+        NodeKind::Paragraph => match single_image_child(node) {
+            true => (
+                BlockKind::Image {
+                    source: raw_slice(doc, node),
+                },
+                RichText::default(),
+                Vec::new(),
+            ),
+            false => (
+                BlockKind::Paragraph,
+                inline_children(node, doc, Marks::default()),
+                Vec::new(),
+            ),
+        },
         NodeKind::Heading { depth } => (
             BlockKind::Heading { level: *depth },
             inline_children(node, doc, Marks::default()),
@@ -149,6 +158,21 @@ fn raw_slice(doc: &Document, node: &Node) -> String {
         .get(node.range())
         .unwrap_or_default()
         .to_owned()
+}
+
+/// 段落仅含单个图片/图片引用节点 → 视为独占图片块（可编辑源码）。
+fn single_image_child(node: &Node) -> bool {
+    let mut children = node.children().iter();
+    let Some(only) = children.next() else {
+        return false;
+    };
+    if children.next().is_some() {
+        return false;
+    }
+    matches!(
+        only.kind(),
+        NodeKind::Image { .. } | NodeKind::ImageReference { .. }
+    )
 }
 
 fn convert_table(align: &[MdAlign], node: &Node, doc: &Document) -> BlockKind {

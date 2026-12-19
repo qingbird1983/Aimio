@@ -118,6 +118,7 @@ fn check_block(block: &Block, ids: &mut HashSet<BlockId>, path: &str) -> Result<
             }
         }
         BlockKind::MathBlock { .. }
+        | BlockKind::Image { .. }
         | BlockKind::HtmlBlock { .. }
         | BlockKind::ThematicBreak
         | BlockKind::Frontmatter { .. }

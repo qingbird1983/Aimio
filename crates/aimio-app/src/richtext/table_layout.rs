@@ -152,6 +152,7 @@ fn top_spacing(block: &DisplayBlock, typo: &Typography) -> (f32, f32) {
         }
         DisplayKind::TableCell => (22.0 * z, 22.0 * z),
         DisplayKind::CalloutHead => (16.0 * z, 24.0 * z),
+        DisplayKind::Source(super::display::SourceKind::Image) => (16.0 * z, 18.0 * z),
         _ if block.image.is_some() => (16.0 * z, 18.0 * z),
         _ => (typo.block_gap, typo.block_gap),
     }
