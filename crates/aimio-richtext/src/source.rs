@@ -5,6 +5,46 @@ use std::ops::Range;
 use crate::edit::{EditError, EditKind, EditPlan, finish_plan, validate_pos, validate_selection};
 use crate::model::*;
 
+/// 按块 id 定位任意（顶层或嵌套）块：返回 `(顶层块 id, 从顶层到该块子索引路径)`。
+pub(crate) fn locate_block(doc: &RichDoc, id: BlockId) -> Option<(BlockId, Vec<u32>)> {
+    fn search(blocks: &[Block], id: BlockId, indices: &mut Vec<u32>) -> bool {
+        for (index, block) in blocks.iter().enumerate() {
+            indices.push(index as u32);
+            if block.id == id || search(&block.children, id, indices) {
+                return true;
+            }
+            indices.pop();
+        }
+        false
+    }
+    for top in &doc.blocks {
+        if top.id == id {
+            return Some((top.id, Vec::new()));
+        }
+        let mut indices = Vec::new();
+        if search(&top.children, id, &mut indices) {
+            return Some((top.id, indices));
+        }
+    }
+    None
+}
+
+/// 位置是否指向源码框块的源字符串（路径终点为 `Text` 且该块带可编辑源码）。
+pub(crate) fn source_text_at<'a>(doc: &'a RichDoc, pos: &DocPos) -> Option<&'a str> {
+    let mut block = doc.find_block(pos.block)?;
+    let mut path = &pos.path;
+    loop {
+        match path {
+            PlacePath::Text => return source_text(block),
+            PlacePath::Cell(_) => return None,
+            PlacePath::Child(index, rest) => {
+                block = block.children.get(*index as usize)?;
+                path = rest;
+            }
+        }
+    }
+}
+
 fn object_run_at(text: &RichText, offset: usize) -> Option<Range<usize>> {
     let find = |start: bool| {
         text.runs.iter().find_map(|run| {
@@ -130,6 +170,8 @@ pub fn set_source_block(
         return Err(EditError::InvalidText("text contains U+FFFC".into()));
     }
     let mut work = doc.clone();
+    let (top, indices) = locate_block(&work, block_id)
+        .ok_or_else(|| EditError::InvalidPosition(format!("unknown block id {block_id}")))?;
     let block = work
         .find_block_mut(block_id)
         .ok_or_else(|| EditError::InvalidPosition(format!("unknown block id {block_id}")))?;
@@ -141,8 +183,8 @@ pub fn set_source_block(
         work,
         kind,
         DocSelection::caret(DocPos {
-            block: block_id,
-            path: PlacePath::Text,
+            block: top,
+            path: path_from_indices(&indices, PlacePath::Text),
             offset,
         }),
     )

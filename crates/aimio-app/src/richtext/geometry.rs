@@ -130,14 +130,14 @@ pub(crate) fn hit_pos(state: &RichEditorState, fonts: &FontSystem, x: f32, y: f3
         .min(state.blocks.len() - 1);
     // 表格单元格扁平堆叠：按 x 在同表格同行里选列（ys 同行共享行顶）。
     if let Some(meta) = state.blocks[picked].table.as_ref() {
-        let table_id = state.blocks[picked].id;
+        let table_id = state.blocks[picked].own_id;
         let row = meta.row;
         let mut best: Option<(f32, usize)> = None;
         for (index, block) in state.blocks.iter().enumerate() {
             let Some(cell) = &block.table else {
                 continue;
             };
-            if block.id != table_id || cell.row != row {
+            if block.own_id != table_id || cell.row != row {
                 continue;
             }
             let Some(cached) = state.cache.get(&block.key) else {
@@ -233,7 +233,7 @@ pub(crate) fn block_selection(state: &RichEditorState, index: usize) -> Option<R
     if from < to { Some(from..to) } else { None }
 }
 
-/// 当前光标所在表格单元格元信息：(表格块 id, row, col, cols)。
+/// 当前光标所在表格单元格元信息：(表格块自身 id, row, col, cols)。
 pub(crate) fn current_table_cell(
     state: &RichEditorState,
     pos: &DocPos,
@@ -241,10 +241,10 @@ pub(crate) fn current_table_cell(
     let index = find_display_block(state, pos)?;
     let block = state.blocks.get(index)?;
     let meta = block.table.as_ref()?;
-    Some((block.id, meta.row, meta.col, meta.cols))
+    Some((block.own_id, meta.row, meta.col, meta.cols))
 }
 
-/// 选区覆盖的可见模型文本（按展示项；含表格单元格与源码框，叶间以 `\n` 连接）。
+/// 选区覆盖的可见模型文本（按展示项；行内对象转可读 Markdown，叶块间以空行分隔）。
 pub(crate) fn selection_text_state(
     state: &RichEditorState,
     selection: &aimio_richtext::DocSelection,
@@ -284,11 +284,70 @@ pub(crate) fn selection_text_state(
         } else {
             block.text.len()
         };
-        if from < to
-            && let Some(slice) = block.text.get(from..to)
-        {
-            parts.push(slice.to_owned());
+        if from < to {
+            parts.push(selected_markdown(&block.text, &block.runs, from, to));
         }
     }
-    parts.join("\n")
+    parts.join("\n\n")
+}
+
+/// 文本切片按行内对象序列化为可读 Markdown（对象占位 `U+FFFC` 不外露）。
+fn selected_markdown(text: &str, runs: &[aimio_richtext::Run], from: usize, to: usize) -> String {
+    if runs.is_empty() {
+        return text.get(from..to).unwrap_or_default().to_owned();
+    }
+    let mut out = String::new();
+    for run in runs {
+        let lo = from.max(run.range.start);
+        let hi = to.min(run.range.end);
+        if lo >= hi {
+            continue;
+        }
+        if let Some(object) = &run.marks.inline {
+            if lo == run.range.start && hi == run.range.end {
+                out.push_str(&object_markdown(object));
+            }
+            continue;
+        }
+        if let Some(slice) = text.get(lo..hi) {
+            out.push_str(slice);
+        }
+    }
+    out
+}
+
+fn object_markdown(object: &aimio_richtext::InlineObject) -> String {
+    use aimio_richtext::InlineObject;
+    match object {
+        InlineObject::Math(tex) => format!("${tex}$"),
+        InlineObject::Image { url, alt, title } => {
+            let alt = escape_link_text(alt);
+            match title {
+                Some(title) if !title.is_empty() => {
+                    format!("![{alt}]({url} \"{}\")", title.replace('"', "\\\""))
+                }
+                _ => format!("![{alt}]({url})"),
+            }
+        }
+        InlineObject::ImageRef {
+            identifier,
+            label,
+            alt,
+        } => format!(
+            "![{}][{}]",
+            escape_link_text(alt),
+            label.as_deref().unwrap_or(identifier)
+        ),
+        InlineObject::FootnoteRef { identifier, label } => {
+            format!("[^{}]", label.as_deref().unwrap_or(identifier))
+        }
+        InlineObject::RawHtml { raw } => raw.clone(),
+        InlineObject::Break { .. } => "\n".to_owned(),
+    }
+}
+
+fn escape_link_text(text: &str) -> String {
+    text.replace('\\', "\\\\")
+        .replace('[', "\\[")
+        .replace(']', "\\]")
 }

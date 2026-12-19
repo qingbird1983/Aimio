@@ -53,8 +53,12 @@ pub(crate) fn remove_workspace(app: &mut App, root: &PathBuf) {
         .workspaces
         .retain(|entry| Path::new(entry) != root.as_path());
     app.scanned.retain(|(entry, _)| entry != root.as_path());
-    // 扫描树变了：可见树与派生缓存按代次重建（无后续 rescan 也要立即失效）。
+    // 扫描树变了：可见树与派生缓存按代次重建（无后续 rescan 也要立即失效）；
+    // 在途扫描作废（代次递增 + 丢通道），避免旧结果落地把已移除工作区写回。
+    app.scan_generation += 1;
     app.scan_epoch += 1;
+    app.scan_rx = None;
+    app.scan_pending = false;
     if app.active_workspace.as_ref() == Some(root) {
         app.active_workspace = app.workspaces.first().cloned();
     }
@@ -111,7 +115,11 @@ pub(crate) fn poll_scan(app: &mut App) {
         return;
     }
     if generation == app.scan_generation {
-        app.scanned = trees;
+        // 落地前按当前工作区过滤，杜绝已移除工作区经在途扫描复活。
+        app.scanned = trees
+            .into_iter()
+            .filter(|(root, _)| app.workspaces.contains(root))
+            .collect();
         // 新扫描树落地:文件夹卡的纸源缓存整体失效(gallery 按代次重建)。
         app.scan_epoch += 1;
     }
@@ -184,4 +192,62 @@ fn render_footer(app: &mut App, ui: &mut cpui::Ui<'_>) {
 /// 侧栏宽度钳位(拖宽边界;配置与运行时共用)。
 pub(crate) fn clamp_width(width: f32) -> f32 {
     width.clamp(SIDEBAR_WIDTH_MIN, SIDEBAR_WIDTH_MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::App;
+
+    #[test]
+    fn removing_workspace_drops_inflight_scan_and_filters_stale_result() {
+        let base = std::env::temp_dir().join(format!(
+            "aimio-scan-remove-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        let removed = base.join("removed");
+        let kept = base.join("kept");
+        std::fs::create_dir_all(&removed).unwrap();
+        std::fs::create_dir_all(&kept).unwrap();
+        std::fs::write(removed.join("a.md"), "a").unwrap();
+        std::fs::write(kept.join("b.md"), "b").unwrap();
+        let mut app = App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        app.workspaces = vec![removed.clone(), kept.clone()];
+        app.config.workspaces = vec![removed.display().to_string(), kept.display().to_string()];
+        app.scan_generation = 3;
+        let (stale_tx, stale_rx) = mpsc::channel();
+        app.scan_rx = Some(stale_rx);
+        remove_workspace(&mut app, &removed);
+        assert!(app.scan_rx.is_none(), "in-flight scan receiver dropped");
+        assert_eq!(app.scan_generation, 4, "generation invalidated");
+        assert!(
+            stale_tx.send((3, Vec::new())).is_err(),
+            "stale sender has no receiver"
+        );
+
+        // 即便旧结果以当前代次落地，也按当前工作区过滤掉已移除根。
+        let trees = vec![
+            (removed.clone(), workspace::scan(&removed)),
+            (kept.clone(), workspace::scan(&kept)),
+        ];
+        let (tx, rx) = mpsc::channel();
+        app.scan_rx = Some(rx);
+        tx.send((app.scan_generation, trees)).unwrap();
+        poll_scan(&mut app);
+        assert!(app.scan_rx.is_none());
+        assert_eq!(app.scanned.len(), 1);
+        assert_eq!(app.scanned[0].0, kept);
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

@@ -2,7 +2,7 @@
 
 use aimio_i18n::t;
 
-use crate::app::{App, Layout};
+use crate::app::{ActiveSurface, App, Layout, MainView};
 
 /// 离屏自检页 `wysiwyg`：文档就绪后自动解锁进入编辑页。
 pub(crate) fn poll_offscreen_unlock(app: &mut App) {
@@ -13,9 +13,13 @@ pub(crate) fn poll_offscreen_unlock(app: &mut App) {
 }
 
 impl App {
-    /// 当前是否处于解锁编辑页（`Layout::Preview && !page_locked`）。
+    /// 当前是否处于解锁编辑页且编辑页真的可见（文档内容表面 + Preview + 未锁；
+    /// 主页/设置/宫格时即便锁态残留也不算编辑页，审计 25·1）。
     pub(crate) fn is_editing_page(&self) -> bool {
-        self.layout == Layout::Preview && !self.page_locked
+        self.layout == Layout::Preview
+            && !self.page_locked
+            && self.main_view == MainView::Document
+            && self.active_surface() == ActiveSurface::LibraryContent
     }
 
     /// 切换布局三态（菜单/快捷键共用）：源码/分栏没有编辑态，离开 Preview 即回到锁住；

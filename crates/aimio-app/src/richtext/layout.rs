@@ -18,6 +18,28 @@ pub(crate) use layout_inline::{
     Line, OBJECT_PAD, StyleSpan, font_at, hit_line, line_for_offset, measure_range, object_label,
 };
 
+/// 首个 `range.end > at` 的 span 下标（按 range 有序；用于按行/范围局部扫描）。
+pub(crate) fn first_span_index(spans: &[StyleSpan], at: usize) -> usize {
+    let mut lo = 0usize;
+    let mut hi = spans.len();
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if spans[mid].range.end <= at {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+/// 与 `range` 相交的 span 连续切片（二分定位首尾，供折行/绘制/命中按行遍历）。
+pub(crate) fn spans_in_range(spans: &[StyleSpan], range: std::ops::Range<usize>) -> &[StyleSpan] {
+    let start = first_span_index(spans, range.start);
+    let end = spans.partition_point(|span| span.range.start < range.end);
+    if start < end { &spans[start..end] } else { &[] }
+}
+
 #[derive(Clone)]
 pub(crate) struct BlockLayout {
     /// 块自身高度（不含块外间距；块间距由 `table_layout::layout_positions` 计算）。
@@ -169,9 +191,9 @@ pub(crate) fn ensure_layout(
         } = state;
         let mut running_y = style.typo.page.top;
         for block in blocks.iter() {
-            let image_stamp = images.get(&block.key).map_or(0, image::ImageVisual::stamp);
+            let raw_image_stamp = images.get(&block.key).map_or(0, image::ImageVisual::stamp);
             let cell = block.table.as_ref().and_then(|meta| {
-                let metrics = table_metrics.get(&block.id)?;
+                let metrics = table_metrics.get(&block.own_id)?;
                 let col = meta.col.min(metrics.widths.len().saturating_sub(1));
                 let x = metrics.x
                     + metrics.widths[..col].iter().sum::<f32>()
@@ -200,6 +222,15 @@ pub(crate) fn ensure_layout(
             let in_view = running_y + estimated_h >= view_top - overscan
                 && running_y <= view_bottom + overscan;
             let want_real = !heavy || in_view || caret_block == Some(block.id);
+            // 离屏图片视觉状态已清（prepare_images 只保留视口附近）：保留缓存几何，
+            // 避免清除状态引起离屏块高度/后续 ys 漂移；滚回视口加载后再按真实尺寸重排。
+            let image_stamp = if raw_image_stamp == 0
+                && cached.is_some_and(|(_, _, _, _, cached_stamp, _)| cached_stamp != 0)
+            {
+                cached.map_or(0, |(_, _, _, _, cached_stamp, _)| cached_stamp)
+            } else {
+                raw_image_stamp
+            };
             let fresh = cached.is_some_and(
                 |(_, rev, cached_width, cached_cell, cached_stamp, estimated)| {
                     rev == block.rev
@@ -240,7 +271,7 @@ pub(crate) fn ensure_layout(
                     rev: block.rev,
                     width,
                     cell_w,
-                    image_stamp,
+                    image_stamp: raw_image_stamp,
                     estimated,
                     layout,
                 },

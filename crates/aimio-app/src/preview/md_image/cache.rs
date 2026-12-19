@@ -82,8 +82,11 @@ impl ImageCache {
         Self::default()
     }
 
-    /// 每帧开头推进渲染 pass（同帧内所有图片查询/插入共用同一 pass）。
+    /// 每帧开头推进渲染 pass（同帧内所有图片查询/插入共用同一 pass）；
+    /// 帧末/帧首统一收割在途解码并按预算淘汰上一帧活动集（同帧新条目不在插入时被挤掉）。
     pub(crate) fn begin_frame(&mut self) {
+        self.harvest_pending();
+        self.trim_active();
         self.pass = self.pass.wrapping_add(1);
     }
 
@@ -223,11 +226,10 @@ impl ImageCache {
         self.enforce_bounds();
     }
 
-    /// 淘汰顺序：先逐出本帧未访问的陈旧条目（条目数或字节超限时）；若本帧活动集
-    /// 本身超出字节预算/硬上限，再按 LRU 逐出活动条目（只剩一条时允许超预算独占）。
-    ///
-    /// 一帧可见 >16 张图时，若在插入第 17 张时按全量 LRU 淘汰会逐出后面尚未轮到的
-    /// 图片，整帧形成淘汰瀑布、每帧全部重新解码；活动集在字节预算内不按旧条数上限淘汰。
+    /// 淘汰顺序：插入/查询时只逐出旧 pass 的已完成条目（条目数或字节超限时），
+    /// 本帧新插入/访问的活动条目不参与逐出；帧首再由 [`Self::trim_active`] 按 LRU
+    /// 统一收回上一帧活动集（字节预算/活动上限），在途 Pending 不逐出（完成后再收，
+    /// 避免同帧/跨帧淘汰瀑布与 `spawn_load` 重复起线程）。
     fn enforce_bounds(&mut self) {
         loop {
             let over_entries = self.entries.len() > IMAGE_CACHE_MAX_ENTRIES;
@@ -238,7 +240,9 @@ impl ImageCache {
             let Some(oldest) = self
                 .entries
                 .iter()
-                .filter(|(_, cached)| cached.pass != self.pass)
+                .filter(|(_, cached)| {
+                    cached.pass != self.pass && !matches!(cached.slot, Slot::Pending(_))
+                })
                 .min_by_key(|(_, cached)| cached.tick)
                 .map(|(key, _)| key.clone())
             else {
@@ -248,6 +252,41 @@ impl ImageCache {
                 self.bytes = self.bytes.saturating_sub(removed.bytes);
             }
         }
+    }
+
+    /// 收割全部在途解码结果（帧首统一轮询，避免离屏 Pending 条目滞留结果通道）。
+    fn harvest_pending(&mut self) {
+        let mut delta: i64 = 0;
+        for entry in self.entries.values_mut() {
+            let harvested = match &mut entry.slot {
+                Slot::Pending(rx) => match rx.try_recv() {
+                    Ok(Ok(decoded)) => Some(Ok(decoded.into_content())),
+                    Ok(Err(error)) => Some(Err(error)),
+                    Err(TryRecvError::Empty) => None,
+                    Err(TryRecvError::Disconnected) => {
+                        Some(Err(ImageError::Decode("image decode interrupted".into())))
+                    }
+                },
+                Slot::Ready(_) => None,
+            };
+            let Some(result) = harvested else {
+                continue;
+            };
+            let bytes = result.as_ref().map_or(0, ImageContent::bytes);
+            delta += bytes as i64 - entry.bytes as i64;
+            entry.bytes = bytes;
+            entry.slot = Slot::Ready(result);
+        }
+        if delta < 0 {
+            self.bytes = self.bytes.saturating_sub((-delta) as usize);
+        } else if delta > 0 {
+            self.bytes = self.bytes.saturating_add(delta as usize);
+        }
+    }
+
+    /// 帧首收回上一帧活动集：按 LRU 逐出已完成条目直到字节预算与活动上限内；
+    /// 仍 Pending 的条目保留（完成收割后下一帧再收，避免重复起解码线程）。
+    fn trim_active(&mut self) {
         while self.entries.len() > 1
             && (self.bytes > IMAGE_CACHE_MAX_BYTES
                 || self.entries.len() > IMAGE_CACHE_MAX_ACTIVE_ENTRIES)
@@ -255,6 +294,7 @@ impl ImageCache {
             let Some(oldest) = self
                 .entries
                 .iter()
+                .filter(|(_, cached)| !matches!(cached.slot, Slot::Pending(_)))
                 .min_by_key(|(_, cached)| cached.tick)
                 .map(|(key, _)| key.clone())
             else {
@@ -342,7 +382,7 @@ mod tests {
     }
 
     #[test]
-    fn bytes_budget_still_evicts_within_one_frame() {
+    fn bytes_budget_evicts_within_one_frame_boundary() {
         let mut cache = ImageCache::new();
         cache.begin_frame();
         cache
@@ -351,12 +391,18 @@ mod tests {
         cache
             .sync_load("big2", 100, || Ok(fake_gif(IMAGE_CACHE_MAX_BYTES)))
             .expect("second");
+        // 同帧新插入条目不立即互斥；下一帧首统一按 LRU 收回预算。
+        cache.begin_frame();
         assert!(matches!(
             cache.lookup("big2", 100),
             CacheLookup::Ready(Ok(_))
         ));
         assert!(matches!(cache.lookup("big1", 100), CacheLookup::Miss));
-        assert_eq!(cache.len(), 1, "byte budget evicts oldest active entry");
+        assert_eq!(
+            cache.len(),
+            1,
+            "byte budget evicts oldest active entry at frame trim"
+        );
     }
 
     #[test]
@@ -365,6 +411,7 @@ mod tests {
         let big = || Ok(fake_gif(IMAGE_CACHE_MAX_BYTES + 1));
         cache.sync_load("big", 100, big).expect("big");
         cache.sync_load("small", 100, || Ok(tiny())).expect("small");
+        cache.begin_frame();
         assert!(
             matches!(cache.lookup("big", 100), CacheLookup::Miss),
             "over-budget entry yields to later image"
@@ -375,6 +422,7 @@ mod tests {
         ));
         // 再把超预算的图放回来：它会挤掉其他条目并独占缓存。
         cache.sync_load("big", 100, big).expect("big again");
+        cache.begin_frame();
         assert!(matches!(
             cache.lookup("big", 100),
             CacheLookup::Ready(Ok(_))
@@ -445,5 +493,58 @@ mod tests {
                 _ => panic!("unexpected decode state"),
             }
         }
+    }
+
+    #[test]
+    fn more_than_active_cap_in_one_frame_is_trimmed_only_at_next_frame() {
+        let mut cache = ImageCache::new();
+        cache.begin_frame();
+        for index in 0..(IMAGE_CACHE_MAX_ACTIVE_ENTRIES + 22) {
+            cache
+                .sync_load(&format!("img-{index}"), 100, || Ok(tiny()))
+                .expect("load");
+        }
+        assert_eq!(
+            cache.len(),
+            IMAGE_CACHE_MAX_ACTIVE_ENTRIES + 22,
+            "same-frame entries are not evicted during sequential inserts"
+        );
+        cache.begin_frame();
+        assert_eq!(
+            cache.len(),
+            IMAGE_CACHE_MAX_ACTIVE_ENTRIES,
+            "next frame trims active work set to hard cap"
+        );
+        assert!(matches!(
+            cache.lookup(&format!("img-{}", IMAGE_CACHE_MAX_ACTIVE_ENTRIES + 21), 100),
+            CacheLookup::Ready(Ok(_))
+        ));
+        assert!(matches!(cache.lookup("img-0", 100), CacheLookup::Miss));
+    }
+
+    #[test]
+    fn pending_entries_survive_frame_trim_until_completed() {
+        let mut cache = ImageCache::new();
+        cache.begin_frame();
+        let (result_tx, result_rx) = mpsc::channel();
+        cache.store(("slow.png".to_owned(), 100), Slot::Pending(result_rx), 0);
+        for _ in 0..3 {
+            cache.begin_frame();
+            assert!(matches!(
+                cache.lookup("slow.png", 100),
+                CacheLookup::Pending
+            ));
+            assert_eq!(
+                cache.len(),
+                1,
+                "pending entry must not be evicted into a respawn"
+            );
+        }
+        drop(result_tx);
+        cache.begin_frame();
+        assert!(matches!(
+            cache.lookup("slow.png", 100),
+            CacheLookup::Ready(Err(_))
+        ));
     }
 }

@@ -64,18 +64,25 @@ pub fn serialize_block(block: &Block, eol: Eol) -> Result<String, ExportError> {
             if source.trim().is_empty() {
                 return Err(ExportError::new("image source is empty"));
             }
-            Ok(source.clone())
+            Ok(trim_trailing_eol(source))
         }
         BlockKind::HtmlBlock { raw }
         | BlockKind::Frontmatter { raw }
         | BlockKind::Definition { raw }
-        | BlockKind::Raw { raw } => Ok(raw.clone()),
+        | BlockKind::Raw { raw } => Ok(trim_trailing_eol(raw)),
         BlockKind::ThematicBreak => Ok("---".to_owned()),
         BlockKind::FootnoteDefinition { identifier, label } => {
             let label = label.as_deref().unwrap_or(identifier);
             serialize_footnote(label, &block.children, eol)
         }
     }
+}
+
+/// 原样保留块的块尾换行只属于块间分隔（源字符串内部换行保留）：序列化去掉尾部 EOL，
+/// 避免源码框末尾回车向下一块前累积空行。
+fn trim_trailing_eol(raw: &str) -> String {
+    let end = raw.trim_end_matches(['\r', '\n']).len();
+    raw[..end].to_owned()
 }
 
 fn serialize_blocks(blocks: &[Block], eol: Eol) -> Result<String, ExportError> {

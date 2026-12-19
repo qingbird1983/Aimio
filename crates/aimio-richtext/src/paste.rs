@@ -105,6 +105,11 @@ pub(crate) fn paste_in_work(
             "multi-line paste inside a heading".into(),
         ));
     }
+    if matches!(target_kind, BlockKind::Table { .. }) && multi_line {
+        return Err(EditError::Unsupported(
+            "multi-line paste inside a table cell".into(),
+        ));
+    }
     if fragments.len() == 1 {
         let rich = work
             .text_at_mut(&caret)

@@ -733,3 +733,59 @@ fn history_caps_at_100_steps() {
     // 100 步只能回到第 5 次 ime 提交之后。
     assert_eq!(editor.export().len(), 4 + 5);
 }
+
+#[test]
+fn plain_text_gfm_autolink_literals_are_escaped_and_roundtrip() {
+    for input in [
+        "https://x.test",
+        "http://x.test/path",
+        "www.example.com",
+        "me@example.com",
+    ] {
+        let mut editor = RichEditor::from_source("Hello world\n").unwrap();
+        let id = editor.doc.blocks[0].id;
+        editor.select_caret(DocPos {
+            block: id,
+            path: PlacePath::Text,
+            offset: 5,
+        });
+        editor.type_text(&format!(" {input}")).unwrap();
+        let doc = editor.doc.clone();
+        assert!(doc.blocks[0].text.text.contains(input));
+        let exported = doc.export().to_owned();
+        let reimported = import(&exported).unwrap_or_else(|error| panic!("{input}: {error}"));
+        assert_eq!(
+            reimported.semantic_hash(),
+            doc.semantic_hash(),
+            "input {input:?}, exported {exported:?}"
+        );
+        assert!(
+            !reimported.blocks[0]
+                .text
+                .runs
+                .iter()
+                .any(|run| run.marks.link.is_some()),
+            "exported plain URL must not reimport as a link: {exported:?}"
+        );
+
+        let mut solo = RichEditor::from_source("x\n").unwrap();
+        solo.select_all();
+        solo.type_text(input).unwrap();
+        let solo_doc = solo.doc.clone();
+        let exported_solo = solo_doc.export().to_owned();
+        let reimported_solo = import(&exported_solo).unwrap();
+        assert_eq!(
+            reimported_solo.semantic_hash(),
+            solo_doc.semantic_hash(),
+            "solo input {input:?}, exported {exported_solo:?}"
+        );
+        assert!(
+            !reimported_solo.blocks[0]
+                .text
+                .runs
+                .iter()
+                .any(|run| run.marks.link.is_some()),
+            "solo plain URL became link: {exported_solo:?}"
+        );
+    }
+}

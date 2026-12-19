@@ -332,4 +332,43 @@ impl RichText {
         debug_assert!(at <= self.text.len() && self.text.is_char_boundary(at));
         let _ = self.split_off(at);
     }
+
+    /// 去掉块首/块尾的换行对象（`InlineObject::Break`）：段落边界处的硬换行在
+    /// Markdown 中没有表示，编辑/拆分产生时归一化以保证导出可重导入。
+    pub(crate) fn trim_edge_breaks(&mut self) {
+        loop {
+            let Some(first) = self.runs.first() else {
+                return;
+            };
+            if first.range.start == 0
+                && first
+                    .marks
+                    .inline
+                    .as_ref()
+                    .is_some_and(InlineObject::is_break)
+            {
+                let range = first.range.clone();
+                self.delete_range(range);
+            } else {
+                break;
+            }
+        }
+        loop {
+            let Some(last) = self.runs.last() else {
+                return;
+            };
+            if last.range.end == self.text.len()
+                && last
+                    .marks
+                    .inline
+                    .as_ref()
+                    .is_some_and(InlineObject::is_break)
+            {
+                let range = last.range.clone();
+                self.delete_range(range);
+            } else {
+                break;
+            }
+        }
+    }
 }

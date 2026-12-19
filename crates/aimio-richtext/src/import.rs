@@ -13,17 +13,12 @@ pub fn import(source: &str) -> Result<RichDoc, ParseError> {
     let mut next_id = 1u64;
     let mut blocks = Vec::with_capacity(doc.blocks().len());
     for node in doc.blocks() {
-        blocks.push(convert_block(node, &doc, &mut next_id, true)?);
+        blocks.push(convert_block(node, &doc, &mut next_id)?);
     }
     Ok(RichDoc::new(blocks, source.to_owned()))
 }
 
-fn convert_block(
-    node: &Node,
-    doc: &Document,
-    next_id: &mut u64,
-    top: bool,
-) -> Result<Block, ParseError> {
+fn convert_block(node: &Node, doc: &Document, next_id: &mut u64) -> Result<Block, ParseError> {
     let id = *next_id;
     *next_id += 1;
     let (kind, text, children) = match node.kind() {
@@ -51,7 +46,7 @@ fn convert_block(
                 let body_doc = Document::parse(&body)?;
                 let mut children = Vec::new();
                 for child in body_doc.blocks() {
-                    children.push(convert_block(child, &body_doc, next_id, false)?);
+                    children.push(convert_block(child, &body_doc, next_id)?);
                 }
                 (
                     BlockKind::Blockquote {
@@ -134,7 +129,6 @@ fn convert_block(
             Vec::new(),
         ),
     };
-    let _ = top;
     let mut block = Block::new(kind, text, children);
     block.id = id;
     block.source = node.range();
@@ -148,7 +142,7 @@ fn convert_children(
 ) -> Result<Vec<Block>, ParseError> {
     let mut children = Vec::with_capacity(node.children().len());
     for child in node.children() {
-        children.push(convert_block(child, doc, next_id, false)?);
+        children.push(convert_block(child, doc, next_id)?);
     }
     Ok(children)
 }

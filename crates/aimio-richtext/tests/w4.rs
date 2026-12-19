@@ -372,3 +372,142 @@ fn code_language_edit_updates_fence_and_rejects_non_code() {
     ));
     assert!(matches!(doc.blocks[0].kind, BlockKind::CodeBlock { .. }));
 }
+
+#[test]
+fn nested_blocks_accept_own_ids_for_source_table_and_language() {
+    // 嵌套代码块：用子块自身 id 改围栏语言（选择留在顶层路径）。
+    let source = "> ```rust\n> fn a() {}\n> ```\n";
+    let doc = import(source).unwrap();
+    let quote_id = doc.blocks[0].id;
+    let code_id = doc.blocks[0].children[0].id;
+    let mut editor = RichEditor::new(doc);
+    editor.set_code_language(code_id, Some("python")).unwrap();
+    assert_eq!(editor.export(), "> ```python\n> fn a() {}\n> ```\n");
+    roundtrip(&editor.doc, "nested code language");
+    assert_eq!(
+        editor.selection.caret,
+        DocPos {
+            block: quote_id,
+            path: PlacePath::child(0, PlacePath::Text),
+            offset: 0
+        }
+    );
+
+    // 嵌套公式/图片/Html 源码框：用子块自身 id 整体替换源字符串，选区为顶层+嵌套路径。
+    for (source, initial, updated, offset) in [
+        (
+            "> $$\n> x^2\n> $$\n",
+            "> $$\n> x^2\n> $$\n",
+            "> $$\n> y^2 + 1\n> $$\n",
+            7usize,
+        ),
+        (
+            "> ![pic](a.png)\n",
+            "> ![pic](a.png)\n",
+            "> ![pic](b.png)\n",
+            12usize,
+        ),
+        (
+            "> <div>x</div>\n",
+            "> <div>x</div>\n",
+            "> <div>xy</div>\n",
+            12usize,
+        ),
+    ] {
+        let doc = import(source).unwrap();
+        let quote_id = doc.blocks[0].id;
+        let child_id = doc.blocks[0].children[0].id;
+        let mut editor = RichEditor::new(doc);
+        let next = match source {
+            "> $$\n> x^2\n> $$\n" => "y^2 + 1",
+            "> ![pic](a.png)\n" => "![pic](b.png)",
+            _ => "<div>xy</div>",
+        };
+        editor
+            .edit_source_block(child_id, next, offset.min(next.len()), EditKind::Typing)
+            .unwrap();
+        assert_eq!(editor.export(), updated, "initial {initial:?}");
+        assert_eq!(
+            editor.selection.caret.block, quote_id,
+            "selection uses top-level block id"
+        );
+        assert_eq!(
+            editor.selection.caret.path,
+            PlacePath::child(0, PlacePath::Text)
+        );
+        roundtrip(&editor.doc, "nested source edit");
+    }
+
+    // 嵌套表格：用表格块自身 id 改行列/对齐，选区使用顶层 id + 嵌套 Cell 路径。
+    let source = "> | A | B |\n> | --- | --- |\n> | 1 | 2 |\n";
+    let doc = import(source).unwrap();
+    let quote_id = doc.blocks[0].id;
+    let table_id = doc.blocks[0].children[0].id;
+    let mut editor = RichEditor::new(doc);
+    editor
+        .edit_table(table_id, 1, 0, TableEdit::InsertRowBelow)
+        .unwrap();
+    assert_eq!(
+        editor.export(),
+        "> | A | B |\n> | --- | --- |\n> | 1 | 2 |\n> |  |  |\n"
+    );
+    assert_eq!(editor.selection.caret.block, quote_id);
+    assert_eq!(
+        editor.selection.caret.path,
+        PlacePath::child(0, PlacePath::Cell(4))
+    );
+    roundtrip(&editor.doc, "nested table row insert");
+    editor
+        .edit_table(table_id, 0, 0, TableEdit::SetAlign(Align::Center))
+        .unwrap();
+    assert!(editor.export().contains("> | :---: | --- |"));
+    roundtrip(&editor.doc, "nested table align");
+
+    // 同引用内两张表各自独立 id，均可按自身 id 编辑。
+    let source = "> | A | B |\n> | --- | --- |\n> | 1 | 2 |\n>\n> text\n>\n> | X | Y | Z |\n> | --- | --- | --- |\n> | 1 | 2 | 3 |\n";
+    let doc = import(source).unwrap();
+    let tables: Vec<u64> = doc.blocks[0]
+        .children
+        .iter()
+        .filter(|child| matches!(child.kind, BlockKind::Table { .. }))
+        .map(|child| child.id)
+        .collect();
+    assert_eq!(tables.len(), 2);
+    let mut editor = RichEditor::new(doc);
+    editor
+        .edit_table(tables[1], 1, 1, TableEdit::InsertRowBelow)
+        .unwrap();
+    assert!(editor.export().contains("> | 1 | 2 | 3 |\n> |  |  |  |\n"));
+    roundtrip(&editor.doc, "two nested tables");
+}
+
+#[test]
+fn multi_line_paste_into_table_cell_is_rejected_and_single_line_roundtrips() {
+    let source = "| A | B |\n| --- | --- |\n| 1 | 2 |\n";
+    let doc = import(source).unwrap();
+    let id = doc.blocks[0].id;
+    let selection = DocSelection::caret(DocPos {
+        block: id,
+        path: PlacePath::Cell(2),
+        offset: 1,
+    });
+    assert!(matches!(
+        aimio_richtext::paste(&doc, &selection, "x\ny"),
+        Err(EditError::Unsupported(_))
+    ));
+    assert!(matches!(
+        aimio_richtext::paste(&doc, &selection, "x\n\ny"),
+        Err(EditError::Unsupported(_))
+    ));
+    assert_eq!(
+        doc.export(),
+        source,
+        "rejected paste leaves model untouched"
+    );
+    let plan = aimio_richtext::paste(&doc, &selection, "x").unwrap();
+    assert_eq!(
+        plan.doc_after.export(),
+        "| A | B |\n| --- | --- |\n| 1x | 2 |\n"
+    );
+    roundtrip(&plan.doc_after, "table cell single-line paste");
+}

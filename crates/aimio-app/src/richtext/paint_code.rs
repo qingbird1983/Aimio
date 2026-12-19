@@ -1,7 +1,8 @@
 //! 代码卡与源码框卡片绘制（对齐 `preview/code.rs`：标题栏/语言 pill/分割线/外框/
 //! 行号列；源码框按 `render_fallback` 卡片规格）。
 
-use cpui::{Corners, Font, FontSystem, FontWeight, Painter, Path, Rect, StrokeStyle};
+use aimio_richtext::OBJECT_CHAR;
+use cpui::{Color, Corners, Font, FontSystem, FontWeight, Painter, Path, Rect, StrokeStyle};
 
 use crate::preview::document_theme::ReadingStyle;
 use crate::preview::highlight::{language_label, resolve_fence};
@@ -104,4 +105,39 @@ pub(crate) fn paint_card(
     let mut path = Path::new();
     path.rounded_rect(Rect::new(x, y, w, h), radius);
     p.stroke_path(&path, StrokeStyle::new(spec.border), colors.code_border);
+}
+
+/// 绘一段文本；行内对象 `U+FFFC`（非对象 span 兜底）画成小方块占位。
+pub(crate) fn paint_slice(
+    p: &mut Painter<'_>,
+    text: &str,
+    lo: usize,
+    hi: usize,
+    font: Font,
+    at: (f32, f32),
+    color: Color,
+) {
+    let slice = &text[lo..hi];
+    if !slice.contains(OBJECT_CHAR) {
+        p.text(font, at, slice, color);
+        return;
+    }
+    let mut x = at.0;
+    let mut chunk_start = 0usize;
+    for (index, ch) in slice.char_indices() {
+        if ch == OBJECT_CHAR {
+            if chunk_start < index {
+                let chunk = &slice[chunk_start..index];
+                p.text(font, (x, at.1), chunk, color);
+                x += p.measure(font, chunk);
+            }
+            let glyph = "■";
+            p.text(font, (x, at.1), glyph, color);
+            x += p.measure(font, glyph);
+            chunk_start = index + ch.len_utf8();
+        }
+    }
+    if chunk_start < slice.len() {
+        p.text(font, (x, at.1), &slice[chunk_start..], color);
+    }
 }

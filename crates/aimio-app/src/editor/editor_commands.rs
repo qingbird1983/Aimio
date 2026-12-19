@@ -111,8 +111,12 @@ impl App {
         self.selection_rx = None;
         match result {
             Ok(translation) => {
-                // 等待期间文档编辑过(含等长编辑)或全文翻译进入只读冻结:丢弃(静默;原文未被触碰)。
-                if self.editor != content_snapshot || self.running {
+                // 等待期间文档编辑过(含等长编辑)、全文翻译进入只读冻结，或已进入解锁编辑页
+                // （编辑态禁止后台绕过富模型事务直接改投影）则丢弃(静默;原文未被触碰)。
+                if self.editor != content_snapshot
+                    || self.running
+                    || (self.layout == crate::app::Layout::Preview && !self.page_locked)
+                {
                     return;
                 }
                 let at = if self.editor.is_char_boundary(tail) {

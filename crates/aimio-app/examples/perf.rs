@@ -37,6 +37,7 @@ fn main() -> ExitCode {
         ok &= run(page, &path);
     }
     ok &= run_wysiwyg(&path);
+    ok &= run_wysiwyg_code();
     if ok {
         ExitCode::SUCCESS
     } else {
@@ -103,6 +104,29 @@ fn run_wysiwyg(path: &std::path::Path) -> bool {
     } else {
         "wysiwyg"
     };
+    run_wysiwyg_named(path, tag, heavy)
+}
+
+/// 大代码块编辑页基准（单块 ~85KB 高亮代码）：覆盖 span 二分扫描与输入重排热路径。
+fn run_wysiwyg_code() -> bool {
+    let mut markdown = String::from("```rust\n");
+    for line in 0..1200 {
+        markdown.push_str(&format!(
+            "    let value_{line} = compute({line}, \"identifier_{line}\", Some({line} * 2));\n"
+        ));
+    }
+    markdown.push_str("```\n\nTail paragraph.\n");
+    let path = std::env::temp_dir().join(format!("aimio-perf-code-{}.md", std::process::id()));
+    if std::fs::write(&path, &markdown).is_err() {
+        eprintln!("wysiwyg_code 无法写入临时样本   FAIL");
+        return false;
+    }
+    let pass = run_wysiwyg_named(&path, "wysiwyg_code", false);
+    let _ = std::fs::remove_file(path);
+    pass
+}
+
+fn run_wysiwyg_named(path: &std::path::Path, tag: &str, heavy: bool) -> bool {
     let label = aimio_i18n::tr("richtext-editor-label");
     let setup = cpui_test::Setup::new()
         .size(1300., 820.)

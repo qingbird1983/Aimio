@@ -1,7 +1,7 @@
 # 路线图：总览
 
 - 状态：维护中（唯一进度看板）
-- 日期：2026-12-18
+- 日期：2026-12-19
 - 关联：[ADR 索引](../adr/README.md) · [standards/08](../standards/08-ai-collaboration.md) · [CHANGELOG](../../../CHANGELOG.md)
 - 何时读：接手工作、领任务、查待办 / 轻量决策 / 活跃风险时——本表是唯一进度看板
 
@@ -26,6 +26,7 @@
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
 | Phase-8 侧栏分组与右栏强绑定 | 主页/资料库内置分组、自研侧栏树、分组↔右栏强绑定与入口显隐 | 进行中（2026-12-17 首切片已由所有者验收通过；剩余布局视觉精修、50k 性能实测、阶段报告，待所有者安排；只读模式与权限门禁按裁决延后至知识库阶段；[方案](../plans/phase-8-sidebar-sections.md) / [设计稿](../specs/phase-8/00-sidebar-sections.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
+| Q-164 修复审计 25 | 审计 25 全 15 项修复：隐藏编辑页快捷键门控、跨叶选区、嵌套块目标 ID/API、剪贴板/自动链接/表格粘贴/源码尾随换行、图片按视口加载与缓存、大代码块 span 性能、选区翻译门控、扫描在途移除工作区、图片题注折行、Lean、README 状态与回归测试 | 进行中（2026-12-19 AI 侧全部修复完成：回归测试与 fmt/clippy/test/selfcheck --perf --shots/check-size/check-secrets 全过；待所有者验收；[审计 25](../research/25-ponytail-audit-2026-12-19.md)） |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿与 git 历史）
 

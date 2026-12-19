@@ -327,7 +327,8 @@ impl InlineWriter {
                     | '#'
                     | '-'
                     | '+'
-            ) || (self.digits && (ch == '.' || ch == ')'));
+            ) || (self.digits && (ch == '.' || ch == ')'))
+                || escapes_gfm_autolink(text, rel, ch);
             if escape {
                 self.out.push('\\');
             }
@@ -335,6 +336,34 @@ impl InlineWriter {
             self.line_start = false;
             self.digits = false;
         }
+    }
+}
+
+fn escapes_gfm_autolink(text: &str, at: usize, ch: char) -> bool {
+    let prefix = &text[..at];
+    let rest = &text[at + ch.len_utf8()..];
+    match ch {
+        ':' => {
+            let bytes = prefix.as_bytes();
+            let ends = |word: &[u8]| {
+                bytes.len() >= word.len()
+                    && bytes[bytes.len() - word.len()..].eq_ignore_ascii_case(word)
+            };
+            (ends(b"http") || ends(b"https")) && rest.starts_with("//")
+        }
+        '.' => {
+            let bytes = prefix.as_bytes();
+            bytes.len() >= 3 && bytes[bytes.len() - 3..].eq_ignore_ascii_case(b"www")
+        }
+        '@' => {
+            prefix.chars().next_back().is_some_and(|prev| {
+                prev.is_ascii_alphanumeric() || matches!(prev, '.' | '_' | '+' | '-')
+            }) && rest
+                .chars()
+                .next()
+                .is_some_and(|next| next.is_ascii_alphanumeric())
+        }
+        _ => false,
     }
 }
 

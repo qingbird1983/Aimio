@@ -1,20 +1,15 @@
 //! 富编辑页自绘：可见块裁剪、Callout 卡片/引用竖线/表格网格、行内 runs（与预览
 //! `inline_text` 同口径的基线/背景/删除线）、列表标记、代码卡、预览区、光标/IME。
-
-use std::ops::Range;
-
-use aimio_richtext::{OBJECT_CHAR, PlacePath};
-use cpui::{Color, Corners, Font, FontSystem, LineCap, LineJoin, Painter, Path, Rect, StrokeStyle};
-
-use crate::preview::document_theme::{DocumentColors, ReadingStyle};
-
 use super::geometry;
 use super::image;
 use super::layout::{self, BlockLayout, Line, StyleSpan};
 use super::layout_inline::font_box;
 use super::layout_inline::span_piece;
 use super::{RichEditorState, paint_code, paint_table};
-
+use crate::preview::document_theme::{DocumentColors, ReadingStyle};
+use aimio_richtext::PlacePath;
+use cpui::{Color, Corners, Font, FontSystem, LineCap, LineJoin, Painter, Path, Rect, StrokeStyle};
+use std::ops::Range;
 /// 行盒度量（主文本/preview 文本共用）。
 #[derive(Clone, Copy)]
 struct LineBox {
@@ -41,7 +36,7 @@ pub(crate) fn paint(
     let visible_bottom = state.view_offset + state.view_h.max(1.0);
     let col_x = state.col_x;
     // 1) Callout 卡片底/边框/图标；2) 普通引用竖线；3) 表格网格（均在文本之下）。
-    paint_callouts(p, state, style, fonts, visible_top, visible_bottom, col_x);
+    paint_callouts(p, state, style, visible_top, visible_bottom, col_x);
     for bar in &state.quote_bars {
         if bar.y + bar.h < visible_top || bar.y > visible_bottom {
             continue;
@@ -136,6 +131,7 @@ pub(crate) fn paint(
                     text_left,
                     content_top,
                     line_box,
+                    (visible_top, visible_bottom),
                     selection.as_ref(),
                     selection_color,
                     &colors,
@@ -158,6 +154,7 @@ pub(crate) fn paint(
                 text_left,
                 content_top,
                 line_box,
+                (visible_top, visible_bottom),
                 selection.as_ref(),
                 selection_color,
                 &colors,
@@ -171,6 +168,7 @@ pub(crate) fn paint(
             layout,
             origin_y,
             col_x,
+            (visible_top, visible_bottom),
             style,
             fonts,
             selection_color,
@@ -221,13 +219,11 @@ pub(crate) fn paint(
         }
     }
 }
-
 #[allow(clippy::too_many_arguments)]
 fn paint_callouts(
     p: &mut Painter<'_>,
     state: &RichEditorState,
     style: &ReadingStyle,
-    _fonts: &FontSystem,
     visible_top: f32,
     visible_bottom: f32,
     col_x: f32,
@@ -257,7 +253,6 @@ fn paint_callouts(
         );
     }
 }
-
 #[allow(clippy::too_many_arguments)]
 fn paint_preview(
     p: &mut Painter<'_>,
@@ -266,6 +261,7 @@ fn paint_preview(
     layout: &BlockLayout,
     origin_y: f32,
     col_x: f32,
+    visible: (f32, f32),
     style: &ReadingStyle,
     fonts: &FontSystem,
     selection_color: Color,
@@ -303,6 +299,7 @@ fn paint_preview(
                 col_x + layout.card_x,
                 origin_y + layout.preview_top,
                 line_box,
+                visible,
                 None,
                 selection_color,
                 &style.colors,
@@ -324,6 +321,7 @@ fn paint_preview(
                 col_x + layout.card_x,
                 origin_y + layout.preview_top,
                 line_box,
+                visible,
                 None,
                 selection_color,
                 &style.colors,
@@ -363,6 +361,7 @@ fn paint_styled(
     text_left: f32,
     content_top: f32,
     line_box: LineBox,
+    visible: (f32, f32),
     selection: Option<&Range<usize>>,
     selection_color: Color,
     colors: &DocumentColors,
@@ -371,6 +370,9 @@ fn paint_styled(
     let measure = |font: Font, s: &str| fonts.measure(font, s);
     for line in lines {
         let line_y = content_top + line.top;
+        if line_y + line_box.line_h < visible.0 || line_y > visible.1 {
+            continue;
+        }
         let line_left = text_left + line.x;
         if let Some(selected) = selection {
             let lo = selected.start.max(line.range.start).min(line.range.end);
@@ -385,7 +387,7 @@ fn paint_styled(
             }
         }
         let mut x = line_left;
-        for span in spans {
+        for span in layout::spans_in_range(spans, line.range.clone()) {
             if span.hidden {
                 continue;
             }
@@ -396,7 +398,7 @@ fn paint_styled(
             }
             if let Some(text) = &span.object_text {
                 let ty = line_y + line_box.baseline - span.own_baseline + span.shift;
-                paint_slice(p, text, 0, text.len(), span.font, (x, ty), span.color);
+                paint_code::paint_slice(p, text, 0, text.len(), span.font, (x, ty), span.color);
                 x += fonts.measure(span.font, text);
                 continue;
             }
@@ -451,7 +453,7 @@ fn paint_styled(
             }
             let text_x = x + lead;
             let text_y = line_y + line_box.baseline - span.own_baseline + span.shift;
-            paint_slice(p, text, lo, hi, span.font, (text_x, text_y), span.color);
+            paint_code::paint_slice(p, text, lo, hi, span.font, (text_x, text_y), span.color);
             if span.strike {
                 let thickness = (span.font.size / 14.0).max(1.0);
                 let sy =
@@ -559,40 +561,5 @@ fn paint_marker(
                 let _ = background;
             }
         }
-    }
-}
-
-/// 绘一段文本；行内对象 `U+FFFC`（非对象 span 兜底）画成小方块占位。
-fn paint_slice(
-    p: &mut Painter<'_>,
-    text: &str,
-    lo: usize,
-    hi: usize,
-    font: Font,
-    at: (f32, f32),
-    color: Color,
-) {
-    let slice = &text[lo..hi];
-    if !slice.contains(OBJECT_CHAR) {
-        p.text(font, at, slice, color);
-        return;
-    }
-    let mut x = at.0;
-    let mut chunk_start = 0usize;
-    for (index, ch) in slice.char_indices() {
-        if ch == OBJECT_CHAR {
-            if chunk_start < index {
-                let chunk = &slice[chunk_start..index];
-                p.text(font, (x, at.1), chunk, color);
-                x += p.measure(font, chunk);
-            }
-            let glyph = "■";
-            p.text(font, (x, at.1), glyph, color);
-            x += p.measure(font, glyph);
-            chunk_start = index + ch.len_utf8();
-        }
-    }
-    if chunk_start < slice.len() {
-        p.text(font, (x, at.1), &slice[chunk_start..], color);
     }
 }

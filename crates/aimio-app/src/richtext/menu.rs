@@ -167,7 +167,7 @@ pub(crate) fn context_menu(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) {
         let index = geometry::find_display_block(state, &editor.selection.caret)?;
         let block = state.blocks.get(index)?;
         (block.kind == super::display::DisplayKind::Code)
-            .then(|| (block.id, block.code_lang.clone().unwrap_or_default()))
+            .then(|| (block.own_id, block.code_lang.clone().unwrap_or_default()))
     });
     let table_labels = (
         t!("richtext-table-row-above"),

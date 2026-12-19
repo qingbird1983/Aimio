@@ -32,6 +32,8 @@ mod tests;
 #[cfg(test)]
 mod tests_align;
 #[cfg(test)]
+mod tests_regression;
+#[cfg(test)]
 mod tests_w3;
 #[cfg(test)]
 mod tests_w4;
@@ -78,7 +80,7 @@ pub(crate) struct RichEditorState {
     pub(crate) images: HashMap<u64, image::ImageVisual>,
     /// 本帧位图叠加层绘制计划（`App::paint` 按下标取位图）。
     pub(crate) image_paints: Vec<Option<cpui::Bitmap>>,
-    /// 本帧表格网格几何（按表格块 id）。
+    /// 本帧表格网格几何（按表格块自身 id；同容器多表互不覆盖）。
     pub(crate) tables: HashMap<u64, boxes::TableBox>,
     /// 本帧 callout 卡片盒与普通引用竖线（内容坐标）。
     pub(crate) callouts: Vec<boxes::CalloutBox>,
@@ -157,15 +159,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let max_px = (geo.column.max(1.0) * ui.scale_factor())
         .ceil()
         .clamp(1.0, f32::from(u16::MAX)) as u32;
-    let mut image_cache = std::mem::take(&mut app.image_cache);
-    image::prepare_images(
-        &mut app.rich_editor,
-        &mut image_cache,
-        &base,
-        max_px,
-        ui.waker(),
-    );
-    app.image_cache = image_cache;
     let viewport = (
         app.rich_editor.view_offset,
         app.rich_editor.view_h.max(ui.window_size().1),
@@ -178,6 +171,28 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         background,
         viewport,
     );
+    let mut image_cache = std::mem::take(&mut app.image_cache);
+    let images_changed = image::prepare_images(
+        &mut app.rich_editor,
+        &mut image_cache,
+        &base,
+        max_px,
+        ui.waker(),
+        viewport.0,
+        viewport.1,
+    );
+    app.image_cache = image_cache;
+    if images_changed {
+        // 图片真实尺寸/加载态变化会改变块高与后续块位置：本帧按新视觉重跑布局。
+        layout::ensure_layout(
+            &mut app.rich_editor,
+            &fonts,
+            &style,
+            geo.column,
+            background,
+            viewport,
+        );
+    }
     // 链接/代码语言/行内对象输入条（打开时占据正文上方一行）。
     command::render_link_panel(app, ui);
     command::render_lang_panel(app, ui);

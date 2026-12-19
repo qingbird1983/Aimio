@@ -65,3 +65,27 @@ fn image_source_edit_projects_undoes_and_reimports() {
     let id = doc.blocks[0].id;
     assert!(set_source_block(&doc, id, "   ", 0, EditKind::Typing).is_err());
 }
+
+#[test]
+fn trailing_newlines_in_source_blocks_do_not_accumulate_blank_lines() {
+    let cases = [
+        ("![a](b.png)\n\nTail\n", "![a](b.png)"),
+        ("<div>x</div>\n\nTail\n", "<div>x</div>"),
+    ];
+    for (source, template) in cases {
+        let mut editor = RichEditor::from_source(source).unwrap();
+        let id = editor.doc.blocks[0].id;
+        for count in 1..=3 {
+            let text = format!("{template}{}", "\n".repeat(count));
+            editor
+                .edit_source_block(id, &text, text.len(), EditKind::Typing)
+                .unwrap();
+            assert_eq!(editor.export(), source, "trailing newlines {count}");
+            let stored = match &editor.doc.blocks[0].kind {
+                BlockKind::Image { source } | BlockKind::HtmlBlock { raw: source } => source,
+                other => panic!("unexpected block {other:?}"),
+            };
+            assert_eq!(stored, &text, "source field keeps trailing newlines");
+        }
+    }
+}

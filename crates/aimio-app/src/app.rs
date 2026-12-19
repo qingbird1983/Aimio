@@ -512,8 +512,8 @@ impl cpui::App for App {
         self.menu.begin_frame();
         self.image_cache.begin_frame();
         self.gallery_thumbs.borrow_mut().begin_frame();
-        // 聚焦态只反映本帧渲染出的源码编辑器；切到预览/主页/设置后不能残留
-        // 旧焦点让全局快捷键改到看不见的编辑器（审计 20·3）。
+        // 聚焦态只反映本帧渲染出的源码编辑器；切到预览/主页/设置/宫格后不能残留
+        // 旧焦点让全局快捷键改到看不见的编辑器（审计 20·3 / 25·1）。
         self.source_editor.focused = false;
         // 全局消息位置:固定中下(cpui toast 默认右下,这里统一)。
         ui.set_toast_position(cpui::ToastPosition::BottomCenter);
@@ -575,6 +575,11 @@ impl cpui::App for App {
         crate::shell::title_bar::root(self, ui);
         // 图片 lightbox(W5):最顶层遮罩层;打开时模态,动作快捷键不穿透。
         crate::preview::lightbox::render(self, ui);
+        // 富编辑页本帧未渲染（锁定/主页/设置/宫格）时清掉旧焦点，动作快捷键前生效；
+        // 编辑页可见时由 `handle_input` 写入 canvas 实际焦点（审计 25·1，仿 source_editor）。
+        if !self.is_editing_page() {
+            self.rich_editor.focused = false;
+        }
         // 录制中不消费动作键:否则录制 Ctrl+S 会先存盘。
         if self.shortcut_capture.is_none() && !self.lightbox.is_open() {
             crate::shell::shortcuts::handle_actions(self, ui);

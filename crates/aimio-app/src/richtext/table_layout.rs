@@ -38,9 +38,9 @@ pub(crate) fn compute_metrics(
             index += 1;
             continue;
         }
-        let id = blocks[index].id;
+        let id = blocks[index].own_id;
         let start = index;
-        while index < blocks.len() && blocks[index].table.is_some() && blocks[index].id == id {
+        while index < blocks.len() && blocks[index].table.is_some() && blocks[index].own_id == id {
             index += 1;
         }
         let slice = &blocks[start..index];
@@ -100,9 +100,9 @@ fn equalize_tables(
             index += 1;
             continue;
         }
-        let id = blocks[index].id;
+        let id = blocks[index].own_id;
         let start = index;
-        while index < blocks.len() && blocks[index].table.is_some() && blocks[index].id == id {
+        while index < blocks.len() && blocks[index].table.is_some() && blocks[index].own_id == id {
             index += 1;
         }
         let slice = &blocks[start..index];
@@ -195,9 +195,12 @@ pub(crate) fn layout_positions(
     while index < blocks.len() {
         let block = &blocks[index];
         if block.table.is_some() {
-            let id = block.id;
+            let id = block.own_id;
             let start = index;
-            while index < blocks.len() && blocks[index].table.is_some() && blocks[index].id == id {
+            while index < blocks.len()
+                && blocks[index].table.is_some()
+                && blocks[index].own_id == id
+            {
                 index += 1;
             }
             let slice = &blocks[start..index];

@@ -152,6 +152,11 @@ pub(crate) fn wrap_styled(
     let mut base = 0;
     for paragraph in text.split('\n') {
         let end = base + paragraph.len();
+        if width_of(base, end) <= width {
+            emit(trim_end(text, base..end));
+            base = end + 1;
+            continue;
+        }
         let mut start = base;
         let mut used = 0.0f32;
         let mut ink = false;

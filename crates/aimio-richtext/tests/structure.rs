@@ -186,14 +186,17 @@ fn backspace_merges_previous_block_and_removes_blank_paragraph() {
     assert_eq!(editor.selection.caret, text_pos(&editor.doc, 0, 5));
     roundtrip(&editor.doc, "backspace blank paragraph");
 
-    // 文首退格与嵌套列表项跨块退格不合并。
+    // 嵌套列表项段首退格并入前项文本（跨叶选区通用删除；审计 25·2）。
     let mut editor = RichEditor::from_source("- one\n- two\n").unwrap();
     editor.select_caret(text_pos(&editor.doc, 0, 0));
     assert!(editor.delete_backward().is_err());
     let leaves = editor.doc.editable_leaves();
     let second = leaves[1].0.clone();
     editor.select_caret(second);
-    assert!(editor.delete_backward().is_err());
+    editor.delete_backward().unwrap();
+    assert_eq!(editor.export(), "- onetwo\n");
+    roundtrip(&editor.doc, "merge nested list items");
+    assert!(editor.undo());
     assert_eq!(editor.export(), "- one\n- two\n");
     check_invariants(&editor.doc).unwrap();
 }
@@ -375,4 +378,98 @@ fn set_link_marks_roundtrip_and_rejects_invalid_ranges() {
     assert_eq!(editor.export(), "hello\n");
     assert!(!EditKind::Paste.mergeable());
     assert!(!EditKind::Format.mergeable());
+}
+
+#[test]
+fn cross_leaf_selection_edits_lists_quotes_and_select_all() {
+    // 列表项跨选替换（delete + insert 走通用跨叶路径）与只删除。
+    let source = "- item one\n- item two\n";
+    let mut editor = RichEditor::from_source(source).unwrap();
+    let leaves = editor.doc.editable_leaves();
+    assert_eq!(leaves.len(), 2);
+    let selection = DocSelection::new(
+        DocPos {
+            offset: 2,
+            ..leaves[0].0.clone()
+        },
+        DocPos {
+            offset: 3,
+            ..leaves[1].0.clone()
+        },
+    );
+    let plan =
+        aimio_richtext::delete_selection(&editor.doc, &selection, EditKind::Deleting).unwrap();
+    assert_eq!(plan.doc_after.export(), "- itm two\n");
+    roundtrip(&plan.doc_after, "cross-leaf list delete");
+    editor.set_selection(selection.clone());
+    editor.type_text("X").unwrap();
+    assert_eq!(editor.export(), "- itXm two\n");
+    roundtrip(&editor.doc, "cross-leaf list replace");
+    assert!(editor.undo());
+    assert_eq!(editor.export(), source);
+
+    // 引用内两段跨选：末段后缀并入首段、空段与空引用子树清理。
+    let quote = "> first para\n>\n> second para\n";
+    let editor = RichEditor::from_source(quote).unwrap();
+    let leaves = editor.doc.editable_leaves();
+    assert_eq!(leaves.len(), 2);
+    let selection = DocSelection::new(
+        DocPos {
+            offset: 2,
+            ..leaves[0].0.clone()
+        },
+        DocPos {
+            offset: 3,
+            ..leaves[1].0.clone()
+        },
+    );
+    let plan =
+        aimio_richtext::delete_selection(&editor.doc, &selection, EditKind::Deleting).unwrap();
+    assert_eq!(plan.doc_after.export(), "> fiond para\n");
+    roundtrip(&plan.doc_after, "cross-leaf quote delete");
+
+    // 首/末块为列表的 Ctrl+A 删除清空文档，随后输入可重新建段。
+    for source in ["# T\n\n- a\n- b\n", "- a\n- b\n\nTail\n"] {
+        let mut editor = RichEditor::from_source(source).unwrap();
+        editor.select_all();
+        editor.delete_selection(EditKind::Deleting).unwrap();
+        assert!(editor.doc.blocks.is_empty(), "{source:?}");
+        assert_eq!(editor.export(), "");
+        roundtrip(&editor.doc, "select all with list");
+        editor.type_text("New").unwrap();
+        assert_eq!(editor.export(), "New");
+        roundtrip(&editor.doc, "type after select all with list");
+    }
+
+    // 首/末块为代码块的 Ctrl+A 删除与再输入。
+    for source in [
+        "```rust\nlet a;\n```\n\nTail\n",
+        "Head\n\n```rust\nlet a;\n```\n",
+        "```rust\nlet a;\n```\n\n- b\n",
+    ] {
+        let mut editor = RichEditor::from_source(source).unwrap();
+        editor.select_all();
+        editor.delete_selection(EditKind::Deleting).unwrap();
+        assert!(editor.doc.blocks.is_empty(), "{source:?}");
+        editor.type_text("X").unwrap();
+        assert_eq!(editor.export(), "X");
+        roundtrip(&editor.doc, "select all with code");
+    }
+
+    // 跨叶剪切等价的 delete + 撤销恢复。
+    let mut editor = RichEditor::from_source("> alpha\n>\n> beta\n").unwrap();
+    let leaves = editor.doc.editable_leaves();
+    let selection = DocSelection::new(
+        leaves[0].1.clone(),
+        DocPos {
+            offset: 2,
+            ..leaves[1].0.clone()
+        },
+    );
+    editor.set_selection(selection);
+    editor.delete_selection(EditKind::Deleting).unwrap();
+    assert_eq!(editor.export(), "> alphata\n");
+    roundtrip(&editor.doc, "cross-leaf nested cut");
+    assert!(editor.undo());
+    assert_eq!(editor.export(), "> alpha\n>\n> beta\n");
 }

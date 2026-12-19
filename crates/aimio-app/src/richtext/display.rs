@@ -72,6 +72,8 @@ pub(crate) enum Marker {
 pub(crate) struct DisplayBlock {
     /// 顶层块 id（与 `DocPos.block` 对齐；空文档虚拟段为 0）。
     pub(crate) id: BlockId,
+    /// 该展示项所属模型块自身 id（嵌套源码框/表格/代码操作按它定位；顶层块同 `id`）。
+    pub(crate) own_id: BlockId,
     pub(crate) path: PlacePath,
     pub(crate) kind: DisplayKind,
     pub(crate) text: String,
@@ -123,6 +125,7 @@ impl DisplayKind {
 /// 遍历上下文：嵌套块继承的引用/列表/任务/callout 状态。
 #[derive(Clone, Default)]
 struct WalkCtx {
+    own_id: BlockId,
     list_depth: usize,
     marker: Option<Marker>,
     task_done: bool,
@@ -159,6 +162,7 @@ pub(crate) fn collect_display(doc: &RichDoc) -> Vec<DisplayBlock> {
 }
 
 fn fill(item: &mut DisplayBlock, ctx: &WalkCtx, marker: Option<Marker>, meta: &DocMeta) {
+    item.own_id = ctx.own_id;
     item.quote_depth = ctx.quotes.len();
     item.list_depth = ctx.list_depth;
     item.marker = marker;
@@ -180,6 +184,8 @@ fn walk(
     meta: &DocMeta,
     out: &mut Vec<DisplayBlock>,
 ) {
+    let mut ctx = ctx;
+    ctx.own_id = block.id;
     let leaf = |indices: &[u32], path: PlacePath| path_for(indices, path);
     match &block.kind {
         BlockKind::Paragraph | BlockKind::Heading { .. } => {
@@ -471,6 +477,7 @@ fn walk(
 fn empty_block(kind: DisplayKind, id: BlockId, path: PlacePath, editable: bool) -> DisplayBlock {
     DisplayBlock {
         id,
+        own_id: 0,
         path,
         kind,
         text: String::new(),

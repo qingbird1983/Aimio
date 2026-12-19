@@ -108,10 +108,8 @@ pub(crate) fn validate_pos(doc: &RichDoc, pos: &DocPos) -> Result<(), EditError>
         )));
     }
     let Some(text) = doc.text_at(pos) else {
-        // 源码框块（公式/HTML/frontmatter/定义/raw）的 Text 位置按源字符串校验。
-        if pos.path == PlacePath::Text
-            && let Some(source) = leaf_block_ref(doc, pos).and_then(crate::model::source_text)
-        {
+        // 源码框块（公式/HTML/frontmatter/定义/raw；可嵌套）的 Text 位置按源字符串校验。
+        if let Some(source) = crate::source::source_text_at(doc, pos) {
             if pos.offset > source.len() || !source.is_char_boundary(pos.offset) {
                 return Err(EditError::InvalidPosition(format!(
                     "source offset {} invalid for length {}",
@@ -336,6 +334,7 @@ pub fn split_block(doc: &RichDoc, at: &DocPos) -> Result<EditPlan, EditError> {
         );
     }
     validate_pos(doc, at)?;
+    // 只有段落/标题可拆分；其余块种类（含表格/代码）统一拒绝。
     let mut work = doc.clone();
     let kind = leaf_block_ref(&work, at)
         .map(|block| block.kind.clone())
@@ -361,12 +360,12 @@ pub fn split_block(doc: &RichDoc, at: &DocPos) -> Result<EditPlan, EditError> {
         let text = work
             .text_at_mut(at)
             .ok_or_else(|| EditError::InvalidPosition("split target missing".into()))?;
-        text.split_off(at.offset)
+        let mut tail = text.split_off(at.offset);
+        tail.trim_edge_breaks();
+        text.trim_edge_breaks();
+        tail
     };
-    let new_kind = match kind {
-        BlockKind::Heading { .. } => BlockKind::Paragraph,
-        _ => BlockKind::Paragraph,
-    };
+    let new_kind = BlockKind::Paragraph;
     let new_id = work.alloc_id();
     let mut new_block = Block::new(new_kind, tail, Vec::new());
     new_block.id = new_id;

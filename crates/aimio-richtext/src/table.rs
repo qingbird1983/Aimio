@@ -14,10 +14,10 @@ pub enum TableEdit {
     SetAlign(Align),
 }
 
-fn cell_pos(block: BlockId, row: usize, col: usize, cols: usize) -> DocPos {
+fn cell_pos(top: BlockId, indices: &[u32], row: usize, col: usize, cols: usize) -> DocPos {
     DocPos {
-        block,
-        path: PlacePath::Cell((row * cols + col) as u32),
+        block: top,
+        path: crate::model::path_from_indices(indices, PlacePath::Cell((row * cols + col) as u32)),
         offset: 0,
     }
 }
@@ -33,6 +33,8 @@ pub fn edit_table(
 ) -> Result<EditPlan, EditError> {
     validate_selection(doc, selection)?;
     let mut work = doc.clone();
+    let (top, indices) = crate::source::locate_block(&work, block_id)
+        .ok_or_else(|| EditError::InvalidPosition(format!("unknown block id {block_id}")))?;
     let mut target: Option<DocPos> = None;
     {
         let block = work
@@ -79,12 +81,12 @@ pub fn edit_table(
                     ));
                 }
                 rows.insert(row - 1, vec![RichText::default(); cols]);
-                target = Some(cell_pos(block_id, row, col, cols));
+                target = Some(cell_pos(top, &indices, row, col, cols));
             }
             TableEdit::InsertRowBelow => {
                 let at = if row == 0 { 0 } else { row };
                 rows.insert(at, vec![RichText::default(); cols]);
-                target = Some(cell_pos(block_id, row + 1, col, cols));
+                target = Some(cell_pos(top, &indices, row + 1, col, cols));
             }
             TableEdit::DeleteRow => {
                 if row == 0 {
@@ -94,7 +96,7 @@ pub fn edit_table(
                 }
                 rows.remove(row - 1);
                 let new_row = row.min(rows.len());
-                target = Some(cell_pos(block_id, new_row, col, cols));
+                target = Some(cell_pos(top, &indices, new_row, col, cols));
             }
             TableEdit::InsertColLeft => {
                 header.insert(col, RichText::default());
@@ -102,7 +104,7 @@ pub fn edit_table(
                     cells.insert(col, RichText::default());
                 }
                 align.insert(col, Align::None);
-                target = Some(cell_pos(block_id, row, col, cols + 1));
+                target = Some(cell_pos(top, &indices, row, col, cols + 1));
             }
             TableEdit::InsertColRight => {
                 let at = col + 1;
@@ -111,7 +113,7 @@ pub fn edit_table(
                     cells.insert(at, RichText::default());
                 }
                 align.insert(at, Align::None);
-                target = Some(cell_pos(block_id, row, at, cols + 1));
+                target = Some(cell_pos(top, &indices, row, at, cols + 1));
             }
             TableEdit::DeleteCol => {
                 if cols <= 1 {
@@ -125,7 +127,13 @@ pub fn edit_table(
                     cells.remove(col);
                 }
                 let new_cols = cols - 1;
-                target = Some(cell_pos(block_id, row, col.min(new_cols - 1), new_cols));
+                target = Some(cell_pos(
+                    top,
+                    &indices,
+                    row,
+                    col.min(new_cols - 1),
+                    new_cols,
+                ));
             }
             TableEdit::SetAlign(value) => {
                 align[col] = value;

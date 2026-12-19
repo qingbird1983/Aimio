@@ -71,14 +71,15 @@ pub(crate) enum ImageLayoutKind {
     Placeholder,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(crate) struct ImageCaption {
-    pub(crate) x: f32,
     pub(crate) y: f32,
+    /// 每行题注：(alt 字节范围起点, 终点, 行左缘相对列左)。
+    pub(crate) lines: Vec<(usize, usize, f32)>,
 }
 
-/// 图片显示几何（`x`/`y` 相对列左/块顶；题注在图片下方居中）。
-#[derive(Clone, Copy)]
+/// 图片显示几何（`x`/`y` 相对列左/块顶；题注在图片下方居中折行）。
+#[derive(Clone)]
 pub(crate) struct LayoutImage {
     pub(crate) x: f32,
     pub(crate) y: f32,
@@ -125,13 +126,41 @@ pub(crate) fn image_geometry(
     let (caption, caption_h) = if alt.is_empty() {
         (None, 0.0)
     } else {
-        let text_w = fonts.measure(Font::ui(body.size), alt);
+        let font = Font::ui(body.size);
+        let (own_baseline, x_height) = super::layout_inline::font_box(fonts, font);
+        let span = super::layout_inline::StyleSpan {
+            range: 0..alt.len(),
+            font,
+            color: style.colors.caption,
+            bg: None,
+            bg_radius: 0.0,
+            pad_x: 0.0,
+            strike: false,
+            object: None,
+            object_text: None,
+            shift: 0.0,
+            border: None,
+            hidden: false,
+            own_baseline,
+            x_height,
+        };
+        let wrapped = super::layout_inline::wrap_text(fonts, alt, &[span], max_w, body.line_height);
+        let lines: Vec<(usize, usize, f32)> = wrapped
+            .iter()
+            .map(|line| {
+                let slice = alt.get(line.range.clone()).unwrap_or_default();
+                let text_w = fonts.measure(font, slice);
+                let x = base_x + ((max_w - text_w) * 0.5).max(0.0);
+                (line.range.start, line.range.end, x)
+            })
+            .collect();
+        let caption_h = 8.0 * z + wrapped.len().max(1) as f32 * body.line_height;
         (
             Some(ImageCaption {
-                x: base_x + ((max_w - text_w) * 0.5).max(0.0),
                 y: h + 8.0 * z,
+                lines,
             }),
-            8.0 * z + body.line_height,
+            caption_h,
         )
     };
     ImageGeometry {
@@ -195,35 +224,62 @@ pub(crate) fn layout_image_block(
     layout
 }
 
-/// 为所有独占图片块刷新解码/加载状态（复用 `App.image_cache`）。
+/// 为视口附近（含上下各一屏 overscan）的独占图片块刷新解码/加载状态；离屏清状态，
+/// 避免长文档一次解码全篇图片（复用 `App.image_cache` 缓存命中）。返回视觉状态是否变化
+/// （变化时调用方需重跑布局以纳入图片真实尺寸）。
 pub(crate) fn prepare_images(
     state: &mut RichEditorState,
     cache: &mut ImageCache,
     base: &Path,
     max_px: u32,
     waker: Waker,
-) {
+    view_top: f32,
+    view_h: f32,
+) -> bool {
+    cache.clear_for(base);
+    let old_stamps: Vec<(u64, u64)> = state
+        .blocks
+        .iter()
+        .filter(|block| block.image.is_some())
+        .map(|block| {
+            (
+                block.key,
+                state.images.get(&block.key).map_or(0, ImageVisual::stamp),
+            )
+        })
+        .collect();
+    let overscan = view_h.max(300.0);
+    let visible_top = view_top - overscan;
+    let visible_bottom = view_top + view_h + overscan;
     let items: Vec<(u64, String)> = state
         .blocks
         .iter()
-        .filter_map(|block| {
-            block
-                .image
-                .as_ref()
-                .map(|meta| (block.key, meta.url.clone()))
+        .enumerate()
+        .filter_map(|(index, block)| {
+            let meta = block.image.as_ref()?;
+            let origin_y = *state.ys.get(index)?;
+            let height = state
+                .cache
+                .get(&block.key)
+                .map_or(0.0, |cached| cached.layout.height);
+            let near = origin_y + height >= visible_top && origin_y <= visible_bottom;
+            near.then(|| (block.key, meta.url.clone()))
         })
         .collect();
     if items.is_empty() {
         state.images.clear();
-        return;
+    } else {
+        let mut next = std::collections::HashMap::with_capacity(items.len());
+        for (key, url) in items {
+            let visual = load_visual(cache, base, &url, max_px, &waker);
+            next.insert(key, visual);
+        }
+        state.images = next;
     }
-    cache.clear_for(base);
-    let mut next = std::collections::HashMap::with_capacity(items.len());
-    for (key, url) in items {
-        let visual = load_visual(cache, base, &url, max_px, &waker);
-        next.insert(key, visual);
-    }
-    state.images = next;
+    old_stamps.into_iter().any(|(key, old)| {
+        let new = state.images.get(&key).map_or(0, ImageVisual::stamp);
+        new != old
+    })
 }
 
 fn load_visual(
@@ -289,7 +345,7 @@ pub(crate) fn overlay(ui: &mut Ui<'_>, state: &mut RichEditorState, style: &Read
         let Some(cached) = state.cache.get(&block.key) else {
             continue;
         };
-        let Some(img) = cached.layout.image else {
+        let Some(img) = cached.layout.image.as_ref() else {
             continue;
         };
         if img.kind != ImageLayoutKind::Bitmap {
@@ -377,15 +433,27 @@ pub(crate) fn paint_image(
         }
     }
     if let Some(meta) = &block.image
-        && let Some(caption) = img.caption
+        && let Some(caption) = &img.caption
     {
         let color: Color = colors.caption;
-        p.text(
-            Font::ui(body.size),
-            (col_x + caption.x, origin_y + caption.y),
-            &meta.alt,
-            color,
-        );
+        let font = Font::ui(body.size);
+        for (index, (start, end, x)) in caption.lines.iter().enumerate() {
+            let Some(slice) = meta.alt.get(*start..*end) else {
+                continue;
+            };
+            if slice.is_empty() {
+                continue;
+            }
+            p.text(
+                font,
+                (
+                    col_x + x,
+                    origin_y + caption.y + index as f32 * body.line_height,
+                ),
+                slice,
+                color,
+            );
+        }
     }
 }
 

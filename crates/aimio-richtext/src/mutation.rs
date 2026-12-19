@@ -72,6 +72,238 @@ fn fix_empty_task_items(blocks: &mut [Block]) {
     }
 }
 
+/// 递归清理选区范围内已清空的块：空段落、空列表项、空列表/引用/脚注容器删除；
+/// 空标题/代码块/表格结构保留（全块覆盖时由顶层移除）。
+fn prune_after_clear(block: &mut Block) -> bool {
+    block.children.retain_mut(|child| !prune_after_clear(child));
+    match &block.kind {
+        BlockKind::Paragraph | BlockKind::Heading { .. } | BlockKind::CodeBlock { .. } => {
+            block.text.is_empty() && block.children.is_empty()
+        }
+        BlockKind::ListItem { .. }
+        | BlockKind::List { .. }
+        | BlockKind::Blockquote { .. }
+        | BlockKind::FootnoteDefinition { .. } => block.children.is_empty(),
+        _ => false,
+    }
+}
+
+/// 清除从 `path` 指向的叶到本子树末尾的全部结构（起始叶文本已由叶阶段截断）。
+fn clear_from(block: &mut Block, path: &PlacePath) {
+    let PlacePath::Child(index, rest) = path else {
+        return;
+    };
+    let index = *index as usize;
+    if index >= block.children.len() {
+        return;
+    }
+    clear_from(&mut block.children[index], rest);
+    if index + 1 < block.children.len() {
+        block.children.drain(index + 1..);
+    }
+}
+
+/// 清除从本子树开头到 `path` 指向的叶的全部结构（末尾叶文本已由叶阶段删前缀）。
+fn clear_to(block: &mut Block, path: &PlacePath) {
+    let PlacePath::Child(index, rest) = path else {
+        return;
+    };
+    let index = *index as usize;
+    if index >= block.children.len() {
+        return;
+    }
+    if index > 0 {
+        block.children.drain(..index);
+    }
+    if let Some(child) = block.children.first_mut() {
+        clear_to(child, rest);
+    }
+}
+
+/// 同一容器内从 `start` 到 `end` 的跨子块清除（中段子块整块删，起止子树按路径清理）。
+fn clear_between(block: &mut Block, start: &PlacePath, end: &PlacePath) {
+    let (PlacePath::Child(start_index, start_rest), PlacePath::Child(end_index, end_rest)) =
+        (start, end)
+    else {
+        return;
+    };
+    let (start_index, end_index) = (*start_index as usize, *end_index as usize);
+    if start_index >= block.children.len() || end_index >= block.children.len() {
+        return;
+    }
+    if start_index == end_index {
+        clear_between(&mut block.children[start_index], start_rest, end_rest);
+        return;
+    }
+    if start_index > end_index {
+        return;
+    }
+    clear_from(&mut block.children[start_index], start_rest);
+    if start_index + 1 < end_index {
+        block.children.drain(start_index + 1..end_index);
+    }
+    // 中段 drain 后，原 end 子块落在 start_index + 1。
+    let end_index = start_index + 1;
+    if let Some(child) = block.children.get_mut(end_index) {
+        clear_to(child, end_rest);
+    }
+}
+
+fn leaf_matches(leaf: &DocPos, pos: &DocPos) -> bool {
+    leaf.block == pos.block && leaf.path == pos.path
+}
+
+fn text_leaf_kind(work: &RichDoc, pos: &DocPos) -> Option<BlockKind> {
+    leaf_block_ref(work, pos)
+        .filter(|block| {
+            matches!(
+                block.kind,
+                BlockKind::Paragraph | BlockKind::Heading { .. } | BlockKind::CodeBlock { .. }
+            )
+        })
+        .map(|block| block.kind.clone())
+}
+
+fn delete_cross_leaf(
+    work: &mut RichDoc,
+    start: &DocPos,
+    end: &DocPos,
+    leaves: &[(DocPos, DocPos)],
+    si: usize,
+    ei: usize,
+    leaf_ordinal: Option<usize>,
+) -> Result<DocPos, EditError> {
+    let start_top = work
+        .top_index(start.block)
+        .ok_or_else(|| EditError::InvalidPosition("unknown block id".into()))?;
+    let end_top = work
+        .top_index(end.block)
+        .ok_or_else(|| EditError::InvalidPosition("unknown block id".into()))?;
+    let same_top = start_top == end_top;
+    let block_leaves = |block_id: BlockId| -> Vec<usize> {
+        leaves
+            .iter()
+            .enumerate()
+            .filter(|(_, (leaf_start, _))| leaf_start.block == block_id)
+            .map(|(index, _)| index)
+            .collect()
+    };
+    let start_block_leaves = block_leaves(start.block);
+    let end_block_leaves = block_leaves(end.block);
+    let end_leaf_len = leaves[ei].1.offset;
+    let start_first = start_block_leaves.first().copied() == Some(si);
+    let end_last = end_block_leaves.last().copied() == Some(ei);
+    let start_fully = start_first && start.offset == 0;
+    let end_fully = end_last && end.offset == end_leaf_len;
+    let full_top = start_fully && end_fully;
+    let start_block_removed = if same_top { full_top } else { start_fully };
+
+    let start_kind = text_leaf_kind(work, start);
+    let end_kind = text_leaf_kind(work, end);
+    let can_merge = !start_block_removed && start_kind.is_some() && end_kind.is_some();
+    let mut merge = can_merge;
+    if merge && matches!(start_kind, Some(BlockKind::CodeBlock { .. })) {
+        merge = work.text_at(end).is_some_and(|suffix| {
+            !suffix.text.contains(OBJECT_CHAR) && suffix.runs.iter().all(|run| run.marks.is_plain())
+        });
+    }
+
+    // 叶阶段：起始叶截断、末尾叶删前缀、中段叶清空；可合并时把末尾叶后缀并入起始叶。
+    if let Some(text) = work.text_at_mut(end) {
+        text.delete_range(0..end.offset);
+    }
+    for (leaf_start, _) in leaves.iter().take(ei).skip(si + 1) {
+        if let Some(text) = work.text_at_mut(leaf_start) {
+            text.text.clear();
+            text.runs.clear();
+        }
+    }
+    if let Some(text) = work.text_at_mut(start) {
+        text.truncate(start.offset);
+    }
+    let mut merged_suffix_empty = false;
+    if merge {
+        let suffix = work
+            .text_at_mut(end)
+            .map(std::mem::take)
+            .unwrap_or_default();
+        merged_suffix_empty = suffix.text.is_empty();
+        if let Some(text) = work.text_at_mut(start) {
+            text.append(suffix);
+        }
+    }
+    if let Some(text) = work.text_at_mut(start) {
+        text.trim_edge_breaks();
+    }
+    if !merge && let Some(text) = work.text_at_mut(end) {
+        text.trim_edge_breaks();
+    }
+
+    // 结构阶段：删整块/中段子树，保留部分覆盖的起止容器并递归 prune。
+    if same_top {
+        let top_block = &mut work.blocks[start_top];
+        clear_between(top_block, &start.path, &end.path);
+    } else {
+        clear_from(&mut work.blocks[start_top], &start.path);
+        clear_to(&mut work.blocks[end_top], &end.path);
+    }
+    let top_pruned = if same_top {
+        full_top || prune_after_clear(&mut work.blocks[start_top])
+    } else {
+        false
+    };
+    let start_pruned = if same_top {
+        top_pruned
+    } else if start_fully {
+        true
+    } else {
+        prune_after_clear(&mut work.blocks[start_top])
+    };
+    let end_pruned = if same_top {
+        top_pruned
+    } else if end_fully {
+        true
+    } else {
+        prune_after_clear(&mut work.blocks[end_top])
+    };
+    let drop_any = if same_top {
+        top_pruned
+    } else {
+        start_pruned || end_pruned || end_top > start_top + 1
+    };
+    if drop_any {
+        let mut kept = Vec::with_capacity(work.blocks.len());
+        for (index, block) in std::mem::take(&mut work.blocks).into_iter().enumerate() {
+            let drop = if same_top {
+                index == start_top && top_pruned
+            } else {
+                index == start_top && start_pruned
+                    || index == end_top && end_pruned
+                    || index > start_top && index < end_top
+            };
+            if !drop {
+                kept.push(block);
+            }
+        }
+        work.blocks = kept;
+    }
+    fix_empty_task_items(&mut work.blocks);
+
+    let keeps_empty_leaf = !matches!(start_kind, Some(BlockKind::Paragraph));
+    let suffix_in_start = merge && !merged_suffix_empty;
+    let start_survives = !start_pruned && (suffix_in_start || start.offset > 0 || keeps_empty_leaf);
+    if start_survives {
+        let offset = work
+            .text_at(start)
+            .map_or(start.offset, |text| start.offset.min(text.text.len()));
+        return Ok(DocPos {
+            offset,
+            ..start.clone()
+        });
+    }
+    Ok(caret_after_removal(work, leaf_ordinal))
+}
+
 pub(crate) fn delete_selection_in_work(
     work: &mut RichDoc,
     selection: &DocSelection,
@@ -85,9 +317,9 @@ pub(crate) fn delete_selection_in_work(
     }
     let (start, end) = work.ordered_selection(selection);
     let leaves_before = work.editable_leaves();
-    let leaf_ordinal = leaves_before.iter().position(|(leaf_start, _)| {
-        leaf_start.block == start.block && leaf_start.path == start.path
-    });
+    let leaf_ordinal = leaves_before
+        .iter()
+        .position(|(leaf_start, _)| leaf_matches(leaf_start, &start));
     let same_leaf = start.block == end.block && start.path == end.path;
     if same_leaf {
         let text = work
@@ -116,6 +348,7 @@ pub(crate) fn delete_selection_in_work(
         if start_cell < end_cell {
             if let Some(text) = work.text_at_mut(&start) {
                 text.truncate(start.offset);
+                text.trim_edge_breaks();
             }
             for cell in (*start_cell + 1)..*end_cell {
                 let mid = DocPos {
@@ -130,60 +363,26 @@ pub(crate) fn delete_selection_in_work(
             }
             if let Some(text) = work.text_at_mut(&end) {
                 text.delete_range(0..end.offset);
+                text.trim_edge_breaks();
             }
-            return Ok(DocPos {
-                offset: start.offset,
-                ..start
-            });
+            let offset = work
+                .text_at(&start)
+                .map_or(start.offset, |text| start.offset.min(text.text.len()));
+            return Ok(DocPos { offset, ..start });
         }
     }
-    // 顶层可编辑叶块之间跨块选区：末块后缀并入首块、删中间顶层块。
-    if start.path == PlacePath::Text && end.path == PlacePath::Text {
-        let (Some(start_index), Some(end_index)) =
-            (work.top_index(start.block), work.top_index(end.block))
-        else {
-            return Err(EditError::InvalidPosition("unknown block id".into()));
-        };
-        if start_index < end_index {
-            let start_ok = matches!(
-                work.blocks[start_index].kind,
-                BlockKind::Paragraph | BlockKind::Heading { .. }
-            );
-            let end_ok = matches!(
-                work.blocks[end_index].kind,
-                BlockKind::Paragraph | BlockKind::Heading { .. }
-            );
-            if start_ok && end_ok {
-                let tail = {
-                    let text = work.text_at_mut(&end).ok_or_else(|| {
-                        EditError::InvalidPosition("selection end leaf missing".into())
-                    })?;
-                    text.split_off(end.offset)
-                };
-                {
-                    let text = work.text_at_mut(&start).ok_or_else(|| {
-                        EditError::InvalidPosition("selection start leaf missing".into())
-                    })?;
-                    text.truncate(start.offset);
-                    text.append(tail);
-                }
-                work.blocks.drain(start_index + 1..=end_index);
-                let collapsed = DocPos {
-                    offset: start.offset,
-                    ..start.clone()
-                };
-                let removed = prune_empty_paragraph(work, &collapsed);
-                if removed {
-                    fix_empty_task_items(&mut work.blocks);
-                    return Ok(caret_after_removal(work, leaf_ordinal));
-                }
-                return Ok(collapsed);
-            }
-        }
-    }
-    Err(EditError::Unsupported(
-        "cross-leaf selection spans unsupported structure".into(),
-    ))
+    // 任意跨叶选区（列表/引用/脚注/嵌套叶/跨顶层块）：按文档序清空范围、合并首尾文本叶、
+    // 删除完整块与空容器，返回规范 caret。
+    let ei = leaves_before
+        .iter()
+        .position(|(leaf_start, _)| leaf_matches(leaf_start, &end))
+        .ok_or_else(|| {
+            EditError::Unsupported("cross-leaf selection spans unsupported structure".into())
+        })?;
+    let si = leaf_ordinal.ok_or_else(|| {
+        EditError::Unsupported("cross-leaf selection spans unsupported structure".into())
+    })?;
+    delete_cross_leaf(work, &start, &end, &leaves_before, si, ei, leaf_ordinal)
 }
 
 pub(crate) fn insert_text_in_work(

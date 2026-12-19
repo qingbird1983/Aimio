@@ -445,7 +445,7 @@ fn path_cmp(a: &PlacePath, b: &PlacePath) -> Ordering {
     }
 }
 
-fn path_from_indices(indices: &[u32], leaf: PlacePath) -> PlacePath {
+pub(crate) fn path_from_indices(indices: &[u32], leaf: PlacePath) -> PlacePath {
     let mut path = leaf;
     for &index in indices.iter().rev() {
         path = PlacePath::Child(index, Box::new(path));

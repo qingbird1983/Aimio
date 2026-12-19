@@ -10,6 +10,7 @@ use cpui::{CursorIcon, Font, FontSystem, Key, Response, Ui};
 use crate::app::App;
 use crate::preview::document_theme::ReadingStyle;
 
+use super::command::with_editor;
 use super::display::DisplayKind;
 use super::{geometry, navigate};
 
@@ -288,13 +289,6 @@ pub(crate) fn handle_input(
     }
 }
 
-fn with_editor(app: &mut App, action: impl FnOnce(&mut RichEditor) -> bool) -> bool {
-    let Some(editor) = app.rich_editor.editor.as_mut() else {
-        return false;
-    };
-    action(editor)
-}
-
 fn current_kind(app: &App) -> Option<DisplayKind> {
     let state = &app.rich_editor;
     let editor = state.editor.as_ref()?;
@@ -323,6 +317,7 @@ fn caret_at_end(app: &App) -> bool {
 }
 
 struct SourceCtx {
+    /// 源码框块自身 id（嵌套块也可按自己的 id 定位）。
     block: aimio_richtext::BlockId,
     text: String,
     caret: usize,
@@ -344,8 +339,8 @@ fn source_ctx(app: &App) -> Option<SourceCtx> {
         let (start, end) = editor.doc.ordered_selection(&editor.selection);
         if start.block == block.id
             && end.block == block.id
-            && start.path == aimio_richtext::PlacePath::Text
-            && end.path == aimio_richtext::PlacePath::Text
+            && start.path == block.path
+            && end.path == block.path
         {
             let lo = start.offset.min(block.text.len());
             let hi = end.offset.min(block.text.len());
@@ -355,7 +350,7 @@ fn source_ctx(app: &App) -> Option<SourceCtx> {
         }
     };
     Some(SourceCtx {
-        block: block.id,
+        block: block.own_id,
         text: block.text.clone(),
         caret,
         selection,

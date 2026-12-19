@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use cpui::{Color, Font, FontSystem};
 
 use crate::preview::document_theme::{DocumentColors, ReadingStyle};
-use crate::preview::highlight::{TokenKind, highlight_source, resolve_fence};
+use crate::preview::highlight::{TokenKind, resolve_fence};
 
 use super::display::{DisplayBlock, SourceKind};
 use super::layout::{BlockLayout, base_layout};
@@ -16,13 +16,13 @@ fn is_mermaid(lang: Option<&str>) -> bool {
     lang.is_some_and(|lang| lang.trim().eq_ignore_ascii_case("mermaid"))
 }
 
-fn code_span(
+fn span_with_box(
     range: std::ops::Range<usize>,
     font: Font,
     color: Color,
-    fonts: &FontSystem,
+    own_baseline: f32,
+    x_height: f32,
 ) -> StyleSpan {
-    let (own, x_height) = font_box(fonts, font);
     StyleSpan {
         range,
         font,
@@ -36,11 +36,22 @@ fn code_span(
         shift: 0.0,
         border: None,
         hidden: false,
-        own_baseline: own,
+        own_baseline,
         x_height,
     }
 }
 
+fn code_span(
+    range: std::ops::Range<usize>,
+    font: Font,
+    color: Color,
+    fonts: &FontSystem,
+) -> StyleSpan {
+    let (own_baseline, x_height) = font_box(fonts, font);
+    span_with_box(range, font, color, own_baseline, x_height)
+}
+
+#[allow(clippy::too_many_arguments)]
 fn code_spans(
     text: &str,
     lang: Option<&str>,
@@ -48,14 +59,21 @@ fn code_spans(
     base: Color,
     colors: &DocumentColors,
     fonts: &FontSystem,
+    cache: &mut crate::preview::highlight::HighlightCache,
+    cache_key: u64,
 ) -> Vec<StyleSpan> {
     let language = lang.and_then(resolve_fence);
     if language.is_none() || text.is_empty() {
         return vec![code_span(0..text.len(), font, base, fonts)];
     }
+    let cached = cache.lines_cached(language, text, cache_key);
+    let (span_baseline, span_x_height) = font_box(fonts, font);
+    let span = |range: std::ops::Range<usize>, color: Color| {
+        span_with_box(range, font, color, span_baseline, span_x_height)
+    };
     let mut spans: Vec<StyleSpan> = Vec::new();
     let mut base_offset = 0usize;
-    for tokens in highlight_source(language, text) {
+    for tokens in cached.iter() {
         if base_offset > text.len() {
             break;
         }
@@ -71,17 +89,17 @@ fn code_spans(
                 continue;
             }
             if start > at {
-                spans.push(code_span(at..start, font, base, fonts));
+                spans.push(span(at..start, base));
             }
             let color = match token.kind {
                 TokenKind::Text => base,
                 kind => colors.syntax.of(kind),
             };
-            spans.push(code_span(start..end, font, color, fonts));
+            spans.push(span(start..end, color));
             at = end;
         }
         if at < line_end {
-            spans.push(code_span(at..line_end, font, base, fonts));
+            spans.push(span(at..line_end, base));
         }
         base_offset = if line_end < text.len() {
             line_end + 1
@@ -90,7 +108,7 @@ fn code_spans(
         };
     }
     if spans.is_empty() {
-        spans.push(code_span(0..text.len(), font, base, fonts));
+        spans.push(span(0..text.len(), base));
     }
     spans
 }
@@ -112,14 +130,19 @@ pub(crate) fn layout_code(
     let card_w = avail.max(40.0);
     let show_numbers = block.text.split('\n').count() >= 2;
     let font = Font::mono(spec.size);
-    let spans = code_spans(
-        &block.text,
-        block.code_lang.as_deref(),
-        font,
-        colors.code_text,
-        &colors,
-        fonts,
-    );
+    let spans = {
+        let mut caches = preview.borrow_mut();
+        code_spans(
+            &block.text,
+            block.code_lang.as_deref(),
+            font,
+            colors.code_text,
+            &colors,
+            fonts,
+            &mut caches.highlight,
+            block.rev,
+        )
+    };
     let wrap_w = (card_w - spec.code_left - spec.code_right).max(1.0);
     let lines = wrap_text(fonts, &block.text, &spans, wrap_w, spec.line_height);
     let content_h = lines.len().max(1) as f32 * spec.line_height;

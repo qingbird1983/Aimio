@@ -11,6 +11,7 @@ use crate::preview::inline_text::wrap_styled;
 
 use super::display::DisplayBlock;
 use super::inline_html::{HtmlCounters, consume_html_tags};
+use super::layout::{first_span_index, spans_in_range};
 
 pub(crate) const OBJECT_PAD: f32 = 8.0;
 
@@ -332,7 +333,6 @@ pub(crate) fn text_spans(
     }
     spans
 }
-
 /// 按 `\n` 与硬换行对象切段；返回（段范围，源行号）。
 fn text_segments(text: &str, spans: &[StyleSpan]) -> Vec<(Range<usize>, usize)> {
     let mut breaks: Vec<usize> = spans
@@ -344,8 +344,13 @@ fn text_segments(text: &str, spans: &[StyleSpan]) -> Vec<(Range<usize>, usize)> 
     let mut out = Vec::new();
     let mut start = 0usize;
     let mut line = 0usize;
+    let mut break_index = 0usize;
     for (index, ch) in text.char_indices() {
-        if ch == '\n' || breaks.binary_search(&index).is_ok() {
+        let is_break = ch == '\n' || breaks.get(break_index) == Some(&index);
+        if is_break {
+            if breaks.get(break_index) == Some(&index) {
+                break_index += 1;
+            }
             out.push((start..index, line));
             line += 1;
             start = index + ch.len_utf8();
@@ -354,7 +359,6 @@ fn text_segments(text: &str, spans: &[StyleSpan]) -> Vec<(Range<usize>, usize)> 
     out.push((start..text.len(), line));
     out
 }
-
 /// 折行（与预览 `inline_text::wrap` 同一实现：UAX#14、全角标点挤压、行首禁则、超宽字素拆分）；
 /// 按 `\n` 与硬换行对象分段。
 pub(crate) fn wrap_text(
@@ -366,18 +370,33 @@ pub(crate) fn wrap_text(
 ) -> Vec<Line> {
     let measure = |font: Font, s: &str| fonts.measure(font, s);
     let width = width.max(1.0);
+    // 代码/源码框：全部 span 同一字体、无 padding/对象/隐藏/偏移，宽度可按整段直接测量，
+    // 避免逐 token span 调用 measure 与二分（大代码块每帧/每键输入热路径）。
+    let mono_font = spans.first().and_then(|first| {
+        spans
+            .iter()
+            .all(|span| {
+                span.font == first.font
+                    && span.pad_x == 0.0
+                    && span.object.is_none()
+                    && span.object_text.is_none()
+                    && !span.hidden
+                    && span.shift == 0.0
+            })
+            .then_some(first.font)
+    });
     let mut lines: Vec<Line> = Vec::new();
     for (segment, source_line) in text_segments(text, spans) {
         let base = segment.start;
         let slice = &text[segment];
         let mut row_cursor = lines.len();
         let width_of = |a: usize, b: usize| {
-            measure_range(
-                &measure,
-                spans,
-                text,
-                base + a.min(slice.len())..base + b.min(slice.len()),
-            )
+            let lo = base + a.min(slice.len());
+            let hi = base + b.min(slice.len());
+            if let Some(font) = mono_font {
+                return fonts.measure(font, &text[lo.min(hi)..hi]);
+            }
+            measure_range(&measure, spans, text, lo..hi)
         };
         wrap_styled(slice, width, &width_of, |range| {
             lines.push(Line {
@@ -399,7 +418,6 @@ pub(crate) fn wrap_text(
     }
     lines
 }
-
 /// 显示宽度（与预览 `Measure::width` 同口径：span 首尾各计 padding；对象按胶囊宽）。
 pub(crate) fn measure_range(
     measure: &dyn Fn(Font, &str) -> f32,
@@ -410,7 +428,7 @@ pub(crate) fn measure_range(
     let start = range.start.min(text.len());
     let end = range.end.min(text.len()).max(start);
     let mut width = 0.0;
-    for span in spans {
+    for span in spans_in_range(spans, start..end) {
         if span.hidden {
             continue;
         }
@@ -437,7 +455,6 @@ pub(crate) fn measure_range(
     }
     width
 }
-
 /// 按列对齐把每行在 `inner_w` 内水平偏移（Center/Right；Left/None 保持 0）。
 pub(crate) fn align_lines(
     fonts: &FontSystem,
@@ -460,15 +477,12 @@ pub(crate) fn align_lines(
         };
     }
 }
-
 pub(crate) fn font_at(spans: &[StyleSpan], offset: usize, fallback: Font) -> Font {
     spans
-        .iter()
-        .find(|span| span.range.contains(&offset))
+        .get(first_span_index(spans, offset))
         .or_else(|| spans.last())
         .map_or(fallback, |span| span.font)
 }
-
 pub(crate) fn line_for_offset(lines: &[Line], offset: usize) -> (usize, &Line) {
     if lines.is_empty() {
         static EMPTY: Line = Line {
@@ -501,11 +515,18 @@ pub(crate) fn hit_line(
     let mut acc = 0.0f32;
     let mut offset = line.range.start.min(text.len());
     let end = line.range.end.min(text.len());
+    let mut span_index = first_span_index(spans, offset);
     while offset < end {
         let Some(ch) = text[offset..end].chars().next() else {
             break;
         };
-        let span = spans.iter().find(|span| span.range.contains(&offset));
+        while spans
+            .get(span_index)
+            .is_some_and(|span| span.range.end <= offset)
+        {
+            span_index += 1;
+        }
+        let span = spans.get(span_index);
         let hidden = span.is_some_and(|span| span.hidden);
         let font = span.map_or(fallback, |span| span.font);
         let object = span.and_then(|span| span.object.as_ref());

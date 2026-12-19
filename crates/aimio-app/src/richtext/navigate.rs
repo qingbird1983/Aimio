@@ -271,13 +271,14 @@ pub(super) fn table_step(app: &mut App, forward: bool, shift: bool) -> bool {
         if block.table.is_none() {
             return false;
         }
+        let table_id = block.own_id;
         let next = if forward {
             (index + 1..state.blocks.len())
-                .find(|&i| state.blocks[i].id == block.id && state.blocks[i].table.is_some())
+                .find(|&i| state.blocks[i].own_id == table_id && state.blocks[i].table.is_some())
         } else {
             (0..index)
                 .rev()
-                .find(|&i| state.blocks[i].id == block.id && state.blocks[i].table.is_some())
+                .find(|&i| state.blocks[i].own_id == table_id && state.blocks[i].table.is_some())
         };
         next.map(|other| {
             let target = &state.blocks[other];
@@ -313,7 +314,7 @@ pub(super) fn table_enter(app: &mut App) -> Option<bool> {
         let block = &state.blocks[index];
         let meta = block.table.as_ref()?;
         (
-            block.id,
+            block.own_id,
             meta.row,
             meta.col,
             meta.cols,
@@ -324,7 +325,7 @@ pub(super) fn table_enter(app: &mut App) -> Option<bool> {
         let state = &app.rich_editor;
         state.blocks.iter().find_map(|block| {
             let meta = block.table.as_ref()?;
-            (block.id == block_id && meta.row == row + 1 && meta.col == col).then(|| {
+            (block.own_id == block_id && meta.row == row + 1 && meta.col == col).then(|| {
                 let offset = offset.min(block.text.len());
                 DocPos {
                     block: block.id,
