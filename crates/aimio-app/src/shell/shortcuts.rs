@@ -13,244 +13,7 @@ use cpui::{Keymap, Ui};
 use crate::app::{ActiveSurface, App, Layout, MainView};
 use crate::workspace::document::Document;
 
-cpui::actions! {
-    /// Aimio-MD 的全局动作(动作 id 进配置 `shortcuts` 覆盖表)。
-    pub enum Action {
-        /// 保存当前文档(Ctrl+S)。
-        Save = "save",
-        /// 另存为(Ctrl+Shift+S)。
-        SaveAs = "save-as",
-        /// 打开文件(Ctrl+O)。
-        OpenFile = "open-file",
-        /// 新建文档(Ctrl+N)。
-        NewDocument = "new-document",
-        /// 添加工作区文件夹(Ctrl+Shift+O)。
-        AddFolder = "add-folder",
-        /// 加粗选区(Ctrl+B;编辑器)。
-        Bold = "bold",
-        /// 斜体选区(Ctrl+I;编辑器)。
-        Italic = "italic",
-        /// 删除线选区(Ctrl+Shift+X;编辑器)。
-        Strikethrough = "strikethrough",
-        /// 高亮选区(Ctrl+Shift+H;编辑器)。
-        Highlight = "highlight",
-        /// 行内代码(`` Ctrl+` ``;编辑器)。
-        InlineCode = "inline-code",
-        /// 链接选区(Ctrl+K;编辑器)。
-        Link = "link",
-        /// 收起 / 展开侧栏(Ctrl+])。
-        ToggleSidebar = "toggle-sidebar",
-        /// 打开设置(Ctrl+,)。
-        Settings = "settings",
-        /// 源码布局(Ctrl+1)。
-        LayoutSource = "layout-source",
-        /// 分栏布局(Ctrl+2)。
-        LayoutSplit = "layout-split",
-        /// 预览布局(Ctrl+3)。
-        LayoutPreview = "layout-preview",
-        /// 翻译开关(Ctrl+T)。
-        Translate = "translate",
-        /// 译文视图(Ctrl+Shift+1)。
-        TranslationReplace = "translation-replace",
-        /// 对照视图(Ctrl+Shift+2)。
-        TranslationSideBySide = "translation-side-by-side",
-        /// 翻译选区(Ctrl+Shift+T;编辑器)。
-        TranslateSelection = "translate-selection",
-        /// 查找(Ctrl+F;编辑器)。
-        Find = "find",
-        /// 查找替换(Ctrl+H;编辑器)。
-        Replace = "replace",
-    }
-}
-
-/// 快捷键页的分组(顺序即展示顺序)。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Group {
-    App,
-    Document,
-    View,
-    Translation,
-}
-
-impl Group {
-    pub(crate) const ALL: [Self; 4] = [Self::App, Self::Document, Self::View, Self::Translation];
-
-    pub(crate) fn label(self) -> &'static str {
-        match self {
-            Self::App => "settings-shortcuts-app",
-            Self::Document => "settings-shortcuts-document",
-            Self::View => "settings-shortcuts-view",
-            Self::Translation => "settings-shortcuts-translation",
-        }
-    }
-}
-
-/// 一条动作:配置键 / 界面名称 / 分组 / 默认键位 / 动作。
-pub(crate) struct Def {
-    pub(crate) id: &'static str,
-    pub(crate) label: &'static str,
-    pub(crate) group: Group,
-    pub(crate) default: &'static str,
-    pub(crate) action: Action,
-}
-
-/// 动作默认键位(DEFS;录制后按 `config.shortcuts` 覆盖)。
-pub(crate) const DEFS: &[Def] = &[
-    Def {
-        id: "save",
-        label: "menu-save",
-        group: Group::Document,
-        default: "mod-s",
-        action: Action::Save,
-    },
-    Def {
-        id: "save_as",
-        label: "menu-save-as",
-        group: Group::Document,
-        default: "mod-shift-s",
-        action: Action::SaveAs,
-    },
-    Def {
-        id: "open_file",
-        label: "menu-open-file",
-        group: Group::Document,
-        default: "mod-o",
-        action: Action::OpenFile,
-    },
-    Def {
-        id: "add_folder",
-        label: "workspace-add-folder",
-        group: Group::Document,
-        default: "mod-shift-o",
-        action: Action::AddFolder,
-    },
-    Def {
-        id: "find",
-        label: "settings-shortcut-find",
-        group: Group::Document,
-        default: "mod-f",
-        action: Action::Find,
-    },
-    Def {
-        id: "replace",
-        label: "settings-shortcut-replace",
-        group: Group::Document,
-        default: "mod-h",
-        action: Action::Replace,
-    },
-    Def {
-        id: "bold",
-        label: "settings-editor-selection-bold",
-        group: Group::Document,
-        default: "mod-b",
-        action: Action::Bold,
-    },
-    Def {
-        id: "italic",
-        label: "settings-editor-selection-italic",
-        group: Group::Document,
-        default: "mod-i",
-        action: Action::Italic,
-    },
-    Def {
-        id: "strikethrough",
-        label: "settings-editor-selection-strike",
-        group: Group::Document,
-        default: "mod-shift-d",
-        action: Action::Strikethrough,
-    },
-    Def {
-        id: "highlight",
-        label: "settings-editor-selection-highlight",
-        group: Group::Document,
-        default: "mod-shift-h",
-        action: Action::Highlight,
-    },
-    Def {
-        id: "inline_code",
-        label: "settings-editor-selection-code",
-        group: Group::Document,
-        default: "mod-`",
-        action: Action::InlineCode,
-    },
-    Def {
-        id: "link",
-        label: "settings-editor-selection-link",
-        group: Group::Document,
-        default: "mod-k",
-        action: Action::Link,
-    },
-    Def {
-        id: "new_document",
-        label: "workspace-new-document",
-        group: Group::App,
-        default: "mod-n",
-        action: Action::NewDocument,
-    },
-    Def {
-        id: "toggle_sidebar",
-        label: "workspace-toggle-sidebar",
-        group: Group::App,
-        default: "mod-]",
-        action: Action::ToggleSidebar,
-    },
-    Def {
-        id: "settings",
-        label: "workspace-settings",
-        group: Group::App,
-        default: "mod-,",
-        action: Action::Settings,
-    },
-    Def {
-        id: "layout_source",
-        label: "menu-layout-source",
-        group: Group::View,
-        default: "mod-1",
-        action: Action::LayoutSource,
-    },
-    Def {
-        id: "layout_split",
-        label: "menu-layout-split",
-        group: Group::View,
-        default: "mod-2",
-        action: Action::LayoutSplit,
-    },
-    Def {
-        id: "layout_preview",
-        label: "menu-pane-preview",
-        group: Group::View,
-        default: "mod-3",
-        action: Action::LayoutPreview,
-    },
-    Def {
-        id: "translate",
-        label: "menu-translate-all",
-        group: Group::Translation,
-        default: "mod-t",
-        action: Action::Translate,
-    },
-    Def {
-        id: "translation_replace",
-        label: "menu-translation-view",
-        group: Group::Translation,
-        default: "mod-shift-1",
-        action: Action::TranslationReplace,
-    },
-    Def {
-        id: "translation_side_by_side",
-        label: "menu-translation-side-by-side-short",
-        group: Group::Translation,
-        default: "mod-shift-2",
-        action: Action::TranslationSideBySide,
-    },
-    Def {
-        id: "translate_selection",
-        label: "settings-translate-selection",
-        group: Group::Translation,
-        default: "mod-shift-t",
-        action: Action::TranslateSelection,
-    },
-];
+pub(crate) use super::shortcuts_defs::{Action, DEFS, Def, Group};
 
 /// 动作默认键位表(设置页只读展示用;录制后以 `stroke` 为准)。
 pub(crate) fn defs() -> &'static [Def] {
@@ -262,10 +25,11 @@ pub(crate) fn stroke<'a>(config: &'a aimio_config::Config, id: &str) -> Option<&
     bound(&config.shortcuts, id)
 }
 
-/// 覆盖表 + DEFS 默认值解析出的键位文本。
+/// 覆盖表 + DEFS 默认值解析出的键位文本；空默认值表示未绑定。
 fn bound<'a>(overrides: &'a BTreeMap<String, String>, id: &str) -> Option<&'a str> {
     let def = DEFS.iter().find(|def| def.id == id)?;
-    Some(overrides.get(id).map(String::as_str).unwrap_or(def.default))
+    let stroke = overrides.get(id).map(String::as_str).unwrap_or(def.default);
+    (!stroke.is_empty()).then_some(stroke)
 }
 
 /// `mod-shift-s` → `Ctrl+Shift+S`(设置页与悬停气泡共用,不各自美化)。
@@ -322,14 +86,25 @@ pub(crate) fn tooltip(
 pub(crate) fn keymap(shortcuts: &BTreeMap<String, String>) -> Keymap {
     let mut keymap = Keymap::new();
     for def in DEFS {
+        if def.default.is_empty() {
+            continue;
+        }
         keymap = keymap.bind(def.default, def.action);
     }
     if shortcuts.is_empty() {
         return keymap;
     }
+    // 覆盖表的键是设置页动作 id（下划线），cpui 覆盖语法按 `Action::name()`（连字符）。
     let text: String = shortcuts
         .iter()
-        .map(|(name, key)| format!("{name} = {key}\n"))
+        .map(|(id, key)| {
+            let action = DEFS
+                .iter()
+                .find(|def| def.id == id)
+                .map(|def| cpui::Action::name(def.action))
+                .unwrap_or(id.as_str());
+            format!("{action} = {key}\n")
+        })
         .collect();
     let (overridden, _problems) = keymap.with_overrides::<Action>(&text);
     overridden
@@ -440,6 +215,40 @@ pub(crate) fn handle_actions(app: &mut App, ui: &mut Ui<'_>) {
             app.insert_selection_link();
         }
     }
+    for (action, target) in [
+        (
+            Action::BlockParagraph,
+            aimio_richtext::BlockTarget::Paragraph,
+        ),
+        (
+            Action::BlockHeading1,
+            aimio_richtext::BlockTarget::Heading(1),
+        ),
+        (
+            Action::BlockHeading2,
+            aimio_richtext::BlockTarget::Heading(2),
+        ),
+        (
+            Action::BlockHeading3,
+            aimio_richtext::BlockTarget::Heading(3),
+        ),
+        (
+            Action::BlockHeading4,
+            aimio_richtext::BlockTarget::Heading(4),
+        ),
+        (
+            Action::BlockHeading5,
+            aimio_richtext::BlockTarget::Heading(5),
+        ),
+        (
+            Action::BlockHeading6,
+            aimio_richtext::BlockTarget::Heading(6),
+        ),
+    ] {
+        if ui.action(action) {
+            app.rich_convert_block(target);
+        }
+    }
 }
 
 /// 源码编辑器是否在屏幕上（查找/替换仅对编辑器有效；预览/宫格/主页无查找条）。
@@ -490,58 +299,5 @@ pub(crate) fn handle_capture(app: &mut App, ui: &mut Ui<'_>) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn shortcut_hints_use_defaults_and_overrides() {
-        let mut overrides = BTreeMap::new();
-        assert_eq!(bound(&overrides, "save"), Some("mod-s"));
-        assert_eq!(bound(&overrides, "missing_action"), None);
-        overrides.insert("save".to_owned(), "alt-s".to_owned());
-        let stroke = bound(&overrides, "save").unwrap();
-        assert_eq!(beautify(stroke), "Alt+S");
-        assert!(cpui::Shortcut::parse(stroke).is_some());
-    }
-
-    #[test]
-    fn capture_rejects_a_stroke_already_bound_to_another_action() {
-        // 发现 20c:把已有键位绑到第二个动作必须被检测出来(拒绝并提示),不能静默覆盖。
-        // 默认表就冲突:save 默认 mod-s,save_as 录 mod-s 撞上 save。
-        assert_eq!(
-            conflicting_action(&BTreeMap::new(), "save_as", "mod-s"),
-            Some("save")
-        );
-        // 同动作自己的键位不算冲突(重复录制同一动作)。
-        assert_eq!(conflicting_action(&BTreeMap::new(), "save", "mod-s"), None);
-        // 覆盖表也要算:save 被改到 alt-s 后,save_as 录 alt-s 撞的是覆盖后的 save,
-        // 而它原来的默认 mod-s 已让出、不再算冲突。
-        let mut overrides = BTreeMap::new();
-        overrides.insert("save".to_owned(), "alt-s".to_owned());
-        assert_eq!(
-            conflicting_action(&overrides, "save_as", "alt-s"),
-            Some("save")
-        );
-        assert_eq!(conflicting_action(&overrides, "save_as", "mod-s"), None);
-    }
-
-    #[test]
-    fn recorded_strokes_use_canonical_parseable_syntax() {
-        let shortcut = cpui::Shortcut::command('s');
-        let canonical = shortcut.to_text().expect("named key");
-        assert_eq!(canonical, "mod-s");
-        assert_eq!(cpui::Shortcut::parse(&canonical), Some(shortcut));
-        // Display 形式（`Ctrl+S`）不是 keymap 语法，不能再写进配置。
-        assert!(cpui::Shortcut::parse(&shortcut.to_string()).is_none());
-        assert_eq!(
-            conflicting_action(&BTreeMap::new(), "save_as", &canonical),
-            Some("save")
-        );
-        let shifted = cpui::Shortcut::command('s').shift();
-        assert_eq!(shifted.to_text().as_deref(), Some("mod-shift-s"));
-        assert_eq!(
-            cpui::Shortcut::parse(shifted.to_text().as_deref().unwrap()),
-            Some(shifted)
-        );
-    }
-}
+#[path = "shortcuts_tests.rs"]
+mod tests;

@@ -16,11 +16,14 @@ mod geometry;
 mod image;
 mod inline_html;
 mod input;
+mod input_source;
 mod layout;
 mod layout_code;
 mod layout_estimate;
 mod layout_inline;
+mod link_panel;
 mod menu;
+mod menu_groups;
 mod navigate;
 mod paint;
 mod paint_code;
@@ -31,6 +34,10 @@ mod table_layout;
 mod tests;
 #[cfg(test)]
 mod tests_align;
+#[cfg(test)]
+mod tests_phase11;
+#[cfg(test)]
+mod tests_phase11_ui;
 #[cfg(test)]
 mod tests_regression;
 #[cfg(test)]
@@ -71,6 +78,8 @@ pub(crate) struct RichEditorState {
     pub(crate) follow: bool,
     pub(crate) last_preedit: String,
     pub(crate) link_edit: Option<command::LinkEdit>,
+    /// 右键菜单内展开的分组（关闭菜单/失焦/切文档清空）。
+    pub(crate) menu_expand: Option<menu::MenuGroup>,
     pub(crate) refocus: bool,
     /// 右键菜单打开时缓存的剪贴板文本（只在菜单将打开那帧读取一次系统剪贴板）。
     pub(crate) menu_clipboard: Option<String>,
@@ -105,11 +114,28 @@ impl RichEditorState {
         self.follow = false;
         self.last_preedit.clear();
         self.link_edit = None;
+        self.menu_expand = None;
         self.refocus = false;
         self.menu_clipboard = None;
         self.lang_edit = None;
         self.image_edit = None;
         self.math_edit = None;
+        if let Some(editor) = self.editor.as_mut() {
+            editor.clear_pending();
+        }
+    }
+
+    /// 失焦/离开编辑页/切布局时清 pending marks（文档与历史不动）。
+    pub(crate) fn clear_pending(&mut self) {
+        if let Some(editor) = self.editor.as_mut() {
+            editor.clear_pending();
+        }
+    }
+
+    /// 离开编辑页可见态：清焦点与 pending marks。
+    pub(crate) fn blur(&mut self) {
+        self.focused = false;
+        self.clear_pending();
     }
 
     /// 文档模型变化后重建展示项，并只保留仍存在的布局缓存（未改块缓存命中）。
@@ -320,5 +346,10 @@ impl App {
     /// 链接快捷键入口。
     pub(crate) fn rich_open_link(&mut self) {
         command::open_link_shortcut(self);
+    }
+
+    /// 块转换快捷键入口（默认未绑定；录制后由快捷键层调用）。
+    pub(crate) fn rich_convert_block(&mut self, target: aimio_richtext::BlockTarget) {
+        command::convert_block_shortcut(self, target);
     }
 }

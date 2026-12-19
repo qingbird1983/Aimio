@@ -1,16 +1,27 @@
 //! 编辑页右键菜单：编辑/格式/链接/表格行列与对齐/代码语言/行内对象命令（W3/W4）。
 
 use aimio_i18n::t;
-use aimio_richtext::{BlockId, FormatMark, InlineObject, PlacePath, TableEdit};
+use aimio_richtext::{
+    BlockId, BlockTarget, FormatMark, InlineObject, InsertBlock, PlacePath, TableEdit,
+};
 use cpui::{IconName, Response, Ui};
 
 use crate::app::App;
 use crate::ui::menu_system::Item;
 
 use super::command::{
-    ImageEdit, LangEdit, MathEdit, after_edit, apply_format, open_link_panel, with_editor,
+    ImageEdit, LangEdit, MathEdit, after_edit, apply_format, caret_in_link, open_link_panel,
+    paste_plain, remove_link, run_block_target, run_insert, with_editor,
 };
 use super::geometry;
+use super::menu_groups;
+
+/// 编辑页右键菜单内可展开分组。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MenuGroup {
+    Convert,
+    Insert,
+}
 
 #[derive(Clone)]
 enum InlineTarget {
@@ -94,9 +105,13 @@ enum RichCommand {
     Cut,
     Copy,
     Paste,
+    PastePlain,
     SelectAll,
     Format(FormatMark),
     Link,
+    RemoveLink,
+    Convert(BlockTarget),
+    Insert(InsertBlock),
     Table(TableEdit),
     CodeLanguage,
     EditImage,
@@ -109,20 +124,23 @@ pub(crate) fn context_menu(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) {
     let opening = !is_open && canvas.secondary_clicked();
     if !is_open && !opening {
         app.rich_editor.menu_clipboard = None;
+        app.rich_editor.menu_expand = None;
         return;
     }
     if opening {
         app.rich_editor.menu_clipboard = ui.clipboard_text();
+        app.rich_editor.menu_expand = None;
     }
     let clipboard = app.rich_editor.menu_clipboard.clone();
     let can_paste = clipboard.as_deref().is_some_and(|text| !text.is_empty());
-    let (can_undo, can_redo, has_selection) = match app.rich_editor.editor.as_ref() {
+    let (can_undo, can_redo, has_selection, has_editor) = match app.rich_editor.editor.as_ref() {
         Some(editor) => (
             editor.history.can_undo(),
             editor.history.can_redo(),
             !editor.selection.is_empty(),
+            true,
         ),
-        None => (false, false, false),
+        None => (false, false, false, false),
     };
     let (undo, redo) = (t!("menu-undo"), t!("menu-redo"));
     let (cut, copy, paste, select_all) = (
@@ -131,6 +149,7 @@ pub(crate) fn context_menu(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) {
         t!("menu-paste"),
         t!("settings-select-all"),
     );
+    let paste_plain_label = t!("richtext-menu-paste-plain");
     let (bold, italic, strike, highlight, code, link) = (
         t!("settings-editor-selection-bold"),
         t!("settings-editor-selection-italic"),
@@ -139,6 +158,18 @@ pub(crate) fn context_menu(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) {
         t!("settings-editor-selection-code"),
         t!("settings-editor-selection-link"),
     );
+    let in_link = caret_in_link(app);
+    let link_label = if in_link {
+        t!("richtext-link-edit-action")
+    } else {
+        link
+    };
+    let remove_link_label = t!("richtext-link-remove-action");
+    let convert_label = t!("richtext-menu-convert");
+    let insert_label = t!("richtext-menu-insert");
+    let convert_choices = menu_groups::convert_choices(app);
+    let insert_choices = menu_groups::insert_choices(app);
+    let mut expand = app.rich_editor.menu_expand;
     let undo_hint = Some(cpui::Shortcut::command('z').to_string());
     let redo_hint = Some(cpui::Shortcut::command('z').shift().to_string());
     let cut_hint = Some(cpui::Shortcut::command('x').to_string());
@@ -151,7 +182,7 @@ pub(crate) fn context_menu(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) {
     let highlight_hint = crate::shell::menu::shortcut_text(&app.config, "highlight");
     let code_hint = crate::shell::menu::shortcut_text(&app.config, "inline_code");
     let link_hint = crate::shell::menu::shortcut_text(&app.config, "link");
-    let can_format = has_selection;
+    let can_format = has_editor;
     let table_ctx = app.rich_editor.editor.as_ref().and_then(|editor| {
         let (block, row, col, cols) =
             geometry::current_table_cell(&app.rich_editor, &editor.selection.caret)?;
@@ -226,6 +257,12 @@ pub(crate) fn context_menu(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) {
             RichCommand::Paste,
         );
         m.item(
+            Item::new(paste_plain_label)
+                .icon(IconName::Clipboard)
+                .disabled(!can_paste),
+            RichCommand::PastePlain,
+        );
+        m.item(
             Item::new(select_all)
                 .icon(IconName::SquareCheck)
                 .shortcut_if(select_hint),
@@ -268,12 +305,38 @@ pub(crate) fn context_menu(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) {
             RichCommand::Format(FormatMark::Code),
         );
         m.item(
-            Item::new(link)
+            Item::new(link_label)
                 .icon(IconName::ExternalLink)
                 .shortcut_if(link_hint)
-                .disabled(!can_format),
+                .disabled(!has_editor),
             RichCommand::Link,
         );
+        if in_link {
+            m.item(
+                Item::new(remove_link_label).icon(IconName::Unlink),
+                RichCommand::RemoveLink,
+            );
+        }
+        m.separator();
+        m.custom(|ui| {
+            if let Some(target) = menu_groups::render_group(
+                ui,
+                &mut expand,
+                MenuGroup::Convert,
+                convert_label,
+                &convert_choices,
+            ) {
+                return Some(RichCommand::Convert(target));
+            }
+            menu_groups::render_group(
+                ui,
+                &mut expand,
+                MenuGroup::Insert,
+                insert_label,
+                &insert_choices,
+            )
+            .map(RichCommand::Insert)
+        });
         if table_ctx.is_some() {
             m.separator();
             let (above, below, delete_row, left, right, delete_col) = table_labels;
@@ -348,10 +411,16 @@ pub(crate) fn context_menu(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) {
             }
         }
     });
+    app.rich_editor.menu_expand = if app.menu.is_open_on(canvas) {
+        expand
+    } else {
+        None
+    };
     let Some(command) = chosen else {
         return;
     };
     app.rich_editor.menu_clipboard = None;
+    app.rich_editor.menu_expand = None;
     let mut changed = false;
     match command {
         RichCommand::Undo => changed = with_editor(app, |editor| editor.undo()),
@@ -365,14 +434,30 @@ pub(crate) fn context_menu(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) {
                 changed = with_editor(app, |editor| editor.paste(text).is_ok());
             }
         }
+        RichCommand::PastePlain => {
+            if let Some(text) = clipboard.as_deref() {
+                let _ = paste_plain(app, text);
+            }
+        }
         RichCommand::SelectAll => {
             let _ = with_editor(app, |editor| {
                 editor.select_all();
                 true
             });
         }
-        RichCommand::Format(mark) => changed = apply_format(app, mark),
+        RichCommand::Format(mark) => {
+            let _ = apply_format(app, mark);
+        }
         RichCommand::Link => open_link_panel(app),
+        RichCommand::RemoveLink => {
+            let _ = remove_link(app);
+        }
+        RichCommand::Convert(target) => {
+            let _ = run_block_target(app, target);
+        }
+        RichCommand::Insert(block) => {
+            let _ = run_insert(app, block);
+        }
         RichCommand::Table(op) => {
             if let Some(ctx) = table_ctx {
                 changed = with_editor(app, |editor| {

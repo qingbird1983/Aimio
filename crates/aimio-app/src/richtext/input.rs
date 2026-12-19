@@ -1,10 +1,12 @@
 //! 富编辑页输入：鼠标选区（点击/拖选/双击选词/三击选块）、键盘移动与编辑、
-//! IME 预编辑/提交（独立撤销步）、撤销/重做、复制/剪切/粘贴与滚动跟随。
+//! IME 预编辑/提交（独立撤销步）、W1 结构编辑/输入规则、撤销/重做与滚动跟随。
 //!
 //! 所有文档修改都经 `aimio_richtext::RichEditor` 事务（纯函数规划 + 快照历史），
 //! 完成后 `sync_rich_to_app` 把投影写回 `App.editor` 并刷新 dirty。
 
-use aimio_richtext::{DocPos, DocSelection, EditKind, RichEditor};
+use aimio_richtext::{
+    DocPos, DocSelection, EditKind, RichEditor, RuleTrigger, apply_block_rule, detect_block_rule,
+};
 use cpui::{CursorIcon, Font, FontSystem, Key, Response, Ui};
 
 use crate::app::App;
@@ -12,7 +14,28 @@ use crate::preview::document_theme::ReadingStyle;
 
 use super::command::with_editor;
 use super::display::DisplayKind;
+use super::input_source::{
+    normalize_newlines, source_backspace, source_cut_selection, source_delete, source_insert,
+};
 use super::{geometry, navigate};
+
+/// 输入规则应用：命中且触发键一致时执行转换（单步 Structure，保留两段撤销）。
+fn apply_rule(editor: &mut RichEditor, trigger: RuleTrigger) -> bool {
+    let caret = editor.selection.caret.clone();
+    let Some(rule) = detect_block_rule(&editor.doc, &caret) else {
+        return false;
+    };
+    if rule.trigger != trigger {
+        return false;
+    }
+    match apply_block_rule(&editor.doc, &editor.selection, &caret, &rule) {
+        Ok(plan) => {
+            editor.apply(plan);
+            true
+        }
+        Err(_) => false,
+    }
+}
 
 pub(crate) fn handle_input(
     app: &mut App,
@@ -29,6 +52,9 @@ pub(crate) fn handle_input(
     let shift = ui.input().shift;
     let focused = canvas.focused();
     app.rich_editor.focused = focused;
+    if !focused {
+        app.rich_editor.clear_pending();
+    }
     let mut changed = false;
     let mut redraw = false;
     let mut task_clicked = false;
@@ -91,7 +117,8 @@ pub(crate) fn handle_input(
             }
             let pos = geometry::hit_pos(&app.rich_editor, fonts, pt.0 - rect.x, pt.1 - rect.y);
             if let Some(editor) = app.rich_editor.editor.as_mut() {
-                editor.selection = DocSelection::new(anchor, pos);
+                // 显式拖选经 set_selection：清 pending 并断开输入合并组。
+                editor.set_selection(DocSelection::new(anchor, pos));
             }
             redraw = true;
         }
@@ -179,7 +206,7 @@ pub(crate) fn handle_input(
                         let _ = navigate::table_step(app, false, false);
                         false
                     } else {
-                        with_editor(app, |editor| editor.delete_backward().is_ok())
+                        with_editor(app, |editor| editor.backspace().is_ok())
                     };
                     if ok {
                         app.rich_editor.follow = true;
@@ -207,12 +234,15 @@ pub(crate) fn handle_input(
                     let kind = current_kind(app);
                     let ok = if kind.is_some_and(DisplayKind::is_source) {
                         source_insert(app, "\n", EditKind::Structure)
-                    } else if kind == Some(DisplayKind::TableCell) {
+                    } else if kind == Some(DisplayKind::TableCell) && !shift {
                         navigate::table_enter(app).unwrap_or(false)
-                    } else if kind == Some(DisplayKind::Code) {
-                        with_editor(app, |editor| editor.type_text("\n").is_ok())
                     } else {
-                        with_editor(app, |editor| editor.split_at_caret().is_ok())
+                        with_editor(app, |editor| {
+                            if !shift && apply_rule(editor, RuleTrigger::Enter) {
+                                return true;
+                            }
+                            editor.enter(shift).is_ok() || editor.split_at_caret().is_ok()
+                        })
                     };
                     if ok {
                         app.rich_editor.follow = true;
@@ -223,13 +253,17 @@ pub(crate) fn handle_input(
                 Key::Tab => {
                     ui.take_key(Key::Tab);
                     let kind = current_kind(app);
-                    if kind == Some(DisplayKind::Code) {
-                        let ok = with_editor(app, |editor| editor.type_text("    ").is_ok());
-                        changed |= ok;
-                    } else if kind.is_some_and(DisplayKind::is_source) {
+                    if kind.is_some_and(DisplayKind::is_source) {
                         changed |= source_insert(app, "    ", EditKind::Typing);
                     } else if kind == Some(DisplayKind::TableCell) {
                         let _ = navigate::table_step(app, !shift, shift);
+                    } else {
+                        let tabbed = with_editor(app, |editor| editor.tab(shift).is_ok());
+                        if tabbed {
+                            app.rich_editor.follow = true;
+                            app.rich_editor.preferred_x = None;
+                            changed = true;
+                        }
                     }
                 }
                 Key::Undo => {
@@ -275,6 +309,7 @@ pub(crate) fn handle_input(
                     ui.clear_focus();
                     app.rich_editor.focused = false;
                     app.rich_editor.last_preedit.clear();
+                    app.rich_editor.clear_pending();
                 }
                 _ => {}
             }
@@ -316,136 +351,6 @@ fn caret_at_end(app: &App) -> bool {
     })
 }
 
-struct SourceCtx {
-    /// 源码框块自身 id（嵌套块也可按自己的 id 定位）。
-    block: aimio_richtext::BlockId,
-    text: String,
-    caret: usize,
-    selection: Option<(usize, usize)>,
-}
-
-fn source_ctx(app: &App) -> Option<SourceCtx> {
-    let state = &app.rich_editor;
-    let editor = state.editor.as_ref()?;
-    let index = geometry::find_display_block(state, &editor.selection.caret)?;
-    let block = state.blocks.get(index)?;
-    if !block.kind.is_source() {
-        return None;
-    }
-    let caret = editor.selection.caret.offset.min(block.text.len());
-    let selection = if editor.selection.is_empty() {
-        None
-    } else {
-        let (start, end) = editor.doc.ordered_selection(&editor.selection);
-        if start.block == block.id
-            && end.block == block.id
-            && start.path == block.path
-            && end.path == block.path
-        {
-            let lo = start.offset.min(block.text.len());
-            let hi = end.offset.min(block.text.len());
-            Some((lo.min(hi), lo.max(hi)))
-        } else {
-            None
-        }
-    };
-    Some(SourceCtx {
-        block: block.own_id,
-        text: block.text.clone(),
-        caret,
-        selection,
-    })
-}
-
-fn source_apply(
-    app: &mut App,
-    block: aimio_richtext::BlockId,
-    text: &str,
-    caret: usize,
-    kind: EditKind,
-) -> bool {
-    let ok = with_editor(app, |editor| {
-        editor.edit_source_block(block, text, caret, kind).is_ok()
-    });
-    if ok {
-        app.rich_editor.follow = true;
-        app.rich_editor.preferred_x = None;
-    }
-    ok
-}
-
-fn source_insert(app: &mut App, raw: &str, kind: EditKind) -> bool {
-    let Some(ctx) = source_ctx(app) else {
-        return false;
-    };
-    let text = normalize_newlines(raw);
-    let (lo, hi) = ctx.selection.unwrap_or((ctx.caret, ctx.caret));
-    let lo = lo.min(ctx.text.len());
-    let hi = hi.min(ctx.text.len()).max(lo);
-    if !ctx.text.is_char_boundary(lo) || !ctx.text.is_char_boundary(hi) {
-        return false;
-    }
-    let mut next = String::with_capacity(ctx.text.len() + text.len());
-    next.push_str(&ctx.text[..lo]);
-    next.push_str(&text);
-    next.push_str(&ctx.text[hi..]);
-    source_apply(app, ctx.block, &next, lo + text.len(), kind)
-}
-
-fn source_backspace(app: &mut App) -> bool {
-    let Some(ctx) = source_ctx(app) else {
-        return false;
-    };
-    if let Some((lo, hi)) = ctx.selection
-        && lo < hi
-    {
-        let mut next = ctx.text.clone();
-        next.replace_range(lo..hi, "");
-        return source_apply(app, ctx.block, &next, lo, EditKind::Deleting);
-    }
-    if ctx.caret == 0 {
-        return false;
-    }
-    let mut prev = ctx.caret - 1;
-    while prev > 0 && !ctx.text.is_char_boundary(prev) {
-        prev -= 1;
-    }
-    let mut next = ctx.text.clone();
-    next.replace_range(prev..ctx.caret, "");
-    source_apply(app, ctx.block, &next, prev, EditKind::Deleting)
-}
-
-fn source_delete(app: &mut App) -> bool {
-    let Some(ctx) = source_ctx(app) else {
-        return false;
-    };
-    if let Some((lo, hi)) = ctx.selection
-        && lo < hi
-    {
-        let mut next = ctx.text.clone();
-        next.replace_range(lo..hi, "");
-        return source_apply(app, ctx.block, &next, lo, EditKind::Deleting);
-    }
-    if ctx.caret >= ctx.text.len() {
-        return false;
-    }
-    let mut next = ctx.caret + 1;
-    while next < ctx.text.len() && !ctx.text.is_char_boundary(next) {
-        next += 1;
-    }
-    let mut text = ctx.text.clone();
-    text.replace_range(ctx.caret..next, "");
-    source_apply(app, ctx.block, &text, ctx.caret, EditKind::Deleting)
-}
-
-fn normalize_newlines(raw: &str) -> String {
-    if raw.contains('\r') {
-        raw.replace("\r\n", "\n").replace('\r', "\n")
-    } else {
-        raw.to_owned()
-    }
-}
-
 /// 粘贴文本（IME pasted 路径与右键粘贴共用）：多行转硬换行/空行分段，独立撤销步。
 fn paste_text(app: &mut App, raw: &str) -> bool {
     let text = normalize_newlines(raw);
@@ -460,18 +365,24 @@ fn paste_text(app: &mut App, raw: &str) -> bool {
     ok
 }
 
-/// 输入文本（普通打字合并、IME 提交独立一步；换行/粘贴走 `paste_text`）。
+/// 输入文本（普通打字合并、IME 提交独立一步；换行/粘贴走 `paste_text`）；
+/// 输入成功且结尾为空格/全角空格时检测并执行块级输入规则（两段撤销）。
 fn insert_text(app: &mut App, raw: &str, ime_commit: bool) -> bool {
     let text = normalize_newlines(raw);
     if text.is_empty() {
         return false;
     }
+    let can_rule = text.ends_with(' ') || text.ends_with('\u{3000}');
     let ok = with_editor(app, |editor| {
-        if ime_commit {
+        let inserted = if ime_commit {
             editor.ime_commit(&text).is_ok()
         } else {
             editor.type_text(&text).is_ok()
+        };
+        if inserted && can_rule {
+            let _ = apply_rule(editor, RuleTrigger::Type);
         }
+        inserted
     });
     if ok {
         app.rich_editor.follow = true;
@@ -494,13 +405,8 @@ pub(crate) fn copy_selection(app: &mut App, ui: &mut Ui<'_>, cut: bool) -> bool 
     if !cut {
         return false;
     }
-    if let Some(ctx) = source_ctx(app)
-        && let Some((lo, hi)) = ctx.selection
-        && lo < hi
-    {
-        let mut next = ctx.text.clone();
-        next.replace_range(lo..hi, "");
-        return source_apply(app, ctx.block, &next, lo, EditKind::Deleting);
+    if let Some(ok) = source_cut_selection(app) {
+        return ok;
     }
     with_editor(app, |editor| {
         editor.delete_selection(EditKind::Deleting).is_ok()

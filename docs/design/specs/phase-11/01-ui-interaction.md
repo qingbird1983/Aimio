@@ -183,3 +183,19 @@
   硬换行 `Break` 在段落首尾/相邻/表格单元格输出 `<br>`（独立 `<br>` 块导入为仅含 Break 的 Paragraph），
   行内对象保持独立 run 不参与同 marks 合并；`set_callout_head` 增加 selection 参数以产出单步 `EditPlan`。
   W0 未接入 `aimio-app`（W1 起）；W1 前仍待核对块转换快捷键/AltGr 与 cpui 浮层/裁剪/滚轮 API。
+- **W1 结构编辑、块转换、pending 与链接面板（2026-12-19，UI 层完成，AI 自测通过）**：`aimio-app/src/richtext/`
+  `input.rs` 接入 `flow`（Enter/Tab/Shift+Tab/Backspace/Shift+Enter）与 `rules`（Type/Enter，含全角与两段撤销）、
+  IME 提交规则检测；拖选/方向键/失焦/Esc/锁/切布局/离开编辑页清 pending，每次输入单次同步；`command.rs` +
+  `link_panel.rs` 提供格式（空选区 pending）/块转换/插入/移除链接与失败 toast `richtext-edit-unsupported`；
+  链接面板升级为三字段（非空选区预填文字 + URL/title、空选区新建、光标在链接内回显/编辑/移除、Ref 填 URL
+  转 Inline），校验提示 `richtext-link-text-required` 保持面板；`menu.rs` + `menu_groups.rs` 补「粘贴为纯文本」、
+  「转换为/插入」可展开分组（按 4.2 可用性禁用）与链接内「编辑链接…/移除链接」条件项；`input_source.rs`
+  拆出源码框输入；i18n 补 zh-CN/en-US 菜单/面板/快捷键键。快捷键核对：cpui `mod-alt-0..6` 在非 Apple 平台
+  解析为 `Ctrl+Alt+0..6`，与 Windows AltGr 输入字符冲突；故 7 个块转换动作加入 `shell/shortcuts_defs.rs`
+  DEFS 但**默认留空**，设置页可录制/冲突检测，`keymap()` 按 DEFS id → cpui 动作名映射配置覆盖（修既有下划线
+  id 覆盖不生效），菜单与输入规则入口保留。右键菜单机制：`ui/menu_system.rs` 无原生二级菜单，以
+  `MenuBuilder::custom` + 新 `menu_system::custom_item` 在面板内渲染可展开分组（状态 `menu_expand`，同一
+  `RichCommand` 分发）；自定义分组行未并入 `state.rows` 上下键循环（鼠标/聚焦激活，标准项键盘导航不变）。
+  测试：Harness `tests_phase11.rs`（3 题：结构/规则/pending）+ `tests_phase11_ui.rs`（3 题：链接面板/右键菜单/
+  快捷键门控）、`shortcuts_tests.rs`（未绑定默认 + 录制覆盖 + keymap 映射）；门禁 fmt/clippy/test/check-size/
+  check-secrets 通过；`selfcheck --perf --shots` 属 W5，本轮 not run。

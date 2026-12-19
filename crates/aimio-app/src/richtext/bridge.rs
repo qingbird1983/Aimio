@@ -28,6 +28,7 @@ impl App {
         if layout == self.layout {
             return;
         }
+        self.rich_editor.clear_pending();
         if layout != Layout::Preview {
             self.page_locked = true;
         }
@@ -40,6 +41,7 @@ impl App {
         match self.layout {
             Layout::Preview if !self.page_locked => {
                 self.page_locked = true;
+                self.rich_editor.clear_pending();
             }
             Layout::Preview => {
                 if self.running {
@@ -59,6 +61,7 @@ impl App {
             Layout::Source | Layout::Split => {
                 self.layout = Layout::Preview;
                 self.page_locked = true;
+                self.rich_editor.clear_pending();
             }
         }
     }

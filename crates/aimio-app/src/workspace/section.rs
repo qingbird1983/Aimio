@@ -46,12 +46,14 @@ impl App {
     /// 切到主页分组(不破坏资料库内容状态;转场由调用方的 press/start 驱动)。
     pub(crate) fn enter_home(&mut self) {
         self.active_section = SectionId::Home;
+        self.rich_editor.blur();
     }
 
     /// 切到资料库概览(点击资料库分组头):进入概览,不改展开状态,不动内容层状态。
     pub(crate) fn enter_library_overview(&mut self) {
         self.active_section = SectionId::Library;
         self.library_overview = true;
+        self.rich_editor.blur();
     }
 
     /// 进入资料库内容层(打开文档/宫格、点击资料库条目、主页最近打开)。
@@ -65,6 +67,7 @@ impl App {
         if self.main_view != MainView::Settings {
             self.settings_return = self.main_view;
             self.main_view = MainView::Settings;
+            self.rich_editor.blur();
         }
     }
 

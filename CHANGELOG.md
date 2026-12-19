@@ -7,6 +7,19 @@
 
 ### Added
 
+- **Phase-11 W1 结构编辑、块转换、pending 与链接面板（2026-12-19，UI 层完成，AI 自测通过）**：
+  - `aimio-app/src/richtext/` 接入 `aimio-richtext` W0 规则：`input.rs` 把 Enter/Shift+Enter/Tab/
+    Shift+Tab/Backspace 路由到 `flow`、输入成功检测 `rules`（空格/全角/Enter，两段撤销），拖选/方向键/
+    失焦/Esc/锁/切布局/离开编辑页清除 pending marks；`command.rs` 增格式（空选区 pending）/块转换/
+    插入/移除链接与失败 toast，`link_panel.rs` 升级三字段链接面板（非空选区预填文字 + URL/title、
+    空选区新建、光标在链接内回显/编辑/移除、引用链接转内联、校验保持面板）；`menu.rs` + `menu_groups.rs`
+    补右键「粘贴为纯文本」、「转换为/插入」可展开分组（按 4.2 可用性禁用）与链接内「编辑链接…/移除链接」；
+    `input_source.rs` 拆出源码框输入；i18n 补 zh-CN/en-US 文案。
+  - 快捷键：cpui `mod-alt-0..6` 在 Windows 即 Ctrl+Alt 与 AltGr 冲突，7 个块转换动作加入 DEFS 但默认
+    留空（可录制），`keymap()` 修正配置 id→cpui 动作名映射（含既有下划线 id）；门控仅编辑页聚焦生效。
+  - 测试与门禁：`tests_phase11.rs`（3 题）+ `tests_phase11_ui.rs`（3 题）+ `shortcuts_tests.rs` 单测；
+    `cargo fmt/clippy/test --workspace --locked`、`scripts/check-size`、`scripts/check-secrets` 通过；
+    `selfcheck --perf --shots` 为 W5 项，本轮 not run。
 - **Phase-11 W0 模型规则与事务（2026-12-19，模型层完成，AI 自测通过）**：
   - `aimio-richtext` 新增 `flow`（Enter/Tab/Backspace 列表/引用/代码块/任务结构规则）、`convert`（顶层块
     转换矩阵、cleanup、插入表格/代码/公式/callout/分隔线/图片）、`rules`（半角/全角块级输入规则与两步

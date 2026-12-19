@@ -12,11 +12,13 @@ use super::{RichEditorState, geometry, layout};
 fn apply_caret_move(app: &mut App, pos: DocPos, shift: bool, preferred_x: Option<f32>) {
     let state = &mut app.rich_editor;
     if let Some(editor) = state.editor.as_mut() {
-        if shift {
-            editor.selection.caret = pos;
+        let selection = if shift {
+            DocSelection::new(editor.selection.anchor.clone(), pos)
         } else {
-            editor.select_caret(pos);
-        }
+            DocSelection::caret(pos)
+        };
+        // 显式移动/扩选统一走 set_selection：清 pending 并断开输入合并组。
+        editor.set_selection(selection);
     }
     state.preferred_x = preferred_x;
     state.follow = true;

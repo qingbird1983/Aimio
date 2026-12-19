@@ -578,7 +578,7 @@ impl cpui::App for App {
         // 富编辑页本帧未渲染（锁定/主页/设置/宫格）时清掉旧焦点，动作快捷键前生效；
         // 编辑页可见时由 `handle_input` 写入 canvas 实际焦点（审计 25·1，仿 source_editor）。
         if !self.is_editing_page() {
-            self.rich_editor.focused = false;
+            self.rich_editor.blur();
         }
         // 录制中不消费动作键:否则录制 Ctrl+S 会先存盘。
         if self.shortcut_capture.is_none() && !self.lightbox.is_open() {
