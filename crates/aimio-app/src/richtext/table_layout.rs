@@ -1,70 +1,108 @@
-//! 表格块几何：同行单元格等高、扁平单元格按网格共享行顶坐标 `ys`。
-//!
-//! 展示项是 row-major 扁平序列；'ys' 必须按行分组而非逐格累加，否则同一行的列会
-//! 纵向堆叠（编辑页网格与命中都会错位）。
+//! 表格块几何：按内容量权重列宽（与预览 `preview/table.rs` 同源）、同行等高、
+//! 行间 1px 线、扁平单元格共享行顶 `ys`；同时产出表格绘制盒与 callout/引用几何。
 
 use std::collections::HashMap;
 
-use super::display::DisplayBlock;
+use aimio_richtext::BlockId;
+
+use crate::preview::document_theme::{CalloutKind, ReadingStyle, Typography};
+
+use super::boxes::{CalloutBox, QuoteBar, TableBox};
+use super::display::{DisplayBlock, DisplayKind};
 use super::layout::CachedLayout;
 
-/// 行等高 + 计算所有展示项顶坐标（`ys` 与 `blocks` 等长）；返回内容总高。
-pub(crate) fn layout_positions(
-    blocks: &[DisplayBlock],
-    cache: &mut HashMap<u64, CachedLayout>,
-    ys: &mut Vec<f32>,
-    gap: f32,
-    min_row: f32,
-    top: f32,
-    bottom: f32,
-) -> f32 {
-    equalize_table_rows(blocks, cache, gap, min_row);
-    ys.clear();
-    ys.reserve(blocks.len());
-    let mut y = top;
-    let mut row: Option<(aimio_richtext::BlockId, usize, f32)> = None;
-    for block in blocks {
-        let Some(meta) = &block.table else {
-            row = None;
-            ys.push(y);
-            y += cache
-                .get(&block.key)
-                .map_or(0.0, |cached| cached.layout.height);
-            continue;
-        };
-        let same_row = matches!(row, Some((id, index, _)) if id == block.id && index == meta.row);
-        if same_row {
-            let top = row.map_or(y, |(_, _, top)| top);
-            ys.push(top);
-            continue;
-        }
-        let top = y;
-        ys.push(top);
-        row = Some((block.id, meta.row, top));
-        y += cache
-            .get(&block.key)
-            .map_or(0.0, |cached| cached.layout.height);
-    }
-    y + bottom
+/// 表格列宽派生量（在 cell 布局之前算出，供每格折行宽度使用）。
+pub(crate) struct TableMetrics {
+    /// 表格左缘相对正文列左（含引用/列表/callout 缩进）。
+    pub(crate) x: f32,
+    pub(crate) widths: Vec<f32>,
+    pub(crate) total: f32,
 }
 
-/// 同一表格行的单元格等高；末行附带块后间距。
-fn equalize_table_rows(
+fn plain_chars(block: &DisplayBlock) -> usize {
+    block.text.chars().count()
+}
+
+/// 预计算每张表格的列宽（内容量权重，≤`max_auto_columns` 列铺满，超出按最小列宽横向滚动）。
+pub(crate) fn compute_metrics(
     blocks: &[DisplayBlock],
-    cache: &mut HashMap<u64, CachedLayout>,
-    gap: f32,
-    min_row: f32,
-) {
+    column_w: f32,
+    style: &ReadingStyle,
+) -> HashMap<BlockId, TableMetrics> {
+    let typo = style.typo;
+    let spec = typo.table;
+    let mut out = HashMap::new();
     let mut index = 0usize;
     while index < blocks.len() {
         if blocks[index].table.is_none() {
             index += 1;
             continue;
         }
-        let table_id = blocks[index].id;
+        let id = blocks[index].id;
         let start = index;
-        while index < blocks.len() && blocks[index].table.is_some() && blocks[index].id == table_id
-        {
+        while index < blocks.len() && blocks[index].table.is_some() && blocks[index].id == id {
+            index += 1;
+        }
+        let slice = &blocks[start..index];
+        let cols = slice
+            .iter()
+            .filter_map(|block| block.table.as_ref())
+            .map(|meta| meta.cols)
+            .max()
+            .unwrap_or(0);
+        if cols == 0 {
+            continue;
+        }
+        let first = &slice[0];
+        let base = super::layout::base_x(first, &typo);
+        let z = typo.body.size / 16.0;
+        let available = (column_w - base - first.extra_right * z).max(1.0);
+        let mut max_chars = vec![0usize; cols];
+        for block in slice {
+            let Some(meta) = &block.table else {
+                continue;
+            };
+            if meta.col < cols {
+                max_chars[meta.col] = max_chars[meta.col].max(plain_chars(block));
+            }
+        }
+        let (widths, _scroll) = crate::preview::table::layout_widths(
+            &max_chars,
+            available,
+            spec.max_auto_columns,
+            spec.min_col_width,
+            spec.border,
+        );
+        let total = crate::preview::table::total_width(&widths, spec.border);
+        out.insert(
+            id,
+            TableMetrics {
+                x: base,
+                widths,
+                total,
+            },
+        );
+    }
+    out
+}
+
+/// 行等高（与预览一致：≥`min_row_height`，内容垂直居中），并写回单元格的
+/// `top_pad`/`height`/`cell_h`；行间 1px 线高在 `layout_positions` 计入。
+fn equalize_tables(
+    blocks: &[DisplayBlock],
+    cache: &mut HashMap<u64, CachedLayout>,
+    style: &ReadingStyle,
+) {
+    let spec = style.typo.table;
+    let mut index = 0usize;
+    while index < blocks.len() {
+        if blocks[index].table.is_none() {
+            index += 1;
+            continue;
+        }
+        let id = blocks[index].id;
+        let start = index;
+        while index < blocks.len() && blocks[index].table.is_some() && blocks[index].id == id {
             index += 1;
         }
         let slice = &blocks[start..index];
@@ -82,7 +120,7 @@ fn equalize_table_rows(
             let Some(cached) = cache.get(&block.key) else {
                 continue;
             };
-            let raw = cached.layout.content_h + cached.layout.card_pad_y * 2.0;
+            let raw = cached.layout.content_h + cached.layout.cell_pad_y.max(spec.pad_y) * 2.0;
             heights[meta.row] = heights[meta.row].max(raw);
         }
         for block in slice {
@@ -92,9 +130,218 @@ fn equalize_table_rows(
             let Some(cached) = cache.get_mut(&block.key) else {
                 continue;
             };
-            let row_h = heights[meta.row].max(min_row).max(1.0);
+            let row_h = heights[meta.row].max(spec.min_row_height).max(1.0);
+            let content = cached.layout.content_h;
+            let pad_y = spec.pad_y;
+            cached.layout.cell_pad_y = pad_y;
+            cached.layout.top_pad = pad_y + ((row_h - (content + pad_y * 2.0)) * 0.5).max(0.0);
+            cached.layout.height = row_h;
             cached.layout.cell_h = row_h;
-            cached.layout.height = row_h + if meta.row == max_row { gap } else { 0.0 };
         }
+    }
+}
+
+/// 顶层块外间距（与预览 `md_extra::block_spacing` 同口径）：标题取规格表；表格 22z；
+/// callout 16z/24z；图片块 16z/18z；其余 block_gap。
+fn top_spacing(block: &DisplayBlock, typo: &Typography) -> (f32, f32) {
+    let z = typo.body.size / 16.0;
+    match block.kind {
+        DisplayKind::Heading(level) => {
+            let spec = typo.heading_at(level.clamp(1, 6), block.first_doc);
+            (spec.top, spec.bottom)
+        }
+        DisplayKind::TableCell => (22.0 * z, 22.0 * z),
+        DisplayKind::CalloutHead => (16.0 * z, 24.0 * z),
+        _ if block.image.is_some() => (16.0 * z, 18.0 * z),
+        _ => (typo.block_gap, typo.block_gap),
+    }
+}
+
+fn quote_indent(block: &DisplayBlock, typo: &Typography) -> f32 {
+    block.quote_depth as f32 * (typo.quote.bar_width + typo.quote.gap)
+        + block.list_depth as f32 * typo.list.indent
+}
+
+/// 计算所有展示项的顶坐标 `ys`（表格按行网格、callout 卡片内边距、脚注头零高、
+/// 块外间距按预览 `block_spacing`），并重建表格/callout/引用几何盒。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn layout_positions(
+    blocks: &[DisplayBlock],
+    cache: &mut HashMap<u64, CachedLayout>,
+    ys: &mut Vec<f32>,
+    style: &ReadingStyle,
+    column_w: f32,
+    metrics: &HashMap<BlockId, TableMetrics>,
+    tables_out: &mut HashMap<BlockId, TableBox>,
+    callouts_out: &mut Vec<CalloutBox>,
+    quotes_out: &mut Vec<QuoteBar>,
+) -> f32 {
+    let typo = style.typo;
+    let spec = typo.table;
+    let z = typo.body.size / 16.0;
+    equalize_tables(blocks, cache, style);
+    ys.clear();
+    ys.reserve(blocks.len());
+    tables_out.clear();
+    callouts_out.clear();
+    let mut quote_map: HashMap<BlockId, QuoteBar> = HashMap::new();
+    let mut y = typo.page.top;
+    let mut prev_after = 0.0f32;
+    let mut first_block = true;
+    let mut prev_footnote = false;
+    let mut callout_stack: Vec<(BlockId, CalloutKind, f32)> = Vec::new();
+    let mut index = 0usize;
+    while index < blocks.len() {
+        let block = &blocks[index];
+        if block.table.is_some() {
+            let id = block.id;
+            let start = index;
+            while index < blocks.len() && blocks[index].table.is_some() && blocks[index].id == id {
+                index += 1;
+            }
+            let slice = &blocks[start..index];
+            let gap = if block.top_first {
+                let (before, after) = top_spacing(block, &typo);
+                let gap = if first_block {
+                    0.0
+                } else {
+                    prev_after.max(before)
+                };
+                prev_after = after;
+                first_block = false;
+                gap
+            } else {
+                typo.block_gap
+            };
+            y += gap;
+            prev_footnote = false;
+            let table_top = y;
+            let max_row = slice
+                .iter()
+                .filter_map(|item| item.table.as_ref())
+                .map(|meta| meta.row)
+                .max()
+                .unwrap_or(0);
+            let mut row_tops = vec![0.0f32; max_row + 1];
+            let mut row_heights = vec![0.0f32; max_row + 1];
+            let mut top = table_top;
+            for row in 0..=max_row {
+                let row_h = slice
+                    .iter()
+                    .filter_map(|item| {
+                        let meta = item.table.as_ref()?;
+                        (meta.row == row).then(|| {
+                            cache
+                                .get(&item.key)
+                                .map_or(0.0, |cached| cached.layout.height)
+                        })
+                    })
+                    .fold(spec.min_row_height, f32::max);
+                row_tops[row] = top;
+                row_heights[row] = row_h;
+                top += row_h + if row < max_row { spec.border } else { 0.0 };
+            }
+            for item in slice {
+                let row = item.table.as_ref().map_or(0, |meta| meta.row);
+                ys.push(row_tops[row]);
+            }
+            let total_h = top - table_top;
+            y = top;
+            let (x, widths, total) = metrics.get(&id).map_or_else(
+                || {
+                    let cell_w = (column_w - quote_indent(block, &typo)).max(40.0);
+                    (quote_indent(block, &typo), vec![cell_w], cell_w)
+                },
+                |metric| (metric.x, metric.widths.clone(), metric.total),
+            );
+            tables_out.insert(
+                id,
+                TableBox {
+                    x,
+                    y: table_top,
+                    widths,
+                    total,
+                    row_tops: row_tops.clone(),
+                    row_heights,
+                    border: spec.border,
+                    radius: spec.radius,
+                    cols: block.table.as_ref().map_or(1, |meta| meta.cols),
+                },
+            );
+            update_quotes(&mut quote_map, &block.quotes, table_top, total_h);
+            continue;
+        }
+        let gap = if block.top_first {
+            let (before, after) = top_spacing(block, &typo);
+            let gap = if first_block {
+                0.0
+            } else {
+                prev_after.max(before)
+            };
+            prev_after = after;
+            first_block = false;
+            gap
+        } else if block.kind == DisplayKind::FootnoteHead || prev_footnote {
+            0.0
+        } else {
+            typo.block_gap
+        };
+        y += gap;
+        prev_footnote = block.kind == DisplayKind::FootnoteHead;
+        let mut card_top = None;
+        if block.kind == DisplayKind::CalloutHead {
+            let kind = block.callout_kind.unwrap_or(CalloutKind::Note);
+            let id = block.callout.unwrap_or(block.id);
+            let top = y;
+            callout_stack.push((id, kind, top));
+            card_top = Some(top);
+            y += 16.0 * z;
+        }
+        let _ = card_top;
+        ys.push(y);
+        let height = cache
+            .get(&block.key)
+            .map_or(0.0, |cached| cached.layout.height);
+        let advance = if block.kind == DisplayKind::FootnoteHead {
+            0.0
+        } else {
+            height
+        };
+        update_quotes(&mut quote_map, &block.quotes, y, advance);
+        y += advance;
+        if block.callout_last
+            && let Some(id) = block.callout
+            && let Some(pos) = callout_stack.iter().rposition(|(cid, ..)| *cid == id)
+        {
+            y += 16.0 * z;
+            let (_id, kind, top) = callout_stack.remove(pos);
+            let x = quote_indent(block, &typo);
+            callouts_out.push(CalloutBox {
+                kind,
+                x,
+                y: top,
+                w: (column_w - x).max(1.0),
+                h: y - top,
+            });
+        }
+        index += 1;
+    }
+    quotes_out.clear();
+    quotes_out.extend(quote_map.into_values());
+    quotes_out.sort_by(|a, b| a.depth.cmp(&b.depth).then(a.y.total_cmp(&b.y)));
+    y + typo.page.bottom
+}
+
+fn update_quotes(map: &mut HashMap<BlockId, QuoteBar>, quotes: &[BlockId], y: f32, height: f32) {
+    for (depth, id) in quotes.iter().enumerate() {
+        map.entry(*id)
+            .and_modify(|bar| {
+                bar.h = (y + height - bar.y).max(bar.h);
+            })
+            .or_insert(QuoteBar {
+                depth,
+                y,
+                h: height,
+            });
     }
 }

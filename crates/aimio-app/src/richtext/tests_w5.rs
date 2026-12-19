@@ -58,7 +58,10 @@ fn table_grid_geometry_alignment_and_column_hit() {
     let (_, left) = cell(1, 0);
     let (_, center) = cell(1, 1);
     let (_, right) = cell(1, 2);
-    assert!(left.card_w > 100.0 && (left.card_w - right.card_w).abs() < 0.01);
+    assert!(
+        left.card_w > 100.0 && left.card_w > center.card_w && center.card_w > right.card_w,
+        "column widths follow content weight (preview table::layout_widths)"
+    );
     assert!(center.card_x > left.card_x && right.card_x > center.card_x);
     assert_eq!(left.lines[0].x, 0.0, "left column stays flush");
     assert!(center.lines[0].x > 0.0, "center column is shifted");

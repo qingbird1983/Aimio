@@ -57,18 +57,9 @@ fn strip_quote(line: &str) -> &str {
     }
 }
 
-fn parse_callout(raw: &str) -> Option<ParsedCallout> {
-    let mut lines = raw.lines().map(strip_quote).peekable();
-    // 跳过引用开头的空行（如 `>` 折行）。
-    let first = loop {
-        match lines.next() {
-            Some(line) if line.trim().is_empty() => continue,
-            Some(line) => break line,
-            None => return None,
-        }
-    };
-    let first = first.trim_start();
-    let rest = first.strip_prefix("[!")?;
+/// 解析已去引用前缀的 callout 头行：`[!TYPE] 可选标题`。
+pub(crate) fn parse_callout_head(line: &str) -> Option<(CalloutKind, Option<String>)> {
+    let rest = line.trim_start().strip_prefix("[!")?;
     let (kind_raw, after) = rest.split_once(']')?;
     let kind = match kind_raw.trim().to_ascii_lowercase().as_str() {
         "note" => CalloutKind::Note,
@@ -81,6 +72,20 @@ fn parse_callout(raw: &str) -> Option<ParsedCallout> {
     let title = Some(after.trim())
         .filter(|title| !title.is_empty())
         .map(str::to_owned);
+    Some((kind, title))
+}
+
+fn parse_callout(raw: &str) -> Option<ParsedCallout> {
+    let mut lines = raw.lines().map(strip_quote).peekable();
+    // 跳过引用开头的空行（如 `>` 折行）。
+    let first = loop {
+        match lines.next() {
+            Some(line) if line.trim().is_empty() => continue,
+            Some(line) => break line,
+            None => return None,
+        }
+    };
+    let (kind, title) = parse_callout_head(first)?;
     let body_lines: Vec<&str> = lines.collect();
     let start = body_lines
         .iter()
@@ -97,7 +102,7 @@ fn parse_callout(raw: &str) -> Option<ParsedCallout> {
     })
 }
 
-fn default_title(kind: CalloutKind) -> &'static str {
+pub(crate) fn default_title(kind: CalloutKind) -> &'static str {
     match kind {
         CalloutKind::Note => t!("preview-callout-note"),
         CalloutKind::Tip => t!("preview-callout-tip"),
@@ -107,7 +112,7 @@ fn default_title(kind: CalloutKind) -> &'static str {
     }
 }
 
-fn icon(kind: CalloutKind) -> IconName {
+pub(crate) fn icon(kind: CalloutKind) -> IconName {
     match kind {
         CalloutKind::Note => IconName::Info,
         CalloutKind::Tip => IconName::Lightbulb,

@@ -1,124 +1,143 @@
-//! 大文档（≥ [`HEAVY_DOC_BYTES`]）编辑页降级：离屏块用估算高度占位，滚入视口附近
-//! 或光标所在块再真实排版（只布局可见区，避免打开 1MB 文档时全量排版卡顿）。
+//! 大文档（≥ [`HEAVY_DOC_BYTES`]）编辑页降级：离屏块用估算高度占位（只含块自身高度，
+//! 不含块外间距），滚入视口附近或光标所在块再真实排版。
 
 use super::display::{DisplayBlock, DisplayKind};
-use super::layout::BlockLayout;
+use super::layout::{BlockLayout, base_x, blank_layout};
 use crate::preview::document_theme::ReadingStyle;
 
 /// 大文档降级阈值：512KB（W5 定）。
 pub(crate) const HEAVY_DOC_BYTES: usize = 512 * 1024;
 
-/// 估算块高与基础字段（不可绘制：spans/lines 为空，滚入视口后替换为真实布局）。
+/// 估算块自身高度与基础字段（不可绘制：spans/lines 为空，滚入视口后替换为真实布局）。
 pub(crate) fn estimate_layout(
     block: &DisplayBlock,
     style: &ReadingStyle,
     width: f32,
-    first: bool,
+    _first_doc: bool,
 ) -> BlockLayout {
     let typo = style.typo;
     let body = typo.body;
-    let gap = typo.block_gap;
-    let base_x = block.quote_depth as f32 * (typo.quote.bar_width + typo.quote.gap)
-        + block.list_depth as f32 * typo.list.indent;
-    let chars = block.text.chars().count();
     let z = (body.size / 16.0).max(0.75);
-    let (size, line_h, text_x, top, bottom, lines) = match block.kind {
+    let base = base_x(block, &typo);
+    let right_pad = block.extra_right * z;
+    let avail = (width - base - right_pad).max(20.0);
+    let chars = block.text.chars().count();
+    let mut layout = match block.kind {
         DisplayKind::Heading(level) => {
-            let spec = typo.heading_at(level.clamp(1, 6), first);
-            let inner = (width - base_x).max(40.0);
-            let lines = estimate_lines(chars, inner, spec.size);
-            (
-                spec.size,
-                spec.line_height,
-                base_x,
-                spec.top,
-                spec.bottom,
-                lines,
-            )
+            let spec = typo.heading_at(level.clamp(1, 6), block.first_doc);
+            let lines = estimate_lines(chars, avail, spec.size);
+            let mut layout = blank_layout(spec.size, spec.line_height);
+            layout.content_h = lines as f32 * spec.line_height;
+            layout.height = layout.content_h;
+            layout.text_x = base;
+            layout.inner_w = avail;
+            layout
         }
         DisplayKind::Code => {
+            let spec = typo.code;
             let lines = block.text.matches('\n').count() + 1;
-            let top = 20.0 * z + 12.0 * z;
-            (
-                typo.code.size,
-                typo.code.line_height,
-                base_x + 14.0 * z,
-                top,
-                12.0 * z,
-                lines,
-            )
+            let top = spec.header_height + spec.body_pad_top;
+            let mut layout = blank_layout(spec.size, spec.line_height);
+            layout.top_pad = top;
+            layout.content_h = lines as f32 * spec.line_height;
+            layout.height =
+                spec.header_height + spec.body_pad_top + layout.content_h + spec.code_bottom;
+            layout.text_x = base + spec.code_left;
+            layout.inner_w = (avail - spec.code_left - spec.code_right).max(1.0);
+            layout
         }
         DisplayKind::Source(_) => {
+            let spec = typo.code;
             let lines = block.text.matches('\n').count() + 1;
-            let pad = 10.0 * z;
-            (
-                typo.code.size * 0.95,
-                typo.code.line_height,
-                base_x + 12.0 * z,
-                pad,
-                pad,
-                lines,
-            )
-        }
-        DisplayKind::Raw => {
-            let inner = (width - base_x - 4.0).max(40.0);
-            let size = typo.code.size * 0.95;
-            let lines = estimate_lines(chars, inner, size);
-            (size, typo.code.line_height, base_x + 2.0, 2.0, 0.0, lines)
+            let mut layout = blank_layout(spec.size, spec.line_height);
+            layout.top_pad = spec.fallback_pad_y;
+            layout.content_h = lines as f32 * spec.line_height;
+            layout.height = spec.fallback_pad_y * 2.0 + layout.content_h;
+            layout.text_x = base + spec.fallback_pad_x;
+            layout.inner_w = (avail - spec.fallback_pad_x * 2.0).max(1.0);
+            layout
         }
         DisplayKind::TableCell => {
             let spec = typo.table;
-            let layout = BlockLayout {
-                height: spec.min_row_height,
-                top_pad: 0.0,
-                text_x: base_x + spec.pad_x,
-                content_h: 0.0,
-                font_size: spec.size,
-                line_h: spec.line_height,
-                spans: Vec::new(),
-                lines: Vec::new(),
-                card: false,
-                card_x: 0.0,
-                card_w: 0.0,
-                card_pad_y: 0.0,
-                cell_h: spec.min_row_height,
-                preview_h: 0.0,
-                preview_top: 0.0,
-                preview_text: String::new(),
-                preview_spans: Vec::new(),
-                preview_lines: Vec::new(),
-                image: None,
-            };
-            return layout;
+            let mut layout = blank_layout(spec.size, spec.line_height);
+            layout.height = spec.min_row_height;
+            layout.cell_h = spec.min_row_height;
+            layout.cell_pad_y = spec.pad_y;
+            layout.top_pad = spec.pad_y;
+            layout.text_x = base + spec.pad_x;
+            layout.inner_w = avail;
+            layout
         }
-        DisplayKind::ThematicBreak => (body.size, 24.0, base_x, 12.0, 12.0, 0),
+        DisplayKind::CalloutHead => {
+            let lines = estimate_lines(chars, avail, body.size);
+            let mut layout = blank_layout(body.size, body.line_height);
+            layout.content_h = lines as f32 * body.line_height;
+            layout.height = layout.content_h;
+            layout.text_x = base;
+            layout.inner_w = avail;
+            layout
+        }
+        DisplayKind::FootnoteHead => {
+            let size = 12.0 * z;
+            let inner_w = 36.0 * z;
+            let lines = estimate_lines(chars, inner_w, size);
+            let mut layout = blank_layout(size, body.line_height);
+            layout.content_h = lines as f32 * body.line_height;
+            layout.height = layout.content_h;
+            layout.text_x = base;
+            layout.inner_w = inner_w;
+            layout
+        }
+        DisplayKind::Frontmatter | DisplayKind::Raw => {
+            let size = if matches!(block.kind, DisplayKind::Frontmatter) {
+                body.size * 0.875
+            } else {
+                body.size
+            };
+            let lines = estimate_lines(chars, avail, size);
+            let mut layout = blank_layout(size, body.line_height);
+            layout.content_h = lines as f32 * body.line_height;
+            layout.height = layout.content_h;
+            layout.text_x = base;
+            layout.inner_w = avail;
+            layout
+        }
+        DisplayKind::ThematicBreak => {
+            let height = 25.0 * z;
+            let mut layout = blank_layout(body.size, height);
+            layout.height = height;
+            layout.top_pad = 12.5 * z;
+            layout.text_x = base;
+            layout.inner_w = avail;
+            layout
+        }
         DisplayKind::Paragraph => {
-            let inner = (width - base_x).max(40.0);
-            let lines = estimate_lines(chars, inner, body.size);
-            (body.size, body.line_height, base_x, 0.0, 0.0, lines)
+            if block.image.is_some() {
+                let h = 120.0
+                    + if block.image.as_ref().is_some_and(|m| !m.alt.is_empty()) {
+                        8.0 * z + body.line_height
+                    } else {
+                        0.0
+                    };
+                let mut layout = blank_layout(body.size, body.line_height);
+                layout.height = h;
+                layout.content_h = h;
+                layout.text_x = base;
+                layout.inner_w = avail;
+                layout
+            } else {
+                let lines = estimate_lines(chars, avail, body.size);
+                let mut layout = blank_layout(body.size, body.line_height);
+                layout.content_h = lines as f32 * body.line_height;
+                layout.height = layout.content_h;
+                layout.text_x = base;
+                layout.inner_w = avail;
+                layout
+            }
         }
     };
-    BlockLayout {
-        height: top + lines as f32 * line_h + bottom + gap,
-        top_pad: top,
-        text_x,
-        content_h: lines as f32 * line_h,
-        font_size: size,
-        line_h,
-        spans: Vec::new(),
-        lines: Vec::new(),
-        card: false,
-        card_x: 0.0,
-        card_w: 0.0,
-        card_pad_y: 0.0,
-        cell_h: 0.0,
-        preview_h: 0.0,
-        preview_top: 0.0,
-        preview_text: String::new(),
-        preview_spans: Vec::new(),
-        preview_lines: Vec::new(),
-        image: None,
-    }
+    layout.font_size = layout.font_size.max(1.0);
+    layout
 }
 
 fn estimate_lines(chars: usize, inner_w: f32, size: f32) -> usize {

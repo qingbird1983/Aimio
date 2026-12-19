@@ -107,6 +107,7 @@ pub(crate) fn image_geometry(
     style: &ReadingStyle,
 ) -> ImageGeometry {
     let body = style.typo.body;
+    let z = body.size / 16.0;
     let max_w = (width - base_x).max(40.0);
     let (w, h, kind) = match visual {
         Some(ImageVisual::Ready { content }) => {
@@ -128,9 +129,9 @@ pub(crate) fn image_geometry(
         (
             Some(ImageCaption {
                 x: base_x + ((max_w - text_w) * 0.5).max(0.0),
-                y: h + 8.0,
+                y: h + 8.0 * z,
             }),
-            8.0 + body.line_height,
+            8.0 * z + body.line_height,
         )
     };
     ImageGeometry {
@@ -146,54 +147,52 @@ pub(crate) fn image_geometry(
     }
 }
 
-/// 独占图片块布局（`layout.rs` 委托）：图片几何 + 题注 + 供光标/命中用的单对象行。
+/// 独占图片块布局（`layout.rs` 委托）：图片几何 + 题注；块外间距 16z/18z 由块间距算。
 pub(crate) fn layout_image_block(
     block: &DisplayBlock,
     image_visual: Option<&ImageVisual>,
     base_x: f32,
-    width: f32,
-    gap: f32,
+    avail: f32,
     style: &ReadingStyle,
     fonts: &FontSystem,
 ) -> BlockLayout {
     let typo = style.typo;
     let colors = style.colors;
+    let body = typo.body;
     let alt = block.image.as_ref().map_or("", |meta| meta.alt.as_str());
-    let geo = image_geometry(image_visual, base_x, width, alt, fonts, style);
+    let geo = image_geometry(image_visual, base_x, base_x + avail, alt, fonts, style);
+    let base_color = if block.task_done {
+        colors.task_done
+    } else if block.quote_depth > 0 {
+        colors.caption
+    } else {
+        colors.text
+    };
     let spans = super::layout_inline::text_spans(
         block,
-        Font::ui(typo.body.size),
-        typo.body.size,
-        colors.text,
+        Font::ui(body.size),
+        body.size,
+        base_color,
         &typo,
         &colors,
+        fonts,
+        block.task_done,
     );
     let lines = vec![Line {
         range: 0..block.text.len(),
         top: 0.0,
         x: 0.0,
+        source_line: 0,
     }];
-    BlockLayout {
-        height: geo.total_h + gap,
-        top_pad: 0.0,
-        text_x: base_x,
-        content_h: geo.total_h,
-        font_size: typo.body.size,
-        line_h: typo.body.line_height,
-        spans,
-        lines,
-        card: false,
-        card_x: 0.0,
-        card_w: 0.0,
-        card_pad_y: 0.0,
-        cell_h: 0.0,
-        preview_h: 0.0,
-        preview_top: 0.0,
-        preview_text: String::new(),
-        preview_spans: Vec::new(),
-        preview_lines: Vec::new(),
-        image: Some(geo.image),
-    }
+    let mut layout = super::layout::base_layout(style, fonts, body.size, body.line_height);
+    layout.height = geo.total_h;
+    layout.content_h = geo.total_h;
+    layout.text_x = base_x;
+    layout.inner_w = avail;
+    layout.spans = spans;
+    layout.lines = lines;
+    layout.image = Some(geo.image);
+    layout
 }
 
 /// 为所有独占图片块刷新解码/加载状态（复用 `App.image_cache`）。

@@ -77,21 +77,6 @@ fn squeezable(c: char) -> bool {
         | 0xFF3B..=0xFF3D | 0xFF5B..=0xFF65)
 }
 
-/// 相邻两单元 `a`/`b` 因全角标点挤压而比分开测窄多少（通常为负）。
-fn joint(text: &str, a: Range<usize>, b: Range<usize>, m: &Measure<'_>) -> f32 {
-    let (Some(p), Some(n)) = (
-        text[a.clone()].chars().next_back(),
-        text[b.clone()].chars().next(),
-    ) else {
-        return 0.0;
-    };
-    if !squeezable(p) || !squeezable(n) {
-        return 0.0;
-    }
-    let (from, to) = (a.end - p.len_utf8(), b.start + n.len_utf8());
-    m.width(from, to) - m.width(from, a.end) - m.width(b.start, to)
-}
-
 const BLANK: [char; 2] = [' ', '\t'];
 
 pub(super) fn trim_end(text: &str, range: Range<usize>) -> Range<usize> {
@@ -151,12 +136,19 @@ fn units(text: &str, base: usize) -> impl Iterator<Item = Range<usize>> + '_ {
 }
 
 /// 折行：每行 byte 范围（去尾随空白）经 `emit` 回传；返回行数（至少 1）。
-pub(super) fn wrap_lines(
+pub(super) fn wrap_lines(text: &str, width: f32, m: &Measure<'_>, emit: impl FnMut(Range<usize>)) {
+    wrap_styled(text, width, &|a, b| m.width(a, b), emit);
+}
+
+/// 与 [`wrap_lines`] 同一口径的通用折行（编辑页复用，保证与预览同源不漂移）：
+/// `width_of(a,b)` 给 `text[a..b]` 的视觉宽度（含 run 首尾 padding 等）。
+pub(crate) fn wrap_styled(
     text: &str,
     width: f32,
-    m: &Measure<'_>,
+    width_of: &dyn Fn(usize, usize) -> f32,
     mut emit: impl FnMut(Range<usize>),
 ) {
+    let m_width = |a: usize, b: usize| width_of(a, b);
     let mut base = 0;
     for paragraph in text.split('\n') {
         let end = base + paragraph.len();
@@ -166,11 +158,11 @@ pub(super) fn wrap_lines(
         let mut prev: Option<Range<usize>> = None;
         for unit in units(paragraph, base) {
             let trimmed = trim_end(text, unit.clone());
-            let alone = m.width(trimmed.start, trimmed.end);
+            let alone = m_width(trimmed.start, trimmed.end);
             let mut visible = alone;
             let mut seam = prev
                 .replace(unit.clone())
-                .map_or(0.0, |prev| joint(text, prev, unit.clone(), m));
+                .map_or(0.0, |prev| joint_styled(text, prev, unit.clone(), width_of));
             if ink && !trimmed.is_empty() && used + seam + visible > width {
                 emit(trim_end(text, start..unit.start));
                 (start, used, ink, seam, visible) = (unit.start, 0.0, false, 0.0, alone);
@@ -179,14 +171,14 @@ pub(super) fn wrap_lines(
                 // 单元本身超宽：按字素拆分，首字素保留缩进；禁则标点随前字换行。
                 for (at, g) in text[unit.clone()].grapheme_indices(true) {
                     let at = unit.start + at;
-                    let w = m.width(at, at + g.len());
+                    let w = m_width(at, at + g.len());
                     let visible = !g.trim().is_empty();
                     if ink && visible && used + w > width {
                         let least = first_ink(text, start..at).unwrap_or(at);
                         let cut = break_before_marks(text, least, at);
                         emit(trim_end(text, start..cut));
                         let moved = cut..at;
-                        (start, used) = (cut, m.width(moved.start, moved.end));
+                        (start, used) = (cut, m_width(moved.start, moved.end));
                         ink = first_ink(text, moved).is_some();
                     }
                     used += w;
@@ -197,7 +189,7 @@ pub(super) fn wrap_lines(
             let full = if trimmed == unit {
                 visible
             } else {
-                m.width(unit.start, unit.end)
+                m_width(unit.start, unit.end)
             };
             used += full + seam;
             ink |= visible > 0.0;
@@ -206,4 +198,24 @@ pub(super) fn wrap_lines(
         base = end + 1;
     }
     // 空文本时 `split('\n')` 仍产生一个空段落；若调用方传入空字符串以上 emit 至少一次。
+}
+
+/// 相邻两单元因全角标点挤压而比分开测窄多少（通用测量版）。
+fn joint_styled(
+    text: &str,
+    a: Range<usize>,
+    b: Range<usize>,
+    width_of: &dyn Fn(usize, usize) -> f32,
+) -> f32 {
+    let (Some(p), Some(n)) = (
+        text[a.clone()].chars().next_back(),
+        text[b.clone()].chars().next(),
+    ) else {
+        return 0.0;
+    };
+    if !squeezable(p) || !squeezable(n) {
+        return 0.0;
+    }
+    let (from, to) = (a.end - p.len_utf8(), b.start + n.len_utf8());
+    width_of(from, to) - width_of(from, a.end) - width_of(b.start, to)
 }

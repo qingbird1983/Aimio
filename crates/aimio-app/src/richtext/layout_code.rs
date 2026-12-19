@@ -1,0 +1,257 @@
+//! 代码块与源码框/复杂块预览布局（对齐 `preview/code.rs` 与 `preview/{math,mermaid,html}`）。
+
+use std::cell::RefCell;
+
+use cpui::{Color, Font, FontSystem};
+
+use crate::preview::document_theme::{DocumentColors, ReadingStyle};
+use crate::preview::highlight::{TokenKind, highlight_source, resolve_fence};
+
+use super::display::{DisplayBlock, SourceKind};
+use super::layout::{BlockLayout, base_layout};
+use super::layout_inline::{StyleSpan, font_box, wrap_text};
+use super::preview::PreviewCaches;
+
+fn is_mermaid(lang: Option<&str>) -> bool {
+    lang.is_some_and(|lang| lang.trim().eq_ignore_ascii_case("mermaid"))
+}
+
+fn code_span(
+    range: std::ops::Range<usize>,
+    font: Font,
+    color: Color,
+    fonts: &FontSystem,
+) -> StyleSpan {
+    let (own, x_height) = font_box(fonts, font);
+    StyleSpan {
+        range,
+        font,
+        color,
+        bg: None,
+        bg_radius: 0.0,
+        pad_x: 0.0,
+        strike: false,
+        object: None,
+        object_text: None,
+        shift: 0.0,
+        own_baseline: own,
+        x_height,
+    }
+}
+
+fn code_spans(
+    text: &str,
+    lang: Option<&str>,
+    font: Font,
+    base: Color,
+    colors: &DocumentColors,
+    fonts: &FontSystem,
+) -> Vec<StyleSpan> {
+    let language = lang.and_then(resolve_fence);
+    if language.is_none() || text.is_empty() {
+        return vec![code_span(0..text.len(), font, base, fonts)];
+    }
+    let mut spans: Vec<StyleSpan> = Vec::new();
+    let mut base_offset = 0usize;
+    for tokens in highlight_source(language, text) {
+        if base_offset > text.len() {
+            break;
+        }
+        let line_end = text[base_offset..]
+            .find('\n')
+            .map(|offset| base_offset + offset)
+            .unwrap_or(text.len());
+        let mut at = base_offset;
+        for token in tokens {
+            let start = (base_offset + token.start).min(line_end);
+            let end = (base_offset + token.end).min(line_end);
+            if start < at || end <= start {
+                continue;
+            }
+            if start > at {
+                spans.push(code_span(at..start, font, base, fonts));
+            }
+            let color = match token.kind {
+                TokenKind::Text => base,
+                kind => colors.syntax.of(kind),
+            };
+            spans.push(code_span(start..end, font, color, fonts));
+            at = end;
+        }
+        if at < line_end {
+            spans.push(code_span(at..line_end, font, base, fonts));
+        }
+        base_offset = if line_end < text.len() {
+            line_end + 1
+        } else {
+            text.len()
+        };
+    }
+    if spans.is_empty() {
+        spans.push(code_span(0..text.len(), font, base, fonts));
+    }
+    spans
+}
+
+/// 代码块卡片：标题栏 36z（语言 pill + 底部 1px 线）、正文 pt 12z/pb 14z/pr 18z、
+/// 文本左侧 56z、行号右对齐 38z（源行数 ≥2 才显示）、折行宽 = 卡片宽 - 56z - 18z。
+pub(crate) fn layout_code(
+    block: &DisplayBlock,
+    base_x: f32,
+    avail: f32,
+    fonts: &FontSystem,
+    style: &ReadingStyle,
+    background: Color,
+    preview: &RefCell<PreviewCaches>,
+) -> BlockLayout {
+    let typo = style.typo;
+    let colors = style.colors;
+    let spec = typo.code;
+    let card_w = avail.max(40.0);
+    let show_numbers = block.text.split('\n').count() >= 2;
+    let font = Font::mono(spec.size);
+    let spans = code_spans(
+        &block.text,
+        block.code_lang.as_deref(),
+        font,
+        colors.code_text,
+        &colors,
+        fonts,
+    );
+    let wrap_w = (card_w - spec.code_left - spec.code_right).max(1.0);
+    let lines = wrap_text(fonts, &block.text, &spans, wrap_w, spec.line_height);
+    let content_h = lines.len().max(1) as f32 * spec.line_height;
+    let header_h = spec.header_height;
+    let top_pad = header_h + spec.body_pad_top;
+    let card_h = header_h + spec.body_pad_top + content_h + spec.code_bottom;
+    let mut preview_h = 0.0f32;
+    if is_mermaid(block.code_lang.as_deref()) {
+        let mut caches = preview.borrow_mut();
+        let pad = 18.0 * (typo.body.size / 16.0);
+        preview_h = crate::preview::mermaid::layout_preview(
+            &mut caches.mermaid,
+            &block.text,
+            style,
+            card_w,
+            background,
+            fonts,
+        )
+        .map(|layout| layout.canvas_size().1 + pad * 2.0)
+        .unwrap_or(0.0);
+    }
+    let preview_top = if preview_h > 0.0 { card_h } else { 0.0 };
+    let mut layout = base_layout(style, fonts, spec.size, spec.line_height);
+    layout.height = card_h + preview_h;
+    layout.top_pad = top_pad;
+    layout.text_x = base_x + spec.code_left;
+    layout.inner_w = wrap_w;
+    layout.content_h = content_h;
+    layout.spans = spans;
+    layout.lines = lines;
+    layout.card = true;
+    layout.card_x = base_x;
+    layout.card_w = card_w;
+    layout.card_h = card_h;
+    layout.code_numbers = show_numbers;
+    layout.preview_h = preview_h;
+    layout.preview_top = preview_top;
+    layout
+}
+
+/// 源码框（公式/HTML）：按 `preview/code.rs::render_fallback` 卡片规格（圆角 8z、
+/// 内边距 20z/16z、mono 14z/22z）+ 下方预览区（公式 pad_y、Mermaid 18z、HTML 纯文本）。
+pub(crate) fn layout_source(
+    block: &DisplayBlock,
+    kind: SourceKind,
+    base_x: f32,
+    avail: f32,
+    fonts: &FontSystem,
+    style: &ReadingStyle,
+    preview: &RefCell<PreviewCaches>,
+) -> BlockLayout {
+    let typo = style.typo;
+    let colors = style.colors;
+    let spec = typo.code;
+    let card_w = avail.max(40.0);
+    let pad_x = spec.fallback_pad_x;
+    let pad_y = spec.fallback_pad_y;
+    let font = Font::mono(spec.size);
+    let spans = vec![code_span(
+        0..block.text.len(),
+        font,
+        colors.code_text,
+        fonts,
+    )];
+    let inner_w = (card_w - pad_x * 2.0).max(1.0);
+    let lines = wrap_text(fonts, &block.text, &spans, inner_w, spec.line_height);
+    let content_h = lines.len().max(1) as f32 * spec.line_height;
+    let card_h = pad_y * 2.0 + content_h;
+    let mut preview_h = 0.0f32;
+    let mut preview_text = String::new();
+    let mut preview_spans = Vec::new();
+    let mut preview_lines = Vec::new();
+    let mut preview_line_h = 0.0f32;
+    let mut preview_baseline = 0.0f32;
+    let mut preview_glyph_top = 0.0f32;
+    let mut preview_glyph_h = 0.0f32;
+    match kind {
+        SourceKind::Math => {
+            let math_spec = typo.math;
+            let mut caches = preview.borrow_mut();
+            if let Some(math) = caches.math.layout(
+                &block.text,
+                true,
+                math_spec.display_size,
+                colors.text,
+                fonts,
+            ) {
+                preview_h = math.asc + math.desc + math_spec.pad_y * 2.0;
+            }
+        }
+        SourceKind::Html => {
+            preview_text = crate::preview::html::preview_text(&block.text, colors.is_dark);
+            if !preview_text.is_empty() {
+                let size = typo.body.size;
+                let line_h = typo.body.line_height;
+                let font = Font::ui(size);
+                preview_spans.push(code_span(0..preview_text.len(), font, colors.text, fonts));
+                preview_lines = wrap_text(fonts, &preview_text, &preview_spans, card_w, line_h);
+                preview_h = preview_lines.len() as f32 * line_h;
+                let cap = base_layout(style, fonts, size, line_h);
+                preview_line_h = line_h;
+                preview_baseline = cap.baseline;
+                preview_glyph_top = cap.glyph_top;
+                preview_glyph_h = cap.glyph_h;
+            }
+        }
+    }
+    let z = (typo.body.size / 16.0).max(0.75);
+    let gap = if preview_h > 0.0 && matches!(kind, SourceKind::Html) {
+        8.0 * z
+    } else {
+        0.0
+    };
+    let preview_top = if preview_h > 0.0 { card_h + gap } else { 0.0 };
+    let mut layout = base_layout(style, fonts, spec.size, spec.line_height);
+    layout.height = card_h + gap + preview_h;
+    layout.top_pad = pad_y;
+    layout.text_x = base_x + pad_x;
+    layout.inner_w = inner_w;
+    layout.content_h = content_h;
+    layout.spans = spans;
+    layout.lines = lines;
+    layout.card = true;
+    layout.card_x = base_x;
+    layout.card_w = card_w;
+    layout.card_h = card_h;
+    layout.preview_h = preview_h;
+    layout.preview_top = preview_top;
+    layout.preview_text = preview_text;
+    layout.preview_spans = preview_spans;
+    layout.preview_lines = preview_lines;
+    layout.preview_line_h = preview_line_h;
+    layout.preview_baseline = preview_baseline;
+    layout.preview_glyph_top = preview_glyph_top;
+    layout.preview_glyph_h = preview_glyph_h;
+    layout
+}

@@ -2,72 +2,67 @@
 
 > 模板文件：每轮会话收尾**整体重写**本卡（覆盖式，不追加），≤ 150 行（规则见 `.agents/README.md`）。
 
-- 更新：2026-12-19（会话主题：**Phase-10 W5 自动化验收通过**；分支 `main`）
+- 更新：2026-12-19（会话主题：**Phase-10 W6 编辑页逐块排版对齐预览**；分支 `main`）
 
 ## 当前状态（对照 roadmap 看板）
 
 - 治理级别：T2（标准）· 模板版本：v2.1。Phase-1~9、Q-154~Q-163 已验收。
-- **Phase-10 W0~W5 自动化通过，待所有者实机验收**（roadmap §1.1）：
-  - W0~W4：`aimio-richtext`（模型/编解码/事务/快照撤销/不变量/fuzz/表格/源码框）+ 解锁编辑页
-    （锁/两态、基础块、结构编辑/格式/右键菜单、表格/代码高亮/公式·Mermaid·HTML 源码框+预览、目录）。
-  - **W5**：表格网格按行分组 `ys` + 列对齐 `Line.x`（绘制/光标/命中同步）+ `TableSpec`；任务框/
-    圆点层级/代码卡标题栏/页首尾与预览对齐；独占段落图片位图叠加绘制（`custom_area`+`App::paint`）；
-    512KB 降级（离屏块估算、视口±一屏/光标块真实排版）；200KB/1MB 编辑页基准；无障碍复核；
-    `tests_w5` 4 测；阶段报告 `docs/design/specs/phase-10/report.md`（A1~A10 逐条）。
-- `crates/aimio-app/src/richtext/`（已登记 02-app-modules / `aimio-app/AGENTS` / 根 AGENTS）：
-  - `mod.rs`（会话/渲染/目录定位/叠加层调用）、`bridge.rs`（锁/同步/离屏解锁）、`preview.rs`（公式/
-    Mermaid 缓存）、`display.rs`（展示项/ImageMeta/TableCell/源码框）、`layout.rs`（块布局/缓存/大文档
-    降级判断）、`layout_inline.rs`（折行/对象胶囊/表格行对齐 `align_lines`/空行保护）、
-    `layout_estimate.rs`（512KB 阈值估算）、`table_layout.rs`（表格行等高 + 网格 ys）、`geometry.rs`
-    （命中/光标/表格按 x 选列）、`image.rs`（图片状态/几何/叠加/占位/画布绘制）、`paint.rs`（自绘/
-    预览/网格/标记/光标）、`input.rs`、`navigate.rs`、`command.rs`（链接/语言/图片/公式面板 + aria）、
-    `menu.rs`（右键菜单）、`tests.rs` 5 + `tests_w3.rs` 8 + `tests_w4.rs` 6 + `tests_w5.rs` 4 测。
-- 根入口新增 `paint_layer.rs`（`custom_area` 位图分发：转场 + 编辑页图片，`App::paint` 委托）。
-- `crates/aimio-app/examples/perf.rs`：新增解锁编辑页基准（`wysiwyg` / 200KB=`wysiwyg_200k` /
-  1MB=`wysiwyg_1m` heavy）；`boot::offscreen` 支持 `wysiwyg` 页（文档就绪自动解锁，可作 shot 截图）。
-- `xtask`：`samples` 增 1MB `large.md`（5×long）；`selfcheck --perf` 增编辑页 200KB 与 1MB 两步。
-- `aimio-i18n`：`editor.ftl` 增 `richtext-image-failed`、`richtext-image-remote`（zh/en）。
-- 文档已同步：设计稿 §6/§8/§11（500 行上限）、roadmap Phase-10 行 + backlog、CHANGELOG、报告
-  `specs/phase-10/report.md`、02-app-modules、aimio-app/AGENTS、pitfalls P-051/P-052。
+- **Phase-10 W0~W6 自动化通过，待所有者实机验收**（roadmap §1.1 新增 W6 行）：
+  - W0~W5：`aimio-richtext` 模型/编解码/事务/撤销/fuzz + 编辑页基础/结构/复杂块/视觉与性能（见 report）。
+  - **W6（本轮）**：编辑页逐块排版与预览自研渲染同口径对齐：
+    - 布局基础：`BlockLayout.height` 改自身高度，块外间距按 `preview::md_extra::block_spacing`
+      相邻取 max（标题规格表/表格 22z/callout 16z·24z/图片 16z·18z/其余 block_gap）。
+    - 表格：`compute_metrics` 复用 `preview::table::layout_widths` 内容量权重列宽（≤5 列铺满、
+      >5 列每列最小列宽）；行等高垂直居中、圆角外框/表头整行底色/行列 1px 线；`boxes.rs` 几何盒。
+    - 行内：`layout_inline.rs` 同源样式 spans（粗体 700/表头 500/标题 400、行内代码 mono 0.875em+pad4z+
+      fill、高亮 bg、删除线 x-height、链接色无下划线）、行盒基线 `baseline_in`/字形框、折行改调
+      `preview::inline_text::wrap_styled`、pad-aware 测量/命中/对象上标（脚注编号 0.72em/-0.35em）。
+    - 块种：代码卡 `layout_code.rs`/`paint_code.rs`（36z 标题栏+语言 pill+行号列≥2 源行+高亮折行+圆角外框）、
+      源码框 `render_fallback` 卡片+公式/Mermaid/HTML 预览、callout 卡片 tone 底色/边框/图标/间距、
+      普通引用竖线贯穿容器、列表层级圆点/编号/任务框/已完成删除线、脚注定义 `1↩↩` 与上标引用、
+      frontmatter 摘要行（chevron+缩进 40z+body 字号 caption 色）、分隔线 25z。
+  - 未新增外部依赖、未改 cpui、未改 `aimio-richtext` 规则、预览仅导出复用接口（行为不变）。
+- `crates/aimio-app/src/richtext/` 模块：
+  - 既有：`mod.rs`、`bridge.rs`、`preview.rs`、`display.rs`、`layout.rs`、`layout_inline.rs`、
+    `layout_estimate.rs`、`table_layout.rs`、`geometry.rs`、`image.rs`、`paint.rs`、`input.rs`、
+    `navigate.rs`、`command.rs`、`menu.rs`。
+  - 本轮新增：`display_meta.rs`（脚注编号/回链、引用定义、callout/frontmatter 元信息）、`boxes.rs`、
+    `layout_code.rs`、`paint_code.rs`、`paint_table.rs`、`tests_align.rs`（4 测）。
+  - 测试：`tests.rs` 5 + `tests_w3.rs` 8 + `tests_w4.rs` 6 + `tests_w5.rs` 4 + `tests_align.rs` 4（richtext 27）。
+- 文档已同步：设计稿 §11（500 行上限内压 W5 并补 W6+边界）、report（§1 W6 行/文件、§2、§3 复测、§4 A9/A10、
+  §5 边界）、roadmap（进行中 W6 行 + 统一渲染 backlog 注）、CHANGELOG、02-app-modules、本卡。
 
-## W5 实测结果（2026-12-19，release，1300×820 亮色）
+## W6 自动化证据（2026-12-19）
 
-- `cargo test --workspace --locked`：全绿（含 `aimio-richtext` roundtrip 10/edit 14/structure 6/w4 5/fuzz 4；
-  `aimio-app` lib 380 含 richtext tests 23；xtask 7）。已知并行 flake P-049（剪贴板）偶发，单线程可复现定位。
-- `cargo xtask selfcheck --perf --shots`：全 PASS（fmt/clippy/check/test/check-size/check-secrets +
-  perf + 9 页 shot）。
-- 编辑页性能（`examples/perf.rs`）：
-  - 200KB `tmp/samples/long.md`（205,578B）：open 149.6ms、稳态 p95 1.16ms、滚动 p95 2.24ms、输入
-    p95 9.52ms（预算 16.7ms PASS）。
-  - 1MB `tmp/samples/large.md`（1,027,900B）：open 2180.7ms、稳态 7.41ms、滚动 p95 14.64ms（heavy
-    口径 ≤50ms PASS）、输入 p95 45.75ms（未达 16.7ms，记边界）。
-- 视觉自查（`tmp/shots/w5/` 临时，未入库）：亮/暗编辑页与锁住预览对照——标题/正文/列表/任务框/圆点/
-  表格/代码卡/页首尾位置对齐；独占 SVG/PNG 位图/远程占位与题注正确；行内对象保持胶囊。
+- `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings`：通过。
+- `cargo test --workspace --locked -- --test-threads=1`：全绿（richtext 27 含 `tests_align` 4；
+  已知并行 flake P-049 剪贴板）。
+- `cargo xtask selfcheck --perf --shots`：PASS（fmt/clippy/test/check-size/check-secrets + perf + 9 页 shot）。
+- 编辑页性能（release，1300×820）：200KB `wysiwyg_200k` open 154.5ms、稳态 p95 1.44ms、滚动 p95 3.11ms、
+  输入 p95 9.83ms（预算 16.7ms PASS）；1MB `wysiwyg_1m` heavy open 2312ms、稳态 11.36ms、滚动 p95 13.13ms
+  （≤50ms PASS）、输入 p95 56.48ms（未达 16.7ms，记边界）。
+- 视觉自查（`tmp/shots/align/` 临时，未入库）：AGENTS.md 与 sample.md 亮/暗 `wysiwyg`/`preview` 对照——
+  标题/段落/行内 marks/表格（智能列宽/行高/外框/表头）/代码卡/pill/行号/公式预览/callout 五种 tone/
+  引用/列表/任务/frontmatter/脚注上标与回链像素级接近；代码卡区域与预览一致。
 
-## 验收缺口与已知边界（详见 report §4/§5）
+## 验收缺口与已知边界
 
-- **A5 部分未达**：列表续行/缩进/退出、引用/callout 续段、块类型转换、空选区 pending marks 未实施
-  （W3 顺延，roadmap §3.3 已登记）。
+- **W6 有意差异**：行内 HTML（`<kbd>/<sub>/<sup>`）与行内公式/图片仍原子胶囊；HTML 块为源码框+纯文本预览
+  （非样式渲染）；宽表 >5 列按最小列宽延伸但无横向滚动裁切；图片块无阴影；frontmatter 仅摘要行不展开；
+  Mermaid/Math 失败提示近似。
+- **A5 部分未达**：列表续行/缩进/退出、引用/callout 续段、块类型转换、空选区 pending marks 未实施（W3 顺延）。
 - **A6 部分未达**：编辑页查找/替换（模型可见文本、全部替换一步撤销）未实施（W3 顺延）。
-- **A7 口径偏差**：行内公式为胶囊 + 右键 TeX 面板（可编辑），非“光标进入变源码胶囊”；HTML 预览为
-  纯文本（样式渲染顺延）。
-- **图片**：引用式图片 `ImageRef` 保留胶囊；远程图片编辑页占位不加载；GIF 取首帧不播放；无拖拽缩放。
-- **表格**：编辑页列宽均分、无外框圆角/宽表横滚（预览权重列宽/横滚）；无合并格/底色。
-- **1MB**：打开 2.2s（UI 线程重复解析+导入），输入 p95 45.8ms（每键全量 rebuild/同步）；优化记 backlog。
-- 目录高亮跟随光标标题而非滚动位置；完整读屏编辑语义不作硬验收（canvas role/label/value；≥256KB
-  value 截断 64KB 前缀）。
-- 剪贴板只在菜单将打开那帧读一次缓存（P-049）；列表 source 范围含块后换行（P-050）；表格网格/命中
-  （P-051）；降级缓存戳与 Harness 滚动坐标（P-052）。
+- **A7 口径偏差**：行内公式为胶囊 + 右键 TeX 面板（可编辑）；HTML 预览纯文本。
+- **图片**：远程图片编辑页占位不加载；GIF 取首帧；无拖拽缩放。
+- **1MB**：打开 2.3s/输入 56.5ms 波动，优化记 backlog；P-051（表格网格/命中）/P-052（降级缓存戳）沿用。
 
 ## 下一步（新会话从这里开工）
 
-1. **所有者实机验收 Phase-10 / W5**（清单见 report §6）：真实 IME/候选窗、鼠标拖选/滚轮/右键菜单、
-   图片/表格/代码观感、锁↔解锁切换、200KB/1MB 大文档手感、保存保真；裁决 A5/A6 缺口是否接受为已知边界
-   或另立任务。
-2. 验收合格后如有修改：重跑 `cargo xtask selfcheck --perf --shots`；按惯例如需更新安装版（W5 已构建
-   候选 `dist/aimio-md-0.1.0-setup.exe`，未升版本号）。
-3. 后续 backlog：编辑页查找/替换、列表续行缩进/引用续段/块类型转换、行内公式光标进入形态、1MB 优化、
-   HTML 样式预览、目录滚动跟踪、统一预览与编辑排版层（roadmap §3.3）。
+1. **所有者实机验收 Phase-10 / W6 排版对齐**：对照 `AGENTS.md` 与 `tmp/samples/sample.md` 检查各块观感、
+   滚动/输入/IME/右键菜单/面板/保存保真，裁决已知边界。
+2. 验收后有修改：重跑 `cargo xtask selfcheck --perf --shots`；必要时重建安装版（沿用 0.1.0 版本号）。
+3. 后续 backlog：编辑页查找/替换、列表续行缩进/引用续段/块类型转换、行内公式“光标进入”、1MB 优化、
+   行内 HTML 样式、宽表横滚、HTML 样式预览、统一预览与编辑排版层（roadmap §3.3）。
 
 ## 门禁命令
 

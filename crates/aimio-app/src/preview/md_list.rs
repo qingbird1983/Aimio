@@ -20,7 +20,7 @@ enum ListMarker {
 }
 
 /// 有序列表标记文本（ArcMD `listNumber`）：层级 %3 → 十进制 / 小写字母 / 小写罗马数字。
-fn ordered_label(ordinal: u32, level: usize) -> String {
+pub(crate) fn ordered_label(ordinal: u32, level: usize) -> String {
     let n = ordinal.max(1);
     match level % 3 {
         1 => {

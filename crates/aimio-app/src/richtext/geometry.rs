@@ -66,23 +66,25 @@ pub(crate) fn caret_geom_state(
     ))
 }
 
-/// 任务框矩形（内容坐标；绘制与命中同一口径）。
+/// 任务框矩形（内容坐标；绘制与命中同一口径；`indent` = 列表标记列宽）。
 pub(crate) fn task_box(
     text_left: f32,
     content_top: f32,
     line_h: f32,
+    indent: f32,
     body_size: f32,
 ) -> (f32, f32, f32) {
     let z = (body_size / 16.0).max(0.75);
     let size = 16.0 * z;
-    let x = text_left - 24.0 * z;
-    let y = content_top + (line_h - size) * 0.5;
+    let x = text_left - indent;
+    let y = content_top + ((line_h - size) * 0.5).max(0.0);
     (x, y, size)
 }
 
 /// 命中任务框的任务列表项块 id（内容坐标；外扩 2px 便于点击）。
 pub(crate) fn task_item_at(
     state: &RichEditorState,
+    indent: f32,
     body_size: f32,
     x: f32,
     y: f32,
@@ -105,6 +107,7 @@ pub(crate) fn task_item_at(
             state.col_x + layout.text_x,
             origin_y + layout.top_pad,
             layout.line_h,
+            indent,
             body_size,
         );
         let pad = 2.0;

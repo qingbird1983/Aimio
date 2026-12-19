@@ -7,6 +7,21 @@
 
 ### Added
 
+- **Phase-10 W6 编辑页逐块排版对齐预览（2026-12-19，自动化通过，待所有者实机验收）**：
+  - 与预览自研渲染同口径：表格按内容量权重智能列宽（≤5 列铺满正文列、>5 列每列最小列宽）、同行等高
+    垂直居中、圆角外框/表头整行底色/行间列间 1px 线；块外间距按 `block_spacing`（标题规格表、表格 22z、
+    callout 16z/24z、图片 16z/18z、其余 block_gap、相邻取 max）；标题字重 400/粗体 700/表头 500；
+    行内代码/高亮/删除线/链接色、行盒基线、字形背景与删除线位置对齐 `preview/inline_text`。
+  - 折行复用 `preview::inline_text::wrap_styled`（UAX#14/全角标点挤压/行首禁则/字素拆分/制表位/Tab 去尾）；
+    代码卡 36z 标题栏+语言 pill+行号列（源行数 ≥2）+高亮折行；源码框按 `render_fallback` 卡片规格 + 公式/
+    Mermaid/HTML 预览区；callout 卡片（tone 底色/边框/图标/标题与正文间距）；普通引用竖线贯穿容器；
+    列表层级圆点/编号/任务框与已完成任务删除线；脚注引用上标编号、定义标记+`↩` 回链；frontmatter 折叠摘要行。
+  - 新增 `richtext/{display_meta,boxes,layout_code,paint_code,paint_table}.rs` 与 `tests_align.rs` 4 测
+    （表格列宽/行高/间距、行内样式、callout/引用几何、脚注/frontmatter/分隔线）；`tests_w5` 列宽断言同步。
+    门禁 fmt/clippy/test/selfcheck --perf --shots/check-size/check-secrets 全绿；200KB 编辑页稳态 p95 1.44ms、
+    滚动 3.11ms、输入 9.83ms PASS；1MB 打开 2.31s、滚动 13.13ms heavy PASS（输入 56.5ms 仍记边界）。
+  - 边界：行内 HTML（kbd/sub/sup）、行内公式/图片仍为原子胶囊；HTML 块为源码框+纯文本预览；宽表无横向滚动
+    裁切；图片块无阴影；frontmatter 仅摘要行不展开。
 - **Phase-10 W5 视觉精修、性能与验收（2026-12-19，自动化通过，待所有者实机验收）**：
   - 视觉：表格网格按行分组 `ys`（修 W4 扁平单元格纵向堆叠错位）+ 列对齐 `Line.x` 同步绘制/光标/命中/键盘
     左右移动 + `TableSpec`（内边距/最小行高/表头字重）；列表圆点层级与任务框对齐预览；代码卡 36z 标题栏+

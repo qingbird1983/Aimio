@@ -1,18 +1,18 @@
-//! 富编辑页块布局与几何：按展示项缓存块布局，统一计算正文列内的折行/表格/源码框/预览。
+//! 富编辑页块布局与几何：与预览自研排版同源的块内规格与块间距。
 //!
-//! 行内样式 spans、UAX#14 折行与命中在 `layout_inline`（拆分以守住单文件 ≤600 行）。
-//! 布局按 `(叶身份, 内容修订, 列宽)` 缓存（见 `RichEditorState.cache`）；只重排改动块。
+//! 行内样式/折行/行盒在 `layout_inline`；表格网格/块外间距/callout/引用几何在 `table_layout`；
+//! 代码卡与源码框在 `layout_code`；大文档估算在 `layout_estimate`；图片在 `image`。
+//! 布局按 `(叶身份, 内容修订, 列宽/表格列宽, 图片状态)` 缓存；只重排改动块。
 
 use std::cell::RefCell;
 
 use cpui::{Color, Font, FontSystem, FontWeight};
 
-use crate::preview::document_theme::{DocumentColors, ReadingStyle};
-use crate::preview::highlight::{TokenKind, highlight_source, resolve_fence};
+use crate::preview::document_theme::{ReadingStyle, Typography, callout_tone};
 
-use super::display::{DisplayBlock, DisplayKind, SourceKind};
+use super::display::{DisplayBlock, DisplayKind};
 use super::preview::PreviewCaches;
-use super::{RichEditorState, layout_inline};
+use super::{RichEditorState, image, layout_code, layout_estimate, layout_inline, table_layout};
 
 pub(crate) use layout_inline::{
     Line, OBJECT_PAD, StyleSpan, font_at, hit_line, line_for_offset, measure_range, object_label,
@@ -20,38 +20,54 @@ pub(crate) use layout_inline::{
 
 #[derive(Clone)]
 pub(crate) struct BlockLayout {
-    /// 含块间间距的总高。
+    /// 块自身高度（不含块外间距；块间距由 `table_layout::layout_positions` 计算）。
     pub(crate) height: f32,
-    /// 内容顶相对块顶（标题上间距/代码卡内边距）。
+    /// 文本内容顶（行盒顶）相对块顶（代码卡标题栏/源码框内边距/单元格垂直居中）。
     pub(crate) top_pad: f32,
-    /// 文本左缘相对正文列左（引用/列表缩进 + 卡片内边距）。
+    /// 文本左缘相对正文列左（引用/列表/callout/脚注缩进 + 卡片内边距）。
     pub(crate) text_x: f32,
-    /// 文本内容总高（不含 top_pad/间距）。
+    /// 文本/内容可用宽（去缩进与右内边距）。
+    pub(crate) inner_w: f32,
+    /// 文本内容总高（不含 top_pad）。
     pub(crate) content_h: f32,
+    /// 行盒基准字号（决定基线/字形框，与预览 `inline_text` 的 para_font 一致）。
     pub(crate) font_size: f32,
     pub(crate) line_h: f32,
+    /// 段落基线（行盒内）与字形框（背景矩形用）。
+    pub(crate) baseline: f32,
+    pub(crate) glyph_top: f32,
+    pub(crate) glyph_h: f32,
     pub(crate) spans: Vec<StyleSpan>,
     pub(crate) lines: Vec<Line>,
+    /// 卡片（代码卡/源码框）：位置相对列左、内容顶；`card_h` 为卡片自身高度。
     pub(crate) card: bool,
     pub(crate) card_x: f32,
     pub(crate) card_w: f32,
-    pub(crate) card_pad_y: f32,
-    /// 表格单元格等高后的行高（0 表示非表格）。
+    pub(crate) card_h: f32,
+    /// 代码块行号列（源行数 ≥2）。
+    pub(crate) code_numbers: bool,
+    /// 表格单元格：等高后的行高与上下内边距。
     pub(crate) cell_h: f32,
-    /// 卡片后的预览区高度（0 表示无预览）与顶部偏移（相对块顶）。
+    pub(crate) cell_pad_y: f32,
+    /// 卡片后的预览区（公式/Mermaid/HTML）高度、顶部偏移（相对块顶）。
     pub(crate) preview_h: f32,
     pub(crate) preview_top: f32,
-    /// HTML 纯文本预览（仅在布局时生成并缓存到布局项）。
     pub(crate) preview_text: String,
     pub(crate) preview_spans: Vec<StyleSpan>,
     pub(crate) preview_lines: Vec<Line>,
+    pub(crate) preview_line_h: f32,
+    pub(crate) preview_baseline: f32,
+    pub(crate) preview_glyph_top: f32,
+    pub(crate) preview_glyph_h: f32,
     /// 独占段落图片的显示几何（仅图片块）。
-    pub(crate) image: Option<super::image::LayoutImage>,
+    pub(crate) image: Option<image::LayoutImage>,
 }
 
 pub(crate) struct CachedLayout {
     pub(crate) rev: u64,
     pub(crate) width: f32,
+    /// 多列宽（表格单元格列宽；其余 0）：列宽随内容权重变化时失效。
+    pub(crate) cell_w: f32,
     /// 图片加载态戳记（未变则复用布局）。
     pub(crate) image_stamp: u64,
     /// 大文档降级下的占位估算布局（滚入视口后替换为真实布局）。
@@ -59,7 +75,65 @@ pub(crate) struct CachedLayout {
     pub(crate) layout: BlockLayout,
 }
 
-/// 确保每个展示项的布局已缓存，并累计各块顶坐标（`ys`）与内容总高。
+/// 预览同口径的基础缩进（相对正文列左）：引用层 + 列表层 + callout/脚注额外左缩进。
+pub(crate) fn base_x(block: &DisplayBlock, typo: &Typography) -> f32 {
+    let z = typo.body.size / 16.0;
+    block.quote_depth as f32 * (typo.quote.bar_width + typo.quote.gap)
+        + block.list_depth as f32 * typo.list.indent
+        + block.extra_left * z
+}
+
+/// 不依赖字体的空白版式（大文档估算占位用；绘制前会被真实布局替换）。
+pub(crate) fn blank_layout(size: f32, line_h: f32) -> BlockLayout {
+    BlockLayout {
+        height: 0.0,
+        top_pad: 0.0,
+        text_x: 0.0,
+        inner_w: 0.0,
+        content_h: 0.0,
+        font_size: size,
+        line_h,
+        baseline: line_h * 0.5,
+        glyph_top: 0.0,
+        glyph_h: 0.0,
+        spans: Vec::new(),
+        lines: Vec::new(),
+        card: false,
+        card_x: 0.0,
+        card_w: 0.0,
+        card_h: 0.0,
+        code_numbers: false,
+        cell_h: 0.0,
+        cell_pad_y: 0.0,
+        preview_h: 0.0,
+        preview_top: 0.0,
+        preview_text: String::new(),
+        preview_spans: Vec::new(),
+        preview_lines: Vec::new(),
+        preview_line_h: 0.0,
+        preview_baseline: 0.0,
+        preview_glyph_top: 0.0,
+        preview_glyph_h: 0.0,
+        image: None,
+    }
+}
+
+/// 与预览 `inline_text` 同口径的空白版式（行盒基线/字形高度按 `Font::ui(size)` 计算）。
+pub(crate) fn base_layout(
+    _style: &ReadingStyle,
+    fonts: &FontSystem,
+    size: f32,
+    line_h: f32,
+) -> BlockLayout {
+    let metrics = fonts.metrics(Font::ui(size));
+    let mut layout = blank_layout(size, line_h);
+    layout.glyph_h = (metrics.ascent + metrics.descent).ceil();
+    layout.baseline = layout_inline::baseline_in(&metrics, line_h);
+    layout.glyph_top = (line_h - layout.glyph_h) * 0.5;
+    layout
+}
+
+/// 确保每个展示项的布局已缓存；随后计算网格/Callout/引用几何与全部 `ys`。
 /// `viewport = (滚动偏移, 视口高)`：≥512KB 文档只真实排版视口附近（±一屏）与光标块。
 pub(crate) fn ensure_layout(
     state: &mut RichEditorState,
@@ -72,7 +146,7 @@ pub(crate) fn ensure_layout(
     let heavy = state
         .editor
         .as_ref()
-        .is_some_and(|editor| editor.doc.source.len() >= super::layout_estimate::HEAVY_DOC_BYTES);
+        .is_some_and(|editor| editor.doc.source.len() >= layout_estimate::HEAVY_DOC_BYTES);
     let caret_block = state
         .editor
         .as_ref()
@@ -80,514 +154,316 @@ pub(crate) fn ensure_layout(
     let (view_top, view_h) = viewport;
     let overscan = view_h.max(300.0);
     let view_bottom = view_top + view_h;
-    let RichEditorState {
-        blocks,
-        cache,
-        preview,
-        images,
-        ..
-    } = state;
-    let mut running_y = style.typo.page.top;
-    for (index, block) in blocks.iter().enumerate() {
-        let image_stamp = images
-            .get(&block.key)
-            .map_or(0, super::image::ImageVisual::stamp);
-        let cached = cache.get(&block.key).map(|cached| {
-            (
-                cached.layout.height,
-                cached.rev,
-                cached.width,
-                cached.image_stamp,
-                cached.estimated,
-            )
-        });
-        let estimated_h = match cached {
-            Some((height, ..)) => height,
-            None => super::layout_estimate::estimate_layout(block, style, width, index == 0).height,
-        };
-        let in_view =
-            running_y + estimated_h >= view_top - overscan && running_y <= view_bottom + overscan;
-        let want_real = !heavy || in_view || caret_block == Some(block.id);
-        let fresh = cached.is_some_and(|(_, rev, cached_width, cached_stamp, estimated)| {
-            rev == block.rev
-                && (cached_width - width).abs() < 0.01
-                && cached_stamp == image_stamp
-                && estimated == !want_real
-        });
-        if fresh {
-            running_y += estimated_h;
-            continue;
-        }
-        let (layout, estimated) = if want_real {
-            (
-                layout_block(
-                    block,
-                    index == 0,
-                    fonts,
-                    style,
-                    width,
-                    background,
-                    preview,
-                    images.get(&block.key),
-                ),
-                false,
-            )
-        } else {
-            (
-                super::layout_estimate::estimate_layout(block, style, width, index == 0),
-                true,
-            )
-        };
-        running_y += layout.height;
-        cache.insert(
-            block.key,
-            CachedLayout {
-                rev: block.rev,
-                width,
-                image_stamp,
-                estimated,
-                layout,
-            },
-        );
-    }
-    state.content_h = super::table_layout::layout_positions(
-        blocks,
-        cache,
-        &mut state.ys,
-        style.typo.block_gap,
-        style.typo.table.min_row_height,
-        style.typo.page.top,
-        style.typo.page.bottom,
-    );
-}
-
-fn code_spans(
-    text: &str,
-    lang: Option<&str>,
-    font: Font,
-    base: Color,
-    colors: &DocumentColors,
-) -> Vec<StyleSpan> {
-    let language = lang.and_then(resolve_fence);
-    if language.is_none() || text.is_empty() {
-        return vec![StyleSpan {
-            range: 0..text.len(),
-            font,
-            color: base,
-            code_bg: false,
-            highlight: false,
-            strike: false,
-            link: false,
-            object: None,
-        }];
-    }
-    let mut spans: Vec<StyleSpan> = Vec::new();
-    let mut base_offset = 0usize;
-    let plain = |range: std::ops::Range<usize>| StyleSpan {
-        range,
-        font,
-        color: base,
-        code_bg: false,
-        highlight: false,
-        strike: false,
-        link: false,
-        object: None,
-    };
-    for tokens in highlight_source(language, text) {
-        if base_offset > text.len() {
-            break;
-        }
-        let line_end = text[base_offset..]
-            .find('\n')
-            .map(|offset| base_offset + offset)
-            .unwrap_or(text.len());
-        let mut at = base_offset;
-        for token in tokens {
-            let start = (base_offset + token.start).min(line_end);
-            let end = (base_offset + token.end).min(line_end);
-            if start < at || end <= start {
+    let table_metrics = table_layout::compute_metrics(&state.blocks, width, style);
+    let content_h = {
+        let RichEditorState {
+            blocks,
+            cache,
+            preview,
+            images,
+            ys,
+            tables,
+            callouts,
+            quote_bars,
+            ..
+        } = state;
+        let mut running_y = style.typo.page.top;
+        for block in blocks.iter() {
+            let image_stamp = images.get(&block.key).map_or(0, image::ImageVisual::stamp);
+            let cell = block.table.as_ref().and_then(|meta| {
+                let metrics = table_metrics.get(&block.id)?;
+                let col = meta.col.min(metrics.widths.len().saturating_sub(1));
+                let x = metrics.x
+                    + metrics.widths[..col].iter().sum::<f32>()
+                    + col as f32 * style.typo.table.border;
+                Some((x, *metrics.widths.get(col)?))
+            });
+            let cell_w = cell.map_or(0.0, |(_, w)| w);
+            let cached = cache.get(&block.key).map(|cached| {
+                (
+                    cached.layout.height,
+                    cached.rev,
+                    cached.width,
+                    cached.cell_w,
+                    cached.image_stamp,
+                    cached.estimated,
+                )
+            });
+            let estimated_h = match cached {
+                Some((height, ..)) => height,
+                None => {
+                    let approx =
+                        layout_estimate::estimate_layout(block, style, width, block.first_doc);
+                    approx.height
+                }
+            };
+            let in_view = running_y + estimated_h >= view_top - overscan
+                && running_y <= view_bottom + overscan;
+            let want_real = !heavy || in_view || caret_block == Some(block.id);
+            let fresh = cached.is_some_and(
+                |(_, rev, cached_width, cached_cell, cached_stamp, estimated)| {
+                    rev == block.rev
+                        && (cached_width - width).abs() < 0.01
+                        && (cached_cell - cell_w).abs() < 0.01
+                        && cached_stamp == image_stamp
+                        && estimated == !want_real
+                },
+            );
+            if fresh {
+                running_y += estimated_h;
                 continue;
             }
-            if start > at {
-                spans.push(plain(at..start));
-            }
-            let color = match token.kind {
-                TokenKind::Text => base,
-                kind => colors.syntax.of(kind),
+            let (layout, estimated) = if want_real {
+                (
+                    layout_block(
+                        block,
+                        fonts,
+                        style,
+                        width,
+                        background,
+                        preview,
+                        images.get(&block.key),
+                        cell,
+                    ),
+                    false,
+                )
+            } else {
+                (
+                    layout_estimate::estimate_layout(block, style, width, block.first_doc),
+                    true,
+                )
             };
-            spans.push(StyleSpan {
-                range: start..end,
-                font,
-                color,
-                code_bg: false,
-                highlight: false,
-                strike: false,
-                link: false,
-                object: None,
-            });
-            at = end;
+            running_y += layout.height;
+            cache.insert(
+                block.key,
+                CachedLayout {
+                    rev: block.rev,
+                    width,
+                    cell_w,
+                    image_stamp,
+                    estimated,
+                    layout,
+                },
+            );
         }
-        if at < line_end {
-            spans.push(plain(at..line_end));
-        }
-        base_offset = if line_end < text.len() {
-            line_end + 1
-        } else {
-            text.len()
-        };
-    }
-    if spans.is_empty() {
-        spans.push(plain(0..text.len()));
-    }
-    spans
-}
-
-fn is_mermaid(lang: Option<&str>) -> bool {
-    lang.is_some_and(|lang| lang.trim().eq_ignore_ascii_case("mermaid"))
+        table_layout::layout_positions(
+            blocks,
+            cache,
+            ys,
+            style,
+            width,
+            &table_metrics,
+            tables,
+            callouts,
+            quote_bars,
+        )
+    };
+    state.content_h = content_h;
 }
 
 #[allow(clippy::too_many_arguments)]
 fn layout_block(
     block: &DisplayBlock,
-    first: bool,
     fonts: &FontSystem,
     style: &ReadingStyle,
     width: f32,
     background: Color,
     preview: &RefCell<PreviewCaches>,
-    image_visual: Option<&super::image::ImageVisual>,
+    image_visual: Option<&image::ImageVisual>,
+    cell: Option<(f32, f32)>,
 ) -> BlockLayout {
     let typo = style.typo;
     let colors = style.colors;
-    let quote_indent = block.quote_depth as f32 * (typo.quote.bar_width + typo.quote.gap);
-    let list_indent = block.list_depth as f32 * typo.list.indent;
-    let base_x = quote_indent + list_indent;
-    let gap = typo.block_gap;
-    let empty_extra = || (0.0, 0.0, String::new(), Vec::new(), Vec::new());
-    let base_layout = |height: f32,
-                       top_pad: f32,
-                       text_x: f32,
-                       content_h: f32,
-                       font_size: f32,
-                       line_h: f32,
-                       spans: Vec<StyleSpan>,
-                       lines: Vec<Line>| BlockLayout {
-        height,
-        top_pad,
-        text_x,
-        content_h,
-        font_size,
-        line_h,
-        spans,
-        lines,
-        card: false,
-        card_x: 0.0,
-        card_w: 0.0,
-        card_pad_y: 0.0,
-        cell_h: 0.0,
-        preview_h: empty_extra().0,
-        preview_top: empty_extra().1,
-        preview_text: empty_extra().2,
-        preview_spans: empty_extra().3,
-        preview_lines: empty_extra().4,
-        image: None,
+    let z = typo.body.size / 16.0;
+    let base = base_x(block, &typo);
+    let right_pad = block.extra_right * z;
+    let avail = (width - base - right_pad).max(20.0);
+    let text_color = if block.task_done {
+        colors.task_done
+    } else if block.quote_depth > 0 {
+        colors.caption
+    } else {
+        colors.text
     };
-    if block.image.is_some() {
-        return super::image::layout_image_block(
-            block,
-            image_visual,
-            base_x,
-            width,
-            gap,
-            style,
-            fonts,
-        );
-    }
+    let strike_all = block.task_done;
     match block.kind {
         DisplayKind::Paragraph => {
-            let size = typo.body.size;
-            let line_h = typo.body.line_height;
-            let base_color = if block.quote_depth > 0 {
-                colors.caption
-            } else {
-                colors.text
-            };
-            let spans =
-                layout_inline::text_spans(block, Font::ui(size), size, base_color, &typo, &colors);
-            let inner_w = (width - base_x).max(40.0);
-            let lines = layout_inline::wrap_text(fonts, &block.text, &spans, inner_w, line_h);
-            let content_h = lines.len().max(1) as f32 * line_h;
-            base_layout(
-                content_h + gap,
-                0.0,
-                base_x,
-                content_h,
-                size,
-                line_h,
-                spans,
-                lines,
-            )
+            if block.image.is_some() {
+                return image::layout_image_block(block, image_visual, base, avail, style, fonts);
+            }
+            let body = typo.body;
+            let font = Font::ui(body.size);
+            let spans = layout_inline::text_spans(
+                block, font, body.size, text_color, &typo, &colors, fonts, strike_all,
+            );
+            let lines =
+                layout_inline::wrap_text(fonts, &block.text, &spans, avail, body.line_height);
+            let mut layout = base_layout(style, fonts, body.size, body.line_height);
+            layout.content_h = lines.len().max(1) as f32 * body.line_height;
+            layout.height = layout.content_h;
+            layout.text_x = base;
+            layout.inner_w = avail;
+            layout.spans = spans;
+            layout.lines = lines;
+            layout
         }
         DisplayKind::Heading(level) => {
-            let spec = typo.heading_at(level.clamp(1, 6), first);
-            let size = spec.size;
-            let line_h = spec.line_height;
-            let base_color = if block.quote_depth > 0 {
-                colors.caption
-            } else {
-                colors.text
-            };
-            let base_font = Font::ui(size).weight(FontWeight(typo.heading_weight));
-            let spans =
-                layout_inline::text_spans(block, base_font, size, base_color, &typo, &colors);
-            let inner_w = (width - base_x).max(40.0);
-            let lines = layout_inline::wrap_text(fonts, &block.text, &spans, inner_w, line_h);
-            let content_h = lines.len().max(1) as f32 * line_h;
-            base_layout(
-                spec.top + content_h + spec.bottom,
-                spec.top,
-                base_x,
-                content_h,
-                size,
-                line_h,
-                spans,
-                lines,
-            )
+            let spec = typo.heading_at(level.clamp(1, 6), block.first_doc);
+            let font = Font::ui(spec.size).weight(FontWeight(typo.heading_weight));
+            let spans = layout_inline::text_spans(
+                block, font, spec.size, text_color, &typo, &colors, fonts, strike_all,
+            );
+            let lines =
+                layout_inline::wrap_text(fonts, &block.text, &spans, avail, spec.line_height);
+            let mut layout = base_layout(style, fonts, spec.size, spec.line_height);
+            layout.content_h = lines.len().max(1) as f32 * spec.line_height;
+            layout.height = layout.content_h;
+            layout.text_x = base;
+            layout.inner_w = avail;
+            layout.spans = spans;
+            layout.lines = lines;
+            layout
         }
         DisplayKind::Code => {
-            let z = (typo.body.size / 16.0).max(0.75);
-            let size = typo.code.size;
-            let line_h = typo.code.line_height;
-            let pad_x = 14.0 * z;
-            let pad_y = 12.0 * z;
-            let header_h = typo.code.header_height;
-            let card_x = base_x;
-            let card_w = (width - base_x).max(40.0);
-            let text_x = base_x + pad_x;
-            let font = Font::mono(size);
-            let spans = code_spans(
-                &block.text,
-                block.code_lang.as_deref(),
-                font,
-                colors.code_text,
-                &colors,
-            );
-            let inner_w = (width - text_x - pad_x).max(40.0);
-            let lines = layout_inline::wrap_text(fonts, &block.text, &spans, inner_w, line_h);
-            let content_h = lines.len().max(1) as f32 * line_h;
-            let top_pad = header_h + pad_y;
-            let card_bottom = top_pad + content_h + pad_y;
-            let mut preview_h = 0.0;
-            if is_mermaid(block.code_lang.as_deref()) {
-                let mut caches = preview.borrow_mut();
-                preview_h = crate::preview::mermaid::layout_preview(
-                    &mut caches.mermaid,
-                    &block.text,
-                    style,
-                    card_w,
-                    background,
-                    fonts,
-                )
-                .map(|layout| layout.canvas_size().1 + 12.0)
-                .unwrap_or(0.0);
-            }
-            let preview_top = if preview_h > 0.0 {
-                card_bottom + 12.0
-            } else {
-                0.0
-            };
-            let mut layout = base_layout(
-                card_bottom + preview_h + gap,
-                top_pad,
-                text_x,
-                content_h,
-                size,
-                line_h,
-                spans,
-                lines,
-            );
-            layout.card = true;
-            layout.card_x = card_x;
-            layout.card_w = card_w;
-            layout.card_pad_y = pad_y;
-            layout.preview_h = preview_h;
-            layout.preview_top = preview_top;
-            layout
+            layout_code::layout_code(block, base, avail, fonts, style, background, preview)
         }
         DisplayKind::Source(kind) => {
-            let z = (typo.body.size / 16.0).max(0.75);
-            let size = typo.code.size * 0.95;
-            let line_h = typo.code.line_height;
-            let pad_x = 12.0 * z;
-            let pad_y = 10.0 * z;
-            let card_x = base_x;
-            let card_w = (width - base_x).max(40.0);
-            let text_x = base_x + pad_x;
-            let spans = vec![StyleSpan {
-                range: 0..block.text.len(),
-                font: Font::mono(size),
-                color: colors.code_text,
-                code_bg: false,
-                highlight: false,
-                strike: false,
-                link: false,
-                object: None,
-            }];
-            let inner_w = (width - text_x - pad_x).max(40.0);
-            let lines = layout_inline::wrap_text(fonts, &block.text, &spans, inner_w, line_h);
-            let content_h = lines.len().max(1) as f32 * line_h;
-            let card_bottom = pad_y * 2.0 + content_h;
-            let mut preview_h = 0.0;
-            let mut preview_text = String::new();
-            let mut preview_spans = Vec::new();
-            let mut preview_lines = Vec::new();
-            match kind {
-                SourceKind::Math => {
-                    let spec = typo.math;
-                    let mut caches = preview.borrow_mut();
-                    if let Some(math) =
-                        caches
-                            .math
-                            .layout(&block.text, true, spec.display_size, colors.text, fonts)
-                    {
-                        preview_h = math.asc + math.desc + spec.pad_y * 2.0 + 12.0;
-                    }
-                }
-                SourceKind::Html => {
-                    preview_text = crate::preview::html::preview_text(&block.text, colors.is_dark);
-                    if !preview_text.is_empty() {
-                        let caption_size = typo.body.size * 0.94;
-                        let caption_line = typo.body.line_height;
-                        preview_spans.push(StyleSpan {
-                            range: 0..preview_text.len(),
-                            font: Font::ui(caption_size),
-                            color: colors.caption,
-                            code_bg: false,
-                            highlight: false,
-                            strike: false,
-                            link: false,
-                            object: None,
-                        });
-                        preview_lines = layout_inline::wrap_text(
-                            fonts,
-                            &preview_text,
-                            &preview_spans,
-                            (width - base_x).max(40.0),
-                            caption_line,
-                        );
-                        preview_h = preview_lines.len() as f32 * caption_line + 12.0;
-                    }
-                }
-            }
-            let preview_top = if preview_h > 0.0 {
-                card_bottom + 12.0
-            } else {
-                0.0
-            };
-            let mut layout = base_layout(
-                card_bottom + preview_h + gap,
-                pad_y,
-                text_x,
-                content_h,
-                size,
-                line_h,
-                spans,
-                lines,
-            );
-            layout.card = true;
-            layout.card_x = card_x;
-            layout.card_w = card_w;
-            layout.card_pad_y = pad_y;
-            layout.preview_h = preview_h;
-            layout.preview_top = preview_top;
-            layout.preview_text = preview_text;
-            layout.preview_spans = preview_spans;
-            layout.preview_lines = preview_lines;
-            layout
+            layout_code::layout_source(block, kind, base, avail, fonts, style, preview)
         }
         DisplayKind::TableCell => {
+            let (cell_x, cell_w) = cell.unwrap_or((base, avail));
             let spec = typo.table;
-            let size = spec.size;
-            let line_h = spec.line_height;
             let pad_x = spec.pad_x;
-            let pad_y = spec.pad_y;
-            let (cols, col, align, header) = block
-                .table
-                .as_ref()
-                .map(|meta| (meta.cols.max(1), meta.col, meta.align, meta.header))
-                .unwrap_or((1, 0, aimio_richtext::Align::None, false));
-            let cell_w = ((width - base_x).max(40.0)) / cols as f32;
-            let card_x = base_x + col as f32 * cell_w;
-            let text_x = card_x + pad_x;
-            let mut font = Font::ui(size);
-            if header {
+            let mut font = Font::ui(spec.size);
+            if block.table.as_ref().is_some_and(|meta| meta.header) {
                 font = font.weight(FontWeight(typo.table_header_weight));
             }
-            let spans = layout_inline::text_spans(block, font, size, colors.text, &typo, &colors);
-            let inner_w = (cell_w - pad_x * 2.0).max(20.0);
-            let mut lines = layout_inline::wrap_text(fonts, &block.text, &spans, inner_w, line_h);
-            layout_inline::align_lines(fonts, &mut lines, &spans, &block.text, inner_w, align);
-            let content_h = lines.len().max(1) as f32 * line_h;
-            let mut layout = base_layout(
-                content_h + pad_y * 2.0,
-                pad_y,
-                text_x,
-                content_h,
-                size,
-                line_h,
-                spans,
-                lines,
+            let spans = layout_inline::text_spans(
+                block, font, spec.size, text_color, &typo, &colors, fonts, strike_all,
             );
-            layout.card_x = card_x;
+            let inner_w = (cell_w - pad_x * 2.0).max(1.0);
+            let mut lines =
+                layout_inline::wrap_text(fonts, &block.text, &spans, inner_w, spec.line_height);
+            if let Some(meta) = &block.table {
+                layout_inline::align_lines(
+                    fonts,
+                    &mut lines,
+                    &spans,
+                    &block.text,
+                    inner_w,
+                    meta.align,
+                );
+            }
+            let mut layout = base_layout(style, fonts, spec.size, spec.line_height);
+            layout.content_h = lines.len().max(1) as f32 * spec.line_height;
+            layout.height = layout.content_h + spec.pad_y * 2.0;
+            layout.cell_h = layout.height;
+            layout.cell_pad_y = spec.pad_y;
+            layout.top_pad = spec.pad_y;
+            layout.card_x = cell_x;
             layout.card_w = cell_w;
-            layout.card_pad_y = pad_y;
-            layout.cell_h = content_h + pad_y * 2.0;
+            layout.text_x = cell_x + pad_x;
+            layout.inner_w = inner_w;
+            layout.spans = spans;
+            layout.lines = lines;
+            layout
+        }
+        DisplayKind::CalloutHead => {
+            let kind = block
+                .callout_kind
+                .unwrap_or(crate::preview::document_theme::CalloutKind::Note);
+            let tone = callout_tone(kind, colors.is_dark);
+            let body = typo.body;
+            let font = Font::ui(body.size).weight(FontWeight(typo.bold_weight));
+            let spans = layout_inline::text_spans(
+                block, font, body.size, tone.ink, &typo, &colors, fonts, false,
+            );
+            let lines =
+                layout_inline::wrap_text(fonts, &block.text, &spans, avail, body.line_height);
+            let mut layout = base_layout(style, fonts, body.size, body.line_height);
+            layout.content_h = lines.len().max(1) as f32 * body.line_height;
+            layout.height = layout.content_h;
+            layout.text_x = base;
+            layout.inner_w = avail;
+            layout.spans = spans;
+            layout.lines = lines;
+            layout
+        }
+        DisplayKind::FootnoteHead => {
+            let body = typo.body;
+            let size = 12.0 * z;
+            let font = Font::ui(size);
+            let spans = layout_inline::text_spans(
+                block,
+                font,
+                size,
+                colors.link,
+                &typo,
+                &colors,
+                fonts,
+                false,
+            );
+            let inner_w = 36.0 * z;
+            let lines =
+                layout_inline::wrap_text(fonts, &block.text, &spans, inner_w, body.line_height);
+            let mut layout = base_layout(style, fonts, size, body.line_height);
+            layout.content_h = lines.len().max(1) as f32 * body.line_height;
+            layout.height = layout.content_h;
+            layout.text_x = base;
+            layout.inner_w = inner_w;
+            layout.spans = spans;
+            layout.lines = lines;
+            layout
+        }
+        DisplayKind::Frontmatter => {
+            let body = typo.body;
+            let font = Font::ui(body.size);
+            let spans = layout_inline::text_spans(
+                block,
+                font,
+                body.size,
+                colors.caption,
+                &typo,
+                &colors,
+                fonts,
+                false,
+            );
+            let lines =
+                layout_inline::wrap_text(fonts, &block.text, &spans, avail, body.line_height);
+            let mut layout = base_layout(style, fonts, body.size, body.line_height);
+            layout.content_h = lines.len().max(1) as f32 * body.line_height;
+            layout.height = layout.content_h;
+            layout.text_x = base + 40.0 * z;
+            layout.inner_w = (avail - 40.0 * z).max(1.0);
+            layout.spans = spans;
+            layout.lines = lines;
             layout
         }
         DisplayKind::Raw => {
-            let size = typo.code.size * 0.95;
-            let line_h = typo.code.line_height;
-            let spans = if block.text.is_empty() {
-                Vec::new()
-            } else {
-                vec![StyleSpan {
-                    range: 0..block.text.len(),
-                    font: Font::mono(size),
-                    color: colors.caption,
-                    code_bg: false,
-                    highlight: false,
-                    strike: false,
-                    link: false,
-                    object: None,
-                }]
-            };
-            let text_x = base_x + 2.0;
-            let inner_w = (width - text_x - 4.0).max(40.0);
-            let lines = layout_inline::wrap_text(fonts, &block.text, &spans, inner_w, line_h);
-            let content_h = lines.len().max(1) as f32 * line_h;
-            base_layout(
-                content_h + gap,
-                2.0,
-                text_x,
-                content_h,
-                size,
-                line_h,
-                spans,
-                lines,
-            )
+            let body = typo.body;
+            let font = Font::ui(body.size);
+            let spans = layout_inline::text_spans(
+                block, font, body.size, text_color, &typo, &colors, fonts, strike_all,
+            );
+            let lines =
+                layout_inline::wrap_text(fonts, &block.text, &spans, avail, body.line_height);
+            let mut layout = base_layout(style, fonts, body.size, body.line_height);
+            layout.content_h = lines.len().max(1) as f32 * body.line_height;
+            layout.height = layout.content_h;
+            layout.text_x = base;
+            layout.inner_w = avail;
+            layout.spans = spans;
+            layout.lines = lines;
+            layout
         }
         DisplayKind::ThematicBreak => {
-            let mut layout = base_layout(
-                24.0 + gap,
-                12.0,
-                base_x,
-                0.0,
-                typo.body.size,
-                24.0,
-                Vec::new(),
-                Vec::new(),
-            );
-            layout.top_pad = 12.0;
+            let body = typo.body;
+            let height = 25.0 * z;
+            let mut layout = base_layout(style, fonts, body.size, height);
+            layout.height = height;
+            layout.text_x = base;
+            layout.inner_w = avail;
+            layout.top_pad = 12.5 * z;
             layout
         }
     }

@@ -42,6 +42,7 @@ fn task_checkbox_click_toggles_and_undoes_in_one_step() {
         state.col_x + layout.text_x,
         state.ys[index] + layout.top_pad,
         layout.line_h,
+        harness.app.typography().list.indent,
         harness.app.typography().body.size,
     );
     harness.click_at((rect.x + bx + size / 2.0, rect.y + by + size / 2.0));

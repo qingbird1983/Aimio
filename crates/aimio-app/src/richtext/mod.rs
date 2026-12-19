@@ -7,22 +7,29 @@
 //! 以只读源码文本显示（源码框与预览见 W4）；W3 补任务框点击、段尾/空段回车、跨块
 //! 退格合并、多行粘贴、格式快捷键/右键菜单、链接面板与拖选自动滚动。
 
+mod boxes;
 mod bridge;
 mod command;
 mod display;
+mod display_meta;
 mod geometry;
 mod image;
 mod input;
 mod layout;
+mod layout_code;
 mod layout_estimate;
 mod layout_inline;
 mod menu;
 mod navigate;
 mod paint;
+mod paint_code;
+mod paint_table;
 mod preview;
 mod table_layout;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_align;
 #[cfg(test)]
 mod tests_w3;
 #[cfg(test)]
@@ -70,6 +77,11 @@ pub(crate) struct RichEditorState {
     pub(crate) images: HashMap<u64, image::ImageVisual>,
     /// 本帧位图叠加层绘制计划（`App::paint` 按下标取位图）。
     pub(crate) image_paints: Vec<Option<cpui::Bitmap>>,
+    /// 本帧表格网格几何（按表格块 id）。
+    pub(crate) tables: HashMap<u64, boxes::TableBox>,
+    /// 本帧 callout 卡片盒与普通引用竖线（内容坐标）。
+    pub(crate) callouts: Vec<boxes::CalloutBox>,
+    pub(crate) quote_bars: Vec<boxes::QuoteBar>,
     /// 代码块语言输入面板（右键菜单入口）。
     pub(crate) lang_edit: Option<command::LangEdit>,
     /// 行内图片 / 行内公式编辑面板。

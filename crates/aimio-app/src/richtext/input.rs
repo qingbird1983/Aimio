@@ -41,9 +41,13 @@ pub(crate) fn handle_input(
             app.rich_editor.focused = true;
             let local_x = pt.0 - rect.x;
             let local_y = pt.1 - rect.y;
-            if let Some(item) =
-                geometry::task_item_at(&app.rich_editor, style.typo.body.size, local_x, local_y)
-            {
+            if let Some(item) = geometry::task_item_at(
+                &app.rich_editor,
+                style.typo.list.indent,
+                style.typo.body.size,
+                local_x,
+                local_y,
+            ) {
                 let ok = with_editor(app, |editor| editor.toggle_task(item).is_ok());
                 if ok {
                     changed = true;

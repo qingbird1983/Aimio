@@ -477,12 +477,9 @@ pub struct DocSelection { pub anchor: DocPos, pub caret: DocPos } // 按文档�
     check-size/check-secrets 通过。
   - **边界（W5 已补）**：真实图片位图、表格对齐视觉、编辑页目录滚动跟踪；HTML 纯文本预览、列表续行/
     缩进/引用续段、块类型转换、空选区 pending marks、查找替换仍顺延。
-- **W5（2026-12-19，自动化通过，待所有者实机验收）**：
-  - **视觉**：表格按行分组 `ys`（修 W4 纵向堆叠）+ 列对齐 `Line.x` 同步绘制/光标/命中 + `TableSpec`；任务框/圆点层级对齐 `md_list`；代码卡 36z 标题栏+分割线；页首/页尾复用 `typo.page`；亮暗 shot 自查。
-  - **图片**：独占段落图片复用 `md_image` 解码/缓存，位图经内容层 `custom_area`+`App::paint` 叠加（圆角/指针穿透），SVG 画布内矢量，占位卡+alt 题注；行内图片仍胶囊；新增 `image.rs`/`paint_layer.rs`/`table_layout.rs`/`layout_estimate.rs`；无新依赖不改 cpui。
-  - **性能/降级**：`perf.rs` 增编辑页基准（200KB=`wysiwyg_200k`）；≥512KB 离屏块估算、视口±一屏/光标块真实排版；`xtask samples` 增 1MB `large.md` 与 `selfcheck --perf` 降级步骤；实测见 §8（200KB 输入 9.52ms 内 PASS；1MB 打开 2.18s/滚动 14.64ms heavy PASS、输入 45.8ms 记边界）。
-  - **无障碍/测试/验收**：canvas role/label/value（≥256KB 取 64KB 前缀）+ 输入面板 `aria_label`；`tests_w5` 4 测；阶段报告 `specs/phase-10/report.md` A1~A10；门禁 fmt/clippy/test/selfcheck --perf --shots/check-size/check-secrets 全绿。
-  - **未达/顺延**：编辑页查找/替换、列表续行/缩进/引用续段、块类型转换、行内公式“光标进入”（现胶囊+右键 TeX 面板）；所有者实机验收待办。
+- **W5（2026-12-19，自动化通过）**：表格行分组 `ys`+列对齐 `Line.x`+`TableSpec`、任务/圆点/代码卡/页首尾对齐预览；独占段落图片复用 `md_image` 位图经 `custom_area`+`App::paint` 叠加（`image.rs`/`paint_layer.rs`）；≥512KB 离屏估算降级与 200KB/1MB 基准（`perf.rs`/`xtask`）；`tests_w5` 4 测 + 无障碍；详见 `report.md`。
+- **W6（2026-12-19，自动化通过，待验收）**：编辑页逐块排版与预览自研渲染对齐——`display_meta.rs`/`boxes.rs`/`layout_code.rs`/`paint_code.rs`/`paint_table.rs` 拆分；表格按内容权重列宽+行等高垂直居中+圆角外框/表头/网格线，块外间距 `block_spacing` 同口径；行内样式/行盒基线/折行复用 `preview::inline_text::wrap_styled`；代码卡行号/pill、callout 卡片/引用竖线、列表层级/任务框、脚注上标编号+回链、frontmatter 摘要；`tests_align` 4 测。
+- **W6 边界**：行内 HTML（`<kbd>/<sub>/<sup>`）仍原子胶囊；行内公式/图片仍胶囊；HTML 块为源码框+纯文本预览；宽表 >5 列按最小列宽延伸但无横向滚动裁切；图片无阴影；frontmatter 仅摘要行；Mermaid/Math 失败提示近似。
 
 ## 12. 取舍与已知限制
 
