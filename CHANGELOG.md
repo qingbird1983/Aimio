@@ -7,7 +7,7 @@
 
 ### Added
 
-- **Phase-11 W5 收尾与验收（2026-12-19，AI 自检通过，所有者实机验收 not run）**：
+- **Phase-11 W5 收尾与验收（2026-12-19 自检；2026-12-20 所有者实机验收通过并构建安装版）**：
   - 全量门禁通过：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D
     warnings`、`cargo test --workspace --locked`（`aimio-app` lib 421 passed）、`cargo xtask selfcheck --perf
     --shots`（含 9 页标准自检图）、`scripts/check-size`、`scripts/check-secrets`。
@@ -26,7 +26,9 @@
     `richtext-inline-math-preview`。新增 Harness `tests_phase11_w5.rs`（self-drawn chrome 按钮角色/名称/点击
     动作、公式预览 Image 角色、浮层与下拉/斜杠 MenuItem、Esc 关闭）。`tests/code_block.rs` 4 题改用
     `common::wait_until` 等待后台解析，修复自检竞态 flake。阶段报告见 `docs/design/specs/phase-11/report.md`。
-  - 未执行（not run）：所有者实机验收与安装版构建（待所有者验收合格后按惯例构建，沿用 0.1.0）。
+  - 验收与安装版（2026-12-20）：所有者实机验收通过；`cargo build --release -p aimio --locked`（2m00s）→
+    `ISCC.exe installer\aimio-md.iss`（3.97s）→ `dist/aimio-md-0.1.0-setup.exe`（7,213,816 B；
+    exe 版本资源 0.1.0，未升版）。
 - **Phase-11 W4 剪贴板与复杂块 UI（2026-12-19，UI 层完成，AI 自测通过）**：
   - **剪贴板**：`input.rs` 复制/剪切改调模型 `aimio_richtext::selection_markdown`（marks/块前缀/整表 GFM/
     单元格 TSV），删除 `geometry.rs` 手写 `selected_markdown`/`object_markdown`；新增 `richtext/clipboard.rs`

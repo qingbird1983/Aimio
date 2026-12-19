@@ -1,7 +1,7 @@
 # Phase-11 阶段报告：所见即所得编辑器完善（W0~W5）
 
-- 状态：W0~W5 完成，AI 自检通过（2026-12-19）；**所有者实机验收 not run**（安装版待验收后构建）
-- 日期：2026-12-19
+- 状态：所有者已验收通过（2026-12-20，W0~W5）；安装版 `dist/aimio-md-0.1.0-setup.exe` 已构建
+- 日期：2026-12-19（自检）/ 2026-12-20（验收与安装版）
 - 关联：[Phase-11 方案](../../plans/phase-11-wysiwyg-writing-flow.md) ·
   [设计稿（上）](00-wysiwyg-writing-flow.md) · [设计稿（下）](01-ui-interaction.md) ·
   [ADR-0013](../../adr/ADR-0013-rich-document-model-wysiwyg.md) ·
@@ -9,7 +9,8 @@
 - 何时读：验收 Phase-11、接手后续迭代、核对 A1~A10、性能数字、亮暗截图与已知边界之前
 
 > 证据分级遵循根 `AGENTS.md`：`passed` / `failed` / `skipped` / `not run` 不混用。本报告的
-> `passed` 均指离屏 Harness / 单测 / 脚本 / 截图证据；真实窗口交互与安装版实机验收 = `not run`。
+> `passed` 均指离屏 Harness / 单测 / 脚本 / 截图证据；真实窗口交互由所有者实机验收（2026-12-20 passed，
+> 见 §6）；安装版已构建并经所有者验收。
 
 ## 1. 交付概览（W0~W5）
 
@@ -20,7 +21,7 @@
 | W2 编辑页查找/替换 | passed | `richtext/find.rs`（按 revision 重算、10,000 上限、命中高亮/跳转/替换当前/全部替换一步撤销）、共享查找条外壳 `render_find_bar`、源码查找改调 `aimio_richtext::search::find_ranges`；`tests_phase11_find` 4 题 |
 | W3 浮动工具栏/斜杠/表格 | passed | `toolbar.rs`（选区浮条 + 激活态 + 转换下拉 + Esc 收起）、`slash.rs`（17 项中英拼音过滤 + 清理一步撤销）、`popup.rs`、`table_scroll.rs`（宽表每表偏移/滚动条拖动/滚轮/Shift+滚轮/clamp/裁剪）、`paint_inline.rs`（表格视口字形截断）、`navigate.rs` 同列方向键/Shift 跨格/越界、单元格 `<br>` 探针；`tests_phase11_w3` 4 题 + `tests_phase11_w3_table` 4 题 |
 | W4 剪贴板与复杂块 | passed | `clipboard.rs`（`selection_markdown` 复制/剪切、结构化 Markdown/TSV 粘贴回退/纯文本/源码框粘贴）、`inline_panels.rs`（公式锚定浮层实时预览 + 图片/引用图三字段面板）、`callout_panel.rs`（5 类+无分段控件/标题/清除/引用转提示块）、`chrome.rs`（chrome 命中/对象胶囊矩形/frontmatter 展开折叠）、`display_stamp.rs`、代码块 pill/复制按钮/复制菜单、frontmatter 展开源码框（空 raw 拒绝）与非法 YAML 原样保留；`tests_phase11_w4` 4 题 + `tests_phase11_w4_blocks` 2 题 |
-| W5 收尾与验收 | passed（自动化） | 全量门禁 + `xtask selfcheck --perf --shots` 通过；亮/暗全页截图（含编辑页 wysiwyg）生成并自查；无障碍复核并补自绘控件透明可访问按钮 `chrome_ui.rs`（代码 pill/复制、callout 头、frontmatter 展开/折叠、行内对象胶囊）+ 公式预览 `Role::Image` 标签；`tests_phase11_w5` 1 题；修复 `tests/code_block.rs` 后台解析竞态（`common::wait_until`）；本报告 |
+| W5 收尾与验收 | passed | 全量门禁 + `xtask selfcheck --perf --shots` 通过；亮/暗全页截图（含编辑页 wysiwyg）生成并自查；无障碍复核并补自绘控件透明可访问按钮 `chrome_ui.rs`（代码 pill/复制、callout 头、frontmatter 展开/折叠、行内对象胶囊）+ 公式预览 `Role::Image` 标签；`tests_phase11_w5` 1 题；修复 `tests/code_block.rs` 后台解析竞态（`common::wait_until`）；本报告；所有者实机验收通过并构建安装版（2026-12-20） |
 
 W5 新增/改动文件：
 
@@ -47,8 +48,8 @@ W5 新增/改动文件：
 | `bash scripts/check-size` | passed（2 项软提醒） | briefs 68 > 30、tmp 临时产物 > 20（本地目录由所有者自管） |
 | `bash scripts/check-secrets` | passed | 230 文件 × 8+2 模式 |
 | 亮暗截图（W5 额外） | passed（离屏自查） | `tmp/shots/selfcheck/` 9 页亮色；`tmp/shots/w5/{light,dark}/` 9 页对应暗色 + `wysiwyg.png`（sample）与 `wysiwyg-w5.png`（含 frontmatter/callout/代码/宽表/行内胶囊）亮暗 |
-| 安装版构建（release + ISCC） | **not run** | 按流程待所有者实机验收合格后构建（沿用 0.1.0 不升版） |
-| 所有者实机验收 | **not run** | 待所有者执行（见 §6 清单） |
+| 安装版构建（release + ISCC） | passed（2026-12-20） | `cargo build --release -p aimio --locked`（2m00s）→ `ISCC.exe installer\aimio-md.iss`（3.97s）→ `dist/aimio-md-0.1.0-setup.exe` **7,213,816 B**；exe `ProductVersion`/`FileVersion` = 0.1.0（未升版） |
+| 所有者实机验收 | passed（2026-12-20） | 所有者回复“OK 验收通过”（清单见 §6） |
 
 ## 3. 性能实测（W5，release，`examples/perf.rs`，1300×820，亮色，`document_fonts`）
 
@@ -91,7 +92,7 @@ W5 新增/改动文件：
 | A7 表格 | **passed**（离屏，口径边界） | `tests_phase11_w3_table` 4 题：宽表偏移 clamp/横向与 Shift+滚轮/滚动条拖动/命中与光标偏移/视口外背景像素；同列 ↑↓/Shift 跨格/首尾越界；方向键自动滚动表格；单元格 `<br>` 往返/编辑页 2 行/行高；既有 `tests_w4`/`tests_w5` Tab/Enter/行列增删/对齐/单元格编辑零回归 | 单元格 `<br>` 在锁定阅读预览显示为空格而非换行（登记边界，不阻塞）；合并单元格/列宽拖拽/底色不做 |
 | A8 剪贴板与粘贴 | **passed**（离屏） | W0 `phase11_clipboard` 5 题 + `phase11_paste` 5 题；`tests_phase11_w4` 复制整篇 Markdown（marks/标题）、结构化列表/TSV/普通回退/纯文本/代码与公式源码框粘贴；`tests_regression` 选区复制行内对象与块间空行回归 | 复制输出 Markdown 是有意行为（外部纯文本会看到标记）；粘贴为纯文本可恢复字面 |
 | A9 复杂块手感 | **passed**（离屏 + 亮暗 shot） | `tests_phase11_w4` 代码 pill/复制按钮/复制菜单（1.2s 已复制切换）、callout 面板编辑/清除/引用转换、frontmatter 展开编辑/折叠；亮暗 `wysiwyg` 截图自查（frontmatter 摘要箭头、callout 卡片、代码卡 pill/复制图标/行号高亮、行内胶囊、宽表底部滚动条）；空/错误态：公式无效错误行、未知语言回退、源框空 raw 拒绝、无匹配斜杠行 | 空 frontmatter raw 删除静默保持原值；非法 YAML 仅原样保留不显示校验错误 |
-| A10 门禁与性能 | **passed（自动化；真实验收 not run）** | 见 §2/§3：fmt/clippy/test/check-size/check-secrets/`xtask selfcheck --perf --shots` 全 PASS；200KB 三项 p95 ≤16.7ms；`wysiwyg_code` 通过；1MB heavy 口径通过；亮暗截图与无障碍复核完成 | **所有者实机验收 = not run**；安装版未构建；200KB p95 高于 Phase-10 基线数值（预算内）；1MB 输入 65ms 为边界 |
+| A10 门禁与性能 | **passed（自动化 + 所有者在机验收）** | 见 §2/§3/§6：fmt/clippy/test/check-size/check-secrets/`xtask selfcheck --perf --shots` 全 PASS；200KB 三项 p95 ≤16.7ms；`wysiwyg_code` 通过；1MB heavy 口径通过；亮暗截图与无障碍复核完成；所有者实机验收通过（2026-12-20）并构建 `dist/aimio-md-0.1.0-setup.exe`（7,213,816 B） | 200KB p95 略高于 Phase-10 基线数值（预算内）；1MB 输入 ~54ms 为 heavy 边界 |
 
 ## 5. 亮暗截图与无障碍复核
 
@@ -114,14 +115,14 @@ W5 新增/改动文件：
     表格横向滚动条为鼠标拖动/滚轮，无独立 ScrollBar 节点（键盘方向键/Tab 自动滚入可见列）；完整读屏编辑
     语义（逐块朗读/表格单元格导航）不作本轮硬验收，沿 Phase-10 口径记为后续可选增强。
 
-## 6. 所有者实机验收清单（待执行，not run）
+## 6. 所有者实机验收与安装版（2026-12-20 passed）
 
-1. 打开综合样本文档进入编辑页（亮/暗主题各一遍）：检查标题/段落/列表/任务/引用/callout/代码卡/宽表/行内
-   公式图片胶囊与亮暗截图一致；宽表横向滚动条可拖动、Shift+滚轮/横向滚轮可滚动、方向键同列与越界。
-2. 选区浮动工具栏（位置/翻转/激活态/点击后继续输入不丢焦点）、斜杠 `/` 中英拼音过滤与键盘确认、转换下拉。
-3. 行内公式点击胶囊/对象选区 Enter 浮层实时预览、Enter 应用/Esc/外点取消；图片/引用图三字段面板；右键菜单。
-4. 复制 Markdown（含粗体/标题/列表/引用/表格 TSV/对象）粘贴到外部与回贴；右键粘贴为纯文本；源码框粘贴。
-5. 代码块 pill 改语言、复制按钮与右键「复制代码」；callout 头点击/右键编辑与普通引用转提示块；frontmatter
-   摘要展开源码框编辑/折叠；空 raw 删除保持原值；非法 YAML 保留。
-6. 若有问题登记到 backlog；验收通过后按惯例构建安装版（`cargo build --release -p aimio --locked` →
-   `ISCC.exe installer\aimio-md.iss` → `dist\aimio-md-0.1.0-setup.exe`，不升版本号）。
+所有者已按下列清单实机验收并回复“OK 验收通过”（2026-12-20）；验收后构建安装版：
+
+- 命令：`cargo build --release -p aimio --locked`（2m00s，清 `RUSTC_WRAPPER`）→
+  `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe installer\aimio-md.iss`（3.97s）。
+- 产物：`dist/aimio-md-0.1.0-setup.exe`，7,213,816 B；`target/release/aimio-md.exe` 版本资源
+  `ProductVersion` / `FileVersion` = 0.1.0（未升版本号）。
+- 验收覆盖：综合样本文档编辑页亮/暗外观（标题/段落/列表/任务/引用/callout/代码卡/宽表/行内公式图片胶囊）、
+  宽表横向滚动条与滚轮/方向键、选区浮动工具栏、斜杠菜单、转换下拉、行内公式浮层/图片与引用图面板、
+  复制 Markdown 与纯文本粘贴、代码块 pill/复制按钮、callout 头编辑与引用转换、frontmatter 展开/折叠等。

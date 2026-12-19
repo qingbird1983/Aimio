@@ -26,13 +26,13 @@
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
 | Phase-8 侧栏分组与右栏强绑定 | 主页/资料库内置分组、自研侧栏树、分组↔右栏强绑定与入口显隐 | 进行中（2026-12-17 首切片已由所有者验收通过；剩余布局视觉精修、50k 性能实测、阶段报告，待所有者安排；只读模式与权限门禁按裁决延后至知识库阶段；[方案](../plans/phase-8-sidebar-sections.md) / [设计稿](../specs/phase-8/00-sidebar-sections.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
-| Phase-11 所见即所得编辑器完善（写作闭环 + 交互体验） | 结构编辑、块转换与块级输入规则、pending marks、编辑页查找/替换、选区浮动工具栏与斜杠命令、链接/公式就地编辑、表格基础修复、Markdown/TSV 剪贴板、代码块/callout/frontmatter 手感（W0~W5） | 进行中（2026-12-19 W0~W5 全部实施完成，AI 自检通过：fmt/clippy/test（`aimio-app` lib 421 passed）/`xtask selfcheck --perf --shots`/check-size/check-secrets 全过；200KB p95 1.56/3.90/9.98ms 预算内（略高于 Phase-10 基线，报告如实登记）、亮暗截图与无障碍复核（自绘 chrome 可访问按钮）完成（[阶段报告](../specs/phase-11/report.md)）；**待所有者实机验收**后按惯例构建安装版；[方案](../plans/phase-11-wysiwyg-writing-flow.md) / [设计稿](../specs/phase-11/00-wysiwyg-writing-flow.md)） |
+| Q-164 修复审计 25 | ✅ 2026-12-19 验收通过：审计 25 全部 15 项修复并补回归测试（隐藏编辑页快捷键门控、跨叶选区、嵌套块 ID/API、剪贴板对象与空行、GFM 自动链接、表格单元格多行粘贴拒绝、源码尾随换行、图片视口加载与缓存、大代码块 span 性能与 perf 基准、选区翻译门控、扫描移除工作区、图片题注折行、Lean、README）；验收后重建安装版（0.1.0 未升）；[调研](../research/25-ponytail-audit-2026-12-19.md) |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿与 git 历史）
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
-| Q-164 修复审计 25 | ✅ 2026-12-19 验收通过：审计 25 全部 15 项修复并补回归测试（隐藏编辑页快捷键门控、跨叶选区、嵌套块 ID/API、剪贴板对象与空行、GFM 自动链接、表格单元格多行粘贴拒绝、源码尾随换行、图片视口加载与缓存、大代码块 span 性能与 perf 基准、选区翻译门控、扫描移除工作区、图片题注折行、Lean、README）；验收后重建安装版（0.1.0 未升）；[调研](../research/25-ponytail-audit-2026-12-19.md) |
+| Phase-11 所见即所得编辑器完善（写作闭环 + 交互体验） | ✅ 2026-12-20 所有者验收通过（W0~W5）：结构编辑/块转换/输入规则/pending/查找替换/页面查找条/选区浮动工具栏/斜杠菜单/宽表横向滚动与同列方向键/单元格 `<br>`/Markdown·TSV 剪贴板/公式浮层/图片与引用图面板/代码块 pill·复制/callout 面板/ frontmatter 展开源码框/自绘 chrome 可访问按钮；`aimio-app` lib 421 passed，`xtask selfcheck --perf --shots` 全 PASS；200KB steady/scroll/type p95 1.56/3.90/9.98ms（预算内，略高于 Phase-10 基线已在报告登记），1MB heavy 打开 2.26s/滚动 21.2ms；亮暗截图与无障碍复核完成；验收后构建 `dist/aimio-md-0.1.0-setup.exe`（7,213,816 B，0.1.0 未升）；[阶段报告](../specs/phase-11/report.md) / [方案](../plans/phase-11-wysiwyg-writing-flow.md) / [设计稿](../specs/phase-11/00-wysiwyg-writing-flow.md) |
 | Phase-10 所见即所得编辑器 | ✅ 2026-12-19 所有者验收通过（W0~W7）：富文档模型与 Markdown 往返编解码、锁/编辑两态、编辑页逐块排版对齐预览（表格智能列宽/块间距/行盒基线/同源折行）、图片源码框+预览、行内 `<kbd>/<sub>/<sup>` 键帽上下标；200KB 稳态 p95 1.41ms/滚动 2.55ms/输入 9.23ms；已知边界与 A5/A6 顺延见 [报告](../specs/phase-10/report.md)；[方案](../plans/phase-10-wysiwyg-editor.md) / [设计稿](../specs/phase-10/00-wysiwyg-editor.md) / [ADR-0013](../adr/ADR-0013-rich-document-model-wysiwyg.md) |
 | Q-162 顶栏/视图模式冻结口径与分隔线 | ✅ 2026-12-18 验收通过：分栏/源码冻结页宽四档、源码冻结翻译按钮与快捷键、查找/替换快捷键按编辑器可见门控；源码/分栏顶栏底发丝线（预览不加）；验收后重建安装版（0.1.0 未升） |
 | Q-163 修复审计 23 | ✅ 2026-12-18 验收通过：审计 23 全部 13 项修复并补回归测试（图片缓存同帧多图/远程超预算、大小写路径迁移、扫描深度上限、行内文本选区、首帧规范化零 IO、宫格任务预算无 stat、Mermaid 节点上限、重定向解析、菜单撤销重做跟随、Lean 清理）；验收后重建安装版（0.1.0 未升）；[调研](../research/23-ponytail-audit-2026-12-18.md) |

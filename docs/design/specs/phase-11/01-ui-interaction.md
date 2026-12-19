@@ -286,7 +286,7 @@
   frontmatter 折叠按钮为画布内自绘命中区（编辑器 canvas 统一 aria label，无独立按钮无障碍节点）；空
   frontmatter raw 删除被静默拒绝（保持原值）；公式浮层外点取消有遮罩实现，Harness 以 Esc 覆盖取消路径；
   源码框复制仍按整个块源文本输出（部分选择输出选中源文本行内切片口径见模型）。
-- **W5 收尾与验收（2026-12-19，AI 自检通过；所有者实机验收 not run）**：新增 `richtext/chrome_ui.rs`：
+- **W5 收尾与验收（2026-12-19 自检；2026-12-20 所有者实机验收通过并构建安装版）**：新增 `richtext/chrome_ui.rs`：
   为代码卡语言 pill、复制代码/已复制代码、callout 头、frontmatter 展开/折叠、行内公式/图片/引用图胶囊叠
   透明非聚焦 `Role::Button` + aria label + tooltip 的 overlay 按钮，按视口 `ys.partition_point` 只收集可见
   块；动作与画布路径一致（语言面板/复制+`copied_code`/callout 面板/frontmatter 切换/行内对象面板），
@@ -309,5 +309,6 @@
   token 一致。无障碍复核：编辑 canvas 为 `MultilineTextInput` + label/value（>256KB 截断前缀）；浮层按钮/
   菜单项/输入/分段控件/公式预览角色齐全；已知边界：透明 chrome 按钮为非聚焦 canvas（有 Role/名称/tooltip，
   不等同 Tab 焦点控件），表格横向滚动条无独立 ScrollBar 节点（键盘方向键/Tab 自动滚入），完整读屏逐块
-  编辑语义不作硬验收。详见 [阶段报告](report.md)。未执行（not run）：所有者实机验收、安装版构建（待验收后
-  按惯例执行，沿用 0.1.0）。
+  编辑语义不作硬验收。所有者已实机验收通过（2026-12-20），验收后构建
+  `dist/aimio-md-0.1.0-setup.exe`（7,213,816 B，`cargo build --release -p aimio --locked` +
+  `ISCC.exe installer\aimio-md.iss`，0.1.0 未升版）。详见 [阶段报告](report.md)。
