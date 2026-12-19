@@ -43,6 +43,7 @@ W5 新增/改动文件：
 | `cargo xtask selfcheck --perf --shots` | passed | 五连门禁 + 200KB/1MB 编辑页基准 + 宫格帧耗 + 9 页 shot 全 PASS |
 | `scripts/check-size` | passed（提醒：briefs 66>30；tmp 临时产物） | 通过 |
 | `scripts/check-secrets` | passed（222 文件） | 通过 |
+| 安装版构建（`cargo build --release -p aimio --locked` → `ISCC installer\aimio-md.iss`） | passed | `dist/aimio-md-0.1.0-setup.exe`（7,035,348 B；沿用版本号 0.1.0） |
 | 所有者实机验收（安装版） | **not run** | 待所有者目测/操作（见 §6） |
 
 ## 3. 性能实测（W5，release，`examples/perf.rs`，1300×820，亮色，`document_fonts`）
