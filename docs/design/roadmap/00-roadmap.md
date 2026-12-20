@@ -27,12 +27,12 @@
 |---|---|---|
 | Phase-8 侧栏分组与右栏强绑定 | 主页/资料库内置分组、自研侧栏树、分组↔右栏强绑定与入口显隐 | 进行中（2026-12-17 首切片已由所有者验收通过；剩余布局视觉精修、50k 性能实测、阶段报告，待所有者安排；只读模式与权限门禁按裁决延后至知识库阶段；[方案](../plans/phase-8-sidebar-sections.md) / [设计稿](../specs/phase-8/00-sidebar-sections.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
 | Q-164 修复审计 25 | ✅ 2026-12-19 验收通过：审计 25 全部 15 项修复并补回归测试（隐藏编辑页快捷键门控、跨叶选区、嵌套块 ID/API、剪贴板对象与空行、GFM 自动链接、表格单元格多行粘贴拒绝、源码尾随换行、图片视口加载与缓存、大代码块 span 性能与 perf 基准、选区翻译门控、扫描移除工作区、图片题注折行、Lean、README）；验收后重建安装版（0.1.0 未升）；[调研](../research/25-ponytail-audit-2026-12-19.md) |
-| Q-165 图片 / 徽标识别与圆角 | 进行中（2026-12-20 AI 自测通过，待所有者验收）：远程图片 URL 非 ASCII/空格/不安全字符发送前百分号编码（修 shields.io emoji 徽章 HTTP 400）；SVG 颜色支持 4/8 位 hex alpha、`rgba()`/`rgb()` 现代语法与更多命名色，未知颜色/元素属性忽略不再整图失败；`<rect rx/ry>` 圆角轮廓；预览 SVG（含徽章）与编辑页矢量图包裹圆角裁剪容器，小图按短边 20% 封顶；HTML `<table>` 单元格内 `<img>`/`<picture>`/链接包裹图片按块渲染（支持像素/百分比宽度、图文上下排；列宽支持 `<td width="%">` 比例与 `<th width="px">`/图片固定宽下限）；cc-haha README.en.md 与 README.md 实测全部徽章、星图、功能预览/赞助商/打赏表格图片渲染；修复滚动时图片反复回到"加载中"（粗测 pass 整窗宽导致两套解码 key 挤爆缓存，解码宽度按正文列宽/单元格内宽稳定封顶）；`<image>` 内嵌 logo 暂忽略，留待后续示例适配 |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿与 git 历史）
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Q-165 图片 / 徽标识别与圆角 | ✅ 2026-12-20 所有者验收通过：远程图 URL 编码（emoji 徽章 400）、SVG rgba/8 位 hex/圆角 rect/未知色不整图失败、预览与编辑页矢量图圆角、HTML 表格单元格图片（px/% 宽、列宽份额与下限）、滚动图片解码宽度稳定（两遍 pass 同 key，不再反复加载中）；验收后重建安装版（0.1.0 未升）；遗留 `<image>` 内嵌 logo 留待后续示例适配 |
 | Phase-11 所见即所得编辑器完善（写作闭环 + 交互体验） | ✅ 2026-12-20 所有者验收通过（W0~W5）：结构编辑/块转换/输入规则/pending/查找替换/页面查找条/选区浮动工具栏/斜杠菜单/宽表横向滚动与同列方向键/单元格 `<br>`/Markdown·TSV 剪贴板/公式浮层/图片与引用图面板/代码块 pill·复制/callout 面板/ frontmatter 展开源码框/自绘 chrome 可访问按钮；`aimio-app` lib 421 passed，`xtask selfcheck --perf --shots` 全 PASS；200KB steady/scroll/type p95 1.56/3.90/9.98ms（预算内，略高于 Phase-10 基线已在报告登记），1MB heavy 打开 2.26s/滚动 21.2ms；亮暗截图与无障碍复核完成；验收后构建 `dist/aimio-md-0.1.0-setup.exe`（7,213,816 B，0.1.0 未升）；[阶段报告](../specs/phase-11/report.md) / [方案](../plans/phase-11-wysiwyg-writing-flow.md) / [设计稿](../specs/phase-11/00-wysiwyg-writing-flow.md) |
 | Phase-10 所见即所得编辑器 | ✅ 2026-12-19 所有者验收通过（W0~W7）：富文档模型与 Markdown 往返编解码、锁/编辑两态、编辑页逐块排版对齐预览（表格智能列宽/块间距/行盒基线/同源折行）、图片源码框+预览、行内 `<kbd>/<sub>/<sup>` 键帽上下标；200KB 稳态 p95 1.41ms/滚动 2.55ms/输入 9.23ms；已知边界与 A5/A6 顺延见 [报告](../specs/phase-10/report.md)；[方案](../plans/phase-10-wysiwyg-editor.md) / [设计稿](../specs/phase-10/00-wysiwyg-editor.md) / [ADR-0013](../adr/ADR-0013-rich-document-model-wysiwyg.md) |
 | Q-162 顶栏/视图模式冻结口径与分隔线 | ✅ 2026-12-18 验收通过：分栏/源码冻结页宽四档、源码冻结翻译按钮与快捷键、查找/替换快捷键按编辑器可见门控；源码/分栏顶栏底发丝线（预览不加）；验收后重建安装版（0.1.0 未升） |

@@ -7,7 +7,7 @@
 
 ### Added
 
-- **Q-165 图片 / 徽标识别与圆角（2026-12-20，AI 自测通过）**：
+- **Q-165 图片 / 徽标识别与圆角（2026-12-20 AI 自测通过；所有者验收通过并构建安装版）**：
   - 远程图片请求发送前对 URL 中的非 ASCII（emoji/中文）、空格与不安全字符做百分号编码（保留已有
     `%XX`），修复 shields.io emoji 徽章返回 HTTP 400；实测 cc-haha `README.en.md` 全部徽章与
     repostars 星图下载成功。
@@ -31,6 +31,9 @@
     `decode_width_is_stable_across_measure_and_final_passes` 单测；Harness
     `svg_image_canvas_is_clipped_to_rounded_corners`、`editor_vector_image_renders_in_rounded_overlay`、
     `html_table_cell_images_render_with_declared_widths`。
+  - 验收与安装版（2026-12-20）：所有者验收通过；`cargo build --release -p aimio --locked`（3m40s）→
+    `ISCC.exe installer\aimio-md.iss`（3.67s）→ `dist/aimio-md-0.1.0-setup.exe`（7,223,028 B；
+    exe 版本资源 0.1.0，未升版）。
 - **Phase-11 W5 收尾与验收（2026-12-19 自检；2026-12-20 所有者实机验收通过并构建安装版）**：
   - 全量门禁通过：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D
     warnings`、`cargo test --workspace --locked`（`aimio-app` lib 421 passed）、`cargo xtask selfcheck --perf
