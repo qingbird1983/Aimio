@@ -2,14 +2,17 @@
 
 > 模板文件。每个会话末尾**重写**（不追加式累积），保持 ≤150 行，规则见 `.agents/README.md`。
 
-- 更新：2026-12-21 · 会话主题：**Phase-12 W3 翻译视图 + 缩略图卡片切换统一基座（含 W2 微交互补齐）** · 分支 `main`
+- 更新：2026-12-21 · 会话主题：**Phase-12 架构收口设计（独立后端核心 crate + 分层/分类覆盖，先设计后改）** · 分支 `main`
 
 ## 当前状态（以 roadmap 为准）
 
 - 治理：T2（标准），模板版本 v2.1；当前版本 0.1.0 不升；未推送。
-- **Phase-12 进行中**（合同/设计稿/W0~W3 记录均在 `docs/design/specs/phase-12/`）：
-  - 合同：`docs/design/plans/phase-12-unified-markdown-base.md`；设计稿：`00-unified-markdown-base.md`；ADR-0014 生效（部分取代 ADR-0013）。
-  - 已完成：W0 审计/探针、W1 内核/影子对比、W2 阅读切换、**W3 翻译/缩略图切换**（本轮收尾提交见 git）。
+- **Phase-12 进行中**（合同/设计稿/W0~W3 记录/架构收口设计均在 `docs/design/specs/phase-12/` 与 `docs/design/adr/`）：
+  - 合同：`docs/design/plans/phase-12-unified-markdown-base.md`；设计稿：`00-unified-markdown-base.md`；**架构修订：ADR-0015 生效**（部分取代 ADR-0014 的「md_base 留在 app / 不新增 crate / cpui 只在 app」表述）。
+  - 已完成：W0 审计/探针、W1 内核/影子对比、W2 阅读切换、**W3 翻译/缩略图切换**（见 git 提交 `efd9818`）；本轮徽标回归修复已提交 `f4aa767`、`8234d26`。
+  - **2026-12-21 完成架构设计（仅文档，未改代码）**：新增 [ADR-0015](docs/design/adr/ADR-0015-independent-markdown-core.md) · [后端分层设计](docs/design/specs/phase-12/01-md-backend-layering.md) · [语法覆盖矩阵](docs/design/specs/phase-12/02-syntax-coverage-matrix.md)；所有者已确认「先立设计再改」「允许独立 crate」「按类别细分（如图片：本地/网络/data、位图/SVG/GIF、链接包图、徽标链、表格单元、失败占位等），缺口在对应分组补、UI 出口不分散」。
+  - 设计要点：独立零 UI 逻辑 crate `aimio-md-core`；单向流水线 `RichDoc → L1 语义归一 SemanticDoc → L2 渲染样式 StyledDoc → L3 排版几何 LaidDoc → L4 出口场景 Scene`；端口注入 `TextEngine/MediaProvider/Localizer/PaintBackend`；UI 只消费绘制/命中/无障碍指令与查询；图片/链接/换行/HTML 等先归一为有限语义节点 + 正交属性轴，再走唯一 `InlineFlow`/`BlockFlow`；禁止 app 按语法分支与平行 layout 入口。
+  - 状态：设计为「评审中」；**未动代码、未拆 crate、未改 `md_base`**，等待所有者评审 M0 后按 M1~M4 迁移。
 - **W3 已完成（AI 自测门禁全过；待所有者实机走查 A6/A7）**：
   - 徽标/段落内联图片排布修复（2026-12-21）：`md_base/images.rs::layout_paragraph_with_images` 改为连续 Markdown/链接包图片复用 `html::layout_image_flow` 横向流式换行排布；`html.rs::layout_mixed_paragraph` 用 `images.rs::has_visible_text` 忽略空白/硬换行/纯 HTML 标签占位（修复 ArcMD README 顶部 `<a><img></a>`+裸 `<img>` 徽标逐张竖排、原始标签外露）；独占 `<br>` 段落高度按旧预览 4z；门禁 `md_base::tests::{consecutive_inline_images_flow_and_wrap, raw_html_anchor_images_flow_without_text_splits, standalone_br_paragraph_keeps_html_break_height}` + `workspace::reading_base::tests::base_badge_rows_flow_like_legacy`（含原始 HTML 徽标与 `<br>`，亮暗与旧预览零可见差异）。
   - 微交互：`Item::Link` 增 `underline_y/thickness/color`（下划线口径同旧 `inline_text`）；`BlockUiState.hover_action` + `ReadingBase.action_hover` 逐按钮悬停；`md_base/code.rs`/`blocks_table.rs` 使用 `code_pill_hover`。
@@ -20,19 +23,22 @@
   - 行为测试：`base_link_hover_draws_underline_and_pill_uses_hover_color`、`base_translation_this_paragraph_link_starts_translation`、既有 `layout.rs` 翻译 4 项/缩略 15 项/workspace 全量通过；`md_base` 性能采样 200KB 0.96/0.94ms、1MB 6.29/5.62ms（预算内）。
   - 全门禁通过：fmt / clippy -D warnings / `cargo test --workspace --locked` / check-size / check-secrets。
 
-## 下一步：W4 编辑收编（W3 验收后）
+## 下一步：M0 评审 → M1~M4 核心迁移 → W4/W5（W4 暂缓）
 
-1. 先做所有者 W3 实机走查（翻译对照/仅译文、宫格缩略图亮暗）再进入 W4；已知边界见 [W3 记录](docs/design/specs/phase-12/w3-translate-thumb.md) §3。
-2. W4 编辑页排版/绘制切基座：读设计稿 §3.4/§4/§6 W4 与 `richtext/` 入口，保留交互覆盖层；落地整页全块编辑态、块高变化下方下移与滚动锚定；显示参数「显示 Markdown 标记」全局开关（默认关，设置 › 外观）；复杂块显示态沿用现有；删除 `richtext/` 自算 layout/paint/几何与 `tests_align`。
-3. W4 后 W5 清理：删旧预览/旧翻译 `render_markdown`/`RowWindow`/旧缩略渲染与 `base_reading.enabled`、`ThumbParams.base_enabled`；结构守卫（禁止模式层几何/第二套绘制/`md_base` 直读 AST）；同步架构/ADR/roadmap/报告。
-4. 每批门禁未过不进下一批：fmt/clippy/test/check-size/check-secrets；提交可在自测合格后主动执行，推送/版本号/安装版按红线。
+1. 先请所有者评审 [后端分层设计](docs/design/specs/phase-12/01-md-backend-layering.md) 与 [语法覆盖矩阵](docs/design/specs/phase-12/02-syntax-coverage-matrix.md)（M0）；确认 crate 名 `aimio-md-core`、分层/端口/出口契约、分类轴与迁移批次后定稿，再动代码。
+2. M1：新增零 UI 逻辑 crate 骨架 + 语义归一（块族/行内语义节点/等价写法归一/HTML 纯解析迁入/图片分类与媒体状态/自有几何与 Scene 类型/端口 trait），依赖守卫（禁 cpui/aimio-app/preview/AST）；旧路径不变，补等价归一单测。
+3. M2：L2 渲染样式（主题/高亮/chrome/占位文案键）+ L3 唯一 `InlineFlow`/`BlockFlow` 与各块族迁入核心；app 实现 `TextEngine/MediaProvider/Localizer/PaintBackend` 适配；`md_base` 改薄门面；保留 W2/W3 双路径截图、行为、200KB/1MB 性能门禁全绿。
+4. M3：收口图片/徽标/HTML 混排入口（删 `layout_paragraph_with_images`/`layout_mixed_paragraph`/`layout_html` 平行分组；图片全分类 + 统一占位 + 真实 ArcMD/cc-haha 样例）；M4：W4 编辑收编在核心上接入，W5 删旧 `preview`/`md_base` 残片与结构守卫固化、同步架构/AGENTS。
+5. 迁移期先设计后改、旧路径只接受致命修复、每批门禁未过不进下一批：fmt/clippy/test/check-size/check-secrets + 双路径截图/行为/perf；提交自测合格后主动执行，推送/版本号/安装版按红线。
+6. W4 原编辑收编内容（读设计稿 §3.4/§4/§6 W4 与 `richtext/` 入口、整页全块编辑态、下方块下移与滚动锚定、显示标记全局开关默认关、复杂块显示态、删除 `richtext/` 自算 layout/paint/`tests_align`）移至 M4，在核心边界稳定后执行，不在现 `md_base` 上续补分支。
 
 ## 已确认口径（红线，不重议）
 
-- 解析/渲染/排版唯一基座：阅读/翻译/编辑/缩略图只是覆盖层，不再另起排版；禁止 `md_base` 排版直接读 `aimio-md` AST；禁止模式层自算坐标/行盒/折行/列宽/块间距。
+- 解析/渲染/排版唯一基座：阅读/翻译/编辑/缩略图只是覆盖层，不再另起排版；禁止 `md_base`/核心排版直接读 `aimio-md` AST；禁止模式层自算坐标/行盒/折行/列宽/块间距。
 - 编辑激活 = 整页所有块同时处于编辑态；编辑真源保留 `RichDoc`（ADR-0013 核心继续有效）；显示符号是全局设置参数（默认隐藏，设置 › 外观）。
 - 源码编辑器/分栏源码侧不纳入基座（ADR-0011）；迁移期旧路径只接受致命修复，新块/样式只加基座；每批门禁未过不进下一批。
-- 原文只由「保存」写回；不新增 crate、不改 `third_party/cpui`、不引用外部渲染库；Winc(GPL) 只读不抄；不升版本号、不推送；安装版在所有者验收合格后主动构建。
+- 原文只由「保存」写回；不改 `third_party/cpui`、不引用外部渲染库；Winc(GPL) 只读不抄；不升版本号、不推送；安装版在所有者验收合格后主动构建。
+- **2026-12-21 更新**：允许新增独立逻辑 crate `aimio-md-core`（ADR-0015，取代旧「不新增 crate」约束；仍要求零 UI/零 cpui/零 app 依赖、不改解析/往返/原文语义）。语法覆盖按 [02 覆盖矩阵](docs/design/specs/phase-12/02-syntax-coverage-matrix.md) 分组，新增只在各自归属层补并补等价测试；UI/覆盖层不得按语法分支或重画块外观。
 
 ## 关键证据 / 注意
 

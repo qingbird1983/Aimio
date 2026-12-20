@@ -1,10 +1,13 @@
 # Phase 12：统一 Markdown 排版基座
 
-- 状态：定稿（2026-12-20 所有者评审后确认「开始实现」；设计稿 §9 四项按推荐口径确认）
-- 日期：2026-12-20
+- 状态：定稿（2026-12-20 所有者评审后确认「开始实现」；设计稿 §9 四项按推荐口径确认）；2026-12-21 所有者确认架构收口方向：Markdown 后端核心独立成 crate + 分层分类覆盖，先立设计（[ADR-0015](../adr/ADR-0015-independent-markdown-core.md) / [后端分层](../specs/phase-12/01-md-backend-layering.md) / [覆盖矩阵](../specs/phase-12/02-syntax-coverage-matrix.md)），评审后按 M1~M4 迁移，再进 W4/W5
+- 日期：2026-12-20（2026-12-21 架构修订）
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1 ·
-  [ADR-0014](../adr/ADR-0014-unified-markdown-base.md) ·
+  [ADR-0014](../adr/ADR-0014-unified-markdown-base.md)（部分被取代） ·
+  [ADR-0015](../adr/ADR-0015-independent-markdown-core.md) ·
   [设计稿](../specs/phase-12/00-unified-markdown-base.md) ·
+  [后端分层设计](../specs/phase-12/01-md-backend-layering.md) ·
+  [语法覆盖矩阵](../specs/phase-12/02-syntax-coverage-matrix.md) ·
   [ADR-0013](../adr/ADR-0013-rich-document-model-wysiwyg.md)（部分被取代） ·
   [ADR-0009](../adr/ADR-0009-gallery-vector-thumbnails.md) · [ADR-0011](../adr/ADR-0011-self-built-source-editor.md)
 
@@ -29,6 +32,11 @@
   内部开关可回退旧预览；稳定后删除旧预览排布与 `BlockWindow`。
 - **W3 翻译与缩略图切换**：`translate_view` 与 `gallery/thumb` 接基座，删除 `render_markdown`/`RowWindow`/
   重复缩略渲染分派。
+- **架构收口 M0~M3（2026-12-21 插入，先设计后改）**：按 [ADR-0015](../adr/ADR-0015-independent-markdown-core.md) /
+  [后端分层设计](../specs/phase-12/01-md-backend-layering.md) / [覆盖矩阵](../specs/phase-12/02-syntax-coverage-matrix.md)：
+  M0 设计评审 → M1 新独立逻辑 crate `aimio-md-core` 骨架 + 语义归一 → M2 渲染/排版核心 + app 端口适配并切换
+  内部调用 → M3 图片/徽标/HTML 混排入口收口（等价归一 + 既有双路径门禁全绿）。通过后再进 W4/W5；W4/W5 在
+  新核心上收口并删除旧 `preview`/`md_base` 残片与双轨。
 - **W4 编辑收编**：编辑页排版/绘制切基座；保留交互覆盖层；落地整页全块编辑态、块高变化下方下移与
   滚动锚定；显示参数：默认隐藏标记 + 设置页「显示 Markdown 标记」全局开关（默认关，落位设置 › 外观），
   复杂块沿用现有显示态（源码框+预览/直接编辑）；删除 `richtext/` 自算 layout/paint/几何与 `tests_align`。
@@ -40,7 +48,8 @@
 - 不改 `aimio-md` 解析语义/大纲/原文偏移；不改 `aimio-richtext` 往返保真、事务/撤销语义与未编辑块原字节
   保留；不改原文边界（仅保存写回原文；翻译/导出只产出派生内容）。
 - 不重写源码编辑器（ADR-0011）与分栏源码侧；不改配置格式以外的既有行为（仅新增显示开关按现有配置
-  规则递增）；不新增 crate、不改 cpui、不引入外部渲染库、不复制 Winc 代码。
+  规则递增）；不改 cpui、不引入外部渲染库、不复制 Winc 代码；新增独立逻辑 crate `aimio-md-core`
+  仅用于 Markdown 后端核心（ADR-0015，零 UI 依赖）。
 - 不做新编辑功能（块拖拽/多选/属性面板等既有顺延项）；首期不做光标接触处 reveal（列为后续显示参数）；
   不主动改视觉基线（统一后外观=现预览视觉，差异限 W0 审计登记项）。
 

@@ -11,6 +11,10 @@
 
 ### Added
 
+- **2026-12-21 架构设计：Markdown 后端核心独立成 crate + 分层分类覆盖（仅文档，未改代码；评审中）**：
+  - 新增 [ADR-0015](docs/design/adr/ADR-0015-independent-markdown-core.md)（部分取代 ADR-0014 的「`md_base` 留在 app/不新增 crate」表述）与 [后端分层设计](docs/design/specs/phase-12/01-md-backend-layering.md)：新增零 UI 独立逻辑 crate `aimio-md-core`，按 语义归一（SemanticDoc）→ 渲染样式（StyledDoc）→ 排版几何（LaidDoc）→ 出口场景（Scene）分层；UI/覆盖层只消费绘制指令、命中区、无障碍节点与几何查询；文本测量/媒体解码/绘制经端口注入，网络仍在 update/translate。
+  - 新增 [语法覆盖矩阵](docs/design/specs/phase-12/02-syntax-coverage-matrix.md)：先归一为有限语义节点 + 正交属性轴再进唯一渲染/排版入口，按域分组登记（图片细分本地/远程/data、位图/SVG/GIF、链接包图、徽标链、引用图、HTML img/picture/表格单元、失败占位等；文本/链接/对齐/列表/代码/公式/图表/表格/HTML/frontmatter/脚注/显示态同逻辑）；新增/修复只在对应分组与归属层补并补等价写法归一测试，禁止 app 按语法分支或多入口布局。
+  - 同步 ADR-0014/ADR INDEX、Phase-12 设计稿/合同、roadmap 决策日志与 CONTEXT；待所有者评审定稿后按 M1~M4 迁移（核心骨架+归一 → 渲染排版+适配 → 图片/徽标收口 → W4/W5 核心收口与清理）。
 - **Phase-12 W3：翻译视图与缩略图卡片切换统一基座（2026-12-21，AI 自测通过；含内部回退开关）**：
   - 翻译视图逐行走 `RichDoc → LaidDoc` + 阅读覆盖层（行高来自基座，取代 `RowWindow` 估高）；「翻译此段」链接经基座覆盖层触发单段翻译并回填，滚动窗口续译/表格列宽/对照仅译文正常，原文与源文件不变；双路径截图门禁四组合通过（已知边界：代码卡阴影、对照表格水平细线 ≤15 通道抗锯齿差）。
   - 缩略图卡片走同一 `LayoutCache`/`paint_doc`（`still` + 缩放参数、跳过文首 H1、首屏行数预算、静态图片层与透明无障碍叶）；双路径截图门禁亮暗通过（已知边界：缩略比例下代码卡阴影集中超 8 阈值，其余区域零差异）。

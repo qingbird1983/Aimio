@@ -1,0 +1,249 @@
+# Phase-12 补充设计：Markdown 后端核心分层与独立 crate
+
+- 状态：评审中（2026-12-21 所有者已确认「独立 crate + 分层分类覆盖」方向；评审定稿后再改代码）
+- 日期：2026-12-21
+- 关联：[ADR-0015](../adr/ADR-0015-independent-markdown-core.md) ·
+  [ADR-0014](../adr/ADR-0014-unified-markdown-base.md)（部分被取代） ·
+  [Phase-12 设计稿](00-unified-markdown-base.md) · [语法覆盖矩阵](02-syntax-coverage-matrix.md) ·
+  [Phase-12 合同](../../plans/phase-12-unified-markdown-base.md) · [roadmap](../../roadmap/00-roadmap.md) ·
+  [CHANGELOG](../../../../CHANGELOG.md)
+- 何时读：实施后端核心拆分/迁移、修改渲染或排版入口、新增 Markdown/HTML/图片等语法覆盖、
+  修改 UI 出口或覆盖层职责前；先读本稿定位所属层，再到 [覆盖矩阵](02-syntax-coverage-matrix.md) 找到分组。
+
+## 1. 结论与范围
+
+目标链路固定为一条单向流水线，每个语法能力只在一个分类分组和一个层里实现：
+
+```
+源 Markdown / 译文行 / 编辑会话 RichDoc
+  → aimio-md（解析：AST + 原文偏移 + 大纲）
+  → aimio-richtext（统一文档模型 RichDoc：源保真 + 编辑事务）
+  → aimio-md-core（唯一后端核心：
+        L1 语义归一 SemanticDoc → L2 渲染样式 StyledDoc
+        → L3 排版几何 LaidDoc → L4 出口场景 Scene）
+  → aimio-app 适配器（cpui 文本测量/绘制/媒体像素适配 + 交互覆盖层）
+```
+
+- **核心独立**：`aimio-md-core` 是新的零 UI 逻辑 crate，不依赖 `aimio-app`、`cpui`、`preview`、
+  `workspace`/`translate`/`richtext` 等模式层；只依赖 `aimio-richtext`（及纯算法/Unicode 依赖）。
+  解析器 `aimio-md` 与模型 `aimio-richtext` 已属独立逻辑 crate，保持各自职责，不合并重写。
+- **UI 只消费指令**：UI 只收到「在哪个矩形、按什么图元/角色画什么」的场景指令、命中载荷与无障碍
+  节点，不解析 Markdown/HTML、不判断图片写法、不自行决定对齐/换行/块间距；覆盖层只做交互与叠加物。
+- **分类覆盖**：先归一为有限语义节点（单图/链接/文本样式/表格/公式等）和正交属性轴，再进入唯一
+  渲染/排版路径；「徽标」等呈现类别不是独立语法分支。新增覆盖按 [02 覆盖矩阵](02-syntax-coverage-matrix.md)
+  的分组登记并补等价测试，任何层都不得为某一语法另开入口。
+- 本稿不把 `aimio-md` 解析/`RichDoc` 往返与编辑事务语义、原文只由保存写回、无外部渲染库、不改
+  `third_party/cpui`、不复制 Winc 代码等既有红线纳入重议。
+
+## 2. 现状事实与问题归类（2026-12-21 源码）
+
+- `crates/aimio-app/src/md_base/` 名义上「唯一基座」，实际是 app 内模块：`crate::preview::*` 引用
+  86 处（`preview::html` 16、`document_theme` 14、`md_image` 13，以及 `math`/`typography`/`highlight`/
+  `md_inline`/`mermaid`/`fonts`/`table`/`callout`/`footnote` 等），并有 18 个文件 `use cpui::`；
+  输出 `Item` 直接携带 cpui 的 `Rect`/`Color`/`Font` 等类型。
+- 同一语义多表示：图片有 `InlineObject::Image`、`ImageRef`、链接 mark 包裹图、`RawHtml` 的 `<img>` 和
+  `<a><img></a>`（每标签一个 `OBJECT_CHAR` 占位）、块级 `BlockKind::HtmlBlock` 图片；链接有 mark、
+  引用式、HTML `<a>`、自动链接；硬换行有 `<br>` 归一后的段落、`Break` 对象和 HTML `<br>` 块。
+- 同一规则多入口：段落内联图片在 `layout_paragraph_with_images`（Markdown 图）、
+  `layout_mixed_paragraph`（含 HTML 图的段落）、`layout_html`（HTML 块）、表格单元格图片各自做可见
+  文本判断、图片分组、间距与流式排布。徽标修复 `f4aa767` 只覆盖 Markdown 图；`8234d26` 又补原始
+  HTML 锚包图与 `<br>` 高度——两次都是入口级补丁，而非语义归一后的统一行为。
+- 渲染/排版/策略混合：`layout_*` 内同时解析 HTML 片段、解码/占位图片、取主题色字面值、决定对齐/
+  折行、生成绘制项与无障碍；`reading_base` 覆盖层又单独处理图片层、链接/公式/按钮命中与绘制。
+  `Item` 是按历史功能逐项长出的 cpui 结构，不是从角色定义的稳定出口契约。
+- 根因归类：
+  1. **模型/归一不完整**：语法形态泄漏到排版层，迫使每个入口重新识别；
+  2. **分层职责不清**：语义、样式、几何、绘制、I/O 混在 app 内模块与布局函数；
+  3. **出口不统一**：UI 仍在按块类型/图片类型补绘制与命中的第二套理解；
+  4. **覆盖靠案例**：没有分类台账与等价写法归一测试，新增语法只能「哪里显示不对改哪里」。
+- 结论：继续在现 `md_base` 上补入口无法根治；需先立本设计/ADR-0015 与覆盖矩阵，再按批次迁移。
+
+## 3. 目标分层与唯一数据流
+
+### 3.1 流水线与各层产物
+
+| 层 | 输入 → 输出 | 唯一拥有 | 明确禁止 |
+|---|---|---|---|
+| **解析** `aimio-md` | 源 Markdown → AST+原文偏移+大纲 | Markdown 块/行内节点、源范围、引用定义索引底稿 | 不引入 UI 概念；不改现有解析语义 |
+| **模型** `aimio-richtext` | AST+源 → `RichDoc`；编辑事务/往返 | 源保真块/run/marks、`BlockId`、定义/脚注元信息、编辑事务/撤销/补全 | 不承载排版几何、不引入 UI |
+| **L1 语义归一**（核心） | `RichDoc`+`DocMeta` → `SemanticDoc` | 块族语义、行内语义节点、CSS/HTML 片段语义解析、引用/链接/图片/对齐/换行归一、图片分类（来源/格式/链接/呈现角色）、源范围映射 | 不取颜色字号、不算坐标/折行、不查主题、不写文案、不解码/IO |
+| **L2 渲染样式**（核心） | `SemanticDoc`+渲染参数 → `StyledDoc` | 主题令牌→颜色/字重/字体角色、语法着色/高亮、代码卡/表格/callout 等 chrome 样式令牌、占位/标签文案键（本地化经端口）、标记显隐样式 | 不算行盒/折行/宽度/对齐/坐标；不另读源码；不做 I/O |
+| **L3 排版几何**（核心） | `StyledDoc`+排版参数+测量/媒体状态 → `LaidDoc` | 唯一 `InlineFlow`（文本/行内盒/图片/断行/对齐/垂直对齐/折行）与唯一 `BlockFlow`（边距/容器/列表/表格/代码/公式/图块）；自有几何；块级缓存/窗口化/局部重排；字符↔模型/源映射；锚点/滚动区；命中/选区/光标查询 | 不解析原始 Markdown/HTML；不解码、不联网、不读主题字面值；不直接读 `aimio-md` AST |
+| **L4 出口场景**（核心） | `LaidDoc`+视口+交互状态 → `Scene` | 设备无关的 `DrawOp` 列表（自带自有类型与裁剪）、`HitRegion`（类型化载荷）、`A11yNode`、媒体资源请求/状态、编辑选区/光标几何 | 不创建 cpui 对象；不含任何模式业务状态；不执行 UI 事件 |
+| **适配/覆盖** `aimio-app` | `Scene`+事件 → cpui 绘制/状态迁移 | `TextEngine`（cpui 字体测量/度量）、`PaintBackend`（cpui 画布/位图/矢量/路径/图标）、`MediaProvider`（本地/data/远程缓存、解码、SVG/GIF）、覆盖层交互（输入/IME/选择/菜单/工具栏/lightbox/滚动容器/翻译会话/缩略裁切） | 不解析 Markdown/HTML、不判图片类型、不算块高/行盒/列宽/折行/块间距、不另画块外观；只画自己的叠加物与使用核心查询几何 |
+
+### 3.2 统一不变量
+
+1. **单一语义**：任何本应表现相同的语法形式，在 L1 后必须是同一个语义节点（见覆盖矩阵 §3 等价表）；
+   L2/L3/L4 与 UI 不得按语法形态分支。`RawHtml`/`OBJECT_CHAR`/`HtmlBlock` 等源形态不得越过 L1
+   进入排版或出口。
+2. **单一流式排版**：行内内容（文字段、行内代码/公式/上下标盒、图片、链接包裹的图片、断行等）全部
+   作为 `InlineFlow` 的原子参与同一套分组/折行/对齐/垂直居中；连续图片、空白/软换行、非图 HTML 标签、
+   链接包裹等由语义结构与 inline 属性决定，不再有「段落含 Markdown 图」「段落含 HTML 图」「HTML 块
+   图片」的平行分组函数。块级容器/边距/列宽同理只有一套 `BlockFlow`。
+3. **样式与几何分离**：L2 决定「长什么样」（颜色、字重、字体角色、chrome 令牌、文案键），L3 决定
+   「在哪/多宽/怎么折行对齐」；主题切换、缩略 scale/still、亮暗只通过参数影响 L2/L3，不产生第二条
+   代码路径；显示态（隐藏/显示标记、复杂块源码框+预览、代码/表格直接编辑）是显式显示参数。
+4. **类目与属性正交**：分类不是把每种语法/格式/场景硬编码成巨型枚举，而是有限语义节点 + 正交属性轴
+   （来源形态、链接、媒体格式、媒体状态、宽高约束、对齐、显示态等）+ 由属性组合出的呈现类别策略
+   （如独立块图/行内图/徽标链/表格单元图/占位）。新增格式或新语法只需扩展所属轴与策略表（§4）。
+5. **单一出口**：`Scene` 是唯一面向 UI 的输出。块外观只由核心的 `DrawOp` 描述；覆盖层不再根据
+   `Item::Image`/块种类重画图片层或写第二套布局；图片位图/矢量/GIF 的绘制由适配器统一实现，
+   覆盖层只处理点击/lightbox 等交互。
+6. **可验证与可缓存**：L1 归一结果按块内容哈希缓存；L3 块缓存键 = 语义/样式/环境/宽度/显示参数/
+   媒体版本；离屏块估算占位、图片就绪注入后按块失效重排；性能预算沿用 200KB/1MB 基准不劣化。
+
+## 4. 分类与扩展规则（概要，详表见 02）
+
+语法覆盖分三层登记：
+
+1. **块族**（`Paragraph`/`Heading`/`List`/`ListItem`/`Blockquote`/`Callout`/`CodeBlock`/`MathBlock`/
+   `Diagram`/`Table`/`HtmlBlock`（归一出子块）/`Frontmatter`/`FootnoteDef`/`Definition`（隐藏）/
+   `ThematicBreak`/`ImageBlock`/`EmptyParagraph`/`RawFallback`）：L1 定义唯一块族与属性；L3 每族只有
+   一个块排版入口。
+2. **行内语义节点**（`Text` 带样式令牌、`Link` 带目标与子节点、`Image` 带属性、`InlineCode`、
+   `Math`、`FootnoteRef`、`Kbd/Sub/Sup` 样式令牌、`Break{hard}`、`UnknownFallback`）：所有 Markdown/
+   HTML 写法先归一到这些节点；链接是结构节点/属性，图片携带可选链接，不再靠 mark 或 `RawHtml` 在
+   排版层猜。
+3. **正交属性轴与策略表**：以图片为例（详表见 02 §4），属性轴为
+   - 来源 `origin`：本地相对/绝对、data URL、远程 http(s)、未解析/引用缺失等；
+   - 格式 `format`：位图（png/jpeg/webp/…）、SVG 矢量、GIF 动图、未知/失败；
+   - 链接 `link`：无 / 有目标（Markdown 链接包图、`<a><img>` 同一语义）；
+   - 呈现角色 `presentation`：独占块图（可题注/块级尺寸）、行内图（无题注，参与行内流）、徽标链
+     （小尺寸连续行内图 + 链接的流式行）、HTML `picture`（暗亮选源）、表格单元格图、代码/其他上下文图；
+   - 尺寸约束：自然尺寸、`width` px、`%`、列宽/行内上限、缩略比例 `still`；
+   - 状态：待加载/就绪/失败/缺图/未定义引用（统一占位组件与槽位策略）。
+   「徽标」= `presentation=BadgeChain`（由「同一行内流中连续小图/链接包图」上下文产生），因此本地/
+   网络/SVG/GIF/链接/失败占位分别在其来源/格式/链接/状态策略中覆盖，不再为徽标单独开解析或排版入口。
+4. **扩展流程（硬检查）**：定位/新增覆盖矩阵分组 → 在 L1 归一为语义节点（或扩展属性轴）→ 在 L2 加
+   样式/文案键 → 需要几何时只改 L3 唯一引擎/对应块策略 → L4/适配器仅在新增交互或资源类型时增补 →
+   补等价写法归一测试 + 几何/布局断言 + 双路径截图/交互测试 → 更新矩阵状态。
+   禁止：在 `aimio-app`/覆盖层按语法写分支；新增「按语法命名的 layout 函数」；在 L2/L3 重新解析原始
+   HTML/Markdown 或 `OBJECT_CHAR`；同一语义在多个层各判一次可见文本/分组；为新图片写法新增并行渲染。
+
+## 5. 核心 crate 模块落位与依赖方向
+
+新 crate：`crates/aimio-md-core/`（workspace 成员，逻辑层，单文件 ≤600 行，零 UI 依赖）。
+
+| 模块（建议） | 职责 | 主要输入/输出 |
+|---|---|---|
+| `lib.rs` | 唯一公共入口门面；导出语义/渲染/排版/场景/查询与端口 trait | `normalize/render/typeset/scene/query` 等 |
+| `semantic/` | L1：块族/行内语义节点/属性、HTML 片段解析（从 `preview/html/{parse,build,align}` 纯逻辑迁入）、等价归一、链接/脚注/图片分类 | `RichDoc`+`DocMeta` → `SemanticDoc` |
+| `render/` | L2：主题令牌与调色板（自有 Color）、字体/字号/行高角色、语法高亮（从 `preview/highlight` 迁入）、代码卡/表格/callout/chrome 样式、占位与无障碍文案键（经 `Localizer` 端口） | `SemanticDoc`+`RenderEnv` → `StyledDoc` |
+| `typeset/` | L3：唯一 `InlineFlow`/`BlockFlow`、各块族排版（段落/列表/表格/代码/公式/图表/HTML 表格/图片等，从 `md_base` 与 `preview/{table,code,math,mermaid}` 迁移并合并入口）、行内盒/图片盒、测量端口调用、缓存/窗口化/降级 | `StyledDoc`+`TypesetEnv` → `LaidDoc` |
+| `media/` | 媒体分类与状态策略（来源/格式/链接/状态）、图片尺寸/缩放/圆角/槽位策略、媒体需求登记与就绪注入接口；不直接联网 | `ImageSpec`+`MediaStatus`；输出 `MediaRequest` |
+| `scene/` | L4：自有几何/颜色/字体角色/绘制原语、裁剪、组层级；由 `LaidDoc`+视口+状态生成 `Scene` | `Scene { ops, hits, a11y, media_requests }` |
+| `query/` | 命中、字符↔模型/源位置、选区/光标矩形、行几何、锚点/大纲、滚动定位 | 纯查询函数 |
+| `ports.rs` | `TextEngine`、`PaintBackend`（app 实现）、`MediaProvider`/`MediaStore`、`Localizer` | trait 定义 |
+
+依赖方向（硬约束，迁移后由脚本/测试守卫）：
+
+```
+aimio-md ──▶ aimio-richtext ──▶ aimio-md-core ──▶ aimio-app（cpui 适配 + 覆盖层）
+                                      ▲                 │
+                                      └── 端口 trait ◀──┘（TextEngine / MediaProvider / Localizer / PaintBackend 由 app 实现）
+aimio-update / aimio-translate / aimio-config / aimio-i18n：逻辑层，仅经 app 适配或端口注入；网络仍在 update/translate
+```
+
+- `aimio-md-core` 禁止依赖：`cpui`、`cpui-*`、`aimio-app`、任何 `crate::preview`/`workspace`/
+  `translate`/`richtext` 模式模块；禁止直接读 `aimio-md` AST（解析/导入边界只经 `aimio-richtext`）。
+- `aimio-app` 只依赖核心的公开场景/查询/端口与模型；不允许它 import 核心内部模块或 `preview` 旧渲染
+  作为新功能路径（迁移期旧路径冻结，W5 删除）。
+- 主题/排版规格统一归核心（`Style`/`Theme`/字体角色；颜色用自有 RGBA 类型，调色板数据直接迁移），
+  app 不再有两套 `document_theme`/`typography` 常量的新改动入口；cpui 主题适配在 app 映射。
+
+### 5.1 端口与接口草案（概念签名，非最终 Rust ABI）
+
+```rust
+// 单向数据流（每层可独立缓存；L3 支持按块增量）
+fn normalize(doc: &RichDoc, meta: &DocMeta) -> SemanticDoc;
+fn render(doc: &SemanticDoc, env: &RenderEnv, strings: &dyn Localizer) -> StyledDoc;
+fn typeset(doc: &StyledDoc, env: &TypesetEnv, text: &dyn TextEngine,
+           media: &MediaState) -> LaidDoc;
+fn scene(laid: &LaidDoc, viewport: Rect, state: &UiState) -> Scene;
+fn query(laid: &LaidDoc, point: Point) -> Hit; // 选区/光标/锚点/滚动等同类查询
+
+trait TextEngine { // 仅测量与字体度量；字体加载/回退由适配器负责
+    fn measure(&self, text: &str, font: &FontSpec) -> f32;
+    fn metrics(&self, font: &FontSpec) -> FontMetrics;
+}
+trait MediaProvider { // 本地/data/远程缓存读取、解码、SVG/GIF 适配；返回就绪资产或状态
+    fn resolve(&mut self, request: &MediaRequest) -> MediaStatus; // Ready(AssetRef, size, format) | Pending | Failed(code) | Unresolved
+}
+```
+
+- **测量一致性**：L3 折行/行宽全部来自 `TextEngine` 的同一套度量；`PaintBackend` 用同一适配器绘制
+  文本不重算折行。字体族/字号/字重/斜体/上下标/代码等只以 `FontSpec`/角色传递。
+- **媒体异步**：L3 对未就绪/失败项仍按分类策略排占位槽位并发出 `MediaRequest`（含所需像素宽度）；
+  app 轮询/下载/解码后经 `MediaStore` 注入 `AssetRef` 并触发受影响块失效重排；`Scene` 的 `DrawOp`
+  只携带资产句柄/格式/矩形/圆角/裁剪/状态，绘制统一走 `PaintBackend`。GIF 动画帧推进、lightbox
+  高清解码属适配/覆盖层交互，尺寸策略与首帧槽位在核心。
+- **本地化**：核心只输出文案键/参数（如加载中、失败原因、图片占位标签）；app 用 `aimio-i18n` 适配。
+- **查询与交互状态**：覆盖层把悬停/聚焦/选区/横滚等 `UiState` 传入；核心给出几何与命中区
+  （`Link`/`Footnote`/`Task`/`ImageLightbox`/`CodeToggle|Copy`/`TableCopy`/`FrontmatterToggle`/
+  `ScrollRegion`/`MediaRetry` 等类型化载荷）；覆盖层只画光标/选区/查找高亮/菜单/工具栏等叠加物并
+  转发事件，不判语法。
+
+## 6. UI 出口契约（让 UI「不知道显示的是什么」）
+
+`Scene` 只包含设备无关、可映射到 cpui 的有限原语，组成「位置 + 外观 + 角色」：
+
+| 类别 | 内容 | 适配器/覆盖层职责 |
+|---|---|---|
+| 绘制原语 `DrawOp` | `Text`（基线/字体角色/颜色/文本片/可 `Span` 映射）、`Rect`/`RoundedRect`/`Border`/`Fill`/`Gradient?`、`Image`（资产句柄/格式/矩形/圆角/裁剪/状态）、`VectorPath`/`Icon`/`ClipGroup`、裁剪矩形与先后次序 | `PaintBackend` 逐原语画到 cpui；不解释块类型/图片语法；覆盖层不二次绘制块外观 |
+| 命中区 `HitRegion` | 矩形/区域 + 类型化载荷（URL/脚注/任务/图片源/代码操作/表格网格/横滚轴/折叠按钮等）+ 可选无障碍角色 | 覆盖层转发点击/拖拽/滚轮到对应动作；画 hover/选中态用核心给的角色/几何 |
+| 无障碍 `A11yNode` | `Role`（Label/Image/Button/Link/Checkbox/…）+ 名称 + 矩形 + 层级 | 覆盖层映射为 cpui accesskit 节点 |
+| 媒体 `MediaRequest`/状态 | 资源分类（来源/格式/目标像素）、待加载/失败/就绪标记 | `MediaProvider` 承担下载/缓存/解码并回报；核心不联网 |
+| 编辑/几何查询 | 字符↔模型/源位置、选区/光标/行盒/块矩形/锚点/大纲 | 覆盖层只调用查询并画叠加物/定位滚动 |
+
+- 当前 `Item` 契约中的功能（链接、任务、代码胶囊、公式、Mermaid、表格、frontmatter、图片）在迁移中
+  逐项对照迁入 `DrawOp`/`HitRegion`，不是重命名后再在覆盖层补解释；图片/GIF/SVG 绘制统一收进
+  `PaintBackend`，不再由阅读覆盖层在图片层自行区分类型绘制。
+- UI/覆盖层允许知道的只有：原语类型、矩形/裁剪、颜色/字体角色、交互角色与载荷、无障碍角色、
+  核心查询返回的几何；**不得知道** Markdown 标记、HTML 标签、引用式/行内/徽标等语法概念，也不保存
+  第二套块高度/几何缓存。
+
+## 7. 迁移批次与门禁（先设计，后分批改码）
+
+现有 W2/W3 行为与双路径门禁作为基线保留；W4 编辑收编在核心边界稳定后继续（不在现 `md_base`
+上再扩一套编辑分支）。每批独立交付、可回退（内部开关，不新增用户配置），上批门禁未过不进下批。
+
+| 批次 | 范围 | 主要交付 | 通过门槛 |
+|---|---|---|---|
+| **M0 设计与台账**（本轮） | ADR-0015、本分层设计、02 覆盖矩阵；不写代码 | 设计/ADR/矩阵/roadmap/CONTEXT/CHANGELOG | 所有者评审确认分层、crate 边界、分类轴与验收清单；旧红线更新为 ADR-0015 |
+| **M1 核心骨架 + 语义归一** | 新增 `crates/aimio-md-core`（空壳依赖守卫）；L1 语义节点/块族/等价归一；迁入纯 HTML 片段解析与图片分类/媒体状态模型；端口 trait 与自有几何/颜色/场景类型 | `semantic/`、`scene/`、`ports.rs`、等价归一单测；旧运行路径不变 | 核心 crate `cargo tree` 无 cpui/aimio-app；等价表覆盖（图片 6+ 写法、链接、换行、HTML 标签、对齐等）全部归一一致；无用户行为变化 |
+| **M2 渲染/排版核心 + app 适配** | L2 主题/样式/高亮迁入；L3 唯一 `InlineFlow`/`BlockFlow` + 各块族从 `md_base`/`preview` 纯逻辑迁入；app `TextEngine`/`MediaProvider`/`PaintBackend`/`Localizer` 适配；`md_base` 改为薄门面调用核心（保留对外接口供 W2/W3 覆盖层先用） | 核心 L2/L3、app 适配器、场景绘制；既有阅读/翻译/缩略图切到核心 | 核心无 `crate::preview`/cpui；现有 W2/W3 双路径截图门禁与行为回归全绿（差异仅既有登记边界）；200KB/1MB 性能不劣化；结构守卫初版 |
+| **M3 图片/徽标/分类收口** | 删除 `layout_paragraph_with_images`/`layout_mixed_paragraph`/`layout_html` 图片等多入口；统一行内流与图片管线覆盖全部分类（本地/远程/data/链接/SVG/GIF/引用/徽标/表格单元/占位失败）；补齐缺口并更新矩阵 | 统一图片流/媒体策略；覆盖矩阵逐项状态；新增 ArcMD/cc-haha 真实样例门禁 | 等价写法归一测试 + 几何/布局断言 + 亮暗截图门禁（Markdown 徽标、原始 HTML 徽标、`<br>`、图片分类）全绿；无第二处图片分组逻辑 |
+| **M4 W4 编辑收编 + W5 清理** | W4 在核心上接入整页编辑/显示态；W5 删旧 `preview` 排版、app 内 `md_base` 残留、旧主题/工具复制与临时双轨；固化依赖/结构守卫与文档 | 编辑收编、删除清单、守卫脚本、阶段报告 | W4 验收场景；全仓无旧路径；守卫阻断 cpui/app 反向依赖与第二套排版；文档/AGENTS/架构图同步 |
+
+## 8. 验收门槛与结构守卫（最终形态）
+
+1. **依赖守卫**：CI/脚本检查 `cargo tree -p aimio-md-core` 不含 `cpui`/`cpui-*`/`aimio-app`；
+   核心源码不出现 `crate::preview`/`workspace`/`translate`/`richtext` 模块路径；禁止直接使用
+   `aimio_md` AST（解析导入边界除外）；`aimio-app` 不引用核心私有模块。单文件 ≤600 行（check-size）。
+2. **等价归一矩阵**：每个行内/块域至少一组「语义等价写法 → 同一 SemanticDoc + 同一布局几何」测试；
+   图片覆盖 Markdown/链接包/引用/HTML `<img>`/`<a><img>`/`<picture>`/HTML 表格图/本地/远程/SVG/GIF/
+   失败/未解析/徽标链；链接/换行/对齐/代码/公式等按 02 §3 补等价测试。
+3. **视觉与行为回归**：沿用 `workspace::reading_base`（四语料亮暗、图片/徽章/HTML 行）、
+   `translate_base`、`gallery::thumb` 双路径截图门禁 + 全部 Harness 交互/无障碍测试；差异只允许既有
+   登记边界（代码卡阴影、圆角 AA、表格细线等，见各 W 记录），新增可见差异必须修复或所有者确认。
+4. **性能与降级**：`md_base`/核心 200KB 稳态与 1MB 基准不劣于 Phase-11/当前基线；窗口化、块缓存、
+   离屏估算只保留核心一套；图片加载/主题/宽度变化按块失效，不整篇抖动。
+5. **文档闭环**：每次新增覆盖更新 02 矩阵（所属分组、层、状态、测试）；架构/模块地图、ADR INDEX、
+   CHANGELOG、CONTEXT 同步；W5 完成后同步 `docs/architecture/02-app-modules.md`、根 `AGENTS.md`
+   仓库地图与 `.agents/CONTEXT.md`。
+
+## 9. 风险、未决项与不在本轮范围
+
+| 项 | 风险/说明 | 处理 |
+|---|---|---|
+| 新 crate 抽象成本 | 自有几何/颜色/字体角色/场景原语、端口 trait 与 cpui 类型隔离需一次性设计好；否则 M2 返工 | M1 先用最小垂直切片（文本+图片+徽标+表格/列表/代码代表块）验通端口与场景，再铺全块族 |
+| 迁移期双轨 | 旧 `preview` 与新核心并存期间可能出现同功能两处实现 | 旧 `preview` 自 M1 冻结只接受致命修复；M2 以门禁锁行为；M4/W5 删除旧路径；新能力只进核心 |
+| 性能 | 引入端口/场景间接层与类型转换 | 块缓存与窗口化保留；文本测量/绘制同适配器；每批跑 perf 基准；避免每帧重建 `SemanticDoc`（按块哈希缓存） |
+| 图片/GIF/SVG/远程适配边界 | 现有解码/渲染依赖 cpui 位图/矢量与后台远程下载 | `MediaProvider` 端口定义 `AssetRef`/格式/状态，app 适配现有实现；网络仍归 `aimio-update`；图片分类/状态/槽位在核心 |
+| 主题与字体角色 | 旧 `ReadingStyle`/`Typography` 与 cpui 颜色耦合 | 调色板与规格迁核心为自有类型；app 只做 cpui 主题/字体加载映射；截图门禁保视觉一致 |
+| 文档数量/粒度 | 覆盖矩阵是活文档，需防遗漏与形式化 | 矩阵按域分组并设状态/门禁；新增语法未登记视为未完成；W5 结构守卫固化检查 |
+| 名称/落位未定项 | crate 名暂定 `aimio-md-core`，模块划分可在 M1 微调；但分层/依赖方向/出口契约不得变 | M0 评审确认后锁定；变更走 ADR 修订或新 ADR |
+
+不在本轮范围：不立即改代码、不迁移旧预览、不删除 `md_base`、不改 `aimio-md`/`aimio-richtext` 语义、
+不新增 crate 之外的依赖、不改 cpui、不做新编辑功能；本轮只交付可评审、可执行的分层设计与分类台账。
