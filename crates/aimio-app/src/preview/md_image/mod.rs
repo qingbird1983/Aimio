@@ -126,6 +126,11 @@ pub(crate) struct ImageOptions {
     pub(crate) compact: bool,
 }
 
+/// 图片圆角半径：8z 为基准，小图（徽章）按短边 20% 封顶，避免被裁成胶囊。
+pub(crate) fn image_corner_radius(z: f32, width: f32, height: f32) -> f32 {
+    (8. * z).min(width.min(height) * 0.2).max(0.0)
+}
+
 /// 当前显示上下文需要的位图像素宽度上限：解码按它缩小（只多不少，布局不因缩放改变）。
 pub(crate) fn display_max_px(ui: &mut Ui<'_>, colors: &ReadingStyle, options: ImageOptions) -> u32 {
     let available = ui.available_width();
@@ -370,22 +375,31 @@ pub(crate) fn draw_content(
             };
             let open = ImageContent::Svg(doc.clone());
             let z = colors.typo.body.size / 16.;
+            let radius = image_corner_radius(z, canvas_w, canvas_h);
             let frame = |ui: &mut Ui<'_>| {
-                let canvas = ui.canvas(canvas_w, canvas_h).rounded(8. * z);
-                let canvas = if colors.still {
-                    canvas.pointer_events_none()
-                } else {
-                    canvas
-                };
-                let response = canvas.aria_label(label.clone()).paint(move |p| {
-                    svg::paint(p, &doc, (0.0, 0.0), draw_scale, &system);
-                });
-                if !colors.still && response.clicked() {
-                    lightbox.open(open.clone(), alt.to_owned(), None);
-                }
-                if !colors.still && response.hovered() {
-                    ui.set_cursor(CursorIcon::Pointer);
-                }
+                // cpui 的圆角裁剪只作用于带子节点的容器：包一层把 SVG 画布裁到圆角。
+                ui.column()
+                    .w(canvas_w)
+                    .h(canvas_h)
+                    .rounded(radius)
+                    .overflow_hidden()
+                    .children(|ui| {
+                        let canvas = ui.canvas(canvas_w, canvas_h);
+                        let canvas = if colors.still {
+                            canvas.pointer_events_none()
+                        } else {
+                            canvas
+                        };
+                        let response = canvas.aria_label(label.clone()).paint(move |p| {
+                            svg::paint(p, &doc, (0.0, 0.0), draw_scale, &system);
+                        });
+                        if !colors.still && response.clicked() {
+                            lightbox.open(open.clone(), alt.to_owned(), None);
+                        }
+                        if !colors.still && response.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                    });
             };
             let caption = |ui: &mut Ui<'_>| {
                 if options.caption && !alt.is_empty() {

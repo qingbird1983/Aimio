@@ -79,6 +79,49 @@ pub fn is_supported_url(url: &str) -> bool {
     lower.starts_with("http://") || lower.starts_with("https://")
 }
 
+/// 发送前把 URL 里的非 ASCII / 空格 / 不安全字符百分号编码（保留已有 `%XX` 与
+/// RFC 3986 保留字符）。shields.io 等站点对未编码的 UTF-8（emoji 徽章）返回 400。
+fn encode_url(url: &str) -> String {
+    let mut out = String::with_capacity(url.len() + 16);
+    for &byte in url.as_bytes() {
+        match byte {
+            b'A'..=b'Z'
+            | b'a'..=b'z'
+            | b'0'..=b'9'
+            | b'-'
+            | b'.'
+            | b'_'
+            | b'~'
+            | b':'
+            | b'/'
+            | b'?'
+            | b'#'
+            | b'['
+            | b']'
+            | b'@'
+            | b'!'
+            | b'$'
+            | b'&'
+            | b'\''
+            | b'('
+            | b')'
+            | b'*'
+            | b'+'
+            | b','
+            | b';'
+            | b'='
+            | b'%' => out.push(byte as char),
+            other => {
+                const HEX: &[u8; 16] = b"0123456789ABCDEF";
+                out.push('%');
+                out.push(HEX[usize::from(other >> 4)] as char);
+                out.push(HEX[usize::from(other & 0x0f)] as char);
+            }
+        }
+    }
+    out
+}
+
 /// 某 URL 对应的磁盘缓存文件路径（`<cache_root>/remote-images/<sha256(url)>.img`）。
 pub fn cache_path(cache_root: &Path, url: &str) -> PathBuf {
     let mut hasher = Sha256::new();
@@ -201,9 +244,10 @@ fn request_image(
 ) -> Result<ureq::http::Response<ureq::Body>, RemoteImageError> {
     let mut current = url.to_owned();
     for _ in 0..=5 {
-        validate(&current)?;
+        let target = encode_url(&current);
+        validate(&target)?;
         let response = agent
-            .get(&current)
+            .get(&target)
             .header("user-agent", crate::user_agent())
             .call()
             .map_err(|error| RemoteImageError::Http(error.to_string()))?;
@@ -216,7 +260,7 @@ fn request_image(
             else {
                 return Err(RemoteImageError::Status(status.as_u16()));
             };
-            current = resolve_url(&current, location)
+            current = resolve_url(&target, location)
                 .ok_or_else(|| RemoteImageError::Http("invalid redirect target".into()))?;
             continue;
         }

@@ -1,7 +1,5 @@
 //! SVG 几何/数值解析：2D 仿射变换、颜色、数字、`path d` 子集（曲线采样成折线）。
 
-use cpui::Color;
-
 use super::SvgError;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -104,56 +102,38 @@ pub(super) fn parse_numbers_bounded(raw: &str, max_values: usize) -> Result<Vec<
     Ok(out)
 }
 
-pub(super) fn parse_color(raw: &str) -> Option<Color> {
-    let v = raw.trim().to_ascii_lowercase();
-    if let Some(hex) = v.strip_prefix('#') {
-        return match hex.len() {
-            3 => {
-                let expand = |c: char| u32::from_str_radix(&format!("{c}{c}"), 16).ok();
-                let mut chars = hex.chars();
-                let r = expand(chars.next()?)?;
-                let g = expand(chars.next()?)?;
-                let b = expand(chars.next()?)?;
-                Some(Color::hex((r << 16) | (g << 8) | b))
-            }
-            6 => u32::from_str_radix(hex, 16).ok().map(Color::hex),
-            _ => None,
-        };
+pub(super) use super::color::parse_color;
+
+/// 圆角矩形轮廓（每角 6 段圆弧采样）；`rx`/`ry` 为 0 时退回四角点。
+pub(super) fn rounded_rect_points(
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    rx: f32,
+    ry: f32,
+) -> Vec<(f32, f32)> {
+    let rx = rx.min(w / 2.0).max(0.0);
+    let ry = ry.min(h / 2.0).max(0.0);
+    if rx <= 0.0 || ry <= 0.0 {
+        return vec![(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
     }
-    if let Some(inner) = v.strip_prefix("rgb(").and_then(|s| s.strip_suffix(')')) {
-        let nums: Vec<u32> = inner
-            .split(',')
-            .filter_map(|part| {
-                part.trim()
-                    .parse::<f32>()
-                    .ok()
-                    .map(|n| n.clamp(0., 255.) as u32)
-            })
-            .collect();
-        if nums.len() == 3 {
-            return Some(Color::hex((nums[0] << 16) | (nums[1] << 8) | nums[2]));
+    const STEPS: usize = 6;
+    let quarter = std::f32::consts::FRAC_PI_2;
+    let corners = [
+        (x + rx, y + ry, std::f32::consts::PI),
+        (x + w - rx, y + ry, -quarter),
+        (x + w - rx, y + h - ry, 0.0),
+        (x + rx, y + h - ry, quarter),
+    ];
+    let mut points = Vec::with_capacity((STEPS + 1) * 4);
+    for (cx, cy, start) in corners {
+        for step in 0..=STEPS {
+            let angle = start + quarter * step as f32 / STEPS as f32;
+            points.push((cx + rx * angle.cos(), cy + ry * angle.sin()));
         }
     }
-    let hex = match v.as_str() {
-        "black" => 0x000000,
-        "white" => 0xffffff,
-        "red" => 0xff0000,
-        "green" => 0x008000,
-        "blue" => 0x0000ff,
-        "yellow" => 0xffff00,
-        "orange" => 0xffa500,
-        "purple" => 0x800080,
-        "gray" | "grey" => 0x808080,
-        "lightgray" | "lightgrey" => 0xd3d3d3,
-        "darkgray" | "darkgrey" => 0xa9a9a9,
-        "cyan" => 0x00ffff,
-        "magenta" => 0xff00ff,
-        "brown" => 0xa52a2a,
-        "navy" => 0x000080,
-        "teal" => 0x008080,
-        _ => return None,
-    };
-    Some(Color::hex(hex))
+    points
 }
 
 pub(super) fn parse_path(raw: &str, max_points: usize) -> Result<Vec<Vec<(f32, f32)>>, SvgError> {

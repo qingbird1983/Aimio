@@ -7,6 +7,18 @@
 
 ### Added
 
+- **Q-165 图片 / 徽标识别与圆角（2026-12-20，AI 自测通过）**：
+  - 远程图片请求发送前对 URL 中的非 ASCII（emoji/中文）、空格与不安全字符做百分号编码（保留已有
+    `%XX`），修复 shields.io emoji 徽章返回 HTTP 400；实测 cc-haha `README.en.md` 全部徽章与
+    repostars 星图下载成功。
+  - SVG 子集：颜色支持 `#RGB`/`#RGBA`/`#RRGGBB`/`#RRGGBBAA`、`rgb()`/`rgba()`（逗号或空白分隔、
+    百分比、斜杠 alpha）与更多 CSS 命名色；未知 paint 沿用继承值而非整图失败（shields social 徽章
+    `rgba(0,0,0,0)` 与 repostars 8 位 hex 颜色可渲染）；`<rect rx/ry>` 输出圆角矩形轮廓。
+  - 图片圆角：预览 SVG/徽章与编辑页矢量图包裹 `rounded` + `overflow_hidden` 容器（`image_corner_radius`
+    按 8z 且短边 20% 封顶，小徽章不被裁成胶囊）；位图与占位既有圆角不变；lightbox 保持不变。
+  - 测试：`aimio-update` URL 编码单测；`aimio-app` SVG 颜色/圆角矩形单测与 Harness
+    `svg_image_canvas_is_clipped_to_rounded_corners`、`editor_vector_image_renders_in_rounded_overlay`
+    （角落裁切到背景、中心保留图像色；编辑页矢量叠加层同样渲染并圆角）。
 - **Phase-11 W5 收尾与验收（2026-12-19 自检；2026-12-20 所有者实机验收通过并构建安装版）**：
   - 全量门禁通过：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D
     warnings`、`cargo test --workspace --locked`（`aimio-app` lib 421 passed）、`cargo xtask selfcheck --perf

@@ -97,8 +97,17 @@ fn apply_property(
     gradients: &HashMap<String, Color>,
 ) -> Result<(), SvgError> {
     match name {
-        "fill" => style.fill = parse_paint(value, gradients)?,
-        "stroke" => style.stroke = parse_paint(value, gradients)?,
+        // 无法识别的 paint 忽略（沿用继承值），不让单个怪色值导致整张 SVG 失败。
+        "fill" => {
+            if let Some(paint) = parse_paint(value, gradients) {
+                style.fill = paint;
+            }
+        }
+        "stroke" => {
+            if let Some(paint) = parse_paint(value, gradients) {
+                style.stroke = paint;
+            }
+        }
         "stroke-width" => {
             if let Some(width) = parse_length(value) {
                 style.stroke_width = width.max(0.0);
@@ -166,13 +175,13 @@ fn parse_marker_ref(value: &str) -> Option<String> {
     }
 }
 
-fn parse_paint(value: &str, gradients: &HashMap<String, Color>) -> Result<Paint, SvgError> {
+fn parse_paint(value: &str, gradients: &HashMap<String, Color>) -> Option<Paint> {
     let v = value.trim();
     if v.eq_ignore_ascii_case("none") || v.eq_ignore_ascii_case("transparent") {
-        return Ok(Paint::None);
+        return Some(Paint::None);
     }
     if v.eq_ignore_ascii_case("currentColor") {
-        return Ok(Paint::CurrentColor);
+        return Some(Paint::CurrentColor);
     }
     // 渐变/图案引用：找得到渐变定义就用代表色近似，找不到就当透明（不整图失败）。
     if let Some(inner) = v.strip_prefix("url(").and_then(|s| s.strip_suffix(')')) {
@@ -180,13 +189,19 @@ fn parse_paint(value: &str, gradients: &HashMap<String, Color>) -> Result<Paint,
             .trim()
             .trim_matches(|c| c == '"' || c == '\'')
             .trim_start_matches('#');
-        return Ok(gradients
-            .get(id)
-            .map_or(Paint::None, |color| Paint::Color(*color)));
+        return Some(
+            gradients
+                .get(id)
+                .map_or(Paint::None, |color| Paint::Color(*color)),
+        );
     }
-    parse_color(v)
-        .map(Paint::Color)
-        .ok_or_else(|| SvgError::Unsupported(format!("color {v}")))
+    parse_color(v).map(|color| {
+        if color.a <= 0.0 {
+            Paint::None
+        } else {
+            Paint::Color(color)
+        }
+    })
 }
 
 /// 读取内联 `style` 中某个属性（供渐变/标记等定义节点复用）。

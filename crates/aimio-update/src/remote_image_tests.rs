@@ -298,3 +298,26 @@
         // 非 http(s) scheme / 无法解析的 URL 形态按无效处理。
         assert!(validate_public_url("notaurl").is_err());
     }
+
+    #[test]
+    fn encode_url_percent_encodes_non_ascii_space_and_unsafe_characters() {
+        assert_eq!(
+            encode_url("https://img.shields.io/badge/🇺🇸_English-Current-blue"),
+            "https://img.shields.io/badge/%F0%9F%87%BA%F0%9F%87%B8_English-Current-blue"
+        );
+        assert_eq!(
+            encode_url("https://example.com/a b.png?x=1&y=%E4%B8%AD"),
+            "https://example.com/a%20b.png?x=1&y=%E4%B8%AD"
+        );
+        assert_eq!(
+            encode_url("https://example.com/a|b<c>"),
+            "https://example.com/a%7Cb%3Cc%3E"
+        );
+        // 纯 ASCII URL 原样保留。
+        for url in [
+            "https://img.shields.io/github/stars/NanmiCoder/cc-haha?style=social",
+            "https://www.repostars.dev/api/embed?repo=NanmiCoder%2Fcc-haha&theme=ocean",
+        ] {
+            assert_eq!(encode_url(url), url);
+        }
+    }

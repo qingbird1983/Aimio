@@ -280,6 +280,93 @@ fn outline_jump_aligns_sequence_heading_and_keeps_diagram_visible() {
 }
 
 #[test]
+fn svg_image_canvas_is_clipped_to_rounded_corners() {
+    let root = std::env::temp_dir().join(format!("aimio-rounded-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        root.join("solid.svg"),
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80" viewBox="0 0 160 80">
+            <rect width="160" height="80" fill="#1f3a93"/>
+        </svg>"##,
+    )
+    .unwrap();
+    let file = root.join("doc.md");
+    fs::write(&file, "# 圆角\n\n![圆角 SVG](solid.svg)\n").unwrap();
+    let mut harness = Harness::with(
+        Setup::new().size(1100, 700),
+        aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
+    );
+    harness.settle();
+    let canvas = named(&harness, "圆角 SVG");
+    assert_eq!(canvas.len(), 1);
+    let rect = canvas[0].rect();
+    let snapshot = harness.snapshot();
+    let scale = snapshot.width as f32 / 1100.0;
+    let pixel = |x: f32, y: f32| -> (u32, u32, u32) {
+        let px = ((x * scale).floor() as usize).min(snapshot.width as usize - 1);
+        let py = ((y * scale).floor() as usize).min(snapshot.height as usize - 1);
+        let value = snapshot.pixels[py * snapshot.width as usize + px] & 0x00ff_ffff;
+        ((value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff)
+    };
+    let (r, g, b) = pixel(rect.x + 1.0, rect.y + 1.0);
+    assert!(
+        (r + g + b) / 3 > 200,
+        "corner should be clipped to background: ({r},{g},{b})"
+    );
+    let (r, g, b) = pixel(rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
+    assert!(
+        (r + g + b) / 3 < 120,
+        "center should keep the image color: ({r},{g},{b})"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn editor_vector_image_renders_in_rounded_overlay() {
+    let root = std::env::temp_dir().join(format!("aimio-editor-svg-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        root.join("solid.svg"),
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80" viewBox="0 0 160 80">
+            <rect width="160" height="80" fill="#1f3a93"/>
+        </svg>"##,
+    )
+    .unwrap();
+    let file = root.join("doc.md");
+    fs::write(&file, "# 编辑\n\n![编辑矢量](solid.svg)\n").unwrap();
+    let mut harness = Harness::with(
+        Setup::new().size(1100, 800),
+        aimio_app::offscreen("document", Some(file), Some(root.clone()), false),
+    );
+    harness.settle();
+    let canvas = named(&harness, "编辑矢量");
+    assert_eq!(canvas.len(), 1, "editor vector image canvas present");
+    let rect = canvas[0].rect();
+    assert!(rect.w > 100.0 && rect.h > 50.0, "editor svg size: {rect:?}");
+    let snapshot = harness.snapshot();
+    let scale = snapshot.width as f32 / 1100.0;
+    let pixel = |x: f32, y: f32| -> (u32, u32, u32) {
+        let px = ((x * scale).floor() as usize).min(snapshot.width as usize - 1);
+        let py = ((y * scale).floor() as usize).min(snapshot.height as usize - 1);
+        let value = snapshot.pixels[py * snapshot.width as usize + px] & 0x00ff_ffff;
+        ((value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff)
+    };
+    let (r, g, b) = pixel(rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
+    assert!(
+        (r + g + b) / 3 < 120,
+        "editor vector image draws ink: ({r},{g},{b})"
+    );
+    let (r, g, b) = pixel(rect.x + 1.0, rect.y + 1.0);
+    assert!(
+        (r + g + b) / 3 > 180,
+        "editor vector corner clipped to background: ({r},{g},{b})"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn remote_image_shows_placeholder_and_does_not_crash() {
     let markdown = "# 远程\n\n![远程图片](http://127.0.0.1:1/remote.png)\n";
     let (root, file) = write_doc("remote", markdown);

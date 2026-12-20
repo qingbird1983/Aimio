@@ -348,7 +348,7 @@ pub(crate) fn overlay(ui: &mut Ui<'_>, state: &mut RichEditorState, style: &Read
         let Some(img) = cached.layout.image.as_ref() else {
             continue;
         };
-        if img.kind != ImageLayoutKind::Bitmap {
+        if !matches!(img.kind, ImageLayoutKind::Bitmap | ImageLayoutKind::Vector) {
             continue;
         }
         let Some(&origin_y) = state.ys.get(index) else {
@@ -357,7 +357,44 @@ pub(crate) fn overlay(ui: &mut Ui<'_>, state: &mut RichEditorState, style: &Read
         if origin_y + cached.layout.height < visible_top || origin_y > visible_bottom {
             continue;
         }
-        let Some(bitmap) = state.images.get(&block.key).and_then(ImageVisual::bitmap) else {
+        let visual = state.images.get(&block.key);
+        if img.kind == ImageLayoutKind::Vector {
+            let Some(ImageVisual::Ready {
+                content: ImageContent::Svg(doc),
+            }) = visual
+            else {
+                continue;
+            };
+            let doc = doc.clone();
+            let scale = img.w / doc.width.max(1.0);
+            let vector_radius = crate::preview::md_image::image_corner_radius(
+                style.typo.body.size / 16.0,
+                img.w,
+                img.h,
+            );
+            let label = block
+                .image
+                .as_ref()
+                .map(|meta| meta.alt.clone())
+                .filter(|alt| !alt.is_empty())
+                .unwrap_or_else(|| "SVG".to_owned());
+            let system = ui.font_system().clone();
+            ui.column()
+                .absolute()
+                .left(col_x + img.x)
+                .top(origin_y + img.y)
+                .w(img.w)
+                .h(img.h)
+                .overflow_hidden()
+                .rounded(vector_radius)
+                .children(|ui| {
+                    let _ = ui.canvas(img.w, img.h).aria_label(label).paint(move |p| {
+                        crate::preview::md_image::svg::paint(p, &doc, (0.0, 0.0), scale, &system);
+                    });
+                });
+            continue;
+        }
+        let Some(bitmap) = visual.and_then(ImageVisual::bitmap) else {
             continue;
         };
         let slot = state.image_paints.len();
@@ -387,23 +424,14 @@ pub(crate) fn paint_image(
     origin_y: f32,
     col_x: f32,
     style: &ReadingStyle,
-    fonts: &FontSystem,
 ) {
     let colors = style.colors;
     let body = style.typo.body;
     let x = col_x + img.x;
     let y = origin_y + img.y;
     match img.kind {
-        ImageLayoutKind::Bitmap => {}
-        ImageLayoutKind::Vector => {
-            if let Some(ImageVisual::Ready {
-                content: ImageContent::Svg(doc),
-            }) = state.images.get(&block.key)
-            {
-                let scale = img.w / doc.width.max(1.0);
-                crate::preview::md_image::svg::paint(p, doc, (x, y), scale, fonts);
-            }
-        }
+        // 位图与矢量图均走叠加层（带圆角裁剪容器），画布内只留占位与题注。
+        ImageLayoutKind::Bitmap | ImageLayoutKind::Vector => {}
         ImageLayoutKind::Placeholder => {
             let radius = image_radius(style);
             p.rounded(Rect::new(x, y, img.w, img.h), radius, colors.border);

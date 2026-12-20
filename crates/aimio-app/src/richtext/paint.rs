@@ -159,7 +159,7 @@ pub(crate) fn paint(
                     clip,
                 );
             }
-            image::paint_image(p, state, block, img, origin_y, col_x, style, fonts);
+            image::paint_image(p, state, block, img, origin_y, col_x, style);
         } else {
             let line_box = LineBox {
                 line_h: layout.line_h,

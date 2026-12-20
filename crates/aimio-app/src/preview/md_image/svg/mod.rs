@@ -9,6 +9,7 @@
 //! 渐变（`linearGradient` / `radialGradient`）按首个 stop 颜色近似为纯色。
 //! 外链/脚本忽略（不执行）；子集外元素/未知颜色/坏 XML → 占位回退提示。
 
+mod color;
 mod css;
 mod geom;
 mod gradient;

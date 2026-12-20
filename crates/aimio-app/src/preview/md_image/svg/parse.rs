@@ -6,7 +6,9 @@ use cpui::Color;
 use roxmltree::{Document, Node, NodeId};
 
 use super::css::{self, CssRule};
-use super::geom::{Mat, parse_length, parse_numbers, parse_numbers_bounded, parse_path};
+use super::geom::{
+    Mat, parse_length, parse_numbers, parse_numbers_bounded, parse_path, rounded_rect_points,
+};
 use super::gradient::collect_gradients;
 use super::marker::{MarkerDef, collect_markers};
 use super::style::{Style, apply_attrs};
@@ -193,7 +195,11 @@ impl Parser<'_, '_> {
                 let w = attr_len(&node, "width").unwrap_or(0.0);
                 let h = attr_len(&node, "height").unwrap_or(0.0);
                 if w > 0.0 && h > 0.0 {
-                    let points = vec![(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
+                    let rx_attr = attr_len(&node, "rx");
+                    let ry_attr = attr_len(&node, "ry");
+                    let rx = rx_attr.or(ry_attr).unwrap_or(0.0);
+                    let ry = ry_attr.or(rx_attr).unwrap_or(0.0);
+                    let points = rounded_rect_points(x, y, w, h, rx, ry);
                     self.emit(&[points], true, &style, mat)?;
                 }
             }

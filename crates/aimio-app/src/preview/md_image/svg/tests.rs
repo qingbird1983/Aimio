@@ -355,3 +355,64 @@ fn markers_render_on_start_mid_and_end_with_tangent_orientation() {
     assert!(subpaths[0].contains(&(50.0, 20.0)));
     assert!(subpaths[0].iter().any(|point| point.0 < 50.0));
 }
+
+#[test]
+fn rgba_and_eight_digit_hex_colors_parse_without_failing_the_doc() {
+    let doc = parse_ok(
+        r##"<svg viewBox="0 0 20 20">
+            <rect width="10" height="10" fill="rgba(0,0,0,0)"/>
+            <rect x="10" width="10" height="10" fill="#5f8aab29"/>
+            <rect y="10" width="10" height="10" fill="#f008"/>
+            <rect x="10" y="10" width="10" height="10" fill="rgb(10 20 30 / 50%)"/>
+            <rect width="20" height="20" fill="not-a-color"/>
+        </svg>"##,
+    );
+    let colors: Vec<Color> = fills(&doc)
+        .iter()
+        .map(|item| match item {
+            SvgItem::Fill { color, .. } => *color,
+            _ => unreachable!(),
+        })
+        .collect();
+    // rgba(0,0,0,0) 透明不绘制；#5f8aab29 带 alpha；#f008 展开为 #ff000088；
+    // 空白/斜杠分隔与百分比 alpha；未知颜色忽略（沿用根默认黑色）而不失败。
+    assert_eq!(
+        colors,
+        vec![
+            Color::hex(0x5f8aab).alpha(41.0 / 255.0),
+            Color::hex(0xff0000).alpha(136.0 / 255.0),
+            Color::hex(0x0a141e).alpha(0.5),
+            Color::hex(0x000000),
+        ]
+    );
+}
+
+#[test]
+fn rounded_rect_rx_ry_samples_corner_arcs() {
+    let doc = parse_ok(
+        r##"<svg viewBox="0 0 100 40">
+            <rect x="10" y="5" width="80" height="30" rx="6"/>
+            <rect width="5" height="5" rx="2" ry="1"/>
+        </svg>"##,
+    );
+    let fills = fills(&doc);
+    let SvgItem::Fill { subpaths, .. } = fills[0] else {
+        unreachable!();
+    };
+    let points = &subpaths[0];
+    assert!(points.len() > 8, "rounded corners add arc samples");
+    assert!(
+        points
+            .iter()
+            .all(|(x, y)| (10.0..=90.0).contains(x) && (5.0..=35.0).contains(y))
+    );
+    assert!((points[0].0 - 10.0).abs() < 1e-4 && (points[0].1 - 11.0).abs() < 1e-4);
+    let SvgItem::Fill { subpaths, .. } = fills[1] else {
+        unreachable!();
+    };
+    assert!(
+        subpaths[0]
+            .iter()
+            .all(|(x, y)| (0.0..=5.0).contains(x) && (0.0..=5.0).contains(y))
+    );
+}
