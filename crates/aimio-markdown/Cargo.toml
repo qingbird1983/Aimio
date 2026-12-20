@@ -1,0 +1,11 @@
+[package]
+name = "aimio-markdown"
+description = "Markdown 总后端：parse 解析 + document 富文档模型 + semantic 语义归一 + scene/ports 场景与端口（零 UI）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# 解析库已按 standards/02 附录 A 准入（Q-003 定：与 gpui-kit 渲染同源的 mdast）。
+markdown.workspace = true

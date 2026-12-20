@@ -1,5 +1,8 @@
 # aimio-richtext
 
+> 迁移期门面（Phase-12 M1，2026-12-21）：实现已迁入 `aimio-markdown::document`，本 crate 仅重导出；
+> 调用方改经 `aimio-markdown` 后删除门面（ADR-0015）。
+
 所见即所得富文档模型、Markdown 往返编解码、编辑事务与撤销历史（Phase-10；Phase-11 W0 模型规则与事务；零 UI、零网络）。
 
 ## 用途

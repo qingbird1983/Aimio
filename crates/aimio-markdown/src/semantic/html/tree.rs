@@ -1,0 +1,333 @@
+//! HTML 片段 → 语义中间块（迁自 app `preview/html/build.rs` 的纯解析，零 UI/cpui）。
+//!
+//! 与原版的语义差异（M1 归一需要）：块对齐保留 `Option`（未显式指定不强行 Left）、
+//! 标题不带粗体样式位（字重归 L2）、图片/link 保留 `title` 与链接目标、`<table>` 单元格对齐保留 `Option`。
+
+use super::attrs::{element_align, find_descendant, image_attrs};
+use super::parse::{self, Element, Node};
+use super::table::parse_html_table;
+use crate::semantic::image::ImageSizing;
+use crate::semantic::{Align, LinkTarget};
+
+pub(crate) use super::table::HtmlTable;
+
+#[derive(Clone, Default)]
+pub(crate) struct InlineStyle {
+    pub(crate) bold: bool,
+    pub(crate) italic: bool,
+    pub(crate) code: bool,
+    pub(crate) kbd: bool,
+    pub(crate) sub: bool,
+    pub(crate) sup: bool,
+    pub(crate) link: Option<String>,
+    pub(crate) link_title: Option<String>,
+    pub(crate) align: Option<Align>,
+}
+
+#[derive(Clone)]
+pub(crate) struct Piece {
+    pub(crate) text: String,
+    pub(crate) bold: bool,
+    pub(crate) italic: bool,
+    pub(crate) code: bool,
+    pub(crate) kbd: bool,
+    pub(crate) sub: bool,
+    pub(crate) sup: bool,
+    pub(crate) link: Option<String>,
+    pub(crate) link_title: Option<String>,
+}
+
+#[derive(Clone)]
+pub(crate) struct ImageSpec {
+    pub(crate) src: String,
+    pub(crate) alt: String,
+    pub(crate) title: Option<String>,
+    pub(crate) width: Option<ImageSizing>,
+    pub(crate) link: Option<LinkTarget>,
+    pub(crate) align: Option<Align>,
+}
+
+#[derive(Clone)]
+pub(crate) enum Block {
+    Rich {
+        pieces: Vec<Piece>,
+        align: Option<Align>,
+    },
+    Heading {
+        level: u8,
+        pieces: Vec<Piece>,
+        align: Option<Align>,
+    },
+    Image(ImageSpec),
+    Divider,
+    Break,
+    /// HTML `<table>`：解析为行列，交统一表格语义。
+    Table(HtmlTable),
+}
+
+pub(crate) fn blocks_of(value: &str, dark: bool) -> Vec<Block> {
+    let nodes = parse::parse(value);
+    let mut blocks = Vec::new();
+    let mut runs = Vec::new();
+    collect(
+        &nodes,
+        &mut blocks,
+        &mut runs,
+        &InlineStyle::default(),
+        dark,
+    );
+    flush_runs(&mut blocks, &mut runs, &InlineStyle::default());
+    blocks
+}
+
+pub(super) fn collect(
+    nodes: &[Node],
+    blocks: &mut Vec<Block>,
+    runs: &mut Vec<Piece>,
+    style: &InlineStyle,
+    dark: bool,
+) {
+    for node in nodes {
+        match node {
+            Node::Text(text) => push_text(text, runs, style),
+            Node::Element(element) => collect_element(element, blocks, runs, style, dark),
+        }
+    }
+}
+
+fn collect_element(
+    element: &Element,
+    blocks: &mut Vec<Block>,
+    runs: &mut Vec<Piece>,
+    style: &InlineStyle,
+    dark: bool,
+) {
+    let name = element.name.as_str();
+    match name {
+        "script" | "style" | "template" | "noscript" | "head" | "title" => {}
+        "br" => {
+            flush_runs(blocks, runs, style);
+            blocks.push(Block::Break);
+        }
+        "hr" => {
+            flush_runs(blocks, runs, style);
+            blocks.push(Block::Divider);
+        }
+        "img" => {
+            flush_runs(blocks, runs, style);
+            if let Some(image) = image_spec(element, style) {
+                blocks.push(image);
+            }
+        }
+        "picture" => {
+            flush_runs(blocks, runs, style);
+            if let Some(image) = picture_spec(element, dark, style) {
+                blocks.push(image);
+            }
+        }
+        "source" => {}
+        "strong" | "b" => {
+            let mut next = style.clone();
+            next.bold = true;
+            collect(&element.children, blocks, runs, &next, dark);
+        }
+        "em" | "i" => {
+            let mut next = style.clone();
+            next.italic = true;
+            collect(&element.children, blocks, runs, &next, dark);
+        }
+        "code" | "samp" | "tt" => {
+            let mut next = style.clone();
+            next.code = true;
+            collect(&element.children, blocks, runs, &next, dark);
+        }
+        "kbd" => {
+            let mut next = style.clone();
+            next.kbd = true;
+            collect(&element.children, blocks, runs, &next, dark);
+        }
+        "sub" => {
+            let mut next = style.clone();
+            next.sub = true;
+            collect(&element.children, blocks, runs, &next, dark);
+        }
+        "sup" => {
+            let mut next = style.clone();
+            next.sup = true;
+            collect(&element.children, blocks, runs, &next, dark);
+        }
+        "a" => {
+            let mut next = style.clone();
+            if let Some(href) = element
+                .attr("href")
+                .map(str::trim)
+                .filter(|v| !v.is_empty())
+            {
+                next.link = Some(href.to_owned());
+                next.link_title = element.attr("title").map(str::to_owned);
+            }
+            // 链接内可含图片：继续递归，img 分支会 flush 并生成带链接目标的图片块。
+            collect(&element.children, blocks, runs, &next, dark);
+        }
+        "table" => {
+            flush_runs(blocks, runs, style);
+            if let Some(table) = parse_html_table(element, style, dark) {
+                blocks.push(Block::Table(table));
+            }
+        }
+        "div" | "p" | "section" | "article" | "header" | "footer" | "main" | "center"
+        | "details" | "summary" | "aside" | "nav" | "figure" | "figcaption" | "blockquote"
+        | "dl" | "dt" | "dd" | "ul" | "ol" | "li" | "thead" | "tbody" | "tr" | "td" | "th"
+        | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+            flush_runs(blocks, runs, style);
+            let mut next = style.clone();
+            if let Some(align) = element_align(element) {
+                next.align = Some(align);
+            }
+            if name == "summary" {
+                next.bold = true;
+            }
+            if matches!(name, "h1" | "h2" | "h3" | "h4" | "h5" | "h6") {
+                let level = name[1..].parse::<u8>().unwrap_or(1);
+                let mut heading_blocks = Vec::new();
+                let mut heading_runs = Vec::new();
+                collect(
+                    &element.children,
+                    &mut heading_blocks,
+                    &mut heading_runs,
+                    &next,
+                    dark,
+                );
+                flush_runs(&mut heading_blocks, &mut heading_runs, &next);
+                if heading_blocks
+                    .iter()
+                    .all(|block| matches!(block, Block::Rich { .. }))
+                {
+                    let mut pieces = Vec::new();
+                    for block in heading_blocks {
+                        if let Block::Rich {
+                            pieces: mut inner, ..
+                        } = block
+                        {
+                            pieces.append(&mut inner);
+                        }
+                    }
+                    if !pieces.is_empty() {
+                        blocks.push(Block::Heading {
+                            level,
+                            pieces,
+                            align: next.align,
+                        });
+                    }
+                } else {
+                    // 标题里夹了图片等非行内块：退化为普通块序列，内容不丢。
+                    blocks.extend(heading_blocks);
+                }
+            } else {
+                collect(&element.children, blocks, runs, &next, dark);
+                flush_runs(blocks, runs, &next);
+            }
+        }
+        // 行内容器（span 等）与未知标签：保留文字内容，透传样式。
+        _ => collect(&element.children, blocks, runs, style, dark),
+    }
+}
+
+fn push_text(text: &str, runs: &mut Vec<Piece>, style: &InlineStyle) {
+    let mut flat = String::new();
+    let mut last_space = false;
+    for ch in text.chars() {
+        if ch.is_whitespace() {
+            if !last_space {
+                flat.push(' ');
+                last_space = true;
+            }
+        } else {
+            flat.push(ch);
+            last_space = false;
+        }
+    }
+    if flat.is_empty() || (runs.is_empty() && flat.trim().is_empty()) {
+        return;
+    }
+    if let Some(last) = runs.last_mut()
+        && last.bold == style.bold
+        && last.italic == style.italic
+        && last.code == style.code
+        && last.kbd == style.kbd
+        && last.sub == style.sub
+        && last.sup == style.sup
+        && last.link == style.link
+        && last.link_title == style.link_title
+    {
+        last.text.push_str(&flat);
+        return;
+    }
+    runs.push(Piece {
+        text: flat,
+        bold: style.bold,
+        italic: style.italic,
+        code: style.code,
+        kbd: style.kbd,
+        sub: style.sub,
+        sup: style.sup,
+        link: style.link.clone(),
+        link_title: style.link_title.clone(),
+    });
+}
+
+pub(super) fn flush_runs(blocks: &mut Vec<Block>, runs: &mut Vec<Piece>, style: &InlineStyle) {
+    if runs.is_empty() {
+        return;
+    }
+    let mut pieces = std::mem::take(runs);
+    if let Some(last) = pieces.last_mut() {
+        let trimmed = last.text.trim_end().to_owned();
+        last.text = trimmed;
+        if last.text.is_empty() {
+            pieces.pop();
+        }
+    }
+    if pieces.iter().any(|piece| !piece.text.trim().is_empty()) {
+        blocks.push(Block::Rich {
+            pieces,
+            align: style.align,
+        });
+    }
+}
+
+fn image_spec(element: &Element, style: &InlineStyle) -> Option<Block> {
+    let data = image_attrs(element)?;
+    Some(Block::Image(ImageSpec {
+        src: data.src,
+        alt: data.alt,
+        title: data.title,
+        width: data.width,
+        link: style.link.clone().map(|url| LinkTarget::Url {
+            url,
+            title: style.link_title.clone(),
+        }),
+        align: style.align,
+    }))
+}
+
+fn picture_spec(picture: &Element, dark: bool, style: &InlineStyle) -> Option<Block> {
+    let img = find_descendant(picture, "img")?;
+    let mut block = image_spec(img, style)?;
+    if dark
+        && let Some(source) = find_descendant(picture, "source")
+        && source
+            .attr("media")
+            .is_some_and(|media| media.to_ascii_lowercase().contains("dark"))
+        && let Some(srcset) = source.attr("srcset")
+        && let Some(first) = srcset
+            .split(',')
+            .next()
+            .and_then(|item| item.split_whitespace().next())
+        && !first.is_empty()
+        && let Block::Image(image) = &mut block
+    {
+        image.src = first.to_owned();
+    }
+    Some(block)
+}

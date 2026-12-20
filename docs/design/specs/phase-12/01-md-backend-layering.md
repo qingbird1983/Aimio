@@ -1,6 +1,6 @@
 # Phase-12 补充设计：Markdown 后端核心分层与独立 crate
 
-- 状态：评审中（2026-12-21 所有者已确认「独立 crate + 分层分类覆盖」方向；评审定稿后再改代码）
+- 状态：已定稿（2026-12-21 所有者 M0 评审通过，分层/分类轴/批次定稿）；M1 已落地（2026-12-21，见 §10）
 - 日期：2026-12-21
 - 关联：[ADR-0015](../adr/ADR-0015-independent-markdown-core.md) ·
   [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md)（UI 零纯逻辑总原则） ·
@@ -231,7 +231,7 @@ trait MediaProvider { // 本地/data/远程缓存读取、解码、SVG/GIF 适�
 | 批次 | 范围 | 主要交付 | 通过门槛 |
 |---|---|---|---|
 | **M0 设计与台账**（本轮） | ADR-0015、本分层设计、02 覆盖矩阵；不写代码 | 设计/ADR/矩阵/roadmap/CONTEXT/CHANGELOG | 所有者评审确认分层、crate 边界、分类轴与验收清单；旧红线更新为 ADR-0015 |
-| **M1 核心骨架 + 语义归一** | 新增 `crates/aimio-markdown`（空壳依赖守卫）；建 `parse/`（迁入原 `aimio-md`）与 `document/`（迁入原 `aimio-richtext`）类及重导出 shim；L1 语义节点/块族/等价归一；迁入纯 HTML 片段解析与图片分类/媒体状态模型；端口 trait 与自有几何/颜色/场景类型 | `parse/`、`document/`、`semantic/`、`scene/`、`ports.rs`、等价归一单测；旧运行路径不变（旧 crate 名 shim） | `cargo tree -p aimio-markdown` 无 cpui/aimio-app；原 `aimio-md`/`aimio-richtext` 测试全过；等价表覆盖（图片 6+ 写法、链接、换行、HTML 标签、对齐等）全部归一一致；无用户行为变化 |
+| **M1 核心骨架 + 语义归一**（✅ 2026-12-21 完成，见 §10） | 新增 `crates/aimio-markdown`（空壳依赖守卫）；建 `parse/`（迁入原 `aimio-md`）与 `document/`（迁入原 `aimio-richtext`）类及重导出 shim；L1 语义节点/块族/等价归一；迁入纯 HTML 片段解析与图片分类/媒体状态模型；端口 trait 与自有几何/颜色/场景类型 | `parse/`、`document/`、`semantic/`、`scene/`、`ports.rs`、等价归一单测；旧运行路径不变（旧 crate 名 shim） | `cargo tree -p aimio-markdown` 无 cpui/aimio-app；原 `aimio-md`/`aimio-richtext` 测试全过；等价表覆盖（图片 6+ 写法、链接、换行、HTML 标签、对齐等）全部归一一致；无用户行为变化 |
 | **M2 渲染/排版核心 + app 适配** | L2 主题/样式/高亮迁入；L3 唯一 `InlineFlow`/`BlockFlow` + 各块族从 `md_base`/`preview` 纯逻辑迁入；app `TextEngine`/`MediaProvider`/`PaintBackend`/`Localizer` 适配；`md_base` 改为薄门面调用核心（保留对外接口供 W2/W3 覆盖层先用） | 核心 L2/L3、app 适配器、场景绘制；既有阅读/翻译/缩略图切到核心 | 核心无 `crate::preview`/cpui；现有 W2/W3 双路径截图门禁与行为回归全绿（差异仅既有登记边界）；200KB/1MB 性能不劣化；结构守卫初版 |
 | **M3 图片/徽标/分类收口** | 删除 `layout_paragraph_with_images`/`layout_mixed_paragraph`/`layout_html` 图片等多入口；统一行内流与图片管线覆盖全部分类（本地/远程/data/链接/SVG/GIF/引用/徽标/表格单元/占位失败）；补齐缺口并更新矩阵 | 统一图片流/媒体策略；覆盖矩阵逐项状态；新增 ArcMD/cc-haha 真实样例门禁 | 等价写法归一测试 + 几何/布局断言 + 亮暗截图门禁（Markdown 徽标、原始 HTML 徽标、`<br>`、图片分类）全绿；无第二处图片分组逻辑 |
 | **M4 W4 编辑收编 + W5 清理** | W4 在核心上接入整页编辑/显示态；W5 删旧 `preview` 排版、app 内 `md_base` 残留、旧主题/工具复制与临时双轨；固化依赖/结构守卫与文档 | 编辑收编、删除清单、守卫脚本、阶段报告 | W4 验收场景；全仓无旧路径；守卫阻断 cpui/app 反向依赖与第二套排版；文档/AGENTS/架构图同步 |
@@ -270,3 +270,31 @@ trait MediaProvider { // 本地/data/远程缓存读取、解码、SVG/GIF 适�
 
 不在本轮范围：不立即改代码、不迁移旧预览、不删除 `md_base`、不改 `aimio-md`/`aimio-richtext` 语义、
 不新增 crate 之外的依赖、不改 cpui、不做新编辑功能；本轮只交付可评审、可执行的分层设计与分类台账。
+
+## 10. M1 落地记录（2026-12-21）
+
+- **crate 落地**：新增 `crates/aimio-markdown/`（零 cpui/零 app，只依赖 `markdown`）。`parse/` 承接原
+  `aimio-md`（源码 + 单测/doctest 迁入），`document/` 承接原 `aimio-richtext`（全部源码与编辑事务迁入）；
+  旧 `crates/aimio-md` / `crates/aimio-richtext` 改为 `pub use aimio_markdown::{parse,document}::*;` 门面，
+  集成测试保留并全过；app/translate 未改（无用户行为变化）。
+- **L1 `semantic/`**：`normalize(RichDoc, DocMeta) → SemanticDoc`；块族/行内语义节点/对齐/链接/表格/脚注/
+  公式/图片分类与媒体状态（`image.rs`）；行内流式 HTML 标签归一（`inline.rs`：`RawHtml` token 化、
+  跨片段配对 `<a>/<kbd>/<sub>/<sup>/<code>/格式标签/img/br`、单图链接折叠为 `Image{link}`、未知标签保留
+  内容不漏标签字形）；块层归一（`block.rs`：独占单图→`ImageBlock`、连续图片组→`BadgeChain`、
+  `HtmlBlock` 拆内部子块、跨块 HTML 对齐状态栈同旧 `preview/html/align.rs` 规则）。
+- **HTML 纯解析迁入 `semantic/html/`**：`parse.rs`（原扫描器 + 新增流式 `tokenize`）、`tree.rs`（原
+  `build.rs` 纯逻辑）、`attrs.rs`/`table.rs`/`align.rs`；与 app 旧 `preview/html` 并存至 M2/M3 切换（旧路径冻结）。
+  M1 版语义差异：标题不预置粗体位、图片/链接保留 `title` 与链接目标、块/单元格对齐保留 `Option`、`<img>` 支持 title。
+- **L4/端口骨架**：`scene/mod.rs` 自有 `Point/Size/Rect/Color/FontSpec/FontMetrics/DrawOp/TextOp/RectOp/
+  ImageOp/VectorOp/IconOp/Clip/HitRegion/HitPayload/A11yRole/A11yNode/Scene`；`ports.rs` 定义
+  `TextEngine/MediaProvider/Localizer/PaintBackend`（场景生成器与 app 适配留 M2）。
+- **M1 微调**（不改变分层/依赖方向/出口契约）：① 语义模型不含原文范围/BlockId（保留在 `RichDoc`；M2 查询/
+  源映射需要时随 `LaidDoc` 外挂）；② `ImagePresentation` 先落 `Block/Inline/BadgeChain/TableCell`，`<picture>`
+  在 M1 无亮暗环境取 `<img>` 源、与同源图片等价，亮暗选源轴值随 L2 环境再扩；③ 图片分类/媒体状态类型放
+  `semantic/image.rs`，`media/` 目录待 M2 媒体管线时再建；④ 引用式链接/图片标题沿用既有 `DocMeta` 只存
+  URL 的现状（未扩字段）。
+- **守卫与证据**：`tests/dependency_guard.rs`（manifest 无 cpui/aimio-app、源码无 `cpui::`/`aimio_app`/
+  `crate::preview|workspace|translate`、`semantic`~`scene`/`ports` 无 `crate::parse`、parse/document 单向下行）
+  + `cargo tree -p aimio-markdown`（仅 `markdown → unicode-id`）；`tests/semantic_normalize.rs` 22 条等价/
+  分类/块族用例；原 `aimio-md`/`aimio-richtext` 全部测试经门面通过；全仓 fmt/clippy/test/check-size/
+  check-secrets 门禁通过。

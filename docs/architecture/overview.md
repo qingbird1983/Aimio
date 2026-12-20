@@ -12,17 +12,21 @@ Aimio-MD 把外文 Markdown 翻译成中文阅读:逐段对照,译文不覆盖�
 ```
 aimio (exe 薄壳,产物 aimio-md.exe)
  └─ aimio-app ──┬─ cpui + cpui-icons (UI 框架,唯一接触面)
-                ├─ aimio-md          Markdown → AST(块/行内)+ 原文偏移 + 大纲
-                ├─ aimio-richtext    富文档模型 + Markdown 往返编解码(Phase-10;零 UI)
+                ├─ aimio-markdown    Markdown 总后端(Phase-12/ADR-0015;零 UI):
+                │    parse (AST/偏移/大纲) · document (富文档/往返/编辑事务)
+                │    · semantic (L1 语义归一) · scene/ports (场景类型/端口)
+                ├─ aimio-md          迁移期门面 → 重导出 aimio-markdown::parse
+                ├─ aimio-richtext    迁移期门面 → 重导出 aimio-markdown::document
                 ├─ aimio-translate   切分/哈希键/失效计划/缓存/provider/免费源/视图导出(网络)
                 ├─ aimio-config      配置 v6/读写/原子写/代理
                 ├─ aimio-i18n        界面文案(Fluent catalog + t!)，语言选择
                 ├─ aimio-update      GitHub Releases 更新 + 本机代理检测/连通测试(网络)
-xtask ── aimio-md / aimio-translate(纯逻辑,无 UI)
+xtask ── aimio-md(门面) / aimio-translate(纯逻辑,无 UI)
 ```
 
 红线:cpui 只在 `aimio-app`;网络只在 `aimio-translate` / `aimio-update`;禁 tokio;
-`xtask`/`scripts` 不碰 UI。
+`xtask`/`scripts` 不碰 UI;`aimio-markdown` 零 cpui/零 app,`semantic`~`scene` 不直接读 `parse` AST
+(Phase-12 M1 起有依赖守卫测试)。
 
 ## GPUI → cpui 关键映射
 

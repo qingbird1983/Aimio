@@ -1,6 +1,6 @@
 # ADR-0015：Markdown 后端核心独立成 crate 与分层分类契约
 
-- 状态：生效（2026-12-21 所有者确认独立 crate、分层与分类覆盖方向）
+- 状态：生效（2026-12-21 所有者确认独立 crate、分层与分类覆盖方向）；实施：M1 已落 `crates/aimio-markdown`（`parse`/`document` 迁入 + 旧 crate 重导出门面 + `semantic`/`scene`/`ports` 骨架，见 [01 §10](../specs/phase-12/01-md-backend-layering.md)）
 - 日期：2026-12-21
 - 关联：[ADR-0014](ADR-0014-unified-markdown-base.md)（部分被取代） ·
   [ADR-0013](ADR-0013-rich-document-model-wysiwyg.md) ·

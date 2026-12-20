@@ -18,6 +18,8 @@ aimio-app = { path = "crates/aimio-app" }
 # aimio-update：代理自动检测 / 连通测试（通用 › 代理，Q-064）；应用内更新随 M6 接入。
 aimio-md = { path = "crates/aimio-md" }
 aimio-richtext = { path = "crates/aimio-richtext" }
+# Markdown 总后端（Phase-12 / ADR-0015）；旧 aimio-md/aimio-richtext 为迁移期门面。
+aimio-markdown = { path = "crates/aimio-markdown" }
 aimio-translate = { path = "crates/aimio-translate" }
 aimio-config = { path = "crates/aimio-config" }
 aimio-i18n = { path = "crates/aimio-i18n" }

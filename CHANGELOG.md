@@ -11,6 +11,12 @@
 
 ### Added
 
+- **Phase-12 M1：Markdown 总后端 `aimio-markdown` 骨架 + `parse`/`document` 迁入 + L1 语义归一（2026-12-21，AI 自测门禁全过；未改用户行为）**：
+  - 新增零 UI/零 cpui/零 app crate `crates/aimio-markdown`：`parse/` 承接原 `aimio-md`（AST/原文偏移/大纲/引用定义），`document/` 承接原 `aimio-richtext`（`RichDoc`/往返/编辑事务/`DocMeta`）；旧 `crates/aimio-md` 与 `crates/aimio-richtext` 改为重导出兼容门面（迁移期保留、app/translate 零改动，原测试全过）。
+  - L1 `semantic/`：`normalize(RichDoc, DocMeta) → SemanticDoc`（块族/行内语义节点/对齐/链接/表格/脚注/公式/图片分类与媒体状态）；行内流式 HTML 标签归一（跨 `RawHtml` 片段配对 `<a>/<kbd>/<sub>/<sup>/<code>/格式标签/img/br`、单图链接折叠为 `Image{link}`、未知标签保留内容不漏字形）；独占单图→`ImageBlock`、连续图片→`BadgeChain`、`HtmlBlock` 拆子块、跨块 HTML 对齐栈；纯 HTML 片段解析从 app `preview/html` 迁入 `semantic/html/`（旧路径冻结并存至 M2/M3）。
+  - L4/端口骨架：`scene/` 自有几何/颜色/字体规格/`DrawOp`/`HitRegion`/`A11yNode`/`Scene`；`ports.rs` 定义 `TextEngine`/`MediaProvider`/`Localizer`/`PaintBackend`；场景生成器与 app 适配留 M2。
+  - 依赖守卫 `tests/dependency_guard.rs`（manifest 无 cpui/aimio-app、源码无 `cpui::`/`aimio_app`/`crate::preview|workspace|translate`、`semantic`~`scene` 不读 `parse` AST、`parse`/`document` 单向下行）+ `cargo tree -p aimio-markdown` 仅 `markdown → unicode-id`；`tests/semantic_normalize.rs` 22 条等价/分类/块族用例（覆盖矩阵 §3 各行）；`01 §10` 记录 M1 微调与证据。
+  - 同步 `01/02/03` 状态、ADR-0015 实施注记、roadmap、架构总览/`02-app-modules`、根 `AGENTS.md` 仓库地图与分层红线、`crates/aimio-markdown/README.md`、旧 crate README 门面注记；全门禁 fmt / clippy -D warnings / workspace tests / check-size / check-secrets 通过。
 - **新增规范 11：后端优先与新能力归属判定（2026-12-21 所有者立规，文档）**：新功能/能力实现前必须先做「后端归属判定」——分析能否独立成后端核心逻辑块（脱离 app/cpui/窗口/画布/App 状态可单测）；除必须由 UI 接管的绘制适配/交互覆盖层/瞬态界面状态/平台界面适配外，所有解析、领域模型/状态机、算法、fs/网络/进程/缓存/调度、校验/归一、文档几何/命中、业务数据一律归后端分组并暴露唯一公开入口；判定结果写入任务单/设计稿后再写码，例外需逐项明示并经所有者确认。配套：[standards/11-backend-first.md](docs/design/standards/11-backend-first.md)（含判定流程、后端块最低要求、App 禁止清单、流程接入点）、根 `AGENTS.md` 红线/一轮工作/文档索引、`standards/00` 索引与 `02`/`08` 流程接入；ADR-0016 与 03 清单补执行规范链接。
 - **2026-12-21 架构设计：Markdown 后端总分组 `aimio-markdown` + app 可独立后端清单（仅文档，未改代码；评审中）**：
   - 新增 [ADR-0015](docs/design/adr/ADR-0015-independent-markdown-core.md)（部分取代 ADR-0014 的「`md_base` 留在 app/不新增 crate」表述）与 [后端分层设计](docs/design/specs/phase-12/01-md-backend-layering.md)：Markdown 后端收归零 UI 总后端 crate `aimio-markdown`，内部类 `parse`（承接原 `aimio-md`）→ `document`（承接原 `aimio-richtext`）→ 语义归一（SemanticDoc）→ 渲染样式（StyledDoc）→ 排版几何（LaidDoc）→ 出口场景（Scene）；`aimio-md` 成为总后端内的一类，旧 crate 迁移为 shim 后退役；UI/覆盖层只消费绘制指令、命中区、无障碍节点与几何查询；文本测量/媒体解码/绘制/文案经端口注入，网络仍在 update/translate。

@@ -197,17 +197,24 @@ dependencies = [
 ]
 
 [[package]]
-name = "aimio-md"
+name = "aimio-markdown"
 version = "0.1.0"
 dependencies = [
  "markdown",
 ]
 
 [[package]]
+name = "aimio-md"
+version = "0.1.0"
+dependencies = [
+ "aimio-markdown",
+]
+
+[[package]]
 name = "aimio-richtext"
 version = "0.1.0"
 dependencies = [
- "aimio-md",
+ "aimio-markdown",
 ]
 
 [[package]]

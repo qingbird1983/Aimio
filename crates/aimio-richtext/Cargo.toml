@@ -1,11 +1,10 @@
 [package]
 name = "aimio-richtext"
-description = "所见即所得富文档模型与 Markdown 往返编解码（零 UI）"
+description = "所见即所得富文档模型与 Markdown 往返编解码（迁移期门面，实现见 aimio-markdown::document）"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-# 导入复用 aimio-md（markdown-rs AST + 原文字节范围），不另建第二解析器。
-aimio-md = { workspace = true }
+aimio-markdown = { workspace = true }

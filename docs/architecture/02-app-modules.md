@@ -8,8 +8,9 @@
 
 ## 定位与职责
 
-`aimio-app` 是全仓唯一接触 cpui 的 crate，只做窗口、组件组装与界面编排；逻辑行为在六个
-零 UI 依赖的逻辑 crate（`aimio-md` / `aimio-richtext` / `aimio-translate` / `aimio-config` / `aimio-i18n` / `aimio-update`）。
+`aimio-app` 是全仓唯一接触 cpui 的 crate，只做窗口、组件组装与界面编排；逻辑行为在零 UI 依赖的逻辑 crate
+（Phase-12 M1 起 Markdown 后端总 crate `aimio-markdown`（`parse`/`document`/`semantic`/`scene`/`ports`），旧
+`aimio-md` / `aimio-richtext` 为迁移期重导出门面；另 `aimio-translate` / `aimio-config` / `aimio-i18n` / `aimio-update`）。
 
 本篇规定 **crate 内部**的目录分区与新增文件落位规则，解决 54 个 `.rs` 平铺在 `src/` 下、
 只能靠文件名前缀辨认职责的问题。
@@ -186,7 +187,7 @@ crates/aimio-app/src/
 
 | 环节 | 交换的数据 | 现状 | 替换落点 | 不动 |
 |---|---|---|---|---|
-| Markdown 解析 | `aimio_md::Document`（块/行内 + 原文偏移 + 大纲） | `markdown` crate → 自有 `Node` 映射 | `aimio-md/src/node.rs` 映射与 `Document` 建模 | 全部 UI |
+| Markdown 解析 | `aimio_md::Document`（块/行内 + 原文偏移 + 大纲；门面重导出 `aimio-markdown::parse`） | `markdown` crate → 自有 `Node` 映射 | `crates/aimio-markdown/src/parse/` 映射与 `Document` 建模（Phase-12 M1 迁入） | 全部 UI |
 | 翻译源 | `aimio_translate::TranslationProvider` | OpenAI 兼容 / 免费源 / mock | 新 provider 实现 | 翻译会话与视图 |
 | 行内样式 | `Vec<Run>`（文本段 + 样式） | `md_inline`（W4：`==高亮==`/引用/脚注；W5：`render_cell_runs` 表格单元格富文本） | `preview/md_inline.rs` | 块渲染 |
 | 块排版 | `LaidBlock` / `Item`（位置 + 尺寸 + 待绘内容） | **渐进中**：W0 拆分发器 + 环节模块；通用块仍边遍历边绘制，规格表在 `document_theme` | 新增 `preview` 排版模块 | 绘制层 |
@@ -269,8 +270,8 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
 
 ## 与其他模块的关系
 
-- 依赖：`aimio-md`（AST/大纲）、`aimio-richtext`（Phase-10 富文档模型/往返/编辑事务与撤销，W2 接入）、`aimio-translate`（切分/缓存/provider）、`aimio-config`（配置）、界面文案（`.ftl`）与 cpui；cpui 只在本 crate。
-- 不新增 crate：后端基座候选仍在 `workspace/`、`files/` 组内，按「风险与待决」的条件再提升。
+- 依赖：`aimio-markdown`（Phase-12 M1 总后端：`parse`/`document` 已迁入，`semantic`/`scene`/`ports` 先立骨架；旧 `aimio-md`/`aimio-richtext` 为迁移期门面）、`aimio-translate`（切分/缓存/provider）、`aimio-config`（配置）、界面文案（`.ftl`）与 cpui；cpui 只在本 crate。
+- 新 crate 边界：Phase-12 ADR-0015/0016 起允许独立逻辑 crate 收拢后端（`aimio-markdown` 已落；app 内其它纯逻辑按 `docs/design/specs/phase-12/03-app-backend-extraction-inventory.md` 排期分批下沉）。
 
 ## 风险与待决
 

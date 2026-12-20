@@ -24,3 +24,8 @@ markdown-rs 解析引用式链接/图片（`LinkReference`/`ImageReference`）�
 - 逐块序列化测试必须同时提供文档级上下文块（引用定义、脚注定义）；`BlockKind::Definition`
   与 `FootnoteDefinition` 的 `raw`/子块原样保留是引用节点的前提。
 - 序列化规则不变：编辑后的块仍只生成自身文本，块间分隔与定义块由文档投影保留。
+- 补充（2026-12-21 M1）：**未定义**的引用式图片（如 `![alt][missing]` 且全文无 `[missing]:` 定义）在
+  markdown-rs 解析期就退化为普通 `Text` 字面量，不会产生 `ImageReference` 节点；因此走 `import` 时看不到
+  未解析引用节点（旧预览同口径显示字面文本）。`aimio-markdown::semantic` 的 `UnresolvedRef` 占位覆盖的是
+  模型层 `ImageRef`/`BlockKind::Image` 已有引用但 `DocMeta.definitions` 缺项的情形（测试需直接构造模型，
+  见 `tests/semantic_normalize.rs::missing_image_reference_is_unresolved_slot`），不要在解析测试里期待它。

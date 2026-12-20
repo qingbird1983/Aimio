@@ -1,0 +1,296 @@
+//! L4 出口场景自有类型（设备无关）：几何、颜色、字体规格、绘制原语、命中区、无障碍节点。
+//!
+//! 不依赖 cpui：app 的 `PaintBackend` 逐原语映射到 cpui 画布；M2 起由
+//! `LaidDoc + 视口 + UiState` 生成 `Scene`。
+
+use crate::semantic::image::{AssetId, MediaRequest};
+
+pub use crate::semantic::Align;
+
+/// 逻辑像素坐标。
+pub type Scalar = f32;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Point {
+    pub x: Scalar,
+    pub y: Scalar,
+}
+
+impl Point {
+    pub const fn new(x: Scalar, y: Scalar) -> Self {
+        Self { x, y }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Size {
+    pub width: Scalar,
+    pub height: Scalar,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Rect {
+    pub x: Scalar,
+    pub y: Scalar,
+    pub width: Scalar,
+    pub height: Scalar,
+}
+
+impl Rect {
+    pub const fn new(x: Scalar, y: Scalar, width: Scalar, height: Scalar) -> Self {
+        Self {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    pub fn right(&self) -> Scalar {
+        self.x + self.width
+    }
+
+    pub fn bottom(&self) -> Scalar {
+        self.y + self.height
+    }
+
+    pub fn contains(&self, point: Point) -> bool {
+        point.x >= self.x
+            && point.x <= self.right()
+            && point.y >= self.y
+            && point.y <= self.bottom()
+    }
+
+    pub fn intersect(&self, other: Rect) -> Option<Rect> {
+        let x0 = self.x.max(other.x);
+        let y0 = self.y.max(other.y);
+        let x1 = self.right().min(other.right());
+        let y1 = self.bottom().min(other.bottom());
+        (x1 > x0 && y1 > y0).then(|| Rect::new(x0, y0, x1 - x0, y1 - y0))
+    }
+}
+
+/// 线性 RGBA（0.0~1.0）；自有类型，不引用任何 UI 框架颜色。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Color {
+    pub r: f32,
+    pub g: f32,
+    pub b: f32,
+    pub a: f32,
+}
+
+impl Color {
+    pub const fn rgba(r: f32, g: f32, b: f32, a: f32) -> Self {
+        Self { r, g, b, a }
+    }
+
+    pub const fn rgb(r: f32, g: f32, b: f32) -> Self {
+        Self { r, g, b, a: 1.0 }
+    }
+}
+
+/// 字体角色：只表达语义角色，字体族/回退由适配器映射。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FontRole {
+    Body,
+    Heading(u8),
+    Code,
+    InlineCode,
+    Kbd,
+    Math,
+    Caption,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FontSpec {
+    pub role: FontRole,
+    pub size: f32,
+    pub weight: u16,
+    pub italic: bool,
+    pub monospace: bool,
+}
+
+impl FontSpec {
+    pub fn new(role: FontRole, size: f32) -> Self {
+        Self {
+            role,
+            size,
+            weight: 400,
+            italic: false,
+            monospace: false,
+        }
+    }
+}
+
+/// 字体度量（同一 `TextEngine` 适配器测量/绘制共用）。
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FontMetrics {
+    pub ascent: f32,
+    pub descent: f32,
+    pub line_gap: f32,
+}
+
+/// 绘制原语。
+#[derive(Clone, Debug, PartialEq)]
+pub enum DrawOp {
+    Text(TextOp),
+    Rect(RectOp),
+    Image(ImageOp),
+    Vector(VectorOp),
+    Icon(IconOp),
+    /// 带裁剪矩形的嵌套绘制组。
+    Clip {
+        rect: Rect,
+        ops: Vec<DrawOp>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextOp {
+    pub rect: Rect,
+    pub baseline: Scalar,
+    pub text: String,
+    pub font: FontSpec,
+    pub color: Color,
+    pub align: Align,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BorderSpec {
+    pub color: Color,
+    pub width: f32,
+}
+
+/// 填充/圆角/描边矩形（圆角矩形、分隔线、卡片背景共用）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RectOp {
+    pub rect: Rect,
+    pub fill: Option<Color>,
+    pub border: Option<BorderSpec>,
+    pub radius: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ImageOp {
+    pub rect: Rect,
+    pub asset: AssetId,
+    pub radius: f32,
+    pub clip: Option<Rect>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PathCommand {
+    MoveTo(Point),
+    LineTo(Point),
+    CubicTo(Point, Point, Point),
+    Close,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct VectorOp {
+    pub bounds: Rect,
+    pub commands: Vec<PathCommand>,
+    pub fill: Option<Color>,
+    pub stroke: Option<BorderSpec>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct IconOp {
+    pub rect: Rect,
+    pub name: String,
+    pub color: Color,
+}
+
+/// 命中区：矩形 + 类型化载荷（覆盖层只转发动作，不判语法）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct HitRegion {
+    pub rect: Rect,
+    pub payload: HitPayload,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HitPayload {
+    Link {
+        url: String,
+        title: Option<String>,
+    },
+    Footnote {
+        identifier: String,
+        number: Option<u32>,
+    },
+    Task {
+        scope: u64,
+        checked: bool,
+    },
+    ImageLightbox {
+        source: String,
+    },
+    CodeCopy,
+    CodeToggle,
+    TableCopy,
+    FrontmatterToggle,
+    ScrollRegion {
+        axis: ScrollAxis,
+    },
+    MediaRetry {
+        source: String,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ScrollAxis {
+    Horizontal,
+    Vertical,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum A11yRole {
+    Label,
+    Heading,
+    Image,
+    Button,
+    Link,
+    Checkbox,
+    List,
+    ListItem,
+    Table,
+    Cell,
+    Code,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct A11yNode {
+    pub role: A11yRole,
+    pub name: String,
+    pub rect: Rect,
+    pub children: Vec<A11yNode>,
+}
+
+/// 唯一面向 UI 的输出场景（核心 `DrawOp` 描述块外观；覆盖层只画自己的叠加物）。
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Scene {
+    pub ops: Vec<DrawOp>,
+    pub hits: Vec<HitRegion>,
+    pub a11y: Vec<A11yNode>,
+    pub media_requests: Vec<MediaRequest>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rect_intersection_and_hit_test() {
+        let rect = Rect::new(10.0, 20.0, 100.0, 40.0);
+        assert!(rect.contains(Point::new(50.0, 30.0)));
+        assert!(!rect.contains(Point::new(5.0, 30.0)));
+        assert_eq!(rect.right(), 110.0);
+        assert_eq!(rect.bottom(), 60.0);
+        let overlap = rect.intersect(Rect::new(60.0, 40.0, 100.0, 100.0)).unwrap();
+        assert_eq!(overlap, Rect::new(60.0, 40.0, 50.0, 20.0));
+        assert!(
+            rect.intersect(Rect::new(200.0, 200.0, 10.0, 10.0))
+                .is_none()
+        );
+    }
+}

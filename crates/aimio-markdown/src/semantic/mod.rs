@@ -1,0 +1,192 @@
+//! L1 语义归一（Phase-12 01 §3.1 / 02 §2）：`RichDoc + DocMeta` → `SemanticDoc`。
+//!
+//! 所有 Markdown/HTML 写法在此收敛为有限块族 + 行内语义节点 + 正交属性轴；
+//! `RawHtml`/`OBJECT_CHAR`/`HtmlBlock.raw` 等源形态不越过本层。不取颜色字号、不算坐标折行、
+//! 不解码/IO；源范围仍留在 `RichDoc`（M1 语义模型不含范围/ID，方便等价断言）。
+
+pub mod html;
+pub mod image;
+
+mod block;
+mod inline;
+
+use crate::document::RichDoc;
+use crate::document::callout::CalloutKind;
+use crate::document::meta::DocMeta;
+
+pub use image::{
+    AssetId, ImageFormat, ImageNode, ImageOrigin, ImagePresentation, ImageSizing, MediaAsset,
+    MediaFailure, MediaRequest, MediaState,
+};
+
+/// 块级/表格列对齐；块上 `None` 表示未显式指定（默认/继承）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Align {
+    Left,
+    Center,
+    Right,
+}
+
+/// 归一后的整篇语义文档。
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SemanticDoc {
+    pub blocks: Vec<SemanticBlock>,
+}
+
+/// 入口：`RichDoc` + 文档元信息 → `SemanticDoc`。
+pub fn normalize(doc: &RichDoc, meta: &DocMeta) -> SemanticDoc {
+    block::normalize(doc, meta)
+}
+
+/// 语义块：有限块族 + 对齐属性 + 行内内容 + 递归子块。
+#[derive(Clone, Debug, PartialEq)]
+pub struct SemanticBlock {
+    pub family: BlockFamily,
+    pub align: Option<Align>,
+    pub inlines: Vec<InlineNode>,
+    pub children: Vec<SemanticBlock>,
+}
+
+impl SemanticBlock {
+    pub fn new(family: BlockFamily) -> Self {
+        Self {
+            family,
+            align: None,
+            inlines: Vec::new(),
+            children: Vec::new(),
+        }
+    }
+}
+
+/// 块族（02 §2.1）：`HtmlBlock` 经 L1 拆为内部子块/行内，不直接进入本枚举。
+#[derive(Clone, Debug, PartialEq)]
+pub enum BlockFamily {
+    Paragraph,
+    Heading {
+        level: u8,
+    },
+    List {
+        ordered: bool,
+        start: Option<u32>,
+    },
+    ListItem {
+        checked: Option<bool>,
+    },
+    Blockquote,
+    Callout {
+        kind: CalloutKind,
+        title: Option<String>,
+    },
+    CodeBlock {
+        lang: Option<String>,
+        source: String,
+    },
+    MathBlock {
+        tex: String,
+    },
+    Diagram {
+        kind: DiagramKind,
+        source: String,
+    },
+    Table(TableData),
+    Frontmatter {
+        raw: String,
+    },
+    FootnoteDef {
+        identifier: String,
+        label: Option<String>,
+        number: Option<u32>,
+    },
+    /// 引用/图片定义：保留原文但不显示。
+    Definition {
+        raw: String,
+    },
+    ThematicBreak,
+    ImageBlock(ImageNode),
+    EmptyParagraph,
+    RawFallback {
+        raw: String,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DiagramKind {
+    Mermaid,
+}
+
+/// 统一表格节点：GFM 表格与 HTML `<table>` 同一语义。
+#[derive(Clone, Debug, PartialEq)]
+pub struct TableData {
+    pub rows: Vec<TableRow>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TableRow {
+    pub header: bool,
+    pub cells: Vec<TableCell>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TableCell {
+    /// 单元格内文字与图片（图片节点 `presentation = TableCell`）。
+    pub inlines: Vec<InlineNode>,
+    pub width: Option<ImageSizing>,
+    pub align: Option<Align>,
+}
+
+/// 行内语义节点（02 §2.2）：所有 Markdown/HTML 写法先归一到这些节点。
+#[derive(Clone, Debug, PartialEq)]
+pub enum InlineNode {
+    Text {
+        text: String,
+        style: TextStyle,
+    },
+    Link {
+        target: LinkTarget,
+        children: Vec<InlineNode>,
+    },
+    Image(ImageNode),
+    InlineCode {
+        text: String,
+    },
+    Math {
+        tex: String,
+    },
+    FootnoteRef {
+        identifier: String,
+        label: Option<String>,
+        number: Option<u32>,
+    },
+    Kbd {
+        children: Vec<InlineNode>,
+    },
+    Sub {
+        children: Vec<InlineNode>,
+    },
+    Sup {
+        children: Vec<InlineNode>,
+    },
+    Break {
+        hard: bool,
+    },
+    InlineUnknown {
+        raw: String,
+        fallback_text: String,
+    },
+}
+
+/// 文本样式令牌（粗/斜/删/高亮；颜色/代码/上下标走对应节点或 L2 样式）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct TextStyle {
+    pub bold: bool,
+    pub italic: bool,
+    pub delete: bool,
+    pub highlight: bool,
+}
+
+/// 链接目标：引用在 L1 解析；定义缺失保留未解析标识。
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum LinkTarget {
+    Url { url: String, title: Option<String> },
+    Unresolved { identifier: String },
+}

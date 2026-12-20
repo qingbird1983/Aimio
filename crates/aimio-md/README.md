@@ -1,5 +1,8 @@
 # aimio-md
 
+> 迁移期门面（Phase-12 M1，2026-12-21）：实现已迁入 `aimio-markdown::parse`，本 crate 仅重导出；
+> 调用方改经 `aimio-markdown` 后删除门面（ADR-0015）。
+
 Markdown → AST（块 / 行内 / 样式段）+ 原文偏移对照。Q-003 交付。
 
 ## 用途

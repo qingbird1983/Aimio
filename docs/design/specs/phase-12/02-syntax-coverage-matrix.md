@@ -1,6 +1,6 @@
 # Phase-12 语法覆盖矩阵与分类台账（目标口径）
 
-- 状态：评审中（2026-12-21 随 [后端分层设计](01-md-backend-layering.md) / [ADR-0015](../adr/ADR-0015-independent-markdown-core.md) 立项；实施时按此表逐项迁移/勾销，迁移完成后作为活台账维护）
+- 状态：活台账（2026-12-21 M0 评审通过定稿；M1 语义归一/等价矩阵已落地，见 §7）
 - 日期：2026-12-21
 - 关联：[ADR-0015](../adr/ADR-0015-independent-markdown-core.md) · [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md)（UI 零纯逻辑） · [后端分层设计](01-md-backend-layering.md) · [app 可独立后端清单](03-app-backend-extraction-inventory.md) · [Phase-12 设计稿](00-unified-markdown-base.md) · [roadmap](../../roadmap/00-roadmap.md) · [CHANGELOG](../../../../CHANGELOG.md)
 - 何时读：**新增/修复任何 Markdown、HTML、图片、链接、表格、代码、公式等显示前**——先在下表定位所属域与分组，在该分组的归一/渲染/排版/出口层实现并补等价测试；找不到分组先加台账行再实现。
@@ -65,7 +65,12 @@
 | 未知/失败 | 未知 HTML 标签、引用未定义/坏图/坏 SVG/远程失败/Mermaid 不支持类型 | `RawFallback`/`InlineUnknown`/`MediaState::{Failed,Unresolved}`/`Diagram::Fallback` | 统一占位与源码保底；不静默丢内容 |
 
 > 归一测试落点：`aimio-markdown::semantic` 模块单测（纯逻辑，构造/解析同源夹具）；额外加一条
-> 「同一段同宽同主题，等价写法产出的 `LaidDoc` 几何（块高/行盒/图片矩形）误差 ≤0.01px」断言。
+> 「同一段同宽同主题，等价写法产出的 `LaidDoc` 几何（块高/行盒/图片矩形）误差 ≤0.01px」断言（M2 起）。
+> **M1 证据（2026-12-21）**：`crates/aimio-markdown/tests/semantic_normalize.rs` 已覆盖上表粗/斜/删/高亮、
+> 行内代码/键帽/上下标、链接（引用/自动链接/HTML `<a>`/title）、图片 6+ 写法与链接包图、徽标链、硬换行
+> （双空格/反斜杠/`<br>`/`<br/>`/独占 `<br>`）、HTML 对齐（`div align`/`center`/`p style`/跨块继承）、标题
+> （`#` vs `<h1>`）、GFM/HTML 表格、任务列表、callout、frontmatter、脚注、公式、未知标签/脚本不泄漏；
+> 几何断言（`LaidDoc`）随 M2 排版核心落地补。
 
 ## 4. 图片域细分（示例：从「补徽标」改成「全覆盖图片类目」）
 
@@ -93,13 +98,13 @@
 | 远程独立块图/行内图 | origin=Remote，presentation=Block/Inline/Badge | 记录 `MediaRequest{url,px}`；先 `Pending` 占位 | 占位图标/alt(url)/加载·失败文案键（按角色 compact/block） | 占位按策略占槽；就绪注入真实宽高后按块失效重排 | `PaintBackend` 画位图缓存/占位；覆盖层只转发重试/放大/下载触发 | 基线已过（`remote_image_cache_injection_replaces_placeholder`、`diagrams_images`）；统一占位样式随 M3 收口 |
 | 本地/data 块图与行内图 | origin=Local/Data，presentation=Block/Inline/Badge | data URL 直接分类；本地路径解析 base_path；无源→`Missing` | 同图圆角/阴影；行内无题注 | 独占→`Block` 居中；段落内→`InlineFlow` 原子盒，垂直居中，无题注 | `ImageOp`/`ImageLightbox`（源可选）；解码像素按 `px` 缓存 | 基线已过（W2/W3 双路径截图、`IMAGE` 语料、解码测试） |
 | 带链接图片 | 任意 origin/format + `link=Some(url)` | `Image.link` 属性；links 索引解析 URL/锚点 | 图片外观与无链接同源；悬停/聚焦下划线或外框由核心 Link 状态给 | 与普通块图/行内图共用同一布局，不因 `link` 分叉 | `HitRegion::Link` 覆盖图片矩形；`A11yNode::Link`+图片名；点击由覆盖层转发 | 基线已过（链接悬停/下划线 W3、标题图点击）；需补统一 `Image.link` 等价测试 |
-| 链接包图/行内徽标链 | presentation=BadgeChain（段落内连续图/链接包图/裸 `<img>`，中间仅空白/软换行/非图标签） | 连续 `Image` 节点保留语义顺序；非图 HTML 标签不再产生可见文本占位 | 无题注；徽标小图圆角封顶（按短边比例既有策略）；链接态共用 | **唯一 `InlineFlow`**：连续图片原子盒同一行横向排、行宽换行、行内垂直居中、整行居中（对齐继承块对齐），非空可见文字/公式才打断 | 每个图 `ImageOp`+可选 `HitRegion::Link`+`A11yNode::Image/Link`；无单独图片层 | 基线已过（`consecutive_inline_images_flow_and_wrap`、`raw_html_anchor_images_flow_without_text_splits`、`base_badge_rows_flow_like_legacy`）；M3 并入统一 InlineFlow 后再复验 |
-| 引用式/定义式图片 | `![alt][ref]` / 引用定义；定义缺失 | L1 查 `DocMeta.definitions`；命中原图属性；缺失→`UnresolvedRef` | 缺失走统一占位/回退链接文案 | 占位尺寸按呈现角色；不输出第二套「未知图」排版 | `A11yNode` 标注未解析；可重试/源码保留 | 基线已过（W2 引用图解析）；缺等价归一测试随 M1 补 |
+| 链接包图/行内徽标链 | presentation=BadgeChain（段落内连续图/链接包图/裸 `<img>`，中间仅空白/软换行/非图标签） | 连续 `Image` 节点保留语义顺序；非图 HTML 标签不再产生可见文本占位 | 无题注；徽标小图圆角封顶（按短边比例既有策略）；链接态共用 | **唯一 `InlineFlow`**：连续图片原子盒同一行横向排、行宽换行、行内垂直居中、整行居中（对齐继承块对齐），非空可见文字/公式才打断 | 每个图 `ImageOp`+可选 `HitRegion::Link`+`A11yNode::Image/Link`；无单独图片层 | 基线已过（`consecutive_inline_images_flow_and_wrap`、`raw_html_anchor_images_flow_without_text_splits`、`base_badge_rows_flow_like_legacy`）；M1 归一等价已过（`consecutive_inline_images_derive_badge_chain_presentation`）；M3 并入统一 InlineFlow 后再复验 |
+| 引用式/定义式图片 | `![alt][ref]` / 引用定义；定义缺失 | L1 查 `DocMeta.definitions`；命中原图属性；缺失→`UnresolvedRef` | 缺失走统一占位/回退链接文案 | 占位尺寸按呈现角色；不输出第二套「未知图」排版 | `A11yNode` 标注未解析；可重试/源码保留 | 基线已过（W2 引用图解析）；M1 已补引用图等价（`block_image_spellings_normalize_to_same_semantic`）与模型层未解析引用占位测试（`missing_image_reference_is_unresolved_slot`；CommonMark 未定义引用在解析期退化为字面文本，不产生 ImageReference 节点，见 P-047） |
 | SVG 图（本地/远程/data） | format=SvgVector | 矢量资源分类；保持固有 viewBox/尺寸；不按位图像素上限粗缩放 | 矢量/圆角裁剪令牌同图角色 | 尺寸按同一 `ImageSizing`；行内/块/徽标同流规则 | 适配器光栅化/矢量绘制到 `ImageOp`（`PaintBackend` 内部）；lightbox 可重绘 | 基线已过（Q-165 SVG 子集、emoji/shields 徽标、圆角）；M2/M3 迁入端口与测试 |
 | GIF 动图 | format=GifAnimation | 首帧尺寸作固有尺寸；标注动画资源；`still` 参数 | 缩略/静态只取首帧；圆角同图 | 首帧尺寸参与排版；动画帧变化不重排 | 阅读适配器帧推进绘制；缩略/静帧不播；lightbox 可播 | 基线已过（Q-165 GIF 解码、缩略静态）；M3 归入媒体状态/绘制契约 |
-| HTML `<picture>/<source>` | HTML `<picture>` 选源（亮暗/媒体） | L1 选有效 `<source srcset>`/`<img>` 归为 `Image`（格式/链接/尺寸同表） | 与同源图片同 | 与同源图片同流/块策略 | 同 `ImageOp` | 基线已过（W2/W4 `picture` 支持测试）；补等价归一 |
+| HTML `<picture>/<source>` | HTML `<picture>` 选源（亮暗/媒体） | L1 选有效 `<source srcset>`/`<img>` 归为 `Image`（格式/链接/尺寸同表） | 与同源图片同 | 与同源图片同流/块策略 | 同 `ImageOp` | 基线已过（W2/W4 `picture` 支持测试）；M1 无亮暗环境取 `<img>` 源、与裸 `<img>` 等价已测（`block_image_spellings_normalize_to_same_semantic`）；亮暗选源随 L2 环境扩轴 |
 | HTML 表格单元格图 | presentation=TableCell；位于 `<td>/<th>` 图片 | 单元格 `images` 与文本同节点；宽度 px/% 属性保留 | 无题注；圆角同图角色 | 表格列宽/行高由表格布局统一：单元格图片在文字前竖直排，宽按列宽/百分比计算，撑高该行 | `ImageOp` 在表格裁剪/滚动区内；lightbox 可选 | 基线已过（`html_table` 单测 / W5 表格图）；迁入核心表格策略 |
-| 未知/失败/缺图占位 | 任意 origin/format + `Failed`/`Missing`/`Unresolved` | L1/L3 产出统一 `MediaState` 与原因码（坏 SVG/解码失败/无文件/未定义引用/远程错误） | 统一占位组件族：`BadgeChain/Inline` 紧凑占位 vs `Block` 卡片占位；文案键+alt(url)+原因 | 占位仍作为流/块内一个原子槽位，参与换行/居中/撑高，不产生空行或散落 alt 文本 | `DrawOp` 占位 + `HitRegion::MediaRetry?` + `A11yNode`；不因失败另起排版 | 基线部分（`remote_image_cache` 占位、坏 SVG 文案）；M3 统一 compact/block 占位并补截图/几何测试 |
+| 未知/失败/缺图占位 | 任意 origin/format + `Failed`/`Missing`/`Unresolved` | L1/L3 产出统一 `MediaState` 与原因码（坏 SVG/解码失败/无文件/未定义引用/远程错误） | 统一占位组件族：`BadgeChain/Inline` 紧凑占位 vs `Block` 卡片占位；文案键+alt(url)+原因 | 占位仍作为流/块内一个原子槽位，参与换行/居中/撑高，不产生空行或散落 alt 文本 | `DrawOp` 占位 + `HitRegion::MediaRetry?` + `A11yNode`；不因失败另起排版 | 基线部分（`remote_image_cache` 占位、坏 SVG 文案）；M1 状态模型已备（`MediaState::{Pending,Ready,Failed,Missing,UnresolvedRef}`，`empty_image_source_is_missing_slot`）；M3 统一 compact/block 占位并补截图/几何测试 |
 | 未知/非图片语法中的图 | 不在本表组合内（如未知 HTML 内嵌图） | 归 `RawFallback`/`InlineUnknown`，保留可读文本/源码；能识别为 `img` 的按对应 origin/presentation 归一 | 显式 fallback 样式 | 源码框/占位按显示参数（编辑态） | 源码保留/无障碍文本 | 待迁 M1/M3：先归一再评估是否新增轴，不直接写分支 |
 
 ### 4.3 图片域统一实现要求
@@ -115,20 +120,20 @@
 
 | 域 | 分组（子类目） | L1 归一（语义节点/属性） | L2 渲染策略 | L3 排版/流策略 | L4 出口/适配 | 当前状态/缺口 |
 |---|---|---|---|---|---|---|
-| **行内文本与样式** | 正文、粗/斜/删/高亮、行内代码、上下标/键帽、Unicode 断行/Emoji/组合字符、空白折叠 | `Text`+style tokens + `InlineCode/Kbd/Sub/Sup`；分段 run 合并；源位置映射 | 主题调色板/字体角色/字重/代码背景/高亮色 | 唯一 `InlineFlow` 行盒/折行/基线/对齐/可选字符映射；Unicode 断行策略唯一 | `TextOp` + `Span`/编辑源映射 + `A11y` | 基线已过（W2 四语料/W3 缩略/编辑字体对齐）；M2 迁入核心，删两套折行 |
+| **行内文本与样式** | 正文、粗/斜/删/高亮、行内代码、上下标/键帽、Unicode 断行/Emoji/组合字符、空白折叠 | `Text`+style tokens + `InlineCode/Kbd/Sub/Sup`；分段 run 合并；源位置映射 | 主题调色板/字体角色/字重/代码背景/高亮色 | 唯一 `InlineFlow` 行盒/折行/基线/对齐/可选字符映射；Unicode 断行策略唯一 | `TextOp` + `Span`/编辑源映射 + `A11y` | 基线已过（W2 四语料/W3 缩略/编辑字体对齐）；M1 归一/等价已过（`semantic_normalize.rs` 样式/代码/键帽/上下标）；源位置映射与 M2 迁入核心时补，删两套折行 |
 | **链接与锚点** | 行内链接/引用式/自动链接/HTML `<a>`、文档内锚点、可打开协议、悬停下划线/焦点、链接包图片 | `Link{url,title,label,range}` 唯一节点/属性；引用解析在 L1；锚点归一 | 链接颜色/下划线/焦点态令牌 | L3 只算文字/内联盒几何与命中矩形（含图片命中） | `HitRegion::Link`+`A11yNode::Link`；覆盖层转发打开动作并画悬停态（几何由核心给） | 基线已过（W2 链接点击/脚注、W3 hover 下划线）；补 HTML `<a>` 与 Markdown 等价归一 |
-| **段落/对齐/换行** | 段落、空段/空行、软/硬换行、HTML align 传播（含跨块）、块间距 | `Paragraph`+`align`；`Break{hard}`；空段规范化语义 | 文字/段落样式令牌 | 唯一 `InlineFlow` 对齐/折行/行高；块间距统一规则（相邻合并） | `TextOp`/块盒；无 UI 对齐计算 | 基线已过（W2 对齐/空行/`<br>` 修复）；M1 归一对齐与 `<br>` 等价测试 |
+| **段落/对齐/换行** | 段落、空段/空行、软/硬换行、HTML align 传播（含跨块）、块间距 | `Paragraph`+`align`；`Break{hard}`；空段规范化语义 | 文字/段落样式令牌 | 唯一 `InlineFlow` 对齐/折行/行高；块间距统一规则（相邻合并） | `TextOp`/块盒；无 UI 对齐计算 | 基线已过（W2 对齐/空行/`<br>` 修复）；M1 归一等价已过（`hard_break_spellings_normalize_to_same_node`、`html_align_spellings_normalize_to_same_align`） |
 | **列表/任务/引用/Callout** | 无序/有序/嵌套/起始号、任务框（未/已/锁定只读）、引用嵌套、GitHub callout 四类+标题折叠、HTML 列表/引用 | `List`/`ListItem{checked}`/`Blockquote`/`Callout{kind}` 递归语义；任务范围/源偏移 | 标记/序号/任务框/callout 图标/边框与头样式令牌 | 容器缩进/标记对齐/列表项间距/callout 卡片内边距与嵌套排版唯一 | 任务 `HitRegion::Task`、callout 头按钮 `Action`、无障碍角色；不重画卡片 | 基线已过（W2 列表/任务/callout/嵌套、W3 按钮 hover）；M2 统一容器布局 |
 | **代码块/行内代码** | 围栏/缩进/语言标识、语法高亮、软折行/不折行+行号、横滚区、复制/折行胶囊、缩略行数预算 | `CodeBlock{lang}` 语义；高亮 token 化（语言表在 L2 子域），不可高亮回退纯文本 | 代码卡头/背景/边框/行号/胶囊/高亮主题令牌 | L3 行号列/折行/横滚 `ScrollRegion`/裁剪/复制按钮几何/缩略预算 | `TextOp`/`RectOp`/`HitRegion::CodeToggle|Copy`+`ScrollRegion`；覆盖层只转发/画悬停 | 基线已过（W1/W2 代码卡双路径、W3 横滚/胶囊）；旧 `preview/code` 高亮迁 L2 |
 | **公式** | 行内公式/块公式、TeX 子集/失败回退、公式盒基线/撑高/表格内公式 | `InlineMath{tex}`/`MathBlock{tex}`；解析/布局归 L1/L3 子模块 | TeX 颜色/字号/字体角色令牌（KaTeX 字形/资产） | 公式盒固有宽高、行内基线对齐、失败源码回退占位、表格撑高 | `DrawOp::Vector/Text` 或公式盒路径 + `A11yNode::Image("formula:…")`；不交由 UI 排 TeX | 基线已过（W2/W3 公式双路径、W4 表格公式）；M2 迁入核心 |
 | **图表/Mermaid** | Mermaid 各图类型（flowchart/class/state/er/sequence…）、图布局与失败回退、主题亮暗 | `Diagram{kind,source}`；不支持类型→`Fallback`（源码框） | 图表调色板/线宽/圆角/文字样式令牌 | 图布局自有坐标/路径/裁剪/宽高撑高；失败回退源码块 | `DrawOp::VectorPath`/外部布局缓存 + `A11yNode::Image("mermaid:…")`；覆盖层只显示/缩放 | 基线已过（W2/W3 图表截图）；M2 将 mermaid 布局/绘制数据迁入 core |
 | **表格** | GFM 表格（列对齐、列宽权重/铺满/横滚）、HTML `<table>`（thead/th/td、width px/%/样式、单元格图文/`<br>`/kbd/公式）、宽表横滚、复制 | `Table{rows,cells,align,width,images}` 统一节点；HTML/GFM 同语义 | 表头/线/底色/边框/复制按钮样式令牌 | 唯一列宽算法/行高/单元格对齐/单元格内图文/横向 `ScrollRegion`/裁剪 | `TextOp`/`ImageOp`/`RectOp`/`HitRegion::TableCopy`/`ScrollRegion`+`A11yNode` | 基线已过（W2 表格截图、W3 对照、W4/W5 宽表/HTML 表）；M2 合入核心表格策略 |
-| **HTML 块/内联** | 块级/内联 HTML 子集（div/p/center 对齐、a、img/picture、br、kbd/sub/sup、table、hr、b/strong/em/code）、未知标签/注释/脚本样式过滤 | 同一 HTML 解析器在 L1 输出语义块/行内节点与 align/link/image 属性；`script/style` 丢弃；未知→fallback；不再保留 `HtmlBlock.raw` 到 L2 | 沿用语义节点样式（不再有独立 HTML 样式表） | 同语义节点共用 L3 InlineFlow/BlockFlow/表格/图片策略；`<br>`/对齐按等价表 | 同语义节点出口（无 HTML 特判 UI 绘制） | 基线已过（W2 HTML 表格/图片混排、ArcMD/cc-haha 徽标）；M1 将 preview/html 纯解析迁入 L1，删 `layout_mixed_paragraph` |
+| **HTML 块/内联** | 块级/内联 HTML 子集（div/p/center 对齐、a、img/picture、br、kbd/sub/sup、table、hr、b/strong/em/code）、未知标签/注释/脚本样式过滤 | 同一 HTML 解析器在 L1 输出语义块/行内节点与 align/link/image 属性；`script/style` 丢弃；未知标签保留内容不漏字形；不再保留 `HtmlBlock.raw` 到 L2 | 沿用语义节点样式（不再有独立 HTML 样式表） | 同语义节点共用 L3 InlineFlow/BlockFlow/表格/图片策略；`<br>`/对齐按等价表 | 同语义节点出口（无 HTML 特判 UI 绘制） | 基线已过（W2 HTML 表格/图片混排、ArcMD/cc-haha 徽标）；M1 已把 `preview/html` 纯解析迁入 `semantic/html/` 并完成归一（`html_table_cell_image_...`、`unknown_tags_and_scripts_...`、`block_image_spellings_...`）；app 旧路径随 M2/M3 切换，删 `layout_mixed_paragraph` |
 | **Frontmatter** | YAML frontmatter 摘要/折叠/展开键值、缩略略读、编辑态源码框 | `Frontmatter{raw, fields}` 语义；解析/摘要归一 | 键/值/标签样式、折叠图标/按钮令牌 | 折叠摘要行高/展开卡片/缩略 `still` 摘要行高（`ceil(ascent+descent)`） | `DrawOp` 卡片/文本、`HitRegion::FrontmatterToggle`+`A11y` | 基线已过（W2/W3 frontmatter 双路径、`still` 修正）；M2 迁入核心 |
 | **脚注/定义** | 脚注引用上标、脚注定义块（编号+回链）、引用/图片定义隐藏、跳转/回链 | `FootnoteRef`/`FootnoteDef{id}`/`Definition`（不显示）；编号/回链/定义表 L1 归一 | 上标样式/回链图标/分隔令牌 | 上标宽度/基线、定义块编号缩进、跳转目标/锚点几何；回链命中 | `HitRegion::Footnote` + 锚点；覆盖层跳转/高亮 | 基线已过（W2 脚注跳转/双路径、W3 翻译/缩略）；M1 编号/索引迁核心 |
 | **编辑显示态/源码标记** | 默认隐藏标记渲染外观、设置「显示 Markdown 标记」、复杂块源码框+预览/直接编辑（代码/表格/公式/Mermaid/HTML/frontmatter/图片）、光标/选区/IME 位置 | 显示参数进入 `RenderEnv/TypesetEnv`；源标记与源码范围在 L1 保留映射；复杂块显示态为同块族变体 | 标记次要色/源码框样式/编辑显示态样式令牌 | 同一 L3 按显示态变体测量/排版；块高变化下方下移；光标/选区/IME 由查询几何提供 | `UiState` 参数 + `Scene` 查询；覆盖层只画光标/选区/IME/菜单叠加物 | 基线：W2/W3 阅读显示态已过；W4 编辑收编在核心上落地，不在旧 `md_base` 扩分支 |
 | **无障碍与交互区** | 所有叶/块/控件的 Role、名称、矩形；链接/脚注/任务/图片放大/代码 pill/表格复制/横滚/frontmatter/媒体重试；悬停/聚焦/复制状态 | L4 从语义节点、类型化 `HitRegion` 与查询几何统一生成；角色枚举来自核心 | 控件外观/状态色/图标令牌（L2/L3） | 命中矩形/裁剪/滚动偏移/按钮几何随 L3 输出 | `A11yNode`/`HitRegion` 适配到 cpui/accesskit；覆盖层转发事件并画悬停/焦点（用核心几何） | 基线已过（W2/W3 无障碍/交互回归）；M2/M4 将覆盖层零散 hit 判断迁入 L4，删 app 侧语法分支 |
-| **未知/兜底/错误** | 未支持语法、未知 HTML、坏 SVG/图、远程失败、坏 Mermaid/公式、坏代码语言、空/坏文档 | `RawFallback`/`UnknownFallback`/`Fallback`/`MediaState` 统一原因码；保留原文/可读文本与源范围 | 统一错误/占位/源码样式令牌 | 统一占位槽/源码框/回退段落几何；不丢块高与可访问名 | 统一 `DrawOp` 占位/源码 + `A11y` + 可选重试/复制 | 基线部分（各块各自 fallback）；M1~M4 收口为显式 fallback 类别并补测试 |
+| **未知/兜底/错误** | 未支持语法、未知 HTML、坏 SVG/图、远程失败、坏 Mermaid/公式、坏代码语言、空/坏文档 | `RawFallback`/`UnknownFallback`/`Fallback`/`MediaState` 统一原因码；保留原文/可读文本与源范围 | 统一错误/占位/源码样式令牌 | 统一占位槽/源码框/回退段落几何；不丢块高与可访问名 | 统一 `DrawOp` 占位/源码 + `A11y` + 可选重试/复制 | 基线部分（各块各自 fallback）；M1 块族 `RawFallback`/`EmptyParagraph`/`InlineUnknown` 与 `MediaState` 已入语义模型；M2~M4 收口为显式 fallback 类别并补测试 |
 
 ## 6. 新增/修复覆盖的标准流程（防「改一个漏三个」）
 
@@ -155,7 +160,7 @@
 
 | 批次 | 本表相关交付 | 完成判定 |
 |---|---|---|
-| M1 | 语义节点/块族/属性轴落地；§3 等价表测试；§4 图片分类/媒体状态/需求端口；HTML 纯解析迁 L1 | 核心 crate 依赖守卫通过；§3 各行归一测试通过；旧路径行为零变化（尚未切换） |
+| M1 ✅ 2026-12-21 | 语义节点/块族/属性轴落地；§3 等价表测试；§4 图片分类/媒体状态/需求端口；HTML 纯解析迁 L1 | 已达成：`crates/aimio-markdown` 依赖守卫通过（`tests/dependency_guard.rs` + `cargo tree` 无 cpui/aimio-app）；`tests/semantic_normalize.rs` 22 条全覆盖 §3 各行；旧 crate 测试经门面全过、app/translate 未改（零行为变化）；记录见 [01 §10](01-md-backend-layering.md)。待 M2 补：`LaidDoc` 几何断言、源位置映射、亮暗 `<picture>` 源轴 |
 | M2 | L2 渲染/L3 统一 `InlineFlow`/`BlockFlow`/表格/图片/代码/公式/图表/列表/frontmatter 迁核心；app 端口适配；`md_base` 变薄门面 | W2/W3 双路径截图、行为、性能门禁全绿；核心无 `preview`/cpui 引用 |
 | M3 | 图片/徽标/HTML 混排入口收口（§4 全表）；删除 `layout_paragraph_with_images`/`layout_mixed_paragraph`/`layout_html` 独立分组；占位统一；补齐 §4/§5 标注缺口的等价与截图测试（含真实 ArcMD/cc-haha README） | §4.2 各行状态有证据；只剩一个图片流/块策略；ArcMD/cc-haha 顶部徽章/下载图与旧路径零可见差异；无 `RawHtml`/`OBJECT_CHAR` 越过 L1 |
 | M4（W4/W5） | 显示态/编辑接入核心；删旧 `preview`/`md_base` 残片与临时双轨；结构守卫固化本表禁止清单；更新架构/AGENTS/roadmap | W4 验收 + 全仓仅一套排版绘制；守卫 CI 绿；文档与矩阵同步 |
