@@ -137,7 +137,7 @@ pub(crate) fn render(
     let fonts = ui.font_system().clone();
     let options = DisplayOptions::default();
     let condition = RowCondition {
-        display: DisplayKey::new(style.content_width.max(1.0), &style, options),
+        display: md_base::display_key(style.content_width.max(1.0), &style, options),
         scale_bits: ui.scale_factor().to_bits(),
         base: base.to_path_buf(),
     };

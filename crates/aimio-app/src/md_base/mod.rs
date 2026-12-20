@@ -1,44 +1,48 @@
-//! 统一 Markdown 排版基座（Phase-12，ADR-0014）。
+//! 统一 Markdown 排版基座（Phase-12 M2b：薄门面）。
 //!
-//! 唯一基座：统一文档/块视图（`aimio-richtext::RichDoc`）→ 排版 → 整页方框流
-//! `LaidDoc`（每块 `LaidBlock`：高度/绘制项/可选中文字/字符↔模型映射/锚点/滚动区）
-//! → 唯一绘制与几何查询。阅读、翻译回填、编辑、缩略图卡片只做基座上的覆盖层。
-//!
-//! 当前为 **W0 垂直切片**：段落/标题/列表/表格/代码/公式/图片占位等块可排版、命中、
-//! 取光标矩形并产出绘制项；尚未接入阅读/翻译/编辑/缩略图用户路径（W1 影子对比起接入）。
-//! 禁止模式层自行计算坐标/行盒/折行/列宽/块间距（设计稿 §3.4）。
+//! 唯一排版核心（InlineFlow/BlockFlow/各块族/缓存/查询数据）已迁 `aimio_markdown::typeset`；
+//! 本模块只保留 app 适配层：`LayoutCache` 端口适配（cpui 文本测量 / 媒体缓存解码 / 文案）、
+//! cpui 画布绘制映射与查询（M2c 收口为 Scene/核心查询）；W2/W3 覆盖层调用面不变。
 
-#![allow(dead_code, unused_imports)] // TODO(ADR-0014): W1 起接入阅读/翻译/编辑/缩略图后移除。
+#![allow(dead_code, unused_imports)]
 
-mod blocks;
-mod blocks_table;
 mod cache;
-mod cache_estimate;
-mod code;
-mod html;
-mod html_table;
-mod images;
-mod inline;
-pub(crate) mod inline_html;
-mod inline_query;
-mod inline_spans;
-mod layout;
-mod math_inline;
-mod math_inline_source;
 mod paint;
 pub(crate) mod query;
-mod scroll_clip;
 #[cfg(test)]
 mod shadow_tests;
 #[cfg(test)]
 mod tests;
-mod types;
+pub(crate) mod types;
 
-pub(crate) use blocks::row_spacing;
-pub(crate) use cache::LayoutCache;
-pub(crate) use layout::layout_doc;
-pub(crate) use paint::paint_doc;
-pub(crate) use types::{
-    ActionKind, BlockUiState, DisplayKey, DisplayOptions, Hit, Item, LaidBlock, LaidDoc, LaidLine,
-    LeafBox, MarkVisibility, ModelMap, ScrollRegion, Span, UiState,
+pub(crate) use aimio_markdown::typeset::inline_html;
+pub(crate) use aimio_markdown::typeset::{
+    ActionKind, DisplayKey, DisplayOptions, Item, LaidDoc, UiState, row_spacing,
 };
+
+pub(crate) use cache::LayoutCache;
+pub(crate) use paint::paint_doc;
+
+use crate::preview::document_theme::ReadingStyle;
+
+/// 整篇排版（一次性创建缓存；测试/一次性场景用）。
+pub(crate) fn layout_doc(
+    doc: &aimio_richtext::RichDoc,
+    style: &ReadingStyle,
+    fonts: &cpui::FontSystem,
+    width: f32,
+    options: DisplayOptions,
+) -> LaidDoc {
+    LayoutCache::default().layout(doc, style, fonts, width, options)
+}
+
+/// 阅读偏好键（`DisplayKey`）：app `ReadingStyle` → 核心 `RenderStyle`。
+pub(crate) fn display_key(width: f32, style: &ReadingStyle, options: DisplayOptions) -> DisplayKey {
+    let style = cache::render_style(style);
+    DisplayKey::new(width, &style, options)
+}
+
+/// cpui 颜色 → 核心颜色（覆盖层/测试比较 Item 颜色用）。
+pub(crate) fn core_color(color: cpui::Color) -> aimio_markdown::scene::Color {
+    cache::to_core_color(color)
+}

@@ -115,13 +115,14 @@ pub enum FontRole {
     Caption,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FontSpec {
     pub role: FontRole,
     pub size: f32,
     pub weight: u16,
     pub italic: bool,
     pub monospace: bool,
+    pub tabular_nums: bool,
 }
 
 impl FontSpec {
@@ -132,7 +133,37 @@ impl FontSpec {
             weight: 400,
             italic: false,
             monospace: false,
+            tabular_nums: false,
         }
+    }
+
+    /// 正文界面字体（等价旧 `Font::ui(size)`）。
+    pub fn ui(size: f32) -> Self {
+        Self::new(FontRole::Body, size)
+    }
+
+    /// 等宽字体（等价旧 `Font::mono(size)`）。
+    pub fn mono(size: f32) -> Self {
+        Self {
+            role: FontRole::Code,
+            monospace: true,
+            ..Self::new(FontRole::Code, size)
+        }
+    }
+
+    pub fn weight(mut self, weight: u16) -> Self {
+        self.weight = weight;
+        self
+    }
+
+    pub fn italic(mut self) -> Self {
+        self.italic = true;
+        self
+    }
+
+    pub fn tabular_nums(mut self) -> Self {
+        self.tabular_nums = true;
+        self
     }
 }
 
@@ -142,6 +173,52 @@ pub struct FontMetrics {
     pub ascent: f32,
     pub descent: f32,
     pub line_gap: f32,
+    pub x_height: f32,
+    pub cap_height: f32,
+    pub cell: f32,
+}
+
+/// 四角圆角半径（设备无关；app 映射到 cpui `Corners`）。
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Corners {
+    pub top_left: f32,
+    pub top_right: f32,
+    pub bottom_right: f32,
+    pub bottom_left: f32,
+}
+
+impl Corners {
+    pub const fn all(radius: f32) -> Self {
+        Self {
+            top_left: radius,
+            top_right: radius,
+            bottom_right: radius,
+            bottom_left: radius,
+        }
+    }
+
+    pub fn max(self) -> f32 {
+        self.top_left
+            .max(self.top_right)
+            .max(self.bottom_right)
+            .max(self.bottom_left)
+    }
+}
+
+/// 语义图标名（核心只表达语义；app 映射到 cpui `IconName`）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum IconName {
+    ChevronDown,
+    ChevronRight,
+    Check,
+    Copy,
+    ArrowLeftRight,
+    Text,
+    Info,
+    Lightbulb,
+    Alert,
+    Warning,
+    Stop,
 }
 
 /// 绘制原语。

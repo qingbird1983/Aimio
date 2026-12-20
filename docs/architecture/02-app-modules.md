@@ -9,7 +9,7 @@
 ## 定位与职责
 
 `aimio-app` 是全仓唯一接触 cpui 的 crate，只做窗口、组件组装与界面编排；逻辑行为在零 UI 依赖的逻辑 crate
-（Phase-12 M1/M2a 起 Markdown 后端总 crate `aimio-markdown`（`parse`/`document`/`semantic`/`render`/`scene`/`ports`），旧
+（Phase-12 M1/M2a/M2b 起 Markdown 后端总 crate `aimio-markdown`（`parse`/`document`/`semantic`/`render`/`typeset`/`scene`/`ports`），旧
 `aimio-md` / `aimio-richtext` 为迁移期重导出门面；另 `aimio-translate` / `aimio-config` / `aimio-i18n` / `aimio-update`）。
 
 本篇规定 **crate 内部**的目录分区与新增文件落位规则，解决 54 个 `.rs` 平铺在 `src/` 下、
@@ -270,7 +270,7 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
 
 ## 与其他模块的关系
 
-- 依赖：`aimio-markdown`（Phase-12 M1 总后端：`parse`/`document` 已迁入，`semantic`/`scene`/`ports` 先立骨架；旧 `aimio-md`/`aimio-richtext` 为迁移期门面）、`aimio-translate`（切分/缓存/provider）、`aimio-config`（配置）、界面文案（`.ftl`）与 cpui；cpui 只在本 crate。
+- 依赖：`aimio-markdown`（Phase-12 总后端：`parse`/`document`/`semantic`/`render`/`typeset` 已迁入，`scene`/`ports` 已用；app `md_base` 仅余端口适配/绘制映射/暂留查询；旧 `aimio-md`/`aimio-richtext` 为迁移期门面）、`aimio-translate`（切分/缓存/provider）、`aimio-config`（配置）、界面文案（`.ftl`）与 cpui；cpui 只在本 crate。
 - 新 crate 边界：Phase-12 ADR-0015/0016 起允许独立逻辑 crate 收拢后端（`aimio-markdown` 已落；app 内其它纯逻辑按 `docs/design/specs/phase-12/03-app-backend-extraction-inventory.md` 排期分批下沉）。
 
 ## 风险与待决

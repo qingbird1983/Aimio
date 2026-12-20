@@ -13,10 +13,9 @@ use crate::preview::document_theme::ReadingStyle;
 use crate::preview::inline_text;
 use crate::preview::md_view::{LinkClick, click_link, render_block};
 
-/// 正文引用点击 → 跳脚注定义的内部 URL 前缀。
-pub(crate) const FOOTNOTE_DEF_PREFIX: &str = "aimio://footnote/def/";
-/// 脚注 `↩` 回链点击 → 跳对应引用处的内部 URL 前缀；后接 `<number>/<index>`，index 从 0 起。
-pub(crate) const FOOTNOTE_REF_PREFIX: &str = "aimio://footnote/ref/";
+pub(crate) use aimio_markdown::typeset::footnote::{
+    FOOTNOTE_DEF_PREFIX, FOOTNOTE_REF_PREFIX, superscript,
+};
 
 struct Entry {
     /// 规范化后的标识符（小写 + 空白折叠）：查询时只 normalize 查询词一次，不再对
@@ -104,16 +103,6 @@ impl FootnoteIndex {
     fn entry(&self, number: u32) -> Option<&Entry> {
         self.entries.iter().find(|entry| entry.number == number)
     }
-}
-
-/// 上标数字（Unicode 上标字符拼接，支持多位数；行内公式源码层沿用）。
-pub(crate) fn superscript(number: u32) -> String {
-    const DIGITS: [char; 10] = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
-    number
-        .to_string()
-        .chars()
-        .map(|ch| DIGITS[ch.to_digit(10).unwrap_or(0) as usize])
-        .collect()
 }
 
 fn normalize(identifier: &str) -> String {

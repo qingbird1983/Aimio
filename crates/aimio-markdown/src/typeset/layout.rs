@@ -6,12 +6,15 @@
 
 use std::cell::RefCell;
 
-use aimio_richtext::meta::DocMeta;
-use aimio_richtext::{Align, Block, BlockId, BlockKind, PlacePath, RichDoc, RichText};
-use cpui::{Color, Font, FontSystem, FontWeight, Rect};
+use crate::document::meta::DocMeta;
+use crate::document::{Block, BlockId, BlockKind, PlacePath, RichDoc, RichText};
+use crate::ports::{Localizer, MediaProvider, TextEngine};
+use crate::render::highlight::HighlightCache;
+use crate::render::typography::Typography;
+use crate::scene::{Align, Color, FontSpec as Font, Rect};
 
-use crate::preview::document_theme::ReadingStyle;
-use crate::preview::typography::Typography;
+use super::style::RenderStyle;
+use super::text::TextEngineExt;
 
 use super::blocks::{
     layout_callout, layout_fallback_source, layout_frontmatter_summary, layout_math, layout_mermaid,
@@ -25,32 +28,27 @@ use super::inline::{self, InlineLayout, Leaf};
 use super::inline_query;
 use super::types::{DisplayOptions, Item, LaidBlock, LaidDoc, LaidLine, ScrollRegion, Span};
 
-pub(crate) fn layout_doc(
+pub fn layout_doc(
     doc: &RichDoc,
-    style: &ReadingStyle,
-    fonts: &FontSystem,
-    width: f32,
-    options: DisplayOptions,
+    env: &super::LayoutEnv<'_>,
+    viewport: Option<(f32, f32)>,
+    ui: &super::types::UiState,
 ) -> LaidDoc {
-    super::cache::LayoutCache::default().layout(doc, style, fonts, width, options)
+    super::cache::LayoutCache::default().layout(doc, env, viewport, ui)
 }
 
 pub(super) struct Ctx<'a> {
-    pub(super) style: &'a ReadingStyle,
-    pub(super) fonts: &'a FontSystem,
+    pub(super) style: &'a RenderStyle,
+    pub(super) engine: &'a dyn TextEngine,
+    pub(super) media: &'a dyn MediaProvider,
+    pub(super) localizer: &'a dyn Localizer,
     pub(super) width: f32,
     pub(super) options: DisplayOptions,
     pub(super) meta: &'a DocMeta,
-    pub(super) math: &'a RefCell<crate::preview::math::MathCache>,
-    pub(super) html: &'a RefCell<crate::preview::html::HtmlCache>,
-    pub(super) mermaid: &'a RefCell<crate::preview::mermaid::MermaidCache>,
-    pub(super) highlight: &'a RefCell<crate::preview::highlight::HighlightCache>,
+    pub(super) html: &'a RefCell<super::html::HtmlCache>,
+    pub(super) highlight: &'a RefCell<HighlightCache>,
     pub(super) base_path: Option<&'a std::path::Path>,
     pub(super) scale_factor: f32,
-    pub(super) images: &'a RefCell<super::types::LayoutImageCache>,
-    pub(super) remote: &'a RefCell<super::types::LayoutRemoteCache>,
-    /// 本轮排版遇到的远程图片（url, 所需解码像素宽），由宿主触发下载。
-    pub(super) remote_wanted: &'a RefCell<Vec<(String, u32)>>,
     pub(super) ui: &'a super::types::UiState,
     /// 模型源码镜像（仅用于估算任务标记等原文偏移，不解析 AST）。
     pub(super) source: &'a str,
@@ -63,11 +61,11 @@ pub(super) struct BlockEnv {
     pub(super) task_done: bool,
     pub(super) first_doc: bool,
     pub(super) editing: bool,
-    pub(super) align: cpui::Align,
+    pub(super) align: Align,
 }
 
 impl BlockEnv {
-    pub(super) fn top(index: usize, options: DisplayOptions, align: cpui::Align) -> Self {
+    pub(super) fn top(index: usize, options: DisplayOptions, align: Align) -> Self {
         Self {
             quote_depth: 0,
             list_depth: 0,
@@ -84,7 +82,7 @@ pub(super) fn layout_block_top(ctx: &Ctx<'_>, block: &Block, env: BlockEnv) -> L
     let mut out = BuiltBlock::new(block.id);
     let height = layout_block_into(ctx, &mut out, block, &[], 0.0, 0.0, ctx.width, env);
     let scroll_x = ctx.ui.of(block.id).scroll_x as f32;
-    super::scroll_clip::apply(&mut out.items, &out.scrolls, scroll_x, ctx.fonts);
+    super::scroll_clip::apply(&mut out.items, &out.scrolls, scroll_x, ctx.engine);
     super::scroll_clip::apply_leaves(&mut out.leaves, &out.scrolls, scroll_x);
     out.finish(height)
 }
@@ -131,7 +129,7 @@ impl BuiltBlock {
     /// 追加一个叶子的文字/行几何（不生成绘制项；绘制项由 `append_inline` 生成）。
     pub(super) fn push_inline(
         &mut self,
-        fonts: &FontSystem,
+        engine: &dyn TextEngine,
         origin_x: f32,
         origin_y: f32,
         inline: &InlineLayout,
@@ -157,7 +155,7 @@ impl BuiltBlock {
             });
         }
         if !inline.text.is_empty() {
-            let measure = |font: Font, s: &str| fonts.measure(font, s);
+            let measure = |font: Font, s: &str| engine.width(font, s);
             let (mut x0, mut x1, mut y0, mut y1) = (f32::MAX, f32::MIN, f32::MAX, f32::MIN);
             for line in &self.lines[first_line..] {
                 let w =
@@ -209,25 +207,27 @@ pub(super) fn append_inline(
         path: &path,
         rich,
         meta: ctx.meta,
-        math: ctx.math,
+        media: ctx.media,
         cell: false,
     };
     let laid = inline::layout(
-        &leaf, ctx.style, ctx.fonts, font, size, color, line_h, width, strike_all, align,
+        &leaf, ctx.style, ctx.engine, font, size, color, line_h, width, strike_all, align,
     );
-    let items = inline_query::items(&laid, ctx.fonts, origin_x, origin_y);
+    let items = inline_query::items(&laid, ctx.engine, origin_x, origin_y);
     out.items.extend(items);
-    out.push_inline(ctx.fonts, origin_x, origin_y, &laid);
+    out.push_inline(ctx.engine, origin_x, origin_y, &laid);
     laid
 }
 
-pub(super) fn align_from_cpui(align: cpui::Align) -> Align {
+/// 模型表格/块对齐（`document::Align`）→ 核心文本对齐。
+pub(super) fn model_align(align: crate::document::Align) -> Align {
     match align {
-        cpui::Align::Center => Align::Center,
-        cpui::Align::End => Align::Right,
+        crate::document::Align::Center => Align::Center,
+        crate::document::Align::Right => Align::Right,
         _ => Align::Left,
     }
 }
+
 pub(super) fn block_spacing(block: &Block, index: usize, typo: &Typography) -> (f32, f32) {
     let z = typo.body.size / 16.0;
     match &block.kind {
@@ -277,14 +277,14 @@ pub(super) fn layout_block_into(
             }
             if super::images::is_single_image_text(&block.text) {
                 if let Some(meta) =
-                    aimio_richtext::meta::image_meta(&block.text, &ctx.meta.definitions)
+                    crate::document::meta::image_meta(&block.text, &ctx.meta.definitions)
                 {
                     return layout_image(ctx, out, chain, &meta, origin_x, origin_y, width);
                 }
                 return layout_image_placeholder(ctx, out, block, origin_x, origin_y, width);
             }
-            if super::html::has_inline_html_image(&block.text, ctx) {
-                return super::html::layout_mixed_paragraph(
+            if super::html_layout::has_inline_html_image(&block.text, ctx) {
+                return super::html_layout::layout_mixed_paragraph(
                     ctx,
                     out,
                     chain,
@@ -330,7 +330,7 @@ pub(super) fn layout_block_into(
                 origin_y,
                 width,
                 env.task_done,
-                align_from_cpui(env.align),
+                env.align,
             );
             if inline::has_inline_math(&block.text) {
                 super::math_inline::paragraph_fallback_a11y(
@@ -345,7 +345,7 @@ pub(super) fn layout_block_into(
         }
         BlockKind::Heading { level } => {
             let spec = typo.heading_at(*level, env.first_doc);
-            let font = Font::ui(spec.size).weight(FontWeight(typo.heading_weight));
+            let font = Font::ui(spec.size).weight(typo.heading_weight);
             let color = linear_color(ctx, env);
             let laid = append_inline(
                 ctx,
@@ -360,7 +360,7 @@ pub(super) fn layout_block_into(
                 origin_y,
                 width,
                 env.task_done,
-                align_from_cpui(env.align),
+                env.align,
             );
             laid.height
         }
@@ -389,7 +389,7 @@ pub(super) fn layout_block_into(
         }
         BlockKind::Image { source } => {
             if let Some(meta) =
-                aimio_richtext::meta::image_source_meta(source, &ctx.meta.definitions)
+                crate::document::meta::image_source_meta(source, &ctx.meta.definitions)
             {
                 layout_image(ctx, out, chain, &meta, origin_x, origin_y, width)
             } else {
@@ -430,19 +430,19 @@ pub(super) fn layout_block_into(
             let marker_w = 36.0 * z;
             let marker_h = if let Some((number, backlinks)) = info {
                 let font = Font::ui(12.0 * z);
-                let baseline =
-                    origin_y + inline::baseline_in(&ctx.fonts.metrics(font), typo.body.line_height);
+                let baseline = origin_y
+                    + inline::baseline_in(&ctx.engine.font_metrics(font), typo.body.line_height);
                 let mut x = origin_x;
                 let mut marker_text = String::new();
                 let mut push = |text: String, link: Option<String>| {
-                    let w = ctx.fonts.measure(font, &text);
+                    let w = ctx.engine.width(font, &text);
                     if let Some(url) = link {
                         out.items.push(Item::Link {
                             rect: Rect::new(x, origin_y, w, typo.body.line_height),
                             url,
                             label: text.clone(),
                             underline_y: baseline - origin_y
-                                + (ctx.fonts.metrics(font).descent * 0.4).max(1.0),
+                                + (ctx.engine.font_metrics(font).descent * 0.4).max(1.0),
                             thickness: (font.size / 14.0).max(1.0),
                             color: colors.link,
                         });
@@ -464,7 +464,7 @@ pub(super) fn layout_block_into(
                         "↩".to_owned(),
                         Some(format!(
                             "{}{number}/{index}",
-                            crate::preview::footnote::FOOTNOTE_REF_PREFIX
+                            crate::typeset::footnote::FOOTNOTE_REF_PREFIX
                         )),
                     );
                 }
@@ -506,7 +506,7 @@ pub(super) fn layout_block_into(
             }
         }
         BlockKind::HtmlBlock { raw } => {
-            super::html::layout_html(ctx, out, chain, raw, origin_x, origin_y, width)
+            super::html_layout::layout_html(ctx, out, chain, raw, origin_x, origin_y, width)
         }
         BlockKind::Raw { raw } => {
             layout_fallback_source(ctx, out, chain, raw, origin_x, origin_y, width)

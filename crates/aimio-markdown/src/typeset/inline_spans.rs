@@ -2,12 +2,13 @@
 
 use std::ops::Range;
 
-use aimio_richtext::meta::{DocMeta, normalize_label};
-use aimio_richtext::{DocPos, InlineObject, RichText};
-use cpui::{Color, Font, FontSystem, FontWeight};
+use crate::document::meta::{DocMeta, normalize_label};
+use crate::document::{DocPos, InlineObject};
+use crate::ports::TextEngine;
+use crate::scene::{Color, FontSpec as Font};
 
-use crate::preview::document_theme::ReadingStyle;
-use crate::preview::footnote::FOOTNOTE_DEF_PREFIX;
+use crate::typeset::footnote::FOOTNOTE_DEF_PREFIX;
+use crate::typeset::style::RenderStyle;
 
 use super::inline::{Leaf, font_box};
 use super::inline_html::{HtmlCounters, consume_html_tags};
@@ -139,9 +140,9 @@ fn make_span(
     link: Option<String>,
     hidden: bool,
     shift: f32,
-    fonts: &FontSystem,
+    engine: &dyn TextEngine,
 ) -> Span {
-    let (own_baseline, x_height) = font_box(fonts, font);
+    let (own_baseline, x_height) = font_box(engine, font);
     Span {
         range,
         model,
@@ -169,8 +170,8 @@ pub(super) fn build_spans(
     base_font: Font,
     size: f32,
     base_color: Color,
-    style: &ReadingStyle,
-    fonts: &FontSystem,
+    style: &RenderStyle,
+    engine: &dyn TextEngine,
     strike_all: bool,
 ) -> (String, Vec<Span>) {
     let rich = leaf.rich;
@@ -195,7 +196,7 @@ pub(super) fn build_spans(
         shift: f32,
         hidden: bool,
     }
-    let text_style = |marks: &aimio_richtext::Marks,
+    let text_style = |marks: &crate::document::Marks,
                       html: HtmlCounters,
                       link: Option<String>,
                       strike_all: bool|
@@ -208,14 +209,14 @@ pub(super) fn build_spans(
             font = Font::mono(size * typo.inline_code_ratio);
         }
         if marks.bold {
-            font = font.weight(FontWeight(typo.bold_weight));
+            font = font.weight(typo.bold_weight);
         }
         if marks.italic {
             font = font.italic();
         }
         if kbd {
             font.size = base_font.size * 0.84;
-            font.weight = FontWeight(font.weight.0.max(500));
+            font.weight = font.weight.max(500);
         }
         if sub || sup {
             font.size = base_font.size * 0.72;
@@ -281,11 +282,13 @@ pub(super) fn build_spans(
             path: leaf.path.clone(),
             offset: range.start,
         };
-        let marks = aimio_richtext::Marks {
-            link: link.as_ref().map(|url| aimio_richtext::LinkTarget::Inline {
-                url: url.clone(),
-                title: None,
-            }),
+        let marks = crate::document::Marks {
+            link: link
+                .as_ref()
+                .map(|url| crate::document::LinkTarget::Inline {
+                    url: url.clone(),
+                    title: None,
+                }),
             ..Default::default()
         };
         let ts = text_style(&marks, html, link, strike_all);
@@ -302,7 +305,7 @@ pub(super) fn build_spans(
             ts.link,
             ts.hidden,
             ts.shift,
-            fonts,
+            engine,
         ));
     };
     if rich.runs.is_empty() {
@@ -350,7 +353,7 @@ pub(super) fn build_spans(
                     None,
                     false,
                     0.0,
-                    fonts,
+                    engine,
                 ));
                 cursor = end.max(cursor);
                 continue;
@@ -377,14 +380,14 @@ pub(super) fn build_spans(
                         font.size = base_font.size * 0.72;
                     }
                     if marks.bold {
-                        font = font.weight(FontWeight(typo.bold_weight));
+                        font = font.weight(typo.bold_weight);
                     }
                     if marks.italic {
                         font = font.italic();
                     }
                     if kbd {
                         font.size = base_font.size * 0.84;
-                        font.weight = FontWeight(font.weight.0.max(500));
+                        font.weight = font.weight.max(500);
                     }
                     if sub || sup {
                         font.size = base_font.size * 0.72;
@@ -436,7 +439,7 @@ pub(super) fn build_spans(
                         d.link,
                         false,
                         shift,
-                        fonts,
+                        engine,
                     ));
                 }
                 None => {
@@ -463,7 +466,7 @@ pub(super) fn build_spans(
                         None,
                         false,
                         0.0,
-                        fonts,
+                        engine,
                     ));
                 }
             }
@@ -475,8 +478,8 @@ pub(super) fn build_spans(
             continue;
         };
         let link = match &marks.link {
-            Some(aimio_richtext::LinkTarget::Inline { url, .. }) => Some(url.clone()),
-            Some(aimio_richtext::LinkTarget::Ref { identifier, .. }) => leaf
+            Some(crate::document::LinkTarget::Inline { url, .. }) => Some(url.clone()),
+            Some(crate::document::LinkTarget::Ref { identifier, .. }) => leaf
                 .meta
                 .definitions
                 .get(&normalize_label(identifier))
@@ -504,7 +507,7 @@ pub(super) fn build_spans(
             ts.link,
             ts.hidden,
             ts.shift,
-            fonts,
+            engine,
         ));
         cursor = end.max(cursor);
     }

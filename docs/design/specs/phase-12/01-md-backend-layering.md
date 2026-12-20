@@ -1,6 +1,6 @@
 # Phase-12 补充设计：Markdown 后端核心分层与独立 crate
 
-- 状态：已定稿（2026-12-21 所有者 M0 评审通过，分层/分类轴/批次定稿）；M1 已落地（2026-12-21，见 §10）
+- 状态：已定稿（2026-12-21 所有者 M0 评审通过，分层/分类轴/批次定稿）；M1/M2a/M2b 已落地（2026-12-21，见 §10/§11）
 - 日期：2026-12-21
 - 关联：[ADR-0015](../adr/ADR-0015-independent-markdown-core.md) ·
   [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md)（UI 零纯逻辑总原则） ·
@@ -306,7 +306,7 @@ M2 体量大（md_base 约 6k 行 + 其依赖的 preview 纯逻辑/主题/媒体
 | 子批 | 范围 | 交付 | 通过门槛 |
 |---|---|---|---|
 | **M2a L2 样式单一真源**（✅ 2026-12-21 完成，见下） | 阅读偏好 clamp、Typography 规格、DocumentColors/SyntaxColors/DiagramColors/CalloutTone 调色板（自有 Color）、语法高亮词法/语言表迁入 `aimio-markdown::render`；app `preview/{typography,document_theme,diagram_theme,highlight}` 改适配/门面（cpui Color 映射与 `ReadingStyle` 适配留 app） | `render/{reading,typography,colors,diagram,highlight}`；app 不再持有调色板/规格/词法常量与实现，仅映射到 cpui；`CalloutKind` 统一用 `document::callout::CalloutKind` | ✅ 核心零 cpui/aimio-app/preview（`cargo tree -p aimio-markdown` 仍仅 `markdown → unicode-id`）；app 旧路径/双路径截图/行为零变化；fmt/clippy/workspace tests/check-size/check-secrets 全绿 |
-| **M2b L3 排版核心** | 唯一 `InlineFlow`/`BlockFlow` 与各块族（段落/标题/列表/表格/代码/公式/图表/HTML/图片/frontmatter/脚注）从 `md_base` 与 `preview` 纯逻辑迁入核心 `typeset/`；`TextEngine`/`MediaProvider` 端口接入（app 实现 cpui FontSystem/图片解码适配）；`md_base` 改调核心并保留对外接口给 W2/W3 覆盖层 | `typeset/`（块流/行内流/折行/表格/代码/公式/图表/图片/HTML）、app 端口适配器；`md_base` 薄门面 | 核心无 preview/cpui；W2/W3 双路径截图与行为回归全绿（仅既有登记边界）；200KB/1MB 性能不劣化 |
+| **M2b L3 排版核心**（✅ 2026-12-21 完成，见下） | 唯一 `InlineFlow`/`BlockFlow` 与各块族（段落/标题/列表/表格/代码/公式/图表/HTML/图片/frontmatter/脚注）从 `md_base` 与 `preview` 纯逻辑迁入核心 `typeset/`；`TextEngine`/`MediaProvider` 端口接入（app 实现 cpui FontSystem/图片解码适配）；`md_base` 改调核心并保留对外接口给 W2/W3 覆盖层 | `typeset/`（块流/行内流/折行/表格/代码/公式/图表/图片/HTML）、app 端口适配器；`md_base` 薄门面 | ✅ 核心零 preview/cpui（依赖仅 `markdown` + 纯 Unicode `icu_segmenter`/`unicode-segmentation`）；W2/W3 双路径截图（零可见差异，既有边界不变）与行为回归全绿；200KB/1MB 性能同量级（200KB 1.00ms/0.94ms、1MB 5.50ms/5.92ms）；fmt/clippy/workspace tests/check-size/check-secrets 全绿 |
 | **M2c L4 场景/查询出口与覆盖层切换** | `Item → Scene`/`HitRegion`/`A11yNode`、`PaintBackend`/`Localizer` 适配、查询（命中/光标/选区/锚点/滚动）迁核心；app 阅读/翻译/缩略图覆盖层改消费核心场景/查询；结构守卫初版固化 | `scene/` 生成器、`query/`、app 适配器与覆盖层切换 | 核心无 preview/cpui；现有 W2/W3 双路径截图/行为/性能门禁全绿；结构守卫初版生效 |
 
 - 说明：M2a 只搬 L2 数据与纯逻辑（高亮/规格/调色板/阅读偏好范围），不改 app 运行路径与任何绘制/排版；`ReadingStyle`（含 cpui Color/Align 字段）与 `DocumentColors`/`SyntaxColors`/`DiagramColors` 的 cpui 映射副本暂留 app 作适配层，M2b/M2c 切换场景消费时再收口。
@@ -321,3 +321,30 @@ M2 体量大（md_base 约 6k 行 + 其依赖的 preview 纯逻辑/主题/媒体
 - **app 适配层**：`preview/typography.rs` 重导出核心规格 + 保留 `ReadingStyle`（cpui Color/Align 上下文，`new`/`with_defaults`）；`preview/document_theme.rs` 删除本地调色板/规格常量与枚举定义，保留 cpui 版 `DocumentColors`/`SyntaxColors`/`CalloutTone` 映射（`to_cpui`）与 `App::{typography,reading_style,reading_style_key}`；`preview/diagram_theme.rs` 保留 cpui 版 `DiagramColors`/`diagram_colors` 映射，`DiagramSpec` 重导出核心。app 调用方路径与类型名不变。
 - **证据**：`cargo tree -p aimio-markdown` 仍仅 `markdown → unicode-id`；`aimio-markdown` 单测 41 通过（含迁移高亮/规格/调色板/阅读偏好测试）；`cargo test --workspace --locked` 全过（app lib 442，原高亮 14 测试随实现迁核心计数）；双路径截图门禁 `base_matches_legacy_reading_screenshots` / `base_translation_matches_legacy_screenshots` / `base_thumbnail_matches_legacy_screenshot` 通过（零可见差异，已知边界不变）；`probe_cache_performance_200kb_and_1mb` 200KB steady 1.30ms/滚动 0.93ms、1MB steady 5.98ms/滚动 5.81ms（同量级，无劣化）；fmt/clippy/check-size/check-secrets 全绿。
 - **未改/移交**：`md_base` 排版与 `preview/{math,mermaid,md_image,html,table,inline_text}` 等 L3/L4 纯逻辑尚未迁入（M2b/M2c）；`ReadingStyle`/cpui 颜色适配副本属 M2b/M2c 收口项；占位文案键经 `Localizer` 与 L4 Scene 出口同 M2c。
+
+### M2b 实施方案（2026-12-21）
+
+- **核心 `typeset/`（L3，零 UI）**：
+  - `types.rs`：`DisplayOptions`/`MarkVisibility`/`BlockUiState`/`UiState`/`ActionKey`/`DisplayKey`/`Item`/`Span`/`LaidLine`/`LaidBlock`/`LaidDoc`/`ModelMap`/`LeafBox`/`ScrollRegion`/`Hit`；几何/颜色/字体改用核心 `scene::{Rect, Color, FontSpec, Align, Corners, IconName}`；媒体项（`Item::{Math,Mermaid,Image}`、`Span.math`）携带不透明 `MediaHandle`（`ports::MediaHandle`，类型擦除 `Rc<dyn Any>`；M2c `Item → Scene` 时收口为 `DrawOp`/`AssetId`）。
+  - `style.rs`：`RenderStyle`（核心 `DocumentColors`+`Typography`+`still`/`strike`/`ui_foreground`），app 由 `ReadingStyle` 映射而来。
+  - `inline.rs`/`inline_spans.rs`/`inline_html.rs`/`inline_query.rs`/`math_inline.rs`/`math_inline_source.rs`/`wrap.rs`：唯一 `InlineFlow`（富文本 runs/对象 → spans → UAX#14 折行/标点挤压/禁则 → 行盒/绘制项/模型映射）；`wrap_styled` 从 app `preview/inline_text/wrap.rs` 迁入核心（核心新增纯 Unicode 依赖 `icu_segmenter`/`unicode-segmentation`）。
+  - `layout.rs`/`blocks.rs`/`blocks_table.rs`/`code.rs`/`html.rs`/`html_table.rs`/`images.rs`/`scroll_clip.rs`：唯一 `BlockFlow` 与各块族（段落/标题/列表/表格/代码/公式/图表/HTML/图片/frontmatter/脚注/引用/callout/源码回退）；`html.rs`/`html_table.rs` 复用核心 `html/` 片段解析树。
+  - `html/`：`parse.rs`/`build.rs`（含单测）/`align.rs` 纯解析与布局树从 app `preview/html` 迁入核心；`html_blocks`/`HtmlCache`/`track_align`（返回核心 `Align`）在核心。
+  - `cache.rs`/`cache_estimate.rs`：块级缓存/局部重排/窗口化/离屏估算/滚动裁剪（核心 `LayoutCache` 持 `HighlightCache`/`HtmlCache`）。
+  - 纯函数归核心并供 app 旧预览重导出（避免漂移）：`table.rs`（`column_weights`/`layout_widths`/`total_width`）、`list.rs`（`ordered_label`）、`callout.rs`（`parse_callout_head`/默认标题键/图标名）、`footnote.rs`（前缀常量/`superscript`）、`quote.rs`（`quoted_head`）、`image.rs`（`resolve_image`/`image_corner_radius`）。
+- **端口扩展（`ports.rs`）**：`TextEngine` 仍以 `FontSpec`/`FontMetrics` 表达（`FontSpec` 增 `tabular_nums` 与 `ui`/`mono`/`weight`/`italic`/`tabular_nums` 构造；`FontMetrics` 增 `x_height`/`cap_height`/`cell`）；`MediaProvider` 增 `load_image`/`image_error`（本地/data/远程缓存与解码由 app 承担，远程需求仍经 app 轮询注入）、`layout_math`（TeX 引擎留 app）、`layout_mermaid`（图表引擎留 app，错误文案经 app 本地化）；`Localizer::text(key)` 提供文案键（callout 默认标题/代码胶囊/表格复制）。`LayoutCache::layout` 接受 `LayoutEnv { style, text, media, localizer, width, base_path, scale_factor, options }` + `UiState` + 可选视口。
+- **app 适配**：`md_base` 变薄门面（类型/函数重导出核心；`cache.rs` 为 `LayoutCache` 包装 + `CpuiText`/`AppMedia`/`AppLocalizer` 适配器；`paint.rs` 映射核心 Item → cpui 画布；`query.rs` 暂留 app 消费核心 `LaidDoc`，M2c 再迁 `query/`）；W2/W3 覆盖层调用面不变；旧 `preview` 共享纯函数/HTML 构树改为重导出核心。
+- **范围边界（M2b 不做）**：TeX 解析/布局与 Mermaid 解析/布局引擎、图片解码/SVG/GIF/远程下载仍留 app 经 `MediaProvider`；`Item → Scene`/`PaintBackend`/查询迁移/覆盖层切场景/结构守卫完整版归 M2c；`query.rs` 的 `cpui::Rect` 返回面在 M2c 收口。
+
+### M2b 落地记录（2026-12-21）
+
+- **核心 `typeset/`（零 UI/零 cpui）**：
+  - `types.rs`/`style.rs`：`RenderStyle`（核心 `DocumentColors`+`Typography`+`still`/`strike`/`ui_foreground`）与 `DisplayOptions`/`UiState`/`DisplayKey`/`Item`/`Span`/`LaidDoc` 等；几何/颜色/字体用 `scene::{Rect, Color, FontSpec, Corners, IconName, Align}`（`FontSpec` 增 `tabular_nums` 与 `ui`/`mono`/`weight`/`italic`/`tabular_nums`；`FontMetrics` 增 `x_height`/`cap_height`/`cell`）。
+  - `inline.rs`/`inline_spans.rs`/`inline_html.rs`/`inline_query.rs`/`math_inline.rs`/`math_inline_source.rs`/`wrap.rs`：唯一 `InlineFlow`（富文本 runs/对象 → spans → UAX#14 断行/标点挤压/禁则 → 行盒/绘制项/模型映射）；`wrap_styled` 从 app `preview/inline_text/wrap.rs` 迁入核心（核心依赖新增纯 Unicode `icu_segmenter`/`unicode-segmentation`）。
+  - `layout.rs`/`blocks.rs`/`blocks_table.rs`/`code.rs`/`html_layout.rs`/`html_table.rs`/`images.rs`/`scroll_clip.rs`/`cache.rs`/`cache_estimate.rs`：唯一 `BlockFlow` 与各块族、块级缓存/局部重排/窗口化/离屏估算/滚动裁剪；核心 `LayoutCache` 持 `HighlightCache`/`HtmlCache`，入口 `LayoutCache::layout(doc, &LayoutEnv, viewport, &UiState)`。
+  - `html/`：原 app `preview/html/{parse,build,build_tests,align}` 的解析与布局树迁入核心（`HtmlCache`/`html_blocks`/`track_align` 返回核心 `Align`）；app 旧预览（`preview/html/mod.rs`、`img.rs`、`table.rs`、`preview/md_inline.rs` 等）改重导出/共用同一实现。
+  - 纯函数归核心并由 app 旧预览重导出：`table.rs`（`column_weights`/`layout_widths`/`total_width`）、`list.rs`（`ordered_label`）、`callout.rs`（`parse_callout_head`/`default_title_key`/`icon`）、`footnote.rs`（前缀常量/`superscript`）、`quote.rs`（`quoted_head`）、`image.rs`（`resolve_image`/`image_corner_radius`/`html_image_width`）。
+- **端口（`ports.rs`）**：`TextEngine` 以 `FontSpec`/`FontMetrics` 表达；`MediaProvider::{load_image, image_error, layout_math, layout_mermaid}`（图片解码/缓存/远程需求、TeX 公式布局、Mermaid 布局与错误文案由 app 适配器承担；媒体内容经 `MediaHandle` 不透明句柄传递，M2c `Item → Scene` 时收口）；`Localizer::text(key)` 提供 callout 默认标题/代码胶囊/表格复制文案键。
+- **app 适配/门面**：`md_base` 文件从 22 个缩至 7 个（`mod.rs`/`cache.rs`/`paint.rs`/`query.rs`/`types.rs`/`tests.rs`/`shadow_tests.rs`）；`cache.rs` 为 `LayoutCache` 包装 + `CpuiText`/`Host`（`MediaProvider`）/`Strings`（`Localizer`）适配器；`paint.rs` 映射核心 Item → cpui 画布（媒体句柄 `downcast` 还原 app `MathBox`/`DiagramLayout`/`ImageContent`）；`query.rs` 暂留 app 消费核心 `LaidDoc`（返回 `cpui::Rect`，M2c 再迁 `query/`）；W2/W3 覆盖层仅适配字段名/媒体句柄，调用面与行为不变；`reading_base/overlay.rs` 超 600 行拆出 `image_layer.rs`。
+- **证据**：`cargo tree -p aimio-markdown --depth 1` 仅 `icu_segmenter`/`markdown`/`unicode-segmentation`（无 cpui/aimio-app）；`aimio-markdown` 单测 52（含迁入 core 的 html parse/build 11 条测试）+ 集成 `semantic_normalize` 22 + `dependency_guard` 4（`render`/`typeset` 纳入禁读 `parse` AST 守卫）+ 新增 `typeset_flow` 3 条独立端口测试；`cargo test --workspace --locked` 全过（app lib 431，较 M2a 少 11 为 html parse/build 测试随实现迁核心）；三组双路径截图门禁 `base_matches_legacy_reading_screenshots`（0.34s）/`base_translation_matches_legacy_screenshots`（9.04s）/`base_thumbnail_matches_legacy_screenshot`（0.05s）通过、零可见差异；`md_base::shadow_tests::shadow_preview_vs_base_corpus` 0 mismatch；`probe_cache_performance_200kb_and_1mb`（复测）200KB steady 1.00ms/滚动 0.94ms、1MB steady 5.50ms/滚动 5.92ms（同量级）；fmt/clippy `-D warnings`/check-size/check-secrets 全绿。
+- **遗留/移交 M2c**：`Item → Scene`/`HitRegion`/`A11yNode`、`PaintBackend`/`Localizer` 场景出口、`query.rs` 迁核心、覆盖层切换、结构守卫完整版；TeX/Mermaid 引擎与图片解码核心化按 M3 媒体管线排期；`ReadingStyle`（cpui 字段）与 app `DocumentColors`/`SyntaxColors`/`DiagramColors` 映射副本留作过渡适配层，M2c 消费核心场景后收口。

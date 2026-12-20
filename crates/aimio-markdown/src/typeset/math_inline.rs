@@ -7,11 +7,13 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use aimio_richtext::Align;
-use cpui::{Color, Font, FontSystem};
+use crate::ports::TextEngine;
+use crate::scene::{Align, Color, FontSpec as Font};
 
-use crate::preview::document_theme::{DocumentColors, ReadingStyle};
-use crate::preview::math::MathBox;
+use super::style::RenderStyle;
+use super::text::TextEngineExt;
+use crate::ports::MathAsset;
+use crate::render::colors::DocumentColors;
 
 use super::inline::{InlineLayout, InlineLine, Leaf, font_box};
 use super::types::{ModelMap, Span};
@@ -30,7 +32,7 @@ pub(super) enum Kind {
         strike: bool,
     },
     Formula {
-        math: Rc<MathBox>,
+        math: Rc<MathAsset>,
         label: String,
     },
 }
@@ -56,8 +58,8 @@ impl Tok {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn layout(
     leaf: &Leaf<'_>,
-    style: &ReadingStyle,
-    fonts: &FontSystem,
+    style: &RenderStyle,
+    engine: &dyn TextEngine,
     base_font: Font,
     size: f32,
     base_color: Color,
@@ -72,7 +74,7 @@ pub(crate) fn layout(
         leaf,
         typo,
         &colors,
-        fonts,
+        engine,
         base_font.weight,
         size,
         base_color,
@@ -117,13 +119,13 @@ pub(crate) fn layout(
     // 表格单元格：含公式时把行盒撑到足以容纳公式墨迹（与预览 `line_height_for_formulas` 同口径）。
     let mut line_height = line_h;
     if leaf.cell {
-        let base = fonts.metrics(Font::ui(size));
+        let base = engine.font_metrics(Font::ui(size));
         let text_h = base.ascent + base.descent;
         for line in &lines {
             for (_, tok) in line {
                 if let Kind::Formula { math, .. } = &tok.kind {
-                    let top = 2.0 * (math.asc - base.ascent) + text_h + 1.0;
-                    let bottom = 2.0 * (base.ascent + math.desc) - text_h + 1.0;
+                    let top = 2.0 * (math.ascent - base.ascent) + text_h + 1.0;
+                    let bottom = 2.0 * (base.ascent + math.descent) - text_h + 1.0;
                     line_height = line_height.max(top).max(bottom);
                 }
             }
@@ -151,7 +153,13 @@ pub(crate) fn layout(
             let start = text.len();
             text.push_str(&tok.display);
             let end = text.len();
-            spans.push(span_for(tok, start..end, fonts, colors, colors.inline_fill));
+            spans.push(span_for(
+                tok,
+                start..end,
+                engine,
+                colors,
+                colors.inline_fill,
+            ));
         }
         out_lines.push(InlineLine {
             range: line_start..text.len(),
@@ -166,10 +174,10 @@ pub(crate) fn layout(
             top: 0.0,
         });
     }
-    let base_metrics = fonts.metrics(Font::ui(size));
+    let base_metrics = engine.font_metrics(Font::ui(size));
     let baseline =
         (line_height - (base_metrics.ascent + base_metrics.descent)) / 2.0 + base_metrics.ascent;
-    let metrics = fonts.metrics(base_font);
+    let metrics = engine.font_metrics(base_font);
     let glyph_h = (metrics.ascent + metrics.descent).ceil();
     let glyph_top = (line_height - glyph_h) * 0.5;
     let height = out_lines.len().max(1) as f32 * line_height;
@@ -191,8 +199,8 @@ pub(super) fn paragraph_fallback_a11y(
     ctx: &super::layout::Ctx<'_>,
     out: &mut super::layout::BuiltBlock,
     items_before: usize,
-    block: &aimio_richtext::Block,
-    rect: cpui::Rect,
+    block: &crate::document::Block,
+    rect: crate::scene::Rect,
 ) {
     let formulas = block
         .text
@@ -201,7 +209,7 @@ pub(super) fn paragraph_fallback_a11y(
         .filter(|run| {
             matches!(
                 run.marks.inline,
-                Some(aimio_richtext::InlineObject::Math(_))
+                Some(crate::document::InlineObject::Math(_))
             )
         })
         .count();
@@ -224,7 +232,7 @@ pub(super) fn paragraph_fallback_a11y(
 fn span_for(
     tok: &Tok,
     range: Range<usize>,
-    fonts: &FontSystem,
+    engine: &dyn TextEngine,
     colors: DocumentColors,
     code_fill: Color,
 ) -> Span {
@@ -277,13 +285,13 @@ fn span_for(
                 Some(label.clone()),
             ),
         };
-    let (own_baseline, x_height) = font_box(fonts, font);
+    let (own_baseline, x_height) = font_box(engine, font);
     // 预览 math::inline 的文本以 `baseline - ascent` 定位；基座 Item::Text 以行盒基线减
     // 字形自身基线定位，故补 shift 使两者换算后的字形顶一致（公式盒保持基线不变）。
     let shift = if math.is_some() {
         0.0
     } else {
-        own_baseline - fonts.metrics(font).ascent
+        own_baseline - engine.font_metrics(font).ascent
     };
     Span {
         range,

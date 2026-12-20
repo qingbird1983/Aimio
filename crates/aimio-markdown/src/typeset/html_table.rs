@@ -1,12 +1,12 @@
 //! HTML `<table>` 基座排版（Phase-12 W1，自 `html.rs` 拆出）。
 
-use cpui::{Font, Rect};
+use crate::scene::Rect;
 
-use crate::preview::document_theme::ReadingStyle;
-use crate::preview::html::{HtmlTable, HtmlWidthSpec};
-use crate::preview::table::{column_weights, total_width};
+use crate::typeset::html::{HtmlTable, HtmlWidthSpec};
+use crate::typeset::style::RenderStyle;
+use crate::typeset::table::{column_weights, total_width};
 
-use super::html::{layout_pieces, map_align, marks};
+use super::html_layout::{map_align, marks};
 use super::inline::{self, InlineLayout};
 use super::inline_query;
 use super::layout::{BuiltBlock, Ctx};
@@ -15,7 +15,7 @@ fn column_widths(
     table: &HtmlTable,
     columns: usize,
     available: f32,
-    style: &ReadingStyle,
+    style: &RenderStyle,
 ) -> (Vec<f32>, bool) {
     let spec = &style.typo.table;
     let z = if style.still {
@@ -157,7 +157,7 @@ pub(super) fn layout_html_table(
     let mut y = origin_y;
     for (row_index, row) in table.rows.iter().enumerate() {
         struct CellImage {
-            content: std::rc::Rc<crate::preview::md_image::ImageContent>,
+            content: crate::ports::MediaHandle,
             display: (f32, f32),
             radius: f32,
             x: f32,
@@ -168,7 +168,7 @@ pub(super) fn layout_html_table(
             pieces: Option<InlineLayout>,
             images: Vec<CellImage>,
             content_h: f32,
-            align: crate::preview::html::HtmlAlign,
+            align: crate::typeset::html::HtmlAlign,
         }
         let mut laid_cells: Vec<Option<LaidCell>> = Vec::with_capacity(columns);
         let mut max_content = 0.0f32;
@@ -180,10 +180,10 @@ pub(super) fn layout_html_table(
                 let mut images_h = 0.0f32;
                 for image in &cell.images {
                     let max_width = match image.width {
-                        Some(crate::preview::html::HtmlWidthSpec::Px(px)) => {
+                        Some(crate::typeset::html::HtmlWidthSpec::Px(px)) => {
                             Some((px * still_z).min(inner_w))
                         }
-                        Some(crate::preview::html::HtmlWidthSpec::Pct(fraction)) => {
+                        Some(crate::typeset::html::HtmlWidthSpec::Pct(fraction)) => {
                             Some((inner_w * fraction).min(inner_w))
                         }
                         None => None,
@@ -208,7 +208,7 @@ pub(super) fn layout_html_table(
                 } else {
                     Some(inline::layout_pieces(
                         ctx.style,
-                        ctx.fonts,
+                        ctx.engine,
                         &marks(&cell.pieces),
                         spec.size,
                         spec.line_height,
@@ -242,7 +242,7 @@ pub(super) fn layout_html_table(
                 out.items.push(super::types::Item::FillCorners {
                     rect: Rect::new(origin_x, y, total, row_h),
                     color: colors.table_header,
-                    corners: cpui::Corners {
+                    corners: crate::scene::Corners {
                         top_left: spec.radius,
                         top_right: spec.radius,
                         bottom_right: 0.0,
@@ -276,11 +276,11 @@ pub(super) fn layout_html_table(
                 let mut images_h = 0.0f32;
                 let images_w: f32 = cell.images.iter().map(|img| img.display.0).sum();
                 let shift = match cell.align {
-                    crate::preview::html::HtmlAlign::Center => {
+                    crate::typeset::html::HtmlAlign::Center => {
                         ((inner_w - images_w) * 0.5).max(0.0)
                     }
-                    crate::preview::html::HtmlAlign::Right => (inner_w - images_w).max(0.0),
-                    crate::preview::html::HtmlAlign::Left => 0.0,
+                    crate::typeset::html::HtmlAlign::Right => (inner_w - images_w).max(0.0),
+                    crate::typeset::html::HtmlAlign::Left => 0.0,
                 };
                 for image in &cell.images {
                     out.items.push(super::types::Item::Image {
@@ -305,11 +305,11 @@ pub(super) fn layout_html_table(
                     };
                     out.items.extend(inline_query::items(
                         laid,
-                        ctx.fonts,
+                        ctx.engine,
                         col_x + spec.pad_x,
                         text_y,
                     ));
-                    out.push_inline(ctx.fonts, col_x + spec.pad_x, text_y, laid);
+                    out.push_inline(ctx.engine, col_x + spec.pad_x, text_y, laid);
                 }
             }
             col_x += col_w + spec.border;

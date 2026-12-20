@@ -2,9 +2,9 @@
 //!
 //! 估算规则与旧预览 `BlockWindow::estimate` 同口径，按统一块视图字段直接计算。
 
-use aimio_richtext::{Block, BlockKind, RichText};
+use crate::document::{Block, BlockKind, RichText};
 
-use crate::preview::typography::Typography;
+use crate::render::typography::Typography;
 
 use super::images::is_single_image_text;
 use super::types::DisplayOptions;

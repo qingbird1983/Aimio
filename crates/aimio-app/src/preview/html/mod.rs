@@ -2,67 +2,29 @@
 //!
 //! 手写扫描器（`parse`）不执行脚本/CSS，注释与未知标签的样式丢弃、未知标签保留文字。
 mod align;
-mod build;
 mod img;
-mod parse;
 mod preview_text;
 mod table;
 pub(crate) use align::track_align;
-pub(crate) use build::{
-    Align as HtmlAlign, Block as HtmlBlock, HtmlTable, ImageSpec as HtmlImageSpec,
-    Piece as HtmlPiece, WidthSpec as HtmlWidthSpec,
-};
+// M2b：片段解析与布局树已迁 `aimio-markdown::typeset::html`，旧预览与 L3 共用同一份实现。
+pub(crate) use aimio_markdown::typeset::html::HtmlCache;
+pub(crate) use aimio_markdown::typeset::html::{build, parse};
 pub(crate) use preview_text::preview_text;
-
-/// Phase-12 W1：供统一基座读取 HTML 片段块（复用内容+亮暗缓存）。
-pub(crate) fn html_blocks(value: &str, dark: bool, cache: &mut HtmlCache) -> Rc<Vec<HtmlBlock>> {
-    cache.blocks(value, dark)
-}
 
 use img::render_images;
 
-use std::collections::HashMap;
-use std::hash::{Hash, Hasher};
 use std::path::Path;
-use std::rc::Rc;
 
 use aimio_md::{Document, Node as MdNode, NodeKind};
 use cpui::{Align as TextAlign, Ui};
 
 use crate::preview::inline_text::{self, InlineUi};
 
-use self::build::{Align, Block, ImageSpec, Piece, blocks_of};
 use crate::preview::code::CodeCtx;
 use crate::preview::document_theme::ReadingStyle;
 use crate::preview::md_inline;
 use crate::preview::md_view::{LinkClick, click_link};
-
-/// 段落中是否含 HTML `<img>`/`<picture>` 或图片节点（决定是否走混排渲染）。
-const HTML_CACHE_LIMIT: usize = 64;
-
-/// 按「片段内容 + 亮暗」缓存 `blocks_of` 结果：可见 HTML 块每帧不再重复解析。
-#[derive(Default)]
-pub(crate) struct HtmlCache {
-    entries: HashMap<u64, Rc<Vec<Block>>>,
-}
-
-impl HtmlCache {
-    fn blocks(&mut self, value: &str, dark: bool) -> Rc<Vec<Block>> {
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        value.hash(&mut hasher);
-        dark.hash(&mut hasher);
-        let key = hasher.finish();
-        if let Some(cached) = self.entries.get(&key) {
-            return Rc::clone(cached);
-        }
-        let blocks = Rc::new(blocks_of(value, dark));
-        if self.entries.len() >= HTML_CACHE_LIMIT {
-            self.entries.clear();
-        }
-        self.entries.insert(key, Rc::clone(&blocks));
-        blocks
-    }
-}
+use build::{Align, Block, ImageSpec, Piece};
 
 /// 判断段落是否含 HTML `<img>`/`<picture>` 图片节点（决定是否走混排渲染）。
 /// `dark` 随调用方传真值：与 [`inline_runs`]/块级渲染共用同一条目，不再按

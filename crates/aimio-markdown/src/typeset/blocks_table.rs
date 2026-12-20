@@ -1,7 +1,8 @@
 //! 基座表格与列表排版（Phase-12 W1）。
 
-use aimio_richtext::{Align, Block, BlockKind, PlacePath, RichText};
-use cpui::{Font, FontWeight, Rect};
+use super::text::TextEngineExt;
+use crate::document::{Align, Block, BlockKind, PlacePath, RichText};
+use crate::scene::{FontSpec as Font, Rect};
 
 use super::inline::{self, InlineLayout, Leaf};
 use super::inline_query;
@@ -22,12 +23,12 @@ fn rich_plain(rich: &RichText) -> String {
         }
         if let Some(object) = &run.marks.inline {
             match object {
-                aimio_richtext::InlineObject::Image { alt, .. }
-                | aimio_richtext::InlineObject::ImageRef { alt, .. } => out.push_str(alt),
-                aimio_richtext::InlineObject::Break { .. } => out.push(' '),
-                aimio_richtext::InlineObject::RawHtml { .. }
-                | aimio_richtext::InlineObject::Math(_)
-                | aimio_richtext::InlineObject::FootnoteRef { .. } => {}
+                crate::document::InlineObject::Image { alt, .. }
+                | crate::document::InlineObject::ImageRef { alt, .. } => out.push_str(alt),
+                crate::document::InlineObject::Break { .. } => out.push(' '),
+                crate::document::InlineObject::RawHtml { .. }
+                | crate::document::InlineObject::Math(_)
+                | crate::document::InlineObject::FootnoteRef { .. } => {}
             }
         } else if end > start {
             out.push_str(&rich.text[start..end]);
@@ -100,14 +101,14 @@ pub(super) fn layout_table(
             max_chars[col] = max_chars[col].max(plain_chars(cell));
         }
     }
-    let (widths, scroll) = crate::preview::table::layout_widths(
+    let (widths, scroll) = crate::typeset::table::layout_widths(
         &max_chars,
         width,
         spec.max_auto_columns,
         spec.min_col_width,
         spec.border,
     );
-    let total_w = crate::preview::table::total_width(&widths, spec.border);
+    let total_w = crate::typeset::table::total_width(&widths, spec.border);
     let mut y = origin_y;
     for row_index in 0..=rows.len() {
         let is_header = row_index == 0;
@@ -117,7 +118,7 @@ pub(super) fn layout_table(
             rows[row_index - 1].iter().take(cols).cloned().collect()
         };
         let font = if is_header {
-            Font::ui(spec.size).weight(FontWeight(typo.table_header_weight))
+            Font::ui(spec.size).weight(typo.table_header_weight)
         } else {
             Font::ui(spec.size)
         };
@@ -132,14 +133,15 @@ pub(super) fn layout_table(
                 path: &cell_path,
                 rich: &rich,
                 meta: ctx.meta,
-                math: ctx.math,
+                media: ctx.media,
                 cell: true,
             };
             let cell_align = align.get(col).copied().unwrap_or(Align::None);
+            let cell_align = super::layout::model_align(cell_align);
             let laid = inline::layout(
                 &leaf,
                 ctx.style,
-                ctx.fonts,
+                ctx.engine,
                 font,
                 spec.size,
                 colors.text,
@@ -160,7 +162,7 @@ pub(super) fn layout_table(
             out.items.push(Item::FillCorners {
                 rect: Rect::new(origin_x, y, total_w, row_h),
                 color: colors.table_header,
-                corners: cpui::Corners {
+                corners: crate::scene::Corners {
                     top_left: spec.radius,
                     top_right: spec.radius,
                     bottom_right: 0.0,
@@ -180,9 +182,9 @@ pub(super) fn layout_table(
         }
         for (cell_x, laid) in &laid_cells {
             let cell_top = y + spec.pad_y + ((row_h - content_h - spec.pad_y * 2.0) * 0.5).max(0.0);
-            let items = inline_query::items(laid, ctx.fonts, *cell_x + spec.pad_x, cell_top);
+            let items = inline_query::items(laid, ctx.engine, *cell_x + spec.pad_x, cell_top);
             out.items.extend(items);
-            out.push_inline(ctx.fonts, *cell_x + spec.pad_x, cell_top, laid);
+            out.push_inline(ctx.engine, *cell_x + spec.pad_x, cell_top, laid);
         }
         y += row_h;
         if row_index < rows.len() {
@@ -207,14 +209,14 @@ pub(super) fn layout_table(
         let code_spec = &typo.code;
         let pill_font = Font::ui(code_spec.pill_font);
         let text = if ui.copied {
-            aimio_i18n::t!("preview-table-copied").to_string()
+            ctx.localizer.text("preview-table-copied")
         } else {
-            aimio_i18n::t!("preview-table-copy").to_string()
+            ctx.localizer.text("preview-table-copy")
         };
         let icon = if ui.copied {
-            cpui::IconName::Check
+            crate::scene::IconName::Check
         } else {
-            cpui::IconName::Copy
+            crate::scene::IconName::Copy
         };
         let (bg, ink) = if ui.copied {
             (colors.code_copied_fill, colors.code_copied_ink)
@@ -225,7 +227,7 @@ pub(super) fn layout_table(
         };
         let icon_size = code_spec.pill_font + 2.0;
         let gap = 6.0;
-        let text_w = ctx.fonts.measure(pill_font, &text);
+        let text_w = ctx.engine.width(pill_font, &text);
         let pill_w = code_spec.pill_pad_x * 2.0 + icon_size + gap + text_w;
         let pill_h = code_spec.pill_height;
         let pill_x = origin_x + total_w - 8.0 - pill_w;
@@ -245,7 +247,7 @@ pub(super) fn layout_table(
             ),
             color: ink,
         });
-        let baseline = pill_y + inline::baseline_in(&ctx.fonts.metrics(pill_font), pill_h);
+        let baseline = pill_y + inline::baseline_in(&ctx.engine.font_metrics(pill_font), pill_h);
         out.items.push(Item::Text {
             x: pill_x + code_spec.pill_pad_x + icon_size + gap,
             baseline_y: baseline,
@@ -329,15 +331,15 @@ pub(super) fn layout_list(
         let marker_x = text_x - indent;
         let line_top = y;
         if ordered && checked.is_none() {
-            let label = crate::preview::md_list::ordered_label(
+            let label = crate::typeset::list::ordered_label(
                 start.unwrap_or(1) + item_index as u32,
                 env.list_depth,
             );
             let font = Font::ui(spec.marker_size).tabular_nums();
             // 预览 ui.text 元素宽取整到整像素（右对齐定位口径一致）。
-            let w = ctx.fonts.measure(font, &label).ceil();
-            let marker_baseline =
-                line_top + inline::baseline_in(&ctx.fonts.metrics(font), typo.body.line_height);
+            let w = ctx.engine.width(font, &label).ceil();
+            let marker_baseline = line_top
+                + inline::baseline_in(&ctx.engine.font_metrics(font), typo.body.line_height);
             let marker_x = text_x - spec.marker_right - w;
             out.items.push(Item::Text {
                 x: marker_x,

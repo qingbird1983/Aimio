@@ -5,22 +5,24 @@
 
 use std::ops::Range;
 
-use aimio_richtext::meta::DocMeta;
-use aimio_richtext::{Align, BlockId, DocPos, InlineObject, PlacePath, RichText};
-use cpui::{Color, Font, FontSystem, Metrics};
+use super::text::TextEngineExt;
+use crate::document::meta::DocMeta;
+use crate::document::{BlockId, DocPos, InlineObject, PlacePath, RichText};
+use crate::ports::TextEngine;
+use crate::scene::{Align, Color, FontMetrics, FontSpec as Font};
 
-use crate::preview::document_theme::ReadingStyle;
-use crate::preview::inline_text::wrap_styled;
+use super::style::RenderStyle;
+use super::wrap::wrap_styled;
 
 use super::inline_spans::build_spans;
 use super::types::{ModelMap, Span};
 
 #[derive(Clone)]
-pub(crate) struct InlineLine {
-    pub(crate) range: Range<usize>,
+pub struct InlineLine {
+    pub range: Range<usize>,
     /// 行左缘相对文本左缘的偏移（表格对齐/居中时非 0）。
-    pub(crate) x: f32,
-    pub(crate) top: f32,
+    pub x: f32,
+    pub top: f32,
 }
 
 #[derive(Clone)]
@@ -29,6 +31,7 @@ pub(crate) struct InlineLayout {
     pub(crate) spans: Vec<Span>,
     pub(crate) lines: Vec<InlineLine>,
     pub(crate) height: f32,
+    #[allow(dead_code)]
     pub(crate) font_size: f32,
     pub(crate) line_h: f32,
     pub(crate) baseline: f32,
@@ -42,12 +45,12 @@ pub(crate) struct Leaf<'a> {
     pub(crate) path: &'a PlacePath,
     pub(crate) rich: &'a RichText,
     pub(crate) meta: &'a DocMeta,
-    pub(crate) math: &'a std::cell::RefCell<crate::preview::math::MathCache>,
+    pub(crate) media: &'a dyn crate::ports::MediaProvider,
     pub(crate) cell: bool,
 }
 
 /// 预览同一口径的行盒基线：字形视觉居中于行高。
-pub(crate) fn baseline_in(metrics: &Metrics, line: f32) -> f32 {
+pub(crate) fn baseline_in(metrics: &FontMetrics, line: f32) -> f32 {
     match metrics.cap_height > 0.0 {
         true => (line + metrics.cap_height) / 2.0,
         false => (line - metrics.ascent - metrics.descent) / 2.0 + metrics.ascent,
@@ -55,14 +58,14 @@ pub(crate) fn baseline_in(metrics: &Metrics, line: f32) -> f32 {
 }
 
 /// `Painter::text` 口径的字形自身基线（top 坐标到基线的距离）与 x-height。
-pub(crate) fn font_box(fonts: &FontSystem, font: Font) -> (f32, f32) {
-    let metrics = fonts.metrics(font);
+pub(crate) fn font_box(engine: &dyn TextEngine, font: Font) -> (f32, f32) {
+    let metrics = engine.font_metrics(font);
     let own = baseline_in(&metrics, metrics.ascent + metrics.descent);
     (own, metrics.x_height)
 }
 
 /// 显示宽度：span 首尾各计 padding（与预览/编辑页 `measure_range` 同口径）。
-pub(crate) fn measure_range(
+pub fn measure_range(
     measure: &dyn Fn(Font, &str) -> f32,
     spans: &[Span],
     text: &str,
@@ -95,7 +98,7 @@ pub(crate) fn measure_range(
     width
 }
 
-pub(crate) fn first_span_index(spans: &[Span], at: usize) -> usize {
+pub fn first_span_index(spans: &[Span], at: usize) -> usize {
     let mut lo = 0usize;
     let mut hi = spans.len();
     while lo < hi {
@@ -109,7 +112,7 @@ pub(crate) fn first_span_index(spans: &[Span], at: usize) -> usize {
     lo
 }
 
-pub(crate) fn spans_in_range(spans: &[Span], range: Range<usize>) -> &[Span] {
+pub fn spans_in_range(spans: &[Span], range: Range<usize>) -> &[Span] {
     let start = first_span_index(spans, range.start);
     let end = spans.partition_point(|span| span.range.start < range.end);
     if start < end { &spans[start..end] } else { &[] }
@@ -133,8 +136,8 @@ fn segments(text: &str) -> Vec<(Range<usize>, usize)> {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn layout(
     leaf: &Leaf<'_>,
-    style: &ReadingStyle,
-    fonts: &FontSystem,
+    style: &RenderStyle,
+    engine: &dyn TextEngine,
     base_font: Font,
     size: f32,
     base_color: Color,
@@ -145,11 +148,11 @@ pub(crate) fn layout(
 ) -> InlineLayout {
     if has_inline_math(leaf.rich) {
         return super::math_inline::layout(
-            leaf, style, fonts, base_font, size, base_color, line_h, width, align,
+            leaf, style, engine, base_font, size, base_color, line_h, width, align,
         );
     }
-    let (text, spans) = build_spans(leaf, base_font, size, base_color, style, fonts, strike_all);
-    layout_built(text, spans, fonts, base_font, size, line_h, width, align)
+    let (text, spans) = build_spans(leaf, base_font, size, base_color, style, engine, strike_all);
+    layout_built(text, spans, engine, base_font, size, line_h, width, align)
 }
 
 pub(crate) fn has_inline_math(rich: &RichText) -> bool {
@@ -173,8 +176,8 @@ pub(crate) struct PieceMark {
 /// HTML 块/单元格片段 → 行内排版（合成文字，无模型位置）。
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn layout_pieces(
-    style: &ReadingStyle,
-    fonts: &FontSystem,
+    style: &RenderStyle,
+    engine: &dyn TextEngine,
     pieces: &[(String, PieceMark)],
     size: f32,
     line_h: f32,
@@ -196,14 +199,14 @@ pub(crate) fn layout_pieces(
             font = Font::mono(size * typo.inline_code_ratio);
         }
         if mark.bold {
-            font = font.weight(cpui::FontWeight(typo.bold_weight));
+            font = font.weight(typo.bold_weight);
         }
         if mark.italic {
             font = font.italic();
         }
         if mark.kbd {
             font.size = size * 0.84;
-            font.weight = cpui::FontWeight(if mark.bold { typo.bold_weight } else { 500 });
+            font.weight = if mark.bold { typo.bold_weight } else { 500 };
         }
         if mark.sub || mark.sup {
             font.size = size * 0.72;
@@ -236,7 +239,7 @@ pub(crate) fn layout_pieces(
         };
         let start = text.len();
         text.push_str(piece_text);
-        let (own_baseline, x_height) = font_box(fonts, font);
+        let (own_baseline, x_height) = font_box(engine, font);
         spans.push(Span {
             range: start..text.len(),
             model: ModelMap::Synthetic,
@@ -257,14 +260,14 @@ pub(crate) fn layout_pieces(
             math_label: None,
         });
     }
-    layout_built(text, spans, fonts, base_font, size, line_h, width, align)
+    layout_built(text, spans, engine, base_font, size, line_h, width, align)
 }
 
 /// 代码行排版：按语法 token 分片着色，同时保留字符 → 模型偏移映射。
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn layout_code_line(
-    _style: &ReadingStyle,
-    fonts: &FontSystem,
+    _style: &RenderStyle,
+    engine: &dyn TextEngine,
     leaf: Option<&Leaf<'_>>,
     chunks: &[(usize, String, Color)],
     size: f32,
@@ -288,7 +291,7 @@ pub(crate) fn layout_code_line(
             }),
             None => ModelMap::Synthetic,
         };
-        let (own_baseline, x_height) = font_box(fonts, base_font);
+        let (own_baseline, x_height) = font_box(engine, base_font);
         spans.push(Span {
             range: start..text.len(),
             model,
@@ -312,7 +315,7 @@ pub(crate) fn layout_code_line(
     layout_built(
         text,
         spans,
-        fonts,
+        engine,
         base_font,
         size,
         line_h,
@@ -325,14 +328,14 @@ pub(crate) fn layout_code_line(
 fn layout_built(
     text: String,
     spans: Vec<Span>,
-    fonts: &FontSystem,
+    engine: &dyn TextEngine,
     base_font: Font,
     size: f32,
     line_h: f32,
     width: f32,
     align: Align,
 ) -> InlineLayout {
-    let measure = |font: Font, s: &str| fonts.measure(font, s);
+    let measure = |font: Font, s: &str| engine.width(font, s);
     let width = width.max(1.0);
     let mut lines: Vec<InlineLine> = Vec::new();
     let mut row_cursor = 0usize;
@@ -360,7 +363,7 @@ fn layout_built(
             top: 0.0,
         });
     }
-    if !matches!(align, Align::None | Align::Left) {
+    if !matches!(align, Align::Left) {
         for line in &mut lines {
             let w = measure_range(&measure, &spans, &text, line.range.clone());
             line.x = match align {
@@ -370,7 +373,7 @@ fn layout_built(
             };
         }
     }
-    let metrics = fonts.metrics(base_font);
+    let metrics = engine.font_metrics(base_font);
     let glyph_h = (metrics.ascent + metrics.descent).ceil();
     let baseline = baseline_in(&metrics, line_h);
     let glyph_top = (line_h - glyph_h) * 0.5;

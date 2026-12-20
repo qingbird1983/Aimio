@@ -202,7 +202,9 @@ dependencies = [
 name = "aimio-markdown"
 version = "0.1.0"
 dependencies = [
+ "icu_segmenter",
  "markdown",
+ "unicode-segmentation",
 ]
 
 [[package]]

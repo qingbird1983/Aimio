@@ -1,8 +1,8 @@
 //! 基座代码块排版：语法着色 + 行号 + 语言胶囊 + 卡头操作按钮（折行/复制）+ 横滚区。
 
-use aimio_i18n::t;
-use aimio_richtext::{Block, PlacePath};
-use cpui::{Font, FontWeight, IconName, Rect};
+use super::text::TextEngineExt;
+use crate::document::{Block, PlacePath};
+use crate::scene::{FontSpec as Font, IconName, Rect};
 
 use super::inline::{self, Leaf};
 use super::inline_query;
@@ -21,7 +21,8 @@ pub(super) fn layout_code(
     _env: BlockEnv,
     lang: Option<&str>,
 ) -> f32 {
-    use crate::preview::highlight::{Token, TokenKind, language_label, resolve_fence};
+    use crate::render::highlight::{Token, TokenKind, language_label, resolve_fence};
+    let _ = TokenKind::Text;
 
     let typo = &ctx.style.typo;
     let spec = &typo.code;
@@ -55,7 +56,7 @@ pub(super) fn layout_code(
     } else {
         source_lines
             .iter()
-            .map(|line| ctx.fonts.measure(Font::mono(spec.size), line))
+            .map(|line| ctx.engine.width(Font::mono(spec.size), line))
             .fold(0.0f32, f32::max)
             .ceil()
     };
@@ -71,7 +72,7 @@ pub(super) fn layout_code(
         path: &path,
         rich: &block.text,
         meta: ctx.meta,
-        math: ctx.math,
+        media: ctx.media,
         cell: false,
     };
     let items_before = out.items.len();
@@ -83,7 +84,7 @@ pub(super) fn layout_code(
         let chunks = code_chunks(line, line_tokens, line_offset, ctx.style);
         let laid = inline::layout_code_line(
             ctx.style,
-            ctx.fonts,
+            ctx.engine,
             Some(&leaf),
             &chunks,
             spec.size,
@@ -93,9 +94,9 @@ pub(super) fn layout_code(
         if show_numbers {
             let number_font = Font::ui(spec.gutter_size).tabular_nums();
             let label = (index + 1).to_string();
-            let number_w = ctx.fonts.measure(number_font, &label);
+            let number_w = ctx.engine.width(number_font, &label);
             let baseline =
-                y + inline::baseline_in(&ctx.fonts.metrics(number_font), spec.line_height);
+                y + inline::baseline_in(&ctx.engine.font_metrics(number_font), spec.line_height);
             let number_x = origin_x + spec.gutter_right - number_w;
             out.items.push(Item::Text {
                 x: number_x,
@@ -111,8 +112,8 @@ pub(super) fn layout_code(
         }
         let line_x = origin_x + spec.code_left;
         out.items
-            .extend(inline_query::items(&laid, ctx.fonts, line_x, y));
-        out.push_inline(ctx.fonts, line_x, y, &laid);
+            .extend(inline_query::items(&laid, ctx.engine, line_x, y));
+        out.push_inline(ctx.engine, line_x, y, &laid);
         y += laid.height;
         line_offset += line.len() + 1;
     }
@@ -144,7 +145,7 @@ pub(super) fn layout_code(
         Item::FillCorners {
             rect: Rect::new(origin_x, origin_y, width, header_h),
             color: colors.code_header_fill,
-            corners: cpui::Corners {
+            corners: crate::scene::Corners {
                 top_left: spec.radius,
                 top_right: spec.radius,
                 bottom_right: 0.0,
@@ -162,9 +163,9 @@ pub(super) fn layout_code(
     );
     // 语言胶囊（常显）：最小宽 56z，圆角 6，高 24，水平/垂直居中于卡头。
     let z = spec.size / 14.0;
-    let pill_font = Font::ui(spec.header_size).weight(FontWeight(500));
+    let pill_font = Font::ui(spec.header_size).weight(500);
     // 与 cpui 文本元素同口径：元素宽取整到整像素，居中/最小宽再按取整宽计算。
-    let text_w = ctx.fonts.measure(pill_font, &label).ceil();
+    let text_w = ctx.engine.width(pill_font, &label).ceil();
     let pill_w = (text_w + spec.pill_pad_x * 2.0).max(56.0 * z);
     let pill_x = origin_x + spec.pill_edge;
     let pill_y = origin_y + (header_h - spec.pill_height) * 0.5;
@@ -173,7 +174,8 @@ pub(super) fn layout_code(
         color: colors.code_pill_fill,
         radius: spec.pill_radius,
     });
-    let baseline = pill_y + inline::baseline_in(&ctx.fonts.metrics(pill_font), spec.pill_height);
+    let baseline =
+        pill_y + inline::baseline_in(&ctx.engine.font_metrics(pill_font), spec.pill_height);
     out.items.push(Item::Text {
         x: pill_x + (pill_w - text_w) * 0.5,
         baseline_y: baseline,
@@ -192,18 +194,24 @@ pub(super) fn layout_code(
     let copy_visible = hovered || copied;
     let gap = 6.0;
     let button_font = Font::ui(spec.pill_font);
-    let metrics = ctx.fonts.metrics(button_font);
+    let metrics = ctx.engine.font_metrics(button_font);
     let icon_size = spec.pill_font + 2.0;
-    let mut buttons: Vec<(ActionKind, IconName, String, f32, cpui::Color, cpui::Color)> =
-        Vec::new();
+    let mut buttons: Vec<(
+        ActionKind,
+        IconName,
+        String,
+        f32,
+        crate::scene::Color,
+        crate::scene::Color,
+    )> = Vec::new();
     if wrap_visible {
         let (icon, text) = if wrap {
             (
                 IconName::ArrowLeftRight,
-                t!("preview-code-scroll").to_string(),
+                ctx.localizer.text("preview-code-scroll"),
             )
         } else {
-            (IconName::Text, t!("preview-code-wrap").to_string())
+            (IconName::Text, ctx.localizer.text("preview-code-wrap"))
         };
         let (bg, ink) = if !wrap {
             (colors.code_active_pill_fill, colors.code_active_pill_ink)
@@ -212,14 +220,14 @@ pub(super) fn layout_code(
         } else {
             (colors.code_pill_fill, colors.code_header_ink)
         };
-        let w = spec.pill_pad_x * 2.0 + icon_size + gap + ctx.fonts.measure(button_font, &text);
+        let w = spec.pill_pad_x * 2.0 + icon_size + gap + ctx.engine.width(button_font, &text);
         buttons.push((ActionKind::CodeWrap, icon, text, w, bg, ink));
     }
     if copy_visible {
         let (icon, text) = if copied {
-            (IconName::Check, t!("preview-code-copied").to_string())
+            (IconName::Check, ctx.localizer.text("preview-code-copied"))
         } else {
-            (IconName::Copy, t!("preview-code-copy").to_string())
+            (IconName::Copy, ctx.localizer.text("preview-code-copy"))
         };
         let (bg, ink) = if copied {
             (colors.code_copied_fill, colors.code_copied_ink)
@@ -228,7 +236,7 @@ pub(super) fn layout_code(
         } else {
             (colors.code_pill_fill, colors.code_header_ink)
         };
-        let w = spec.pill_pad_x * 2.0 + icon_size + gap + ctx.fonts.measure(button_font, &text);
+        let w = spec.pill_pad_x * 2.0 + icon_size + gap + ctx.engine.width(button_font, &text);
         buttons.push((ActionKind::CodeCopy, icon, text, w, bg, ink));
     }
     let total_w: f32 = buttons.iter().map(|b| b.3).sum::<f32>()
@@ -301,11 +309,11 @@ pub(super) fn layout_code(
 
 fn code_chunks(
     line: &str,
-    tokens: &[crate::preview::highlight::Token],
+    tokens: &[crate::render::highlight::Token],
     line_offset: usize,
-    style: &crate::preview::document_theme::ReadingStyle,
-) -> Vec<(usize, String, cpui::Color)> {
-    use crate::preview::highlight::TokenKind;
+    style: &crate::typeset::style::RenderStyle,
+) -> Vec<(usize, String, crate::scene::Color)> {
+    use crate::render::highlight::TokenKind;
     let mut chunks = Vec::new();
     let mut at = 0usize;
     for token in tokens {

@@ -9,3 +9,6 @@ publish.workspace = true
 [dependencies]
 # 解析库已按 standards/02 附录 A 准入（Q-003 定：与 gpui-kit 渲染同源的 mdast）。
 markdown.workspace = true
+# L3 行内折行：UAX#14 断行与字素切分（纯算法，无 UI 依赖）。
+icu_segmenter.workspace = true
+unicode-segmentation.workspace = true

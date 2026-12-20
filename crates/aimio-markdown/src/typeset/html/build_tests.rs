@@ -196,11 +196,13 @@ fn html_image_width_scales_px_once_but_percent_not_twice() {
     let z = 0.2;
     let available = 120.0;
     assert!(
-        (super::super::img::image_width(super::WidthSpec::Pct(0.49), available, z) - 58.8).abs()
+        (crate::typeset::image::html_image_width(super::WidthSpec::Pct(0.49), available, z) - 58.8)
+            .abs()
             < 1e-4
     );
     assert!(
-        (super::super::img::image_width(super::WidthSpec::Px(72.0), available, z) - 14.4).abs()
+        (crate::typeset::image::html_image_width(super::WidthSpec::Px(72.0), available, z) - 14.4)
+            .abs()
             < 1e-4
     );
 }

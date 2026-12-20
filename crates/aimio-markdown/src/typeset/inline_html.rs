@@ -2,14 +2,14 @@
 
 /// 标签计数状态。
 #[derive(Clone, Copy, Default)]
-pub(crate) struct HtmlCounters {
-    pub(crate) kbd: usize,
-    pub(crate) sub: usize,
-    pub(crate) sup: usize,
+pub struct HtmlCounters {
+    pub kbd: usize,
+    pub sub: usize,
+    pub sup: usize,
 }
 
 /// 整段只由 `kbd`/`sub`/`sup` 开闭标签组成时更新计数并返回 true（含其他 HTML 不改状态）。
-pub(crate) fn consume_html_tags(raw: &str, counters: &mut HtmlCounters) -> bool {
+pub fn consume_html_tags(raw: &str, counters: &mut HtmlCounters) -> bool {
     let mut rest = raw.trim();
     if rest.is_empty() {
         return true;

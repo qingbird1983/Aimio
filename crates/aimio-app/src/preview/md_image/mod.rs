@@ -146,10 +146,7 @@ pub(crate) fn stable_content_width(available: f32, content_width: f32) -> f32 {
     }
 }
 
-/// 图片圆角半径：8z 为基准，小图（徽章）按短边 20% 封顶，避免被裁成胶囊。
-pub(crate) fn image_corner_radius(z: f32, width: f32, height: f32) -> f32 {
-    (8. * z).min(width.min(height) * 0.2).max(0.0)
-}
+pub(crate) use aimio_markdown::typeset::image::image_corner_radius;
 
 /// 当前显示上下文需要的位图像素宽度上限：解码按它缩小（只多不少，布局不因缩放改变）。
 pub(crate) fn display_max_px(ui: &mut Ui<'_>, colors: &ReadingStyle, options: ImageOptions) -> u32 {

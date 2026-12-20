@@ -1,71 +1,29 @@
 //! 基座图片块与段落内联图片排版（Phase-12 W1）。
 
-use aimio_richtext::{Align, Block, InlineObject, RichText};
-use cpui::{Font, Rect};
+use crate::document::{Block, InlineObject, RichText};
+use crate::ports::{ImageRequest, MediaHandle};
+use crate::scene::{Align, FontSpec as Font, Rect};
 
-use super::inline::{self, Leaf};
 use super::layout::{BlockEnv, BuiltBlock, Ctx, append_inline};
 use super::types::Item;
-/// 加载块级图片内容（同步解码；按 url+像素上限缓存；远程图片 W2 再接入覆盖层加载态）。
+/// 加载块级图片内容（解码/缓存/远程需求由 app `MediaProvider` 适配器承担）。
 pub(super) fn load_image_content(
     ctx: &Ctx<'_>,
     url: &str,
     max_px: u32,
-) -> Option<std::rc::Rc<crate::preview::md_image::ImageContent>> {
-    use crate::preview::md_image::decode::{self, ScaleTo};
+) -> Option<crate::ports::ImageAsset> {
     let url = url.trim();
     if url.is_empty() {
         return None;
     }
-    if url.starts_with("http://") || url.starts_with("https://") {
-        if let Some(cached) = ctx.remote.borrow().get(url) {
-            return Some(cached.clone());
-        }
-        let mut wanted = ctx.remote_wanted.borrow_mut();
-        if !wanted
-            .iter()
-            .any(|(pending, px)| pending == url && *px >= max_px)
-        {
-            wanted.push((url.to_owned(), max_px));
-        }
-        return None;
-    }
-    let key = (url.to_owned(), max_px);
-    if let Some(cached) = ctx.images.borrow().get(&key) {
-        return cached.clone();
-    }
-    let result = if url.starts_with("data:") {
-        decode::decode_data_url_scaled(url, Some(ScaleTo::Width(max_px)))
-            .ok()
-            .map(std::rc::Rc::new)
-    } else {
-        ctx.base_path
-            .and_then(|base| crate::preview::md_inline::resolve_image(base, url))
-            .and_then(|path| {
-                let svg = path
-                    .extension()
-                    .and_then(|ext| ext.to_str())
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"));
-                let limit = if svg {
-                    None
-                } else {
-                    Some(ScaleTo::Width(max_px))
-                };
-                decode::load_file_scaled_raw(&path, limit)
-                    .ok()
-                    .map(|image| std::rc::Rc::new(image.into_content()))
-            })
-    };
-    ctx.images.borrow_mut().insert(key, result.clone());
-    result
+    ctx.media.load_image(&ImageRequest {
+        url,
+        max_px,
+        base_path: ctx.base_path,
+    })
 }
 
-type LoadedImage = (
-    std::rc::Rc<crate::preview::md_image::ImageContent>,
-    (f32, f32),
-    f32,
-    Option<std::path::PathBuf>,
-);
+type LoadedImage = (MediaHandle, (f32, f32), f32, Option<std::path::PathBuf>);
 
 /// 解码并计算图片显示尺寸（最大宽 = min(image_max_width, 列宽)，不放大）。
 fn local_source(ctx: &Ctx<'_>, url: &str) -> Option<std::path::PathBuf> {
@@ -74,7 +32,7 @@ fn local_source(ctx: &Ctx<'_>, url: &str) -> Option<std::path::PathBuf> {
         return None;
     }
     ctx.base_path
-        .and_then(|base| crate::preview::md_inline::resolve_image(base, url))
+        .and_then(|base| crate::typeset::image::resolve_image(base, url))
 }
 
 fn load_display_image(ctx: &Ctx<'_>, url: &str, width: f32) -> Option<LoadedImage> {
@@ -86,7 +44,7 @@ fn load_display_image(ctx: &Ctx<'_>, url: &str, width: f32) -> Option<LoadedImag
         .ceil()
         .clamp(1.0, f32::from(u16::MAX)) as u32;
     let content = load_image_content(ctx, url, max_px)?;
-    let (w, h) = content.size();
+    let (w, h) = (content.width, content.height);
     let natural = (w * display_z, h * display_z);
     let scale = if natural.0 > 0.0 {
         (max / natural.0).min(1.0)
@@ -94,8 +52,8 @@ fn load_display_image(ctx: &Ctx<'_>, url: &str, width: f32) -> Option<LoadedImag
         display_z
     };
     let display = (natural.0 * scale, natural.1 * scale);
-    let radius = crate::preview::md_image::image_corner_radius(z, display.0, display.1);
-    Some((content, display, radius, local_source(ctx, url)))
+    let radius = crate::typeset::image::image_corner_radius(z, display.0, display.1);
+    Some((content.handle, display, radius, local_source(ctx, url)))
 }
 
 /// HTML 图片显示尺寸：`max_width` 给出时按该宽度缩放（可放大/缩小），否则不超过限制宽且不放大。
@@ -116,7 +74,7 @@ pub(super) fn load_html_image(
         .ceil()
         .clamp(1.0, f32::from(u16::MAX)) as u32;
     let content = load_image_content(ctx, url, max_px)?;
-    let (w, h) = content.size();
+    let (w, h) = (content.width, content.height);
     let natural = (w * display_z, h * display_z);
     let scale = if natural.0 > 0.0 {
         if max_width.is_some() {
@@ -128,8 +86,8 @@ pub(super) fn load_html_image(
         display_z
     };
     let display = (natural.0 * scale, natural.1 * scale);
-    let radius = crate::preview::md_image::image_corner_radius(z, display.0, display.1);
-    Some((content, display, radius, local_source(ctx, url)))
+    let radius = crate::typeset::image::image_corner_radius(z, display.0, display.1);
+    Some((content.handle, display, radius, local_source(ctx, url)))
 }
 
 /// 块级图片：居中显示（最大宽 = min(image_max_width, 列宽)），alt 题注在下（gap 8z）。
@@ -137,7 +95,7 @@ pub(super) fn layout_image(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
     chain: &[u32],
-    meta: &aimio_richtext::meta::ImageMeta,
+    meta: &crate::document::meta::ImageMeta,
     origin_x: f32,
     origin_y: f32,
     width: f32,
@@ -222,31 +180,12 @@ pub(super) fn layout_image(
 
 /// 本地图片/坏 SVG 占位文案：失败时重取 decode 错误说明（仅失败路径执行）。
 fn placeholder_message(ctx: &Ctx<'_>, url: &str, max_px: u32) -> Option<String> {
-    use crate::preview::md_image::decode::{self, ScaleTo};
     let url = url.trim();
-    if url.starts_with("http://") || url.starts_with("https://") {
-        return None;
-    }
-    if url.starts_with("data:") {
-        return decode::decode_data_url_scaled(url, Some(ScaleTo::Width(max_px)))
-            .err()
-            .map(|error| error.message());
-    }
-    let path = ctx
-        .base_path
-        .and_then(|base| crate::preview::md_inline::resolve_image(base, url))?;
-    let svg = path
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"));
-    let limit = if svg {
-        None
-    } else {
-        Some(ScaleTo::Width(max_px))
-    };
-    decode::load_file_scaled_raw(&path, limit)
-        .err()
-        .map(|error| error.message())
+    ctx.media.image_error(&ImageRequest {
+        url,
+        max_px,
+        base_path: ctx.base_path,
+    })
 }
 
 /// 段落内联图片（预览 HTML 段落口径）：文本段与图片段按顺序竖排，段间间距 6z；
@@ -262,17 +201,17 @@ pub(super) fn layout_paragraph_with_images(
     width: f32,
     env: BlockEnv,
 ) -> f32 {
-    use crate::preview::html::{HtmlAlign, HtmlBlock, HtmlImageSpec};
+    use crate::typeset::html::{HtmlAlign, HtmlBlock, HtmlImageSpec};
     let typo = &ctx.style.typo;
     let z = typo.body.size / 16.0;
     let gap = 6.0 * z;
-    let mut ordered: Vec<Result<(usize, usize), aimio_richtext::meta::ImageMeta>> = Vec::new();
+    let mut ordered: Vec<Result<(usize, usize), crate::document::meta::ImageMeta>> = Vec::new();
     let mut at = 0usize;
     for run in &rich.runs {
         let Some(object) = &run.marks.inline else {
             continue;
         };
-        let Some(meta) = aimio_richtext::meta::image_object_meta(object, &ctx.meta.definitions)
+        let Some(meta) = crate::document::meta::image_object_meta(object, &ctx.meta.definitions)
         else {
             continue;
         };
@@ -300,7 +239,7 @@ pub(super) fn layout_paragraph_with_images(
             }
             *first = false;
             // 连续图片（空白/软换行分隔）沿用预览 `render_images` 的横向可换行流。
-            *y += super::html::layout_image_flow(
+            *y += super::html_layout::layout_image_flow(
                 ctx,
                 out,
                 pending,
@@ -336,7 +275,7 @@ pub(super) fn layout_paragraph_with_images(
                     y,
                     width,
                     env.task_done,
-                    super::layout::align_from_cpui(env.align),
+                    env.align,
                 );
                 y += laid.height;
             }
@@ -355,7 +294,7 @@ pub(super) fn layout_paragraph_with_images(
 /// 整段仅一个行内图片对象（含链接包裹/引用图）。
 pub(super) fn is_single_image_text(rich: &RichText) -> bool {
     rich.text.chars().count() == 1
-        && rich.text.starts_with(aimio_richtext::OBJECT_CHAR)
+        && rich.text.starts_with(crate::document::OBJECT_CHAR)
         && rich.runs.iter().any(|run| {
             matches!(
                 run.marks.inline,
@@ -373,7 +312,7 @@ pub(super) fn has_inline_image(
         run.marks
             .inline
             .as_ref()
-            .is_some_and(|o| aimio_richtext::meta::image_object_meta(o, defs).is_some())
+            .is_some_and(|o| crate::document::meta::image_object_meta(o, defs).is_some())
     })
 }
 
@@ -412,7 +351,7 @@ pub(super) fn slice_rich(rich: &RichText, range: std::ops::Range<usize>) -> Rich
             if s >= e {
                 return None;
             }
-            Some(aimio_richtext::Run {
+            Some(crate::document::Run {
                 range: s - start..e - start,
                 marks: run.marks.clone(),
             })

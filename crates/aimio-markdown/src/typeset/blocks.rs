@@ -1,17 +1,18 @@
 //! 基座块排版：代码/Mermaid/公式/frontmatter/callout/源码回退（Phase-12 W1）。
 //! 图片见 images.rs，表格/列表见 locks_table.rs。
 
-use aimio_richtext::{Align, Block, InlineObject, PlacePath, RichDoc, RichText};
-use cpui::{Font, FontWeight, Rect};
+use super::text::TextEngineExt;
+use crate::document::{Block, InlineObject, PlacePath, RichDoc, RichText};
+use crate::scene::{Align, FontSpec as Font, Rect};
 
 use super::inline::{self, Leaf};
 use super::inline_query;
 use super::layout::{BlockEnv, BuiltBlock, Ctx, append_inline, block_spacing, layout_block_into};
 use super::types::Item;
-use crate::preview::typography::Typography;
+use crate::render::typography::Typography;
 
 /// 译文行与相邻行合并间距用的首/尾块间距（统一模型口径，兼容旧 `md_extra::row_spacing`）。
-pub(crate) fn row_spacing(rich: &RichDoc, typo: &Typography) -> (f32, f32) {
+pub fn row_spacing(rich: &RichDoc, typo: &Typography) -> (f32, f32) {
     let (Some(first), Some(last)) = (rich.blocks.first(), rich.blocks.last()) else {
         return (0.0, 0.0);
     };
@@ -94,32 +95,27 @@ pub(super) fn layout_mermaid(
     let typo = &ctx.style.typo;
     let z = typo.body.size / 16.0;
     let background = if ctx.style.colors.is_dark {
-        cpui::Color::hex(0x181818)
+        crate::scene::Color::hex(0x181818)
     } else {
-        cpui::Color::hex(0xffffff)
+        crate::scene::Color::hex(0xffffff)
     };
-    let result = {
-        let mut cache = ctx.mermaid.borrow_mut();
-        cache.layout(source, ctx.style, width.max(1.0), background, ctx.fonts)
-    };
+    let result =
+        ctx.media
+            .layout_mermaid(source, width.max(1.0), background, ctx.style.colors.is_dark);
     match result {
         Ok(layout) => {
-            let (canvas_w, canvas_h) = layout.canvas_size();
             let pad = 18.0 * z;
-            let x = origin_x + ((width - canvas_w) * 0.5).max(0.0);
+            let x = origin_x + ((width - layout.width) * 0.5).max(0.0);
+            let canvas_h = layout.height;
             out.items.push(Item::Mermaid {
-                layout,
+                layout: std::rc::Rc::new(layout),
                 x,
                 y: origin_y + pad,
-                label: format!(
-                    "mermaid: {}",
-                    crate::preview::md_inline::quoted_head(source)
-                ),
+                label: format!("mermaid: {}", super::quote::quoted_head(source)),
             });
             pad * 2.0 + canvas_h
         }
-        Err(error) => {
-            let message = crate::preview::mermaid::error_message(&error);
+        Err(message) => {
             let gap = 6.0 * z;
             let rich = RichText::plain(format!("⚠ {message}"));
             let laid = append_inline(
@@ -197,26 +193,22 @@ pub(super) fn layout_math(
         );
         return height;
     }
-    let math = ctx.math.borrow_mut().layout(
-        tex,
-        true,
-        spec.display_size,
-        ctx.style.colors.text,
-        ctx.fonts,
-    );
-    let Some(math) = math else {
+    let Some(math) = ctx
+        .media
+        .layout_math(tex, true, spec.display_size, ctx.style.colors.text)
+    else {
         return layout_fallback_source(ctx, out, chain, tex, origin_x, origin_y, width);
     };
-    let math_w = math.w.ceil().max(1.0);
-    let height = math.asc + math.desc + spec.pad_y * 2.0;
-    let baseline = spec.pad_y + math.asc;
+    let math_w = math.width.ceil().max(1.0);
+    let height = math.ascent + math.descent + spec.pad_y * 2.0;
+    let baseline = spec.pad_y + math.ascent;
     let x = origin_x + ((width - math_w) * 0.5).max(0.0);
     out.items.push(Item::Math {
-        math,
+        math: std::rc::Rc::new(math),
         x,
         baseline_y: origin_y + baseline,
         rect: Rect::new(x, origin_y, math_w, height),
-        label: format!("formula: {}", crate::preview::md_inline::quoted_head(tex)),
+        label: format!("formula: {}", super::quote::quoted_head(tex)),
     });
     height
 }
@@ -235,12 +227,12 @@ pub(super) fn layout_frontmatter_summary(
     let typo = &ctx.style.typo;
     let ui = ctx.ui.of(out.id);
     let row_h = 24.0;
-    let summary = aimio_richtext::meta::frontmatter_summary(raw);
+    let summary = crate::document::meta::frontmatter_summary(raw);
     if ctx.style.still {
         // 缩略静态：不声明折叠控件，只留摘要行（预览同口径，字号取 caption_size）。
         let font = Font::ui(typo.caption_size);
         // cpui 文本元素未显式给行高时单行高 = ceil(ascent + descent)（预览 ui.text 同口径）。
-        let metrics = ctx.fonts.metrics(font);
+        let metrics = ctx.engine.font_metrics(font);
         let line_h = (metrics.ascent + metrics.descent).ceil();
         let laid = append_inline(
             ctx,
@@ -269,16 +261,16 @@ pub(super) fn layout_frontmatter_summary(
     });
     out.items.push(Item::NativeIcon {
         name: if ui.frontmatter_open {
-            cpui::IconName::ChevronDown
+            crate::scene::IconName::ChevronDown
         } else {
-            cpui::IconName::ChevronRight
+            crate::scene::IconName::ChevronRight
         },
         rect: Rect::new(origin_x + 10.0, origin_y + 5.5, 13.0, 13.0),
         // 预览 ghost 按钮图标取 app 主题 foreground（中性前景色），不是文档正文色。
-        color: crate::ui::tokens::app_theme(colors.is_dark, false).foreground,
+        color: ctx.style.ui_foreground,
     });
     let text_font = Font::ui(13.0);
-    let text_baseline = origin_y + inline::baseline_in(&ctx.fonts.metrics(text_font), row_h);
+    let text_baseline = origin_y + inline::baseline_in(&ctx.engine.font_metrics(text_font), row_h);
     out.items.push(Item::Text {
         x: origin_x + 43.0,
         baseline_y: text_baseline,
@@ -294,7 +286,7 @@ pub(super) fn layout_frontmatter_summary(
     let pad_x = spec.fallback_pad_x;
     let pad_y = spec.fallback_pad_y;
     let gap = 2.0 * z;
-    let metrics = ctx.fonts.metrics(text_font);
+    let metrics = ctx.engine.font_metrics(text_font);
     let line_h = (metrics.ascent + metrics.descent).ceil();
     let entries: Vec<(&str, &str)> = raw
         .lines()
@@ -319,7 +311,7 @@ pub(super) fn layout_frontmatter_summary(
     let mut y = card_y + pad_y;
     for (key, value) in entries {
         let baseline = y + inline::baseline_in(&metrics, line_h);
-        let key_w = ctx.fonts.measure(text_font, key);
+        let key_w = ctx.engine.width(text_font, key);
         out.items.push(Item::Text {
             x: origin_x + pad_x,
             baseline_y: baseline,
@@ -345,7 +337,7 @@ pub(super) fn layout_callout(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
     chain: &[u32],
-    head: &aimio_richtext::CalloutHead,
+    head: &crate::document::CalloutHead,
     block: &Block,
     origin_x: f32,
     origin_y: f32,
@@ -357,17 +349,17 @@ pub(super) fn layout_callout(
     let pad = 16.0 * z;
     let icon_col = 24.0 * z;
     let gap = 8.0 * z;
-    let (kind, title) = match crate::preview::callout::parse_callout_head(&head.raw) {
+    let (kind, title) = match super::callout::parse_callout_head(&head.raw) {
         Some((kind, title)) => (
             kind,
-            title.unwrap_or_else(|| crate::preview::callout::default_title(kind).to_owned()),
+            title.unwrap_or_else(|| ctx.localizer.text(super::callout::default_title_key(kind))),
         ),
         None => (
-            crate::preview::document_theme::CalloutKind::Note,
+            crate::document::callout::CalloutKind::Note,
             head.raw.trim().to_owned(),
         ),
     };
-    let tone = crate::preview::document_theme::callout_tone(kind, ctx.style.colors.is_dark);
+    let tone = crate::render::colors::callout_tone(kind, ctx.style.colors.is_dark);
     let content_x = origin_x + pad + icon_col + gap;
     let content_w = (width - pad * 2.0 - icon_col - gap).max(20.0);
     let body = typo.body;
@@ -379,14 +371,14 @@ pub(super) fn layout_callout(
         path: &title_path,
         rich: &title_rich,
         meta: ctx.meta,
-        math: ctx.math,
+        media: ctx.media,
         cell: false,
     };
     let title_laid = inline::layout(
         &leaf,
         ctx.style,
-        ctx.fonts,
-        Font::ui(body.size).weight(FontWeight(typo.bold_weight)),
+        ctx.engine,
+        Font::ui(body.size).weight(typo.bold_weight),
         body.size,
         tone.ink,
         body.line_height,
@@ -396,11 +388,11 @@ pub(super) fn layout_callout(
     );
     out.items.extend(inline_query::items(
         &title_laid,
-        ctx.fonts,
+        ctx.engine,
         content_x,
         origin_y + pad,
     ));
-    out.push_inline(ctx.fonts, content_x, origin_y + pad, &title_laid);
+    out.push_inline(ctx.engine, content_x, origin_y + pad, &title_laid);
     let mut y = origin_y + pad + title_laid.height;
     for (index, child) in block.children.iter().enumerate() {
         y += gap;
@@ -432,7 +424,7 @@ pub(super) fn layout_callout(
     out.items.insert(
         (items_before + 2).min(out.items.len()),
         Item::Icon {
-            name: crate::preview::callout::icon(kind),
+            name: super::callout::icon(kind),
             rect: Rect::new(
                 origin_x + pad + 3.0 * z,
                 origin_y + pad + 3.0 * z,

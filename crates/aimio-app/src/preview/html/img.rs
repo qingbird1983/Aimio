@@ -5,7 +5,7 @@ use std::path::Path;
 
 use cpui::Ui;
 
-use super::build::{Align, ImageSpec, WidthSpec};
+use super::build::{Align, ImageSpec};
 use crate::preview::code::CodeCtx;
 use crate::preview::document_theme::ReadingStyle;
 use crate::preview::md_image;
@@ -40,13 +40,8 @@ pub(super) fn render_images(
     }
 }
 
-/// HTML 图片宽度：`Px` 是正文 CSS px，随缩略布局比 `still_z` 缩；`Pct` 已基于当前可用列宽。
-pub(super) fn image_width(spec: WidthSpec, available: f32, still_z: f32) -> f32 {
-    match spec {
-        WidthSpec::Px(px) => px * still_z,
-        WidthSpec::Pct(fraction) => available * fraction,
-    }
-}
+/// HTML 图片宽度（核心纯函数重导出，旧预览与 L3 共用）。
+pub(super) use aimio_markdown::typeset::image::html_image_width as image_width;
 
 pub(super) fn render_image(
     ui: &mut Ui<'_>,

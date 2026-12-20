@@ -6,106 +6,16 @@ use cpui::accesskit::Role;
 use cpui::{CursorIcon, Key, Rect, Sizing, Ui};
 
 use crate::md_base::{self, Item, LaidDoc};
+use crate::preview::document_theme::to_cpui;
 use crate::preview::lightbox::Lightbox;
+use crate::preview::md_image::ImageContent;
 use crate::preview::md_image::gif::GifPlayer;
-use crate::preview::md_image::{ImageContent, Raster};
 use crate::preview::md_view::{LinkClick, click_link};
 
+use super::image_layer::draw_image;
 use super::{
     COPY_FEEDBACK, OVERLAY_MARGIN, ReadingBase, Selection, leaf_range_hit, word_range_hit,
 };
-
-/// 绘制一个 `Item::Image`（位图 / GIF 帧 / SVG），点击打开 lightbox。
-#[allow(clippy::too_many_arguments)]
-fn draw_image(
-    ui: &mut Ui<'_>,
-    content: &ImageContent,
-    alt: &str,
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    radius: f32,
-    shadow: cpui::Color,
-    z: f32,
-    source: Option<std::path::PathBuf>,
-    lightbox: &mut Lightbox,
-    gifs: &mut GifPlayer,
-) {
-    let cell = ui
-        .column()
-        .absolute()
-        .left(x)
-        .top(y)
-        .w(w.max(1.0))
-        .h(h.max(1.0))
-        .rounded(radius)
-        .overflow_hidden()
-        .shadow(10.0 * z, 2.0 * z, shadow);
-    cell.children(|ui| match content {
-        ImageContent::Bitmap(raster) => {
-            let response = ui
-                .image(raster.bitmap())
-                .size(w, h)
-                .alt(alt.to_owned())
-                .response();
-            if response.clicked() {
-                lightbox.open(content.clone(), alt.to_owned(), source.clone());
-            }
-            if response.hovered() {
-                ui.set_cursor(CursorIcon::Pointer);
-            }
-        }
-        ImageContent::Gif(animation) => {
-            let key = std::rc::Rc::as_ptr(animation) as *const () as usize;
-            let now = ui.elapsed().as_secs_f64();
-            let reduce = ui.theme().motion <= 0.0;
-            let (index, wait) = gifs.advance(animation, key, now, reduce);
-            let bitmap = animation
-                .frames
-                .get(index)
-                .map_or(&animation.frames[0].bitmap, |frame| &frame.bitmap);
-            let response = ui.image(bitmap).size(w, h).alt(alt.to_owned()).response();
-            if let Some(wait) = wait {
-                ui.request_repaint_after(wait);
-            }
-            if response.clicked() {
-                let open = ImageContent::Bitmap(Raster::from_parts(
-                    bitmap.clone(),
-                    (animation.width, animation.height),
-                ));
-                lightbox.open(open, alt.to_owned(), None);
-            }
-            if response.hovered() {
-                ui.set_cursor(CursorIcon::Pointer);
-            }
-        }
-        ImageContent::Svg(doc) => {
-            let system = ui.font_system().clone();
-            let label = if alt.is_empty() {
-                "SVG".to_owned()
-            } else {
-                alt.to_owned()
-            };
-            let open = content.clone();
-            let open_alt = alt.to_owned();
-            let response = ui
-                .canvas(w.max(1.0), h.max(1.0))
-                .aria_role(Role::Image)
-                .aria_label(label)
-                .paint(move |p| {
-                    let scale = (w / doc.width.max(1.0)).min(h / doc.height.max(1.0));
-                    crate::preview::md_image::svg::paint(p, doc, (0.0, 0.0), scale, &system);
-                });
-            if response.clicked() {
-                lightbox.open(open, open_alt, None);
-            }
-            if response.hovered() {
-                ui.set_cursor(CursorIcon::Pointer);
-            }
-        }
-    });
-}
 
 /// 叠加层与输入处理：返回本帧触发的链接/任务动作。
 #[allow(clippy::too_many_arguments)]
@@ -177,14 +87,17 @@ pub(super) fn layers(
                 source,
             } = item
             {
+                let Some(content) = content.downcast::<ImageContent>() else {
+                    continue;
+                };
                 draw_image(
                     ui,
-                    content,
+                    &content,
                     alt,
                     rect.x,
                     top + rect.y,
-                    rect.w,
-                    rect.h,
+                    rect.width,
+                    rect.height,
                     *radius,
                     style.colors.image_shadow,
                     z,
@@ -208,12 +121,12 @@ pub(super) fn layers(
                 .absolute()
                 .left(region.rect.x)
                 .top(top + region.rect.y)
-                .w(region.rect.w.max(1.0))
-                .h(region.rect.h.max(1.0))
+                .w(region.rect.width.max(1.0))
+                .h(region.rect.height.max(1.0))
                 .children_with_response(|ui| {
                     ui.column()
-                        .w(region.content_w.max(region.rect.w + 1.0))
-                        .h(region.rect.h.max(1.0))
+                        .w(region.content_w.max(region.rect.width + 1.0))
+                        .h(region.rect.height.max(1.0))
                         .children(|_| {});
                 });
             if reset_scroll {
@@ -241,15 +154,15 @@ pub(super) fn layers(
         let top = page_top + laid.tops[index];
         for leaf in &block.leaves {
             let rect = leaf.rect;
-            if rect.w <= 0.5 || rect.h <= 0.5 {
+            if rect.width <= 0.5 || rect.height <= 0.5 {
                 continue;
             }
             ui.column()
                 .absolute()
                 .left(rect.x)
                 .top(top + rect.y)
-                .w(rect.w.max(1.0))
-                .h(rect.h.max(1.0))
+                .w(rect.width.max(1.0))
+                .h(rect.height.max(1.0))
                 .children(|ui| {
                     ui.canvas(Sizing::FILL, Sizing::FILL)
                         .pointer_events_none()
@@ -280,9 +193,9 @@ pub(super) fn layers(
                         .left(rect.x)
                         .top(top + rect.y)
                         .children(|ui| {
-                            let width = rect.w.max(1.0);
+                            let width = rect.width.max(1.0);
                             let hot = ui
-                                .canvas(width, rect.h.max(1.0))
+                                .canvas(width, rect.height.max(1.0))
                                 .keys(&[Key::Enter, Key::Space])
                                 .aria_role(Role::Link)
                                 .aria_label(label.as_str())
@@ -291,7 +204,7 @@ pub(super) fn layers(
                                     if response.hovered() || response.focused() {
                                         p.rect(
                                             Rect::new(0.0, *underline_y, width, *thickness),
-                                            *color,
+                                            to_cpui(*color),
                                         );
                                     }
                                 });
@@ -323,7 +236,7 @@ pub(super) fn layers(
                         .top(top + rect.y)
                         .children(|ui| {
                             let hit = ui
-                                .canvas(rect.w.max(1.0), rect.h.max(1.0))
+                                .canvas(rect.width.max(1.0), rect.height.max(1.0))
                                 .keys(&[Key::Enter, Key::Space])
                                 .aria_role(Role::CheckBox)
                                 .aria_label(text.as_str())
@@ -348,7 +261,7 @@ pub(super) fn layers(
                         .left(rect.x)
                         .top(top + rect.y)
                         .children(|ui| {
-                            ui.canvas(rect.w.max(1.0), rect.h.max(1.0))
+                            ui.canvas(rect.width.max(1.0), rect.height.max(1.0))
                                 .pointer_events_none()
                                 .aria_role(Role::Image)
                                 .aria_label(label.as_str())
@@ -361,7 +274,7 @@ pub(super) fn layers(
                         .left(rect.x)
                         .top(top + rect.y)
                         .children(|ui| {
-                            ui.canvas(rect.w.max(1.0), rect.h.max(1.0))
+                            ui.canvas(rect.width.max(1.0), rect.height.max(1.0))
                                 .pointer_events_none()
                                 .aria_role(Role::Image)
                                 .aria_label(label.as_str())
@@ -374,7 +287,7 @@ pub(super) fn layers(
                     y,
                     label,
                 } => {
-                    let (w, h) = layout.canvas_size();
+                    let (w, h) = (layout.width, layout.height);
                     ui.column()
                         .absolute()
                         .left(*x)
@@ -393,7 +306,7 @@ pub(super) fn layers(
                         .left(rect.x)
                         .top(top + rect.y)
                         .children(|ui| {
-                            ui.canvas(rect.w.max(1.0), rect.h.max(1.0))
+                            ui.canvas(rect.width.max(1.0), rect.height.max(1.0))
                                 .pointer_events_none()
                                 .aria_role(Role::Label)
                                 .aria_value(text.as_str())
@@ -441,7 +354,7 @@ pub(super) fn layers(
                         .top(top + rect.y)
                         .children(|ui| {
                             let button = ui
-                                .canvas(rect.w.max(1.0), rect.h.max(1.0))
+                                .canvas(rect.width.max(1.0), rect.height.max(1.0))
                                 .keys(&[Key::Enter, Key::Space])
                                 .aria_role(Role::Button)
                                 .aria_label(label.as_str())
@@ -520,7 +433,7 @@ pub(super) fn layers(
                 let top = laid.tops[index];
                 block.items.iter().any(|item| {
                     matches!(item, Item::Action { rect, .. }
-                        if Rect::new(rect.x, top + rect.y, rect.w, rect.h).contains(point.0, point.1))
+                        if Rect::new(rect.x, top + rect.y, rect.width, rect.height).contains(point.0, point.1))
                 })
             })
     });

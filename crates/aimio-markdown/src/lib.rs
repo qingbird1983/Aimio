@@ -13,3 +13,4 @@ pub mod ports;
 pub mod render;
 pub mod scene;
 pub mod semantic;
+pub mod typeset;

@@ -199,6 +199,7 @@ fn leaf_range_hit(laid: &LaidDoc, at: (BlockId, usize)) -> Option<(BlockId, usiz
     None
 }
 
+mod image_layer;
 mod overlay;
 #[cfg(test)]
 mod tests;

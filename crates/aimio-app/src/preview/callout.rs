@@ -57,23 +57,7 @@ fn strip_quote(line: &str) -> &str {
     }
 }
 
-/// 解析已去引用前缀的 callout 头行：`[!TYPE] 可选标题`。
-pub(crate) fn parse_callout_head(line: &str) -> Option<(CalloutKind, Option<String>)> {
-    let rest = line.trim_start().strip_prefix("[!")?;
-    let (kind_raw, after) = rest.split_once(']')?;
-    let kind = match kind_raw.trim().to_ascii_lowercase().as_str() {
-        "note" => CalloutKind::Note,
-        "tip" => CalloutKind::Tip,
-        "important" => CalloutKind::Important,
-        "warning" => CalloutKind::Warning,
-        "caution" => CalloutKind::Caution,
-        _ => return None,
-    };
-    let title = Some(after.trim())
-        .filter(|title| !title.is_empty())
-        .map(str::to_owned);
-    Some((kind, title))
-}
+pub(crate) use aimio_markdown::typeset::callout::parse_callout_head;
 
 fn parse_callout(raw: &str) -> Option<ParsedCallout> {
     let mut lines = raw.lines().map(strip_quote).peekable();

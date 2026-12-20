@@ -4,16 +4,13 @@
 //! 图片片段的真实解码/布局暂以占位高度待 W1 图片环节接入；解析、表格列宽与行高口径
 //! 对齐现预览（`preview/html/table.rs`）。
 
-use aimio_richtext::Align;
-use cpui::{Font, FontSystem, Rect};
-
-use crate::preview::document_theme::ReadingStyle;
-use crate::preview::html::{HtmlAlign, HtmlBlock, HtmlPiece, HtmlTable, HtmlWidthSpec};
-use crate::preview::table::{column_weights, total_width};
+use super::text::TextEngineExt;
+use crate::scene::{Align, FontSpec as Font, Rect};
+use crate::typeset::html::{HtmlAlign, HtmlBlock, HtmlPiece, HtmlWidthSpec};
 
 use super::inline::{self, InlineLayout, PieceMark};
 use super::inline_query;
-use super::layout::{BuiltBlock, Ctx, wrap_path};
+use super::layout::{BuiltBlock, Ctx};
 
 /// 一个 HTML 块片段的排版结果（`origin_y` 为该片段顶相对 `out` 顶的纵坐标）。
 pub(super) fn layout_html(
@@ -27,7 +24,7 @@ pub(super) fn layout_html(
 ) -> f32 {
     let blocks = {
         let mut cache = ctx.html.borrow_mut();
-        crate::preview::html::html_blocks(raw, ctx.style.colors.is_dark, &mut cache)
+        crate::typeset::html::html_blocks(raw, ctx.style.colors.is_dark, &mut cache)
     };
     if blocks.is_empty() {
         return 0.0;
@@ -120,14 +117,14 @@ pub(super) fn layout_html(
 }
 
 /// 段落是否含 HTML 内联图片（`<img>`/`<picture>` 等解析出图片块的 raw 片段）。
-pub(super) fn has_inline_html_image(rich: &aimio_richtext::RichText, ctx: &Ctx<'_>) -> bool {
+pub(super) fn has_inline_html_image(rich: &crate::document::RichText, ctx: &Ctx<'_>) -> bool {
     let dark = ctx.style.colors.is_dark;
     let mut cache = ctx.html.borrow_mut();
     rich.runs.iter().any(|run| {
-        let Some(aimio_richtext::InlineObject::RawHtml { raw }) = &run.marks.inline else {
+        let Some(crate::document::InlineObject::RawHtml { raw }) = &run.marks.inline else {
             return false;
         };
-        crate::preview::html::html_blocks(raw, dark, &mut cache)
+        crate::typeset::html::html_blocks(raw, dark, &mut cache)
             .iter()
             .any(|block| matches!(block, HtmlBlock::Image(_)))
     })
@@ -139,14 +136,14 @@ pub(super) fn layout_mixed_paragraph(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
     chain: &[u32],
-    rich: &aimio_richtext::RichText,
+    rich: &crate::document::RichText,
     origin_x: f32,
     origin_y: f32,
     width: f32,
     env: super::layout::BlockEnv,
 ) -> f32 {
-    use crate::preview::html::{HtmlAlign, HtmlImageSpec};
-    use aimio_richtext::InlineObject;
+    use super::html::{HtmlAlign, HtmlImageSpec};
+    use crate::document::InlineObject;
 
     enum Part {
         Text(std::ops::Range<usize>),
@@ -182,7 +179,7 @@ pub(super) fn layout_mixed_paragraph(
                 if let Some(url) = ctx
                     .meta
                     .definitions
-                    .get(&aimio_richtext::meta::normalize_label(identifier))
+                    .get(&crate::document::meta::normalize_label(identifier))
                 {
                     images.push(HtmlImageSpec {
                         src: url.clone(),
@@ -195,7 +192,7 @@ pub(super) fn layout_mixed_paragraph(
             InlineObject::RawHtml { raw } => {
                 let blocks = {
                     let mut cache = ctx.html.borrow_mut();
-                    crate::preview::html::html_blocks(raw, dark, &mut cache)
+                    crate::typeset::html::html_blocks(raw, dark, &mut cache)
                 };
                 images.extend(blocks.iter().filter_map(|block| match block {
                     HtmlBlock::Image(spec) => Some(spec.clone()),
@@ -253,7 +250,7 @@ pub(super) fn layout_mixed_paragraph(
                     y,
                     width,
                     env.task_done,
-                    super::layout::align_from_cpui(env.align),
+                    env.align,
                 );
                 y += laid.height;
             }
@@ -292,7 +289,7 @@ pub(super) fn layout_image_flow(
     let still_z = if ctx.style.still { z } else { 1.0 };
     enum FlowItem {
         Image {
-            content: std::rc::Rc<crate::preview::md_image::ImageContent>,
+            content: crate::ports::MediaHandle,
             w: f32,
             h: f32,
             radius: f32,
@@ -326,7 +323,7 @@ pub(super) fn layout_image_flow(
             }),
             None => {
                 let font = Font::ui(typo.body.size);
-                let w = ctx.fonts.measure(font, &image.alt).min(width).max(1.0);
+                let w = ctx.engine.width(font, &image.alt).min(width).max(1.0);
                 items.push(FlowItem::Missing {
                     text: image.alt.clone(),
                     w,
@@ -403,7 +400,10 @@ pub(super) fn layout_image_flow(
                     out.items.push(super::types::Item::Text {
                         x,
                         baseline_y: top
-                            + inline::baseline_in(&ctx.fonts.metrics(font), typo.body.line_height),
+                            + inline::baseline_in(
+                                &ctx.engine.font_metrics(font),
+                                typo.body.line_height,
+                            ),
                         text: text.clone(),
                         font,
                         color: ctx.style.colors.caption,
@@ -460,7 +460,7 @@ pub(super) fn layout_pieces(
 ) -> InlineLayout {
     let laid = inline::layout_pieces(
         ctx.style,
-        ctx.fonts,
+        ctx.engine,
         &marks(pieces),
         size,
         line_h,
@@ -468,7 +468,7 @@ pub(super) fn layout_pieces(
         align,
     );
     out.items
-        .extend(inline_query::items(&laid, ctx.fonts, origin_x, origin_y));
-    out.push_inline(ctx.fonts, origin_x, origin_y, &laid);
+        .extend(inline_query::items(&laid, ctx.engine, origin_x, origin_y));
+    out.push_inline(ctx.engine, origin_x, origin_y, &laid);
     laid
 }

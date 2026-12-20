@@ -80,25 +80,32 @@ fn paint_static(
                     radius,
                     alt,
                     ..
-                } => item_static::draw_static(
-                    ui,
-                    content,
-                    alt,
-                    offset.0 + rect.x,
-                    abs_top + rect.y,
-                    rect.w,
-                    rect.h,
-                    *radius,
-                    scale.style.colors.image_shadow,
-                    z,
-                ),
+                } => {
+                    let Some(content) =
+                        content.downcast::<crate::preview::md_image::ImageContent>()
+                    else {
+                        continue;
+                    };
+                    item_static::draw_static(
+                        ui,
+                        &content,
+                        alt,
+                        offset.0 + rect.x,
+                        abs_top + rect.y,
+                        rect.width,
+                        rect.height,
+                        *radius,
+                        scale.style.colors.image_shadow,
+                        z,
+                    )
+                }
                 Item::Label { rect, text } => {
                     a11y_label(
                         ui,
                         offset.0 + rect.x,
                         abs_top + rect.y,
-                        rect.w,
-                        rect.h,
+                        rect.width,
+                        rect.height,
                         text,
                     );
                 }
@@ -107,8 +114,8 @@ fn paint_static(
                         ui,
                         offset.0 + rect.x,
                         abs_top + rect.y,
-                        rect.w,
-                        rect.h,
+                        rect.width,
+                        rect.height,
                         label,
                     );
                 }
@@ -118,23 +125,29 @@ fn paint_static(
                     layout,
                     label,
                 } => {
-                    let (w, h) = layout.canvas_size();
-                    a11y_image(ui, offset.0 + *x, abs_top + *y, w, h, label);
+                    a11y_image(
+                        ui,
+                        offset.0 + *x,
+                        abs_top + *y,
+                        layout.width,
+                        layout.height,
+                        label,
+                    );
                 }
                 _ => {}
             }
         }
         for leaf in &block.leaves {
             let rect = leaf.rect;
-            if rect.w <= 0.5 || rect.h <= 0.5 {
+            if rect.width <= 0.5 || rect.height <= 0.5 {
                 continue;
             }
             a11y_label(
                 ui,
                 offset.0 + rect.x,
                 abs_top + rect.y,
-                rect.w,
-                rect.h,
+                rect.width,
+                rect.height,
                 &leaf.text,
             );
         }

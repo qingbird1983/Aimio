@@ -1,9 +1,60 @@
-//! 统一基座绘制：只依据 `LaidDoc` 的绘制项，覆盖层仅叠加光标/选区等覆盖物。
+//! 统一基座绘制（app 适配）：只依据核心 `LaidDoc` 的绘制项，逐项映射到 cpui 画布；
+//! 覆盖层仅叠加光标/选区/图片层等覆盖物。零排版/几何逻辑。
 
+use aimio_markdown::scene::{
+    Color as CoreColor, Corners as CoreCorners, FontSpec, IconName as CoreIcon, Rect as CoreRect,
+};
 use cpui::{FontSystem, Painter, Path, Rect, StrokeStyle};
 
-use super::inline::font_box;
+use crate::preview::document_theme::to_cpui;
+use crate::preview::math::MathBox;
+use crate::preview::mermaid::DiagramLayout;
+
+use super::cache::cpui_font;
 use super::types::{Item, LaidDoc};
+
+fn cpui_rect(rect: &CoreRect) -> Rect {
+    Rect::new(rect.x, rect.y, rect.width, rect.height)
+}
+
+fn cpui_color(color: &CoreColor) -> cpui::Color {
+    to_cpui(*color)
+}
+
+fn cpui_corners(corners: &CoreCorners) -> cpui::Corners {
+    cpui::Corners {
+        top_left: corners.top_left,
+        top_right: corners.top_right,
+        bottom_right: corners.bottom_right,
+        bottom_left: corners.bottom_left,
+    }
+}
+
+fn cpui_icon(name: CoreIcon) -> cpui::IconName {
+    match name {
+        CoreIcon::ChevronDown => cpui::IconName::ChevronDown,
+        CoreIcon::ChevronRight => cpui::IconName::ChevronRight,
+        CoreIcon::Check => cpui::IconName::Check,
+        CoreIcon::Copy => cpui::IconName::Copy,
+        CoreIcon::ArrowLeftRight => cpui::IconName::ArrowLeftRight,
+        CoreIcon::Text => cpui::IconName::Text,
+        CoreIcon::Info => cpui::IconName::Info,
+        CoreIcon::Lightbulb => cpui::IconName::Lightbulb,
+        CoreIcon::Alert => cpui::IconName::Alert,
+        CoreIcon::Warning => cpui::IconName::Warning,
+        CoreIcon::Stop => cpui::IconName::Stop,
+    }
+}
+
+/// 字形自身基线偏移（题注/基线换算；与核心 `baseline_in` 同口径）。
+fn font_box(fonts: &FontSystem, font: &FontSpec) -> (f32, f32) {
+    let metrics = fonts.metrics(cpui_font(font));
+    let own = match metrics.cap_height > 0.0 {
+        true => (metrics.ascent + metrics.descent + metrics.cap_height) / 2.0,
+        false => metrics.ascent,
+    };
+    (own, metrics.x_height)
+}
 
 /// 绘制可见块（`origin` 为内容坐标到窗口坐标的平移；`viewport` 为内容坐标纵向可视范围）。
 pub(crate) fn paint_doc(
@@ -28,14 +79,14 @@ pub(crate) fn paint_doc(
                     radius,
                 } => {
                     let y = top + rect.y;
-                    if y + rect.h < viewport.0 || y > viewport.1 {
+                    if y + rect.height < viewport.0 || y > viewport.1 {
                         continue;
                     }
-                    let rect = Rect::new(origin.0 + rect.x, origin.1 + y, rect.w, rect.h);
+                    let rect = Rect::new(origin.0 + rect.x, origin.1 + y, rect.width, rect.height);
                     if *radius <= 0.0 {
-                        p.rect(rect, *color);
+                        p.rect(rect, cpui_color(color));
                     } else {
-                        p.rounded(rect, *radius, *color);
+                        p.rounded(rect, *radius, cpui_color(color));
                     }
                 }
                 Item::FillCorners {
@@ -44,14 +95,15 @@ pub(crate) fn paint_doc(
                     corners,
                 } => {
                     let y = top + rect.y;
-                    if y + rect.h < viewport.0 || y > viewport.1 {
+                    if y + rect.height < viewport.0 || y > viewport.1 {
                         continue;
                     }
-                    let rect = Rect::new(origin.0 + rect.x, origin.1 + y, rect.w, rect.h);
+                    let rect = Rect::new(origin.0 + rect.x, origin.1 + y, rect.width, rect.height);
+                    let corners = cpui_corners(corners);
                     if corners.max() <= 0.0 {
-                        p.rect(rect, *color);
+                        p.rect(rect, cpui_color(color));
                     } else {
-                        p.rounded(rect, *corners, *color);
+                        p.rounded(rect, corners, cpui_color(color));
                     }
                 }
                 Item::Text {
@@ -65,12 +117,12 @@ pub(crate) fn paint_doc(
                     if baseline + 24.0 < viewport.0 || baseline - 48.0 > viewport.1 {
                         continue;
                     }
-                    let (own, _) = font_box(fonts, *font);
+                    let (own, _) = font_box(fonts, font);
                     p.text(
-                        *font,
+                        cpui_font(font),
                         (origin.0 + x, origin.1 + baseline - own),
                         text,
-                        *color,
+                        cpui_color(color),
                     );
                 }
                 Item::Link { .. } => {}
@@ -84,9 +136,12 @@ pub(crate) fn paint_doc(
                     if baseline + 24.0 < viewport.0 || baseline - 64.0 > viewport.1 {
                         continue;
                     }
+                    let Some(math_box) = math.handle.downcast::<MathBox>() else {
+                        continue;
+                    };
                     crate::preview::math::draw_box(
                         p,
-                        math,
+                        &math_box,
                         origin.0 + x,
                         origin.1 + baseline,
                         fonts,
@@ -97,16 +152,18 @@ pub(crate) fn paint_doc(
                     if top_y + 24.0 < viewport.0 || top_y > viewport.1 {
                         continue;
                     }
+                    let Some(layout) = layout.handle.downcast::<DiagramLayout>() else {
+                        continue;
+                    };
                     crate::preview::mermaid::draw_layout_at(
                         p,
-                        layout,
+                        &layout,
                         origin.0 + x,
                         origin.1 + top_y,
                         fonts,
                     );
                 }
-                // 位图内容已随 `Item::Image` 进入基座；cpui Painter 无位图绘制入口，
-                // W2 阅读/编辑覆盖层按该矩形做图片层绘制（不重算尺寸）。
+                // 位图内容随 `Item::Image` 进入基座；覆盖层按该矩形做图片层绘制。
                 Item::Image { .. } => {}
                 Item::Task { .. }
                 | Item::Label { .. }
@@ -114,11 +171,11 @@ pub(crate) fn paint_doc(
                 | Item::Action { .. } => {}
                 Item::Icon { name, rect, color } => {
                     let y = top + rect.y;
-                    if y + rect.h < viewport.0 || y > viewport.1 {
+                    if y + rect.height < viewport.0 || y > viewport.1 {
                         continue;
                     }
-                    let abs = Rect::new(origin.0 + rect.x, origin.1 + y, rect.w, rect.h);
-                    crate::ui::icons::paint_doc(p, *name, abs, *color, 1.0);
+                    let abs = Rect::new(origin.0 + rect.x, origin.1 + y, rect.width, rect.height);
+                    crate::ui::icons::paint_doc(p, cpui_icon(*name), abs, cpui_color(color), 1.0);
                 }
                 Item::Border {
                     rect,
@@ -128,14 +185,12 @@ pub(crate) fn paint_doc(
                     inside,
                 } => {
                     let y = top + rect.y;
-                    if y + rect.h < viewport.0 || y > viewport.1 {
+                    if y + rect.height < viewport.0 || y > viewport.1 {
                         continue;
                     }
-                    let base = Rect::new(origin.0 + rect.x, origin.1 + y, rect.w, rect.h);
+                    let base = Rect::new(origin.0 + rect.x, origin.1 + y, rect.width, rect.height);
                     let mut path = Path::new();
                     if *inside {
-                        // 内描边（cpui 容器 border 口径）：外缘贴 rect 边界向内描 width；
-                        // 直边端点取整到逻辑像素，避免非整数块顶把边框摊成两行半透明。
                         let x0 = base.x.round();
                         let y0 = base.y.round();
                         let x1 = (base.x + base.w).round();
@@ -151,7 +206,7 @@ pub(crate) fn paint_doc(
                     } else {
                         path.rounded_rect(base, *radius);
                     }
-                    p.stroke_path(&path, StrokeStyle::new(*width), *color);
+                    p.stroke_path(&path, StrokeStyle::new(*width), cpui_color(color));
                 }
                 Item::Ring {
                     center,
@@ -163,15 +218,20 @@ pub(crate) fn paint_doc(
                     if y + radius < viewport.0 || y - radius > viewport.1 {
                         continue;
                     }
-                    p.circle((origin.0 + center.0, origin.1 + y), *radius, *width, *color);
+                    p.circle(
+                        (origin.0 + center.0, origin.1 + y),
+                        *radius,
+                        *width,
+                        cpui_color(color),
+                    );
                 }
                 Item::NativeIcon { name, rect, color } => {
                     let y = top + rect.y;
-                    if y + rect.h < viewport.0 || y > viewport.1 {
+                    if y + rect.height < viewport.0 || y > viewport.1 {
                         continue;
                     }
-                    let abs = Rect::new(origin.0 + rect.x, origin.1 + y, rect.w, rect.h);
-                    p.icon(*name, abs, *color);
+                    let abs = Rect::new(origin.0 + rect.x, origin.1 + y, rect.width, rect.height);
+                    p.icon(cpui_icon(*name), abs, cpui_color(color));
                 }
                 Item::Checkbox {
                     rect,
@@ -183,12 +243,12 @@ pub(crate) fn paint_doc(
                     border,
                 } => {
                     let y = top + rect.y;
-                    if y + rect.h < viewport.0 || y > viewport.1 {
+                    if y + rect.height < viewport.0 || y > viewport.1 {
                         continue;
                     }
-                    let abs = Rect::new(origin.0 + rect.x, origin.1 + y, rect.w, rect.h);
+                    let abs = Rect::new(origin.0 + rect.x, origin.1 + y, rect.width, rect.height);
                     if *checked {
-                        p.rounded(abs, *radius, *checked_fill);
+                        p.rounded(abs, *radius, cpui_color(checked_fill));
                         let mut check = Path::new();
                         check
                             .move_to(abs.x + abs.w * 0.26, abs.y + abs.h * 0.52)
@@ -216,11 +276,16 @@ pub(crate) fn paint_doc(
                         p.stroke_path(
                             &outline,
                             StrokeStyle::new(*stroke).join(cpui::LineJoin::Round),
-                            *border,
+                            cpui_color(border),
                         );
                     }
                 }
             }
         }
     }
+}
+
+#[allow(dead_code)]
+fn _keep_rect(rect: &CoreRect) -> Rect {
+    cpui_rect(rect)
 }

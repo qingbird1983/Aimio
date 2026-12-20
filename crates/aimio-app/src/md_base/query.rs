@@ -1,15 +1,18 @@
-//! 统一几何查询：命中、光标矩形、选区矩形（Phase-12 W0 切片）。
+//! 统一几何查询（Phase-12 M2b：暂留 app、消费核心 `LaidDoc`；M2c 迁核心）。
 //!
 //! 所有坐标来自 `LaidDoc`（内容坐标）；覆盖层只消费这些结果，不自行计算行盒/折行。
 
+use aimio_markdown::scene::FontSpec as Font;
+use aimio_markdown::typeset::inline::{self, InlineLine};
+use aimio_markdown::typeset::inline_query;
+use aimio_markdown::typeset::text::TextEngineExt;
+use aimio_markdown::typeset::{Hit, LaidDoc, LaidLine};
 use aimio_richtext::{DocPos, DocSelection};
-use cpui::{Font, FontSystem, Rect};
+use cpui::{FontSystem, Rect};
 
-use super::inline::{self, InlineLine};
-use super::inline_query;
-use super::types::{Hit, LaidDoc};
+use super::cache::CpuiText;
 
-fn as_inline_line(line: &super::types::LaidLine) -> InlineLine {
+fn as_inline_line(line: &LaidLine) -> InlineLine {
     InlineLine {
         range: line.range.clone(),
         x: 0.0,
@@ -19,6 +22,7 @@ fn as_inline_line(line: &super::types::LaidLine) -> InlineLine {
 
 /// 命中探测：内容坐标点 →（块、块内文字偏移、模型位置）。
 pub(crate) fn hit_test(doc: &LaidDoc, fonts: &FontSystem, point: (f32, f32)) -> Option<Hit> {
+    let engine = CpuiText(fonts);
     let mut found: Option<usize> = None;
     for (index, block) in doc.blocks.iter().enumerate() {
         let top = *doc.tops.get(index)?;
@@ -37,8 +41,8 @@ pub(crate) fn hit_test(doc: &LaidDoc, fonts: &FontSystem, point: (f32, f32)) -> 
         });
     }
     let block_y = point.1 - doc.tops[index];
-    let measure = |font: Font, s: &str| fonts.measure(font, s);
-    let line_x_distance = |line: &super::types::LaidLine| -> f32 {
+    let measure = |font: Font, s: &str| engine.width(font, s);
+    let line_x_distance = |line: &LaidLine| -> f32 {
         let right = line.left
             + inline::measure_range(&measure, &block.spans, &block.text, line.range.clone());
         if point.0 >= line.left && point.0 <= right {
@@ -47,7 +51,7 @@ pub(crate) fn hit_test(doc: &LaidDoc, fonts: &FontSystem, point: (f32, f32)) -> 
             (line.left - point.0).abs().min((point.0 - right).abs())
         }
     };
-    let candidates: Vec<&super::types::LaidLine> = block
+    let candidates: Vec<&LaidLine> = block
         .lines
         .iter()
         .filter(|line| block_y >= line.top - 0.5 && block_y <= line.top + line.line_h + 0.5)
@@ -66,17 +70,13 @@ pub(crate) fn hit_test(doc: &LaidDoc, fonts: &FontSystem, point: (f32, f32)) -> 
     let local_x = (point.0 - line.left).max(0.0);
     let offset = match block.text.get(line.range.clone()) {
         Some(slice) if !slice.is_empty() => inline_query::hit_line(
-            fonts,
+            &engine,
             &block.text,
             &block.spans,
             &as_inline_line(line),
             local_x,
         ),
-        _ => {
-            let inline_line = as_inline_line(line);
-            let _ = inline_line;
-            line.range.start
-        }
+        _ => line.range.start,
     };
     let model = inline_query::model_at(&block.spans, block.text.len(), offset);
     Some(Hit {
@@ -88,10 +88,11 @@ pub(crate) fn hit_test(doc: &LaidDoc, fonts: &FontSystem, point: (f32, f32)) -> 
 
 /// 模型位置 → 内容坐标中的光标矩形（宽 2，高为该行行高）。
 pub(crate) fn caret_rect(doc: &LaidDoc, fonts: &FontSystem, pos: &DocPos) -> Option<Rect> {
+    let engine = CpuiText(fonts);
     let (index, offset) = locate(doc, pos)?;
     let block = doc.blocks.get(index)?;
     let top = *doc.tops.get(index)?;
-    let measure = |font: Font, s: &str| fonts.measure(font, s);
+    let measure = |font: Font, s: &str| engine.width(font, s);
     let line = block
         .lines
         .iter()
@@ -154,13 +155,14 @@ fn lines_between(
     from: usize,
     to: usize,
 ) -> Vec<Rect> {
+    let engine = CpuiText(fonts);
     let Some(block) = doc.blocks.get(index) else {
         return Vec::new();
     };
     let Some(top) = doc.tops.get(index).copied() else {
         return Vec::new();
     };
-    let measure = |font: Font, s: &str| fonts.measure(font, s);
+    let measure = |font: Font, s: &str| engine.width(font, s);
     let mut rects = Vec::new();
     for line in &block.lines {
         let lo = from.max(line.range.start).min(line.range.end);
@@ -277,7 +279,7 @@ pub(crate) fn link_at(doc: &LaidDoc, point: (f32, f32)) -> Option<&str> {
         let top = *doc.tops.get(index)?;
         for item in &block.items {
             if let super::types::Item::Link { rect, url, .. } = item {
-                let abs = Rect::new(rect.x, top + rect.y, rect.w, rect.h);
+                let abs = Rect::new(rect.x, top + rect.y, rect.width, rect.height);
                 if abs.contains(point.0, point.1) {
                     return Some(url.as_str());
                 }
@@ -299,7 +301,7 @@ pub(crate) fn task_at(doc: &LaidDoc, point: (f32, f32)) -> Option<(aimio_richtex
                 ..
             } = item
             {
-                let abs = Rect::new(rect.x, top + rect.y, rect.w, rect.h);
+                let abs = Rect::new(rect.x, top + rect.y, rect.width, rect.height);
                 if abs.contains(point.0, point.1) {
                     return Some((*block, *checked));
                 }

@@ -3,20 +3,20 @@
 //! 只做渲染所需的最小解析：不执行脚本/样式，容错 HTML 片段（不要求单根或 XML 合法）。
 
 #[derive(Debug, Clone)]
-pub(crate) enum Node {
+pub enum Node {
     Text(String),
     Element(Element),
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct Element {
-    pub(crate) name: String,
-    pub(crate) attrs: Vec<(String, String)>,
-    pub(crate) children: Vec<Node>,
+pub struct Element {
+    pub name: String,
+    pub attrs: Vec<(String, String)>,
+    pub children: Vec<Node>,
 }
 
 impl Element {
-    pub(crate) fn attr(&self, name: &str) -> Option<&str> {
+    pub fn attr(&self, name: &str) -> Option<&str> {
         self.attrs
             .iter()
             .find(|(key, _)| key == name)
@@ -35,7 +35,7 @@ const VOID_TAGS: &[&str] = &[
 ];
 
 /// 把 HTML 片段解析成节点树（容错：未闭合标签在末尾自动闭合、孤立闭合标签忽略）。
-pub(crate) fn parse(input: &str) -> Vec<Node> {
+pub fn parse(input: &str) -> Vec<Node> {
     let mut stack: Vec<Frame> = Vec::new();
     let mut root: Vec<Node> = Vec::new();
     let mut i = 0;
@@ -301,7 +301,7 @@ fn close_tag(stack: &mut Vec<Frame>, root: &mut Vec<Node>, name: &str) {
 }
 
 /// 常见命名实体与数字实体（`&amp;` / `&#38;` / `&#x26;`）；未知实体保留原文。
-pub(crate) fn decode_entities(input: &str) -> String {
+pub fn decode_entities(input: &str) -> String {
     if !input.contains('&') {
         return input.to_owned();
     }

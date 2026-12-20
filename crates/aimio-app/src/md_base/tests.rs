@@ -9,7 +9,7 @@ use cpui_test::{Harness, Setup};
 
 use super::query;
 use super::types::{DisplayOptions, LaidDoc, MarkVisibility};
-use super::{DisplayKey, layout_doc, paint_doc};
+use super::{layout_doc, paint_doc};
 
 fn fonts() -> FontSystem {
     FontSystem::new(&crate::preview::fonts::document_fonts()).expect("fonts")
@@ -50,7 +50,7 @@ fn block_height_change_moves_downstream_blocks_and_keeps_others() {
     let tail_text = before.blocks[2].text.clone();
     assert_eq!(
         before.key,
-        DisplayKey::new(400.0, &style, options()),
+        super::display_key(400.0, &style, options()),
         "display key records layout conditions"
     );
 
@@ -142,8 +142,8 @@ fn selection_rects_cover_multiple_lines() {
 #[test]
 fn display_options_change_layout_key() {
     let style = style();
-    let hidden = DisplayKey::new(800.0, &style, DisplayOptions::default());
-    let shown = DisplayKey::new(
+    let hidden = super::display_key(800.0, &style, DisplayOptions::default());
+    let shown = super::display_key(
         800.0,
         &style,
         DisplayOptions {
@@ -152,7 +152,7 @@ fn display_options_change_layout_key() {
             ..DisplayOptions::default()
         },
     );
-    let editing = DisplayKey::new(
+    let editing = super::display_key(
         800.0,
         &style,
         DisplayOptions {
@@ -212,8 +212,8 @@ fn link_and_task_hits_come_from_laid_items() {
         for item in &block.items {
             if let super::types::Item::Link { rect, .. } = item {
                 link_point = Some((
-                    rect.x + rect.w * 0.5,
-                    laid.tops[index] + rect.y + rect.h * 0.5,
+                    rect.x + rect.width * 0.5,
+                    laid.tops[index] + rect.y + rect.height * 0.5,
                 ));
             }
         }
@@ -226,8 +226,8 @@ fn link_and_task_hits_come_from_laid_items() {
         for item in &block.items {
             if let super::types::Item::Task { rect, .. } = item {
                 task_point = Some((
-                    rect.x + rect.w * 0.5,
-                    laid.tops[index] + rect.y + rect.h * 0.5,
+                    rect.x + rect.width * 0.5,
+                    laid.tops[index] + rect.y + rect.height * 0.5,
                 ));
             }
         }
@@ -412,7 +412,7 @@ fn scroll_offset_shifts_and_clips_scrolled_items() {
     ui.block_mut(wide.blocks[0].id).scroll_x = 80;
     let moved = cache.layout_with_ui(&wide, &style, &fonts, 300.0, options(), &ui);
     let block = &moved.blocks[0];
-    let (min_x, max_x) = (region.rect.x, region.rect.x + region.rect.w);
+    let (min_x, max_x) = (region.rect.x, region.rect.x + region.rect.width);
     let text_x = |laid: &LaidDoc, needle: &str| -> Option<f32> {
         laid.blocks[0].items.iter().find_map(|item| match item {
             super::types::Item::Text { x, text, .. } if text == needle => Some(*x),
@@ -505,7 +505,7 @@ fn consecutive_inline_images_flow_and_wrap() {
         assert!(cache.set_remote_image(url.to_owned(), content.clone()));
     }
     let laid = cache.layout(&doc, &style, &fonts, 300.0, options());
-    let rects: Vec<Rect> = laid.blocks[0]
+    let rects: Vec<aimio_markdown::scene::Rect> = laid.blocks[0]
         .items
         .iter()
         .filter_map(|item| match item {
@@ -550,7 +550,7 @@ fn raw_html_anchor_images_flow_without_text_splits() {
     }
     let laid = cache.layout(&doc, &style, &fonts, 430.0, options());
     let block = &laid.blocks[0];
-    let rects: Vec<Rect> = block
+    let rects: Vec<aimio_markdown::scene::Rect> = block
         .items
         .iter()
         .filter_map(|item| match item {

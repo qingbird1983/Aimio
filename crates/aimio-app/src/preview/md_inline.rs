@@ -4,8 +4,6 @@
 //! InlineCode mono 胶囊、Link 可点击(打开浏览器)、Image 显示为 `![alt](url)` 占位
 //! (独立成块时由 `md_view` 加载图片)。嵌套样式累加(粗体里再套斜体两者都生效)。
 
-use std::path::{Path, PathBuf};
-
 use crate::preview::inline_text::{InlineRun, InlineUi};
 use aimio_md::{Document, Node, NodeKind};
 
@@ -13,15 +11,8 @@ use crate::preview::document_theme::ReadingStyle;
 use crate::preview::footnote::{FOOTNOTE_DEF_PREFIX, FootnoteIndex};
 use crate::preview::html::HtmlCache;
 
-/// 错误/无障碍文案里引用的源样本截断：只保留开头 200 字符（审计 16 备忘，
-/// 消除大源码每帧整段拷贝进 aria label）。
-pub(crate) fn quoted_head(source: &str) -> std::borrow::Cow<'_, str> {
-    if source.chars().count() <= 200 {
-        std::borrow::Cow::Borrowed(source)
-    } else {
-        std::borrow::Cow::Owned(format!("{}…", source.chars().take(200).collect::<String>()))
-    }
-}
+pub(crate) use aimio_markdown::typeset::image::resolve_image;
+pub(crate) use aimio_markdown::typeset::quote::quoted_head;
 
 /// 累积的行内样式(嵌套叠加;run 一次性给出全部)。
 #[derive(Clone, Copy, Default)]
@@ -442,19 +433,5 @@ pub(crate) fn plain_text(node: &Node) -> String {
         NodeKind::Image { alt, .. } | NodeKind::ImageReference { alt, .. } => alt.clone(),
         NodeKind::Break => " ".to_owned(),
         _ => node.children().iter().map(plain_text).collect(),
-    }
-}
-
-/// 相对路径 → 文档目录下的绝对路径(本地图片解析;已是绝对路径则原样)。
-pub(crate) fn resolve_image(base: &Path, url: &str) -> Option<PathBuf> {
-    let url = url.trim();
-    if url.is_empty() || url.starts_with("http://") || url.starts_with("https://") {
-        return None;
-    }
-    let path = PathBuf::from(url);
-    if path.is_absolute() {
-        Some(path)
-    } else {
-        Some(base.join(path))
     }
 }

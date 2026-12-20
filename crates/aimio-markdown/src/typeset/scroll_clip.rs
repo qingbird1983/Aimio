@@ -3,7 +3,9 @@
 //! 只处理完全落在 `ScrollRegion` 内的项（跨越区域外的卡片底/表头保持原位）；
 //! 文本按整字裁到可视区，矩形项与可视区求交，位图/公式部分出界时整体隐藏。
 
-use cpui::{Font, FontSystem, Rect};
+use super::text::TextEngineExt;
+use crate::ports::TextEngine;
+use crate::scene::{FontSpec as Font, Rect};
 
 use super::types::{Item, ScrollRegion};
 
@@ -25,12 +27,12 @@ fn in_region_y(item: &Item, y0: f32, y1: f32) -> bool {
         | Item::NativeIcon { rect, .. }
         | Item::Label { rect, .. }
         | Item::A11yImage { rect, .. }
-        | Item::Action { rect, .. } => rect.y >= y0 - 0.5 && rect.y + rect.h <= y1 + 0.5,
+        | Item::Action { rect, .. } => rect.y >= y0 - 0.5 && rect.y + rect.height <= y1 + 0.5,
     }
 }
 
 fn fully_inside(rect: &Rect, min_x: f32, max_x: f32) -> bool {
-    rect.x >= min_x - 0.5 && rect.x + rect.w <= max_x + 0.5
+    rect.x >= min_x - 0.5 && rect.x + rect.width <= max_x + 0.5
 }
 
 fn move_rect(rect: &mut Rect, dx: f32) {
@@ -40,12 +42,12 @@ fn move_rect(rect: &mut Rect, dx: f32) {
 /// 与可视区求交；返回是否仍有可见部分。
 fn clip_rect(rect: &mut Rect, min_x: f32, max_x: f32) -> bool {
     let x0 = rect.x.max(min_x);
-    let x1 = (rect.x + rect.w).min(max_x);
+    let x1 = (rect.x + rect.width).min(max_x);
     if x1 - x0 <= 0.05 {
         return false;
     }
     rect.x = x0;
-    rect.w = x1 - x0;
+    rect.width = x1 - x0;
     true
 }
 
@@ -56,16 +58,16 @@ fn clip_text(
     font: Font,
     min_x: f32,
     max_x: f32,
-    fonts: &FontSystem,
+    engine: &dyn TextEngine,
 ) -> Option<(f32, String)> {
-    if x >= min_x && x + fonts.measure(font, text) <= max_x {
+    if x >= min_x && x + engine.width(font, text) <= max_x {
         return Some((x, text.to_owned()));
     }
     let mut start: Option<usize> = None;
     let mut end = 0usize;
     for (index, ch) in text.char_indices() {
         let next = index + ch.len_utf8();
-        let w = fonts.measure(font, &text[..next]);
+        let w = engine.width(font, &text[..next]);
         if start.is_none() && x + w > min_x {
             start = Some(index);
         }
@@ -77,7 +79,7 @@ fn clip_text(
     if end <= start {
         return None;
     }
-    let lead = fonts.measure(font, &text[..start]);
+    let lead = engine.width(font, &text[..start]);
     Some((x + lead, text[start..end].to_owned()))
 }
 
@@ -93,7 +95,7 @@ pub(super) fn apply_leaves(
     for leaf in leaves {
         let inside = scrolls.iter().any(|region| {
             leaf.rect.y >= region.rect.y - 0.5
-                && leaf.rect.y + leaf.rect.h <= region.rect.y + region.rect.h + 0.5
+                && leaf.rect.y + leaf.rect.height <= region.rect.y + region.rect.height + 0.5
         });
         if inside {
             leaf.rect.x -= dx;
@@ -102,15 +104,20 @@ pub(super) fn apply_leaves(
 }
 
 /// 对已排版绘制项应用横向滚动位移 `dx` 并按各滚动区裁剪。
-pub(super) fn apply(items: &mut Vec<Item>, scrolls: &[ScrollRegion], dx: f32, fonts: &FontSystem) {
+pub(super) fn apply(
+    items: &mut Vec<Item>,
+    scrolls: &[ScrollRegion],
+    dx: f32,
+    engine: &dyn TextEngine,
+) {
     if dx == 0.0 || scrolls.is_empty() {
         return;
     }
     for region in scrolls {
         let min_x = region.rect.x;
-        let max_x = region.rect.x + region.rect.w;
+        let max_x = region.rect.x + region.rect.width;
         let y0 = region.rect.y;
-        let y1 = region.rect.y + region.rect.h;
+        let y1 = region.rect.y + region.rect.height;
         items.retain_mut(|item| {
             if !in_region_y(item, y0, y1) {
                 return true;
@@ -118,7 +125,7 @@ pub(super) fn apply(items: &mut Vec<Item>, scrolls: &[ScrollRegion], dx: f32, fo
             match item {
                 Item::Text { x, text, font, .. } => {
                     let nx = *x - dx;
-                    match clip_text(text, nx, *font, min_x, max_x, fonts) {
+                    match clip_text(text, nx, *font, min_x, max_x, engine) {
                         Some((cx, clipped)) => {
                             *x = cx;
                             *text = clipped;
@@ -149,7 +156,7 @@ pub(super) fn apply(items: &mut Vec<Item>, scrolls: &[ScrollRegion], dx: f32, fo
                 }
                 Item::Link { rect, .. } => {
                     move_rect(rect, dx);
-                    rect.x < max_x && rect.x + rect.w > min_x
+                    rect.x < max_x && rect.x + rect.width > min_x
                 }
                 Item::Ring { center, radius, .. } => {
                     center.0 -= dx;

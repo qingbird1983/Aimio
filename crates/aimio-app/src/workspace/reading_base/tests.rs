@@ -387,7 +387,8 @@ fn base_link_hover_draws_underline_and_pill_uses_hover_color() {
     let copy = harness.get(Role::Button, &copy_label).rect();
     harness.move_to((copy.x + copy.w * 0.5, copy.y + copy.h * 0.5));
     harness.settle();
-    let expected = harness.app.reading_style(false).colors.code_pill_hover;
+    let expected =
+        crate::md_base::core_color(harness.app.reading_style(false).colors.code_pill_hover);
     let laid = harness
         .app
         .base_reading

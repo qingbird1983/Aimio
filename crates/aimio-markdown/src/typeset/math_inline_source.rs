@@ -1,12 +1,14 @@
 //! 行内公式混排的富文本 runs 采集（Phase-12 W1，自 `math_inline.rs` 拆出）。
 
-use aimio_richtext::meta::normalize_label;
-use aimio_richtext::{DocPos, InlineObject, LinkTarget, Marks, OBJECT_CHAR};
-use cpui::{Color, Font, FontSystem, FontWeight};
+use crate::document::meta::normalize_label;
+use crate::document::{DocPos, InlineObject, LinkTarget, Marks, OBJECT_CHAR};
+use crate::ports::TextEngine;
+use crate::scene::{Color, FontSpec as Font};
 
-use crate::preview::document_theme::DocumentColors;
-use crate::preview::footnote::{FOOTNOTE_DEF_PREFIX, superscript};
-use crate::preview::typography::Typography;
+use super::footnote::{FOOTNOTE_DEF_PREFIX, superscript};
+use super::text::TextEngineExt;
+use crate::render::colors::DocumentColors;
+use crate::render::typography::Typography;
 
 use super::inline::Leaf;
 use super::math_inline::{Kind, Tok};
@@ -17,8 +19,8 @@ pub(super) fn collect(
     leaf: &Leaf<'_>,
     typo: &Typography,
     colors: &DocumentColors,
-    fonts: &FontSystem,
-    base_weight: FontWeight,
+    engine: &dyn TextEngine,
+    base_weight: u16,
     size: f32,
     base_color: Color,
     out: &mut Vec<Tok>,
@@ -30,7 +32,7 @@ pub(super) fn collect(
             leaf,
             typo,
             colors,
-            fonts,
+            engine,
             base_weight,
             size,
             base_color,
@@ -52,7 +54,7 @@ pub(super) fn collect(
                 leaf,
                 typo,
                 colors,
-                fonts,
+                engine,
                 base_weight,
                 size,
                 base_color,
@@ -69,7 +71,7 @@ pub(super) fn collect(
                 leaf,
                 typo,
                 colors,
-                fonts,
+                engine,
                 base_weight,
                 size,
                 base_color,
@@ -88,7 +90,7 @@ pub(super) fn collect(
             leaf,
             typo,
             colors,
-            fonts,
+            engine,
             base_weight,
             size,
             base_color,
@@ -105,8 +107,8 @@ fn collect_segment(
     leaf: &Leaf<'_>,
     typo: &Typography,
     colors: &DocumentColors,
-    fonts: &FontSystem,
-    base_weight: FontWeight,
+    engine: &dyn TextEngine,
+    base_weight: u16,
     size: f32,
     base_color: Color,
     marks: &Marks,
@@ -118,7 +120,7 @@ fn collect_segment(
         collect_object(
             leaf,
             colors,
-            fonts,
+            engine,
             size,
             base_color,
             marks,
@@ -139,7 +141,7 @@ fn collect_segment(
     };
     let mut font = Font::ui(size);
     if marks.bold {
-        font = font.weight(FontWeight(600));
+        font = font.weight(600);
     } else {
         font = font.weight(base_weight);
     }
@@ -154,12 +156,12 @@ fn collect_segment(
     if marks.code {
         let mut code_font = Font::mono(size * typo.inline_code_ratio);
         if marks.bold {
-            code_font = code_font.weight(FontWeight(600));
+            code_font = code_font.weight(600);
         }
         if marks.italic {
             code_font = code_font.italic();
         }
-        let width = fonts.measure(code_font, slice) + 6.0;
+        let width = engine.width(code_font, slice) + 6.0;
         out.push(Tok {
             display: slice.to_owned(),
             model: ModelMap::Consecutive(DocPos {
@@ -192,7 +194,7 @@ fn collect_segment(
                 &link,
                 base_offset,
                 leaf,
-                fonts,
+                engine,
                 out,
             );
             out.push(Tok {
@@ -222,12 +224,12 @@ fn collect_segment(
                 &link,
                 base_offset,
                 leaf,
-                fonts,
+                engine,
                 out,
             );
             if !out.last().is_some_and(Tok::is_space) {
                 let display = " ".to_owned();
-                let width = fonts.measure(font, &display);
+                let width = engine.width(font, &display);
                 out.push(Tok {
                     display,
                     model: ModelMap::Consecutive(DocPos {
@@ -261,11 +263,11 @@ fn collect_segment(
                 &link,
                 base_offset,
                 leaf,
-                fonts,
+                engine,
                 out,
             );
             let display = ch.to_string();
-            let width = fonts.measure(font, &display);
+            let width = engine.width(font, &display);
             out.push(Tok {
                 display,
                 model: ModelMap::Consecutive(DocPos {
@@ -295,7 +297,7 @@ fn collect_segment(
         &link,
         base_offset,
         leaf,
-        fonts,
+        engine,
         out,
     );
 }
@@ -311,14 +313,14 @@ fn flush_word(
     link: &Option<String>,
     base_offset: usize,
     leaf: &Leaf<'_>,
-    fonts: &FontSystem,
+    engine: &dyn TextEngine,
     out: &mut Vec<Tok>,
 ) {
     if word.is_empty() {
         return;
     }
     let display = std::mem::take(word);
-    let width = fonts.measure(font, &display);
+    let width = engine.width(font, &display);
     out.push(Tok {
         display,
         model: ModelMap::Consecutive(DocPos {
@@ -341,7 +343,7 @@ fn flush_word(
 fn collect_object(
     leaf: &Leaf<'_>,
     colors: &DocumentColors,
-    fonts: &FontSystem,
+    engine: &dyn TextEngine,
     size: f32,
     base_color: Color,
     marks: &Marks,
@@ -357,7 +359,7 @@ fn collect_object(
     let run_font = |bold: bool, italic: bool| {
         let mut font = Font::ui(size);
         if bold {
-            font = font.weight(FontWeight(600));
+            font = font.weight(600);
         }
         if italic {
             font = font.italic();
@@ -367,26 +369,23 @@ fn collect_object(
     let font = run_font(marks.bold, marks.italic);
     match object {
         InlineObject::Math(tex) => {
-            let laid = leaf
-                .math
-                .borrow_mut()
-                .layout(tex, false, size, base_color, fonts);
+            let laid = leaf.media.layout_math(tex, false, size, base_color);
             match laid {
                 Some(math) => {
-                    let width = math.w;
+                    let width = math.width;
                     out.push(Tok {
                         display: OBJECT_CHAR.to_string(),
                         model: anchor,
                         width,
                         kind: Kind::Formula {
-                            math,
+                            math: std::rc::Rc::new(math),
                             label: format!("${tex}$"),
                         },
                     });
                 }
                 None => {
                     let raw = format!("${tex}$");
-                    let width = fonts.measure(font, &raw);
+                    let width = engine.width(font, &raw);
                     out.push(Tok {
                         display: raw,
                         model: anchor,
@@ -403,7 +402,7 @@ fn collect_object(
             }
         }
         InlineObject::Image { .. } | InlineObject::ImageRef { .. } => {
-            let meta = aimio_richtext::meta::image_object_meta(object, &leaf.meta.definitions);
+            let meta = crate::document::meta::image_object_meta(object, &leaf.meta.definitions);
             let (display, link) = match meta {
                 Some(meta) => {
                     let label = if meta.alt.is_empty() {
@@ -425,7 +424,7 @@ fn collect_object(
                     _ => ("🖼".to_owned(), None),
                 },
             };
-            let width = fonts.measure(font, &display);
+            let width = engine.width(font, &display);
             out.push(Tok {
                 display,
                 model: anchor,
@@ -454,7 +453,7 @@ fn collect_object(
                     (format!("[^{name}]"), None)
                 }
             };
-            let width = fonts.measure(font, &display);
+            let width = engine.width(font, &display);
             out.push(Tok {
                 display,
                 model: anchor,
@@ -473,7 +472,7 @@ fn collect_object(
             });
         }
         InlineObject::RawHtml { raw } => {
-            let width = fonts.measure(font, raw);
+            let width = engine.width(font, raw);
             out.push(Tok {
                 display: raw.clone(),
                 model: anchor,
