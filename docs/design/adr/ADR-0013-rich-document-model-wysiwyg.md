@@ -1,6 +1,9 @@
 # ADR-0013: 所见即所得编辑器采用富文档模型 + Markdown 往返编解码与锁/编辑两态
 
-- 状态：生效
+> **部分被 ADR-0014 取代（2026-12-20）**：预览与编辑页两套排版层统一为单一 Markdown 排版基座；
+> 富文档模型真源、往返保真与锁/编辑两态继续有效。
+
+- 状态：部分被 [ADR-0014](ADR-0014-unified-markdown-base.md) 取代（两套排版层取消）
 - 日期：2026-12-18
 - 关联：[Phase-10 合同](../plans/phase-10-wysiwyg-editor.md) ·
   [设计稿](../specs/phase-10/00-wysiwyg-editor.md) ·

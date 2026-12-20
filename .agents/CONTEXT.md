@@ -2,58 +2,58 @@
 
 > 模板文件：每轮会话末尾**重写**，不追加式累加（不超过 150 行，规则见 `.agents/README.md`）。
 
-- 更新：2026-12-20 · 会话主题：**Q-165 验收通过 + 安装版构建** · 分支 `main`。
+- 更新：2026-12-20 · 会话主题：**统一 Markdown 排版基座规划（ADR-0014 + Phase-12 设计稿，仅文档）** · 分支 `main`。
 
 ## 当前状态（以 roadmap 为准）
 
 - 治理级别：T2（标准）· 模板版本：v2.1；Phase-1~11、Q-154~Q-165 已闭环；当前版本 0.1.0 未升版。
-- **Q-165 已由所有者验收通过（2026-12-20）**，提交于本地 `main`（未推送）：
-  - `e47cab8`：远程图 URL 非 ASCII/空格/不安全字符百分号编码（修 shields.io emoji 徽章 HTTP 400）；
-    SVG 颜色支持 4/8 位 hex alpha、`rgba()`/`rgb()` 现代语法与更多命名色，未知颜色忽略不再整图失败；
-    `<rect rx/ry>` 圆角轮廓；预览 SVG 与编辑页矢量图包裹圆角裁剪容器（`image_corner_radius` 短边 20% 封顶）。
-  - `4abe481`：HTML `<table>` 单元格内 `<img>`/`<picture>`/链接包裹图片按块渲染（px/% 宽、图文上下排、
-    `<td width="%">` 份额与 `<th width="px">`/图片固定宽下限）；`render_html_table` 拆至
-    `preview/html/table.rs`（mod.rs 439 行）。
-  - `b622d73`：修复滚动图片反复"加载中"——cpui 粗测 pass 的 `available_width` 为整窗宽导致同一图按
-    两套 `max_px` 解码、挤爆 16MiB 缓存；`stable_content_width` 按正文列宽封顶、表格图片经
-    `ImageOptions.available`/`img::render_image_in` 按单元格内宽显式求值；`md_image` 测试拆到
-    `mod_tests.rs` 守 600 行。
-  - 验收后已构建安装版：`cargo build --release -p aimio --locked`（3m40s）→
-    `ISCC.exe installer\aimio-md.iss`（3.67s，ISCC 路径见 `local/paths.md` 的 Inno Setup 6 行）→
-    `dist/aimio-md-0.1.0-setup.exe`（**7,223,028 B**，exe 版本 0.1.0，未升版）。
-- 下一步待所有者指定范围（backlog 见 roadmap）；除非被要求，不推送、不升版本号。
+- 上一轮 Q-165 已验收并构建安装版（细节见 CHANGELOG/roadmap）；本轮**未改代码、未改运行行为**。
+- 本轮所有者决定彻底取消两套排版层（预览 vs 所见即所得编辑页），已落文档：
+  - `docs/design/adr/ADR-0014-unified-markdown-base.md`（生效）：解析/渲染/排版统一为唯一基座；
+    阅读/翻译回填/编辑/缩略图卡片都是覆盖层；整页全块编辑态、块高变化下方块下移；标记显隐为显示
+    参数（默认隐藏 + 全局显示开关，光标接触 reveal 后置）；W0~W5 分批迁移；部分取代 ADR-0013 中
+    两套排版的后果（富模型真源/往返保真/锁两态继续有效）。
+  - `docs/design/specs/phase-12/00-unified-markdown-base.md`（**评审中**）：目标架构、`md_base/`
+    基座接口合同（统一块视图/LaidDoc/LaidBlock/Item/几何查询/块级缓存与局部重排/显示参数）、
+    模式职责、模块落位与删除清单、W0~W5 迁移与门禁、验收 A1~A12、风险、待确认项。
+  - 同步：ADR INDEX、ADR-0013 横幅+状态、roadmap（进行中新增 Phase-12 行、移除原「统一排版」顺延项、
+    风险簿加迁移风险）、CHANGELOG。
+- **下一步**：等所有者评审设计稿 → 确认后立 Phase-12 合同（`docs/design/plans/phase-12-*.md`）→ W0
+  （RichDoc 覆盖度审计 + 编辑/预览差异基线 + 垂直切片探针与性能）→ W1 内核+影子对比 → W2 阅读 →
+  W3 翻译+缩略图 → W4 编辑收编 → W5 清理固化。
 
-## 关键交付与证据（Q-165）
+## 关键设计结论（所有者已拍板 / 设计稿推荐）
 
-- 测试：`aimio-update` `encode_url_percent_encodes_non_ascii_space_and_unsafe_characters`；
-  `aimio-app` 单测 `rgba_and_eight_digit_hex_colors_parse_without_failing_the_doc`、
-  `rounded_rect_rx_ry_samples_corner_arcs`、`html_table_cells_keep_images_widths_and_text`、
-  `decode_width_is_stable_across_measure_and_final_passes`；Harness 集成测试
-  `svg_image_canvas_is_clipped_to_rounded_corners`、`editor_vector_image_renders_in_rounded_overlay`、
-  `html_table_cell_images_render_with_declared_widths`（`tests/diagrams_images.rs`）。
-- 全量门禁：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D
-  warnings`、`cargo test --workspace --locked`（`aimio-app` lib **425 passed**）全通过；
-  `scripts/check-size`、`scripts/check-secrets` 通过（本机用 Git Bash 执行：
-  `& 'C:\Program Files\Git\bin\bash.exe' scripts/check-size`）。
-- 滚动复现（实测 cc-haha README.md，1.5 倍缩放 Harness）：修复前滚动一轮缓存 miss 98 次/淘汰 79 条，
-  修复后 miss 15 次（唯一本地图片数）/ 0 淘汰、无 loading 重现。
-- 样张（tmp 不入库）：`tmp/shots/cc-haha-tables3.png`（功能预览/赞助商/打赏表格）、
-  `tmp/shots/cc-haha-after1.png`、`tmp/shots/media-after.png`（徽章/星图）。
+- 唯一基座：`aimio-md` 解析（AST+偏移）→ `aimio-richtext` 统一文档/块模型 → `aimio-app` 新共享组
+  `md_base/`（名称待合同确认）产出整页方框流 `LaidDoc/LaidBlock/Item`、统一绘制与几何查询、块级缓存/
+  局部重排/降级；模式层禁止自算坐标/行盒/折行/列宽/块间距/第二套块绘制。
+- 编辑真源：保留富文档模型（ADR-0013 核心决定）；阅读/缩略图/翻译也由 Markdown→解析→导入同一模型。
+- 编辑激活 = 整页所有块同时处于编辑态（不是光标所在块才可编辑）；光标可随处游走、跨块选区；
+  输入改块→同一基座重排该块→块高变化→下方块整体下移；仅保存动作写回原文。
+- 显示态是参数不是分叉：默认隐藏标记=渲染外观；设置项「显示 Markdown 标记」可打开（推荐落叶
+  设置 › 外观）；复杂块源码框+预览/代码与单元格直接编辑沿用同一基座排版变体。
+- 缩略图卡片（ADR-0009）同样纳入基座（缩放 `ReadingStyle` + 首屏裁切），W3 切换。
+- 源码编辑器（ADR-0011）与分栏源码侧不纳入基座；分栏预览侧走基座。
 
-## 已知边界与待核对项
+## 待所有者确认（设计稿 §9）
 
-- SVG 子集仍忽略：`<image>`（shields social 徽章内嵌 data-URL logo 无图标）、`clipPath`/`mask`/
-  `filter`、`textLength`、字重；emoji 字形依赖本机字体；lightbox 未加圆角；其他文档新特性待后续示例适配。
-- HTML 表格：单元格内图文固定"图在前、文在后"；不支持嵌套 table、colspan/rowspan、`<col width>`。
-- 无障碍：编辑区为单 canvas `MultilineTextInput`；自绘 chrome 透明按钮提供 Role::Button/aria/
-  tooltip 但非 Tab 焦点控件。
-- Phase-11 遗留：200KB steady/scroll/type p95 1.56/3.90/9.98ms 略高于 Phase-10 基线但预算内；
-  1MB heavy 输入 p95 ~54~65ms 为已知边界；单元格 `<br>` 在锁定阅读预览渲染为空格；见
-  `docs/design/specs/phase-11/report.md`。
+1. 显示态首期口径：默认隐藏 + 全局显示开关、reveal 后置、复杂块沿用现有显示态（推荐）。
+2. 缩略图卡片随 W3 统一切换（推荐）。
+3. 以本稿立 Phase-12 合同开工（W0~W5）；是否先只做到 W1 探针复核再继续。
+4. 新设置落位（推荐设置 › 外观）与默认关闭。
+
+## 关键风险 / 待核对
+
+- W0 必查：`aimio-richtext` 对预览块/行内/元信息（脚注回链、引用定义、HTML align、kbd/sub/sup、
+  图片 title、HTML 表格单元格图片等）的覆盖缺口；缺口只能补在模型/导入/块视图层。
+- W0 探针：统一内核接口/命中/绘制/200KB 与 1MB 性能；cpui 能力不足时报所有者调整，不补丁 cpui。
+- 迁移期旧路径只接受致命修复；新块/样式只加基座；W5 删旧路径与 `tests_align` 并加结构守卫。
+- 既有文档 `docs/design/specs/phase-12/00-unified-markdown-base.md` 状态为评审中，语义修订须更新
+  日期并同步其「已确认口径」；合同未立前不开工写代码。
 
 ## 工作习惯提醒
 
-1. 开工先读本文件与 roadmap；改代码前读对应区域 AGENTS/README 与官方文档。
-2. 闭环节奏：每批改完跑 fmt/clippy/test/check-size/check-secrets；大改重跑 `xtask selfcheck --perf --shots`。
-3. 提交授权边界：自测合格后主动 commit；推送/分支/PR/发布须所有者明确要求；安装版经所有者验收合格后
+1. 开工先读本文件与 roadmap；写码前读对应区域 AGENTS/README 与官方文档；文档先行。
+2. 闭环节奏：每批改完跑 fmt/clippy/test/check-size/check-secrets；文档改完跑 check-size/check-secrets。
+3. 提交授权边界：自测合格后主动 commit；推送/分支/PR/发布须所有者明确要求；安装版经所有者验收后
    主动构建（默认不升版本号）。
