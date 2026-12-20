@@ -6,6 +6,7 @@
   [ADR-0014](../../adr/ADR-0014-unified-markdown-base.md)（部分被 ADR-0015 取代） ·
   [ADR-0015](../../adr/ADR-0015-independent-markdown-core.md) ·
   [后端分层设计](01-md-backend-layering.md) · [语法覆盖矩阵](02-syntax-coverage-matrix.md) ·
+  [app 可独立后端清单](03-app-backend-extraction-inventory.md) ·
   [ADR-0013](../../adr/ADR-0013-rich-document-model-wysiwyg.md)（部分被取代） ·
   [ADR-0009](../../adr/ADR-0009-gallery-vector-thumbnails.md) ·
   [ADR-0011](../../adr/ADR-0011-self-built-source-editor.md) ·
@@ -15,11 +16,15 @@
 - 何时读：实现/修改 `md_base/`、阅读、翻译视图、编辑页排版与缩略图之前；W0 审计与探针证据见 [w0-audit](w0-audit.md)，W1 内核/影子对比/性能回测见 [w1-kernel](w1-kernel.md)；**2026-12-21 起的模块边界/分层/分类覆盖先读 [01 后端分层](01-md-backend-layering.md) 与 [02 覆盖矩阵](02-syntax-coverage-matrix.md)**
 
 > **2026-12-21 架构修订（所有者确认）**：Markdown 后端核心不得留在 `aimio-app`，拆为独立逻辑 crate
-> `aimio-md-core`（零 UI，端口注入测量/媒体/文案），按「语义归一 → 渲染样式 → 排版几何 → 出口场景」分层；
+> `aimio-markdown`（总分组/总后端；内部类：`parse` 承接原 `aimio-md`、`document` 承接原
+> `aimio-richtext`、`semantic`/`render`/`media`/`typeset`/`scene`/`query`/`ports`；零 UI，端口注入
+> 测量/媒体/文案），按「语义归一 → 渲染样式 → 排版几何 → 出口场景」分层；
 > UI 只消费位置/外观/交互角色指令。语法覆盖改为**按域分组的分类台账**（先归一为有限语义节点 + 正交属性，
 > 再经唯一渲染/排版/出口；如图片拆本地/远程/data、位图/SVG/GIF、链接、徽标链、表格单元、占位状态等），
-> 缺口只在对应分组与归属层补并补等价写法测试。本稿 §1.3「不新增 crate」「cpui 只在 aimio-app」与 §5
-> 「`md_base/` 留在 app」的旧模块落位由 [ADR-0015](../../adr/ADR-0015-independent-markdown-core.md) 与
+> 缺口只在对应分组与归属层补并补等价写法测试。app 内其它可独立后端（工作区/文件、源代码/富文本编辑器、
+> 媒体、翻译/探测无头编排等）盘点见 [03 清单](03-app-backend-extraction-inventory.md)。本稿 §1.3「不新增 crate」
+> 「cpui 只在 aimio-app」与 §5「`md_base/` 留在 app」的旧模块落位由
+> [ADR-0015](../../adr/ADR-0015-independent-markdown-core.md) 与
 > [01 后端分层](01-md-backend-layering.md) 取代；W0~W3 已交付记录、单一基座/`RichDoc` 真源/显示参数/整页
 > 编辑态/双路径门禁继续有效。先评审设计定稿（M0），再按 M1~M4 迁移（先设计后改码）。
 
@@ -63,7 +68,7 @@
 - 不改 `aimio-md` 解析语义、大纲与原文偏移口径；不改 `aimio-richtext` 往返保真口径、事务/撤销语义与
   未编辑块原字节保留。
 - 不重写源码编辑器（ADR-0011）与分栏源码侧；不改配置格式（新增显示开关按现有配置递增规则处理）；
-  不引入外部渲染库（2026-12-21 修订：允许新增独立逻辑 crate `aimio-md-core`，见 ADR-0015；仍禁 UI 依赖/外部渲染库/改 cpui）。
+  不引入外部渲染库（2026-12-21 修订：允许新增独立逻辑 crate `aimio-markdown` 并吸纳 `aimio-md`/`aimio-richtext` 为内部类，见 ADR-0015；仍禁 UI 依赖/外部渲染库/改 cpui）。
 - 不做新编辑功能（块拖拽/多选/属性面板等既有顺延项）；首期不做光标接触处 reveal（列为后续显示参数）；
   不改视觉基线（统一后应有外观=现预览视觉，差异仅限本稿 §8 登记项）。
 - 不以任何方式从 Winc 复制代码；Winc 仅作「单一排版器可行」的架构先例，且不采用其源字符串真源。
@@ -210,7 +215,7 @@ flowchart TB
 | `crates/aimio-richtext` | 统一文档/块视图；补覆盖缺口；只读遍历/位置换算接口 | 扩展，不改往返/事务语义 |
 | `crates/aimio-app/src/preview/` 各渲染环节（inline_text/table/code/math/mermaid/html/footnote/md_image/callout/document_theme/typography/diagram_theme/body_width/highlight） | 迁入 `md_base/`（行内、表格、代码、公式、图表、HTML、脚注、图片、主题规格、高亮词法） | 迁移并改输入为统一块视图；旧路径 W5 删除 |
 | `preview/md_view.rs`、`md_window.rs`、`md_extra.rs` | 块分发与流式布局/高度表退役；块间距/块辅助并入基座排版 | W1~W2 由基座替代；`BlockWindow` 退役 |
-| 新 `crates/aimio-app/src/md_base/`（名称待合同确认） | 基座唯一权威：`typeset`（块流/容器/间距/显示态）、`inline`（唯一行内排版/行盒/命中）、各块环节、`cache`（块哈希/条件键/局部重排/降级/释放）、`query`（命中/光标/选区/几何）、`paint`（Item 绘制+裁剪）、`display`（显示参数）、`mod.rs` 唯一入口 | 新增组，登记 `02-app-modules` 与根 `AGENTS.md` 仓库地图；组内单文件守 600 行（**2026-12-21 修订：目标迁往独立 crate `aimio-md-core` 的 L1~L4 分层模块，app 仅留适配/覆盖层，见 [01 后端分层](01-md-backend-layering.md) §5**） |
+| 新 `crates/aimio-app/src/md_base/`（名称待合同确认） | 基座唯一权威：`typeset`（块流/容器/间距/显示态）、`inline`（唯一行内排版/行盒/命中）、各块环节、`cache`（块哈希/条件键/局部重排/降级/释放）、`query`（命中/光标/选区/几何）、`paint`（Item 绘制+裁剪）、`display`（显示参数）、`mod.rs` 唯一入口 | 新增组，登记 `02-app-modules` 与根 `AGENTS.md` 仓库地图；组内单文件守 600 行（**2026-12-21 修订：目标迁往独立总后端 crate `aimio-markdown` 的 `parse`/`document`/`semantic`/`render`/`media`/`typeset`/`scene`/`query` 类，app 仅留适配/覆盖层，见 [01 后端分层](01-md-backend-layering.md) §5**） |
 | `crates/aimio-app/src/richtext/` | 保留：模型接入/同步桥、输入、导航、命令、剪贴板、菜单/分组、工具栏、斜杠、查找替换、各面板、chrome 无障碍、测试；删除自算排版/绘制/对齐断言 | 删除或迁出 `layout*.rs`、`table_layout.rs`、`layout_estimate.rs`、`paint*.rs`、`geometry.rs`、`boxes.rs`、`display*.rs` 中几何/排版/绘制职责；展示元信息并入基座块布局；`tests_align` 退役 |
 | `translate/translate_view.rs` | 保留会话/缓存/导出/行排列；渲染改调基座 `LaidDoc` | 去掉 `render_markdown`/`render_block` 路径与 `RowWindow`（改基座高度） |
 | `gallery/thumb/` | 改调基座 `LaidDoc`（缩放样式+首屏裁切） | 去重复块渲染分派；保留缓存/时序/转场 |
