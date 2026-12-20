@@ -6,10 +6,8 @@
 
 use std::cell::RefCell;
 
-use aimio_richtext::meta::{DocMeta, image_object_meta};
-use aimio_richtext::{
-    Align, Block, BlockId, BlockKind, InlineObject, OBJECT_CHAR, PlacePath, RichDoc, RichText,
-};
+use aimio_richtext::meta::DocMeta;
+use aimio_richtext::{Align, Block, BlockId, BlockKind, PlacePath, RichDoc, RichText};
 use cpui::{Color, Font, FontSystem, FontWeight, Rect};
 
 use crate::preview::document_theme::ReadingStyle;
@@ -230,16 +228,6 @@ pub(super) fn align_from_cpui(align: cpui::Align) -> Align {
         _ => Align::Left,
     }
 }
-pub(super) fn is_single_image_text(rich: &RichText) -> bool {
-    rich.text.chars().count() == 1
-        && rich.text.starts_with(OBJECT_CHAR)
-        && rich.runs.iter().any(|run| {
-            matches!(
-                run.marks.inline,
-                Some(InlineObject::Image { .. } | InlineObject::ImageRef { .. })
-            )
-        })
-}
 pub(super) fn block_spacing(block: &Block, index: usize, typo: &Typography) -> (f32, f32) {
     let z = typo.body.size / 16.0;
     match &block.kind {
@@ -250,18 +238,11 @@ pub(super) fn block_spacing(block: &Block, index: usize, typo: &Typography) -> (
         BlockKind::Table { .. } => (22.0 * z, 22.0 * z),
         BlockKind::Blockquote { callout: Some(..) } => (16.0 * z, 24.0 * z),
         BlockKind::Image { .. } => (16.0 * z, 18.0 * z),
-        BlockKind::Paragraph if is_single_image_text(&block.text) => (16.0 * z, 18.0 * z),
+        BlockKind::Paragraph if super::images::is_single_image_text(&block.text) => {
+            (16.0 * z, 18.0 * z)
+        }
         _ => (typo.block_gap, typo.block_gap),
     }
-}
-
-fn has_inline_image(rich: &RichText, defs: &std::collections::HashMap<String, String>) -> bool {
-    rich.runs.iter().any(|run| {
-        run.marks
-            .inline
-            .as_ref()
-            .is_some_and(|o| image_object_meta(o, defs).is_some())
-    })
 }
 
 pub(super) fn linear_color(ctx: &Ctx<'_>, env: BlockEnv) -> Color {
@@ -291,7 +272,10 @@ pub(super) fn layout_block_into(
     let z = typo.body.size / 16.0;
     match &block.kind {
         BlockKind::Paragraph => {
-            if is_single_image_text(&block.text) {
+            if super::blocks::is_break_only_paragraph(&block.text) {
+                return 4.0 * z;
+            }
+            if super::images::is_single_image_text(&block.text) {
                 if let Some(meta) =
                     aimio_richtext::meta::image_meta(&block.text, &ctx.meta.definitions)
                 {
@@ -311,7 +295,7 @@ pub(super) fn layout_block_into(
                     env,
                 );
             }
-            if has_inline_image(&block.text, &ctx.meta.definitions) {
+            if super::images::has_inline_image(&block.text, &ctx.meta.definitions) {
                 return layout_paragraph_with_images(
                     ctx,
                     out,

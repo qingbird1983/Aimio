@@ -6,7 +6,7 @@ use aimio_richtext::{Block, BlockKind, RichText};
 
 use crate::preview::typography::Typography;
 
-use super::layout::is_single_image_text;
+use super::images::is_single_image_text;
 use super::types::DisplayOptions;
 
 /// 估算顶层块自身高度（不含块间间距）。

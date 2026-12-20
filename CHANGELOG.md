@@ -7,7 +7,7 @@
 
 ### Fixed
 
-- **统一基座段落内联图片/徽标行排版错乱（2026-12-21，AI 自测通过）**：`md_base/images.rs::layout_paragraph_with_images` 原先逐张竖排段落内的 Markdown/链接包裹图片，导致 `<div align="center">` 内连续徽标（cc-haha README 顶部 shields.io 徽章等）每张占一行；现与 HTML 图片路径共享 `md_base/html.rs::layout_image_flow`，空白/软换行分隔的连续图片横向流式换行、行内垂直居中、整行居中，非空文本才打断图片组。新增 `md_base::tests::consecutive_inline_images_flow_and_wrap` 与双路径截图门禁 `workspace::reading_base::tests::base_badge_rows_flow_like_legacy`（亮暗零可见差异）；同步 [W2 记录修正](docs/design/specs/phase-12/w2-reading.md)。
+- **统一基座段落内联图片/徽标行排版错乱（2026-12-21，AI 自测通过）**：`md_base/images.rs::layout_paragraph_with_images` 原先逐张竖排段落内的 Markdown/链接包裹图片；现与 HTML 图片路径共享 `md_base/html.rs::layout_image_flow`，空白/软换行分隔的连续图片横向流式换行、行内垂直居中、整行居中。`layout_mixed_paragraph` 原先把 `<a>`/`</a>` 等非图片 `RawHtml` 的占位符当可见文本，导致 `<a><img></a>` + 裸 `<img>` 徽标（ArcMD README 顶部）每张单独成行并把原始标签画成文字；现改用 `images.rs::has_visible_text` 忽略空白/硬换行/纯 HTML 标签占位，非空可见文本才打断图片组；独占 `<br>` 段落按旧预览 `Break` 块计 4z 高（修复徽标区后整体多出 48px 偏移）。新增 `md_base::tests::{consecutive_inline_images_flow_and_wrap, raw_html_anchor_images_flow_without_text_splits, standalone_br_paragraph_keeps_html_break_height}` 与双路径截图门禁 `workspace::reading_base::tests::base_badge_rows_flow_like_legacy`（Markdown/原始 HTML 徽标 + `<br>`，亮暗零可见差异；真实 ArcMD README 顶部基座与旧预览图片坐标一致）；同步 [W2 记录修正](docs/design/specs/phase-12/w2-reading.md)。
 
 ### Added
 

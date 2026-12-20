@@ -314,10 +314,10 @@ pub(super) fn layout_paragraph_with_images(
     for part in ordered {
         match part {
             Ok((start, end)) => {
-                let piece = slice_rich(rich, start..end);
-                if piece.text.trim().is_empty() {
+                if !has_visible_text(rich, start..end) {
                     continue;
                 }
+                let piece = slice_rich(rich, start..end);
                 flush(out, &mut pending, &mut first, &mut y);
                 if !first {
                     y += gap;
@@ -350,6 +350,53 @@ pub(super) fn layout_paragraph_with_images(
     }
     flush(out, &mut pending, &mut first, &mut y);
     (y - origin_y).max(0.0)
+}
+
+/// 整段仅一个行内图片对象（含链接包裹/引用图）。
+pub(super) fn is_single_image_text(rich: &RichText) -> bool {
+    rich.text.chars().count() == 1
+        && rich.text.starts_with(aimio_richtext::OBJECT_CHAR)
+        && rich.runs.iter().any(|run| {
+            matches!(
+                run.marks.inline,
+                Some(InlineObject::Image { .. } | InlineObject::ImageRef { .. })
+            )
+        })
+}
+
+/// 段落内含可解析的行内图片对象（直接图或引用图）。
+pub(super) fn has_inline_image(
+    rich: &RichText,
+    defs: &std::collections::HashMap<String, String>,
+) -> bool {
+    rich.runs.iter().any(|run| {
+        run.marks
+            .inline
+            .as_ref()
+            .is_some_and(|o| aimio_richtext::meta::image_object_meta(o, defs).is_some())
+    })
+}
+
+/// 富文本范围内是否含要作为文本段的内容：可见文字、公式、脚注上标等；
+/// 仅空白、硬换行与纯 HTML 标签占位不算（旧预览 `render_paragraph` 不打断图片流）。
+pub(super) fn has_visible_text(rich: &RichText, range: std::ops::Range<usize>) -> bool {
+    let start = range.start.min(rich.text.len());
+    let end = range.end.min(rich.text.len()).max(start);
+    if start >= end {
+        return false;
+    }
+    rich.runs.iter().any(|run| {
+        let s = run.range.start.max(start);
+        let e = run.range.end.min(end);
+        if s >= e {
+            return false;
+        }
+        match &run.marks.inline {
+            None => rich.text[s..e].chars().any(|c| !c.is_whitespace()),
+            Some(InlineObject::Break { .. } | InlineObject::RawHtml { .. }) => false,
+            Some(_) => true,
+        }
+    })
 }
 
 pub(super) fn slice_rich(rich: &RichText, range: std::ops::Range<usize>) -> RichText {

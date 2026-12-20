@@ -1,7 +1,7 @@
 //! 基座块排版：代码/Mermaid/公式/frontmatter/callout/源码回退（Phase-12 W1）。
 //! 图片见 images.rs，表格/列表见 locks_table.rs。
 
-use aimio_richtext::{Align, Block, PlacePath, RichDoc, RichText};
+use aimio_richtext::{Align, Block, InlineObject, PlacePath, RichDoc, RichText};
 use cpui::{Font, FontWeight, Rect};
 
 use super::inline::{self, Leaf};
@@ -18,6 +18,25 @@ pub(crate) fn row_spacing(rich: &RichDoc, typo: &Typography) -> (f32, f32) {
     let before = block_spacing(first, 0, typo).0;
     let after = block_spacing(last, rich.blocks.len() - 1, typo).1;
     (before, after)
+}
+
+/// 仅含硬换行（独占 `<br>` 归一后的段落）：旧预览按 HTML `Break` 块计 4z 高。
+pub(super) fn is_break_only_paragraph(rich: &RichText) -> bool {
+    let mut has_break = false;
+    for run in &rich.runs {
+        match &run.marks.inline {
+            Some(InlineObject::Break { .. }) => has_break = true,
+            None => {
+                let s = run.range.start.min(rich.text.len());
+                let e = run.range.end.min(rich.text.len()).max(s);
+                if !rich.text[s..e].trim().is_empty() {
+                    return false;
+                }
+            }
+            Some(_) => return false,
+        }
+    }
+    has_break
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -158,11 +158,11 @@ fn base_matches_legacy_reading_screenshots() {
 /// 必须按旧预览的流式行排布（横向换行、居中），不能逐张竖排。
 #[test]
 fn base_badge_rows_flow_like_legacy() {
-    let markdown = "# 徽标\n\n<div align=\"center\">\n\n[![Stars](brand.png)](https://example.com)\n[![Forks](brand.png)](https://example.com)\n[![Issues](brand.png)](https://example.com)\n[![License](brand.png)](https://example.com)\n\n</div>\n\n正文段。\n";
+    let markdown = "# 徽标\n\n<div align=\"center\">\n\n[![Stars](brand.png)](https://example.com)\n[![Forks](brand.png)](https://example.com)\n[![Issues](brand.png)](https://example.com)\n[![License](brand.png)](https://example.com)\n\n</div>\n\n<a href=\"https://example.com\"><img src=\"brand.png\" alt=\"HTML A\"></a>\n<img src=\"brand.png\" alt=\"HTML B\">\n<a href=\"https://example.com\"><img src=\"brand.png\" alt=\"HTML C\"></a>\n\n<br>\n\n<a href=\"https://example.com\"><img src=\"brand.png\" alt=\"下载甲\"></a>\n<a href=\"https://example.com\"><img src=\"brand.png\" alt=\"下载乙\"></a>\n\n正文段。\n";
     for (name, dark) in [("light", false), ("dark", true)] {
         let tag = format!("badge-{name}");
-        let (base, bw, bh) = render_shot(&tag, markdown, 1000, 900, dark, true);
-        let (old, ow, oh) = render_shot(&tag, markdown, 1000, 900, dark, false);
+        let (base, bw, bh) = render_shot(&tag, markdown, 1000, 1100, dark, true);
+        let (old, ow, oh) = render_shot(&tag, markdown, 1000, 1100, dark, false);
         assert_eq!((bw, bh), (ow, oh));
         let (count, first, rows) = visible_diff_stats(&base, &old, bw as usize);
         let bands: Vec<(usize, usize, usize, usize)> = rows

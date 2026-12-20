@@ -207,15 +207,15 @@ pub(super) fn layout_mixed_paragraph(
         if images.is_empty() {
             continue;
         }
-        let before = &rich.text[text_from.min(start)..start];
-        if !before.trim().is_empty() {
+        let before = text_from.min(start)..start;
+        if super::images::has_visible_text(rich, before.clone()) {
             flush_images(&mut parts, &mut pending);
-            parts.push(Part::Text(text_from..start));
+            parts.push(Part::Text(before));
         }
         pending.extend(images.into_iter().map(HtmlBlock::Image));
         text_from = end;
     }
-    if text_from < len && !rich.text[text_from..].trim().is_empty() {
+    if text_from < len && super::images::has_visible_text(rich, text_from..len) {
         flush_images(&mut parts, &mut pending);
         parts.push(Part::Text(text_from..len));
     }

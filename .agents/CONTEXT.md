@@ -11,7 +11,7 @@
   - 合同：`docs/design/plans/phase-12-unified-markdown-base.md`；设计稿：`00-unified-markdown-base.md`；ADR-0014 生效（部分取代 ADR-0013）。
   - 已完成：W0 审计/探针、W1 内核/影子对比、W2 阅读切换、**W3 翻译/缩略图切换**（本轮收尾提交见 git）。
 - **W3 已完成（AI 自测门禁全过；待所有者实机走查 A6/A7）**：
-  - 徽标/段落内联图片排布修复（2026-12-21）：`md_base/images.rs::layout_paragraph_with_images` 改为连续 Markdown/链接包图片复用 `html::layout_image_flow` 横向流式换行排布（空白/软换行不打断），修复统一基座下 README 徽标每张一行；门禁 `md_base::tests::consecutive_inline_images_flow_and_wrap` + `workspace::reading_base::tests::base_badge_rows_flow_like_legacy`（亮暗与旧预览零可见差异）。
+  - 徽标/段落内联图片排布修复（2026-12-21）：`md_base/images.rs::layout_paragraph_with_images` 改为连续 Markdown/链接包图片复用 `html::layout_image_flow` 横向流式换行排布；`html.rs::layout_mixed_paragraph` 用 `images.rs::has_visible_text` 忽略空白/硬换行/纯 HTML 标签占位（修复 ArcMD README 顶部 `<a><img></a>`+裸 `<img>` 徽标逐张竖排、原始标签外露）；独占 `<br>` 段落高度按旧预览 4z；门禁 `md_base::tests::{consecutive_inline_images_flow_and_wrap, raw_html_anchor_images_flow_without_text_splits, standalone_br_paragraph_keeps_html_break_height}` + `workspace::reading_base::tests::base_badge_rows_flow_like_legacy`（含原始 HTML 徽标与 `<br>`，亮暗与旧预览零可见差异）。
   - 微交互：`Item::Link` 增 `underline_y/thickness/color`（下划线口径同旧 `inline_text`）；`BlockUiState.hover_action` + `ReadingBase.action_hover` 逐按钮悬停；`md_base/code.rs`/`blocks_table.rs` 使用 `code_pill_hover`。
   - 翻译视图：新增 `translate/translate_base.rs`（`App.translate_base`）：逐行 `RichDoc/FootnoteIndex/行高/ReadingBase` 缓存 + 条件全量重排；`render_document` 新增显式 `top` 参数（阅读传 `page.top`，译文行传行间距）；`LinkClick::Translate` 从 `render_document` 的 `link_action` 透传；旧 `render_markdown`/`RowWindow` 路径由 `base_reading.enabled=false` 回退保留至 W5。
   - 缩略图：`gallery/thumb/base_render.rs` 用每文档 `LayoutCache` + `layout_windowed_with_ui`/`paint_doc`（跳过文首 H1、`still` 缩放样式、首屏裁切）；`preview/md_image/item_static.rs` 静态图片层；`DisplayOptions.max_code_lines=24/max_table_rows=12` 预算；`ThumbParams.base_enabled` 回退旧渲染保留至 W5。
@@ -42,5 +42,5 @@
 - 2026-12-21 命中：`still` 缩略下 frontmatter 摘要用 cpui 文本默认单行高 `ceil(ascent+descent)`，不能写 `caption_size*1.6`（否则后续块整体偏移 1.08px，缩略截图门禁暴露）。
 - 2026-12-21 命中：缩略 `ThumbDoc` 必须每文档独立 `LayoutCache`（`base_path` 不同会清空 entries，跨卡共享会逐卡失效）；`ThumbParams.base_enabled` 是内部回退开关（与 `app.base_reading.enabled` 同步）。
 - 2026-12-21 命中：翻译截图测试同一文档路径会命中磁盘译文缓存使 toast 文案不同；每次运行前删 `aimio_translate::cache_path(cache_dir, path)`（同时清 `doc.zh.cache.json` 通过换临时根目录保证）。
-- 2026-12-21 命中：`md_base` 段落内联图片必须按旧预览 `render_paragraph`/`render_images` 语义分组——连续 `Image/ImageRef`（中间仅空白/软换行）走 `layout_image_flow` 横向流式换行居中，不能逐张竖排；新增图片/徽标用例应同时覆盖 `md_base` 布局断言与 `reading_base` 双路径截图（截图对比须复用同一临时目录 tag，避免标题栏路径文本造成假差异）。
+- 2026-12-21 命中：`md_base` 段落内联图片必须按旧预览 `render_paragraph`/`render_images` 语义分组——连续图片（中间仅空白/软换行/纯 HTML 标签占位）走 `layout_image_flow` 横向流式换行居中，不能逐张竖排；判断文本段不能直接 `trim()` 整片 `rich.text`，`RawHtml` 非图标签/硬换行是 `OBJECT_CHAR` 占位，须按 run 用 `images.rs::has_visible_text` 判可见内容（ArcMD README `<a><img></a>` 徽标即因此被拆行并外露原始标签）；截屏对比须复用同一临时目录 tag，避免标题栏路径文本造成假差异。
 - 收尾后自测合格可主动 commit（不推送）；安装版构建须所有者验收合格后主动执行。

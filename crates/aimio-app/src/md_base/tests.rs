@@ -524,3 +524,63 @@ fn consecutive_inline_images_flow_and_wrap() {
         "row aligned: {rects:?}"
     );
 }
+
+#[test]
+fn raw_html_anchor_images_flow_without_text_splits() {
+    let doc = import(
+        "<a href=\"https://example.com\"><img src=\"https://example.com/a.png\" alt=\"a\"></a>\n<img src=\"https://example.com/b.png\" alt=\"b\">\n<a href=\"https://example.com\"><img src=\"https://example.com/c.png\" alt=\"c\"></a>\n",
+    )
+    .unwrap();
+    let fonts = fonts();
+    let style = style();
+    let mut cache = super::LayoutCache::default();
+    let _ = cache.layout(&doc, &style, &fonts, 430.0, options());
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/brand/aimio-md.png");
+    let content = std::rc::Rc::new(
+        crate::preview::md_image::decode::load_file_scaled_raw(&path, None)
+            .unwrap()
+            .into_content(),
+    );
+    for url in [
+        "https://example.com/a.png",
+        "https://example.com/b.png",
+        "https://example.com/c.png",
+    ] {
+        assert!(cache.set_remote_image(url.to_owned(), content.clone()));
+    }
+    let laid = cache.layout(&doc, &style, &fonts, 430.0, options());
+    let block = &laid.blocks[0];
+    let rects: Vec<Rect> = block
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            super::types::Item::Image { rect, .. } => Some(*rect),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(rects.len(), 3, "three raw html images: {rects:?}");
+    assert_eq!(
+        block.items.len(),
+        3,
+        "raw html anchor/close tags must not render as text: {:?}",
+        block.items
+    );
+    assert!(
+        rects.iter().all(|rect| (rect.y - rects[0].y).abs() < 0.01),
+        "raw html images share one flow row: {rects:?}"
+    );
+    assert!(rects[0].x < rects[1].x && rects[1].x < rects[2].x);
+}
+
+#[test]
+fn standalone_br_paragraph_keeps_html_break_height() {
+    let doc = import("<br>\n").unwrap();
+    let fonts = fonts();
+    let style = style();
+    let laid = super::layout_doc(&doc, &style, &fonts, 400.0, options());
+    assert!(
+        (laid.blocks[0].height - 4.0).abs() < 0.01,
+        "standalone <br> height matches HTML Break block: {}",
+        laid.blocks[0].height
+    );
+}
