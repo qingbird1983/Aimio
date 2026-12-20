@@ -21,8 +21,15 @@
     `<th width="px">`/图片固定 px 作列宽下限（最小需求超宽时等比压到可用宽，不滚）；渲染抽到
     `preview/html/table.rs`（mod.rs 守 600 行）。实测 cc-haha README.md 功能预览 6 图、赞助商 logo、
     打赏二维码表格正常显示。
-  - 测试：`aimio-update` URL 编码单测；`aimio-app` SVG 颜色/圆角矩形、HTML 表格单元格图片解析单测；
-    Harness `svg_image_canvas_is_clipped_to_rounded_corners`、`editor_vector_image_renders_in_rounded_overlay`、
+  - 滚动图片反复"加载中"修复：cpui 粗测 pass 的 `available_width` 是整窗宽（1400）而最终
+    pass 是正文列宽（820/单元格内宽），同一图按两套 `max_px` 解码（100% 宽图曾被解成 2100px 宽、
+    6.3MB/张），挤爆 16MiB 缓存触发淘汰瀑布、每次滚动重新解码。现解码宽度按正文列宽封顶
+    （`stable_content_width`）并让表格图片按单元格内宽显式求值（`ImageOptions.available`、
+    `img::render_image_in`、`render_html_image` 增 available 参数），两遍缓存 key 一致；cc-haha
+    README 实测滚动前后缓存 miss 98→15（=唯一本地图片数）、无 trim/enforce 淘汰。
+  - 测试：`aimio-update` URL 编码单测；`aimio-app` SVG 颜色/圆角矩形、HTML 表格单元格图片解析、
+    `decode_width_is_stable_across_measure_and_final_passes` 单测；Harness
+    `svg_image_canvas_is_clipped_to_rounded_corners`、`editor_vector_image_renders_in_rounded_overlay`、
     `html_table_cell_images_render_with_declared_widths`。
 - **Phase-11 W5 收尾与验收（2026-12-19 自检；2026-12-20 所有者实机验收通过并构建安装版）**：
   - 全量门禁通过：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D

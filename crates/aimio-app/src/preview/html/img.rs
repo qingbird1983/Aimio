@@ -55,21 +55,37 @@ pub(super) fn render_image(
     colors: &ReadingStyle,
     code: &mut CodeCtx<'_>,
 ) {
-    // 缩略下 `Px` 随布局比 z 缩；`Pct` 已按当前可用列宽求值，不能再乘 z。
+    let available = md_image::stable_available_width(ui, colors);
+    render_image_in(ui, base, image, available, colors, code);
+}
+
+/// 已知容器内宽的图片渲染（HTML 表格单元格等）：宽度按给定 `available` 求值并封顶，
+/// 不依赖 `ui.available_width()` 在布局粗测/最终两遍之间的波动。
+pub(super) fn render_image_in(
+    ui: &mut Ui<'_>,
+    base: &Path,
+    image: &ImageSpec,
+    available: f32,
+    colors: &ReadingStyle,
+    code: &mut CodeCtx<'_>,
+) {
+    // 缩略下 `Px` 随布局比 z 缩；`Pct` 基于容器内宽，不能再乘 z。
     let z = if colors.still {
         colors.typo.body.size / 16.
     } else {
         1.
     };
+    let available = available.max(1.0);
     let width = image
         .width
-        .map(|spec| image_width(spec, ui.available_width(), z));
+        .map(|spec| image_width(spec, available, z).min(available));
     md_image::render_html_image(
         ui,
         base,
         &image.src,
         &image.alt,
         width,
+        Some(available),
         colors,
         code.images,
         &mut *code.remote,

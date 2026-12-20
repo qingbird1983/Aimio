@@ -190,6 +190,7 @@ pub(super) fn render_html_table(
                                 let Some(cell) = cell else {
                                     return;
                                 };
+                                let inner_width = (width - spec.pad_x * 2.0).max(1.0);
                                 if !cell.images.is_empty() {
                                     let row = match cell.align {
                                         Align::Center => ui.row().w_fill().justify_center(),
@@ -198,7 +199,14 @@ pub(super) fn render_html_table(
                                     };
                                     row.children(|ui| {
                                         for image in &cell.images {
-                                            img::render_image(ui, base, image, colors, code);
+                                            img::render_image_in(
+                                                ui,
+                                                base,
+                                                image,
+                                                inner_width,
+                                                colors,
+                                                code,
+                                            );
                                         }
                                     });
                                 }
@@ -206,7 +214,6 @@ pub(super) fn render_html_table(
                                     return;
                                 }
                                 let align = text_align(cell.align);
-                                let inner_width = (width - spec.pad_x * 2.0).max(1.0);
                                 let element = inline_text::rich_text(ui, |t| {
                                     for piece in &cell.pieces {
                                         push_piece(t, piece, colors);

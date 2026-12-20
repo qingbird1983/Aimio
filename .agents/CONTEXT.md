@@ -24,6 +24,11 @@
     功能预览/赞助商/打赏表格实测正常（`tmp/shots/cc-haha-tables2.png`）。
   - 实测 cc-haha `README.en.md`：全部 shields 徽章与 repostars 星图下载并渲染成功；样张见
     `tmp/shots/cc-haha-after1.png`、`tmp/shots/media-after.png`（tmp 不入库）。
+  - 修复滚动图片反复"加载中"：cpui 粗测 pass 的 `available_width` 为整窗宽，与最终 pass（正文列宽/
+    单元格内宽）不同 → 同一图两套 `max_px` 解码、大图挤爆 16MiB 缓存触发淘汰瀑布。现
+    `stable_content_width` 按正文列宽封顶、表格图片经 `ImageOptions.available`/`img::render_image_in`
+    按单元格内宽显式求值（`render_html_image` 增 `available` 参数），两遍 key 一致。用 Harness
+    1.5 倍缩放复现：修复前滚动 miss 98 / 淘汰 79 条，修复后 miss 15（唯一本地图数）/ 0 淘汰。
   - 已知未做：shields social 徽章的 `<image>` 内嵌 data-URL logo 仍跳过（无图标）；emoji 字形依赖
     本机字体；lightbox 未加圆角；其他文档遇到的新 SVG 特性待后续示例逐个适配。
 
@@ -31,10 +36,10 @@
 
 - 测试：`aimio-update` `encode_url_percent_encodes_non_ascii_space_and_unsafe_characters`；
   `aimio-app` SVG 单测 `rgba_and_eight_digit_hex_colors_parse_without_failing_the_doc`、
-  `rounded_rect_rx_ry_samples_corner_arcs`、`html_table_cells_keep_images_widths_and_text`；
-  Harness 集成测试 `svg_image_canvas_is_clipped_to_rounded_corners`、
-  `editor_vector_image_renders_in_rounded_overlay`、`html_table_cell_images_render_with_declared_widths`
-  （`tests/diagrams_images.rs`，8 passed）。
+  `rounded_rect_rx_ry_samples_corner_arcs`、`html_table_cells_keep_images_widths_and_text`、
+  `decode_width_is_stable_across_measure_and_final_passes`；Harness 集成测试
+  `svg_image_canvas_is_clipped_to_rounded_corners`、`editor_vector_image_renders_in_rounded_overlay`、
+  `html_table_cell_images_render_with_declared_widths`（`tests/diagrams_images.rs`，8 passed）。
 - 全量门禁：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D
   warnings`、`cargo test --workspace --locked` 全通过；`scripts/check-size`（仅 briefs/tmp 软提醒）
   与 `scripts/check-secrets` 通过（用 Git Bash 执行：`& 'C:\Program Files\Git\bin\bash.exe'

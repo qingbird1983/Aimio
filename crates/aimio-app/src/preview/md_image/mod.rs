@@ -124,6 +124,25 @@ pub(crate) struct ImageOptions {
     pub(crate) caption: bool,
     /// 紧凑模式：不撑满可用宽度（供 HTML 连续图片的 `ui.flow()` 流式排布）。
     pub(crate) compact: bool,
+    /// 容器内宽（表格单元格等已知宽度）：给出时优先于 `ui.available_width()`，
+    /// 避免 cpui 粗测 pass 的大值让同一图片按两套宽度解码/缓存而反复重载。
+    pub(crate) available: Option<f32>,
+}
+
+/// 布局可用的稳定宽度上限：cpui 粗测 pass 的 `available_width` 可能是整窗宽，
+/// 若拿它当解码上限会让同一张图按测量宽度与最终宽度各解码一次（挤爆缓存并触发淘汰瀑布）。
+/// 正文列宽已知时以它封顶，使两遍得到同一宽度。
+pub(crate) fn stable_available_width(ui: &mut Ui<'_>, colors: &ReadingStyle) -> f32 {
+    stable_content_width(ui.available_width(), colors.content_width)
+}
+
+pub(crate) fn stable_content_width(available: f32, content_width: f32) -> f32 {
+    let available = available.max(1.0);
+    if content_width > 0.0 {
+        available.min(content_width).max(1.0)
+    } else {
+        available
+    }
 }
 
 /// 图片圆角半径：8z 为基准，小图（徽章）按短边 20% 封顶，避免被裁成胶囊。
@@ -133,15 +152,24 @@ pub(crate) fn image_corner_radius(z: f32, width: f32, height: f32) -> f32 {
 
 /// 当前显示上下文需要的位图像素宽度上限：解码按它缩小（只多不少，布局不因缩放改变）。
 pub(crate) fn display_max_px(ui: &mut Ui<'_>, colors: &ReadingStyle, options: ImageOptions) -> u32 {
-    let available = ui.available_width();
-    let max = options
-        .max_width
-        .unwrap_or(colors.typo.image_max_width)
-        .min(available)
+    let available = match options.available {
+        Some(width) => width.max(1.0),
+        None => stable_available_width(ui, colors),
+    };
+    decode_px(
+        options.max_width,
+        colors.typo.image_max_width,
+        available,
+        ui.scale_factor(),
+    )
+}
+
+fn decode_px(max_width: Option<f32>, image_max_width: f32, available: f32, scale: f32) -> u32 {
+    let max = max_width
+        .unwrap_or(image_max_width)
+        .min(available.max(1.0))
         .max(1.0);
-    (max * ui.scale_factor())
-        .ceil()
-        .clamp(1.0, f32::from(u16::MAX)) as u32
+    (max * scale).ceil().clamp(1.0, f32::from(u16::MAX)) as u32
 }
 
 /// 块级图片：相对路径 / data URL / 远程 http(s)；SVG 子集与 GIF 首帧同样走这里。
@@ -169,13 +197,14 @@ pub(crate) fn render_image(
             max_width: None,
             caption: true,
             compact: false,
+            available: None,
         },
         lightbox,
         player,
     );
 }
 
-/// HTML `<img>` 入口：指定宽度上限（px），不显示 alt 题注。
+/// HTML `<img>` 入口：指定宽度上限（px）与容器内宽（`available`），不显示 alt 题注。
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn render_html_image(
     ui: &mut Ui<'_>,
@@ -183,6 +212,7 @@ pub(crate) fn render_html_image(
     url: &str,
     alt: &str,
     width: Option<f32>,
+    available: Option<f32>,
     colors: &ReadingStyle,
     cache: &mut ImageCache,
     remote: &mut remote::RemoteImages,
@@ -201,6 +231,7 @@ pub(crate) fn render_html_image(
             max_width: width,
             caption: false,
             compact: true,
+            available,
         },
         lightbox,
         player,
@@ -291,7 +322,10 @@ pub(crate) fn draw_content(
     player: &mut gif::GifPlayer,
     source: Option<&Path>,
 ) {
-    let available = ui.available_width();
+    let available = match options.available {
+        Some(width) => width.max(1.0),
+        None => stable_available_width(ui, colors),
+    };
     // 缩略静态模式：图片自然尺寸与 HTML 宽度规格同乘 z（与字/间距同比例）；
     // 普通模式 z = 1 时与原逻辑完全一致。
     let z = if colors.still {
@@ -552,29 +586,5 @@ pub(crate) fn render_placeholder(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn tiny_bitmap() -> ImageContent {
-        ImageContent::Bitmap(Raster::new(
-            Bitmap::from_rgba(1, 1, vec![0, 0, 0, 255]).expect("bitmap"),
-        ))
-    }
-
-    #[test]
-    fn raster_reports_original_size_for_layout_but_scaled_storage_bytes() {
-        let small = Bitmap::from_rgba(2, 2, vec![0u8; 16]).expect("scaled pixels");
-        let raster = Raster::from_parts(small, (100, 50));
-        assert_eq!(raster.size(), (100.0, 50.0));
-        assert!(raster.is_downscaled());
-        assert_eq!(raster.byte_len(), 16);
-        let content = ImageContent::Bitmap(raster);
-        assert_eq!(content.size(), (100.0, 50.0));
-        assert_eq!(content.bytes(), 16);
-    }
-
-    #[test]
-    fn tiny_bitmap_helper_stays_valid() {
-        assert!(tiny_bitmap().bytes() > 0);
-    }
-}
+#[path = "mod_tests.rs"]
+mod tests;
