@@ -4,6 +4,7 @@
 mod cache;
 pub(crate) mod decode;
 pub(crate) mod gif;
+pub(crate) mod item_static;
 pub(crate) mod remote;
 pub(crate) mod svg;
 

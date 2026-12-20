@@ -318,6 +318,71 @@ fn base_frontmatter_toggle_expands_entries() {
 }
 
 #[test]
+fn base_link_hover_draws_underline_and_pill_uses_hover_color() {
+    let (mut harness, root) = open_doc(
+        "hover",
+        "一段 [链接文字](https://example.com) 之后。\n\n```rust\nfn main() {}\n```\n",
+        1000,
+        600,
+    );
+    harness.move_to((5.0, 5.0));
+    harness.settle();
+    let before = harness.snapshot().pixels.clone();
+    let link = harness.get(Role::Link, "链接文字").rect();
+    harness.move_to((link.x + link.w * 0.5, link.y + link.h * 0.35));
+    harness.settle();
+    let after = harness.snapshot().pixels.clone();
+    let width = harness.snapshot().width as f32;
+    let mut changed = 0;
+    for (index, (a, b)) in before.iter().zip(&after).enumerate() {
+        let (x, y) = (index as f32 % width, index as f32 / width);
+        if x >= link.x && x <= link.x + link.w && y >= link.y && y <= link.y + link.h {
+            let d = (a >> 16 & 0xff)
+                .abs_diff(b >> 16 & 0xff)
+                .max((a >> 8 & 0xff).abs_diff(b >> 8 & 0xff))
+                .max((a & 0xff).abs_diff(b & 0xff));
+            if d > 8 {
+                changed += 1;
+            }
+        }
+    }
+    assert!(changed > 0, "hovering a link should paint its underline");
+
+    let code_point = block_point(&harness, |kind| matches!(kind, BlockKind::CodeBlock { .. }))
+        .expect("code block");
+    harness.move_to(code_point);
+    harness.settle();
+    let copy_label = aimio_i18n::t!("preview-code-copy").to_string();
+    let copy = harness.get(Role::Button, &copy_label).rect();
+    harness.move_to((copy.x + copy.w * 0.5, copy.y + copy.h * 0.5));
+    harness.settle();
+    let expected = harness.app.reading_style(false).colors.code_pill_hover;
+    let laid = harness
+        .app
+        .base_reading
+        .last_layout
+        .as_ref()
+        .expect("layout");
+    let hovered = laid.blocks.iter().any(|block| {
+        let action = block.items.iter().find_map(|item| match item {
+            crate::md_base::Item::Action {
+                kind: crate::md_base::ActionKind::CodeCopy,
+                rect,
+                ..
+            } => Some(*rect),
+            _ => None,
+        });
+        action.is_some_and(|rect| {
+            block.items.iter().any(|item| {
+                matches!(item, crate::md_base::Item::Fill { rect: fill, color, .. } if *fill == rect && *color == expected)
+            })
+        })
+    });
+    assert!(hovered, "hovered code pill should use code_pill_hover fill");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn base_footnote_jump_task_lock_and_image_lightbox() {
     let mut markdown = String::from("脚注引用[^a] 与任务：\n\n- [ ] 待办\n\n");
     for index in 0..40 {

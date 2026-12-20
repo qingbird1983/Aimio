@@ -6,6 +6,28 @@ use cpui::{Font, FontSystem};
 use super::inline::{self, InlineLayout, InlineLine};
 use super::types::{Item, ModelMap, Span};
 
+/// 链接热点：下划线位置与旧预览 `inline_text::build_links` 同口径。
+#[allow(clippy::too_many_arguments)]
+fn link_item(
+    rect: cpui::Rect,
+    url: String,
+    label: String,
+    baseline: f32,
+    font: Font,
+    color: cpui::Color,
+    fonts: &FontSystem,
+) -> Item {
+    let descent = fonts.metrics(font).descent;
+    Item::Link {
+        rect,
+        url,
+        label,
+        underline_y: baseline + (descent * 0.4).max(1.0) - rect.y,
+        thickness: (font.size / 14.0).max(1.0),
+        color,
+    }
+}
+
 pub(crate) fn items(
     layout: &InlineLayout,
     fonts: &FontSystem,
@@ -56,16 +78,20 @@ pub(crate) fn items(
                     label: span.math_label.clone().unwrap_or_default(),
                 });
                 if let Some(url) = &span.link {
-                    out.push(Item::Link {
-                        rect: cpui::Rect::new(
+                    out.push(link_item(
+                        cpui::Rect::new(
                             x + lead,
                             baseline_y + span.shift - span.font.size,
                             w,
                             span.font.size * 1.35,
                         ),
-                        url: url.clone(),
-                        label: slice.to_owned(),
-                    });
+                        url.clone(),
+                        slice.to_owned(),
+                        baseline_y + span.shift,
+                        span.font,
+                        span.color,
+                        fonts,
+                    ));
                 }
                 x += lead + w + trail;
                 continue;
@@ -101,16 +127,20 @@ pub(crate) fn items(
                 color: span.color,
             });
             if let Some(url) = &span.link {
-                out.push(Item::Link {
-                    rect: cpui::Rect::new(
+                out.push(link_item(
+                    cpui::Rect::new(
                         x + lead,
                         baseline_y + span.shift - span.font.size,
                         w,
                         span.font.size * 1.35,
                     ),
-                    url: url.clone(),
-                    label: slice.to_owned(),
-                });
+                    url.clone(),
+                    slice.to_owned(),
+                    baseline_y + span.shift,
+                    span.font,
+                    span.color,
+                    fonts,
+                ));
             }
             if span.strike {
                 let thickness = (span.font.size / 14.0).max(1.0);

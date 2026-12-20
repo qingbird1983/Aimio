@@ -168,6 +168,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         let thumb_params = thumb::ThumbParams {
             style: thumb_style,
             column: thumb_column,
+            base_enabled: app.base_reading.enabled,
         };
         // 与转场快照共享同一份常驻状态（Rc），不 take/不替换、不随导航清理。
         let thumbs_rc = std::rc::Rc::clone(&app.gallery_thumbs);

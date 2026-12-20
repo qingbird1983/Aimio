@@ -149,6 +149,7 @@ fn display_options_change_layout_key() {
         DisplayOptions {
             mark_visibility: MarkVisibility::Shown,
             editing: false,
+            ..DisplayOptions::default()
         },
     );
     let editing = DisplayKey::new(
@@ -157,6 +158,7 @@ fn display_options_change_layout_key() {
         DisplayOptions {
             mark_visibility: MarkVisibility::Hidden,
             editing: true,
+            ..DisplayOptions::default()
         },
     );
     assert_ne!(hidden, shown);

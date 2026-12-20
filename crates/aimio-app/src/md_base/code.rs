@@ -41,7 +41,13 @@ pub(super) fn layout_code(
         let mut cache = ctx.highlight.borrow_mut();
         cache.lines_cached(language, value, content_hash)
     };
-    let source_lines: Vec<&str> = value.split('\n').collect();
+    let mut source_lines: Vec<&str> = value.split('\n').collect();
+    // 缩略行数预算（审计 16·8）：截断发生在度量与生成绘制项之前，正文不受影响。
+    if let Some(max) = ctx.options.max_code_lines
+        && source_lines.len() > max
+    {
+        source_lines.truncate(max);
+    }
     let show_numbers = source_lines.len() >= 2;
     let wrap = !ui.code_unwrapped;
     let max_line_width = if wrap {
@@ -201,6 +207,8 @@ pub(super) fn layout_code(
         };
         let (bg, ink) = if !wrap {
             (colors.code_active_pill_fill, colors.code_active_pill_ink)
+        } else if ui.hover_action == Some(ActionKind::CodeWrap) {
+            (colors.code_pill_hover, colors.code_header_ink)
         } else {
             (colors.code_pill_fill, colors.code_header_ink)
         };
@@ -215,6 +223,8 @@ pub(super) fn layout_code(
         };
         let (bg, ink) = if copied {
             (colors.code_copied_fill, colors.code_copied_ink)
+        } else if ui.hover_action == Some(ActionKind::CodeCopy) {
+            (colors.code_pill_hover, colors.code_header_ink)
         } else {
             (colors.code_pill_fill, colors.code_header_ink)
         };

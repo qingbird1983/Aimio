@@ -34,6 +34,7 @@ mod shadow_tests;
 mod tests;
 mod types;
 
+pub(crate) use blocks::row_spacing;
 pub(crate) use cache::LayoutCache;
 pub(crate) use layout::layout_doc;
 pub(crate) use paint::paint_doc;

@@ -57,6 +57,10 @@ pub(crate) fn render(
     colors: &ReadingStyle,
     geo: ReadingGeometry,
 ) {
+    if app.base_reading.enabled {
+        super::translate_base::render(app, ui, base, colors, geo);
+        return;
+    }
     let mut pending: Option<String> = None;
     let mut link_action: Option<LinkClick> = None;
     if let Some(index) = app.outline_target.take()

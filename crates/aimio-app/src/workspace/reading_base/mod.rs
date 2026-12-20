@@ -42,6 +42,8 @@ pub(crate) struct ReadingBase {
     remote_watch: HashMap<String, u32>,
     /// 横向滚动区偏移（块 → 逻辑像素）；下一帧作为基座排版输入并裁剪切项。
     scroll_x: HashMap<BlockId, i32>,
+    /// 上一帧悬停的胶囊按钮（逐按钮底色进入基座缓存键）。
+    action_hover: Option<(BlockId, md_base::ActionKind)>,
     /// 换文档后把代理滚动容器归零一次。
     scroll_reset: bool,
 }
@@ -61,12 +63,29 @@ impl Default for ReadingBase {
             last_origin: None,
             remote_watch: HashMap::new(),
             scroll_x: HashMap::new(),
+            action_hover: None,
             scroll_reset: false,
         }
     }
 }
 
 impl ReadingBase {
+    /// 翻译行整行排版（Phase-12 W3）：全量排版并写入块缓存，返回该行 `LaidDoc`。
+    pub(crate) fn layout_row(
+        &mut self,
+        base: &Path,
+        scale: f32,
+        rich: &RichDoc,
+        style: &ReadingStyle,
+        fonts: &cpui::FontSystem,
+        width: f32,
+    ) -> LaidDoc {
+        self.cache.set_base_path(Some(base.to_path_buf()));
+        self.cache.set_scale_factor(scale);
+        self.cache
+            .layout(rich, style, fonts, width, DisplayOptions::default())
+    }
+
     /// 文档换新 / 重解析落地：交互态与上一帧几何作废（块 ID 重新分配）。
     pub(crate) fn reset_doc(&mut self) {
         self.unwrapped.clear();
@@ -79,6 +98,7 @@ impl ReadingBase {
         self.last_origin = None;
         self.remote_watch.clear();
         self.scroll_x.clear();
+        self.action_hover = None;
         self.scroll_reset = true;
     }
 }
@@ -194,6 +214,8 @@ pub(crate) fn render_document(
     target: Option<usize>,
     offset: f32,
     viewport_h: f32,
+    // 画布顶相对所在容器绝对定位基准的偏移（阅读 = 页顶留白；译文行 = 行间距）。
+    top: f32,
     scroll_view: (f32, f32),
     footnotes: &FootnoteIndex,
     remote: &mut crate::preview::md_image::remote::RemoteImages,
@@ -201,7 +223,7 @@ pub(crate) fn render_document(
     gifs: &mut GifPlayer,
 ) -> OutlineMap {
     let width = style.content_width.max(1.0);
-    let page_top = style.typo.page.top;
+    let page_top = top;
     let fonts = ui.font_system().clone();
     let now = ui.elapsed();
 
@@ -243,6 +265,9 @@ pub(crate) fn render_document(
     }
     if let Some(id) = state.hover {
         ui_state.block_mut(id).hovered = true;
+    }
+    if let Some((id, kind)) = state.action_hover {
+        ui_state.block_mut(id).hover_action = Some(kind);
     }
     for (&id, &until) in &state.copied {
         if until > now {
@@ -359,7 +384,6 @@ pub(crate) fn render_document(
             LinkClick::FootnoteRef { number, index } => {
                 link_jump = footnotes.ref_block(number, index)
             }
-            LinkClick::Translate(_) => {}
             other => map.link_action = Some(other),
         }
     }

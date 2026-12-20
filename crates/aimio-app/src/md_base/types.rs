@@ -38,6 +38,9 @@ pub(crate) struct DisplayOptions {
     pub(crate) mark_visibility: MarkVisibility,
     /// 编辑覆盖层激活：复杂块沿用现有编辑显示态（源码框+预览等）。
     pub(crate) editing: bool,
+    /// 缩略首屏行数预算（审计 16·8）：代码块/表格行上限；正文为 `None`。
+    pub(crate) max_code_lines: Option<usize>,
+    pub(crate) max_table_rows: Option<usize>,
 }
 
 /// 覆盖层交互状态（按顶层块记录；只影响对应块的排版变体与命中项）。
@@ -47,6 +50,8 @@ pub(crate) struct BlockUiState {
     pub(crate) code_unwrapped: bool,
     /// 指针悬停在块上（代码/表格显示操作胶囊）。
     pub(crate) hovered: bool,
+    /// 悬停的胶囊按钮（逐按钮悬停底色：代码折行/复制、表格复制）。
+    pub(crate) hover_action: Option<ActionKind>,
     /// 复制成功反馈期内。
     pub(crate) copied: bool,
     /// frontmatter 展开态。
@@ -124,10 +129,14 @@ pub(crate) enum Item {
         radius: f32,
     },
     /// 链接命中区（只记录范围，不绘制）；`label` 为链接显示文本（无障碍名）。
+    /// `underline_y` 为下划线相对 `rect` 顶的偏移（悬停/聚焦时由覆盖层绘制）。
     Link {
         rect: Rect,
         url: String,
         label: String,
+        underline_y: f32,
+        thickness: f32,
+        color: Color,
     },
     /// 公式盒（`preview::math` 布局结果；由基座绘制面调用其 Painter 绘制）。
     Math {
@@ -240,10 +249,16 @@ impl std::fmt::Debug for Item {
             Self::FillCorners { rect, .. } => {
                 f.debug_struct("FillCorners").field("rect", rect).finish()
             }
-            Self::Link { rect, url, .. } => f
+            Self::Link {
+                rect,
+                url,
+                underline_y,
+                ..
+            } => f
                 .debug_struct("Link")
                 .field("rect", rect)
                 .field("url", url)
+                .field("underline_y", underline_y)
                 .finish(),
             Self::Math { x, baseline_y, .. } => f
                 .debug_struct("Math")

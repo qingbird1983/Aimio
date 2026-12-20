@@ -1,6 +1,7 @@
 //! 翻译控制:单元重建、目标选取与会话入口(并发执行在 `translate_run.rs`,
 //! 导出在 `translate_export.rs`,窗口化在 `translate_window.rs`)。
 
+pub(crate) mod translate_base;
 pub(crate) mod translate_export;
 pub(crate) mod translate_group;
 pub(crate) mod translate_run;

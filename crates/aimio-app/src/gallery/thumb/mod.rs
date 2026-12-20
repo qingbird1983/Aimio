@@ -9,6 +9,7 @@
 //! 只保存当前激活宫格目录视图所需文档；切目录/离开宫格即原地清空全部缓存并取消在途任务；
 //! 未就绪先画固定骨架，后台解析完成后按帧时钟淡入替换。
 
+pub(crate) mod base_render;
 pub(crate) mod prefetch;
 pub(crate) mod render;
 pub(crate) mod scale;

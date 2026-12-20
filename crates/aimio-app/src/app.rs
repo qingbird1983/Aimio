@@ -280,10 +280,8 @@ pub(crate) struct App {
     pub(crate) reading_changed_at: Option<f64>,
     /// 正在拖动侧栏分隔条。
     pub(crate) sidebar_dragging: bool,
-
     // ===== 消息与通知(原版 notice 的单条镜像;toast 在 M6 接入) =====
     pub(crate) message: Option<String>,
-
     // ===== 性能(预览窗口化状态) =====
     /// 阅读栏上一帧的滚动偏移(预览窗口化按它决定声明哪些块)。
     pub(crate) preview_scroll: f32,
@@ -294,6 +292,7 @@ pub(crate) struct App {
     pub(crate) translation_scroll: f32,
     /// 译文行的高度表(行 = 一个对照/译文块)。
     pub(crate) translation_window: crate::preview::md_window::RowWindow,
+    pub(crate) translate_base: crate::translate::translate_base::TranslateViewState,
     /// 上一帧生效的阅读偏好键 `(字号, 行高比 bits)`；变化时清空两个高度表。
     pub(crate) reading_style_key: Option<(u8, u32)>,
     /// 代码块会话状态(折行/复制反馈/高亮缓存;按块记忆,不改配置 schema)。
@@ -469,6 +468,7 @@ impl App {
             block_window: crate::preview::md_window::BlockWindow::default(),
             translation_scroll: 0.,
             translation_window: crate::preview::md_window::RowWindow::default(),
+            translate_base: Default::default(),
             reading_style_key: None,
             code_session: crate::preview::code::CodeSession::default(),
             math_cache: crate::preview::math::MathCache::default(),

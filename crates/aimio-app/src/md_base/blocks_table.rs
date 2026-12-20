@@ -81,6 +81,11 @@ pub(super) fn layout_table(
     let typo = &ctx.style.typo;
     let spec = &typo.table;
     let colors = ctx.style.colors;
+    // 缩略行数预算（审计 16·8）：总行数含表头，与预览 `rows.truncate(max)` 同口径。
+    let rows: &[Vec<RichText>] = match ctx.options.max_table_rows {
+        Some(max) => &rows[..rows.len().min(max.max(1) - 1)],
+        None => rows,
+    };
     let ui = ctx.ui.of(out.id);
     let cols = header.len();
     if cols == 0 {
@@ -213,6 +218,8 @@ pub(super) fn layout_table(
         };
         let (bg, ink) = if ui.copied {
             (colors.code_copied_fill, colors.code_copied_ink)
+        } else if ui.hover_action == Some(super::types::ActionKind::TableCopy) {
+            (colors.code_pill_hover, colors.code_header_ink)
         } else {
             (colors.code_pill_fill, colors.code_header_ink)
         };

@@ -1,13 +1,25 @@
 //! 基座块排版：代码/Mermaid/公式/frontmatter/callout/源码回退（Phase-12 W1）。
 //! 图片见 images.rs，表格/列表见 locks_table.rs。
 
-use aimio_richtext::{Align, Block, PlacePath, RichText};
+use aimio_richtext::{Align, Block, PlacePath, RichDoc, RichText};
 use cpui::{Font, FontWeight, Rect};
 
 use super::inline::{self, Leaf};
 use super::inline_query;
-use super::layout::{BlockEnv, BuiltBlock, Ctx, append_inline, layout_block_into};
+use super::layout::{BlockEnv, BuiltBlock, Ctx, append_inline, block_spacing, layout_block_into};
 use super::types::Item;
+use crate::preview::typography::Typography;
+
+/// 译文行与相邻行合并间距用的首/尾块间距（统一模型口径，兼容旧 `md_extra::row_spacing`）。
+pub(crate) fn row_spacing(rich: &RichDoc, typo: &Typography) -> (f32, f32) {
+    let (Some(first), Some(last)) = (rich.blocks.first(), rich.blocks.last()) else {
+        return (0.0, 0.0);
+    };
+    let before = block_spacing(first, 0, typo).0;
+    let after = block_spacing(last, rich.blocks.len() - 1, typo).1;
+    (before, after)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn layout_fallback_source(
     ctx: &Ctx<'_>,
@@ -208,6 +220,9 @@ pub(super) fn layout_frontmatter_summary(
     if ctx.style.still {
         // 缩略静态：不声明折叠控件，只留摘要行（预览同口径，字号取 caption_size）。
         let font = Font::ui(typo.caption_size);
+        // cpui 文本元素未显式给行高时单行高 = ceil(ascent + descent)（预览 ui.text 同口径）。
+        let metrics = ctx.fonts.metrics(font);
+        let line_h = (metrics.ascent + metrics.descent).ceil();
         let laid = append_inline(
             ctx,
             out,
@@ -216,7 +231,7 @@ pub(super) fn layout_frontmatter_summary(
             font,
             typo.caption_size,
             colors.caption,
-            typo.caption_size * 1.6,
+            line_h,
             origin_x,
             origin_y,
             width,

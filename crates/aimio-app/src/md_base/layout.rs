@@ -6,7 +6,7 @@
 
 use std::cell::RefCell;
 
-use aimio_richtext::meta::DocMeta;
+use aimio_richtext::meta::{DocMeta, image_object_meta};
 use aimio_richtext::{
     Align, Block, BlockId, BlockKind, InlineObject, OBJECT_CHAR, PlacePath, RichDoc, RichText,
 };
@@ -230,19 +230,16 @@ pub(super) fn align_from_cpui(align: cpui::Align) -> Align {
         _ => Align::Left,
     }
 }
-
 pub(super) fn is_single_image_text(rich: &RichText) -> bool {
-    if rich.text.chars().count() != 1 || !rich.text.starts_with(OBJECT_CHAR) {
-        return false;
-    }
-    rich.runs.iter().any(|run| {
-        matches!(
-            run.marks.inline,
-            Some(InlineObject::Image { .. } | InlineObject::ImageRef { .. })
-        )
-    })
+    rich.text.chars().count() == 1
+        && rich.text.starts_with(OBJECT_CHAR)
+        && rich.runs.iter().any(|run| {
+            matches!(
+                run.marks.inline,
+                Some(InlineObject::Image { .. } | InlineObject::ImageRef { .. })
+            )
+        })
 }
-
 pub(super) fn block_spacing(block: &Block, index: usize, typo: &Typography) -> (f32, f32) {
     let z = typo.body.size / 16.0;
     match &block.kind {
@@ -263,7 +260,7 @@ fn has_inline_image(rich: &RichText, defs: &std::collections::HashMap<String, St
         run.marks
             .inline
             .as_ref()
-            .is_some_and(|object| aimio_richtext::meta::image_object_meta(object, defs).is_some())
+            .is_some_and(|o| image_object_meta(o, defs).is_some())
     })
 }
 
@@ -460,6 +457,10 @@ pub(super) fn layout_block_into(
                             rect: Rect::new(x, origin_y, w, typo.body.line_height),
                             url,
                             label: text.clone(),
+                            underline_y: baseline - origin_y
+                                + (ctx.fonts.metrics(font).descent * 0.4).max(1.0),
+                            thickness: (font.size / 14.0).max(1.0),
+                            color: colors.link,
                         });
                     }
                     marker_text.push_str(&text);

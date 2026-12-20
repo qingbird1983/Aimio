@@ -153,7 +153,11 @@ pub(crate) fn capture(
     let style = app.reading_style(ui.theme().is_dark());
     let column = crate::preview::body_width::column_width(app.config.body_width)
         .unwrap_or(crate::preview::body_width::STANDARD);
-    let thumb = crate::gallery::thumb::ThumbParams { style, column };
+    let thumb = crate::gallery::thumb::ThumbParams {
+        style,
+        column,
+        base_enabled: app.base_reading.enabled,
+    };
     // 快照与实时宫格共享同一份常驻缩略状态（克隆 Rc，不 take、不清缓存）。
     let thumbs = std::rc::Rc::clone(&app.gallery_thumbs);
     SNAPSHOT_THUMBS.with(|slot| *slot.borrow_mut() = Some(thumbs));

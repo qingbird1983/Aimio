@@ -135,6 +135,7 @@ pub(super) fn layers(
         .collect();
     let now = ui.elapsed();
     let mut link_action: Option<LinkClick> = None;
+    let previous_hover = std::mem::take(&mut state.action_hover);
     // 选区高亮（内容坐标；半透明覆盖）。
     if let Some(selection) = state.selection.clone() {
         let rects =
@@ -265,19 +266,35 @@ pub(super) fn layers(
         let top = page_top + laid.tops[index];
         for item in &block.items {
             match item {
-                Item::Link { rect, url, label } => {
+                Item::Link {
+                    rect,
+                    url,
+                    label,
+                    underline_y,
+                    thickness,
+                    color,
+                } => {
                     let mut activated = false;
                     ui.column()
                         .absolute()
                         .left(rect.x)
                         .top(top + rect.y)
                         .children(|ui| {
+                            let width = rect.w.max(1.0);
                             let hot = ui
-                                .canvas(rect.w.max(1.0), rect.h.max(1.0))
+                                .canvas(width, rect.h.max(1.0))
                                 .keys(&[Key::Enter, Key::Space])
                                 .aria_role(Role::Link)
                                 .aria_label(label.as_str())
-                                .paint(|_| {});
+                                .paint(move |p| {
+                                    let response = p.response();
+                                    if response.hovered() || response.focused() {
+                                        p.rect(
+                                            Rect::new(0.0, *underline_y, width, *thickness),
+                                            *color,
+                                        );
+                                    }
+                                });
                             if hot.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
@@ -430,6 +447,7 @@ pub(super) fn layers(
                                 .aria_label(label.as_str())
                                 .paint(|_| {});
                             if button.hovered() {
+                                state.action_hover = Some((block.id, *kind));
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
                             if button.clicked()
@@ -464,6 +482,9 @@ pub(super) fn layers(
                 _ => {}
             }
         }
+    }
+    if state.action_hover != previous_hover {
+        ui.request_repaint();
     }
 
     // 选择/复制（只读选择；拖选可跨块，双击选词，三击/Ctrl+A 选叶，Ctrl+C 复制）。

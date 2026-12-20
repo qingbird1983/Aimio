@@ -7,6 +7,11 @@
 
 ### Added
 
+- **Phase-12 W3：翻译视图与缩略图卡片切换统一基座（2026-12-21，AI 自测通过；含内部回退开关）**：
+  - 翻译视图逐行走 `RichDoc → LaidDoc` + 阅读覆盖层（行高来自基座，取代 `RowWindow` 估高）；「翻译此段」链接经基座覆盖层触发单段翻译并回填，滚动窗口续译/表格列宽/对照仅译文正常，原文与源文件不变；双路径截图门禁四组合通过（已知边界：代码卡阴影、对照表格水平细线 ≤15 通道抗锯齿差）。
+  - 缩略图卡片走同一 `LayoutCache`/`paint_doc`（`still` + 缩放参数、跳过文首 H1、首屏行数预算、静态图片层与透明无障碍叶）；双路径截图门禁亮暗通过（已知边界：缩略比例下代码卡阴影集中超 8 阈值，其余区域零差异）。
+  - 补齐 W2 微交互：链接悬停/聚焦下划线、代码/表格胶囊按钮自身 hover 底色；基座修正缩略 `still` frontmatter 摘要行高与 `render_document` 显式 `top` 参数。
+  - 全门禁通过（fmt / clippy -D warnings / workspace tests / check-size / check-secrets）；详见 [W3 记录](docs/design/specs/phase-12/w3-translate-thumb.md)。
 - **Phase-12 W2：阅读页切换统一基座（2026-12-20，AI 自测通过；含内部回退开关）**：
   - 阅读正文走 `workspace::reading_base`（`RichDoc → LayoutCache::layout_windowed_with_ui → paint_doc` + 覆盖层）；`App.base_reading.enabled` 内部回退开关可切回旧预览。新路径补齐：远程图片（需求登记→轮询→注入重排）、宽表/不折行代码横向滚动代理与基座裁剪、lightbox 本地 source、图片阴影/圆角、公式/Mermaid/代码胶囊/行号/列表序号/脚注标记无障碍、段落内 HTML `<img>` 与链接包裹图片混排、占位失败原因。
   - 双路径截图门禁：四套语料 × 亮暗逐像素对比，可见差异（通道差>8）core/image/complex-light/complex-dark(2px)/extra-light(8px) 均在已知圆角边框抗锯齿边界内（≤10px/图）；修正列表 marker、内描边、语言胶囊宽度、callout 正文色、frontmatter 按钮、脚注基线、行内公式基准字号/基线、`<kbd>` 边框等。

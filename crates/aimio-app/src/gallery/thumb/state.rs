@@ -42,9 +42,34 @@ struct CachedDoc {
 
 struct ThumbDoc {
     doc: aimio_md::Document,
+    /// 统一富文档模型（Phase-12 W3 基座缩略路径；导入失败为 None，回退旧路径）。
+    rich: Option<aimio_richtext::RichDoc>,
     footnotes: Rc<FootnoteIndex>,
     /// 图片相对路径基准 = 文档所在目录。
     base: PathBuf,
+    /// 基座排版缓存（每文档独立持有：base_path 固定，跨卡片互不清空）。
+    cache: std::cell::RefCell<crate::md_base::LayoutCache>,
+}
+
+/// 统一模型导入 + 缩略跳过文首 H1（卡片已用文件名作标题，避免两层重复）。
+fn build_thumb_rich(doc: &aimio_md::Document) -> Option<aimio_richtext::RichDoc> {
+    use aimio_richtext::BlockKind;
+    let mut rich = aimio_richtext::import_document(doc, doc.source()).ok()?;
+    let mut skip = None;
+    for (index, block) in rich.blocks.iter().enumerate() {
+        match &block.kind {
+            BlockKind::Frontmatter { .. } | BlockKind::Definition { .. } => {}
+            BlockKind::Heading { level: 1 } => {
+                skip = Some(index);
+                break;
+            }
+            _ => break,
+        }
+    }
+    if let Some(index) = skip {
+        rich.blocks.remove(index);
+    }
+    Some(rich)
 }
 
 /// 缩略图状态管理器（有界当前目录文档缓存 + 独立渲染会话 + 后台加载）。
@@ -132,6 +157,12 @@ impl ThumbStore {
                     return;
                 }
                 let scale = params.at(area);
+                if params.base_enabled
+                    && let Some(rich) = thumb.rich.as_ref()
+                {
+                    super::base_render::render_base(ui, &thumb.cache, rich, &scale);
+                    return;
+                }
                 // 远程图只读缓存目录；未命中由 `style.still` 走占位（不联网）。
                 self.remote.configure(None, aimio_config::cache_dir());
                 let mut code = CodeCtx::new(
@@ -189,14 +220,19 @@ impl ThumbStore {
                 return None;
             }
             let footnotes = Rc::new(FootnoteIndex::build(&doc));
+            let rich = build_thumb_rich(&doc);
+            let mut cache = crate::md_base::LayoutCache::default();
+            cache.set_base_path(Some(base.clone()));
             Some(Rc::new(ThumbDoc {
                 doc,
+                rich,
                 footnotes,
                 base,
+                cache: std::cell::RefCell::new(cache),
             }))
         });
         let bytes = match &doc {
-            Some(thumb) => thumb.doc.source().len().saturating_mul(2) + DOC_FIXED_BYTES,
+            Some(thumb) => thumb.doc.source().len().saturating_mul(3) + DOC_FIXED_BYTES,
             None => 64,
         };
         if let Some(old) = self.docs.remove(&path) {

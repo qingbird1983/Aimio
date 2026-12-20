@@ -202,6 +202,7 @@ fn reading_body(
                                 jump_row,
                                 offset,
                                 table_viewport.height.max(1.0),
+                                page.top,
                                 (table_viewport.top, table_viewport.height),
                                 &app.footnote_index,
                                 &mut remote_images,

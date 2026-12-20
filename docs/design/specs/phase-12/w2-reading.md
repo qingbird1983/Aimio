@@ -30,7 +30,7 @@
 
 ## 3. 已知边界 / 移交
 
-1. **悬停微交互未接**：链接 hover 下划线（旧预览 `inline_text` 的 link_hot）与胶囊按钮自身 hover 底色未在基座/覆盖层复刻；记 backlog，W3 前补齐。
+1. **悬停微交互未接**：链接 hover 下划线（旧预览 `inline_text` 的 link_hot）与胶囊按钮自身 hover 底色未在基座/覆盖层复刻；**W3 已补齐**（见 [W3 记录](w3-translate-thumb.md)）。
 2. **圆角边框抗锯齿**：表格外框（深色 2px）与 callout 圆角（亮色 8px）与旧预览有 ≤9 通道差的抗锯齿像素，门禁以 ≤10px/图登记；不改 cpui。
 3. **代码卡阴影**：cpui `Painter` 无阴影接口，代码卡阴影在双路径可见阈值内记为已知边界（图片阴影已在覆盖层容器补齐）。
 4. **W3 移交**：翻译视图（`translate/translate_view.rs`）与缩略图卡片（`gallery/thumb`）切换基座；阅读覆盖层的 `paint_doc` / `Item` / `query` / `scroll_clip` 接口可直接复用；旧 `preview/` 路径继续只接受致命修复。
