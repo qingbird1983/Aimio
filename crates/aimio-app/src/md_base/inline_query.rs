@@ -1,0 +1,212 @@
+//! 行内绘制项生成、命中与字符↔模型映射（Phase-12 W0 切片）。
+
+use aimio_richtext::DocPos;
+use cpui::{Font, FontSystem};
+
+use super::inline::{self, InlineLayout, InlineLine};
+use super::types::{Item, ModelMap, Span};
+
+pub(crate) fn items(
+    layout: &InlineLayout,
+    fonts: &FontSystem,
+    origin_x: f32,
+    origin_y: f32,
+) -> Vec<Item> {
+    let measure = |font: Font, s: &str| fonts.measure(font, s);
+    let mut out = Vec::new();
+    for line in &layout.lines {
+        let line_y = origin_y + line.top;
+        let baseline_y = line_y + layout.baseline;
+        let mut x = origin_x + line.x;
+        for span in inline::spans_in_range(&layout.spans, line.range.clone()) {
+            if span.hidden {
+                continue;
+            }
+            let lo = line.range.start.max(span.range.start);
+            let hi = line.range.end.min(span.range.end);
+            if lo >= hi {
+                continue;
+            }
+            let Some(slice) = layout.text.get(lo..hi) else {
+                continue;
+            };
+            if slice.is_empty() {
+                continue;
+            }
+            let lead = if lo == span.range.start {
+                span.pad_x
+            } else {
+                0.0
+            };
+            let trail = if hi == span.range.end {
+                span.pad_x
+            } else {
+                0.0
+            };
+            let w = measure(span.font, slice);
+            if let Some(bg) = span.bg {
+                let radius = span.bg_radius.min(layout.glyph_h * 0.5).max(0.0);
+                out.push(Item::Fill {
+                    rect: cpui::Rect::new(
+                        x,
+                        line_y + layout.glyph_top,
+                        lead + w + trail,
+                        layout.glyph_h,
+                    ),
+                    color: bg,
+                    radius,
+                });
+            }
+            out.push(Item::Text {
+                x: x + lead,
+                baseline_y: baseline_y + span.shift,
+                text: slice.to_owned(),
+                font: span.font,
+                color: span.color,
+            });
+            if span.strike {
+                let thickness = (span.font.size / 14.0).max(1.0);
+                let sy = baseline_y + span.shift - span.x_height * 0.5 - thickness * 0.5;
+                out.push(Item::Fill {
+                    rect: cpui::Rect::new(x + lead, sy, w, thickness),
+                    color: span.color,
+                    radius: 0.0,
+                });
+            }
+            x += lead + w + trail;
+        }
+    }
+    out
+}
+
+/// 行内位置命中：`x` 为相对文本左缘的局部坐标 → 字节偏移（含 span 首尾 padding）。
+pub(crate) fn hit_line(
+    fonts: &FontSystem,
+    text: &str,
+    spans: &[Span],
+    line: &InlineLine,
+    x: f32,
+) -> usize {
+    let fallback = Font::ui(14.0);
+    let mut acc = 0.0f32;
+    let mut offset = line.range.start.min(text.len());
+    let end = line.range.end.min(text.len());
+    let mut span_index = inline::first_span_index(spans, offset);
+    while offset < end {
+        let Some(ch) = text[offset..end].chars().next() else {
+            break;
+        };
+        while spans
+            .get(span_index)
+            .is_some_and(|span| span.range.end <= offset)
+        {
+            span_index += 1;
+        }
+        let span = spans.get(span_index);
+        let hidden = span.is_some_and(|span| span.hidden);
+        let font = span.map_or(fallback, |span| span.font);
+        let lead = if hidden {
+            0.0
+        } else {
+            span.filter(|span| offset == span.range.start)
+                .map_or(0.0, |span| span.pad_x)
+        };
+        let trail = if hidden {
+            0.0
+        } else {
+            span.filter(|span| offset + ch.len_utf8() == span.range.end)
+                .map_or(0.0, |span| span.pad_x)
+        };
+        let mut buf = [0u8; 4];
+        let w = if hidden {
+            0.0
+        } else {
+            fonts.measure(font, ch.encode_utf8(&mut buf))
+        };
+        if x < acc + lead + w * 0.5 {
+            break;
+        }
+        acc += lead + w + trail;
+        offset += ch.len_utf8();
+    }
+    offset.clamp(line.range.start.min(text.len()), end)
+}
+
+/// `offset` 所在行以及该偏移相对行左缘的 x 坐标（不折出该行范围）。
+pub(crate) fn line_metrics_for_offset(
+    fonts: &FontSystem,
+    layout: &InlineLayout,
+    offset: usize,
+) -> (usize, f32) {
+    let measure = |font: Font, s: &str| fonts.measure(font, s);
+    if layout.lines.is_empty() {
+        return (0, 0.0);
+    }
+    for (index, line) in layout.lines.iter().enumerate() {
+        if offset <= line.range.end || index + 1 == layout.lines.len() {
+            let clamped = offset.clamp(line.range.start, line.range.end);
+            let x = inline::measure_range(
+                &measure,
+                &layout.spans,
+                &layout.text,
+                line.range.start..clamped,
+            );
+            return (index, line.x + x);
+        }
+    }
+    (0, 0.0)
+}
+
+/// 展示文字位置 → 模型位置。
+pub(crate) fn model_at(spans: &[Span], text_len: usize, offset: usize) -> Option<DocPos> {
+    if spans.is_empty() {
+        return None;
+    }
+    let at = offset.min(text_len);
+    let span = spans
+        .iter()
+        .find(|span| at >= span.range.start && at < span.range.end)
+        .or_else(|| {
+            spans
+                .iter()
+                .rev()
+                .find(|span| at == span.range.end && span.range.end == text_len)
+        })?;
+    match &span.model {
+        ModelMap::Consecutive(start) => {
+            let delta = at
+                .saturating_sub(span.range.start)
+                .min(span.range.end - span.range.start);
+            Some(DocPos {
+                block: start.block,
+                path: start.path.clone(),
+                offset: start.offset + delta,
+            })
+        }
+        ModelMap::Anchor(pos) => Some(pos.clone()),
+        ModelMap::Synthetic => None,
+    }
+}
+
+/// 模型位置 → 展示文字字节偏移（仅连续文本片段精确匹配；合成片段按锚点落在起点）。
+pub(crate) fn offset_for_model(spans: &[Span], pos: &DocPos) -> Option<usize> {
+    for span in spans {
+        match &span.model {
+            ModelMap::Consecutive(start) if start.block == pos.block && start.path == pos.path => {
+                let end = start.offset + (span.range.end - span.range.start);
+                if pos.offset >= start.offset && pos.offset <= end {
+                    return Some(span.range.start + (pos.offset - start.offset));
+                }
+            }
+            ModelMap::Anchor(anchor)
+                if anchor.block == pos.block
+                    && anchor.path == pos.path
+                    && anchor.offset == pos.offset =>
+            {
+                return Some(span.range.start);
+            }
+            _ => {}
+        }
+    }
+    None
+}

@@ -100,7 +100,8 @@ crates/aimio-app/src/
 │   │   └── paint.rs · tree.rs  截断文本/折叠箭头原语 · `ui.list`+canvas 行/命中/菜单
 │   ├── document.rs · document_trail.rs · links.rs  文档状态/打开/切换/未保存事务 · 面包屑链（零 UI） · 任务/锚点/相对文档动作
 │   ├── outline.rs · panes.rs · status_bar.rs  目录面板 · 正文区容器 · 阅读状态栏
-├── preview/                渲染演化区：块分发 + 各环节（Phase-3 W0 起）
+├── md_base/                统一 Markdown 排版基座（Phase-12 / ADR-0014）：唯一权威——RichDoc→LaidDoc/LaidBlock/Item、几何查询、绘制、块级缓存；W0 为垂直切片，W1 起阅读/翻译/编辑/缩略图接入；模式层禁止自算排版
+├── preview/                渲染演化区：块分发 + 各环节（Phase-3 W0 起；Phase-12 逐步迁入 md_base 并退役）
 │   ├── mod.rs
 │   ├── md_view.rs          块分发器 + 通用块布局（段落/标题/引用/链接/脚注/HTML align 传播；W3 拆出 md_list.rs 任务框、W4 拆出 callout.rs Callout）
 │   ├── callout.rs          W4 GitHub Callout 五调（默认/自定义标题 + 子块）

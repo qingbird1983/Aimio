@@ -46,6 +46,8 @@ mod tests;
 #[cfg(test)]
 mod tests_align;
 #[cfg(test)]
+mod tests_baseline;
+#[cfg(test)]
 mod tests_phase11;
 #[cfg(test)]
 mod tests_phase11_find;

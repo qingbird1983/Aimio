@@ -7,6 +7,18 @@
 
 ### Added
 
+- **Phase-12 W0：覆盖度审计 + 垂直切片探针（2026-12-20，AI 自测通过，未接入用户路径）**：
+  - 新增 `crates/aimio-app/src/md_base/` 统一排版基座垂直切片（ADR-0014）：`RichDoc → LaidDoc/LaidBlock/Item`
+    整页方框流、唯一行内排版（复用 `wrap_styled`）、表格权重列宽、块高变化下移、命中/光标/选区几何查询、
+    可见块绘制；7 个单测通过（含 320×120 画布绘制冒烟与 200KB 采样：测试构建导入 46.7ms + 整篇布局 29.4ms，
+    无缓存/无窗口化、非门禁）。
+  - `docs/design/specs/phase-12/w0-audit.md`：`RichDoc` 覆盖度矩阵与缺口 G1~G9 处置（定义表/脚注索引统一、
+    HTML 渲染改吃 raw 片段、图片块解析、行内 HTML 状态机、frontmatter、任务定位、callout 嵌套源范围、表格
+    `<br>` 口径待定）；现有预览 vs 编辑页样本基线与 W1 移交清单（全量影子对比工具、缓存/窗口化、完整绘制项）。
+  - 新增 `richtext/tests_baseline.rs` 样本基线（1300×820 亮色混合夹具：预览顶层高度合计 515.05px = 编辑页
+    正文占高 515.05px）；`preview::md_window::BlockWindow::measured_heights()` 仅 `#[cfg(test)]` 访问器。
+  - 同步：Phase-12 合同/设计稿定稿、`02-app-modules` 与 `crates/aimio-app/AGENTS.md` 登记 `md_base/`、roadmap、
+    CONTEXT。未改阅读/翻译/编辑/缩略图运行行为。
 - **架构决策 ADR-0014 与 Phase-12 设计稿：统一 Markdown 排版基座（2026-12-20，评审中，仅文档）**：
   - 所有者决定彻底取消预览与所见即所得编辑页的两套排版层：解析/渲染/排版统一为唯一可调用基座，
     阅读、翻译回填、编辑、缩略图卡片都是基座之上的覆盖层；编辑为整页全块编辑态（块高变化时下方块

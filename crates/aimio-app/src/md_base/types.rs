@@ -1,0 +1,164 @@
+//! 统一 Markdown 基座的数据契约（Phase-12 W0 垂直切片，ADR-0014）。
+//!
+//! 设计见 `docs/design/specs/phase-12/00-unified-markdown-base.md` §2~§3。W0 只落地切片
+//! 需要的核心类型；W1 补齐完整绘制项、链接/任务/脚注与跨块编辑几何，模式层接入前本组
+//! 不改变任何现有运行路径。
+
+use std::ops::Range;
+
+use aimio_richtext::{BlockId, DocPos};
+use cpui::{Color, Font, Rect};
+
+use crate::preview::typography::ReadingStyle;
+
+/// 源码标记显隐：显示参数，不是编辑资格（整页所有块始终可编辑）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) enum MarkVisibility {
+    /// 默认：外观=渲染结果（标记不占排版位置）。
+    #[default]
+    Hidden,
+    /// 设置项「显示 Markdown 标记」打开：标记以次要色排入。
+    Shown,
+}
+
+/// 模式相关的显示参数（加入排版缓存键）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) struct DisplayOptions {
+    pub(crate) mark_visibility: MarkVisibility,
+    /// 编辑覆盖层激活：复杂块沿用现有编辑显示态（源码框+预览等）。
+    pub(crate) editing: bool,
+}
+
+/// 排版条件键：任一项变化都需按块/整篇重排。
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct DisplayKey {
+    pub(crate) width: f32,
+    pub(crate) dark: bool,
+    pub(crate) body_size_bits: u32,
+    pub(crate) line_height_bits: u32,
+    pub(crate) options: DisplayOptions,
+}
+
+impl DisplayKey {
+    pub(crate) fn new(width: f32, style: &ReadingStyle, options: DisplayOptions) -> Self {
+        Self {
+            width,
+            dark: style.colors.is_dark,
+            body_size_bits: style.typo.body.size.to_bits(),
+            line_height_bits: style.typo.body.line_height.to_bits(),
+            options,
+        }
+    }
+}
+
+/// 绘制项（坐标相对所在 `LaidBlock` 左上角）。基座产出、唯一绘制面消费。
+#[derive(Clone, Debug)]
+pub(crate) enum Item {
+    /// 一段文字：`baseline_y` 为基线纵坐标。
+    Text {
+        x: f32,
+        baseline_y: f32,
+        text: String,
+        font: Font,
+        color: Color,
+    },
+    /// 圆角底色/线条。
+    Fill {
+        rect: Rect,
+        color: Color,
+        radius: f32,
+    },
+    /// 链接命中区（只记录范围，不绘制）。
+    Link { rect: Rect, url: String },
+}
+
+/// 文字片段到统一模型的位置映射。
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum ModelMap {
+    /// 展示文字逐字节对应模型叶子文本（offset 为片段首字节在叶子文本的偏移）。
+    Consecutive(DocPos),
+    /// 合成展示文字（对象标签/公式/占位文字）整体指向一个模型位置。
+    Anchor(DocPos),
+    /// 无模型位置（纯装饰/占位文字）。
+    Synthetic,
+}
+
+/// 行内样式片段（范围为 `LaidBlock.text` 的字节区间）。
+#[derive(Clone, Debug)]
+pub(crate) struct Span {
+    pub(crate) range: Range<usize>,
+    pub(crate) model: ModelMap,
+    pub(crate) font: Font,
+    pub(crate) color: Color,
+    pub(crate) bg: Option<Color>,
+    pub(crate) bg_radius: f32,
+    pub(crate) pad_x: f32,
+    pub(crate) strike: bool,
+    pub(crate) hidden: bool,
+    pub(crate) shift: f32,
+    pub(crate) own_baseline: f32,
+    pub(crate) x_height: f32,
+}
+
+/// 一行排版结果（范围为 `LaidBlock.text` 的字节区间）。
+#[derive(Clone, Debug)]
+pub(crate) struct LaidLine {
+    pub(crate) range: Range<usize>,
+    /// 行左缘（块内 x）。
+    pub(crate) left: f32,
+    /// 行盒顶（块内 y）。
+    pub(crate) top: f32,
+    pub(crate) line_h: f32,
+    /// 基线（块内 y）。
+    pub(crate) baseline_y: f32,
+}
+
+/// 横向滚动区（宽表/不折行代码）；W1 完整接入。
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ScrollRegion {
+    pub(crate) rect: Rect,
+    pub(crate) content_w: f32,
+}
+
+/// 一个顶层块（方框）的排版结果。
+#[derive(Clone, Debug)]
+pub(crate) struct LaidBlock {
+    /// 顶层块 ID（`Sorted` 对应 `RichDoc.blocks` 的可见块 ID）。
+    pub(crate) id: BlockId,
+    pub(crate) height: f32,
+    pub(crate) items: Vec<Item>,
+    /// 块内可选中文字（容器/表格各叶以换行衔接）；范围为 `spans`/`lines` 的坐标系。
+    pub(crate) text: String,
+    pub(crate) spans: Vec<Span>,
+    pub(crate) lines: Vec<LaidLine>,
+    pub(crate) anchors: Vec<(String, f32)>,
+    pub(crate) scrolls: Vec<ScrollRegion>,
+}
+
+/// 整页方框流：内容坐标从 0 起（页边留白由容器负责）。
+#[derive(Clone, Debug)]
+pub(crate) struct LaidDoc {
+    pub(crate) blocks: Vec<LaidBlock>,
+    /// 各块上缘（内容坐标，已含块间距）。
+    pub(crate) tops: Vec<f32>,
+    pub(crate) total_height: f32,
+    pub(crate) key: DisplayKey,
+}
+
+impl LaidDoc {
+    /// 第 `index` 块在内容坐标中的矩形（宽 = 排版宽度）。
+    pub(crate) fn block_rect(&self, index: usize) -> Option<Rect> {
+        let block = self.blocks.get(index)?;
+        let top = *self.tops.get(index)?;
+        Some(Rect::new(0.0, top, self.key.width, block.height))
+    }
+}
+
+/// 命中结果：块序、块内字节偏移与模型位置。
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Hit {
+    pub(crate) block: usize,
+    /// 块 `text` 内的字节偏移；点在块外文字区域时为 `None`。
+    pub(crate) text_offset: Option<usize>,
+    pub(crate) model: Option<DocPos>,
+}

@@ -35,6 +35,12 @@ pub(crate) struct Plan {
 }
 
 impl BlockWindow {
+    /// W0 基线采集用：已测顶层块高度（含块间距）。
+    #[cfg(test)]
+    pub(crate) fn measured_heights(&self) -> &[f32] {
+        &self.heights
+    }
+
     /// 阅读偏好变化：旧高度不再有效。
     pub(crate) fn clear(&mut self) {
         self.heights.clear();

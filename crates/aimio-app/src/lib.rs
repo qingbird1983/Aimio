@@ -17,6 +17,7 @@ mod single_instance;
 mod editor;
 mod files;
 mod gallery;
+mod md_base;
 mod preview;
 mod richtext;
 mod settings;

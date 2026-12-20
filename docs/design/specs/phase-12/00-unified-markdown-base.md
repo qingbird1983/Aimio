@@ -1,15 +1,16 @@
 # Phase-12 设计稿：统一 Markdown 排版基座
 
-- 状态：评审中（2026-12-20 方向已由所有者确定；待评审本稿后立 Phase 合同并开工）
+- 状态：定稿（2026-12-20 所有者评审后确认「开始实现」；§9 四项按推荐口径确认，见 [Phase-12 合同](../../plans/phase-12-unified-markdown-base.md)）
 - 日期：2026-12-20
-- 关联：[ADR-0014](../../adr/ADR-0014-unified-markdown-base.md) ·
+- 关联：[Phase-12 合同](../../plans/phase-12-unified-markdown-base.md) ·
+  [ADR-0014](../../adr/ADR-0014-unified-markdown-base.md) ·
   [ADR-0013](../../adr/ADR-0013-rich-document-model-wysiwyg.md)（部分被取代） ·
   [ADR-0009](../../adr/ADR-0009-gallery-vector-thumbnails.md) ·
   [ADR-0011](../../adr/ADR-0011-self-built-source-editor.md) ·
   [research/24](../../research/24-wysiwyg-editor-references.md) ·
   [architecture/02-app-modules](../../../architecture/02-app-modules.md) ·
   [roadmap](../../roadmap/00-roadmap.md) · [CHANGELOG](../../../../CHANGELOG.md)
-- 何时读：评审统一排版基座方案，或实现/修改 `md_base/`、阅读、翻译视图、编辑页排版与缩略图之前
+- 何时读：实现/修改 `md_base/`、阅读、翻译视图、编辑页排版与缩略图之前；W0 审计与探针证据见 [w0-audit](w0-audit.md)
 
 > 已确认口径（2026-12-20，所有者决定）：解析/渲染/排版做成唯一可调用的基座；阅读（预览）、翻译回填、
 > 编辑、缩略图卡片是基座之上的覆盖层，只实现各自特有能力和显示参数；基座永远只有一个。
@@ -270,12 +271,11 @@ workspace / translate / richtext / gallery  ──▶  md_base  ──▶  aimio
 | 缩略图缩放样式与正文精度不一致 | 低 | 缩放后的 `ReadingStyle` 走同一基座与同一条件键机制；A7 验证 |
 | 工程量大、周期长 | 中 | 阶段独立交付、可验收可回退；先垂直切片再铺开；不设未验证的日期承诺 |
 
-## 9. 待所有者确认（评审后转定稿并立 Phase 合同）
+## 9. 已确认口径（2026-12-20 所有者评审后按推荐确认）
 
-1. **显示态首期口径（推荐）**：默认隐藏标记 + 设置页提供全局「显示 Markdown 标记」开关；光标接触处
-   reveal 顺延；复杂块沿用现有显示态（公式/HTML/frontmatter/图片=源码框+下方预览，代码块/表格单元格
-   =直接编辑）。
-2. **缩略图卡片是否随 W3 统一切换**（推荐是；改动小且能消除最后一份重复块渲染）。
-3. **阶段编号与合同**：确认以本稿立 Phase-12 合同（W0~W5 分期的交付物/验收以合同为准）后开工；
-   是否先只做到 W1 探针复核再继续后续批次。
-4. 新增设置「显示 Markdown 标记」落位（推荐设置 › 外观，与阅读字号/行距同区）与默认关闭。
+1. **显示态首期口径**：默认隐藏标记 + 设置页提供全局「显示 Markdown 标记」开关；光标接触处 reveal
+   顺延；复杂块沿用现有显示态（公式/HTML/frontmatter/图片=源码框+下方预览，代码块/表格单元格=直接编辑）。
+2. **缩略图卡片随 W3 统一切换**（同基座渲染，消除最后一份重复块渲染）。
+3. **阶段编号与合同**：以本稿立 Phase-12 合同（`docs/design/plans/phase-12-unified-markdown-base.md`）；
+   W0 探针/审计门通过后再推进 W1~W5，每批门禁未过不进入下一批。
+4. **设置落位**：新增设置「显示 Markdown 标记」放设置 › 外观，默认关闭（隐藏=渲染外观）。
