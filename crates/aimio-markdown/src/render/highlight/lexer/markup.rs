@@ -8,7 +8,7 @@ use super::{
     Lexer, LineState, TokenKind, compact, expand, is_name, literal_span, scan, starts_with,
     starts_with_ignore_case,
 };
-use crate::preview::highlight::lang::{Markup, embedded};
+use crate::render::highlight::lang::{Markup, embedded};
 
 /// `LineState::Tag` 的值：标签结束后是普通内容。
 const CONTENT: u8 = 0;
@@ -220,7 +220,7 @@ impl Lexer<'_> {
     }
 
     /// 按内嵌语言分析从 `from` 起的脚本（`script` 为真）或样式，到脚本标签的结束标签
-    /// （`</script`，见 [`crate::preview::highlight::lang::Language::script_tags`]）或 `</style` 为止，返回结束标签
+    /// （`</script`，见 [`crate::render::highlight::lang::Language::script_tags`]）或 `</style` 为止，返回结束标签
     /// 的位置；本行内没有结束标签时返回下一行开头的状态。
     ///
     /// `inner` 是内嵌语言的行首状态，编码方式见 [`compact`]。

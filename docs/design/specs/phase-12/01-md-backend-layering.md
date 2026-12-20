@@ -298,3 +298,26 @@ trait MediaProvider { // 本地/data/远程缓存读取、解码、SVG/GIF 适�
   + `cargo tree -p aimio-markdown`（仅 `markdown → unicode-id`）；`tests/semantic_normalize.rs` 22 条等价/
   分类/块族用例；原 `aimio-md`/`aimio-richtext` 全部测试经门面通过；全仓 fmt/clippy/test/check-size/
   check-secrets 门禁通过。
+
+## 11. M2 分批实施计划（2026-12-21）
+
+M2 体量大（md_base 约 6k 行 + 其依赖的 preview 纯逻辑/主题/媒体/公式/图表数万行，且与 cpui 类型/测量深度耦合并要守住双路径截图与性能门禁），按「每批独立可验证、上批门禁未过不进下批」拆三批执行，M2 完成判定合并三批交付：
+
+| 子批 | 范围 | 交付 | 通过门槛 |
+|---|---|---|---|
+| **M2a L2 样式单一真源**（✅ 2026-12-21 完成，见下） | 阅读偏好 clamp、Typography 规格、DocumentColors/SyntaxColors/DiagramColors/CalloutTone 调色板（自有 Color）、语法高亮词法/语言表迁入 `aimio-markdown::render`；app `preview/{typography,document_theme,diagram_theme,highlight}` 改适配/门面（cpui Color 映射与 `ReadingStyle` 适配留 app） | `render/{reading,typography,colors,diagram,highlight}`；app 不再持有调色板/规格/词法常量与实现，仅映射到 cpui；`CalloutKind` 统一用 `document::callout::CalloutKind` | ✅ 核心零 cpui/aimio-app/preview（`cargo tree -p aimio-markdown` 仍仅 `markdown → unicode-id`）；app 旧路径/双路径截图/行为零变化；fmt/clippy/workspace tests/check-size/check-secrets 全绿 |
+| **M2b L3 排版核心** | 唯一 `InlineFlow`/`BlockFlow` 与各块族（段落/标题/列表/表格/代码/公式/图表/HTML/图片/frontmatter/脚注）从 `md_base` 与 `preview` 纯逻辑迁入核心 `typeset/`；`TextEngine`/`MediaProvider` 端口接入（app 实现 cpui FontSystem/图片解码适配）；`md_base` 改调核心并保留对外接口给 W2/W3 覆盖层 | `typeset/`（块流/行内流/折行/表格/代码/公式/图表/图片/HTML）、app 端口适配器；`md_base` 薄门面 | 核心无 preview/cpui；W2/W3 双路径截图与行为回归全绿（仅既有登记边界）；200KB/1MB 性能不劣化 |
+| **M2c L4 场景/查询出口与覆盖层切换** | `Item → Scene`/`HitRegion`/`A11yNode`、`PaintBackend`/`Localizer` 适配、查询（命中/光标/选区/锚点/滚动）迁核心；app 阅读/翻译/缩略图覆盖层改消费核心场景/查询；结构守卫初版固化 | `scene/` 生成器、`query/`、app 适配器与覆盖层切换 | 核心无 preview/cpui；现有 W2/W3 双路径截图/行为/性能门禁全绿；结构守卫初版生效 |
+
+- 说明：M2a 只搬 L2 数据与纯逻辑（高亮/规格/调色板/阅读偏好范围），不改 app 运行路径与任何绘制/排版；`ReadingStyle`（含 cpui Color/Align 字段）与 `DocumentColors`/`SyntaxColors`/`DiagramColors` 的 cpui 映射副本暂留 app 作适配层，M2b/M2c 切换场景消费时再收口。
+
+### M2a 落地记录（2026-12-21）
+
+- **核心 `render/`（零 UI/零 cpui）**：
+  - `render/reading.rs`：阅读字号/行高常量与 `clamp_reading_font_size`/`clamp_reading_line_height`（原 `aimio-config/reading.rs`；`aimio-config` 改为重导出以保持配置入口与排版推导同一真源，新增依赖 `aimio-config → aimio-markdown`）。
+  - `render/typography.rs`：`TextSpec/HeadingSpec/CodeSpec/TableSpec/MathSpec/QuoteSpec/ListSpec/PageSpec/Typography`、`TYPOGRAPHY`、`from_reading`（用核心 clamp）/`scaled`/`heading`/`heading_at`；测试随迁入。
+  - `render/colors.rs`：`DocumentColors`、`SyntaxColors`（21 类 `TokenKind` 映射）、`CalloutKind`（重导出 `document::callout::CalloutKind`，删除 app 重复枚举）、`CalloutTone`/`callout_tone`、亮暗调色板常量；`render/diagram.rs`：`DiagramSpec`、`DiagramColors`、`diagram_colors`；颜色统一用 `scene::Color`（补 `Color::hex`/`alpha`，数学口径同 cpui `Color::hex`）。
+  - `render/highlight/`：原 app `preview/highlight/**`（语言表/词法/缓存，13 文件 3,830 行）迁入并公开 `Language/LineState/Token/TokenKind/HighlightCache/highlight_source/highlight_line/language_label/resolve_fence`；app `preview/highlight/mod.rs` 仅重导出（含 `#[cfg(test)]` 的 `highlight_source`）。
+- **app 适配层**：`preview/typography.rs` 重导出核心规格 + 保留 `ReadingStyle`（cpui Color/Align 上下文，`new`/`with_defaults`）；`preview/document_theme.rs` 删除本地调色板/规格常量与枚举定义，保留 cpui 版 `DocumentColors`/`SyntaxColors`/`CalloutTone` 映射（`to_cpui`）与 `App::{typography,reading_style,reading_style_key}`；`preview/diagram_theme.rs` 保留 cpui 版 `DiagramColors`/`diagram_colors` 映射，`DiagramSpec` 重导出核心。app 调用方路径与类型名不变。
+- **证据**：`cargo tree -p aimio-markdown` 仍仅 `markdown → unicode-id`；`aimio-markdown` 单测 41 通过（含迁移高亮/规格/调色板/阅读偏好测试）；`cargo test --workspace --locked` 全过（app lib 442，原高亮 14 测试随实现迁核心计数）；双路径截图门禁 `base_matches_legacy_reading_screenshots` / `base_translation_matches_legacy_screenshots` / `base_thumbnail_matches_legacy_screenshot` 通过（零可见差异，已知边界不变）；`probe_cache_performance_200kb_and_1mb` 200KB steady 1.30ms/滚动 0.93ms、1MB steady 5.98ms/滚动 5.81ms（同量级，无劣化）；fmt/clippy/check-size/check-secrets 全绿。
+- **未改/移交**：`md_base` 排版与 `preview/{math,mermaid,md_image,html,table,inline_text}` 等 L3/L4 纯逻辑尚未迁入（M2b/M2c）；`ReadingStyle`/cpui 颜色适配副本属 M2b/M2c 收口项；占位文案键经 `Localizer` 与 L4 Scene 出口同 M2c。

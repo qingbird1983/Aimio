@@ -5,7 +5,7 @@
 //! 上面的标题文字要看下一行才能确定，不着色。
 
 use super::{Lexer, LineState, TokenKind, compact, expand, language_at, scan, starts_with};
-use crate::preview::highlight::lang::fence_language;
+use crate::render::highlight::lang::fence_language;
 
 impl Lexer<'_> {
     /// 处理 Markdown 代码块的开始行、内部行和结束行，返回下一行开头的状态。

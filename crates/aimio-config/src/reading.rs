@@ -1,28 +1,11 @@
-//! 阅读区偏好：字号 / 行距常量和范围收敛（Phase-6 W0）。
+//! 阅读区偏好（字号 / 行距）常量与范围收敛（Phase-6 W0；Phase-12 M2a 起单一真源在
+//! `aimio-markdown::render::reading`，本模块重导出以保持配置入口与排版推导同口径）。
 
-/// 阅读区正文字号（DIP）：默认 16，范围 12–28，步进 1。
-pub const READING_FONT_SIZE_MIN: u8 = 12;
-pub const READING_FONT_SIZE_MAX: u8 = 28;
-pub const READING_FONT_SIZE_DEFAULT: u8 = 16;
-
-/// 阅读区正文行高比（行高 / 字号）：默认 26/16 = 1.625，范围 1.2–2.2，设置步进 0.1。
-pub const READING_LINE_HEIGHT_MIN: f32 = 1.2;
-pub const READING_LINE_HEIGHT_MAX: f32 = 2.2;
-pub const READING_LINE_HEIGHT_DEFAULT: f32 = 26.0 / 16.0;
-
-/// 阅读字号收敛到 12–28（手改越界值不落盘滞留）。
-pub fn clamp_reading_font_size(size: u8) -> u8 {
-    size.clamp(READING_FONT_SIZE_MIN, READING_FONT_SIZE_MAX)
-}
-
-/// 阅读行高比收敛到 1.2–2.2；非有限值回默认。
-pub fn clamp_reading_line_height(line_height: f32) -> f32 {
-    if line_height.is_finite() {
-        line_height.clamp(READING_LINE_HEIGHT_MIN, READING_LINE_HEIGHT_MAX)
-    } else {
-        READING_LINE_HEIGHT_DEFAULT
-    }
-}
+pub use aimio_markdown::render::reading::{
+    READING_FONT_SIZE_DEFAULT, READING_FONT_SIZE_MAX, READING_FONT_SIZE_MIN,
+    READING_LINE_HEIGHT_DEFAULT, READING_LINE_HEIGHT_MAX, READING_LINE_HEIGHT_MIN,
+    clamp_reading_font_size, clamp_reading_line_height,
+};
 
 #[cfg(test)]
 mod tests {

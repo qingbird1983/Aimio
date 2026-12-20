@@ -9,7 +9,7 @@
 ## 定位与职责
 
 `aimio-app` 是全仓唯一接触 cpui 的 crate，只做窗口、组件组装与界面编排；逻辑行为在零 UI 依赖的逻辑 crate
-（Phase-12 M1 起 Markdown 后端总 crate `aimio-markdown`（`parse`/`document`/`semantic`/`scene`/`ports`），旧
+（Phase-12 M1/M2a 起 Markdown 后端总 crate `aimio-markdown`（`parse`/`document`/`semantic`/`render`/`scene`/`ports`），旧
 `aimio-md` / `aimio-richtext` 为迁移期重导出门面；另 `aimio-translate` / `aimio-config` / `aimio-i18n` / `aimio-update`）。
 
 本篇规定 **crate 内部**的目录分区与新增文件落位规则，解决 54 个 `.rs` 平铺在 `src/` 下、

@@ -14,7 +14,8 @@ aimio (exe 薄壳,产物 aimio-md.exe)
  └─ aimio-app ──┬─ cpui + cpui-icons (UI 框架,唯一接触面)
                 ├─ aimio-markdown    Markdown 总后端(Phase-12/ADR-0015;零 UI):
                 │    parse (AST/偏移/大纲) · document (富文档/往返/编辑事务)
-                │    · semantic (L1 语义归一) · scene/ports (场景类型/端口)
+                │    · semantic (L1 语义归一) · render (L2 规格/调色板/高亮)
+                │    · scene/ports (场景类型/端口)
                 ├─ aimio-md          迁移期门面 → 重导出 aimio-markdown::parse
                 ├─ aimio-richtext    迁移期门面 → 重导出 aimio-markdown::document
                 ├─ aimio-translate   切分/哈希键/失效计划/缓存/provider/免费源/视图导出(网络)

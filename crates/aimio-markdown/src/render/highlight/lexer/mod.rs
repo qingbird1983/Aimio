@@ -10,7 +10,7 @@ mod shell;
 mod strings;
 mod style;
 
-use crate::preview::highlight::lang::{
+use crate::render::highlight::lang::{
     Heredocs, Language, Markup, RawStrings, Variables, language_at,
 };
 

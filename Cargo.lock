@@ -160,6 +160,7 @@ version = "0.1.0"
 dependencies = [
  "aimio-config",
  "aimio-i18n",
+ "aimio-markdown",
  "aimio-md",
  "aimio-richtext",
  "aimio-translate",
@@ -181,6 +182,7 @@ name = "aimio-config"
 version = "0.1.0"
 dependencies = [
  "aimio-i18n",
+ "aimio-markdown",
  "serde",
  "serde_json",
 ]

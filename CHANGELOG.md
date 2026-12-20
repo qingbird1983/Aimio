@@ -11,6 +11,11 @@
 
 ### Added
 
+- **Phase-12 M2a：L2 渲染样式单一真源迁入 `aimio-markdown::render`（2026-12-21，AI 自测门禁全过；未改用户行为）**：
+  - 新增 `render/`（零 UI/零 cpui，自有 `scene::Color`）：`reading.rs` 阅读字号/行高常量与 clamp（`aimio-config` 改为重导出，保持配置入口与排版推导同一真源）；`typography.rs` 排版规格表 `TYPOGRAPHY`/`Typography`（`from_reading`/`scaled`/`heading*`）与全部 spec；`colors.rs` 亮暗调色板 `DocumentColors`/`SyntaxColors`/`CalloutKind`（统一用 `document::callout::CalloutKind`）/`CalloutTone`/`callout_tone`；`diagram.rs` `DiagramSpec`/`DiagramColors`/`diagram_colors`；`highlight/` 原 `preview/highlight` 语言表/词法/缓存（13 文件，公开 `Language/LineState/Token/TokenKind/HighlightCache/highlight_source/highlight_line/language_label/resolve_fence`）。
+  - app `preview/{typography,document_theme,diagram_theme,highlight}` 改为核心类型门面 + cpui 颜色映射/`ReadingStyle` 适配（删本地调色板/规格/词法常量与重复 `CalloutKind`；`to_cpui` 分量逐一照搬）；其余调用方零改动。
+  - 证据：`cargo tree -p aimio-markdown` 仍仅 `markdown → unicode-id`；`aimio-markdown` 单测 41 通过（含迁移的高亮/规格/调色板/阅读偏好测试）；`cargo test --workspace --locked` 全过；双路径截图门禁（阅读/翻译/缩略图三组）通过、零可见差异；`probe_cache_performance_200kb_and_1mb` 200KB steady 1.30ms/滚动 0.93ms、1MB steady 5.98ms/滚动 5.81ms；fmt/clippy/check-size/check-secrets 全绿。
+  - M2 分三子批（M2a 样式 → M2b L3 排版核心与端口适配 → M2c L4 Scene 出口/覆盖层切换/结构守卫），见 `docs/design/specs/phase-12/01-md-backend-layering.md` §11；同步 01/02、roadmap、架构总览、根 `AGENTS.md`、`aimio-markdown` README、CONTEXT。
 - **Phase-12 M1：Markdown 总后端 `aimio-markdown` 骨架 + `parse`/`document` 迁入 + L1 语义归一（2026-12-21，AI 自测门禁全过；未改用户行为）**：
   - 新增零 UI/零 cpui/零 app crate `crates/aimio-markdown`：`parse/` 承接原 `aimio-md`（AST/原文偏移/大纲/引用定义），`document/` 承接原 `aimio-richtext`（`RichDoc`/往返/编辑事务/`DocMeta`）；旧 `crates/aimio-md` 与 `crates/aimio-richtext` 改为重导出兼容门面（迁移期保留、app/translate 零改动，原测试全过）。
   - L1 `semantic/`：`normalize(RichDoc, DocMeta) → SemanticDoc`（块族/行内语义节点/对齐/链接/表格/脚注/公式/图片分类与媒体状态）；行内流式 HTML 标签归一（跨 `RawHtml` 片段配对 `<a>/<kbd>/<sub>/<sup>/<code>/格式标签/img/br`、单图链接折叠为 `Image{link}`、未知标签保留内容不漏字形）；独占单图→`ImageBlock`、连续图片→`BadgeChain`、`HtmlBlock` 拆子块、跨块 HTML 对齐栈；纯 HTML 片段解析从 app `preview/html` 迁入 `semantic/html/`（旧路径冻结并存至 M2/M3）。

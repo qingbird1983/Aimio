@@ -9,5 +9,7 @@ publish.workspace = true
 [dependencies]
 # 界面语言选项（auto / 语言标签）直接存进配置。
 aimio-i18n = { workspace = true }
+# 阅读偏好范围（字号/行距）单一真源在 L2 render；配置入口重导出。
+aimio-markdown = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

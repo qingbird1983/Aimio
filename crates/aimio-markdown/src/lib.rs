@@ -10,5 +10,6 @@
 pub mod document;
 pub mod parse;
 pub mod ports;
+pub mod render;
 pub mod scene;
 pub mod semantic;

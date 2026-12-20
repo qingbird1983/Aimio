@@ -87,6 +87,20 @@ impl Color {
     pub const fn rgb(r: f32, g: f32, b: f32) -> Self {
         Self { r, g, b, a: 1.0 }
     }
+
+    /// 0xRRGGBB 不透明色（sRGB 分量 / 255，口径与 cpui `Color::hex` 一致）。
+    pub const fn hex(rgb: u32) -> Self {
+        Self {
+            r: ((rgb >> 16) & 0xff) as f32 / 255.0,
+            g: ((rgb >> 8) & 0xff) as f32 / 255.0,
+            b: (rgb & 0xff) as f32 / 255.0,
+            a: 1.0,
+        }
+    }
+
+    pub const fn alpha(self, a: f32) -> Self {
+        Self { a, ..self }
+    }
 }
 
 /// 字体角色：只表达语义角色，字体族/回退由适配器映射。

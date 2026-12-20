@@ -2,55 +2,54 @@
 
 > 模板文件。每个会话末尾**重写**（不追加式累积），保持 ≤150 行，规则见 `.agents/README.md`。
 
-- 更新：2026-12-21 · 会话主题：**Phase-12 M0 评审通过 + M1（`aimio-markdown` 总后端骨架、parse/document 迁入、L1 语义归一）** · 分支 `main`
+- 更新：2026-12-21 · 会话主题：**Phase-12 M2 拆批 + M2a（L2 渲染样式/调色板/高亮迁入 `aimio-markdown::render`）** · 分支 `main`
 
 ## 当前状态（以 roadmap 为准）
 
 - 治理：T2（标准），模板版本 v2.1；当前版本 0.1.0 不升；未推送。
-- **Phase-12 进行中**（合同/设计稿/记录在 `docs/design/specs/phase-12/` 与 `docs/design/adr/`）：
-  - 设计已定稿：所有者 2026-12-21 M0 评审通过 [ADR-0015](../docs/design/adr/ADR-0015-independent-markdown-core.md) · [ADR-0016](../docs/design/adr/ADR-0016-ui-only-app-backend-core.md) · [后端分层设计](../docs/design/specs/phase-12/01-md-backend-layering.md) · [语法覆盖矩阵](../docs/design/specs/phase-12/02-syntax-coverage-matrix.md) · [app 可独立后端清单](../docs/design/specs/phase-12/03-app-backend-extraction-inventory.md)；`standards/11-backend-first.md` 生效。
-  - 已完成：W0~W3（阅读/翻译/缩略图切换基座，见 `w0~w3` 记录与 git `efd9818` 等）；徽标回归修复 `f4aa767`/`8234d26`。
-  - **本会话完成 M1（2026-12-21，代码 + 文档，AI 自测门禁全过；未改用户行为）**：
-    - 新增 `crates/aimio-markdown/`（零 UI/零 cpui/零 app，仅依赖 `markdown`）：`parse/` 承接原 `aimio-md`（源码/单测/doctest 全迁），`document/` 承接原 `aimio-richtext`（全部源码/编辑事务/测试迁入）；旧 `crates/aimio-md`、`crates/aimio-richtext` 改为 `pub use aimio_markdown::{parse,document}::*;` 门面，集成测试原样保留并通过；app/translate 零改动。
-    - L1 `semantic/`：`normalize(RichDoc, DocMeta) → SemanticDoc`（`semantic/mod.rs` 类型 + `image.rs` 图片分类/媒体状态 + `inline.rs` 行内归一 + `block.rs` 块层归一 + `html/` 迁入的纯 HTML 解析 `parse/tree/attrs/table/align`）。覆盖：块族、行内节点、对齐（跨块 HTML 对齐栈同旧 `preview/html/align.rs` 规则）、链接（含 title/自动链接/HTML `<a>`/单图链接折叠为 `Image{link}`）、图片 6+ 写法、徽标链派生、硬换行、GFM/HTML 表格、任务/列表/callout/frontmatter/脚注/公式、未知标签保留内容不漏字形。
-    - `scene/mod.rs` 自有几何/颜色/字体规格/`DrawOp`/`TextOp`/`RectOp`/`ImageOp`/`VectorOp`/`IconOp`/`Clip`/`HitRegion`/`HitPayload`/`A11yNode`/`Scene`；`ports.rs` 定义 `TextEngine`/`MediaProvider`/`Localizer`/`PaintBackend`（场景生成器与 app 适配留 M2）。
-    - 守卫/测试：`tests/dependency_guard.rs`（依赖/源码/层级方向，含 `semantic`~`scene` 禁 `crate::parse`）+ `cargo tree -p aimio-markdown`（仅 `markdown → unicode-id`）；`tests/semantic_normalize.rs` 22 条，覆盖矩阵 §3 各行；`aimio-markdown` 单测 24 + 集成 26 + doctest 1 全过。
-    - 文档同步：01 §10 落地记录（含 M1 微调）/02 活台账与状态/03/ADR-0015 实施注记/roadmap/CHANGELOG/架构总览/`02-app-modules`/根 `AGENTS.md` 地图与红线/crate README/P-047 补充。
-  - 归档：上轮架构设计文档 `d2c57f4`/`3d9a104`/`90826e8`/`7cc8d42` 已在库；所有者已评审通过（M0 关闭）。
-- 门禁（2026-12-21，M1 收尾实测）：`cargo fmt --all -- --check` / `cargo clippy --workspace --all-targets --locked -- -D warnings` / `cargo test --workspace --locked`（全过，含 `aimio-app` lib 454）/ `bash scripts/check-size`（仅既有 briefs 超软上限、tmp 101 提醒）/ `bash scripts/check-secrets` 通过。未跑 perf 基准（M1 未改 app 路径，无性能影响；M2 再跑 200KB/1MB）。
+- **Phase-12 进行中**：W0~W3 已交付（阅读/翻译/缩略图切换基座）；设计已定稿（ADR-0015/0016、01/02/03、standards/11）；M0 关闭。
+- **M1 ✅ 已完成**（提交 `a51a487`）：`crates/aimio-markdown` 骨架；`parse/`（原 aimio-md）、`document/`（原 aimio-richtext）全量迁入，旧 `crates/aimio-md`/`aimio-richtext` 为 `pub use aimio_markdown::{parse,document}::*;` 门面；L1 `semantic/`（`normalize(RichDoc, DocMeta) → SemanticDoc`、`image.rs` 图片分类/媒体状态、`inline.rs`、`block.rs`、`html/` 迁入纯 HTML 解析）；`scene/` 自有几何/颜色/字体规格/`DrawOp`/`HitRegion`/`A11yNode`/`Scene`；`ports.rs` 端口 trait；`tests/dependency_guard.rs` + `tests/semantic_normalize.rs` 22 条。
+- **M2 拆三子批**（[01 §11](../docs/design/specs/phase-12/01-md-backend-layering.md)）：M2a 样式单一真源 → M2b L3 排版核心与端口适配 → M2c L4 Scene 出口/覆盖层切换/结构守卫。
+- **M2a ✅ 已完成（2026-12-21，本次会话，门禁全过，未改用户行为；已提交）**：
+  - 核心 `aimio-markdown::render/`（零 UI/零 cpui）：`reading.rs`（阅读字号/行高 clamp；`aimio-config/reading.rs` 改重导出 → 依赖 `aimio-config → aimio-markdown`）；`typography.rs`（`TYPOGRAPHY`/`Typography`/全部 spec/`from_reading`/`scaled`/`heading*`）；`colors.rs`（`DocumentColors`/`SyntaxColors`(21 类)/`CalloutKind` 重导出 `document::callout::CalloutKind`/`CalloutTone`/`callout_tone`/亮暗调色板）；`diagram.rs`（`DiagramSpec`/`DiagramColors`/`diagram_colors`）；`highlight/`（原 app `preview/highlight` 13 文件全量迁入并公开 `Language/LineState/Token/TokenKind/HighlightCache/highlight_source/highlight_line/language_label/resolve_fence`）。颜色统一用 `scene::Color`（新增 `hex`/`alpha`，数学同 cpui）。
+  - app 适配层：`preview/typography.rs` 重导出核心规格 + 保留 `ReadingStyle`（cpui Color/Align 上下文，`new`/`with_defaults`）；`preview/document_theme.rs` 删本地调色板/规格常量与重复 `CalloutKind`，保留 cpui 版 `DocumentColors`/`SyntaxColors`/`CalloutTone`/`to_cpui` 映射与 `App::{typography,reading_style,reading_style_key}`；`preview/diagram_theme.rs` 保留 cpui 版 `DiagramColors`/`diagram_colors`，`DiagramSpec` 重导出核心；`preview/highlight/mod.rs` 仅重导出（`highlight_source` 仅 `#[cfg(test)]` 导出给 app 测试）。调用方路径/类型名不变；app 新增 `aimio-markdown` 依赖。
+  - 证据（实测）：`cargo tree -p aimio-markdown` 仍仅 `markdown → unicode-id`；`aimio-markdown` 单测 41（含迁移的规格/调色板/高亮/阅读偏好测试）；`cargo test --workspace --locked` 全过（app lib 442——原高亮 14 测试随实现迁核心）；三组双路径截图门禁 `base_matches_legacy_reading_screenshots`（0.34s）/`base_translation_matches_legacy_screenshots`（9.07s）/`base_thumbnail_matches_legacy_screenshot`（0.05s）通过、零可见差异；`probe_cache_performance_200kb_and_1mb` 200KB steady 1.30ms/滚动 0.93ms、1MB steady 5.98ms/滚动 5.81ms；fmt/clippy/check-size/check-secrets 全绿（均有既有 briefs/tmp 提醒）。
+  - 文档同步：01 §11 计划 + M2a 记录、02 §5/§7、roadmap Phase-12 行、CHANGELOG、架构总览/`02-app-modules`、根 `AGENTS.md` 地图、`aimio-markdown` README、CONTEXT。
 
 ## 上一轮完成了什么（3~5 条）
 
-1. 所有者 M0 评审通过 → 开工 M1：新建 `aimio-markdown` 总后端 crate，`parse`/`document` 全量迁入、旧 crate 改门面（全部旧测试通过）。
-2. 实现 L1 语义归一与等价写法矩阵（22 条测试覆盖 02 §3 各行 + 图片 6+ 写法/徽标链/HTML 表格图/未知标签）。
-3. 迁入纯 HTML 解析（`semantic/html/`）并保留原 app 旧路径冻结并存（旧行为零变化）。
-4. 立 `scene/` 自有出口类型与 `ports.rs` 端口 trait 骨架、加依赖与层级守卫。
-5. 文档闭环：01 §10、02/03 状态与证据、ADR-0015、roadmap、CHANGELOG、架构文档、根 AGENTS、crate README、CONTEXT。
+1. 定 M2 三子批拆分并写入 01 §11（先设计后改）。
+2. L2 单一真源落地 `render/{reading,typography,colors,diagram,highlight}`（含 3,830 行高亮词法/语言表迁移与测试）。
+3. app `preview/{typography,document_theme,diagram_theme,highlight}` 改适配/门面；`CalloutKind` 统一；`aimio-config` 阅读偏好改重导出。
+4. 门禁全绿（含三组双路径截图与 perf 回测）；文档闭环。
 
 ## 下一步（按优先级，注明阻塞项）
 
-1. **M2（需所有者指示开工）**：L2 渲染样式（主题令牌/调色板自有 Color/语法高亮从 `preview/highlight` 迁入/占位文案键经 Localizer）+ L3 唯一 `InlineFlow`/`BlockFlow` 与各块族/表格/代码/公式/图表/frontmatter 排版迁入核心；app 实现 `TextEngine/MediaProvider/Localizer/PaintBackend` 适配；`md_base` 改薄门面；保留 W2/W3 双路径截图、行为、200KB/1MB 性能门禁全绿；核心无 `preview`/cpui。同时补 `LaidDoc` 几何等价断言、源位置映射、`<picture>` 亮暗源轴。
-2. M3：收口图片/徽标/HTML 混排入口（删 `layout_paragraph_with_images`/`layout_mixed_paragraph`/`layout_html` 平行分组；图片全分类 + 统一占位 + 真实 ArcMD/cc-haha 样例）；M4（W4/W5）：编辑收编在核心上接入 + 删旧 `preview`/`md_base` 残片 + 结构守卫固化 + 同步架构/AGENTS。
-3. 其它后端域（[03 清单](../docs/design/specs/phase-12/03-app-backend-extraction-inventory.md)，按 ADR-0016/standards 11）：P1 `aimio-workspace`（扫描/树/面包屑/路径 1,171 行）、P2 `aimio-editor`（源码编辑器 model/layout/highlight 1,190 行）、P3 扩展现有 translate/config/update、P4 `aimio-gallery`/`aimio-platform`（可先模块）；优先级/开工由所有者排期。
-4. 待所有者实机走查：W3 的 A6/A7；backlog 可立即动的小项：并行偶发失败测试 `thumbnail_image_area_still_clicks_open_the_document`、设置页返回入口宽度自适应、远程图/data URL 后台解码、Phase-1 §10 卸载核验；Phase-8 剩余待所有者安排。
+1. **M2b（下一批，待开工指示）**：把 `md_base`（约 6k 行）+ 其依赖的 `preview` 纯逻辑迁入核心 `typeset/`：
+   - 唯一 `InlineFlow`/`BlockFlow` 与各块族（段落/标题/列表/表格/代码/公式/图表/HTML/图片/frontmatter/脚注）；`TextEngine`/`MediaProvider` 端口接入（app 实现 cpui FontSystem/图片解码适配）。
+   - 关键耦合现状（开工先读）：`md_base/{types,layout,cache,paint,inline,inline_spans,inline_query,math_inline*,blocks*,code,html*,images}.rs` 深度使用 `cpui::{Font,FontSystem,FontWeight,Color,Rect,IconName,Corners,Painter}` 与 `preview::{typography,document_theme,highlight}`（后两者现在是 app 适配层/门面，`aimio-markdown::render` 是底层真源）；`md_base/inline.rs` 调 `preview::inline_text::wrap_styled`；`md_base/paint.rs` 调 `preview::{math,mermaid,ui::icons}` 绘制；`md_base` 还读 `aimio_richtext::meta`（现经门面 → `aimio_markdown::document::meta`）。
+   - 建议路径：先在核心定 `RenderStyle`（core colors/typo/Align）与 `TextEngine`（cpui 适配在 app）、`FontSpec` 补齐（cpui Font 需要 size/weight/family 等）；再按块族逐个迁（或整目录迁入 `typeset/` 后用自有类型替换 cpui 类型/测量），`md_base` 变薄门面保留 W2/W3 覆盖层接口；每步跑三组双路径截图 + 行为 + perf。
+2. M2c：`Item → Scene/DrawOp/HitRegion/A11yNode`、`PaintBackend`/`Localizer` 适配（占位/按钮文案键）、查询迁核心、阅读/翻译/缩略图覆盖层切换、结构守卫初版；之后 M3（图片/徽标/HTML 混排入口收口）、M4（W4 编辑收编 + W5 删旧 `preview`/`md_base` 残片）。
+3. 其它后端域按 [03 清单](../docs/design/specs/phase-12/03-app-backend-extraction-inventory.md) 排期（P1 `aimio-workspace`、P2 `aimio-editor`、P3 扩展 translate/config/update、P4 `aimio-gallery`/`aimio-platform`）；待所有者排期。
+4. 待所有者实机走查：W3 的 A6/A7；小项 backlog：并行偶发失败测试 `thumbnail_image_area_still_clicks_open_the_document`、设置页返回入口宽度自适应、远程图/data URL 后台解码、Phase-1 §10 卸载核验；Phase-8 剩余待安排。
 
 ## 已确认口径（红线，不重议）
 
-- 解析/渲染/排版唯一基座：阅读/翻译/编辑/缩略图只是覆盖层；不另起排版；`aimio-markdown` 零 UI/零 cpui/零 app；`semantic`~`scene` 不直接读 `parse` AST（只经 `document`/`RichDoc`）；禁止 app 按语法分支与平行 layout 入口。
-- **ADR-0016 硬原则**：app 零纯逻辑（UI 只留绘制适配/交互覆盖层/瞬态界面状态/平台界面适配），所有 UI 无关能力归后端分组并暴露唯一公开入口；但不在 core 塞非 Markdown 领域逻辑。
-- 编辑激活 = 整页所有块同时处于编辑态；编辑真源保留 `RichDoc`（ADR-0013）；显示符号是全局设置参数（默认隐藏，设置 › 外观）。
+- 解析/渲染/排版唯一基座；阅读/翻译/编辑/缩略图只是覆盖层；`aimio-markdown` 零 UI/零 cpui/零 app；`semantic`~`scene` 不直接读 `parse` AST（只经 `document`/`RichDoc`）；禁止 app 按语法分支与平行 layout 入口。
+- **ADR-0016 硬原则**：app 零纯逻辑；除 UI 适配/覆盖层/瞬态界面状态/平台界面适配外，所有 UI 无关能力都归后端分组并暴露唯一入口；不在 core 塞非 Markdown 领域逻辑。
+- 编辑激活 = 整页所有块同时处于编辑态；`RichDoc` 真源（ADR-0013）；显示符号是全局设置参数（默认隐藏，设置 › 外观）。
 - 源码编辑器/分栏源码侧不纳入基座（ADR-0011）；迁移期旧路径只接受致命修复，新块/样式只加基座；每批门禁未过不进下一批。
 - 原文只由「保存」写回；不改 `third_party/cpui`、不引用外部渲染库；Winc(GPL) 只读不抄；不升版本号、不推送；安装版在所有者验收合格后主动构建。
-- Phase-12 新功能/修复先查 [02 覆盖矩阵](../docs/design/specs/phase-12/02-syntax-coverage-matrix.md) 分组并补等价测试；`aimio-md`/`aimio-richtext` 旧 crate 仅为迁移期门面，不再在其上新增；最终删除门面（调用方改经 `aimio-markdown`）。
-- 旧 `DocMeta.definitions` 只存 URL 字符串（不含 title）；引用式链接/图片 title 在语义层暂为 None（M1 未扩字段）。想补需改 `document/meta` 与调用方并评估旧测试。
+- Phase-12 新功能/修复先查 [02 覆盖矩阵](../docs/design/specs/phase-12/02-syntax-coverage-matrix.md) 分组并补等价测试；`aimio-md`/`aimio-richtext` 旧 crate 只是迁移期门面；门面最终删除。
+- L2 调色板/规格/高亮/阅读偏好单一真源在 `aimio-markdown::render`；app `preview::{document_theme,typography,diagram_theme,highlight}` 只是 cpui 映射/门面，**不要在这些 app 文件里再加常量或规格**；新颜色/规格/语言改核心 render。
+- 旧 `DocMeta.definitions` 只存 URL 字符串（不含 title）；引用式链接/图片 title 在语义层暂为 None。
 
 ## 关键证据 / 注意
 
-- 测试命令（PowerShell）：`cargo test --workspace --locked`；`cargo clippy --workspace --all-targets --locked -- -D warnings`；`cargo fmt --all -- --check`；`& 'C:\Program Files\Git\bin\bash.exe' scripts/check-size`；`scripts/check-secrets`。M1 新测试：`cargo test -p aimio-markdown`（`--test semantic_normalize` / `--test dependency_guard`）；依赖核对 `cargo tree -p aimio-markdown`。
-- 2026-12-21 命中（已入 P-047 补充）：**未定义**引用式图片 `![alt][missing]` 在 markdown-rs 解析期就退化为 `Text` 字面量，不产生 `ImageReference`，`import` 路径测不到 `UnresolvedRef`；该分支测法为构造模型层 `BlockKind::Image{source:"![alt][missing]"}` + 空 `DocMeta`（`semantic_normalize::missing_image_reference_is_unresolved_slot`）。
-- 2026-12-21 命中：GFM 自动链接在 HTML `<a href="https://x">https://x</a>` 内会被 mdast 再解析成 Link（link mark 嵌在 HtmlLink 帧内），行内归一 `sync_mark_link` 需检测已有同目标链接帧、不叠第二层 `Link`，否则自动链接 4 写法不等价。
-- 2026-12-21 命中：`crates/aimio-markdown/src/document/` 内源码由 `crate::` 批量改为 `crate::document::`、`aimio_md::` 改为 `crate::parse::`；`document` 的 `model` 是私有模块，跨模块只能从 `crate::document::{...}` 公开重导出取类型；`semantic`/`scene` 导入时注意（`crate::document::model::` 不可见）。
-- 2026-12-21 命中：`semantic/html/` 是 app `preview/html/{parse,build,align}` 的**独立迁入拷贝**（旧路径冻结未改）；改旧预览或改核心 HTML 解析时两边需同步/等 M2 切换后再删旧，避免两份长期漂移。
-- 2026-12-21 命中：`semantic_normalize` 等价断言默认比较整个 `SemanticBlock`（不含原文范围/BlockId/语法形态）；M1 语义模型故意不存这些字段，M2 若加源范围请挂 `LaidDoc` 或提供忽略元数据的等价比较。
-- 2026-12-21 命中：旧 crate 门面 glob 重导出（`pub use aimio_markdown::document::*;`）会导出 `pub mod callout/clipboard/convert/flow/meta/rules/search`；新增 `document` 公共模块会自动出现在 `aimio-richtext` 门面，删除门面时调用方核对 `aimio_markdown::document::…` 路径。
+- 测试命令（PowerShell）：`cargo test --workspace --locked`；`cargo clippy --workspace --all-targets --locked -- -D warnings`；`cargo fmt --all -- --check`；`& 'C:\Program Files\Git\bin\bash.exe' scripts/check-size`；`scripts/check-secrets`。M1 测试：`cargo test -p aimio-markdown`（`--test semantic_normalize` / `--test dependency_guard`）；依赖核对 `cargo tree -p aimio-markdown`。双路径截图门禁：`cargo test -p aimio-app --lib base_matches_legacy_reading_screenshots` / `base_translation_matches_legacy_screenshots` / `base_thumbnail_matches_legacy_screenshot`；性能：`cargo test -p aimio-app --lib probe_cache_performance_200kb_and_1mb -- --nocapture`。
+- 2026-12-21 M2a 注意：`aimio-config` 现在依赖 `aimio-markdown`（`reading.rs` 重导出 clamp/常量），避免两份阅读偏好范围；若后续不想保留该依赖方向，需把 clamp 归属改由 app 传入并同步测试。
+- 2026-12-21 M2a 注意：app 中 `CalloutKind` 已统一为 `aimio_markdown::document::callout::CalloutKind`（`preview::document_theme` 重导出）；`preview::callout` 返回值同类型。不要再定义重复枚举。
+- 2026-12-21 M2a 注意：app `preview/highlight` 仅重导出（`highlight_source` 仅测试期导出）；app 旧的 `editor/highlight.rs` 测试与 `md_base` 引用都经门面，改核心高亮请改 `aimio-markdown/src/render/highlight`。
+- 2026-12-21 M2a 注意：`to_cpui(core::Color)` 直接拷贝 r/g/b/a 分量（法同 cpui `Color::hex`），不能改公式否则截图门禁差像素；核心 `Color::hex` 在 `scene/mod.rs`。
+- 2026-12-21 M2a 注意：`view`/测试计数变化（app lib 454→442、核心 24→41）是 highlight 14 测试随实现迁入核心所致，不是丢测试。
 - 收尾后自测合格可主动 commit（不推送）；安装版构建须所有者验收合格后主动执行。

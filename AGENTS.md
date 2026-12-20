@@ -41,7 +41,7 @@
 |---|---|
 | `aimio-md/`:Windows 可执行入口(薄壳)、图标/版本资源 | [docs/architecture/overview.md](docs/architecture/overview.md) |
 | `crates/aimio-app/`:UI 层(cpui 窗口/侧栏/宫格/预览/所见即所得编辑页/译文/设置/菜单/快捷键) | [crates/aimio-app/AGENTS.md](crates/aimio-app/AGENTS.md) |
-| `crates/aimio-markdown/`:Markdown 总后端(`parse` 解析/`document` 富文档与编辑事务/`semantic` L1 语义归一/`scene` 场景类型/`ports` 端口) | [crates/aimio-markdown/README.md](crates/aimio-markdown/README.md) |
+| `crates/aimio-markdown/`:Markdown 总后端(`parse` 解析/`document` 富文档与编辑事务/`semantic` L1 语义归一/`render` L2 排版规格·调色板·高亮/`scene` 场景类型/`ports` 端口) | [crates/aimio-markdown/README.md](crates/aimio-markdown/README.md) |
 | `crates/aimio-md/`:迁移期门面(重导出 `aimio-markdown::parse`) | [crates/aimio-md/README.md](crates/aimio-md/README.md) |
 | `crates/aimio-richtext/`:迁移期门面(重导出 `aimio-markdown::document`) | [crates/aimio-richtext/README.md](crates/aimio-richtext/README.md) |
 | `crates/aimio-translate/`:块切分、哈希缓存、LLM/免费翻译源 | [crates/aimio-translate/README.md](crates/aimio-translate/README.md) |
