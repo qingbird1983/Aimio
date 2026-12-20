@@ -1,44 +1,53 @@
-# Phase-12 补充调研/设计：app 内可独立后端清单与分组归属
+# Phase-12 补充调研/设计：app 内可独立后端清单与入口分组
 
 - 状态：评审中（2026-12-21 静态依赖扫描 + 逐文件职责归类；仅文档，未改代码）
 - 日期：2026-12-21
-- 关联：[ADR-0015](../adr/ADR-0015-independent-markdown-core.md) · [后端分层设计](01-md-backend-layering.md) ·
-  [语法覆盖矩阵](02-syntax-coverage-matrix.md) · [research/09 旧版后端职责排查](../research/09-app-backend-layering.md) ·
+- 关联：[ADR-0015](../adr/ADR-0015-independent-markdown-core.md) ·
+  [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md) ·
+  [后端分层设计](01-md-backend-layering.md) · [语法覆盖矩阵](02-syntax-coverage-matrix.md) ·
+  [research/09 旧版后端职责排查](../research/09-app-backend-layering.md) ·
   [architecture/02-app-modules](../../../architecture/02-app-modules.md) · [roadmap](../../roadmap/00-roadmap.md)
-- 何时读：规划 crate/模块拆分、把 app 内逻辑下沉为独立后端、移动文件或新增后端分组前。
-- 说明：行数取自 2026-12-21 `crates/aimio-app/src/`（含测试、四舍五入）；「零 cpui/App」是静态扫描事实，不等于
-  自动可抽（有些仍是纯视图模型/动画或依赖旧 `preview`），下表逐项标注真实归属。
+- 何时读：规划 crate/后端域拆分、把 app 内逻辑下沉、定义后端入口/端口、移动文件或新增域能力前。
+- 说明：行数取自 2026-12-21 `crates/aimio-app/src/`（含测试，四舍五入）；「零 cpui/App」是静态扫描事实，
+  不等于自动可抽（其中仍有纯视图模型/动效或旧 `preview` 依赖），下表逐项标注真实归属与接缝。
 
-## 1. 结论：以 `aimio-markdown` 为总分组，先收 Markdown 家族，再收少量高价值域
+## 1. 结论：app 零纯逻辑，所有与 UI 无关的能力归后端分组并暴露入口
 
-- **`aimio-markdown` 是 Markdown 总后端/总分组（单 crate）**：内部按类组织，原 `aimio-md` 只是其中的
-  `parse` 类（AST/原文偏移/大纲），原 `aimio-richtext` 归入 `document` 类（`RichDoc` 模型、Markdown
-  往返、事务/撤销、搜索/元信息）；同 crate 内再按 `semantic`（L1）→ `render`（L2）→ `typeset`/`media`
-  （L3）→ `scene`/`query`（L4）→ `ports` 分层。不再设多个平行 md 后端 crate；迁移期旧 crate 名只作
-  重导出 shim，完成后删除（见 [01 分层设计](01-md-backend-layering.md) §5）。
-- **除 Markdown 家族外，app 内与 UI 无直接关联的代码分三档（扫描结果）**：
-  1. **今日零 `cpui`/零 `App` 且边界清楚、可立即收拢：约 2,361 行**——工作区扫描/树模型/面包屑/文件
-     路径（`workspace/mod.rs` 465、`workspace/sidebar/model.rs` 376、`workspace/document_trail.rs` 125、
-     `files/file_ops_fs.rs` 205）与源码编辑器核心（`editor/model.rs` 599、`editor/layout.rs` 373、
-     `editor/highlight.rs` 218）。建议归到两个新后端分组：`aimio-workspace` 与 `aimio-editor`。
-  2. **逻辑内核混在 App/UI 文件里，需先拆接缝：约 3,000~4,500 行候选**——设置探测、翻译会话/窗口/
-     导出、文档加载/链接/过滤、文件动作/保存、宫格数据/预取、富文本编辑命令/查找等；剥离出纯状态机、
-     算法、IO 编排后归入现有 `aimio-translate`/`aimio-config`/`aimio-update` 或 `aimio-workspace`/
-     `aimio-editor`，App 只留薄适配与 UI。详见 §3~§5。
-  3. **Markdown 家族本身（`preview/` 31,471、`md_base/` 7,610、`richtext/` 15,354 中的排版/渲染/展示
-     纯逻辑）不是「其它后端」，而是 `aimio-markdown` 要吸收的主体**：高亮 4,077 行（全零 UI）、HTML
-     片段解析/构建 2,171、TeX/公式 5,246、Mermaid 解析/布局 7,460、图片/SVG/GIF 5,161、行内折行/
-     主题规格/表格权重等，以及 `md_base` 的排版内核与 `richtext` 里 `display/table_layout/…` 的纯逻辑；
-     旧 cpui 绘制、覆盖层与重复排版随 M2/M4 迁移删除，不作为新后端复制。
-- **留在 `aimio-app`（不做后端 crate）**：`ui/`（3,204）、`shell/`（2,254）、`gallery/` 的卡片/转场/
-  布局/绘制、`settings/` 设置页、`translate/` 视图覆盖层、`richtext/` 工具栏/面板/绘制/覆盖层、
-  `editor/view/` 与输入绘制、`workspace/` 的 panes/大纲/侧栏绘制/滚动/reading_base、`app.rs`/`boot.rs`/
-  `i18n.rs`/`paint_layer.rs` 编排与适配，以及 `preview/` 旧路径 UI 外壳（W5 删除）。
-- **净 crate 数量控制**：当前逻辑 crate 6 个（`aimio-md`/`aimio-richtext`/`aimio-translate`/
-  `aimio-config`/`aimio-i18n`/`aimio-update`）；目标建议 `aimio-markdown`（吸收 md+richtext）+
-  `aimio-translate` / `aimio-config` / `aimio-i18n` / `aimio-update` + 视收益新增 `aimio-workspace`、
-  `aimio-editor`（或合并为 `aimio-editor` 的 source/rich 子模块）= **7~8 个逻辑 crate**；不为每个模块
-  造 crate，避免碎片化。
+- **原则（ADR-0016）**：`aimio-app` 只保留 UI 显示、cpui 适配、交互覆盖层与语句编排；凡是解析、
+  领域模型/状态机、算法、文件/网络/进程/缓存/调度、校验/归一、文档/Markdown 排版几何与命中、
+  数据索引/过滤等**与 UI 无关的纯逻辑全部归后端分组**，对外只暴露明确的公开入口（命令/查询/事件/
+  数据结构）。App 不 import 后端私有模块，不把逻辑包一层写在 `App` 方法里；混合文件先拆接缝。
+- **后端域分组（按域不按文件，不要求每个模块一个 crate）**：
+  1. `aimio-markdown`（总后端，ADR-0015）：`parse`（原 `aimio-md`）/`document`（原 `aimio-richtext`）/
+     `semantic`/`render`/`media`/`typeset`/`scene`/`query`/`ports`；
+  2. `aimio-workspace`：工作区扫描/路径/格式过滤/树模型/文档会话/缓存与保存/文件动作/链接解析/
+     大纲提取/面包屑；
+  3. `aimio-editor`：源码编辑器模型/行布局/高亮状态/命令/查找替换；富文本编辑会话命令/查找/导航/
+     剪贴板变换（文档真源仍在 `aimio-markdown::document`）；
+  4. `aimio-translate`（扩展现有）：无头翻译会话/任务调度/行分组/窗口估算/导出编排/提供商探测与
+     模型目录；`aimio-config`/`aimio-i18n`/`aimio-update` 维持既有逻辑层职责；
+  5. `aimio-gallery`（先可作为 workspace 同组模块）：卡片/目录数据装配、缩略图任务状态机、预取调度/
+     缓存策略（输出任务/状态，渲染由 app 调 `aimio-markdown`+媒体端口）；
+  6. `aimio-platform`（先可作为独立模块）：单实例互斥/IPC/文件转发等 OS 无头能力（消息框等界面由
+     app 适配）。
+- **扫描事实（app 约 8.4 万行，含测试）**：
+  - Markdown 家族是主体：`preview/` 31,471、`md_base/` 7,610、`richtext/` 15,354 中渲染/排版/解析/
+    显示模型纯逻辑整体迁入 `aimio-markdown` 各层；旧 cpui 绘制/覆盖层留 app 适配或随旧路径 W5 删除。
+  - 今日零 `cpui`/零 `App` 且边界清楚可立即收拢：**2,361 行**——工作区/文件域 1,171 行
+    （`workspace/mod.rs` 465、`workspace/sidebar/model.rs` 376、`workspace/document_trail.rs` 125、
+    `files/file_ops_fs.rs` 205）与源码编辑器核心 1,190 行（`editor/model.rs` 599、`layout.rs` 373、
+    `highlight.rs` 218）。
+  - 混在 App/UI 文件中、先拆接缝再下沉的纯逻辑候选：**约 3,000~4,500 行**（工作区/文档/文件/链接/
+    大纲、编辑器命令/查找、富文本显示/会话、媒体编解码、翻译会话/窗口/导出、设置探测/模型目录、
+    宫格数据/预取/状态、单实例 IPC）。它们不是「可做可不做」：按 ADR-0016 必须下沉，只是按批次排期。
+- **留在 `aimio-app`**：只有 UI/适配/瞬态界面状态与语句编排——`ui/`（控件/token/动效）、`shell/`
+  （菜单/确认框/顶栏/通知/快捷键 UI；`dialogs.rs` 是 rfd 平台适配）、`workspace/` 的 panes/侧栏绘制/
+  reading_base/滚动、`richtext/` 面板/工具栏/paint/overlay、`editor/view/`、`translate/` 视图覆盖层、
+  `settings/` 页面、`gallery/` 卡片/转场/布局/绘制、`boot.rs`/`app.rs`/`i18n.rs`/`paint_layer.rs`。
+- **净 crate 数**：逻辑 crate 由 6 个（`aimio-md`/`aimio-richtext`/`aimio-translate`/`aimio-config`/
+  `aimio-i18n`/`aimio-update`）→ `aimio-markdown`（吸收 md+richtext）+ 既有 4 个 + `aimio-workspace` +
+  `aimio-editor`（`aimio-gallery`/`aimio-platform` 视复用可先为模块/crate）= **约 7~9 个逻辑 crate**；
+  不为每个文件造 crate，但纯逻辑不留在 app。
 
 ## 2. `aimio-markdown` 总分组内部类（Markdown 家族落位）
 
@@ -46,70 +55,88 @@
 |---|---|---|---|
 | `parse` | `crates/aimio-md`（886 行，零 UI，依赖 markdown-rs） | mdast → AST/原文偏移/大纲；`aimio-richtext`/`aimio-translate`/app 消费 | `aimio-markdown::parse`（对外保留公共接口；更新 translate 等引用） |
 | `document` | `crates/aimio-richtext`（9,799 行，零 UI） | `RichDoc` 块树/runs/源范围、导入导出/往返保真、事务/撤销、meta/search | `aimio-markdown::document`（编辑真源仍在此；零 UI） |
-| `semantic` L1 | `preview/html/{parse,build,align}`（纯解析/对齐；`preview/md_inline|md_extra` 部分）、`md_base` 语义部分、`richtext/display*.rs`（581+67 零 cpui，但引用 preview theme 需换核心类型） | 语法归一/块族/行内节点/HTML align/引用/图片分类/属性轴 | `aimio-markdown::semantic` |
-| `render` L2 | `preview/highlight/**`（4,077 行全零 UI）、`preview/typography.rs`（566）、`document_theme.rs`（565）、`diagram_theme.rs`、`fonts.rs`、`md_base` 样式/占位/高亮调用 | 高亮词法/主题调色板/字体角色/代码/表格/占位文案键 | `aimio-markdown::render`（自有颜色/字体角色） |
-| `media` L3 输入 | `preview/md_image/svg/**`（2,450 行纯 SVG 子集）、`decode.rs`（557）、`gif.rs`（210）、`cache.rs`/`remote.rs`（382，线程/waker/update 耦合）、`md_image/mod.rs`（部分绘制留 app） | 图片分类/尺寸/圆角/状态/占位策略、SVG/GIF/位图解码与资产缓存端口 | `aimio-markdown::media` + app `MediaProvider` 适配；网络仍 `aimio-update` |
-| `typeset` L3 | `preview/math/**`（5,246，TeX 解析/布局为主）、`mermaid/**`（7,460，解析/图布局/路由为主）、`inline_text/wrap.rs`（226，折行）、`table.rs`（546，列宽/表格）、`preview/callout|footnote` 语义/布局、`md_base/**`（7,610 排版内核） | 唯一 `InlineFlow`/`BlockFlow`、公式/图表/表格/代码/列表/callout/图片布局、缓存/窗口化/查询 | `aimio-markdown::typeset`（公式/图表/高亮子模块；旧 `md_base` 拆除） |
+| `semantic` L1 | `preview/html/{parse,build,align}`（纯解析/对齐；`md_inline` 部分）、`md_base` 语义部分、`richtext/display*.rs`（581+67 零 cpui，但引用 preview theme 需换核心类型） | 语法归一/块族/行内节点/HTML align/引用/图片分类/属性轴 | `aimio-markdown::semantic` |
+| `render` L2 | `preview/highlight/**`（4,077 行全零 UI）、`preview/typography.rs` 566、`document_theme.rs` 565、`diagram_theme.rs`、`fonts.rs`、`md_base` 样式/占位/高亮调用 | 高亮词法/主题调色板/字体角色/代码/表格/占位文案键 | `aimio-markdown::render`（自有颜色/字体角色） |
+| `media` L3 输入 | `preview/md_image/svg/**`（2,450 行纯 SVG 子集）、`decode.rs` 557、`gif.rs` 210、`cache.rs`/`remote.rs` 382（线程/waker/update 耦合）、`md_image/mod.rs`（部分绘制留 app） | 图片分类/尺寸/圆角/状态/占位策略、SVG/GIF/位图解码与资产缓存端口 | `aimio-markdown::media` + app `MediaProvider` 适配；网络仍 `aimio-update` |
+| `typeset` L3 | `preview/math/**` 5,246（TeX 解析/布局为主）、`mermaid/**` 7,460（解析/图布局/路由为主）、`inline_text/wrap.rs` 226（折行）、`table.rs` 546（列宽/表格）、`preview/callout|footnote` 语义/布局、`md_base/**` 7,610 排版内核 | 唯一 `InlineFlow`/`BlockFlow`、公式/图表/表格/代码/列表/callout/图片布局、缓存/窗口化/查询 | `aimio-markdown::typeset`（公式/图表/高亮子模块；旧 `md_base` 拆除） |
 | `scene`/`query`/`ports` | `md_base/{types,paint,query,scroll_clip,inline_spans}` 与 app 覆层职责重组 | 自有几何/颜色/绘制指令、命中/选区/光标/锚点、`TextEngine/MediaProvider/Localizer` 端口 | `aimio-markdown::{scene,query,ports}` |
 | 重复待退役 | `richtext/{layout*,paint*,table_layout,layout_estimate,boxes,geometry,display*}` 中的排版/绘制、`preview/{md_view,md_window,code,lightbox,...}` 旧渲染外壳 | 与 `md_base`/新核心重复；W4/W5 删除，不复制成新后端 | 删（纯展示元信息迁核心 `semantic`/`query`） |
 
 > 备注：`preview/math`、`mermaid`、`md_image` 中仍有 cpui 绘制/选择/事件片段，按 M2/M4 拆分：纯解析/布局迁
 > 核心（`render`/`typeset`/`media`），cpui 绘制迁 app 适配器或随旧路径删除；不要整目录原样搬成独立 crate。
 
-## 3. 其它可独立后端分组清单（app 内，按价值/边界排序）
+## 3. 其它后端分组清单（全部为纯逻辑下沉目标，按优先级排序）
 
-| 目标分组 | 模块/文件（现有行数） | 可下沉内容 | 当前纠缠 / 要先拆的接缝 | 建议优先级 |
+| 目标分组 | 模块/文件（现有行数） | 必须下沉的纯逻辑 | 当前纠缠 / 拆分接缝（留 app 的部分） | 优先级 |
 |---|---|---|---|---|
-| **`aimio-workspace`**（工作区/文件/文档域） | 已零 UI：`workspace/mod.rs` 465（目录扫描/路径规范/工作区根/扩展过滤）、`workspace/sidebar/model.rs` 376（可见列表扁平化/排序/扫描态）、`workspace/document_trail.rs` 125（面包屑链）、`files/file_ops_fs.rs` 205（命名冲突/路径合法/大小写改名/fs 辅助/缓存迁移）；混合：`workspace/document.rs` 556（加载/切换/缓存/另存/未保存状态 + 渲染提示）、`workspace/filter.rs` 268（显示格式过滤 + App 状态）、`workspace/links.rs` 325（`#slug` 锚点/相对 md 链接解析 + App 导航）、`workspace/outline.rs` 342（标题提取/大纲目标 + 滚动 UI）、`files/file_ops.rs` 593（文件动作纯 fs + 确认/侧栏刷新）、`files/save.rs` 232（原子写 + 未保存确认） | 目录扫描/过滤、路径与文件名校验、命名冲突、缓存目录迁移、文档加载/解析/缓存策略、链接锚点解析、活跃路径/面包屑/树模型、大纲提取、保存写盘事务（可无头） | `workspace/document.rs` 混 `render_unsaved`/翻译提示渲染；`file_ops`/`save` 混确认弹窗与侧栏状态；`links` 混页面跳转；`filter` 读写 `App.visibility` | **P1（高）**：先搬已纯逻辑 1,171 行为 `aimio-workspace` 骨架，再拆混合文件纯内核（预计再 ~1,000~1,500 行） |
-| **`aimio-editor`**（编辑器后端域，文档模型仍在 markdown::document） | 源码编辑器已零 UI：`editor/model.rs` 599（文本/选区/编辑事务/撤销栈/历史）、`editor/layout.rs` 373（可视行布局）、`editor/highlight.rs` 218（高亮范围/状态）；混合：`editor/find_replace.rs` 420（匹配算法 + 查找条渲染）、`editor/commands.rs` 274 + `editor_commands.rs` 393（选区/复制/粘贴/命令 + App 回调）；富文本：`richtext/table_layout.rs` 384 等归 markdown 核心、`richtext/{command,find,navigate,clipboard,input_source}`（约 1,500 行混合）中的编辑会话/命令/查找/选区状态机 | 源码编辑器纯模型/行布局/语法高亮状态/编辑命令/查找替换算法；富文本编辑命令、查找替换、导航/选区状态机、剪贴板 Markdown/TSV 变换（去 cpui/App） | editor 命令/查找混 `App` 字段与 cpui 事件；`richtext` 混 overlay/面板/paint，且 W4 会把排版迁核心；`richtext/display.rs`（581）依赖 `preview::document_theme` 类型需先换核心类型 | **P2（中高）**：先收拢零 UI 1,190 行（source 核心）与纯查找/命令函数；rich 编辑内核在 M2/M4 边界稳定后收，避免抢跑重叠 |
-| **媒体后端**（`aimio-markdown::media` 或后续独立 `aimio-media`） | `preview/md_image` 5,161：`svg/**` 2,450（XML/CSS/渐变/几何/变换子集，纯）、`decode.rs` 557（base64/data URL/图片解码，1 处 cpui Bitmap 需换自有 RGBA/端口）、`gif.rs` 210（帧解码）、`cache.rs`+`remote.rs`（线程/mpsc/waker/update 调度）、`mod.rs`（协议 + 部分绘制） | SVG 解析/矢量资产、位图/GIF 解码、图片格式分类、尺寸/缓存预算/远程盘点、解码任务与缓存策略 | 当前解码返回 cpui `Bitmap`，绘制/lightbox 混 cpui；`remote.rs` 用 cpui Waker 与 `aimio-update` 下载；需要 `MediaProvider`/自有资产类型/端口 | **P0（随 M1~M3，必须）**：媒体分类/状态/槽位先在 `aimio-markdown::media` 落地；SVG/GIF/解码纯逻辑迁入，cpui 绘制留适配 |
-| **`aimio-translate`（扩展现有 crate，不新增）** | app `translate/` 2,389：`translate_run.rs` 488（翻译会话线程/领取/取消/回填编排）、`translate_window.rs` 259（可见行/窗口/续译估算）、`translate_group.rs` 154（行分组/译文拼接）、`translate_export.rs` 217（导出文件编排）；`translate_view.rs`/`translate_base.rs` 为覆盖层 | 无头翻译会话状态机/任务调度/行分组/缓存回填编排/导出写入逻辑 | 现直接读写 `App` 字段、toast/弹窗、cpui waker；需要把会话接口与事件/回调抽到 `aimio-translate`，视图仍由 app 驱动 | **P3（中低）**：W5 前顺带把纯状态机/分组/导出编排迁入现有 crate；不新建 crate |
-| **`aimio-config` / `aimio-update` / `aimio-translate`（扩展，不新增）** | `settings/config_store.rs` 21（写配置/重建 provider 薄包装）；`settings/settings_probe.rs` 463（连接测试/服务端模型列表/models.dev 拉取，线程+mpsc+waker）；`settings_*` 页面其余 ~3.3k 为 UI | 配置写回/归一/迁移、连接探测与目录更新编排、模型列表/代理测试协议 | `settings_probe` 直接读写 `App` 配置与 toast；页面绑定大量 cpui 控件；只宜把纯协议/状态机并入既有逻辑 crate，页面留 app | **P4（低）**：按需顺手清理；不做探针专用 crate |
-| **`aimio-gallery`（可选，或并入 workspace 后端）** | `gallery/data.rs` 334（卡片模型/目录前文档/扫描装配，混 App）、`gallery/thumb/prefetch.rs` 465（后台预取队列/缓存/唤醒，线程+waker）、`gallery/thumb/state.rs` 399（缩略图状态机/缓存/渲染编排）、`gallery/thumb/scale.rs` 78（缩放策略） | 卡片/目录条目装配数据模型、预取调度与缓存策略、缩略任务状态（渲染仍走 `aimio-markdown` + 媒体端口） | `gallery/data.rs`/`prefetch.rs` 深绑 `App` 字段、扫描缓存、cpui waker；缩略绘制仍需 app 画布/截图；数据与界面状态边界不干净 | **P5（低/可选）**：若单独做需先拆 `App` 状态；先只把纯卡片数据装配/任务队列抽到 workspace 后端或保持 app，避免低收益新 crate |
-| **平台壳**（不建议独立 crate） | `single_instance.rs` 437（Win32 互斥/命名管道/单实例转发） | OS 平台服务，非 Markdown/文档逻辑 | 只有 `aimio` 单桌面入口；引入 `aimio-platform` 只增样板、无复用方 | **P5（留 app 平台模块）**：或未来多入口/多平台时再独立 |
+| **`aimio-workspace`**（工作区/文件/文档域） | 零 UI 现成：`workspace/mod.rs` 465、`workspace/sidebar/model.rs` 376、`workspace/document_trail.rs` 125、`files/file_ops_fs.rs` 205；混合：`workspace/document.rs` 556、`filter.rs` 268、`links.rs` 325、`outline.rs` 342、`files/file_ops.rs` 593、`files/save.rs` 232 | 目录扫描/格式过滤/路径规范化/工作区根、可见树模型、面包屑、文档加载/解析/切换/缓存/关闭/未保存判定、文件动作（新建/重命名/移动/删除回收站）、命名冲突/路径校验/大小写改名/缓存目录迁移、原子写盘、链接锚点/相对 `.md` 解析、大纲提取 | 渲染未保存/翻译提示（`render_unsaved` 等）留 app；确认框/侧栏刷新/toast 留 app；`links` 的页面跳转留 app；`filter` 不再读写 `App.visibility` 而返回过滤结果；App 只持 UI 状态并调用服务 | **P1（高）**：先搬 1,171 行零 UI 骨架，再拆混合文件（预计再收 ~1,000~1,500 行） |
+| **`aimio-editor`**（编辑器后端域；文档真源仍在 `aimio-markdown::document`） | 源码编辑器零 UI：`editor/model.rs` 599、`editor/layout.rs` 373、`editor/highlight.rs` 218；混合：`editor/find_replace.rs` 420、`commands.rs` 274、`editor_commands.rs` 393；富文本：`richtext/{command,find,navigate,input_source,clipboard}.rs` 约 1,500 混合、`richtext/{display.rs 581,display_stamp.rs 67}` 纯但依赖 preview theme | 源码编辑器文本/选区/撤销栈/事务、可视行布局、高亮区间状态、命令分发/执行、查找替换算法；富文本编辑会话命令/查找/导航/选区状态机、Markdown/TSV 剪贴板变换、展示拓扑投影 | `editor/view/`、`richtext` 面板/工具栏/paint/IME/事件适配留 app；`richtext/table_layout`/`layout_estimate`/`boxes` 等排版归 `aimio-markdown::typeset` 后删除，不进 editor；`display*` 换核心类型后可归 `semantic` 或编辑投影入口 | **P2（中高）**：先收源码 1,190 行+纯命令/查找；富文本会话在 M2/M4 核心稳定后收口 |
+| **`aimio-translate`（扩展现有 crate，不新建）** | app `translate/` 2,389：`translate_run.rs` 488、`translate_window.rs` 259、`translate_group.rs` 154、`translate_export.rs` 217；`translate_view.rs`/`translate_base.rs` 为覆盖层 | 无头翻译会话状态机/线程调度/领取/取消/重试/回填、可见行窗口/续译估算、行分组/拼接、导出文件内容/路径编排、翻译缓存回填策略 | 现直接读写 `App` 字段与 toast/弹窗；拆为服务命令/事件（由 app 轮询/转发）；视图与覆盖层留 app；不新建 crate | **P3（中）**：在 W5 前顺带迁入；纯状态机/分组/导出先搬 |
+| **`aimio-config` / `aimio-update`（扩展现有）** | `settings/config_store.rs` 21、`settings/settings_probe.rs` 463（连接测试/模型列表/models.dev 拉取，线程+mpsc+waker）；设置页其余 ~3.3k 为 UI | 配置写回/校验/迁移与 provider 重建触发；连接探测、模型列表请求、models.dev 目录拉取与缓存写入 | `settings_*` 页控件/toast 留 app；`settings_probe` 事件/协议/状态机下沉，App 仅转发事件并映射通知；探测复用 `aimio-translate`/`aimio-update`/`aimio-config` 既有能力，不新建 crate | **P3（中低）**：按需顺带清理，纯协议/编排入现有后端 |
+| **`aimio-gallery`**（可先为 workspace 同组模块） | `gallery/data.rs` 334、`thumb/prefetch.rs` 465、`thumb/state.rs` 399、`thumb/scale.rs` 78；其余卡片/转场/布局/绘制为 UI | 卡片模型/目录前文档/扫描装配数据、缩略图任务状态机/失败重试、预取队列/优先级/缓存预算、缩略样式规格（调 `aimio-markdown` 缩放参数） | 现深绑 `App.gallery_cards`/`scan_epoch`/waker/侧栏状态；拆为 `GalleryIndex`+`ThumbJobs` 纯服务（状态/命令/事件），App 持服务句柄并驱动绘制/转场；渲染本身留 app 调核心 | **P4（低~中）**：先抽数据装配/任务队列策略（去 App 字段），不急于单独造 crate |
+| **`aimio-platform`**（可先为独立模块） | `single_instance.rs` 437（Win32 互斥/命名管道/文件转发） | 单实例互斥、IPC 监听/路径转发协议、第二实例退出判定 | `MessageBoxW` 等用户提示由 app 适配器显示；进程入口编排留 `boot`；可在模块稳定后独立 crate，不混入 workspace/markdown | **P4（低）**：先模块隔离去 UI/App 依赖，按需再提 crate |
 
-### 3.1 留在 app 的 UI 模块（清单与理由）
+## 4. 各后端入口与 App 接线（入口草案，实施时在合同/设计里定签名）
 
-- `ui/`（3,204：token/通用控件/图标/菜单/动效原语）、`shell/`（2,254：顶栏/菜单/确认框/通知/快捷键 UI；
-  `dialogs.rs` 是 rfd 平台适配，按 ADR-0012 留 app）。
-- `workspace/` 的 UI 部分：`panes.rs`、`outline.rs`（跳转/滚动部分）、`reading_base/`、`sidebar/{mod,paint,tree}`、
-  `scroll_*`、`reading_geometry.rs`、`home/library_overview/status_bar/section`。
-- `richtext/` 的覆盖层部分：`paint*.rs`、`chrome*`、`menu*`、`toolbar.rs`、`slash.rs`、`popup.rs`、各
-  `*_panel.rs`、overlay 输入/IME/选区事件；排版/显示模型迁核心后此处只做交互。
-- `translate/` 的 `translate_view.rs`/`translate_base.rs` 覆盖层；`settings/` 各设置页；`gallery/` 的
-  `layout/transition/card/grid/thumb state 渲染`；`editor/view/`；`boot.rs`/`app.rs`/`i18n.rs`/`paint_layer.rs`；
-  `preview/` 旧路径与 `md_base/`（M2~M4 迁移后删除）。
-- `aimio-app` 最终只保留：cpui 适配器（`TextEngine`/`PaintBackend`/`MediaProvider`/`Localizer` 实现）、
-  `Scene` 绘制、覆盖层交互与输入/IME/菜单/滚动、平台壳与编排；不解析 Markdown/HTML、不算块几何、不留
-  第二套图片/链接/排版分支。
+| 后端分组 | 公开入口/服务（命令/查询/事件/类型） | App 侧调用/适配（不实现逻辑） |
+|---|---|---|
+| `aimio-markdown` | `parse`（AST/偏移/大纲）、`document`（`RichDoc`/事务/往返/meta）、`normalize → SemanticDoc`、`render → StyledDoc`、`typeset → LaidDoc`、`scene(laid, viewport, UiState) → Scene`、`query`（命中/选区/光标/锚点）及端口 trait | cpui `TextEngine`/`PaintBackend`/`MediaProvider`/`Localizer` 实现；覆盖层转发事件、画叠加物/光标/选区；读 `Scene`/`query` 渲染，不含语法/几何判断 |
+| `aimio-workspace` | `WorkspaceService`（扫描/过滤/树模型/根匹配）、`DocumentService`（打开/切换/加载缓存/关闭/未保存判定/另存）、`FileService`（新建/重命名/移动/删除/命名冲突/路径校验/缓存迁移/原子写）、`LinkResolver`（锚点/相对链接解析）、`OutlineExtractor`（标题→大纲条目） | App 持 UI 状态与用户确认流程；调用服务拿结果/计划/错误，再由覆盖层显示对话框/toast/刷新侧栏；不直接 fs/解析/过滤业务 |
+| `aimio-editor` | `SourceEditor`（模型/选区/撤销/命令/查找替换/可视行布局/高亮状态，向导出的行/光标几何）、`RichEditSession`（作用于 `aimio-markdown::document` 的编辑命令/查找/导航/剪贴板变换，产出事务/选区/高亮计划） | 输入/IME/绘制/菜单/面板由 app 适配；只把事件翻译成命令并应用返回的事务/几何/选区；不持有第二套文本模型/查找算法/导航规则 |
+| `aimio-translate` | `TranslationSession`（异步命令/事件/结果，waker 端口）、`RowPlan`（分组/窗口/续译估算）、`TranslationExport`（导出内容/路径计划）、`ProviderProbe`/`CatalogClient`（探测/目录状态） | app 通过事件通道轮询结果并映射 cover/toast；翻译视图/设置页只渲染结果与发命令；覆盖层不拼会话状态机/导出规则 |
+| `aimio-config` / `aimio-update` | 配置保存/归一/迁移/校验、provider 重建信号；更新检查/远程下载缓存；探测/目录协议经现有类型 | app 适配设置页控件、文件对话框、通知；不自行写配置/联网/做探测协议 |
+| `aimio-gallery` | `GalleryIndex`（目录→卡片数据/前文档/排序）、`ThumbJobScheduler`（请求/取消/优先级/预算/事件） | app 持服务并驱动绘制/转场/点击；缩略图通过 `aimio-markdown` 排版/媒体端口输出，App 不持预取/缓存业务 |
+| `aimio-platform` | `SingleInstance`（acquire/send/forward 计划）、`PlatformPath` 协议 | app 仅显示提示/退出/接收入口动作；不编程 FFI 逻辑到 UI 文件 |
 
-## 4. 排序建议与验收口径
+- 公共入口规则：每个后端 crate 只有 `lib.rs`/注明 facade 模块对外；App 不依赖私有模块；跨后端调用
+  用公开类型；事件/后台线程经注入端口（waker/mpsc）通知 App；入口清单随迁移写入各 crate README/设计稿。
 
-1. **P0 / M0~M3**：`aimio-markdown`（parse + document + semantic/render/media/typeset/scene/query/ports）
-   先收口；媒体纯逻辑同步迁入，旧 `aimio-md`/`aimio-richtext` 改 shim 再删；所有现有双路径截图/行为/
-   性能门禁保持全绿。
-2. **P1 / M4 前后并行可做**：`aimio-workspace`：先迁移 1,171 行零 UI 逻辑（扫描/树模型/面包屑/fs 辅助）
-   并补单测；再拆 `document.rs`/`filter.rs`/`links.rs`/`file_ops.rs`/`save.rs`/`outline.rs` 的纯内核。
-   验收：`cargo tree -p aimio-workspace` 无 cpui/aimio-app；app 侧只留 `App` 状态/对话框/刷新适配；
-   现有文件/工作区/文档切换/保存/链接跳转 Harness 回归全过。
-3. **P2**：`aimio-editor`：先把 `editor/model/layout/highlight` 1,190 行与纯查找/命令下沉；富文本编辑
-   命令/查找/导航在 M2/M4 核心稳定后增量下沉，文档模型仍归 `aimio-markdown::document`。验收：源码编辑器
-   与编辑页全部 Phase-9/10/11 交互回归通过、零 UI 依赖守卫、无第二套排版/几何。
-4. **P3~P5**：翻译会话/导出、探测/配置、宫格无头数据按需并入既有 crate 或延后；平台壳保留 app。
-   每下沉一批都要求：依赖守卫 + 现有 Harness/截图/性能门禁全过；不为纯搬迁引入外部依赖或改用户行为。
-5. **结构守卫（W5 固化）**：`aimio-markdown`/`aimio-workspace`/`aimio-editor`/`aimio-translate` 等逻辑
-   crate 不得依赖 `cpui`/`aimio-app`；`aimio-app` 不得重新实现解析/排版/几何/媒体策略；每批同步
-   根 `AGENTS.md` 仓库地图、`architecture/02-app-modules.md`、`standards/01 §2` crate 表、`CONTEXT`。
+## 5. 留在 `aimio-app` 的只有 UI（不变量与混合文件拆法）
 
-## 5. 附：本次扫描口径
+- 保留：cpui 控件/画布绘制适配、`Scene` 原语绘制/图标/位图/矢量光栅适配、交互覆盖层（光标/选区/
+  查找高亮/菜单/工具栏/弹层/模态/确认框/通知/toast）、输入/IME/剪贴板/快捷键触发、窗口与滚动容器
+  编排、焦点/悬停/展开等瞬态 UI 状态、平台对话框（rfd）、设置/宫格/翻译/侧栏页面布局与动效。
+- 禁止留在 app：Markdown/HTML/TeX/Mermaid/SVG 解析；文档/编辑/会话/探测/预取/配置状态机；文件/网络/
+  进程/缓存/调度；校验/归一/查找/排序/过滤/导出/大纲/链接解析算法；文档排版几何/折行/列宽/命中；
+  第二份业务数据（App 只可持 UI 瞬态字段、服务句柄和待画场景）。
+- 混合文件拆法示例：`files/save.rs` → 纯原子写/未保存保存计划进 `aimio-workspace`，确认弹窗留 app；
+  `workspace/document.rs` → 加载/解析/缓存/切换状态进 `aimio-workspace`，`render_unsaved`/提示留 app；
+  `translate_run.rs` → 线程会话/调度/回填进 `aimio-translate`，toast/视图触发留 app；
+  `editor/commands.rs` → 命令语义/选区编辑进 `aimio-editor`，快捷键/输入源绑定留 app；
+  `settings_probe.rs` → 协议/线程编排进 `aimio-translate`/`aimio-update`，页面事件映射留 app；
+  `single_instance.rs` → IPC/互斥进 `aimio-platform`，MessageBox 适配留 app。
+
+## 6. 排序、门禁与结构守卫（每批一致）
+
+1. **P0 / M0~M4**：`aimio-markdown`（parse+document 收拢、semantic→render→media→typeset→scene/query/
+   ports）及媒体纯逻辑；先设计评审定稿再改码；沿现有双路径截图/行为/性能门禁。
+2. **P1**：`aimio-workspace`：先迁 1,171 行零 UI 再拆 `document/filter/links/file_ops/save/outline` 纯内核；
+   验收：`cargo tree -p aimio-workspace` 无 cpui/aimio-app；工作区/文件/文档切换/保存/链接 Harness
+   回归全绿；app 中不再有 fs/扫描/过滤/保存/链接解析/大纲提取实现。
+3. **P2**：`aimio-editor`：先源码模型/布局/高亮/命令/查找，再富文本会话/查找/导航/剪贴板；验收：
+   Phase-9/10/11 交互与双路径回归全绿；app 只留输入/IME/绘制/面板适配，无第二套文本/查找/导航逻辑。
+4. **P3**：`aimio-translate`/`aimio-config`/`aimio-update` 收无头翻译会话/窗口/分组/导出、探测/目录/
+   配置校验；验收：翻译流式/取消/回填/导出与设置探测行为回归；app 只留页面/通知/事件转发。
+5. **P4**：`aimio-gallery` 数据/预取/缩略任务状态、`aimio-platform` 单实例 IPC（可先模块）；验收：
+   宫格缩略/预取缓存行为回归、单实例转发行为回归；app 中无预取/缓存/OS FFI 逻辑。
+6. **通用结构守卫（W5 固化）**：
+   - 逻辑 crate（`aimio-markdown`/`aimio-workspace`/`aimio-editor`/`aimio-translate`/`aimio-config`/
+     `aimio-i18n`/`aimio-update`/`aimio-gallery`/`aimio-platform`）不得依赖 `cpui`/`aimio-app`；
+   - `aimio-app` 不得 import 后端私有模块、不得出现解析/几何/IO/领域状态实现（静态规则+评审清单）；
+   - 新增功能必须先开/复用后端公开入口，再在 app 接 UI；纯逻辑 PR 留 app 视为未完成；
+   - 每批门禁：`cargo fmt --check`、`cargo clippy --workspace --all-targets -- -D warnings`、
+     `cargo test --workspace --locked`、双路径截图/行为/无障碍回归、200KB/1MB 性能不劣化、
+     `check-size`、`check-secrets`；同步 `architecture/02-app-modules.md`、根 `AGENTS.md` 仓库地图、
+     `standards/01 §2` crate 表、ADR INDEX、roadmap、CHANGELOG、CONTEXT。
+
+## 7. 附：本次扫描口径与旧结论更新
 
 - 扫描对象：`crates/aimio-app/src/` 全部 `.rs`（2026-12-21；目录体量：preview 31,471、richtext 15,354、
   md_base 7,610、workspace 6,338、gallery 5,491、settings 3,845、editor 3,394、ui 3,204、translate 2,389、
   shell 2,254、files 1,035，入口层另约 1.8k；合计约 8.4 万行含测试）。
 - 判据：是否出现 `cpui::`/`use cpui`/`Ui<`、是否引用 `App`/`app.`、是否依赖 `crate::preview` 模式渲染，
-  再逐个人工核读接口与职责；仅凭「零 cpui」不判为后端（如 `gallery/layout.rs` 纯几何仍属 UI 动效布局，
-  `workspace/sidebar/model.rs` 属纯数据视图模型，按归属可归 workspace 后端）。
-- 与 [research/09](../research/09-app-backend-layering.md)（2026-12-14，54 文件/12,437 行）相比：app 已扩至
-  8.4 万行，Markdown/preview/richtext/md_base 占主体；结论从「只有 510 行可直接外移」更新为：Markdown
-  家族整体独立成 `aimio-markdown` + 工作区/编辑器/媒体等域有 2,361 行立即零 UI 代码与 3,000~4,500 行
-  拆分候选。
+  再逐个人工核读接口与职责；仅凭「零 cpui」不判为后端（如 `gallery/layout.rs` 纯几何属 UI 动效布局，
+  `workspace/sidebar/model.rs` 属纯数据视图模型，按 ADR-0016 归入 `aimio-workspace` 入口）。
+- 相对 [research/09](../research/09-app-backend-layering.md)（2026-12-14，54 文件/12,437 行）的更新：
+  app 已扩至约 8.4 万行，Markdown/preview/richtext/md_base 占主体；旧结论「除 510 行外多为编排/视图
+  模型留 app」被 ADR-0016 取代——混合文件要拆接缝，纯逻辑全部下沉后端并暴露入口。

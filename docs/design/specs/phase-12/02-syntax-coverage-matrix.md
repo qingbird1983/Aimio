@@ -2,7 +2,7 @@
 
 - 状态：评审中（2026-12-21 随 [后端分层设计](01-md-backend-layering.md) / [ADR-0015](../adr/ADR-0015-independent-markdown-core.md) 立项；实施时按此表逐项迁移/勾销，迁移完成后作为活台账维护）
 - 日期：2026-12-21
-- 关联：[ADR-0015](../adr/ADR-0015-independent-markdown-core.md) · [后端分层设计](01-md-backend-layering.md) · [app 可独立后端清单](03-app-backend-extraction-inventory.md) · [Phase-12 设计稿](00-unified-markdown-base.md) · [roadmap](../../roadmap/00-roadmap.md) · [CHANGELOG](../../../../CHANGELOG.md)
+- 关联：[ADR-0015](../adr/ADR-0015-independent-markdown-core.md) · [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md)（UI 零纯逻辑） · [后端分层设计](01-md-backend-layering.md) · [app 可独立后端清单](03-app-backend-extraction-inventory.md) · [Phase-12 设计稿](00-unified-markdown-base.md) · [roadmap](../../roadmap/00-roadmap.md) · [CHANGELOG](../../../../CHANGELOG.md)
 - 何时读：**新增/修复任何 Markdown、HTML、图片、链接、表格、代码、公式等显示前**——先在下表定位所属域与分组，在该分组的归一/渲染/排版/出口层实现并补等价测试；找不到分组先加台账行再实现。
 - 维护规则：本表是语法覆盖的唯一台账（按域 → 分组 → 语义节点 → 属性/策略 → 状态/证据）。每次实现/修复只能让一个分组从「待迁/未支持/缺口」变为「已覆盖」，并同步来源代码分组与测试证据；禁止在表中无记录的旁路分支。
 

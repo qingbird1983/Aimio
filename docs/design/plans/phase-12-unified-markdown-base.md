@@ -5,6 +5,7 @@
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1 ·
   [ADR-0014](../adr/ADR-0014-unified-markdown-base.md)（部分被取代） ·
   [ADR-0015](../adr/ADR-0015-independent-markdown-core.md) ·
+  [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md) ·
   [设计稿](../specs/phase-12/00-unified-markdown-base.md) ·
   [后端分层设计](../specs/phase-12/01-md-backend-layering.md) ·
   [语法覆盖矩阵](../specs/phase-12/02-syntax-coverage-matrix.md) ·
@@ -53,7 +54,8 @@
 - 不重写源码编辑器（ADR-0011）与分栏源码侧；不改配置格式以外的既有行为（仅新增显示开关按现有配置
   规则递增）；不改 cpui、不引入外部渲染库、不复制 Winc 代码；新增独立逻辑 crate `aimio-markdown`
   作为 Markdown 总后端（ADR-0015，吸纳 `aimio-md`/`aimio-richtext` 为 `parse`/`document`
-  类；零 UI 依赖；app 内其它后端域按 03 清单评估，不为每模块造 crate）。
+  类；零 UI 依赖）；按 ADR-0016 与 [03 清单](../specs/phase-12/03-app-backend-extraction-inventory.md)
+  将其它 UI 无关纯逻辑按域归后端分组并暴露入口，app 零纯逻辑；不为每模块造 crate。
 - 不做新编辑功能（块拖拽/多选/属性面板等既有顺延项）；首期不做光标接触处 reveal（列为后续显示参数）；
   不主动改视觉基线（统一后外观=现预览视觉，差异限 W0 审计登记项）。
 

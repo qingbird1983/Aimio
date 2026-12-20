@@ -3,6 +3,7 @@
 - 状态：评审中（2026-12-21 所有者已确认「独立 crate + 分层分类覆盖」方向；评审定稿后再改代码）
 - 日期：2026-12-21
 - 关联：[ADR-0015](../adr/ADR-0015-independent-markdown-core.md) ·
+  [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md)（UI 零纯逻辑总原则） ·
   [ADR-0014](../adr/ADR-0014-unified-markdown-base.md)（部分被取代） ·
   [Phase-12 设计稿](00-unified-markdown-base.md) · [语法覆盖矩阵](02-syntax-coverage-matrix.md) ·
   [app 可独立后端清单](03-app-backend-extraction-inventory.md) ·
@@ -31,9 +32,11 @@
   拆成多个顶层 crate（迁移期旧 crate 名作重导出 shim，最终删除；`aimio-translate` 等外部依赖改经
   `aimio-markdown` 的 `parse`/`document` 公共接口）。
 - **app 内其它后端域**：`aimio-app` 里还有今日零 UI 的 2,361 行及 3,000~4,500 行可拆分逻辑（工作区/
-  文件、源码/富文本编辑器、媒体编码、翻译/探测无头编排等），盘点、目标分组（`aimio-workspace`、
-  `aimio-editor` 等）与优先级见 [03 清单](03-app-backend-extraction-inventory.md)；不在本核心 crate
-  里硬塞非 Markdown 领域逻辑。
+  文件、源码/富文本编辑器、媒体编码、翻译/探测无头编排、宫格数据/预取、平台 IPC 等），盘点、目标分组
+  （`aimio-workspace`、`aimio-editor`、扩展 `aimio-translate`/`aimio-config`/`aimio-update`、`aimio-gallery`/
+  `aimio-platform`）、入口草案与优先级见 [03 清单](03-app-backend-extraction-inventory.md)。**硬原则
+  （ADR-0016）**：app 零纯逻辑，所有与 UI 无关的能力都必须归后端分组并暴露公开入口；混合文件先拆接缝；
+  不在本核心 crate 里硬塞非 Markdown 领域逻辑，也不把纯逻辑留在 app 以目录分组了事。
 - **UI 只消费指令**：UI 只收到「在哪个矩形、按什么图元/角色画什么」的场景指令、命中载荷与无障碍
   节点，不解析 Markdown/HTML、不判断图片写法、不自行决定对齐/换行/块间距；覆盖层只做交互与叠加物。
 - **分类覆盖**：先归一为有限语义节点（单图/链接/文本样式/表格/公式等）和正交属性轴，再进入唯一
@@ -248,8 +251,10 @@ trait MediaProvider { // 本地/data/远程缓存读取、解码、SVG/GIF 适�
 4. **性能与降级**：`md_base`/核心 200KB 稳态与 1MB 基准不劣于 Phase-11/当前基线；窗口化、块缓存、
    离屏估算只保留核心一套；图片加载/主题/宽度变化按块失效，不整篇抖动。
 5. **文档闭环**：每次新增覆盖更新 02 矩阵（所属分组、层、状态、测试）；架构/模块地图、ADR INDEX、
-   CHANGELOG、CONTEXT 同步；W5 完成后同步 `docs/architecture/02-app-modules.md`、根 `AGENTS.md`
-   仓库地图与 `.agents/CONTEXT.md`。
+   CHANGELOG、CONTEXT 同步；按 [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md) 与
+   [03 清单](03-app-backend-extraction-inventory.md)，`aimio-app` 不保留与 UI 无关的纯逻辑（解析/状态机/
+   算法/fs·网络·缓存·调度/校验/文档几何/命中/业务数据），全部经后端公开入口调用；混合文件先拆接缝；
+   W5 完成后同步 `docs/architecture/02-app-modules.md`、根 `AGENTS.md` 仓库地图与 `.agents/CONTEXT.md`。
 
 ## 9. 风险、未决项与不在本轮范围
 

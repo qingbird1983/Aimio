@@ -5,6 +5,7 @@
 - 关联：[Phase-12 合同](../../plans/phase-12-unified-markdown-base.md) ·
   [ADR-0014](../../adr/ADR-0014-unified-markdown-base.md)（部分被 ADR-0015 取代） ·
   [ADR-0015](../../adr/ADR-0015-independent-markdown-core.md) ·
+  [ADR-0016](../../adr/ADR-0016-ui-only-app-backend-core.md)（UI 零纯逻辑） ·
   [后端分层设计](01-md-backend-layering.md) · [语法覆盖矩阵](02-syntax-coverage-matrix.md) ·
   [app 可独立后端清单](03-app-backend-extraction-inventory.md) ·
   [ADR-0013](../../adr/ADR-0013-rich-document-model-wysiwyg.md)（部分被取代） ·
@@ -27,6 +28,9 @@
 > [ADR-0015](../../adr/ADR-0015-independent-markdown-core.md) 与
 > [01 后端分层](01-md-backend-layering.md) 取代；W0~W3 已交付记录、单一基座/`RichDoc` 真源/显示参数/整页
 > 编辑态/双路径门禁继续有效。先评审设计定稿（M0），再按 M1~M4 迁移（先设计后改码）。
+> 配套硬原则 [ADR-0016](../../adr/ADR-0016-ui-only-app-backend-core.md)：`aimio-app` 只留 UI/适配/编排，
+> 所有与 UI 无关的纯逻辑按域归后端分组并暴露唯一公开入口（详见 [03 清单](03-app-backend-extraction-inventory.md)），
+> 不在 app 里留业务逻辑或打补丁。
 
 > 已确认口径（2026-12-20，所有者决定）：解析/渲染/排版做成唯一可调用的基座；阅读（预览）、翻译回填、
 > 编辑、缩略图卡片是基座之上的覆盖层，只实现各自特有能力和显示参数；基座永远只有一个。
