@@ -64,6 +64,17 @@ pub(crate) fn items(
                 font: span.font,
                 color: span.color,
             });
+            if let Some(url) = &span.link {
+                out.push(Item::Link {
+                    rect: cpui::Rect::new(
+                        x + lead,
+                        baseline_y + span.shift - span.font.size,
+                        w,
+                        span.font.size * 1.35,
+                    ),
+                    url: url.clone(),
+                });
+            }
             if span.strike {
                 let thickness = (span.font.size / 14.0).max(1.0);
                 let sy = baseline_y + span.shift - span.x_height * 0.5 - thickness * 0.5;

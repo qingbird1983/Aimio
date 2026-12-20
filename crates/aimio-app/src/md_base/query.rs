@@ -186,3 +186,40 @@ fn lines_between(
 pub(crate) fn block_text(doc: &LaidDoc, index: usize) -> Option<&str> {
     doc.blocks.get(index).map(|block| block.text.as_str())
 }
+
+/// 内容坐标点命中的链接 URL（块内绘制项的矩形 + 块上缘 top 还原到内容坐标）。
+pub(crate) fn link_at(doc: &LaidDoc, point: (f32, f32)) -> Option<&str> {
+    for (index, block) in doc.blocks.iter().enumerate() {
+        let top = *doc.tops.get(index)?;
+        for item in &block.items {
+            if let super::types::Item::Link { rect, url } = item {
+                let abs = Rect::new(rect.x, top + rect.y, rect.w, rect.h);
+                if abs.contains(point.0, point.1) {
+                    return Some(url.as_str());
+                }
+            }
+        }
+    }
+    None
+}
+
+/// 内容坐标点命中的任务勾选框：(块 ID, 当前勾选态)。
+pub(crate) fn task_at(doc: &LaidDoc, point: (f32, f32)) -> Option<(aimio_richtext::BlockId, bool)> {
+    for (index, block) in doc.blocks.iter().enumerate() {
+        let top = *doc.tops.get(index)?;
+        for item in &block.items {
+            if let super::types::Item::Task {
+                rect,
+                checked,
+                block,
+            } = item
+            {
+                let abs = Rect::new(rect.x, top + rect.y, rect.w, rect.h);
+                if abs.contains(point.0, point.1) {
+                    return Some((*block, *checked));
+                }
+            }
+        }
+    }
+    None
+}

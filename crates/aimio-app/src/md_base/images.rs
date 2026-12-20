@@ -1,0 +1,363 @@
+//! 基座图片块与段落内联图片排版（Phase-12 W1）。
+
+use aimio_richtext::{Align, Block, InlineObject, RichText};
+use cpui::{Font, Rect};
+
+use super::inline::{self, Leaf};
+use super::layout::{BlockEnv, BuiltBlock, Ctx, append_inline};
+use super::types::Item;
+/// 加载块级图片内容（同步解码；按 url+像素上限缓存；远程图片 W2 再接入覆盖层加载态）。
+pub(super) fn load_image_content(
+    ctx: &Ctx<'_>,
+    url: &str,
+    max_px: u32,
+) -> Option<std::rc::Rc<crate::preview::md_image::ImageContent>> {
+    use crate::preview::md_image::decode::{self, ScaleTo};
+    let url = url.trim();
+    if url.is_empty() || url.starts_with("http://") || url.starts_with("https://") {
+        return None;
+    }
+    let key = (url.to_owned(), max_px);
+    if let Some(cached) = ctx.images.borrow().get(&key) {
+        return cached.clone();
+    }
+    let result = if url.starts_with("data:") {
+        decode::decode_data_url_scaled(url, Some(ScaleTo::Width(max_px)))
+            .ok()
+            .map(std::rc::Rc::new)
+    } else {
+        ctx.base_path
+            .and_then(|base| crate::preview::md_inline::resolve_image(base, url))
+            .and_then(|path| {
+                let svg = path
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"));
+                let limit = if svg {
+                    None
+                } else {
+                    Some(ScaleTo::Width(max_px))
+                };
+                decode::load_file_scaled_raw(&path, limit)
+                    .ok()
+                    .map(|image| std::rc::Rc::new(image.into_content()))
+            })
+    };
+    ctx.images.borrow_mut().insert(key, result.clone());
+    result
+}
+
+/// 解码并计算图片显示尺寸（最大宽 = min(image_max_width, 列宽)，不放大）。
+fn load_display_image(
+    ctx: &Ctx<'_>,
+    url: &str,
+    width: f32,
+) -> Option<(
+    std::rc::Rc<crate::preview::md_image::ImageContent>,
+    (f32, f32),
+    f32,
+)> {
+    let typo = &ctx.style.typo;
+    let z = typo.body.size / 16.0;
+    let display_z = if ctx.style.still { z } else { 1.0 };
+    let max = typo.image_max_width.min(width.max(1.0)).max(1.0);
+    let max_px = (max * ctx.scale_factor)
+        .ceil()
+        .clamp(1.0, f32::from(u16::MAX)) as u32;
+    let content = load_image_content(ctx, url, max_px)?;
+    let (w, h) = content.size();
+    let natural = (w * display_z, h * display_z);
+    let scale = if natural.0 > 0.0 {
+        (max / natural.0).min(1.0)
+    } else {
+        display_z
+    };
+    let display = (natural.0 * scale, natural.1 * scale);
+    let radius = crate::preview::md_image::image_corner_radius(z, display.0, display.1);
+    Some((content, display, radius))
+}
+
+/// HTML 图片显示尺寸：`max_width` 给出时按该宽度缩放（可放大/缩小），否则不超过限制宽且不放大。
+pub(super) fn load_html_image(
+    ctx: &Ctx<'_>,
+    url: &str,
+    available: f32,
+    max_width: Option<f32>,
+) -> Option<(
+    std::rc::Rc<crate::preview::md_image::ImageContent>,
+    (f32, f32),
+    f32,
+)> {
+    let typo = &ctx.style.typo;
+    let z = typo.body.size / 16.0;
+    let display_z = if ctx.style.still { z } else { 1.0 };
+    let max = max_width
+        .unwrap_or(typo.image_max_width)
+        .min(available.max(1.0))
+        .max(1.0);
+    let max_px = (max * ctx.scale_factor)
+        .ceil()
+        .clamp(1.0, f32::from(u16::MAX)) as u32;
+    let content = load_image_content(ctx, url, max_px)?;
+    let (w, h) = content.size();
+    let natural = (w * display_z, h * display_z);
+    let scale = if natural.0 > 0.0 {
+        if max_width.is_some() {
+            max / natural.0
+        } else {
+            (max / natural.0).min(1.0)
+        }
+    } else {
+        display_z
+    };
+    let display = (natural.0 * scale, natural.1 * scale);
+    let radius = crate::preview::md_image::image_corner_radius(z, display.0, display.1);
+    Some((content, display, radius))
+}
+
+/// 块级图片：居中显示（最大宽 = min(image_max_width, 列宽)），alt 题注在下（gap 8z）。
+pub(super) fn layout_image(
+    ctx: &Ctx<'_>,
+    out: &mut BuiltBlock,
+    chain: &[u32],
+    meta: &aimio_richtext::meta::ImageMeta,
+    origin_x: f32,
+    origin_y: f32,
+    width: f32,
+) -> f32 {
+    let typo = &ctx.style.typo;
+    let colors = ctx.style.colors;
+    let z = typo.body.size / 16.0;
+    if let Some((content, display, radius)) = load_display_image(ctx, &meta.url, width) {
+        let x = origin_x + ((width - display.0) * 0.5).max(0.0);
+        out.items.push(Item::Image {
+            content,
+            rect: Rect::new(x, origin_y, display.0, display.1),
+            radius,
+        });
+        let mut y = origin_y + display.1;
+        if !meta.alt.is_empty() {
+            y += 8.0 * z;
+            let rich = RichText::plain(meta.alt.clone());
+            let laid = append_inline(
+                ctx,
+                out,
+                chain,
+                &rich,
+                Font::ui(typo.body.size),
+                typo.body.size,
+                colors.caption,
+                typo.body.line_height,
+                origin_x,
+                y,
+                width,
+                false,
+                Align::Center,
+            );
+            y += laid.height;
+        }
+        y - origin_y
+    } else {
+        let height = 140.0 * z;
+        out.items.push(Item::Fill {
+            rect: Rect::new(origin_x, origin_y, width, height - 28.0 * z),
+            color: colors.inline_fill,
+            radius: 8.0 * z,
+        });
+        let label = if meta.alt.trim().is_empty() {
+            meta.url.clone()
+        } else {
+            meta.alt.clone()
+        };
+        out.items.push(Item::Text {
+            x: origin_x,
+            baseline_y: origin_y + height - 10.0 * z + typo.caption_size * 0.35,
+            text: label,
+            font: Font::ui(typo.caption_size),
+            color: colors.caption,
+        });
+        height
+    }
+}
+
+/// 段落内联图片（预览 HTML 段落口径）：文本段与图片段按顺序竖排，段间间距 6z；
+/// 图片不显题注、居中。
+#[allow(clippy::too_many_arguments)]
+pub(super) fn layout_paragraph_with_images(
+    ctx: &Ctx<'_>,
+    out: &mut BuiltBlock,
+    chain: &[u32],
+    rich: &RichText,
+    origin_x: f32,
+    origin_y: f32,
+    width: f32,
+    env: BlockEnv,
+) -> f32 {
+    let typo = &ctx.style.typo;
+    let z = typo.body.size / 16.0;
+    let gap = 6.0 * z;
+    let mut ordered: Vec<Result<(usize, usize), aimio_richtext::meta::ImageMeta>> = Vec::new();
+    let mut at = 0usize;
+    for run in &rich.runs {
+        let Some(object) = &run.marks.inline else {
+            continue;
+        };
+        let Some(meta) = aimio_richtext::meta::image_object_meta(object, &ctx.meta.definitions)
+        else {
+            continue;
+        };
+        let start = run.range.start.min(rich.text.len());
+        let end = run.range.end.min(rich.text.len());
+        if start > at {
+            ordered.push(Ok((at, start)));
+        }
+        ordered.push(Err(meta));
+        at = end;
+    }
+    if at < rich.text.len() {
+        ordered.push(Ok((at, rich.text.len())));
+    }
+    let mut y = origin_y;
+    let mut first = true;
+    for part in ordered {
+        match part {
+            Ok((start, end)) => {
+                let piece = slice_rich(rich, start..end);
+                if piece.text.trim().is_empty() {
+                    continue;
+                }
+                if !first {
+                    y += gap;
+                }
+                first = false;
+                let laid = append_inline(
+                    ctx,
+                    out,
+                    chain,
+                    &piece,
+                    Font::ui(typo.body.size),
+                    typo.body.size,
+                    super::layout::linear_color(ctx, env),
+                    typo.body.line_height,
+                    origin_x,
+                    y,
+                    width,
+                    env.task_done,
+                    super::layout::align_from_cpui(env.align),
+                );
+                y += laid.height;
+            }
+            Err(meta) => {
+                let Some((content, display, radius)) = load_display_image(ctx, &meta.url, width)
+                else {
+                    if !first {
+                        y += gap;
+                    }
+                    first = false;
+                    y += typo.body.line_height;
+                    continue;
+                };
+                if !first {
+                    y += gap;
+                }
+                first = false;
+                let x = origin_x + ((width - display.0) * 0.5).max(0.0);
+                out.items.push(Item::Image {
+                    content,
+                    rect: Rect::new(x, y, display.0, display.1),
+                    radius,
+                });
+                y += display.1;
+            }
+        }
+    }
+    (y - origin_y).max(0.0)
+}
+
+fn slice_rich(rich: &RichText, range: std::ops::Range<usize>) -> RichText {
+    let start = range.start.min(rich.text.len());
+    let end = range.end.min(rich.text.len()).max(start);
+    let text = rich.text[start..end].to_owned();
+    let runs = rich
+        .runs
+        .iter()
+        .filter_map(|run| {
+            let s = run.range.start.max(start);
+            let e = run.range.end.min(end);
+            if s >= e {
+                return None;
+            }
+            Some(aimio_richtext::Run {
+                range: s - start..e - start,
+                marks: run.marks.clone(),
+            })
+        })
+        .collect();
+    RichText { text, runs }
+}
+
+pub(super) fn layout_image_source(
+    ctx: &Ctx<'_>,
+    out: &mut BuiltBlock,
+    chain: &[u32],
+    source: &str,
+    origin_x: f32,
+    origin_y: f32,
+    width: f32,
+) -> f32 {
+    let rich = RichText::plain(source);
+    let laid = append_inline(
+        ctx,
+        out,
+        chain,
+        &rich,
+        Font::ui(ctx.style.typo.body.size),
+        ctx.style.typo.body.size,
+        ctx.style.colors.caption,
+        22.0,
+        origin_x,
+        origin_y,
+        width,
+        false,
+        Align::Left,
+    );
+    laid.height
+}
+
+pub(super) fn layout_image_placeholder(
+    ctx: &Ctx<'_>,
+    out: &mut BuiltBlock,
+    block: &Block,
+    origin_x: f32,
+    origin_y: f32,
+    width: f32,
+) -> f32 {
+    // W0 探针：不解码真实图片；以占位方框验证块级图片的间距/下移与几何槽位。
+    let height = 140.0 * (ctx.style.typo.body.size / 16.0);
+    out.items.push(Item::Fill {
+        rect: Rect::new(origin_x, origin_y, width, height - 28.0),
+        color: ctx.style.colors.inline_fill,
+        radius: 8.0,
+    });
+    let alt = block
+        .text
+        .runs
+        .iter()
+        .find_map(|run| match &run.marks.inline {
+            Some(InlineObject::Image { alt, .. }) | Some(InlineObject::ImageRef { alt, .. }) => {
+                Some(alt.clone())
+            }
+            _ => None,
+        })
+        .unwrap_or_default();
+    let label = format!("[图片] {alt}");
+    let font = Font::ui(ctx.style.typo.caption_size);
+    out.items.push(Item::Text {
+        x: origin_x,
+        baseline_y: origin_y + height - 10.0,
+        text: label,
+        font,
+        color: ctx.style.colors.caption,
+    });
+    height
+}

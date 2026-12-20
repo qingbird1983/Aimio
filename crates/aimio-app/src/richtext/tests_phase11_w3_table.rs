@@ -440,8 +440,8 @@ fn table_cell_shift_enter_br_roundtrip_layout_and_preview() {
 
     let _ = std::fs::remove_dir_all(&root);
 
-    // 预览探针（从含 `<br>` 的 Markdown 直接打开阅读页）：不出现字面 `<br>`；当前预览把
-    // 单元格 `<br>` 渲染为空格（"x z" 而非换行），登记为已知边界。
+    // 预览探针（从含 `<br>` 的 Markdown 直接打开阅读页）：不出现字面 `<br>`；G9 定稿
+    // 统一为硬换行（与编辑页/导出一致），单元格内 `<br>` 拆成两行。
     let (harness, root2) = open_document(
         "w3-br-preview",
         "| A | B |\n| --- | --- |\n| x<br>z | y |\n",
@@ -452,8 +452,8 @@ fn table_cell_shift_enter_br_roundtrip_layout_and_preview() {
         .filter_map(|element| element.name().map(str::to_owned))
         .collect();
     assert!(
-        labels.iter().any(|text| text.contains("x z")),
-        "preview shows cell break as space: labels={labels:?}"
+        labels.iter().any(|text| text.contains("x\nz")),
+        "preview shows cell break as hard newline: labels={labels:?}"
     );
     assert!(
         !labels.iter().any(|text| text.contains("<br>")),

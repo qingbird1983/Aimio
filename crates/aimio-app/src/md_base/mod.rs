@@ -11,15 +11,25 @@
 #![allow(dead_code, unused_imports)] // TODO(ADR-0014): W1 起接入阅读/翻译/编辑/缩略图后移除。
 
 mod blocks;
+mod blocks_table;
+mod cache;
+mod cache_estimate;
+mod html;
+mod images;
 mod inline;
+pub(crate) mod inline_html;
 mod inline_query;
+mod inline_spans;
 mod layout;
 mod paint;
 mod query;
 #[cfg(test)]
+mod shadow_tests;
+#[cfg(test)]
 mod tests;
 mod types;
 
+pub(crate) use cache::LayoutCache;
 pub(crate) use layout::layout_doc;
 pub(crate) use paint::paint_doc;
 pub(crate) use types::{

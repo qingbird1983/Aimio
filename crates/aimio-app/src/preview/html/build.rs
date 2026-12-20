@@ -4,7 +4,7 @@ use super::parse::{self, Element, Node};
 
 /// 块级对齐（`align` 属性 / `text-align` 内联样式 / `<center>`）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(super) enum Align {
+pub(crate) enum Align {
     #[default]
     Left,
     Center,
@@ -12,47 +12,47 @@ pub(super) enum Align {
 }
 
 #[derive(Clone, Default)]
-pub(super) struct InlineStyle {
-    pub(super) bold: bool,
-    pub(super) italic: bool,
-    pub(super) code: bool,
+pub(crate) struct InlineStyle {
+    pub(crate) bold: bool,
+    pub(crate) italic: bool,
+    pub(crate) code: bool,
     /// HTML 行内样式：`<kbd>` 键帽 / `<sub>` 下标 / `<sup>` 上标。
-    pub(super) kbd: bool,
-    pub(super) sub: bool,
-    pub(super) sup: bool,
-    pub(super) link: Option<String>,
+    pub(crate) kbd: bool,
+    pub(crate) sub: bool,
+    pub(crate) sup: bool,
+    pub(crate) link: Option<String>,
     /// 块级对齐：`None` = 未显式指定（文本左对齐、图片默认居中）。
-    pub(super) align: Option<Align>,
+    pub(crate) align: Option<Align>,
 }
 
 #[derive(Clone)]
-pub(super) struct Piece {
-    pub(super) text: String,
-    pub(super) bold: bool,
-    pub(super) italic: bool,
-    pub(super) code: bool,
-    pub(super) kbd: bool,
-    pub(super) sub: bool,
-    pub(super) sup: bool,
-    pub(super) link: Option<String>,
+pub(crate) struct Piece {
+    pub(crate) text: String,
+    pub(crate) bold: bool,
+    pub(crate) italic: bool,
+    pub(crate) code: bool,
+    pub(crate) kbd: bool,
+    pub(crate) sub: bool,
+    pub(crate) sup: bool,
+    pub(crate) link: Option<String>,
 }
 
 #[derive(Clone, Copy)]
-pub(super) enum WidthSpec {
+pub(crate) enum WidthSpec {
     Px(f32),
     Pct(f32),
 }
 
 #[derive(Clone)]
-pub(super) struct ImageSpec {
-    pub(super) src: String,
-    pub(super) alt: String,
-    pub(super) width: Option<WidthSpec>,
-    pub(super) align: Align,
+pub(crate) struct ImageSpec {
+    pub(crate) src: String,
+    pub(crate) alt: String,
+    pub(crate) width: Option<WidthSpec>,
+    pub(crate) align: Align,
 }
 
 #[derive(Clone)]
-pub(super) enum Block {
+pub(crate) enum Block {
     Rich {
         pieces: Vec<Piece>,
         align: Align,
@@ -70,27 +70,27 @@ pub(super) enum Block {
 }
 
 #[derive(Clone)]
-pub(super) struct HtmlTable {
-    pub(super) rows: Vec<HtmlTableRow>,
+pub(crate) struct HtmlTable {
+    pub(crate) rows: Vec<HtmlTableRow>,
 }
 
 #[derive(Clone)]
-pub(super) struct HtmlTableRow {
-    pub(super) header: bool,
-    pub(super) cells: Vec<HtmlTableCell>,
+pub(crate) struct HtmlTableRow {
+    pub(crate) header: bool,
+    pub(crate) cells: Vec<HtmlTableCell>,
 }
 
 #[derive(Clone)]
-pub(super) struct HtmlTableCell {
-    pub(super) pieces: Vec<Piece>,
+pub(crate) struct HtmlTableCell {
+    pub(crate) pieces: Vec<Piece>,
     /// 单元格内图片（`<img>` / `<picture>` / 链接包裹图片），渲染在文字块之前。
-    pub(super) images: Vec<ImageSpec>,
+    pub(crate) images: Vec<ImageSpec>,
     /// 单元格显式 `width` 属性（`<th width="220">` 等，用作列宽下限）。
-    pub(super) width: Option<WidthSpec>,
-    pub(super) align: Align,
+    pub(crate) width: Option<WidthSpec>,
+    pub(crate) align: Align,
 }
 
-pub(super) fn blocks_of(value: &str, dark: bool) -> Vec<Block> {
+pub(crate) fn blocks_of(value: &str, dark: bool) -> Vec<Block> {
     let nodes = parse::parse(value);
     let mut blocks = Vec::new();
     let mut runs = Vec::new();
@@ -361,7 +361,7 @@ fn cell_pieces(cell: &Element, style: &InlineStyle, dark: bool) -> (Vec<Piece>, 
 }
 
 /// 容器的块级对齐：`<center>` 固定居中；否则看 `align` 属性或内联 `text-align`。
-pub(super) fn element_align(element: &Element) -> Option<Align> {
+pub(crate) fn element_align(element: &Element) -> Option<Align> {
     if element.name == "center" {
         return Some(Align::Center);
     }

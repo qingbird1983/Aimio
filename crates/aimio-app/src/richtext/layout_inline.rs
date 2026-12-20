@@ -10,8 +10,8 @@ use crate::preview::document_theme::{DocumentColors, Typography};
 use crate::preview::inline_text::wrap_styled;
 
 use super::display::DisplayBlock;
-use super::inline_html::{HtmlCounters, consume_html_tags};
 use super::layout::{first_span_index, spans_in_range};
+use crate::md_base::inline_html::{HtmlCounters, consume_html_tags};
 
 pub(crate) const OBJECT_PAD: f32 = 8.0;
 

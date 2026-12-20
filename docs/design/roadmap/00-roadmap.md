@@ -25,7 +25,7 @@
 
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
-| Phase-12 统一 Markdown 排版基座 | 解析/渲染/排版唯一基座；阅读、翻译回填、编辑、缩略图卡片只做基座上的覆盖层，整页全块编辑态，彻底消除两套排版漂移 | 进行中（2026-12-20 所有者确认开工）：W0 覆盖度审计/差异基线样本/垂直切片探针已通过（[审计](../specs/phase-12/w0-audit.md)）；下一步 W1 统一内核+影子对比→W2 阅读→W3 翻译/缩略图→W4 编辑→W5 清理；[合同](../plans/phase-12-unified-markdown-base.md) / [设计稿](../specs/phase-12/00-unified-markdown-base.md) / [ADR-0014](../adr/ADR-0014-unified-markdown-base.md) |
+| Phase-12 统一 Markdown 排版基座 | 解析/渲染/排版唯一基座；阅读、翻译回填、编辑、缩略图卡片只做基座上的覆盖层，整页全块编辑态，彻底消除两套排版漂移 | 进行中（2026-12-20）：W0 审计/基线/探针通过（[审计](../specs/phase-12/w0-audit.md)）；W1 内核主体完成——影子对比顶层块高度/top 全绿、块级缓存/局部重排/窗口化与 200KB/1MB 性能回测达标、G1~G9 口径落定，剩余逐行/绘制项对比与部分绘制/交互环节迁入（[W1 记录](../specs/phase-12/w1-kernel.md)）；下一步 W1 收尾→W2 阅读切换→W3 翻译/缩略图→W4 编辑→W5 清理；[合同](../plans/phase-12-unified-markdown-base.md) / [设计稿](../specs/phase-12/00-unified-markdown-base.md) / [ADR-0014](../adr/ADR-0014-unified-markdown-base.md) |
 | Phase-8 侧栏分组与右栏强绑定 | 主页/资料库内置分组、自研侧栏树、分组↔右栏强绑定与入口显隐 | 进行中（2026-12-17 首切片已由所有者验收通过；剩余布局视觉精修、50k 性能实测、阶段报告，待所有者安排；只读模式与权限门禁按裁决延后至知识库阶段；[方案](../plans/phase-8-sidebar-sections.md) / [设计稿](../specs/phase-8/00-sidebar-sections.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
 | Q-164 修复审计 25 | ✅ 2026-12-19 验收通过：审计 25 全部 15 项修复并补回归测试（隐藏编辑页快捷键门控、跨叶选区、嵌套块 ID/API、剪贴板对象与空行、GFM 自动链接、表格单元格多行粘贴拒绝、源码尾随换行、图片视口加载与缓存、大代码块 span 性能与 perf 基准、选区翻译门控、扫描移除工作区、图片题注折行、Lean、README）；验收后重建安装版（0.1.0 未升）；[调研](../research/25-ponytail-audit-2026-12-19.md) |
 

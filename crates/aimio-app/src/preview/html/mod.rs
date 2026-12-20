@@ -7,9 +7,17 @@ mod img;
 mod parse;
 mod preview_text;
 mod table;
+pub(crate) use align::track_align;
+pub(crate) use build::{
+    Align as HtmlAlign, Block as HtmlBlock, HtmlTable, Piece as HtmlPiece,
+    WidthSpec as HtmlWidthSpec,
+};
 pub(crate) use preview_text::preview_text;
 
-pub(crate) use align::track_align;
+/// Phase-12 W1：供统一基座读取 HTML 片段块（复用内容+亮暗缓存）。
+pub(crate) fn html_blocks(value: &str, dark: bool, cache: &mut HtmlCache) -> Rc<Vec<HtmlBlock>> {
+    cache.blocks(value, dark)
+}
 
 use img::render_images;
 
@@ -343,7 +351,10 @@ pub(crate) fn inline_runs(
                 };
                 let _ = t.link(label, image.src);
             }
-            Block::Break | Block::Divider => {
+            Block::Break => {
+                t.text("\n");
+            }
+            Block::Divider => {
                 t.text(" ");
             }
             Block::Table(table) => {

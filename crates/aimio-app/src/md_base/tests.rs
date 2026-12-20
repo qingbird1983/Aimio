@@ -200,6 +200,169 @@ fn paint_smoke_renders_items_to_pixels() {
 }
 
 #[test]
+fn link_and_task_hits_come_from_laid_items() {
+    let doc = import("[docs](https://example.com)\n\n- [x] done\n").unwrap();
+    let fonts = fonts();
+    let style = style();
+    let laid = layout_doc(&doc, &style, &fonts, 400.0, options());
+    let mut link_point = None;
+    for (index, block) in laid.blocks.iter().enumerate() {
+        for item in &block.items {
+            if let super::types::Item::Link { rect, .. } = item {
+                link_point = Some((
+                    rect.x + rect.w * 0.5,
+                    laid.tops[index] + rect.y + rect.h * 0.5,
+                ));
+            }
+        }
+    }
+    let point = link_point.expect("link item");
+    assert_eq!(query::link_at(&laid, point), Some("https://example.com"));
+
+    let mut task_point = None;
+    for (index, block) in laid.blocks.iter().enumerate() {
+        for item in &block.items {
+            if let super::types::Item::Task { rect, .. } = item {
+                task_point = Some((
+                    rect.x + rect.w * 0.5,
+                    laid.tops[index] + rect.y + rect.h * 0.5,
+                ));
+            }
+        }
+    }
+    let point = task_point.expect("task item");
+    assert_eq!(query::task_at(&laid, point), Some((doc.blocks[1].id, true)));
+}
+
+#[test]
+fn layout_cache_reuses_unchanged_blocks_and_only_relays_out_changed_block() {
+    let mut doc = import("# Title\n\nAlpha line\n\nGamma paragraph\n\nTail\n").unwrap();
+    let fonts = fonts();
+    let style = style();
+    let mut cache = super::LayoutCache::default();
+    let first = cache.layout(&doc, &style, &fonts, 400.0, options());
+    assert_eq!(cache.last_misses, first.blocks.len());
+    assert_eq!(cache.last_hits, 0);
+
+    let second = cache.layout(&doc, &style, &fonts, 400.0, options());
+    assert_eq!(cache.last_hits, second.blocks.len());
+    assert_eq!(cache.last_misses, 0);
+    assert_eq!(second.tops, first.tops);
+
+    // 只改第 2 块（索引 1）：其余顶层块命中缓存、只重排自身，下方块仅平移。
+    doc.blocks[1].text = RichText::plain("Alpha line one\nAlpha line two\nAlpha line three");
+    let third = cache.layout(&doc, &style, &fonts, 400.0, options());
+    assert_eq!(cache.last_misses, 1, "only edited top-level block relaid");
+    assert_eq!(cache.last_hits, third.blocks.len() - 1);
+    let delta = third.blocks[1].height - first.blocks[1].height;
+    assert!(delta > 0.0);
+    for index in 2..third.blocks.len() {
+        assert_eq!(third.blocks[index].height, first.blocks[index].height);
+        assert!((third.tops[index] - first.tops[index] - delta).abs() < 0.01);
+    }
+
+    // 条件变化（宽度）整篇失效并重排。
+    let narrow = cache.layout(&doc, &style, &fonts, 260.0, options());
+    assert_eq!(cache.last_hits, 0);
+    assert_eq!(cache.last_misses, narrow.blocks.len());
+}
+
+#[test]
+fn windowed_layout_defers_offscreen_blocks_until_they_enter_viewport() {
+    let mut markdown = String::new();
+    for index in 0..120 {
+        markdown.push_str(&format!(
+            "段落 {index}：窗口化排版只实际排出视口附近的块。\n\n"
+        ));
+    }
+    let doc = import(&markdown).unwrap();
+    let fonts = fonts();
+    let style = style();
+    let mut cache = super::LayoutCache::default();
+    let top = cache.layout_windowed(&doc, &style, &fonts, 400.0, options(), (0.0, 400.0));
+    assert_eq!(top.blocks.len(), 120);
+    assert!(cache.last_estimated > 50, "offscreen blocks use estimates");
+    assert!(cache.last_misses > 0, "visible blocks are laid out");
+    assert!(
+        top.blocks
+            .iter()
+            .skip(cache.last_misses + 20)
+            .all(|b| b.items.is_empty()),
+        "estimated placeholders carry no draw items"
+    );
+    let first_misses = cache.last_misses;
+
+    let scrolled = cache.layout_windowed(&doc, &style, &fonts, 400.0, options(), (4000.0, 4400.0));
+    assert_eq!(scrolled.blocks.len(), 120);
+    assert!(cache.last_misses > 0, "newly visible blocks are laid out");
+    assert!(
+        cache.last_hits >= first_misses,
+        "previously laid blocks stay cached"
+    );
+    assert!(scrolled.total_height > 0.0);
+    assert!(
+        scrolled
+            .tops
+            .windows(2)
+            .all(|window| window[1] >= window[0])
+    );
+}
+
+#[test]
+fn probe_cache_performance_200kb_and_1mb() {
+    fn build_markdown(min_bytes: usize) -> String {
+        let mut markdown = String::new();
+        let mut paragraphs = 0usize;
+        while markdown.len() < min_bytes {
+            markdown.push_str(&format!(
+                "第 {paragraphs} 段：统一 Markdown 排版基座把解析、渲染、排版收归一份实现，**加粗** 与 `code` 及 [链接](https://example.com/{paragraphs}) 在同一个方框流里排布，块高变化时下方整体移动。"
+            ));
+            markdown.push_str("\n\n");
+            paragraphs += 1;
+        }
+        markdown
+    }
+    let fonts = fonts();
+    let style = style();
+    for (label, target) in [("200KB", 200 * 1024), ("1MB", 1024 * 1024)] {
+        let markdown = build_markdown(target);
+        let import_started = Instant::now();
+        let doc = import(&markdown).unwrap();
+        let import_time = import_started.elapsed();
+        let mut cache = super::LayoutCache::default();
+        let open_started = Instant::now();
+        let laid = cache.layout(&doc, &style, &fonts, 820.0, options());
+        let open_time = open_started.elapsed();
+        let blocks = laid.blocks.len();
+        let steady_started = Instant::now();
+        for _ in 0..10 {
+            let again = cache.layout(&doc, &style, &fonts, 820.0, options());
+            assert_eq!(again.blocks.len(), blocks);
+            assert_eq!(cache.last_misses, 0);
+        }
+        let steady = steady_started.elapsed() / 10;
+        let scroll_started = Instant::now();
+        for step in 0..10 {
+            let offset = (step as f32 / 10.0) * laid.total_height.max(1.0);
+            let window = cache.layout_windowed(
+                &doc,
+                &style,
+                &fonts,
+                820.0,
+                options(),
+                (offset, offset + 900.0),
+            );
+            assert_eq!(window.blocks.len(), blocks);
+        }
+        let scroll = scroll_started.elapsed() / 10;
+        eprintln!(
+            "md_base cache {label}: bytes={} blocks={blocks} import={import_time:?} open={open_time:?} steady={steady:?} scroll_window={scroll:?}",
+            markdown.len()
+        );
+    }
+}
+
+#[test]
 fn probe_200kb_layout_performance_sample() {
     let mut markdown = String::new();
     let mut paragraphs = 0usize;

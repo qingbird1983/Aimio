@@ -58,6 +58,40 @@ pub(crate) fn paint_doc(
                     );
                 }
                 Item::Link { .. } => {}
+                Item::Math {
+                    math,
+                    x,
+                    baseline_y,
+                } => {
+                    let baseline = top + *baseline_y;
+                    if baseline + 24.0 < viewport.0 || baseline - 64.0 > viewport.1 {
+                        continue;
+                    }
+                    crate::preview::math::draw_box(
+                        p,
+                        math,
+                        origin.0 + x,
+                        origin.1 + baseline,
+                        fonts,
+                    );
+                }
+                Item::Mermaid { layout, x, y } => {
+                    let top_y = top + *y;
+                    if top_y + 24.0 < viewport.0 || top_y > viewport.1 {
+                        continue;
+                    }
+                    crate::preview::mermaid::draw_layout_at(
+                        p,
+                        layout,
+                        origin.0 + x,
+                        origin.1 + top_y,
+                        fonts,
+                    );
+                }
+                // 位图内容已随 `Item::Image` 进入基座；cpui Painter 无位图绘制入口，
+                // W2 阅读/编辑覆盖层按该矩形做图片层绘制（不重算尺寸）。
+                Item::Image { .. } => {}
+                Item::Task { .. } => {}
             }
         }
     }

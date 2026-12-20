@@ -20,7 +20,6 @@ mod display_stamp;
 mod find;
 mod geometry;
 mod image;
-mod inline_html;
 mod inline_panels;
 mod input;
 mod input_source;

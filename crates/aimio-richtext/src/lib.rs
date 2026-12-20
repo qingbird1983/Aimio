@@ -17,6 +17,7 @@ mod history;
 mod import;
 mod inline;
 mod invariants;
+pub mod meta;
 mod model;
 mod mutation;
 mod paste;

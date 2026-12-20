@@ -10,7 +10,7 @@
   [research/24](../../research/24-wysiwyg-editor-references.md) ·
   [architecture/02-app-modules](../../../architecture/02-app-modules.md) ·
   [roadmap](../../roadmap/00-roadmap.md) · [CHANGELOG](../../../../CHANGELOG.md)
-- 何时读：实现/修改 `md_base/`、阅读、翻译视图、编辑页排版与缩略图之前；W0 审计与探针证据见 [w0-audit](w0-audit.md)
+- 何时读：实现/修改 `md_base/`、阅读、翻译视图、编辑页排版与缩略图之前；W0 审计与探针证据见 [w0-audit](w0-audit.md)，W1 内核/影子对比/性能回测见 [w1-kernel](w1-kernel.md)
 
 > 已确认口径（2026-12-20，所有者决定）：解析/渲染/排版做成唯一可调用的基座；阅读（预览）、翻译回填、
 > 编辑、缩略图卡片是基座之上的覆盖层，只实现各自特有能力和显示参数；基座永远只有一个。

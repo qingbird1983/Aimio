@@ -5,11 +5,19 @@
 //! 不改变任何现有运行路径。
 
 use std::ops::Range;
+use std::rc::Rc;
 
 use aimio_richtext::{BlockId, DocPos};
 use cpui::{Color, Font, Rect};
 
+use crate::preview::math::MathBox;
+use crate::preview::md_image::ImageContent;
+use crate::preview::mermaid::DiagramLayout;
 use crate::preview::typography::ReadingStyle;
+
+/// 图片内容缓存（键 = URL + 解码像素上限）。
+pub(crate) type LayoutImageCache =
+    std::collections::HashMap<(String, u32), Option<Rc<ImageContent>>>;
 
 /// 源码标记显隐：显示参数，不是编辑资格（整页所有块始终可编辑）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -36,6 +44,8 @@ pub(crate) struct DisplayKey {
     pub(crate) dark: bool,
     pub(crate) body_size_bits: u32,
     pub(crate) line_height_bits: u32,
+    pub(crate) still: bool,
+    pub(crate) strike: bool,
     pub(crate) options: DisplayOptions,
 }
 
@@ -46,13 +56,15 @@ impl DisplayKey {
             dark: style.colors.is_dark,
             body_size_bits: style.typo.body.size.to_bits(),
             line_height_bits: style.typo.body.line_height.to_bits(),
+            still: style.still,
+            strike: style.strike,
             options,
         }
     }
 }
 
 /// 绘制项（坐标相对所在 `LaidBlock` 左上角）。基座产出、唯一绘制面消费。
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub(crate) enum Item {
     /// 一段文字：`baseline_y` 为基线纵坐标。
     Text {
@@ -70,6 +82,70 @@ pub(crate) enum Item {
     },
     /// 链接命中区（只记录范围，不绘制）。
     Link { rect: Rect, url: String },
+    /// 公式盒（`preview::math` 布局结果；由基座绘制面调用其 Painter 绘制）。
+    Math {
+        math: Rc<MathBox>,
+        x: f32,
+        baseline_y: f32,
+    },
+    /// Mermaid 图表布局（`preview::mermaid` 布局结果；由基座绘制面调用其 Painter 绘制）。
+    Mermaid {
+        layout: Rc<DiagramLayout>,
+        x: f32,
+        y: f32,
+    },
+    /// 块级图片（已解码内容 + 显示矩形；位图绘制由 W2 图片绘制适配器接入）。
+    Image {
+        content: Rc<ImageContent>,
+        rect: Rect,
+        radius: f32,
+    },
+    /// 任务勾选框命中区（阅读/编辑覆盖层按模型事务切换勾选态）。
+    Task {
+        rect: Rect,
+        checked: bool,
+        block: BlockId,
+    },
+}
+
+impl std::fmt::Debug for Item {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Text {
+                x,
+                baseline_y,
+                text,
+                ..
+            } => f
+                .debug_struct("Text")
+                .field("x", x)
+                .field("baseline_y", baseline_y)
+                .field("text", text)
+                .finish(),
+            Self::Fill { rect, .. } => f.debug_struct("Fill").field("rect", rect).finish(),
+            Self::Link { rect, url } => f
+                .debug_struct("Link")
+                .field("rect", rect)
+                .field("url", url)
+                .finish(),
+            Self::Math { x, baseline_y, .. } => f
+                .debug_struct("Math")
+                .field("x", x)
+                .field("baseline_y", baseline_y)
+                .finish(),
+            Self::Mermaid { x, y, .. } => f
+                .debug_struct("Mermaid")
+                .field("x", x)
+                .field("y", y)
+                .finish(),
+            Self::Image { rect, .. } => f.debug_struct("Image").field("rect", rect).finish(),
+            Self::Task { rect, checked, .. } => f
+                .debug_struct("Task")
+                .field("rect", rect)
+                .field("checked", checked)
+                .finish(),
+        }
+    }
 }
 
 /// 文字片段到统一模型的位置映射。
@@ -94,6 +170,7 @@ pub(crate) struct Span {
     pub(crate) bg_radius: f32,
     pub(crate) pad_x: f32,
     pub(crate) strike: bool,
+    pub(crate) link: Option<String>,
     pub(crate) hidden: bool,
     pub(crate) shift: f32,
     pub(crate) own_baseline: f32,
@@ -138,7 +215,7 @@ pub(crate) struct LaidBlock {
 /// 整页方框流：内容坐标从 0 起（页边留白由容器负责）。
 #[derive(Clone, Debug)]
 pub(crate) struct LaidDoc {
-    pub(crate) blocks: Vec<LaidBlock>,
+    pub(crate) blocks: Vec<Rc<LaidBlock>>,
     /// 各块上缘（内容坐标，已含块间距）。
     pub(crate) tops: Vec<f32>,
     pub(crate) total_height: f32,
