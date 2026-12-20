@@ -60,7 +60,7 @@
 | `render` L2 | `preview/highlight/**`（4,077 行全零 UI）、`preview/typography.rs` 566、`document_theme.rs` 565、`diagram_theme.rs`、`fonts.rs`、`md_base` 样式/占位/高亮调用 | 高亮词法/主题调色板/字体角色/代码/表格/占位文案键 | `aimio-markdown::render`（自有颜色/字体角色） |
 | `media` L3 输入 | `preview/md_image/svg/**`（2,450 行纯 SVG 子集）、`decode.rs` 557、`gif.rs` 210、`cache.rs`/`remote.rs` 382（线程/waker/update 耦合）、`md_image/mod.rs`（部分绘制留 app） | 图片分类/尺寸/圆角/状态/占位策略、SVG/GIF/位图解码与资产缓存端口 | `aimio-markdown::media` + app `MediaProvider` 适配；网络仍 `aimio-update` |
 | `typeset` L3 | `preview/math/**` 5,246（TeX 解析/布局为主）、`mermaid/**` 7,460（解析/图布局/路由为主）、`inline_text/wrap.rs` 226（折行）、`table.rs` 546（列宽/表格）、`preview/callout|footnote` 语义/布局、`md_base/**` 7,610 排版内核 | 唯一 `InlineFlow`/`BlockFlow`、公式/图表/表格/代码/列表/callout/图片布局、缓存/窗口化/查询 | `aimio-markdown::typeset`（公式/图表/高亮子模块；旧 `md_base` 拆除） |
-| `scene`/`query`/`ports` | `md_base/{types,paint,query,scroll_clip,inline_spans}` 与 app 覆层职责重组 | 自有几何/颜色/绘制指令、命中/选区/光标/锚点、`TextEngine/MediaProvider/Localizer` 端口 | `aimio-markdown::{scene,query,ports}` |
+| `scene`/`query`/`ports` | `md_base/{types,paint,query,scroll_clip,inline_spans}` 与 app 覆层职责重组 | 自有几何/颜色/绘制指令、命中/选区/光标/锚点、`TextEngine/MediaProvider/Localizer` 端口 | `aimio-markdown::{scene,query,ports}`（**M2c ✅ 2026-12-21**：`scene::build`/`query/` 已落，`md_base/query.rs`、`reading_base/image_layer.rs`、`item_static.rs` 删除，app `tests/structure_guard.rs` 固化） |
 | 重复待退役 | `richtext/{layout*,paint*,table_layout,layout_estimate,boxes,geometry,display*}` 中的排版/绘制、`preview/{md_view,md_window,code,lightbox,...}` 旧渲染外壳 | 与 `md_base`/新核心重复；W4/W5 删除，不复制成新后端 | 删（纯展示元信息迁核心 `semantic`/`query`） |
 
 > 备注：`preview/math`、`mermaid`、`md_image` 中仍有 cpui 绘制/选择/事件片段，按 M2/M4 拆分：纯解析/布局迁

@@ -28,6 +28,14 @@ impl MediaHandle {
     }
 }
 
+impl PartialEq for MediaHandle {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for MediaHandle {}
+
 impl fmt::Debug for MediaHandle {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("MediaHandle")
@@ -95,6 +103,11 @@ pub trait MediaProvider {
 /// 本地化端口：核心只输出文案键/参数，app 用 `aimio-i18n` 适配。
 pub trait Localizer {
     fn text(&self, key: &str) -> String;
+
+    /// 带一个参数的文案键（如 `preview-task-toggle` 的任务文本）；默认拼接便于独立测试。
+    fn text_with(&self, key: &str, arg: &str) -> String {
+        format!("{} {}", self.text(key), arg)
+    }
 }
 
 /// 绘制端口：逐 `DrawOp`/命中/无障碍映射到 cpui 画布，不解释块类型或图片语法。

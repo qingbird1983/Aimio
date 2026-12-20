@@ -1,6 +1,6 @@
 # Phase-12 补充设计：Markdown 后端核心分层与独立 crate
 
-- 状态：已定稿（2026-12-21 所有者 M0 评审通过，分层/分类轴/批次定稿）；M1/M2a/M2b 已落地（2026-12-21，见 §10/§11）
+- 状态：已定稿（2026-12-21 所有者 M0 评审通过，分层/分类轴/批次定稿）；M1/M2a/M2b/M2c 已落地（2026-12-21，见 §10/§11）
 - 日期：2026-12-21
 - 关联：[ADR-0015](../adr/ADR-0015-independent-markdown-core.md) ·
   [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md)（UI 零纯逻辑总原则） ·
@@ -307,7 +307,7 @@ M2 体量大（md_base 约 6k 行 + 其依赖的 preview 纯逻辑/主题/媒体
 |---|---|---|---|
 | **M2a L2 样式单一真源**（✅ 2026-12-21 完成，见下） | 阅读偏好 clamp、Typography 规格、DocumentColors/SyntaxColors/DiagramColors/CalloutTone 调色板（自有 Color）、语法高亮词法/语言表迁入 `aimio-markdown::render`；app `preview/{typography,document_theme,diagram_theme,highlight}` 改适配/门面（cpui Color 映射与 `ReadingStyle` 适配留 app） | `render/{reading,typography,colors,diagram,highlight}`；app 不再持有调色板/规格/词法常量与实现，仅映射到 cpui；`CalloutKind` 统一用 `document::callout::CalloutKind` | ✅ 核心零 cpui/aimio-app/preview（`cargo tree -p aimio-markdown` 仍仅 `markdown → unicode-id`）；app 旧路径/双路径截图/行为零变化；fmt/clippy/workspace tests/check-size/check-secrets 全绿 |
 | **M2b L3 排版核心**（✅ 2026-12-21 完成，见下） | 唯一 `InlineFlow`/`BlockFlow` 与各块族（段落/标题/列表/表格/代码/公式/图表/HTML/图片/frontmatter/脚注）从 `md_base` 与 `preview` 纯逻辑迁入核心 `typeset/`；`TextEngine`/`MediaProvider` 端口接入（app 实现 cpui FontSystem/图片解码适配）；`md_base` 改调核心并保留对外接口给 W2/W3 覆盖层 | `typeset/`（块流/行内流/折行/表格/代码/公式/图表/图片/HTML）、app 端口适配器；`md_base` 薄门面 | ✅ 核心零 preview/cpui（依赖仅 `markdown` + 纯 Unicode `icu_segmenter`/`unicode-segmentation`）；W2/W3 双路径截图（零可见差异，既有边界不变）与行为回归全绿；200KB/1MB 性能同量级（200KB 1.00ms/0.94ms、1MB 5.50ms/5.92ms）；fmt/clippy/workspace tests/check-size/check-secrets 全绿 |
-| **M2c L4 场景/查询出口与覆盖层切换** | `Item → Scene`/`HitRegion`/`A11yNode`、`PaintBackend`/`Localizer` 适配、查询（命中/光标/选区/锚点/滚动）迁核心；app 阅读/翻译/缩略图覆盖层改消费核心场景/查询；结构守卫初版固化 | `scene/` 生成器、`query/`、app 适配器与覆盖层切换 | 核心无 preview/cpui；现有 W2/W3 双路径截图/行为/性能门禁全绿；结构守卫初版生效 |
+| **M2c L4 场景/查询出口与覆盖层切换**（✅ 2026-12-21 完成，见下） | `Item → Scene`/`HitRegion`/`A11yNode`、`PaintBackend`/`Localizer` 适配、查询（命中/光标/选区/锚点/滚动）迁核心；app 阅读/翻译/缩略图覆盖层改消费核心场景/查询；结构守卫初版固化 | `scene/` 生成器、`query/`、app 适配器与覆盖层切换 | ✅ 核心零 preview/cpui；现有 W2/W3 双路径截图/行为/性能门禁全绿；结构守卫初版生效 |
 
 - 说明：M2a 只搬 L2 数据与纯逻辑（高亮/规格/调色板/阅读偏好范围），不改 app 运行路径与任何绘制/排版；`ReadingStyle`（含 cpui Color/Align 字段）与 `DocumentColors`/`SyntaxColors`/`DiagramColors` 的 cpui 映射副本暂留 app 作适配层，M2b/M2c 切换场景消费时再收口。
 
@@ -348,3 +348,38 @@ M2 体量大（md_base 约 6k 行 + 其依赖的 preview 纯逻辑/主题/媒体
 - **app 适配/门面**：`md_base` 文件从 22 个缩至 7 个（`mod.rs`/`cache.rs`/`paint.rs`/`query.rs`/`types.rs`/`tests.rs`/`shadow_tests.rs`）；`cache.rs` 为 `LayoutCache` 包装 + `CpuiText`/`Host`（`MediaProvider`）/`Strings`（`Localizer`）适配器；`paint.rs` 映射核心 Item → cpui 画布（媒体句柄 `downcast` 还原 app `MathBox`/`DiagramLayout`/`ImageContent`）；`query.rs` 暂留 app 消费核心 `LaidDoc`（返回 `cpui::Rect`，M2c 再迁 `query/`）；W2/W3 覆盖层仅适配字段名/媒体句柄，调用面与行为不变；`reading_base/overlay.rs` 超 600 行拆出 `image_layer.rs`。
 - **证据**：`cargo tree -p aimio-markdown --depth 1` 仅 `icu_segmenter`/`markdown`/`unicode-segmentation`（无 cpui/aimio-app）；`aimio-markdown` 单测 52（含迁入 core 的 html parse/build 11 条测试）+ 集成 `semantic_normalize` 22 + `dependency_guard` 4（`render`/`typeset` 纳入禁读 `parse` AST 守卫）+ 新增 `typeset_flow` 3 条独立端口测试；`cargo test --workspace --locked` 全过（app lib 431，较 M2a 少 11 为 html parse/build 测试随实现迁核心）；三组双路径截图门禁 `base_matches_legacy_reading_screenshots`（0.34s）/`base_translation_matches_legacy_screenshots`（9.04s）/`base_thumbnail_matches_legacy_screenshot`（0.05s）通过、零可见差异；`md_base::shadow_tests::shadow_preview_vs_base_corpus` 0 mismatch；`probe_cache_performance_200kb_and_1mb`（复测）200KB steady 1.00ms/滚动 0.94ms、1MB steady 5.50ms/滚动 5.92ms（同量级）；fmt/clippy `-D warnings`/check-size/check-secrets 全绿。
 - **遗留/移交 M2c**：`Item → Scene`/`HitRegion`/`A11yNode`、`PaintBackend`/`Localizer` 场景出口、`query.rs` 迁核心、覆盖层切换、结构守卫完整版；TeX/Mermaid 引擎与图片解码核心化按 M3 媒体管线排期；`ReadingStyle`（cpui 字段）与 app `DocumentColors`/`SyntaxColors`/`DiagramColors` 映射副本留作过渡适配层，M2c 消费核心场景后收口。
+
+### M2c 实施方案（2026-12-21）
+
+- **核心 L4 场景出口（`scene/`）**：
+  - `DrawOp` 原语补齐并统一：`Text`/`Rect`（`RectOp { rect, fill, border, corners }`，`inside` 描边几何在生成时换算；`BorderSpec` 增 `round` 表达圆角端帽/连接）/`Circle`/`Vector`/`Icon`（`IconName` + `native` 区分语义矢量与原生图标）/`Image`/`Math`/`Diagram`/`Clip`；`ImageOp`/`MathOp`/`DiagramOp` 仅携带 `AssetId`。
+  - `Scene` 增资产表 `assets: Vec<MediaHandle>` 与 `asset(AssetId)`；`MediaHandle` 收口为场景资产表内部载体（`DrawOp`/`HitRegion` 不暴露句柄），M3 媒体管线再以 `MediaStore` 替换。
+  - `scene::build(laid, viewport, ui_state, localizer) -> Scene`：按旧绘制口径生成内容坐标 `ops`（含视口裁剪）、`hits: Vec<HitRegion>`（`Link`/`Task`/`Action`/`ImageLightbox`/`ScrollRegion`，交互项经 `a11y: Option<usize>` 关联无障碍节点）、`a11y: Vec<A11yNode>`（叶/标签/公式/图表/图片/控件，Task 与 Action 文案经 `Localizer`）。`HitPayload::Action` 携带 `ActionKind`/`BlockId`/复制载荷；`HitPayload::ScrollRegion` 携带 `BlockId`/`content_w`；`HitPayload::Link` 携带下划线样式；`HitPayload::ImageLightbox` 携带 `AssetId`/`alt`/`source`。
+  - `ActionKind` 归 `scene`（`typeset` 重导出保持调用面）。`Localizer` 端口增 `text_with(key, arg)`（任务切换无障碍文案）。
+- **核心查询（`query/`）**：命中/光标/选区矩形/选区文本/词与叶范围/链接与任务命中/块定位/交互块悬停/大纲 tops/跳转几何/命中区查询；几何用核心 `scene::{Point, Rect}`，测量经 `TextEngine`；`query` 纳入禁读 `parse` AST 守卫。
+- **app 适配与覆盖层切换**：
+  - `md_base/paint.rs` 变为 `PaintBackend` 适配器 `CpuiPaint`：按 `Scene.ops` 在 cpui 画布绘制非媒体原语，统一定位并绘制图片/GIF/SVG 元素（含静态缩略首帧、阴影/圆角裁剪；GIF 推进在适配器内），公式/图表经资产句柄还原 `MathBox`/`DiagramLayout` 绘制；`open_image_lightbox` 从场景资产打开 lightbox；不再由阅读覆盖层区分图片类型。
+  - `workspace/reading_base` 改消费 `Scene`：覆盖层用 `scene.hits`/`scene.a11y` 声明交互与无障碍控件，选区/拖选/词叶/复制/大纲定位改调核心 `query`；删除 app `md_base/query.rs` 与 `reading_base/image_layer.rs`，移除 app 侧查询/悬停几何实现。
+  - `gallery/thumb/base_render.rs` 改消费 `Scene` + `PaintBackend`（静态模式）与 `Scene.a11y`；`translate_base`/`render_document` 调用面保持兼容；`md_base` 仅剩缓存端口适配、场景生成门面与绘制适配器。
+- **结构守卫初版**：核心 `dependency_guard` 扩至 `query`；新增 app 侧源码守卫测试：阅读/缩略覆盖层不得再消费 `Item`/`MediaHandle` 或绘制图片，app 非旧预览区不得定义查询/排版几何函数，`md_base/query.rs` 删除。
+- **范围边界（M2c 不做）**：TeX/Mermaid 引擎与图片解码核心化、媒体请求登记迁 `Scene` 按 M3 媒体管线排期；旧 `preview` 冻结保留供双路径回退/W5 删除；`ReadingStyle`（cpui 适配）继续服务旧预览兼容。
+
+### M2c 落地记录（2026-12-21）
+
+- **核心 L4 `scene/`**：
+  - `DrawOp` 补齐 `Rect`（统一 fill/border/`Corners`；`BorderSpec` 增 `round`，`inside` 描边换算在核心生成时完成）/`Circle`/`Vector`/`Icon`（`IconName`+`native`）/`Image`/`Math`/`Diagram`/`Clip`；`ImageOp`/`MathOp`/`DiagramOp`/`HitPayload::ImageLightbox` 只携带 `AssetId`。
+  - `Scene` 增 `assets: Vec<MediaHandle>` 与 `Scene::asset(AssetId)`；`MediaHandle` 实现指针相等 `PartialEq/Eq`，收口为场景资产表内部载体（`DrawOp`/`HitRegion` 不暴露句柄）；`Scene.media_requests` 保留给 M3 媒体管线（远程需求仍由 app `LayoutCache::remote_wanted` 登记）。
+  - `scene/build.rs::build(laid, viewport, ui_state, localizer)`：按旧绘制裁剪口径输出内容坐标 `ops`（Text/Rect/Circle/Vector/Icon/Image/Math/Diagram），按 `VIEWPORT_OVERSCAN=240` 输出 `hits`（`Link` 带下划线样式、`Task` 带 scope/checked/start、`Action` 带 `ActionKind`/scope/复制载荷、`ImageLightbox` 带 asset/alt/source、`ScrollRegion` 带 scope/content_w；交互项以 `a11y: Option<usize>` 关联）与 `a11y`（叶/标签/公式/图表/图片 Label/Image、任务 Checkbox 经 `Localizer::text_with("preview-task-toggle", …)`、胶囊 Button 按 `UiState` 选键经 `Localizer::text`）。`ActionKind` 归 `scene`（`typeset::ActionKind` 重导出保持调用面）。
+  - `HitPayload` 改类型化载荷（去 `Eq` 以携带颜色/几何）；`Localizer` 增 `text_with(key, arg)` 默认实现。
+- **核心 `query/`**：`hit_test`/`caret_rect`/`selection_rects`/`text_selection_rects`/`selection_text`/`block_text`/`link_at`/`task_at`/`word_range`/`word_range_hit`/`leaf_range_hit`/`block_at`/`interactive_block_at`/`outline_tops`/`jump_geometry`/`hit_region_at`/`hit_is_control`；几何 `scene::Point/Rect`，测量经 `TextEngine`；`query` 纳入 `semantic_scene_and_ports_do_not_read_parse_ast` 守卫。
+- **app 适配/覆盖层切换**：
+  - `md_base/paint.rs` 改为 `PaintBackend` 适配器 `CpuiPaint` + `PaintConfig { width, height, offset, z, shadow, still, passive, gifs }`：`paint` 先在主画布绘制非媒体 `DrawOp`（文本基线/矩形/圆/矢量/图标/公式/图表，媒体经资产表 downcast `MathBox`/`DiagramLayout`），再按 `Scene.ops` 统一声明图片/GIF/SVG 元素（圆角裁剪/阴影/静态首帧/GIF 推进）；`open_image_lightbox` 从场景资产打开 lightbox；`a11y_role` 映射核心角色。删除 `preview/md_image/item_static.rs` 与 `reading_base/image_layer.rs`。
+  - `workspace/reading_base`：`render_document` 生成 `Scene` 后经 `CpuiPaint` 绘制；`overlay.rs` 消费 `Scene.hits/a11y` 声明滚动/交互/无障碍控件并转发链接/任务/胶囊/图片点击；选区高亮/拖选/词叶/复制/悬停块/大纲跳转改调核心 `query`；`reading_base/mod.rs` 的 app 查询函数全部移除；`gallery/thumb/base_render.rs` 改消费 `Scene` + `PaintBackend`（`still=true, passive=true`）+ `Scene.a11y`（Label/Image）；`translate_base`/`render_document` 调用面保持兼容；`md_base/query.rs` 删除，`md_base` 仅剩缓存端口适配/场景生成门面/绘制适配/类型重导出。
+- **结构守卫初版**：核心 `tests/dependency_guard.rs` AST 守卫加入 `query`；新增 app `tests/structure_guard.rs`（2 条）：`md_base/query.rs` 不得回潮、`md_base` 不得定义查询/排版几何函数、阅读/缩略覆盖层不得出现 `Item::`/`MediaHandle`/`downcast`/`ImageContent`/图片绘制调用与旧查询函数、必须调用 `md_base::scene` 与 `PaintBackend::paint`。
+- **测试与证据**：
+  - `cargo tree -p aimio-markdown --depth 1` 仍仅 `icu_segmenter`/`markdown`/`unicode-segmentation`（无 cpui/aimio-app）。
+  - 新增核心独立测试 `tests/scene_query_flow.rs` 3 条（Scene/DrawOp/HitRegion/A11yNode+资产表+Localizer 文案、模型↔光标/选区/词叶范围、大纲/估算跳转/交互块）；`aimio-markdown` 全量测试（单测+`semantic_normalize` 22+`dependency_guard` 4+`typeset_flow` 3+`scene_query_flow` 3+doctest 1）通过。
+  - `cargo test --workspace --locked --offline` 全过（app 库 431 + 新增 `structure_guard` 2；三组双路径截图门禁通过、既有差异边界不变：`base_matches_legacy_reading_screenshots`/`base_translation_matches_legacy_screenshots`/`base_thumbnail_matches_legacy_screenshot`；`base_badge_rows_flow_like_legacy` 与阅读交互/缩略点击测试全过；`shadow_preview_vs_base_corpus` 0 mismatch）。
+  - `probe_cache_performance_200kb_and_1mb`（单独复测）200KB steady 1.00ms/滚动 0.96ms；1MB steady 6.30ms/滚动 6.06ms（同量级，排版实现未改）。
+  - 门禁：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`scripts/check-size`、`scripts/check-secrets` 全绿。
+- **范围边界/移交**：TeX/Mermaid 引擎与图片解码核心化、`MediaRequest` 登记并入 `Scene` 按 M3 媒体管线排期；`ReadingStyle`（cpui 字段）继续服务旧预览回退路径，核心场景/绘制路径已只消费核心 `RenderStyle`/`Scene`；旧 `preview` 与 `richtext` 编辑页待 W5/M4 清理；图片空 alt 的无障碍名沿用 `Scene` 原名（SVG 空 alt 旧为 "SVG" 的差异留 M3 媒体分类统一）。

@@ -3,9 +3,22 @@
 //! 不依赖 cpui：app 的 `PaintBackend` 逐原语映射到 cpui 画布；M2 起由
 //! `LaidDoc + 视口 + UiState` 生成 `Scene`。
 
-use crate::semantic::image::{AssetId, MediaRequest};
+use crate::ports::MediaHandle;
+pub use crate::semantic::image::AssetId;
+use crate::semantic::image::MediaRequest;
 
 pub use crate::semantic::Align;
+pub mod build;
+pub use build::build;
+
+/// 块级操作命中类型（`Item::Action`/`HitPayload::Action` 与覆盖层交互状态共用）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ActionKind {
+    CodeWrap,
+    CodeCopy,
+    FrontmatterToggle,
+    TableCopy,
+}
 
 /// 逻辑像素坐标。
 pub type Scalar = f32;
@@ -226,9 +239,15 @@ pub enum IconName {
 pub enum DrawOp {
     Text(TextOp),
     Rect(RectOp),
-    Image(ImageOp),
+    Circle(CircleOp),
     Vector(VectorOp),
     Icon(IconOp),
+    /// 已就绪图片（位图/GIF/SVG 由 `PaintBackend` 按资产统一绘制）。
+    Image(ImageOp),
+    /// 公式盒（`asset` 指向 `MathBox`，`x`/`baseline` 为内容坐标）。
+    Math(MathOp),
+    /// Mermaid 图表（`asset` 指向图表布局，`rect` 为内容坐标）。
+    Diagram(DiagramOp),
     /// 带裁剪矩形的嵌套绘制组。
     Clip {
         rect: Rect,
@@ -250,15 +269,26 @@ pub struct TextOp {
 pub struct BorderSpec {
     pub color: Color,
     pub width: f32,
+    /// 圆头/圆角连接（复选对勾、键帽描边；默认方帽/尖角）。
+    pub round: bool,
 }
 
-/// 填充/圆角/描边矩形（圆角矩形、分隔线、卡片背景共用）。
+/// 填充/圆角/描边矩形（圆角底色、分隔线、边框共用）；四角圆角与单半径统一表达。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RectOp {
     pub rect: Rect,
     pub fill: Option<Color>,
     pub border: Option<BorderSpec>,
+    pub corners: Corners,
+}
+
+/// 空心圆（列表圆点）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CircleOp {
+    pub center: Point,
     pub radius: f32,
+    pub width: f32,
+    pub color: Color,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -267,6 +297,20 @@ pub struct ImageOp {
     pub asset: AssetId,
     pub radius: f32,
     pub clip: Option<Rect>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MathOp {
+    pub asset: AssetId,
+    pub x: f32,
+    pub baseline: f32,
+    pub rect: Rect,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DiagramOp {
+    pub asset: AssetId,
+    pub rect: Rect,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -288,22 +332,35 @@ pub struct VectorOp {
 #[derive(Clone, Debug, PartialEq)]
 pub struct IconOp {
     pub rect: Rect,
-    pub name: String,
+    pub name: IconName,
     pub color: Color,
+    /// 原生界面图标（适配器 `icon` 绘制）；否则语义矢量图标（应用图标路径）。
+    pub native: bool,
 }
 
-/// 命中区：矩形 + 类型化载荷（覆盖层只转发动作，不判语法）。
+/// 命中区：矩形 + 类型化载荷 + 关联无障碍节点索引（覆盖层只转发动作，不判语法）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct HitRegion {
     pub rect: Rect,
     pub payload: HitPayload,
+    /// `Scene.a11y` 中对应无障碍节点（交互控件用同一节点输出 Role/名称）。
+    pub a11y: Option<usize>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LinkUnderline {
+    /// 相对命中区顶部的下划线偏移。
+    pub offset_y: f32,
+    pub thickness: f32,
+    pub color: Color,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub enum HitPayload {
     Link {
         url: String,
         title: Option<String>,
+        underline: Option<LinkUnderline>,
     },
     Footnote {
         identifier: String,
@@ -312,16 +369,22 @@ pub enum HitPayload {
     Task {
         scope: u64,
         checked: bool,
+        start: Option<usize>,
     },
     ImageLightbox {
-        source: String,
+        asset: AssetId,
+        alt: String,
+        source: Option<std::path::PathBuf>,
     },
-    CodeCopy,
-    CodeToggle,
-    TableCopy,
-    FrontmatterToggle,
+    Action {
+        kind: ActionKind,
+        scope: u64,
+        payload: String,
+    },
     ScrollRegion {
         axis: ScrollAxis,
+        scope: u64,
+        content_w: f32,
     },
     MediaRetry {
         source: String,
@@ -358,12 +421,22 @@ pub struct A11yNode {
 }
 
 /// 唯一面向 UI 的输出场景（核心 `DrawOp` 描述块外观；覆盖层只画自己的叠加物）。
+///
+/// `assets` 为本场景引用的媒体资产表（`DrawOp` 只携带 `AssetId`，由适配器按需解释）。
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Scene {
     pub ops: Vec<DrawOp>,
     pub hits: Vec<HitRegion>,
     pub a11y: Vec<A11yNode>,
     pub media_requests: Vec<MediaRequest>,
+    pub assets: Vec<MediaHandle>,
+}
+
+impl Scene {
+    /// 场景内资产句柄（`AssetId` 即 `assets` 索引）。
+    pub fn asset(&self, id: AssetId) -> Option<&MediaHandle> {
+        self.assets.get(id.0 as usize)
+    }
 }
 
 #[cfg(test)]

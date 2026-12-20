@@ -15,7 +15,7 @@ aimio (exe 薄壳,产物 aimio-md.exe)
                 ├─ aimio-markdown    Markdown 总后端(Phase-12/ADR-0015;零 UI):
                 │    parse (AST/偏移/大纲) · document (富文档/往返/编辑事务)
                 │    · semantic (L1 语义归一) · render (L2 规格/调色板/高亮)
-                │    · typeset (L3 唯一行内/块流排版与缓存) · scene/ports (场景类型/端口)
+                │    · typeset (L3 唯一行内/块流排版与缓存) · scene/query (L4 场景生成/查询) · ports
                 ├─ aimio-md          迁移期门面 → 重导出 aimio-markdown::parse
                 ├─ aimio-richtext    迁移期门面 → 重导出 aimio-markdown::document
                 ├─ aimio-translate   切分/哈希键/失效计划/缓存/provider/免费源/视图导出(网络)
@@ -26,8 +26,8 @@ xtask ── aimio-md(门面) / aimio-translate(纯逻辑,无 UI)
 ```
 
 红线:cpui 只在 `aimio-app`;网络只在 `aimio-translate` / `aimio-update`;禁 tokio;
-`xtask`/`scripts` 不碰 UI;`aimio-markdown` 零 cpui/零 app,`semantic`~`scene`/`render`/`typeset` 不直接读 `parse` AST
-(Phase-12 起有依赖守卫测试)。
+`xtask`/`scripts` 不碰 UI;`aimio-markdown` 零 cpui/零 app,`semantic`~`scene`/`query`/`render`/`typeset` 不直接读 `parse` AST
+(Phase-12 起有核心 `dependency_guard` 与 app `structure_guard` 测试)。
 
 ## GPUI → cpui 关键映射
 

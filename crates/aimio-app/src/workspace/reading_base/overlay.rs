@@ -1,26 +1,54 @@
-//! 阅读页基座覆盖层：图片层 / 无障碍 Label / 链接·任务·胶囊命中 / 选区高亮与选择交互（Phase-12 W2）。
+//! 阅读页基座覆盖层（Phase-12 M2c）：消费核心 `Scene`（`hits`/`a11y`）与 `query`。
+//!
+//! 选区高亮 / 滚动代理 / 无障碍节点 / 链接·任务·胶囊·图片点击 / 选择交互；
+//! 块外观绘制与图片/GIF/SVG 元素全部由 `md_base::CpuiPaint`（`PaintBackend`）完成。
 
-use aimio_i18n::t;
+use crate::md_base::{self, CpuiText, LaidDoc};
+use aimio_markdown::query;
+use aimio_markdown::scene::{
+    A11yNode, A11yRole, ActionKind, HitPayload, Point, Rect as CoreRect, Scene,
+};
 use aimio_richtext::BlockId;
 use cpui::accesskit::Role;
-use cpui::{CursorIcon, Key, Rect, Sizing, Ui};
+use cpui::{CursorIcon, Key, Rect, Ui};
 
-use crate::md_base::{self, Item, LaidDoc};
-use crate::preview::document_theme::to_cpui;
 use crate::preview::lightbox::Lightbox;
-use crate::preview::md_image::ImageContent;
-use crate::preview::md_image::gif::GifPlayer;
 use crate::preview::md_view::{LinkClick, click_link};
 
-use super::image_layer::draw_image;
-use super::{
-    COPY_FEEDBACK, OVERLAY_MARGIN, ReadingBase, Selection, leaf_range_hit, word_range_hit,
-};
+use super::{COPY_FEEDBACK, ReadingBase, Selection};
+
+fn cpui_rect(rect: &CoreRect) -> Rect {
+    Rect::new(rect.x, rect.y, rect.width, rect.height)
+}
+
+fn declare_a11y(ui: &mut Ui<'_>, node: &A11yNode, page_top: f32) {
+    let rect = node.rect;
+    let w = rect.width.max(1.0);
+    let h = rect.height.max(1.0);
+    let role = md_base::a11y_role(node.role);
+    let label = node.name.as_str();
+    ui.column()
+        .absolute()
+        .left(rect.x)
+        .top(page_top + rect.y)
+        .children(|ui| {
+            let canvas = ui.canvas(w, h).pointer_events_none().aria_role(role);
+            match node.role {
+                A11yRole::Label => {
+                    canvas.aria_value(label).paint(|_| {});
+                }
+                _ => {
+                    canvas.aria_label(label).paint(|_| {});
+                }
+            }
+        });
+}
 
 /// 叠加层与输入处理：返回本帧触发的链接/任务动作。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn layers(
     ui: &mut Ui<'_>,
+    scene: &Scene,
     laid: &LaidDoc,
     fonts: &cpui::FontSystem,
     state: &mut ReadingBase,
@@ -31,29 +59,19 @@ pub(super) fn layers(
     canvas_rect: Rect,
     canvas_response: &cpui::Response,
     scroll_view: (f32, f32),
-    style: &crate::preview::document_theme::ReadingStyle,
     lightbox: &mut Lightbox,
-    gifs: &mut GifPlayer,
 ) -> Option<LinkClick> {
-    let z = style.typo.body.size / 16.0;
-    let visible: Vec<usize> = (0..laid.blocks.len())
-        .filter(|&index| {
-            let top = laid.tops[index];
-            top + laid.blocks[index].height >= viewport.0 - OVERLAY_MARGIN
-                && top <= viewport.1 + OVERLAY_MARGIN
-        })
-        .collect();
-    let now = ui.elapsed();
+    let engine = CpuiText(fonts);
     let mut link_action: Option<LinkClick> = None;
-    let previous_hover = std::mem::take(&mut state.action_hover);
+
     // 选区高亮（内容坐标；半透明覆盖）。
     if let Some(selection) = state.selection.clone() {
-        let rects =
-            md_base::query::text_selection_rects(laid, fonts, selection.anchor, selection.caret);
+        let rects = query::text_selection_rects(laid, &engine, selection.anchor, selection.caret);
         let color = ui.theme().selection;
         let highlight: Vec<Rect> = rects
             .into_iter()
-            .filter(|r| r.y + r.h >= viewport.0 && r.y <= viewport.1)
+            .filter(|r| r.y + r.height >= viewport.0 && r.y <= viewport.1)
+            .map(|r| cpui_rect(&r))
             .collect();
         if !highlight.is_empty() {
             ui.column()
@@ -74,59 +92,26 @@ pub(super) fn layers(
         }
     }
 
-    // 图片层（按基座给出的矩形叠加位图/GIF/SVG，不重算尺寸）。
-    for &index in &visible {
-        let block = &laid.blocks[index];
-        let top = page_top + laid.tops[index];
-        for item in &block.items {
-            if let Item::Image {
-                content,
-                rect,
-                radius,
-                alt,
-                source,
-            } = item
-            {
-                let Some(content) = content.downcast::<ImageContent>() else {
-                    continue;
-                };
-                draw_image(
-                    ui,
-                    &content,
-                    alt,
-                    rect.x,
-                    top + rect.y,
-                    rect.width,
-                    rect.height,
-                    *radius,
-                    style.colors.image_shadow,
-                    z,
-                    source.clone(),
-                    lightbox,
-                    gifs,
-                );
-            }
-        }
-    }
-
     // 横向滚动代理（宽表 / 不折行代码）：手势与滚动条走 cpui scroll，偏移驱动基座重排裁剪。
     let reset_scroll = state.scroll_reset;
-    for &index in &visible {
-        let block = &laid.blocks[index];
-        let top = page_top + laid.tops[index];
-        for region in &block.scrolls {
+    for hit in &scene.hits {
+        if let HitPayload::ScrollRegion {
+            scope, content_w, ..
+        } = &hit.payload
+        {
+            let r = hit.rect;
             let (_, response) = ui
                 .scroll()
                 .flex_row()
                 .absolute()
-                .left(region.rect.x)
-                .top(top + region.rect.y)
-                .w(region.rect.width.max(1.0))
-                .h(region.rect.height.max(1.0))
+                .left(r.x)
+                .top(page_top + r.y)
+                .w(r.width.max(1.0))
+                .h(r.height.max(1.0))
                 .children_with_response(|ui| {
                     ui.column()
-                        .w(region.content_w.max(region.rect.width + 1.0))
-                        .h(region.rect.height.max(1.0))
+                        .w(content_w.max(r.width + 1.0))
+                        .h(r.height.max(1.0))
                         .children(|_| {});
                 });
             if reset_scroll {
@@ -138,8 +123,8 @@ pub(super) fn layers(
                 ui.scroll_metrics(&response).map_or(0.0, |m| m.offset)
             };
             let next = offset.round() as i32;
-            if state.scroll_x.get(&block.id).copied().unwrap_or(0) != next {
-                state.scroll_x.insert(block.id, next);
+            if state.scroll_x.get(scope).copied().unwrap_or(0) != next {
+                state.scroll_x.insert(*scope, next);
                 ui.request_repaint();
             }
         }
@@ -148,252 +133,169 @@ pub(super) fn layers(
         state.scroll_reset = false;
     }
 
-    // 无障碍 Label（按基座文本叶；透明、不拦指针）。
-    for &index in &visible {
-        let block = &laid.blocks[index];
-        let top = page_top + laid.tops[index];
-        for leaf in &block.leaves {
-            let rect = leaf.rect;
-            if rect.width <= 0.5 || rect.height <= 0.5 {
-                continue;
-            }
-            ui.column()
-                .absolute()
-                .left(rect.x)
-                .top(top + rect.y)
-                .w(rect.width.max(1.0))
-                .h(rect.height.max(1.0))
-                .children(|ui| {
-                    ui.canvas(Sizing::FILL, Sizing::FILL)
-                        .pointer_events_none()
-                        .aria_role(Role::Label)
-                        .aria_value(leaf.text.as_str())
-                        .paint(|_| {});
-                });
+    // 非交互无障碍节点（叶文本 Label / 公式·图表·图片 Image 等）。
+    for (index, node) in scene.a11y.iter().enumerate() {
+        if scene.hits.iter().any(|hit| hit.a11y == Some(index)) {
+            continue;
         }
+        declare_a11y(ui, node, page_top);
     }
 
-    // 链接热点 + 任务勾选 + 块级操作胶囊（透明可访问元素）。
-    for &index in &visible {
-        let block = &laid.blocks[index];
-        let top = page_top + laid.tops[index];
-        for item in &block.items {
-            match item {
-                Item::Link {
-                    rect,
-                    url,
-                    label,
-                    underline_y,
-                    thickness,
-                    color,
-                } => {
-                    let mut activated = false;
-                    ui.column()
-                        .absolute()
-                        .left(rect.x)
-                        .top(top + rect.y)
-                        .children(|ui| {
-                            let width = rect.width.max(1.0);
-                            let hot = ui
-                                .canvas(width, rect.height.max(1.0))
-                                .keys(&[Key::Enter, Key::Space])
-                                .aria_role(Role::Link)
-                                .aria_label(label.as_str())
-                                .paint(move |p| {
-                                    let response = p.response();
-                                    if response.hovered() || response.focused() {
-                                        p.rect(
-                                            Rect::new(0.0, *underline_y, width, *thickness),
-                                            to_cpui(*color),
-                                        );
-                                    }
-                                });
-                            if hot.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            if hot.clicked()
-                                || ui.key_pressed_on(&hot, Key::Enter)
-                                || ui.key_pressed_on(&hot, Key::Space)
-                            {
-                                activated = true;
-                            }
-                        });
-                    if activated {
-                        click_link(url, &mut link_action);
-                    }
-                }
-                Item::Task {
-                    rect,
-                    start: Some(start),
-                    label,
-                    ..
-                } => {
-                    let text = t!("preview-task-toggle", text = label.as_str()).to_string();
-                    let mut toggled = false;
-                    ui.column()
-                        .absolute()
-                        .left(rect.x)
-                        .top(top + rect.y)
-                        .children(|ui| {
-                            let hit = ui
-                                .canvas(rect.width.max(1.0), rect.height.max(1.0))
-                                .keys(&[Key::Enter, Key::Space])
-                                .aria_role(Role::CheckBox)
-                                .aria_label(text.as_str())
-                                .paint(|_| {});
-                            if hit.hovered() {
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            if hit.clicked()
-                                || ui.key_pressed_on(&hit, Key::Enter)
-                                || ui.key_pressed_on(&hit, Key::Space)
-                            {
-                                toggled = true;
-                            }
-                        });
-                    if toggled && link_action.is_none() {
-                        link_action = Some(LinkClick::Task { start: *start });
-                    }
-                }
-                Item::Math { rect, label, .. } => {
-                    ui.column()
-                        .absolute()
-                        .left(rect.x)
-                        .top(top + rect.y)
-                        .children(|ui| {
-                            ui.canvas(rect.width.max(1.0), rect.height.max(1.0))
-                                .pointer_events_none()
-                                .aria_role(Role::Image)
-                                .aria_label(label.as_str())
-                                .paint(|_| {});
-                        });
-                }
-                Item::A11yImage { rect, label } => {
-                    ui.column()
-                        .absolute()
-                        .left(rect.x)
-                        .top(top + rect.y)
-                        .children(|ui| {
-                            ui.canvas(rect.width.max(1.0), rect.height.max(1.0))
-                                .pointer_events_none()
-                                .aria_role(Role::Image)
-                                .aria_label(label.as_str())
-                                .paint(|_| {});
-                        });
-                }
-                Item::Mermaid {
-                    layout,
-                    x,
-                    y,
-                    label,
-                } => {
-                    let (w, h) = (layout.width, layout.height);
-                    ui.column()
-                        .absolute()
-                        .left(*x)
-                        .top(top + *y)
-                        .children(|ui| {
-                            ui.canvas(w.max(1.0), h.max(1.0))
-                                .pointer_events_none()
-                                .aria_role(Role::Image)
-                                .aria_label(label.as_str())
-                                .paint(|_| {});
-                        });
-                }
-                Item::Label { rect, text } => {
-                    ui.column()
-                        .absolute()
-                        .left(rect.x)
-                        .top(top + rect.y)
-                        .children(|ui| {
-                            ui.canvas(rect.width.max(1.0), rect.height.max(1.0))
-                                .pointer_events_none()
-                                .aria_role(Role::Label)
-                                .aria_value(text.as_str())
-                                .paint(|_| {});
-                        });
-                }
-                Item::Action {
-                    kind,
-                    rect,
-                    payload,
-                } => {
-                    let opened = state.frontmatter_open.contains(&block.id);
-                    let unwrapped = state.unwrapped.contains(&block.id);
-                    let copied = state.copied.contains_key(&block.id);
-                    let label = match kind {
-                        md_base::ActionKind::CodeWrap => if unwrapped {
-                            t!("preview-code-wrap")
-                        } else {
-                            t!("preview-code-scroll")
-                        }
-                        .to_string(),
-                        md_base::ActionKind::CodeCopy => if copied {
-                            t!("preview-code-copied")
-                        } else {
-                            t!("preview-code-copy")
-                        }
-                        .to_string(),
-                        md_base::ActionKind::TableCopy => if copied {
-                            t!("preview-table-copied")
-                        } else {
-                            t!("preview-table-copy")
-                        }
-                        .to_string(),
-                        md_base::ActionKind::FrontmatterToggle => if opened {
-                            t!("richtext-frontmatter-fold")
-                        } else {
-                            t!("richtext-frontmatter-expand")
-                        }
-                        .to_string(),
-                    };
-                    let mut clicked = false;
-                    ui.column()
-                        .absolute()
-                        .left(rect.x)
-                        .top(top + rect.y)
-                        .children(|ui| {
-                            let button = ui
-                                .canvas(rect.width.max(1.0), rect.height.max(1.0))
-                                .keys(&[Key::Enter, Key::Space])
-                                .aria_role(Role::Button)
-                                .aria_label(label.as_str())
-                                .paint(|_| {});
-                            if button.hovered() {
-                                state.action_hover = Some((block.id, *kind));
-                                ui.set_cursor(CursorIcon::Pointer);
-                            }
-                            if button.clicked()
-                                || ui.key_pressed_on(&button, Key::Enter)
-                                || ui.key_pressed_on(&button, Key::Space)
-                            {
-                                clicked = true;
-                            }
-                        });
-                    if clicked {
-                        use md_base::ActionKind;
-                        match kind {
-                            ActionKind::CodeWrap => {
-                                if !state.unwrapped.remove(&block.id) {
-                                    state.unwrapped.insert(block.id);
+    // 交互命中区：链接 / 任务 / 块级操作胶囊 / 图片 lightbox。
+    let now = ui.elapsed();
+    let previous_hover = std::mem::take(&mut state.action_hover);
+    for hit in &scene.hits {
+        let rect = hit.rect;
+        if matches!(hit.payload, HitPayload::ScrollRegion { .. }) {
+            continue;
+        }
+        let a11y = hit.a11y.and_then(|index| scene.a11y.get(index));
+        let name = a11y.map(|node| node.name.as_str()).unwrap_or_default();
+        let role = a11y
+            .map(|node| md_base::a11y_role(node.role))
+            .unwrap_or(Role::Button);
+        match &hit.payload {
+            HitPayload::Link { url, underline, .. } => {
+                let underline = *underline;
+                let mut activated = false;
+                ui.column()
+                    .absolute()
+                    .left(rect.x)
+                    .top(page_top + rect.y)
+                    .children(|ui| {
+                        let w = rect.width.max(1.0);
+                        let hot = ui
+                            .canvas(w, rect.height.max(1.0))
+                            .keys(&[Key::Enter, Key::Space])
+                            .aria_role(role)
+                            .aria_label(name)
+                            .paint(move |p| {
+                                let response = p.response();
+                                if (response.hovered() || response.focused())
+                                    && let Some(line) = underline
+                                {
+                                    p.rect(
+                                        Rect::new(0.0, line.offset_y, w, line.thickness),
+                                        crate::preview::document_theme::to_cpui(line.color),
+                                    );
                                 }
-                            }
-                            ActionKind::CodeCopy | ActionKind::TableCopy => {
-                                ui.copy_text(payload.clone());
-                                state.copied.insert(block.id, now + COPY_FEEDBACK);
-                                ui.request_repaint_after(COPY_FEEDBACK);
-                            }
-                            ActionKind::FrontmatterToggle => {
-                                if !state.frontmatter_open.remove(&block.id) {
-                                    state.frontmatter_open.insert(block.id);
-                                }
-                            }
+                            });
+                        if hot.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
                         }
-                        ui.request_repaint();
-                    }
+                        if hot.clicked()
+                            || ui.key_pressed_on(&hot, Key::Enter)
+                            || ui.key_pressed_on(&hot, Key::Space)
+                        {
+                            activated = true;
+                        }
+                    });
+                if activated {
+                    click_link(url, &mut link_action);
                 }
-                _ => {}
             }
+            HitPayload::Task {
+                start: Some(start), ..
+            } => {
+                let mut toggled = false;
+                ui.column()
+                    .absolute()
+                    .left(rect.x)
+                    .top(page_top + rect.y)
+                    .children(|ui| {
+                        let hit = ui
+                            .canvas(rect.width.max(1.0), rect.height.max(1.0))
+                            .keys(&[Key::Enter, Key::Space])
+                            .aria_role(role)
+                            .aria_label(name)
+                            .paint(|_| {});
+                        if hit.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if hit.clicked()
+                            || ui.key_pressed_on(&hit, Key::Enter)
+                            || ui.key_pressed_on(&hit, Key::Space)
+                        {
+                            toggled = true;
+                        }
+                    });
+                if toggled && link_action.is_none() {
+                    link_action = Some(LinkClick::Task { start: *start });
+                }
+            }
+            HitPayload::Action {
+                kind,
+                scope,
+                payload,
+            } => {
+                let mut clicked = false;
+                ui.column()
+                    .absolute()
+                    .left(rect.x)
+                    .top(page_top + rect.y)
+                    .children(|ui| {
+                        let button = ui
+                            .canvas(rect.width.max(1.0), rect.height.max(1.0))
+                            .keys(&[Key::Enter, Key::Space])
+                            .aria_role(role)
+                            .aria_label(name)
+                            .paint(|_| {});
+                        if button.hovered() {
+                            state.action_hover = Some((*scope, *kind));
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if button.clicked()
+                            || ui.key_pressed_on(&button, Key::Enter)
+                            || ui.key_pressed_on(&button, Key::Space)
+                        {
+                            clicked = true;
+                        }
+                    });
+                if clicked {
+                    match kind {
+                        ActionKind::CodeWrap => {
+                            if !state.unwrapped.remove(scope) {
+                                state.unwrapped.insert(*scope);
+                            }
+                        }
+                        ActionKind::CodeCopy | ActionKind::TableCopy => {
+                            ui.copy_text(payload.clone());
+                            state.copied.insert(*scope, now + COPY_FEEDBACK);
+                            ui.request_repaint_after(COPY_FEEDBACK);
+                        }
+                        ActionKind::FrontmatterToggle => {
+                            if !state.frontmatter_open.remove(scope) {
+                                state.frontmatter_open.insert(*scope);
+                            }
+                        }
+                    }
+                    ui.request_repaint();
+                }
+            }
+            HitPayload::ImageLightbox { asset, alt, source } => {
+                let mut clicked = false;
+                ui.column()
+                    .absolute()
+                    .left(rect.x)
+                    .top(page_top + rect.y)
+                    .children(|ui| {
+                        let image = ui
+                            .canvas(rect.width.max(1.0), rect.height.max(1.0))
+                            .aria_role(role)
+                            .aria_label(name)
+                            .paint(|_| {});
+                        if image.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if image.clicked() {
+                            clicked = true;
+                        }
+                    });
+                if clicked {
+                    md_base::open_image_lightbox(scene, *asset, alt, source.clone(), lightbox);
+                }
+            }
+            _ => {}
         }
     }
     if state.action_hover != previous_hover {
@@ -420,22 +322,17 @@ pub(super) fn layers(
     });
     let local = pointer.map(|(px, py)| (px - canvas_rect.x, py - canvas_rect.y));
     let hit_at = |local: (f32, f32)| -> Option<(BlockId, usize)> {
-        let hit = md_base::query::hit_test(laid, fonts, local)?;
+        let hit = query::hit_test(laid, &engine, Point::new(local.0, local.1))?;
         let id = laid.blocks.get(hit.block)?.id;
         let offset = hit.text_offset.unwrap_or(0);
         Some((id, offset))
     };
     let on_control = local.is_some_and(|(x, y)| {
-        let point = (x, y);
-        md_base::query::link_at(laid, point).is_some()
-            || md_base::query::task_at(laid, point).is_some()
-            || laid.blocks.iter().enumerate().any(|(index, block)| {
-                let top = laid.tops[index];
-                block.items.iter().any(|item| {
-                    matches!(item, Item::Action { rect, .. }
-                        if Rect::new(rect.x, top + rect.y, rect.width, rect.height).contains(point.0, point.1))
-                })
-            })
+        let point = Point::new(x, y);
+        scene
+            .hits
+            .iter()
+            .any(|hit| query::hit_is_control(hit) && hit.rect.contains(point))
     });
 
     if pressed
@@ -473,9 +370,9 @@ pub(super) fn layers(
     {
         let count = canvas_response.clicks();
         let range = if count >= 3 {
-            leaf_range_hit(laid, at)
+            query::leaf_range_hit(laid, at)
         } else if count == 2 {
-            word_range_hit(laid, at)
+            query::word_range_hit(laid, at)
         } else {
             None
         };
@@ -493,7 +390,7 @@ pub(super) fn layers(
         && !on_control
         && let Some(local) = local
         && let Some(at) = hit_at(local)
-        && let Some((id, start, end)) = leaf_range_hit(laid, at)
+        && let Some((id, start, end)) = query::leaf_range_hit(laid, at)
     {
         state.selection = Some(Selection {
             anchor: (id, start),
@@ -503,7 +400,7 @@ pub(super) fn layers(
         ui.request_repaint();
     }
     if copy_key && let Some(selection) = state.selection.as_ref() {
-        let text = md_base::query::selection_text(laid, selection.anchor, selection.caret);
+        let text = query::selection_text(laid, selection.anchor, selection.caret);
         if !text.is_empty() {
             ui.copy_text(text);
         }

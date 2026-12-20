@@ -1,14 +1,11 @@
-//! 统一 Markdown 排版基座（Phase-12 M2b：薄门面）。
-//!
-//! 唯一排版核心（InlineFlow/BlockFlow/各块族/缓存/查询数据）已迁 `aimio_markdown::typeset`；
-//! 本模块只保留 app 适配层：`LayoutCache` 端口适配（cpui 文本测量 / 媒体缓存解码 / 文案）、
-//! cpui 画布绘制映射与查询（M2c 收口为 Scene/核心查询）；W2/W3 覆盖层调用面不变。
+//! 统一 Markdown 排版基座门面（Phase-12 M2c）：核心负责 L3 排版与 L4 `Scene`/查询；
+//! 本模块只保留 app 适配层：`LayoutCache` 端口适配、`PaintBackend`（cpui 画布/媒体元素）、
+//! 本地化端口与类型重导出；覆盖层消费核心 `Scene`/`query`。
 
 #![allow(dead_code, unused_imports)]
 
 mod cache;
 mod paint;
-pub(crate) mod query;
 #[cfg(test)]
 mod shadow_tests;
 #[cfg(test)]
@@ -20,8 +17,8 @@ pub(crate) use aimio_markdown::typeset::{
     ActionKind, DisplayKey, DisplayOptions, Item, LaidDoc, UiState, row_spacing,
 };
 
-pub(crate) use cache::LayoutCache;
-pub(crate) use paint::paint_doc;
+pub(crate) use cache::{CpuiText, LayoutCache, build_scene as scene, render_style};
+pub(crate) use paint::{CpuiPaint, PaintConfig, a11y_role, open_image_lightbox, paint_ops};
 
 use crate::preview::document_theme::ReadingStyle;
 

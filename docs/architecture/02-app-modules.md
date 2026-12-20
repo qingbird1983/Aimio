@@ -9,7 +9,7 @@
 ## 定位与职责
 
 `aimio-app` 是全仓唯一接触 cpui 的 crate，只做窗口、组件组装与界面编排；逻辑行为在零 UI 依赖的逻辑 crate
-（Phase-12 M1/M2a/M2b 起 Markdown 后端总 crate `aimio-markdown`（`parse`/`document`/`semantic`/`render`/`typeset`/`scene`/`ports`），旧
+（Phase-12 M1/M2a/M2b/M2c 起 Markdown 后端总 crate `aimio-markdown`（`parse`/`document`/`semantic`/`render`/`typeset`/`scene`/`query`/`ports`），旧
 `aimio-md` / `aimio-richtext` 为迁移期重导出门面；另 `aimio-translate` / `aimio-config` / `aimio-i18n` / `aimio-update`）。
 
 本篇规定 **crate 内部**的目录分区与新增文件落位规则，解决 54 个 `.rs` 平铺在 `src/` 下、
@@ -101,7 +101,7 @@ crates/aimio-app/src/
 │   │   └── paint.rs · tree.rs  截断文本/折叠箭头原语 · `ui.list`+canvas 行/命中/菜单
 │   ├── document.rs · document_trail.rs · links.rs  文档状态/打开/切换/未保存事务 · 面包屑链（零 UI） · 任务/锚点/相对文档动作
 │   ├── outline.rs · panes.rs · status_bar.rs  目录面板 · 正文区容器 · 阅读状态栏
-├── md_base/                统一 Markdown 排版基座（Phase-12 / ADR-0014）：唯一权威——RichDoc→LaidDoc/LaidBlock/Item、几何查询、绘制、块级缓存；W0 为垂直切片，W1 起阅读/翻译/编辑/缩略图接入；模式层禁止自算排版
+├── md_base/                Phase-12 统一 Markdown 基座门面（M2c 后薄适配）：核心负责 RichDoc→Scene/DrawOp/HitRegion/A11yNode 与查询；此处仅 LayoutCache 端口适配（cpui 测量/媒体/文案）、PaintBackend（CpuiPaint：cpui 画布+图片/GIF/SVG 元素）、本地化门面与类型重导出；阅读/缩略/译文覆盖层消费核心 Scene/query；模式层禁止自算排版
 ├── preview/                渲染演化区：块分发 + 各环节（Phase-3 W0 起；Phase-12 逐步迁入 md_base 并退役）
 │   ├── mod.rs
 │   ├── md_view.rs          块分发器 + 通用块布局（段落/标题/引用/链接/脚注/HTML align 传播；W3 拆出 md_list.rs 任务框、W4 拆出 callout.rs Callout）
@@ -270,7 +270,7 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
 
 ## 与其他模块的关系
 
-- 依赖：`aimio-markdown`（Phase-12 总后端：`parse`/`document`/`semantic`/`render`/`typeset` 已迁入，`scene`/`ports` 已用；app `md_base` 仅余端口适配/绘制映射/暂留查询；旧 `aimio-md`/`aimio-richtext` 为迁移期门面）、`aimio-translate`（切分/缓存/provider）、`aimio-config`（配置）、界面文案（`.ftl`）与 cpui；cpui 只在本 crate。
+- 依赖：`aimio-markdown`（Phase-12 总后端：`parse`/`document`/`semantic`/`render`/`typeset`/`scene`/`query` 已迁入；app `md_base` 仅余端口适配/场景生成门面/绘制适配；旧 `aimio-md`/`aimio-richtext` 为迁移期门面）、`aimio-translate`（切分/缓存/provider）、`aimio-config`（配置）、界面文案（`.ftl`）与 cpui；cpui 只在本 crate。
 - 新 crate 边界：Phase-12 ADR-0015/0016 起允许独立逻辑 crate 收拢后端（`aimio-markdown` 已落；app 内其它纯逻辑按 `docs/design/specs/phase-12/03-app-backend-extraction-inventory.md` 排期分批下沉）。
 
 ## 风险与待决

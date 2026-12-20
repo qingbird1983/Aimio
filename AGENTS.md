@@ -41,7 +41,7 @@
 |---|---|
 | `aimio-md/`:Windows 可执行入口(薄壳)、图标/版本资源 | [docs/architecture/overview.md](docs/architecture/overview.md) |
 | `crates/aimio-app/`:UI 层(cpui 窗口/侧栏/宫格/预览/所见即所得编辑页/译文/设置/菜单/快捷键) | [crates/aimio-app/AGENTS.md](crates/aimio-app/AGENTS.md) |
-| `crates/aimio-markdown/`:Markdown 总后端(`parse` 解析/`document` 富文档与编辑事务/`semantic` L1 语义归一/`render` L2 排版规格·调色板·高亮/`typeset` L3 唯一行内·块流排版与缓存/`scene` 场景类型/`ports` 端口) | [crates/aimio-markdown/README.md](crates/aimio-markdown/README.md) |
+| `crates/aimio-markdown/`:Markdown 总后端(`parse` 解析/`document` 富文档与编辑事务/`semantic` L1 语义归一/`render` L2 排版规格·调色板·高亮/`typeset` L3 唯一行内·块流排版与缓存/`scene` L4 场景生成(DrawOp/HitRegion/A11yNode)/`query` 命中·选区·锚点查询/`ports` 端口) | [crates/aimio-markdown/README.md](crates/aimio-markdown/README.md) |
 | `crates/aimio-md/`:迁移期门面(重导出 `aimio-markdown::parse`) | [crates/aimio-md/README.md](crates/aimio-md/README.md) |
 | `crates/aimio-richtext/`:迁移期门面(重导出 `aimio-markdown::document`) | [crates/aimio-richtext/README.md](crates/aimio-richtext/README.md) |
 | `crates/aimio-translate/`:块切分、哈希缓存、LLM/免费翻译源 | [crates/aimio-translate/README.md](crates/aimio-translate/README.md) |
@@ -57,7 +57,7 @@
 
 1. **分层**:cpui 只允许出现在 `crates/aimio-app`;逻辑层 crate(`aimio-markdown` 总后端、旧 `aimio-md`/`aimio-richtext` 迁移期门面、
    `aimio-translate` / `aimio-config` / `aimio-i18n` / `aimio-update`)零 UI 依赖;网络只出现在 translate 与 update;HTTP 全仓唯一 ureq;
-   `aimio-markdown` 零 cpui/零 app、`semantic`~`scene`/`render`/`typeset` 不直接读 `parse` AST(守卫 `tests/dependency_guard.rs`,ADR-0015/0016)。
+   `aimio-markdown` 零 cpui/零 app、`semantic`~`scene`/`query`/`render`/`typeset` 不直接读 `parse` AST(核心 `tests/dependency_guard.rs` 与 app `tests/structure_guard.rs`,ADR-0015/0016)。
 2. **异步**:禁 tokio 运行时。后台工作 = `std::thread` + `mpsc` + `ui.waker()`(cpui 官方后台模式)。
 3. **身份隔离**:应用名 / 配置目录 / exe 产物 = **Aimio-MD**(`%APPDATA%\Aimio-MD`;XDG `aimio-md`);
    env 前缀 `AIMIO_MD_*`;crate 名沿用原工程,仅 bin 名区分(`aimio-md.exe`)。

@@ -28,7 +28,7 @@ cpui 接触面**全仓唯一**在本 crate。改本区域前先读根 `AGENTS.md
 | `ui/` | token、通用控件、动效原语与预设 |
 | `workspace/` | 侧栏、文档、正文区容器、大纲、状态栏、扫描 |
 | `preview/` | Markdown 渲染、窗口化、图片、阅读主题（Phase-12 起逐步迁入 `md_base/` 并退役） |
-| `md_base/` | Phase-12 统一 Markdown 排版基座（唯一权威：统一块视图→排版方框流/几何查询/绘制/缓存；W0 为垂直切片，W1 起接入阅读/翻译/编辑/缩略图；见 [设计稿](../../docs/design/specs/phase-12/00-unified-markdown-base.md)） |
+| `md_base/` | Phase-12 Markdown 基座门面（M2c 后薄适配：核心负责排版/Scene/查询；本目录保留 `LayoutCache` 端口适配、`PaintBackend`（`CpuiPaint`）cpui 绘制与图片/GIF/SVG 元素、本地化门面/类型重导出；见 [设计稿](../../docs/design/specs/phase-12/00-unified-markdown-base.md)） |
 | `editor/` | 选区命令、查找替换（共享查找条外壳与源码命中状态） |
 | `richtext/` | 所见即所得编辑页（Phase-10：解锁渲染/输入/IME/撤销/格式与右键菜单/表格与复杂块源码框/预览/独占图片位图叠加/大文档降级、锁与状态机桥；Phase-11 W1：结构编辑/块转换/输入规则/pending/链接面板/右键分组；W2：编辑页查找/替换、命中高亮/跳转/替换与交替门控；W3：选区浮动工具栏/转换下拉、斜杠命令菜单/共用弹层、宽表横滚/滚动条/裁剪、方向键同列/跨格选区、单元格 `<br>`；W4：剪贴板 Markdown/TSV 粘贴/源码框粘贴、公式锚定浮层、图片/引用图面板、代码块 pill/复制按钮、callout 面板/引用转换、frontmatter 展开编辑；W5：自绘 chrome 透明可访问按钮（Role::Button + aria + tooltip）、公式预览 Role::Image、a11y Harness 测试、亮暗截图与阶段报告） |
 | `translate/` | 翻译会话、视图、导出 |

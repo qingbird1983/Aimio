@@ -1,16 +1,19 @@
-//! 统一几何查询（Phase-12 M2b：暂留 app、消费核心 `LaidDoc`；M2c 迁核心）。
+//! L4 查询（零 UI）：命中、字符↔模型/源位置、选区/光标、词/叶范围、锚点/大纲/跳转与命中区。
 //!
-//! 所有坐标来自 `LaidDoc`（内容坐标）；覆盖层只消费这些结果，不自行计算行盒/折行。
+//! 输入核心 `LaidDoc`/`Scene` 与 `TextEngine`；几何统一用核心 `scene::{Point, Rect}`。
+//! 覆盖层只消费这些结果，不自行计算行盒/折行/块高。
 
-use aimio_markdown::scene::FontSpec as Font;
-use aimio_markdown::typeset::inline::{self, InlineLine};
-use aimio_markdown::typeset::inline_query;
-use aimio_markdown::typeset::text::TextEngineExt;
-use aimio_markdown::typeset::{Hit, LaidDoc, LaidLine};
-use aimio_richtext::{DocPos, DocSelection};
-use cpui::{FontSystem, Rect};
+use std::ops::Range;
 
-use super::cache::CpuiText;
+use crate::document::{BlockId, BlockKind, DocPos, DocSelection, RichDoc};
+use crate::ports::TextEngine;
+use crate::scene::{HitPayload, HitRegion, Point, Rect, Scene};
+use crate::typeset::inline::{self, InlineLine};
+use crate::typeset::inline_query;
+use crate::typeset::text::TextEngineExt;
+use crate::typeset::types::{Item, LaidDoc, LaidLine};
+
+pub use crate::typeset::types::Hit;
 
 fn as_inline_line(line: &LaidLine) -> InlineLine {
     InlineLine {
@@ -21,12 +24,11 @@ fn as_inline_line(line: &LaidLine) -> InlineLine {
 }
 
 /// 命中探测：内容坐标点 →（块、块内文字偏移、模型位置）。
-pub(crate) fn hit_test(doc: &LaidDoc, fonts: &FontSystem, point: (f32, f32)) -> Option<Hit> {
-    let engine = CpuiText(fonts);
+pub fn hit_test(doc: &LaidDoc, engine: &dyn TextEngine, point: Point) -> Option<Hit> {
     let mut found: Option<usize> = None;
     for (index, block) in doc.blocks.iter().enumerate() {
         let top = *doc.tops.get(index)?;
-        if point.1 >= top && point.1 <= top + block.height {
+        if point.y >= top && point.y <= top + block.height {
             found = Some(index);
             break;
         }
@@ -40,15 +42,15 @@ pub(crate) fn hit_test(doc: &LaidDoc, fonts: &FontSystem, point: (f32, f32)) -> 
             model: None,
         });
     }
-    let block_y = point.1 - doc.tops[index];
-    let measure = |font: Font, s: &str| engine.width(font, s);
+    let block_y = point.y - doc.tops[index];
+    let measure = |font, s: &str| engine.width(font, s);
     let line_x_distance = |line: &LaidLine| -> f32 {
         let right = line.left
             + inline::measure_range(&measure, &block.spans, &block.text, line.range.clone());
-        if point.0 >= line.left && point.0 <= right {
+        if point.x >= line.left && point.x <= right {
             0.0
         } else {
-            (line.left - point.0).abs().min((point.0 - right).abs())
+            (line.left - point.x).abs().min((point.x - right).abs())
         }
     };
     let candidates: Vec<&LaidLine> = block
@@ -67,10 +69,10 @@ pub(crate) fn hit_test(doc: &LaidDoc, fonts: &FontSystem, point: (f32, f32)) -> 
             .into_iter()
             .min_by(|a, b| line_x_distance(a).total_cmp(&line_x_distance(b)))?
     };
-    let local_x = (point.0 - line.left).max(0.0);
+    let local_x = (point.x - line.left).max(0.0);
     let offset = match block.text.get(line.range.clone()) {
         Some(slice) if !slice.is_empty() => inline_query::hit_line(
-            &engine,
+            engine,
             &block.text,
             &block.spans,
             &as_inline_line(line),
@@ -87,12 +89,11 @@ pub(crate) fn hit_test(doc: &LaidDoc, fonts: &FontSystem, point: (f32, f32)) -> 
 }
 
 /// 模型位置 → 内容坐标中的光标矩形（宽 2，高为该行行高）。
-pub(crate) fn caret_rect(doc: &LaidDoc, fonts: &FontSystem, pos: &DocPos) -> Option<Rect> {
-    let engine = CpuiText(fonts);
+pub fn caret_rect(doc: &LaidDoc, engine: &dyn TextEngine, pos: &DocPos) -> Option<Rect> {
     let (index, offset) = locate(doc, pos)?;
     let block = doc.blocks.get(index)?;
     let top = *doc.tops.get(index)?;
-    let measure = |font: Font, s: &str| engine.width(font, s);
+    let measure = |font, s: &str| engine.width(font, s);
     let line = block
         .lines
         .iter()
@@ -110,9 +111,9 @@ pub(crate) fn caret_rect(doc: &LaidDoc, fonts: &FontSystem, pos: &DocPos) -> Opt
 }
 
 /// 选区 → 内容坐标中的矩形列表（按行；可跨块）。
-pub(crate) fn selection_rects(
+pub fn selection_rects(
     doc: &LaidDoc,
-    fonts: &FontSystem,
+    engine: &dyn TextEngine,
     selection: &DocSelection,
 ) -> Vec<Rect> {
     let Some(a) = locate(doc, &selection.anchor) else {
@@ -136,7 +137,7 @@ pub(crate) fn selection_rects(
         if to < from {
             continue;
         }
-        rects.extend(lines_between(doc, fonts, index, from, to));
+        rects.extend(lines_between(doc, engine, index, from, to));
     }
     rects
 }
@@ -150,19 +151,18 @@ fn locate(doc: &LaidDoc, pos: &DocPos) -> Option<(usize, usize)> {
 
 fn lines_between(
     doc: &LaidDoc,
-    fonts: &FontSystem,
+    engine: &dyn TextEngine,
     index: usize,
     from: usize,
     to: usize,
 ) -> Vec<Rect> {
-    let engine = CpuiText(fonts);
     let Some(block) = doc.blocks.get(index) else {
         return Vec::new();
     };
     let Some(top) = doc.tops.get(index).copied() else {
         return Vec::new();
     };
-    let measure = |font: Font, s: &str| engine.width(font, s);
+    let measure = |font, s: &str| engine.width(font, s);
     let mut rects = Vec::new();
     for line in &block.lines {
         let lo = from.max(line.range.start).min(line.range.end);
@@ -184,12 +184,12 @@ fn lines_between(
     rects
 }
 
-/// 块内可选中文字（测试与复制用）。
-pub(crate) fn block_text(doc: &LaidDoc, index: usize) -> Option<&str> {
+/// 块内可选中文字（测试与复制口径）。
+pub fn block_text(doc: &LaidDoc, index: usize) -> Option<&str> {
     doc.blocks.get(index).map(|block| block.text.as_str())
 }
 
-fn locate_text(doc: &LaidDoc, pos: (aimio_richtext::BlockId, usize)) -> Option<(usize, usize)> {
+fn locate_text(doc: &LaidDoc, pos: (BlockId, usize)) -> Option<(usize, usize)> {
     let index = doc.blocks.iter().position(|block| block.id == pos.0)?;
     let block = &doc.blocks[index];
     let mut offset = pos.1.min(block.text.len());
@@ -204,11 +204,11 @@ fn ordered_span(a: (usize, usize), b: (usize, usize)) -> ((usize, usize), (usize
 }
 
 /// 阅读选择（块 ID + 块内文字字节偏移）→ 内容坐标选区矩形（按行；可跨块）。
-pub(crate) fn text_selection_rects(
+pub fn text_selection_rects(
     doc: &LaidDoc,
-    fonts: &FontSystem,
-    anchor: (aimio_richtext::BlockId, usize),
-    caret: (aimio_richtext::BlockId, usize),
+    engine: &dyn TextEngine,
+    anchor: (BlockId, usize),
+    caret: (BlockId, usize),
 ) -> Vec<Rect> {
     let Some(a) = locate_text(doc, anchor) else {
         return Vec::new();
@@ -231,17 +231,13 @@ pub(crate) fn text_selection_rects(
         if to < from {
             continue;
         }
-        rects.extend(lines_between(doc, fonts, index, from, to));
+        rects.extend(lines_between(doc, engine, index, from, to));
     }
     rects
 }
 
 /// 阅读选择（块 ID + 块内文字字节偏移）→ 纯文本（跨块以换行衔接）。
-pub(crate) fn selection_text(
-    doc: &LaidDoc,
-    anchor: (aimio_richtext::BlockId, usize),
-    caret: (aimio_richtext::BlockId, usize),
-) -> String {
+pub fn selection_text(doc: &LaidDoc, anchor: (BlockId, usize), caret: (BlockId, usize)) -> String {
     let Some(a) = locate_text(doc, anchor) else {
         return String::new();
     };
@@ -274,13 +270,13 @@ pub(crate) fn selection_text(
 }
 
 /// 内容坐标点命中的链接 URL（块内绘制项的矩形 + 块上缘 top 还原到内容坐标）。
-pub(crate) fn link_at(doc: &LaidDoc, point: (f32, f32)) -> Option<&str> {
+pub fn link_at(doc: &LaidDoc, point: Point) -> Option<&str> {
     for (index, block) in doc.blocks.iter().enumerate() {
         let top = *doc.tops.get(index)?;
         for item in &block.items {
-            if let super::types::Item::Link { rect, url, .. } = item {
+            if let Item::Link { rect, url, .. } = item {
                 let abs = Rect::new(rect.x, top + rect.y, rect.width, rect.height);
-                if abs.contains(point.0, point.1) {
+                if abs.contains(point) {
                     return Some(url.as_str());
                 }
             }
@@ -290,11 +286,11 @@ pub(crate) fn link_at(doc: &LaidDoc, point: (f32, f32)) -> Option<&str> {
 }
 
 /// 内容坐标点命中的任务勾选框：(块 ID, 当前勾选态)。
-pub(crate) fn task_at(doc: &LaidDoc, point: (f32, f32)) -> Option<(aimio_richtext::BlockId, bool)> {
+pub fn task_at(doc: &LaidDoc, point: Point) -> Option<(BlockId, bool)> {
     for (index, block) in doc.blocks.iter().enumerate() {
         let top = *doc.tops.get(index)?;
         for item in &block.items {
-            if let super::types::Item::Task {
+            if let Item::Task {
                 rect,
                 checked,
                 block,
@@ -302,11 +298,156 @@ pub(crate) fn task_at(doc: &LaidDoc, point: (f32, f32)) -> Option<(aimio_richtex
             } = item
             {
                 let abs = Rect::new(rect.x, top + rect.y, rect.width, rect.height);
-                if abs.contains(point.0, point.1) {
+                if abs.contains(point) {
                     return Some((*block, *checked));
                 }
             }
         }
     }
     None
+}
+
+/// 覆盖层拖选/双击命中的词范围（块模型叶内按空白/词/符号分类）。
+pub fn word_range(text: &str, pos: usize) -> Range<usize> {
+    fn class(ch: char) -> u8 {
+        if ch.is_whitespace() {
+            0
+        } else if ch.is_alphanumeric() || ch == '_' {
+            1
+        } else {
+            2
+        }
+    }
+    let pos = pos.min(text.len());
+    let before = text[..pos].chars().next_back();
+    let after = text[pos..].chars().next();
+    let kind = match before.map(class) {
+        Some(0) | None => match after.map(class) {
+            Some(c) if c != 0 => c,
+            Some(_) => 0,
+            None => return pos..pos,
+        },
+        Some(c) => c,
+    };
+    let (mut start, mut end) = (pos, pos);
+    while let Some(ch) = text[..start].chars().next_back() {
+        if class(ch) != kind {
+            break;
+        }
+        start -= ch.len_utf8();
+    }
+    while let Some(ch) = text[end..].chars().next() {
+        if class(ch) != kind {
+            break;
+        }
+        end += ch.len_utf8();
+    }
+    start..end
+}
+
+/// 双击选词：选择点所在模型叶内的词范围。
+pub fn word_range_hit(doc: &LaidDoc, at: (BlockId, usize)) -> Option<(BlockId, usize, usize)> {
+    let index = doc.blocks.iter().position(|b| b.id == at.0)?;
+    let block = &doc.blocks[index];
+    for leaf in &block.leaves {
+        if at.1 >= leaf.range.start && at.1 <= leaf.range.end {
+            let local = at.1 - leaf.range.start;
+            let range = word_range(&leaf.text, local);
+            return Some((
+                at.0,
+                leaf.range.start + range.start,
+                leaf.range.start + range.end,
+            ));
+        }
+    }
+    None
+}
+
+/// 三击/Ctrl+A 选叶：选择点所在模型叶的完整范围。
+pub fn leaf_range_hit(doc: &LaidDoc, at: (BlockId, usize)) -> Option<(BlockId, usize, usize)> {
+    let index = doc.blocks.iter().position(|b| b.id == at.0)?;
+    let block = &doc.blocks[index];
+    for leaf in &block.leaves {
+        if at.1 >= leaf.range.start && at.1 <= leaf.range.end {
+            return Some((at.0, leaf.range.start, leaf.range.end));
+        }
+    }
+    None
+}
+
+/// 内容坐标点所在可见块索引。
+pub fn block_at(doc: &LaidDoc, point: Point) -> Option<usize> {
+    doc.blocks.iter().enumerate().find_map(|(index, block)| {
+        let top = *doc.tops.get(index)?;
+        (point.y >= top && point.y <= top + block.height).then_some(index)
+    })
+}
+
+fn interactive_kind(kind: Option<&BlockKind>) -> bool {
+    matches!(
+        kind,
+        Some(BlockKind::CodeBlock { .. } | BlockKind::Table { .. })
+    )
+}
+
+/// 上一帧排版中的悬停交互块（仅代码/表格；旧阅读覆盖层胶囊显示口径）。
+pub fn interactive_block_at(
+    doc: &LaidDoc,
+    rich: &RichDoc,
+    point: Point,
+    width: f32,
+) -> Option<BlockId> {
+    if point.x < 0.0 || point.x > width || point.y < 0.0 {
+        return None;
+    }
+    for (index, block) in doc.blocks.iter().enumerate() {
+        let top = *doc.tops.get(index)?;
+        if point.y >= top && point.y <= top + block.height {
+            let source = *doc.sources.get(index)?;
+            let kind = rich.blocks.get(source).map(|b| &b.kind);
+            return interactive_kind(kind).then_some(block.id);
+        }
+    }
+    None
+}
+
+/// 大纲锚点：可见块中标题块的 `(源块索引, 内容坐标 y)`。
+pub fn outline_tops(doc: &LaidDoc, rich: &RichDoc) -> Vec<(usize, f32)> {
+    let mut tops = Vec::new();
+    for (visible_index, &source) in doc.sources.iter().enumerate() {
+        if matches!(
+            rich.blocks.get(source).map(|b| &b.kind),
+            Some(BlockKind::Heading { .. })
+        ) {
+            tops.push((source, doc.tops[visible_index]));
+        }
+    }
+    tops
+}
+
+/// 跳转目标几何：源块对应的内容坐标顶与是否已实排（非估算占位）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct JumpGeometry {
+    pub top: f32,
+    pub rendered: bool,
+}
+
+pub fn jump_geometry(doc: &LaidDoc, target: usize) -> Option<JumpGeometry> {
+    let visible_index = doc.sources.iter().position(|&source| source == target)?;
+    let top = *doc.tops.get(visible_index)?;
+    let rendered = !doc.estimated.get(visible_index).copied().unwrap_or(false);
+    Some(JumpGeometry { top, rendered })
+}
+
+/// 内容坐标点命中的场景交互区（用于覆盖层转发动作/测试）。
+pub fn hit_region_at(scene: &Scene, point: Point) -> Option<&HitRegion> {
+    scene.hits.iter().find(|hit| hit.rect.contains(point))
+}
+
+/// 内容坐标点是否落在链接/任务/操作类交互控件上（覆盖层开始选区时跳过控件）。
+pub fn hit_is_control(hit: &HitRegion) -> bool {
+    matches!(
+        hit.payload,
+        HitPayload::Link { .. } | HitPayload::Task { .. } | HitPayload::Action { .. }
+    )
 }

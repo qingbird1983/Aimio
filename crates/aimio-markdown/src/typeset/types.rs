@@ -67,14 +67,8 @@ impl UiState {
     }
 }
 
-/// 块级操作命中类型（覆盖层按 `Item::Action` 的矩形放透明可访问按钮/处理指针）。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ActionKind {
-    CodeWrap,
-    CodeCopy,
-    FrontmatterToggle,
-    TableCopy,
-}
+/// 块级操作命中类型（归属 L4 `scene`；此处重导出保持既有类型路径）。
+pub use crate::scene::ActionKind;
 
 /// 排版条件键：任一项变化都需按块/整篇重排。
 #[derive(Clone, Debug, PartialEq)]

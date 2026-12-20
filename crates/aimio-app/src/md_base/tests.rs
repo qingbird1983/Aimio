@@ -3,13 +3,14 @@
 
 use std::time::Instant;
 
+use aimio_markdown::query;
+use aimio_markdown::scene::Point;
 use aimio_richtext::{DocPos, DocSelection, PlacePath, RichText, import};
 use cpui::{Color, FontSystem, Rect, Sizing, Ui};
 use cpui_test::{Harness, Setup};
 
-use super::query;
 use super::types::{DisplayOptions, LaidDoc, MarkVisibility};
-use super::{layout_doc, paint_doc};
+use super::{CpuiText, UiState, layout_doc, paint_ops};
 
 fn fonts() -> FontSystem {
     FontSystem::new(&crate::preview::fonts::document_fonts()).expect("fonts")
@@ -79,11 +80,16 @@ fn hit_test_and_caret_map_between_model_and_geometry() {
     assert_eq!(block.text, "Hello world");
     assert_eq!(block.lines.len(), 1);
     let id = doc.blocks[0].id;
-    let start = query::caret_rect(&laid, &fonts, &pos(id, PlacePath::Text, 0)).unwrap();
-    let mid = query::caret_rect(&laid, &fonts, &pos(id, PlacePath::Text, 6)).unwrap();
+    let engine = CpuiText(&fonts);
+    let start = query::caret_rect(&laid, &engine, &pos(id, PlacePath::Text, 0)).unwrap();
+    let mid = query::caret_rect(&laid, &engine, &pos(id, PlacePath::Text, 6)).unwrap();
     assert!(mid.x > start.x, "caret x advances with text offset");
-    let hit = query::hit_test(&laid, &fonts, (mid.x + 1.0, mid.y + mid.h * 0.5))
-        .expect("hit inside paragraph");
+    let hit = query::hit_test(
+        &laid,
+        &engine,
+        Point::new(mid.x + 1.0, mid.y + mid.height * 0.5),
+    )
+    .expect("hit inside paragraph");
     assert_eq!(hit.block, 0);
     let model = hit.model.expect("model position");
     assert_eq!(model.block, id);
@@ -101,11 +107,16 @@ fn table_cells_map_to_model_paths_and_wide_tables_scroll() {
     assert!(!table.spans.is_empty());
     assert!(table.scrolls.is_empty());
     let id = doc.blocks[0].id;
+    let engine = CpuiText(&fonts);
     let cell_pos = pos(id, PlacePath::Cell(3), 0);
-    let rect = query::caret_rect(&laid, &fonts, &cell_pos).expect("cell caret");
+    let rect = query::caret_rect(&laid, &engine, &cell_pos).expect("cell caret");
     assert!(rect.x > 0.0, "second column starts right of zero");
-    let hit = query::hit_test(&laid, &fonts, (rect.x + 1.0, rect.y + rect.h * 0.5))
-        .expect("hit in table");
+    let hit = query::hit_test(
+        &laid,
+        &engine,
+        Point::new(rect.x + 1.0, rect.y + rect.height * 0.5),
+    )
+    .expect("hit in table");
     let model = hit.model.expect("cell model position");
     assert_eq!(model.block, id);
     assert_eq!(model.path, PlacePath::Cell(3));
@@ -134,7 +145,7 @@ fn selection_rects_cover_multiple_lines() {
         pos(id, PlacePath::Text, 0),
         pos(id, PlacePath::Text, "Alpha line one\nAlpha".len()),
     );
-    let rects = query::selection_rects(&laid, &fonts, &sel);
+    let rects = query::selection_rects(&laid, &CpuiText(&fonts), &sel);
     assert!(rects.len() >= 2, "selection spans two laid lines");
     assert!(rects[0].y < rects[1].y);
 }
@@ -173,9 +184,10 @@ impl cpui::App for PaintProbe {
     fn ui(&mut self, ui: &mut Ui<'_>) {
         let fonts = ui.font_system().clone();
         let doc = &self.doc;
+        let scene = super::scene(doc, (0.0, 120.0), &UiState::default());
         ui.canvas(Sizing::FILL, 120.0).paint(|p| {
             p.rect(Rect::new(0.0, 0.0, 320.0, 120.0), Color::hex(0xffffff));
-            paint_doc(p, &fonts, doc, (10.0, 10.0), (0.0, 120.0));
+            paint_ops(p, &fonts, &scene);
         });
     }
 }
@@ -218,7 +230,8 @@ fn link_and_task_hits_come_from_laid_items() {
             }
         }
     }
-    let point = link_point.expect("link item");
+    let (px, py) = link_point.expect("link item");
+    let point = Point::new(px, py);
     assert_eq!(query::link_at(&laid, point), Some("https://example.com"));
 
     let mut task_point = None;
@@ -232,7 +245,8 @@ fn link_and_task_hits_come_from_laid_items() {
             }
         }
     }
-    let point = task_point.expect("task item");
+    let (tx, ty) = task_point.expect("task item");
+    let point = Point::new(tx, ty);
     assert_eq!(query::task_at(&laid, point), Some((doc.blocks[1].id, true)));
 }
 

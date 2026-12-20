@@ -74,7 +74,9 @@ fn source_never_imports_ui_or_app_modules() {
 fn semantic_scene_and_ports_do_not_read_parse_ast() {
     let root = crate_root().join("src");
     let mut files = Vec::new();
-    for sub in ["semantic", "render", "typeset", "scene", "ports.rs"] {
+    for sub in [
+        "semantic", "render", "typeset", "scene", "query", "ports.rs",
+    ] {
         let path = root.join(sub);
         if path.is_dir() {
             collect_rs(&path, &mut files);

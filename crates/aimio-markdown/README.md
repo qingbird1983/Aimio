@@ -11,10 +11,11 @@ Markdown 总后端（Phase-12 / ADR-0015）：零 UI、零 cpui、零 `aimio-app
 | `semantic/` | L1 语义归一（Phase-12 M1）：`RichDoc + DocMeta → SemanticDoc`（块族/行内节点/链接/脚注/图片分类与媒体状态；纯 HTML 片段解析 `html/`，迁自 app `preview/html` 纯逻辑） |
 | `render/` | L2 渲染样式单一真源（Phase-12 M2a）：阅读偏好范围（`reading`）、排版规格（`typography`：`Typography`/`TYPOGRAPHY`/`from_reading`/`scaled`）、调色板（`colors`/`diagram`：`DocumentColors`/`SyntaxColors`/`DiagramColors`/`CalloutTone`，自有 `scene::Color`）、语法高亮词法/语言表（`highlight/`，迁自 app `preview/highlight`）；app 只做 cpui 颜色映射与 `ReadingStyle` 适配 |
 | `typeset/` | L3 排版核心（Phase-12 M2b）：唯一 `InlineFlow`/`BlockFlow` 与各块族（段落/标题/列表/表格/代码/公式/图表/HTML/图片/frontmatter/脚注/引用/callout/源码回退）、块级缓存/局部重排/窗口化/离屏估算/横向滚动裁剪；`html/` 片段解析与布局树（迁自 app `preview/html` 的 parse/build 并共用）、`wrap` UAX#14 折行；纯函数单一真源（`table`/`list`/`callout`/`footnote`/`quote`/`image`）；入口 `LayoutCache::layout(doc, &LayoutEnv, viewport, &UiState)`；零 UI，测量/媒体/文案只经端口 |
-| `scene/` | L4 设备无关自有类型：几何/颜色/字体规格与度量/`Corners`/`IconName`/`DrawOp`/`HitRegion`/`A11yNode`/`Scene` |
-| `ports.rs` | 端口 trait 与媒体句柄：`TextEngine`（`FontSpec`/`FontMetrics`）、`MediaProvider`（图片加载/错误文案、公式盒布局、Mermaid 布局）、`Localizer`、`PaintBackend`、`MediaHandle`；由 app 适配实现 |
+| `scene/` | L4 设备无关自有类型与场景生成（Phase-12 M2c）：几何/颜色/字体规格与度量/`Corners`/`IconName`/`DrawOp`（Text/Rect/Circle/Vector/Icon/Image/Math/Diagram/Clip）/`HitRegion`/`HitPayload`/`A11yNode`/`Scene`（含 `assets` 资产表，`DrawOp` 只带 `AssetId`）；`build(laid, viewport, ui, localizer) -> Scene`；零 UI，场景生成把块外观/命中/无障碍一次映射 |
+| `query/` | L4 纯查询（Phase-12 M2c）：命中/光标/选区矩形/选区文本/词与叶范围/链接·任务命中/块定位/交互块悬停/大纲 tops/跳转几何/命中区查询；几何自有类型、测量经 `TextEngine` |
+| `ports.rs` | 端口 trait 与媒体句柄：`TextEngine`（`FontSpec`/`FontMetrics`）、`MediaProvider`（图片加载/错误文案、公式盒布局、Mermaid 布局）、`Localizer`（`text`/`text_with`）、`PaintBackend`、`MediaHandle`（场景资产表内部载体）；由 app 适配实现 |
 
-说明：M2b 中 TeX 解析/布局与 Mermaid 解析/布局引擎、图片解码/SVG/GIF/远程下载仍留 app 经 `MediaProvider` 端口调用（核心只做块族几何/占位/回退）；`MediaHandle` 为 L3 过渡句柄，M2c `Item → Scene` 时收口为 `DrawOp`/`AssetId`。
+说明：M2b/M2c 中 TeX 解析/布局与 Mermaid 解析/布局引擎、图片解码/SVG/GIF/远程下载仍留 app 经 `MediaProvider` 端口调用（核心只做块族几何/占位/回退）；`MediaHandle` 只作为 `Scene.assets` 资产表内部载体，`DrawOp`/`HitRegion` 仅暴露 `AssetId`，由 app `PaintBackend`（`md_base::CpuiPaint`）还原绘制。媒体需求并入 `Scene.media_requests` 与图片徽标/HTML 混排入口收口按 M3 排期。
 
 ## 迁移期门面
 
@@ -29,7 +30,8 @@ cargo test -p aimio-markdown
 
 - `tests/semantic_normalize.rs`：等价写法矩阵（样式/代码/键帽/上下标、链接/自动链接/标题、图片 6+ 写法/链接包图/徽标/表格单元/HTML 图片、对齐/换行/列表/表格/callout/frontmatter/脚注/公式/未知标签等 22 条）。
 - `tests/typeset_flow.rs`：L3 独立端口测试（mock `TextEngine`/`MediaProvider`/`Localizer` 验证行内折行与模型映射、混合块族、缓存命中/宽度重排、窗口化离屏估算与滚动重排）。
-- `tests/dependency_guard.rs`：零 UI 依赖守卫（manifest 无 cpui/aimio-app、源码无 `cpui::`/`aimio_app`/`crate::preview|workspace|translate`、`semantic`/`render`/`typeset`/`scene`/`ports` 不读 `crate::parse`、`parse`/`document` 单向下行）；另以 `cargo tree -p aimio-markdown` 复核无 cpui/aimio-app 传递依赖。
+- `tests/scene_query_flow.rs`：L4 独立端口测试（mock 端口验证 `Scene` 的 `DrawOp`/`HitRegion`/`A11yNode`/资产表 `AssetId` 与本地化、光标/选区/词叶查询、大纲/估算跳转/交互块悬停）。
+- `tests/dependency_guard.rs`：零 UI 依赖守卫（manifest 无 cpui/aimio-app、源码无 `cpui::`/`aimio_app`/`crate::preview|workspace|translate`、`semantic`/`render`/`typeset`/`scene`/`query`/`ports` 不读 `crate::parse`、`parse`/`document` 单向下行）；另以 `cargo tree -p aimio-markdown` 复核无 cpui/aimio-app 传递依赖。app 侧另设 `crates/aimio-app/tests/structure_guard.rs` 守卫覆盖层只消费 `Scene`/`query`。
 - crate 内单测：`render::{reading,typography,typography_tests,colors,highlight}`（clamp/规格/调色板/21 类语法色/词法高亮）、`typeset::html::{parse,build_tests}`（片段解析与布局树，随实现迁入）、`semantic/{image,html/parse}`、`scene` 等。
 - 原 `aimio-md`/`aimio-richtext` 单元与集成测试源码已迁入并在本 crate 运行；旧 crate 集成测试经门面保留全绿。
 

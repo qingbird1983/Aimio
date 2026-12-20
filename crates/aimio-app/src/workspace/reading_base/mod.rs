@@ -1,10 +1,14 @@
-//! 阅读页统一基座覆盖层（Phase-12 W2）：基座排版/绘制 + 图片层 + 透明可访问节点 + 交互状态。
+//! 阅读页统一基座覆盖层（Phase-12 W2/M2c）：核心排版 → `Scene` → `PaintBackend` 绘制
+//! + 覆盖层消费 `Scene.hits/a11y` 与核心 `query` 交互（不含块外观/图片绘制）。
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::Duration;
 
-use aimio_richtext::{BlockId, BlockKind, RichDoc};
+use aimio_markdown::ports::PaintBackend;
+use aimio_markdown::query;
+use aimio_markdown::scene::Point;
+use aimio_richtext::{BlockId, RichDoc};
 use cpui::Ui;
 
 use crate::md_base::{self, DisplayOptions, LaidDoc};
@@ -15,7 +19,6 @@ use crate::preview::md_image::gif::GifPlayer;
 use crate::preview::md_view::{LinkClick, OutlineMap};
 
 const COPY_FEEDBACK: Duration = Duration::from_millis(1500);
-const OVERLAY_MARGIN: f32 = 240.0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Selection {
@@ -103,103 +106,6 @@ impl ReadingBase {
     }
 }
 
-fn interactive_kind(kind: Option<&BlockKind>) -> bool {
-    matches!(
-        kind,
-        Some(BlockKind::CodeBlock { .. } | BlockKind::Table { .. })
-    )
-}
-
-fn word_range(text: &str, pos: usize) -> std::ops::Range<usize> {
-    fn class(ch: char) -> u8 {
-        if ch.is_whitespace() {
-            0
-        } else if ch.is_alphanumeric() || ch == '_' {
-            1
-        } else {
-            2
-        }
-    }
-    let pos = pos.min(text.len());
-    let before = text[..pos].chars().next_back();
-    let after = text[pos..].chars().next();
-    let kind = match before.map(class) {
-        Some(0) | None => match after.map(class) {
-            Some(c) if c != 0 => c,
-            Some(_) => 0,
-            None => return pos..pos,
-        },
-        Some(c) => c,
-    };
-    let (mut start, mut end) = (pos, pos);
-    while let Some(ch) = text[..start].chars().next_back() {
-        if class(ch) != kind {
-            break;
-        }
-        start -= ch.len_utf8();
-    }
-    while let Some(ch) = text[end..].chars().next() {
-        if class(ch) != kind {
-            break;
-        }
-        end += ch.len_utf8();
-    }
-    start..end
-}
-
-/// 上一帧排版中的悬停块（仅代码/表格）。
-fn hover_block(
-    rich: &RichDoc,
-    laid: &LaidDoc,
-    origin: (f32, f32),
-    pointer: (f32, f32),
-    width: f32,
-) -> Option<BlockId> {
-    let x = pointer.0 - origin.0;
-    let y = pointer.1 - origin.1;
-    if x < 0.0 || x > width || y < 0.0 {
-        return None;
-    }
-    for (index, block) in laid.blocks.iter().enumerate() {
-        let top = *laid.tops.get(index)?;
-        if y >= top && y <= top + block.height {
-            let src = *laid.sources.get(index)?;
-            let kind = rich.blocks.get(src).map(|b| &b.kind);
-            return interactive_kind(kind).then_some(block.id);
-        }
-    }
-    None
-}
-
-fn word_range_hit(laid: &LaidDoc, at: (BlockId, usize)) -> Option<(BlockId, usize, usize)> {
-    let index = laid.blocks.iter().position(|b| b.id == at.0)?;
-    let block = &laid.blocks[index];
-    for leaf in &block.leaves {
-        if at.1 >= leaf.range.start && at.1 <= leaf.range.end {
-            let local = at.1 - leaf.range.start;
-            let range = word_range(&leaf.text, local);
-            return Some((
-                at.0,
-                leaf.range.start + range.start,
-                leaf.range.start + range.end,
-            ));
-        }
-    }
-    None
-}
-
-fn leaf_range_hit(laid: &LaidDoc, at: (BlockId, usize)) -> Option<(BlockId, usize, usize)> {
-    let index = laid.blocks.iter().position(|b| b.id == at.0)?;
-    let block = &laid.blocks[index];
-    for leaf in &block.leaves {
-        if at.1 >= leaf.range.start && at.1 <= leaf.range.end {
-            return Some((at.0, leaf.range.start, leaf.range.end));
-        }
-    }
-    None
-}
-
-mod image_layer;
 mod overlay;
 #[cfg(test)]
 mod tests;
@@ -247,9 +153,12 @@ pub(crate) fn render_document(
 
     // 悬停（用上一帧排版几何，变化后下一帧显示/隐藏操作胶囊）。
     let hover = match (&state.last_layout, state.last_origin, ui.pointer()) {
-        (Some(laid), Some(origin), Some(pointer)) => {
-            hover_block(rich, laid, origin, pointer, width)
-        }
+        (Some(laid), Some(origin), Some(pointer)) => query::interactive_block_at(
+            laid,
+            rich,
+            Point::new(pointer.0 - origin.0, pointer.1 - origin.1),
+            width,
+        ),
         _ => None,
     };
     if hover != state.hover {
@@ -324,13 +233,43 @@ pub(crate) fn render_document(
         }
     }
     let total_h = laid.total_height.max(1.0);
-    // 主绘制面（块 Items 唯一绘制来源）。
-    let canvas_response = ui
-        .canvas(width, total_h)
-        .paint(|p| md_base::paint_doc(p, &fonts, &laid, (0.0, 0.0), viewport));
+    let scene = md_base::scene(&laid, viewport, &ui_state);
+
+    // 主绘制面（DrawOp + 媒体元素唯一绘制来源由 PaintBackend 适配）。
+    let shadow = crate::preview::document_theme::to_cpui(
+        aimio_markdown::render::colors::colors(style.colors.is_dark).image_shadow,
+    );
+    let canvas_response = {
+        let mut painter = md_base::CpuiPaint::new(
+            ui,
+            &fonts,
+            md_base::PaintConfig {
+                width,
+                height: total_h,
+                offset: (0.0, page_top),
+                z: style.typo.body.size / 16.0,
+                shadow,
+                still: style.still,
+                passive: false,
+                gifs: Some(gifs),
+            },
+        );
+        PaintBackend::paint(
+            &mut painter,
+            &scene,
+            aimio_markdown::scene::Rect::new(
+                0.0,
+                viewport.0,
+                width,
+                (viewport.1 - viewport.0).max(1.0),
+            ),
+        );
+        painter.into_response().expect("scene canvas")
+    };
     let canvas_rect = canvas_response.rect();
     let link_action = overlay::layers(
         ui,
+        &scene,
         &laid,
         &fonts,
         state,
@@ -341,9 +280,7 @@ pub(crate) fn render_document(
         canvas_rect,
         &canvas_response,
         scroll_view,
-        style,
         lightbox,
-        gifs,
     );
     let mut link_action = link_action;
     let mut link_jump: Option<usize> = None;
@@ -353,30 +290,20 @@ pub(crate) fn render_document(
     state.last_layout = Some(laid.clone());
 
     let mut map = OutlineMap {
-        tops: Vec::new(),
+        tops: query::outline_tops(&laid, rich),
         jump: None,
         jump_offset: None,
         jump_rendered: false,
         link_jump: None,
         link_action: None,
     };
-    for (visible_index, &source) in laid.sources.iter().enumerate() {
-        if matches!(
-            rich.blocks.get(source).map(|b| &b.kind),
-            Some(BlockKind::Heading { .. })
-        ) {
-            map.tops.push((source, laid.tops[visible_index]));
-        }
-    }
     if let Some(target) = target
-        && let Some(visible_index) = laid.sources.iter().position(|&s| s == target)
+        && let Some(geo) = query::jump_geometry(&laid, target)
     {
-        let top = laid.tops[visible_index];
-        map.jump_offset = Some(top);
-        let rendered = !laid.estimated.get(visible_index).copied().unwrap_or(false);
-        map.jump_rendered = rendered;
-        if rendered {
-            map.jump = Some(canvas_rect.y + top);
+        map.jump_offset = Some(geo.top);
+        map.jump_rendered = geo.rendered;
+        if geo.rendered {
+            map.jump = Some(canvas_rect.y + geo.top);
         }
     }
     if let Some(click) = link_action.take() {

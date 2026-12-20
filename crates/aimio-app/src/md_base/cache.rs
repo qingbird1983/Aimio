@@ -245,6 +245,8 @@ impl Localizer for Strings {
             "preview-code-copied" => t!("preview-code-copied").to_string(),
             "preview-table-copy" => t!("preview-table-copy").to_string(),
             "preview-table-copied" => t!("preview-table-copied").to_string(),
+            "richtext-frontmatter-expand" => t!("richtext-frontmatter-expand").to_string(),
+            "richtext-frontmatter-fold" => t!("richtext-frontmatter-fold").to_string(),
             "preview-callout-note" => t!("preview-callout-note").to_string(),
             "preview-callout-tip" => t!("preview-callout-tip").to_string(),
             "preview-callout-important" => t!("preview-callout-important").to_string(),
@@ -253,6 +255,22 @@ impl Localizer for Strings {
             _ => key.to_owned(),
         }
     }
+
+    fn text_with(&self, key: &str, arg: &str) -> String {
+        match key {
+            "preview-task-toggle" => t!("preview-task-toggle", text = arg).to_string(),
+            _ => format!("{} {}", self.text(key), arg),
+        }
+    }
+}
+
+/// 场景生成门面：核心 `Scene` 生成 + app 本地化端口（`Strings`）。
+pub(crate) fn build_scene(
+    laid: &LaidDoc,
+    viewport: (f32, f32),
+    ui_state: &UiState,
+) -> aimio_markdown::scene::Scene {
+    aimio_markdown::scene::build(laid, viewport, ui_state, &Strings)
 }
 
 /// 基座排版缓存与统计（跨帧保留；覆盖层不持有第二份高度表）。
