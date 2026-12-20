@@ -93,8 +93,7 @@ pub(crate) struct App {
     pub(crate) loaded_mtime: Option<std::time::SystemTime>,
     /// 编辑器值上次比对后是否变化(避免每帧全串比较)。
     pub(crate) dirty: bool,
-    /// 未保存确认挂起的动作(切换目标 / 关窗),对话框确认后执行
-    /// (落点枚举 `UnsavedProceed` 定义在 document.rs——唯一消费者)。
+    /// 未保存确认挂起的动作(切换目标 / 关窗),对话框确认后执行(`UnsavedProceed` 见 document.rs)。
     pub(crate) unsaved: Option<crate::workspace::document::UnsavedProceed>,
     /// 系统文件对话框（ADR-0012，应用层 rfd + 线程回传）。
     pub(crate) dialogs: crate::shell::dialogs::Dialogs,
@@ -109,13 +108,13 @@ pub(crate) struct App {
     // ===== 翻译(translate;M3) =====
     /// 编辑器内容的镜像:200ms 防抖后 apply_source,解析/预览/导出都以它为准。
     pub(crate) source: String,
-    /// 状态栏字数/行数缓存(非空白字符数, 行数):随 `source` 在内容变更点更新
-    /// (apply_source / 切文档 / 清文档),状态栏每帧只读,不再全量重扫。
+    /// 状态栏字数/行数缓存(非空白字符数, 行数):随 `source` 在内容变更点更新(apply_source / 切文档 / 清文档)。
     pub(crate) source_counts: (usize, usize),
     /// 镜像的解析结果(预览与对照视图共用;原文一变就由后台重解析)。
     pub(crate) source_doc: Option<aimio_md::Document>,
-    /// 整篇预览的脚注索引(解析落地时构建一次,Rc 共享给渲染;每帧全树重建是
-    /// 审计 13·21 的 CPU 空烧源)。译文视图的单段索引由渲染端按段覆盖。
+    pub(crate) source_rich: Option<aimio_richtext::RichDoc>,
+    pub(crate) base_reading: crate::workspace::reading_base::ReadingBase,
+    /// 整篇预览的脚注索引(解析落地时构建一次,Rc 共享给渲染;每帧全树重建是审计 13·21 的 CPU 空烧源)。
     pub(crate) footnote_index: std::rc::Rc<crate::preview::footnote::FootnoteIndex>,
     /// 每个顶层块的译文行(对照/仅译文视图;缓存或单元变化时重建)。
     pub(crate) translation_rows: Vec<String>,
@@ -133,8 +132,7 @@ pub(crate) struct App {
     pub(crate) outline: Vec<aimio_md::Heading>,
     /// 每个大纲标题所在的顶层块索引(与 `outline` 平行;目录跳转与滚动跟随用)。
     pub(crate) outline_blocks: Vec<usize>,
-    /// 目录条目的显示纯文本(与 `outline` 平行;`None` = 该项显示原文标题)。
-    /// 每帧对每条译文标题做 Markdown 解析太重(Q-113),改为失效点全量重建。
+    /// 目录条目的显示纯文本(与 `outline` 平行;`None` = 该项显示原文标题);失效点全量重建。
     pub(crate) outline_titles: Vec<Option<String>>,
     /// 标题缓存脏标记:译文提交 / 缓存清空 / 作用域变化后置位,目录面板渲染时重建一次。
     pub(crate) outline_titles_dirty: bool,
@@ -403,6 +401,8 @@ impl App {
             source: String::new(),
             source_counts: (0, 0),
             source_doc: None,
+            source_rich: None,
+            base_reading: Default::default(),
             footnote_index: std::rc::Rc::new(crate::preview::footnote::FootnoteIndex::default()),
             translation_rows: Vec::new(),
             row_docs: Vec::new(),

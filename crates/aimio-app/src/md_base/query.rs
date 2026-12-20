@@ -187,12 +187,96 @@ pub(crate) fn block_text(doc: &LaidDoc, index: usize) -> Option<&str> {
     doc.blocks.get(index).map(|block| block.text.as_str())
 }
 
+fn locate_text(doc: &LaidDoc, pos: (aimio_richtext::BlockId, usize)) -> Option<(usize, usize)> {
+    let index = doc.blocks.iter().position(|block| block.id == pos.0)?;
+    let block = &doc.blocks[index];
+    let mut offset = pos.1.min(block.text.len());
+    while offset > 0 && !block.text.is_char_boundary(offset) {
+        offset -= 1;
+    }
+    Some((index, offset))
+}
+
+fn ordered_span(a: (usize, usize), b: (usize, usize)) -> ((usize, usize), (usize, usize)) {
+    if a <= b { (a, b) } else { (b, a) }
+}
+
+/// 阅读选择（块 ID + 块内文字字节偏移）→ 内容坐标选区矩形（按行；可跨块）。
+pub(crate) fn text_selection_rects(
+    doc: &LaidDoc,
+    fonts: &FontSystem,
+    anchor: (aimio_richtext::BlockId, usize),
+    caret: (aimio_richtext::BlockId, usize),
+) -> Vec<Rect> {
+    let Some(a) = locate_text(doc, anchor) else {
+        return Vec::new();
+    };
+    let Some(b) = locate_text(doc, caret) else {
+        return Vec::new();
+    };
+    let (start, end) = ordered_span(a, b);
+    let mut rects = Vec::new();
+    for index in start.0..=end.0.min(doc.blocks.len().saturating_sub(1)) {
+        let Some(block) = doc.blocks.get(index) else {
+            continue;
+        };
+        let from = if index == start.0 { start.1 } else { 0 };
+        let to = if index == end.0 {
+            end.1
+        } else {
+            block.text.len()
+        };
+        if to < from {
+            continue;
+        }
+        rects.extend(lines_between(doc, fonts, index, from, to));
+    }
+    rects
+}
+
+/// 阅读选择（块 ID + 块内文字字节偏移）→ 纯文本（跨块以换行衔接）。
+pub(crate) fn selection_text(
+    doc: &LaidDoc,
+    anchor: (aimio_richtext::BlockId, usize),
+    caret: (aimio_richtext::BlockId, usize),
+) -> String {
+    let Some(a) = locate_text(doc, anchor) else {
+        return String::new();
+    };
+    let Some(b) = locate_text(doc, caret) else {
+        return String::new();
+    };
+    let (start, end) = ordered_span(a, b);
+    let mut out = String::new();
+    for index in start.0..=end.0.min(doc.blocks.len().saturating_sub(1)) {
+        let Some(block) = doc.blocks.get(index) else {
+            continue;
+        };
+        let from = if index == start.0 { start.1 } else { 0 };
+        let to = if index == end.0 {
+            end.1
+        } else {
+            block.text.len()
+        };
+        if to < from {
+            continue;
+        }
+        if !out.is_empty() && index > start.0 {
+            out.push('\n');
+        }
+        if let Some(slice) = block.text.get(from..to) {
+            out.push_str(slice);
+        }
+    }
+    out
+}
+
 /// 内容坐标点命中的链接 URL（块内绘制项的矩形 + 块上缘 top 还原到内容坐标）。
 pub(crate) fn link_at(doc: &LaidDoc, point: (f32, f32)) -> Option<&str> {
     for (index, block) in doc.blocks.iter().enumerate() {
         let top = *doc.tops.get(index)?;
         for item in &block.items {
-            if let super::types::Item::Link { rect, url } = item {
+            if let super::types::Item::Link { rect, url, .. } = item {
                 let abs = Rect::new(rect.x, top + rect.y, rect.w, rect.h);
                 if abs.contains(point.0, point.1) {
                     return Some(url.as_str());
@@ -212,6 +296,7 @@ pub(crate) fn task_at(doc: &LaidDoc, point: (f32, f32)) -> Option<(aimio_richtex
                 rect,
                 checked,
                 block,
+                ..
             } = item
             {
                 let abs = Rect::new(rect.x, top + rect.y, rect.w, rect.h);

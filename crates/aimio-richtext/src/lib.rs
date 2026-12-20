@@ -40,7 +40,7 @@ pub use edit::{
 };
 pub use export::{ExportError, serialize_block};
 pub use history::{History, MAX_HISTORY_BYTES, MAX_HISTORY_STEPS, RichEditor};
-pub use import::import;
+pub use import::{import, import_document};
 pub use inline::inline_markdown;
 pub use invariants::check_invariants;
 pub use model::{

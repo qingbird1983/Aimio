@@ -52,6 +52,8 @@ pub(crate) fn items(
                     math: math.clone(),
                     x: x + lead,
                     baseline_y: baseline_y + span.shift,
+                    rect: cpui::Rect::new(x + lead, line_y, w, layout.line_h),
+                    label: span.math_label.clone().unwrap_or_default(),
                 });
                 if let Some(url) = &span.link {
                     out.push(Item::Link {
@@ -62,6 +64,7 @@ pub(crate) fn items(
                             span.font.size * 1.35,
                         ),
                         url: url.clone(),
+                        label: slice.to_owned(),
                     });
                 }
                 x += lead + w + trail;
@@ -69,16 +72,26 @@ pub(crate) fn items(
             }
             if let Some(bg) = span.bg {
                 let radius = span.bg_radius.min(layout.glyph_h * 0.5).max(0.0);
+                let rect = cpui::Rect::new(
+                    x,
+                    line_y + layout.glyph_top,
+                    lead + w + trail,
+                    layout.glyph_h,
+                );
                 out.push(Item::Fill {
-                    rect: cpui::Rect::new(
-                        x,
-                        line_y + layout.glyph_top,
-                        lead + w + trail,
-                        layout.glyph_h,
-                    ),
+                    rect,
                     color: bg,
                     radius,
                 });
+                if let Some((border, width)) = span.border {
+                    out.push(Item::Border {
+                        rect,
+                        color: border,
+                        width,
+                        radius,
+                        inside: false,
+                    });
+                }
             }
             out.push(Item::Text {
                 x: x + lead,
@@ -96,6 +109,7 @@ pub(crate) fn items(
                         span.font.size * 1.35,
                     ),
                     url: url.clone(),
+                    label: slice.to_owned(),
                 });
             }
             if span.strike {

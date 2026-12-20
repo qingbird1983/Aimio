@@ -23,16 +23,29 @@ pub(crate) fn stroke_width(size: f32) -> f32 {
     }
 }
 
-/// 在 `p` 上绘制 `name`：`rect` 为逻辑坐标的正方形，`scale` 为 `ui.scale_factor()`。
-pub(crate) fn paint(p: &mut Painter<'_>, name: IconName, rect: Rect, color: Color, scale: f32) {
-    let scale = if scale.is_finite() && scale > 0.0 {
+fn valid_scale(scale: f32) -> f32 {
+    if scale.is_finite() && scale > 0.0 {
         scale
     } else {
         1.0
-    };
+    }
+}
+
+/// 在 `p` 上绘制 `name`：`rect` 为逻辑坐标的正方形，`scale` 为 `ui.scale_factor()`。
+pub(crate) fn paint(p: &mut Painter<'_>, name: IconName, rect: Rect, color: Color, scale: f32) {
+    let scale = valid_scale(scale);
     // 与 cpui 内置图标一致的物理像素对齐（直线落在整像素上）。
     let snap = |v: f32| (v * scale).round() / scale;
     let rect = Rect::new(snap(rect.x), snap(rect.y), rect.w, rect.h);
+    paint_inner(p, name, rect, color, scale);
+}
+
+/// 文档基座整页画布口径：不按画布局部坐标取整（预览里图标在独立画布节点上按亚像素落位）。
+pub(crate) fn paint_doc(p: &mut Painter<'_>, name: IconName, rect: Rect, color: Color, scale: f32) {
+    paint_inner(p, name, rect, color, valid_scale(scale));
+}
+
+fn paint_inner(p: &mut Painter<'_>, name: IconName, rect: Rect, color: Color, scale: f32) {
     let width = stroke_width(rect.w);
     let place = name.placement(rect.w * scale, width * scale);
     let unit = place.side / scale / GRID;

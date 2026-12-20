@@ -152,7 +152,7 @@ pub(crate) fn layout(
     layout_built(text, spans, fonts, base_font, size, line_h, width, align)
 }
 
-fn has_inline_math(rich: &RichText) -> bool {
+pub(crate) fn has_inline_math(rich: &RichText) -> bool {
     rich.runs
         .iter()
         .any(|run| matches!(run.marks.inline, Some(InlineObject::Math(_))))
@@ -215,12 +215,17 @@ pub(crate) fn layout_pieces(
         } else {
             colors.text
         };
-        let (bg, bg_radius, pad_x) = if mark.kbd {
-            (Some(colors.code_header_fill), 4.5 * z, 3.5 * z)
+        let (bg, bg_radius, pad_x, border) = if mark.kbd {
+            (
+                Some(colors.code_header_fill),
+                4.5 * z,
+                3.5 * z,
+                Some((colors.code_border, 1.0)),
+            )
         } else if mark.code {
-            (Some(colors.inline_fill), 4.0 * z, 4.0 * z)
+            (Some(colors.inline_fill), 4.0 * z, 4.0 * z, None)
         } else {
-            (None, 0.0, 0.0)
+            (None, 0.0, 0.0, None)
         };
         let shift = if mark.sub {
             0.18 * size
@@ -240,6 +245,7 @@ pub(crate) fn layout_pieces(
             bg,
             bg_radius,
             pad_x,
+            border,
             strike: false,
             link: mark.link.clone(),
             hidden: false,
@@ -248,6 +254,7 @@ pub(crate) fn layout_pieces(
             x_height,
             atom_w: None,
             math: None,
+            math_label: None,
         });
     }
     layout_built(text, spans, fonts, base_font, size, line_h, width, align)
@@ -290,6 +297,7 @@ pub(crate) fn layout_code_line(
             bg: None,
             bg_radius: 0.0,
             pad_x: 0.0,
+            border: None,
             strike: false,
             link: None,
             hidden: false,
@@ -298,6 +306,7 @@ pub(crate) fn layout_code_line(
             x_height,
             atom_w: None,
             math: None,
+            math_label: None,
         });
     }
     layout_built(

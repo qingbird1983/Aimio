@@ -10,10 +10,15 @@ use crate::model::*;
 /// 解析 Markdown 原文并导入富文档。
 pub fn import(source: &str) -> Result<RichDoc, ParseError> {
     let doc = Document::parse(source)?;
+    import_document(&doc, source)
+}
+
+/// 复用已解析的 AST 导入富文档（宿主已持有 `Document` 时避免重复解析）。
+pub fn import_document(doc: &Document, source: &str) -> Result<RichDoc, ParseError> {
     let mut next_id = 1u64;
     let mut blocks = Vec::with_capacity(doc.blocks().len());
     for node in doc.blocks() {
-        blocks.push(convert_block(node, &doc, &mut next_id)?);
+        blocks.push(convert_block(node, doc, &mut next_id)?);
     }
     Ok(RichDoc::new(blocks, source.to_owned()))
 }

@@ -119,6 +119,163 @@ pub(super) fn layout_html(
     y - origin_y
 }
 
+/// 段落是否含 HTML 内联图片（`<img>`/`<picture>` 等解析出图片块的 raw 片段）。
+pub(super) fn has_inline_html_image(rich: &aimio_richtext::RichText, ctx: &Ctx<'_>) -> bool {
+    let dark = ctx.style.colors.is_dark;
+    let mut cache = ctx.html.borrow_mut();
+    rich.runs.iter().any(|run| {
+        let Some(aimio_richtext::InlineObject::RawHtml { raw }) = &run.marks.inline else {
+            return false;
+        };
+        crate::preview::html::html_blocks(raw, dark, &mut cache)
+            .iter()
+            .any(|block| matches!(block, HtmlBlock::Image(_)))
+    })
+}
+
+/// 含 HTML 内联图片的段落：Markdown 富文本片段与图片按顺序堆叠，连续图片流式一行。
+#[allow(clippy::too_many_arguments)]
+pub(super) fn layout_mixed_paragraph(
+    ctx: &Ctx<'_>,
+    out: &mut BuiltBlock,
+    chain: &[u32],
+    rich: &aimio_richtext::RichText,
+    origin_x: f32,
+    origin_y: f32,
+    width: f32,
+    env: super::layout::BlockEnv,
+) -> f32 {
+    use crate::preview::html::{HtmlAlign, HtmlImageSpec};
+    use aimio_richtext::InlineObject;
+
+    enum Part {
+        Text(std::ops::Range<usize>),
+        Images(Vec<HtmlBlock>),
+    }
+    let len = rich.text.len();
+    let dark = ctx.style.colors.is_dark;
+    let mut parts: Vec<Part> = Vec::new();
+    let mut pending: Vec<HtmlBlock> = Vec::new();
+    let mut text_from = 0usize;
+    let flush_images = |parts: &mut Vec<Part>, pending: &mut Vec<HtmlBlock>| {
+        if !pending.is_empty() {
+            parts.push(Part::Images(std::mem::take(pending)));
+        }
+    };
+    for run in &rich.runs {
+        let Some(object) = &run.marks.inline else {
+            continue;
+        };
+        let start = run.range.start.min(len);
+        let end = run.range.end.min(len);
+        let mut images: Vec<HtmlImageSpec> = Vec::new();
+        match object {
+            InlineObject::Image { url, alt, .. } => images.push(HtmlImageSpec {
+                src: url.clone(),
+                alt: alt.clone(),
+                width: None,
+                align: HtmlAlign::Center,
+            }),
+            InlineObject::ImageRef {
+                identifier, alt, ..
+            } => {
+                if let Some(url) = ctx
+                    .meta
+                    .definitions
+                    .get(&aimio_richtext::meta::normalize_label(identifier))
+                {
+                    images.push(HtmlImageSpec {
+                        src: url.clone(),
+                        alt: alt.clone(),
+                        width: None,
+                        align: HtmlAlign::Center,
+                    });
+                }
+            }
+            InlineObject::RawHtml { raw } => {
+                let blocks = {
+                    let mut cache = ctx.html.borrow_mut();
+                    crate::preview::html::html_blocks(raw, dark, &mut cache)
+                };
+                images.extend(blocks.iter().filter_map(|block| match block {
+                    HtmlBlock::Image(spec) => Some(spec.clone()),
+                    _ => None,
+                }));
+            }
+            _ => {}
+        }
+        if images.is_empty() {
+            continue;
+        }
+        let before = &rich.text[text_from.min(start)..start];
+        if !before.trim().is_empty() {
+            flush_images(&mut parts, &mut pending);
+            parts.push(Part::Text(text_from..start));
+        }
+        pending.extend(images.into_iter().map(HtmlBlock::Image));
+        text_from = end;
+    }
+    if text_from < len && !rich.text[text_from..].trim().is_empty() {
+        flush_images(&mut parts, &mut pending);
+        parts.push(Part::Text(text_from..len));
+    }
+    flush_images(&mut parts, &mut pending);
+
+    let typo = &ctx.style.typo;
+    let z = typo.body.size / 16.0;
+    let gap = 6.0 * z;
+    let mut y = origin_y;
+    let mut first = true;
+    for part in parts {
+        match part {
+            Part::Text(range) => {
+                if range.start >= range.end {
+                    continue;
+                }
+                let piece = super::images::slice_rich(rich, range);
+                if piece.text.trim().is_empty() {
+                    continue;
+                }
+                if !first {
+                    y += gap;
+                }
+                first = false;
+                let laid = super::layout::append_inline(
+                    ctx,
+                    out,
+                    chain,
+                    &piece,
+                    Font::ui(typo.body.size),
+                    typo.body.size,
+                    super::layout::linear_color(ctx, env),
+                    typo.body.line_height,
+                    origin_x,
+                    y,
+                    width,
+                    env.task_done,
+                    super::layout::align_from_cpui(env.align),
+                );
+                y += laid.height;
+            }
+            Part::Images(blocks) => {
+                if !first {
+                    y += gap;
+                }
+                first = false;
+                let align = blocks
+                    .first()
+                    .and_then(|block| match block {
+                        HtmlBlock::Image(spec) => Some(spec.align),
+                        _ => None,
+                    })
+                    .unwrap_or(HtmlAlign::Center);
+                y += layout_image_flow(ctx, out, &blocks, align, origin_x, y, width);
+            }
+        }
+    }
+    y - origin_y
+}
+
 /// 连续同对齐 HTML 图片的流式排布（换行 + 行内垂直居中 + 行对齐）。
 fn layout_image_flow(
     ctx: &Ctx<'_>,
@@ -139,6 +296,8 @@ fn layout_image_flow(
             w: f32,
             h: f32,
             radius: f32,
+            alt: String,
+            source: Option<std::path::PathBuf>,
         },
         Missing {
             text: String,
@@ -157,11 +316,13 @@ fn layout_image_flow(
             None => None,
         };
         match super::images::load_html_image(ctx, &image.src, width, max_width) {
-            Some((content, display, radius)) => items.push(FlowItem::Image {
+            Some((content, display, radius, source)) => items.push(FlowItem::Image {
                 content,
                 w: display.0,
                 h: display.1,
                 radius,
+                alt: image.alt.clone(),
+                source,
             }),
             None => {
                 let font = Font::ui(typo.body.size);
@@ -224,11 +385,15 @@ fn layout_image_flow(
                     w,
                     h,
                     radius,
+                    alt,
+                    source,
                 } => {
                     out.items.push(super::types::Item::Image {
                         content: content.clone(),
                         rect: Rect::new(x, y + (row_h - h) * 0.5, *w, *h),
                         radius: *radius,
+                        alt: alt.clone(),
+                        source: source.clone(),
                     });
                     x += *w + gap;
                 }
@@ -304,6 +469,6 @@ pub(super) fn layout_pieces(
     );
     out.items
         .extend(inline_query::items(&laid, ctx.fonts, origin_x, origin_y));
-    out.push_inline(origin_x, origin_y, &laid);
+    out.push_inline(ctx.fonts, origin_x, origin_y, &laid);
     laid
 }

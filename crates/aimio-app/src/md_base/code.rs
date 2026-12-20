@@ -90,18 +90,23 @@ pub(super) fn layout_code(
             let number_w = ctx.fonts.measure(number_font, &label);
             let baseline =
                 y + inline::baseline_in(&ctx.fonts.metrics(number_font), spec.line_height);
+            let number_x = origin_x + spec.gutter_right - number_w;
             out.items.push(Item::Text {
-                x: origin_x + spec.gutter_right - number_w,
+                x: number_x,
                 baseline_y: baseline,
-                text: label,
+                text: label.clone(),
                 font: number_font,
                 color: colors.code_line_number,
+            });
+            out.items.push(Item::Label {
+                rect: Rect::new(number_x, y, number_w.max(1.0), spec.line_height),
+                text: label,
             });
         }
         let line_x = origin_x + spec.code_left;
         out.items
             .extend(inline_query::items(&laid, ctx.fonts, line_x, y));
-        out.push_inline(line_x, y, &laid);
+        out.push_inline(ctx.fonts, line_x, y, &laid);
         y += laid.height;
         line_offset += line.len() + 1;
     }
@@ -152,7 +157,8 @@ pub(super) fn layout_code(
     // 语言胶囊（常显）：最小宽 56z，圆角 6，高 24，水平/垂直居中于卡头。
     let z = spec.size / 14.0;
     let pill_font = Font::ui(spec.header_size).weight(FontWeight(500));
-    let text_w = ctx.fonts.measure(pill_font, &label);
+    // 与 cpui 文本元素同口径：元素宽取整到整像素，居中/最小宽再按取整宽计算。
+    let text_w = ctx.fonts.measure(pill_font, &label).ceil();
     let pill_w = (text_w + spec.pill_pad_x * 2.0).max(56.0 * z);
     let pill_x = origin_x + spec.pill_edge;
     let pill_y = origin_y + (header_h - spec.pill_height) * 0.5;
@@ -165,9 +171,13 @@ pub(super) fn layout_code(
     out.items.push(Item::Text {
         x: pill_x + (pill_w - text_w) * 0.5,
         baseline_y: baseline,
-        text: label,
+        text: label.clone(),
         font: pill_font,
         color: colors.code_header_ink,
+    });
+    out.items.push(Item::Label {
+        rect: Rect::new(pill_x, pill_y, pill_w, spec.pill_height),
+        text: label,
     });
     // 卡头右侧操作胶囊：折行切换（悬停或横滚态常显）与复制（悬停/成功反馈期）。
     let hovered = ui.hovered;
@@ -262,6 +272,7 @@ pub(super) fn layout_code(
         color: colors.code_inner_rim,
         width: 1.0,
         radius: (spec.radius - inset).max(0.0),
+        inside: true,
     });
     let border_color = if ui.hovered {
         colors.code_border_hover
@@ -273,6 +284,7 @@ pub(super) fn layout_code(
         color: border_color,
         width: spec.border,
         radius: spec.radius,
+        inside: true,
     });
     height
 }

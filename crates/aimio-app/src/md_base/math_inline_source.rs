@@ -378,7 +378,10 @@ fn collect_object(
                         display: OBJECT_CHAR.to_string(),
                         model: anchor,
                         width,
-                        kind: Kind::Formula { math },
+                        kind: Kind::Formula {
+                            math,
+                            label: format!("${tex}$"),
+                        },
                     });
                 }
                 None => {

@@ -26,7 +26,8 @@ mod layout;
 mod math_inline;
 mod math_inline_source;
 mod paint;
-mod query;
+pub(crate) mod query;
+mod scroll_clip;
 #[cfg(test)]
 mod shadow_tests;
 #[cfg(test)]
@@ -37,6 +38,6 @@ pub(crate) use cache::LayoutCache;
 pub(crate) use layout::layout_doc;
 pub(crate) use paint::paint_doc;
 pub(crate) use types::{
-    DisplayKey, DisplayOptions, Hit, Item, LaidBlock, LaidDoc, LaidLine, MarkVisibility, ModelMap,
-    ScrollRegion, Span,
+    ActionKind, BlockUiState, DisplayKey, DisplayOptions, Hit, Item, LaidBlock, LaidDoc, LaidLine,
+    LeafBox, MarkVisibility, ModelMap, ScrollRegion, Span, UiState,
 };

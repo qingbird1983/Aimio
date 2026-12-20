@@ -134,6 +134,7 @@ fn make_span(
     bg: Option<Color>,
     bg_radius: f32,
     pad_x: f32,
+    border: Option<(Color, f32)>,
     strike: bool,
     link: Option<String>,
     hidden: bool,
@@ -148,6 +149,7 @@ fn make_span(
         color,
         bg,
         bg_radius,
+        border,
         pad_x,
         strike,
         link,
@@ -157,6 +159,7 @@ fn make_span(
         x_height,
         atom_w: None,
         math: None,
+        math_label: None,
     }
 }
 
@@ -185,6 +188,7 @@ pub(super) fn build_spans(
         color: Color,
         bg: Option<Color>,
         bg_radius: f32,
+        border: Option<(Color, f32)>,
         pad_x: f32,
         strike: bool,
         link: Option<String>,
@@ -225,14 +229,19 @@ pub(super) fn build_spans(
         } else {
             base_color
         };
-        let (bg, bg_radius, pad_x) = if kbd {
-            (Some(colors.code_header_fill), 4.5 * z, 3.5 * z)
+        let (bg, bg_radius, pad_x, border) = if kbd {
+            (
+                Some(colors.code_header_fill),
+                4.5 * z,
+                3.5 * z,
+                Some((colors.code_border, 1.0)),
+            )
         } else if marks.code {
-            (Some(colors.inline_fill), 4.0 * z, 4.0 * z)
+            (Some(colors.inline_fill), 4.0 * z, 4.0 * z, None)
         } else if marks.highlight {
-            (Some(colors.highlight_bg), 2.0 * z, 0.0)
+            (Some(colors.highlight_bg), 2.0 * z, 0.0, None)
         } else {
-            (None, 0.0, 0.0)
+            (None, 0.0, 0.0, None)
         };
         let shift = if sub {
             0.18 * size
@@ -246,6 +255,7 @@ pub(super) fn build_spans(
             color,
             bg,
             bg_radius,
+            border,
             pad_x,
             strike: marks.delete || strike_all,
             link,
@@ -287,6 +297,7 @@ pub(super) fn build_spans(
             ts.bg,
             ts.bg_radius,
             ts.pad_x,
+            ts.border,
             ts.strike,
             ts.link,
             ts.hidden,
@@ -334,6 +345,7 @@ pub(super) fn build_spans(
                     None,
                     0.0,
                     0.0,
+                    None,
                     false,
                     None,
                     false,
@@ -388,14 +400,19 @@ pub(super) fn build_spans(
                     } else {
                         base_color
                     };
-                    let (bg, bg_radius, pad_x) = if d.chip {
-                        (Some(colors.inline_fill), 4.0 * z, 4.0 * z)
+                    let (bg, bg_radius, pad_x, border) = if d.chip {
+                        (Some(colors.inline_fill), 4.0 * z, 4.0 * z, None)
                     } else if kbd {
-                        (Some(colors.code_header_fill), 4.5 * z, 3.5 * z)
+                        (
+                            Some(colors.code_header_fill),
+                            4.5 * z,
+                            3.5 * z,
+                            Some((colors.code_border, 1.0)),
+                        )
                     } else if marks.highlight {
-                        (Some(colors.highlight_bg), 2.0 * z, 0.0)
+                        (Some(colors.highlight_bg), 2.0 * z, 0.0, None)
                     } else {
-                        (None, 0.0, 0.0)
+                        (None, 0.0, 0.0, None)
                     };
                     let shift = if matches!(object, InlineObject::FootnoteRef { .. }) {
                         -0.35 * size
@@ -414,6 +431,7 @@ pub(super) fn build_spans(
                         bg,
                         bg_radius,
                         pad_x,
+                        border,
                         marks.delete || strike_all,
                         d.link,
                         false,
@@ -422,10 +440,15 @@ pub(super) fn build_spans(
                     ));
                 }
                 None => {
-                    let (bg, bg_radius, pad_x) = if kbd_or_code(&html) {
-                        (Some(colors.inline_fill), 4.0 * z, 4.0 * z)
+                    let (bg, bg_radius, pad_x, border) = if kbd_or_code(&html) {
+                        (
+                            Some(colors.code_header_fill),
+                            4.5 * z,
+                            3.5 * z,
+                            Some((colors.code_border, 1.0)),
+                        )
                     } else {
-                        (None, 0.0, 0.0)
+                        (None, 0.0, 0.0, None)
                     };
                     spans.push(make_span(
                         out_start..text.len(),
@@ -435,6 +458,7 @@ pub(super) fn build_spans(
                         bg,
                         bg_radius,
                         pad_x,
+                        border,
                         false,
                         None,
                         false,
@@ -475,6 +499,7 @@ pub(super) fn build_spans(
             ts.bg,
             ts.bg_radius,
             ts.pad_x,
+            ts.border,
             ts.strike,
             ts.link,
             ts.hidden,

@@ -68,6 +68,8 @@ pub(crate) struct LayoutCache {
     base_path: Option<std::path::PathBuf>,
     scale_factor: f32,
     images: RefCell<super::types::LayoutImageCache>,
+    remote: RefCell<super::types::LayoutRemoteCache>,
+    remote_wanted: RefCell<Vec<(String, u32)>>,
     pub(crate) last_hits: usize,
     pub(crate) last_misses: usize,
     pub(crate) last_estimated: usize,
@@ -84,6 +86,8 @@ impl Default for LayoutCache {
             base_path: None,
             scale_factor: 1.0,
             images: RefCell::new(HashMap::new()),
+            remote: RefCell::new(HashMap::new()),
+            remote_wanted: RefCell::new(Vec::new()),
             last_hits: 0,
             last_misses: 0,
             last_estimated: 0,
@@ -99,6 +103,25 @@ impl LayoutCache {
             self.images.borrow_mut().clear();
             self.entries.clear();
         }
+    }
+
+    /// 本轮排版遇到的远程图片需求（url, 解码像素宽）。
+    pub(crate) fn remote_wanted(&self) -> Vec<(String, u32)> {
+        self.remote_wanted.borrow().clone()
+    }
+
+    /// 注入远程图片内容；首次出现时清块缓存以便下帧按真实尺寸重排。
+    pub(crate) fn set_remote_image(
+        &mut self,
+        url: String,
+        content: Rc<crate::preview::md_image::ImageContent>,
+    ) -> bool {
+        if self.remote.borrow().contains_key(&url) {
+            return false;
+        }
+        self.remote.borrow_mut().insert(url, content);
+        self.entries.clear();
+        true
     }
 
     /// 设置显示缩放因子（图片解码上限按物理像素换算；默认 1.0）。
@@ -179,6 +202,7 @@ impl LayoutCache {
         self.last_hits = 0;
         self.last_misses = 0;
         self.last_estimated = 0;
+        self.remote_wanted.borrow_mut().clear();
         let width = width.max(1.0);
         let meta: DocMeta = doc_meta(doc);
         let ctx = Ctx {
@@ -194,10 +218,15 @@ impl LayoutCache {
             base_path: self.base_path.as_deref(),
             scale_factor: self.scale_factor,
             images: &self.images,
+            remote: &self.remote,
+            remote_wanted: &self.remote_wanted,
             ui,
+            source: doc.source.as_str(),
         };
         let mut blocks: Vec<Rc<LaidBlock>> = Vec::new();
         let mut tops: Vec<f32> = Vec::new();
+        let mut sources: Vec<usize> = Vec::new();
+        let mut estimated: Vec<bool> = Vec::new();
         let mut used: HashSet<BlockCacheKey> = HashSet::new();
         let mut running_y = 0.0f32;
         let mut previous_after = 0.0f32;
@@ -232,6 +261,7 @@ impl LayoutCache {
                 align: align_code(current_align),
                 ui: ui.of(block.id),
             };
+            let mut is_estimated = false;
             let laid = if let Some(cached) = self.entries.get(&key) {
                 self.last_hits += 1;
                 used.insert(key);
@@ -241,6 +271,7 @@ impl LayoutCache {
                 let visible = top + estimate >= v0 - WINDOW_OVERSCAN && top <= v1 + WINDOW_OVERSCAN;
                 if !visible {
                     self.last_estimated += 1;
+                    is_estimated = true;
                     Rc::new(placeholder(block, estimate))
                 } else {
                     self.last_misses += 1;
@@ -257,6 +288,8 @@ impl LayoutCache {
                 laid
             };
             tops.push(top);
+            sources.push(index);
+            estimated.push(is_estimated);
             running_y = top + laid.height;
             blocks.push(laid);
             previous_after = after;
@@ -268,6 +301,8 @@ impl LayoutCache {
         LaidDoc {
             blocks,
             tops,
+            sources,
+            estimated,
             total_height: running_y,
             key: DisplayKey::new(width, style, options),
         }
@@ -282,6 +317,7 @@ fn placeholder(block: &Block, height: f32) -> LaidBlock {
         text: String::new(),
         spans: Vec::new(),
         lines: Vec::new(),
+        leaves: Vec::new(),
         anchors: Vec::new(),
         scrolls: Vec::new(),
     }

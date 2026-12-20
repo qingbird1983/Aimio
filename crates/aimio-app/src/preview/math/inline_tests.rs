@@ -149,6 +149,8 @@ fn drag_and_copy(reduce_motion: bool) -> String {
         Setup::new().size(1000, 700),
         crate::boot::offscreen("preview", Some(file), None, false),
     );
+    harness.app.base_reading.enabled = false;
+    harness.frame();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while harness.app.source_doc.is_none() {
         assert!(

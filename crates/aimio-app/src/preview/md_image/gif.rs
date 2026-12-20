@@ -163,6 +163,9 @@ mod tests {
             Setup::new().size(1000, 700).motion(true),
             crate::boot::offscreen("preview", Some(doc.clone()), None, false),
         );
+        harness.app.base_reading.enabled = false;
+        // 构造时默认新路径已渲染过一帧：切回旧路径后先重画，丢开新路径的无障碍树。
+        harness.frame();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while harness.find(Role::Image, "动图").is_none() {
             assert!(std::time::Instant::now() < deadline, "GIF 未渲染");
@@ -187,6 +190,8 @@ mod tests {
             Setup::new().size(1000, 700).motion(false),
             crate::boot::offscreen("preview", Some(doc), None, false),
         );
+        still.app.base_reading.enabled = false;
+        still.frame();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while still.find(Role::Image, "动图").is_none() {
             assert!(std::time::Instant::now() < deadline, "GIF 未渲染");

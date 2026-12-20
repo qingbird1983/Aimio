@@ -50,7 +50,12 @@ pub(super) struct Ctx<'a> {
     pub(super) base_path: Option<&'a std::path::Path>,
     pub(super) scale_factor: f32,
     pub(super) images: &'a RefCell<super::types::LayoutImageCache>,
+    pub(super) remote: &'a RefCell<super::types::LayoutRemoteCache>,
+    /// 本轮排版遇到的远程图片（url, 所需解码像素宽），由宿主触发下载。
+    pub(super) remote_wanted: &'a RefCell<Vec<(String, u32)>>,
     pub(super) ui: &'a super::types::UiState,
+    /// 模型源码镜像（仅用于估算任务标记等原文偏移，不解析 AST）。
+    pub(super) source: &'a str,
 }
 
 #[derive(Clone, Copy)]
@@ -80,6 +85,9 @@ impl BlockEnv {
 pub(super) fn layout_block_top(ctx: &Ctx<'_>, block: &Block, env: BlockEnv) -> LaidBlock {
     let mut out = BuiltBlock::new(block.id);
     let height = layout_block_into(ctx, &mut out, block, &[], 0.0, 0.0, ctx.width, env);
+    let scroll_x = ctx.ui.of(block.id).scroll_x as f32;
+    super::scroll_clip::apply(&mut out.items, &out.scrolls, scroll_x, ctx.fonts);
+    super::scroll_clip::apply_leaves(&mut out.leaves, &out.scrolls, scroll_x);
     out.finish(height)
 }
 
@@ -89,6 +97,7 @@ pub(super) struct BuiltBlock {
     pub(super) text: String,
     pub(super) spans: Vec<Span>,
     pub(super) lines: Vec<LaidLine>,
+    pub(super) leaves: Vec<super::types::LeafBox>,
     pub(super) anchors: Vec<(String, f32)>,
     pub(super) scrolls: Vec<ScrollRegion>,
 }
@@ -101,6 +110,7 @@ impl BuiltBlock {
             text: String::new(),
             spans: Vec::new(),
             lines: Vec::new(),
+            leaves: Vec::new(),
             anchors: Vec::new(),
             scrolls: Vec::new(),
         }
@@ -114,13 +124,20 @@ impl BuiltBlock {
             text: self.text,
             spans: self.spans,
             lines: self.lines,
+            leaves: self.leaves,
             anchors: self.anchors,
             scrolls: self.scrolls,
         }
     }
 
     /// 追加一个叶子的文字/行几何（不生成绘制项；绘制项由 `append_inline` 生成）。
-    pub(super) fn push_inline(&mut self, origin_x: f32, origin_y: f32, inline: &InlineLayout) {
+    pub(super) fn push_inline(
+        &mut self,
+        fonts: &FontSystem,
+        origin_x: f32,
+        origin_y: f32,
+        inline: &InlineLayout,
+    ) {
         if !self.text.is_empty() && !inline.text.is_empty() {
             self.text.push('\n');
         }
@@ -131,6 +148,7 @@ impl BuiltBlock {
             span.range = span.range.start + base..span.range.end + base;
             self.spans.push(span);
         }
+        let first_line = self.lines.len();
         for line in &inline.lines {
             self.lines.push(LaidLine {
                 range: line.range.start + base..line.range.end + base,
@@ -139,6 +157,25 @@ impl BuiltBlock {
                 line_h: inline.line_h,
                 baseline_y: origin_y + line.top + inline.baseline,
             });
+        }
+        if !inline.text.is_empty() {
+            let measure = |font: Font, s: &str| fonts.measure(font, s);
+            let (mut x0, mut x1, mut y0, mut y1) = (f32::MAX, f32::MIN, f32::MAX, f32::MIN);
+            for line in &self.lines[first_line..] {
+                let w =
+                    inline::measure_range(&measure, &self.spans, &self.text, line.range.clone());
+                x0 = x0.min(line.left);
+                x1 = x1.max(line.left + w);
+                y0 = y0.min(line.top);
+                y1 = y1.max(line.top + line.line_h);
+            }
+            if x0.is_finite() && y0.is_finite() {
+                self.leaves.push(super::types::LeafBox {
+                    text: inline.text.clone(),
+                    rect: Rect::new(x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0)),
+                    range: base..base + inline.text.len(),
+                });
+            }
         }
     }
 }
@@ -182,7 +219,7 @@ pub(super) fn append_inline(
     );
     let items = inline_query::items(&laid, ctx.fonts, origin_x, origin_y);
     out.items.extend(items);
-    out.push_inline(origin_x, origin_y, &laid);
+    out.push_inline(ctx.fonts, origin_x, origin_y, &laid);
     laid
 }
 
@@ -265,6 +302,18 @@ pub(super) fn layout_block_into(
                 }
                 return layout_image_placeholder(ctx, out, block, origin_x, origin_y, width);
             }
+            if super::html::has_inline_html_image(&block.text, ctx) {
+                return super::html::layout_mixed_paragraph(
+                    ctx,
+                    out,
+                    chain,
+                    &block.text,
+                    origin_x,
+                    origin_y,
+                    width,
+                    env,
+                );
+            }
             if has_inline_image(&block.text, &ctx.meta.definitions) {
                 return layout_paragraph_with_images(
                     ctx,
@@ -278,15 +327,22 @@ pub(super) fn layout_block_into(
                 );
             }
             let body = typo.body;
-            let font = Font::ui(body.size);
+            // 含行内公式的段落：预览走 math::inline，正文基准字号取 math.inline_size。
+            let size = if inline::has_inline_math(&block.text) {
+                typo.math.inline_size
+            } else {
+                body.size
+            };
+            let font = Font::ui(size);
             let color = linear_color(ctx, env);
+            let items_before = out.items.len();
             let laid = append_inline(
                 ctx,
                 out,
                 chain,
                 &block.text,
                 font,
-                body.size,
+                size,
                 color,
                 body.line_height,
                 origin_x,
@@ -295,6 +351,15 @@ pub(super) fn layout_block_into(
                 env.task_done,
                 align_from_cpui(env.align),
             );
+            if inline::has_inline_math(&block.text) {
+                super::math_inline::paragraph_fallback_a11y(
+                    ctx,
+                    out,
+                    items_before,
+                    block,
+                    Rect::new(origin_x, origin_y, width, laid.height),
+                );
+            }
             laid.height
         }
         BlockKind::Heading { level } => {
@@ -384,20 +449,20 @@ pub(super) fn layout_block_into(
             let marker_w = 36.0 * z;
             let marker_h = if let Some((number, backlinks)) = info {
                 let font = Font::ui(12.0 * z);
-                let baseline = origin_y
-                    + inline::baseline_in(
-                        &ctx.fonts.metrics(Font::ui(typo.body.size)),
-                        typo.body.line_height,
-                    );
+                let baseline =
+                    origin_y + inline::baseline_in(&ctx.fonts.metrics(font), typo.body.line_height);
                 let mut x = origin_x;
+                let mut marker_text = String::new();
                 let mut push = |text: String, link: Option<String>| {
                     let w = ctx.fonts.measure(font, &text);
                     if let Some(url) = link {
                         out.items.push(Item::Link {
                             rect: Rect::new(x, origin_y, w, typo.body.line_height),
                             url,
+                            label: text.clone(),
                         });
                     }
+                    marker_text.push_str(&text);
                     out.items.push(Item::Text {
                         x,
                         baseline_y: baseline,
@@ -418,6 +483,10 @@ pub(super) fn layout_block_into(
                         )),
                     );
                 }
+                out.items.push(Item::Label {
+                    rect: Rect::new(origin_x, origin_y, marker_w, typo.body.line_height),
+                    text: marker_text,
+                });
                 typo.body.line_height
             } else {
                 0.0

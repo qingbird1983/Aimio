@@ -7,6 +7,10 @@
 
 ### Added
 
+- **Phase-12 W2：阅读页切换统一基座（2026-12-20，AI 自测通过；含内部回退开关）**：
+  - 阅读正文走 `workspace::reading_base`（`RichDoc → LayoutCache::layout_windowed_with_ui → paint_doc` + 覆盖层）；`App.base_reading.enabled` 内部回退开关可切回旧预览。新路径补齐：远程图片（需求登记→轮询→注入重排）、宽表/不折行代码横向滚动代理与基座裁剪、lightbox 本地 source、图片阴影/圆角、公式/Mermaid/代码胶囊/行号/列表序号/脚注标记无障碍、段落内 HTML `<img>` 与链接包裹图片混排、占位失败原因。
+  - 双路径截图门禁：四套语料 × 亮暗逐像素对比，可见差异（通道差>8）core/image/complex-light/complex-dark(2px)/extra-light(8px) 均在已知圆角边框抗锯齿边界内（≤10px/图）；修正列表 marker、内描边、语言胶囊宽度、callout 正文色、frontmatter 按钮、脚注基线、行内公式基准字号/基线、`<kbd>` 边框等。
+  - 覆盖层行为回归：拖选/双击/三击/Ctrl+A/Ctrl+C、代码折行/复制/悬停胶囊、表格复制/横滚、frontmatter 展开、脚注跳转、任务锁定忽略、图片 lightbox；既有集成 `code_block`/`diagrams_images`/`list_markers`/`math_block`/`w4_content`/`w5_table_lightbox` 全过；全量 workspace 测试通过（lib 446 passed + 集成全过）。已知缺口：链接 hover 下划线/胶囊按钮 hover 底色留 W3 前补齐；详见 [W2 记录](docs/design/specs/phase-12/w2-reading.md)。
 - **Phase-12 W1 收尾：绘制/交互环节迁入（2026-12-20，AI 自测；未接入用户路径）**：
   - 行内公式真实 TeX 混排（`math_inline.rs`/`math_inline_source.rs`）：token 折行、公式盒宽度/基线、表格单元格撑高，口径对齐预览 `preview::math::inline`。
   - 交互状态契约：`UiState`/`BlockUiState`（悬停/复制/frontmatter 展开/代码不折行）进入块级缓存键；新增 `Item::{FillCorners, Icon, Border, Action}`（`ActionKind` = 代码折行/复制、表格复制、frontmatter 展开）。

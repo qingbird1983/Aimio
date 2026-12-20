@@ -9,8 +9,8 @@ mod preview_text;
 mod table;
 pub(crate) use align::track_align;
 pub(crate) use build::{
-    Align as HtmlAlign, Block as HtmlBlock, HtmlTable, Piece as HtmlPiece,
-    WidthSpec as HtmlWidthSpec,
+    Align as HtmlAlign, Block as HtmlBlock, HtmlTable, ImageSpec as HtmlImageSpec,
+    Piece as HtmlPiece, WidthSpec as HtmlWidthSpec,
 };
 pub(crate) use preview_text::preview_text;
 

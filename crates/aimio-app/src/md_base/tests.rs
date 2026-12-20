@@ -390,3 +390,90 @@ fn probe_200kb_layout_performance_sample() {
         laid_time
     );
 }
+
+#[test]
+fn scroll_offset_shifts_and_clips_scrolled_items() {
+    let wide = import(
+        "| a | b | c | d | e | f |\n| - | - | - | - | - | - |\n| 1111 | 2222 | 3333 | 4444 | 5555 | 6666 |\n",
+    )
+    .unwrap();
+    let fonts = fonts();
+    let style = style();
+    let mut cache = super::LayoutCache::default();
+    let base = cache.layout(&wide, &style, &fonts, 300.0, options());
+    let region = base.blocks[0]
+        .scrolls
+        .first()
+        .expect("wide table scrolls")
+        .clone();
+    let mut ui = super::UiState::default();
+    ui.block_mut(wide.blocks[0].id).scroll_x = 80;
+    let moved = cache.layout_with_ui(&wide, &style, &fonts, 300.0, options(), &ui);
+    let block = &moved.blocks[0];
+    let (min_x, max_x) = (region.rect.x, region.rect.x + region.rect.w);
+    let text_x = |laid: &LaidDoc, needle: &str| -> Option<f32> {
+        laid.blocks[0].items.iter().find_map(|item| match item {
+            super::types::Item::Text { x, text, .. } if text == needle => Some(*x),
+            _ => None,
+        })
+    };
+    assert!(
+        text_x(&moved, "a").is_none(),
+        "scrolled-out cell is clipped"
+    );
+    assert!(text_x(&moved, "3333").is_some(), "visible cell remains");
+    for item in &block.items {
+        if let super::types::Item::Text { x, text, .. } = item {
+            assert!(
+                *x >= min_x - 0.5,
+                "text {text:?} x={x} left of region {min_x}"
+            );
+            assert!(*x <= max_x, "text {text:?} x={x} right of region {max_x}");
+        }
+    }
+    let base_3333 = text_x(&base, "3333").unwrap();
+    let moved_3333 = text_x(&moved, "3333").unwrap();
+    assert!(
+        (moved_3333 - base_3333 + 80.0).abs() < 0.01,
+        "cell shifts by scroll offset: {moved_3333} vs {base_3333}"
+    );
+}
+
+#[test]
+fn remote_image_cache_injection_replaces_placeholder() {
+    let doc = import("![图标](https://example.com/a.png)\n").unwrap();
+    let fonts = fonts();
+    let style = style();
+    let mut cache = super::LayoutCache::default();
+    let before = cache.layout(&doc, &style, &fonts, 400.0, options());
+    assert!(
+        before.blocks[0]
+            .items
+            .iter()
+            .all(|item| !matches!(item, super::types::Item::Image { .. })),
+        "remote image starts as placeholder"
+    );
+    assert!(
+        cache
+            .remote_wanted()
+            .iter()
+            .any(|(url, _)| url == "https://example.com/a.png"),
+        "layout records remote image demand"
+    );
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/brand/aimio-md.png");
+    let content = crate::preview::md_image::decode::load_file_scaled_raw(&path, None)
+        .unwrap()
+        .into_content();
+    assert!(cache.set_remote_image(
+        "https://example.com/a.png".to_owned(),
+        std::rc::Rc::new(content),
+    ));
+    let after = cache.layout(&doc, &style, &fonts, 400.0, options());
+    assert!(
+        after.blocks[0]
+            .items
+            .iter()
+            .any(|item| matches!(item, super::types::Item::Image { .. })),
+        "injected remote image renders as bitmap item"
+    );
+}

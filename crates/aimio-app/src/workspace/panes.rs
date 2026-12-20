@@ -171,16 +171,6 @@ fn reading_body(
         crate::settings::settings_proxy::effective_proxy(app),
         aimio_config::cache_dir(),
     );
-    let mut code = crate::preview::code::CodeCtx::new(
-        &mut code_session,
-        &mut math_cache,
-        &mut mermaid_cache,
-        &mut remote_images,
-        &mut lightbox,
-        &mut image_cache,
-    );
-    // 整篇预览的脚注索引:解析落地时构建好的共享副本(审计 13·21)。
-    code.footnotes = std::rc::Rc::clone(&app.footnote_index);
     let mut jump_y = None;
     let mut jump_offset = None;
     let mut jump_rendered = false;
@@ -198,7 +188,43 @@ fn reading_body(
                     .pt(page.top)
                     .pb(page.bottom)
                     .children(|ui| {
-                        if let Some(doc) = app.source_doc.as_ref() {
+                        if let Some(rich) = app
+                            .source_rich
+                            .as_ref()
+                            .filter(|_| app.base_reading.enabled)
+                        {
+                            let map = crate::workspace::reading_base::render_document(
+                                ui,
+                                rich,
+                                &mut app.base_reading,
+                                &colors,
+                                &base,
+                                jump_row,
+                                offset,
+                                table_viewport.height.max(1.0),
+                                (table_viewport.top, table_viewport.height),
+                                &app.footnote_index,
+                                &mut remote_images,
+                                &mut lightbox,
+                                &mut code_session.gifs,
+                            );
+                            jump_y = map.jump;
+                            jump_offset = map.jump_offset;
+                            jump_rendered = map.jump_rendered;
+                            link_jump = map.link_jump;
+                            link_action = map.link_action;
+                            tops = map.tops;
+                        } else if let Some(doc) = app.source_doc.as_ref() {
+                            let mut code = crate::preview::code::CodeCtx::new(
+                                &mut code_session,
+                                &mut math_cache,
+                                &mut mermaid_cache,
+                                &mut remote_images,
+                                &mut lightbox,
+                                &mut image_cache,
+                            );
+                            // 整篇预览的脚注索引:解析落地时构建好的共享副本(审计 13·21)。
+                            code.footnotes = std::rc::Rc::clone(&app.footnote_index);
                             let map = crate::preview::md_view::render_document(
                                 ui,
                                 &base,

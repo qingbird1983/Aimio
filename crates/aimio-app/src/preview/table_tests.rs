@@ -111,6 +111,8 @@ fn math_cells_draw_formula_ink_and_keep_measured_row_height() {
         Setup::new().size(1000, 700),
         crate::boot::offscreen("preview", Some(file), None, false),
     );
+    harness.app.base_reading.enabled = false;
+    harness.frame();
     wait_loaded(&mut harness);
     let formula = harness
         .all(Role::Image)
@@ -155,6 +157,8 @@ fn large_tables_virtualize_rows_while_small_tables_render_all() {
         Setup::new().size(1000, 700),
         crate::boot::offscreen("preview", Some(file), None, false),
     );
+    harness.app.base_reading.enabled = false;
+    harness.frame();
     wait_loaded(&mut harness);
     let row_labels = |harness: &Harness<crate::app::App>| -> Vec<String> {
         labels(harness)
@@ -217,6 +221,8 @@ fn large_tables_virtualize_rows_while_small_tables_render_all() {
         Setup::new().size(1000, 700),
         crate::boot::offscreen("preview", Some(file), None, false),
     );
+    harness.app.base_reading.enabled = false;
+    harness.frame();
     wait_loaded(&mut harness);
     let all = row_labels(&harness);
     assert!(

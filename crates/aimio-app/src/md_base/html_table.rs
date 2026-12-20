@@ -161,6 +161,8 @@ pub(super) fn layout_html_table(
             display: (f32, f32),
             radius: f32,
             x: f32,
+            alt: String,
+            source: Option<std::path::PathBuf>,
         }
         struct LaidCell {
             pieces: Option<InlineLayout>,
@@ -186,7 +188,7 @@ pub(super) fn layout_html_table(
                         }
                         None => None,
                     };
-                    if let Some((content, display, radius)) =
+                    if let Some((content, display, radius, source)) =
                         super::images::load_html_image(ctx, &image.src, inner_w, max_width)
                     {
                         images.push(CellImage {
@@ -194,6 +196,8 @@ pub(super) fn layout_html_table(
                             display,
                             radius,
                             x: images_w,
+                            alt: image.alt.clone(),
+                            source,
                         });
                         images_w += display.0;
                         images_h = images_h.max(display.1);
@@ -288,6 +292,8 @@ pub(super) fn layout_html_table(
                             image.display.1,
                         ),
                         radius: image.radius,
+                        alt: image.alt.clone(),
+                        source: image.source.clone(),
                     });
                     images_h = images_h.max(image.display.1);
                 }
@@ -303,7 +309,7 @@ pub(super) fn layout_html_table(
                         col_x + spec.pad_x,
                         text_y,
                     ));
-                    out.push_inline(col_x + spec.pad_x, text_y, laid);
+                    out.push_inline(ctx.fonts, col_x + spec.pad_x, text_y, laid);
                 }
             }
             col_x += col_w + spec.border;
@@ -324,6 +330,7 @@ pub(super) fn layout_html_table(
         color: colors.table_line,
         width: spec.border,
         radius: spec.radius,
+        inside: true,
     });
     if scroll {
         out.scrolls.push(super::types::ScrollRegion {

@@ -18,6 +18,7 @@ pub(crate) mod library_overview;
 pub(crate) mod links;
 pub(crate) mod outline;
 pub(crate) mod panes;
+pub(crate) mod reading_base;
 pub(crate) mod reading_geometry;
 pub(crate) mod scroll_motion;
 #[cfg(test)]

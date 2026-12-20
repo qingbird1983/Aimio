@@ -31,6 +31,7 @@ pub(super) enum Kind {
     },
     Formula {
         math: Rc<MathBox>,
+        label: String,
     },
 }
 
@@ -120,7 +121,7 @@ pub(crate) fn layout(
         let text_h = base.ascent + base.descent;
         for line in &lines {
             for (_, tok) in line {
-                if let Kind::Formula { math } = &tok.kind {
+                if let Kind::Formula { math, .. } = &tok.kind {
                     let top = 2.0 * (math.asc - base.ascent) + text_h + 1.0;
                     let bottom = 2.0 * (base.ascent + math.desc) - text_h + 1.0;
                     line_height = line_height.max(top).max(bottom);
@@ -185,6 +186,41 @@ pub(crate) fn layout(
     }
 }
 
+/// 含公式段落有公式布局失败回退为原文时：补整段 Role::Image 无障碍节点（预览口径）。
+pub(super) fn paragraph_fallback_a11y(
+    ctx: &super::layout::Ctx<'_>,
+    out: &mut super::layout::BuiltBlock,
+    items_before: usize,
+    block: &aimio_richtext::Block,
+    rect: cpui::Rect,
+) {
+    let formulas = block
+        .text
+        .runs
+        .iter()
+        .filter(|run| {
+            matches!(
+                run.marks.inline,
+                Some(aimio_richtext::InlineObject::Math(_))
+            )
+        })
+        .count();
+    let built = out.items[items_before..]
+        .iter()
+        .filter(|item| matches!(item, super::types::Item::Math { .. }))
+        .count();
+    if built < formulas {
+        let label = ctx
+            .source
+            .get(block.source.clone())
+            .unwrap_or("")
+            .trim()
+            .to_owned();
+        out.items
+            .push(super::types::Item::A11yImage { rect, label });
+    }
+}
+
 fn span_for(
     tok: &Tok,
     range: Range<usize>,
@@ -192,52 +228,63 @@ fn span_for(
     colors: DocumentColors,
     code_fill: Color,
 ) -> Span {
-    let (font, color, bg, bg_radius, pad_x, strike, link, atom_w, math) = match &tok.kind {
-        Kind::Text {
-            font,
-            color,
-            bg,
-            strike,
-            link,
-        } => (
-            *font,
-            *color,
-            *bg,
-            if bg.is_some() { 2.0 } else { 0.0 },
-            0.0,
-            *strike,
-            link.clone(),
-            None,
-            None,
-        ),
-        Kind::Code {
-            font,
-            color,
-            strike,
-        } => (
-            *font,
-            *color,
-            Some(code_fill),
-            3.0,
-            3.0,
-            *strike,
-            None,
-            None,
-            None,
-        ),
-        Kind::Formula { math } => (
-            Font::ui(12.0),
-            colors.text,
-            None,
-            0.0,
-            0.0,
-            false,
-            None,
-            Some(tok.width),
-            Some(math.clone()),
-        ),
-    };
+    let (font, color, bg, bg_radius, pad_x, strike, link, atom_w, math, math_label) =
+        match &tok.kind {
+            Kind::Text {
+                font,
+                color,
+                bg,
+                strike,
+                link,
+            } => (
+                *font,
+                *color,
+                *bg,
+                if bg.is_some() { 2.0 } else { 0.0 },
+                0.0,
+                *strike,
+                link.clone(),
+                None,
+                None,
+                None,
+            ),
+            Kind::Code {
+                font,
+                color,
+                strike,
+            } => (
+                *font,
+                *color,
+                Some(code_fill),
+                3.0,
+                3.0,
+                *strike,
+                None,
+                None,
+                None,
+                None,
+            ),
+            Kind::Formula { math, label } => (
+                Font::ui(12.0),
+                colors.text,
+                None,
+                0.0,
+                0.0,
+                false,
+                None,
+                Some(tok.width),
+                Some(math.clone()),
+                Some(label.clone()),
+            ),
+        };
     let (own_baseline, x_height) = font_box(fonts, font);
+    // 预览 math::inline 的文本以 `baseline - ascent` 定位；基座 Item::Text 以行盒基线减
+    // 字形自身基线定位，故补 shift 使两者换算后的字形顶一致（公式盒保持基线不变）。
+    let shift = if math.is_some() {
+        0.0
+    } else {
+        own_baseline - fonts.metrics(font).ascent
+    };
     Span {
         range,
         model: tok.model.clone(),
@@ -246,13 +293,15 @@ fn span_for(
         bg,
         bg_radius,
         pad_x,
+        border: None,
         strike,
         link,
         hidden: false,
-        shift: 0.0,
+        shift,
         own_baseline,
         x_height,
         atom_w,
         math,
+        math_label,
     }
 }

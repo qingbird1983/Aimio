@@ -14,7 +14,20 @@ pub(super) fn load_image_content(
 ) -> Option<std::rc::Rc<crate::preview::md_image::ImageContent>> {
     use crate::preview::md_image::decode::{self, ScaleTo};
     let url = url.trim();
-    if url.is_empty() || url.starts_with("http://") || url.starts_with("https://") {
+    if url.is_empty() {
+        return None;
+    }
+    if url.starts_with("http://") || url.starts_with("https://") {
+        if let Some(cached) = ctx.remote.borrow().get(url) {
+            return Some(cached.clone());
+        }
+        let mut wanted = ctx.remote_wanted.borrow_mut();
+        if !wanted
+            .iter()
+            .any(|(pending, px)| pending == url && *px >= max_px)
+        {
+            wanted.push((url.to_owned(), max_px));
+        }
         return None;
     }
     let key = (url.to_owned(), max_px);
@@ -47,16 +60,24 @@ pub(super) fn load_image_content(
     result
 }
 
-/// 解码并计算图片显示尺寸（最大宽 = min(image_max_width, 列宽)，不放大）。
-fn load_display_image(
-    ctx: &Ctx<'_>,
-    url: &str,
-    width: f32,
-) -> Option<(
+type LoadedImage = (
     std::rc::Rc<crate::preview::md_image::ImageContent>,
     (f32, f32),
     f32,
-)> {
+    Option<std::path::PathBuf>,
+);
+
+/// 解码并计算图片显示尺寸（最大宽 = min(image_max_width, 列宽)，不放大）。
+fn local_source(ctx: &Ctx<'_>, url: &str) -> Option<std::path::PathBuf> {
+    let url = url.trim();
+    if url.starts_with("data:") || url.starts_with("http://") || url.starts_with("https://") {
+        return None;
+    }
+    ctx.base_path
+        .and_then(|base| crate::preview::md_inline::resolve_image(base, url))
+}
+
+fn load_display_image(ctx: &Ctx<'_>, url: &str, width: f32) -> Option<LoadedImage> {
     let typo = &ctx.style.typo;
     let z = typo.body.size / 16.0;
     let display_z = if ctx.style.still { z } else { 1.0 };
@@ -74,7 +95,7 @@ fn load_display_image(
     };
     let display = (natural.0 * scale, natural.1 * scale);
     let radius = crate::preview::md_image::image_corner_radius(z, display.0, display.1);
-    Some((content, display, radius))
+    Some((content, display, radius, local_source(ctx, url)))
 }
 
 /// HTML 图片显示尺寸：`max_width` 给出时按该宽度缩放（可放大/缩小），否则不超过限制宽且不放大。
@@ -83,11 +104,7 @@ pub(super) fn load_html_image(
     url: &str,
     available: f32,
     max_width: Option<f32>,
-) -> Option<(
-    std::rc::Rc<crate::preview::md_image::ImageContent>,
-    (f32, f32),
-    f32,
-)> {
+) -> Option<LoadedImage> {
     let typo = &ctx.style.typo;
     let z = typo.body.size / 16.0;
     let display_z = if ctx.style.still { z } else { 1.0 };
@@ -112,7 +129,7 @@ pub(super) fn load_html_image(
     };
     let display = (natural.0 * scale, natural.1 * scale);
     let radius = crate::preview::md_image::image_corner_radius(z, display.0, display.1);
-    Some((content, display, radius))
+    Some((content, display, radius, local_source(ctx, url)))
 }
 
 /// 块级图片：居中显示（最大宽 = min(image_max_width, 列宽)），alt 题注在下（gap 8z）。
@@ -128,12 +145,14 @@ pub(super) fn layout_image(
     let typo = &ctx.style.typo;
     let colors = ctx.style.colors;
     let z = typo.body.size / 16.0;
-    if let Some((content, display, radius)) = load_display_image(ctx, &meta.url, width) {
+    if let Some((content, display, radius, source)) = load_display_image(ctx, &meta.url, width) {
         let x = origin_x + ((width - display.0) * 0.5).max(0.0);
         out.items.push(Item::Image {
             content,
             rect: Rect::new(x, origin_y, display.0, display.1),
             radius,
+            alt: meta.alt.clone(),
+            source,
         });
         let mut y = origin_y + display.1;
         if !meta.alt.is_empty() {
@@ -159,25 +178,75 @@ pub(super) fn layout_image(
         y - origin_y
     } else {
         let height = 140.0 * z;
+        let fill_h = height - 28.0 * z;
         out.items.push(Item::Fill {
-            rect: Rect::new(origin_x, origin_y, width, height - 28.0 * z),
+            rect: Rect::new(origin_x, origin_y, width, fill_h),
             color: colors.inline_fill,
             radius: 8.0 * z,
         });
-        let label = if meta.alt.trim().is_empty() {
-            meta.url.clone()
+        let alt = if meta.alt.trim().is_empty() {
+            "图片"
         } else {
-            meta.alt.clone()
+            meta.alt.trim()
         };
-        out.items.push(Item::Text {
-            x: origin_x,
-            baseline_y: origin_y + height - 10.0 * z + typo.caption_size * 0.35,
-            text: label,
-            font: Font::ui(typo.caption_size),
-            color: colors.caption,
-        });
+        let label = format!("{alt}({})", meta.url);
+        let max_px = (typo.image_max_width.min(width.max(1.0)) * ctx.scale_factor)
+            .ceil()
+            .clamp(1.0, f32::from(u16::MAX)) as u32;
+        let message = placeholder_message(ctx, &meta.url, max_px);
+        let line_h = typo.caption_size * 1.6;
+        let lines = if message.is_some() { 2.0 } else { 1.0 };
+        let mut y = origin_y + ((fill_h - line_h * lines) * 0.5).max(0.0);
+        for text in std::iter::once(label).chain(message) {
+            let rich = RichText::plain(text);
+            append_inline(
+                ctx,
+                out,
+                chain,
+                &rich,
+                Font::ui(typo.caption_size),
+                typo.caption_size,
+                colors.caption,
+                line_h,
+                origin_x + 12.0 * z,
+                y,
+                (width - 24.0 * z).max(1.0),
+                false,
+                Align::Left,
+            );
+            y += line_h;
+        }
         height
     }
+}
+
+/// 本地图片/坏 SVG 占位文案：失败时重取 decode 错误说明（仅失败路径执行）。
+fn placeholder_message(ctx: &Ctx<'_>, url: &str, max_px: u32) -> Option<String> {
+    use crate::preview::md_image::decode::{self, ScaleTo};
+    let url = url.trim();
+    if url.starts_with("http://") || url.starts_with("https://") {
+        return None;
+    }
+    if url.starts_with("data:") {
+        return decode::decode_data_url_scaled(url, Some(ScaleTo::Width(max_px)))
+            .err()
+            .map(|error| error.message());
+    }
+    let path = ctx
+        .base_path
+        .and_then(|base| crate::preview::md_inline::resolve_image(base, url))?;
+    let svg = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"));
+    let limit = if svg {
+        None
+    } else {
+        Some(ScaleTo::Width(max_px))
+    };
+    decode::load_file_scaled_raw(&path, limit)
+        .err()
+        .map(|error| error.message())
 }
 
 /// 段落内联图片（预览 HTML 段落口径）：文本段与图片段按顺序竖排，段间间距 6z；
@@ -248,7 +317,8 @@ pub(super) fn layout_paragraph_with_images(
                 y += laid.height;
             }
             Err(meta) => {
-                let Some((content, display, radius)) = load_display_image(ctx, &meta.url, width)
+                let Some((content, display, radius, source)) =
+                    load_display_image(ctx, &meta.url, width)
                 else {
                     if !first {
                         y += gap;
@@ -266,6 +336,8 @@ pub(super) fn layout_paragraph_with_images(
                     content,
                     rect: Rect::new(x, y, display.0, display.1),
                     radius,
+                    alt: meta.alt.clone(),
+                    source,
                 });
                 y += display.1;
             }
@@ -274,7 +346,7 @@ pub(super) fn layout_paragraph_with_images(
     (y - origin_y).max(0.0)
 }
 
-fn slice_rich(rich: &RichText, range: std::ops::Range<usize>) -> RichText {
+pub(super) fn slice_rich(rich: &RichText, range: std::ops::Range<usize>) -> RichText {
     let start = range.start.min(rich.text.len());
     let end = range.end.min(rich.text.len()).max(start);
     let text = rich.text[start..end].to_owned();

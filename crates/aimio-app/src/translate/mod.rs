@@ -60,6 +60,8 @@ pub(crate) struct EngineFingerprint {
 
 pub(crate) struct Parsed {
     pub(crate) doc: Document,
+    /// 统一富文档模型（Phase-12 基座排版输入；导入失败为 None，回退旧预览）。
+    pub(crate) rich: Option<aimio_richtext::RichDoc>,
     pub(crate) units: Vec<TranslationUnit>,
     pub(crate) outline: Vec<aimio_md::Heading>,
     /// 每个大纲标题所在的顶层块索引(与 `outline` 平行;目录跳转与滚动跟随用)。
@@ -67,10 +69,11 @@ pub(crate) struct Parsed {
     pub(crate) block_ranges: Vec<Range<usize>>,
 }
 
-/// 解析原文:文档、翻译单元、大纲与顶层块范围;解析失败时派生数据都为空。
+/// 解析原文:文档、富文档模型、翻译单元、大纲与顶层块范围;解析失败时派生数据都为空。
 pub(crate) fn parse_units(source: &str) -> Parsed {
     match Document::parse(source) {
         Ok(doc) => {
+            let rich = aimio_richtext::import_document(&doc, source).ok();
             let units = split_units(&doc);
             let outline = aimio_md::outline(&doc);
             let block_ranges: Vec<Range<usize>> =
@@ -88,6 +91,7 @@ pub(crate) fn parse_units(source: &str) -> Parsed {
                 .collect();
             Parsed {
                 doc,
+                rich,
                 units,
                 outline,
                 outline_blocks,
@@ -96,6 +100,7 @@ pub(crate) fn parse_units(source: &str) -> Parsed {
         }
         Err(_) => Parsed {
             doc: Document::parse("").expect("empty source parses"),
+            rich: None,
             units: Vec::new(),
             outline: Vec::new(),
             outline_blocks: Vec::new(),
@@ -179,6 +184,8 @@ impl App {
         self.outline_blocks = parsed.outline_blocks;
         self.block_ranges = parsed.block_ranges;
         self.source_doc = Some(parsed.doc);
+        self.source_rich = parsed.rich;
+        self.base_reading.reset_doc();
         // 脚注索引随解析落地重建一次(渲染每帧 Rc 共享,不再全树重建——审计 13·21)。
         self.footnote_index = std::rc::Rc::new(crate::preview::footnote::FootnoteIndex::build(
             self.source_doc.as_ref().expect("just set"),

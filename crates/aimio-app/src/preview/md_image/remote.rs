@@ -194,20 +194,35 @@ impl RemoteImages {
     }
 }
 
-/// 渲染远程图片：可见块调用触发一次下载；完成唤醒重绘。
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn render(
+/// 远程图片状态（判定与读取分开，统一基座覆盖层与旧预览共用加载状态机）。
+pub(crate) enum RemoteState {
+    Ready(ImageContent),
+    Pending,
+    Failed,
+}
+
+/// 触发/轮询远程图片加载并返回当前状态（缓存命中、下载发起、在途轮询；不绘制）。
+pub(crate) fn poll(
     ui: &mut Ui<'_>,
     url: &str,
-    alt: &str,
-    colors: &ReadingStyle,
+    max_px: u32,
+    still: bool,
     remote: &mut RemoteImages,
-    options: ImageOptions,
-    lightbox: &mut Lightbox,
-    player: &mut GifPlayer,
-) {
+) -> RemoteState {
+    sync(remote, ui, url, max_px, still);
+    if let Some(oversized) = remote.oversized.get(url) {
+        return RemoteState::Ready(oversized.content.clone());
+    }
+    match remote.entries.get(url) {
+        Some(Entry::Ready(ready)) => RemoteState::Ready(ready.content.clone()),
+        Some(Entry::Pending(_)) => RemoteState::Pending,
+        Some(Entry::Failed(_)) => RemoteState::Failed,
+        None => RemoteState::Pending,
+    }
+}
+
+fn sync(remote: &mut RemoteImages, ui: &mut Ui<'_>, url: &str, max_px: u32, still: bool) {
     // 单张超预算的大图常驻 oversized 表（同 URL 命中直接复用，不重复解码）。
-    let max_px = display_max_px(ui, colors, options);
     // 显示变宽（切分栏→预览 / 拉宽窗口）而缓存是按更小宽度解码的：从磁盘缓存重解码升级。
     let needs_upgrade = match remote.entries.get(url) {
         Some(Entry::Ready(ready)) => ready.px < max_px,
@@ -224,7 +239,7 @@ pub(crate) fn render(
         remote.insert_ready(url, decoded.into_content(), max_px);
     }
     if remote.oversized.contains_key(url) {
-        return render_state(ui, url, alt, colors, remote, options, lightbox, player);
+        return;
     }
     if !remote.entries.contains_key(url) {
         let Some(cache_root) = remote.cache_root.clone() else {
@@ -232,7 +247,7 @@ pub(crate) fn render(
                 url.to_owned(),
                 Entry::Failed("cache dir unavailable".into()),
             );
-            return render_state(ui, url, alt, colors, remote, options, lightbox, player);
+            return;
         };
         if let Some(bytes) = aimio_update::read_cached_remote_image(&cache_root, url) {
             match decode::decode_bytes_scaled_raw(&bytes, Some(ScaleTo::Width(max_px)))
@@ -252,7 +267,7 @@ pub(crate) fn render(
                         .insert(url.to_owned(), Entry::Failed(error.message()));
                 }
             }
-        } else if colors.still {
+        } else if still {
             // 缩略静态渲染：只用已缓存图，未命中给占位，不起线程不联网。
             remote.entries.insert(
                 url.to_owned(),
@@ -304,20 +319,22 @@ pub(crate) fn render(
         }
         None => {}
     }
-    render_state(ui, url, alt, colors, remote, options, lightbox, player);
 }
 
+/// 渲染远程图片：可见块调用触发一次下载；完成唤醒重绘。
 #[allow(clippy::too_many_arguments)]
-fn render_state(
+pub(crate) fn render(
     ui: &mut Ui<'_>,
     url: &str,
     alt: &str,
     colors: &ReadingStyle,
-    remote: &RemoteImages,
+    remote: &mut RemoteImages,
     options: ImageOptions,
     lightbox: &mut Lightbox,
     player: &mut GifPlayer,
 ) {
+    let max_px = display_max_px(ui, colors, options);
+    sync(remote, ui, url, max_px, colors.still);
     if let Some(oversized) = remote.oversized.get(url) {
         return draw_content(
             ui,
@@ -341,33 +358,22 @@ fn render_state(
             player,
             None,
         ),
-        Some(Entry::Pending(_)) => {
-            let message = t!("preview-image-loading");
-            render_placeholder(
-                ui,
-                colors,
-                alt,
-                url,
-                Some(message.to_string()),
-                options.compact,
-            );
-        }
-        Some(Entry::Failed(reason)) => {
-            let message = t!("preview-image-load-failed", reason = reason).to_string();
-            render_placeholder(ui, colors, alt, url, Some(message), options.compact);
-        }
-        None => {
-            // 理论上刚插入，不会走到；给出占位而不是静默。
-            let message = t!("preview-image-loading");
-            render_placeholder(
-                ui,
-                colors,
-                alt,
-                url,
-                Some(message.to_string()),
-                options.compact,
-            );
-        }
+        Some(Entry::Failed(reason)) => render_placeholder(
+            ui,
+            colors,
+            alt,
+            url,
+            Some(t!("preview-image-load-failed", reason = reason).to_string()),
+            options.compact,
+        ),
+        _ => render_placeholder(
+            ui,
+            colors,
+            alt,
+            url,
+            Some(t!("preview-image-loading").to_string()),
+            options.compact,
+        ),
     }
 }
 

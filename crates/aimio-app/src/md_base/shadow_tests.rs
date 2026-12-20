@@ -54,6 +54,9 @@ fn preview_heights(
         crate::boot::offscreen("preview", Some(path), Some(root.to_path_buf()), dark),
     );
     harness.app.config_file = None;
+    // 影子对比的对照面固定为旧预览路径（W2 起阅读页默认走统一基座）。
+    harness.app.base_reading.enabled = false;
+    harness.frame();
     let deadline = Instant::now() + Duration::from_secs(20);
     while harness.app.source_doc.is_none() {
         assert!(Instant::now() < deadline, "document parse timeout");

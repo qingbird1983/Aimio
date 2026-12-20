@@ -80,6 +80,10 @@ pub(super) fn layout_mermaid(
                 layout,
                 x,
                 y: origin_y + pad,
+                label: format!(
+                    "mermaid: {}",
+                    crate::preview::md_inline::quoted_head(source)
+                ),
             });
             pad * 2.0 + canvas_h
         }
@@ -180,6 +184,8 @@ pub(super) fn layout_math(
         math,
         x,
         baseline_y: origin_y + baseline,
+        rect: Rect::new(x, origin_y, math_w, height),
+        label: format!("formula: {}", crate::preview::md_inline::quoted_head(tex)),
     });
     height
 }
@@ -219,25 +225,28 @@ pub(super) fn layout_frontmatter_summary(
         );
         return laid.height;
     }
-    let button = 24.0;
+    // 预览 small ghost 按钮同口径：高 24、左右内边距 10、图标 13（font_size_sm 11 + 2）
+    // + 行间距 6 + 空文本 → 宽 39；行 gap 4z 后摘要文本（字号 13）落在 x=43。
+    let button = 39.0;
     out.items.push(Item::Action {
         kind: super::types::ActionKind::FrontmatterToggle,
-        rect: Rect::new(origin_x, origin_y, button, button),
+        rect: Rect::new(origin_x, origin_y, button, row_h),
         payload: String::new(),
     });
-    out.items.push(Item::Icon {
+    out.items.push(Item::NativeIcon {
         name: if ui.frontmatter_open {
             cpui::IconName::ChevronDown
         } else {
             cpui::IconName::ChevronRight
         },
-        rect: Rect::new(origin_x + 4.0, origin_y + 4.0, 16.0, 16.0),
-        color: colors.caption,
+        rect: Rect::new(origin_x + 10.0, origin_y + 5.5, 13.0, 13.0),
+        // 预览 ghost 按钮图标取 app 主题 foreground（中性前景色），不是文档正文色。
+        color: crate::ui::tokens::app_theme(colors.is_dark, false).foreground,
     });
     let text_font = Font::ui(13.0);
     let text_baseline = origin_y + inline::baseline_in(&ctx.fonts.metrics(text_font), row_h);
     out.items.push(Item::Text {
-        x: origin_x + 28.0,
+        x: origin_x + 43.0,
         baseline_y: text_baseline,
         text: summary,
         font: text_font,
@@ -271,6 +280,7 @@ pub(super) fn layout_frontmatter_summary(
         color: colors.code_border,
         width: spec.border,
         radius: spec.fallback_radius,
+        inside: true,
     });
     let mut y = card_y + pad_y;
     for (key, value) in entries {
@@ -356,23 +366,13 @@ pub(super) fn layout_callout(
         content_x,
         origin_y + pad,
     ));
+    out.push_inline(ctx.fonts, content_x, origin_y + pad, &title_laid);
     let mut y = origin_y + pad + title_laid.height;
-    let mut callout_env = env;
-    callout_env.quote_depth += 1;
     for (index, child) in block.children.iter().enumerate() {
         y += gap;
         let mut child_chain = chain.to_vec();
         child_chain.push(index as u32);
-        let h = layout_block_into(
-            ctx,
-            out,
-            child,
-            &child_chain,
-            content_x,
-            y,
-            content_w,
-            callout_env,
-        );
+        let h = layout_block_into(ctx, out, child, &child_chain, content_x, y, content_w, env);
         y += h;
     }
     let height = y + pad - origin_y;
@@ -392,6 +392,7 @@ pub(super) fn layout_callout(
             color: tone.border,
             width: 1.0,
             radius: 8.0 * z,
+            inside: true,
         },
     );
     out.items.insert(

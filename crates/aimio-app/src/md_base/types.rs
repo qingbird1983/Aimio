@@ -19,6 +19,9 @@ use crate::preview::typography::ReadingStyle;
 pub(crate) type LayoutImageCache =
     std::collections::HashMap<(String, u32), Option<Rc<ImageContent>>>;
 
+/// 远程图片内容缓存（由阅读覆盖层在下载完成后注入，键 = URL）。
+pub(crate) type LayoutRemoteCache = std::collections::HashMap<String, Rc<ImageContent>>;
+
 /// 源码标记显隐：显示参数，不是编辑资格（整页所有块始终可编辑）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) enum MarkVisibility {
@@ -48,6 +51,8 @@ pub(crate) struct BlockUiState {
     pub(crate) copied: bool,
     /// frontmatter 展开态。
     pub(crate) frontmatter_open: bool,
+    /// 横向滚动区偏移（逻辑像素整数）。
+    pub(crate) scroll_x: i32,
 }
 
 /// 当前帧的交互状态表（覆盖层维护并传入基座，进入块级缓存键）。
@@ -118,25 +123,38 @@ pub(crate) enum Item {
         color: Color,
         radius: f32,
     },
-    /// 链接命中区（只记录范围，不绘制）。
-    Link { rect: Rect, url: String },
+    /// 链接命中区（只记录范围，不绘制）；`label` 为链接显示文本（无障碍名）。
+    Link {
+        rect: Rect,
+        url: String,
+        label: String,
+    },
     /// 公式盒（`preview::math` 布局结果；由基座绘制面调用其 Painter 绘制）。
     Math {
         math: Rc<MathBox>,
         x: f32,
         baseline_y: f32,
+        /// 无障碍/墨迹界（行内为段落行盒，块公式为带上下留白的公式盒）。
+        rect: Rect,
+        /// 无障碍名（`formula: "…"` / 行内 `$…$`）。
+        label: String,
     },
     /// Mermaid 图表布局（`preview::mermaid` 布局结果；由基座绘制面调用其 Painter 绘制）。
     Mermaid {
         layout: Rc<DiagramLayout>,
         x: f32,
         y: f32,
+        /// 无障碍名（`mermaid: "…"`）。
+        label: String,
     },
     /// 块级图片（已解码内容 + 显示矩形；位图绘制由 W2 图片绘制适配器接入）。
     Image {
         content: Rc<ImageContent>,
         rect: Rect,
         radius: f32,
+        alt: String,
+        /// 本地源文件路径（lightbox 放大时可按需解码高清）；远程/data URL 为 None。
+        source: Option<std::path::PathBuf>,
     },
     /// 可按角圆角填充（表头/卡头）。
     FillCorners {
@@ -149,6 +167,20 @@ pub(crate) enum Item {
         rect: Rect,
         checked: bool,
         block: BlockId,
+        /// 原文 `[ ]`/`[x]` 标记的字节偏移（来源不可对应时为 `None`）。
+        start: Option<usize>,
+        /// 无障碍名（任务项文本）。
+        label: String,
+    },
+    /// 任务勾选框外观（圆角方框：未完成细描边 / 已完成品牌蓝填充 + 白对勾）。
+    Checkbox {
+        rect: Rect,
+        checked: bool,
+        radius: f32,
+        stroke: f32,
+        tick: f32,
+        checked_fill: Color,
+        border: Color,
     },
     /// 矢量图标（callout 类型图标 / frontmatter 折叠箭头 / 胶囊按钮图标）。
     Icon {
@@ -156,13 +188,32 @@ pub(crate) enum Item {
         rect: Rect,
         color: Color,
     },
-    /// 圆角描边（callout 卡片 / 表格外框）。
+    /// 圆角描边（callout 卡片 / 表格外框 / 行内键帽）；`inside=true` 内描边（cpui 容器口径），
+    /// `inside=false` 居中描边（预览 `inline_text` 口径）。
     Border {
         rect: Rect,
         color: Color,
         width: f32,
         radius: f32,
+        inside: bool,
     },
+    /// 空心圆点（无序二级列表 marker，`Painter::circle` 描边）。
+    Ring {
+        center: (f32, f32),
+        radius: f32,
+        width: f32,
+        color: Color,
+    },
+    /// 原生界面图标（cpui `Painter::icon`，与预览 app 按钮/控件图标同画法）。
+    NativeIcon {
+        name: IconName,
+        rect: Rect,
+        color: Color,
+    },
+    /// 纯无障碍文本标注（语言胶囊/行号等非行内叶文本；不绘制、不拦截指针）。
+    Label { rect: Rect, text: String },
+    /// 纯无障碍图像标注（行内公式失败回退段落等；不绘制、不拦截指针）。
+    A11yImage { rect: Rect, label: String },
     /// 块级操作命中区（只记录矩形与载荷，不绘制；chrome 按钮由覆盖层叠加）。
     Action {
         kind: ActionKind,
@@ -189,7 +240,7 @@ impl std::fmt::Debug for Item {
             Self::FillCorners { rect, .. } => {
                 f.debug_struct("FillCorners").field("rect", rect).finish()
             }
-            Self::Link { rect, url } => f
+            Self::Link { rect, url, .. } => f
                 .debug_struct("Link")
                 .field("rect", rect)
                 .field("url", url)
@@ -205,8 +256,19 @@ impl std::fmt::Debug for Item {
                 .field("y", y)
                 .finish(),
             Self::Image { rect, .. } => f.debug_struct("Image").field("rect", rect).finish(),
-            Self::Task { rect, checked, .. } => f
+            Self::Task {
+                rect,
+                checked,
+                start,
+                ..
+            } => f
                 .debug_struct("Task")
+                .field("rect", rect)
+                .field("checked", checked)
+                .field("start", start)
+                .finish(),
+            Self::Checkbox { rect, checked, .. } => f
+                .debug_struct("Checkbox")
                 .field("rect", rect)
                 .field("checked", checked)
                 .finish(),
@@ -219,6 +281,26 @@ impl std::fmt::Debug for Item {
                 .debug_struct("Border")
                 .field("rect", rect)
                 .field("width", width)
+                .finish(),
+            Self::Ring { center, radius, .. } => f
+                .debug_struct("Ring")
+                .field("center", center)
+                .field("radius", radius)
+                .finish(),
+            Self::NativeIcon { name, rect, .. } => f
+                .debug_struct("NativeIcon")
+                .field("name", name)
+                .field("rect", rect)
+                .finish(),
+            Self::Label { rect, text } => f
+                .debug_struct("Label")
+                .field("rect", rect)
+                .field("text", text)
+                .finish(),
+            Self::A11yImage { rect, label } => f
+                .debug_struct("A11yImage")
+                .field("rect", rect)
+                .field("label", label)
                 .finish(),
             Self::Action { kind, rect, .. } => f
                 .debug_struct("Action")
@@ -249,6 +331,8 @@ pub(crate) struct Span {
     pub(crate) color: Color,
     pub(crate) bg: Option<Color>,
     pub(crate) bg_radius: f32,
+    /// 行内背景描边（`<kbd>` 键帽 1px 边框）。
+    pub(crate) border: Option<(Color, f32)>,
     pub(crate) pad_x: f32,
     pub(crate) strike: bool,
     pub(crate) link: Option<String>,
@@ -260,6 +344,8 @@ pub(crate) struct Span {
     pub(crate) atom_w: Option<f32>,
     /// 行内公式盒（绘制交由基座 `Item::Math`）。
     pub(crate) math: Option<Rc<MathBox>>,
+    /// 行内公式无障碍名（`$tex$`）。
+    pub(crate) math_label: Option<String>,
 }
 
 /// 一行排版结果（范围为 `LaidBlock.text` 的字节区间）。
@@ -282,6 +368,17 @@ pub(crate) struct ScrollRegion {
     pub(crate) content_w: f32,
 }
 
+/// 一个行内文本叶（段落/标题/列表项/单元格/代码行/HTML 片段等）的框与文本：
+/// 供覆盖层按叶声明无障碍 Label 与后续编辑定位，不参与绘制。
+#[derive(Clone, Debug)]
+pub(crate) struct LeafBox {
+    pub(crate) text: String,
+    /// 块内坐标（行包围盒）。
+    pub(crate) rect: Rect,
+    /// 在 `LaidBlock.text` 中的字节区间。
+    pub(crate) range: Range<usize>,
+}
+
 /// 一个顶层块（方框）的排版结果。
 #[derive(Clone, Debug)]
 pub(crate) struct LaidBlock {
@@ -293,6 +390,7 @@ pub(crate) struct LaidBlock {
     pub(crate) text: String,
     pub(crate) spans: Vec<Span>,
     pub(crate) lines: Vec<LaidLine>,
+    pub(crate) leaves: Vec<LeafBox>,
     pub(crate) anchors: Vec<(String, f32)>,
     pub(crate) scrolls: Vec<ScrollRegion>,
 }
@@ -303,6 +401,10 @@ pub(crate) struct LaidDoc {
     pub(crate) blocks: Vec<Rc<LaidBlock>>,
     /// 各块上缘（内容坐标，已含块间距）。
     pub(crate) tops: Vec<f32>,
+    /// 可见块 → `RichDoc.blocks` 顶层索引（跳过 Definition 块）。
+    pub(crate) sources: Vec<usize>,
+    /// 该块当前是否为离屏估算占位（未实排）。
+    pub(crate) estimated: Vec<bool>,
     pub(crate) total_height: f32,
     pub(crate) key: DisplayKey,
 }
