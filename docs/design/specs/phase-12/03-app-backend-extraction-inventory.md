@@ -4,6 +4,7 @@
 - 日期：2026-12-21
 - 关联：[ADR-0015](../adr/ADR-0015-independent-markdown-core.md) ·
   [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md) ·
+  [standards/11 后端优先](../standards/11-backend-first.md)（执行规范） ·
   [后端分层设计](01-md-backend-layering.md) · [语法覆盖矩阵](02-syntax-coverage-matrix.md) ·
   [research/09 旧版后端职责排查](../research/09-app-backend-layering.md) ·
   [architecture/02-app-modules](../../../architecture/02-app-modules.md) · [roadmap](../../roadmap/00-roadmap.md)

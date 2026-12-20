@@ -7,6 +7,7 @@
   [ADR-0001](ADR-0001-cpui-replatform.md) · [ADR-0011](ADR-0011-self-built-source-editor.md) ·
   [后端分层设计](../specs/phase-12/01-md-backend-layering.md) ·
   [app 可独立后端清单](../specs/phase-12/03-app-backend-extraction-inventory.md) ·
+  [standards/11 后端优先](../standards/11-backend-first.md)（执行规范） ·
   [roadmap](../roadmap/00-roadmap.md) · [CHANGELOG](../../../CHANGELOG.md)
 
 ## 背景
@@ -50,8 +51,9 @@ app 只做界面、适配与编排。** 后端按域分组（Markdown 为 `aimio
    后端 crate 一律零 `cpui`/零 `aimio-app`/零 UI 状态、不直接操作窗口或画布。后台线程/异步用
    `std::thread` + `mpsc` + 可注入的事件/唤醒端口（App 适配 `ui.waker()`），后端不依赖 UI 循环。
    网络只在 `aimio-translate`/`aimio-update`（与既有红线一致）；原文只由保存写回。
-4. **入口契约即文档与门禁**：每个后端分组维护入口表（模块/公开 API/输入输出/调用方/测试）；
-   新能力先归域并在后端实现，再在 App 适配显示；禁止先写 App 分支后补后端。结构守卫检查：
+4. **入口契约即文档与门禁（执行规范 [standards/11](../standards/11-backend-first.md)）**：每个后端
+   分组维护入口表（模块/公开 API/输入输出/调用方/测试），并先做新能力后端归属判定；新能力先归域
+   并在后端实现，再在 App 适配显示；禁止先写 App 分支后补后端。结构守卫检查：
    App 禁引后端私有模块/出现解析/几何/IO/领域状态实现；后端禁引 cpui/aimio-app；每批迁移保持
    现有 Harness、双路径截图、性能与行为门禁全绿。
 5. **分批迁移，不一次性重写**：按 [03 清单](../specs/phase-12/03-app-backend-extraction-inventory.md)

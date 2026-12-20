@@ -11,6 +11,7 @@
 
 ### Added
 
+- **新增规范 11：后端优先与新能力归属判定（2026-12-21 所有者立规，文档）**：新功能/能力实现前必须先做「后端归属判定」——分析能否独立成后端核心逻辑块（脱离 app/cpui/窗口/画布/App 状态可单测）；除必须由 UI 接管的绘制适配/交互覆盖层/瞬态界面状态/平台界面适配外，所有解析、领域模型/状态机、算法、fs/网络/进程/缓存/调度、校验/归一、文档几何/命中、业务数据一律归后端分组并暴露唯一公开入口；判定结果写入任务单/设计稿后再写码，例外需逐项明示并经所有者确认。配套：[standards/11-backend-first.md](docs/design/standards/11-backend-first.md)（含判定流程、后端块最低要求、App 禁止清单、流程接入点）、根 `AGENTS.md` 红线/一轮工作/文档索引、`standards/00` 索引与 `02`/`08` 流程接入；ADR-0016 与 03 清单补执行规范链接。
 - **2026-12-21 架构设计：Markdown 后端总分组 `aimio-markdown` + app 可独立后端清单（仅文档，未改代码；评审中）**：
   - 新增 [ADR-0015](docs/design/adr/ADR-0015-independent-markdown-core.md)（部分取代 ADR-0014 的「`md_base` 留在 app/不新增 crate」表述）与 [后端分层设计](docs/design/specs/phase-12/01-md-backend-layering.md)：Markdown 后端收归零 UI 总后端 crate `aimio-markdown`，内部类 `parse`（承接原 `aimio-md`）→ `document`（承接原 `aimio-richtext`）→ 语义归一（SemanticDoc）→ 渲染样式（StyledDoc）→ 排版几何（LaidDoc）→ 出口场景（Scene）；`aimio-md` 成为总后端内的一类，旧 crate 迁移为 shim 后退役；UI/覆盖层只消费绘制指令、命中区、无障碍节点与几何查询；文本测量/媒体解码/绘制/文案经端口注入，网络仍在 update/translate。
   - 新增 [语法覆盖矩阵](docs/design/specs/phase-12/02-syntax-coverage-matrix.md)：先归一为有限语义节点 + 正交属性轴再进唯一渲染/排版入口，按域分组登记（图片细分本地/远程/data、位图/SVG/GIF、链接包图、徽标链、引用图、HTML img/picture/表格单元、失败占位等；文本/链接/对齐/列表/代码/公式/图表/表格/HTML/frontmatter/脚注/显示态同逻辑）；新增/修复只在对应分组与归属层补并补等价写法归一测试，禁止 app 按语法分支或多入口布局。

@@ -18,7 +18,8 @@
 | 了解项目 / 对外介绍 | [README.md](README.md)(访客入口) |
 | 接手工作 / 看当前状态 | [.agents/CONTEXT.md](.agents/CONTEXT.md) → 交接规则见 [.agents/README.md](.agents/README.md) |
 | 看进度 / 阶段规划 | [docs/design/roadmap/00-roadmap.md](docs/design/roadmap/00-roadmap.md)(唯一看板:Phase/Q 任务 / backlog / 决策日志 / 风险簿)+ 当前 phase 文档 |
-| 治理规则(总览与规范索引) | [standards/00](docs/design/standards/00-governance-index.md)——治理总览与 00~10 规范索引 |
+| 治理规则(总览与规范索引) | [standards/00](docs/design/standards/00-governance-index.md)——治理总览与 00~11 规范索引 |
+| 新增功能/能力 / 改架构前(后端归属判定) | [standards/11](docs/design/standards/11-backend-first.md)(后端优先硬约束)+ [ADR-0016](docs/design/adr/ADR-0016-ui-only-app-backend-core.md)(UI 零纯逻辑)+ [app 可独立后端清单](docs/design/specs/phase-12/03-app-backend-extraction-inventory.md) |
 | 查"为什么这么设计" | [docs/design/adr/](docs/design/adr/README.md)——先读其 INDEX(编号/状态/一行结论);**立项门槛**见 `adr/README.md` |
 | 查系统设计与约束 | [docs/architecture/](docs/architecture/)(对外直属;先读 overview) |
 | 查做事规则 / 规范复查 | [docs/README.md](docs/README.md)(文档地图)→ [docs/design/standards/](docs/design/standards/00-governance-index.md)(复查与进化见 [standards/09](docs/design/standards/09-standards-review.md)) |
@@ -62,6 +63,9 @@
    `Winc`(**GPL-3.0**)只读禁止复制任何代码;`quiet-md`(MIT)学风格不搬代码、Nucleo 图标禁提取。
    路径见 `local/paths.md`。
 5. **原文边界**:原文仅由「保存」动作写回;翻译/导出只产出派生文件(译文缓存 / `.zh.md`)。
+6. **后端优先**:新功能/能力先判能否独立成后端核心逻辑块并暴露公开入口;除必须 UI 接管的呈现/交互/
+   平台界面适配外,纯逻辑一律归后端分组,`aimio-app` 零业务/算法/IO/文档几何逻辑,混合文件先拆接缝;
+   细节见 [standards/11](docs/design/standards/11-backend-first.md) 与 [ADR-0016](docs/design/adr/ADR-0016-ui-only-app-backend-core.md)。
 
 ## 一轮工作(按流程走;细则见 [standards/08](docs/design/standards/08-ai-collaboration.md) 与各规范)
 
@@ -74,6 +78,8 @@
   **设计前还要主动查 Winc / plinth 的同类实现**(`local/paths.md`;它们是技术实现思路的先例与样板,不要闭门造车、
   不要等所有者提醒;Winc GPL 只读思路禁抄代码,plinth Apache-2.0 可参考保留声明);
   官方优先顺序:官方现成组件 → 官方另一种机制 → 应用层按自定义组件指南组合/自绘 → 最后才最小快照补丁并登记上游候选。
+  新功能/能力先按 [standards/11](docs/design/standards/11-backend-first.md) 做后端归属判定(能否独立成后端
+  核心逻辑块;除必须 UI 接管外一律归后端分组并暴露公开入口,App 零纯逻辑),判定写入任务单/设计稿后再实现;
   设计有变更先改文档再改代码([standards/06](docs/design/standards/06-documentation.md));
   新功能遵循「产品流程先行」([standards/08 §3](docs/design/standards/08-ai-collaboration.md));
   满足 ADR 立项门槛的决策先写 ADR(门槛见 [adr/README.md](docs/design/adr/README.md));
