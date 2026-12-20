@@ -479,3 +479,48 @@ fn remote_image_cache_injection_replaces_placeholder() {
         "injected remote image renders as bitmap item"
     );
 }
+
+#[test]
+fn consecutive_inline_images_flow_and_wrap() {
+    let doc = import(
+        "[![a](https://example.com/a.png)](https://example.com)\n[![b](https://example.com/b.png)](https://example.com)\n[![c](https://example.com/c.png)](https://example.com)\n[![d](https://example.com/d.png)](https://example.com)\n\n正文。\n",
+    )
+    .unwrap();
+    let fonts = fonts();
+    let style = style();
+    let mut cache = super::LayoutCache::default();
+    let _ = cache.layout(&doc, &style, &fonts, 300.0, options());
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/brand/aimio-md.png");
+    let content = std::rc::Rc::new(
+        crate::preview::md_image::decode::load_file_scaled_raw(&path, None)
+            .unwrap()
+            .into_content(),
+    );
+    for url in [
+        "https://example.com/a.png",
+        "https://example.com/b.png",
+        "https://example.com/c.png",
+        "https://example.com/d.png",
+    ] {
+        assert!(cache.set_remote_image(url.to_owned(), content.clone()));
+    }
+    let laid = cache.layout(&doc, &style, &fonts, 300.0, options());
+    let rects: Vec<Rect> = laid.blocks[0]
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            super::types::Item::Image { rect, .. } => Some(*rect),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(rects.len(), 4, "all badge images loaded: {rects:?}");
+    let row = |index: usize| rects[index].y.round() as i32;
+    assert_eq!(row(0), row(1), "first two images share flow row");
+    assert_eq!(row(2), row(3), "last two images share wrapped row");
+    assert!(row(2) > row(0), "third image wraps below: {rects:?}");
+    assert!(rects[0].x < rects[1].x && rects[2].x < rects[3].x);
+    assert!(
+        (rects[1].y - rects[0].y).abs() < 0.01,
+        "row aligned: {rects:?}"
+    );
+}

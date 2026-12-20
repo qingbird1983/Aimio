@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **统一基座段落内联图片/徽标行排版错乱（2026-12-21，AI 自测通过）**：`md_base/images.rs::layout_paragraph_with_images` 原先逐张竖排段落内的 Markdown/链接包裹图片，导致 `<div align="center">` 内连续徽标（cc-haha README 顶部 shields.io 徽章等）每张占一行；现与 HTML 图片路径共享 `md_base/html.rs::layout_image_flow`，空白/软换行分隔的连续图片横向流式换行、行内垂直居中、整行居中，非空文本才打断图片组。新增 `md_base::tests::consecutive_inline_images_flow_and_wrap` 与双路径截图门禁 `workspace::reading_base::tests::base_badge_rows_flow_like_legacy`（亮暗零可见差异）；同步 [W2 记录修正](docs/design/specs/phase-12/w2-reading.md)。
+
 ### Added
 
 - **Phase-12 W3：翻译视图与缩略图卡片切换统一基座（2026-12-21，AI 自测通过；含内部回退开关）**：

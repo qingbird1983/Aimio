@@ -262,6 +262,7 @@ pub(super) fn layout_paragraph_with_images(
     width: f32,
     env: BlockEnv,
 ) -> f32 {
+    use crate::preview::html::{HtmlAlign, HtmlBlock, HtmlImageSpec};
     let typo = &ctx.style.typo;
     let z = typo.body.size / 16.0;
     let gap = 6.0 * z;
@@ -288,6 +289,28 @@ pub(super) fn layout_paragraph_with_images(
     }
     let mut y = origin_y;
     let mut first = true;
+    let mut pending: Vec<HtmlBlock> = Vec::new();
+    let flush =
+        |out: &mut BuiltBlock, pending: &mut Vec<HtmlBlock>, first: &mut bool, y: &mut f32| {
+            if pending.is_empty() {
+                return;
+            }
+            if !*first {
+                *y += gap;
+            }
+            *first = false;
+            // 连续图片（空白/软换行分隔）沿用预览 `render_images` 的横向可换行流。
+            *y += super::html::layout_image_flow(
+                ctx,
+                out,
+                pending,
+                HtmlAlign::Center,
+                origin_x,
+                *y,
+                width,
+            );
+            pending.clear();
+        };
     for part in ordered {
         match part {
             Ok((start, end)) => {
@@ -295,6 +318,7 @@ pub(super) fn layout_paragraph_with_images(
                 if piece.text.trim().is_empty() {
                     continue;
                 }
+                flush(out, &mut pending, &mut first, &mut y);
                 if !first {
                     y += gap;
                 }
@@ -316,33 +340,15 @@ pub(super) fn layout_paragraph_with_images(
                 );
                 y += laid.height;
             }
-            Err(meta) => {
-                let Some((content, display, radius, source)) =
-                    load_display_image(ctx, &meta.url, width)
-                else {
-                    if !first {
-                        y += gap;
-                    }
-                    first = false;
-                    y += typo.body.line_height;
-                    continue;
-                };
-                if !first {
-                    y += gap;
-                }
-                first = false;
-                let x = origin_x + ((width - display.0) * 0.5).max(0.0);
-                out.items.push(Item::Image {
-                    content,
-                    rect: Rect::new(x, y, display.0, display.1),
-                    radius,
-                    alt: meta.alt.clone(),
-                    source,
-                });
-                y += display.1;
-            }
+            Err(meta) => pending.push(HtmlBlock::Image(HtmlImageSpec {
+                src: meta.url,
+                alt: meta.alt,
+                width: None,
+                align: HtmlAlign::Center,
+            })),
         }
     }
+    flush(out, &mut pending, &mut first, &mut y);
     (y - origin_y).max(0.0)
 }
 

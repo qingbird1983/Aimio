@@ -154,6 +154,37 @@ fn base_matches_legacy_reading_screenshots() {
     }
 }
 
+/// 徽标行回归：`<div align="center">` 内的连续 Markdown 链接包图片（`[![..](img)](url)`）
+/// 必须按旧预览的流式行排布（横向换行、居中），不能逐张竖排。
+#[test]
+fn base_badge_rows_flow_like_legacy() {
+    let markdown = "# 徽标\n\n<div align=\"center\">\n\n[![Stars](brand.png)](https://example.com)\n[![Forks](brand.png)](https://example.com)\n[![Issues](brand.png)](https://example.com)\n[![License](brand.png)](https://example.com)\n\n</div>\n\n正文段。\n";
+    for (name, dark) in [("light", false), ("dark", true)] {
+        let tag = format!("badge-{name}");
+        let (base, bw, bh) = render_shot(&tag, markdown, 1000, 900, dark, true);
+        let (old, ow, oh) = render_shot(&tag, markdown, 1000, 900, dark, false);
+        assert_eq!((bw, bh), (ow, oh));
+        let (count, first, rows) = visible_diff_stats(&base, &old, bw as usize);
+        let bands: Vec<(usize, usize, usize, usize)> = rows
+            .iter()
+            .enumerate()
+            .filter(|(_, n)| **n > 5)
+            .map(|(y, n)| {
+                let xs: Vec<usize> = (0..bw as usize)
+                    .filter(|&x| {
+                        channel_diff(base[y * bw as usize + x], old[y * bw as usize + x]) > 8
+                    })
+                    .collect();
+                (y, *n, xs[0], *xs.last().unwrap())
+            })
+            .collect();
+        assert!(
+            count <= 10,
+            "{name}: badge flow diff = {count} first={first:?} bands={bands:?}"
+        );
+    }
+}
+
 #[test]
 fn base_renders_formula_and_mermaid_roles() {
     let markdown =

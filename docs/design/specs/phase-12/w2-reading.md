@@ -26,6 +26,7 @@
 - **基座契约扩展**：`Item::{Border.inside, NativeIcon, Ring, Checkbox, Label, A11yImage, Math.rect/label, Mermaid.label, Image.source, Link.label, Task.start/label}`、`Span.math_label`、`LaidBlock.leaves`、`LaidDoc.sources/estimated`、`LayoutCache::{remote, remote_wanted}`、`BlockUiState.scroll_x`、`md_base::query::{text_selection_rects, selection_text}`、`md_base/scroll_clip.rs`。
 - **阅读覆盖层**（`workspace/reading_base/{mod.rs, overlay.rs, tests.rs}`）：主画布 `paint_doc`；覆盖层负责图片层（位图/GIF/SVG + 阴影 + lightbox source）、透明无障碍 Label/Role::Image/链接/任务/公式/Mermaid/代码胶囊/行号、Action 按钮命中与状态（折行/复制/表格复制/frontmatter）、横向滚动代理、选区和复制、大纲 tops/跳转/脚注跳转。
 - **段落内 HTML 图片混排**：`md_base/html.rs` 新增 `has_inline_html_image` / `layout_mixed_paragraph`，Markdown 富文本片段与内联 `<img>`/`<picture>` 及链接包裹图片按顺序堆叠、连续图片流式排布（复用 `layout_image_flow`）。
+- **段落内 Markdown 图片流式排布（2026-12-21 回归修复）**：`md_base/images.rs::layout_paragraph_with_images` 原先将每个 `InlineObject::Image/ImageRef` 逐张竖排；现与 HTML 图片路径共享 `layout_image_flow`，连续图片（空白/软换行分隔，含链接包裹徽标 `[![alt](img)](url)`）横向可换行流式排布、行内垂直居中、整行居中；非空文本段才打断图片组。门禁：`md_base::tests::consecutive_inline_images_flow_and_wrap`、`workspace::reading_base::tests::base_badge_rows_flow_like_legacy`（亮暗逐像素与旧预览零差异）。
 - **占位与失败文案**：`md_base/images.rs` 占位用基座行内排版输出 `alt(url)` + 失败原因（坏 SVG 等），自动获得 Role::Label。
 
 ## 3. 已知边界 / 移交

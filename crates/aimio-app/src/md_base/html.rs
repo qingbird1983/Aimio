@@ -277,7 +277,7 @@ pub(super) fn layout_mixed_paragraph(
 }
 
 /// 连续同对齐 HTML 图片的流式排布（换行 + 行内垂直居中 + 行对齐）。
-fn layout_image_flow(
+pub(super) fn layout_image_flow(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
     blocks: &[HtmlBlock],
