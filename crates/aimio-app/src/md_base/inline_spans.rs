@@ -155,6 +155,8 @@ fn make_span(
         shift,
         own_baseline,
         x_height,
+        atom_w: None,
+        math: None,
     }
 }
 

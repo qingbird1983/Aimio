@@ -42,6 +42,8 @@ pub(crate) struct Leaf<'a> {
     pub(crate) path: &'a PlacePath,
     pub(crate) rich: &'a RichText,
     pub(crate) meta: &'a DocMeta,
+    pub(crate) math: &'a std::cell::RefCell<crate::preview::math::MathCache>,
+    pub(crate) cell: bool,
 }
 
 /// 预览同一口径的行盒基线：字形视觉居中于行高。
@@ -81,7 +83,9 @@ pub(crate) fn measure_range(
         if lo == span.range.start {
             width += span.pad_x;
         }
-        if text.is_char_boundary(lo) && text.is_char_boundary(hi) {
+        if let Some(atom) = span.atom_w {
+            width += atom;
+        } else if text.is_char_boundary(lo) && text.is_char_boundary(hi) {
             width += measure(span.font, &text[lo..hi]);
         }
         if hi == span.range.end {
@@ -139,8 +143,19 @@ pub(crate) fn layout(
     strike_all: bool,
     align: Align,
 ) -> InlineLayout {
+    if has_inline_math(leaf.rich) {
+        return super::math_inline::layout(
+            leaf, style, fonts, base_font, size, base_color, line_h, width, align,
+        );
+    }
     let (text, spans) = build_spans(leaf, base_font, size, base_color, style, fonts, strike_all);
     layout_built(text, spans, fonts, base_font, size, line_h, width, align)
+}
+
+fn has_inline_math(rich: &RichText) -> bool {
+    rich.runs
+        .iter()
+        .any(|run| matches!(run.marks.inline, Some(InlineObject::Math(_))))
 }
 
 /// HTML 片段正文的行内样式（与 `preview::html::Piece` 字段同义；由基座自行排版）。
@@ -231,6 +246,8 @@ pub(crate) fn layout_pieces(
             shift,
             own_baseline,
             x_height,
+            atom_w: None,
+            math: None,
         });
     }
     layout_built(text, spans, fonts, base_font, size, line_h, width, align)
@@ -279,6 +296,8 @@ pub(crate) fn layout_code_line(
             shift: 0.0,
             own_baseline,
             x_height,
+            atom_w: None,
+            math: None,
         });
     }
     layout_built(

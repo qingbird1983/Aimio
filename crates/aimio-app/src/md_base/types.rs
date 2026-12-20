@@ -8,7 +8,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use aimio_richtext::{BlockId, DocPos};
-use cpui::{Color, Font, Rect};
+use cpui::{Color, Font, IconName, Rect};
 
 use crate::preview::math::MathBox;
 use crate::preview::md_image::ImageContent;
@@ -35,6 +35,44 @@ pub(crate) struct DisplayOptions {
     pub(crate) mark_visibility: MarkVisibility,
     /// 编辑覆盖层激活：复杂块沿用现有编辑显示态（源码框+预览等）。
     pub(crate) editing: bool,
+}
+
+/// 覆盖层交互状态（按顶层块记录；只影响对应块的排版变体与命中项）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) struct BlockUiState {
+    /// 代码块横向滚动（不折行）态；默认折行。
+    pub(crate) code_unwrapped: bool,
+    /// 指针悬停在块上（代码/表格显示操作胶囊）。
+    pub(crate) hovered: bool,
+    /// 复制成功反馈期内。
+    pub(crate) copied: bool,
+    /// frontmatter 展开态。
+    pub(crate) frontmatter_open: bool,
+}
+
+/// 当前帧的交互状态表（覆盖层维护并传入基座，进入块级缓存键）。
+#[derive(Clone, Debug, Default)]
+pub(crate) struct UiState {
+    pub(crate) blocks: std::collections::HashMap<BlockId, BlockUiState>,
+}
+
+impl UiState {
+    pub(crate) fn of(&self, id: BlockId) -> BlockUiState {
+        self.blocks.get(&id).copied().unwrap_or_default()
+    }
+
+    pub(crate) fn block_mut(&mut self, id: BlockId) -> &mut BlockUiState {
+        self.blocks.entry(id).or_default()
+    }
+}
+
+/// 块级操作命中类型（覆盖层按 `Item::Action` 的矩形放透明可访问按钮/处理指针）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum ActionKind {
+    CodeWrap,
+    CodeCopy,
+    FrontmatterToggle,
+    TableCopy,
 }
 
 /// 排版条件键：任一项变化都需按块/整篇重排。
@@ -100,11 +138,36 @@ pub(crate) enum Item {
         rect: Rect,
         radius: f32,
     },
+    /// 可按角圆角填充（表头/卡头）。
+    FillCorners {
+        rect: Rect,
+        color: Color,
+        corners: cpui::Corners,
+    },
     /// 任务勾选框命中区（阅读/编辑覆盖层按模型事务切换勾选态）。
     Task {
         rect: Rect,
         checked: bool,
         block: BlockId,
+    },
+    /// 矢量图标（callout 类型图标 / frontmatter 折叠箭头 / 胶囊按钮图标）。
+    Icon {
+        name: IconName,
+        rect: Rect,
+        color: Color,
+    },
+    /// 圆角描边（callout 卡片 / 表格外框）。
+    Border {
+        rect: Rect,
+        color: Color,
+        width: f32,
+        radius: f32,
+    },
+    /// 块级操作命中区（只记录矩形与载荷，不绘制；chrome 按钮由覆盖层叠加）。
+    Action {
+        kind: ActionKind,
+        rect: Rect,
+        payload: String,
     },
 }
 
@@ -123,6 +186,9 @@ impl std::fmt::Debug for Item {
                 .field("text", text)
                 .finish(),
             Self::Fill { rect, .. } => f.debug_struct("Fill").field("rect", rect).finish(),
+            Self::FillCorners { rect, .. } => {
+                f.debug_struct("FillCorners").field("rect", rect).finish()
+            }
             Self::Link { rect, url } => f
                 .debug_struct("Link")
                 .field("rect", rect)
@@ -143,6 +209,21 @@ impl std::fmt::Debug for Item {
                 .debug_struct("Task")
                 .field("rect", rect)
                 .field("checked", checked)
+                .finish(),
+            Self::Icon { name, rect, .. } => f
+                .debug_struct("Icon")
+                .field("name", name)
+                .field("rect", rect)
+                .finish(),
+            Self::Border { rect, width, .. } => f
+                .debug_struct("Border")
+                .field("rect", rect)
+                .field("width", width)
+                .finish(),
+            Self::Action { kind, rect, .. } => f
+                .debug_struct("Action")
+                .field("kind", kind)
+                .field("rect", rect)
                 .finish(),
         }
     }
@@ -175,6 +256,10 @@ pub(crate) struct Span {
     pub(crate) shift: f32,
     pub(crate) own_baseline: f32,
     pub(crate) x_height: f32,
+    /// 原子对象宽度（行内公式）：折行/命中按该宽度占位，不 measure 文本。
+    pub(crate) atom_w: Option<f32>,
+    /// 行内公式盒（绘制交由基座 `Item::Math`）。
+    pub(crate) math: Option<Rc<MathBox>>,
 }
 
 /// 一行排版结果（范围为 `LaidBlock.text` 的字节区间）。

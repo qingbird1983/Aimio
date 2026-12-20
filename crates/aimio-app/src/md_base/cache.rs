@@ -18,7 +18,7 @@ use crate::preview::typography::Typography;
 
 use super::cache_estimate::estimate_block;
 use super::layout::{BlockEnv, Ctx, block_spacing, layout_block_top, wrap_path};
-use super::types::{DisplayKey, DisplayOptions, LaidBlock, LaidDoc};
+use super::types::{BlockUiState, DisplayKey, DisplayOptions, LaidBlock, LaidDoc, UiState};
 
 const CACHE_LIMIT: usize = 4096;
 const WINDOW_OVERSCAN: f32 = 800.0;
@@ -35,6 +35,7 @@ struct BlockCacheKey {
     strike: bool,
     options: DisplayOptions,
     align: u8,
+    ui: BlockUiState,
 }
 
 fn align_code(align: cpui::Align) -> u8 {
@@ -118,7 +119,21 @@ impl LayoutCache {
         width: f32,
         options: DisplayOptions,
     ) -> LaidDoc {
-        self.layout_inner(doc, style, fonts, width, options, None)
+        let ui = UiState::default();
+        self.layout_inner(doc, style, fonts, width, options, None, &ui)
+    }
+
+    /// 带覆盖层交互状态（悬停/复制/折行/frontmatter 展开）的整篇排版。
+    pub(crate) fn layout_with_ui(
+        &mut self,
+        doc: &RichDoc,
+        style: &ReadingStyle,
+        fonts: &cpui::FontSystem,
+        width: f32,
+        options: DisplayOptions,
+        ui: &UiState,
+    ) -> LaidDoc {
+        self.layout_inner(doc, style, fonts, width, options, None, ui)
     }
 
     /// 窗口化排版：视口（含上下余量）外的未命中块用估算高度占位，进入视口再实排。
@@ -131,9 +146,26 @@ impl LayoutCache {
         options: DisplayOptions,
         viewport: (f32, f32),
     ) -> LaidDoc {
-        self.layout_inner(doc, style, fonts, width, options, Some(viewport))
+        let ui = UiState::default();
+        self.layout_inner(doc, style, fonts, width, options, Some(viewport), &ui)
     }
 
+    /// 带交互状态的窗口化排版（阅读页主入口）。
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn layout_windowed_with_ui(
+        &mut self,
+        doc: &RichDoc,
+        style: &ReadingStyle,
+        fonts: &cpui::FontSystem,
+        width: f32,
+        options: DisplayOptions,
+        viewport: (f32, f32),
+        ui: &UiState,
+    ) -> LaidDoc {
+        self.layout_inner(doc, style, fonts, width, options, Some(viewport), ui)
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn layout_inner(
         &mut self,
         doc: &RichDoc,
@@ -142,6 +174,7 @@ impl LayoutCache {
         width: f32,
         options: DisplayOptions,
         viewport: Option<(f32, f32)>,
+        ui: &UiState,
     ) -> LaidDoc {
         self.last_hits = 0;
         self.last_misses = 0;
@@ -161,6 +194,7 @@ impl LayoutCache {
             base_path: self.base_path.as_deref(),
             scale_factor: self.scale_factor,
             images: &self.images,
+            ui,
         };
         let mut blocks: Vec<Rc<LaidBlock>> = Vec::new();
         let mut tops: Vec<f32> = Vec::new();
@@ -196,6 +230,7 @@ impl LayoutCache {
                 strike: style.strike,
                 options,
                 align: align_code(current_align),
+                ui: ui.of(block.id),
             };
             let laid = if let Some(cached) = self.entries.get(&key) {
                 self.last_hits += 1;

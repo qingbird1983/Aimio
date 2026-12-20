@@ -2,7 +2,7 @@
 
 > 模板文件。每个会话末尾**重写**（不追加式累积），保持 ≤150 行，规则见 `.agents/README.md`。
 
-- 更新：2026-12-20 · 会话主题：**Phase-12 统一 Markdown 排版基座（W0 已提交 → W1 内核/影子对比/性能回测）** · 分支 `main`
+- 更新：2026-12-20 · 会话主题：**Phase-12 统一 Markdown 排版基座（W1 内核+影子对比+绘制/交互环节已入库 → W2 阅读切换）** · 分支 `main`
 
 ## 当前状态（以 roadmap 为准）
 
@@ -12,23 +12,23 @@
   - 设计稿：`docs/design/specs/phase-12/00-unified-markdown-base.md`（定稿）。
   - ADR-0014 生效（部分取代 ADR-0013）；W0 审计：`docs/design/specs/phase-12/w0-audit.md`。
   - **W1 进展记录**：`docs/design/specs/phase-12/w1-kernel.md`（内核主体/影子高度对比/性能回测/G1~G9 处置）。
-- **W1 已完成（待提交或已入库，以 git 为准）**：
+- **W1 已完成（已入库 `b491aa0` + 收尾提交）**：
   - `crates/aimio-app/src/md_base/`：统一输入 `RichDoc` → `LaidDoc/LaidBlock/Item`；块级缓存/局部重排/窗口化/离屏降级（`cache.rs`、`cache_estimate.rs`）；块内坐标统一。
-  - 块/行内环节：代码高亮/行号/语言胶囊（`blocks.rs`）、Mermaid（布局+绘制+回退）、块公式（TeX 布局+绘制）、块图/段落内联图（同步解码+题注+分段）、HTML 块/表格/图片（`html.rs`）、Callout 卡片、frontmatter 摘要、脚注定义与链接/任务热点（`link_at`/`task_at`）、`<kbd>/<sub>/<sup>`（`inline_html.rs` 移入基座，编辑页共用）、引用式链接/图片解析。
-  - 模型层新增 `aimio-richtext::meta`（G1 定义表、G2 脚注索引、G4 图片 meta 含 title、frontmatter 摘要）；`richtext/display_meta.rs` 委托它。
-  - 影子对比正式门禁：`md_base::shadow_tests::shadow_preview_vs_base_corpus`（CORE/COMPLEX/EXTRA/IMAGE × 多宽度 × 亮暗，逐块高度/top 容差 0.01px，全绿）。
-  - 性能回测（测试构建）：200KB steady 0.76ms / scroll 窗口 0.75ms；1MB 导入 263ms + 首次排版 133ms、稳态 4.34ms、窗口滚动 4.43ms——优于 Phase-11 基线（1.56/3.90/9.98ms；1MB 2260/21.23/53.56ms）。
-  - **G9 已由所有者确认 = 硬换行**：预览 `html::inline_runs` 的 `Block::Break` 同步为换行；`richtext/tests_phase11_w3_table.rs` 已知边界测试改为 `x\nz` 两行。
-  - 文件已拆分守 600 行：`blocks.rs` / `blocks_table.rs` / `images.rs` / `inline.rs` / `inline_spans.rs` / `html.rs` / `cache.rs` / `cache_estimate.rs` 等。
+  - 块/行内环节：代码块（`code.rs`：高亮/行号/语言胶囊/折行·复制胶囊/横滚/卡头圆角/内缘高光/外框）、Mermaid、块公式、块图/段落内联图、HTML 块/表格/图片（`html.rs` + `html_table.rs`：单元格图片/连续同对齐多图流式）、Callout 卡片（图标+描边）、frontmatter 折叠/展开、脚注定义与链接/任务热点、`<kbd>/<sub>/<sup>`（`inline_html.rs`）、引用式链接/图片解析；行内公式真实 TeX 混排（`math_inline.rs` + `math_inline_source.rs`）。
+  - 交互契约：`UiState`/`BlockUiState`（悬停/复制/frontmatter 展开/代码不折行）进块级缓存键；`Item::{FillCorners, Icon, Border, Action}`；ActionKind = CodeWrap/CodeCopy/FrontmatterToggle/TableCopy。
+  - 模型层 `aimio-richtext::meta`（G1/G2/G4/frontmatter 摘要）；`richtext/display_meta.rs` 委托它。
+  - 影子对比正式门禁：`md_base::shadow_tests::shadow_preview_vs_base_corpus` 全绿；性能回测优于 Phase-11 基线。
+  - **G9 = 硬换行**：预览 `html::inline_runs` 与 `richtext/tests_phase11_w3_table.rs` 已同步。
+  - 文件已拆分守 600 行：`blocks.rs` / `blocks_table.rs` / `images.rs` / `inline.rs` / `inline_spans.rs` / `html.rs` / `html_table.rs` / `code.rs` / `math_inline.rs` / `math_inline_source.rs` 等。
 - 旧预览仍是唯一用户路径（W1 未接入用户路径）；未改 `third_party/cpui`、未新增 crate、未升版本号、未推送。
 
-## W1 剩余（收尾后才进 W2）
+## 下一步：W2 阅读切换
 
-1. 影子对比补逐行行盒/绘制项差异与亮暗截图对比（当前只比顶层块高度/top）。
-2. 行内公式真实 TeX 混排（当前行内公式按行内代码样式兜底，块公式已真绘）。
-3. 位图层绘制适配（`Item::Image` 已带解码内容/矩形，但 cpui `Painter` 无位图绘制入口，需 W2 覆盖层图片层）。
-4. 交互/细节环节迁入：HTML 表格单元格图片/多图流式排布、callout 图标/描边、frontmatter 折叠按钮、代码 pill 悬停/复制/折行切换、表格复制/横滚/虚拟化、Mermaid 错误态细节、锚点（大纲/脚注）。
-5. 通过后把 `workspace/panes.rs` 阅读路径切到 `md_base`（W2，保留内部回退开关），再 W3/W4/W5。
+1. App 持有 `RichDoc`（`source_doc` 旁新增 `source_rich`）、`md_base::LayoutCache`、`md_base::UiState`、复制反馈计时、阅读选择状态。
+2. `workspace/panes.rs::reading_body` 走 `LayoutCache::layout_windowed_with_ui` → 内容列 `ui.canvas` + `paint_doc`；图片层按 `Item::Image` 矩形叠加（位图 `ui.image` / GIF 帧 / SVG canvas）。
+3. 交互覆盖层：链接/脚注（继续用 `app.footnote_index` → `link_jump`、`handle_link_click`）、任务（`task_at` → 原文字节 `[ ]` 偏移）、`Item::Action` 透明可访问按钮（代码折行/复制、表格复制、frontmatter 展开）、悬停态 `BlockUiState` 写入、滚动目标/大纲 tops 取 `LaidDoc.tops`。
+4. 内部回退开关（开发内部，不进用户配置）可切回旧预览；用双路径截图对比做逐行行盒/绘制项校验与视觉修正。
+5. W2 稳定后再 W3（翻译/缩略图）、W4（编辑收编 + 显示开关）、W5（清理/结构守卫/报告）。
 
 ## 已确认口径（红线，不重议）
 
@@ -47,6 +47,7 @@
 - 性能采样：`cargo test -p aimio-app --lib md_base::tests::probe_cache_performance_200kb_and_1mb -- --nocapture`。
 - 影子对比：`cargo test -p aimio-app --lib md_base::shadow_tests -- --nocapture`（正式测试，非 ignored）。
 - 2026-12-20 命中：终端中文输出可能乱码，以 Read/Edit 文件内容为准；新源文件 ≤600 行、设计稿 ≤500 行、ADR ≤100 行、CONTEXT ≤150 行。
-- 2026-12-20 命中：W1 工作区已有本会话未提交改动（md_base 多文件、`preview/html/mod.rs`、`preview/html/build.rs` 可见性、`aimio-richtext/src/meta.rs`+`lib.rs`、`richtext/display_meta.rs`、`richtext/mod.rs`、`richtext/layout_inline.rs`、`richtext/tests_phase11_w3_table.rs`、docs/CHANGELOG/CONTEXT）；提交前跑全门禁。
+- 2026-12-20 命中：W1 收尾已入库（`md_base/` 多文件 + `code.rs`/`math_inline*.rs`/`html_table.rs`）；W2 开工前工作区应干净，提交前跑全门禁。`RichDoc` 顶层块与 `Document` 顶层块按序一一对应（含 Definition），`LaidDoc.blocks` 跳过 Definition 块 → 大纲/脚注跳转需做可见块索引映射。
+- 2026-12-20 命中：`md_base` 行内折行复用 `preview::inline_text::wrap_styled`；`paint_doc` 只吃 `Item`，位图与覆盖层（选区/透明按钮）由 W2 阅读覆盖层叠加，不重算尺寸。
 - 2026-12-20 命中：`preview/html/build.rs` 由 `pub(super)` 改为 `pub(crate)` 是基座复用 HTML 片段解析所需（G3），不是再生第二套 HTML 解析。
 - 收尾后自测合格可主动 commit（不推送）；安装版构建须所有者验收合格后主动执行。

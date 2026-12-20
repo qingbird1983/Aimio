@@ -43,7 +43,30 @@ pub(crate) fn items(
             } else {
                 0.0
             };
-            let w = measure(span.font, slice);
+            let w = match span.atom_w {
+                Some(atom) => atom,
+                None => measure(span.font, slice),
+            };
+            if let Some(math) = &span.math {
+                out.push(Item::Math {
+                    math: math.clone(),
+                    x: x + lead,
+                    baseline_y: baseline_y + span.shift,
+                });
+                if let Some(url) = &span.link {
+                    out.push(Item::Link {
+                        rect: cpui::Rect::new(
+                            x + lead,
+                            baseline_y + span.shift - span.font.size,
+                            w,
+                            span.font.size * 1.35,
+                        ),
+                        url: url.clone(),
+                    });
+                }
+                x += lead + w + trail;
+                continue;
+            }
             if let Some(bg) = span.bg {
                 let radius = span.bg_radius.min(layout.glyph_h * 0.5).max(0.0);
                 out.push(Item::Fill {
@@ -131,6 +154,8 @@ pub(crate) fn hit_line(
         let mut buf = [0u8; 4];
         let w = if hidden {
             0.0
+        } else if let Some(atom) = span.and_then(|span| span.atom_w) {
+            atom
         } else {
             fonts.measure(font, ch.encode_utf8(&mut buf))
         };

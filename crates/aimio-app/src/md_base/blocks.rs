@@ -50,179 +50,6 @@ pub(super) fn layout_fallback_source(
     height
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn layout_code(
-    ctx: &Ctx<'_>,
-    out: &mut BuiltBlock,
-    chain: &[u32],
-    block: &Block,
-    origin_x: f32,
-    origin_y: f32,
-    width: f32,
-    _env: BlockEnv,
-    lang: Option<&str>,
-) -> f32 {
-    use crate::preview::highlight::{Token, TokenKind, language_label, resolve_fence};
-
-    let typo = &ctx.style.typo;
-    let spec = &typo.code;
-    let colors = ctx.style.colors;
-    let value = block.text.text.as_str();
-    let language = lang.and_then(resolve_fence);
-    let label = language_label(lang, language);
-    let content_hash = {
-        use std::hash::{Hash, Hasher};
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        lang.unwrap_or("").hash(&mut hasher);
-        value.hash(&mut hasher);
-        hasher.finish()
-    };
-    let token_lines = {
-        let mut cache = ctx.highlight.borrow_mut();
-        cache.lines_cached(language, value, content_hash)
-    };
-    let source_lines: Vec<&str> = value.split('\n').collect();
-    let show_numbers = source_lines.len() >= 2;
-    let inner_w = (width - spec.code_left - spec.code_right).max(1.0);
-    let path = super::layout::wrap_path(chain, PlacePath::Text);
-    let leaf = Leaf {
-        block: out.id,
-        path: &path,
-        rich: &block.text,
-        meta: ctx.meta,
-    };
-    let items_before = out.items.len();
-    let body_top = origin_y + spec.header_height + spec.body_pad_top;
-    let mut y = body_top;
-    let mut line_offset = 0usize;
-    for (index, line) in source_lines.iter().enumerate() {
-        let line_tokens: &[Token] = token_lines.get(index).map_or(&[], Vec::as_slice);
-        let chunks = code_chunks(line, line_tokens, line_offset, ctx.style);
-        let laid = inline::layout_code_line(
-            ctx.style,
-            ctx.fonts,
-            Some(&leaf),
-            &chunks,
-            spec.size,
-            spec.line_height,
-            inner_w,
-        );
-        if show_numbers {
-            let number_font = Font::ui(spec.gutter_size);
-            let label = (index + 1).to_string();
-            let number_w = ctx.fonts.measure(number_font, &label);
-            let baseline =
-                y + inline::baseline_in(&ctx.fonts.metrics(number_font), spec.line_height);
-            out.items.push(Item::Text {
-                x: origin_x + spec.gutter_right - number_w,
-                baseline_y: baseline,
-                text: label,
-                font: number_font,
-                color: colors.code_line_number,
-            });
-        }
-        let line_x = origin_x + spec.code_left;
-        out.items
-            .extend(inline_query::items(&laid, ctx.fonts, line_x, y));
-        out.push_inline(line_x, y, &laid);
-        y += laid.height;
-        line_offset += line.len() + 1;
-    }
-    let height = spec.header_height + spec.body_pad_top + (y - body_top) + spec.code_bottom;
-    let header_h = (spec.header_height - 1.0).max(1.0);
-    out.items.insert(
-        items_before.min(out.items.len()),
-        Item::Fill {
-            rect: Rect::new(origin_x, origin_y, width, height),
-            color: colors.code_fill,
-            radius: spec.radius,
-        },
-    );
-    out.items.insert(
-        (items_before + 1).min(out.items.len()),
-        Item::Fill {
-            rect: Rect::new(origin_x, origin_y, width, header_h),
-            color: colors.code_header_fill,
-            radius: spec.radius * 0.5,
-        },
-    );
-    out.items.insert(
-        (items_before + 2).min(out.items.len()),
-        Item::Fill {
-            rect: Rect::new(origin_x, origin_y + header_h, width, 1.0),
-            color: colors.code_header_divider,
-            radius: 0.0,
-        },
-    );
-    // 语言胶囊（常显）：最小宽 56z，圆角 6，高 24，水平/垂直居中于卡头。
-    let z = spec.size / 14.0;
-    let pill_font = Font::ui(spec.header_size).weight(FontWeight(500));
-    let text_w = ctx.fonts.measure(pill_font, &label);
-    let pill_w = (text_w + spec.pill_pad_x * 2.0).max(56.0 * z);
-    let pill_x = origin_x + spec.pill_edge;
-    let pill_y = origin_y + (header_h - spec.pill_height) * 0.5;
-    out.items.push(Item::Fill {
-        rect: Rect::new(pill_x, pill_y, pill_w, spec.pill_height),
-        color: colors.code_pill_fill,
-        radius: spec.pill_radius,
-    });
-    let baseline = pill_y + inline::baseline_in(&ctx.fonts.metrics(pill_font), spec.pill_height);
-    out.items.push(Item::Text {
-        x: pill_x + (pill_w - text_w) * 0.5,
-        baseline_y: baseline,
-        text: label,
-        font: pill_font,
-        color: colors.code_header_ink,
-    });
-    height
-}
-
-fn code_chunks(
-    line: &str,
-    tokens: &[crate::preview::highlight::Token],
-    line_offset: usize,
-    style: &crate::preview::document_theme::ReadingStyle,
-) -> Vec<(usize, String, cpui::Color)> {
-    use crate::preview::highlight::TokenKind;
-    let mut chunks = Vec::new();
-    let mut at = 0usize;
-    for token in tokens {
-        let start = token.start.min(line.len());
-        let end = token.end.min(line.len());
-        if start < at
-            || start >= end
-            || !line.is_char_boundary(start)
-            || !line.is_char_boundary(end)
-        {
-            continue;
-        }
-        if start > at {
-            chunks.push((
-                line_offset + at,
-                line[at..start].to_owned(),
-                style.colors.code_text,
-            ));
-        }
-        let color = match token.kind {
-            TokenKind::Text => style.colors.code_text,
-            kind => style.colors.syntax.of(kind),
-        };
-        chunks.push((line_offset + start, line[start..end].to_owned(), color));
-        at = end;
-    }
-    if at < line.len() {
-        chunks.push((
-            line_offset + at,
-            line[at..].to_owned(),
-            style.colors.code_text,
-        ));
-    }
-    if chunks.is_empty() {
-        chunks.push((line_offset, " ".to_owned(), style.colors.code_text));
-    }
-    chunks
-}
-
 /// Mermaid 图表块：成功为居中图表画布（上下 18z），失败为错误提示 + 源码回退卡片。
 pub(super) fn layout_mermaid(
     ctx: &Ctx<'_>,
@@ -357,25 +184,115 @@ pub(super) fn layout_math(
     height
 }
 
-/// 读态 frontmatter：折叠摘要行（预览同口径：24px 行高，title: 行优先、否则首行）。
+/// 读态 frontmatter：折叠摘要行（24px）+ 展开键值表卡片（覆盖层交互状态驱动）。
 pub(super) fn layout_frontmatter_summary(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
+    chain: &[u32],
     raw: &str,
     origin_x: f32,
     origin_y: f32,
+    width: f32,
 ) -> f32 {
+    let colors = ctx.style.colors;
+    let typo = &ctx.style.typo;
+    let ui = ctx.ui.of(out.id);
+    let row_h = 24.0;
     let summary = aimio_richtext::meta::frontmatter_summary(raw);
-    let height = 24.0;
-    let font = Font::ui(ctx.style.typo.caption_size);
+    if ctx.style.still {
+        // 缩略静态：不声明折叠控件，只留摘要行（预览同口径，字号取 caption_size）。
+        let font = Font::ui(typo.caption_size);
+        let laid = append_inline(
+            ctx,
+            out,
+            chain,
+            &RichText::plain(summary),
+            font,
+            typo.caption_size,
+            colors.caption,
+            typo.caption_size * 1.6,
+            origin_x,
+            origin_y,
+            width,
+            false,
+            Align::Left,
+        );
+        return laid.height;
+    }
+    let button = 24.0;
+    out.items.push(Item::Action {
+        kind: super::types::ActionKind::FrontmatterToggle,
+        rect: Rect::new(origin_x, origin_y, button, button),
+        payload: String::new(),
+    });
+    out.items.push(Item::Icon {
+        name: if ui.frontmatter_open {
+            cpui::IconName::ChevronDown
+        } else {
+            cpui::IconName::ChevronRight
+        },
+        rect: Rect::new(origin_x + 4.0, origin_y + 4.0, 16.0, 16.0),
+        color: colors.caption,
+    });
+    let text_font = Font::ui(13.0);
+    let text_baseline = origin_y + inline::baseline_in(&ctx.fonts.metrics(text_font), row_h);
     out.items.push(Item::Text {
         x: origin_x + 28.0,
-        baseline_y: origin_y + 12.0 + ctx.style.typo.caption_size * 0.35,
+        baseline_y: text_baseline,
         text: summary,
-        font,
-        color: ctx.style.colors.caption,
+        font: text_font,
+        color: colors.caption,
     });
-    height
+    if !ui.frontmatter_open {
+        return row_h;
+    }
+    let spec = &typo.code;
+    let z = typo.body.size / 16.0;
+    let pad_x = spec.fallback_pad_x;
+    let pad_y = spec.fallback_pad_y;
+    let gap = 2.0 * z;
+    let metrics = ctx.fonts.metrics(text_font);
+    let line_h = (metrics.ascent + metrics.descent).ceil();
+    let entries: Vec<(&str, &str)> = raw
+        .lines()
+        .filter_map(|line| line.split_once(':'))
+        .map(|(key, value)| (key.trim(), value.trim()))
+        .collect();
+    let rows_h = entries.len() as f32 * line_h + entries.len().saturating_sub(1) as f32 * gap;
+    let card_h = pad_y * 2.0 + rows_h;
+    let card_y = origin_y + row_h;
+    out.items.push(Item::Fill {
+        rect: Rect::new(origin_x, card_y, width, card_h),
+        color: colors.code_fill,
+        radius: spec.fallback_radius,
+    });
+    out.items.push(Item::Border {
+        rect: Rect::new(origin_x, card_y, width, card_h),
+        color: colors.code_border,
+        width: spec.border,
+        radius: spec.fallback_radius,
+    });
+    let mut y = card_y + pad_y;
+    for (key, value) in entries {
+        let baseline = y + inline::baseline_in(&metrics, line_h);
+        let key_w = ctx.fonts.measure(text_font, key);
+        out.items.push(Item::Text {
+            x: origin_x + pad_x,
+            baseline_y: baseline,
+            text: key.to_owned(),
+            font: text_font,
+            color: colors.caption,
+        });
+        out.items.push(Item::Text {
+            x: origin_x + pad_x + key_w + 8.0 * z,
+            baseline_y: baseline,
+            text: value.to_owned(),
+            font: text_font,
+            color: colors.text,
+        });
+        y += line_h + gap;
+    }
+    row_h + card_h
 }
 
 /// 读态 callout 卡片（预览同口径：圆角底/描边、左内边距 16z、图标列 24z、标题+正文列 8z 间距）。
@@ -418,6 +335,8 @@ pub(super) fn layout_callout(
         path: &title_path,
         rich: &title_rich,
         meta: ctx.meta,
+        math: ctx.math,
+        cell: false,
     };
     let title_laid = inline::layout(
         &leaf,
@@ -457,12 +376,35 @@ pub(super) fn layout_callout(
         y += h;
     }
     let height = y + pad - origin_y;
+    // 底色 → 描边 → 图标（描边须叠在底色之上）。
     out.items.insert(
         items_before.min(out.items.len()),
         Item::Fill {
             rect: Rect::new(origin_x, origin_y, width, height),
             color: tone.fill,
             radius: 8.0 * z,
+        },
+    );
+    out.items.insert(
+        (items_before + 1).min(out.items.len()),
+        Item::Border {
+            rect: Rect::new(origin_x, origin_y, width, height),
+            color: tone.border,
+            width: 1.0,
+            radius: 8.0 * z,
+        },
+    );
+    out.items.insert(
+        (items_before + 2).min(out.items.len()),
+        Item::Icon {
+            name: crate::preview::callout::icon(kind),
+            rect: Rect::new(
+                origin_x + pad + 3.0 * z,
+                origin_y + pad + 3.0 * z,
+                18.0 * z,
+                18.0 * z,
+            ),
+            color: tone.ink,
         },
     );
     height

@@ -16,10 +16,10 @@ use crate::preview::document_theme::ReadingStyle;
 use crate::preview::typography::Typography;
 
 use super::blocks::{
-    layout_callout, layout_code, layout_fallback_source, layout_frontmatter_summary, layout_math,
-    layout_mermaid,
+    layout_callout, layout_fallback_source, layout_frontmatter_summary, layout_math, layout_mermaid,
 };
 use super::blocks_table::{layout_list, layout_table};
+use super::code::layout_code;
 use super::images::{
     layout_image, layout_image_placeholder, layout_image_source, layout_paragraph_with_images,
 };
@@ -50,6 +50,7 @@ pub(super) struct Ctx<'a> {
     pub(super) base_path: Option<&'a std::path::Path>,
     pub(super) scale_factor: f32,
     pub(super) images: &'a RefCell<super::types::LayoutImageCache>,
+    pub(super) ui: &'a super::types::UiState,
 }
 
 #[derive(Clone, Copy)]
@@ -173,6 +174,8 @@ pub(super) fn append_inline(
         path: &path,
         rich,
         meta: ctx.meta,
+        math: ctx.math,
+        cell: false,
     };
     let laid = inline::layout(
         &leaf, ctx.style, ctx.fonts, font, size, color, line_h, width, strike_all, align,
@@ -445,7 +448,7 @@ pub(super) fn layout_block_into(
             if env.editing {
                 layout_fallback_source(ctx, out, chain, raw, origin_x, origin_y, width)
             } else {
-                layout_frontmatter_summary(ctx, out, raw, origin_x, origin_y)
+                layout_frontmatter_summary(ctx, out, chain, raw, origin_x, origin_y, width)
             }
         }
         BlockKind::HtmlBlock { raw } => {

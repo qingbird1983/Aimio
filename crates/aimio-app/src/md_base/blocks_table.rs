@@ -7,8 +7,62 @@ use super::inline::{self, InlineLayout, Leaf};
 use super::inline_query;
 use super::layout::{BlockEnv, BuiltBlock, Ctx, layout_block_into, wrap_path};
 use super::types::{Item, ScrollRegion};
+fn rich_plain(rich: &RichText) -> String {
+    if rich.runs.is_empty() {
+        return rich.text.clone();
+    }
+    let len = rich.text.len();
+    let mut out = String::new();
+    let mut cursor = 0usize;
+    for run in &rich.runs {
+        let start = run.range.start.min(len).max(cursor);
+        let end = run.range.end.min(len).max(start);
+        if start > cursor {
+            out.push_str(&rich.text[cursor..start]);
+        }
+        if let Some(object) = &run.marks.inline {
+            match object {
+                aimio_richtext::InlineObject::Image { alt, .. }
+                | aimio_richtext::InlineObject::ImageRef { alt, .. } => out.push_str(alt),
+                aimio_richtext::InlineObject::Break { .. } => out.push(' '),
+                aimio_richtext::InlineObject::RawHtml { .. }
+                | aimio_richtext::InlineObject::Math(_)
+                | aimio_richtext::InlineObject::FootnoteRef { .. } => {}
+            }
+        } else if end > start {
+            out.push_str(&rich.text[start..end]);
+        }
+        cursor = end.max(cursor);
+    }
+    if cursor < len {
+        out.push_str(&rich.text[cursor..]);
+    }
+    out
+}
+
 fn plain_chars(rich: &RichText) -> usize {
-    rich.text.chars().count()
+    rich_plain(rich).chars().count()
+}
+
+fn table_tsv(header: &[RichText], rows: &[Vec<RichText>]) -> String {
+    let mut lines = Vec::with_capacity(rows.len() + 1);
+    let mut push_row = |cells: &[RichText]| {
+        let cells: Vec<String> = cells
+            .iter()
+            .map(|cell| {
+                rich_plain(cell)
+                    .replace(['\t', '\n', '\r'], " ")
+                    .trim()
+                    .to_owned()
+            })
+            .collect();
+        lines.push(cells.join("\t"));
+    };
+    push_row(header);
+    for row in rows {
+        push_row(row);
+    }
+    lines.join("\n")
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -26,6 +80,8 @@ pub(super) fn layout_table(
 ) -> f32 {
     let typo = &ctx.style.typo;
     let spec = &typo.table;
+    let colors = ctx.style.colors;
+    let ui = ctx.ui.of(out.id);
     let cols = header.len();
     if cols == 0 {
         return 0.0;
@@ -71,6 +127,8 @@ pub(super) fn layout_table(
                 path: &cell_path,
                 rich: &rich,
                 meta: ctx.meta,
+                math: ctx.math,
+                cell: true,
             };
             let cell_align = align.get(col).copied().unwrap_or(Align::None);
             let laid = inline::layout(
@@ -79,7 +137,7 @@ pub(super) fn layout_table(
                 ctx.fonts,
                 font,
                 spec.size,
-                ctx.style.colors.text,
+                colors.text,
                 spec.line_height,
                 inner_w,
                 env.task_done,
@@ -94,11 +152,26 @@ pub(super) fn layout_table(
             .fold(0.0f32, f32::max);
         let row_h = (content_h + spec.pad_y * 2.0).max(spec.min_row_height);
         if is_header {
-            out.items.push(Item::Fill {
+            out.items.push(Item::FillCorners {
                 rect: Rect::new(origin_x, y, total_w, row_h),
-                color: ctx.style.colors.table_header,
+                color: colors.table_header,
+                corners: cpui::Corners {
+                    top_left: spec.radius,
+                    top_right: spec.radius,
+                    bottom_right: 0.0,
+                    bottom_left: 0.0,
+                },
+            });
+        }
+        // 列竖线（列间 1px，整行高）。
+        let mut divider_x = origin_x + widths[0];
+        for col in 0..cols.saturating_sub(1) {
+            out.items.push(Item::Fill {
+                rect: Rect::new(divider_x, y, spec.border, row_h),
+                color: colors.table_line,
                 radius: 0.0,
             });
+            divider_x += spec.border + widths[col + 1];
         }
         for (cell_x, laid) in &laid_cells {
             let cell_top = y + spec.pad_y + ((row_h - content_h - spec.pad_y * 2.0) * 0.5).max(0.0);
@@ -110,13 +183,74 @@ pub(super) fn layout_table(
         if row_index < rows.len() {
             out.items.push(Item::Fill {
                 rect: Rect::new(origin_x, y, total_w, spec.border),
-                color: ctx.style.colors.table_line,
+                color: colors.table_line,
                 radius: 0.0,
             });
             y += spec.border;
         }
     }
     let height = y - origin_y;
+    // 外框描边（叠在表头底色之上）。
+    out.items.push(Item::Border {
+        rect: Rect::new(origin_x, origin_y, total_w, height),
+        color: colors.table_line,
+        width: spec.border,
+        radius: spec.radius,
+    });
+    if ui.hovered || ui.copied {
+        let code_spec = &typo.code;
+        let pill_font = Font::ui(code_spec.pill_font);
+        let text = if ui.copied {
+            aimio_i18n::t!("preview-table-copied").to_string()
+        } else {
+            aimio_i18n::t!("preview-table-copy").to_string()
+        };
+        let icon = if ui.copied {
+            cpui::IconName::Check
+        } else {
+            cpui::IconName::Copy
+        };
+        let (bg, ink) = if ui.copied {
+            (colors.code_copied_fill, colors.code_copied_ink)
+        } else {
+            (colors.code_pill_fill, colors.code_header_ink)
+        };
+        let icon_size = code_spec.pill_font + 2.0;
+        let gap = 6.0;
+        let text_w = ctx.fonts.measure(pill_font, &text);
+        let pill_w = code_spec.pill_pad_x * 2.0 + icon_size + gap + text_w;
+        let pill_h = code_spec.pill_height;
+        let pill_x = origin_x + total_w - 8.0 - pill_w;
+        let pill_y = origin_y + 6.0;
+        out.items.push(Item::Fill {
+            rect: Rect::new(pill_x, pill_y, pill_w, pill_h),
+            color: bg,
+            radius: code_spec.pill_radius,
+        });
+        out.items.push(Item::Icon {
+            name: icon,
+            rect: Rect::new(
+                pill_x + code_spec.pill_pad_x,
+                pill_y + (pill_h - icon_size) * 0.5,
+                icon_size,
+                icon_size,
+            ),
+            color: ink,
+        });
+        let baseline = pill_y + inline::baseline_in(&ctx.fonts.metrics(pill_font), pill_h);
+        out.items.push(Item::Text {
+            x: pill_x + code_spec.pill_pad_x + icon_size + gap,
+            baseline_y: baseline,
+            text,
+            font: pill_font,
+            color: ink,
+        });
+        out.items.push(Item::Action {
+            kind: super::types::ActionKind::TableCopy,
+            rect: Rect::new(pill_x, pill_y, pill_w, pill_h),
+            payload: table_tsv(header, rows),
+        });
+    }
     if scroll {
         out.scrolls.push(ScrollRegion {
             rect: Rect::new(origin_x, origin_y, width, height),

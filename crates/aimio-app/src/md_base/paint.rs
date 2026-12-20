@@ -1,6 +1,6 @@
 //! 统一基座绘制：只依据 `LaidDoc` 的绘制项，覆盖层仅叠加光标/选区等覆盖物。
 
-use cpui::{FontSystem, Painter, Rect};
+use cpui::{FontSystem, Painter, Path, Rect, StrokeStyle};
 
 use super::inline::font_box;
 use super::types::{Item, LaidDoc};
@@ -36,6 +36,22 @@ pub(crate) fn paint_doc(
                         p.rect(rect, *color);
                     } else {
                         p.rounded(rect, *radius, *color);
+                    }
+                }
+                Item::FillCorners {
+                    rect,
+                    color,
+                    corners,
+                } => {
+                    let y = top + rect.y;
+                    if y + rect.h < viewport.0 || y > viewport.1 {
+                        continue;
+                    }
+                    let rect = Rect::new(origin.0 + rect.x, origin.1 + y, rect.w, rect.h);
+                    if corners.max() <= 0.0 {
+                        p.rect(rect, *color);
+                    } else {
+                        p.rounded(rect, *corners, *color);
                     }
                 }
                 Item::Text {
@@ -91,7 +107,30 @@ pub(crate) fn paint_doc(
                 // 位图内容已随 `Item::Image` 进入基座；cpui Painter 无位图绘制入口，
                 // W2 阅读/编辑覆盖层按该矩形做图片层绘制（不重算尺寸）。
                 Item::Image { .. } => {}
-                Item::Task { .. } => {}
+                Item::Task { .. } | Item::Action { .. } => {}
+                Item::Icon { name, rect, color } => {
+                    let y = top + rect.y;
+                    if y + rect.h < viewport.0 || y > viewport.1 {
+                        continue;
+                    }
+                    let abs = Rect::new(origin.0 + rect.x, origin.1 + y, rect.w, rect.h);
+                    crate::ui::icons::paint(p, *name, abs, *color, 1.0);
+                }
+                Item::Border {
+                    rect,
+                    color,
+                    width,
+                    radius,
+                } => {
+                    let y = top + rect.y;
+                    if y + rect.h < viewport.0 || y > viewport.1 {
+                        continue;
+                    }
+                    let abs = Rect::new(origin.0 + rect.x, origin.1 + y, rect.w, rect.h);
+                    let mut path = Path::new();
+                    path.rounded_rect(abs, *radius);
+                    p.stroke_path(&path, StrokeStyle::new(*width), *color);
+                }
             }
         }
     }

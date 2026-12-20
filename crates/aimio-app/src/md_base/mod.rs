@@ -14,13 +14,17 @@ mod blocks;
 mod blocks_table;
 mod cache;
 mod cache_estimate;
+mod code;
 mod html;
+mod html_table;
 mod images;
 mod inline;
 pub(crate) mod inline_html;
 mod inline_query;
 mod inline_spans;
 mod layout;
+mod math_inline;
+mod math_inline_source;
 mod paint;
 mod query;
 #[cfg(test)]

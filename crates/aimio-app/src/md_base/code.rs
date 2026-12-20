@@ -1,0 +1,324 @@
+//! 基座代码块排版：语法着色 + 行号 + 语言胶囊 + 卡头操作按钮（折行/复制）+ 横滚区。
+
+use aimio_i18n::t;
+use aimio_richtext::{Block, PlacePath};
+use cpui::{Font, FontWeight, IconName, Rect};
+
+use super::inline::{self, Leaf};
+use super::inline_query;
+use super::layout::{BlockEnv, BuiltBlock, Ctx, wrap_path};
+use super::types::{ActionKind, Item, ScrollRegion};
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn layout_code(
+    ctx: &Ctx<'_>,
+    out: &mut BuiltBlock,
+    chain: &[u32],
+    block: &Block,
+    origin_x: f32,
+    origin_y: f32,
+    width: f32,
+    _env: BlockEnv,
+    lang: Option<&str>,
+) -> f32 {
+    use crate::preview::highlight::{Token, TokenKind, language_label, resolve_fence};
+
+    let typo = &ctx.style.typo;
+    let spec = &typo.code;
+    let colors = ctx.style.colors;
+    let ui = ctx.ui.of(out.id);
+    let value = block.text.text.as_str();
+    let language = lang.and_then(resolve_fence);
+    let label = language_label(lang, language);
+    let content_hash = {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        lang.unwrap_or("").hash(&mut hasher);
+        value.hash(&mut hasher);
+        hasher.finish()
+    };
+    let token_lines = {
+        let mut cache = ctx.highlight.borrow_mut();
+        cache.lines_cached(language, value, content_hash)
+    };
+    let source_lines: Vec<&str> = value.split('\n').collect();
+    let show_numbers = source_lines.len() >= 2;
+    let wrap = !ui.code_unwrapped;
+    let max_line_width = if wrap {
+        0.0
+    } else {
+        source_lines
+            .iter()
+            .map(|line| ctx.fonts.measure(Font::mono(spec.size), line))
+            .fold(0.0f32, f32::max)
+            .ceil()
+    };
+    let wrap_w = (width - spec.code_left - spec.code_right).max(1.0);
+    let line_w = if wrap {
+        wrap_w
+    } else {
+        max_line_width.max(1.0)
+    };
+    let path = wrap_path(chain, PlacePath::Text);
+    let leaf = Leaf {
+        block: out.id,
+        path: &path,
+        rich: &block.text,
+        meta: ctx.meta,
+        math: ctx.math,
+        cell: false,
+    };
+    let items_before = out.items.len();
+    let body_top = origin_y + spec.header_height + spec.body_pad_top;
+    let mut y = body_top;
+    let mut line_offset = 0usize;
+    for (index, line) in source_lines.iter().enumerate() {
+        let line_tokens: &[Token] = token_lines.get(index).map_or(&[], Vec::as_slice);
+        let chunks = code_chunks(line, line_tokens, line_offset, ctx.style);
+        let laid = inline::layout_code_line(
+            ctx.style,
+            ctx.fonts,
+            Some(&leaf),
+            &chunks,
+            spec.size,
+            spec.line_height,
+            line_w,
+        );
+        if show_numbers {
+            let number_font = Font::ui(spec.gutter_size).tabular_nums();
+            let label = (index + 1).to_string();
+            let number_w = ctx.fonts.measure(number_font, &label);
+            let baseline =
+                y + inline::baseline_in(&ctx.fonts.metrics(number_font), spec.line_height);
+            out.items.push(Item::Text {
+                x: origin_x + spec.gutter_right - number_w,
+                baseline_y: baseline,
+                text: label,
+                font: number_font,
+                color: colors.code_line_number,
+            });
+        }
+        let line_x = origin_x + spec.code_left;
+        out.items
+            .extend(inline_query::items(&laid, ctx.fonts, line_x, y));
+        out.push_inline(line_x, y, &laid);
+        y += laid.height;
+        line_offset += line.len() + 1;
+    }
+    let body_h = y - body_top;
+    let height = spec.header_height + spec.body_pad_top + body_h + spec.code_bottom;
+    if !wrap {
+        out.scrolls.push(ScrollRegion {
+            rect: Rect::new(
+                origin_x,
+                body_top,
+                (width - spec.code_right).max(1.0),
+                body_h,
+            ),
+            content_w: spec.code_left + line_w,
+        });
+    }
+    let header_h = (spec.header_height - 1.0).max(1.0);
+    // 卡片底 → 卡头（顶部两角圆角）→ 卡头分隔线。
+    out.items.insert(
+        items_before.min(out.items.len()),
+        Item::Fill {
+            rect: Rect::new(origin_x, origin_y, width, height),
+            color: colors.code_fill,
+            radius: spec.radius,
+        },
+    );
+    out.items.insert(
+        (items_before + 1).min(out.items.len()),
+        Item::FillCorners {
+            rect: Rect::new(origin_x, origin_y, width, header_h),
+            color: colors.code_header_fill,
+            corners: cpui::Corners {
+                top_left: spec.radius,
+                top_right: spec.radius,
+                bottom_right: 0.0,
+                bottom_left: 0.0,
+            },
+        },
+    );
+    out.items.insert(
+        (items_before + 2).min(out.items.len()),
+        Item::Fill {
+            rect: Rect::new(origin_x, origin_y + header_h, width, 1.0),
+            color: colors.code_header_divider,
+            radius: 0.0,
+        },
+    );
+    // 语言胶囊（常显）：最小宽 56z，圆角 6，高 24，水平/垂直居中于卡头。
+    let z = spec.size / 14.0;
+    let pill_font = Font::ui(spec.header_size).weight(FontWeight(500));
+    let text_w = ctx.fonts.measure(pill_font, &label);
+    let pill_w = (text_w + spec.pill_pad_x * 2.0).max(56.0 * z);
+    let pill_x = origin_x + spec.pill_edge;
+    let pill_y = origin_y + (header_h - spec.pill_height) * 0.5;
+    out.items.push(Item::Fill {
+        rect: Rect::new(pill_x, pill_y, pill_w, spec.pill_height),
+        color: colors.code_pill_fill,
+        radius: spec.pill_radius,
+    });
+    let baseline = pill_y + inline::baseline_in(&ctx.fonts.metrics(pill_font), spec.pill_height);
+    out.items.push(Item::Text {
+        x: pill_x + (pill_w - text_w) * 0.5,
+        baseline_y: baseline,
+        text: label,
+        font: pill_font,
+        color: colors.code_header_ink,
+    });
+    // 卡头右侧操作胶囊：折行切换（悬停或横滚态常显）与复制（悬停/成功反馈期）。
+    let hovered = ui.hovered;
+    let copied = ui.copied;
+    let wrap_visible = hovered || !wrap;
+    let copy_visible = hovered || copied;
+    let gap = 6.0;
+    let button_font = Font::ui(spec.pill_font);
+    let metrics = ctx.fonts.metrics(button_font);
+    let icon_size = spec.pill_font + 2.0;
+    let mut buttons: Vec<(ActionKind, IconName, String, f32, cpui::Color, cpui::Color)> =
+        Vec::new();
+    if wrap_visible {
+        let (icon, text) = if wrap {
+            (
+                IconName::ArrowLeftRight,
+                t!("preview-code-scroll").to_string(),
+            )
+        } else {
+            (IconName::Text, t!("preview-code-wrap").to_string())
+        };
+        let (bg, ink) = if !wrap {
+            (colors.code_active_pill_fill, colors.code_active_pill_ink)
+        } else {
+            (colors.code_pill_fill, colors.code_header_ink)
+        };
+        let w = spec.pill_pad_x * 2.0 + icon_size + gap + ctx.fonts.measure(button_font, &text);
+        buttons.push((ActionKind::CodeWrap, icon, text, w, bg, ink));
+    }
+    if copy_visible {
+        let (icon, text) = if copied {
+            (IconName::Check, t!("preview-code-copied").to_string())
+        } else {
+            (IconName::Copy, t!("preview-code-copy").to_string())
+        };
+        let (bg, ink) = if copied {
+            (colors.code_copied_fill, colors.code_copied_ink)
+        } else {
+            (colors.code_pill_fill, colors.code_header_ink)
+        };
+        let w = spec.pill_pad_x * 2.0 + icon_size + gap + ctx.fonts.measure(button_font, &text);
+        buttons.push((ActionKind::CodeCopy, icon, text, w, bg, ink));
+    }
+    let total_w: f32 = buttons.iter().map(|b| b.3).sum::<f32>()
+        + spec.pill_gap * buttons.len().saturating_sub(1) as f32;
+    let mut x = origin_x + width - spec.pill_edge - total_w;
+    let button_y = origin_y + (header_h - spec.pill_height) * 0.5;
+    for (kind, icon, text, w, bg, ink) in buttons {
+        out.items.push(Item::Fill {
+            rect: Rect::new(x, button_y, w, spec.pill_height),
+            color: bg,
+            radius: spec.pill_radius,
+        });
+        out.items.push(Item::Icon {
+            name: icon,
+            rect: Rect::new(
+                x + spec.pill_pad_x,
+                button_y + (spec.pill_height - icon_size) * 0.5,
+                icon_size,
+                icon_size,
+            ),
+            color: ink,
+        });
+        let text_baseline = button_y + inline::baseline_in(&metrics, spec.pill_height);
+        out.items.push(Item::Text {
+            x: x + spec.pill_pad_x + icon_size + gap,
+            baseline_y: text_baseline,
+            text,
+            font: button_font,
+            color: ink,
+        });
+        out.items.push(Item::Action {
+            kind,
+            rect: Rect::new(x, button_y, w, spec.pill_height),
+            payload: if kind == ActionKind::CodeCopy {
+                value.to_owned()
+            } else {
+                String::new()
+            },
+        });
+        x += w + spec.pill_gap;
+    }
+    // 内缘 1px 高光 + 外边框（叠在卡头/内容之上，与预览同口径）。
+    let inset = 1.0;
+    out.items.push(Item::Border {
+        rect: Rect::new(
+            origin_x + inset,
+            origin_y + inset,
+            (width - inset * 2.0).max(0.0),
+            (height - inset * 2.0).max(0.0),
+        ),
+        color: colors.code_inner_rim,
+        width: 1.0,
+        radius: (spec.radius - inset).max(0.0),
+    });
+    let border_color = if ui.hovered {
+        colors.code_border_hover
+    } else {
+        colors.code_border
+    };
+    out.items.push(Item::Border {
+        rect: Rect::new(origin_x, origin_y, width, height),
+        color: border_color,
+        width: spec.border,
+        radius: spec.radius,
+    });
+    height
+}
+
+fn code_chunks(
+    line: &str,
+    tokens: &[crate::preview::highlight::Token],
+    line_offset: usize,
+    style: &crate::preview::document_theme::ReadingStyle,
+) -> Vec<(usize, String, cpui::Color)> {
+    use crate::preview::highlight::TokenKind;
+    let mut chunks = Vec::new();
+    let mut at = 0usize;
+    for token in tokens {
+        let start = token.start.min(line.len());
+        let end = token.end.min(line.len());
+        if start < at
+            || start >= end
+            || !line.is_char_boundary(start)
+            || !line.is_char_boundary(end)
+        {
+            continue;
+        }
+        if start > at {
+            chunks.push((
+                line_offset + at,
+                line[at..start].to_owned(),
+                style.colors.code_text,
+            ));
+        }
+        let color = match token.kind {
+            TokenKind::Text => style.colors.code_text,
+            kind => style.colors.syntax.of(kind),
+        };
+        chunks.push((line_offset + start, line[start..end].to_owned(), color));
+        at = end;
+    }
+    if at < line.len() {
+        chunks.push((
+            line_offset + at,
+            line[at..].to_owned(),
+            style.colors.code_text,
+        ));
+    }
+    if chunks.is_empty() {
+        chunks.push((line_offset, " ".to_owned(), style.colors.code_text));
+    }
+    chunks
+}

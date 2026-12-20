@@ -7,6 +7,11 @@
 
 ### Added
 
+- **Phase-12 W1 收尾：绘制/交互环节迁入（2026-12-20，AI 自测；未接入用户路径）**：
+  - 行内公式真实 TeX 混排（`math_inline.rs`/`math_inline_source.rs`）：token 折行、公式盒宽度/基线、表格单元格撑高，口径对齐预览 `preview::math::inline`。
+  - 交互状态契约：`UiState`/`BlockUiState`（悬停/复制/frontmatter 展开/代码不折行）进入块级缓存键；新增 `Item::{FillCorners, Icon, Border, Action}`（`ActionKind` = 代码折行/复制、表格复制、frontmatter 展开）。
+  - 代码块完善（`code.rs`）：卡头圆角、语言胶囊、折行/复制胶囊、横滚区、行号等宽数字、内缘高光/外框/悬停描边；表格完善：列竖线、表头圆角、外框、复制胶囊、宽表横滚；callout 图标/描边；frontmatter 折叠/展开卡片与缩略摘要行；HTML 表格单元格图片与连续同对齐多图流式排布。
+  - 拆分 `html_table.rs`/`math_inline_source.rs` 守 600 行；影子对比保持 0 差异，全量 lib 测试 438 项通过；逐行行盒/绘制项像素对比移交 W2 双路径截图。
 - **Phase-12 W1：统一排版内核 + 影子对比 + 性能回测（2026-12-20，AI 自测；未接入用户路径）**：
   - `md_base/` 补齐统一内核：块级缓存/局部重排/窗口化/离屏降级（`LayoutCache`），按顶层块语义哈希 + 块环境 + 列宽/显示条件命中，未变块复用 `Rc<LaidBlock>`、下方块仅平移；块内坐标统一为块内坐标。
   - 块/行内环节迁入：代码语法着色+行号+语言胶囊、Mermaid 布局/绘制/回退、块图片与段落内联图片同步解码/圆角/题注、HTML 块与表格/图片、callout、脚注定义编号+回链热点、链接/脚注/任务命中（`link_at`/`task_at`）、`<kbd>/<sub>/<sup>` 行内 HTML、引用式链接/图片解析。

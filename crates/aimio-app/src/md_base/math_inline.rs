@@ -1,0 +1,258 @@
+//! 含行内公式的叶子混排（Phase-12 W1）：富文本 runs + 公式盒 → 与预览
+//! `preview::math::inline` 同口径的 token 折行、绘制项跨度与模型映射。
+//!
+//! 规则对齐：ASCII 单词/CJK 单字/空格 token；公式盒不可拆分；段落/标题行高保持
+//! `line_height`（表格单元格按公式墨迹撑高行盒）。
+
+use std::ops::Range;
+use std::rc::Rc;
+
+use aimio_richtext::Align;
+use cpui::{Color, Font, FontSystem};
+
+use crate::preview::document_theme::{DocumentColors, ReadingStyle};
+use crate::preview::math::MathBox;
+
+use super::inline::{InlineLayout, InlineLine, Leaf, font_box};
+use super::types::{ModelMap, Span};
+
+pub(super) enum Kind {
+    Text {
+        font: Font,
+        color: Color,
+        bg: Option<Color>,
+        strike: bool,
+        link: Option<String>,
+    },
+    Code {
+        font: Font,
+        color: Color,
+        strike: bool,
+    },
+    Formula {
+        math: Rc<MathBox>,
+    },
+}
+
+pub(super) struct Tok {
+    pub(super) display: String,
+    pub(super) model: ModelMap,
+    pub(super) width: f32,
+    pub(super) kind: Kind,
+}
+
+impl Tok {
+    pub(super) fn is_space(&self) -> bool {
+        self.display == " " && matches!(&self.kind, Kind::Text { .. })
+    }
+
+    fn is_break(&self) -> bool {
+        self.display == "\n"
+    }
+}
+
+/// 行内公式布局主入口（由 `inline::layout` 在检测到 `InlineObject::Math` 时调用）。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn layout(
+    leaf: &Leaf<'_>,
+    style: &ReadingStyle,
+    fonts: &FontSystem,
+    base_font: Font,
+    size: f32,
+    base_color: Color,
+    line_h: f32,
+    width: f32,
+    align: Align,
+) -> InlineLayout {
+    let colors = style.colors;
+    let typo = &style.typo;
+    let mut tokens: Vec<Tok> = Vec::new();
+    super::math_inline_source::collect(
+        leaf,
+        typo,
+        &colors,
+        fonts,
+        base_font.weight,
+        size,
+        base_color,
+        &mut tokens,
+    );
+    let available = width.max(1.0);
+    let mut lines: Vec<Vec<(f32, Tok)>> = vec![Vec::new()];
+    let mut breaks: Vec<bool> = vec![false];
+    let mut x = 0.0f32;
+    for tok in tokens {
+        if tok.is_break() {
+            lines.push(Vec::new());
+            breaks.push(true);
+            x = 0.0;
+            continue;
+        }
+        if tok.is_space() {
+            if x <= 0.0 {
+                continue;
+            }
+            if x + tok.width > available {
+                lines.push(Vec::new());
+                breaks.push(true);
+                x = 0.0;
+                continue;
+            }
+            let w = tok.width;
+            lines.last_mut().expect("line exists").push((x, tok));
+            x += w;
+            continue;
+        }
+        if x > 0.0 && x + tok.width > available {
+            lines.push(Vec::new());
+            breaks.push(true);
+            x = 0.0;
+        }
+        let w = tok.width;
+        lines.last_mut().expect("line exists").push((x, tok));
+        x += w;
+    }
+
+    // 表格单元格：含公式时把行盒撑到足以容纳公式墨迹（与预览 `line_height_for_formulas` 同口径）。
+    let mut line_height = line_h;
+    if leaf.cell {
+        let base = fonts.metrics(Font::ui(size));
+        let text_h = base.ascent + base.descent;
+        for line in &lines {
+            for (_, tok) in line {
+                if let Kind::Formula { math } = &tok.kind {
+                    let top = 2.0 * (math.asc - base.ascent) + text_h + 1.0;
+                    let bottom = 2.0 * (base.ascent + math.desc) - text_h + 1.0;
+                    line_height = line_height.max(top).max(bottom);
+                }
+            }
+        }
+    }
+
+    let mut text = String::new();
+    let mut spans: Vec<Span> = Vec::new();
+    let mut out_lines: Vec<InlineLine> = Vec::with_capacity(lines.len());
+    for (index, line) in lines.iter().enumerate() {
+        if index > 0 && breaks.get(index).copied().unwrap_or(true) {
+            text.push('\n');
+        }
+        let line_start = text.len();
+        let line_w = line
+            .iter()
+            .map(|(x, tok)| x + tok.width)
+            .fold(0.0f32, f32::max);
+        let shift = match align {
+            Align::Center => ((available - line_w) * 0.5).max(0.0),
+            Align::Right => (available - line_w).max(0.0),
+            _ => 0.0,
+        };
+        for (_, tok) in line {
+            let start = text.len();
+            text.push_str(&tok.display);
+            let end = text.len();
+            spans.push(span_for(tok, start..end, fonts, colors, colors.inline_fill));
+        }
+        out_lines.push(InlineLine {
+            range: line_start..text.len(),
+            x: shift,
+            top: index as f32 * line_height,
+        });
+    }
+    if out_lines.is_empty() {
+        out_lines.push(InlineLine {
+            range: 0..0,
+            x: 0.0,
+            top: 0.0,
+        });
+    }
+    let base_metrics = fonts.metrics(Font::ui(size));
+    let baseline =
+        (line_height - (base_metrics.ascent + base_metrics.descent)) / 2.0 + base_metrics.ascent;
+    let metrics = fonts.metrics(base_font);
+    let glyph_h = (metrics.ascent + metrics.descent).ceil();
+    let glyph_top = (line_height - glyph_h) * 0.5;
+    let height = out_lines.len().max(1) as f32 * line_height;
+    InlineLayout {
+        text,
+        spans,
+        lines: out_lines,
+        height,
+        font_size: size,
+        line_h: line_height,
+        baseline,
+        glyph_top,
+        glyph_h,
+    }
+}
+
+fn span_for(
+    tok: &Tok,
+    range: Range<usize>,
+    fonts: &FontSystem,
+    colors: DocumentColors,
+    code_fill: Color,
+) -> Span {
+    let (font, color, bg, bg_radius, pad_x, strike, link, atom_w, math) = match &tok.kind {
+        Kind::Text {
+            font,
+            color,
+            bg,
+            strike,
+            link,
+        } => (
+            *font,
+            *color,
+            *bg,
+            if bg.is_some() { 2.0 } else { 0.0 },
+            0.0,
+            *strike,
+            link.clone(),
+            None,
+            None,
+        ),
+        Kind::Code {
+            font,
+            color,
+            strike,
+        } => (
+            *font,
+            *color,
+            Some(code_fill),
+            3.0,
+            3.0,
+            *strike,
+            None,
+            None,
+            None,
+        ),
+        Kind::Formula { math } => (
+            Font::ui(12.0),
+            colors.text,
+            None,
+            0.0,
+            0.0,
+            false,
+            None,
+            Some(tok.width),
+            Some(math.clone()),
+        ),
+    };
+    let (own_baseline, x_height) = font_box(fonts, font);
+    Span {
+        range,
+        model: tok.model.clone(),
+        font,
+        color,
+        bg,
+        bg_radius,
+        pad_x,
+        strike,
+        link,
+        hidden: false,
+        shift: 0.0,
+        own_baseline,
+        x_height,
+        atom_w,
+        math,
+    }
+}

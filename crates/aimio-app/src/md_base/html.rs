@@ -37,7 +37,28 @@ pub(super) fn layout_html(
     let gap = 6.0 * z;
     let mut y = origin_y;
     let mut first = true;
-    for block in blocks.iter() {
+    let mut index = 0usize;
+    while index < blocks.len() {
+        let block = &blocks[index];
+        if let HtmlBlock::Image(image) = block {
+            // 连续同对齐图片按流式换行排布（预览 `render_images` 的 flow 口径）。
+            let align = image.align;
+            let mut end = index + 1;
+            while end < blocks.len() {
+                match &blocks[end] {
+                    HtmlBlock::Image(next) if next.align == align => end += 1,
+                    _ => break,
+                }
+            }
+            if !first {
+                y += gap;
+            }
+            first = false;
+            y += layout_image_flow(ctx, out, &blocks[index..end], align, origin_x, y, width);
+            index = end;
+            continue;
+        }
+        index += 1;
         if !first {
             y += gap;
         }
@@ -89,47 +110,149 @@ pub(super) fn layout_html(
             }
             HtmlBlock::Break => 4.0 * z,
             HtmlBlock::Table(table) => {
-                layout_html_table(ctx, out, chain, table, origin_x, y, width)
+                super::html_table::layout_html_table(ctx, out, chain, table, origin_x, y, width)
             }
-            HtmlBlock::Image(image) => {
-                let max_width = match image.width {
-                    Some(HtmlWidthSpec::Px(px)) => Some((px * z).min(width)),
-                    Some(HtmlWidthSpec::Pct(fraction)) => Some((width * fraction).min(width)),
-                    None => None,
-                };
-                match super::images::load_html_image(ctx, &image.src, width, max_width) {
-                    Some((content, display, radius)) => {
-                        let x = origin_x + ((width - display.0) * 0.5).max(0.0);
-                        out.items.push(super::types::Item::Image {
-                            content,
-                            rect: Rect::new(x, y, display.0, display.1),
-                            radius,
-                        });
-                        display.1
-                    }
-                    None => {
-                        let h = typo.body.line_height;
-                        out.items.push(super::types::Item::Text {
-                            x: origin_x,
-                            baseline_y: y + inline::baseline_in(
-                                &ctx.fonts.metrics(Font::ui(typo.body.size)),
-                                typo.body.line_height,
-                            ),
-                            text: image.alt.clone(),
-                            font: Font::ui(typo.body.size),
-                            color: ctx.style.colors.caption,
-                        });
-                        h
-                    }
-                }
-            }
+            HtmlBlock::Image(_) => unreachable!("image blocks are grouped above"),
         };
         y += height;
     }
     y - origin_y
 }
 
-fn map_align(align: HtmlAlign) -> Align {
+/// 连续同对齐 HTML 图片的流式排布（换行 + 行内垂直居中 + 行对齐）。
+fn layout_image_flow(
+    ctx: &Ctx<'_>,
+    out: &mut BuiltBlock,
+    blocks: &[HtmlBlock],
+    align: HtmlAlign,
+    origin_x: f32,
+    origin_y: f32,
+    width: f32,
+) -> f32 {
+    let typo = &ctx.style.typo;
+    let z = typo.body.size / 16.0;
+    let gap = 8.0 * z;
+    let still_z = if ctx.style.still { z } else { 1.0 };
+    enum FlowItem {
+        Image {
+            content: std::rc::Rc<crate::preview::md_image::ImageContent>,
+            w: f32,
+            h: f32,
+            radius: f32,
+        },
+        Missing {
+            text: String,
+            w: f32,
+            h: f32,
+        },
+    }
+    let mut items: Vec<FlowItem> = Vec::with_capacity(blocks.len());
+    for block in blocks {
+        let HtmlBlock::Image(image) = block else {
+            continue;
+        };
+        let max_width = match image.width {
+            Some(HtmlWidthSpec::Px(px)) => Some((px * still_z).min(width)),
+            Some(HtmlWidthSpec::Pct(fraction)) => Some((width * fraction).min(width)),
+            None => None,
+        };
+        match super::images::load_html_image(ctx, &image.src, width, max_width) {
+            Some((content, display, radius)) => items.push(FlowItem::Image {
+                content,
+                w: display.0,
+                h: display.1,
+                radius,
+            }),
+            None => {
+                let font = Font::ui(typo.body.size);
+                let w = ctx.fonts.measure(font, &image.alt).min(width).max(1.0);
+                items.push(FlowItem::Missing {
+                    text: image.alt.clone(),
+                    w,
+                    h: typo.body.line_height,
+                });
+            }
+        }
+    }
+    if items.is_empty() {
+        return 0.0;
+    }
+    // 换行：与 cpui flex-wrap 同口径（used + gap + w > width + 0.5 才换行）。
+    let mut lines: Vec<(usize, usize)> = Vec::new();
+    let mut start = 0usize;
+    let mut used = 0.0f32;
+    for (index, item) in items.iter().enumerate() {
+        let w = match item {
+            FlowItem::Image { w, .. } | FlowItem::Missing { w, .. } => *w,
+        };
+        if index > start && used + gap + w > width + 0.5 {
+            lines.push((start, index));
+            start = index;
+            used = 0.0;
+        }
+        used += if index == start { w } else { gap + w };
+    }
+    lines.push((start, items.len()));
+    let mut y = origin_y;
+    for (line_index, (from, to)) in lines.iter().enumerate() {
+        if line_index > 0 {
+            y += gap;
+        }
+        let mut row_w = 0.0f32;
+        let mut row_h = 0.0f32;
+        for (offset, item) in items[*from..*to].iter().enumerate() {
+            let (w, h) = match item {
+                FlowItem::Image { w, h, .. } | FlowItem::Missing { w, h, .. } => (*w, *h),
+            };
+            if offset > 0 {
+                row_w += gap;
+            }
+            row_w += w;
+            row_h = row_h.max(h);
+        }
+        let free = (width - row_w).max(0.0);
+        let x_start = match align {
+            HtmlAlign::Center => free * 0.5,
+            HtmlAlign::Right => free,
+            HtmlAlign::Left => 0.0,
+        };
+        let mut x = origin_x + x_start;
+        for item in &items[*from..*to] {
+            match item {
+                FlowItem::Image {
+                    content,
+                    w,
+                    h,
+                    radius,
+                } => {
+                    out.items.push(super::types::Item::Image {
+                        content: content.clone(),
+                        rect: Rect::new(x, y + (row_h - h) * 0.5, *w, *h),
+                        radius: *radius,
+                    });
+                    x += *w + gap;
+                }
+                FlowItem::Missing { text, w, h } => {
+                    let font = Font::ui(typo.body.size);
+                    let top = y + (row_h - h) * 0.5;
+                    out.items.push(super::types::Item::Text {
+                        x,
+                        baseline_y: top
+                            + inline::baseline_in(&ctx.fonts.metrics(font), typo.body.line_height),
+                        text: text.clone(),
+                        font,
+                        color: ctx.style.colors.caption,
+                    });
+                    x += *w + gap;
+                }
+            }
+        }
+        y += row_h;
+    }
+    y - origin_y
+}
+
+pub(super) fn map_align(align: HtmlAlign) -> Align {
     match align {
         HtmlAlign::Left => Align::Left,
         HtmlAlign::Center => Align::Center,
@@ -137,7 +260,7 @@ fn map_align(align: HtmlAlign) -> Align {
     }
 }
 
-fn marks(pieces: &[HtmlPiece]) -> Vec<(String, PieceMark)> {
+pub(super) fn marks(pieces: &[HtmlPiece]) -> Vec<(String, PieceMark)> {
     pieces
         .iter()
         .map(|piece| {
@@ -158,7 +281,7 @@ fn marks(pieces: &[HtmlPiece]) -> Vec<(String, PieceMark)> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn layout_pieces(
+pub(super) fn layout_pieces(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
     _chain: &[u32],
@@ -183,207 +306,4 @@ fn layout_pieces(
         .extend(inline_query::items(&laid, ctx.fonts, origin_x, origin_y));
     out.push_inline(origin_x, origin_y, &laid);
     laid
-}
-
-fn column_widths(
-    table: &HtmlTable,
-    columns: usize,
-    available: f32,
-    style: &ReadingStyle,
-) -> (Vec<f32>, bool) {
-    let spec = &style.typo.table;
-    let mut max_chars = vec![0usize; columns];
-    let mut mins = vec![0.0f32; columns];
-    let mut pcts: Vec<Option<f32>> = vec![None; columns];
-    for row in &table.rows {
-        for (column, cell) in row.cells.iter().enumerate().take(columns) {
-            let chars: usize = cell
-                .pieces
-                .iter()
-                .map(|piece| piece.text.chars().count())
-                .sum();
-            max_chars[column] = max_chars[column].max(chars);
-            match cell.width {
-                Some(HtmlWidthSpec::Px(px)) => mins[column] = mins[column].max(px),
-                Some(HtmlWidthSpec::Pct(p)) => {
-                    pcts[column] = Some(p.max(pcts[column].unwrap_or(0.0)));
-                }
-                None => {}
-            }
-            for image in &cell.images {
-                if let Some(HtmlWidthSpec::Px(px)) = image.width {
-                    mins[column] = mins[column].max(px + spec.pad_x * 2.0);
-                }
-            }
-        }
-    }
-    if columns > spec.max_auto_columns {
-        let widths = (0..columns)
-            .map(|column| spec.min_col_width.max(mins[column]))
-            .collect();
-        return (widths, true);
-    }
-    let dividers = spec.border * columns.saturating_sub(1) as f32;
-    let inner_available = (available - dividers).max(1.0);
-    let char_weights = column_weights(&max_chars);
-    let pct_sum: f32 = pcts.iter().flatten().sum();
-    let weights = if pct_sum > 0.0 {
-        let remaining_share = (1.0 - pct_sum).max(0.0);
-        let free_sum: f32 = (0..columns)
-            .filter(|&c| pcts[c].is_none())
-            .map(|c| char_weights[c])
-            .sum();
-        (0..columns)
-            .map(|c| match pcts[c] {
-                Some(p) => p,
-                None if free_sum > 0.0 => remaining_share * char_weights[c] / free_sum,
-                None => 0.0,
-            })
-            .collect::<Vec<f32>>()
-    } else {
-        char_weights
-    };
-    let mut fixed = vec![false; columns];
-    loop {
-        let fixed_sum: f32 = (0..columns).filter(|&c| fixed[c]).map(|c| mins[c]).sum();
-        let free_weight: f32 = (0..columns)
-            .filter(|&c| !fixed[c])
-            .map(|c| weights[c])
-            .sum();
-        let remaining = (inner_available - fixed_sum).max(0.0);
-        let mut promoted = false;
-        for c in 0..columns {
-            if fixed[c] || mins[c] <= 0.0 {
-                continue;
-            }
-            let share = if free_weight > 0.0 {
-                remaining * weights[c] / free_weight
-            } else {
-                0.0
-            };
-            if mins[c] > share + 0.5 {
-                fixed[c] = true;
-                promoted = true;
-            }
-        }
-        if !promoted {
-            break;
-        }
-    }
-    let fixed_sum: f32 = (0..columns).filter(|&c| fixed[c]).map(|c| mins[c]).sum();
-    let free_weight: f32 = (0..columns)
-        .filter(|&c| !fixed[c])
-        .map(|c| weights[c])
-        .sum();
-    if fixed_sum > inner_available + 0.5 {
-        let base: Vec<f32> = (0..columns).map(|c| mins[c].max(1.0)).collect();
-        let total: f32 = base.iter().sum();
-        let scale = inner_available / total.max(1.0);
-        return (base.into_iter().map(|w| w * scale).collect(), false);
-    }
-    let remaining = (inner_available - fixed_sum).max(0.0);
-    let widths = (0..columns)
-        .map(|c| {
-            if fixed[c] {
-                mins[c]
-            } else if free_weight > 0.0 {
-                remaining * weights[c] / free_weight
-            } else {
-                0.0
-            }
-        })
-        .collect();
-    (widths, false)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn layout_html_table(
-    ctx: &Ctx<'_>,
-    out: &mut BuiltBlock,
-    _chain: &[u32],
-    table: &HtmlTable,
-    origin_x: f32,
-    origin_y: f32,
-    width: f32,
-) -> f32 {
-    let typo = &ctx.style.typo;
-    let spec = &typo.table;
-    let columns = table
-        .rows
-        .iter()
-        .map(|row| row.cells.len())
-        .max()
-        .unwrap_or(0);
-    if columns == 0 {
-        return 0.0;
-    }
-    let (widths, scroll) = column_widths(table, columns, width.max(1.0), ctx.style);
-    let total = total_width(&widths, spec.border);
-    let mut y = origin_y;
-    for (row_index, row) in table.rows.iter().enumerate() {
-        let mut laid_cells: Vec<Option<InlineLayout>> = Vec::with_capacity(columns);
-        let mut max_content = 0.0f32;
-        for (column, &col_w) in widths.iter().enumerate() {
-            let cell = row.cells.get(column);
-            let laid = cell.and_then(|cell| {
-                if cell.pieces.is_empty() {
-                    None
-                } else {
-                    Some(inline::layout_pieces(
-                        ctx.style,
-                        ctx.fonts,
-                        &marks(&cell.pieces),
-                        spec.size,
-                        spec.line_height,
-                        (col_w - spec.pad_x * 2.0).max(1.0),
-                        map_align(cell.align),
-                    ))
-                }
-            });
-            if let Some(laid) = &laid {
-                max_content = max_content.max(laid.height);
-            }
-            laid_cells.push(laid);
-        }
-        let row_h = (max_content + spec.pad_y * 2.0).max(spec.min_row_height);
-        if row.header {
-            out.items.push(super::types::Item::Fill {
-                rect: Rect::new(origin_x, y, total, row_h),
-                color: ctx.style.colors.table_header,
-                radius: 0.0,
-            });
-        }
-        let mut col_x = origin_x;
-        for (column, laid) in laid_cells.iter().enumerate() {
-            if let Some(laid) = laid {
-                let cell_top =
-                    y + spec.pad_y + ((row_h - max_content - spec.pad_y * 2.0) * 0.5).max(0.0);
-                out.items.extend(inline_query::items(
-                    laid,
-                    ctx.fonts,
-                    col_x + spec.pad_x,
-                    cell_top,
-                ));
-                out.push_inline(col_x + spec.pad_x, cell_top, laid);
-            }
-            col_x += widths[column] + spec.border;
-        }
-        y += row_h;
-        if row_index + 1 < table.rows.len() {
-            out.items.push(super::types::Item::Fill {
-                rect: Rect::new(origin_x, y, total, spec.border),
-                color: ctx.style.colors.table_line,
-                radius: 0.0,
-            });
-            y += spec.border;
-        }
-    }
-    let height = y - origin_y;
-    if scroll {
-        out.scrolls.push(super::types::ScrollRegion {
-            rect: Rect::new(origin_x, origin_y, width, height),
-            content_w: total,
-        });
-    }
-    height
 }
