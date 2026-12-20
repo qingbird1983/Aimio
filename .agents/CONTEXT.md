@@ -18,6 +18,10 @@
   - 圆角：预览 SVG/徽章包裹 `rounded` + `overflow_hidden` 容器；编辑页矢量图改走叠加层圆角容器
     （`image.rs::overlay`，`paint_image` 不再画矢量，aria label 保留）；`image_corner_radius` =
     `min(8z, 短边 20%)`（小徽章不被裁成胶囊）；位图既有 8z 圆角不变；lightbox 不变。
+  - HTML `<table>` 单元格图片：`<td>` 内 `<img>`/`<picture>`/链接包裹图片不再降级为 alt 文本，按块
+    渲染（支持 px/% 宽度、图文上下排）；列宽支持 `<td width="%">` 份额与 `<th width="px">`/图片固定宽
+    下限；`render_html_table` 拆到 `preview/html/table.rs`（mod 约 430 行）。cc-haha `README.md`
+    功能预览/赞助商/打赏表格实测正常（`tmp/shots/cc-haha-tables2.png`）。
   - 实测 cc-haha `README.en.md`：全部 shields 徽章与 repostars 星图下载并渲染成功；样张见
     `tmp/shots/cc-haha-after1.png`、`tmp/shots/media-after.png`（tmp 不入库）。
   - 已知未做：shields social 徽章的 `<image>` 内嵌 data-URL logo 仍跳过（无图标）；emoji 字形依赖
@@ -27,9 +31,10 @@
 
 - 测试：`aimio-update` `encode_url_percent_encodes_non_ascii_space_and_unsafe_characters`；
   `aimio-app` SVG 单测 `rgba_and_eight_digit_hex_colors_parse_without_failing_the_doc`、
-  `rounded_rect_rx_ry_samples_corner_arcs`；Harness 集成测试
-  `svg_image_canvas_is_clipped_to_rounded_corners`、`editor_vector_image_renders_in_rounded_overlay`
-  （`tests/diagrams_images.rs`，7 passed）。
+  `rounded_rect_rx_ry_samples_corner_arcs`、`html_table_cells_keep_images_widths_and_text`；
+  Harness 集成测试 `svg_image_canvas_is_clipped_to_rounded_corners`、
+  `editor_vector_image_renders_in_rounded_overlay`、`html_table_cell_images_render_with_declared_widths`
+  （`tests/diagrams_images.rs`，8 passed）。
 - 全量门禁：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D
   warnings`、`cargo test --workspace --locked` 全通过；`scripts/check-size`（仅 briefs/tmp 软提醒）
   与 `scripts/check-secrets` 通过（用 Git Bash 执行：`& 'C:\Program Files\Git\bin\bash.exe'

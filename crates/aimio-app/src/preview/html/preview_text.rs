@@ -31,11 +31,23 @@ pub(crate) fn preview_text(value: &str, dark: bool) -> String {
                         .cells
                         .iter()
                         .map(|cell| {
-                            cell.pieces
+                            let mut text = cell
+                                .pieces
                                 .iter()
                                 .map(|piece| piece.text.as_str())
                                 .collect::<Vec<_>>()
-                                .join("")
+                                .join("");
+                            for image in &cell.images {
+                                if !text.is_empty() {
+                                    text.push(' ');
+                                }
+                                text.push_str(if image.alt.is_empty() {
+                                    &image.src
+                                } else {
+                                    &image.alt
+                                });
+                            }
+                            text
                         })
                         .collect();
                     out.push_str(&cells.join(" | "));

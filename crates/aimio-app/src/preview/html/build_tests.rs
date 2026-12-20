@@ -161,6 +161,35 @@ fn width_bounds_reject_invalid_values() {
     }
 }
 
+#[test]
+fn html_table_cells_keep_images_widths_and_text() {
+    let source = r#"<table><tr>
+        <td width="33%" align="center"><img src="a.png" width="180" alt="A"><br><b>标题</b></td>
+        <td><a href="https://x"><picture><source media="(prefers-color-scheme: dark)" srcset="dark.png"><img src="light.png" alt="B"></picture></a></td>
+    </tr></table>"#;
+    let blocks = blocks_for(source, false);
+    let Block::Table(table) = &blocks[0] else {
+        panic!("expected table");
+    };
+    let cell = &table.rows[0].cells[0];
+    assert_eq!(cell.images.len(), 1);
+    assert_eq!(cell.images[0].src, "a.png");
+    assert!(matches!(cell.images[0].width, Some(WidthSpec::Px(px)) if px == 180.0));
+    assert!(matches!(cell.width, Some(WidthSpec::Pct(p)) if (p - 0.33).abs() < 1e-6));
+    assert_eq!(cell.align, Align::Center);
+    let text: String = cell.pieces.iter().map(|p| p.text.as_str()).collect();
+    assert_eq!(text, "标题");
+    let other = &table.rows[0].cells[1];
+    assert_eq!(other.images.len(), 1);
+    assert_eq!(other.images[0].src, "light.png");
+    assert!(other.pieces.is_empty(), "image-only cell keeps no alt text");
+    let dark = blocks_for(source, true);
+    let Block::Table(dark_table) = &dark[0] else {
+        panic!("expected dark table");
+    };
+    assert_eq!(dark_table.rows[0].cells[1].images[0].src, "dark.png");
+}
+
 /// 缩略下 HTML 百分比宽度不再叠加字号缩放（cpui README 的 49% 双截图曾被缩得很小）。
 #[test]
 fn html_image_width_scales_px_once_but_percent_not_twice() {

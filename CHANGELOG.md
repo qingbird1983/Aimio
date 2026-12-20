@@ -16,9 +16,14 @@
     `rgba(0,0,0,0)` 与 repostars 8 位 hex 颜色可渲染）；`<rect rx/ry>` 输出圆角矩形轮廓。
   - 图片圆角：预览 SVG/徽章与编辑页矢量图包裹 `rounded` + `overflow_hidden` 容器（`image_corner_radius`
     按 8z 且短边 20% 封顶，小徽章不被裁成胶囊）；位图与占位既有圆角不变；lightbox 保持不变。
-  - 测试：`aimio-update` URL 编码单测；`aimio-app` SVG 颜色/圆角矩形单测与 Harness
-    `svg_image_canvas_is_clipped_to_rounded_corners`、`editor_vector_image_renders_in_rounded_overlay`
-    （角落裁切到背景、中心保留图像色；编辑页矢量叠加层同样渲染并圆角）。
+  - HTML `<table>` 单元格内图片：`<td>` 里的 `<img>`/`<picture>`/`<a><img></a>` 不再降级为 alt 文本，
+    单元格保存 `images` 与 `width` 属性并按图文上下顺序渲染；列宽支持 `<td width="%">` 百分比份额、
+    `<th width="px">`/图片固定 px 作列宽下限（最小需求超宽时等比压到可用宽，不滚）；渲染抽到
+    `preview/html/table.rs`（mod.rs 守 600 行）。实测 cc-haha README.md 功能预览 6 图、赞助商 logo、
+    打赏二维码表格正常显示。
+  - 测试：`aimio-update` URL 编码单测；`aimio-app` SVG 颜色/圆角矩形、HTML 表格单元格图片解析单测；
+    Harness `svg_image_canvas_is_clipped_to_rounded_corners`、`editor_vector_image_renders_in_rounded_overlay`、
+    `html_table_cell_images_render_with_declared_widths`。
 - **Phase-11 W5 收尾与验收（2026-12-19 自检；2026-12-20 所有者实机验收通过并构建安装版）**：
   - 全量门禁通过：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D
     warnings`、`cargo test --workspace --locked`（`aimio-app` lib 421 passed）、`cargo xtask selfcheck --perf

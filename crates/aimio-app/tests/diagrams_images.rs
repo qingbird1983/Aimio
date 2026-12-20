@@ -367,6 +367,59 @@ fn editor_vector_image_renders_in_rounded_overlay() {
 }
 
 #[test]
+fn html_table_cell_images_render_with_declared_widths() {
+    let root = std::env::temp_dir().join(format!("aimio-html-table-img-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        root.join("solid.svg"),
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80" viewBox="0 0 160 80">
+            <rect width="160" height="80" fill="#1f3a93"/>
+        </svg>"##,
+    )
+    .unwrap();
+    let markdown = "\
+<table>
+  <tr>
+    <td align=\"center\"><img src=\"solid.svg\" alt=\"表格图\" width=\"120\"><br><b>表格图题</b></td>
+    <td width=\"220\">说明文字</td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td><img src=\"solid.svg\" alt=\"百分比图\" width=\"100%\"></td>
+    <td>说明文字二</td>
+  </tr>
+</table>
+";
+    let file = root.join("doc.md");
+    fs::write(&file, markdown).unwrap();
+    let mut harness = Harness::with(
+        Setup::new().size(1100, 800),
+        aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
+    );
+    harness.settle();
+    let fixed = named(&harness, "表格图");
+    assert_eq!(fixed.len(), 1, "table cell <img> renders as an image");
+    let rect = fixed[0].rect();
+    assert!(
+        (rect.w - 120.0).abs() < 2.0 && (rect.h - 60.0).abs() < 2.0,
+        "fixed px width inside cell: {rect:?}"
+    );
+    let percent = named(&harness, "百分比图");
+    assert_eq!(percent.len(), 1, "percentage <img> renders as an image");
+    let rect = percent[0].rect();
+    assert!(
+        rect.w > 60.0 && rect.w < 240.0 && (rect.h - rect.w / 2.0).abs() < 2.0,
+        "percentage width fills part of the cell and keeps aspect: {rect:?}"
+    );
+    let texts = labels(&harness);
+    assert!(texts.iter().any(|label| label.contains("表格图题")));
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn remote_image_shows_placeholder_and_does_not_crash() {
     let markdown = "# 远程\n\n![远程图片](http://127.0.0.1:1/remote.png)\n";
     let (root, file) = write_doc("remote", markdown);

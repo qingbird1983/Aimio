@@ -5,7 +5,7 @@ use std::path::Path;
 
 use cpui::Ui;
 
-use super::{Align, ImageSpec, WidthSpec};
+use super::build::{Align, ImageSpec, WidthSpec};
 use crate::preview::code::CodeCtx;
 use crate::preview::document_theme::ReadingStyle;
 use crate::preview::md_image;

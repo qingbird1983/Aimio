@@ -6,6 +6,7 @@ mod build;
 mod img;
 mod parse;
 mod preview_text;
+mod table;
 pub(crate) use preview_text::preview_text;
 
 pub(crate) use align::track_align;
@@ -22,7 +23,7 @@ use cpui::{Align as TextAlign, Ui};
 
 use crate::preview::inline_text::{self, InlineUi};
 
-use self::build::{Align, Block, HtmlTable, ImageSpec, Piece, WidthSpec, blocks_of};
+use self::build::{Align, Block, ImageSpec, Piece, blocks_of};
 use crate::preview::code::CodeCtx;
 use crate::preview::document_theme::ReadingStyle;
 use crate::preview::md_inline;
@@ -304,7 +305,9 @@ fn render_blocks(
                     Block::Break => {
                         ui.column().w_fill().h(4.0 * colors.typo.body.size / 16.);
                     }
-                    Block::Table(table) => render_html_table(ui, table, colors, links),
+                    Block::Table(table) => {
+                        table::render_html_table(ui, base, table, colors, links, code)
+                    }
                     Block::Image(_) => unreachable!(),
                 }
             }
@@ -355,122 +358,6 @@ pub(crate) fn inline_runs(
                 t.text(text);
             }
         }
-    }
-}
-
-/// HTML `<table>` → 自研表格布局（复用 `table::layout_widths/total_width` 与同一套视觉 token）。
-fn render_html_table(
-    ui: &mut Ui<'_>,
-    table: &HtmlTable,
-    colors: &ReadingStyle,
-    links: &mut Option<LinkClick>,
-) {
-    let spec = &colors.typo.table;
-    let columns = table
-        .rows
-        .iter()
-        .map(|row| row.cells.len())
-        .max()
-        .unwrap_or(0);
-    if columns == 0 {
-        return;
-    }
-    let mut max_chars = vec![0usize; columns];
-    for row in &table.rows {
-        for (column, cell) in row.cells.iter().enumerate() {
-            let chars: usize = cell
-                .pieces
-                .iter()
-                .map(|piece| piece.text.chars().count())
-                .sum();
-            max_chars[column] = max_chars[column].max(chars);
-        }
-    }
-    let available = if colors.content_width > 0.0 {
-        colors.content_width
-    } else {
-        ui.available_width()
-    }
-    .max(1.0);
-    let (widths, scroll) = crate::preview::table::layout_widths(
-        &max_chars,
-        available,
-        spec.max_auto_columns,
-        spec.min_col_width,
-        spec.border,
-    );
-    let total = crate::preview::table::total_width(&widths, spec.border);
-    let rows = &table.rows;
-    let mut content = |ui: &mut Ui<'_>| {
-        ui.column().w(total).rounded(spec.radius).children(|ui| {
-            for (row_index, row) in rows.iter().enumerate() {
-                let mut row_style = ui.row().w(total).min_h(spec.min_row_height).items_stretch();
-                if row_index == 0 {
-                    row_style = row_style.rounded_t(spec.radius);
-                }
-                if row.header {
-                    row_style = row_style.bg(colors.table_header);
-                }
-                row_style.children(|ui| {
-                    for (column, &width) in widths.iter().enumerate() {
-                        if column > 0 {
-                            ui.column()
-                                .w(spec.border)
-                                .bg(colors.table_line)
-                                .children(|_| {});
-                        }
-                        let cell = row.cells.get(column);
-                        ui.column()
-                            .w(width)
-                            .px(spec.pad_x)
-                            .py(spec.pad_y)
-                            .justify_center()
-                            .children(|ui| {
-                                let Some(cell) = cell else {
-                                    return;
-                                };
-                                let align = text_align(cell.align);
-                                let inner_width = (width - spec.pad_x * 2.0).max(1.0);
-                                let element = inline_text::rich_text(ui, |t| {
-                                    for piece in &cell.pieces {
-                                        push_piece(t, piece, colors);
-                                    }
-                                })
-                                .w(inner_width)
-                                .line_height(spec.line_height)
-                                .text_size(spec.size)
-                                .text_align(align);
-                                if !colors.still
-                                    && let Some(url) = element.selectable().clicked_key()
-                                {
-                                    click_link(&url, links);
-                                }
-                            });
-                    }
-                });
-                if row_index + 1 < rows.len() {
-                    ui.column()
-                        .w(total)
-                        .h(spec.border)
-                        .bg(colors.table_line)
-                        .children(|_| {});
-                }
-            }
-            ui.column()
-                .absolute()
-                .left(0.)
-                .top(0.)
-                .right(0.)
-                .bottom(0.)
-                .rounded(spec.radius)
-                .border(spec.border, colors.table_line)
-                .children(|_| {});
-        });
-    };
-    if scroll {
-        ui.scroll().flex_row().w_fill().children(&mut content);
-    } else {
-        ui.column().w_fill().children(&mut content);
     }
 }
 

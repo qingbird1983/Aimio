@@ -83,6 +83,10 @@ pub(super) struct HtmlTableRow {
 #[derive(Clone)]
 pub(super) struct HtmlTableCell {
     pub(super) pieces: Vec<Piece>,
+    /// 单元格内图片（`<img>` / `<picture>` / 链接包裹图片），渲染在文字块之前。
+    pub(super) images: Vec<ImageSpec>,
+    /// 单元格显式 `width` 属性（`<th width="220">` 等，用作列宽下限）。
+    pub(super) width: Option<WidthSpec>,
     pub(super) align: Align,
 }
 
@@ -289,8 +293,11 @@ fn collect_table_rows(
                         all_th = false;
                     }
                     let align = element_align(cell).unwrap_or(Align::Left);
+                    let (pieces, images) = cell_pieces(cell, style, dark);
                     cells.push(HtmlTableCell {
-                        pieces: cell_pieces(cell, style, dark),
+                        pieces,
+                        images,
+                        width: width_attr(cell),
                         align,
                     });
                 }
@@ -306,7 +313,7 @@ fn collect_table_rows(
     }
 }
 
-fn cell_pieces(cell: &Element, style: &InlineStyle, dark: bool) -> Vec<Piece> {
+fn cell_pieces(cell: &Element, style: &InlineStyle, dark: bool) -> (Vec<Piece>, Vec<ImageSpec>) {
     let mut blocks = Vec::new();
     let mut runs = Vec::new();
     let mut next = style.clone();
@@ -316,6 +323,7 @@ fn cell_pieces(cell: &Element, style: &InlineStyle, dark: bool) -> Vec<Piece> {
     collect(&cell.children, &mut blocks, &mut runs, &next, dark);
     flush_runs(&mut blocks, &mut runs, &next);
     let mut pieces = Vec::new();
+    let mut images = Vec::new();
     let push_space = |pieces: &mut Vec<Piece>| {
         if !pieces.is_empty() {
             pieces.push(Piece {
@@ -339,29 +347,17 @@ fn cell_pieces(cell: &Element, style: &InlineStyle, dark: bool) -> Vec<Piece> {
                 push_space(&mut pieces);
                 pieces.append(&mut p);
             }
-            Block::Image(image) => {
-                push_space(&mut pieces);
-                let text = if image.alt.is_empty() {
-                    image.src
-                } else {
-                    image.alt
-                };
-                pieces.push(Piece {
-                    text,
-                    bold: false,
-                    italic: false,
-                    code: false,
-                    kbd: false,
-                    sub: false,
-                    sup: false,
-                    link: None,
-                });
+            Block::Image(image) => images.push(image),
+            Block::Break => {
+                // 图片后的首部换行不产生前导空格（图文按块上下排）。
+                if !pieces.is_empty() || images.is_empty() {
+                    push_space(&mut pieces);
+                }
             }
-            Block::Break => push_space(&mut pieces),
             Block::Divider | Block::Table(_) => {}
         }
     }
-    pieces
+    (pieces, images)
 }
 
 /// 容器的块级对齐：`<center>` 固定居中；否则看 `align` 属性或内联 `text-align`。
