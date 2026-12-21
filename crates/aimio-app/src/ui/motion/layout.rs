@@ -1,8 +1,8 @@
 //! 布局过渡原语(Phase-2 W3;architecture/03-motion-library「布局过渡」)。
 //!
 //! 只放通用参数与数学:槽位/内容/App 状态在 `gallery/layout.rs`(`ui/` 不读 `App`)。
-//! 参数为 2026-12-15 所有者实机确认的定稿值:`k=300`、`c=40`(略过阻尼,跨阈值不回弹)、
-//! `滞后带=24px`。
+//! 参数:2026-12-15 实机确认 `k=300`、`c=40`、`滞后带=24px`;2026-12-21 所有者修订
+//! `c=40 → 30`(拖影偏慢,略欠阻尼:k=300 时临界约 34.6,跨阈值仅轻微过冲)。
 
 use super::Spring;
 
@@ -11,7 +11,7 @@ use super::Spring;
 pub(crate) struct LayoutSpec {
     /// 网格尺寸弹簧刚度 k。
     pub(crate) stiffness: f32,
-    /// 阻尼 c(略过阻尼:k=300 时临界约 34.6,40 不再回弹)。
+    /// 阻尼 c(2026-12-21 所有者修订 40→30:k=300 临界约 34.6,略欠阻尼、拖影更快、仅轻微过冲)。
     pub(crate) damping: f32,
     /// 列数切换滞后带(像素):加宽即时切列,缩窄需低于阈值 − 滞后带才回退。
     pub(crate) hysteresis: f32,
@@ -21,7 +21,7 @@ impl Default for LayoutSpec {
     fn default() -> Self {
         Self {
             stiffness: 300.,
-            damping: 40.,
+            damping: 30.,
             hysteresis: 24.,
         }
     }
@@ -137,7 +137,7 @@ mod tests {
     fn default_spec_matches_owner_tuned_values() {
         let spec = LayoutSpec::default();
         assert_eq!(spec.stiffness, 300.);
-        assert_eq!(spec.damping, 40.);
+        assert_eq!(spec.damping, 30.);
         assert_eq!(spec.hysteresis, 24.);
     }
 }

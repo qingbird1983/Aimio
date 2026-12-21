@@ -205,8 +205,8 @@ impl Default for Lab {
     fn default() -> Self {
         Self {
             stiffness: 300.,
-            // c=40(略过阻尼):k=300 的临界阻尼约 34.6,比 28 更少回弹,跨阈值重排不再「噔」一下。
-            damping: 40.,
+            // 2026-12-21 所有者修订 c 40→30(拖影偏慢:k=300 临界阻尼约 34.6,30 略欠阻尼、更快)。
+            damping: 30.,
             hysteresis: 24.,
             slow: false,
             second_caller: false,

@@ -2,7 +2,7 @@
 
 > 模板文件。每个会话末尾**重写**（不追加式累积），保持 ≤150 行，规则见 `.agents/README.md`。
 
-- 更新：2026-12-21 · 会话主题：**Q-166 宫格内存归还与缩略峰值收敛** · 分支 `main`
+- 更新：2026-12-21 · 会话主题：**Q-167 宫格布局过渡阻尼调整（c 40→30）** · 分支 `main`
 
 ## 当前状态（以 roadmap 为准）
 
@@ -17,10 +17,13 @@
   - 测试：`gallery::memory` 2 条、`gallery::thumb::state::tests::cached_entry_uses_calibrated_byte_estimate`；全仓测试/clippy/fmt 全绿（app lib 332）。
   - 验收后已重建安装版 `dist\aimio-md-0.1.0-setup.exe`（7,006,683 B，0.1.0 未升）。
   - 文档：新增 [Q-166 方案](../../docs/design/plans/q-166-gallery-memory-release.md)；同步 roadmap、CHANGELOG、`architecture/02-app-modules`、app `README.md`/`AGENTS.md`。
+- **Q-167 进行中（2026-12-21，实现完成，待所有者实机确认手感）**：
+  - `ui/motion/layout.rs::LayoutSpec` 默认阻尼 `c` 40→30（`k=300`、滞后带 24px 不变）；略欠阻尼（临界约 34.6），拖影更快。同步 `gallery/layout.rs` 注释、`examples/motion_lab.rs` 默认值、`architecture/03-motion-library.md`；单测 `default_spec_matches_owner_tuned_values` 改 30。
 
 ## 下一步（按优先级，注明阻塞项）
 
-1. **backlog 按所有者排期恢复**：属性块编辑重设计（基于基座 `Scene` 命中 + `query` + `RichDoc` 事务）；公式/图表细化；显示 Markdown 标记（`ModelMap::Synthetic`）；查找替换、链接面板、右键菜单、斜杠命令、选区工具栏、表格横滚、悬停按钮、图片 lightbox 等。
+1. **Q-167 所有者实机确认手感**：看拖影速度是否合适；若仍偏慢可再降至 `c=28`（过冲更明显）。确认后更新 roadmap Q-167 行、构建安装版。
+2. **backlog 按所有者排期恢复**：属性块编辑重设计（基于基座 `Scene` 命中 + `query` + `RichDoc` 事务）；公式/图表细化；显示 Markdown 标记（`ModelMap::Synthetic`）；查找替换、链接面板、右键菜单、斜杠命令、选区工具栏、表格横滚、悬停按钮、图片 lightbox 等。
 2. **其它后端域**：按 [03 清单](../../docs/design/specs/phase-12/03-app-backend-extraction-inventory.md) 与 ADR-0016 排期 P1 `aimio-workspace`、P2 `aimio-editor`、P3/P4。
 3. **既有顺延**：迁移期门面 crate `crates/aimio-md`/`crates/aimio-richtext` 退役；设置页返回入口宽度、远程图/data URL 后台解码；缩略图超出预算目录滚动按需重排（Q-158 边界）。
 
