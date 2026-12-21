@@ -41,8 +41,9 @@
 - **Phase-13 M2b / Q-177 属性块编辑：callout 与源块（2026-12-22 实现完成待验收）**：
   - 核心：`query::caret` 放开 callout 子树、`Frontmatter`/`HtmlBlock`/`Raw` 文本与 `FootnoteDefinition` 子树；新增 `Scene::ActionKind::CalloutEdit`（`layout_callout` 仅编辑态在头部生成命中，阅读态不生成；`scene::build`/`md_base::adapters` 文案映射，阅读 overlay 忽略）；`typeset::source_box::layout_editable_source` 复用源码卡片；`typeset/layout.rs` 编辑态 HTML 块改显示源码框（不展开子块），frontmatter 展开态编辑页为「摘要行（含折叠按钮）+ 可编辑源码框」（阅读展开仍键值卡，`layout_frontmatter_summary` 编辑态跳过键值卡）。
   - app：新增 `richtext/callout_bar.rs`（顶部面板：无/5 类型选择 + 标题输入 + 应用/取消；回显走核心 `parse_head`，写入 `RichEditor::set_callout_head` 一步撤销，去类型即普通引用；Esc 取消回焦）；`blocks.rs` 处理 `ActionKind::CalloutEdit`（打开面板不抢焦点）与右键 `menu_callout`；`context_menu.rs` 追加「编辑提示块…」；`input_source.rs` 扩展 `Frontmatter`/`HtmlBlock`/`Raw` 源文本读写（复用 `edit_source_block`）；`mod.rs` 接入 `callout_edit` 与 `focus_reset`/选区工具栏抑制。
-  - 测试/守卫：核心 `tests/m2_containers.rs` 2 条；app `richtext::tests::m2b` 2 条（callout 正文/头面板/右键/转普通引用/Esc；frontmatter 展开源码框输入与撤销/非法 YAML 原文保留/折叠、HTML 源码框编辑、脚注正文编辑）；结构守卫新增 M2b 断言；既有 `m4_edit_display` 作用域与 HTML/frontmatter 断言按 M2b 口径更新。
-  - 边界：`Definition` 块编辑入口顺延；Raw 复用既有 `RawFallback` 源码框与 `input_source`；Q-178/M2c 独占图片面板待排。
+  - 测试/守卫：核心 `tests/m2_containers.rs` 3 条（另含含图片 HTML 保持图片预览且不可编辑）；app `richtext::tests::m2b` 3 条（另含本地/网络 HTML 图片保持预览、无源码框、点击不改文档）；结构守卫新增 M2b 断言；既有 `m4_edit_display` 作用域与 HTML/frontmatter 断言按 M2b 口径更新。
+  - 图片类暂跳过（所有者 2026-12-22 口径）：编辑页所有图片（本地/网络、Markdown 独占与行内、HTML `<img>`/`<picture>` 及表格内图片）保持原图片渲染，不退化源码框；仅纯文本 HTML 块显示可编辑源码框，含图片 HTML 块编辑态按预览展开且 `editable_pos` 拒绝编辑；Q-178/M2c 图片类编辑暂缓，另开版按所有者单独要求实现。
+  - 边界：`Definition` 块编辑入口顺延；Raw 复用既有 `RawFallback` 源码框与 `input_source`。
 - **Phase-13 M2a / Q-176 属性块编辑：代码块 + 表格（2026-12-22 实现并所有者验收通过）**：
   - 设计：[M2 属性块编辑设计稿](docs/design/specs/phase-13/01-attribute-block-editing.md)（统一基座编辑态表达 + 代码块/表格/容器源块/独占图片四块族，分 Q-176~Q-178）。
   - 核心：`query::caret` 放开全部代码块与表格单元格（`editable_pos`/`block_is_editable_area`）；`document/table.rs` 增 `TableContext`/`table_context`/`table_step_selection`/`TableEnter`/`table_enter_action` 与 `RichEditor::{table_tab, table_enter}`；代码块/单元格首尾退格删除不跨叶；编辑态空表格单元格生成零宽高度 0 的 `Anchor` 占位行（阅读态不生成、不改行高）；`typeset::scroll_clip` 随横向滚动平移滚动区内行盒（查询几何与裁剪绘制一致）；新增 `Scene::ActionKind::CodeLanguage`（编辑态语言胶囊命中，阅读态不生成）与 `scene::build`/文案映射；`inline_query::base_offset_for_model` 支持行内对象（硬换行）之后的位置映射（修复单元格 Shift+Enter 光标被规范化回文首）。

@@ -167,6 +167,24 @@ pub(super) fn layout_paragraph(
     y - origin_y
 }
 
+/// HTML 展开块组是否含图片（独占图片块、行内图片或表格单元图片）——图片类编辑另开版，
+/// 编辑态保持图片渲染不退化源码。
+fn html_blocks_have_image(blocks: &[LayoutBlock]) -> bool {
+    let inline_image = |inlines: &[crate::semantic::SourcedInline]| {
+        inlines
+            .iter()
+            .any(|inline| matches!(&inline.node, crate::semantic::InlineNode::Image(_)))
+    };
+    blocks.iter().any(|block| match &block.family {
+        LayoutFamily::ImageBlock(_) => true,
+        LayoutFamily::Table(table) => table
+            .rows
+            .iter()
+            .any(|row| row.cells.iter().any(|cell| inline_image(&cell.inlines))),
+        _ => inline_image(&block.inlines),
+    })
+}
+
 /// HTML 块展开：连续同对齐图片按统一图片流（不显题注），其余语义子块按 6z 间距竖排。
 pub(super) fn layout_html_group(
     ctx: &Ctx<'_>,
@@ -174,8 +192,10 @@ pub(super) fn layout_html_group(
     blocks: &[LayoutBlock],
     env: BlockEnv,
 ) -> f32 {
-    // 编辑态 HTML 块显示源码框（保留原文可编辑，不展开子块；阅读/预览仍展开）。
+    // 编辑态纯文本 HTML 块显示源码框（保留原文可编辑，不展开子块）；含图片的 HTML 块保持
+    // 原图片渲染（图片类编辑另开版，不退化源码）。
     if ctx.options.editing
+        && !html_blocks_have_image(blocks)
         && let Some((path, source)) = blocks
             .first()
             .and_then(|block| Some((block.path.clone(), block.edit_source.clone()?)))

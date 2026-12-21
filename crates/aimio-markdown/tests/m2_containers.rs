@@ -9,7 +9,7 @@ use aimio_markdown::ports::{
 use aimio_markdown::query;
 use aimio_markdown::scene::{ActionKind, Color, FontMetrics, FontSpec, HitPayload, Point, Scene};
 use aimio_markdown::typeset::{
-    DisplayOptions, LaidDoc, LayoutCache, LayoutEnv, RenderStyle, UiState,
+    DisplayOptions, Item, LaidDoc, LayoutCache, LayoutEnv, RenderStyle, UiState,
 };
 
 struct MockText;
@@ -184,6 +184,76 @@ fn callout_head_action_and_children_editable() {
         editor.export()
     );
     assert!(!editor.export().contains("[!"));
+}
+
+#[test]
+fn html_image_blocks_keep_preview_and_skip_editing() {
+    // HTML 图片块：编辑态保持原图片渲染，不退化源码框；不可落入源码编辑（图片类编辑另开版）。
+    let image = import("<p><img src=\"pic.png\" alt=\"Logo\"></p>\n\nTail\n").unwrap();
+    let pos = DocPos {
+        block: image.blocks[0].id,
+        path: PlacePath::Text,
+        offset: 0,
+    };
+    assert!(!query::caret::editable_pos(&image, &pos));
+    assert!(!query::caret::editable_selection(
+        &image,
+        &DocSelection::caret(pos.clone())
+    ));
+    let edit = lay(&image, true, &UiState::default());
+    let block = &edit.blocks[0];
+    assert!(
+        block
+            .items
+            .iter()
+            .any(|item| matches!(item, Item::Image { .. } | Item::A11yImage { .. })),
+        "html image block keeps preview items: {:?}",
+        block.text
+    );
+    assert!(
+        !block.text.contains("<img"),
+        "editing html image block must not show source: {:?}",
+        block.text
+    );
+    let center = block
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Image { rect, .. } | Item::A11yImage { rect, .. } => Some(Point::new(
+                rect.x + rect.width * 0.5,
+                rect.y + rect.height * 0.5,
+            )),
+            _ => None,
+        })
+        .expect("image item");
+    assert!(
+        query::caret::hit_editable_pos(&edit, &image, &MockText, center).is_none(),
+        "html image block is not editable"
+    );
+
+    // 纯文本 HTML 块仍为可编辑源码框；表格内含图片同样保持预览不退化源码。
+    let mixed = import("<p>Hi <img src=\"pic.png\"></p>\n").unwrap();
+    let mixed_pos = DocPos {
+        block: mixed.blocks[0].id,
+        path: PlacePath::Text,
+        offset: 0,
+    };
+    assert!(!query::caret::editable_pos(&mixed, &mixed_pos));
+    let mixed_edit = lay(&mixed, true, &UiState::default());
+    assert!(
+        !mixed_edit.blocks[0].text.contains("<img"),
+        "mixed html image stays rendered: {:?}",
+        mixed_edit.blocks[0].text
+    );
+    let text = import("<p>Hello <b>World</b></p>\n").unwrap();
+    let text_pos = DocPos {
+        block: text.blocks[0].id,
+        path: PlacePath::Text,
+        offset: 0,
+    };
+    assert!(query::caret::editable_pos(&text, &text_pos));
+    let text_edit = lay(&text, true, &UiState::default());
+    assert!(text_edit.blocks[0].text.contains("<p>Hello"));
 }
 
 #[test]

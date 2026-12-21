@@ -1,6 +1,6 @@
 # Phase 13 M2 设计稿：属性块编辑重设计
 
-- 状态：已定稿（2026-12-22）· 分批实施：Q-176 M2a（代码块 + 表格）已验收并重建安装版，Q-177 M2b（容器与源块）实现完成待验收，Q-178 M2c 待排
+- 状态：已定稿（2026-12-22）· 分批实施：Q-176 M2a（代码块 + 表格）已验收并重建安装版，Q-177 M2b（容器与源块）实现完成待验收，图片类编辑暂全部跳过（Q-178 暂缓，另开版按所有者要求实现）
 - 日期：2026-12-22
 - 关联：[Phase-13 方案](../../plans/phase-13-editor-experience-restore.md) ·
   [M1 设计稿](00-editor-experience.md) · [ADR-0017](../../adr/ADR-0017-editor-display-uses-base.md) ·
@@ -107,13 +107,19 @@
     可输入/选区/删除，经 `edit_source_block`（空源拒绝；非法 YAML 保留原文不丢内容）；
   - 阅读态保持键值表卡片，不回归预览口径。
 - **HTML / Raw / 脚注**：
-  - 编辑态 HTML 块显示为源码框（原文 `Consecutive` 映射，不展开 HTML 子块；阅读/预览仍展开
-    渲染），编辑经 `edit_source_block`；`RawFallback` 源码框同样可编辑；
+  - 编辑态**纯文本** HTML 块显示为源码框（原文 `Consecutive` 映射，不展开 HTML 子块；阅读/
+    预览仍展开渲染），编辑经 `edit_source_block`；**含图片的 HTML 块**（`<img>`/`<picture>`、
+    行内图片或表格单元图片）编辑态保持原图片渲染（不退化源码框、不开放源码编辑）——
+    图片类编辑暂跳过，另开版按所有者要求实现；`RawFallback` 源码框同样可编辑；
   - 脚注定义放开正文子段编辑（`block_is_editable_area` 允许 `FootnoteDefinition`）；
     `Definition` 块布局高度 0，其编辑入口记 backlog（不阻断日常写作）。
   - 源码框输入统一复用并扩展 `input_source`（按块类型读 `source_text`，写入 `set_source_block`）。
 
-### 3.4 独占图片（Q-178 / M2c，待排）
+### 3.4 独占图片（Q-178 / M2c，暂缓 · 另开版）
+
+> 所有者口径（2026-12-22）：**图片类编辑暂全部跳过**（本地/网络图片、Markdown 独占图片与
+> HTML 图片均按原图片渲染，不退化源码、不进入编辑）；图片类编辑有单独实现要求，后期另开版
+> 按所有者要求重新设计。以下为原设计草案，仅留作参考，不作为当前排期。
 
 - **外观**：独占 `BlockKind::Image { source }` 始终按预览渲染（`layout_image_block`：图片/
   占位卡 + alt 题注），**不隐藏为源码框**；点击图片（`Item::Image`/`A11yImage` 命中）或选中后
@@ -132,8 +138,8 @@
 | 批次 | 范围 | 核心出口 | app 路径 | 验证 |
 |---|---|---|---|---|
 | Q-176 / M2a | 统一 UiState+操作层；代码块全量；表格编辑/导航/结构菜单/横滚 | `query::caret` 放开代码/表格；`document::table::{table_step_selection, table_enter_nav, table_edit_available}`；`scroll_clip` 平移行盒；空单元格占位锚点；`ActionKind::CodeLanguage` | `richtext/blocks.rs`（Action/ScrollRegion 叠加与 UiState 维护）、`richtext/input.rs` 表格 Enter/Tab 与边界、`richtext/context_menu.rs` 表格分组、`richtext/mod.rs` 传 UiState | 核心 `tests/m2_code_table.rs`（导航/空单元格/滚动翻译/可用性）；app `richtext::tests::m2a`（代码块输入·Enter 缩进·Tab·语言 pill·复制反馈·折行横滚；表格点击·Tab 选中·Enter 下一行/新增行·Shift+Enter 硬换行·不跨格退格·右键行列/对齐一步撤销·宽表横滚）；结构守卫扩展 |
-| Q-177 / M2b | callout 头面板+正文；frontmatter 展开源码框；HTML/Raw 源码框；脚注正文 | `ActionKind::CalloutEdit`；编辑态源码框投影（frontmatter/HTML/Raw）；`editable_pos` 放开；`table` 无 | `richtext/callout_bar.rs`、`input_source` 扩展、`blocks.rs` 命中处理 | 核心 `m2_containers`；app `richtext::tests::m2b` |
-| Q-178 / M2c | 独占图片面板（URL/alt/title/引用图） | `HitPayload::ImageLightbox.block`；`document::source::set_image_block` + facade；`meta::image_source_meta` 引用态扩展 | `richtext/image_block.rs`（顶部条）或并入 `inline_edit` | 核心 `m2_image_block`；app `richtext::tests::m2c` |
+| Q-177 / M2b | callout 头面板+正文；frontmatter 展开源码框；HTML/Raw 源码框（含图 HTML 保持图片预览、不开放编辑）；脚注正文 | `ActionKind::CalloutEdit`；编辑态源码框投影（frontmatter/HTML/Raw）；`editable_pos` 放开（含图 HTML 除外）；`table` 无 | `richtext/callout_bar.rs`、`input_source` 扩展、`blocks.rs` 命中处理 | 核心 `m2_containers` 3 条；app `richtext::tests::m2b` 3 条 |
+| Q-178 / M2c | **暂缓 · 另开版**：图片类编辑（本地/网络、独占图片与 HTML 图片）按所有者单独要求另开版；本阶段编辑页图片一律保持原图片渲染 | —（草案：`HitPayload::ImageLightbox.block`、`set_image_block`） | —（草案：`richtext/image_block.rs`） | 本阶段仅回归：编辑页图片与阅读一致、不退化源码（`m2_containers`/`tests_m2b`） |
 
 ### 4.1 Q-176 自验要点
 
@@ -193,8 +199,17 @@
   `richtext::tests::m2b` 2 条（callout 正文/头面板/右键/转普通引用/Esc；frontmatter 展开
   源码框输入/撤销/非法 YAML 原文保留/折叠、HTML 源码框编辑、脚注正文）；结构守卫新增 M2b
   断言；既有 `m4_edit_display` 作用域与 HTML/frontmatter 断言按 M2b 新口径更新。
-- 边界：`Definition` 块编辑入口顺延；HTML 编辑态源码框编辑期间不展开预览（切阅读/预览仍
-  展开，与设计一致）；Raw 复用既有 `layout_fallback_source` 源码框与 `input_source`。
+- 图片类跳过：`layout_flow::html_blocks_have_image` 检测 HTML 展开块组是否含图片（独占
+  `ImageBlock`、行内 `InlineNode::Image` 或表格单元图片），含图时编辑态不进入源码框、保持
+  原图片渲染；`query::caret::{editable_pos, block_is_editable_area}` 对含图片 `HtmlBlock` 返回
+  false（不可编辑）；Markdown 独占/行内图片原本保持预览。本地/网络图片同口径（`tests_m2b`
+  各一条）。
+- 测试/守卫补充：核心 `m2_containers` 增 `html_image_blocks_keep_preview_and_skip_editing`；
+  app `richtext::tests::m2b` 增 `html_image_keeps_preview_and_is_not_editable`（本地/网络
+  HTML 图片保持预览、无源码框、点击不改文档）。
+- 边界：`Definition` 块编辑入口顺延；图片类编辑（本地/网络、独占与 HTML 图片）暂全部跳过、
+  后期另开版；HTML 编辑态源码框编辑期间不展开预览（切阅读/预览仍展开，与设计一致）；Raw
+  复用既有 `layout_fallback_source` 源码框与 `input_source`。
 
 ## 5. 边界与顺延
 

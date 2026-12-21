@@ -199,3 +199,72 @@ fn frontmatter_sources_html_and_footnote_edit() {
     assert_eq!(harness.app.editor, foot);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn html_image_keeps_preview_and_is_not_editable() {
+    use aimio_markdown::typeset::Item;
+    // HTML 图片（本地/网络同口径）：编辑页保持原图片渲染，不退化源码框，点击不进入编辑。
+    for (tag, markdown) in [
+        (
+            "m2b-html-local-image",
+            "<p><img src=\"pic.png\" alt=\"Logo\"></p>\n\nTail\n",
+        ),
+        (
+            "m2b-html-remote-image",
+            "<img src=\"https://example.test/pic.png\" alt=\"Remote Logo\">\n\nTail\n",
+        ),
+    ] {
+        let (mut harness, root) = open_document(tag, markdown);
+        unlock(&mut harness);
+        let laid = harness
+            .app
+            .rich_editor
+            .laid
+            .as_ref()
+            .expect("base layout")
+            .clone();
+        let block = &laid.blocks[0];
+        assert!(
+            block
+                .items
+                .iter()
+                .any(|item| matches!(item, Item::Image { .. } | Item::A11yImage { .. })),
+            "html image keeps preview: {:?}",
+            block.text
+        );
+        assert!(
+            !block.text.contains("<img"),
+            "editing html image must not show source: {:?}",
+            block.text
+        );
+        assert!(
+            !block
+                .items
+                .iter()
+                .any(|item| matches!(item, Item::Border { .. })),
+            "html image must not be wrapped in a source box"
+        );
+        if let Some(image) = block.items.iter().find_map(|item| match item {
+            Item::Image { rect, .. } | Item::A11yImage { rect, .. } => Some(*rect),
+            _ => None,
+        }) {
+            let rect = super::editor_rect(&harness);
+            harness.click_at((
+                rect.x + image.x + image.width * 0.5,
+                rect.y + laid.tops[0] + image.y + image.height * 0.5,
+            ));
+            harness.settle();
+        }
+        assert_eq!(harness.app.editor, markdown);
+        assert!(
+            harness
+                .app
+                .rich_editor
+                .laid
+                .as_ref()
+                .is_some_and(|laid| !laid.blocks[0].text.contains("<img")),
+            "clicking image must keep preview, not source"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

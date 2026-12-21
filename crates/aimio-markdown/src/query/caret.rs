@@ -1,6 +1,7 @@
 //! L4 编辑光标查询（零 UI）：基础文本类、代码块（含公式/图表源码框）、表格单元格、
 //! callout/引用宗与 HTML/frontmatter/Raw 源码框的可编辑判定、点击定位与左右/上下/行首尾
-//! 导航。只消费 `RichDoc` 与基座 `LaidDoc` 几何，不产生第二套排版；独占图片按 M2c 开放。
+//! 导航。只消费 `RichDoc` 与基座 `LaidDoc` 几何，不产生第二套排版；含图片的 HTML 块与
+//! 独占图片暂不开放编辑（图片类编辑另开版）。
 
 use crate::document::{Block, BlockKind, DocPos, DocSelection, PlacePath, RichDoc};
 use crate::ports::TextEngine;
@@ -28,8 +29,8 @@ pub fn resolve_block<'a>(doc: &'a RichDoc, pos: &DocPos) -> Option<&'a Block> {
     }
 }
 
-/// 该模型位置是否属于第一轮可编辑范围：基础文本（段落/标题/列表项/普通引用文本）与
-/// 公式/Mermaid 源码框；callout、代码块、表格、图片、HTML、frontmatter、脚注均只读。
+/// 该模型位置是否可编辑：基础文本、代码块、表格单元格、callout 子树、frontmatter/HTML/Raw
+/// 源码框与脚注正文；含图片的 HTML 块与独占图片只读（图片类编辑另开版）。
 pub fn editable_pos(doc: &RichDoc, pos: &DocPos) -> bool {
     if doc.blocks.is_empty() {
         return pos.block == 0 && pos.path == PlacePath::Text;
@@ -45,16 +46,16 @@ pub fn editable_pos(doc: &RichDoc, pos: &DocPos) -> bool {
     loop {
         match path {
             PlacePath::Text => {
-                return matches!(
-                    &block.kind,
+                return match &block.kind {
+                    BlockKind::HtmlBlock { raw } => !crate::semantic::html_block_has_image(raw),
                     BlockKind::Paragraph
-                        | BlockKind::Heading { .. }
-                        | BlockKind::MathBlock { .. }
-                        | BlockKind::CodeBlock { .. }
-                        | BlockKind::Frontmatter { .. }
-                        | BlockKind::HtmlBlock { .. }
-                        | BlockKind::Raw { .. }
-                );
+                    | BlockKind::Heading { .. }
+                    | BlockKind::MathBlock { .. }
+                    | BlockKind::CodeBlock { .. }
+                    | BlockKind::Frontmatter { .. }
+                    | BlockKind::Raw { .. } => true,
+                    _ => false,
+                };
             }
             PlacePath::Cell(cell) => {
                 return matches!(block.kind, BlockKind::Table { .. })
@@ -79,8 +80,10 @@ fn block_is_editable_area(block: &Block) -> bool {
         | BlockKind::CodeBlock { .. }
         | BlockKind::Table { .. }
         | BlockKind::Frontmatter { .. }
-        | BlockKind::HtmlBlock { .. }
         | BlockKind::Raw { .. } => block.children.is_empty(),
+        BlockKind::HtmlBlock { raw } => {
+            block.children.is_empty() && !crate::semantic::html_block_has_image(raw)
+        }
         BlockKind::List { .. }
         | BlockKind::ListItem { .. }
         | BlockKind::Blockquote { .. }
