@@ -197,14 +197,14 @@ pub(crate) fn presence(ui, key, present: bool, reduced: bool) -> PresenceValue;
 
 ```rust
 // ui/motion/layout.rs —— 通用原语（不读 App / Card）
-pub(crate) struct LayoutSpec { stiffness: 300., damping: 30., hysteresis: 24. }
+pub(crate) struct LayoutSpec { stiffness: 1200., damping: 60., hysteresis: 24. }
 pub(crate) fn hysteresis_cols(current: Option<usize>, natural: usize, narrow: usize) -> usize;
 pub(crate) struct Slide(Spring); // entering / in_place / retarget / snap / step / value / offset / removed
 
 // gallery/layout.rs —— 宫格槽位状态机（挂在 App::gallery_layout，切目录自动重置）
 State::update(now, dir, body, cards, has_folders, scroll_offset, viewport_h, reduced)
     -> FrameGeometry { card_w, paper_h, row_h, gap, content_h, moving }
-// 槽位按 (col,row) 存活；网格卡宽用一根 Spring（k=300、c=30）驱动，卡高/行高按比例派生；
+// 槽位按 (col,row) 存活；网格卡宽用一根 Spring（k=1200、c=60）驱动，卡高/行高按比例派生；
 // 同槽位内容替换瞬时生效，仅 folder ↔ document 类型变化记 fade_from（0.18s 交叉淡化）；
 // 跨列数：新槽位 Slide::entering（右侧一格滑入），不再需要的槽位 exiting 滑出后在收敛时回收；
 // reduced = true：col 切换/内容替换/淡入淡出全部直接到终态，返回 moving=false。
@@ -219,13 +219,14 @@ State::update(now, dir, body, cards, has_folders, scroll_offset, viewport_h, red
    既有槽位整体回缩/放大、新列槽位从右侧滑入、旧槽位向右侧滑出；内容按当前矩形直接重排
    （固定字号），排序变化瞬时替换，文件夹↔文档切换做 0.18s 交叉淡化；列数切换带滞后带
    （滑杆可调）。另有「第二调用者（仓库卡）」、k / c / 滞后带滑杆、慢放 ×0.25、滚轮滚动。
-   当前手感参数：`k=300`、`c=30`（2026-12-21 所有者修订 c 40→30，拖影更快；k=300 临界阻尼约 34.6，
-   略欠阻尼、跨阈值仅轻微过冲）、`滞后带=24px`。2026-12-15 原定稿 c=40（略过阻尼、不回弹）已取代；c=28 回弹更明显，未采用。
+   当前手感参数：`k=1200`、`c=60`（2026-12-21 修订：先 c 40→30，再整体提速一倍 k 300→1200、c 30→60，
+   阻尼比 ζ≈0.866 与轻微过冲不变；k 是弹簧刚度、时间尺度 ∝ 1/√k，快一倍需 k×4）、`滞后带=24px`。
+   2026-12-15 原定稿 `k=300 / c=40` 已取代。
    原型允许写死数据，不接真实宫格。
    自检：`cargo run --release -p aimio-app --example motion_lab -- --shot tmp/shots/motion_lab.png`
    （shot 断言 520→2 列、700→3 列含滑入/滑出与文件夹→文档交叉淡化、950→4 列、
    滞后带内 545 保持 3 列、505 回 2 列）。
-2. ✅ 手感定稿（2026-12-15 首次确认 c=40；2026-12-21 修订 c=30）：参数与滑动原语落
+2. ✅ 手感定稿（2026-12-15 首次确认 c=40；2026-12-21 c=30 后整体提速一倍 k=1200 / c=60）：参数与滑动原语落
    `ui/motion/layout.rs`，宫格槽位状态机落 `gallery/layout.rs`，宫格渲染改绝对定位槽位。
 3. ✅ 宫格接入与自检：`gallery/layout.rs` 单测 4 例（2→3 列滑入/滑出/文件夹→文档淡化、收敛、
    滞后带、reduced 即时终态、同列排序瞬时替换）；`tests/layout.rs` 离屏集成测试
@@ -244,7 +245,7 @@ State::update(now, dir, body, cards, has_folders, scroll_offset, viewport_h, red
 4. ✅ W1：接入 `reduce_motion`（配置 + 外观页开关 + `Spring::snap` / `Presence` / 转场显式判断）。
 5. ✅ W2：卡片悬停按钮参数化（`CardButtons { new, more }`，空集不画按钮），再复用 `card_view`。
 6. ✅ W2：转场骨架与快照来源解耦（`ViewKey` + `ViewSource`「视图键 + 主区矩形 + 快照渲染函数」）。
-7. ✅ W3：`examples/motion_lab.rs` 原型与参数定稿（k=300 / c=30 / 滞后带 24px；2026-12-21 由 c=40 修订）→
+7. ✅ W3：`examples/motion_lab.rs` 原型与参数定稿（当前 k=1200 / c=60 / 滞后带 24px；2026-12-21 由 300/30 提速一倍）→
    `ui/motion/layout.rs`（LayoutSpec / hysteresis_cols / Slide）+ `gallery/layout.rs` 槽位状态机
    + 真实宫格接入 + 单测/离屏集成测试 → **2026-12-15 所有者实机验收通过（A6 已勾选）**。
 

@@ -12,7 +12,7 @@
 
 ### Changed
 
-- **Q-167 宫格布局过渡阻尼调整（2026-12-21）**：`ui/motion/layout.rs::LayoutSpec` 默认阻尼 `c` 由 `40` 降至 `30`（`k=300`、滞后带 24px 不变），卡片平滑过渡/拖影响应更快；略欠阻尼（临界约 34.6）。同步 `gallery/layout.rs` 注释、`examples/motion_lab.rs` 原型默认值、`architecture/03-motion-library.md`；单测 `default_spec_matches_owner_tuned_values` 更新为 30。
+- **Q-167 宫格布局过渡阻尼/刚度调整（2026-12-21）**：`ui/motion/layout.rs::LayoutSpec` 默认参数由 `k=300 / c=40` 先调 `c=30`（拖影偏慢），再整体提速一倍为 `k=1200 / c=60`（k 为弹簧刚度，时间尺度 ∝ 1/√k，快一倍需 k×4；c 随 √k 同倍放大保持阻尼比 ζ≈0.866、轻微过冲不变）；滞后带 24px 不变。同步 `gallery/layout.rs` 注释、`examples/motion_lab.rs` 原型默认值/滑杆范围、`architecture/03-motion-library.md`；单测 `default_spec_matches_owner_tuned_values` 更新为 1200/60。
 - **Q-166 宫格内存归还与峰值收敛（2026-12-21，所有者实机验收通过）**：
   - 缩略缓存（A）：`ThumbDoc` 导入 `RichDoc` 后不再保留 `aimio_md::Document`（重复源码 + AST）；估算系数统一 `DOC_ESTIMATE_FACTOR=8`（`bytes = source_len*8 + DOC_FIXED_BYTES`，任务列表最坏估算同口径），`MAX_BYTES` 仍 12 MiB、单目录大文档上限由约 94 篇收紧到约 23 篇；9 篇真实工作区文档 `in_gallery` private commit 实测 23.5→22.3 MB、活跃堆减约 1 MB。
   - 离宫工作集回收（C）：新增 `gallery/memory.rs`（`App.gallery_memory`），离开宫格 2.5s 后触发一次 Windows `SetProcessWorkingSetSize(-1,-1)`（重新进宫格取消、非 Windows 空实现）；实测同目录往返：工作集 35.3 MB（回主页 200ms）→ 2.6 MB（2.6s 后），private commit 不变（20.5 MB）。

@@ -2,16 +2,17 @@
 //!
 //! 只放通用参数与数学:槽位/内容/App 状态在 `gallery/layout.rs`(`ui/` 不读 `App`)。
 //! 参数:2026-12-15 实机确认 `k=300`、`c=40`、`滞后带=24px`;2026-12-21 所有者修订
-//! `c=40 → 30`(拖影偏慢,略欠阻尼:k=300 时临界约 34.6,跨阈值仅轻微过冲)。
+//! 先 `c=40→30`(拖影偏慢),再整体提速一倍:`k=300→1200`、`c=30→60`(阻尼比不变)。
+//! k 是弹簧刚度(不是延迟):响应角频率 ω=√k,收敛时间 ∝ 1/ω;要快一倍需 k×4、c×2 保持 ζ=c/(2√k)。
 
 use super::Spring;
 
 /// 布局过渡手感参数。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct LayoutSpec {
-    /// 网格尺寸弹簧刚度 k。
+    /// 网格尺寸弹簧刚度 k(2026-12-21 提速一倍:300→1200,k 是刚度、时间尺度 ∝ 1/√k)。
     pub(crate) stiffness: f32,
-    /// 阻尼 c(2026-12-21 所有者修订 40→30:k=300 临界约 34.6,略欠阻尼、拖影更快、仅轻微过冲)。
+    /// 阻尼 c(2026-12-21 先 40→30,再随 k 按 √k 同倍放大 30→60,保持 ζ≈0.866 轻微过冲)。
     pub(crate) damping: f32,
     /// 列数切换滞后带(像素):加宽即时切列,缩窄需低于阈值 − 滞后带才回退。
     pub(crate) hysteresis: f32,
@@ -20,8 +21,8 @@ pub(crate) struct LayoutSpec {
 impl Default for LayoutSpec {
     fn default() -> Self {
         Self {
-            stiffness: 300.,
-            damping: 30.,
+            stiffness: 1200.,
+            damping: 60.,
             hysteresis: 24.,
         }
     }
@@ -136,8 +137,8 @@ mod tests {
     #[test]
     fn default_spec_matches_owner_tuned_values() {
         let spec = LayoutSpec::default();
-        assert_eq!(spec.stiffness, 300.);
-        assert_eq!(spec.damping, 30.);
+        assert_eq!(spec.stiffness, 1200.);
+        assert_eq!(spec.damping, 60.);
         assert_eq!(spec.hysteresis, 24.);
     }
 }

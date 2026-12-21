@@ -204,9 +204,9 @@ struct Lab {
 impl Default for Lab {
     fn default() -> Self {
         Self {
-            stiffness: 300.,
-            // 2026-12-21 所有者修订 c 40→30(拖影偏慢:k=300 临界阻尼约 34.6,30 略欠阻尼、更快)。
-            damping: 30.,
+            stiffness: 1200.,
+            // 2026-12-21 整体提速一倍:k 300→1200(√k 翻倍)、c 30→60 保持阻尼比 0.866。
+            damping: 60.,
             hysteresis: 24.,
             slow: false,
             second_caller: false,
@@ -452,12 +452,12 @@ impl cpui::App for Lab {
                     });
                     ui.row().w_fill().items_center().gap(8.).children(|ui| {
                         ui.text("k");
-                        ui.slider(&mut self.stiffness, 120.0..=520.0)
+                        ui.slider(&mut self.stiffness, 120.0..=2400.0)
                             .step(10.0)
                             .w(110.);
                         ui.text(format!("{:.0}", self.stiffness));
                         ui.text("c");
-                        ui.slider(&mut self.damping, 8.0..=40.0).step(1.0).w(80.);
+                        ui.slider(&mut self.damping, 8.0..=120.0).step(1.0).w(80.);
                         ui.text(format!("{:.0}", self.damping));
                         ui.text("滞后带");
                         ui.slider(&mut self.hysteresis, 0.0..=80.0).step(4.0).w(70.);
