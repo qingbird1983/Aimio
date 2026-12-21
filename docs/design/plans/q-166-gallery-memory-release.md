@@ -1,6 +1,6 @@
 # 方案：Q-166 宫格内存归还与峰值收敛
 
-- 状态：已自测（2026-12-21；待所有者实机验收）
+- 状态：已验收（2026-12-21 所有者实机验证通过：回主页内存降到初开软件状态）
 - 日期：2026-12-21
 - 关联：[Q-158 缩略图按需加载](q-158-gallery-thumb-on-demand.md) · [research/19 内存排查](../research/19-memory-image-audit-2026-12-17.md) · [AIMIO-MD-SNAPSHOT](../../../third_party/cpui/AIMIO-MD-SNAPSHOT.md)
 - 何时读：改 `ThumbStore` 预算/缓存、离开宫格后的释放逻辑，或升级 `third_party/cpui` 快照前

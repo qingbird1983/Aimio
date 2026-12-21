@@ -8,21 +8,21 @@
 
 - 治理：T2（标准），模板版本 v2.1；当前版本 0.1.0 不升；未推送。
 - Phase-12 核心 M0~M4 已完成，M4d 已由所有者实机验收通过并已构建安装版（2026-12-21）。
-- **Q-166 进行中（2026-12-21 AI 自测通过，待所有者实机验收）**：
-  - 结论：回主页内存不降不是泄漏（重复进出无累积，`mem_probe cycle` growth 0.4 MB）；是 Windows 堆/工作集保留 + cpui 主字体系统形状缓存（约 4.2 MB 常驻）+ 转场离屏 target 2 s 保留 + 缩略峰值估算偏低。
+- **Q-166 ✅ 2026-12-21 所有者实机验收通过（回主页内存降到初开软件状态）**：
+  - 结论：回主页内存不降不是泄漏（重复进出无累积，`mem_probe cycle` growth 0.4 MB）；是 Windows 堆/工作集保留 + cpui 主字体系统形状缓存（约 4.2 MB 常驻，B 不做）+ 转场离屏 target 2 s 保留 + 缩略峰值估算偏低。
   - A（已实现）：`ThumbDoc` 导入 `RichDoc` 后丢弃 `aimio_md::Document`；`DOC_ESTIMATE_FACTOR=8` 统一任务/落库估算（`estimate_doc_bytes`），`MAX_BYTES` 仍 12 MiB，单目录大文档上限约 23 篇。
   - C（已实现）：新增 `crates/aimio-app/src/gallery/memory.rs`（`App.gallery_memory`），离开宫格（含回主页/资料库概览）2.5 s 后调用一次 Windows `SetProcessWorkingSetSize(-1,-1)`；重进宫格取消；非 Windows 空实现。
-  - B（不做）：所有者 2026-12-21 明确不改 `third_party/cpui`；主字体系统形状缓存清理不实现。
+  - B（不做）：所有者明确不改 `third_party/cpui`；主字体系统形状缓存清理不实现。
   - 实测（release 离屏 Harness，仓库根目录）：A 宫格加载 private 23.5→22.3 MB；C 回主页 200 ms 工作集 35.25 MB→2.6 s 后 2.56 MB（private 20.49 MB 不变）；单独主页基线 ws 16.73 / private 7.68 MB。
-  - 测试：`gallery::memory` 2 条、`gallery::thumb::state::tests::cached_entry_uses_calibrated_byte_estimate`；全仓测试/ clippy / fmt 全绿（app lib 332）。
+  - 测试：`gallery::memory` 2 条、`gallery::thumb::state::tests::cached_entry_uses_calibrated_byte_estimate`；全仓测试/clippy/fmt 全绿（app lib 332）。
+  - 验收后已重建安装版 `dist\aimio-md-0.1.0-setup.exe`（7,006,683 B，0.1.0 未升）。
   - 文档：新增 [Q-166 方案](../../docs/design/plans/q-166-gallery-memory-release.md)；同步 roadmap、CHANGELOG、`architecture/02-app-modules`、app `README.md`/`AGENTS.md`。
 
 ## 下一步（按优先级，注明阻塞项）
 
-1. **Q-166 所有者实机验收**：安装版观察宫格加载后回主页 2.5 s 内存是否回落；验收合格后构建安装版并更新 roadmap Q-166 行（如只测任务管理器“内存”，确认工作集回落；private commit 仍保留字体缓存约 4 MB）。
-2. **backlog 按所有者排期恢复**：属性块编辑重设计（基于基座 `Scene` 命中 + `query` + `RichDoc` 事务）；公式/图表细化；显示 Markdown 标记（`ModelMap::Synthetic`）；查找替换、链接面板、右键菜单、斜杠命令、选区工具栏、表格横滚、悬停按钮、图片 lightbox 等。
-3. **其它后端域**：按 [03 清单](../../docs/design/specs/phase-12/03-app-backend-extraction-inventory.md) 与 ADR-0016 排期 P1 `aimio-workspace`、P2 `aimio-editor`、P3/P4。
-4. **既有顺延**：迁移期门面 crate `crates/aimio-md`/`crates/aimio-richtext` 退役；设置页返回入口宽度、远程图/data URL 后台解码；缩略图超出预算目录滚动按需重排（Q-158 边界）。
+1. **backlog 按所有者排期恢复**：属性块编辑重设计（基于基座 `Scene` 命中 + `query` + `RichDoc` 事务）；公式/图表细化；显示 Markdown 标记（`ModelMap::Synthetic`）；查找替换、链接面板、右键菜单、斜杠命令、选区工具栏、表格横滚、悬停按钮、图片 lightbox 等。
+2. **其它后端域**：按 [03 清单](../../docs/design/specs/phase-12/03-app-backend-extraction-inventory.md) 与 ADR-0016 排期 P1 `aimio-workspace`、P2 `aimio-editor`、P3/P4。
+3. **既有顺延**：迁移期门面 crate `crates/aimio-md`/`crates/aimio-richtext` 退役；设置页返回入口宽度、远程图/data URL 后台解码；缩略图超出预算目录滚动按需重排（Q-158 边界）。
 
 ## 已确认口径（红线，不重议）
 
