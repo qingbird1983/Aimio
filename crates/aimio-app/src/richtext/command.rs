@@ -26,13 +26,6 @@ pub(crate) fn toast_unsupported(app: &mut App) {
     app.message = Some(t!("richtext-edit-unsupported").to_string());
 }
 
-pub(crate) fn unsupported_shortcut(app: &mut App) {
-    // 仅编辑页聚焦时提示，避免影响源码编辑器快捷键。
-    if app.is_editing_page() && app.rich_editor.focused {
-        toast_unsupported(app);
-    }
-}
-
 fn can_edit_selection(app: &App) -> bool {
     app.rich_editor
         .editor

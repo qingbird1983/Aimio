@@ -10,6 +10,7 @@ mod cache_estimate;
 mod code;
 mod images;
 mod inline_flat;
+mod inline_markup;
 mod inline_spans;
 mod layout;
 mod layout_flow;

@@ -1,6 +1,6 @@
 # 方案：Phase 13 统一基座上的编辑页体验回归（写作闭环 + 属性块编辑重设计）
 
-- 状态：草稿（2026-12-21 提出，待所有者定稿范围与顺序）
+- 状态：已定稿 · 实施中（2026-12-21 所有者确认开工；M1a 实施中，设计见 [specs/phase-13/00](../specs/phase-13/00-editor-experience.md)）
 - 日期：2026-12-21
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3 ·
   [ADR-0017 编辑显示统一基座](../adr/ADR-0017-editor-display-uses-base.md) ·

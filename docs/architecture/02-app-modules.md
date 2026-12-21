@@ -121,8 +121,9 @@ crates/aimio-app/src/
 ├── richtext/               所见即所得编辑页（Phase-10/11 交互基础；Phase-12 M4d 起只保留编辑覆盖层，ADR-0017）
 │   ├── mod.rs · bridge.rs  会话状态（持 `md_base::LayoutCache`/`LaidDoc`）/基座渲染入口（LayoutCache→scene→paint_ops+paint_media）/锁与投影同步
 │   ├── overlay.rs · input.rs · input_source.rs  选区/光标/IME 覆盖层（核心 query::caret/selection_rects）· 基础文本类输入/鼠标/导航/滚动跟随 · 公式/Mermaid 源码框输入（RichDoc 判型 + edit_source_block）
-│   ├── clipboard.rs · command.rs  复制/剪切/粘贴（Markdown/TSV，只读属性块拒绝剪切粘贴）· 格式/块转换命令（链接/查找替换提示暂不支持）
-│   └── tests.rs  基础行为测试（锁/解锁/输入/撤销/IME/复制剪切/保存/属性块只读/图片与公式源码框显示）
+│   ├── clipboard.rs · command.rs  复制/剪切/粘贴（Markdown/TSV，只读属性块拒绝剪切粘贴）· 格式/块转换命令（链接暂提示后期实现）
+│   ├── find.rs  编辑页查找/替换状态（复用模型 search 与共享查找条、核心 query 高亮矩形/跳转滚动、替换当前/全部撤销）
+│   └── tests.rs / tests_regressions.rs / tests_m1a.rs  基础行为、IME/模式滚动回归、M1a 查找与显示标记测试
 ├── translate/              翻译流程与视图
 │   ├── mod.rs              单元/缓存/会话编排
 │   ├── translate_run.rs    会话执行
@@ -199,7 +200,7 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
 | workspace | 分组侧栏与自研树行、主页简单页、资料库概览占位、文档打开/切换、正文区容器、大纲、状态栏、工作区扫描 | 不放 Markdown 渲染 |
 | preview | 块级/行内渲染、窗口化、图片、阅读主题、列宽 | 不改文档状态 |
 | editor | 自研源码编辑器（模型/排版/着色/视图）、选区命令、查找替换（共享查找条外壳 + 源码命中状态） | 不渲染预览正文（在 preview） |
-| richtext | 解锁编辑页编辑覆盖层（M4d/ADR-0017）：基础文本类输入/IME/选区/光标/剪贴板/撤销/格式与块转换命令/公式·Mermaid 源码框输入/滚动跟随；显示层全部复用基座 `typeset`/`scene`/`md_base::paint`（与阅读一比一，图片/网络图/徽标按预览渲染）；第一轮属性块只读，属性块编辑后期重设计 | 不做 Markdown 往返/事务（在 `aimio-richtext`）、不自算排版/几何/绘制/场景、不改预览渲染 |
+| richtext | 解锁编辑页编辑覆盖层（M4d/ADR-0017）：基础文本类输入/IME/选区/光标/剪贴板/撤销/格式与块转换命令/查找替换/公式·Mermaid 源码框输入/滚动跟随；显示层全部复用基座 `typeset`/`scene`/`md_base::paint`（与阅读一比一，图片/网络图/徽标按预览渲染）；第一轮属性块只读，属性块编辑后期重设计 | 不做 Markdown 往返/事务（在 `aimio-richtext`）、不自算排版/几何/绘制/场景、不改预览渲染 |
 | translate | 翻译会话、译文视图、导出、对照窗口化 | 不做 Markdown 解析（在 `aimio-md`） |
 | settings | 设置八页（含显示，Q-156）、模型编辑、后台探测、配置写回 | 不碰文档内容 |
 | files | 文件动作、fs 辅助、保存与关窗确认 | 不做界面布局 |

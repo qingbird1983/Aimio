@@ -193,6 +193,8 @@ pub(super) fn layout_mermaid_code(
                     atoms: &atoms,
                     media: ctx.media,
                     cell: false,
+                    mark_visibility: ctx.options.mark_visibility,
+                    heading_level: None,
                 },
                 ctx.style,
                 ctx.engine,

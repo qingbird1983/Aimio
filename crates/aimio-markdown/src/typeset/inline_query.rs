@@ -240,7 +240,26 @@ pub(crate) fn line_metrics_for_offset(
     (0, 0.0)
 }
 
-/// 展示文字位置 → 模型位置。
+fn span_start(span: &Span) -> Option<DocPos> {
+    match &span.model {
+        ModelMap::Consecutive(start) | ModelMap::Anchor(start) => Some(start.clone()),
+        ModelMap::Synthetic => None,
+    }
+}
+
+fn span_end(span: &Span) -> Option<DocPos> {
+    match &span.model {
+        ModelMap::Consecutive(start) => Some(DocPos {
+            offset: start.offset + (span.range.end - span.range.start),
+            ..start.clone()
+        }),
+        ModelMap::Anchor(anchor) => Some(anchor.clone()),
+        ModelMap::Synthetic => None,
+    }
+}
+
+/// 展示文字位置 → 模型位置。落在合成标记上时映射到相邻正文边界
+/// （优先后一个可映射片段的起点，否则前一个片段终点）。
 pub fn model_at(spans: &[Span], text_len: usize, offset: usize) -> Option<DocPos> {
     if spans.is_empty() {
         return None;
@@ -267,12 +286,21 @@ pub fn model_at(spans: &[Span], text_len: usize, offset: usize) -> Option<DocPos
             })
         }
         ModelMap::Anchor(pos) => Some(pos.clone()),
-        ModelMap::Synthetic => None,
+        ModelMap::Synthetic => spans
+            .iter()
+            .filter(|next| next.range.start >= span.range.end)
+            .find_map(span_start)
+            .or_else(|| {
+                spans
+                    .iter()
+                    .rev()
+                    .filter(|prev| prev.range.start < span.range.start)
+                    .find_map(span_end)
+            }),
     }
 }
 
-/// 模型位置 → 展示文字字节偏移（仅连续文本片段精确匹配；合成片段按锚点落在起点）。
-pub fn offset_for_model(spans: &[Span], pos: &DocPos) -> Option<usize> {
+fn base_offset_for_model(spans: &[Span], pos: &DocPos) -> Option<usize> {
     for span in spans {
         match &span.model {
             ModelMap::Consecutive(start) if start.block == pos.block && start.path == pos.path => {
@@ -292,4 +320,25 @@ pub fn offset_for_model(spans: &[Span], pos: &DocPos) -> Option<usize> {
         }
     }
     None
+}
+
+/// 模型位置 → 展示文字字节偏移；落在模型边界时越过紧随的合成标记
+/// （光标位于开标记后、闭标记后）。仅连续文本片段精确匹配；合成片段按锚点落在起点。
+pub fn offset_for_model(spans: &[Span], pos: &DocPos) -> Option<usize> {
+    let mut offset = base_offset_for_model(spans, pos)?;
+    while let Some(marker) = spans
+        .iter()
+        .find(|span| span.range.start == offset && matches!(span.model, ModelMap::Synthetic))
+    {
+        if marker.range.end <= offset {
+            break;
+        }
+        offset = marker.range.end;
+    }
+    Some(offset)
+}
+
+/// 模型位置 → 展示偏移（不越过该模型边界紧随的合成标记）：选区终点用。
+pub fn offset_for_model_before(spans: &[Span], pos: &DocPos) -> Option<usize> {
+    base_offset_for_model(spans, pos)
 }

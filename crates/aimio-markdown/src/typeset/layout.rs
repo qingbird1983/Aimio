@@ -203,12 +203,73 @@ pub(super) fn append_inline_at(
     strike_all: bool,
     align: Align,
 ) -> inline::InlineLayout {
+    append_inline_impl(
+        ctx, out, path, atoms, font, size, color, line_h, origin_x, origin_y, width, strike_all,
+        align, None,
+    )
+}
+
+/// 标题行内排版：显示 Markdown 标记时额外合成 `# ` 前缀。
+#[allow(clippy::too_many_arguments)]
+pub(super) fn append_heading_inline_at(
+    ctx: &Ctx<'_>,
+    out: &mut BuiltBlock,
+    path: &PlacePath,
+    atoms: &[FlatInline],
+    font: Font,
+    size: f32,
+    color: Color,
+    line_h: f32,
+    origin_x: f32,
+    origin_y: f32,
+    width: f32,
+    strike_all: bool,
+    align: Align,
+    level: u8,
+) -> inline::InlineLayout {
+    append_inline_impl(
+        ctx,
+        out,
+        path,
+        atoms,
+        font,
+        size,
+        color,
+        line_h,
+        origin_x,
+        origin_y,
+        width,
+        strike_all,
+        align,
+        Some(level),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn append_inline_impl(
+    ctx: &Ctx<'_>,
+    out: &mut BuiltBlock,
+    path: &PlacePath,
+    atoms: &[FlatInline],
+    font: Font,
+    size: f32,
+    color: Color,
+    line_h: f32,
+    origin_x: f32,
+    origin_y: f32,
+    width: f32,
+    strike_all: bool,
+    align: Align,
+    heading_level: Option<u8>,
+) -> inline::InlineLayout {
     let leaf = inline::Leaf {
         block: out.id,
         path,
         atoms,
         media: ctx.media,
         cell: false,
+        mark_visibility: ctx.options.mark_visibility,
+        heading_level,
     };
     let laid = inline::layout(
         &leaf, ctx.style, ctx.engine, font, size, color, line_h, width, strike_all, align,
@@ -295,7 +356,7 @@ pub(super) fn layout_block_into(
             let font = Font::ui(spec.size).weight(typo.heading_weight);
             let color = linear_color(ctx, env);
             let align = block.align.unwrap_or(env.align);
-            let laid = append_inline_at(
+            let laid = append_heading_inline_at(
                 ctx,
                 out,
                 &block.path,
@@ -309,6 +370,7 @@ pub(super) fn layout_block_into(
                 width,
                 env.task_done,
                 align,
+                *level,
             );
             laid.height
         }

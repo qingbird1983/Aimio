@@ -265,6 +265,7 @@ pub fn move_horizontal(doc: &LaidDoc, rich: &RichDoc, pos: &DocPos, right: bool)
         while let Some(next) = next_char_boundary(&block.text, at) {
             at = next;
             if let Some(target) = model_forward(block, at)
+                && target != *pos
                 && editable_pos(rich, &target)
             {
                 return Some(target);
@@ -280,6 +281,7 @@ pub fn move_horizontal(doc: &LaidDoc, rich: &RichDoc, pos: &DocPos, right: bool)
         while let Some(prev) = prev_char_boundary(&block.text, at) {
             at = prev;
             if let Some(target) = model_backward(block, at)
+                && target != *pos
                 && editable_pos(rich, &target)
             {
                 return Some(target);

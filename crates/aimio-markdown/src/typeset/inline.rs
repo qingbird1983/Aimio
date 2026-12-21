@@ -15,7 +15,7 @@ use super::style::RenderStyle;
 use super::wrap::wrap_styled;
 
 use super::inline_spans::build_spans;
-use super::types::{ModelMap, Span};
+use super::types::{MarkVisibility, ModelMap, Span};
 
 #[derive(Clone)]
 pub struct InlineLine {
@@ -46,6 +46,8 @@ pub(crate) struct Leaf<'a> {
     pub(crate) atoms: &'a [FlatInline],
     pub(crate) media: &'a dyn crate::ports::MediaProvider,
     pub(crate) cell: bool,
+    pub(crate) mark_visibility: MarkVisibility,
+    pub(crate) heading_level: Option<u8>,
 }
 
 /// 预览同一口径的行盒基线：字形视觉居中于行高。

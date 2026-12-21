@@ -10,6 +10,7 @@
 mod bridge;
 mod clipboard;
 mod command;
+mod find;
 mod input;
 mod input_source;
 mod overlay;
@@ -58,6 +59,7 @@ pub(crate) struct RichEditorState {
     /// 最近一帧视口顶锚点，锁回阅读页时沿用。
     pub(crate) anchor: Option<(BlockId, f32)>,
     pub(crate) remote_watch: HashMap<String, u32>,
+    pub(crate) find: find::FindEdit,
 }
 
 impl RichEditorState {
@@ -88,6 +90,7 @@ impl RichEditorState {
         self.last_preedit.clear();
         self.refocus = false;
         self.remote_watch.clear();
+        self.find = Default::default();
         if let Some(editor) = self.editor.as_mut() {
             editor.clear_pending();
         }
@@ -115,6 +118,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         app.message = Some(aimio_i18n::t!("richtext-parse-failed", error = error).to_string());
         return;
     }
+    find::sync_state(&mut app.rich_editor);
     let style = app.reading_style(ui.theme().is_dark());
     let geo = crate::workspace::reading_geometry::geometry(
         ui.available_width(),
@@ -198,6 +202,11 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             geo.column,
             crate::md_base::DisplayOptions {
                 editing: true,
+                mark_visibility: if app.config.show_markup {
+                    crate::md_base::types::MarkVisibility::Shown
+                } else {
+                    crate::md_base::types::MarkVisibility::Hidden
+                },
                 ..Default::default()
             },
             viewport,
@@ -317,6 +326,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     };
     let scene = crate::md_base::scene(&laid, viewport, &crate::md_base::UiState::default());
     let engine = crate::md_base::CpuiText(&fonts);
+    let find_highlights = find::highlight_rects(&laid, &engine, &app.rich_editor.find, viewport);
     let mut gifs = std::mem::take(&mut app.gifs);
     let z = style.typo.body.size / 16.0;
 
@@ -334,6 +344,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                         .aria_label(label)
                         .aria_value(&*aria_value)
                         .paint(|p| {
+                            for (rect, color) in &find_highlights {
+                                p.rect(*rect, *color);
+                            }
                             if let Some(selection) = selection.as_ref() {
                                 overlay::paint_selection(
                                     p,
@@ -407,6 +420,12 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     }
 
     input::handle_input(app, ui, &canvas, &scroll_resp, &laid, &fonts);
+    if app.rich_editor.refocus {
+        ui.focus(&canvas);
+        app.rich_editor.focused = true;
+        app.rich_editor.refocus = false;
+    }
+    find::render_row(app, ui);
 
     if app.outline_open && !app.outline_tops.is_empty() {
         let current_source = app.rich_editor.editor.as_ref().and_then(|editor| {
@@ -424,6 +443,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         }
     }
     input::scroll_caret_into_view(app, ui, &scroll_resp, &laid, &fonts, page_top);
+    find::scroll_to_match(app, ui, &scroll_resp, &laid, &fonts, page_top);
     if app.rich_editor.focused {
         ui.request_repaint_after(std::time::Duration::from_millis(
             (500 - elapsed % 500) as u64,
@@ -445,14 +465,5 @@ impl App {
     /// 块转换快捷键入口（默认未绑定；录制后由快捷键层调用）。
     pub(crate) fn rich_convert_block(&mut self, target: aimio_richtext::BlockTarget) {
         command::convert_block_shortcut(self, target);
-    }
-
-    /// 编辑页查找/替换（第一轮基础文本编辑暂不包含，提示后期实现）。
-    pub(crate) fn rich_toggle_find(&mut self) {
-        command::unsupported_shortcut(self);
-    }
-
-    pub(crate) fn rich_toggle_replace(&mut self) {
-        command::unsupported_shortcut(self);
     }
 }

@@ -31,6 +31,8 @@ pub(crate) struct FlatInline {
     pub(crate) sub: bool,
     pub(crate) sup: bool,
     pub(crate) link: Option<String>,
+    /// 链接在 Markdown 标记中的闭合片段（`](url)` / `][id]`），仅用于显示标记。
+    pub(crate) link_markup: Option<String>,
     pub(crate) source: InlineSource,
 }
 
@@ -68,6 +70,7 @@ struct Ctx {
     sub: bool,
     sup: bool,
     link: Option<String>,
+    link_markup: Option<String>,
 }
 
 fn combine(left: TextStyle, right: TextStyle) -> TextStyle {
@@ -103,6 +106,7 @@ fn flatten_node(
             sub: ctx.sub,
             sup: ctx.sup,
             link: ctx.link.clone(),
+            link_markup: ctx.link_markup.clone(),
             source: source.clone(),
         });
     };
@@ -119,10 +123,12 @@ fn flatten_node(
         }
         InlineNode::Math { tex } => styled(FlatNode::Math(tex.clone()), ctx.style, out),
         InlineNode::Image(image) => {
-            let link = match &image.link {
-                Some(LinkTarget::Url { url, .. }) => Some(url.clone()),
-                Some(LinkTarget::Unresolved { .. }) => None,
-                None => ctx.link.clone(),
+            let (link, link_markup) = match &image.link {
+                Some(LinkTarget::Url { url, .. }) => (Some(url.clone()), Some(format!("]({url})"))),
+                Some(LinkTarget::Unresolved { identifier }) => {
+                    (None, Some(format!("][{identifier}]")))
+                }
+                None => (ctx.link.clone(), ctx.link_markup.clone()),
             };
             out.push(FlatInline {
                 node: FlatNode::Image(image.clone()),
@@ -131,6 +137,7 @@ fn flatten_node(
                 sub: ctx.sub,
                 sup: ctx.sup,
                 link,
+                link_markup,
                 source,
             });
         }
@@ -156,12 +163,13 @@ fn flatten_node(
             out,
         ),
         InlineNode::Link { target, children } => {
-            let link = match target {
-                LinkTarget::Url { url, .. } => Some(url.clone()),
-                LinkTarget::Unresolved { .. } => None,
+            let (link, link_markup) = match target {
+                LinkTarget::Url { url, .. } => (Some(url.clone()), Some(format!("]({url})"))),
+                LinkTarget::Unresolved { identifier } => (None, Some(format!("][{identifier}]"))),
             };
             let mut next = ctx.clone();
             next.link = link;
+            next.link_markup = link_markup;
             flatten_children(children, Some(&source), &next, out);
         }
         InlineNode::Kbd { children } => {
@@ -210,6 +218,7 @@ pub(crate) fn synthetic_text(text: &str) -> Vec<FlatInline> {
         sub: false,
         sup: false,
         link: None,
+        link_markup: None,
         source: InlineSource::Text(vec![crate::semantic::source::SourcePiece {
             len: text.len(),
             offset: Some(0),

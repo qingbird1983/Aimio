@@ -154,6 +154,8 @@ pub(super) fn layout_table(
                         atoms: &text_atoms,
                         media: ctx.media,
                         cell: true,
+                        mark_visibility: ctx.options.mark_visibility,
+                        heading_level: None,
                     };
                     Some(inline::layout(
                         &leaf,

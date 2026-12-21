@@ -213,7 +213,6 @@ fn richtext_uses_base_scene_and_has_no_self_layout() {
         "display.rs",
         "display_meta.rs",
         "display_stamp.rs",
-        "find.rs",
         "geometry.rs",
         "image.rs",
         "inline_panels.rs",
@@ -314,6 +313,10 @@ fn richtext_uses_base_scene_and_has_no_self_layout() {
     assert!(overlay.contains("query::caret_rect("));
     let input = read("richtext/input.rs");
     assert!(input.contains("query::caret::"));
+    // M1a 编辑页查找：高亮/跳转几何也只经核心 query，不自行排版。
+    let find = read("richtext/find.rs");
+    assert!(find.contains("query::selection_rects("));
+    assert!(find.contains("query::caret_rect("));
 }
 
 /// M4c-2：旧预览回退路径（旧渲染/窗口化/第二套表格/HTML/行内排版/高度表）已删除，

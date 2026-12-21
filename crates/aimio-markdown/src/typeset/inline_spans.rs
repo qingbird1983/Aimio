@@ -273,7 +273,33 @@ pub(super) fn build_spans(
     let mut text = String::new();
     let mut spans: Vec<Span> = Vec::new();
     let colors = style.colors;
+    let markup = leaf.mark_visibility == crate::typeset::types::MarkVisibility::Shown;
+    let mut marker_state = super::inline_markup::RunState::default();
+    if markup && let Some(level) = leaf.heading_level {
+        let prefix = super::inline_markup::heading_prefix(level);
+        super::inline_markup::push_marker(
+            &mut text,
+            &mut spans,
+            &prefix,
+            base_font,
+            colors.caption,
+            engine,
+        );
+    }
     for atom in leaf.atoms {
+        if markup {
+            let next = super::inline_markup::RunState::from_atom(atom).unwrap_or_default();
+            super::inline_markup::transition(
+                &mut text,
+                &mut spans,
+                &marker_state,
+                &next,
+                base_font,
+                colors.caption,
+                engine,
+            );
+            marker_state = next;
+        }
         match &atom.node {
             FlatNode::Text(content) | FlatNode::InlineCode(content) => {
                 let code = matches!(atom.node, FlatNode::InlineCode(_));
@@ -428,7 +454,17 @@ pub(super) fn build_spans(
                 ));
             }
         }
-        let _ = colors;
+    }
+    if markup {
+        super::inline_markup::transition(
+            &mut text,
+            &mut spans,
+            &marker_state,
+            &super::inline_markup::RunState::default(),
+            base_font,
+            colors.caption,
+            engine,
+        );
     }
     (text, spans)
 }

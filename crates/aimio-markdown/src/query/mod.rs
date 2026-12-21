@@ -117,13 +117,20 @@ pub fn selection_rects(
     engine: &dyn TextEngine,
     selection: &DocSelection,
 ) -> Vec<Rect> {
-    let Some(a) = locate(doc, &selection.anchor) else {
+    let (Some(a), Some(a_before)) = (
+        locate(doc, &selection.anchor),
+        locate_before(doc, &selection.anchor),
+    ) else {
         return Vec::new();
     };
-    let Some(b) = locate(doc, &selection.caret) else {
+    let (Some(b), Some(b_before)) = (
+        locate(doc, &selection.caret),
+        locate_before(doc, &selection.caret),
+    ) else {
         return Vec::new();
     };
-    let (start, end) = if a <= b { (a, b) } else { (b, a) };
+    // 起点越过开标记、终点不越过闭标记（显示 Markdown 标记时选区只覆盖正文）。
+    let (start, end) = if a <= b { (a, b_before) } else { (b, a_before) };
     let mut rects = Vec::new();
     for index in start.0..=end.0.min(doc.blocks.len().saturating_sub(1)) {
         let Some(block) = doc.blocks.get(index) else {
@@ -147,6 +154,13 @@ fn locate(doc: &LaidDoc, pos: &DocPos) -> Option<(usize, usize)> {
     let index = doc.blocks.iter().position(|block| block.id == pos.block)?;
     let block = &doc.blocks[index];
     let offset = inline_query::offset_for_model(&block.spans, pos)?;
+    Some((index, offset))
+}
+
+fn locate_before(doc: &LaidDoc, pos: &DocPos) -> Option<(usize, usize)> {
+    let index = doc.blocks.iter().position(|block| block.id == pos.block)?;
+    let block = &doc.blocks[index];
+    let offset = inline_query::offset_for_model_before(&block.spans, pos)?;
     Some((index, offset))
 }
 
