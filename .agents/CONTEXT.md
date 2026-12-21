@@ -2,43 +2,43 @@
 
 > 模板文件。每个会话末尾**重写**（不追加式累积），保持 ≤150 行，规则见 `.agents/README.md`。
 
-- 更新：2026-12-21 · 会话主题：**Phase-12 M4d（编辑显示层统一基座，删除编辑专用排版层/ADR-0017）** · 分支 `main`
+- 更新：2026-12-21 · 会话主题：**Q-166 宫格内存归还与缩略峰值收敛** · 分支 `main`
 
 ## 当前状态（以 roadmap 为准）
 
-- 治理：T2（标准），模板版本 v2.1；当前版本 0.1.0 不升；未推送。**M4d 已由所有者实机验收通过（2026-12-21）并已构建安装版。**
-- **Phase-12 核心 M0~M4 已完成**（2026-12-21）：W0~W3、M0~M3、M4a（`43c8bdf`）、M4b（`9f27eb8`）、M4c-1（`bf4857c`）、M4c-2（`daaef81`）、门面退役登记（`8f90ea6`）、**M4d（本轮 `13c7c3f`，ADR-0017，全门禁通过、所有者验收通过）**。
-- **M4d ✅ 本轮完成（2026-12-21）**：
-  - 方向修订：编辑页不得自造渲染排版，显示必须与预览页一比一；图片/网络图/徽标/代码/表格/callout/列表/引用/HTML/frontmatter/脚注全部走基座预览渲染（图片不再隐藏成源码框）；仅公式/Mermaid 保留现有「源码 + 渲染同显」编辑显示态（后期细化）；第一轮只做基础文本类编辑（段落/标题/列表项/引用正文）+ 公式/Mermaid 源码框编辑，属性块只读、后期重设计；编辑器只提供编辑能力。
-  - 删除：核心 `crates/aimio-markdown/src/edit/` 整个目录（18 文件 5,273 行）与 `pub mod edit`；删核心测试 `m4b_edit_layout.rs`/`m4c_show_markup.rs` 与 dependency_guard 的 edit 守卫（现 6 条）。app `richtext/` 删 `geometry`/`media`/`preview`/`chrome`/`chrome_ui`/`find`/`menu`/`menu_groups`/`slash`/`toolbar`/`table_scroll`/`callout_panel`/`inline_panels`/`link_panel`/`navigate`/`popup` 及旧测试；删 `preview/md_image/cache.rs`（`ImageCache`/`CacheLookup`）与 `App.image_cache`；`paint_layer` 去编辑位图分支（只留转场）；`settings` 移除显示标记开关（`Config.show_markup` 字段保留、暂不生效）；`ui/menu_system` 删未用 `is_open_on`/`custom_item`。
-  - 基座：`typeset/source_box.rs` 仅保留 MathBlock/Mermaid 源码+渲染同显（删 HTML/Image/frontmatter 源码框）；`layout.rs` 删 HTML 编辑源码框分支；新增 `md_base::paint_media`；新增核心 `query/caret.rs`（可编辑判定/选区范围/点击命中/左右上下/Home/End/光标框，只消费 `RichDoc`+`LaidDoc` 不排版）。
-  - app 编辑页：`richtext/` 收敛为 `mod`/`bridge`/`overlay`/`input`/`input_source`/`clipboard`/`command`/`tests`；渲染走 `LayoutCache`（`editing=true`）→ `scene` → `paint_ops` + `paint_media`，列宽/页边距/远程图与阅读一致；基础输入/导航/格式命令按 `query::caret::editable_selection` 门控；跨只读块选区拒绝编辑；公式/Mermaid 源码框经 `edit_source_block` 编辑。
-  - 测试/守卫：核心 `tests/m4_edit_display.rs` 4 条；app `richtext/tests.rs` 6 条；app `structure_guard` 重写 `richtext_uses_base_scene_and_has_no_self_layout`（共 5 条）；核心 `dependency_guard` 6 条。
-  - 证据：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline`（app lib 329 + `structure_guard` 5；核心 lib 47 + `dependency_guard` 6 + `m4_edit_display` 4 + 其余全过）、`bash scripts/check-size`（既有 briefs/tmp 提醒）、`bash scripts/check-secrets`（248 文件）全绿；离屏截图 `tmp/shots/m4d/` 对照 `翻译演示.md` 编辑页与预览页一致（本地不入库）。
-  - 文档：新增 [ADR-0017](../../docs/design/adr/ADR-0017-editor-display-uses-base.md) 与 [M4d 报告](../../docs/design/specs/phase-12/m4d-report.md)；同步 `01 §11`、`02` 矩阵、`00-unified`、合同、m4c-report 历史注、roadmap（Phase-12 M4d + 风险/backlog/决策日志）、`architecture/{overview,02-app-modules}`、根/app `AGENTS.md`、`crates/aimio-markdown/README.md`、CHANGELOG。
+- 治理：T2（标准），模板版本 v2.1；当前版本 0.1.0 不升；未推送。
+- Phase-12 核心 M0~M4 已完成，M4d 已由所有者实机验收通过并已构建安装版（2026-12-21）。
+- **Q-166 进行中（2026-12-21 AI 自测通过，待所有者实机验收）**：
+  - 结论：回主页内存不降不是泄漏（重复进出无累积，`mem_probe cycle` growth 0.4 MB）；是 Windows 堆/工作集保留 + cpui 主字体系统形状缓存（约 4.2 MB 常驻）+ 转场离屏 target 2 s 保留 + 缩略峰值估算偏低。
+  - A（已实现）：`ThumbDoc` 导入 `RichDoc` 后丢弃 `aimio_md::Document`；`DOC_ESTIMATE_FACTOR=8` 统一任务/落库估算（`estimate_doc_bytes`），`MAX_BYTES` 仍 12 MiB，单目录大文档上限约 23 篇。
+  - C（已实现）：新增 `crates/aimio-app/src/gallery/memory.rs`（`App.gallery_memory`），离开宫格（含回主页/资料库概览）2.5 s 后调用一次 Windows `SetProcessWorkingSetSize(-1,-1)`；重进宫格取消；非 Windows 空实现。
+  - B（不做）：所有者 2026-12-21 明确不改 `third_party/cpui`；主字体系统形状缓存清理不实现。
+  - 实测（release 离屏 Harness，仓库根目录）：A 宫格加载 private 23.5→22.3 MB；C 回主页 200 ms 工作集 35.25 MB→2.6 s 后 2.56 MB（private 20.49 MB 不变）；单独主页基线 ws 16.73 / private 7.68 MB。
+  - 测试：`gallery::memory` 2 条、`gallery::thumb::state::tests::cached_entry_uses_calibrated_byte_estimate`；全仓测试/ clippy / fmt 全绿（app lib 332）。
+  - 文档：新增 [Q-166 方案](../../docs/design/plans/q-166-gallery-memory-release.md)；同步 roadmap、CHANGELOG、`architecture/02-app-modules`、app `README.md`/`AGENTS.md`。
 
 ## 下一步（按优先级，注明阻塞项）
 
-1. **所有者验收 ✅ 已完成（2026-12-21）**：M4d 实机走查通过；安装版已构建 `dist\aimio-md-0.1.0-setup.exe`（`cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio-md.iss`，7,005,060 B，0.1.0 未升、未推送）。
-2. **backlog 按所有者排期恢复**：属性块编辑重设计（代码/表格/callout/图片/HTML/frontmatter/脚注，基于基座 `Scene` 命中 + `query` + `RichDoc` 事务）；公式/图表细化；显示 Markdown 标记（基座 `typeset` inline 以 `ModelMap::Synthetic` 实现并恢复设置入口）；查找替换、链接面板、右键菜单、斜杠命令、选区工具栏、表格横滚、代码/表格悬停按钮、图片 lightbox 等。
+1. **Q-166 所有者实机验收**：安装版观察宫格加载后回主页 2.5 s 内存是否回落；验收合格后构建安装版并更新 roadmap Q-166 行（如只测任务管理器“内存”，确认工作集回落；private commit 仍保留字体缓存约 4 MB）。
+2. **backlog 按所有者排期恢复**：属性块编辑重设计（基于基座 `Scene` 命中 + `query` + `RichDoc` 事务）；公式/图表细化；显示 Markdown 标记（`ModelMap::Synthetic`）；查找替换、链接面板、右键菜单、斜杠命令、选区工具栏、表格横滚、悬停按钮、图片 lightbox 等。
 3. **其它后端域**：按 [03 清单](../../docs/design/specs/phase-12/03-app-backend-extraction-inventory.md) 与 ADR-0016 排期 P1 `aimio-workspace`、P2 `aimio-editor`、P3/P4。
-4. **既有顺延**：迁移期门面 crate `crates/aimio-md`/`crates/aimio-richtext` 退役（所有者确认先保留，触发条件见 roadmap §3.3）；设置页返回入口宽度、远程图/data URL 后台解码等既有 backlog 不变；TeX/Mermaid/图片引擎仍留 `preview/` 端口适配。
+4. **既有顺延**：迁移期门面 crate `crates/aimio-md`/`crates/aimio-richtext` 退役；设置页返回入口宽度、远程图/data URL 后台解码；缩略图超出预算目录滚动按需重排（Q-158 边界）。
 
 ## 已确认口径（红线，不重议）
 
-- **ADR-0017 硬原则**：编辑页显示层统一走基座 `typeset`/`scene`/`md_base::{paint_ops,paint_media}`，与预览一比一；严禁编辑器再自造渲染/排版/绘制/场景/几何（核心 `edit/` 不得回潮；`structure_guard` 固化）；属性块编辑只能在基座交互能力（`Scene` 命中/`query` 几何/`RichDoc` 事务）上实现。
-- 第一轮可编辑范围：基础文本（段落/标题/列表项/引用正文，callout 内只读）+ MathBlock/Mermaid 源码框；代码块/表格/callout/图片/HTML/frontmatter/脚注只读；`query::caret::{editable_pos, editable_selection}` 门控。
-- 编辑器只提供编辑能力；`richtext/` 不再持有 layout/display/cache 拓扑/场景缓存；布局/媒体由基座 `md_base::LayoutCache` 输出。
+- **ADR-0017 硬原则**：编辑页显示层统一走基座 `typeset`/`scene`/`md_base::{paint_ops,paint_media}`，与预览一比一；严禁编辑器再自造渲染/排版/绘制/场景/几何。
+- 第一轮可编辑范围：基础文本（段落/标题/列表项/引用正文，callout 内只读）+ MathBlock/Mermaid 源码框；属性块只读。
 - 解析/渲染/排版/场景/查询唯一基座；`aimio-markdown` 零 UI/零 cpui/零 app；`semantic`~`scene`/`query`/`render`/`typeset` 不读 `parse` AST；app 零纯逻辑（ADR-0015/0016）。
-- 显示 Markdown 标记开关随 `edit/markup.rs` 删除暂不生效（`Config.show_markup` 保留、设置入口移除），后续基座恢复；公式/图表源码+渲染同显暂保留，后期细化。
-- 原文只由「保存」写回；不改 `third_party/cpui`、无新依赖、不引用外部渲染库；Winc(GPL) 只读不抄；不升版本号、不推送。
+- 不改 `third_party/cpui`（Q-166 再次确认）、无新依赖、不引用外部渲染库；Winc(GPL) 只读不抄；不升版本号、不推送。
+- 内存口径：Q-166 C 只回收工作集（任务管理器“内存”），不降低 private commit；返回宫格可能有毫秒级软缺页。
 
 ## 关键证据 / 注意
 
 - 命令：`cargo test --workspace --locked --offline`；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`；`cargo fmt --all -- --check`；`& 'C:\Program Files\Git\bin\bash.exe' scripts/check-size`；`& 'C:\Program Files\Git\bin\bash.exe' scripts/check-secrets`。
 - 守卫：app 源码禁止 `aimio_markdown::edit`/`EditLayout`/`DisplayBlock`/`EditEnv`/`edit::scene`/`edit::geometry`、旧自造排版符号、已删 `richtext/` 模块文件；核心 `src/edit/` 不得恢复、`typeset/source_box.rs` 不得恢复 Image/HTML/frontmatter 源码框；`richtext` 必须经 `md_base::scene`/`paint_ops`/`paint_media`/`query`。
-- 测试基线：app lib 329（含 `richtext::` 6）+ `structure_guard` 5；核心 lib 47 + `dependency_guard` 6 + `m4_edit_display` 4 + `m3_image_pipeline` 6 + 其余；全仓 `cargo test --workspace` 全绿。
-- `preview/md_image` 现只留 `decode`/`gif`/`remote`/`svg`/`ImageContent`；图片缓存由 `md_base::LayoutCache` 内置（旧 `ImageCache` 删除）；`paint_layer` 只处理转场画面；`richtext/` 不再有 `image_paints`。
-- 离屏截图：`--page wysiwyg` 自动解锁编辑页（大文档加 `--wait-ms 2500`），`--page preview` 对照；本轮图在 `tmp/shots/m4d/`（本地，不入库）。
+- 测试基线：app lib 332（含 `gallery::memory` 2 + `gallery::thumb` 15）+ `structure_guard` 5；核心 lib 47 + `dependency_guard` 6 + `m4_edit_display` 4 + `m3_image_pipeline` 6 + `scene_query_flow` 3 + `semantic_normalize` 22 + `typeset_flow` 3 + 其余；全仓 `cargo test --workspace` 全绿。
+- `gallery/thumb/state.rs` 预算估算与落库计费必须同用 `estimate_doc_bytes`，否则任务估算 ≤ 预算但实际超预算会反复淘汰重排。
+- `gallery/memory.rs` 的计时用帧时钟 `ui.elapsed()` + `request_repaint_after`；`#[cfg(test)] trims` 计数绕过 OS 调用，集成测试会走真实 OS 回收但无断言依赖。
+- 离屏截图：`--page wysiwyg` 自动解锁编辑页（大文档加 `--wait-ms 2500`），`--page preview` 对照；本地 `tmp/shots/` 不入库。
 - PowerShell 5 无 `Set-Content -NoNewline`；中文文档改动用 edit/write 工具；`docs/architecture/02-app-modules.md` 为全量架构盘点，改区域职责须同步。
 - 收尾后自测合格可主动 commit（英文 message、不推送）；安装版须所有者验收合格后主动执行。

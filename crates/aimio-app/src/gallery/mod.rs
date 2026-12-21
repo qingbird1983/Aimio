@@ -527,6 +527,7 @@ pub(crate) mod data;
 mod grid;
 pub(crate) use grid::{grid_geometry, render_grid};
 pub(crate) mod layout;
+pub(crate) mod memory;
 pub(crate) mod motion;
 pub(crate) mod rebuild;
 pub(crate) mod snapshot;

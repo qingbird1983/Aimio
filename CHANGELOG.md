@@ -11,6 +11,10 @@
 
 ### Changed
 
+- **Q-166 宫格内存归还与峰值收敛（2026-12-21，AI 自测通过；待所有者实机验收；不改 `third_party/cpui`）**：
+  - 缩略缓存（A）：`ThumbDoc` 导入 `RichDoc` 后不再保留 `aimio_md::Document`（重复源码 + AST）；估算系数统一 `DOC_ESTIMATE_FACTOR=8`（`bytes = source_len*8 + DOC_FIXED_BYTES`，任务列表最坏估算同口径），`MAX_BYTES` 仍 12 MiB、单目录大文档上限由约 94 篇收紧到约 23 篇；9 篇真实工作区文档 `in_gallery` private commit 实测 23.5→22.3 MB、活跃堆减约 1 MB。
+  - 离宫工作集回收（C）：新增 `gallery/memory.rs`（`App.gallery_memory`），离开宫格 2.5s 后触发一次 Windows `SetProcessWorkingSetSize(-1,-1)`（重新进宫格取消、非 Windows 空实现）；实测同目录往返：工作集 35.3 MB（回主页 200ms）→ 2.6 MB（2.6s 后），private commit 不变（20.5 MB）。
+  - 测试：`gallery::memory` 2 条（离宫清缩略缓存+2.5s 触发一次不重复、重进宫格取消）、`gallery::thumb::state::tests::cached_entry_uses_calibrated_byte_estimate`；`cargo test --workspace --locked --offline` 全绿（app lib 332）。方案见 [Q-166 方案](docs/design/plans/q-166-gallery-memory-release.md)。
 - **Phase-12 M4d：编辑显示层统一基座，删除编辑专用排版层（2026-12-21，AI 自测门禁全过；ADR-0017）**：
   - 方向修订：编辑页不得自造渲染排版，显示必须与预览页一比一；图片/网络图片/徽标、代码块、表格、callout、列表、引用、HTML、frontmatter、脚注等全部按基座预览渲染（图片不再隐藏成源码框）；仅公式/Mermaid 保留「源码 + 渲染同显」编辑显示态（后期细化）；第一轮只做基础文本类编辑（段落/标题/列表项/引用正文）+ 公式/Mermaid 源码框编辑，属性块只读、编辑后期重设计；编辑器只提供编辑能力。
   - 删除：核心 `crates/aimio-markdown/src/edit/` 整个目录（18 文件 5,273 行：展示投影/叶布局/绘制项/代码卡/表格/几何盒/图片视觉/标记/几何/场景/缓存）与 `lib.rs` 的 `pub mod edit`；核心测试 `m4b_edit_layout.rs`/`m4c_show_markup.rs` 与 `dependency_guard` 的 edit 守卫（现 6 条）。app `richtext/` 删除 `geometry`/`media`/`preview`/`chrome`/`chrome_ui`/`find`/`menu`/`menu_groups`/`slash`/`toolbar`/`table_scroll`/`callout_panel`/`inline_panels`/`link_panel`/`navigate`/`popup` 及旧测试文件；删除 `preview/md_image/cache.rs`（`ImageCache`/`CacheLookup`）与 `App.image_cache`；`paint_layer` 删除编辑页 `custom_area` 位图分支（只留转场）；`settings` 移除「显示 Markdown 标记」开关（`Config.show_markup` 字段保留兼容、暂不生效）；`ui/menu_system` 删除未用 `is_open_on`/`custom_item`。

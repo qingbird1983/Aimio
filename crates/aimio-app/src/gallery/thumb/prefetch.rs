@@ -21,7 +21,7 @@ use crate::app::{ActiveSurface, App, MainView};
 use crate::workspace::Kind;
 
 use super::state::{
-    DOC_FIXED_BYTES, MAX_BYTES, MAX_DOCS, PREFIX_BYTES, ThumbStore, parse_document,
+    MAX_BYTES, MAX_DOCS, PREFIX_BYTES, ThumbStore, estimate_doc_bytes, parse_document,
 };
 
 /// 后台线程每批回传的文档数（解析结果由 UI 帧首收割写入缓存）。
@@ -182,9 +182,7 @@ fn dir_tasks(app: &App, dir: &Path) -> Vec<PathBuf> {
         .iter()
         .filter(|entry| matches!(entry.kind, Kind::Directory))
         .filter_map(|entry| entry.front.as_ref().map(|front| front.path.clone()));
-    let estimate = PREFIX_BYTES
-        .saturating_mul(2)
-        .saturating_add(DOC_FIXED_BYTES);
+    let estimate = estimate_doc_bytes(PREFIX_BYTES);
     let mut tasks: Vec<PathBuf> = Vec::new();
     let mut bytes = 0usize;
     for path in root_docs.chain(folder_fronts) {
@@ -443,7 +441,7 @@ mod tests {
         for index in 0..140 {
             std::fs::write(root.join(format!("note-{index:03}.md")), "x").expect("write");
         }
-        let worst = PREFIX_BYTES * 2 + DOC_FIXED_BYTES;
+        let worst = estimate_doc_bytes(PREFIX_BYTES);
         let expected = MAX_BYTES / worst;
         assert!(
             expected < MAX_DOCS,

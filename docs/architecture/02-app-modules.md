@@ -148,6 +148,7 @@ crates/aimio-app/src/
     ├── mod.rs              网格渲染与交互（绝对定位槽位）
     ├── data.rs             卡片数据与纸源/快照状态
     ├── layout.rs           槽位布局过渡状态机（(col,row) 槽位 / 网格弹簧 / 类型淡化）
+    ├── memory.rs           离开宫格后的空闲工作集回收（Q-166）
     ├── motion.rs           卡片弹簧常数与 CardSpring（业务）
     ├── rebuild.rs          宫格周期后台重建（卡片列表 stale-while-revalidate）
     ├── snapshot.rs         宫格快照来源（视图键 + 离屏渲染；转场骨架的场景实现）

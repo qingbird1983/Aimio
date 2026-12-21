@@ -241,6 +241,8 @@ pub(crate) struct App {
     pub(crate) scan_epoch: u64,
     /// 进出转场的状态机(gallery-cards §7:离屏快照 + 双位图合成)。
     pub(crate) transition: crate::gallery::transition::State,
+    /// 离开宫格后的空闲工作集回收（Q-166）。
+    pub(crate) gallery_memory: crate::gallery::memory::State,
     pub(crate) layout: Layout,
     /// Phase-10：锁/编辑两态（默认锁住阅读页）与解锁编辑页会话状态。
     pub(crate) page_locked: bool,
@@ -368,6 +370,7 @@ impl App {
             gallery_layout: Default::default(),
             scan_epoch: 0,
             transition: crate::gallery::transition::State::default(),
+            gallery_memory: crate::gallery::memory::State::default(),
             settings_section: crate::settings::Section::default(),
             settings_add_open: false,
             settings_add_filter: String::new(),
@@ -513,6 +516,8 @@ impl cpui::App for App {
         crate::workspace::sidebar::poll_scan(self);
         // 宫格缩略图按当前目录按需加载（Q-158；审计 20·5 校验已移后台线程）。
         crate::gallery::rebuild::poll_rebuild(self, ui);
+        // 离开宫格后的空闲工作集回收（Q-166）。
+        crate::gallery::memory::poll(self, ui);
         // 设置页后台探测结果(测试连接 / 拉取模型 / 目录更新)。
         crate::settings::settings_probe::poll(self);
         // 代理自动检测与连通测试的结果收割(及自动模式首次检测)。

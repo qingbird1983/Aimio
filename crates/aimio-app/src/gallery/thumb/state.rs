@@ -22,6 +22,15 @@ pub(crate) const MAX_BYTES: usize = 12 * 1024 * 1024;
 pub(crate) const PREFIX_BYTES: usize = 64 * 1024;
 /// 单篇估算固定开销（AST/脚注/路径等）。
 pub(crate) const DOC_FIXED_BYTES: usize = 2048;
+/// 源码到缩略缓存（RichDoc + 排版缓存）的实测膨胀系数（Q-166）。
+pub(crate) const DOC_ESTIMATE_FACTOR: usize = 8;
+
+/// 按源码字节数估算缩略缓存占用（任务列表最坏估算与落库计费共用同一口径）。
+pub(crate) fn estimate_doc_bytes(source_len: usize) -> usize {
+    source_len
+        .saturating_mul(DOC_ESTIMATE_FACTOR)
+        .saturating_add(DOC_FIXED_BYTES)
+}
 /// 就绪后的交叉淡化时长（Q-158）。
 pub(crate) const REVEAL: Duration = Duration::from_millis(180);
 
@@ -34,8 +43,7 @@ struct CachedDoc {
 }
 
 struct ThumbDoc {
-    doc: aimio_md::Document,
-    /// 统一富文档模型（Phase-12 W3 基座缩略路径；导入失败为 None）。
+    /// 统一富文档模型（只保留它；原 `Document`/AST 导入后即丢弃，Q-166）。
     rich: Option<aimio_richtext::RichDoc>,
     /// 基座排版缓存（每文档独立持有：base_path 固定，跨卡片互不清空）。
     cache: std::cell::RefCell<crate::md_base::LayoutCache>,
@@ -128,9 +136,6 @@ impl ThumbStore {
                 let Some(thumb) = ready else {
                     return;
                 };
-                if thumb.doc.blocks().is_empty() {
-                    return;
-                }
                 let scale = params.at(area);
                 if let Some(rich) = thumb.rich.as_ref() {
                     super::base_render::render_base(ui, &thumb.cache, rich, &scale);
@@ -157,6 +162,7 @@ impl ThumbStore {
                 return;
             }
         }
+        let source_len = parsed.as_ref().map_or(0, |(doc, _)| doc.source().len());
         let doc = parsed.and_then(|(doc, base)| {
             if doc.blocks().is_empty() {
                 return None;
@@ -165,13 +171,12 @@ impl ThumbStore {
             let mut cache = crate::md_base::LayoutCache::default();
             cache.set_base_path(Some(base));
             Some(Rc::new(ThumbDoc {
-                doc,
                 rich,
                 cache: std::cell::RefCell::new(cache),
             }))
         });
         let bytes = match &doc {
-            Some(thumb) => thumb.doc.source().len().saturating_mul(3) + DOC_FIXED_BYTES,
+            Some(_) => estimate_doc_bytes(source_len),
             None => 64,
         };
         if let Some(old) = self.docs.remove(&path) {

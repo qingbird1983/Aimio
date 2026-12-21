@@ -34,7 +34,7 @@ cpui 接触面**全仓唯一**在本 crate。改本区域前先读根 `AGENTS.md
 | `translate/` | 翻译会话、视图、导出 |
 | `settings/` | 设置页、探测、配置写回 |
 | `files/` | 文件动作、fs 辅助、保存 |
-| `gallery/` | 宫格、卡片、转场 |
+| `gallery/` | 宫格、卡片、转场、离开宫格后的空闲工作集回收（Q-166） |
 
 入口层:`lib.rs` / `app.rs` / `boot.rs` / `i18n.rs` / `single_instance.rs` / `paint_layer.rs`（`custom_area` 位图分发）。界面文案在
 `crates/aimio-i18n/locales/<tag>/*.ftl`（`t!` / `tr`），`i18n.rs` 只做语言应用与

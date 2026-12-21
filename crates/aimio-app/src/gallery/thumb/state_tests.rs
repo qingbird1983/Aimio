@@ -91,6 +91,28 @@ fn only_current_dir_paths_are_kept_and_empty_parse_is_a_failed_entry() {
 }
 
 #[test]
+fn cached_entry_uses_calibrated_byte_estimate() {
+    let root = temp_root("estimate");
+    let path = root.join("doc.md");
+    std::fs::write(&path, "# A\n\nbody text\n").expect("write");
+    let modified = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+    let parsed = parse_document(&path);
+    let source_len = parsed.as_ref().map_or(0, |(doc, _)| doc.source().len());
+    let mut store = ThumbStore::default();
+    store.insert_prefetched(path.clone(), modified, parsed, Duration::ZERO);
+    let cached = store.docs.get(&path).expect("cached entry");
+    assert_eq!(cached.bytes, estimate_doc_bytes(source_len));
+    assert!(
+        cached
+            .doc
+            .as_ref()
+            .is_some_and(|thumb| thumb.rich.is_some()),
+        "thumbnail keeps the imported rich document"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 fn clear_all_drops_document_and_aux_caches_and_cancels_tasks() {
     let root = temp_root("clear");
     let path = root.join("doc.md");
