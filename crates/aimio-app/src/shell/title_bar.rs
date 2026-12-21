@@ -99,8 +99,11 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
                         .w(SPLIT_GRAB)
                         .children_with_response(|_| {})
                         .1;
-                    let active = grab.hovered() || grab.pressed();
-                    let glow = crate::ui::motion::hover(ui, "sidebar-grab", active);
+                    // 悬停走 hover_shown/hover_commit(Q-168 口径;审计 27·15):
+                    // grab 是普通 column 的 response,hot 变化不会自动补帧——
+                    // 绘制读上一帧提交的悬停态,本帧读到的值在帧尾提交并请求补帧。
+                    let active_shown = crate::ui::components::hover_shown(ui, "sidebar-grab-hover");
+                    let glow = crate::ui::motion::hover(ui, "sidebar-grab", active_shown);
                     let theme = ui.theme();
                     ui.column()
                         .absolute()
@@ -110,7 +113,9 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
                         .w(1.)
                         .bg(theme.border.mix(theme.accent, glow))
                         .children(|_| {});
-                    if active {
+                    let active_now = grab.hovered() || grab.pressed();
+                    crate::ui::components::hover_commit(ui, "sidebar-grab-hover", active_now);
+                    if active_now {
                         ui.set_cursor(cpui::CursorIcon::ResizeHorizontal);
                     }
                     sidebar_drag(app, ui, &grab);

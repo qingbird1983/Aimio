@@ -77,6 +77,7 @@ impl App {
             .map_err(|error| error.to_string())?;
         self.rich_editor.editor = Some(editor);
         self.rich_editor.synced_text = self.editor.clone();
+        self.rich_editor.rebuild_aria_value();
         self.rich_editor.focus_reset();
         Ok(())
     }
@@ -94,7 +95,10 @@ impl App {
         if self.editor != exported {
             self.editor = exported;
             self.rich_editor.synced_text = self.editor.clone();
+            self.rich_editor.rebuild_aria_value();
             self.dirty = self.editor != self.saved_text;
+            // 防抖代次信号(审计 27·14):投影变了,翻译防抖需要重新比对。
+            self.editor_mutated = true;
         }
     }
 }

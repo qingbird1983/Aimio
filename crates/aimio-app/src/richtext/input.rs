@@ -5,8 +5,8 @@
 use aimio_markdown::query;
 use aimio_markdown::scene::Point;
 use aimio_richtext::{
-    BlockKind, DocPos, DocSelection, EditKind, RichDoc, RichEditor, RuleTrigger, apply_block_rule,
-    detect_block_rule,
+    BlockKind, DocPos, DocSelection, EditError, EditKind, RichDoc, RichEditor, RuleTrigger,
+    apply_block_rule, detect_block_rule,
 };
 use cpui::{CursorIcon, FontSystem, Key, Response, Ui};
 
@@ -352,7 +352,15 @@ pub(crate) fn handle_input(
                             if !shift && apply_rule(editor, RuleTrigger::Enter) {
                                 return true;
                             }
-                            editor.enter(shift).is_ok() || editor.split_at_caret().is_ok()
+                            // 错误分类（审计 27·16）：`Unsupported` 是交互规则拒绝
+                            // （表格 enter 由专项处理），静默回退拆分；其余错误类别
+                            // 不再盲目重试拆分。段首拆分已支持上方插空段，段首回车
+                            // 不再「按了没反应」。
+                            match editor.enter(shift) {
+                                Ok(()) => true,
+                                Err(EditError::Unsupported(_)) => editor.split_at_caret().is_ok(),
+                                Err(_) => false,
+                            }
                         })
                     } else {
                         false

@@ -100,14 +100,7 @@ fn insert_break_at(work: &mut RichDoc, caret: &DocPos) -> Result<(), EditError> 
 }
 
 fn enter_empty(doc: &RichDoc, mut work: RichDoc) -> Result<EditPlan, EditError> {
-    let first_id = work.alloc_id();
-    let mut first = Block::new(BlockKind::Paragraph, RichText::default(), Vec::new());
-    first.id = first_id;
-    let second_id = work.alloc_id();
-    let mut second = Block::new(BlockKind::Paragraph, RichText::default(), Vec::new());
-    second.id = second_id;
-    work.blocks.push(first);
-    work.blocks.push(second);
+    let (_, second_id) = crate::document::edit::empty_doc_two_paragraphs(&mut work);
     finish_plan(
         doc,
         work,
@@ -126,11 +119,17 @@ fn code_newline_insert(text: &str, offset: usize) -> String {
         .find('\n')
         .map_or(text.len(), |index| offset + index);
     let line = &text[line_start..line_end];
-    let indent: String = line
+    let indent_len: usize = line
         .chars()
         .take_while(|ch| matches!(ch, ' ' | '\t'))
-        .collect();
-    format!("\n{indent}")
+        .map(char::len_utf8)
+        .sum();
+    // 光标在行首空白区内（缩进末尾之前）时只换行，避免插入缩进与原行缩进
+    // 落在同一物理行造成缩进翻倍与幻影空行（审计 27·1）
+    if offset < line_start + indent_len {
+        return "\n".to_string();
+    }
+    format!("\n{}", &line[..indent_len])
 }
 
 /// 回车/Shift+Enter 规划。
@@ -265,15 +264,23 @@ fn enter_normal(
     }
 }
 
+/// 从项内文本路径（形如 `[..., item_index, 0]`）拆出（列表路径, 项索引）。
+/// 父层经 `ListItem` 判定保证层级守卫防下溢（审计 27·20；三处调用点同源）。
+pub(super) fn split_item_path(path: &[usize]) -> (&[usize], usize) {
+    if path.len() >= 2 {
+        (&path[..path.len() - 2], path[path.len() - 2])
+    } else {
+        (path, 0)
+    }
+}
+
 fn enter_list_item(
     doc: &RichDoc,
     mut work: RichDoc,
     caret: &DocPos,
     loc: &Loc,
 ) -> Result<EditPlan, EditError> {
-    let len = loc.path.len();
-    let list_path = &loc.path[..len - 2];
-    let item_index = loc.path[len - 2];
+    let (list_path, item_index) = split_item_path(&loc.path);
     let top_id = work.blocks[loc.top].id;
     let (empty, tail) = {
         let text = work
@@ -289,14 +296,15 @@ fn enter_list_item(
         }
     };
     if !empty {
-        let checked = match block_at_path(&work, loc.top, &loc.path[..len - 1]).map(|b| &b.kind) {
-            Some(BlockKind::ListItem { checked }) => *checked,
-            _ => {
-                return Err(EditError::InvalidPosition(
-                    "list item parent missing".into(),
-                ));
-            }
-        };
+        let checked =
+            match block_at_path(&work, loc.top, &loc.path[..loc.path.len() - 1]).map(|b| &b.kind) {
+                Some(BlockKind::ListItem { checked }) => *checked,
+                _ => {
+                    return Err(EditError::InvalidPosition(
+                        "list item parent missing".into(),
+                    ));
+                }
+            };
         let new_checked = checked.map(|_| false);
         let para_id = work.alloc_id();
         let item_id = work.alloc_id();
@@ -330,7 +338,7 @@ fn enter_list_item(
             DocSelection::caret(caret_pos),
         );
     }
-    let has_extra = block_at_path(&work, loc.top, &loc.path[..len - 1])
+    let has_extra = block_at_path(&work, loc.top, &loc.path[..loc.path.len() - 1])
         .map(|item| item.children.len() > 1)
         .unwrap_or(false);
     if !list_path.is_empty() || has_extra {

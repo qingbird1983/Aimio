@@ -232,6 +232,12 @@ pub fn set_inline_math(doc: &RichDoc, pos: &DocPos, tex: &str) -> Result<EditPla
             "inline math cannot contain newlines".into(),
         ));
     }
+    // 裸 `$` 会破坏 `$...$` 行内定界（审计 27·5）
+    if tex.contains('$') {
+        return Err(EditError::InvalidText(
+            "inline math cannot contain dollar sign".into(),
+        ));
+    }
     let mut work = doc.clone();
     let text = work
         .text_at_mut(pos)
@@ -321,6 +327,12 @@ pub fn set_code_language(
     let BlockKind::CodeBlock { lang } = &mut block.kind else {
         return Err(EditError::Unsupported("block is not a code block".into()));
     };
+    // 语言含反引号会破坏围栏闭合（审计 27·5）
+    if language.is_some_and(|value| value.trim().contains('`')) {
+        return Err(EditError::InvalidText(
+            "code language contains backtick".into(),
+        ));
+    }
     *lang = language
         .map(str::trim)
         .filter(|value| !value.is_empty())

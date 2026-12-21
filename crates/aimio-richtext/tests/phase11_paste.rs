@@ -170,27 +170,9 @@ fn paste_tsv_builds_table_with_padding_and_replaces_selection() {
     assert_eq!(plan.selection_after.caret.block, table.id);
     assert_eq!(plan.selection_after.caret.offset, 1); // 末格 "4" 末尾
 
-    // 缺列补空（ragged，直接调用也可解析）
-    let ragged = paste_markdown(&doc, &caret, "A\tB\tC\n1\t2").unwrap();
-    let table = ragged
-        .doc_after
-        .blocks
-        .iter()
-        .find(|b| matches!(b.kind, BlockKind::Table { .. }))
-        .unwrap();
-    let BlockKind::Table {
-        header,
-        rows,
-        align,
-    } = &table.kind
-    else {
-        unreachable!()
-    };
-    assert_eq!(header.len(), 3);
-    assert_eq!(align.len(), 3);
-    assert_eq!(rows[0].len(), 3);
-    assert_eq!(rows[0][2].text, "");
-    roundtrip(&ragged.doc_after, "paste ragged tsv");
+    // 缺列补空（ragged）已随审计 27·6 移除：TSV 判定与解析单一真源
+    // （列数一致才算 TSV 网格），ragged 走 Markdown 粘贴路径，见
+    // `paste_mixed_tsv_with_heading_stays_markdown`。
 
     // 覆盖整篇文档选区：直接替换全部块
     let doc = import("old\n\nblocks\n").unwrap();
@@ -323,6 +305,45 @@ fn paste_markdown_preserves_inline_marks_and_definitions_and_rejects_non_structu
             }),
             "- x\n- y"
         ),
+        Err(EditError::Unsupported(_))
+    ));
+}
+
+/// 审计 27·6：TSV 判定（`is_tsv_grid`）与解析（`parse_tsv_rows`）单一真源——
+/// 带标题行 / 不齐整（ragged）内容不再整段误变表格，走 Markdown 粘贴路径。
+#[test]
+fn paste_mixed_tsv_with_heading_stays_markdown() {
+    let doc = import("hello\n").unwrap();
+    let id = doc.blocks[0].id;
+    let caret = DocSelection::caret(DocPos {
+        block: id,
+        path: PlacePath::Text,
+        offset: 2,
+    });
+
+    // 标题行 + 不齐整 TSV：标题保持标题，tab 行保持文本段落
+    let plan = paste_markdown(&doc, &caret, "# T\nA\tB\tC\n1\t2").unwrap();
+    let after = &plan.doc_after;
+    assert!(
+        !after
+            .blocks
+            .iter()
+            .any(|b| matches!(b.kind, BlockKind::Table { .. })),
+        "mixed content must not become a table"
+    );
+    assert!(
+        after
+            .blocks
+            .iter()
+            .any(|b| matches!(b.kind, BlockKind::Heading { level: 1 })),
+        "heading line stays a heading"
+    );
+    roundtrip(after, "mixed tsv with heading stays markdown");
+
+    // 纯 ragged TSV（列数不一致）：与判定同源不再视为 TSV，且无 Markdown
+    // 结构 → Unsupported，调用方回退普通纯文本粘贴
+    assert!(matches!(
+        paste_markdown(&doc, &caret, "A\tB\tC\n1\t2"),
         Err(EditError::Unsupported(_))
     ));
 }

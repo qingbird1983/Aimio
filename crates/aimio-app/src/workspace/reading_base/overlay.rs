@@ -65,7 +65,14 @@ pub(super) fn layers(
 
     // 选区高亮（内容坐标；半透明覆盖）。
     if let Some(selection) = state.selection.clone() {
-        let rects = query::text_selection_rects(laid, &engine, selection.anchor, selection.caret);
+        // 视口过滤下推到查询层（审计 27·4）：视口外行不再逐行测量
+        let rects = query::text_selection_rects(
+            laid,
+            &engine,
+            selection.anchor,
+            selection.caret,
+            Some(viewport),
+        );
         let color = ui.theme().selection;
         let highlight: Vec<Rect> = rects
             .into_iter()

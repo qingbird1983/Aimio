@@ -665,8 +665,21 @@ fn invalid_positions_and_ranges_are_rejected_without_side_effects() {
         toggle_format(&doc, &sel(text_pos(&doc, 0, 0)), FormatMark::Bold),
         Err(EditError::EmptySelection)
     ));
-    // 拆分边界：非空段段首拒绝；段尾回车合法（新建空段落，投影不变）。
-    assert!(split_block(&doc, &text_pos(&doc, 0, 0)).is_err());
+    // 拆分边界：段首拆分 = 上方插空段（审计 27·16）；段尾回车合法（新建空段落，投影不变）。
+    {
+        let head = split_block(&doc, &text_pos(&doc, 0, 0)).unwrap();
+        assert!(matches!(
+            head.doc_after.blocks[0].kind,
+            BlockKind::Paragraph
+        ));
+        assert!(head.doc_after.blocks[0].text.is_empty());
+        assert_eq!(
+            head.selection_after.caret.block,
+            head.doc_after.blocks[0].id
+        );
+        assert_eq!(head.doc_after.blocks[1].text.text, "abc");
+        roundtrip(&head.doc_after, "split at paragraph head");
+    }
     let end_split = split_block(&doc, &text_pos(&doc, 0, 3)).unwrap();
     assert_eq!(end_split.doc_after.export(), source);
     assert_eq!(end_split.selection_after.caret.offset, 0);

@@ -294,7 +294,13 @@ impl App {
     /// 编辑器防抖:编辑器值与镜像不一致时启动计时,200ms 无变化即 apply_source
     /// (原版 PREVIEW_SYNC_DELAY 口径)。返回内容是否更新(供 dirty/预览联动)。
     pub(crate) fn debounce_source(&mut self, ui: &mut cpui::Ui<'_>) -> bool {
-        if self.editor == self.source {
+        // 代次门控(审计 27·14):只有编辑器值有变化信号(源码编辑 rev 前进、
+        // 富编辑回写/外部改写置位)才做全量比对;常态帧 O(1) 早退,1MB 文档
+        // 不再每帧全量 memcmp。
+        let mutated = self.editor_mutated || self.source_editor.rev != self.debounce_rev_seen;
+        self.editor_mutated = false;
+        self.debounce_rev_seen = self.source_editor.rev;
+        if !mutated || self.editor == self.source {
             self.source_dirty_at = None;
             return false;
         }

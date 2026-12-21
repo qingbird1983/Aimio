@@ -34,14 +34,21 @@ impl TextEngine for MockText {
     }
 }
 
-/// 无媒体：图片占位、公式/图表回退源码卡片；`math` 开关可让公式返回固定盒。
+/// 无媒体：图片占位、公式/图表回退源码卡片；`math` 开关可让公式返回固定盒，
+/// `image` 提供固定尺寸图片资产（宽,高）。
 struct MockMedia {
     math: bool,
+    image: Option<(f32, f32)>,
 }
 
 impl MediaProvider for MockMedia {
-    fn load_image(&self, _request: &ImageRequest<'_>) -> Option<ImageAsset> {
-        None
+    fn load_image(&self, request: &ImageRequest<'_>) -> Option<ImageAsset> {
+        let (width, height) = self.image?;
+        (!request.url.is_empty()).then(|| ImageAsset {
+            handle: MediaHandle::new(Rc::new(11u32)),
+            width,
+            height,
+        })
     }
 
     fn image_error(&self, _request: &ImageRequest<'_>) -> Option<String> {
@@ -108,7 +115,10 @@ fn inline_flow_wraps_maps_model_and_caches_by_width() {
     let doc = import("Alpha **beta** gamma delta epsilon zeta eta theta iota kappa lambda\n")
         .expect("import");
     let style = style();
-    let media = MockMedia { math: false };
+    let media = MockMedia {
+        math: false,
+        image: None,
+    };
     let mut cache = LayoutCache::default();
     let narrow = cache.layout(&doc, &env(&style, &media, 180.0), None, &UiState::default());
     assert_eq!(narrow.blocks.len(), 1);
@@ -150,7 +160,10 @@ fn block_flow_covers_mixed_families_with_ports_only() {
     let markdown = "# Title\n\n- item one\n- [x] done\n\n| A | B |\n| - | - |\n| x | yy |\n\n```rust\nfn main() {}\n```\n\n$$\nE = mc^2\n$$\n\n```mermaid\ngraph TD\nA-->B\n```\n\n---\n\n> [!NOTE]\n> body\n\n![alt](missing.png)\n\n[^a]: footnote body\n";
     let doc = import(markdown).expect("import");
     let style = style();
-    let media = MockMedia { math: true };
+    let media = MockMedia {
+        math: true,
+        image: None,
+    };
     let laid =
         LayoutCache::default().layout(&doc, &env(&style, &media, 420.0), None, &UiState::default());
     assert!(laid.blocks.len() >= 8);
@@ -202,7 +215,10 @@ fn windowed_layout_estimates_offscreen_and_relays_after_scroll() {
     }
     let doc = import(&markdown).expect("import");
     let style = style();
-    let media = MockMedia { math: false };
+    let media = MockMedia {
+        math: false,
+        image: None,
+    };
     let mut cache = LayoutCache::default();
     let ui = UiState::default();
     let top = cache.layout(&doc, &env(&style, &media, 400.0), Some((0.0, 400.0)), &ui);
@@ -224,4 +240,60 @@ fn windowed_layout_estimates_offscreen_and_relays_after_scroll() {
     assert_eq!(scrolled.blocks.len(), 120);
     assert!(cache.last_misses > 0, "newly visible blocks are laid out");
     assert!(scrolled.total_height > 0.0);
+}
+
+/// 审计 27·3：视口内实排后，真实高度必须回写估算表——否则估算被逐出/失效后
+/// 该块再次从固定占位（图片 140z）起步，每次重宽/媒体注入后滚动高度反复跳变。
+#[test]
+fn laid_out_block_replaces_stale_estimate_height() {
+    // 媒体注入的 200×400 图片：实排高度 400 与固定估算 140z 差异明确
+    let mut markdown = String::new();
+    for index in 0..40 {
+        markdown.push_str(&format!("Paragraph {index} filler text to pad.\n\n"));
+    }
+    markdown.push_str("![](chart.png)\n\n");
+    for index in 40..80 {
+        markdown.push_str(&format!("Tail {index} filler text to pad.\n\n"));
+    }
+    let doc = import(&markdown).expect("import");
+    let style = style();
+    let media = MockMedia {
+        math: false,
+        image: Some((200.0, 400.0)),
+    };
+    let mut cache = LayoutCache::default();
+    let ui = UiState::default();
+
+    // 第一遍：图片块在视口外 → 固定估算占位
+    let first = cache.layout(&doc, &env(&style, &media, 400.0), Some((0.0, 300.0)), &ui);
+    assert!(
+        first.blocks[40].items.is_empty(),
+        "offscreen image block is estimated"
+    );
+    let estimated_height = first.blocks[40].height;
+
+    // 第二遍：滚到图片块 → 实排
+    let img_top = first.tops[40];
+    let second = cache.layout(
+        &doc,
+        &env(&style, &media, 400.0),
+        Some((img_top - 100.0, img_top + 500.0)),
+        &ui,
+    );
+    assert!(
+        !second.blocks[40].items.is_empty(),
+        "image block laid out on screen"
+    );
+    let laid_height = second.blocks[40].height;
+    assert!(
+        (laid_height - estimated_height).abs() > 1.0,
+        "laid-out height {laid_height} must differ from the estimate {estimated_height}"
+    );
+
+    // 第三遍：回到顶部（估算表仍存活）→ 图片块占位高度应等于实排高度
+    let third = cache.layout(&doc, &env(&style, &media, 400.0), Some((0.0, 300.0)), &ui);
+    assert_eq!(
+        third.blocks[40].height, laid_height,
+        "estimate updated to laid-out height after viewport layout"
+    );
 }

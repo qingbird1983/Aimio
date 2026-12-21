@@ -138,7 +138,7 @@ pub fn selection_rects(
         if to < from {
             continue;
         }
-        rects.extend(lines_between(doc, engine, index, from, to));
+        rects.extend(lines_between(doc, engine, index, from, to, None));
     }
     rects
 }
@@ -156,6 +156,7 @@ fn lines_between(
     index: usize,
     from: usize,
     to: usize,
+    viewport: Option<(f32, f32)>,
 ) -> Vec<Rect> {
     let Some(block) = doc.blocks.get(index) else {
         return Vec::new();
@@ -166,6 +167,13 @@ fn lines_between(
     let measure = |font, s: &str| engine.width(font, s);
     let mut rects = Vec::new();
     for line in &block.lines {
+        let line_top = top + line.top;
+        if let Some((v0, v1)) = viewport {
+            // 行盒与视口不相交：跳过测量（审计 27·4）
+            if line_top + line.line_h < v0 || line_top > v1 {
+                continue;
+            }
+        }
         let lo = from.max(line.range.start).min(line.range.end);
         let hi = to.min(line.range.end).max(line.range.start);
         if lo >= hi {
@@ -175,12 +183,7 @@ fn lines_between(
             + inline::measure_range(&measure, &block.spans, &block.text, line.range.start..lo);
         let x2 = line.left
             + inline::measure_range(&measure, &block.spans, &block.text, line.range.start..hi);
-        rects.push(Rect::new(
-            x1,
-            top + line.top,
-            (x2 - x1).max(1.0),
-            line.line_h,
-        ));
+        rects.push(Rect::new(x1, line_top, (x2 - x1).max(1.0), line.line_h));
     }
     rects
 }
@@ -205,11 +208,15 @@ fn ordered_span(a: (usize, usize), b: (usize, usize)) -> ((usize, usize), (usize
 }
 
 /// 阅读选择（块 ID + 块内文字字节偏移）→ 内容坐标选区矩形（按行；可跨块）。
+///
+/// `viewport` 为内容坐标纵窗 `(top, bottom)`：审计 27·4 视口过滤下推，
+/// 视口外的块/行直接跳过，不做逐行测量（全选大文档不再每帧全量计算）。
 pub fn text_selection_rects(
     doc: &LaidDoc,
     engine: &dyn TextEngine,
     anchor: (BlockId, usize),
     caret: (BlockId, usize),
+    viewport: Option<(f32, f32)>,
 ) -> Vec<Rect> {
     let Some(a) = locate_text(doc, anchor) else {
         return Vec::new();
@@ -223,6 +230,13 @@ pub fn text_selection_rects(
         let Some(block) = doc.blocks.get(index) else {
             continue;
         };
+        let top = doc.tops.get(index).copied().unwrap_or(0.0);
+        if let Some((v0, v1)) = viewport {
+            // 块整体在视口外：整块跳过（含测量）
+            if top + block.height < v0 || top > v1 {
+                continue;
+            }
+        }
         let from = if index == start.0 { start.1 } else { 0 };
         let to = if index == end.0 {
             end.1
@@ -232,7 +246,7 @@ pub fn text_selection_rects(
         if to < from {
             continue;
         }
-        rects.extend(lines_between(doc, engine, index, from, to));
+        rects.extend(lines_between(doc, engine, index, from, to, viewport));
     }
     rects
 }

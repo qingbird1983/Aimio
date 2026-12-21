@@ -52,6 +52,9 @@ fn clip_rect(rect: &mut Rect, min_x: f32, max_x: f32) -> bool {
 }
 
 /// 整字裁剪文本到 `[min_x, max_x]`：返回新的绘制 x 与可见文字。
+///
+/// 宽度按单字符逐个累加（与 `inline_query::hit_line` 同口径，一次 O(n)）；
+/// 审计 27·2：此前对每个字符测量整个前缀，横向滚动的长行每帧 O(n²)。
 fn clip_text(
     text: &str,
     x: f32,
@@ -63,23 +66,24 @@ fn clip_text(
     if x >= min_x && x + engine.width(font, text) <= max_x {
         return Some((x, text.to_owned()));
     }
-    let mut start: Option<usize> = None;
+    let mut acc = 0.0f32;
+    let mut start: Option<(usize, f32)> = None;
     let mut end = 0usize;
     for (index, ch) in text.char_indices() {
-        let next = index + ch.len_utf8();
-        let w = engine.width(font, &text[..next]);
-        if start.is_none() && x + w > min_x {
-            start = Some(index);
+        let mut buf = [0u8; 4];
+        let w = engine.measure(ch.encode_utf8(&mut buf), &font);
+        acc += w;
+        if start.is_none() && x + acc > min_x {
+            start = Some((index, acc - w));
         }
-        if x + w <= max_x {
-            end = next;
+        if x + acc <= max_x {
+            end = index + ch.len_utf8();
         }
     }
-    let start = start?;
+    let (start, lead) = start?;
     if end <= start {
         return None;
     }
-    let lead = engine.width(font, &text[..start]);
     Some((x + lead, text[start..end].to_owned()))
 }
 
@@ -173,5 +177,66 @@ pub(super) fn apply(
                 }
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::FontMetrics;
+
+    struct Monospace {
+        /// 累计被测量的字符数（区分 O(n) 与 O(n²)，避免计时抖动）
+        counted: std::cell::Cell<usize>,
+    }
+
+    impl TextEngine for Monospace {
+        fn measure(&self, text: &str, font: &Font) -> f32 {
+            let unit = font.size * 0.6;
+            self.counted.set(self.counted.get() + text.chars().count());
+            text.chars()
+                .map(|ch| if ch.is_ascii() { unit } else { unit * 2.0 })
+                .sum()
+        }
+
+        fn metrics(&self, font: &Font) -> FontMetrics {
+            FontMetrics {
+                ascent: font.size * 0.8,
+                descent: font.size * 0.2,
+                line_gap: 0.0,
+                x_height: font.size * 0.5,
+                cap_height: font.size * 0.7,
+                cell: font.size * 0.6,
+            }
+        }
+    }
+
+    /// 审计 27·2：长行横向裁剪按单字符宽度累加（一次 O(n)）；此前逐字符测量
+    /// 整个前缀为 O(n²)（10k 字符行 ≈ 5×10⁷ 次字符测量/帧）。同时校验多字节
+    /// 边界：裁剪切点必须落在字符边界上。
+    #[test]
+    fn clip_text_long_line_is_linear_and_multibyte_safe() {
+        let font = Font::ui(14.0);
+        // ASCII 单字宽 8.4：视口 [60, 120] → 可见第 8~14 个字符（7 个），新 x = 58.8
+        let engine = Monospace {
+            counted: std::cell::Cell::new(0),
+        };
+        let line = "x".repeat(10_000);
+        let (x, visible) = clip_text(&line, 0.0, font, 60.0, 120.0, &engine).expect("visible");
+        // 线性口径 ≈ 快路径整行一次 + 慢路径每字符一次（约 2 万字符）；
+        // 平方级口径为 10k 次前缀测量 ≈ 5×10⁷ 字符。
+        assert!(
+            engine.counted.get() < 100_000,
+            "clip must measure O(n) characters, got {}",
+            engine.counted.get()
+        );
+        assert_eq!(visible.chars().count(), 7);
+        assert!((x - 58.8).abs() < 0.01);
+
+        // CJK 单字宽 16.8（3 字节）：视口 [20, 40] → 只见第 2 个字符，切在字符边界
+        let (x, visible) =
+            clip_text(&"中".repeat(100), 0.0, font, 20.0, 40.0, &engine).expect("visible");
+        assert_eq!(visible, "中");
+        assert!((x - 16.8).abs() < 0.01);
     }
 }

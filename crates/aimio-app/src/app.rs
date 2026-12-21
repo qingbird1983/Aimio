@@ -124,6 +124,11 @@ pub(crate) struct App {
     pub(crate) image_base: PathBuf,
     /// 编辑器值与镜像不一致的起始时刻(elapsed 秒);防抖期满即 apply_source。
     pub(crate) source_dirty_at: Option<f64>,
+    /// 编辑器值有变化信号(富编辑回写/外部改写置位;源码编辑走 rev 比对):
+    /// 防抖检查的代次门控,无信号帧 O(1) 早退(审计 27·14)。
+    pub(crate) editor_mutated: bool,
+    /// 防抖上次见过的源码编辑器修订号。
+    pub(crate) debounce_rev_seen: u64,
     /// 翻译单元(带 range + key)、顶层块范围、标题大纲(后台解析落地)。
     pub(crate) units: Vec<TranslationUnit>,
     pub(crate) block_ranges: Vec<Range<usize>>,
@@ -396,6 +401,8 @@ impl App {
             translation_side_by_side: side_by_side,
             image_base: PathBuf::new(),
             source_dirty_at: None,
+            editor_mutated: false,
+            debounce_rev_seen: 0,
             units: Vec::new(),
             block_ranges: Vec::new(),
             outline: Vec::new(),

@@ -51,6 +51,38 @@ fn inline_roundtrips(rich: &RichText, candidate: &str) -> bool {
     if !needs_verify || rich.text.is_empty() {
         return true;
     }
+    // 结果 memo（审计 27·11）：带样式段落每次按键都会重走完整解析验证，
+    // 相同 (RichText, 候选串) 直接取上次结论；超上限整体清空防泄漏。
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::hash::{Hash, Hasher};
+    thread_local! {
+        static ROUNDTRIP_MEMO: RefCell<HashMap<(u64, u64), bool>> = RefCell::new(HashMap::new());
+    }
+    const ROUNDTRIP_MEMO_LIMIT: usize = 4096;
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    rich.hash(&mut hasher);
+    let rich_key = hasher.finish();
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    candidate.hash(&mut hasher);
+    let candidate_key = hasher.finish();
+    if let Some(hit) =
+        ROUNDTRIP_MEMO.with(|memo| memo.borrow().get(&(rich_key, candidate_key)).copied())
+    {
+        return hit;
+    }
+    let verdict = verify_roundtrip(rich, candidate);
+    ROUNDTRIP_MEMO.with(|memo| {
+        let mut memo = memo.borrow_mut();
+        if memo.len() >= ROUNDTRIP_MEMO_LIMIT {
+            memo.clear();
+        }
+        memo.insert((rich_key, candidate_key), verdict);
+    });
+    verdict
+}
+
+fn verify_roundtrip(rich: &RichText, candidate: &str) -> bool {
     let mut fragment = candidate.to_owned();
     let definitions = reference_definitions(rich);
     if !definitions.is_empty() {
@@ -477,9 +509,16 @@ fn write_alt(alt: &str, writer: &mut InlineWriter) {
             writer.out.push('\\');
         }
         writer.out.push(ch);
+        // alt 内换行同样推进行首状态（审计 27·20）：否则后续文本的
+        // 行首转义/数字序判定沿用旧状态。
+        if ch == '\n' {
+            writer.line_start = true;
+            writer.digits = false;
+        } else {
+            writer.line_start = false;
+            writer.digits = false;
+        }
     }
-    writer.line_start = false;
-    writer.digits = false;
 }
 
 fn write_object(object: &InlineObject, writer: &mut InlineWriter) {

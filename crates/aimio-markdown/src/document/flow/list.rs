@@ -80,43 +80,110 @@ pub(super) fn outdent_item(
         if let Some(block) = prefix_block {
             extras.insert(0, block);
         }
-        let mut replacement = Vec::new();
-        if !before.is_empty() {
-            let mut list = Block::new(
-                BlockKind::List {
-                    ordered,
-                    start: if ordered { Some(orig_start) } else { None },
-                },
-                RichText::default(),
-                before,
-            );
-            list.id = old_list_id;
-            replacement.push(list);
+        // 子列表不能再包成顶层 List：Markdown 无法表达相邻列表的边界（重新解析
+        // 会把它们并回同一列表），导出会丢失块边界（审计 27·12 fuzz 发现）。
+        // 子列表的项平铺为顶层项，按 para 断段打包，保证导出↔重导入语义一致。
+        let mut promoted: Vec<Block> = Vec::new();
+        for block in extras {
+            match block.kind {
+                BlockKind::List { .. } => promoted.extend(block.children),
+                _ => promoted.push(block),
+            }
         }
+        let mut replacement = Vec::new();
         let para_caret = para
             .as_ref()
             .map(|block| (block.id, clamp_offset(&block.text.text, old_offset)));
-        if let Some(block) = para {
-            replacement.push(block);
-        }
-        let promoted_first = extras.first().map(|block| block.id);
-        replacement.extend(extras);
-        if !after.is_empty() {
-            let after_id = work.alloc_id();
-            let mut list = Block::new(
-                BlockKind::List {
-                    ordered,
-                    start: if ordered {
-                        Some(orig_start + item_index as u32 + 1)
-                    } else {
-                        None
+        let promoted_first = promoted.first().map(|block| block.id);
+        // 连续 ListItem 段打包为 List；非 ListItem 提升块（表格等）打断段。
+        // `first_id` 给首个 List 沿用旧 id，后续段分配新 id；`start` 为有序列表编号。
+        fn push_packed(
+            work: &mut RichDoc,
+            out: &mut Vec<Block>,
+            items: Vec<Block>,
+            first_id: Option<BlockId>,
+            ordered: bool,
+            start: u32,
+        ) {
+            let mut current: Vec<Block> = Vec::new();
+            let mut current_id = first_id;
+            let flush = |work: &mut RichDoc,
+                         out: &mut Vec<Block>,
+                         current: &mut Vec<Block>,
+                         current_id: &mut Option<BlockId>| {
+                if current.is_empty() {
+                    return;
+                }
+                let mut list = Block::new(
+                    BlockKind::List {
+                        ordered,
+                        start: if ordered { Some(start) } else { None },
                     },
-                },
-                RichText::default(),
-                after,
-            );
-            list.id = after_id;
-            replacement.push(list);
+                    RichText::default(),
+                    std::mem::take(current),
+                );
+                list.id = current_id.take().unwrap_or_else(|| work.alloc_id());
+                out.push(list);
+            };
+            for block in items {
+                if matches!(block.kind, BlockKind::ListItem { .. }) {
+                    if current.is_empty() {
+                        current_id = Some(current_id.unwrap_or_else(|| work.alloc_id()));
+                    }
+                    current.push(block);
+                } else {
+                    flush(work, out, &mut current, &mut current_id);
+                    out.push(block);
+                }
+            }
+            flush(work, out, &mut current, &mut current_id);
+        }
+        let tail_start = orig_start + item_index as u32 + 1;
+        match para {
+            Some(block) => {
+                if !before.is_empty() {
+                    push_packed(
+                        work,
+                        &mut replacement,
+                        before,
+                        Some(old_list_id),
+                        ordered,
+                        orig_start,
+                    );
+                }
+                replacement.push(block);
+                // para 断开列表：promoted 与 after 同段（沿用 after 的起始编号）。
+                let mut seg = promoted;
+                seg.extend(after);
+                if seg
+                    .iter()
+                    .any(|block| matches!(block.kind, BlockKind::ListItem { .. }))
+                {
+                    push_packed(work, &mut replacement, seg, None, ordered, tail_start);
+                } else {
+                    replacement.extend(seg);
+                }
+            }
+            None => {
+                let mut seg = before;
+                seg.extend(promoted);
+                seg.extend(after);
+                if seg
+                    .iter()
+                    .any(|block| matches!(block.kind, BlockKind::ListItem { .. }))
+                {
+                    push_packed(
+                        work,
+                        &mut replacement,
+                        seg,
+                        Some(old_list_id),
+                        ordered,
+                        orig_start,
+                    );
+                } else {
+                    replacement.extend(seg);
+                }
+            }
         }
         work.blocks.splice(top_index..=top_index, replacement);
         if let Some((block, offset)) = para_caret {

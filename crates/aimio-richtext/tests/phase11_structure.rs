@@ -230,6 +230,41 @@ fn enter_code_autoindent_and_shift_enter_hard_break() {
 }
 
 #[test]
+fn enter_code_newline_inside_leading_indent_only_breaks_line() {
+    // 行首（Home 落点，缩进之前）回车：只换行，不叠加缩进、不产生幻影空行（审计 27·1）
+    let doc = import("```\n    let x = 1;\n```\n").unwrap();
+    let start = DocPos {
+        block: doc.blocks[0].id,
+        path: PlacePath::Text,
+        offset: 0,
+    };
+    let after = apply(&doc, &flow::enter(&doc, &caret(start), false).unwrap());
+    assert_eq!(after.blocks[0].text.text, "\n    let x = 1;");
+    roundtrip(&after, "code enter at line start");
+
+    // 缩进中间回车：只换行，剩余缩进随内容下移，不再叠加
+    let doc = import("```\n    let x = 1;\n```\n").unwrap();
+    let mid_indent = DocPos {
+        block: doc.blocks[0].id,
+        path: PlacePath::Text,
+        offset: 2,
+    };
+    let after = apply(&doc, &flow::enter(&doc, &caret(mid_indent), false).unwrap());
+    assert_eq!(after.blocks[0].text.text, "  \n  let x = 1;");
+
+    // 缩进末尾（正文开头）回车：新行继承缩进（既有正确行为，守卫防回归）
+    let doc = import("```\n    let x = 1;\n```\n").unwrap();
+    let body_start = DocPos {
+        block: doc.blocks[0].id,
+        path: PlacePath::Text,
+        offset: 4,
+    };
+    let after = apply(&doc, &flow::enter(&doc, &caret(body_start), false).unwrap());
+    assert_eq!(after.blocks[0].text.text, "    \n    let x = 1;");
+    roundtrip(&after, "code enter after indent keeps indent");
+}
+
+#[test]
 fn hard_break_at_edges_and_lone_paragraph_roundtrip_as_br() {
     // 段尾硬换行无法用 `  \n` 表达 → 输出 `<br>` 仍还原 Break
     let doc = import("abc\n").unwrap();
@@ -1301,6 +1336,16 @@ fn apply_link_selection_caret_new_and_errors() {
     assert_eq!(plan.selection_after, sel);
     roundtrip(&after, "apply link selection");
 
+    // url/title 含换行拒绝（审计 27·5）：写出真实换行会破坏 `[t](url)` 投影
+    assert!(matches!(
+        apply_link(&doc, &sel, None, Some("http://x\ny"), None),
+        Err(EditError::InvalidText(_))
+    ));
+    assert!(matches!(
+        apply_link(&doc, &sel, None, Some("https://e.com"), Some("t\ntitle")),
+        Err(EditError::InvalidText(_))
+    ));
+
     // 替换文字保留原样式（粗体）
     let doc = import("**hello** world\n").unwrap();
     let id = doc.blocks[0].id;
@@ -1539,4 +1584,53 @@ fn callout_head_and_inline_object_edits() {
         set_inline_image_ref(&after, &pos, "", None, "x"),
         Err(EditError::InvalidText(_))
     ));
+}
+
+/// 审计 27·12 fuzz 发现：Markdown 无法表达相邻列表边界（重解析会并回同一列表）。
+/// 顶层项 outdent 提升的子列表、转换产物都不得与相邻列表接壤，否则导出↔重导入失真。
+#[test]
+fn outdent_and_convert_keep_lists_expressible() {
+    // 顶层项 outdent：子列表项平铺，不产生相邻顶层列表
+    let doc = import("- alpha\n- beta\n  - n1\n  - n2\n\n- tail\n").unwrap();
+    let leaves = doc.editable_leaves();
+    let (beta, _) = leaves
+        .iter()
+        .find(|(pos, _)| doc.text_at(pos).is_some_and(|text| text.text == "beta"))
+        .cloned()
+        .expect("beta leaf");
+    let plan = flow::tab(&doc, &DocSelection::caret(beta), true).unwrap();
+    let after = apply(&doc, &plan);
+    for pair in after.blocks.windows(2) {
+        assert!(
+            !(matches!(pair[0].kind, BlockKind::List { .. })
+                && matches!(pair[1].kind, BlockKind::List { .. })),
+            "outdent must not leave adjacent top-level lists"
+        );
+    }
+    roundtrip(&after, "outdent top item with nested list");
+
+    // 段落转列表：与前后相邻列表合并为单块
+    let doc = import("- a\n\n- b\n\nmiddle\n").unwrap();
+    let middle = doc.blocks.iter().find_map(|block| {
+        if matches!(block.kind, BlockKind::Paragraph) && block.text.text == "middle" {
+            Some(DocSelection::caret(DocPos {
+                block: block.id,
+                path: PlacePath::Text,
+                offset: 0,
+            }))
+        } else {
+            None
+        }
+    });
+    let sel = middle.expect("middle paragraph");
+    let plan = set_block_kind(&doc, &sel, None, BlockTarget::BulletList).unwrap();
+    let after = apply(&doc, &plan);
+    for pair in after.blocks.windows(2) {
+        assert!(
+            !(matches!(pair[0].kind, BlockKind::List { .. })
+                && matches!(pair[1].kind, BlockKind::List { .. })),
+            "convert must merge with adjacent lists"
+        );
+    }
+    roundtrip(&after, "convert paragraph to list beside lists");
 }

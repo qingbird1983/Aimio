@@ -195,6 +195,11 @@ impl App {
         // 标题纯文本缓存属上一篇文档,一并作废(新大纲由解析落地时重建)。
         self.outline_titles.clear();
         self.outline_titles_dirty = true;
+        // 大纲消费状态同样属上一篇(审计 27·17):延迟跳转的落点/高亮/行位表
+        // 不清会把上一篇文档的索引带到新文档。
+        self.outline_target = None;
+        self.outline_active = None;
+        self.outline_tops.clear();
         self.units_ready = false;
         self.units_generation += 1;
         self.reparse_units();
@@ -273,6 +278,10 @@ impl App {
         self.outline.clear();
         self.outline_titles.clear();
         self.outline_titles_dirty = true;
+        // 大纲消费状态随文档释放(审计 27·17)。
+        self.outline_target = None;
+        self.outline_active = None;
+        self.outline_tops.clear();
         self.visible_blocks = None;
         self.pumped_window = None;
         self.translation_rows.clear();

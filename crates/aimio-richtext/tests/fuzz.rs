@@ -9,10 +9,10 @@ use aimio_richtext::convert::BlockTarget;
 use aimio_richtext::convert::InsertBlock;
 use aimio_richtext::search::find;
 use aimio_richtext::{
-    BlockKind, DocPos, DocSelection, EditError, EditKind, EditPlan, FormatMark, RichDoc,
-    RichEditor, check_invariants, delete_selection, flow, import, insert_block, insert_text,
-    paste_markdown, replace_all, replace_match, set_block_kind, split_block, toggle_format,
-    toggle_task,
+    Align, BlockKind, DocPos, DocSelection, EditError, EditKind, EditPlan, FormatMark, RichDoc,
+    RichEditor, TableEdit, apply_link, check_invariants, delete_selection, edit_table, flow,
+    import, insert_block, insert_line_break, insert_text, paste_markdown, replace_all,
+    replace_match, set_block_kind, split_block, toggle_format, toggle_task,
 };
 
 struct Rng(u64);
@@ -47,7 +47,32 @@ fn valid_state(doc: &RichDoc, context: &str) {
     let text = doc.export();
     let reimported = import(text).unwrap_or_else(|error| panic!("{context}: reimport: {error}"));
     if reimported.semantic_hash() != doc.semantic_hash() {
-        panic!("{context}: semantic mismatch after export: {text:?}");
+        // 逐块语义哈希（不含 id/source）定位差异；PartialEq 含 id 会掩盖真差异。
+        use aimio_richtext::semantic_hash;
+        let before: Vec<_> = doc.blocks.iter().map(semantic_hash).collect();
+        let after: Vec<_> = reimported.blocks.iter().map(semantic_hash).collect();
+        // 空段无投影（semantic 序列两边都过滤 blank），zip 按语义序列对齐。
+        let is_blank = |block: &&aimio_richtext::Block| {
+            matches!(block.kind, BlockKind::Paragraph) && block.text.is_empty()
+        };
+        let doc_sema: Vec<_> = doc.blocks.iter().filter(|b| !is_blank(b)).collect();
+        let reimp_sema: Vec<_> = reimported.blocks.iter().filter(|b| !is_blank(b)).collect();
+        for (index, (b, a)) in doc_sema.iter().zip(reimp_sema.iter()).enumerate() {
+            if semantic_hash(b) != semantic_hash(a) {
+                panic!(
+                    "{context}: semantic mismatch after export:
+{text:?}
+SEMANTIC BLOCK {index}:
+DOC={:#?}
+REIMPORTED={:#?}",
+                    b, a
+                );
+            }
+        }
+        panic!(
+            "{context}: semantic mismatch after export:\n{text:?}\nDOC_HASHES={before:?}\nREIMPORTED_HASHES={after:?}\nDOC_BLOCKS={:#?}",
+            doc.blocks
+        );
     }
 }
 
@@ -108,7 +133,7 @@ fn fuzz_seed(seed: u64, initial_source: &str, iterations: usize) {
             applied += 1;
             continue;
         }
-        let choice = rng.below(21);
+        let choice = rng.below(25);
         let result: Result<(), aimio_richtext::EditError> = match choice {
             0..=3 => {
                 // 随机插入
@@ -405,6 +430,118 @@ fn fuzz_seed(seed: u64, initial_source: &str, iterations: usize) {
                     Err(error) => Err(error),
                 }
             }
+            21 => {
+                // 非空选区回车 / Shift+Enter（审计 27·12：此前 fuzz 只有 caret enter）
+                let (leaf_start, _) = &leaves[rng.below(leaves.len())];
+                let text = editor.doc.text_at(leaf_start).unwrap().text.clone();
+                let cuts = boundaries(&text);
+                if cuts.len() < 2 {
+                    rejected += 1;
+                    continue;
+                }
+                let a = cuts[rng.below(cuts.len())];
+                let b = cuts[rng.below(cuts.len())];
+                let selection = DocSelection::new(
+                    DocPos {
+                        offset: a,
+                        ..leaf_start.clone()
+                    },
+                    DocPos {
+                        offset: b,
+                        ..leaf_start.clone()
+                    },
+                );
+                let shift = rng.below(4) == 0;
+                match flow::enter(&editor.doc, &selection, shift) {
+                    Ok(plan) => apply_changed(&mut editor, selection, plan),
+                    Err(error) => Err(error),
+                }
+            }
+            22 => {
+                // 表格结构编辑（增删行列 / 对齐；无表格则拒绝）
+                let table = editor
+                    .doc
+                    .blocks
+                    .iter()
+                    .find(|block| matches!(block.kind, BlockKind::Table { .. }));
+                let Some(table) = table else {
+                    rejected += 1;
+                    continue;
+                };
+                let BlockKind::Table { header, rows, .. } = &table.kind else {
+                    unreachable!()
+                };
+                let row_count = header.len() + rows.len();
+                let col_count = header.len().max(1);
+                let ops = [
+                    TableEdit::InsertRowAbove,
+                    TableEdit::InsertRowBelow,
+                    TableEdit::DeleteRow,
+                    TableEdit::InsertColLeft,
+                    TableEdit::InsertColRight,
+                    TableEdit::DeleteCol,
+                    TableEdit::SetAlign(Align::Left),
+                    TableEdit::SetAlign(Align::Center),
+                ];
+                let op = ops[rng.below(ops.len())];
+                let row = rng.below(row_count);
+                let col = rng.below(col_count);
+                let selection = editor.selection.clone();
+                match edit_table(&editor.doc, table.id, row, col, op, &selection) {
+                    Ok(plan) => apply_changed(&mut editor, selection, plan),
+                    Err(error) => Err(error),
+                }
+            }
+            23 => {
+                // 链接应用（新建/改文字/清链接；非法位置走 Err）
+                let selection = DocSelection::caret(random_caret(&editor.doc, &mut rng));
+                let text = ["x", "标签", "a b"];
+                let urls = [None, Some("https://e.com"), Some("a b(c)"), Some("")];
+                let titles = [None, Some("标题")];
+                let picked_text =
+                    (rng.below(3) == 0).then(|| text[rng.below(text.len())].to_owned());
+                let picked_url = urls[rng.below(urls.len())];
+                let picked_title = titles[rng.below(titles.len())];
+                match apply_link(
+                    &editor.doc,
+                    &selection,
+                    picked_text.as_deref(),
+                    picked_url,
+                    picked_title,
+                ) {
+                    Ok(plan) => apply_changed(&mut editor, selection, plan),
+                    Err(error) => Err(error),
+                }
+            }
+            24 => {
+                // 硬换行（Shift+Enter 的直接入口；含选区变体）
+                let (leaf_start, _) = &leaves[rng.below(leaves.len())];
+                let text = editor.doc.text_at(leaf_start).unwrap().text.clone();
+                let cuts = boundaries(&text);
+                let offset = cuts[rng.below(cuts.len())];
+                let selection = if rng.below(4) == 0 && cuts.len() >= 2 {
+                    let a = cuts[rng.below(cuts.len())];
+                    DocSelection::new(
+                        DocPos {
+                            offset: a,
+                            ..leaf_start.clone()
+                        },
+                        DocPos {
+                            offset,
+                            ..leaf_start.clone()
+                        },
+                    )
+                } else {
+                    DocSelection::caret(DocPos {
+                        offset,
+                        ..leaf_start.clone()
+                    })
+                };
+                match insert_line_break(&editor.doc, &selection) {
+                    Ok(plan) => apply_changed(&mut editor, selection, plan),
+                    Err(error) => Err(error),
+                }
+            }
             _ => {
                 // 全部替换（查询须有至少一个命中）
                 let queries = ["a", "中", "x", "word", "alpha", "beta", " ", "é", "1"];
@@ -429,6 +566,18 @@ fn fuzz_seed(seed: u64, initial_source: &str, iterations: usize) {
             continue;
         }
         applied += 1;
+        // Markdown 无法表达相邻列表边界（重解析合并）：任何算子都不得产生
+        // 相邻顶层列表块（审计 27·12 fuzz 哨兵）。
+        for pair in editor.doc.blocks.windows(2) {
+            if matches!(pair[0].kind, BlockKind::List { .. })
+                && matches!(pair[1].kind, BlockKind::List { .. })
+            {
+                panic!(
+                    "seed {seed:#x} step {step} (choice {choice}): adjacent top-level lists:\n{}",
+                    editor.doc.export()
+                );
+            }
+        }
         valid_state(&editor.doc, &format!("seed {seed:#x} step {step}"));
 
         // 单步 undo→redo 必须精确还原当前态。
@@ -508,4 +657,23 @@ fn fuzz_crlf_document() {
 fn fuzz_table_and_inline_heavy_doc() {
     let source = "| 列一 | 列二 |\n| :-- | --: |\n| **粗** | *斜* |\n| `x` | ~~删~~ |\n\n1. 第一项\n2. 第二项\n   - [ ] 子任务\n\n> 引用 ==高亮== 与 <kbd>键</kbd>\n";
     fuzz_seed(0xfeed_beef, source, 90);
+}
+
+/// 随机种子模式（审计 27·12）：以时间派生种子跑短序列，探索固定语料之外的
+/// 算子组合。定位为**探测器而非门禁**——门禁必须确定性绿；发现失真时把种子
+/// 打印到输出，把该种子填进 `fuzz_seed` 即可确定性复现（fuzz 是确定性伪随机）。
+/// 已知长尾：特定编辑态序列后「空行 + 缩进子列表」的导出↔重导入保真
+/// （parse 列表续块规则，见 roadmap backlog），已随本轮修复消掉三个确定性变体。
+#[test]
+#[ignore = "random-seed explorer; run with --ignored"]
+fn fuzz_time_derived_seeds_run_short_sequences() {
+    let base = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_nanos() as u64)
+        .unwrap_or(0xC0FF_EE01);
+    for round in 0..3u64 {
+        let seed = base ^ round.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        eprintln!("time-derived fuzz seed round {round}: {seed:#x}");
+        fuzz_seed(seed, RICH_DOC, 40);
+    }
 }

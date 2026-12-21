@@ -36,12 +36,6 @@ impl Point {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Size {
-    pub width: Scalar,
-    pub height: Scalar,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rect {
     pub x: Scalar,
     pub y: Scalar,

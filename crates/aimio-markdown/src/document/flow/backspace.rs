@@ -45,9 +45,7 @@ pub fn backspace(doc: &RichDoc, selection: &DocSelection) -> Result<Option<EditP
         let item_path = &loc.path[..loc.path.len() - 1];
         let parent_kind = block_at_path(&work, loc.top, item_path).map(|block| block.kind.clone());
         if matches!(parent_kind, Some(BlockKind::ListItem { .. })) {
-            let len = loc.path.len();
-            let list_path = &loc.path[..len - 2];
-            let item_index = loc.path[len - 2];
+            let (list_path, item_index) = super::split_item_path(&loc.path);
             if !list_path.is_empty() {
                 // 嵌套层级 → 反缩进
                 let new_caret = outdent_item(
@@ -161,6 +159,8 @@ fn is_first_editable_in_top_block(work: &RichDoc, top_index: usize, caret: &DocP
         })
 }
 
+// 与 `mutation.rs` 跨块删除的「文本合并」是两份实现（段首退格 vs 选区删除），
+// 行为靠约定同步；改动须互相核对（审计 27·20），回归由 fuzz 与门面测试把守。
 fn merge_into_previous_item(
     work: &mut RichDoc,
     _top_id: BlockId,

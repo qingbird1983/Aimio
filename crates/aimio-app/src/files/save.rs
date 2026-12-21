@@ -229,4 +229,81 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// 外部修改守卫（审计 18·3 / 27·7）：磁盘 mtime 与载入基线不一致时拒绝
+    /// 覆盖——dirty 保持、原文件字节不变。守卫被重构打掉时此处必须红灯。
+    #[test]
+    fn save_refuses_to_overwrite_external_change() {
+        let dir = std::env::temp_dir().join(format!("aimio-save-guard-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("doc.md");
+        std::fs::write(&file, "external edit").unwrap();
+        let mut app = App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        app.document_path = Some(file.clone());
+        app.document = Document::Loaded {
+            name: file.display().to_string(),
+            text: String::new(),
+        };
+        app.editor = "mine".to_owned();
+        app.saved_text = String::new();
+        app.dirty = true;
+        // 过期基线（UNIX_EPOCH 必然早于任何真实 mtime）
+        app.loaded_mtime = Some(std::time::SystemTime::UNIX_EPOCH);
+
+        assert!(!app.save(), "stale baseline must block the save");
+        assert!(app.dirty, "dirty must survive the blocked save");
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            "external edit",
+            "the file on disk must stay untouched"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 保存成功后基线刷新为写后 mtime（审计 27·7）：紧接的二次保存不误报。
+    #[test]
+    fn save_refreshes_baseline_and_allows_immediate_resave() {
+        let dir = std::env::temp_dir().join(format!("aimio-save-baseline-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("doc.md");
+        std::fs::write(&file, "old").unwrap();
+        let mut app = App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        app.document_path = Some(file.clone());
+        app.document = Document::Loaded {
+            name: file.display().to_string(),
+            text: String::new(),
+        };
+        app.editor = "v1".to_owned();
+        app.saved_text = String::new();
+        app.dirty = true;
+        app.loaded_mtime = None; // 新文档无基线，不拦截首次保存
+
+        assert!(app.save());
+        assert!(!app.dirty);
+        assert!(app.loaded_mtime.is_some(), "baseline refreshed after save");
+
+        app.dirty = true;
+        assert!(
+            app.save(),
+            "second save right after a successful one must not be blocked"
+        );
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "v1");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

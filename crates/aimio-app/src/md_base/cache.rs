@@ -1,275 +1,21 @@
-//! app 侧 `LayoutCache`：核心块缓存 + 端口适配（cpui 文本测量 / 媒体图像解码与公式图表缓存 /
-//! 文案键）。只做适配与缓存状态管理，排版几何全部来自 `aimio_markdown::typeset`。
+//! app 侧 `LayoutCache`：核心块缓存与窗口化状态管理（端口适配在 `adapters.rs`）。
+//! 排版几何全部来自 `aimio_markdown::typeset`。
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use aimio_i18n::t;
-use aimio_markdown::ports::{
-    DiagramAsset, ImageAsset, ImageRequest, Localizer, MathAsset, MediaHandle, MediaProvider,
-    TextEngine,
-};
-use aimio_markdown::scene::{Color as CoreColor, FontMetrics, FontSpec};
 use aimio_markdown::typeset::{
-    DisplayOptions, LaidDoc, LayoutCache as CoreLayoutCache, LayoutEnv, RenderStyle, UiState,
+    DisplayOptions, LaidDoc, LayoutCache as CoreLayoutCache, LayoutEnv, UiState,
 };
 
-use crate::preview::document_theme::{ReadingStyle, to_cpui};
+use crate::preview::document_theme::ReadingStyle;
 use crate::preview::math::MathCache;
 use crate::preview::md_image::ImageContent;
-use crate::preview::md_image::decode::{self, ScaleTo};
-use crate::preview::mermaid::{self, MermaidCache};
+use crate::preview::mermaid::MermaidCache;
 
-pub(crate) type LayoutImageCache = HashMap<(String, u32), Option<Rc<ImageContent>>>;
-pub(crate) type LayoutRemoteCache = HashMap<String, Rc<ImageContent>>;
-
-/// 核心 `Color` → cpui `Color`。
-pub(crate) fn to_core_color(color: cpui::Color) -> CoreColor {
-    CoreColor {
-        r: color.r,
-        g: color.g,
-        b: color.b,
-        a: color.a,
-    }
-}
-
-/// 核心 `FontSpec` → cpui `Font`（ui/mono + 字重/斜体/等宽数字）。
-pub(crate) fn cpui_font(font: &FontSpec) -> cpui::Font {
-    let base = if font.monospace {
-        cpui::Font::mono(font.size)
-    } else {
-        cpui::Font::ui(font.size)
-    };
-    let mut out = base.weight(cpui::FontWeight(font.weight));
-    if font.italic {
-        out = out.italic();
-    }
-    if font.tabular_nums {
-        out = out.tabular_nums();
-    }
-    out
-}
-
-/// app `ReadingStyle` → 核心 `RenderStyle`（调色板取核心真源，界面前景色由 app 主题映射）。
-pub(crate) fn render_style(style: &ReadingStyle) -> RenderStyle {
-    let is_dark = style.colors.is_dark;
-    RenderStyle {
-        colors: aimio_markdown::render::colors::colors(is_dark),
-        typo: style.typo,
-        strike: style.strike,
-        still: style.still,
-        ui_foreground: to_core_color(crate::ui::tokens::app_theme(is_dark, false).foreground),
-    }
-}
-
-/// cpui `FontSystem` 的 `TextEngine` 适配器。
-pub(crate) struct CpuiText<'a>(pub(crate) &'a cpui::FontSystem);
-
-impl TextEngine for CpuiText<'_> {
-    fn measure(&self, text: &str, font: &FontSpec) -> f32 {
-        self.0.measure(cpui_font(font), text)
-    }
-
-    fn metrics(&self, font: &FontSpec) -> FontMetrics {
-        let metrics = self.0.metrics(cpui_font(font));
-        FontMetrics {
-            ascent: metrics.ascent,
-            descent: metrics.descent,
-            line_gap: 0.0,
-            x_height: metrics.x_height,
-            cap_height: metrics.cap_height,
-            cell: metrics.cell,
-        }
-    }
-}
-
-struct Host<'a> {
-    fonts: &'a cpui::FontSystem,
-    style: &'a ReadingStyle,
-    math: &'a RefCell<MathCache>,
-    mermaid: &'a RefCell<MermaidCache>,
-    images: &'a RefCell<LayoutImageCache>,
-    remote: &'a RefCell<LayoutRemoteCache>,
-}
-
-fn image_asset(content: Rc<ImageContent>) -> ImageAsset {
-    let (width, height) = content.size();
-    ImageAsset {
-        handle: MediaHandle::new(content),
-        width,
-        height,
-    }
-}
-
-impl MediaProvider for Host<'_> {
-    fn load_image(&self, request: &ImageRequest<'_>) -> Option<ImageAsset> {
-        use aimio_markdown::typeset::image::resolve_image;
-        let url = request.url.trim();
-        if url.is_empty() {
-            return None;
-        }
-        if url.starts_with("http://") || url.starts_with("https://") {
-            let cached = self.remote.borrow().get(url).cloned();
-            return cached.map(image_asset);
-        }
-        let key = (url.to_owned(), request.max_px);
-        let cached = self.images.borrow().get(&key).cloned();
-        if let Some(cached) = cached {
-            return cached.map(image_asset);
-        }
-        let result: Option<Rc<ImageContent>> = if url.starts_with("data:") {
-            decode::decode_data_url_scaled(url, Some(ScaleTo::Width(request.max_px)))
-                .ok()
-                .map(Rc::new)
-        } else {
-            request
-                .base_path
-                .and_then(|base| resolve_image(base, url))
-                .and_then(|path| {
-                    let svg = path
-                        .extension()
-                        .and_then(|ext| ext.to_str())
-                        .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"));
-                    let limit = if svg {
-                        None
-                    } else {
-                        Some(ScaleTo::Width(request.max_px))
-                    };
-                    decode::load_file_scaled_raw(&path, limit)
-                        .ok()
-                        .map(|image| Rc::new(image.into_content()))
-                })
-        };
-        let out = result.as_ref().map(|content| image_asset(content.clone()));
-        self.images.borrow_mut().insert(key, result);
-        out
-    }
-
-    fn image_error(&self, request: &ImageRequest<'_>) -> Option<String> {
-        use aimio_markdown::typeset::image::resolve_image;
-        let url = request.url.trim();
-        if url.starts_with("http://") || url.starts_with("https://") {
-            return None;
-        }
-        if url.starts_with("data:") {
-            return decode::decode_data_url_scaled(url, Some(ScaleTo::Width(request.max_px)))
-                .err()
-                .map(|error| error.message());
-        }
-        let path = request
-            .base_path
-            .and_then(|base| resolve_image(base, url))?;
-        let svg = path
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"));
-        let limit = if svg {
-            None
-        } else {
-            Some(ScaleTo::Width(request.max_px))
-        };
-        decode::load_file_scaled_raw(&path, limit)
-            .err()
-            .map(|error| error.message())
-    }
-
-    fn layout_math(
-        &self,
-        source: &str,
-        display: bool,
-        size: f32,
-        color: CoreColor,
-    ) -> Option<MathAsset> {
-        let math =
-            self.math
-                .borrow_mut()
-                .layout(source, display, size, to_cpui(color), self.fonts)?;
-        let math = Rc::clone(&math);
-        Some(MathAsset {
-            handle: MediaHandle::new(math.clone()),
-            width: math.w,
-            ascent: math.asc,
-            descent: math.desc,
-        })
-    }
-
-    fn layout_mermaid(
-        &self,
-        source: &str,
-        width: f32,
-        background: CoreColor,
-        _dark: bool,
-    ) -> Result<DiagramAsset, String> {
-        let result = self.mermaid.borrow_mut().layout(
-            source,
-            self.style,
-            width,
-            to_cpui(background),
-            self.fonts,
-        );
-        match result {
-            Ok(layout) => {
-                let (w, h) = layout.canvas_size();
-                Ok(DiagramAsset {
-                    handle: MediaHandle::new(layout),
-                    width: w,
-                    height: h,
-                })
-            }
-            Err(error) => Err(mermaid::error_message(&error)),
-        }
-    }
-}
-
-pub(crate) struct Strings;
-
-/// 共享本地化端口（编辑页/覆盖层取文案键走同一实现）。
-pub(crate) fn localizer() -> &'static dyn Localizer {
-    static STRINGS: Strings = Strings;
-    &STRINGS
-}
-
-impl Localizer for Strings {
-    fn text(&self, key: &str) -> String {
-        match key {
-            "preview-code-scroll" => t!("preview-code-scroll").to_string(),
-            "preview-code-wrap" => t!("preview-code-wrap").to_string(),
-            "preview-code-copy" => t!("preview-code-copy").to_string(),
-            "preview-code-copied" => t!("preview-code-copied").to_string(),
-            "preview-table-copy" => t!("preview-table-copy").to_string(),
-            "preview-table-copied" => t!("preview-table-copied").to_string(),
-            "richtext-frontmatter-expand" => t!("richtext-frontmatter-expand").to_string(),
-            "richtext-frontmatter-fold" => t!("richtext-frontmatter-fold").to_string(),
-            "richtext-image-remote" => t!("richtext-image-remote").to_string(),
-            "richtext-image-failed" => t!("richtext-image-failed").to_string(),
-            "preview-image-loading" => t!("preview-image-loading").to_string(),
-            "preview-callout-note" => t!("preview-callout-note").to_string(),
-            "preview-callout-tip" => t!("preview-callout-tip").to_string(),
-            "preview-callout-important" => t!("preview-callout-important").to_string(),
-            "preview-callout-warning" => t!("preview-callout-warning").to_string(),
-            "preview-callout-caution" => t!("preview-callout-caution").to_string(),
-            _ => key.to_owned(),
-        }
-    }
-
-    fn text_with(&self, key: &str, arg: &str) -> String {
-        match key {
-            "preview-task-toggle" => t!("preview-task-toggle", text = arg).to_string(),
-            _ => format!("{} {}", self.text(key), arg),
-        }
-    }
-}
-
-/// 场景生成门面：核心 `Scene` 生成 + app 本地化端口（`Strings`）。
-pub(crate) fn build_scene(
-    laid: &LaidDoc,
-    viewport: (f32, f32),
-    ui_state: &UiState,
-) -> aimio_markdown::scene::Scene {
-    aimio_markdown::scene::build(laid, viewport, ui_state, &Strings)
-}
+use super::adapters::{CpuiText, Host, LayoutImageCache, LayoutRemoteCache, Strings, render_style};
 
 /// 基座排版缓存与统计（跨帧保留；覆盖层不持有第二份高度表）。
 pub(crate) struct LayoutCache {
@@ -277,6 +23,9 @@ pub(crate) struct LayoutCache {
     math: RefCell<MathCache>,
     mermaid: RefCell<MermaidCache>,
     images: RefCell<LayoutImageCache>,
+    /// 上一代本地图片解码（宽度/缩放 reset 时移入）：拖拽窗口期间两级查找复用，
+    /// 避免逐帧磁盘重读重解码；最多两代，内存仍有界（审计 27·8）。
+    previous_images: RefCell<LayoutImageCache>,
     remote: RefCell<LayoutRemoteCache>,
     remote_wanted: RefCell<Vec<(String, u32)>>,
     base_path: Option<PathBuf>,
@@ -297,6 +46,7 @@ impl Default for LayoutCache {
             math: RefCell::new(MathCache::default()),
             mermaid: RefCell::new(MermaidCache::default()),
             images: RefCell::new(HashMap::new()),
+            previous_images: RefCell::new(HashMap::new()),
             remote: RefCell::new(HashMap::new()),
             remote_wanted: RefCell::new(Vec::new()),
             base_path: None,
@@ -316,7 +66,9 @@ impl LayoutCache {
     pub(crate) fn set_base_path(&mut self, base: Option<PathBuf>) {
         if self.base_path != base {
             self.base_path = base;
+            // 路径基准变了：两代解码都指向旧文档目录，全部作废。
             self.images.borrow_mut().clear();
+            self.previous_images.borrow_mut().clear();
             self.core.clear();
         }
     }
@@ -347,11 +99,16 @@ impl LayoutCache {
 
     /// 丢弃与当前宽度/缩放绑定的缓存（核心块、公式/图表布局、本地图片解码）。
     /// 远端图片按 URL 复用且不随宽度增长，保留。
+    ///
+    /// 本地图片解码保留最近一代（审计 27·8）：解码（磁盘读 + 解码）是最贵的
+    /// 一步，不必随宽度作废——当前代移入 `previous_images` 供两级查找复用；
+    /// 位图清晰度不再提升（见 `load_image`）时才换代重解码，最多两代。
     fn reset_layout_caches(&mut self) {
         self.core.clear();
         *self.math.borrow_mut() = MathCache::default();
         *self.mermaid.borrow_mut() = MermaidCache::default();
-        self.images.borrow_mut().clear();
+        let current = std::mem::take(&mut *self.images.borrow_mut());
+        *self.previous_images.borrow_mut() = current;
         #[cfg(test)]
         {
             self.width_clears += 1;
@@ -372,6 +129,7 @@ impl LayoutCache {
     }
 
     /// 带覆盖层交互状态（悬停/复制/折行/frontmatter 展开）的整篇排版。
+    #[cfg(test)]
     pub(crate) fn layout_with_ui(
         &mut self,
         doc: &aimio_richtext::RichDoc,
@@ -385,6 +143,7 @@ impl LayoutCache {
     }
 
     /// 窗口化排版：视口（含上下余量）外的未命中块用估算高度占位，进入视口再实排。
+    #[cfg(test)]
     pub(crate) fn layout_windowed(
         &mut self,
         doc: &aimio_richtext::RichDoc,
@@ -437,6 +196,7 @@ impl LayoutCache {
             math,
             mermaid,
             images,
+            previous_images,
             remote,
             remote_wanted,
             base_path,
@@ -454,6 +214,7 @@ impl LayoutCache {
             math,
             mermaid,
             images,
+            previous: previous_images,
             remote,
         };
         let env = LayoutEnv {
@@ -519,5 +280,69 @@ mod tests {
         );
         let _ = cache.layout(&doc, &style, &fonts, 401.0, options);
         assert_eq!(cache.last_misses, 0);
+    }
+
+    /// 审计 27·8：宽度 reset 把本地图片解码移入上一代并按需复用——宽度变小时
+    /// 上一代位图清晰度已满足新上限，同一 `Rc` 直接跨代搬移，不再磁盘重读重解码。
+    #[test]
+    fn width_reset_keeps_previous_generation_of_local_image_decodes() {
+        let doc = import("![](assets/brand/aimio-md.png)\n").unwrap();
+        let fonts = cpui::FontSystem::new(&crate::preview::fonts::document_fonts()).expect("fonts");
+        let style = ReadingStyle::new(false, 16, 1.625);
+        let options = DisplayOptions::default();
+        let mut cache = LayoutCache::default();
+        let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf();
+        cache.set_base_path(Some(base));
+        let first = cache.layout(&doc, &style, &fonts, 400.0, options);
+        assert!(
+            first.blocks[0]
+                .items
+                .iter()
+                .any(|item| matches!(item, crate::md_base::types::Item::Image { .. })),
+            "local image decodes on first layout"
+        );
+        assert!(
+            !cache.images.borrow().is_empty(),
+            "current generation has the decode"
+        );
+
+        let image_content = |laid: &LaidDoc| -> std::rc::Rc<ImageContent> {
+            laid.blocks[0]
+                .items
+                .iter()
+                .find_map(|item| match item {
+                    crate::md_base::types::Item::Image { content, .. } => {
+                        content.downcast::<ImageContent>()
+                    }
+                    _ => None,
+                })
+                .expect("image item")
+        };
+        let first_content = image_content(&first);
+
+        // 宽度变化触发 reset：解码移入上一代；本帧从上一代搬回，不重新解码
+        let second = cache.layout(&doc, &style, &fonts, 380.0, options);
+        assert_eq!(
+            cache.width_clears, 1,
+            "width change still resets layout caches"
+        );
+        assert!(
+            !cache.previous_images.borrow().is_empty(),
+            "decode survives the reset as the previous generation"
+        );
+        assert!(
+            !cache.images.borrow().is_empty(),
+            "carried decode fills the current generation"
+        );
+        let second_content = image_content(&second);
+        assert!(
+            std::rc::Rc::ptr_eq(&first_content, &second_content),
+            "width change must not re-decode local images (audit 27·8)"
+        );
+
+        // base_path 变化：两代全部作废（url 解析目标变了，旧解码不可复用）
+        cache.set_base_path(None);
+        assert!(cache.images.borrow().is_empty());
+        assert!(cache.previous_images.borrow().is_empty());
     }
 }

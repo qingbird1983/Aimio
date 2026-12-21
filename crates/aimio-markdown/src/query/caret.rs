@@ -4,7 +4,7 @@
 
 use crate::document::{Block, BlockKind, DocPos, DocSelection, PlacePath, RichDoc};
 use crate::ports::TextEngine;
-use crate::scene::{Point, Rect};
+use crate::scene::Point;
 use crate::typeset::inline::InlineLine;
 use crate::typeset::inline_query as iq;
 use crate::typeset::text::TextEngineExt;
@@ -384,82 +384,96 @@ pub fn move_vertical(
     let current_top = top + line.top;
     let current_x = caret_rect(doc, engine, pos)?.x;
     let x = preferred_x.unwrap_or(current_x);
-
-    struct Candidate<'a> {
-        block: &'a LaidBlock,
-        line: &'a crate::typeset::types::LaidLine,
-        abs_top: f32,
-        left: f32,
-        right: f32,
-    }
     let measure = |font, s: &str| engine.width(font, s);
-    let mut rows: Vec<Candidate<'_>> = Vec::new();
-    for (bi, block) in doc.blocks.iter().enumerate() {
-        let Some(btop) = doc.tops.get(bi).copied() else {
-            continue;
-        };
-        for line in &block.lines {
-            let width = crate::typeset::inline::measure_range(
-                &measure,
-                &block.spans,
-                &block.text,
-                line.range.clone(),
-            );
-            rows.push(Candidate {
-                block,
-                line,
-                abs_top: btop + line.top,
-                left: line.left,
-                right: line.left + width,
-            });
+
+    // 行 top 沿（块序, 行序）单调递增（正常流，tops 为前缀和）：
+    // 从当前行向目标方向顺序推进，只测量途经的下一个 top 组；
+    // 审计 27·10：此前每次按键全量收集所有实排行并排序（O(n) 测量 × n log n）。
+    let row_span = |bi: usize, li: usize| -> Option<(f32, f32, f32)> {
+        let b = doc.blocks.get(bi)?;
+        let l = b.lines.get(li)?;
+        let btop = doc.tops.get(bi).copied()?;
+        let width =
+            crate::typeset::inline::measure_range(&measure, &b.spans, &b.text, l.range.clone());
+        Some((btop + l.top, l.left, l.left + width))
+    };
+    // 扁平行游标：next() 沿方向给出下一行的 (块索引, 行索引)。
+    struct Rows<'a> {
+        doc: &'a LaidDoc,
+        bi: usize,
+        li: isize,
+        down: bool,
+    }
+    impl Iterator for Rows<'_> {
+        type Item = (usize, usize);
+        fn next(&mut self) -> Option<(usize, usize)> {
+            loop {
+                if self.li >= 0 && (self.li as usize) < self.doc.blocks.get(self.bi)?.lines.len() {
+                    let out = (self.bi, self.li as usize);
+                    self.li += if self.down { 1 } else { -1 };
+                    return Some(out);
+                }
+                // 越过块边界：向下进下一块首行，向上退上一块末行。
+                if self.down {
+                    self.bi += 1;
+                    self.li = 0;
+                } else {
+                    self.bi = self.bi.checked_sub(1)?;
+                    self.li = self.doc.blocks.get(self.bi)?.lines.len() as isize - 1;
+                }
+                if self.li < 0 {
+                    // 上一块没有行（不应出现，防御）
+                    continue;
+                }
+            }
         }
     }
-    rows.sort_by(|a, b| a.abs_top.total_cmp(&b.abs_top));
+    let mut cursor = Rows {
+        doc,
+        bi: index,
+        li: line_index as isize + if down { 1 } else { -1 },
+        down,
+    };
     let mut search_top = current_top;
     loop {
-        let next_top = if down {
-            rows.iter()
-                .map(|row| row.abs_top)
-                .filter(|top| *top > search_top + 0.5)
-                .fold(f32::INFINITY, f32::min)
-        } else {
-            rows.iter()
-                .map(|row| row.abs_top)
-                .filter(|top| *top < search_top - 0.5)
-                .fold(f32::NEG_INFINITY, f32::max)
-        };
-        if !next_top.is_finite() {
-            return None;
+        let mut group_top: Option<f32> = None;
+        let mut group: Vec<(f32, usize, usize)> = Vec::new();
+        for (bi, li) in cursor.by_ref() {
+            let Some((abs_top, left, right)) = row_span(bi, li) else {
+                continue;
+            };
+            let crossed = if down {
+                abs_top > search_top + 0.5
+            } else {
+                abs_top < search_top - 0.5
+            };
+            if !crossed {
+                continue;
+            }
+            match group_top {
+                None => group_top = Some(abs_top),
+                Some(t) if (abs_top - t).abs() <= 0.5 => {}
+                Some(_) => break, // 离开同 top 组
+            }
+            let distance = if x < left {
+                left - x
+            } else if x > right {
+                x - right
+            } else {
+                0.0
+            };
+            group.push((distance, bi, li));
         }
-        search_top = next_top;
-        let mut group: Vec<(f32, &Candidate<'_>)> = rows
-            .iter()
-            .filter(|row| (row.abs_top - next_top).abs() <= 0.5)
-            .map(|row| {
-                let distance = if x < row.left {
-                    row.left - x
-                } else if x > row.right {
-                    x - row.right
-                } else {
-                    0.0
-                };
-                (distance, row)
-            })
-            .collect();
+        search_top = group_top?;
         group.sort_by(|a, b| a.0.total_cmp(&b.0));
-        for (_, row) in group {
-            if let Some(target) =
-                candidate_at_x(row.block, &row.line.range, x - row.left, engine, rich)
-            {
+        for &(_, bi, li) in &group {
+            let b = &doc.blocks[bi];
+            let l = &b.lines[li];
+            if let Some(target) = candidate_at_x(b, &l.range, x - l.left, engine, rich) {
                 return Some((target, x));
             }
         }
     }
-}
-
-/// 光标在当前内容坐标中的矩形（供覆盖层/IME 使用；空文档返回 `None`）。
-pub fn caret_box(doc: &LaidDoc, engine: &dyn TextEngine, pos: &DocPos) -> Option<Rect> {
-    caret_rect(doc, engine, pos)
 }
 
 /// 点在只读/空白处时返回 `Ok(None)`，可编辑时返回规范化光标位置。

@@ -266,6 +266,16 @@ impl LayoutCache {
                             after,
                         },
                     );
+                    // 实排高度回写估算表：估算被逐出后不再从固定占位重新起步，
+                    // 避免每次重宽/媒体注入后滚动高度反复跳变（审计 27·3）
+                    self.estimates.insert(
+                        key,
+                        EstimateEntry {
+                            height: laid.height,
+                            before,
+                            after,
+                        },
+                    );
                     used.insert(key);
                     laid
                 }
@@ -277,6 +287,14 @@ impl LayoutCache {
                     key,
                     CachedBlock {
                         laid: Rc::clone(&laid),
+                        before,
+                        after,
+                    },
+                );
+                self.estimates.insert(
+                    key,
+                    EstimateEntry {
+                        height: laid.height,
                         before,
                         after,
                     },

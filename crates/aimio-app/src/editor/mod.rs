@@ -31,5 +31,7 @@ impl App {
         self.source_editor.invalidate(&self.editor);
         self.rich_editor.clear();
         self.dirty = self.editor != self.saved_text;
+        // 防抖代次信号（审计 27·14）。
+        self.editor_mutated = true;
     }
 }

@@ -141,7 +141,6 @@ fn text_atom_style(
 #[allow(clippy::too_many_arguments)]
 fn object_atom_style(
     atom: &FlatInline,
-    label: &str,
     internal_link: Option<String>,
     mono: bool,
     link_color: bool,
@@ -156,7 +155,6 @@ fn object_atom_style(
     let typo = &style.typo;
     let colors = style.colors;
     let z = size / 16.0;
-    let _ = label;
     let kbd = atom.kbd;
     let sub = atom.sub && !atom.sup;
     let sup = atom.sup;
@@ -303,8 +301,8 @@ pub(super) fn build_spans(
             FlatNode::Math(tex) => {
                 let label = tex.clone();
                 let style_span = object_atom_style(
-                    atom, &label, None, true, false, true, false, base_font, size, base_color,
-                    style, strike_all,
+                    atom, None, true, false, true, false, base_font, size, base_color, style,
+                    strike_all,
                 );
                 let start = text.len();
                 text.push_str(&label);
@@ -335,7 +333,6 @@ pub(super) fn build_spans(
                 };
                 let style_span = object_atom_style(
                     atom,
-                    &label,
                     internal_link,
                     false,
                     !unresolved,
@@ -368,7 +365,6 @@ pub(super) fn build_spans(
                 };
                 let style_span = object_atom_style(
                     atom,
-                    &display,
                     internal_link,
                     false,
                     number.is_some(),

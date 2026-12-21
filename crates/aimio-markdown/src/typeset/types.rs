@@ -410,15 +410,6 @@ pub struct LaidDoc {
     pub key: DisplayKey,
 }
 
-impl LaidDoc {
-    /// 第 `index` 块在内容坐标中的矩形（宽 = 排版宽度）。
-    pub fn block_rect(&self, index: usize) -> Option<Rect> {
-        let block = self.blocks.get(index)?;
-        let top = *self.tops.get(index)?;
-        Some(Rect::new(0.0, top, self.key.width, block.height))
-    }
-}
-
 /// 命中结果：块序、块内字节偏移与模型位置。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hit {

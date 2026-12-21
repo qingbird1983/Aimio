@@ -97,14 +97,28 @@ fn escape_alt(text: &str) -> String {
     out
 }
 
+/// 剪贴板可读串的图片/链接 url 定界（与导出 `write_link_dest` 同口径，
+/// 审计 27·20）：含空格/括号时包 `<>`，否则粘贴解析会断在空白处。
+fn readable_dest(url: &str) -> String {
+    if url
+        .chars()
+        .any(|ch| matches!(ch, ' ' | '(' | ')' | '<' | '>'))
+    {
+        format!("<{}>", url.replace('<', "\\<").replace('>', "\\>"))
+    } else {
+        url.to_owned()
+    }
+}
+
 fn object_readable(object: &InlineObject) -> String {
     match object {
         InlineObject::Math(tex) => format!("${tex}$"),
         InlineObject::Image { url, alt, title } => {
             let alt = escape_alt(alt);
+            let dest = readable_dest(url);
             match title.as_deref().filter(|title| !title.is_empty()) {
-                Some(title) => format!("![{alt}]({url} \"{}\")", title.replace('"', "\\\"")),
-                None => format!("![{alt}]({url})"),
+                Some(title) => format!("![{alt}]({dest} \"{}\")", title.replace('"', "\\\"")),
+                None => format!("![{alt}]({dest})"),
             }
         }
         InlineObject::ImageRef {

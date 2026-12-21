@@ -217,6 +217,8 @@ pub fn build(
                         continue;
                     }
                     let baseline = top + *baseline_y;
+                    // 余量 24/48px 为固定值（审计 27·20）：按当前字号规格无症状；
+                    // 字号上限放宽时须随字号缩放，否则成难排查的裁切 bug。
                     if baseline + 24.0 < viewport.0 || baseline - 48.0 > viewport.1 {
                         continue;
                     }
@@ -292,12 +294,17 @@ pub fn build(
                     }
                     let asset = media_asset(&mut scene.assets, content);
                     let abs = abs_rect(*rect, top);
-                    scene.ops.push(DrawOp::Image(ImageOp {
-                        rect: abs,
-                        asset,
-                        radius: *radius,
-                        clip: None,
-                    }));
+                    // rect 级视口剔除（审计 27·9）：高图片流块只要一角在余量内，
+                    // 视口外的图不再逐帧入队 DrawOp（cpui absolute 元素）；
+                    // a11y/命中保留，与 Math/Mermaid 口径一致。
+                    if !rect_culled(abs.y, abs.height, viewport) {
+                        scene.ops.push(DrawOp::Image(ImageOp {
+                            rect: abs,
+                            asset,
+                            radius: *radius,
+                            clip: None,
+                        }));
+                    }
                     let a11y = scene.a11y.len();
                     scene.a11y.push(A11yNode {
                         role: A11yRole::Image,

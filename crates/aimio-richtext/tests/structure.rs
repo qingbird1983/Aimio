@@ -145,12 +145,19 @@ fn split_at_heading_end_and_document_end_creates_paragraph() {
     assert!(editor.doc.blocks.is_empty());
     roundtrip(&editor.doc, "empty doc split");
 
-    // 非空段段首仍拒绝拆分（只能从段尾/中间拆）。
+    // 非空段段首拆分 = 上方插空段（审计 27·16）：空段落 + 原段，光标落空段首。
     let doc = import("Alpha\n").unwrap();
+    let head = split_block(&doc, &text_pos(&doc, 0, 0)).unwrap();
     assert!(matches!(
-        split_block(&doc, &text_pos(&doc, 0, 0)),
-        Err(EditError::InvalidRange(_))
+        head.doc_after.blocks[0].kind,
+        BlockKind::Paragraph
     ));
+    assert!(head.doc_after.blocks[0].text.is_empty());
+    assert_eq!(
+        head.selection_after.caret.block,
+        head.doc_after.blocks[0].id
+    );
+    roundtrip(&head.doc_after, "head split inserts blank above");
 }
 
 #[test]

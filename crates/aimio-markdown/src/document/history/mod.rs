@@ -207,17 +207,21 @@ pub struct RichEditor {
     pub history: History,
     /// 空选区格式命令待定样式（只含 5 个文本样式位；不进撤销快照）。
     pub pending_marks: Option<Marks>,
+    /// 当前 `doc` 的语义哈希：apply 用它 O(1) 判定 plan 是否改变文档（审计 27·11）。
+    doc_hash: u64,
     revision: u64,
 }
 
 impl RichEditor {
     pub fn new(doc: RichDoc) -> Self {
         let selection = DocSelection::caret(doc.start_pos());
+        let doc_hash = doc.semantic_hash();
         Self {
             doc,
             selection,
             history: History::new(),
             pending_marks: None,
+            doc_hash,
             revision: 0,
         }
     }
@@ -230,6 +234,7 @@ impl RichEditor {
     pub fn reload(&mut self, source: &str) -> Result<(), ParseError> {
         let doc = import(source)?;
         self.selection = DocSelection::caret(doc.start_pos());
+        self.doc_hash = doc.semantic_hash();
         self.doc = doc;
         self.history.clear();
         self.pending_marks = None;
@@ -245,11 +250,14 @@ impl RichEditor {
     /// 统一 apply：记录历史并切换到规划结果。
     pub fn apply(&mut self, plan: EditPlan) {
         self.revision = self.revision.wrapping_add(1);
-        let changed = plan.doc_after != self.doc;
+        // 哈希不同必变化（常态路径 O(1)）；哈希相同再深比较兜哈希冲突
+        // （审计 27·11：此前每次按键全文档深比较）。
+        let changed = plan.doc_hash != self.doc_hash || plan.doc_after != self.doc;
         if changed {
             self.history
                 .record(&self.doc, &self.selection, &plan.selection_after, plan.kind);
             self.doc = plan.doc_after;
+            self.doc_hash = plan.doc_hash;
         }
         self.selection = plan.selection_after;
         if !matches!(
@@ -549,6 +557,7 @@ impl RichEditor {
         if changed {
             self.pending_marks = None;
             self.revision = self.revision.wrapping_add(1);
+            self.doc_hash = self.doc.semantic_hash();
         }
         changed
     }
@@ -558,6 +567,7 @@ impl RichEditor {
         if changed {
             self.pending_marks = None;
             self.revision = self.revision.wrapping_add(1);
+            self.doc_hash = self.doc.semantic_hash();
         }
         changed
     }

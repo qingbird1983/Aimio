@@ -317,6 +317,11 @@ fn inline_image_and_math_objects_edit_and_roundtrip() {
         set_inline_math(&doc, &math_pos, "a\nb"),
         Err(EditError::Unsupported(_))
     ));
+    // 裸 `$` 拒绝（审计 27·5）：写入后破坏 `$...$` 定界
+    assert!(matches!(
+        set_inline_math(&doc, &math_pos, "a$b"),
+        Err(EditError::InvalidText(_))
+    ));
     assert!(matches!(
         set_inline_math(
             &doc,
@@ -349,6 +354,11 @@ fn code_language_edit_updates_fence_and_rejects_non_code() {
     roundtrip(&editor.doc, "clear code language");
     assert!(editor.undo());
     assert!(editor.export().starts_with("```python\n"));
+    // 语言含反引号拒绝（审计 27·5）：写入后破坏代码围栏闭合
+    assert!(matches!(
+        editor.set_code_language(code_id, Some("py`thon")),
+        Err(EditError::InvalidText(_))
+    ));
 
     let doc = import("Tail\n").unwrap();
     let sel = DocSelection::caret(doc.start_pos());

@@ -317,28 +317,25 @@ pub fn looks_structured_markdown(text: &str) -> bool {
 }
 
 fn parse_tsv_rows(text: &str) -> Option<Vec<Vec<String>>> {
+    // 与判定同源（审计 27·6）：只接受列数一致的纯 TSV 网格；否则走 Markdown
+    // 粘贴路径，避免「标题行 + ragged TSV」整段误变表格。
+    if !is_tsv_grid(text) {
+        return None;
+    }
     let normalized = normalize_text(text);
     let trimmed = normalized.trim_end_matches('\n');
-    if trimmed.is_empty() {
-        return None;
-    }
-    let lines: Vec<&str> = trimmed.split('\n').collect();
-    if lines.len() < 2 {
-        return None;
-    }
-    let mut has_tab = false;
-    let mut rows: Vec<Vec<String>> = Vec::with_capacity(lines.len());
-    for line in lines {
-        let line = line.strip_suffix('\r').unwrap_or(line);
-        if line.contains('\t') {
-            has_tab = true;
-        }
-        rows.push(line.split('\t').map(str::to_owned).collect());
-    }
-    if !has_tab || rows.iter().all(|row| row.len() < 2) {
-        return None;
-    }
-    Some(rows)
+    Some(
+        trimmed
+            .split('\n')
+            .map(|line| {
+                line.strip_suffix('\r')
+                    .unwrap_or(line)
+                    .split('\t')
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .collect(),
+    )
 }
 
 fn cell_rich(text: String) -> RichText {
@@ -499,11 +496,11 @@ pub fn paste_markdown(
         let blank_paragraph = matches!(work.blocks[top_index].kind, BlockKind::Paragraph)
             && work.blocks[top_index].text.text.is_empty()
             && work.blocks[top_index].children.is_empty();
-        if blank_paragraph && selection.is_empty() {
+        if blank_paragraph {
+            // 空段占位替换（空选区直接落，选区删除后落点同在此段）：替换该段。
+            // 空段与任意邻居接壤：粘贴产物可能首/尾是列表（审计 27·12）。
             work.blocks.splice(top_index..=top_index, parsed_blocks);
-        } else if blank_paragraph {
-            // 选区删除后落在空段落：同样替换该占位段。
-            work.blocks.splice(top_index..=top_index, parsed_blocks);
+            crate::document::mutation::merge_adjacent_lists(&mut work.blocks);
         } else {
             let tail = {
                 let current = &mut work.blocks[top_index];

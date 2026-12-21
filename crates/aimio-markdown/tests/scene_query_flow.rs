@@ -103,7 +103,7 @@ fn style() -> RenderStyle {
     RenderStyle::new(false, 16, 1.625, Color::hex(0x1f2329))
 }
 
-fn env<'a>(style: &'a RenderStyle, media: &'a MockMedia, width: f32) -> LayoutEnv<'a> {
+fn env<'a>(style: &'a RenderStyle, media: &'a impl MediaProvider, width: f32) -> LayoutEnv<'a> {
     LayoutEnv {
         style,
         text: &MockText,
@@ -307,7 +307,7 @@ fn query_maps_caret_selection_model_word_and_leaf_ranges() {
     );
     let rects = query::selection_rects(&laid, &MockText, &selection);
     assert!(!rects.is_empty());
-    let text_rects = query::text_selection_rects(&laid, &MockText, (title, 0), (title, 6));
+    let text_rects = query::text_selection_rects(&laid, &MockText, (title, 0), (title, 6), None);
     assert_eq!(text_rects, rects);
     let copied = query::selection_text(&laid, (title, 0), (title, 6));
     assert_eq!(copied, "Hello ");
@@ -404,4 +404,122 @@ fn query_outline_jump_and_interactive_block() {
         query::interactive_block_at(&laid, &rich, Point::new(20.0, 2.0), 480.0),
         None
     );
+}
+
+/// 审计 27·4：全选/跨屏选区矩形按视口过滤下推——视口外行不再逐行测量，
+/// 只保留视口内行（含行盒与视口相交的容差边界）。
+#[test]
+fn text_selection_rects_skip_out_of_viewport_measurement() {
+    let mut markdown = String::new();
+    for index in 0..60 {
+        markdown.push_str(&format!("Paragraph {index} selectable text.\n\n"));
+    }
+    let doc = import(&markdown).expect("import");
+    let style = style();
+    let media = MockMedia;
+    let laid =
+        LayoutCache::default().layout(&doc, &env(&style, &media, 400.0), None, &UiState::default());
+    let first = doc.blocks[0].id;
+    let last = doc.blocks[59].id;
+    let last_len = laid.blocks[59].text.len();
+    let all = query::text_selection_rects(&laid, &MockText, (first, 0), (last, last_len), None);
+    let windowed = query::text_selection_rects(
+        &laid,
+        &MockText,
+        (first, 0),
+        (last, last_len),
+        Some((0.0, 300.0)),
+    );
+    assert!(
+        all.len() > windowed.len(),
+        "viewport filter drops off-screen lines: all={} windowed={}",
+        all.len(),
+        windowed.len()
+    );
+    assert!(!windowed.is_empty());
+    assert!(
+        windowed
+            .iter()
+            .all(|r| r.y + r.height >= 0.0 && r.y <= 300.0)
+    );
+}
+
+/// 高图媒体（200×4000）：构造数千 px 高的图片流块验证 rect 级剔除。
+struct TallMedia;
+
+impl MediaProvider for TallMedia {
+    fn load_image(&self, request: &ImageRequest<'_>) -> Option<ImageAsset> {
+        (!request.url.is_empty()).then(|| ImageAsset {
+            handle: MediaHandle::new(Rc::new(IMAGE_MARKER)),
+            width: 200.0,
+            height: 4000.0,
+        })
+    }
+
+    fn image_error(&self, _request: &ImageRequest<'_>) -> Option<String> {
+        None
+    }
+
+    fn layout_math(
+        &self,
+        _source: &str,
+        _display: bool,
+        _size: f32,
+        _color: Color,
+    ) -> Option<MathAsset> {
+        None
+    }
+
+    fn layout_mermaid(
+        &self,
+        _source: &str,
+        _width: f32,
+        _background: Color,
+        _dark: bool,
+    ) -> Result<DiagramAsset, String> {
+        Err("diagrams disabled".into())
+    }
+}
+
+/// 审计 27·9：高图片流块内视口外的图片不再逐帧入队 `DrawOp::Image`，
+/// 无障碍与命中区域保留全部图片（与 Math/Mermaid 剔除口径一致）。
+#[test]
+fn image_draw_ops_are_rect_culled_to_viewport() {
+    let doc =
+        import("<img src=\"a.png\"><img src=\"b.png\"><img src=\"c.png\"><img src=\"d.png\">\n")
+            .expect("import");
+    let style = style();
+    let media = TallMedia;
+    // 200px 宽 × 4000px 高的图两两排流 → 块高约 8000px
+    let laid =
+        LayoutCache::default().layout(&doc, &env(&style, &media, 520.0), None, &UiState::default());
+    assert!(
+        laid.blocks[0].height > 4000.0,
+        "tall image flow block: {}",
+        laid.blocks[0].height
+    );
+    let scene =
+        aimio_markdown::scene::build(&laid, (0.0, 400.0), &UiState::default(), &KeyLocalizer);
+
+    let draws = scene
+        .ops
+        .iter()
+        .filter(|op| matches!(op, DrawOp::Image(_)))
+        .count();
+    assert!(
+        (1..4).contains(&draws),
+        "only the visible row is drawn: {draws}"
+    );
+    let a11y_images = scene
+        .a11y
+        .iter()
+        .filter(|node| node.role == A11yRole::Image)
+        .count();
+    assert_eq!(a11y_images, 4, "a11y keeps every image");
+    let lightbox_hits = scene
+        .hits
+        .iter()
+        .filter(|hit| matches!(hit.payload, HitPayload::ImageLightbox { .. }))
+        .count();
+    assert_eq!(lightbox_hits, 4, "hit regions keep every image");
 }

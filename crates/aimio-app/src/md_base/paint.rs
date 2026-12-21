@@ -19,7 +19,7 @@ use crate::preview::md_image::ImageContent;
 use crate::preview::md_image::gif::GifPlayer;
 use crate::preview::mermaid::DiagramLayout;
 
-use super::cache::cpui_font;
+use super::adapters::cpui_font;
 
 /// app 绘制适配配置（画布尺寸、内容原点偏移、阴影缩放、静态模式与 GIF 播放器）。
 pub(crate) struct PaintConfig<'a> {

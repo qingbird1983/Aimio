@@ -50,6 +50,9 @@ pub struct EditPlan {
     pub patches: Vec<SourcePatch>,
     pub selection_after: DocSelection,
     pub doc_after: RichDoc,
+    /// `doc_after` 的语义哈希：apply 用它 O(1) 判定「文档是否变化」，
+    /// 免去每次按键全文档深比较（审计 27·11；哈希相同才回退深比较兜冲突）。
+    pub(crate) doc_hash: u64,
 }
 
 /// 编辑拒绝原因（事务失败时文档保持不变）。
@@ -262,6 +265,7 @@ pub(crate) fn finish_plan(
     }
     validate_selection_after(&work, &selection_after)?;
     Ok(EditPlan {
+        doc_hash: work.semantic_hash(),
         kind,
         patches,
         selection_after,
@@ -318,6 +322,19 @@ pub fn delete_selection(
     finish_plan(doc, work, kind, DocSelection::caret(caret))
 }
 
+/// 空文档回车/拆分的共享建段：两个空段落（占位、无投影），返回 (首段, 次段)。
+pub(crate) fn empty_doc_two_paragraphs(work: &mut RichDoc) -> (BlockId, BlockId) {
+    let first = work.alloc_id();
+    let mut first_block = Block::new(BlockKind::Paragraph, RichText::default(), Vec::new());
+    first_block.id = first;
+    let second = work.alloc_id();
+    let mut second_block = Block::new(BlockKind::Paragraph, RichText::default(), Vec::new());
+    second_block.id = second;
+    work.blocks.push(first_block);
+    work.blocks.push(second_block);
+    (first, second)
+}
+
 /// 在段落/标题块内部或段尾拆分（`at.offset` 须在文本中间或段尾；空段允许 0）；
 /// 新块同级插在其后（标题拆出的新块/段尾新块恒为段落）。
 pub fn split_block(doc: &RichDoc, at: &DocPos) -> Result<EditPlan, EditError> {
@@ -329,14 +346,7 @@ pub fn split_block(doc: &RichDoc, at: &DocPos) -> Result<EditPlan, EditError> {
         }
         // 空文档虚拟空段回车：建两个空段落（占位、无投影），光标落第二段。
         let mut work = doc.clone();
-        let first = work.alloc_id();
-        let mut first_block = Block::new(BlockKind::Paragraph, RichText::default(), Vec::new());
-        first_block.id = first;
-        let second = work.alloc_id();
-        let mut second_block = Block::new(BlockKind::Paragraph, RichText::default(), Vec::new());
-        second_block.id = second;
-        work.blocks.push(first_block);
-        work.blocks.push(second_block);
+        let (_, second) = empty_doc_two_paragraphs(&mut work);
         return finish_plan(
             doc,
             work,
@@ -367,7 +377,29 @@ pub(crate) fn split_block_in_work(work: &mut RichDoc, at: &DocPos) -> Result<Doc
         ));
     }
     let len = work.text_at(at).map(|text| text.text.len()).unwrap_or(0);
-    if at.offset > len || (len > 0 && at.offset == 0) {
+    if at.offset > len {
+        return Err(EditError::InvalidRange(
+            "split offset must lie inside or at the end of a non-empty text block".into(),
+        ));
+    }
+    if len > 0 && at.offset == 0 {
+        // 顶层段首拆分 = 上方插空段、光标落空段首（审计 27·16，与通用编辑器
+        // 一致——此前「按了没反应」的观感等同数据丢失类故障）；嵌套路径维持
+        // 拒绝（列表/引用内的段首回车由各自专项处理）。
+        if at.path == PlacePath::Text {
+            let top_index = work
+                .top_index(at.block)
+                .ok_or_else(|| EditError::InvalidPosition("split target missing".into()))?;
+            let new_id = work.alloc_id();
+            let mut blank = Block::new(BlockKind::Paragraph, RichText::default(), Vec::new());
+            blank.id = new_id;
+            work.blocks.insert(top_index, blank);
+            return Ok(DocPos {
+                block: new_id,
+                path: PlacePath::Text,
+                offset: 0,
+            });
+        }
         return Err(EditError::InvalidRange(
             "split offset must lie inside or at the end of a non-empty text block".into(),
         ));

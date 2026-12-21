@@ -113,6 +113,11 @@ pub fn set_link(
             ));
         }
     }
+    if url.is_some_and(|value| invalid_link_field(value.trim())) {
+        return Err(EditError::InvalidText(
+            "link url contains invalid characters".into(),
+        ));
+    }
     let target = url
         .map(str::trim)
         .filter(|url| !url.is_empty())
@@ -167,6 +172,12 @@ fn invalid_link_text(text: &str) -> bool {
     text.contains('\n') || text.contains('\r') || text.contains(OBJECT_CHAR)
 }
 
+/// 链接 url/title 拒绝换行（审计 27·5）：原样写出会在投影中制造真实换行，
+/// 重解析断链且 roundtrip 兜底失效；与 `invalid_link_text` 对文本侧的校验对称。
+fn invalid_link_field(value: &str) -> bool {
+    value.contains('\n') || value.contains('\r')
+}
+
 /// 链接编辑统一入口（非空选区 / 光标在链接内 / 光标处新建链接）。
 pub fn apply_link(
     doc: &RichDoc,
@@ -175,6 +186,16 @@ pub fn apply_link(
     url: Option<&str>,
     title: Option<&str>,
 ) -> Result<EditPlan, EditError> {
+    if url.is_some_and(|value| invalid_link_field(value.trim())) {
+        return Err(EditError::InvalidText(
+            "link url contains invalid characters".into(),
+        ));
+    }
+    if title.is_some_and(|value| invalid_link_field(value.trim())) {
+        return Err(EditError::InvalidText(
+            "link title contains invalid characters".into(),
+        ));
+    }
     let url_owned = url
         .map(str::trim)
         .filter(|value| !value.is_empty())

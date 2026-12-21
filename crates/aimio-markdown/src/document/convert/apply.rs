@@ -191,6 +191,8 @@ pub fn set_block_kind_with(
         }
     }
     work.blocks.splice(start_top..=end_top, out);
+    // 转换产物与相邻同类列表合并：Markdown 无法表达相邻列表边界（审计 27·12）。
+    crate::document::mutation::merge_adjacent_lists(&mut work.blocks);
     let selection_after = map_caret_after_convert(&work, start_top, desired_offset);
     finish_plan(doc, work, EditKind::Structure, selection_after)
 }

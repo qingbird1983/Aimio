@@ -209,6 +209,9 @@ fn delete_cross_leaf(
     }
 
     // 叶阶段：起始叶截断、末尾叶删前缀、中段叶清空；可合并时把末尾叶后缀并入起始叶。
+    // 与 `flow/backspace.rs::merge_into_previous_item` 的单步并块规则是两份实现
+    // （选区删除 vs 段首退格），行为靠约定同步；两边任何一侧改动须互相核对，
+    // 回归由 fuzz（backspace 算子 + 每步 roundtrip）与门面跨块删除测试把守。
     if let Some(text) = work.text_at_mut(end) {
         text.delete_range(0..end.offset);
     }
@@ -452,4 +455,32 @@ pub(crate) fn insert_text_in_work(
         offset: caret.offset + text.len(),
         ..caret
     })
+}
+
+/// 合并相邻同类顶层列表块（审计 27·12 fuzz 发现）。
+///
+/// Markdown 无法表达相邻列表的边界（空行 + 任意缩进的项标记都会被重解析
+/// 并回同一列表），「相邻两个顶层 List」是导出必失真的结构；任何编辑事务
+/// 产出列表块后都应调用本函数维持「可表达」不变量。有序列表按块 start
+/// 连续编号，合并后导出/重导入语义保持一致（不同 ordered 标记的相邻列表
+/// 是不同列表，重解析不会合并，保留原样）。
+pub(crate) fn merge_adjacent_lists(blocks: &mut Vec<Block>) {
+    loop {
+        let mut merged = false;
+        for index in 0..blocks.len().saturating_sub(1) {
+            let mergeable = match (&blocks[index].kind, &blocks[index + 1].kind) {
+                (BlockKind::List { ordered: a, .. }, BlockKind::List { ordered: b, .. }) => a == b,
+                _ => false,
+            };
+            if mergeable {
+                let mut next = blocks.remove(index + 1);
+                blocks[index].children.append(&mut next.children);
+                merged = true;
+                break;
+            }
+        }
+        if !merged {
+            break;
+        }
+    }
 }

@@ -32,9 +32,13 @@ pub(crate) struct RichEditorState {
     pub(crate) editor: Option<aimio_richtext::RichEditor>,
     /// 最近一次与 `App.editor` 同步时的投影文本（不一致 = 外部修改，重新导入清历史）。
     pub(crate) synced_text: String,
+    /// 无障碍值缓存（审计 27·13）：随 `synced_text` 变化才重建，编辑页每帧只
+    /// clone `Arc`（原子计数），不再每帧分配 + memcpy 最多 256KB 文本。
+    pub(crate) aria_value: std::sync::Arc<str>,
     /// 基座排版/媒体缓存（与阅读页同一 `md_base::LayoutCache`）。
     pub(crate) cache: crate::md_base::LayoutCache,
-    /// 最近一帧基座排版结果（覆盖层/输入/测试消费）。
+    /// 最近一帧基座排版结果（仅测试消费；生产路径每帧用局部 `laid`）。
+    #[cfg(test)]
     pub(crate) laid: Option<crate::md_base::LaidDoc>,
     pub(crate) col_x: f32,
     pub(crate) col_w: f32,
@@ -52,6 +56,20 @@ pub(crate) struct RichEditorState {
 }
 
 impl RichEditorState {
+    /// 重建无障碍值缓存（超限截断口径与原每帧计算一致；审计 27·13）。
+    pub(crate) fn rebuild_aria_value(&mut self) {
+        let text = self.synced_text.as_str();
+        self.aria_value = if text.len() <= 256 * 1024 {
+            text.into()
+        } else {
+            let mut end = 64 * 1024;
+            while end > 0 && !text.is_char_boundary(end) {
+                end -= 1;
+            }
+            text[..end].into()
+        };
+    }
+
     pub(crate) fn clear(&mut self) {
         *self = Self::default();
         self.scroll_reset = true;
@@ -197,9 +215,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         Some(editor) => query::outline_tops(&laid, &editor.doc),
         None => Vec::new(),
     };
-    if !outline_tops.is_empty() {
-        app.outline_tops = outline_tops.clone();
-    }
+    // 无条件写(审计 27·17):空大纲也要覆盖,避免上一篇文档的行位表残留。
+    // 落点先消费局部表再整体 move 进 app(免每帧克隆,审计 27·20);
+    // 后续大纲高亮改读 app.outline_tops。
     if let Some(index) = app.outline_target.take()
         && let Some(&(source_index, _)) = outline_tops.get(index)
         && let Some(block) = app
@@ -221,6 +239,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         app.outline_reveal = true;
         ui.request_repaint();
     }
+    app.outline_tops = outline_tops;
 
     let selection = app
         .rich_editor
@@ -233,18 +252,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let elapsed = ui.elapsed().as_millis();
     let caret_visible = elapsed % 1000 < 500;
     let label = aimio_i18n::t!("richtext-editor-label");
-    let aria_value = {
-        let text = app.rich_editor.synced_text.as_str();
-        if text.len() <= 256 * 1024 {
-            text.to_owned()
-        } else {
-            let mut end = 64 * 1024;
-            while end > 0 && !text.is_char_boundary(end) {
-                end -= 1;
-            }
-            text[..end].to_owned()
-        }
-    };
+    // 无障碍值走缓存（审计 27·13）：每帧只 clone Arc（原子计数），不再每帧
+    // 分配 + memcpy 最多 256KB 文本；缓存随 synced_text 变化重建。
+    let aria_value = std::sync::Arc::clone(&app.rich_editor.aria_value);
     let shadow = crate::preview::document_theme::to_cpui(
         aimio_markdown::render::colors::colors(style.colors.is_dark).image_shadow,
     );
@@ -270,7 +280,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                         .ime()
                         .aria_role(cpui::accesskit::Role::MultilineTextInput)
                         .aria_label(label)
-                        .aria_value(aria_value.as_str())
+                        .aria_value(&*aria_value)
                         .paint(|p| {
                             if let Some(selection) = selection.as_ref() {
                                 overlay::paint_selection(
@@ -326,17 +336,20 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         .unwrap_or_else(|| ui.window_size().1);
     app.rich_editor.view_offset = offset;
     app.rich_editor.view_h = view_h.max(1.0);
-    app.rich_editor.laid = Some(laid.clone());
+    #[cfg(test)]
+    {
+        app.rich_editor.laid = Some(laid.clone());
+    }
 
     input::handle_input(app, ui, &canvas, &scroll_resp, &laid, &fonts);
 
-    if app.outline_open && !outline_tops.is_empty() {
+    if app.outline_open && !app.outline_tops.is_empty() {
         let current_source = app.rich_editor.editor.as_ref().and_then(|editor| {
             let block = editor.selection.caret.block;
             editor.doc.blocks.iter().position(|b| b.id == block)
         });
         let active = current_source.and_then(|source| {
-            outline_tops
+            app.outline_tops
                 .iter()
                 .rposition(|&(source_index, _)| source_index <= source)
         });

@@ -262,9 +262,7 @@ pub fn tab(doc: &RichDoc, selection: &DocSelection, shift: bool) -> Result<EditP
         let item_path = &loc.path[..loc.path.len() - 1];
         let parent_kind = block_at_path(&work, loc.top, item_path).map(|block| block.kind.clone());
         if matches!(parent_kind, Some(BlockKind::ListItem { .. })) {
-            let len = loc.path.len();
-            let list_path = &loc.path[..len - 2];
-            let item_index = loc.path[len - 2];
+            let (list_path, item_index) = super::split_item_path(&loc.path);
             let top_id = work.blocks[loc.top].id;
             let new_caret = if shift {
                 outdent_item(
