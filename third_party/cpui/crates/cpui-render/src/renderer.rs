@@ -31,9 +31,10 @@ pub struct Renderer {
     scratch: Scratch,
     /// See [`Self::set_transparent`].
     transparent: bool,
-    /// See [`gamma_for`].
-    pub(crate) gamma: [u8; 256],
-    pub(crate) dark: bool,
+    /// Coverage tables: `[0]` for dark ink (light surfaces), `[1]` for light ink (dark surfaces).
+    pub(crate) gamma: [[u8; 256]; 2],
+    /// Last contrast applied to `gamma`; synced from `fonts` each frame.
+    contrast: Option<u16>,
     /// See [`Self::set_text_antialias`].
     text_antialias: TextAntialias,
     /// The system scale factor times [`Self::zoom`]; see [`Self::resize`] and [`Self::set_zoom`].
@@ -98,6 +99,62 @@ pub struct Renderer {
 #[derive(Clone)]
 pub struct FontSystem(pub(crate) Rc<RefCell<GlyphCache>>);
 
+/// Fonts loaded on any thread ahead of a [`FontSystem`].
+///
+/// [`FontPreload::new`] discovers and opens the fonts, which can be slow; call it on a background
+/// thread during startup, then hand the result to [`FontSystem::from_preload`] on the thread that
+/// draws. It is [`Send`] and holds no glyph cache, so moving it to another thread is cheap.
+///
+/// # Examples
+///
+/// ```
+/// use cpui_render::{Font, FontPreload, FontSet, FontSystem};
+///
+/// # fn main() -> Result<(), cpui_render::Error> {
+/// let set = FontSet::default();
+/// let preload = std::thread::spawn(move || FontPreload::new(&set))
+///     .join()
+///     .expect("the preload thread panicked")?;
+/// let fonts = FontSystem::from_preload(preload);
+/// assert!(fonts.metrics(Font::ui(14.0)).cell > 0.0);
+/// # Ok(())
+/// # }
+/// ```
+pub struct FontPreload {
+    fonts: Fonts,
+}
+
+impl FontPreload {
+    /// Loads the fonts and weights in `fonts`; [`FontSet::default`] uses the platform's.
+    ///
+    /// This is what [`FontSystem::new`] does before creating its glyph cache. It may be called on
+    /// any thread.
+    ///
+    /// # Errors
+    ///
+    /// When no usable font is found. Configured fonts that are missing are skipped, not an
+    /// error.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use cpui_render::{FontPreload, FontSet, FontSpec};
+    ///
+    /// # fn main() -> Result<(), cpui_render::Error> {
+    /// let mut set = FontSet::default();
+    /// set.mono = vec![FontSpec::Name("Menlo".into())];
+    /// let preload = FontPreload::new(&set)?;
+    /// # let _ = preload;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn new(fonts: &FontSet) -> Result<FontPreload, Error> {
+        Ok(FontPreload {
+            fonts: Fonts::load(fonts)?,
+        })
+    }
+}
+
 impl FontSystem {
     /// Loads the fonts and weights in `fonts`; [`FontSet::default`] uses the platform's.
     ///
@@ -120,8 +177,29 @@ impl FontSystem {
     /// # }
     /// ```
     pub fn new(fonts: &FontSet) -> Result<FontSystem, Error> {
-        let glyphs = GlyphCache::new(Fonts::load(fonts)?);
-        Ok(FontSystem(Rc::new(RefCell::new(glyphs))))
+        Ok(FontSystem::from_preload(FontPreload::new(fonts)?))
+    }
+
+    /// Creates a font system from fonts loaded ahead by [`FontPreload`].
+    ///
+    /// Unlike [`Self::new`], this does no font discovery or file loading, so it is cheap to call
+    /// on the drawing thread after loading the fonts in the background.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use cpui_render::{FontPreload, FontSet, FontSystem};
+    ///
+    /// # fn main() -> Result<(), cpui_render::Error> {
+    /// let preload = FontPreload::new(&FontSet::default())?;
+    /// let fonts = FontSystem::from_preload(preload);
+    /// # let _ = fonts;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn from_preload(preload: FontPreload) -> FontSystem {
+        let glyphs = GlyphCache::new(preload.fonts);
+        FontSystem(Rc::new(RefCell::new(glyphs)))
     }
 
     /// Returns the metrics of `font`, in logical pixels.
@@ -170,6 +248,27 @@ impl FontSystem {
     /// [`Renderer::invalidate`]. See [`DesktopTextSettings`] for an example.
     pub fn set_desktop_settings(&self, settings: DesktopTextSettings) -> bool {
         self.0.borrow_mut().set_desktop(settings)
+    }
+
+    /// Sets the text contrast override (`1000..=2200`, matching Windows `ClearType`, default
+    /// `1400`; `None` restores the renderer default). Returns whether it changed.
+    ///
+    /// Renderers sharing these fonts pick up the updated coverage table on their next frame.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use cpui_render::{Color, Renderer};
+    ///
+    /// # fn main() -> Result<(), cpui_render::Error> {
+    /// let renderer = Renderer::offscreen(200.0, 100.0, 1.0, Color::hex(0xffffff))?;
+    /// assert!(renderer.font_system().set_text_contrast(Some(1600)));
+    /// assert!(!renderer.font_system().set_text_contrast(Some(1600)));
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn set_text_contrast(&self, contrast: Option<u16>) -> bool {
+        self.0.borrow_mut().set_contrast(contrast)
     }
 
     /// Returns the width of `text` in logical pixels, the same as [`Frame::measure`].
@@ -588,19 +687,23 @@ pub struct Snapshot {
     pub height: u32,
 }
 
-/// Whether the Rec. 709 luminance is below 0.5.
-fn is_dark(background: Color) -> bool {
-    0.2126 * background.r + 0.7152 * background.g + 0.0722 * background.b < 0.5
-}
-
-/// Coverage table: a higher exponent thickens text, more so on dark backgrounds.
-fn gamma_for(background: Color) -> [u8; 256] {
-    let exponent = if is_dark(background) { 1.25 } else { 1.1 };
-
-    std::array::from_fn(|i| {
-        let coverage = i as f32 / 255.0;
-        ((1.0 - (1.0 - coverage).powf(exponent)) * 255.0 + 0.5) as u8
-    })
+/// Coverage tables for dark ink (`[0]`, light surfaces) and light ink (`[1]`, dark surfaces).
+///
+/// An optional `ClearType` `contrast` (`1000..=2200`, Windows default `1400`) scales the base
+/// exponents proportionally so system contrast tuning takes effect while stock Windows matches
+/// `[1.1, 1.25]`.
+fn gammas_for(contrast: Option<u16>) -> [[u8; 256]; 2] {
+    let table = |base: f32| {
+        let exponent = match contrast {
+            Some(value) => (base * (value.clamp(1000, 2200) as f32 / 1400.0)).clamp(0.85, 2.2),
+            None => base,
+        };
+        std::array::from_fn(|i| {
+            let coverage = i as f32 / 255.0;
+            ((1.0 - (1.0 - coverage).powf(exponent)) * 255.0 + 0.5) as u8
+        })
+    };
+    [table(1.1), table(1.25)]
 }
 
 impl Renderer {
@@ -628,6 +731,34 @@ impl Renderer {
     /// ```
     pub fn new(window: Arc<Window>, background: Color, fonts: &FontSet) -> Result<Renderer, Error> {
         Self::with_font_system(window, background, FontSystem::new(fonts)?)
+    }
+
+    /// Like [`Self::new`], with fonts loaded ahead by [`FontPreload`].
+    ///
+    /// # Errors
+    ///
+    /// When the platform's presentation buffer cannot be created.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # fn create(
+    /// #     window: std::sync::Arc<winit::window::Window>,
+    /// #     preload: cpui_render::FontPreload,
+    /// # ) -> Result<(), cpui_render::Error> {
+    /// use cpui_render::{Color, Renderer};
+    ///
+    /// let renderer = Renderer::with_preload(window, Color::hex(0xffffff), preload)?;
+    /// # let _ = renderer;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn with_preload(
+        window: Arc<Window>,
+        background: Color,
+        fonts: FontPreload,
+    ) -> Result<Renderer, Error> {
+        Self::with_font_system(window, background, FontSystem::from_preload(fonts))
     }
 
     /// Replaces the fonts with `fonts`, dropping cached glyphs, advances, metrics and lines, and
@@ -738,8 +869,28 @@ impl Renderer {
         background: Color,
         fonts: &FontSet,
     ) -> Result<Renderer, Error> {
+        let target = Self::image_target(width, height, scale);
+        let fonts = FontSystem::new(fonts)?;
+        Ok(Self::with_target(target, fonts, scale, background))
+    }
+
+    /// Like [`Self::offscreen_with`], with fonts loaded ahead by [`FontPreload`].
+    ///
+    /// The fonts are already loaded, so this cannot fail.
+    pub fn offscreen_with_preload(
+        width: f32,
+        height: f32,
+        scale: f32,
+        background: Color,
+        fonts: FontPreload,
+    ) -> Renderer {
+        let target = Self::image_target(width, height, scale);
+        Self::with_target(target, FontSystem::from_preload(fonts), scale, background)
+    }
+
+    fn image_target(width: f32, height: f32, scale: f32) -> Target {
         let (w, h) = ((width * scale) as u32, (height * scale) as u32);
-        let target = Target::Image(Images {
+        Target::Image(Images {
             images: vec![Snapshot {
                 pixels: vec![0; (w * h) as usize],
                 width: w,
@@ -748,9 +899,7 @@ impl Renderer {
             last: 0,
             drawn: vec![0],
             serial: 0,
-        });
-        let fonts = FontSystem::new(fonts)?;
-        Ok(Self::with_target(target, fonts, scale, background))
+        })
     }
 
     fn with_target(target: Target, fonts: FontSystem, scale: f32, background: Color) -> Renderer {
@@ -758,14 +907,15 @@ impl Renderer {
             Target::Window(..) => TextAntialias::System,
             Target::Image(_) => TextAntialias::Grayscale,
         };
+        let contrast = fonts.0.borrow().contrast();
         Renderer {
             target,
             fonts,
             strokes: StrokeCache::new(),
             scratch: Scratch::default(),
             transparent: false,
-            gamma: gamma_for(background),
-            dark: is_dark(background),
+            gamma: gammas_for(contrast),
+            contrast,
             text_antialias,
             scale,
             display: scale,
@@ -873,14 +1023,12 @@ impl Renderer {
         }
     }
 
-    /// Sets the background color and the matching coverage table.
+    /// Sets the background color.
     pub fn set_background(&mut self, background: Color) {
         // Cheap when unchanged, so it may be set every frame.
         if self.background != background.argb() {
             self.stale = true;
             self.background = background.argb();
-            self.gamma = gamma_for(background);
-            self.dark = is_dark(background);
         }
     }
 
@@ -1215,6 +1363,26 @@ impl Renderer {
     /// window. A system redraw must pass `false`, even if its update rect is already clear.
     #[doc(hidden)]
     pub fn draw_frame(&mut self, _app_frame: bool, mut user: impl FnMut(&mut Frame<'_>)) -> bool {
+        let needs_resize = match &self.target {
+            Target::Window(window, presenter) => {
+                let size = present::surface_size(window);
+                let scale = window.scale_factor();
+                size.width > 0
+                    && size.height > 0
+                    && ((size.width, size.height) != presenter.size()
+                        || (scale as f32 - self.display).abs() > f32::EPSILON)
+            }
+            Target::Image(_) => false,
+        };
+        if needs_resize {
+            self.resize();
+        }
+        let contrast = self.fonts.0.borrow().contrast();
+        if contrast != self.contrast {
+            self.contrast = contrast;
+            self.gamma = gammas_for(contrast);
+            self.stale = true;
+        }
         if !self.stale
             && self.damage.as_ref().is_some_and(|r| r.area() == 0)
             && match &self.target {
@@ -1232,9 +1400,10 @@ impl Renderer {
         let (w, h) = self.logical_size();
         let bounds = Rect::new(0.0, 0.0, w, h);
         let mut glyphs = self.fonts.0.borrow_mut();
+        glyphs.note_scale(self.scale);
         glyphs.new_frame();
         let glyphs = &mut *glyphs;
-        let (strokes, gamma, dark) = (&mut self.strokes, &self.gamma, self.dark);
+        let (strokes, gamma) = (&mut self.strokes, &self.gamma);
         let antialias = self.text_antialias;
         let scratch = &mut self.scratch;
         scratch.corners.clear();
@@ -1290,7 +1459,6 @@ impl Renderer {
                     strokes: &mut *strokes,
                     scratch: &mut *scratch,
                     gamma,
-                    dark,
                     antialias,
                     opaque: !transparent,
                     scale,
@@ -1433,6 +1601,7 @@ impl Renderer {
         // Clear, and drawn once: the canvas keeps alpha.
         let mut pixels = vec![0; w * h];
         let mut glyphs = self.fonts.0.borrow_mut();
+        glyphs.note_scale(self.scale);
         glyphs.new_frame();
         let bounds = Rect::new(0.0, 0.0, width, height);
         {
@@ -1446,7 +1615,6 @@ impl Renderer {
                 strokes: &mut self.strokes,
                 scratch: &mut self.scratch,
                 gamma: &self.gamma,
-                dark: self.dark,
                 antialias: self.text_antialias,
                 opaque: false,
                 scale: self.scale,

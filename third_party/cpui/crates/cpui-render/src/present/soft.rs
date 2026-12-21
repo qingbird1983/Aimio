@@ -1,4 +1,4 @@
-//! Presentation through a `softbuffer` window buffer, released after [`RELEASE_IDLE`].
+//! Presentation through a window buffer, released after [`RELEASE_IDLE`].
 //!
 //! The window system has its own copy after presenting (on Windows once GDI finishes, see
 //! `flush_copies`), except on Wayland, which may read the buffer until `wl_buffer.release`.
@@ -11,8 +11,9 @@
 //! server limiting request size accepts, see [`Wire`].
 //!
 //! A window that keeps alpha is presented as it is on X11, whose buffer has an alpha channel
-//! when the window's visual does. On Windows it goes through [`Layered`] instead, and on Linux
-//! Wayland it goes through [`WaylandAlpha`].
+//! when the window's visual does. On Windows it goes through [`Layered`] instead. On Linux
+//! Wayland, [`WaylandShm`] presents both opaque and alpha frames as `wl_shm` buffers with aligned
+//! rows, avoiding `softbuffer`'s tight stride and stale buffer age after a resize.
 
 use std::num::NonZeroU32;
 use std::sync::Arc;
@@ -26,7 +27,7 @@ use crate::draw::canvas::{Canvas, IRect};
 #[cfg(windows)]
 use crate::present::layered::Layered;
 #[cfg(target_os = "linux")]
-use crate::present::wayland::WaylandAlpha;
+use crate::present::wayland::WaylandShm;
 #[cfg(target_os = "linux")]
 use crate::present::x11::Wire;
 use crate::region::{self, Region};
@@ -57,9 +58,9 @@ pub(crate) struct Presenter {
     /// Presents instead of the surface while the window keeps alpha on Windows.
     #[cfg(windows)]
     layered: Option<Layered>,
-    /// Presents `Argb8888` `wl_shm` buffers while the window keeps alpha on Wayland.
+    /// Presents Wayland frames through `wl_shm` buffers instead of `softbuffer`.
     #[cfg(target_os = "linux")]
-    wayland: Option<WaylandAlpha>,
+    wayland: Option<WaylandShm>,
     /// Draws the frame into an X11 window that shares no memory, in bands of rows.
     #[cfg(target_os = "linux")]
     wire: Option<Wire>,
@@ -68,18 +69,21 @@ pub(crate) struct Presenter {
 impl Presenter {
     /// # Errors
     ///
-    /// Fails if the `softbuffer` context or surface cannot be created.
+    /// Fails if the `softbuffer` context or the surface it presents through cannot be created.
     pub(crate) fn new(window: &Arc<Window>) -> Result<Self, String> {
-        let context = softbuffer::Context::new(window.clone()).map_err(|e| e.to_string())?;
-        let surface =
-            softbuffer::Surface::new(&context, window.clone()).map_err(|e| e.to_string())?;
         let raw = window.window_handle().map(|handle| handle.as_raw());
         let wayland = matches!(raw, Ok(RawWindowHandle::Wayland(_)));
         let x11 = matches!(raw, Ok(RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_)));
+        let context = softbuffer::Context::new(window.clone()).map_err(|e| e.to_string())?;
+        let surface = if cfg!(target_os = "linux") && wayland {
+            None
+        } else {
+            Some(softbuffer::Surface::new(&context, window.clone()).map_err(|e| e.to_string())?)
+        };
         let mut presenter = Self {
             context,
             window: window.clone(),
-            surface: Some(surface),
+            surface,
             width: 0,
             height: 0,
             presented: None,
@@ -97,6 +101,11 @@ impl Presenter {
         };
         let size = super::surface_size(window);
         presenter.resize(size.width, size.height, window.scale_factor());
+        #[cfg(target_os = "linux")]
+        if presenter.is_wayland {
+            presenter.wayland =
+                WaylandShm::new(&presenter.window, presenter.width, presenter.height);
+        }
         Ok(presenter)
     }
 
@@ -130,11 +139,11 @@ impl Presenter {
         (self.width, self.height)
     }
 
-    /// Draws into the window buffer (stride equals width) and presents it.
+    /// Draws into a window buffer and presents it.
     ///
     /// The second argument of `paint` is the buffer's age, `None` if unknown; it returns the
-    /// painted region, `None` for all of it. Always returns `true`, even when no buffer was
-    /// available, as retrying would not help.
+    /// painted region, `None` for all of it. Always returns `true`, except when Wayland has no
+    /// buffer free for this frame.
     pub(crate) fn frame(
         &mut self,
         paint: impl FnOnce(Canvas<'_>, Option<u32>) -> Option<Region>,
@@ -238,9 +247,11 @@ impl Presenter {
             }
             app_frame && !invalidated(&self.window)
         }
-        // The window keeps what was presented: an unchanged frame need not be drawn again.
+        // Where the window keeps what was presented, an unchanged frame need not be drawn again.
+        // X11 may drop unmapped or covered pixels and ask for a redraw without saying where, so
+        // it presents every redraw, as it did before #490.
         #[cfg(not(windows))]
-        self.presented.is_some()
+        return self.partial && self.presented.is_some();
     }
 
     /// Shows the alpha of the frames, which are premultiplied, or not; returns whether it does.
@@ -260,18 +271,11 @@ impl Presenter {
         return self.layered.is_some();
         #[cfg(target_os = "linux")]
         if self.is_wayland {
-            if transparent != self.wayland.is_some() {
-                if transparent {
-                    self.wayland = WaylandAlpha::new(&self.window, self.width, self.height);
-                    if self.wayland.is_some() {
-                        (self.surface, self.presented) = (None, None);
-                    }
-                } else {
-                    self.wayland = None;
-                    (self.surface, self.presented) = (None, None);
-                }
+            if let Some(wayland) = &mut self.wayland {
+                wayland.set_transparent(transparent);
+                return transparent;
             }
-            return self.wayland.is_some();
+            return false;
         }
         #[cfg(not(windows))]
         transparent

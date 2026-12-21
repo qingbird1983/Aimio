@@ -2,6 +2,81 @@
 
 All notable changes to CPUI are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The [versioning policy](https://cpui.io/guides/versioning/) defines breaking changes and how APIs are deprecated.
 
+## [0.4.3] - 2026-12-21
+
+Restores `0.4.0` sRGB glyph blending, `[1.1, 1.25]` text stem weights (calibrated to Windows' stock `1400` ClearType contrast baseline), whole-pixel hinting, and GDI `softbuffer` presentation on Windows, eliminating text weight and fractional-DPI regressions as well as Windows 11 MPO/FXAA hover jitter, borderless DWM stretching blur, and D3D11 driver memory overhead; also fixes X11 XIM `COMPOUND_TEXT` panics on CJK IME commits.
+
+### Fixed
+
+- Restored 0.4.0 sRGB glyph blending, `[1.1, 1.25]` coverage exponents (calibrated to Windows' stock `1400` ClearType contrast baseline and watched for live contrast changes), whole-pixel hinting, and 5-tap subpixel filtering, fixing light-background text appearing too thin, dark-background text appearing too heavy, and fractional-DPI text softening. (#578, #579)
+- Removed the Windows hardware D3D11/DXGI swap-chain presenter and returned opaque Windows presentation to GDI `softbuffer` (`present_with_damage` + `GdiFlush`), eliminating Windows 11 Multiplane Overlay (MPO) and 3D-driver FXAA hover jitter/blur transitions, borderless `set_undecorated_shadow` DWM stretching blur, and D3D11 user-mode driver memory overhead while still releasing idle presentation buffers after 2 s, synchronizing window surface sizes before painting, and capping the HiDPI per-generation glyph cache at 4 MiB. (#579)
+- On X11, decode XIM `Commit`, `PreeditDraw`, and `ResetIcReply` `COMPOUND_TEXT` payloads safely (including mixed `ESC $ ( A` GB2312, `ESC $ ( B` JIS X 0208, `ESC $ ( C` KS X 1001, `ESC % G` UTF-8, and `ESC % /` extended segments) before `zed-xim` can panic on unsupported encodings.
+
+## [0.4.2] - 2026-12-20
+
+Windows DXGI dirty-rect presentation and 1-frame latency bound, linear sRGB text and gradient blending, fractional-DPI vertical autohinting and ClearType contrast support, HiDPI glyph cache scaling and AVX2 coverage blending, bilinear RGBA upscaling and 2×2 sub-pixel rounded-corner antialiasing, plus `CellSpan` and `Frame::cell_char_in` for borrowing spare cells in monospaced grids.
+
+### Added
+
+- `CellSpan` and `Frame::cell_char_in` allow oversized cell glyphs to borrow trailing empty cells at full size anchored to the first cell before narrowing or scaling down, while narrower glyphs ignore `spare` and stay centered in their own cells. (#574)
+- `FontSystem::set_text_contrast` applies an optional ClearType contrast override (`1000..=2200`) to text coverage curves, and Windows reads and watches `SPI_GETFONTSMOOTHINGCONTRAST` automatically. (#573)
+
+### Changed
+
+- Windows DXGI presentation uploads only painted dirty rectangles through `UpdateSubresource`, presents with `IDXGISwapChain1::Present1` on `DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL` after the initial full frame, and bounds swap-chain frame latency to 1 with a waitable frame-latency object. (#573)
+- Coverage mask blending dispatches through `wide` AVX2 loops on x86-64, the outline scaler cache increases from 8 to 24 entries, and the glyph cache budget scales with display DPI (up to 8 MiB per generation) to avoid 2×/4K CJK cache churn. (#573)
+- Text blends grayscale and subpixel glyphs in linear sRGB light via a shared 12-bit L1 LUT (including opaque pixels on transparent canvases) with calibrated contrast, eliminating dark halos on colored text and color fringing on LCD subpixel edges. (#573)
+- Gradients interpolate color stops in premultiplied linear sRGB space so complementary hues stay luminous without dark gray midpoints. (#573)
+
+### Fixed
+
+- Text at fractional physical pixel sizes (such as 125% and 150% DPI scaling) uses vertical-only autohinting instead of disabling hinting, keeping horizontal stems sharp without TrueType integer-ppem stem jumps; system subpixel text at `>= 2×` DPI outside fontconfig uses `LcdFilter::Light`. (#573)
+- Text selects its light or dark coverage curve from the ink's own luminance rather than the window background, keeping stem weight consistent for white text on dark tooltips/buttons and dark text on light cards inside dark windows. (#573)
+- `scale_rgba` uses premultiplied bilinear interpolation when upscaling RGBA images and color emoji instead of nearest-neighbor sampling, eliminating blocky edges on HiDPI displays without darkening transparent borders. (#573)
+- Rounded-corner boundary pixels across fills, clips, gradients, and restored corners share a 2×2 sub-pixel SDF coverage calculation, smoothing small radii (`2–4 px`) without seams. (#573)
+
+## [0.4.1] - 2026-12-20
+
+Grid column and row stretch weights, stepper-free time and number inputs, springs, OpenType font features, per-effect motion controls and `Ui::reveal`, batched ASCII cell drawing and background font preloading, lazy file drags and runtime window decorations, plus Wayland, X11, Windows DXGI, rich text, menu and input fixes.
+
+### Added
+
+- `col_weights` and `row_weights` on grid containers distribute column widths and (when the grid has a definite height) row heights by relative stretch factors, working with `col_span` and allocating nothing per frame. (#562)
+- `no_steppers` on `time_input` and `number_input` omits the − and + buttons beside the field while keeping typing and arrow-key stepping. (#558)
+- `Frame::cell_ascii_run` draws a run of ASCII text in cells with the font, color, clip and baseline set up once, and `FontPreload` loads fonts on any thread for `FontSystem::from_preload`, `Renderer::with_preload` and `Renderer::offscreen_with_preload` so startup can overlap font discovery with other work. (#553)
+- `Ui::spring` and `Ui::spring_with` give custom widgets a keyed scalar spring in logical units that keeps its velocity when the target changes mid-flight, with `Spring::critically_damped`, `Spring` tuning and `Ui::snap_spring` to reset it at rest; redraws are requested only until it settles, and motion off snaps to the target. (#561)
+- `FontSet::features` and `FontStack::features` turn OpenType features such as stylistic sets, character variants and slashed zeros on or off for interface, monospaced and custom text with `FontFeature`; features that replace a character with one glyph also apply to cell glyphs, and fonts without requested features draw as before. (#545)
+- A theme can turn built-in motion off by effect while the rest keeps moving: `MotionEffect` and `MotionEffects` with `Theme::with_motion_effect`, `Theme::with_motion_effects` and `Theme::motion_enabled` cover wheel and list scrolling, reorder movement, popups and control feedback, while `motion` at 0 still disables everything and turning it back on restores the choices. (#542)
+- `Ui::reveal` fades a subtree of your own out like a popup while keeping it inert, removing it from pointer input, keyboard traversal and assistive technology at once, clearing focus inside it, optionally restoring focus to a trigger, and stopping its build once hidden. (#542)
+- `TableRow::response` gives the response of a whole row, so a table row can be a `Ui::drag_out` source without its cells taking the press from the table. (#543)
+- `DragOut::files_later` drags files whose paths are made only when the program they are dropped on asks for them, so files that first have to be extracted need no button held until they exist. (#543)
+- `Ui::set_decorations` shows or hides the system's title bar and border without reopening the window. (#549)
+
+### Fixed
+
+- Selects and comboboxes inside a scaled container open their option list at the field's unscaled local width rather than the transformed width, so lists keep consistent 1× proportions at every subtree scale. (#552)
+- On Wayland, windows present through `wl_shm` buffers with rows padded to 256 bytes, so KWin with nouveau no longer shears or corrupts frames at widths such as 1366 pixels, and a resize no longer reuses the buffer age of an old-size buffer. (#563)
+- A continuous trackpad gesture keeps scrolling the area it began in when the pointer moves over a sibling scroll area and through the momentum after the fingers lift, instead of handing the rest to the sibling; a closed or covered area drops its remaining momentum, while each mouse-wheel notch still scrolls under the pointer. (#561)
+- A middle-button drag repaints as it moves and keeps the pointer past the window edge, so panning a canvas from over a button or a card follows the drag instead of jumping on release or stopping at the edge. (#556)
+- Tab and Shift+Tab now reach a toast's corner close button even when the toast has no action and the button stays transparent until focused, so persistent toasts can be dismissed from the keyboard. (#554)
+- Adjacent runs of non-ASCII text in different colors no longer overlap in rich text. (#551)
+- Measuring or drawing wrapped bidirectional rows through a reused string buffer no longer panics or reuses the previous paragraph's levels. (#547)
+- On X11, the candidate window of an input method such as IBus follows the caret, and the composition stays inline in the field on servers whose libX11 cannot place candidates through preedit callbacks; Wayland and X11 without an input method keep the previous path. (#545)
+- An opaque window on Windows presents through a DXGI flip-model swap chain in step with desktop composition, so frames repainted every refresh no longer tear at high refresh rates. (#545)
+- A submenu stays open while the pointer travels diagonally across another row toward its panel, while a straight move to another row takes over at once and a click, pause or the end of the travel still switches. (#541)
+- Menus, selects and comboboxes draw the active row with one background that slides to the row that takes over when the arrows, pointer or a scroll change it, instead of each row fading its own highlight in and out. (#541)
+- A text area remembers the caret's preferred column while moving up and down through short rows, including with Shift, instead of drifting left until a horizontal move, edit or pointer placement sets it aside. (#536)
+- An X11 window presents its frame again on every redraw the system asks for, so the first frame shows at startup instead of staying black until something changes the UI. (#535)
+- A configured color emoji font draws the emoji it has in every kind of text, ahead of the system's emoji font, so flags show on Windows, whose own emoji font has none, once a font that has them is listed. (#533)
+- A reorderable list drops the carried item at the slot of the release point in the list as it is then, even when the app removed or reordered items while it was carried, and no longer panics when the list shrinks. (#524)
+- A floating panel keeps its place against the window's margin when the window narrows, instead of jumping a panel width across; a context menu still opens up or left of the pointer where it would run past the edge. (#524)
+- A combobox applies typed or pasted text before the list keys that came with it, so Enter and the arrows act on the options the text leaves. (#524)
+- A text input and a combobox ignore editing keys while an input method composes, so the committed caret and chosen options stay where they were. (#524)
+- A tab bar scrolls the selected tab into view again when a rename or a close changes the tabs around it, while leaving a scroll of the user's own where it is. (#524)
+- End in a soft-wrapped row of a text area puts the caret at the end of that row, and Home returns to its start, instead of moving to the next row's start. (#524)
+- A rounded clipping container draws its border at the effective scale under a subtree scale, as it does at the same display scale. (#524)
+- A rounded clipping container with children keeps its inset focus ring at the window edge. (#524)
+
 ## [0.4.0] - 2026-12-17
 
 Subtree `scale` and `translate`, frame timing and focus inspectors, richer text layout for right-to-left and wrapped text, a batch of widget and input fixes, and X11 windows that draw completely over `ssh -X`.
@@ -578,6 +653,9 @@ The first release.
 
 - Guides in English and Chinese, published at [cpui.io](https://cpui.io), and a runnable example for every public item.
 
+[0.4.3]: https://github.com/DEEIX-AI/cpui/compare/v0.4.2...v0.4.3
+[0.4.2]: https://github.com/DEEIX-AI/cpui/compare/v0.4.1...v0.4.2
+[0.4.1]: https://github.com/DEEIX-AI/cpui/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/DEEIX-AI/cpui/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/DEEIX-AI/cpui/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/DEEIX-AI/cpui/compare/v0.2.0...v0.2.1

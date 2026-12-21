@@ -24,7 +24,7 @@ aimio-translate = { path = "crates/aimio-translate" }
 aimio-config = { path = "crates/aimio-config" }
 aimio-i18n = { path = "crates/aimio-i18n" }
 aimio-update = { path = "crates/aimio-update" }
-# UI 框架：cpui 0.4（CPU 渲染，immediate-mode）；上游 0.4.0 + 本仓补丁快照，来源见 third_party/cpui/AIMIO-MD-SNAPSHOT.md（ADR-0007）。
+# UI 框架：cpui 0.4（CPU 渲染，immediate-mode）；上游 0.4.3 原样快照（0 本地补丁），来源见 third_party/cpui/AIMIO-MD-SNAPSHOT.md（ADR-0007）。
 cpui = { path = "third_party/cpui/crates/cpui", features = ["jpeg", "webp"] }
 cpui-icons = { path = "third_party/cpui/crates/cpui-icons" }
 # 离屏渲染(仅 examples/shot.rs 与后续宫格快照管线;正式产物不链接,ADR-0002)。

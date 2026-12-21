@@ -5,7 +5,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.4.0"
+version = "0.4.3"
 edition = "2024"
 rust-version = "1.89"
 publish = false
@@ -15,9 +15,9 @@ homepage = "https://cpui.io"
 authors = ["Chenyme", "DEEIX AI"]
 
 [workspace.dependencies]
-cpui = { path = "crates/cpui", version = "0.4.0" }
-cpui-render = { path = "crates/cpui-render", version = "0.4.0" }
-cpui-icons = { path = "crates/cpui-icons", version = "0.4.0", default-features = false }
+cpui = { path = "crates/cpui", version = "0.4.3" }
+cpui-render = { path = "crates/cpui-render", version = "0.4.3" }
+cpui-icons = { path = "crates/cpui-icons", version = "0.4.3", default-features = false }
 winit = { version = "0.30.13", features = ["android-native-activity"] }
 # Text shaping.
 harfrust = "0.16.2"
@@ -63,6 +63,11 @@ accesskit = "0.25"
 accesskit_winit = "0.34"
 accesskit_consumer = "0.39"
 x11rb = { version = "0.13", default-features = false }
+# An XIM client over x11rb 0.13; upstream `xim` moved to x11rb 0.14.
+zed-xim = { version = "0.4.0-zed", default-features = false, features = ["x11rb-client"] }
+# Decodes X11 COMPOUND_TEXT encodings (GB2312, JIS X 0208, KS X 1001, extended segments) safely;
+# already in the Linux dependency tree through `zed-xim` / `xim-ctext`.
+encoding_rs = "0.8"
 wayland-backend = { version = "0.3", features = ["client_system"] }
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", default-features = false, features = ["client", "unstable", "staging"] }

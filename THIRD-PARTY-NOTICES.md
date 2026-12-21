@@ -24,10 +24,10 @@
 
 ## cpui（Apache-2.0）
 
-- 来源：https://github.com/DEEIX-AI/cpui，`v0.4.0`（commit `e8edd7a956eecd9c3a9337678973c05d7eb5bd41`，2026-12-17）。
+- 来源：https://github.com/DEEIX-AI/cpui，`v0.4.3`（commit `1ae45c625a4f63c00e7c4814a406711393dda7bc`，2026-12-21）。
 - 许可：Apache License 2.0。完整 `LICENSE` / `NOTICE` / `TRADEMARKS.md` 见 `third_party/cpui/`。
 - 使用方式：`third_party/cpui/` 内固定快照（四个 crate：`cpui` / `cpui-icons` / `cpui-render` / `cpui-test`），
-  在上游 0.4.0 基础上叠加本仓本地补丁；来源、补丁清单与冲突处理见
+  上游 0.4.3 原样、0 本地源码补丁；来源、快照形态与同步方式见
   `third_party/cpui/AIMIO-MD-SNAPSHOT.md`（决策见 ADR-0007）。
 
 ## crates.io 依赖
