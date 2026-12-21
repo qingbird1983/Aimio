@@ -2,20 +2,20 @@
 
 > 模板文件。每个会话末尾**重写**（不追加式累积），保持 ≤150 行，规则见 `.agents/README.md`。
 
-- 更新：2026-12-22 · 会话主题：**Phase-13 收尾完成（Q-179 验收 + M4 收尾 + 路线图总览重整理）** · 分支 `main`
+- 更新：2026-12-22 · 会话主题：**Phase-13 验收通过并重建安装版（Q-179 验收 + M4 收尾 + 路线图重整理）** · 分支 `main`
 
 ## 当前状态（以 roadmap 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送。
-- **Phase-13 统一基座上的编辑页体验回归已收尾完成**：Q-172、M1a/Q-173、M1b/Q-174、
-  M1c/Q-175、M2a/Q-176、M2b/Q-177、M3/Q-179 均所有者验收通过；M4 收尾完成（阶段报告
-  `docs/design/specs/phase-13/report.md`、结构守卫、pitfalls、路线图重整理）；待所有者最终
-  查看阶段报告。
+- **Phase-13 统一基座上的编辑页体验回归已全部完成并所有者验收通过**：Q-172、M1a/Q-173、
+  M1b/Q-174、M1c/Q-175、M2a/Q-176、M2b/Q-177、M3/Q-179 及 M4 收尾（阶段报告
+  `docs/design/specs/phase-13/report.md`、结构守卫、pitfalls、路线图重整理）均已验收。
+- **安装版已重建**（2026-12-22，所有者验收后）：`dist/aimio-md-0.1.0-setup.exe`
+  （7,146,972 B，0.1.0 未升，对应 `c50a10e`；`target/release/aimio-md.exe` ProductVersion/
+  FileVersion = 0.1.0）。
 - **图片类编辑暂全部跳过**（所有者口径）：本地/网络、Markdown 独占/行内、HTML `<img>`/
   `<picture>` 与表格内图片在编辑页保持原图片渲染、不退化源码框、不开放编辑；Q-178 暂缓另开版，
   等所有者单独要求。
-- **安装版**：按所有者 2026-12-22 要求暂不重建；`dist/aimio-md-0.1.0-setup.exe` 仍对应 Q-176
-  验收后构建（7,138,566 B，对应 `8d4dc93`）。所有者另行通知后再重建。
 - **路线图总览已重整理**（`docs/design/roadmap/00-roadmap.md`）：
   - 进行中仅留 Phase-8 剩余；Phase-12/Phase-13 移入已完成表并压缩成一句结论 + 链接；已完成表
     去长描述；backlog 清理已实现项（属性块编辑重设计、编辑页高级能力恢复移出；图片类编辑仅留
@@ -37,15 +37,16 @@
 
 ## 下一步（按优先级，注明阻塞项）
 
-1. **所有者最终查看 Phase-13 阶段报告 / 路线图总览**；如无异议 Phase-13 正式归档。
-2. **安装版**：等所有者通知再重建（命令：`cargo build --release -p aimio --locked` → ISCC →
-   `dist\aimio-md-0.1.0-setup.exe`，ISCC 路径见 `local/paths.md`）；不升版本号。
-3. **图片类编辑另开版**：等所有者给出单独实现要求再立项；不要按旧 Q-178 草案直接开工。
-4. **下一阶段候选**（先清点 backlog）：ADR-0016 后端域下沉 P1 `aimio-workspace` / P2
-   `aimio-editor` / P3 translate·config·update / P4 gallery·platform；或 Phase-8 剩余（布局
-   精修/键盘无障碍/展开动画/50k 实测/阶段报告）；或 roundtrip 长尾/1MB 编辑性能等单独立项。
-5. 其余 backlog 见 roadmap §3；fuzz 探测器 `cargo test -p aimio-richtext --test fuzz -- --ignored`；
+1. **等所有者安排下一阶段**（Phase-13 已归档，roadmap 进行中仅 Phase-8 剩余）：
+   - ADR-0016 后端域下沉 P1 `aimio-workspace` / P2 `aimio-editor` / P3 translate·config·update /
+     P4 gallery·platform（roadmap §3.1）；
+   - 或 Phase-8 剩余（布局精修/键盘无障碍/展开动画/50k 实测/阶段报告）；
+   - 或 roundtrip 长尾 / 1MB 编辑性能 / i18n CI 消费检查等 backlog 单独立项。
+2. **图片类编辑另开版**：等所有者给出单独实现要求再立项；不要按旧 Q-178 草案直接开工。
+3. 其余 backlog 见 roadmap §3；fuzz 探测器 `cargo test -p aimio-richtext --test fuzz -- --ignored`；
    research 下一份从 `28` 起。
+4. 若后续改动需重建安装版：`cargo build --release -p aimio --locked` → ISCC →
+   `dist\aimio-md-0.1.0-setup.exe`（ISCC 路径见 `local/paths.md`）；默认不升版本号。
 
 ## 已确认口径（红线，不重议）
 
@@ -77,5 +78,6 @@
   type 7.2ms；`wysiwyg_code` type p95 13.4ms（优化前 30.48）；1MB heavy open 2.2s / scroll 27ms；
   gallery p95 1.9ms。
 - 提交：Q-172 `011ce4b`；Q-173 `9b49d94`；Q-174 `0d8e1c3`；Q-175 `0188a95`；Q-176 `8d4dc93`；
-  Q-177 `37f7bf6` + `abacd8d`；Q-179 `fd99185`；M4 收尾见 git log 最新提交（未推送）。
+  Q-177 `37f7bf6` + `abacd8d`；Q-179 `fd99185`；M4 收尾 `c50a10e`；安装版收尾记录提交见 git log
+  最新（未推送）。
 - `w5_table_lightbox` 曾与并行自检冲突偶发失败，收尾门禁顺序执行。

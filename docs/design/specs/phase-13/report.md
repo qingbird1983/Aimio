@@ -2,7 +2,7 @@
 
 - 日期：2026-12-21 ~ 2026-12-22
 - 本阶段目标（一句话）：在统一 Markdown 排版基座（`typeset`/`scene`/`query`）上恢复编辑页日常写作闭环，并重设计属性块编辑；不新增第二套排版/几何/绘制层。
-- 状态：收尾完成，逐批验收通过（Q-172、Q-173/M1a、Q-174/M1b、Q-175/M1c、Q-176/M2a、Q-177/M2b、Q-179/M3）；图片类编辑按所有者裁决暂缓另开版；M4 收尾待所有者最终确认。
+- 状态：所有者验收通过（2026-12-22）；逐批验收通过（Q-172、Q-173/M1a、Q-174/M1b、Q-175/M1c、Q-176/M2a、Q-177/M2b、Q-179/M3）；图片类编辑按所有者裁决暂缓另开版；安装版已按所有者要求重建（2026-12-22，`dist/aimio-md-0.1.0-setup.exe`，0.1.0 未升，对应 `c50a10e`）。
 - 关联：[方案](../../plans/phase-13-editor-experience-restore.md) · [设计稿 00](00-editor-experience.md) · [设计稿 01（属性块）](01-attribute-block-editing.md) · [ADR-0017](../../adr/ADR-0017-editor-display-uses-base.md) · [roadmap](../../roadmap/00-roadmap.md) · [CHANGELOG](../../../../CHANGELOG.md)
 
 > 证据分级遵循根 `AGENTS.md`（`passed` / `failed` / `skipped` / `blocked` / `not run` 不混用）。
@@ -26,13 +26,14 @@
 | A4 选区工具栏/右键菜单/斜杠 | passed | Q-175/M1c：三套入口共用命令层与一步撤销；激活态/翻转/不夺焦 |
 | A5 属性块编辑与保真往返 | passed（图片类暂缓） | Q-176/M2a 代码块+表格（含宽表横滚/空单元格/右键行列·对齐）；Q-177/M2b callout/源块（含图 HTML 保持预览、不开放编辑）；图片类编辑按所有者裁决另开版，原 Q-178 暂缓 |
 | A6 基座命中与结构守卫 | passed | 编辑页显示/命中/查询经 `typeset`/`scene`/`query` 与 `md_base::{paint_ops,paint_media}`；结构守卫禁回潮自造排版并禁止 app 自造规则/高亮/剪贴板解析 |
-| A7 亮暗对照、性能与门禁 | passed（安装版暂未重建） | 亮/暗 `shot` 编辑页与预览页对照；200KB/1MB/宫格 perf 全 PASS；全门禁通过；按所有者要求暂不重建安装版 |
+| A7 亮暗对照、性能与门禁 | passed | 亮/暗 `shot` 编辑页与预览页对照；200KB/1MB/宫格 perf 全 PASS；全门禁通过；所有者验收后重建安装版（2026-12-22） |
 
 ## 证据与提交
 
 - 测试（M3 收尾基线）：`cargo test --workspace --locked --offline` 全绿（`aimio-app` lib **358** passed）。本阶段新增核心集成测试：`m1a_show_markup` 2、`m1b_inline_hits` 3、`m1c_menu_state` 2、`m2_code_table` 3、`m2_containers` 3、`m3_editing_flow` 2；核心单测 `render::highlight::incremental` 1；app Harness：`tests_m1a` 4、`tests_m1b` 3、`tests_m1c` 3、`tests_m2a` 3、`tests_m2b` 3、`tests_m3` 3、设置 1；结构守卫 5 条（含 M2a/M2b/M3-M4 断言）。
 - 提交（本地，未推送）：Q-172 `011ce4b`；Q-173 `9b49d94`；Q-174 `0d8e1c3`；Q-175 `0188a95`；Q-176 `8d4dc93`；Q-177 `37f7bf6` + 图片保持预览修复 `abacd8d`；Q-179 `fd99185`；M4 收尾并入本报告提交。
 - 门禁（M4 收尾）：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline`、`bash scripts/check-size`（2 项既有软提醒：briefs/tmp）、`bash scripts/check-secrets`（260 文件）、`cargo xtask selfcheck --perf --shots`（五连 + 性能 + 9 页自检图全 PASS）。
+- 安装版构建（2026-12-22，所有者验收后）：`cargo build --release -p aimio --locked`（1m57s）→ `ISCC.exe installer\aimio-md.iss`（3.81s）→ `dist/aimio-md-0.1.0-setup.exe` **7,146,972 B**；`target/release/aimio-md.exe` 版本资源 ProductVersion/FileVersion = 0.1.0（未升版），对应提交 `c50a10e`。
 
 ## 性能实测（M3，release，`examples/perf`，1300×820，亮色）
 
@@ -85,7 +86,7 @@
 - **图片类编辑尚未实现**：独占/HTML 图片编辑、编辑页 lightbox 交互按所有者要求另开版（原 Q-178 草案仅参考）。
 - **1MB heavy 输入 ~40ms**：属已知边界（可打开/可滚动达标）；常编辑大文档需做块级增量 rebuild/后台导入（backlog）。
 - **`wysiwyg_code` type p95 13.4ms 接近 16.7ms 预算**：本轮靠增量高亮+单行快路径达标，更大代码块或更慢机器可能逼近上限；块内窗口化留待需要时再评估。
-- **安装版未重建**：按所有者 2026-12-22 要求，Q-177/Q-179 验收后暂不重建；现有 `dist/aimio-md-0.1.0-setup.exe` 仍对应 Q-176（`8d4dc93`）。
+- **安装版**：Q-177/Q-179 验收当时按所有者要求暂未重建；Phase-13 整体验收通过后于 2026-12-22 一次性重建 `dist/aimio-md-0.1.0-setup.exe`（7,146,972 B，0.1.0 未升，对应 `c50a10e`）。
 - 表格增强（合并单元格/列宽拖拽写回/底色/区域粘贴）、`Definition` 编辑、系统富 HTML 剪贴板、1MB 性能等仍按 backlog 顺延。
 - tmp/ 临时产物 >20 软提醒（本地，由所有者管理；本轮新增截图与日志在 tmp 下，不入库）。
 

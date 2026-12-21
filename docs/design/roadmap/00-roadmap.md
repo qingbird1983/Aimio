@@ -36,7 +36,7 @@
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
-| Phase-13 统一基座上的编辑页体验回归 | ✅ 2026-12-22 收尾完成（逐批验收 Q-172~Q-179）：在基座 `typeset`/`scene`/`query` 上恢复编辑页写作闭环、属性块编辑重设计（代码块/表格/callout/源块）与性能收口；图片类编辑暂缓另开版；[方案](../plans/phase-13-editor-experience-restore.md) / [设计稿 00](../specs/phase-13/00-editor-experience.md) / [设计稿 01](../specs/phase-13/01-attribute-block-editing.md) / [报告](../specs/phase-13/report.md) |
+| Phase-13 统一基座上的编辑页体验回归 | ✅ 2026-12-22 所有者验收通过并重建安装版（逐批验收 Q-172~Q-179）：在基座 `typeset`/`scene`/`query` 上恢复编辑页写作闭环、属性块编辑重设计（代码块/表格/callout/源块）与性能收口；图片类编辑暂缓另开版；[方案](../plans/phase-13-editor-experience-restore.md) / [设计稿 00](../specs/phase-13/00-editor-experience.md) / [设计稿 01](../specs/phase-13/01-attribute-block-editing.md) / [报告](../specs/phase-13/report.md) |
 | Q-179 M3 交互细节与回归 | ✅ 2026-12-22 所有者验收通过：块输入规则/跨叶格式/剪贴板回归、空段落编辑态锚点修复、大代码块编辑重排优化；[设计稿 00 §6](../specs/phase-13/00-editor-experience.md) / [报告](../specs/phase-13/report.md) |
 | Q-177 M2b 属性块编辑：callout/源块 | ✅ 2026-12-22 所有者验收通过：callout 头面板+正文、frontmatter 展开源码框、纯文本 HTML/Raw 源码框、脚注正文；含图片 HTML 保持原图预览不开放编辑；[设计稿 01 §4.3](../specs/phase-13/01-attribute-block-editing.md) |
 | Q-176 M2a 属性块编辑：代码块+表格 | ✅ 2026-12-22 所有者验收通过：代码卡编辑/语言胶囊/复制折行、表格单元格/空单元格/Tab·Enter/右键行列对齐/宽表横滚；[设计稿 01 §4](../specs/phase-13/01-attribute-block-editing.md) |
@@ -82,7 +82,7 @@
 
 ### 1.2 已发布里程碑摘要
 
-- 无（项目尚未发布任何版本；`dist/aimio-md-0.1.0-setup.exe` 为当前 0.1.0 安装版构建）。
+- 无（项目尚未发布任何版本；当前 0.1.0 安装版构建为 `dist/aimio-md-0.1.0-setup.exe`，对应 2026-12-22 Phase-13 收尾并已验收）。
 
 ## 2. 工作单元：双轨（判定标准，详见 [standards/08 §2](../standards/08-ai-collaboration.md)）
 

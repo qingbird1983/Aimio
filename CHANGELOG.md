@@ -38,12 +38,13 @@
 
 ### Added
 
-- **Phase-13 M4 收尾与阶段报告（2026-12-22，AI 自测门禁全过；待所有者最终确认）**：
+- **Phase-13 M4 收尾与阶段报告（2026-12-22，AI 自测门禁全过，所有者验收通过并重建安装版）**：
   - 结构守卫扩展（M3/M4）：app `richtext/` 全域新增禁止自造规则/高亮/剪贴板解析函数断言（`detect_block_rule`/`apply_block_rule`/`highlight_source`/`highlight_line`/`looks_structured_markdown`/`paste_markdown`/`selection_markdown` 只归核心），并断言 `blocks::render_hits` 先于 `context_menu::render`（操作按钮 overlay 不盖右键菜单）。
   - 阶段报告 [docs/design/specs/phase-13/report.md](docs/design/specs/phase-13/report.md)（交付概览、A1~A7 逐条、证据与提交、性能实测、体量/规范复查、UI 走查、已知风险、对下阶段影响）。
   - 沉淀 pitfalls：[P-055](.agents/pitfalls/P-055-editor-attribute-hit-and-empty-anchor-traps.md)（编辑页属性块桥接基座四类陷阱）、[P-056](.agents/pitfalls/P-056-large-code-block-edit-frame-budget.md)（大代码块编辑帧耗先拆段计时）、[P-057](.agents/pitfalls/P-057-roadmap-overview-no-chronicle.md)（路线图总览禁流水账）。
   - 路线图总览重整理：进行中只留真正在途项；Phase-12/Phase-13 收口移入已完成并压缩为一句结论+链接；已完成表去除过程/文件/数值流水账；backlog 清理已实现条目（属性块编辑重设计、编辑页高级能力恢复；图片类编辑仅保留「另开版顺延」）；看板规则新增第 6 条强制限制「严禁路线图总览记流水账」，同步 [standards/06 §4](docs/design/standards/06-documentation.md)。
-  - 证据：fmt、clippy `-D warnings`、`cargo test --workspace --locked --offline`（app lib 358）、`scripts/check-size`（2 项既有软提醒）、`scripts/check-secrets`、`cargo xtask selfcheck --perf --shots` 全绿；按所有者要求安装版暂未重建（`dist\aimio-md-0.1.0-setup.exe` 仍对应 Q-176 `8d4dc93`）。
+  - 证据：fmt、clippy `-D warnings`、`cargo test --workspace --locked --offline`（app lib 358）、`scripts/check-size`（2 项既有软提醒）、`scripts/check-secrets`、`cargo xtask selfcheck --perf --shots` 全绿。
+  - 验收与安装版：所有者 2026-12-22 验收通过并按要求重建安装版 `dist\aimio-md-0.1.0-setup.exe`（7,146,972 B，0.1.0 未升，对应 `c50a10e`）；Q-177/Q-179 验收当时按要求暂未重建，本轮一次性收口。
 - **Phase-13 M3 / Q-179 交互细节与回归（2026-12-22 实现并所有者验收通过）**：
   - 回归测试（app `richtext::tests::m3` 3 条）：块输入规则（`# `/`> `/`- `/`1. `/`- [ ] `/全角空格标记 + 空格转换、围栏+Enter 代码块、非首段 `---`+Enter 分隔线，转换一步撤销回段落/再撤销回原文）；跨叶格式（跨两段加粗/撤销、空选区 pending 包裹输入、带格式全选复制输出 Markdown）；剪贴板（结构化 Markdown 粘贴生成块一步撤销、纯文本粘贴不拆块、公式/HTML 源码框内粘贴走源事务一步撤销）。悬停胶囊/无障碍名/复制反馈超时由 M2a/M2b 回归覆盖复核。
   - 空段落编辑态锚点行（输入规则回归暴露）：Enter 新拆/清空的空段落原先无模型 span，每帧被 `query::caret::normalize_caret` 拉回第一段（续写落到前段、空段不可点且光标不显示）；新增 `typeset::blocks::layout_empty_paragraph`（原 `layout.rs` 分支移出）在编辑态用 `inline::empty_anchor_line` 补零宽锚点行（高度保持正文行高，阅读态不变）；核心回归 `tests/m3_editing_flow.rs` 2 条（空段落锚点/caret/normalize/命中；代码块快路径行盒/文本项/叶框/超宽折行回退）。
