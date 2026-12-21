@@ -6,7 +6,7 @@ use cpui::{Font, IconName, Place, Rect, Style, Ui};
 
 use crate::ui::tokens;
 
-use super::paint_code;
+use super::geometry;
 
 pub(crate) const ROW_H: f32 = 32.0;
 pub(crate) const PAD: f32 = 4.0;
@@ -142,7 +142,7 @@ fn paint_row(
         theme.foreground
     };
     let font = Font::ui(theme.font_size);
-    let top = paint_code::line_text_top(fonts, font, 0.0, ROW_H);
+    let top = geometry::line_text_top(fonts, font, 0.0, ROW_H);
     let text_x = if let Some(icon) = icon {
         p.icon(icon, Rect::new(8.0, (ROW_H - 16.0) * 0.5, 16.0, 16.0), ink);
         32.0

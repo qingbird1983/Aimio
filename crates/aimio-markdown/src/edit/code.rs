@@ -1,23 +1,25 @@
-//! 代码块与源码框/复杂块预览布局（对齐 `preview/code.rs` 与 `preview/{math,mermaid,html}`）。
+//! 编辑页代码卡与源码框布局（Phase-12 M4b，自 app `richtext/layout_code.rs` 迁入核心并去 cpui）：
+//! 代码卡（语言 pill/复制按钮/行号/Mermaid 预览）与源码框（Math/HTML/Image/Frontmatter + 预览）。
 
-use std::cell::RefCell;
+use std::ops::Range;
+use std::rc::Rc;
 
-use cpui::{Color, Font, FontSystem, FontWeight, Rect};
+use crate::render::highlight::{HighlightCache, TokenKind, language_label, resolve_fence};
+use crate::scene::{Color, FontSpec as Font, Rect};
+use crate::typeset::text::TextEngineExt;
 
-use crate::preview::document_theme::{DocumentColors, ReadingStyle};
-use crate::preview::highlight::{TokenKind, language_label, resolve_fence};
-
+use super::EditEnv;
 use super::display::{DisplayBlock, SourceKind};
-use super::layout::{BlockLayout, base_layout};
-use super::layout_inline::{StyleSpan, font_box, wrap_text};
-use super::preview::PreviewCaches;
+use super::image::ImageVisual;
+use super::inline::{StyleSpan, font_box, wrap_text};
+use super::layout::{BlockLayout, PreviewMedia, base_layout};
 
 fn is_mermaid(lang: Option<&str>) -> bool {
     lang.is_some_and(|lang| lang.trim().eq_ignore_ascii_case("mermaid"))
 }
 
 fn span_with_box(
-    range: std::ops::Range<usize>,
+    range: Range<usize>,
     font: Font,
     color: Color,
     own_baseline: f32,
@@ -41,36 +43,36 @@ fn span_with_box(
     }
 }
 
-fn code_span(
-    range: std::ops::Range<usize>,
+pub(super) fn code_span(
+    env: &EditEnv<'_>,
+    range: Range<usize>,
     font: Font,
     color: Color,
-    fonts: &FontSystem,
 ) -> StyleSpan {
-    let (own_baseline, x_height) = font_box(fonts, font);
+    let (own_baseline, x_height) = font_box(env.engine, font);
     span_with_box(range, font, color, own_baseline, x_height)
 }
 
 #[allow(clippy::too_many_arguments)]
 fn code_spans(
+    env: &EditEnv<'_>,
     text: &str,
     lang: Option<&str>,
     font: Font,
     base: Color,
-    colors: &DocumentColors,
-    fonts: &FontSystem,
-    cache: &mut crate::preview::highlight::HighlightCache,
+    cache: &mut HighlightCache,
     cache_key: u64,
 ) -> Vec<StyleSpan> {
     let language = lang.and_then(resolve_fence);
     if language.is_none() || text.is_empty() {
-        return vec![code_span(0..text.len(), font, base, fonts)];
+        return vec![code_span(env, 0..text.len(), font, base)];
     }
     let cached = cache.lines_cached(language, text, cache_key);
-    let (span_baseline, span_x_height) = font_box(fonts, font);
-    let span = |range: std::ops::Range<usize>, color: Color| {
+    let (span_baseline, span_x_height) = font_box(env.engine, font);
+    let span = |range: Range<usize>, color: Color| {
         span_with_box(range, font, color, span_baseline, span_x_height)
     };
+    let colors = env.colors();
     let mut spans: Vec<StyleSpan> = Vec::new();
     let mut base_offset = 0usize;
     for tokens in cached.iter() {
@@ -113,9 +115,9 @@ fn code_spans(
     spans
 }
 
-/// 代码卡标题栏语言 pill 文本（Mermaid 特判与 `paint_code` 同口径）。
-pub(crate) fn code_pill_label(lang: Option<&str>) -> String {
-    if lang.is_some_and(|value| value.trim().eq_ignore_ascii_case("mermaid")) {
+/// 代码卡标题栏语言 pill 文本（Mermaid 特判与编辑页 paint 同口径）。
+pub fn code_pill_label(lang: Option<&str>) -> String {
+    if is_mermaid(lang) {
         "Mermaid".to_owned()
     } else {
         let language = lang.and_then(resolve_fence);
@@ -125,36 +127,30 @@ pub(crate) fn code_pill_label(lang: Option<&str>) -> String {
 
 /// 代码块卡片：标题栏 36z（语言 pill + 底部 1px 线）、正文 pt 12z/pb 14z/pr 18z、
 /// 文本左侧 56z、行号右对齐 38z（源行数 ≥2 才显示）、折行宽 = 卡片宽 - 56z - 18z。
-pub(crate) fn layout_code(
+pub(super) fn layout_code(
+    env: &EditEnv<'_>,
+    highlight: &mut HighlightCache,
     block: &DisplayBlock,
     base_x: f32,
     avail: f32,
-    fonts: &FontSystem,
-    style: &ReadingStyle,
-    background: Color,
-    preview: &RefCell<PreviewCaches>,
 ) -> BlockLayout {
-    let typo = style.typo;
-    let colors = style.colors;
+    let typo = env.typo();
+    let colors = env.colors();
     let spec = typo.code;
     let card_w = avail.max(40.0);
     let show_numbers = block.text.split('\n').count() >= 2;
     let font = Font::mono(spec.size);
-    let spans = {
-        let mut caches = preview.borrow_mut();
-        code_spans(
-            &block.text,
-            block.code_lang.as_deref(),
-            font,
-            colors.code_text,
-            &colors,
-            fonts,
-            &mut caches.highlight,
-            block.rev,
-        )
-    };
+    let spans = code_spans(
+        env,
+        &block.text,
+        block.code_lang.as_deref(),
+        font,
+        colors.code_text,
+        highlight,
+        block.rev,
+    );
     let wrap_w = (card_w - spec.code_left - spec.code_right).max(1.0);
-    let lines = wrap_text(fonts, &block.text, &spans, wrap_w, spec.line_height);
+    let lines = wrap_text(env.engine, &block.text, &spans, wrap_w, spec.line_height);
     let content_h = lines.len().max(1) as f32 * spec.line_height;
     let header_h = spec.header_height;
     let top_pad = header_h + spec.body_pad_top;
@@ -168,29 +164,32 @@ pub(crate) fn layout_code(
     let mut preview_glyph_top = 0.0f32;
     let mut preview_glyph_h = 0.0f32;
     let mut preview_gap = 0.0f32;
+    let mut preview_media = None;
     if is_mermaid(block.code_lang.as_deref()) {
-        let mut caches = preview.borrow_mut();
         let pad = 18.0 * (typo.body.size / 16.0);
-        match caches
-            .mermaid
-            .layout(&block.text, style, card_w, background, fonts)
+        let background = if colors.is_dark {
+            Color::hex(0x181818)
+        } else {
+            Color::hex(0xffffff)
+        };
+        match env
+            .media
+            .layout_mermaid(&block.text, card_w, background, colors.is_dark)
         {
-            Ok(layout) => preview_h = layout.canvas_size().1 + pad * 2.0,
+            Ok(layout) => {
+                preview_h = layout.height + pad * 2.0;
+                preview_media = Some(PreviewMedia::Mermaid(Rc::new(layout)));
+            }
             Err(error) => {
-                // 失败回退与预览同口径：`⚠ 错误` 行（源码卡本身即上方可编辑源码框）。
-                preview_text = format!("⚠ {}", crate::preview::mermaid::error_message(&error));
+                preview_text = format!("⚠ {error}");
                 let size = typo.body.size;
                 let line_h = typo.body.line_height;
                 let font = Font::ui(size);
-                preview_spans.push(code_span(
-                    0..preview_text.len(),
-                    font,
-                    colors.caption,
-                    fonts,
-                ));
-                preview_lines = wrap_text(fonts, &preview_text, &preview_spans, card_w, line_h);
+                preview_spans.push(code_span(env, 0..preview_text.len(), font, colors.caption));
+                preview_lines =
+                    wrap_text(env.engine, &preview_text, &preview_spans, card_w, line_h);
                 preview_h = preview_lines.len() as f32 * line_h;
-                let cap = base_layout(style, fonts, size, line_h);
+                let cap = base_layout(env, size, line_h);
                 preview_line_h = line_h;
                 preview_baseline = cap.baseline;
                 preview_glyph_top = cap.glyph_top;
@@ -204,7 +203,7 @@ pub(crate) fn layout_code(
     } else {
         0.0
     };
-    let mut layout = base_layout(style, fonts, spec.size, spec.line_height);
+    let mut layout = base_layout(env, spec.size, spec.line_height);
     layout.height = card_h + preview_gap + preview_h;
     layout.top_pad = top_pad;
     layout.text_x = base_x + spec.code_left;
@@ -217,9 +216,9 @@ pub(crate) fn layout_code(
     layout.card_w = card_w;
     layout.card_h = card_h;
     layout.code_numbers = show_numbers;
-    let header_font = Font::ui(spec.header_size).weight(FontWeight(500));
+    let header_font = Font::ui(spec.header_size).weight(500);
     let pill_label = code_pill_label(block.code_lang.as_deref());
-    let text_w = fonts.measure(header_font, &pill_label);
+    let text_w = env.engine.width(header_font, &pill_label);
     let pill_w = (text_w + spec.pill_pad_x * 2.0).max(56.0 * (spec.size / 14.0));
     let head_h = (header_h - 1.0).max(1.0);
     layout.chrome_pill = Some(Rect::new(
@@ -244,37 +243,30 @@ pub(crate) fn layout_code(
     layout.preview_baseline = preview_baseline;
     layout.preview_glyph_top = preview_glyph_top;
     layout.preview_glyph_h = preview_glyph_h;
+    layout.preview_media = preview_media;
     layout
 }
 
-/// 源码框（公式/HTML）：按 `preview/code.rs::render_fallback` 卡片规格（圆角 8z、
-/// 内边距 20z/16z、mono 14z/22z）+ 下方预览区（公式 pad_y、Mermaid 18z、HTML 纯文本）。
+/// 源码框（公式/HTML/图片/frontmatter 展开）：圆角 8z、内边距 20z/16z、mono 14z/22z + 下方预览区。
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn layout_source(
+pub(super) fn layout_source(
+    env: &EditEnv<'_>,
     block: &DisplayBlock,
     kind: SourceKind,
     base_x: f32,
     avail: f32,
-    fonts: &FontSystem,
-    style: &ReadingStyle,
-    preview: &RefCell<PreviewCaches>,
-    image_visual: Option<&super::image::ImageVisual>,
+    image_visual: Option<&ImageVisual>,
 ) -> BlockLayout {
-    let typo = style.typo;
-    let colors = style.colors;
+    let typo = env.typo();
+    let colors = env.colors();
     let spec = typo.code;
     let card_w = avail.max(40.0);
     let pad_x = spec.fallback_pad_x;
     let pad_y = spec.fallback_pad_y;
     let font = Font::mono(spec.size);
-    let spans = vec![code_span(
-        0..block.text.len(),
-        font,
-        colors.code_text,
-        fonts,
-    )];
+    let spans = vec![code_span(env, 0..block.text.len(), font, colors.code_text)];
     let inner_w = (card_w - pad_x * 2.0).max(1.0);
-    let lines = wrap_text(fonts, &block.text, &spans, inner_w, spec.line_height);
+    let lines = wrap_text(env.engine, &block.text, &spans, inner_w, spec.line_height);
     let content_h = lines.len().max(1) as f32 * spec.line_height;
     let card_h = pad_y * 2.0 + content_h;
     let mut preview_h = 0.0f32;
@@ -286,44 +278,45 @@ pub(crate) fn layout_source(
     let mut preview_glyph_top = 0.0f32;
     let mut preview_glyph_h = 0.0f32;
     let mut preview_image = None;
+    let mut preview_media = None;
     match kind {
         SourceKind::Math => {
             let math_spec = typo.math;
-            let mut caches = preview.borrow_mut();
-            if let Some(math) = caches.math.layout(
-                &block.text,
-                true,
-                math_spec.display_size,
-                colors.text,
-                fonts,
-            ) {
-                preview_h = math.asc + math.desc + math_spec.pad_y * 2.0;
+            if let Some(math) =
+                env.media
+                    .layout_math(&block.text, true, math_spec.display_size, colors.text)
+            {
+                preview_h = math.ascent + math.descent + math_spec.pad_y * 2.0;
+                preview_media = Some(PreviewMedia::Math(Rc::new(math)));
             }
         }
         SourceKind::Image => {
             if let Some(meta) = &block.image {
+                let visual = image_visual.cloned().unwrap_or(ImageVisual::Pending);
                 let geo = super::image::image_geometry(
-                    image_visual,
+                    visual,
                     base_x,
                     base_x + card_w,
                     &meta.alt,
-                    fonts,
-                    style,
+                    env.engine,
+                    typo,
+                    colors,
                 );
                 preview_h = geo.total_h;
                 preview_image = Some(geo.image);
             }
         }
         SourceKind::Html => {
-            preview_text = crate::preview::html::preview_text(&block.text, colors.is_dark);
+            preview_text = crate::semantic::html::preview_text(&block.text, colors.is_dark);
             if !preview_text.is_empty() {
                 let size = typo.body.size;
                 let line_h = typo.body.line_height;
                 let font = Font::ui(size);
-                preview_spans.push(code_span(0..preview_text.len(), font, colors.text, fonts));
-                preview_lines = wrap_text(fonts, &preview_text, &preview_spans, card_w, line_h);
+                preview_spans.push(code_span(env, 0..preview_text.len(), font, colors.text));
+                preview_lines =
+                    wrap_text(env.engine, &preview_text, &preview_spans, card_w, line_h);
                 preview_h = preview_lines.len() as f32 * line_h;
-                let cap = base_layout(style, fonts, size, line_h);
+                let cap = base_layout(env, size, line_h);
                 preview_line_h = line_h;
                 preview_baseline = cap.baseline;
                 preview_glyph_top = cap.glyph_top;
@@ -339,7 +332,7 @@ pub(crate) fn layout_source(
         0.0
     };
     let preview_top = if preview_h > 0.0 { card_h + gap } else { 0.0 };
-    let mut layout = base_layout(style, fonts, spec.size, spec.line_height);
+    let mut layout = base_layout(env, spec.size, spec.line_height);
     layout.height = card_h + gap + preview_h;
     layout.top_pad = pad_y;
     layout.text_x = base_x + pad_x;
@@ -360,6 +353,7 @@ pub(crate) fn layout_source(
     layout.preview_baseline = preview_baseline;
     layout.preview_glyph_top = preview_glyph_top;
     layout.preview_glyph_h = preview_glyph_h;
+    layout.preview_media = preview_media;
     if let Some(mut img) = preview_image {
         img.y += preview_top;
         if let Some(caption) = &mut img.caption {

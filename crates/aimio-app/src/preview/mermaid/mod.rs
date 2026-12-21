@@ -117,6 +117,7 @@ impl MermaidCache {
 }
 
 /// 编辑页预览用：取图表布局（失败返回 `None`，错误缓存仍生效）。
+#[allow(dead_code)]
 pub(crate) fn layout_preview(
     cache: &mut MermaidCache,
     source: &str,

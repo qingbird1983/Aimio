@@ -1,45 +1,47 @@
-//! 行内布局基础：与预览同源的行内样式 spans、折行（UAX#14/标点挤压/禁则）、行内对象
-//! 占位宽度、行盒基线与命中。样式/折行数值对齐 `preview/md_inline` + `preview/inline_text`。
+//! 编辑显示态行内排版基础（Phase-12 M4b，自 app `richtext/layout_inline.rs` 迁入核心并去 cpui）：
+//! 模型偏移样式 spans、UAX#14 折行（复用核心 `typeset::wrap::wrap_styled`）、行内对象占位宽度、
+//! 行盒基线、命中与范围度量（度量以闭包注入，便于核心/测试共用）。
 
 use std::ops::Range;
 
-use aimio_richtext::{Align, InlineObject, OBJECT_CHAR};
-use cpui::{Color, Font, FontSystem, Metrics};
-
-use crate::preview::document_theme::{DocumentColors, Typography};
-use crate::preview::inline_text::wrap_styled;
+use crate::document::InlineObject;
+use crate::ports::TextEngine;
+use crate::render::colors::DocumentColors;
+use crate::render::typography::Typography;
+use crate::scene::{Color, FontMetrics, FontSpec as Font};
+use crate::typeset::inline_html::{HtmlCounters, consume_html_tags};
+use crate::typeset::text::TextEngineExt;
+use crate::typeset::wrap::wrap_styled;
 
 use super::display::DisplayBlock;
-use super::layout::{first_span_index, spans_in_range};
-use crate::md_base::inline_html::{HtmlCounters, consume_html_tags};
 
-pub(crate) const OBJECT_PAD: f32 = 8.0;
+pub const OBJECT_PAD: f32 = 8.0;
 
-/// 与预览 `inline_text::layout::Span` 对齐的样式片段。
+/// 与预览 `inline_text::layout::Span` 对齐的样式片段（范围按模型文本字节）。
 #[derive(Clone)]
-pub(crate) struct StyleSpan {
-    pub(crate) range: Range<usize>,
-    pub(crate) font: Font,
-    pub(crate) color: Color,
+pub struct StyleSpan {
+    pub range: Range<usize>,
+    pub font: Font,
+    pub color: Color,
     /// 背景（行内代码 `inline_fill` / 高亮 `highlight_bg`）。
-    pub(crate) bg: Option<Color>,
-    pub(crate) bg_radius: f32,
+    pub bg: Option<Color>,
+    pub bg_radius: f32,
     /// 文本首尾水平内边距（行内代码 4z；预览 `Span.pad`）。
-    pub(crate) pad_x: f32,
-    pub(crate) strike: bool,
+    pub pad_x: f32,
+    pub strike: bool,
     /// 行内对象元数据（仅对象 run；覆盖单个 `U+FFFC`）。
-    pub(crate) object: Option<InlineObject>,
+    pub object: Option<InlineObject>,
     /// 对象显示文本覆盖（脚注引用显示为上标编号而非 `[^id]` 胶囊）。
-    pub(crate) object_text: Option<String>,
+    pub object_text: Option<String>,
     /// 基线垂直偏移（脚注引用上标 `-0.35em`）。
-    pub(crate) shift: f32,
+    pub shift: f32,
     /// 键帽边框（行内 HTML `<kbd>`）。
-    pub(crate) border: Option<(Color, f32)>,
+    pub border: Option<(Color, f32)>,
     /// 零宽隐藏片段（行内 HTML `<kbd>/<sub>/<sup>` 开闭标签本身）。
-    pub(crate) hidden: bool,
+    pub hidden: bool,
     /// `Painter::text` 自身的基线偏移（对齐预览 `Span.own_baseline`）。
-    pub(crate) own_baseline: f32,
-    pub(crate) x_height: f32,
+    pub own_baseline: f32,
+    pub x_height: f32,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -56,9 +58,9 @@ fn make_span(
     shift: f32,
     border: Option<(Color, f32)>,
     hidden: bool,
-    fonts: &FontSystem,
+    own_baseline: f32,
+    x_height: f32,
 ) -> StyleSpan {
-    let (own, x_height) = font_box(fonts, font);
     StyleSpan {
         range,
         font,
@@ -72,23 +74,34 @@ fn make_span(
         shift,
         border,
         hidden,
-        own_baseline: own,
+        own_baseline,
         x_height,
     }
 }
 
 #[derive(Clone)]
-pub(crate) struct Line {
-    pub(crate) range: Range<usize>,
-    pub(crate) top: f32,
+pub struct Line {
+    pub range: Range<usize>,
+    pub top: f32,
     /// 行左缘相对文本左缘的偏移（表格单元格按列对齐；其余为 0）。
-    pub(crate) x: f32,
+    pub x: f32,
     /// 源行号（按 `\n`/硬换行分段；代码块行号列用）。
-    pub(crate) source_line: usize,
+    pub source_line: usize,
+}
+
+impl Line {
+    pub(crate) fn empty() -> Self {
+        Self {
+            range: 0..0,
+            top: 0.0,
+            x: 0.0,
+            source_line: 0,
+        }
+    }
 }
 
 /// 预览同一口径的行盒基线：字形视觉居中于行高。
-pub(crate) fn baseline_in(metrics: &Metrics, line: f32) -> f32 {
+pub fn baseline_in(metrics: &FontMetrics, line: f32) -> f32 {
     match metrics.cap_height > 0.0 {
         true => (line + metrics.cap_height) / 2.0,
         false => (line - metrics.ascent - metrics.descent) / 2.0 + metrics.ascent,
@@ -96,14 +109,20 @@ pub(crate) fn baseline_in(metrics: &Metrics, line: f32) -> f32 {
 }
 
 /// 给定字体的 `own_baseline`（`Painter::text` 口径）与 x-height。
-pub(crate) fn font_box(fonts: &FontSystem, font: Font) -> (f32, f32) {
-    let metrics = fonts.metrics(font);
+pub fn font_box(engine: &dyn TextEngine, font: Font) -> (f32, f32) {
+    let metrics = engine.font_metrics(font);
     let own = baseline_in(&metrics, metrics.ascent + metrics.descent);
     (own, metrics.x_height)
 }
 
+/// 文本行盒内 `Painter::text` 顶坐标（`line_top + baseline - own_baseline`）。
+pub fn line_text_top(engine: &dyn TextEngine, font: Font, line_top: f32, line_h: f32) -> f32 {
+    let metrics = engine.font_metrics(font);
+    line_top + baseline_in(&metrics, line_h) - font_box(engine, font).0
+}
+
 /// 行内对象在画布里的胶囊标签（原子对象占一个字节字符但显示为可读文本）。
-pub(crate) fn object_label(object: &InlineObject) -> String {
+pub fn object_label(object: &InlineObject) -> String {
     match object {
         InlineObject::Math(tex) => format!("${tex}$"),
         InlineObject::Image { alt, .. } => {
@@ -132,7 +151,7 @@ pub(crate) fn object_label(object: &InlineObject) -> String {
 }
 
 /// 行内对象占位宽度（胶囊加 `OBJECT_PAD`；脚注上标编号无内边距）。
-fn span_object_width(measure: &dyn Fn(Font, &str) -> f32, span: &StyleSpan) -> f32 {
+pub(super) fn span_object_width(measure: &dyn Fn(Font, &str) -> f32, span: &StyleSpan) -> f32 {
     if let Some(text) = &span.object_text {
         return measure(span.font, text);
     }
@@ -145,14 +164,14 @@ fn span_object_width(measure: &dyn Fn(Font, &str) -> f32, span: &StyleSpan) -> f
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn text_spans(
+pub fn text_spans(
+    engine: &dyn TextEngine,
     block: &DisplayBlock,
     base_font: Font,
     size: f32,
     base_color: Color,
     typo: &Typography,
     colors: &DocumentColors,
-    fonts: &FontSystem,
     strike_all: bool,
 ) -> Vec<StyleSpan> {
     let z = (size / 16.0).max(0.01);
@@ -161,8 +180,10 @@ pub(crate) fn text_spans(
     if len == 0 {
         return spans;
     }
+    let metrics_of = |font: Font| font_box(engine, font);
     let mut html = HtmlCounters::default();
     if block.runs.is_empty() {
+        let (own, xh) = metrics_of(base_font);
         spans.push(make_span(
             0..len,
             base_font,
@@ -176,16 +197,18 @@ pub(crate) fn text_spans(
             0.0,
             None,
             false,
-            fonts,
+            own,
+            xh,
         ));
         return spans;
     }
     let mut cursor = 0usize;
     let plain = |range: Range<usize>, spans: &mut Vec<StyleSpan>| {
         if !range.is_empty() {
+            let (own, xh) = metrics_of(base_font);
             spans.push(make_span(
                 range, base_font, base_color, None, 0.0, 0.0, strike_all, None, None, 0.0, None,
-                false, fonts,
+                false, own, xh,
             ));
         }
     };
@@ -202,6 +225,7 @@ pub(crate) fn text_spans(
                     let mut next = html;
                     if consume_html_tags(raw, &mut next) {
                         html = next;
+                        let (own, xh) = metrics_of(base_font);
                         spans.push(make_span(
                             start..end,
                             base_font,
@@ -215,7 +239,8 @@ pub(crate) fn text_spans(
                             0.0,
                             None,
                             true,
-                            fonts,
+                            own,
+                            xh,
                         ));
                         cursor = end.max(cursor);
                         continue;
@@ -224,9 +249,11 @@ pub(crate) fn text_spans(
                 if let InlineObject::FootnoteRef { identifier, .. } = object
                     && let Some(number) = block.footnote_refs.get(identifier)
                 {
+                    let font = Font::ui(size * 0.72);
+                    let (own, xh) = metrics_of(font);
                     spans.push(make_span(
                         start..end,
-                        Font::ui(size * 0.72),
+                        font,
                         colors.link,
                         None,
                         0.0,
@@ -237,11 +264,13 @@ pub(crate) fn text_spans(
                         -0.35 * size,
                         None,
                         false,
-                        fonts,
+                        own,
+                        xh,
                     ));
                     cursor = end.max(cursor);
                     continue;
                 }
+                let (own, xh) = metrics_of(base_font);
                 spans.push(make_span(
                     start..end,
                     base_font,
@@ -255,7 +284,8 @@ pub(crate) fn text_spans(
                     0.0,
                     None,
                     false,
-                    fonts,
+                    own,
+                    xh,
                 ));
                 cursor = end.max(cursor);
                 continue;
@@ -268,24 +298,22 @@ pub(crate) fn text_spans(
                 font = Font::mono(size * typo.inline_code_ratio);
             }
             if marks.bold {
-                font = font.weight(cpui::FontWeight(typo.bold_weight));
+                font = font.weight(typo.bold_weight);
             }
             if marks.italic {
                 font = font.italic();
             }
             if kbd {
                 font.size = base_font.size * 0.84;
-                font.weight = cpui::FontWeight(font.weight.0.max(500));
+                font.weight = font.weight.max(500);
             }
             if sub || sup {
                 font.size = base_font.size * 0.72;
             }
-            let color = if kbd {
+            let color = if kbd || marks.code {
                 colors.inline_text
             } else if marks.link.is_some() {
                 colors.link
-            } else if marks.code {
-                colors.inline_text
             } else {
                 base_color
             };
@@ -310,6 +338,7 @@ pub(crate) fn text_spans(
             } else {
                 0.0
             };
+            let (own, xh) = metrics_of(font);
             spans.push(make_span(
                 start..end,
                 font,
@@ -323,7 +352,8 @@ pub(crate) fn text_spans(
                 shift,
                 border,
                 false,
-                fonts,
+                own,
+                xh,
             ));
         }
         cursor = end.max(cursor);
@@ -333,6 +363,7 @@ pub(crate) fn text_spans(
     }
     spans
 }
+
 /// 按 `\n` 与硬换行对象切段；返回（段范围，源行号）。
 fn text_segments(text: &str, spans: &[StyleSpan]) -> Vec<(Range<usize>, usize)> {
     let mut breaks: Vec<usize> = spans
@@ -359,19 +390,17 @@ fn text_segments(text: &str, spans: &[StyleSpan]) -> Vec<(Range<usize>, usize)> 
     out.push((start..text.len(), line));
     out
 }
-/// 折行（与预览 `inline_text::wrap` 同一实现：UAX#14、全角标点挤压、行首禁则、超宽字素拆分）；
-/// 按 `\n` 与硬换行对象分段。
-pub(crate) fn wrap_text(
-    fonts: &FontSystem,
+
+/// 折行（UAX#14、全角标点挤压、行首禁则、超宽字素拆分）；按 `\n` 与硬换行对象分段。
+pub fn wrap_text(
+    engine: &dyn TextEngine,
     text: &str,
     spans: &[StyleSpan],
     width: f32,
     line_h: f32,
 ) -> Vec<Line> {
-    let measure = |font: Font, s: &str| fonts.measure(font, s);
+    let measure = |font: Font, s: &str| engine.width(font, s);
     let width = width.max(1.0);
-    // 代码/源码框：全部 span 同一字体、无 padding/对象/隐藏/偏移，宽度可按整段直接测量，
-    // 避免逐 token span 调用 measure 与二分（大代码块每帧/每键输入热路径）。
     let mono_font = spans.first().and_then(|first| {
         spans
             .iter()
@@ -389,211 +418,37 @@ pub(crate) fn wrap_text(
     for (segment, source_line) in text_segments(text, spans) {
         let base = segment.start;
         let slice = &text[segment];
-        let mut row_cursor = lines.len();
+        let row_cursor = lines.len();
         let width_of = |a: usize, b: usize| {
             let lo = base + a.min(slice.len());
             let hi = base + b.min(slice.len());
             if let Some(font) = mono_font {
-                return fonts.measure(font, &text[lo.min(hi)..hi]);
+                return measure(font, &text[lo.min(hi)..hi]);
             }
             measure_range(&measure, spans, text, lo..hi)
         };
+        let mut row = 0usize;
         wrap_styled(slice, width, &width_of, |range| {
             lines.push(Line {
                 range: base + range.start..base + range.end,
-                top: row_cursor as f32 * line_h,
+                top: (row_cursor + row) as f32 * line_h,
                 x: 0.0,
                 source_line,
             });
-            row_cursor += 1;
+            row += 1;
         });
     }
     if lines.is_empty() {
-        lines.push(Line {
-            range: 0..0,
-            top: 0.0,
-            x: 0.0,
-            source_line: 0,
-        });
+        lines.push(Line::empty());
+    }
+    // 行 top 按跨段累计行号统一重算（保持旧实现逐行 +line_h）。
+    for (index, line) in lines.iter_mut().enumerate() {
+        line.top = index as f32 * line_h;
     }
     lines
 }
-/// 显示宽度（与预览 `Measure::width` 同口径：span 首尾各计 padding；对象按胶囊宽）。
-pub(crate) fn measure_range(
-    measure: &dyn Fn(Font, &str) -> f32,
-    spans: &[StyleSpan],
-    text: &str,
-    range: Range<usize>,
-) -> f32 {
-    let start = range.start.min(text.len());
-    let end = range.end.min(text.len()).max(start);
-    let mut width = 0.0;
-    for span in spans_in_range(spans, start..end) {
-        if span.hidden {
-            continue;
-        }
-        let lo = start.max(span.range.start);
-        let hi = end.min(span.range.end);
-        if lo >= hi {
-            continue;
-        }
-        if lo == span.range.start {
-            width += span.pad_x;
-        }
-        if let Some(object) = &span.object
-            && lo == span.range.start
-            && hi == span.range.end
-        {
-            let _ = object;
-            width += span_object_width(measure, span);
-        } else if text.is_char_boundary(lo) && text.is_char_boundary(hi) {
-            width += measure(span.font, &text[lo..hi]);
-        }
-        if hi == span.range.end {
-            width += span.pad_x;
-        }
-    }
-    width
-}
-/// 按列对齐把每行在 `inner_w` 内水平偏移（Center/Right；Left/None 保持 0）。
-pub(crate) fn align_lines(
-    fonts: &FontSystem,
-    lines: &mut [Line],
-    spans: &[StyleSpan],
-    text: &str,
-    inner_w: f32,
-    align: Align,
-) {
-    if matches!(align, Align::None | Align::Left) {
-        return;
-    }
-    let measure = |font: Font, s: &str| fonts.measure(font, s);
-    for line in lines {
-        let w = measure_range(&measure, spans, text, line.range.clone());
-        line.x = match align {
-            Align::Center => ((inner_w - w) * 0.5).max(0.0),
-            Align::Right => (inner_w - w).max(0.0),
-            _ => 0.0,
-        };
-    }
-}
-pub(crate) fn font_at(spans: &[StyleSpan], offset: usize, fallback: Font) -> Font {
-    spans
-        .get(first_span_index(spans, offset))
-        .or_else(|| spans.last())
-        .map_or(fallback, |span| span.font)
-}
-pub(crate) fn line_for_offset(lines: &[Line], offset: usize) -> (usize, &Line) {
-    if lines.is_empty() {
-        static EMPTY: Line = Line {
-            range: 0..0,
-            top: 0.0,
-            x: 0.0,
-            source_line: 0,
-        };
-        return (0, &EMPTY);
-    }
-    for (index, line) in lines.iter().enumerate() {
-        if offset <= line.range.end {
-            return (index, line);
-        }
-    }
-    let last = lines.len().saturating_sub(1);
-    (last, &lines[last])
-}
 
-/// 命中一条行内位置：`x` 为相对文本左缘的局部坐标 → 字节偏移（含 span 首尾 padding）。
-pub(crate) fn hit_line(
-    fonts: &FontSystem,
-    text: &str,
-    spans: &[StyleSpan],
-    line: &Line,
-    x: f32,
-) -> usize {
-    let fallback = Font::ui(14.0);
-    let measure = |font: Font, s: &str| fonts.measure(font, s);
-    let mut acc = 0.0f32;
-    let mut offset = line.range.start.min(text.len());
-    let end = line.range.end.min(text.len());
-    let mut span_index = first_span_index(spans, offset);
-    while offset < end {
-        let Some(ch) = text[offset..end].chars().next() else {
-            break;
-        };
-        while spans
-            .get(span_index)
-            .is_some_and(|span| span.range.end <= offset)
-        {
-            span_index += 1;
-        }
-        let span = spans.get(span_index);
-        let hidden = span.is_some_and(|span| span.hidden);
-        let font = span.map_or(fallback, |span| span.font);
-        let object = span.and_then(|span| span.object.as_ref());
-        let lead = if hidden {
-            0.0
-        } else {
-            span.filter(|span| offset == span.range.start)
-                .map_or(0.0, |span| span.pad_x)
-        };
-        let trail = if hidden {
-            0.0
-        } else {
-            span.filter(|span| offset + ch.len_utf8() == span.range.end)
-                .map_or(0.0, |span| span.pad_x)
-        };
-        let mut buf = [0u8; 4];
-        let w = if hidden {
-            0.0
-        } else {
-            match object {
-                Some(object) if ch == OBJECT_CHAR && !object.is_break() => {
-                    span.map_or(0.0, |span| span_object_width(&measure, span))
-                }
-                Some(object) if object.is_break() => 0.0,
-                _ => fonts.measure(font, ch.encode_utf8(&mut buf)),
-            }
-        };
-        if x < acc + lead + w * 0.5 {
-            break;
-        }
-        acc += lead + w + trail;
-        offset += ch.len_utf8();
-    }
-    offset.clamp(line.range.start.min(text.len()), end)
-}
-
-/// 供 paint 复用的片段度量：返回（前 pad，文本宽，后 pad）；行内代码首尾 padding 只贴 run 首尾。
-pub(crate) fn span_piece(
-    measure: &dyn Fn(Font, &str) -> f32,
-    span: &StyleSpan,
-    text: &str,
-    lo: usize,
-    hi: usize,
-) -> (f32, f32, f32) {
-    if span.hidden {
-        return (0.0, 0.0, 0.0);
-    }
-    let lead = if lo == span.range.start {
-        span.pad_x
-    } else {
-        0.0
-    };
-    let trail = if hi == span.range.end {
-        span.pad_x
-    } else {
-        0.0
-    };
-    let width = if let Some(_object) = &span.object {
-        if lo == span.range.start && hi == span.range.end {
-            span_object_width(measure, span)
-        } else {
-            0.0
-        }
-    } else if text.is_char_boundary(lo) && text.is_char_boundary(hi) {
-        measure(span.font, &text[lo..hi])
-    } else {
-        0.0
-    };
-    (lead, width, trail)
-}
+pub use super::inline_query::{
+    align_lines, first_span_index, font_at, hit_line, line_for_offset, measure_range, span_piece,
+    spans_in_range,
+};

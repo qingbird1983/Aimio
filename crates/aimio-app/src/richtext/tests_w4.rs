@@ -190,7 +190,12 @@ fn code_block_highlight_language_panel_and_mermaid_preview() {
         .layout;
     assert!(layout.spans.len() > 1, "syntax highlight splits runs");
     let keyword = harness.app.reading_style(false).colors.syntax.keyword;
-    assert!(layout.spans.iter().any(|span| span.color == keyword));
+    assert!(
+        layout
+            .spans
+            .iter()
+            .any(|span| span.color == crate::md_base::core_color(keyword))
+    );
 
     // 右键菜单改代码块语言。
     let rect = editor_rect(&harness);

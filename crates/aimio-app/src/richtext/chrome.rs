@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use aimio_richtext::{BlockId, DocPos, InlineObject, PlacePath};
-use cpui::{Font, FontSystem, Rect};
+use cpui::{FontSystem, Rect};
 
 use crate::app::App;
 
@@ -35,7 +35,9 @@ pub(crate) fn object_rect_in_layout(
     if object.is_break() {
         return None;
     }
-    let measure = |font: Font, s: &str| fonts.measure(font, s);
+    let measure = |font: aimio_markdown::scene::FontSpec, s: &str| {
+        fonts.measure(crate::md_base::cpui_font(&font), s)
+    };
     let (_, line) = layout::line_for_offset(&cached.lines, span.range.start);
     let leading = layout::measure_range(
         &measure,

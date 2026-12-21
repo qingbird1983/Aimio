@@ -235,8 +235,11 @@ pub(super) fn move_vertical(app: &mut App, fonts: &FontSystem, down: bool, shift
             let layout = &cached.layout;
             let line = layout.lines.get(line_index)?;
             let local_x = px - (state.col_x + layout.text_x + line.x);
+            let measure = |font: aimio_markdown::scene::FontSpec, text: &str| {
+                fonts.measure(crate::md_base::cpui_font(&font), text)
+            };
             Some(layout::hit_line(
-                fonts,
+                &measure,
                 &block.text,
                 &layout.spans,
                 line,

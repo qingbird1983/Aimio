@@ -127,16 +127,16 @@ fn wide_table_scroll_offset_clamp_wheel_drag_hit_and_clip() {
     let (track, thumb) = {
         let state = &harness.app.rich_editor;
         let table = state.tables.get(&id).unwrap();
-        let total_h = super::paint_table::table_total_height(table);
+        let total_h = table.total_height();
         table_scroll::bar(state.col_x, table, total_h).expect("bar")
     };
     let from = (
-        rect.x + thumb.x + thumb.w * 0.5,
-        rect.y + thumb.y + thumb.h * 0.5,
+        rect.x + thumb.x + thumb.width * 0.5,
+        rect.y + thumb.y + thumb.height * 0.5,
     );
     let to = (
-        rect.x + track.x + track.w - 0.5,
-        rect.y + track.y + track.h * 0.5,
+        rect.x + track.x + track.width - 0.5,
+        rect.y + track.y + track.height * 0.5,
     );
     harness.drag_at(from, to);
     harness.settle();

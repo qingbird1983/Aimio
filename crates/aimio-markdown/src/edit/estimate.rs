@@ -1,24 +1,24 @@
 //! 大文档（≥ [`HEAVY_DOC_BYTES`]）编辑页降级：离屏块用估算高度占位（只含块自身高度，
 //! 不含块外间距），滚入视口附近或光标所在块再真实排版。
 
+use crate::render::typography::Typography;
+
 use super::display::{DisplayBlock, DisplayKind};
 use super::layout::{BlockLayout, base_x, blank_layout};
-use crate::preview::document_theme::ReadingStyle;
 
-/// 大文档降级阈值：512KB（W5 定）。
-pub(crate) const HEAVY_DOC_BYTES: usize = 512 * 1024;
+/// 大文档降级阈值：512KB。
+pub const HEAVY_DOC_BYTES: usize = 512 * 1024;
 
 /// 估算块自身高度与基础字段（不可绘制：spans/lines 为空，滚入视口后替换为真实布局）。
-pub(crate) fn estimate_layout(
+pub fn estimate_layout(
     block: &DisplayBlock,
-    style: &ReadingStyle,
+    typo: &Typography,
     width: f32,
     _first_doc: bool,
 ) -> BlockLayout {
-    let typo = style.typo;
     let body = typo.body;
     let z = (body.size / 16.0).max(0.75);
-    let base = base_x(block, &typo);
+    let base = base_x(block, typo);
     let right_pad = block.extra_right * z;
     let avail = (width - base - right_pad).max(20.0);
     let chars = block.text.chars().count();

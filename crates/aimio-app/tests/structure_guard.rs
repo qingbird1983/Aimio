@@ -206,3 +206,77 @@ fn reading_and_thumb_overlays_only_consume_core_scene_and_query() {
     );
     assert!(!Path::new(&crate_root().join("src/md_base/query.rs")).exists());
 }
+
+#[test]
+fn richtext_consumes_core_edit_layout_and_scene() {
+    // M4b：编辑页自算 layout/paint/几何已迁核心 `edit`，不得回潮；本组只保留交互覆盖层。
+    for gone in [
+        "boxes.rs",
+        "display.rs",
+        "display_meta.rs",
+        "display_stamp.rs",
+        "layout.rs",
+        "layout_inline.rs",
+        "layout_code.rs",
+        "layout_estimate.rs",
+        "table_layout.rs",
+        "paint.rs",
+        "paint_inline.rs",
+        "paint_code.rs",
+        "paint_table.rs",
+        "image.rs",
+    ] {
+        assert!(
+            !crate_root().join("src/richtext").join(gone).exists(),
+            "richtext self-computed layout/paint module returned: {gone}"
+        );
+    }
+    let mut files = Vec::new();
+    collect_rs(&crate_root().join("src/richtext"), &mut files);
+    for file in files {
+        let name = file.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if name.starts_with("tests") {
+            continue;
+        }
+        let rel = file
+            .strip_prefix(crate_root())
+            .expect("relative")
+            .display()
+            .to_string();
+        let text = fs::read_to_string(&file).expect("source");
+        for needle in [
+            "fn compute_metrics",
+            "fn layout_positions",
+            "fn equalize_tables",
+            "fn layout_block(",
+            "fn layout_code_card",
+            "fn paint_line(",
+            "fn paint_inline(",
+            "fn paint_code(",
+            "fn paint_table(",
+            "fn build_scene(",
+            "fn measure_range(",
+            "fn wrap_text(",
+        ] {
+            assert!(
+                !text.contains(needle),
+                "app src/{rel} defines retired M4b self-computed layout/paint symbol `{needle}`"
+            );
+        }
+    }
+    let mod_rs = read("richtext/mod.rs");
+    assert!(mod_rs.contains("aimio_markdown::edit::EditLayout"));
+    assert!(mod_rs.contains("edit::collect_display("));
+    assert!(mod_rs.contains("edit::scene::build("));
+    let media = read("richtext/media.rs");
+    assert!(media.contains("MediaProvider"));
+    assert!(media.contains("DrawOp"));
+    let geometry = read("richtext/geometry.rs");
+    assert!(geometry.contains("aimio_markdown::edit::geometry"));
+    // 核心 `edit` 模块承载唯一编辑排版/几何/场景实现。
+    let core_edit = fs::read_to_string(crate_root().join("../aimio-markdown/src/edit/mod.rs"))
+        .expect("read core edit/mod.rs");
+    for module in ["mod boxes;", "mod layout;", "mod geometry;", "mod scene;"] {
+        assert!(core_edit.contains(module), "core edit must own `{module}`");
+    }
+}

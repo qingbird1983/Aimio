@@ -1,44 +1,29 @@
-//! Phase-10 所见即所得编辑页（解锁态）：富文档模型 + 自绘基础块编辑层。
+//! Phase-10 所见即所得编辑页（解锁态）：富文档模型 + 编辑显示态排版基座（Phase-12 M4b）。
 //!
-//! 锁住阅读页继续走现有预览（`workspace::panes::reading`）；本组只在
-//! `Layout::Preview && !page_locked` 时渲染。模型/事务/撤销/投影补丁在
-//! `aimio-richtext`；这里负责展示项、布局缓存、自绘、命中/选区/输入/IME/剪贴板。
-//! 块范围（W2/W3）：段落/标题/列表/引用/callout/代码/分隔线可编辑显示；其余复杂块
-//! 以只读源码文本显示（源码框与预览见 W4）；W3 补任务框点击、段尾/空段回车、跨块
-//! 退格合并、多行粘贴、格式快捷键/右键菜单、链接面板与拖选自动滚动。
+//! 锁住阅读页继续走阅读路径；本组只在 `Layout::Preview && !page_locked` 时渲染。
+//! 模型/事务/撤销/投影补丁在 `aimio-richtext`；展示拓扑、叶布局/几何/绘制项与场景由核心
+//! `aimio_markdown::edit` 产出；这里只保留交互覆盖层（输入/命中/选区/IME/剪贴板/菜单/面板）。
 
-mod boxes;
 mod bridge;
 mod callout_panel;
 mod chrome;
 mod chrome_ui;
 mod clipboard;
 mod command;
-mod display;
-mod display_meta;
-mod display_stamp;
 mod find;
 mod geometry;
-mod image;
 mod inline_panels;
 mod input;
 mod input_source;
-mod layout;
-mod layout_code;
-mod layout_estimate;
-mod layout_inline;
 mod link_panel;
+mod media;
 mod menu;
 mod menu_groups;
 mod navigate;
-mod paint;
-mod paint_code;
-mod paint_inline;
-mod paint_table;
+mod overlay;
 mod popup;
 mod preview;
 mod slash;
-mod table_layout;
 mod table_scroll;
 #[cfg(test)]
 mod tests;
@@ -75,23 +60,29 @@ mod toolbar;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
+use aimio_markdown::edit::scene::{BlockOverlays, SearchMark};
+use aimio_markdown::edit::{self, DisplayBlock, DisplayKind};
 use cpui::{Sizing, Ui};
 
 use crate::app::App;
 
+/// 核心编辑模块薄别名（兼容既有 `super::display::…` / `super::layout::…` 等路径）。
+#[allow(unused_imports)]
+pub(crate) use aimio_markdown::edit::{
+    boxes, display, estimate as layout_estimate, image, inline as layout_inline, layout,
+};
 pub(crate) use bridge::poll_offscreen_unlock;
-pub(crate) use image::IMAGE_PAINT_TAG_PREFIX;
+pub(crate) use media::IMAGE_PAINT_TAG_PREFIX;
 
 /// 富编辑会话状态（平铺在 `App.rich_editor`）。
+/// 展示拓扑/布局缓存/表格与 callout 几何经 `Deref` 由核心 `EditLayout` 承载。
 #[derive(Default)]
 pub(crate) struct RichEditorState {
     pub(crate) editor: Option<aimio_richtext::RichEditor>,
     /// 最近一次与 `App.editor` 同步时的投影文本（不一致 = 外部修改，重新导入清历史）。
     pub(crate) synced_text: String,
-    pub(crate) blocks: Vec<display::DisplayBlock>,
-    pub(crate) cache: HashMap<u64, layout::CachedLayout>,
-    pub(crate) ys: Vec<f32>,
-    pub(crate) content_h: f32,
+    /// 核心编辑布局状态（blocks/cache/ys/tables/callouts/quote_bars/images）。
+    pub(crate) layout: aimio_markdown::edit::EditLayout,
     pub(crate) col_x: f32,
     pub(crate) col_w: f32,
     pub(crate) view_h: f32,
@@ -124,15 +115,8 @@ pub(crate) struct RichEditorState {
     pub(crate) expanded_frontmatter: HashSet<aimio_richtext::BlockId>,
     /// 复杂块预览缓存（公式/Mermaid；布局与绘制共用）。
     pub(crate) preview: std::cell::RefCell<preview::PreviewCaches>,
-    /// 独占段落图片的解码/加载状态（按展示项 key）。
-    pub(crate) images: HashMap<u64, image::ImageVisual>,
     /// 本帧位图叠加层绘制计划（`App::paint` 按下标取位图）。
     pub(crate) image_paints: Vec<Option<cpui::Bitmap>>,
-    /// 本帧表格网格几何（按表格块自身 id；同容器多表互不覆盖）。
-    pub(crate) tables: HashMap<u64, boxes::TableBox>,
-    /// 本帧 callout 卡片盒与普通引用竖线（内容坐标）。
-    pub(crate) callouts: Vec<boxes::CalloutBox>,
-    pub(crate) quote_bars: Vec<boxes::QuoteBar>,
     /// 代码块语言输入面板（右键菜单入口）。
     pub(crate) lang_edit: Option<command::LangEdit>,
     /// 行内图片 / 引用图编辑面板与行内公式浮层。
@@ -140,6 +124,20 @@ pub(crate) struct RichEditorState {
     pub(crate) math_edit: Option<inline_panels::MathEdit>,
     /// callout 头编辑条状态（点击卡片头/右键进入）。
     pub(crate) callout_edit: Option<callout_panel::CalloutEdit>,
+}
+
+impl std::ops::Deref for RichEditorState {
+    type Target = aimio_markdown::edit::EditLayout;
+
+    fn deref(&self) -> &Self::Target {
+        &self.layout
+    }
+}
+
+impl std::ops::DerefMut for RichEditorState {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.layout
+    }
 }
 
 impl RichEditorState {
@@ -196,20 +194,19 @@ impl RichEditorState {
     /// 文档模型变化后重建展示项，并只保留仍存在的布局缓存（未改块缓存命中）。
     pub(crate) fn rebuild(&mut self) {
         let Some(editor) = self.editor.as_ref() else {
-            self.blocks.clear();
-            self.cache.clear();
-            self.ys.clear();
-            self.content_h = 0.0;
+            self.layout.replace_blocks(Vec::new());
             return;
         };
-        self.blocks = display::collect_display(&editor.doc, &self.expanded_frontmatter);
-        let keys: HashSet<u64> = self.blocks.iter().map(|block| block.key).collect();
-        self.cache.retain(|key, _| keys.contains(key));
-        self.images.retain(|key, _| keys.contains(key));
+        let blocks = edit::collect_display(
+            &editor.doc,
+            &self.expanded_frontmatter,
+            crate::md_base::localizer(),
+        );
+        self.layout.replace_blocks(blocks);
     }
 }
 
-/// 解锁编辑页渲染入口：确保模型会话 → 布局缓存 → 滚动容器 + 自绘 canvas → 输入。
+/// 解锁编辑页渲染入口：确保模型会话 → 核心布局/媒体 → 场景绘制 + 交互覆盖层。
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     if let Err(error) = app.ensure_rich_session() {
         app.page_locked = true;
@@ -230,13 +227,12 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         ui.theme().is_dark(),
     );
     if app.rich_editor.style_key != Some(style_key) {
-        app.rich_editor.cache.clear();
+        app.rich_editor.layout.clear_cache();
         app.rich_editor.style_key = Some(style_key);
     }
     app.rich_editor.col_x = geo.side_space();
     app.rich_editor.col_w = geo.column;
     let fonts = ui.font_system().clone();
-    let background = ui.theme().background;
     let base = app.image_base.clone();
     let max_px = (geo.column.max(1.0) * ui.scale_factor())
         .ceil()
@@ -245,35 +241,42 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         app.rich_editor.view_offset,
         app.rich_editor.view_h.max(ui.window_size().1),
     );
-    layout::ensure_layout(
+    let now_ms = ui.elapsed().as_millis() as u64;
+    media::ensure_layout(
         &mut app.rich_editor,
         &fonts,
         &style,
         geo.column,
-        background,
-        viewport,
-    );
-    let mut image_cache = std::mem::take(&mut app.image_cache);
-    let images_changed = image::prepare_images(
-        &mut app.rich_editor,
-        &mut image_cache,
         &base,
-        max_px,
-        ui.waker(),
-        viewport.0,
-        viewport.1,
+        ui.scale_factor(),
+        viewport,
+        now_ms,
     );
-    app.image_cache = image_cache;
-    if images_changed {
-        // 图片真实尺寸/加载态变化会改变块高与后续块位置：本帧按新视觉重跑布局。
-        layout::ensure_layout(
+    {
+        let mut image_cache = std::mem::take(&mut app.image_cache);
+        let images_changed = media::prepare_images(
             &mut app.rich_editor,
-            &fonts,
-            &style,
-            geo.column,
-            background,
-            viewport,
+            &mut image_cache,
+            &base,
+            max_px,
+            ui.waker(),
+            viewport.0,
+            viewport.1,
         );
+        app.image_cache = image_cache;
+        if images_changed {
+            // 图片真实尺寸/加载态变化会改变块高与后续块位置：本帧按新视觉重跑布局。
+            media::ensure_layout(
+                &mut app.rich_editor,
+                &fonts,
+                &style,
+                geo.column,
+                &base,
+                ui.scale_factor(),
+                viewport,
+                now_ms,
+            );
+        }
     }
     // 链接/代码语言/行内图片/callout 输入条（打开时占据正文上方一行）。
     command::render_link_panel(app, ui);
@@ -285,7 +288,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         .blocks
         .iter()
         .enumerate()
-        .filter(|(_, block)| matches!(block.kind, display::DisplayKind::Heading(_)))
+        .filter(|(_, block)| matches!(block.kind, DisplayKind::Heading(_)))
         .map(|(index, _)| index)
         .collect();
     let jump_heading = if headings.is_empty() {
@@ -321,8 +324,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let label = aimio_i18n::t!("richtext-editor-label");
     let (canvas, scroll_resp) = ui.scroll().w_fill().h_fill().children_with_response(|ui| {
         let state = &mut app.rich_editor;
-        // 无障碍值用已同步的投影文本（每键 sync 后最新），避免每帧重导出整篇大文档；
-        // 大文档（降级）只提供前缀摘要，避免每帧复制整篇 1MB 文本进无障碍树。
         let value = if state.editor.is_some() {
             let text = state.synced_text.as_str();
             if text.len() <= 256 * 1024 {
@@ -337,6 +338,62 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         } else {
             ""
         };
+        let scene = {
+            let render_style = crate::md_base::render_style(&style);
+            let media = media::EditMedia {
+                fonts: &fonts,
+                style: &style,
+                preview: &state.preview,
+            };
+            let engine = crate::md_base::CpuiText(&fonts);
+            let env = edit::EditEnv {
+                style: &render_style,
+                engine: &engine,
+                media: &media,
+                localizer: crate::md_base::localizer(),
+                col_x: state.col_x,
+                width: state.col_w,
+                scale_factor: ui.scale_factor(),
+                base_path: Some(&base),
+            };
+            let highlight_current =
+                crate::md_base::core_color(crate::editor::find_replace::HIGHLIGHT_CURRENT);
+            let selection_color = crate::md_base::core_color(selection);
+            let overlays = |index: usize, block: &DisplayBlock| -> BlockOverlays {
+                let selection_range = state.editor.as_ref().and_then(|editor| {
+                    edit::geometry::block_selection(
+                        &state.layout.blocks,
+                        &editor.doc,
+                        &editor.selection,
+                        index,
+                    )
+                });
+                let marks = state
+                    .find
+                    .marks_for(block.id, &block.path)
+                    .iter()
+                    .map(|mark| SearchMark {
+                        range: mark.range.clone(),
+                        color: if mark.index == state.find.current {
+                            highlight_current
+                        } else {
+                            highlight_current.alpha(0.22)
+                        },
+                    })
+                    .collect();
+                BlockOverlays {
+                    selection: selection_range,
+                    marks,
+                }
+            };
+            edit::scene::build(
+                &state.layout,
+                &env,
+                (state.view_offset, state.view_offset + state.view_h.max(1.0)),
+                selection_color,
+                &overlays,
+            )
+        };
         let canvas = ui
             .canvas(Sizing::FILL, content_h)
             .ime()
@@ -344,19 +401,10 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             .aria_label(label)
             .aria_value(value)
             .paint(|p| {
-                paint::paint(
-                    p,
-                    state,
-                    &style,
-                    selection,
-                    ink,
-                    background,
-                    caret_visible,
-                    &fonts,
-                    elapsed as u64,
-                )
+                crate::md_base::paint_ops(p, &fonts, &scene);
+                overlay::paint_caret(p, state, &style, &fonts, ink, caret_visible);
             });
-        image::overlay(ui, state, &style);
+        media::overlay(ui, state, &scene);
         canvas
     });
     let offset = ui.scroll_offset(&scroll_resp);

@@ -188,13 +188,13 @@ fn code_block_pill_copy_button_and_menu() {
     let origin_y = state.ys[index];
     let copy_pt = window_point(
         &harness,
-        origin_x + copy.x + copy.w * 0.5,
-        origin_y + copy.y + copy.h * 0.5,
+        origin_x + copy.x + copy.width * 0.5,
+        origin_y + copy.y + copy.height * 0.5,
     );
     let pill_pt = window_point(
         &harness,
-        origin_x + pill.x + pill.w * 0.5,
-        origin_y + pill.y + pill.h * 0.5,
+        origin_x + pill.x + pill.width * 0.5,
+        origin_y + pill.y + pill.height * 0.5,
     );
     let id = block.own_id;
     let out = harness.click_at(copy_pt);

@@ -3,12 +3,10 @@
 //! 手写扫描器（`parse`）不执行脚本/CSS，注释与未知标签的样式丢弃、未知标签保留文字。
 mod align;
 mod img;
-mod preview_text;
 mod table;
 pub(crate) use align::track_align;
 // M3：片段解析与布局树唯一实现在 `aimio_markdown::semantic::html`，旧预览与其共用。
 pub(crate) use aimio_markdown::semantic::html::HtmlCache;
-pub(crate) use preview_text::preview_text;
 
 use img::render_images;
 

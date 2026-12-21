@@ -15,8 +15,6 @@ mod state;
 mod tests;
 mod wrap;
 
-pub(crate) use wrap::wrap_styled;
-
 use std::fmt::Display;
 
 use cpui::accesskit::Role;

@@ -1,26 +1,27 @@
-//! 表格块几何：按内容量权重列宽（与预览 `preview/table.rs` 同源）、同行等高、
-//! 行间 1px 线、扁平单元格共享行顶 `ys`；同时产出表格绘制盒与 callout/引用几何。
+//! 编辑页表格块几何（Phase-12 M4b，自 app `richtext/table_layout.rs` 迁入核心并去 cpui）：
+//! 内容量权重列宽（复用 `typeset::table` 单一真源）、同行等高、行间 1px 线、扁平单元格共享
+//! 行顶 `ys`；同时产出表格/callout/引用几何盒。
 
 use std::collections::HashMap;
 
-use aimio_richtext::BlockId;
-
-use crate::preview::document_theme::{CalloutKind, ReadingStyle, Typography};
+use crate::document::{BlockId, callout::CalloutKind};
+use crate::render::typography::Typography;
+use crate::scene::Rect;
+use crate::typeset::table::{layout_widths, total_width};
 
 use super::boxes::{CalloutBox, QuoteBar, TableBox};
 use super::display::{DisplayBlock, DisplayKind};
-use super::layout::CachedLayout;
+use super::layout::{BlockLayout, CachedLayout, base_x};
+use super::{EditEnv, items};
 
 /// 表格列宽派生量（在 cell 布局之前算出，供每格折行宽度使用）。
-pub(crate) struct TableMetrics {
-    /// 表格左缘相对正文列左（含引用/列表/callout 缩进）。
-    pub(crate) x: f32,
-    pub(crate) widths: Vec<f32>,
-    pub(crate) total: f32,
-    /// 列总宽（含列竖线；`total` 同值，保留规格字段语义）。
-    pub(crate) content_w: f32,
-    pub(crate) viewport_w: f32,
-    pub(crate) scrollable: bool,
+pub(super) struct TableMetrics {
+    pub x: f32,
+    pub widths: Vec<f32>,
+    pub total: f32,
+    pub content_w: f32,
+    pub viewport_w: f32,
+    pub scrollable: bool,
 }
 
 fn plain_chars(block: &DisplayBlock) -> usize {
@@ -28,12 +29,11 @@ fn plain_chars(block: &DisplayBlock) -> usize {
 }
 
 /// 预计算每张表格的列宽（内容量权重，≤`max_auto_columns` 列铺满，超出按最小列宽横向滚动）。
-pub(crate) fn compute_metrics(
+pub(super) fn compute_metrics(
     blocks: &[DisplayBlock],
     column_w: f32,
-    style: &ReadingStyle,
+    typo: &Typography,
 ) -> HashMap<BlockId, TableMetrics> {
-    let typo = style.typo;
     let spec = typo.table;
     let mut out = HashMap::new();
     let mut index = 0usize;
@@ -58,7 +58,7 @@ pub(crate) fn compute_metrics(
             continue;
         }
         let first = &slice[0];
-        let base = super::layout::base_x(first, &typo);
+        let base = base_x(first, typo);
         let z = typo.body.size / 16.0;
         let available = (column_w - base - first.extra_right * z).max(1.0);
         let mut max_chars = vec![0usize; cols];
@@ -70,14 +70,14 @@ pub(crate) fn compute_metrics(
                 max_chars[meta.col] = max_chars[meta.col].max(plain_chars(block));
             }
         }
-        let (widths, scroll) = crate::preview::table::layout_widths(
+        let (widths, scroll) = layout_widths(
             &max_chars,
             available,
             spec.max_auto_columns,
             spec.min_col_width,
             spec.border,
         );
-        let total = crate::preview::table::total_width(&widths, spec.border);
+        let total = total_width(&widths, spec.border);
         out.insert(
             id,
             TableMetrics {
@@ -93,14 +93,15 @@ pub(crate) fn compute_metrics(
     out
 }
 
-/// 行等高（与预览一致：≥`min_row_height`，内容垂直居中），并写回单元格的
-/// `top_pad`/`height`/`cell_h`；行间 1px 线高在 `layout_positions` 计入。
+/// 行等高（≥`min_row_height`，内容垂直居中），并写回单元格的 `top_pad`/`height`/`cell_h`；
+/// 行高/居中变化时重建该单元格绘制项（首次布局后 items 为空亦重建）。
 fn equalize_tables(
+    env: &EditEnv<'_>,
     blocks: &[DisplayBlock],
     cache: &mut HashMap<u64, CachedLayout>,
-    style: &ReadingStyle,
+    typo: &Typography,
 ) {
-    let spec = style.typo.table;
+    let spec = typo.table;
     let mut index = 0usize;
     while index < blocks.len() {
         if blocks[index].table.is_none() {
@@ -140,16 +141,22 @@ fn equalize_tables(
             let row_h = heights[meta.row].max(spec.min_row_height).max(1.0);
             let content = cached.layout.content_h;
             let pad_y = spec.pad_y;
+            let top_pad = pad_y + ((row_h - (content + pad_y * 2.0)) * 0.5).max(0.0);
+            let changed = (cached.layout.height - row_h).abs() > 0.001
+                || (cached.layout.top_pad - top_pad).abs() > 0.001
+                || cached.layout.items.is_empty();
             cached.layout.cell_pad_y = pad_y;
-            cached.layout.top_pad = pad_y + ((row_h - (content + pad_y * 2.0)) * 0.5).max(0.0);
+            cached.layout.top_pad = top_pad;
             cached.layout.height = row_h;
             cached.layout.cell_h = row_h;
+            if changed {
+                items::emit_block(env, block, &mut cached.layout);
+            }
         }
     }
 }
 
-/// 顶层块外间距（与预览 `md_extra::block_spacing` 同口径）：标题取规格表；表格 22z；
-/// callout 16z/24z；图片块 16z/18z；其余 block_gap。
+/// 顶层块外间距（与预览同口径）：标题取规格表；表格 22z；callout 16z/24z；图片 16z/18z；其余 gap。
 fn top_spacing(block: &DisplayBlock, typo: &Typography) -> (f32, f32) {
     let z = typo.body.size / 16.0;
     match block.kind {
@@ -170,14 +177,28 @@ fn quote_indent(block: &DisplayBlock, typo: &Typography) -> f32 {
         + block.list_depth as f32 * typo.list.indent
 }
 
+fn update_quotes(map: &mut HashMap<BlockId, QuoteBar>, quotes: &[BlockId], y: f32, height: f32) {
+    for (depth, id) in quotes.iter().enumerate() {
+        map.entry(*id)
+            .and_modify(|bar| {
+                bar.h = (y + height - bar.y).max(bar.h);
+            })
+            .or_insert(QuoteBar {
+                depth,
+                y,
+                h: height,
+            });
+    }
+}
+
 /// 计算所有展示项的顶坐标 `ys`（表格按行网格、callout 卡片内边距、脚注头零高、
-/// 块外间距按预览 `block_spacing`），并重建表格/callout/引用几何盒。
+/// 块外间距按预览口径），并重建表格/callout/引用几何盒。
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn layout_positions(
+pub(super) fn layout_positions(
+    env: &EditEnv<'_>,
     blocks: &[DisplayBlock],
     cache: &mut HashMap<u64, CachedLayout>,
     ys: &mut Vec<f32>,
-    style: &ReadingStyle,
     column_w: f32,
     metrics: &HashMap<BlockId, TableMetrics>,
     tables_out: &mut HashMap<BlockId, TableBox>,
@@ -185,10 +206,10 @@ pub(crate) fn layout_positions(
     quotes_out: &mut Vec<QuoteBar>,
     hscroll: &mut HashMap<BlockId, f32>,
 ) -> f32 {
-    let typo = style.typo;
+    let typo = env.typo();
     let spec = typo.table;
     let z = typo.body.size / 16.0;
-    equalize_tables(blocks, cache, style);
+    equalize_tables(env, blocks, cache, typo);
     ys.clear();
     ys.reserve(blocks.len());
     tables_out.clear();
@@ -213,7 +234,7 @@ pub(crate) fn layout_positions(
             }
             let slice = &blocks[start..index];
             let gap = if block.top_first {
-                let (before, after) = top_spacing(block, &typo);
+                let (before, after) = top_spacing(block, typo);
                 let gap = if first_block {
                     0.0
                 } else {
@@ -261,13 +282,13 @@ pub(crate) fn layout_positions(
             y = top;
             let (x, widths, total) = metrics.get(&id).map_or_else(
                 || {
-                    let cell_w = (column_w - quote_indent(block, &typo)).max(40.0);
-                    (quote_indent(block, &typo), vec![cell_w], cell_w)
+                    let cell_w = (column_w - quote_indent(block, typo)).max(40.0);
+                    (quote_indent(block, typo), vec![cell_w], cell_w)
                 },
                 |metric| (metric.x, metric.widths.clone(), metric.total),
             );
             let viewport_w = metrics.get(&id).map_or_else(
-                || (column_w - quote_indent(block, &typo)).max(1.0),
+                || (column_w - quote_indent(block, typo)).max(1.0),
                 |metric| metric.viewport_w.max(1.0),
             );
             let scrollable = metrics.get(&id).is_some_and(|metric| metric.scrollable);
@@ -308,7 +329,7 @@ pub(crate) fn layout_positions(
             continue;
         }
         let gap = if block.top_first {
-            let (before, after) = top_spacing(block, &typo);
+            let (before, after) = top_spacing(block, typo);
             let gap = if first_block {
                 0.0
             } else {
@@ -324,16 +345,12 @@ pub(crate) fn layout_positions(
         };
         y += gap;
         prev_footnote = block.kind == DisplayKind::FootnoteHead;
-        let mut card_top = None;
         if block.kind == DisplayKind::CalloutHead {
             let kind = block.callout_kind.unwrap_or(CalloutKind::Note);
             let id = block.callout.unwrap_or(block.id);
-            let top = y;
-            callout_stack.push((id, kind, top));
-            card_top = Some(top);
+            callout_stack.push((id, kind, y));
             y += 16.0 * z;
         }
-        let _ = card_top;
         ys.push(y);
         let height = cache
             .get(&block.key)
@@ -351,7 +368,7 @@ pub(crate) fn layout_positions(
         {
             y += 16.0 * z;
             let (_id, kind, top) = callout_stack.remove(pos);
-            let x = quote_indent(block, &typo);
+            let x = quote_indent(block, typo);
             callouts_out.push(CalloutBox {
                 kind,
                 x,
@@ -369,16 +386,5 @@ pub(crate) fn layout_positions(
     y + typo.page.bottom
 }
 
-fn update_quotes(map: &mut HashMap<BlockId, QuoteBar>, quotes: &[BlockId], y: f32, height: f32) {
-    for (depth, id) in quotes.iter().enumerate() {
-        map.entry(*id)
-            .and_modify(|bar| {
-                bar.h = (y + height - bar.y).max(bar.h);
-            })
-            .or_insert(QuoteBar {
-                depth,
-                y,
-                h: height,
-            });
-    }
-}
+#[allow(dead_code)]
+fn _rect_hint(_: Rect, _: Option<&BlockLayout>) {}

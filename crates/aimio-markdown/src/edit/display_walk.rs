@@ -1,131 +1,18 @@
-//! 富文档 → 展示项：块树摊平成可编辑叶/特殊展示块/标记/分隔线。
-//!
-//! 展示顺序即文档序；可编辑叶的 `(id, path)` 与 `aimio_richtext::DocPos` 一一对应
-//! （顶层块 id + 嵌套 Child 索引 + 叶 PlacePath）。同时携带与预览对齐所需的顶层/嵌套
-//! 元信息（顶层首项、引用层 ids、callout 组、任务完成态、callout/脚注额外缩进）。
+//! 富文档 → 展示项遍历（Phase-12 M4b）：块树摊平为核心展示项。
 
 use std::collections::{HashMap, HashSet};
 
-use aimio_richtext::{Align, Block, BlockId, BlockKind, OBJECT_CHAR, PlacePath, RichDoc, Run};
+use crate::document::Align;
+use crate::document::meta::{DocMeta, frontmatter_summary, image_meta, image_source_meta};
+use crate::document::{Block, BlockId, BlockKind, OBJECT_CHAR, PlacePath};
+use crate::ports::Localizer;
+use crate::typeset::list::ordered_label;
 
-use crate::preview::document_theme::CalloutKind;
+use super::display::{DisplayBlock, DisplayKind, Marker, SourceKind, TableCellMeta, callout_meta};
+use super::stamp::stamp as stamp_item;
 
-use super::display_meta::DocMeta;
-use super::display_stamp::stamp;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum DisplayKind {
-    Paragraph,
-    Heading(u8),
-    Code,
-    TableCell,
-    /// 可编辑源码框（公式/HTML）：块内源码文本 + 预览区。
-    Source(SourceKind),
-    /// callout 头（不可编辑；text = 标题，类型在 `callout_kind`）。
-    CalloutHead,
-    /// 脚注定义头（不可编辑；text = 编号，`footnote_backlinks` 个 ↩）。
-    FootnoteHead,
-    /// frontmatter 折叠摘要行（不可编辑）。
-    Frontmatter,
-    Raw,
-    ThematicBreak,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum SourceKind {
-    Math,
-    Image,
-    Html,
-    /// 展开为源码框编辑的 frontmatter（折叠态为 `DisplayKind::Frontmatter` 摘要行）。
-    Frontmatter,
-}
-
-pub(crate) use super::display_meta::ImageMeta;
-
-/// 表格单元格元信息（展示项与表格块 id 对应；用于网格布局/绘制与行列表项）。
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct TableCellMeta {
-    pub(crate) row: usize,
-    pub(crate) col: usize,
-    pub(crate) cols: usize,
-    pub(crate) align: Align,
-    pub(crate) header: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum Marker {
-    Bullet {
-        depth: usize,
-    },
-    Number {
-        label: String,
-        depth: usize,
-    },
-    Task {
-        checked: bool,
-        depth: usize,
-        /// 任务列表项自身块 id（点击任务框切换用）。
-        item: BlockId,
-    },
-}
-
-#[derive(Clone)]
-pub(crate) struct DisplayBlock {
-    /// 顶层块 id（与 `DocPos.block` 对齐；空文档虚拟段为 0）。
-    pub(crate) id: BlockId,
-    /// 该展示项所属模型块自身 id（嵌套源码框/表格/代码操作按它定位；顶层块同 `id`）。
-    pub(crate) own_id: BlockId,
-    pub(crate) path: PlacePath,
-    pub(crate) kind: DisplayKind,
-    pub(crate) text: String,
-    pub(crate) runs: Vec<Run>,
-    pub(crate) editable: bool,
-    pub(crate) quote_depth: usize,
-    pub(crate) list_depth: usize,
-    pub(crate) marker: Option<Marker>,
-    /// 表格单元格元信息（仅 `DisplayKind::TableCell`）。
-    pub(crate) table: Option<TableCellMeta>,
-    /// 独占段落图片（仅 `DisplayKind::Paragraph`；以真实位图/矢量块显示）。
-    pub(crate) image: Option<ImageMeta>,
-    /// 代码块围栏语言（仅 `DisplayKind::Code`；含 `mermaid`）。
-    pub(crate) code_lang: Option<String>,
-    // ===== 与预览对齐的元信息 =====
-    /// 该展示项是其顶层块的第一个展示项（块外间距只在顶层首项之间计算）。
-    pub(crate) top_first: bool,
-    /// 顶层块是文档第 0 个块（首块 H1 用页面标题规格）。
-    pub(crate) first_doc: bool,
-    /// 属于已勾选任务项（文字 `task_done` 色 + 删除线，与预览 `ReadingStyle.strike` 同口径）。
-    pub(crate) task_done: bool,
-    /// callout 组 id（头与正文子块；对齐预览 callout 卡片）。
-    pub(crate) callout: Option<BlockId>,
-    /// callout 组最后一个展示项。
-    pub(crate) callout_last: bool,
-    /// callout 类型（仅 `CalloutHead`）。
-    pub(crate) callout_kind: Option<CalloutKind>,
-    /// 额外左/右缩进（z 倍数）：callout 48/16、脚注定义正文 36/0。
-    pub(crate) extra_left: f32,
-    pub(crate) extra_right: f32,
-    /// 外层普通引用块 id（外层→内层；竖线按容器画，含引用内子块）。
-    pub(crate) quotes: Vec<BlockId>,
-    /// 脚注定义 `↩` 回链数量（仅 `FootnoteHead`）。
-    pub(crate) footnote_backlinks: usize,
-    /// 文档脚注编号表（含脚注引用对象的块才持有；用于显示上标编号）。
-    pub(crate) footnote_refs: HashMap<String, u32>,
-    /// 布局缓存键（叶身份：id + path）。
-    pub(crate) key: u64,
-    /// 内容修订哈希（内容/marks/标记变化才重排）。
-    pub(crate) rev: u64,
-}
-
-impl DisplayKind {
-    pub(crate) fn is_source(self) -> bool {
-        matches!(self, Self::Source(_))
-    }
-}
-
-/// 遍历上下文：嵌套块继承的引用/列表/任务/callout 状态。
 #[derive(Clone, Default)]
-struct WalkCtx {
+pub(super) struct WalkCtx {
     own_id: BlockId,
     list_depth: usize,
     marker: Option<Marker>,
@@ -134,40 +21,6 @@ struct WalkCtx {
     extra_left: f32,
     extra_right: f32,
     quotes: Vec<BlockId>,
-}
-
-pub(crate) fn collect_display(doc: &RichDoc, expanded: &HashSet<BlockId>) -> Vec<DisplayBlock> {
-    let mut out = Vec::new();
-    if doc.blocks.is_empty() {
-        let mut blank = empty_block(DisplayKind::Paragraph, 0, PlacePath::Text, true);
-        blank.top_first = true;
-        blank.first_doc = true;
-        stamp(&mut blank);
-        out.push(blank);
-        return out;
-    }
-    let meta = super::display_meta::doc_meta(doc);
-    for (top_index, block) in doc.blocks.iter().enumerate() {
-        if matches!(block.kind, BlockKind::Definition { .. }) {
-            continue;
-        }
-        let before = out.len();
-        let ctx = WalkCtx::default();
-        walk(
-            block,
-            block.id,
-            &mut Vec::new(),
-            ctx,
-            &meta,
-            &mut out,
-            expanded,
-        );
-        if out.len() > before {
-            out[before].top_first = true;
-            out[before].first_doc = top_index == 0;
-        }
-    }
-    out
 }
 
 fn fill(item: &mut DisplayBlock, ctx: &WalkCtx, marker: Option<Marker>, meta: &DocMeta) {
@@ -185,7 +38,8 @@ fn fill(item: &mut DisplayBlock, ctx: &WalkCtx, marker: Option<Marker>, meta: &D
     }
 }
 
-fn walk(
+#[allow(clippy::too_many_arguments)]
+pub(super) fn walk(
     block: &Block,
     top: BlockId,
     indices: &mut Vec<u32>,
@@ -193,6 +47,7 @@ fn walk(
     meta: &DocMeta,
     out: &mut Vec<DisplayBlock>,
     expanded_frontmatter: &HashSet<BlockId>,
+    localizer: &dyn Localizer,
 ) {
     let mut ctx = ctx;
     ctx.own_id = block.id;
@@ -208,8 +63,8 @@ fn walk(
             item.text = block.text.text.clone();
             item.runs = block.text.runs.clone();
             fill(&mut item, &ctx, ctx.marker.clone(), meta);
-            item.image = super::display_meta::image_meta(&block.text, &meta.definitions);
-            stamp(&mut item);
+            item.image = image_meta(&block.text, &meta.definitions);
+            stamp_item(&mut item);
             out.push(item);
         }
         BlockKind::CodeBlock { lang } => {
@@ -219,7 +74,7 @@ fn walk(
             item.runs = block.text.runs.clone();
             fill(&mut item, &ctx, ctx.marker.clone(), meta);
             item.code_lang = lang.clone();
-            stamp(&mut item);
+            stamp_item(&mut item);
             out.push(item);
         }
         BlockKind::MathBlock { tex } => {
@@ -231,7 +86,7 @@ fn walk(
             );
             item.text = tex.clone();
             fill(&mut item, &ctx, ctx.marker.clone(), meta);
-            stamp(&mut item);
+            stamp_item(&mut item);
             out.push(item);
         }
         BlockKind::Image { source } => {
@@ -242,9 +97,9 @@ fn walk(
                 true,
             );
             item.text = source.clone();
-            item.image = super::display_meta::image_source_meta(source, &meta.definitions);
+            item.image = image_source_meta(source, &meta.definitions);
             fill(&mut item, &ctx, ctx.marker.clone(), meta);
-            stamp(&mut item);
+            stamp_item(&mut item);
             out.push(item);
         }
         BlockKind::HtmlBlock { raw } => {
@@ -256,7 +111,7 @@ fn walk(
             );
             item.text = raw.clone();
             fill(&mut item, &ctx, ctx.marker.clone(), meta);
-            stamp(&mut item);
+            stamp_item(&mut item);
             out.push(item);
         }
         BlockKind::Table {
@@ -269,7 +124,7 @@ fn walk(
                 let mut raw =
                     empty_block(DisplayKind::Raw, top, leaf(indices, PlacePath::Text), false);
                 fill(&mut raw, &ctx, ctx.marker.clone(), meta);
-                stamp(&mut raw);
+                stamp_item(&mut raw);
                 out.push(raw);
             } else {
                 let mut marker = ctx.marker.clone();
@@ -297,7 +152,7 @@ fn walk(
                             align: align.get(col).copied().unwrap_or(Align::None),
                             header: row == 0,
                         });
-                        stamp(&mut item);
+                        stamp_item(&mut item);
                         out.push(item);
                     }
                 }
@@ -317,10 +172,7 @@ fn walk(
                         item: item_block.id,
                     },
                     None if *ordered => Marker::Number {
-                        label: crate::preview::md_list::ordered_label(
-                            start.unwrap_or(1) + index as u32,
-                            ctx.list_depth,
-                        ),
+                        label: ordered_label(start.unwrap_or(1) + index as u32, ctx.list_depth),
                         depth,
                     },
                     None => Marker::Bullet { depth },
@@ -341,7 +193,7 @@ fn walk(
                             false,
                         );
                         fill(&mut raw, &item_ctx, Some(marker), meta);
-                        stamp(&mut raw);
+                        stamp_item(&mut raw);
                         out.push(raw);
                     } else {
                         let mut marker = Some(marker);
@@ -357,6 +209,7 @@ fn walk(
                                 meta,
                                 out,
                                 expanded_frontmatter,
+                                localizer,
                             );
                             indices.pop();
                         }
@@ -372,6 +225,7 @@ fn walk(
                         meta,
                         out,
                         expanded_frontmatter,
+                        localizer,
                     );
                 }
                 indices.pop();
@@ -395,6 +249,7 @@ fn walk(
                     meta,
                     out,
                     expanded_frontmatter,
+                    localizer,
                 );
                 indices.pop();
             }
@@ -402,7 +257,7 @@ fn walk(
         BlockKind::Blockquote {
             callout: Some(head),
         } => {
-            let (kind, title) = super::display_meta::callout_meta(&head.raw);
+            let (kind, title) = callout_meta(&head.raw, localizer);
             let callout_id = block.id;
             let mut item_ctx = ctx.clone();
             item_ctx.callout = Some(callout_id);
@@ -417,7 +272,7 @@ fn walk(
             head_item.text = title;
             fill(&mut head_item, &item_ctx, ctx.marker.clone(), meta);
             head_item.callout_kind = Some(kind);
-            stamp(&mut head_item);
+            stamp_item(&mut head_item);
             out.push(head_item);
             let head_pos = out.len() - 1;
             let mut marker: Option<Marker> = None;
@@ -433,6 +288,7 @@ fn walk(
                     meta,
                     out,
                     expanded_frontmatter,
+                    localizer,
                 );
                 indices.pop();
             }
@@ -458,6 +314,7 @@ fn walk(
                     meta,
                     out,
                     expanded_frontmatter,
+                    localizer,
                 );
                 indices.pop();
             }
@@ -478,7 +335,7 @@ fn walk(
             });
             head.footnote_backlinks = backlinks;
             fill(&mut head, &ctx, ctx.marker.clone(), meta);
-            stamp(&mut head);
+            stamp_item(&mut head);
             out.push(head);
             let mut body_ctx = ctx.clone();
             body_ctx.extra_left = ctx.extra_left + 36.0;
@@ -493,6 +350,7 @@ fn walk(
                     meta,
                     out,
                     expanded_frontmatter,
+                    localizer,
                 );
                 indices.pop();
             }
@@ -508,10 +366,10 @@ fn walk(
             item.text = if expanded {
                 raw.clone()
             } else {
-                super::display_meta::frontmatter_summary(raw)
+                frontmatter_summary(raw)
             };
             fill(&mut item, &ctx, ctx.marker.clone(), meta);
-            stamp(&mut item);
+            stamp_item(&mut item);
             out.push(item);
         }
         BlockKind::Definition { .. } => {}
@@ -523,7 +381,7 @@ fn walk(
                 false,
             );
             fill(&mut item, &ctx, ctx.marker.clone(), meta);
-            stamp(&mut item);
+            stamp_item(&mut item);
             out.push(item);
         }
         BlockKind::Raw { raw } => {
@@ -531,13 +389,18 @@ fn walk(
                 empty_block(DisplayKind::Raw, top, leaf(indices, PlacePath::Text), false);
             item.text = raw.clone();
             fill(&mut item, &ctx, ctx.marker.clone(), meta);
-            stamp(&mut item);
+            stamp_item(&mut item);
             out.push(item);
         }
     }
 }
 
-fn empty_block(kind: DisplayKind, id: BlockId, path: PlacePath, editable: bool) -> DisplayBlock {
+pub(super) fn empty_block(
+    kind: DisplayKind,
+    id: BlockId,
+    path: PlacePath,
+    editable: bool,
+) -> DisplayBlock {
     DisplayBlock {
         id,
         own_id: 0,

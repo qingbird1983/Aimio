@@ -57,7 +57,12 @@ fn collect(app: &App, fonts: &FontSystem) -> Vec<Spec> {
                 let origin_x = state.col_x + layout.card_x;
                 if let Some(pill) = layout.chrome_pill {
                     out.push(Spec {
-                        rect: Rect::new(origin_x + pill.x, origin_y + pill.y, pill.w, pill.h),
+                        rect: Rect::new(
+                            origin_x + pill.x,
+                            origin_y + pill.y,
+                            pill.width,
+                            pill.height,
+                        ),
                         label: t!("richtext-code-language-action").to_string(),
                         action: Action::Language(block.own_id),
                     });
@@ -70,7 +75,12 @@ fn collect(app: &App, fonts: &FontSystem) -> Vec<Spec> {
                         t!("richtext-code-copy-action")
                     };
                     out.push(Spec {
-                        rect: Rect::new(origin_x + copy.x, origin_y + copy.y, copy.w, copy.h),
+                        rect: Rect::new(
+                            origin_x + copy.x,
+                            origin_y + copy.y,
+                            copy.width,
+                            copy.height,
+                        ),
                         label: label.to_string(),
                         action: Action::CopyCode {
                             block: block.own_id,
@@ -105,8 +115,8 @@ fn collect(app: &App, fonts: &FontSystem) -> Vec<Spec> {
                         rect: Rect::new(
                             state.col_x + layout.card_x + fold.x,
                             origin_y + fold.y,
-                            fold.w,
-                            fold.h,
+                            fold.width,
+                            fold.height,
                         ),
                         label: t!("richtext-frontmatter-fold").to_string(),
                         action: Action::ToggleFrontmatter(block.id),

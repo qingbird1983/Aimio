@@ -98,7 +98,15 @@ fn selection_line_end_x(
     let layout = &cached.layout;
     let (_, line) = layout::line_for_offset(&layout.lines, pos.offset);
     let line_left = state.col_x + layout.text_x + line.x;
-    let wide = layout::measure_range(measure, &layout.spans, &block.text, line.range.clone());
+    let core_measure = |font: aimio_markdown::scene::FontSpec, text: &str| {
+        measure(crate::md_base::cpui_font(&font), text)
+    };
+    let wide = layout::measure_range(
+        &core_measure,
+        &layout.spans,
+        &block.text,
+        line.range.clone(),
+    );
     let offset = if block.table.is_some() {
         state
             .tables
@@ -386,7 +394,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>, canvas: &cpui::Response) {
                     } else {
                         th.foreground
                     };
-                    let top = super::paint_code::line_text_top(&fonts, cfont, 0.0, BTN);
+                    let top = super::geometry::line_text_top(&fonts, cfont, 0.0, BTN);
                     p.text(cfont, (8.0, top), convert_label, ink);
                     p.icon(
                         IconName::ChevronDown,

@@ -104,8 +104,8 @@ fn frontmatter_expands_edits_and_collapses() {
         let fold = layout.chrome_fold.expect("fold button");
         window_point(
             &harness,
-            state.col_x + layout.card_x + fold.x + fold.w * 0.5,
-            state.ys[0] + fold.y + fold.h * 0.5,
+            state.col_x + layout.card_x + fold.x + fold.width * 0.5,
+            state.ys[0] + fold.y + fold.height * 0.5,
         )
     };
     harness.click_at(fold_point);

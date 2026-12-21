@@ -1,6 +1,6 @@
 # Phase-12 补充设计：Markdown 后端核心分层与独立 crate
 
-- 状态：已定稿（2026-12-21 所有者 M0 评审通过，分层/分类轴/批次定稿）；M1/M2a/M2b/M2c/M3/M4a 已落地（2026-12-21，见 §10/§11）
+- 状态：已定稿（2026-12-21 所有者 M0 评审通过，分层/分类轴/批次定稿）；M1/M2a/M2b/M2c/M3/M4a/M4b 已落地（2026-12-21，见 §10/§11）
 - 日期：2026-12-21
 - 关联：[ADR-0015](../adr/ADR-0015-independent-markdown-core.md) ·
   [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md)（UI 零纯逻辑总原则） ·
@@ -418,3 +418,23 @@ M4a 边界：不改 app 编辑页运行路径与用户可见行为；编辑覆�
 - **app 适配**：`md_base/cache.rs::Strings` 补 `richtext-image-remote`/`richtext-image-failed`/`preview-image-loading`；`md_base/paint.rs` 映射 `ChevronUp`；`preview/html/preview_text.rs` 改重导出。app 编辑页路径未改、用户可见行为不变。
 - **测试/证据**：新增 `tests/m4_edit_display.rs` 6 条（公式/HTML/图片/远程与失败占位/frontmatter 折叠展开/Mermaid 代码卡与错误）；`cargo test -p aimio-markdown --locked --offline` 全过（新增 6 + 既有 64）；`cargo check --workspace --locked --offline` 通过；fmt/clippy/workspace 全量测试/check-size 收尾复验。
 - **边界/移交**：M4a 不改 app 编辑页运行路径；M4b 接编辑页切核心（删除 `richtext` 自算 layout/paint/几何 + 编辑态代码卡按钮策略/表格/callout/脚注逐项对齐与 UI 回归）；M4c 接显示标记开关与旧预览清理。
+
+### M4b 落地记录（2026-12-21）
+
+- **核心新增顶层 `edit/`**（`crates/aimio-markdown/src/edit/`，17 文件均 ≤600 行，零 UI/零 cpui/零 app，测量/媒体/文案只经 `TextEngine`/`MediaProvider`/`Localizer`）：
+  - 展示投影：`display.rs`/`display_walk.rs`/`stamp.rs`（`DisplayBlock`/`DisplayKind`/`Marker`/`SourceKind`/`TableCellMeta`/`collect_display`/`callout_meta`/修订戳）。
+  - 编辑叶排版与绘制项：`layout.rs`/`cache.rs`/`code.rs`/`items.rs`/`inline.rs`/`inline_query.rs`/`estimate.rs`。`EditLayout { blocks, cache, ys, content_h, tables, callouts, quote_bars, images }` 为整篇编辑排版状态；`EditLayout::ensure(&EditEnv, source_bytes, viewport, copied_code, now_ms, hscroll)` 按叶缓存、列宽/展开态/图片态/复制态失效，大文档 `HEAVY_DOC_BYTES` 离屏估算与滚入重排。
+  - 几何与盒：`table.rs`（Gfm/HTML 列宽、行等高、单元格对齐与共享行顶、宽表横滚 offset clamp）、`boxes.rs`（`TableBox`/`CalloutBox`/`QuoteBar`）、`geometry.rs`（`find_display_block`/`doc_pos`/`caret_geom_in_block`/`caret_geom_state`/`task_item_at`/`hit_pos`/`block_selection`/`current_table_cell`）。
+  - 图片与场景：`image.rs`（`ImageVisual`/`ImageGeometry`/`LayoutImage`/`resolve_visual`）；`scene.rs`/`scene_items.rs`（`edit::scene::build(&EditLayout, &EditEnv, viewport, selection_color, &overlays) -> Scene`、`BlockOverlays { selection, marks }`、`SearchMark`），按「callout 卡片/引用竖线/表格网格与滚动条 → 每块 `pre_items` → 查找高亮/选区 → `items` 文本/预览/图片/题注 → 媒体资产」输出 `DrawOp` 与 `Scene.assets`；选区与查找高亮始终在正文文本之下。
+  - 编辑态对齐：代码卡语言 pill 与复制按钮常显（`copied` 反馈 Check + `code_copied_fill`、过期回 Copy）；行号槽；任务复选框与已删除线；列表标记（bullet/square/ring/number/task）；脚注上标数字/回链头；引用竖线与 callout 卡片头（图标/标题/32z 内边距）；表格网格/裁剪/横滚条；源码框与预览（Math/HTML/Image/Frontmatter/Mermaid 及错误行/远程与失败占位）；分隔线固定 25z。
+- **app `richtext/` 切换核心**：
+  - 删除 14 个自算模块：`boxes.rs`/`display.rs`/`display_meta.rs`/`display_stamp.rs`/`layout.rs`/`layout_inline.rs`/`layout_code.rs`/`layout_estimate.rs`/`table_layout.rs`/`geometry.rs`（原实现）/`image.rs`/`paint.rs`/`paint_inline.rs`/`paint_code.rs`/`paint_table.rs`（删除约 3,974 行）。
+  - `RichEditorState` 内嵌 `layout: EditLayout` 并经 `Deref/DerefMut` 兼容 `blocks/cache/ys/tables/images` 既有访问；`mod.rs` 重导出核心 `boxes/display/estimate/image/inline/layout` 为薄别名；`render()` = `edit::collect_display` → `EditMedia`（公式/Mermaid 经 `PreviewCaches` 缓存）→ `EditLayout::ensure` → app `media::prepare_images`（保留 `ImageCache` 异步解码/视口 near 策略并写 `layout.images`）→ `edit::scene::build` → `md_base::paint_ops` → app `media::overlay`（消费 `DrawOp::Image` 经 `Scene::asset` 还原 `ImageContent`，位图 `custom_area` + `image_paints`、SVG canvas）→ app `overlay::paint_caret`（光标/IME 交互覆盖）。
+  - 薄适配：`richtext/geometry.rs` 把 cpui `Font` 测量闭包转核心 `FontSpec` 闭包并转调 `edit::geometry`；`richtext/preview.rs` 只留 `PreviewCaches`（`MathCache`/`MermaidCache`）；`md_base/cache.rs` 增 `localizer()`/`cpui_font` 供 app 编辑层复用核心本地化与字体映射；`richtext/table_scroll.rs` 改消费核心 `TableBox` 几何。
+  - 结构守卫：app `tests/structure_guard.rs` 增 1 条（共 4 条）`richtext_consumes_core_edit_layout_and_scene`：旧自算模块文件不存、`richtext/` 生产文件不得再定义 `compute_metrics`/`layout_positions`/`equalize_tables`/`paint_*`/`measure_range`/`wrap_text` 等自算符号；`richtext/mod.rs` 必须经 `EditLayout`/`edit::collect_display`/`edit::scene::build`，`media.rs` 经 `MediaProvider`/`DrawOp`，`geometry.rs` 经核心 `edit::geometry`，核心 `edit` 保持 boxes/layout/geometry/scene 模块。
+  - app 其它清理：删除死重导出 `preview/html/preview_text.rs` 与 `preview/inline_text` 的 `wrap_styled` 外露（`layout_preview` 不再被编辑页使用）。
+- **测试与证据**：
+  - 核心新增 `tests/m4b_edit_layout.rs` 4 条（列表/任务/引用竖线/callout 高度/脚注/分隔线；代码卡 pill/复制按钮/行号与 copied 反馈失效；表格列宽/行等高/共享行顶/对齐/宽表 clamped 偏移；源码框/图片占位↔Ready/Mermaid 预览/选区与查找高亮在文本下/场景资产可还原）。
+  - `cargo test --workspace --locked --offline` 全绿（app 库 431 含 `richtext::` 61 条 + `structure_guard` 4 条；三组双路径截图门禁、`shadow_preview_vs_base_corpus` 0 mismatch、`probe_cache_performance_200kb_and_1mb` 同过）；核心 `m4b_edit_layout` 4 条 + 既有核心测试全过。
+  - `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`scripts/check-size`、`scripts/check-secrets` 全绿。
+- **边界/移交**：M4b 不改阅读/翻译/缩略图路径；旧 `preview` 回退路径冻结保留；显示标记开关（`MarkVisibility`）与旧预览/W5 清理归 M4c。

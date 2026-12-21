@@ -1,11 +1,10 @@
-//! 展示项修订戳：`key`（叶身份）与 `rev`（内容/标记/元信息哈希），从 `display` 拆出守体量上限。
+//! 展示项修订戳：`key`（叶身份）与 `rev`（内容/标记/元信息哈希）。
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
-use aimio_richtext::PlacePath;
-
-use crate::preview::document_theme::CalloutKind;
+use crate::document::PlacePath;
+use crate::document::callout::CalloutKind;
 
 use super::display::DisplayBlock;
 
@@ -34,7 +33,7 @@ fn callout_kind_code(kind: CalloutKind) -> u8 {
     }
 }
 
-pub(crate) fn stamp(item: &mut DisplayBlock) {
+pub(super) fn stamp(item: &mut DisplayBlock) {
     let mut identity = DefaultHasher::new();
     item.id.hash(&mut identity);
     hash_path(&item.path, &mut identity);

@@ -293,12 +293,8 @@ pub(crate) fn render_math_panel(app: &mut App, ui: &mut Ui<'_>, canvas: &cpui::R
                 .aria_label(t!("richtext-inline-math-preview"))
                 .paint(move |p| {
                     let Some(math) = math_for_paint.as_ref() else {
-                        let top = super::paint_code::line_text_top(
-                            &fonts_for_paint,
-                            font,
-                            0.0,
-                            preview_h,
-                        );
+                        let top =
+                            super::geometry::line_text_top(&fonts_for_paint, font, 0.0, preview_h);
                         p.text(font, (4.0, top), error_label, muted);
                         return;
                     };

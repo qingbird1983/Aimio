@@ -101,7 +101,7 @@ crates/aimio-app/src/
 │   │   └── paint.rs · tree.rs  截断文本/折叠箭头原语 · `ui.list`+canvas 行/命中/菜单
 │   ├── document.rs · document_trail.rs · links.rs  文档状态/打开/切换/未保存事务 · 面包屑链（零 UI） · 任务/锚点/相对文档动作
 │   ├── outline.rs · panes.rs · status_bar.rs  目录面板 · 正文区容器 · 阅读状态栏
-├── md_base/                Phase-12 统一 Markdown 基座门面（M2c 后薄适配）：核心负责 RichDoc→Scene/DrawOp/HitRegion/A11yNode 与查询；此处仅 LayoutCache 端口适配（cpui 测量/媒体/文案）、PaintBackend（CpuiPaint：cpui 画布+图片/GIF/SVG 元素）、本地化门面与类型重导出、远程媒体需求从核心排版结果派生；阅读/缩略/译文覆盖层消费核心 Scene/query；模式层禁止自算排版
+├── md_base/                Phase-12 统一 Markdown 基座门面（M2c 后薄适配）：核心负责 RichDoc→Scene/DrawOp/HitRegion/A11yNode 与查询；此处仅 LayoutCache 端口适配（cpui 测量/媒体/文案）、PaintBackend（CpuiPaint：cpui 画布+图片/GIF/SVG 元素）、本地化门面与类型重导出、远程媒体需求从核心排版结果派生；M4b 起编辑页复用 `render_style`/`localizer`/`cpui_font`/`paint_ops`，排版/几何/场景走核心 `aimio_markdown::edit`；阅读/缩略/译文覆盖层消费核心 Scene/query；模式层禁止自算排版
 ├── preview/                渲染演化区：块分发 + 各环节（Phase-3 W0 起；Phase-12 逐步迁入 md_base 并退役）
 │   ├── mod.rs
 │   ├── md_view.rs          块分发器 + 通用块布局（段落/标题/引用/链接/脚注/HTML align 传播；W3 拆出 md_list.rs 任务框、W4 拆出 callout.rs Callout）
@@ -142,12 +142,11 @@ crates/aimio-app/src/
 │   ├── mod.rs              App 编辑替换统一入口（刷新 dirty）；model_tests.rs 单测
 │   ├── editor_commands.rs · commands.rs  选区命令/包裹链接计划（快捷键门控）与共享编辑命令层（P5：键盘/右键菜单统一门控与执行）
 │   └── find_replace.rs     查找替换（共享查找条外壳 `render_find_bar` + 源码命中状态；匹配算法在 `aimio-richtext::search`）
-├── richtext/               所见即所得编辑页（Phase-10 W2~W7：解锁态；锁/两态状态机与桥）
-│   ├── mod.rs · bridge.rs · preview.rs  会话状态/渲染入口/目录定位 · 锁与投影同步 · 公式/Mermaid 预览缓存
-│   ├── display.rs · display_meta.rs · display_stamp.rs · boxes.rs · layout.rs · layout_inline.rs · inline_html.rs · layout_code.rs · layout_estimate.rs  展示项/脚注·callout·定义·图片源码元信息/修订戳哈希/几何盒 · 块布局/代码卡·源码框（含 pill/复制/折叠 chrome 矩形）· 行内样式/同源折行/行盒基线 · kbd/sub/sup 标签 · 大文档估算
-│   ├── table_layout.rs · table_scroll.rs · geometry.rs · chrome.rs  表格智能列宽/行等高/行网格与块外间距/callout/引用几何 · 宽表每表横向偏移/滚动条绘制·拖动·滚轮/单元格最小可见 · 命中与光标 · 代码 chrome/callout 头/frontmatter 展开折叠/行内对象胶囊命中与矩形
-│   ├── paint.rs · paint_inline.rs · paint_code.rs · paint_table.rs · image.rs  自绘与预览 · 行内富文本（表格单元格视口字形裁剪）· 代码卡/源码框与复制按钮/折叠图标 · 表格网格与视口裁剪 · 独占图片预览
-│   └── input.rs · input_source.rs · navigate.rs · command.rs · link_panel.rs · inline_panels.rs · callout_panel.rs · clipboard.rs · chrome_ui.rs · menu.rs · menu_groups.rs · find.rs · toolbar.rs · slash.rs · popup.rs  输入/源码框输入/表格滚轮与方向键同列 · 命令与链接面板 · 行内公式浮层与图片/引用图面板 · callout 头编辑面板 · Markdown/TSV 复制粘贴与源码框粘贴 · 自绘 chrome 透明可访问按钮（Role::Button/aria/tooltip）· 右键菜单与展开分组（含提示块转换/复制代码）· 编辑页查找查找条/跳转滚动 · 选区浮动工具栏与转换下拉/斜杠命令（清理一步撤销）/共用弹层行；`tests_align`/`tests_phase11_find`/`tests_phase11_w3*`/`tests_phase11_w4*`/`tests_phase11_w5` 断言
+├── richtext/               所见即所得编辑页（Phase-10 W2~W7：解锁态；锁/两态状态机与桥；Phase-12 M4b 起只保留交互覆盖层，展示投影/叶布局/几何/绘制项/场景来自核心 `aimio_markdown::edit`）
+│   ├── mod.rs · bridge.rs · preview.rs  会话状态（内嵌核心 `EditLayout`，`Deref` 兼容旧字段）/渲染入口/锁与投影同步 · 仅保留公式/Mermaid 预览缓存
+│   ├── media.rs · overlay.rs · geometry.rs  编辑媒体适配（`MediaProvider`、`prepare_images` 异步解码状态、消费核心 `Scene` 的图片叠加）· 光标/IME 交互覆盖 · 核心 `edit::geometry` 的 cpui 字体闭包薄适配
+│   ├── table_scroll.rs · chrome.rs · chrome_ui.rs · find.rs  宽表横滚交互与核心 `TableBox` 定位 · 代码 chrome/callout 头/frontmatter 折叠入口 · 自绘 chrome 透明可访问按钮 · 编辑页查找/替换（消费核心 `DisplayBlock` 与几何）
+│   └── input.rs · input_source.rs · navigate.rs · command.rs · link_panel.rs · inline_panels.rs · callout_panel.rs · clipboard.rs · menu.rs · menu_groups.rs · toolbar.rs · slash.rs · popup.rs  输入/源码框输入/导航 · 命令与链接面板 · 行内公式浮层与图片/引用图面板 · callout 头编辑面板 · Markdown/TSV 复制粘贴与源码框粘贴 · 右键菜单与展开分组 · 选区浮动工具栏与转换下拉/斜杠命令/共用弹层行；`tests*` 覆盖 Phase-10/11 交互、对齐与无障碍
 ├── translate/              翻译流程与视图
 │   ├── mod.rs              单元/缓存/会话编排
 │   ├── translate_run.rs    会话执行
@@ -235,7 +234,7 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
 | workspace | 分组侧栏与自研树行、主页简单页、资料库概览占位、文档打开/切换、正文区容器、大纲、状态栏、工作区扫描 | 不放 Markdown 渲染 |
 | preview | 块级/行内渲染、窗口化、图片、阅读主题、列宽 | 不改文档状态 |
 | editor | 自研源码编辑器（模型/排版/着色/视图）、选区命令、查找替换（共享查找条外壳 + 源码命中状态） | 不渲染预览正文（在 preview） |
-| richtext | 解锁编辑页富文本渲染/输入/IME/撤销/剪贴板/格式命令/右键菜单/表格与复杂块源码框/预览/独占图片源码框+预览位图叠加/大文档降级/与预览同口径逐块排版/宽表横向滚动与视口裁剪/方向键同列/选区浮动工具栏与转换下拉/斜杠命令菜单（共用自绘弹层）/Markdown·TSV 复制粘贴/行内公式锚定浮层/图片·引用图面板/代码块 pill·复制按钮/callout 头编辑与引用转换/frontmatter 展开源码框编辑；锁与布局状态机、投影同步桥（Phase-10 W2~W7；Phase-11 W1 结构编辑/块转换/输入规则/pending/链接面板/右键分组；W2 编辑页查找/替换与共享查找条；W3 浮条/斜杠/宽表横滚/同列方向键/单元格 `<br>`；W4 剪贴板与复杂块 UI；W5 chrome 透明可访问按钮/公式预览 Image 角色） | 不做 Markdown 往返/事务（在 `aimio-richtext`）、不改预览渲染 |
+| richtext | 解锁编辑页覆盖层：输入/IME/撤销/剪贴板/格式命令/右键菜单/查找替换/选区浮动工具栏/斜杠命令/行内公式浮层/图片与引用图面板/callout 头面板/代码块 pill 与复制按钮交互/宽表横滚交互/frontmatter 展开入口/自绘 chrome 透明可访问按钮；展示投影、叶排版、几何、表格/代码卡/callout/脚注/图片绘制项与场景均由核心 `aimio_markdown::edit` 产出（Phase-10 W2~W7；Phase-11 W1~W5；Phase-12 M4b 切换核心） | 不做 Markdown 往返/事务（在 `aimio-richtext`）、不自算排版/几何/绘制（在 `aimio-markdown::edit`）、不改预览渲染 |
 | translate | 翻译会话、译文视图、导出、对照窗口化 | 不做 Markdown 解析（在 `aimio-md`） |
 | settings | 设置八页（含显示，Q-156）、模型编辑、后台探测、配置写回 | 不碰文档内容 |
 | files | 文件动作、fs 辅助、保存与关窗确认 | 不做界面布局 |
@@ -270,7 +269,7 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
 
 ## 与其他模块的关系
 
-- 依赖：`aimio-markdown`（Phase-12 总后端：`parse`/`document`/`semantic`/`render`/`typeset`/`scene`/`query` 已迁入；app `md_base` 仅余端口适配/场景生成门面/绘制适配；旧 `aimio-md`/`aimio-richtext` 为迁移期门面）、`aimio-translate`（切分/缓存/provider）、`aimio-config`（配置）、界面文案（`.ftl`）与 cpui；cpui 只在本 crate。
+- 依赖：`aimio-markdown`（Phase-12 总后端：`parse`/`document`/`semantic`/`render`/`typeset`/`edit`/`scene`/`query` 已迁入；app `md_base` 仅余端口适配/场景生成门面/绘制适配；旧 `aimio-md`/`aimio-richtext` 为迁移期门面）、`aimio-translate`（切分/缓存/provider）、`aimio-config`（配置）、界面文案（`.ftl`）与 cpui；cpui 只在本 crate。
 - 新 crate 边界：Phase-12 ADR-0015/0016 起允许独立逻辑 crate 收拢后端（`aimio-markdown` 已落；app 内其它纯逻辑按 `docs/design/specs/phase-12/03-app-backend-extraction-inventory.md` 排期分批下沉）。
 
 ## 风险与待决

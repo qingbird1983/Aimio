@@ -7,13 +7,12 @@ use std::ops::Range;
 
 use aimio_richtext::search::{FindResults, find as find_doc};
 use aimio_richtext::{BlockId, DocPos, PlacePath, RichDoc};
-use cpui::{Font, FontSystem, Painter, Rect, Response, Ui};
+use cpui::{Font, FontSystem, Response, Ui};
 
 use crate::app::App;
 use crate::editor::find_replace::{FindBarAction, FindBarState, render_find_bar};
 
 use super::command::{toast_unsupported, with_editor};
-use super::layout::{self, Line, StyleSpan};
 use super::{RichEditorState, geometry};
 
 /// 某一可编辑叶上的查找命中（`index` 指向 `FindResults.matches`，供当前命中着色）。
@@ -21,13 +20,6 @@ use super::{RichEditorState, geometry};
 pub(crate) struct Mark {
     pub(crate) range: Range<usize>,
     pub(crate) index: usize,
-}
-
-/// 本块查找命中（仅主文本绘制叠加，不进 layout 缓存）。
-#[derive(Clone, Copy)]
-pub(crate) struct Highlights<'a> {
-    pub(crate) marks: &'a [Mark],
-    pub(crate) current: usize,
 }
 
 /// 编辑页查找/替换状态（独立于源码编辑器 `App.find`；关闭/重导入时清）。
@@ -279,50 +271,6 @@ fn replace_all(app: &mut App) {
     let find = &mut app.rich_editor.find;
     find.current = 0;
     find.scroll_pending = (!find.results.matches.is_empty()).then_some(0);
-}
-
-/// 绘制一行上的查找命中背景（其它命中淡色、当前命中实色）；坐标与 `paint_styled` 行盒一致。
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn paint_line_highlights(
-    p: &mut Painter<'_>,
-    marks: &[Mark],
-    current: usize,
-    measure: &dyn Fn(Font, &str) -> f32,
-    spans: &[StyleSpan],
-    text: &str,
-    line: &Line,
-    line_left: f32,
-    line_y: f32,
-    line_h: f32,
-    clip: Option<(f32, f32)>,
-) {
-    let from = marks.partition_point(|mark| mark.range.end <= line.range.start);
-    for mark in marks[from..]
-        .iter()
-        .take_while(|mark| mark.range.start < line.range.end)
-    {
-        let lo = mark.range.start.max(line.range.start).min(line.range.end);
-        let hi = mark.range.end.min(line.range.end).max(line.range.start);
-        if lo >= hi {
-            continue;
-        }
-        let x1 = line_left + layout::measure_range(measure, spans, text, line.range.start..lo);
-        let x2 = line_left + layout::measure_range(measure, spans, text, line.range.start..hi);
-        let (x1, x2) = if let Some((left, right)) = clip {
-            (x1.max(left), x2.min(right))
-        } else {
-            (x1, x2)
-        };
-        if x2 <= x1 {
-            continue;
-        }
-        let color = if mark.index == current {
-            crate::editor::find_replace::HIGHLIGHT_CURRENT
-        } else {
-            crate::editor::find_replace::HIGHLIGHT_CURRENT.alpha(0.22)
-        };
-        p.rect(Rect::new(x1, line_y, (x2 - x1).max(1.0), line_h), color);
-    }
 }
 
 /// 当前命中变化后滚动到命中可见（不改编辑器选区）；离屏估算块用块 y 定位。

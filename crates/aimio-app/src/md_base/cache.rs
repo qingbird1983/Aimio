@@ -223,7 +223,13 @@ impl MediaProvider for Host<'_> {
     }
 }
 
-struct Strings;
+pub(crate) struct Strings;
+
+/// 共享本地化端口（编辑页/覆盖层取文案键走同一实现）。
+pub(crate) fn localizer() -> &'static dyn Localizer {
+    static STRINGS: Strings = Strings;
+    &STRINGS
+}
 
 impl Localizer for Strings {
     fn text(&self, key: &str) -> String {

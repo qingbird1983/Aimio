@@ -125,8 +125,7 @@ fn image_block_draws_bitmap_and_inline_stays_chip() {
         state
             .images
             .get(&first.key)
-            .and_then(|visual| visual.bitmap())
-            .is_some()
+            .is_some_and(|visual| super::media::visual_bitmap(visual).is_some())
     );
     assert!(
         !state.image_paints.is_empty(),

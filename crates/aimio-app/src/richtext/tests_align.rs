@@ -128,7 +128,7 @@ fn inline_styles_and_line_box_follow_preview() {
     let (_, heading) = find(&state.blocks, |b| matches!(b.kind, DisplayKind::Heading(2)));
     let head_layout = &state.cache.get(&heading.key).unwrap().layout;
     let head_span = &head_layout.spans[0];
-    assert_eq!(head_span.font.weight.0, typo.heading_weight);
+    assert_eq!(head_span.font.weight, typo.heading_weight);
     let head_spec = typo.heading_at(2, false);
     assert_eq!(head_layout.line_h, head_spec.line_height);
     assert!(
@@ -145,24 +145,30 @@ fn inline_styles_and_line_box_follow_preview() {
     let layout = &state.cache.get(&para.key).unwrap().layout;
     let text = &para.text;
     let bold = span(layout, text, "粗体");
-    assert_eq!(bold.font.weight.0, typo.bold_weight);
+    assert_eq!(bold.font.weight, typo.bold_weight);
     let code = span(layout, text, "代码");
     assert!((code.font.size - typo.body.size * typo.inline_code_ratio).abs() < 0.01);
-    assert_eq!(code.bg, Some(colors.inline_fill));
-    assert_eq!(code.color, colors.inline_text);
+    assert_eq!(
+        code.bg,
+        Some(crate::md_base::core_color(colors.inline_fill))
+    );
+    assert_eq!(code.color, crate::md_base::core_color(colors.inline_text));
     assert!((code.pad_x - 4.0).abs() < 0.01 && (code.bg_radius - 4.0).abs() < 0.01);
     let strike = span(layout, text, "删除");
-    assert!(strike.strike && strike.color == colors.text);
-    assert_eq!(span(layout, text, "高亮").bg, Some(colors.highlight_bg));
+    assert!(strike.strike && strike.color == crate::md_base::core_color(colors.text));
+    assert_eq!(
+        span(layout, text, "高亮").bg,
+        Some(crate::md_base::core_color(colors.highlight_bg))
+    );
     let link = span(layout, text, "链接");
-    assert_eq!(link.color, colors.link);
+    assert_eq!(link.color, crate::md_base::core_color(colors.link));
     assert_eq!(span(layout, text, "粗体").bg, None);
 
     let (_, cell) = find(&state.blocks, |b| {
         b.table.as_ref().is_some_and(|meta| meta.header)
     });
     let cell_layout = &state.cache.get(&cell.key).unwrap().layout;
-    assert_eq!(cell_layout.spans[0].font.weight.0, typo.table_header_weight);
+    assert_eq!(cell_layout.spans[0].font.weight, typo.table_header_weight);
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -195,13 +201,21 @@ fn inline_html_kbd_sub_sup_render_like_preview() {
     assert!((sup_span.shift + 0.35 * typo.body.size).abs() < 0.01);
     let kbd = span(layout, text, "Ctrl");
     assert!((kbd.font.size - typo.body.size * 0.84).abs() < 0.01);
-    assert_eq!(kbd.font.weight.0, 500);
-    assert_eq!(kbd.color, colors.inline_text);
-    assert_eq!(kbd.bg, Some(colors.code_header_fill));
-    assert_eq!(kbd.border, Some((colors.code_border, 1.0)));
+    assert_eq!(kbd.font.weight, 500);
+    assert_eq!(kbd.color, crate::md_base::core_color(colors.inline_text));
+    assert_eq!(
+        kbd.bg,
+        Some(crate::md_base::core_color(colors.code_header_fill))
+    );
+    assert_eq!(
+        kbd.border,
+        Some((crate::md_base::core_color(colors.code_border), 1.0))
+    );
     // 标签零宽：整行宽度等于可见文本宽度之和（不含 6 个隐藏标签）。
     let fonts = cpui::FontSystem::new(&crate::preview::fonts::document_fonts()).expect("fonts");
-    let measure = |font: cpui::Font, s: &str| fonts.measure(font, s);
+    let measure = |font: aimio_markdown::scene::FontSpec, s: &str| {
+        fonts.measure(crate::md_base::cpui_font(&font), s)
+    };
     let line = &layout.lines[0];
     let with_tags =
         super::layout_inline::measure_range(&measure, &layout.spans, text, line.range.clone());
@@ -252,8 +266,11 @@ fn callout_card_and_quote_bar_geometry() {
     );
     assert!((card.y - (state.ys[head_index] - 16.0 * z)).abs() < 0.01);
     let tone = crate::preview::document_theme::callout_tone(CalloutKind::Tip, false);
-    assert_eq!(head_layout.spans[0].color, tone.ink);
-    assert_eq!(head_layout.spans[0].font.weight.0, typo.bold_weight);
+    assert_eq!(
+        head_layout.spans[0].color,
+        crate::md_base::core_color(tone.ink)
+    );
+    assert_eq!(head_layout.spans[0].font.weight, typo.bold_weight);
     assert_eq!(head.extra_left, 48.0);
     assert_eq!(body.extra_left, 48.0);
     assert!((body_layout.text_x - 48.0 * z).abs() < 0.01);
@@ -288,13 +305,16 @@ fn footnote_superscript_backlinks_frontmatter_and_divider() {
         assert_eq!(sup.object_text.as_deref(), Some("1"));
         assert!((sup.font.size - typo.body.size * 0.72).abs() < 0.01);
         assert!((sup.shift + 0.35 * typo.body.size).abs() < 0.01);
-        assert_eq!(sup.color, colors.link);
+        assert_eq!(sup.color, crate::md_base::core_color(colors.link));
     }
 
     let (_, head) = find(&state.blocks, |b| b.kind == DisplayKind::FootnoteHead);
     let head_layout = &state.cache.get(&head.key).unwrap().layout;
     assert_eq!(head.text, "1↩↩");
-    assert_eq!(head_layout.spans[0].color, colors.link);
+    assert_eq!(
+        head_layout.spans[0].color,
+        crate::md_base::core_color(colors.link)
+    );
     assert!((head_layout.font_size - 12.0).abs() < 0.01);
     let (_, def_body) = find(&state.blocks, |b| b.text == "脚注。");
     assert_eq!(def_body.extra_left, 36.0);
