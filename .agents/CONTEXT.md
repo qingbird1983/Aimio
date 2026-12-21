@@ -32,7 +32,8 @@
 1. **所有者实机走查与验收**：M4b/M4c-1 编辑页显示标记开关（亮/暗）+ M4c-2 阅读/译文/缩略图外观；无阻塞，待所有者。
 2. **安装版**：验收合格后按红线主动构建 `cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio-md.iss` → `dist\aimio-md-0.1.0-setup.exe`（不升版本号、不推送；待验收）。
 3. **其它后端域**：按 [03 清单](../../docs/design/specs/phase-12/03-app-backend-extraction-inventory.md) 与 ADR-0016 排期 P1 `aimio-workspace`、P2 `aimio-editor`、P3 扩展 `aimio-translate`/`aimio-config`/`aimio-update`、P4 `aimio-gallery`/`aimio-platform`（待所有者排期）。
-4. **backlog**：设置页返回入口宽度自适应、远程图/data URL 后台解码、Phase-1 §10 卸载核验、Phase-8 剩余等既有项不变；TeX/Mermaid/图片引擎进一步核心化不在 M4 范围（当前保留 `preview/` 端口适配）。
+4. **迁移期门面 crate 退役（已登记 roadmap §3.3 顺延，先不急）**：`crates/aimio-md`/`crates/aimio-richtext` 仅重导出，实现已在 `aimio-markdown::{parse,document}`；当前仍被 app/translate/xtask 使用并承载 102 条旧集成测试（20+82），所有者 2026-12-21 确认先保留；触发条件：调用方改经 `aimio_markdown` 且测试迁移/退役后，一并删目录/Cargo 依赖/README；根 `aimio-md/` exe 薄壳不删。
+5. **backlog**：设置页返回入口宽度自适应、远程图/data URL 后台解码、Phase-1 §10 卸载核验、Phase-8 剩余等既有项不变；TeX/Mermaid/图片引擎进一步核心化不在 M4 范围（当前保留 `preview/` 端口适配）。
 
 ## 已确认口径（红线，不重议）
 
