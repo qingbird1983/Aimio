@@ -281,6 +281,10 @@ pub(crate) struct LayoutCache {
     remote_wanted: RefCell<Vec<(String, u32)>>,
     base_path: Option<PathBuf>,
     scale_factor: f32,
+    /// 上次排版宽度:宽度变化时旧宽度的块/媒体缓存不再命中,清掉避免随窗口缩放累积（Q-169）。
+    last_width: Option<f32>,
+    #[cfg(test)]
+    pub(crate) width_clears: usize,
     pub(crate) last_hits: usize,
     pub(crate) last_misses: usize,
     pub(crate) last_estimated: usize,
@@ -297,6 +301,9 @@ impl Default for LayoutCache {
             remote_wanted: RefCell::new(Vec::new()),
             base_path: None,
             scale_factor: 1.0,
+            last_width: None,
+            #[cfg(test)]
+            width_clears: 0,
             last_hits: 0,
             last_misses: 0,
             last_estimated: 0,
@@ -334,7 +341,20 @@ impl LayoutCache {
         let scale = scale.max(0.1);
         if (self.scale_factor - scale).abs() > f32::EPSILON {
             self.scale_factor = scale;
-            self.core.clear();
+            self.reset_layout_caches();
+        }
+    }
+
+    /// 丢弃与当前宽度/缩放绑定的缓存（核心块、公式/图表布局、本地图片解码）。
+    /// 远端图片按 URL 复用且不随宽度增长，保留。
+    fn reset_layout_caches(&mut self) {
+        self.core.clear();
+        *self.math.borrow_mut() = MathCache::default();
+        *self.mermaid.borrow_mut() = MermaidCache::default();
+        self.images.borrow_mut().clear();
+        #[cfg(test)]
+        {
+            self.width_clears += 1;
         }
     }
 
@@ -404,6 +424,11 @@ impl LayoutCache {
         viewport: Option<(f32, f32)>,
         ui: &UiState,
     ) -> LaidDoc {
+        let width = width.max(1.0);
+        if self.last_width.is_some_and(|last| last != width) {
+            self.reset_layout_caches();
+        }
+        self.last_width = Some(width);
         self.remote_wanted.borrow_mut().clear();
         let render_style = render_style(style);
         let text = CpuiText(fonts);
@@ -416,6 +441,9 @@ impl LayoutCache {
             remote_wanted,
             base_path,
             scale_factor,
+            last_width: _,
+            #[cfg(test)]
+                width_clears: _,
             last_hits,
             last_misses,
             last_estimated,
@@ -464,5 +492,32 @@ impl LayoutCache {
         *last_misses = core.last_misses;
         *last_estimated = core.last_estimated;
         laid
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aimio_richtext::import;
+
+    #[test]
+    fn width_change_drops_layout_caches_instead_of_accumulating() {
+        let doc = import("# Title\n\nAlpha **bold** paragraph\n").unwrap();
+        let fonts = cpui::FontSystem::new(&crate::preview::fonts::document_fonts()).expect("fonts");
+        let style = ReadingStyle::new(false, 16, 1.625);
+        let options = DisplayOptions::default();
+        let mut cache = LayoutCache::default();
+        let _ = cache.layout(&doc, &style, &fonts, 400.0, options);
+        assert!(cache.last_misses > 0);
+        let _ = cache.layout(&doc, &style, &fonts, 400.0, options);
+        assert_eq!(cache.last_misses, 0, "same width reuses cached blocks");
+        let _ = cache.layout(&doc, &style, &fonts, 401.0, options);
+        assert_eq!(cache.width_clears, 1, "width change drops old-width caches");
+        assert!(
+            cache.last_misses > 0,
+            "new width lays out fresh blocks instead of keeping old entries"
+        );
+        let _ = cache.layout(&doc, &style, &fonts, 401.0, options);
+        assert_eq!(cache.last_misses, 0);
     }
 }

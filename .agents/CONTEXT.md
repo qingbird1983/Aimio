@@ -22,10 +22,14 @@
 - **Q-168 进行中（2026-12-21，AI 自测通过，待所有者实机验收）**：
   - 根因：cpui 普通容器（row/column）hot 变化不会自动再画一帧；自绘控件用 `ui.local` 缓存 hovered 后本帧仍画旧值，指针停到相邻按钮时停在旧高亮（窗口按钮最明显）。
   - 修复：新增 `ui/components.rs::{hover_shown, hover_commit}`（提交变化时 `ui.request_repaint()` 补一帧），替换窗口控制、面包屑段、宫格悬停按钮、lightbox 按钮、设置下拉行、provider 选择行；回归 `tests/window_controls.rs::window_control_hover_follows_pointer`（最小→最大→关闭只亮目标）。
+- **Q-169 进行中（2026-12-21，AI 自测通过，待所有者实机验收）**：
+  - 根因与 k/c 无关：`md_base::LayoutCache` 块缓存按精确宽度作键（每文档 4096 条）、本地图片按 `(url,max_px)` 无上限；缩略图宽度随窗口/弹簧连续变化，每次拖宽拖窄都积累旧宽度条目，直到离开宫格清缩略缓存才释放。
+  - 修复：`LayoutCache` 记录 `last_width`，宽度变化（及缩放因子变化）时 `reset_layout_caches()` 清核心块、`MathCache`/`MermaidCache`、本地 `images`（远端图保留）；单测 `md_base::cache::tests::width_change_drops_layout_caches_instead_of_accumulating`。
+  - 实测（临时全局分配器探针，已删）：纯文本 6 篇反复拖宽活跃堆 58.18 MB → 2.86 MB；仓库根目录（含图）峰值 871 MB → 17.8 MB，5 轮稳定在 12.24 MB。
 
 ## 下一步（按优先级，注明阻塞项）
 
-1. **Q-167 / Q-168 所有者实机确认**：Q-167 看卡片缩放过渡速度（当前 k=1200 / c=60，较原 300/30 快约 2 倍）；Q-168 看窗口控制悬停是否跟随指针。确认后更新 roadmap、构建安装版。
+1. **Q-167 / Q-168 / Q-169 所有者实机确认**：Q-167 看卡片缩放过渡速度（当前 k=1200 / c=60，较原 300/30 快约 2 倍）；Q-168 看窗口控制悬停是否跟随指针；Q-169 看宫格页反复拉宽拉窄内存是否稳定（应不再随缩放累积，离开宫格仍由 `gallery/memory.rs` 回收工作集）。确认后更新 roadmap、构建安装版。
 2. **backlog 按所有者排期恢复**：属性块编辑重设计（基于基座 `Scene` 命中 + `query` + `RichDoc` 事务）；公式/图表细化；显示 Markdown 标记（`ModelMap::Synthetic`）；查找替换、链接面板、右键菜单、斜杠命令、选区工具栏、表格横滚、悬停按钮、图片 lightbox 等。
 2. **其它后端域**：按 [03 清单](../../docs/design/specs/phase-12/03-app-backend-extraction-inventory.md) 与 ADR-0016 排期 P1 `aimio-workspace`、P2 `aimio-editor`、P3/P4。
 3. **既有顺延**：迁移期门面 crate `crates/aimio-md`/`crates/aimio-richtext` 退役；设置页返回入口宽度、远程图/data URL 后台解码；缩略图超出预算目录滚动按需重排（Q-158 边界）。
