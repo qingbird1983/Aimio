@@ -295,6 +295,14 @@ fn richtext_uses_base_scene_and_has_no_self_layout() {
             "fn build_scene(",
             "fn measure_range(",
             "fn wrap_text(",
+            // app 零纯逻辑：块输入规则/高亮/Markdown·TSV 剪贴板只归核心，编辑器不得自造平行实现。
+            "fn detect_block_rule(",
+            "fn apply_block_rule(",
+            "fn highlight_source(",
+            "fn highlight_line(",
+            "fn looks_structured_markdown(",
+            "fn paste_markdown(",
+            "fn selection_markdown(",
         ] {
             assert!(
                 !text.contains(needle),
@@ -379,6 +387,20 @@ fn richtext_uses_base_scene_and_has_no_self_layout() {
     assert!(menu.contains("RichCommand::EditCallout"));
     assert!(input_source.contains("BlockKind::Frontmatter"));
     assert!(input_source.contains("BlockKind::HtmlBlock"));
+    // M3/M4 收口：块输入规则/剪贴板走核心；操作按钮 overlay 先于右键菜单渲染（不盖菜单）。
+    assert!(input.contains("detect_block_rule("));
+    assert!(input.contains("apply_block_rule("));
+    assert!(input.contains("paste_clipboard("));
+    let clipboard = read("richtext/clipboard.rs");
+    assert!(clipboard.contains("selection_markdown("));
+    assert!(clipboard.contains("looks_structured_markdown("));
+    assert!(clipboard.contains("paste_markdown("));
+    let hits_at = mod_rs.find("blocks::render_hits(");
+    let menu_at = mod_rs.find("context_menu::render(");
+    assert!(
+        hits_at.is_some() && menu_at.is_some() && hits_at < menu_at,
+        "operation buttons overlay must render before the context menu"
+    );
     for rel in [
         "richtext/selection_toolbar.rs",
         "richtext/slash_menu.rs",

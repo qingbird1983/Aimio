@@ -36,6 +36,7 @@ cargo test -p aimio-markdown
 - `tests/m1c_menu_state.rs`：M1c 选区格式/链接活动态（全选/混合/跨叶/对象与空白忽略）与块转换/插入可用性查询。
 - `tests/m2_code_table.rs`：M2a 代码块/表格作用域与操作命中、空单元格 `Anchor` 占位与表格导航事务、横向滚动平移查询几何。
 - `tests/m2_containers.rs`：M2b callout 头部命中/正文与头事务、frontmatter 展开源码框与空源拒绝、纯文本 HTML 源码框编辑、含图片 HTML 保持预览且不可编辑、脚注正文编辑。
+- `tests/m3_editing_flow.rs`：M3 空段落编辑态锚点行（caret/normalize/hit/阅读态无锚点）与代码块单行快路径（行盒/文本项/叶框/超宽折行回退）。
 - `tests/m4_edit_display.rs`：M4d 编辑显示态（`editing=true` 下 Math/Mermaid 保留源码+预览，M2b 起 HTML 为源码框、frontmatter 展开为源码框；图片与阅读一致；`query::caret` 可编辑范围/基础导航/选区范围）。
 - `tests/dependency_guard.rs`：零 UI 依赖守卫（manifest 无 cpui/aimio-app、源码无 `cpui::`/`aimio_app`/`crate::preview|workspace|translate`、`semantic`/`render`/`typeset`/`scene`/`query`/`ports` 不读 `crate::parse`、`typeset` 禁读源形态 `RawHtml`/`OBJECT_CHAR`/`InlineObject`/`BlockKind`/`HtmlBlock`/`.runs`/`RichText`、`semantic` 不依赖上层、`parse`/`document` 单向下行），共 6 条；另以 `cargo tree -p aimio-markdown` 复核无 cpui/aimio-app 传递依赖。app 侧 `crates/aimio-app/tests/structure_guard.rs` 5 条守卫覆盖层只消费 `Scene`/`query`、旧图片布局/`typeset::html` 与旧预览模块/回退符号不得回潮（M4c-2）、以及编辑页 `richtext/` 只保留编辑覆盖层（M4d 删除核心 `edit/` 与旧自算 layout/paint/几何模块；`richtext` 必须经 `md_base::scene`/`paint_ops`/`paint_media`/`query`，禁止 `EditLayout`/`DisplayBlock`/自造排版符号与 `source_box` 非 Math/Mermaid 源码框回潮）。
 - crate 内单测：`render::{reading,typography,typography_tests,colors,highlight}`（clamp/规格/调色板/21 类语法色/词法高亮；`highlight::incremental` 增量与全量逐行等价、变更行/跨行状态传播/增删行/语言切换）、`semantic/html::{parse,build_tests}`（片段解析/构树随实现迁入）、`semantic::image`、`scene` 等。
