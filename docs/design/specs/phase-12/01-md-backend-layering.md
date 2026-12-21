@@ -1,6 +1,6 @@
 # Phase-12 补充设计：Markdown 后端核心分层与独立 crate
 
-- 状态：已定稿（2026-12-21 所有者 M0 评审通过，分层/分类轴/批次定稿）；M1/M2a/M2b/M2c/M3/M4a/M4b/M4c-1/M4c-2 已落地（2026-12-21，见 §10/§11；阶段报告 [m4c-report](m4c-report.md)）
+- 状态：已定稿（2026-12-21 所有者 M0 评审通过，分层/分类轴/批次定稿）；M1/M2a/M2b/M2c/M3/M4a/M4b/M4c-1/M4c-2/M4d 已落地（2026-12-21，见 §10/§11；阶段报告 [m4c-report](m4c-report.md) / [m4d-report](m4d-report.md)）
 - 日期：2026-12-21
 - 关联：[ADR-0015](../adr/ADR-0015-independent-markdown-core.md) ·
   [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md)（UI 零纯逻辑总原则） ·
@@ -419,7 +419,7 @@ M4a 边界：不改 app 编辑页运行路径与用户可见行为；编辑覆�
 - **测试/证据**：新增 `tests/m4_edit_display.rs` 6 条（公式/HTML/图片/远程与失败占位/frontmatter 折叠展开/Mermaid 代码卡与错误）；`cargo test -p aimio-markdown --locked --offline` 全过（新增 6 + 既有 64）；`cargo check --workspace --locked --offline` 通过；fmt/clippy/workspace 全量测试/check-size 收尾复验。
 - **边界/移交**：M4a 不改 app 编辑页运行路径；M4b 接编辑页切核心（删除 `richtext` 自算 layout/paint/几何 + 编辑态代码卡按钮策略/表格/callout/脚注逐项对齐与 UI 回归）；M4c 接显示标记开关与旧预览清理。
 
-### M4b 落地记录（2026-12-21）
+### M4b 落地记录（2026-12-21；历史记录，编辑专用 `edit/` 已由 M4d/ADR-0017 删除）
 
 - **核心新增顶层 `edit/`**（`crates/aimio-markdown/src/edit/`，17 文件均 ≤600 行，零 UI/零 cpui/零 app，测量/媒体/文案只经 `TextEngine`/`MediaProvider`/`Localizer`）：
   - 展示投影：`display.rs`/`display_walk.rs`/`stamp.rs`（`DisplayBlock`/`DisplayKind`/`Marker`/`SourceKind`/`TableCellMeta`/`collect_display`/`callout_meta`/修订戳）。
@@ -450,7 +450,7 @@ M4c 体量大且分属两条独立验证面（显示参数/编辑交互 vs 旧�
 
 M4c-1 首期标记口径（已知边界登记）：编辑页 `mark_visibility=Shown` 时显示标题 `#` 前缀与行内标记（`**`/`*`/`~~`/`==`/反引号、链接 `[text](url)` 目标与引用式 `[text][id]`），颜色取 secondary `caption`；列表/任务/引用竖线/callout 卡片/代码卡（语言 pill+行号）/表格网格/脚注上标/源码框沿用既有图形化显示态，不重复叠加源码符号（`RichDoc.source` 原文写法如 `__` vs `**` 亦不还原，统一规范写法）；阅读/翻译/缩略图不消费该开关（始终 `MarkVisibility::Hidden`）。标记字符 `Synthetic`（无模型位置），不进入 `block.text`/模型偏移，命中/选区/查找模型范围与展示范围在核心 `edit::markup` 映射。
 
-### M4c-1 落地记录（2026-12-21）
+### M4c-1 落地记录（2026-12-21；历史记录：`edit/markup.rs` 已随 M4d 删除，显示标记开关暂停恢复）
 
 - **配置/设置/i18n**：`aimio-config::Config` 增 `show_markup: bool`（默认 false；v7 缺字段按 `#[serde(default)]` 补齐，不升 `FORMAT_VERSION`）；设置 › 外观 › 文档在阅读偏好下方加「显示 Markdown 标记」开关（`settings-show-markup`/`-desc` 中英文），写回配置并落盘；测试覆盖默认关/缺字段/round-trip。
 - **核心显示标记（`edit/markup.rs`）**：`DisplayBlock.markup: Vec<MarkupPiece>` 在 `collect_display` 末尾由块类型与行内 `runs` 合成规范标记（标题 `#`×level + 空格；粗体 `**`/斜体 `*`/删除线 `~~`/高亮 `==`/行内代码反引号；链接 `[` + `](url)`/`][id]`；相邻 run 按样式状态 diff 生成最少开闭标记；对象 run/独占图块/代码卡/源码框不叠加）；`MarkVisibility::Shown` 时 `inline_block_layout` 经 `markup::decorate` 把标记以 `DocumentColors.caption` 插入 `BlockLayout.display_text`（标记 span `model` 为空区间、`range` 指向展示标记），模型文本 `DisplayBlock.text` 不变；隐藏态 `display_text == block.text`。`BlockLayout` 增 `display_text`/`markup_shown`；`StyleSpan` 增 `model`（模型字节范围，与展示 `range` 分离）。
@@ -468,3 +468,12 @@ M4c-1 首期标记口径（已知边界登记）：编辑页 `mark_visibility=Sh
 - **测试**：退役旧双路径对齐测试（`base_matches_legacy_reading_screenshots`、`base_badge_rows_flow_like_legacy`、`base_translation_matches_legacy_screenshots`、`base_thumbnail_matches_legacy_screenshot`、`shadow_preview_vs_base_corpus`、`richtext::tests_baseline`）；保留/改写阅读、译文、缩略行为回归与 `remote_tests`（改调 `poll`：静态只读不下载、超预算双图常驻、宽度升级、预算淘汰、在飞上限）；`gif` 测试去掉回退开关切换。
 - **证据**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline`（app lib 395 passed + `structure_guard` 5 + 全部集成测试；核心 lib 47 + `dependency_guard` 7 + 既有集成全过）、`scripts/check-size`、`scripts/check-secrets` 全绿。阶段报告与删除明细见 [m4c-report.md](m4c-report.md)。
 - **边界/移交**：核心 M0~M4 收口完成；所有者实机走查（M4b/M4c-1 编辑页与 M4c-2 阅读/译文/缩略图）待做；安装版待验收后按授权构建；P1~P4 后端域按 [03 清单](03-app-backend-extraction-inventory.md) 排期；TeX/Mermaid/图片引擎仍留 `preview/` 端口适配层（ADR-0015 边界）。
+
+### M4d 修订落地记录：编辑显示层统一基座（2026-12-21）
+
+- **方向修订（ADR-0017）**：所有者指出编辑页不得自造渲染排版——基座显示什么样，编辑页就应一比一；图片/网络图/徽标等所有元素按预览显示，不得隐藏成源码；第一轮只做基础文本类编辑（公式/图表现有源码+渲染同显暂保留），属性块编辑后期重设计。M4b 的编辑专用排版层 `edit/` 判定为方法错误，整体删除。
+- **删除**：核心 `src/edit/`（17 文件约 5,300 行：展示投影/叶布局/绘制项/表格/callout/图片/源码框/标记/几何/场景/缓存）与 `lib.rs` 的 `pub mod edit`；核心测试 `m4b_edit_layout.rs`/`m4c_show_markup.rs`；`dependency_guard` 删除 edit 守卫（6 条）。app `richtext/` 删除 `geometry`/`media`/`preview`/`chrome`/`chrome_ui`/`find`/`menu`/`menu_groups`/`slash`/`toolbar`/`table_scroll`/`callout_panel`/`inline_panels`/`link_panel`/`navigate`/`popup` 及旧测试；`preview/md_image/cache.rs` 与 `App.image_cache`；`paint_layer` 编辑位图分支；`settings` 显示标记开关；`ui/menu_system` 未用 `is_open_on`/`custom_item`。
+- **基座保留/收窄**：`typeset/source_box.rs` 仅保留 MathBlock/Mermaid 的源码+渲染同显（删除 HTML/Image/frontmatter 源码框；`layout.rs` HTML 编辑源码框分支删除）；图片/HTML/frontmatter/代码/表格/callout/列表/引用/脚注全部按阅读唯一排版。新增 `md_base::paint_media`（仅媒体元素叠加）。`query/caret.rs` 提供可编辑判定/选区范围/点击命中/左右上下/Home/End/光标框（只消费 `RichDoc`/`LaidDoc`，不排版）。公式/Mermaid 源码框仍可经 `RichEditor::edit_source_block` 编辑。
+- **app 编辑页**：`richtext/` 收敛为最小交互覆盖层（`mod`/`bridge`/`overlay`/`input`/`input_source`/`clipboard`/`command`/`tests`）：显示走 `LayoutCache`（`editing=true`）→ `scene` → `paint_ops` + `paint_media`，远程图片/图片解码复用基座；选区/光标/IME 覆盖层用 `query::{selection_rects, caret_rect}`；输入/导航/剪贴板/撤销/格式/块转换按基础文本与公式源码框门控；属性块只读。`tests.rs` 6 条、`structure_guard` 5 条（`richtext_uses_base_scene_and_has_no_self_layout` 取代 M4b 守卫）。
+- **测试/证据**：核心 `tests/m4_edit_display.rs` 4 条（Math/Mermaid 源码+预览；图片/远程图片/HTML/frontmatter 编辑态与阅读一致；可编辑范围/导航/选区）；app lib 329（含 `richtext::` 6）+ `structure_guard` 5；fmt/clippy `-D warnings`/workspace tests/check-size/check-secrets 全绿；离屏截图对照 `翻译演示.md` 编辑页与预览页布局一致、`排版语法演示.md` 引用/列表/代码卡一致，Mermaid 保留源码+渲染同显（本地 `tmp/shots/m4d/`，不入库）。
+- **移交 backlog**：属性块编辑重设计（代码/表格/callout/图片/HTML/frontmatter/脚注基于基座 `Scene` 命中 + `query` + 事务）；公式/图表细化；显示 Markdown 标记开关在基座重建后恢复（`Config.show_markup` 字段保留暂不生效）；查找替换/链接面板/右键菜单/斜杠/选区工具栏/表格横滚/悬停按钮/图片 lightbox 等按需恢复；详见 [m4d-report.md](m4d-report.md) 与 roadmap §3。

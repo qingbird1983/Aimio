@@ -1,6 +1,6 @@
 # Phase-12 设计稿：统一 Markdown 排版基座
 
-- 状态：已定稿实现（2026-12-20 评审；§9 四项按推荐口径确认；2026-12-21 架构修订为独立核心 `aimio-markdown` + 分层/分类覆盖）；**实现进度（2026-12-21）**：M0~M4（含 W5 旧预览清理）已全部完成，见 [01 后端分层](01-md-backend-layering.md) §11 与 [M4c 阶段报告](m4c-report.md)；下文保留原设计口径，旧 `preview` 模块/回退开关已在 M4c-2 删除
+- 状态：已定稿实现（2026-12-20 评审；§9 四项按推荐口径确认；2026-12-21 架构修订为独立核心 `aimio-markdown` + 分层/分类覆盖）；**实现进度（2026-12-21）**：M0~M4（含 W5 旧预览清理）已全部完成，见 [01 后端分层](01-md-backend-layering.md) §11 与 [M4c 阶段报告](m4c-report.md)；下文保留原设计口径，旧 `preview` 模块/回退开关已在 M4c-2 删除；**M4d（2026-12-21，[ADR-0017](../../adr/ADR-0017-editor-display-uses-base.md)）修订**：删除编辑专用 `edit/` 排版层，编辑页显示与预览一比一（图片/HTML/frontmatter 不再源码框，仅公式/Mermaid 保留源码+渲染同显），第一轮基础文本类编辑、属性块只读后期重设计（见 [M4d 报告](m4d-report.md)）
 - 日期：2026-12-20（2026-12-21 架构修订）
 - 关联：[Phase-12 合同](../../plans/phase-12-unified-markdown-base.md) ·
   [ADR-0014](../../adr/ADR-0014-unified-markdown-base.md)（部分被 ADR-0015 取代） ·

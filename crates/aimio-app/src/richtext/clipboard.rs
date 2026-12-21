@@ -1,26 +1,25 @@
-//! 编辑页剪贴板（W4）：复制走模型 `selection_markdown`（marks/块前缀/整表 GFM/单元格 TSV）；
-//! 粘贴优先结构化 Markdown/TSV（`paste_markdown`），失败或非结构化回退纯文本 `paste`；
-//! 源码框内粘贴统一走 `source_insert` 修右键粘贴缺陷。
+//! 编辑页剪贴板：复制走模型 `selection_markdown`；粘贴优先结构化 Markdown（失败回退纯文本）；
+//! 公式/图表源码框内粘贴/剪切走源字符串事务，只读属性块禁止剪切/粘贴修改。
 
+use aimio_markdown::query;
 use aimio_richtext::{EditKind, looks_structured_markdown};
 use cpui::Ui;
 
 use crate::app::App;
 
 use super::command::with_editor;
-use super::input_source::{normalize_newlines, source_insert};
+use super::input_source::{
+    caret_in_source, normalize_newlines, source_cut_selection, source_insert,
+};
 
-fn caret_in_source(app: &App) -> bool {
-    let state = &app.rich_editor;
-    let Some(editor) = state.editor.as_ref() else {
-        return false;
-    };
-    super::geometry::find_display_block(state, &editor.selection.caret)
-        .and_then(|index| state.blocks.get(index))
-        .is_some_and(|block| block.kind.is_source())
+fn can_edit_selection(app: &App) -> bool {
+    app.rich_editor
+        .editor
+        .as_ref()
+        .is_some_and(|editor| query::caret::editable_selection(&editor.doc, &editor.selection))
 }
 
-/// 粘贴剪贴板文本：`plain` 强制纯文本；否则源码框走源字符串插入、普通位置先试结构化解析再回退。
+/// 粘贴剪贴板文本：`plain` 强制纯文本；源码框走源字符串插入、普通位置先试结构化解析再回退。
 pub(crate) fn paste_clipboard(app: &mut App, raw: &str, plain: bool) -> bool {
     let text = normalize_newlines(raw);
     if text.is_empty() {
@@ -32,6 +31,9 @@ pub(crate) fn paste_clipboard(app: &mut App, raw: &str, plain: bool) -> bool {
             app.rich_editor.follow = true;
         }
         return ok;
+    }
+    if !can_edit_selection(app) {
+        return false;
     }
     let structured = !plain && looks_structured_markdown(&text);
     let ok = with_editor(app, |editor| {
@@ -47,7 +49,7 @@ pub(crate) fn paste_clipboard(app: &mut App, raw: &str, plain: bool) -> bool {
     ok
 }
 
-/// 复制/剪切选区（Markdown 序列化；剪切成功后删除选区，源码框内走源字符串删除）。
+/// 复制/剪切选区（Markdown 序列化；只读属性块可复制但拒绝剪切删除，源码框走源字符串删除）。
 pub(crate) fn copy_selection(app: &mut App, ui: &mut Ui<'_>, cut: bool) -> bool {
     let text = app
         .rich_editor
@@ -62,7 +64,10 @@ pub(crate) fn copy_selection(app: &mut App, ui: &mut Ui<'_>, cut: bool) -> bool 
     if !cut {
         return false;
     }
-    if let Some(ok) = super::input_source::source_cut_selection(app) {
+    if !can_edit_selection(app) {
+        return false;
+    }
+    if let Some(ok) = source_cut_selection(app) {
         return ok;
     }
     with_editor(app, |editor| {

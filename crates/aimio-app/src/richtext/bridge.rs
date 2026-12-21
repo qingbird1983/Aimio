@@ -77,7 +77,6 @@ impl App {
             .map_err(|error| error.to_string())?;
         self.rich_editor.editor = Some(editor);
         self.rich_editor.synced_text = self.editor.clone();
-        self.rich_editor.rebuild();
         self.rich_editor.focus_reset();
         Ok(())
     }
@@ -92,7 +91,6 @@ impl App {
         else {
             return;
         };
-        self.rich_editor.rebuild();
         if self.editor != exported {
             self.editor = exported;
             self.rich_editor.synced_text = self.editor.clone();

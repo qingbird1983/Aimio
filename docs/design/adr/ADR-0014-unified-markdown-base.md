@@ -1,8 +1,9 @@
 # ADR-0014：Markdown 解析/渲染/排版统一为单一基座
 
 > **已被 ADR-0015 部分取代（2026-12-21）**：Markdown 后端收归独立逻辑 crate `aimio-markdown`（总分组：内含 `parse` 原 `aimio-md`、`document` 原 `aimio-richtext` 与语义归一/渲染/排版/媒体/出口场景等类），并按分层与分类覆盖（见 [ADR-0015](ADR-0015-independent-markdown-core.md)）。本 ADR 中「`md_base/` 留在 `aimio-app`」「不新增 crate」「cpui 只在 `aimio-app`」的相关表述失效；单一基座、`RichDoc` 真源、显示参数化、整页编辑态与分批迁移原则继续有效。
+> **部分被 ADR-0017 取代（2026-12-21）**：编辑页显示层统一走基座渲染，删除编辑专用 `aimio-markdown::edit/` 排版/绘制/场景层；图片/HTML/frontmatter 等按预览渲染（不再隐藏成源码框），仅公式/Mermaid 保留源码+渲染同显；第一轮基础文本类编辑，属性块只读后期重设计（见 [ADR-0017](ADR-0017-editor-display-uses-base.md)）。
 
-- 状态：部分被 ADR-0015 取代（2026-12-21）
+- 状态：部分被 ADR-0015/0017 取代（2026-12-21）
 - 日期：2026-12-20
 - 关联：[ADR-0013](ADR-0013-rich-document-model-wysiwyg.md)（部分取代） ·
   [Phase-12 设计稿](../specs/phase-12/00-unified-markdown-base.md) ·

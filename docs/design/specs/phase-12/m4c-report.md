@@ -1,6 +1,7 @@
 # Phase-12 M4c 阶段报告：显示 Markdown 标记与旧预览路径清理
 
 - 状态：已完成（2026-12-21，AI 自测全门禁通过；待所有者实机验收）
+> **M4d 修订（2026-12-21，[ADR-0017](../../adr/ADR-0017-editor-display-uses-base.md)）**：编辑专用 `edit/` 排版层与 `edit/markup` 显示标记已随 M4d 删除（显示标记开关暂不生效，`Config.show_markup` 字段保留）；本报告保留为 M4c 历史记录，编辑页现况见 [m4d-report.md](m4d-report.md)。
 - 日期：2026-12-21
 - 关联：[后端分层设计](01-md-backend-layering.md) · [语法覆盖矩阵](02-syntax-coverage-matrix.md) ·
   [app 后端清单](03-app-backend-extraction-inventory.md) · [设计稿](00-unified-markdown-base.md) ·

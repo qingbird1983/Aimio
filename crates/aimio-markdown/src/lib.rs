@@ -7,7 +7,6 @@
 //! （解析与导入边界只经 `document`/`RichDoc`）。
 
 pub mod document;
-pub mod edit;
 pub mod parse;
 pub mod ports;
 pub mod query;

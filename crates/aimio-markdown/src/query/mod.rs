@@ -15,6 +15,7 @@ use crate::typeset::types::{Item, LaidDoc, LaidLine};
 
 pub use crate::typeset::types::Hit;
 
+pub mod caret;
 fn as_inline_line(line: &LaidLine) -> InlineLine {
     InlineLine {
         range: line.range.clone(),

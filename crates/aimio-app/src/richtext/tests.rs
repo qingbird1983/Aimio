@@ -1,5 +1,5 @@
-//! Phase-10 W2 Harness 行为测试：锁/两态、翻译门控、编辑输入/删除/撤销/IME/剪贴板/保存、
-//! 外部修改重导入与基础块渲染（数据/几何断言）。
+//! 编辑页基础行为测试（Phase-12 M4d）：锁/解锁、基础文本输入/撤销/IME/复制剪切/保存、
+//! 外部修改重导入、显示统一基座（只读属性块不改写、图片不隐藏成源码、公式源码框保留）。
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -8,7 +8,6 @@ use aimio_i18n::tr;
 use cpui::{Key, Shortcut};
 use cpui_test::{Harness, Role, Setup};
 
-use super::display::{DisplayKind, Marker};
 use crate::app::{App, Layout};
 
 pub(super) fn open_document(tag: &str, markdown: &str) -> (Harness<App>, PathBuf) {
@@ -49,19 +48,33 @@ pub(super) fn editor_rect(harness: &Harness<App>) -> cpui::Rect {
         .rect()
 }
 
-/// 含关键字段落的内容坐标点击点（canvas 局部坐标）。
+/// 含关键字段落的内容坐标点击点（canvas 局部坐标，取自基座 `LaidDoc` 行几何）。
 pub(super) fn paragraph_point(harness: &Harness<App>, needle: &str) -> (f32, f32) {
-    let state = &harness.app.rich_editor;
-    let index = state
+    let laid = harness.app.rich_editor.laid.as_ref().expect("base layout");
+    let (bi, block) = laid
         .blocks
         .iter()
-        .position(|block| block.text.contains(needle))
+        .enumerate()
+        .find(|(_, block)| block.text.contains(needle))
         .expect("paragraph block");
-    let block = &state.blocks[index];
-    let layout = &state.cache.get(&block.key).expect("layout").layout;
-    let y = state.ys[index] + layout.top_pad + layout.line_h * 0.5;
-    let x = state.col_x + layout.text_x + 18.0;
+    let offset = block.text.find(needle).unwrap_or(0);
+    let line = block
+        .lines
+        .iter()
+        .find(|line| offset >= line.range.start && offset < line.range.end)
+        .or_else(|| block.lines.iter().find(|line| offset <= line.range.end))
+        .or_else(|| block.lines.first())
+        .expect("laid line");
+    let y = laid.tops[bi] + line.top + line.line_h * 0.5;
+    let x = line.left + 6.0;
     (x, y)
+}
+
+/// 含关键字段落的窗口坐标点击点（canvas 矩形 + 内容坐标）。
+pub(super) fn paragraph_screen_point(harness: &Harness<App>, needle: &str) -> (f32, f32) {
+    let rect = editor_rect(harness);
+    let (x, y) = paragraph_point(harness, needle);
+    (rect.x + x, rect.y + y)
 }
 
 #[test]
@@ -80,7 +93,6 @@ fn lock_button_switches_modes_and_gates_translation() {
     let editing = tr("richtext-lock-editing");
     assert!(harness.find(Role::Button, locked).is_some());
 
-    // 翻译进行中禁止解锁并提示（toast 入口消费 message，这里核对保持锁住且未进入编辑）。
     harness.app.running = true;
     harness.click(Role::Button, locked);
     harness.settle();
@@ -88,7 +100,6 @@ fn lock_button_switches_modes_and_gates_translation() {
     assert!(!harness.app.is_editing_page());
     harness.app.running = false;
 
-    // 解锁：编辑页 canvas 出现，锁按钮 tooltip 切到「编辑中」。
     harness.click(Role::Button, locked);
     harness.settle();
     assert!(!harness.app.page_locked && harness.app.is_editing_page());
@@ -99,23 +110,18 @@ fn lock_button_switches_modes_and_gates_translation() {
     );
     assert!(harness.find(Role::Button, editing).is_some());
 
-    // 布局数值断言：编辑页正文列与阅读几何同一口径（列宽/居中边距）。
     let rect = editor_rect(&harness);
-    let geo = crate::workspace::reading_geometry::geometry(
-        rect.w,
-        harness.app.config.body_width,
-        true,
-        &harness.app.typography(),
+    assert!(
+        (harness.app.rich_editor.col_w - rect.w).abs() < 0.5,
+        "canvas matches content column width"
     );
-    assert!((harness.app.rich_editor.col_w - geo.column).abs() < 0.5);
-    assert!((harness.app.rich_editor.col_x - geo.side_space()).abs() < 0.5);
+    assert!(harness.app.rich_editor.col_x >= 0.0);
+    assert!(harness.app.rich_editor.laid.is_some());
 
-    // 解锁编辑页禁用翻译：快捷键 no-op（行为面）；提示经 toast 入口消费。
     harness.shortcut(Shortcut::command('t'));
     harness.settle();
     assert!(!harness.app.translation_on && !harness.app.running);
 
-    // 源码布局：锁按钮显示 Unlock，点击回预览并锁住。
     harness.shortcut(Shortcut::command('1'));
     harness.settle();
     assert_eq!(harness.app.layout, Layout::Source);
@@ -126,7 +132,6 @@ fn lock_button_switches_modes_and_gates_translation() {
     assert_eq!(harness.app.layout, Layout::Preview);
     assert!(harness.app.page_locked && !harness.app.is_editing_page());
 
-    // 解锁后点锁按钮切回阅读页。
     harness.click(Role::Button, locked);
     harness.settle();
     assert!(harness.app.is_editing_page());
@@ -143,9 +148,8 @@ fn editing_types_undoes_redoes_and_saves_with_untouched_blocks() {
     let markdown = "# Title\n\nAlpha **bold** omega.\n\nTail paragraph.\n";
     let (mut harness, root) = open_document("edit", markdown);
     unlock(&mut harness);
-    let rect = editor_rect(&harness);
-    let (x, y) = paragraph_point(&harness, "Alpha");
-    harness.click_at((rect.x + x, rect.y + y));
+    let (x, y) = paragraph_screen_point(&harness, "Alpha");
+    harness.click_at((x, y));
     harness.settle();
     harness.key(Key::End);
     harness.settle();
@@ -161,7 +165,6 @@ fn editing_types_undoes_redoes_and_saves_with_untouched_blocks() {
     assert!(harness.app.dirty);
     assert_eq!(harness.app.saved_text, markdown);
 
-    // 连续打字合并为一步：再打一个字符后一次 undo 全部撤销。
     harness.type_text("Y");
     harness.settle();
     assert!(harness.app.editor.contains("omega.ZY"));
@@ -182,7 +185,6 @@ fn editing_types_undoes_redoes_and_saves_with_untouched_blocks() {
     assert!(harness.app.editor.contains("omega.ZY"));
     assert!(harness.app.dirty);
 
-    // 保存写回原文件、dirty 归零。
     harness.shortcut(Shortcut::command('s'));
     harness.settle();
     assert!(!harness.app.dirty);
@@ -197,14 +199,12 @@ fn editing_types_undoes_redoes_and_saves_with_untouched_blocks() {
 fn ime_commit_is_its_own_step_and_copy_cut_work() {
     let (mut harness, root) = open_document("ime", "# T\n\nHello world.\n");
     unlock(&mut harness);
-    let rect = editor_rect(&harness);
-    let (x, y) = paragraph_point(&harness, "Hello");
-    harness.click_at((rect.x + x, rect.y + y));
+    let (x, y) = paragraph_screen_point(&harness, "Hello");
+    harness.click_at((x, y));
     harness.settle();
     harness.key(Key::End);
     harness.settle();
 
-    // IME 预编辑画在光标处（像素差分），提交为独立一步。
     let before = harness.snapshot().pixels.clone();
     harness.compose("zhong");
     let after = harness.snapshot().pixels.clone();
@@ -235,9 +235,9 @@ fn ime_commit_is_its_own_step_and_copy_cut_work() {
     assert!(harness.app.editor.contains("Hello world.中x"));
 
     // 双击选词 → 复制 → 剪切 → 撤销恢复。
-    let rect = editor_rect(&harness);
-    harness.click_at((rect.x + x + 20.0, rect.y + y));
-    harness.click_at((rect.x + x + 20.0, rect.y + y));
+    let (x, y) = paragraph_screen_point(&harness, "Hello");
+    harness.click_at((x + 20.0, y));
+    harness.click_at((x + 20.0, y));
     harness.settle();
     let copied = harness.shortcut(Shortcut::command('c'));
     let word = copied
@@ -264,9 +264,8 @@ fn ime_commit_is_its_own_step_and_copy_cut_work() {
 fn external_edits_reimport_and_clear_history() {
     let (mut harness, root) = open_document("external", "# T\n\nBody.\n");
     unlock(&mut harness);
-    let rect = editor_rect(&harness);
-    let (x, y) = paragraph_point(&harness, "Body");
-    harness.click_at((rect.x + x, rect.y + y));
+    let (x, y) = paragraph_screen_point(&harness, "Body");
+    harness.click_at((x, y));
     harness.settle();
     harness.key(Key::End);
     harness.settle();
@@ -282,7 +281,6 @@ fn external_edits_reimport_and_clear_history() {
             .is_some_and(|editor| editor.history.undo_steps() > 0)
     );
 
-    // 切到源码布局并外部改写投影（模拟源码编辑器/恢复原文）→ 回预览再解锁应重导入清历史。
     harness.shortcut(Shortcut::command('1'));
     harness.settle();
     harness.app.editor = "# T\n\nChanged externally.\n".to_owned();
@@ -309,7 +307,6 @@ fn external_edits_reimport_and_clear_history() {
     harness.settle();
     assert_eq!(harness.app.editor, "# T\n\nChanged externally.\n");
 
-    // 清文档：回到锁住态并释放会话。
     harness.app.clear_document();
     harness.settle();
     assert!(harness.app.page_locked);
@@ -318,57 +315,176 @@ fn external_edits_reimport_and_clear_history() {
 }
 
 #[test]
-fn base_blocks_render_in_editing_page() {
-    let markdown = "# Title\n\nPara **bold** and `code`.\n\n- item one\n- [x] task\n\n> quote\n\n```rust\nfn main() {}\n```\n\n---\n\n| A | B |\n|---|---|\n| 1 | 2 |\n";
+fn base_blocks_render_in_editing_page_and_attributes_stay_readonly() {
+    let markdown = "# Title\n\nPara **bold** and `code`.\n\n- item one\n- [x] task\n\n> quote\n\n> [!NOTE]\n> 说明正文\n\n```rust\nfn main() {}\n```\n\n---\n\n| A | B |\n|---|---|\n| 1 | 2 |\n";
     let (mut harness, root) = open_document("blocks", markdown);
-    // 未编辑导出保持原文逐字节一致。
     assert_eq!(harness.app.editor, markdown);
     unlock(&mut harness);
-    let state = &harness.app.rich_editor;
-    let kinds: Vec<DisplayKind> = state.blocks.iter().map(|block| block.kind).collect();
-    assert!(kinds.contains(&DisplayKind::Heading(1)));
-    assert!(kinds.contains(&DisplayKind::Paragraph));
-    assert!(kinds.contains(&DisplayKind::Code));
-    assert!(kinds.contains(&DisplayKind::ThematicBreak));
-    assert!(
-        kinds.contains(&DisplayKind::TableCell),
-        "table cells render editable"
-    );
-    assert!(state.blocks.iter().any(|block| block.table.is_some()));
-    let markers: Vec<&Marker> = state
+    let laid = harness
+        .app
+        .rich_editor
+        .laid
+        .as_ref()
+        .expect("base layout")
+        .clone();
+    use aimio_markdown::typeset::Item;
+    let all_items: Vec<&Item> = laid
         .blocks
         .iter()
-        .filter_map(|block| block.marker.as_ref())
+        .flat_map(|block| block.items.iter())
         .collect();
     assert!(
-        markers
+        all_items
             .iter()
-            .any(|marker| matches!(marker, Marker::Bullet { .. }))
+            .any(|item| matches!(item, Item::FillCorners { .. })),
+        "code card header rendered by base"
     );
     assert!(
-        markers
+        all_items
             .iter()
-            .any(|marker| matches!(marker, Marker::Task { checked: true, .. }))
+            .any(|item| matches!(item, Item::Border { .. })),
+        "callout/table border rendered by base"
     );
-    assert!(state.blocks.iter().any(
-        |block| block.quote_depth > 0 && block.text.split_whitespace().next() == Some("quote")
-    ));
-    // 布局：高度为正、顶坐标单调、内容总高覆盖全部块。
-    assert_eq!(state.ys.len(), state.blocks.len());
-    assert!(state.ys.windows(2).all(|pair| pair[1] >= pair[0]));
-    assert!(state.content_h > state.ys.last().copied().unwrap_or(0.0));
-    // 编辑基础块不破坏其他块（标题/引用/代码/表格原字节保留）。
+    assert!(
+        all_items
+            .iter()
+            .any(|item| matches!(item, Item::Checkbox { .. })),
+        "task checkbox rendered by base"
+    );
+    assert!(
+        laid.blocks
+            .iter()
+            .any(|block| block.text.contains("fn main"))
+    );
+    assert!(
+        laid.blocks
+            .iter()
+            .any(|block| block.text.contains("说明正文"))
+    );
+    assert!(
+        laid.blocks
+            .iter()
+            .any(|block| block.text.contains("item one"))
+    );
+    assert!(laid.blocks.iter().any(|block| block.text.contains("quote")));
+
+    // 基础文本仍可编辑，且不破坏其它块原字节。
+    let (x, y) = paragraph_screen_point(&harness, "Para");
+    harness.click_at((x, y));
+    harness.settle();
+    harness.key(Key::End);
+    harness.settle();
+    harness.type_text("!");
+    harness.settle();
+    assert!(harness.app.editor.contains("Para **bold** and `code`.!"));
+    assert!(
+        harness
+            .app
+            .editor
+            .contains("\n\n```rust\nfn main() {}\n```\n\n---\n\n| A | B |")
+    );
+
+    // 只读属性块（代码块）点击不落光标、不可编辑。
+    let laid = harness
+        .app
+        .rich_editor
+        .laid
+        .as_ref()
+        .expect("base layout")
+        .clone();
+    let (bi, code_block) = laid
+        .blocks
+        .iter()
+        .enumerate()
+        .find(|(_, block)| block.text.contains("fn main"))
+        .expect("code block");
+    let line = code_block.lines.first().expect("code line");
+    let code_y = laid.tops[bi] + line.top + line.line_h * 0.5;
+    let code_x = line.left + 8.0;
     let rect = editor_rect(&harness);
-    let (x, y) = paragraph_point(&harness, "Para");
+    harness.click_at((rect.x + code_x, rect.y + code_y));
+    harness.settle();
+    harness.type_text("@");
+    harness.settle();
+    assert!(
+        harness.app.editor.contains("```rust\nfn main() {}\n```"),
+        "code block stays intact after clicking its readonly area: {:?}",
+        harness.app.editor
+    );
+    assert!(
+        !harness.app.editor.contains("fn main() {}@"),
+        "readonly code block must not accept edits"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn image_renders_like_preview_and_formula_source_stays_editable() {
+    let markdown = "![Alt text](pic.png)\n\n$$\nE = mc^2\n$$\n";
+    let (mut harness, root) = open_document("image-formula", markdown);
+    unlock(&mut harness);
+    let laid = harness
+        .app
+        .rich_editor
+        .laid
+        .as_ref()
+        .expect("base layout")
+        .clone();
+    use aimio_markdown::typeset::Item;
+    // 图片走基座预览渲染（占位 + alt 无障碍名），不隐藏成源码框。
+    let image_block = laid
+        .blocks
+        .iter()
+        .find(|block| {
+            block
+                .items
+                .iter()
+                .any(|item| matches!(item, Item::A11yImage { .. }))
+        })
+        .expect("image block");
+    assert!(
+        !image_block
+            .items
+            .iter()
+            .any(|item| matches!(item, Item::Border { .. })),
+        "image must not be wrapped in a source box"
+    );
+    assert!(
+        image_block
+            .items
+            .iter()
+            .any(|item| matches!(item, Item::A11yImage { label, .. } if label == "Alt text")),
+        "image keeps preview accessibility/caption semantics"
+    );
+
+    // 公式保留源码框 + 渲染同显，源码框可编辑。
+    let (bi, math_block) = laid
+        .blocks
+        .iter()
+        .enumerate()
+        .find(|(_, block)| block.text.contains("E = mc^2"))
+        .expect("math source block");
+    assert!(
+        math_block
+            .items
+            .iter()
+            .any(|item| matches!(item, Item::Math { .. })),
+        "math preview stays visible"
+    );
+    let line = math_block.lines.first().expect("math source line");
+    let y = laid.tops[bi] + line.top + line.line_h * 0.5;
+    let x = line.left + 6.0;
+    let rect = editor_rect(&harness);
     harness.click_at((rect.x + x, rect.y + y));
     harness.settle();
     harness.key(Key::End);
     harness.settle();
     harness.type_text("!");
     harness.settle();
-    let text = &harness.app.editor;
-    assert!(text.contains("Para **bold** and `code`.!"));
-    assert!(text.starts_with("# Title\n\n"));
-    assert!(text.contains("\n\n> quote\n\n```rust\nfn main() {}\n```\n\n---\n\n| A | B |"));
+    assert!(
+        harness.app.editor.contains("E = mc^2!"),
+        "formula source box remains editable: {:?}",
+        harness.app.editor
+    );
     let _ = std::fs::remove_dir_all(&root);
 }

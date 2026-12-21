@@ -277,30 +277,4 @@ mod tests {
         }
         let _ = std::fs::remove_dir_all(&root);
     }
-
-    #[test]
-    fn show_markup_switch_updates_config_and_persists() {
-        let root =
-            std::env::temp_dir().join(format!("aimio-markup-settings-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let config_file = root.join("config.json");
-        let mut harness = Harness::with(
-            Setup::new().size(1200, 900),
-            crate::boot::offscreen("settings/appearance", None, None, false),
-        );
-        harness.app.config_file = Some(config_file.clone());
-        harness.settle();
-        assert!(!harness.app.config.show_markup, "default off");
-        let label = t!("settings-show-markup").to_string();
-        harness.click(Role::Switch, label.as_str());
-        harness.settle();
-        assert!(harness.app.config.show_markup, "switch turns markup on");
-        let saved = Config::load(&config_file).expect("saved config");
-        assert!(saved.show_markup);
-        harness.click(Role::Switch, label.as_str());
-        harness.settle();
-        assert!(!harness.app.config.show_markup, "switch turns markup off");
-        let _ = std::fs::remove_dir_all(&root);
-    }
 }

@@ -202,27 +202,64 @@ fn reading_and_thumb_overlays_only_consume_core_scene_and_query() {
 }
 
 #[test]
-fn richtext_consumes_core_edit_layout_and_scene() {
-    // M4b：编辑页自算 layout/paint/几何已迁核心 `edit`，不得回潮；本组只保留交互覆盖层。
+fn richtext_uses_base_scene_and_has_no_self_layout() {
+    // Phase-12 M4d：编辑页显示层统一走基座 typeset/scene/query + md_base::paint（与阅读一比一）；
+    // 编辑器自造排版/绘制/场景/几何层（app 旧模块与核心 edit/）全部删除，不得回潮。
     for gone in [
         "boxes.rs",
+        "callout_panel.rs",
+        "chrome.rs",
+        "chrome_ui.rs",
         "display.rs",
         "display_meta.rs",
         "display_stamp.rs",
+        "find.rs",
+        "geometry.rs",
+        "image.rs",
+        "inline_panels.rs",
         "layout.rs",
         "layout_inline.rs",
         "layout_code.rs",
         "layout_estimate.rs",
-        "table_layout.rs",
+        "link_panel.rs",
+        "media.rs",
+        "menu.rs",
+        "menu_groups.rs",
+        "navigate.rs",
         "paint.rs",
         "paint_inline.rs",
         "paint_code.rs",
         "paint_table.rs",
-        "image.rs",
+        "popup.rs",
+        "preview.rs",
+        "slash.rs",
+        "table_layout.rs",
+        "table_scroll.rs",
+        "toolbar.rs",
     ] {
         assert!(
             !crate_root().join("src/richtext").join(gone).exists(),
             "richtext self-computed layout/paint module returned: {gone}"
+        );
+    }
+    let core_src = crate_root().join("../aimio-markdown/src");
+    assert!(
+        !core_src.join("edit").exists(),
+        "core editor-specific layout/scene layer (src/edit) must stay deleted"
+    );
+    let core_lib = fs::read_to_string(core_src.join("lib.rs")).expect("core lib.rs");
+    assert!(!core_lib.contains("pub mod edit;"));
+    let source_box =
+        fs::read_to_string(core_src.join("typeset/source_box.rs")).expect("source_box");
+    for needle in [
+        "layout_image_source",
+        "layout_html_source",
+        "layout_frontmatter_source",
+        "layout_frontmatter_summary_edit",
+    ] {
+        assert!(
+            !source_box.contains(needle),
+            "typeset/source_box must keep only math/mermaid source+preview: {needle}"
         );
     }
     let mut files = Vec::new();
@@ -239,6 +276,14 @@ fn richtext_consumes_core_edit_layout_and_scene() {
             .to_string();
         let text = fs::read_to_string(&file).expect("source");
         for needle in [
+            "aimio_markdown::edit",
+            "super::display",
+            "super::layout",
+            "EditLayout",
+            "DisplayBlock",
+            "EditEnv",
+            "edit::scene",
+            "edit::geometry",
             "fn compute_metrics",
             "fn layout_positions",
             "fn equalize_tables",
@@ -254,25 +299,21 @@ fn richtext_consumes_core_edit_layout_and_scene() {
         ] {
             assert!(
                 !text.contains(needle),
-                "app src/{rel} defines retired M4b self-computed layout/paint symbol `{needle}`"
+                "app src/{rel} contains retired self-made editor layout/scene symbol `{needle}`"
             );
         }
     }
     let mod_rs = read("richtext/mod.rs");
-    assert!(mod_rs.contains("aimio_markdown::edit::EditLayout"));
-    assert!(mod_rs.contains("edit::collect_display("));
-    assert!(mod_rs.contains("edit::scene::build("));
-    let media = read("richtext/media.rs");
-    assert!(media.contains("MediaProvider"));
-    assert!(media.contains("DrawOp"));
-    let geometry = read("richtext/geometry.rs");
-    assert!(geometry.contains("aimio_markdown::edit::geometry"));
-    // 核心 `edit` 模块承载唯一编辑排版/几何/场景实现。
-    let core_edit = fs::read_to_string(crate_root().join("../aimio-markdown/src/edit/mod.rs"))
-        .expect("read core edit/mod.rs");
-    for module in ["mod boxes;", "mod layout;", "mod geometry;", "mod scene;"] {
-        assert!(core_edit.contains(module), "core edit must own `{module}`");
-    }
+    assert!(mod_rs.contains("aimio_markdown::query"));
+    assert!(mod_rs.contains("md_base::scene("));
+    assert!(mod_rs.contains("md_base::paint_ops("));
+    assert!(mod_rs.contains("md_base::paint_media("));
+    assert!(mod_rs.contains("layout_windowed_with_ui("));
+    let overlay = read("richtext/overlay.rs");
+    assert!(overlay.contains("query::selection_rects("));
+    assert!(overlay.contains("query::caret_rect("));
+    let input = read("richtext/input.rs");
+    assert!(input.contains("query::caret::"));
 }
 
 /// M4c-2：旧预览回退路径（旧渲染/窗口化/第二套表格/HTML/行内排版/高度表）已删除，

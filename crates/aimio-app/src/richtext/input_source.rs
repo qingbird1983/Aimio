@@ -1,51 +1,66 @@
-//! 富编辑页源码框（公式/HTML/图片/frontmatter 展开）文本输入与删除。
+//! 编辑页公式/图表源码框文本输入与删除：仅 MathBlock 与 Mermaid 代码块保留源码框编辑；
+//! 通过 `RichEditor::edit_source_block` 事务更新块源文本（可撤销），不涉及自造排版。
 
-use aimio_richtext::{BlockId, EditKind};
+use aimio_markdown::query;
+use aimio_richtext::{BlockId, BlockKind, EditKind, PlacePath};
 
 use crate::app::App;
 
 use super::command::with_editor;
-use super::geometry;
 
 struct SourceCtx {
-    /// 源码框块自身 id（嵌套块也可按自己的 id 定位）。
     block: BlockId,
     text: String,
     caret: usize,
     selection: Option<(usize, usize)>,
 }
 
+fn is_mermaid(lang: Option<&str>) -> bool {
+    lang.is_some_and(|lang| lang.trim().eq_ignore_ascii_case("mermaid"))
+}
+
+/// 当前光标是否位于可编辑的公式/图表源码框（含源码框选择范围校验）。
 fn source_ctx(app: &App) -> Option<SourceCtx> {
     let state = &app.rich_editor;
     let editor = state.editor.as_ref()?;
-    let index = geometry::find_display_block(state, &editor.selection.caret)?;
-    let block = state.blocks.get(index)?;
-    if !block.kind.is_source() {
+    let caret = &editor.selection.caret;
+    if caret.path != PlacePath::Text {
         return None;
     }
-    let caret = editor.selection.caret.offset.min(block.text.len());
+    let block = query::caret::resolve_block(&editor.doc, caret)?;
+    let text = match &block.kind {
+        BlockKind::MathBlock { tex } => tex.clone(),
+        BlockKind::CodeBlock { lang } if is_mermaid(lang.as_deref()) => block.text.text.clone(),
+        _ => return None,
+    };
+    let len = text.len();
+    let caret_offset = caret.offset.min(len);
     let selection = if editor.selection.is_empty() {
         None
     } else {
         let (start, end) = editor.doc.ordered_selection(&editor.selection);
-        if start.block == block.id
-            && end.block == block.id
-            && start.path == block.path
-            && end.path == block.path
+        if start.block == caret.block
+            && end.block == caret.block
+            && start.path == caret.path
+            && end.path == caret.path
         {
-            let lo = start.offset.min(block.text.len());
-            let hi = end.offset.min(block.text.len());
+            let lo = start.offset.min(len);
+            let hi = end.offset.min(len);
             Some((lo.min(hi), lo.max(hi)))
         } else {
             None
         }
     };
     Some(SourceCtx {
-        block: block.own_id,
-        text: block.text.clone(),
-        caret,
+        block: block.id,
+        text,
+        caret: caret_offset,
         selection,
     })
+}
+
+pub(crate) fn caret_in_source(app: &App) -> bool {
+    source_ctx(app).is_some()
 }
 
 fn source_apply(app: &mut App, block: BlockId, text: &str, caret: usize, kind: EditKind) -> bool {

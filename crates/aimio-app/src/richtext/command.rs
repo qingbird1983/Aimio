@@ -1,20 +1,11 @@
-//! W3/W4 编辑页命令：格式快捷键分流、链接/代码语言/行内对象输入面板、W1
-//! 块转换/插入、链接面板升级与输入失败 toast。
+//! 编辑页命令（第一轮基础文本）：格式快捷键/块转换/插入走 `RichEditor` 模型事务；
+//! 链接/查找替换等属性块或高级面板暂提示后期实现，不再依赖自造渲染层。
 
 use aimio_i18n::t;
-use aimio_richtext::{BlockId, BlockTarget, FormatMark, InsertBlock, RichEditor};
-use cpui::{Key, Ui};
+use aimio_markdown::query;
+use aimio_richtext::{BlockTarget, FormatMark, RichEditor};
 
 use crate::app::App;
-
-pub(crate) use super::link_panel::{LinkEdit, caret_in_link, open_link_panel, render_link_panel};
-
-/// 代码块语言输入面板状态（右键菜单/标题栏 pill 打开，Enter/应用改围栏语言）。
-pub(crate) struct LangEdit {
-    pub(crate) block: BlockId,
-    pub(crate) value: String,
-    pub(crate) focus: bool,
-}
 
 pub(crate) fn with_editor(app: &mut App, action: impl FnOnce(&mut RichEditor) -> bool) -> bool {
     let Some(editor) = app.rich_editor.editor.as_mut() else {
@@ -35,7 +26,25 @@ pub(crate) fn toast_unsupported(app: &mut App) {
     app.message = Some(t!("richtext-edit-unsupported").to_string());
 }
 
+pub(crate) fn unsupported_shortcut(app: &mut App) {
+    // 仅编辑页聚焦时提示，避免影响源码编辑器快捷键。
+    if app.is_editing_page() && app.rich_editor.focused {
+        toast_unsupported(app);
+    }
+}
+
+fn can_edit_selection(app: &App) -> bool {
+    app.rich_editor
+        .editor
+        .as_ref()
+        .is_some_and(|editor| query::caret::editable_selection(&editor.doc, &editor.selection))
+}
+
 pub(crate) fn apply_format(app: &mut App, mark: FormatMark) -> bool {
+    if !can_edit_selection(app) {
+        toast_unsupported(app);
+        return false;
+    }
     let outcome = app.rich_editor.editor.as_mut().map(|editor| {
         if editor.selection.is_empty() {
             editor.toggle_pending(mark);
@@ -74,6 +83,10 @@ pub(crate) fn convert_block_shortcut(app: &mut App, target: BlockTarget) {
 }
 
 pub(crate) fn run_block_target(app: &mut App, target: BlockTarget) -> bool {
+    if !can_edit_selection(app) {
+        toast_unsupported(app);
+        return false;
+    }
     let ok = with_editor(app, |editor| editor.set_block_kind(target, None).is_ok());
     if ok {
         after_edit(app, true);
@@ -83,89 +96,10 @@ pub(crate) fn run_block_target(app: &mut App, target: BlockTarget) -> bool {
     ok
 }
 
-pub(crate) fn run_insert(app: &mut App, block: InsertBlock) -> bool {
-    let ok = with_editor(app, |editor| editor.insert_block(block, None).is_ok());
-    if ok {
-        after_edit(app, true);
-    } else {
-        toast_unsupported(app);
-    }
-    ok
-}
-
-pub(crate) fn remove_link(app: &mut App) -> bool {
-    let ok = with_editor(app, |editor| editor.apply_link(None, None, None).is_ok());
-    if ok {
-        after_edit(app, true);
-    } else {
-        toast_unsupported(app);
-    }
-    ok
-}
-
-/// 链接快捷键入口：仅编辑页聚焦时打开 URL 面板。
+/// 链接编辑第一轮暂不支持（属性块编辑后期重新设计）。
 pub(crate) fn open_link_shortcut(app: &mut App) {
     if !app.is_editing_page() || !app.rich_editor.focused {
         return;
     }
-    open_link_panel(app);
-}
-
-/// 代码块语言输入条（每帧在 canvas 前渲染）。
-pub(crate) fn render_lang_panel(app: &mut App, ui: &mut Ui<'_>) {
-    let Some(mut edit) = app.rich_editor.lang_edit.take() else {
-        return;
-    };
-    let escape = ui.take_key(Key::Escape);
-    let theme = ui.theme();
-    let mut submit = false;
-    let mut cancel = escape;
-    let label = t!("richtext-code-language-label");
-    let placeholder = t!("richtext-code-language-placeholder");
-    let apply_label = t!("richtext-link-apply");
-    let cancel_label = t!("workspace-cancel");
-    ui.row()
-        .items_center()
-        .gap(6)
-        .p(6)
-        .px(8)
-        .bg(theme.surface)
-        .children(|ui| {
-            ui.text(label).muted();
-            let mut input = ui
-                .text_input(&mut edit.value)
-                .placeholder(placeholder)
-                .aria_label(label)
-                .w(220);
-            if edit.focus {
-                input = input.autofocus();
-                edit.focus = false;
-            }
-            if input.submitted() {
-                submit = true;
-            }
-            if ui.button(apply_label).small().clicked() {
-                submit = true;
-            }
-            if ui.button(cancel_label).ghost().small().clicked() {
-                cancel = true;
-            }
-        });
-    if cancel {
-        app.rich_editor.refocus = true;
-        return;
-    }
-    if submit {
-        let ok = with_editor(app, |editor| {
-            editor
-                .set_code_language(edit.block, Some(edit.value.as_str()))
-                .is_ok()
-        });
-        if ok {
-            after_edit(app, true);
-            app.rich_editor.refocus = true;
-            return;
-        }
-    }
-    app.rich_editor.lang_edit = Some(edit);
+    toast_unsupported(app);
 }

@@ -80,16 +80,7 @@ impl BlockEnv {
 pub(super) fn layout_group_top(ctx: &Ctx<'_>, group: &LayoutGroup, env: BlockEnv) -> LaidBlock {
     let mut out = BuiltBlock::new(group.id);
     let height = if group.from_html {
-        match (
-            env.editing,
-            group.blocks.first().and_then(|b| b.edit_source.as_deref()),
-        ) {
-            (true, Some(raw)) => {
-                let path = &group.blocks[0].path;
-                source_box::layout_html_source(ctx, &mut out, path, raw, 0.0, 0.0, ctx.width)
-            }
-            _ => layout_html_group(ctx, &mut out, &group.blocks, env),
-        }
+        layout_html_group(ctx, &mut out, &group.blocks, env)
     } else {
         let mut y = 0.0;
         for block in &group.blocks {

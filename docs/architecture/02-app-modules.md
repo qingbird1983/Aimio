@@ -101,7 +101,7 @@ crates/aimio-app/src/
 │   │   └── paint.rs · tree.rs  截断文本/折叠箭头原语 · `ui.list`+canvas 行/命中/菜单
 │   ├── document.rs · document_trail.rs · links.rs  文档状态/打开/切换/未保存事务 · 面包屑链（零 UI） · 任务/锚点/相对文档动作
 │   ├── outline.rs · panes.rs · status_bar.rs  目录面板 · 正文区容器 · 阅读状态栏
-├── md_base/                Phase-12 统一 Markdown 基座门面（M2c 后薄适配）：核心负责 RichDoc→Scene/DrawOp/HitRegion/A11yNode 与查询；此处仅 LayoutCache 端口适配（cpui 测量/媒体/文案）、PaintBackend（CpuiPaint：cpui 画布+图片/GIF/SVG 元素）、本地化门面与类型重导出、远程媒体需求从核心排版结果派生；M4b 起编辑页复用 `render_style`/`localizer`/`cpui_font`/`paint_ops`，排版/几何/场景/标记走核心 `aimio_markdown::edit`；M4c-2 起阅读/译文/缩略不再有回退分支，覆盖层统一消费核心 Scene/query；模式层禁止自算排版
+├── md_base/                Phase-12 统一 Markdown 基座门面（M2c 后薄适配）：核心负责 RichDoc→Scene/DrawOp/HitRegion/A11yNode 与查询；此处仅 LayoutCache 端口适配（cpui 测量/媒体/文案）、PaintBackend（CpuiPaint：cpui 画布+图片/GIF/SVG 元素）、`paint_ops`/`paint_media`、本地化门面与类型重导出、远程媒体需求从核心排版结果派生；M4d 起编辑页显示统一走 `LayoutCache`/`scene`/`paint_ops`/`paint_media`（与预览一比一）；阅读/译文/缩略/编辑均只消费核心 Scene/query；禁止自算排版
 ├── preview/                共享支撑区（Phase-12 M4c-2 后旧渲染外壳/窗口化/旧表格/旧 HTML/行内富文本已删除）：基座/编辑页/覆盖层共用的主题、字体、图片解码、公式图表引擎与查看器适配
 │   ├── mod.rs
 │   ├── body_width.rs       正文列宽四档（像素只在 UI 层；核心 column_width 映射）
@@ -111,18 +111,18 @@ crates/aimio-app/src/
 │   ├── lightbox.rs         图片 lightbox（W5）：全窗遮罩 / 1x~3x 缩放 / 拖动平移（App 根层覆盖）
 │   ├── math/               公式适配：TeX 子集解析 tex/ + 盒子布局 layout/ + paint/ 绘制适配 + MathCache；draw_box 供基座/编辑页公式盒；旧行内混排渲染已删
 │   ├── mermaid/            图表适配：flowchart / sequenceDiagram / pie / classDiagram / stateDiagram-v2 / erDiagram（parse/ + layout/ + paint/）+ MermaidCache；draw_layout_at 供基座绘制
-│   ├── md_image/           图片适配：decode（base64/data URL/魔数/GIF 多帧/缩小）、svg 子集、gif 播放状态、remote 远程会话（mpsc+waker+磁盘缓存）、ImageCache/ImageContent；绘制经核心 Scene + PaintBackend
+│   ├── md_image/           图片适配：decode（base64/data URL/魔数/GIF 多帧/缩小）、svg 子集、gif 播放状态、remote 远程会话（mpsc+waker+磁盘缓存）、ImageContent；绘制经核心 Scene + PaintBackend（旧 ImageCache 已随 M4d 删除）
 │   ├── footnote.rs         脚注索引（编号/定义块/引用块，供阅读与译文跳转；旧定义渲染已迁核心块族）
 │   └── typography.rs       ReadingStyle（cpui 颜色 + 核心 Typography 排版规格）
 ├── editor/                 自研源码编辑器（Phase-9：model/layout/highlight/view）与编辑命令
 │   ├── mod.rs              App 编辑替换统一入口（刷新 dirty）；model_tests.rs 单测
 │   ├── editor_commands.rs · commands.rs  选区命令/包裹链接计划（快捷键门控）与共享编辑命令层（P5：键盘/右键菜单统一门控与执行）
 │   └── find_replace.rs     查找替换（共享查找条外壳 `render_find_bar` + 源码命中状态；匹配算法在 `aimio-richtext::search`）
-├── richtext/               所见即所得编辑页（Phase-10 W2~W7：解锁态；锁/两态状态机与桥；Phase-12 M4b 起只保留交互覆盖层，展示投影/叶布局/几何/绘制项/场景来自核心 `aimio_markdown::edit`）
-│   ├── mod.rs · bridge.rs · preview.rs  会话状态（内嵌核心 `EditLayout`，`Deref` 兼容旧字段）/渲染入口/锁与投影同步 · 仅保留公式/Mermaid 预览缓存
-│   ├── media.rs · overlay.rs · geometry.rs  编辑媒体适配（`MediaProvider`、`prepare_images` 异步解码状态、消费核心 `Scene` 的图片叠加）· 光标/IME 交互覆盖 · 核心 `edit::geometry` 的 cpui 字体闭包薄适配
-│   ├── table_scroll.rs · chrome.rs · chrome_ui.rs · find.rs  宽表横滚交互与核心 `TableBox` 定位 · 代码 chrome/callout 头/frontmatter 折叠入口 · 自绘 chrome 透明可访问按钮 · 编辑页查找/替换（消费核心 `DisplayBlock` 与几何）
-│   └── input.rs · input_source.rs · navigate.rs · command.rs · link_panel.rs · inline_panels.rs · callout_panel.rs · clipboard.rs · menu.rs · menu_groups.rs · toolbar.rs · slash.rs · popup.rs  输入/源码框输入/导航 · 命令与链接面板 · 行内公式浮层与图片/引用图面板 · callout 头编辑面板 · Markdown/TSV 复制粘贴与源码框粘贴 · 右键菜单与展开分组 · 选区浮动工具栏与转换下拉/斜杠命令/共用弹层行；`tests*` 覆盖 Phase-10/11 交互、对齐与无障碍
+├── richtext/               所见即所得编辑页（Phase-10/11 交互基础；Phase-12 M4d 起只保留编辑覆盖层，ADR-0017）
+│   ├── mod.rs · bridge.rs  会话状态（持 `md_base::LayoutCache`/`LaidDoc`）/基座渲染入口（LayoutCache→scene→paint_ops+paint_media）/锁与投影同步
+│   ├── overlay.rs · input.rs · input_source.rs  选区/光标/IME 覆盖层（核心 query::caret/selection_rects）· 基础文本类输入/鼠标/导航/滚动跟随 · 公式/Mermaid 源码框输入（RichDoc 判型 + edit_source_block）
+│   ├── clipboard.rs · command.rs  复制/剪切/粘贴（Markdown/TSV，只读属性块拒绝剪切粘贴）· 格式/块转换命令（链接/查找替换提示暂不支持）
+│   └── tests.rs  基础行为测试（锁/解锁/输入/撤销/IME/复制剪切/保存/属性块只读/图片与公式源码框显示）
 ├── translate/              翻译流程与视图
 │   ├── mod.rs              单元/缓存/会话编排
 │   ├── translate_run.rs    会话执行
@@ -161,18 +161,18 @@ crates/aimio-app/src/
 | 环节 | 交换的数据 | 现状 | 落点 | 不动 |
 |---|---|---|---|---|
 | Markdown 解析 | `aimio_md::Document`（块/行内 + 原文偏移 + 大纲；门面重导出 `aimio-markdown::parse`） | `markdown` crate → 自有 `Node` 映射 | `crates/aimio-markdown/src/parse/` | 全部 UI |
-| 语义/样式/排版/场景 | `RichDoc`/`SemanticDoc`/`RenderStyle`/`LaidDoc`/`Scene`/`HitRegion`/`A11yNode` | `aimio-markdown` 核心单源（L1 `semantic` → L2 `render` → L3 `typeset` → L4 `scene`/`query`；编辑态 `edit`） | 核心各层；app 仅 `md_base` 端口/`CpuiPaint` 适配 | 核心零 cpui/零 app |
+| 语义/样式/排版/场景 | `RichDoc`/`SemanticDoc`/`RenderStyle`/`LaidDoc`/`Scene`/`HitRegion`/`A11yNode` | `aimio-markdown` 核心单源（L1 `semantic` → L2 `render` → L3 `typeset`（编辑态仅公式/Mermaid 源码+渲染同显）→ L4 `scene`/`query`；无编辑专用排版层） | 核心各层；app 仅 `md_base` 端口/`CpuiPaint` 适配 | 核心零 cpui/零 app |
 | 翻译源 | `aimio_translate::TranslationProvider` | OpenAI 兼容 / 免费源 / mock | 新 provider 实现 | 翻译会话与视图 |
 | 阅读/译文/缩略覆盖层 | `md_base::LayoutCache`/`Scene`/`query` + `preview` 共享支撑 | 唯一基座路径（M4c-2 删除回退开关与旧渲染外壳；`reading_base`/`translate_base`/`thumb/base_render` 消费） | 覆盖层只做交互/命中转发/命中区消费 | 核心排版/场景 |
-| 编辑页 | `EditLayout`/`EditEnv`/`Scene` | `richtext/` 只留交互/媒体适配覆盖层（M4b/M4c-1） | `aimio_markdown::edit` + app `richtext/{media,overlay,geometry}` 薄适配 | 编辑真源 `RichDoc` |
-| 公式/Mermaid/图片引擎 | 核心 `MediaProvider` 资产与 `Scene` 资产表 | 引擎/解码仍留 app `preview/{math,mermaid,md_image}` 经端口与 `PaintBackend` 接入（M4c-2 删旧渲染分支） | 换 TeX 改 `math/{tex,layout}`、换图改 `mermaid/{parse,layout}`、换图片编解码改 `md_image` | 核心布局/场景 |
+| 编辑页 | `LaidDoc`/`Scene`/`query::caret`（`RichDoc` 真源） | 显示与阅读共用基座（M4d/ADR-0017）；`richtext/` 只留编辑覆盖层（第一轮基础文本 + 公式/Mermaid 源码框，属性块只读后期重设计） | `aimio_markdown::{typeset,scene,query::caret}` + app `md_base` 绘制/媒体 + `richtext/` 交互 | 编辑真源 `RichDoc` |
+| 公式/Mermaid/图片引擎 | 核心 `MediaProvider` 资产与 `Scene` 资产表 | 引擎/解码仍留 app `preview/{math,mermaid,md_image}` 经端口与 `PaintBackend` 接入（M4c-2 删旧渲染分支；M4d 编辑页复用同一媒体元素绘制） | 换 TeX 改 `math/{tex,layout}`、换图改 `mermaid/{parse,layout}`、换图片编解码改 `md_image` | 核心布局/场景 |
 
 注：
 
 - Phase-12 M4c-2 已删除旧 `preview/{md_view,md_window,md_extra,md_inline,md_list,table,callout,code,html/,inline_text/,link_action.rs}` 与旧 `math/inline*.rs`、旧 `gallery/thumb/render.rs`、`md_base/shadow_tests.rs`、`richtext/tests_baseline.rs`；阅读/译文/缩略图入口无条件走基座，回退开关 `ReadingBase.enabled`/`AIMIO_MD_LEGACY_PREVIEW` 已移除。
 - `preview/` 仅保留共享支撑：`document_theme`/`typography`/`diagram_theme`/`fonts`/`highlight`/`footnote`/`lightbox`/`body_width`/`md_image`/`math`/`mermaid`；主题/字体/映射只做核心真源门面，图片/GIF/SVG 绘制统一经核心 `Scene` 资产 + `md_base::CpuiPaint`。
-- 结构守卫：`crates/aimio-app/tests/structure_guard.rs` 5 条（覆盖层消费核心 `Scene`/`query`/`edit`、旧预览模块与回退符号不得回潮、richtext 不自算排版）；`crates/aimio-markdown/tests/dependency_guard.rs` 7 条（零 UI/禁读 AST/单向分层/`edit` 禁读 `parse` 与下层禁引 `edit`）。
-- 详见 [Phase-12 后端分层设计](../design/specs/phase-12/01-md-backend-layering.md)、[M4c 阶段报告](../design/specs/phase-12/m4c-report.md)、[语法覆盖矩阵](../design/specs/phase-12/02-syntax-coverage-matrix.md)。
+- 结构守卫：`crates/aimio-app/tests/structure_guard.rs` 5 条（覆盖层消费核心 `Scene`/`query`、旧预览模块与回退符号不得回潮、M4d 起核心 `edit/` 与 richtext 自造排版模块/符号不得回潮、编辑页必须走 `md_base::scene`/`paint_ops`/`paint_media`）；`crates/aimio-markdown/tests/dependency_guard.rs` 6 条（零 UI/禁读 AST/单向分层）。
+- 详见 [Phase-12 后端分层设计](../design/specs/phase-12/01-md-backend-layering.md)、[M4c 阶段报告](../design/specs/phase-12/m4c-report.md)、[M4d 阶段报告](../design/specs/phase-12/m4d-report.md)、[ADR-0017](../design/adr/ADR-0017-editor-display-uses-base.md)、[语法覆盖矩阵](../design/specs/phase-12/02-syntax-coverage-matrix.md)。
 
 ### 动效层（组件化边界）
 
@@ -198,7 +198,7 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
 | workspace | 分组侧栏与自研树行、主页简单页、资料库概览占位、文档打开/切换、正文区容器、大纲、状态栏、工作区扫描 | 不放 Markdown 渲染 |
 | preview | 块级/行内渲染、窗口化、图片、阅读主题、列宽 | 不改文档状态 |
 | editor | 自研源码编辑器（模型/排版/着色/视图）、选区命令、查找替换（共享查找条外壳 + 源码命中状态） | 不渲染预览正文（在 preview） |
-| richtext | 解锁编辑页覆盖层：输入/IME/撤销/剪贴板/格式命令/右键菜单/查找替换/选区浮动工具栏/斜杠命令/行内公式浮层/图片与引用图面板/callout 头面板/代码块 pill 与复制按钮交互/宽表横滚交互/frontmatter 展开入口/自绘 chrome 透明可访问按钮；展示投影、叶排版、几何、表格/代码卡/callout/脚注/图片绘制项、显示 Markdown 标记投影与场景均由核心 `aimio_markdown::edit` 产出（Phase-10 W2~W7；Phase-11 W1~W5；Phase-12 M4b 切换核心、M4c-1 显示标记开关） | 不做 Markdown 往返/事务（在 `aimio-richtext`）、不自算排版/几何/绘制（在 `aimio-markdown::edit`）、不改预览渲染 |
+| richtext | 解锁编辑页编辑覆盖层（M4d/ADR-0017）：基础文本类输入/IME/选区/光标/剪贴板/撤销/格式与块转换命令/公式·Mermaid 源码框输入/滚动跟随；显示层全部复用基座 `typeset`/`scene`/`md_base::paint`（与阅读一比一，图片/网络图/徽标按预览渲染）；第一轮属性块只读，属性块编辑后期重设计 | 不做 Markdown 往返/事务（在 `aimio-richtext`）、不自算排版/几何/绘制/场景、不改预览渲染 |
 | translate | 翻译会话、译文视图、导出、对照窗口化 | 不做 Markdown 解析（在 `aimio-md`） |
 | settings | 设置八页（含显示，Q-156）、模型编辑、后台探测、配置写回 | 不碰文档内容 |
 | files | 文件动作、fs 辅助、保存与关窗确认 | 不做界面布局 |

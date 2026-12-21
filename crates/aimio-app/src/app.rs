@@ -295,8 +295,6 @@ pub(crate) struct App {
     pub(crate) remote_images: crate::preview::md_image::remote::RemoteImages,
     /// 图片 lightbox 会话(遮罩/缩放/平移;W5)。
     pub(crate) lightbox: crate::preview::lightbox::Lightbox,
-    /// 本地图片解码缓存(审计 16·11):显式持有,不依附 ui locals 的声明位置。
-    pub(crate) image_cache: crate::preview::md_image::ImageCache,
     /// 面包屑链缓存(审计 16·7):键 = (文档路径, 工作区列表)——顶栏每帧渲染
     /// 不再做 2+N 次 `canonicalize`(网络盘上单次可达数十 ms)。
     pub(crate) trail_cache: Option<crate::workspace::document_trail::TrailCacheEntry>,
@@ -458,7 +456,6 @@ impl App {
             gifs: crate::preview::md_image::gif::GifPlayer::default(),
             remote_images: crate::preview::md_image::remote::RemoteImages::default(),
             lightbox: crate::preview::lightbox::Lightbox::default(),
-            image_cache: crate::preview::md_image::ImageCache::new(),
             trail_cache: None,
             jump_row: None,
             scroll_jump: None,
@@ -492,7 +489,6 @@ impl App {
 impl cpui::App for App {
     fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
         self.menu.begin_frame();
-        self.image_cache.begin_frame();
         // 聚焦态只反映本帧渲染出的源码编辑器；切到预览/主页/设置/宫格后不能残留
         // 旧焦点让全局快捷键改到看不见的编辑器（审计 20·3 / 25·1）。
         self.source_editor.focused = false;

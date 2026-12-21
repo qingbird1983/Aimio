@@ -77,11 +77,6 @@ impl MenuSystem {
         });
     }
 
-    /// 该目标对应的右键/下拉菜单当前是否打开。
-    pub(crate) fn is_open_on(&self, target: &Response) -> bool {
-        self.is_open(target.id())
-    }
-
     fn is_open(&self, key: Id) -> bool {
         self.open.as_ref().is_some_and(|open| open.key == key)
     }
@@ -244,32 +239,6 @@ pub(crate) fn context<'c, T>(
         }
     }
     render_open(ui, menus, body)
-}
-
-/// 自定义内容中的一行菜单项：与标准项同一绘制/ARIA/键盘激活口径（供菜单内展开分组）。
-/// 返回 `true` 表示选中（点击，或聚焦后 Enter/Space）；禁用项恒为 `false`。
-pub(crate) fn custom_item(ui: &mut Ui<'_>, item: Item, width: f32, any_icon: bool) -> bool {
-    let aria = item.label.clone();
-    let disabled = item.disabled;
-    let scale = ui.scale_factor();
-    let row = ui
-        .add(MenuRowWidget {
-            spec: item,
-            width,
-            any_icon,
-            scale,
-        })
-        .aria_role(Role::MenuItem)
-        .aria_label(aria.as_str())
-        .tab_stop(false)
-        .disabled(disabled)
-        .response();
-    if disabled {
-        return false;
-    }
-    row.clicked()
-        || (row.focused()
-            && (ui.key_pressed_on(&row, Key::Enter) || ui.key_pressed_on(&row, Key::Space)))
 }
 
 fn close_menu(ui: &mut Ui<'_>, menus: &mut MenuSystem) {

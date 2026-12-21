@@ -18,7 +18,9 @@ pub(crate) use aimio_markdown::typeset::{
 pub(crate) use cache::{
     CpuiText, LayoutCache, build_scene as scene, cpui_font, localizer, render_style,
 };
-pub(crate) use paint::{CpuiPaint, PaintConfig, a11y_role, open_image_lightbox, paint_ops};
+pub(crate) use paint::{
+    CpuiPaint, PaintConfig, a11y_role, open_image_lightbox, paint_media, paint_ops,
+};
 
 use crate::preview::document_theme::ReadingStyle;
 

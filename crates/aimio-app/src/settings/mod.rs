@@ -430,22 +430,6 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
         row_divider(ui);
         setting_row(
             ui,
-            t!("settings-show-markup"),
-            t!("settings-show-markup-desc"),
-            |ui| {
-                let mut show = app.config.show_markup;
-                ui.switch(&mut show, "")
-                    .aria_label(t!("settings-show-markup"));
-                if show != app.config.show_markup {
-                    app.config.show_markup = show;
-                    save_config(app);
-                }
-            },
-        );
-
-        row_divider(ui);
-        setting_row(
-            ui,
             t!("settings-scroll-sync"),
             t!("settings-scroll-sync-desc"),
             |ui| {

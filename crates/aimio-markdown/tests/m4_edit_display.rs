@@ -1,5 +1,5 @@
-//! Phase-12 M4a 核心编辑显示态：`DisplayOptions.editing = true` 下源码框/预览/折叠态
-//! （Math/HTML/Image/Frontmatter/Mermaid）由同一排版内核产出，阅读态路径不变。
+//! Phase-12 M4d 编辑显示态：`DisplayOptions.editing = true` 仅公式与 Mermaid 保留
+//! 「源码 + 渲染同显」；图片/HTML/frontmatter 及其他块族与阅读态一比一一致。
 
 use std::rc::Rc;
 
@@ -52,7 +52,10 @@ impl Default for MockMedia {
 }
 
 impl MediaProvider for MockMedia {
-    fn load_image(&self, _request: &ImageRequest<'_>) -> Option<ImageAsset> {
+    fn load_image(&self, request: &ImageRequest<'_>) -> Option<ImageAsset> {
+        if request.url.starts_with("http://") || request.url.starts_with("https://") {
+            return None;
+        }
         self.loaded_image.then(|| ImageAsset {
             handle: MediaHandle::new(Rc::new(1u32)),
             width: 200.0,
@@ -239,201 +242,95 @@ fn math_block_edit_shows_source_box_and_preview() {
 }
 
 #[test]
-fn html_block_edit_shows_source_box_and_plain_preview() {
-    let raw = "<p>Hello <b>World</b></p>";
-    let doc = import(&format!("{raw}\n")).expect("import");
+fn image_html_and_frontmatter_edit_match_reading() {
     let style = style();
     let media = MockMedia::default();
+
+    // 图片：编辑态与阅读态同一图片块（不再显示源码框/隐藏成源码）。
+    let image_doc = import("![Alt text](pic.png)\n").expect("import");
     let mut cache = LayoutCache::default();
     let read = cache.layout(
-        &doc,
+        &image_doc,
         &env(&style, &media, 400.0, false),
         None,
         &UiState::default(),
     );
     let edit = cache.layout(
-        &doc,
+        &image_doc,
         &env(&style, &media, 400.0, true),
         None,
         &UiState::default(),
     );
-    assert_eq!(read.blocks.len(), 1);
-    assert_eq!(edit.blocks.len(), 1);
-
-    let read_block = &read.blocks[0];
-    assert!(read_block.text.contains("Hello World"));
-    assert!(!read_block.text.contains("<p>"));
-
     let edit_block = &edit.blocks[0];
-    assert_eq!(
-        edit_block.text, raw,
-        "source box text maps to source offsets"
-    );
-    assert!(has_border(edit_block));
-    let texts = text_items(edit_block);
-    assert!(texts.contains(&raw));
+    assert!(!has_border(edit_block));
     assert!(
-        texts.contains(&"Hello World"),
-        "plain preview text below source box: {texts:?}"
-    );
-    assert!(
-        !edit_block.spans.iter().any(|span| matches!(
-            &span.model,
-            aimio_markdown::typeset::ModelMap::Consecutive(pos) if pos.offset > 0
-        )),
-        "preview text is decorative, not model text"
-    );
-}
-
-#[test]
-fn image_block_edit_shows_source_box_and_preview() {
-    let source = "![Alt text](pic.png)";
-    let doc = import(&format!("{source}\n")).expect("import");
-    let style = style();
-    let media = MockMedia::default();
-    let mut cache = LayoutCache::default();
-    let read = cache.layout(
-        &doc,
-        &env(&style, &media, 400.0, false),
-        None,
-        &UiState::default(),
-    );
-    let edit = cache.layout(
-        &doc,
-        &env(&style, &media, 400.0, true),
-        None,
-        &UiState::default(),
-    );
-
-    let read_block = &read.blocks[0];
-    assert!(
-        read_block
+        edit_block
             .items
             .iter()
             .any(|item| matches!(item, Item::Image { .. }))
     );
-    assert!(!has_border(read_block));
+    assert!(!text_items(edit_block).contains(&"![Alt text](pic.png)"));
+    assert!((edit_block.height - read.blocks[0].height).abs() < 0.01);
 
-    let edit_block = &edit.blocks[0];
-    assert_eq!(edit_block.text, source);
-    assert!(has_border(edit_block));
-    let card_h = edit_block
-        .items
-        .iter()
-        .find_map(|item| match item {
-            Item::Border { rect, .. } => Some(rect.height),
-            _ => None,
-        })
-        .expect("source box border");
-    let image = edit_block
-        .items
-        .iter()
-        .find_map(|item| match item {
-            Item::Image { rect, .. } => Some(*rect),
-            _ => None,
-        })
-        .expect("image preview");
-    assert!(image.y >= card_h, "image preview sits below source box");
-    assert!((image.width - 200.0).abs() < 0.01);
-    assert!((image.height - 100.0).abs() < 0.01);
-    assert!(text_items(edit_block).contains(&"Alt text"));
-}
-
-#[test]
-fn image_block_edit_remote_and_failed_use_placeholders() {
-    let style = style();
-    let mut cache = LayoutCache::default();
-
+    // 远程图片在编辑态同样走远程占位（不渲染成源码框）。
     let remote = import("![Remote logo](https://example.com/logo.png)\n").expect("import");
-    let media = MockMedia::default();
-    let edit = cache.layout(
+    let remote_edit = LayoutCache::default().layout(
         &remote,
         &env(&style, &media, 400.0, true),
         None,
         &UiState::default(),
     );
-    let block = &edit.blocks[0];
     assert!(
-        !block
+        !remote_edit.blocks[0]
             .items
             .iter()
-            .any(|item| matches!(item, Item::Image { .. })),
-        "remote image is not loaded in edit mode"
+            .any(|item| matches!(item, Item::Image { .. }))
     );
-    assert!(text_items(block).contains(&"remote-image"));
-    assert!(block.items.iter().any(|item| matches!(
+    assert!(remote_edit.blocks[0].items.iter().any(|item| matches!(
         item,
         Item::A11yImage { label, .. } if label == "Remote logo"
     )));
+    assert!(!has_border(&remote_edit.blocks[0]));
 
-    let local = import("![Local](missing.png)\n").expect("import");
-    let failed = MockMedia {
-        loaded_image: false,
-        failed_image: true,
-        ..MockMedia::default()
-    };
-    let edit = LayoutCache::default().layout(
-        &local,
-        &env(&style, &failed, 400.0, true),
-        None,
-        &UiState::default(),
-    );
-    assert!(text_items(&edit.blocks[0]).contains(&"failed-image"));
-}
-
-#[test]
-fn frontmatter_edit_summary_and_expanded_source_box() {
-    let doc = import("---\ntitle: Hello\ntags: [a]\n---\n\nbody\n").expect("import");
-    let style = style();
-    let media = MockMedia::default();
+    // HTML：编辑态渲染展开预览而非原始源码。
+    let html_doc = import("<p>Hello <b>World</b></p>\n").expect("import");
     let mut cache = LayoutCache::default();
-    let edit = cache.layout(
-        &doc,
-        &env(&style, &media, 400.0, true),
-        None,
-        &UiState::default(),
-    );
-    let collapsed = &edit.blocks[0];
-    assert_eq!(collapsed.text, "title: Hello");
-    assert!(
-        !has_border(collapsed),
-        "collapsed frontmatter is a summary row"
-    );
-    assert!(
-        !collapsed
-            .items
-            .iter()
-            .any(|item| matches!(item, Item::Action { .. }))
-    );
-
-    let mut ui = UiState::default();
-    ui.block_mut(doc.blocks[0].id).frontmatter_open = true;
-    let opened = cache.layout(&doc, &env(&style, &media, 400.0, true), None, &ui);
-    let expanded = &opened.blocks[0];
-    assert!(has_border(expanded), "expanded frontmatter is a source box");
-    assert!(expanded.text.contains("title: Hello"));
-    assert!(expanded.text.contains("tags"));
-    assert!(expanded.items.iter().any(|item| matches!(
-        item,
-        Item::Icon {
-            name: aimio_markdown::scene::IconName::ChevronUp,
-            ..
-        }
-    )));
-
-    // 阅读态仍走摘要 + 折叠按钮（不因编辑态而改变）。
     let read = cache.layout(
-        &doc,
+        &html_doc,
         &env(&style, &media, 400.0, false),
         None,
         &UiState::default(),
     );
-    assert!(
-        read.blocks[0]
-            .items
-            .iter()
-            .any(|item| matches!(item, Item::Action { .. }))
+    let edit = cache.layout(
+        &html_doc,
+        &env(&style, &media, 400.0, true),
+        None,
+        &UiState::default(),
     );
+    let edit_block = &edit.blocks[0];
+    assert!(edit_block.text.contains("Hello World"));
+    assert!(!edit_block.text.contains("<p>"));
+    assert!(!has_border(edit_block));
+    assert!((edit_block.height - read.blocks[0].height).abs() < 0.01);
+
+    // frontmatter：编辑态保持阅读摘要行（不展开源码框）。
+    let fm_doc = import("---\ntitle: Hello\ntags: [a]\n---\n\nbody\n").expect("import");
+    let mut cache = LayoutCache::default();
+    let read = cache.layout(
+        &fm_doc,
+        &env(&style, &media, 400.0, false),
+        None,
+        &UiState::default(),
+    );
+    let edit = cache.layout(
+        &fm_doc,
+        &env(&style, &media, 400.0, true),
+        None,
+        &UiState::default(),
+    );
+    assert_eq!(edit.blocks[0].text, read.blocks[0].text);
+    assert!(!has_border(&edit.blocks[0]));
+    assert!(text_items(&edit.blocks[0]).contains(&"title: Hello"));
 }
 
 #[test]
@@ -522,4 +419,144 @@ fn mermaid_code_block_edit_shows_card_and_preview() {
             .any(|item| matches!(item, Item::Mermaid { .. }))
     );
     assert!(text_items(block).contains(&"⚠ boom"));
+}
+
+#[test]
+fn editable_scope_and_basic_caret_navigation() {
+    use aimio_markdown::document::{BlockKind, DocPos, DocSelection, PlacePath};
+    use aimio_markdown::query::caret;
+
+    let markdown = "# Title\n\nFirst line.\n\nSecond **para**.\n\n```rust\ncode here\n```\n\nThird para.\n\n> quote\n\n> [!NOTE]\n> note body\n\n$$\nE = mc^2\n$$\n\n```mermaid\ngraph TD\nA-->B\n```\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n![Alt](pic.png)\n";
+    let doc = import(markdown).expect("import");
+    let style = style();
+    let media = MockMedia::default();
+    let laid = LayoutCache::default().layout(
+        &doc,
+        &env(&style, &media, 400.0, true),
+        None,
+        &UiState::default(),
+    );
+    let para = |needle: &str| {
+        doc.blocks
+            .iter()
+            .find(|block| {
+                matches!(block.kind, BlockKind::Paragraph) && block.text.text.contains(needle)
+            })
+            .expect("paragraph")
+    };
+    let first = para("First line");
+    let second = para("Second");
+    let third = para("Third");
+    let at = |block: &aimio_markdown::document::Block, offset: usize| DocPos {
+        block: block.id,
+        path: PlacePath::Text,
+        offset,
+    };
+    assert!(caret::editable_pos(&doc, &at(first, 0)));
+    assert!(caret::editable_pos(&doc, &at(second, 0)));
+
+    let heading = doc
+        .blocks
+        .iter()
+        .find(|block| matches!(block.kind, BlockKind::Heading { .. }))
+        .expect("heading");
+    assert!(caret::editable_pos(&doc, &at(heading, 0)));
+
+    let code = doc
+        .blocks
+        .iter()
+        .find(|block| {
+            matches!(block.kind, BlockKind::CodeBlock { .. })
+                && block.text.text.contains("code here")
+        })
+        .expect("rust code block");
+    assert!(!caret::editable_pos(&doc, &at(code, 0)));
+    let table = doc
+        .blocks
+        .iter()
+        .find(|block| matches!(block.kind, BlockKind::Table { .. }))
+        .expect("table");
+    assert!(!caret::editable_pos(
+        &doc,
+        &DocPos {
+            block: table.id,
+            path: PlacePath::Cell(0),
+            offset: 0,
+        }
+    ));
+    let image = doc
+        .blocks
+        .iter()
+        .find(|block| matches!(block.kind, BlockKind::Image { .. }))
+        .expect("image");
+    assert!(!caret::editable_pos(&doc, &at(image, 0)));
+    let math = doc
+        .blocks
+        .iter()
+        .find(|block| matches!(block.kind, BlockKind::MathBlock { .. }))
+        .expect("math");
+    assert!(caret::editable_pos(&doc, &at(math, 0)));
+    let mermaid = doc
+        .blocks
+        .iter()
+        .find(|block| {
+            matches!(&block.kind, BlockKind::CodeBlock { lang } if lang.as_deref() == Some("mermaid"))
+        })
+        .expect("mermaid");
+    assert!(caret::editable_pos(&doc, &at(mermaid, 0)));
+
+    let quote = doc
+        .blocks
+        .iter()
+        .find(|block| matches!(block.kind, BlockKind::Blockquote { callout: None }))
+        .expect("quote");
+    let quote_path = PlacePath::Child(0, Box::new(PlacePath::Text));
+    assert!(caret::editable_pos(
+        &doc,
+        &DocPos {
+            block: quote.id,
+            path: quote_path,
+            offset: 0,
+        }
+    ));
+    let callout = doc
+        .blocks
+        .iter()
+        .find(|block| matches!(block.kind, BlockKind::Blockquote { callout: Some(_) }))
+        .expect("callout");
+    let callout_path = PlacePath::Child(0, Box::new(PlacePath::Text));
+    assert!(!caret::editable_pos(
+        &doc,
+        &DocPos {
+            block: callout.id,
+            path: callout_path,
+            offset: 0,
+        }
+    ));
+
+    // 基础导航：右移一字符；第二段末尾右移跳过只读代码块到第三段开头。
+    let one = caret::move_horizontal(&laid, &doc, &at(first, 0), true).expect("right");
+    assert_eq!((one.block, one.offset), (first.id, 1));
+    let second_end = at(second, second.text.text.len());
+    let after_code =
+        caret::move_horizontal(&laid, &doc, &second_end, true).expect("skip readonly block");
+    assert_eq!((after_code.block, after_code.offset), (third.id, 0));
+
+    let end = caret::move_line_edge(&laid, &doc, &at(second, 0), true).expect("end");
+    assert_eq!((end.block, end.offset), (second.id, second.text.text.len()));
+    let home = caret::move_line_edge(&laid, &doc, &second_end, false).expect("home");
+    assert_eq!((home.block, home.offset), (second.id, 0));
+
+    let (down, _) =
+        caret::move_vertical(&laid, &doc, &MockText, &at(first, 0), true, None).expect("down");
+    assert_eq!((down.block, down.offset), (second.id, 0));
+    let (up, _) =
+        caret::move_vertical(&laid, &doc, &MockText, &at(second, 0), false, None).expect("up");
+    assert_eq!((up.block, up.offset), (first.id, 0));
+
+    // 选区范围：同段可编辑；跨只读代码块拒绝。
+    let inside = DocSelection::new(at(second, 0), at(second, 3));
+    assert!(caret::editable_selection(&doc, &inside));
+    let crossing = DocSelection::new(at(second, 0), at(third, 0));
+    assert!(!caret::editable_selection(&doc, &crossing));
 }

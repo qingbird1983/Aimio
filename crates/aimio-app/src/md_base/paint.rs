@@ -245,6 +245,18 @@ pub(crate) fn paint_ops(p: &mut Painter<'_>, fonts: &FontSystem, scene: &Scene) 
     paint_ops_list(p, fonts, scene, &scene.ops);
 }
 
+/// 仅叠加场景媒体元素（图片/GIF/SVG）：编辑页主画布自建（带 IME/无障碍/覆盖层）时
+/// 与阅读页共用同一元素绘制口径，保证图片/网络图片/徽标与预览一比一。
+pub(crate) fn paint_media<'a, 'b>(
+    ui: &'a mut Ui<'b>,
+    fonts: &'a FontSystem,
+    scene: &Scene,
+    config: PaintConfig<'a>,
+) {
+    let mut painter = CpuiPaint::new(ui, fonts, config);
+    painter.paint_images(scene);
+}
+
 fn paint_ops_list(p: &mut Painter<'_>, fonts: &FontSystem, scene: &Scene, ops: &[DrawOp]) {
     for op in ops {
         match op {

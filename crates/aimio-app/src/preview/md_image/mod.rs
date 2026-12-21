@@ -8,10 +8,6 @@ pub(crate) mod gif;
 pub(crate) mod remote;
 pub(crate) mod svg;
 
-pub(crate) use cache::{CacheLookup, ImageCache};
-
-mod cache;
-
 use aimio_i18n::t;
 use std::rc::Rc;
 
