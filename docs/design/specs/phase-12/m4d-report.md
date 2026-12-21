@@ -1,6 +1,6 @@
 # Phase-12 M4d 阶段报告：编辑显示层统一基座（删除编辑专用排版层）
 
-- 状态：已完成待所有者实机走查（2026-12-21）
+- 状态：已完成、所有者验收通过（2026-12-21）
 - 关联：[ADR-0017](../../adr/ADR-0017-editor-display-uses-base.md) · [01 分层设计 §11](01-md-backend-layering.md) · [roadmap](../roadmap/00-roadmap.md)
 
 ## 1. 范围与结果
@@ -13,8 +13,9 @@
 | 公式/图表源码+渲染同显保留 | **passed**：`typeset/source_box.rs::layout_editing_block` 仅保留 MathBlock 与 Mermaid（其余块族返回 `None` 走阅读路径）；`tests/m4_edit_display.rs` 保留 Math/Mermaid 源码框+预览断言，并把图片/HTML/frontmatter 改为与阅读一致的断言 |
 | 基础文本类编辑 | **passed**：段落/标题/列表项/引用正文（非 callout）可编辑；输入/IME/退格/删除/回车/Tab/撤销重做/复制剪切粘贴/格式快捷键/块转换快捷键/双击选词/三击选块/拖选/滚动跟随保留；公式/Mermaid 源码框仍可编辑 |
 | 属性块只读 | **passed**：`query::caret::editable_pos`/`editable_selection` 拒绝代码块/表格/callout/图片/HTML/frontmatter/脚注；点击只读块不落光标；测试覆盖代码块点击不可编辑、跨只读选区拒绝 |
-| 门禁 | **passed**：`cargo fmt --all -- --check`；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`；`cargo test --workspace --locked --offline`；`scripts/check-size`（仅既有 briefs/tmp 提醒）；`scripts/check-secrets`（246 文件） |
-| 所有者实机验收 | **pending**（亮/暗主题编辑页与预览对照、编辑手感） |
+| 门禁 | **passed**：`cargo fmt --all -- --check`；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`；`cargo test --workspace --locked --offline`；`scripts/check-size`（仅既有 briefs/tmp 提醒）；`scripts/check-secrets`（248 文件） |
+| 所有者实机验收 | **passed**（2026-12-21 验收通过：亮/暗主题编辑页与预览对照、基础编辑手感、只读属性块） |
+| 安装版构建 | **passed**：`cargo build --release -p aimio --locked`（3m06s）→ `ISCC.exe installer\aimio-md.iss` → `dist/aimio-md-0.1.0-setup.exe`（7,005,060 B，版本 0.1.0 未升；未推送） |
 
 ## 2. 删除 / 保留清单
 
@@ -49,4 +50,4 @@
 
 - 测试基线（本轮门禁）：app 库 329 passed（含 `richtext::` 6 条）；app `tests/structure_guard.rs` 5 passed；核心 lib 47；`dependency_guard` 6；`m4_edit_display` 4；`m3_image_pipeline` 6；其余全过。
 - 离屏截图（本地自检，已生成于 `tmp/shots/m4d/`，`tmp/` 不入库）：`preview-translate.png` 与 `edit-translate.png`、`preview-syntax-wait.png` 与 `edit-syntax-wait.png` 目测布局一致；`edit-syntax-math.png` 显示 Mermaid 保留源码卡+渲染；公式/图表源码框保留。
-- 未做/跳过：所有者实机亮暗主题走查；编辑页与预览页逐像素金图（编辑页覆盖层光标/悬停态不同，非显示层差异）；旧 `edit/` 删除后的属性块编辑体验（已登记移交）。
+- 未做/跳过：编辑页与预览页逐像素金图（编辑页覆盖层光标/悬停态不同，非显示层差异）；旧 `edit/` 删除后的属性块编辑体验（已登记移交）。
