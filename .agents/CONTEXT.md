@@ -2,65 +2,47 @@
 
 > 模板文件。每个会话末尾**重写**（不追加式累积），保持 ≤150 行，规则见 `.agents/README.md`。
 
-- 更新：2026-12-22 · 会话主题：**Q-176/M2a 验收并重建安装版；Q-177/M2b（callout/源块）实现完成待验收** · 分支 `main`
+- 更新：2026-12-22 · 会话主题：**Q-177 验收收尾；Q-179/M3 交互细节与回归实现完成待验收** · 分支 `main`
 
 ## 当前状态（以 roadmap 为准）
 
 - 治理：T2（标准），模板版本 v2.1；当前版本 0.1.0 不升；未推送。
 - Phase-12 核心 M0~M4d 与 Q-164~Q-171 均已验收（cpui 快照 0.4.3）。
-- **Q-172、M1a/Q-173、M1b/Q-174、M1c/Q-175、M2a/Q-176 均已所有者验收通过**；
-  Q-176 验收后已重建安装版 `dist/aimio-md-0.1.0-setup.exe`（7,138,566 B，0.1.0 未升，对应 `8d4dc93`）。
-- **M2 属性块编辑设计稿**：`docs/design/specs/phase-13/01-attribute-block-editing.md`
-  （Q-176/M2a 已验收、Q-177/M2b 实现完成待验收；**图片类编辑暂全部跳过**，Q-178/M2c 暂缓、
-  另开版按所有者单独要求实现）。
-- **Q-177 / M2b（callout + 源块）实现完成，待所有者实机验收**：
-  - 核心：`query::caret` 放开 callout 子树、`Frontmatter`/`HtmlBlock`/`Raw` 文本与
-    `FootnoteDefinition` 子树；`Scene::ActionKind::CalloutEdit`（`layout_callout` 仅编辑态
-    头部生成，`scene::build`/`md_base::adapters` 映射，阅读 overlay 忽略）；
-    `source_box::layout_editable_source` 复用源码卡片；`layout_flow::layout_html_group`
-    编辑态先截为源码框（保留原文可编辑，不展开子块）；`blocks::layout_frontmatter_block`
-    编辑展开 = 摘要行（保留折叠按钮）+ 源码框（`layout_frontmatter_summary` 编辑态跳过键值卡；
-    阅读展开仍键值卡）。
-  - app：新增 `richtext/callout_bar.rs`（顶部面板：无/5 类型 + 标题输入 + 应用/取消；回显走
-    核心 `parse_head`，写入 `RichEditor::set_callout_head` 一步撤销，去类型即普通引用；Esc 取消
-    回焦）；`blocks.rs` 处理 `ActionKind::CalloutEdit`（打开面板不抢焦点）并缓存右键
-    `menu_callout`；`context_menu.rs` 追加「编辑提示块…」；`input_source.rs` 扩展
-    `Frontmatter`/`HtmlBlock`/`Raw` 源文本读写；`mod.rs` 接 `callout_edit`（`focus_reset`/
-    选区工具栏抑制）；`lang_bar::open` 清 `callout_edit` 保持顶部条互斥。
-  - **图片类暂跳过（所有者 2026-12-22 口径）**：编辑页所有图片（本地/网络、Markdown 独占/
-    行内、HTML `<img>`/`<picture>` 及表格内图片）保持原图片渲染、不退化源码框；仅纯文本
-    HTML 块显示可编辑源码框。实现：`layout_flow::html_blocks_have_image` 含图时跳过源码框
-    保持展开预览；`query::caret::{editable_pos, block_is_editable_area}` 对含图片 `HtmlBlock`
-    返回 false。图片类编辑（原 Q-178）暂缓、另开版按所有者要求重做。
-  - 注意（本轮踩坑）：
-    - 新模块名 `callout_bar.rs`（不是 `callout_panel.rs`——结构守卫把后者列为已删除旧模块
-      不得同名回潮）。
-    - frontmatter 展开态若只画源码框会丢失折叠按钮；必须保留摘要行（按钮 `FrontmatterToggle`
-      在摘要行生成）再接源码框。
-    - `layout.rs` 行数贴 600 上限：新增块逻辑放 `blocks.rs`/`layout_flow.rs` helper，勿直接堆。
-    - HTML 编辑态源码框依赖 `LayoutBlock.edit_source`；阅读态仍展开子块，不回归预览。
-    - 含图 HTML 块不能走源码框：否则点击编辑图片退化成源码（所有者已明确否决）。
-  - 测试/守卫：核心 `tests/m2_containers.rs` 3 条；app `richtext::tests::m2b` 3 条（另含
-    本地/网络 HTML 图片保持预览、无源码框、点击不改文档）；结构守卫新增 M2b 断言；
-    `m4_edit_display` 作用域与 HTML/frontmatter 断言按新口径更新。
-  - 边界：`Definition` 块编辑入口顺延；图片类编辑暂全部跳过（另开版）；横滚滚动条拖拽留
-    M3；代码块右键「复制代码」仍无胶囊反馈。
+- **Q-172、M1a/Q-173、M1b/Q-174、M1c/Q-175、M2a/Q-176、M2b/Q-177 均已所有者验收通过**。
+  安装版 `dist/aimio-md-0.1.0-setup.exe` 仍对应 Q-176（7,138,566 B，`8d4dc93`）；Q-177 验收后
+  所有者要求暂不重建安装版（本轮 M3 也暂不重建）。
+- **图片类编辑暂全部跳过**（所有者口径）：本地/网络、Markdown 独占/行内、HTML `<img>`/
+  `<picture>` 与表格内图片在编辑页保持原图片渲染、不退化源码框、不开放编辑；Q-178 暂缓、
+  另开版按所有者单独要求实现（设计稿 §3.4 仅草案参考）。
+- **M3 交互细节与回归（Q-179）实现完成，待所有者验收**：
+  - 回归测试：新增 app `richtext/tests_m3.rs` 3 条（块输入规则 `# `/`> `/`- `/`1. `/`- [ ] `/
+    全角 + 空格、围栏+Enter 代码块、非首段 `---`+Enter 分隔线与两步撤销；跨叶加粗/撤销、空选区
+    pending 包裹、带格式复制 Markdown；结构化 Markdown/纯文本/公式与 HTML 源码框粘贴一步撤销）。
+    悬停胶囊/无障碍名/复制反馈超时复核由 M2a/M2b 测试覆盖。
+  - 修复：**空段落编辑态锚点行**——Enter 新拆空段无模型 span 被 `normalize_caret` 拉回文首；
+    `typeset::blocks::layout_empty_paragraph`（从 layout.rs 移出，编辑态 `inline::empty_anchor_line`
+    零宽锚点行、高度=正文行高；阅读态不变），`layout.rs` 回落 ≤600。核心回归
+    `tests/m3_editing_flow.rs` 2 条。
+  - 性能：`xtask selfcheck --perf` 原先 `wysiwyg_code` type p95 30.48ms >16.7ms；优化：
+    `render/highlight/incremental.rs` 行级增量高亮（HighlightCache 最近结果基线，单测与全量
+    等价）、`inline::layout_code_line` 单行快路径（分片宽度一次测量回传、metrics 一次）、
+    `code.rs` 行号度量提循环外+按位数缓存、快路径直接生成文本项/叶子（免 `items`/`push_inline`
+    二次 shaping 与 span 克隆）、容器预分配、`inline_query::items_into`；实测 `wysiwyg_code`
+    type p95 12.89ms（PASS）、open 26.3ms、`wysiwyg_200k` type 8.51ms。
+  - 踩坑：空段下 Enter 原被拉回文首是 `normalize_caret` 无 span 回落 `initial_pos`；
+    `split_block_in_work` 段首 Enter 是「上方插空段」（审计 27·16）不是 bug；测试 `---` 规则
+    需在真实新段输入而非全选替换（全选删空段会 prune 并合并到前段）。
+- 测试基线：app lib 358；核心 `tests/m3_editing_flow.rs` 2 条；`render::highlight` 单测 13 条。
 
 ## 下一步（按优先级，注明阻塞项）
 
-1. **所有者实机验收 Q-177/M2b**：试 callout（点正文编辑/撤销；点头部开顶部面板改类型/标题
-   一步撤销；选「无」转普通引用；右键「编辑提示块…」；Esc 取消回焦）；frontmatter（点折叠
-   摘要展开 → 摘要行+源码框，点源码输入/撤销/非法 YAML 原样保留，点折叠回收起；阅读预览
-   仍键值卡）；HTML（纯文本 HTML 源码框可编辑，含图片 HTML 保持图片预览、点击不进编辑，
-   本地/网络同口径；阅读预览仍渲染展开）；脚注定义正文编辑。
-   验收通过后重建安装版（`cargo build --release -p aimio --locked` → ISCC，路径见
-   `local/paths.md` → `dist\aimio-md-0.1.0-setup.exe`）并记录。
-2. **图片类编辑（暂缓 · 另开版）**：所有者会另提单独实现要求并另行排期；不要按旧 Q-178
-   草案开工；本阶段只保持编辑页图片原样渲染。
-3. **M3 细节与回归**：悬停操作胶囊补齐、滚动条拖拽、lightbox、输入规则/剪贴板回归、
-   200KB/1MB perf、亮暗截图对照。
-4. **M4 收尾**：结构守卫、全门禁、阶段报告、安装版构建与所有者验收。
-5. 其余 backlog：roundtrip 长尾（空行+缩进子列表）、math 行内 CJK Tok 合并、P1
+1. **所有者实机验收 Q-179/M3**：块输入规则（`# `、`> `、`- `、`1. `、`- [ ] `、围栏+Enter、
+   `---`+Enter）、跨叶格式、结构化/纯文本/源码框粘贴、Enter 新段后直接输入（光标留在新段）、
+   大代码块输入流畅。按要求**暂不重建安装版**（等所有者另行通知）。
+2. **M4 收尾（Q-180 待建行）**：结构守卫补 M3/性能路径约束、全门禁（含
+   `cargo xtask selfcheck --perf --shots`）、`02-app-modules`/报告、阶段报告
+   （docs/design/specs/phase-13/report.md）、所有者走查后按通知重建安装版。
+3. 其余 backlog：roundtrip 长尾（空行+缩进子列表）、math 行内 CJK Tok 合并、P1
    `aimio-workspace`、P2 `aimio-editor`（Phase-13 之后）；fuzz 探测器
    `cargo test -p aimio-richtext --test fuzz -- --ignored`；research 下一份从 `28` 起。
 
@@ -79,18 +61,18 @@
   与模型事务。
 - 解析/渲染/排版/场景/查询唯一基座；`aimio-markdown` 零 UI/零 cpui/零 app。
 - 不改 `third_party/cpui`、无新依赖、不引用外部渲染库；Winc(GPL) 只读不抄；不升版本号、不推送。
+- 图片类编辑（本地/网络、独占/行内/HTML 图片、lightbox 交互）暂跳过；不改 `Config` 等外部契约。
 
 ## 关键证据 / 注意
 
 - 命令：`cargo test --workspace --locked --offline`；`cargo clippy --workspace --all-targets
   --locked --offline -- -D warnings`；`cargo fmt --all -- --check`；`bash scripts/check-size`、
   `bash scripts/check-secrets`（用 Git Bash 执行，系统 `bash.exe` 是 WSL 占位）；
-  `CARGO_NET_OFFLINE=true cargo xtask selfcheck --shots`。
-- 测试基线：M2b 后 app lib 355（含 `richtext::tests::m2b` 3 条）；核心 `m2_containers` 3 条。
-- 单文件 600 上限须保持：`layout.rs` 现 599 行；新增块逻辑优先放 helper 模块。
+  `$env:CARGO_NET_OFFLINE='true'; cargo xtask selfcheck --perf --shots`。
+- 单文件 600 上限须保持：`layout.rs` 584、`code.rs` 457、`inline.rs` 371、`inline_query.rs`
+  375、highlight `mod.rs` 510、`incremental.rs` 162、`tests_m3.rs` 305。
+- 提交：Q-172 `011ce4b`；Q-173 `9b49d94`；Q-174 `0d8e1c3`；Q-175 `0188a95`；Q-176 `8d4dc93`；
+  Q-177 `37f7bf6` + `abacd8d`；Q-179 本轮改动将本地提交（未推送）。
 - 安装版构建链：`cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio-md.iss` →
   `dist\aimio-md-0.1.0-setup.exe`（版本号从 exe 资源读取，ISCC 路径见 `local/paths.md`）。
-- 提交：Q-172 `011ce4b`；Q-173/M1a `9b49d94`；Q-174/M1b `0d8e1c3`；Q-175/M1c `0188a95`；
-  Q-176/M2a `8d4dc93`；Q-177/M2b 含图片保持预览修复已本地提交（未推送；初步提交 `37f7bf6`，
-  后续修复见 `git log`），安装版待 Q-177 验收后重建。
-- `w5_table_lightbox` 测试曾与并行自检冲突失败一次，单独/顺序全量通过（非回归）；收尾门禁顺序执行。
+- `w5_table_lightbox` 曾与并行自检冲突偶发失败，收尾门禁顺序执行。

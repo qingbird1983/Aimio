@@ -16,7 +16,8 @@ use crate::semantic::image::MediaRequest;
 use crate::semantic::source::{LayoutBlock, LayoutFamily, LayoutGroup};
 
 use super::blocks::{
-    layout_callout, layout_fallback_source, layout_frontmatter_block, layout_math, layout_mermaid,
+    layout_callout, layout_empty_paragraph, layout_fallback_source, layout_frontmatter_block,
+    layout_math, layout_mermaid,
 };
 use super::blocks_table::{layout_list, layout_table};
 use super::code::layout_code;
@@ -333,23 +334,7 @@ pub(super) fn layout_block_into(
             layout_paragraph(ctx, out, block, origin_x, origin_y, width, env)
         }
         LayoutFamily::EmptyParagraph => {
-            let align = block.align.unwrap_or(env.align);
-            let laid = append_inline_at(
-                ctx,
-                out,
-                &block.path,
-                &[],
-                Font::ui(typo.body.size),
-                typo.body.size,
-                linear_color(ctx, env),
-                typo.body.line_height,
-                origin_x,
-                origin_y,
-                width,
-                false,
-                align,
-            );
-            laid.height
+            layout_empty_paragraph(ctx, out, block, origin_x, origin_y, width, env)
         }
         LayoutFamily::Heading { level } => {
             let spec = typo.heading_at(*level, env.first_doc);

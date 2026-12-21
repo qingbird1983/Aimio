@@ -1,6 +1,6 @@
 # 方案：Phase 13 统一基座上的编辑页体验回归（写作闭环 + 属性块编辑重设计）
 
-- 状态：已定稿 · 实施中（2026-12-21 所有者确认开工；Q-172、M1a/Q-173、M1b/Q-174、M1c/Q-175 已验收；M2 属性块编辑顺序分批 Q-176（M2a 代码块+表格，已验收）→ Q-177（M2b callout/源块，实现完成待验收）→ Q-178（M2c 独占图片），设计见 [specs/phase-13/01](../specs/phase-13/01-attribute-block-editing.md)）
+- 状态：已定稿 · 实施中（2026-12-21 所有者确认开工；Q-172、M1a/Q-173、M1b/Q-174、M1c/Q-175 已验收；M2 属性块编辑顺序分批 Q-176（M2a 代码块+表格，已验收）→ Q-177（M2b callout/源块，已验收）→ 图片类编辑暂全部跳过（Q-178 暂缓另开版），设计见 [specs/phase-13/01](../specs/phase-13/01-attribute-block-editing.md)；M3 细节与回归/Q-179 实现完成待验收）
 - 日期：2026-12-21
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3 ·
   [ADR-0017 编辑显示统一基座](../adr/ADR-0017-editor-display-uses-base.md) ·

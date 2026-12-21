@@ -226,22 +226,26 @@ pub(crate) fn layout_code_line(
     size: f32,
     line_h: f32,
     width: f32,
-) -> InlineLayout {
+) -> (InlineLayout, Vec<f32>) {
     let base_font = Font::mono(size);
+    let metrics = engine.font_metrics(base_font);
+    let own_baseline = baseline_in(&metrics, metrics.ascent + metrics.descent);
+    let x_height = metrics.x_height;
     let mut text = String::new();
-    let mut spans: Vec<Span> = Vec::new();
+    let mut spans: Vec<Span> = Vec::with_capacity(chunks.len());
+    let mut widths: Vec<f32> = Vec::with_capacity(chunks.len());
     for (line_offset, chunk, color) in chunks {
         if chunk.is_empty() {
             continue;
         }
         let start = text.len();
         text.push_str(chunk);
+        widths.push(engine.width(base_font, chunk));
         let model = ModelMap::Consecutive(DocPos {
             block,
             path: path.clone(),
             offset: *line_offset,
         });
-        let (own_baseline, x_height) = font_box(engine, base_font);
         spans.push(Span {
             range: start..text.len(),
             model,
@@ -262,7 +266,31 @@ pub(crate) fn layout_code_line(
             math_label: None,
         });
     }
-    layout_built(
+    let width = width.max(1.0);
+    if widths.iter().sum::<f32>() <= width {
+        // 单行快路径（未超宽）：直接用已测分片宽度成行，免通用折行再测；分片宽度回传供绘制项复用。
+        let glyph_h = (metrics.ascent + metrics.descent).ceil();
+        let end = text.trim_end_matches([' ', '\t']).len();
+        return (
+            InlineLayout {
+                text,
+                spans,
+                lines: vec![InlineLine {
+                    range: 0..end,
+                    x: 0.0,
+                    top: 0.0,
+                }],
+                height: line_h,
+                font_size: size,
+                line_h,
+                baseline: baseline_in(&metrics, line_h),
+                glyph_top: (line_h - glyph_h) * 0.5,
+                glyph_h,
+            },
+            widths,
+        );
+    }
+    let laid = layout_built(
         text,
         spans,
         engine,
@@ -271,7 +299,8 @@ pub(crate) fn layout_code_line(
         line_h,
         width,
         Align::Left,
-    )
+    );
+    (laid, Vec::new())
 }
 
 #[allow(clippy::too_many_arguments)]

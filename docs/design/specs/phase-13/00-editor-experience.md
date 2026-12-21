@@ -1,6 +1,6 @@
 # Phase 13 设计稿：统一基座上的编辑页体验回归
 
-- 状态：进行中（2026-12-21 所有者确认开工；M1a/Q-173、Q-172、M1b/Q-174、M1c/Q-175 已验收；M2 属性块编辑重设计见 [01 设计稿](01-attribute-block-editing.md)）
+- 状态：进行中（2026-12-21 所有者确认开工；M1a/Q-173、Q-172、M1b/Q-174、M1c/Q-175 已验收；M2 属性块编辑重设计见 [01 设计稿](01-attribute-block-editing.md)，Q-176/Q-177 已验收、图片类暂缓另开版；M3/Q-179 实现完成待验收见 §6）
 - 日期：2026-12-21
 - 关联：[Phase-13 方案](../../plans/phase-13-editor-experience-restore.md) ·
   [ADR-0017](../../adr/ADR-0017-editor-display-uses-base.md) ·
@@ -274,3 +274,69 @@
 - 已拆为独立设计稿 [01-attribute-block-editing.md](01-attribute-block-editing.md)
   （统一基座编辑态表达 + 代码块/表格/容器源块/独占图片四个块族 + 分批 Q-176~Q-178）。
   代码块 pill/复制按钮、表格行列/对齐与 callout 编辑归 M2。
+
+## 6. M3 交互细节与回归（Q-179）
+
+- 状态：2026-12-22 实现完成待验收（图片类编辑按所有者口径暂全部跳过，不补独占图片编辑/lightbox 交互）。
+- 原则：不加第二套排版/不新增交互体系；盘点 M1/M2 已接线能力，补齐 Harness 行为回归，
+  跑性能与亮暗截图回归；发现的真实缺口按根因在共享代码修复，不靠补丁测试掩盖。
+
+### 6.1 回归清单与自验
+
+- **块输入规则**（`richtext/input.rs` → 核心 `detect_block_rule`/`apply_block_rule`）：行首
+  `# `/`> `/`- `/`1. `/`- [ ] ` + 空格触发标题/引用/无序/有序/任务项；空隙围栏 ` ```lang ` +
+  Enter → 代码块；`---` + Enter（非首块）→ 分隔线；marker 清理与块转换一步撤销。
+- **跨叶格式与 pending**：跨两段选区 `Ctrl+B` 两段加粗、再次取消、一步撤销；空选区 `Ctrl+B`
+  后输入包裹 `**x**`；跨只读块（如代码块边界）拒绝且文档不变。
+- **剪贴板**：跨叶复制输出 Markdown（含行内样式/列表标记）；粘贴结构化 Markdown 生成对应块
+  一步撤销；右键「粘贴为纯文本」保留在当前叶不拆块；源码框（公式/HTML）内粘贴/剪切走源事务、
+  其余块不变；表格 TSV 已由 M2a 覆盖。
+- **悬停胶囊与无障碍名**：代码卡复制/折行/语言按钮与表格复制按钮的 i18n 名称可从
+  `Role::Button` 取到（`Scene` Action 文案映射）；复制 1.5s 反馈超时恢复；frontmatter
+  展开/折叠按钮名（M2b 已断言）。
+- **性能与亮暗**：`cargo xtask selfcheck --perf` 记录 200KB steady/scroll/type（p95 ≤16.7ms）、
+  1MB 可打开/滚动、宫格帧耗基线；`shot --page editor/preview --theme dark` 对照记录。
+
+### 6.2 边界
+
+- 图片类（本地/网络、独占/行内/HTML 图片）编辑与 lightbox 交互跳过；`Definition` 引用定义
+  编辑入口顺延；表格合并单元格/列宽拖拽/底色/区域粘贴铺开仍排除。
+
+### 6.3 Q-179 实施记录（2026-12-22）
+
+- **回归测试（Harness）**：新增 `richtext/tests_m3.rs` 3 条——
+  - 块输入规则：行首 `# `/`> `/`- `/`1. `/`- [ ] `/全角 `＃ ` 空格转换与转换一步撤销回段落、
+    再撤销回原文；` ```rust ` + Enter → 代码块（保留语言）；段尾回车新起一段输入 `---` + Enter
+    （非首块）→ 分隔线，同样两步撤销。
+  - 跨叶格式：跨两段选区 `Ctrl+B` 两段加粗、一步撤销；空选区 `Ctrl+B` 后输入包裹 `**hi**`；
+    带格式全选 `Ctrl+C` 输出 Markdown（含 `**bold**` 与其余块）。
+  - 剪贴板：结构化 Markdown 粘贴生成标题/列表块并一步撤销；纯文本粘贴留在段落内不拆块；
+    公式源码框与 HTML 源码框内粘贴走源事务、其余块不变、一步撤销。
+- **发现并修复的真实缺口**：
+  - **新建/清空的空段落光标被拉回文首**：`normalize_caret` 对无模型 span 的空叶回落
+    `initial_pos`，导致 Enter 新拆空段后下一帧光标回第一段（续写文字落到前段）、空段不可点且
+    光标不显示。修复：`typeset::blocks::layout_empty_paragraph`（原 `layout.rs` 分支移出）在
+    `editing` 态用 `inline::empty_anchor_line` 补零宽锚点行（保持正文行高；阅读态保持原行为）；
+    核心回归 `tests/m3_editing_flow.rs::empty_paragraph_keeps_caret_hit_and_editing_anchor`。
+  - **大代码块编辑重排超性能预算**（`cargo xtask selfcheck --perf` `wysiwyg_code` type p95
+    30.48ms > 16.7ms）：定位 `layout_code` 每键重排 ~1200 行耗时构成（layout 6ms / items
+    3.4ms / push 4.7ms / chunks 1ms / 全量高亮 1.7ms + 事务/场景等）。优化（语义不变）：
+    - `render/highlight/incremental.rs`：`HighlightCache` 未命中时以最近一次结果做行级增量
+      高亮（公共前/后缀复用、变化行重算并按行状态传播、重收敛复用后缀）；核心单测覆盖单行
+      编辑/块注释状态传播/增删行/语言切换与全量逐行等价；高亮 1.7ms → ~0.3ms。
+    - `inline::layout_code_line` 单行未超宽快路径：分片宽度测一次并回传、整行 `font_metrics`
+      一次、直接构造单行（跳过通用折行与 `measure_range` 再测）；超宽仍走 `layout_built`。
+    - `typeset/code.rs`：行号字体/度量提循环外并按位数缓存宽度；快路径直接按回传分片宽度
+      生成文本项（免 `inline_query::items` 二次 shaping）并用 `push_fast_code_line` 消费
+      `InlineLayout`（免 `push_inline` 克隆 span 与 `measure_range` 三次测宽）；容器预留容量；
+      `inline_query::items_into` 避免逐行临时 `Vec`；折行回退路径保持原通用实现。
+    - 实测（release，`examples/perf`）：`wysiwyg_code` type p95 30.48 → 12.89ms（`selfcheck
+      --perf` 复跑 13.41ms）、open 39.4 → 26.7ms、steady 0.36ms；`wysiwyg_200k` steady 1.99ms /
+      scroll 4.88ms / type 7.19ms；`document`/`preview` p95 2.1/4.9ms；1MB heavy open 2229ms /
+      scroll p95 27.44ms、宫格 p95 1.9ms 均 PASS。核心快路径回归
+      `tests/m3_editing_flow.rs::code_block_fast_path_lays_lines_items_and_leaves`。
+- **验证**：核心 `m3_editing_flow` 2 条 + `render::highlight::incremental` 单测；app
+  `richtext::tests::m3` 3 条；`cargo fmt --all -- --check`、`cargo clippy --workspace
+  --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline`、
+  `scripts/check-size`、`scripts/check-secrets`、`cargo xtask selfcheck --perf --shots`；亮/暗
+  `shot --page editor/preview --theme dark` 对照。图片类编辑仍跳过。

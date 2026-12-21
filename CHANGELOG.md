@@ -38,11 +38,17 @@
 
 ### Added
 
-- **Phase-13 M2b / Q-177 属性块编辑：callout 与源块（2026-12-22 实现完成待验收）**：
+- **Phase-13 M3 / Q-179 交互细节与回归（2026-12-22 实现，待所有者验收）**：
+  - 回归测试（app `richtext::tests::m3` 3 条）：块输入规则（`# `/`> `/`- `/`1. `/`- [ ] `/全角空格标记 + 空格转换、围栏+Enter 代码块、非首段 `---`+Enter 分隔线，转换一步撤销回段落/再撤销回原文）；跨叶格式（跨两段加粗/撤销、空选区 pending 包裹输入、带格式全选复制输出 Markdown）；剪贴板（结构化 Markdown 粘贴生成块一步撤销、纯文本粘贴不拆块、公式/HTML 源码框内粘贴走源事务一步撤销）。悬停胶囊/无障碍名/复制反馈超时由 M2a/M2b 回归覆盖复核。
+  - 空段落编辑态锚点行（输入规则回归暴露）：Enter 新拆/清空的空段落原先无模型 span，每帧被 `query::caret::normalize_caret` 拉回第一段（续写落到前段、空段不可点且光标不显示）；新增 `typeset::blocks::layout_empty_paragraph`（原 `layout.rs` 分支移出）在编辑态用 `inline::empty_anchor_line` 补零宽锚点行（高度保持正文行高，阅读态不变）；核心回归 `tests/m3_editing_flow.rs` 2 条（空段落锚点/caret/normalize/命中；代码块快路径行盒/文本项/叶框/超宽折行回退）。
+  - 大代码块编辑重排超预算修复（`xtask selfcheck --perf` `wysiwyg_code` type p95 30.48ms > 16.7ms）：`HighlightCache` 增加最近结果行级增量高亮（`render/highlight/incremental.rs`：公共前/后缀复用、变化行重算与状态传播、重收敛复用，单测与全量逐行等价）；`inline::layout_code_line` 单行快路径（分片宽度一次测量回传、整行 metrics 一次、跳过通用折行）；`code.rs` 行号度量提循环外+按位数缓存、快路径直接生成文本项与叶子（免 `items`/`push_inline` 二次 shaping 与 span 克隆）、容器预分配、`inline_query::items_into`；实测 30.48 → 12.89ms（`selfcheck --perf` 复跑 13.41ms；open 39.4→26.7ms、steady 0.36ms），`wysiwyg_200k` type 7.19~8.51ms 不劣化，1MB heavy 与宫格 perf 均 PASS。
+  - 证据：`cargo fmt --all -- --check`、clippy `-D warnings`、`cargo test --workspace --locked --offline`（app lib 358）、`scripts/check-size`、`scripts/check-secrets`、`cargo xtask selfcheck --perf --shots` 全绿；亮暗 `shot` 编辑/预览对照。图片类编辑仍跳过（Q-178 暂缓另开版）；安装版按要求暂不重建。
+- **Phase-13 M2b / Q-177 属性块编辑：callout 与源块（2026-12-22 实现并所有者验收通过；安装版暂未重建）**：
   - 核心：`query::caret` 放开 callout 子树、`Frontmatter`/`HtmlBlock`/`Raw` 文本与 `FootnoteDefinition` 子树；新增 `Scene::ActionKind::CalloutEdit`（`layout_callout` 仅编辑态在头部生成命中，阅读态不生成；`scene::build`/`md_base::adapters` 文案映射，阅读 overlay 忽略）；`typeset::source_box::layout_editable_source` 复用源码卡片；`typeset/layout.rs` 编辑态 HTML 块改显示源码框（不展开子块），frontmatter 展开态编辑页为「摘要行（含折叠按钮）+ 可编辑源码框」（阅读展开仍键值卡，`layout_frontmatter_summary` 编辑态跳过键值卡）。
   - app：新增 `richtext/callout_bar.rs`（顶部面板：无/5 类型选择 + 标题输入 + 应用/取消；回显走核心 `parse_head`，写入 `RichEditor::set_callout_head` 一步撤销，去类型即普通引用；Esc 取消回焦）；`blocks.rs` 处理 `ActionKind::CalloutEdit`（打开面板不抢焦点）与右键 `menu_callout`；`context_menu.rs` 追加「编辑提示块…」；`input_source.rs` 扩展 `Frontmatter`/`HtmlBlock`/`Raw` 源文本读写（复用 `edit_source_block`）；`mod.rs` 接入 `callout_edit` 与 `focus_reset`/选区工具栏抑制。
   - 测试/守卫：核心 `tests/m2_containers.rs` 3 条（另含含图片 HTML 保持图片预览且不可编辑）；app `richtext::tests::m2b` 3 条（另含本地/网络 HTML 图片保持预览、无源码框、点击不改文档）；结构守卫新增 M2b 断言；既有 `m4_edit_display` 作用域与 HTML/frontmatter 断言按 M2b 口径更新。
-  - 图片类暂跳过（所有者 2026-12-22 口径）：编辑页所有图片（本地/网络、Markdown 独占与行内、HTML `<img>`/`<picture>` 及表格内图片）保持原图片渲染，不退化源码框；仅纯文本 HTML 块显示可编辑源码框，含图片 HTML 块编辑态按预览展开且 `editable_pos` 拒绝编辑；Q-178/M2c 图片类编辑暂缓，另开版按所有者单独要求实现。
+  - 图片类暂跳过（所有者 2026-12-22 口径）：编辑页所有图片（本地/网络、Markdown 独占与行内、HTML `<img>`/`<picture>` 及表格内图片）保持原图片渲染，不退化源码框；仅纯文本 HTML 块显示可编辑源码框，含图片 HTML 块编辑态按预览展开且 `editable_pos` 拒绝编辑；Q-178/M2c 图片类编辑暂缓，另开版按所有者单独要求实现（修复提交 `abacd8d`）。
+  - 验收：所有者 2026-12-22 实机验收通过；按要求暂不重建安装版（现有 `dist\aimio-md-0.1.0-setup.exe` 仍对应 Q-176 `8d4dc93`）。
   - 边界：`Definition` 块编辑入口顺延；Raw 复用既有 `RawFallback` 源码框与 `input_source`。
 - **Phase-13 M2a / Q-176 属性块编辑：代码块 + 表格（2026-12-22 实现并所有者验收通过）**：
   - 设计：[M2 属性块编辑设计稿](docs/design/specs/phase-13/01-attribute-block-editing.md)（统一基座编辑态表达 + 代码块/表格/容器源块/独占图片四块族，分 Q-176~Q-178）。

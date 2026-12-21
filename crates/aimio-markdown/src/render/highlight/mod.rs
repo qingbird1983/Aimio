@@ -4,6 +4,7 @@
 //! 只保留按块序列化扫描所需的 [`highlight_source`]：输入语言规则与源码，逐行维护
 //! [`lexer::LineState`] 并返回每行的 token（行内字节偏移）；预览层按块缓存结果转 cpui runs。
 
+mod incremental;
 mod lang;
 mod lexer;
 
@@ -104,11 +105,13 @@ struct CacheEntry {
     used: u64,
 }
 
-/// 按块内容哈希缓存高亮结果（上限 [`CACHE_LIMIT`]，LRU 淘汰）。
+/// 按块内容哈希缓存高亮结果（上限 [`CACHE_LIMIT`]，LRU 淘汰）；未命中的新内容用最近一次
+/// 结果做行级增量高亮（编辑大代码块单行改动不重扫整块）。
 #[derive(Default)]
 pub struct HighlightCache {
     entries: HashMap<u64, CacheEntry>,
     tick: u64,
+    recent: Option<incremental::Recent>,
 }
 
 impl HighlightCache {
@@ -125,7 +128,13 @@ impl HighlightCache {
             entry.used = self.tick;
             return Rc::clone(&entry.lines);
         }
-        let lines = Rc::new(highlight_source(language, source));
+        let previous = self
+            .recent
+            .as_ref()
+            .filter(|recent| recent.matches(language));
+        let updated = incremental::update(previous, language, source);
+        let lines = Rc::clone(updated.lines());
+        self.recent = Some(updated);
         if self.entries.len() >= CACHE_LIMIT
             && let Some(oldest) = self
                 .entries

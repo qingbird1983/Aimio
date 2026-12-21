@@ -8,10 +8,54 @@ use crate::semantic::source::LayoutBlock;
 use super::inline;
 use super::inline_flat::synthetic_text;
 use super::layout::{
-    BlockEnv, BuiltBlock, Ctx, append_inline_at, block_spacing, layout_block_into,
+    BlockEnv, BuiltBlock, Ctx, append_inline_at, block_spacing, layout_block_into, linear_color,
 };
 use super::types::Item;
 use crate::render::typography::Typography;
+
+/// 空段落：阅读态保持空行；编辑态补零宽锚点行，使新建/清空的段落可落光标、显示光标框，
+/// 且不被 `normalize_caret` 拉回文首（高度仍为正文行高）。
+#[allow(clippy::too_many_arguments)]
+pub(super) fn layout_empty_paragraph(
+    ctx: &Ctx<'_>,
+    out: &mut BuiltBlock,
+    block: &LayoutBlock,
+    origin_x: f32,
+    origin_y: f32,
+    width: f32,
+    env: BlockEnv,
+) -> f32 {
+    let typo = &ctx.style.typo;
+    if ctx.options.editing {
+        let laid = inline::empty_anchor_line(
+            ctx.engine,
+            out.id,
+            &block.path,
+            1.0,
+            typo.body.size,
+            typo.body.line_height,
+        );
+        out.push_inline(ctx.engine, origin_x, origin_y, &laid);
+        return typo.body.line_height;
+    }
+    let align = block.align.unwrap_or(env.align);
+    let laid = append_inline_at(
+        ctx,
+        out,
+        &block.path,
+        &[],
+        Font::ui(typo.body.size),
+        typo.body.size,
+        linear_color(ctx, env),
+        typo.body.line_height,
+        origin_x,
+        origin_y,
+        width,
+        false,
+        align,
+    );
+    laid.height
+}
 
 /// 译文行与相邻行合并间距用的首/尾块间距（统一模型口径，兼容旧 `md_extra::row_spacing`）。
 pub fn row_spacing(rich: &crate::document::RichDoc, typo: &Typography) -> (f32, f32) {

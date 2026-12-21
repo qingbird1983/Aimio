@@ -71,12 +71,22 @@ pub(super) fn layout_code(
     };
     let items_before = out.items.len();
     let body_top = origin_y + spec.header_height + spec.body_pad_top;
+    let token_count: usize = token_lines.iter().map(Vec::len).sum();
+    out.text.reserve(value.len() + source_lines.len());
+    out.spans.reserve(token_count + source_lines.len());
+    out.lines.reserve(source_lines.len() * 2);
+    out.leaves.reserve(source_lines.len());
+    out.items.reserve(token_count * 2 + source_lines.len() * 4);
+    let number_font = Font::ui(spec.gutter_size).tabular_nums();
+    let number_metrics = ctx.engine.font_metrics(number_font);
+    let number_baseline = inline::baseline_in(&number_metrics, spec.line_height);
+    let mut number_widths = [f32::NAN; 8];
     let mut y = body_top;
     let mut line_offset = 0usize;
     for (index, line) in source_lines.iter().enumerate() {
         let line_tokens: &[Token] = token_lines.get(index).map_or(&[], Vec::as_slice);
         let chunks = code_chunks(line, line_tokens, line_offset, ctx.style);
-        let laid = inline::layout_code_line(
+        let (laid, widths) = inline::layout_code_line(
             ctx.style,
             ctx.engine,
             out.id,
@@ -87,15 +97,19 @@ pub(super) fn layout_code(
             line_w,
         );
         if show_numbers {
-            let number_font = Font::ui(spec.gutter_size).tabular_nums();
             let label = (index + 1).to_string();
-            let number_w = ctx.engine.width(number_font, &label);
-            let baseline =
-                y + inline::baseline_in(&ctx.engine.font_metrics(number_font), spec.line_height);
+            let slot = &mut number_widths[label.len().min(number_widths.len() - 1)];
+            let number_w = if slot.is_finite() {
+                *slot
+            } else {
+                let width = ctx.engine.width(number_font, &label);
+                *slot = width;
+                width
+            };
             let number_x = origin_x + spec.gutter_right - number_w;
             out.items.push(Item::Text {
                 x: number_x,
-                baseline_y: baseline,
+                baseline_y: y + number_baseline,
                 text: label.clone(),
                 font: number_font,
                 color: colors.code_line_number,
@@ -106,10 +120,15 @@ pub(super) fn layout_code(
             });
         }
         let line_x = origin_x + spec.code_left;
-        out.items
-            .extend(inline_query::items(&laid, ctx.engine, line_x, y));
-        out.push_inline(ctx.engine, line_x, y, &laid);
-        y += laid.height;
+        let line_h = laid.height;
+        if widths.is_empty() {
+            inline_query::items_into(&mut out.items, &laid, ctx.engine, line_x, y);
+            out.push_inline(ctx.engine, line_x, y, &laid);
+        } else {
+            append_fast_code_items(&mut out.items, &laid, &widths, ctx.engine, line_x, y);
+            push_fast_code_line(out, laid, line_x, y, widths.iter().sum());
+        }
+        y += line_h;
         line_offset += line.len() + 1;
     }
     let body_h = y - body_top;
@@ -308,6 +327,87 @@ pub(super) fn layout_code(
         inside: true,
     });
     height
+}
+
+/// 单行未折行快路径：分片宽度已测好，直接生成文本项，免 `inline_query::items` 再测。
+fn append_fast_code_items(
+    out: &mut Vec<Item>,
+    laid: &inline::InlineLayout,
+    widths: &[f32],
+    engine: &dyn crate::ports::TextEngine,
+    line_x: f32,
+    y: f32,
+) {
+    let baseline_y = y + laid.baseline;
+    let end = laid
+        .lines
+        .first()
+        .map_or(laid.text.len(), |line| line.range.end);
+    let mut x = line_x;
+    for (span, full_w) in laid.spans.iter().zip(widths) {
+        if span.range.start >= end {
+            break;
+        }
+        let hi = span.range.end.min(end);
+        let slice = &laid.text[span.range.start..hi];
+        let w = if hi == span.range.end {
+            *full_w
+        } else {
+            engine.width(span.font, slice)
+        };
+        out.push(Item::Text {
+            x,
+            baseline_y: baseline_y + span.shift,
+            text: slice.to_owned(),
+            font: span.font,
+            color: span.color,
+        });
+        x += w;
+    }
+}
+
+/// 单行免折行行盒入块：消费 `InlineLayout`（免 `push_inline` 克隆 span 与二次测宽）。
+fn push_fast_code_line(
+    out: &mut BuiltBlock,
+    inline: inline::InlineLayout,
+    origin_x: f32,
+    origin_y: f32,
+    line_width: f32,
+) {
+    let inline::InlineLayout {
+        text,
+        spans,
+        lines,
+        line_h,
+        baseline,
+        ..
+    } = inline;
+    if !out.text.is_empty() && !text.is_empty() {
+        out.text.push('\n');
+    }
+    let base = out.text.len();
+    out.text.push_str(&text);
+    for mut span in spans {
+        span.range = base + span.range.start..base + span.range.end;
+        out.spans.push(span);
+    }
+    for line in lines {
+        out.lines.push(super::types::LaidLine {
+            range: base + line.range.start..base + line.range.end,
+            left: origin_x + line.x,
+            top: origin_y + line.top,
+            line_h,
+            baseline_y: origin_y + line.top + baseline,
+        });
+    }
+    if !text.is_empty() && text != "\u{200b}" {
+        let len = text.len();
+        out.leaves.push(super::types::LeafBox {
+            text,
+            rect: Rect::new(origin_x, origin_y, line_width.max(0.0), line_h),
+            range: base..base + len,
+        });
+    }
 }
 
 fn code_chunks(

@@ -1,6 +1,6 @@
 # Phase 13 M2 设计稿：属性块编辑重设计
 
-- 状态：已定稿（2026-12-22）· 分批实施：Q-176 M2a（代码块 + 表格）已验收并重建安装版，Q-177 M2b（容器与源块）实现完成待验收，图片类编辑暂全部跳过（Q-178 暂缓，另开版按所有者要求实现）
+- 状态：已定稿（2026-12-22）· 分批实施：Q-176 M2a（代码块 + 表格）已验收并重建安装版，Q-177 M2b（容器与源块）已验收（安装版按所有者要求暂未重建），图片类编辑暂全部跳过（Q-178 暂缓，另开版按所有者要求实现）
 - 日期：2026-12-22
 - 关联：[Phase-13 方案](../../plans/phase-13-editor-experience-restore.md) ·
   [M1 设计稿](00-editor-experience.md) · [ADR-0017](../../adr/ADR-0017-editor-display-uses-base.md) ·
@@ -93,7 +93,7 @@
 - **宽表横滚**：`ScrollRegion` 代理 + `UiState.scroll_x`（见 §2）；复制胶囊 `TableCopy` 悬停显示
   与 copied 反馈。
 
-### 3.3 容器与源块（Q-177 / M2b，实现完成待验收）
+### 3.3 容器与源块（Q-177 / M2b，已验收）
 
 - **Callout/引用**：
   - 放开 callout 正文子段编辑（`editable_pos`/`editable_block` 不再拒绝 callout 子树）；

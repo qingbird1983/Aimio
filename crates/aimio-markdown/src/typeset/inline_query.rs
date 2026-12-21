@@ -36,8 +36,20 @@ pub(crate) fn items(
     origin_x: f32,
     origin_y: f32,
 ) -> Vec<Item> {
-    let measure = |font: Font, s: &str| engine.width(font, s);
     let mut out = Vec::new();
+    items_into(&mut out, layout, engine, origin_x, origin_y);
+    out
+}
+
+/// 把行内绘制项追加到既有列表（代码块逐行生成时不分配临时 Vec）。
+pub(crate) fn items_into(
+    out: &mut Vec<Item>,
+    layout: &InlineLayout,
+    engine: &dyn TextEngine,
+    origin_x: f32,
+    origin_y: f32,
+) {
+    let measure = |font: Font, s: &str| engine.width(font, s);
     for line in &layout.lines {
         let line_y = origin_y + line.top;
         let baseline_y = line_y + layout.baseline;
@@ -166,7 +178,6 @@ pub(crate) fn items(
             x += lead + w + trail;
         }
     }
-    out
 }
 
 /// 行内位置命中：`x` 为相对文本左缘的局部坐标 → 字节偏移（含 span 首尾 padding）。

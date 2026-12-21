@@ -506,6 +506,9 @@ mod m2a;
 #[path = "tests_m2b.rs"]
 mod m2b;
 
+#[path = "tests_m3.rs"]
+mod m3;
+
 #[path = "tests_regressions.rs"]
 mod regressions;
 
