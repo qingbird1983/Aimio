@@ -1,6 +1,6 @@
 # Phase-12 补充设计：Markdown 后端核心分层与独立 crate
 
-- 状态：已定稿（2026-12-21 所有者 M0 评审通过，分层/分类轴/批次定稿）；M1/M2a/M2b/M2c/M3 已落地（2026-12-21，见 §10/§11）
+- 状态：已定稿（2026-12-21 所有者 M0 评审通过，分层/分类轴/批次定稿）；M1/M2a/M2b/M2c/M3/M4a 已落地（2026-12-21，见 §10/§11）
 - 日期：2026-12-21
 - 关联：[ADR-0015](../adr/ADR-0015-independent-markdown-core.md) ·
   [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md)（UI 零纯逻辑总原则） ·
@@ -398,3 +398,23 @@ M2 体量大（md_base 约 6k 行 + 其依赖的 preview 纯逻辑/主题/媒体
 - **测试**：核心新增 `tests/m3_image_pipeline.rs` 6 条（来源/格式/尺寸轴与亮暗 `<picture>`、Markdown/HTML/链接包图等价几何、段落连续图统一流/折行/占位、统一占位与空 alt A11y、表格单元 Px/GFM 图、`Scene.media_requests` 合并与缩放）；app 新增 `tests/readme_badges.rs` 离线夹具（记录来源：ArcMD README 顶部 logo/链接徽标行/`<sub>` + cc-haha cover/下载徽章/HTML 表格图；不联网、不写死本机参考仓路径）；守卫扩至 8+3 条。
 - **证据**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline` 全绿（核心 lib 47 + `dependency_guard` 6 + `semantic_normalize` 22 + `typeset_flow` 3 + `scene_query_flow` 3 + `m3_image_pipeline` 6 + doctest 1；app lib 431 + `structure_guard` 3 + `readme_badges` 1 + 既有集成全过）；三组双路径截图门禁通过（既有边界不变）、`shadow_preview_vs_base_corpus` 0 mismatch；perf 200KB steady 981.76µs/滚动 965.22µs、1MB steady 7.97ms/滚动 5.35ms；`scripts/check-size`/`scripts/check-secrets` 全绿。
 - **边界/移交**：TeX/Mermaid 引擎、图片解码/SVG/GIF/远程下载仍在 app 经 `MediaProvider`；旧 `preview` 冻结供回退/W5 删除；Markdown 块图题注 vs HTML `<img>` 无题注保留旧预览口径；M4（W4/W5）接编辑页核心化与旧路径清理。
+
+### M4 实施方案（2026-12-21，W4 编辑收编 + W5 清理）
+
+M4 体量大且触及编辑页（`richtext/` 约 1.5 万行：自算 layout/paint/几何 + 交互覆盖层），拆三批独立验证、上批门禁不过不进下批：
+
+| 子批 | 范围 | 交付 | 通过门槛 |
+|---|---|---|---|
+| **M4a 核心编辑显示态** | `DisplayOptions.editing=true` 下 L1 编辑源码投影（`LayoutBlock.edit_source`）与 L3 源码框 + 预览（Math/HTML/Image/Frontmatter 折叠与展开/Mermaid 代码卡）；`semantic::html::preview_text` 迁核心；app 不改运行路径 | `semantic/source.rs` 编辑源码字段、`typeset/source_box.rs`、`semantic/html/preview_text.rs`；核心独立测试 `tests/m4_edit_display.rs` | 核心编辑态与编辑页现行显示态同规格；阅读态不变；`semantic_normalize` 22 条不变；核心零 cpui/零 app；全仓测试/守卫全绿 |
+| **M4b 编辑页切换核心** | `richtext/` 删除自算 layout/paint/几何（`layout*.rs`/`table_layout.rs`/`layout_estimate.rs`/`geometry.rs`/`boxes.rs`/`image.rs` 绘制/`paint*.rs`/`preview.rs`），排版/绘制/查询改消费核心 `LayoutCache`/`LaidDoc`/`Scene`/`query`；编辑显示态参数（源码框/展开态/图片加载）经核心；保留交互覆盖层（输入/IME/撤销/菜单/斜杠/查找/工具栏/面板/chrome/横滚代理）并按核心几何定位；补齐编辑态代码卡按钮策略（复制常显、编辑页无折行切换）与表格/列表/callout/脚注/代码逐项对齐与影子几何对照 | `richtext/` 几何/绘制删改、`md_base` 门面扩展（核心编辑排版入口）、结构守卫扩充 | Phase-10/11 全部编辑交互回归 + 无障碍 + 三组双路径截图 + 编辑页截图/性能门禁（200KB/1MB 不劣于 Phase-11 基线）；锁↔解锁同块对齐（A1）；app 无第二套排版/几何缓存 |
+| **M4c 显示标记开关 + W5 清理** | 新增「显示 Markdown 标记」显示参数（默认隐藏 + 设置›外观开关 + i18n）：L1 由 `RichDoc.source` + 块源范围投影标记片段（次要色），隐藏/显示两档参与同一排版缓存键；删旧预览回退路径（`preview::md_view::render_document`、`base_reading.enabled`、未用 `md_base` 残片/旧对齐测试）；结构守卫固化（app 不持几何/状态机，核心分层/禁读 AST，禁止第二套排版）；同步架构/AGENTS/roadmap/阶段报告 | 设置项与文案、L1/L3 标记投影、删除清单、守卫、报告 | W4 验收 A1~A12；全仓仅一套块排版/绘制；fmt/clippy/workspace tests/截图门禁/perf/check-size/check-secrets 全绿；所有者验收 |
+
+M4a 边界：不改 app 编辑页运行路径与用户可见行为；编辑覆盖层切换与交互回归在 M4b；显示标记与旧预览清理在 M4c。`editing` 显示态参数与缓存键沿用 `DisplayOptions/BlockUiState`（`editing`、`frontmatter_open`）。
+
+### M4a 落地记录（2026-12-21）
+
+- **L1**：`semantic/source.rs::LayoutBlock` 增 `edit_source: Option<String>`（编辑显示态源码文本，`SemanticDoc` 等价不变）；`semantic/block.rs` 为 `HtmlBlock`（首块）/`Image` 填源码；`semantic/html/preview_text.rs` 迁入核心（原 app `preview/html/preview_text.rs` 重导出）；`scene::IconName` 增 `ChevronUp`（frontmatter 折叠按钮）。
+- **L3**：新增 `typeset/source_box.rs`：`layout_math_source`（公式源码框 + 下方公式预览）、`layout_html_source`（HTML 源码框 + 纯文本预览，预览文本为装饰不写入模型文本）、`layout_image_source`（独占图源码框 + 图片预览/占位/alt 题注，按 card 宽只缩不放、远程不加载）、`layout_frontmatter_source`/`layout_frontmatter_summary_edit`、`layout_mermaid_code`（Mermaid 代码卡 + 预览/错误行）；`typeset/layout.rs` 在 `editing=true` 时按块族分派；`typeset/code.rs` 语言 pill 对 mermaid 显示 "Mermaid"；`typeset/blocks.rs::layout_math` 删除旧编辑分支（唯一源码框路径）。
+- **app 适配**：`md_base/cache.rs::Strings` 补 `richtext-image-remote`/`richtext-image-failed`/`preview-image-loading`；`md_base/paint.rs` 映射 `ChevronUp`；`preview/html/preview_text.rs` 改重导出。app 编辑页路径未改、用户可见行为不变。
+- **测试/证据**：新增 `tests/m4_edit_display.rs` 6 条（公式/HTML/图片/远程与失败占位/frontmatter 折叠展开/Mermaid 代码卡与错误）；`cargo test -p aimio-markdown --locked --offline` 全过（新增 6 + 既有 64）；`cargo check --workspace --locked --offline` 通过；fmt/clippy/workspace 全量测试/check-size 收尾复验。
+- **边界/移交**：M4a 不改 app 编辑页运行路径；M4b 接编辑页切核心（删除 `richtext` 自算 layout/paint/几何 + 编辑态代码卡按钮策略/表格/callout/脚注逐项对齐与 UI 回归）；M4c 接显示标记开关与旧预览清理。

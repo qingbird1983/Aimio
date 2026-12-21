@@ -136,6 +136,8 @@ pub struct LayoutBlock {
     pub source: Range<usize>,
     /// HTML 展开或合成块（无模型位置语义）。
     pub synthetic: bool,
+    /// 编辑显示态需要的原始源码文本（HTML 块/独占图片等的源码框；阅读态不读）。
+    pub edit_source: Option<String>,
 }
 
 impl LayoutBlock {
@@ -154,6 +156,7 @@ impl LayoutBlock {
             children: Vec::new(),
             source,
             synthetic,
+            edit_source: None,
         }
     }
 

@@ -212,14 +212,17 @@ fn normalize_block_layout(
             source: image_source,
         } => {
             let family = image_block_family(image_source, meta);
-            out.push(LayoutBlock::empty(
-                text_path, family, inherited, source, false,
-            ));
+            let mut laid = LayoutBlock::empty(text_path, family, inherited, source, false);
+            laid.edit_source = Some(image_source.clone());
+            out.push(laid);
         }
         BlockKind::HtmlBlock { raw } => {
             let mut blocks = super::html_bridge::html_blocks_to_layout(raw, inherited, dark);
-            for laid in &mut blocks {
+            for (position, laid) in blocks.iter_mut().enumerate() {
                 laid.path = leaf_path(chain, PlacePath::Text);
+                if position == 0 {
+                    laid.edit_source = Some(raw.clone());
+                }
             }
             out.extend(blocks);
         }

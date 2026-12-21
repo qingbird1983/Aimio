@@ -144,39 +144,10 @@ pub(super) fn layout_math(
     origin_x: f32,
     origin_y: f32,
     width: f32,
-    env: BlockEnv,
+    _env: BlockEnv,
 ) -> f32 {
     let typo = &ctx.style.typo;
     let spec = typo.math;
-    if env.editing {
-        let atoms = synthetic_text(tex);
-        let items_before = out.items.len();
-        let laid = append_inline_at(
-            ctx,
-            out,
-            path,
-            &atoms,
-            Font::ui(spec.display_size),
-            spec.display_size,
-            ctx.style.colors.text,
-            typo.body.line_height,
-            origin_x,
-            origin_y + spec.pad_y,
-            width,
-            false,
-            Align::Center,
-        );
-        let height = laid.height + spec.pad_y * 2.0;
-        out.items.insert(
-            items_before.min(out.items.len()),
-            Item::Fill {
-                rect: Rect::new(origin_x, origin_y, width, height),
-                color: ctx.style.colors.code_fill,
-                radius: typo.code.fallback_radius,
-            },
-        );
-        return height;
-    }
     let Some(math) = ctx
         .media
         .layout_math(tex, true, spec.display_size, ctx.style.colors.text)

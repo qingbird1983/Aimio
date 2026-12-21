@@ -223,6 +223,7 @@ impl Corners {
 pub enum IconName {
     ChevronDown,
     ChevronRight,
+    ChevronUp,
     Check,
     Copy,
     ArrowLeftRight,

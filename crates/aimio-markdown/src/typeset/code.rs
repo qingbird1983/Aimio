@@ -29,7 +29,11 @@ pub(super) fn layout_code(
     let colors = ctx.style.colors;
     let ui = ctx.ui.of(out.id);
     let language = lang.and_then(resolve_fence);
-    let label = language_label(lang, language);
+    let label = if lang.is_some_and(|value| value.trim().eq_ignore_ascii_case("mermaid")) {
+        "Mermaid".to_owned()
+    } else {
+        language_label(lang, language)
+    };
     let content_hash = {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();

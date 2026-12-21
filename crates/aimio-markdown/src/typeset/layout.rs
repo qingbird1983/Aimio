@@ -21,12 +21,12 @@ use super::blocks::{
 use super::blocks_table::{layout_list, layout_table};
 use super::code::layout_code;
 use super::images::layout_image_block;
-use super::inline::{self};
 use super::inline_flat::{FlatInline, flatten_inlines};
 use super::layout_flow::{layout_html_group, layout_paragraph};
 use super::style::RenderStyle;
 use super::text::TextEngineExt;
 use super::types::{DisplayOptions, Item, LaidBlock, LaidDoc, LaidLine, ScrollRegion, Span};
+use super::{inline, source_box};
 
 pub fn layout_doc(
     doc: &RichDoc,
@@ -80,7 +80,16 @@ impl BlockEnv {
 pub(super) fn layout_group_top(ctx: &Ctx<'_>, group: &LayoutGroup, env: BlockEnv) -> LaidBlock {
     let mut out = BuiltBlock::new(group.id);
     let height = if group.from_html {
-        layout_html_group(ctx, &mut out, &group.blocks, env)
+        match (
+            env.editing,
+            group.blocks.first().and_then(|b| b.edit_source.as_deref()),
+        ) {
+            (true, Some(raw)) => {
+                let path = &group.blocks[0].path;
+                source_box::layout_html_source(ctx, &mut out, path, raw, 0.0, 0.0, ctx.width)
+            }
+            _ => layout_html_group(ctx, &mut out, &group.blocks, env),
+        }
     } else {
         let mut y = 0.0;
         for block in &group.blocks {
@@ -260,6 +269,12 @@ pub(super) fn layout_block_into(
     let typo = &ctx.style.typo;
     let colors = ctx.style.colors;
     let z = typo.body.size / 16.0;
+    if env.editing
+        && let Some(height) =
+            source_box::layout_editing_block(ctx, out, block, env, origin_x, origin_y, width)
+    {
+        return height;
+    }
     match &block.family {
         LayoutFamily::Paragraph => {
             layout_paragraph(ctx, out, block, origin_x, origin_y, width, env)
@@ -364,11 +379,7 @@ pub(super) fn layout_block_into(
             layout_footnote(ctx, out, block, identifier, origin_x, origin_y, width, env)
         }
         LayoutFamily::Frontmatter { raw } => {
-            if env.editing {
-                layout_fallback_source(ctx, out, &block.path, raw, origin_x, origin_y, width)
-            } else {
-                layout_frontmatter_summary(ctx, out, &block.path, raw, origin_x, origin_y, width)
-            }
+            layout_frontmatter_summary(ctx, out, &block.path, raw, origin_x, origin_y, width)
         }
         LayoutFamily::RawFallback { raw } => {
             layout_fallback_source(ctx, out, &block.path, raw, origin_x, origin_y, width)

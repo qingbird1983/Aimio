@@ -183,6 +183,7 @@ fn cpui_icon(name: CoreIcon) -> cpui::IconName {
     match name {
         CoreIcon::ChevronDown => cpui::IconName::ChevronDown,
         CoreIcon::ChevronRight => cpui::IconName::ChevronRight,
+        CoreIcon::ChevronUp => cpui::IconName::ChevronUp,
         CoreIcon::Check => cpui::IconName::Check,
         CoreIcon::Copy => cpui::IconName::Copy,
         CoreIcon::ArrowLeftRight => cpui::IconName::ArrowLeftRight,
