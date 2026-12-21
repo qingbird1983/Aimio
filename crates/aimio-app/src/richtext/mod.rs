@@ -9,6 +9,7 @@
 
 mod blocks;
 mod bridge;
+mod callout_bar;
 mod clipboard;
 mod command;
 mod command_choices;
@@ -90,6 +91,8 @@ pub(crate) struct RichEditorState {
     pub(crate) math_edit: Option<inline_edit::MathEdit>,
     /// 代码块语言顶部条（右键菜单入口）。
     pub(crate) lang_edit: Option<lang_bar::LangEdit>,
+    /// callout 头部编辑顶部条（点击 callout 头/右键入口）。
+    pub(crate) callout_edit: Option<callout_bar::CalloutEdit>,
     /// 选区浮动工具栏状态（Esc 收起/转换下拉）。
     pub(crate) toolbar: selection_toolbar::ToolbarState,
     /// 斜杠命令菜单状态。
@@ -104,6 +107,8 @@ pub(crate) struct RichEditorState {
     pub(crate) menu_object: Option<DocPos>,
     /// 右键菜单打开时的表格单元格上下文（行列/对齐菜单项）。
     pub(crate) menu_table: Option<aimio_richtext::TableContext>,
+    /// 右键菜单打开时的 callout 顶层块上下文。
+    pub(crate) menu_callout: Option<BlockId>,
 }
 
 impl RichEditorState {
@@ -139,6 +144,7 @@ impl RichEditorState {
         self.image_edit = None;
         self.math_edit = None;
         self.lang_edit = None;
+        self.callout_edit = None;
         self.toolbar = Default::default();
         self.slash = None;
         self.menu_clipboard = None;
@@ -146,6 +152,7 @@ impl RichEditorState {
         self.menu_code = None;
         self.menu_object = None;
         self.menu_table = None;
+        self.menu_callout = None;
         self.laid = None;
         self.last_origin = None;
         self.unwrapped.clear();
@@ -184,6 +191,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     find::sync_state(&mut app.rich_editor);
     links::render_bar(app, ui);
     lang_bar::render_bar(app, ui);
+    callout_bar::render_bar(app, ui);
     inline_edit::render_image_bar(app, ui);
     let style = app.reading_style(ui.theme().is_dark());
     let geo = crate::workspace::reading_geometry::geometry(

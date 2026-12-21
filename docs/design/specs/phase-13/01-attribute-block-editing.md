@@ -1,6 +1,6 @@
 # Phase 13 M2 设计稿：属性块编辑重设计
 
-- 状态：已定稿（2026-12-22）· 分批实施：Q-176 M2a（代码块 + 表格）实现完成待验收，Q-177 M2b / Q-178 M2c 待排
+- 状态：已定稿（2026-12-22）· 分批实施：Q-176 M2a（代码块 + 表格）已验收并重建安装版，Q-177 M2b（容器与源块）实现完成待验收，Q-178 M2c 待排
 - 日期：2026-12-22
 - 关联：[Phase-13 方案](../../plans/phase-13-editor-experience-restore.md) ·
   [M1 设计稿](00-editor-experience.md) · [ADR-0017](../../adr/ADR-0017-editor-display-uses-base.md) ·
@@ -93,7 +93,7 @@
 - **宽表横滚**：`ScrollRegion` 代理 + `UiState.scroll_x`（见 §2）；复制胶囊 `TableCopy` 悬停显示
   与 copied 反馈。
 
-### 3.3 容器与源块（Q-177 / M2b，待排）
+### 3.3 容器与源块（Q-177 / M2b，实现完成待验收）
 
 - **Callout/引用**：
   - 放开 callout 正文子段编辑（`editable_pos`/`editable_block` 不再拒绝 callout 子树）；
@@ -132,7 +132,7 @@
 | 批次 | 范围 | 核心出口 | app 路径 | 验证 |
 |---|---|---|---|---|
 | Q-176 / M2a | 统一 UiState+操作层；代码块全量；表格编辑/导航/结构菜单/横滚 | `query::caret` 放开代码/表格；`document::table::{table_step_selection, table_enter_nav, table_edit_available}`；`scroll_clip` 平移行盒；空单元格占位锚点；`ActionKind::CodeLanguage` | `richtext/blocks.rs`（Action/ScrollRegion 叠加与 UiState 维护）、`richtext/input.rs` 表格 Enter/Tab 与边界、`richtext/context_menu.rs` 表格分组、`richtext/mod.rs` 传 UiState | 核心 `tests/m2_code_table.rs`（导航/空单元格/滚动翻译/可用性）；app `richtext::tests::m2a`（代码块输入·Enter 缩进·Tab·语言 pill·复制反馈·折行横滚；表格点击·Tab 选中·Enter 下一行/新增行·Shift+Enter 硬换行·不跨格退格·右键行列/对齐一步撤销·宽表横滚）；结构守卫扩展 |
-| Q-177 / M2b | callout 头面板+正文；frontmatter 展开源码框；HTML/Raw 源码框；脚注正文 | `ActionKind::CalloutEdit`；编辑态源码框投影（frontmatter/HTML/Raw）；`editable_pos` 放开；`table` 无 | `richtext/callout_panel.rs`、`input_source` 扩展、`blocks.rs` 命中处理 | 核心 `m2_containers`；app `richtext::tests::m2b` |
+| Q-177 / M2b | callout 头面板+正文；frontmatter 展开源码框；HTML/Raw 源码框；脚注正文 | `ActionKind::CalloutEdit`；编辑态源码框投影（frontmatter/HTML/Raw）；`editable_pos` 放开；`table` 无 | `richtext/callout_bar.rs`、`input_source` 扩展、`blocks.rs` 命中处理 | 核心 `m2_containers`；app `richtext::tests::m2b` |
 | Q-178 / M2c | 独占图片面板（URL/alt/title/引用图） | `HitPayload::ImageLightbox.block`；`document::source::set_image_block` + facade；`meta::image_source_meta` 引用态扩展 | `richtext/image_block.rs`（顶部条）或并入 `inline_edit` | 核心 `m2_image_block`；app `richtext::tests::m2c` |
 
 ### 4.1 Q-176 自验要点
@@ -172,6 +172,29 @@
   既有 `m4_edit_display` 作用域断言按 M2a 新口径更新。
 - 边界：Q-177（callout 头面板/正文、frontmatter 展开源码框、HTML/Raw 源码框、脚注正文）与
   Q-178（独占图片面板）未做；代码块右键「复制代码」仍只写剪贴板无胶囊反馈（悬停按钮有）。
+
+### 4.3 Q-177 实施记录（2026-12-22）
+
+- 核心：`query::caret` 放开 callout 子树、`Frontmatter`/`HtmlBlock`/`Raw` 文本与
+  `FootnoteDefinition` 子树（`block_is_editable_area` 允许 `FootnoteDefinition`）；
+  `Scene::ActionKind::CalloutEdit`（`layout_callout` 仅 `editing` 态在头部生成命中区，
+  `scene::build`/`md_base::adapters` 文案映射，阅读 overlay 忽略）；`source_box::
+  layout_editable_source` 复用 `append_source_card` 作编辑态源码框；`layout.rs` 编辑态 HTML
+  走源码框（不展开子块）、frontmatter 展开为「摘要行（含折叠按钮）+ 可编辑源码框」（阅读
+  展开仍键值卡，`layout_frontmatter_summary` 编辑态跳过键值卡）。
+- app：新增 `richtext/callout_bar.rs`（顶部面板：无/5 类型 + 标题输入 + 应用/取消，回显走
+  核心 `parse_head`，写入走 `RichEditor::set_callout_head` 一步撤销，Esc 取消回焦）；
+  `blocks.rs` 处理 `ActionKind::CalloutEdit`（打开面板不抢焦点）并缓存右键 callout 上下文
+  （`menu_callout`）；`context_menu.rs` 增「编辑提示块…」；`input_source.rs` 扩展
+  `Frontmatter`/`HtmlBlock`/`Raw` 源文本读写（复用 `edit_source_block`）；`mod.rs` 接入
+  `callout_edit` 面板与 `focus_reset`/选区工具栏抑制。
+- 测试/守卫：核心 `tests/m2_containers.rs` 2 条（callout 头命中/正文编辑/改类型·去类型一步
+  撤销；frontmatter 展开源码框编辑与空源拒绝、HTML 源码框编辑、脚注正文编辑）；app
+  `richtext::tests::m2b` 2 条（callout 正文/头面板/右键/转普通引用/Esc；frontmatter 展开
+  源码框输入/撤销/非法 YAML 原文保留/折叠、HTML 源码框编辑、脚注正文）；结构守卫新增 M2b
+  断言；既有 `m4_edit_display` 作用域与 HTML/frontmatter 断言按 M2b 新口径更新。
+- 边界：`Definition` 块编辑入口顺延；HTML 编辑态源码框编辑期间不展开预览（切阅读/预览仍
+  展开，与设计一致）；Raw 复用既有 `layout_fallback_source` 源码框与 `input_source`。
 
 ## 5. 边界与顺延
 

@@ -16,7 +16,7 @@ use crate::semantic::image::MediaRequest;
 use crate::semantic::source::{LayoutBlock, LayoutFamily, LayoutGroup};
 
 use super::blocks::{
-    layout_callout, layout_fallback_source, layout_frontmatter_summary, layout_math, layout_mermaid,
+    layout_callout, layout_fallback_source, layout_frontmatter_block, layout_math, layout_mermaid,
 };
 use super::blocks_table::{layout_list, layout_table};
 use super::code::layout_code;
@@ -434,7 +434,7 @@ pub(super) fn layout_block_into(
             layout_footnote(ctx, out, block, identifier, origin_x, origin_y, width, env)
         }
         LayoutFamily::Frontmatter { raw } => {
-            layout_frontmatter_summary(ctx, out, &block.path, raw, origin_x, origin_y, width)
+            layout_frontmatter_block(ctx, out, &block.path, raw, origin_x, origin_y, width)
         }
         LayoutFamily::RawFallback { raw } => {
             layout_fallback_source(ctx, out, &block.path, raw, origin_x, origin_y, width)

@@ -264,6 +264,7 @@ impl Localizer for Strings {
             "preview-table-copy" => t!("preview-table-copy").to_string(),
             "preview-table-copied" => t!("preview-table-copied").to_string(),
             "richtext-frontmatter-expand" => t!("richtext-frontmatter-expand").to_string(),
+            "richtext-callout-edit" => t!("richtext-callout-edit").to_string(),
             "richtext-frontmatter-fold" => t!("richtext-frontmatter-fold").to_string(),
             "richtext-image-remote" => t!("richtext-image-remote").to_string(),
             "richtext-image-failed" => t!("richtext-image-failed").to_string(),

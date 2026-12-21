@@ -1,6 +1,6 @@
-//! L4 编辑光标查询（零 UI）：基础文本类、代码块（含公式/图表源码框）与表格单元格的
-//! 可编辑判定、点击定位与左右/上下/行首尾导航。只消费 `RichDoc` 与基座 `LaidDoc` 几何，
-//! 不产生第二套排版；callout/图片/HTML/frontmatter 等属性块其余族按 M2 分批开放。
+//! L4 编辑光标查询（零 UI）：基础文本类、代码块（含公式/图表源码框）、表格单元格、
+//! callout/引用宗与 HTML/frontmatter/Raw 源码框的可编辑判定、点击定位与左右/上下/行首尾
+//! 导航。只消费 `RichDoc` 与基座 `LaidDoc` 几何，不产生第二套排版；独占图片按 M2c 开放。
 
 use crate::document::{Block, BlockKind, DocPos, DocSelection, PlacePath, RichDoc};
 use crate::ports::TextEngine;
@@ -41,25 +41,23 @@ pub fn editable_pos(doc: &RichDoc, pos: &DocPos) -> bool {
         return false;
     };
     let mut block = top_block;
-    let mut callout = matches!(block.kind, BlockKind::Blockquote { callout: Some(_) });
     let mut path = &pos.path;
     loop {
         match path {
             PlacePath::Text => {
-                if callout {
-                    return false;
-                }
                 return matches!(
                     &block.kind,
                     BlockKind::Paragraph
                         | BlockKind::Heading { .. }
                         | BlockKind::MathBlock { .. }
                         | BlockKind::CodeBlock { .. }
+                        | BlockKind::Frontmatter { .. }
+                        | BlockKind::HtmlBlock { .. }
+                        | BlockKind::Raw { .. }
                 );
             }
             PlacePath::Cell(cell) => {
-                return !callout
-                    && matches!(block.kind, BlockKind::Table { .. })
+                return matches!(block.kind, BlockKind::Table { .. })
                     && crate::document::table_cell_ref(block, *cell as usize).is_some();
             }
             PlacePath::Child(index, rest) => {
@@ -67,9 +65,6 @@ pub fn editable_pos(doc: &RichDoc, pos: &DocPos) -> bool {
                     return false;
                 };
                 block = next;
-                if matches!(block.kind, BlockKind::Blockquote { callout: Some(_) }) {
-                    callout = true;
-                }
                 path = rest;
             }
         }
@@ -82,12 +77,14 @@ fn block_is_editable_area(block: &Block) -> bool {
         | BlockKind::Heading { .. }
         | BlockKind::MathBlock { .. }
         | BlockKind::CodeBlock { .. }
-        | BlockKind::Table { .. } => block.children.is_empty(),
+        | BlockKind::Table { .. }
+        | BlockKind::Frontmatter { .. }
+        | BlockKind::HtmlBlock { .. }
+        | BlockKind::Raw { .. } => block.children.is_empty(),
         BlockKind::List { .. }
         | BlockKind::ListItem { .. }
-        | BlockKind::Blockquote { callout: None } => {
-            block.children.iter().all(block_is_editable_area)
-        }
+        | BlockKind::Blockquote { .. }
+        | BlockKind::FootnoteDefinition { .. } => block.children.iter().all(block_is_editable_area),
         _ => false,
     }
 }

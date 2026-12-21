@@ -126,6 +126,9 @@ fn apply_action(
                 app.rich_editor.frontmatter_open.insert(scope);
             }
         }
+        ActionKind::CalloutEdit => {
+            super::callout_bar::open(app, scope);
+        }
     }
     ui.request_repaint();
 }
@@ -261,7 +264,7 @@ pub(crate) fn render_hits(
     }
     let opens_panel = matches!(
         pending.as_ref().map(|(kind, _, _)| *kind),
-        Some(ActionKind::CodeLanguage)
+        Some(ActionKind::CodeLanguage | ActionKind::CalloutEdit)
     );
     if focus_back && !opens_panel {
         ui.focus(canvas);
@@ -278,13 +281,27 @@ pub(crate) fn render_hits(
     }
 }
 
-/// 右键表格上下文缓存（菜单项禁用态/执行都走核心 `TableContext::can` 与 `edit_table`）。
+/// 右键上下文缓存：表格单元格（禁用态/执行走核心 `TableContext::can`/`edit_table`）
+/// 与 callout 顶层块（头面板入口）。
 pub(crate) fn open_context(app: &mut App) {
-    app.rich_editor.menu_table = app
-        .rich_editor
-        .editor
-        .as_ref()
-        .and_then(|editor| aimio_richtext::table_context(&editor.doc, &editor.selection.caret));
+    let (table, callout) = match app.rich_editor.editor.as_ref() {
+        Some(editor) => (
+            aimio_richtext::table_context(&editor.doc, &editor.selection.caret),
+            callout_block(&editor.doc, &editor.selection.caret),
+        ),
+        None => (None, None),
+    };
+    app.rich_editor.menu_table = table;
+    app.rich_editor.menu_callout = callout;
+}
+
+fn callout_block(doc: &aimio_richtext::RichDoc, pos: &aimio_richtext::DocPos) -> Option<BlockId> {
+    let block = doc.find_block(pos.block)?;
+    matches!(
+        block.kind,
+        aimio_richtext::BlockKind::Blockquote { callout: Some(_) }
+    )
+    .then_some(block.id)
 }
 
 /// 执行表格结构/对齐菜单命令（一步撤销）。

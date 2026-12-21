@@ -1,5 +1,6 @@
-//! Phase-12 M4d 编辑显示态：`DisplayOptions.editing = true` 仅公式与 Mermaid 保留
-//! 「源码 + 渲染同显」；图片/HTML/frontmatter 及其他块族与阅读态一比一一致。
+//! Phase-12 M4d 编辑显示态：`DisplayOptions.editing = true` 公式与 Mermaid 保留
+//! 「源码 + 渲染同显」；M2b 起 HTML 编辑态为源码框、frontmatter 展开编辑态为源码框；
+//! 图片及其他块族与阅读态一比一一致。
 
 use std::rc::Rc;
 
@@ -242,7 +243,7 @@ fn math_block_edit_shows_source_box_and_preview() {
 }
 
 #[test]
-fn image_html_and_frontmatter_edit_match_reading() {
+fn image_stays_preview_and_html_frontmatter_sources_in_editing() {
     let style = style();
     let media = MockMedia::default();
 
@@ -292,7 +293,7 @@ fn image_html_and_frontmatter_edit_match_reading() {
     )));
     assert!(!has_border(&remote_edit.blocks[0]));
 
-    // HTML：编辑态渲染展开预览而非原始源码。
+    // HTML（M2b）：阅读态渲染展开预览；编辑态显示可编辑源码框（保留原文，不展开子块）。
     let html_doc = import("<p>Hello <b>World</b></p>\n").expect("import");
     let mut cache = LayoutCache::default();
     let read = cache.layout(
@@ -307,14 +308,17 @@ fn image_html_and_frontmatter_edit_match_reading() {
         None,
         &UiState::default(),
     );
+    let read_block = &read.blocks[0];
+    assert!(read_block.text.contains("Hello World"));
+    assert!(!read_block.text.contains("<p>"));
+    assert!(!has_border(read_block));
     let edit_block = &edit.blocks[0];
-    assert!(edit_block.text.contains("Hello World"));
-    assert!(!edit_block.text.contains("<p>"));
-    assert!(!has_border(edit_block));
-    assert!((edit_block.height - read.blocks[0].height).abs() < 0.01);
+    assert_eq!(edit_block.text, "<p>Hello <b>World</b></p>");
+    assert!(has_border(edit_block));
 
-    // frontmatter：编辑态保持阅读摘要行（不展开源码框）。
+    // frontmatter：折叠编辑态保持阅读摘要行；展开编辑态为可编辑源码框（阅读态展开仍是键值卡）。
     let fm_doc = import("---\ntitle: Hello\ntags: [a]\n---\n\nbody\n").expect("import");
+    let fm_id = fm_doc.blocks[0].id;
     let mut cache = LayoutCache::default();
     let read = cache.layout(
         &fm_doc,
@@ -331,6 +335,24 @@ fn image_html_and_frontmatter_edit_match_reading() {
     assert_eq!(edit.blocks[0].text, read.blocks[0].text);
     assert!(!has_border(&edit.blocks[0]));
     assert!(text_items(&edit.blocks[0]).contains(&"title: Hello"));
+
+    let mut open = UiState::default();
+    open.block_mut(fm_id).frontmatter_open = true;
+    let edit_open =
+        LayoutCache::default().layout(&fm_doc, &env(&style, &media, 400.0, true), None, &open);
+    assert!(
+        edit_open.blocks[0].text.contains("title: Hello"),
+        "expanded editing frontmatter is an editable source box"
+    );
+    assert!(has_border(&edit_open.blocks[0]));
+    let read_open =
+        LayoutCache::default().layout(&fm_doc, &env(&style, &media, 400.0, false), None, &open);
+    assert!(text_items(&read_open.blocks[0]).contains(&"title"));
+    assert!(text_items(&read_open.blocks[0]).contains(&"Hello"));
+    assert!(
+        !read_open.blocks[0].text.contains("title: Hello"),
+        "reading expanded frontmatter stays a key-value card"
+    );
 }
 
 #[test]
@@ -526,7 +548,8 @@ fn editable_scope_and_basic_caret_navigation() {
         .find(|block| matches!(block.kind, BlockKind::Blockquote { callout: Some(_) }))
         .expect("callout");
     let callout_path = PlacePath::Child(0, Box::new(PlacePath::Text));
-    assert!(!caret::editable_pos(
+    // M2b：callout 正文子段开放编辑（头部面板另行编辑类型/标题）。
+    assert!(caret::editable_pos(
         &doc,
         &DocPos {
             block: callout.id,

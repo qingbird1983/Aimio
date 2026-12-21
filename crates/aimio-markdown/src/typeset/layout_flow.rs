@@ -174,6 +174,16 @@ pub(super) fn layout_html_group(
     blocks: &[LayoutBlock],
     env: BlockEnv,
 ) -> f32 {
+    // 编辑态 HTML 块显示源码框（保留原文可编辑，不展开子块；阅读/预览仍展开）。
+    if ctx.options.editing
+        && let Some((path, source)) = blocks
+            .first()
+            .and_then(|block| Some((block.path.clone(), block.edit_source.clone()?)))
+    {
+        return super::source_box::layout_editable_source(
+            ctx, out, &path, &source, 0.0, 0.0, ctx.width,
+        );
+    }
     let typo = &ctx.style.typo;
     let z = typo.body.size / 16.0;
     let gap = 6.0 * z;

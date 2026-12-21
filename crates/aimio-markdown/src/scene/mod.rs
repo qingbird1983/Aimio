@@ -19,6 +19,7 @@ pub enum ActionKind {
     CodeLanguage,
     FrontmatterToggle,
     TableCopy,
+    CalloutEdit,
 }
 
 /// 逻辑像素坐标。

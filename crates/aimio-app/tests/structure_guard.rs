@@ -313,6 +313,7 @@ fn richtext_uses_base_scene_and_has_no_self_layout() {
     assert!(overlay.contains("query::caret_rect("));
     let input = read("richtext/input.rs");
     assert!(input.contains("query::caret::"));
+    let input_source = read("richtext/input_source.rs");
     // M1a 编辑页查找：高亮/跳转几何也只经核心 query，不自行排版。
     let find = read("richtext/find.rs");
     assert!(find.contains("query::selection_rects("));
@@ -370,12 +371,21 @@ fn richtext_uses_base_scene_and_has_no_self_layout() {
     assert!(blocks.contains("table_context("));
     assert!(input.contains("table_enter("));
     assert!(input.contains("table_tab("));
+    // M2b 容器/源块：callout 头面板走核心 parse_head/set_callout_head；源码框输入走源事务。
+    let callout = read("richtext/callout_bar.rs");
+    assert!(callout.contains("parse_head("));
+    assert!(callout.contains("set_callout_head("));
+    assert!(blocks.contains("ActionKind::CalloutEdit"));
+    assert!(menu.contains("RichCommand::EditCallout"));
+    assert!(input_source.contains("BlockKind::Frontmatter"));
+    assert!(input_source.contains("BlockKind::HtmlBlock"));
     for rel in [
         "richtext/selection_toolbar.rs",
         "richtext/slash_menu.rs",
         "richtext/context_menu.rs",
         "richtext/popup_list.rs",
         "richtext/blocks.rs",
+        "richtext/callout_bar.rs",
     ] {
         let text = read(rel);
         assert_absent(

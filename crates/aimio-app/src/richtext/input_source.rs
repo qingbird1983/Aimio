@@ -31,6 +31,9 @@ fn source_ctx(app: &App) -> Option<SourceCtx> {
     let text = match &block.kind {
         BlockKind::MathBlock { tex } => tex.clone(),
         BlockKind::CodeBlock { lang } if is_mermaid(lang.as_deref()) => block.text.text.clone(),
+        BlockKind::Frontmatter { raw } | BlockKind::HtmlBlock { raw } | BlockKind::Raw { raw } => {
+            raw.clone()
+        }
         _ => return None,
     };
     let len = text.len();

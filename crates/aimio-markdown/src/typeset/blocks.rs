@@ -236,7 +236,8 @@ pub(super) fn layout_frontmatter_summary(
         font: text_font,
         color: colors.caption,
     });
-    if !ui.frontmatter_open {
+    // 编辑态展开由下方可编辑源码框承接（见 layout.rs），摘要行只保留折叠按钮。
+    if !ui.frontmatter_open || ctx.options.editing {
         return row_h;
     }
     let spec = &typo.code;
@@ -289,6 +290,33 @@ pub(super) fn layout_frontmatter_summary(
     row_h + card_h
 }
 
+/// frontmatter 编辑态：折叠为摘要行；展开为摘要行（折叠按钮）+ 可编辑源码框（阅读展开仍键值卡）。
+#[allow(clippy::too_many_arguments)]
+pub(super) fn layout_frontmatter_block(
+    ctx: &Ctx<'_>,
+    out: &mut BuiltBlock,
+    path: &PlacePath,
+    raw: &str,
+    origin_x: f32,
+    origin_y: f32,
+    width: f32,
+) -> f32 {
+    let head = layout_frontmatter_summary(ctx, out, path, raw, origin_x, origin_y, width);
+    if !(ctx.options.editing && ctx.ui.of(out.id).frontmatter_open) {
+        return head;
+    }
+    let body = super::source_box::layout_editable_source(
+        ctx,
+        out,
+        path,
+        raw,
+        origin_x,
+        origin_y + head,
+        width,
+    );
+    head + body
+}
+
 /// 读态 callout 卡片（预览同口径：圆角底/描边、左内边距 16z、图标列 24z、标题+正文列 8z 间距）。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn layout_callout(
@@ -331,6 +359,19 @@ pub(super) fn layout_callout(
         false,
         Align::Left,
     );
+    if ctx.options.editing {
+        // 编辑态 callout 头部命中：点击标题/头部打开类型与标题面板（阅读态不生成）。
+        out.items.push(Item::Action {
+            kind: super::types::ActionKind::CalloutEdit,
+            rect: Rect::new(
+                origin_x + pad,
+                origin_y + pad,
+                (width - pad * 2.0).max(1.0),
+                title_laid.height.max(body.line_height),
+            ),
+            payload: String::new(),
+        });
+    }
     let mut y = origin_y + pad + title_laid.height;
     for child in &block.children {
         y += gap;

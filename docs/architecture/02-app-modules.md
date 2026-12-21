@@ -127,8 +127,9 @@ crates/aimio-app/src/
 │   ├── inline_edit.rs  行内公式锚定浮层（TeX 输入 + 预览复用 `preview::math`）与图片/引用图顶部条（`Scene.hits` 锚点定位 + 行内对象事务）
 │   ├── selection_toolbar.rs · popup_list.rs · command_choices.rs  选区浮动工具栏（核心 `selection_rects` 定位 + `selection_activity` 激活态）· 共用非聚焦弹层列表 · 转换/插入候选目录（核心 `can_convert_target`/`can_insert_block`）
 │   ├── context_menu.rs · lang_bar.rs · slash_menu.rs  右键菜单（`menu_system::context` + 核心 `block_at`/命令层，含表格行列·对齐）· 代码块语言顶部条 · 斜杠命令（核心 `caret_rect` 定位 + 17 候选 + 清理一步事务）
-│   ├── blocks.rs  M2a 属性块交互层：编辑页持久交互态与 `UiState`、消费 `Scene.hits` 的代码卡/表格操作按钮与复制反馈、横向滚轮 `scroll_x`、表格结构与对齐菜单执行
-│   └── tests.rs / tests_regressions.rs / tests_m1a.rs / tests_m1b.rs / tests_m1c.rs / tests_m2a.rs  基础行为、IME/模式滚动回归、M1a~M2a 测试
+│   ├── blocks.rs  M2a 属性块交互层：编辑页持久交互态与 `UiState`、消费 `Scene.hits` 的代码卡/表格操作按钮与复制反馈、横向滚轮 `scroll_x`、表格结构与对齐菜单执行、callout 右键上下文
+│   ├── callout_bar.rs  M2b callout 类型/标题顶部面板（核心 `parse_head` 回显 + `set_callout_head` 一步撤销，去类型转普通引用）
+│   └── tests.rs / tests_regressions.rs / tests_m1a.rs / tests_m1b.rs / tests_m1c.rs / tests_m2a.rs / tests_m2b.rs  基础行为、IME/模式滚动回归、M1a~M2b 测试
 ├── translate/              翻译流程与视图
 │   ├── mod.rs              单元/缓存/会话编排
 │   ├── translate_run.rs    会话执行

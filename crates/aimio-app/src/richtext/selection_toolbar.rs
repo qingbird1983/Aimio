@@ -72,6 +72,7 @@ fn toolbar_visible(state: &RichEditorState) -> bool {
         && state.image_edit.is_none()
         && state.math_edit.is_none()
         && state.lang_edit.is_none()
+        && state.callout_edit.is_none()
         && prose_selection(state)
 }
 

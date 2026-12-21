@@ -180,6 +180,7 @@ pub(crate) fn handle_input(
         || app.rich_editor.image_edit.is_some()
         || app.rich_editor.math_edit.is_some()
         || app.rich_editor.lang_edit.is_some()
+        || app.rich_editor.callout_edit.is_some()
     {
         app.rich_editor.focused = false;
         return;

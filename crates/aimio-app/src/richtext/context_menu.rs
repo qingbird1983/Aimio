@@ -42,6 +42,7 @@ enum RichCommand {
     CopyCode,
     TableEdit(TableEdit),
     TableAlign(Align),
+    EditCallout,
     EditImage,
     EditMath,
 }
@@ -127,6 +128,7 @@ pub(crate) fn render(
         app.rich_editor.menu_code = None;
         app.rich_editor.menu_object = None;
         app.rich_editor.menu_table = None;
+        app.rich_editor.menu_callout = None;
         return;
     }
     if opening {
@@ -221,6 +223,8 @@ pub(crate) fn render(
     let image_label = t!("richtext-image-edit");
     let math_label = t!("richtext-inline-math-edit");
     let table_ctx = app.rich_editor.menu_table;
+    let callout_ctx = app.rich_editor.menu_callout;
+    let callout_label = t!("richtext-callout-edit");
 
     let chosen = crate::ui::menu_system::context(ui, &mut app.menu, canvas, |m| {
         m.item(
@@ -383,6 +387,13 @@ pub(crate) fn render(
                 m.item(Item::new(label), RichCommand::TableAlign(align));
             }
         }
+        if callout_ctx.is_some() {
+            m.separator();
+            m.item(
+                Item::new(callout_label).icon(IconName::Lightbulb),
+                RichCommand::EditCallout,
+            );
+        }
         if has_code {
             m.separator();
             m.item(
@@ -423,12 +434,14 @@ pub(crate) fn render(
     app.rich_editor.menu_code = None;
     app.rich_editor.menu_object = None;
     app.rich_editor.menu_table = None;
+    app.rich_editor.menu_callout = None;
     let mut changed = false;
     // 打开持续面板/浮层的命令由面板自己接管焦点，不能把焦点抢回画布。
     let refocus = !matches!(
         command,
         RichCommand::Link
             | RichCommand::CodeLanguage
+            | RichCommand::EditCallout
             | RichCommand::EditImage
             | RichCommand::EditMath
     );
@@ -490,6 +503,11 @@ pub(crate) fn render(
         RichCommand::TableAlign(align) => {
             if let Some(table) = table_ctx {
                 changed = super::blocks::run_table_edit(app, table, TableEdit::SetAlign(align));
+            }
+        }
+        RichCommand::EditCallout => {
+            if let Some(block) = callout_ctx {
+                super::callout_bar::open(app, block);
             }
         }
         RichCommand::EditImage | RichCommand::EditMath => {

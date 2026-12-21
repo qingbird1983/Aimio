@@ -38,12 +38,18 @@
 
 ### Added
 
-- **Phase-13 M2a / Q-176 属性块编辑：代码块 + 表格（2026-12-22 AI 自测门禁全过，待所有者实机验收）**：
+- **Phase-13 M2b / Q-177 属性块编辑：callout 与源块（2026-12-22 实现完成待验收）**：
+  - 核心：`query::caret` 放开 callout 子树、`Frontmatter`/`HtmlBlock`/`Raw` 文本与 `FootnoteDefinition` 子树；新增 `Scene::ActionKind::CalloutEdit`（`layout_callout` 仅编辑态在头部生成命中，阅读态不生成；`scene::build`/`md_base::adapters` 文案映射，阅读 overlay 忽略）；`typeset::source_box::layout_editable_source` 复用源码卡片；`typeset/layout.rs` 编辑态 HTML 块改显示源码框（不展开子块），frontmatter 展开态编辑页为「摘要行（含折叠按钮）+ 可编辑源码框」（阅读展开仍键值卡，`layout_frontmatter_summary` 编辑态跳过键值卡）。
+  - app：新增 `richtext/callout_bar.rs`（顶部面板：无/5 类型选择 + 标题输入 + 应用/取消；回显走核心 `parse_head`，写入 `RichEditor::set_callout_head` 一步撤销，去类型即普通引用；Esc 取消回焦）；`blocks.rs` 处理 `ActionKind::CalloutEdit`（打开面板不抢焦点）与右键 `menu_callout`；`context_menu.rs` 追加「编辑提示块…」；`input_source.rs` 扩展 `Frontmatter`/`HtmlBlock`/`Raw` 源文本读写（复用 `edit_source_block`）；`mod.rs` 接入 `callout_edit` 与 `focus_reset`/选区工具栏抑制。
+  - 测试/守卫：核心 `tests/m2_containers.rs` 2 条；app `richtext::tests::m2b` 2 条（callout 正文/头面板/右键/转普通引用/Esc；frontmatter 展开源码框输入与撤销/非法 YAML 原文保留/折叠、HTML 源码框编辑、脚注正文编辑）；结构守卫新增 M2b 断言；既有 `m4_edit_display` 作用域与 HTML/frontmatter 断言按 M2b 口径更新。
+  - 边界：`Definition` 块编辑入口顺延；Raw 复用既有 `RawFallback` 源码框与 `input_source`；Q-178/M2c 独占图片面板待排。
+- **Phase-13 M2a / Q-176 属性块编辑：代码块 + 表格（2026-12-22 实现并所有者验收通过）**：
   - 设计：[M2 属性块编辑设计稿](docs/design/specs/phase-13/01-attribute-block-editing.md)（统一基座编辑态表达 + 代码块/表格/容器源块/独占图片四块族，分 Q-176~Q-178）。
   - 核心：`query::caret` 放开全部代码块与表格单元格（`editable_pos`/`block_is_editable_area`）；`document/table.rs` 增 `TableContext`/`table_context`/`table_step_selection`/`TableEnter`/`table_enter_action` 与 `RichEditor::{table_tab, table_enter}`；代码块/单元格首尾退格删除不跨叶；编辑态空表格单元格生成零宽高度 0 的 `Anchor` 占位行（阅读态不生成、不改行高）；`typeset::scroll_clip` 随横向滚动平移滚动区内行盒（查询几何与裁剪绘制一致）；新增 `Scene::ActionKind::CodeLanguage`（编辑态语言胶囊命中，阅读态不生成）与 `scene::build`/文案映射；`inline_query::base_offset_for_model` 支持行内对象（硬换行）之后的位置映射（修复单元格 Shift+Enter 光标被规范化回文首）。
   - app：新增 `richtext/blocks.rs`——编辑页持久交互态与每帧 `UiState`（代码不折行/悬停块/逐按钮悬停/复制反馈 1.5s/横滚偏移）、消费 `Scene.hits` 的 `Action` 透明可访问按钮（语言胶囊开语言顶部条、复制写剪贴板并反馈、折行切换）与 `ScrollRegion` 横向滚轮（`Input.scroll_x` / Shift+滚轮，不叠加会拦截单元格点击的代理容器）；`RichEditorState` 增交互态与 `last_origin`/`laid`（`focus_reset` 清空）；`mod.rs` 传 `UiState`、渲染 `blocks::render_hits`；`input.rs` 操作按钮点击不落光标、Enter/Tab 接表格 `table_enter`/`table_tab`、编辑叶文本改 `text_at`；右键菜单追加表格行列增删/对齐项（禁用态来自核心 `TableContext::can`，执行经 `edit_table` 一步撤销）；原「代码块只读」断言更新为可编辑。
   - 测试/守卫：核心 `tests/m2_code_table.rs` 3 条；app `richtext::tests::m2a` 3 条（代码块输入/撤销/缩进/Tab/语言胶囊/复制反馈/折行/边界；表格空单元格编辑/Tab/上下同列/Enter 新行/Shift+Enter `<br>`/首格退格/右键行列与对齐/复制 TSV；宽表横滚后单元格仍可编辑）；结构守卫新增 M2a 断言（`UiState` 不再用 default、`blocks.rs` 只消费 `Scene.hits` 与模型事务）；既有 `m4_edit_display` 作用域断言按新口径更新。证据：`cargo test --workspace --locked --offline`、clippy `-D warnings`、fmt、`scripts/check-size`、`scripts/check-secrets`、`cargo xtask selfcheck --shots` 全绿（app lib 352）。
   - 边界：Q-177（callout 头面板/正文、frontmatter 展开源码框、HTML/Raw 源码框、脚注正文）与 Q-178（独占图片面板）待排；横滚滚动条拖拽留 M3。
+  - 验收后重建安装版 `dist\aimio-md-0.1.0-setup.exe`（7,138,566 B，0.1.0 未升，对应 `8d4dc93`）。
 - **Phase-13 M1c / Q-175 选区浮动工具栏 + 右键菜单 + 斜杠命令（2026-12-21 实现，2026-12-22 所有者验收通过）**：
   - 核心查询：新增 `document/activity.rs`（`SelectionActivity`/`selection_activity`，按 `editable_leaves` 统计选区可见正文 runs 的全选格式+链接激活态，忽略对象与空白）；`document/convert/availability.rs` 新增 `can_convert_target`/`can_insert_block`（原 app 菜单可用性规则下沉，覆盖 12 个 `BlockTarget` 与插入门控）。
   - 选区浮动工具栏：新增 `richtext/selection_toolbar.rs`（核心 `query::selection_rects` 定位首/末行，上方不足翻到下方并 clamp 在正文列与滚动视口；五项格式 + 链接 + 「转换为 ▾」下拉；`selection_activity` 激活态、非聚焦 canvas 保焦点/选区、Esc 先关下拉再收起直到选区变化；公式/Mermaid 源码框不显示）与共用 `richtext/popup_list.rs`、`richtext/command_choices.rs`。

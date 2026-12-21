@@ -2,61 +2,57 @@
 
 > 模板文件。每个会话末尾**重写**（不追加式累积），保持 ≤150 行，规则见 `.agents/README.md`。
 
-- 更新：2026-12-22 · 会话主题：**Q-175 验收并重建安装版；M2 设计稿 + Q-176/M2a（代码块+表格）实现完成待验收** · 分支 `main`
+- 更新：2026-12-22 · 会话主题：**Q-176/M2a 验收并重建安装版；Q-177/M2b（callout/源块）实现完成待验收** · 分支 `main`
 
 ## 当前状态（以 roadmap 为准）
 
 - 治理：T2（标准），模板版本 v2.1；当前版本 0.1.0 不升；未推送。
 - Phase-12 核心 M0~M4d 与 Q-164~Q-171 均已验收（cpui 快照 0.4.3）。
-- **Q-172、M1a/Q-173、M1b/Q-174、M1c/Q-175 均已所有者验收通过**；Q-175 验收后已重建安装版
-  `dist/aimio-md-0.1.0-setup.exe`（7,127,530 B，0.1.0 未升，对应 `0188a95`）。
-- **M2 属性块编辑设计稿已定稿**：`docs/design/specs/phase-13/01-attribute-block-editing.md`
-  （统一基座编辑态表达 + 代码块/表格/容器源块/独占图片四块族，拆 Q-176/M2a、Q-177/M2b、
-  Q-178/M2c）。
-- **Q-176 / M2a（代码块 + 表格）实现完成，待所有者实机验收**：
-  - 核心：`query::caret` 放开全部代码块与表格单元格；`document/table.rs` 增 `TableContext`/
-    `table_context`/`table_step_selection`/`TableEnter`/`table_enter_action` 与
-    `RichEditor::{table_tab, table_enter}`；代码块/单元格首尾退格删除不跨叶；编辑态空单元格
-    `Anchor` 占位行（`inline::empty_anchor_line`，高度 0、阅读态不生成）；`scroll_clip` 平移
-    滚动区内 `LaidLine.left`；`Scene::ActionKind::CodeLanguage`（编辑态语言胶囊命中）；
-    `inline_query::base_offset_for_model` 支持行内对象（硬换行）之后的位置映射。
-  - app：新增 `richtext/blocks.rs`（持久交互态 + 每帧 `UiState`、悬停、复制反馈、复制/折行/
-    语言/表格操作按钮经 `Scene.hits` 叠加与路由、横向滚轮驱动 `scroll_x`）；`RichEditorState`
-    增交互态与 `last_origin`/`laid`（`focus_reset` 清空）；`mod.rs` 传 `UiState` 并调
-    `blocks::render_hits`；`input.rs` 操作按钮点击不落光标、Enter/Tab 接表格
-    `table_enter`/`table_tab`；`context_menu.rs` 追加表格行列/对齐项（`TableContext::can` 禁用态，
-    `edit_table` 一步撤销）。
+- **Q-172、M1a/Q-173、M1b/Q-174、M1c/Q-175、M2a/Q-176 均已所有者验收通过**；
+  Q-176 验收后已重建安装版 `dist/aimio-md-0.1.0-setup.exe`（7,138,566 B，0.1.0 未升，对应 `8d4dc93`）。
+- **M2 属性块编辑设计稿**：`docs/design/specs/phase-13/01-attribute-block-editing.md`
+  （Q-176/M2a 已验收、Q-177/M2b 实现完成待验收、Q-178/M2c 待排）。
+- **Q-177 / M2b（callout + 源块）实现完成，待所有者实机验收**：
+  - 核心：`query::caret` 放开 callout 子树、`Frontmatter`/`HtmlBlock`/`Raw` 文本与
+    `FootnoteDefinition` 子树；`Scene::ActionKind::CalloutEdit`（`layout_callout` 仅编辑态
+    头部生成，`scene::build`/`md_base::adapters` 映射，阅读 overlay 忽略）；
+    `source_box::layout_editable_source` 复用源码卡片；`layout_flow::layout_html_group`
+    编辑态先截为源码框（保留原文可编辑，不展开子块）；`blocks::layout_frontmatter_block`
+    编辑展开 = 摘要行（保留折叠按钮）+ 源码框（`layout_frontmatter_summary` 编辑态跳过键值卡；
+    阅读展开仍键值卡）。
+  - app：新增 `richtext/callout_bar.rs`（顶部面板：无/5 类型 + 标题输入 + 应用/取消；回显走
+    核心 `parse_head`，写入 `RichEditor::set_callout_head` 一步撤销，去类型即普通引用；Esc 取消
+    回焦）；`blocks.rs` 处理 `ActionKind::CalloutEdit`（打开面板不抢焦点）并缓存右键
+    `menu_callout`；`context_menu.rs` 追加「编辑提示块…」；`input_source.rs` 扩展
+    `Frontmatter`/`HtmlBlock`/`Raw` 源文本读写；`mod.rs` 接 `callout_edit`（`focus_reset`/
+    选区工具栏抑制）；`lang_bar::open` 清 `callout_edit` 保持顶部条互斥。
   - 注意（本轮踩坑）：
-    - 横滚**不要**用叠加 `scroll().flex_row()` 代理容器（会吞掉表格单元格点击）；现用
-      `Input.scroll_x` / Shift+滚轮在 `ScrollRegion` 命中内更新 `scroll_x`。
-    - 打开顶部条/浮层的按钮（`CodeLanguage`）点击后不能 `ui.focus(canvas)`/`refocus=true`，
-      否则抢走面板输入框焦点。
-    - 硬换行（`InlineObject::Break`）在布局里是 `Anchor(object 起点)` 的 `\n` 展示；光标在对象后
-      （offset+3）需要 `base_offset_for_model` 映射到展示末尾，否则规范化回文首。
-    - 表格单元格用 `PlacePath::Cell(row*cols+col)` 全表行主序；空单元格靠编辑态占位行。
-  - 测试/守卫：核心 `tests/m2_code_table.rs` 3 条；app `richtext::tests::m2a` 3 条；结构守卫
-    新增 M2a 断言；旧 `m4_edit_display`/`richtext::tests` 只读代码块断言已按新口径更新。
-    门禁全过（app lib 352；fmt/clippy/test workspace/check-size/check-secrets/
-    `xtask selfcheck --shots`）。
-  - 边界：Q-177（callout 头面板/正文、frontmatter 展开源码框、HTML/Raw 源码框、脚注正文）
-    与 Q-178（独占图片面板）待排；横滚滚动条拖拽留 M3；代码块右键「复制代码」仍无胶囊反馈。
+    - 新模块名 `callout_bar.rs`（不是 `callout_panel.rs`——结构守卫把后者列为已删除旧模块
+      不得同名回潮）。
+    - frontmatter 展开态若只画源码框会丢失折叠按钮；必须保留摘要行（按钮 `FrontmatterToggle`
+      在摘要行生成）再接源码框。
+    - `layout.rs` 行数贴 600 上限：新增块逻辑放 `blocks.rs`/`layout_flow.rs` helper，勿直接堆。
+    - HTML 编辑态源码框依赖 `LayoutBlock.edit_source`；阅读态仍展开子块，不回归预览。
+  - 测试/守卫：核心 `tests/m2_containers.rs` 2 条；app `richtext::tests::m2b` 2 条；结构守卫
+    新增 M2b 断言；`m4_edit_display` 作用域与 HTML/frontmatter 断言按新口径更新。
+  - 边界：`Definition` 块编辑入口顺延；Q-178/M2c 独占图片面板待排；横滚滚动条拖拽留 M3；
+    代码块右键「复制代码」仍无胶囊反馈。
 
 ## 下一步（按优先级，注明阻塞项）
 
-1. **所有者实机验收 Q-176/M2a**：试代码块（点击编辑、Enter 缩进续行、Tab/Shift+Tab 多行缩进、
-   语言胶囊开语言条、悬停复制反馈/折行切换、首尾退格不跨块）；表格（点击单元格含空单元格
-   编辑、Tab/Shift+Tab 选格、上下同列、Enter 下一行/末行加行、Shift+Enter 硬换行、首格退格
-   不跨格、右键行列/对齐、悬停复制 TSV、宽表横向滚轮/Shift+滚轮后仍可点单元格）。验收通过后
-   重建安装版（`cargo build --release -p aimio --locked` → ISCC，路径见 `local/paths.md` →
-   `dist\aimio-md-0.1.0-setup.exe`）并记录。
-2. **Q-177 / M2b**（设计见 01 设计稿 §3.3）：callout 头面板（`ActionKind::CalloutEdit`）+
-   正文编辑；frontmatter 展开源码框；HTML/Raw 源码框；脚注正文；`input_source` 扩展。
-3. **Q-178 / M2c**（设计见 01 设计稿 §3.4）：独占图片预览态点击 → 顶部面板（URL/alt/title/
-   引用图标识），核心新增 `set_image_block` 与 `HitPayload::ImageLightbox.block`。
-4. **M3 细节与回归**：悬停操作胶囊补齐、滚动条拖拽、lightbox、输入规则/剪贴板回归、
+1. **所有者实机验收 Q-177/M2b**：试 callout（点正文编辑/撤销；点头部开顶部面板改类型/标题
+   一步撤销；选「无」转普通引用；右键「编辑提示块…」；Esc 取消回焦）；frontmatter（点折叠
+   摘要展开 → 摘要行+源码框，点源码输入/撤销/非法 YAML 原样保留，点折叠回收起；阅读预览
+   仍键值卡）；HTML（编辑页源码框可编辑，阅读预览仍渲染展开）；脚注定义正文编辑。
+   验收通过后重建安装版（`cargo build --release -p aimio --locked` → ISCC，路径见
+   `local/paths.md` → `dist\aimio-md-0.1.0-setup.exe`）并记录。
+2. **Q-178 / M2c**（设计见 01 设计稿 §3.4）：独占图片保持预览；点击图片或选中 Enter 打开
+   顶部面板（URL/alt/title；引用图标识+alt+label）；核心 `HitPayload::ImageLightbox.block`
+   与 `set_image_block` 一步撤销；面板文件 `richtext/image_block.rs`（或并入 `inline_edit`）。
+3. **M3 细节与回归**：悬停操作胶囊补齐、滚动条拖拽、lightbox、输入规则/剪贴板回归、
    200KB/1MB perf、亮暗截图对照。
-5. **M4 收尾**：结构守卫、全门禁、阶段报告、安装版构建与所有者验收。
-6. 其余 backlog：roundtrip 长尾（空行+缩进子列表）、math 行内 CJK Tok 合并、P1
+4. **M4 收尾**：结构守卫、全门禁、阶段报告、安装版构建与所有者验收。
+5. 其余 backlog：roundtrip 长尾（空行+缩进子列表）、math 行内 CJK Tok 合并、P1
    `aimio-workspace`、P2 `aimio-editor`（Phase-13 之后）；fuzz 探测器
    `cargo test -p aimio-richtext --test fuzz -- --ignored`；research 下一份从 `28` 起。
 
@@ -82,11 +78,10 @@
   --locked --offline -- -D warnings`；`cargo fmt --all -- --check`；`bash scripts/check-size`、
   `bash scripts/check-secrets`（用 Git Bash 执行，系统 `bash.exe` 是 WSL 占位）；
   `CARGO_NET_OFFLINE=true cargo xtask selfcheck --shots`。
-- 测试基线：M2a 后 app lib 352；核心新增 `m2_code_table` 3 条。
-- 本轮 `tests_m2a.rs` 约 453 行、`context_menu.rs` 506、`input.rs` 526、`mod.rs` 530；
-  `history/mod.rs` 移出删除方法后回落 600 内；单文件 600 上限须保持。
+- 测试基线：M2b 后 app lib 354（含 `richtext::tests::m2b` 2 条）；核心新增 `m2_containers` 2 条。
+- 单文件 600 上限须保持：`layout.rs` 现 599 行；新增块逻辑优先放 helper 模块。
 - 安装版构建链：`cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio-md.iss` →
   `dist\aimio-md-0.1.0-setup.exe`（版本号从 exe 资源读取，ISCC 路径见 `local/paths.md`）。
 - 提交：Q-172 `011ce4b`；Q-173/M1a `9b49d94`；Q-174/M1b `0d8e1c3`；Q-175/M1c `0188a95`；
-  Q-176/M2a 本轮改动将本地提交（未推送），安装版待 Q-176 验收后重建。
-- `w5_table_lightbox` 测试曾与并行自检冲突失败一次，单独/顺序全量通过（非回归）。
+  Q-176/M2a `8d4dc93`；Q-177/M2b 本轮改动将本地提交（未推送），安装版待 Q-177 验收后重建。
+- `w5_table_lightbox` 测试曾与并行自检冲突失败一次，单独/顺序全量通过（非回归）；收尾门禁顺序执行。

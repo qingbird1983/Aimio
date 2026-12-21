@@ -1,0 +1,201 @@
+//! Phase-13 M2b Harness 行为测试：callout 正文编辑与头部面板，frontmatter/HTML 源码框编辑，
+//! 脚注正文编辑。
+
+use aimio_i18n::tr;
+use cpui::{Key, Shortcut};
+use cpui_test::Role;
+
+use super::{open_document, paragraph_screen_point, unlock};
+
+#[test]
+fn callout_body_edit_and_header_panel() {
+    let markdown = "> [!NOTE] 标题\n> 正文段落\n\nTail\n";
+    let (mut harness, root) = open_document("m2b-callout", markdown);
+    unlock(&mut harness);
+
+    // 正文段落可点击落光标并编辑（一步撤销）。
+    let (x, y) = paragraph_screen_point(&harness, "正文段落");
+    harness.click_at((x, y));
+    harness.settle();
+    harness.key(Key::End);
+    harness.settle();
+    harness.type_text("!");
+    harness.settle();
+    assert!(
+        harness.app.editor.contains("> 正文段落!"),
+        "editor={:?}",
+        harness.app.editor
+    );
+    harness.shortcut(Shortcut::command('z'));
+    harness.settle();
+    assert_eq!(harness.app.editor, markdown);
+
+    // 点击 callout 头部（基座命中）→ 头部面板：类型选择 + 标题输入 + 应用/取消。
+    let head = harness.get(Role::Button, tr("richtext-callout-edit"));
+    harness.click_at(head.center());
+    harness.settle();
+    assert!(harness.app.rich_editor.callout_edit.is_some());
+    assert_eq!(harness.all(Role::TextInput).len(), 1);
+    for key in [
+        "richtext-callout-none",
+        "richtext-callout-note",
+        "richtext-callout-tip",
+        "richtext-callout-important",
+        "richtext-callout-warning",
+        "richtext-callout-caution",
+    ] {
+        harness.get(Role::Button, tr(key));
+    }
+    harness.click(Role::Button, tr("richtext-callout-warning"));
+    harness.settle();
+    let input = harness.all(Role::TextInput)[0].center();
+    harness.click_at(input);
+    harness.settle();
+    harness.shortcut(Shortcut::command('a'));
+    harness.settle();
+    harness.type_text("新标题");
+    harness.settle();
+    harness.click(Role::Button, tr("richtext-link-apply"));
+    harness.settle();
+    assert!(
+        harness
+            .app
+            .editor
+            .starts_with("> [!WARNING] 新标题\n> 正文段落"),
+        "editor={:?}",
+        harness.app.editor
+    );
+    assert!(harness.app.rich_editor.callout_edit.is_none());
+    assert!(harness.all(Role::TextInput).is_empty());
+    assert!(harness.app.rich_editor.focused);
+    harness.shortcut(Shortcut::command('z'));
+    harness.settle();
+    assert_eq!(harness.app.editor, markdown);
+
+    // Esc 取消头部面板：不动文档并回焦。
+    let head = harness.get(Role::Button, tr("richtext-callout-edit"));
+    harness.click_at(head.center());
+    harness.settle();
+    assert!(harness.app.rich_editor.callout_edit.is_some());
+    harness.key(Key::Escape);
+    harness.settle();
+    assert!(harness.app.rich_editor.callout_edit.is_none());
+    assert_eq!(harness.app.editor, markdown);
+    assert!(harness.app.rich_editor.focused);
+
+    // 右键正文追加「编辑提示块…」；选「无」应用转为普通引用（一步撤销）。
+    let (x, y) = paragraph_screen_point(&harness, "正文段落");
+    harness.secondary_click_at((x, y));
+    harness.settle();
+    harness.click(Role::MenuItem, tr("richtext-callout-edit"));
+    harness.settle();
+    assert!(harness.app.rich_editor.callout_edit.is_some());
+    harness.click(Role::Button, tr("richtext-callout-none"));
+    harness.settle();
+    harness.click(Role::Button, tr("richtext-link-apply"));
+    harness.settle();
+    assert!(
+        harness.app.editor.starts_with("> 正文段落"),
+        "editor={:?}",
+        harness.app.editor
+    );
+    assert!(!harness.app.editor.contains("[!"));
+    harness.shortcut(Shortcut::command('z'));
+    harness.settle();
+    assert_eq!(harness.app.editor, markdown);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn frontmatter_sources_html_and_footnote_edit() {
+    // frontmatter：摘要行展开 → 可编辑源码框 → 输入/撤销 → 折叠。
+    let markdown = "---\ntitle: Hello\ntags: [a]\n---\n\nBody\n";
+    let (mut harness, root) = open_document("m2b-frontmatter", markdown);
+    unlock(&mut harness);
+    assert_eq!(harness.app.rich_editor.frontmatter_open.len(), 0);
+    let expand = harness.get(Role::Button, tr("richtext-frontmatter-expand"));
+    harness.click_at(expand.center());
+    harness.settle();
+    assert_eq!(harness.app.rich_editor.frontmatter_open.len(), 1);
+    let (x, y) = paragraph_screen_point(&harness, "title: Hello");
+    harness.click_at((x, y));
+    harness.settle();
+    harness.key(Key::End);
+    harness.settle();
+    harness.type_text("!");
+    harness.settle();
+    assert!(
+        harness
+            .app
+            .editor
+            .starts_with("---\ntitle: Hello!\ntags: [a]\n---\n\nBody\n"),
+        "editor={:?}",
+        harness.app.editor
+    );
+    harness.shortcut(Shortcut::command('z'));
+    harness.settle();
+    assert_eq!(harness.app.editor, markdown);
+    // 非法 YAML 原样保留：追加未闭合方括号不丢内容。
+    harness.type_text("[");
+    harness.settle();
+    assert!(
+        harness.app.editor.contains("title: Hello["),
+        "invalid YAML stays verbatim: {:?}",
+        harness.app.editor
+    );
+    assert!(harness.app.editor.ends_with("---\n\nBody\n"));
+    harness.shortcut(Shortcut::command('z'));
+    harness.settle();
+    assert_eq!(harness.app.editor, markdown);
+    let fold = harness.get(Role::Button, tr("richtext-frontmatter-fold"));
+    harness.click_at(fold.center());
+    harness.settle();
+    assert!(harness.app.rich_editor.frontmatter_open.is_empty());
+    let _ = std::fs::remove_dir_all(&root);
+
+    // HTML：编辑态源码框可点击编辑；其余块保留原字节。
+    let html = "<p>Hello <b>World</b></p>\n\nBody\n";
+    let (mut harness, root) = open_document("m2b-html", html);
+    unlock(&mut harness);
+    let (x, y) = paragraph_screen_point(&harness, "Hello");
+    harness.click_at((x, y));
+    harness.settle();
+    harness.key(Key::End);
+    harness.settle();
+    harness.type_text("!");
+    harness.settle();
+    assert!(
+        harness
+            .app
+            .editor
+            .starts_with("<p>Hello <b>World</b></p>!\n\nBody\n"),
+        "editor={:?}",
+        harness.app.editor
+    );
+    harness.shortcut(Shortcut::command('z'));
+    harness.settle();
+    assert_eq!(harness.app.editor, html);
+    let _ = std::fs::remove_dir_all(&root);
+
+    // 脚注定义正文可编辑。
+    let foot = "Text[^1]\n\n[^1]: 脚注正文\n";
+    let (mut harness, root) = open_document("m2b-footnote", foot);
+    unlock(&mut harness);
+    let (x, y) = paragraph_screen_point(&harness, "脚注正文");
+    harness.click_at((x, y));
+    harness.settle();
+    harness.key(Key::End);
+    harness.settle();
+    harness.type_text("!");
+    harness.settle();
+    assert!(
+        harness.app.editor.contains("[^1]: 脚注正文!"),
+        "editor={:?}",
+        harness.app.editor
+    );
+    assert!(harness.app.editor.starts_with("Text[^1]\n\n"));
+    harness.shortcut(Shortcut::command('z'));
+    harness.settle();
+    assert_eq!(harness.app.editor, foot);
+    let _ = std::fs::remove_dir_all(&root);
+}

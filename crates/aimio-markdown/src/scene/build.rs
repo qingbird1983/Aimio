@@ -80,6 +80,7 @@ fn action_label_key(kind: ActionKind, state: &BlockUiState) -> &'static str {
                 "richtext-frontmatter-expand"
             }
         }
+        ActionKind::CalloutEdit => "richtext-callout-edit",
     }
 }
 

@@ -68,6 +68,21 @@ fn append_source_card(
     card_h
 }
 
+/// 编辑态源码框（HTML/frontmatter 展开等）：可定位模型文本的源码卡片（`synthetic_text`
+/// 自 offset 0 连续映射整段源文本）。
+#[allow(clippy::too_many_arguments)]
+pub(super) fn layout_editable_source(
+    ctx: &Ctx<'_>,
+    out: &mut BuiltBlock,
+    path: &PlacePath,
+    source: &str,
+    origin_x: f32,
+    origin_y: f32,
+    width: f32,
+) -> f32 {
+    append_source_card(ctx, out, path, source, origin_x, origin_y, width.max(40.0))
+}
+
 /// 编辑态公式块：源码框 + 下方公式预览（无公式结果时只有源码框）。
 pub(super) fn layout_math_source(
     ctx: &Ctx<'_>,
