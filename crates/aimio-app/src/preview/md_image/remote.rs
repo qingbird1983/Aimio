@@ -1,7 +1,7 @@
 //! 远程图片会话（Phase-3 W3）：后台线程经 `aimio-update` 下载到磁盘缓存，
 //! `mpsc` + `ui.waker()` 唤醒重绘；进入可见块触发；会话内失败/下载中各去重一次。
 //!
-//! 网络只在 `aimio-update`；本模块只调度缓存读取与解码消费。
+//! 网络只在 `aimio-update`；本模块只调度缓存读取与解码消费（绘制由基座 `Scene` 统一完成）。
 
 use aimio_i18n::t;
 use std::collections::HashMap;
@@ -12,13 +12,8 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use cpui::Ui;
 
-use crate::preview::document_theme::ReadingStyle;
-use crate::preview::lightbox::Lightbox;
+use crate::preview::md_image::ImageContent;
 use crate::preview::md_image::decode::{self, DecodedImage, ScaleTo};
-use crate::preview::md_image::gif::GifPlayer;
-use crate::preview::md_image::{
-    ImageContent, ImageOptions, display_max_px, draw_content, render_placeholder,
-};
 
 /// 解码位图内存预算（只存显示尺寸后收紧到 16 MiB；单张超预算条目记入 `oversized`）。
 const REMOTE_IMAGE_CACHE_BYTES: usize = 16 * 1024 * 1024;
@@ -48,10 +43,10 @@ struct OversizedEntry {
 enum Entry {
     Pending(Receiver<Result<PathBuf, String>>),
     Ready(ReadyEntry),
-    Failed(String),
+    Failed(#[allow(dead_code)] String),
 }
 
-/// 远程图片会话状态（App 字段，经 `CodeCtx.remote` 传入渲染链）。
+/// 远程图片会话状态（App 字段，由阅读覆盖层传给远程加载状态机）。
 pub(crate) struct RemoteImages {
     entries: HashMap<String, Entry>,
     bytes: usize,
@@ -194,7 +189,7 @@ impl RemoteImages {
     }
 }
 
-/// 远程图片状态（判定与读取分开，统一基座覆盖层与旧预览共用加载状态机）。
+/// 远程图片状态（判定与读取分开，供统一基座覆盖层加载状态机使用）。
 pub(crate) enum RemoteState {
     Ready(ImageContent),
     Pending,
@@ -318,62 +313,6 @@ fn sync(remote: &mut RemoteImages, ui: &mut Ui<'_>, url: &str, max_px: u32, stil
             remote.entries.insert(url.to_owned(), Entry::Failed(reason));
         }
         None => {}
-    }
-}
-
-/// 渲染远程图片：可见块调用触发一次下载；完成唤醒重绘。
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn render(
-    ui: &mut Ui<'_>,
-    url: &str,
-    alt: &str,
-    colors: &ReadingStyle,
-    remote: &mut RemoteImages,
-    options: ImageOptions,
-    lightbox: &mut Lightbox,
-    player: &mut GifPlayer,
-) {
-    let max_px = display_max_px(ui, colors, options);
-    sync(remote, ui, url, max_px, colors.still);
-    if let Some(oversized) = remote.oversized.get(url) {
-        return draw_content(
-            ui,
-            oversized.content.clone(),
-            alt,
-            options,
-            colors,
-            lightbox,
-            player,
-            None,
-        );
-    }
-    match remote.entries.get(url) {
-        Some(Entry::Ready(ready)) => draw_content(
-            ui,
-            ready.content.clone(),
-            alt,
-            options,
-            colors,
-            lightbox,
-            player,
-            None,
-        ),
-        Some(Entry::Failed(reason)) => render_placeholder(
-            ui,
-            colors,
-            alt,
-            url,
-            Some(t!("preview-image-load-failed", reason = reason).to_string()),
-            options.compact,
-        ),
-        _ => render_placeholder(
-            ui,
-            colors,
-            alt,
-            url,
-            Some(t!("preview-image-loading").to_string()),
-            options.compact,
-        ),
     }
 }
 

@@ -172,8 +172,6 @@ impl App {
         self.pumped_window = None;
         // 旧文档的译文行不能留到新文档(译文列表按行渲染)。
         self.translation_rows.clear();
-        self.row_docs.clear();
-        self.translation_window.retain(0);
         self.translation_scroll = 0.;
         self.preview_scroll = 0.;
         self.preview_scroll_reset = true;
@@ -278,7 +276,6 @@ impl App {
         self.visible_blocks = None;
         self.pumped_window = None;
         self.translation_rows.clear();
-        self.row_docs.clear();
         self.stream_drawn = 0;
         self.stream_units.clear();
         self.source_dirty_at = None;

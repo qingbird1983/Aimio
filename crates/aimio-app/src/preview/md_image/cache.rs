@@ -67,7 +67,7 @@ pub(crate) enum CacheLookup {
     Miss,
 }
 
-/// 本地/内嵌图片解码缓存（挂 `CodeCtx.images`；App 与 ThumbStore 各持一份）。
+/// 本地/内嵌图片解码缓存（挂 `App`/`ThumbStore`；基座排版与编辑页各自持有）。
 #[derive(Default)]
 pub(crate) struct ImageCache {
     base: PathBuf,

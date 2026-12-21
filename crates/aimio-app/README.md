@@ -6,8 +6,8 @@ UI 层：cpui 0.4(CPU 渲染、immediate-mode)上的窗口 / 侧栏 / 宫格 / �
 ## 用途
 
 - 组装运行:加载配置(`aimio-config`)与文案(`aimio-i18n`),启动主窗口与事件循环。
-- 文档工作区:打开 / 保存(原文仅由「保存」写回)、侧栏树、大纲、预览渲染、窗口化滚动。
-- 预览渲染:自研 Markdown 渲染子集(排版 / 高亮 / 表格 / 公式 / Mermaid / 图片,含远程图缓存)。
+- 文档工作区:打开 / 保存(原文仅由「保存」写回)、侧栏树、大纲、阅读呈现与统一基座滚动。
+- 阅读/编辑呈现:Markdown 解析/排版/场景在核心 `aimio-markdown`;本层 `md_base/` 只做端口与 cpui 绘制适配、`preview/` 保留主题/字体/图片解码/公式与 Mermaid 引擎/lightbox 等共享支撑(旧预览回退路径已于 Phase-12 M4c-2 删除)。
 - 翻译视图:翻译会话与译文对照展示(翻译逻辑在 `aimio-translate`,本层只做 UI 与会话编排)。
 - 宫格:主页 / 资料库卡片、缩略图预取、转场。
 - 设置:设置页、模型探测、配置写回(`%APPDATA%\Aimio-MD`)。
@@ -30,7 +30,9 @@ cargo run -p aimio-app --example shot -- --page preview --path <文档> --out x.
 | `shell/` | 顶栏、菜单、快捷键、文件对话框、toast |
 | `ui/` | token、通用控件、动效原语 |
 | `workspace/` | 侧栏、文档、正文区、大纲、状态栏 |
-| `preview/` | Markdown 渲染、窗口化、图片、阅读主题 |
+| `preview/` | 共享支撑：阅读主题/排版门面/字体、图片解码与远程加载、公式/Mermaid 引擎适配、脚注索引、高亮与 lightbox（旧渲染外壳已删） |
+| `md_base/` | Phase-12 统一 Markdown 基座门面：`LayoutCache` 端口适配、`PaintBackend`（`CpuiPaint`）绘制与媒体元素、类型重导出 |
+| `richtext/` | 所见即所得编辑页交互覆盖层（排版/几何/场景/标记由核心 `aimio-markdown::edit` 提供） |
 | `editor/` | 选区命令、查找替换 |
 | `translate/` | 翻译会话、视图、导出 |
 | `settings/` | 设置页、探测、配置写回 |

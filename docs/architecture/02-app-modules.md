@@ -101,43 +101,19 @@ crates/aimio-app/src/
 │   │   └── paint.rs · tree.rs  截断文本/折叠箭头原语 · `ui.list`+canvas 行/命中/菜单
 │   ├── document.rs · document_trail.rs · links.rs  文档状态/打开/切换/未保存事务 · 面包屑链（零 UI） · 任务/锚点/相对文档动作
 │   ├── outline.rs · panes.rs · status_bar.rs  目录面板 · 正文区容器 · 阅读状态栏
-├── md_base/                Phase-12 统一 Markdown 基座门面（M2c 后薄适配）：核心负责 RichDoc→Scene/DrawOp/HitRegion/A11yNode 与查询；此处仅 LayoutCache 端口适配（cpui 测量/媒体/文案）、PaintBackend（CpuiPaint：cpui 画布+图片/GIF/SVG 元素）、本地化门面与类型重导出、远程媒体需求从核心排版结果派生；M4b 起编辑页复用 `render_style`/`localizer`/`cpui_font`/`paint_ops`，排版/几何/场景/标记走核心 `aimio_markdown::edit`；阅读/缩略/译文覆盖层消费核心 Scene/query；模式层禁止自算排版
-├── preview/                渲染演化区：块分发 + 各环节（Phase-3 W0 起；Phase-12 逐步迁入 md_base 并退役）
+├── md_base/                Phase-12 统一 Markdown 基座门面（M2c 后薄适配）：核心负责 RichDoc→Scene/DrawOp/HitRegion/A11yNode 与查询；此处仅 LayoutCache 端口适配（cpui 测量/媒体/文案）、PaintBackend（CpuiPaint：cpui 画布+图片/GIF/SVG 元素）、本地化门面与类型重导出、远程媒体需求从核心排版结果派生；M4b 起编辑页复用 `render_style`/`localizer`/`cpui_font`/`paint_ops`，排版/几何/场景/标记走核心 `aimio_markdown::edit`；M4c-2 起阅读/译文/缩略不再有回退分支，覆盖层统一消费核心 Scene/query；模式层禁止自算排版
+├── preview/                共享支撑区（Phase-12 M4c-2 后旧渲染外壳/窗口化/旧表格/旧 HTML/行内富文本已删除）：基座/编辑页/覆盖层共用的主题、字体、图片解码、公式图表引擎与查看器适配
 │   ├── mod.rs
-│   ├── md_view.rs          块分发器 + 通用块布局（段落/标题/引用/链接/脚注/HTML align 传播；W3 拆出 md_list.rs 任务框、W4 拆出 callout.rs Callout）
-│   ├── callout.rs          W4 GitHub Callout 五调（默认/自定义标题 + 子块）
-│   ├── md_extra.rs         通用块辅助：frontmatter/块间距/系统浏览器打开（W4 自 md_view 拆出）
-│   ├── md_window.rs        预览窗口化
-│   ├── md_inline.rs        行内样式 → runs（`==高亮==` / 引用式链接图片 / 脚注上标 / 表格单元格富文本）
-│   ├── inline_text/        自研行内富文本（Q-161 P4）：mod 构建/放置；layout 样式+片段+链接几何；wrap 测量/UAX#14 折行；paint 绘制；state 选区与复制
-│   ├── table.rs            表格环节：自研布局/内容量权重列宽/行间列竖线/富文本单元格；W3 复制 TSV；W4 公式单元格与大表行虚拟化（table_tests.rs 测试拆分）
-│   ├── lightbox.rs         图片 lightbox（W5）：全窗遮罩 / 1x~3x 缩放 / 拖动平移
-│   ├── md_image/           图片环节（W3：SVG 子集 / GIF 首帧 / 远程图片会话；W5 点击开 lightbox）
-│   │   ├── mod.rs          来源分派（data/本地/远程）+ ImageCache + 绘制/占位
-│   │   ├── decode.rs       base64/data URL/魔数分派 + GIF 多帧合成；gif.rs 播放状态（W3 可见播放/暂停/reduce_motion）
-│   │   ├── svg/            SVG 子集：geom/parse/css/style/gradient/marker + canvas 绘制 + tests（W5 圆弧/CSS/use/渐变/marker）
-│   │   └── remote.rs       远程图片会话：后台线程 + mpsc + waker + 失败去重不重试
-│   ├── code.rs             代码环节：标题栏/高亮/行号/复制/折行↔横滚 + 会话状态（W1）
-│   ├── highlight/          自研词法高亮（plinth-syntax Apache-2.0 裁剪适配；lang/ + lexer/，W1）
-│   ├── math/               数学环节（W2 自研 TeX 子集 + KaTeX 字体）
-│   │   ├── mod.rs          块级渲染 + MathCache（源码+样式 LRU）+ 行内分派
-│   │   ├── inline*.rs      W4 行内公式混排/选区：inline.rs 入口、inline_source 原文偏移、inline_layout 折行绘制、inline_select 选区命中
-│   │   ├── paint.rs        MathBox → cpui Painter（文字/矩形/线段路径）
-│   │   ├── tex/            TeX 子集解析（plinth-markdown Apache-2.0 适配；parser/ + table.rs）
-│   │   └── layout/         盒子布局（plinth-typeset Apache-2.0 适配；scripts/accent/support）
+│   ├── body_width.rs       正文列宽四档（像素只在 UI 层；核心 column_width 映射）
+│   ├── document_theme.rs   阅读区配色（DocumentColors/SyntaxColors cpui 适配）+ ReadingStyle 门面；typography.rs 重导出核心 Typography；diagram_theme.rs 图表规格/配色
 │   ├── fonts.rs            随包字体：20 个 KaTeX 字体 → 8 个自定义字体栈（固定顺序）
-│   ├── mermaid/            图表环节：flowchart / sequenceDiagram / pie；W5 增 classDiagram / stateDiagram-v2 / erDiagram
-│   │   ├── mod.rs          渲染入口 + MermaidCache（源码+亮暗+宽度+底色 LRU）
-│   │   ├── parse/          Mermaid 子集解析（plinth-markdown Apache-2.0 适配；flow/sequence/class/state/er）
-│   │   ├── layout.rs       绘制项/文本折行/自适应缩放/分派；graph.rs + class/state/er.rs（W5 三新图与分层布局）
-│   │   ├── flow.rs         flowchart 分层布局与形状/连线/子图
-│   │   ├── sequence.rs     时序图参与者/消息/注释/框
-│   │   ├── pie.rs          饼图扇区与图例
-│   │   └── paint.rs        DiagramLayout → cpui Painter
-│   ├── html/               HTML 环节（旧预览回退）：纯解析/构树/缓存改消费 `aimio-markdown::semantic::html`（`typeset::html` 已删除），此处只留 cpui 渲染与 HTML 表格（build_tests 随核心）
-│   ├── footnote.rs         脚注环节（W4）：编号索引/全部引用块/`↩` 多回链/定义多段列表块级渲染
-│   ├── document_theme.rs   阅读区配色 + 语法色表；typography.rs 单一排版规格表（TYPOGRAPHY / ReadingStyle）；diagram_theme.rs 图表规格/配色
-│   └── body_width.rs       正文列宽四档（像素只在 UI 层）
+│   ├── highlight/          Phase-12 M2a 高亮门面：重导出核心 render::highlight（语言表/词法/Token/行状态），编辑器源码高亮消费
+│   ├── lightbox.rs         图片 lightbox（W5）：全窗遮罩 / 1x~3x 缩放 / 拖动平移（App 根层覆盖）
+│   ├── math/               公式适配：TeX 子集解析 tex/ + 盒子布局 layout/ + paint/ 绘制适配 + MathCache；draw_box 供基座/编辑页公式盒；旧行内混排渲染已删
+│   ├── mermaid/            图表适配：flowchart / sequenceDiagram / pie / classDiagram / stateDiagram-v2 / erDiagram（parse/ + layout/ + paint/）+ MermaidCache；draw_layout_at 供基座绘制
+│   ├── md_image/           图片适配：decode（base64/data URL/魔数/GIF 多帧/缩小）、svg 子集、gif 播放状态、remote 远程会话（mpsc+waker+磁盘缓存）、ImageCache/ImageContent；绘制经核心 Scene + PaintBackend
+│   ├── footnote.rs         脚注索引（编号/定义块/引用块，供阅读与译文跳转；旧定义渲染已迁核心块族）
+│   └── typography.rs       ReadingStyle（cpui 颜色 + 核心 Typography 排版规格）
 ├── editor/                 自研源码编辑器（Phase-9：model/layout/highlight/view）与编辑命令
 │   ├── mod.rs              App 编辑替换统一入口（刷新 dirty）；model_tests.rs 单测
 │   ├── editor_commands.rs · commands.rs  选区命令/包裹链接计划（快捷键门控）与共享编辑命令层（P5：键盘/右键菜单统一门控与执行）
@@ -180,35 +156,23 @@ crates/aimio-app/src/
     └── card/               卡片绘制（mod 卡面与缩略元素层叠 / folder 文件夹卡 / paper 纸堆 / thumb 纸与标题）
 ```
 
-### 替换接缝（自研替换的落点）
+### 替换接缝（Phase-12 M4c-2 收口后）
 
-每个环节 = 一份交换数据 + 一个落点。替换实现时只改「落点」，交换数据另一侧的模块不动。
-
-| 环节 | 交换的数据 | 现状 | 替换落点 | 不动 |
+| 环节 | 交换的数据 | 现状 | 落点 | 不动 |
 |---|---|---|---|---|
-| Markdown 解析 | `aimio_md::Document`（块/行内 + 原文偏移 + 大纲；门面重导出 `aimio-markdown::parse`） | `markdown` crate → 自有 `Node` 映射 | `crates/aimio-markdown/src/parse/` 映射与 `Document` 建模（Phase-12 M1 迁入） | 全部 UI |
+| Markdown 解析 | `aimio_md::Document`（块/行内 + 原文偏移 + 大纲；门面重导出 `aimio-markdown::parse`） | `markdown` crate → 自有 `Node` 映射 | `crates/aimio-markdown/src/parse/` | 全部 UI |
+| 语义/样式/排版/场景 | `RichDoc`/`SemanticDoc`/`RenderStyle`/`LaidDoc`/`Scene`/`HitRegion`/`A11yNode` | `aimio-markdown` 核心单源（L1 `semantic` → L2 `render` → L3 `typeset` → L4 `scene`/`query`；编辑态 `edit`） | 核心各层；app 仅 `md_base` 端口/`CpuiPaint` 适配 | 核心零 cpui/零 app |
 | 翻译源 | `aimio_translate::TranslationProvider` | OpenAI 兼容 / 免费源 / mock | 新 provider 实现 | 翻译会话与视图 |
-| 行内样式 | `Vec<Run>`（文本段 + 样式） | `md_inline`（W4：`==高亮==`/引用/脚注；W5：`render_cell_runs` 表格单元格富文本） | `preview/md_inline.rs` | 块渲染 |
-| 块排版 | `LaidBlock` / `Item`（位置 + 尺寸 + 待绘内容） | **渐进中**：W0 拆分发器 + 环节模块；通用块仍边遍历边绘制，规格表在 `document_theme` | 新增 `preview` 排版模块 | 绘制层 |
-| 表格 | 同上 | `preview/table.rs`（W5 自研：内容量权重列宽、≤5 列铺满/>5 列横滚、行间列竖线、富文本单元格、GFM 对齐） | 换列宽/样式改 `table.rs` 与 `TableSpec` | 其它块 |
-| 代码 | 同上 | `preview/code.rs` + `preview/highlight/`（W1 词法高亮定稿/行号/复制/折行横滚，所有者已验收） | 换高亮改 `highlight/`，换排版改 `code.rs` | 其它块 |
-| 数学 | 同上 | `preview/math/`（W2 自研 TeX 子集 + KaTeX 字体：块级居中/行内自绘混排/失败回退；解析 `tex/`、布局 `layout/`、绘制 `paint.rs`） | 换 TeX 子集改 `tex/`，换排版改 `layout/` | 其它块 |
-| Mermaid | 同上 | `preview/mermaid/`（W3 自研 flowchart/sequence/pie 子集：canvas 自绘、按源码·亮暗·宽度缓存、失败显示原因 + 源码） | 换图类型/语法改 `parse/`，换布局改 `flow/sequence/pie.rs` | 其它块 |
-| HTML | 同上 | `preview/html/`（W4：手写扫描器、白名单块/行内、img/picture 暗色源与 width 边界、align 传播、h1-h6 字号、details 展开、混排流式图片） | 换扫描器/标签改 `parse.rs`/`build.rs`，换绘制改 `mod.rs` | 其它块 |
-| 脚注 | 同上 | `preview/footnote.rs`（W4：`FootnoteIndex` 编号 + 定义行编号/`↩` 回链；引用上标 + 内部 URL 跳转） | 换编号/跳转改 `footnote.rs` + `md_view::LinkClick` | 其它块 |
-| 图片 | 图片状态与尺寸查询 | `preview/md_image/`（W3：SVG 子集/GIF 首帧/远程会话；W5：`draw_content` 点击交 `lightbox`）+ `preview/lightbox.rs`（遮罩/缩放/平移） | 换 SVG 改 `svg/`，换远程改 `aimio-update::remote_image`，换查看器改 `lightbox.rs` | 排版 |
-| 绘制 | cpui 调用 | `preview/*` + `ui/` | 换渲染器时集中改这一层 | 解析与排版 |
+| 阅读/译文/缩略覆盖层 | `md_base::LayoutCache`/`Scene`/`query` + `preview` 共享支撑 | 唯一基座路径（M4c-2 删除回退开关与旧渲染外壳；`reading_base`/`translate_base`/`thumb/base_render` 消费） | 覆盖层只做交互/命中转发/命中区消费 | 核心排版/场景 |
+| 编辑页 | `EditLayout`/`EditEnv`/`Scene` | `richtext/` 只留交互/媒体适配覆盖层（M4b/M4c-1） | `aimio_markdown::edit` + app `richtext/{media,overlay,geometry}` 薄适配 | 编辑真源 `RichDoc` |
+| 公式/Mermaid/图片引擎 | 核心 `MediaProvider` 资产与 `Scene` 资产表 | 引擎/解码仍留 app `preview/{math,mermaid,md_image}` 经端口与 `PaintBackend` 接入（M4c-2 删旧渲染分支） | 换 TeX 改 `math/{tex,layout}`、换图改 `mermaid/{parse,layout}`、换图片编解码改 `md_image` | 核心布局/场景 |
 
 注：
 
-- 现阶段层间接口就是「函数 + 数据结构」，不预造 trait；出现第二个实现（例如表格自研与 cpui 内置并存）再抽接口——与 `TranslationProvider` 同理，有真实替换需求才抽象。
-- Phase-3 W0 已把代码/数学/Mermaid/HTML/脚注立成 `preview/` 下独立环节文件，`md_view` 只保留块分发与通用块布局；Phase-6 W0 排版规格表拆到 `preview/typography.rs`（`ReadingStyle` 携带颜色+按阅读偏好推导的 `Typography`，原文/译文/分栏共用）。
-- Phase-3 W1 代码块增强在 `code.rs` + `highlight/`：词法高亮只保留按行状态机扫描并改写为字节偏移，`HighlightCache`（内容哈希 LRU 上限 64）与折行/复制反馈会话状态挂 `App::code_session`；`CodeCtx` 把会话句柄沿 `md_view` 递归透传；语法色表 `SyntaxColors` 归 `document_theme`。
-- Phase-3 W2 公式在 `math/` + `fonts.rs`：解析/布局适配 plinth（Apache-2.0 声明保留），输出 cpui `canvas` 绘制项（文字/矩形/线段）；块级居中、行内段落由 `math/inline.rs` 自绘混排（不撑行高、失败回退原文）；`MathCache`（源码+显示模式+字号+颜色，上限 128，失败也缓存）挂 `App::math_cache`，经 `CodeCtx.math` 透传；`MathSpec` 进 `TYPOGRAPHY`；20 个 KaTeX 字体注册成 8 个固定顺序的 `FontKind::Custom(0..7)` 栈（`preview/fonts.rs` 常量）。
-- 含行内公式的段落/标题不走 `rich_text`，由 `math/inline.rs` 整段 `canvas` 自绘并保留链接点击；不含公式的段落零回归。
-- Phase-3 W3 图表与图片：Mermaid 解析适配 plinth-markdown（Apache-2.0 声明保留）、布局参考 plinth-typeset `diagram` 自研，`MermaidCache` 按（源码+亮暗+宽度+底色）LRU 64；图片 `md_image/` 含 SVG 子集（渐变近似、`<image>` 忽略、圆弧/`<use>` 占位）与 GIF 首帧；远程下载/缓存只在 `aimio-update::remote_image`，`RemoteImages` 后台线程+`mpsc`+`ui.waker()`。W3 验收修正：`html/` 先行 HTML 白名单图片部分（`img`/`picture` 暗色源、内联混排、流式图片、width）；`BlockWindow` 仅在连续同窗口帧回填测量，目录跳转按实际渲染对齐（P-018）；`diagram_theme` 提供 `DiagramSpec`/`DiagramColors`。
-- Phase-3 W4：HTML align/`h1-h6`/details/width 边界、脚注编号+`↩`+跳转、引用解析、`==高亮==` 落地；拆分 `md_extra.rs`/`math/inline_tests.rs`；详见 [04-w4 设计稿](../design/specs/phase-3/04-w4-html-footnotes-highlight.md)。
-- Phase-3 W5：自研表格 `table.rs`（内容量权重列宽、≤5 列铺满/>5 列横向滚动、行间与列竖线、`table_border` 边线、富文本单元格、表头底色/圆角）+ `lightbox.rs`（点击块级图片开遮罩，Esc/遮罩/按钮关闭，1x~3x 缩放/拖动，`App.lightbox` 根层覆盖且模态门控）；详见 [05-w5 设计稿](../design/specs/phase-3/05-w5-table-lightbox.md)。
+- Phase-12 M4c-2 已删除旧 `preview/{md_view,md_window,md_extra,md_inline,md_list,table,callout,code,html/,inline_text/,link_action.rs}` 与旧 `math/inline*.rs`、旧 `gallery/thumb/render.rs`、`md_base/shadow_tests.rs`、`richtext/tests_baseline.rs`；阅读/译文/缩略图入口无条件走基座，回退开关 `ReadingBase.enabled`/`AIMIO_MD_LEGACY_PREVIEW` 已移除。
+- `preview/` 仅保留共享支撑：`document_theme`/`typography`/`diagram_theme`/`fonts`/`highlight`/`footnote`/`lightbox`/`body_width`/`md_image`/`math`/`mermaid`；主题/字体/映射只做核心真源门面，图片/GIF/SVG 绘制统一经核心 `Scene` 资产 + `md_base::CpuiPaint`。
+- 结构守卫：`crates/aimio-app/tests/structure_guard.rs` 5 条（覆盖层消费核心 `Scene`/`query`/`edit`、旧预览模块与回退符号不得回潮、richtext 不自算排版）；`crates/aimio-markdown/tests/dependency_guard.rs` 7 条（零 UI/禁读 AST/单向分层/`edit` 禁读 `parse` 与下层禁引 `edit`）。
+- 详见 [Phase-12 后端分层设计](../design/specs/phase-12/01-md-backend-layering.md)、[M4c 阶段报告](../design/specs/phase-12/m4c-report.md)、[语法覆盖矩阵](../design/specs/phase-12/02-syntax-coverage-matrix.md)。
 
 ### 动效层（组件化边界）
 
@@ -281,9 +245,10 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
 - **新增 crate（待所有者批准）**：把 `workspace` + `document_trail` + `file_ops_fs` 提升为
   `aimio-workspace` 类 crate，属架构级变更（新依赖面 / 跨阶段影响），需 Phase 轨 + ADR；
   触发条件：出现第二个入口或复用方、或需要独立发布/独立测试隔离。批准前不做。
-- **排版中间层缺失**：`md_view` 遍历 `Node` 直接绘制，表格/代码/公式混在分发分支；自研任一环节前
-  先引入 `LaidBlock` / `Item` 排版中间层（参考 plinth-typeset），属渲染升级阶段（backlog 已登记）。
-  在此之前，自研只能以「替换 `md_view` 里的单个分支」进行，边界不如目标态干净。
+- **排版中间层（Phase-12 M1~M4 已解决）**：唯一排版/场景/查询已迁入核心 `aimio-markdown`
+  （`typeset`/`scene`/`query`，编辑态 `edit`），app `md_base` 仅保留端口/`PaintBackend`/类型重导出；
+  旧 `preview/md_view`/窗口化/旧表格/旧行内富文本与回退开关已于 M4c-2 删除，结构守卫防回潮
+  （详见 [M4c 阶段报告](../design/specs/phase-12/m4c-report.md)）。
 - **第二场景（项目仓库管理，后期规划）**：文件夹卡 = 仓库，点击进入简介 / Git / 代码；完整动效与
   浏览宫格相同，复用卡片、弹簧与 Enter / Exit 转场。业务文件未来可独立成 `repo/` 组（Git 集成先走
   ADR），卡片/动效/转场仍属 `gallery` 组件层。实现前：卡片按钮参数化、转场与「视图键 + 快照来源」解耦。

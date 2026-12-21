@@ -13,9 +13,8 @@ use cpui::accesskit::Role;
 use cpui::{CursorIcon, Key, Rect, Ui};
 
 use crate::preview::lightbox::Lightbox;
-use crate::preview::md_view::{LinkClick, click_link};
 
-use super::{COPY_FEEDBACK, ReadingBase, Selection};
+use super::{COPY_FEEDBACK, LinkClick, ReadingBase, Selection, click_link};
 
 fn cpui_rect(rect: &CoreRect) -> Rect {
     Rect::new(rect.x, rect.y, rect.width, rect.height)

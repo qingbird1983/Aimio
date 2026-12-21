@@ -61,7 +61,7 @@ pub(crate) struct EngineFingerprint {
 
 pub(crate) struct Parsed {
     pub(crate) doc: Document,
-    /// 统一富文档模型（Phase-12 基座排版输入；导入失败为 None，回退旧预览）。
+    /// 统一富文档模型（Phase-12 基座排版输入；导入失败为 None，基座按原文显示）。
     pub(crate) rich: Option<aimio_richtext::RichDoc>,
     pub(crate) units: Vec<TranslationUnit>,
     pub(crate) outline: Vec<aimio_md::Heading>,
@@ -173,13 +173,6 @@ impl App {
         if self.units_generation != generation {
             return;
         }
-        let block_count = parsed.doc.blocks().len();
-        // 换文档:高度表作废;同一文档重解析(编辑):保留前缀(见 `BlockWindow::retain`)。
-        if self.heights_for.as_deref() != self.document_path.as_deref() {
-            self.block_window.retain(0);
-            self.heights_for = self.document_path.clone();
-        }
-        self.block_window.retain(block_count);
         self.units = parsed.units;
         self.outline = parsed.outline;
         self.outline_blocks = parsed.outline_blocks;
@@ -259,8 +252,6 @@ impl App {
         for row in &mut self.translation_rows {
             *row = localize_row(row);
         }
-        self.row_docs = vec![None; self.translation_rows.len()];
-        self.translation_window.retain(self.translation_rows.len());
         self.stream_drawn = 0;
     }
 
@@ -296,9 +287,6 @@ impl App {
         for (index, rendered) in updates {
             if let Some(slot) = self.translation_rows.get_mut(index) {
                 *slot = localize_row(&rendered);
-                if let Some(doc) = self.row_docs.get_mut(index) {
-                    *doc = None;
-                }
             }
         }
     }

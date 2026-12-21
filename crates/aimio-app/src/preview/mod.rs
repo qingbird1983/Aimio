@@ -1,23 +1,14 @@
-//! Markdown 阅读与预览：块级/行内渲染、窗口化、图片、阅读主题与正文列宽。
+//! Markdown 阅读与预览支撑：阅读主题/排版/字体、图片解码与远程加载、公式/图表布局缓存、
+//! 脚注索引、高亮与 lightbox（统一基座 `md_base/` 的共享适配层）。
 
 pub(crate) mod body_width;
-pub(crate) mod callout;
-pub(crate) mod code;
 pub(crate) mod diagram_theme;
 pub(crate) mod document_theme;
 pub(crate) mod fonts;
 pub(crate) mod footnote;
 pub(crate) mod highlight;
-pub(crate) mod html;
-pub(crate) mod inline_text;
 pub(crate) mod lightbox;
 pub(crate) mod math;
-pub(crate) mod md_extra;
 pub(crate) mod md_image;
-pub(crate) mod md_inline;
-pub(crate) mod md_list;
-pub(crate) mod md_view;
-pub(crate) mod md_window;
 pub(crate) mod mermaid;
-pub(crate) mod table;
 pub(crate) mod typography;

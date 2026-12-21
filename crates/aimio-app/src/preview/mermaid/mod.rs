@@ -22,9 +22,8 @@ use aimio_i18n::t;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
-use cpui::{Color, Ui};
+use cpui::Color;
 
-use crate::preview::code;
 use crate::preview::document_theme::ReadingStyle;
 use parse::MermaidError;
 
@@ -40,7 +39,7 @@ struct Entry {
 
 pub(crate) use layout::DiagramLayout;
 
-/// Mermaid 布局缓存（挂在 `App` 上经 `CodeCtx.mermaid` 传递）。
+/// Mermaid 布局缓存（随基座 `LayoutCache` / 编辑页预缓存持有）。
 #[derive(Default)]
 pub(crate) struct MermaidCache {
     entries: Vec<Entry>,
@@ -116,21 +115,6 @@ impl MermaidCache {
     }
 }
 
-/// 编辑页预览用：取图表布局（失败返回 `None`，错误缓存仍生效）。
-#[allow(dead_code)]
-pub(crate) fn layout_preview(
-    cache: &mut MermaidCache,
-    source: &str,
-    colors: &ReadingStyle,
-    available: f32,
-    background: Color,
-    system: &cpui::FontSystem,
-) -> Option<Rc<DiagramLayout>> {
-    cache
-        .layout(source, colors, available, background, system)
-        .ok()
-}
-
 /// 编辑页预览用：把布局画到外部画布的 `(origin_x, origin_y)` 原点。
 pub(crate) fn draw_layout_at(
     painter: &mut cpui::Painter<'_>,
@@ -140,55 +124,6 @@ pub(crate) fn draw_layout_at(
     system: &cpui::FontSystem,
 ) {
     paint::draw_at(painter, layout, origin_x, origin_y, system);
-}
-
-/// 渲染 `mermaid` 代码块：成功为居中 canvas，失败为错误提示 + 源码回退。
-pub(crate) fn render_block(
-    ui: &mut Ui<'_>,
-    source: &str,
-    colors: &ReadingStyle,
-    cache: &mut MermaidCache,
-) {
-    let available = ui.available_width().max(1.0);
-    let background = ui.theme().background;
-    let system = ui.font_system().clone();
-    match cache.layout(source, colors, available, background, &system) {
-        Ok(layout) => {
-            let (width, height) = layout.canvas_size();
-            // aria 文案截断（审计 16 备忘）：辅助文案不需要整段源码每帧拷贝。
-            let label = format!(
-                "mermaid: {}",
-                crate::preview::md_inline::quoted_head(source)
-            );
-            let pad = 18. * colors.typo.body.size / 16.;
-            ui.column()
-                .w_fill()
-                .items_center()
-                .pt(pad)
-                .pb(pad)
-                .children(|ui| {
-                    let canvas = ui.canvas(width, height);
-                    let canvas = if colors.still {
-                        canvas.pointer_events_none()
-                    } else {
-                        canvas
-                    };
-                    canvas
-                        .aria_label(label)
-                        .paint(move |p| paint::draw(p, &layout, &system));
-                });
-        }
-        Err(error) => {
-            let message = error_message(&error);
-            ui.column()
-                .w_fill()
-                .gap(6. * colors.typo.body.size / 16.)
-                .children(|ui| {
-                    ui.text(format!("⚠ {message}")).text_color(colors.caption);
-                    code::render_fallback(ui, source, colors);
-                });
-        }
-    }
 }
 
 pub(crate) fn error_message(error: &MermaidError) -> String {

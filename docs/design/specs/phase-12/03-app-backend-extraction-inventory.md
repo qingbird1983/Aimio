@@ -1,6 +1,6 @@
 # Phase-12 补充调研/设计：app 内可独立后端清单与入口分组
 
-- 状态：已定稿（2026-12-21 M0 评审通过；静态依赖扫描 + 逐文件职责归类）；P0 `aimio-markdown` 骨架 + `parse`/`document`/L1 `semantic`/L2 `render`/L3 `typeset`/L4 `scene`/`query`/M3 图片媒体收口 + M4a 核心编辑显示态 + M4b 编辑页切换核心 `edit` + M4c-1 显示 Markdown 标记开关已落地（见 [01 §10/§11](01-md-backend-layering.md)），M4c-2 旧预览清理与阶段报告、P1~P4 排期待所有者安排
+- 状态：已定稿（2026-12-21 M0 评审通过；静态依赖扫描 + 逐文件职责归类）；P0 `aimio-markdown` 骨架 + `parse`/`document`/L1 `semantic`/L2 `render`/L3 `typeset`/L4 `scene`/`query`/M3 图片媒体收口 + M4a 核心编辑显示态 + M4b 编辑页切换核心 `edit` + M4c-1 显示 Markdown 标记开关 + M4c-2 旧预览清理与守卫固化已落地（见 [01 §10/§11](01-md-backend-layering.md) 与 [M4c 阶段报告](m4c-report.md)），P1~P4 排期待所有者安排
 - 日期：2026-12-21
 - 关联：[ADR-0015](../adr/ADR-0015-independent-markdown-core.md) ·
   [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md) ·
@@ -61,10 +61,9 @@
 | `media` L3 输入 | `preview/md_image/svg/**`（2,450 行纯 SVG 子集）、`decode.rs` 557、`gif.rs` 210、`cache.rs`/`remote.rs` 382（线程/waker/update 耦合）、`md_image/mod.rs`（部分绘制留 app） | 图片分类/尺寸/圆角/状态/占位策略、SVG/GIF/位图解码与资产缓存端口 | `aimio-markdown::media` + app `MediaProvider` 适配；网络仍 `aimio-update` |
 | `typeset` L3 | `preview/math/**` 5,246（TeX 解析/布局为主）、`mermaid/**` 7,460（解析/图布局/路由为主）、`inline_text/wrap.rs` 226（折行）、`table.rs` 546（列宽/表格）、`preview/callout|footnote` 语义/布局、`md_base/**` 7,610 排版内核 | 唯一 `InlineFlow`/`BlockFlow`、公式/图表/表格/代码/列表/callout/图片布局、缓存/窗口化/查询；**M2b/M3 ✅**：唯一图片流/块策略与 `LayoutTable{from_html}`、`FlatInline` 输入、`LaidBlock.media_requests` | `aimio-markdown::typeset`（公式/图表/高亮子模块；旧 `md_base` 拆除） |
 | `scene`/`query`/`ports` | `md_base/{types,paint,query,scroll_clip,inline_spans}` 与 app 覆层职责重组 | 自有几何/颜色/绘制指令、命中/选区/光标/锚点、`TextEngine/MediaProvider/Localizer` 端口 | `aimio-markdown::{scene,query,ports}`（**M2c ✅ 2026-12-21**：`scene::build`/`query/` 已落，`md_base/query.rs`、`reading_base/image_layer.rs`、`item_static.rs` 删除，app `tests/structure_guard.rs` 固化；**M3 ✅**：`Scene.media_requests` 汇总与 app `remote_wanted` 派生） |
-| 重复待退役 | `preview/{md_view,md_window,code,lightbox,...}` 旧渲染外壳、`md_base` 残片 | `richtext/{layout*,paint*,table_layout,boxes,geometry,display*}` 已于 **M4b（2026-12-21）** 删除并迁入核心 `aimio-markdown::edit`（`display`/`layout`/`code`/`items`/`table`/`boxes`/`geometry`/`image`/`scene`）；其余旧预览回退路径待 M4c/W5 删除 | 不复制成新后端；M4c 删旧预览回退与 `md_base` 残片 |
+| 重复待退役（已收口） | `preview/{md_view,md_window,code,lightbox,...}` 旧渲染外壳、`md_base` 残片 | `richtext/{layout*,paint*,table_layout,boxes,geometry,display*}` 已于 **M4b（2026-12-21）** 删除并迁入核心 `aimio-markdown::edit`；**M4c-2（2026-12-21）已删除**旧预览回退（`base_reading.enabled`/`md_view`/`md_window`/`md_extra`/`md_inline`/`md_list`/`table`/`callout`/`code`/`html`/`inline_text`/`math/inline*` 与旧高度表/旧对齐测试），`preview/` 仅留共享支撑（`document_theme`/`typography`/`diagram_theme`/`fonts`/`highlight`/`footnote`/`lightbox`/`body_width`/`md_image`/`math`/`mermaid`）；app `structure_guard` 5 条 + 核心 `dependency_guard` 7 条 | 不复制成新后端；后续仅按 ADR-0016 下沉 P1~P4 其它域 |
 
-> 备注：`preview/math`、`mermaid`、`md_image` 中仍有 cpui 绘制/选择/事件片段，按 M2/M4 拆分：纯解析/布局迁
-> 核心（`render`/`typeset`/`media`），cpui 绘制迁 app 适配器或随旧路径删除；不要整目录原样搬成独立 crate。
+> 备注：`preview/math`、`mermaid`、`md_image` 保留 app 侧引擎/解码适配（TeX 解析/布局、Mermaid 解析/布局、图片解码/SVG/GIF/远程会话），经 `MediaProvider` 端口与核心 `Scene`/`PaintBackend` 资产供基座/编辑页使用；旧渲染分支已于 M4c-2 删除（`draw_box`/`draw_layout_at`/`svg::paint` 等绘制适配点保留），不要整目录原样搬成独立 crate；进一步核心化不在 Phase-12 M4 范围。
 
 ## 3. 其它后端分组清单（全部为纯逻辑下沉目标，按优先级排序）
 

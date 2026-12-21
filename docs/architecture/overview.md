@@ -15,8 +15,8 @@ aimio (exe 薄壳,产物 aimio-md.exe)
                 ├─ aimio-markdown    Markdown 总后端(Phase-12/ADR-0015;零 UI):
                 │    parse (AST/偏移/大纲) · document (富文档/往返/编辑事务)
                 │    · semantic (L1 语义归一/HTML 唯一解析与缓存/投影) · render (L2 规格/调色板/高亮)
-                │    · typeset (L3 唯一行内/块流排版、统一图片流/表格与缓存) · scene/query (L4 场景/
-                │      媒体请求/查询) · ports
+                │    · typeset (L3 唯一行内/块流排版、统一图片流/表格与缓存) · edit (顶层：编辑显示态
+                │      排版/几何/绘制项/场景/显示标记) · scene/query (L4 场景/媒体请求/查询) · ports
                 ├─ aimio-md          迁移期门面 → 重导出 aimio-markdown::parse
                 ├─ aimio-richtext    迁移期门面 → 重导出 aimio-markdown::document
                 ├─ aimio-translate   切分/哈希键/失效计划/缓存/provider/免费源/视图导出(网络)
@@ -27,8 +27,8 @@ xtask ── aimio-md(门面) / aimio-translate(纯逻辑,无 UI)
 ```
 
 红线:cpui 只在 `aimio-app`;网络只在 `aimio-translate` / `aimio-update`;禁 tokio;
-`xtask`/`scripts` 不碰 UI;`aimio-markdown` 零 cpui/零 app,`semantic`~`scene`/`query`/`render`/`typeset` 不直接读 `parse` AST
-(Phase-12 起有核心 `dependency_guard` 与 app `structure_guard` 测试)。
+`xtask`/`scripts` 不碰 UI;`aimio-markdown` 零 cpui/零 app,`semantic`~`scene`/`query`/`render`/`typeset` 不直接读 `parse` AST,
+顶层 `edit` 也禁读 `parse` 且下层不得反向依赖 `edit`(Phase-12 起有核心 `dependency_guard` 7 条与 app `structure_guard` 5 条测试)。
 
 ## GPUI → cpui 关键映射
 
@@ -37,7 +37,7 @@ xtask ── aimio-md(门面) / aimio-translate(纯逻辑,无 UI)
 | `Entity<T>` 状态体 + Render | immediate-mode:`App` struct `&mut self`,每帧重声明 |
 | `cx.spawn` / `Task` 后台 | `std::thread` + `mpsc` + `ui.waker()` 唤醒 |
 | gpui-kit `Editor`(rope+tree-sitter+行号) | M2 先 `textarea`(mono,内置 undo/IME);自定义编辑器为后续阶段 |
-| gpui-kit `TextView`(Markdown 渲染) | 自建 `md_view`:column 块级 + 自研 `inline_text` 行内 + canvas(表格/代码底)+ 虚拟 list |
+| gpui-kit `TextView`(Markdown 渲染) | 核心 `aimio-markdown`（唯一排版/场景/查询；编辑态 `edit`）+ app `md_base` 薄端口/绘制适配 + 阅读/译文/编辑/缩略覆盖层（Phase-12 M0~M4 已收口） |
 | 树 / 虚拟列表 / 分段 / 菜单 / 对话框 / Toast | 自研树 canvas / `list(KeyedList)` / 自研 `ui/segmented` / 自研 `ui/menu_system` / `alert_dialog` / `toast` |
 | actions + `KeyBinding` | `actions!` + `Keymap`(`with_overrides` → 快捷键录制与持久化) |
 | 通知层 notice.rs | `ui.toast`(tone/duration/key 同类替换) |

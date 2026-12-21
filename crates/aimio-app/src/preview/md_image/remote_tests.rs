@@ -19,33 +19,16 @@ fn clear_drops_all_entries() {
     assert!(remote.entries.is_empty(), "session entries must be dropped");
 }
 
-/// Phase-7 A7：缩略静态模式未缓存的远程图直接占位，不起下载线程不联网。
+/// Phase-7 A7：缩略静态模式未缓存的远程图直接失败占位，不起下载线程不联网。
 #[test]
 fn still_frames_show_cached_only_without_starting_downloads() {
     struct Probe {
         remote: RemoteImages,
-        lightbox: Lightbox,
-        player: GifPlayer,
-        colors: ReadingStyle,
         url: String,
     }
     impl cpui::App for Probe {
         fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
-            crate::preview::md_image::remote::render(
-                ui,
-                &self.url,
-                "alt",
-                &self.colors,
-                &mut self.remote,
-                ImageOptions {
-                    max_width: None,
-                    caption: true,
-                    compact: false,
-                    available: None,
-                },
-                &mut self.lightbox,
-                &mut self.player,
-            );
+            let _ = poll(ui, &self.url, 800, true, &mut self.remote);
         }
     }
     let root = std::env::temp_dir().join(format!(
@@ -58,15 +41,12 @@ fn still_frames_show_cached_only_without_starting_downloads() {
     ));
     std::fs::create_dir_all(&root).expect("temp dir");
     let url = "https://example.invalid/never-download.png".to_owned();
-    let mut app = Probe {
-        remote: RemoteImages::default(),
-        lightbox: Lightbox::default(),
-        player: GifPlayer::default(),
-        colors: ReadingStyle::new(false, 16, 1.625),
+    let mut remote = RemoteImages::default();
+    remote.configure(None, Some(root.clone()));
+    let app = Probe {
+        remote,
         url: url.clone(),
     };
-    app.colors.still = true;
-    app.remote.configure(None, Some(root.clone()));
     let mut harness = cpui_test::Harness::with(cpui_test::Setup::new().size(400, 300), app);
     harness.settle();
     assert!(
@@ -139,29 +119,12 @@ fn oversized_image_gets_its_own_slot() {
 fn remote_image_upgrades_when_display_width_grows() {
     struct Probe {
         remote: RemoteImages,
-        lightbox: Lightbox,
-        player: GifPlayer,
-        colors: ReadingStyle,
         url: String,
-        width: f32,
+        width: u32,
     }
     impl cpui::App for Probe {
         fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
-            render(
-                ui,
-                &self.url,
-                "alt",
-                &self.colors,
-                &mut self.remote,
-                ImageOptions {
-                    max_width: Some(self.width),
-                    caption: false,
-                    compact: false,
-                    available: None,
-                },
-                &mut self.lightbox,
-                &mut self.player,
-            );
+            let _ = poll(ui, &self.url, self.width, false, &mut self.remote);
         }
     }
     let root = std::env::temp_dir().join(format!(
@@ -183,11 +146,8 @@ fn remote_image_upgrades_when_display_width_grows() {
 
     let mut probe = Probe {
         remote: RemoteImages::default(),
-        lightbox: Lightbox::default(),
-        player: GifPlayer::default(),
-        colors: ReadingStyle::new(false, 16, 1.625),
         url: url.clone(),
-        width: 60.0,
+        width: 60,
     };
     probe.remote.configure(None, Some(root.clone()));
     let mut harness = cpui_test::Harness::with(cpui_test::Setup::new().size(320, 240), probe);
@@ -203,7 +163,7 @@ fn remote_image_upgrades_when_display_width_grows() {
         Some(Entry::Pending(_)) => panic!("first render pending"),
         None => panic!("first render missing entry"),
     };
-    harness.app.width = 180.0;
+    harness.app.width = 180;
     harness.settle();
     let second = match harness.app.remote.entries.get(&url) {
         Some(Entry::Ready(ready)) => {
@@ -227,29 +187,12 @@ fn remote_image_upgrades_when_display_width_grows() {
 fn two_oversized_remote_images_render_from_memory_across_frames() {
     struct Probe {
         remote: RemoteImages,
-        lightbox: Lightbox,
-        player: GifPlayer,
-        colors: ReadingStyle,
         urls: Vec<String>,
     }
     impl cpui::App for Probe {
         fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
             for url in &self.urls {
-                render(
-                    ui,
-                    url,
-                    "alt",
-                    &self.colors,
-                    &mut self.remote,
-                    ImageOptions {
-                        max_width: None,
-                        caption: false,
-                        compact: false,
-                        available: None,
-                    },
-                    &mut self.lightbox,
-                    &mut self.player,
-                );
+                let _ = poll(ui, url, 100, true, &mut self.remote);
             }
         }
     }
@@ -273,14 +216,10 @@ fn two_oversized_remote_images_render_from_memory_across_frames() {
     }
     let mut probe = Probe {
         remote: RemoteImages::default(),
-        lightbox: Lightbox::default(),
-        player: GifPlayer::default(),
-        colors: ReadingStyle::new(false, 16, 1.625),
         urls: urls.clone(),
     };
     // 解码后 2x1 位图 = 8 字节，预算设 4 使其进入 oversized。
     probe.remote.budget = 4;
-    probe.colors.still = true;
     probe.remote.configure(None, Some(root.clone()));
     let mut harness = cpui_test::Harness::with(cpui_test::Setup::new().size(400, 300), probe);
     harness.settle();

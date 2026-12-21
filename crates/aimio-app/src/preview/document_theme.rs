@@ -1,10 +1,10 @@
 //! 文档区主题适配层（Phase-12 M2a）：调色板/规格单一真源已在 `aimio-markdown::render`；
-//! 本模块把核心自有 Color 映射为 cpui 颜色，供绘制与旧预览/基座调用方使用。
+//! 本模块把核心自有 Color 映射为 cpui 颜色，供基座绘制/编辑页/测试调用方使用。
 
 use cpui::Color;
 
 pub(crate) use crate::preview::diagram_theme::{DiagramColors, DiagramSpec};
-pub(crate) use crate::preview::typography::{CodeSpec, HeadingSpec, ReadingStyle, Typography};
+pub(crate) use crate::preview::typography::{ReadingStyle, Typography};
 pub(crate) use aimio_markdown::document::callout::CalloutKind;
 
 /// 核心自有 Color → cpui Color（分量逐一照搬，不改变数值）。
@@ -100,7 +100,8 @@ impl SyntaxColors {
     }
 }
 
-/// 文档区全部颜色(亮/暗由界面主题决定);`md_view` 的单一取色入口（cpui 适配副本）。
+/// 文档区全部颜色（核心调色板镜像；cpui 适配副本）。
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct DocumentColors {
     pub(crate) is_dark: bool,
@@ -181,7 +182,8 @@ impl DocumentColors {
     }
 }
 
-/// Callout 色调（cpui 适配副本）：卡片底 / 边框 / 图标与标题墨色。
+/// Callout 色调（cpui 适配副本）：卡片底 / 边框 / 图标与标题墨色（当前测试断言消费）。
+#[allow(dead_code)]
 pub(crate) struct CalloutTone {
     pub(crate) fill: Color,
     pub(crate) border: Color,
@@ -189,6 +191,7 @@ pub(crate) struct CalloutTone {
 }
 
 /// 五种语气 × 亮暗（调色板单一真源在 `aimio-markdown::render::colors::callout_tone`）。
+#[allow(dead_code)]
 pub(crate) fn callout_tone(kind: CalloutKind, is_dark: bool) -> CalloutTone {
     let core = aimio_markdown::render::colors::callout_tone(kind, is_dark);
     CalloutTone {

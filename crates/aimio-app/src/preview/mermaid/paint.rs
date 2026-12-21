@@ -16,10 +16,6 @@ fn unit(a: (f32, f32), b: (f32, f32)) -> (f32, (f32, f32)) {
     }
 }
 
-pub(crate) fn draw(painter: &mut Painter<'_>, layout: &DiagramLayout, system: &FontSystem) {
-    draw_at(painter, layout, 0.0, 0.0, system);
-}
-
 pub(crate) fn draw_at(
     painter: &mut Painter<'_>,
     layout: &DiagramLayout,

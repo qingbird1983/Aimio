@@ -170,6 +170,52 @@ fn code_strings(text: &str) -> String {
         .join("\n")
 }
 
+/// M4 编辑层守卫：核心顶层 `edit` 不直接读 `parse` AST（只走 `document`/`semantic` 边界），
+/// 下层（parse/document/semantic/render/typeset/scene/query/ports）不得反向依赖 `edit`。
+#[test]
+fn edit_respects_core_layers_and_lower_layers_never_depend_on_edit() {
+    let root = crate_root().join("src");
+    let mut edit_files = Vec::new();
+    collect_rs(&root.join("edit"), &mut edit_files);
+    for file in edit_files {
+        let text = code_strings(&fs::read_to_string(&file).expect("source"));
+        let rel = file
+            .strip_prefix(crate_root())
+            .expect("relative")
+            .display()
+            .to_string();
+        assert!(
+            !text.contains("crate::parse"),
+            "{rel} reads parse AST (`crate::parse`); edit must consume RichDoc/semantic boundary"
+        );
+    }
+    let mut lower_files = Vec::new();
+    for sub in [
+        "parse", "document", "semantic", "render", "typeset", "scene", "query", "ports.rs",
+    ] {
+        let path = root.join(sub);
+        if path.is_dir() {
+            collect_rs(&path, &mut lower_files);
+        } else {
+            lower_files.push(path);
+        }
+    }
+    for file in lower_files {
+        let text = code_strings(&fs::read_to_string(&file).expect("source"));
+        let rel = file
+            .strip_prefix(crate_root())
+            .expect("relative")
+            .display()
+            .to_string();
+        assert!(
+            !text.contains("crate::edit"),
+            "{rel} depends on upper edit layer (`crate::edit`)"
+        );
+    }
+    let core = self::code_strings(&fs::read_to_string(root.join("lib.rs")).expect("lib.rs"));
+    assert!(core.contains("pub mod edit;"));
+}
+
 #[test]
 fn parse_and_document_respect_layer_direction() {
     let mut parse_files = Vec::new();

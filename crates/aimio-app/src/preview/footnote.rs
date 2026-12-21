@@ -1,21 +1,14 @@
-//! 脚注环节：编号索引、上标编号、定义行（编号 + 内容 + `↩` 回链）。
+//! 脚注环节：编号索引（编号、定义/各次引用所在顶层块）。
 //!
 //! 编号按正文引用首次出现顺序分配；未被引用的定义按定义顺序续号。
 //! 点击跳转走内部链接（`aimio://footnote/def/<number>` /
-//! `aimio://footnote/ref/<number>/<index>`），由 `md_view` 解析成顶层块索引。
-
-use std::path::Path;
+//! `aimio://footnote/ref/<number>/<index>`），由阅读覆盖层解析成顶层块索引。
 
 use aimio_md::{Document, Node, NodeKind};
 
-use crate::preview::code::CodeCtx;
-use crate::preview::document_theme::ReadingStyle;
-use crate::preview::inline_text;
-use crate::preview::md_view::{LinkClick, click_link, render_block};
-
-pub(crate) use aimio_markdown::typeset::footnote::{
-    FOOTNOTE_DEF_PREFIX, FOOTNOTE_REF_PREFIX, superscript,
-};
+#[cfg(test)]
+pub(crate) use aimio_markdown::typeset::footnote::superscript;
+pub(crate) use aimio_markdown::typeset::footnote::{FOOTNOTE_DEF_PREFIX, FOOTNOTE_REF_PREFIX};
 
 struct Entry {
     /// 规范化后的标识符（小写 + 空白折叠）：查询时只 normalize 查询词一次，不再对
@@ -64,7 +57,8 @@ impl FootnoteIndex {
         index
     }
 
-    /// 标识符对应的脚注编号（无定义/未出现均返回 `None`）。
+    /// 标识符对应的脚注编号（无定义/未出现均返回 `None`；测试辅助）。
+    #[cfg(test)]
     pub(crate) fn number(&self, identifier: &str) -> Option<u32> {
         let key = normalize(identifier);
         self.entries
@@ -73,7 +67,8 @@ impl FootnoteIndex {
             .map(|entry| entry.number)
     }
 
-    /// 定义行用：(编号, 引用次数)。
+    /// 定义行用：(编号, 引用次数)（测试辅助）。
+    #[cfg(test)]
     pub(crate) fn definition_info(&self, identifier: &str) -> Option<(u32, usize)> {
         let key = normalize(identifier);
         self.entries
@@ -131,58 +126,6 @@ fn collect_refs(node: &Node, block_index: usize, index: &mut FootnoteIndex) {
     for child in node.children() {
         collect_refs(child, block_index, index);
     }
-}
-
-/// 渲染 `FootnoteDefinition` 块：左侧 36z 标记列（编号 + 每个引用的 `↩` 回链，链接色）
-/// 与正文首行同行（ArcMD 口径），正文各块在其右侧递归渲染。
-pub(crate) fn render_definition(
-    ui: &mut cpui::Ui<'_>,
-    base: &Path,
-    doc: &Document,
-    node: &Node,
-    colors: &ReadingStyle,
-    links: &mut Option<LinkClick>,
-    code: &mut CodeCtx<'_>,
-) {
-    let identifier = match node.kind() {
-        NodeKind::FootnoteDefinition { identifier, .. } => identifier.as_str(),
-        _ => return,
-    };
-    let info = code.footnotes.definition_info(identifier);
-    let z = colors.typo.body.size / 16.;
-    ui.row().w_fill().items_start().children(|ui| {
-        if let Some((number, count)) = info {
-            let element = inline_text::rich_text(ui, |t| {
-                let run = t.text(format!("{number}"));
-                let _ = run.text_color(colors.link);
-                for index in 0..count {
-                    let _ = t.text(" ");
-                    let run = t.link("↩", format!("{FOOTNOTE_REF_PREFIX}{number}/{index}"));
-                    let _ = run.text_color(colors.link);
-                }
-            })
-            .w(36. * z)
-            .line_height(colors.typo.body.line_height)
-            .text_size(12. * z);
-            if !colors.still
-                && let Some(url) = element.selectable().clicked_key()
-            {
-                click_link(&url, links);
-            }
-        }
-        let mut body_style = *colors;
-        if info.is_some() && body_style.content_width > 0.0 {
-            body_style.content_width = (body_style.content_width - 36. * z).max(1.0);
-        }
-        ui.column()
-            .w_fill()
-            .gap(colors.typo.block_gap)
-            .children(|ui| {
-                for child in node.children() {
-                    render_block(ui, base, doc, child, &body_style, 0, links, code);
-                }
-            });
-    });
 }
 
 #[cfg(test)]

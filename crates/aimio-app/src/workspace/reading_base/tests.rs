@@ -1,4 +1,4 @@
-//! W2 双路径截图对比与阅读基座行为回归（内部回退开关驱动）。
+//! 阅读基座行为回归（覆盖层交互 / 选择 / 公式与脚注 / 链接 hover / 图表 / 图片）。
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -7,12 +7,6 @@ use aimio_richtext::BlockKind;
 use cpui::Shortcut;
 use cpui::accesskit::Role;
 use cpui_test::{Harness, Setup};
-
-const CORPUS: &str = "# 标题一\n\n普通段落，包含 **粗体**、*斜体*、~~删除线~~、`行内代码`、==高亮== 与 [链接](https://example.com)。一段足够长的文字用来触发折行并在不同宽度下产生不同的行数，看看两种排版是否一致。\n\n## 二级标题\n\n- 列表项一\n- 列表项二\n  - 嵌套项甲\n  - 嵌套项乙\n- [ ] 未完成任务\n- [x] 已完成任务\n\n1. 有序一\n2. 有序二\n\n> 引用段落第一行\n>\n> 引用段落第二段\n\n---\n\n| 列一 | 列二 | 列三 |\n| --- | :---: | ---: |\n| 甲 | 乙乙 | 丙丙丙 |\n| 短 | 稍长的单元格内容 | 尾部 |\n\n```rust\nfn main() {\n    let value = 42;\n    println!(\"value = {value}\");\n}\n```\n\n脚注引用[^a]。\n\n[^a]: 脚注一正文。\n\n<div align=\"center\">居中的 HTML 文本</div>\n\n<table><tr><th>甲</th><th>乙</th></tr><tr><td>一</td><td>二</td></tr></table>\n";
-
-const COMPLEX: &str = "---\ntitle: Demo\nauthor: Aimio\n---\n\n> [!NOTE] 提示标题\n> 提示块正文第一段。\n>\n> 提示块正文第二段。\n\n脚注引用[^a]与第二个[^b]。\n\n[^a]: 脚注一正文。\n[^b]: 脚注二正文，带 `code`。\n\n行内公式 $a^2 + b^2 = c^2$ 在段落中。\n\n$$\nE = mc^2\n$$\n\n<div align=\"center\">居中的 HTML 文本</div>\n\n<table><tr><th>甲</th><th>乙</th></tr><tr><td>一</td><td>二</td></tr></table>\n\n引用式链接 [docs][d] 与图略。\n\n[d]: https://example.com/docs\n";
-
-const EXTRA: &str = "# Extra\n\n键帽 <kbd>Ctrl</kbd> 与下标 H<sub>2</sub>O 与上标 x<sup>2</sup> 在段落中，后面跟着长文字确保折行行为与预览一致需要足够长才能跨越多行显示。\n\n再次引用[^a]以及未定义引用[^missing]。\n\n> [!WARNING]\n> Callout 内嵌列表：\n>\n> - 项一\n> - 项二\n>\n> 以及后续段落。\n\n> 外层引用\n>\n> > 内层引用\n>\n> 外层尾段\n\n- 任务一 [ ]\n- 任务二 [x]\n- 嵌套\n  - 深层项\n\n```python\ndef add(a, b):\n    return a + b\n\nprint(add(1, 2))\n```\n\n```mermaid\ngraph TD\nA-->B\nB-->C\n```\n\n| 左 | 中 | 右 |\n|:---|:---:|---:|\n| 甲<br>乙 | `code` | [link](https://example.com) |\n\n<div align=\"center\">\n\n居中段落一\n\n</div>\n\n左对齐段落。\n\n[^a]: 脚注一正文。\n";
 
 const IMAGE: &str =
     "![图标描述](brand.png \"标题\")\n\n行内图片 ![x](brand.png) 结尾。\n\n![无题注](brand.png)\n";
@@ -59,130 +53,6 @@ fn wait_loaded(harness: &mut Harness<crate::app::App>) {
         std::thread::sleep(Duration::from_millis(2));
     }
     harness.settle();
-}
-
-fn render_shot(
-    tag: &str,
-    markdown: &str,
-    width: u32,
-    height: u32,
-    dark: bool,
-    base: bool,
-) -> (Vec<u32>, u32, u32) {
-    let (root, path) = write_doc(tag, markdown);
-    let setup = Setup::new()
-        .size(width, height)
-        .theme(crate::theme(dark))
-        .fonts(crate::preview::fonts::document_fonts());
-    let mut harness = Harness::with(
-        setup,
-        crate::boot::offscreen("preview", Some(path), None, dark),
-    );
-    harness.app.config_file = None;
-    harness.app.base_reading.enabled = base;
-    // 构造时默认基座路径已渲染过一帧：切旧路径时先重画，保证后续帧与无障碍树同源。
-    harness.frame();
-    wait_loaded(&mut harness);
-    for _ in 0..40 {
-        harness.advance(Duration::from_millis(16));
-    }
-    let snapshot = harness.snapshot();
-    let out = (snapshot.pixels.clone(), snapshot.width, snapshot.height);
-    let _ = std::fs::remove_dir_all(&root);
-    out
-}
-
-fn channel_diff(a: u32, b: u32) -> u8 {
-    (a >> 16 & 0xff)
-        .abs_diff(b >> 16 & 0xff)
-        .max((a >> 8 & 0xff).abs_diff(b >> 8 & 0xff))
-        .max((a & 0xff).abs_diff(b & 0xff)) as u8
-}
-
-/// 可见差异（任一通道差 > 8）：返回总数、首个坐标与逐行计数。
-fn visible_diff_stats(
-    a: &[u32],
-    b: &[u32],
-    width: usize,
-) -> (usize, Option<(usize, usize)>, Vec<usize>) {
-    let mut count = 0usize;
-    let mut first = None;
-    let mut rows = vec![0usize; a.len() / width.max(1)];
-    for (index, (pa, pb)) in a.iter().zip(b.iter()).enumerate() {
-        if channel_diff(*pa, *pb) > 8 {
-            count += 1;
-            if first.is_none() {
-                first = Some((index % width, index / width));
-            }
-            rows[index / width] += 1;
-        }
-    }
-    (count, first, rows)
-}
-
-/// 双路径截图门禁：四套语料 × 亮暗与旧预览逐像素对比。
-///
-/// 已知边界（≤10 个可见差异像素/图）：深色表格外框圆角与 callout 圆角的边框抗锯齿。
-#[test]
-fn base_matches_legacy_reading_screenshots() {
-    let cases = [
-        ("core", CORPUS),
-        ("complex", COMPLEX),
-        ("extra", EXTRA),
-        ("image", IMAGE),
-    ];
-    for (case, markdown) in cases {
-        for (name, dark) in [
-            (format!("{case}-light"), false),
-            (format!("{case}-dark"), true),
-        ] {
-            let (base, bw, bh) = render_shot(&name, markdown, 1000, 900, dark, true);
-            let (old, ow, oh) = render_shot(&name, markdown, 1000, 900, dark, false);
-            assert_eq!((bw, bh), (ow, oh));
-            let (count, first, rows) = visible_diff_stats(&base, &old, bw as usize);
-            let bands: Vec<(usize, usize)> = rows
-                .iter()
-                .enumerate()
-                .filter(|(_, n)| **n > 0)
-                .map(|(y, n)| (y, *n))
-                .collect();
-            assert!(
-                count <= 10,
-                "{name}: visible(>8)={count} first={first:?} rows={bands:?}"
-            );
-        }
-    }
-}
-
-/// 徽标行回归：`<div align="center">` 内的连续 Markdown 链接包图片（`[![..](img)](url)`）
-/// 必须按旧预览的流式行排布（横向换行、居中），不能逐张竖排。
-#[test]
-fn base_badge_rows_flow_like_legacy() {
-    let markdown = "# 徽标\n\n<div align=\"center\">\n\n[![Stars](brand.png)](https://example.com)\n[![Forks](brand.png)](https://example.com)\n[![Issues](brand.png)](https://example.com)\n[![License](brand.png)](https://example.com)\n\n</div>\n\n<a href=\"https://example.com\"><img src=\"brand.png\" alt=\"HTML A\"></a>\n<img src=\"brand.png\" alt=\"HTML B\">\n<a href=\"https://example.com\"><img src=\"brand.png\" alt=\"HTML C\"></a>\n\n<br>\n\n<a href=\"https://example.com\"><img src=\"brand.png\" alt=\"下载甲\"></a>\n<a href=\"https://example.com\"><img src=\"brand.png\" alt=\"下载乙\"></a>\n\n正文段。\n";
-    for (name, dark) in [("light", false), ("dark", true)] {
-        let tag = format!("badge-{name}");
-        let (base, bw, bh) = render_shot(&tag, markdown, 1000, 1100, dark, true);
-        let (old, ow, oh) = render_shot(&tag, markdown, 1000, 1100, dark, false);
-        assert_eq!((bw, bh), (ow, oh));
-        let (count, first, rows) = visible_diff_stats(&base, &old, bw as usize);
-        let bands: Vec<(usize, usize, usize, usize)> = rows
-            .iter()
-            .enumerate()
-            .filter(|(_, n)| **n > 5)
-            .map(|(y, n)| {
-                let xs: Vec<usize> = (0..bw as usize)
-                    .filter(|&x| {
-                        channel_diff(base[y * bw as usize + x], old[y * bw as usize + x]) > 8
-                    })
-                    .collect();
-                (y, *n, xs[0], *xs.last().unwrap())
-            })
-            .collect();
-        assert!(
-            count <= 10,
-            "{name}: badge flow diff = {count} first={first:?} bands={bands:?}"
-        );
-    }
 }
 
 #[test]

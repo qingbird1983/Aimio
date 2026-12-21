@@ -16,9 +16,11 @@ use crate::preview::document_theme::ReadingStyle;
 use crate::preview::footnote::FootnoteIndex;
 use crate::preview::lightbox::Lightbox;
 use crate::preview::md_image::gif::GifPlayer;
-use crate::preview::md_view::{LinkClick, OutlineMap};
 
-const COPY_FEEDBACK: Duration = Duration::from_millis(1500);
+mod action;
+pub(crate) use action::{LinkClick, OutlineMap, click_link};
+
+pub(crate) const COPY_FEEDBACK: Duration = Duration::from_millis(1500);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Selection {
@@ -27,9 +29,8 @@ struct Selection {
 }
 
 /// 阅读基座状态（挂在 `App.base_reading`；不含第二套高度表）。
+#[derive(Default)]
 pub(crate) struct ReadingBase {
-    /// 内部回退开关（开发/测试用，不进用户配置）：false = 旧预览渲染。
-    pub(crate) enabled: bool,
     cache: md_base::LayoutCache,
     /// 持久交互态：代码不折行 / frontmatter 展开 / 复制反馈 / 悬停块 / 选择。
     unwrapped: HashSet<BlockId>,
@@ -49,27 +50,6 @@ pub(crate) struct ReadingBase {
     action_hover: Option<(BlockId, md_base::ActionKind)>,
     /// 换文档后把代理滚动容器归零一次。
     scroll_reset: bool,
-}
-
-impl Default for ReadingBase {
-    fn default() -> Self {
-        Self {
-            enabled: std::env::var_os("AIMIO_MD_LEGACY_PREVIEW").is_none(),
-            cache: md_base::LayoutCache::default(),
-            unwrapped: HashSet::new(),
-            frontmatter_open: HashSet::new(),
-            copied: HashMap::new(),
-            hover: None,
-            selection: None,
-            dragging: false,
-            last_layout: None,
-            last_origin: None,
-            remote_watch: HashMap::new(),
-            scroll_x: HashMap::new(),
-            action_hover: None,
-            scroll_reset: false,
-        }
-    }
 }
 
 impl ReadingBase {
@@ -110,7 +90,7 @@ mod overlay;
 #[cfg(test)]
 mod tests;
 
-/// 阅读页基座渲染入口（在滚动内容列内调用）；返回与旧预览同形的 `OutlineMap`。
+/// 阅读页基座渲染入口（在滚动内容列内调用）；返回 `OutlineMap`（大纲/脚注跳转与链接动作）。
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn render_document(
     ui: &mut Ui<'_>,

@@ -184,7 +184,6 @@ impl cpui::App for FadeProbe {
         let params = ThumbParams {
             style: crate::preview::document_theme::ReadingStyle::new(false, 16, 1.625),
             column: 820.,
-            base_enabled: true,
         };
         let now = ui.elapsed();
         let area = Rect::new(10., 10., 200., 240.);
@@ -263,101 +262,6 @@ fn ready_thumbnail_fades_in_over_reveal_window_and_respects_reduce_motion() {
         "reduce_motion shows the ready thumbnail immediately"
     );
     std::fs::remove_dir_all(&root).ok();
-}
-
-struct ShotProbe {
-    store: ThumbStore,
-    path: PathBuf,
-    style: crate::preview::document_theme::ReadingStyle,
-    base_enabled: bool,
-}
-
-impl cpui::App for ShotProbe {
-    fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
-        let params = ThumbParams {
-            style: self.style,
-            column: 820.,
-            base_enabled: self.base_enabled,
-        };
-        let now = ui.elapsed();
-        let bg = ui.theme().background;
-        ui.column().w_fill().h_fill().bg(bg).children(|ui| {
-            let _ = self.store.render(
-                ui,
-                &self.path,
-                Rect::new(20., 20., 320., 300.),
-                &params,
-                now,
-                false,
-            );
-        });
-    }
-}
-
-fn thumb_shot(markdown: &str, dark: bool, base_enabled: bool) -> Vec<u32> {
-    let root = temp_root(if base_enabled {
-        "shot-base"
-    } else {
-        "shot-legacy"
-    });
-    let path = root.join("doc.md");
-    std::fs::write(&path, markdown).expect("write");
-    if markdown.contains("brand.png") {
-        let source =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/brand/aimio-md.png");
-        std::fs::copy(source, root.join("brand.png")).expect("asset");
-    }
-    let modified = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
-    let mut store = ThumbStore::default();
-    store.insert_prefetched(
-        path.clone(),
-        modified,
-        parse_document(&path),
-        Duration::ZERO,
-    );
-    let setup = cpui_test::Setup::new()
-        .size(360, 340)
-        .theme(crate::theme(dark))
-        .fonts(crate::preview::fonts::document_fonts());
-    let mut harness = cpui_test::Harness::with(
-        setup,
-        ShotProbe {
-            store,
-            path,
-            style: crate::preview::document_theme::ReadingStyle::new(dark, 16, 1.625),
-            base_enabled,
-        },
-    );
-    harness.settle();
-    let pixels = harness.snapshot().pixels.clone();
-    let _ = std::fs::remove_dir_all(&root);
-    pixels
-}
-
-fn visible_diff(a: &[u32], b: &[u32]) -> usize {
-    a.iter()
-        .zip(b)
-        .filter(|(pa, pb)| {
-            ((**pa >> 16 & 0xff) as u8)
-                .abs_diff((**pb >> 16 & 0xff) as u8)
-                .max(((**pa >> 8 & 0xff) as u8).abs_diff((**pb >> 8 & 0xff) as u8))
-                .max(((**pa & 0xff) as u8).abs_diff((**pb & 0xff) as u8))
-                > 8
-        })
-        .count()
-}
-
-#[test]
-fn base_thumbnail_matches_legacy_screenshot() {
-    let markdown = "---\ntitle: Demo\n---\n\n# 文件名标题\n\n## 小节\n\n一段足够长的正文，用来触发缩略区内的折行并覆盖多个块：**粗体**、*斜体*、`行内代码`、[链接](https://example.com) 与 ==高亮==。\n\n![图标描述](brand.png)\n\n- 列表项一\n- 列表项二\n  - 嵌套项\n\n> 引用段落\n\n| 甲 | 乙 | 丙 |\n|---|---|---|\n| 一 | 二 | 三 |\n| 四 | 五 | 六 |\n\n```rust\nfn main() {\n    let value = 42;\n    println!(\"value = {value}\");\n}\n```\n\n行内公式 $a^2 + b^2 = c^2$ 在段落中。\n\n$$\nE = mc^2\n$$\n";
-    for (name, dark) in [("light", false), ("dark", true)] {
-        let base = thumb_shot(markdown, dark, true);
-        let legacy = thumb_shot(markdown, dark, false);
-        let diff = visible_diff(&base, &legacy);
-        // 已知边界（W2 代码卡阴影）：cpui Painter 无阴影接口，缩略比例下阴影集中在卡片
-        // 上下缘超出 8 通道阈值；其余区域（文字/表格/列表/图片/公式）必须零差异。
-        assert!(diff <= 2000, "{name}: visible thumbnail diff = {diff}");
-    }
 }
 
 /// 缩略内位图（HTML img / Markdown 图片）不得拦截卡片点击：点图片区域仍打开文档。

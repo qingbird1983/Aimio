@@ -1,6 +1,6 @@
 # Phase 12：统一 Markdown 排版基座
 
-- 状态：定稿（2026-12-20 所有者评审后确认「开始实现」；设计稿 §9 四项按推荐口径确认）；2026-12-21 所有者确认架构收口方向：Markdown 后端核心独立为总分组/总后端 crate `aimio-markdown`（内含 `parse`/`document` 等类）+ 分层分类覆盖，先立设计（[ADR-0015](../adr/ADR-0015-independent-markdown-core.md) / [后端分层](../specs/phase-12/01-md-backend-layering.md) / [覆盖矩阵](../specs/phase-12/02-syntax-coverage-matrix.md) / [app 可独立后端清单](../specs/phase-12/03-app-backend-extraction-inventory.md)），评审后按 M1~M4 迁移，再进 W4/W5
+- 状态：已完成核心（2026-12-20 评审确认开始实现；§9 四项按推荐口径确认）；2026-12-21 架构收口为独立核心 crate `aimio-markdown` + 分层/分类覆盖，且 **M0~M4 已全部落地**（含 M4b 编辑页切核心、M4c-1 显示标记开关、M4c-2 旧预览清理与守卫固化；见 [M4c 阶段报告](../specs/phase-12/m4c-report.md)）；待所有者实机验收与后续 P1~P4 后端域排期
 - 日期：2026-12-20（2026-12-21 架构修订）
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1 ·
   [ADR-0014](../adr/ADR-0014-unified-markdown-base.md)（部分被取代） ·

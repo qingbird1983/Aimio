@@ -1,5 +1,5 @@
 //! 译文视图统一基座路径（Phase-12 W3）：逐行 `RichDoc → LaidDoc` + 阅读覆盖层，
-//! 行高来自基座排版（取代旧 `RowWindow` 估算高度表）。
+//! 行高来自基座排版。
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -11,11 +11,10 @@ use crate::app::App;
 use crate::md_base::{self, DisplayKey, DisplayOptions};
 use crate::preview::document_theme::ReadingStyle;
 use crate::preview::footnote::FootnoteIndex;
-use crate::preview::md_view::LinkClick;
-use crate::workspace::reading_base::{ReadingBase, render_document};
+use crate::workspace::reading_base::{LinkClick, ReadingBase, render_document};
 use crate::workspace::reading_geometry::ReadingGeometry;
 
-/// 与旧 `RowWindow` 相同的上下预渲染余量（逻辑像素）。
+/// 上下预渲染余量（逻辑像素）。
 const OVERSCAN: f32 = 800.0;
 
 #[derive(Clone, PartialEq)]
@@ -204,7 +203,7 @@ pub(crate) fn render(
         ));
     }
 
-    let mut code_session = std::mem::take(&mut app.code_session);
+    let mut gifs = std::mem::take(&mut app.gifs);
     let mut remote_images = std::mem::take(&mut app.remote_images);
     let mut lightbox = std::mem::take(&mut app.lightbox);
     remote_images.configure(
@@ -252,7 +251,7 @@ pub(crate) fn render(
                                                 &row.footnotes,
                                                 &mut remote_images,
                                                 &mut lightbox,
-                                                &mut code_session.gifs,
+                                                &mut gifs,
                                             );
                                             if let Some(click) = map.link_action {
                                                 match click {
@@ -284,7 +283,7 @@ pub(crate) fn render(
             });
         })
         .1;
-    app.code_session = code_session;
+    app.gifs = gifs;
     app.remote_images = remote_images;
     app.lightbox = lightbox;
     view.scroll_view = ui
@@ -369,62 +368,6 @@ mod tests {
 
     use cpui_test::{Harness, Setup};
 
-    fn translate_shot(
-        markdown: &str,
-        dark: bool,
-        base: bool,
-        side_by_side: bool,
-    ) -> (Vec<u32>, u32, u32) {
-        let root = std::env::temp_dir().join(format!("aimio-w3-translate-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let path = root.join("doc.md");
-        std::fs::write(&path, markdown).unwrap();
-        if let Some(dir) = aimio_config::cache_dir() {
-            let _ = std::fs::remove_file(aimio_translate::cache_path(&dir, &path));
-        }
-        let setup = Setup::new()
-            .size(1000, 720)
-            .theme(crate::theme(dark))
-            .fonts(crate::preview::fonts::document_fonts());
-        let mut harness = Harness::with(
-            setup,
-            crate::boot::offscreen("document+translate-run", Some(path), None, dark),
-        );
-        harness.app.config_file = None;
-        harness.app.base_reading.enabled = base;
-        let deadline = Instant::now() + Duration::from_secs(20);
-        loop {
-            harness.frame();
-            let rendered: String = harness.app.translation_rows.join("\n");
-            if harness.app.translation_on
-                && !harness.app.running
-                && rendered.contains("【译文】尾段标记")
-            {
-                break;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "translation did not finish in time"
-            );
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        for _ in 0..20 {
-            harness.advance(Duration::from_millis(16));
-        }
-        if side_by_side {
-            harness.app.translation_side_by_side = true;
-            harness.app.rebuild_translation_rows();
-            for _ in 0..4 {
-                harness.advance(Duration::from_millis(16));
-            }
-        }
-        let snap = harness.snapshot();
-        let out = (snap.pixels.clone(), snap.width, snap.height);
-        let _ = std::fs::remove_dir_all(&root);
-        out
-    }
-
     /// 译文行「翻译此段」链接走基座覆盖层：点击后只译该段并回填；原文不变（A6/A12）。
     #[test]
     fn base_translation_this_paragraph_link_starts_translation() {
@@ -493,36 +436,5 @@ mod tests {
         assert_eq!(harness.app.source, source_before);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), markdown);
         let _ = std::fs::remove_dir_all(&root);
-    }
-
-    fn channel_diff(a: u32, b: u32) -> u8 {
-        (a >> 16 & 0xff)
-            .abs_diff(b >> 16 & 0xff)
-            .max((a >> 8 & 0xff).abs_diff(b >> 8 & 0xff))
-            .max((a & 0xff).abs_diff(b & 0xff)) as u8
-    }
-
-    #[test]
-    fn base_translation_matches_legacy_screenshots() {
-        let markdown = "# 标题\n\n第一段正文，包含 **粗体**、`行内代码` 与 [链接](https://example.com)。\n\n- 列表一\n- 列表二\n\n| 甲 | 乙 |\n|---|---|\n| 一 | 二 |\n\n```rust\nfn main() {\n    let value = 42;\n}\n```\n\n> [!NOTE] 提示\n> 提示正文。\n\n段落里的行内公式 $a^2 + b^2$ 在中间。\n\n尾段标记。\n";
-        for (mode_name, side_by_side) in [("only", false), ("both", true)] {
-            for (theme_name, dark) in [("light", false), ("dark", true)] {
-                let (base, bw, bh) = translate_shot(markdown, dark, true, side_by_side);
-                let (legacy, ow, oh) = translate_shot(markdown, dark, false, side_by_side);
-                assert_eq!((bw, bh), (ow, oh));
-                let diff = base
-                    .iter()
-                    .zip(&legacy)
-                    .filter(|(pa, pb)| channel_diff(**pa, **pb) > 8)
-                    .count();
-                eprintln!("{mode_name}-{theme_name}: visible diff = {diff}");
-                // 已知边界：代码卡阴影（cpui Painter 无阴影接口）与表格水平细线在分数行高下
-                // 的 1px 抗锯齿强度差（通道差 ≤15）；其余必须为零差异。
-                assert!(
-                    diff <= 2000,
-                    "{mode_name}-{theme_name}: visible diff = {diff}"
-                );
-            }
-        }
     }
 }

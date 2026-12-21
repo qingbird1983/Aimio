@@ -11,8 +11,6 @@ pub(crate) struct ThumbParams {
     pub(crate) style: ReadingStyle,
     /// 当前正文列宽（全宽档按标准 820；`body_width::column_width`）。
     pub(crate) column: f32,
-    /// 内部回退开关（Phase-12 W3）：false = 旧预览缩略渲染；W5 删除。
-    pub(crate) base_enabled: bool,
 }
 
 impl ThumbParams {
@@ -66,7 +64,6 @@ mod tests {
         let params = ThumbParams {
             style,
             column: 820.,
-            base_enabled: true,
         };
         let area = Rect::new(0., 0., 868., 240.);
         let scale = params.at(area);

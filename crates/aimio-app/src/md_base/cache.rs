@@ -105,7 +105,7 @@ fn image_asset(content: Rc<ImageContent>) -> ImageAsset {
 
 impl MediaProvider for Host<'_> {
     fn load_image(&self, request: &ImageRequest<'_>) -> Option<ImageAsset> {
-        use crate::preview::md_inline::resolve_image;
+        use aimio_markdown::typeset::image::resolve_image;
         let url = request.url.trim();
         if url.is_empty() {
             return None;
@@ -148,7 +148,7 @@ impl MediaProvider for Host<'_> {
     }
 
     fn image_error(&self, request: &ImageRequest<'_>) -> Option<String> {
-        use crate::preview::md_inline::resolve_image;
+        use aimio_markdown::typeset::image::resolve_image;
         let url = request.url.trim();
         if url.starts_with("http://") || url.starts_with("https://") {
             return None;

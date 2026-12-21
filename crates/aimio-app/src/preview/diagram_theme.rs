@@ -1,5 +1,5 @@
 //! 图表主题适配层（Phase-12 M2a）：规格/调色板单一真源在 `aimio-markdown::render::diagram`，
-//! 本模块把核心自有 Color 映射为 cpui 颜色，供绘制与旧预览调用方使用。
+//! 本模块把核心自有 Color 映射为 cpui 颜色，供基座绘制/测试调用方使用。
 
 use cpui::Color;
 

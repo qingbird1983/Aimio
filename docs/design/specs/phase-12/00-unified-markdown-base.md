@@ -1,6 +1,6 @@
 # Phase-12 设计稿：统一 Markdown 排版基座
 
-- 状态：定稿（2026-12-20 所有者评审后确认「开始实现」；§9 四项按推荐口径确认，见 [Phase-12 合同](../../plans/phase-12-unified-markdown-base.md)；2026-12-21 架构修订：后端核心独立成 crate 并按分层/分类覆盖，见 [ADR-0015](../../adr/ADR-0015-independent-markdown-core.md)）
+- 状态：已定稿实现（2026-12-20 评审；§9 四项按推荐口径确认；2026-12-21 架构修订为独立核心 `aimio-markdown` + 分层/分类覆盖）；**实现进度（2026-12-21）**：M0~M4（含 W5 旧预览清理）已全部完成，见 [01 后端分层](01-md-backend-layering.md) §11 与 [M4c 阶段报告](m4c-report.md)；下文保留原设计口径，旧 `preview` 模块/回退开关已在 M4c-2 删除
 - 日期：2026-12-20（2026-12-21 架构修订）
 - 关联：[Phase-12 合同](../../plans/phase-12-unified-markdown-base.md) ·
   [ADR-0014](../../adr/ADR-0014-unified-markdown-base.md)（部分被 ADR-0015 取代） ·

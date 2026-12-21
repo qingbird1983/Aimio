@@ -2,8 +2,9 @@
 //!
 //! 边界：缩略专用的一切都在本模块——缩放比例（[`scale`]）、状态/缓存/独立会话
 //! （[`state`]）、固定骨架占位（[`skeleton`]）、当前目录按需加载（[`prefetch`]）、
-//! 静态呈现（[`render`]）、占位卡。正文排版渲染能力（`preview::md_view` 等）只作为
-//! 被调用的渲染器，不持有缩略状态、不做缩略缓存，仅接收本模块传入的 `ReadingStyle`。
+//! 静态呈现（`base_render`）、占位卡。正文排版渲染能力（基座 `LayoutCache`/`Scene` +
+//! `PaintBackend`）只作为被调用的渲染器，不持有缩略状态、不做缩略缓存，仅接收本模块传入的
+//! `ReadingStyle`。
 //!
 //! Q-158 起缓存挂 `App.gallery_thumbs`（与转场快照共享同一 `Rc<RefCell<ThumbStore>>`），
 //! 只保存当前激活宫格目录视图所需文档；切目录/离开宫格即原地清空全部缓存并取消在途任务；
@@ -11,7 +12,6 @@
 
 pub(crate) mod base_render;
 pub(crate) mod prefetch;
-pub(crate) mod render;
 pub(crate) mod scale;
 pub(crate) mod skeleton;
 pub(crate) mod state;

@@ -118,8 +118,6 @@ pub(crate) struct App {
     pub(crate) footnote_index: std::rc::Rc<crate::preview::footnote::FootnoteIndex>,
     /// 每个顶层块的译文行(对照/仅译文视图;缓存或单元变化时重建)。
     pub(crate) translation_rows: Vec<String>,
-    /// 与 `translation_rows` 平行的解析缓存;行内容变化时置 None，渲染时补解析。
-    pub(crate) row_docs: Vec<Option<aimio_md::Document>>,
     /// 译文呈现方式:替换(仅译文)或上下对照(与配置 default_translation 对应,设置页可改)。
     pub(crate) translation_side_by_side: bool,
     /// 图片相对路径基准(当前文档所在目录)。
@@ -286,21 +284,13 @@ pub(crate) struct App {
     /// 阅读栏上一帧的滚动偏移(预览窗口化按它决定声明哪些块)。
     pub(crate) preview_scroll: f32,
     pub(crate) preview_scroll_reset: bool,
-    /// 预览每顶层块的实测高度(含块间距;换文档时清空,编辑重解析时保留前缀)。
-    pub(crate) block_window: crate::preview::md_window::BlockWindow,
     /// 译文行上一帧的滚动偏移(译文视图窗口化按它决定声明哪些行)。
     pub(crate) translation_scroll: f32,
-    /// 译文行的高度表(行 = 一个对照/译文块)。
-    pub(crate) translation_window: crate::preview::md_window::RowWindow,
     pub(crate) translate_base: crate::translate::translate_base::TranslateViewState,
-    /// 上一帧生效的阅读偏好键 `(字号, 行高比 bits)`；变化时清空两个高度表。
+    /// 上一帧生效的阅读偏好键 `(字号, 行高比 bits)`；变化时清基座交互态。
     pub(crate) reading_style_key: Option<(u8, u32)>,
-    /// 代码块会话状态(折行/复制反馈/高亮缓存;按块记忆,不改配置 schema)。
-    pub(crate) code_session: crate::preview::code::CodeSession,
-    /// 公式布局缓存(源码+样式;W2)。
-    pub(crate) math_cache: crate::preview::math::MathCache,
-    /// Mermaid 图表布局缓存(源码+亮暗+宽度;W3)。
-    pub(crate) mermaid_cache: crate::preview::mermaid::MermaidCache,
+    /// GIF 播放状态（阅读/译文共享，按解码内容实例键控）。
+    pub(crate) gifs: crate::preview::md_image::gif::GifPlayer,
     /// 远程图片会话(后台下载 + 磁盘缓存 + 失败去重;W3)。
     pub(crate) remote_images: crate::preview::md_image::remote::RemoteImages,
     /// 图片 lightbox 会话(遮罩/缩放/平移;W5)。
@@ -310,8 +300,6 @@ pub(crate) struct App {
     /// 面包屑链缓存(审计 16·7):键 = (文档路径, 工作区列表)——顶栏每帧渲染
     /// 不再做 2+N 次 `canonicalize`(网络盘上单次可达数十 ms)。
     pub(crate) trail_cache: Option<crate::workspace::document_trail::TrailCacheEntry>,
-    /// 高度表对应的文档路径(区分「同一文档重解析」与「换文档」)。
-    pub(crate) heights_for: Option<PathBuf>,
     /// 目录/脚注跳转的目标顶层块。
     pub(crate) jump_row: Option<usize>,
     /// 在途的平滑跳转动画。
@@ -404,7 +392,6 @@ impl App {
             base_reading: Default::default(),
             footnote_index: std::rc::Rc::new(crate::preview::footnote::FootnoteIndex::default()),
             translation_rows: Vec::new(),
-            row_docs: Vec::new(),
             translation_side_by_side: side_by_side,
             image_base: PathBuf::new(),
             source_dirty_at: None,
@@ -465,19 +452,14 @@ impl App {
             message: None,
             preview_scroll: 0.,
             preview_scroll_reset: false,
-            block_window: crate::preview::md_window::BlockWindow::default(),
             translation_scroll: 0.,
-            translation_window: crate::preview::md_window::RowWindow::default(),
             translate_base: Default::default(),
             reading_style_key: None,
-            code_session: crate::preview::code::CodeSession::default(),
-            math_cache: crate::preview::math::MathCache::default(),
-            mermaid_cache: crate::preview::mermaid::MermaidCache::default(),
+            gifs: crate::preview::md_image::gif::GifPlayer::default(),
             remote_images: crate::preview::md_image::remote::RemoteImages::default(),
             lightbox: crate::preview::lightbox::Lightbox::default(),
             image_cache: crate::preview::md_image::ImageCache::new(),
             trail_cache: None,
-            heights_for: None,
             jump_row: None,
             scroll_jump: None,
             reading_scroll_response: None,
@@ -511,7 +493,6 @@ impl cpui::App for App {
     fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
         self.menu.begin_frame();
         self.image_cache.begin_frame();
-        self.gallery_thumbs.borrow_mut().begin_frame();
         // 聚焦态只反映本帧渲染出的源码编辑器；切到预览/主页/设置/宫格后不能残留
         // 旧焦点让全局快捷键改到看不见的编辑器（审计 20·3 / 25·1）。
         self.source_editor.focused = false;

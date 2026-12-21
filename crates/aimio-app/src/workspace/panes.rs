@@ -111,12 +111,11 @@ fn reading_body(
     let is_dark = ui.theme().is_dark();
     let style = app.reading_style(is_dark);
     let page = style.typo.page;
-    // 阅读偏好变化（字号/行距）后旧高度表失效；原文与译文两套窗口一起清空。
+    // 阅读偏好变化（字号/行距）后旧排版失效：重置基座交互态与缓存。
     let style_key = app.reading_style_key();
     if app.reading_style_key != Some(style_key) {
         if app.reading_style_key.is_some() {
-            app.block_window.clear();
-            app.translation_window.clear();
+            app.base_reading.reset_doc();
         }
         app.reading_style_key = Some(style_key);
     }
@@ -142,31 +141,17 @@ fn reading_body(
         .or(app.jump_row);
     let offset = app.preview_scroll;
     let reading_scroll = app.reading_scroll_response;
-    let table_viewport = reading_scroll
+    let scroll_view = reading_scroll
         .and_then(|response| {
             let rect = response.rect();
             ui.scroll_metrics(&response).map(|metrics| (rect, metrics))
         })
-        .map_or(
-            crate::preview::table::TableViewport {
-                top: 0.,
-                height: ui.window_size().1,
-                offset,
-            },
-            |(rect, metrics)| crate::preview::table::TableViewport {
-                top: rect.y,
-                height: metrics.viewport.max(1.),
-                offset: metrics.offset,
-            },
-        );
-    let mut window = std::mem::take(&mut app.block_window);
-    let mut code_session = std::mem::take(&mut app.code_session);
-    code_session.tables.set_viewport(table_viewport);
-    let mut math_cache = std::mem::take(&mut app.math_cache);
-    let mut mermaid_cache = std::mem::take(&mut app.mermaid_cache);
+        .map_or((0.0, ui.window_size().1), |(rect, metrics)| {
+            (rect.y, metrics.viewport.max(1.0))
+        });
+    let mut gifs = std::mem::take(&mut app.gifs);
     let mut remote_images = std::mem::take(&mut app.remote_images);
     let mut lightbox = std::mem::take(&mut app.lightbox);
-    let mut image_cache = std::mem::take(&mut app.image_cache);
     remote_images.configure(
         crate::settings::settings_proxy::effective_proxy(app),
         aimio_config::cache_dir(),
@@ -188,11 +173,7 @@ fn reading_body(
                     .pt(page.top)
                     .pb(page.bottom)
                     .children(|ui| {
-                        if let Some(rich) = app
-                            .source_rich
-                            .as_ref()
-                            .filter(|_| app.base_reading.enabled)
-                        {
+                        if let Some(rich) = app.source_rich.as_ref() {
                             let map = crate::workspace::reading_base::render_document(
                                 ui,
                                 rich,
@@ -201,40 +182,13 @@ fn reading_body(
                                 &base,
                                 jump_row,
                                 offset,
-                                table_viewport.height.max(1.0),
+                                scroll_view.1.max(1.0),
                                 page.top,
-                                (table_viewport.top, table_viewport.height),
+                                scroll_view,
                                 &app.footnote_index,
                                 &mut remote_images,
                                 &mut lightbox,
-                                &mut code_session.gifs,
-                            );
-                            jump_y = map.jump;
-                            jump_offset = map.jump_offset;
-                            jump_rendered = map.jump_rendered;
-                            link_jump = map.link_jump;
-                            link_action = map.link_action;
-                            tops = map.tops;
-                        } else if let Some(doc) = app.source_doc.as_ref() {
-                            let mut code = crate::preview::code::CodeCtx::new(
-                                &mut code_session,
-                                &mut math_cache,
-                                &mut mermaid_cache,
-                                &mut remote_images,
-                                &mut lightbox,
-                                &mut image_cache,
-                            );
-                            // 整篇预览的脚注索引:解析落地时构建好的共享副本(审计 13·21)。
-                            code.footnotes = std::rc::Rc::clone(&app.footnote_index);
-                            let map = crate::preview::md_view::render_document(
-                                ui,
-                                &base,
-                                doc,
-                                &colors,
-                                jump_row,
-                                &mut window,
-                                offset,
-                                &mut code,
+                                &mut gifs,
                             );
                             jump_y = map.jump;
                             jump_offset = map.jump_offset;
@@ -247,11 +201,7 @@ fn reading_body(
             });
         })
         .1;
-    app.block_window = window;
-    app.code_session = code_session;
-    app.math_cache = math_cache;
-    app.image_cache = image_cache;
-    app.mermaid_cache = mermaid_cache;
+    app.gifs = gifs;
     app.remote_images = remote_images;
     app.lightbox = lightbox;
     if !tops.is_empty() {

@@ -1,7 +1,6 @@
-//! Phase-12 M2c 结构守卫初版（app 侧）：覆盖层只消费核心 `Scene`/`query`，不自绘块外观、
-//! 不保存第二套查询/排版几何；图片绘制只在 `md_base` 的 `PaintBackend` 适配器。
-//!
-//! 旧 `preview/`（冻结回退路径）与 `#[cfg(test)]` 文件不在本守卫范围。
+//! Phase-12 M2c/M4c-2 结构守卫：覆盖层只消费核心 `Scene`/`query`/`edit`，不自绘块外观、
+//! 不保存第二套查询/排版几何/高度表；图片绘制只在 `md_base` 的 `PaintBackend` 适配器；
+//! 旧预览回退路径与第二套排版已删除，不得回潮。
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -116,11 +115,6 @@ fn old_image_layout_and_duplicate_html_parsing_stay_deleted() {
         semantic_html.contains("pub struct HtmlCache")
             && semantic_html.contains("pub fn html_blocks"),
         "semantic::html owns the single HTML parse/cache implementation"
-    );
-    let app_html = read("preview/html/mod.rs");
-    assert!(
-        app_html.contains("semantic::html"),
-        "legacy preview consumes semantic::html"
     );
 }
 
@@ -279,4 +273,87 @@ fn richtext_consumes_core_edit_layout_and_scene() {
     for module in ["mod boxes;", "mod layout;", "mod geometry;", "mod scene;"] {
         assert!(core_edit.contains(module), "core edit must own `{module}`");
     }
+}
+
+/// M4c-2：旧预览回退路径（旧渲染/窗口化/第二套表格/HTML/行内排版/高度表）已删除，
+/// 阅读、译文、缩略图无条件走统一基座；内部回退开关不得回潮。
+#[test]
+fn legacy_preview_fallback_and_second_layout_stay_deleted() {
+    let src = crate_root().join("src");
+    for gone in [
+        "preview/md_view.rs",
+        "preview/md_view_tests.rs",
+        "preview/md_window.rs",
+        "preview/md_extra.rs",
+        "preview/md_inline.rs",
+        "preview/md_list.rs",
+        "preview/table.rs",
+        "preview/table_tests.rs",
+        "preview/callout.rs",
+        "preview/code.rs",
+        "preview/link_action.rs",
+        "preview/html",
+        "preview/inline_text",
+        "preview/math/inline.rs",
+        "preview/math/inline_layout.rs",
+        "preview/math/inline_select.rs",
+        "preview/math/inline_source.rs",
+        "preview/math/inline_tests.rs",
+        "gallery/thumb/render.rs",
+        "md_base/shadow_tests.rs",
+        "richtext/tests_baseline.rs",
+    ] {
+        assert!(
+            !src.join(gone).exists(),
+            "retired M4c-2 legacy preview module returned: {gone}"
+        );
+    }
+    let mut files = Vec::new();
+    collect_rs(&src, &mut files);
+    for file in files {
+        let rel = file
+            .strip_prefix(&src)
+            .expect("relative")
+            .display()
+            .to_string();
+        let text = fs::read_to_string(&file).expect("source");
+        let code: String = text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for needle in [
+            "base_reading.enabled",
+            "AIMIO_MD_LEGACY_PREVIEW",
+            "md_view::",
+            "md_window::",
+            "md_extra::",
+            "preview::code::",
+            "BlockWindow",
+            "RowWindow",
+            "CodeCtx",
+            "CodeSession",
+            "render_block_inner",
+            "render_markdown(",
+        ] {
+            assert!(
+                !code.contains(needle),
+                "app src/{rel} contains retired legacy-preview symbol `{needle}`"
+            );
+        }
+    }
+    // 阅读 / 译文 / 缩略图入口无条件走统一基座，不再有第二套渲染选择分支。
+    let panes = read("workspace/panes.rs");
+    assert!(panes.contains("reading_base::render_document("));
+    assert!(
+        !panes.contains("source_doc") && !panes.contains("md_view"),
+        "reading page must not keep an alternate preview render branch"
+    );
+    let translate_view = read("translate/translate_view.rs");
+    assert!(translate_view.contains("translate_base::render("));
+    let thumb_state = read("gallery/thumb/state.rs");
+    assert!(thumb_state.contains("base_render::render_base("));
+    assert!(!thumb_state.contains("super::render::render"));
+    let app = read("app.rs");
+    assert!(!app.contains("base_reading.enabled"));
 }

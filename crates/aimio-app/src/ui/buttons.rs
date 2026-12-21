@@ -4,7 +4,6 @@
 //!   （[`crate::ui::icons`]）；Tab 聚焦、Enter/Space 激活、`Role::Button` + tooltip 名称/提示、
 //!   焦点环；「更多」三点同盒自绘。
 //! - [`sidebar_toggle_button`]：32×32 自绘侧栏开关（两态共用圆心）。
-//! - [`pill_button`]：代码块标题栏胶囊按钮（自绘底色/图标/文字，点击或键盘激活）。
 //!
 //! 常规文字按钮继续用官方 `ui.button(...)` 默认外观（不在本模块）。
 
@@ -12,7 +11,7 @@ use std::fmt::Display;
 use std::ops::Deref;
 
 use cpui::accesskit::Role;
-use cpui::{Color, Font, IconName, Key, Painter, Rect, Response, Ui};
+use cpui::{Color, IconName, Key, Painter, Rect, Response, Ui};
 
 use crate::ui::icons;
 use crate::ui::tokens::nav_icon_slot;
@@ -249,72 +248,6 @@ fn paint_sidebar_toggle(p: &mut Painter<'_>, collapsed: bool, color: Color) {
     p.fill_path(&arrow, cpui::FillRule::NonZero, color);
 }
 
-/// 胶囊按钮样式（代码块标题栏 pill 的颜色与尺寸）。
-pub(crate) struct PillStyle {
-    pub(crate) bg: Color,
-    pub(crate) hover: Color,
-    pub(crate) ink: Color,
-    pub(crate) height: f32,
-    pub(crate) radius: f32,
-    pub(crate) pad_x: f32,
-    pub(crate) font_size: f32,
-    pub(crate) icon_size: f32,
-}
-
-/// 胶囊按钮：自绘圆角底 + 图标 + 标签；点击或聚焦后的 Enter/Space 返回 true。
-pub(crate) fn pill_button(ui: &mut Ui<'_>, icon: IconName, label: &str, style: PillStyle) -> bool {
-    let font = Font::ui(style.font_size);
-    let measure = ui.font_system();
-    let text_w = measure.measure(font, label);
-    let metrics = measure.metrics(font);
-    let (ascent, descent) = (metrics.ascent, metrics.descent);
-    let gap = ui.theme().spacing * 0.75;
-    let width = style.pad_x * 2.0 + style.icon_size + gap + text_w;
-    let scale = ui.scale_factor();
-    let label = label.to_owned();
-    let response = ui
-        .canvas(width, style.height)
-        .rounded(style.radius)
-        .focusable()
-        .keys(ACTIVATE)
-        .aria_role(Role::Button)
-        .aria_label(label.as_str())
-        .paint(move |p| {
-            let (w, h) = p.size();
-            let lit = p.response().hovered() || p.response().pressed();
-            p.rounded(
-                Rect::new(0.0, 0.0, w, h),
-                style.radius,
-                if lit { style.hover } else { style.bg },
-            );
-            icons::paint(
-                p,
-                icon,
-                Rect::new(
-                    style.pad_x,
-                    (h - style.icon_size) / 2.0,
-                    style.icon_size,
-                    style.icon_size,
-                ),
-                style.ink,
-                scale,
-            );
-            p.text(
-                font,
-                (
-                    style.pad_x + style.icon_size + gap,
-                    (h - (ascent + descent)) / 2.0,
-                ),
-                label.as_str(),
-                style.ink,
-            );
-        });
-    response.clicked()
-        || (response.focused()
-            && (ui.key_pressed_on(&response, Key::Enter)
-                || ui.key_pressed_on(&response, Key::Space)))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -323,7 +256,6 @@ mod tests {
 
     struct Buttons {
         clicks: u32,
-        pill_clicks: u32,
         frozen_clicks: u32,
     }
 
@@ -342,19 +274,6 @@ mod tests {
                 if sidebar_toggle_button(ui, false, "Toggle sidebar").clicked() {
                     self.clicks += 1;
                 }
-                let style = PillStyle {
-                    bg: Color::hex(0x1f232908),
-                    hover: Color::hex(0x1f232912),
-                    ink: Color::hex(0x4b5262),
-                    height: 24.0,
-                    radius: 6.0,
-                    pad_x: 10.0,
-                    font_size: 11.5,
-                    icon_size: 12.5,
-                };
-                if pill_button(ui, IconName::Copy, "Copy", style) {
-                    self.pill_clicks += 1;
-                }
             });
         }
     }
@@ -365,7 +284,6 @@ mod tests {
             Setup::new().size(420, 80),
             Buttons {
                 clicks: 0,
-                pill_clicks: 0,
                 frozen_clicks: 0,
             },
         );
@@ -374,7 +292,6 @@ mod tests {
         harness.get(TestRole::Button, "New");
         harness.get(TestRole::Button, "Frozen");
         harness.get(TestRole::Button, "Toggle sidebar");
-        harness.get(TestRole::Button, "Copy");
 
         harness.click(TestRole::Button, "Close");
         harness.settle();
@@ -392,12 +309,6 @@ mod tests {
         harness.key(Key::Space);
         harness.settle();
         assert_eq!(harness.app.clicks, 3, "Space activates the focused button");
-
-        harness.key(Key::Tab);
-        harness.settle();
-        harness.key(Key::Enter);
-        harness.settle();
-        assert_eq!(harness.app.pill_clicks, 1, "pill activates by keyboard");
 
         harness.click(TestRole::Button, "Frozen");
         harness.settle();

@@ -13,13 +13,6 @@ use std::time::{Duration, SystemTime};
 use cpui::{IconName, Rect, Ui};
 
 use super::scale::ThumbParams;
-use crate::preview::code::{CodeCtx, CodeSession};
-use crate::preview::footnote::FootnoteIndex;
-use crate::preview::lightbox::Lightbox;
-use crate::preview::math::MathCache;
-use crate::preview::md_image::ImageCache;
-use crate::preview::md_image::remote::RemoteImages;
-use crate::preview::mermaid::MermaidCache;
 
 /// 当前目录缓存条数上限（单目录直接子项；超出部分停在骨架）。
 pub(crate) const MAX_DOCS: usize = 128;
@@ -42,11 +35,8 @@ struct CachedDoc {
 
 struct ThumbDoc {
     doc: aimio_md::Document,
-    /// 统一富文档模型（Phase-12 W3 基座缩略路径；导入失败为 None，回退旧路径）。
+    /// 统一富文档模型（Phase-12 W3 基座缩略路径；导入失败为 None）。
     rich: Option<aimio_richtext::RichDoc>,
-    footnotes: Rc<FootnoteIndex>,
-    /// 图片相对路径基准 = 文档所在目录。
-    base: PathBuf,
     /// 基座排版缓存（每文档独立持有：base_path 固定，跨卡片互不清空）。
     cache: std::cell::RefCell<crate::md_base::LayoutCache>,
 }
@@ -80,24 +70,9 @@ pub(crate) struct ThumbStore {
     docs: HashMap<PathBuf, CachedDoc>,
     total_bytes: usize,
     pub(super) prefetch: super::prefetch::PrefetchState,
-    session: CodeSession,
-    math: MathCache,
-    mermaid: MermaidCache,
-    remote: RemoteImages,
-    /// still 模式下所有 `lightbox.open` 都被 `!colors.still` 拦截——字段只为满足
-    /// `CodeCtx` 的结构（审计 16 备忘：恒空的死状态，加注释防止误以为在用）。
-    #[allow(dead_code)]
-    lightbox: Lightbox,
-    /// 本地图缓存（审计 16·11）：显式持有，转场快照的新 Context 不再打空。
-    images: ImageCache,
 }
 
 impl ThumbStore {
-    /// 每帧开头推进图片缓存 pass（同帧多图不触发淘汰瀑布；见 `md_image::cache`）。
-    pub(crate) fn begin_frame(&mut self) {
-        self.images.begin_frame();
-    }
-
     /// 在卡片内 `area`（卡界坐标）渲染 `path` 的矢量缩略；返回是否已处理
     /// （`true` = 已画骨架/就绪内容；`false` = 解析失败或空文档，由调用方画异常图标占位）。
     ///
@@ -157,42 +132,9 @@ impl ThumbStore {
                     return;
                 }
                 let scale = params.at(area);
-                if params.base_enabled
-                    && let Some(rich) = thumb.rich.as_ref()
-                {
+                if let Some(rich) = thumb.rich.as_ref() {
                     super::base_render::render_base(ui, &thumb.cache, rich, &scale);
-                    return;
                 }
-                // 远程图只读缓存目录；未命中由 `style.still` 走占位（不联网）。
-                self.remote.configure(None, aimio_config::cache_dir());
-                let mut code = CodeCtx::new(
-                    &mut self.session,
-                    &mut self.math,
-                    &mut self.mermaid,
-                    &mut self.remote,
-                    &mut self.lightbox,
-                    &mut self.images,
-                );
-                code.footnotes = Rc::clone(&thumb.footnotes);
-                // 缩略行数预算（审计 16·8）：首块无条件渲染、顶层裁剪管不到块内——
-                // 一屏约 24 行代码 / 12 行表格，超出部分留在纸外不声明。
-                code.max_code_lines = Some(24);
-                code.max_table_rows = Some(12);
-                ui.column()
-                    .w_fill()
-                    .pt(scale.top)
-                    .px(scale.margin)
-                    .children(|ui| {
-                        super::render::render(
-                            ui,
-                            &thumb.base,
-                            &thumb.doc,
-                            &scale.style,
-                            &mut code,
-                            scale.content_w,
-                            scale.view_h,
-                        );
-                    });
             });
         if visible && progress < 1. && animate {
             ui.request_repaint();
@@ -219,15 +161,12 @@ impl ThumbStore {
             if doc.blocks().is_empty() {
                 return None;
             }
-            let footnotes = Rc::new(FootnoteIndex::build(&doc));
             let rich = build_thumb_rich(&doc);
             let mut cache = crate::md_base::LayoutCache::default();
-            cache.set_base_path(Some(base.clone()));
+            cache.set_base_path(Some(base));
             Some(Rc::new(ThumbDoc {
                 doc,
                 rich,
-                footnotes,
-                base,
                 cache: std::cell::RefCell::new(cache),
             }))
         });
@@ -322,11 +261,6 @@ impl ThumbStore {
         self.docs.clear();
         self.docs.shrink_to_fit();
         self.total_bytes = 0;
-        self.session = CodeSession::default();
-        self.math = MathCache::default();
-        self.mermaid = MermaidCache::default();
-        self.remote = RemoteImages::default();
-        self.images = ImageCache::default();
     }
 
     #[cfg(test)]

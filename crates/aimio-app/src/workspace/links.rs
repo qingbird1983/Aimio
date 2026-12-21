@@ -6,7 +6,7 @@ use std::path::Path;
 use aimio_md::Heading;
 
 use crate::app::App;
-use crate::preview::md_view::LinkClick;
+use crate::workspace::reading_base::LinkClick;
 
 impl App {
     /// 原文预览渲染后的链接/勾选动作（脚注跳转与「翻译此段」在别处处理）。
@@ -188,7 +188,7 @@ mod tests {
     use cpui_test::{Harness, Role, Setup};
 
     use super::*;
-    use crate::preview::md_view::LinkClick;
+    use crate::workspace::reading_base::LinkClick;
 
     fn outline(titles: &[&str]) -> Vec<Heading> {
         titles

@@ -7,8 +7,6 @@
 mod cache;
 mod paint;
 #[cfg(test)]
-mod shadow_tests;
-#[cfg(test)]
 mod tests;
 pub(crate) mod types;
 

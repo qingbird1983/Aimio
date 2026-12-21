@@ -247,7 +247,7 @@ fn load_visual(
             Err(_) => ImageVisual::Error,
         };
     }
-    let Some(path) = crate::preview::md_inline::resolve_image(base, url) else {
+    let Some(path) = aimio_markdown::typeset::image::resolve_image(base, url) else {
         return ImageVisual::Error;
     };
     let key = path.display().to_string();
