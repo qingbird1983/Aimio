@@ -221,11 +221,20 @@ fn reading_body(
     let mut requested = None;
     let mut anim = app.scroll_jump.take();
     if std::mem::take(&mut app.preview_scroll_reset) {
-        // 换文档：滚动容器隐式 id 不变会沿用旧偏移，显式复位到顶部。
+        // 换文档复位到顶部；从编辑页锁定回来则恢复到编辑页的偏移。
         anim = None;
         app.jump_row = None;
-        ui.set_scroll_offset(&scroll, 0.);
-        requested = Some(0.);
+        ui.set_scroll_offset(&scroll, app.preview_scroll);
+        requested = Some(app.preview_scroll);
+    }
+    if let Some(target) = app.base_reading.take_restore_offset(page.top) {
+        // 按内容锚点恢复（两边块缓存估计/实排状态不同，纯像素偏移会错位）。
+        let target = ui
+            .scroll_metrics(&scroll)
+            .map_or(target, |metrics| target.min(metrics.max_offset()))
+            .max(0.0);
+        ui.set_scroll_offset(&scroll, target);
+        requested = Some(target);
     }
     if let Some(state) = anim.as_mut() {
         let reduce = app.config.reduce_motion || ui.theme().motion <= 0.;

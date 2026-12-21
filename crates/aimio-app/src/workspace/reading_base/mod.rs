@@ -50,6 +50,10 @@ pub(crate) struct ReadingBase {
     action_hover: Option<(BlockId, md_base::ActionKind)>,
     /// 换文档后把代理滚动容器归零一次。
     scroll_reset: bool,
+    /// 当前视口顶锚点（上一帧排版），切换编辑页时沿用。
+    scroll_anchor: Option<(BlockId, f32)>,
+    /// 从编辑页切回时待恢复的锚点（下一帧消费）。
+    pending_anchor: Option<(BlockId, f32)>,
 }
 
 impl ReadingBase {
@@ -83,6 +87,25 @@ impl ReadingBase {
         self.scroll_x.clear();
         self.action_hover = None;
         self.scroll_reset = true;
+        self.scroll_anchor = None;
+        self.pending_anchor = None;
+    }
+
+    /// 当前视口顶锚点（上一帧排版）；进入编辑页时取走。
+    pub(crate) fn current_anchor(&self) -> Option<(BlockId, f32)> {
+        self.scroll_anchor
+    }
+
+    /// 从编辑页锁定回阅读页时设置待恢复锚点。
+    pub(crate) fn set_pending_anchor(&mut self, anchor: Option<(BlockId, f32)>) {
+        self.pending_anchor = anchor;
+    }
+
+    /// 用本帧排版把待恢复锚点换成滚动偏移（内容坐标 + 页顶留白）。
+    pub(crate) fn take_restore_offset(&mut self, page_top: f32) -> Option<f32> {
+        let (block, within) = self.pending_anchor.take()?;
+        let laid = self.last_layout.as_ref()?;
+        query::scroll_offset_for(laid, block, within).map(|y| page_top + y)
     }
 }
 
@@ -212,6 +235,7 @@ pub(crate) fn render_document(
             crate::preview::md_image::remote::RemoteState::Pending => {}
         }
     }
+    state.scroll_anchor = query::scroll_anchor(&laid, offset - page_top);
     let total_h = laid.total_height.max(1.0);
     let scene = md_base::scene(&laid, viewport, &ui_state);
 

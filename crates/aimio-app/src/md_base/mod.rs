@@ -15,7 +15,7 @@ pub(crate) use aimio_markdown::typeset::{
     ActionKind, DisplayKey, DisplayOptions, Item, LaidDoc, UiState, row_spacing,
 };
 
-pub(crate) use adapters::{CpuiText, build_scene as scene, cpui_font};
+pub(crate) use adapters::{CpuiText, build_scene as scene};
 pub(crate) use cache::LayoutCache;
 pub(crate) use paint::{
     CpuiPaint, PaintConfig, a11y_role, open_image_lightbox, paint_media, paint_ops,

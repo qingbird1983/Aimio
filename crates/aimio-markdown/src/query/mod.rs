@@ -454,6 +454,30 @@ pub fn jump_geometry(doc: &LaidDoc, target: usize) -> Option<JumpGeometry> {
     Some(JumpGeometry { top, rendered })
 }
 
+/// 滚动锚点：视口顶（内容坐标）所在块与块内偏移。
+/// 切换阅读/编辑等复用同一文档的滚动容器时用它重建偏移，避免两边块缓存
+/// 估计/实排状态不同导致内容错位。
+pub fn scroll_anchor(doc: &LaidDoc, viewport_top: f32) -> Option<(BlockId, f32)> {
+    let mut anchor = None;
+    for (index, block) in doc.blocks.iter().enumerate() {
+        let Some(&top) = doc.tops.get(index) else {
+            continue;
+        };
+        if top <= viewport_top {
+            anchor = Some((block.id, viewport_top - top));
+        } else {
+            break;
+        }
+    }
+    anchor.or_else(|| doc.blocks.first().map(|block| (block.id, viewport_top)))
+}
+
+/// 滚动锚点 → 内容坐标偏移（块顶 + 块内偏移）。
+pub fn scroll_offset_for(doc: &LaidDoc, block: BlockId, within: f32) -> Option<f32> {
+    let index = doc.blocks.iter().position(|b| b.id == block)?;
+    Some(doc.tops.get(index)? + within)
+}
+
 /// 内容坐标点命中的场景交互区（用于覆盖层转发动作/测试）。
 pub fn hit_region_at(scene: &Scene, point: Point) -> Option<&HitRegion> {
     scene.hits.iter().find(|hit| hit.rect.contains(point))

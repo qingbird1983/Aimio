@@ -19,7 +19,7 @@ mod tests;
 use std::collections::HashMap;
 
 use aimio_markdown::query;
-use aimio_richtext::{DocPos, PlacePath};
+use aimio_richtext::{BlockId, DocPos, PlacePath};
 use cpui::{Sizing, Ui};
 
 use crate::app::App;
@@ -51,7 +51,12 @@ pub(crate) struct RichEditorState {
     pub(crate) follow: bool,
     pub(crate) last_preedit: String,
     pub(crate) refocus: bool,
-    pub(crate) scroll_reset: bool,
+    /// 进入编辑页首帧要恢复的滚动偏移（回退值，排版视口先用它）；只消费一次。
+    pub(crate) scroll_to: Option<f32>,
+    /// 进入编辑页首帧要恢复的内容锚点（阅读页视口顶的块 + 块内偏移）；只消费一次。
+    pub(crate) pending_anchor: Option<(BlockId, f32)>,
+    /// 最近一帧视口顶锚点，锁回阅读页时沿用。
+    pub(crate) anchor: Option<(BlockId, f32)>,
     pub(crate) remote_watch: HashMap<String, u32>,
 }
 
@@ -72,7 +77,6 @@ impl RichEditorState {
 
     pub(crate) fn clear(&mut self) {
         *self = Self::default();
-        self.scroll_reset = true;
     }
 
     /// 重新导入/切换文档后清掉输入态（光标闪烁/拖选/预编辑/滚动跟随）。
@@ -138,18 +142,57 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     } else {
         ui.window_size().1
     };
-    let viewport = (
-        app.rich_editor.view_offset - page_top,
-        app.rich_editor.view_offset - page_top + view_h,
-    );
+    let view_offset = app
+        .rich_editor
+        .scroll_to
+        .unwrap_or(app.rich_editor.view_offset);
+    let viewport = (view_offset - page_top, view_offset - page_top + view_h);
+
+    // IME 预编辑占位：组合文本作为临时文档交给基座排版，光标后的文字与折行随预编辑
+    // 增长正确让位；不进入真实文档与历史。预编辑区间留给覆盖层画下划线。
+    let mut composed: Option<aimio_richtext::RichEditor> = None;
+    let mut preedit_underline: Option<aimio_richtext::DocSelection> = None;
+    if app.rich_editor.focused && !ui.input().preedit.is_empty() {
+        let preedit = ui.input().preedit.replace("\r\n", "\n").replace('\r', "\n");
+        if !preedit.is_empty() {
+            let editor = app.rich_editor.editor.as_ref().expect("rich session");
+            let mut temp = aimio_richtext::RichEditor::new(editor.doc.clone());
+            temp.set_selection(editor.selection.clone());
+            temp.pending_marks = editor.pending_marks.clone();
+            if temp
+                .insert_text(&preedit, aimio_richtext::EditKind::Ime)
+                .is_ok()
+            {
+                let start = editor.doc.ordered_selection(&editor.selection).0;
+                preedit_underline = Some(aimio_richtext::DocSelection::new(
+                    start,
+                    temp.selection.caret.clone(),
+                ));
+                composed = Some(temp);
+            }
+        }
+    }
+    let display_selection = match composed.as_ref() {
+        Some(temp) => temp.selection.clone(),
+        None => app
+            .rich_editor
+            .editor
+            .as_ref()
+            .expect("rich session")
+            .selection
+            .clone(),
+    };
 
     let (laid, wanted) = {
-        let editor = app.rich_editor.editor.as_ref().expect("rich session");
+        let display_doc = match composed.as_ref() {
+            Some(temp) => &temp.doc,
+            None => &app.rich_editor.editor.as_ref().expect("rich session").doc,
+        };
         let cache = &mut app.rich_editor.cache;
         cache.set_base_path(Some(base.clone()));
         cache.set_scale_factor(ui.scale_factor());
         let laid = cache.layout_windowed_with_ui(
-            &editor.doc,
+            display_doc,
             &style,
             &fonts,
             geo.column,
@@ -162,6 +205,14 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         );
         let wanted = cache.remote_wanted();
         (laid, wanted)
+    };
+    // 用显示文档（含预编辑）算大纲行位；预编辑不改变块结构。
+    let outline_tops = match composed.as_ref() {
+        Some(temp) => query::outline_tops(&laid, &temp.doc),
+        None => match app.rich_editor.editor.as_ref() {
+            Some(editor) => query::outline_tops(&laid, &editor.doc),
+            None => Vec::new(),
+        },
     };
     for (url, px) in wanted {
         app.rich_editor
@@ -202,7 +253,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     app.remote_images = remote;
 
     // 初始/失效光标规范化到首个可编辑位置（不破坏已有选区）。
-    if let Some(editor) = app.rich_editor.editor.as_mut()
+    // 预编辑期间排版文档是派生副本，不能拿它改写真实光标。
+    if composed.is_none()
+        && let Some(editor) = app.rich_editor.editor.as_mut()
         && editor.selection.is_empty()
     {
         let normalized = query::caret::normalize_caret(&laid, &editor.doc, &editor.selection.caret);
@@ -211,10 +264,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         }
     }
 
-    let outline_tops = match app.rich_editor.editor.as_ref() {
-        Some(editor) => query::outline_tops(&laid, &editor.doc),
-        None => Vec::new(),
-    };
     // 无条件写(审计 27·17):空大纲也要覆盖,避免上一篇文档的行位表残留。
     // 落点先消费局部表再整体 move 进 app(免每帧克隆,审计 27·20);
     // 后续大纲高亮改读 app.outline_tops。
@@ -241,11 +290,14 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     }
     app.outline_tops = outline_tops;
 
-    let selection = app
-        .rich_editor
-        .editor
-        .as_ref()
-        .map(|editor| editor.selection.clone());
+    let selection = if composed.is_some() {
+        Some(display_selection)
+    } else {
+        app.rich_editor
+            .editor
+            .as_ref()
+            .map(|editor| editor.selection.clone())
+    };
     let focused = app.rich_editor.focused;
     let selection_color = ui.theme().selection;
     let ink = ui.theme().foreground;
@@ -298,7 +350,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                     &laid,
                                     &engine,
                                     selection,
-                                    &fonts,
+                                    preedit_underline.as_ref(),
                                     &style,
                                     caret_visible,
                                     ink,
@@ -325,11 +377,24 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         })
     });
     app.gifs = gifs;
-    if app.rich_editor.scroll_reset {
-        app.rich_editor.scroll_reset = false;
-        ui.set_scroll_offset(&scroll_resp, 0.0);
-    }
-    let offset = ui.scroll_offset(&scroll_resp);
+    let restore = app.rich_editor.scroll_to.take();
+    let restore_anchor = app.rich_editor.pending_anchor.take();
+    let offset = if restore.is_some() || restore_anchor.is_some() {
+        let mut target = restore_anchor
+            .and_then(|(block, within)| {
+                query::scroll_offset_for(&laid, block, within).map(|y| y + page_top)
+            })
+            .unwrap_or(restore.unwrap_or(0.0))
+            .max(0.0);
+        if let Some(metrics) = ui.scroll_metrics(&scroll_resp) {
+            target = target.min(metrics.max_offset());
+        }
+        ui.set_scroll_offset(&scroll_resp, target);
+        target
+    } else {
+        ui.scroll_offset(&scroll_resp)
+    };
+    app.rich_editor.anchor = query::scroll_anchor(&laid, offset - page_top);
     let view_h = ui
         .scroll_metrics(&scroll_resp)
         .map(|metrics| metrics.viewport)

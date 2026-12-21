@@ -30,6 +30,12 @@ impl App {
         }
         self.rich_editor.clear_pending();
         if layout != Layout::Preview {
+            if !self.page_locked {
+                self.preview_scroll = self.rich_editor.view_offset;
+                self.preview_scroll_reset = true;
+                self.base_reading
+                    .set_pending_anchor(self.rich_editor.anchor);
+            }
             self.page_locked = true;
         }
         self.layout = layout;
@@ -42,6 +48,11 @@ impl App {
             Layout::Preview if !self.page_locked => {
                 self.page_locked = true;
                 self.rich_editor.clear_pending();
+                // 回阅读页沿用编辑页滚动位置（与阅读→编辑对称）。
+                self.preview_scroll = self.rich_editor.view_offset;
+                self.preview_scroll_reset = true;
+                self.base_reading
+                    .set_pending_anchor(self.rich_editor.anchor);
             }
             Layout::Preview => {
                 if self.running {
@@ -53,6 +64,10 @@ impl App {
                 self.scroll_jump = None;
                 self.jump_row = None;
                 self.page_locked = false;
+                // 编辑页从阅读位置进入，不跳回文首；按视口顶内容块恢复。
+                self.rich_editor.view_offset = self.preview_scroll;
+                self.rich_editor.scroll_to = Some(self.preview_scroll);
+                self.rich_editor.pending_anchor = self.base_reading.current_anchor();
                 if let Err(error) = self.ensure_rich_session() {
                     self.page_locked = true;
                     self.message = Some(t!("richtext-parse-failed", error = error).to_string());
