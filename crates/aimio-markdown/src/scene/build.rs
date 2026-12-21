@@ -237,6 +237,7 @@ pub fn build(
                     baseline_y,
                     rect,
                     label,
+                    anchor,
                 } => {
                     let baseline = top + *baseline_y;
                     if paint_visible
@@ -251,12 +252,21 @@ pub fn build(
                         }));
                     }
                     if hit_visible {
+                        let abs = abs_rect(*rect, top);
                         scene.a11y.push(A11yNode {
                             role: A11yRole::Image,
                             name: label.clone(),
-                            rect: abs_rect(*rect, top),
+                            rect: abs,
                             children: Vec::new(),
                         });
+                        if let Some(pos) = anchor {
+                            // a11y 不挂到命中区：阅读覆盖层据此仍按非交互节点声明图片角色。
+                            scene.hits.push(HitRegion {
+                                rect: abs,
+                                payload: HitPayload::InlineObject { pos: pos.clone() },
+                                a11y: None,
+                            });
+                        }
                     }
                 }
                 Item::Mermaid {
@@ -288,6 +298,7 @@ pub fn build(
                     radius,
                     alt,
                     source,
+                    anchor,
                 } => {
                     if !hit_visible {
                         continue;
@@ -318,6 +329,7 @@ pub fn build(
                             asset,
                             alt: alt.clone(),
                             source: source.clone(),
+                            anchor: anchor.clone(),
                         },
                         a11y: Some(a11y),
                     });
@@ -505,16 +517,28 @@ pub fn build(
                         children: Vec::new(),
                     });
                 }
-                Item::A11yImage { rect, label } => {
+                Item::A11yImage {
+                    rect,
+                    label,
+                    anchor,
+                } => {
                     if !hit_visible {
                         continue;
                     }
+                    let abs = abs_rect(*rect, top);
                     scene.a11y.push(A11yNode {
                         role: A11yRole::Image,
                         name: label.clone(),
-                        rect: abs_rect(*rect, top),
+                        rect: abs,
                         children: Vec::new(),
                     });
+                    if let Some(pos) = anchor {
+                        scene.hits.push(HitRegion {
+                            rect: abs,
+                            payload: HitPayload::InlineObject { pos: pos.clone() },
+                            a11y: None,
+                        });
+                    }
                 }
                 Item::Action {
                     kind,

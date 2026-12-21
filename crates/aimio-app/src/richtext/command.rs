@@ -89,10 +89,10 @@ pub(crate) fn run_block_target(app: &mut App, target: BlockTarget) -> bool {
     ok
 }
 
-/// 链接编辑第一轮暂不支持（属性块编辑后期重新设计）。
+/// 链接面板快捷键入口（编辑页聚焦时打开顶部链接条；上下文校验在核心）。
 pub(crate) fn open_link_shortcut(app: &mut App) {
     if !app.is_editing_page() || !app.rich_editor.focused {
         return;
     }
-    toast_unsupported(app);
+    super::links::open_panel(app);
 }

@@ -3,7 +3,7 @@
 //! 只读属性块点击/导航自动跳过，编辑操作仅作用于基础文本与公式/图表源码框。
 
 use aimio_markdown::query;
-use aimio_markdown::scene::Point;
+use aimio_markdown::scene::{Point, Scene};
 use aimio_richtext::{
     BlockKind, DocPos, DocSelection, EditError, EditKind, RichDoc, RichEditor, RuleTrigger,
     apply_block_rule, detect_block_rule,
@@ -185,7 +185,15 @@ pub(crate) fn handle_input(
     scroll: &Response,
     laid: &LaidDoc,
     fonts: &FontSystem,
+    scene: &Scene,
 ) {
+    if app.rich_editor.link_edit.is_some()
+        || app.rich_editor.image_edit.is_some()
+        || app.rich_editor.math_edit.is_some()
+    {
+        app.rich_editor.focused = false;
+        return;
+    }
     let rect = canvas.rect();
     let pointer = ui.input().pointer;
     let pressed = ui.input().pressed;
@@ -219,17 +227,22 @@ pub(crate) fn handle_input(
         let local_x = pt.0 - rect.x;
         let local_y = pt.1 - rect.y;
         if pressed && canvas.pressed() && inside {
-            ui.focus(canvas);
-            app.rich_editor.focused = true;
-            if let Some(pos) = hit_at(app, local_x, local_y) {
-                if let Some(editor) = app.rich_editor.editor.as_mut() {
-                    editor.select_caret(pos.clone());
-                }
-                app.rich_editor.dragging = Some(pos);
-                app.rich_editor.preferred_x = None;
-                app.rich_editor.follow = true;
-            } else {
+            if let Some(pos) = super::inline_edit::object_pos_at(scene, local_x, local_y) {
+                super::inline_edit::open_at(app, pos);
                 app.rich_editor.dragging = None;
+            } else {
+                ui.focus(canvas);
+                app.rich_editor.focused = true;
+                if let Some(pos) = hit_at(app, local_x, local_y) {
+                    if let Some(editor) = app.rich_editor.editor.as_mut() {
+                        editor.select_caret(pos.clone());
+                    }
+                    app.rich_editor.dragging = Some(pos);
+                    app.rich_editor.preferred_x = None;
+                    app.rich_editor.follow = true;
+                } else {
+                    app.rich_editor.dragging = None;
+                }
             }
             redraw = true;
         } else if let Some(anchor) = app.rich_editor.dragging.clone()
@@ -345,6 +358,10 @@ pub(crate) fn handle_input(
                     changed |= ok;
                 }
                 Key::Enter => {
+                    if !shift && let Some(pos) = super::inline_edit::selected_object_pos(app) {
+                        super::inline_edit::open_at(app, pos);
+                        continue;
+                    }
                     let ok = if caret_in_source(app) {
                         source_insert(app, "\n", EditKind::Structure)
                     } else if can_edit_selection(app) {

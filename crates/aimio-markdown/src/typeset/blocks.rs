@@ -164,6 +164,7 @@ pub(super) fn layout_math(
         baseline_y: origin_y + baseline,
         rect: Rect::new(x, origin_y, math_w, height),
         label: format!("formula: {}", super::quote::quoted_head(tex)),
+        anchor: None,
     });
     height
 }

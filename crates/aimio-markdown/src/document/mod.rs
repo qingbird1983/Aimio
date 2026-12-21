@@ -17,6 +17,7 @@ mod history;
 mod import;
 mod inline;
 mod invariants;
+pub mod link;
 pub mod meta;
 mod model;
 mod mutation;
@@ -43,6 +44,7 @@ pub use history::{History, MAX_HISTORY_BYTES, MAX_HISTORY_STEPS, RichEditor};
 pub use import::{import, import_document};
 pub use inline::inline_markdown;
 pub use invariants::check_invariants;
+pub use link::{LinkContext, LinkContextMode, link_context};
 pub use model::{
     Align, Block, BlockId, BlockKind, CalloutHead, DocPos, DocSelection, Eol, InlineObject,
     LinkTarget, Marks, OBJECT_CHAR, PlacePath, RichDoc, RichText, Run, semantic_hash,

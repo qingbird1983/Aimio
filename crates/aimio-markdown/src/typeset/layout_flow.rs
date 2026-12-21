@@ -3,9 +3,10 @@
 //! 统一分段策略：段落内连续图片（含徽标链/HTML 内联图）共用横向可换行图片流，
 //! 可见文字/公式走 InlineFlow，段间 6z；HTML 块展开组按同对齐连续图片成流。
 
+use crate::document::{BlockId, DocPos, PlacePath};
 use crate::scene::{Align, FontSpec as Font, Rect};
 use crate::semantic::image::ImageNode;
-use crate::semantic::source::{LayoutBlock, LayoutFamily};
+use crate::semantic::source::{InlineSource, LayoutBlock, LayoutFamily};
 
 use super::images::layout_image_row;
 use super::inline::{self};
@@ -16,6 +17,18 @@ use super::math_inline;
 enum ParagraphSegment {
     Text(Vec<FlatInline>),
     Images(Vec<FlatInline>),
+}
+
+/// 行内图片原子 → 模型对象锚点（`InlineSource::Anchor` 为对象 run 起点偏移）。
+fn source_anchor(block: BlockId, path: &PlacePath, source: &InlineSource) -> Option<DocPos> {
+    match source {
+        InlineSource::Anchor(offset) => Some(DocPos {
+            block,
+            path: path.clone(),
+            offset: *offset,
+        }),
+        _ => None,
+    }
 }
 
 /// 段落分段（唯一分组实现）：连续图片（忽略空白/软换行/非图原子）成一组，可见文字/公式才打断。
@@ -127,13 +140,20 @@ pub(super) fn layout_paragraph(
                     y += gap;
                 }
                 first = false;
-                let images: Vec<&ImageNode> =
-                    group.iter().filter_map(|atom| atom.image()).collect();
+                let mut images: Vec<&ImageNode> = Vec::new();
+                let mut anchors: Vec<Option<DocPos>> = Vec::new();
+                for atom in &group {
+                    if let Some(image) = atom.image() {
+                        images.push(image);
+                        anchors.push(source_anchor(out.id, &block.path, &atom.source));
+                    }
+                }
                 let flow_align = block.align.unwrap_or(Align::Center);
                 y += layout_image_row(
                     ctx,
                     out,
                     &images,
+                    &anchors,
                     flow_align,
                     width,
                     8.0 * z,
@@ -182,7 +202,10 @@ pub(super) fn layout_html_group(
                 y += gap;
             }
             first = false;
-            y += layout_image_row(ctx, out, &images, align, ctx.width, image_gap, true, 0.0, y);
+            let anchors = vec![None; images.len()];
+            y += layout_image_row(
+                ctx, out, &images, &anchors, align, ctx.width, image_gap, true, 0.0, y,
+            );
             index = next;
             continue;
         }

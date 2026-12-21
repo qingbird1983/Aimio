@@ -218,8 +218,11 @@ pub(super) fn paragraph_fallback_a11y(
             .unwrap_or("")
             .trim()
             .to_owned();
-        out.items
-            .push(super::types::Item::A11yImage { rect, label });
+        out.items.push(super::types::Item::A11yImage {
+            rect,
+            label,
+            anchor: None,
+        });
     }
 }
 

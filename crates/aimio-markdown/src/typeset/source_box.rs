@@ -99,6 +99,7 @@ pub(super) fn layout_math_source(
         baseline_y,
         rect,
         label,
+        anchor: None,
     });
     card_h + preview_h
 }

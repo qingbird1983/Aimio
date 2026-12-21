@@ -1,0 +1,395 @@
+//! Phase-13 M1b Harness 行为测试：链接面板（新建/回显/修改/移除/引用转内联/拒绝）、
+//! 行内公式浮层与行内图片/引用图面板（命中来自基座 `Scene.hits`）。
+
+use aimio_i18n::tr;
+use aimio_markdown::scene::HitPayload;
+use aimio_richtext::{DocPos, DocSelection, InlineObject, LinkContextMode, OBJECT_CHAR};
+use cpui::{Key, Shortcut};
+use cpui_test::{Harness, Role};
+
+use super::{editor_rect, open_document, paragraph_screen_point, unlock};
+use crate::app::App;
+
+fn click_block(harness: &mut Harness<App>, needle: &str) {
+    let (x, y) = paragraph_screen_point(harness, needle);
+    harness.click_at((x, y));
+    harness.settle();
+}
+
+/// 基座 `Scene.hits` 中匹配对象锚点的命中中心（窗口坐标）。
+fn object_hit_center(harness: &Harness<App>, test: impl Fn(&InlineObject) -> bool) -> (f32, f32) {
+    let editor = harness
+        .app
+        .rich_editor
+        .editor
+        .as_ref()
+        .expect("rich editor");
+    let hit = harness
+        .app
+        .rich_editor
+        .scene_hits
+        .iter()
+        .find_map(|hit| {
+            let pos = match &hit.payload {
+                HitPayload::InlineObject { pos } => pos.clone(),
+                HitPayload::ImageLightbox {
+                    anchor: Some(pos), ..
+                } => pos.clone(),
+                _ => return None,
+            };
+            let object = editor
+                .doc
+                .text_at(&pos)?
+                .runs
+                .iter()
+                .find(|run| run.range.start == pos.offset)?
+                .marks
+                .inline
+                .clone()?;
+            test(&object).then_some(hit.rect)
+        })
+        .expect("anchored object hit in scene");
+    let rect = editor_rect(harness);
+    (
+        rect.x + hit.x + hit.width * 0.5,
+        rect.y + hit.y + hit.height * 0.5,
+    )
+}
+
+fn click_object(harness: &mut Harness<App>, test: impl Fn(&InlineObject) -> bool) {
+    let (x, y) = object_hit_center(harness, test);
+    harness.click_at((x, y));
+    harness.settle();
+}
+
+fn object_pos(harness: &Harness<App>, test: impl Fn(&InlineObject) -> bool) -> DocPos {
+    let editor = harness
+        .app
+        .rich_editor
+        .editor
+        .as_ref()
+        .expect("rich editor");
+    let hits = &harness.app.rich_editor.scene_hits;
+    hits.iter()
+        .find_map(|hit| {
+            let pos = match &hit.payload {
+                HitPayload::InlineObject { pos } => pos.clone(),
+                HitPayload::ImageLightbox {
+                    anchor: Some(pos), ..
+                } => pos.clone(),
+                _ => return None,
+            };
+            let object = editor
+                .doc
+                .text_at(&pos)?
+                .runs
+                .iter()
+                .find(|run| run.range.start == pos.offset)?
+                .marks
+                .inline
+                .clone()?;
+            test(&object).then_some(pos)
+        })
+        .expect("object position from scene hit")
+}
+
+#[test]
+fn link_panel_new_edit_remove_ref_and_validation() {
+    // 非空选区：预填文字，三字段 + 标题；URL 默认自动聚焦。
+    let (mut harness, root) = open_document("m1b-link-sel", "Hello world\n");
+    unlock(&mut harness);
+    click_block(&mut harness, "Hello");
+    harness.shortcut(Shortcut::command('a'));
+    harness.settle();
+    harness.shortcut(Shortcut::command('k'));
+    harness.settle();
+    {
+        let link = harness.app.rich_editor.link_edit.as_ref().expect("panel");
+        assert_eq!(link.mode, LinkContextMode::NewSelected);
+        assert_eq!(link.text, "Hello world");
+        assert!(link.url.is_empty());
+    }
+    let inputs = harness.all(Role::TextInput);
+    assert_eq!(inputs.len(), 3);
+    for input in &inputs {
+        let rect = input.rect();
+        assert!(
+            rect.w > 80.0 && rect.x >= 0.0 && rect.x + rect.w <= 1300.5,
+            "link panel input stays inside window: {rect:?}"
+        );
+    }
+    harness.click(Role::TextInput, tr("richtext-link-title-label"));
+    harness.settle();
+    harness.type_text("Title");
+    harness.settle();
+    harness.click(Role::TextInput, tr("richtext-link-url-label"));
+    harness.settle();
+    harness.type_text("https://e.test");
+    harness.settle();
+    harness.key(Key::Enter);
+    harness.settle();
+    assert_eq!(
+        harness.app.editor,
+        "[Hello world](https://e.test \"Title\")\n"
+    );
+    assert!(harness.app.rich_editor.link_edit.is_none());
+    harness.shortcut(Shortcut::command('z'));
+    harness.settle();
+    assert_eq!(harness.app.editor, "Hello world\n");
+    let _ = std::fs::remove_dir_all(&root);
+
+    // 光标在已有链接内：回显、改 URL/文字、移除链接。
+    let (mut harness, root) = open_document("m1b-link-edit", "[link](https://old.test \"Old\")\n");
+    unlock(&mut harness);
+    click_block(&mut harness, "link");
+    harness.shortcut(Shortcut::command('k'));
+    harness.settle();
+    {
+        let link = harness.app.rich_editor.link_edit.as_ref().expect("panel");
+        assert_eq!(link.mode, LinkContextMode::EditExisting);
+        assert_eq!(link.text, "link");
+        assert_eq!(link.url, "https://old.test");
+        assert_eq!(link.title, "Old");
+    }
+    harness.shortcut(Shortcut::command('a'));
+    harness.settle();
+    harness.type_text("https://new.test");
+    harness.settle();
+    harness.key(Key::Enter);
+    harness.settle();
+    assert_eq!(harness.app.editor, "[link](https://new.test \"Old\")\n");
+    harness.shortcut(Shortcut::command('k'));
+    harness.settle();
+    harness.click(Role::TextInput, tr("richtext-link-text-label"));
+    harness.settle();
+    harness.shortcut(Shortcut::command('a'));
+    harness.settle();
+    harness.type_text("renamed");
+    harness.settle();
+    harness.key(Key::Enter);
+    harness.settle();
+    assert_eq!(harness.app.editor, "[renamed](https://new.test \"Old\")\n");
+    harness.shortcut(Shortcut::command('k'));
+    harness.settle();
+    harness.click(Role::Button, tr("richtext-link-remove-action"));
+    harness.settle();
+    assert_eq!(harness.app.editor, "renamed\n");
+    let _ = std::fs::remove_dir_all(&root);
+
+    // 空选区新建链接：校验失败保持面板并 toast；补齐后写入。
+    let (mut harness, root) = open_document("m1b-link-new", "ab\n");
+    unlock(&mut harness);
+    click_block(&mut harness, "ab");
+    harness.key(Key::Home);
+    harness.settle();
+    harness.key(Key::Right);
+    harness.settle();
+    harness.shortcut(Shortcut::command('k'));
+    harness.settle();
+    assert_eq!(
+        harness.app.rich_editor.link_edit.as_ref().unwrap().mode,
+        LinkContextMode::NewAtCaret
+    );
+    harness.type_text("https://n.test");
+    harness.settle();
+    harness.key(Key::Enter);
+    harness.settle();
+    harness.get(Role::Status, tr("richtext-link-text-required"));
+    assert_eq!(harness.all(Role::TextInput).len(), 3, "panel stays open");
+    assert_eq!(harness.app.editor, "ab\n");
+    harness.click(Role::TextInput, tr("richtext-link-text-label"));
+    harness.settle();
+    harness.type_text("NEW");
+    harness.settle();
+    harness.key(Key::Enter);
+    harness.settle();
+    assert_eq!(harness.app.editor, "a[NEW](https://n.test)b\n");
+    let _ = std::fs::remove_dir_all(&root);
+
+    // 引用链接回显 ref_target，填写 URL 后转 Inline。
+    let (mut harness, root) = open_document("m1b-link-ref", "[ref][id]\n\n[id]: https://e.test\n");
+    unlock(&mut harness);
+    click_block(&mut harness, "ref");
+    harness.shortcut(Shortcut::command('k'));
+    harness.settle();
+    {
+        let link = harness.app.rich_editor.link_edit.as_ref().expect("panel");
+        assert_eq!(link.mode, LinkContextMode::EditExisting);
+        assert_eq!(link.text, "ref");
+        assert_eq!(link.ref_target.as_deref(), Some("id"));
+        assert!(link.url.is_empty());
+    }
+    harness.type_text("https://new.test");
+    harness.settle();
+    harness.key(Key::Enter);
+    harness.settle();
+    assert!(harness.app.editor.starts_with("[ref](https://new.test)"));
+    let _ = std::fs::remove_dir_all(&root);
+
+    // 跨块选区拒绝并 toast，不打开面板。
+    let (mut harness, root) = open_document("m1b-link-cross", "a\n\nb\n");
+    unlock(&mut harness);
+    click_block(&mut harness, "a");
+    harness.shortcut(Shortcut::command('a'));
+    harness.settle();
+    harness.shortcut(Shortcut::command('k'));
+    harness.settle();
+    assert!(harness.app.rich_editor.link_edit.is_none());
+    harness.get(Role::Status, tr("richtext-edit-unsupported"));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn inline_math_popup_edits_cancels_and_opens_on_object_selection() {
+    let markdown = "Use $x^2$ here\n";
+    let (mut harness, root) = open_document("m1b-math", markdown);
+    unlock(&mut harness);
+
+    click_object(&mut harness, |object| {
+        matches!(object, InlineObject::Math(_))
+    });
+    assert!(
+        harness.app.rich_editor.math_edit.is_some(),
+        "clicking math hit opens popup"
+    );
+    assert_eq!(harness.all(Role::TextInput).len(), 1, "math popup input");
+    harness.shortcut(Shortcut::command('a'));
+    harness.settle();
+    harness.type_text("a+b");
+    harness.settle();
+    assert_eq!(
+        harness
+            .app
+            .rich_editor
+            .math_edit
+            .as_ref()
+            .map(|edit| edit.tex.as_str()),
+        Some("a+b")
+    );
+    harness.key(Key::Enter);
+    harness.settle();
+    assert_eq!(harness.app.editor, "Use $a+b$ here\n");
+    assert!(harness.app.rich_editor.math_edit.is_none());
+    harness.shortcut(Shortcut::command('z'));
+    harness.settle();
+    assert_eq!(harness.app.editor, markdown);
+
+    // Esc 取消不改文档。
+    click_object(&mut harness, |object| {
+        matches!(object, InlineObject::Math(_))
+    });
+    assert!(harness.app.rich_editor.math_edit.is_some());
+    harness.key(Key::Escape);
+    harness.settle();
+    assert!(
+        harness.app.rich_editor.math_edit.is_none(),
+        "Esc closes math popup"
+    );
+    assert_eq!(harness.app.editor, markdown);
+
+    // 对象选区按 Enter 打开公式浮层（不改选区/不拆段）。
+    let math_pos = object_pos(&harness, |object| matches!(object, InlineObject::Math(_)));
+    let end = DocPos {
+        offset: math_pos.offset + OBJECT_CHAR.len_utf8(),
+        ..math_pos.clone()
+    };
+    {
+        let editor = harness.app.rich_editor.editor.as_mut().unwrap();
+        editor.set_selection(DocSelection::new(math_pos.clone(), end));
+    }
+    harness.settle();
+    assert!(
+        harness.app.rich_editor.focused,
+        "canvas focused before Enter"
+    );
+    harness.key(Key::Enter);
+    harness.settle();
+    assert!(
+        harness.app.rich_editor.math_edit.is_some(),
+        "Enter on object selection opens popup"
+    );
+    assert_eq!(harness.app.editor, markdown);
+    harness.key(Key::Escape);
+    harness.settle();
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn inline_image_and_ref_panels_edit_fields() {
+    let markdown =
+        "Use $x^2$ and ![alt](pic.png) and ![r][ref].\n\n[ref]: https://e.test/pic.png\n";
+    let (mut harness, root) = open_document("m1b-inline", markdown);
+    unlock(&mut harness);
+
+    // 点击行内图片命中 → 三字段（url/alt/title）；修改 alt/title 后往返。
+    click_object(
+        &mut harness,
+        |object| matches!(object, InlineObject::Image { url, .. } if url == "pic.png"),
+    );
+    assert!(
+        harness.app.rich_editor.image_edit.is_some(),
+        "clicking image hit opens panel"
+    );
+    assert_eq!(harness.all(Role::TextInput).len(), 3, "image url/alt/title");
+    let inputs = harness.all(Role::TextInput);
+    let alt_pt = inputs[1].center();
+    let title_pt = inputs[2].center();
+    harness.click_at(alt_pt);
+    harness.settle();
+    harness.shortcut(Shortcut::command('a'));
+    harness.settle();
+    harness.type_text("new alt");
+    harness.settle();
+    harness.click_at(title_pt);
+    harness.settle();
+    harness.type_text("Title");
+    harness.settle();
+    harness.key(Key::Enter);
+    harness.settle();
+    assert!(
+        harness.app.editor.contains("![new alt](pic.png \"Title\")"),
+        "editor={:?}",
+        harness.app.editor
+    );
+
+    // 再次打开并 Esc 取消：不改文档。
+    click_object(
+        &mut harness,
+        |object| matches!(object, InlineObject::Image { url, .. } if url == "pic.png"),
+    );
+    assert!(harness.app.rich_editor.image_edit.is_some());
+    harness.key(Key::Escape);
+    harness.settle();
+    assert!(harness.app.rich_editor.image_edit.is_none());
+    assert!(harness.app.editor.contains("![new alt](pic.png \"Title\")"));
+
+    // 点击引用图占位命中 → 标识/label/alt 面板；改标识与 alt。
+    click_object(
+        &mut harness,
+        |object| matches!(object, InlineObject::ImageRef { identifier, .. } if identifier == "ref"),
+    );
+    assert!(
+        harness.app.rich_editor.image_edit.is_some(),
+        "clicking image ref opens panel"
+    );
+    assert_eq!(harness.all(Role::TextInput).len(), 3, "image ref fields");
+    harness.shortcut(Shortcut::command('a'));
+    harness.settle();
+    harness.type_text("newref");
+    harness.settle();
+    let inputs = harness.all(Role::TextInput);
+    harness.click_at(inputs[1].center());
+    harness.settle();
+    harness.shortcut(Shortcut::command('a'));
+    harness.settle();
+    harness.type_text("new alt");
+    harness.settle();
+    harness.key(Key::Enter);
+    harness.settle();
+    assert!(
+        harness.app.editor.contains("![new alt][newref]"),
+        "editor={:?}",
+        harness.app.editor
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}

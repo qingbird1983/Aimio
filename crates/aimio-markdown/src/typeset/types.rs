@@ -131,6 +131,8 @@ pub enum Item {
         rect: Rect,
         /// 无障碍名（`formula: "…"` / 行内 `$…$`）。
         label: String,
+        /// 行内公式模型锚点（块级公式为 `None`）。
+        anchor: Option<DocPos>,
     },
     /// Mermaid 图表布局（app `MediaProvider` 布局结果的不透明句柄）。
     Mermaid {
@@ -148,6 +150,8 @@ pub enum Item {
         alt: String,
         /// 本地源文件路径（lightbox 放大时可按需解码高清）；远程/data URL 为 None。
         source: Option<PathBuf>,
+        /// 行内图片模型锚点（HTML/表格/无源块为 `None`）。
+        anchor: Option<DocPos>,
     },
     /// 可按角圆角填充（表头/卡头）。
     FillCorners {
@@ -205,7 +209,12 @@ pub enum Item {
     /// 纯无障碍文本标注（语言胶囊/行号等非行内叶文本；不绘制、不拦截指针）。
     Label { rect: Rect, text: String },
     /// 纯无障碍图像标注（行内公式失败回退段落等；不绘制、不拦截指针）。
-    A11yImage { rect: Rect, label: String },
+    A11yImage {
+        rect: Rect,
+        label: String,
+        /// 占位图片的模型锚点（编辑页点击打开图片/引用图面板）。
+        anchor: Option<DocPos>,
+    },
     /// 块级操作命中区（只记录矩形与载荷，不绘制；chrome 按钮由覆盖层叠加）。
     Action {
         kind: ActionKind,
@@ -295,7 +304,7 @@ impl std::fmt::Debug for Item {
                 .field("rect", rect)
                 .field("text", text)
                 .finish(),
-            Self::A11yImage { rect, label } => f
+            Self::A11yImage { rect, label, .. } => f
                 .debug_struct("A11yImage")
                 .field("rect", rect)
                 .field("label", label)

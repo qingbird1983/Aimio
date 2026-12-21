@@ -303,17 +303,23 @@ pub(super) fn paragraph_blocks(
         return vec![laid];
     }
     if inlines.len() == 1 && matches!(inlines[0].node, InlineNode::Image(_)) {
+        let anchor = match &inlines[0].source {
+            crate::semantic::source::InlineSource::Anchor(offset) => Some(*offset),
+            _ => None,
+        };
         let InlineNode::Image(mut image) = inlines.remove(0).node else {
             unreachable!();
         };
         image.presentation = ImagePresentation::Block;
-        return vec![LayoutBlock::empty(
+        let mut laid = LayoutBlock::empty(
             path,
             LayoutFamily::ImageBlock(image),
             align,
             source,
             synthetic,
-        )];
+        );
+        laid.object_anchor = anchor;
+        return vec![laid];
     }
     derive_badge_chains(&mut inlines);
     let mut laid = LayoutBlock::empty(path, LayoutFamily::Paragraph, align, source, synthetic);

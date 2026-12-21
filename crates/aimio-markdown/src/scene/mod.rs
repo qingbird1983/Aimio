@@ -370,6 +370,12 @@ pub enum HitPayload {
         asset: AssetId,
         alt: String,
         source: Option<std::path::PathBuf>,
+        /// 行内图片模型锚点（编辑页打开图片/引用图面板；阅读页忽略）。
+        anchor: Option<crate::document::DocPos>,
+    },
+    /// 行内对象（公式/图片占位）命中区：模型锚点 + 对象矩形（内容坐标由 `HitRegion.rect` 给出）。
+    InlineObject {
+        pos: crate::document::DocPos,
     },
     Action {
         kind: ActionKind,

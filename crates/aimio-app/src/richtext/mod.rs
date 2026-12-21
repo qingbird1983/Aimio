@@ -11,8 +11,10 @@ mod bridge;
 mod clipboard;
 mod command;
 mod find;
+mod inline_edit;
 mod input;
 mod input_source;
+mod links;
 mod overlay;
 #[cfg(test)]
 mod tests;
@@ -41,6 +43,9 @@ pub(crate) struct RichEditorState {
     /// 最近一帧基座排版结果（仅测试消费；生产路径每帧用局部 `laid`）。
     #[cfg(test)]
     pub(crate) laid: Option<crate::md_base::LaidDoc>,
+    /// 最近一帧基座场景命中区（仅测试消费；编辑页点击对象据此定位）。
+    #[cfg(test)]
+    pub(crate) scene_hits: Vec<aimio_markdown::scene::HitRegion>,
     pub(crate) col_x: f32,
     pub(crate) col_w: f32,
     pub(crate) view_h: f32,
@@ -60,6 +65,12 @@ pub(crate) struct RichEditorState {
     pub(crate) anchor: Option<(BlockId, f32)>,
     pub(crate) remote_watch: HashMap<String, u32>,
     pub(crate) find: find::FindEdit,
+    /// 链接面板（顶部条）；与 `Ctrl+K` 共用核心 `link_context`。
+    pub(crate) link_edit: Option<links::LinkEdit>,
+    /// 行内图片/引用图面板（顶部条）。
+    pub(crate) image_edit: Option<inline_edit::ImageEdit>,
+    /// 行内公式浮层。
+    pub(crate) math_edit: Option<inline_edit::MathEdit>,
 }
 
 impl RichEditorState {
@@ -91,6 +102,9 @@ impl RichEditorState {
         self.refocus = false;
         self.remote_watch.clear();
         self.find = Default::default();
+        self.link_edit = None;
+        self.image_edit = None;
+        self.math_edit = None;
         if let Some(editor) = self.editor.as_mut() {
             editor.clear_pending();
         }
@@ -119,6 +133,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         return;
     }
     find::sync_state(&mut app.rich_editor);
+    links::render_bar(app, ui);
+    inline_edit::render_image_bar(app, ui);
     let style = app.reading_style(ui.theme().is_dark());
     let geo = crate::workspace::reading_geometry::geometry(
         ui.available_width(),
@@ -417,9 +433,11 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     #[cfg(test)]
     {
         app.rich_editor.laid = Some(laid.clone());
+        app.rich_editor.scene_hits = scene.hits.clone();
     }
 
-    input::handle_input(app, ui, &canvas, &scroll_resp, &laid, &fonts);
+    inline_edit::render_math_panel(app, ui, &scene, &canvas);
+    input::handle_input(app, ui, &canvas, &scroll_resp, &laid, &fonts, &scene);
     if app.rich_editor.refocus {
         ui.focus(&canvas);
         app.rich_editor.focused = true;
@@ -457,7 +475,7 @@ impl App {
         command::toggle_format_shortcut(self, mark);
     }
 
-    /// 链接快捷键入口（属性块编辑后期重设计；当前提示暂不支持）。
+    /// 链接快捷键入口（编辑页顶部链接面板）。
     pub(crate) fn rich_open_link(&mut self) {
         command::open_link_shortcut(self);
     }

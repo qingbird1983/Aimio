@@ -72,12 +72,17 @@ pub(crate) fn items(
                 None => measure(span.font, slice),
             };
             if let Some(math) = &span.math {
+                let anchor = match &span.model {
+                    ModelMap::Anchor(pos) => Some(pos.clone()),
+                    _ => None,
+                };
                 out.push(Item::Math {
                     math: math.clone(),
                     x: x + lead,
                     baseline_y: baseline_y + span.shift,
                     rect: crate::scene::Rect::new(x + lead, line_y, w, layout.line_h),
                     label: span.math_label.clone().unwrap_or_default(),
+                    anchor,
                 });
                 if let Some(url) = &span.link {
                     out.push(link_item(

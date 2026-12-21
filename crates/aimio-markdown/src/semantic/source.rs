@@ -138,6 +138,8 @@ pub struct LayoutBlock {
     pub synthetic: bool,
     /// 编辑显示态需要的原始源码文本（HTML 块/独占图片等的源码框；阅读态不读）。
     pub edit_source: Option<String>,
+    /// 单个行内对象块的模型锚点（独占图片 `ImageBlock` 的源偏移；其余块为 `None`）。
+    pub object_anchor: Option<usize>,
 }
 
 impl LayoutBlock {
@@ -157,6 +159,7 @@ impl LayoutBlock {
             source,
             synthetic,
             edit_source: None,
+            object_anchor: None,
         }
     }
 

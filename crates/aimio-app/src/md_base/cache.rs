@@ -78,6 +78,20 @@ impl LayoutCache {
         self.remote_wanted.borrow().clone()
     }
 
+    /// 浮层预览用行内公式布局（与基座共用同一 `MathCache`；`None` 表示渲染失败）。
+    pub(crate) fn layout_math(
+        &self,
+        source: &str,
+        display: bool,
+        size: f32,
+        color: cpui::Color,
+        fonts: &cpui::FontSystem,
+    ) -> Option<Rc<crate::preview::math::MathBox>> {
+        self.math
+            .borrow_mut()
+            .layout(source, display, size, color, fonts)
+    }
+
     /// 注入远程图片内容；首次出现时清块缓存以便下帧按真实尺寸重排。
     pub(crate) fn set_remote_image(&mut self, url: String, content: Rc<ImageContent>) -> bool {
         if self.remote.borrow().contains_key(&url) {

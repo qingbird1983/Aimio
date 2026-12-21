@@ -124,10 +124,12 @@ pub(super) fn layout_table(
                 } else {
                     let mut tmp = BuiltBlock::new(out.id);
                     let refs: Vec<&ImageNode> = images.iter().collect();
+                    let anchors = vec![None; refs.len()];
                     let h = super::images::layout_image_row(
                         ctx,
                         &mut tmp,
                         &refs,
+                        &anchors,
                         align,
                         inner_w,
                         0.0,

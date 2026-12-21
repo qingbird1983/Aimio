@@ -317,6 +317,27 @@ fn richtext_uses_base_scene_and_has_no_self_layout() {
     let find = read("richtext/find.rs");
     assert!(find.contains("query::selection_rects("));
     assert!(find.contains("query::caret_rect("));
+    // M1b 链接面板与行内对象浮层：上下文/命中/几何只经核心查询与场景命中，写入走模型事务。
+    let links = read("richtext/links.rs");
+    assert!(links.contains("link_context("));
+    assert!(links.contains("apply_link("));
+    let inline = read("richtext/inline_edit.rs");
+    assert!(inline.contains("scene.hits"));
+    assert!(inline.contains("HitPayload::InlineObject"));
+    assert!(inline.contains("set_inline_image_full("));
+    assert!(inline.contains("set_inline_image_ref("));
+    assert!(inline.contains("set_inline_math("));
+    assert_absent(
+        "richtext/inline_edit.rs",
+        &inline,
+        &[
+            "fn measure_range(",
+            "fn layout_inline(",
+            "fn build_scene(",
+            "fn caret_rect(",
+            "fn selection_rects(",
+        ],
+    );
 }
 
 /// M4c-2：旧预览回退路径（旧渲染/窗口化/第二套表格/HTML/行内排版/高度表）已删除，

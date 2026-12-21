@@ -489,6 +489,9 @@ fn image_renders_like_preview_and_formula_source_stays_editable() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+#[path = "tests_m1b.rs"]
+mod m1b;
+
 #[path = "tests_regressions.rs"]
 mod regressions;
 

@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use crate::document::PlacePath;
+use crate::document::{DocPos, PlacePath};
 use crate::ports::{ImageRequest, MediaHandle};
 use crate::scene::{Align, FontSpec as Font, Rect};
 use crate::semantic::image::{ImageNode, ImageOrigin, ImageSizing, MediaRequest, MediaState};
@@ -159,11 +159,17 @@ pub(super) fn layout_image_block(
     out: &mut BuiltBlock,
     path: &PlacePath,
     image: &ImageNode,
+    object_anchor: Option<usize>,
     align: Align,
     origin_x: f32,
     origin_y: f32,
     width: f32,
 ) -> f32 {
+    let anchor = object_anchor.map(|offset| DocPos {
+        block: out.id,
+        path: path.clone(),
+        offset,
+    });
     let typo = &ctx.style.typo;
     let colors = ctx.style.colors;
     let z = typo.body.size / 16.0;
@@ -183,6 +189,7 @@ pub(super) fn layout_image_block(
             radius: loaded.radius,
             alt: label,
             source: loaded.source,
+            anchor,
         });
         let mut y = origin_y + loaded.display.1;
         if !image.alt.is_empty() {
@@ -224,6 +231,7 @@ pub(super) fn layout_image_block(
     out.items.push(Item::A11yImage {
         rect: Rect::new(origin_x, origin_y, width, fill_h),
         label: a11y,
+        anchor,
     });
     let line_h = typo.caption_size * 1.6;
     let lines = if resolved.message.is_some() { 2.0 } else { 1.0 };
@@ -253,6 +261,7 @@ pub(super) fn layout_image_block(
 struct RowEntry {
     width: f32,
     height: f32,
+    anchor: Option<DocPos>,
     kind: RowKind,
 }
 
@@ -277,6 +286,7 @@ pub(super) fn layout_image_row(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
     images: &[&ImageNode],
+    anchors: &[Option<DocPos>],
     align: Align,
     available: f32,
     gap: f32,
@@ -292,13 +302,15 @@ pub(super) fn layout_image_row(
     let available = available.max(1.0);
     let body_font = Font::ui(typo.body.size);
     let mut entries: Vec<RowEntry> = Vec::with_capacity(images.len());
-    for image in images {
+    for (index, image) in images.iter().enumerate() {
+        let anchor = anchors.get(index).cloned().flatten();
         let resolved = resolve_image_node(ctx, image, available);
         push_request(out, resolved.request);
         if let Some(loaded) = resolved.loaded {
             entries.push(RowEntry {
                 width: loaded.display.0,
                 height: loaded.display.1,
+                anchor,
                 kind: RowKind::Image {
                     handle: loaded.handle,
                     radius: loaded.radius,
@@ -312,6 +324,7 @@ pub(super) fn layout_image_row(
             entries.push(RowEntry {
                 width,
                 height: typo.body.line_height,
+                anchor,
                 kind: RowKind::Placeholder {
                     text,
                     a11y: image_a11y_name(image),
@@ -379,6 +392,7 @@ pub(super) fn layout_image_row(
                         radius: *radius,
                         alt: label.clone(),
                         source: source.clone(),
+                        anchor: entry.anchor.clone(),
                     });
                 }
                 RowKind::Placeholder { text, a11y } => {
@@ -398,6 +412,7 @@ pub(super) fn layout_image_row(
                     out.items.push(Item::A11yImage {
                         rect: Rect::new(x, top, entry.width, entry.height),
                         label: a11y.clone(),
+                        anchor: entry.anchor.clone(),
                     });
                 }
             }

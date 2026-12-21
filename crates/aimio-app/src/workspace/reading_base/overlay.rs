@@ -278,7 +278,9 @@ pub(super) fn layers(
                     ui.request_repaint();
                 }
             }
-            HitPayload::ImageLightbox { asset, alt, source } => {
+            HitPayload::ImageLightbox {
+                asset, alt, source, ..
+            } => {
                 let mut clicked = false;
                 ui.column()
                     .absolute()
