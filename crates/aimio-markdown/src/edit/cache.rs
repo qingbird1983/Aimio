@@ -100,6 +100,7 @@ impl EditLayout {
                     cached.image_stamp,
                     cached.estimated,
                     cached.copied,
+                    cached.mark_visibility,
                 )
             });
             let estimated_h = match cached {
@@ -112,21 +113,31 @@ impl EditLayout {
             // 离屏图片视觉状态已清（app 只保留视口附近）：保留缓存几何，避免离屏块高度/
             // 后续 ys 漂移；滚回视口加载后再按真实尺寸重排。
             let image_stamp = if raw_image_stamp == 0
-                && cached.is_some_and(|(_, _, _, _, cached_stamp, _, _)| cached_stamp != 0)
+                && cached.is_some_and(|(_, _, _, _, cached_stamp, _, _, _)| cached_stamp != 0)
             {
-                cached.map_or(0, |(_, _, _, _, cached_stamp, _, _)| cached_stamp)
+                cached.map_or(0, |(_, _, _, _, cached_stamp, _, _, _)| cached_stamp)
             } else {
                 raw_image_stamp
             };
             let copied = code_copied(copied_code, now_ms, block.own_id);
             let fresh = cached.is_some_and(
-                |(_, rev, cached_width, cached_cell, cached_stamp, estimated, cached_copied)| {
+                |(
+                    _,
+                    rev,
+                    cached_width,
+                    cached_cell,
+                    cached_stamp,
+                    estimated,
+                    cached_copied,
+                    cached_marks,
+                )| {
                     rev == block.rev
                         && (cached_width - env.width).abs() < 0.01
                         && (cached_cell - cell_w).abs() < 0.01
                         && cached_stamp == image_stamp
                         && estimated == !want_real
                         && cached_copied == copied
+                        && cached_marks == env.mark_visibility
                 },
             );
             if fresh {
@@ -160,6 +171,7 @@ impl EditLayout {
                     cell_w,
                     image_stamp,
                     copied,
+                    mark_visibility: env.mark_visibility,
                     estimated,
                     layout: layout_result,
                 },

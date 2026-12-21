@@ -144,6 +144,7 @@ pub fn image_geometry(
         let font = Font::ui(body.size);
         let (own_baseline, x_height) = font_box(engine, font);
         let span = StyleSpan {
+            model: 0..alt.len(),
             range: 0..alt.len(),
             font,
             color: colors.caption,

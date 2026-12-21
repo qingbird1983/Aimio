@@ -245,3 +245,5 @@ settings-display-formats-desc = The library tree and gallery show only checked f
 settings-display-formats-note = Newly created folders and the current folder (with its parent path) stay visible so you can keep adding documents.
 settings-display-format-md = .md documents (including .markdown)
 settings-display-formats-empty = No formats selected: the library shows no files. Use the hint in the library view to come back and check one.
+settings-show-markup = Show Markdown markup
+settings-show-markup-desc = Show Markdown markup in the editor (such as #, **, or [...](...)). Changes the editor view only; document content is unchanged.

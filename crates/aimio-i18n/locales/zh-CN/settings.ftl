@@ -245,3 +245,5 @@ settings-display-formats-desc = 资料库的文件树与宫格只显示勾选的
 settings-display-formats-note = 新建的文件夹与当前目录（含上级路径）始终可见，方便继续添加文档。
 settings-display-format-md = .md 文档（含 .markdown）
 settings-display-formats-empty = 未选择任何格式：资料库将不显示文件，可在资料库视图的提示里回到此处勾选。
+settings-show-markup = 显示 Markdown 标记
+settings-show-markup-desc = 在编辑页显示 Markdown 标记（如 #、**、[...](...)）；只改变编辑页外观，不改变文档内容。

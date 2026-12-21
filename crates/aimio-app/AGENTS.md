@@ -30,7 +30,7 @@ cpui 接触面**全仓唯一**在本 crate。改本区域前先读根 `AGENTS.md
 | `preview/` | Markdown 渲染、窗口化、图片、阅读主题（Phase-12 起逐步迁入 `md_base/` 并退役） |
 | `md_base/` | Phase-12 Markdown 基座门面（M2c 后薄适配：核心负责排版/Scene/查询；本目录保留 `LayoutCache` 端口适配、`PaintBackend`（`CpuiPaint`）cpui 绘制与图片/GIF/SVG 元素、本地化门面/类型重导出、远程媒体需求从核心结果派生；M4b 起编辑页复用 `render_style`/`localizer`/`cpui_font`/`paint_ops`；见 [设计稿](../../docs/design/specs/phase-12/00-unified-markdown-base.md)） |
 | `editor/` | 选区命令、查找替换（共享查找条外壳与源码命中状态） |
-| `richtext/` | 所见即所得编辑页（Phase-10：解锁渲染/输入/IME/撤销/格式与右键菜单/表格与复杂块源码框/预览/独占图片位图叠加/大文档降级、锁与状态机桥；Phase-11 W1~W5 交互能力；**Phase-12 M4b 起只保留交互/媒体适配覆盖层**：展示投影/叶布局/几何/绘制项/场景由核心 `aimio_markdown::edit` 产出，`geometry` 仅薄适配，媒体经 `EditMedia` 端口与 `Scene` 图片叠加） |
+| `richtext/` | 所见即所得编辑页（Phase-10：解锁渲染/输入/IME/撤销/格式与右键菜单/表格与复杂块源码框/预览/独占图片位图叠加/大文档降级、锁与状态机桥；Phase-11 W1~W5 交互能力；**Phase-12 M4b 起只保留交互/媒体适配覆盖层**：展示投影/叶布局/几何/绘制项/场景由核心 `aimio_markdown::edit` 产出，`geometry` 仅薄适配，媒体经 `EditMedia` 端口与 `Scene` 图片叠加；**M4c-1** 显示 Markdown 标记由 `EditEnv.mark_visibility` 驱动核心 `edit::markup`，覆盖层按模型偏移经核心映射接口交互） |
 | `translate/` | 翻译会话、视图、导出 |
 | `settings/` | 设置页、探测、配置写回 |
 | `files/` | 文件动作、fs 辅助、保存 |

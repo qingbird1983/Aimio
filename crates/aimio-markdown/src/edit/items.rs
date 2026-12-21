@@ -41,7 +41,7 @@ pub(super) fn emit_block(env: &EditEnv<'_>, block: &DisplayBlock, layout: &mut B
     if !(block.kind == DisplayKind::Paragraph && layout.image.is_some()) {
         emit_inline(
             env,
-            &block.text,
+            &layout.display_text,
             &layout.spans,
             &layout.lines,
             layout.text_x,

@@ -7,7 +7,7 @@ use cpui::{Font, FontSystem};
 
 use crate::app::App;
 
-use super::{RichEditorState, geometry, layout};
+use super::{RichEditorState, geometry};
 
 fn apply_caret_move(app: &mut App, pos: DocPos, shift: bool, preferred_x: Option<f32>) {
     let state = &mut app.rich_editor;
@@ -214,7 +214,7 @@ pub(super) fn move_vertical(app: &mut App, fonts: &FontSystem, down: bool, shift
             state.col_x,
             origin_y,
             block_layout,
-            &block.text,
+            block,
             pos.offset,
             &measure,
         );
@@ -238,12 +238,8 @@ pub(super) fn move_vertical(app: &mut App, fonts: &FontSystem, down: bool, shift
             let measure = |font: aimio_markdown::scene::FontSpec, text: &str| {
                 fonts.measure(crate::md_base::cpui_font(&font), text)
             };
-            Some(layout::hit_line(
-                &measure,
-                &block.text,
-                &layout.spans,
-                line,
-                local_x,
+            Some(geometry::hit_line_in_block(
+                block, layout, line_index, local_x, &measure,
             ))
         };
         if down {
@@ -297,16 +293,12 @@ pub(super) fn move_line_edge(app: &mut App, end: bool, shift: bool) {
         geometry::find_display_block(state, caret).and_then(|index| {
             let block = &state.blocks[index];
             let cached = state.cache.get(&block.key)?;
-            let line = layout::line_for_offset(&cached.layout.lines, caret.offset).1;
-            let offset = if end {
-                line.range.end
-            } else {
-                line.range.start
-            };
+            let range = geometry::line_model_range(block, &cached.layout, caret.offset);
+            let offset = if end { range.end } else { range.start };
             Some(DocPos {
                 block: block.id,
                 path: block.path.clone(),
-                offset: offset.min(block.text.len()),
+                offset,
             })
         })
     };

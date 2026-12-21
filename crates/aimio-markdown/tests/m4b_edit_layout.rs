@@ -8,7 +8,8 @@ use aimio_markdown::document::import;
 use aimio_markdown::edit::image::ImageLayoutKind;
 use aimio_markdown::edit::scene::{BlockOverlays, SearchMark};
 use aimio_markdown::edit::{
-    self, DisplayKind, EditEnv, EditLayout, ImageVisual, Marker, SourceKind, resolve_visual,
+    self, DisplayKind, EditEnv, EditLayout, ImageVisual, MarkVisibility, Marker, SourceKind,
+    resolve_visual,
 };
 use aimio_markdown::ports::{
     DiagramAsset, ImageAsset, ImageRequest, Localizer, MathAsset, MediaHandle, MediaProvider,
@@ -117,6 +118,7 @@ fn build(markdown: &str, width: f32) -> (EditLayout, RenderStyle) {
         width,
         scale_factor: 1.0,
         base_path: None,
+        mark_visibility: MarkVisibility::Hidden,
     };
     let mut hscroll = std::collections::HashMap::new();
     layout.ensure(
@@ -308,6 +310,7 @@ fn code_card_buttons_numbers_and_copied_feedback() {
         width: 420.0,
         scale_factor: 1.0,
         base_path: None,
+        mark_visibility: MarkVisibility::Hidden,
     };
     let mut hscroll = std::collections::HashMap::new();
     layout.ensure(
@@ -479,6 +482,7 @@ fn table_columns_equal_rows_and_scroll_clamp() {
         width: 300.0,
         scale_factor: 1.0,
         base_path: None,
+        mark_visibility: MarkVisibility::Hidden,
     };
     wide.ensure(
         &env,
@@ -517,6 +521,7 @@ fn source_boxes_images_and_scene_layers() {
         width: 420.0,
         scale_factor: 1.0,
         base_path: None,
+        mark_visibility: MarkVisibility::Hidden,
     };
     layout.ensure(
         &env,

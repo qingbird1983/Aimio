@@ -49,4 +49,28 @@ mod tests {
 
         std::fs::remove_dir_all(&dir).ok();
     }
+
+    #[test]
+    fn show_markup_defaults_off_and_round_trips() {
+        let config = Config::default();
+        assert!(!config.show_markup, "markup hidden by default");
+
+        let dir = std::env::temp_dir().join(format!("aimio-config-markup-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("config.json");
+
+        // 旧 v7 文件缺 `show_markup`：按默认关补齐，不升版本号。
+        std::fs::write(&path, r#"{"version":7,"body_width":"wide"}"#).expect("seed config");
+        let loaded = Config::load(&path).expect("load v7");
+        assert!(!loaded.show_markup);
+
+        let mut enabled = loaded.clone();
+        enabled.show_markup = true;
+        enabled.save(&path).expect("save");
+        let reloaded = Config::load(&path).expect("reload");
+        assert!(reloaded.show_markup);
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

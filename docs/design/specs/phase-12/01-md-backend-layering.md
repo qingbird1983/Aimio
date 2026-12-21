@@ -1,6 +1,6 @@
 # Phase-12 补充设计：Markdown 后端核心分层与独立 crate
 
-- 状态：已定稿（2026-12-21 所有者 M0 评审通过，分层/分类轴/批次定稿）；M1/M2a/M2b/M2c/M3/M4a/M4b 已落地（2026-12-21，见 §10/§11）
+- 状态：已定稿（2026-12-21 所有者 M0 评审通过，分层/分类轴/批次定稿）；M1/M2a/M2b/M2c/M3/M4a/M4b/M4c-1 已落地（2026-12-21，见 §10/§11）
 - 日期：2026-12-21
 - 关联：[ADR-0015](../adr/ADR-0015-independent-markdown-core.md) ·
   [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md)（UI 零纯逻辑总原则） ·
@@ -438,3 +438,23 @@ M4a 边界：不改 app 编辑页运行路径与用户可见行为；编辑覆�
   - `cargo test --workspace --locked --offline` 全绿（app 库 431 含 `richtext::` 61 条 + `structure_guard` 4 条；三组双路径截图门禁、`shadow_preview_vs_base_corpus` 0 mismatch、`probe_cache_performance_200kb_and_1mb` 同过）；核心 `m4b_edit_layout` 4 条 + 既有核心测试全过。
   - `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`scripts/check-size`、`scripts/check-secrets` 全绿。
 - **边界/移交**：M4b 不改阅读/翻译/缩略图路径；旧 `preview` 回退路径冻结保留；显示标记开关（`MarkVisibility`）与旧预览/W5 清理归 M4c。
+
+### M4c 实施方案（2026-12-21，拆 M4c-1 显示标记开关 / M4c-2 旧预览清理）
+
+M4c 体量大且分属两条独立验证面（显示参数/编辑交互 vs 旧路径删除），拆两批、各自门禁全过后提交：
+
+| 子批 | 范围 | 交付 | 通过门槛 |
+|---|---|---|---|
+| **M4c-1 显示 Markdown 标记开关** | 配置 `show_markup`（默认 off）+ 设置 › 显示/文档行 + i18n；编辑页 `EditEnv`/`CachedLayout` 接 `MarkVisibility`（`DisplayOptions` 既有参数）；核心 `edit` 增加标记投影（标题前缀与行内样式/链接标记，次要色 `DocumentColors.caption`），展示文本 `BlockLayout.display_text` 独立于模型文本；光标/命中/选区/查找/行查询按模型偏移进出展示文本 | 配置/设置/文案、核心 `edit/markup.rs`、编辑页接线与几何转换、核心/设置/交互回归测试 | 默认隐藏外观不变；打开后标记以次要色显示、光标/选区/删除仍在正确模型位置；关闭恢复无残留移位；阅读/翻译/缩略图固定隐藏；fmt/clippy/workspace tests/截图门禁/check-size/check-secrets 全绿 |
+| **M4c-2 旧预览清理（W5）** | 删旧预览回退路径（`preview::md_view::render_document`、`base_reading.enabled`、旧对齐/回退测试与 `md_base` 残片）、结构守卫固化（app 不持几何/状态机、禁止第二套排版）、阶段报告 | 删除清单与守卫、文档/架构/AGENTS/roadmap 同步、M4c 阶段报告 | 全仓仅一套块排版/绘制；全门禁通过；所有者验收 |
+
+M4c-1 首期标记口径（已知边界登记）：编辑页 `mark_visibility=Shown` 时显示标题 `#` 前缀与行内标记（`**`/`*`/`~~`/`==`/反引号、链接 `[text](url)` 目标与引用式 `[text][id]`），颜色取 secondary `caption`；列表/任务/引用竖线/callout 卡片/代码卡（语言 pill+行号）/表格网格/脚注上标/源码框沿用既有图形化显示态，不重复叠加源码符号（`RichDoc.source` 原文写法如 `__` vs `**` 亦不还原，统一规范写法）；阅读/翻译/缩略图不消费该开关（始终 `MarkVisibility::Hidden`）。标记字符 `Synthetic`（无模型位置），不进入 `block.text`/模型偏移，命中/选区/查找模型范围与展示范围在核心 `edit::markup` 映射。
+
+### M4c-1 落地记录（2026-12-21）
+
+- **配置/设置/i18n**：`aimio-config::Config` 增 `show_markup: bool`（默认 false；v7 缺字段按 `#[serde(default)]` 补齐，不升 `FORMAT_VERSION`）；设置 › 外观 › 文档在阅读偏好下方加「显示 Markdown 标记」开关（`settings-show-markup`/`-desc` 中英文），写回配置并落盘；测试覆盖默认关/缺字段/round-trip。
+- **核心显示标记（`edit/markup.rs`）**：`DisplayBlock.markup: Vec<MarkupPiece>` 在 `collect_display` 末尾由块类型与行内 `runs` 合成规范标记（标题 `#`×level + 空格；粗体 `**`/斜体 `*`/删除线 `~~`/高亮 `==`/行内代码反引号；链接 `[` + `](url)`/`][id]`；相邻 run 按样式状态 diff 生成最少开闭标记；对象 run/独占图块/代码卡/源码框不叠加）；`MarkVisibility::Shown` 时 `inline_block_layout` 经 `markup::decorate` 把标记以 `DocumentColors.caption` 插入 `BlockLayout.display_text`（标记 span `model` 为空区间、`range` 指向展示标记），模型文本 `DisplayBlock.text` 不变；隐藏态 `display_text == block.text`。`BlockLayout` 增 `display_text`/`markup_shown`；`StyleSpan` 增 `model`（模型字节范围，与展示 `range` 分离）。
+- **模型↔展示映射**：`edit/markup` 提供 `display_offset`/`display_range`/`model_offset`（仅 `markup_shown` 时插入标记，隐藏态恒等）；`edit::geometry` 的 `caret_geom_in_block`（改收 `block`）/`caret_geom_state`/`hit_pos` 及新增 `line_model_range`/`line_width_for_offset`/`hit_line_in_block`/`font_at_model` 统一按模型偏移进出；`edit::scene::build` 选区/查找高亮先把模型范围转展示范围再度量，仍在正文文本之下；`CachedLayout` 增 `mark_visibility`（开关切换自动重排；关闭恢复隐藏无残留）。
+- **app 接线**：`RichEditorState.show_markup`（每帧从 `app.config.show_markup` 同步）写入 `EditEnv.mark_visibility`；覆盖层改调核心几何适配（`overlay` 光标字体、`navigate` 行首尾/上下行命中、`toolbar` 选区浮条行宽、`chrome`/`chrome_ui` 对象胶囊从 `StyleSpan.model` 取模型位置，矩形用 `display_text`）；阅读/翻译/缩略图仍 `DisplayOptions::default()`（固定 `Hidden`）。
+- **测试/证据**：核心新增 `tests/m4c_show_markup.rs` 3 条（隐藏默认 + 展示标记/次要色/模型文本不变；光标/命中/行首尾/选区与查找高亮模型映射；开关切换缓存重排与关闭恢复）；app 新增 `settings::reading::tests::show_markup_switch_updates_config_and_persists` 与 `richtext::tests_m4c` 2 条（设置驱动编辑页标记态/关闭恢复、Shown 下 End/输入/退格仍按模型偏移）；config 新增 `show_markup_defaults_off_and_round_trips`。`cargo test --workspace --locked --offline` 全绿（app 库 434 含 `richtext::` 63 条 + `structure_guard` 4；核心 `m4c_show_markup` 3 + `m4b_edit_layout` 4 + 既有全过；三组双路径截图门禁/shadow/perf 通过）；`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`scripts/check-size`、`scripts/check-secrets` 全绿。
+- **边界/移交**：首期仅标题前缀与行内样式/链接标记；列表/任务/引用竖线/callout/代码卡/表格网格/脚注上标/源码框沿用既有图形显示态（不重复叠源码符号），不还原原文写法（`__`/`*` 等价形式）；M4c-2 接旧预览回退清理（W5）+ 守卫固化 + 阶段报告。

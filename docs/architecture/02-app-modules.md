@@ -101,7 +101,7 @@ crates/aimio-app/src/
 │   │   └── paint.rs · tree.rs  截断文本/折叠箭头原语 · `ui.list`+canvas 行/命中/菜单
 │   ├── document.rs · document_trail.rs · links.rs  文档状态/打开/切换/未保存事务 · 面包屑链（零 UI） · 任务/锚点/相对文档动作
 │   ├── outline.rs · panes.rs · status_bar.rs  目录面板 · 正文区容器 · 阅读状态栏
-├── md_base/                Phase-12 统一 Markdown 基座门面（M2c 后薄适配）：核心负责 RichDoc→Scene/DrawOp/HitRegion/A11yNode 与查询；此处仅 LayoutCache 端口适配（cpui 测量/媒体/文案）、PaintBackend（CpuiPaint：cpui 画布+图片/GIF/SVG 元素）、本地化门面与类型重导出、远程媒体需求从核心排版结果派生；M4b 起编辑页复用 `render_style`/`localizer`/`cpui_font`/`paint_ops`，排版/几何/场景走核心 `aimio_markdown::edit`；阅读/缩略/译文覆盖层消费核心 Scene/query；模式层禁止自算排版
+├── md_base/                Phase-12 统一 Markdown 基座门面（M2c 后薄适配）：核心负责 RichDoc→Scene/DrawOp/HitRegion/A11yNode 与查询；此处仅 LayoutCache 端口适配（cpui 测量/媒体/文案）、PaintBackend（CpuiPaint：cpui 画布+图片/GIF/SVG 元素）、本地化门面与类型重导出、远程媒体需求从核心排版结果派生；M4b 起编辑页复用 `render_style`/`localizer`/`cpui_font`/`paint_ops`，排版/几何/场景/标记走核心 `aimio_markdown::edit`；阅读/缩略/译文覆盖层消费核心 Scene/query；模式层禁止自算排版
 ├── preview/                渲染演化区：块分发 + 各环节（Phase-3 W0 起；Phase-12 逐步迁入 md_base 并退役）
 │   ├── mod.rs
 │   ├── md_view.rs          块分发器 + 通用块布局（段落/标题/引用/链接/脚注/HTML align 传播；W3 拆出 md_list.rs 任务框、W4 拆出 callout.rs Callout）
@@ -234,7 +234,7 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
 | workspace | 分组侧栏与自研树行、主页简单页、资料库概览占位、文档打开/切换、正文区容器、大纲、状态栏、工作区扫描 | 不放 Markdown 渲染 |
 | preview | 块级/行内渲染、窗口化、图片、阅读主题、列宽 | 不改文档状态 |
 | editor | 自研源码编辑器（模型/排版/着色/视图）、选区命令、查找替换（共享查找条外壳 + 源码命中状态） | 不渲染预览正文（在 preview） |
-| richtext | 解锁编辑页覆盖层：输入/IME/撤销/剪贴板/格式命令/右键菜单/查找替换/选区浮动工具栏/斜杠命令/行内公式浮层/图片与引用图面板/callout 头面板/代码块 pill 与复制按钮交互/宽表横滚交互/frontmatter 展开入口/自绘 chrome 透明可访问按钮；展示投影、叶排版、几何、表格/代码卡/callout/脚注/图片绘制项与场景均由核心 `aimio_markdown::edit` 产出（Phase-10 W2~W7；Phase-11 W1~W5；Phase-12 M4b 切换核心） | 不做 Markdown 往返/事务（在 `aimio-richtext`）、不自算排版/几何/绘制（在 `aimio-markdown::edit`）、不改预览渲染 |
+| richtext | 解锁编辑页覆盖层：输入/IME/撤销/剪贴板/格式命令/右键菜单/查找替换/选区浮动工具栏/斜杠命令/行内公式浮层/图片与引用图面板/callout 头面板/代码块 pill 与复制按钮交互/宽表横滚交互/frontmatter 展开入口/自绘 chrome 透明可访问按钮；展示投影、叶排版、几何、表格/代码卡/callout/脚注/图片绘制项、显示 Markdown 标记投影与场景均由核心 `aimio_markdown::edit` 产出（Phase-10 W2~W7；Phase-11 W1~W5；Phase-12 M4b 切换核心、M4c-1 显示标记开关） | 不做 Markdown 往返/事务（在 `aimio-richtext`）、不自算排版/几何/绘制（在 `aimio-markdown::edit`）、不改预览渲染 |
 | translate | 翻译会话、译文视图、导出、对照窗口化 | 不做 Markdown 解析（在 `aimio-md`） |
 | settings | 设置八页（含显示，Q-156）、模型编辑、后台探测、配置写回 | 不碰文档内容 |
 | files | 文件动作、fs 辅助、保存与关窗确认 | 不做界面布局 |

@@ -144,7 +144,7 @@ fn collect(app: &App, fonts: &FontSystem) -> Vec<Spec> {
                         state,
                         origin_y,
                         layout,
-                        &block.text,
+                        &layout.display_text,
                         fonts,
                         span,
                     ) else {
@@ -161,7 +161,7 @@ fn collect(app: &App, fonts: &FontSystem) -> Vec<Spec> {
                             DocPos {
                                 block: block.id,
                                 path: block.path.clone(),
-                                offset: span.range.start,
+                                offset: span.model.start,
                             },
                             object.clone(),
                         ),

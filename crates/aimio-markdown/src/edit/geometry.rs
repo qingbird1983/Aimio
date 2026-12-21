@@ -11,6 +11,7 @@ use super::boxes::TableBox;
 use super::display::{DisplayBlock, Marker};
 use super::inline::{hit_line, line_for_offset, measure_range};
 use super::layout::{BlockLayout, CachedLayout};
+use super::markup;
 
 /// 定位可编辑展示项（按 `id` + `path`）。
 pub fn find_display_block(blocks: &[DisplayBlock], pos: &DocPos) -> Option<usize> {
@@ -31,19 +32,85 @@ pub fn caret_geom_in_block(
     col_x: f32,
     origin_y: f32,
     layout: &BlockLayout,
-    text: &str,
+    block: &DisplayBlock,
     offset: usize,
     measure: &dyn Fn(Font, &str) -> f32,
 ) -> (f32, f32, f32) {
-    let (_, line) = line_for_offset(&layout.lines, offset);
-    let start = line.range.start.min(text.len());
-    let end = offset.clamp(start, line.range.end.min(text.len()));
-    let x_local = measure_range(measure, &layout.spans, text, start..end);
+    let display_offset = markup::display_offset(block, layout.markup_shown, offset);
+    let (_, line) = line_for_offset(&layout.lines, display_offset);
+    let text_len = layout.display_text.len();
+    let start = line.range.start.min(text_len);
+    let end = display_offset.clamp(start, line.range.end.min(text_len));
+    let x_local = measure_range(measure, &layout.spans, &layout.display_text, start..end);
     (
         col_x + layout.text_x + line.x + x_local,
         origin_y + layout.top_pad + line.top,
         layout.line_h,
     )
+}
+
+/// 模型偏移所在的模型行范围（Home/End 行首行尾；标记不进入模型范围）。
+pub fn line_model_range(block: &DisplayBlock, layout: &BlockLayout, offset: usize) -> Range<usize> {
+    if layout.lines.is_empty() {
+        return 0..0;
+    }
+    let display = markup::display_offset(block, layout.markup_shown, offset);
+    let (_, line) = line_for_offset(&layout.lines, display);
+    let start =
+        markup::model_offset(block, layout.markup_shown, line.range.start).min(block.text.len());
+    let end = markup::model_offset(block, layout.markup_shown, line.range.end)
+        .min(block.text.len())
+        .max(start);
+    start..end
+}
+
+/// 模型偏移所在整行的右缘 x（相对文本左缘；含对齐偏移与行首标记）。
+pub fn line_width_for_offset(
+    block: &DisplayBlock,
+    layout: &BlockLayout,
+    offset: usize,
+    measure: &dyn Fn(Font, &str) -> f32,
+) -> Option<f32> {
+    if layout.lines.is_empty() {
+        return None;
+    }
+    let display = markup::display_offset(block, layout.markup_shown, offset);
+    let (_, line) = line_for_offset(&layout.lines, display);
+    Some(
+        line.x
+            + measure_range(
+                measure,
+                &layout.spans,
+                &layout.display_text,
+                line.range.clone(),
+            ),
+    )
+}
+
+/// 展示行内按 x 命中 → 模型字节偏移（标记字符归到其插入的模型位置）。
+pub fn hit_line_in_block(
+    block: &DisplayBlock,
+    layout: &BlockLayout,
+    line_index: usize,
+    local_x: f32,
+    measure: &dyn Fn(Font, &str) -> f32,
+) -> usize {
+    let Some(line) = layout.lines.get(line_index) else {
+        return 0;
+    };
+    let display = hit_line(measure, &layout.display_text, &layout.spans, line, local_x);
+    markup::model_offset(block, layout.markup_shown, display)
+}
+
+/// 模型偏移处的展示字体（光标/IME 绘制；无片段时回退 `fallback`）。
+pub fn font_at_model(
+    block: &DisplayBlock,
+    layout: &BlockLayout,
+    offset: usize,
+    fallback: Font,
+) -> Font {
+    let display = markup::display_offset(block, layout.markup_shown, offset);
+    super::inline::font_at(&layout.spans, display, fallback)
 }
 
 /// 几何视图（编辑页布局状态只读借用；app `RichEditorState` 适配）。
@@ -72,7 +139,7 @@ pub fn caret_geom_state(
         view.col_x,
         origin_y,
         &cached.layout,
-        &block.text,
+        block,
         pos.offset,
         measure,
     );
@@ -215,8 +282,11 @@ pub fn hit_pos(view: EditView<'_>, measure: &dyn Fn(Font, &str) -> f32, x: f32, 
     };
     let line = &layout.lines[row.min(layout.lines.len().saturating_sub(1))];
     let local_x = x - (view.col_x + layout.text_x + line.x);
-    let offset = hit_line(measure, &block.text, &layout.spans, line, local_x);
-    doc_pos(block, offset)
+    let offset = hit_line(measure, &layout.display_text, &layout.spans, line, local_x);
+    doc_pos(
+        block,
+        markup::model_offset(block, layout.markup_shown, offset),
+    )
 }
 
 /// 某展示项与当前选区的交集（字节范围）；不在选区/不可编辑 → `None`。

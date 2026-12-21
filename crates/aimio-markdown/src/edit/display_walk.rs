@@ -428,6 +428,7 @@ pub(super) fn empty_block(
         footnote_refs: HashMap::new(),
         key: 0,
         rev: 0,
+        markup: Vec::new(),
     }
 }
 

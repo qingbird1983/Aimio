@@ -128,6 +128,11 @@ pub(crate) fn ensure_layout(
             width: column,
             scale_factor,
             base_path: Some(base),
+            mark_visibility: if state.show_markup {
+                aimio_markdown::edit::MarkVisibility::Shown
+            } else {
+                aimio_markdown::edit::MarkVisibility::Hidden
+            },
         };
         state.layout.ensure(
             &env,

@@ -286,6 +286,9 @@ pub struct Config {
     pub proxy: ProxySettings,
     /// 阅读区底部状态栏的**内容**（字数 / 行数）：默认关；状态栏条本身常驻、无底色。
     pub show_status_bar: bool,
+    /// 编辑页显示 Markdown 源码标记（如 `#`、`**`、`[text](url)`）：默认关；
+    /// 仅影响编辑视图外观，不改变文档内容（Phase-12 M4c）。
+    pub show_markup: bool,
     /// 减少动效（Phase-2）：开启后界面动画与过渡直接到终态（含侧栏/目录、宫格弹簧、转场）。
     pub reduce_motion: bool,
     /// 按功能类的显示筛选设置（Q-156；缺字段按默认补齐，不升格式版本）。
@@ -318,6 +321,7 @@ impl Default for Config {
             updates: UpdateSettings::default(),
             proxy: ProxySettings::default(),
             show_status_bar: false,
+            show_markup: false,
             reduce_motion: false,
             display: DisplaySettings::default(),
         }

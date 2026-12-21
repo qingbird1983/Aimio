@@ -32,6 +32,8 @@ mod tests_align;
 #[cfg(test)]
 mod tests_baseline;
 #[cfg(test)]
+mod tests_m4c;
+#[cfg(test)]
 mod tests_phase11;
 #[cfg(test)]
 mod tests_phase11_find;
@@ -61,7 +63,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use aimio_markdown::edit::scene::{BlockOverlays, SearchMark};
-use aimio_markdown::edit::{self, DisplayBlock, DisplayKind};
+use aimio_markdown::edit::{self, DisplayBlock, DisplayKind, MarkVisibility};
 use cpui::{Sizing, Ui};
 
 use crate::app::App;
@@ -88,6 +90,8 @@ pub(crate) struct RichEditorState {
     pub(crate) view_h: f32,
     pub(crate) view_offset: f32,
     pub(crate) style_key: Option<(u8, u32, bool)>,
+    /// 编辑页显示 Markdown 标记（每帧从 `App.config.show_markup` 同步；仅影响编辑视图）。
+    pub(crate) show_markup: bool,
     pub(crate) focused: bool,
     pub(crate) dragging: Option<aimio_richtext::DocPos>,
     pub(crate) preferred_x: Option<f32>,
@@ -214,6 +218,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         return;
     }
     find::sync_state(&mut app.rich_editor);
+    app.rich_editor.show_markup = app.config.show_markup;
     let style = app.reading_style(ui.theme().is_dark());
     let geo = crate::workspace::reading_geometry::geometry(
         ui.available_width(),
@@ -355,6 +360,11 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 width: state.col_w,
                 scale_factor: ui.scale_factor(),
                 base_path: Some(&base),
+                mark_visibility: if state.show_markup {
+                    MarkVisibility::Shown
+                } else {
+                    MarkVisibility::Hidden
+                },
             };
             let highlight_current =
                 crate::md_base::core_color(crate::editor::find_replace::HIGHLIGHT_CURRENT);

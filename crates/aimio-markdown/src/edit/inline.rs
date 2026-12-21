@@ -17,10 +17,13 @@ use super::display::DisplayBlock;
 
 pub const OBJECT_PAD: f32 = 8.0;
 
-/// 与预览 `inline_text::layout::Span` 对齐的样式片段（范围按模型文本字节）。
+/// 与预览 `inline_text::layout::Span` 对齐的样式片段（`range` 按展示文本字节；
+/// 隐藏态下展示文本 = 模型文本；标记 span 的 `range` 指向标记字符、`model` 为空区间）。
 #[derive(Clone)]
 pub struct StyleSpan {
     pub range: Range<usize>,
+    /// 对应模型文本字节范围（标记 span / 合成 span 为空区间）。
+    pub model: Range<usize>,
     pub font: Font,
     pub color: Color,
     /// 背景（行内代码 `inline_fill` / 高亮 `highlight_bg`）。
@@ -62,6 +65,7 @@ fn make_span(
     x_height: f32,
 ) -> StyleSpan {
     StyleSpan {
+        model: range.clone(),
         range,
         font,
         color,

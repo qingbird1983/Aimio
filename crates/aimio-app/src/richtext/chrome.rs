@@ -69,9 +69,16 @@ pub(crate) fn object_rect_state(
     }
     let origin_y = *state.ys.get(index)?;
     let span = cached.layout.spans.iter().find(|span| {
-        span.object.as_ref().is_some_and(editable_object) && span.range.start == pos.offset
+        span.object.as_ref().is_some_and(editable_object) && span.model.start == pos.offset
     })?;
-    let rect = object_rect_in_layout(state, origin_y, &cached.layout, &block.text, fonts, span)?;
+    let rect = object_rect_in_layout(
+        state,
+        origin_y,
+        &cached.layout,
+        &cached.layout.display_text,
+        fonts,
+        span,
+    )?;
     let table_off = if block.table.is_some() {
         state
             .tables

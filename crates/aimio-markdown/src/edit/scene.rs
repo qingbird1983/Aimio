@@ -11,6 +11,7 @@ use crate::typeset::text::TextEngineExt;
 
 use super::display::DisplayBlock;
 use super::inline::measure_range;
+use super::markup;
 use super::scene_items::{push_item, push_table_grid};
 use super::{EditEnv, EditLayout};
 
@@ -194,15 +195,27 @@ pub fn build(
                     continue;
                 }
                 for mark in &ov.marks {
-                    let lo = mark.range.start.max(line.range.start).min(line.range.end);
-                    let hi = mark.range.end.min(line.range.end).max(line.range.start);
+                    let range =
+                        markup::display_range(block, float.markup_shown, mark.range.clone());
+                    let lo = range.start.max(line.range.start).min(line.range.end);
+                    let hi = range.end.min(line.range.end).max(line.range.start);
                     if lo >= hi {
                         continue;
                     }
                     let x1 = line_left
-                        + measure_range(&measure, &float.spans, &block.text, line.range.start..lo);
+                        + measure_range(
+                            &measure,
+                            &float.spans,
+                            &float.display_text,
+                            line.range.start..lo,
+                        );
                     let x2 = line_left
-                        + measure_range(&measure, &float.spans, &block.text, line.range.start..hi);
+                        + measure_range(
+                            &measure,
+                            &float.spans,
+                            &float.display_text,
+                            line.range.start..hi,
+                        );
                     let (x1, x2) = if let Some((left, right)) = clip {
                         (x1.max(left), x2.min(right))
                     } else {
@@ -218,21 +231,22 @@ pub fn build(
                     }
                 }
                 if let Some(selected) = &ov.selection {
-                    let lo = selected.start.max(line.range.start).min(line.range.end);
-                    let hi = selected.end.min(line.range.end).max(line.range.start);
+                    let range = markup::display_range(block, float.markup_shown, selected.clone());
+                    let lo = range.start.max(line.range.start).min(line.range.end);
+                    let hi = range.end.min(line.range.end).max(line.range.start);
                     if lo < hi {
                         let x1 = line_left
                             + measure_range(
                                 &measure,
                                 &float.spans,
-                                &block.text,
+                                &float.display_text,
                                 line.range.start..lo,
                             );
                         let x2 = line_left
                             + measure_range(
                                 &measure,
                                 &float.spans,
-                                &block.text,
+                                &float.display_text,
                                 line.range.start..hi,
                             );
                         let rect = Rect::new(x1, line_y, (x2 - x1).max(1.0), float.line_h);

@@ -1,6 +1,6 @@
 # Phase-12 补充调研/设计：app 内可独立后端清单与入口分组
 
-- 状态：已定稿（2026-12-21 M0 评审通过；静态依赖扫描 + 逐文件职责归类）；P0 `aimio-markdown` 骨架 + `parse`/`document`/L1 `semantic`/L2 `render`/L3 `typeset`/L4 `scene`/`query`/M3 图片媒体收口 + M4a 核心编辑显示态 + M4b 编辑页切换核心 `edit` 已落地（见 [01 §10/§11](01-md-backend-layering.md)），M4c 显示标记开关与旧预览清理、P1~P4 排期待所有者安排
+- 状态：已定稿（2026-12-21 M0 评审通过；静态依赖扫描 + 逐文件职责归类）；P0 `aimio-markdown` 骨架 + `parse`/`document`/L1 `semantic`/L2 `render`/L3 `typeset`/L4 `scene`/`query`/M3 图片媒体收口 + M4a 核心编辑显示态 + M4b 编辑页切换核心 `edit` + M4c-1 显示 Markdown 标记开关已落地（见 [01 §10/§11](01-md-backend-layering.md)），M4c-2 旧预览清理与阶段报告、P1~P4 排期待所有者安排
 - 日期：2026-12-21
 - 关联：[ADR-0015](../adr/ADR-0015-independent-markdown-core.md) ·
   [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md) ·

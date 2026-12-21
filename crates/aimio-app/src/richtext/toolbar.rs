@@ -14,7 +14,6 @@ use crate::ui::tokens;
 use super::RichEditorState;
 use super::command::{apply_format, open_link_panel, run_block_target};
 use super::geometry;
-use super::layout;
 use super::menu_groups;
 use super::popup;
 
@@ -96,17 +95,11 @@ fn selection_line_end_x(
     let block = state.blocks.get(index)?;
     let cached = state.cache.get(&block.key)?;
     let layout = &cached.layout;
-    let (_, line) = layout::line_for_offset(&layout.lines, pos.offset);
-    let line_left = state.col_x + layout.text_x + line.x;
+    let line_left = state.col_x + layout.text_x;
     let core_measure = |font: aimio_markdown::scene::FontSpec, text: &str| {
         measure(crate::md_base::cpui_font(&font), text)
     };
-    let wide = layout::measure_range(
-        &core_measure,
-        &layout.spans,
-        &block.text,
-        line.range.clone(),
-    );
+    let wide = geometry::line_width_for_offset(block, layout, pos.offset, &core_measure)?;
     let offset = if block.table.is_some() {
         state
             .tables

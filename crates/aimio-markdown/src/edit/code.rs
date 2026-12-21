@@ -26,6 +26,7 @@ fn span_with_box(
     x_height: f32,
 ) -> StyleSpan {
     StyleSpan {
+        model: range.clone(),
         range,
         font,
         color,

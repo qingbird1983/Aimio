@@ -5,8 +5,8 @@ use cpui::{Color, FontSystem, Painter, Rect};
 
 use crate::preview::document_theme::ReadingStyle;
 
+use super::RichEditorState;
 use super::geometry;
-use super::{RichEditorState, layout};
 
 /// 在核心场景绘制之后叠加光标、IME 组合文字与光标矩形（仅聚焦且布局就绪的块）。
 pub(crate) fn paint_caret(
@@ -61,14 +61,14 @@ pub(crate) fn paint_caret(
             None
         };
         let fallback = aimio_markdown::scene::FontSpec::ui(layout.font_size);
-        let core_font = layout::font_at(&layout.spans, caret.offset, fallback);
+        let core_font = geometry::font_at_model(block, layout, caret.offset, fallback);
         let font = crate::md_base::cpui_font(&core_font);
         let measure = |font: cpui::Font, text: &str| fonts.measure(font, text);
         let (cx, cy, line_h) = geometry::caret_geom_in_block(
             state.col_x - table_off,
             origin_y,
             layout,
-            &block.text,
+            block,
             caret.offset,
             &measure,
         );

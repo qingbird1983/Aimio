@@ -47,6 +47,11 @@ pub struct BlockLayout {
     pub baseline: f32,
     pub glyph_top: f32,
     pub glyph_h: f32,
+    /// 展示文本（隐藏态 = `block.text`；显示标记态在模型文本间插入次要色标记字符）。
+    /// `spans`/`lines`/高亮均以本文本字节为坐标；模型↔展示偏移经 `markup` 映射。
+    pub display_text: String,
+    /// 当前布局是否真的插入了标记（`Shown` 且该块有标记）；映射函数据此选择展示/模型坐标。
+    pub markup_shown: bool,
     pub spans: Vec<StyleSpan>,
     pub lines: Vec<Line>,
     /// 卡片（代码卡/源码框）：位置相对列左、内容顶；`card_h` 为卡片自身高度。
@@ -95,6 +100,8 @@ pub struct CachedLayout {
     pub image_stamp: u64,
     /// 复制反馈态（影响代码卡复制按钮图标/底色）。
     pub copied: bool,
+    /// 源码标记显隐（设置开关变化时该块重排）。
+    pub mark_visibility: super::MarkVisibility,
     /// 大文档降级下的占位估算布局（滚入视口后替换为真实布局）。
     pub estimated: bool,
     pub layout: BlockLayout,
@@ -121,6 +128,8 @@ pub fn blank_layout(size: f32, line_h: f32) -> BlockLayout {
         baseline: line_h * 0.5,
         glyph_top: 0.0,
         glyph_h: 0.0,
+        display_text: String::new(),
+        markup_shown: false,
         spans: Vec::new(),
         lines: Vec::new(),
         card: false,
@@ -158,6 +167,38 @@ pub fn base_layout(env: &EditEnv<'_>, size: f32, line_h: f32) -> BlockLayout {
     layout.baseline = inline::baseline_in(&metrics, line_h);
     layout.glyph_top = (line_h - layout.glyph_h) * 0.5;
     layout
+}
+
+/// 行内叶统一排版：模型 spans →（显示标记态）插入次要色标记 → 展示文本折行。
+#[allow(clippy::too_many_arguments)]
+fn inline_block_layout(
+    env: &EditEnv<'_>,
+    block: &DisplayBlock,
+    font: Font,
+    size: f32,
+    base_color: crate::scene::Color,
+    strike_all: bool,
+    width: f32,
+    line_h: f32,
+) -> (String, Vec<StyleSpan>, Vec<Line>) {
+    let spans = inline::text_spans(
+        env.engine,
+        block,
+        font,
+        size,
+        base_color,
+        env.typo(),
+        env.colors(),
+        strike_all,
+    );
+    let (text, spans) = if env.mark_visibility == super::MarkVisibility::Shown {
+        let (own, xh) = inline::font_box(env.engine, font);
+        super::markup::decorate(block, &spans, font, env.colors().caption, own, xh)
+    } else {
+        (block.text.clone(), spans)
+    };
+    let lines = inline::wrap_text(env.engine, &text, &spans, width, line_h);
+    (text, spans, lines)
 }
 
 /// 单个展示项叶的排版（几何 + 绘制项）。表格单元格的绘制项在表格等高后生成。
@@ -226,16 +267,22 @@ pub(super) fn layout_block(
             } else {
                 let body = typo.body;
                 let font = Font::ui(body.size);
-                let spans = inline::text_spans(
-                    env.engine, block, font, body.size, text_color, typo, colors, strike_all,
+                let (text, spans, lines) = inline_block_layout(
+                    env,
+                    block,
+                    font,
+                    body.size,
+                    text_color,
+                    strike_all,
+                    avail,
+                    body.line_height,
                 );
-                let lines =
-                    inline::wrap_text(env.engine, &block.text, &spans, avail, body.line_height);
                 let mut layout = base_layout(env, body.size, body.line_height);
                 layout.content_h = lines.len().max(1) as f32 * body.line_height;
                 layout.height = layout.content_h;
                 layout.text_x = base;
                 layout.inner_w = avail;
+                layout.display_text = text;
                 layout.spans = spans;
                 layout.lines = lines;
                 layout
@@ -244,15 +291,22 @@ pub(super) fn layout_block(
         DisplayKind::Heading(level) => {
             let spec = typo.heading_at(level.clamp(1, 6), block.first_doc);
             let font = Font::ui(spec.size).weight(typo.heading_weight);
-            let spans = inline::text_spans(
-                env.engine, block, font, spec.size, text_color, typo, colors, strike_all,
+            let (text, spans, lines) = inline_block_layout(
+                env,
+                block,
+                font,
+                spec.size,
+                text_color,
+                strike_all,
+                avail,
+                spec.line_height,
             );
-            let lines = inline::wrap_text(env.engine, &block.text, &spans, avail, spec.line_height);
             let mut layout = base_layout(env, spec.size, spec.line_height);
             layout.content_h = lines.len().max(1) as f32 * spec.line_height;
             layout.height = layout.content_h;
             layout.text_x = base;
             layout.inner_w = avail;
+            layout.display_text = text;
             layout.spans = spans;
             layout.lines = lines;
             layout
@@ -269,22 +323,20 @@ pub(super) fn layout_block(
             if block.table.as_ref().is_some_and(|meta| meta.header) {
                 font = font.weight(typo.table_header_weight);
             }
-            let spans = inline::text_spans(
-                env.engine, block, font, spec.size, text_color, typo, colors, strike_all,
-            );
             let inner_w = (cell_w - pad_x * 2.0).max(1.0);
-            let mut lines =
-                inline::wrap_text(env.engine, &block.text, &spans, inner_w, spec.line_height);
+            let (text, spans, mut lines) = inline_block_layout(
+                env,
+                block,
+                font,
+                spec.size,
+                text_color,
+                strike_all,
+                inner_w,
+                spec.line_height,
+            );
             if let Some(meta) = &block.table {
                 let measure = |font: Font, text: &str| env.engine.width(font, text);
-                inline::align_lines(
-                    &measure,
-                    &mut lines,
-                    &spans,
-                    &block.text,
-                    inner_w,
-                    meta.align,
-                );
+                inline::align_lines(&measure, &mut lines, &spans, &text, inner_w, meta.align);
             }
             let mut layout = base_layout(env, spec.size, spec.line_height);
             layout.content_h = lines.len().max(1) as f32 * spec.line_height;
@@ -296,6 +348,7 @@ pub(super) fn layout_block(
             layout.card_w = cell_w;
             layout.text_x = cell_x + pad_x;
             layout.inner_w = inner_w;
+            layout.display_text = text;
             layout.spans = spans;
             layout.lines = lines;
             layout
@@ -305,15 +358,22 @@ pub(super) fn layout_block(
             let tone = crate::render::colors::callout_tone(kind, colors.is_dark);
             let body = typo.body;
             let font = Font::ui(body.size).weight(typo.bold_weight);
-            let spans = inline::text_spans(
-                env.engine, block, font, body.size, tone.ink, typo, colors, false,
+            let (text, spans, lines) = inline_block_layout(
+                env,
+                block,
+                font,
+                body.size,
+                tone.ink,
+                false,
+                avail,
+                body.line_height,
             );
-            let lines = inline::wrap_text(env.engine, &block.text, &spans, avail, body.line_height);
             let mut layout = base_layout(env, body.size, body.line_height);
             layout.content_h = lines.len().max(1) as f32 * body.line_height;
             layout.height = layout.content_h;
             layout.text_x = base;
             layout.inner_w = avail;
+            layout.display_text = text;
             layout.spans = spans;
             layout.lines = lines;
             layout
@@ -322,24 +382,23 @@ pub(super) fn layout_block(
             let body = typo.body;
             let size = 12.0 * z;
             let font = Font::ui(size);
-            let spans = inline::text_spans(
-                env.engine,
+            let inner_w = 36.0 * z;
+            let (text, spans, lines) = inline_block_layout(
+                env,
                 block,
                 font,
                 size,
                 colors.link,
-                typo,
-                colors,
                 false,
+                inner_w,
+                body.line_height,
             );
-            let inner_w = 36.0 * z;
-            let lines =
-                inline::wrap_text(env.engine, &block.text, &spans, inner_w, body.line_height);
             let mut layout = base_layout(env, size, body.line_height);
             layout.content_h = lines.len().max(1) as f32 * body.line_height;
             layout.height = layout.content_h;
             layout.text_x = base;
             layout.inner_w = inner_w;
+            layout.display_text = text;
             layout.spans = spans;
             layout.lines = lines;
             layout
@@ -347,22 +406,22 @@ pub(super) fn layout_block(
         DisplayKind::Frontmatter => {
             let body = typo.body;
             let font = Font::ui(body.size);
-            let spans = inline::text_spans(
-                env.engine,
+            let (text, spans, lines) = inline_block_layout(
+                env,
                 block,
                 font,
                 body.size,
                 colors.caption,
-                typo,
-                colors,
                 false,
+                avail,
+                body.line_height,
             );
-            let lines = inline::wrap_text(env.engine, &block.text, &spans, avail, body.line_height);
             let mut layout = base_layout(env, body.size, body.line_height);
             layout.content_h = lines.len().max(1) as f32 * body.line_height;
             layout.height = layout.content_h;
             layout.text_x = base + 40.0 * z;
             layout.inner_w = (avail - 40.0 * z).max(1.0);
+            layout.display_text = text;
             layout.spans = spans;
             layout.lines = lines;
             layout
@@ -370,15 +429,22 @@ pub(super) fn layout_block(
         DisplayKind::Raw => {
             let body = typo.body;
             let font = Font::ui(body.size);
-            let spans = inline::text_spans(
-                env.engine, block, font, body.size, text_color, typo, colors, strike_all,
+            let (text, spans, lines) = inline_block_layout(
+                env,
+                block,
+                font,
+                body.size,
+                text_color,
+                strike_all,
+                avail,
+                body.line_height,
             );
-            let lines = inline::wrap_text(env.engine, &block.text, &spans, avail, body.line_height);
             let mut layout = base_layout(env, body.size, body.line_height);
             layout.content_h = lines.len().max(1) as f32 * body.line_height;
             layout.height = layout.content_h;
             layout.text_x = base;
             layout.inner_w = avail;
+            layout.display_text = text;
             layout.spans = spans;
             layout.lines = lines;
             layout
@@ -394,6 +460,12 @@ pub(super) fn layout_block(
             layout
         }
     };
+    if layout.display_text.is_empty() && !block.text.is_empty() {
+        // 代码卡/源码框/独占图片题注的行内坐标直接按模型文本排版（不叠标记）。
+        layout.display_text = block.text.clone();
+    }
+    layout.markup_shown =
+        env.mark_visibility == super::MarkVisibility::Shown && !block.markup.is_empty();
     layout.copied = copied;
     if !matches!(block.kind, DisplayKind::TableCell) {
         items::emit_block(env, block, &mut layout);

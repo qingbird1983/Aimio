@@ -77,6 +77,14 @@ pub enum Marker {
     },
 }
 
+/// 编辑显示态标记片段（Phase-12 M4c）：在模型字节偏移 `at` 之前插入的次要色标记文本；
+/// 标记字符不进入模型文本/偏移（展示 `Synthetic`），仅当 `MarkVisibility::Shown` 时排入。
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct MarkupPiece {
+    pub at: usize,
+    pub text: String,
+}
+
 #[derive(Clone)]
 pub struct DisplayBlock {
     /// 顶层块 id（与 `DocPos.block` 对齐；空文档虚拟段为 0）。
@@ -122,6 +130,8 @@ pub struct DisplayBlock {
     pub key: u64,
     /// 内容修订哈希（内容/marks/标记变化才重排）。
     pub rev: u64,
+    /// 编辑显示态规范标记片段（由块类型/runs 合成；隐藏态不参与排版）。
+    pub markup: Vec<MarkupPiece>,
 }
 
 /// 展示项修订戳：`key`（叶身份）与 `rev`（内容/标记/元信息哈希）。
@@ -175,6 +185,9 @@ pub fn collect_display(
             out[before].top_first = true;
             out[before].first_doc = top_index == 0;
         }
+    }
+    for item in &mut out {
+        item.markup = super::markup::build(item);
     }
     out
 }

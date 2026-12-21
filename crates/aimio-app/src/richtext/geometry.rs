@@ -38,12 +38,52 @@ pub(crate) fn caret_geom_in_block(
     col_x: f32,
     origin_y: f32,
     layout: &BlockLayout,
-    text: &str,
+    block: &aimio_markdown::edit::DisplayBlock,
     offset: usize,
     measure: &dyn Fn(Font, &str) -> f32,
 ) -> (f32, f32, f32) {
     let measure = measure_core(measure);
-    core::caret_geom_in_block(col_x, origin_y, layout, text, offset, &measure)
+    core::caret_geom_in_block(col_x, origin_y, layout, block, offset, &measure)
+}
+
+/// 模型偏移所在行的模型字节范围（Home/End 行首行尾；标记不进入模型范围）。
+pub(crate) fn line_model_range(
+    block: &aimio_markdown::edit::DisplayBlock,
+    layout: &BlockLayout,
+    offset: usize,
+) -> Range<usize> {
+    core::line_model_range(block, layout, offset)
+}
+
+/// 模型偏移所在整行的展示右缘 x（含行首标记与对齐偏移）。
+pub(crate) fn line_width_for_offset(
+    block: &aimio_markdown::edit::DisplayBlock,
+    layout: &BlockLayout,
+    offset: usize,
+    measure: &dyn Fn(CoreFont, &str) -> f32,
+) -> Option<f32> {
+    core::line_width_for_offset(block, layout, offset, measure)
+}
+
+/// 某展示行内按 x 命中 → 模型字节偏移。
+pub(crate) fn hit_line_in_block(
+    block: &aimio_markdown::edit::DisplayBlock,
+    layout: &BlockLayout,
+    line_index: usize,
+    local_x: f32,
+    measure: &dyn Fn(CoreFont, &str) -> f32,
+) -> usize {
+    core::hit_line_in_block(block, layout, line_index, local_x, measure)
+}
+
+/// 模型偏移处的展示字体（光标/IME 用）。
+pub(crate) fn font_at_model(
+    block: &aimio_markdown::edit::DisplayBlock,
+    layout: &BlockLayout,
+    offset: usize,
+    fallback: CoreFont,
+) -> CoreFont {
+    core::font_at_model(block, layout, offset, fallback)
 }
 
 /// 当前光标几何（内容坐标）；布局缓存过期（编辑后同帧）时返回 `None` 等下一帧。

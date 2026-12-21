@@ -16,6 +16,7 @@ pub mod inline;
 mod inline_query;
 mod items;
 pub mod layout;
+mod markup;
 pub mod scene;
 mod scene_items;
 mod stamp;
@@ -29,11 +30,12 @@ use crate::render::colors::DocumentColors;
 use crate::render::typography::Typography;
 use crate::typeset::style::RenderStyle;
 
+pub use crate::typeset::types::MarkVisibility;
 pub use boxes::{CalloutBox, QuoteBar, TableBox};
 pub use cache::EditLayout;
 pub use display::{
-    DisplayBlock, DisplayKind, Marker, SourceKind, TableCellMeta, callout_meta, collect_display,
-    stamp,
+    DisplayBlock, DisplayKind, Marker, MarkupPiece, SourceKind, TableCellMeta, callout_meta,
+    collect_display, stamp,
 };
 pub use estimate::HEAVY_DOC_BYTES;
 pub use image::{
@@ -58,6 +60,8 @@ pub struct EditEnv<'a> {
     pub width: f32,
     pub scale_factor: f32,
     pub base_path: Option<&'a Path>,
+    /// 源码标记显隐（默认隐藏；仅编辑页设置开关打开时为 `Shown`）。
+    pub mark_visibility: MarkVisibility,
 }
 
 impl EditEnv<'_> {
