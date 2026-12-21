@@ -7,7 +7,7 @@ use cpui::{Key, Ui};
 
 use crate::app::App;
 
-use super::command::{after_edit, toast_unsupported};
+use super::command::{after_edit, toast_unsupported, with_editor};
 
 /// 链接输入面板状态（三字段 + 模式；Enter/应用或移除，Esc/取消关闭）。
 pub(crate) struct LinkEdit {
@@ -74,6 +74,31 @@ pub(crate) fn open_panel(app: &mut App) {
         }
         Err(_) => toast_unsupported(app),
     }
+}
+
+/// 光标是否在已有链接内（右键菜单条件项/移除链接可用性）。
+pub(crate) fn caret_in_link(app: &App) -> bool {
+    let Some(editor) = app.rich_editor.editor.as_ref() else {
+        return false;
+    };
+    if !editor.selection.is_empty() {
+        return false;
+    }
+    matches!(
+        aimio_richtext::link_context(&editor.doc, &editor.selection),
+        Ok(context) if context.mode == LinkContextMode::EditExisting
+    )
+}
+
+/// 移除选区/光标处链接（保留文字；一步撤销）。
+pub(crate) fn remove_link(app: &mut App) -> bool {
+    let ok = with_editor(app, |editor| editor.apply_link(None, None, None).is_ok());
+    if ok {
+        after_edit(app, true);
+    } else {
+        toast_unsupported(app);
+    }
+    ok
 }
 
 /// 编辑页顶部链接输入条（每帧在编辑滚动区之前渲染）。

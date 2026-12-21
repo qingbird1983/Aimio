@@ -6,6 +6,7 @@
 //! - 纯函数编辑规划（`edit` / `flow` / `convert` / `rules` / `search` / `clipboard`）
 //!   + 统一 apply / 快照撤销（`history`）+ 不变量检查（`invariants`）。
 
+pub mod activity;
 pub mod callout;
 pub mod clipboard;
 pub mod convert;
@@ -29,10 +30,12 @@ mod sync;
 mod table;
 mod text;
 
+pub use activity::{SelectionActivity, selection_activity};
 pub use callout::{CalloutKind, format_head, parse_head};
 pub use clipboard::{rich_text_slice_markdown, selection_markdown};
 pub use convert::{
-    BlockTarget, ConvertOptions, InsertBlock, insert_block, set_block_kind, set_block_kind_with,
+    BlockTarget, ConvertOptions, InsertBlock, can_convert_target, can_insert_block, insert_block,
+    set_block_kind, set_block_kind_with,
 };
 pub use edit::{
     EditError, EditKind, EditPlan, FormatMark, SourcePatch, apply_link, delete_selection,

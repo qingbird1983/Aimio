@@ -10,12 +10,18 @@
 mod bridge;
 mod clipboard;
 mod command;
+mod command_choices;
+mod context_menu;
 mod find;
 mod inline_edit;
 mod input;
 mod input_source;
+mod lang_bar;
 mod links;
 mod overlay;
+mod popup_list;
+mod selection_toolbar;
+mod slash_menu;
 #[cfg(test)]
 mod tests;
 
@@ -71,6 +77,20 @@ pub(crate) struct RichEditorState {
     pub(crate) image_edit: Option<inline_edit::ImageEdit>,
     /// 行内公式浮层。
     pub(crate) math_edit: Option<inline_edit::MathEdit>,
+    /// 代码块语言顶部条（右键菜单入口）。
+    pub(crate) lang_edit: Option<lang_bar::LangEdit>,
+    /// 选区浮动工具栏状态（Esc 收起/转换下拉）。
+    pub(crate) toolbar: selection_toolbar::ToolbarState,
+    /// 斜杠命令菜单状态。
+    pub(crate) slash: Option<slash_menu::SlashMenu>,
+    /// 右键菜单打开时缓存的剪贴板文本（仅菜单存活帧）。
+    pub(crate) menu_clipboard: Option<String>,
+    /// 右键菜单展开的转换/插入分组。
+    pub(crate) menu_expand: Option<context_menu::MenuGroup>,
+    /// 右键点中的只读/源码代码块（语言与复制项上下文）。
+    pub(crate) menu_code: Option<BlockId>,
+    /// 右键点中的行内对象锚点（编辑公式/图片项上下文）。
+    pub(crate) menu_object: Option<DocPos>,
 }
 
 impl RichEditorState {
@@ -105,6 +125,13 @@ impl RichEditorState {
         self.link_edit = None;
         self.image_edit = None;
         self.math_edit = None;
+        self.lang_edit = None;
+        self.toolbar = Default::default();
+        self.slash = None;
+        self.menu_clipboard = None;
+        self.menu_expand = None;
+        self.menu_code = None;
+        self.menu_object = None;
         if let Some(editor) = self.editor.as_mut() {
             editor.clear_pending();
         }
@@ -134,6 +161,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     }
     find::sync_state(&mut app.rich_editor);
     links::render_bar(app, ui);
+    lang_bar::render_bar(app, ui);
     inline_edit::render_image_bar(app, ui);
     let style = app.reading_style(ui.theme().is_dark());
     let geo = crate::workspace::reading_geometry::geometry(
@@ -436,6 +464,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         app.rich_editor.scene_hits = scene.hits.clone();
     }
 
+    slash_menu::validate(&mut app.rich_editor);
+    selection_toolbar::sync(&mut app.rich_editor);
     inline_edit::render_math_panel(app, ui, &scene, &canvas);
     input::handle_input(app, ui, &canvas, &scroll_resp, &laid, &fonts, &scene);
     if app.rich_editor.refocus {
@@ -443,7 +473,11 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         app.rich_editor.focused = true;
         app.rich_editor.refocus = false;
     }
+    context_menu::render(app, ui, &canvas, &laid, &scene);
     find::render_row(app, ui);
+    let scroll_rect = scroll_resp.rect();
+    selection_toolbar::render(app, ui, &canvas, &laid, &engine, scroll_rect);
+    slash_menu::render(app, ui, &canvas, &laid, &engine, scroll_rect);
 
     if app.outline_open && !app.outline_tops.is_empty() {
         let current_source = app.rich_editor.editor.as_ref().and_then(|editor| {

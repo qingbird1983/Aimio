@@ -1,6 +1,6 @@
 # Phase 13 设计稿：统一基座上的编辑页体验回归
 
-- 状态：进行中（2026-12-21 所有者确认开工；M1a/Q-173 与 Q-172 已验收；M1b/Q-174 实现完成待验收）
+- 状态：进行中（2026-12-21 所有者确认开工；M1a/Q-173、Q-172、M1b/Q-174 已验收；M1c/Q-175 实现完成待验收）
 - 日期：2026-12-21
 - 关联：[Phase-13 方案](../../plans/phase-13-editor-experience-restore.md) ·
   [ADR-0017](../../adr/ADR-0017-editor-display-uses-base.md) ·
@@ -174,9 +174,103 @@
 - 未覆盖/边界：独占 `BlockKind::Image` 块编辑（属 M2 图片编辑重设计）；HTML 展开/表格内
   图片无模型锚点；右键菜单/选区工具栏（M1c）。
 
-## 4. M1c/M2 设计待补
+## 4. M1c 设计（选区浮动工具栏 / 右键菜单 / 斜杠命令）
 
-- M1c 选区工具栏/右键菜单/斜杠命令：统一命令入口（`richtext/command.rs`）供三套 UI 调用；
-  几何/定位来自基座选区/行盒查询；设计评审后补。
+三套入口共用命令层与基座几何：格式/块转换/插入/剪贴板/链接统一经 `richtext/command.rs` 与模型
+事务；定位只用核心 `query::selection_rects` / `query::caret_rect`（内容坐标 + `canvas.rect()` 转
+窗口坐标，边界用滚动容器 `scroll_resp.rect()` 上下左右 clamp），不自算行盒。弹层列表（工具栏转换
+下拉与斜杠菜单）共用一个轻量自绘列表 `richtext/popup_list.rs`（非聚焦行 canvas）。
+
+### 4.1 核心查询补充
+
+- `document/activity.rs`：`SelectionActivity { bold, italic, delete, highlight, code, link }` 与
+  `selection_activity(doc, selection)`——按 `RichDoc::editable_leaves()` 遍历与选区相交的叶，
+  只统计可见正文 run（忽略行内对象/空白），全部可见文本带该标记才置真（空选区全假）。
+- `document/convert`：新增 `can_convert_target(doc, selection, target)` 与
+  `can_insert_block(doc, selection)`（原 app `menu_groups` 的可用性规则下沉核心，覆盖 12 个
+  `BlockTarget` 与插入块门控；空文档仅允许插入）。
+
+### 4.2 选区浮动工具栏（`richtext/selection_toolbar.rs`）
+
+- 可见条件：编辑页聚焦、非空可编辑选区且起终点叶为段落/标题（不含公式/Mermaid 源码框）、
+  未拖动、无斜杠菜单/持续面板、未被 Esc 收起（`ToolbarState { dismissed, convert_open, first,
+  seen }`，选区变化自动复位 `dismissed/convert_open`）。
+- 几何：`query::selection_rects` 首行/末行矩形（内容坐标）；x 居中首行矩形并 clamp 在正文列
+  (`col_x/col_w`) 与窗口内；默认放首行上方，若上方低于滚动视口顶则翻到末行下方；y clamp 在
+  滚动视口内。
+- 内容：五项格式（粗/斜/删/高亮/行内代码，`selection_activity` 点亮激活态）+ 链接 + 分隔线 +
+  「转换为 ▾」下拉。按钮为非聚焦 canvas（按下/拖动在面板内时 `ui.focus(canvas)` + `refocus`，
+  点击不夺编辑器焦点与选区），带 `Role::Button` 与既有文案 `aria_label`/tooltip；激活态用
+  `nav_fill`/accent。
+- 动作：格式 `apply_format`；链接 `links::open_panel`；转换下拉复用 `popup_list` 与
+  `command_choices::convert_choices`（不可用项禁用），选中后 `run_block_target`，一步撤销并回焦。
+- Esc：下拉打开先关下拉；否则收起工具栏直到选区变化（保留焦点与选区）。
+
+### 4.3 右键菜单（`richtext/context_menu.rs` + `richtext/command_choices.rs` + `richtext/lang_bar.rs`）
+
+- 复用 `ui::menu_system::context`（`App.menu` 单开；菜单行聚焦、键盘导航、Esc/外部点击关闭内置）。
+- 打开上下文：`input.rs` 处理右键点击——点在带锚点行内对象上记录 `menu_object = Some(pos)`；
+  否则落光标（选区外）或按 `query::block_at` 命中只读代码块时记录 `menu_code = Some(block_id)`；
+  打开时缓存 `menu_clipboard = ui.clipboard_text()`；`menu_expand` 保存转换/插入分组展开态。
+- 菜单项：撤销/重做、剪切/复制/粘贴/粘贴为纯文本/全选（`clipboard` 既有门控与实现）；五项格式
+  （`apply_format` 门控）；链接（光标在链接内回显「编辑链接…」并追加「移除链接」，否则「插入链接」，
+  都走 `links`/`apply_link`）；转换为/插入分组（`MenuBuilder::custom` 内可展开列表，可用性来自
+  核心 `can_convert_target`/`can_insert_block`，i18n 标签与快捷键提示）；命中代码块时追加
+  「代码语言…」（顶部条 `lang_bar`，经 `RichEditor::set_code_language` 一步撤销）与「复制代码」
+  （复制块文本）；命中行内公式/图片时追加「编辑公式…/编辑图片…」（`inline_edit::open_at`）。
+- 执行后统一 `after_edit` + 回焦；编辑类命令保持一步撤销。表格行列/对齐、callout 编辑不纳入
+  M1c（随 M2 属性块编辑重设计）。
+
+### 4.4 斜杠命令菜单（`richtext/slash_menu.rs`）
+
+- 状态：`SlashMenu { block, path, trigger_offset, query, selected, first }`；只对顶层
+  `Paragraph`/`Heading`（`path == Text`、非嵌套容器/表格/代码块/源码框）且光标前一个字符是
+  行首或空白时，在文本输入（含 IME 提交）产生尾随 `/` 后打开。
+- 校验与过滤：每帧 `validate` 按实时叶文本 `[trigger+1, caret)` 重算 query；光标离开/选区非空/
+  失焦/出现空白即关闭；候选目录 17 项（正文/标题 1-6/无序·有序·任务列表/引用/提示块/代码块/
+  公式块/表格/分隔线/图片），id/中文/英文/拼音别名大小写不敏感包含过滤，无命中显示
+  `richtext-slash-empty` 禁用行。
+- 交互：`input.rs` 按键前 `intercept_key`——↑↓ 循环、Enter/Tab 确认、Esc 关闭（保留文本与焦点）；
+  鼠标点击行确认；全屏透明遮罩接外部点击关闭不穿透。面板用 `query::caret_rect` 锚定 `/` 光标
+  行（下方/上方翻转 + 滚动视口 clamp），`popup_list` 允许高度 ≤ 视口 60% 并保持选中行可见。
+- 确认：清理 `[trigger, caret)` 选区与目标转换/插入同一模型事务（`set_block_kind(target,
+  Some(cleanup))` / `insert_block(block, Some(cleanup))`），`EditKind::Structure` 一步撤销并回焦。
+
+### 4.5 M1c 验证
+
+- 核心 `tests/m1c_menu_state.rs`：`selection_activity` 五项+链接（单/混合/跨叶/对象与空白忽略）；
+  `can_convert_target` / `can_insert_block` 可用性矩阵。
+- app Harness `richtext::tests::m1c`（拆工具栏/斜杠/右键菜单，守 600 行）：
+  - 工具栏：首行下方翻转、非首段上方、28px 按钮/列内边界、点击格式保选区与焦点、转换一步撤销、
+    激活态像素、Esc 收起且选区变化重现、源码框隐藏；
+  - 斜杠：触发/过滤/无命中/键盘↓+Enter 清理与一步撤销/点击确认/空白与 Esc 关闭、非空白前不触发、
+    60% 视口滚动、列表/引用/代码块/表格不触发、标题允许；
+  - 右键：段落菜单项、加粗/转换/插入一步撤销、光标在链接内显示编辑/移除链接、代码块右键
+    「代码语言…/复制代码」与语言顶部条应用撤销、行内公式/图片「编辑…」打开 M1b 浮层。
+- 结构守卫：旧 `toolbar.rs`/`menu.rs`/`menu_groups.rs`/`slash.rs`/`popup.rs` 仍在禁止回潮列表；
+  新模块必须消费核心 `query::selection_rects`/`query::caret_rect` 与命令层，禁止自造排版符号。
+
+### 4.6 M1c 实施记录（2026-12-21）
+
+- 核心：新增 `document/activity.rs`（`SelectionActivity`/`selection_activity`）与
+  `document/convert/availability.rs`（`can_convert_target`/`can_insert_block`，经 convert 与
+  document 重导出）；测试 `tests/m1c_menu_state.rs` 2 条。
+- app：新增 `richtext/selection_toolbar.rs`（核心 `selection_rects` 定位 + `selection_activity`
+  激活态 + 转换下拉）、`richtext/slash_menu.rs`（核心 `caret_rect` 定位、17 项候选、键盘拦截）、
+  `richtext/context_menu.rs`（复用 `ui::menu_system::context`，`query::block_at` 定位只读代码块，
+  转换为/插入分组）、`richtext/command_choices.rs`（核心可用性门控 + i18n/图标/快捷键）、
+  `richtext/popup_list.rs`（转换下拉/斜杠菜单共用非聚焦列表）、`richtext/lang_bar.rs`（代码语言
+  顶部条）；`ui::menu_system` 恢复 `is_open_on`/`custom_item`；`command.rs` 增 `run_insert`，
+  `links.rs` 增 `caret_in_link`/`remove_link`，`inline_edit.rs` 增 `object_at`；`input.rs` 接
+  右键落点、斜杠键拦截/文本触发、Esc 先收工具栏；`mod.rs` 渲染顺序与状态清理。
+- 测试：app `richtext::tests::m1c` 3 条（工具栏翻转/激活态/转换/源码框隐藏；斜杠触发过滤/键盘/
+  点击/清理一步撤销/视口滚动/上下文门控；右键转换·插入·链接·代码语言条·公式编辑入口）；
+  结构守卫新增 M1c 模块只消费核心 query 与命令层断言。
+- 边界：右键菜单不含表格行列/对齐与 callout 编辑（随 M2 属性块编辑）；代码块 pill/复制按钮仍
+  待 M2（本轮右键「复制代码」仅写剪贴板，无 pill 反馈）；斜杠候选为固定 17 项目录。
+
+## 5. M2 设计待补
+
 - M2 属性块编辑重设计：单独设计稿 `01-attribute-block-editing.md`（代码块→表格→容器/源块→图片），
   先定「可编辑状态表达（RichDoc 事务/基座源投影）+ Scene 命中入口 + 浮层交互」，再实现。
+  代码块 pill/复制按钮、表格行列/对齐与 callout 编辑归 M2。

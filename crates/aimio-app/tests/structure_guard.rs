@@ -338,6 +338,45 @@ fn richtext_uses_base_scene_and_has_no_self_layout() {
             "fn selection_rects(",
         ],
     );
+    // M1c 选区工具栏/斜杠/右键菜单：几何只经核心 query，写入走命令层与模型事务。
+    let toolbar = read("richtext/selection_toolbar.rs");
+    assert!(toolbar.contains("query::selection_rects("));
+    assert!(toolbar.contains("selection_activity("));
+    assert!(toolbar.contains("apply_format("));
+    assert!(toolbar.contains("run_block_target("));
+    let slash = read("richtext/slash_menu.rs");
+    assert!(slash.contains("query::caret_rect("));
+    assert!(slash.contains("set_block_kind("));
+    assert!(slash.contains("insert_block("));
+    let menu = read("richtext/context_menu.rs");
+    assert!(menu.contains("query::block_at("));
+    assert!(menu.contains("run_block_target("));
+    assert!(menu.contains("run_insert("));
+    let choices = read("richtext/command_choices.rs");
+    assert!(choices.contains("can_convert_target("));
+    assert!(choices.contains("can_insert_block("));
+    let lang = read("richtext/lang_bar.rs");
+    assert!(lang.contains("set_code_language("));
+    for rel in [
+        "richtext/selection_toolbar.rs",
+        "richtext/slash_menu.rs",
+        "richtext/context_menu.rs",
+        "richtext/popup_list.rs",
+    ] {
+        let text = read(rel);
+        assert_absent(
+            rel,
+            &text,
+            &[
+                "fn measure_range(",
+                "fn layout_inline(",
+                "fn build_scene(",
+                "fn caret_rect(",
+                "fn selection_rects(",
+                "fn line_width_for_offset(",
+            ],
+        );
+    }
 }
 
 /// M4c-2：旧预览回退路径（旧渲染/窗口化/第二套表格/HTML/行内排版/高度表）已删除，

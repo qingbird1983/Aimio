@@ -88,6 +88,7 @@ fn insert_text(app: &mut App, raw: &str, ime_commit: bool) -> bool {
     if ok {
         app.rich_editor.follow = true;
         app.rich_editor.preferred_x = None;
+        super::slash_menu::after_text_input(app, &text);
     }
     ok
 }
@@ -190,6 +191,7 @@ pub(crate) fn handle_input(
     if app.rich_editor.link_edit.is_some()
         || app.rich_editor.image_edit.is_some()
         || app.rich_editor.math_edit.is_some()
+        || app.rich_editor.lang_edit.is_some()
     {
         app.rich_editor.focused = false;
         return;
@@ -292,6 +294,29 @@ pub(crate) fn handle_input(
         }
         redraw = true;
     }
+    if canvas.secondary_clicked()
+        && let Some(pt) = pointer
+    {
+        let local_x = pt.0 - rect.x;
+        let local_y = pt.1 - rect.y;
+        ui.focus(canvas);
+        app.rich_editor.focused = true;
+        if super::inline_edit::object_pos_at(scene, local_x, local_y).is_none()
+            && let Some(pos) = hit_at(app, local_x, local_y)
+        {
+            let inside_selection = app.rich_editor.editor.as_ref().is_some_and(|editor| {
+                !editor.selection.is_empty() && {
+                    let (start, end) = editor.doc.ordered_selection(&editor.selection);
+                    editor.doc.cmp_pos(&pos, &start) != std::cmp::Ordering::Less
+                        && editor.doc.cmp_pos(&pos, &end) != std::cmp::Ordering::Greater
+                }
+            });
+            if !inside_selection && let Some(editor) = app.rich_editor.editor.as_mut() {
+                editor.select_caret(pos);
+            }
+        }
+        redraw = true;
+    }
 
     // ---- 键盘与 IME ----
     if focused {
@@ -328,6 +353,9 @@ pub(crate) fn handle_input(
         let keys: Vec<Key> = ui.input().keys.clone();
         for key in keys {
             redraw = true;
+            if super::slash_menu::intercept_key(app, key) {
+                continue;
+            }
             match key {
                 Key::Backspace => {
                     let ok = if caret_in_source(app) {
@@ -443,10 +471,14 @@ pub(crate) fn handle_input(
                 Key::Home => apply_move(app, laid, &engine, Move::Home, shift),
                 Key::End => apply_move(app, laid, &engine, Move::End, shift),
                 Key::Escape => {
-                    ui.clear_focus();
-                    app.rich_editor.focused = false;
-                    app.rich_editor.last_preedit.clear();
-                    app.rich_editor.clear_pending();
+                    if super::selection_toolbar::dismiss(app) {
+                        // Esc 收起浮动工具栏；保留选区与焦点，直到选区变化。
+                    } else {
+                        ui.clear_focus();
+                        app.rich_editor.focused = false;
+                        app.rich_editor.last_preedit.clear();
+                        app.rich_editor.clear_pending();
+                    }
                 }
                 _ => {}
             }

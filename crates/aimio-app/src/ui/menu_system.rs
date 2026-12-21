@@ -77,6 +77,11 @@ impl MenuSystem {
         });
     }
 
+    /// 指定目标上是否有菜单打开（编辑页右键菜单/工具栏互斥用）。
+    pub(crate) fn is_open_on(&self, target: &Response) -> bool {
+        self.is_open(target.id())
+    }
+
     fn is_open(&self, key: Id) -> bool {
         self.open.as_ref().is_some_and(|open| open.key == key)
     }
@@ -239,6 +244,31 @@ pub(crate) fn context<'c, T>(
         }
     }
     render_open(ui, menus, body)
+}
+
+/// 自定义内容内的单行菜单项（`MenuBuilder::custom` 展开分组用；与标准项同样聚焦/激活）。
+pub(crate) fn custom_item(ui: &mut Ui<'_>, item: Item, width: f32, any_icon: bool) -> bool {
+    let aria = item.label.clone();
+    let disabled = item.disabled;
+    let scale = ui.scale_factor();
+    let row = ui
+        .add(MenuRowWidget {
+            spec: item,
+            width,
+            any_icon,
+            scale,
+        })
+        .aria_role(Role::MenuItem)
+        .aria_label(aria.as_str())
+        .tab_stop(false)
+        .disabled(disabled)
+        .response();
+    if disabled {
+        return false;
+    }
+    row.clicked()
+        || (row.focused()
+            && (ui.key_pressed_on(&row, Key::Enter) || ui.key_pressed_on(&row, Key::Space)))
 }
 
 fn close_menu(ui: &mut Ui<'_>, menus: &mut MenuSystem) {

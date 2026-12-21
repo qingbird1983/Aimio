@@ -89,6 +89,21 @@ pub(crate) fn run_block_target(app: &mut App, target: BlockTarget) -> bool {
     ok
 }
 
+/// 插入新块（表格/代码块/公式块/提示块/分隔线/图片；空选区/选区清理由核心事务）。
+pub(crate) fn run_insert(app: &mut App, block: aimio_richtext::InsertBlock) -> bool {
+    if !can_edit_selection(app) {
+        toast_unsupported(app);
+        return false;
+    }
+    let ok = with_editor(app, |editor| editor.insert_block(block, None).is_ok());
+    if ok {
+        after_edit(app, true);
+    } else {
+        toast_unsupported(app);
+    }
+    ok
+}
+
 /// 链接面板快捷键入口（编辑页聚焦时打开顶部链接条；上下文校验在核心）。
 pub(crate) fn open_link_shortcut(app: &mut App) {
     if !app.is_editing_page() || !app.rich_editor.focused {

@@ -61,6 +61,14 @@ impl ImageEdit {
     }
 }
 
+/// 锚点处的行内对象（右键菜单判定编辑项）。
+pub(crate) fn object_at(app: &App, pos: &DocPos) -> Option<InlineObject> {
+    app.rich_editor
+        .editor
+        .as_ref()
+        .and_then(|editor| inline_object_at(&editor.doc, pos))
+}
+
 /// 场景命中的行内对象锚点（公式/图片占位/行内图片）。
 pub(crate) fn object_pos_at(scene: &Scene, x: f32, y: f32) -> Option<DocPos> {
     let point = Point::new(x, y);

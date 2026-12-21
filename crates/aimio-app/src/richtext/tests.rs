@@ -492,6 +492,9 @@ fn image_renders_like_preview_and_formula_source_stays_editable() {
 #[path = "tests_m1b.rs"]
 mod m1b;
 
+#[path = "tests_m1c.rs"]
+mod m1c;
+
 #[path = "tests_regressions.rs"]
 mod regressions;
 
