@@ -315,7 +315,7 @@ fn external_edits_reimport_and_clear_history() {
 }
 
 #[test]
-fn base_blocks_render_in_editing_page_and_attributes_stay_readonly() {
+fn base_blocks_render_in_editing_page_and_code_blocks_edit() {
     let markdown = "# Title\n\nPara **bold** and `code`.\n\n- item one\n- [x] task\n\n> quote\n\n> [!NOTE]\n> 说明正文\n\n```rust\nfn main() {}\n```\n\n---\n\n| A | B |\n|---|---|\n| 1 | 2 |\n";
     let (mut harness, root) = open_document("blocks", markdown);
     assert_eq!(harness.app.editor, markdown);
@@ -384,7 +384,7 @@ fn base_blocks_render_in_editing_page_and_attributes_stay_readonly() {
             .contains("\n\n```rust\nfn main() {}\n```\n\n---\n\n| A | B |")
     );
 
-    // 只读属性块（代码块）点击不落光标、不可编辑。
+    // M2a：代码块可点击进入编辑（基座行映射），输入经模型事务并可撤销。
     let laid = harness
         .app
         .rich_editor
@@ -404,16 +404,21 @@ fn base_blocks_render_in_editing_page_and_attributes_stay_readonly() {
     let rect = editor_rect(&harness);
     harness.click_at((rect.x + code_x, rect.y + code_y));
     harness.settle();
+    harness.key(Key::End);
+    harness.settle();
     harness.type_text("@");
     harness.settle();
     assert!(
-        harness.app.editor.contains("```rust\nfn main() {}\n```"),
-        "code block stays intact after clicking its readonly area: {:?}",
+        harness.app.editor.contains("```rust\nfn main() {}@\n```"),
+        "code block accepts edits: {:?}",
         harness.app.editor
     );
+    harness.shortcut(Shortcut::command('z'));
+    harness.settle();
     assert!(
-        !harness.app.editor.contains("fn main() {}@"),
-        "readonly code block must not accept edits"
+        harness.app.editor.contains("```rust\nfn main() {}\n```"),
+        "code edit undoes cleanly: {:?}",
+        harness.app.editor
     );
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -494,6 +499,9 @@ mod m1b;
 
 #[path = "tests_m1c.rs"]
 mod m1c;
+
+#[path = "tests_m2a.rs"]
+mod m2a;
 
 #[path = "tests_regressions.rs"]
 mod regressions;

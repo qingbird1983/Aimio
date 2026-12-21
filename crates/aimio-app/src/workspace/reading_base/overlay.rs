@@ -269,6 +269,7 @@ pub(super) fn layers(
                             state.copied.insert(*scope, now + COPY_FEEDBACK);
                             ui.request_repaint_after(COPY_FEEDBACK);
                         }
+                        ActionKind::CodeLanguage => {}
                         ActionKind::FrontmatterToggle => {
                             if !state.frontmatter_open.remove(scope) {
                                 state.frontmatter_open.insert(*scope);

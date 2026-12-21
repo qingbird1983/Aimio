@@ -48,6 +48,7 @@ pub use import::{import, import_document};
 pub use inline::inline_markdown;
 pub use invariants::check_invariants;
 pub use link::{LinkContext, LinkContextMode, link_context};
+pub(crate) use model::table_cell_ref;
 pub use model::{
     Align, Block, BlockId, BlockKind, CalloutHead, DocPos, DocSelection, Eol, InlineObject,
     LinkTarget, Marks, OBJECT_CHAR, PlacePath, RichDoc, RichText, Run, semantic_hash,
@@ -61,4 +62,7 @@ pub use source::{
     set_callout_head, set_code_language, set_inline_image, set_inline_image_full,
     set_inline_image_ref, set_inline_math, set_source_block,
 };
-pub use table::{TableEdit, edit_table};
+pub use table::{
+    TableContext, TableEdit, TableEnter, edit_table, table_context, table_enter_action,
+    table_step_selection,
+};

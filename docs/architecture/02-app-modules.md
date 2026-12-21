@@ -126,8 +126,9 @@ crates/aimio-app/src/
 │   ├── links.rs  链接面板顶部条（核心 `document::link_context` 预填/拒绝 + `RichEditor::apply_link` 写入；链接内判定/移除）
 │   ├── inline_edit.rs  行内公式锚定浮层（TeX 输入 + 预览复用 `preview::math`）与图片/引用图顶部条（`Scene.hits` 锚点定位 + 行内对象事务）
 │   ├── selection_toolbar.rs · popup_list.rs · command_choices.rs  选区浮动工具栏（核心 `selection_rects` 定位 + `selection_activity` 激活态）· 共用非聚焦弹层列表 · 转换/插入候选目录（核心 `can_convert_target`/`can_insert_block`）
-│   ├── context_menu.rs · lang_bar.rs · slash_menu.rs  右键菜单（`menu_system::context` + 核心 `block_at`/命令层）· 代码块语言顶部条 · 斜杠命令（核心 `caret_rect` 定位 + 17 候选 + 清理一步事务）
-│   └── tests.rs / tests_regressions.rs / tests_m1a.rs / tests_m1b.rs / tests_m1c.rs  基础行为、IME/模式滚动回归、M1a/M1b/M1c 测试
+│   ├── context_menu.rs · lang_bar.rs · slash_menu.rs  右键菜单（`menu_system::context` + 核心 `block_at`/命令层，含表格行列·对齐）· 代码块语言顶部条 · 斜杠命令（核心 `caret_rect` 定位 + 17 候选 + 清理一步事务）
+│   ├── blocks.rs  M2a 属性块交互层：编辑页持久交互态与 `UiState`、消费 `Scene.hits` 的代码卡/表格操作按钮与复制反馈、横向滚轮 `scroll_x`、表格结构与对齐菜单执行
+│   └── tests.rs / tests_regressions.rs / tests_m1a.rs / tests_m1b.rs / tests_m1c.rs / tests_m2a.rs  基础行为、IME/模式滚动回归、M1a~M2a 测试
 ├── translate/              翻译流程与视图
 │   ├── mod.rs              单元/缓存/会话编排
 │   ├── translate_run.rs    会话执行
@@ -204,7 +205,7 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
 | workspace | 分组侧栏与自研树行、主页简单页、资料库概览占位、文档打开/切换、正文区容器、大纲、状态栏、工作区扫描 | 不放 Markdown 渲染 |
 | preview | 块级/行内渲染、窗口化、图片、阅读主题、列宽 | 不改文档状态 |
 | editor | 自研源码编辑器（模型/排版/着色/视图）、选区命令、查找替换（共享查找条外壳 + 源码命中状态） | 不渲染预览正文（在 preview） |
-| richtext | 解锁编辑页编辑覆盖层（M4d/ADR-0017）：基础文本类输入/IME/选区/光标/剪贴板/撤销/格式与块转换命令/查找替换/链接面板/行内公式与图片浮层/选区工具栏/右键菜单/斜杠命令/公式·Mermaid 源码框输入/滚动跟随；显示层全部复用基座 `typeset`/`scene`/`md_base::paint`（与阅读一比一，图片/网络图/徽标按预览渲染）；第一轮属性块只读，属性块编辑后期重设计 | 不做 Markdown 往返/事务（在 `aimio-richtext`）、不自算排版/几何/绘制/场景、不改预览渲染 |
+| richtext | 解锁编辑页编辑覆盖层（M4d/ADR-0017）：基础文本类输入/IME/选区/光标/剪贴板/撤销/格式与块转换命令/查找替换/链接面板/行内公式与图片浮层/选区工具栏/右键菜单/斜杠命令/公式·Mermaid 源码框输入/代码块与表格编辑（M2a）/滚动跟随；显示层全部复用基座 `typeset`/`scene`/`md_base::paint`（与阅读一比一，图片/网络图/徽标按预览渲染）；第一轮属性块只读，属性块编辑后期重设计 | 不做 Markdown 往返/事务（在 `aimio-richtext`）、不自算排版/几何/绘制/场景、不改预览渲染 |
 | translate | 翻译会话、译文视图、导出、对照窗口化 | 不做 Markdown 解析（在 `aimio-md`） |
 | settings | 设置八页（含显示，Q-156）、模型编辑、后台探测、配置写回 | 不碰文档内容 |
 | files | 文件动作、fs 辅助、保存与关窗确认 | 不做界面布局 |

@@ -182,6 +182,14 @@ pub(super) fn layout_code(
         rect: Rect::new(pill_x, pill_y, pill_w, spec.pill_height),
         text: label,
     });
+    if ctx.options.editing {
+        // 编辑页语言胶囊可点击改语言（阅读态不生成，保持只读语义）。
+        out.items.push(Item::Action {
+            kind: ActionKind::CodeLanguage,
+            rect: Rect::new(pill_x, pill_y, pill_w, spec.pill_height),
+            payload: String::new(),
+        });
+    }
     // 卡头右侧操作胶囊：折行切换（悬停或横滚态常显）与复制（悬停/成功反馈期）。
     let hovered = ui.hovered;
     let copied = ui.copied;

@@ -260,6 +260,7 @@ impl Localizer for Strings {
             "preview-code-wrap" => t!("preview-code-wrap").to_string(),
             "preview-code-copy" => t!("preview-code-copy").to_string(),
             "preview-code-copied" => t!("preview-code-copied").to_string(),
+            "richtext-code-language-action" => t!("richtext-code-language-action").to_string(),
             "preview-table-copy" => t!("preview-table-copy").to_string(),
             "preview-table-copied" => t!("preview-table-copied").to_string(),
             "richtext-frontmatter-expand" => t!("richtext-frontmatter-expand").to_string(),

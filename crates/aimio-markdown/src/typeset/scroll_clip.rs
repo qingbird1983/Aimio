@@ -107,6 +107,22 @@ pub(super) fn apply_leaves(
     }
 }
 
+/// 滚动区内的行盒随横向滚动平移（x），使 `query` 命中/光标与裁剪后的绘制一致。
+pub(super) fn apply_lines(lines: &mut [super::types::LaidLine], scrolls: &[ScrollRegion], dx: f32) {
+    if dx == 0.0 || scrolls.is_empty() {
+        return;
+    }
+    for line in lines {
+        let inside = scrolls.iter().any(|region| {
+            line.top >= region.rect.y - 0.5
+                && line.top + line.line_h <= region.rect.y + region.rect.height + 0.5
+        });
+        if inside {
+            line.left -= dx;
+        }
+    }
+}
+
 /// 对已排版绘制项应用横向滚动位移 `dx` 并按各滚动区裁剪。
 pub(super) fn apply(
     items: &mut Vec<Item>,

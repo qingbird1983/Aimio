@@ -34,6 +34,7 @@ cargo test -p aimio-markdown
 - `tests/m3_image_pipeline.rs`：M3 媒体统一策略（图片来源/格式/尺寸轴/亮暗 `<picture>`；Markdown/HTML/链接包图等价几何；段落混合图片统一流/换行/占位；统一占位与空 alt 无障碍名；表格单元 Px/GFM 图片；`Scene.media_requests` 合并与缩放）。
 - `tests/m1b_inline_hits.rs`：M1b 行内对象锚点与 `Scene.hits`（公式/行内图片/引用图占位/独占图片块无锚点/表格与块公式不产生对象命中）、`link_context` 新建/回显/引用/拒绝分支、`RichEditor::set_inline_math` 一步撤销。
 - `tests/m1c_menu_state.rs`：M1c 选区格式/链接活动态（全选/混合/跨叶/对象与空白忽略）与块转换/插入可用性查询。
+- `tests/m2_code_table.rs`：M2a 代码块/表格作用域与操作命中、空单元格 `Anchor` 占位与表格导航事务、横向滚动平移查询几何。
 - `tests/m4_edit_display.rs`：M4d 编辑显示态（`editing=true` 下仅 Math/Mermaid 保留源码+预览；图片/远程图片/HTML/frontmatter 编辑态与阅读一致；`query::caret` 可编辑范围/基础导航/选区范围）。
 - `tests/dependency_guard.rs`：零 UI 依赖守卫（manifest 无 cpui/aimio-app、源码无 `cpui::`/`aimio_app`/`crate::preview|workspace|translate`、`semantic`/`render`/`typeset`/`scene`/`query`/`ports` 不读 `crate::parse`、`typeset` 禁读源形态 `RawHtml`/`OBJECT_CHAR`/`InlineObject`/`BlockKind`/`HtmlBlock`/`.runs`/`RichText`、`semantic` 不依赖上层、`parse`/`document` 单向下行），共 6 条；另以 `cargo tree -p aimio-markdown` 复核无 cpui/aimio-app 传递依赖。app 侧 `crates/aimio-app/tests/structure_guard.rs` 5 条守卫覆盖层只消费 `Scene`/`query`、旧图片布局/`typeset::html` 与旧预览模块/回退符号不得回潮（M4c-2）、以及编辑页 `richtext/` 只保留编辑覆盖层（M4d 删除核心 `edit/` 与旧自算 layout/paint/几何模块；`richtext` 必须经 `md_base::scene`/`paint_ops`/`paint_media`/`query`，禁止 `EditLayout`/`DisplayBlock`/自造排版符号与 `source_box` 非 Math/Mermaid 源码框回潮）。
 - crate 内单测：`render::{reading,typography,typography_tests,colors,highlight}`（clamp/规格/调色板/21 类语法色/词法高亮）、`semantic/html::{parse,build_tests}`（片段解析/构树随实现迁入）、`semantic::image`、`scene` 等。

@@ -91,6 +91,7 @@ pub(super) fn layout_group_top(ctx: &Ctx<'_>, group: &LayoutGroup, env: BlockEnv
     let scroll_x = ctx.ui.of(group.id).scroll_x as f32;
     super::scroll_clip::apply(&mut out.items, &out.scrolls, scroll_x, ctx.engine);
     super::scroll_clip::apply_leaves(&mut out.leaves, &out.scrolls, scroll_x);
+    super::scroll_clip::apply_lines(&mut out.lines, &out.scrolls, scroll_x);
     out.finish(height)
 }
 
@@ -164,7 +165,7 @@ impl BuiltBlock {
                 baseline_y: origin_y + line.top + inline.baseline,
             });
         }
-        if !inline.text.is_empty() {
+        if !inline.text.is_empty() && inline.text != "\u{200b}" {
             let measure = |font: Font, s: &str| engine.width(font, s);
             let (mut x0, mut x1, mut y0, mut y1) = (f32::MAX, f32::MIN, f32::MAX, f32::MIN);
             for line in &self.lines[first_line..] {

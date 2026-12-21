@@ -4,7 +4,9 @@
 use aimio_i18n::t;
 use aimio_markdown::query;
 use aimio_markdown::scene::{Point, Scene};
-use aimio_richtext::{BlockId, BlockKind, BlockTarget, FormatMark, InlineObject, InsertBlock};
+use aimio_richtext::{
+    Align, BlockId, BlockKind, BlockTarget, FormatMark, InlineObject, InsertBlock, TableEdit,
+};
 use cpui::{IconName, Response, Ui};
 
 use crate::app::App;
@@ -38,6 +40,8 @@ enum RichCommand {
     Insert(InsertBlock),
     CodeLanguage,
     CopyCode,
+    TableEdit(TableEdit),
+    TableAlign(Align),
     EditImage,
     EditMath,
 }
@@ -69,6 +73,7 @@ fn open_context(app: &mut App, ui: &mut Ui<'_>, canvas: &Response, laid: &LaidDo
     } else if let Some(block) = code_block_at(app, laid, lx, ly) {
         app.rich_editor.menu_code = Some(block);
     }
+    super::blocks::open_context(app);
 }
 
 fn render_group<T: Copy>(
@@ -121,6 +126,7 @@ pub(crate) fn render(
         app.rich_editor.menu_expand = None;
         app.rich_editor.menu_code = None;
         app.rich_editor.menu_object = None;
+        app.rich_editor.menu_table = None;
         return;
     }
     if opening {
@@ -214,6 +220,7 @@ pub(crate) fn render(
     let has_math = object_target.as_ref().is_some_and(|(_, math)| *math);
     let image_label = t!("richtext-image-edit");
     let math_label = t!("richtext-inline-math-edit");
+    let table_ctx = app.rich_editor.menu_table;
 
     let chosen = crate::ui::menu_system::context(ui, &mut app.menu, canvas, |m| {
         m.item(
@@ -333,6 +340,49 @@ pub(crate) fn render(
             )
             .map(RichCommand::Insert)
         });
+        if let Some(table) = table_ctx {
+            m.separator();
+            for (op, label) in [
+                (
+                    TableEdit::InsertRowAbove,
+                    t!("richtext-table-row-above").to_string(),
+                ),
+                (
+                    TableEdit::InsertRowBelow,
+                    t!("richtext-table-row-below").to_string(),
+                ),
+                (
+                    TableEdit::DeleteRow,
+                    t!("richtext-table-row-delete").to_string(),
+                ),
+                (
+                    TableEdit::InsertColLeft,
+                    t!("richtext-table-col-left").to_string(),
+                ),
+                (
+                    TableEdit::InsertColRight,
+                    t!("richtext-table-col-right").to_string(),
+                ),
+                (
+                    TableEdit::DeleteCol,
+                    t!("richtext-table-col-delete").to_string(),
+                ),
+            ] {
+                m.item(
+                    Item::new(label).disabled(!table.can(op)),
+                    RichCommand::TableEdit(op),
+                );
+            }
+            m.separator();
+            for (align, label) in [
+                (Align::None, t!("richtext-table-align-none").to_string()),
+                (Align::Left, t!("richtext-table-align-left").to_string()),
+                (Align::Center, t!("richtext-table-align-center").to_string()),
+                (Align::Right, t!("richtext-table-align-right").to_string()),
+            ] {
+                m.item(Item::new(label), RichCommand::TableAlign(align));
+            }
+        }
         if has_code {
             m.separator();
             m.item(
@@ -372,6 +422,7 @@ pub(crate) fn render(
     app.rich_editor.menu_expand = None;
     app.rich_editor.menu_code = None;
     app.rich_editor.menu_object = None;
+    app.rich_editor.menu_table = None;
     let mut changed = false;
     // 打开持续面板/浮层的命令由面板自己接管焦点，不能把焦点抢回画布。
     let refocus = !matches!(
@@ -429,6 +480,16 @@ pub(crate) fn render(
         RichCommand::CopyCode => {
             if let Some((_, _, text)) = &code_ctx {
                 ui.copy_text(text.clone());
+            }
+        }
+        RichCommand::TableEdit(op) => {
+            if let Some(table) = table_ctx {
+                changed = super::blocks::run_table_edit(app, table, op);
+            }
+        }
+        RichCommand::TableAlign(align) => {
+            if let Some(table) = table_ctx {
+                changed = super::blocks::run_table_edit(app, table, TableEdit::SetAlign(align));
             }
         }
         RichCommand::EditImage | RichCommand::EditMath => {

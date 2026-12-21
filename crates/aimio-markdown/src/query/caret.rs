@@ -1,6 +1,6 @@
-//! L4 编辑光标查询（零 UI）：基础文本类与公式/图表源码框的可编辑判定、点击定位与
-//! 左右/上下/行首尾导航。只消费 `RichDoc` 与基座 `LaidDoc` 几何，不产生第二套排版；
-//! 代码块/表格/callout/图片/HTML/frontmatter 等属性块第一轮只读（编辑态后期重设计）。
+//! L4 编辑光标查询（零 UI）：基础文本类、代码块（含公式/图表源码框）与表格单元格的
+//! 可编辑判定、点击定位与左右/上下/行首尾导航。只消费 `RichDoc` 与基座 `LaidDoc` 几何，
+//! 不产生第二套排版；callout/图片/HTML/frontmatter 等属性块其余族按 M2 分批开放。
 
 use crate::document::{Block, BlockKind, DocPos, DocSelection, PlacePath, RichDoc};
 use crate::ports::TextEngine;
@@ -49,16 +49,19 @@ pub fn editable_pos(doc: &RichDoc, pos: &DocPos) -> bool {
                 if callout {
                     return false;
                 }
-                return match &block.kind {
-                    BlockKind::Paragraph | BlockKind::Heading { .. } => true,
-                    BlockKind::MathBlock { .. } => true,
-                    BlockKind::CodeBlock { lang } => lang
-                        .as_deref()
-                        .is_some_and(|lang| lang.trim().eq_ignore_ascii_case("mermaid")),
-                    _ => false,
-                };
+                return matches!(
+                    &block.kind,
+                    BlockKind::Paragraph
+                        | BlockKind::Heading { .. }
+                        | BlockKind::MathBlock { .. }
+                        | BlockKind::CodeBlock { .. }
+                );
             }
-            PlacePath::Cell(_) => return false,
+            PlacePath::Cell(cell) => {
+                return !callout
+                    && matches!(block.kind, BlockKind::Table { .. })
+                    && crate::document::table_cell_ref(block, *cell as usize).is_some();
+            }
             PlacePath::Child(index, rest) => {
                 let Some(next) = block.children.get(*index as usize) else {
                     return false;
@@ -75,19 +78,15 @@ pub fn editable_pos(doc: &RichDoc, pos: &DocPos) -> bool {
 
 fn block_is_editable_area(block: &Block) -> bool {
     match &block.kind {
-        BlockKind::Paragraph | BlockKind::Heading { .. } | BlockKind::MathBlock { .. } => {
-            block.children.is_empty()
-        }
+        BlockKind::Paragraph
+        | BlockKind::Heading { .. }
+        | BlockKind::MathBlock { .. }
+        | BlockKind::CodeBlock { .. }
+        | BlockKind::Table { .. } => block.children.is_empty(),
         BlockKind::List { .. }
         | BlockKind::ListItem { .. }
         | BlockKind::Blockquote { callout: None } => {
             block.children.iter().all(block_is_editable_area)
-        }
-        BlockKind::CodeBlock { lang } => {
-            block.children.is_empty()
-                && lang
-                    .as_deref()
-                    .is_some_and(|lang| lang.trim().eq_ignore_ascii_case("mermaid"))
         }
         _ => false,
     }

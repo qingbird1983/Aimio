@@ -65,6 +65,7 @@ fn action_label_key(kind: ActionKind, state: &BlockUiState) -> &'static str {
                 "preview-code-copy"
             }
         }
+        ActionKind::CodeLanguage => "richtext-code-language-action",
         ActionKind::TableCopy => {
             if state.copied {
                 "preview-table-copied"

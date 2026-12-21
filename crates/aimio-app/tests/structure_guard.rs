@@ -357,11 +357,25 @@ fn richtext_uses_base_scene_and_has_no_self_layout() {
     assert!(choices.contains("can_insert_block("));
     let lang = read("richtext/lang_bar.rs");
     assert!(lang.contains("set_code_language("));
+    // M2a 属性块（代码块/表格）：交互态 UiState 与 Scene.hits 消费，写入走模型事务。
+    let blocks = read("richtext/blocks.rs");
+    assert!(blocks.contains("HitPayload::Action"));
+    assert!(blocks.contains("HitPayload::ScrollRegion"));
+    assert!(blocks.contains("ui_state("));
+    assert!(blocks.contains("lang_bar::open("));
+    assert!(blocks.contains("edit_table("));
+    assert!(mod_rs.contains("blocks::ui_state("));
+    assert!(!mod_rs.contains("UiState::default()"));
+    assert!(menu.contains("TableEdit::"));
+    assert!(blocks.contains("table_context("));
+    assert!(input.contains("table_enter("));
+    assert!(input.contains("table_tab("));
     for rel in [
         "richtext/selection_toolbar.rs",
         "richtext/slash_menu.rs",
         "richtext/context_menu.rs",
         "richtext/popup_list.rs",
+        "richtext/blocks.rs",
     ] {
         let text = read(rel);
         assert_absent(

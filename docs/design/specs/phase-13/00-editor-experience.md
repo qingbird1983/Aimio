@@ -1,6 +1,6 @@
 # Phase 13 设计稿：统一基座上的编辑页体验回归
 
-- 状态：进行中（2026-12-21 所有者确认开工；M1a/Q-173、Q-172、M1b/Q-174 已验收；M1c/Q-175 实现完成待验收）
+- 状态：进行中（2026-12-21 所有者确认开工；M1a/Q-173、Q-172、M1b/Q-174、M1c/Q-175 已验收；M2 属性块编辑重设计见 [01 设计稿](01-attribute-block-editing.md)）
 - 日期：2026-12-21
 - 关联：[Phase-13 方案](../../plans/phase-13-editor-experience-restore.md) ·
   [ADR-0017](../../adr/ADR-0017-editor-display-uses-base.md) ·
@@ -269,8 +269,8 @@
 - 边界：右键菜单不含表格行列/对齐与 callout 编辑（随 M2 属性块编辑）；代码块 pill/复制按钮仍
   待 M2（本轮右键「复制代码」仅写剪贴板，无 pill 反馈）；斜杠候选为固定 17 项目录。
 
-## 5. M2 设计待补
+## 5. M2 属性块编辑重设计
 
-- M2 属性块编辑重设计：单独设计稿 `01-attribute-block-editing.md`（代码块→表格→容器/源块→图片），
-  先定「可编辑状态表达（RichDoc 事务/基座源投影）+ Scene 命中入口 + 浮层交互」，再实现。
+- 已拆为独立设计稿 [01-attribute-block-editing.md](01-attribute-block-editing.md)
+  （统一基座编辑态表达 + 代码块/表格/容器源块/独占图片四个块族 + 分批 Q-176~Q-178）。
   代码块 pill/复制按钮、表格行列/对齐与 callout 编辑归 M2。

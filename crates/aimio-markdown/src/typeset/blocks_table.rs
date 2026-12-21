@@ -143,7 +143,18 @@ pub(super) fn layout_table(
                 let text_atoms: Vec<FlatInline> =
                     atoms.into_iter().filter(|atom| !atom.is_image()).collect();
                 let pieces = if text_atoms.is_empty() {
-                    None
+                    if images.is_empty() && env.editing {
+                        Some(inline::empty_anchor_line(
+                            ctx.engine,
+                            out.id,
+                            &cell.path,
+                            inner_w,
+                            spec.size,
+                            spec.line_height,
+                        ))
+                    } else {
+                        None
+                    }
                 } else {
                     let font = if !table.from_html && row.header {
                         Font::ui(spec.size).weight(typo.table_header_weight)

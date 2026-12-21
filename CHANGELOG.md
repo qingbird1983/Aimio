@@ -38,13 +38,20 @@
 
 ### Added
 
-- **Phase-13 M1c / Q-175 选区浮动工具栏 + 右键菜单 + 斜杠命令（2026-12-21，AI 自测门禁全过，待所有者实机验收）**：
+- **Phase-13 M2a / Q-176 属性块编辑：代码块 + 表格（2026-12-22 AI 自测门禁全过，待所有者实机验收）**：
+  - 设计：[M2 属性块编辑设计稿](docs/design/specs/phase-13/01-attribute-block-editing.md)（统一基座编辑态表达 + 代码块/表格/容器源块/独占图片四块族，分 Q-176~Q-178）。
+  - 核心：`query::caret` 放开全部代码块与表格单元格（`editable_pos`/`block_is_editable_area`）；`document/table.rs` 增 `TableContext`/`table_context`/`table_step_selection`/`TableEnter`/`table_enter_action` 与 `RichEditor::{table_tab, table_enter}`；代码块/单元格首尾退格删除不跨叶；编辑态空表格单元格生成零宽高度 0 的 `Anchor` 占位行（阅读态不生成、不改行高）；`typeset::scroll_clip` 随横向滚动平移滚动区内行盒（查询几何与裁剪绘制一致）；新增 `Scene::ActionKind::CodeLanguage`（编辑态语言胶囊命中，阅读态不生成）与 `scene::build`/文案映射；`inline_query::base_offset_for_model` 支持行内对象（硬换行）之后的位置映射（修复单元格 Shift+Enter 光标被规范化回文首）。
+  - app：新增 `richtext/blocks.rs`——编辑页持久交互态与每帧 `UiState`（代码不折行/悬停块/逐按钮悬停/复制反馈 1.5s/横滚偏移）、消费 `Scene.hits` 的 `Action` 透明可访问按钮（语言胶囊开语言顶部条、复制写剪贴板并反馈、折行切换）与 `ScrollRegion` 横向滚轮（`Input.scroll_x` / Shift+滚轮，不叠加会拦截单元格点击的代理容器）；`RichEditorState` 增交互态与 `last_origin`/`laid`（`focus_reset` 清空）；`mod.rs` 传 `UiState`、渲染 `blocks::render_hits`；`input.rs` 操作按钮点击不落光标、Enter/Tab 接表格 `table_enter`/`table_tab`、编辑叶文本改 `text_at`；右键菜单追加表格行列增删/对齐项（禁用态来自核心 `TableContext::can`，执行经 `edit_table` 一步撤销）；原「代码块只读」断言更新为可编辑。
+  - 测试/守卫：核心 `tests/m2_code_table.rs` 3 条；app `richtext::tests::m2a` 3 条（代码块输入/撤销/缩进/Tab/语言胶囊/复制反馈/折行/边界；表格空单元格编辑/Tab/上下同列/Enter 新行/Shift+Enter `<br>`/首格退格/右键行列与对齐/复制 TSV；宽表横滚后单元格仍可编辑）；结构守卫新增 M2a 断言（`UiState` 不再用 default、`blocks.rs` 只消费 `Scene.hits` 与模型事务）；既有 `m4_edit_display` 作用域断言按新口径更新。证据：`cargo test --workspace --locked --offline`、clippy `-D warnings`、fmt、`scripts/check-size`、`scripts/check-secrets`、`cargo xtask selfcheck --shots` 全绿（app lib 352）。
+  - 边界：Q-177（callout 头面板/正文、frontmatter 展开源码框、HTML/Raw 源码框、脚注正文）与 Q-178（独占图片面板）待排；横滚滚动条拖拽留 M3。
+- **Phase-13 M1c / Q-175 选区浮动工具栏 + 右键菜单 + 斜杠命令（2026-12-21 实现，2026-12-22 所有者验收通过）**：
   - 核心查询：新增 `document/activity.rs`（`SelectionActivity`/`selection_activity`，按 `editable_leaves` 统计选区可见正文 runs 的全选格式+链接激活态，忽略对象与空白）；`document/convert/availability.rs` 新增 `can_convert_target`/`can_insert_block`（原 app 菜单可用性规则下沉，覆盖 12 个 `BlockTarget` 与插入门控）。
   - 选区浮动工具栏：新增 `richtext/selection_toolbar.rs`（核心 `query::selection_rects` 定位首/末行，上方不足翻到下方并 clamp 在正文列与滚动视口；五项格式 + 链接 + 「转换为 ▾」下拉；`selection_activity` 激活态、非聚焦 canvas 保焦点/选区、Esc 先关下拉再收起直到选区变化；公式/Mermaid 源码框不显示）与共用 `richtext/popup_list.rs`、`richtext/command_choices.rs`。
   - 右键菜单：新增 `richtext/context_menu.rs`（复用 `ui::menu_system::context`；`ui/menu_system` 恢复 `is_open_on`/`custom_item`）——撤销/重做、剪切/复制/粘贴/粘贴纯文本/全选、五项格式、链接（链接内回显编辑并追加移除）、转换为/插入可展开分组（核心可用性门控 + i18n/快捷键提示）、右键只读代码块（`query::block_at` 定位）追加「代码语言…」（新 `richtext/lang_bar.rs` 顶部条经 `RichEditor::set_code_language` 一步撤销）与「复制代码」、行内公式/图片追加「编辑公式…/编辑图片…」（走 M1b `inline_edit`）。
   - 斜杠命令：新增 `richtext/slash_menu.rs`——顶层 Paragraph/Heading 行首或空白后 `/` 触发、17 项候选（中英/拼音/id 别名过滤、无命中提示）、↑↓/Enter/Tab/Esc/点击、核心 `query::caret_rect` 锚定 `/` 行（翻转/clamp/视口 60% 滚动）、`[trigger, caret)` 清理与目标转换/插入同一 `EditKind::Structure` 一步撤销；`input.rs` 接文本触发/按键拦截/右键落点/Esc 收起。
   - 测试/守卫：核心 `tests/m1c_menu_state.rs` 2 条；app `richtext::tests::m1c` 3 条（工具栏位置翻转/激活态/转换/源码框隐藏、斜杠触发过滤/键盘/点击/清理一步撤销/滚动/上下文门控、右键转换·插入·链接·语言条·公式入口）；结构守卫新增 M1c 模块只消费核心 query 与命令层断言。证据：`cargo test --workspace --locked --offline`、clippy `-D warnings`、fmt、`scripts/check-size`、`scripts/check-secrets`、`cargo xtask selfcheck --shots` 全绿（app lib 349）。
   - 边界：表格行列/对齐与 callout 编辑随 M2 属性块编辑；代码块 pill/复制反馈待 M2（本轮右键复制只写剪贴板）。
+  - 验收后重建安装版 `dist\aimio-md-0.1.0-setup.exe`（7,127,530 B，0.1.0 未升，对应 `0188a95`）。
 - **Phase-13 M1b / Q-174 链接面板与行内对象浮层（2026-12-21，所有者验收通过）**：
   - 核心对象锚点与命中：L1 `InlineSource::Anchor` 经 L3 传入 `Item::Math`/`Item::Image`/`Item::A11yImage` 的 `anchor: Option<DocPos>`（`LayoutBlock.object_anchor` 传递源自行内对象的图片块；块公式/HTML 展开/表格/独占 `BlockKind::Image` 为 `None`）；`scene::build` 对带锚点的行内公式/占位生成 `HitPayload::InlineObject { pos }`，`ImageLightbox` 增 `anchor` 字段；新命中不挂 `a11y`（阅读覆盖层仍按非交互节点声明公式/图片角色）。
   - 链接面板：新增核心 `document/link.rs::{link_context, LinkContext, LinkContextMode}`（非空单叶选区新建、光标处已有链接回显、引用链接回显 `ref_target`，跨叶/代码块/空白/含行内对象拒绝）；编辑页 `Ctrl+K` 打开顶部条（文字/URL/标题 + 应用/移除/取消，Enter 提交、Esc 取消），新建空选区校验失败 toast 且面板保持，写入经 `RichEditor::apply_link`（一步撤销，清空 URL/移除保留文字去链接）；引用链接填 URL 应用转内联。

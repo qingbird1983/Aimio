@@ -7,6 +7,7 @@
 //! 「源码 + 渲染同显」态）；代码块/表格/callout/图片/HTML/frontmatter 等属性块只读显示，
 //! 其编辑方式后期重新设计。
 
+mod blocks;
 mod bridge;
 mod clipboard;
 mod command;
@@ -25,7 +26,8 @@ mod slash_menu;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::time::Duration;
 
 use aimio_markdown::query;
 use aimio_richtext::{BlockId, DocPos, PlacePath};
@@ -46,12 +48,21 @@ pub(crate) struct RichEditorState {
     pub(crate) aria_value: std::sync::Arc<str>,
     /// 基座排版/媒体缓存（与阅读页同一 `md_base::LayoutCache`）。
     pub(crate) cache: crate::md_base::LayoutCache,
-    /// 最近一帧基座排版结果（仅测试消费；生产路径每帧用局部 `laid`）。
-    #[cfg(test)]
+    /// 最近一帧基座排版结果（生产用于悬停命中，测试用于几何断言）。
     pub(crate) laid: Option<crate::md_base::LaidDoc>,
+    /// 最近一帧编辑画布原点（窗口坐标，悬停命中用）。
+    pub(crate) last_origin: Option<(f32, f32)>,
     /// 最近一帧基座场景命中区（仅测试消费；编辑页点击对象据此定位）。
     #[cfg(test)]
     pub(crate) scene_hits: Vec<aimio_markdown::scene::HitRegion>,
+    /// 交互态（M2a）：代码不折行 / frontmatter 展开 / 复制反馈时刻 / 悬停块 / 逐按钮悬停 /
+    /// 横滚偏移 / 换文档归零标记。
+    pub(crate) unwrapped: HashSet<BlockId>,
+    pub(crate) frontmatter_open: HashSet<BlockId>,
+    pub(crate) copied: HashMap<BlockId, Duration>,
+    pub(crate) hover: Option<BlockId>,
+    pub(crate) action_hover: Option<(BlockId, crate::md_base::ActionKind)>,
+    pub(crate) scroll_x: HashMap<BlockId, i32>,
     pub(crate) col_x: f32,
     pub(crate) col_w: f32,
     pub(crate) view_h: f32,
@@ -91,6 +102,8 @@ pub(crate) struct RichEditorState {
     pub(crate) menu_code: Option<BlockId>,
     /// 右键点中的行内对象锚点（编辑公式/图片项上下文）。
     pub(crate) menu_object: Option<DocPos>,
+    /// 右键菜单打开时的表格单元格上下文（行列/对齐菜单项）。
+    pub(crate) menu_table: Option<aimio_richtext::TableContext>,
 }
 
 impl RichEditorState {
@@ -132,6 +145,15 @@ impl RichEditorState {
         self.menu_expand = None;
         self.menu_code = None;
         self.menu_object = None;
+        self.menu_table = None;
+        self.laid = None;
+        self.last_origin = None;
+        self.unwrapped.clear();
+        self.frontmatter_open.clear();
+        self.copied.clear();
+        self.hover = None;
+        self.action_hover = None;
+        self.scroll_x.clear();
         if let Some(editor) = self.editor.as_mut() {
             editor.clear_pending();
         }
@@ -185,6 +207,14 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let base = app.image_base.clone();
     let page = style.typo.page;
     let page_top = page.top;
+    let now = ui.elapsed();
+    if let Some(wake) = blocks::expire_copied(&mut app.rich_editor, now) {
+        ui.request_repaint_after(wake.saturating_sub(now));
+    }
+    if blocks::refresh_hover(&mut app.rich_editor, ui.pointer()) {
+        ui.request_repaint();
+    }
+    let ui_state = blocks::ui_state(&app.rich_editor, now);
     let view_h = if app.rich_editor.view_h > 1.0 {
         app.rich_editor.view_h
     } else {
@@ -254,7 +284,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 ..Default::default()
             },
             viewport,
-            &crate::md_base::UiState::default(),
+            &ui_state,
         );
         let wanted = cache.remote_wanted();
         (laid, wanted)
@@ -368,7 +398,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     } else {
         laid.total_height.max(1.0)
     };
-    let scene = crate::md_base::scene(&laid, viewport, &crate::md_base::UiState::default());
+    let scene = crate::md_base::scene(&laid, viewport, &ui_state);
     let engine = crate::md_base::CpuiText(&fonts);
     let find_highlights = find::highlight_rects(&laid, &engine, &app.rich_editor.find, viewport);
     let mut gifs = std::mem::take(&mut app.gifs);
@@ -458,9 +488,10 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         .unwrap_or_else(|| ui.window_size().1);
     app.rich_editor.view_offset = offset;
     app.rich_editor.view_h = view_h.max(1.0);
+    app.rich_editor.last_origin = Some((canvas.rect().x, canvas.rect().y));
+    app.rich_editor.laid = Some(laid.clone());
     #[cfg(test)]
     {
-        app.rich_editor.laid = Some(laid.clone());
         app.rich_editor.scene_hits = scene.hits.clone();
     }
 
@@ -473,9 +504,10 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         app.rich_editor.focused = true;
         app.rich_editor.refocus = false;
     }
+    let scroll_rect = scroll_resp.rect();
+    blocks::render_hits(app, ui, &canvas, &scene, scroll_rect);
     context_menu::render(app, ui, &canvas, &laid, &scene);
     find::render_row(app, ui);
-    let scroll_rect = scroll_resp.rect();
     selection_toolbar::render(app, ui, &canvas, &laid, &engine, scroll_rect);
     slash_menu::render(app, ui, &canvas, &laid, &engine, scroll_rect);
 

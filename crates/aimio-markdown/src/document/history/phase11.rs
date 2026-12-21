@@ -3,6 +3,93 @@ use super::*;
 impl RichEditor {
     // ---- Phase-11 模型规则 façade ----
 
+    /// Backspace：删除选区或光标前一个字符；块首跨块合并前一可编辑叶（顶层段落/标题）。
+    /// 代码块与表格单元格首不跨块/跨格（M2）。
+    pub fn delete_backward(&mut self) -> Result<(), EditError> {
+        if !self.selection.is_empty() {
+            return self.delete_selection(EditKind::Deleting);
+        }
+        let caret = self.selection.caret.clone();
+        let text = self
+            .doc
+            .text_at(&caret)
+            .ok_or_else(|| EditError::InvalidPosition("caret is not an editable leaf".into()))?;
+        if caret.offset == 0 {
+            if self.leaf_boundary_locked(&caret) {
+                return Err(EditError::EmptySelection);
+            }
+            let leaves = self.doc.editable_leaves();
+            let Some(index) = leaves
+                .iter()
+                .position(|(start, _)| start.block == caret.block && start.path == caret.path)
+            else {
+                return Err(EditError::EmptySelection);
+            };
+            if index == 0 {
+                return Err(EditError::EmptySelection);
+            }
+            let prev_end = leaves[index - 1].1.clone();
+            let selection = DocSelection::new(prev_end, caret);
+            let plan = edit::delete_selection(&self.doc, &selection, EditKind::Deleting)?;
+            self.apply(plan);
+            return Ok(());
+        }
+        let before = prev_char_boundary(&text.text, caret.offset);
+        let selection = DocSelection::new(
+            DocPos {
+                offset: before,
+                ..caret.clone()
+            },
+            caret,
+        );
+        let plan = edit::delete_selection(&self.doc, &selection, EditKind::Deleting)?;
+        self.apply(plan);
+        Ok(())
+    }
+
+    /// Delete：删除选区或光标后一个字符；块尾跨块并入下一可编辑叶（顶层段落/标题）。
+    /// 代码块与表格单元格尾不跨块/跨格（M2）。
+    pub fn delete_forward(&mut self) -> Result<(), EditError> {
+        if !self.selection.is_empty() {
+            return self.delete_selection(EditKind::Deleting);
+        }
+        let caret = self.selection.caret.clone();
+        let text = self
+            .doc
+            .text_at(&caret)
+            .ok_or_else(|| EditError::InvalidPosition("caret is not an editable leaf".into()))?;
+        if caret.offset >= text.text.len() {
+            if self.leaf_boundary_locked(&caret) {
+                return Err(EditError::EmptySelection);
+            }
+            let leaves = self.doc.editable_leaves();
+            let Some(index) = leaves
+                .iter()
+                .position(|(start, _)| start.block == caret.block && start.path == caret.path)
+            else {
+                return Err(EditError::EmptySelection);
+            };
+            let Some((next_start, _)) = leaves.get(index + 1) else {
+                return Err(EditError::EmptySelection);
+            };
+            let selection = DocSelection::new(caret, next_start.clone());
+            let plan = edit::delete_selection(&self.doc, &selection, EditKind::Deleting)?;
+            self.apply(plan);
+            return Ok(());
+        }
+        let after = next_char_boundary(&text.text, caret.offset);
+        let selection = DocSelection::new(
+            caret.clone(),
+            DocPos {
+                offset: after,
+                ..caret
+            },
+        );
+        let plan = edit::delete_selection(&self.doc, &selection, EditKind::Deleting)?;
+        self.apply(plan);
+        Ok(())
+    }
+
     /// 回车 / Shift+Enter（结构编辑；表格非 Shift/源码框返回 `Unsupported`）。
     pub fn enter(&mut self, shift: bool) -> Result<(), EditError> {
         let plan = crate::document::flow::enter(&self.doc, &self.selection, shift)?;
@@ -72,6 +159,40 @@ impl RichEditor {
             crate::document::source::set_callout_head(&self.doc, block_id, head, &self.selection)?;
         self.apply(plan);
         Ok(())
+    }
+
+    /// 表格 Tab/Shift+Tab：上/下一单元格并全选其内容；首/末格不动返回 `false`。
+    pub fn table_tab(&mut self, shift: bool) -> bool {
+        let Some(next) =
+            crate::document::table::table_step_selection(&self.doc, &self.selection, !shift)
+        else {
+            return false;
+        };
+        self.set_selection(next);
+        true
+    }
+
+    /// 表格 Enter：同列下一行（保持列内偏移）；末行插入新行并落同列（一步撤销）。
+    /// 不在表格单元格内返回 `Ok(false)`（调用方走普通拆分）。
+    pub fn table_enter(&mut self) -> Result<bool, EditError> {
+        let Some(action) = crate::document::table::table_enter_action(&self.doc, &self.selection)
+        else {
+            return Ok(false);
+        };
+        match action {
+            crate::document::table::TableEnter::Select(selection) => {
+                self.set_selection(selection);
+                Ok(true)
+            }
+            crate::document::table::TableEnter::InsertRow => {
+                let ctx = crate::document::table::table_context(&self.doc, &self.selection.caret)
+                    .ok_or_else(|| {
+                    EditError::InvalidPosition("table context missing".into())
+                })?;
+                self.edit_table(ctx.block, ctx.row, ctx.col, TableEdit::InsertRowBelow)?;
+                Ok(true)
+            }
+        }
     }
 
     /// 修改行内图片 `url`/`alt`/`title`。

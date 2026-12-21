@@ -16,6 +16,7 @@ pub use build::build;
 pub enum ActionKind {
     CodeWrap,
     CodeCopy,
+    CodeLanguage,
     FrontmatterToggle,
     TableCopy,
 }

@@ -50,6 +50,59 @@ pub(crate) struct Leaf<'a> {
     pub(crate) heading_level: Option<u8>,
 }
 
+/// 空表格单元格（编辑态）占位行：零宽字符 + `Anchor` 映射 + `atom_w` 覆盖单元格内宽，
+/// 使其可点击/显示光标；高度 0 不改行高，阅读态不生成。
+pub(crate) fn empty_anchor_line(
+    engine: &dyn TextEngine,
+    block: BlockId,
+    path: &PlacePath,
+    width: f32,
+    size: f32,
+    line_h: f32,
+) -> InlineLayout {
+    let font = Font::ui(size);
+    let metrics = engine.font_metrics(font);
+    let text = "\u{200b}".to_owned();
+    let span = Span {
+        range: 0..text.len(),
+        model: ModelMap::Anchor(DocPos {
+            block,
+            path: path.clone(),
+            offset: 0,
+        }),
+        font,
+        color: Color::rgba(0.0, 0.0, 0.0, 0.0),
+        bg: None,
+        bg_radius: 0.0,
+        pad_x: 0.0,
+        border: None,
+        strike: false,
+        link: None,
+        hidden: false,
+        shift: 0.0,
+        own_baseline: 0.0,
+        x_height: metrics.x_height,
+        atom_w: Some(width.max(1.0)),
+        math: None,
+        math_label: None,
+    };
+    InlineLayout {
+        text: text.clone(),
+        spans: vec![span],
+        lines: vec![InlineLine {
+            range: 0..text.len(),
+            x: 0.0,
+            top: 0.0,
+        }],
+        height: 0.0,
+        font_size: size,
+        line_h,
+        baseline: baseline_in(&metrics, line_h),
+        glyph_top: 0.0,
+        glyph_h: 0.0,
+    }
+}
+
 /// 预览同一口径的行盒基线：字形视觉居中于行高。
 pub(crate) fn baseline_in(metrics: &FontMetrics, line: f32) -> f32 {
     match metrics.cap_height > 0.0 {

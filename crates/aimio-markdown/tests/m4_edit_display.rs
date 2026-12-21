@@ -470,13 +470,14 @@ fn editable_scope_and_basic_caret_navigation() {
                 && block.text.text.contains("code here")
         })
         .expect("rust code block");
-    assert!(!caret::editable_pos(&doc, &at(code, 0)));
+    // M2a：普通代码块与表格单元格开放编辑；图片/callout 仍只读（Q-177/Q-178）。
+    assert!(caret::editable_pos(&doc, &at(code, 0)));
     let table = doc
         .blocks
         .iter()
         .find(|block| matches!(block.kind, BlockKind::Table { .. }))
         .expect("table");
-    assert!(!caret::editable_pos(
+    assert!(caret::editable_pos(
         &doc,
         &DocPos {
             block: table.id,
@@ -534,12 +535,16 @@ fn editable_scope_and_basic_caret_navigation() {
         }
     ));
 
-    // 基础导航：右移一字符；第二段末尾右移跳过只读代码块到第三段开头。
+    // 基础导航：右移一字符；第二段末尾右移进入可编辑代码块，代码块末尾右移到第三段开头。
     let one = caret::move_horizontal(&laid, &doc, &at(first, 0), true).expect("right");
     assert_eq!((one.block, one.offset), (first.id, 1));
     let second_end = at(second, second.text.text.len());
+    let into_code =
+        caret::move_horizontal(&laid, &doc, &second_end, true).expect("enter code block");
+    assert_eq!((into_code.block, into_code.offset), (code.id, 0));
+    let code_end = at(code, code.text.text.len());
     let after_code =
-        caret::move_horizontal(&laid, &doc, &second_end, true).expect("skip readonly block");
+        caret::move_horizontal(&laid, &doc, &code_end, true).expect("leave code block");
     assert_eq!((after_code.block, after_code.offset), (third.id, 0));
 
     let end = caret::move_line_edge(&laid, &doc, &at(second, 0), true).expect("end");
@@ -554,9 +559,11 @@ fn editable_scope_and_basic_caret_navigation() {
         caret::move_vertical(&laid, &doc, &MockText, &at(second, 0), false, None).expect("up");
     assert_eq!((up.block, up.offset), (first.id, 0));
 
-    // 选区范围：同段可编辑；跨只读代码块拒绝。
+    // 选区范围：同段可编辑；M2a 起跨代码块可编辑；跨只读图片拒绝。
     let inside = DocSelection::new(at(second, 0), at(second, 3));
     assert!(caret::editable_selection(&doc, &inside));
     let crossing = DocSelection::new(at(second, 0), at(third, 0));
-    assert!(!caret::editable_selection(&doc, &crossing));
+    assert!(caret::editable_selection(&doc, &crossing));
+    let readonly = DocSelection::new(at(second, 0), at(image, 0));
+    assert!(!caret::editable_selection(&doc, &readonly));
 }

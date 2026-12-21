@@ -71,6 +71,11 @@ pub(crate) fn items(
                 Some(atom) => atom,
                 None => measure(span.font, slice),
             };
+            // 全透明占位片段（空表格单元格锚点）：只占几何，不生成绘制项。
+            if span.color.a <= 0.0 {
+                x += lead + w + trail;
+                continue;
+            }
             if let Some(math) = &span.math {
                 let anchor = match &span.model {
                     ModelMap::Anchor(pos) => Some(pos.clone()),
@@ -306,6 +311,9 @@ pub fn model_at(spans: &[Span], text_len: usize, offset: usize) -> Option<DocPos
 }
 
 fn base_offset_for_model(spans: &[Span], pos: &DocPos) -> Option<usize> {
+    // 行内对象（U+FFFC）之后的位置（如硬换行/对象末尾）映射到该对象展示范围末尾。
+    let object_len = '\u{FFFC}'.len_utf8();
+    let mut after_object = None;
     for span in spans {
         match &span.model {
             ModelMap::Consecutive(start) if start.block == pos.block && start.path == pos.path => {
@@ -321,10 +329,17 @@ fn base_offset_for_model(spans: &[Span], pos: &DocPos) -> Option<usize> {
             {
                 return Some(span.range.start);
             }
+            ModelMap::Anchor(anchor)
+                if anchor.block == pos.block
+                    && anchor.path == pos.path
+                    && anchor.offset + object_len == pos.offset =>
+            {
+                after_object = Some(span.range.end);
+            }
             _ => {}
         }
     }
-    None
+    after_object
 }
 
 /// 模型位置 → 展示文字字节偏移；落在模型边界时越过紧随的合成标记

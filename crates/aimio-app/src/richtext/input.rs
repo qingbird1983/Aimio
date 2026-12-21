@@ -5,8 +5,8 @@
 use aimio_markdown::query;
 use aimio_markdown::scene::{Point, Scene};
 use aimio_richtext::{
-    BlockKind, DocPos, DocSelection, EditError, EditKind, RichDoc, RichEditor, RuleTrigger,
-    apply_block_rule, detect_block_rule,
+    DocPos, DocSelection, EditError, EditKind, RichDoc, RichEditor, RuleTrigger, apply_block_rule,
+    detect_block_rule,
 };
 use cpui::{CursorIcon, FontSystem, Key, Response, Ui};
 
@@ -36,19 +36,7 @@ fn can_edit_selection(app: &App) -> bool {
 }
 
 fn leaf_text(doc: &RichDoc, pos: &DocPos) -> Option<String> {
-    let block = query::caret::resolve_block(doc, pos)?;
-    match &block.kind {
-        BlockKind::Paragraph | BlockKind::Heading { .. } => Some(block.text.text.clone()),
-        BlockKind::MathBlock { tex } => Some(tex.clone()),
-        BlockKind::CodeBlock { lang }
-            if lang
-                .as_deref()
-                .is_some_and(|lang| lang.trim().eq_ignore_ascii_case("mermaid")) =>
-        {
-            Some(block.text.text.clone())
-        }
-        _ => None,
-    }
+    doc.text_at(pos).map(|text| text.text.clone())
 }
 
 fn apply_rule(editor: &mut RichEditor, trigger: RuleTrigger) -> bool {
@@ -228,8 +216,11 @@ pub(crate) fn handle_input(
             pt.0 >= rect.x && pt.0 <= rect.right() && pt.1 >= rect.y && pt.1 <= rect.bottom();
         let local_x = pt.0 - rect.x;
         let local_y = pt.1 - rect.y;
+        let on_action = super::blocks::point_on_action(scene, Point::new(local_x, local_y));
         if pressed && canvas.pressed() && inside {
-            if let Some(pos) = super::inline_edit::object_pos_at(scene, local_x, local_y) {
+            if on_action {
+                // 代码卡/表格操作按钮：不落光标、不开始拖选（按钮层自己处理点击）。
+            } else if let Some(pos) = super::inline_edit::object_pos_at(scene, local_x, local_y) {
                 super::inline_edit::open_at(app, pos);
                 app.rich_editor.dragging = None;
             } else {
@@ -282,7 +273,10 @@ pub(crate) fn handle_input(
     if canvas.hovered() {
         ui.set_cursor(CursorIcon::Text);
     }
-    if canvas.clicked() && !empty_doc {
+    let clicked_on_action = pointer.is_some_and(|pt| {
+        super::blocks::point_on_action(scene, Point::new(pt.0 - rect.x, pt.1 - rect.y))
+    });
+    if canvas.clicked() && !empty_doc && !clicked_on_action {
         if let Some(pt) = pointer
             && let Some(pos) = hit_at(app, pt.0 - rect.x, pt.1 - rect.y)
         {
@@ -403,7 +397,13 @@ pub(crate) fn handle_input(
                             // 不再「按了没反应」。
                             match editor.enter(shift) {
                                 Ok(()) => true,
-                                Err(EditError::Unsupported(_)) => editor.split_at_caret().is_ok(),
+                                Err(EditError::Unsupported(_)) => {
+                                    // 表格 Enter：同列下一行/末行新增行（核心事务）；其余回退拆分。
+                                    match editor.table_enter() {
+                                        Ok(true) => true,
+                                        _ => editor.split_at_caret().is_ok(),
+                                    }
+                                }
                                 Err(_) => false,
                             }
                         })
@@ -421,7 +421,10 @@ pub(crate) fn handle_input(
                     let ok = if caret_in_source(app) {
                         source_insert(app, "    ", EditKind::Typing)
                     } else if can_edit_selection(app) {
-                        with_editor(app, |editor| editor.tab(shift).is_ok())
+                        with_editor(app, |editor| {
+                            // 表格 Tab/Shift+Tab 切单元格（核心查询）；其余回退普通 Tab 规则。
+                            editor.tab(shift).is_ok() || editor.table_tab(shift)
+                        })
                     } else {
                         false
                     };
