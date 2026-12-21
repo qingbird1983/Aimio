@@ -391,6 +391,8 @@ pub struct LaidBlock {
     pub leaves: Vec<LeafBox>,
     pub anchors: Vec<(String, f32)>,
     pub scrolls: Vec<ScrollRegion>,
+    /// 本块未就绪/失败媒体需求（L3 登记 → `Scene.media_requests`；app 仅转发）。
+    pub media_requests: Vec<crate::semantic::MediaRequest>,
 }
 
 /// 整页方框流：内容坐标从 0 起（页边留白由容器负责）。
@@ -404,6 +406,7 @@ pub struct LaidDoc {
     /// 该块当前是否为离屏估算占位（未实排）。
     pub estimated: Vec<bool>,
     pub total_height: f32,
+    /// `LaidDoc::tops` 是各块上缘的内容坐标。
     pub key: DisplayKey,
 }
 

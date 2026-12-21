@@ -1,79 +1,83 @@
-//! 基座表格与列表排版（Phase-12 W1）。
+//! 基座表格与列表排版（Phase-12 M3）：GFM/HTML 统一 `LayoutTable`；列表消费 L1 投影块。
 
 use super::text::TextEngineExt;
-use crate::document::{Align, Block, BlockKind, PlacePath, RichText};
-use crate::scene::{FontSpec as Font, Rect};
+use crate::scene::{Align, FontSpec as Font, Rect};
+use crate::semantic::image::ImageNode;
+use crate::semantic::source::{LayoutBlock, LayoutFamily, LayoutTable};
 
 use super::inline::{self, InlineLayout, Leaf};
+use super::inline_flat::{FlatInline, flatten_inlines};
 use super::inline_query;
-use super::layout::{BlockEnv, BuiltBlock, Ctx, layout_block_into, wrap_path};
+use super::layout::{BlockEnv, BuiltBlock, Ctx};
 use super::types::{Item, ScrollRegion};
-fn rich_plain(rich: &RichText) -> String {
-    if rich.runs.is_empty() {
-        return rich.text.clone();
-    }
-    let len = rich.text.len();
-    let mut out = String::new();
-    let mut cursor = 0usize;
-    for run in &rich.runs {
-        let start = run.range.start.min(len).max(cursor);
-        let end = run.range.end.min(len).max(start);
-        if start > cursor {
-            out.push_str(&rich.text[cursor..start]);
-        }
-        if let Some(object) = &run.marks.inline {
-            match object {
-                crate::document::InlineObject::Image { alt, .. }
-                | crate::document::InlineObject::ImageRef { alt, .. } => out.push_str(alt),
-                crate::document::InlineObject::Break { .. } => out.push(' '),
-                crate::document::InlineObject::RawHtml { .. }
-                | crate::document::InlineObject::Math(_)
-                | crate::document::InlineObject::FootnoteRef { .. } => {}
-            }
-        } else if end > start {
-            out.push_str(&rich.text[start..end]);
-        }
-        cursor = end.max(cursor);
-    }
-    if cursor < len {
-        out.push_str(&rich.text[cursor..]);
-    }
-    out
-}
 
-fn plain_chars(rich: &RichText) -> usize {
-    rich_plain(rich).chars().count()
-}
-
-fn table_tsv(header: &[RichText], rows: &[Vec<RichText>]) -> String {
-    let mut lines = Vec::with_capacity(rows.len() + 1);
-    let mut push_row = |cells: &[RichText]| {
-        let cells: Vec<String> = cells
+fn table_tsv(table: &LayoutTable, row_count: usize) -> String {
+    let mut lines = Vec::with_capacity(row_count);
+    for row in table.rows.iter().take(row_count) {
+        let cells: Vec<String> = row
+            .cells
             .iter()
             .map(|cell| {
-                rich_plain(cell)
-                    .replace(['\t', '\n', '\r'], " ")
-                    .trim()
-                    .to_owned()
+                let mut text = String::new();
+                for inline in &cell.inlines {
+                    crate::semantic::source::collect_plain_inline(&inline.node, &mut text);
+                }
+                text.replace(['\t', '\n', '\r'], " ").trim().to_owned()
             })
             .collect();
         lines.push(cells.join("\t"));
-    };
-    push_row(header);
-    for row in rows {
-        push_row(row);
     }
     lines.join("\n")
 }
 
+fn shift_item_y(item: &mut Item, delta: f32) {
+    if delta == 0.0 {
+        return;
+    }
+    match item {
+        Item::Image { rect, .. } => rect.y += delta,
+        Item::Text { baseline_y, .. } => *baseline_y += delta,
+        Item::A11yImage { rect, .. } => rect.y += delta,
+        Item::Link {
+            rect, underline_y, ..
+        } => {
+            rect.y += delta;
+            *underline_y += delta;
+        }
+        Item::Math {
+            baseline_y, rect, ..
+        } => {
+            *baseline_y += delta;
+            rect.y += delta;
+        }
+        Item::Mermaid { y, .. } => *y += delta,
+        Item::Fill { rect, .. }
+        | Item::FillCorners { rect, .. }
+        | Item::Border { rect, .. }
+        | Item::Task { rect, .. }
+        | Item::Checkbox { rect, .. }
+        | Item::Icon { rect, .. }
+        | Item::NativeIcon { rect, .. }
+        | Item::Label { rect, .. }
+        | Item::Action { rect, .. } => rect.y += delta,
+        Item::Ring { center, .. } => center.1 += delta,
+    }
+}
+
+struct LaidCell {
+    x: f32,
+    pieces: Option<InlineLayout>,
+    image_items: Vec<Item>,
+    images_h: f32,
+    content_h: f32,
+}
+
+/// 统一表格排版：GFM 与 HTML `<table>` 共用列宽/行高/单元格图文/复制胶囊。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn layout_table(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
-    chain: &[u32],
-    align: &[Align],
-    header: &[RichText],
-    rows: &[Vec<RichText>],
+    table: &LayoutTable,
     origin_x: f32,
     origin_y: f32,
     width: f32,
@@ -82,97 +86,133 @@ pub(super) fn layout_table(
     let typo = &ctx.style.typo;
     let spec = &typo.table;
     let colors = ctx.style.colors;
-    // 缩略行数预算（审计 16·8）：总行数含表头，与预览 `rows.truncate(max)` 同口径。
-    let rows: &[Vec<RichText>] = match ctx.options.max_table_rows {
-        Some(max) => &rows[..rows.len().min(max.max(1) - 1)],
-        None => rows,
-    };
-    let ui = ctx.ui.of(out.id);
-    let cols = header.len();
-    if cols == 0 {
+    let z = typo.body.size / 16.0;
+    let columns = table
+        .rows
+        .iter()
+        .map(|row| row.cells.len())
+        .max()
+        .unwrap_or(0);
+    if columns == 0 {
         return 0.0;
     }
-    let mut max_chars = vec![0usize; cols];
-    for (col, cell) in header.iter().enumerate() {
-        max_chars[col] = max_chars[col].max(plain_chars(cell));
-    }
-    for row in rows {
-        for (col, cell) in row.iter().take(cols).enumerate() {
-            max_chars[col] = max_chars[col].max(plain_chars(cell));
-        }
-    }
-    let (widths, scroll) = crate::typeset::table::layout_widths(
-        &max_chars,
-        width,
-        spec.max_auto_columns,
-        spec.min_col_width,
-        spec.border,
-    );
-    let total_w = crate::typeset::table::total_width(&widths, spec.border);
+    let row_limit = match ctx.options.max_table_rows {
+        Some(max) => table.rows.len().min(max.max(1)),
+        None => table.rows.len(),
+    };
+    let (widths, scroll) =
+        super::table_width::column_widths(table, columns, width.max(1.0), ctx.style);
+    let total = crate::typeset::table::total_width(&widths, spec.border);
+    let ui = ctx.ui.of(out.id);
+    let gap = 4.0 * z;
     let mut y = origin_y;
-    for row_index in 0..=rows.len() {
-        let is_header = row_index == 0;
-        let cells: Vec<RichText> = if is_header {
-            header.to_vec()
-        } else {
-            rows[row_index - 1].iter().take(cols).cloned().collect()
-        };
-        let font = if is_header {
-            Font::ui(spec.size).weight(typo.table_header_weight)
-        } else {
-            Font::ui(spec.size)
-        };
-        let mut laid_cells: Vec<(f32, InlineLayout)> = Vec::with_capacity(cols);
+    for (row_index, row) in table.rows.iter().take(row_limit).enumerate() {
+        let mut laid_cells: Vec<Option<LaidCell>> = Vec::with_capacity(columns);
+        let mut max_content = 0.0f32;
         let mut col_x = origin_x;
-        for (col, &col_w) in widths.iter().enumerate().take(cols) {
-            let rich = cells.get(col).cloned().unwrap_or_default();
+        for (column, &col_w) in widths.iter().enumerate() {
             let inner_w = (col_w - spec.pad_x * 2.0).max(1.0);
-            let cell_path = wrap_path(chain, PlacePath::Cell((row_index * cols + col) as u32));
-            let leaf = Leaf {
-                block: out.id,
-                path: &cell_path,
-                rich: &rich,
-                meta: ctx.meta,
-                media: ctx.media,
-                cell: true,
-            };
-            let cell_align = align.get(col).copied().unwrap_or(Align::None);
-            let cell_align = super::layout::model_align(cell_align);
-            let laid = inline::layout(
-                &leaf,
-                ctx.style,
-                ctx.engine,
-                font,
-                spec.size,
-                colors.text,
-                spec.line_height,
-                inner_w,
-                env.task_done,
-                cell_align,
-            );
-            laid_cells.push((col_x, laid));
+            let laid = row.cells.get(column).map(|cell| {
+                let atoms = flatten_inlines(&cell.inlines);
+                let images: Vec<ImageNode> = atoms
+                    .iter()
+                    .filter_map(|atom| atom.image().cloned())
+                    .collect();
+                let align = cell.align.unwrap_or(Align::Left);
+                let (images_h, image_items) = if images.is_empty() {
+                    (0.0, Vec::new())
+                } else {
+                    let mut tmp = BuiltBlock::new(out.id);
+                    let refs: Vec<&ImageNode> = images.iter().collect();
+                    let h = super::images::layout_image_row(
+                        ctx,
+                        &mut tmp,
+                        &refs,
+                        align,
+                        inner_w,
+                        0.0,
+                        false,
+                        col_x + spec.pad_x,
+                        0.0,
+                    );
+                    super::images::extend_requests(out, tmp.media_requests);
+                    (h, tmp.items)
+                };
+                let text_atoms: Vec<FlatInline> =
+                    atoms.into_iter().filter(|atom| !atom.is_image()).collect();
+                let pieces = if text_atoms.is_empty() {
+                    None
+                } else {
+                    let font = if !table.from_html && row.header {
+                        Font::ui(spec.size).weight(typo.table_header_weight)
+                    } else {
+                        Font::ui(spec.size)
+                    };
+                    let leaf = Leaf {
+                        block: out.id,
+                        path: &cell.path,
+                        atoms: &text_atoms,
+                        media: ctx.media,
+                        cell: true,
+                    };
+                    Some(inline::layout(
+                        &leaf,
+                        ctx.style,
+                        ctx.engine,
+                        font,
+                        spec.size,
+                        colors.text,
+                        spec.line_height,
+                        inner_w,
+                        env.task_done,
+                        align,
+                    ))
+                };
+                let pieces_h = pieces.as_ref().map_or(0.0, |laid| laid.height);
+                let content_h = if images.is_empty() {
+                    pieces_h
+                } else if pieces.is_some() {
+                    images_h + gap + pieces_h
+                } else {
+                    images_h
+                };
+                LaidCell {
+                    x: col_x + spec.pad_x,
+                    pieces,
+                    image_items,
+                    images_h,
+                    content_h,
+                }
+            });
+            if let Some(cell) = &laid {
+                max_content = max_content.max(cell.content_h);
+            }
+            laid_cells.push(laid);
             col_x += col_w + spec.border;
         }
-        let content_h = laid_cells
-            .iter()
-            .map(|(_, laid)| laid.height)
-            .fold(0.0f32, f32::max);
-        let row_h = (content_h + spec.pad_y * 2.0).max(spec.min_row_height);
-        if is_header {
-            out.items.push(Item::FillCorners {
-                rect: Rect::new(origin_x, y, total_w, row_h),
-                color: colors.table_header,
-                corners: crate::scene::Corners {
-                    top_left: spec.radius,
-                    top_right: spec.radius,
-                    bottom_right: 0.0,
-                    bottom_left: 0.0,
-                },
-            });
+        let row_h = (max_content + spec.pad_y * 2.0).max(spec.min_row_height);
+        if row.header {
+            if row_index == 0 {
+                out.items.push(Item::FillCorners {
+                    rect: Rect::new(origin_x, y, total, row_h),
+                    color: colors.table_header,
+                    corners: crate::scene::Corners {
+                        top_left: spec.radius,
+                        top_right: spec.radius,
+                        bottom_right: 0.0,
+                        bottom_left: 0.0,
+                    },
+                });
+            } else {
+                out.items.push(Item::Fill {
+                    rect: Rect::new(origin_x, y, total, row_h),
+                    color: colors.table_header,
+                    radius: 0.0,
+                });
+            }
         }
-        // 列竖线（列间 1px，整行高）。
         let mut divider_x = origin_x + widths[0];
-        for col in 0..cols.saturating_sub(1) {
+        for col in 0..columns.saturating_sub(1) {
             out.items.push(Item::Fill {
                 rect: Rect::new(divider_x, y, spec.border, row_h),
                 color: colors.table_line,
@@ -180,16 +220,28 @@ pub(super) fn layout_table(
             });
             divider_x += spec.border + widths[col + 1];
         }
-        for (cell_x, laid) in &laid_cells {
-            let cell_top = y + spec.pad_y + ((row_h - content_h - spec.pad_y * 2.0) * 0.5).max(0.0);
-            let items = inline_query::items(laid, ctx.engine, *cell_x + spec.pad_x, cell_top);
-            out.items.extend(items);
-            out.push_inline(ctx.engine, *cell_x + spec.pad_x, cell_top, laid);
+        for cell in laid_cells.into_iter().flatten() {
+            let content_top =
+                y + spec.pad_y + ((row_h - cell.content_h - spec.pad_y * 2.0) * 0.5).max(0.0);
+            for mut item in cell.image_items {
+                shift_item_y(&mut item, content_top);
+                out.items.push(item);
+            }
+            if let Some(laid) = &cell.pieces {
+                let text_y = if cell.images_h <= 0.0 {
+                    content_top
+                } else {
+                    content_top + cell.images_h + gap
+                };
+                let items = inline_query::items(laid, ctx.engine, cell.x, text_y);
+                out.items.extend(items);
+                out.push_inline(ctx.engine, cell.x, text_y, laid);
+            }
         }
         y += row_h;
-        if row_index < rows.len() {
+        if row_index + 1 < row_limit {
             out.items.push(Item::Fill {
-                rect: Rect::new(origin_x, y, total_w, spec.border),
+                rect: Rect::new(origin_x, y, total, spec.border),
                 color: colors.table_line,
                 radius: 0.0,
             });
@@ -197,9 +249,8 @@ pub(super) fn layout_table(
         }
     }
     let height = y - origin_y;
-    // 外框描边（叠在表头底色之上）。
     out.items.push(Item::Border {
-        rect: Rect::new(origin_x, origin_y, total_w, height),
+        rect: Rect::new(origin_x, origin_y, total, height),
         color: colors.table_line,
         width: spec.border,
         radius: spec.radius,
@@ -226,11 +277,11 @@ pub(super) fn layout_table(
             (colors.code_pill_fill, colors.code_header_ink)
         };
         let icon_size = code_spec.pill_font + 2.0;
-        let gap = 6.0;
+        let pill_gap = 6.0;
         let text_w = ctx.engine.width(pill_font, &text);
-        let pill_w = code_spec.pill_pad_x * 2.0 + icon_size + gap + text_w;
+        let pill_w = code_spec.pill_pad_x * 2.0 + icon_size + pill_gap + text_w;
         let pill_h = code_spec.pill_height;
-        let pill_x = origin_x + total_w - 8.0 - pill_w;
+        let pill_x = origin_x + total - 8.0 - pill_w;
         let pill_y = origin_y + 6.0;
         out.items.push(Item::Fill {
             rect: Rect::new(pill_x, pill_y, pill_w, pill_h),
@@ -249,7 +300,7 @@ pub(super) fn layout_table(
         });
         let baseline = pill_y + inline::baseline_in(&ctx.engine.font_metrics(pill_font), pill_h);
         out.items.push(Item::Text {
-            x: pill_x + code_spec.pill_pad_x + icon_size + gap,
+            x: pill_x + code_spec.pill_pad_x + icon_size + pill_gap,
             baseline_y: baseline,
             text,
             font: pill_font,
@@ -258,21 +309,20 @@ pub(super) fn layout_table(
         out.items.push(Item::Action {
             kind: super::types::ActionKind::TableCopy,
             rect: Rect::new(pill_x, pill_y, pill_w, pill_h),
-            payload: table_tsv(header, rows),
+            payload: table_tsv(table, row_limit),
         });
     }
     if scroll {
         out.scrolls.push(ScrollRegion {
             rect: Rect::new(origin_x, origin_y, width, height),
-            content_w: total_w,
+            content_w: total,
         });
     }
     height
 }
 
 /// 任务标记 `[ ]`/`[x]` 在模型源码中的字节偏移（首行内最早出现者；对不上源码时为 `None`）。
-fn task_marker_start(source: &str, item: &Block) -> Option<usize> {
-    let range = item.source.clone();
+fn task_marker_start(source: &str, range: std::ops::Range<usize>) -> Option<usize> {
     let raw = source.get(range.clone())?;
     let head = raw.split('\n').next().unwrap_or(raw);
     let rel = ["[ ]", "[x]", "[X]"]
@@ -285,11 +335,12 @@ fn task_marker_start(source: &str, item: &Block) -> Option<usize> {
 }
 
 /// 任务项无障碍名：子块里的第一段纯文本。
-fn task_label(item: &Block) -> String {
+fn task_label(item: &LayoutBlock) -> String {
     item.children
         .iter()
         .find_map(|child| {
-            let text = child.text.text.trim();
+            let text = child.plain_text();
+            let text = text.trim();
             (!text.is_empty()).then(|| text.to_owned())
         })
         .unwrap_or_default()
@@ -299,10 +350,9 @@ fn task_label(item: &Block) -> String {
 pub(super) fn layout_list(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
-    chain: &[u32],
+    block: &LayoutBlock,
     ordered: bool,
     start: Option<u32>,
-    block: &Block,
     origin_x: f32,
     origin_y: f32,
     width: f32,
@@ -319,8 +369,8 @@ pub(super) fn layout_list(
         if item_index > 0 {
             y += spec.item_gap;
         }
-        let checked = match &item.kind {
-            BlockKind::ListItem { checked } => *checked,
+        let checked = match &item.family {
+            LayoutFamily::ListItem { checked } => *checked,
             _ => None,
         };
         let mut item_env = env;
@@ -361,7 +411,7 @@ pub(super) fn layout_list(
                 rect: Rect::new(marker_x, line_top, spec.indent, typo.body.line_height),
                 checked,
                 block: out.id,
-                start: task_marker_start(ctx.source, item),
+                start: task_marker_start(ctx.source, item.source.clone()),
                 label: task_label(item),
             });
             out.items.push(Item::Checkbox {
@@ -408,18 +458,14 @@ pub(super) fn layout_list(
             if child_index > 0 {
                 y += spec.item_gap;
             }
-            let mut child_chain = chain.to_vec();
-            child_chain.push(item_index as u32);
-            child_chain.push(child_index as u32);
-            let (child_origin, child_width) = match &child.kind {
-                BlockKind::List { .. } => (origin_x, width),
+            let (child_origin, child_width) = match &child.family {
+                LayoutFamily::List { .. } => (origin_x, width),
                 _ => (text_x, avail),
             };
-            let h = layout_block_into(
+            let h = super::layout::layout_block_into(
                 ctx,
                 out,
                 child,
-                &child_chain,
                 child_origin,
                 y,
                 child_width,

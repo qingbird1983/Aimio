@@ -6,7 +6,7 @@ use super::parse;
 /// 跨 Markdown 顶层块的 HTML 对齐状态栈（`<div align="center">` 开、`</div>` 闭）。
 ///
 /// 每遇到一个顶层 `Html` 块更新栈并返回当前生效的继承对齐（`None` 表示未指定）。
-pub(crate) fn track_align(
+pub fn track_align(
     value: &str,
     stack: &mut Vec<(String, Option<crate::semantic::Align>)>,
 ) -> Option<crate::semantic::Align> {

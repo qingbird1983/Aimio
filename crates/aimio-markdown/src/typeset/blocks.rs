@@ -1,50 +1,37 @@
-//! 基座块排版：代码/Mermaid/公式/frontmatter/callout/源码回退（Phase-12 W1）。
-//! 图片见 images.rs，表格/列表见 locks_table.rs。
+//! 基座块排版：代码/Mermaid/公式/frontmatter/callout/源码回退（Phase-12 M3，消费 L1 投影）。
 
 use super::text::TextEngineExt;
-use crate::document::{Block, InlineObject, PlacePath, RichDoc, RichText};
+use crate::document::PlacePath;
 use crate::scene::{Align, FontSpec as Font, Rect};
+use crate::semantic::source::LayoutBlock;
 
-use super::inline::{self, Leaf};
-use super::inline_query;
-use super::layout::{BlockEnv, BuiltBlock, Ctx, append_inline, block_spacing, layout_block_into};
+use super::inline;
+use super::inline_flat::synthetic_text;
+use super::layout::{
+    BlockEnv, BuiltBlock, Ctx, append_inline_at, block_spacing, layout_block_into,
+};
 use super::types::Item;
 use crate::render::typography::Typography;
 
 /// 译文行与相邻行合并间距用的首/尾块间距（统一模型口径，兼容旧 `md_extra::row_spacing`）。
-pub fn row_spacing(rich: &RichDoc, typo: &Typography) -> (f32, f32) {
+pub fn row_spacing(rich: &crate::document::RichDoc, typo: &Typography) -> (f32, f32) {
     let (Some(first), Some(last)) = (rich.blocks.first(), rich.blocks.last()) else {
         return (0.0, 0.0);
     };
-    let before = block_spacing(first, 0, typo).0;
-    let after = block_spacing(last, rich.blocks.len() - 1, typo).1;
+    let meta = crate::document::meta::doc_meta(rich);
+    let first_group = crate::semantic::normalize_group(first, 0, &meta, None, false);
+    let last_index = rich.blocks.len() - 1;
+    let last_group = crate::semantic::normalize_group(last, last_index, &meta, None, false);
+    let before = block_spacing(&first_group, 0, typo).0;
+    let after = block_spacing(&last_group, last_index, typo).1;
     (before, after)
-}
-
-/// 仅含硬换行（独占 `<br>` 归一后的段落）：旧预览按 HTML `Break` 块计 4z 高。
-pub(super) fn is_break_only_paragraph(rich: &RichText) -> bool {
-    let mut has_break = false;
-    for run in &rich.runs {
-        match &run.marks.inline {
-            Some(InlineObject::Break { .. }) => has_break = true,
-            None => {
-                let s = run.range.start.min(rich.text.len());
-                let e = run.range.end.min(rich.text.len()).max(s);
-                if !rich.text[s..e].trim().is_empty() {
-                    return false;
-                }
-            }
-            Some(_) => return false,
-        }
-    }
-    has_break
 }
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn layout_fallback_source(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
-    chain: &[u32],
+    path: &PlacePath,
     raw: &str,
     origin_x: f32,
     origin_y: f32,
@@ -53,13 +40,13 @@ pub(super) fn layout_fallback_source(
     let spec = ctx.style.typo.code;
     let pad_x = spec.fallback_pad_x;
     let pad_y = spec.fallback_pad_y;
-    let rich = RichText::plain(raw);
+    let atoms = synthetic_text(raw);
     let items_before = out.items.len();
-    let laid = append_inline(
+    let laid = append_inline_at(
         ctx,
         out,
-        chain,
-        &rich,
+        path,
+        &atoms,
         Font::mono(spec.size),
         spec.size,
         ctx.style.colors.code_text,
@@ -83,10 +70,11 @@ pub(super) fn layout_fallback_source(
 }
 
 /// Mermaid 图表块：成功为居中图表画布（上下 18z），失败为错误提示 + 源码回退卡片。
+#[allow(clippy::too_many_arguments)]
 pub(super) fn layout_mermaid(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
-    chain: &[u32],
+    path: &PlacePath,
     source: &str,
     origin_x: f32,
     origin_y: f32,
@@ -117,12 +105,12 @@ pub(super) fn layout_mermaid(
         }
         Err(message) => {
             let gap = 6.0 * z;
-            let rich = RichText::plain(format!("⚠ {message}"));
-            let laid = append_inline(
+            let atoms = synthetic_text(&format!("⚠ {message}"));
+            let laid = append_inline_at(
                 ctx,
                 out,
-                chain,
-                &rich,
+                path,
+                &atoms,
                 Font::ui(typo.body.size),
                 typo.body.size,
                 ctx.style.colors.caption,
@@ -136,7 +124,7 @@ pub(super) fn layout_mermaid(
             let card_h = layout_fallback_source(
                 ctx,
                 out,
-                chain,
+                path,
                 source,
                 origin_x,
                 origin_y + laid.height + gap,
@@ -151,7 +139,7 @@ pub(super) fn layout_mermaid(
 pub(super) fn layout_math(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
-    chain: &[u32],
+    path: &PlacePath,
     tex: &str,
     origin_x: f32,
     origin_y: f32,
@@ -161,17 +149,13 @@ pub(super) fn layout_math(
     let typo = &ctx.style.typo;
     let spec = typo.math;
     if env.editing {
-        let rich = if tex.is_empty() {
-            RichText::default()
-        } else {
-            RichText::plain(tex)
-        };
+        let atoms = synthetic_text(tex);
         let items_before = out.items.len();
-        let laid = append_inline(
+        let laid = append_inline_at(
             ctx,
             out,
-            chain,
-            &rich,
+            path,
+            &atoms,
             Font::ui(spec.display_size),
             spec.display_size,
             ctx.style.colors.text,
@@ -197,7 +181,7 @@ pub(super) fn layout_math(
         .media
         .layout_math(tex, true, spec.display_size, ctx.style.colors.text)
     else {
-        return layout_fallback_source(ctx, out, chain, tex, origin_x, origin_y, width);
+        return layout_fallback_source(ctx, out, path, tex, origin_x, origin_y, width);
     };
     let math_w = math.width.ceil().max(1.0);
     let height = math.ascent + math.descent + spec.pad_y * 2.0;
@@ -214,10 +198,11 @@ pub(super) fn layout_math(
 }
 
 /// 读态 frontmatter：折叠摘要行（24px）+ 展开键值表卡片（覆盖层交互状态驱动）。
+#[allow(clippy::too_many_arguments)]
 pub(super) fn layout_frontmatter_summary(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
-    chain: &[u32],
+    path: &PlacePath,
     raw: &str,
     origin_x: f32,
     origin_y: f32,
@@ -234,11 +219,12 @@ pub(super) fn layout_frontmatter_summary(
         // cpui 文本元素未显式给行高时单行高 = ceil(ascent + descent)（预览 ui.text 同口径）。
         let metrics = ctx.engine.font_metrics(font);
         let line_h = (metrics.ascent + metrics.descent).ceil();
-        let laid = append_inline(
+        let atoms = synthetic_text(&summary);
+        let laid = append_inline_at(
             ctx,
             out,
-            chain,
-            &RichText::plain(summary),
+            path,
+            &atoms,
             font,
             typo.caption_size,
             colors.caption,
@@ -336,9 +322,9 @@ pub(super) fn layout_frontmatter_summary(
 pub(super) fn layout_callout(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
-    chain: &[u32],
-    head: &crate::document::CalloutHead,
-    block: &Block,
+    block: &LayoutBlock,
+    kind: crate::document::CalloutKind,
+    title: Option<&str>,
     origin_x: f32,
     origin_y: f32,
     width: f32,
@@ -349,56 +335,34 @@ pub(super) fn layout_callout(
     let pad = 16.0 * z;
     let icon_col = 24.0 * z;
     let gap = 8.0 * z;
-    let (kind, title) = match super::callout::parse_callout_head(&head.raw) {
-        Some((kind, title)) => (
-            kind,
-            title.unwrap_or_else(|| ctx.localizer.text(super::callout::default_title_key(kind))),
-        ),
-        None => (
-            crate::document::callout::CalloutKind::Note,
-            head.raw.trim().to_owned(),
-        ),
-    };
+    let title_text = title
+        .map(str::to_owned)
+        .unwrap_or_else(|| ctx.localizer.text(super::callout::default_title_key(kind)));
     let tone = crate::render::colors::callout_tone(kind, ctx.style.colors.is_dark);
     let content_x = origin_x + pad + icon_col + gap;
     let content_w = (width - pad * 2.0 - icon_col - gap).max(20.0);
     let body = typo.body;
     let items_before = out.items.len();
-    let title_rich = RichText::plain(title);
-    let title_path = super::layout::wrap_path(chain, PlacePath::Text);
-    let leaf = Leaf {
-        block: out.id,
-        path: &title_path,
-        rich: &title_rich,
-        meta: ctx.meta,
-        media: ctx.media,
-        cell: false,
-    };
-    let title_laid = inline::layout(
-        &leaf,
-        ctx.style,
-        ctx.engine,
+    let title_atoms = synthetic_text(&title_text);
+    let title_laid = append_inline_at(
+        ctx,
+        out,
+        &block.path,
+        &title_atoms,
         Font::ui(body.size).weight(typo.bold_weight),
         body.size,
         tone.ink,
         body.line_height,
+        content_x,
+        origin_y + pad,
         content_w,
         false,
         Align::Left,
     );
-    out.items.extend(inline_query::items(
-        &title_laid,
-        ctx.engine,
-        content_x,
-        origin_y + pad,
-    ));
-    out.push_inline(ctx.engine, content_x, origin_y + pad, &title_laid);
     let mut y = origin_y + pad + title_laid.height;
-    for (index, child) in block.children.iter().enumerate() {
+    for child in &block.children {
         y += gap;
-        let mut child_chain = chain.to_vec();
-        child_chain.push(index as u32);
-        let h = layout_block_into(ctx, out, child, &child_chain, content_x, y, content_w, env);
+        let h = layout_block_into(ctx, out, child, content_x, y, content_w, env);
         y += h;
     }
     let height = y + pad - origin_y;

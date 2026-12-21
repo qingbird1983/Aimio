@@ -1,6 +1,6 @@
 # Phase-12 补充设计：Markdown 后端核心分层与独立 crate
 
-- 状态：已定稿（2026-12-21 所有者 M0 评审通过，分层/分类轴/批次定稿）；M1/M2a/M2b/M2c 已落地（2026-12-21，见 §10/§11）
+- 状态：已定稿（2026-12-21 所有者 M0 评审通过，分层/分类轴/批次定稿）；M1/M2a/M2b/M2c/M3 已落地（2026-12-21，见 §10/§11）
 - 日期：2026-12-21
 - 关联：[ADR-0015](../adr/ADR-0015-independent-markdown-core.md) ·
   [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md)（UI 零纯逻辑总原则） ·
@@ -383,3 +383,18 @@ M2 体量大（md_base 约 6k 行 + 其依赖的 preview 纯逻辑/主题/媒体
   - `probe_cache_performance_200kb_and_1mb`（单独复测）200KB steady 1.00ms/滚动 0.96ms；1MB steady 6.30ms/滚动 6.06ms（同量级，排版实现未改）。
   - 门禁：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`scripts/check-size`、`scripts/check-secrets` 全绿。
 - **范围边界/移交**：TeX/Mermaid 引擎与图片解码核心化、`MediaRequest` 登记并入 `Scene` 按 M3 媒体管线排期；`ReadingStyle`（cpui 字段）继续服务旧预览回退路径，核心场景/绘制路径已只消费核心 `RenderStyle`/`Scene`；旧 `preview` 与 `richtext` 编辑页待 W5/M4 清理；图片空 alt 的无障碍名沿用 `Scene` 原名（SVG 空 alt 旧为 "SVG" 的差异留 M3 媒体分类统一）。
+
+### M3 实施方案（2026-12-21）
+
+- **L1 投影与 HTML 唯一解析**：`semantic` 保持纯 `SemanticDoc` 等价输出，同时产出带源位置/模型路径的 `LayoutGroup`/`LayoutBlock`/`LayoutFamily`/`LayoutCell` 与 `SourcedInline`/`InlineSource`/`SourcePiece`；`semantic::html` 公开为唯一 HTML 解析/构树/`HtmlCache` 实现，删除 `typeset::html`（重复解析/构树）；app 旧 `preview/html` 只消费 `semantic::html` 类型与缓存。
+- **L3 行内/图片/表格单一入口**：`typeset` 消费 `FlatInline`（`inline_flat`）与 `LayoutGroup`，删除 `layout_paragraph_with_images`/`layout_mixed_paragraph`/`layout_html`/`layout_image_flow`/`html_layout`/`html_table`。段落内连续图片（含链接包图/HTML `<img>`/徽标链）与 HTML 展开组图片共用唯一 `layout_image_row`（横向居中/行宽换行/行内垂直居中），可见文字/公式走 `InlineFlow`，段间 6z；块图 `layout_image_block` 保留 alt 题注（Markdown 独立图有题注、HTML `<img>` 无题注沿用旧预览基线）；`LayoutTable{from_html}` 统一 GFM/HTML 表格列宽/行高/单元格图文/复制胶囊（HTML 表头不加粗、保留单元格 width/图片最小宽）。
+- **媒体请求与占位统一**：L3 `LaidBlock.media_requests`（`MediaRequest{source,origin,format,target_px_width}`，同源合并取最大目标宽）→ `Scene.media_requests`（可见块合并）；app `LayoutCache::remote_wanted()` 从核心结果派生并过滤 Remote，`Host` 不再旁路登记。占位统一 block/compact 模板 + `image_error` 原因；空 alt 图片无障碍名统一 `image_a11y_name`（alt → 源 URL → `"image"`）。
+- **守卫**：核心 `dependency_guard` 新增 `typeset_never_reads_source_forms`（去注释扫描禁 `RawHtml`/`OBJECT_CHAR`/`InlineObject`/`BlockKind`/`HtmlBlock`/`.runs`/`RichText`/`crate::parse`/`typeset::html`）与 `semantic_does_not_depend_on_l3_or_scene`；app `structure_guard` 新增旧布局函数/`typeset::html`/重复解析模块不得回潮断言。
+
+### M3 落地记录（2026-12-21）
+
+- **核心拆分（单文件 ≤600）**：`semantic/{source,html_bridge,inline_atoms,inline_build}.rs`（源位置投影/HTML 展开/行内原子与帧装配）、`typeset/{inline_flat,layout_flow,table_width}.rs`（展平行内/段落与 HTML 分段/统一列宽），`typeset/{layout,blocks_table,images,cache,cache_estimate,inline*,math_inline*}` 改消费 L1 投影；`semantic::html` 公开 `Block/Piece/ImageSpec/HtmlTable/HtmlCache/blocks_of/html_blocks/track_align`；`cache` 命中路径不再归一（保持性能），离屏估算按缓存键缓存；`scene::build` 合并 `media_requests`。
+- **app 适配**：`preview/html/{mod,align,img,table,preview_text}.rs` 消费 `semantic::html`（`Align: Option`/`ImageSizing`/`Piece.link_title`）；`md_base/cache.rs` 删除 `Host.remote_wanted` 旁路，`remote_wanted()` 从 `laid.blocks` 派生；`diagrams_images`/`html_table` 等行为保持。
+- **测试**：核心新增 `tests/m3_image_pipeline.rs` 6 条（来源/格式/尺寸轴与亮暗 `<picture>`、Markdown/HTML/链接包图等价几何、段落连续图统一流/折行/占位、统一占位与空 alt A11y、表格单元 Px/GFM 图、`Scene.media_requests` 合并与缩放）；app 新增 `tests/readme_badges.rs` 离线夹具（记录来源：ArcMD README 顶部 logo/链接徽标行/`<sub>` + cc-haha cover/下载徽章/HTML 表格图；不联网、不写死本机参考仓路径）；守卫扩至 8+3 条。
+- **证据**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline` 全绿（核心 lib 47 + `dependency_guard` 6 + `semantic_normalize` 22 + `typeset_flow` 3 + `scene_query_flow` 3 + `m3_image_pipeline` 6 + doctest 1；app lib 431 + `structure_guard` 3 + `readme_badges` 1 + 既有集成全过）；三组双路径截图门禁通过（既有边界不变）、`shadow_preview_vs_base_corpus` 0 mismatch；perf 200KB steady 981.76µs/滚动 965.22µs、1MB steady 7.97ms/滚动 5.35ms；`scripts/check-size`/`scripts/check-secrets` 全绿。
+- **边界/移交**：TeX/Mermaid 引擎、图片解码/SVG/GIF/远程下载仍在 app 经 `MediaProvider`；旧 `preview` 冻结供回退/W5 删除；Markdown 块图题注 vs HTML `<img>` 无题注保留旧预览口径；M4（W4/W5）接编辑页核心化与旧路径清理。

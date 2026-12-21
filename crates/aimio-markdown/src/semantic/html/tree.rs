@@ -9,7 +9,7 @@ use super::table::parse_html_table;
 use crate::semantic::image::ImageSizing;
 use crate::semantic::{Align, LinkTarget};
 
-pub(crate) use super::table::HtmlTable;
+pub use super::table::HtmlTable;
 
 #[derive(Clone, Default)]
 pub(crate) struct InlineStyle {
@@ -25,30 +25,30 @@ pub(crate) struct InlineStyle {
 }
 
 #[derive(Clone)]
-pub(crate) struct Piece {
-    pub(crate) text: String,
-    pub(crate) bold: bool,
-    pub(crate) italic: bool,
-    pub(crate) code: bool,
-    pub(crate) kbd: bool,
-    pub(crate) sub: bool,
-    pub(crate) sup: bool,
-    pub(crate) link: Option<String>,
-    pub(crate) link_title: Option<String>,
+pub struct Piece {
+    pub text: String,
+    pub bold: bool,
+    pub italic: bool,
+    pub code: bool,
+    pub kbd: bool,
+    pub sub: bool,
+    pub sup: bool,
+    pub link: Option<String>,
+    pub link_title: Option<String>,
 }
 
 #[derive(Clone)]
-pub(crate) struct ImageSpec {
-    pub(crate) src: String,
-    pub(crate) alt: String,
-    pub(crate) title: Option<String>,
-    pub(crate) width: Option<ImageSizing>,
-    pub(crate) link: Option<LinkTarget>,
-    pub(crate) align: Option<Align>,
+pub struct ImageSpec {
+    pub src: String,
+    pub alt: String,
+    pub title: Option<String>,
+    pub width: Option<ImageSizing>,
+    pub link: Option<LinkTarget>,
+    pub align: Option<Align>,
 }
 
 #[derive(Clone)]
-pub(crate) enum Block {
+pub enum Block {
     Rich {
         pieces: Vec<Piece>,
         align: Option<Align>,
@@ -65,7 +65,7 @@ pub(crate) enum Block {
     Table(HtmlTable),
 }
 
-pub(crate) fn blocks_of(value: &str, dark: bool) -> Vec<Block> {
+pub fn blocks_of(value: &str, dark: bool) -> Vec<Block> {
     let nodes = parse::parse(value);
     let mut blocks = Vec::new();
     let mut runs = Vec::new();

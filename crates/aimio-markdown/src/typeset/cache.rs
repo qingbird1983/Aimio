@@ -5,7 +5,8 @@
 //! 大文档窗口化：视口外的未命中块以估算高度占位（保留块身份与高度），进入视口再实排；
 //! 已排块保留 `Rc` 供稳定帧/滚动帧直接复用。
 //!
-//! 文本测量/媒体（图片/公式/图表）/文案经端口注入；块缓存与高亮/HTML 缓存留在核心。
+//! 输入：`RichDoc` 经 L1 `semantic::{step_align, normalize_group}` 投影为 `LayoutGroup`；
+//! L3 不读取 `RawHtml`/`OBJECT_CHAR`/`HtmlBlock.raw`/`InlineObject` 等源形态。
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -14,14 +15,15 @@ use std::path::Path;
 use std::rc::Rc;
 
 use crate::document::meta::{DocMeta, doc_meta};
-use crate::document::{Block, BlockKind, RichDoc, semantic_hash};
+use crate::document::{BlockId, RichDoc, semantic_hash};
 use crate::ports::{Localizer, MediaProvider, TextEngine};
 use crate::render::highlight::HighlightCache;
 use crate::scene::Align;
+use crate::semantic::source::{LayoutFamily, LayoutGroup};
+use crate::semantic::{normalize_group, step_align};
 
-use super::cache_estimate::estimate_block;
-use super::html;
-use super::layout::{BlockEnv, Ctx, block_spacing, layout_block_top};
+use super::cache_estimate::estimate_group;
+use super::layout::{BlockEnv, Ctx, block_spacing, layout_group_top};
 use super::style::RenderStyle;
 use super::types::{BlockUiState, DisplayKey, DisplayOptions, LaidBlock, LaidDoc, UiState};
 
@@ -74,10 +76,22 @@ fn env_hash(env: BlockEnv) -> u64 {
     hasher.finish()
 }
 
+struct CachedBlock {
+    laid: Rc<LaidBlock>,
+    before: f32,
+    after: f32,
+}
+
+struct EstimateEntry {
+    height: f32,
+    before: f32,
+    after: f32,
+}
+
 /// 核心块级排版缓存（跨帧保留；覆盖层不持有第二份高度表）。
 pub struct LayoutCache {
-    entries: HashMap<BlockCacheKey, Rc<LaidBlock>>,
-    html: RefCell<html::HtmlCache>,
+    entries: HashMap<BlockCacheKey, CachedBlock>,
+    estimates: HashMap<BlockCacheKey, EstimateEntry>,
     highlight: RefCell<HighlightCache>,
     pub last_hits: usize,
     pub last_misses: usize,
@@ -88,7 +102,7 @@ impl Default for LayoutCache {
     fn default() -> Self {
         Self {
             entries: HashMap::new(),
-            html: RefCell::new(html::HtmlCache::default()),
+            estimates: HashMap::new(),
             highlight: RefCell::new(HighlightCache::default()),
             last_hits: 0,
             last_misses: 0,
@@ -101,6 +115,7 @@ impl LayoutCache {
     /// 清空块缓存（媒体注入/文档目录或缩放变化后由宿主调用）。
     pub fn clear(&mut self) {
         self.entries.clear();
+        self.estimates.clear();
     }
 
     /// 整篇/窗口化排版：`viewport=None` 全部实排；`Some((v0, v1))` 时视口外未命中块估算占位。
@@ -125,7 +140,6 @@ impl LayoutCache {
             options: env.options,
             meta: &meta,
             highlight: &self.highlight,
-            html: &self.html,
             base_path: env.base_path,
             scale_factor: env.scale_factor,
             ui,
@@ -139,23 +153,11 @@ impl LayoutCache {
         let mut running_y = 0.0f32;
         let mut previous_after = 0.0f32;
         let mut visible_index = 0usize;
-        let mut align_stack: Vec<(String, Option<Align>)> = Vec::new();
-        let mut current_align = Align::Left;
+        let mut align_stack: Vec<(String, Option<crate::semantic::Align>)> = Vec::new();
         for (index, block) in doc.blocks.iter().enumerate() {
-            if matches!(block.kind, BlockKind::Definition { .. }) {
-                continue;
-            }
-            if let BlockKind::HtmlBlock { raw } = &block.kind {
-                current_align = html::track_align(raw, &mut align_stack);
-            }
-            let (before, after) = block_spacing(block, index, &env.style.typo);
-            let gap = if visible_index == 0 {
-                0.0
-            } else {
-                previous_after.max(before)
-            };
-            let top = running_y + gap;
-            let block_env = BlockEnv::top(index, env.options, current_align);
+            let inherited = step_align(block, &mut align_stack);
+            let core_align = to_core_align(inherited);
+            let block_env = BlockEnv::top(index, env.options, core_align);
             let key = BlockCacheKey {
                 content: semantic_hash(block),
                 env: env_hash(block_env),
@@ -166,32 +168,119 @@ impl LayoutCache {
                 still: env.style.still,
                 strike: env.style.strike,
                 options: env.options,
-                align: align_code(current_align),
+                align: align_code(core_align),
                 ui: ui.of(block.id),
             };
-            let mut is_estimated = false;
-            let laid = if let Some(cached) = self.entries.get(&key) {
+            let cached = self
+                .entries
+                .get(&key)
+                .map(|entry| (Rc::clone(&entry.laid), entry.before, entry.after));
+            if let Some((laid, before, after)) = cached {
                 self.last_hits += 1;
                 used.insert(key);
-                Rc::clone(cached)
-            } else if let Some((v0, v1)) = viewport {
-                let estimate = estimate_block(block, index, &env.style.typo, width, env.options);
+                let gap = if visible_index == 0 {
+                    0.0
+                } else {
+                    previous_after.max(before)
+                };
+                let top = running_y + gap;
+                tops.push(top);
+                sources.push(index);
+                estimated.push(false);
+                running_y = top + laid.height;
+                blocks.push(laid);
+                previous_after = after;
+                visible_index += 1;
+                continue;
+            }
+            let estimate_cached = if viewport.is_some() {
+                self.estimates
+                    .get(&key)
+                    .map(|entry| (entry.before, entry.after, entry.height))
+            } else {
+                None
+            };
+            let mut group: Option<LayoutGroup> = None;
+            if estimate_cached.is_none() {
+                let normalized =
+                    normalize_group(block, index, &meta, inherited, env.style.colors.is_dark);
+                let only_definitions = !normalized.blocks.is_empty()
+                    && normalized
+                        .blocks
+                        .iter()
+                        .all(|laid| matches!(laid.family, LayoutFamily::Definition { .. }));
+                if only_definitions {
+                    continue;
+                }
+                group = Some(normalized);
+            }
+            let (before, after, estimate) = if let Some((before, after, height)) = estimate_cached {
+                (before, after, Some(height))
+            } else {
+                let normalized = group.as_ref().expect("group normalized");
+                let (before, after) = block_spacing(normalized, index, &env.style.typo);
+                let height =
+                    viewport.map(|_| estimate_group(normalized, index, &env.style.typo, width));
+                if let Some(height) = height {
+                    self.estimates.insert(
+                        key,
+                        EstimateEntry {
+                            height,
+                            before,
+                            after,
+                        },
+                    );
+                }
+                (before, after, height)
+            };
+            let gap = if visible_index == 0 {
+                0.0
+            } else {
+                previous_after.max(before)
+            };
+            let top = running_y + gap;
+            let mut is_estimated = false;
+            let laid = if let Some((v0, v1)) = viewport {
+                let estimate = estimate.unwrap_or_else(|| {
+                    group
+                        .as_ref()
+                        .map(|normalized| estimate_group(normalized, index, &env.style.typo, width))
+                        .unwrap_or(0.0)
+                });
                 let visible = top + estimate >= v0 - WINDOW_OVERSCAN && top <= v1 + WINDOW_OVERSCAN;
                 if !visible {
                     self.last_estimated += 1;
                     is_estimated = true;
-                    Rc::new(placeholder(block, estimate))
+                    Rc::new(placeholder(block.id, estimate))
                 } else {
                     self.last_misses += 1;
-                    let laid = Rc::new(layout_block_top(&ctx, block, block_env));
-                    self.entries.insert(key, Rc::clone(&laid));
+                    let normalized = group.take().unwrap_or_else(|| {
+                        normalize_group(block, index, &meta, inherited, env.style.colors.is_dark)
+                    });
+                    let laid = Rc::new(layout_group_top(&ctx, &normalized, block_env));
+                    self.entries.insert(
+                        key,
+                        CachedBlock {
+                            laid: Rc::clone(&laid),
+                            before,
+                            after,
+                        },
+                    );
                     used.insert(key);
                     laid
                 }
             } else {
                 self.last_misses += 1;
-                let laid = Rc::new(layout_block_top(&ctx, block, block_env));
-                self.entries.insert(key, Rc::clone(&laid));
+                let normalized = group.take().expect("group normalized");
+                let laid = Rc::new(layout_group_top(&ctx, &normalized, block_env));
+                self.entries.insert(
+                    key,
+                    CachedBlock {
+                        laid: Rc::clone(&laid),
+                        before,
+                        after,
+                    },
+                );
                 used.insert(key);
                 laid
             };
@@ -206,6 +295,9 @@ impl LayoutCache {
         if self.entries.len() > CACHE_LIMIT {
             self.entries.retain(|key, _| used.contains(key));
         }
+        if self.estimates.len() > CACHE_LIMIT * 2 {
+            self.estimates.clear();
+        }
         LaidDoc {
             blocks,
             tops,
@@ -217,9 +309,17 @@ impl LayoutCache {
     }
 }
 
-fn placeholder(block: &Block, height: f32) -> LaidBlock {
+fn to_core_align(align: Option<crate::semantic::Align>) -> Align {
+    match align {
+        Some(crate::semantic::Align::Center) => Align::Center,
+        Some(crate::semantic::Align::Right) => Align::Right,
+        _ => Align::Left,
+    }
+}
+
+fn placeholder(id: BlockId, height: f32) -> LaidBlock {
     LaidBlock {
-        id: block.id,
+        id,
         height: height.max(1.0),
         items: Vec::new(),
         text: String::new(),
@@ -228,5 +328,6 @@ fn placeholder(block: &Block, height: f32) -> LaidBlock {
         leaves: Vec::new(),
         anchors: Vec::new(),
         scrolls: Vec::new(),
+        media_requests: Vec::new(),
     }
 }

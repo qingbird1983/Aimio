@@ -92,7 +92,6 @@ struct Host<'a> {
     mermaid: &'a RefCell<MermaidCache>,
     images: &'a RefCell<LayoutImageCache>,
     remote: &'a RefCell<LayoutRemoteCache>,
-    remote_wanted: &'a RefCell<Vec<(String, u32)>>,
 }
 
 fn image_asset(content: Rc<ImageContent>) -> ImageAsset {
@@ -113,17 +112,7 @@ impl MediaProvider for Host<'_> {
         }
         if url.starts_with("http://") || url.starts_with("https://") {
             let cached = self.remote.borrow().get(url).cloned();
-            if let Some(cached) = cached {
-                return Some(image_asset(cached));
-            }
-            let mut wanted = self.remote_wanted.borrow_mut();
-            if !wanted
-                .iter()
-                .any(|(pending, px)| pending == url && *px >= request.max_px)
-            {
-                wanted.push((url.to_owned(), request.max_px));
-            }
-            return None;
+            return cached.map(image_asset);
         }
         let key = (url.to_owned(), request.max_px);
         let cached = self.images.borrow().get(&key).cloned();
@@ -429,7 +418,6 @@ impl LayoutCache {
             mermaid,
             images,
             remote,
-            remote_wanted,
         };
         let env = LayoutEnv {
             style: &render_style,
@@ -442,6 +430,27 @@ impl LayoutCache {
             scale_factor: *scale_factor,
         };
         let laid = core.layout(doc, &env, viewport, ui);
+        let mut wanted: Vec<(String, u32)> = Vec::new();
+        for block in &laid.blocks {
+            for request in &block.media_requests {
+                if request.origin != aimio_markdown::semantic::ImageOrigin::Remote {
+                    continue;
+                }
+                let px = request
+                    .target_px_width
+                    .unwrap_or(0.0)
+                    .ceil()
+                    .clamp(1.0, f32::from(u16::MAX)) as u32;
+                if let Some((_, existing)) =
+                    wanted.iter_mut().find(|(url, _)| url == &request.source)
+                {
+                    *existing = (*existing).max(px);
+                } else {
+                    wanted.push((request.source.clone(), px));
+                }
+            }
+        }
+        *remote_wanted.borrow_mut() = wanted;
         *last_hits = core.last_hits;
         *last_misses = core.last_misses;
         *last_estimated = core.last_estimated;

@@ -1,15 +1,15 @@
-//! HTML 片段纯文本预览（编辑页画布内轻量预览；与 HtmlCache 同口径解析块）。
+//! HTML 片段纯文本预览（编辑页画布内轻量预览；与 `HtmlCache` 同口径解析块）。
 
-use super::build::{self, Block};
+use aimio_markdown::semantic::html::{Block, Piece, blocks_of};
 
 pub(crate) fn preview_text(value: &str, dark: bool) -> String {
     let mut out = String::new();
-    let push_pieces = |pieces: &[build::Piece], out: &mut String| {
+    let push_pieces = |pieces: &[Piece], out: &mut String| {
         for piece in pieces {
             out.push_str(&piece.text);
         }
     };
-    for block in build::blocks_of(value, dark) {
+    for block in blocks_of(value, dark) {
         match block {
             Block::Rich { pieces, .. } | Block::Heading { pieces, .. } => {
                 push_pieces(&pieces, &mut out);

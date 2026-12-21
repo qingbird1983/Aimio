@@ -5,7 +5,6 @@ use std::path::Path;
 
 use cpui::Ui;
 
-use super::build::{Align, HtmlTable, WidthSpec};
 use super::img;
 use super::{push_piece, text_align};
 use crate::preview::code::CodeCtx;
@@ -13,6 +12,8 @@ use crate::preview::document_theme::ReadingStyle;
 use crate::preview::inline_text;
 use crate::preview::md_view::{LinkClick, click_link};
 use crate::preview::table::{column_weights, total_width};
+use aimio_markdown::semantic::html::HtmlTable;
+use aimio_markdown::semantic::{Align, ImageSizing};
 
 /// HTML 表格列宽：≤ `max_auto_columns` 列铺满可用宽（权重同 Markdown 表格），
 /// 图片固定 px 与单元格 `width` 属性作为列宽下限；更多列最小可读宽横滚。
@@ -40,12 +41,14 @@ fn column_widths(
                 .sum();
             max_chars[column] = max_chars[column].max(chars);
             match cell.width {
-                Some(WidthSpec::Px(px)) => mins[column] = mins[column].max(px * z),
-                Some(WidthSpec::Pct(p)) => pcts[column] = Some(p.max(pcts[column].unwrap_or(0.0))),
-                None => {}
+                Some(ImageSizing::Px(px)) => mins[column] = mins[column].max(px * z),
+                Some(ImageSizing::Percent(p)) => {
+                    pcts[column] = Some(p.max(pcts[column].unwrap_or(0.0)));
+                }
+                _ => {}
             }
             for image in &cell.images {
-                if let Some(WidthSpec::Px(px)) = image.width {
+                if let Some(ImageSizing::Px(px)) = image.width {
                     mins[column] = mins[column].max(px * z + spec.pad_x * 2.0);
                 }
             }
@@ -192,7 +195,7 @@ pub(super) fn render_html_table(
                                 };
                                 let inner_width = (width - spec.pad_x * 2.0).max(1.0);
                                 if !cell.images.is_empty() {
-                                    let row = match cell.align {
+                                    let row = match cell.align.unwrap_or(Align::Left) {
                                         Align::Center => ui.row().w_fill().justify_center(),
                                         Align::Right => ui.row().w_fill().justify_end(),
                                         Align::Left => ui.row().w_fill().justify_start(),
@@ -213,7 +216,7 @@ pub(super) fn render_html_table(
                                 if cell.pieces.is_empty() {
                                     return;
                                 }
-                                let align = text_align(cell.align);
+                                let align = text_align(cell.align.unwrap_or(Align::Left));
                                 let element = inline_text::rich_text(ui, |t| {
                                     for piece in &cell.pieces {
                                         push_piece(t, piece, colors);

@@ -6,17 +6,28 @@
 
 pub mod html;
 pub mod image;
+pub mod source;
 
 mod block;
+mod html_bridge;
 mod inline;
+mod inline_atoms;
+mod inline_build;
 
 use crate::document::RichDoc;
 use crate::document::callout::CalloutKind;
 use crate::document::meta::DocMeta;
 
+pub use block::{
+    html_block_has_image, is_single_image_paragraph, normalize_group, normalize_layout, step_align,
+};
 pub use image::{
     AssetId, ImageFormat, ImageNode, ImageOrigin, ImagePresentation, ImageSizing, MediaAsset,
     MediaFailure, MediaRequest, MediaState,
+};
+pub use source::{
+    InlineSource, LayoutBlock, LayoutCell, LayoutFamily, LayoutGroup, LayoutRow, LayoutTable,
+    SourcePiece, SourcedInline,
 };
 
 /// 块级/表格列对齐；块上 `None` 表示未显式指定（默认/继承）。

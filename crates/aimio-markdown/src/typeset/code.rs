@@ -1,20 +1,20 @@
 //! 基座代码块排版：语法着色 + 行号 + 语言胶囊 + 卡头操作按钮（折行/复制）+ 横滚区。
 
 use super::text::TextEngineExt;
-use crate::document::{Block, PlacePath};
+use crate::document::PlacePath;
 use crate::scene::{FontSpec as Font, IconName, Rect};
 
-use super::inline::{self, Leaf};
+use super::inline;
 use super::inline_query;
-use super::layout::{BlockEnv, BuiltBlock, Ctx, wrap_path};
+use super::layout::{BlockEnv, BuiltBlock, Ctx};
 use super::types::{ActionKind, Item, ScrollRegion};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn layout_code(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
-    chain: &[u32],
-    block: &Block,
+    path: &PlacePath,
+    value: &str,
     origin_x: f32,
     origin_y: f32,
     width: f32,
@@ -28,7 +28,6 @@ pub(super) fn layout_code(
     let spec = &typo.code;
     let colors = ctx.style.colors;
     let ui = ctx.ui.of(out.id);
-    let value = block.text.text.as_str();
     let language = lang.and_then(resolve_fence);
     let label = language_label(lang, language);
     let content_hash = {
@@ -66,15 +65,6 @@ pub(super) fn layout_code(
     } else {
         max_line_width.max(1.0)
     };
-    let path = wrap_path(chain, PlacePath::Text);
-    let leaf = Leaf {
-        block: out.id,
-        path: &path,
-        rich: &block.text,
-        meta: ctx.meta,
-        media: ctx.media,
-        cell: false,
-    };
     let items_before = out.items.len();
     let body_top = origin_y + spec.header_height + spec.body_pad_top;
     let mut y = body_top;
@@ -85,7 +75,8 @@ pub(super) fn layout_code(
         let laid = inline::layout_code_line(
             ctx.style,
             ctx.engine,
-            Some(&leaf),
+            out.id,
+            path,
             &chunks,
             spec.size,
             spec.line_height,

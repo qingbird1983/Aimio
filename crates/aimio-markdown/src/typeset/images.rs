@@ -1,101 +1,165 @@
-//! 基座图片块与段落内联图片排版（Phase-12 W1）。
+//! 统一图片管线（Phase-12 M3）：`ImageNode` → 单一加载/尺寸/占位/流式/块级策略。
+//!
+//! 覆盖本地/data/远程、链接包图、SVG/GIF、引用未解析、表格单元与徽标流；媒体需求统一登记到
+//! `BuiltBlock::media_requests`（L4 转 `Scene.media_requests`），不按语法入口分叉。
 
-use crate::document::{Block, InlineObject, RichText};
+use std::path::PathBuf;
+
+use crate::document::PlacePath;
 use crate::ports::{ImageRequest, MediaHandle};
 use crate::scene::{Align, FontSpec as Font, Rect};
+use crate::semantic::image::{ImageNode, ImageOrigin, ImageSizing, MediaRequest, MediaState};
 
-use super::layout::{BlockEnv, BuiltBlock, Ctx, append_inline};
+use super::image::{image_a11y_name, image_compact_label, image_corner_radius, resolve_image};
+use super::inline;
+use super::inline_flat::synthetic_text;
+use super::layout::{BuiltBlock, Ctx, append_inline_at};
+use super::text::TextEngineExt;
 use super::types::Item;
-/// 加载块级图片内容（解码/缓存/远程需求由 app `MediaProvider` 适配器承担）。
-pub(super) fn load_image_content(
-    ctx: &Ctx<'_>,
-    url: &str,
-    max_px: u32,
-) -> Option<crate::ports::ImageAsset> {
+
+struct LoadedImage {
+    handle: MediaHandle,
+    display: (f32, f32),
+    radius: f32,
+    source: Option<PathBuf>,
+}
+
+struct ResolvedImage {
+    loaded: Option<LoadedImage>,
+    message: Option<String>,
+    request: Option<MediaRequest>,
+}
+
+fn local_source(ctx: &Ctx<'_>, url: &str) -> Option<PathBuf> {
     let url = url.trim();
-    if url.is_empty() {
+    if url.starts_with("data:")
+        || url.starts_with("http://")
+        || url.starts_with("https://")
+        || url.starts_with("//")
+    {
         return None;
     }
-    ctx.media.load_image(&ImageRequest {
+    ctx.base_path.and_then(|base| resolve_image(base, url))
+}
+
+fn unresolved_state(image: &ImageNode) -> bool {
+    image.source.trim().is_empty()
+        || matches!(image.origin, ImageOrigin::Unresolved)
+        || matches!(image.state, MediaState::Missing | MediaState::UnresolvedRef)
+}
+
+/// 统一加载/缩放/占位判定；解码上限与显示尺寸只由 `ImageSizing` + 可用宽 + `still` 决定。
+fn resolve_image_node(ctx: &Ctx<'_>, image: &ImageNode, available: f32) -> ResolvedImage {
+    if unresolved_state(image) {
+        return ResolvedImage {
+            loaded: None,
+            message: None,
+            request: None,
+        };
+    }
+    let typo = &ctx.style.typo;
+    let z = typo.body.size / 16.0;
+    let display_z = if ctx.style.still { z } else { 1.0 };
+    let available = available.max(1.0);
+    let (limit, explicit) = match image.sizing {
+        ImageSizing::Px(px) => (px * display_z, true),
+        ImageSizing::Percent(fraction) => (available * fraction, true),
+        ImageSizing::Natural => (typo.image_max_width, false),
+    };
+    let max = limit.min(available).max(1.0);
+    let max_px = (max * ctx.scale_factor)
+        .ceil()
+        .clamp(1.0, f32::from(u16::MAX)) as u32;
+    let url = image.source.trim();
+    let request = ImageRequest {
         url,
         max_px,
         base_path: ctx.base_path,
-    })
+    };
+    if let Some(content) = ctx.media.load_image(&request) {
+        let natural = (content.width * display_z, content.height * display_z);
+        let scale = if natural.0 > 0.0 {
+            if explicit {
+                max / natural.0
+            } else {
+                (max / natural.0).min(1.0)
+            }
+        } else {
+            display_z
+        };
+        let display = (natural.0 * scale, natural.1 * scale);
+        let radius = image_corner_radius(z, display.0, display.1);
+        return ResolvedImage {
+            loaded: Some(LoadedImage {
+                handle: content.handle,
+                display,
+                radius,
+                source: local_source(ctx, url),
+            }),
+            message: None,
+            request: None,
+        };
+    }
+    let message = ctx.media.image_error(&request);
+    let request = media_request(image, max_px);
+    ResolvedImage {
+        loaded: None,
+        message,
+        request,
+    }
 }
 
-type LoadedImage = (MediaHandle, (f32, f32), f32, Option<std::path::PathBuf>);
-
-/// 解码并计算图片显示尺寸（最大宽 = min(image_max_width, 列宽)，不放大）。
-fn local_source(ctx: &Ctx<'_>, url: &str) -> Option<std::path::PathBuf> {
-    let url = url.trim();
-    if url.starts_with("data:") || url.starts_with("http://") || url.starts_with("https://") {
+fn media_request(image: &ImageNode, max_px: u32) -> Option<MediaRequest> {
+    let source = image.source.trim();
+    if source.is_empty() || matches!(image.origin, ImageOrigin::Unresolved) {
         return None;
     }
-    ctx.base_path
-        .and_then(|base| crate::typeset::image::resolve_image(base, url))
+    Some(MediaRequest::new(
+        source,
+        image.origin,
+        image.format,
+        Some(max_px as f32),
+    ))
 }
 
-fn load_display_image(ctx: &Ctx<'_>, url: &str, width: f32) -> Option<LoadedImage> {
-    let typo = &ctx.style.typo;
-    let z = typo.body.size / 16.0;
-    let display_z = if ctx.style.still { z } else { 1.0 };
-    let max = typo.image_max_width.min(width.max(1.0)).max(1.0);
-    let max_px = (max * ctx.scale_factor)
-        .ceil()
-        .clamp(1.0, f32::from(u16::MAX)) as u32;
-    let content = load_image_content(ctx, url, max_px)?;
-    let (w, h) = (content.width, content.height);
-    let natural = (w * display_z, h * display_z);
-    let scale = if natural.0 > 0.0 {
-        (max / natural.0).min(1.0)
-    } else {
-        display_z
+fn push_request(out: &mut BuiltBlock, request: Option<MediaRequest>) {
+    let Some(request) = request else {
+        return;
     };
-    let display = (natural.0 * scale, natural.1 * scale);
-    let radius = crate::typeset::image::image_corner_radius(z, display.0, display.1);
-    Some((content.handle, display, radius, local_source(ctx, url)))
+    extend_requests(out, std::iter::once(request));
 }
 
-/// HTML 图片显示尺寸：`max_width` 给出时按该宽度缩放（可放大/缩小），否则不超过限制宽且不放大。
-pub(super) fn load_html_image(
-    ctx: &Ctx<'_>,
-    url: &str,
-    available: f32,
-    max_width: Option<f32>,
-) -> Option<LoadedImage> {
-    let typo = &ctx.style.typo;
-    let z = typo.body.size / 16.0;
-    let display_z = if ctx.style.still { z } else { 1.0 };
-    let max = max_width
-        .unwrap_or(typo.image_max_width)
-        .min(available.max(1.0))
-        .max(1.0);
-    let max_px = (max * ctx.scale_factor)
-        .ceil()
-        .clamp(1.0, f32::from(u16::MAX)) as u32;
-    let content = load_image_content(ctx, url, max_px)?;
-    let (w, h) = (content.width, content.height);
-    let natural = (w * display_z, h * display_z);
-    let scale = if natural.0 > 0.0 {
-        if max_width.is_some() {
-            max / natural.0
-        } else {
-            (max / natural.0).min(1.0)
+/// 合并媒体请求（同源/来源轴取最大目标宽）。
+pub(super) fn extend_requests(
+    out: &mut BuiltBlock,
+    requests: impl IntoIterator<Item = MediaRequest>,
+) {
+    for request in requests {
+        if let Some(existing) = out
+            .media_requests
+            .iter_mut()
+            .find(|pending| pending.source == request.source && pending.origin == request.origin)
+        {
+            let width = match (existing.target_px_width, request.target_px_width) {
+                (Some(a), Some(b)) => Some(a.max(b)),
+                (Some(a), None) => Some(a),
+                (None, b) => b,
+            };
+            existing.target_px_width = width;
+            continue;
         }
-    } else {
-        display_z
-    };
-    let display = (natural.0 * scale, natural.1 * scale);
-    let radius = crate::typeset::image::image_corner_radius(z, display.0, display.1);
-    Some((content.handle, display, radius, local_source(ctx, url)))
+        out.media_requests.push(request);
+    }
 }
 
-/// 块级图片：居中显示（最大宽 = min(image_max_width, 列宽)），alt 题注在下（gap 8z）。
-pub(super) fn layout_image(
+/// 块级图片（独占图）：居中/对齐显示 + alt 题注；失败/未就绪走统一 Block 占位卡片。
+#[allow(clippy::too_many_arguments)]
+pub(super) fn layout_image_block(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
-    chain: &[u32],
-    meta: &crate::document::meta::ImageMeta,
+    path: &PlacePath,
+    image: &ImageNode,
+    align: Align,
     origin_x: f32,
     origin_y: f32,
     width: f32,
@@ -103,24 +167,32 @@ pub(super) fn layout_image(
     let typo = &ctx.style.typo;
     let colors = ctx.style.colors;
     let z = typo.body.size / 16.0;
-    if let Some((content, display, radius, source)) = load_display_image(ctx, &meta.url, width) {
-        let x = origin_x + ((width - display.0) * 0.5).max(0.0);
+    let resolved = resolve_image_node(ctx, image, width);
+    push_request(out, resolved.request);
+    if let Some(loaded) = resolved.loaded {
+        let free = (width - loaded.display.0).max(0.0);
+        let x = match align {
+            Align::Left => origin_x,
+            Align::Right => origin_x + free,
+            Align::Center => origin_x + free * 0.5,
+        };
+        let label = image_a11y_name(image);
         out.items.push(Item::Image {
-            content,
-            rect: Rect::new(x, origin_y, display.0, display.1),
-            radius,
-            alt: meta.alt.clone(),
-            source,
+            content: loaded.handle,
+            rect: Rect::new(x, origin_y, loaded.display.0, loaded.display.1),
+            radius: loaded.radius,
+            alt: label,
+            source: loaded.source,
         });
-        let mut y = origin_y + display.1;
-        if !meta.alt.is_empty() {
+        let mut y = origin_y + loaded.display.1;
+        if !image.alt.is_empty() {
             y += 8.0 * z;
-            let rich = RichText::plain(meta.alt.clone());
-            let laid = append_inline(
+            let atoms = synthetic_text(&image.alt);
+            let laid = append_inline_at(
                 ctx,
                 out,
-                chain,
-                &rich,
+                path,
+                &atoms,
                 Font::ui(typo.body.size),
                 typo.body.size,
                 colors.caption,
@@ -133,295 +205,205 @@ pub(super) fn layout_image(
             );
             y += laid.height;
         }
-        y - origin_y
-    } else {
-        let height = 140.0 * z;
-        let fill_h = height - 28.0 * z;
-        out.items.push(Item::Fill {
-            rect: Rect::new(origin_x, origin_y, width, fill_h),
-            color: colors.inline_fill,
-            radius: 8.0 * z,
-        });
-        let alt = if meta.alt.trim().is_empty() {
-            "图片"
-        } else {
-            meta.alt.trim()
-        };
-        let label = format!("{alt}({})", meta.url);
-        let max_px = (typo.image_max_width.min(width.max(1.0)) * ctx.scale_factor)
-            .ceil()
-            .clamp(1.0, f32::from(u16::MAX)) as u32;
-        let message = placeholder_message(ctx, &meta.url, max_px);
-        let line_h = typo.caption_size * 1.6;
-        let lines = if message.is_some() { 2.0 } else { 1.0 };
-        let mut y = origin_y + ((fill_h - line_h * lines) * 0.5).max(0.0);
-        for text in std::iter::once(label).chain(message) {
-            let rich = RichText::plain(text);
-            append_inline(
-                ctx,
-                out,
-                chain,
-                &rich,
-                Font::ui(typo.caption_size),
-                typo.caption_size,
-                colors.caption,
-                line_h,
-                origin_x + 12.0 * z,
-                y,
-                (width - 24.0 * z).max(1.0),
-                false,
-                Align::Left,
-            );
-            y += line_h;
-        }
-        height
+        return y - origin_y;
     }
+    let height = 140.0 * z;
+    let fill_h = height - 28.0 * z;
+    out.items.push(Item::Fill {
+        rect: Rect::new(origin_x, origin_y, width, fill_h),
+        color: colors.inline_fill,
+        radius: 8.0 * z,
+    });
+    let alt = if image.alt.trim().is_empty() {
+        "图片".to_owned()
+    } else {
+        image.alt.trim().to_owned()
+    };
+    let label = format!("{alt}({})", image.source);
+    let a11y = image_a11y_name(image);
+    out.items.push(Item::A11yImage {
+        rect: Rect::new(origin_x, origin_y, width, fill_h),
+        label: a11y,
+    });
+    let line_h = typo.caption_size * 1.6;
+    let lines = if resolved.message.is_some() { 2.0 } else { 1.0 };
+    let mut y = origin_y + ((fill_h - line_h * lines) * 0.5).max(0.0);
+    for text in std::iter::once(label).chain(resolved.message) {
+        let atoms = synthetic_text(&text);
+        append_inline_at(
+            ctx,
+            out,
+            path,
+            &atoms,
+            Font::ui(typo.caption_size),
+            typo.caption_size,
+            colors.caption,
+            line_h,
+            origin_x + 12.0 * z,
+            y,
+            (width - 24.0 * z).max(1.0),
+            false,
+            Align::Left,
+        );
+        y += line_h;
+    }
+    height
 }
 
-/// 本地图片/坏 SVG 占位文案：失败时重取 decode 错误说明（仅失败路径执行）。
-fn placeholder_message(ctx: &Ctx<'_>, url: &str, max_px: u32) -> Option<String> {
-    let url = url.trim();
-    ctx.media.image_error(&ImageRequest {
-        url,
-        max_px,
-        base_path: ctx.base_path,
-    })
+struct RowEntry {
+    width: f32,
+    height: f32,
+    kind: RowKind,
 }
 
-/// 段落内联图片（预览 HTML 段落口径）：文本段与图片段按顺序竖排，段间间距 6z；
-/// 图片不显题注、居中。
+enum RowKind {
+    Image {
+        handle: MediaHandle,
+        radius: f32,
+        source: Option<PathBuf>,
+        label: String,
+    },
+    Placeholder {
+        text: String,
+        a11y: String,
+    },
+}
+
+/// 统一图片流（段落/徽标链/HTML 连续图/表格单元）：同一行横向排、行宽换行、行内垂直居中。
+///
+/// `wrap=true` 时按行宽折行（段落/徽标/HTML 图）；`wrap=false` 用于表格单元格单行槽（顶部对齐）。
 #[allow(clippy::too_many_arguments)]
-pub(super) fn layout_paragraph_with_images(
+pub(super) fn layout_image_row(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
-    chain: &[u32],
-    rich: &RichText,
+    images: &[&ImageNode],
+    align: Align,
+    available: f32,
+    gap: f32,
+    wrap: bool,
     origin_x: f32,
     origin_y: f32,
-    width: f32,
-    env: BlockEnv,
 ) -> f32 {
-    use crate::typeset::html::{HtmlAlign, HtmlBlock, HtmlImageSpec};
-    let typo = &ctx.style.typo;
-    let z = typo.body.size / 16.0;
-    let gap = 6.0 * z;
-    let mut ordered: Vec<Result<(usize, usize), crate::document::meta::ImageMeta>> = Vec::new();
-    let mut at = 0usize;
-    for run in &rich.runs {
-        let Some(object) = &run.marks.inline else {
-            continue;
-        };
-        let Some(meta) = crate::document::meta::image_object_meta(object, &ctx.meta.definitions)
-        else {
-            continue;
-        };
-        let start = run.range.start.min(rich.text.len());
-        let end = run.range.end.min(rich.text.len());
-        if start > at {
-            ordered.push(Ok((at, start)));
-        }
-        ordered.push(Err(meta));
-        at = end;
+    if images.is_empty() {
+        return 0.0;
     }
-    if at < rich.text.len() {
-        ordered.push(Ok((at, rich.text.len())));
+    let typo = &ctx.style.typo;
+    let colors = ctx.style.colors;
+    let available = available.max(1.0);
+    let body_font = Font::ui(typo.body.size);
+    let mut entries: Vec<RowEntry> = Vec::with_capacity(images.len());
+    for image in images {
+        let resolved = resolve_image_node(ctx, image, available);
+        push_request(out, resolved.request);
+        if let Some(loaded) = resolved.loaded {
+            entries.push(RowEntry {
+                width: loaded.display.0,
+                height: loaded.display.1,
+                kind: RowKind::Image {
+                    handle: loaded.handle,
+                    radius: loaded.radius,
+                    source: loaded.source,
+                    label: image_a11y_name(image),
+                },
+            });
+        } else {
+            let text = image_compact_label(image);
+            let width = ctx.engine.width(body_font, &text).min(available).max(1.0);
+            entries.push(RowEntry {
+                width,
+                height: typo.body.line_height,
+                kind: RowKind::Placeholder {
+                    text,
+                    a11y: image_a11y_name(image),
+                },
+            });
+        }
+    }
+    let mut lines: Vec<(usize, usize)> = Vec::new();
+    if wrap {
+        let mut start = 0usize;
+        let mut used = 0.0f32;
+        for (index, entry) in entries.iter().enumerate() {
+            if index > start && used + gap + entry.width > available + 0.5 {
+                lines.push((start, index));
+                start = index;
+                used = 0.0;
+            }
+            used += if index == start {
+                entry.width
+            } else {
+                gap + entry.width
+            };
+        }
+        lines.push((start, entries.len()));
+    } else {
+        lines.push((0, entries.len()));
     }
     let mut y = origin_y;
-    let mut first = true;
-    let mut pending: Vec<HtmlBlock> = Vec::new();
-    let flush =
-        |out: &mut BuiltBlock, pending: &mut Vec<HtmlBlock>, first: &mut bool, y: &mut f32| {
-            if pending.is_empty() {
-                return;
+    for (line_index, (from, to)) in lines.iter().enumerate() {
+        if line_index > 0 {
+            y += gap;
+        }
+        let mut row_w = 0.0f32;
+        let mut row_h = 0.0f32;
+        for (offset, entry) in entries[*from..*to].iter().enumerate() {
+            if offset > 0 {
+                row_w += gap;
             }
-            if !*first {
-                *y += gap;
-            }
-            *first = false;
-            // 连续图片（空白/软换行分隔）沿用预览 `render_images` 的横向可换行流。
-            *y += super::html_layout::layout_image_flow(
-                ctx,
-                out,
-                pending,
-                HtmlAlign::Center,
-                origin_x,
-                *y,
-                width,
-            );
-            pending.clear();
+            row_w += entry.width;
+            row_h = row_h.max(entry.height);
+        }
+        let free = (available - row_w).max(0.0);
+        let x_start = match align {
+            Align::Center => free * 0.5,
+            Align::Right => free,
+            Align::Left => 0.0,
         };
-    for part in ordered {
-        match part {
-            Ok((start, end)) => {
-                if !has_visible_text(rich, start..end) {
-                    continue;
+        let mut x = origin_x + x_start;
+        for entry in &entries[*from..*to] {
+            let top = if wrap {
+                y + (row_h - entry.height) * 0.5
+            } else {
+                y
+            };
+            match &entry.kind {
+                RowKind::Image {
+                    handle,
+                    radius,
+                    source,
+                    label,
+                } => {
+                    out.items.push(Item::Image {
+                        content: handle.clone(),
+                        rect: Rect::new(x, top, entry.width, entry.height),
+                        radius: *radius,
+                        alt: label.clone(),
+                        source: source.clone(),
+                    });
                 }
-                let piece = slice_rich(rich, start..end);
-                flush(out, &mut pending, &mut first, &mut y);
-                if !first {
-                    y += gap;
+                RowKind::Placeholder { text, a11y } => {
+                    let font = body_font;
+                    let baseline = top
+                        + inline::baseline_in(
+                            &ctx.engine.font_metrics(font),
+                            typo.body.line_height,
+                        );
+                    out.items.push(Item::Text {
+                        x,
+                        baseline_y: baseline,
+                        text: text.clone(),
+                        font,
+                        color: colors.caption,
+                    });
+                    out.items.push(Item::A11yImage {
+                        rect: Rect::new(x, top, entry.width, entry.height),
+                        label: a11y.clone(),
+                    });
                 }
-                first = false;
-                let laid = append_inline(
-                    ctx,
-                    out,
-                    chain,
-                    &piece,
-                    Font::ui(typo.body.size),
-                    typo.body.size,
-                    super::layout::linear_color(ctx, env),
-                    typo.body.line_height,
-                    origin_x,
-                    y,
-                    width,
-                    env.task_done,
-                    env.align,
-                );
-                y += laid.height;
             }
-            Err(meta) => pending.push(HtmlBlock::Image(HtmlImageSpec {
-                src: meta.url,
-                alt: meta.alt,
-                width: None,
-                align: HtmlAlign::Center,
-            })),
+            x += entry.width + gap;
         }
+        y += row_h;
     }
-    flush(out, &mut pending, &mut first, &mut y);
-    (y - origin_y).max(0.0)
-}
-
-/// 整段仅一个行内图片对象（含链接包裹/引用图）。
-pub(super) fn is_single_image_text(rich: &RichText) -> bool {
-    rich.text.chars().count() == 1
-        && rich.text.starts_with(crate::document::OBJECT_CHAR)
-        && rich.runs.iter().any(|run| {
-            matches!(
-                run.marks.inline,
-                Some(InlineObject::Image { .. } | InlineObject::ImageRef { .. })
-            )
-        })
-}
-
-/// 段落内含可解析的行内图片对象（直接图或引用图）。
-pub(super) fn has_inline_image(
-    rich: &RichText,
-    defs: &std::collections::HashMap<String, String>,
-) -> bool {
-    rich.runs.iter().any(|run| {
-        run.marks
-            .inline
-            .as_ref()
-            .is_some_and(|o| crate::document::meta::image_object_meta(o, defs).is_some())
-    })
-}
-
-/// 富文本范围内是否含要作为文本段的内容：可见文字、公式、脚注上标等；
-/// 仅空白、硬换行与纯 HTML 标签占位不算（旧预览 `render_paragraph` 不打断图片流）。
-pub(super) fn has_visible_text(rich: &RichText, range: std::ops::Range<usize>) -> bool {
-    let start = range.start.min(rich.text.len());
-    let end = range.end.min(rich.text.len()).max(start);
-    if start >= end {
-        return false;
-    }
-    rich.runs.iter().any(|run| {
-        let s = run.range.start.max(start);
-        let e = run.range.end.min(end);
-        if s >= e {
-            return false;
-        }
-        match &run.marks.inline {
-            None => rich.text[s..e].chars().any(|c| !c.is_whitespace()),
-            Some(InlineObject::Break { .. } | InlineObject::RawHtml { .. }) => false,
-            Some(_) => true,
-        }
-    })
-}
-
-pub(super) fn slice_rich(rich: &RichText, range: std::ops::Range<usize>) -> RichText {
-    let start = range.start.min(rich.text.len());
-    let end = range.end.min(rich.text.len()).max(start);
-    let text = rich.text[start..end].to_owned();
-    let runs = rich
-        .runs
-        .iter()
-        .filter_map(|run| {
-            let s = run.range.start.max(start);
-            let e = run.range.end.min(end);
-            if s >= e {
-                return None;
-            }
-            Some(crate::document::Run {
-                range: s - start..e - start,
-                marks: run.marks.clone(),
-            })
-        })
-        .collect();
-    RichText { text, runs }
-}
-
-pub(super) fn layout_image_source(
-    ctx: &Ctx<'_>,
-    out: &mut BuiltBlock,
-    chain: &[u32],
-    source: &str,
-    origin_x: f32,
-    origin_y: f32,
-    width: f32,
-) -> f32 {
-    let rich = RichText::plain(source);
-    let laid = append_inline(
-        ctx,
-        out,
-        chain,
-        &rich,
-        Font::ui(ctx.style.typo.body.size),
-        ctx.style.typo.body.size,
-        ctx.style.colors.caption,
-        22.0,
-        origin_x,
-        origin_y,
-        width,
-        false,
-        Align::Left,
-    );
-    laid.height
-}
-
-pub(super) fn layout_image_placeholder(
-    ctx: &Ctx<'_>,
-    out: &mut BuiltBlock,
-    block: &Block,
-    origin_x: f32,
-    origin_y: f32,
-    width: f32,
-) -> f32 {
-    // W0 探针：不解码真实图片；以占位方框验证块级图片的间距/下移与几何槽位。
-    let height = 140.0 * (ctx.style.typo.body.size / 16.0);
-    out.items.push(Item::Fill {
-        rect: Rect::new(origin_x, origin_y, width, height - 28.0),
-        color: ctx.style.colors.inline_fill,
-        radius: 8.0,
-    });
-    let alt = block
-        .text
-        .runs
-        .iter()
-        .find_map(|run| match &run.marks.inline {
-            Some(InlineObject::Image { alt, .. }) | Some(InlineObject::ImageRef { alt, .. }) => {
-                Some(alt.clone())
-            }
-            _ => None,
-        })
-        .unwrap_or_default();
-    let label = format!("[图片] {alt}");
-    let font = Font::ui(ctx.style.typo.caption_size);
-    out.items.push(Item::Text {
-        x: origin_x,
-        baseline_y: origin_y + height - 10.0,
-        text: label,
-        font,
-        color: ctx.style.colors.caption,
-    });
-    height
+    y - origin_y
 }

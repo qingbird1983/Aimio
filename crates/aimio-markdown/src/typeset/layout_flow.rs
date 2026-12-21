@@ -1,0 +1,198 @@
+//! L3 段落/HTML 展开分组排版（Phase-12 M3，自 `typeset/layout.rs` 拆出守单文件 600 行）。
+//!
+//! 统一分段策略：段落内连续图片（含徽标链/HTML 内联图）共用横向可换行图片流，
+//! 可见文字/公式走 InlineFlow，段间 6z；HTML 块展开组按同对齐连续图片成流。
+
+use crate::scene::{Align, FontSpec as Font, Rect};
+use crate::semantic::image::ImageNode;
+use crate::semantic::source::{LayoutBlock, LayoutFamily};
+
+use super::images::layout_image_row;
+use super::inline::{self};
+use super::inline_flat::{FlatInline, FlatNode, flatten_inlines};
+use super::layout::{BlockEnv, BuiltBlock, Ctx, append_inline_at, layout_block_into, linear_color};
+use super::math_inline;
+
+enum ParagraphSegment {
+    Text(Vec<FlatInline>),
+    Images(Vec<FlatInline>),
+}
+
+/// 段落分段（唯一分组实现）：连续图片（忽略空白/软换行/非图原子）成一组，可见文字/公式才打断。
+fn split_paragraph_segments(atoms: &[FlatInline]) -> Vec<ParagraphSegment> {
+    let mut segments = Vec::new();
+    let mut images: Vec<FlatInline> = Vec::new();
+    let mut text_buf: Vec<FlatInline> = Vec::new();
+    let flush_images = |segments: &mut Vec<ParagraphSegment>, images: &mut Vec<FlatInline>| {
+        if !images.is_empty() {
+            segments.push(ParagraphSegment::Images(std::mem::take(images)));
+        }
+    };
+    let text_has_visible = |part: &[FlatInline]| part.iter().any(FlatInline::is_visible);
+    for atom in atoms {
+        if atom.is_image() {
+            if !text_buf.is_empty() && text_has_visible(&text_buf) {
+                flush_images(&mut segments, &mut images);
+                segments.push(ParagraphSegment::Text(std::mem::take(&mut text_buf)));
+            } else {
+                text_buf.clear();
+            }
+            images.push(atom.clone());
+        } else {
+            if atom.is_visible() && !images.is_empty() {
+                flush_images(&mut segments, &mut images);
+            }
+            text_buf.push(atom.clone());
+        }
+    }
+    if !text_buf.is_empty() && text_has_visible(&text_buf) {
+        flush_images(&mut segments, &mut images);
+        segments.push(ParagraphSegment::Text(text_buf));
+    } else if !images.is_empty() {
+        flush_images(&mut segments, &mut images);
+    }
+    segments
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn layout_paragraph(
+    ctx: &Ctx<'_>,
+    out: &mut BuiltBlock,
+    block: &LayoutBlock,
+    origin_x: f32,
+    origin_y: f32,
+    width: f32,
+    env: BlockEnv,
+) -> f32 {
+    let typo = &ctx.style.typo;
+    let z = typo.body.size / 16.0;
+    let gap = 6.0 * z;
+    let atoms = flatten_inlines(&block.inlines);
+    if atoms.is_empty() {
+        return typo.body.line_height;
+    }
+    if atoms
+        .iter()
+        .all(|atom| matches!(atom.node, FlatNode::Break))
+    {
+        return 4.0 * z;
+    }
+    let align = block.align.unwrap_or(env.align);
+    let size = if inline::has_inline_math(&atoms) {
+        typo.math.inline_size
+    } else {
+        typo.body.size
+    };
+    let line_h = typo.body.line_height;
+    let color = linear_color(ctx, env);
+    let mut y = origin_y;
+    let mut first = true;
+    for segment in split_paragraph_segments(&atoms) {
+        match segment {
+            ParagraphSegment::Text(part) => {
+                if !first {
+                    y += gap;
+                }
+                first = false;
+                let items_before = out.items.len();
+                let laid = append_inline_at(
+                    ctx,
+                    out,
+                    &block.path,
+                    &part,
+                    Font::ui(size),
+                    size,
+                    color,
+                    line_h,
+                    origin_x,
+                    y,
+                    width,
+                    env.task_done,
+                    align,
+                );
+                if inline::has_inline_math(&part) {
+                    math_inline::paragraph_fallback_a11y(
+                        ctx,
+                        out,
+                        items_before,
+                        block,
+                        &part,
+                        Rect::new(origin_x, y, width, laid.height),
+                    );
+                }
+                y += laid.height;
+            }
+            ParagraphSegment::Images(group) => {
+                if !first {
+                    y += gap;
+                }
+                first = false;
+                let images: Vec<&ImageNode> =
+                    group.iter().filter_map(|atom| atom.image()).collect();
+                let flow_align = block.align.unwrap_or(Align::Center);
+                y += layout_image_row(
+                    ctx,
+                    out,
+                    &images,
+                    flow_align,
+                    width,
+                    8.0 * z,
+                    true,
+                    origin_x,
+                    y,
+                );
+            }
+        }
+    }
+    y - origin_y
+}
+
+/// HTML 块展开：连续同对齐图片按统一图片流（不显题注），其余语义子块按 6z 间距竖排。
+pub(super) fn layout_html_group(
+    ctx: &Ctx<'_>,
+    out: &mut BuiltBlock,
+    blocks: &[LayoutBlock],
+    env: BlockEnv,
+) -> f32 {
+    let typo = &ctx.style.typo;
+    let z = typo.body.size / 16.0;
+    let gap = 6.0 * z;
+    let image_gap = 8.0 * z;
+    let mut y = 0.0;
+    let mut first = true;
+    let mut index = 0usize;
+    while index < blocks.len() {
+        let block = &blocks[index];
+        if let LayoutFamily::ImageBlock(image) = &block.family {
+            let align = block.align.unwrap_or(Align::Center);
+            let mut images: Vec<&ImageNode> = vec![image];
+            let mut next = index + 1;
+            while next < blocks.len() {
+                match &blocks[next].family {
+                    LayoutFamily::ImageBlock(next_image)
+                        if blocks[next].align.unwrap_or(Align::Center) == align =>
+                    {
+                        images.push(next_image);
+                        next += 1;
+                    }
+                    _ => break,
+                }
+            }
+            if !first {
+                y += gap;
+            }
+            first = false;
+            y += layout_image_row(ctx, out, &images, align, ctx.width, image_gap, true, 0.0, y);
+            index = next;
+            continue;
+        }
+        index += 1;
+        if !first {
+            y += gap;
+        }
+        first = false;
+        let height = layout_block_into(ctx, out, block, 0.0, y, ctx.width, env);
+        y += height;
+    }
+    y
+}

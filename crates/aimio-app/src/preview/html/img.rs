@@ -5,10 +5,11 @@ use std::path::Path;
 
 use cpui::Ui;
 
-use super::build::{Align, ImageSpec};
 use crate::preview::code::CodeCtx;
 use crate::preview::document_theme::ReadingStyle;
 use crate::preview::md_image;
+use aimio_markdown::semantic::html::ImageSpec;
+use aimio_markdown::semantic::{Align, ImageSizing};
 
 pub(super) fn render_images(
     ui: &mut Ui<'_>,
@@ -19,9 +20,9 @@ pub(super) fn render_images(
 ) {
     let mut index = 0;
     while index < images.len() {
-        let align = images[index].align;
+        let align = images[index].align.unwrap_or(Align::Center);
         let mut end = index + 1;
-        while end < images.len() && images[end].align == align {
+        while end < images.len() && images[end].align.unwrap_or(Align::Center) == align {
             end += 1;
         }
         let flow = match align {
@@ -40,8 +41,14 @@ pub(super) fn render_images(
     }
 }
 
-/// HTML 图片宽度（核心纯函数重导出，旧预览与 L3 共用）。
-pub(super) use aimio_markdown::typeset::image::html_image_width as image_width;
+/// HTML 图片宽度（核心尺寸纯函数同口径）：`Px` 随缩略 z 缩放、`Percent` 基于容器内宽。
+pub(super) fn image_width(sizing: ImageSizing, available: f32, still_z: f32) -> Option<f32> {
+    match sizing {
+        ImageSizing::Px(px) => Some(px * still_z),
+        ImageSizing::Percent(fraction) => Some(available * fraction),
+        ImageSizing::Natural => None,
+    }
+}
 
 pub(super) fn render_image(
     ui: &mut Ui<'_>,
@@ -73,7 +80,8 @@ pub(super) fn render_image_in(
     let available = available.max(1.0);
     let width = image
         .width
-        .map(|spec| image_width(spec, available, z).min(available));
+        .and_then(|spec| image_width(spec, available, z))
+        .map(|w| w.min(available));
     md_image::render_html_image(
         ui,
         base,

@@ -1,0 +1,270 @@
+//! L1 源位置伴随模型（Phase-12 M3）：语义节点的源偏移/模型路径映射与块级布局投影。
+//!
+//! `SemanticDoc` 本身只保留纯语义（等价断言比较它）；本模块把同一归一结果连同源偏移、
+//! `PlacePath` 与 HTML 展开分组交给 L3，L3 不再读取 `RawHtml`/`OBJECT_CHAR`/`HtmlBlock.raw`。
+
+use std::ops::Range;
+
+use crate::document::{BlockId, PlacePath};
+
+use super::{Align, BlockFamily, CalloutKind, DiagramKind, ImageNode, ImageSizing, InlineNode};
+
+/// 语义文本片段在源 `RichText.text` 中的连续偏移（`None` = 合成/HTML 无模型位置）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SourcePiece {
+    /// 展示文字字节长度（对应所属 `InlineNode::Text/InlineCode` 的一段）。
+    pub len: usize,
+    /// 源文本起始字节偏移；`None` 表示合成内容。
+    pub offset: Option<usize>,
+}
+
+/// 行内语义节点的源位置映射（结构跟随 `InlineNode`：容器节点用 `Children` 与子节点等长）。
+#[derive(Clone, Debug, PartialEq)]
+pub enum InlineSource {
+    /// Text/InlineCode：按展示文字顺序列出的连续源片段。
+    Text(Vec<SourcePiece>),
+    /// 原子对象/换行/脚注：源文本中对象 run 的起始偏移。
+    Anchor(usize),
+    /// Link/Kbd/Sub/Sup 子节点的源映射（与 `InlineNode` children 等长）。
+    Children(Vec<InlineSource>),
+    /// 由 HTML/合成内容派生，无模型位置。
+    Synthetic,
+}
+
+/// 带源映射的行内语义节点。
+#[derive(Clone, Debug, PartialEq)]
+pub struct SourcedInline {
+    pub node: InlineNode,
+    pub source: InlineSource,
+}
+
+impl SourcedInline {
+    pub fn new(node: InlineNode, source: InlineSource) -> Self {
+        Self { node, source }
+    }
+
+    /// 容器子节点的源映射（与 `node` 的 children 顺序对应）。
+    pub fn child_sources(&self) -> Option<&[InlineSource]> {
+        match &self.source {
+            InlineSource::Children(children) => Some(children),
+            _ => None,
+        }
+    }
+}
+
+/// 布局投影的块族（与 `BlockFamily` 一一对应；表格单元格保留带源映射的行内节点）。
+#[derive(Clone, Debug, PartialEq)]
+pub enum LayoutFamily {
+    Paragraph,
+    Heading {
+        level: u8,
+    },
+    List {
+        ordered: bool,
+        start: Option<u32>,
+    },
+    ListItem {
+        checked: Option<bool>,
+    },
+    Blockquote,
+    Callout {
+        kind: CalloutKind,
+        title: Option<String>,
+    },
+    CodeBlock {
+        lang: Option<String>,
+        source: String,
+    },
+    MathBlock {
+        tex: String,
+    },
+    Diagram {
+        kind: DiagramKind,
+        source: String,
+    },
+    Table(LayoutTable),
+    Frontmatter {
+        raw: String,
+    },
+    FootnoteDef {
+        identifier: String,
+        label: Option<String>,
+        number: Option<u32>,
+    },
+    Definition {
+        raw: String,
+    },
+    ThematicBreak,
+    ImageBlock(ImageNode),
+    EmptyParagraph,
+    RawFallback {
+        raw: String,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct LayoutTable {
+    pub rows: Vec<LayoutRow>,
+    /// HTML `<table>`（表头不加粗、单元格 `width`/图片最小宽参与列宽；GFM 表头加粗）。
+    pub from_html: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct LayoutRow {
+    pub header: bool,
+    pub cells: Vec<LayoutCell>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct LayoutCell {
+    pub path: PlacePath,
+    pub inlines: Vec<SourcedInline>,
+    pub width: Option<ImageSizing>,
+    pub align: Option<Align>,
+}
+
+/// 带模型路径/源范围的语义块。
+#[derive(Clone, Debug)]
+pub struct LayoutBlock {
+    /// 块内文本/单元格相对顶层块的模型路径。
+    pub path: PlacePath,
+    pub family: LayoutFamily,
+    pub align: Option<Align>,
+    pub inlines: Vec<SourcedInline>,
+    pub children: Vec<LayoutBlock>,
+    /// 原模型块源字节范围（任务标记定位用）。
+    pub source: Range<usize>,
+    /// HTML 展开或合成块（无模型位置语义）。
+    pub synthetic: bool,
+}
+
+impl LayoutBlock {
+    pub fn empty(
+        path: PlacePath,
+        family: LayoutFamily,
+        align: Option<Align>,
+        source: Range<usize>,
+        synthetic: bool,
+    ) -> Self {
+        Self {
+            path,
+            family,
+            align,
+            inlines: Vec::new(),
+            children: Vec::new(),
+            source,
+            synthetic,
+        }
+    }
+
+    /// 块内可见纯文本（任务无障碍名/表格字符计数同口径）。
+    pub fn plain_text(&self) -> String {
+        let mut out = String::new();
+        for inline in &self.inlines {
+            collect_plain_inline(&inline.node, &mut out);
+        }
+        out
+    }
+
+    pub fn to_semantic(&self) -> super::SemanticBlock {
+        let family = match &self.family {
+            LayoutFamily::Paragraph => BlockFamily::Paragraph,
+            LayoutFamily::Heading { level } => BlockFamily::Heading { level: *level },
+            LayoutFamily::List { ordered, start } => BlockFamily::List {
+                ordered: *ordered,
+                start: *start,
+            },
+            LayoutFamily::ListItem { checked } => BlockFamily::ListItem { checked: *checked },
+            LayoutFamily::Blockquote => BlockFamily::Blockquote,
+            LayoutFamily::Callout { kind, title } => BlockFamily::Callout {
+                kind: *kind,
+                title: title.clone(),
+            },
+            LayoutFamily::CodeBlock { lang, source } => BlockFamily::CodeBlock {
+                lang: lang.clone(),
+                source: source.clone(),
+            },
+            LayoutFamily::MathBlock { tex } => BlockFamily::MathBlock { tex: tex.clone() },
+            LayoutFamily::Diagram { kind, source } => BlockFamily::Diagram {
+                kind: *kind,
+                source: source.clone(),
+            },
+            LayoutFamily::Table(table) => BlockFamily::Table(super::TableData {
+                rows: table
+                    .rows
+                    .iter()
+                    .map(|row| super::TableRow {
+                        header: row.header,
+                        cells: row
+                            .cells
+                            .iter()
+                            .map(|cell| super::TableCell {
+                                inlines: cell
+                                    .inlines
+                                    .iter()
+                                    .map(|inline| inline.node.clone())
+                                    .collect(),
+                                width: cell.width,
+                                align: cell.align,
+                            })
+                            .collect(),
+                    })
+                    .collect(),
+            }),
+            LayoutFamily::Frontmatter { raw } => BlockFamily::Frontmatter { raw: raw.clone() },
+            LayoutFamily::FootnoteDef {
+                identifier,
+                label,
+                number,
+            } => BlockFamily::FootnoteDef {
+                identifier: identifier.clone(),
+                label: label.clone(),
+                number: *number,
+            },
+            LayoutFamily::Definition { raw } => BlockFamily::Definition { raw: raw.clone() },
+            LayoutFamily::ThematicBreak => BlockFamily::ThematicBreak,
+            LayoutFamily::ImageBlock(image) => BlockFamily::ImageBlock(image.clone()),
+            LayoutFamily::EmptyParagraph => BlockFamily::EmptyParagraph,
+            LayoutFamily::RawFallback { raw } => BlockFamily::RawFallback { raw: raw.clone() },
+        };
+        super::SemanticBlock {
+            family,
+            align: self.align,
+            inlines: self
+                .inlines
+                .iter()
+                .map(|inline| inline.node.clone())
+                .collect(),
+            children: self.children.iter().map(LayoutBlock::to_semantic).collect(),
+        }
+    }
+}
+
+/// 一个顶层源块归一后的分组（通常单块；`HtmlBlock` 展开为多个内部块，仍共享顶层 ID）。
+#[derive(Clone, Debug)]
+pub struct LayoutGroup {
+    pub id: BlockId,
+    pub source_index: usize,
+    pub from_html: bool,
+    pub blocks: Vec<LayoutBlock>,
+}
+
+/// 行内文本节选（表格纯文本/任务名用）：与旧 `rich_plain` 同口径。
+pub fn collect_plain_inline(node: &InlineNode, out: &mut String) {
+    match node {
+        InlineNode::Text { text, .. } | InlineNode::InlineCode { text } => out.push_str(text),
+        InlineNode::Link { children, .. }
+        | InlineNode::Kbd { children }
+        | InlineNode::Sub { children }
+        | InlineNode::Sup { children } => {
+            for child in children {
+                collect_plain_inline(child, out);
+            }
+        }
+        InlineNode::Image(image) => out.push_str(&image.alt),
+        InlineNode::Break { .. } => out.push(' '),
+        InlineNode::Math { .. }
+        | InlineNode::FootnoteRef { .. }
+        | InlineNode::InlineUnknown { .. } => {}
+    }
+}

@@ -1,31 +1,73 @@
-//! L1 块级语义归一：`RichDoc` 块 + HTML 片段 → `SemanticBlock` 列表。
+//! L1 块级语义归一：`RichDoc` 块 + HTML 片段 → `SemanticDoc`（纯语义）与
+//! `LayoutGroup`（带源偏移/模型路径/HTML 分组，供 L3 排版）。
 //!
 //! 顶层循环同时维护跨块 HTML 对齐状态栈（`<div align="center">` 开、`</div>` 闭），
 //! 规则与旧预览 `preview/html/align.rs` 同源；`HtmlBlock` 经纯 HTML 解析拆为内部子块。
 
 use crate::document::callout::{CalloutKind, parse_head};
 use crate::document::meta::{self, DocMeta, normalize_label};
-use crate::document::{Align as DocAlign, Block as DocBlock, BlockKind, RichDoc, RichText};
-
-use super::html::{self, Block as HtmlBlock, HtmlTable, ImageSpec as HtmlImageSpec, Piece};
-use super::image::{ImageNode, ImagePresentation, ImageSizing};
-use super::inline::{InlineCtx, is_blank_text, normalize_inlines, push_inline};
-use super::{
-    Align, BlockFamily, DiagramKind, InlineNode, LinkTarget, SemanticBlock, SemanticDoc, TableCell,
-    TableData, TableRow, TextStyle,
+use crate::document::{
+    Align as DocAlign, Block as DocBlock, BlockKind, InlineObject, OBJECT_CHAR, PlacePath, RichDoc,
+    RichText,
 };
 
-pub(super) fn normalize(doc: &RichDoc, meta: &DocMeta) -> SemanticDoc {
+use super::html;
+use super::image::{ImageNode, ImagePresentation, ImageSizing};
+use super::inline::{InlineCtx, is_blank_text, normalize_inlines_sourced};
+use super::source::{
+    LayoutBlock, LayoutCell, LayoutFamily, LayoutGroup, LayoutRow, LayoutTable, SourcedInline,
+};
+use super::{Align, InlineNode, SemanticDoc};
+
+/// 纯语义归一入口（M1 契约：`RichDoc + DocMeta → SemanticDoc`）。
+pub fn normalize(doc: &RichDoc, meta: &DocMeta) -> SemanticDoc {
     let mut blocks = Vec::new();
-    let mut align_stack = Vec::new();
-    let mut inherited: Option<Align> = None;
-    for block in &doc.blocks {
-        if let BlockKind::HtmlBlock { raw } = &block.kind {
-            inherited = html::track_align(raw, &mut align_stack);
+    for group in normalize_layout(doc, meta, false) {
+        for block in group.blocks {
+            blocks.push(block.to_semantic());
         }
-        normalize_block(block, meta, inherited, &mut blocks);
     }
     SemanticDoc { blocks }
+}
+
+/// 整篇布局投影（带跨块对齐继承与亮暗 `<picture>` 源选择）。
+pub fn normalize_layout(doc: &RichDoc, meta: &DocMeta, dark: bool) -> Vec<LayoutGroup> {
+    let mut stack = Vec::new();
+    let mut groups = Vec::with_capacity(doc.blocks.len());
+    for (index, block) in doc.blocks.iter().enumerate() {
+        let inherited = step_align(block, &mut stack);
+        groups.push(normalize_group(block, index, meta, inherited, dark));
+    }
+    groups
+}
+
+/// 跨块 HTML 对齐栈步进（L1 唯一读取 `HtmlBlock.raw` 做对齐追踪的位置）。
+pub fn step_align(block: &DocBlock, stack: &mut Vec<(String, Option<Align>)>) -> Option<Align> {
+    if let BlockKind::HtmlBlock { raw } = &block.kind {
+        html::track_align(raw, stack)
+    } else {
+        stack.iter().rev().find_map(|(_, align)| *align)
+    }
+}
+
+/// 单个顶层块的布局投影（L3 缓存未命中时调用）。
+pub fn normalize_group(
+    block: &DocBlock,
+    index: usize,
+    meta: &DocMeta,
+    inherited: Option<Align>,
+    dark: bool,
+) -> LayoutGroup {
+    let mut blocks = Vec::new();
+    let from_html = matches!(block.kind, BlockKind::HtmlBlock { .. });
+    let chain: &[u32] = &[];
+    normalize_block_layout(block, meta, inherited, dark, chain, &mut blocks);
+    LayoutGroup {
+        id: block.id,
+        source_index: index,
+        from_html,
+        blocks,
+    }
 }
 
 fn inline_ctx<'a>(meta: &'a DocMeta, presentation: ImagePresentation) -> InlineCtx<'a> {
@@ -36,189 +78,268 @@ fn inline_ctx<'a>(meta: &'a DocMeta, presentation: ImagePresentation) -> InlineC
     }
 }
 
+fn leaf_path(chain: &[u32], leaf: PlacePath) -> PlacePath {
+    let mut path = leaf;
+    for &index in chain.iter().rev() {
+        path = PlacePath::child(index, path);
+    }
+    path
+}
+
 fn normalize_children(
     children: &[DocBlock],
     meta: &DocMeta,
     inherited: Option<Align>,
-) -> Vec<SemanticBlock> {
+    dark: bool,
+    chain: &[u32],
+) -> Vec<LayoutBlock> {
     let mut out = Vec::new();
-    for child in children {
-        normalize_block(child, meta, inherited, &mut out);
+    for (index, child) in children.iter().enumerate() {
+        let mut child_chain = chain.to_vec();
+        child_chain.push(index as u32);
+        normalize_block_layout(child, meta, inherited, dark, &child_chain, &mut out);
     }
     out
 }
 
-fn normalize_block(
+fn normalize_block_layout(
     block: &DocBlock,
     meta: &DocMeta,
     inherited: Option<Align>,
-    out: &mut Vec<SemanticBlock>,
+    dark: bool,
+    chain: &[u32],
+    out: &mut Vec<LayoutBlock>,
 ) {
     let ctx = inline_ctx(meta, ImagePresentation::Inline);
+    let source = block.source.clone();
+    let text_path = leaf_path(chain, PlacePath::Text);
     match &block.kind {
         BlockKind::Paragraph => {
-            let inlines = normalize_inlines(&block.text, &ctx);
-            out.push(paragraph_block(inlines, inherited));
+            let inlines = normalize_inlines_sourced(&block.text, &ctx);
+            out.extend(paragraph_blocks(
+                inlines, inherited, text_path, source, false,
+            ));
         }
         BlockKind::Heading { level } => {
-            let mut semantic = SemanticBlock::new(BlockFamily::Heading { level: *level });
-            semantic.align = inherited;
-            semantic.inlines = normalize_inlines(&block.text, &ctx);
-            out.push(semantic);
+            let mut laid = LayoutBlock::empty(
+                text_path,
+                LayoutFamily::Heading { level: *level },
+                inherited,
+                source,
+                false,
+            );
+            laid.inlines = normalize_inlines_sourced(&block.text, &ctx);
+            out.push(laid);
         }
         BlockKind::Blockquote { callout } => {
             let family = match callout {
                 Some(head) => {
-                    let (kind, title) = parse_head(&head.raw).unwrap_or((CalloutKind::Note, None));
-                    BlockFamily::Callout { kind, title }
+                    let (kind, title) = parse_head(&head.raw)
+                        .unwrap_or((CalloutKind::Note, Some(head.raw.trim().to_owned())));
+                    LayoutFamily::Callout { kind, title }
                 }
-                None => BlockFamily::Blockquote,
+                None => LayoutFamily::Blockquote,
             };
-            let mut semantic = SemanticBlock::new(family);
-            semantic.align = inherited;
-            semantic.children = normalize_children(&block.children, meta, inherited);
-            out.push(semantic);
+            let mut laid = LayoutBlock::empty(text_path, family, inherited, source, false);
+            laid.children = normalize_children(&block.children, meta, inherited, dark, chain);
+            out.push(laid);
         }
         BlockKind::List { ordered, start } => {
-            let mut semantic = SemanticBlock::new(BlockFamily::List {
-                ordered: *ordered,
-                start: *start,
-            });
-            semantic.align = inherited;
-            semantic.children = normalize_children(&block.children, meta, inherited);
-            out.push(semantic);
+            let mut laid = LayoutBlock::empty(
+                text_path,
+                LayoutFamily::List {
+                    ordered: *ordered,
+                    start: *start,
+                },
+                inherited,
+                source,
+                false,
+            );
+            laid.children = normalize_children(&block.children, meta, inherited, dark, chain);
+            out.push(laid);
         }
         BlockKind::ListItem { checked } => {
-            let mut semantic = SemanticBlock::new(BlockFamily::ListItem { checked: *checked });
-            semantic.align = inherited;
-            semantic.children = normalize_children(&block.children, meta, inherited);
-            out.push(semantic);
+            let mut laid = LayoutBlock::empty(
+                text_path,
+                LayoutFamily::ListItem { checked: *checked },
+                inherited,
+                source,
+                false,
+            );
+            laid.children = normalize_children(&block.children, meta, inherited, dark, chain);
+            out.push(laid);
         }
         BlockKind::CodeBlock { lang } => {
-            let source = block.text.text.clone();
+            let source_text = block.text.text.clone();
             let family = match lang {
-                Some(lang) if lang.eq_ignore_ascii_case("mermaid") => BlockFamily::Diagram {
-                    kind: DiagramKind::Mermaid,
-                    source,
+                Some(lang) if lang.eq_ignore_ascii_case("mermaid") => LayoutFamily::Diagram {
+                    kind: super::DiagramKind::Mermaid,
+                    source: source_text,
                 },
-                _ => BlockFamily::CodeBlock {
+                _ => LayoutFamily::CodeBlock {
                     lang: lang.clone(),
-                    source,
+                    source: source_text,
                 },
             };
-            let mut semantic = SemanticBlock::new(family);
-            semantic.align = inherited;
-            out.push(semantic);
+            out.push(LayoutBlock::empty(
+                text_path, family, inherited, source, false,
+            ));
         }
         BlockKind::Table {
             align,
             header,
             rows,
         } => {
-            let data = normalize_gfm_table(align, header, rows, meta);
-            let mut semantic = SemanticBlock::new(BlockFamily::Table(data));
-            semantic.align = inherited;
-            out.push(semantic);
+            let table = normalize_gfm_table(align, header, rows, meta, chain);
+            out.push(LayoutBlock::empty(
+                text_path,
+                LayoutFamily::Table(table),
+                inherited,
+                source,
+                false,
+            ));
         }
         BlockKind::MathBlock { tex } => {
-            let mut semantic = SemanticBlock::new(BlockFamily::MathBlock { tex: tex.clone() });
-            semantic.align = inherited;
-            out.push(semantic);
+            out.push(LayoutBlock::empty(
+                text_path,
+                LayoutFamily::MathBlock { tex: tex.clone() },
+                inherited,
+                source,
+                false,
+            ));
         }
-        BlockKind::Image { source } => {
-            let mut semantic = SemanticBlock::new(image_block_family(source, meta));
-            semantic.align = inherited;
-            out.push(semantic);
+        BlockKind::Image {
+            source: image_source,
+        } => {
+            let family = image_block_family(image_source, meta);
+            out.push(LayoutBlock::empty(
+                text_path, family, inherited, source, false,
+            ));
         }
         BlockKind::HtmlBlock { raw } => {
-            let mut blocks = html_blocks_to_semantic(raw, inherited);
-            out.append(&mut blocks);
+            let mut blocks = super::html_bridge::html_blocks_to_layout(raw, inherited, dark);
+            for laid in &mut blocks {
+                laid.path = leaf_path(chain, PlacePath::Text);
+            }
+            out.extend(blocks);
         }
         BlockKind::ThematicBreak => {
-            let mut semantic = SemanticBlock::new(BlockFamily::ThematicBreak);
-            semantic.align = inherited;
-            out.push(semantic);
+            out.push(LayoutBlock::empty(
+                text_path,
+                LayoutFamily::ThematicBreak,
+                inherited,
+                source,
+                false,
+            ));
         }
         BlockKind::FootnoteDefinition { identifier, label } => {
-            let mut semantic = SemanticBlock::new(BlockFamily::FootnoteDef {
-                identifier: identifier.clone(),
-                label: label.clone(),
-                number: meta.footnote_numbers.get(identifier).copied(),
-            });
-            semantic.align = inherited;
-            semantic.children = normalize_children(&block.children, meta, inherited);
-            out.push(semantic);
+            let mut laid = LayoutBlock::empty(
+                text_path,
+                LayoutFamily::FootnoteDef {
+                    identifier: identifier.clone(),
+                    label: label.clone(),
+                    number: meta.footnote_numbers.get(identifier).copied(),
+                },
+                inherited,
+                source,
+                false,
+            );
+            laid.children = normalize_children(&block.children, meta, inherited, dark, chain);
+            out.push(laid);
         }
         BlockKind::Frontmatter { raw } => {
-            out.push(SemanticBlock::new(BlockFamily::Frontmatter {
-                raw: raw.clone(),
-            }));
+            out.push(LayoutBlock::empty(
+                text_path,
+                LayoutFamily::Frontmatter { raw: raw.clone() },
+                inherited,
+                source,
+                false,
+            ));
         }
         BlockKind::Definition { raw } => {
-            out.push(SemanticBlock::new(BlockFamily::Definition {
-                raw: raw.clone(),
-            }));
+            out.push(LayoutBlock::empty(
+                text_path,
+                LayoutFamily::Definition { raw: raw.clone() },
+                inherited,
+                source,
+                false,
+            ));
         }
         BlockKind::Raw { raw } => {
-            out.push(SemanticBlock::new(BlockFamily::RawFallback {
-                raw: raw.clone(),
-            }));
+            out.push(LayoutBlock::empty(
+                text_path,
+                LayoutFamily::RawFallback { raw: raw.clone() },
+                inherited,
+                source,
+                false,
+            ));
         }
     }
 }
 
-/// 段落归一：修剪首尾空白文本；单图独占段落 → `ImageBlock`；连续图片组 → `BadgeChain`；
-/// 空段落 → `EmptyParagraph`；其余 `Paragraph`。
-fn paragraph_block(mut inlines: Vec<InlineNode>, align: Option<Align>) -> SemanticBlock {
-    while inlines.first().is_some_and(is_blank_text) {
+pub(super) fn paragraph_blocks(
+    mut inlines: Vec<SourcedInline>,
+    align: Option<Align>,
+    path: PlacePath,
+    source: std::ops::Range<usize>,
+    synthetic: bool,
+) -> Vec<LayoutBlock> {
+    while inlines
+        .first()
+        .is_some_and(|node| is_blank_text(&node.node))
+    {
         inlines.remove(0);
     }
-    while inlines.last().is_some_and(is_blank_text) {
+    while inlines.last().is_some_and(|node| is_blank_text(&node.node)) {
         inlines.pop();
     }
     if inlines.is_empty() {
-        let mut semantic = SemanticBlock::new(BlockFamily::EmptyParagraph);
-        semantic.align = align;
-        return semantic;
+        let mut laid =
+            LayoutBlock::empty(path, LayoutFamily::EmptyParagraph, align, source, synthetic);
+        laid.synthetic = synthetic;
+        return vec![laid];
     }
-    if inlines.len() == 1 && matches!(inlines[0], InlineNode::Image(_)) {
-        let InlineNode::Image(mut image) = inlines.remove(0) else {
+    if inlines.len() == 1 && matches!(inlines[0].node, InlineNode::Image(_)) {
+        let InlineNode::Image(mut image) = inlines.remove(0).node else {
             unreachable!();
         };
         image.presentation = ImagePresentation::Block;
-        let mut semantic = SemanticBlock::new(BlockFamily::ImageBlock(image));
-        semantic.align = align;
-        return semantic;
+        return vec![LayoutBlock::empty(
+            path,
+            LayoutFamily::ImageBlock(image),
+            align,
+            source,
+            synthetic,
+        )];
     }
     derive_badge_chains(&mut inlines);
-    let mut semantic = SemanticBlock::new(BlockFamily::Paragraph);
-    semantic.align = align;
-    semantic.inlines = inlines;
-    semantic
+    let mut laid = LayoutBlock::empty(path, LayoutFamily::Paragraph, align, source, synthetic);
+    laid.inlines = inlines;
+    vec![laid]
 }
 
-fn derive_badge_chains(inlines: &mut [InlineNode]) {
+fn derive_badge_chains(inlines: &mut [SourcedInline]) {
     let is_gap =
         |node: &InlineNode| is_blank_text(node) || matches!(node, InlineNode::Break { .. });
     let mut index = 0;
     while index < inlines.len() {
-        if !matches!(inlines[index], InlineNode::Image(_)) {
+        if !matches!(inlines[index].node, InlineNode::Image(_)) {
             index += 1;
             continue;
         }
         let start = index;
         let mut end = index + 1;
         while end < inlines.len() {
-            if matches!(inlines[end], InlineNode::Image(_)) {
+            if matches!(inlines[end].node, InlineNode::Image(_)) {
                 end += 1;
                 continue;
             }
-            if is_gap(&inlines[end]) {
+            if is_gap(&inlines[end].node) {
                 let mut next = end + 1;
-                while next < inlines.len() && is_gap(&inlines[next]) {
+                while next < inlines.len() && is_gap(&inlines[next].node) {
                     next += 1;
                 }
-                if next < inlines.len() && matches!(inlines[next], InlineNode::Image(_)) {
+                if next < inlines.len() && matches!(inlines[next].node, InlineNode::Image(_)) {
                     end = next;
                     continue;
                 }
@@ -227,11 +348,11 @@ fn derive_badge_chains(inlines: &mut [InlineNode]) {
         }
         let images = inlines[start..end]
             .iter()
-            .filter(|node| matches!(node, InlineNode::Image(_)))
+            .filter(|node| matches!(node.node, InlineNode::Image(_)))
             .count();
         if images >= 2 {
             for node in &mut inlines[start..end] {
-                if let InlineNode::Image(image) = node {
+                if let InlineNode::Image(image) = &mut node.node {
                     image.presentation = ImagePresentation::BadgeChain;
                 }
             }
@@ -247,33 +368,46 @@ fn normalize_gfm_table(
     header: &[RichText],
     rows: &[Vec<RichText>],
     meta: &DocMeta,
-) -> TableData {
+    chain: &[u32],
+) -> LayoutTable {
     let ctx = inline_ctx(meta, ImagePresentation::TableCell);
-    let cell = |rich: &RichText, column: usize| TableCell {
-        inlines: normalize_inlines(rich, &ctx),
-        width: None,
-        align: align.get(column).copied().and_then(doc_align),
-    };
+    let cols = header.len();
+    let cell_index = |row: usize, column: usize| -> u32 { (row * cols + column) as u32 };
     let mut table_rows = Vec::with_capacity(rows.len() + 1);
-    table_rows.push(TableRow {
+    let header_cells = header
+        .iter()
+        .enumerate()
+        .map(|(column, rich)| LayoutCell {
+            path: leaf_path(chain, PlacePath::Cell(cell_index(0, column))),
+            inlines: normalize_inlines_sourced(rich, &ctx),
+            width: None,
+            align: align.get(column).copied().and_then(doc_align),
+        })
+        .collect();
+    table_rows.push(LayoutRow {
         header: true,
-        cells: header
+        cells: header_cells,
+    });
+    for (row_offset, row) in rows.iter().enumerate() {
+        let cells = row
             .iter()
             .enumerate()
-            .map(|(column, rich)| cell(rich, column))
-            .collect(),
-    });
-    for row in rows {
-        table_rows.push(TableRow {
+            .map(|(column, rich)| LayoutCell {
+                path: leaf_path(chain, PlacePath::Cell(cell_index(row_offset + 1, column))),
+                inlines: normalize_inlines_sourced(rich, &ctx),
+                width: None,
+                align: align.get(column).copied().and_then(doc_align),
+            })
+            .collect();
+        table_rows.push(LayoutRow {
             header: false,
-            cells: row
-                .iter()
-                .enumerate()
-                .map(|(column, rich)| cell(rich, column))
-                .collect(),
+            cells,
         });
     }
-    TableData { rows: table_rows }
+    LayoutTable {
+        rows: table_rows,
+        from_html: false,
+    }
 }
 
 fn doc_align(align: DocAlign) -> Option<Align> {
@@ -285,7 +419,7 @@ fn doc_align(align: DocAlign) -> Option<Align> {
     }
 }
 
-fn image_block_family(source: &str, meta: &DocMeta) -> BlockFamily {
+fn image_block_family(source: &str, meta: &DocMeta) -> LayoutFamily {
     if let Some(image) = meta::image_source_meta(source, &meta.definitions) {
         let node = ImageNode::pending(
             &image.url,
@@ -295,16 +429,16 @@ fn image_block_family(source: &str, meta: &DocMeta) -> BlockFamily {
             ImageSizing::Natural,
             None,
         );
-        return BlockFamily::ImageBlock(node);
+        return LayoutFamily::ImageBlock(node);
     }
     if let Some((identifier, alt)) = unresolved_image_ref(source) {
-        return BlockFamily::ImageBlock(ImageNode::unresolved_ref(
+        return LayoutFamily::ImageBlock(ImageNode::unresolved_ref(
             &identifier,
             &alt,
             ImagePresentation::Block,
         ));
     }
-    BlockFamily::RawFallback {
+    LayoutFamily::RawFallback {
         raw: source.to_owned(),
     }
 }
@@ -319,169 +453,20 @@ fn unresolved_image_ref(source: &str) -> Option<(String, String)> {
     Some((normalize_label(identifier), alt.to_owned()))
 }
 
-fn html_blocks_to_semantic(raw: &str, inherited: Option<Align>) -> Vec<SemanticBlock> {
-    let mut out = Vec::new();
-    for block in html::blocks_of(raw, false) {
-        match block {
-            HtmlBlock::Rich { pieces, align } => {
-                out.push(paragraph_block(
-                    pieces_to_inlines(&pieces),
-                    align.or(inherited),
-                ));
-            }
-            HtmlBlock::Heading {
-                level,
-                pieces,
-                align,
-            } => {
-                let mut semantic = SemanticBlock::new(BlockFamily::Heading { level });
-                semantic.align = align.or(inherited);
-                semantic.inlines = pieces_to_inlines(&pieces);
-                out.push(semantic);
-            }
-            HtmlBlock::Image(spec) => {
-                let HtmlImageSpec {
-                    src,
-                    alt,
-                    title,
-                    width,
-                    link,
-                    align,
-                } = spec;
-                let node = ImageNode::pending(
-                    &src,
-                    &alt,
-                    title,
-                    ImagePresentation::Block,
-                    width.unwrap_or(ImageSizing::Natural),
-                    link,
-                );
-                let mut semantic = SemanticBlock::new(BlockFamily::ImageBlock(node));
-                semantic.align = align.or(inherited);
-                out.push(semantic);
-            }
-            HtmlBlock::Divider => {
-                let mut semantic = SemanticBlock::new(BlockFamily::ThematicBreak);
-                semantic.align = inherited;
-                out.push(semantic);
-            }
-            HtmlBlock::Break => {
-                // 独占 `<br>` 保留段落语义，按硬换行块处理。
-                let mut semantic = SemanticBlock::new(BlockFamily::Paragraph);
-                semantic.align = inherited;
-                semantic.inlines = vec![InlineNode::Break { hard: true }];
-                out.push(semantic);
-            }
-            HtmlBlock::Table(table) => {
-                let mut semantic =
-                    SemanticBlock::new(BlockFamily::Table(html_table_to_semantic(&table)));
-                semantic.align = inherited;
-                out.push(semantic);
-            }
-        }
-    }
-    out
-}
-
-fn html_table_to_semantic(table: &HtmlTable) -> TableData {
-    let rows = table
-        .rows
-        .iter()
-        .map(|row| TableRow {
-            header: row.header,
-            cells: row
-                .cells
-                .iter()
-                .map(|cell| {
-                    let mut inlines = Vec::new();
-                    for image in &cell.images {
-                        let node = ImageNode::pending(
-                            &image.src,
-                            &image.alt,
-                            image.title.clone(),
-                            ImagePresentation::TableCell,
-                            image.width.unwrap_or(ImageSizing::Natural),
-                            image.link.clone(),
-                        );
-                        push_inline(&mut inlines, InlineNode::Image(node));
-                    }
-                    for node in pieces_to_inlines(&cell.pieces) {
-                        push_inline(&mut inlines, node);
-                    }
-                    TableCell {
-                        inlines,
-                        width: cell.width,
-                        align: cell.align,
-                    }
-                })
-                .collect(),
+/// 诊断/估算辅助：某块是否是独占单图段落（L1 唯一读取 `OBJECT_CHAR` 形状的位置）。
+pub fn is_single_image_paragraph(block: &DocBlock) -> bool {
+    matches!(block.kind, BlockKind::Paragraph)
+        && block.text.text.chars().count() == 1
+        && block.text.text.starts_with(OBJECT_CHAR)
+        && block.text.runs.iter().any(|run| {
+            matches!(
+                run.marks.inline,
+                Some(InlineObject::Image { .. } | InlineObject::ImageRef { .. })
+            )
         })
-        .collect();
-    TableData { rows }
 }
 
-fn pieces_to_inlines(pieces: &[Piece]) -> Vec<InlineNode> {
-    let mut out = Vec::new();
-    let mut index = 0;
-    while index < pieces.len() {
-        let piece = &pieces[index];
-        if let Some(url) = &piece.link {
-            let title = piece.link_title.clone();
-            let mut children = Vec::new();
-            let mut end = index;
-            while end < pieces.len()
-                && pieces[end].link.as_deref() == Some(url.as_str())
-                && pieces[end].link_title == title
-            {
-                push_inline(&mut children, piece_node(&pieces[end]));
-                end += 1;
-            }
-            push_inline(
-                &mut out,
-                InlineNode::Link {
-                    target: LinkTarget::Url {
-                        url: url.clone(),
-                        title,
-                    },
-                    children,
-                },
-            );
-            index = end;
-        } else {
-            push_inline(&mut out, piece_node(piece));
-            index += 1;
-        }
-    }
-    out
-}
-
-fn piece_node(piece: &Piece) -> InlineNode {
-    let text_node = || InlineNode::Text {
-        text: piece.text.clone(),
-        style: TextStyle {
-            bold: piece.bold,
-            italic: piece.italic,
-            delete: false,
-            highlight: false,
-        },
-    };
-    if piece.kbd {
-        InlineNode::Kbd {
-            children: vec![text_node()],
-        }
-    } else if piece.sub {
-        InlineNode::Sub {
-            children: vec![text_node()],
-        }
-    } else if piece.sup {
-        InlineNode::Sup {
-            children: vec![text_node()],
-        }
-    } else if piece.code {
-        InlineNode::InlineCode {
-            text: piece.text.clone(),
-        }
-    } else {
-        text_node()
-    }
+/// 诊断/估算辅助：HTML 块原始片段是否含图片标签（避免 L3 直接检查 raw 字符串）。
+pub fn html_block_has_image(raw: &str) -> bool {
+    raw.contains("<img") || raw.contains("<picture")
 }

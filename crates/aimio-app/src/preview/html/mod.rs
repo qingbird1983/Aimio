@@ -6,9 +6,8 @@ mod img;
 mod preview_text;
 mod table;
 pub(crate) use align::track_align;
-// M2b：片段解析与布局树已迁 `aimio-markdown::typeset::html`，旧预览与 L3 共用同一份实现。
-pub(crate) use aimio_markdown::typeset::html::HtmlCache;
-pub(crate) use aimio_markdown::typeset::html::{build, parse};
+// M3：片段解析与布局树唯一实现在 `aimio_markdown::semantic::html`，旧预览与其共用。
+pub(crate) use aimio_markdown::semantic::html::HtmlCache;
 pub(crate) use preview_text::preview_text;
 
 use img::render_images;
@@ -24,7 +23,8 @@ use crate::preview::code::CodeCtx;
 use crate::preview::document_theme::ReadingStyle;
 use crate::preview::md_inline;
 use crate::preview::md_view::{LinkClick, click_link};
-use build::{Align, Block, ImageSpec, Piece};
+use aimio_markdown::semantic::Align;
+use aimio_markdown::semantic::html::{Block, ImageSpec, Piece};
 
 /// 判断段落是否含 HTML `<img>`/`<picture>` 图片节点（决定是否走混排渲染）。
 /// `dark` 随调用方传真值：与 [`inline_runs`]/块级渲染共用同一条目，不再按
@@ -141,8 +141,10 @@ pub(crate) fn render_paragraph(
                 pending.push(ImageSpec {
                     src: url.clone(),
                     alt: alt.clone(),
+                    title: None,
                     width: None,
-                    align: Align::Center,
+                    link: None,
+                    align: None,
                 });
                 start = index + 1;
             }
@@ -154,8 +156,10 @@ pub(crate) fn render_paragraph(
                     pending.push(ImageSpec {
                         src: definition.url.clone(),
                         alt: alt.clone(),
+                        title: definition.title.clone(),
                         width: None,
-                        align: Align::Center,
+                        link: None,
+                        align: None,
                     });
                     start = index + 1;
                 }
@@ -168,8 +172,10 @@ pub(crate) fn render_paragraph(
                     pending.push(ImageSpec {
                         src: url,
                         alt,
+                        title: None,
                         width: None,
-                        align: Align::Center,
+                        link: None,
+                        align: None,
                     });
                     start = index + 1;
                 }
@@ -247,9 +253,10 @@ fn render_blocks(
     for block in blocks {
         match block {
             Block::Image(image) => {
+                let align = image.align.unwrap_or(Align::Center);
                 if images
                     .last()
-                    .is_some_and(|previous| previous.align != image.align)
+                    .is_some_and(|previous| previous.align.unwrap_or(Align::Center) != align)
                 {
                     render_images(ui, base, &std::mem::take(&mut images), colors, code);
                 }
@@ -260,12 +267,21 @@ fn render_blocks(
                     render_images(ui, base, &std::mem::take(&mut images), colors, code);
                 }
                 match other {
-                    Block::Rich { pieces, align } => render_rich(ui, pieces, *align, colors, links),
+                    Block::Rich { pieces, align } => {
+                        render_rich(ui, pieces, align.unwrap_or(Align::Left), colors, links)
+                    }
                     Block::Heading {
                         level,
                         pieces,
                         align,
-                    } => render_heading(ui, *level, pieces, *align, colors, links),
+                    } => render_heading(
+                        ui,
+                        *level,
+                        pieces,
+                        align.unwrap_or(Align::Left),
+                        colors,
+                        links,
+                    ),
                     Block::Divider => {
                         let z = colors.typo.body.size / 16.;
                         ui.column().w_fill().h(25. * z).children(|ui| {
@@ -298,7 +314,7 @@ pub(crate) fn inline_runs(
     colors: &ReadingStyle,
     cache: &mut HtmlCache,
 ) {
-    for block in cache.blocks(value, colors.is_dark).iter().cloned() {
+    for block in cache.blocks(value, colors.is_dark).iter() {
         match block {
             Block::Rich { pieces, .. } | Block::Heading { pieces, .. } => {
                 for piece in pieces.iter() {
@@ -311,7 +327,7 @@ pub(crate) fn inline_runs(
                 } else {
                     format!("🖼 {}", image.alt)
                 };
-                let _ = t.link(label, image.src);
+                let _ = t.link(label, image.src.clone());
             }
             Block::Break => {
                 t.text("\n");

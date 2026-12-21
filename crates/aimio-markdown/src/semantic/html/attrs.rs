@@ -54,7 +54,7 @@ pub(super) fn width_from_pairs(attrs: &[(String, String)]) -> Option<ImageSizing
     None
 }
 
-fn parse_width(raw: &str) -> Option<ImageSizing> {
+pub(super) fn parse_width(raw: &str) -> Option<ImageSizing> {
     let value = raw.trim().trim_end_matches("!important").trim();
     if let Some(percent) = value.strip_suffix('%').or_else(|| value.strip_suffix("％")) {
         let percent = percent.trim().parse::<f32>().ok()?;

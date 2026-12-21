@@ -199,19 +199,13 @@ pub(super) fn paragraph_fallback_a11y(
     ctx: &super::layout::Ctx<'_>,
     out: &mut super::layout::BuiltBlock,
     items_before: usize,
-    block: &crate::document::Block,
+    block: &crate::semantic::LayoutBlock,
+    atoms: &[super::inline_flat::FlatInline],
     rect: crate::scene::Rect,
 ) {
-    let formulas = block
-        .text
-        .runs
+    let formulas = atoms
         .iter()
-        .filter(|run| {
-            matches!(
-                run.marks.inline,
-                Some(crate::document::InlineObject::Math(_))
-            )
-        })
+        .filter(|atom| matches!(atom.node, super::inline_flat::FlatNode::Math(_)))
         .count();
     let built = out.items[items_before..]
         .iter()

@@ -7,23 +7,23 @@ use crate::semantic::Align;
 use crate::semantic::image::ImageSizing;
 
 #[derive(Clone)]
-pub(crate) struct HtmlTable {
-    pub(crate) rows: Vec<HtmlTableRow>,
+pub struct HtmlTable {
+    pub rows: Vec<HtmlTableRow>,
 }
 
 #[derive(Clone)]
-pub(crate) struct HtmlTableRow {
-    pub(crate) header: bool,
-    pub(crate) cells: Vec<HtmlTableCell>,
+pub struct HtmlTableRow {
+    pub header: bool,
+    pub cells: Vec<HtmlTableCell>,
 }
 
 #[derive(Clone)]
-pub(crate) struct HtmlTableCell {
-    pub(crate) pieces: Vec<Piece>,
+pub struct HtmlTableCell {
+    pub pieces: Vec<Piece>,
     /// 单元格内图片（`<img>` / `<picture>` / 链接包裹图片）。
-    pub(crate) images: Vec<ImageSpec>,
-    pub(crate) width: Option<ImageSizing>,
-    pub(crate) align: Option<Align>,
+    pub images: Vec<ImageSpec>,
+    pub width: Option<ImageSizing>,
+    pub align: Option<Align>,
 }
 
 /// 解析 `<table>` 为行列（表头：`<thead>` 内整行或整行都是 `<th>`）。

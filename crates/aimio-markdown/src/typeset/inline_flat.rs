@@ -1,0 +1,227 @@
+//! 行内排版前展平：L1 语义树 → 带样式/链接/源映射的线性原子序列（L3 唯一入口）。
+//!
+//! 链接/键帽/上下标容器在此解析为原子上的上下文属性；段落图片分组、行内 spans 与
+//! 行内公式混排都消费同一份 `FlatInline`，不直接接触 `RichText`/`RawHtml`/`OBJECT_CHAR`。
+
+use crate::semantic::source::{InlineSource, SourcedInline};
+use crate::semantic::{ImageNode, InlineNode, LinkTarget, TextStyle};
+
+#[derive(Clone, Debug)]
+pub(crate) enum FlatNode {
+    Text(String),
+    InlineCode(String),
+    Math(String),
+    Image(ImageNode),
+    FootnoteRef {
+        identifier: String,
+        label: Option<String>,
+        number: Option<u32>,
+    },
+    Break,
+    InlineUnknown {
+        fallback_text: String,
+    },
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct FlatInline {
+    pub(crate) node: FlatNode,
+    pub(crate) style: TextStyle,
+    pub(crate) kbd: bool,
+    pub(crate) sub: bool,
+    pub(crate) sup: bool,
+    pub(crate) link: Option<String>,
+    pub(crate) source: InlineSource,
+}
+
+impl FlatInline {
+    pub(crate) fn is_image(&self) -> bool {
+        matches!(self.node, FlatNode::Image(_))
+    }
+
+    pub(crate) fn image(&self) -> Option<&ImageNode> {
+        match &self.node {
+            FlatNode::Image(image) => Some(image),
+            _ => None,
+        }
+    }
+
+    /// 参与文本段/打断连续图片组的可见内容（空白、换行、无效标签不算）。
+    pub(crate) fn is_visible(&self) -> bool {
+        match &self.node {
+            FlatNode::Text(text) | FlatNode::InlineCode(text) => {
+                text.chars().any(|ch| !ch.is_whitespace())
+            }
+            FlatNode::Math(_) | FlatNode::Image(_) | FlatNode::FootnoteRef { .. } => true,
+            FlatNode::Break => false,
+            FlatNode::InlineUnknown { fallback_text } => {
+                fallback_text.chars().any(|ch| !ch.is_whitespace())
+            }
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+struct Ctx {
+    style: TextStyle,
+    kbd: bool,
+    sub: bool,
+    sup: bool,
+    link: Option<String>,
+}
+
+fn combine(left: TextStyle, right: TextStyle) -> TextStyle {
+    TextStyle {
+        bold: left.bold || right.bold,
+        italic: left.italic || right.italic,
+        delete: left.delete || right.delete,
+        highlight: left.highlight || right.highlight,
+    }
+}
+
+pub(crate) fn flatten_inlines(inlines: &[SourcedInline]) -> Vec<FlatInline> {
+    let mut out = Vec::new();
+    let ctx = Ctx::default();
+    for inline in inlines {
+        flatten_node(&inline.node, Some(&inline.source), &ctx, &mut out);
+    }
+    out
+}
+
+fn flatten_node(
+    node: &InlineNode,
+    source: Option<&InlineSource>,
+    ctx: &Ctx,
+    out: &mut Vec<FlatInline>,
+) {
+    let source = source.cloned().unwrap_or(InlineSource::Synthetic);
+    let styled = |node, style: TextStyle, out: &mut Vec<FlatInline>| {
+        out.push(FlatInline {
+            node,
+            style,
+            kbd: ctx.kbd,
+            sub: ctx.sub,
+            sup: ctx.sup,
+            link: ctx.link.clone(),
+            source: source.clone(),
+        });
+    };
+    match node {
+        InlineNode::Text { text, style } => {
+            styled(
+                FlatNode::Text(text.clone()),
+                combine(ctx.style, *style),
+                out,
+            );
+        }
+        InlineNode::InlineCode { text } => {
+            styled(FlatNode::InlineCode(text.clone()), ctx.style, out);
+        }
+        InlineNode::Math { tex } => styled(FlatNode::Math(tex.clone()), ctx.style, out),
+        InlineNode::Image(image) => {
+            let link = match &image.link {
+                Some(LinkTarget::Url { url, .. }) => Some(url.clone()),
+                Some(LinkTarget::Unresolved { .. }) => None,
+                None => ctx.link.clone(),
+            };
+            out.push(FlatInline {
+                node: FlatNode::Image(image.clone()),
+                style: ctx.style,
+                kbd: ctx.kbd,
+                sub: ctx.sub,
+                sup: ctx.sup,
+                link,
+                source,
+            });
+        }
+        InlineNode::FootnoteRef {
+            identifier,
+            label,
+            number,
+        } => styled(
+            FlatNode::FootnoteRef {
+                identifier: identifier.clone(),
+                label: label.clone(),
+                number: *number,
+            },
+            ctx.style,
+            out,
+        ),
+        InlineNode::Break { .. } => styled(FlatNode::Break, ctx.style, out),
+        InlineNode::InlineUnknown { fallback_text, .. } => styled(
+            FlatNode::InlineUnknown {
+                fallback_text: fallback_text.clone(),
+            },
+            ctx.style,
+            out,
+        ),
+        InlineNode::Link { target, children } => {
+            let link = match target {
+                LinkTarget::Url { url, .. } => Some(url.clone()),
+                LinkTarget::Unresolved { .. } => None,
+            };
+            let mut next = ctx.clone();
+            next.link = link;
+            flatten_children(children, Some(&source), &next, out);
+        }
+        InlineNode::Kbd { children } => {
+            let mut next = ctx.clone();
+            next.kbd = true;
+            flatten_children(children, Some(&source), &next, out);
+        }
+        InlineNode::Sub { children } => {
+            let mut next = ctx.clone();
+            next.sub = true;
+            flatten_children(children, Some(&source), &next, out);
+        }
+        InlineNode::Sup { children } => {
+            let mut next = ctx.clone();
+            next.sup = true;
+            flatten_children(children, Some(&source), &next, out);
+        }
+    }
+}
+
+fn flatten_children(
+    children: &[InlineNode],
+    source: Option<&InlineSource>,
+    ctx: &Ctx,
+    out: &mut Vec<FlatInline>,
+) {
+    let child_sources = match source {
+        Some(InlineSource::Children(sources)) => Some(sources.as_slice()),
+        _ => None,
+    };
+    for (index, child) in children.iter().enumerate() {
+        let child_source = child_sources.and_then(|sources| sources.get(index));
+        flatten_node(child, child_source, ctx, out);
+    }
+}
+
+/// 合成纯文本行内原子（回退源码/摘要/错误提示；模型位置按旧 `RichText::plain` 指向开头）。
+pub(crate) fn synthetic_text(text: &str) -> Vec<FlatInline> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    vec![FlatInline {
+        node: FlatNode::Text(text.to_owned()),
+        style: TextStyle::default(),
+        kbd: false,
+        sub: false,
+        sup: false,
+        link: None,
+        source: InlineSource::Text(vec![crate::semantic::source::SourcePiece {
+            len: text.len(),
+            offset: Some(0),
+        }]),
+    }]
+}
+
+/// 旧 `inline_spans::object_label` 同口径的对象展示标签（公式/图片/脚注）。
+pub(crate) fn image_object_label(alt: &str, source: &str) -> String {
+    if alt.trim().is_empty() {
+        format!("🖼 {source}")
+    } else {
+        format!("🖼 {alt}")
+    }
+}

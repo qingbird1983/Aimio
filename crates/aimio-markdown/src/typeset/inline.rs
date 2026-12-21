@@ -6,11 +6,11 @@
 use std::ops::Range;
 
 use super::text::TextEngineExt;
-use crate::document::meta::DocMeta;
-use crate::document::{BlockId, DocPos, InlineObject, PlacePath, RichText};
+use crate::document::{BlockId, DocPos, PlacePath};
 use crate::ports::TextEngine;
 use crate::scene::{Align, Color, FontMetrics, FontSpec as Font};
 
+use super::inline_flat::{FlatInline, FlatNode};
 use super::style::RenderStyle;
 use super::wrap::wrap_styled;
 
@@ -39,12 +39,11 @@ pub(crate) struct InlineLayout {
     pub(crate) glyph_h: f32,
 }
 
-/// 一次行内排版的输入叶子：顶层块 ID + 模型路径 + 富文本 + 文档元信息。
+/// 一次行内排版的输入叶子：顶层块 ID + 模型路径 + 展平后的行内原子。
 pub(crate) struct Leaf<'a> {
     pub(crate) block: BlockId,
     pub(crate) path: &'a PlacePath,
-    pub(crate) rich: &'a RichText,
-    pub(crate) meta: &'a DocMeta,
+    pub(crate) atoms: &'a [FlatInline],
     pub(crate) media: &'a dyn crate::ports::MediaProvider,
     pub(crate) cell: bool,
 }
@@ -146,7 +145,7 @@ pub(crate) fn layout(
     strike_all: bool,
     align: Align,
 ) -> InlineLayout {
-    if has_inline_math(leaf.rich) {
+    if has_inline_math(leaf.atoms) {
         return super::math_inline::layout(
             leaf, style, engine, base_font, size, base_color, line_h, width, align,
         );
@@ -155,112 +154,10 @@ pub(crate) fn layout(
     layout_built(text, spans, engine, base_font, size, line_h, width, align)
 }
 
-pub(crate) fn has_inline_math(rich: &RichText) -> bool {
-    rich.runs
+pub(crate) fn has_inline_math(atoms: &[FlatInline]) -> bool {
+    atoms
         .iter()
-        .any(|run| matches!(run.marks.inline, Some(InlineObject::Math(_))))
-}
-
-/// HTML 片段正文的行内样式（与 `preview::html::Piece` 字段同义；由基座自行排版）。
-#[derive(Clone, Default)]
-pub(crate) struct PieceMark {
-    pub(crate) bold: bool,
-    pub(crate) italic: bool,
-    pub(crate) code: bool,
-    pub(crate) kbd: bool,
-    pub(crate) sub: bool,
-    pub(crate) sup: bool,
-    pub(crate) link: Option<String>,
-}
-
-/// HTML 块/单元格片段 → 行内排版（合成文字，无模型位置）。
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn layout_pieces(
-    style: &RenderStyle,
-    engine: &dyn TextEngine,
-    pieces: &[(String, PieceMark)],
-    size: f32,
-    line_h: f32,
-    width: f32,
-    align: Align,
-) -> InlineLayout {
-    let typo = &style.typo;
-    let colors = style.colors;
-    let z = (size / 16.0).max(0.01);
-    let mut text = String::new();
-    let mut spans: Vec<Span> = Vec::new();
-    let base_font = Font::ui(size);
-    for (piece_text, mark) in pieces {
-        if piece_text.is_empty() {
-            continue;
-        }
-        let mut font = base_font;
-        if mark.code {
-            font = Font::mono(size * typo.inline_code_ratio);
-        }
-        if mark.bold {
-            font = font.weight(typo.bold_weight);
-        }
-        if mark.italic {
-            font = font.italic();
-        }
-        if mark.kbd {
-            font.size = size * 0.84;
-            font.weight = if mark.bold { typo.bold_weight } else { 500 };
-        }
-        if mark.sub || mark.sup {
-            font.size = size * 0.72;
-        }
-        let color = if mark.kbd || mark.code {
-            colors.inline_text
-        } else if mark.link.is_some() {
-            colors.link
-        } else {
-            colors.text
-        };
-        let (bg, bg_radius, pad_x, border) = if mark.kbd {
-            (
-                Some(colors.code_header_fill),
-                4.5 * z,
-                3.5 * z,
-                Some((colors.code_border, 1.0)),
-            )
-        } else if mark.code {
-            (Some(colors.inline_fill), 4.0 * z, 4.0 * z, None)
-        } else {
-            (None, 0.0, 0.0, None)
-        };
-        let shift = if mark.sub {
-            0.18 * size
-        } else if mark.sup {
-            -0.35 * size
-        } else {
-            0.0
-        };
-        let start = text.len();
-        text.push_str(piece_text);
-        let (own_baseline, x_height) = font_box(engine, font);
-        spans.push(Span {
-            range: start..text.len(),
-            model: ModelMap::Synthetic,
-            font,
-            color,
-            bg,
-            bg_radius,
-            pad_x,
-            border,
-            strike: false,
-            link: mark.link.clone(),
-            hidden: false,
-            shift,
-            own_baseline,
-            x_height,
-            atom_w: None,
-            math: None,
-            math_label: None,
-        });
-    }
-    layout_built(text, spans, engine, base_font, size, line_h, width, align)
+        .any(|atom| matches!(atom.node, FlatNode::Math(_)))
 }
 
 /// 代码行排版：按语法 token 分片着色，同时保留字符 → 模型偏移映射。
@@ -268,7 +165,8 @@ pub(crate) fn layout_pieces(
 pub(crate) fn layout_code_line(
     _style: &RenderStyle,
     engine: &dyn TextEngine,
-    leaf: Option<&Leaf<'_>>,
+    block: BlockId,
+    path: &PlacePath,
     chunks: &[(usize, String, Color)],
     size: f32,
     line_h: f32,
@@ -283,14 +181,11 @@ pub(crate) fn layout_code_line(
         }
         let start = text.len();
         text.push_str(chunk);
-        let model = match leaf {
-            Some(leaf) => ModelMap::Consecutive(DocPos {
-                block: leaf.block,
-                path: leaf.path.clone(),
-                offset: *line_offset,
-            }),
-            None => ModelMap::Synthetic,
-        };
+        let model = ModelMap::Consecutive(DocPos {
+            block,
+            path: path.clone(),
+            offset: *line_offset,
+        });
         let (own_baseline, x_height) = font_box(engine, base_font);
         spans.push(Span {
             range: start..text.len(),
@@ -390,6 +285,3 @@ fn layout_built(
         glyph_h,
     }
 }
-
-#[allow(dead_code)]
-fn _keep_imports(_: Option<InlineObject>) {}

@@ -101,7 +101,7 @@ crates/aimio-app/src/
 │   │   └── paint.rs · tree.rs  截断文本/折叠箭头原语 · `ui.list`+canvas 行/命中/菜单
 │   ├── document.rs · document_trail.rs · links.rs  文档状态/打开/切换/未保存事务 · 面包屑链（零 UI） · 任务/锚点/相对文档动作
 │   ├── outline.rs · panes.rs · status_bar.rs  目录面板 · 正文区容器 · 阅读状态栏
-├── md_base/                Phase-12 统一 Markdown 基座门面（M2c 后薄适配）：核心负责 RichDoc→Scene/DrawOp/HitRegion/A11yNode 与查询；此处仅 LayoutCache 端口适配（cpui 测量/媒体/文案）、PaintBackend（CpuiPaint：cpui 画布+图片/GIF/SVG 元素）、本地化门面与类型重导出；阅读/缩略/译文覆盖层消费核心 Scene/query；模式层禁止自算排版
+├── md_base/                Phase-12 统一 Markdown 基座门面（M2c 后薄适配）：核心负责 RichDoc→Scene/DrawOp/HitRegion/A11yNode 与查询；此处仅 LayoutCache 端口适配（cpui 测量/媒体/文案）、PaintBackend（CpuiPaint：cpui 画布+图片/GIF/SVG 元素）、本地化门面与类型重导出、远程媒体需求从核心排版结果派生；阅读/缩略/译文覆盖层消费核心 Scene/query；模式层禁止自算排版
 ├── preview/                渲染演化区：块分发 + 各环节（Phase-3 W0 起；Phase-12 逐步迁入 md_base 并退役）
 │   ├── mod.rs
 │   ├── md_view.rs          块分发器 + 通用块布局（段落/标题/引用/链接/脚注/HTML align 传播；W3 拆出 md_list.rs 任务框、W4 拆出 callout.rs Callout）
@@ -134,7 +134,7 @@ crates/aimio-app/src/
 │   │   ├── sequence.rs     时序图参与者/消息/注释/框
 │   │   ├── pie.rs          饼图扇区与图例
 │   │   └── paint.rs        DiagramLayout → cpui Painter
-│   ├── html/               HTML 环节：parse 扫描 / build 片段组装 / align 跨顶层块栈（W4）/ mod 渲染与 HTML 表格（build_tests 测试拆分）
+│   ├── html/               HTML 环节（旧预览回退）：纯解析/构树/缓存改消费 `aimio-markdown::semantic::html`（`typeset::html` 已删除），此处只留 cpui 渲染与 HTML 表格（build_tests 随核心）
 │   ├── footnote.rs         脚注环节（W4）：编号索引/全部引用块/`↩` 多回链/定义多段列表块级渲染
 │   ├── document_theme.rs   阅读区配色 + 语法色表；typography.rs 单一排版规格表（TYPOGRAPHY / ReadingStyle）；diagram_theme.rs 图表规格/配色
 │   └── body_width.rs       正文列宽四档（像素只在 UI 层）

@@ -98,6 +98,78 @@ fn semantic_scene_and_ports_do_not_read_parse_ast() {
     }
 }
 
+fn code_lines(text: &str) -> String {
+    text.lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn typeset_never_reads_source_forms() {
+    let mut files = Vec::new();
+    collect_rs(&crate_root().join("src/typeset"), &mut files);
+    for file in files {
+        let text = code_lines(&fs::read_to_string(&file).expect("source"));
+        let rel = file
+            .strip_prefix(crate_root())
+            .expect("relative")
+            .display()
+            .to_string();
+        for forbidden in [
+            "RawHtml",
+            "OBJECT_CHAR",
+            "InlineObject",
+            "BlockKind",
+            "HtmlBlock",
+            ".runs",
+            "RichText",
+            "crate::parse",
+            "crate::typeset::html",
+        ] {
+            assert!(
+                !text.contains(forbidden),
+                "{rel} reads source form `{forbidden}`; L3 must consume L1 `FlatInline`/`LayoutGroup` only"
+            );
+        }
+    }
+}
+
+#[test]
+fn semantic_does_not_depend_on_l3_or_scene() {
+    let mut files = Vec::new();
+    collect_rs(&crate_root().join("src/semantic"), &mut files);
+    for file in files {
+        if file.to_string_lossy().contains("build_tests") {
+            continue;
+        }
+        let text = code_strings(&fs::read_to_string(&file).expect("source"));
+        let rel = file
+            .strip_prefix(crate_root())
+            .expect("relative")
+            .display()
+            .to_string();
+        for forbidden in [
+            "crate::typeset",
+            "crate::scene",
+            "crate::query",
+            "crate::render",
+        ] {
+            assert!(
+                !text.contains(forbidden),
+                "{rel} depends on upper layer `{forbidden}`"
+            );
+        }
+    }
+}
+
+fn code_strings(text: &str) -> String {
+    text.lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 #[test]
 fn parse_and_document_respect_layer_direction() {
     let mut parse_files = Vec::new();

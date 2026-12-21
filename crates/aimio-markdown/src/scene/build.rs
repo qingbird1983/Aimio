@@ -9,8 +9,25 @@ use crate::scene::{
     HitPayload, HitRegion, IconOp, ImageOp, LinkUnderline, MathOp, PathCommand, Point, Rect,
     RectOp, Scene, ScrollAxis, TextOp, VectorOp,
 };
-use crate::semantic::image::AssetId;
+use crate::semantic::image::{AssetId, MediaRequest};
 use crate::typeset::types::{BlockUiState, Item, LaidDoc, UiState};
+
+fn merge_media_requests(requests: &mut Vec<MediaRequest>, incoming: &[MediaRequest]) {
+    for request in incoming {
+        if let Some(existing) = requests
+            .iter_mut()
+            .find(|pending| pending.source == request.source && pending.origin == request.origin)
+        {
+            existing.target_px_width = match (existing.target_px_width, request.target_px_width) {
+                (Some(a), Some(b)) => Some(a.max(b)),
+                (Some(a), None) => Some(a),
+                (None, b) => b,
+            };
+            continue;
+        }
+        requests.push(request.clone());
+    }
+}
 
 /// 覆盖层交互区/无障碍节点的视口外余量（与旧阅读覆盖层 240px 预声明口径一致）。
 pub const VIEWPORT_OVERSCAN: f32 = 240.0;
@@ -93,6 +110,11 @@ pub fn build(
         let block_bottom = top + block.height;
         let hit_visible = block_bottom >= hit_vp.0 && top <= hit_vp.1;
         let paint_visible = block_bottom >= viewport.0 && top <= viewport.1;
+
+        // 本块未就绪/失败媒体需求（可见块转发到场景，由适配器决定加载/下载）。
+        if hit_visible {
+            merge_media_requests(&mut scene.media_requests, &block.media_requests);
+        }
 
         // 行内文本叶无障碍节点（旧覆盖层按可见块声明 Label/aria_value）。
         if hit_visible {

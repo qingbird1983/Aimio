@@ -1,6 +1,6 @@
 # Phase-12 补充调研/设计：app 内可独立后端清单与入口分组
 
-- 状态：已定稿（2026-12-21 M0 评审通过；静态依赖扫描 + 逐文件职责归类）；P0 `aimio-markdown` 骨架 + `parse`/`document`/L1 `semantic` 已由 M1 落地（见 [01 §10](01-md-backend-layering.md)），P1~P4 排期待所有者安排
+- 状态：已定稿（2026-12-21 M0 评审通过；静态依赖扫描 + 逐文件职责归类）；P0 `aimio-markdown` 骨架 + `parse`/`document`/L1 `semantic`/L2 `render`/L3 `typeset`/L4 `scene`/`query`/M3 图片媒体收口已落地（见 [01 §10/§11](01-md-backend-layering.md)），P1~P4 排期待所有者安排
 - 日期：2026-12-21
 - 关联：[ADR-0015](../adr/ADR-0015-independent-markdown-core.md) ·
   [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md) ·
@@ -56,11 +56,11 @@
 |---|---|---|---|
 | `parse` | `crates/aimio-md`（886 行，零 UI，依赖 markdown-rs） | mdast → AST/原文偏移/大纲；`aimio-richtext`/`aimio-translate`/app 消费 | `aimio-markdown::parse`（对外保留公共接口；更新 translate 等引用） |
 | `document` | `crates/aimio-richtext`（9,799 行，零 UI） | `RichDoc` 块树/runs/源范围、导入导出/往返保真、事务/撤销、meta/search | `aimio-markdown::document`（编辑真源仍在此；零 UI） |
-| `semantic` L1 | `preview/html/{parse,build,align}`（纯解析/对齐；`md_inline` 部分）、`md_base` 语义部分、`richtext/display*.rs`（581+67 零 cpui，但引用 preview theme 需换核心类型） | 语法归一/块族/行内节点/HTML align/引用/图片分类/属性轴 | `aimio-markdown::semantic` |
+| `semantic` L1 | `preview/html/{parse,build,align}`（纯解析/对齐；`md_inline` 部分）、`md_base` 语义部分、`richtext/display*.rs`（581+67 零 cpui，但引用 preview theme 需换核心类型） | 语法归一/块族/行内节点/HTML align/引用/图片分类/属性轴；**M1~M3 ✅**：`semantic::html` 唯一解析/`HtmlCache`，L1 源位置投影 `LayoutGroup`/`SourcedInline`（`typeset/html` 已删） | `aimio-markdown::semantic` |
 | `render` L2 | `preview/highlight/**`（4,077 行全零 UI）、`preview/typography.rs` 566、`document_theme.rs` 565、`diagram_theme.rs`、`fonts.rs`、`md_base` 样式/占位/高亮调用 | 高亮词法/主题调色板/字体角色/代码/表格/占位文案键 | `aimio-markdown::render`（自有颜色/字体角色） |
 | `media` L3 输入 | `preview/md_image/svg/**`（2,450 行纯 SVG 子集）、`decode.rs` 557、`gif.rs` 210、`cache.rs`/`remote.rs` 382（线程/waker/update 耦合）、`md_image/mod.rs`（部分绘制留 app） | 图片分类/尺寸/圆角/状态/占位策略、SVG/GIF/位图解码与资产缓存端口 | `aimio-markdown::media` + app `MediaProvider` 适配；网络仍 `aimio-update` |
-| `typeset` L3 | `preview/math/**` 5,246（TeX 解析/布局为主）、`mermaid/**` 7,460（解析/图布局/路由为主）、`inline_text/wrap.rs` 226（折行）、`table.rs` 546（列宽/表格）、`preview/callout|footnote` 语义/布局、`md_base/**` 7,610 排版内核 | 唯一 `InlineFlow`/`BlockFlow`、公式/图表/表格/代码/列表/callout/图片布局、缓存/窗口化/查询 | `aimio-markdown::typeset`（公式/图表/高亮子模块；旧 `md_base` 拆除） |
-| `scene`/`query`/`ports` | `md_base/{types,paint,query,scroll_clip,inline_spans}` 与 app 覆层职责重组 | 自有几何/颜色/绘制指令、命中/选区/光标/锚点、`TextEngine/MediaProvider/Localizer` 端口 | `aimio-markdown::{scene,query,ports}`（**M2c ✅ 2026-12-21**：`scene::build`/`query/` 已落，`md_base/query.rs`、`reading_base/image_layer.rs`、`item_static.rs` 删除，app `tests/structure_guard.rs` 固化） |
+| `typeset` L3 | `preview/math/**` 5,246（TeX 解析/布局为主）、`mermaid/**` 7,460（解析/图布局/路由为主）、`inline_text/wrap.rs` 226（折行）、`table.rs` 546（列宽/表格）、`preview/callout|footnote` 语义/布局、`md_base/**` 7,610 排版内核 | 唯一 `InlineFlow`/`BlockFlow`、公式/图表/表格/代码/列表/callout/图片布局、缓存/窗口化/查询；**M2b/M3 ✅**：唯一图片流/块策略与 `LayoutTable{from_html}`、`FlatInline` 输入、`LaidBlock.media_requests` | `aimio-markdown::typeset`（公式/图表/高亮子模块；旧 `md_base` 拆除） |
+| `scene`/`query`/`ports` | `md_base/{types,paint,query,scroll_clip,inline_spans}` 与 app 覆层职责重组 | 自有几何/颜色/绘制指令、命中/选区/光标/锚点、`TextEngine/MediaProvider/Localizer` 端口 | `aimio-markdown::{scene,query,ports}`（**M2c ✅ 2026-12-21**：`scene::build`/`query/` 已落，`md_base/query.rs`、`reading_base/image_layer.rs`、`item_static.rs` 删除，app `tests/structure_guard.rs` 固化；**M3 ✅**：`Scene.media_requests` 汇总与 app `remote_wanted` 派生） |
 | 重复待退役 | `richtext/{layout*,paint*,table_layout,layout_estimate,boxes,geometry,display*}` 中的排版/绘制、`preview/{md_view,md_window,code,lightbox,...}` 旧渲染外壳 | 与 `md_base`/新核心重复；W4/W5 删除，不复制成新后端 | 删（纯展示元信息迁核心 `semantic`/`query`） |
 
 > 备注：`preview/math`、`mermaid`、`md_image` 中仍有 cpui 绘制/选择/事件片段，按 M2/M4 拆分：纯解析/布局迁
