@@ -322,7 +322,7 @@ fn hover_button(
     icon: impl FnOnce(&mut Ui<'_>),
 ) -> cpui::Response {
     let theme = ui.theme();
-    let hovered = ui.local_mut(key, || false, |state| *state);
+    let hovered = crate::ui::components::hover_shown(ui, key);
     let row = ui.row().absolute().right(at.0);
     let row = if from_top {
         row.top(at.1)
@@ -345,7 +345,7 @@ fn hover_button(
         .children_with_response(|ui| {
             icon(ui);
         });
-    ui.local_mut(key, || false, |state| *state = response.hovered());
+    crate::ui::components::hover_commit(ui, key, response.hovered());
     if response.hovered() {
         ui.set_cursor(cpui::CursorIcon::Pointer);
     }

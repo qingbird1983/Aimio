@@ -393,7 +393,7 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>, max_width: f32) {
                 } else if let Some(dir) = dir {
                     // 中间目录段:可点进宫格;默认浅灰,悬停加深,无背景。
                     let key = ("crumb", dir.clone());
-                    let hovered = ui.local_mut(&key, || false, |state| *state);
+                    let hovered = crate::ui::components::hover_shown(ui, &key);
                     let color = if hovered { ink } else { muted };
                     let response = ui
                         .row()
@@ -401,7 +401,7 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>, max_width: f32) {
                             ui.text(label.clone()).text_color(color).truncate();
                         })
                         .1;
-                    ui.local_mut(&key, || false, |state| *state = response.hovered());
+                    crate::ui::components::hover_commit(ui, &key, response.hovered());
                     // 面包屑回退:按住登记 Exit 意图(旧文档不可快照→新宫格单向下场)。
                     if response.pressed() {
                         crate::gallery::snapshot::press_nav(
@@ -475,7 +475,7 @@ fn control_button(ui: &mut cpui::Ui<'_>, key: &'static str, icon: IconName, dang
     const BUTTON_W: f32 = 44.;
     const ICON: f32 = 14.;
     let theme = ui.theme();
-    let hovered = ui.local_mut(("win-control", key), || false, |hovered| *hovered);
+    let hovered = crate::ui::components::hover_shown(ui, ("win-control", key));
     let background = if hovered {
         if danger {
             theme.danger
@@ -501,10 +501,6 @@ fn control_button(ui: &mut cpui::Ui<'_>, key: &'static str, icon: IconName, dang
             crate::ui::icons::icon(ui, icon, ICON, color);
         })
         .1;
-    ui.local_mut(
-        ("win-control", key),
-        || false,
-        |state| *state = response.hovered(),
-    );
+    crate::ui::components::hover_commit(ui, ("win-control", key), response.hovered());
     response.clicked()
 }

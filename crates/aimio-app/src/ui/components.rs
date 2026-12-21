@@ -5,6 +5,8 @@
 //! 设置行 18/17 内边距、最小高 62、行间 1px 分隔线(左右内缩 18,不到卡片边)。
 //! 颜色 / 字号 / 间距取 [`crate::ui::tokens`] 与 cpui 主题语义字段。
 
+use std::hash::Hash;
+
 use cpui::{Rect, Sizing, Ui};
 
 use crate::ui::icons;
@@ -16,6 +18,30 @@ use crate::ui::tokens::{
 // 按钮族（图标按钮 / 工具条按钮 / 侧栏开关 / 胶囊按钮）在 `ui::buttons` 自研；
 // 这里保留原入口路径，调用点不变。
 pub(crate) use crate::ui::buttons::{icon_button, sidebar_toggle_button, toolbar_button};
+
+/// 读取组合控件上一帧的悬停态（本帧绘制用；本帧结束时用 [`hover_commit`] 提交）。
+pub(crate) fn hover_shown(ui: &mut Ui<'_>, key: impl Hash) -> bool {
+    ui.local_mut(key, || false, |state| *state)
+}
+
+/// 提交本帧悬停态；变化时请求再画一帧。
+///
+/// cpui 普通容器（row/column）的 hot 变化不会让窗口自动重绘，若只用 `ui.local` 缓存悬停态，
+/// 指针移到相邻按钮后画面会一直停在上一个按钮的高亮上（Q-168）。
+pub(crate) fn hover_commit(ui: &mut Ui<'_>, key: impl Hash, hovered: bool) {
+    let changed = ui.local_mut(
+        key,
+        || false,
+        |state| {
+            let changed = *state != hovered;
+            *state = hovered;
+            changed
+        },
+    );
+    if changed {
+        ui.request_repaint();
+    }
+}
 
 /// 带前置图标的设置下拉(如「启动时打开」):触发按钮高 32 与设置页其它控件同行,
 /// 选项行 = 图标 + 文字,当前项行尾打勾;`key` 用于行悬停状态去重。
@@ -60,7 +86,7 @@ pub(crate) fn icon_select<T: Copy + PartialEq>(
         m.custom(move |ui| {
             for (index, (value, label, icon)) in options.iter().enumerate() {
                 let row_key = ("icon-select", key, index);
-                let lit = ui.local_mut(row_key, || false, |state| *state);
+                let lit = hover_shown(ui, row_key);
                 let is_current = *value == current;
                 let row = ui
                     .row()
@@ -87,7 +113,7 @@ pub(crate) fn icon_select<T: Copy + PartialEq>(
                         }
                     })
                     .1;
-                ui.local_mut(row_key, || false, |state| *state = response.hovered());
+                hover_commit(ui, row_key, response.hovered());
                 if response.clicked() {
                     return Some(*value);
                 }

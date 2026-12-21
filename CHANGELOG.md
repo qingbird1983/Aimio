@@ -7,6 +7,7 @@
 
 ### Fixed
 
+- **Q-168 窗口控制/自绘悬停滞后（2026-12-21）**：cpui 普通容器（row/column）的 hot 变化不会自动重绘，多个自绘控件用 `ui.local` 缓存悬停态后只读上一帧值，指针移到相邻按钮时停在旧高亮（窗口最小/最大/关闭按钮最明显：放到最大亮最小、放到关闭亮最大）。新增 `ui/components.rs::{hover_shown, hover_commit}`：提交悬停态变化时 `request_repaint()` 补一帧；替换窗口控制、面包屑段、宫格悬停按钮、lightbox 按钮、设置下拉行、provider 选择行的旧写法。新增回归 `tests/window_controls.rs::window_control_hover_follows_pointer`（最小→最大→关闭依次悬停只亮目标按钮）。
 - **统一基座段落内联图片/徽标行排版错乱（2026-12-21，AI 自测通过）**：`md_base/images.rs::layout_paragraph_with_images` 原先逐张竖排段落内的 Markdown/链接包裹图片；现与 HTML 图片路径共享 `md_base/html.rs::layout_image_flow`，空白/软换行分隔的连续图片横向流式换行、行内垂直居中、整行居中。`layout_mixed_paragraph` 原先把 `<a>`/`</a>` 等非图片 `RawHtml` 的占位符当可见文本，导致 `<a><img></a>` + 裸 `<img>` 徽标（ArcMD README 顶部）每张单独成行并把原始标签画成文字；现改用 `images.rs::has_visible_text` 忽略空白/硬换行/纯 HTML 标签占位，非空可见文本才打断图片组；独占 `<br>` 段落按旧预览 `Break` 块计 4z 高（修复徽标区后整体多出 48px 偏移）。新增 `md_base::tests::{consecutive_inline_images_flow_and_wrap, raw_html_anchor_images_flow_without_text_splits, standalone_br_paragraph_keeps_html_break_height}` 与双路径截图门禁 `workspace::reading_base::tests::base_badge_rows_flow_like_legacy`（Markdown/原始 HTML 徽标 + `<br>`，亮暗零可见差异；真实 ArcMD README 顶部基座与旧预览图片坐标一致）；同步 [W2 记录修正](docs/design/specs/phase-12/w2-reading.md)。
 
 ### Changed

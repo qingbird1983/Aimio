@@ -64,7 +64,7 @@ pub(crate) fn select(
         m.custom(move |ui| {
             for option in options {
                 let key = ("provider-select", option.value.clone());
-                let lit = ui.local_mut(&key, || false, |state| *state);
+                let lit = crate::ui::components::hover_shown(ui, &key);
                 let row = ui
                     .row()
                     .w_fill()
@@ -96,7 +96,7 @@ pub(crate) fn select(
                         }
                     })
                     .1;
-                ui.local_mut(&key, || false, |state| *state = response.hovered());
+                crate::ui::components::hover_commit(ui, &key, response.hovered());
                 if response.clicked() {
                     return Some(option.value.clone());
                 }

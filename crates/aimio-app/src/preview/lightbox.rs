@@ -253,7 +253,7 @@ fn overlay_button(
     size: f32,
     draw: impl FnOnce(&mut Ui<'_>),
 ) -> bool {
-    let hovered = ui.local_mut(key, || false, |state| *state);
+    let hovered = crate::ui::components::hover_shown(ui, key);
     let fill = if hovered { 0.24 } else { 0.12 };
     let ((), response) = ui
         .row()
@@ -264,7 +264,7 @@ fn overlay_button(
         .items_center()
         .bg(Color::hex(OVERLAY_FG).alpha(fill))
         .children_with_response(draw);
-    ui.local_mut(key, || false, |state| *state = response.hovered());
+    crate::ui::components::hover_commit(ui, key, response.hovered());
     ui.tooltip(&response, hint);
     response.clicked()
 }
