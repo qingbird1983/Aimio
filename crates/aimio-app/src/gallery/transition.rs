@@ -244,6 +244,26 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>, view: &ViewSource) {
     {
         t.start = Some(ui.elapsed());
     }
+    // 4) 到点在帧首收尾：清掉 running，让本帧主区直接渲染真实页面。
+    // 若拖到 render_over 才收尾，本帧 main_column 已按 render_active 跳过实时内容、
+    // 位图层又不再画，主区会露出清屏色一帧（文档返回宫格/列表时「闪一下才稳定」）。
+    let elapsed = ui.elapsed();
+    if app
+        .transition
+        .running
+        .as_ref()
+        .is_some_and(|t| due(t, elapsed))
+    {
+        app.transition.running = None;
+        app.transition.paint_plans.clear();
+    }
+}
+
+/// 转场是否已到时长（帧首收尾与 render_over 防御共用）。
+fn due(transition: &Transition, now: Duration) -> bool {
+    transition
+        .start
+        .is_some_and(|start| now.saturating_sub(start).as_secs_f32() >= transition.dir.seconds())
 }
 
 /// 登记导航意图(按下期间每帧登记;同一意图幂等,换了目标则作废旧快照)。
@@ -358,6 +378,14 @@ pub(crate) fn cancel_snapshot(app: &mut App) {
     }
 }
 
+/// Snapshot 转场是否在途（帧首收尾前）。
+pub(crate) fn snapshot_running(app: &App) -> bool {
+    app.transition
+        .running
+        .as_ref()
+        .is_some_and(|t| t.target == Target::Snapshot)
+}
+
 /// 转场运行中:主区跳过真实元素树(main_column 判定;位图层由
 /// [`render_over`] 在 root 层绘制——absolute 层在 root 直接子处渲染可靠,
 /// 深嵌套的 main_column 内同样声明却不渲染(探针同构可渲染,真 App 不行)。
@@ -398,6 +426,12 @@ pub(crate) fn render_over(app: &mut App, ui: &mut Ui<'_>) {
         return;
     }
     let now = ui.elapsed();
+    if app.transition.running.as_ref().is_some_and(|t| due(t, now)) {
+        app.transition.running = None;
+        app.transition.paint_plans.clear();
+        ui.request_repaint();
+        return;
+    }
     let progress = app
         .transition
         .running

@@ -1,0 +1,257 @@
+//! 宫格 / 列表共用排序规则与列表时间显示格式（Phase-16；零 UI）。
+//!
+//! 排序对宫格卡片与列表行同时生效：`entries_from_sorted` 是唯一排序入口。
+//! 默认 `标题 + 升序 + 文件夹优先`，与 Phase-16 之前的宫格顺序一致。
+
+use std::cmp::Ordering;
+use std::path::Path;
+
+use aimio_i18n::Locale;
+use aimio_workspace::Kind;
+
+use crate::index::GalleryEntry;
+
+/// 排序字段。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SortField {
+    Title,
+    Created,
+    Modified,
+    Accessed,
+}
+
+/// 排序方向（只翻转同组内的字段比较；文件夹优先与空时间值不随之翻转）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SortOrder {
+    Asc,
+    Desc,
+}
+
+/// 排序规则（全局或某目录覆盖的完整规则）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SortSpec {
+    pub field: SortField,
+    pub order: SortOrder,
+    pub folders_first: bool,
+}
+
+impl Default for SortSpec {
+    fn default() -> Self {
+        Self {
+            field: SortField::Title,
+            order: SortOrder::Asc,
+            folders_first: true,
+        }
+    }
+}
+
+/// 应用内最近打开时间查询（App 从 `config.recent` 构造；未命中 = None）。
+pub type RecentLookup<'a> = &'a dyn Fn(&Path) -> Option<u64>;
+
+/// 按排序规则原地重排条目（宫格与列表共用）。
+pub(crate) fn sort_entries(entries: &mut [GalleryEntry], sort: SortSpec) {
+    // 预计算小写名，避免比较阶段反复分配（千项目录切目录时排序一次）。
+    let mut keyed: Vec<(String, GalleryEntry)> = entries
+        .iter()
+        .map(|entry| (entry.name.to_lowercase(), entry.clone()))
+        .collect();
+    keyed.sort_by(|(ka, a), (kb, b)| compare(a, ka, b, kb, sort));
+    for (slot, (_, entry)) in entries.iter_mut().zip(keyed) {
+        *slot = entry;
+    }
+}
+
+fn compare(a: &GalleryEntry, ka: &str, b: &GalleryEntry, kb: &str, sort: SortSpec) -> Ordering {
+    if sort.folders_first {
+        let dirs = is_dir(b).cmp(&is_dir(a));
+        if dirs != Ordering::Equal {
+            return dirs;
+        }
+    }
+    let primary = match sort.field {
+        SortField::Title => match sort.order {
+            SortOrder::Asc => ka.cmp(kb),
+            SortOrder::Desc => kb.cmp(ka),
+        },
+        SortField::Created => time_cmp(a.created, b.created, sort.order),
+        SortField::Modified => time_cmp(a.modified, b.modified, sort.order),
+        SortField::Accessed => time_cmp(a.accessed, b.accessed, sort.order),
+    };
+    // 名称 tiebreak 保证确定性（与方向无关）。
+    primary
+        .then_with(|| ka.cmp(kb))
+        .then_with(|| a.name.cmp(&b.name))
+}
+
+fn is_dir(entry: &GalleryEntry) -> bool {
+    matches!(entry.kind, Kind::Directory)
+}
+
+/// 时间比较：空值恒在组内末尾，不随方向翻转。
+fn time_cmp(a: Option<u64>, b: Option<u64>, order: SortOrder) -> Ordering {
+    match (a, b) {
+        (Some(x), Some(y)) => match order {
+            SortOrder::Asc => x.cmp(&y),
+            SortOrder::Desc => y.cmp(&x),
+        },
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    }
+}
+
+/// 本地时间分解值（年/月/日/时/分；时区换算由 App 平台层完成）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LocalTime {
+    pub year: u16,
+    pub month: u16,
+    pub day: u16,
+    pub hour: u16,
+    pub minute: u16,
+}
+
+/// 列表时间列显示文本：当年 `M月D日 HH:MM`，跨年带年份；英文用短月份；空值 `—`。
+pub fn format_time(time: Option<LocalTime>, current_year: u16, locale: Locale) -> String {
+    let Some(t) = time else {
+        return "—".to_owned();
+    };
+    match locale {
+        Locale::ZhCn => {
+            if t.year == current_year {
+                format!("{}月{}日 {:02}:{:02}", t.month, t.day, t.hour, t.minute)
+            } else {
+                format!(
+                    "{}年{}月{}日 {:02}:{:02}",
+                    t.year, t.month, t.day, t.hour, t.minute
+                )
+            }
+        }
+        Locale::EnUs => {
+            const MONTHS: [&str; 12] = [
+                "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+            ];
+            let month = MONTHS
+                .get(usize::from(t.month).saturating_sub(1))
+                .copied()
+                .unwrap_or("?");
+            if t.year == current_year {
+                format!("{month} {} {:02}:{:02}", t.day, t.hour, t.minute)
+            } else {
+                format!(
+                    "{month} {}, {} {:02}:{:02}",
+                    t.day, t.year, t.hour, t.minute
+                )
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::index::FolderDoc;
+    use std::path::PathBuf;
+
+    fn entry(name: &str, dir: bool, created: Option<u64>, modified: Option<u64>) -> GalleryEntry {
+        GalleryEntry {
+            path: PathBuf::from(name),
+            name: name.to_owned(),
+            kind: if dir { Kind::Directory } else { Kind::File },
+            child_count: 0,
+            front: None::<FolderDoc>,
+            layers: 0,
+            modified,
+            created,
+            accessed: None,
+        }
+    }
+
+    fn names(entries: &[GalleryEntry]) -> Vec<&str> {
+        entries.iter().map(|entry| entry.name.as_str()).collect()
+    }
+
+    #[test]
+    fn default_sort_matches_legacy_directory_first_then_case_insensitive_name() {
+        let mut items = vec![
+            entry("b.md", false, None, None),
+            entry("A.md", false, None, None),
+            entry("sub", true, None, None),
+        ];
+        sort_entries(&mut items, SortSpec::default());
+        assert_eq!(names(&items), vec!["sub", "A.md", "b.md"]);
+    }
+
+    #[test]
+    fn desc_reverses_within_folder_group_only() {
+        let mut items = vec![
+            entry("a.md", false, None, None),
+            entry("b.md", false, None, None),
+            entry("sub", true, None, None),
+        ];
+        let sort = SortSpec {
+            order: SortOrder::Desc,
+            ..SortSpec::default()
+        };
+        sort_entries(&mut items, sort);
+        assert_eq!(names(&items), vec!["sub", "b.md", "a.md"]);
+    }
+
+    #[test]
+    fn folders_first_off_mixes_entries_by_name() {
+        let mut items = vec![
+            entry("z", true, None, None),
+            entry("a.md", false, None, None),
+        ];
+        let sort = SortSpec {
+            folders_first: false,
+            ..SortSpec::default()
+        };
+        sort_entries(&mut items, sort);
+        assert_eq!(names(&items), vec!["a.md", "z"]);
+    }
+
+    #[test]
+    fn missing_time_always_sorts_last_in_both_directions() {
+        for order in [SortOrder::Asc, SortOrder::Desc] {
+            let mut items = vec![
+                entry("none.md", false, None, None),
+                entry("old.md", false, None, Some(10)),
+                entry("new.md", false, None, Some(20)),
+            ];
+            sort_entries(
+                &mut items,
+                SortSpec {
+                    field: SortField::Modified,
+                    order,
+                    folders_first: true,
+                },
+            );
+            assert_eq!(items.last().unwrap().name, "none.md", "{order:?}");
+            let expected = if order == SortOrder::Asc {
+                vec!["old.md", "new.md", "none.md"]
+            } else {
+                vec!["new.md", "old.md", "none.md"]
+            };
+            assert_eq!(names(&items), expected);
+        }
+    }
+
+    #[test]
+    fn format_time_covers_same_year_cross_year_empty_and_english() {
+        let t = LocalTime {
+            year: 2026,
+            month: 12,
+            day: 9,
+            hour: 15,
+            minute: 34,
+        };
+        assert_eq!(format_time(Some(t), 2026, Locale::ZhCn), "12月9日 15:34");
+        assert_eq!(
+            format_time(Some(t), 2027, Locale::ZhCn),
+            "2026年12月9日 15:34"
+        );
+        assert_eq!(format_time(Some(t), 2026, Locale::EnUs), "Dec 9 15:34");
+        assert_eq!(format_time(None, 2026, Locale::ZhCn), "—");
+        assert_eq!(format_time(None, 2026, Locale::EnUs), "—");
+    }
+}

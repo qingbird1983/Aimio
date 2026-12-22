@@ -305,6 +305,7 @@ fn gallery_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
     if crate::ui::components::toolbar_button(ui, IconName::Plus, new_hint, true).clicked() {
         app.create_document(dir.clone());
     }
+    crate::gallery::display_menu::button(app, ui);
     let more_hint = t!("menu-more");
     let trigger = crate::ui::components::toolbar_button(ui, IconName::More, more_hint, true);
     let align = crate::ui::components::menu_align(ui, &trigger);

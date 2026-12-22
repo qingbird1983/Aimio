@@ -513,7 +513,11 @@ mod tests {
                 name: "deep".into(),
                 kind: Kind::Directory,
                 children: Vec::new(),
+                modified: None,
+                created: None,
             }],
+            modified: None,
+            created: None,
         };
         let scanned = vec![(
             root.clone(),

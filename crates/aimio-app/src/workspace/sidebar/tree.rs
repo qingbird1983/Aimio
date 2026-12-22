@@ -140,6 +140,11 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     );
     let content_selected = surface == ActiveSurface::LibraryContent;
     let selected_path = app.sidebar_selected.clone();
+    // 当前右栏若已是某目录的宫格/列表：点击该目录行只切换侧栏展开/折叠（不动右栏）。
+    let current_gallery_dir = (surface == ActiveSurface::LibraryContent
+        && app.main_view == crate::app::MainView::Gallery)
+        .then(|| app.gallery_stack.last().cloned())
+        .flatten();
     let menu_state = MenuState {
         dir_count: app.dir_count(),
     };
@@ -216,7 +221,17 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                     (surface != ActiveSurface::LibraryOverview).then_some(true)
                 }
                 RowKind::Workspace { .. } => Some(true),
-                RowKind::Entry { kind, .. } => Some(*kind == Kind::Directory),
+                RowKind::Entry { path, kind, .. } => {
+                    let is_current_gallery = *kind == Kind::Directory
+                        && current_gallery_dir
+                            .as_deref()
+                            .is_some_and(|current| crate::workspace::same_path(current, path));
+                    if is_current_gallery {
+                        None
+                    } else {
+                        Some(*kind == Kind::Directory)
+                    }
+                }
                 RowKind::LibraryEmpty | RowKind::LibraryFormatEmpty => None,
             };
             if let Some(snapshotable) = snapshotable {
@@ -546,51 +561,9 @@ fn draw_row(p: &mut cpui::Painter<'_>, row: PaintRow, full_height: f32, scale: f
     }
 }
 
-/// 单击一行：目录选中并展开 / 再点收起（不靠双击），文件打开文档（沿用旧语义）。
-fn activate(app: &mut App, path: PathBuf, is_dir: bool) {
-    app.enter_library_content();
-    let was_open = app.expanded.contains(&path);
-    let is_root = app.workspaces.iter().any(|root| root == &path);
-    let was_active = app.active_workspace.as_deref() == Some(path.as_path());
-    if let Some(root) = app
-        .workspaces
-        .iter()
-        .filter(|root| path.starts_with(root))
-        .max_by_key(|root| root.as_os_str().len())
-    {
-        app.active_workspace = Some(root.clone());
-    }
-    if is_dir {
-        crate::gallery::open(app, path.clone());
-        if is_root {
-            // 手风琴：点资料库条目时，其它条目的展开项一起收起。
-            let workspaces = app.workspaces.clone();
-            app.expanded.retain(|open| {
-                !workspaces
-                    .iter()
-                    .any(|root| root != &path && open.starts_with(root))
-            });
-        }
-        if is_root && !was_active {
-            app.expanded.insert(path);
-        } else if was_open {
-            app.expanded.remove(&path);
-        } else {
-            app.expanded.insert(path);
-        }
-    } else {
-        let same = app.active_surface() == ActiveSurface::LibraryContent
-            && app.main_view == crate::app::MainView::Document
-            && app.document_path.as_deref() == Some(path.as_path());
-        app.sidebar_selected = Some(path.clone());
-        app.main_view = crate::app::MainView::Document;
-        app.open_document(path);
-        // 未保存确认挂起时直切，避免旧画面盖住确认框；同一篇文档不重播转场。
-        if !same && app.unsaved.is_none() {
-            crate::gallery::transition::start(app);
-        }
-    }
-}
+#[path = "tree_actions.rs"]
+mod tree_actions;
+use tree_actions::activate;
 
 #[cfg(test)]
 #[path = "tree_tests.rs"]

@@ -59,3 +59,22 @@ library-overview-hint = 资料库统计、活跃度与最近打开将在后续�
 sidebar-library-formats-empty = 未选择显示格式 · 去设置勾选
 workspace-gallery-formats-empty = 未选择显示格式
 workspace-gallery-formats-empty-action = 去设置勾选
+
+## Gallery view switch and sorting (Phase-16).
+workspace-gallery-display = 显示
+workspace-gallery-section-view = 视图
+workspace-gallery-view-grid = 宫格
+workspace-gallery-view-list = 列表
+workspace-gallery-section-sort = 排序
+workspace-gallery-sort-title = 标题
+workspace-gallery-sort-created = 创建时间
+workspace-gallery-sort-modified = 最近修改时间
+workspace-gallery-sort-accessed = 最近访问时间
+workspace-gallery-col-modified = 修改时间
+workspace-gallery-col-created = 创建时间
+workspace-gallery-col-accessed = 最近访问
+workspace-gallery-sort-asc = 升序
+workspace-gallery-sort-desc = 降序
+workspace-gallery-folders-first = 文件夹优先
+workspace-gallery-this-folder = 仅此文件夹
+workspace-gallery-follow-global = 跟随全局

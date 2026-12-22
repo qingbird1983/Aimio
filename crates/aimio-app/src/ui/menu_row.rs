@@ -38,6 +38,8 @@ impl Widget for MenuRowWidget {
             danger,
             disabled,
             icon_lit,
+            checked,
+            submenu,
         } = spec;
         let theme = ui.theme();
         let font = Font::ui(theme.font_size);
@@ -110,6 +112,31 @@ impl Widget for MenuRowWidget {
                         (hint_x, hint_y),
                         hint,
                         theme.muted_foreground.alpha(dim),
+                    );
+                }
+                // 行尾槽：勾选标记（当前项）或子菜单右箭头。
+                let icon_size = crate::ui::tokens::ICON_SM;
+                let trailing = Rect::new(
+                    right - icon_size,
+                    (h - icon_size) / 2.0,
+                    icon_size,
+                    icon_size,
+                );
+                if submenu {
+                    icons::paint(
+                        p,
+                        cpui::IconName::ChevronRight,
+                        trailing,
+                        theme.muted_foreground.alpha(dim),
+                        scale,
+                    );
+                } else if checked {
+                    icons::paint(
+                        p,
+                        cpui::IconName::Check,
+                        trailing,
+                        theme.foreground.alpha(dim),
+                        scale,
                     );
                 }
             })

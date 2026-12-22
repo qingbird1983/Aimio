@@ -156,9 +156,12 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
     }
 }
 
-/// 当前激活宫格目录：仅资料库内容层 + 宫格视图（离开宫格/文档/设置/主页 = None）。
+/// 当前激活宫格目录：仅资料库内容层 + 宫格视图 + 宫格显示方式（离开宫格/文档/设置/主页/
+/// 列表视图 = None → 现有目录解绑分支自动清空缩略图缓存并取消在途预取）。
 fn active_gallery_dir(app: &App) -> Option<PathBuf> {
-    (app.active_surface() == ActiveSurface::LibraryContent && app.main_view == MainView::Gallery)
+    (app.active_surface() == ActiveSurface::LibraryContent
+        && app.main_view == MainView::Gallery
+        && app.config.gallery.view == aimio_config::GalleryView::Grid)
         .then(|| crate::gallery::data::current_dir(app))
         .flatten()
 }

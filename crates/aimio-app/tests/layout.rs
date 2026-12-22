@@ -1669,13 +1669,13 @@ fn gallery_breadcrumb_back_plays_exit_transition() {
     let b = harness.get(Role::Button, "b").rect();
     let probe = cpui_render::Rect::new(b.x, b.y, b.w, b.h);
     let (_, _, before) = grab_rect(harness.snapshot(), probe, 1440.);
-    // 按住面包屑根目录按钮登记 Exit 意图,释放导航回父目录(窗宽 1440 时根段可见)。
-    let crumb = harness
-        .all(Role::Button)
-        .into_iter()
-        .map(|element| element.rect())
-        .find(|rect| rect.y < 48. && rect.x > 280. && rect.x < 600.)
-        .expect("gallery breadcrumb root button");
+    // 按住面包屑根目录段登记 Exit 意图,释放导航回父目录(窗宽 1440 时根段可见)。
+    // 面包屑中间段与文档面包屑同款（无背景文字悬停变墨色），role 为 Label。
+    let root_name = root
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .expect("workspace root name");
+    let crumb = harness.get(Role::Label, &root_name).rect();
     let center = (crumb.x + crumb.w / 2., crumb.y + crumb.h / 2.);
     harness.press_at(center);
     harness.frame();

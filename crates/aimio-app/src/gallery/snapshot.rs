@@ -247,41 +247,52 @@ impl cpui::App for SnapshotApp {
                         }
                         SnapshotView::Gallery(state) => {
                             crate::gallery::debug_log(&format!(
-                                "snapshot: cards={} body={:.0}",
+                                "snapshot: cards={} rows={} body={:.0}",
                                 state.cards.len(),
+                                state.rows.len(),
                                 state.body
                             ));
-                            SNAPSHOT_THUMBS.with(|slot| {
-                                // 转场快照只画静态外观，不接菜单；用临时菜单状态满足卡片签名。
-                                let mut menus = crate::ui::menu_system::MenuSystem::default();
-                                let thumbs = slot.borrow().clone();
-                                if let Some(thumbs) = thumbs {
-                                    let mut store = thumbs.borrow_mut();
-                                    let mut layer = crate::gallery::thumb::ThumbLayer {
-                                        state: &mut store,
-                                        params: &state.thumb,
-                                        now: state.now,
-                                        animate: state.animate,
-                                    };
-                                    crate::gallery::render_grid(
-                                        ui,
-                                        &state.cards,
-                                        state.body,
-                                        Some(state.main_h),
-                                        Some(&mut layer),
-                                        &mut menus,
-                                    );
-                                } else {
-                                    crate::gallery::render_grid(
-                                        ui,
-                                        &state.cards,
-                                        state.body,
-                                        Some(state.main_h),
-                                        None,
-                                        &mut menus,
-                                    );
-                                }
-                            });
+                            if state.list {
+                                crate::gallery::list_snapshot::render_snapshot(
+                                    ui,
+                                    &state.rows,
+                                    state.body,
+                                    state.main_h,
+                                    state.sort,
+                                );
+                            } else {
+                                SNAPSHOT_THUMBS.with(|slot| {
+                                    // 转场快照只画静态外观，不接菜单；用临时菜单状态满足卡片签名。
+                                    let mut menus = crate::ui::menu_system::MenuSystem::default();
+                                    let thumbs = slot.borrow().clone();
+                                    if let Some(thumbs) = thumbs {
+                                        let mut store = thumbs.borrow_mut();
+                                        let mut layer = crate::gallery::thumb::ThumbLayer {
+                                            state: &mut store,
+                                            params: &state.thumb,
+                                            now: state.now,
+                                            animate: state.animate,
+                                        };
+                                        crate::gallery::render_grid(
+                                            ui,
+                                            &state.cards,
+                                            state.body,
+                                            Some(state.main_h),
+                                            Some(&mut layer),
+                                            &mut menus,
+                                        );
+                                    } else {
+                                        crate::gallery::render_grid(
+                                            ui,
+                                            &state.cards,
+                                            state.body,
+                                            Some(state.main_h),
+                                            None,
+                                            &mut menus,
+                                        );
+                                    }
+                                });
+                            }
                         }
                     }
                 } else {

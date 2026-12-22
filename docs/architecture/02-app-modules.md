@@ -86,7 +86,7 @@ crates/aimio-app/src/
 ├── ui/                     通用界面基础（不读 App）
 │   ├── tokens.rs           应用主题 token
 │   ├── components.rs · segmented.rs  通用自研容器/行控件（NavRow 等）· 自研分段控件（键盘/aria/disabled）
-│   ├── buttons.rs · icons.rs · menu_system.rs  自研按钮族 · 图标绘制 · 菜单/下拉面板（overlay + 遮罩）
+│   ├── buttons.rs · icons.rs · menu_system.rs · menu_panel.rs  自研按钮族 · 图标绘制 · 菜单/下拉面板（overlay + 遮罩；分组标题/勾选/二级子菜单，面板绘制拆 menu_panel）
 │   └── motion/             动效标准库（不读 App）
 │       ├── mod.rs          时长规格表 + 预设 fold / hover / reveal / fold_vertical
 │       ├── spring.rs       Spring 物理弹簧 + spring_curve
@@ -155,7 +155,10 @@ crates/aimio-app/src/
 │   └── save.rs             保存/另存编排与关窗保存确认（原子写/另存规划/外部修改判定在 `aimio-workspace`）
 └── gallery/                文档库宫格（Phase-15 P4 起卡片模型/目录装配/前纸、缩略预算与任务规划、缩放规格归 `aimio-gallery`，此处保留渲染/转场/缩略缓存与预取会话）
     ├── mod.rs              网格渲染与交互（绝对定位槽位）
-    ├── data.rs             卡片数据重导出与 App 数据入口/快照状态（卡片模型/装配在 `aimio-gallery::index`）
+    ├── data.rs             卡片/列表数据重导出与 App 数据入口/快照状态（卡片模型/装配/排序在 `aimio-gallery::index`/`sort`）
+    ├── display_menu.rs     顶栏显示菜单（Phase-16：视图 宫格/列表、排序字段/方向/文件夹优先/仅此文件夹，写配置并落盘）
+    ├── list.rs             列表视图（Phase-16：表头四列 + 行 + 可见行窗口化；与宫格共用点击/菜单/转场）
+    ├── list_snapshot.rs    列表转场快照与本地时间换算（Windows FileTime 平台适配）
     ├── layout.rs           槽位布局过渡状态机（(col,row) 槽位 / 网格弹簧 / 类型淡化）
     ├── memory.rs           离开宫格后的空闲工作集回收（Q-166）
     ├── motion.rs           卡片弹簧常数与 CardSpring（业务）

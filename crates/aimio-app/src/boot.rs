@@ -331,6 +331,10 @@ pub(crate) fn offscreen(
     let (page, formats_empty) = page
         .strip_suffix("+formats-empty")
         .map_or((page, false), |page| (page, true));
+    // 自检后缀 `+list`：文档库列表视图（Phase-16）。
+    let (page, list_view) = page
+        .strip_suffix("+list")
+        .map_or((page, false), |page| (page, true));
     let (page, section) = page.split_once('/').unwrap_or((page, ""));
     let mut config = Config {
         theme: if dark { Theme::Dark } else { Theme::Light },
@@ -371,6 +375,9 @@ pub(crate) fn offscreen(
     };
     if formats_empty {
         config.display.library.formats.clear();
+    }
+    if list_view {
+        config.gallery.view = aimio_config::GalleryView::List;
     }
     if let Some(mode) = proxy_mode {
         config.proxy = ProxySettings {

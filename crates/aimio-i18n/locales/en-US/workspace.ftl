@@ -62,3 +62,22 @@ library-overview-hint = Library stats, activity and recent items will be designe
 sidebar-library-formats-empty = No display formats selected · Open Settings
 workspace-gallery-formats-empty = No display formats selected
 workspace-gallery-formats-empty-action = Open Settings
+
+## Gallery view switch and sorting (Phase-16).
+workspace-gallery-display = Display
+workspace-gallery-section-view = View
+workspace-gallery-view-grid = Grid
+workspace-gallery-view-list = List
+workspace-gallery-section-sort = Sort
+workspace-gallery-sort-title = Title
+workspace-gallery-sort-created = Created
+workspace-gallery-sort-modified = Date Modified
+workspace-gallery-sort-accessed = Last Accessed
+workspace-gallery-col-modified = Modified
+workspace-gallery-col-created = Created
+workspace-gallery-col-accessed = Accessed
+workspace-gallery-sort-asc = Ascending
+workspace-gallery-sort-desc = Descending
+workspace-gallery-folders-first = Folders first
+workspace-gallery-this-folder = This folder only
+workspace-gallery-follow-global = Follow global

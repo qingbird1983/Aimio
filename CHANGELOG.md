@@ -7,6 +7,12 @@
 
 ### Fixed
 
+- **侧栏展开/折叠当前目录时右栏重建闪一下（2026-12-22，所有者反馈）**：点击侧栏目录行原先无条件调用 `gallery::open`（即使右栏已是该目录的宫格/列表）→ 重置滚动、登记/触发转场、缩略图与布局重建。现在当前右栏已是该目录宫格/列表时，点该目录行只切换侧栏展开/折叠，不重开右栏、不重置滚动、不触发转场（按下帧也不登记转场意图）；其他目录仍按既有语义进入宫格。测试 `clicking_the_current_gallery_folder_in_sidebar_only_toggles_the_tree`；Phase-8 设计稿 §2.3 第 4 条同步修订。
+- **宫格面包屑样式与文档面包屑统一（2026-12-22，所有者验收反馈）**：宫格/列表页顶栏面包屑原先用 `ui.button(...).ghost().small()`（字号缩小 + 悬停背景高亮），与文档页面包屑（无背景、悬停字体颜色由 muted 变墨色、字号 `font_size_sm + 1`）不一致；现改为同款 `row + text` 悬停变墨色（`hover_shown/hover_commit`），保留点击返回与退出转场意图；集成测试改点 `Role::Label`。
+- **从文档返回宫格/列表时闪一下才稳定（2026-12-22，所有者验收通过）**：
+  - 根因一：Snapshot 转场收尾帧在 `render_over` 才清 `running`，该帧 `main_column` 已按 `render_active` 跳过实时内容、位图层又不再画，主区露出清屏色一帧；改为帧首 `poll` 到点即收尾（`due` 判定），本帧直接渲染实时页面，不再有白闪帧。
+  - 根因二：离开宫格清空缩略图缓存后，返回宫格的 Snapshot 转场快照是占位骨架，转场期间预取已把真实缩略图插入缓存，转场结束「占位→真实缩略图」跳变；Snapshot 转场期间暂停缩略图预取（`poll_rebuild` 早退），转场结束再按需加载淡入。
+  - 测试：`transition_is_due_once_its_duration_elapses`、`a_due_snapshot_transition_is_cleared_before_real_content_renders`、`snapshot_transition_holds_thumbnail_prefetch_until_it_ends`。
 - **编辑页滚动跳顶 + Mermaid 上缘裁切 + 首开智能标记提前显 `#`（2026-12-22，所有者验收通过）**：
   - 滚动到中部/底部后点选区工具栏或右键菜单命令跳回文首：根因是 `ui.focus(&canvas)` 对超大
     画布按首端对齐触发 reveal，且右键菜单 `close_menu` 在同帧回焦先于下一帧 `refocus`。
@@ -74,6 +80,13 @@
 
 ### Added
 
+- **Phase-16 宫格 / 列表视图与排序（2026-12-22，所有者验收通过）**：
+  - 顶栏显示按钮（图标随当前视图：宫格 `Modules` / 列表 `List`）点开合并菜单：视图（宫格/列表）、排序字段（标题/创建时间/最近修改时间/最近访问时间）、升序/降序、文件夹优先、仅此文件夹（子菜单：跟随全局 + 字段快捷）；菜单系统扩展分组标题、勾选标记与二级子菜单（跨帧保持），面板绘制拆入 `ui/menu_panel.rs`。
+  - 列表视图（`gallery/list.rs`）：表头四列 + 行（图标/标题/时间/⋯），窄窗按阈值隐藏时间列，千项目录按可见行窗口化；点击文件夹逐级进入、点击文档打开、面包屑返回；右键与「⋯」菜单与宫格共用 `show_card_menu` 实现；点击转场动效保留（快照在 `gallery/list_snapshot.rs`，Exit 锚点回退主区中心）；不加载缩略图、不跑弹簧布局（不调 `gallery_layout.update`），切列表即清空缩略图缓存并取消在途预取，回宫格按需重建。
+  - 列表行「⋯」菜单锚定在按钮下方 4px、右缘与按钮右对齐（不盖住按钮）；进入目录（列表/宫格点击、面包屑、侧栏树、`gallery::open`）记录目录最近访问时间（`gallery.folder_accessed`），文件夹的「最近访问」列与排序随之生效。
+  - 排序与作用域：扫描条目补修改/创建时间（`aimio-workspace`）；`aimio-gallery` 新增 `SortField`/`SortOrder`/`SortSpec`/`entries_from_sorted`/`entries_under_sorted`/`ListRow`/`list_rows`/`format_time`，宫格与列表共用同一排序入口；「最近访问」取应用内打开记录（文档）与目录访问记录（文件夹）；`aimio-config` 新增 `GallerySettings`（视图模式、全局排序、每目录覆盖 `folder_sorts`、目录访问 `folder_accessed`，不升配置版本），仅此文件夹保存完整规则、「跟随全局」清除覆盖。
+  - 测试与自检：gallery 排序/时间格式单测 5 条、config 宫格设置与往返单测 3 条、app `gallery::list_tests` 2 条（切列表清缓存、列表行点击登记并启动转场）、集成 `tests/gallery_list_view.rs` 3 条（列表点击逐级进入/面包屑返回/打开文档/右键菜单、表头排序与宫格同步、仅此文件夹覆盖与跟随全局）；`boot::offscreen` 新增 `+list` 自检后缀，`cargo xtask selfcheck --shots` 增加 `gallery+list` 页；i18n 中英文案同步。
+  - 证据：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline`、`scripts/check-size`、`scripts/check-secrets`、`cargo xtask selfcheck --perf --shots` 全绿；文档见 [Phase-16 方案](docs/design/plans/phase-16-gallery-list-view.md)、[设计稿](docs/design/specs/phase-16/00-gallery-list-view.md)、[阶段报告](docs/design/specs/phase-16/report.md)。所有者 2026-12-22 实机验收通过；验收反馈的列表分隔线/字号/悬停高亮留白/内容左缩进/「⋯」菜单右对齐下移/文件夹最近访问/进出场收尾闪/宫格面包屑样式已修并复验；验收后重建安装版。
 - **Phase-15 后端域下沉 P2~P4：ADR-0016 收口（2026-12-22，AI 自测门禁全过，所有者验收通过）**：
   - P2 新建零 UI `crates/aimio-editor`（ADR-0016 P2）：承接源码编辑器模型/行布局/高亮、查找状态与全部替换计划、选区包裹/链接命令计划、富文本源码框纯计算、富文本查找状态；`lib.rs` 唯一公开入口；`aimio-app` 对应实现删除或收薄为适配，`preview/highlight` 只重导出 `Token`/`TokenKind`；42 lib + 2 依赖守卫。
   - P3 扩展 `crates/aimio-translate`：新增 `window`（目标/可见源块/窗口泵）、`export`（导出判定/缓存清理）、`session`（`TranslateEvent`/`spawn_session` 注入唤醒端口/缓存节流）、`probe`（探测/目录/models.dev）、`parse`（`Parsed`/`parse_units`）；`aimio-app` 翻译/设置探测只留事件循环、线程适配与文案映射；102 lib + 既有集成测试全绿。

@@ -58,6 +58,15 @@ impl From<aimio_config::DefaultLayout> for Layout {
     }
 }
 
+/// 宫格/列表当前目录缓存键：(目录, 扫描代次, 语言, 生效排序, 数据)。
+type GalleryCache<T> = Option<(
+    PathBuf,
+    u64,
+    aimio_i18n::Locale,
+    aimio_gallery::SortSpec,
+    Vec<T>,
+)>;
+
 /// 应用主状态。单窗口单实例;字段按里程碑逐步加入,保持「声明即全部状态」。
 pub(crate) struct App {
     // ===== 启动(boot) =====
@@ -236,8 +245,9 @@ pub(crate) struct App {
     pub(crate) gallery_scroll_reset: bool,
     /// 缩略图状态管理器（跨宫格页面/视图切换常驻；与转场快照共享的 Rc）。
     pub(crate) gallery_thumbs: crate::gallery::thumb::SharedThumbStore,
-    /// 当前目录的卡片缓存:(目录, 扫描代次, 语言, 卡片)；键变时同步重建（审计 20·7）。
-    pub(crate) gallery_cards: Option<(PathBuf, u64, aimio_i18n::Locale, Vec<Card>)>,
+    /// 当前目录的卡片缓存与列表行缓存；键变时同步重建（审计 20·7 / Phase-16）。
+    pub(crate) gallery_cards: GalleryCache<Card>,
+    pub(crate) gallery_rows: GalleryCache<aimio_gallery::ListRow>,
     /// 宫格滚动偏移(上一帧读取,用于只声明可见行)。
     pub(crate) gallery_scroll: f32,
     /// 宫格槽位布局过渡状态(W3:无限画布式槽位模型;切目录自动重置)。
@@ -371,6 +381,7 @@ impl App {
             gallery_scroll_reset: false,
             gallery_thumbs: Default::default(),
             gallery_cards: None,
+            gallery_rows: None,
             gallery_scroll: 0.,
             gallery_layout: Default::default(),
             scan_epoch: 0,

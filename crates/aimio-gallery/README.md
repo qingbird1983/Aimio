@@ -8,7 +8,8 @@
 
 | 模块 | 职责 |
 |---|---|
-| `index` | 卡片模型（`GalleryEntry`/`FolderDoc`/`Card`）、扫描树查找（`entries_under`/`subtree_for`/`same_path`）、目录条目装配（`entries_from`）、文件夹卡前纸与层数（`From<&Entry>`）、卡片数据与显示名（`card_data`/`display_name`） |
+| `index` | 卡片模型（`GalleryEntry`/`FolderDoc`/`Card`/`ListRow`）、扫描树查找（`entries_under`/`entries_under_sorted`/`subtree_for`/`same_path`）、目录条目装配（`entries_from`/`entries_from_sorted`，按排序计算文件夹前纸与层数）、列表行（`list_rows`）、卡片数据与显示名（`card_data`/`display_name`） |
+| `sort` | 宫格/列表共用排序规则与时间格式（Phase-16）：`SortField`/`SortOrder`/`SortSpec`/`RecentLookup`、`format_time`/`LocalTime`（当年/跨年/空值、中英格式） |
 | `thumb` | 缩略缓存预算与任务规划：`MAX_DOCS`/`MAX_BYTES`/`PREFIX_BYTES`/`DOC_FIXED_BYTES`/`DOC_ESTIMATE_FACTOR`/`REVEAL`、`estimate_doc_bytes`、`plan_tasks`（根文档→文件卡前纸，去重并在预算内截断） |
 | `scale` | 缩略缩放规格纯计算：`thumb_ratio`（卡片宽/页宽，下限 0.01）、`thumb_content_width`（扣左右页边距，下限 1） |
 

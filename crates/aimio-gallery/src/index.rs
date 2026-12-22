@@ -5,44 +5,73 @@ use std::path::{Path, PathBuf};
 use aimio_i18n::t;
 use aimio_workspace::{Entry, Kind, ScanOutcome, markdown_stem};
 
-/// 卡片数据需要的条目字段：只要直接子项，不把整棵子树克隆进每帧。
+use crate::sort::{RecentLookup, SortSpec, sort_entries};
+
+/// 卡片/列表数据需要的条目字段：只要直接子项，不把整棵子树克隆进每帧。
 #[derive(Clone)]
 pub struct GalleryEntry {
     pub path: PathBuf,
     pub name: String,
     pub kind: Kind,
     pub child_count: usize,
-    /// 文件夹卡的唯一前纸（直接子项排序第一份 `.md`）与纸叠层数（直接 `.md` 数，≤3）。
+    /// 文件夹卡的唯一前纸（直接子项当前排序第一份 `.md`）与纸叠层数（直接 `.md` 数，≤3）。
     pub front: Option<FolderDoc>,
     pub layers: u8,
+    /// 修改时间（Unix 秒）。
+    pub modified: Option<u64>,
+    /// 创建时间（Unix 秒）。
+    pub created: Option<u64>,
+    /// 应用内最近打开时间（Unix 秒；仅文档有，目录恒为 None）。
+    pub accessed: Option<u64>,
+}
+
+impl GalleryEntry {
+    fn base(entry: &Entry, recent: RecentLookup<'_>) -> Self {
+        Self {
+            path: entry.path.clone(),
+            name: entry.name.clone(),
+            kind: entry.kind,
+            child_count: entry.children.len(),
+            front: None,
+            layers: 0,
+            modified: entry.modified,
+            created: entry.created,
+            accessed: recent(&entry.path),
+        }
+    }
 }
 
 impl From<&Entry> for GalleryEntry {
     fn from(entry: &Entry) -> Self {
-        // 扫描树已按当前排序过滤；直接取第一份 .md 即「当前排序第一份」，不递归、不读盘。
-        let front = entry
+        let none = |_: &Path| None;
+        entry_with_front(entry, SortSpec::default(), &none)
+    }
+}
+
+/// 构造条目并按当前排序计算目录前纸/层数（只读直接子项，不递归）。
+fn entry_with_front(entry: &Entry, sort: SortSpec, recent: RecentLookup<'_>) -> GalleryEntry {
+    let mut item = GalleryEntry::base(entry, recent);
+    if matches!(entry.kind, Kind::Directory) {
+        let mut children: Vec<GalleryEntry> = entry
             .children
+            .iter()
+            .map(|child| GalleryEntry::base(child, recent))
+            .collect();
+        sort_entries(&mut children, sort);
+        item.front = children
             .iter()
             .find(|child| matches!(child.kind, Kind::File))
             .map(|child| FolderDoc {
                 path: child.path.clone(),
                 title: markdown_stem(&child.name).to_owned(),
             });
-        let layers = entry
-            .children
+        item.layers = children
             .iter()
             .filter(|child| matches!(child.kind, Kind::File))
             .count()
             .min(3) as u8;
-        Self {
-            path: entry.path.clone(),
-            name: entry.name.clone(),
-            kind: entry.kind,
-            child_count: entry.children.len(),
-            front,
-            layers,
-        }
     }
+    item
 }
 
 /// 文件夹卡前纸。
@@ -68,27 +97,78 @@ pub struct Card {
     pub layers: u8,
 }
 
-/// 指定目录的直接子项(目录在前)。
+/// 指定目录的直接子项（按排序规则；`None` = 扫描树里没有这个目录）。
 ///
-/// 返回 `None` = 扫描树里没有这个目录（面包屑返回转场的锚点定位用，定位不出就回退主区中心）。
-pub fn entries_under(visible: &[(PathBuf, ScanOutcome)], dir: &Path) -> Option<Vec<GalleryEntry>> {
+/// 返回 `None` 用于面包屑返回转场的锚点定位（定位不出就回退主区中心）。
+pub fn entries_under_sorted(
+    visible: &[(PathBuf, ScanOutcome)],
+    dir: &Path,
+    sort: SortSpec,
+    recent: RecentLookup<'_>,
+) -> Option<Vec<GalleryEntry>> {
     for (root, outcome) in visible {
         // 宫格根 = 工作区根:扫描树的顶层就是它的子项。
         if same_path(root, dir) {
-            return Some(entries_from(&outcome.entries));
+            return Some(entries_from_sorted(&outcome.entries, sort, recent));
         }
         if let Some(children) = subtree_for(&outcome.entries, dir) {
-            return Some(entries_from(children));
+            return Some(entries_from_sorted(children, sort, recent));
         }
     }
     None
 }
 
-/// 一组条目 → 目录在前、文件在后的卡片数据条目。
+/// 指定目录的直接子项（默认排序；兼容旧调用方）。
+pub fn entries_under(visible: &[(PathBuf, ScanOutcome)], dir: &Path) -> Option<Vec<GalleryEntry>> {
+    let none = |_: &Path| None;
+    entries_under_sorted(visible, dir, SortSpec::default(), &none)
+}
+
+/// 一组条目 → 默认排序（标题升序 + 文件夹优先）的条目。
 pub fn entries_from(entries: &[Entry]) -> Vec<GalleryEntry> {
-    let mut items: Vec<GalleryEntry> = entries.iter().map(GalleryEntry::from).collect();
-    items.sort_by_key(|entry| !matches!(entry.kind, Kind::Directory));
+    let none = |_: &Path| None;
+    entries_from_sorted(entries, SortSpec::default(), &none)
+}
+
+/// 一组条目 → 按排序规则重排的条目；宫格与列表共用唯一排序入口。
+pub fn entries_from_sorted(
+    entries: &[Entry],
+    sort: SortSpec,
+    recent: RecentLookup<'_>,
+) -> Vec<GalleryEntry> {
+    let mut items: Vec<GalleryEntry> = entries
+        .iter()
+        .map(|entry| entry_with_front(entry, sort, recent))
+        .collect();
+    sort_entries(&mut items, sort);
     items
+}
+
+/// 列表视图一行（直接映射已排序条目，不再排序）。
+#[derive(Clone, PartialEq)]
+pub struct ListRow {
+    pub path: PathBuf,
+    pub dir: bool,
+    /// 显示名（文件去掉 `.md`）。
+    pub name: String,
+    pub modified: Option<u64>,
+    pub created: Option<u64>,
+    pub accessed: Option<u64>,
+}
+
+/// 已排序条目 → 列表行。
+pub fn list_rows(entries: &[GalleryEntry]) -> Vec<ListRow> {
+    entries
+        .iter()
+        .map(|entry| ListRow {
+            path: entry.path.clone(),
+            dir: matches!(entry.kind, Kind::Directory),
+            name: display_name(entry),
+            modified: entry.modified,
+            created: entry.created,
+            accessed: entry.accessed,
+        })
+        .collect()
 }
 
 /// 路径同一性:先比精确写法,再比归一写法(去 `\\?\` 前缀 + ASCII 大小写折叠),
@@ -246,13 +326,19 @@ mod tests {
                 name: "a.md".into(),
                 kind: Kind::File,
                 children: Vec::new(),
+                modified: None,
+                created: None,
             }],
+            modified: None,
+            created: None,
         };
         let file_entry = Entry {
             path: root.join("z.md"),
             name: "z.md".into(),
             kind: Kind::File,
             children: Vec::new(),
+            modified: None,
+            created: None,
         };
         let visible = vec![(
             root.clone(),

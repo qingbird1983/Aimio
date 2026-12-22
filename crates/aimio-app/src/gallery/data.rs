@@ -3,8 +3,13 @@
 //! 数值与行为规格见 [gallery-cards.md](docs/design/ui/gallery-cards.md)(§3.1 纸源);
 //! 缩略内容由 `gallery/thumb/` 模块以正文同管线实时矢量绘制(Phase-7,旧文本缩略已移除);
 //! 渲染在 `gallery.rs`(网格)与 `gallery/card.rs`(卡片)。
+//! Phase-16:排序规则对宫格与列表共用(经 `aimio-gallery::entries_under_sorted`)。
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+
+use aimio_config::{GallerySort, GallerySortField, GallerySortOrder, GalleryView};
+use aimio_gallery::{SortField, SortOrder, SortSpec};
 
 use crate::app::App;
 use crate::workspace::Kind;
@@ -17,10 +22,68 @@ pub(crate) fn current_dir(app: &App) -> Option<PathBuf> {
     app.gallery_stack.last().cloned()
 }
 
-/// 渲染完成后把卡片放回缓存（目录 / 扫描代次 / 语言）。
+/// 配置排序 → 共用排序规则。
+pub(crate) fn to_sort_spec(sort: GallerySort) -> SortSpec {
+    SortSpec {
+        field: match sort.field {
+            GallerySortField::Title => SortField::Title,
+            GallerySortField::Created => SortField::Created,
+            GallerySortField::Modified => SortField::Modified,
+            GallerySortField::Accessed => SortField::Accessed,
+        },
+        order: match sort.order {
+            GallerySortOrder::Asc => SortOrder::Asc,
+            GallerySortOrder::Desc => SortOrder::Desc,
+        },
+        folders_first: sort.folders_first,
+    }
+}
+
+/// 当前目录生效的排序（每目录覆盖优先，否则全局）。
+pub(crate) fn effective_sort(app: &App) -> (GallerySort, bool) {
+    match current_dir(app) {
+        Some(dir) => app.config.gallery.sort_for(&dir),
+        None => (app.config.gallery.sort, false),
+    }
+}
+
+/// 当前目录生效排序对应的共用排序规则。
+pub(crate) fn sort_spec(app: &App) -> SortSpec {
+    to_sort_spec(effective_sort(app).0)
+}
+
+/// 当前视图是否列表。
+pub(crate) fn is_list(app: &App) -> bool {
+    app.config.gallery.view == GalleryView::List
+}
+
+/// 应用内最近打开时间索引（归一化路径 → Unix 秒）。
+pub(crate) fn recent_map(app: &App) -> BTreeMap<String, u64> {
+    app.config
+        .recent
+        .iter()
+        .map(|item| {
+            (
+                aimio_config::folder_key(Path::new(&item.path)),
+                item.opened_at,
+            )
+        })
+        .collect()
+}
+
+/// 渲染完成后把卡片放回缓存（目录 / 扫描代次 / 语言 / 生效排序）。
 pub(crate) fn store_cards(app: &mut App, cards: Vec<Card>) {
     if let Some(dir) = current_dir(app) {
-        app.gallery_cards = Some((dir, app.scan_epoch, aimio_i18n::locale(), cards));
+        let sort = sort_spec(app);
+        app.gallery_cards = Some((dir, app.scan_epoch, aimio_i18n::locale(), sort, cards));
+    }
+}
+
+/// 渲染完成后把列表行放回缓存（目录 / 扫描代次 / 语言 / 生效排序）。
+pub(crate) fn store_rows(app: &mut App, rows: Vec<aimio_gallery::ListRow>) {
+    if let Some(dir) = current_dir(app) {
+        let sort = sort_spec(app);
+        app.gallery_rows = Some((dir, app.scan_epoch, aimio_i18n::locale(), sort, rows));
     }
 }
 
@@ -30,7 +93,12 @@ pub(crate) fn store_cards(app: &mut App, cards: Vec<Card>) {
 #[derive(Clone)]
 pub(crate) struct SnapshotState {
     pub(crate) cards: Vec<Card>,
-    /// 网格体宽(主区宽 − 行级左右边距)。
+    /// 列表视图快照行（列表模式时 cards 为空）。
+    pub(crate) rows: Vec<aimio_gallery::ListRow>,
+    pub(crate) list: bool,
+    /// 列表快照表头排序箭头。
+    pub(crate) sort: SortSpec,
+    /// 主区可用宽（宫格 = 主区宽 − 行级左右边距；列表 = 主区整宽）。
     pub(crate) body: f32,
     /// 矢量缩略参数（快照与实时页同口径）。
     pub(crate) thumb: crate::gallery::thumb::ThumbParams,
@@ -49,6 +117,25 @@ pub(crate) fn snapshot_state(
     now: std::time::Duration,
 ) -> SnapshotState {
     crate::workspace::filter::ensure_visible(app);
+    let animate = !app.config.reduce_motion;
+    if is_list(app) {
+        let rows = crate::gallery::rebuild::rows_for(app);
+        let sort = sort_spec(app);
+        let visible_rows = (main_size.1 / crate::gallery::list::ROW_HEIGHT).ceil() as usize + 1;
+        let take = visible_rows.min(rows.len());
+        return SnapshotState {
+            cards: Vec::new(),
+            rows: rows[..take].to_vec(),
+            list: true,
+            sort,
+            body: main_size.0,
+            thumb,
+            main_h: main_size.1,
+            now,
+            animate,
+        };
+    }
+    let sort = sort_spec(app);
     let body = (main_size.0 - crate::gallery::ROW_PAD * 2.).max(160.);
     let entries = entries_for(app);
     let has_folders = entries
@@ -60,10 +147,12 @@ pub(crate) fn snapshot_state(
     let grid = crate::gallery::grid::grid_geometry(body, has_folders);
     let visible_rows = (main_size.1 / grid.row_h).ceil() as usize + 1;
     let take = (visible_rows * grid.cols).min(entries.len());
-    let animate = !app.config.reduce_motion;
     let cards: Vec<Card> = entries[..take].iter().map(card_data).collect();
     SnapshotState {
         cards,
+        rows: Vec::new(),
+        list: false,
+        sort,
         body,
         thumb,
         main_h: main_size.1,
@@ -72,7 +161,7 @@ pub(crate) fn snapshot_state(
     }
 }
 
-/// 当前目录的直接子项(从扫描树摘出;目录在前)。
+/// 当前目录的直接子项(从扫描树摘出;按当前生效排序)。
 pub(crate) fn entries_for(app: &App) -> Vec<GalleryEntry> {
     match current_dir(app) {
         Some(dir) => entries_under(app, &dir).unwrap_or_default(),
@@ -80,9 +169,19 @@ pub(crate) fn entries_for(app: &App) -> Vec<GalleryEntry> {
     }
 }
 
-/// 指定目录的直接子项(目录在前)。返回 `None` = 扫描树里没有这个目录
+/// 指定目录的直接子项(按当前生效排序)。返回 `None` = 扫描树里没有这个目录
 /// (面包屑返回转场的锚点定位用,定位不出就回退主区中心)。
 /// 读过滤后的可见树;调用方先经 `workspace::filter::ensure_visible`。
 pub(crate) fn entries_under(app: &App, dir: &Path) -> Option<Vec<GalleryEntry>> {
-    aimio_gallery::entries_under(&app.visibility.visible, dir)
+    let recent = recent_map(app);
+    let folder_accessed = &app.config.gallery.folder_accessed;
+    let lookup = |path: &Path| {
+        let key = aimio_config::folder_key(path);
+        recent
+            .get(&key)
+            .or_else(|| folder_accessed.get(&key))
+            .copied()
+    };
+    let (sort, _) = app.config.gallery.sort_for(dir);
+    aimio_gallery::entries_under_sorted(&app.visibility.visible, dir, to_sort_spec(sort), &lookup)
 }

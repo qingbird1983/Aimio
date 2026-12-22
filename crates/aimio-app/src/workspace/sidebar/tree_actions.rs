@@ -1,0 +1,67 @@
+//! 侧栏树行点击动作（Phase-8 自 tree.rs 拆出守体积）：目录展开/折叠、进入宫格与打开文档。
+
+use std::path::PathBuf;
+
+use crate::app::{ActiveSurface, App};
+
+/// 单击一行：目录选中并展开 / 再点收起（不靠双击），文件打开文档（沿用旧语义）。
+pub(super) fn activate(app: &mut App, path: PathBuf, is_dir: bool) {
+    app.enter_library_content();
+    let was_open = app.expanded.contains(&path);
+    let is_root = app.workspaces.iter().any(|root| root == &path);
+    let was_active = app.active_workspace.as_deref() == Some(path.as_path());
+    if let Some(root) = app
+        .workspaces
+        .iter()
+        .filter(|root| path.starts_with(root))
+        .max_by_key(|root| root.as_os_str().len())
+    {
+        app.active_workspace = Some(root.clone());
+    }
+    if is_dir {
+        let current_gallery = app.active_surface() == ActiveSurface::LibraryContent
+            && app.main_view == crate::app::MainView::Gallery
+            && app
+                .gallery_stack
+                .last()
+                .is_some_and(|current| crate::workspace::same_path(current, &path));
+        if current_gallery {
+            // 当前右栏已是该目录的宫格/列表：点击只切换侧栏展开/折叠，
+            // 不重开右栏、不重置滚动、不触发转场（右栏保持静止）。
+            if was_open {
+                app.expanded.remove(&path);
+            } else {
+                app.expanded.insert(path);
+            }
+            return;
+        }
+        crate::gallery::open(app, path.clone());
+        if is_root {
+            // 手风琴：点资料库条目时，其它条目的展开项一起收起。
+            let workspaces = app.workspaces.clone();
+            app.expanded.retain(|open| {
+                !workspaces
+                    .iter()
+                    .any(|root| root != &path && open.starts_with(root))
+            });
+        }
+        if is_root && !was_active {
+            app.expanded.insert(path);
+        } else if was_open {
+            app.expanded.remove(&path);
+        } else {
+            app.expanded.insert(path);
+        }
+    } else {
+        let same = app.active_surface() == ActiveSurface::LibraryContent
+            && app.main_view == crate::app::MainView::Document
+            && app.document_path.as_deref() == Some(path.as_path());
+        app.sidebar_selected = Some(path.clone());
+        app.main_view = crate::app::MainView::Document;
+        app.open_document(path);
+        // 未保存确认挂起时直切，避免旧画面盖住确认框；同一篇文档不重播转场。
+        if !same && app.unsaved.is_none() {
+            crate::gallery::transition::start(app);
+        }
+    }
+}

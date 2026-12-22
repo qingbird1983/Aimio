@@ -40,6 +40,21 @@ fn app() -> App {
     )
 }
 
+/// 收尾帧必须在帧首清 running：否则 main_column 先按 render_active 跳过实时内容、
+/// render_over 又不再画位图，主区露出清屏色一帧（文档返回宫格/列表「闪一下才稳定」）。
+#[test]
+fn transition_is_due_once_its_duration_elapses() {
+    let t = running(Dir::Enter, (10., 10.));
+    let start = t.start.expect("start");
+    let span = Duration::from_secs_f32(t.dir.seconds());
+    assert!(!due(&t, start));
+    assert!(!due(&t, start + span - Duration::from_millis(1)));
+    assert!(due(&t, start + span));
+    let mut unstarted = running(Dir::Enter, (10., 10.));
+    unstarted.start = None;
+    assert!(!due(&unstarted, start + Duration::from_secs(5)));
+}
+
 /// 审计 13·27:接棒规格取最新意图(§7.1 新导航替换旧位图、从头起算)——
 /// 旧实现沿用首次转场的 dir/anchor,返回会以「进入」的视觉播放。
 #[test]

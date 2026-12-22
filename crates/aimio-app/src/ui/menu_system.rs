@@ -15,18 +15,17 @@
 use std::fmt::Display;
 
 use cpui::accesskit::Role;
-use cpui::{
-    Align, Font, IconName, Id, Key, Place, Rect, Response, Side, Sizing, Style, Ui, Widget,
-};
+use cpui::{Align, Font, IconName, Id, Key, Place, Rect, Response, Side, Sizing, Style, Ui};
 
+use crate::ui::menu_panel::{MenuPanelWidget, PanelState, panel_width};
 use crate::ui::menu_row::MenuRowWidget;
 
-const MENU_MIN_WIDTH: f32 = 192.0;
-const PANEL_PAD: f32 = 4.0;
+pub(super) const MENU_MIN_WIDTH: f32 = 192.0;
+pub(super) const PANEL_PAD: f32 = 4.0;
 pub(super) const ROW_HEIGHT: f32 = 30.0;
 pub(super) const ROW_PAD_X: f32 = 8.0;
 pub(super) const ICON_GAP: f32 = 8.0;
-const SHORTCUT_GAP: f32 = 16.0;
+pub(super) const SHORTCUT_GAP: f32 = 16.0;
 
 /// 应用级菜单状态（唯一打开项；加在 `App` 上）。
 #[derive(Default)]
@@ -43,6 +42,8 @@ struct OpenMenu {
     just_opened: bool,
     focus_taken: bool,
     return_focus: Option<Response>,
+    /// 当前展开的子菜单行编号（跨帧保持，指针在二级面板上时不收起）。
+    submenu: Option<usize>,
     seen: u64,
 }
 
@@ -73,6 +74,22 @@ impl MenuSystem {
             just_opened: true,
             focus_taken: false,
             return_focus: Some(*target),
+            submenu: None,
+            seen: self.frame,
+        });
+    }
+
+    /// 锚定到指定矩形（如下方 4px、右对齐）：key 仍用 target 的 id，与右键菜单共用状态。
+    pub(crate) fn open_anchored(&mut self, target: &Response, anchor: Rect, align: Align) {
+        self.open = Some(OpenMenu {
+            key: target.id(),
+            anchor,
+            point: None,
+            align,
+            just_opened: true,
+            focus_taken: false,
+            return_focus: Some(*target),
+            submenu: None,
             seen: self.frame,
         });
     }
@@ -95,6 +112,7 @@ impl MenuSystem {
             just_opened: true,
             focus_taken: false,
             return_focus: trigger.focused().then_some(*trigger),
+            submenu: None,
             seen: self.frame,
         });
     }
@@ -109,6 +127,10 @@ pub(crate) struct Item {
     pub(super) danger: bool,
     pub(super) disabled: bool,
     pub(super) icon_lit: bool,
+    /// 行尾勾选标记（当前视图 / 排序字段 / 方向等）。
+    pub(super) checked: bool,
+    /// 行尾右箭头（子菜单父行）。
+    pub(super) submenu: bool,
 }
 
 impl Item {
@@ -120,6 +142,8 @@ impl Item {
             danger: false,
             disabled: false,
             icon_lit: false,
+            checked: false,
+            submenu: false,
         }
     }
 
@@ -150,13 +174,32 @@ impl Item {
         self.icon_lit = true;
         self
     }
+
+    /// 勾选态（行尾 ✓）。
+    pub(crate) fn checked(mut self, checked: bool) -> Self {
+        self.checked = checked;
+        self
+    }
+
+    /// 子菜单父行（行尾右箭头）。
+    pub(crate) fn submenu(mut self) -> Self {
+        self.submenu = true;
+        self
+    }
 }
 
 type CustomFn<'c, T> = Box<dyn for<'a> FnOnce(&mut Ui<'a>) -> Option<T> + 'c>;
 
-enum Entry<'c, T> {
+pub(super) enum Entry<'c, T> {
     Item(Item, T),
     Separator,
+    /// 分组标题（小字 muted，不可聚焦）。
+    Header(String),
+    /// 二级子菜单（悬浮或点击父行展开）。
+    Submenu {
+        label: String,
+        entries: Vec<Entry<'c, T>>,
+    },
     Custom(CustomFn<'c, T>),
 }
 
@@ -180,6 +223,25 @@ impl<'c, T> MenuBuilder<'c, T> {
 
     pub(crate) fn separator(&mut self) {
         self.entries.push(Entry::Separator);
+    }
+
+    /// 分组标题（不可聚焦、不产生值）。
+    pub(crate) fn header(&mut self, label: impl Into<String>) {
+        self.entries.push(Entry::Header(label.into()));
+    }
+
+    /// 二级子菜单：父行悬停/点击展开，子项选择后关闭整个菜单。
+    pub(crate) fn submenu(
+        &mut self,
+        label: impl Into<String>,
+        body: impl FnOnce(&mut MenuBuilder<'c, T>),
+    ) {
+        let mut builder = MenuBuilder::new();
+        body(&mut builder);
+        self.entries.push(Entry::Submenu {
+            label: label.into(),
+            entries: builder.entries,
+        });
     }
 
     /// 自定义一段内容；闭包返回 `Some(value)` 视为选中该值并关闭菜单。
@@ -237,6 +299,7 @@ pub(crate) fn context<'c, T>(
                 just_opened: true,
                 focus_taken: false,
                 return_focus: Some(*target),
+                submenu: None,
                 seen: menus.frame,
             });
         } else {
@@ -331,24 +394,7 @@ fn render_open<'c, T>(
     let any_icon = entries
         .iter()
         .any(|entry| matches!(entry, Entry::Item(item, _) if item.icon.is_some()));
-    let max_row_w = entries
-        .iter()
-        .filter_map(|entry| match entry {
-            Entry::Item(item, _) => Some(item),
-            _ => None,
-        })
-        .map(|item| {
-            let mut w = ROW_PAD_X * 2.0;
-            if any_icon {
-                w += icon_slot + ICON_GAP;
-            }
-            w += ui.font_system().measure(font, &item.label);
-            if let Some(hint) = &item.shortcut {
-                w += SHORTCUT_GAP + ui.font_system().measure(small, hint);
-            }
-            w
-        })
-        .fold(0.0f32, f32::max);
+    let max_row_w = panel_width(ui, &entries, font, small, icon_slot, any_icon);
     let panel_w = width.unwrap_or((max_row_w + 2.0 * PANEL_PAD).max(MENU_MIN_WIDTH));
     let inner_w = (panel_w - 2.0 * PANEL_PAD).max(0.0);
     let place = match point {
@@ -360,9 +406,13 @@ fn render_open<'c, T>(
         },
     };
 
+    let prev_submenu = menus.open.as_ref().and_then(|open| open.submenu);
     let mut state = PanelState {
         chosen: None,
         rows: Vec::new(),
+        submenus: Vec::new(),
+        hovered_submenu: None,
+        hovered_item: false,
     };
     let widget = MenuPanelWidget {
         place,
@@ -375,9 +425,16 @@ fn render_open<'c, T>(
     let _ = ui.add(widget).aria_role(Role::Menu).response();
 
     let just_opened = menus.open.as_ref().is_some_and(|open| open.just_opened);
+    let active_submenu = match (state.hovered_submenu, state.hovered_item) {
+        (Some(index), _) => Some(index),
+        (None, true) => None,
+        (None, false) => prev_submenu,
+    };
+    let has_submenu = active_submenu.is_some();
     let focused_pos = state.rows.iter().position(|row| row.focused());
     if let Some(open) = menus.open.as_mut() {
         open.just_opened = false;
+        open.submenu = active_submenu;
         if !state.rows.is_empty() {
             open.focus_taken = true;
         }
@@ -386,6 +443,46 @@ fn render_open<'c, T>(
     if let Some(value) = state.chosen.take() {
         close_menu(ui, menus);
         return Some(value);
+    }
+
+    // 二级浮层（子菜单）：锚定父行右侧；选择后关闭整个菜单。
+    if let Some((anchor, entries)) = active_submenu.and_then(|index| {
+        state
+            .submenus
+            .get_mut(index)
+            .map(|(anchor, entries)| (*anchor, std::mem::take(entries)))
+    }) {
+        let sub_any_icon = entries
+            .iter()
+            .any(|entry| matches!(entry, Entry::Item(item, _) if item.icon.is_some()));
+        let sub_w = (panel_width(ui, &entries, font, small, icon_slot, sub_any_icon)
+            + 2.0 * PANEL_PAD)
+            .max(MENU_MIN_WIDTH);
+        let sub_inner_w = (sub_w - 2.0 * PANEL_PAD).max(0.0);
+        let mut sub_state = PanelState {
+            chosen: None,
+            rows: Vec::new(),
+            submenus: Vec::new(),
+            hovered_submenu: None,
+            hovered_item: false,
+        };
+        let sub_widget = MenuPanelWidget {
+            place: Place::Anchored {
+                anchor,
+                side: Side::Right,
+                align: Align::Start,
+            },
+            inner_w: sub_inner_w,
+            panel_w: sub_w,
+            entries,
+            any_icon: sub_any_icon,
+            state: &mut sub_state,
+        };
+        let _ = ui.add(sub_widget).aria_role(Role::Menu).response();
+        if let Some(value) = sub_state.chosen.take() {
+            close_menu(ui, menus);
+            return Some(value);
+        }
     }
 
     // 键盘导航（焦点在菜单项行上时；方向键由行画布的 keys 接管）。
@@ -411,7 +508,7 @@ fn render_open<'c, T>(
             moved = true;
         }
     }
-    if !moved && !state.rows.is_empty() {
+    if !moved && !state.rows.is_empty() && !has_submenu {
         if just_opened || focused_pos.is_none() {
             let target = state.rows.iter().position(|row| row.hovered()).unwrap_or(0);
             ui.focus(&state.rows[target]);
@@ -423,96 +520,6 @@ fn render_open<'c, T>(
         }
     }
     None
-}
-
-struct PanelState<T> {
-    chosen: Option<T>,
-    rows: Vec<Response>,
-}
-
-struct MenuPanelWidget<'c, 's, T> {
-    place: Place,
-    panel_w: f32,
-    inner_w: f32,
-    entries: Vec<Entry<'c, T>>,
-    any_icon: bool,
-    state: &'s mut PanelState<T>,
-}
-
-impl<T> Widget for MenuPanelWidget<'_, '_, T> {
-    fn show(self, ui: &mut Ui<'_>) -> Response {
-        let MenuPanelWidget {
-            place,
-            panel_w,
-            inner_w,
-            entries,
-            any_icon,
-            state,
-        } = self;
-        let scale = ui.scale_factor();
-        let theme = ui.theme();
-        let (_, response) = ui
-            .overlay(place)
-            .style(
-                Style::column()
-                    .w(panel_w)
-                    .p(PANEL_PAD)
-                    .gap(0.0)
-                    .bg(theme.surface)
-                    .border(1, theme.border)
-                    .rounded(theme.radius_lg)
-                    .shadow(16, 4, theme.shadow),
-            )
-            .children_with_response(|ui| {
-                for entry in entries {
-                    match entry {
-                        Entry::Item(spec, value) => {
-                            let aria = spec.label.clone();
-                            let disabled = spec.disabled;
-                            let row = ui
-                                .add(MenuRowWidget {
-                                    spec,
-                                    width: inner_w,
-                                    any_icon,
-                                    scale,
-                                })
-                                .aria_role(Role::MenuItem)
-                                .aria_label(aria.as_str())
-                                .tab_stop(false)
-                                .disabled(disabled)
-                                .response();
-                            if disabled {
-                                continue;
-                            }
-                            let activated = row.clicked()
-                                || (row.focused()
-                                    && (ui.key_pressed_on(&row, Key::Enter)
-                                        || ui.key_pressed_on(&row, Key::Space)));
-                            if activated && state.chosen.is_none() {
-                                state.chosen = Some(value);
-                            }
-                            state.rows.push(row);
-                        }
-                        Entry::Separator => {
-                            ui.column().w_fill().py(4.0).children(|ui| {
-                                ui.separator();
-                            });
-                        }
-                        Entry::Custom(f) => {
-                            let state = &mut *state;
-                            ui.column().w(inner_w).children(|ui| {
-                                if let Some(value) = f(ui)
-                                    && state.chosen.is_none()
-                                {
-                                    state.chosen = Some(value);
-                                }
-                            });
-                        }
-                    }
-                }
-            });
-        response
-    }
 }
 
 #[cfg(test)]

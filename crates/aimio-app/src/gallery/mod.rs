@@ -46,6 +46,16 @@ pub(crate) fn debug_log(msg: &str) {
     }
 }
 
+/// 记录目录最近访问（进入目录时调用；列表「最近访问」与排序用）。
+pub(crate) fn remember_access(app: &mut App, dir: &std::path::Path) {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    app.config.gallery.set_accessed_at(dir, now);
+    crate::settings::config_store::save_config(app);
+}
+
 /// 进入某个目录的宫格:栈从工作区根起逐级到该目录(面包屑完整,原版 open_gallery_to)。
 pub(crate) fn open(app: &mut App, dir: PathBuf) {
     // 统一成去掉 `\\?\` 的绝对路径:宫格栈与侧栏树用同一种写法。
@@ -70,6 +80,7 @@ pub(crate) fn open(app: &mut App, dir: PathBuf) {
     app.enter_library_content();
     app.main_view = MainView::Gallery;
     app.gallery_scroll_reset = true;
+    remember_access(app, &dir);
     sync_tree(app);
     crate::gallery::transition::start(app);
 }
@@ -81,8 +92,11 @@ fn sync_tree(app: &mut App) {
     }
 }
 
-/// 宫格页渲染:卡片网格(顶栏面包屑由 [`breadcrumb`] 提供)。
+/// 宫格页渲染:卡片网格(顶栏面包屑由 [`breadcrumb`] 提供);列表视图分发到 `list`。
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
+    if data::is_list(app) {
+        return list::render(app, ui);
+    }
     ui.column().w_fill().h_fill().children(|ui| {
         let dir_count = app.dir_count();
         let elapsed = ui.elapsed();
@@ -94,31 +108,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         let reset_scroll = std::mem::take(&mut app.gallery_scroll_reset);
 
         if cards.is_empty() {
-            let formats_empty = app.config.display.library.formats.is_empty();
-            let mut open_display = false;
-            ui.column()
-                .w_fill()
-                .h_fill()
-                .items_center()
-                .justify_center()
-                .gap(SPACE_2)
-                .children(|ui| {
-                    if formats_empty {
-                        ui.text(t!("workspace-gallery-formats-empty")).muted();
-                        if ui
-                            .button(t!("workspace-gallery-formats-empty-action"))
-                            .clicked()
-                        {
-                            open_display = true;
-                        }
-                    } else {
-                        ui.text(t!("workspace-gallery-empty")).muted();
-                    }
-                });
-            if open_display {
-                app.open_settings();
-                app.settings_section = crate::settings::Section::Display;
-            }
+            render_empty(app, ui);
             store_cards(app, cards);
             return;
         }
@@ -312,30 +302,63 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         }
         store_cards(app, cards);
 
-        match open {
-            Some((true, dir)) => {
-                debug_log("nav: enter dir + transition::start");
-                app.gallery_stack.push(dir);
-                app.gallery_scroll_reset = true;
-                sync_tree(app);
-                crate::gallery::transition::start(app);
-            }
-            Some((false, path)) => {
-                // 先回文档视图,再走打开(未保存确认在 open_document 里)。
-                app.enter_library_content();
-                app.main_view = MainView::Document;
-                app.open_document(path);
-                // 没有未保存确认挂起才播进入转场;弹确认时硬切,避免旧宫格盖住对话框。
-                if app.unsaved.is_none() {
-                    crate::gallery::transition::start(app);
-                }
-            }
-            None => {}
+        if let Some((dir, path)) = open {
+            activate_item(app, dir, path);
         }
         for action in actions {
             app.menu_action(action, ui);
         }
     });
+}
+
+/// 点击条目动作（宫格与列表共用）：文件夹逐级进入，文档打开。
+pub(crate) fn activate_item(app: &mut App, dir: bool, path: PathBuf) {
+    if dir {
+        debug_log("nav: enter dir + transition::start");
+        remember_access(app, &path);
+        app.gallery_stack.push(path);
+        app.gallery_scroll_reset = true;
+        sync_tree(app);
+        crate::gallery::transition::start(app);
+    } else {
+        // 先回文档视图,再走打开(未保存确认在 open_document 里)。
+        app.enter_library_content();
+        app.main_view = MainView::Document;
+        app.open_document(path);
+        // 没有未保存确认挂起才播进入转场;弹确认时硬切,避免旧宫格盖住对话框。
+        if app.unsaved.is_none() {
+            crate::gallery::transition::start(app);
+        }
+    }
+}
+
+/// 宫格 / 列表空态（未选格式引导或空目录提示）；宫格与列表共用。
+pub(crate) fn render_empty(app: &mut App, ui: &mut Ui<'_>) {
+    let formats_empty = app.config.display.library.formats.is_empty();
+    let mut open_display = false;
+    ui.column()
+        .w_fill()
+        .h_fill()
+        .items_center()
+        .justify_center()
+        .gap(SPACE_2)
+        .children(|ui| {
+            if formats_empty {
+                ui.text(t!("workspace-gallery-formats-empty")).muted();
+                if ui
+                    .button(t!("workspace-gallery-formats-empty-action"))
+                    .clicked()
+                {
+                    open_display = true;
+                }
+            } else {
+                ui.text(t!("workspace-gallery-empty")).muted();
+            }
+        });
+    if open_display {
+        app.open_settings();
+        app.settings_section = crate::settings::Section::Display;
+    }
 }
 
 /// 槽位渲染快照(克隆自布局状态,避免闭包里再借 `App::gallery_layout`)。
@@ -360,7 +383,7 @@ fn card_menu_target(card: &Card) -> MenuTarget {
 
 /// 渲染一张卡的上下文菜单(卡本体右键与「⋯」按钮同一份菜单)。
 #[allow(clippy::too_many_arguments)]
-fn show_card_menu(
+pub(crate) fn show_card_menu(
     ui: &mut Ui<'_>,
     config: &aimio_config::Config,
     target: MenuTarget,
@@ -384,7 +407,12 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
         ui.text(t!("settings-library")).text_size(size);
         return;
     }
-    let chevron = ui.theme().border_strong;
+    let theme = ui.theme();
+    let (ink, muted, chevron) = (
+        theme.foreground,
+        theme.muted_foreground,
+        theme.border_strong,
+    );
     // 按可用宽度截断(与原版同一规则:≥1260 全显 / ≥900 两段 / 否则一段)。
     let sidebar = app.sidebar_visible(ui.window_size().0);
     let available = ui.window_size().0 - if sidebar { app.sidebar_width } else { 0. };
@@ -436,9 +464,20 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
                 );
             }
             if index == last {
-                ui.text(label).text_size(size).truncate();
+                ui.text(label).text_size(size).text_color(ink).truncate();
             } else {
-                let back = ui.button(label).ghost().small().response();
+                // 与文档面包屑同款：无背景，悬停字体颜色加重（muted → ink），字号一致。
+                let dir = app.gallery_stack[index].clone();
+                let key = ("crumb", dir);
+                let hovered = crate::ui::components::hover_shown(ui, &key);
+                let color = if hovered { ink } else { muted };
+                let back = ui
+                    .row()
+                    .children_with_response(|ui| {
+                        ui.text(label).text_size(size).text_color(color).truncate();
+                    })
+                    .1;
+                crate::ui::components::hover_commit(ui, &key, back.hovered());
                 // 转场意图:按住面包屑登记返回(帧首先捕获子目录画面;§7.1)。
                 // 锚点 = 目标目录中离开第一级的文件夹卡(plinth Exit 口径);
                 // index < last 才有按钮,`index + 1` 必在栈内。
@@ -468,6 +507,9 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
     if let Some(index) = back_to {
         app.gallery_stack.truncate(index + 1);
         app.gallery_scroll_reset = true;
+        if let Some(dir) = app.gallery_stack.last().cloned() {
+            remember_access(app, &dir);
+        }
         sync_tree(app);
         crate::gallery::transition::start(app);
     }
@@ -494,6 +536,10 @@ pub(crate) fn exit_anchor(
         rail + (width - rail) / 2.,
         crate::shell::title_bar::BAR_HEIGHT + (height - crate::shell::title_bar::BAR_HEIGHT) / 2.,
     );
+    // 列表视图不做行锚点（Exit 回退主区中心）。
+    if data::is_list(app) {
+        return fallback;
+    }
     let Some(entries) = entries_under(app, parent) else {
         return fallback;
     };
@@ -524,9 +570,14 @@ pub(crate) fn exit_anchor(
 /// 一张卡片(渲染阶段只读;点击/菜单在外层处理)。
 mod card;
 pub(crate) mod data;
+pub(crate) mod display_menu;
 mod grid;
 pub(crate) use grid::{grid_geometry, render_grid};
 pub(crate) mod layout;
+pub(crate) mod list;
+mod list_snapshot;
+#[cfg(test)]
+mod list_tests;
 pub(crate) mod memory;
 pub(crate) mod motion;
 pub(crate) mod rebuild;

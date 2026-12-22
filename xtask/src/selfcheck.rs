@@ -149,6 +149,7 @@ fn shots_selfcheck() -> Result<(), String> {
             Some("tmp/samples"),
         ),
         ("gallery", Some("tmp/samples"), Some("tmp/samples")),
+        ("gallery+list", Some("tmp/samples"), Some("tmp/samples")),
         ("home", Some("tmp/samples/sample.md"), Some("tmp/samples")),
         ("library-overview", None, Some("tmp/samples")),
         ("settings", None, Some("tmp/samples")),

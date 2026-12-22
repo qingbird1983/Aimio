@@ -208,6 +208,8 @@ mod tests {
             name: name.to_owned(),
             kind: Kind::Directory,
             children,
+            modified: None,
+            created: None,
         }
     }
 
@@ -217,6 +219,8 @@ mod tests {
             name: name.to_owned(),
             kind: Kind::File,
             children: Vec::new(),
+            modified: None,
+            created: None,
         }
     }
 

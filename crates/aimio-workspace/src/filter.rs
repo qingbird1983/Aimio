@@ -105,6 +105,8 @@ fn filter_entries(entries: &[Entry], formats: &[ContentFormat], keep: &[PathBuf]
                 name: entry.name.clone(),
                 kind: Kind::File,
                 children: Vec::new(),
+                modified: entry.modified,
+                created: entry.created,
             }),
             Kind::Directory => {
                 let children = filter_entries(&entry.children, formats, keep);
@@ -115,6 +117,8 @@ fn filter_entries(entries: &[Entry], formats: &[ContentFormat], keep: &[PathBuf]
                     name: entry.name.clone(),
                     kind: Kind::Directory,
                     children,
+                    modified: entry.modified,
+                    created: entry.created,
                 })
             }
         })
@@ -131,6 +135,8 @@ mod tests {
             name: path.rsplit('/').next().unwrap_or(path).to_owned(),
             kind: Kind::Directory,
             children,
+            modified: None,
+            created: None,
         }
     }
 
@@ -140,6 +146,8 @@ mod tests {
             name: path.rsplit('/').next().unwrap_or(path).to_owned(),
             kind: Kind::File,
             children: Vec::new(),
+            modified: None,
+            created: None,
         }
     }
 

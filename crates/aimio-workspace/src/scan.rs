@@ -11,6 +11,7 @@
 //! 读取失败（权限、路径消失）一律跳过该条目，不 panic——工作区少一个目录不该让窗口起不来。
 
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// 不进入的目录：构建产物与依赖目录，对文档阅读没有意义且体量巨大。
 const IGNORED_DIRS: &[&str] = &["node_modules", "target"];
@@ -44,26 +45,46 @@ pub struct Entry {
     pub kind: Kind,
     /// 目录的子项；文件恒为空。
     pub children: Vec<Entry>,
+    /// 修改时间（Unix 秒）；metadata 失败为 None。
+    pub modified: Option<u64>,
+    /// 创建时间（Unix 秒）；平台不提供时回退 modified。
+    pub created: Option<u64>,
 }
 
 impl Entry {
-    fn directory(path: PathBuf, name: String, children: Vec<Entry>) -> Self {
+    fn directory(
+        path: PathBuf,
+        name: String,
+        children: Vec<Entry>,
+        modified: Option<u64>,
+        created: Option<u64>,
+    ) -> Self {
         Self {
             path,
             name,
             kind: Kind::Directory,
             children,
+            modified,
+            created,
         }
     }
 
-    fn file(path: PathBuf, name: String) -> Self {
+    fn file(path: PathBuf, name: String, modified: Option<u64>, created: Option<u64>) -> Self {
         Self {
             path,
             name,
             kind: Kind::File,
             children: Vec::new(),
+            modified,
+            created,
         }
     }
+}
+
+/// SystemTime → Unix 秒；早于 epoch 或缺失为 None。
+fn unix_secs(time: Option<SystemTime>) -> Option<u64> {
+    time.and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
 }
 
 /// 扫描 `root` 的直接子项（目录递归展开）；`root` 不可读时返回空列表。
@@ -97,6 +118,8 @@ fn read_dir(dir: &Path, depth: usize, budget: &mut usize, truncated: &mut bool) 
         if file_type.is_symlink() {
             continue;
         }
+        let modified = unix_secs(metadata.modified().ok());
+        let created = unix_secs(metadata.created().ok()).or(modified);
         if file_type.is_dir() {
             if name.starts_with('.') || IGNORED_DIRS.contains(&name.as_str()) {
                 continue;
@@ -113,14 +136,14 @@ fn read_dir(dir: &Path, depth: usize, budget: &mut usize, truncated: &mut bool) 
             *budget -= 1;
             // 空目录也保留：新建文件夹要立刻可见（Q-052）。
             let children = read_dir(&path, depth + 1, budget, truncated);
-            entries.push(Entry::directory(path, name, children));
+            entries.push(Entry::directory(path, name, children, modified, created));
         } else if file_type.is_file() && is_markdown(&path) {
             if *budget == 0 {
                 *truncated = true;
                 break;
             }
             *budget -= 1;
-            entries.push(Entry::file(path, name));
+            entries.push(Entry::file(path, name, modified, created));
         } else {
             continue;
         }
