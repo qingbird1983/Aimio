@@ -262,12 +262,22 @@ fn show_markup_config_controls_editing_layout_markers() {
 
     harness.app.config.show_markup = true;
     harness.settle();
+    // 智能识别：默认按渲染外观，只有光标落处显示标记。初始光标在标题首位置 → 只显标题 `#`。
     assert_eq!(block_text(&harness, "Title"), "# Title");
-    assert_eq!(block_text(&harness, "Alpha"), "Alpha **bold** omega.");
-    // 打开标记后仍可正常在正文中键入。
-    let (x, y) = paragraph_screen_point(&harness, "omega");
+    assert_eq!(block_text(&harness, "Alpha"), "Alpha bold omega.");
+
+    // 光标进入正文普通文本（段首）：标题前缀隐藏，粗体未接触也不显示标记。
+    let (x, y) = paragraph_screen_point(&harness, "Alpha");
     harness.click_at((x, y));
     harness.settle();
+    harness.key(Key::Home);
+    for _ in 0..7 {
+        harness.key(Key::Right);
+    }
+    harness.settle();
+    assert_eq!(block_text(&harness, "Title"), "Title");
+    assert_eq!(block_text(&harness, "Alpha"), "Alpha **bold** omega.");
+    // 打开标记后仍可正常在正文中键入。
     harness.key(Key::End);
     harness.settle();
     harness.type_text("!");

@@ -14,8 +14,8 @@ use crate::typeset::style::RenderStyle;
 
 use super::inline::{Leaf, font_box};
 use super::inline_flat::{FlatInline, FlatNode, image_object_label};
-use super::types::{ModelMap, Span};
-
+use super::inline_markup::smart_flags;
+use super::types::{MarkVisibility, ModelMap, Span};
 #[derive(Clone)]
 struct SpanStyle {
     font: Font,
@@ -273,9 +273,22 @@ pub(super) fn build_spans(
     let mut text = String::new();
     let mut spans: Vec<Span> = Vec::new();
     let colors = style.colors;
-    let markup = leaf.mark_visibility == crate::typeset::types::MarkVisibility::Shown;
+    let smart = leaf.mark_visibility == MarkVisibility::Smart;
+    let markup = leaf.mark_visibility != MarkVisibility::Hidden;
+    let leaf_caret = smart
+        .then_some(leaf.caret)
+        .flatten()
+        .filter(|pos| pos.block == leaf.block && pos.path == *leaf.path);
+    let flags = leaf_caret
+        .map(|pos| smart_flags(leaf.atoms, pos.offset))
+        .unwrap_or_default();
     let mut marker_state = super::inline_markup::RunState::default();
-    if markup && let Some(level) = leaf.heading_level {
+    let show_heading = match leaf.mark_visibility {
+        MarkVisibility::Hidden => false,
+        MarkVisibility::Shown => true,
+        MarkVisibility::Smart => leaf_caret.is_some_and(|pos| pos.offset == 0),
+    };
+    if show_heading && let Some(level) = leaf.heading_level {
         let prefix = super::inline_markup::heading_prefix(level);
         super::inline_markup::push_marker(
             &mut text,
@@ -286,9 +299,20 @@ pub(super) fn build_spans(
             engine,
         );
     }
-    for atom in leaf.atoms {
+    for (index, atom) in leaf.atoms.iter().enumerate() {
         if markup {
-            let next = super::inline_markup::RunState::from_atom(atom).unwrap_or_default();
+            let mut next = super::inline_markup::RunState::from_atom(atom).unwrap_or_default();
+            if smart {
+                let flag = flags.get(index).copied().unwrap_or_default();
+                next.bold &= flag.bold;
+                next.italic &= flag.italic;
+                next.delete &= flag.delete;
+                next.highlight &= flag.highlight;
+                next.code &= flag.code;
+                if !flag.link {
+                    next.link_markup = None;
+                }
+            }
             super::inline_markup::transition(
                 &mut text,
                 &mut spans,

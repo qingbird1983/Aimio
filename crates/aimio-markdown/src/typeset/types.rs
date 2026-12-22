@@ -19,8 +19,10 @@ pub enum MarkVisibility {
     /// 默认：外观=渲染结果（标记不占排版位置）。
     #[default]
     Hidden,
-    /// 设置项「显示 Markdown 标记」打开：标记以次要色排入。
+    /// 显式全显：标记以次要色排入（核心测试/特殊场景；编辑设置走 `Smart`）。
     Shown,
+    /// 智能识别：默认按渲染外观，仅光标落处的元素显示标记（见 `BlockUiState.caret`）。
+    Smart,
 }
 
 /// 模式相关的显示参数（加入排版缓存键）。
@@ -35,7 +37,7 @@ pub struct DisplayOptions {
 }
 
 /// 覆盖层交互状态（按顶层块记录；只影响对应块的排版变体与命中项）。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct BlockUiState {
     /// 代码块横向滚动（不折行）态；默认折行。
     pub code_unwrapped: bool,
@@ -49,6 +51,8 @@ pub struct BlockUiState {
     pub frontmatter_open: bool,
     /// 横向滚动区偏移（逻辑像素整数）。
     pub scroll_x: i32,
+    /// 智能标记显示：该顶层块内的光标位置（`MarkVisibility::Smart` 用；其它模式忽略）。
+    pub caret: Option<DocPos>,
 }
 
 /// 当前帧的交互状态表（覆盖层维护并传入基座，进入块级缓存键）。
@@ -59,7 +63,7 @@ pub struct UiState {
 
 impl UiState {
     pub fn of(&self, id: BlockId) -> BlockUiState {
-        self.blocks.get(&id).copied().unwrap_or_default()
+        self.blocks.get(&id).cloned().unwrap_or_default()
     }
 
     pub fn block_mut(&mut self, id: BlockId) -> &mut BlockUiState {

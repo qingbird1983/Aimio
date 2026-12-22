@@ -104,6 +104,9 @@ pub(super) fn layout_table(
         super::table_width::column_widths(table, columns, width.max(1.0), ctx.style);
     let total = crate::typeset::table::total_width(&widths, spec.border);
     let ui = ctx.ui.of(out.id);
+    let smart_caret = (ctx.options.mark_visibility == crate::typeset::types::MarkVisibility::Smart)
+        .then_some(ui.caret.clone())
+        .flatten();
     let gap = 4.0 * z;
     let mut y = origin_y;
     for (row_index, row) in table.rows.iter().take(row_limit).enumerate() {
@@ -168,6 +171,7 @@ pub(super) fn layout_table(
                         media: ctx.media,
                         cell: true,
                         mark_visibility: ctx.options.mark_visibility,
+                        caret: smart_caret.as_ref(),
                         heading_level: None,
                     };
                     Some(inline::layout(
@@ -379,6 +383,9 @@ pub(super) fn layout_list(
     let indent = depth as f32 * spec.indent;
     let text_x = origin_x + indent;
     let avail = (width - indent).max(20.0);
+    let smart_caret = (ctx.options.mark_visibility == crate::typeset::types::MarkVisibility::Smart)
+        .then(|| ctx.ui.of(out.id).caret)
+        .flatten();
     let mut y = origin_y;
     for (item_index, item) in block.children.iter().enumerate() {
         if item_index > 0 {
@@ -395,6 +402,18 @@ pub(super) fn layout_list(
         }
         let marker_x = text_x - indent;
         let line_top = y;
+        let head_revealed = smart_caret.as_ref().is_some_and(|caret| {
+            caret.offset == 0
+                && item
+                    .children
+                    .first()
+                    .is_some_and(|child| caret.path == child.path)
+        });
+        let marker_baseline = || {
+            let font = Font::ui(spec.marker_size);
+            line_top + inline::baseline_in(&ctx.engine.font_metrics(font), typo.body.line_height)
+        };
+        let caption = ctx.style.colors.caption;
         if ordered && checked.is_none() {
             let label = crate::typeset::list::ordered_label(
                 start.unwrap_or(1) + item_index as u32,
@@ -411,7 +430,11 @@ pub(super) fn layout_list(
                 baseline_y: marker_baseline,
                 text: label.clone(),
                 font,
-                color: ctx.style.colors.marker,
+                color: if head_revealed {
+                    caption
+                } else {
+                    ctx.style.colors.marker
+                },
             });
             out.items.push(Item::Label {
                 rect: Rect::new(marker_x, line_top, w, typo.body.line_height),
@@ -429,14 +452,34 @@ pub(super) fn layout_list(
                 start: task_marker_start(ctx.source, item.source.clone()),
                 label: task_label(item),
             });
-            out.items.push(Item::Checkbox {
-                rect,
-                checked,
-                radius: 4.0 * z,
-                stroke: 1.0f32.max(z),
-                tick: 1.75 * z,
-                checked_fill: ctx.style.colors.link,
-                border: ctx.style.colors.task_border,
+            if head_revealed {
+                let font = Font::ui(spec.marker_size);
+                out.items.push(Item::Text {
+                    x: marker_x,
+                    baseline_y: marker_baseline(),
+                    text: if checked { "[x]" } else { "[ ]" }.to_owned(),
+                    font,
+                    color: caption,
+                });
+            } else {
+                out.items.push(Item::Checkbox {
+                    rect,
+                    checked,
+                    radius: 4.0 * z,
+                    stroke: 1.0f32.max(z),
+                    tick: 1.75 * z,
+                    checked_fill: ctx.style.colors.link,
+                    border: ctx.style.colors.task_border,
+                });
+            }
+        } else if head_revealed {
+            let font = Font::ui(spec.marker_size);
+            out.items.push(Item::Text {
+                x: text_x - spec.marker_offset,
+                baseline_y: marker_baseline(),
+                text: "-".to_owned(),
+                font,
+                color: caption,
             });
         } else {
             let color = ctx.style.colors.marker;

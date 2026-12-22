@@ -222,7 +222,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     if blocks::refresh_hover(&mut app.rich_editor, ui.pointer()) {
         ui.request_repaint();
     }
-    let ui_state = blocks::ui_state(&app.rich_editor, now);
+    let mut ui_state = blocks::ui_state(&app.rich_editor, now);
     let view_h = if app.rich_editor.view_h > 1.0 {
         app.rich_editor.view_h
     } else {
@@ -268,6 +268,11 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             .selection
             .clone(),
     };
+    if app.config.show_markup {
+        let caret = display_selection.caret.clone();
+        let block = caret.block;
+        ui_state.block_mut(block).caret = Some(caret);
+    }
 
     let (laid, wanted) = {
         let display_doc = match composed.as_ref() {
@@ -285,7 +290,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             crate::md_base::DisplayOptions {
                 editing: true,
                 mark_visibility: if app.config.show_markup {
-                    crate::md_base::types::MarkVisibility::Shown
+                    crate::md_base::types::MarkVisibility::Smart
                 } else {
                     crate::md_base::types::MarkVisibility::Hidden
                 },

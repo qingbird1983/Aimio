@@ -27,12 +27,20 @@
 
 - 配置字段/文案/持久化测试已存在（Q-171 前的 M4c-1 遗留），本轮恢复设置开关与渲染。
 - **核心 `typeset`**：
-  - `DisplayOptions.mark_visibility = MarkVisibility::Shown` 时，行内 spans 构建（`inline_spans`）
-    按原子序列合成规范标记并以次要色（`colors.caption`）排入展示文本：
-    标题 `# ` 前缀、粗体 `**`、斜体 `*`、删除线 `~~`、高亮 `==`、行内代码反引号、
-    链接 `[text](url)`（引用链接 `[text][id]` 由 `FlatInline.link_markup` 保留闭合片段）。
+  - `DisplayOptions.mark_visibility = MarkVisibility::Smart`（设置开关打开时的智能识别）时，
+    行内 spans 构建（`inline_spans`）默认不插入任何标记；仅光标所在顶层块（`BlockUiState.caret`）
+    接触到的元素才以次要色（`colors.caption`）合成标记：
+    - 前后标记（粗体 `**`、斜体 `*`、删除线 `~~`、高亮 `==`、行内代码反引号、链接
+      `[text](url)`）：光标落入该元素模型范围或紧贴两端时整段显现；
+    - 单边标记：标题 `# ` 仅在光标位于标题内容首位置（offset 0）时显现；列表/任务按光标在
+      该项内容首位置时把圆点/序号/复选框切换为 `-`/`[ ]`/`[x]` 源码标记；引用按首位置显示 `>`；
+      代码块按首位置在卡头语言胶囊显示开围栏 ```` ```lang ````（卡片内容即源码，闭合围栏不叠加）；
+    - 表格保持网格渲染（单元格内行内标记随光标规则显现）；图片/徽标保持渲染；HTML 源码框在
+      智能模式下平时按渲染外观，光标落入该 HTML 块时显示源码框（点击渲染态 HTML 落块首；
+      含图 HTML 保持渲染）；公式/Mermaid 保留源码+渲染同显；frontmatter 保持摘要/展开源码框。
+    - `MarkVisibility::Shown` 保留为核心显式全显（测试/特殊场景），app 设置开关使用 `Smart`。
   - 标记 span 的 `ModelMap` 为 `Synthetic`（不对应模型偏移）；展示文本含标记，模型偏移不变。
-  - 缓存键已含 `DisplayOptions`，显隐切换自动重排。
+  - 缓存键已含 `DisplayOptions` 与 `BlockUiState.caret`（仅光标所在块重排），显隐切换自动重排。
 - **偏移映射（核心 `inline_query`）**：
   - `offset_for_model`（光标/命中用）落在模型边界时越过该处紧随的合成标记（光标在开标记后、
     闭标记后）；新增 `offset_for_model_before` 给选区终点（不越过闭标记），`selection_rects`
@@ -46,6 +54,10 @@
   不叠加标记（后续按需补齐）；hash 中无变化。
 
 ### 2.2 编辑页查找/替换
+
+- 2026-12-22 修订：显示 Markdown 标记由整页全显改为智能识别（见 §2.1 第一项）：开关开启后
+  编辑页整体保持渲染外观，仅光标落处显现标记；同步修复表格单元格末字之后点击命中丢失
+  （`inline_query::model_at` 叶边界回落）。
 
 - 复用模型层 `aimio_markdown::document::search`（`find`/`replace_match`/`replace_all`、上限
   10,000、ASCII 大小写不敏感、跳过行内对象占位、不跨叶/块/单元格）与 `RichEditor` façade

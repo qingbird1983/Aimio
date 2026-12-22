@@ -1,12 +1,159 @@
 //! 编辑态显示 Markdown 标记（`MarkVisibility::Shown`）：按行内原子样式/链接合成规范标记，
 //! 以次要色排入展示文本；标记 span 为 `ModelMap::Synthetic`，不占模型偏移。
 
+use std::ops::Range;
+
 use crate::ports::TextEngine;
 use crate::scene::{Color, FontSpec as Font};
 
 use super::inline::font_box;
 use super::inline_flat::{FlatInline, FlatNode};
 use super::types::{ModelMap, Span};
+
+/// 智能标记显示：单个原子在光标落处是否显现哪类标记。
+#[derive(Clone, Copy, Default)]
+pub(super) struct RevealFlags {
+    pub(super) bold: bool,
+    pub(super) italic: bool,
+    pub(super) delete: bool,
+    pub(super) highlight: bool,
+    pub(super) code: bool,
+    pub(super) link: bool,
+}
+
+/// 原子的模型字节范围（`InlineSource` 投影；合成内容无范围）。
+fn atom_model_range(atom: &FlatInline) -> Option<Range<usize>> {
+    match &atom.source {
+        crate::semantic::source::InlineSource::Text(pieces) => {
+            let mut found: Option<Range<usize>> = None;
+            for piece in pieces {
+                let Some(offset) = piece.offset else { continue };
+                let end = offset + piece.len;
+                found = Some(match found {
+                    Some(range) => range.start.min(offset)..range.end.max(end),
+                    None => offset..end,
+                });
+            }
+            found.filter(|range| !range.is_empty())
+        }
+        crate::semantic::source::InlineSource::Anchor(offset) => {
+            Some(*offset..*offset + '\u{FFFC}'.len_utf8())
+        }
+        _ => None,
+    }
+}
+
+/// 连续为真的样式 run：光标落在 run 内或紧贴两端时整段显现标记。
+fn mark_bool_runs(
+    atoms: &[FlatInline],
+    ranges: &[Option<Range<usize>>],
+    caret: usize,
+    flags: &mut [RevealFlags],
+    predicate: impl Fn(&FlatInline) -> bool,
+    apply: impl Fn(&mut RevealFlags),
+) {
+    let mut index = 0usize;
+    while index < atoms.len() {
+        if !predicate(&atoms[index]) {
+            index += 1;
+            continue;
+        }
+        let start = index;
+        let mut lo = usize::MAX;
+        let mut hi = 0usize;
+        while index < atoms.len() && predicate(&atoms[index]) {
+            if let Some(range) = &ranges[index] {
+                lo = lo.min(range.start);
+                hi = hi.max(range.end);
+            }
+            index += 1;
+        }
+        if lo <= caret && caret <= hi {
+            for flag in &mut flags[start..index] {
+                apply(flag);
+            }
+        }
+    }
+}
+
+/// 连续同一链接目标的 run：光标落入链接文字范围时显现 `[` 与 `](url)`。
+fn mark_link_runs(
+    atoms: &[FlatInline],
+    ranges: &[Option<Range<usize>>],
+    caret: usize,
+    flags: &mut [RevealFlags],
+) {
+    let mut index = 0usize;
+    while index < atoms.len() {
+        let Some(key) = atoms[index].link_markup.as_deref() else {
+            index += 1;
+            continue;
+        };
+        let start = index;
+        let mut lo = usize::MAX;
+        let mut hi = 0usize;
+        while index < atoms.len() && atoms[index].link_markup.as_deref() == Some(key) {
+            if let Some(range) = &ranges[index] {
+                lo = lo.min(range.start);
+                hi = hi.max(range.end);
+            }
+            index += 1;
+        }
+        if lo <= caret && caret <= hi {
+            for flag in &mut flags[start..index] {
+                flag.link = true;
+            }
+        }
+    }
+}
+
+/// 智能标记：光标偏移 → 每个原子的标记显现状态。
+pub(super) fn smart_flags(atoms: &[FlatInline], caret: usize) -> Vec<RevealFlags> {
+    let ranges: Vec<Option<Range<usize>>> = atoms.iter().map(atom_model_range).collect();
+    let mut flags = vec![RevealFlags::default(); atoms.len()];
+    mark_bool_runs(
+        atoms,
+        &ranges,
+        caret,
+        &mut flags,
+        |a| a.style.bold,
+        |f| f.bold = true,
+    );
+    mark_bool_runs(
+        atoms,
+        &ranges,
+        caret,
+        &mut flags,
+        |a| a.style.italic,
+        |f| f.italic = true,
+    );
+    mark_bool_runs(
+        atoms,
+        &ranges,
+        caret,
+        &mut flags,
+        |a| a.style.delete,
+        |f| f.delete = true,
+    );
+    mark_bool_runs(
+        atoms,
+        &ranges,
+        caret,
+        &mut flags,
+        |a| a.style.highlight,
+        |f| f.highlight = true,
+    );
+    mark_bool_runs(
+        atoms,
+        &ranges,
+        caret,
+        &mut flags,
+        |a| matches!(a.node, FlatNode::InlineCode(_)),
+        |f| f.code = true,
+    );
+    mark_link_runs(atoms, &ranges, caret, &mut flags);
+    flags
+}
 
 /// 行内样式状态（相邻原子 diff 后生成最少开闭标记；链接目标变化单独开关）。
 #[derive(Clone, Default, PartialEq)]

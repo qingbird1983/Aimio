@@ -175,11 +175,22 @@ pub(super) fn layout_code(
             radius: 0.0,
         },
     );
+    let ui = ctx.ui.of(out.id);
+    let fence_shown = ctx.options.mark_visibility == crate::typeset::types::MarkVisibility::Smart
+        && ui
+            .caret
+            .as_ref()
+            .is_some_and(|caret| caret.path == *path && caret.offset == 0);
+    let pill_label = if fence_shown {
+        format!("```{}", lang.unwrap_or(""))
+    } else {
+        label.clone()
+    };
     // 语言胶囊（常显）：最小宽 56z，圆角 6，高 24，水平/垂直居中于卡头。
     let z = spec.size / 14.0;
     let pill_font = Font::ui(spec.header_size).weight(500);
     // 与 cpui 文本元素同口径：元素宽取整到整像素，居中/最小宽再按取整宽计算。
-    let text_w = ctx.engine.width(pill_font, &label).ceil();
+    let text_w = ctx.engine.width(pill_font, &pill_label).ceil();
     let pill_w = (text_w + spec.pill_pad_x * 2.0).max(56.0 * z);
     let pill_x = origin_x + spec.pill_edge;
     let pill_y = origin_y + (header_h - spec.pill_height) * 0.5;
@@ -193,13 +204,13 @@ pub(super) fn layout_code(
     out.items.push(Item::Text {
         x: pill_x + (pill_w - text_w) * 0.5,
         baseline_y: baseline,
-        text: label.clone(),
+        text: pill_label.clone(),
         font: pill_font,
         color: colors.code_header_ink,
     });
     out.items.push(Item::Label {
         rect: Rect::new(pill_x, pill_y, pill_w, spec.pill_height),
-        text: label,
+        text: pill_label,
     });
     if ctx.options.editing {
         // 编辑页语言胶囊可点击改语言（阅读态不生成，保持只读语义）。
@@ -300,28 +311,10 @@ pub(super) fn layout_code(
         });
         x += w + spec.pill_gap;
     }
-    // 内缘 1px 高光 + 外边框（叠在卡头/内容之上，与预览同口径）。
-    let inset = 1.0;
-    out.items.push(Item::Border {
-        rect: Rect::new(
-            origin_x + inset,
-            origin_y + inset,
-            (width - inset * 2.0).max(0.0),
-            (height - inset * 2.0).max(0.0),
-        ),
-        color: colors.code_inner_rim,
-        width: 1.0,
-        radius: (spec.radius - inset).max(0.0),
-        inside: true,
-    });
-    let border_color = if ui.hovered {
-        colors.code_border_hover
-    } else {
-        colors.code_border
-    };
+    // 扁平卡：无内缘高光、悬停不改外框（与表格同色、同静态外观）。
     out.items.push(Item::Border {
         rect: Rect::new(origin_x, origin_y, width, height),
-        color: border_color,
+        color: colors.code_border,
         width: spec.border,
         radius: spec.radius,
         inside: true,

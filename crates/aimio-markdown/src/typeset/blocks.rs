@@ -457,3 +457,70 @@ pub(super) fn layout_callout(
     );
     height
 }
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn layout_quote(
+    ctx: &Ctx<'_>,
+    out: &mut BuiltBlock,
+    block: &LayoutBlock,
+    origin_x: f32,
+    origin_y: f32,
+    width: f32,
+    env: BlockEnv,
+) -> f32 {
+    let typo = &ctx.style.typo;
+    let indent = typo.quote.bar_width + typo.quote.gap;
+    let items_before = out.items.len();
+    let mut y = origin_y;
+    let mut quote_env = env;
+    quote_env.quote_depth += 1;
+    let smart_caret = (ctx.options.mark_visibility == crate::typeset::types::MarkVisibility::Smart)
+        .then(|| ctx.ui.of(out.id).caret)
+        .flatten();
+    let head_revealed = smart_caret.as_ref().is_some_and(|caret| {
+        caret.offset == 0
+            && block
+                .children
+                .first()
+                .is_some_and(|child| caret.path == child.path)
+    });
+    for (index, child) in block.children.iter().enumerate() {
+        if index > 0 {
+            y += typo.block_gap;
+        }
+        let h = layout_block_into(
+            ctx,
+            out,
+            child,
+            origin_x + indent,
+            y,
+            (width - indent).max(20.0),
+            quote_env,
+        );
+        y += h;
+    }
+    let content_h = (y - origin_y).max(typo.body.line_height);
+    if head_revealed {
+        let font = Font::ui(typo.body.size);
+        let baseline =
+            origin_y + inline::baseline_in(&ctx.engine.font_metrics(font), typo.body.line_height);
+        out.items.insert(
+            items_before.min(out.items.len()),
+            Item::Text {
+                x: origin_x + 2.0,
+                baseline_y: baseline,
+                text: ">".to_owned(),
+                font,
+                color: ctx.style.colors.caption,
+            },
+        );
+    } else {
+        let bar = Item::Fill {
+            rect: Rect::new(origin_x, origin_y, typo.quote.bar_width, content_h),
+            color: ctx.style.colors.quote_border,
+            radius: typo.quote.bar_width * 0.5,
+        };
+        out.items.insert(items_before.min(out.items.len()), bar);
+    }
+    content_h
+}

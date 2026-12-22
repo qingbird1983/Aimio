@@ -210,6 +210,7 @@ pub(super) fn layout_mermaid_code(
                     media: ctx.media,
                     cell: false,
                     mark_visibility: ctx.options.mark_visibility,
+                    caret: None,
                     heading_level: None,
                 },
                 ctx.style,

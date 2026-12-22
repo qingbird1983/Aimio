@@ -240,9 +240,9 @@ fn inline_kbd_sub_and_sup_tags_style_runs_without_raw_markers() {
         !html_block.contains("<kbd>") && !html_block.contains("<sub>"),
         "HTML block raw tag leaked: {html_block:?}"
     );
-    // kbd 键帽面（取 code_header_fill 亮色 #f1f3f7）可见。
+    // kbd 键帽面（取 code_header_fill 亮色 #f2f3f5）可见。
     assert!(
-        count_pixels(&harness, 0xf1f3f7) > 100,
+        count_pixels(&harness, 0xf2f3f5) > 100,
         "kbd keycap face should paint"
     );
     let _ = fs::remove_dir_all(&root);

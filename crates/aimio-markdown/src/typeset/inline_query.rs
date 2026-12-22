@@ -289,11 +289,17 @@ pub fn model_at(spans: &[Span], text_len: usize, offset: usize) -> Option<DocPos
     let span = spans
         .iter()
         .find(|span| at >= span.range.start && at < span.range.end)
+        // 叶末尾（如表格单元格末字之后、多叶拼接的换行前）：回落前一个 span 的结尾。
         .or_else(|| {
             spans
                 .iter()
                 .rev()
-                .find(|span| at == span.range.end && span.range.end == text_len)
+                .find(|span| !span.range.is_empty() && at == span.range.end)
+        })
+        .or_else(|| {
+            spans
+                .iter()
+                .find(|span| !span.range.is_empty() && at == span.range.start)
         })?;
     match &span.model {
         ModelMap::Consecutive(start) => {

@@ -193,9 +193,12 @@ pub(super) fn layout_html_group(
     env: BlockEnv,
 ) -> f32 {
     // 编辑态纯文本 HTML 块显示源码框（保留原文可编辑，不展开子块）；含图片的 HTML 块保持
-    // 原图片渲染（图片类编辑另开版，不退化源码）。
+    // 原图片渲染（图片类编辑另开版，不退化源码）。智能标记模式下平时按渲染外观，仅光标
+    // 落入该 HTML 块（点击渲染态由覆盖层把光标放到块首）时显示源码框。
     if ctx.options.editing
         && !html_blocks_have_image(blocks)
+        && (ctx.options.mark_visibility != super::types::MarkVisibility::Smart
+            || ctx.ui.of(out.id).caret.is_some())
         && let Some((path, source)) = blocks
             .first()
             .and_then(|block| Some((block.path.clone(), block.edit_source.clone()?)))

@@ -17,7 +17,7 @@ use crate::semantic::source::{LayoutBlock, LayoutFamily, LayoutGroup};
 
 use super::blocks::{
     layout_callout, layout_empty_paragraph, layout_fallback_source, layout_frontmatter_block,
-    layout_math, layout_mermaid,
+    layout_math, layout_mermaid, layout_quote,
 };
 use super::blocks_table::{layout_list, layout_table};
 use super::code::layout_code;
@@ -264,6 +264,9 @@ fn append_inline_impl(
     align: Align,
     heading_level: Option<u8>,
 ) -> inline::InlineLayout {
+    let smart_caret = (ctx.options.mark_visibility == crate::typeset::types::MarkVisibility::Smart)
+        .then(|| ctx.ui.of(out.id).caret)
+        .flatten();
     let leaf = inline::Leaf {
         block: out.id,
         path,
@@ -271,6 +274,7 @@ fn append_inline_impl(
         media: ctx.media,
         cell: false,
         mark_visibility: ctx.options.mark_visibility,
+        caret: smart_caret.as_ref(),
         heading_level,
     };
     let laid = inline::layout(
@@ -443,47 +447,6 @@ pub(super) fn layout_block_into(
         }
         LayoutFamily::Definition { .. } => 0.0,
     }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn layout_quote(
-    ctx: &Ctx<'_>,
-    out: &mut BuiltBlock,
-    block: &LayoutBlock,
-    origin_x: f32,
-    origin_y: f32,
-    width: f32,
-    env: BlockEnv,
-) -> f32 {
-    let typo = &ctx.style.typo;
-    let indent = typo.quote.bar_width + typo.quote.gap;
-    let items_before = out.items.len();
-    let mut y = origin_y;
-    let mut quote_env = env;
-    quote_env.quote_depth += 1;
-    for (index, child) in block.children.iter().enumerate() {
-        if index > 0 {
-            y += typo.block_gap;
-        }
-        let h = layout_block_into(
-            ctx,
-            out,
-            child,
-            origin_x + indent,
-            y,
-            (width - indent).max(20.0),
-            quote_env,
-        );
-        y += h;
-    }
-    let content_h = (y - origin_y).max(typo.body.line_height);
-    let bar = Item::Fill {
-        rect: Rect::new(origin_x, origin_y, typo.quote.bar_width, content_h),
-        color: ctx.style.colors.quote_border,
-        radius: typo.quote.bar_width * 0.5,
-    };
-    out.items.insert(items_before.min(out.items.len()), bar);
-    content_h
 }
 
 #[allow(clippy::too_many_arguments)]

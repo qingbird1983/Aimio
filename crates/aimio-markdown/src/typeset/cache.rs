@@ -42,7 +42,7 @@ pub struct LayoutEnv<'a> {
     pub scale_factor: f32,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
 struct BlockCacheKey {
     content: u64,
     env: u64,
@@ -223,7 +223,7 @@ impl LayoutCache {
                     viewport.map(|_| estimate_group(normalized, index, &env.style.typo, width));
                 if let Some(height) = height {
                     self.estimates.insert(
-                        key,
+                        key.clone(),
                         EstimateEntry {
                             height,
                             before,
@@ -259,7 +259,7 @@ impl LayoutCache {
                     });
                     let laid = Rc::new(layout_group_top(&ctx, &normalized, block_env));
                     self.entries.insert(
-                        key,
+                        key.clone(),
                         CachedBlock {
                             laid: Rc::clone(&laid),
                             before,
@@ -269,7 +269,7 @@ impl LayoutCache {
                     // 实排高度回写估算表：估算被逐出后不再从固定占位重新起步，
                     // 避免每次重宽/媒体注入后滚动高度反复跳变（审计 27·3）
                     self.estimates.insert(
-                        key,
+                        key.clone(),
                         EstimateEntry {
                             height: laid.height,
                             before,
@@ -284,7 +284,7 @@ impl LayoutCache {
                 let normalized = group.take().expect("group normalized");
                 let laid = Rc::new(layout_group_top(&ctx, &normalized, block_env));
                 self.entries.insert(
-                    key,
+                    key.clone(),
                     CachedBlock {
                         laid: Rc::clone(&laid),
                         before,
@@ -292,7 +292,7 @@ impl LayoutCache {
                     },
                 );
                 self.estimates.insert(
-                    key,
+                    key.clone(),
                     EstimateEntry {
                         height: laid.height,
                         before,

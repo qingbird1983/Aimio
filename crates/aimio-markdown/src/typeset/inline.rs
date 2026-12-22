@@ -47,6 +47,8 @@ pub(crate) struct Leaf<'a> {
     pub(crate) media: &'a dyn crate::ports::MediaProvider,
     pub(crate) cell: bool,
     pub(crate) mark_visibility: MarkVisibility,
+    /// 智能标记显示：光标位置（仅 `MarkVisibility::Smart` 传入其所在块的 caret）。
+    pub(crate) caret: Option<&'a DocPos>,
     pub(crate) heading_level: Option<u8>,
 }
 

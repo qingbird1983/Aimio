@@ -238,6 +238,19 @@ fn table_empty_cell_anchor_navigation_and_boundaries() {
     .expect("click empty cell");
     assert_eq!(hit.path, PlacePath::Cell(3));
     assert_eq!(hit.offset, 0);
+    // 点击单元格文字末字之后仍落在该单元格末尾（多叶拼接块内末边界映射）。
+    let line_end = cell(table_id, 0, 2);
+    let caret = query::caret_rect(&edit, &MockText, &line_end).expect("header cell end caret");
+    let hit = query::caret::hit_editable_pos(
+        &edit,
+        &doc,
+        &MockText,
+        Point::new(caret.x + 3.0, caret.y + caret.height * 0.5),
+    )
+    .expect("click past last character");
+    assert_eq!(hit.path, PlacePath::Cell(0));
+    assert_eq!(hit.offset, 2);
+
     let read = lay_with(&doc, 600.0, false, &UiState::default());
     assert!(
         query::caret_rect(&read, &MockText, &empty_pos).is_none(),

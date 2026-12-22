@@ -5,8 +5,8 @@
 use aimio_markdown::query;
 use aimio_markdown::scene::{Point, Scene};
 use aimio_richtext::{
-    DocPos, DocSelection, EditError, EditKind, RichDoc, RichEditor, RuleTrigger, apply_block_rule,
-    detect_block_rule,
+    BlockKind, DocPos, DocSelection, EditError, EditKind, PlacePath, RichDoc, RichEditor,
+    RuleTrigger, apply_block_rule, detect_block_rule,
 };
 use cpui::{CursorIcon, FontSystem, Key, Response, Ui};
 
@@ -208,6 +208,25 @@ pub(crate) fn handle_input(
         let editor = app.rich_editor.editor.as_ref()?;
         query::caret::hit_editable_pos(laid, &editor.doc, &engine, Point::new(x, y))
     };
+    // 智能标记下 HTML 块平时按渲染外观；点渲染态 HTML 块把光标落到块首，下一帧显现源码框。
+    let html_head_at = |app: &App, x: f32, y: f32| -> Option<DocPos> {
+        if !app.config.show_markup {
+            return None;
+        }
+        let editor = app.rich_editor.editor.as_ref()?;
+        let index = query::block_at(laid, Point::new(x, y))?;
+        let id = laid.blocks.get(index)?.id;
+        let block = editor.doc.find_block(id)?;
+        if !matches!(block.kind, BlockKind::HtmlBlock { .. }) {
+            return None;
+        }
+        let pos = DocPos {
+            block: id,
+            path: PlacePath::Text,
+            offset: 0,
+        };
+        query::caret::editable_pos(&editor.doc, &pos).then_some(pos)
+    };
     let mut changed = false;
     let mut redraw = false;
 
@@ -232,6 +251,13 @@ pub(crate) fn handle_input(
                         editor.select_caret(pos.clone());
                     }
                     app.rich_editor.dragging = Some(pos);
+                    app.rich_editor.preferred_x = None;
+                    app.rich_editor.follow = true;
+                } else if let Some(pos) = html_head_at(app, local_x, local_y) {
+                    if let Some(editor) = app.rich_editor.editor.as_mut() {
+                        editor.select_caret(pos);
+                    }
+                    app.rich_editor.dragging = None;
                     app.rich_editor.preferred_x = None;
                     app.rich_editor.follow = true;
                 } else {
