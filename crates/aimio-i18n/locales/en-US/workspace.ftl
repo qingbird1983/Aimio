@@ -56,7 +56,6 @@ home-welcome-title = Home
 home-welcome-hint = Welcome back. Start here.
 home-recent-title = Recent
 home-recent-empty = No recent documents yet
-library-overview-hint = Library stats, activity and recent items will be designed separately.
 
 ## Display format filter (Q-156).
 sidebar-library-formats-empty = No display formats selected · Open Settings
@@ -81,3 +80,9 @@ workspace-gallery-sort-desc = Descending
 workspace-gallery-folders-first = Folders first
 workspace-gallery-this-folder = This folder only
 workspace-gallery-follow-global = Follow global
+
+# Library roots view (Q-187)
+gallery-roots-empty = No workspaces yet. Add one via the + on the Library sidebar row.
+
+# Reveal in sidebar (Q-188)
+workspace-reveal-sidebar = Reveal in sidebar

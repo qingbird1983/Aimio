@@ -1,6 +1,6 @@
 # ADR-0010: 侧栏改为分组容器，自研树行替代 cpui tree
 
-- 状态: 生效
+- 状态: 生效（决策 3 的 `sync_to` 无条件沿用部分已被 [ADR-0018](ADR-0018-gated-sidebar-sync-and-library-roots.md) 修订，2026-12-22）
 - 日期: 2026-12-17
 - 关联: [Phase-8 合同](../plans/phase-8-sidebar-sections.md) ·
   [设计稿](../specs/phase-8/00-sidebar-sections.md) · [调研 17](../research/17-sidebar-sections-tree-eval.md) ·

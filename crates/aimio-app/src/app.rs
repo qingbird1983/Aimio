@@ -38,7 +38,7 @@ pub(crate) enum MainView {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ActiveSurface {
     Home,
-    LibraryOverview,
+    LibraryRoots,
     LibraryContent,
     Settings,
 }
@@ -215,8 +215,11 @@ pub(crate) struct App {
     pub(crate) main_view: MainView,
     /// 侧栏当前分组(主页 / 资料库;未实现分组后续扩展)。
     pub(crate) active_section: crate::workspace::section::SectionId,
-    pub(crate) library_overview: bool,
+    pub(crate) library_roots: bool,
     pub(crate) library_expanded: bool,
+    /// 菜单「定位到侧栏」的待处理请求(Q-188);树渲染帧内消费(展开祖先链 +
+    /// 选中 + 滚动到可见),消费即清空。
+    pub(crate) sidebar_reveal: Option<PathBuf>,
     /// 进设置页前的主视图,离开设置页时恢复(设置不破坏资料库内容状态)。
     pub(crate) settings_return: MainView,
     /// 设置页当前分区(导航;进设置页持久)。
@@ -252,6 +255,13 @@ pub(crate) struct App {
     /// 当前目录的卡片缓存与列表行缓存；键变时同步重建（审计 20·7 / Phase-16）。
     pub(crate) gallery_cards: GalleryCache<Card>,
     pub(crate) gallery_rows: GalleryCache<aimio_gallery::ListRow>,
+    /// 资料库根视图的工作区条目缓存（Q-187，已排序）；键 = (扫描代次, 语言, 排序)。
+    pub(crate) gallery_roots: Option<(
+        u64,
+        aimio_i18n::Locale,
+        aimio_gallery::SortSpec,
+        Vec<aimio_gallery::GalleryEntry>,
+    )>,
     /// 宫格滚动偏移(上一帧读取,用于只声明可见行)。
     pub(crate) gallery_scroll: f32,
     /// 目录访问记录待落盘时刻（审计 28·4：导航只改内存，帧首防抖落盘）。

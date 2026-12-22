@@ -1,5 +1,5 @@
 use super::*;
-use aimio_workspace::{RowKey, RowKind};
+use aimio_workspace::{Row, RowKey, RowKind};
 
 #[test]
 fn folder_icons_switch_to_open_when_expanded() {
@@ -9,7 +9,7 @@ fn folder_icons_switch_to_open_when_expanded() {
         selected_path: &selected,
         content_selected: false,
         home_selected: false,
-        library_overview_selected: false,
+        library_roots_selected: false,
         library_current: false,
         library_turn: 0.,
     };

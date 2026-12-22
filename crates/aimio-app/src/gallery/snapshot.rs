@@ -1,7 +1,7 @@
 //! 页面转场快照来源(转场骨架的场景实现;gallery-cards §7.1 / Q-146)。
 //!
 //! 转场骨架(`transition.rs`)只做「意图 → 快照 → 双位图合成 → 降级」;本文件向它提供
-//! 当前视图键、主区矩形与快照渲染函数。可离屏快照的轻表面:主页、资料库概览、宫格;
+//! 当前视图键、主区矩形与快照渲染函数。可离屏快照的轻表面:主页、资料库根视图、宫格;
 //! 文档正文渲染态重,不克隆进离屏 App(`capture` 返回 None,由骨架走新画面进场/实时淡入)。
 //!
 //! 快照实现采用「窄状态克隆」:cpui 的 `App: 'static` 约束不允许借用 App 做离屏渲染,
@@ -20,7 +20,6 @@ use crate::gallery::transition::{Dir, Target, ViewKey, ViewSource};
 #[derive(Clone)]
 pub(crate) enum SnapshotView {
     Home(Vec<crate::workspace::home::RecentItem>),
-    LibraryOverview,
     Gallery(Box<crate::gallery::data::SnapshotState>),
 }
 
@@ -28,7 +27,7 @@ pub(crate) enum SnapshotView {
 pub(crate) fn view_key(app: &App) -> ViewKey {
     match app.active_surface() {
         ActiveSurface::Home => ViewKey::new("home"),
-        ActiveSurface::LibraryOverview => ViewKey::new("library-overview"),
+        ActiveSurface::LibraryRoots => ViewKey::new("library-roots"),
         ActiveSurface::LibraryContent => match app.main_view {
             MainView::Gallery => match app.gallery_stack.last() {
                 Some(top) => ViewKey::new(format!("gallery:{}", top.display())),
@@ -47,7 +46,7 @@ pub(crate) fn view_key(app: &App) -> ViewKey {
 /// 当前视图能否离屏捕获(文档正文与设置页不捕获)。
 pub(crate) fn can_capture(app: &App) -> bool {
     match app.active_surface() {
-        ActiveSurface::Home | ActiveSurface::LibraryOverview => true,
+        ActiveSurface::Home | ActiveSurface::LibraryRoots => true,
         ActiveSurface::LibraryContent => app.main_view == MainView::Gallery,
         ActiveSurface::Settings => false,
     }
@@ -111,7 +110,25 @@ fn capture_state(
         ActiveSurface::Home => Some(SnapshotView::Home(crate::workspace::home::recent_items(
             app,
         ))),
-        ActiveSurface::LibraryOverview => Some(SnapshotView::LibraryOverview),
+        // 资料库根视图(Q-187):工作区卡片走宫格快照同一条管线(带前纸缩略)。
+        ActiveSurface::LibraryRoots => {
+            let cards = crate::gallery::data::roots_cards(app);
+            let body = (main_size.0 - crate::gallery::ROW_PAD * 2.).max(160.);
+            Some(SnapshotView::Gallery(Box::new(
+                crate::gallery::data::SnapshotState {
+                    cards,
+                    rows: Vec::new(),
+                    list: false,
+                    sort: crate::gallery::data::roots_sort(app),
+                    body,
+                    thumb,
+                    main_h: main_size.1,
+                    now,
+                    animate: !app.config.reduce_motion,
+                    scroll_off: 0.,
+                },
+            )))
+        }
         ActiveSurface::LibraryContent if app.main_view == MainView::Gallery => {
             Some(SnapshotView::Gallery(Box::new(
                 crate::gallery::data::snapshot_state(app, main_size, thumb, now),
@@ -241,9 +258,6 @@ impl cpui::App for SnapshotApp {
                     match state {
                         SnapshotView::Home(items) => {
                             crate::workspace::home::snapshot(&items, ui);
-                        }
-                        SnapshotView::LibraryOverview => {
-                            crate::workspace::library_overview::render(ui);
                         }
                         SnapshotView::Gallery(state) => {
                             crate::gallery::debug_log(&format!(

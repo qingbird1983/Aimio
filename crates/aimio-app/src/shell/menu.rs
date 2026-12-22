@@ -22,11 +22,27 @@ pub(crate) enum MenuTarget {
     Document(PathBuf),
 }
 
+/// 菜单从哪里打开(Q-188):决定「定位到侧栏」是否生成——侧栏行自己已在侧栏,
+/// 不显示该项;宫格卡片/列表行/顶栏菜单都显示。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MenuOrigin {
+    /// 侧栏树行右键。
+    SidebarRow,
+    /// 宫格卡片(右键与「⋯」)。
+    Gallery,
+    /// 列表行(右键与「⋯」;含资料库根视图工作区行)。
+    List,
+    /// 顶栏当前目录菜单。
+    TitleBar,
+}
+
 /// 菜单动作。导航类在 `menu_actions` 执行;碰磁盘的委托 `file_ops`。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum MenuAction {
     Rescan,
     Reveal(PathBuf),
+    /// 在侧栏中显示(Q-188):展开侧栏面板与资料库分组、展开祖先链、选中并滚动到目标。
+    RevealInSidebar(PathBuf),
     CopyPath(PathBuf),
     RemoveWorkspace(PathBuf),
     NewDocument(PathBuf),
@@ -70,11 +86,26 @@ fn item(action: MenuAction, label: &'static str, icon: IconName) -> MenuEntry {
 }
 
 /// 菜单项集合:三类目标三套,同一类型在侧栏与宫格完全一致(M6 接宫格入口)。
-pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState) -> Vec<MenuEntry> {
+/// 「定位到侧栏」(Q-188)只对非 `SidebarRow` 来源生成(ADR-0018)。
+pub(crate) fn menu_items(
+    target: &MenuTarget,
+    state: &MenuState,
+    origin: MenuOrigin,
+) -> Vec<MenuEntry> {
     let mut items = Vec::new();
     let divider = |items: &mut Vec<MenuEntry>| {
         if let Some(last) = items.last_mut() {
             last.divider_after = true;
+        }
+    };
+    // 「在侧栏中显示」(Q-188):紧跟资源管理器定位,同组。
+    let reveal_in_sidebar = |items: &mut Vec<MenuEntry>, path: &PathBuf| {
+        if origin != MenuOrigin::SidebarRow {
+            items.push(item(
+                MenuAction::RevealInSidebar(path.clone()),
+                "workspace-reveal-sidebar",
+                IconName::Locate,
+            ));
         }
     };
     match target {
@@ -103,6 +134,7 @@ pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState) -> Vec<MenuEntr
                 "workspace-reveal",
                 IconName::ExternalLink,
             ));
+            reveal_in_sidebar(&mut items, root);
             items.push(item(
                 MenuAction::CopyPath(root.clone()),
                 "workspace-copy-path",
@@ -150,6 +182,7 @@ pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState) -> Vec<MenuEntr
                 "workspace-reveal",
                 IconName::ExternalLink,
             ));
+            reveal_in_sidebar(&mut items, path);
             items.push(item(
                 MenuAction::CopyPath(path.clone()),
                 "workspace-copy-path",
@@ -189,6 +222,7 @@ pub(crate) fn menu_items(target: &MenuTarget, state: &MenuState) -> Vec<MenuEntr
                 "workspace-reveal",
                 IconName::ExternalLink,
             ));
+            reveal_in_sidebar(&mut items, path);
             items.push(item(
                 MenuAction::CopyPath(path.clone()),
                 "workspace-copy-path",

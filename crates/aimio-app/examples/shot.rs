@@ -5,7 +5,7 @@
 //!  --out tmp/shots/settings.png`
 //!
 //! 页面:`empty` / `document` / `preview` / `settings` / `settings/translation` 等分区 /
-//! `gallery` / `home` / `library-overview`。`--path` 对 document/preview 指定 Markdown 文件,
+//! `gallery` / `home` / `library-roots`。`--path` 对 document/preview 指定 Markdown 文件,
 //! 对 gallery 指定目录,对 home 可给最近打开样本文档;`--workspace` 给侧栏准备一个工作区
 //! (离屏下同步扫描)。
 //! 字体用机器字体集:中文可显示;自检只求观感对照,不求跨机器逐像素一致。

@@ -53,7 +53,6 @@ home-welcome-title = 主页
 home-welcome-hint = 欢迎回来。这里是你的阅读起点。
 home-recent-title = 最近打开
 home-recent-empty = 还没有最近打开的文档
-library-overview-hint = 资料库统计、活跃度与最近打开将在后续单独设计。
 
 ## Display format filter (Q-156).
 sidebar-library-formats-empty = 未选择显示格式 · 去设置勾选
@@ -78,3 +77,9 @@ workspace-gallery-sort-desc = 降序
 workspace-gallery-folders-first = 文件夹优先
 workspace-gallery-this-folder = 仅此文件夹
 workspace-gallery-follow-global = 跟随全局
+
+# 资料库根视图（Q-187）
+gallery-roots-empty = 资料库还没有工作区，点击侧栏「资料库」行尾 + 添加。
+
+# 定位到侧栏（Q-188）
+workspace-reveal-sidebar = 在侧栏中显示

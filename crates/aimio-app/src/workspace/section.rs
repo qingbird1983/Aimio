@@ -30,8 +30,8 @@ impl App {
         if self.active_section == SectionId::Home {
             return ActiveSurface::Home;
         }
-        if self.library_overview {
-            return ActiveSurface::LibraryOverview;
+        if self.library_roots {
+            return ActiveSurface::LibraryRoots;
         }
         ActiveSurface::LibraryContent
     }
@@ -42,17 +42,20 @@ impl App {
         self.rich_editor.blur();
     }
 
-    /// 切到资料库概览(点击资料库分组头):进入概览,不改展开状态,不动内容层状态。
-    pub(crate) fn enter_library_overview(&mut self) {
+    /// 切到资料库根视图(点击资料库分组头):右栏显示工作区文件夹卡片宫格/列表
+    /// (Q-187);不改展开状态,不动内容层状态。
+    pub(crate) fn enter_library_roots(&mut self) {
         self.active_section = SectionId::Library;
-        self.library_overview = true;
+        self.library_roots = true;
+        // 根视图与工作区宫格共用 gallery_scroll:进入/返回根视图时滚动复位。
+        self.gallery_scroll_reset = true;
         self.rich_editor.blur();
     }
 
     /// 进入资料库内容层(打开文档/宫格、点击资料库条目、主页最近打开)。
     pub(crate) fn enter_library_content(&mut self) {
         self.active_section = SectionId::Library;
-        self.library_overview = false;
+        self.library_roots = false;
     }
 
     /// 进设置页并记住原主视图(设置页覆盖主区,侧栏隐藏)。

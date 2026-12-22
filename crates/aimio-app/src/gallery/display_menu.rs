@@ -21,6 +21,38 @@ enum Choice {
 }
 
 /// 顶栏显示按钮：图标随当前视图（宫格 `Modules` / 列表 `List`），点开合并菜单。
+/// 顶栏显示按钮（根视图版，Q-187）：只有「视图」段（宫格/列表切换）；
+/// 根视图不接排序（设计稿 phase-8/01 §8 取舍），栈为空也无当前目录可用。
+pub(crate) fn roots_button(app: &mut App, ui: &mut Ui<'_>) {
+    let view = app.config.gallery.view;
+    let icon = match view {
+        GalleryView::Grid => IconName::Modules,
+        GalleryView::List => IconName::List,
+    };
+    let trigger =
+        crate::ui::components::toolbar_button(ui, icon, t!("workspace-gallery-display"), true);
+    let align = crate::ui::components::menu_align(ui, &trigger);
+    let chosen = menu_system::dropdown(ui, &mut app.menu, &trigger, align, |m| {
+        m.header(t!("workspace-gallery-section-view"));
+        m.item(
+            Item::new(t!("workspace-gallery-view-grid")).checked(view == GalleryView::Grid),
+            Choice::View(GalleryView::Grid),
+        );
+        m.item(
+            Item::new(t!("workspace-gallery-view-list")).checked(view == GalleryView::List),
+            Choice::View(GalleryView::List),
+        );
+    });
+    // 重复点当前视图不写盘（与 `apply` 的 View 分支同口径）。
+    if let Some(Choice::View(view)) = chosen
+        && app.config.gallery.view != view
+    {
+        app.config.gallery.view = view;
+        app.gallery_scroll_reset = true;
+        crate::settings::config_store::save_config(app);
+    }
+}
+
 pub(crate) fn button(app: &mut App, ui: &mut Ui<'_>) {
     let Some(dir) = app.gallery_stack.last().cloned() else {
         return;

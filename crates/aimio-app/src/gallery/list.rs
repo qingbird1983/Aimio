@@ -48,6 +48,95 @@ pub(super) fn columns(width: f32) -> Columns {
     }
 }
 
+/// 资料库根视图列表形态（Q-187）：工作区行（名称升序；排序首版不接，无表头）。
+/// 点击 = `gallery::open` 进入该工作区宫格；行菜单 = 工作区（Workspace）菜单。
+pub(crate) fn render_roots(app: &mut App, ui: &mut Ui<'_>) {
+    ui.column().w_fill().h_fill().children(|ui| {
+        let rows = crate::gallery::data::roots_rows(app);
+        let reset_scroll = std::mem::take(&mut app.gallery_scroll_reset);
+        if rows.is_empty() {
+            crate::gallery::render_roots_empty(app, ui);
+            app.gallery_scroll = 0.;
+            return;
+        }
+        let window = ui.window_size();
+        let rail = if app.sidebar_visible(window.0) {
+            app.sidebar_width
+        } else {
+            0.
+        };
+        let width = (window.0 - rail).max(160.);
+        let cols = columns(width);
+        let locale = aimio_i18n::locale();
+        let current_year = current_year();
+        let dir_count = app.dir_count();
+        let mut open: Option<PathBuf> = None;
+        let mut pressed: Option<(f32, f32)> = None;
+        let mut actions: Vec<MenuAction> = Vec::new();
+        let offset = if reset_scroll { 0. } else { app.gallery_scroll };
+        let viewport_h = (window.1 - crate::shell::title_bar::BAR_HEIGHT).max(1.);
+        let first = (offset.max(0.) / ROW_HEIGHT).floor() as usize;
+        let visible = (viewport_h / ROW_HEIGHT).ceil() as usize + 1;
+        let start = first.saturating_sub(2);
+        let end = (first + visible + 2).min(rows.len());
+        let config = &app.config;
+        let menus = &mut app.menu;
+        let (_, scroll_area) = ui.scroll().w_fill().h_fill().children_with_response(|ui| {
+            ui.column()
+                .w(width)
+                .h((rows.len() as f32 * ROW_HEIGHT).max(1.))
+                .children(|ui| {
+                    for (index, row) in rows.iter().enumerate().take(end).skip(start) {
+                        let outcome = row_view(
+                            ui,
+                            row,
+                            index,
+                            width,
+                            &cols,
+                            locale,
+                            current_year,
+                            config,
+                            menus,
+                            dir_count,
+                            true,
+                            &mut actions,
+                        );
+                        if outcome.open.is_some() {
+                            open = outcome.open.map(|(_, path)| path);
+                        }
+                        if outcome.press.is_some() {
+                            pressed = outcome.press;
+                        }
+                    }
+                });
+        });
+        if reset_scroll {
+            ui.set_scroll_offset(&scroll_area, 0.);
+            app.gallery_scroll = 0.;
+        } else {
+            app.gallery_scroll = ui.scroll_offset(&scroll_area);
+        }
+        if let Some(anchor) = pressed {
+            // 按下即登记转场意图（与宫格卡片同口径）。
+            let view_key = crate::gallery::snapshot::view_key(app);
+            crate::gallery::transition::press(
+                app,
+                view_key,
+                crate::gallery::transition::Dir::Enter,
+                anchor,
+                crate::gallery::transition::Target::Live,
+            );
+        }
+        if let Some(path) = open {
+            // 工作区行点击 = 进入该工作区宫格（open 做栈构造/访问记录/树联动/转场）。
+            crate::gallery::open(app, path);
+        }
+        for action in actions {
+            app.menu_action(action, ui);
+        }
+    });
+}
+
 /// 列表视图渲染入口（`gallery::render` 在列表模式下分发到这里）。
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     ui.column().w_fill().h_fill().children(|ui| {
@@ -113,6 +202,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             config,
                             menus,
                             dir_count,
+                            false,
                             &mut actions,
                         );
                         if outcome.open.is_some() {
@@ -298,7 +388,7 @@ struct RowOutcome {
 }
 
 /// 一行：命中层 canvas（aria ListItem）+ 被动内容层；点击打开/进入、右键与「⋯」菜单
-/// 与卡片共用同一份菜单实现。
+/// 与卡片共用同一份菜单实现。`workspace_root`（根视图工作区行）时菜单用 Workspace 目标。
 #[allow(clippy::too_many_arguments)]
 fn row_view(
     ui: &mut Ui<'_>,
@@ -311,6 +401,7 @@ fn row_view(
     config: &Config,
     menus: &mut crate::ui::menu_system::MenuSystem,
     dir_count: usize,
+    workspace_root: bool,
     actions: &mut Vec<MenuAction>,
 ) -> RowOutcome {
     let theme = ui.theme();
@@ -370,7 +461,9 @@ fn row_view(
         });
     crate::ui::components::hover_commit(ui, &key, hit.hovered());
 
-    let target = if row.dir {
+    let target = if workspace_root {
+        MenuTarget::Workspace(row.path.clone())
+    } else if row.dir {
         MenuTarget::Folder(row.path.clone())
     } else {
         MenuTarget::Document(row.path.clone())
@@ -387,6 +480,7 @@ fn row_view(
         &hit,
         menus,
         actions,
+        crate::shell::menu::MenuOrigin::List,
     );
     let open = if hit.clicked() && !more_clicked {
         Some((row.dir, row.path.clone()))

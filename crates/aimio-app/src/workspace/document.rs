@@ -175,23 +175,29 @@ impl App {
         self.units_generation += 1;
         self.reparse_units();
 
-        // 侧栏:切到文档所在工作区、高亮该文件并展开父链(文件树 reveal)。
-        self.sidebar_selected = Some(path.clone());
-        if let Some(root) = self
+        // 当前文档所属工作区切换(文档链路的一部分,不受侧栏联动分档影响)。
+        let workspace_root = self
             .workspaces
             .iter()
             .filter(|root| path.starts_with(root))
             .max_by_key(|root| root.components().count())
-            .cloned()
-        {
-            self.active_workspace = Some(root.clone());
-            let mut ancestor = path.parent();
-            while let Some(dir) = ancestor {
-                self.expanded.insert(dir.to_path_buf());
-                if dir == root {
-                    break;
+            .cloned();
+        if let Some(root) = workspace_root.clone() {
+            self.active_workspace = Some(root);
+        }
+        // 侧栏联动分档(ADR-0018):资料库分组展开时才高亮该文件并展开父链(文件树
+        // reveal);收起时打开文档不惊动侧栏,用户手动展开或菜单定位后恢复联动。
+        if self.library_expanded {
+            self.sidebar_selected = Some(path.clone());
+            if let Some(root) = workspace_root {
+                let mut ancestor = path.parent();
+                while let Some(dir) = ancestor {
+                    self.expanded.insert(dir.to_path_buf());
+                    if dir == root {
+                        break;
+                    }
+                    ancestor = dir.parent();
                 }
-                ancestor = dir.parent();
             }
         }
         self.remember_document(&path);

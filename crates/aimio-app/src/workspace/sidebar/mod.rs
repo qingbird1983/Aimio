@@ -20,6 +20,11 @@ pub(crate) mod model;
 pub(crate) mod paint;
 pub(crate) mod tree;
 
+#[cfg(test)]
+mod gate_tests;
+#[cfg(test)]
+mod reveal_tests;
+
 /// 侧栏宽度范围：值来自配置层（同一真源），这里只转成界面用的 f32。
 pub(crate) const SIDEBAR_WIDTH_MIN: f32 = aimio_config::SIDEBAR_WIDTH_MIN as f32;
 pub(crate) const SIDEBAR_WIDTH_MAX: f32 = aimio_config::SIDEBAR_WIDTH_MAX as f32;
@@ -156,34 +161,45 @@ fn render_header(ui: &mut cpui::Ui<'_>) {
         .children(|_| {});
 }
 
-/// 宫格目录变化后让树跟随:展开到当前目录并高亮它,本工作区内其余展开项收起
-/// (面包屑回退逐级收叠);其他工作区的展开状态不受影响。
-pub(crate) fn sync_to(app: &mut App, dir: &Path) {
+/// 路径 → (工作区根,「目标自身 + 祖先链到根」;`chain[0]` = 归一化目标路径)。
+/// 树展开与选中公用的链构造:`sync_to`(联动)与菜单「定位到侧栏」(Q-188)共用。
+pub(crate) fn chain_to_root(app: &App, path: &Path) -> Option<(PathBuf, Vec<PathBuf>)> {
     // 宫格栈存 canonicalize 过的路径;树与工作区用去掉 `\\?\` 前缀的普通绝对路径。
-    let dir = crate::workspace::absolute(dir);
-    let Some(root) = app
+    let path = crate::workspace::absolute(path);
+    let root = app
         .workspaces
         .iter()
-        .filter(|root| dir.starts_with(root))
+        .filter(|root| path.starts_with(root))
         .max_by_key(|root| root.as_os_str().len())
-        .cloned()
-    else {
-        return;
-    };
-    // 当前路径:工作区根 → 当前目录。
-    let mut path = vec![dir.clone()];
-    let mut current = dir.parent();
+        .cloned()?;
+    let mut chain = vec![path.clone()];
+    let mut current = path.parent();
     while let Some(at) = current {
-        path.push(at.to_path_buf());
+        chain.push(at.to_path_buf());
         if at == root.as_path() {
             break;
         }
         current = at.parent();
     }
+    Some((root, chain))
+}
+
+/// 宫格目录变化后让树跟随:展开到当前目录并高亮它,本工作区内其余展开项收起
+/// (面包屑回退逐级收叠);其他工作区的展开状态不受影响。
+///
+/// 联动分档(ADR-0018):资料库分组收起时右栏导航不联动侧栏——不展开、不收起、
+/// 不改选中;分组展开(用户主动点开或菜单定位)时保持原同步规则。
+pub(crate) fn sync_to(app: &mut App, dir: &Path) {
+    if !app.library_expanded {
+        return;
+    }
+    let Some((root, path)) = chain_to_root(app, dir) else {
+        return;
+    };
     app.expanded
         .retain(|open| !open.starts_with(&root) || path.contains(open));
+    app.sidebar_selected = Some(path[0].clone());
     app.expanded.extend(path);
-    app.sidebar_selected = Some(dir);
 }
 
 /// 底部:设置入口(与设置页左导航行同一标准:左缘 14、图标槽 15、间隔 8;底部留 12)。
@@ -210,6 +226,41 @@ pub(crate) fn clamp_width(width: f32) -> f32 {
 mod tests {
     use super::*;
     use crate::app::App;
+
+    #[test]
+    fn sync_to_is_gated_by_library_expanded() {
+        // 联动分档(ADR-0018):分组收起时 sync_to 是无操作;展开时恢复完整同步
+        // (展开祖先链 + 手风琴收起本工作区其余展开项 + 选中)。
+        let root = std::path::PathBuf::from("E:\\ws").join("lib");
+        let sub = root.join("sub");
+        let other = root.join("other");
+        let mut app = App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        app.workspaces = vec![root.clone()];
+        app.library_expanded = false;
+        sync_to(&mut app, &sub);
+        assert!(
+            app.expanded.is_empty(),
+            "collapsed group: sync_to is a no-op"
+        );
+        assert!(
+            app.sidebar_selected.is_none(),
+            "collapsed group: sync_to must not select"
+        );
+
+        app.library_expanded = true;
+        app.expanded.insert(other.clone());
+        sync_to(&mut app, &sub);
+        assert!(app.expanded.contains(&sub) && app.expanded.contains(&root));
+        assert!(!app.expanded.contains(&other), "accordion fold stays");
+        assert_eq!(app.sidebar_selected.as_deref(), Some(sub.as_path()));
+    }
 
     #[test]
     fn removing_workspace_drops_inflight_scan_and_filters_stale_result() {

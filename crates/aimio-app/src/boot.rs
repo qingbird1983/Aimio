@@ -274,7 +274,7 @@ fn apply_startup_policy(app: &mut App) {
     use aimio_config::Startup;
     match app.config.startup {
         Startup::Home => {}
-        Startup::Library => app.enter_library_overview(),
+        Startup::Library => app.enter_library_roots(),
     }
 }
 
@@ -289,7 +289,7 @@ pub(crate) fn normalize_and_save(app: &mut App) {
 
 /// 离屏自检(`examples/shot.rs`)用的 App:默认配置 + mock provider,不读不写真实配置。
 /// `page`:`empty` / `fresh` / `fresh-library` / `document` / `preview` / `settings[.分区]` /
-/// `gallery` / `home` / `library-overview` / `editor`（纯源码布局）;`path` 对 document/preview/editor 是文档、对 gallery 是目录、
+/// `gallery` / `home` / `library-roots` / `editor`（纯源码布局）;`path` 对 document/preview/editor 是文档、对 gallery 是目录、
 /// 对 home 可给最近打开样本文档。`workspace` 给侧栏准备一个工作区(离屏下同步扫描,不走后台线程;
 /// `fresh` / `fresh-library` 不展开树,分别模拟启动时打开主页 / 资料库的折叠态)。`dark` 同时决定
 /// cpui 主题与文档色板。
@@ -534,7 +534,7 @@ pub(crate) fn offscreen(
             }
             app.enter_home();
         }
-        "library-overview" => app.enter_library_overview(),
+        "library-roots" => app.enter_library_roots(),
         _ => {}
     }
     app

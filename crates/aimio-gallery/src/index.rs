@@ -56,28 +56,42 @@ impl From<&Entry> for GalleryEntry {
 fn entry_with_front(entry: &Entry, sort: SortSpec, recent: RecentLookup<'_>) -> GalleryEntry {
     let mut item = GalleryEntry::base(entry, recent);
     if matches!(entry.kind, Kind::Directory) {
-        let mut best: Option<GalleryEntry> = None;
-        let mut layers: usize = 0;
-        for child in &entry.children {
-            let candidate = GalleryEntry::base(child, recent);
-            if !matches!(candidate.kind, Kind::File) {
-                continue;
-            }
-            layers += 1;
-            let better = best.as_ref().is_none_or(|current| {
-                crate::sort::compare_two(&candidate, current, sort) == Ordering::Less
-            });
-            if better {
-                best = Some(candidate);
-            }
-        }
-        item.front = best.map(|child| FolderDoc {
-            path: child.path.clone(),
-            title: markdown_stem(&child.name).to_owned(),
-        });
-        item.layers = layers.min(3) as u8;
+        let (front, layers) = front_paper(&entry.children, sort, recent);
+        item.front = front;
+        item.layers = layers;
     }
     item
+}
+
+/// 一组直接子项的前纸与纸叠层数（Q-187 工作区卡与目录卡同一算法）：
+/// 前纸 = 当前排序下最小的直接 `.md`；层数 = 直接 `.md` 数（≤3，一份/两份/三份以上）。
+pub(crate) fn front_paper(
+    children: &[Entry],
+    sort: SortSpec,
+    recent: RecentLookup<'_>,
+) -> (Option<FolderDoc>, u8) {
+    let mut best: Option<GalleryEntry> = None;
+    let mut layers: usize = 0;
+    for child in children {
+        let candidate = GalleryEntry::base(child, recent);
+        if !matches!(candidate.kind, Kind::File) {
+            continue;
+        }
+        layers += 1;
+        let better = best.as_ref().is_none_or(|current| {
+            crate::sort::compare_two(&candidate, current, sort) == Ordering::Less
+        });
+        if better {
+            best = Some(candidate);
+        }
+    }
+    (
+        best.map(|child| FolderDoc {
+            path: child.path.clone(),
+            title: markdown_stem(&child.name).to_owned(),
+        }),
+        layers.min(3) as u8,
+    )
 }
 
 /// 文件夹卡前纸。

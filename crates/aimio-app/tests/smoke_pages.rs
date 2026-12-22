@@ -13,10 +13,7 @@ fn every_offscreen_page_renders_light_and_dark() {
             let workspace = Some(fixture.root.clone());
             let path = if *page == "gallery" || page.starts_with("gallery+") {
                 Some(fixture.root.clone())
-            } else if page.starts_with("settings")
-                || *page == "empty"
-                || *page == "library-overview"
-            {
+            } else if page.starts_with("settings") || *page == "empty" || *page == "library-roots" {
                 None
             } else {
                 Some(doc.clone())

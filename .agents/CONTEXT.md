@@ -2,48 +2,60 @@
 
 > 模板文件。每个会话末尾**重写**（不追加式累积），保持 ≤150 行，规则见 `.agents/README.md`。
 
-- 更新：2026-12-22 · 会话主题：**Q-185 审计 28 修复所有者验收通过 + 重建安装版** · 分支 `main`
+- 更新：2026-12-23 · 会话主题：**Q-186~Q-188 资料库根视图 + 联动分档 + 定位到侧栏（已实现待验收）** · 分支 `main`
 
 ## 当前状态（以 roadmap 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送、未打 tag。
-- **Q-185 已验收关闭**：roadmap §1.1 已移入「已完成 / 已验收」表，backlog §3.1「修复审计 28」行
-  已移出；CHANGELOG Q-185 条目标题改为「所有者验收通过」并补验收/安装版句。
-- 安装版已按授权重建（0.1.0 未升）：`cargo build --release -p aimio --locked` →
-  `ISCC.exe installer\aimio-md.iss` → `dist\aimio-md-0.1.0-setup.exe`（大小见 CHANGELOG）。
-- 上一轮修复要点不再复述：明细见 CHANGELOG「审计 28 修复批次」条目与
-  [research/28 实施注记](../docs/design/research/28-ponytail-audit-2026-12-22.md)。
+- **Q-186~Q-188 已实现，待所有者实机验收**（roadmap §1.1 三行「已实现待验收」）：
+  - Q-186 联动分档：`sync_to` 与打开文档联动以 `library_expanded` 为前置（收起不联动、展开保持现状）。
+  - Q-187 资料库根视图：点「资料库」分组右栏 = 工作区文件夹卡片宫格/列表（完整复用文件夹卡视觉与
+    Phase-7 缩略、全局排序、真实时间列），面包屑「资料库」段回根视图；`LibraryOverview`→`LibraryRoots`，
+    占位页退役，`shot` 页更名 `library-roots`。
+  - Q-188 定位到侧栏：宫格/列表/顶栏菜单「在侧栏中显示」（`MenuOrigin` 区分来源）；开面板 + 展开分组 +
+    手风琴聚焦（展开到目标层、目标以下不展开）+ 选中 + 滚动；右栏不跳转。
+- 治理文档：ADR-0018 新增（ADR-0010 决策 3 部分修订）、设计稿 `specs/phase-8/01`、合同 A3/A5/W5、
+  `pages.md` 根视图行。
+- 所有者返工记录（已消化）：初版「卡片无前纸/列表无时间/固定名称序/定位只展开不收起」被否决，
+  返工为完整复用现有管线（`workspace_entries` 唯一新增后端入口 → `card_data`/`list_rows` 派生）；
+  定位口径最终 = 手风琴聚焦（sync_to 同语义），目标以下不展开。
 
 ## 下一步（按优先级，注明阻塞项）
 
-1. 无阻塞项。backlog 候选见 roadmap §3：Phase-8 剩余（布局精修/键盘无障碍/展开动画/50k 实测/
-   阶段报告，待所有者安排）、表格/瀑布流视图、roundtrip 长尾、`thumbnail_image_area…` 偶发失败、
-   代码卫生剩余批次（`scene/build.rs` ~500、`blocks_table.rs` ~460 等长函数按「一个函数一提」
-   分批 + 宫格快照滚动偏移同批评估）。
-2. 图片类编辑另开版：等所有者单独要求再立项。
-3. 收尾门禁顺序执行：fmt → clippy → 全量测试 → check-size → check-secrets → selfcheck。
-4. 开工先清点债务（backlog + 上轮移交），按双轨判定在看板建 Q 行或认领 Phase 工作单元。
+1. **所有者实机验收 Q-186~Q-188**（无阻塞）：根视图（卡片前纸/纸叠/计数/排序/列表时间列）、
+   分档联动（收起不动、展开跟随）、定位（面板/分组自动开、聚焦滚动、右栏不跳）。
+2. 验收合格 → 主动构建安装版（`cargo build --release -p aimio --locked` → ISCC，0.1.0 不升）。
+3. backlog 候选不变：Phase-8 剩余（布局精修/键盘无障碍/展开动画/50k 实测/阶段报告）、表格/瀑布流、
+   roundtrip 长尾、`thumbnail_image_area…` 偶发失败、代码卫生长函数拆分。
+4. 开工先清点债务（backlog + 上轮移交），按双轨判定在看板建 Q 行。
 
 ## 已确认口径（红线，不重议）
 
+- **ADR-0018**：右栏→侧栏联动按 `library_expanded` 分档；定位 = 显式菜单手风琴聚焦（展开到目标层、
+  目标以下不展开，高亮只落目标行）；资料库根视图 = 工作区文件夹卡片（完整文件夹卡视觉），装配归
+  `aimio-gallery`。
+- **根视图口径**：只显示工作区文件夹卡片、无单文档卡片；卡片/列表/排序/时间/缩略全部原管线复用，
+  禁止另造一套（所有者明确批评过自造装配）。
 - **ADR-0016**：UI 层零纯逻辑；纯逻辑归各后端 crate 公开入口，`aimio-app` 只留 UI/适配/编排。
 - **ADR-0017**：编辑页显示层统一走基座 `typeset`/`scene`/`md_base::{paint_ops,paint_media}`。
-- **Phase-16 口径**：列表与宫格共用数据/点击/菜单/转场；排序与作用域同时生效；「最近访问」=
-  应用内打开记录；每文件夹覆盖完整排序规则；视图模式全局记忆。
-- **审计 28 补充口径**：recent/folder_accessed 变更必须失效宫格/行缓存（键不含 recent）；
-  导航配置写盘一律走防抖（`gallery_access_dirty_at`，退出路径 save_config 兜底）；列表快照与
-  实时行共用 `list::row_content`；子菜单父行键盘激活与普通项同口径；Esc 先收子菜单。
-- 编辑事务只能产出 Markdown 可表达结构（P-053）；模式切换滚动按内容锚点（P-054）；
-  P-058 回焦滚动纪律照旧。
+- **Phase-16 口径**：列表与宫格共用数据/点击/菜单/转场；排序与作用域同时生效；视图模式全局记忆。
+- **审计 28 补充口径**：recent/folder_accessed 变更必须失效宫格/行缓存（根视图缓存同口径，键含
+  recent 失效走 `invalidate_recent_cache`）；导航配置写盘一律走防抖。
+- 编辑事务只能产出 Markdown 可表达结构（P-053）；模式切换滚动按内容锚点（P-054）；P-058 回焦滚动
+  纪律照旧。
 - 不改 `third_party/cpui`、不加新依赖、不升版本号、不推送；Winc(GPL) 只读不抄；文档中文、代码与
   commit message 英文。密钥与个人路径不入仓库（唯一例外 `local/`）。
 - 看板强制限制：严禁路线图总览记流水账（roadmap 顶部规则第 6 条）。
 
 ## 关键证据 / 注意
 
-- 本轮纯验收收尾：文档移行（roadmap / CHANGELOG）+ 安装版重建，未改代码；门禁沿用上轮全绿记录
-  （fmt / clippy `-D warnings` / 全量测试 975 通过 / check-size / check-secrets）。
-- 上一轮已确认口径全部保留：代码卫生剩余批次（长函数拆分 + 宫格快照滚动偏移需 `render_grid`
-  支持负偏移原语，同批评估）登记在 backlog §3.1，未新增债务。
-- 单文件 600 上限现状：gallery/mod.rs 444、app.rs 448、sequence.rs 316+parts 327、
-  breadcrumb.rs ~180；全仓 check-size 绿。
+- 门禁全绿：fmt / clippy `-D warnings` / 全仓测试 86 target 全绿 / check-size / check-secrets；
+  tree.rs 绘制层拆出 paint.rs（624→345 行，check-size 单文件上限回归）。
+- shot 自查：根视图亮色（`tmp/shots/roots-front.png`）前纸缩略/纸叠/计数/顶栏显示菜单正常。
+- 新增测试：`sync_to_is_gated_by_library_expanded`、`sidebar::gate_tests`（2）、`sidebar::reveal_tests`（3）、
+  `gallery::roots_tests`（4）、`workspace_entries_carry_front_paper_layers_times_and_sort`；
+  `layout.rs` 四处占位页断言改根视图口径。
+- `list_tests.rs` 现有联动测试依赖 offscreen 启动即分组展开（`add_workspace` 置 `library_expanded=true`），
+  无需 fixture 调整；折叠态对应 `fresh`/`fresh-library` 页。
+- 工作区卡计数/排序复用既有缓存失效链：`invalidate_recent_cache` 一并清 `gallery_roots`。
+- 上一轮已确认口径全部保留；未新增依赖；`third_party/cpui` 未动。

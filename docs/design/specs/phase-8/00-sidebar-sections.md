@@ -1,12 +1,12 @@
 # Phase-8 设计稿：侧栏分区与右栏强绑定（含自研侧栏树）
 
 - 状态：实施中 · **功能方向已通过**（2026-12-17 所有者实机确认方向与功能通过；布局/UI 精修待所有者后续另行安排；只读模式与导出限制延后至知识库阶段不生效）
-- 日期：2026-12-16（2026-12-17 实施修订）
-- 关联：[Phase-8 合同](../../plans/phase-8-sidebar-sections.md) · [调研 17](../../research/17-sidebar-sections-tree-eval.md) ·
+- 日期：2026-12-16（2026-12-17 实施修订；2026-12-22 资料库根视图与联动分档修订，详见 [设计稿 01](01-library-roots-and-reveal.md)）
+- 关联：[Phase-8 合同](../../plans/phase-8-sidebar-sections.md) · [设计稿 01](01-library-roots-and-reveal.md) · [调研 17](../../research/17-sidebar-sections-tree-eval.md) ·
   [pages.md](../../ui/pages.md) · [typography](../../ui/typography.md) · [icon-system](../../ui/icon-system.md) ·
   [layout-standards](../../ui/layout-standards.md) · [architecture/02](../../../architecture/02-app-modules.md)
 - 何时读：改侧栏分区/行绘制/命中/键控、改顶栏或菜单入口、加新分区 surface 之前
-- 关联 ADR：[ADR-0010](../../adr/ADR-0010-sidebar-sections-and-custom-tree.md)（分组↔右栏强绑定 + 自研树行）
+- 关联 ADR：[ADR-0010](../../adr/ADR-0010-sidebar-sections-and-custom-tree.md)（分组↔右栏强绑定 + 自研树行；决策 3 部分被 [ADR-0018](../../adr/ADR-0018-gated-sidebar-sync-and-library-roots.md) 修订）
 
 > **2026-12-17 实施口径（所有者确认）**：只读模式与导出译文限制**暂不生效**，权限能力集/门禁延后到
 > 知识库阶段一起做；主页按简单版实现（欢迎区 + 最近打开），收藏后续细调时再定；本轮首要落地侧栏分组、
@@ -54,7 +54,7 @@
 | SectionId | 标题/图标 | 权限 | 侧栏形态 | 首页/概览 surface | 内容 surface | 本轮状态 |
 |---|---|---|---|---|---|---|
 | `Home` | 主页 / Home；`IconName::Home` | `None`（无任何权限） | `Leaf`（叶目的地，无 chevron） | `Home`：欢迎区 + 最近打开列表（简单版） | 无 | 简单版，L2（收藏待确认） |
-| `Library` | 资料库 / Library；`IconName::Folder`（或库图标） | `ReadOnly`（只读，无写作权） | `WorkspaceList`（可展开：一级文件夹 = 一个资料库 → 其扫描树） | `LibraryOverview`：统计/活跃度/最近打开占位 | 现有空态 / 宫格 / 文档（**只读模式**） | 概览 L1 占位；内容 L2 |
+| `Library` | 资料库 / Library；`IconName::Folder`（或库图标） | `ReadOnly`（只读，无写作权） | `WorkspaceList`（可展开：一级文件夹 = 一个资料库 → 其扫描树） | `LibraryRoots`：资料库根视图 = 工作区文件夹卡片宫格/列表（2026-12-22 修订，原概览占位退役） | 现有空态 / 宫格 / 文档（**只读模式**） | 根视图 L2；内容 L2 |
 
 - 未来分组（仅方向，不实现也不出现在侧栏）：`KnowledgeBase(知识库，读写全部权限)`、`MyProjects(我的项目)`、
   `OtherRepos(其它仓库)`（两类仓库权限待定，基本与 Git 相关）及用户自定义分组；各自有专属首页/内容
@@ -80,10 +80,10 @@ pub(crate) struct Capabilities {
     pub write: bool,  // 内容写：编辑保存原文、新建/重命名/移动/删除/副本、导出写库、预览任务勾选等
 }
 
-/// 右栏当前内容：概览（分区头选中）或分区内容（分区内条目选中）。
+/// 右栏当前内容：分区首页（分区头选中）或分区内容（分区内条目选中）。
 pub(crate) enum Surface {
     Home,             // 欢迎区 + 最近打开（简单版）
-    LibraryOverview,  // 资料库概览占位
+    LibraryRoots,     // 资料库根视图：工作区文件夹卡片宫格/列表（2026-12-22 修订，原 LibraryOverview 占位退役）
     LibraryContent(LibraryContent), // Empty / Gallery / Document（现有状态）
 }
 
@@ -103,9 +103,9 @@ pub(crate) enum Route { Section, Settings } // 设置页仍为全页覆盖层
 
 | 状态 | 归属 | 切换分区的行为 |
 |---|---|---|
-| 文档（`document*` / `editor` / `translation*` 等）、`gallery_stack`、`library_view` | 资料库内容层 | 切到主页或资料库概览**不清空**；从工作区/目录/文件（含主页最近打开）重新进入时恢复已有状态与未保存编辑 |
+| 文档（`document*` / `editor` / `translation*` 等）、`gallery_stack`、`library_view` | 资料库内容层 | 切到主页或资料库根视图**不清空**；从工作区/目录/文件（含主页最近打开）重新进入时恢复已有状态与未保存编辑 |
 | 主页欢迎/最近列表 | 无独立状态（只读 `config.recent` 与现有配置） | 每次显示一致；最近列表随 `config.recent` 更新 |
-| 侧栏资料库条目/目录展开 `expanded`、`active_workspace`、`sidebar_selected` | 侧栏（资料库分区内） | 切分区保留；主页/资料库概览时树展开可保持 |
+| 侧栏资料库条目/目录展开 `expanded`、`active_workspace`、`sidebar_selected` | 侧栏（资料库分区内） | 切分区保留；主页/资料库根视图时树展开可保持；右栏导航对它的联动按 `library_expanded` 分档（§2.3.4、[ADR-0018](../../adr/ADR-0018-gated-sidebar-sync-and-library-roots.md)） |
 | 分区折叠 `sidebar_sections_open` | 侧栏 | 仅影响分区子项可见性，不改 `active_section` 与右栏 |
 | 设置页 `route = Settings`、`settings_section` | 全局覆盖层 | 退出回到进入前的表面 |
 | 配置文件 | 不升版（仍 v7） | 不持久化 `active_section`、surface、分区折叠；重启按 §2.4 恢复 |
@@ -115,30 +115,37 @@ pub(crate) enum Route { Section, Settings } // 设置页仍为全页覆盖层
 1. **点击主页行**（叶）：`active_section = Home`，右栏显示主页简单页（§6.1）；资料库内容状态保持不动。
    主页右栏的「最近打开」（及确认后的收藏）条目点击 = 打开该文档：切回 `active_section = Library` 的
    文档内容层并走现有打开链路（未保存确认、解析、树 `sync_to` 展开高亮）与现有转场口径。
-2. **点击资料库分区头**（非箭头区域）：`active_section = Library`，右栏切到**资料库概览占位**；若资料库
-   折叠则同时展开。再次点击分区头仍停在资料库概览（不折叠、不切回上次内容）；折叠只走箭头。
+2. **点击资料库分区头**（非箭头区域）：未选中资料库时第一次点击 = `active_section = Library`，右栏切到
+   **资料库根视图**（工作区文件夹卡片宫格/列表；不展开树，pages.md 2026-12-17 口径）；已在资料库分组时
+   再点 = 仅切换分组展开/折叠，右栏不动（2026-12-22 与 pages.md 对齐，取代原「再次点击仍停概览不折叠」
+   与「折叠则同时展开」口径）。
 3. **点击分区箭头**：只切换展开/折叠；不改 `active_section`、不换右栏（主页无箭头）。
 4. **点资料库内的条目**（资料库条目 = 一级文件夹 / 目录 / 文件）：若当前不在资料库内容层（在主页或
-   资料库概览），先切到 `active_section = Library` 的对应内容层；之后执行既有 `sidebar_tree::activate`
+   资料库根视图），先切到 `active_section = Library` 的对应内容层；之后执行既有 `sidebar_tree::activate`
    语义（一级文件夹：设当前工作区 + 进根宫格 + 展开并手风琴收起其它一级文件夹；目录：进宫格；文件：打开
    文档）；**当前右栏已是该目录的宫格/列表时，点该目录行只切换侧栏展开/折叠，不重开右栏、不重置滚动、
-   不触发转场（2026-12-22 所有者修订）**；既有右键菜单与 `sync_to` 同步规则不变。侧栏不新增「资料库」
+   不触发转场（2026-12-22 所有者修订）**；既有右键菜单不变；右栏→侧栏的 `sync_to` 同步按资料库分组
+   展开状态**分档**：分组收起时不联动（不展开/不收起/不改选中），分组展开时保持原同步规则（含手风琴
+   收起与面包屑逐级收叠）——[ADR-0018](../../adr/ADR-0018-gated-sidebar-sync-and-library-roots.md)、
+   [设计稿 01 §4](01-library-roots-and-reveal.md)。侧栏不新增「资料库」
    子标签，一级文件夹行直接显示文件夹名（即资料库名）。
 5. **资料库为空**：展开显示空态行（无工作区提示 + 添加入口）；启动空态仍显示资料库内容层的现有空白页，
    不自动跳概览、不跳主页。
 6. **切换 surface 走转场（2026-12-17 所有者修订，由 Q-146 取代原「直接切换」）**：资料库内容层内部
    （宫格 ↔ 文档）保留现有转场；概览 ↔ 内容 ↔ 主页与侧栏点击、面包屑回退统一加转场，详见
    [Q-146 方案](../plans/q-146-page-transitions.md)。
-7. **当前选中底色唯一**：同一时刻侧栏最多一行使用选中底色——主页激活时为「主页」行；资料库概览时为
+7. **当前选中底色唯一**：同一时刻侧栏最多一行使用选中底色——主页激活时为「主页」行；资料库根视图时为
    「资料库」头；资料库内容层时为选中的工作区/目录/文件行；资料库内容层无选中行（启动空态）时无选中底色。
 
 ### 2.4 启动与默认
 
-- 启动 `active_section = Library`，surface 按现有启动路径（命令行文档/文件夹、恢复上次文档/工作区、
-  `Startup::Empty`）落到资料库内容层；行为与现在一致，空白页仍显示现有空态。
-- 主页与资料库概览（及资料库内容启动状态）默认启动不进：启动只按现有启动路径落资料库内容；主页只由
-  用户点击进入。本轮不持久化 `active_section` / surface。
-- 未来若把启动默认改为分区概览，须在概览设计阶段另行确认并补持久化策略。
+- 启动默认停在主页、目录树全部折叠到一级分组（2026-12-22 与 pages.md 实机口径对齐；设置页
+  「启动时打开」可主页/资料库二选，旧 `last_document`/`last_workspace`/`empty` 启动值迁移为主页）。
+  `Startup::LastWorkspace` 只重扫不自动展开首个工作区；命令行/主动添加仍展开。
+- 主页与资料库根视图（及资料库内容启动状态）由用户点击或启动设置进入；本轮不持久化 `active_section` /
+  surface（启动设置持久化于配置）。
+- 资料库内容层按现有启动路径（命令行文档/文件夹、恢复上次文档/工作区、`Startup::Empty`）落位，
+  空白页仍显示现有空态。
 
 ### 2.5 后续分组方向（记录大思路，不在本轮实现）
 
@@ -289,14 +296,17 @@ pub(crate) enum Route { Section, Settings } // 设置页仍为全页覆盖层
 - 主页右栏是分区**首页**：从主页点最近文档进入资料库后，再点主页返回主页首页（不恢复上次滚动细节，
   内容只读配置）。
 
-### 6.2 资料库概览（本轮 L1 占位）
+### 6.2 资料库根视图（2026-12-22 修订，L2；原「概览占位」退役）
 
-- 侧栏：资料库头选中底色（子项选中高亮移除）；一级文件夹树保持展开状态可继续操作；点资料库头进入
-  概览并展开。
-- 右栏：同款居中占位：16px 图标（资料库）+ 20px 标题「资料库」+ 11px 说明「资料库统计、活跃度与最近
-  打开将在后续单独设计。」；无按钮、无假数据、**不读取/统计任何数据、不采集点击记录**。
-- 顶栏：标题「资料库」、侧栏开关与窗控（Q-157：添加文件夹入口只在资料库分组行尾 `+`，顶栏不再显示）；
-  布局/翻译/宫格动作/更多隐藏。
+> 细节规格见 [设计稿 01 §3](01-library-roots-and-reveal.md)；此处只保留与 00 稿的衔接口径。
+
+- 侧栏：资料库头选中底色（子项选中高亮移除）；一级文件夹树保持用户手动展开状态；点资料库头进根视图
+  （首次不展开树，再次点击切换展开/折叠）。
+- 右栏：**工作区文件夹卡片宫格 / 列表**（随 `config.gallery.view`），卡片完全复用现有文件夹卡片视觉
+  （无文档堆/前纸、无单文档卡片），按名称升序；点工作区卡片进其工作区宫格（现有链路与转场）；
+  空库显示现有空态引导。统计/活跃度/最近打开仍延后（[backlog](../../roadmap/00-roadmap.md) §3.1）。
+- 顶栏：面包屑「资料库」（根视图无目录栈）；「显示」菜单可用（切宫格/列表）；新建 `+` 与当前目录
+  `⋯` 菜单隐藏；布局/翻译/更多隐藏（Q-157：添加文件夹入口只在资料库分组行尾 `+`）。
 
 ### 6.3 文案（中英 `.ftl`）
 
@@ -311,6 +321,9 @@ pub(crate) enum Route { Section, Settings } // 设置页仍为全页覆盖层
 | `home-recent-empty` | 还没有最近打开的文档 | No recent documents yet |
 | `library-overview-title` | 资料库 | Library |
 | `library-overview-hint` | 资料库统计、活跃度与最近打开将在后续单独设计。 | Library stats, activity and recent items will be designed separately. |
+
+> 2026-12-22：`library-overview-*` 随占位页退役删除；根视图文案见 [设计稿 01 §3.5](01-library-roots-and-reveal.md)
+>（`gallery-roots-breadcrumb` 等）。
 
 ### 6.4 资料库只读模式（⏳ 延后至知识库阶段，本轮不生效）
 
@@ -400,6 +413,9 @@ pub(crate) enum Route { Section, Settings } // 设置页仍为全页覆盖层
 7. **只读与权限**：本轮不生效、不做门禁，延后到知识库阶段；导出译文不限制。
 8. **后续阶段**：资料库概览统计/活跃度/最近打开、知识库（读写全部）、我的项目/其它仓库（Git 相关权限
    与功能）、自定义分组均留到后续；本轮只留分组扩展位与概览/内容 surface 插槽。
+9. **2026-12-22 修订（所有者裁定）**：资料库概览占位由**资料库根视图**（工作区文件夹卡片宫格/列表）
+   取代；右栏→侧栏联动按 `library_expanded` 分档；宫格/列表/顶栏菜单新增「在侧栏中显示」显式定位——
+   详见 [设计稿 01](01-library-roots-and-reveal.md) 与 [ADR-0018](../../adr/ADR-0018-gated-sidebar-sync-and-library-roots.md)。
 
 ## 11. 本轮实施状态（2026-12-17）
 

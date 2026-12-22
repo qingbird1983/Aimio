@@ -94,6 +94,62 @@ pub(crate) fn store_rows(app: &mut App, rows: Vec<aimio_gallery::ListRow>) {
 pub(crate) fn invalidate_recent_cache(app: &mut App) {
     app.gallery_cards = None;
     app.gallery_rows = None;
+    app.gallery_roots = None;
+}
+
+/// 资料库根视图生效排序：全局排序设置（根视图无目录级覆盖；Q-187）。
+pub(crate) fn roots_sort(app: &App) -> SortSpec {
+    to_sort_spec(app.config.gallery.sort)
+}
+
+/// 资料库根视图的工作区条目（Q-187；已按全局排序排好）。
+///
+/// 键 = (扫描代次, 语言, 排序)：工作区增删与扫描落地推进代次；计数/前纸含文案与
+/// 排序语义。装配要递归整棵扫描树并读根目录元数据，不缓存会每帧递归 + IO。
+pub(crate) fn roots_entries(app: &mut App) -> Vec<aimio_gallery::GalleryEntry> {
+    // 缓存命中短路（先读键再装配;装配只读,缓存写入在装配结束后才 &mut）。
+    let cached = app
+        .gallery_roots
+        .as_ref()
+        .filter(|(epoch, locale, sort, _)| {
+            *epoch == app.scan_epoch && *locale == aimio_i18n::locale() && *sort == roots_sort(app)
+        })
+        .cloned();
+    if let Some((_, _, _, entries)) = cached {
+        return entries;
+    }
+    let epoch = app.scan_epoch;
+    let locale = aimio_i18n::locale();
+    let sort = roots_sort(app);
+    let (entries,) = {
+        let recent = recent_map(app);
+        let folder_accessed = &app.config.gallery.folder_accessed;
+        let lookup = |path: &Path| {
+            let key = aimio_config::folder_key(path);
+            recent
+                .get(&key)
+                .or_else(|| folder_accessed.get(&key))
+                .copied()
+        };
+        (aimio_gallery::workspace_entries(
+            &app.workspaces,
+            &app.scanned,
+            sort,
+            &lookup,
+        ),)
+    };
+    app.gallery_roots = Some((epoch, locale, sort, entries.clone()));
+    entries
+}
+
+/// 资料库根视图的工作区文件夹卡片（现有 `card_data` 从已排序条目派生）。
+pub(crate) fn roots_cards(app: &mut App) -> Vec<Card> {
+    roots_entries(app).iter().map(card_data).collect()
+}
+
+/// 资料库根视图的工作区列表行（现有 `list_rows` 从已排序条目派生）。
+pub(crate) fn roots_rows(app: &mut App) -> Vec<aimio_gallery::ListRow> {
+    aimio_gallery::list_rows(&roots_entries(app))
 }
 
 /// 转场快照的窄渲染状态(帧首从 App 克隆;gallery-cards §7.1)。

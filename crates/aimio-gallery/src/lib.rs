@@ -7,6 +7,7 @@ mod index;
 mod scale;
 mod sort;
 mod thumb;
+mod workspace_view;
 
 pub use index::{
     Card, FolderDoc, GalleryEntry, ListRow, card_data, display_name, entries_from,
@@ -18,3 +19,4 @@ pub use thumb::{
     DOC_ESTIMATE_FACTOR, DOC_FIXED_BYTES, MAX_BYTES, MAX_DOCS, PREFIX_BYTES, REVEAL,
     estimate_doc_bytes, plan_tasks,
 };
+pub use workspace_view::workspace_entries;

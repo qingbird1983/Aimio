@@ -162,7 +162,7 @@ fn main_column(app: &mut App, ui: &mut cpui::Ui<'_>) {
             .opacity(opacity)
             .children(|ui| match app.active_surface() {
                 ActiveSurface::Home => crate::workspace::home::render(app, ui),
-                ActiveSurface::LibraryOverview => crate::workspace::library_overview::render(ui),
+                ActiveSurface::LibraryRoots => crate::gallery::render_roots(app, ui),
                 ActiveSurface::LibraryContent => match app.main_view {
                     MainView::Document => crate::workspace::panes::render_body(app, ui),
                     MainView::Gallery => crate::gallery::render(app, ui),
@@ -273,6 +273,11 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
             // 空白区交给系统拖拽(双击最大化由系统处理)。
             ui.column().h_fill().w_fill().drag_window();
 
+            // 资料库根视图(Q-187):只留视图切换(宫格/列表),无新建与当前目录菜单。
+            if surface == ActiveSurface::LibraryRoots {
+                crate::gallery::display_menu::roots_button(app, ui);
+                divider(ui);
+            }
             if surface == ActiveSurface::LibraryContent {
                 if app.main_view == MainView::Gallery {
                     gallery_actions(app, ui);
@@ -312,7 +317,8 @@ fn gallery_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let dir_count = app.dir_count();
     let target = crate::shell::menu::MenuTarget::Folder(dir);
     let state = crate::shell::menu::MenuState { dir_count };
-    let items = crate::shell::menu::menu_items(&target, &state);
+    let items =
+        crate::shell::menu::menu_items(&target, &state, crate::shell::menu::MenuOrigin::TitleBar);
     let config = &app.config;
     let chosen = crate::ui::menu_system::dropdown(ui, &mut app.menu, &trigger, align, |m| {
         crate::shell::menu::fill_entries(m, &items, config);
@@ -336,13 +342,13 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>, max_width: f32) {
     let surface = app.active_surface();
     if matches!(
         surface,
-        ActiveSurface::Home | ActiveSurface::LibraryOverview | ActiveSurface::Settings
+        ActiveSurface::Home | ActiveSurface::LibraryRoots | ActiveSurface::Settings
     ) {
         let label = match surface {
             ActiveSurface::Home => {
                 crate::workspace::section::title(crate::workspace::section::SectionId::Home)
             }
-            ActiveSurface::LibraryOverview => {
+            ActiveSurface::LibraryRoots => {
                 crate::workspace::section::title(crate::workspace::section::SectionId::Library)
             }
             _ => t!("workspace-settings"),

@@ -299,6 +299,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                         &hit.hit,
                                         &mut app.menu,
                                         &mut actions,
+                                        menu::MenuOrigin::Gallery,
                                     );
                                 });
                             if let Some((old, t)) = &slot.fade_from {
@@ -327,6 +328,154 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             app.menu_action(action, ui);
         }
     });
+}
+
+/// 资料库根视图（Q-187）：工作区文件夹卡片宫格 / 列表（随视图设置）。
+/// 点击工作区卡片 = [`open`] 进入该工作区宫格（现有链路与转场）；静态网格
+/// （无弹簧布局），卡片完整复用文件夹卡视觉（前纸缩略走 Phase-7 同管线，
+/// 实时页与转场快照同口径）；卡片菜单 = 工作区（Workspace）菜单。
+pub(crate) fn render_roots(app: &mut App, ui: &mut Ui<'_>) {
+    if data::is_list(app) {
+        return list::render_roots(app, ui);
+    }
+    ui.column().w_fill().h_fill().children(|ui| {
+        let cards = data::roots_cards(app);
+        let elapsed = ui.elapsed();
+        let reduced = app.config.reduce_motion;
+        let reset_scroll = std::mem::take(&mut app.gallery_scroll_reset);
+        if cards.is_empty() {
+            render_roots_empty(app, ui);
+            app.gallery_scroll = 0.;
+            return;
+        }
+        // 网格体宽与工作区宫格同口径（窗口宽 − 侧栏 − 行内边距）。
+        let window = ui.window_size().0;
+        let rail = if app.sidebar_visible(window) {
+            app.sidebar_width
+        } else {
+            0.
+        };
+        let body = (window - rail - ROW_PAD * 2.).max(160.);
+        let grid = grid_geometry(body, true);
+        let row_count = cards.len().div_ceil(grid.cols);
+        let dir_count = app.dir_count();
+        // 矢量缩略参数与共享缩略状态：与工作区宫格同一条管线（前纸页首微缩）。
+        let thumb_style = app.reading_style(ui.theme().is_dark());
+        let thumb_column = crate::preview::body_width::column_width(app.config.body_width)
+            .unwrap_or(crate::preview::body_width::STANDARD);
+        let thumb_params = thumb::ThumbParams {
+            style: thumb_style,
+            column: thumb_column,
+        };
+        let thumbs_rc = std::rc::Rc::clone(&app.gallery_thumbs);
+        let mut thumb_state = thumbs_rc.borrow_mut();
+        let mut clicked: Option<PathBuf> = None;
+        let mut actions: Vec<MenuAction> = Vec::new();
+        let (_, scroll_area) = ui.scroll().w_fill().h_fill().children_with_response(|ui| {
+            ui.column()
+                .w_fill()
+                .h((row_count as f32 * (grid.row_h + grid.gap)).max(1.))
+                .children(|ui| {
+                    for (index, card) in cards.iter().enumerate() {
+                        let x = ROW_PAD + (index % grid.cols) as f32 * (grid.card_w + grid.gap);
+                        let y = GRID_PAD_Y + (index / grid.cols) as f32 * (grid.row_h + grid.gap);
+                        ui.column()
+                            .absolute()
+                            .left(x)
+                            .top(y)
+                            .w(grid.card_w)
+                            .h(grid.row_h)
+                            .children(|ui| {
+                                let mut layer = thumb::ThumbLayer {
+                                    state: &mut thumb_state,
+                                    params: &thumb_params,
+                                    now: elapsed,
+                                    animate: !reduced,
+                                };
+                                let hit = card_view(
+                                    ui,
+                                    card,
+                                    grid.card_w,
+                                    grid.row_h,
+                                    reduced,
+                                    CardButtons::for_card(true),
+                                    Some(&mut layer),
+                                    &mut app.menu,
+                                );
+                                // 转场意图与工作区宫格同口径：按住登记旧画面，点击 Live 淡出。
+                                if hit.pressed {
+                                    let rect = hit.hit.rect();
+                                    let view_key = crate::gallery::snapshot::view_key(app);
+                                    crate::gallery::transition::press(
+                                        app,
+                                        view_key,
+                                        crate::gallery::transition::Dir::Enter,
+                                        (rect.x + rect.w / 2., rect.y + rect.h / 2.),
+                                        crate::gallery::transition::Target::Live,
+                                    );
+                                }
+                                if hit.clicked {
+                                    clicked = Some(card.path.clone());
+                                }
+                                // 工作区卡「+」= 新建文档；「⋯」= 工作区菜单（同侧栏工作区行）。
+                                if let Some(new_doc) = &hit.new_doc
+                                    && new_doc.clicked()
+                                {
+                                    actions.push(MenuAction::NewDocument(card.path.clone()));
+                                }
+                                if let Some(more) = &hit.more
+                                    && more.clicked()
+                                {
+                                    let rect = more.rect();
+                                    app.menu.open_at(
+                                        &hit.hit,
+                                        (rect.x + rect.w / 2., rect.y + rect.h / 2.),
+                                    );
+                                }
+                                show_card_menu(
+                                    ui,
+                                    &app.config,
+                                    MenuTarget::Workspace(card.path.clone()),
+                                    MenuState { dir_count },
+                                    &hit.hit,
+                                    &mut app.menu,
+                                    &mut actions,
+                                    menu::MenuOrigin::Gallery,
+                                );
+                            });
+                    }
+                });
+        });
+        drop(thumb_state);
+        if reset_scroll {
+            ui.set_scroll_offset(&scroll_area, 0.);
+            app.gallery_scroll = 0.;
+        } else {
+            app.gallery_scroll = ui.scroll_offset(&scroll_area);
+        }
+        if let Some(path) = clicked {
+            open(app, path);
+        }
+        for action in actions {
+            app.menu_action(action, ui);
+        }
+    });
+}
+
+/// 根视图空态：显示格式全不选沿用宫格引导；否则空库引导（侧栏行尾 + 添加）。
+pub(crate) fn render_roots_empty(app: &mut App, ui: &mut Ui<'_>) {
+    if app.config.display.library.formats.is_empty() {
+        render_empty(app, ui);
+        return;
+    }
+    ui.column()
+        .w_fill()
+        .h_fill()
+        .items_center()
+        .justify_center()
+        .children(|ui| {
+            ui.text(t!("gallery-roots-empty")).muted();
+        });
 }
 
 /// 点击条目动作（宫格与列表共用）：文件夹逐级进入，文档打开。
@@ -399,7 +548,8 @@ fn card_menu_target(card: &Card) -> MenuTarget {
     }
 }
 
-/// 渲染一张卡的上下文菜单(卡本体右键与「⋯」按钮同一份菜单)。
+/// 渲染一张卡的上下文菜单(卡本体右键与「⋯」按钮同一份菜单);`origin` 决定
+/// 「定位到侧栏」是否生成(Q-188:宫格卡片 Gallery、列表行 List)。
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn show_card_menu(
     ui: &mut Ui<'_>,
@@ -409,8 +559,9 @@ pub(crate) fn show_card_menu(
     response: &cpui::Response,
     menus: &mut crate::ui::menu_system::MenuSystem,
     actions: &mut Vec<MenuAction>,
+    origin: menu::MenuOrigin,
 ) {
-    let items = menu::menu_items(&target, &state);
+    let items = menu::menu_items(&target, &state, origin);
     if let Some(action) = crate::ui::menu_system::context(ui, menus, response, |m| {
         crate::shell::menu::fill_entries(m, &items, config);
     }) {
@@ -443,3 +594,6 @@ pub(crate) use breadcrumb::breadcrumb;
 use card::{CardButtons, card_ghost, card_view};
 use data::{Card, store_cards};
 use rebuild::cards_for;
+
+#[cfg(test)]
+mod roots_tests;

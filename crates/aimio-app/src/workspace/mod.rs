@@ -4,7 +4,6 @@
 pub(crate) mod document;
 pub(crate) mod filter;
 pub(crate) mod home;
-pub(crate) mod library_overview;
 pub(crate) mod links;
 pub(crate) mod outline;
 pub(crate) mod panes;

@@ -1470,6 +1470,7 @@ fn sidebar_surface_switch_and_back_play_transitions() {
         .lock()
         .unwrap_or_else(|poison| poison.into_inner());
     let root = workspace("surface-switch");
+    let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
     let mut harness = Harness::with(
         Setup::new().size(1200, 820),
         aimio_app::offscreen("fresh", None, Some(root.clone()), false),
@@ -1510,12 +1511,16 @@ fn sidebar_surface_switch_and_back_play_transitions() {
     let (_, _, after) = grab_rect(harness.snapshot(), probe, 1200.);
     assert!(
         ink(&after) < 50,
-        "overview page replaces the old home bitmap after settle: after={}",
+        "roots view replaces the old home bitmap after settle: after={}",
         ink(&after)
     );
-    harness.get(
-        Role::Label,
-        "资料库统计、活跃度与最近打开将在后续单独设计。",
+    // 资料库根视图(Q-187):工作区卡片出现,主页内容退场。
+    harness.get(Role::Button, &root_name);
+    assert!(
+        harness
+            .find(Role::Label, "欢迎回来。这里是你的阅读起点。")
+            .is_none(),
+        "roots view replaces the home page"
     );
     // 回主页同样走 Switch 转场,且实时新页已在新表面(旧概览位图淡出)。
     let home_row = harness.get(Role::TreeItem, "主页").rect();
@@ -1773,7 +1778,7 @@ fn home_page_empty_recent_state_is_shown() {
 }
 
 #[test]
-fn library_startup_opens_overview_with_collapsed_tree() {
+fn library_startup_opens_roots_view_with_collapsed_tree() {
     let root = workspace("fresh-library");
     let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
     let mut harness = Harness::with(
@@ -1782,11 +1787,8 @@ fn library_startup_opens_overview_with_collapsed_tree() {
     );
     harness.settle();
 
-    // 启动时打开=资料库：选中资料库概览，主页不显示，树保持折叠。
-    harness.get(
-        Role::Label,
-        "资料库统计、活跃度与最近打开将在后续单独设计。",
-    );
+    // 启动时打开=资料库：右栏根视图（工作区卡片），主页不显示，树保持折叠。
+    harness.get(Role::Button, &root_name);
     assert!(
         harness
             .find(Role::Label, "欢迎回来。这里是你的阅读起点。")
@@ -1803,8 +1805,8 @@ fn library_startup_opens_overview_with_collapsed_tree() {
         .filter(|button| button.rect().y < 48.)
         .count();
     assert_eq!(
-        top_buttons, 1,
-        "library overview keeps only the sidebar toggle"
+        top_buttons, 2,
+        "roots view top bar keeps the sidebar toggle and the view switch"
     );
 
     let _ = fs::remove_dir_all(&root);
@@ -1851,6 +1853,7 @@ fn settings_startup_select_lists_home_and_library() {
 #[test]
 fn library_row_plus_opens_add_folder_dialog_without_toggling_the_row() {
     let root = workspace("library-plus");
+    let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
     let mut harness = Harness::with(
         Setup::new().size(1300, 820),
         aimio_app::offscreen("fresh", None, Some(root.clone()), false),
@@ -1864,15 +1867,10 @@ fn library_row_plus_opens_add_folder_dialog_without_toggling_the_row() {
         Some("add-folder"),
         "the library row + opens the add-folder dialog"
     );
-    // + 只开文件夹对话框，不触发整行点击（不切概览）。
+    // + 只开文件夹对话框，不触发整行点击（不切根视图）。
     assert!(
-        harness
-            .find(
-                Role::Label,
-                "资料库统计、活跃度与最近打开将在后续单独设计。"
-            )
-            .is_none(),
-        "clicking + must not select the library overview"
+        harness.find(Role::Button, root_name.as_str()).is_none(),
+        "clicking + must not select the library roots view"
     );
     let _ = fs::remove_dir_all(&root);
 }
@@ -1902,13 +1900,10 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
         .count();
     assert_eq!(top_buttons, 1, "home top bar keeps only the sidebar toggle");
 
-    // 第一次点资料库：选中资料库并切到概览页，但树不展开；主页退出。
+    // 第一次点资料库：选中资料库并切到根视图（工作区卡片），但树不展开；主页退出。
     harness.click(Role::TreeItem, "资料库");
     harness.settle();
-    harness.get(
-        Role::Label,
-        "资料库统计、活跃度与最近打开将在后续单独设计。",
-    );
+    harness.get(Role::Button, &root_name);
     assert!(
         harness
             .find(Role::Label, "欢迎回来。这里是你的阅读起点。")
@@ -1925,18 +1920,15 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
         .filter(|button| button.rect().y < 48.)
         .count();
     assert_eq!(
-        top_buttons, 1,
-        "library overview top bar hides the add-folder icon"
+        top_buttons, 2,
+        "roots view top bar keeps the sidebar toggle and the view switch"
     );
 
-    // 第二次点资料库：展开分组，展示二级条目；右栏保持概览。
+    // 第二次点资料库：展开分组，展示二级条目；右栏保持根视图。
     harness.click(Role::TreeItem, "资料库");
     harness.settle();
     harness.get(Role::TreeItem, &root_name);
-    harness.get(
-        Role::Label,
-        "资料库统计、活跃度与最近打开将在后续单独设计。",
-    );
+    harness.get(Role::Button, &root_name);
 
     // 第三次点资料库：折叠分组。
     harness.click(Role::TreeItem, "资料库");
@@ -1953,25 +1945,17 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
     harness.settle();
     harness.get(Role::Label, &root_name);
     assert!(
-        harness
-            .find(
-                Role::Label,
-                "资料库统计、活跃度与最近打开将在后续单独设计。"
-            )
-            .is_none(),
-        "selecting a library item leaves the overview"
+        harness.find(Role::Button, &root_name).is_none(),
+        "selecting a library item leaves the roots view"
     );
 
-    // 主页切换回来后再点资料库：主页退出并回到概览页。
+    // 主页切换回来后再点资料库：主页退出并回到根视图。
     harness.click(Role::TreeItem, "主页");
     harness.settle();
     harness.get(Role::Label, "欢迎回来。这里是你的阅读起点。");
     harness.click(Role::TreeItem, "资料库");
     harness.settle();
-    harness.get(
-        Role::Label,
-        "资料库统计、活跃度与最近打开将在后续单独设计。",
-    );
+    harness.get(Role::Button, &root_name);
     assert!(
         harness
             .find(Role::Label, "欢迎回来。这里是你的阅读起点。")
