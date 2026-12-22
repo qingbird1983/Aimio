@@ -71,6 +71,9 @@ pub(crate) struct RichEditorState {
     pub(crate) style_key: Option<(u8, u32, bool)>,
     pub(crate) focused: bool,
     pub(crate) dragging: Option<DocPos>,
+    /// 按下时的指针位置：未实际移动（超过阈值）前不进入拖选，避免光标处标记显现导致
+    /// 文本重排后把单击误判成拖选。
+    pub(crate) drag_origin: Option<(f32, f32)>,
     pub(crate) preferred_x: Option<f32>,
     pub(crate) follow: bool,
     pub(crate) last_preedit: String,
@@ -134,6 +137,7 @@ impl RichEditorState {
     pub(crate) fn focus_reset(&mut self) {
         self.focused = false;
         self.dragging = None;
+        self.drag_origin = None;
         self.preferred_x = None;
         self.follow = false;
         self.last_preedit.clear();
@@ -178,6 +182,7 @@ impl RichEditorState {
         self.focused = false;
         self.clear_pending();
         self.dragging = None;
+        self.drag_origin = None;
     }
 }
 

@@ -251,6 +251,7 @@ pub(crate) fn handle_input(
                         editor.select_caret(pos.clone());
                     }
                     app.rich_editor.dragging = Some(pos);
+                    app.rich_editor.drag_origin = Some((local_x, local_y));
                     app.rich_editor.preferred_x = None;
                     app.rich_editor.follow = true;
                 } else if let Some(pos) = html_head_at(app, local_x, local_y) {
@@ -258,10 +259,12 @@ pub(crate) fn handle_input(
                         editor.select_caret(pos);
                     }
                     app.rich_editor.dragging = None;
+                    app.rich_editor.drag_origin = None;
                     app.rich_editor.preferred_x = None;
                     app.rich_editor.follow = true;
                 } else {
                     app.rich_editor.dragging = None;
+                    app.rich_editor.drag_origin = None;
                 }
             }
             redraw = true;
@@ -286,7 +289,13 @@ pub(crate) fn handle_input(
                 ui.set_scroll_offset(scroll, target);
                 ui.request_repaint();
             }
-            if let Some(pos) = hit_at(app, local_x, local_y)
+            let moved = app.rich_editor.drag_origin.is_some_and(|(ox, oy)| {
+                let dx = local_x - ox;
+                let dy = local_y - oy;
+                dx * dx + dy * dy > 9.0
+            });
+            if moved
+                && let Some(pos) = hit_at(app, local_x, local_y)
                 && let Some(editor) = app.rich_editor.editor.as_mut()
             {
                 editor.set_selection(DocSelection::new(anchor, pos));
@@ -295,6 +304,7 @@ pub(crate) fn handle_input(
         }
         if !down {
             app.rich_editor.dragging = None;
+            app.rich_editor.drag_origin = None;
         }
     }
     if canvas.hovered() {

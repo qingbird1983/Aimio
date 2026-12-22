@@ -20,6 +20,10 @@
     保持渲染、HTML 源码框平时渲染仅光标落入块时显示源码（点击渲染态落块首）。核心
     `m1a_show_markup` 新增智能与块标记 2 条；app `show_markup_config_controls_editing_layout_markers`
     改为智能行为。
+  - 修复智能标记下单击误框选：光标处标记显现使文本重排后，按住指针时用同坐标重算命中会把
+    刚点击的位置当成拖选终点而框选一段文字；`RichEditorState.drag_origin` 记录按下位置，
+    指针未移动超过 3px 前不更新拖选（`richtext/input.rs`）；app `tests_m1a` 补回归
+    `show_markup_click_inside_bold_does_not_select_after_marker_shift`。
   - 证据：`cargo test --workspace --locked --offline` 全绿；`cargo clippy --workspace
     --all-targets --locked --offline -- -D warnings`、`cargo fmt --all -- --check`、
     `scripts/check-size`、`scripts/check-secrets`、`cargo xtask selfcheck --perf --shots` 全绿。

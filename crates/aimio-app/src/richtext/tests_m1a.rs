@@ -2,7 +2,7 @@
 //! 与显示 Markdown 标记开关在编辑页的接线。
 
 use aimio_i18n::tr;
-use aimio_richtext::{BlockKind, DocPos};
+use aimio_richtext::{BlockKind, DocPos, PlacePath};
 use cpui::{Key, Shortcut};
 use cpui_test::{Harness, Role};
 
@@ -65,6 +65,67 @@ fn find_shortcuts_gate_between_editing_page_and_source_editor() {
     harness.settle();
     assert!(harness.app.find.open);
     assert!(!harness.app.rich_editor.find.open);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn show_markup_click_inside_bold_does_not_select_after_marker_shift() {
+    let (mut harness, root) = open_document("m1a-markup-shift", "Alpha **bold** omega\n");
+    unlock(&mut harness);
+    harness.app.config.show_markup = true;
+    harness.settle();
+    let rect = editor_rect(&harness);
+    let laid = harness.app.rich_editor.laid.as_ref().expect("laid").clone();
+    let id = harness
+        .app
+        .rich_editor
+        .editor
+        .as_ref()
+        .expect("editor")
+        .doc
+        .blocks[0]
+        .id;
+    let fonts = cpui::FontSystem::new(&crate::preview::fonts::document_fonts()).expect("fonts");
+    let engine = crate::md_base::CpuiText(&fonts);
+    let pos = DocPos {
+        block: id,
+        path: PlacePath::Text,
+        offset: 7,
+    };
+    let caret = aimio_markdown::query::caret_rect(&laid, &engine, &pos).expect("caret rect");
+    let point = (
+        rect.x + caret.x + 1.0,
+        rect.y + caret.y + caret.height * 0.5,
+    );
+    harness.press_at(point);
+    // 下一帧仍按住且指针未移动：光标处标记显现使文本重排，不应被误判为拖选。
+    harness.move_to(point);
+    let selection = &harness
+        .app
+        .rich_editor
+        .editor
+        .as_ref()
+        .expect("editor")
+        .selection;
+    assert!(
+        selection.is_empty(),
+        "single click keeps a caret without selecting shifted text: {selection:?}"
+    );
+    harness.release_at(point);
+    harness.settle();
+    assert!(
+        harness
+            .app
+            .rich_editor
+            .editor
+            .as_ref()
+            .expect("editor")
+            .selection
+            .is_empty()
+    );
+    harness.type_text("!");
+    harness.settle();
+    assert!(harness.app.editor.contains('!'));
     let _ = std::fs::remove_dir_all(&root);
 }
 
