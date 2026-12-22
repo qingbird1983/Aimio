@@ -8,7 +8,7 @@
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送、未打 tag。
 - Phase-15 已验收通过（2026-12-22 所有者验收）；Phase-13 已验收归档；Phase-14 已验收；图片类编辑暂全部跳过。
-- 本轮（2026-12-22，AI 自测通过，待所有者实机验收）：
+- 本轮（2026-12-22 所有者实机验收通过）：
   - 表格单元格末字之后点击命中修复（`inline_query::model_at` 叶末尾回落）。
   - 基座代码块扁平化：`code_fill`/`code_header_fill` 统一 `table_header` 同色，去内缘高光与
     悬停外框变色；kbd 键帽面随 `code_header_fill` 同步。
@@ -18,8 +18,8 @@
     图片/徽标保持渲染；HTML 源码框平时渲染、光标落入块时显源码（点击渲染态落块首）。
   - 单击误框选修复：`RichEditorState.drag_origin` 记录按下位置，指针移动超过 3px 前不进入
     拖选（标记显现引起文本重排时，按住未动不会用新命中重算选区）。
-- 按默认**未重建安装版**；如所有者要求可按惯例构建；现有安装版 `dist/aimio-md-0.1.0-setup.exe`
-  对应 `c50a10e`（0.1.0 未升）。
+- 验收后已重建安装版 `dist/aimio-md-0.1.0-setup.exe`（7,159,143 B，0.1.0 未升；对应提交
+  `96efbb0`）。
 
 ## 上一轮完成了什么（3~5 条）
 
@@ -34,7 +34,8 @@
 4. 门禁：`cargo test --workspace --locked --offline` 全绿（含新增 `m1a_show_markup` 2 条）；
    clippy `-D warnings`、fmt、`scripts/check-size`、`scripts/check-secrets`、
    `cargo xtask selfcheck --perf --shots` 全绿。
-5. 未做：安装版重建（待所有者验收后按惯例）；图片/徽标不叠加源码标记（图片类编辑暂跳过）。
+5. 验收后已重建安装版 `dist/aimio-md-0.1.0-setup.exe`（7,159,143 B）；图片/徽标不叠加源码标记
+   （图片类编辑暂跳过）。
 
 ## 下一步（按优先级，注明阻塞项）
 

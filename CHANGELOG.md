@@ -7,7 +7,7 @@
 
 ### Fixed
 
-- **编辑页表格末字命中 + 代码块扁平同色 + Markdown 标记智能识别（2026-12-22，AI 自测）**：
+- **编辑页表格末字命中 + 代码块扁平同色 + Markdown 标记智能识别（2026-12-22，所有者验收通过）**：
   - 表格内文字点击不到末字之后：`inline_query::model_at` 增加叶末尾/起点回落（多叶拼接块
     如表格单元格，点击落在末字之后返回该叶末尾）；核心 `m2_code_table` 补回归。
   - 基座代码块扁平化：`code_fill` 与 `code_header_fill` 统一取 `table_header`（亮 `#F2F3F5` /
@@ -27,6 +27,7 @@
   - 证据：`cargo test --workspace --locked --offline` 全绿；`cargo clippy --workspace
     --all-targets --locked --offline -- -D warnings`、`cargo fmt --all -- --check`、
     `scripts/check-size`、`scripts/check-secrets`、`cargo xtask selfcheck --perf --shots` 全绿。
+    所有者实机验收通过，验收后重建安装版 `dist\aimio-md-0.1.0-setup.exe`（7,159,143 B，0.1.0 未升）。
 - **Q-172 编辑页两个基础问题修复（2026-12-21，所有者验收通过）**：
   - IME 预编辑不占位导致后文重叠：编辑页渲染在聚焦且有组合文本时，把预编辑作为临时文档（克隆 `RichEditor` 后在当前选区插入，复用提交时的 marks 规则，不写真实文档/历史/投影）交给基座排版，使光标后的文字与折行随预编辑增长正确后移；覆盖层不再自绘预编辑文字，只在基座排版结果上按预编辑区间画下划线并定位 `ime_caret`。
   - 阅读↔编辑切换跳回文首：`RichEditorState.clear()` 不再留下首帧归零的 `scroll_reset`；核心新增 `query::scroll_anchor`/`query::scroll_offset_for`（视口顶内容块 + 块内偏移），阅读页 `ReadingBase` 与编辑页 `RichEditorState` 各存当前锚点，`toggle_lock`/`set_layout` 双向带上锚点并在目标页首帧换算成滚动偏移（两边块缓存估计/实排状态不同，纯像素偏移会错位，锚点才能保持同一段落在同一位置）；`preview_scroll_reset` 恢复为 `preview_scroll` 而非固定 0，从而兼容换文档归零与编辑回切恢复。
