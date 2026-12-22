@@ -2,11 +2,15 @@
 
 > 模板文件。每个会话末尾**重写**（不追加式累积），保持 ≤150 行，规则见 `.agents/README.md`。
 
-- 更新：2026-12-22 · 会话主题：**Phase-13 验收通过并重建安装版（Q-179 验收 + M4 收尾 + 路线图重整理）** · 分支 `main`
+- 更新：2026-12-22 · 会话主题：**Phase-14 规划：P1 后端域下沉 `aimio-workspace`（方案/设计稿草稿）** · 分支 `main`
 
 ## 当前状态（以 roadmap 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送。
+- **Phase-14 已按所有者确认的方向立项并定稿（P1 完整批次）**：方案
+  `docs/design/plans/phase-14-workspace-backend.md` 与设计稿
+  `docs/design/specs/phase-14/00-workspace-backend.md` 已定稿（2026-12-22 按默认定稿），
+  roadmap §1.1 进行中已建行；M1 开工中。
 - **Phase-13 统一基座上的编辑页体验回归已全部完成并所有者验收通过**：Q-172、M1a/Q-173、
   M1b/Q-174、M1c/Q-175、M2a/Q-176、M2b/Q-177、M3/Q-179 及 M4 收尾（阶段报告
   `docs/design/specs/phase-13/report.md`、结构守卫、pitfalls、路线图重整理）均已验收。
@@ -37,15 +41,19 @@
 
 ## 下一步（按优先级，注明阻塞项）
 
-1. **等所有者安排下一阶段**（Phase-13 已归档，roadmap 进行中仅 Phase-8 剩余）：
-   - ADR-0016 后端域下沉 P1 `aimio-workspace` / P2 `aimio-editor` / P3 translate·config·update /
-     P4 gallery·platform（roadmap §3.1）；
-   - 或 Phase-8 剩余（布局精修/键盘无障碍/展开动画/50k 实测/阶段报告）；
-   - 或 roundtrip 长尾 / 1MB 编辑性能 / i18n CI 消费检查等 backlog 单独立项。
-2. **图片类编辑另开版**：等所有者给出单独实现要求再立项；不要按旧 Q-178 草案直接开工。
-3. 其余 backlog 见 roadmap §3；fuzz 探测器 `cargo test -p aimio-richtext --test fuzz -- --ignored`；
+1. **Phase-14 已定稿，进入实施**（所有者 2026-12-22 按默认定稿：完整 P1、workspace 直接依赖
+   `aimio-translate` 缓存 API、默认不重建安装版、M1 一提交 / M2 六子域分提交 / M3 收尾一提交）：
+   - 方案 `plans/phase-14-workspace-backend.md` + 设计稿 `specs/phase-14/00-workspace-backend.md`；
+   - 顺序：M1 crate 骨架 + 零 UI 骨架迁移 → M2 filter/links/outline/document/save/files 拆缝下沉
+     → M3 结构守卫/文档/报告/验收。
+2. **其余候选（Phase-14 之外另排期）**：
+   - Phase-8 剩余（W4：布局精修/键盘无障碍/展开动画/50k 实测/阶段报告）；
+   - ADR-0016 其余批次 P2 `aimio-editor` / P3 translate·config·update / P4 gallery·platform（roadmap §3.1）；
+   - roundtrip 长尾 / 1MB 编辑性能 / i18n CI 消费检查等 backlog 单独立项。
+3. **图片类编辑另开版**：等所有者给出单独实现要求再立项；不要按旧 Q-178 草案直接开工。
+4. 其余 backlog 见 roadmap §3；fuzz 探测器 `cargo test -p aimio-richtext --test fuzz -- --ignored`；
    research 下一份从 `28` 起。
-4. 若后续改动需重建安装版：`cargo build --release -p aimio --locked` → ISCC →
+5. 若后续改动需重建安装版：`cargo build --release -p aimio --locked` → ISCC →
    `dist\aimio-md-0.1.0-setup.exe`（ISCC 路径见 `local/paths.md`）；默认不升版本号。
 
 ## 已确认口径（红线，不重议）
