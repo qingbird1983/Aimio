@@ -160,6 +160,7 @@ name = "aimio-app"
 version = "0.1.0"
 dependencies = [
  "aimio-config",
+ "aimio-editor",
  "aimio-i18n",
  "aimio-markdown",
  "aimio-md",
@@ -186,6 +187,13 @@ dependencies = [
  "aimio-markdown",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "aimio-editor"
+version = "0.1.0"
+dependencies = [
+ "aimio-markdown",
 ]
 
 [[package]]

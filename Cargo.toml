@@ -22,6 +22,8 @@ aimio-richtext = { path = "crates/aimio-richtext" }
 aimio-markdown = { path = "crates/aimio-markdown" }
 # 工作区/文件/文档域后端（Phase-14 / ADR-0016 P1，零 UI）。
 aimio-workspace = { path = "crates/aimio-workspace" }
+# 编辑器后端（Phase-15 / ADR-0016 P2，零 UI）。
+aimio-editor = { path = "crates/aimio-editor" }
 aimio-translate = { path = "crates/aimio-translate" }
 aimio-config = { path = "crates/aimio-config" }
 aimio-i18n = { path = "crates/aimio-i18n" }

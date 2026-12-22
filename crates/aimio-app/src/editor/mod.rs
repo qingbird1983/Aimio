@@ -5,7 +5,6 @@ use std::ops::Range;
 pub(crate) mod commands;
 pub(crate) mod editor_commands;
 pub(crate) mod find_replace;
-pub(crate) mod highlight;
 pub(crate) mod layout;
 pub(crate) mod model;
 pub(crate) mod view;

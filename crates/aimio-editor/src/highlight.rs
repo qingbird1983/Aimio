@@ -1,11 +1,11 @@
 //! 编辑器语法着色缓存：复用 `preview::highlight` 的 Markdown 词法（含围栏嵌套语言），
 //! 按逻辑行缓存 token 与行首状态；文本变更后只重算头尾之间受影响的行，状态收敛才复用尾部。
 
-use super::model::LineIndex;
-use crate::preview::highlight::{self, LineState, Token};
+use crate::model::LineIndex;
+use aimio_markdown::render::highlight::{self, LineState, Token};
 
 /// 超过该字节数文档关闭语法着色（仍可编辑/滚动）；W4 基准校准。
-pub(crate) const HIGHLIGHT_LIMIT: usize = 512 * 1024;
+pub const HIGHLIGHT_LIMIT: usize = 512 * 1024;
 
 fn line_hash(line: &str) -> u64 {
     let mut hash = 0xcbf2_9ce4_8422_2325_u64;
@@ -17,7 +17,7 @@ fn line_hash(line: &str) -> u64 {
 }
 
 #[derive(Default)]
-pub(crate) struct Highlights {
+pub struct Highlights {
     rev: u64,
     synced: bool,
     disabled: bool,
@@ -29,23 +29,23 @@ pub(crate) struct Highlights {
 }
 
 impl Highlights {
-    pub(crate) fn reset(&mut self) {
+    pub fn reset(&mut self) {
         *self = Self::default();
     }
 
     #[cfg(test)]
-    pub(crate) fn is_disabled(&self) -> bool {
+    pub fn is_disabled(&self) -> bool {
         self.disabled
     }
 
-    pub(crate) fn line_tokens(&self, line: usize) -> &[Token] {
+    pub fn line_tokens(&self, line: usize) -> &[Token] {
         if self.disabled {
             return &[];
         }
         self.tokens.get(line).map(Vec::as_slice).unwrap_or(&[])
     }
 
-    pub(crate) fn sync(&mut self, text: &str, index: &LineIndex, rev: u64) {
+    pub fn sync(&mut self, text: &str, index: &LineIndex, rev: u64) {
         if self.synced && self.rev == rev {
             return;
         }
@@ -125,7 +125,7 @@ impl Highlights {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::preview::highlight::highlight_source;
+    use aimio_markdown::render::highlight::highlight_source;
 
     fn full(text: &str) -> Vec<Vec<Token>> {
         highlight_source(highlight::resolve_fence("markdown"), text)

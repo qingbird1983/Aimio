@@ -5,56 +5,16 @@
 //! 匹配高亮由各视图绘制(全部命中淡色 + 当前命中实色)。
 
 use aimio_i18n::t;
-use aimio_richtext::search::find_ranges;
-use std::ops::Range;
 
 use cpui::{Color, IconName, Key, Ui};
 
 use crate::app::App;
 use crate::editor::model::{Join, TextEdit};
 
+pub(crate) use aimio_editor::{FindState, replacement_edits, step, sync_matches};
+
 /// 当前命中实色(高对比琥珀;观感对齐原版内置搜索)。
 pub(crate) const HIGHLIGHT_CURRENT: Color = Color::hex(0xfab818);
-
-/// 查找替换的状态(编辑器打开期间保持;切文档不重置,原版同口径)。
-#[derive(Default)]
-pub(crate) struct FindState {
-    pub(crate) open: bool,
-    pub(crate) replace_open: bool,
-    pub(crate) query: String,
-    pub(crate) replacement: String,
-    /// 与 `searched` 对应的命中列表(字节范围)。
-    pub(crate) matches: Vec<Range<usize>>,
-    /// 最近一次计算 matches 用的 query(变化才重算)。
-    pub(crate) searched: String,
-    /// 最近一次计算 matches 时的编辑器内容(替换 / 切换文档后偏移会失效)。
-    pub(crate) snapshot: String,
-    pub(crate) current: usize,
-    /// 上一帧查找条输入框是否聚焦（Esc 仅此时由查找条消费）。
-    pub(crate) bar_focused: bool,
-}
-
-impl FindState {
-    /// 丢弃命中列表(切换 / 清空文档时调用；下一帧按新内容重算)。
-    pub(crate) fn reset_matches(&mut self) {
-        self.matches.clear();
-        self.searched.clear();
-        self.snapshot.clear();
-        self.current = 0;
-    }
-}
-
-/// 搜索词或编辑器内容变了才重算命中：替换与切换文档都会改动内容，
-/// 旧字节范围不能继续用于下一次替换。
-pub(crate) fn sync_matches(state: &mut FindState, value: &str) {
-    if state.query == state.searched && state.snapshot == value {
-        return;
-    }
-    state.searched = state.query.clone();
-    state.snapshot = value.to_owned();
-    state.matches = find_ranges(value, &state.query);
-    state.current = 0;
-}
 
 impl App {
     /// Ctrl+F:打开查找;再次按关(原版面板 Esc 亦可关)。
@@ -77,11 +37,7 @@ impl App {
         if count == 0 {
             return;
         }
-        self.find.current = if next {
-            (self.find.current + 1) % count
-        } else {
-            (self.find.current + count - 1) % count
-        };
+        self.find.current = step(self.find.current, count, next);
     }
 
     /// 替换当前命中(独立撤销步);随后命中列表下一帧重算。
@@ -102,19 +58,8 @@ impl App {
             return;
         }
         let replacement = self.find.replacement.clone();
-        let edits: Vec<TextEdit> = self
-            .find
-            .matches
-            .iter()
-            .filter_map(|range| {
-                let before = self.editor.get(range.clone())?.to_owned();
-                Some(TextEdit {
-                    start: range.start,
-                    before,
-                    after: replacement.clone(),
-                })
-            })
-            .collect();
+        let edits: Vec<TextEdit> =
+            replacement_edits(&self.editor, &self.find.matches, &replacement);
         if edits.is_empty() {
             return;
         }
@@ -329,6 +274,7 @@ pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use aimio_markdown::document::search::find_ranges;
 
     #[test]
     fn ascii_case_insensitive_matches() {

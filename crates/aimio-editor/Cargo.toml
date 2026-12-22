@@ -1,0 +1,12 @@
+[package]
+name = "aimio-editor"
+description = "编辑器后端：源码编辑器模型/可视行布局/高亮缓存/查找替换/选区命令与富文本源码框、查找状态（零 UI）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Markdown 总后端公开入口：高亮词法（render::highlight）、文档模型/搜索/RichEditor（document）、
+# 光标与块解析查询（query）。不读私有层，不依赖任何 UI 层。
+aimio-markdown = { workspace = true }

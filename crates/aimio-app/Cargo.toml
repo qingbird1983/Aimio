@@ -18,6 +18,8 @@ aimio-richtext = { workspace = true }
 aimio-translate = { workspace = true }
 # 工作区/文件/文档域后端（Phase-14 P1）。
 aimio-workspace = { workspace = true }
+# 编辑器后端（Phase-15 P2）。
+aimio-editor = { workspace = true }
 aimio-config = { workspace = true }
 aimio-i18n = { workspace = true }
 aimio-update = { workspace = true }

@@ -1,11 +1,8 @@
 //! 编辑页查找/替换（M1a）：状态、按 `(query, revision)` 重算缓存、命中高亮矩形、
 //! 底部查找条与当前命中滚动定位（不改变编辑器选区）。
 
-use std::cmp::Ordering;
-
 use aimio_markdown::query;
-use aimio_richtext::search::{FindResults, find as find_doc};
-use aimio_richtext::{DocPos, DocSelection, RichDoc};
+use aimio_richtext::{DocPos, DocSelection};
 use cpui::{Color, FontSystem, Response, Ui};
 
 use crate::app::App;
@@ -17,58 +14,7 @@ use crate::md_base::{CpuiText, LaidDoc};
 use super::RichEditorState;
 use super::command::{toast_unsupported, with_editor};
 
-/// 编辑页查找/替换状态（独立于源码编辑器 `App.find`；关闭/重导入时清）。
-#[derive(Default)]
-pub(crate) struct FindEdit {
-    pub(crate) open: bool,
-    pub(crate) replace_open: bool,
-    pub(crate) query: String,
-    pub(crate) replacement: String,
-    pub(crate) results: FindResults,
-    pub(crate) current: usize,
-    pub(crate) searched_query: String,
-    pub(crate) searched_revision: u64,
-    pub(crate) focus_query: bool,
-    pub(crate) bar_focused: bool,
-    pub(crate) scroll_pending: Option<usize>,
-}
-
-impl FindEdit {
-    pub(crate) fn close(&mut self) {
-        self.open = false;
-        self.replace_open = false;
-        self.focus_query = false;
-        self.bar_focused = false;
-        self.scroll_pending = None;
-    }
-
-    /// 仅当 query 或文档 revision 变化时重算；`current` 重算后 clamp。
-    pub(crate) fn sync(&mut self, doc: &RichDoc, revision: u64) {
-        if !self.open {
-            return;
-        }
-        if self.searched_query == self.query && self.searched_revision == revision {
-            return;
-        }
-        let query_changed = self.searched_query != self.query;
-        let had_matches = !self.results.matches.is_empty();
-        let previous_current = self.current;
-        self.searched_query.clone_from(&self.query);
-        self.searched_revision = revision;
-        self.results = find_doc(doc, &self.query);
-        let count = self.results.matches.len();
-        if query_changed || count == 0 {
-            self.current = 0;
-        } else if self.current >= count {
-            self.current = count - 1;
-        }
-        if count > 0 && (query_changed || !had_matches || self.current != previous_current) {
-            self.scroll_pending = Some(self.current);
-        } else if count == 0 {
-            self.scroll_pending = None;
-        }
-    }
-}
+pub(crate) use aimio_editor::FindEdit;
 
 /// 进入每帧渲染前按当前模型重算查找缓存。
 pub(crate) fn sync_state(state: &mut RichEditorState) {
@@ -148,17 +94,7 @@ fn render_bar(app: &mut App, ui: &mut Ui<'_>) {
 }
 
 fn jump(app: &mut App, next: bool) {
-    let find = &mut app.rich_editor.find;
-    let count = find.results.matches.len();
-    if count == 0 {
-        return;
-    }
-    find.current = if next {
-        (find.current + 1) % count
-    } else {
-        (find.current + count - 1) % count
-    };
-    find.scroll_pending = Some(find.current);
+    app.rich_editor.find.step(next);
 }
 
 fn replace_current(app: &mut App) {
@@ -184,25 +120,7 @@ fn replace_current(app: &mut App) {
         let Some(editor) = editor.as_ref() else {
             return;
         };
-        if find.results.matches.is_empty() {
-            None
-        } else {
-            let caret = &editor.selection.caret;
-            let index = find
-                .results
-                .matches
-                .iter()
-                .position(|matched| {
-                    let pos = DocPos {
-                        block: matched.block,
-                        path: matched.path.clone(),
-                        offset: matched.range.start,
-                    };
-                    editor.doc.cmp_pos(&pos, caret) != Ordering::Less
-                })
-                .unwrap_or(0);
-            Some(index)
-        }
+        aimio_editor::next_match_after(&editor.doc, &find.results.matches, &editor.selection.caret)
     };
     let find = &mut app.rich_editor.find;
     if let Some(index) = next {
