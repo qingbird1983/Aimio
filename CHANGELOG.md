@@ -38,7 +38,7 @@
 
 ### Added
 
-- **Phase-14 后端域下沉 P1：`aimio-workspace`（2026-12-22，AI 自测门禁全过，待所有者验收）**：
+- **Phase-14 后端域下沉 P1：`aimio-workspace`（2026-12-22，AI 自测门禁全过，所有者验收通过）**：
   - 新建零 UI 逻辑 crate `crates/aimio-workspace`（ADR-0016 P1）：承接工作区扫描/路径规范化/侧栏行模型/文档面包屑/显示格式过滤（`WorkspaceFilter`）/文档加载与译文缓存目录·作用域·外部修改判定/文件动作（新建·副本·重命名·移动·删除到回收站·缓存迁移）/保存写盘与另存规划/链接解析与 GitHub 标题 slug/大纲标题提取，`lib.rs` 为唯一公开入口；零 `cpui`/零 `aimio-app`（`tests/dependency_guard.rs`）。
   - `aimio-app` 对应实现删除或收薄为适配：`workspace/{mod,filter,document,section,sidebar/model,links,outline}.rs`、`files/{file_ops,file_ops_fs,save}.rs` 只保留状态收集、结果应用、确认框/toast/刷新与 UI 映射；`trash` 依赖移入 workspace，用户可见行为不变。
   - 结构守卫：`crates/aimio-app/tests/structure_guard.rs` 新增 `workspace_domain_logic_lives_in_aimio_workspace`（app 不得再定义扫描/过滤/写盘/链接/大纲/文件动作实现与 `trash::`，必须经 `aimio_workspace::` 入口，依赖不含 trash）。

@@ -2,18 +2,17 @@
 
 > 模板文件。每个会话末尾**重写**（不追加式累积），保持 ≤150 行，规则见 `.agents/README.md`。
 
-- 更新：2026-12-22 · 会话主题：**Phase-14 后端域下沉 P1 `aimio-workspace` 实现与自测完成，待所有者验收** · 分支 `main`
+- 更新：2026-12-22 · 会话主题：**Phase-14 后端域下沉 P1 `aimio-workspace` 验收通过** · 分支 `main`
 
 ## 当前状态（以 roadmap 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送。
-- **Phase-14 已实现、AI 自测门禁全过，待所有者验收（A8）**：
-  - 新零 UI crate `crates/aimio-workspace`（扫描/路径/侧栏行模型/面包屑/过滤/文档会话规则/文件动作/
-    保存写盘与另存规划/链接解析/大纲提取），`lib.rs` 为唯一公开入口；
-  - app 对应实现删除或收薄为适配，`trash` 依赖移入 workspace；用户可见行为不变；
-  - 结构守卫新增 `workspace_domain_logic_lives_in_aimio_workspace`；文档同步与
-    `docs/design/specs/phase-14/report.md` 已出；
-  - 按默认**未重建安装版**；验收后如所有者要求再按惯例构建。
+- **Phase-14 已验收通过（2026-12-22 所有者验收）**：新零 UI crate `crates/aimio-workspace`
+  （扫描/路径/侧栏行模型/面包屑/过滤/文档会话规则/文件动作/保存写盘与另存规划/链接解析/大纲提取），
+  `lib.rs` 为唯一公开入口；app 对应实现删除或收薄为适配，`trash` 依赖移入 workspace；用户可见行为不变；
+  结构守卫新增 `workspace_domain_logic_lives_in_aimio_workspace`；阶段报告
+  `docs/design/specs/phase-14/report.md`；roadmap 已移入已完成表。
+- 按默认**未重建安装版**；如所有者要求可按惯例构建。
 - Phase-13 已验收并归档；现有安装版 `dist/aimio-md-0.1.0-setup.exe` 对应 `c50a10e`（0.1.0 未升）。
 - 图片类编辑暂全部跳过（所有者口径），另开版按单独要求实现。
 
@@ -26,21 +25,20 @@
 3. `aimio-app/tests/structure_guard.rs` 扩展为 6 条；`trash` 从 app 移入 workspace。
 4. 文档同步：crate README、架构 02、根 AGENTS 地图、standards/01 §2、03 清单、roadmap、CHANGELOG。
 5. 门禁与自检全绿；提交拆分：规划 `ccc5ce5`、M1 `9d1d8b8`、filter `d825844`、links `c1d12d9`、
-   outline `765d7fc`、document `214b995`、save `29a11a3`、files `52ca03d`、M3 收尾见 git log 最新。
+   outline `765d7fc`、document `214b995`、save `29a11a3`、files `52ca03d`、M3 收尾 `024ea90`、
+   验收收尾见 git log 最新。
 
 ## 下一步（按优先级，注明阻塞项）
 
-1. **所有者验收 Phase-14**（真实使用路径走查：打开工作区、侧栏展开/过滤、文档切换/保存、文件新建/
-   重命名/移动/删除、链接与大纲跳转应与迁移前一致）；验收通过后 roadmap 进行中行改 ✅ 并决定是否重建安装版。
-2. **其余候选另排期**：
+1. **等所有者安排下一阶段**（Phase-14 已归档，roadmap 进行中仅 Phase-8 剩余）：
    - ADR-0016 后续批次：P2 `aimio-editor`、P3 扩展 translate/config/update、P4 `aimio-gallery`/`aimio-platform`
      （roadmap §3.1）；
    - Phase-8 剩余（W4：布局精修/键盘无障碍/展开动画/50k 实测/阶段报告）；
    - roundtrip 长尾 / 1MB 编辑性能 / i18n CI 消费检查等 backlog 单独立项。
-3. **图片类编辑另开版**：等所有者给出单独实现要求再立项；不要按旧 Q-178 草案直接开工。
-4. 其余 backlog 见 roadmap §3；fuzz 探测器 `cargo test -p aimio-richtext --test fuzz -- --ignored`；
+2. **图片类编辑另开版**：等所有者给出单独实现要求再立项；不要按旧 Q-178 草案直接开工。
+3. 其余 backlog 见 roadmap §3；fuzz 探测器 `cargo test -p aimio-richtext --test fuzz -- --ignored`；
    research 下一份从 `28` 起。
-5. 若后续改动需重建安装版：`cargo build --release -p aimio --locked` → ISCC →
+4. 若后续改动需重建安装版：`cargo build --release -p aimio --locked` → ISCC →
    `dist\aimio-md-0.1.0-setup.exe`（ISCC 路径见 `local/paths.md`）；默认不升版本号。
 
 ## 已确认口径（红线，不重议）

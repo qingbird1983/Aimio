@@ -2,7 +2,7 @@
 
 - 日期：2026-12-22
 - 本阶段目标（一句话）：把工作区/文件/文档域的纯逻辑收拢进新的零 UI 后端 crate 并只经公开入口调用，App 只留界面适配与编排，用户可见行为不变。
-- 状态：实现与 AI 自测完成，**待所有者验收**（A8）；按默认不重建安装版。
+- 状态：已完成、所有者验收通过（2026-12-22）；按默认不重建安装版。
 
 ## 完成了什么（3~5 条，无行话）
 
@@ -23,7 +23,7 @@
 | A5 行为零回归 | 通过 | 全量测试 75 个二进制全绿；`cargo xtask selfcheck --perf --shots` 全 PASS：`wysiwyg_200k` open 144.3ms / steady p95 2.03ms / scroll p95 5.38ms / type p95 8.45ms；`wysiwyg_code` type p95 12.69ms；1MB heavy open 2.31s / scroll p95 26.97ms；宫格 p95 1.3ms；9 页离屏图正常 |
 | A6 结构守卫 | 通过 | `crates/aimio-app/tests/structure_guard.rs` 6 条（新增 `workspace_domain_logic_lives_in_aimio_workspace`：app 禁再定义扫描/过滤/写盘/链接/大纲/文件动作实现与 `trash::`，必须经 workspace 入口，依赖不含 trash） |
 | A7 文档同步 | 通过 | `crates/aimio-workspace/README.md`、`docs/architecture/02-app-modules.md`、根 `AGENTS.md`、`standards/01 §2`、03 清单、roadmap、CHANGELOG、本报告同步；无新 ADR（沿用 ADR-0016） |
-| A8 所有者验收 | 待执行 | 真实使用路径走查（打开工作区、侧栏展开/过滤、文档切换/保存、文件新建/重命名/移动/删除、链接与大纲跳转）与迁移前一致 |
+| A8 所有者验收 | 通过 | 2026-12-22 所有者验收通过（真实使用路径走查：打开工作区、侧栏展开/过滤、文档切换/保存、文件新建/重命名/移动/删除、链接与大纲跳转与迁移前一致） |
 
 ## UI 走查
 

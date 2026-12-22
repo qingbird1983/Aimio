@@ -1,6 +1,6 @@
 # Phase-12 补充调研/设计：app 内可独立后端清单与入口分组
 
-- 状态：已定稿（2026-12-21 M0 评审通过；静态依赖扫描 + 逐文件职责归类）；P0 `aimio-markdown` 骨架 + `parse`/`document`/L1 `semantic`/L2 `render`/L3 `typeset`/L4 `scene`/`query`/M3 图片媒体收口 + M4a 核心编辑显示态 + M4b 编辑页切换核心 `edit` + M4c-1 显示 Markdown 标记开关 + M4c-2 旧预览清理与守卫固化已落地（见 [01 §10/§11](01-md-backend-layering.md) 与 [M4c 阶段报告](m4c-report.md)），P1 `aimio-workspace` 已落地（Phase-14，公开入口见 [crate README](../../../../crates/aimio-workspace/README.md) 与 [Phase-14 设计稿](../phase-14/00-workspace-backend.md)），P2~P4 排期待所有者安排
+- 状态：已定稿（2026-12-21 M0 评审通过；静态依赖扫描 + 逐文件职责归类）；P0 `aimio-markdown` 骨架 + `parse`/`document`/L1 `semantic`/L2 `render`/L3 `typeset`/L4 `scene`/`query`/M3 图片媒体收口 + M4a 核心编辑显示态 + M4b 编辑页切换核心 `edit` + M4c-1 显示 Markdown 标记开关 + M4c-2 旧预览清理与守卫固化已落地（见 [01 §10/§11](01-md-backend-layering.md) 与 [M4c 阶段报告](m4c-report.md)），P1 `aimio-workspace` 已落地并验收（Phase-14，公开入口见 [crate README](../../../../crates/aimio-workspace/README.md) 与 [Phase-14 设计稿](../phase-14/00-workspace-backend.md)），P2~P4 排期待所有者安排
 - 日期：2026-12-21
 - 关联：[ADR-0015](../adr/ADR-0015-independent-markdown-core.md) ·
   [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md) ·
