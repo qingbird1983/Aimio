@@ -20,6 +20,9 @@ aimio-translate = { workspace = true }
 aimio-workspace = { workspace = true }
 # 编辑器后端（Phase-15 P2）。
 aimio-editor = { workspace = true }
+# Phase-15 P4.
+aimio-gallery = { workspace = true }
+aimio-platform = { workspace = true }
 aimio-config = { workspace = true }
 aimio-i18n = { workspace = true }
 aimio-update = { workspace = true }

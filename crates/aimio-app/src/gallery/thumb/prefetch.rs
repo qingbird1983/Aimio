@@ -20,9 +20,7 @@ use cpui::Ui;
 use crate::app::{ActiveSurface, App, MainView};
 use crate::workspace::Kind;
 
-use super::state::{
-    MAX_BYTES, MAX_DOCS, PREFIX_BYTES, ThumbStore, estimate_doc_bytes, parse_document,
-};
+use super::state::{ThumbStore, parse_document};
 
 /// 后台线程每批回传的文档数（解析结果由 UI 帧首收割写入缓存）。
 const BATCH: usize = 4;
@@ -182,23 +180,7 @@ fn dir_tasks(app: &App, dir: &Path) -> Vec<PathBuf> {
         .iter()
         .filter(|entry| matches!(entry.kind, Kind::Directory))
         .filter_map(|entry| entry.front.as_ref().map(|front| front.path.clone()));
-    let estimate = estimate_doc_bytes(PREFIX_BYTES);
-    let mut tasks: Vec<PathBuf> = Vec::new();
-    let mut bytes = 0usize;
-    for path in root_docs.chain(folder_fronts) {
-        if tasks.len() >= MAX_DOCS {
-            break;
-        }
-        if tasks.contains(&path) {
-            continue;
-        }
-        if bytes.saturating_add(estimate) > MAX_BYTES && !tasks.is_empty() {
-            break;
-        }
-        bytes = bytes.saturating_add(estimate);
-        tasks.push(path);
-    }
-    tasks
+    aimio_gallery::plan_tasks(root_docs, folder_fronts)
 }
 
 /// 收割后台 mtime 校验完成的旧条目标记，应用到缓存（只删仍匹配旧 modified 的）。
@@ -307,6 +289,7 @@ fn flush(tx: &Sender<PrefetchUpdate>, waker: &cpui::Waker, batch: &mut Vec<Prefe
 #[cfg(test)]
 mod tests {
     use super::*;
+    use aimio_gallery::{MAX_BYTES, MAX_DOCS, PREFIX_BYTES, estimate_doc_bytes};
     use cpui_test::{Harness, Role, Setup};
     use std::time::Duration;
 

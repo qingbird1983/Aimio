@@ -1,0 +1,13 @@
+[package]
+name = "aimio-gallery"
+description = "文档库宫格后端：卡片模型与目录装配、缩略任务预算与缩放规格（零 UI）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# 工作区扫描条目树/路径同口径/文件名 stem（既有逻辑 crate）。
+aimio-workspace = { workspace = true }
+# 卡片计数文案（Fluent catalog，逻辑 crate，无 UI）。
+aimio-i18n = { workspace = true }

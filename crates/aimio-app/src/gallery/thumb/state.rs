@@ -14,25 +14,8 @@ use cpui::{IconName, Rect, Ui};
 
 use super::scale::ThumbParams;
 
-/// 当前目录缓存条数上限（单目录直接子项；超出部分停在骨架）。
-pub(crate) const MAX_DOCS: usize = 128;
-/// 当前目录缓存估算字节上限；任务队列与缓存共用同一预算。
-pub(crate) const MAX_BYTES: usize = 12 * 1024 * 1024;
-/// 缩略只解析文档前缀：页首一屏排版内容远小于此，避免长文档冷启动整篇解析。
-pub(crate) const PREFIX_BYTES: usize = 64 * 1024;
-/// 单篇估算固定开销（AST/脚注/路径等）。
-pub(crate) const DOC_FIXED_BYTES: usize = 2048;
-/// 源码到缩略缓存（RichDoc + 排版缓存）的实测膨胀系数（Q-166）。
-pub(crate) const DOC_ESTIMATE_FACTOR: usize = 8;
-
-/// 按源码字节数估算缩略缓存占用（任务列表最坏估算与落库计费共用同一口径）。
-pub(crate) fn estimate_doc_bytes(source_len: usize) -> usize {
-    source_len
-        .saturating_mul(DOC_ESTIMATE_FACTOR)
-        .saturating_add(DOC_FIXED_BYTES)
-}
-/// 就绪后的交叉淡化时长（Q-158）。
-pub(crate) const REVEAL: Duration = Duration::from_millis(180);
+// 缩略缓存预算与淡入窗口规格在 `aimio-gallery`；此处重导出并保留 App 缓存/渲染。
+pub(crate) use aimio_gallery::{MAX_BYTES, MAX_DOCS, PREFIX_BYTES, REVEAL, estimate_doc_bytes};
 
 struct CachedDoc {
     modified: Option<SystemTime>,

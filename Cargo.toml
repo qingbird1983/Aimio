@@ -24,6 +24,10 @@ aimio-markdown = { path = "crates/aimio-markdown" }
 aimio-workspace = { path = "crates/aimio-workspace" }
 # 编辑器后端（Phase-15 / ADR-0016 P2，零 UI）。
 aimio-editor = { path = "crates/aimio-editor" }
+# Phase-15 P4: gallery backend (zero UI).
+aimio-gallery = { path = "crates/aimio-gallery" }
+# Phase-15 P4: platform headless core (zero UI).
+aimio-platform = { path = "crates/aimio-platform" }
 aimio-translate = { path = "crates/aimio-translate" }
 aimio-config = { path = "crates/aimio-config" }
 aimio-i18n = { path = "crates/aimio-i18n" }

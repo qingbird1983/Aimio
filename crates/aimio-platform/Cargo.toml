@@ -1,0 +1,10 @@
+[package]
+name = "aimio-platform"
+description = "平台无头能力：单实例互斥、命名管道 IPC 与文件路径转发（零 UI，不依赖 cpui/aimio-app）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# 仅使用 std 与 Windows kernel32 FFI；无外部依赖。

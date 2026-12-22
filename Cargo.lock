@@ -161,9 +161,11 @@ version = "0.1.0"
 dependencies = [
  "aimio-config",
  "aimio-editor",
+ "aimio-gallery",
  "aimio-i18n",
  "aimio-markdown",
  "aimio-md",
+ "aimio-platform",
  "aimio-richtext",
  "aimio-translate",
  "aimio-update",
@@ -197,6 +199,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "aimio-gallery"
+version = "0.1.0"
+dependencies = [
+ "aimio-i18n",
+ "aimio-workspace",
+]
+
+[[package]]
 name = "aimio-i18n"
 version = "0.1.0"
 dependencies = [
@@ -222,6 +232,10 @@ version = "0.1.0"
 dependencies = [
  "aimio-markdown",
 ]
+
+[[package]]
+name = "aimio-platform"
+version = "0.1.0"
 
 [[package]]
 name = "aimio-richtext"

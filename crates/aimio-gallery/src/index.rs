@@ -1,0 +1,275 @@
+//! 宫格数据层纯逻辑：卡片模型、扫描树查找、目录条目装配、文件夹卡前纸。
+
+use std::path::{Path, PathBuf};
+
+use aimio_i18n::t;
+use aimio_workspace::{Entry, Kind, ScanOutcome, markdown_stem};
+
+/// 卡片数据需要的条目字段：只要直接子项，不把整棵子树克隆进每帧。
+#[derive(Clone)]
+pub struct GalleryEntry {
+    pub path: PathBuf,
+    pub name: String,
+    pub kind: Kind,
+    pub child_count: usize,
+    /// 文件夹卡的唯一前纸（直接子项排序第一份 `.md`）与纸叠层数（直接 `.md` 数，≤3）。
+    pub front: Option<FolderDoc>,
+    pub layers: u8,
+}
+
+impl From<&Entry> for GalleryEntry {
+    fn from(entry: &Entry) -> Self {
+        // 扫描树已按当前排序过滤；直接取第一份 .md 即「当前排序第一份」，不递归、不读盘。
+        let front = entry
+            .children
+            .iter()
+            .find(|child| matches!(child.kind, Kind::File))
+            .map(|child| FolderDoc {
+                path: child.path.clone(),
+                title: markdown_stem(&child.name).to_owned(),
+            });
+        let layers = entry
+            .children
+            .iter()
+            .filter(|child| matches!(child.kind, Kind::File))
+            .count()
+            .min(3) as u8;
+        Self {
+            path: entry.path.clone(),
+            name: entry.name.clone(),
+            kind: entry.kind,
+            child_count: entry.children.len(),
+            front,
+            layers,
+        }
+    }
+}
+
+/// 文件夹卡前纸。
+#[derive(Clone, PartialEq)]
+pub struct FolderDoc {
+    pub path: PathBuf,
+    /// 显示名(file_stem;前纸标题)。
+    pub title: String,
+}
+
+/// 宫格卡片数据。
+#[derive(Clone, PartialEq)]
+pub struct Card {
+    pub path: PathBuf,
+    pub dir: bool,
+    /// 显示名(文件去掉 `.md`)。
+    pub name: String,
+    /// 目录项数("N 项",i18n 已在数据层填好)。
+    pub count_label: String,
+    /// 文件夹卡的唯一前纸（直接子项当前排序第一份 `.md`）。
+    pub front: Option<FolderDoc>,
+    /// 文件夹卡纸叠层数（直接 `.md` 数量,≤3；背层纯装饰）。
+    pub layers: u8,
+}
+
+/// 指定目录的直接子项(目录在前)。
+///
+/// 返回 `None` = 扫描树里没有这个目录（面包屑返回转场的锚点定位用，定位不出就回退主区中心）。
+pub fn entries_under(visible: &[(PathBuf, ScanOutcome)], dir: &Path) -> Option<Vec<GalleryEntry>> {
+    for (root, outcome) in visible {
+        // 宫格根 = 工作区根:扫描树的顶层就是它的子项。
+        if same_path(root, dir) {
+            return Some(entries_from(&outcome.entries));
+        }
+        if let Some(children) = subtree_for(&outcome.entries, dir) {
+            return Some(entries_from(children));
+        }
+    }
+    None
+}
+
+/// 一组条目 → 目录在前、文件在后的卡片数据条目。
+pub fn entries_from(entries: &[Entry]) -> Vec<GalleryEntry> {
+    let mut items: Vec<GalleryEntry> = entries.iter().map(GalleryEntry::from).collect();
+    items.sort_by_key(|entry| !matches!(entry.kind, Kind::Directory));
+    items
+}
+
+/// 路径同一性:先比精确写法,再比归一写法(去 `\\?\` 前缀 + ASCII 大小写折叠),
+/// 最后才兜底 `canonicalize`(解析 symlink / subst 等文件系统层差异)。
+pub fn same_path(a: &Path, b: &Path) -> bool {
+    a == b || same_spelling(a, b) || a.canonicalize().ok() == b.canonicalize().ok()
+}
+
+/// 写法归一比较:多字节 UTF-8 高位字节走精确相等,ASCII 部分折叠大小写。
+fn same_spelling(a: &Path, b: &Path) -> bool {
+    let (a, b) = (a.to_string_lossy(), b.to_string_lossy());
+    let a = a.strip_prefix(r"\\?\").unwrap_or(&a);
+    let b = b.strip_prefix(r"\\?\").unwrap_or(&b);
+    a.len() == b.len()
+        && a.bytes()
+            .zip(b.bytes())
+            .all(|(x, y)| x.eq_ignore_ascii_case(&y))
+}
+
+/// 在扫描树里找 `dir` 的直接子项。
+///
+/// 两段式:先按写法归一比较扫一遍(零系统调用,常态命中);找不到再按
+/// [`same_path`] 的完整语义兜底扫一遍(同目录不同写法的边缘场景)。
+pub fn subtree_for<'a>(entries: &'a [Entry], dir: &Path) -> Option<&'a Vec<Entry>> {
+    subtree_by(entries, dir, &same_spelling).or_else(|| subtree_by(entries, dir, &same_path))
+}
+
+/// 按 `same` 判等在扫描树里递归找 `dir` 的直接子项。
+fn subtree_by<'a, F>(entries: &'a [Entry], dir: &Path, same: &F) -> Option<&'a Vec<Entry>>
+where
+    F: Fn(&Path, &Path) -> bool,
+{
+    for entry in entries {
+        if same(&entry.path, dir) {
+            return Some(&entry.children);
+        }
+        if matches!(entry.kind, Kind::Directory)
+            && let Some(found) = subtree_by(&entry.children, dir, same)
+        {
+            return Some(found);
+        }
+    }
+    None
+}
+
+/// 抓一张卡的数据;文件夹卡前纸/层数已由扫描树派生，无文件系统 I/O。
+pub fn card_data(entry: &GalleryEntry) -> Card {
+    let (dir, count, front, layers) = match entry.kind {
+        Kind::Directory => (true, entry.child_count, entry.front.clone(), entry.layers),
+        Kind::File => (false, 0, None, 0),
+    };
+    let count_label = t!("workspace-gallery-item-count", count = count).to_string();
+    Card {
+        path: entry.path.clone(),
+        dir,
+        name: display_name(entry),
+        count_label,
+        front,
+        layers,
+    }
+}
+
+/// 卡片显示名:Markdown 文件去掉 `.md`,目录原样。
+pub fn display_name(entry: &GalleryEntry) -> String {
+    match entry.kind {
+        Kind::File => markdown_stem(&entry.name).to_owned(),
+        Kind::Directory => entry.name.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn same_path_matches_case_and_prefix_variants_without_io() {
+        assert!(same_path(
+            Path::new(r"F:\Docs\notes"),
+            Path::new(r"f:\docs\notes")
+        ));
+        assert!(same_path(
+            Path::new(r"\\?\F:\Docs\notes"),
+            Path::new(r"F:\Docs\notes")
+        ));
+        assert!(!same_spelling(Path::new("D:\\资料"), Path::new("D:\\文档")));
+        assert!(same_spelling(
+            Path::new("D:\\资料\\笔记"),
+            Path::new("d:\\资料\\笔记")
+        ));
+    }
+
+    #[test]
+    fn folder_front_is_first_direct_markdown_by_order_and_layers_cap_at_three() {
+        let root = std::env::temp_dir().join(format!(
+            "aimio-folder-front-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(root.join("sub/deep")).expect("temp tree");
+        for name in ["a.md", "b.md", "c.md", "z.md"] {
+            std::fs::write(root.join("sub").join(name), "# doc\n").expect("write");
+        }
+        std::fs::write(root.join("sub/deep/only.md"), "# Deep\n").expect("write");
+        std::fs::create_dir_all(root.join("onlydeep/deep")).expect("temp tree");
+        std::fs::write(root.join("onlydeep/deep/only.md"), "# Deep\n").expect("write");
+
+        let tree = aimio_workspace::scan(&root).entries;
+        let sub = tree
+            .iter()
+            .find(|entry| entry.name == "sub")
+            .expect("sub entry");
+        let sub_card = GalleryEntry::from(sub);
+        let front = sub_card.front.expect("direct markdown front");
+        assert!(
+            front.path.ends_with("sub/a.md"),
+            "front must be the first direct markdown in current order, got {:?}",
+            front.path
+        );
+        assert_eq!(front.title, "a");
+        assert_eq!(sub_card.layers, 3);
+
+        let only_deep = tree
+            .iter()
+            .find(|entry| entry.name == "onlydeep")
+            .expect("onlydeep entry");
+        let deep_card = GalleryEntry::from(only_deep);
+        assert!(deep_card.front.is_none());
+        assert_eq!(deep_card.layers, 0);
+
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn entries_under_prefers_directory_rows_and_finds_nested_dirs() {
+        let root = std::env::temp_dir().join(format!(
+            "aimio-entries-under-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(root.join("sub")).expect("temp tree");
+        std::fs::write(root.join("z.md"), "").expect("write");
+        std::fs::write(root.join("sub/a.md"), "").expect("write");
+        let dir_entry = Entry {
+            path: root.join("sub"),
+            name: "sub".into(),
+            kind: Kind::Directory,
+            children: vec![Entry {
+                path: root.join("sub/a.md"),
+                name: "a.md".into(),
+                kind: Kind::File,
+                children: Vec::new(),
+            }],
+        };
+        let file_entry = Entry {
+            path: root.join("z.md"),
+            name: "z.md".into(),
+            kind: Kind::File,
+            children: Vec::new(),
+        };
+        let visible = vec![(
+            root.clone(),
+            ScanOutcome {
+                entries: vec![file_entry, dir_entry],
+                truncated: false,
+            },
+        )];
+        let entries = entries_under(&visible, &root).expect("root entries");
+        assert_eq!(entries.len(), 2);
+        assert!(matches!(entries[0].kind, Kind::Directory));
+        assert!(matches!(entries[1].kind, Kind::File));
+
+        let nested = entries_under(&visible, &root.join("sub")).expect("nested entries");
+        assert_eq!(nested.len(), 1);
+        assert_eq!(nested[0].name, "a.md");
+        assert!(entries_under(&visible, &root.join("missing")).is_none());
+        std::fs::remove_dir_all(&root).ok();
+    }
+}

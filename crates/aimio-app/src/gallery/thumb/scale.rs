@@ -22,11 +22,10 @@ impl ThumbParams {
     ///
     /// `ratio = area.w / page_width`；字号、行高、间距、页框同乘比例。
     pub(crate) fn at(&self, area: Rect) -> ThumbScale {
-        let page_w = self.page_width().max(1.);
-        let ratio = (area.w / page_w).max(0.01);
+        let ratio = aimio_gallery::thumb_ratio(self.page_width(), area.w);
         let typo = self.style.typo.scaled(ratio);
         let margin = typo.page.margin_x;
-        let content_w = (area.w - margin * 2.).max(1.);
+        let content_w = aimio_gallery::thumb_content_width(area.w, margin);
         let style = ReadingStyle {
             typo,
             still: true,
