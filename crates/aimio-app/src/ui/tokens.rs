@@ -44,9 +44,6 @@ pub(crate) fn nav_icon_slot(theme: &Theme) -> f32 {
 pub(crate) const ICON_SM: f32 = 12.;
 pub(crate) const ICON_MD: f32 = 16.;
 
-/// 设置页左导航列宽(原版与文档侧栏同构:SIDEBAR_WIDTH = 280)。
-pub(crate) const SETTINGS_NAV_WIDTH: f32 = 280.;
-
 /// 设置内容列(原版 settings_widgets:最大宽 720,水平居中,内边距 24/40/60)。
 pub(crate) const SETTINGS_CONTENT_WIDTH: f32 = 720.;
 pub(crate) const SETTINGS_PAD_X: f32 = 24.;

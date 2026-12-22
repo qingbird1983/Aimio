@@ -62,6 +62,7 @@ impl App {
     pub(crate) fn open_settings(&mut self) {
         if self.main_view != MainView::Settings {
             self.settings_return = self.main_view;
+            self.settings_nav_width = crate::workspace::sidebar::clamp_width(self.sidebar_width);
             self.main_view = MainView::Settings;
             self.rich_editor.blur();
         }
@@ -74,15 +75,6 @@ impl App {
             if self.main_view == MainView::Settings {
                 self.main_view = MainView::Document;
             }
-        }
-    }
-
-    /// 切换设置页(侧栏底部设置入口 / 快捷键)。
-    pub(crate) fn toggle_settings(&mut self) {
-        if self.main_view == MainView::Settings {
-            self.close_settings();
-        } else {
-            self.open_settings();
         }
     }
 }

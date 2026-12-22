@@ -222,6 +222,8 @@ pub(crate) struct App {
     pub(crate) sidebar_reveal: Option<PathBuf>,
     /// 进设置页前的主视图,离开设置页时恢复(设置不破坏资料库内容状态)。
     pub(crate) settings_return: MainView,
+    /// 设置页左导航宽度快照(进入设置页时取主侧栏宽度,会话内不变;Q-189)。
+    pub(crate) settings_nav_width: f32,
     /// 设置页当前分区(导航;进设置页持久)。
     pub(crate) settings_section: crate::settings::Section,
     /// 「添加服务」对话框打开中(设置·模型页)。
@@ -351,6 +353,13 @@ impl App {
             && window_width >= self.sidebar_width + SIDEBAR_MIN_MAIN
     }
 
+    /// 设置页左导航是否可见:与 `sidebar_visible` 同口径,宽度用进入时快照(Q-189)。
+    pub(crate) fn settings_nav_visible(&self, window_width: f32) -> bool {
+        self.sidebar_open
+            && !self.sidebar_auto_hidden
+            && window_width >= self.settings_nav_width + SIDEBAR_MIN_MAIN
+    }
+
     /// 窄窗自动收起:宽 < need 收起;宽 > need + 40 恢复(回差防抖)。
     /// 不改写 `sidebar_open`(原版口径,用户开关不被自动逻辑修改)。
     fn sync_sidebar_auto_hide(&mut self, window_width: f32) {
@@ -373,12 +382,9 @@ impl cpui::App for App {
         ui.set_toast_position(cpui::ToastPosition::BottomCenter);
 
         // 转场快照链路:上一帧的导航 press 在帧首兑现(离屏捕获旧/新画面,§7.1);
-        // poll 必须每帧跑(Live 起表与补捕获依赖它);设置整页替换时取消在途转场。
+        // poll 必须每帧跑(Live 起表与补捕获依赖它);设置页也接入页面转场(Q-189)。
         let view = crate::gallery::snapshot::view_source(self, ui);
         crate::gallery::transition::poll(self, ui, &view);
-        if self.active_surface() == ActiveSurface::Settings {
-            crate::gallery::transition::cancel_all(self);
-        }
 
         // 窄窗自动收起侧栏(need = 侧栏宽 + 最小窗宽;宽于 need+40 才恢复)。
         self.sync_sidebar_auto_hide(ui.window_size().0);

@@ -21,20 +21,28 @@ pub(crate) const BAR_HEIGHT: f32 = 48.;
 const SIDEBAR_SAVE_DEBOUNCE: f64 = 0.35;
 
 /// 根界面:侧栏 = 流内占位 + 左侧浮层面板 + 边界外侧拖拽把手;
-/// 设置页整页替换主区(不画文档侧栏与顶栏)。
+/// 设置页满窗覆盖(Q-189):脱离侧栏占位,进入/返回由页面转场呈现。
 pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let (width, height) = ui.window_size();
-    let sidebar = app.main_view != MainView::Settings && app.sidebar_visible(width);
+    // 主侧栏 Presence 只随用户开关/窄窗收放,不再随 Settings 翻 false(Q-189:
+    // 返回后侧栏在原位,不播旧占位滑入;Settings 期间不渲染占位/面板但保持状态)。
+    let sidebar = app.sidebar_visible(width);
     // 统一开关动效:出现/消失状态机给进度(关闭途中仍渲染到 0;reduce_motion 直接到终态)。
     let presence = crate::ui::motion::presence(ui, "sidebar", sidebar, app.config.reduce_motion);
     let panel_progress = presence.share;
     let showing = sidebar || panel_progress > 0.001;
+    let settings_open = app.main_view == MainView::Settings;
+    let settings_opacity = if settings_open {
+        crate::gallery::transition::live_content_opacity(app, ui.elapsed())
+    } else {
+        1.
+    };
     ui.column().w_fill().h_fill().children(|ui| {
         // 主区(占位让位,宽度随开合动画伸缩)。
         // 占位容器始终声明(隐藏时宽 0):收起动画结束若移除它,主区容器隐式 id 会前移,
         // 阅读滚动等局部状态整棵子树重置(页面跳回顶部)。
         ui.row().w_fill().h_fill().children(|ui| {
-            let placeholder = if showing {
+            let placeholder = if showing && !settings_open {
                 app.sidebar_width * panel_progress
             } else {
                 0.0
@@ -45,7 +53,27 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 .h_fill()
                 .children(|ui| main_column(app, ui));
         });
-        // 转场位图合成:root 层的 absolute(与侧栏浮层同基准),盖住主区(设置整页替换除外)。
+        // 设置页满窗覆盖层(Q-189):位置独立于侧栏占位;进入转场旧画面位图由 render_over 叠在上方。
+        ui.column()
+            .absolute()
+            .left(0.)
+            .top(0.)
+            .w(width)
+            .h(height)
+            .children(|ui| {
+                if settings_open {
+                    // 铺底色不随 live 淡入透明:暗色主题下避免首帧露出窗口清屏白。
+                    let background = ui.theme().background;
+                    ui.column().w_fill().h_fill().bg(background).children(|ui| {
+                        ui.column()
+                            .w_fill()
+                            .h_fill()
+                            .opacity(settings_opacity)
+                            .children(|ui| crate::settings::render(app, ui));
+                    });
+                }
+            });
+        // 转场位图合成:root 层的 absolute(与侧栏浮层同基准),盖住主区;Settings 也参与(Q-189)。
         // 固定容器始终声明,避免转场帧新增的层改变后续侧栏容器的隐式 id 计数
         // (local 状态如树折叠动画会被重置)。
         ui.column()
@@ -54,11 +82,7 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
             .top(0.)
             .w(width)
             .h(height)
-            .children(|ui| {
-                if app.active_surface() != ActiveSurface::Settings {
-                    crate::gallery::transition::render_over(app, ui);
-                }
-            });
+            .children(|ui| crate::gallery::transition::render_over(app, ui));
         // 浮层面板包在始终声明的绝对容器里，避免收起后条件子节点消失导致后续
         // 兄弟容器（左上动作等）隐式 id 前移、局部状态重置。
         ui.column()
@@ -68,7 +92,7 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
             .bottom(0.)
             .w(width)
             .children(|ui| {
-                if showing {
+                if showing && !settings_open {
                     // 浮层面板:底色 + 右缘 1px 线;收起时整体滑出到窗口左缘之外。
                     let panel_width = app.sidebar_width;
                     let offset = -panel_width * (1. - panel_progress);
@@ -132,10 +156,9 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
     crate::shell::notice::render(app, ui);
 }
 
-/// 主区:顶栏 + 当前视图内容;设置页整页替换(自带顶栏,不画文档顶栏)。
+/// 主区:顶栏 + 当前视图内容;设置页满窗覆盖层由 root 渲染(Q-189)。
 fn main_column(app: &mut App, ui: &mut cpui::Ui<'_>) {
     if app.main_view == MainView::Settings {
-        crate::settings::render(app, ui);
         return;
     }
     ui.column().w_fill().h_fill().children(|ui| {

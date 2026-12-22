@@ -28,10 +28,6 @@ impl ViewKey {
         Self(Some(key.into()))
     }
 
-    pub(crate) fn none() -> Self {
-        Self(None)
-    }
-
     pub(crate) fn is_none(&self) -> bool {
         self.0.is_none()
     }
@@ -298,6 +294,35 @@ pub(crate) fn press(
         view_key,
         target,
     });
+}
+
+/// 直接武装一次转场(设置页进入/返回等单次动作;旧画面由场景在导航前捕获,见
+/// `gallery::snapshot` 的设置页 helper)。清掉在途状态与提示意图,由调用方导航后 `start`。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn arm_now(
+    app: &mut App,
+    dir: Dir,
+    target: Target,
+    anchor: (f32, f32),
+    main: (f32, f32, f32, f32),
+    old: Option<Bitmap>,
+    view_key: ViewKey,
+) {
+    if app.config.reduce_motion {
+        return;
+    }
+    cancel_all(app);
+    app.transition.armed = Some(Transition {
+        dir,
+        target,
+        anchor,
+        old,
+        new: None,
+        start: None,
+        main,
+        new_key: None,
+    });
+    app.transition.armed_identity = Some((dir, view_key, target));
 }
 
 /// 导航发生时调用(宫格栈变化的每个入口):armed 转入运行;快速连点时

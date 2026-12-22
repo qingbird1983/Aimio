@@ -212,7 +212,7 @@ fn render_footer(app: &mut App, ui: &mut cpui::Ui<'_>) {
         .pb(SPACE_3)
         .children(|ui| {
             if crate::ui::components::nav_row(ui, IconName::Settings, settings, false) {
-                app.toggle_settings();
+                crate::gallery::snapshot::toggle_settings_with_transition(app, ui);
             }
         });
 }

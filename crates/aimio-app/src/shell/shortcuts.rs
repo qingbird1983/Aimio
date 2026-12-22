@@ -142,7 +142,7 @@ pub(crate) fn handle_actions(app: &mut App, ui: &mut Ui<'_>) {
         app.sidebar_open = !app.sidebar_open;
     }
     if ui.action(Action::Settings) {
-        app.toggle_settings();
+        crate::gallery::snapshot::toggle_settings_with_transition(app, ui);
     }
     if ui.action(Action::LayoutSource) {
         app.set_layout(Layout::Source);

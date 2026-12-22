@@ -422,7 +422,7 @@ pub(crate) fn render_empty(app: &mut App, ui: &mut Ui<'_>) {
             }
         });
     if open_display {
-        app.open_settings();
+        crate::gallery::snapshot::open_settings_with_transition(app, ui);
         app.settings_section = crate::settings::Section::Display;
     }
 }

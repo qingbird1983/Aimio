@@ -23,7 +23,7 @@ pub(crate) enum SnapshotView {
     Gallery(Box<crate::gallery::data::SnapshotState>),
 }
 
-/// 当前视图键:表面 / 宫格栈顶 / 文档路径;设置页不参与转场。
+/// 当前视图键:表面 / 宫格栈顶 / 文档路径;设置页也接入页面转场(Q-189)。
 pub(crate) fn view_key(app: &App) -> ViewKey {
     match app.active_surface() {
         ActiveSurface::Home => ViewKey::new("home"),
@@ -37,9 +37,9 @@ pub(crate) fn view_key(app: &App) -> ViewKey {
                 Some(path) => ViewKey::new(format!("document:{}", path.display())),
                 None => ViewKey::new("document:none"),
             },
-            MainView::Settings => ViewKey::none(),
+            MainView::Settings => ViewKey::new("settings"),
         },
-        ActiveSurface::Settings => ViewKey::none(),
+        ActiveSurface::Settings => ViewKey::new("settings"),
     }
 }
 
@@ -77,10 +77,69 @@ pub(crate) fn press_nav(app: &mut App, ui: &Ui<'_>, dir: Dir, new_snapshotable: 
     crate::gallery::transition::press(app, view_key(app), dir, main_center(app, ui), target);
 }
 
+/// 设置页进入/返回的页面转场(Q-189):在逻辑 `main_view` 切换前捕获旧画面/武装转场,
+/// 切换后 `start`;设置页本身不可快照,走骨架既有 Live/Snapshot 降级路径。
+pub(crate) fn toggle_settings_with_transition(app: &mut App, ui: &mut Ui<'_>) {
+    if app.main_view == MainView::Settings {
+        close_settings_with_transition(app, ui);
+    } else {
+        open_settings_with_transition(app, ui);
+    }
+}
+
+/// 进入设置页:旧页可快照走旧画面淡出(Live);文档走实时设置页淡入(Live old=None)。
+pub(crate) fn open_settings_with_transition(app: &mut App, ui: &mut Ui<'_>) {
+    if app.main_view == MainView::Settings {
+        return;
+    }
+    if app.config.reduce_motion {
+        app.open_settings();
+        return;
+    }
+    let view = view_source(app, ui);
+    let anchor = main_anchor(view.main);
+    let old = capture(app, ui, view.main);
+    app.open_settings();
+    crate::gallery::transition::arm_now(
+        app,
+        Dir::Enter,
+        Target::Live,
+        anchor,
+        view.main,
+        old,
+        view.key,
+    );
+    crate::gallery::transition::start(app);
+}
+
+/// 返回原视图:设置页不可快照;返回页可快照则新画面进场(Snapshot),否则实时内容淡入(Live)。
+pub(crate) fn close_settings_with_transition(app: &mut App, ui: &mut Ui<'_>) {
+    if app.main_view != MainView::Settings {
+        return;
+    }
+    if app.config.reduce_motion {
+        app.close_settings();
+        return;
+    }
+    let view = view_source(app, ui);
+    let anchor = main_anchor(view.main);
+    app.close_settings();
+    let target = if can_capture(app) {
+        Target::Snapshot
+    } else {
+        Target::Live
+    };
+    crate::gallery::transition::arm_now(app, Dir::Exit, target, anchor, view.main, None, view.key);
+    crate::gallery::transition::start(app);
+}
+
+fn main_anchor(main: (f32, f32, f32, f32)) -> (f32, f32) {
+    (main.0 + main.2 / 2., main.1 + main.3 / 2.)
+}
+
 /// 主区矩形中心(侧栏之外、顶栏之下;Switch/Exit 锚点口径)。
 fn main_center(app: &App, ui: &Ui<'_>) -> (f32, f32) {
-    let (x, y, w, h) = main_rect(app, ui);
-    (x + w / 2., y + h / 2.)
+    main_anchor(main_rect(app, ui))
 }
 
 /// 主区矩形(逻辑):侧栏之外、顶栏之下。
@@ -353,3 +412,7 @@ mod tests {
         });
     }
 }
+
+#[cfg(test)]
+#[path = "settings_transition_tests.rs"]
+mod settings_transition_tests;

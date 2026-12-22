@@ -2,69 +2,93 @@
 
 > 模板文件。每个会话末尾**重写**（不追加式累积），保持 ≤150 行，规则见 `.agents/README.md`。
 
-- 更新：2026-12-23 · 会话主题：**Q-186~Q-188 所有者验收通过 + 重建安装版** · 分支 `main`
+- 更新：2026-12-23 · 会话主题：**Q-189 实现（设置页进出场接入页面转场 + 左导航宽度快照）+ 术语表对齐** · 分支 `main`
 
 ## 当前状态（以 roadmap 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送、未打 tag。
-- 安装版已按授权重建（0.1.0 未升）：`cargo build --release -p aimio --locked`（3m14s）→
-  ISCC（`C:\Users\42527\AppData\Local\Programs\Inno Setup 6\ISCC.exe`；注意在 installer/
-  目录内以 `aimio-md.iss` 相对名调用，仓库根传子路径会被 bash 吃掉反斜杠）→
-  `dist\aimio-md-0.1.0-setup.exe`（7,259,401 B）。
-- **Q-186~Q-188 所有者验收通过**（定位口径按验收时的实现封存：手风琴聚焦展开到目标层，
-  目标以下不展开；「目标自身也不展开」的变体所有者暂缓，未实施）：
-  - Q-186 联动分档：`sync_to` 与打开文档联动以 `library_expanded` 为前置（收起不联动、展开保持现状）。
-  - Q-187 资料库根视图：点「资料库」分组右栏 = 工作区文件夹卡片宫格/列表（完整复用文件夹卡视觉与
-    Phase-7 缩略、全局排序、真实时间列），面包屑「资料库」段回根视图；`LibraryOverview`→`LibraryRoots`，
-    占位页退役，`shot` 页更名 `library-roots`。
-  - Q-188 定位到侧栏：宫格/列表/顶栏菜单「在侧栏中显示」（`MenuOrigin` 区分来源）；开面板 + 展开分组 +
-    手风琴聚焦（展开到目标层、目标以下不展开）+ 选中 + 滚动；右栏不跳转。
-- 治理文档：ADR-0018 新增（ADR-0010 决策 3 部分修订）、设计稿 `specs/phase-8/01`、合同 A3/A5/W5、
-  `pages.md` 根视图行。
-- 所有者返工记录（已消化，共两轮）：①初版功能阉割（卡片无前纸缩略/列表无时间/固定名称序/
-  定位只展开不收起）→ 返工为完整复用现有管线；②「自造 render_roots 第二套渲染」被否决 →
-  **统一方案**：`gallery::render`/`list::render`/`display_menu::button` 按表面参数化数据源与
-  点击/菜单目标特化（根视图 = 同一管线的另一个数据源），弹簧布局/表头/缩略任务/排序交互全量继承；
-  定位口径最终 = 手风琴聚焦（sync_to 同语义），展开恰好到目标层、目标以下不展开、高亮只落目标行
-  （高亮条件 `library_context` 含根视图——根视图触发定位高亮可见，含像素回归测试）。
+- 安装版：上一轮重建的 `dist\aimio-md-0.1.0-setup.exe`（7,259,401 B）；本轮尚未重建。
+- Q-186~Q-188 所有者已验收通过（根视图 / 联动分档 / 定位到侧栏）。
+- **Q-189 实现完成，待所有者实机验收**：方案与实现记录
+  [q-189-settings-motion-and-nav-width.md](docs/design/plans/q-189-settings-motion-and-nav-width.md)。
+  已按所有者口径接入 **页面转场**（`gallery/transition.rs`，非 Presence、非自造状态机），
+  左导航宽度取进入时主侧栏宽度快照。
+- 本轮改动在 `main` 提交（实现 + 测试 + 文档），未推送；验收通过后按根 AGENTS 授权主动重建安装版。
 
-## 下一步（按优先级，注明阻塞项）
+## 本轮实现（Q-189）
 
-1. **所有者实机验收 Q-186~Q-188**（无阻塞）：根视图（卡片前纸/纸叠/计数/排序/列表时间列）、
-   分档联动（收起不动、展开跟随）、定位（面板/分组自动开、聚焦滚动、右栏不跳）。
-2. 定位口径的暂缓变体（定位时目标自身也不展开）登记为待办：所有者暂缓，需要时再排期。
-3. backlog 候选不变：Phase-8 剩余（布局精修/键盘无障碍/展开动画/50k 实测/阶段报告）、表格/瀑布流、
-   roundtrip 长尾、`thumbnail_image_area…` 偶发失败、代码卫生长函数拆分。
-4. 开工先清点债务（backlog + 上轮移交），按双轨判定在看板建 Q 行。
+- **术语**：`docs/glossary.md` 已登记「页面转场」（口语「进出场动效 / 进入与返回动效」）、
+  「页面快照」、「出现/消失状态机」；沟通统一用「页面转场」。
+- **宽度快照**：`App::settings_nav_width`（初值 280）；`open_settings()` 真正从未进设置页进入时取
+  `clamp_width(sidebar_width)`；设置页期间 `settings::render` 左导航外/内层宽、返回入口宽
+  （快照宽 - 28）、`settings_nav_visible` 显示阈值全部只读快照；退出不写回；删除
+  `SETTINGS_NAV_WIDTH` 固定 token；默认 280→252 保持既有断言。
+- **接入页面转场**：
+  - `snapshot::view_key` 增加 Settings → `"settings"`；`can_capture` 维持 false（设置页不做快照）。
+  - `transition::arm_now` 统一武装；`snapshot::{toggle,open,close}_settings_with_transition`
+    在切换 `main_view` 前捕获旧画面/武装，导航后 `start`；覆盖侧栏底部设置行、返回入口、
+    宫格空态引导、树 FormatEmpty、Settings 快捷键；`reduce_motion` 直接切页且不捕获快照；
+    启动路径 `boot::offscreen("settings")`/`open_settings` 直接调用不播转场。
+  - 进入 `Dir::Enter`：旧页可快照（主页/资料库根/宫格/列表）→ `Target::Live` 旧画面淡出；
+    文档→实时设置页 `live_content_opacity` 淡入。返回 `Dir::Exit`：返回页可快照→
+    `Target::Snapshot` 新画面进场；返回文档→`Target::Live` 实时内容淡入。
+  - 移除 `app::ui` 的 Settings `cancel_all`、`title_bar::root` 的 Settings `render_over` 跳过；
+    `main_column` Settings 早返回。
+- **渲染分层（`title_bar.rs::root`）**：设置页作为满窗绝对覆盖层（left/top 0，w/h 满窗，
+  脱离侧栏占位）；实时淡入外层铺不透明主题底色防暗色首帧白闪；`sidebar` 出现/消失状态机只看
+  `sidebar_visible(width)`，不再乘 `main_view != Settings`，Settings 期间不渲染占位/主侧栏面板
+  但保持状态，返回后主侧栏在原位；消除旧占位联动侧滑。绘制顺序：底层壳 → 设置页覆盖层 →
+  `render_over`（Settings 也画）→ 主侧栏浮层（非 Settings）→ `left_actions` → 根层覆盖物。
+- **入口统一**：`workspace/section.rs` 删除 `toggle_settings`，保留 `open_settings`/`close_settings`
+  逻辑状态；调用点改用 snapshot helper。`main_view` 逻辑立即切换，转场只影响呈现。
+
+## 测试与证据
+
+- 新增 `crates/aimio-app/src/gallery/settings_transition_tests.rs`（`snapshot.rs` 内 test module）：
+  主页↔设置 Enter/Live(old Some) 与 Exit/Snapshot(new 进场)、文档↔设置 Live 双向淡入、
+  快速反向取消旧转场、宽度快照 420→392 会话内冻结/再进入 320→292、侧栏关闭隐藏导航且返回入口
+  保留、`reduce_motion` 直切、暗色首帧无白闪。
+- 既有 `sidebar_standard`（默认 252 标准）、`display_filter`（空态引导与返回）、全仓测试通过。
+- 门禁已跑：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、
+  `cargo test --workspace --locked`、`check-size`、`check-secrets`。全仓测试曾出现一次既有
+  `layout::translation_refills_translated_text` 并行超时，单跑与全量复跑均通过。
+- 未跑安装版构建（待所有者实机验收后按授权主动构建）。
 
 ## 已确认口径（红线，不重议）
 
-- **ADR-0018**：右栏→侧栏联动按 `library_expanded` 分档；定位 = 显式菜单手风琴聚焦（展开到目标层、
-  目标以下不展开，高亮只落目标行）；资料库根视图 = 工作区文件夹卡片（完整文件夹卡视觉），装配归
-  `aimio-gallery`。
-- **根视图口径**：只显示工作区文件夹卡片、无单文档卡片；卡片/列表/排序/时间/缩略全部原管线复用，
-  禁止另造一套（所有者明确批评过自造装配）。
+- **页面转场**：所有者口语「进出场动效 / 进入与返回动效」= `gallery/transition.rs`（Enter 360 /
+  Exit 340 / Switch 280ms，`Target::Live/Snapshot`，`reduce_motion` 直切）；「出现/消失状态机」
+  （`Presence`）只管侧栏、目录面板、设置导航这类控件收展，不是页面切换。
+- **Q-189**：设置页进出接页面转场，不自造状态机/时长/缓动；设置页导航宽 = 进入时主侧栏宽快照
+  （240..=800，会话内不变，退出不写配置）；设置页不做位图快照；移除旧占位联动侧滑；不新增
+  动效状态字段；不改 `third_party/cpui`、不加依赖、不升版本号、不推送。
+- **ADR-0018**：右栏→侧栏联动按 `library_expanded` 分档；定位 = 显式菜单手风琴聚焦；资料库根视图 =
+  工作区文件夹卡片；根视图/列表/排序/缩略复用原管线。
 - **ADR-0016**：UI 层零纯逻辑；纯逻辑归各后端 crate 公开入口，`aimio-app` 只留 UI/适配/编排。
 - **ADR-0017**：编辑页显示层统一走基座 `typeset`/`scene`/`md_base::{paint_ops,paint_media}`。
-- **Phase-16 口径**：列表与宫格共用数据/点击/菜单/转场；排序与作用域同时生效；视图模式全局记忆。
-- **审计 28 补充口径**：recent/folder_accessed 变更必须失效宫格/行缓存（根视图缓存同口径，键含
-  recent 失效走 `invalidate_recent_cache`）；导航配置写盘一律走防抖。
-- 编辑事务只能产出 Markdown 可表达结构（P-053）；模式切换滚动按内容锚点（P-054）；P-058 回焦滚动
-  纪律照旧。
-- 不改 `third_party/cpui`、不加新依赖、不升版本号、不推送；Winc(GPL) 只读不抄；文档中文、代码与
-  commit message 英文。密钥与个人路径不入仓库（唯一例外 `local/`）。
-- 看板强制限制：严禁路线图总览记流水账（roadmap 顶部规则第 6 条）。
+- 原文仅「保存」写回；Winc(GPL) 只读不抄；文档中文、代码/commit message 英文；密钥与个人路径不入仓库
+  （唯一例外 `local/`）；`briefs/` 所有者自管；看板不记流水账（细节归 CHANGELOG/design/CONTEXT/git）。
+
+## 下一步（按优先级）
+
+1. **所有者实机验收 Q-189**：宫格页同款 Enter/Exit 转场进入/返回设置页、拖宽主侧栏后进入设置
+   左导航等宽衔接、返回入口宽度、文档↔设置、窄窗/减少动效/快速往返；有问题先改 UI/设计再改码。
+2. 验收通过后重建安装版（`cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio-md.iss`
+   → `dist\aimio-md-0.1.0-setup.exe`，0.1.0 不升），再由所有者安排后续。
+3. backlog 候选：Phase-8 剩余（布局精修/键盘无障碍/展开动画/50k 实测/阶段报告）、表格/瀑布流、
+  roundtrip 长尾、`thumbnail_image_area…` 偶发失败、长函数拆分、设置改独立窗口（须先批准+ADR）。
+4. 暂缓变体：定位到侧栏时目标自身也不展开（所有者暂缓，需要时再排期）。
 
 ## 关键证据 / 注意
 
-- 门禁全绿：fmt / clippy `-D warnings` / 全仓测试 86 target 全绿 / check-size / check-secrets；
-  tree.rs 绘制层拆出 paint.rs（单文件上限回归）。
-- shot 自查（统一管线后）：`tmp/shots/unified-grid.png`（真实前纸缩略+纸叠+计数）、
-  `tmp/shots/unified-list.png`（表头四列+排序箭头+真实时间列）与工作区宫格/列表完全同款。
-- 新增测试：`sync_to_is_gated_by_library_expanded`、`sidebar::gate_tests`（2）、`sidebar::reveal_tests`（3）、
-  `gallery::roots_tests`（4）、`workspace_entries_carry_front_paper_layers_times_and_sort`；
-  `layout.rs` 四处占位页断言改根视图口径。
-- `list_tests.rs` 现有联动测试依赖 offscreen 启动即分组展开（`add_workspace` 置 `library_expanded=true`），
-  无需 fixture 调整；折叠态对应 `fresh`/`fresh-library` 页。
-- 工作区卡计数/排序复用既有缓存失效链：`invalidate_recent_cache` 一并清 `gallery_roots`。
-- 上一轮已确认口径全部保留；未新增依赖；`third_party/cpui` 未动。
+- Q-189 根因备忘：旧侧滑来自 `title_bar::root` 的 `placeholder = sidebar_width *
+  presence("sidebar").share` 与 `main_column` 排布，进入 Settings 时 sidebar 判定翻 false；
+  现已用 Settings 满窗覆盖层 + 页面转场替代。
+- 设置页不可快照（状态多）；进入/返回走骨架既有 Live/Snapshot 降级。页面转场位图只覆盖主区矩形
+  （不覆盖设置页左导航/顶栏）；若实机要求设置页自身也缩退，需另评设置页静态快照来源。
+- 本轮修改文件（代码）：`app.rs`、`app_init.rs`、`workspace/section.rs`、`ui/tokens.rs`、
+  `settings/mod.rs`、`gallery/snapshot.rs`、`gallery/transition.rs`、`shell/title_bar.rs`、
+  调用点 `workspace/sidebar/mod.rs`、`workspace/sidebar/tree.rs`、`gallery/mod.rs`、
+  `shell/shortcuts.rs`；新增测试 `gallery/settings_transition_tests.rs`。
+- 本轮修改文件（文档）：`docs/glossary.md`、`docs/design/plans/q-189-settings-motion-and-nav-width.md`、
+  `docs/design/roadmap/00-roadmap.md`、`docs/design/ui/pages.md`、`CHANGELOG.md`、本文件。

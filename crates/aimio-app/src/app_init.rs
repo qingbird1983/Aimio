@@ -67,6 +67,7 @@ impl App {
             library_expanded: false,
             sidebar_reveal: None,
             settings_return: MainView::Document,
+            settings_nav_width: aimio_config::SIDEBAR_WIDTH_DEFAULT as f32,
             gallery_stack: Vec::new(),
             gallery_scroll_reset: false,
             gallery_thumbs: Default::default(),

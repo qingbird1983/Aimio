@@ -26,8 +26,7 @@ use crate::app::App;
 use crate::settings::config_store::save_config;
 use crate::ui::components::{card, group_label, row_divider, setting_row};
 use crate::ui::tokens::{
-    SETTINGS_CONTENT_WIDTH, SETTINGS_NAV_WIDTH, SETTINGS_PAD_BOTTOM, SETTINGS_PAD_TOP,
-    SETTINGS_PAD_X, SPACE_2, SPACE_3,
+    SETTINGS_CONTENT_WIDTH, SETTINGS_PAD_BOTTOM, SETTINGS_PAD_TOP, SETTINGS_PAD_X, SPACE_2, SPACE_3,
 };
 
 /// 设置分区(左侧导航;选中态存 App,跨帧持久)。原版 7 项。
@@ -93,7 +92,7 @@ impl Section {
 /// 原版 settings_view.rs 结构:导航与文档侧栏同宽(280)、同一份可见性判定;
 /// 内容列在滚动区内水平居中,页面自带顶栏(不画文档顶栏)。
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
-    let nav = app.sidebar_visible(ui.window_size().0);
+    let nav = app.settings_nav_visible(ui.window_size().0);
     // 与文档侧栏同一条 Presence 口径:占位宽度随进度伸缩,关闭途中仍渲染到 0。
     let presence = crate::ui::motion::presence(ui, "settings-nav", nav, app.config.reduce_motion);
     let progress = presence.share;
@@ -128,60 +127,52 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
 fn back_entry(app: &mut App, ui: &mut Ui<'_>) {
     let label = t!("settings-back");
     let pad = crate::ui::tokens::NAV_PAD_X;
+    let nav_width = app.settings_nav_width;
     ui.column()
         .absolute()
         .left(pad)
         .bottom(SPACE_3)
-        .w(SETTINGS_NAV_WIDTH - pad * 2.)
+        .w(nav_width - pad * 2.)
         .children(|ui| {
             if crate::ui::components::nav_row(ui, IconName::ArrowLeft, label, false) {
-                app.close_settings();
+                crate::gallery::snapshot::close_settings_with_transition(app, ui);
             }
         });
 }
 
-/// 左导航 rail(280,与文档侧栏同宽):顶部 48 区两个按钮 + 「设置」标题 + 7 行。
-/// 外层按 fold 进度收窄并裁剪,内层保持 280 固定宽度,动画期间内容不被挤扁。
+/// 左导航 rail(宽度取进入设置页时的主侧栏宽度快照):顶部 48 区两个按钮 + 「设置」标题 + 8 行。
+/// 外层按 fold 进度收窄并裁剪,内层保持快照宽度,动画期间内容不被挤扁。
 fn nav_column(app: &mut App, ui: &mut Ui<'_>, progress: f32) {
     let panel = ui.theme().muted;
+    let nav_width = app.settings_nav_width;
     ui.column()
-        .w(SETTINGS_NAV_WIDTH * progress)
+        .w(nav_width * progress)
         .h_fill()
         .overflow_hidden()
         .children(|ui| {
-            ui.column()
-                .w(SETTINGS_NAV_WIDTH)
-                .h_fill()
-                .bg(panel)
-                .children(|ui| {
-                    // 顶部 48:与主区顶栏对齐的占位(返回/收起已移到主区顶栏左侧,Q-103)。
-                    ui.row()
-                        .w_fill()
-                        .h(crate::shell::title_bar::BAR_HEIGHT)
-                        .children(|_| {});
-                    // 导航行(30 行 / 28 高亮,sidebar_item)。
-                    ui.scroll().w_fill().h_fill().children(|ui| {
-                        ui.column().w_fill().px(14.).children(|ui| {
-                            ui.text(t!("workspace-settings"))
-                                .text_size(15.)
-                                .mx(4.)
-                                .mb(6.);
-                            let labels: [&'static str; 8] =
-                                Section::ALL.map(|section| section.label());
-                            for (section, label) in Section::ALL.into_iter().zip(labels) {
-                                let selected = app.settings_section == section;
-                                if crate::ui::components::nav_row(
-                                    ui,
-                                    section.icon(),
-                                    label,
-                                    selected,
-                                ) {
-                                    app.settings_section = section;
-                                }
+            ui.column().w(nav_width).h_fill().bg(panel).children(|ui| {
+                // 顶部 48:与主区顶栏对齐的占位(返回/收起已移到主区顶栏左侧,Q-103)。
+                ui.row()
+                    .w_fill()
+                    .h(crate::shell::title_bar::BAR_HEIGHT)
+                    .children(|_| {});
+                // 导航行(30 行 / 28 高亮,sidebar_item)。
+                ui.scroll().w_fill().h_fill().children(|ui| {
+                    ui.column().w_fill().px(14.).children(|ui| {
+                        ui.text(t!("workspace-settings"))
+                            .text_size(15.)
+                            .mx(4.)
+                            .mb(6.);
+                        let labels: [&'static str; 8] = Section::ALL.map(|section| section.label());
+                        for (section, label) in Section::ALL.into_iter().zip(labels) {
+                            let selected = app.settings_section == section;
+                            if crate::ui::components::nav_row(ui, section.icon(), label, selected) {
+                                app.settings_section = section;
                             }
-                        });
+                        }
                     });
                 });
+            });
         });
 }
 

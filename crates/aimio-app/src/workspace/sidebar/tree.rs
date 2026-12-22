@@ -327,7 +327,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 );
             }
             RowClick::FormatEmpty => {
-                app.open_settings();
+                crate::gallery::snapshot::open_settings_with_transition(app, ui);
                 app.settings_section = crate::settings::Section::Display;
             }
             RowClick::Workspace(root) => activate(app, root, true),
