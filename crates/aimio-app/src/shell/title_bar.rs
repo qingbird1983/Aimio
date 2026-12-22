@@ -162,7 +162,7 @@ fn main_column(app: &mut App, ui: &mut cpui::Ui<'_>) {
             .opacity(opacity)
             .children(|ui| match app.active_surface() {
                 ActiveSurface::Home => crate::workspace::home::render(app, ui),
-                ActiveSurface::LibraryRoots => crate::gallery::render_roots(app, ui),
+                ActiveSurface::LibraryRoots => crate::gallery::render(app, ui),
                 ActiveSurface::LibraryContent => match app.main_view {
                     MainView::Document => crate::workspace::panes::render_body(app, ui),
                     MainView::Gallery => crate::gallery::render(app, ui),
@@ -275,7 +275,7 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
 
             // 资料库根视图(Q-187):只留视图切换(宫格/列表),无新建与当前目录菜单。
             if surface == ActiveSurface::LibraryRoots {
-                crate::gallery::display_menu::roots_button(app, ui);
+                crate::gallery::display_menu::button(app, ui);
                 divider(ui);
             }
             if surface == ActiveSurface::LibraryContent {

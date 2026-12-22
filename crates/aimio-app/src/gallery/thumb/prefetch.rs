@@ -156,9 +156,16 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
     }
 }
 
-/// 当前激活宫格目录：仅资料库内容层 + 宫格视图 + 宫格显示方式（离开宫格/文档/设置/主页/
-/// 列表视图 = None → 现有目录解绑分支自动清空缩略图缓存并取消在途预取）。
+/// 当前激活宫格目录：资料库根视图（Q-187，虚拟任务域键）或资料库内容层 + 宫格视图 +
+/// 宫格显示方式（离开宫格/文档/设置/主页/列表视图 = None → 现有目录解绑分支自动清空
+/// 缩略图缓存并取消在途预取）。
 fn active_gallery_dir(app: &App) -> Option<PathBuf> {
+    if app.active_surface() == ActiveSurface::LibraryRoots
+        && app.config.gallery.view == aimio_config::GalleryView::Grid
+    {
+        // 根视图没有目录栈:用空路径作任务域键,与任何真实目录互斥。
+        return Some(PathBuf::new());
+    }
     (app.active_surface() == ActiveSurface::LibraryContent
         && app.main_view == MainView::Gallery
         && app.config.gallery.view == aimio_config::GalleryView::Grid)
@@ -167,23 +174,31 @@ fn active_gallery_dir(app: &App) -> Option<PathBuf> {
 }
 
 /// 当前目录视图的加载顺序：根文档（当前排序）先 → 文件夹卡前纸（当前排序）后。
+/// 资料库根视图（虚拟键）加载工作区卡的前纸文档。
 ///
 /// 只取直接子项；预算（条数 `MAX_DOCS` / 估算字节 `MAX_BYTES`）在任务层截断——
 /// 超出预算的卡片停在固定骨架，不反复请求。预算按固定最坏估算，不在 UI 线程逐文件
 /// `metadata`（网络盘上一个目录上百次 stat 会冻结帧；审计 23·7）。
-fn dir_tasks(app: &App, dir: &Path) -> Vec<PathBuf> {
+fn dir_tasks(app: &mut App, dir: &Path) -> Vec<PathBuf> {
+    let fronts = |entries: &[aimio_gallery::GalleryEntry]| -> Vec<PathBuf> {
+        let root_docs = entries
+            .iter()
+            .filter(|entry| matches!(entry.kind, Kind::File))
+            .map(|entry| entry.path.clone());
+        let folder_fronts = entries
+            .iter()
+            .filter(|entry| matches!(entry.kind, Kind::Directory))
+            .filter_map(|entry| entry.front.as_ref().map(|front| front.path.clone()));
+        aimio_gallery::plan_tasks(root_docs, folder_fronts)
+    };
+    // 资料库根视图:工作区卡前纸（按全局排序）。
+    if dir.as_os_str().is_empty() {
+        return fronts(&crate::gallery::data::roots_entries(app));
+    }
     let Some(entries) = crate::gallery::data::entries_under(app, dir) else {
         return Vec::new();
     };
-    let root_docs = entries
-        .iter()
-        .filter(|entry| matches!(entry.kind, Kind::File))
-        .map(|entry| entry.path.clone());
-    let folder_fronts = entries
-        .iter()
-        .filter(|entry| matches!(entry.kind, Kind::Directory))
-        .filter_map(|entry| entry.front.as_ref().map(|front| front.path.clone()));
-    aimio_gallery::plan_tasks(root_docs, folder_fronts)
+    fronts(&entries)
 }
 
 /// 收割后台 mtime 校验完成的旧条目标记，应用到缓存（只删仍匹配旧 modified 的）。

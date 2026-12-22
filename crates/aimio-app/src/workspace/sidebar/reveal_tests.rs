@@ -106,6 +106,47 @@ fn reveal_focuses_with_an_accordion_fold() {
 }
 
 #[test]
+fn revealed_row_paints_its_selection_while_in_the_roots_view() {
+    // 从资料库根视图定位(所有者实测路径):右栏停在根视图,目标树行必须有
+    // 可见的选中底色(高亮不依赖 LibraryContent——回归 2026-12-23 修复)。
+    const WIDTH: f32 = 1200.;
+    fn pixel_at(harness: &Harness<crate::app::App>, at: (f32, f32)) -> (u8, u8, u8) {
+        let snapshot = harness.snapshot();
+        let scale = snapshot.width as f32 / WIDTH;
+        let index = (at.1 * scale) as usize * snapshot.width as usize + (at.0 * scale) as usize;
+        let pixel = snapshot.pixels[index] & 0x00ff_ffff;
+        ((pixel >> 16) as u8, (pixel >> 8) as u8, pixel as u8)
+    }
+    let (root, mut harness) = open_gallery("highlight");
+    let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
+    harness.app.library_roots = true;
+    harness.app.library_expanded = true;
+    // 清掉启动时 gallery::open 联动写入的选中,保证「定位前无高亮」基线成立。
+    harness.app.sidebar_selected = None;
+    harness.settle();
+
+    // 定位前:目标行无选中底色(采样行尾空白区——避开文字/图标,只测底色)。
+    let row = harness.get(Role::TreeItem, &root_name).rect();
+    let probe = (row.x + row.w - 20., row.y + row.h / 2.);
+    let background = pixel_at(&harness, probe);
+    harness.app.sidebar_reveal = Some(root.clone());
+    harness.settle();
+
+    // 定位后:同一采样点出现选中底色(前景混合,与侧栏纯底可区分)。
+    let highlighted = pixel_at(&harness, probe);
+    assert_ne!(
+        background, highlighted,
+        "the revealed row must paint its selection in the roots view"
+    );
+    assert_eq!(
+        harness.app.sidebar_selected.as_deref(),
+        Some(root.as_path()),
+        "reveal selects the requested target"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 fn sidebar_row_menu_has_no_reveal_in_sidebar_item() {
     let (root, mut harness) = open_gallery("sidebar-menu");
     let root_name = root.file_name().unwrap().to_string_lossy().into_owned();

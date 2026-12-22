@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use cpui::Ui;
 
-use crate::app::{App, MainView};
+use crate::app::{ActiveSurface, App, MainView};
 use crate::shell::menu::{self, MenuAction, MenuState, MenuTarget};
 use crate::ui::tokens::SPACE_2;
 
@@ -108,23 +108,34 @@ fn sync_tree(app: &mut App) {
 }
 
 /// 宫格页渲染:卡片网格(顶栏面包屑由 [`breadcrumb`] 提供);列表视图分发到 `list`。
+/// 资料库根视图(Q-187)与工作区宫格走**同一条管线**——只有数据源、布局目录键、
+/// 点击动作与卡片菜单目标按表面特化,弹簧布局/槽位过渡/缩略/滚动/转场全量继承。
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     if data::is_list(app) {
         return list::render(app, ui);
     }
+    let at_roots = app.active_surface() == ActiveSurface::LibraryRoots;
     ui.column().w_fill().h_fill().children(|ui| {
         let dir_count = app.dir_count();
         let elapsed = ui.elapsed();
-        let cards = cards_for(app);
+        let cards = if at_roots {
+            data::roots_cards(app)
+        } else {
+            cards_for(app)
+        };
         let reduced = app.config.reduce_motion;
-        let mut open: Option<(bool, PathBuf)> = None;
+        let mut clicked: Option<(bool, PathBuf)> = None;
         let mut actions: Vec<MenuAction> = Vec::new();
         // 目录变化后的下一帧把滚动归零(原版 reset_gallery_scroll 口径)。
         let reset_scroll = std::mem::take(&mut app.gallery_scroll_reset);
 
         if cards.is_empty() {
-            render_empty(app, ui);
-            store_cards(app, cards);
+            if at_roots {
+                render_roots_empty(app, ui);
+            } else {
+                render_empty(app, ui);
+                store_cards(app, cards);
+            }
             // 空目录也归零：reset 标志在判断前已消耗，滚动值不归零会残留到
             // 之后出现的行上（审计 28·6——经空目录中转的导航首帧空白/错位）。
             app.gallery_scroll = 0.;
@@ -143,9 +154,15 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         let has_folders = cards.iter().any(|card| card.dir);
         // 只维护可见行附近(上一帧滚动偏移 + 上下各一行余量)的槽位;内容高由动画卡宽算出。
         let offset = if reset_scroll { 0. } else { app.gallery_scroll };
+        // 布局的目录键:根视图没有目录栈,用空路径(与任何工作区目录互斥)。
+        let layout_dir = if at_roots {
+            Some(PathBuf::new())
+        } else {
+            app.gallery_stack.last().cloned()
+        };
         let frame = app.gallery_layout.update(
             elapsed,
-            app.gallery_stack.last().map(PathBuf::as_path),
+            layout_dir.as_deref(),
             body,
             &cards,
             has_folders,
@@ -270,7 +287,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                             if slot.card.dir { "dir" } else { "doc" },
                                             slot.card.name
                                         ));
-                                        open = Some((slot.card.dir, slot.card.path.clone()));
+                                        clicked = Some((slot.card.dir, slot.card.path.clone()));
                                     }
                                     // 悬停按钮(§6):「+」= 新建文档;「⋯」= 同右键菜单。
                                     if let Some(new_doc) = &hit.new_doc
@@ -291,10 +308,16 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                     }
                                     // 菜单挂在卡本体上、每帧声明:鼠标移到菜单时按钮随悬停回落
                                     // 或消失,菜单仍可操作;右键/「⋯」打开由卡片命中层登记。
+                                    // 根视图卡片 = 工作区(Workspace)菜单;目录卡片 = 文件夹/文档菜单。
+                                    let target = if at_roots {
+                                        MenuTarget::Workspace(slot.card.path.clone())
+                                    } else {
+                                        card_menu_target(&slot.card)
+                                    };
                                     show_card_menu(
                                         ui,
                                         &app.config,
-                                        card_menu_target(&slot.card),
+                                        target,
                                         MenuState { dir_count },
                                         &hit.hit,
                                         &mut app.menu,
@@ -319,142 +342,18 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         if frame.moving {
             ui.request_repaint();
         }
-        store_cards(app, cards);
+        // 根视图的卡片缓存走 `gallery_roots`(store_cards 只在内容层写回,自动跳过)。
+        if !at_roots {
+            store_cards(app, cards);
+        }
 
-        if let Some((dir, path)) = open {
-            activate_item(app, dir, path);
-        }
-        for action in actions {
-            app.menu_action(action, ui);
-        }
-    });
-}
-
-/// 资料库根视图（Q-187）：工作区文件夹卡片宫格 / 列表（随视图设置）。
-/// 点击工作区卡片 = [`open`] 进入该工作区宫格（现有链路与转场）；静态网格
-/// （无弹簧布局），卡片完整复用文件夹卡视觉（前纸缩略走 Phase-7 同管线，
-/// 实时页与转场快照同口径）；卡片菜单 = 工作区（Workspace）菜单。
-pub(crate) fn render_roots(app: &mut App, ui: &mut Ui<'_>) {
-    if data::is_list(app) {
-        return list::render_roots(app, ui);
-    }
-    ui.column().w_fill().h_fill().children(|ui| {
-        let cards = data::roots_cards(app);
-        let elapsed = ui.elapsed();
-        let reduced = app.config.reduce_motion;
-        let reset_scroll = std::mem::take(&mut app.gallery_scroll_reset);
-        if cards.is_empty() {
-            render_roots_empty(app, ui);
-            app.gallery_scroll = 0.;
-            return;
-        }
-        // 网格体宽与工作区宫格同口径（窗口宽 − 侧栏 − 行内边距）。
-        let window = ui.window_size().0;
-        let rail = if app.sidebar_visible(window) {
-            app.sidebar_width
-        } else {
-            0.
-        };
-        let body = (window - rail - ROW_PAD * 2.).max(160.);
-        let grid = grid_geometry(body, true);
-        let row_count = cards.len().div_ceil(grid.cols);
-        let dir_count = app.dir_count();
-        // 矢量缩略参数与共享缩略状态：与工作区宫格同一条管线（前纸页首微缩）。
-        let thumb_style = app.reading_style(ui.theme().is_dark());
-        let thumb_column = crate::preview::body_width::column_width(app.config.body_width)
-            .unwrap_or(crate::preview::body_width::STANDARD);
-        let thumb_params = thumb::ThumbParams {
-            style: thumb_style,
-            column: thumb_column,
-        };
-        let thumbs_rc = std::rc::Rc::clone(&app.gallery_thumbs);
-        let mut thumb_state = thumbs_rc.borrow_mut();
-        let mut clicked: Option<PathBuf> = None;
-        let mut actions: Vec<MenuAction> = Vec::new();
-        let (_, scroll_area) = ui.scroll().w_fill().h_fill().children_with_response(|ui| {
-            ui.column()
-                .w_fill()
-                .h((row_count as f32 * (grid.row_h + grid.gap)).max(1.))
-                .children(|ui| {
-                    for (index, card) in cards.iter().enumerate() {
-                        let x = ROW_PAD + (index % grid.cols) as f32 * (grid.card_w + grid.gap);
-                        let y = GRID_PAD_Y + (index / grid.cols) as f32 * (grid.row_h + grid.gap);
-                        ui.column()
-                            .absolute()
-                            .left(x)
-                            .top(y)
-                            .w(grid.card_w)
-                            .h(grid.row_h)
-                            .children(|ui| {
-                                let mut layer = thumb::ThumbLayer {
-                                    state: &mut thumb_state,
-                                    params: &thumb_params,
-                                    now: elapsed,
-                                    animate: !reduced,
-                                };
-                                let hit = card_view(
-                                    ui,
-                                    card,
-                                    grid.card_w,
-                                    grid.row_h,
-                                    reduced,
-                                    CardButtons::for_card(true),
-                                    Some(&mut layer),
-                                    &mut app.menu,
-                                );
-                                // 转场意图与工作区宫格同口径：按住登记旧画面，点击 Live 淡出。
-                                if hit.pressed {
-                                    let rect = hit.hit.rect();
-                                    let view_key = crate::gallery::snapshot::view_key(app);
-                                    crate::gallery::transition::press(
-                                        app,
-                                        view_key,
-                                        crate::gallery::transition::Dir::Enter,
-                                        (rect.x + rect.w / 2., rect.y + rect.h / 2.),
-                                        crate::gallery::transition::Target::Live,
-                                    );
-                                }
-                                if hit.clicked {
-                                    clicked = Some(card.path.clone());
-                                }
-                                // 工作区卡「+」= 新建文档；「⋯」= 工作区菜单（同侧栏工作区行）。
-                                if let Some(new_doc) = &hit.new_doc
-                                    && new_doc.clicked()
-                                {
-                                    actions.push(MenuAction::NewDocument(card.path.clone()));
-                                }
-                                if let Some(more) = &hit.more
-                                    && more.clicked()
-                                {
-                                    let rect = more.rect();
-                                    app.menu.open_at(
-                                        &hit.hit,
-                                        (rect.x + rect.w / 2., rect.y + rect.h / 2.),
-                                    );
-                                }
-                                show_card_menu(
-                                    ui,
-                                    &app.config,
-                                    MenuTarget::Workspace(card.path.clone()),
-                                    MenuState { dir_count },
-                                    &hit.hit,
-                                    &mut app.menu,
-                                    &mut actions,
-                                    menu::MenuOrigin::Gallery,
-                                );
-                            });
-                    }
-                });
-        });
-        drop(thumb_state);
-        if reset_scroll {
-            ui.set_scroll_offset(&scroll_area, 0.);
-            app.gallery_scroll = 0.;
-        } else {
-            app.gallery_scroll = ui.scroll_offset(&scroll_area);
-        }
-        if let Some(path) = clicked {
-            open(app, path);
+        if let Some((dir, path)) = clicked {
+            if at_roots {
+                // 根视图卡片点击 = 进入该工作区宫格(open:栈构造/访问记录/树联动/转场)。
+                open(app, path);
+            } else {
+                activate_item(app, dir, path);
+            }
         }
         for action in actions {
             app.menu_action(action, ui);

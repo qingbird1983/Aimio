@@ -11,7 +11,7 @@ use aimio_gallery::{ListRow, SortField, SortOrder, SortSpec, format_time};
 use aimio_i18n::t;
 use cpui::{Font, IconName, Rect, Sizing, Theme, Ui};
 
-use crate::app::App;
+use crate::app::{ActiveSurface, App};
 use crate::shell::menu::{MenuAction, MenuState, MenuTarget};
 use crate::ui::tokens::{ICON_SM, nav_fill};
 
@@ -48,103 +48,25 @@ pub(super) fn columns(width: f32) -> Columns {
     }
 }
 
-/// 资料库根视图列表形态（Q-187）：工作区行（名称升序；排序首版不接，无表头）。
-/// 点击 = `gallery::open` 进入该工作区宫格；行菜单 = 工作区（Workspace）菜单。
-pub(crate) fn render_roots(app: &mut App, ui: &mut Ui<'_>) {
-    ui.column().w_fill().h_fill().children(|ui| {
-        let rows = crate::gallery::data::roots_rows(app);
-        let reset_scroll = std::mem::take(&mut app.gallery_scroll_reset);
-        if rows.is_empty() {
-            crate::gallery::render_roots_empty(app, ui);
-            app.gallery_scroll = 0.;
-            return;
-        }
-        let window = ui.window_size();
-        let rail = if app.sidebar_visible(window.0) {
-            app.sidebar_width
-        } else {
-            0.
-        };
-        let width = (window.0 - rail).max(160.);
-        let cols = columns(width);
-        let locale = aimio_i18n::locale();
-        let current_year = current_year();
-        let dir_count = app.dir_count();
-        let mut open: Option<PathBuf> = None;
-        let mut pressed: Option<(f32, f32)> = None;
-        let mut actions: Vec<MenuAction> = Vec::new();
-        let offset = if reset_scroll { 0. } else { app.gallery_scroll };
-        let viewport_h = (window.1 - crate::shell::title_bar::BAR_HEIGHT).max(1.);
-        let first = (offset.max(0.) / ROW_HEIGHT).floor() as usize;
-        let visible = (viewport_h / ROW_HEIGHT).ceil() as usize + 1;
-        let start = first.saturating_sub(2);
-        let end = (first + visible + 2).min(rows.len());
-        let config = &app.config;
-        let menus = &mut app.menu;
-        let (_, scroll_area) = ui.scroll().w_fill().h_fill().children_with_response(|ui| {
-            ui.column()
-                .w(width)
-                .h((rows.len() as f32 * ROW_HEIGHT).max(1.))
-                .children(|ui| {
-                    for (index, row) in rows.iter().enumerate().take(end).skip(start) {
-                        let outcome = row_view(
-                            ui,
-                            row,
-                            index,
-                            width,
-                            &cols,
-                            locale,
-                            current_year,
-                            config,
-                            menus,
-                            dir_count,
-                            true,
-                            &mut actions,
-                        );
-                        if outcome.open.is_some() {
-                            open = outcome.open.map(|(_, path)| path);
-                        }
-                        if outcome.press.is_some() {
-                            pressed = outcome.press;
-                        }
-                    }
-                });
-        });
-        if reset_scroll {
-            ui.set_scroll_offset(&scroll_area, 0.);
-            app.gallery_scroll = 0.;
-        } else {
-            app.gallery_scroll = ui.scroll_offset(&scroll_area);
-        }
-        if let Some(anchor) = pressed {
-            // 按下即登记转场意图（与宫格卡片同口径）。
-            let view_key = crate::gallery::snapshot::view_key(app);
-            crate::gallery::transition::press(
-                app,
-                view_key,
-                crate::gallery::transition::Dir::Enter,
-                anchor,
-                crate::gallery::transition::Target::Live,
-            );
-        }
-        if let Some(path) = open {
-            // 工作区行点击 = 进入该工作区宫格（open 做栈构造/访问记录/树联动/转场）。
-            crate::gallery::open(app, path);
-        }
-        for action in actions {
-            app.menu_action(action, ui);
-        }
-    });
-}
-
 /// 列表视图渲染入口（`gallery::render` 在列表模式下分发到这里）。
+/// 资料库根视图（Q-187）与工作区列表走**同一条管线**——表头四列排序、窗口化、
+/// 行渲染全量继承；只有数据源、排序作用域、点击动作与行菜单目标按表面特化。
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
+    let at_roots = app.active_surface() == ActiveSurface::LibraryRoots;
     ui.column().w_fill().h_fill().children(|ui| {
-        let rows = crate::gallery::rebuild::rows_for(app);
+        let rows = if at_roots {
+            crate::gallery::data::roots_rows(app)
+        } else {
+            crate::gallery::rebuild::rows_for(app)
+        };
         let reset_scroll = std::mem::take(&mut app.gallery_scroll_reset);
         if rows.is_empty() {
-            crate::gallery::render_empty(app, ui);
-            crate::gallery::data::store_rows(app, rows);
+            if at_roots {
+                crate::gallery::render_roots_empty(app, ui);
+            } else {
+                crate::gallery::render_empty(app, ui);
+                crate::gallery::data::store_rows(app, rows);
+            }
             // 空目录也归零：reset 标志在判断前已消耗，滚动值不归零会残留到
             // 之后出现的行上（审计 28·6——经空目录中转的导航首帧空白/错位）。
             app.gallery_scroll = 0.;
@@ -158,7 +80,11 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         };
         let width = (window.0 - rail).max(160.);
         let cols = columns(width);
-        let sort = crate::gallery::data::sort_spec(app);
+        let sort = if at_roots {
+            crate::gallery::data::roots_sort(app)
+        } else {
+            crate::gallery::data::sort_spec(app)
+        };
         let locale = aimio_i18n::locale();
         let current_year = current_year();
         let dir_count = app.dir_count();
@@ -202,7 +128,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             config,
                             menus,
                             dir_count,
-                            false,
+                            at_roots,
                             &mut actions,
                         );
                         if outcome.open.is_some() {
@@ -221,8 +147,10 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             app.gallery_scroll = ui.scroll_offset(&scroll_area);
         }
         // 帧末把行放回缓存（`rows_for` 命中时 take 走、渲染方放回；与宫格 store_cards
-        // 对称。缺这行曾导致列表每帧全量重建排序，审计 28·1）。
-        crate::gallery::data::store_rows(app, rows);
+        // 对称。缺这行曾导致列表每帧全量重建排序，审计 28·1）。根视图缓存走 gallery_roots。
+        if !at_roots {
+            crate::gallery::data::store_rows(app, rows);
+        }
         if let Some(anchor) = pressed {
             // 按下即登记转场意图（与宫格卡片同口径）：下一帧帧首捕获旧画面，点击时播进场动效。
             let view_key = crate::gallery::snapshot::view_key(app);
@@ -235,10 +163,16 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             );
         }
         if let Some(field) = header_click {
+            // 表头排序:根视图写全局设置,工作区列表沿用目录作用域规则。
             crate::gallery::display_menu::apply_header_sort(app, field);
         }
         if let Some((dir, path)) = open {
-            crate::gallery::activate_item(app, dir, path);
+            if at_roots {
+                // 工作区行点击 = 进入该工作区宫格(open:栈构造/访问记录/树联动/转场)。
+                crate::gallery::open(app, path);
+            } else {
+                crate::gallery::activate_item(app, dir, path);
+            }
         }
         for action in actions {
             app.menu_action(action, ui);

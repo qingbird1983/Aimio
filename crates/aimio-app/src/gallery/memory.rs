@@ -23,7 +23,10 @@ pub(crate) struct State {
 }
 
 fn in_gallery(app: &App) -> bool {
-    app.active_surface() == ActiveSurface::LibraryContent && app.main_view == MainView::Gallery
+    // 资料库根视图(Q-187)是宫格家族的一部分:前纸缩略与工作区宫格共享同一份缓存。
+    app.active_surface() == ActiveSurface::LibraryRoots
+        || (app.active_surface() == ActiveSurface::LibraryContent
+            && app.main_view == MainView::Gallery)
 }
 
 /// 每帧抽头（`App::ui` 帧首、缩略预取之后）。

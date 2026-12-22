@@ -7,7 +7,7 @@ fn folder_icons_switch_to_open_when_expanded() {
     let ctx = PaintContext {
         shown: &shown,
         selected_path: &selected,
-        content_selected: false,
+        library_context: false,
         home_selected: false,
         library_roots_selected: false,
         library_current: false,

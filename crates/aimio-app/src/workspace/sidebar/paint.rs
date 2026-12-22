@@ -82,7 +82,8 @@ fn guide_color(theme: &cpui::Theme, alpha: f32) -> Color {
 pub(crate) struct PaintContext<'a> {
     pub(crate) shown: &'a HashMap<PathBuf, f32>,
     pub(crate) selected_path: &'a Option<PathBuf>,
-    pub(crate) content_selected: bool,
+    /// 当前在资料库分组上下文(根视图或内容层):树行选中高亮仅此时绘制。
+    pub(crate) library_context: bool,
     pub(crate) home_selected: bool,
     pub(crate) library_roots_selected: bool,
     pub(crate) library_current: bool,
@@ -185,7 +186,7 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
             leading_chevron: None,
             merge_turn: Some(turn_of(ctx.shown, root, *expanded)),
             guides: row.guides.clone(),
-            selected: ctx.content_selected && ctx.selected_path.as_ref() == Some(root),
+            selected: ctx.library_context && ctx.selected_path.as_ref() == Some(root),
             current_section: false,
             plus: false,
             empty: false,
@@ -211,7 +212,7 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
             leading_chevron: None,
             merge_turn: (*kind == Kind::Directory).then(|| turn_of(ctx.shown, path, *expanded)),
             guides: row.guides.clone(),
-            selected: ctx.content_selected && ctx.selected_path.as_ref() == Some(path),
+            selected: ctx.library_context && ctx.selected_path.as_ref() == Some(path),
             current_section: false,
             plus: false,
             empty: false,

@@ -2,7 +2,7 @@
 
 > 模板文件。每个会话末尾**重写**（不追加式累积），保持 ≤150 行，规则见 `.agents/README.md`。
 
-- 更新：2026-12-23 · 会话主题：**Q-186~Q-188 资料库根视图 + 联动分档 + 定位到侧栏（已实现待验收）** · 分支 `main`
+- 更新：2026-12-23 · 会话主题：**Q-186~Q-188 统一管线方案落地（已实现待验收）** · 分支 `main`
 
 ## 当前状态（以 roadmap 为准）
 
@@ -16,9 +16,12 @@
     手风琴聚焦（展开到目标层、目标以下不展开）+ 选中 + 滚动；右栏不跳转。
 - 治理文档：ADR-0018 新增（ADR-0010 决策 3 部分修订）、设计稿 `specs/phase-8/01`、合同 A3/A5/W5、
   `pages.md` 根视图行。
-- 所有者返工记录（已消化）：初版「卡片无前纸/列表无时间/固定名称序/定位只展开不收起」被否决，
-  返工为完整复用现有管线（`workspace_entries` 唯一新增后端入口 → `card_data`/`list_rows` 派生）；
-  定位口径最终 = 手风琴聚焦（sync_to 同语义），目标以下不展开。
+- 所有者返工记录（已消化，共两轮）：①初版功能阉割（卡片无前纸缩略/列表无时间/固定名称序/
+  定位只展开不收起）→ 返工为完整复用现有管线；②「自造 render_roots 第二套渲染」被否决 →
+  **统一方案**：`gallery::render`/`list::render`/`display_menu::button` 按表面参数化数据源与
+  点击/菜单目标特化（根视图 = 同一管线的另一个数据源），弹簧布局/表头/缩略任务/排序交互全量继承；
+  定位口径最终 = 手风琴聚焦（sync_to 同语义），展开恰好到目标层、目标以下不展开、高亮只落目标行
+  （高亮条件 `library_context` 含根视图——根视图触发定位高亮可见，含像素回归测试）。
 
 ## 下一步（按优先级，注明阻塞项）
 
@@ -50,8 +53,9 @@
 ## 关键证据 / 注意
 
 - 门禁全绿：fmt / clippy `-D warnings` / 全仓测试 86 target 全绿 / check-size / check-secrets；
-  tree.rs 绘制层拆出 paint.rs（624→345 行，check-size 单文件上限回归）。
-- shot 自查：根视图亮色（`tmp/shots/roots-front.png`）前纸缩略/纸叠/计数/顶栏显示菜单正常。
+  tree.rs 绘制层拆出 paint.rs（单文件上限回归）。
+- shot 自查（统一管线后）：`tmp/shots/unified-grid.png`（真实前纸缩略+纸叠+计数）、
+  `tmp/shots/unified-list.png`（表头四列+排序箭头+真实时间列）与工作区宫格/列表完全同款。
 - 新增测试：`sync_to_is_gated_by_library_expanded`、`sidebar::gate_tests`（2）、`sidebar::reveal_tests`（3）、
   `gallery::roots_tests`（4）、`workspace_entries_carry_front_paper_layers_times_and_sort`；
   `layout.rs` 四处占位页断言改根视图口径。

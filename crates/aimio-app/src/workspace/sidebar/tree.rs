@@ -128,7 +128,12 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         surface,
         ActiveSurface::LibraryRoots | ActiveSurface::LibraryContent
     );
-    let content_selected = surface == ActiveSurface::LibraryContent;
+    // 树行高亮的资料库分组上下文:内容层与根视图都在资料库分组内(Q-188:定位可
+    // 从根视图触发,高亮必须可见)。
+    let library_context = matches!(
+        surface,
+        ActiveSurface::LibraryContent | ActiveSurface::LibraryRoots
+    );
     let selected_path = app.sidebar_selected.clone();
     // 当前右栏若已是某目录的宫格/列表：点击该目录行只切换侧栏展开/折叠（不动右栏）。
     let current_gallery_dir = (surface == ActiveSurface::LibraryContent
@@ -149,7 +154,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let paint_ctx = PaintContext {
         shown: &shown,
         selected_path: &selected_path,
-        content_selected,
+        library_context,
         home_selected,
         library_roots_selected,
         library_current,
