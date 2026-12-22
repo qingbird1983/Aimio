@@ -2,32 +2,30 @@
 
 > 模板文件。每个会话末尾**重写**（不追加式累积），保持 ≤150 行，规则见 `.agents/README.md`。
 
-- 更新：2026-12-22 · 会话主题：**Phase-16 宫格/列表视图与排序验收 + 验收反馈修复** · 分支 `main`
+- 更新：2026-12-22 · 会话主题：**全仓健康审计（ponytail-audit，research/28）+ 代码卫生 backlog 重扫** · 分支 `main`
 
 ## 当前状态（以 roadmap 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送、未打 tag。
-- Phase-15 已验收；Phase-13/14 已验收；图片类编辑暂全部跳过。
-- **Phase-16 已验收（2026-12-22 所有者实机验收通过）**：顶栏显示方式切换（宫格/列表）与排序
-  （字段/方向/文件夹优先/仅此文件夹），列表不加载缩略图/不跑弹簧布局、点击转场保留、菜单与宫格
-  共用、目录最近访问、视图模式全局记忆。roadmap 已移入已完成表，CHANGELOG/报告/方案/设计稿已标验收。
-- **本轮验收反馈修复（2026-12-22）**：
-  - 文档→宫格/列表「闪一下才稳定」：Snapshot 转场收尾改帧首 `poll` 到点即清（`due`），不再露一帧
-    清屏色；Snapshot 转场期间暂停缩略图预取（`poll_rebuild` 早退），转场结束后按需加载淡入。
-  - 宫格面包屑样式与文档面包屑统一：无背景 `row + text`，悬停字体 muted→墨色，字号不变；保留点击
-    返回与 Exit 转场意图；测试改点 `Role::Label`。
-  - 侧栏展开/折叠当前目录右栏重建闪：右栏已是该目录宫格/列表时，点该目录行只切换侧栏展开/折叠，
-    不重开右栏、不重置滚动、不触发转场（按下帧也不登记意图）；`tree.rs` 的 `activate` 拆至
-    `workspace/sidebar/tree_actions.rs`（守 600 行）。Phase-8 设计稿 §2.3 第 4 条同步修订。
-- **安装版已重建**：`dist\aimio-md-0.1.0-setup.exe`（7,251,892 B，0.1.0 未升）。
-- 测试与门禁（本轮）：app lib 299（`gallery::list_tests` 5）、集成 `gallery_list_view` 3、
-  `layout` 面包屑转场 1；fmt/clippy/全量测试/check-size/check-secrets/selfcheck 全绿。
+- Phase-16 已验收并提交（`50e12b0`）；工作区在审计开工时已干净。
+- **本轮产出：审计报告 [research/28](../research/28-ponytail-audit-2026-12-22.md) 已定稿落盘**，
+  覆盖 Phase-16 全部新增/改动 + 代码卫生 backlog 全仓重扫。18 条发现（Must 2 / Should 10 / Nice 6），
+  关键断言均经第二读者交叉核实；发现去向已登记 roadmap §3.1（「修复审计 28」条目 + 代码卫生条目更新）。
+- **Must 2 条（建议下一轮先修，均为一行级改动 + 各补回归测试）**：
+  1. 列表行缓存每帧失效：`list::render` 无 `store_rows` 写回 → 列表模式每帧全量重建排序；
+  2. 宫格/列表缓存键不含 recent 状态：「最近访问」排序在「打开文档→返回」后不更新。
+- 代码卫生重扫结论：死状态纯删 ≈-350 行先行（`aimio-app/src/editor/model_tests.rs` 是不参与编译的
+  孤儿副本 201 行、`typeset/inline_html.rs` 整模块死等）；重复提取净 ≈-200 行；长函数 >200 行 30 个
+  （`app.rs` 600 行贴顶）。分批 Q 任务见 research/28 §10/§11/§13。
+- 门禁（本轮实跑全绿）：fmt / clippy `-D warnings` / 全量测试 86 target 970 通过 0 失败 /
+  check-size（briefs 73>30、tmp 157>20 两项本地提醒）/ check-secrets。
 
 ## 下一步（按优先级，注明阻塞项）
 
-1. 等所有者对「侧栏展开/折叠右栏重建闪」修复的实机反馈；若通过则提交本轮改动。
-2. 其余 backlog 见 roadmap §3（表格/瀑布流视图、手动排序、类型排序、列显隐、宫格缩放跟手、
-   Phase-8 剩余、缩略缓存状态机/预取线程去 App 字段、roundtrip 长尾、1MB 编辑性能等）。
+1. 所有者认领「修复审计 28」建 Q 行；建议批次：Must 1/2 + 各自回归测试 → Should 3~8 →
+   代码卫生批次（纯删先行）→ Nice。
+2. 其余 backlog 见 roadmap §3（表格/瀑布流视图、Phase-8 剩余、缩略缓存状态机去 App 字段、
+   roundtrip 长尾、1MB 编辑性能、`thumbnail_image_area…` 偶发失败等）。
 3. 图片类编辑另开版：等所有者单独要求再立项。
 4. 收尾门禁顺序执行：fmt → clippy → 全量测试 → check-size → check-secrets → selfcheck。
 
@@ -55,9 +53,8 @@
   --locked --offline -- -D warnings`；`cargo fmt --all -- --check`；`bash scripts/check-size`、
   `bash scripts/check-secrets`（Git Bash：`C:\Program Files\Git\bin\bash.exe`）；
   `$env:CARGO_NET_OFFLINE='true'; cargo xtask selfcheck --perf --shots`。
-- 单文件 600 上限：本轮拆出 `gallery/list_snapshot.rs`、`ui/menu_panel.rs`、
-  `workspace/sidebar/tree_actions.rs`；`list.rs`/`menu_system.rs`/`app.rs`/`tree.rs` 均 ≤600。
-- 依赖：本轮未改任何 crate 依赖。
-- 自检后缀：`boot::offscreen` 支持 `+list`（列表视图截图）；`+formats-empty` 等既有后缀不变。
-- 既有提醒：`briefs/` 由所有者管；`tmp/` 本地产物待按需清理。
-- 子菜单交互要点：展开态存 `OpenMenu.submenu`（跨帧保持），指针移入二级面板时主行不 hover 不收起。
+- 本轮只读审计：未改任何代码；报告内所有「修法」均为建议，实施时按各条最小修法走并补失败即红测试。
+- 单文件 600 上限：`app.rs` 正好 600 行贴顶（research/28 §13 建议随长函数批次外移拼装逻辑）。
+- 既有提醒：`briefs/` 由所有者管（73>30 软上限）；`tmp/` 本地产物待按需清理（157>20）。
+- 子菜单交互要点：展开态存 `OpenMenu.submenu`（跨帧保持），指针移入二级面板时主行不 hover 不收起；
+  键盘激活缺口见 research/28 发现 7。
