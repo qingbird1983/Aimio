@@ -45,6 +45,7 @@
 | `crates/aimio-md/`:迁移期门面(重导出 `aimio-markdown::parse`) | [crates/aimio-md/README.md](crates/aimio-md/README.md) |
 | `crates/aimio-richtext/`:迁移期门面(重导出 `aimio-markdown::document`) | [crates/aimio-richtext/README.md](crates/aimio-richtext/README.md) |
 | `crates/aimio-translate/`:块切分、哈希缓存、LLM/免费翻译源 | [crates/aimio-translate/README.md](crates/aimio-translate/README.md) |
+| `crates/aimio-workspace/`:工作区/文件/文档域后端(扫描、路径、侧栏行模型、面包屑、过滤、文档会话、文件动作、保存、链接/大纲;零 UI) | [crates/aimio-workspace/README.md](crates/aimio-workspace/README.md) |
 | `crates/aimio-config/`:配置结构、路径与缓存目录(`%APPDATA%\Aimio-MD`) | [crates/aimio-config/README.md](crates/aimio-config/README.md) |
 | `crates/aimio-i18n/`:界面文案(Fluent catalog + `t!`，含语言选择) | [crates/aimio-i18n/README.md](crates/aimio-i18n/README.md) |
 | `crates/aimio-update/`:本机代理自动检测/连通测试 + 应用内更新(GitHub Releases) | [crates/aimio-update/README.md](crates/aimio-update/README.md) |

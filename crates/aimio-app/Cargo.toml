@@ -16,6 +16,8 @@ aimio-markdown = { workspace = true }
 aimio-md = { workspace = true }
 aimio-richtext = { workspace = true }
 aimio-translate = { workspace = true }
+# 工作区/文件/文档域后端（Phase-14 P1）。
+aimio-workspace = { workspace = true }
 aimio-config = { workspace = true }
 aimio-i18n = { workspace = true }
 aimio-update = { workspace = true }

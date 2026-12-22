@@ -10,7 +10,8 @@
 
 `aimio-app` 是全仓唯一接触 cpui 的 crate，只做窗口、组件组装与界面编排；逻辑行为在零 UI 依赖的逻辑 crate
 （Phase-12 M1/M2a/M2b/M2c 起 Markdown 后端总 crate `aimio-markdown`（`parse`/`document`/`semantic`/`render`/`typeset`/`scene`/`query`/`ports`），旧
-`aimio-md` / `aimio-richtext` 为迁移期重导出门面；另 `aimio-translate` / `aimio-config` / `aimio-i18n` / `aimio-update`）。
+`aimio-md` / `aimio-richtext` 为迁移期重导出门面；Phase-14 起工作区/文件/文档域后端 `aimio-workspace`；
+另 `aimio-translate` / `aimio-config` / `aimio-i18n` / `aimio-update`）。
 
 本篇规定 **crate 内部**的目录分区与新增文件落位规则，解决 54 个 `.rs` 平铺在 `src/` 下、
 只能靠文件名前缀辨认职责的问题。
@@ -90,16 +91,16 @@ crates/aimio-app/src/
 │       ├── spring.rs       Spring 物理弹簧 + spring_curve
 │       ├── presence.rs     Presence 出现/消失状态机
 │       └── layout.rs       布局过渡原语：LayoutSpec / hysteresis_cols / Slide
-├── workspace/              分组侧栏、工作区扫描、文档与正文区
-│   ├── mod.rs              文件夹扫描、路径规范化（零 UI）
-│   ├── filter.rs           显示格式过滤（零 UI）：可见树缓存 / 目录剪枝 / 新建与当前目录例外（Q-156）
-│   ├── section.rs          侧栏分组注册表与右栏表面切换（主页/资料库）
+├── workspace/              分组侧栏、工作区扫描、文档与正文区（Phase-14 起扫描/路径/侧栏行模型/面包屑/文件辅助等纯逻辑归 `aimio-workspace`，此处重导出入口并保留适配）
+│   ├── mod.rs              重导出 `aimio-workspace` 公开入口（扫描/路径/面包屑/条目类型）+ 适配模块声明
+│   ├── filter.rs           显示格式过滤（M2 下沉）：可见树缓存 / 目录剪枝 / 新建与当前目录例外（Q-156）
+│   ├── section.rs          侧栏分组 UI 映射（标题/图标）与右栏表面切换（纯枚举 `SectionId` 在 `aimio-workspace`）
 │   ├── home.rs · library_overview.rs  主页简单页 · 资料库概览占位
 │   ├── sidebar/            侧栏（自研虚拟树行）
 │   │   ├── mod.rs          扫描调度、拖宽、同步 sync_to、底部设置
-│   │   ├── model.rs        可见行扁平化（纯逻辑）
+│   │   ├── model.rs        重导出 `aimio-workspace::sidebar` 行模型（纯逻辑）
 │   │   └── paint.rs · tree.rs  截断文本/折叠箭头原语 · `ui.list`+canvas 行/命中/菜单
-│   ├── document.rs · document_trail.rs · links.rs  文档状态/打开/切换/未保存事务 · 面包屑链（零 UI） · 任务/锚点/相对文档动作
+│   ├── document.rs · links.rs  文档会话适配/切换编排/未保存事务 · 任务/锚点/相对文档动作（加载/缓存目录已归 `aimio-workspace`）
 │   ├── outline.rs · panes.rs · status_bar.rs  目录面板 · 正文区容器 · 阅读状态栏
 ├── md_base/                Phase-12 统一 Markdown 基座门面（M2c 后薄适配）：核心负责 RichDoc→Scene/DrawOp/HitRegion/A11yNode 与查询；此处仅 LayoutCache 端口适配（cpui 测量/媒体/文案）、PaintBackend（CpuiPaint：cpui 画布+图片/GIF/SVG 元素）、`paint_ops`/`paint_media`、本地化门面与类型重导出、远程媒体需求从核心排版结果派生；M4d 起编辑页显示统一走 `LayoutCache`/`scene`/`paint_ops`/`paint_media`（与预览一比一）；阅读/译文/缩略/编辑均只消费核心 Scene/query；禁止自算排版
 ├── preview/                共享支撑区（Phase-12 M4c-2 后旧渲染外壳/窗口化/旧表格/旧 HTML/行内富文本已删除）：基座/编辑页/覆盖层共用的主题、字体、图片解码、公式图表引擎与查看器适配

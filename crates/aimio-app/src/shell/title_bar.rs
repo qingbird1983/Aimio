@@ -12,7 +12,7 @@ use cpui::IconName;
 use std::path::PathBuf;
 
 use crate::app::{ActiveSurface, App, Layout, MainView};
-use crate::workspace::document_trail::document_trail;
+use crate::workspace::document_trail;
 
 /// 顶栏高度(原版 title_bar 口径)。
 pub(crate) const BAR_HEIGHT: f32 = 48.;
@@ -338,8 +338,12 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>, max_width: f32) {
         ActiveSurface::Home | ActiveSurface::LibraryOverview | ActiveSurface::Settings
     ) {
         let label = match surface {
-            ActiveSurface::Home => crate::workspace::section::SectionId::Home.title(),
-            ActiveSurface::LibraryOverview => crate::workspace::section::SectionId::Library.title(),
+            ActiveSurface::Home => {
+                crate::workspace::section::title(crate::workspace::section::SectionId::Home)
+            }
+            ActiveSurface::LibraryOverview => {
+                crate::workspace::section::title(crate::workspace::section::SectionId::Library)
+            }
             _ => t!("workspace-settings"),
         };
         let size = ui.theme().font_size;

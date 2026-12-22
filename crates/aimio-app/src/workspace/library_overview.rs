@@ -5,7 +5,7 @@ use aimio_i18n::t;
 use cpui::{IconName, Ui};
 
 pub(crate) fn render(ui: &mut Ui<'_>) {
-    let title = crate::workspace::section::SectionId::Library.title();
+    let title = crate::workspace::section::title(crate::workspace::section::SectionId::Library);
     let hint = t!("library-overview-hint");
     let muted = ui.theme().muted_foreground;
     let ink = ui.theme().foreground;

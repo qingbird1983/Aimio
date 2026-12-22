@@ -1,5 +1,5 @@
 use super::*;
-use crate::workspace::sidebar::model::{RowKey, RowKind};
+use aimio_workspace::{RowKey, RowKind};
 
 #[test]
 fn folder_icons_switch_to_open_when_expanded() {

@@ -4,15 +4,12 @@ use std::path::{Path, PathBuf};
 
 /// 面包屑链缓存条目:(文档路径, 工作区列表, 链)——顶栏按 (文档路径, 工作区)
 /// 键控每帧复用（审计 16·7）。
-pub(crate) type TrailCacheEntry = (PathBuf, Vec<PathBuf>, Vec<(String, Option<PathBuf>)>);
+pub type TrailCacheEntry = (PathBuf, Vec<PathBuf>, Vec<(String, Option<PathBuf>)>);
 
 /// 文档的面包屑链；每项是 `(显示名, 可点击的目录)`，文件名一项的目录为 `None`。
 ///
 /// 文档不在任何工作区里时退回「所在目录名 + 文件名」，目录仍可点（进入它的宫格）。
-pub(crate) fn document_trail(
-    document: &Path,
-    workspaces: &[PathBuf],
-) -> Vec<(String, Option<PathBuf>)> {
+pub fn document_trail(document: &Path, workspaces: &[PathBuf]) -> Vec<(String, Option<PathBuf>)> {
     // `workspace_root_for` 返回规范化后的根(Windows 带 `\\?\` 前缀);文档这边也先规范化,
     // 否则 `strip_prefix` 永远匹配不上,路径只剩工作区根。
     let document = document
@@ -25,7 +22,7 @@ pub(crate) fn document_trail(
         .map(str::to_owned)
         .unwrap_or_else(|| document.display().to_string());
 
-    let Some(root) = crate::workspace::workspace_root_for(document, workspaces) else {
+    let Some(root) = crate::path::workspace_root_for(document, workspaces) else {
         let parent = document.parent().and_then(|dir| dir.file_name());
         let mut trail = Vec::with_capacity(2);
         if let Some(label) = parent.and_then(|name| name.to_str()) {
@@ -86,7 +83,7 @@ mod tests {
         std::fs::create_dir_all(root.join("docs")).unwrap();
         std::fs::write(root.join("docs").join("a.md"), "").unwrap();
         let file = root.join("docs").join("a.md");
-        let workspace = crate::workspace::workspace_root_for(&file, std::slice::from_ref(&root))
+        let workspace = crate::path::workspace_root_for(&file, std::slice::from_ref(&root))
             .expect("workspace root");
 
         let trail = document_trail(&file, &[workspace]);

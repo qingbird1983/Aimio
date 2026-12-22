@@ -304,7 +304,7 @@ pub(crate) struct App {
     pub(crate) lightbox: crate::preview::lightbox::Lightbox,
     /// 面包屑链缓存(审计 16·7):键 = (文档路径, 工作区列表)——顶栏每帧渲染
     /// 不再做 2+N 次 `canonicalize`(网络盘上单次可达数十 ms)。
-    pub(crate) trail_cache: Option<crate::workspace::document_trail::TrailCacheEntry>,
+    pub(crate) trail_cache: Option<crate::workspace::TrailCacheEntry>,
     /// 目录/脚注跳转的目标顶层块。
     pub(crate) jump_row: Option<usize>,
     /// 在途的平滑跳转动画。

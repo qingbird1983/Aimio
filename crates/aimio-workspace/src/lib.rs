@@ -1,0 +1,26 @@
+//! 工作区/文件/文档域后端（零 UI；ADR-0016 P1）。
+//!
+//! 内部模块私有，对外只经本文件重导出的公开入口调用；不依赖 `cpui`/`aimio-app`。
+
+mod document;
+mod files;
+mod path;
+mod scan;
+mod sidebar;
+mod trail;
+
+pub use document::{Document, cache_dir_for, load};
+pub use files::{
+    is_cross_device, markdown_targets, migrate_caches_in, next_path, rename_case_only_with,
+    valid_component,
+};
+pub use path::{
+    absolute, native, normalize_config_paths, plain, same_path, strip_path_prefix,
+    workspace_root_for,
+};
+pub use scan::{
+    Entry, Kind, SCAN_MAX_DEPTH, SCAN_MAX_ENTRIES, ScanOutcome, is_markdown, markdown_stem,
+    root_label, scan,
+};
+pub use sidebar::{Row, RowKey, RowKind, SectionId, build_rows};
+pub use trail::{TrailCacheEntry, document_trail};

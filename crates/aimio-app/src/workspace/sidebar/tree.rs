@@ -14,7 +14,7 @@ use crate::shell::menu::{self, MenuAction, MenuState, MenuTarget};
 use crate::ui::motion::Presence;
 use crate::ui::tokens::{NAV_GAP, NAV_PAD_INNER, NAV_PAD_X, nav_fill, nav_icon_slot};
 use crate::workspace::Kind;
-use crate::workspace::section::SectionId;
+use crate::workspace::section::{self, SectionId};
 use crate::workspace::sidebar::model::{self, Row, RowKind};
 use crate::workspace::sidebar::paint::{paint_chevron, truncate_text};
 
@@ -329,9 +329,9 @@ fn turn_of(shown: &HashMap<PathBuf, f32>, path: &Path, expanded: bool) -> f32 {
 fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
     match &row.kind {
         RowKind::SectionHome => PaintRow {
-            label: SectionId::Home.title().to_owned(),
+            label: section::title(SectionId::Home).to_owned(),
             truncated: false,
-            icon: Some(SectionId::Home.icon()),
+            icon: Some(section::icon(SectionId::Home)),
             depth: 0,
             leading_chevron: None,
             merge_turn: None,
@@ -342,7 +342,7 @@ fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
             empty: false,
         },
         RowKind::SectionLibrary => PaintRow {
-            label: SectionId::Library.title().to_owned(),
+            label: section::title(SectionId::Library).to_owned(),
             truncated: false,
             icon: Some(IconName::ShoppingBag),
             depth: 0,

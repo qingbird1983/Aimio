@@ -1,30 +1,23 @@
-//! 侧栏顶级分组：本轮启用主页与资料库；后续分组在同一注册表扩展。
+//! 侧栏顶级分组：纯数据枚举在 `aimio-workspace::sidebar`；这里保留 UI 映射与 App 编排。
 
 use aimio_i18n::t;
 use cpui::IconName;
 
 use crate::app::{ActiveSurface, App, MainView};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub(crate) enum SectionId {
-    Library,
-    #[default]
-    Home,
+pub(crate) use aimio_workspace::SectionId;
+
+pub(crate) fn title(id: SectionId) -> &'static str {
+    match id {
+        SectionId::Home => t!("sidebar-section-home"),
+        SectionId::Library => t!("sidebar-section-library"),
+    }
 }
 
-impl SectionId {
-    pub(crate) fn title(self) -> &'static str {
-        match self {
-            SectionId::Home => t!("sidebar-section-home"),
-            SectionId::Library => t!("sidebar-section-library"),
-        }
-    }
-
-    pub(crate) fn icon(self) -> IconName {
-        match self {
-            SectionId::Home => IconName::Home,
-            SectionId::Library => IconName::FolderOpen,
-        }
+pub(crate) fn icon(id: SectionId) -> IconName {
+    match id {
+        SectionId::Home => IconName::Home,
+        SectionId::Library => IconName::FolderOpen,
     }
 }
 

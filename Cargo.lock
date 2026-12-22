@@ -166,6 +166,7 @@ dependencies = [
  "aimio-richtext",
  "aimio-translate",
  "aimio-update",
+ "aimio-workspace",
  "cpui",
  "cpui-icons",
  "cpui-render",
@@ -243,6 +244,14 @@ dependencies = [
  "serde_json",
  "sha2",
  "ureq",
+]
+
+[[package]]
+name = "aimio-workspace"
+version = "0.1.0"
+dependencies = [
+ "aimio-config",
+ "aimio-translate",
 ]
 
 [[package]]

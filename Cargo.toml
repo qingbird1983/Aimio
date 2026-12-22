@@ -20,6 +20,8 @@ aimio-md = { path = "crates/aimio-md" }
 aimio-richtext = { path = "crates/aimio-richtext" }
 # Markdown 总后端（Phase-12 / ADR-0015）；旧 aimio-md/aimio-richtext 为迁移期门面。
 aimio-markdown = { path = "crates/aimio-markdown" }
+# 工作区/文件/文档域后端（Phase-14 / ADR-0016 P1，零 UI）。
+aimio-workspace = { path = "crates/aimio-workspace" }
 aimio-translate = { path = "crates/aimio-translate" }
 aimio-config = { path = "crates/aimio-config" }
 aimio-i18n = { path = "crates/aimio-i18n" }
