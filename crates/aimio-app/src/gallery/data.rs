@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use aimio_config::{GallerySort, GallerySortField, GallerySortOrder, GalleryView};
 use aimio_gallery::{SortField, SortOrder, SortSpec};
 
-use crate::app::App;
+use crate::app::{ActiveSurface, App};
 use crate::workspace::Kind;
 
 // 卡片模型、扫描树查找与目录纸源装配在 `aimio-gallery`；此处重导出并保留 App 数据入口。
@@ -176,7 +176,8 @@ pub(crate) struct SnapshotState {
     pub(crate) scroll_off: f32,
 }
 
-/// 克隆当前宫格页的窄渲染状态(转场快照用;gallery-cards §7.1)。
+/// 克隆当前宫格/列表页的窄渲染状态(转场快照用;gallery-cards §7.1)。
+/// 资料库根视图与工作区同口径:当前是列表就取列表行,是宫格才取卡片。
 pub(crate) fn snapshot_state(
     app: &mut App,
     main_size: (f32, f32),
@@ -185,9 +186,18 @@ pub(crate) fn snapshot_state(
 ) -> SnapshotState {
     crate::workspace::filter::ensure_visible(app);
     let animate = !app.config.reduce_motion;
+    let at_roots = app.active_surface() == ActiveSurface::LibraryRoots;
+    let sort = if at_roots {
+        roots_sort(app)
+    } else {
+        sort_spec(app)
+    };
     if is_list(app) {
-        let rows = crate::gallery::rebuild::rows_for(app);
-        let sort = sort_spec(app);
+        let rows = if at_roots {
+            roots_rows(app)
+        } else {
+            crate::gallery::rebuild::rows_for(app)
+        };
         let visible_rows = (main_size.1 / crate::gallery::list::ROW_HEIGHT).ceil() as usize + 1;
         // 快照带滚动窗口：从当前滚动位置对应的首行起取一屏，渲染时减去窗内偏移
         // （审计 28·5——滚动到中部后导航，旧画面不再跳回列表顶部）。
@@ -208,9 +218,12 @@ pub(crate) fn snapshot_state(
             scroll_off,
         };
     }
-    let sort = sort_spec(app);
     let body = (main_size.0 - crate::gallery::ROW_PAD * 2.).max(160.);
-    let entries = entries_for(app);
+    let entries = if at_roots {
+        roots_entries(app)
+    } else {
+        entries_for(app)
+    };
     let has_folders = entries
         .iter()
         .any(|entry| matches!(entry.kind, Kind::Directory));
@@ -218,9 +231,15 @@ pub(crate) fn snapshot_state(
     // 首屏 + 一行余量——千项目录不再整份克隆、每个离屏 pass 再克隆一次
     // （审计 16·14）。
     let grid = crate::gallery::grid::grid_geometry(body, has_folders);
-    let visible_rows = (main_size.1 / grid.row_h).ceil() as usize + 1;
-    let take = (visible_rows * grid.cols).min(entries.len());
-    let cards: Vec<Card> = entries[..take].iter().map(card_data).collect();
+    let row_stride = (grid.row_h + grid.gap).max(1.);
+    let scroll = app.gallery_scroll.max(0.);
+    let row_count = entries.len().div_ceil(grid.cols);
+    let first_row = (((scroll - crate::gallery::GRID_PAD_Y).max(0.)) / row_stride).floor() as usize;
+    let first_row = first_row.min(row_count);
+    let start = first_row * grid.cols;
+    let visible_rows = (main_size.1 / row_stride).ceil() as usize + 2;
+    let take = (visible_rows * grid.cols).min(entries.len() - start);
+    let cards: Vec<Card> = entries[start..start + take].iter().map(card_data).collect();
     SnapshotState {
         cards,
         rows: Vec::new(),
@@ -231,8 +250,7 @@ pub(crate) fn snapshot_state(
         main_h: main_size.1,
         now,
         animate,
-        // 宫格快照管线是流式布局，暂不带滚动偏移（审计 28·5 登记后续同修）。
-        scroll_off: 0.,
+        scroll_off: scroll - first_row as f32 * row_stride,
     }
 }
 

@@ -6,8 +6,13 @@ use std::sync::Mutex;
 
 use cpui_test::{Harness, Role, Setup};
 
+use std::time::Duration;
+
+use aimio_config::GalleryView;
+
 use super::*;
 use crate::app::{ActiveSurface, App, MainView};
+use crate::gallery::data::SnapshotState;
 
 /// 转场快照走进程级 static，本文件测试串行跑。
 static LOCK: Mutex<()> = Mutex::new(());
@@ -42,6 +47,26 @@ fn settings_label() -> &'static str {
 
 fn settings_back_label() -> &'static str {
     aimio_i18n::tr("settings-back")
+}
+
+fn gallery_snapshot_state(h: &mut Harness<App>, main_size: (f32, f32)) -> SnapshotState {
+    let style = h.app.reading_style(false);
+    let column = crate::preview::body_width::column_width(h.app.config.body_width)
+        .unwrap_or(crate::preview::body_width::STANDARD);
+    let thumb = crate::gallery::thumb::ThumbParams { style, column };
+    match capture_state(&mut h.app, main_size, thumb, Duration::ZERO) {
+        Some(SnapshotView::Gallery(state)) => *state,
+        _ => panic!("expected a gallery snapshot state"),
+    }
+}
+
+fn rgba_diff(a: &[u8], b: &[u8]) -> usize {
+    a.as_chunks::<4>()
+        .0
+        .iter()
+        .zip(b.as_chunks::<4>().0.iter())
+        .filter(|(pa, pb)| (0..3).any(|index| pa[index].abs_diff(pb[index]) > 3))
+        .count()
 }
 
 #[test]
@@ -244,4 +269,126 @@ fn settings_live_fade_has_no_white_flash_in_dark_theme() {
     h.settle();
 
     let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn snapshot_state_follows_current_surface_and_grid_or_list_view() {
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (root, _) = fixture("snapshot-state");
+    fs::create_dir_all(root.join("sub")).unwrap();
+    let mut h = open("gallery", Some(root.clone()), &root, false);
+
+    let grid = gallery_snapshot_state(&mut h, (920., 700.));
+    assert!(!grid.list && !grid.cards.is_empty() && grid.rows.is_empty());
+
+    h.app.config.gallery.view = GalleryView::List;
+    h.settle();
+    let list = gallery_snapshot_state(&mut h, (920., 700.));
+    assert!(list.list && list.cards.is_empty() && !list.rows.is_empty());
+
+    h.app.library_roots = true;
+    h.settle();
+    assert_eq!(h.app.active_surface(), ActiveSurface::LibraryRoots);
+    let roots_list = gallery_snapshot_state(&mut h, (920., 700.));
+    assert!(
+        roots_list.list && roots_list.cards.is_empty() && !roots_list.rows.is_empty(),
+        "roots view must snapshot list rows when in list mode"
+    );
+
+    h.app.config.gallery.view = GalleryView::Grid;
+    h.settle();
+    let roots_grid = gallery_snapshot_state(&mut h, (920., 700.));
+    assert!(!roots_grid.list && !roots_grid.cards.is_empty() && roots_grid.rows.is_empty());
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn grid_snapshot_carries_current_scroll_window() {
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (root, _) = fixture("grid-scroll");
+    for index in 0..30 {
+        fs::write(root.join(format!("doc-{index:02}.md")), "# doc\n").unwrap();
+    }
+    let mut h = open("gallery", Some(root.clone()), &root, false);
+    let top = gallery_snapshot_state(&mut h, (920., 700.));
+    assert!(!top.list && top.scroll_off == 0.);
+    let first = top.cards[0].name.clone();
+
+    h.app.gallery_scroll = 913.;
+    let scrolled = gallery_snapshot_state(&mut h, (920., 700.));
+    assert!(!scrolled.list);
+    assert!(
+        scrolled.scroll_off > 0.,
+        "grid snapshot carries the partial-row scroll offset"
+    );
+    assert_ne!(
+        scrolled.cards.first().map(|card| card.name.as_str()),
+        Some(first.as_str()),
+        "grid snapshot must start from the currently visible row"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn list_page_snapshots_stay_list_for_workspace_and_roots() {
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    for roots in [false, true] {
+        let tag = if roots {
+            "list-roots"
+        } else {
+            "list-workspace"
+        };
+        let (root, _) = fixture(tag);
+        fs::create_dir_all(root.join("sub")).unwrap();
+        fs::write(root.join("sub/one.md"), "# One\n").unwrap();
+        let mut h = open("gallery", Some(root.clone()), &root, false);
+        h.app.config.gallery.view = GalleryView::List;
+        if roots {
+            h.app.library_roots = true;
+        }
+        h.settle();
+        assert_eq!(
+            h.app.active_surface(),
+            if roots {
+                ActiveSurface::LibraryRoots
+            } else {
+                ActiveSurface::LibraryContent
+            }
+        );
+
+        click(&mut h, Role::Link, settings_label());
+        let old = h
+            .app
+            .transition
+            .running
+            .as_ref()
+            .and_then(|t| t.old.as_ref())
+            .expect("entering settings captures the list page")
+            .rgba()
+            .to_vec();
+        h.settle();
+
+        click(&mut h, Role::Link, settings_back_label());
+        h.frame();
+        let new = h
+            .app
+            .transition
+            .running
+            .as_ref()
+            .and_then(|t| t.new.as_ref())
+            .expect("returning to the list page captures a snapshot")
+            .rgba()
+            .to_vec();
+        assert_eq!(old.len(), new.len());
+        let diff = rgba_diff(&old, &new);
+        assert!(
+            diff < 4000,
+            "roots={roots}: returning to list must show the list page snapshot, diff={diff} px"
+        );
+        h.settle();
+
+        let _ = fs::remove_dir_all(&root);
+    }
 }

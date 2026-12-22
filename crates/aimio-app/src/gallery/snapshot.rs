@@ -169,25 +169,10 @@ fn capture_state(
         ActiveSurface::Home => Some(SnapshotView::Home(crate::workspace::home::recent_items(
             app,
         ))),
-        // 资料库根视图(Q-187):工作区卡片走宫格快照同一条管线(带前纸缩略)。
-        ActiveSurface::LibraryRoots => {
-            let cards = crate::gallery::data::roots_cards(app);
-            let body = (main_size.0 - crate::gallery::ROW_PAD * 2.).max(160.);
-            Some(SnapshotView::Gallery(Box::new(
-                crate::gallery::data::SnapshotState {
-                    cards,
-                    rows: Vec::new(),
-                    list: false,
-                    sort: crate::gallery::data::roots_sort(app),
-                    body,
-                    thumb,
-                    main_h: main_size.1,
-                    now,
-                    animate: !app.config.reduce_motion,
-                    scroll_off: 0.,
-                },
-            )))
-        }
+        // 资料库根视图与工作区宫格/列表共用同一份快照状态(当前视图模式决定卡片或列表行)。
+        ActiveSurface::LibraryRoots => Some(SnapshotView::Gallery(Box::new(
+            crate::gallery::data::snapshot_state(app, main_size, thumb, now),
+        ))),
         ActiveSurface::LibraryContent if app.main_view == MainView::Gallery => {
             Some(SnapshotView::Gallery(Box::new(
                 crate::gallery::data::snapshot_state(app, main_size, thumb, now),
@@ -351,6 +336,7 @@ impl cpui::App for SnapshotApp {
                                             ui,
                                             &state.cards,
                                             state.body,
+                                            state.scroll_off,
                                             Some(state.main_h),
                                             Some(&mut layer),
                                             &mut menus,
@@ -360,6 +346,7 @@ impl cpui::App for SnapshotApp {
                                             ui,
                                             &state.cards,
                                             state.body,
+                                            state.scroll_off,
                                             Some(state.main_h),
                                             None,
                                             &mut menus,

@@ -208,3 +208,24 @@
 
 无阻塞。转场参数完全沿用页面转场骨架（Enter/Exit/Switch 现有档位与降级表）；实机观感反馈若需
 调整，先改 `ui/motion` 规格或本设计再改码。
+
+## 7. 实机验收反馈修正（2026-12-23）
+
+- **反馈**：宫格切到列表后，从设置页返回列表仍播放宫格卡片快照，随后瞬间变列表；列表视图进入
+  下一层 / 退回上一层也有同类宫格快照。
+- **根因**：`gallery/snapshot.rs::capture_state` 的资料库根视图分支自 Q-187 起写死取
+  `roots_cards` + `list:false`，未走当前视图模式判定；工作区已经由 `data::snapshot_state`
+  按 `is_list(app)` 取列表行。另宫格快照 `scroll_off` 原固定 0，滚动后快照跳回顶部。
+- **修正**：
+  - `data::snapshot_state` 统一覆盖资料库根视图与工作区：按当前 `is_list(app)` 取
+    `roots_rows` / `rows_for`（列表）或 `roots_entries` / `entries_for`（宫格），排序分别取
+    `roots_sort` / `sort_spec`；`capture_state` 两分支共用它。
+  - 宫格快照按当前滚动偏移取可见首行窗口，`render_grid` 改按绝对行位与视口裁剪绘制；
+    列表快照原有 `scroll_off` 保持。排序、时间列、缩略图、行内容仍复用实时渲染同一份函数。
+- **回归测试**（`gallery/settings_transition_tests.rs`）：
+  `snapshot_state_follows_current_surface_and_grid_or_list_view`（根视图/工作区 × 宫格/列表）、
+  `grid_snapshot_carries_current_scroll_window`、
+  `list_page_snapshots_stay_list_for_workspace_and_roots`（列表进入设置再返回，工作区与根视图两种，
+  新旧位图逐像素对比）。
+- **边界不变**：文档与设置页仍不做离屏快照，走 `Live`/`Snapshot` 既有降级；主页快照未携带
+  滚动位置（主页滚动未入 App 状态）。

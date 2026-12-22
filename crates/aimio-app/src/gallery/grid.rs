@@ -46,11 +46,13 @@ pub(crate) fn grid_geometry(body: f32, has_folders: bool) -> GridGeometry {
     }
 }
 
-/// 宫格网格的纯渲染(真实页与转场快照同一条管线;动作/交互在真实页外层处理)。
+/// 宫格网格的纯渲染（转场快照用；动作/交互在真实页外层处理）。
+/// `scroll_off` = 当前视口顶部在快照窗口内的滚动偏移（行从可见首行起取，视口外裁剪）。
 pub(crate) fn render_grid(
     ui: &mut Ui<'_>,
     cards: &[Card],
     body: f32,
+    scroll_off: f32,
     viewport_h: Option<f32>,
     mut thumbs: Option<&mut thumb::ThumbLayer<'_>>,
     menus: &mut crate::ui::menu_system::MenuSystem,
@@ -68,20 +70,30 @@ pub(crate) fn render_grid(
     }
     let has_folders = cards.iter().any(|card| card.dir);
     let grid = grid_geometry(body, has_folders);
+    let row_height = if has_folders {
+        grid.row_h
+    } else {
+        grid.paper_h
+    };
     ui.column()
         .w_fill()
-        .pt(GRID_PAD_Y)
-        .pb(GRID_PAD_Y)
-        .gap(grid.gap)
+        .h_fill()
+        .overflow_hidden()
         .children(|ui| {
             for (row_index, row) in cards.chunks(grid.cols).enumerate() {
-                let row_top = GRID_PAD_Y + row_index as f32 * (grid.row_h + grid.gap);
-                if viewport_h.is_some_and(|height| row_top > height + grid.gap) {
+                let row_top = GRID_PAD_Y + row_index as f32 * (grid.row_h + grid.gap) - scroll_off;
+                if viewport_h.is_some_and(|height| row_top > height) {
                     break;
                 }
+                if row_top + row_height < 0. {
+                    continue;
+                }
                 ui.row()
-                    .w_fill()
-                    .px(ROW_PAD)
+                    .absolute()
+                    .left(ROW_PAD)
+                    .top(row_top)
+                    .w(body)
+                    .h(row_height)
                     .gap(grid.gap)
                     .items_end()
                     .children(|ui| {
