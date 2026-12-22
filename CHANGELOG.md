@@ -7,11 +7,11 @@
 
 ### Added
 
-- **资料库根视图 + 右栏→侧栏联动分档 + 菜单「定位到侧栏」（Q-186~Q-188，2026-12-22~23，待所有者实机验收）**：按所有者裁定落地 [ADR-0018](docs/design/adr/ADR-0018-gated-sidebar-sync-and-library-roots.md) / [设计稿 01](docs/design/specs/phase-8/01-library-roots-and-reveal.md)（初版两轮评审否决后的最终形态：**根视图 = 宫格/列表同一条渲染管线的另一个数据源，不存在第二套实现**）：
+- **资料库根视图 + 右栏→侧栏联动分档 + 菜单「定位到侧栏」（Q-186~Q-188，2026-12-22~23，所有者验收通过）**：按所有者裁定落地 [ADR-0018](docs/design/adr/ADR-0018-gated-sidebar-sync-and-library-roots.md) / [设计稿 01](docs/design/specs/phase-8/01-library-roots-and-reveal.md)（初版两轮评审否决后的最终形态：**根视图 = 宫格/列表同一条渲染管线的另一个数据源，不存在第二套实现**）：
   - **Q-187 资料库根视图**：点「资料库」分组右栏显示工作区文件夹卡片宫格/列表（随「显示」菜单视图与全局排序）。`gallery::render` / `list::render` / `display_menu::button` 按表面参数化数据源与点击/菜单目标特化——弹簧槽位布局、列表表头四列（点击排序 + 箭头 + 窄窗隐藏）、缩略后台任务管线（根视图虚拟任务域键 + 前纸任务规划 → 真实文档内容矢量微缩）、时间列（根目录真实修改/创建 + 最近访问）、转场快照、滚动复位、空态全量继承；仅自造 `aimio-gallery::workspace_entries` 装配入口（复用 `GalleryEntry`/`sort_entries`/`card_data`/`list_rows`）。点卡片进工作区宫格、面包屑「资料库」段回根视图（Exit 转场回缩到对应工作区卡）；`LibraryOverview` 占位退役改名 `LibraryRoots`；无单文档卡片（条目即工作区目录）。
   - **Q-186 联动分档**：右栏→侧栏联动（`sync_to` 全调用链 + 打开文档父链展开高亮）以资料库分组展开状态为前置——分组收起时右栏导航/开文档不惊动侧栏，展开时保持原完整同步；树→右栏方向不变。测试 `sync_to_is_gated_by_library_expanded`、`gate_tests`。
   - **Q-188 定位到侧栏**：宫格卡片/列表行右键与「⋯」、顶栏当前目录菜单新增「在侧栏中显示」（`MenuOrigin` 来源参数，侧栏行菜单不显示）；触发 = 开侧栏面板 + 展开资料库分组 + **手风琴聚焦**（`sync_to` 同语义：展开恰好到目标层、收起本工作区其他展开项、高亮只落目标行、目标以下不展开）+ 滚动到可见（保存树虚拟列表 Response 走 cpui `scroll_to_row`，动画直接终态）；右栏不跳转。高亮条件改 `library_context`（根视图/内容层都在资料库分组内——根视图触发定位高亮可见，含像素回归测试）。
-  - 侧栏行绘制层自 `tree.rs` 拆出至 `paint.rs`（单文件上限）；宫格内存回收把根视图纳入宫格判定。门禁：fmt / clippy `-D warnings` / 全仓测试 86 target 全绿 / check-size / check-secrets；宫格（真实前纸缩略+纸叠+计数）与列表（表头+时间列）shot 自查通过。
+  - 侧栏行绘制层自 `tree.rs` 拆出至 `paint.rs`（单文件上限）；宫格内存回收把根视图纳入宫格判定。门禁：fmt / clippy `-D warnings` / 全仓测试 86 target 全绿 / check-size / check-secrets；宫格（真实前纸缩略+纸叠+计数）与列表（表头+时间列）shot 自查通过。所有者实机验收通过，验收后重建安装版 `distimio-md-0.1.0-setup.exe`（7,259,401 B，0.1.0 未升）。
 
 ### Fixed
 

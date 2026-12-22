@@ -31,14 +31,12 @@
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
 | Phase-8 侧栏分组与右栏强绑定 | 主页/资料库内置分组、自研侧栏树、分组↔右栏强绑定与入口显隐 | 进行中（2026-12-17 首切片验收通过；剩余布局精修/键盘无障碍/展开动画/50k 实测/阶段报告待所有者安排；只读模式与权限门禁按裁决延后至知识库阶段；[方案](../plans/phase-8-sidebar-sections.md) / [设计稿](../specs/phase-8/00-sidebar-sections.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
-| Q-186 侧栏联动分档 | 右栏→侧栏联动（宫格导航 `sync_to`、打开文档父链展开高亮）以资料库分组展开状态为前置：分组收起时右栏操作不联动侧栏，展开时保持现状 | 已实现，待所有者实机验收（2026-12-22；[ADR-0018](../adr/ADR-0018-gated-sidebar-sync-and-library-roots.md) / [设计稿 01](../specs/phase-8/01-library-roots-and-reveal.md)） |
-| Q-187 资料库根视图 | 点「资料库」分组右栏显示工作区文件夹卡片宫格/列表（随视图设置与全局排序，完整复用文件夹卡视觉与缩略管线、无单文档卡片），取代概览占位 | 已实现，待所有者实机验收（2026-12-22；[设计稿 01](../specs/phase-8/01-library-roots-and-reveal.md)） |
-| Q-188 定位到侧栏 | 宫格卡片/列表行/顶栏目录菜单加「在侧栏中显示」：开侧栏面板+展开分组+手风琴聚焦（展开到目标层、目标以下不展开）+选中+滚动到可见，右栏不跳转 | 已实现，待所有者实机验收（2026-12-22；[设计稿 01](../specs/phase-8/01-library-roots-and-reveal.md)） |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿/阶段报告与 git 历史）
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Q-186~Q-188 资料库根视图 + 联动分档 + 定位到侧栏 | ✅ 2026-12-23 所有者验收通过：根视图（工作区文件夹卡片宫格/列表，与工作区宫格/列表同一渲染管线：前纸缩略/表头排序/真实时间全量继承）+ 联动按分组展开状态分档 + 菜单「在侧栏中显示」手风琴聚焦定位；[ADR-0018](../adr/ADR-0018-gated-sidebar-sync-and-library-roots.md) / [设计稿 01](../specs/phase-8/01-library-roots-and-reveal.md) |
 | Q-185 修复审计 28（含代码卫生批次） | ✅ 2026-12-22 所有者验收通过：[调研 28](../research/28-ponytail-audit-2026-12-22.md) 16/18 条修复 + 勘误 2 条滑窗误报，含死状态纯删与重复提取两代码卫生批次；遗留长函数拆分与宫格快照滚动见 backlog §3.1 |
 | Phase-16 宫格 / 列表视图与排序 | ✅ 2026-12-22 所有者验收通过：顶栏显示方式切换（宫格/列表）、列表视图（不加载缩略图）与排序（字段/方向/文件夹优先/全局或仅此文件夹）；[方案](../plans/phase-16-gallery-list-view.md) / [设计稿](../specs/phase-16/00-gallery-list-view.md) / [报告](../specs/phase-16/report.md) |
 | Phase-15 后端域下沉 P2~P4（ADR-0016 收口） | ✅ 2026-12-22 所有者验收通过：新建 `aimio-editor`/`aimio-gallery`/`aimio-platform` 并扩展 `aimio-translate` 承接编辑/翻译/宫格/平台纯逻辑，App 只留 UI 适配，用户可见行为不变；[方案](../plans/phase-15-backend-remaining.md) / [设计稿](../specs/phase-15/00-backend-remaining.md) / [报告](../specs/phase-15/report.md) |
