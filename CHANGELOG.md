@@ -38,6 +38,13 @@
 
 ### Added
 
+- **Phase-15 后端域下沉 P2~P4：ADR-0016 收口（2026-12-22，AI 自测门禁全过，待所有者验收）**：
+  - P2 新建零 UI `crates/aimio-editor`（ADR-0016 P2）：承接源码编辑器模型/行布局/高亮、查找状态与全部替换计划、选区包裹/链接命令计划、富文本源码框纯计算、富文本查找状态；`lib.rs` 唯一公开入口；`aimio-app` 对应实现删除或收薄为适配，`preview/highlight` 只重导出 `Token`/`TokenKind`；42 lib + 2 依赖守卫。
+  - P3 扩展 `crates/aimio-translate`：新增 `window`（目标/可见源块/窗口泵）、`export`（导出判定/缓存清理）、`session`（`TranslateEvent`/`spawn_session` 注入唤醒端口/缓存节流）、`probe`（探测/目录/models.dev）、`parse`（`Parsed`/`parse_units`）；`aimio-app` 翻译/设置探测只留事件循环、线程适配与文案映射；102 lib + 既有集成测试全绿。
+  - P4 新建零 UI `crates/aimio-gallery`（卡片模型/目录装配/文件夹前纸/路径归一、缩略预算与任务规划、缩放规格）与 `crates/aimio-platform`（单实例互斥/命名管道 IPC/路径转发、注入唤醒端口，零外部依赖）；`aimio-app` 保留渲染会话/预取线程/`MessageBoxW`/路径落工作区适配。
+  - 结构守卫：三个新 crate 各 `tests/dependency_guard.rs`；新增 `crates/aimio-app/tests/phase15_structure_guard.rs`（`backend_domain_logic_lives_in_extracted_crates`：app 禁回潮 P2~P4 实现符号与 OS IPC FFI，必须经各后端公开入口，manifest 依赖与守卫文件存在；app 结构守卫合计 7 条）。
+  - 文档：新增 [Phase-15 方案](docs/design/plans/phase-15-backend-remaining.md)、[设计稿](docs/design/specs/phase-15/00-backend-remaining.md)、[阶段报告](docs/design/specs/phase-15/report.md)、`aimio-gallery`/`aimio-platform` README，更新 `aimio-editor`/`aimio-translate` README、架构 02、根 `AGENTS.md`、`crates/aimio-app/AGENTS.md`、`standards/01 §2`、03 清单、roadmap、CONTEXT。
+  - 证据：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline`、`scripts/check-size`、`scripts/check-secrets`、`cargo xtask selfcheck --perf --shots` 全绿；默认不重建安装版、不升版本号。
 - **Phase-14 后端域下沉 P1：`aimio-workspace`（2026-12-22，AI 自测门禁全过，所有者验收通过）**：
   - 新建零 UI 逻辑 crate `crates/aimio-workspace`（ADR-0016 P1）：承接工作区扫描/路径规范化/侧栏行模型/文档面包屑/显示格式过滤（`WorkspaceFilter`）/文档加载与译文缓存目录·作用域·外部修改判定/文件动作（新建·副本·重命名·移动·删除到回收站·缓存迁移）/保存写盘与另存规划/链接解析与 GitHub 标题 slug/大纲标题提取，`lib.rs` 为唯一公开入口；零 `cpui`/零 `aimio-app`（`tests/dependency_guard.rs`）。
   - `aimio-app` 对应实现删除或收薄为适配：`workspace/{mod,filter,document,section,sidebar/model,links,outline}.rs`、`files/{file_ops,file_ops_fs,save}.rs` 只保留状态收集、结果应用、确认框/toast/刷新与 UI 映射；`trash` 依赖移入 workspace，用户可见行为不变。

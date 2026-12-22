@@ -31,6 +31,7 @@
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
 | Phase-8 侧栏分组与右栏强绑定 | 主页/资料库内置分组、自研侧栏树、分组↔右栏强绑定与入口显隐 | 进行中（2026-12-17 首切片验收通过；剩余布局精修/键盘无障碍/展开动画/50k 实测/阶段报告待所有者安排；只读模式与权限门禁按裁决延后至知识库阶段；[方案](../plans/phase-8-sidebar-sections.md) / [设计稿](../specs/phase-8/00-sidebar-sections.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
+| Phase-15 后端域下沉 P2~P4 | `aimio-editor`、扩展 `aimio-translate`（会话/窗口/导出/探测/解析）、`aimio-gallery`、`aimio-platform` | 已完成待验收（2026-12-22，P2/P3/P4 已落地并分提交；App 只留 UI 适配；[方案](../plans/phase-15-backend-remaining.md) / [设计稿](../specs/phase-15/00-backend-remaining.md) / [报告](../specs/phase-15/report.md)） |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿/阶段报告与 git 历史）
 
@@ -133,7 +134,6 @@
 | 性能 | **远程图与 data URL 后台解码** | 未实现：Q-154 只覆盖本地位图；远程下载/磁盘命中后的解码与 data URL 仍在 UI 线程同步 |
 | 图片 | **非本地/动图 lightbox 高清补解码** | 未实现：Q-154 lightbox 高清只对本地路径位图生效；远程/data URL/GIF 放大可能发虚 |
 | 权限 | **两仓库类分组的权限与 Git 管理** | 未开始；Phase-8 仅预留权限扩展位，不预埋 Git 能力 |
-| 架构 | **ADR-0016 后端域下沉其余批次**：P2 `aimio-editor`、P3 扩展 translate/config/update、P4 `aimio-gallery`/`aimio-platform` | 未开始；P1 `aimio-workspace` 已验收完成（Phase-14）；清单见 [03 清单](../specs/phase-12/03-app-backend-extraction-inventory.md) |
 | 治理 | i18n 宏级 CI 消费检查（未消费 key 自动发现） | 未实现；先于远端 CI 评估静态检查方案 |
 | 测试 | `thumbnail_image_area_still_clicks_open_the_document` 并行偶发失败 | 待查：`cargo test --workspace --locked` 偶发失败、单跑通过；查并行共享状态/竞态（2026-12-18 记录） |
 | 代码卫生 | 全仓重复代码 / 长函数与死状态清理（静态扫描） | 未开始；2026-12-18 静态扫描发现滚动状态机/解析样板/过长函数/未用字段多处，建议分批 Q 任务提取共享 helper 并评估删字段 |
@@ -143,6 +143,7 @@
 
 | 领域 | 条目（要做什么） | 现状 / 缺口 |
 |---|---|---|
+| 宫格 | 缩略缓存状态机/预取线程去 App 字段（`ThumbStore`/`PrefetchState`） | Phase-15 P4 已下沉卡片装配/预算/规划/缩放；渲染会话与预取线程仍持 `App`/`RichDoc`/`LayoutCache` 句柄，后续再拆 |
 | 宫格 | 快照管线精修（预取策略 / 多页快照 / 缩放过场动效） | 初版已交付（首屏单页 + 哈希缓存）；精修未做 |
 | 宫格 | 转场三向一致（Switch 硬切） | Enter/Exit 有离屏快照；树行 press 不可达，Switch 降级硬切 |
 | 视图 | 侧栏分组与自研树行（Phase-8） | 首切片已验收；剩余见 §1.1 进行中行 |

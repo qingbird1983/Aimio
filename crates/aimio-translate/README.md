@@ -15,6 +15,12 @@
 - **对照视图与导出**（Q-007）：`render_view`（逐段对照 / 仅译文 / 仅原文，未译段落给
   `aimio://translate/<键>` 入口）、`export_translation`、`export_path`（`doc.md` → `doc.zh.md`）、
   `cache_path`（`doc.zh.cache.json`）。
+- **无头翻译会话/窗口/导出/探测/解析**（Phase-15 P3 / ADR-0016）：`window`（`translation_targets` /
+  `visible_source_blocks` / `select_window_targets` / `should_pump_window`）、`export`（`is_source_target` /
+  `export_is_expected` / `clear_cache_directory`）、`session`（`TranslateEvent` / `UnitResult` /
+  `spawn_session` 注入唤醒端口 / `should_flush_cache`）、`probe`（`catalog_path` / `catalog_age_days` /
+  `load_catalog` / `refresh_catalog` / `fetch_models` / `test_connection` / `test_free_source` / `test_model`）、
+  `parse`（`Parsed` / `parse_units`）。
 
 ## 安装 / 用法
 
@@ -53,7 +59,8 @@ cargo test -p aimio-translate
 
 ## 依赖边界
 
-依赖 `aimio-md`（块切分的输入）+ serde / serde_json（缓存落盘）+ sha2（稳定内容键）+ ureq（provider）；
-零 UI；**网络只在本 crate 的 provider 层**。
+依赖 `aimio-md`（块切分的输入，迁移期门面）+ `aimio-markdown`（`parse`/`document` 解析成单元与 `RichDoc`）+
+`aimio-config`（缓存目录）+ `aimio-update`（代理复用）+ serde / serde_json（缓存落盘）+ sha2（稳定内容键）+
+ureq（provider）；零 UI；**网络只在本 crate 的 provider 层**。
 设计决策见 roadmap §4 决策日志；解析库偏移语义见 `.agents/pitfalls/P-002-markdown-rs-解析行为与偏移语义.md`；
 翻译闭环的实测坑见 `.agents/pitfalls/P-004-翻译闭环实测与编辑器-observe-噪声.md`。

@@ -73,12 +73,15 @@ crate 划分(逻辑层自原 Aimio v0.1.4 迁入,crate 名不变;UI 层唯一 cp
 |---|---|---|
 | `aimio-md` | Markdown → AST(块/行内/样式段 + 原文偏移 + 大纲) | 只依赖 markdown |
 | `aimio-richtext` | 富文档模型(块/行内 runs/BlockId)+ Markdown 往返编解码(Phase-10) | 零 UI;只依赖 `aimio-md` |
-| `aimio-translate` | 块切分与哈希键、provider 抽象(OpenAI 兼容/免费源/mock)、译文缓存 | 零 UI;**翻译网络只在此 crate**;不产出界面文案（错误结构化，由 UI 取 `.ftl`） |
+| `aimio-translate` | 块切分与哈希键、provider 抽象(OpenAI 兼容/免费源/mock)、译文缓存、无头翻译会话/窗口/导出/探测/目录、文档解析成单元（Phase-15 P3） | 零 UI;**翻译网络只在此 crate**;不产出界面文案（错误结构化，由 UI 取 `.ftl`）；不依赖 cpui/`aimio-app` |
 | `aimio-i18n` | 界面文案(Fluent catalog，`t!` / `tr`) | 零 UI、零网络；文案在 `locales/<tag>/<区域>.ftl` |
 | `aimio-config` | 配置结构(v6)、路径与缓存目录(`%APPDATA%\Aimio-MD`)、原子写 | 零 UI;只依赖 serde/serde_json |
 | `aimio-update` | 应用内更新(GitHub Releases)、本机代理自动检测与连通测试 | 零 UI;网络只在 translate / update |
 | `aimio-workspace` | 工作区/文件/文档域后端（Phase-14 P1）：扫描、路径、侧栏行模型、面包屑、过滤、文档会话、文件动作、保存、链接/大纲 | 零 UI、零 cpui/`aimio-app`；依赖 aimio-config / aimio-markdown / aimio-translate 公开 API 与既有 trash（不使用网络） |
-| `aimio-app` | 窗口、cpui 组件组装、渲染、翻译界面 | 组合以上 + **cpui(全仓唯一)**;只留 UI 适配与编排（工作区/文件/文档域纯逻辑归 `aimio-workspace`） |
+| `aimio-editor` | 编辑器后端（Phase-15 P2）：源码文本模型/行布局/高亮/查找、选区包裹与链接命令计划、富文本源码框纯计算、富文本查找状态 | 零 UI、零 cpui/`aimio-app`；依赖 aimio-markdown 公开入口；文档真源仍在 `aimio-markdown::document` |
+| `aimio-gallery` | 宫格后端（Phase-15 P4）：卡片模型/目录装配/文件夹前纸、缩略预算与任务规划、缩放规格 | 零 UI、零 cpui/`aimio-app`；依赖 aimio-workspace / aimio-i18n；渲染由 app 调 aimio-markdown |
+| `aimio-platform` | 平台无头能力（Phase-15 P4）：单实例互斥/命名管道 IPC/路径转发、唤醒端口注入 | 零 UI、零 cpui/`aimio-app`、零外部依赖（std + Win32 `kernel32` FFI）；系统消息框由 app 适配 |
+| `aimio-app` | 窗口、cpui 组件组装、渲染、翻译界面 | 组合以上 + **cpui(全仓唯一)**;只留 UI 适配/覆盖层/语句编排（纯逻辑归各后端 crate，Phase-14/15 已收口） |
 | `aimio`(bin) | 可执行入口 | 只调 aimio-app |
 
 > xtask 不得依赖 `aimio-app` 或 cpui;测试分层:单元 `#[cfg(test)]` 随源码、集成 `tests/`、

@@ -11,7 +11,8 @@
 `aimio-app` 是全仓唯一接触 cpui 的 crate，只做窗口、组件组装与界面编排；逻辑行为在零 UI 依赖的逻辑 crate
 （Phase-12 M1/M2a/M2b/M2c 起 Markdown 后端总 crate `aimio-markdown`（`parse`/`document`/`semantic`/`render`/`typeset`/`scene`/`query`/`ports`），旧
 `aimio-md` / `aimio-richtext` 为迁移期重导出门面；Phase-14 起工作区/文件/文档域后端 `aimio-workspace`；
-另 `aimio-translate` / `aimio-config` / `aimio-i18n` / `aimio-update`）。
+Phase-15 起编辑器后端 `aimio-editor`、宫格后端 `aimio-gallery`、平台无头能力 `aimio-platform`，并扩展
+`aimio-translate` 承接翻译会话/窗口/导出/探测/解析；另 `aimio-config` / `aimio-i18n` / `aimio-update`）。
 
 本篇规定 **crate 内部**的目录分区与新增文件落位规则，解决 54 个 `.rs` 平铺在 `src/` 下、
 只能靠文件名前缀辨认职责的问题。
@@ -72,7 +73,7 @@ crates/aimio-app/src/
 ├── lib.rs                  crate 入口：模块树 + offscreen/theme
 ├── app.rs                  App 状态体、MainView/Layout、ui() 根组装
 ├── boot.rs                 启动链：参数 → 配置 → 工作区 → 首帧
-├── single_instance.rs     进程单实例（平台壳）
+├── single_instance.rs     进程单实例（Phase-15 P4 起互斥/命名管道 IPC/路径转发归 `aimio-platform`，此处保留 MessageBoxW 与路径落工作区适配）
 ├── paint_layer.rs         custom_area 位图分发（转场/编辑页图片，App::paint 委托）
 ├── shell/                  窗口壳
 │   ├── mod.rs · dialogs.rs 组入口 · 系统文件对话框（ADR-0012：rfd + 线程 + mpsc + Waker；mock 测试缝）
@@ -115,10 +116,10 @@ crates/aimio-app/src/
 │   ├── md_image/           图片适配：decode（base64/data URL/魔数/GIF 多帧/缩小）、svg 子集、gif 播放状态、remote 远程会话（mpsc+waker+磁盘缓存）、ImageContent；绘制经核心 Scene + PaintBackend（旧 ImageCache 已随 M4d 删除）
 │   ├── footnote.rs         脚注索引（编号/定义块/引用块，供阅读与译文跳转；旧定义渲染已迁核心块族）
 │   └── typography.rs       ReadingStyle（cpui 颜色 + 核心 Typography 排版规格）
-├── editor/                 自研源码编辑器（Phase-9：model/layout/highlight/view）与编辑命令
+├── editor/                 自研源码编辑器（Phase-9：model/layout/highlight/view）与编辑命令（Phase-15 P2 起模型/布局/高亮/查找状态/命令计划/源码框纯计算/富文本查找状态归 `aimio-editor`，此处保留视图、命令门控/执行与输入适配）
 │   ├── mod.rs              App 编辑替换统一入口（刷新 dirty）；model_tests.rs 单测
-│   ├── editor_commands.rs · commands.rs  选区命令/包裹链接计划（快捷键门控）与共享编辑命令层（P5：键盘/右键菜单统一门控与执行）
-│   └── find_replace.rs     查找替换（共享查找条外壳 `render_find_bar` + 源码命中状态；匹配算法在 `aimio-richtext::search`）
+│   ├── editor_commands.rs · commands.rs  选区命令/包裹链接计划（快捷键门控）与共享编辑命令层（P5：键盘/右键菜单统一门控与执行；纯计划在 `aimio-editor::commands`）
+│   └── find_replace.rs     查找替换（共享查找条外壳 `render_find_bar` + 源码命中状态；查找状态/步进/替换计划在 `aimio-editor::find`）
 ├── richtext/               所见即所得编辑页（Phase-10/11 交互基础；Phase-12 M4d 起只保留编辑覆盖层，ADR-0017）
 │   ├── mod.rs · bridge.rs  会话状态（持 `md_base::LayoutCache`/`LaidDoc`）/基座渲染入口（LayoutCache→scene→paint_ops+paint_media）/锁与投影同步
 │   ├── overlay.rs · input.rs · input_source.rs  选区/光标/IME 覆盖层（核心 query::caret/selection_rects）· 基础文本类输入/鼠标/导航/滚动跟随 · 公式/Mermaid 源码框输入（RichDoc 判型 + edit_source_block）
@@ -131,18 +132,18 @@ crates/aimio-app/src/
 │   ├── blocks.rs  M2a 属性块交互层：编辑页持久交互态与 `UiState`、消费 `Scene.hits` 的代码卡/表格操作按钮与复制反馈、横向滚轮 `scroll_x`、表格结构与对齐菜单执行、callout 右键上下文
 │   ├── callout_bar.rs  M2b callout 类型/标题顶部面板（核心 `parse_head` 回显 + `set_callout_head` 一步撤销，去类型转普通引用）
 │   └── tests.rs / tests_regressions.rs / tests_m1a.rs / tests_m1b.rs / tests_m1c.rs / tests_m2a.rs / tests_m2b.rs / tests_m3.rs  基础行为、IME/模式滚动回归、M1a~M3 测试
-├── translate/              翻译流程与视图
-│   ├── mod.rs              单元/缓存/会话编排
-│   ├── translate_run.rs    会话执行
-│   ├── translate_export.rs 导出
+├── translate/              翻译流程与视图（Phase-15 P3 起窗口/目标选择、导出/缓存清理判定、会话线程调度/事件/缓存节流、探测/目录、文档解析成单元归 `aimio-translate`，此处保留视图、事件循环与通知适配）
+│   ├── mod.rs              翻译单元/缓存/会话编排与 EngineFingerprint（解析/目标选择归 `aimio-translate::{parse,window}`）
+│   ├── translate_run.rs    会话执行适配（线程调度在 `aimio-translate::session`，此处注入 `ui.waker()`、轮询事件、回填视图/缓存）
+│   ├── translate_export.rs 导出适配（判定/清理在 `aimio-translate::export`）
 │   ├── translate_group.rs  分组与失败重试
 │   ├── translate_view.rs   译文视图
-│   └── translate_window.rs 对照窗口化
+│   └── translate_window.rs 对照窗口化适配（窗口/可见源块纯逻辑在 `aimio-translate::window`）
 ├── settings/               设置页与配置持久化
 │   ├── mod.rs              设置页框架；settings_display.rs 显示分区（Q-156）
 │   ├── settings_editor.rs  模型编辑对话框
 │   ├── settings_editor_models.rs
-│   ├── settings_probe.rs   连接测试/模型列表/目录拉取
+│   ├── settings_probe.rs   连接测试/模型列表/目录拉取的线程+mpsc 适配与事件映射（请求/目录规则在 `aimio-translate::probe`）
 │   ├── settings_provider.rs
 │   ├── settings_shortcuts.rs
 │   ├── settings_translation.rs；reading.rs W2 字号/行距/四档正文宽
@@ -152,15 +153,15 @@ crates/aimio-app/src/
 │   ├── file_ops.rs         文件动作编排（确认后状态迁移/刷新/toast；纯磁盘动作在 `aimio-workspace`）
 │   ├── file_ops_fs.rs      重导出 `aimio-workspace::files` 仍在用的入口（目标枚举/缓存迁移）
 │   └── save.rs             保存/另存编排与关窗保存确认（原子写/另存规划/外部修改判定在 `aimio-workspace`）
-└── gallery/                文档库宫格
+└── gallery/                文档库宫格（Phase-15 P4 起卡片模型/目录装配/前纸、缩略预算与任务规划、缩放规格归 `aimio-gallery`，此处保留渲染/转场/缩略缓存与预取会话）
     ├── mod.rs              网格渲染与交互（绝对定位槽位）
-    ├── data.rs             卡片数据与纸源/快照状态
+    ├── data.rs             卡片数据重导出与 App 数据入口/快照状态（卡片模型/装配在 `aimio-gallery::index`）
     ├── layout.rs           槽位布局过渡状态机（(col,row) 槽位 / 网格弹簧 / 类型淡化）
     ├── memory.rs           离开宫格后的空闲工作集回收（Q-166）
     ├── motion.rs           卡片弹簧常数与 CardSpring（业务）
     ├── rebuild.rs          宫格周期后台重建（卡片列表 stale-while-revalidate）
     ├── snapshot.rs         宫格快照来源（视图键 + 离屏渲染；转场骨架的场景实现）
-    ├── thumb/             缩略图专用模块（Phase-7.1 / Q-158）：scale 缩放 / state 当前目录缓存与淡入状态机 / skeleton 固定骨架 / prefetch 当前目录按需后台加载 / render 首屏渲染
+    ├── thumb/             缩略图专用模块（Phase-7.1 / Q-158）：scale 缩放适配（规格在 `aimio-gallery::scale`）/ state 当前目录缓存与淡入状态机 / skeleton 固定骨架 / prefetch 当前目录按需后台加载（任务规划在 `aimio-gallery::thumb`）/ base_render 首屏渲染
     ├── transition.rs       页面转场骨架（场景无关：意图 / 位图合成 / 降级）
     └── card/               卡片绘制（mod 卡面与缩略元素层叠 / folder 文件夹卡 / paper 纸堆 / thumb 纸与标题）
 ```
@@ -180,7 +181,7 @@ crates/aimio-app/src/
 
 - Phase-12 M4c-2 已删除旧 `preview/{md_view,md_window,md_extra,md_inline,md_list,table,callout,code,html/,inline_text/,link_action.rs}` 与旧 `math/inline*.rs`、旧 `gallery/thumb/render.rs`、`md_base/shadow_tests.rs`、`richtext/tests_baseline.rs`；阅读/译文/缩略图入口无条件走基座，回退开关 `ReadingBase.enabled`/`AIMIO_MD_LEGACY_PREVIEW` 已移除。
 - `preview/` 仅保留共享支撑：`document_theme`/`typography`/`diagram_theme`/`fonts`/`highlight`/`footnote`/`lightbox`/`body_width`/`md_image`/`math`/`mermaid`；主题/字体/映射只做核心真源门面，图片/GIF/SVG 绘制统一经核心 `Scene` 资产 + `md_base::CpuiPaint`。
-- 结构守卫：`crates/aimio-app/tests/structure_guard.rs` 5 条（覆盖层消费核心 `Scene`/`query`、旧预览模块与回退符号不得回潮、M4d 起核心 `edit/` 与 richtext 自造排版模块/符号不得回潮、编辑页必须走 `md_base::scene`/`paint_ops`/`paint_media`）；`crates/aimio-markdown/tests/dependency_guard.rs` 6 条（零 UI/禁读 AST/单向分层）。
+- 结构守卫：`crates/aimio-app/tests/structure_guard.rs` 6 条 + `phase15_structure_guard.rs` 1 条（覆盖层消费核心 `Scene`/`query`、旧预览模块与回退符号不得回潮、M4d 起核心 `edit/` 与 richtext 自造排版模块/符号不得回潮、编辑页必须走 `md_base::scene`/`paint_ops`/`paint_media`、工作区域逻辑归 `aimio-workspace`、Phase-15 P2~P4 逻辑归 `aimio-editor`/`aimio-translate`/`aimio-gallery`/`aimio-platform`）；`crates/aimio-markdown/tests/dependency_guard.rs` 6 条（零 UI/禁读 AST/单向分层）；`aimio-editor`/`aimio-gallery`/`aimio-platform` 各自 `tests/dependency_guard.rs` 2 条。
 - 详见 [Phase-12 后端分层设计](../design/specs/phase-12/01-md-backend-layering.md)、[M4c 阶段报告](../design/specs/phase-12/m4c-report.md)、[M4d 阶段报告](../design/specs/phase-12/m4d-report.md)、[ADR-0017](../design/adr/ADR-0017-editor-display-uses-base.md)、[语法覆盖矩阵](../design/specs/phase-12/02-syntax-coverage-matrix.md)。
 
 ### 动效层（组件化边界）
