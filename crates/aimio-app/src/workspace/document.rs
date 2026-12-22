@@ -9,8 +9,6 @@
 use aimio_i18n::t;
 use std::path::{Path, PathBuf};
 
-use aimio_translate::{FREE_FORMAT_VERSION, PROMPT_VERSION};
-
 use crate::app::App;
 use crate::settings::config_store::save_config;
 
@@ -111,7 +109,7 @@ impl App {
             Document::Failed { .. } | Document::None => String::new(),
         };
 
-        let (cache, cache_file) = aimio_translate::load_cache(&cache_dir_for(&path), &path);
+        let (cache, cache_file) = aimio_workspace::load_document_cache(&path);
         self.cache = cache;
         // 换缓存后按当前默认模型重建作用域:旧文档缓存文件里的键带自己的 scope,互不串扰。
         self.apply_cache_scope();
@@ -272,103 +270,27 @@ impl App {
 
     /// 记入最近打开并写回配置(「启动时打开」与「最近访问」共用这份数据)。
     pub(crate) fn remember_document(&mut self, path: &Path) {
-        let opened_at = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|elapsed| elapsed.as_secs())
-            .unwrap_or(0);
-        self.config
-            .remember_document(&path.display().to_string(), opened_at);
+        aimio_workspace::remember_document(&mut self.config, path);
         save_config(self);
     }
 
-    /// 缓存作用域:免费源 `free/{id}/fmt-v{N}`;模型 `{provider_id}/{model_id}/prompt-v{N}`。
-    ///
-    /// 带上实例 ID,同预设的两个账号即使模型同名也互不命中;mock provider 用独立作用域,
-    /// 演示产物不污染真实模型的缓存。免费源与模型各自独立,切回旧引擎仍命中旧译文。
+    /// 缓存作用域:免费源/模型作用域规则在 `aimio-workspace::document::cache_scope`。
     pub(crate) fn cache_scope(&self) -> String {
-        if self.mock {
-            return format!("mock/prompt-v{PROMPT_VERSION}");
-        }
-        if let Some(source) = self.free_source() {
-            return format!(
-                "translation/free/{}/fmt-v{FREE_FORMAT_VERSION}",
-                source.id()
-            );
-        }
-        let selection = self
-            .config
-            .translation_selection()
-            .map(|(provider, model)| (provider.id.as_str(), model.id.as_str()));
         let env_model = std::env::var(aimio_translate::ENV_MODEL)
             .ok()
             .filter(|value| !value.is_empty());
-        model_cache_scope(selection, env_model.as_deref())
+        aimio_workspace::cache_scope(&self.config, self.mock, env_model.as_deref())
     }
 
-    /// 当前选择的免费源(配置;M5 设置页可改)。
-    fn free_source(&self) -> Option<aimio_translate::FreeSource> {
-        use aimio_config::TranslationEngine;
-        if self.config.features.translation.engine != TranslationEngine::Free {
-            return None;
-        }
-        self.config
-            .features
-            .translation
-            .free_source
-            .as_deref()
-            .and_then(aimio_translate::FreeSource::from_id)
-    }
-
-    /// 迁移前的旧作用域,只读回退(新译文仍写当前作用域):
-    /// - 免费源:`free/{id}/fmt-v{N}`;
-    /// - 模型:`{provider}/{model}/prompt-v{N}` 与 v1 的 `{model}/prompt-v{N}`。
-    ///
-    /// 选免费源时不回退旧模型缓存——不能拿模型译文冒充免费源译文。
+    /// 迁移前的旧作用域,只读回退(规则在 `aimio-workspace::document::legacy_cache_scopes`)。
     pub(crate) fn legacy_cache_scopes(&self) -> Vec<String> {
-        use aimio_config::TranslationEngine;
-        if self.mock {
-            return Vec::new();
-        }
-        let mut scopes = Vec::new();
-        if self.config.features.translation.engine == TranslationEngine::Free {
-            if let Some(source) = self.free_source() {
-                scopes.push(format!("free/{}/fmt-v{FREE_FORMAT_VERSION}", source.id()));
-            }
-            return scopes;
-        }
-        if let Some((provider, model)) = self.config.translation_selection() {
-            scopes.push(format!(
-                "{}/{}/prompt-v{PROMPT_VERSION}",
-                provider.id, model.id
-            ));
-        }
-        if let Some(legacy) = self.config.features.translation.legacy_scope_model.as_ref()
-            && self.config.features.translation.model.as_ref() == Some(legacy)
-        {
-            scopes.push(format!("{}/prompt-v{PROMPT_VERSION}", legacy.model_id));
-        }
-        scopes
+        aimio_workspace::legacy_cache_scopes(&self.config, self.mock)
     }
 
     /// 按当前翻译引擎 / 模型重设缓存作用域(启动、切文档、切换配置后调用)。
     pub(crate) fn apply_cache_scope(&mut self) {
         self.cache.set_scope(self.cache_scope());
         self.cache.set_fallback_scopes(self.legacy_cache_scopes());
-    }
-}
-
-/// 模型作用域:env 模型覆盖时进 `env/` 段(与配置模型隔离;原版口径)。
-fn model_cache_scope(selection: Option<(&str, &str)>, env_model: Option<&str>) -> String {
-    let env_model = env_model.filter(|model| !model.is_empty());
-    match (selection, env_model) {
-        (Some((provider_id, _)), Some(model_id)) => {
-            format!("translation/{provider_id}/{model_id}/prompt-v{PROMPT_VERSION}")
-        }
-        (None, Some(model_id)) => format!("translation/env/{model_id}/prompt-v{PROMPT_VERSION}"),
-        (Some((provider_id, model_id)), None) => {
-            format!("translation/{provider_id}/{model_id}/prompt-v{PROMPT_VERSION}")
-        }
-        (None, None) => format!("translation/unconfigured/prompt-v{PROMPT_VERSION}"),
     }
 }
 
@@ -477,23 +399,7 @@ pub(crate) fn render_translate_prompts(app: &mut App, ui: &mut cpui::Ui<'_>) {
 }
 
 #[cfg(test)]
-mod scope_tests {
-    use super::*;
-
-    #[test]
-    fn env_model_override_changes_cache_scope() {
-        let with_cfg = model_cache_scope(Some(("deepseek", "deepseek-flash")), Some("custom-m"));
-        assert!(with_cfg.contains("custom-m"), "{with_cfg}");
-        let env_only = model_cache_scope(None, Some("custom-m"));
-        assert!(env_only.contains("custom-m"), "{env_only}");
-    }
-
-    #[test]
-    fn unconfigured_scope_is_isolated() {
-        let scope = model_cache_scope(None, None);
-        assert!(scope.contains("unconfigured"), "{scope}");
-    }
-
+mod tests {
     #[test]
     fn external_open_hides_sidebar_but_in_app_open_keeps_it() {
         let dir = std::env::temp_dir().join(format!(

@@ -37,10 +37,7 @@ impl App {
 
     /// 保存目标:只有成功读入的文档才有——读取失败时保存等于用空内容覆盖原文件。
     pub(crate) fn save_target(&self) -> Option<PathBuf> {
-        match (&self.document, &self.document_path) {
-            (Document::Loaded { .. }, Some(path)) => Some(path.clone()),
-            _ => None,
-        }
+        aimio_workspace::save_target(&self.document, self.document_path.as_deref())
     }
 
     /// 保存:把编辑器当前内容写回原文件,成功返回 `true`。
@@ -51,11 +48,7 @@ impl App {
         // 外部修改检测（审计 18·3）：磁盘 mtime 与载入基线不一致时拒绝覆盖——
         // 外部编辑器在同一文件上的改动被无警告覆盖是数据损失；用户可另存为
         // 或关闭后重开。保存成功 / 另存成功都会刷新基线。
-        if let Some(baseline) = self.loaded_mtime
-            && let Ok(metadata) = std::fs::metadata(&path)
-            && let Ok(current) = metadata.modified()
-            && current != baseline
-        {
+        if aimio_workspace::modified_since(&path, self.loaded_mtime) {
             self.message = Some(t!("common-save-external-change").to_string());
             return false;
         }

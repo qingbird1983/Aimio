@@ -12,7 +12,10 @@ mod scan;
 mod sidebar;
 mod trail;
 
-pub use document::{Document, cache_dir_for, load};
+pub use document::{
+    Document, cache_dir_for, cache_scope, legacy_cache_scopes, load, load_document_cache,
+    modified_since, remember_document, save_target,
+};
 pub use files::{
     is_cross_device, markdown_targets, migrate_caches_in, next_path, rename_case_only_with,
     valid_component,
