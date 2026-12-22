@@ -1,6 +1,6 @@
 # Q-189 方案：设置页进出场接入页面转场 + 导航宽度快照
 
-- 状态：已实施（待所有者实机验收）
+- 状态：已实施（2026-12-23 所有者实机验收通过）
 - 日期：2026-12-23
 - 关联：[Q-146 页面转场](q-146-page-transitions.md) · [页面转场骨架](../../../crates/aimio-app/src/gallery/transition.rs) ·
   [术语表](../../glossary.md) · [pages.md](../ui/pages.md) · [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md) ·
@@ -156,7 +156,7 @@
 ## 4. 验收与自验
 
 自动测试（已落地：`src/gallery/settings_transition_tests.rs` + 既有 `sidebar_standard` /
-`display_filter`；follow-up 待所有者实机验收）：
+`display_filter`；2026-12-23 所有者实机验收通过）：
 
 1. **宽度快照**：
    - 默认主侧栏 280 进入设置：导航项宽 252、返回入口宽 252（既有
@@ -229,3 +229,5 @@
   新旧位图逐像素对比）。
 - **边界不变**：文档与设置页仍不做离屏快照，走 `Live`/`Snapshot` 既有降级；主页快照未携带
   滚动位置（主页滚动未入 App 状态）。
+- **验收**：2026-12-23 所有者实机验收通过；验收后重建安装版 `dist\aimio-md-0.1.0-setup.exe`
+  （7,263,573 B，0.1.0 未升）。

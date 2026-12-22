@@ -7,13 +7,13 @@
 ## 当前状态（以 roadmap 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送、未打 tag。
-- 安装版：上一轮重建的 `dist\aimio-md-0.1.0-setup.exe`（7,259,401 B）；本轮尚未重建。
+- 安装版：本轮验收后重建 `dist\aimio-md-0.1.0-setup.exe`（7,263,573 B，0.1.0 未升）；发布版 `target/release/aimio-md.exe` 版本资源 0.1.0。
 - Q-186~Q-188 所有者已验收通过（根视图 / 联动分档 / 定位到侧栏）。
-- **Q-189 实现完成，实机验收反馈的快照取样问题已修正，待所有者复验**：方案与实现记录
+- **Q-189 所有者实机验收通过（2026-12-23）**：方案与实现记录
   [q-189-settings-motion-and-nav-width.md](docs/design/plans/q-189-settings-motion-and-nav-width.md)。
   已按所有者口径接入 **页面转场**（`gallery/transition.rs`，非 Presence、非自造状态机），
-  左导航宽度取进入时主侧栏宽度快照。
-- 本轮改动在 `main` 提交（实现 + 反馈修正 + 测试 + 文档），未推送；验收通过后按根 AGENTS 授权主动重建安装版。
+  左导航宽度取进入时主侧栏宽度快照；实机反馈的列表/根视图快照取样问题已修正并复验通过。
+- 本轮改动在 `main` 提交（实现 + 反馈修正 + 测试 + 文档），未推送。
 
 ## 本轮实现（Q-189）
 
@@ -63,7 +63,8 @@
 - 门禁已跑：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、
   `cargo test --workspace --locked`、`check-size`、`check-secrets`。全仓测试曾出现一次既有
   `layout::translation_refills_translated_text` 并行超时，单跑与全量复跑均通过。
-- 未跑安装版构建（待所有者实机验收后按授权主动构建）。
+- 未跑/记录：本轮安装版构建已完成：`cargo build --release -p aimio --locked`（3m02s）→
+  `ISCC.exe installer\aimio-md.iss`（3.56s）→ `dist\aimio-md-0.1.0-setup.exe`（7,263,573 B）。
 
 ## 已确认口径（红线，不重议）
 
@@ -82,11 +83,8 @@
 
 ## 下一步（按优先级）
 
-1. **所有者复验 Q-189（含快照修正）**：宫格/列表/资料库根视图列表进入设置再返回、列表内进退目录
-   应播放当前页面形态（列表或宫格）且保留滚动位置；再验收左导航等宽、返回入口宽度、文档↔设置、
-   窄窗/减少动效/快速往返；有问题先改 UI/设计再改码。
-2. 验收通过后重建安装版（`cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio-md.iss`
-   → `dist\aimio-md-0.1.0-setup.exe`，0.1.0 不升），再由所有者安排后续。
+1. Q-189 已验收关闭；所有改动已提交 `main`（未推送），安装版已重建，等待所有者后续安排。
+2. 待所有者指派下一项任务；开工先清点债务（backlog + 上轮移交），按双轨判定在 §1.1 维护 Q 行。
 3. backlog 候选：Phase-8 剩余（布局精修/键盘无障碍/展开动画/50k 实测/阶段报告）、表格/瀑布流、
   roundtrip 长尾、`thumbnail_image_area…` 偶发失败、长函数拆分、设置改独立窗口（须先批准+ADR）。
 4. 暂缓变体：定位到侧栏时目标自身也不展开（所有者暂缓，需要时再排期）。

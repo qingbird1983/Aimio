@@ -31,13 +31,13 @@
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
 | Phase-8 侧栏分组与右栏强绑定 | 主页/资料库内置分组、自研侧栏树、分组↔右栏强绑定与入口显隐 | 进行中（2026-12-17 首切片验收通过；剩余布局精修/键盘无障碍/展开动画/50k 实测/阶段报告待所有者安排；只读模式与权限门禁按裁决延后至知识库阶段；[方案](../plans/phase-8-sidebar-sections.md) / [设计稿](../specs/phase-8/00-sidebar-sections.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
-| Q-189 设置页进出场动效与导航宽度快照 | 进入/返回设置页接入页面转场；设置页左导航与返回入口宽度锁定为进入时主侧栏宽度 | 进行中（实现完成，实机验收反馈的快照取样问题已修正，待所有者复验；[方案](../plans/q-189-settings-motion-and-nav-width.md)） |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿/阶段报告与 git 历史）
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
 | Q-186~Q-188 资料库根视图 + 联动分档 + 定位到侧栏 | ✅ 2026-12-23 所有者验收通过：根视图（工作区文件夹卡片宫格/列表，与工作区宫格/列表同一渲染管线：前纸缩略/表头排序/真实时间全量继承）+ 联动按分组展开状态分档 + 菜单「在侧栏中显示」手风琴聚焦定位；[ADR-0018](../adr/ADR-0018-gated-sidebar-sync-and-library-roots.md) / [设计稿 01](../specs/phase-8/01-library-roots-and-reveal.md) |
+| Q-189 设置页进出场动效与导航宽度快照 | ✅ 2026-12-23 所有者实机验收通过：设置页进入/返回接入页面转场（Enter/Exit，设置页不快照走既有 Live/Snapshot 降级，`reduce_motion` 直切），左导航/返回入口宽度取进入时主侧栏宽度快照；列表/根视图/宫格快照按当前页面视图与滚动窗口取样；[方案](../plans/q-189-settings-motion-and-nav-width.md) |
 | Q-185 修复审计 28（含代码卫生批次） | ✅ 2026-12-22 所有者验收通过：[调研 28](../research/28-ponytail-audit-2026-12-22.md) 16/18 条修复 + 勘误 2 条滑窗误报，含死状态纯删与重复提取两代码卫生批次；遗留长函数拆分与宫格快照滚动见 backlog §3.1 |
 | Phase-16 宫格 / 列表视图与排序 | ✅ 2026-12-22 所有者验收通过：顶栏显示方式切换（宫格/列表）、列表视图（不加载缩略图）与排序（字段/方向/文件夹优先/全局或仅此文件夹）；[方案](../plans/phase-16-gallery-list-view.md) / [设计稿](../specs/phase-16/00-gallery-list-view.md) / [报告](../specs/phase-16/report.md) |
 | Phase-15 后端域下沉 P2~P4（ADR-0016 收口） | ✅ 2026-12-22 所有者验收通过：新建 `aimio-editor`/`aimio-gallery`/`aimio-platform` 并扩展 `aimio-translate` 承接编辑/翻译/宫格/平台纯逻辑，App 只留 UI 适配，用户可见行为不变；[方案](../plans/phase-15-backend-remaining.md) / [设计稿](../specs/phase-15/00-backend-remaining.md) / [报告](../specs/phase-15/report.md) |
