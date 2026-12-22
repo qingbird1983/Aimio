@@ -29,7 +29,7 @@
 - 新动作 `Action::QuickOpen = "quick-open"`；`DEFS` 定义
   `Def { id: "quick_open", label: "menu-quick-open", group: Group::App, default: "mod-p", action: Action::QuickOpen }`
   （设置 › 快捷键 App 分组显示「快速打开 / Ctrl+P」，可录制、冲突检测与重置沿用现有机制）。
-- 入口只有两处：主页快速打开框点击（[00-home §2.5](00-home.md)）；全局快捷键 `Ctrl+P`（或用户录制键位）。
+- 入口只有两处：主页最近区下方的快速打开入口行点击（[00-home §2.5](00-home.md)）；全局快捷键 `Ctrl+P`（或用户录制键位）。
   顶栏、侧栏、菜单不另加入口。
 - 允许打开的上下文：`main_view != MainView::Settings`、`app.unsaved.is_none()`、无挂起 prompt
   （重命名/删除/移动/覆盖确认等）、`Dialogs` 无在途系统对话框；否则 `Ctrl+P` 忽略。弹层打开期间再按
@@ -247,7 +247,7 @@ pub fn recent_hits(recent: &[crate::recent::RecentEntry]) -> Vec<QuickOpenHit>;
 
 - 单测：`aimio-workspace::quick_open`（§4.1 列表）；`collect_entries`；`recent_hits`。
 - Harness 行为测试（方案 A5/A6）：
-  1. 入口：主页点击快速打开框打开弹层；主页/文档/宫格按 `Ctrl+P` 打开；设置页、未保存确认挂起时不打开；
+  1. 入口：主页点击最近区下方的快速打开入口行打开弹层；主页/文档/宫格按 `Ctrl+P` 打开；设置页、未保存确认挂起时不打开；
      弹层打开期间 `Ctrl+S`/`Ctrl+N` 等不执行、再按 `Ctrl+P` 关闭。
   2. 空查询：显示「最近」分组头 + 最近文档/工作区（≤8、顺序与主页一致、过滤失效）；无最近/无工作区为空态。
   3. 匹配：输入过滤实时更新、命中名称文本带 accent 分段（或断言命中集合/顺序）、大小写不敏感、分词 AND、

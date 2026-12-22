@@ -29,7 +29,8 @@ fn home_shows_brand_actions_mixed_recent_and_clear() {
     harness.get(Role::Label, "Aimio-MD");
     let version = format!("版本 {}", env!("CARGO_PKG_VERSION"));
     harness.get(Role::Label, &version);
-    harness.get(Role::Label, "开始阅读，或从最近继续。");
+    harness.get(Role::Label, "开始");
+    harness.get(Role::Label, "最近");
     harness.get(Role::Button, "快速打开");
     for action in ["新建文档", "打开文件…", "添加文件夹"] {
         harness.get(Role::Button, action);

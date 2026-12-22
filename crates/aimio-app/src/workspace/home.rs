@@ -1,27 +1,49 @@
-//! 主页（Phase-17）：应用标识 + 快速打开入口 + 开始动作 + 最近（文档/工作区混排）。
+//! 主页（Phase-17）：标识（logo + 名称 + 版本）+ 开始动作 + 最近（文档/工作区混排）+ 快速打开入口。
 //!
-//! 最近条目由 `aimio_workspace::recent_entries` 装配（文档 + 工作区，过滤失效项，最多 8 条），
+//! 排版参考 `briefs/222`（Winc / Plinth 起始页）：窄列左对齐（净宽 420），行高 32、分组标题 28、
+//! 快捷键胶囊、最近路径紧随名称；快速打开入口在最近区下方。最近条目由
+//! `aimio_workspace::recent_entries` 装配（过滤失效项，最多 8 条）。
 //! 实时渲染与离屏快照共用同一份数据和视觉函数（设计稿 `docs/design/specs/phase-17/00-home.md`）。
+
+use std::sync::OnceLock;
 
 use aimio_i18n::t;
 use aimio_workspace::{RecentEntry, RecentKind};
 use cpui::accesskit::Role;
-use cpui::{Font, IconName, Rect, Sizing, Ui};
+use cpui::{Bitmap, Font, IconName, Rect, Sizing, Ui};
 
 use crate::app::{App, MainView};
 use crate::ui::icons;
-use crate::ui::tokens::{ICON_MD, nav_icon_slot, row_fills};
+use crate::ui::tokens::{ICON_MD, row_fills};
 use crate::workspace::document::APP_NAME;
 use crate::workspace::sidebar::paint::truncate_text;
 
 const MAX_RECENT: usize = 8;
-const CONTENT_WIDTH: f32 = 720.;
+/// 界面字号三档：主标题 20 / 正文 13 / 说明 11（[typography](../../docs/design/ui/typography.md)）。
+const TITLE_SIZE: f32 = 20.;
+const BODY_SIZE: f32 = 13.;
+const SMALL_SIZE: f32 = 11.;
+/// 内容列外宽上限 = 净宽 420 + 左右内边距 24 × 2。
+const CONTENT_WIDTH: f32 = 468.;
 const PAD_X: f32 = 24.;
-const ROW_HEIGHT: f32 = 30.;
-const ROW_PAD_X: f32 = 14.;
-const ROW_PAD_INNER: f32 = 8.;
-const ICON_GAP: f32 = 4.;
-const QUICK_OPEN_HEIGHT: f32 = 40.;
+const ROW_HEIGHT: f32 = 32.;
+const SECTION_HEIGHT: f32 = 28.;
+const BRAND_HEIGHT: f32 = 44.;
+const LOGO_SIZE: f32 = 44.;
+const BRAND_GAP: f32 = 12.;
+const SECTION_GAP: f32 = 20.;
+/// 标题/分组题左缘；行图标中心 18（x=10..26）；行文字左缘 36。
+const TEXT_INSET: f32 = 10.;
+const ROW_TEXT_X: f32 = 36.;
+const ROW_RIGHT_PAD: f32 = 12.;
+const KEYCAP_HEIGHT: f32 = 20.;
+const KEYCAP_PAD_X: f32 = 7.;
+const KEYCAP_RIGHT: f32 = 6.;
+const KEYCAP_GAP: f32 = 8.;
+const PATH_GAP: f32 = 10.;
+/// 最近行路径剩余宽不足该值则不画路径（避免只剩省略号）。
+const PATH_MIN_ROOM: f32 = 40.;
+const CLEAR_ROW_PAD: f32 = 4.;
 const TOP_MIN: f32 = 48.;
 const BOTTOM_MIN: f32 = 60.;
 
@@ -55,6 +77,13 @@ enum HomeEvent {
     Jump(RecentEntry),
     Start(StartAction),
     ClearRecent,
+}
+
+/// 行尾内容类型：快捷键胶囊 / 名称后紧随的路径。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TrailingKind {
+    Keycap,
+    Path,
 }
 
 fn shortcuts(app: &App) -> HomeShortcuts {
@@ -148,6 +177,13 @@ pub(crate) fn snapshot(state: &SnapshotState, ui: &mut Ui<'_>) {
     let _ = view(&state.entries, &state.shortcuts, ui);
 }
 
+/// 应用图标（`assets/brand/aimio-md.png`，128×128 透明圆角，解码一次）。
+fn logo() -> Option<&'static Bitmap> {
+    static LOGO: OnceLock<Option<Bitmap>> = OnceLock::new();
+    LOGO.get_or_init(|| Bitmap::from_png(include_bytes!("../../assets/brand/aimio-md.png")).ok())
+        .as_ref()
+}
+
 /// 主页视图本体：返回 `(按下了最近条目, 动作事件)`。
 fn view(
     entries: &[RecentEntry],
@@ -161,10 +197,40 @@ fn view(
     let theme = ui.theme();
     let ink = theme.foreground;
     let muted = theme.muted_foreground;
-    let small = theme.font_size_sm;
-    let body = theme.font_size;
-    let slot = nav_icon_slot(&theme);
     let scale = ui.scale_factor();
+
+    let start_title = t!("home-start-title").to_string();
+    let recent_title = t!("home-recent-title").to_string();
+    let clear_label = t!("home-recent-clear").to_string();
+    let empty_label = t!("home-recent-empty").to_string();
+    let quick_label = t!("home-quick-open").to_string();
+    let quick_aria = t!("menu-quick-open").to_string();
+    let actions: [(StartAction, IconName, String, Option<&str>); 4] = [
+        (
+            StartAction::NewDocument,
+            IconName::FilePlus,
+            t!("workspace-new-document").to_string(),
+            shortcuts.new_document.as_deref(),
+        ),
+        (
+            StartAction::OpenFile,
+            IconName::FolderOpen,
+            t!("menu-open-file").to_string(),
+            shortcuts.open_file.as_deref(),
+        ),
+        (
+            StartAction::AddFolder,
+            IconName::FolderPlus,
+            t!("workspace-add-folder").to_string(),
+            shortcuts.add_folder.as_deref(),
+        ),
+        (
+            StartAction::Settings,
+            IconName::Settings,
+            t!("workspace-settings").to_string(),
+            shortcuts.settings.as_deref(),
+        ),
+    ];
 
     ui.scroll().w_fill().h_fill().children(|ui| {
         ui.column()
@@ -183,172 +249,64 @@ fn view(
                     .max_w(CONTENT_WIDTH)
                     .px(PAD_X)
                     .children(|ui| {
-                        brand(ui, ink, muted, small);
+                        brand(ui, ink, muted);
 
-                        // 快速打开入口（只作触发器，打开弹层）。
-                        let quick_label = t!("home-quick-open").to_string();
-                        let quick_hint = shortcuts.quick_open.clone();
-                        let quick = ui
-                            .canvas(Sizing::FILL, QUICK_OPEN_HEIGHT)
-                            .aria_role(Role::Button)
-                            .aria_label(t!("menu-quick-open").to_string())
-                            .rounded(theme.radius)
-                            .paint(move |p| {
-                                let (w, h) = p.size();
-                                let theme = *p.theme();
-                                let hovered = p.response().hovered();
-                                let pressed = p.response().pressed();
-                                let (hover_fill, press_fill) = row_fills(&theme);
-                                p.rounded(Rect::new(0., 0., w, h), theme.radius, theme.secondary);
-                                if pressed || hovered {
-                                    p.rounded(
-                                        Rect::new(0., 0., w, h),
-                                        theme.radius,
-                                        if pressed { press_fill } else { hover_fill },
-                                    );
-                                }
-                                icons::paint(
-                                    p,
-                                    IconName::Search,
-                                    Rect::new(12., (h - ICON_MD) / 2., ICON_MD, ICON_MD),
-                                    theme.muted_foreground,
+                        // 开始：四行动作（行高 32，右侧快捷键胶囊）。
+                        ui.column().w_fill().mt(SECTION_GAP).children(|ui| {
+                            section_title(ui, &start_title, muted);
+                            for (action, icon, label, hint) in &actions {
+                                let clicked = home_row(
+                                    ui,
+                                    *icon,
+                                    label,
+                                    label,
+                                    hint.map(|hint| (hint, TrailingKind::Keycap)),
+                                    false,
                                     scale,
-                                );
-                                let hint_w = quick_hint
-                                    .as_deref()
-                                    .map(|hint| p.measure(Font::ui(11.), hint))
-                                    .unwrap_or(0.);
-                                let text_x = 12. + ICON_MD + 8.;
-                                let text_max =
-                                    (w - text_x - 12. - hint_w - if hint_w > 0. { 8. } else { 0. })
-                                        .max(0.);
-                                let label_font = Font::ui(13.);
-                                let label = truncate_text(p, label_font, &quick_label, text_max);
-                                p.text(
-                                    label_font,
-                                    (text_x, (h - 18.) / 2.),
-                                    &label,
-                                    theme.muted_foreground,
-                                );
-                                if let Some(hint) = quick_hint.as_deref() {
-                                    let font = Font::ui(11.);
-                                    p.text(
-                                        font,
-                                        (w - 12. - hint_w, (h - 15.) / 2.),
-                                        hint,
-                                        theme.muted_foreground,
-                                    );
-                                }
-                            });
-                        if quick.clicked() && event.is_none() {
-                            event = Some(HomeEvent::Start(StartAction::QuickOpen));
-                        }
-
-                        // 开始动作四行。
-                        ui.column().w_fill().mt(16.).children(|ui| {
-                            let actions: [(StartAction, IconName, String, Option<&String>); 4] = [
-                                (
-                                    StartAction::NewDocument,
-                                    IconName::FilePlus,
-                                    t!("workspace-new-document").to_string(),
-                                    shortcuts.new_document.as_ref(),
-                                ),
-                                (
-                                    StartAction::OpenFile,
-                                    IconName::FolderOpen,
-                                    t!("menu-open-file").to_string(),
-                                    shortcuts.open_file.as_ref(),
-                                ),
-                                (
-                                    StartAction::AddFolder,
-                                    IconName::FolderPlus,
-                                    t!("workspace-add-folder").to_string(),
-                                    shortcuts.add_folder.as_ref(),
-                                ),
-                                (
-                                    StartAction::Settings,
-                                    IconName::Settings,
-                                    t!("workspace-settings").to_string(),
-                                    shortcuts.settings.as_ref(),
-                                ),
-                            ];
-                            for (action, icon, label, hint) in actions {
-                                let clicked =
-                                    list_row(ui, icon, &label, hint.cloned(), false, slot, scale)
-                                        .clicked();
+                                )
+                                .clicked();
                                 if clicked && event.is_none() {
-                                    event = Some(HomeEvent::Start(action));
+                                    event = Some(HomeEvent::Start(*action));
                                 }
                             }
                         });
 
-                        // 最近区：文档 + 工作区混排。
-                        ui.row()
-                            .w_fill()
-                            .h(ROW_HEIGHT)
-                            .items_center()
-                            .mt(28.)
-                            .pr(ROW_PAD_X)
-                            .children(|ui| {
-                                let left = ROW_PAD_X + ROW_PAD_INNER;
-                                ui.column().w(left).children(|_| {});
-                                ui.text(t!("home-recent-title"))
-                                    .text_size(body)
-                                    .text_color(ink);
-                                ui.spacer();
-                                if !entries.is_empty() {
-                                    let label = t!("home-recent-clear").to_string();
-                                    let font = Font::ui(small);
-                                    let text_w = ui.font_system().measure(font, &label);
-                                    let clear = ui
-                                        .canvas(text_w + 16., 28.)
-                                        .aria_role(Role::Button)
-                                        .aria_label(label.clone())
-                                        .rounded(theme.radius_sm)
-                                        .paint(move |p| {
-                                            let (w, h) = p.size();
-                                            let theme = *p.theme();
-                                            let hovered = p.response().hovered();
-                                            let color = if hovered {
-                                                theme.foreground
-                                            } else {
-                                                theme.muted_foreground
-                                            };
-                                            let font = Font::ui(theme.font_size_sm);
-                                            let text_w = p.measure(font, &label);
-                                            p.text(
-                                                font,
-                                                ((w - text_w) / 2., (h - 15.) / 2.),
-                                                &label,
-                                                color,
-                                            );
-                                        });
-                                    if clear.clicked() && event.is_none() {
-                                        event = Some(HomeEvent::ClearRecent);
-                                    }
-                                }
-                            });
-                        ui.column().w_fill().mt(6.).children(|ui| {
+                        // 最近：文档 + 工作区混排；下方紧随快速打开入口。
+                        ui.column().w_fill().mt(SECTION_GAP).children(|ui| {
+                            recent_header(
+                                ui,
+                                &recent_title,
+                                &clear_label,
+                                muted,
+                                !entries.is_empty(),
+                                &mut event,
+                            );
                             if entries.is_empty() {
-                                ui.row().w_fill().h(ROW_HEIGHT).children(|ui| {
-                                    ui.column().w(ROW_PAD_X + ROW_PAD_INNER).children(|_| {});
-                                    ui.text(t!("home-recent-empty"))
-                                        .text_size(small)
-                                        .text_color(muted);
-                                });
+                                ui.row()
+                                    .w_fill()
+                                    .h(ROW_HEIGHT)
+                                    .items_center()
+                                    .pl(TEXT_INSET)
+                                    .children(|ui| {
+                                        ui.text(&empty_label)
+                                            .text_size(SMALL_SIZE)
+                                            .text_color(muted);
+                                    });
                             }
                             for entry in entries {
                                 let icon = match entry.kind {
                                     RecentKind::Document => IconName::FileText,
                                     RecentKind::Workspace => IconName::Folder,
                                 };
-                                let row = list_row(
+                                let trailing = (!entry.location.is_empty())
+                                    .then_some((entry.location.as_str(), TrailingKind::Path));
+                                let row = home_row(
                                     ui,
                                     icon,
                                     &entry.name,
-                                    (!entry.location.is_empty()).then(|| entry.location.clone()),
-                                    true,
-                                    slot,
+                                    &entry.name,
+                                    trailing,
+                                    false,
                                     scale,
                                 );
                                 if row.pressed() {
@@ -357,6 +315,22 @@ fn view(
                                 if row.clicked() && event.is_none() {
                                     event = Some(HomeEvent::Jump(entry.clone()));
                                 }
+                            }
+                            // 快速打开入口：最近区下方（紧随列表/空态，同 32 行距）。
+                            let quick = home_row(
+                                ui,
+                                IconName::Search,
+                                &quick_label,
+                                &quick_aria,
+                                shortcuts
+                                    .quick_open
+                                    .as_deref()
+                                    .map(|hint| (hint, TrailingKind::Keycap)),
+                                true,
+                                scale,
+                            );
+                            if quick.clicked() && event.is_none() {
+                                event = Some(HomeEvent::Start(StartAction::QuickOpen));
                             }
                         });
                     });
@@ -370,114 +344,199 @@ fn view(
     (pressed_recent, event)
 }
 
-/// 应用标识区：应用名（20）+ 版本（11 灰）+ 副标题（11 灰）。
-fn brand(ui: &mut Ui<'_>, ink: cpui::Color, muted: cpui::Color, small: f32) {
+/// 应用标识区：logo 44 + 应用名（20）+ 版本（11 灰）；左缘与分组题/图标槽同列（x=10）。
+fn brand(ui: &mut Ui<'_>, ink: cpui::Color, muted: cpui::Color) {
     let version = env!("CARGO_PKG_VERSION");
-    ui.column().w_fill().gap(0.).children(|ui| {
-        ui.text(APP_NAME).text_size(20.).text_color(ink);
-        ui.text(t!("home-app-version", version = version))
-            .text_size(small)
-            .text_color(muted)
-            .mt(2.);
-        ui.text(t!("home-tagline"))
-            .text_size(small)
-            .text_color(muted)
-            .mt(6.);
-    });
+    let version_text = t!("home-app-version", version = version).to_string();
+    ui.row()
+        .w_fill()
+        .h(BRAND_HEIGHT)
+        .items_center()
+        .gap(BRAND_GAP)
+        .pl(TEXT_INSET)
+        .children(|ui| {
+            if let Some(bitmap) = logo() {
+                ui.image(bitmap).w(LOGO_SIZE).h(LOGO_SIZE);
+            }
+            ui.column().gap(0.).children(|ui| {
+                ui.text(APP_NAME).text_size(TITLE_SIZE).text_color(ink);
+                ui.text(&version_text)
+                    .text_size(SMALL_SIZE)
+                    .text_color(muted)
+                    .mt(2.);
+            });
+        });
 }
 
-/// 主页列表行（动作行与最近行共用）：行高 30、悬停高亮 28（左右 14）/圆角 4、
-/// 图标槽 18 内字形 16（x=22）、文字 x=44、右侧文本右缘 = 宽 - 22。
-///
-/// `path` 为 true 时（最近行）右侧文本是路径：11 灰、最大宽为行内可用宽一半；
-/// 否则右侧是快捷键。右侧文本同时作 aria description。
-fn list_row(
+/// 分组标题（「开始」/「最近」）：高 28、左缘 x=10、11px 灰。
+fn section_title(ui: &mut Ui<'_>, label: &str, muted: cpui::Color) {
+    ui.row()
+        .w_fill()
+        .h(SECTION_HEIGHT)
+        .items_center()
+        .pl(TEXT_INSET)
+        .children(|ui| {
+            ui.text(label).text_size(SMALL_SIZE).text_color(muted);
+        });
+}
+
+/// 最近组头：左侧「最近」11 灰；右侧「清空」有内容时显示（右缘 x=净宽−12）。
+fn recent_header(
+    ui: &mut Ui<'_>,
+    title: &str,
+    clear_label: &str,
+    muted: cpui::Color,
+    show_clear: bool,
+    event: &mut Option<HomeEvent>,
+) {
+    let theme = ui.theme();
+    let label = clear_label.to_owned();
+    ui.row()
+        .w_fill()
+        .h(SECTION_HEIGHT)
+        .items_center()
+        .pl(TEXT_INSET)
+        .pr(CLEAR_ROW_PAD)
+        .children(|ui| {
+            ui.text(title).text_size(SMALL_SIZE).text_color(muted);
+            ui.spacer();
+            if !show_clear {
+                return;
+            }
+            let font = Font::ui(SMALL_SIZE);
+            let text_w = ui.font_system().measure(font, &label);
+            let clear = ui
+                .canvas(text_w + 16., SECTION_HEIGHT)
+                .aria_role(Role::Button)
+                .aria_label(label.clone())
+                .rounded(theme.radius_sm)
+                .paint(move |p| {
+                    let (w, h) = p.size();
+                    let theme = *p.theme();
+                    let lit = p.response().hovered() || p.response().pressed();
+                    let color = if lit {
+                        theme.foreground
+                    } else {
+                        theme.muted_foreground
+                    };
+                    let font = Font::ui(SMALL_SIZE);
+                    let text_w = p.measure(font, &label);
+                    p.text(font, ((w - text_w) / 2., (h - 15.) / 2.), &label, color);
+                });
+            if clear.clicked() && event.is_none() {
+                *event = Some(HomeEvent::ClearRecent);
+            }
+        });
+}
+
+/// 主页列表行（动作行 / 最近行 / 快速打开入口共用）：行高 32、整行悬停高亮（圆角 4）；
+/// 图标 16 居中于 x=18（矩形左缘 10）；文字左缘 x=36；快捷键胶囊高 20、内边距 7、底色
+/// `secondary`、右缘 x=宽−6；最近路径紧随名称（间隔 10、11px 灰、剩余宽不足 40 则省略）。
+#[allow(clippy::too_many_arguments)]
+fn home_row(
     ui: &mut Ui<'_>,
     icon: IconName,
     label: &str,
-    trailing: Option<String>,
-    path: bool,
-    slot: f32,
+    aria_label: &str,
+    trailing: Option<(&str, TrailingKind)>,
+    muted_label: bool,
     scale: f32,
 ) -> cpui::Response {
     let theme = ui.theme();
     let label_owned = label.to_owned();
-    let trailing_owned = trailing.clone();
-    let aria_desc = trailing_owned.clone().unwrap_or_default();
+    let aria_owned = aria_label.to_owned();
+    let trailing_owned = trailing.map(|(text, kind)| (text.to_owned(), kind));
+    let aria_desc = trailing_owned
+        .as_ref()
+        .map(|(text, _)| text.clone())
+        .unwrap_or_default();
     ui.canvas(Sizing::FILL, ROW_HEIGHT)
         .aria_role(Role::Button)
-        .aria_label(label_owned.clone())
+        .aria_label(aria_owned)
         .aria_description(aria_desc)
         .rounded(theme.radius_sm)
         .paint(move |p| {
             let (w, h) = p.size();
             let theme = *p.theme();
-            let hovered = p.response().hovered();
-            let pressed = p.response().pressed();
+            let lit = p.response().hovered() || p.response().pressed();
             let (hover_fill, press_fill) = row_fills(&theme);
-            if hovered || pressed {
+            if lit {
                 p.rounded(
-                    Rect::new(ROW_PAD_X, 1., (w - 2. * ROW_PAD_X).max(0.), h - 2.),
+                    Rect::new(0., 0., w, h),
                     theme.radius_sm,
-                    if pressed { press_fill } else { hover_fill },
+                    if p.response().pressed() {
+                        press_fill
+                    } else {
+                        hover_fill
+                    },
                 );
             }
-            let icon_color = if hovered || pressed {
+            let icon_color = if lit {
                 theme.foreground
             } else {
                 theme.muted_foreground
             };
-            let slot_x = ROW_PAD_X + ROW_PAD_INNER;
-            let glyph_off = (slot - ICON_MD) / 2.;
             icons::paint(
                 p,
                 icon,
-                Rect::new(slot_x + glyph_off, (h - ICON_MD) / 2., ICON_MD, ICON_MD),
+                Rect::new(TEXT_INSET, (h - ICON_MD) / 2., ICON_MD, ICON_MD),
                 icon_color,
                 scale,
             );
-            let text_x = slot_x + slot + ICON_GAP;
-            let right_edge = w - ROW_PAD_X - ROW_PAD_INNER;
-            let label_font = Font::ui(13.);
-            let trail_font = Font::ui(11.);
-            let trail_w = trailing_owned
-                .as_deref()
-                .map(|text| p.measure(trail_font, text))
-                .unwrap_or(0.);
-            let inner_w = (right_edge - text_x).max(0.);
-            let reserve = if trailing_owned.is_some() {
-                if path {
-                    trail_w.min(inner_w * 0.5) + 16.
+            let label_font = Font::ui(BODY_SIZE);
+            let small_font = Font::ui(SMALL_SIZE);
+            let label_color = if muted_label {
+                if lit {
+                    theme.foreground
                 } else {
-                    trail_w + 16.
+                    theme.muted_foreground
                 }
             } else {
-                0.
+                theme.foreground
             };
-            let name_max = (inner_w - reserve).max(0.);
-            let name_text = truncate_text(p, label_font, &label_owned, name_max);
-            p.text(
-                label_font,
-                (text_x, (h - 18.) / 2.),
-                &name_text,
-                theme.foreground,
-            );
-            if let Some(trailing) = trailing_owned.as_deref()
-                && inner_w - p.measure(label_font, &name_text) > trail_w + 12.
-            {
-                let trail_max = if path {
-                    trail_w.min(inner_w * 0.5)
-                } else {
-                    trail_w
-                };
-                let text = truncate_text(p, trail_font, trailing, trail_max);
-                let text_w = p.measure(trail_font, &text);
-                p.text(
-                    trail_font,
-                    ((right_edge - text_w).max(text_x), (h - 15.) / 2.),
-                    &text,
-                    theme.muted_foreground,
-                );
+            match trailing_owned.as_ref() {
+                Some((location, TrailingKind::Path)) => {
+                    let name_max = (w - ROW_RIGHT_PAD - ROW_TEXT_X).max(0.);
+                    let name = truncate_text(p, label_font, &label_owned, name_max);
+                    let name_w = p.measure(label_font, &name);
+                    p.text(label_font, (ROW_TEXT_X, (h - 18.) / 2.), &name, label_color);
+                    let path_x = ROW_TEXT_X + name_w + PATH_GAP;
+                    let room = w - ROW_RIGHT_PAD - path_x;
+                    if room > PATH_MIN_ROOM {
+                        let path = truncate_text(p, small_font, location, room);
+                        p.text(
+                            small_font,
+                            (path_x, (h - 15.) / 2.),
+                            &path,
+                            theme.muted_foreground,
+                        );
+                    }
+                }
+                Some((hint, TrailingKind::Keycap)) => {
+                    let hint_w = p.measure(small_font, hint);
+                    let chip_w = hint_w + KEYCAP_PAD_X * 2.;
+                    let chip_x = (w - KEYCAP_RIGHT - chip_w).max(ROW_TEXT_X);
+                    let chip_y = ((h - KEYCAP_HEIGHT) / 2.).round();
+                    p.rounded(
+                        Rect::new(chip_x, chip_y, chip_w, KEYCAP_HEIGHT),
+                        theme.radius_sm,
+                        theme.secondary,
+                    );
+                    p.text(
+                        small_font,
+                        (chip_x + KEYCAP_PAD_X, (h - 15.) / 2.),
+                        hint,
+                        theme.muted_foreground,
+                    );
+                    let label_max = (chip_x - KEYCAP_GAP - ROW_TEXT_X).max(0.);
+                    let text = truncate_text(p, label_font, &label_owned, label_max);
+                    p.text(label_font, (ROW_TEXT_X, (h - 18.) / 2.), &text, label_color);
+                }
+                None => {
+                    let label_max = (w - ROW_RIGHT_PAD - ROW_TEXT_X).max(0.);
+                    let text = truncate_text(p, label_font, &label_owned, label_max);
+                    p.text(label_font, (ROW_TEXT_X, (h - 18.) / 2.), &text, label_color);
+                }
             }
         })
 }

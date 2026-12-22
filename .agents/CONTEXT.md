@@ -15,13 +15,16 @@
 
 ## 本轮实现（Phase-17 交付）
 
-- **主页**（`crates/aimio-app/src/workspace/home.rs`）：单列 720 居中偏上（上下 Grow 0.36/0.64 留白，
-  最小 48/60，超出可滚动）；标识区 `Aimio-MD` 20 + `版本 {version}`/副标题 11 灰；快速打开入口框
-  （高 40、圆角 8、`secondary` 底、Search 图标 + 「快速打开…」 + 快捷键）；四行动作（新建文档
-  `FilePlus`/打开文件 `FolderOpen`/添加文件夹 `FolderPlus`/设置 `Settings`），行高 30/高亮 28
-  （左右 14/上下 1/圆角 4、悬停 `row_fills.0`/按下 `.1`）、图标槽 18 内字形 16（槽左 22）、文字
-  左缘 44、右缘 650；最近区文档+工作区混排（≤8、`FileText`/`Folder`、右侧路径 11 灰截断：文档=父
-  目录/工作区=完整路径、组头「清空」右缘 650 有内容才显、空态 11 灰）；点击文档沿用原链路、点击工作区
+- **主页**（`crates/aimio-app/src/workspace/home.rs`，2026-12-23 按所有者反馈对照 `briefs/222` 重排版）：
+  窄列外宽上限 468、左右 24（净宽 420）、水平居中、居中偏上（上下 Grow 0.36/0.64 留白，最小 48/60，
+  超出可滚动）；标识区 logo 44（`assets/brand/aimio-md.png` 解码一次）+ `Aimio-MD` 20 + 版本 11 灰
+  （无副标题），左缘 x=列左+10、logo 与文字间隔 12；分组题「开始」「最近」11 灰、高 28、左缘 x=列左+10；
+  四行动作（新建文档 `FilePlus`/打开文件 `FolderOpen`/添加文件夹 `FolderPlus`/设置 `Settings`），
+  行高 32、整行悬停圆角 4（`row_fills`）、图标 16 居中 x=18、文字左缘 x=36 13px、快捷键胶囊
+  （高 20、内边距 7、`secondary` 底、右缘列右−6）；「最近」文档+工作区混排（≤8、行高 32、`FileText`/
+  `Folder`、路径 11 灰紧随名称间隔 10：文档=父目录/工作区=完整路径、剩余宽≤40 省略、组头「清空」
+  11 灰右缘列右−12 有内容才显、空态 11 灰左缘 x=列左+10）；快速打开入口行在**最近区下方**（Search 图标
+  +「快速打开…」13 灰 + `Ctrl+P` 胶囊，`aria_label`=「快速打开」）；点击文档沿用原链路、点击工作区
   `gallery::open`（`press_nav(Switch)` 先捕获旧主页快照）；清空 `config.clear_recent()` +
   `save_config` + `invalidate_recent_cache`。
 - **新建文档兜底**（`files/file_ops.rs::new_document_flow`，主页动作与 `Ctrl+N` 共用）：活动工作区 →
@@ -61,10 +64,10 @@
   - 离屏样本：`boot::offscreen("quick-open")`（`shot --page quick-open [--path …] [--workspace …]`）；
     `tests/common::PAGES` 已登记 `quick-open`；`home` 样本 `--workspace` 经 `add_workspace` 自动记最近
     工作区。
-- **i18n**（zh-CN/en-US `workspace.ftl`）：新增 `home-app-version`、`home-tagline`、
+- **i18n**（zh-CN/en-US `workspace.ftl`）：新增 `home-app-version`、`home-start-title`、
   `home-quick-open`、`home-recent-clear`、`menu-quick-open`、`quick-open-placeholder/recent/empty/
   no-workspaces/footer/limit`；`home-recent-title` 改「最近」、`home-recent-empty` 改「还没有最近打开的
-  文档或工作区」；删除 `home-welcome-title/hint`。
+  文档或工作区」；删除 `home-welcome-title/hint` 与 `home-tagline`（重排移除副标题）。
 
 ## 测试与证据
 
@@ -75,8 +78,9 @@
   清空、最近工作区进宫格、最近文档打开、动作行对话框与设置转场、新建文档兜底与 `Ctrl+N`/活动工作区
   直接创建、快速打开过滤/Enter/行点击/Esc/遮罩/再次 Ctrl+P、工作区命中与进宫格、↑↓ 边界、
   空库/无匹配/截断提示、设置页屏蔽与打开期间阻断 Ctrl+N、IME 组合期 Enter 不提交、打开文档记工作区）；
-  `tests/common::PAGES` 增加 `quick-open`（smoke_pages 亮暗首帧通过）；`layout.rs` 主页提示文案断言
-  改为新副标题/空态。
+  `tests/common::PAGES` 增加 `quick-open`（smoke_pages 亮暗首帧通过）；`layout.rs` 主页标记断言改用
+  `Aimio-MD`，并新增 `home_layout_matches_reference_column_and_row_grid` 锁定重排几何（420 列宽、
+  左对齐 x=10/x=36、logo 偏移 66、行高 32、组间距 20/组头 28、入口行紧接最近行、清空右缘内缩 4）。
 - 性能实测（release）：50k 条目查询 `file-4999` 5 次 best **7.79ms** / avg **8.10ms**（目标 <8ms 边缘，
   已记报告/风险）；dev 测试 profile best 8.95 / avg 9.13ms。
 - 截图自查（本地 `tmp/shots/`，不入库）：`phase17-home-{light,dark,narrow}.png`、

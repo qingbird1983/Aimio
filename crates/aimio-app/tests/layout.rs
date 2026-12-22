@@ -1477,7 +1477,7 @@ fn sidebar_surface_switch_and_back_play_transitions() {
     );
     harness.settle();
     // 用主页提示文字所在区域做像素探针(旧主页位图在转场首帧仍应覆盖在主区上)。
-    let hint = harness.get(Role::Label, "开始阅读，或从最近继续。").rect();
+    let hint = harness.get(Role::Label, "Aimio-MD").rect();
     let probe = cpui_render::Rect::new(hint.x - 4., hint.y - 4., hint.w + 8., hint.h + 8.);
     let (_, _, before) = grab_rect(harness.snapshot(), probe, 1200.);
     let row = harness.get(Role::TreeItem, "资料库").rect();
@@ -1515,9 +1515,7 @@ fn sidebar_surface_switch_and_back_play_transitions() {
     // 资料库根视图(Q-187):工作区卡片出现,主页内容退场。
     harness.get(Role::Button, &root_name);
     assert!(
-        harness
-            .find(Role::Label, "开始阅读，或从最近继续。")
-            .is_none(),
+        harness.find(Role::Label, "Aimio-MD").is_none(),
         "roots view replaces the home page"
     );
     // 回主页同样走 Switch 转场,且实时新页已在新表面(旧概览位图淡出)。
@@ -1530,9 +1528,7 @@ fn sidebar_surface_switch_and_back_play_transitions() {
     harness.release_at(home_center);
     harness.frame();
     assert!(
-        harness
-            .find(Role::Label, "开始阅读，或从最近继续。")
-            .is_some(),
+        harness.find(Role::Label, "Aimio-MD").is_some(),
         "incoming home page stays live during the switch transition"
     );
     harness.settle();
@@ -1606,13 +1602,11 @@ fn sidebar_click_from_document_to_home_plays_incoming_transition() {
     harness.release_at(center);
     harness.frame();
     assert!(
-        harness
-            .find(Role::Label, "开始阅读，或从最近继续。")
-            .is_none(),
+        harness.find(Role::Label, "Aimio-MD").is_none(),
         "live home content stays hidden while the incoming snapshot transition runs"
     );
     harness.settle();
-    harness.get(Role::Label, "开始阅读，或从最近继续。");
+    harness.get(Role::Label, "Aimio-MD");
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -1744,7 +1738,7 @@ fn home_page_shows_recent_and_opens_document_back_in_library() {
     // 点侧栏「主页」分组行：右栏切到主页简单页，顶栏只留标题/窗控（更多菜单不弹）。
     harness.click(Role::TreeItem, "主页");
     harness.settle();
-    harness.get(Role::Label, "开始阅读，或从最近继续。");
+    harness.get(Role::Label, "Aimio-MD");
     harness.click_at((1139., 23.));
     harness.settle();
     assert!(
@@ -1771,8 +1765,84 @@ fn home_page_empty_recent_state_is_shown() {
         aimio_app::offscreen("home", None, None, false),
     );
     harness.settle();
-    harness.get(Role::Label, "开始阅读，或从最近继续。");
+    harness.get(Role::Label, "Aimio-MD");
     harness.get(Role::Label, "还没有最近打开的文档或工作区");
+}
+
+/// Phase-17 主页重排（参考 briefs/222）：窄列左对齐、行高 32、分组标题与路径/胶囊几何。
+#[test]
+fn home_layout_matches_reference_column_and_row_grid() {
+    let root = workspace("home-grid");
+    let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
+    let mut harness = Harness::with(
+        Setup::new().size(1300, 820),
+        aimio_app::offscreen(
+            "document",
+            Some(root.join("a.md")),
+            Some(root.clone()),
+            false,
+        ),
+    );
+    harness.settle();
+    harness.click(Role::TreeItem, "主页");
+    harness.settle();
+
+    let brand = harness.get(Role::Label, "Aimio-MD").rect();
+    let version = harness
+        .get(Role::Label, &format!("版本 {}", env!("CARGO_PKG_VERSION")))
+        .rect();
+    let start = harness.get(Role::Label, "开始").rect();
+    let recent = harness.get(Role::Label, "最近").rect();
+    let new_doc = harness.get(Role::Button, "新建文档").rect();
+    let open = harness.get(Role::Button, "打开文件…").rect();
+    let add = harness.get(Role::Button, "添加文件夹").rect();
+    let recent_ws = harness.get(Role::Button, &root_name).rect();
+    let recent_doc = harness.get(Role::Button, "a.md").rect();
+    let quick = harness.get(Role::Button, "快速打开").rect();
+    let clear = harness.get(Role::Button, "清空").rect();
+
+    // 单列净宽 420；动作行、最近行、快速打开入口同列同宽。
+    assert!(
+        (new_doc.w - 420.).abs() <= 1.5,
+        "home column width 420: {}",
+        new_doc.w
+    );
+    for (name, rect) in [
+        ("open", open),
+        ("add", add),
+        ("recent workspace", recent_ws),
+        ("recent document", recent_doc),
+        ("quick open", quick),
+    ] {
+        assert!(
+            (rect.x - new_doc.x).abs() <= 0.5,
+            "{name} aligns with the home column"
+        );
+        assert!(
+            (rect.w - new_doc.w).abs() <= 0.5,
+            "{name} shares the home column width"
+        );
+    }
+    // 左对齐：分组题 x = 列左 + 10；品牌文字在 logo 44 + 间隔 12 之后。
+    assert!((start.x - (new_doc.x + 10.)).abs() <= 1.5);
+    assert!((recent.x - (new_doc.x + 10.)).abs() <= 1.5);
+    assert!((brand.x - (new_doc.x + 66.)).abs() <= 1.5);
+    assert!((version.x - brand.x).abs() <= 0.5);
+
+    // 行高 32 连续；四行动作后到最近首行 = 组间距 20 + 组头 28。
+    assert!((new_doc.h - 32.).abs() <= 0.5);
+    assert!((open.y - (new_doc.y + 32.)).abs() <= 0.5);
+    assert!((add.y - (open.y + 32.)).abs() <= 0.5);
+    let first_recent_y = recent_ws.y.min(recent_doc.y);
+    assert!((first_recent_y - (add.y + 32. + 32. + 20. + 28.)).abs() <= 1.5);
+    assert!((recent_doc.h - 32.).abs() <= 0.5);
+    // 快速打开入口在最近区下方（紧随最后一行的 32 行距）。
+    let last_recent_y = recent_ws.y.max(recent_doc.y);
+    assert!((quick.y - (last_recent_y + 32.)).abs() <= 1.5);
+    // 「清空」右缘与列右缘内缩 4（文字再内缩 8）。
+    assert!(((clear.x + clear.w) - (new_doc.x + new_doc.w - 4.)).abs() <= 1.5);
+
+    let _ = fs::remove_dir_all(&root);
 }
 
 #[test]
@@ -1788,9 +1858,7 @@ fn library_startup_opens_roots_view_with_collapsed_tree() {
     // 启动时打开=资料库：右栏根视图（工作区卡片），主页不显示，树保持折叠。
     harness.get(Role::Button, &root_name);
     assert!(
-        harness
-            .find(Role::Label, "开始阅读，或从最近继续。")
-            .is_none(),
+        harness.find(Role::Label, "Aimio-MD").is_none(),
         "library startup must not show home"
     );
     assert!(
@@ -1884,7 +1952,7 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
     harness.settle();
 
     // 新启动：右栏主页、侧栏只有一级分组；资料库与二级条目都不展开。
-    harness.get(Role::Label, "开始阅读，或从最近继续。");
+    harness.get(Role::Label, "Aimio-MD");
     harness.get(Role::TreeItem, "资料库");
     assert!(
         harness.find(Role::TreeItem, &root_name).is_none(),
@@ -1903,9 +1971,7 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
     harness.settle();
     harness.get(Role::Button, &root_name);
     assert!(
-        harness
-            .find(Role::Label, "开始阅读，或从最近继续。")
-            .is_none(),
+        harness.find(Role::Label, "Aimio-MD").is_none(),
         "library selection replaces the home page"
     );
     assert!(
@@ -1950,14 +2016,12 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
     // 主页切换回来后再点资料库：主页退出并回到根视图。
     harness.click(Role::TreeItem, "主页");
     harness.settle();
-    harness.get(Role::Label, "开始阅读，或从最近继续。");
+    harness.get(Role::Label, "Aimio-MD");
     harness.click(Role::TreeItem, "资料库");
     harness.settle();
     harness.get(Role::Button, &root_name);
     assert!(
-        harness
-            .find(Role::Label, "开始阅读，或从最近继续。")
-            .is_none(),
+        harness.find(Role::Label, "Aimio-MD").is_none(),
         "leaving home clears the home page"
     );
 
