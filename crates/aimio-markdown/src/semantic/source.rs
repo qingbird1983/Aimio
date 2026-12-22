@@ -134,8 +134,6 @@ pub struct LayoutBlock {
     pub children: Vec<LayoutBlock>,
     /// 原模型块源字节范围（任务标记定位用）。
     pub source: Range<usize>,
-    /// HTML 展开或合成块（无模型位置语义）。
-    pub synthetic: bool,
     /// 编辑显示态需要的原始源码文本（HTML 块/独占图片等的源码框；阅读态不读）。
     pub edit_source: Option<String>,
     /// 单个行内对象块的模型锚点（独占图片 `ImageBlock` 的源偏移；其余块为 `None`）。
@@ -148,7 +146,6 @@ impl LayoutBlock {
         family: LayoutFamily,
         align: Option<Align>,
         source: Range<usize>,
-        synthetic: bool,
     ) -> Self {
         Self {
             path,
@@ -157,7 +154,6 @@ impl LayoutBlock {
             inlines: Vec::new(),
             children: Vec::new(),
             source,
-            synthetic,
             edit_source: None,
             object_anchor: None,
         }
@@ -250,7 +246,6 @@ impl LayoutBlock {
 #[derive(Clone, Debug)]
 pub struct LayoutGroup {
     pub id: BlockId,
-    pub source_index: usize,
     pub from_html: bool,
     pub blocks: Vec<LayoutBlock>,
 }

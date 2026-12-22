@@ -54,6 +54,18 @@ impl Offscreen {
         self.0.dialogs.request()
     }
 
+    /// 测试钩子：宫格/列表滚动偏移（审计 28·6 回归断言用）。
+    #[doc(hidden)]
+    pub fn gallery_scroll(&self) -> f32 {
+        self.0.gallery_scroll
+    }
+
+    /// 测试钩子：列表行缓存是否在帧间保持（审计 28·1 回归断言用）。
+    #[doc(hidden)]
+    pub fn gallery_rows_cached(&self) -> bool {
+        self.0.gallery_rows.is_some()
+    }
+
     /// 测试钩子：向在途 mock 对话框提交选择（下一帧由 `collect_results` 生效）。
     #[doc(hidden)]
     pub fn choose_file_dialog(&mut self, path: impl Into<std::path::PathBuf>) {

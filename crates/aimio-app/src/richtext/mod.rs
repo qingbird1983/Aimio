@@ -7,6 +7,7 @@
 //! 「源码 + 渲染同显」态）；代码块/表格/callout/图片/HTML/frontmatter 等属性块只读显示，
 //! 其编辑方式后期重新设计。
 
+mod bar;
 mod blocks;
 mod bridge;
 mod callout_bar;

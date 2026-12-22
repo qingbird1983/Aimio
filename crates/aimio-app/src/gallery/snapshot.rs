@@ -259,6 +259,7 @@ impl cpui::App for SnapshotApp {
                                     state.body,
                                     state.main_h,
                                     state.sort,
+                                    state.scroll_off,
                                 );
                             } else {
                                 SNAPSHOT_THUMBS.with(|slot| {

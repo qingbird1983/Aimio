@@ -25,7 +25,6 @@ pub mod callout;
 pub mod footnote;
 pub mod image;
 pub mod inline;
-pub mod inline_html;
 pub mod inline_query;
 pub mod list;
 pub mod quote;

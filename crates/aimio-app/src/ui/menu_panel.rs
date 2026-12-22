@@ -156,7 +156,13 @@ impl<'c, T> Widget for MenuPanelWidget<'c, '_, T> {
                                 .tab_stop(false)
                                 .response();
                             let index = state.submenus.len();
-                            if row.hovered() || row.clicked() {
+                            // 键盘激活与普通项同口径（审计 28·7）：焦点在父行上按
+                            // Enter/Space 也展开子菜单，无鼠标路径可达。
+                            let activated = row.clicked()
+                                || (row.focused()
+                                    && (ui.key_pressed_on(&row, Key::Enter)
+                                        || ui.key_pressed_on(&row, Key::Space)));
+                            if row.hovered() || activated {
                                 state.hovered_submenu = Some(index);
                             }
                             state.submenus.push((row.rect(), sub_entries));

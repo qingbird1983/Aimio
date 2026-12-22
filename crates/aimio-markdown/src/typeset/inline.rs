@@ -31,8 +31,6 @@ pub(crate) struct InlineLayout {
     pub(crate) spans: Vec<Span>,
     pub(crate) lines: Vec<InlineLine>,
     pub(crate) height: f32,
-    #[allow(dead_code)]
-    pub(crate) font_size: f32,
     pub(crate) line_h: f32,
     pub(crate) baseline: f32,
     pub(crate) glyph_top: f32,
@@ -82,7 +80,6 @@ pub(crate) fn empty_anchor_line(
         link: None,
         hidden: false,
         shift: 0.0,
-        own_baseline: 0.0,
         x_height: metrics.x_height,
         atom_w: Some(width.max(1.0)),
         math: None,
@@ -97,7 +94,6 @@ pub(crate) fn empty_anchor_line(
             top: 0.0,
         }],
         height: 0.0,
-        font_size: size,
         line_h,
         baseline: baseline_in(&metrics, line_h),
         glyph_top: 0.0,
@@ -208,7 +204,7 @@ pub(crate) fn layout(
         );
     }
     let (text, spans) = build_spans(leaf, base_font, size, base_color, style, engine, strike_all);
-    layout_built(text, spans, engine, base_font, size, line_h, width, align)
+    layout_built(text, spans, engine, base_font, line_h, width, align)
 }
 
 pub(crate) fn has_inline_math(atoms: &[FlatInline]) -> bool {
@@ -231,7 +227,6 @@ pub(crate) fn layout_code_line(
 ) -> (InlineLayout, Vec<f32>) {
     let base_font = Font::mono(size);
     let metrics = engine.font_metrics(base_font);
-    let own_baseline = baseline_in(&metrics, metrics.ascent + metrics.descent);
     let x_height = metrics.x_height;
     let mut text = String::new();
     let mut spans: Vec<Span> = Vec::with_capacity(chunks.len());
@@ -261,7 +256,6 @@ pub(crate) fn layout_code_line(
             link: None,
             hidden: false,
             shift: 0.0,
-            own_baseline,
             x_height,
             atom_w: None,
             math: None,
@@ -283,7 +277,6 @@ pub(crate) fn layout_code_line(
                     top: 0.0,
                 }],
                 height: line_h,
-                font_size: size,
                 line_h,
                 baseline: baseline_in(&metrics, line_h),
                 glyph_top: (line_h - glyph_h) * 0.5,
@@ -292,16 +285,7 @@ pub(crate) fn layout_code_line(
             widths,
         );
     }
-    let laid = layout_built(
-        text,
-        spans,
-        engine,
-        base_font,
-        size,
-        line_h,
-        width,
-        Align::Left,
-    );
+    let laid = layout_built(text, spans, engine, base_font, line_h, width, Align::Left);
     (laid, Vec::new())
 }
 
@@ -311,7 +295,6 @@ fn layout_built(
     spans: Vec<Span>,
     engine: &dyn TextEngine,
     base_font: Font,
-    size: f32,
     line_h: f32,
     width: f32,
     align: Align,
@@ -364,7 +347,6 @@ fn layout_built(
         spans,
         lines,
         height,
-        font_size: size,
         line_h,
         baseline,
         glyph_top,

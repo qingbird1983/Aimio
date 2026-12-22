@@ -109,6 +109,15 @@ pub(crate) struct SegmentedItemData<V> {
     disabled: bool,
 }
 
+impl<V> SegmentedItemData<V> {
+    /// 禁用单个分段（如分栏/源码下无效的页宽档位：仍显示当前档但不可操作）。
+    pub(crate) fn disabled(&mut self, disabled: bool) -> &mut Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+// icon / icon_only / tooltip 尚无调用方（预留的链式配置）；首个使用方接入后移除标注。
 #[allow(dead_code)]
 impl<V> SegmentedItemData<V> {
     pub(crate) fn icon(&mut self, icon: IconName) -> &mut Self {
@@ -123,12 +132,6 @@ impl<V> SegmentedItemData<V> {
 
     pub(crate) fn tooltip(&mut self, text: impl Into<String>) -> &mut Self {
         self.tooltip = Some(text.into());
-        self
-    }
-
-    /// 禁用单个分段（如分栏/源码下无效的页宽档位：仍显示当前档但不可操作）。
-    pub(crate) fn disabled(&mut self, disabled: bool) -> &mut Self {
-        self.disabled = disabled;
         self
     }
 }

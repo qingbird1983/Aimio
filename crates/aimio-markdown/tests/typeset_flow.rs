@@ -5,34 +5,16 @@ use std::rc::Rc;
 
 use aimio_markdown::document::import;
 use aimio_markdown::ports::{
-    DiagramAsset, ImageAsset, ImageRequest, Localizer, MathAsset, MediaHandle, MediaProvider,
-    TextEngine,
+    DiagramAsset, ImageAsset, ImageRequest, MathAsset, MediaHandle, MediaProvider,
 };
-use aimio_markdown::scene::{Color, FontMetrics, FontSpec};
+use aimio_markdown::scene::Color;
 use aimio_markdown::typeset::{DisplayOptions, Item, LayoutCache, LayoutEnv, RenderStyle, UiState};
 
-/// 固定宽度测量：ASCII 0.6em、非 ASCII 1.2em；等宽字体 0.6em。
-struct MockText;
+mod common;
 
-impl TextEngine for MockText {
-    fn measure(&self, text: &str, font: &FontSpec) -> f32 {
-        let unit = font.size * 0.6;
-        text.chars()
-            .map(|ch| if ch.is_ascii() { unit } else { unit * 2.0 })
-            .sum()
-    }
-
-    fn metrics(&self, font: &FontSpec) -> FontMetrics {
-        FontMetrics {
-            ascent: font.size * 0.8,
-            descent: font.size * 0.2,
-            line_gap: 0.0,
-            x_height: font.size * 0.5,
-            cap_height: font.size * 0.7,
-            cell: font.size * 0.6,
-        }
-    }
-}
+// 固定宽度测量（ASCII 0.6em、非 ASCII 1.2em）来自共享桩；本文件的
+// MockMedia（math/image 开关参数化）仍为特有口径，保留在本地。
+use common::{KeyLocalizer, MockTextWide as MockText};
 
 /// 无媒体：图片占位、公式/图表回退源码卡片；`math` 开关可让公式返回固定盒，
 /// `image` 提供固定尺寸图片资产（宽,高）。
@@ -82,14 +64,6 @@ impl MediaProvider for MockMedia {
             width: 80.0,
             height: 40.0,
         })
-    }
-}
-
-struct KeyLocalizer;
-
-impl Localizer for KeyLocalizer {
-    fn text(&self, key: &str) -> String {
-        format!("[{key}]")
     }
 }
 

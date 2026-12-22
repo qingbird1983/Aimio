@@ -214,6 +214,7 @@ pub fn image_object_meta(
 }
 
 /// 整段仅一个行内图片对象（含链接包裹/引用图）→ 图片元信息。
+/// 预期消费方：编辑页图片属性展示（尚未接入，当前仅本模块测试消费；保留勿删）。
 pub fn image_meta(text: &RichText, defs: &HashMap<String, String>) -> Option<ImageMeta> {
     if !text.text.starts_with(OBJECT_CHAR) || text.text.chars().count() != 1 {
         return None;

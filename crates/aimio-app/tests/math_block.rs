@@ -3,8 +3,9 @@
 use std::fs;
 use std::path::PathBuf;
 
-use cpui::Rect;
 use cpui_test::{Harness, Role, Setup};
+
+mod common;
 
 fn write_doc(tag: &str, markdown: &str) -> (PathBuf, PathBuf) {
     let root = std::env::temp_dir().join(format!("aimio-math-{}-{tag}", std::process::id()));
@@ -13,34 +14,6 @@ fn write_doc(tag: &str, markdown: &str) -> (PathBuf, PathBuf) {
     let file = root.join("doc.md");
     fs::write(&file, markdown).unwrap();
     (root, file)
-}
-
-/// 窗口逻辑宽 `window_width` 下，`rect` 内非背景（深色墨迹）像素数。
-fn ink_pixels(harness: &Harness<impl cpui::App>, rect: Rect, window_width: f32) -> usize {
-    let snapshot = harness.snapshot();
-    let scale = snapshot.width as f32 / window_width;
-    let (x0, y0) = (
-        (rect.x * scale).floor().max(0.) as usize,
-        (rect.y * scale).floor().max(0.) as usize,
-    );
-    let (x1, y1) = (
-        ((rect.x + rect.w) * scale).ceil() as usize,
-        ((rect.y + rect.h) * scale).ceil() as usize,
-    );
-    let width = snapshot.width as usize;
-    let height = snapshot.height as usize;
-    let mut count = 0;
-    for y in y0..y1.min(height) {
-        for x in x0..x1.min(width) {
-            let pixel = snapshot.pixels[y * width + x] & 0x00ff_ffff;
-            let (r, g, b) = ((pixel >> 16) & 0xff, (pixel >> 8) & 0xff, pixel & 0xff);
-            let luminance = (r * 3 + g * 6 + b) / 10;
-            if luminance < 180 {
-                count += 1;
-            }
-        }
-    }
-    count
 }
 
 fn formula_canvases(harness: &Harness<impl cpui::App>) -> Vec<cpui_test::Element> {
@@ -73,7 +46,7 @@ fn block_formula_renders_canvas_and_failed_formula_falls_back_to_source() {
         "centered fraction formula height: {rect:?}"
     );
     assert!(
-        ink_pixels(&harness, rect, 1000.) > 20,
+        common::ink_pixels(&harness, rect, 1000.) > 20,
         "formula canvas draws ink"
     );
 
@@ -111,7 +84,7 @@ fn inline_math_keeps_line_height_and_draws_ink() {
         (rect.h - 26.0).abs() < 0.6,
         "inline math keeps the body line height (26): {rect:?}"
     );
-    assert!(ink_pixels(&harness, rect, 1000.) > 10);
+    assert!(common::ink_pixels(&harness, rect, 1000.) > 10);
 
     let plain = harness.get(Role::Label, "普通段落").rect();
     assert!(
@@ -148,7 +121,7 @@ fn failed_inline_formula_falls_back_to_raw_source_paragraph() {
         "line height stays 26: {rect:?}"
     );
     assert!(
-        ink_pixels(&harness, rect, 1000.) > 10,
+        common::ink_pixels(&harness, rect, 1000.) > 10,
         "fallback raw source text is painted"
     );
     let _ = fs::remove_dir_all(&root);

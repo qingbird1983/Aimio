@@ -103,37 +103,57 @@ pub(crate) fn button(app: &mut App, ui: &mut Ui<'_>) {
 
 fn apply(app: &mut App, dir: &Path, choice: Choice) {
     match choice {
+        // 重复点当前视图不写盘（审计 28·16）：save 挂在真正变化的分支里。
         Choice::View(view) => {
             if app.config.gallery.view != view {
                 app.config.gallery.view = view;
                 app.gallery_scroll_reset = true;
+                crate::settings::config_store::save_config(app);
             }
         }
-        Choice::Field(field) => update_sort(app, dir, |sort| sort.field = field),
-        Choice::Order(order) => update_sort(app, dir, |sort| sort.order = order),
-        Choice::ToggleFoldersFirst => {
-            update_sort(app, dir, |sort| sort.folders_first = !sort.folders_first)
+        Choice::Field(field) => {
+            update_sort(app, dir, |sort| sort.field = field);
         }
-        Choice::FollowGlobal => app.config.gallery.clear_folder_sort(dir),
+        Choice::Order(order) => {
+            update_sort(app, dir, |sort| sort.order = order);
+        }
+        Choice::ToggleFoldersFirst => {
+            update_sort(app, dir, |sort| sort.folders_first = !sort.folders_first);
+        }
+        Choice::FollowGlobal => {
+            let had = app.config.gallery.sort_for(dir).1;
+            app.config.gallery.clear_folder_sort(dir);
+            if had {
+                crate::settings::config_store::save_config(app);
+            }
+        }
         Choice::FolderField(field) => {
             // 快捷入口：当前目录覆盖该字段，方向与文件夹优先沿用当前生效值。
             let (mut sort, _) = app.config.gallery.sort_for(dir);
+            let changed = sort.field != field;
             sort.field = field;
             app.config.gallery.set_sort_folder(dir, sort);
+            if changed {
+                crate::settings::config_store::save_config(app);
+            }
         }
     }
-    crate::settings::config_store::save_config(app);
 }
 
-/// 改排序：当前目录处于「仅此文件夹」时改覆盖，否则改全局。
+/// 改排序：当前目录处于「仅此文件夹」时改覆盖，否则改全局；值没变不写盘。
 fn update_sort(app: &mut App, dir: &Path, change: impl FnOnce(&mut GallerySort)) {
     let (mut sort, overridden) = app.config.gallery.sort_for(dir);
+    let before = sort;
     change(&mut sort);
+    if sort == before {
+        return;
+    }
     if overridden {
         app.config.gallery.set_sort_folder(dir, sort);
     } else {
         app.config.gallery.set_sort_global(sort);
     }
+    crate::settings::config_store::save_config(app);
 }
 
 /// 列表表头点击排序：同字段翻转方向；新字段设为升序（作用域规则同菜单）。
@@ -141,20 +161,15 @@ pub(crate) fn apply_header_sort(app: &mut App, field: GallerySortField) {
     let Some(dir) = app.gallery_stack.last().cloned() else {
         return;
     };
-    let (mut sort, overridden) = app.config.gallery.sort_for(&dir);
-    if sort.field == field {
-        sort.order = match sort.order {
-            GallerySortOrder::Asc => GallerySortOrder::Desc,
-            GallerySortOrder::Desc => GallerySortOrder::Asc,
-        };
-    } else {
-        sort.field = field;
-        sort.order = GallerySortOrder::Asc;
-    }
-    if overridden {
-        app.config.gallery.set_sort_folder(&dir, sort);
-    } else {
-        app.config.gallery.set_sort_global(sort);
-    }
-    crate::settings::config_store::save_config(app);
+    update_sort(app, &dir, |sort| {
+        if sort.field == field {
+            sort.order = match sort.order {
+                GallerySortOrder::Asc => GallerySortOrder::Desc,
+                GallerySortOrder::Desc => GallerySortOrder::Asc,
+            };
+        } else {
+            sort.field = field;
+            sort.order = GallerySortOrder::Asc;
+        }
+    });
 }

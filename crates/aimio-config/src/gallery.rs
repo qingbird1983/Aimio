@@ -89,6 +89,10 @@ pub struct GallerySettings {
 }
 
 /// 目录覆盖 key：去 `\\?\` 前缀 + 反斜杠统一 + ASCII 小写（零依赖纯函数）。
+///
+/// 限制：大小写折叠会把大小写仅不同的两个真实目录折叠成同一 key——Windows 客户端
+/// 连大小写敏感远端共享（Samba/ext4）时，`Docs/` 与 `docs/` 的排序覆盖与访问时间会
+/// 互相串写；NTFS/映射盘主场景不受影响。纯函数无法获知远端大小写语义，仅登记不处理。
 pub fn folder_key(path: &Path) -> String {
     let text = path.to_string_lossy();
     let text = text.strip_prefix(r"\\?\").unwrap_or(&text);

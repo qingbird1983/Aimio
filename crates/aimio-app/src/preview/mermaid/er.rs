@@ -3,7 +3,8 @@
 use cpui::FontSystem;
 
 use super::graph::{
-    compute_ranks, edge_points, layered, points_center, push_edge_line, push_label, push_line,
+    BoxMetrics, compute_ranks, edge_label_pos, edge_points, layered, measure_box, points_center,
+    push_edge_line, push_label, push_member_section,
 };
 use super::layout::{DrawItem, TextBlock, push_centered_block, single_line};
 use super::parse::ErDiagram;
@@ -12,12 +13,6 @@ use crate::preview::document_theme::ReadingStyle;
 struct EntityContent {
     name: TextBlock,
     attrs: Vec<TextBlock>,
-}
-
-struct Metrics {
-    header_h: f32,
-    attr_h: f32,
-    w: f32,
 }
 
 pub(super) fn layout_er(
@@ -44,32 +39,11 @@ pub(super) fn layout_er(
         })
         .collect();
     let section_ver = spec.node_pad_y * 0.6;
-    let metrics: Vec<Metrics> = contents
+    let metrics: Vec<BoxMetrics> = contents
         .iter()
-        .map(|content| {
-            let header_h = content.name.height.max(spec.font_size * 1.4) + spec.node_pad_y * 0.8;
-            let attr_rows: f32 = content.attrs.iter().map(|block| block.height).sum();
-            let attr_h = if content.attrs.is_empty() {
-                0.0
-            } else {
-                attr_rows + section_ver
-            };
-            let mut inner_w = content.name.width;
-            for block in &content.attrs {
-                inner_w = inner_w.max(block.width);
-            }
-            let w = (inner_w + spec.node_pad_x * 2.0).max(spec.font_size * 5.0);
-            Metrics {
-                header_h,
-                attr_h,
-                w,
-            }
-        })
+        .map(|content| measure_box(&content.name, &[&content.attrs], spec, section_ver))
         .collect();
-    let sizes: Vec<(f32, f32)> = metrics
-        .iter()
-        .map(|m| (m.w, m.header_h + m.attr_h))
-        .collect();
+    let sizes: Vec<(f32, f32)> = metrics.iter().map(|m| (m.w, m.total_h())).collect();
     let edges: Vec<(usize, usize)> = diagram
         .relations
         .iter()
@@ -99,7 +73,7 @@ pub(super) fn layout_er(
             dash,
             gap,
         );
-        if let Some((x, y)) = cardinality_pos(&points, true, spec.font_size * 0.65) {
+        if let Some((x, y)) = edge_label_pos(&points, true, spec.font_size * 0.65) {
             push_label(
                 &mut labels,
                 relation.from_cardinality.text(),
@@ -111,7 +85,7 @@ pub(super) fn layout_er(
                 system,
             );
         }
-        if let Some((x, y)) = cardinality_pos(&points, false, spec.font_size * 0.65) {
+        if let Some((x, y)) = edge_label_pos(&points, false, spec.font_size * 0.65) {
             push_label(
                 &mut labels,
                 relation.to_cardinality.text(),
@@ -164,49 +138,19 @@ pub(super) fn layout_er(
             system,
         );
         if !content.attrs.is_empty() {
-            let y = rect.y + m.header_h;
-            items.push(DrawItem::Lines {
-                lines: vec![((rect.x, y), (rect.x + rect.w, y))],
-                width: spec.edge_width * 0.75,
-                color: dc.node_border,
-            });
-            let mut cursor = y + section_ver / 2.0;
-            for block in &content.attrs {
-                push_line(
-                    &mut items,
-                    block,
-                    rect.x + spec.node_pad_x,
-                    cursor,
-                    colors.text,
-                    false,
-                    system,
-                );
-                cursor += block.height;
-            }
+            push_member_section(
+                &mut items,
+                rect,
+                rect.y + m.header_h,
+                &content.attrs,
+                spec,
+                section_ver,
+                dc.node_border,
+                colors.text,
+                system,
+            );
         }
     }
     items.extend(labels);
     (items, grid.width, grid.height)
-}
-
-/// 基数标签位置：靠近端点、沿连线向内 18% 并向法线偏移。
-fn cardinality_pos(points: &[(f32, f32)], at_start: bool, offset: f32) -> Option<(f32, f32)> {
-    if points.len() < 2 {
-        return None;
-    }
-    let (p0, p1) = if at_start {
-        (points[0], points[1])
-    } else {
-        (points[points.len() - 1], points[points.len() - 2])
-    };
-    let (dx, dy) = (p1.0 - p0.0, p1.1 - p0.1);
-    let len = (dx * dx + dy * dy).sqrt();
-    if len <= f32::EPSILON {
-        return None;
-    }
-    let (ux, uy) = (dx / len, dy / len);
-    Some((
-        p0.0 + dx * 0.18 - uy * offset,
-        p0.1 + dy * 0.18 + ux * offset,
-    ))
 }

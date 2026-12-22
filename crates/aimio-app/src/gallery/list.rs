@@ -55,6 +55,10 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         let reset_scroll = std::mem::take(&mut app.gallery_scroll_reset);
         if rows.is_empty() {
             crate::gallery::render_empty(app, ui);
+            crate::gallery::data::store_rows(app, rows);
+            // 空目录也归零：reset 标志在判断前已消耗，滚动值不归零会残留到
+            // 之后出现的行上（审计 28·6——经空目录中转的导航首帧空白/错位）。
+            app.gallery_scroll = 0.;
             return;
         }
         let window = ui.window_size();
@@ -126,6 +130,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         } else {
             app.gallery_scroll = ui.scroll_offset(&scroll_area);
         }
+        // 帧末把行放回缓存（`rows_for` 命中时 take 走、渲染方放回；与宫格 store_cards
+        // 对称。缺这行曾导致列表每帧全量重建排序，审计 28·1）。
+        crate::gallery::data::store_rows(app, rows);
         if let Some(anchor) = pressed {
             // 按下即登记转场意图（与宫格卡片同口径）：下一帧帧首捕获旧画面，点击时播进场动效。
             let view_key = crate::gallery::snapshot::view_key(app);
@@ -159,6 +166,11 @@ fn header_row(
     let theme = ui.theme();
     let size = theme.font_size_sm + 1.;
     let mut clicked = None;
+    // 窄窗隐藏当前排序列时，标题列头代为显示激活箭头（审计 28·17），
+    // 否则用户看不到当前排序依据。
+    let title_active = sort.field == SortField::Title
+        || (sort.field == SortField::Created && !cols.show_created)
+        || (sort.field == SortField::Accessed && !cols.show_accessed);
     ui.column().w_fill().children(|ui| {
         ui.row()
             .w(width)
@@ -172,7 +184,7 @@ fn header_row(
                     ui,
                     cols.title_w,
                     label,
-                    sort.field == SortField::Title,
+                    title_active,
                     sort.order,
                     size,
                     &theme,
@@ -349,50 +361,10 @@ fn row_view(
                 .py(1.)
                 .items_center()
                 .children(|ui| {
-                    ui.row()
-                        .w(cols.title_w)
-                        .h_fill()
-                        .items_center()
-                        .gap(8.)
-                        .children(|ui| {
-                            passive_icon(
-                                ui,
-                                if row.dir {
-                                    IconName::Folder
-                                } else {
-                                    IconName::FileText
-                                },
-                                18.,
-                                theme.muted_foreground,
-                            );
-                            ui.text(row.name.clone())
-                                .text_size(theme.font_size + 1.)
-                                .text_color(theme.foreground)
-                                .truncate();
-                        });
-                    time_cell(ui, row.modified, current_year, locale, &theme);
-                    if cols.show_created {
-                        time_cell(ui, row.created, current_year, locale, &theme);
-                    }
-                    if cols.show_accessed {
-                        time_cell(ui, row.accessed, current_year, locale, &theme);
-                    }
-                    ui.row()
-                        .w(MORE_COL)
-                        .h_fill()
-                        .items_center()
-                        .justify_center()
-                        .children(|ui| {
-                            let more = crate::ui::components::icon_button(
-                                ui,
-                                IconName::More,
-                                t!("menu-more"),
-                            );
-                            more_rect = more.rect();
-                            if more.clicked() {
-                                more_clicked = true;
-                            }
-                        });
+                    let (clicked, rect) =
+                        row_content(ui, row, cols, locale, current_year, &theme, true);
+                    more_clicked = clicked;
+                    more_rect = rect;
                 });
             hit
         });
@@ -436,6 +408,67 @@ fn passive_icon(ui: &mut Ui<'_>, name: IconName, size: f32, color: cpui::Color) 
     ui.canvas(size, size).pointer_events_none().paint(move |p| {
         crate::ui::icons::paint(p, name, Rect::new(0., 0., size, size), color, scale);
     });
+}
+
+/// 行内容（图标 + 标题 + 时间列 + 「⋯」）：实时行与转场快照共用同一份渲染
+/// （审计 28·9——此前快照是手写近似版，图标 16px/字号 font_size 与实时行
+/// 18px/`font_size + 1` 漂移，转场首帧肉眼可见轻微「缩一下」）。
+/// `interactive` 时「⋯」是可点按钮（实时行）；快照传 `false` 画静态图标。
+/// 返回（「⋯」是否被点击，「⋯」矩形；静态版恒 `(false, ZERO)`）。
+pub(super) fn row_content(
+    ui: &mut Ui<'_>,
+    row: &ListRow,
+    cols: &Columns,
+    locale: aimio_i18n::Locale,
+    current_year: u16,
+    theme: &Theme,
+    interactive: bool,
+) -> (bool, Rect) {
+    ui.row()
+        .w(cols.title_w)
+        .h_fill()
+        .items_center()
+        .gap(8.)
+        .children(|ui| {
+            passive_icon(
+                ui,
+                if row.dir {
+                    IconName::Folder
+                } else {
+                    IconName::FileText
+                },
+                18.,
+                theme.muted_foreground,
+            );
+            ui.text(row.name.clone())
+                .text_size(theme.font_size + 1.)
+                .text_color(theme.foreground)
+                .truncate();
+        });
+    time_cell(ui, row.modified, current_year, locale, theme);
+    if cols.show_created {
+        time_cell(ui, row.created, current_year, locale, theme);
+    }
+    if cols.show_accessed {
+        time_cell(ui, row.accessed, current_year, locale, theme);
+    }
+    let mut clicked = false;
+    let mut rect = Rect::new(0., 0., 0., 0.);
+    ui.row()
+        .w(MORE_COL)
+        .h_fill()
+        .items_center()
+        .justify_center()
+        .children(|ui| {
+            if interactive {
+                let more = crate::ui::components::icon_button(ui, IconName::More, t!("menu-more"));
+                rect = more.rect();
+                clicked = more.clicked();
+            } else {
+                passive_icon(ui, IconName::More, 18., theme.muted_foreground);
+            }
+        });
+    (clicked, rect)
 }
 
 pub(super) fn time_cell(

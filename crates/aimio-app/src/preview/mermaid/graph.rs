@@ -255,3 +255,112 @@ pub(super) fn direction(tip: (f32, f32), from: (f32, f32)) -> Option<(f32, f32, 
     let (ux, uy) = (dx / length, dy / length);
     Some((ux, uy, -uy, ux))
 }
+
+/// 端点小标签（classDiagram 多重性 / erDiagram 基数）锚点：
+/// 靠近端点、沿连线向内 18% 并向法线偏移 `offset`。
+pub(super) fn edge_label_pos(
+    points: &[(f32, f32)],
+    at_start: bool,
+    offset: f32,
+) -> Option<(f32, f32)> {
+    if points.len() < 2 {
+        return None;
+    }
+    let (p0, p1) = if at_start {
+        (points[0], points[1])
+    } else {
+        (points[points.len() - 1], points[points.len() - 2])
+    };
+    let (dx, dy) = (p1.0 - p0.0, p1.1 - p0.1);
+    let len = (dx * dx + dy * dy).sqrt();
+    if len <= f32::EPSILON {
+        return None;
+    }
+    let (ux, uy) = (dx / len, dy / len);
+    Some((
+        p0.0 + dx * 0.18 - uy * offset,
+        p0.1 + dy * 0.18 + ux * offset,
+    ))
+}
+
+/// 「标题 + 若干成员分区」实体盒的度量结果（classDiagram 类框 / erDiagram 实体框共用）。
+pub(super) struct BoxMetrics {
+    /// 标题区高度。
+    pub(super) header_h: f32,
+    /// 各分区高度（与传入顺序对应；空分区为 0）。
+    pub(super) sections_h: Vec<f32>,
+    /// 外框宽。
+    pub(super) w: f32,
+}
+
+impl BoxMetrics {
+    /// 全盒总高（标题 + 全部分区）。
+    pub(super) fn total_h(&self) -> f32 {
+        self.header_h + self.sections_h.iter().sum::<f32>()
+    }
+}
+
+/// 度量「标题 + 若干成员分区」的实体盒（classDiagram 类框 / erDiagram 实体框共用）。
+pub(super) fn measure_box(
+    name: &TextBlock,
+    sections: &[&[TextBlock]],
+    spec: &DiagramSpec,
+    section_ver: f32,
+) -> BoxMetrics {
+    let header_h = name.height.max(spec.font_size * 1.4) + spec.node_pad_y * 0.8;
+    let sections_h = sections
+        .iter()
+        .map(|blocks| {
+            if blocks.is_empty() {
+                0.0
+            } else {
+                blocks.iter().map(|block| block.height).sum::<f32>() + section_ver
+            }
+        })
+        .collect();
+    let mut inner_w = name.width;
+    for block in sections.iter().flat_map(|blocks| blocks.iter()) {
+        inner_w = inner_w.max(block.width);
+    }
+    let w = (inner_w + spec.node_pad_x * 2.0).max(spec.font_size * 5.0);
+    BoxMetrics {
+        header_h,
+        sections_h,
+        w,
+    }
+}
+
+/// 绘制一个成员分区：顶部全宽分隔线 + 逐行左对齐成员文本；
+/// 返回分区底部纵坐标（含下侧半个纵向间距，供下一个分区衔接）。
+#[allow(clippy::too_many_arguments)]
+pub(super) fn push_member_section(
+    items: &mut Vec<DrawItem>,
+    rect: Rect,
+    y: f32,
+    blocks: &[TextBlock],
+    spec: &DiagramSpec,
+    section_ver: f32,
+    border: Color,
+    text: Color,
+    system: &FontSystem,
+) -> f32 {
+    items.push(DrawItem::Lines {
+        lines: vec![((rect.x, y), (rect.x + rect.w, y))],
+        width: spec.edge_width * 0.75,
+        color: border,
+    });
+    let mut cursor = y + section_ver / 2.0;
+    for block in blocks {
+        push_line(
+            items,
+            block,
+            rect.x + spec.node_pad_x,
+            cursor,
+            text,
+            false,
+            system,
+        );
+        cursor += block.height;
+    }
+    cursor + section_ver / 2.0
+}

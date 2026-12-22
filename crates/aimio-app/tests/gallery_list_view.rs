@@ -223,3 +223,104 @@ fn this_folder_only_override_is_scoped_and_follow_global_clears_it() {
         "follow global clears the folder override"
     );
 }
+
+#[test]
+fn list_rows_stay_cached_and_recent_sort_refreshes_after_opening_a_document() {
+    let fixture = gallery_fixture("list-recent");
+    let root_name = fixture
+        .root
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    let mut harness = open_list(&fixture);
+
+    // 排序 = 最近访问降序 + 关「文件夹优先」：初始全无访问记录 → 标题升序 a, b, c, sub。
+    for choice in [
+        "workspace-gallery-sort-accessed",
+        "workspace-gallery-sort-desc",
+        "workspace-gallery-folders-first",
+    ] {
+        harness.click(Role::Button, common::label("workspace-gallery-display"));
+        harness.settle();
+        harness.click(Role::MenuItem, common::label(choice));
+        harness.settle();
+    }
+    harness.key(Key::Escape);
+    harness.settle();
+    assert_eq!(row_names(&harness), vec!["a", "b", "c", "sub"]);
+
+    // 修复 28·1：行缓存帧间保持（此前列表无 store_rows 写回，每帧全量重建排序）。
+    assert!(
+        harness.app.gallery_rows_cached(),
+        "list rows must stay cached between frames (audit 28.1)"
+    );
+
+    // 打开 c.md（recent 更新）→ 侧栏返回根：c 必须按「最近访问」升到最前
+    // （修复 28·2：缓存键不含 recent，不清则顺序纹丝不动）。
+    harness.click(Role::ListItem, "c");
+    harness.settle();
+    common::wait_until(&mut harness, 2000, "document opened from list row", |h| {
+        h.find(Role::ListItem, "c").is_none()
+    });
+    harness.click(Role::TreeItem, &root_name);
+    harness.settle();
+    assert_eq!(
+        row_names(&harness),
+        vec!["c", "a", "b", "sub"],
+        "the just-opened document must rank first under accessed-desc"
+    );
+}
+
+#[test]
+fn scrolling_down_and_returning_via_breadcrumb_reopens_parent_from_top() {
+    let fixture = common::Fixture::new("list-scroll-return");
+    for index in 0..24 {
+        fixture.write(&format!("doc-{index:02}.md"), "# doc\n");
+    }
+    fixture.write("sub/inner.md", "# inner\n");
+    for index in 0..24 {
+        fixture.write(&format!("sub/item-{index:02}.md"), "# item\n");
+    }
+    let root_name = fixture
+        .root
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    let mut harness = open_list(&fixture);
+
+    // 进 sub 滚到底（滚动 + 窗口化链路；进入空目录的归零断言在 crate 内 list_tests）。
+    harness.click(Role::ListItem, "sub");
+    harness.settle();
+    for _ in 0..12 {
+        harness.scroll_at((600., 400.), 0., 60.);
+    }
+    harness.settle();
+    // 等滚轮惯性动画完全停止，避免后续点击时滑行还在推偏移。
+    harness.advance(std::time::Duration::from_millis(900));
+    harness.settle();
+    let scrolled = harness.app.gallery_scroll();
+    assert!(scrolled > 100., "fixture must scroll, got {scrolled}");
+
+    // 面包屑点根段返回（栈深 >1 时根段才可点）：从顶部打开，不带上一个目录的滚动位置。
+    harness.click(Role::Label, &root_name);
+    harness.settle();
+    assert_eq!(
+        harness.app.gallery_scroll(),
+        0.,
+        "returning must open the parent from the top"
+    );
+    let names = row_names(&harness);
+    // 默认文件夹优先：sub 在首行；首个文档 doc-00 必须紧随可见（窗口化没被旧偏移带偏）。
+    assert_eq!(
+        names.first().map(String::as_str),
+        Some("sub"),
+        "folder row stays first under the default sort"
+    );
+    assert_eq!(
+        names.get(1).map(String::as_str),
+        Some("doc-00"),
+        "first document must be visible right after return"
+    );
+}

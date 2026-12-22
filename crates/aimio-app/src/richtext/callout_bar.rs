@@ -3,11 +3,11 @@
 
 use aimio_i18n::t;
 use aimio_richtext::{BlockId, BlockKind, CalloutKind, parse_head};
-use cpui::{Key, Ui};
+use cpui::Ui;
 
 use crate::app::App;
 
-use super::command::{after_edit, toast_unsupported, with_editor};
+use super::bar::{finish_overlay_bar, overlay_input_bar};
 
 pub(crate) struct CalloutEdit {
     pub(crate) block: BlockId,
@@ -62,16 +62,9 @@ pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>) {
     let Some(mut edit) = app.rich_editor.callout_edit.take() else {
         return;
     };
-    let escape = ui.take_key(Key::Escape);
-    let theme = ui.theme();
-    let mut submit = false;
-    let mut cancel = escape;
     let take_focus = edit.focus;
     edit.focus = false;
     let label = t!("richtext-callout-label");
-    let placeholder = t!("richtext-callout-title-placeholder");
-    let apply_label = t!("richtext-link-apply");
-    let cancel_label = t!("workspace-cancel");
     let options: Vec<(Option<CalloutKind>, String)> =
         std::iter::once((None, t!("richtext-callout-none").to_string()))
             .chain(
@@ -80,15 +73,15 @@ pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>) {
                     .map(|kind| (Some(kind), kind_label(kind))),
             )
             .collect();
-    ui.flow()
-        .w_fill()
-        .items_center()
-        .gap(6)
-        .p(6)
-        .px(8)
-        .bg(theme.surface)
-        .children(|ui| {
-            ui.text(label).muted();
+    let (submit, cancel) = overlay_input_bar(
+        ui,
+        &mut edit.title,
+        label,
+        t!("richtext-callout-title-placeholder"),
+        t!("richtext-link-apply"),
+        t!("workspace-cancel"),
+        take_focus,
+        |ui| {
             for (kind, text) in &options {
                 let button = ui.button(text.as_str()).small();
                 let button = if edit.kind == *kind {
@@ -100,46 +93,18 @@ pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>) {
                     edit.kind = *kind;
                 }
             }
-            let mut input = ui
-                .text_input(&mut edit.title)
-                .placeholder(placeholder)
-                .aria_label(label)
-                .w(200);
-            if take_focus {
-                input = input.autofocus();
-            }
-            if input.submitted() {
-                submit = true;
-            }
-            if ui.button(apply_label).small().clicked() {
-                submit = true;
-            }
-            if ui.button(cancel_label).ghost().small().clicked() {
-                cancel = true;
-            }
-        });
-    if cancel {
-        if let Some(editor) = app.rich_editor.editor.as_mut() {
-            editor.clear_pending();
-        }
-        app.rich_editor.refocus = true;
+        },
+    );
+    let closed = finish_overlay_bar(app, submit, cancel, |editor| {
+        let title = edit.title.trim().to_owned();
+        let head = edit
+            .kind
+            .map(|kind| (kind, (!title.is_empty()).then_some(title.as_str())));
+        editor.set_callout_head(edit.block, head).is_ok()
+    });
+    if closed {
         return;
     }
-    if submit {
-        let block = edit.block;
-        let kind = edit.kind;
-        let title = edit.title.trim().to_owned();
-        let ok = with_editor(app, |editor| {
-            let head = kind.map(|kind| (kind, (!title.is_empty()).then_some(title.as_str())));
-            editor.set_callout_head(block, head).is_ok()
-        });
-        if ok {
-            after_edit(app, true);
-            app.rich_editor.refocus = true;
-            return;
-        }
-        toast_unsupported(app);
-        edit.focus = true;
-    }
+    edit.focus = true;
     app.rich_editor.callout_edit = Some(edit);
 }

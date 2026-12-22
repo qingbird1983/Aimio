@@ -36,7 +36,7 @@ fn make_span(
     style: &SpanStyle,
     engine: &dyn TextEngine,
 ) -> Span {
-    let (own_baseline, x_height) = font_box(engine, style.font);
+    let (_, x_height) = font_box(engine, style.font);
     Span {
         range,
         model,
@@ -50,7 +50,6 @@ fn make_span(
         link: style.link.clone(),
         hidden: false,
         shift: style.shift,
-        own_baseline,
         x_height,
         atom_w: None,
         math: None,

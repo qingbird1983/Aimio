@@ -63,9 +63,9 @@ pub fn row_spacing(rich: &crate::document::RichDoc, typo: &Typography) -> (f32, 
         return (0.0, 0.0);
     };
     let meta = crate::document::meta::doc_meta(rich);
-    let first_group = crate::semantic::normalize_group(first, 0, &meta, None, false);
+    let first_group = crate::semantic::normalize_group(first, &meta, None, false);
     let last_index = rich.blocks.len() - 1;
-    let last_group = crate::semantic::normalize_group(last, last_index, &meta, None, false);
+    let last_group = crate::semantic::normalize_group(last, &meta, None, false);
     let before = block_spacing(&first_group, 0, typo).0;
     let after = block_spacing(&last_group, last_index, typo).1;
     (before, after)

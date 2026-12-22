@@ -191,7 +191,7 @@ fn marker_span(
     muted: Color,
     engine: &dyn TextEngine,
 ) -> Span {
-    let (own_baseline, x_height) = font_box(engine, font);
+    let (_, x_height) = font_box(engine, font);
     Span {
         range,
         model: ModelMap::Synthetic,
@@ -205,7 +205,6 @@ fn marker_span(
         link: None,
         hidden: false,
         shift: 0.0,
-        own_baseline,
         x_height,
         atom_w: None,
         math: None,

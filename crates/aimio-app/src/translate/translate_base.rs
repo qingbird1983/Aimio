@@ -11,7 +11,9 @@ use crate::app::App;
 use crate::md_base::{self, DisplayKey, DisplayOptions};
 use crate::preview::document_theme::ReadingStyle;
 use crate::preview::footnote::FootnoteIndex;
-use crate::workspace::reading_base::{LinkClick, ReadingBase, render_document};
+use crate::workspace::reading_base::{
+    LinkClick, ReadingBase, advance_jump, maybe_start_jump, reading_scroll_shell, render_document,
+};
 use crate::workspace::reading_geometry::ReadingGeometry;
 
 /// 上下预渲染余量（逻辑像素）。
@@ -192,16 +194,12 @@ pub(crate) fn render(
             .min(count);
         (start, end)
     };
-    if app.scroll_jump.is_none()
-        && let Some(block) = jump_block
-        && let Some(target) = tops.get(block).copied()
-    {
-        app.scroll_jump = Some(crate::workspace::scroll_motion::ScrollJump::new(
-            block,
-            offset,
-            target.max(0.0),
-        ));
-    }
+    maybe_start_jump(
+        app,
+        jump_block,
+        jump_block.and_then(|block| tops.get(block).copied()),
+        offset,
+    );
 
     let mut gifs = std::mem::take(&mut app.gifs);
     let mut remote_images = std::mem::take(&mut app.remote_images);
@@ -213,76 +211,66 @@ pub(crate) fn render(
     let scroll_view = view.scroll_view;
     let mut jump_y: Option<f32> = None;
     let rows = &mut view.rows;
-    let scroll = ui
-        .scroll()
-        .w_fill()
-        .h_fill()
-        .children_with_response(|ui| {
-            ui.column().w_fill().items_center().children(|ui| {
-                ui.column()
-                    .w(geo.column)
-                    .pt(style.typo.page.top)
-                    .pb(style.typo.page.bottom)
-                    .children(|ui| {
-                        ui.column().w_fill().children(|ui| {
-                            if start > 0 {
-                                ui.column().w_fill().h(tops[start]).children(|_| {});
-                            }
-                            for index in start..end {
-                                let gap = gaps[index];
-                                let row = &mut rows[index];
-                                let response = ui
-                                    .column()
-                                    .w_fill()
-                                    .pt(gap)
-                                    .children_with_response(|ui| {
-                                        if let Some(rich) = row.rich.as_ref() {
-                                            let map = render_document(
-                                                ui,
-                                                rich,
-                                                &mut row.view,
-                                                &style,
-                                                base,
-                                                None,
-                                                gap,
-                                                row.height.max(1.0),
-                                                gap,
-                                                scroll_view,
-                                                &row.footnotes,
-                                                &mut remote_images,
-                                                &mut lightbox,
-                                                &mut gifs,
-                                            );
-                                            if let Some(click) = map.link_action {
-                                                match click {
-                                                    LinkClick::Translate(key) => {
-                                                        pending = Some(key)
-                                                    }
-                                                    LinkClick::Task { .. } => {}
-                                                    other => link_action = Some(other),
-                                                }
-                                            }
-                                        } else {
-                                            ui.text(row.markdown.clone())
-                                                .text_color(style.colors.text);
-                                        }
-                                    })
-                                    .1;
-                                if jump_block == Some(index) {
-                                    jump_y = Some(response.rect().y);
+    let scroll = reading_scroll_shell(
+        ui,
+        geo.column,
+        style.typo.page.top,
+        style.typo.page.bottom,
+        |ui| {
+            ui.column().w_fill().children(|ui| {
+                if start > 0 {
+                    ui.column().w_fill().h(tops[start]).children(|_| {});
+                }
+                for index in start..end {
+                    let gap = gaps[index];
+                    let row = &mut rows[index];
+                    let response = ui
+                        .column()
+                        .w_fill()
+                        .pt(gap)
+                        .children_with_response(|ui| {
+                            if let Some(rich) = row.rich.as_ref() {
+                                let map = render_document(
+                                    ui,
+                                    rich,
+                                    &mut row.view,
+                                    &style,
+                                    base,
+                                    None,
+                                    gap,
+                                    row.height.max(1.0),
+                                    gap,
+                                    scroll_view,
+                                    &row.footnotes,
+                                    &mut remote_images,
+                                    &mut lightbox,
+                                    &mut gifs,
+                                );
+                                if let Some(click) = map.link_action {
+                                    match click {
+                                        LinkClick::Translate(key) => pending = Some(key),
+                                        LinkClick::Task { .. } => {}
+                                        other => link_action = Some(other),
+                                    }
                                 }
+                            } else {
+                                ui.text(row.markdown.clone()).text_color(style.colors.text);
                             }
-                            if end < count {
-                                ui.column()
-                                    .w_fill()
-                                    .h((total - tops[end]).max(0.0))
-                                    .children(|_| {});
-                            }
-                        });
-                    });
+                        })
+                        .1;
+                    if jump_block == Some(index) {
+                        jump_y = Some(response.rect().y);
+                    }
+                }
+                if end < count {
+                    ui.column()
+                        .w_fill()
+                        .h((total - tops[end]).max(0.0))
+                        .children(|_| {});
+                }
             });
-        })
-        .1;
+        },
+    );
     app.gifs = gifs;
     app.remote_images = remote_images;
     app.lightbox = lightbox;
@@ -292,57 +280,7 @@ pub(crate) fn render(
             (scroll.rect().y, metrics.viewport.max(1.0))
         });
 
-    let mut requested = None;
-    let mut anim = app.scroll_jump.take();
-    if let Some(state) = anim.as_mut() {
-        let reduce = app.config.reduce_motion || ui.theme().motion <= 0.;
-        if reduce {
-            ui.set_scroll_offset(&scroll, state.target);
-            requested = Some(state.target);
-            anim = None;
-            app.jump_row = None;
-        } else if crate::workspace::scroll_motion::interrupted(
-            ui.scroll_offset(&scroll),
-            state.last_written,
-        ) {
-            anim = None;
-            app.jump_row = None;
-        } else {
-            let elapsed = state.elapsed();
-            let next =
-                crate::workspace::scroll_motion::jump_offset(state.from, state.target, elapsed);
-            ui.set_scroll_offset(&scroll, next);
-            state.last_written = Some(next);
-            requested = Some(next);
-            let mut finish = false;
-            if elapsed >= crate::workspace::scroll_motion::JUMP_DURATION {
-                if let Some(rect_y) = jump_y {
-                    let delta = rect_y - scroll.rect().y - page_top;
-                    let corrected = (offset + delta).max(0.);
-                    if (corrected - state.target).abs() > 0.5
-                        && state.corrections < crate::workspace::scroll_motion::MAX_CORRECTIONS
-                    {
-                        state.from = next;
-                        state.target = corrected;
-                        state.started = std::time::Instant::now();
-                        state.last_written = None;
-                        state.corrections += 1;
-                    } else {
-                        finish = true;
-                    }
-                } else {
-                    finish = true;
-                }
-            }
-            if finish {
-                anim = None;
-                app.jump_row = None;
-            } else {
-                ui.request_repaint();
-            }
-        }
-    }
-    app.scroll_jump = anim;
+    let requested = advance_jump(app, ui, &scroll, offset, page_top, jump_y);
     app.reading_scroll_response = Some(scroll);
     app.translation_scroll = requested.unwrap_or_else(|| ui.scroll_offset(&scroll));
     if count > 0 {

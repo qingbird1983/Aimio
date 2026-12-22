@@ -72,18 +72,6 @@ impl History {
         self.undo.len()
     }
 
-    pub fn redo_steps(&self) -> usize {
-        self.redo.len()
-    }
-
-    pub fn undo_bytes(&self) -> usize {
-        self.undo_bytes
-    }
-
-    pub fn redo_bytes(&self) -> usize {
-        self.redo_bytes
-    }
-
     pub(crate) fn record(
         &mut self,
         before_doc: &RichDoc,

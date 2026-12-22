@@ -3,8 +3,8 @@
 use cpui::{Color, FontSystem};
 
 use super::graph::{
-    compute_ranks, direction, edge_points, layered, points_center, push_edge_line, push_label,
-    push_line,
+    BoxMetrics, compute_ranks, direction, edge_label_pos, edge_points, layered, measure_box,
+    points_center, push_edge_line, push_label, push_member_section,
 };
 use super::layout::{DrawItem, TextBlock, push_centered_block, segments, single_line};
 use super::parse::{ClassDiagram, ClassMarker};
@@ -14,13 +14,6 @@ struct Content {
     name: TextBlock,
     attrs: Vec<TextBlock>,
     methods: Vec<TextBlock>,
-}
-
-struct Metrics {
-    header_h: f32,
-    attr_h: f32,
-    method_h: f32,
-    w: f32,
 }
 
 pub(super) fn layout_class(
@@ -58,39 +51,18 @@ pub(super) fn layout_class(
         })
         .collect();
     let section_ver = spec.node_pad_y * 0.6;
-    let metrics: Vec<Metrics> = contents
+    let metrics: Vec<BoxMetrics> = contents
         .iter()
         .map(|content| {
-            let header_h = content.name.height.max(spec.font_size * 1.4) + spec.node_pad_y * 0.8;
-            let attr_rows: f32 = content.attrs.iter().map(|block| block.height).sum();
-            let attr_h = if content.attrs.is_empty() {
-                0.0
-            } else {
-                attr_rows + section_ver
-            };
-            let method_rows: f32 = content.methods.iter().map(|block| block.height).sum();
-            let method_h = if content.methods.is_empty() {
-                0.0
-            } else {
-                method_rows + section_ver
-            };
-            let mut inner_w = content.name.width;
-            for block in content.attrs.iter().chain(&content.methods) {
-                inner_w = inner_w.max(block.width);
-            }
-            let w = (inner_w + spec.node_pad_x * 2.0).max(spec.font_size * 5.0);
-            Metrics {
-                header_h,
-                attr_h,
-                method_h,
-                w,
-            }
+            measure_box(
+                &content.name,
+                &[&content.attrs, &content.methods],
+                spec,
+                section_ver,
+            )
         })
         .collect();
-    let sizes: Vec<(f32, f32)> = metrics
-        .iter()
-        .map(|m| (m.w, m.header_h + m.attr_h + m.method_h))
-        .collect();
+    let sizes: Vec<(f32, f32)> = metrics.iter().map(|m| (m.w, m.total_h())).collect();
     let edges: Vec<(usize, usize)> = diagram
         .relations
         .iter()
@@ -151,7 +123,7 @@ pub(super) fn layout_class(
             );
         }
         if let Some(multiplicity) = &relation.from_multiplicity
-            && let Some((x, y)) = multiplicity_pos(&points, true, spec.font_size * 0.75)
+            && let Some((x, y)) = edge_label_pos(&points, true, spec.font_size * 0.75)
         {
             push_label(
                 &mut labels,
@@ -165,7 +137,7 @@ pub(super) fn layout_class(
             );
         }
         if let Some(multiplicity) = &relation.to_multiplicity
-            && let Some((x, y)) = multiplicity_pos(&points, false, spec.font_size * 0.75)
+            && let Some((x, y)) = edge_label_pos(&points, false, spec.font_size * 0.75)
         {
             push_label(
                 &mut labels,
@@ -206,75 +178,36 @@ pub(super) fn layout_class(
             system,
         );
         let mut y = rect.y + m.header_h;
-        let sep_width = spec.edge_width * 0.75;
         if !content.attrs.is_empty() {
-            items.push(DrawItem::Lines {
-                lines: vec![((rect.x, y), (rect.x + rect.w, y))],
-                width: sep_width,
-                color: dc.node_border,
-            });
-            y += section_ver / 2.0;
-            for block in &content.attrs {
-                push_line(
-                    &mut items,
-                    block,
-                    rect.x + spec.node_pad_x,
-                    y,
-                    colors.text,
-                    false,
-                    system,
-                );
-                y += block.height;
-            }
-            y += section_ver / 2.0;
+            y = push_member_section(
+                &mut items,
+                rect,
+                y,
+                &content.attrs,
+                spec,
+                section_ver,
+                dc.node_border,
+                colors.text,
+                system,
+            );
         }
         if !content.methods.is_empty() {
-            items.push(DrawItem::Lines {
-                lines: vec![((rect.x, y), (rect.x + rect.w, y))],
-                width: sep_width,
-                color: dc.node_border,
-            });
-            y += section_ver / 2.0;
-            for block in &content.methods {
-                push_line(
-                    &mut items,
-                    block,
-                    rect.x + spec.node_pad_x,
-                    y,
-                    colors.text,
-                    false,
-                    system,
-                );
-                y += block.height;
-            }
-            y += section_ver / 2.0;
+            y = push_member_section(
+                &mut items,
+                rect,
+                y,
+                &content.methods,
+                spec,
+                section_ver,
+                dc.node_border,
+                colors.text,
+                system,
+            );
         }
         let _ = y;
     }
     items.extend(labels);
     (items, grid.width, grid.height)
-}
-
-/// 多重性标签位置：靠近端点、沿连线向内 18% 并向法线偏移。
-fn multiplicity_pos(points: &[(f32, f32)], at_start: bool, offset: f32) -> Option<(f32, f32)> {
-    if points.len() < 2 {
-        return None;
-    }
-    let (p0, p1) = if at_start {
-        (points[0], points[1])
-    } else {
-        (points[points.len() - 1], points[points.len() - 2])
-    };
-    let (dx, dy) = (p1.0 - p0.0, p1.1 - p0.1);
-    let len = (dx * dx + dy * dy).sqrt();
-    if len <= f32::EPSILON {
-        return None;
-    }
-    let (ux, uy) = (dx / len, dy / len);
-    Some((
-        p0.0 + dx * 0.18 - uy * offset,
-        p0.1 + dy * 0.18 + ux * offset,
-    ))
 }
 
 fn draw_marker(

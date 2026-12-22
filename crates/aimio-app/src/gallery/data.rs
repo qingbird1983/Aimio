@@ -87,6 +87,15 @@ pub(crate) fn store_rows(app: &mut App, rows: Vec<aimio_gallery::ListRow>) {
     }
 }
 
+/// recent / folder_accessed 变更后使卡片与行缓存失效。
+///
+/// 缓存键不含 recent 状态（审计 28·2）：打开文档 / 进目录更新访问记录后必须显式失效，
+/// 否则「最近访问」排序在「打开 → 返回」主流程下不更新。导航是低频操作，重建一次可接受。
+pub(crate) fn invalidate_recent_cache(app: &mut App) {
+    app.gallery_cards = None;
+    app.gallery_rows = None;
+}
+
 /// 转场快照的窄渲染状态(帧首从 App 克隆;gallery-cards §7.1)。
 /// Clone 是必须的:离屏 Context 首帧 relayout 会跑多个 pass,每个 pass 都要
 /// 读到同一份状态(此前 take 式读取让最后一 pass 拿到空,快照整张白)。
@@ -107,6 +116,8 @@ pub(crate) struct SnapshotState {
     /// 主画面帧时钟与动效开关（缩略淡入进度与主画面一致）。
     pub(crate) now: std::time::Duration,
     pub(crate) animate: bool,
+    /// 列表快照的窗内滚动偏移（当前滚动 − 首行之前的整行高；审计 28·5）。
+    pub(crate) scroll_off: f32,
 }
 
 /// 克隆当前宫格页的窄渲染状态(转场快照用;gallery-cards §7.1)。
@@ -122,10 +133,15 @@ pub(crate) fn snapshot_state(
         let rows = crate::gallery::rebuild::rows_for(app);
         let sort = sort_spec(app);
         let visible_rows = (main_size.1 / crate::gallery::list::ROW_HEIGHT).ceil() as usize + 1;
-        let take = visible_rows.min(rows.len());
+        // 快照带滚动窗口：从当前滚动位置对应的首行起取一屏，渲染时减去窗内偏移
+        // （审计 28·5——滚动到中部后导航，旧画面不再跳回列表顶部）。
+        let scroll = app.gallery_scroll.max(0.);
+        let first = ((scroll / crate::gallery::list::ROW_HEIGHT).floor() as usize).min(rows.len());
+        let take = visible_rows.min(rows.len() - first);
+        let scroll_off = scroll - first as f32 * crate::gallery::list::ROW_HEIGHT;
         return SnapshotState {
             cards: Vec::new(),
-            rows: rows[..take].to_vec(),
+            rows: rows[first..first + take].to_vec(),
             list: true,
             sort,
             body: main_size.0,
@@ -133,6 +149,7 @@ pub(crate) fn snapshot_state(
             main_h: main_size.1,
             now,
             animate,
+            scroll_off,
         };
     }
     let sort = sort_spec(app);
@@ -158,6 +175,8 @@ pub(crate) fn snapshot_state(
         main_h: main_size.1,
         now,
         animate,
+        // 宫格快照管线是流式布局，暂不带滚动偏移（审计 28·5 登记后续同修）。
+        scroll_off: 0.,
     }
 }
 

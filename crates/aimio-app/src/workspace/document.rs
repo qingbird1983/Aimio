@@ -271,6 +271,9 @@ impl App {
     /// 记入最近打开并写回配置(「启动时打开」与「最近访问」共用这份数据)。
     pub(crate) fn remember_document(&mut self, path: &Path) {
         aimio_workspace::remember_document(&mut self.config, path);
+        // 访问记录变了要失效宫格/列表缓存：键不含 recent，不清则「最近访问」排序
+        // 在「打开文档 → 返回」后不更新（审计 28·2）。
+        crate::gallery::data::invalidate_recent_cache(self);
         save_config(self);
     }
 

@@ -162,45 +162,38 @@ fn reading_body(
     let mut link_jump = None;
     let mut link_action = None;
     let mut tops = Vec::new();
-    let scroll = ui
-        .scroll()
-        .w_fill()
-        .h_fill()
-        .children_with_response(|ui| {
-            ui.column().w_fill().items_center().children(|ui| {
-                ui.column()
-                    .w(geo.column)
-                    .pt(page.top)
-                    .pb(page.bottom)
-                    .children(|ui| {
-                        if let Some(rich) = app.source_rich.as_ref() {
-                            let map = crate::workspace::reading_base::render_document(
-                                ui,
-                                rich,
-                                &mut app.base_reading,
-                                &colors,
-                                &base,
-                                jump_row,
-                                offset,
-                                scroll_view.1.max(1.0),
-                                page.top,
-                                scroll_view,
-                                &app.footnote_index,
-                                &mut remote_images,
-                                &mut lightbox,
-                                &mut gifs,
-                            );
-                            jump_y = map.jump;
-                            jump_offset = map.jump_offset;
-                            jump_rendered = map.jump_rendered;
-                            link_jump = map.link_jump;
-                            link_action = map.link_action;
-                            tops = map.tops;
-                        }
-                    });
-            });
-        })
-        .1;
+    let scroll = crate::workspace::reading_base::reading_scroll_shell(
+        ui,
+        geo.column,
+        page.top,
+        page.bottom,
+        |ui| {
+            if let Some(rich) = app.source_rich.as_ref() {
+                let map = crate::workspace::reading_base::render_document(
+                    ui,
+                    rich,
+                    &mut app.base_reading,
+                    &colors,
+                    &base,
+                    jump_row,
+                    offset,
+                    scroll_view.1.max(1.0),
+                    page.top,
+                    scroll_view,
+                    &app.footnote_index,
+                    &mut remote_images,
+                    &mut lightbox,
+                    &mut gifs,
+                );
+                jump_y = map.jump;
+                jump_offset = map.jump_offset;
+                jump_rendered = map.jump_rendered;
+                link_jump = map.link_jump;
+                link_action = map.link_action;
+                tops = map.tops;
+            }
+        },
+    );
     app.gifs = gifs;
     app.remote_images = remote_images;
     app.lightbox = lightbox;
@@ -208,24 +201,14 @@ fn reading_body(
         app.outline_tops = tops;
     }
     // 本帧高度表给出目标块的内容坐标后启动动画；目标块可能在窗口外，只用估计值。
-    if app.scroll_jump.is_none()
-        && let Some(block) = jump_row
-        && let Some(target) = jump_offset
-    {
-        app.scroll_jump = Some(crate::workspace::scroll_motion::ScrollJump::new(
-            block,
-            offset,
-            target.max(0.),
-        ));
-    }
-    let mut requested = None;
-    let mut anim = app.scroll_jump.take();
+    crate::workspace::reading_base::maybe_start_jump(app, jump_row, jump_offset, offset);
+    let mut restored = None;
     if std::mem::take(&mut app.preview_scroll_reset) {
-        // 换文档复位到顶部；从编辑页锁定回来则恢复到编辑页的偏移。
-        anim = None;
+        // 换文档复位到顶部；从编辑页锁定回来则恢复到编辑页的偏移（放弃进行中动画）。
+        app.scroll_jump = None;
         app.jump_row = None;
         ui.set_scroll_offset(&scroll, app.preview_scroll);
-        requested = Some(app.preview_scroll);
+        restored = Some(app.preview_scroll);
     }
     if let Some(target) = app.base_reading.take_restore_offset(page.top) {
         // 按内容锚点恢复（两边块缓存估计/实排状态不同，纯像素偏移会错位）。
@@ -234,59 +217,17 @@ fn reading_body(
             .map_or(target, |metrics| target.min(metrics.max_offset()))
             .max(0.0);
         ui.set_scroll_offset(&scroll, target);
-        requested = Some(target);
+        restored = Some(target);
     }
-    if let Some(state) = anim.as_mut() {
-        let reduce = app.config.reduce_motion || ui.theme().motion <= 0.;
-        if reduce {
-            ui.set_scroll_offset(&scroll, state.target);
-            requested = Some(state.target);
-            anim = None;
-            app.jump_row = None;
-        } else if crate::workspace::scroll_motion::interrupted(
-            ui.scroll_offset(&scroll),
-            state.last_written,
-        ) {
-            // 用户滚轮/拖动/滚动条:立即让位。
-            anim = None;
-            app.jump_row = None;
-        } else {
-            let elapsed = state.elapsed();
-            let next =
-                crate::workspace::scroll_motion::jump_offset(state.from, state.target, elapsed);
-            ui.set_scroll_offset(&scroll, next);
-            state.last_written = Some(next);
-            requested = Some(next);
-            let mut finish = false;
-            if elapsed >= crate::workspace::scroll_motion::JUMP_DURATION {
-                // 到达后按实测位置校正；目标块未渲染则接受估计值（进入窗口后再校准）。
-                if jump_rendered && let Some(rect_y) = jump_y {
-                    let delta = rect_y - scroll.rect().y - page.top;
-                    let corrected = (offset + delta).max(0.);
-                    if (corrected - state.target).abs() > 0.5
-                        && state.corrections < crate::workspace::scroll_motion::MAX_CORRECTIONS
-                    {
-                        state.from = next;
-                        state.target = corrected;
-                        state.started = std::time::Instant::now();
-                        state.last_written = None;
-                        state.corrections += 1;
-                    } else {
-                        finish = true;
-                    }
-                } else {
-                    finish = true;
-                }
-            }
-            if finish {
-                anim = None;
-                app.jump_row = None;
-            } else {
-                ui.request_repaint();
-            }
-        }
-    }
-    app.scroll_jump = anim;
+    let requested = crate::workspace::reading_base::advance_jump(
+        app,
+        ui,
+        &scroll,
+        offset,
+        page.top,
+        jump_y.filter(|_| jump_rendered),
+    )
+    .or(restored);
     // 任务勾选 / 文内锚点 / 相对文档链接：渲染借用归还后交 App 统一处理。
     if let Some(click) = link_action {
         app.handle_link_click(click);

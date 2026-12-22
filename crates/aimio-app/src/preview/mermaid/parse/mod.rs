@@ -25,6 +25,36 @@ pub(crate) const MAX_MERMAID_BYTES: usize = 64 * 1024;
 pub(super) const MAX_NODES: usize = 300;
 pub(super) const MAX_EDGES: usize = 500;
 
+/// 每行处理后的节点/关系上限校验（classDiagram 与 erDiagram 共用口径）。
+pub(super) fn check_limits(nodes: usize, edges: usize) -> Result<(), MermaidError> {
+    if nodes > MAX_NODES {
+        return Err(MermaidError::TooManyNodes);
+    }
+    if edges > MAX_EDGES {
+        return Err(MermaidError::TooManyEdges);
+    }
+    Ok(())
+}
+
+/// 把关系行 `A op B : 标签` 拆成（token 列表, 运算符下标, 标签文本）。
+/// 无运算符或运算符贴边（缺一端实体）时返回 `None`；
+/// `is_operator` 由调用方提供——class 与 ER 的运算符字符集不同。
+pub(super) fn split_relation_head(
+    line: &str,
+    is_operator: impl Fn(&str) -> bool,
+) -> Option<(Vec<&str>, usize, String)> {
+    let (head, label_text) = match line.split_once(':') {
+        Some((head, rest)) => (head.trim(), label(rest)),
+        None => (line.trim(), String::new()),
+    };
+    let tokens: Vec<&str> = head.split_whitespace().collect();
+    let op_index = tokens.iter().position(|token| is_operator(token))?;
+    if op_index == 0 || op_index + 1 >= tokens.len() {
+        return None;
+    }
+    Some((tokens, op_index, label_text))
+}
+
 /// 解析/子集失败原因（渲染层显示本地化错误 + 源码）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum MermaidError {

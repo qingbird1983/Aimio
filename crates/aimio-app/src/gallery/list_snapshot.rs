@@ -9,16 +9,19 @@ use cpui::{IconName, Theme, Ui};
 use crate::ui::tokens::ICON_SM;
 
 use super::list::{
-    CONTENT_LEFT, HEADER_HEIGHT, MORE_COL, ROW_HEIGHT, ROW_PAD, TIME_COL, columns, time_cell,
+    CONTENT_LEFT, HEADER_HEIGHT, MORE_COL, ROW_HEIGHT, ROW_PAD, TIME_COL, columns, row_content,
 };
 
-/// 列表转场快照（离屏静态渲染：不接菜单/交互、不碰缩略图）。
+/// 列表转场快照（离屏静态渲染：不接菜单/交互、不碰缩略图；行内容与实时行共用
+/// 同一份渲染，审计 28·9）。`scroll_off` = 窗内滚动偏移，行定位随之平移，
+/// 滚动到中部导航时旧画面不再跳回列表顶部（审计 28·5）。
 pub(crate) fn render_snapshot(
     ui: &mut Ui<'_>,
     rows: &[ListRow],
     width: f32,
     viewport_h: f32,
     sort: SortSpec,
+    scroll_off: f32,
 ) {
     let theme = ui.theme();
     let cols = columns(width);
@@ -77,7 +80,7 @@ pub(crate) fn render_snapshot(
         });
         let line_w = (width - ROW_PAD * 2.).max(1.);
         for (index, row) in rows.iter().enumerate() {
-            let top = index as f32 * ROW_HEIGHT;
+            let top = index as f32 * ROW_HEIGHT - scroll_off;
             if top > viewport_h {
                 break;
             }
@@ -96,47 +99,7 @@ pub(crate) fn render_snapshot(
                         .h(ROW_HEIGHT - 2.)
                         .items_center()
                         .children(|ui| {
-                            ui.row()
-                                .w(cols.title_w)
-                                .h_fill()
-                                .items_center()
-                                .gap(8.)
-                                .children(|ui| {
-                                    crate::ui::icons::icon(
-                                        ui,
-                                        if row.dir {
-                                            IconName::Folder
-                                        } else {
-                                            IconName::FileText
-                                        },
-                                        16.,
-                                        theme.muted_foreground,
-                                    );
-                                    ui.text(row.name.clone())
-                                        .text_size(theme.font_size)
-                                        .text_color(theme.foreground)
-                                        .truncate();
-                                });
-                            time_cell(ui, row.modified, current_year, locale, &theme);
-                            if cols.show_created {
-                                time_cell(ui, row.created, current_year, locale, &theme);
-                            }
-                            if cols.show_accessed {
-                                time_cell(ui, row.accessed, current_year, locale, &theme);
-                            }
-                            ui.row()
-                                .w(MORE_COL)
-                                .h_fill()
-                                .items_center()
-                                .justify_center()
-                                .children(|ui| {
-                                    crate::ui::icons::icon(
-                                        ui,
-                                        IconName::More,
-                                        ICON_SM,
-                                        theme.muted_foreground,
-                                    );
-                                });
+                            row_content(ui, row, &cols, locale, current_year, &theme, false);
                         });
                     ui.column()
                         .absolute()
@@ -209,40 +172,45 @@ pub(super) fn local_time(secs: Option<u64>) -> Option<LocalTime> {
         second: u16,
         milliseconds: u16,
     }
-    #[repr(C)]
-    struct FileTime {
-        low: u32,
-        high: u32,
-    }
     #[link(name = "kernel32")]
     unsafe extern "system" {
-        fn FileTimeToLocalFileTime(utc: *const FileTime, local: *mut FileTime) -> i32;
-        fn FileTimeToSystemTime(ft: *const FileTime, st: *mut SystemTimeParts) -> i32;
+        fn SystemTimeToTzSpecificLocalTime(
+            tz: *const core::ffi::c_void,
+            utc: *const SystemTimeParts,
+            local: *mut SystemTimeParts,
+        ) -> i32;
     }
     let secs = secs?;
-    // Unix 秒 → FILETIME（1601-01-01 起的 100ns 刻度）。
-    let ticks = (u128::from(secs) + 11_644_473_600) * 10_000_000;
-    let utc = FileTime {
-        low: ticks as u32,
-        high: (ticks >> 32) as u32,
+    // Unix 秒 → UTC SYSTEMTIME 分解。
+    let days = (secs / 86_400) as i64;
+    let rem = secs % 86_400;
+    let (year, month, day) = civil_from_days(days);
+    // 1970-01-01 是周四（day_of_week 0 = 周日）。
+    let day_of_week = (days + 4).rem_euclid(7) as u16;
+    let utc = SystemTimeParts {
+        year: year as u16,
+        month: month as u16,
+        day_of_week,
+        day: day as u16,
+        hour: (rem / 3_600) as u16,
+        minute: ((rem % 3_600) / 60) as u16,
+        second: (rem % 60) as u16,
+        milliseconds: 0,
     };
-    let mut local = FileTime { low: 0, high: 0 };
-    let mut parts = SystemTimeParts::default();
-    // SAFETY: 栈上有效指针；Windows API 返回非零表示成功。
+    let mut local = SystemTimeParts::default();
+    // SAFETY: 栈上有效指针；tz 传 NULL = 当前时区（按时间点本身的 DST 规则换算，
+    // 修复 FileTimeToLocalFileTime 用当前偏移量导致历史时间差 1 小时，审计 28·14）。
     unsafe {
-        if FileTimeToLocalFileTime(&utc, &mut local) == 0 {
-            return None;
-        }
-        if FileTimeToSystemTime(&local, &mut parts) == 0 {
+        if SystemTimeToTzSpecificLocalTime(std::ptr::null(), &utc, &mut local) == 0 {
             return None;
         }
     }
     Some(LocalTime {
-        year: parts.year,
-        month: parts.month,
-        day: parts.day,
-        hour: parts.hour,
-        minute: parts.minute,
+        year: local.year,
+        month: local.month,
+        day: local.day,
+        hour: local.hour,
+        minute: local.minute,
     })
 }
 
@@ -262,7 +230,7 @@ pub(super) fn local_time(secs: Option<u64>) -> Option<LocalTime> {
     })
 }
 
-#[cfg(not(windows))]
+/// 天数（自 1970-01-01）→ (年, 月, 日) 公历逆推（UTC 分解共用）。
 fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);

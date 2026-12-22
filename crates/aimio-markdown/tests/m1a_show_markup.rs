@@ -5,36 +5,19 @@ use std::rc::Rc;
 
 use aimio_markdown::document::{BlockKind, DocPos, DocSelection, PlacePath, import};
 use aimio_markdown::ports::{
-    DiagramAsset, ImageAsset, ImageRequest, Localizer, MathAsset, MediaHandle, MediaProvider,
-    TextEngine,
+    DiagramAsset, ImageAsset, ImageRequest, MathAsset, MediaHandle, MediaProvider,
 };
 use aimio_markdown::query;
-use aimio_markdown::scene::{Color, FontMetrics, FontSpec};
+use aimio_markdown::scene::Color;
 use aimio_markdown::typeset::{
     DisplayOptions, LaidDoc, LayoutCache, LayoutEnv, MarkVisibility, ModelMap, RenderStyle, UiState,
 };
 
-struct MockText;
+mod common;
 
-impl TextEngine for MockText {
-    fn measure(&self, text: &str, font: &FontSpec) -> f32 {
-        let unit = font.size * 0.6;
-        text.chars()
-            .map(|ch| if ch.is_ascii() { unit } else { unit * 2.0 })
-            .sum()
-    }
-
-    fn metrics(&self, font: &FontSpec) -> FontMetrics {
-        FontMetrics {
-            ascent: font.size * 0.8,
-            descent: font.size * 0.2,
-            line_gap: 0.0,
-            x_height: font.size * 0.5,
-            cap_height: font.size * 0.7,
-            cell: font.size * 0.6,
-        }
-    }
-}
+// 非宽字符双倍宽的文本桩与 key 回显本地化桩来自共享模块；本文件的
+// MockMedia（任意非空 url 给固定图）仍为特有口径，保留在本地。
+use common::{KeyLocalizer, MockTextWide as MockText};
 
 struct MockMedia;
 
@@ -74,14 +57,6 @@ impl MediaProvider for MockMedia {
         _dark: bool,
     ) -> Result<DiagramAsset, String> {
         Err("no diagram".to_owned())
-    }
-}
-
-struct KeyLocalizer;
-
-impl Localizer for KeyLocalizer {
-    fn text(&self, key: &str) -> String {
-        format!("[{key}]")
     }
 }
 

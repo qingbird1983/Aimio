@@ -5,14 +5,12 @@ use super::*;
 #[test]
 fn clear_drops_all_entries() {
     let mut remote = RemoteImages::default();
-    remote.entries.insert(
-        "https://example.com/a.png".to_owned(),
-        Entry::Failed("stub".to_owned()),
-    );
-    remote.entries.insert(
-        "https://example.com/b.png".to_owned(),
-        Entry::Failed("stub".to_owned()),
-    );
+    remote
+        .entries
+        .insert("https://example.com/a.png".to_owned(), Entry::Failed);
+    remote
+        .entries
+        .insert("https://example.com/b.png".to_owned(), Entry::Failed);
     remote.configure(None, None);
     remote.pruned_for = None;
     remote.clear();
@@ -50,7 +48,7 @@ fn still_frames_show_cached_only_without_starting_downloads() {
     let mut harness = cpui_test::Harness::with(cpui_test::Setup::new().size(400, 300), app);
     harness.settle();
     assert!(
-        matches!(harness.app.remote.entries.get(&url), Some(Entry::Failed(_))),
+        matches!(harness.app.remote.entries.get(&url), Some(Entry::Failed)),
         "still mode must fail-closed offline instead of spawning a download"
     );
     let leaked: Vec<_> = std::fs::read_dir(&root).expect("read cache").collect();
@@ -159,7 +157,7 @@ fn remote_image_upgrades_when_display_width_grows() {
             };
             (ready.px, raster.bitmap().size().0)
         }
-        Some(Entry::Failed(reason)) => panic!("first render failed: {reason}"),
+        Some(Entry::Failed) => panic!("first render failed"),
         Some(Entry::Pending(_)) => panic!("first render pending"),
         None => panic!("first render missing entry"),
     };

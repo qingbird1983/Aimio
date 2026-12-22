@@ -6,6 +6,8 @@ use std::path::PathBuf;
 use cpui::Rect;
 use cpui_test::{Harness, Role, Setup};
 
+mod common;
+
 fn write_doc(tag: &str, markdown: &str) -> (PathBuf, PathBuf) {
     let root = std::env::temp_dir().join(format!("aimio-w3-{}-{tag}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
@@ -13,28 +15,6 @@ fn write_doc(tag: &str, markdown: &str) -> (PathBuf, PathBuf) {
     let file = root.join("doc.md");
     fs::write(&file, markdown).unwrap();
     (root, file)
-}
-
-fn ink_pixels(harness: &Harness<impl cpui::App>, rect: Rect, window_width: f32) -> usize {
-    let snapshot = harness.snapshot();
-    let scale = snapshot.width as f32 / window_width;
-    let x0 = (rect.x * scale).floor().max(0.) as usize;
-    let y0 = (rect.y * scale).floor().max(0.) as usize;
-    let x1 = ((rect.x + rect.w) * scale).ceil() as usize;
-    let y1 = ((rect.y + rect.h) * scale).ceil() as usize;
-    let width = snapshot.width as usize;
-    let height = snapshot.height as usize;
-    let mut count = 0;
-    for y in y0..y1.min(height) {
-        for x in x0..x1.min(width) {
-            let pixel = snapshot.pixels[y * width + x] & 0x00ff_ffff;
-            let (r, g, b) = ((pixel >> 16) & 0xff, (pixel >> 8) & 0xff, pixel & 0xff);
-            if (r * 3 + g * 6 + b) / 10 < 180 {
-                count += 1;
-            }
-        }
-    }
-    count
 }
 
 fn named(harness: &Harness<impl cpui::App>, prefix: &str) -> Vec<cpui_test::Element> {
@@ -95,7 +75,7 @@ zenDiagram\n\
     let first = canvases[0].rect();
     assert!(first.w > 60.0 && first.h > 30.0);
     assert!(
-        ink_pixels(&harness, first, 1100.) > 30,
+        common::ink_pixels(&harness, first, 1100.) > 30,
         "flowchart canvas draws ink"
     );
 
@@ -143,7 +123,7 @@ fn svg_and_gif_images_render_and_unsupported_svg_shows_placeholder() {
     let rect = svg_canvas[0].rect();
     assert!(rect.w > 100.0 && rect.h > 50.0, "svg size: {rect:?}");
     assert!(
-        ink_pixels(&harness, rect, 1100.) > 80,
+        common::ink_pixels(&harness, rect, 1100.) > 80,
         "svg canvas draws filled shapes"
     );
 

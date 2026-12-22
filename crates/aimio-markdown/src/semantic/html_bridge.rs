@@ -26,13 +26,7 @@ pub(super) fn html_blocks_to_layout(
             HtmlBlock::Rich { pieces, align } => {
                 let inlines = pieces_to_sourced(&pieces);
                 let align = align.or(inherited);
-                out.extend(paragraph_blocks(
-                    inlines,
-                    align,
-                    PlacePath::Text,
-                    0..0,
-                    true,
-                ));
+                out.extend(paragraph_blocks(inlines, align, PlacePath::Text, 0..0));
             }
             HtmlBlock::Heading {
                 level,
@@ -44,7 +38,6 @@ pub(super) fn html_blocks_to_layout(
                     LayoutFamily::Heading { level },
                     align.or(inherited),
                     0..0,
-                    true,
                 );
                 laid.inlines = pieces_to_sourced(&pieces);
                 out.push(laid);
@@ -71,7 +64,6 @@ pub(super) fn html_blocks_to_layout(
                     LayoutFamily::ImageBlock(node),
                     align.or(inherited),
                     0..0,
-                    true,
                 ));
             }
             HtmlBlock::Divider => out.push(LayoutBlock::empty(
@@ -79,17 +71,11 @@ pub(super) fn html_blocks_to_layout(
                 LayoutFamily::ThematicBreak,
                 inherited,
                 0..0,
-                true,
             )),
             HtmlBlock::Break => {
                 // 独占 `<br>` 保留段落语义，按硬换行块处理。
-                let mut laid = LayoutBlock::empty(
-                    PlacePath::Text,
-                    LayoutFamily::Paragraph,
-                    inherited,
-                    0..0,
-                    true,
-                );
+                let mut laid =
+                    LayoutBlock::empty(PlacePath::Text, LayoutFamily::Paragraph, inherited, 0..0);
                 laid.inlines = vec![SourcedInline::new(
                     InlineNode::Break { hard: true },
                     InlineSource::Synthetic,
@@ -101,7 +87,6 @@ pub(super) fn html_blocks_to_layout(
                 LayoutFamily::Table(html_table_to_layout(&table)),
                 inherited,
                 0..0,
-                true,
             )),
         }
     }

@@ -1,93 +1,17 @@
 //! Phase-13 M3：空段落编辑态锚点行与代码块单行快路径布局/查询回归。
 
 use aimio_markdown::document::{DocPos, PlacePath, RichEditor, import};
-use aimio_markdown::ports::{
-    DiagramAsset, ImageAsset, ImageRequest, Localizer, MathAsset, MediaProvider, TextEngine,
-};
 use aimio_markdown::query;
-use aimio_markdown::scene::{Color, FontMetrics, FontSpec, Point};
-use aimio_markdown::typeset::{
-    DisplayOptions, Item, LaidDoc, LayoutCache, LayoutEnv, RenderStyle, UiState,
-};
+use aimio_markdown::scene::Point;
+use aimio_markdown::typeset::{Item, LaidDoc, UiState};
 
-struct MockText;
+mod common;
 
-impl TextEngine for MockText {
-    fn measure(&self, text: &str, font: &FontSpec) -> f32 {
-        font.size * 0.6 * text.chars().count() as f32
-    }
+use common::MockText;
 
-    fn metrics(&self, font: &FontSpec) -> FontMetrics {
-        FontMetrics {
-            ascent: font.size * 0.8,
-            descent: font.size * 0.2,
-            line_gap: 0.0,
-            x_height: font.size * 0.5,
-            cap_height: font.size * 0.7,
-            cell: font.size * 0.6,
-        }
-    }
-}
-
-struct MockMedia;
-
-impl MediaProvider for MockMedia {
-    fn load_image(&self, _request: &ImageRequest<'_>) -> Option<ImageAsset> {
-        None
-    }
-
-    fn image_error(&self, _request: &ImageRequest<'_>) -> Option<String> {
-        None
-    }
-
-    fn layout_math(
-        &self,
-        _source: &str,
-        _display: bool,
-        _size: f32,
-        _color: Color,
-    ) -> Option<MathAsset> {
-        None
-    }
-
-    fn layout_mermaid(
-        &self,
-        _source: &str,
-        _width: f32,
-        _background: Color,
-        _dark: bool,
-    ) -> Result<DiagramAsset, String> {
-        Err("no diagram".to_owned())
-    }
-}
-
-struct KeyLocalizer;
-
-impl Localizer for KeyLocalizer {
-    fn text(&self, key: &str) -> String {
-        format!("[{key}]")
-    }
-}
-
+/// 本文件口径：700px 宽阅读列（转发共享桩）。
 fn lay(doc: &aimio_markdown::document::RichDoc, editing: bool, ui: &UiState) -> LaidDoc {
-    let style = RenderStyle::new(false, 16, 1.625, Color::hex(0x1f2329));
-    let text = MockText;
-    let media = MockMedia;
-    let localizer = KeyLocalizer;
-    let env = LayoutEnv {
-        style: &style,
-        text: &text,
-        media: &media,
-        localizer: &localizer,
-        width: 700.0,
-        options: DisplayOptions {
-            editing,
-            ..Default::default()
-        },
-        base_path: None,
-        scale_factor: 1.0,
-    };
-    LayoutCache::default().layout(doc, &env, None, ui)
+    common::lay(doc, 700.0, editing, ui)
 }
 
 #[test]

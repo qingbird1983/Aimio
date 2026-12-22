@@ -7,36 +7,16 @@ use std::rc::Rc;
 use aimio_markdown::document::{BlockKind, DocPos, DocSelection, PlacePath, import};
 use aimio_markdown::ports::{
     DiagramAsset, ImageAsset, ImageRequest, Localizer, MathAsset, MediaHandle, MediaProvider,
-    TextEngine,
 };
 use aimio_markdown::query;
-use aimio_markdown::scene::{
-    A11yRole, Color, DrawOp, FontMetrics, FontSpec, HitPayload, Point, Scene,
-};
+use aimio_markdown::scene::{A11yRole, Color, DrawOp, HitPayload, Point, Scene};
 use aimio_markdown::typeset::{DisplayOptions, LayoutCache, LayoutEnv, RenderStyle, UiState};
 
-/// 固定宽度测量：ASCII 0.6em、非 ASCII 1.2em。
-struct MockText;
+mod common;
 
-impl TextEngine for MockText {
-    fn measure(&self, text: &str, font: &FontSpec) -> f32 {
-        let unit = font.size * 0.6;
-        text.chars()
-            .map(|ch| if ch.is_ascii() { unit } else { unit * 2.0 })
-            .sum()
-    }
-
-    fn metrics(&self, font: &FontSpec) -> FontMetrics {
-        FontMetrics {
-            ascent: font.size * 0.8,
-            descent: font.size * 0.2,
-            line_gap: 0.0,
-            x_height: font.size * 0.5,
-            cap_height: font.size * 0.7,
-            cell: font.size * 0.6,
-        }
-    }
-}
+// 固定宽度测量（ASCII 0.6em、非 ASCII 1.2em）来自共享桩；本文件的
+// MockMedia（marker 常量）与带参数的扩展 Localizer 仍为本地口径。
+use common::MockTextWide as MockText;
 
 const IMAGE_MARKER: u32 = 11;
 const MATH_MARKER: u32 = 22;

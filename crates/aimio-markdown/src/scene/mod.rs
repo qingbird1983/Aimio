@@ -293,7 +293,6 @@ pub struct ImageOp {
     pub rect: Rect,
     pub asset: AssetId,
     pub radius: f32,
-    pub clip: Option<Rect>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

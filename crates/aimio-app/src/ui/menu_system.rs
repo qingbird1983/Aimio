@@ -363,6 +363,18 @@ fn render_open<'c, T>(
 
     if ui.input().keys.contains(&Key::Escape) {
         ui.take_key(Key::Escape);
+        // Windows 菜单惯例（审计 28·18）：子菜单展开时 Esc 先收子菜单，再按才关整个菜单。
+        if menus
+            .open
+            .as_ref()
+            .is_some_and(|open| open.submenu.is_some())
+        {
+            if let Some(open) = menus.open.as_mut() {
+                open.submenu = None;
+            }
+            ui.request_repaint();
+            return None;
+        }
         close_menu(ui, menus);
         return None;
     }

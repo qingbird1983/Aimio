@@ -18,6 +18,10 @@ use aimio_translate::{
 use crate::gallery::data::Card;
 use crate::workspace::document::{self, Document};
 
+/// 启动组装（`App::new`）拆在独立文件守 600 行（审计 28·13）。
+#[path = "app_init.rs"]
+mod init;
+
 /// 侧栏可见所需的最小主区宽(原版 WINDOW_MIN_WIDTH = 480)。
 const SIDEBAR_MIN_MAIN: f32 = 480.;
 
@@ -250,6 +254,8 @@ pub(crate) struct App {
     pub(crate) gallery_rows: GalleryCache<aimio_gallery::ListRow>,
     /// 宫格滚动偏移(上一帧读取,用于只声明可见行)。
     pub(crate) gallery_scroll: f32,
+    /// 目录访问记录待落盘时刻（审计 28·4：导航只改内存，帧首防抖落盘）。
+    pub(crate) gallery_access_dirty_at: Option<std::time::Instant>,
     /// 宫格槽位布局过渡状态(W3:无限画布式槽位模型;切目录自动重置)。
     pub(crate) gallery_layout: crate::gallery::layout::State,
     /// 工作区扫描代次:每次扫描落地 +1(卡片/缩略失效键)。
@@ -327,166 +333,6 @@ pub(crate) struct App {
 }
 
 impl App {
-    /// 启动组装:boot.rs 构建完配置与引擎后调用;窗口打开后首帧前触发一次启动恢复。
-    pub(crate) fn new(
-        startup_path: Option<PathBuf>,
-        mock: bool,
-        config: Config,
-        config_file: Option<PathBuf>,
-        config_error: Option<document::ConfigFailure>,
-        provider: Option<Arc<dyn TranslationProvider>>,
-    ) -> Self {
-        let locale = crate::i18n::apply(config.language);
-        let side_by_side =
-            config.default_translation == aimio_config::DefaultTranslation::SideBySide;
-        let workspaces: Vec<PathBuf> = config
-            .workspaces
-            .iter()
-            .map(std::path::PathBuf::from)
-            .collect();
-        let active_workspace = workspaces.first().cloned();
-        let dirty = false;
-        let loaded_mtime = None;
-        let layout = config.default_layout.into();
-        let sidebar_width = config.sidebar_width as f32;
-        Self {
-            startup_path,
-            startup_done: false,
-            offscreen_translation: None,
-            offscreen_unlock: false,
-            debug_translate: false,
-            mock,
-            config,
-            config_file,
-            config_error,
-            locale,
-            provider,
-            engine_fingerprint: None,
-            document: Document::None,
-            document_path: None,
-            editor: String::new(),
-            saved_text: String::new(),
-            dirty,
-            loaded_mtime,
-            unsaved: None,
-            dialogs: Default::default(),
-            menu: Default::default(),
-            prompt: None,
-            main_view: MainView::default(),
-            active_section: crate::workspace::section::SectionId::Home,
-            library_overview: false,
-            library_expanded: false,
-            settings_return: MainView::Document,
-            gallery_stack: Vec::new(),
-            gallery_scroll_reset: false,
-            gallery_thumbs: Default::default(),
-            gallery_cards: None,
-            gallery_rows: None,
-            gallery_scroll: 0.,
-            gallery_layout: Default::default(),
-            scan_epoch: 0,
-            transition: crate::gallery::transition::State::default(),
-            gallery_memory: crate::gallery::memory::State::default(),
-            settings_section: crate::settings::Section::default(),
-            settings_add_open: false,
-            settings_add_filter: String::new(),
-            shortcut_capture: None,
-            shortcut_query: String::new(),
-            catalog: aimio_translate::Catalog::default(),
-            catalog_loaded: false,
-            catalog_loading: false,
-            catalog_error: None,
-            probe_rx: None,
-            catalog_rx: None,
-            proxy_ui: Default::default(),
-            find: crate::editor::find_replace::FindState::default(),
-            editor_response: None,
-            source_editor: crate::editor::model::EditorState::default(),
-            source: String::new(),
-            source_counts: (0, 0),
-            source_doc: None,
-            source_rich: None,
-            base_reading: Default::default(),
-            footnote_index: std::rc::Rc::new(crate::preview::footnote::FootnoteIndex::default()),
-            translation_rows: Vec::new(),
-            translation_side_by_side: side_by_side,
-            image_base: PathBuf::new(),
-            source_dirty_at: None,
-            editor_mutated: false,
-            debounce_rev_seen: 0,
-            units: Vec::new(),
-            block_ranges: Vec::new(),
-            outline: Vec::new(),
-            outline_blocks: Vec::new(),
-            outline_titles: Vec::new(),
-            outline_titles_dirty: false,
-            outline_open: false,
-            outline_active: None,
-            outline_target: None,
-            pending_anchor: None,
-            outline_tops: Vec::new(),
-            units_ready: true,
-            units_generation: 0,
-            parse_rx: None,
-            parse_pending: false,
-            selection_rx: None,
-            cache: TranslationCache::new(),
-            cache_file: None,
-            translation_on: false,
-            running: false,
-            progress: None,
-            streamed: Arc::new(AtomicUsize::new(0)),
-            failures: Vec::new(),
-            cancel: CancelToken::new(),
-            commit_queue: OrderedCommitter::new(),
-            stream_units: BTreeMap::new(),
-            stream_drawn: 0,
-            translate_rx: None,
-            visible_blocks: None,
-            pumped_window: None,
-            last_export: None,
-            last_cache_save: None,
-            export_overwrite: None,
-            settings_edit: None,
-            clear_cache_confirm: false,
-            layout,
-            page_locked: true,
-            rich_editor: Default::default(),
-            split_pane: 620.,
-            workspaces,
-            active_workspace,
-            scanned: Vec::new(),
-            visibility: Default::default(),
-            expanded: BTreeSet::new(),
-            sidebar_selected: None,
-            sidebar_open: true,
-            sidebar_width,
-            sidebar_auto_hidden: false,
-            scan_generation: 0,
-            scan_rx: None,
-            scan_pending: false,
-            sidebar_width_changed_at: None,
-            reading_changed_at: None,
-            sidebar_dragging: false,
-            message: None,
-            preview_scroll: 0.,
-            preview_scroll_reset: false,
-            translation_scroll: 0.,
-            translate_base: Default::default(),
-            reading_style_key: None,
-            gifs: crate::preview::md_image::gif::GifPlayer::default(),
-            remote_images: crate::preview::md_image::remote::RemoteImages::default(),
-            lightbox: crate::preview::lightbox::Lightbox::default(),
-            trail_cache: None,
-            jump_row: None,
-            scroll_jump: None,
-            reading_scroll_response: None,
-            outline_reveal: false,
-            scroll_sync_anchor: crate::workspace::scroll_sync::ScrollSyncAnchor::default(),
-        }
-    }
-
-    /// 当前配置推导的阅读区排版规格（原文 / 译文 / 分栏共用）。
     /// 侧栏是否可见:用户开着、没被窄窗收起、且窗口宽够放下侧栏 + 最小主区。
     /// (原版 `sidebar_visible`:need = rail_width + WINDOW_MIN_WIDTH)
     pub(crate) fn sidebar_visible(&self, window_width: f32) -> bool {
@@ -534,6 +380,8 @@ impl cpui::App for App {
         crate::workspace::sidebar::poll_scan(self);
         // 宫格缩略图按当前目录按需加载（Q-158；审计 20·5 校验已移后台线程）。
         crate::gallery::rebuild::poll_rebuild(self, ui);
+        // 目录访问记录的防抖落盘（审计 28·4）。
+        crate::gallery::poll_access_save(self);
         // 离开宫格后的空闲工作集回收（Q-166）。
         crate::gallery::memory::poll(self, ui);
         // 设置页后台探测结果(测试连接 / 拉取模型 / 目录更新)。

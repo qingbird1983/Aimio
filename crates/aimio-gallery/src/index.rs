@@ -1,5 +1,6 @@
 //! 宫格数据层纯逻辑：卡片模型、扫描树查找、目录条目装配、文件夹卡前纸。
 
+use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 
 use aimio_i18n::t;
@@ -49,27 +50,32 @@ impl From<&Entry> for GalleryEntry {
 }
 
 /// 构造条目并按当前排序计算目录前纸/层数（只读直接子项，不递归）。
+///
+/// 前纸 = 单遍扫出当前排序下最小的直接 `.md`：不再克隆全部子项做全排序
+/// （审计 28·8——排序语义只需要最小元素，千子项目录省下整份克隆与 O(n log n) 比较）。
 fn entry_with_front(entry: &Entry, sort: SortSpec, recent: RecentLookup<'_>) -> GalleryEntry {
     let mut item = GalleryEntry::base(entry, recent);
     if matches!(entry.kind, Kind::Directory) {
-        let mut children: Vec<GalleryEntry> = entry
-            .children
-            .iter()
-            .map(|child| GalleryEntry::base(child, recent))
-            .collect();
-        sort_entries(&mut children, sort);
-        item.front = children
-            .iter()
-            .find(|child| matches!(child.kind, Kind::File))
-            .map(|child| FolderDoc {
-                path: child.path.clone(),
-                title: markdown_stem(&child.name).to_owned(),
+        let mut best: Option<GalleryEntry> = None;
+        let mut layers: usize = 0;
+        for child in &entry.children {
+            let candidate = GalleryEntry::base(child, recent);
+            if !matches!(candidate.kind, Kind::File) {
+                continue;
+            }
+            layers += 1;
+            let better = best.as_ref().is_none_or(|current| {
+                crate::sort::compare_two(&candidate, current, sort) == Ordering::Less
             });
-        item.layers = children
-            .iter()
-            .filter(|child| matches!(child.kind, Kind::File))
-            .count()
-            .min(3) as u8;
+            if better {
+                best = Some(candidate);
+            }
+        }
+        item.front = best.map(|child| FolderDoc {
+            path: child.path.clone(),
+            title: markdown_stem(&child.name).to_owned(),
+        });
+        item.layers = layers.min(3) as u8;
     }
     item
 }

@@ -61,6 +61,12 @@ pub(crate) fn sort_entries(entries: &mut [GalleryEntry], sort: SortSpec) {
     }
 }
 
+/// 两两比较（与 [`sort_entries`] 同一规则）：目录前纸的单遍最小值扫描用。
+pub(crate) fn compare_two(a: &GalleryEntry, b: &GalleryEntry, sort: SortSpec) -> Ordering {
+    let (ka, kb) = (a.name.to_lowercase(), b.name.to_lowercase());
+    compare(a, &ka, b, &kb, sort)
+}
+
 fn compare(a: &GalleryEntry, ka: &str, b: &GalleryEntry, kb: &str, sort: SortSpec) -> Ordering {
     if sort.folders_first {
         let dirs = is_dir(b).cmp(&is_dir(a));

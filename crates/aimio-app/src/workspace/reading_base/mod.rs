@@ -19,6 +19,8 @@ use crate::preview::md_image::gif::GifPlayer;
 
 mod action;
 pub(crate) use action::{LinkClick, OutlineMap, click_link};
+mod shell;
+pub(crate) use shell::{advance_jump, maybe_start_jump, reading_scroll_shell};
 
 pub(crate) const COPY_FEEDBACK: Duration = Duration::from_millis(1500);
 

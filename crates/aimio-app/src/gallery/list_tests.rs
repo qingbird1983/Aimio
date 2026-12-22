@@ -230,3 +230,35 @@ fn clicking_a_list_row_registers_and_starts_the_page_transition() {
     );
     std::fs::remove_dir_all(&root).ok();
 }
+
+#[test]
+fn entering_an_empty_directory_resets_scroll_despite_consumed_reset_flag() {
+    // 审计 28·6：reset 标志在空态判断前被消耗，滚动值此前不归零——残留偏移会让
+    // 之后出现的行的窗口化算出空区间（首帧空白）。空目录在显示过滤下仅作当前
+    // 目录可见，故用 crate 内测试直接走 `gallery::open` 导航路径。
+    let root = temp_root("empty-nav");
+    for index in 0..24 {
+        std::fs::write(root.join(format!("doc-{index:02}.md")), "# doc\n").expect("write");
+    }
+    let empty = root.join("zz-empty");
+    std::fs::create_dir_all(&empty).expect("empty dir");
+    let mut harness = Harness::with(
+        Setup::new()
+            .size(900, 700)
+            .fonts(crate::preview::fonts::document_fonts()),
+        crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+    );
+    harness.settle();
+    harness.app.config.gallery.view = GalleryView::List;
+    harness.settle();
+
+    // 模拟从上一目录带来的滚动残留，再走真实导航进入空目录。
+    harness.app.gallery_scroll = 5000.;
+    crate::gallery::open(&mut harness.app, empty);
+    harness.settle();
+    assert_eq!(
+        harness.app.gallery_scroll, 0.,
+        "entering an empty directory must reset the scroll offset (audit 28.6)"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}

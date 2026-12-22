@@ -349,7 +349,6 @@ pub struct Span {
     pub link: Option<String>,
     pub hidden: bool,
     pub shift: f32,
-    pub own_baseline: f32,
     pub x_height: f32,
     /// 原子对象宽度（行内公式）：折行/命中按该宽度占位，不 measure 文本。
     pub atom_w: Option<f32>,

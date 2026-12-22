@@ -15,34 +15,6 @@ pub fn column_weights(max_chars: &[usize]) -> Vec<f32> {
         .collect()
 }
 
-/// 列宽：≤ `max_auto_columns` 列按内容权重铺满可用宽（扣除列竖线）；更多列每列最小
-/// `min_col_width` 并进入横向滚动。返回（每列宽，是否需要横向滚动）。
-pub fn layout_widths(
-    max_chars: &[usize],
-    available: f32,
-    max_auto_columns: usize,
-    min_col_width: f32,
-    border: f32,
-) -> (Vec<f32>, bool) {
-    let columns = max_chars.len();
-    if columns == 0 {
-        return (Vec::new(), false);
-    }
-    if columns <= max_auto_columns {
-        let weights = column_weights(max_chars);
-        let sum: f32 = weights.iter().sum();
-        let dividers = border * columns.saturating_sub(1) as f32;
-        let inner = (available - dividers).max(1.0);
-        let widths = weights
-            .into_iter()
-            .map(|weight| inner * weight / sum.max(0.001))
-            .collect();
-        (widths, false)
-    } else {
-        (vec![min_col_width; columns], true)
-    }
-}
-
 /// 表格总宽 = 列宽之和 + 列竖线宽。
 pub fn total_width(widths: &[f32], border: f32) -> f32 {
     let dividers = border * widths.len().saturating_sub(1) as f32;

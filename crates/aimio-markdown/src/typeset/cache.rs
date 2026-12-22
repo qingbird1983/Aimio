@@ -202,8 +202,7 @@ impl LayoutCache {
             };
             let mut group: Option<LayoutGroup> = None;
             if estimate_cached.is_none() {
-                let normalized =
-                    normalize_group(block, index, &meta, inherited, env.style.colors.is_dark);
+                let normalized = normalize_group(block, &meta, inherited, env.style.colors.is_dark);
                 let only_definitions = !normalized.blocks.is_empty()
                     && normalized
                         .blocks
@@ -255,7 +254,7 @@ impl LayoutCache {
                 } else {
                     self.last_misses += 1;
                     let normalized = group.take().unwrap_or_else(|| {
-                        normalize_group(block, index, &meta, inherited, env.style.colors.is_dark)
+                        normalize_group(block, &meta, inherited, env.style.colors.is_dark)
                     });
                     let laid = Rc::new(layout_group_top(&ctx, &normalized, block_env));
                     self.entries.insert(

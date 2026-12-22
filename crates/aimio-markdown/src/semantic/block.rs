@@ -34,9 +34,9 @@ pub fn normalize(doc: &RichDoc, meta: &DocMeta) -> SemanticDoc {
 pub fn normalize_layout(doc: &RichDoc, meta: &DocMeta, dark: bool) -> Vec<LayoutGroup> {
     let mut stack = Vec::new();
     let mut groups = Vec::with_capacity(doc.blocks.len());
-    for (index, block) in doc.blocks.iter().enumerate() {
+    for block in doc.blocks.iter() {
         let inherited = step_align(block, &mut stack);
-        groups.push(normalize_group(block, index, meta, inherited, dark));
+        groups.push(normalize_group(block, meta, inherited, dark));
     }
     groups
 }
@@ -53,7 +53,6 @@ pub fn step_align(block: &DocBlock, stack: &mut Vec<(String, Option<Align>)>) ->
 /// 单个顶层块的布局投影（L3 缓存未命中时调用）。
 pub fn normalize_group(
     block: &DocBlock,
-    index: usize,
     meta: &DocMeta,
     inherited: Option<Align>,
     dark: bool,
@@ -64,7 +63,6 @@ pub fn normalize_group(
     normalize_block_layout(block, meta, inherited, dark, chain, &mut blocks);
     LayoutGroup {
         id: block.id,
-        source_index: index,
         from_html,
         blocks,
     }
@@ -116,9 +114,7 @@ fn normalize_block_layout(
     match &block.kind {
         BlockKind::Paragraph => {
             let inlines = normalize_inlines_sourced(&block.text, &ctx);
-            out.extend(paragraph_blocks(
-                inlines, inherited, text_path, source, false,
-            ));
+            out.extend(paragraph_blocks(inlines, inherited, text_path, source));
         }
         BlockKind::Heading { level } => {
             let mut laid = LayoutBlock::empty(
@@ -126,7 +122,6 @@ fn normalize_block_layout(
                 LayoutFamily::Heading { level: *level },
                 inherited,
                 source,
-                false,
             );
             laid.inlines = normalize_inlines_sourced(&block.text, &ctx);
             out.push(laid);
@@ -140,7 +135,7 @@ fn normalize_block_layout(
                 }
                 None => LayoutFamily::Blockquote,
             };
-            let mut laid = LayoutBlock::empty(text_path, family, inherited, source, false);
+            let mut laid = LayoutBlock::empty(text_path, family, inherited, source);
             laid.children = normalize_children(&block.children, meta, inherited, dark, chain);
             out.push(laid);
         }
@@ -153,7 +148,6 @@ fn normalize_block_layout(
                 },
                 inherited,
                 source,
-                false,
             );
             laid.children = normalize_children(&block.children, meta, inherited, dark, chain);
             out.push(laid);
@@ -164,7 +158,6 @@ fn normalize_block_layout(
                 LayoutFamily::ListItem { checked: *checked },
                 inherited,
                 source,
-                false,
             );
             laid.children = normalize_children(&block.children, meta, inherited, dark, chain);
             out.push(laid);
@@ -181,9 +174,7 @@ fn normalize_block_layout(
                     source: source_text,
                 },
             };
-            out.push(LayoutBlock::empty(
-                text_path, family, inherited, source, false,
-            ));
+            out.push(LayoutBlock::empty(text_path, family, inherited, source));
         }
         BlockKind::Table {
             align,
@@ -196,7 +187,6 @@ fn normalize_block_layout(
                 LayoutFamily::Table(table),
                 inherited,
                 source,
-                false,
             ));
         }
         BlockKind::MathBlock { tex } => {
@@ -205,14 +195,13 @@ fn normalize_block_layout(
                 LayoutFamily::MathBlock { tex: tex.clone() },
                 inherited,
                 source,
-                false,
             ));
         }
         BlockKind::Image {
             source: image_source,
         } => {
             let family = image_block_family(image_source, meta);
-            let mut laid = LayoutBlock::empty(text_path, family, inherited, source, false);
+            let mut laid = LayoutBlock::empty(text_path, family, inherited, source);
             laid.edit_source = Some(image_source.clone());
             out.push(laid);
         }
@@ -232,7 +221,6 @@ fn normalize_block_layout(
                 LayoutFamily::ThematicBreak,
                 inherited,
                 source,
-                false,
             ));
         }
         BlockKind::FootnoteDefinition { identifier, label } => {
@@ -245,7 +233,6 @@ fn normalize_block_layout(
                 },
                 inherited,
                 source,
-                false,
             );
             laid.children = normalize_children(&block.children, meta, inherited, dark, chain);
             out.push(laid);
@@ -256,7 +243,6 @@ fn normalize_block_layout(
                 LayoutFamily::Frontmatter { raw: raw.clone() },
                 inherited,
                 source,
-                false,
             ));
         }
         BlockKind::Definition { raw } => {
@@ -265,7 +251,6 @@ fn normalize_block_layout(
                 LayoutFamily::Definition { raw: raw.clone() },
                 inherited,
                 source,
-                false,
             ));
         }
         BlockKind::Raw { raw } => {
@@ -274,7 +259,6 @@ fn normalize_block_layout(
                 LayoutFamily::RawFallback { raw: raw.clone() },
                 inherited,
                 source,
-                false,
             ));
         }
     }
@@ -285,7 +269,6 @@ pub(super) fn paragraph_blocks(
     align: Option<Align>,
     path: PlacePath,
     source: std::ops::Range<usize>,
-    synthetic: bool,
 ) -> Vec<LayoutBlock> {
     while inlines
         .first()
@@ -297,9 +280,7 @@ pub(super) fn paragraph_blocks(
         inlines.pop();
     }
     if inlines.is_empty() {
-        let mut laid =
-            LayoutBlock::empty(path, LayoutFamily::EmptyParagraph, align, source, synthetic);
-        laid.synthetic = synthetic;
+        let laid = LayoutBlock::empty(path, LayoutFamily::EmptyParagraph, align, source);
         return vec![laid];
     }
     if inlines.len() == 1 && matches!(inlines[0].node, InlineNode::Image(_)) {
@@ -311,18 +292,12 @@ pub(super) fn paragraph_blocks(
             unreachable!();
         };
         image.presentation = ImagePresentation::Block;
-        let mut laid = LayoutBlock::empty(
-            path,
-            LayoutFamily::ImageBlock(image),
-            align,
-            source,
-            synthetic,
-        );
+        let mut laid = LayoutBlock::empty(path, LayoutFamily::ImageBlock(image), align, source);
         laid.object_anchor = anchor;
         return vec![laid];
     }
     derive_badge_chains(&mut inlines);
-    let mut laid = LayoutBlock::empty(path, LayoutFamily::Paragraph, align, source, synthetic);
+    let mut laid = LayoutBlock::empty(path, LayoutFamily::Paragraph, align, source);
     laid.inlines = inlines;
     vec![laid]
 }

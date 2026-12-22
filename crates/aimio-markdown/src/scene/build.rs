@@ -316,7 +316,6 @@ pub fn build(
                             rect: abs,
                             asset,
                             radius: *radius,
-                            clip: None,
                         }));
                     }
                     let a11y = scene.a11y.len();

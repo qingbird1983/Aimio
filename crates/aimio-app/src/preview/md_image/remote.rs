@@ -3,7 +3,6 @@
 //!
 //! 网络只在 `aimio-update`；本模块只调度缓存读取与解码消费（绘制由基座 `Scene` 统一完成）。
 
-use aimio_i18n::t;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -43,7 +42,8 @@ struct OversizedEntry {
 enum Entry {
     Pending(Receiver<Result<PathBuf, String>>),
     Ready(ReadyEntry),
-    Failed(#[allow(dead_code)] String),
+    /// 下载/解码失败（原因不进状态：仅判定口径需要成败，明细留在构造点日志可查）。
+    Failed,
 }
 
 /// 远程图片会话状态（App 字段，由阅读覆盖层传给远程加载状态机）。
@@ -211,7 +211,7 @@ pub(crate) fn poll(
     match remote.entries.get(url) {
         Some(Entry::Ready(ready)) => RemoteState::Ready(ready.content.clone()),
         Some(Entry::Pending(_)) => RemoteState::Pending,
-        Some(Entry::Failed(_)) => RemoteState::Failed,
+        Some(Entry::Failed) => RemoteState::Failed,
         None => RemoteState::Pending,
     }
 }
@@ -238,10 +238,7 @@ fn sync(remote: &mut RemoteImages, ui: &mut Ui<'_>, url: &str, max_px: u32, stil
     }
     if !remote.entries.contains_key(url) {
         let Some(cache_root) = remote.cache_root.clone() else {
-            remote.entries.insert(
-                url.to_owned(),
-                Entry::Failed("cache dir unavailable".into()),
-            );
+            remote.entries.insert(url.to_owned(), Entry::Failed);
             return;
         };
         if let Some(bytes) = aimio_update::read_cached_remote_image(&cache_root, url) {
@@ -249,7 +246,7 @@ fn sync(remote: &mut RemoteImages, ui: &mut Ui<'_>, url: &str, max_px: u32, stil
                 .map(DecodedImage::into_content)
             {
                 Ok(content) => remote.insert_ready(url, content, max_px),
-                Err(error) => {
+                Err(_) => {
                     // 缓存命中只验大小不验内容（审计 18·8）：解码失败说明文件损坏
                     // （杀软隔离恢复 / 断电残片）——删掉它，下次渲染自然重新下载，
                     // 否则该图在每个后续会话都命中坏缓存、永久失败。
@@ -257,17 +254,12 @@ fn sync(remote: &mut RemoteImages, ui: &mut Ui<'_>, url: &str, max_px: u32, stil
                         &cache_root,
                         url,
                     ));
-                    remote
-                        .entries
-                        .insert(url.to_owned(), Entry::Failed(error.message()));
+                    remote.entries.insert(url.to_owned(), Entry::Failed);
                 }
             }
         } else if still {
             // 缩略静态渲染：只用已缓存图，未命中给占位，不起线程不联网。
-            remote.entries.insert(
-                url.to_owned(),
-                Entry::Failed(t!("preview-image-offline").to_string()),
-            );
+            remote.entries.insert(url.to_owned(), Entry::Failed);
         } else if remote.admit_download() {
             let (tx, rx) = mpsc::channel();
             let waker = ui.waker();
@@ -309,8 +301,8 @@ fn sync(remote: &mut RemoteImages, ui: &mut Ui<'_>, url: &str, max_px: u32, stil
     };
     match update {
         Some(Ok(content)) => remote.insert_ready(url, content, max_px),
-        Some(Err(reason)) => {
-            remote.entries.insert(url.to_owned(), Entry::Failed(reason));
+        Some(Err(_)) => {
+            remote.entries.insert(url.to_owned(), Entry::Failed);
         }
         None => {}
     }

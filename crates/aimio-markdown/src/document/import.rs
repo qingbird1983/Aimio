@@ -5,6 +5,7 @@
 
 use crate::parse::{Align as MdAlign, Document, Node, NodeKind, ParseError};
 
+use crate::document::callout::parse_head;
 use crate::document::model::*;
 
 /// 解析 Markdown 原文并导入富文档。
@@ -519,15 +520,8 @@ fn callout_head(raw: &str) -> Option<(CalloutHead, String)> {
         }
     };
     let trimmed = first.trim_start();
-    let rest = trimmed.strip_prefix("[!")?;
-    let (kind_raw, _after) = rest.split_once(']')?;
-    let kind = kind_raw.trim().to_ascii_lowercase();
-    if !matches!(
-        kind.as_str(),
-        "note" | "tip" | "important" | "warning" | "caution"
-    ) {
-        return None;
-    }
+    // 头行类型识别与 document/callout.rs parse_head 同口径（此处只判合法性，标题不用）。
+    parse_head(trimmed)?;
     let body_lines: Vec<&str> = lines.collect();
     let start = body_lines
         .iter()

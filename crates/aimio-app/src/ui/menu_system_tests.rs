@@ -136,3 +136,97 @@ fn escape_and_outside_click_close_and_context_menu_works() {
     harness.settle();
     assert_eq!(harness.app.last, Some("remove"));
 }
+
+/// 带子菜单的最小菜单（子菜单键盘/指针协议回归；不影响上方 MenuApp 的菜单内容）。
+struct SubmenuApp {
+    menus: MenuSystem,
+    last: Option<&'static str>,
+}
+
+impl SubmenuApp {
+    fn new() -> Self {
+        Self {
+            menus: MenuSystem::default(),
+            last: None,
+        }
+    }
+}
+
+impl App for SubmenuApp {
+    fn ui(&mut self, ui: &mut Ui<'_>) {
+        self.menus.begin_frame();
+        let trigger = crate::ui::buttons::toolbar_button(ui, IconName::More, "More", true);
+        let chosen =
+            crate::ui::menu_system::dropdown(ui, &mut self.menus, &trigger, Align::Start, |m| {
+                m.item(Item::new("Plain"), "plain");
+                m.submenu("Folder", |m| {
+                    m.item(Item::new("Inner"), "inner");
+                });
+            });
+        if let Some(value) = chosen {
+            self.last = Some(value);
+        }
+        self.menus.end_frame();
+    }
+}
+
+#[test]
+fn submenu_parent_reaches_keyboard_and_esc_collapses_submenu_first() {
+    let mut harness = Harness::with(Setup::new().size(420, 320), SubmenuApp::new());
+    harness.settle();
+    harness.click(TestRole::Button, "More");
+    harness.settle();
+    harness.get(TestRole::MenuItem, "Folder");
+
+    // 键盘展开（审计 28·7）：Down 到父行，按 Enter 展开子菜单。
+    harness.key(Key::Down);
+    harness.settle();
+    harness.key(Key::Enter);
+    harness.settle();
+    harness.get(TestRole::MenuItem, "Inner");
+
+    // Esc 先收子菜单、菜单保持打开；再按 Esc 才关整个菜单（审计 28·18）。
+    harness.key(Key::Escape);
+    harness.settle();
+    assert!(
+        harness.find(TestRole::MenuItem, "Inner").is_none(),
+        "first Esc must collapse the submenu"
+    );
+    assert!(
+        harness.find(TestRole::MenuItem, "Folder").is_some(),
+        "the menu itself stays open while the submenu collapses"
+    );
+    harness.key(Key::Escape);
+    harness.settle();
+    assert!(
+        harness.find(TestRole::MenuItem, "Folder").is_none(),
+        "second Esc closes the menu"
+    );
+}
+
+#[test]
+fn submenu_pointer_protocol_keeps_open_over_secondary_panel() {
+    let mut harness = Harness::with(Setup::new().size(420, 320), SubmenuApp::new());
+    harness.settle();
+    harness.click(TestRole::Button, "More");
+    harness.settle();
+
+    // 悬停父行展开；移入二级面板（主行不再 hover）时 prev_submenu 兜底保持展开；
+    // 悬停普通项收起（审计 28·12：此前整条指针协议零测试）。
+    harness.hover(TestRole::MenuItem, "Folder");
+    harness.settle();
+    harness.get(TestRole::MenuItem, "Inner");
+    let inner = harness.get(TestRole::MenuItem, "Inner").rect();
+    harness.move_to((inner.x + inner.w / 2., inner.y + inner.h / 2.));
+    harness.settle();
+    assert!(
+        harness.find(TestRole::MenuItem, "Inner").is_some(),
+        "moving into the secondary panel must keep the submenu open"
+    );
+    harness.hover(TestRole::MenuItem, "Plain");
+    harness.settle();
+    assert!(
+        harness.find(TestRole::MenuItem, "Inner").is_none(),
+        "hovering a plain item collapses the submenu"
+    );
+}

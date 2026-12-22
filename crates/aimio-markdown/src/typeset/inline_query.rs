@@ -235,32 +235,6 @@ pub fn hit_line(
     offset.clamp(line.range.start.min(text.len()), end)
 }
 
-/// `offset` 所在行以及该偏移相对行左缘的 x 坐标（不折出该行范围）。
-#[allow(dead_code)]
-pub(crate) fn line_metrics_for_offset(
-    engine: &dyn TextEngine,
-    layout: &InlineLayout,
-    offset: usize,
-) -> (usize, f32) {
-    let measure = |font: Font, s: &str| engine.width(font, s);
-    if layout.lines.is_empty() {
-        return (0, 0.0);
-    }
-    for (index, line) in layout.lines.iter().enumerate() {
-        if offset <= line.range.end || index + 1 == layout.lines.len() {
-            let clamped = offset.clamp(line.range.start, line.range.end);
-            let x = inline::measure_range(
-                &measure,
-                &layout.spans,
-                &layout.text,
-                line.range.start..clamped,
-            );
-            return (index, line.x + x);
-        }
-    }
-    (0, 0.0)
-}
-
 fn span_start(span: &Span) -> Option<DocPos> {
     match &span.model {
         ModelMap::Consecutive(start) | ModelMap::Anchor(start) => Some(start.clone()),

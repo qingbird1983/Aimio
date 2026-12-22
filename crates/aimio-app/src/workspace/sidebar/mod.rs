@@ -64,6 +64,18 @@ pub(crate) fn remove_workspace(app: &mut App, root: &PathBuf) {
     }
     app.gallery_stack.clear();
     // 栈清空:宫格卡片缓存全部不再可见,一并回收。
+    crate::gallery::data::invalidate_recent_cache(app);
+    // 每目录排序覆盖与访问记录按该工作区前缀清理（审计 28·3：键是 folder_key 归一
+    // 写法，无界堆积会让 config.json 膨胀、已移除工作区的目录结构永久残留）。
+    let root_key = aimio_config::folder_key(root);
+    app.config
+        .gallery
+        .folder_sorts
+        .retain(|key, _| !key.starts_with(&root_key));
+    app.config
+        .gallery
+        .folder_accessed
+        .retain(|key, _| !key.starts_with(&root_key));
     app.drop_cache_files(&docs);
     save_config(app);
 }

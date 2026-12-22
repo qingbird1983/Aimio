@@ -7,32 +7,16 @@ use aimio_markdown::document::{
     RichEditor, import, link_context,
 };
 use aimio_markdown::ports::{
-    DiagramAsset, ImageAsset, ImageRequest, Localizer, MathAsset, MediaHandle, MediaProvider,
-    TextEngine,
+    DiagramAsset, ImageAsset, ImageRequest, MathAsset, MediaHandle, MediaProvider,
 };
-use aimio_markdown::scene::{Color, FontMetrics, FontSpec, HitPayload, Scene};
+use aimio_markdown::scene::{Color, HitPayload, Scene};
 use aimio_markdown::typeset::{
     DisplayOptions, Item, LaidDoc, LayoutCache, LayoutEnv, RenderStyle, UiState,
 };
 
-struct MockText;
+mod common;
 
-impl TextEngine for MockText {
-    fn measure(&self, text: &str, font: &FontSpec) -> f32 {
-        font.size * 0.6 * text.chars().count() as f32
-    }
-
-    fn metrics(&self, font: &FontSpec) -> FontMetrics {
-        FontMetrics {
-            ascent: font.size * 0.8,
-            descent: font.size * 0.2,
-            line_gap: 0.0,
-            x_height: font.size * 0.5,
-            cap_height: font.size * 0.7,
-            cell: font.size * 0.6,
-        }
-    }
-}
+use common::MockText;
 
 struct MockMedia;
 
@@ -81,19 +65,11 @@ impl MediaProvider for MockMedia {
     }
 }
 
-struct KeyLocalizer;
-
-impl Localizer for KeyLocalizer {
-    fn text(&self, key: &str) -> String {
-        format!("[{key}]")
-    }
-}
-
 fn lay(doc: &aimio_markdown::document::RichDoc) -> LaidDoc {
     let style = RenderStyle::new(false, 16, 1.625, Color::hex(0x1f2329));
     let text = MockText;
     let media = MockMedia;
-    let localizer = KeyLocalizer;
+    let localizer = common::KeyLocalizer;
     let env = LayoutEnv {
         style: &style,
         text: &text,
@@ -111,8 +87,7 @@ fn lay(doc: &aimio_markdown::document::RichDoc) -> LaidDoc {
 }
 
 fn scene_of(laid: &LaidDoc) -> Scene {
-    let localizer = KeyLocalizer;
-    aimio_markdown::scene::build(laid, (0.0, 3000.0), &UiState::default(), &localizer)
+    common::scene_of(laid, &UiState::default())
 }
 
 fn positions(

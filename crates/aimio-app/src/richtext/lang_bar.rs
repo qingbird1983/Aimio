@@ -3,11 +3,11 @@
 
 use aimio_i18n::t;
 use aimio_richtext::BlockId;
-use cpui::{Key, Ui};
+use cpui::Ui;
 
 use crate::app::App;
 
-use super::command::{after_edit, toast_unsupported, with_editor};
+use super::bar::{finish_overlay_bar, overlay_input_bar};
 
 pub(crate) struct LangEdit {
     pub(crate) block: BlockId,
@@ -37,64 +37,28 @@ pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>) {
     let Some(mut edit) = app.rich_editor.lang_edit.take() else {
         return;
     };
-    let escape = ui.take_key(Key::Escape);
-    let theme = ui.theme();
-    let mut submit = false;
-    let mut cancel = escape;
     let take_focus = edit.focus;
     edit.focus = false;
     let label = t!("richtext-code-language-label");
-    let placeholder = t!("richtext-code-language-placeholder");
-    let apply_label = t!("richtext-link-apply");
-    let cancel_label = t!("workspace-cancel");
-    ui.flow()
-        .w_fill()
-        .items_center()
-        .gap(6)
-        .p(6)
-        .px(8)
-        .bg(theme.surface)
-        .children(|ui| {
-            ui.text(label).muted();
-            let mut input = ui
-                .text_input(&mut edit.value)
-                .placeholder(placeholder)
-                .aria_label(label)
-                .w(200);
-            if take_focus {
-                input = input.autofocus();
-            }
-            if input.submitted() {
-                submit = true;
-            }
-            if ui.button(apply_label).small().clicked() {
-                submit = true;
-            }
-            if ui.button(cancel_label).ghost().small().clicked() {
-                cancel = true;
-            }
-        });
-    if cancel {
-        if let Some(editor) = app.rich_editor.editor.as_mut() {
-            editor.clear_pending();
-        }
-        app.rich_editor.refocus = true;
+    let (submit, cancel) = overlay_input_bar(
+        ui,
+        &mut edit.value,
+        label,
+        t!("richtext-code-language-placeholder"),
+        t!("richtext-link-apply"),
+        t!("workspace-cancel"),
+        take_focus,
+        |_| {},
+    );
+    let block = edit.block;
+    let closed = finish_overlay_bar(app, submit, cancel, |editor| {
+        editor
+            .set_code_language(block, Some(edit.value.as_str()))
+            .is_ok()
+    });
+    if closed {
         return;
     }
-    if submit {
-        let block = edit.block;
-        let ok = with_editor(app, |editor| {
-            editor
-                .set_code_language(block, Some(edit.value.as_str()))
-                .is_ok()
-        });
-        if ok {
-            after_edit(app, true);
-            app.rich_editor.refocus = true;
-            return;
-        }
-        toast_unsupported(app);
-        edit.focus = true;
-    }
+    edit.focus = true;
     app.rich_editor.lang_edit = Some(edit);
 }

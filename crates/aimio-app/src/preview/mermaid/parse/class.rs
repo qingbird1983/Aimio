@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::{MAX_EDGES, MAX_NODES, MermaidError, label};
+use super::{MermaidError, check_limits, split_relation_head};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Class {
@@ -56,12 +56,7 @@ pub(super) fn class_diagram(lines: &[&str]) -> Result<ClassDiagram, MermaidError
     };
     for line in lines {
         b.line(line.trim());
-        if b.diagram.classes.len() > MAX_NODES {
-            return Err(MermaidError::TooManyNodes);
-        }
-        if b.diagram.relations.len() > MAX_EDGES {
-            return Err(MermaidError::TooManyEdges);
-        }
+        check_limits(b.diagram.classes.len(), b.diagram.relations.len())?;
     }
     Ok(b.diagram)
 }
@@ -159,15 +154,7 @@ impl Builder {
     }
 
     fn relation(&mut self, line: &str) -> Option<ClassRelation> {
-        let (head, label_text) = match line.split_once(':') {
-            Some((head, rest)) => (head.trim(), label(rest)),
-            None => (line.trim(), String::new()),
-        };
-        let tokens: Vec<&str> = head.split_whitespace().collect();
-        let op_index = tokens.iter().position(|token| is_operator(token))?;
-        if op_index == 0 || op_index + 1 >= tokens.len() {
-            return None;
-        }
+        let (tokens, op_index, label_text) = split_relation_head(line, is_operator)?;
         let left = parse_end(&tokens[..op_index], true)?;
         let right = parse_end(&tokens[op_index + 1..], false)?;
         let op = tokens[op_index];

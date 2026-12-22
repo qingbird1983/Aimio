@@ -251,3 +251,16 @@ selfcheck `+list` 后缀);`.ftl` 文案未审;所有发现未做运行复现,转
 
 - 2026-12-22:初稿(Phase-16 `50e12b0` 全部新增/改动深审 + 代码卫生 backlog 全仓重扫;18 条发现,
   Must 2 / Should 10 / Nice 6;发现清单供建 Q 行认领)。
+- 2026-12-22:Q-185 实施注记(同日全部认领并修复;不改本页发现正文,仅登记执行结果与勘误):
+  - 修复 16/18 条:发现 1~9、10(死状态纯删,净 -476 行)、11(重复提取,净 -238 行)、
+    12(随各条新增 4 个回归测试:打开→返回顺序更新、空目录归零、键盘子菜单激活、
+    子菜单指针协议)、14~18;发现 13 执行 app.rs 600 外移(`app_init.rs`,448 行)与
+    `sequence.rs` 拆分(535→182 行 + `sequence_parts.rs` 327 行)。
+  - **发现 13 勘误**:`query/caret.rs resolve_block` 实测 14 行、`richtext/input.rs apply_move`
+    实测 55 行(8 行滑窗把同文件相邻函数并入所致,非真长函数);真实 450+ 仅 3 个:
+    sequence(535,已拆)、`scene/build.rs build`(~500)、`typeset/blocks_table.rs layout_table`
+    (~460)——后两个登记代码卫生后续批次(与剩余 ~25 个 200+ 行函数同批,一个函数一提)。
+  - **发现 5 部分登记**:列表快照带滚动窗口(`SnapshotState.scroll_off`)已修;宫格快照
+    `render_grid` 是流式布局、无负偏移原语,滚动跳变登记代码卫生后续批次同修。
+  - 全部门禁复验全绿:fmt / clippy `-D warnings` / 全量测试 86 target 975 通过 0 失败 /
+    check-size 通过 / check-secrets 通过;新增测试见上文。
