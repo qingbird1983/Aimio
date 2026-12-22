@@ -2,105 +2,106 @@
 
 > 模板文件。每个会话末尾**重写**（不追加式累积），保持 ≤150 行，规则见 `.agents/README.md`。
 
-- 更新：2026-12-23 · 会话主题：**Q-189 实现（设置页进出场接入页面转场 + 左导航宽度快照）+ 术语表对齐** · 分支 `main`
+- 更新：2026-12-23 · 会话主题：**Phase-17 主页重设计与快速打开：方案/设计定稿（待实施）** · 分支 `main`
 
 ## 当前状态（以 roadmap 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送、未打 tag。
-- 安装版：本轮验收后重建 `dist\aimio-md-0.1.0-setup.exe`（7,263,573 B，0.1.0 未升）；发布版 `target/release/aimio-md.exe` 版本资源 0.1.0。
-- Q-186~Q-188 所有者已验收通过（根视图 / 联动分档 / 定位到侧栏）。
-- **Q-189 所有者实机验收通过（2026-12-23）**：方案与实现记录
-  [q-189-settings-motion-and-nav-width.md](docs/design/plans/q-189-settings-motion-and-nav-width.md)。
-  已按所有者口径接入 **页面转场**（`gallery/transition.rs`，非 Presence、非自造状态机），
-  左导航宽度取进入时主侧栏宽度快照；实机反馈的列表/根视图快照取样问题已修正并复验通过。
-- 本轮改动在 `main` 提交（实现 + 反馈修正 + 测试 + 文档），未推送。
+- Q-186~Q-189 已验收（本轮不改）。**Phase-17 已立项**（roadmap §1.1 进行中）：
+  方案与两份设计稿经两轮 grilling 所有者确认「按推荐」定稿，**实现尚未开始**（Q-190 起未建代码）。
+- 本轮改动在 `main` 提交（仅文档：方案/设计稿/看板/pages/CONTEXT），未推送。
 
-## 本轮实现（Q-189）
+## 本轮产出（Phase-17 设计定稿）
 
-- **术语**：`docs/glossary.md` 已登记「页面转场」（口语「进出场动效 / 进入与返回动效」）、
-  「页面快照」、「出现/消失状态机」；沟通统一用「页面转场」。
-- **宽度快照**：`App::settings_nav_width`（初值 280）；`open_settings()` 真正从未进设置页进入时取
-  `clamp_width(sidebar_width)`；设置页期间 `settings::render` 左导航外/内层宽、返回入口宽
-  （快照宽 - 28）、`settings_nav_visible` 显示阈值全部只读快照；退出不写回；删除
-  `SETTINGS_NAV_WIDTH` 固定 token；默认 280→252 保持既有断言。
-- **接入页面转场**：
-  - `snapshot::view_key` 增加 Settings → `"settings"`；`can_capture` 维持 false（设置页不做快照）。
-  - `transition::arm_now` 统一武装；`snapshot::{toggle,open,close}_settings_with_transition`
-    在切换 `main_view` 前捕获旧画面/武装，导航后 `start`；覆盖侧栏底部设置行、返回入口、
-    宫格空态引导、树 FormatEmpty、Settings 快捷键；`reduce_motion` 直接切页且不捕获快照；
-    启动路径 `boot::offscreen("settings")`/`open_settings` 直接调用不播转场。
-  - 进入 `Dir::Enter`：旧页可快照（主页/资料库根/宫格/列表）→ `Target::Live` 旧画面淡出；
-    文档→实时设置页 `live_content_opacity` 淡入。返回 `Dir::Exit`：返回页可快照→
-    `Target::Snapshot` 新画面进场；返回文档→`Target::Live` 实时内容淡入。
-  - 移除 `app::ui` 的 Settings `cancel_all`、`title_bar::root` 的 Settings `render_over` 跳过；
-    `main_column` Settings 早返回。
-- **渲染分层（`title_bar.rs::root`）**：设置页作为满窗绝对覆盖层（left/top 0，w/h 满窗，
-  脱离侧栏占位）；实时淡入外层铺不透明主题底色防暗色首帧白闪；`sidebar` 出现/消失状态机只看
-  `sidebar_visible(width)`，不再乘 `main_view != Settings`，Settings 期间不渲染占位/主侧栏面板
-  但保持状态，返回后主侧栏在原位；消除旧占位联动侧滑。绘制顺序：底层壳 → 设置页覆盖层 →
-  `render_over`（Settings 也画）→ 主侧栏浮层（非 Settings）→ `left_actions` → 根层覆盖物。
-- **入口统一**：`workspace/section.rs` 删除 `toggle_settings`，保留 `open_settings`/`close_settings`
-  逻辑状态；调用点改用 snapshot helper。`main_view` 逻辑立即切换，转场只影响呈现。
-- **实机反馈修正（快照取样按当前页面）**：列表模式从设置页返回/列表内进退误播宫格卡片快照。
-  根因：`capture_state` 的 `LibraryRoots` 分支写死 `roots_cards` + `list:false`（Q-187 遗留），
-  未看当前视图模式。现 `data::snapshot_state` 同时覆盖根视图与工作区：`is_list` 决定取
-  `roots_rows`/`rows_for`（列表）或 `roots_entries`/`entries_for`（宫格），排序取 `roots_sort`/
-  `sort_spec`；`capture_state` 两分支共用。宫格快照补当前滚动窗口：取可见首行起
-  `scroll_off`，`render_grid` 按绝对行位+视口裁剪（原固定 0 跳回顶部）。文档/设置页仍不拍快照，
-  走 Live/Snapshot 降级。
-
-## 测试与证据
-
-- 新增 `crates/aimio-app/src/gallery/settings_transition_tests.rs`（`snapshot.rs` 内 test module）：
-  主页↔设置 Enter/Live(old Some) 与 Exit/Snapshot(new 进场)、文档↔设置 Live 双向淡入、
-  快速反向取消旧转场、宽度快照 420→392 会话内冻结/再进入 320→292、侧栏关闭隐藏导航且返回入口
-  保留、`reduce_motion` 直切、暗色首帧无白闪；快照取样回归：
-  `snapshot_state_follows_current_surface_and_grid_or_list_view`、
-  `grid_snapshot_carries_current_scroll_window`、
-  `list_page_snapshots_stay_list_for_workspace_and_roots`（根视图/工作区列表往返设置页位图对比）。
-- 既有 `sidebar_standard`（默认 252 标准）、`display_filter`（空态引导与返回）、layout 转场/
-  roots/list 测试、全仓测试通过（当前 323 个 app lib 测试）。
-- 门禁已跑：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、
-  `cargo test --workspace --locked`、`check-size`、`check-secrets`。全仓测试曾出现一次既有
-  `layout::translation_refills_translated_text` 并行超时，单跑与全量复跑均通过。
-- 未跑/记录：本轮安装版构建已完成：`cargo build --release -p aimio --locked`（3m02s）→
-  `ISCC.exe installer\aimio-md.iss`（3.56s）→ `dist\aimio-md-0.1.0-setup.exe`（7,263,573 B）。
+- [方案](../docs/design/plans/phase-17-home-and-quick-open.md)：目标 / 范围 / 方案要点 / 里程碑
+  Q-190~Q-193 / 验收 A1~A7 / 风险。
+- [主页设计稿](../docs/design/specs/phase-17/00-home.md)：功能口径、视觉规格、后端接口、i18n、验收。
+- [快速打开设计稿](../docs/design/specs/phase-17/01-quick-open.md)：交互口径、视觉规格、匹配规则、
+  App 接线、i18n、验收。
+- 看板：§1.1 Phase-17 进行中行；§3 主页收藏备注（预留位置、另行立项）；§4 决策日志两条；
+  §5 风险簿一条。`docs/design/ui/pages.md`：主页行覆盖更新 + 新增「快速打开弹层」行（当前等级 —）。
 
 ## 已确认口径（红线，不重议）
 
-- **页面转场**：所有者口语「进出场动效 / 进入与返回动效」= `gallery/transition.rs`（Enter 360 /
-  Exit 340 / Switch 280ms，`Target::Live/Snapshot`，`reduce_motion` 直切）；「出现/消失状态机」
-  （`Presence`）只管侧栏、目录面板、设置导航这类控件收展，不是页面切换。
-- **Q-189**：设置页进出接页面转场，不自造状态机/时长/缓动；设置页导航宽 = 进入时主侧栏宽快照
-  （240..=800，会话内不变，退出不写配置）；设置页不做位图快照；移除旧占位联动侧滑；不新增
-  动效状态字段；不改 `third_party/cpui`、不加依赖、不升版本号、不推送。
-- **ADR-0018**：右栏→侧栏联动按 `library_expanded` 分档；定位 = 显式菜单手风琴聚焦；资料库根视图 =
-  工作区文件夹卡片；根视图/列表/排序/缩略复用原管线。
-- **ADR-0016**：UI 层零纯逻辑；纯逻辑归各后端 crate 公开入口，`aimio-app` 只留 UI/适配/编排。
-- **ADR-0017**：编辑页显示层统一走基座 `typeset`/`scene`/`md_base::{paint_ops,paint_media}`。
-- 原文仅「保存」写回；Winc(GPL) 只读不抄；文档中文、代码/commit message 英文；密钥与个人路径不入仓库
-  （唯一例外 `local/`）；`briefs/` 所有者自管；看板不记流水账（细节归 CHANGELOG/design/CONTEXT/git）。
+- **范围**：本轮 = 主页本体 + 快速打开；**收藏不进本轮**（backlog 预留位置）；不做全文搜索、
+  命令面板、拼音/首字母、克隆仓库、多窗口/标签页、单条最近移除、最近「更多/展开全部」。
+- **主页视觉**：壳顶栏/侧栏分组不变；主区单列外宽上限 720、左右 24、水平居中、垂直居中偏上
+  （顶留白 `max(48,(可用高−内容高)×0.36)`，底 ≥60，超出滚动）；标识区 `Aimio-MD` 20 +
+  `版本 {version}` 11 灰 + 副标题 11 灰（`home-tagline`）；快速打开入口框高 40、圆角 8、
+  `theme.secondary` 底、左 `Search`+「快速打开…」13 灰、右快捷键 11 灰（只触发弹层）；
+  四行动作（新建文档 `FilePlus`/打开文件 `FolderOpen`/添加文件夹 `FolderPlus`/设置 `Settings`），
+  行高 30、高亮左右 14/上下 1/圆角 4、悬停 `row_fills.0`/按下 `.1`、图标槽 18 内字形 16、
+  文字左缘 x=44（672 净宽列内）、右侧快捷键 11 灰右缘 x=650；组间距 品牌→快速打开 20、
+  →动作 16、→最近 28、组头→列表 6。
+- **最近区**：文档+工作区混排、最多 8 条、按 `opened_at` 降序（tiebreak：location 小写→name 小写
+  →文档先→path）；副文本文档=父目录、工作区=完整路径；组头「最近」13 左缘 x=22 + 右「清空」
+  11 灰（有内容才显；即时、无确认、无 toast；`clear_recent` 同时清 `recent` 与
+  `recent_workspaces` 并 `invalidate_recent_cache`）；空态 11 灰；点击文档走现有链路、点击工作区
+  `gallery::open`（含转场，按下先 `press_nav(Switch,false)`）；快照与实时共用视觉函数。
+- **新建文档无目录兜底**（主页动作与 `Ctrl+N` 共用）：活动工作区 → `recent_workspaces` 首个存在目录
+  → `None` 时弹选文件夹（新 `FileAction::NewDocumentIn`，key `"new-document-in"`），收割时
+  `add_workspace` → `create_document`；取消无动作。
+- **数据/后端（ADR-0016）**：
+  - `aimio-config`：`RecentWorkspace { path, opened_at }`、`Config.recent_workspaces`
+    （`#[serde(default)]`，FORMAT_VERSION 不升）、`RECENT_WORKSPACE_LIMIT = 20`、
+    `remember_workspace`（`recent_key` 去重同 remember_document）、`clear_recent`。
+  - `aimio-workspace::recent`：`RecentKind/RecentEntry`、`recent_entries(workspaces, recent,
+    recent_workspaces, limit)`、`remember_workspace(config, path)`；`new_document_dir(active, recent)`
+    （归 workspace 公开入口）；`normalize_config_paths` 同步规范化 `recent_workspaces`。
+  - 写入时机：`add_workspace`、`gallery::open`（工作区根）、`switch_to`（所属工作区根）、
+    `remove_workspace` 清理；均 `save_config`（同帧可合并）。
+  - `aimio-workspace::quick_open`：`QuickOpenKind/QuickOpenEntry{kind,path,name,location}`、
+    `collect_entries(workspaces, scanned)`（零 IO、去重、工作区在前）、
+    `search(entries, query, limit) -> QuickOpenResults{hits,truncated}`、
+    `recent_hits(recent)`；`QuickOpenHit{entry, name_ranges}`（仅 name 标字节区间）。
+- **快速打开**：
+  - 动作 `Action::QuickOpen = "quick-open"`；`DEFS`：`id "quick_open"`、`label "menu-quick-open"`、
+    `group App`、`default "mod-p"`。允许上下文：非 `MainView::Settings`、`app.unsaved.is_none()`、
+    无挂起 prompt、无在途 `Dialogs`；弹层开时 `handle_actions` 只处理 toggle 后 return（阻断其它
+    全局动作）；再按 `Ctrl+P` 关闭；关闭清 query/selected/scroll + `ui.clear_focus()`。
+  - 范围 = 已添加工作区文档（扫描树 `.md`/`.markdown`）+ 工作区根；空查询 = `recent_entries(...,
+    8)` → `recent_hits` + 组头「最近」高 30；非空 = `search(..., 50)` + 截断提示。
+  - 匹配：trim + 空白分词 AND；大小写不敏感按字符映射回原字节范围；每 token 在 name/location
+    分别取优：连续 tier 0(name)/2(location)、分散 tier 1/3，score 位置（分散 +1000）；排序键
+    `worst_tier → tier_sum → score_sum → name 字符数 → location 字符数 → 小写字典序 → path`；
+    `name_ranges` 合并相邻/重叠；中文按字符；单测覆盖。
+  - 弹层视觉：根层 `title_bar::root` 末尾 `shell::quick_open::render`；遮罩 `theme.scrim` 全屏
+    Fill（点击/右键关闭）；卡片宽 `min(640, w−48)`、水平居中、顶 `max(48, h×0.10)`、最大高
+    `min(480, h−96)`、圆角 12、`theme.surface`+1px `border`+`shadow(16,4,theme.shadow)`；输入行 48
+    （`text_input(...).unframed().placeholder(...)` + `focus_ring(false)`，官方 IME）；结果行高 44
+    （高亮左右 6/上下 1/圆角 4、`row_fills` 悬停 `.0` 选中 `.1`、图标槽 18 内 16、文字块 x=40；
+    名称 13 命中 `accent` 不加粗 + 路径 11 灰）；空态 88；脚注 28（左键位提示、截断时右提示）；
+    淡入 120ms（`reduce_motion` 直显）、关闭立即。
+  - 操作：↑↓ 边界停住、选中滚入可见（`ui.scroll()` + `quick_open_scroll` + `ui.set_scroll_offset`/
+    `scroll_offset`，组头 30 计入偏移）；Enter 打开（IME 组合期不触发，实现前核对 cpui 官方 API）；
+    Esc/遮罩关闭；行点击直接打开；打开前先关弹层：文档 `open_document`（未保存三选照旧）、工作区
+    `gallery::open`（转场 + 侧栏分档联动）。
+  - 缓存：`quick_open_entries` 按 `(scan_generation, workspaces.len())` 重建；`quick_open_hits` 按
+    query/代次重算，不每帧匹配；命中上限 50。
+- **通用红线**：ADR-0016 UI 零纯逻辑；原文仅「保存」写回；Winc(GPL) 只读不抄；文档中文、代码/
+  commit 英文；不推送/不升版本；单文件 ≤600 行（`home.rs` 超限拆 `workspace/home/` 子模块，
+  `quick_open.rs` 超限拆 `shell/quick_open/`）。
 
-## 下一步（按优先级）
+## 下一步（按优先级，Phase-17 实施）
 
-1. Q-189 已验收关闭；所有改动已提交 `main`（未推送），安装版已重建，等待所有者后续安排。
-2. 待所有者指派下一项任务；开工先清点债务（backlog + 上轮移交），按双轨判定在 §1.1 维护 Q 行。
-3. backlog 候选：Phase-8 剩余（布局精修/键盘无障碍/展开动画/50k 实测/阶段报告）、表格/瀑布流、
-  roundtrip 长尾、`thumbnail_image_area…` 偶发失败、长函数拆分、设置改独立窗口（须先批准+ADR）。
-4. 暂缓变体：定位到侧栏时目标自身也不展开（所有者暂缓，需要时再排期）。
+1. **Q-190 后端**：`aimio-config` 最近工作区字段/方法 + `normalize_config_paths` 覆盖；
+   `aimio-workspace::recent`、`new_document_dir`、`quick_open`（收集/匹配/排序/ranges/recent_hits）
+   与单测。
+2. **Q-191 主页**：视觉重做（标识/快速打开入口/四行动作/最近混排/清空/空态/快照同步）、
+   `FileAction::NewDocumentIn` 与新建兜底、最近写入时机接线（add_workspace / gallery::open /
+   switch_to / remove_workspace）、i18n 新 key（删旧 `home-welcome-*`）；Harness 测试 + `shot --page home`。
+3. **Q-192 快速打开**：`shell/quick_open.rs` 弹层 + `Action::QuickOpen`/DEFS + handle_actions 拦截 +
+   主页入口接线 + 离屏样本 `boot::offscreen("quick-open")`；Harness 行为测试。
+4. **Q-193 收尾**：50k 匹配耗时实测（目标 < 8ms/次）、IME 组合手测、i18n 中英核对、`pages.md` 当前等级、
+   CHANGELOG、阶段报告 `docs/design/specs/phase-17/report.md`、门禁全绿、所有者验收后重建安装版。
 
 ## 关键证据 / 注意
 
-- Q-189 根因备忘：旧侧滑来自 `title_bar::root` 的 `placeholder = sidebar_width *
-  presence("sidebar").share` 与 `main_column` 排布，进入 Settings 时 sidebar 判定翻 false；
-  现已用 Settings 满窗覆盖层 + 页面转场替代。
-- 页面转场快照边界：主页/资料库根/宫格/列表可离屏快照（根视图与工作区按当前宫格/列表与滚动窗口
-  取样）；文档与设置页不可快照，走 Live 实时淡入或返回页 Snapshot 进场；主页快照不携带滚动位置。
-- 本轮修改文件（反馈修正）：`gallery/data.rs`、`gallery/grid.rs`、`gallery/snapshot.rs`、
-  `gallery/settings_transition_tests.rs`；文档 `q-189` 方案 §7、`CHANGELOG.md`、roadmap、本文件。
-- 本轮修改文件（Q-189 主体）：`app.rs`、`app_init.rs`、`workspace/section.rs`、`ui/tokens.rs`、
-  `settings/mod.rs`、`gallery/snapshot.rs`、`gallery/transition.rs`、`shell/title_bar.rs`、
-  调用点 `workspace/sidebar/mod.rs`、`workspace/sidebar/tree.rs`、`gallery/mod.rs`、
-  `shell/shortcuts.rs`；新增测试 `gallery/settings_transition_tests.rs`。
-- 本轮修改文件（文档）：`docs/glossary.md`、`docs/design/plans/q-189-settings-motion-and-nav-width.md`、
-  `docs/design/roadmap/00-roadmap.md`、`docs/design/ui/pages.md`、`CHANGELOG.md`、本文件。
+- 实现注意：弹层渲染放 `title_bar::root` 末尾（根层直接子，Q-189 纪律）；借用纪律先取数据/结果再声明 UI；
+  图标可用 `FilePlus/FolderOpen/FolderPlus/Settings/Search/FileText/Folder`；快捷键文本用
+  `shell::menu::shortcut_text(&config, id)`；`shortcuts::hint` 返回 `Shortcut`。
+- 风险（roadmap §5）：50k × 多词匹配预算；IME 组合期 Enter；遮罩/浮层穿透；`text_input().unframed()`
+  与图标/autofocus 组合按 cpui 官方 API 核对；清空最近会同时清宫格「最近访问」排序值（已知影响）。
+- 本轮修改文件（文档）：`docs/design/plans/phase-17-home-and-quick-open.md`（新）、
+  `docs/design/specs/phase-17/00-home.md`（新）、`docs/design/specs/phase-17/01-quick-open.md`（新）、
+  `docs/design/roadmap/00-roadmap.md`、`docs/design/ui/pages.md`、`.agents/CONTEXT.md`。
