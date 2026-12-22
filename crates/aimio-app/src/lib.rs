@@ -71,6 +71,57 @@ impl Offscreen {
     pub fn choose_file_dialog(&mut self, path: impl Into<std::path::PathBuf>) {
         self.0.dialogs.answer(Some(path.into()));
     }
+
+    /// 测试钩子：快速打开弹层是否打开（Phase-17）。
+    #[doc(hidden)]
+    pub fn quick_open_open(&self) -> bool {
+        self.0.quick_open_open
+    }
+
+    /// 测试钩子：快速打开当前命中条目名称（顺序即列表顺序）。
+    #[doc(hidden)]
+    pub fn quick_open_names(&self) -> Vec<String> {
+        self.0
+            .quick_open_hits
+            .iter()
+            .map(|hit| hit.entry.name.clone())
+            .collect()
+    }
+
+    /// 测试钩子：快速打开键盘选中行下标。
+    #[doc(hidden)]
+    pub fn quick_open_selected(&self) -> usize {
+        self.0.quick_open_selected
+    }
+
+    /// 测试钩子：快速打开命中是否被上限截断。
+    #[doc(hidden)]
+    pub fn quick_open_truncated(&self) -> bool {
+        self.0.quick_open_truncated
+    }
+
+    /// 测试钩子：主页最近条目名称（文档 + 工作区混排，已过滤失效项）。
+    #[doc(hidden)]
+    pub fn home_recent_names(&self) -> Vec<String> {
+        aimio_workspace::recent_entries(
+            &self.0.workspaces,
+            &self.0.config.recent,
+            &self.0.config.recent_workspaces,
+            8,
+        )
+        .into_iter()
+        .map(|entry| entry.name)
+        .collect()
+    }
+
+    /// 测试钩子：配置里最近文档 / 最近工作区的条数（清空、写入时机断言用）。
+    #[doc(hidden)]
+    pub fn recent_counts(&self) -> (usize, usize) {
+        (
+            self.0.config.recent.len(),
+            self.0.config.recent_workspaces.len(),
+        )
+    }
 }
 
 /// 离屏自检入口(`examples/shot.rs`,ADR-0002):按页面名构造无窗口 App。

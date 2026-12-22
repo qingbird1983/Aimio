@@ -6,8 +6,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use aimio_config::{
     BodyWidth, Config, ConfigError, ContentFormat, FORMAT_VERSION, LocaleChoice, ModelProfile,
     ModelRef, ProviderKind, ProviderProfile, RAIL_OPACITY_DEFAULT, RAIL_OPACITY_MAX,
-    RAIL_OPACITY_MIN, RECENT_LIMIT, RecentDocument, SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX,
-    SIDEBAR_WIDTH_MIN, Startup, Theme, default_path,
+    RAIL_OPACITY_MIN, RECENT_LIMIT, RECENT_WORKSPACE_LIMIT, RecentDocument, RecentWorkspace,
+    SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN, Startup, Theme, default_path,
 };
 use aimio_i18n::Locale;
 
@@ -757,4 +757,70 @@ fn display_formats_round_trip_through_json() {
     assert!(json.contains(r#""formats":["md"]"#), "{json}");
     let back: Config = serde_json::from_str(&json).unwrap();
     assert_eq!(back.display.library.formats, [ContentFormat::Md]);
+}
+
+#[test]
+fn remembered_workspaces_move_to_front_without_duplicates_and_are_capped() {
+    let mut config = Config::default();
+
+    config.remember_workspace(r"C:\Docs\Alpha", 1);
+    config.remember_workspace(r"D:\Beta", 2);
+    // Windows 口径：大小写/斜杠写法视为同一条，保留已入库的原始写法并更新时间。
+    config.remember_workspace(r"c:/docs/alpha", 3);
+
+    let paths: Vec<&str> = config
+        .recent_workspaces
+        .iter()
+        .map(|item| item.path.as_str())
+        .collect();
+    assert_eq!(paths, [r"C:\Docs\Alpha", r"D:\Beta"]);
+    assert_eq!(config.recent_workspaces[0].opened_at, 3);
+
+    for index in 0..RECENT_WORKSPACE_LIMIT + 5 {
+        config.remember_workspace(&format!(r"E:\ws-{index}"), index as u64);
+    }
+    assert_eq!(config.recent_workspaces.len(), RECENT_WORKSPACE_LIMIT);
+    assert_eq!(
+        config.recent_workspaces[0].path,
+        format!(r"E:\ws-{}", RECENT_WORKSPACE_LIMIT + 4)
+    );
+}
+
+#[test]
+fn clear_recent_clears_documents_and_workspaces_but_keeps_library() {
+    let mut config = Config {
+        workspaces: vec![r"C:\Docs".to_owned()],
+        ..Config::default()
+    };
+    config.remember_document("a.md", 1);
+    config.remember_workspace(r"C:\Docs", 2);
+
+    config.clear_recent();
+
+    assert!(config.recent.is_empty());
+    assert!(config.recent_workspaces.is_empty());
+    assert_eq!(config.workspaces, [r"C:\Docs"]);
+}
+
+#[test]
+fn recent_workspaces_round_trip_and_old_config_defaults_to_empty() {
+    let mut config = Config::default();
+    config.remember_workspace(r"F:\Notes", 1700000000);
+
+    let json = serde_json::to_string(&config).unwrap();
+    assert!(json.contains(r#""recent_workspaces""#), "{json}");
+    let back: Config = serde_json::from_str(&json).unwrap();
+    assert_eq!(
+        back.recent_workspaces,
+        vec![RecentWorkspace {
+            path: r"F:\Notes".to_owned(),
+            opened_at: 1700000000,
+        }]
+    );
+
+    // 缺字段的旧配置按空列表补齐（不升版本号、不影响其它字段）。
+    let old = r#"{"version":7,"theme":"dark","workspaces":["F:/notes"]}"#;
+    let loaded: Config = serde_json::from_str(old).unwrap();
+    assert!(loaded.recent_workspaces.is_empty());
+    assert_eq!(loaded.workspaces, ["F:/notes"]);
 }

@@ -52,10 +52,19 @@ workspace-tooltip-outline-flip = Move Contents to the Other Side
 sidebar-section-home = Home
 sidebar-section-library = Library
 sidebar-library-empty = No workspaces yet
-home-welcome-title = Home
-home-welcome-hint = Welcome back. Start here.
+home-app-version = Version { $version }
+home-tagline = Start reading, or pick up where you left off.
+home-quick-open = Quick open…
 home-recent-title = Recent
-home-recent-empty = No recent documents yet
+home-recent-clear = Clear
+home-recent-empty = No recent documents or workspaces yet
+menu-quick-open = Quick open
+quick-open-placeholder = Search documents and workspaces…
+quick-open-recent = Recent
+quick-open-empty = No matching documents or workspaces
+quick-open-no-workspaces = No documents to search yet. Add a folder with + on the Library row.
+quick-open-footer = ↑↓ Select · Enter Open · Esc Close
+quick-open-limit = Showing the first 50 matches; keep typing to narrow down
 
 ## Display format filter (Q-156).
 sidebar-library-formats-empty = No display formats selected · Open Settings

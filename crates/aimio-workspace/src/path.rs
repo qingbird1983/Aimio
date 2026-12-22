@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use aimio_config::{Config, RecentDocument};
+use aimio_config::{Config, RecentDocument, RecentWorkspace};
 
 /// 统一成平台原生分隔符（Windows 上把正斜杠换成反斜杠）。
 ///
@@ -156,6 +156,25 @@ pub fn normalize_config_paths(config: &mut Config) -> bool {
         config.recent = normalized_recent;
         changed = true;
     }
+
+    // `recent_workspaces` 同款规范化（Phase-17）：路径文本统一 + 按解析键去重，保留先出现条目。
+    let mut seen = HashSet::new();
+    let normalized_workspaces: Vec<RecentWorkspace> = config
+        .recent_workspaces
+        .iter()
+        .filter_map(|item| {
+            let path = normalize_path_text(&item.path);
+            seen.insert(path_dedupe_key(&path))
+                .then_some(RecentWorkspace {
+                    path,
+                    opened_at: item.opened_at,
+                })
+        })
+        .collect();
+    if normalized_workspaces != config.recent_workspaces {
+        config.recent_workspaces = normalized_workspaces;
+        changed = true;
+    }
     changed
 }
 
@@ -194,6 +213,16 @@ mod tests {
                     opened_at: 1,
                 },
             ],
+            recent_workspaces: vec![
+                RecentWorkspace {
+                    path: r"//server/share/docs".into(),
+                    opened_at: 3,
+                },
+                RecentWorkspace {
+                    path: r"\\server\share\docs".into(),
+                    opened_at: 1,
+                },
+            ],
             ..Config::default()
         };
         assert!(normalize_config_paths(&mut config));
@@ -203,6 +232,8 @@ mod tests {
         );
         assert_eq!(config.recent.len(), 1);
         assert_eq!(config.recent[0].opened_at, 2);
+        assert_eq!(config.recent_workspaces.len(), 1);
+        assert_eq!(config.recent_workspaces[0].opened_at, 3);
         assert!(
             !normalize_config_paths(&mut config),
             "normalization must be idempotent"

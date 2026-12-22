@@ -47,6 +47,30 @@ impl App {
         }
     }
 
+    /// 新建文档统一入口（主页动作与 `Ctrl+N` 共用，Phase-17 设计稿 00 §2.3）：
+    /// 活动工作区 → 最近使用的工作区 → 都没有时弹选文件夹（收割后自动添加工作区再创建）。
+    ///
+    /// 已打开文档但不在任何工作区时，沿用旧行为落回文档所在目录。
+    pub(crate) fn new_document_flow(&mut self, ui: &mut cpui::Ui<'_>) {
+        let fallback = self
+            .document_path
+            .as_deref()
+            .and_then(Path::parent)
+            .map(Path::to_path_buf);
+        let dir = aimio_workspace::new_document_dir(
+            self.active_workspace.as_deref().or(fallback.as_deref()),
+            &self.config.recent_workspaces,
+        );
+        match dir {
+            Some(dir) => self.create_document(dir),
+            None => self.dialogs.open(
+                ui,
+                crate::shell::dialogs::FileAction::NewDocumentIn,
+                crate::shell::dialogs::FileRequest::Folder,
+            ),
+        }
+    }
+
     /// 新建文件夹:`新建文件夹`、`新建文件夹 2`…。
     pub(crate) fn create_folder(&mut self, dir: PathBuf) {
         let base = t!("workspace-new-folder-default").to_string();

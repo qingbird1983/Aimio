@@ -19,7 +19,7 @@ use crate::gallery::transition::{Dir, Target, ViewKey, ViewSource};
 /// 离屏快照可渲染的视图状态(按当前 active_surface 选择)。
 #[derive(Clone)]
 pub(crate) enum SnapshotView {
-    Home(Vec<crate::workspace::home::RecentItem>),
+    Home(crate::workspace::home::SnapshotState),
     Gallery(Box<crate::gallery::data::SnapshotState>),
 }
 
@@ -166,7 +166,7 @@ fn capture_state(
     now: Duration,
 ) -> Option<SnapshotView> {
     match app.active_surface() {
-        ActiveSurface::Home => Some(SnapshotView::Home(crate::workspace::home::recent_items(
+        ActiveSurface::Home => Some(SnapshotView::Home(crate::workspace::home::snapshot_state(
             app,
         ))),
         // 资料库根视图与工作区宫格/列表共用同一份快照状态(当前视图模式决定卡片或列表行)。
@@ -300,8 +300,8 @@ impl cpui::App for SnapshotApp {
                 let state = SNAPSHOT.lock().ok().and_then(|slot| slot.clone());
                 if let Some(state) = state {
                     match state {
-                        SnapshotView::Home(items) => {
-                            crate::workspace::home::snapshot(&items, ui);
+                        SnapshotView::Home(state) => {
+                            crate::workspace::home::snapshot(&state, ui);
                         }
                         SnapshotView::Gallery(state) => {
                             crate::gallery::debug_log(&format!(

@@ -38,7 +38,6 @@ pub(crate) fn add_workspace(app: &mut App, root: PathBuf) {
     if !app.workspaces.contains(&root) {
         app.workspaces.push(root.clone());
         app.config.workspaces.push(root.display().to_string());
-        save_config(app);
     }
     // 第一个工作区自动成为当前显示;新工作区默认展开到根。
     if app.active_workspace.is_none() {
@@ -46,6 +45,9 @@ pub(crate) fn add_workspace(app: &mut App, root: PathBuf) {
     }
     app.library_expanded = true;
     app.expanded.insert(root.clone());
+    // 主动添加的工作区也记入最近使用（Phase-17 主页最近区 / 快速打开「最近」）。
+    aimio_workspace::remember_workspace(&mut app.config, &root);
+    save_config(app);
     rescan(app);
 }
 
@@ -81,6 +83,10 @@ pub(crate) fn remove_workspace(app: &mut App, root: &PathBuf) {
         .gallery
         .folder_accessed
         .retain(|key, _| !key.starts_with(&root_key));
+    // 已移除工作区不再出现在最近使用里（含其下嵌套路径）。
+    app.config
+        .recent_workspaces
+        .retain(|item| crate::workspace::strip_path_prefix(Path::new(&item.path), root).is_none());
     app.drop_cache_files(&docs);
     save_config(app);
 }

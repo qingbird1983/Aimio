@@ -174,6 +174,12 @@ pub(crate) fn collect_results(app: &mut App) {
     };
     match action {
         crate::shell::dialogs::FileAction::OpenFile => app.open_document(path),
+        crate::shell::dialogs::FileAction::NewDocumentIn => {
+            // 没有可用工作区目录时新建文档：选中的目录自动加入资料库再创建「未命名.md」。
+            let dir = path.clone();
+            crate::workspace::sidebar::add_workspace(app, path);
+            app.create_document(dir);
+        }
         crate::shell::dialogs::FileAction::AddFolder => {
             crate::workspace::sidebar::add_workspace(app, path);
         }

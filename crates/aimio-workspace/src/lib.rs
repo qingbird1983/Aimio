@@ -8,6 +8,8 @@ mod filter;
 mod links;
 mod outline;
 mod path;
+mod quick_open;
+mod recent;
 mod save;
 mod scan;
 mod sidebar;
@@ -32,6 +34,11 @@ pub use path::{
     absolute, map_path, native, normalize_config_paths, plain, same_path, strip_path_prefix,
     workspace_root_for,
 };
+pub use quick_open::{
+    QuickOpenEntry, QuickOpenHit, QuickOpenKind, QuickOpenResults, collect_entries, recent_hits,
+    search,
+};
+pub use recent::{RecentEntry, RecentKind, new_document_dir, recent_entries, remember_workspace};
 pub use save::{SaveAsError, plan_save_as, write_document};
 pub use scan::{
     Entry, Kind, SCAN_MAX_DEPTH, SCAN_MAX_ENTRIES, ScanOutcome, is_markdown, markdown_stem,

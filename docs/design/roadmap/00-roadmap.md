@@ -31,7 +31,7 @@
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
 | Phase-8 侧栏分组与右栏强绑定 | 主页/资料库内置分组、自研侧栏树、分组↔右栏强绑定与入口显隐 | 进行中（2026-12-17 首切片验收通过；剩余布局精修/键盘无障碍/展开动画/50k 实测/阶段报告待所有者安排；只读模式与权限门禁按裁决延后至知识库阶段；[方案](../plans/phase-8-sidebar-sections.md) / [设计稿](../specs/phase-8/00-sidebar-sections.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
-| Phase-17 主页重设计与快速打开 | 主页重做（标识/开始动作/最近文档+工作区混排/清空）并新增快速打开弹层（主页入口 + `Ctrl+P`） | 方案与设计定稿（2026-12-23 grilling 两轮确认）；待实施（[方案](../plans/phase-17-home-and-quick-open.md) / [设计稿 00](../specs/phase-17/00-home.md) / [设计稿 01](../specs/phase-17/01-quick-open.md)） |
+| Phase-17 主页重设计与快速打开 | 主页重做（标识/开始动作/最近文档+工作区混排/清空）并新增快速打开弹层（主页入口 + `Ctrl+P`） | 进行中（2026-12-23 实现完成，待所有者实机验收；[方案](../plans/phase-17-home-and-quick-open.md) / [设计稿 00](../specs/phase-17/00-home.md) / [设计稿 01](../specs/phase-17/01-quick-open.md) / [报告](../specs/phase-17/report.md)） |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿/阶段报告与 git 历史）
 

@@ -95,6 +95,10 @@ pub(crate) fn open(app: &mut App, dir: PathBuf) {
     app.enter_library_content();
     app.main_view = MainView::Gallery;
     app.gallery_scroll_reset = true;
+    // 进入工作区（或其下目录）即记入最近使用的工作区（Phase-17；落盘随 remember_access 防抖）。
+    if let Some(root) = crate::workspace::workspace_root_for(&dir, &app.workspaces) {
+        aimio_workspace::remember_workspace(&mut app.config, &root);
+    }
     remember_access(app, &dir);
     sync_tree(app);
     crate::gallery::transition::start(app);

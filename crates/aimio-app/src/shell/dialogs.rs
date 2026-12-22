@@ -15,6 +15,8 @@ use cpui::Ui;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FileAction {
     OpenFile,
+    /// 新建文档但当前没有可用工作区目录：先选文件夹，收割后自动添加工作区再创建（Phase-17）。
+    NewDocumentIn,
     AddFolder,
     SaveAs,
     ExportTo,
@@ -25,6 +27,7 @@ impl FileAction {
     pub(crate) fn key(self) -> &'static str {
         match self {
             Self::OpenFile => "open-file",
+            Self::NewDocumentIn => "new-document-in",
             Self::AddFolder => "add-folder",
             Self::SaveAs => "save-as",
             Self::ExportTo => "export-to",
@@ -35,6 +38,7 @@ impl FileAction {
     fn title(self) -> String {
         let title = match self {
             Self::OpenFile => t!("menu-open-file"),
+            Self::NewDocumentIn => t!("workspace-new-document"),
             Self::AddFolder => t!("workspace-add-folder"),
             Self::SaveAs => t!("menu-save-as"),
             Self::ExportTo => t!("menu-export-to"),

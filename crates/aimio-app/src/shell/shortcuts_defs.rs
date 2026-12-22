@@ -43,6 +43,8 @@ cpui::actions! {
         ToggleSidebar = "toggle-sidebar",
         /// 打开设置(Ctrl+,)。
         Settings = "settings",
+        /// 快速打开(Phase-17;Ctrl+P)。
+        QuickOpen = "quick-open",
         /// 源码布局(Ctrl+1)。
         LayoutSource = "layout-source",
         /// 分栏布局(Ctrl+2)。
@@ -252,6 +254,13 @@ pub(crate) const DEFS: &[Def] = &[
         group: Group::App,
         default: "mod-,",
         action: Action::Settings,
+    },
+    Def {
+        id: "quick_open",
+        label: "menu-quick-open",
+        group: Group::App,
+        default: "mod-p",
+        action: Action::QuickOpen,
     },
     Def {
         id: "layout_source",

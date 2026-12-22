@@ -1,6 +1,6 @@
 # Phase 17 设计稿 00：主页（功能与视觉）
 
-- 状态：待实施 · 设计定稿（2026-12-23 两轮 grilling 所有者确认“按推荐”）
+- 状态：已实现（2026-12-23，待所有者实机验收）· 设计定稿（2026-12-23 两轮 grilling 所有者确认“按推荐”）
 - 日期：2026-12-23
 - 关联：[Phase-17 方案](../../plans/phase-17-home-and-quick-open.md) ·
   [快速打开设计稿](01-quick-open.md) ·
@@ -50,6 +50,7 @@
 解析顺序（纯逻辑 `aimio-workspace` 公开入口）：
 
 1. `app.active_workspace` 存在且为目录 → 在该目录 `create_document(dir)`。
+   若当前打开着一篇不在任何工作区里的文档，沿用旧行为落回该文档所在目录（排在最近工作区之前）。
 2. 否则取最近使用的工作区（`config.recent_workspaces` 顺序第一个仍存在的目录）→ 在该目录创建。
 3. 都没有 → 打开系统选文件夹对话框（新增 `FileAction::NewDocumentIn`，`FileRequest::Folder`）；
    收割结果时：`sidebar::add_workspace(app, dir)`（已添加则只重扫/保持）→ `create_document(app, dir)`；

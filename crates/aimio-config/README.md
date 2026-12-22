@@ -13,6 +13,9 @@
   配置文件缺字段按默认值补齐。
 - **读写**（`Config::load` / `save`）：文件不存在视为默认配置（首次运行）；读到其他格式版本即拒绝；
   `save` 会创建缺失的父目录，并始终写出当前格式版本。
+- **最近历史**（Phase-17）：`recent` 存最近打开的文档（上限 50）、`recent_workspaces` 存最近使用的
+  工作区（上限 20）；`remember_document` / `remember_workspace` 按同一路径归一规则去重置顶，
+  `clear_recent` 同时清空两类（缺字段的旧配置按空列表补齐，不升格式版本）。
 
 ```json
 {

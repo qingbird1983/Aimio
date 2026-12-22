@@ -234,6 +234,34 @@ pub(crate) struct App {
     pub(crate) shortcut_capture: Option<&'static str>,
     /// 快捷键页搜索词。
     pub(crate) shortcut_query: String,
+    // ===== 快速打开弹层（Phase-17）=====
+    /// 弹层是否打开（打开时阻断其它全局快捷键）。
+    pub(crate) quick_open_open: bool,
+    /// 输入框内容（cpui TextInput 直接绑定）。
+    pub(crate) quick_open_query: String,
+    /// 当前键盘选中行下标。
+    pub(crate) quick_open_selected: usize,
+    /// 结果列表滚动偏移（上一帧读取）。
+    pub(crate) quick_open_scroll: f32,
+    /// 打开首帧：置入场时间并触发一次淡入。
+    pub(crate) quick_open_just_opened: bool,
+    /// 入场动画起始时刻（`ui.elapsed` 秒；`reduce_motion` 时不用）。
+    pub(crate) quick_open_opened_at: Option<f64>,
+    /// 首次渲染需强制重算命中（打开后查询为空且缓存查询也为空）。
+    pub(crate) quick_open_dirty: bool,
+    /// 已收集的当前条目表（打开或扫描代次变化时重建）。
+    pub(crate) quick_open_entries: Vec<aimio_workspace::QuickOpenEntry>,
+    /// 条目表对应的扫描代次与工作区数。
+    pub(crate) quick_open_entries_gen: u64,
+    pub(crate) quick_open_entries_workspaces: usize,
+    /// 当前命中结果（缓存；查询/代次变化时重算）。
+    pub(crate) quick_open_hits: Vec<aimio_workspace::QuickOpenHit>,
+    /// 命中总数超过上限（显示截断提示）。
+    pub(crate) quick_open_truncated: bool,
+    /// 当前结果是否是空查询的「最近」分组。
+    pub(crate) quick_open_group: bool,
+    /// 命中结果对应的查询串。
+    pub(crate) quick_open_cache_query: String,
     /// models.dev 目录（Q-158 懒加载：进入设置·模型页才后台读缓存，离开释放）。
     pub(crate) catalog: aimio_translate::Catalog,
     /// 目录是否已加载/已尝试加载（空目录与未加载区分）。

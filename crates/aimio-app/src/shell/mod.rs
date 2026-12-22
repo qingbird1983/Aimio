@@ -8,6 +8,7 @@ pub(crate) mod menu_actions;
 pub(crate) mod more_menu;
 pub(crate) mod notice;
 pub(crate) mod prompts;
+pub(crate) mod quick_open;
 pub(crate) mod shortcuts;
 pub(crate) mod shortcuts_defs;
 pub(crate) mod title_bar;

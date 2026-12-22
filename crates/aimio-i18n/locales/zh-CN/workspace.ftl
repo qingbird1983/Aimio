@@ -49,10 +49,19 @@ workspace-tooltip-outline-flip = 切换目录左右位置
 sidebar-section-home = 主页
 sidebar-section-library = 资料库
 sidebar-library-empty = 还没有添加工作区
-home-welcome-title = 主页
-home-welcome-hint = 欢迎回来。这里是你的阅读起点。
-home-recent-title = 最近打开
-home-recent-empty = 还没有最近打开的文档
+home-app-version = 版本 { $version }
+home-tagline = 开始阅读，或从最近继续。
+home-quick-open = 快速打开…
+home-recent-title = 最近
+home-recent-clear = 清空
+home-recent-empty = 还没有最近打开的文档或工作区
+menu-quick-open = 快速打开
+quick-open-placeholder = 搜索文档与工作区…
+quick-open-recent = 最近
+quick-open-empty = 没有匹配的文档或工作区
+quick-open-no-workspaces = 还没有可搜索的文档。先在侧栏「资料库」行尾 + 添加文件夹
+quick-open-footer = ↑↓ 选择 · Enter 打开 · Esc 关闭
+quick-open-limit = 仅显示前 50 条，继续输入缩小范围
 
 ## Display format filter (Q-156).
 sidebar-library-formats-empty = 未选择显示格式 · 去设置勾选

@@ -519,8 +519,9 @@ pub(crate) fn offscreen(
                 crate::gallery::open(&mut app, dir);
             }
         }
-        "home" => {
-            // 自检：`--path` 可给一个存在的文档作为最近打开样本。
+        "home" | "quick-open" => {
+            // 自检：`--path` 给最近打开样本文档（`home`/`quick-open` 共用；`--workspace` 经添加工作区
+            // 自动记最近工作区）。`quick-open` 额外打开弹层面板（空查询显示最近）。
             if let Some(doc) = path.clone()
                 && doc.is_file()
             {
@@ -533,6 +534,9 @@ pub(crate) fn offscreen(
                 );
             }
             app.enter_home();
+            if page == "quick-open" {
+                crate::shell::quick_open::open_state(&mut app);
+            }
         }
         "library-roots" => app.enter_library_roots(),
         _ => {}

@@ -1477,9 +1477,7 @@ fn sidebar_surface_switch_and_back_play_transitions() {
     );
     harness.settle();
     // 用主页提示文字所在区域做像素探针(旧主页位图在转场首帧仍应覆盖在主区上)。
-    let hint = harness
-        .get(Role::Label, "欢迎回来。这里是你的阅读起点。")
-        .rect();
+    let hint = harness.get(Role::Label, "开始阅读，或从最近继续。").rect();
     let probe = cpui_render::Rect::new(hint.x - 4., hint.y - 4., hint.w + 8., hint.h + 8.);
     let (_, _, before) = grab_rect(harness.snapshot(), probe, 1200.);
     let row = harness.get(Role::TreeItem, "资料库").rect();
@@ -1518,7 +1516,7 @@ fn sidebar_surface_switch_and_back_play_transitions() {
     harness.get(Role::Button, &root_name);
     assert!(
         harness
-            .find(Role::Label, "欢迎回来。这里是你的阅读起点。")
+            .find(Role::Label, "开始阅读，或从最近继续。")
             .is_none(),
         "roots view replaces the home page"
     );
@@ -1533,7 +1531,7 @@ fn sidebar_surface_switch_and_back_play_transitions() {
     harness.frame();
     assert!(
         harness
-            .find(Role::Label, "欢迎回来。这里是你的阅读起点。")
+            .find(Role::Label, "开始阅读，或从最近继续。")
             .is_some(),
         "incoming home page stays live during the switch transition"
     );
@@ -1609,12 +1607,12 @@ fn sidebar_click_from_document_to_home_plays_incoming_transition() {
     harness.frame();
     assert!(
         harness
-            .find(Role::Label, "欢迎回来。这里是你的阅读起点。")
+            .find(Role::Label, "开始阅读，或从最近继续。")
             .is_none(),
         "live home content stays hidden while the incoming snapshot transition runs"
     );
     harness.settle();
-    harness.get(Role::Label, "欢迎回来。这里是你的阅读起点。");
+    harness.get(Role::Label, "开始阅读，或从最近继续。");
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -1746,7 +1744,7 @@ fn home_page_shows_recent_and_opens_document_back_in_library() {
     // 点侧栏「主页」分组行：右栏切到主页简单页，顶栏只留标题/窗控（更多菜单不弹）。
     harness.click(Role::TreeItem, "主页");
     harness.settle();
-    harness.get(Role::Label, "欢迎回来。这里是你的阅读起点。");
+    harness.get(Role::Label, "开始阅读，或从最近继续。");
     harness.click_at((1139., 23.));
     harness.settle();
     assert!(
@@ -1773,8 +1771,8 @@ fn home_page_empty_recent_state_is_shown() {
         aimio_app::offscreen("home", None, None, false),
     );
     harness.settle();
-    harness.get(Role::Label, "欢迎回来。这里是你的阅读起点。");
-    harness.get(Role::Label, "还没有最近打开的文档");
+    harness.get(Role::Label, "开始阅读，或从最近继续。");
+    harness.get(Role::Label, "还没有最近打开的文档或工作区");
 }
 
 #[test]
@@ -1791,7 +1789,7 @@ fn library_startup_opens_roots_view_with_collapsed_tree() {
     harness.get(Role::Button, &root_name);
     assert!(
         harness
-            .find(Role::Label, "欢迎回来。这里是你的阅读起点。")
+            .find(Role::Label, "开始阅读，或从最近继续。")
             .is_none(),
         "library startup must not show home"
     );
@@ -1886,7 +1884,7 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
     harness.settle();
 
     // 新启动：右栏主页、侧栏只有一级分组；资料库与二级条目都不展开。
-    harness.get(Role::Label, "欢迎回来。这里是你的阅读起点。");
+    harness.get(Role::Label, "开始阅读，或从最近继续。");
     harness.get(Role::TreeItem, "资料库");
     assert!(
         harness.find(Role::TreeItem, &root_name).is_none(),
@@ -1906,7 +1904,7 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
     harness.get(Role::Button, &root_name);
     assert!(
         harness
-            .find(Role::Label, "欢迎回来。这里是你的阅读起点。")
+            .find(Role::Label, "开始阅读，或从最近继续。")
             .is_none(),
         "library selection replaces the home page"
     );
@@ -1952,13 +1950,13 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
     // 主页切换回来后再点资料库：主页退出并回到根视图。
     harness.click(Role::TreeItem, "主页");
     harness.settle();
-    harness.get(Role::Label, "欢迎回来。这里是你的阅读起点。");
+    harness.get(Role::Label, "开始阅读，或从最近继续。");
     harness.click(Role::TreeItem, "资料库");
     harness.settle();
     harness.get(Role::Button, &root_name);
     assert!(
         harness
-            .find(Role::Label, "欢迎回来。这里是你的阅读起点。")
+            .find(Role::Label, "开始阅读，或从最近继续。")
             .is_none(),
         "leaving home clears the home page"
     );

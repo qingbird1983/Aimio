@@ -2,106 +2,109 @@
 
 > 模板文件。每个会话末尾**重写**（不追加式累积），保持 ≤150 行，规则见 `.agents/README.md`。
 
-- 更新：2026-12-23 · 会话主题：**Phase-17 主页重设计与快速打开：方案/设计定稿（待实施）** · 分支 `main`
+- 更新：2026-12-23 · 会话主题：**Phase-17 主页重设计与快速打开：实现完成（待所有者实机验收）** · 分支 `main`
 
 ## 当前状态（以 roadmap 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送、未打 tag。
-- Q-186~Q-189 已验收（本轮不改）。**Phase-17 已立项**（roadmap §1.1 进行中）：
-  方案与两份设计稿经两轮 grilling 所有者确认「按推荐」定稿，**实现尚未开始**（Q-190 起未建代码）。
-- 本轮改动在 `main` 提交（仅文档：方案/设计稿/看板/pages/CONTEXT），未推送。
+- Q-186~Q-189 已验收；**Phase-17 实现完成**（方案/设计稿此前已定稿），看板 §1.1 进行中行已更新
+  「2026-12-23 实现完成，待所有者实机验收」；**等所有者实机验收**，验收通过后：
+  重建安装版（`cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio-md.iss`）、
+  看板移已完成、pages 当前等级按目测结论更新、报告状态改验收通过、CONTEXT 收尾。
+- 本轮改动在 `main` 提交（实现 + 测试 + 文档），未推送。
 
-## 本轮产出（Phase-17 设计定稿）
+## 本轮实现（Phase-17 交付）
 
-- [方案](../docs/design/plans/phase-17-home-and-quick-open.md)：目标 / 范围 / 方案要点 / 里程碑
-  Q-190~Q-193 / 验收 A1~A7 / 风险。
-- [主页设计稿](../docs/design/specs/phase-17/00-home.md)：功能口径、视觉规格、后端接口、i18n、验收。
-- [快速打开设计稿](../docs/design/specs/phase-17/01-quick-open.md)：交互口径、视觉规格、匹配规则、
-  App 接线、i18n、验收。
-- 看板：§1.1 Phase-17 进行中行；§3 主页收藏备注（预留位置、另行立项）；§4 决策日志两条；
-  §5 风险簿一条。`docs/design/ui/pages.md`：主页行覆盖更新 + 新增「快速打开弹层」行（当前等级 —）。
+- **主页**（`crates/aimio-app/src/workspace/home.rs`）：单列 720 居中偏上（上下 Grow 0.36/0.64 留白，
+  最小 48/60，超出可滚动）；标识区 `Aimio-MD` 20 + `版本 {version}`/副标题 11 灰；快速打开入口框
+  （高 40、圆角 8、`secondary` 底、Search 图标 + 「快速打开…」 + 快捷键）；四行动作（新建文档
+  `FilePlus`/打开文件 `FolderOpen`/添加文件夹 `FolderPlus`/设置 `Settings`），行高 30/高亮 28
+  （左右 14/上下 1/圆角 4、悬停 `row_fills.0`/按下 `.1`）、图标槽 18 内字形 16（槽左 22）、文字
+  左缘 44、右缘 650；最近区文档+工作区混排（≤8、`FileText`/`Folder`、右侧路径 11 灰截断：文档=父
+  目录/工作区=完整路径、组头「清空」右缘 650 有内容才显、空态 11 灰）；点击文档沿用原链路、点击工作区
+  `gallery::open`（`press_nav(Switch)` 先捕获旧主页快照）；清空 `config.clear_recent()` +
+  `save_config` + `invalidate_recent_cache`。
+- **新建文档兜底**（`files/file_ops.rs::new_document_flow`，主页动作与 `Ctrl+N` 共用）：活动工作区 →
+  当前文档所在目录（保留旧行为）→ `recent_workspaces` 首个存在目录 → `FileAction::NewDocumentIn`
+  选文件夹（key `"new-document-in"`，`prompts::collect_results`：`add_workspace` → `create_document`）。
+- **最近工作区**：`aimio-config`（`RECENT_WORKSPACE_LIMIT=20`、`RecentWorkspace`、
+  `Config.recent_workspaces`、`remember_workspace`/`remember_workspace_on`、`clear_recent`；
+  缺字段默认空，FORMAT_VERSION 不升）；`normalize_config_paths` 覆盖该字段；`aimio-workspace::recent`
+  （`RecentKind/RecentEntry`、`recent_entries(workspaces, recent, recent_workspaces, limit)`、
+  `remember_workspace(config, path)`、`new_document_dir(active, recent_workspaces)`）；写入时机：
+  `sidebar::add_workspace`、`gallery::open`（所属工作区根）、`document::switch_to`（所属工作区根，
+  随 `remember_document` 落盘）、`sidebar::remove_workspace` 清理。
+- **快速打开**：`Action::QuickOpen = "quick-open"`；DEF  `id "quick_open"`、label
+  `menu-quick-open`、group App、default `mod-p`；`shell/quick_open.rs`（根层渲染在
+  `title_bar::root` 末尾）：
+  - `allowed()` 条件：非设置页、`unsaved`/`prompt`/`dialogs`/`lightbox`/`export_overwrite`/
+    `clear_cache_confirm` 均无挂起；弹层打开时 `handle_actions` 只处理 `QuickOpen`（toggle 关闭）后
+    return（阻断其它全局动作）。
+  - 状态平铺 App：`quick_open_open/query/selected/scroll/just_opened/opened_at/dirty/entries/
+    entries_gen/entries_workspaces/hits/truncated/group/cache_query`；条目表按
+    `(scan_generation, workspaces.len())` 重建；查询变化/首次打开重算（空查询走 `recent_entries(...,
+    8)` → `recent_hits`，非空 `search(..., 50)`）；输入变化帧末重置选中/滚动并请求重绘（下一帧追上）。
+  - 按键：渲染开头在声明控件前 `take_key(Escape/Up/Down/Enter)`（`ui.input().preedit` 非空=IME
+    组合期全部跳过）；↑↓ 边界停住；Enter 提交（先关弹层再 `open_document` 或 `gallery::open`）；
+    Esc/遮罩点击/再次 Ctrl+P/行点击关闭；`ui.scroll()` + `quick_open_scroll` + `set_scroll_offset`
+    保证选中行可见（组头 30 计入偏移）。
+  - 视觉：遮罩 `theme.scrim` 全屏 `Place::Fill`；卡片宽 `min(640, w-48)` 水平居中、顶
+    `max(48, h*0.10)` 且不超底、最大高 `min(480, h-96)`、圆角 12、`surface`+1px `border`+
+    `shadow(16,4,shadow)`；输入行 48（`text_input(...).unframed().autofocus().placeholder(...)`）；
+    结果行 44（高亮左右 6/上下 1/圆角 4、`row_fills` 悬停/选中、图标槽 18 字形 16 左 20、文字块 x=40、
+    名称 13 命中 `accent` 分段不加粗 + 路径 11 灰）；组头 30；空态 88（空库/无最近/无匹配三态）；
+    脚注 28（键位提示 + 截断右提示）；淡入 120ms ease-out（`reduce_motion` 直显），关闭立即。
+  - `aimio-workspace::quick_open`：`QuickOpenKind/Entry/Hit/Results`、`collect_entries`（零 IO、
+    工作区在前、扫描树文件、去重）、`recent_hits`、`search`（ASCII 零分配快路径 + Lowered 回退；
+    分词 AND、tier 0/1 名称、2/3 路径、score 位置/分散+1000、排序键 worst_tier→tier_sum→score_sum→
+    name 长度→location 长度→小写字典序→path；`name_ranges` 仅名称、合并相邻；`truncated`）。
+  - 离屏样本：`boot::offscreen("quick-open")`（`shot --page quick-open [--path …] [--workspace …]`）；
+    `tests/common::PAGES` 已登记 `quick-open`；`home` 样本 `--workspace` 经 `add_workspace` 自动记最近
+    工作区。
+- **i18n**（zh-CN/en-US `workspace.ftl`）：新增 `home-app-version`、`home-tagline`、
+  `home-quick-open`、`home-recent-clear`、`menu-quick-open`、`quick-open-placeholder/recent/empty/
+  no-workspaces/footer/limit`；`home-recent-title` 改「最近」、`home-recent-empty` 改「还没有最近打开的
+  文档或工作区」；删除 `home-welcome-title/hint`。
 
-## 已确认口径（红线，不重议）
+## 测试与证据
 
-- **范围**：本轮 = 主页本体 + 快速打开；**收藏不进本轮**（backlog 预留位置）；不做全文搜索、
-  命令面板、拼音/首字母、克隆仓库、多窗口/标签页、单条最近移除、最近「更多/展开全部」。
-- **主页视觉**：壳顶栏/侧栏分组不变；主区单列外宽上限 720、左右 24、水平居中、垂直居中偏上
-  （顶留白 `max(48,(可用高−内容高)×0.36)`，底 ≥60，超出滚动）；标识区 `Aimio-MD` 20 +
-  `版本 {version}` 11 灰 + 副标题 11 灰（`home-tagline`）；快速打开入口框高 40、圆角 8、
-  `theme.secondary` 底、左 `Search`+「快速打开…」13 灰、右快捷键 11 灰（只触发弹层）；
-  四行动作（新建文档 `FilePlus`/打开文件 `FolderOpen`/添加文件夹 `FolderPlus`/设置 `Settings`），
-  行高 30、高亮左右 14/上下 1/圆角 4、悬停 `row_fills.0`/按下 `.1`、图标槽 18 内字形 16、
-  文字左缘 x=44（672 净宽列内）、右侧快捷键 11 灰右缘 x=650；组间距 品牌→快速打开 20、
-  →动作 16、→最近 28、组头→列表 6。
-- **最近区**：文档+工作区混排、最多 8 条、按 `opened_at` 降序（tiebreak：location 小写→name 小写
-  →文档先→path）；副文本文档=父目录、工作区=完整路径；组头「最近」13 左缘 x=22 + 右「清空」
-  11 灰（有内容才显；即时、无确认、无 toast；`clear_recent` 同时清 `recent` 与
-  `recent_workspaces` 并 `invalidate_recent_cache`）；空态 11 灰；点击文档走现有链路、点击工作区
-  `gallery::open`（含转场，按下先 `press_nav(Switch,false)`）；快照与实时共用视觉函数。
-- **新建文档无目录兜底**（主页动作与 `Ctrl+N` 共用）：活动工作区 → `recent_workspaces` 首个存在目录
-  → `None` 时弹选文件夹（新 `FileAction::NewDocumentIn`，key `"new-document-in"`），收割时
-  `add_workspace` → `create_document`；取消无动作。
-- **数据/后端（ADR-0016）**：
-  - `aimio-config`：`RecentWorkspace { path, opened_at }`、`Config.recent_workspaces`
-    （`#[serde(default)]`，FORMAT_VERSION 不升）、`RECENT_WORKSPACE_LIMIT = 20`、
-    `remember_workspace`（`recent_key` 去重同 remember_document）、`clear_recent`。
-  - `aimio-workspace::recent`：`RecentKind/RecentEntry`、`recent_entries(workspaces, recent,
-    recent_workspaces, limit)`、`remember_workspace(config, path)`；`new_document_dir(active, recent)`
-    （归 workspace 公开入口）；`normalize_config_paths` 同步规范化 `recent_workspaces`。
-  - 写入时机：`add_workspace`、`gallery::open`（工作区根）、`switch_to`（所属工作区根）、
-    `remove_workspace` 清理；均 `save_config`（同帧可合并）。
-  - `aimio-workspace::quick_open`：`QuickOpenKind/QuickOpenEntry{kind,path,name,location}`、
-    `collect_entries(workspaces, scanned)`（零 IO、去重、工作区在前）、
-    `search(entries, query, limit) -> QuickOpenResults{hits,truncated}`、
-    `recent_hits(recent)`；`QuickOpenHit{entry, name_ranges}`（仅 name 标字节区间）。
-- **快速打开**：
-  - 动作 `Action::QuickOpen = "quick-open"`；`DEFS`：`id "quick_open"`、`label "menu-quick-open"`、
-    `group App`、`default "mod-p"`。允许上下文：非 `MainView::Settings`、`app.unsaved.is_none()`、
-    无挂起 prompt、无在途 `Dialogs`；弹层开时 `handle_actions` 只处理 toggle 后 return（阻断其它
-    全局动作）；再按 `Ctrl+P` 关闭；关闭清 query/selected/scroll + `ui.clear_focus()`。
-  - 范围 = 已添加工作区文档（扫描树 `.md`/`.markdown`）+ 工作区根；空查询 = `recent_entries(...,
-    8)` → `recent_hits` + 组头「最近」高 30；非空 = `search(..., 50)` + 截断提示。
-  - 匹配：trim + 空白分词 AND；大小写不敏感按字符映射回原字节范围；每 token 在 name/location
-    分别取优：连续 tier 0(name)/2(location)、分散 tier 1/3，score 位置（分散 +1000）；排序键
-    `worst_tier → tier_sum → score_sum → name 字符数 → location 字符数 → 小写字典序 → path`；
-    `name_ranges` 合并相邻/重叠；中文按字符；单测覆盖。
-  - 弹层视觉：根层 `title_bar::root` 末尾 `shell::quick_open::render`；遮罩 `theme.scrim` 全屏
-    Fill（点击/右键关闭）；卡片宽 `min(640, w−48)`、水平居中、顶 `max(48, h×0.10)`、最大高
-    `min(480, h−96)`、圆角 12、`theme.surface`+1px `border`+`shadow(16,4,theme.shadow)`；输入行 48
-    （`text_input(...).unframed().placeholder(...)` + `focus_ring(false)`，官方 IME）；结果行高 44
-    （高亮左右 6/上下 1/圆角 4、`row_fills` 悬停 `.0` 选中 `.1`、图标槽 18 内 16、文字块 x=40；
-    名称 13 命中 `accent` 不加粗 + 路径 11 灰）；空态 88；脚注 28（左键位提示、截断时右提示）；
-    淡入 120ms（`reduce_motion` 直显）、关闭立即。
-  - 操作：↑↓ 边界停住、选中滚入可见（`ui.scroll()` + `quick_open_scroll` + `ui.set_scroll_offset`/
-    `scroll_offset`，组头 30 计入偏移）；Enter 打开（IME 组合期不触发，实现前核对 cpui 官方 API）；
-    Esc/遮罩关闭；行点击直接打开；打开前先关弹层：文档 `open_document`（未保存三选照旧）、工作区
-    `gallery::open`（转场 + 侧栏分档联动）。
-  - 缓存：`quick_open_entries` 按 `(scan_generation, workspaces.len())` 重建；`quick_open_hits` 按
-    query/代次重算，不每帧匹配；命中上限 50。
-- **通用红线**：ADR-0016 UI 零纯逻辑；原文仅「保存」写回；Winc(GPL) 只读不抄；文档中文、代码/
-  commit 英文；不推送/不升版本；单文件 ≤600 行（`home.rs` 超限拆 `workspace/home/` 子模块，
-  `quick_open.rs` 超限拆 `shell/quick_open/`）。
+- 后端单测：`aimio-config`（去重/上限/清空/往返/缺字段）、`aimio-workspace::recent`（混排/过滤/
+  tiebreak/limit/落点）、`quick_open`（分词/大小写/优先级/截断/区间/中文/收集/最近映射）、
+  `quick_open::tests::search_50k` 性能守卫；`normalize_config_paths` 覆盖 recent_workspaces。
+- Harness 行为测试：新增 `crates/aimio-app/tests/phase17_home_quick_open.rs` 共 11 条（主页渲染/混排/
+  清空、最近工作区进宫格、最近文档打开、动作行对话框与设置转场、新建文档兜底与 `Ctrl+N`/活动工作区
+  直接创建、快速打开过滤/Enter/行点击/Esc/遮罩/再次 Ctrl+P、工作区命中与进宫格、↑↓ 边界、
+  空库/无匹配/截断提示、设置页屏蔽与打开期间阻断 Ctrl+N、IME 组合期 Enter 不提交、打开文档记工作区）；
+  `tests/common::PAGES` 增加 `quick-open`（smoke_pages 亮暗首帧通过）；`layout.rs` 主页提示文案断言
+  改为新副标题/空态。
+- 性能实测（release）：50k 条目查询 `file-4999` 5 次 best **7.79ms** / avg **8.10ms**（目标 <8ms 边缘，
+  已记报告/风险）；dev 测试 profile best 8.95 / avg 9.13ms。
+- 截图自查（本地 `tmp/shots/`，不入库）：`phase17-home-{light,dark,narrow}.png`、
+  `phase17-quick-open-{light,dark,narrow}.png`（亮暗 1400×900、窄窗 900×620 / 760×560）。
+- 门禁：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings`、
+  `cargo test --workspace --locked` 全绿；`check-size`、`check-secrets` 见收尾输出。
+- 未跑/保留：未真机微软拼音组合输入手测（仅 Harness `compose` 模拟）；未单独 Harness 断言「未保存
+  三选确认在快速打开后弹出」与弹层遮罩滚轮隔离；未重建安装版（等验收）；`cargo xtask selfcheck --perf`
+  未跑（本阶段用 50k 单测替代性能实测）。
 
-## 下一步（按优先级，Phase-17 实施）
+## 下一步（按优先级）
 
-1. **Q-190 后端**：`aimio-config` 最近工作区字段/方法 + `normalize_config_paths` 覆盖；
-   `aimio-workspace::recent`、`new_document_dir`、`quick_open`（收集/匹配/排序/ranges/recent_hits）
-   与单测。
-2. **Q-191 主页**：视觉重做（标识/快速打开入口/四行动作/最近混排/清空/空态/快照同步）、
-   `FileAction::NewDocumentIn` 与新建兜底、最近写入时机接线（add_workspace / gallery::open /
-   switch_to / remove_workspace）、i18n 新 key（删旧 `home-welcome-*`）；Harness 测试 + `shot --page home`。
-3. **Q-192 快速打开**：`shell/quick_open.rs` 弹层 + `Action::QuickOpen`/DEFS + handle_actions 拦截 +
-   主页入口接线 + 离屏样本 `boot::offscreen("quick-open")`；Harness 行为测试。
-4. **Q-193 收尾**：50k 匹配耗时实测（目标 < 8ms/次）、IME 组合手测、i18n 中英核对、`pages.md` 当前等级、
-   CHANGELOG、阶段报告 `docs/design/specs/phase-17/report.md`、门禁全绿、所有者验收后重建安装版。
+1. 所有者实机验收主页与快速打开（重点：视觉/间距/亮暗/窄窗滚动、最近清空、新建文档兜底、`Ctrl+P`
+   真实输入法与中文输入、遮罩点击/滚轮、打开未保存文档的三选确认）。
+2. 验收反馈修正 → 门禁复跑 → 重建安装版（不升版本号）→ 看板 Phase-17 移已验收、pages 当前等级
+   按目测结论更新、本报告状态更新、CHANGELOG 标验收通过、CONTEXT 收尾。
+3. 验收后 backlog 候选不变（Phase-8 剩余、收藏、全文搜索/命令面板另立项、50k 索引优化按需等）。
 
-## 关键证据 / 注意
+## 本轮修改文件
 
-- 实现注意：弹层渲染放 `title_bar::root` 末尾（根层直接子，Q-189 纪律）；借用纪律先取数据/结果再声明 UI；
-  图标可用 `FilePlus/FolderOpen/FolderPlus/Settings/Search/FileText/Folder`；快捷键文本用
-  `shell::menu::shortcut_text(&config, id)`；`shortcuts::hint` 返回 `Shortcut`。
-- 风险（roadmap §5）：50k × 多词匹配预算；IME 组合期 Enter；遮罩/浮层穿透；`text_input().unframed()`
-  与图标/autofocus 组合按 cpui 官方 API 核对；清空最近会同时清宫格「最近访问」排序值（已知影响）。
-- 本轮修改文件（文档）：`docs/design/plans/phase-17-home-and-quick-open.md`（新）、
-  `docs/design/specs/phase-17/00-home.md`（新）、`docs/design/specs/phase-17/01-quick-open.md`（新）、
-  `docs/design/roadmap/00-roadmap.md`、`docs/design/ui/pages.md`、`.agents/CONTEXT.md`。
+- 代码：`crates/aimio-config/src/{lib.rs,recent.rs}`、`crates/aimio-config/tests/config.rs`、
+  `crates/aimio-workspace/src/{lib.rs,path.rs,recent.rs,quick_open.rs,quick_open_tests.rs}`、
+  `crates/aimio-app/src/{app.rs,app_init.rs,boot.rs,lib.rs}`、`src/files/file_ops.rs`、
+  `src/gallery/{mod.rs,snapshot.rs}`、`src/shell/{mod.rs,dialogs.rs,prompts.rs,shortcuts.rs,
+  shortcuts_defs.rs,title_bar.rs,quick_open.rs}`、`src/ui/tokens.rs`、`src/workspace/{document.rs,
+  home.rs}`、`src/workspace/sidebar/mod.rs`、`crates/aimio-i18n/locales/{zh-CN,en-US}/workspace.ftl`、
+  `tests/common/mod.rs`、`tests/layout.rs`、`tests/phase17_home_quick_open.rs`。
+- 文档：`docs/design/specs/phase-17/report.md`（新）、`docs/design/plans/phase-17-home-and-quick-open.md`、
+  `docs/design/specs/phase-17/{00-home.md,01-quick-open.md}`、`docs/design/ui/pages.md`、
+  `docs/design/roadmap/00-roadmap.md`、`CHANGELOG.md`、`docs/glossary.md`、本文件、
+  `crates/aimio-workspace/README.md`、`crates/aimio-config/README.md`。

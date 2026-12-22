@@ -19,6 +19,7 @@ mod paths;
 mod preset;
 mod proxy;
 mod reading;
+mod recent;
 
 pub use atomic::write_atomic;
 pub use cancel::CancelToken;
@@ -31,7 +32,6 @@ use model::ConfigV1;
 pub use model::{
     Attachments, ModelParams, ModelProfile, ModelRef, Protocol, ProviderProfile, UpdateSettings,
 };
-use paths::recent_key;
 pub use paths::{cache_dir, config_dir, default_path, ensure_config_dir};
 pub use preset::{ProviderKind, ProviderPreset};
 pub use proxy::{ProxyAddressError, ProxyMode, ProxySettings, normalize_proxy_address};
@@ -40,6 +40,7 @@ pub use reading::{
     READING_LINE_HEIGHT_DEFAULT, READING_LINE_HEIGHT_MAX, READING_LINE_HEIGHT_MIN,
     clamp_reading_font_size, clamp_reading_line_height,
 };
+pub use recent::{RECENT_LIMIT, RECENT_WORKSPACE_LIMIT, RecentDocument, RecentWorkspace};
 
 /// 配置文件格式版本；读到其他版本即拒绝，避免按新格式误解旧文件。
 ///
@@ -72,9 +73,6 @@ lenient_enum!(Theme {
 
 /// 界面语言选项（只影响界面文案，不影响文档内容与译文目标语言）。
 pub use aimio_i18n::LocaleChoice;
-
-/// 最近打开的文档条数上限。
-pub const RECENT_LIMIT: usize = 50;
 
 /// 侧栏宽度（Q-022）：默认、下限、上限（像素）。
 ///
@@ -213,15 +211,6 @@ pub struct Features {
     pub translation: TranslationSettings,
 }
 
-/// 最近打开的文档。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RecentDocument {
-    /// 文档路径。
-    pub path: String,
-    /// 打开时刻（Unix 秒）。
-    pub opened_at: u64,
-}
-
 /// 大纲面板靠哪一侧（Q-044）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -251,6 +240,8 @@ pub struct Config {
     pub workspaces: Vec<String>,
     /// 最近打开的文档，最新在前（Q-012；「启动时打开」与「最近访问」共用）。
     pub recent: Vec<RecentDocument>,
+    /// 最近使用的工作区，最新在前（Phase-17；缺字段按空列表补齐）。
+    pub recent_workspaces: Vec<RecentWorkspace>,
     /// 启动时打开什么（Q-012）。
     pub startup: Startup,
     /// 侧栏是否启用毛玻璃（Q-016；Q-017 返工改为窗口层真模糊）。
@@ -310,6 +301,7 @@ impl Default for Config {
             features: Features::default(),
             workspaces: Vec::new(),
             recent: Vec::new(),
+            recent_workspaces: Vec::new(),
             startup: Startup::default(),
             rail_glass: true,
             rail_opacity: RAIL_OPACITY_DEFAULT,
@@ -500,40 +492,6 @@ impl Config {
         Ok(())
     }
 
-    /// 记一次打开：同路径去重、移到最前、超出上限截断。
-    ///
-    /// Windows 下同一路径的大小写 / 斜杠写法视为同一条（发现 18c）。
-    pub fn remember_document(&mut self, path: &str, opened_at: u64) {
-        self.remember_document_on(path, opened_at, cfg!(windows));
-    }
-
-    /// 实现体（`windows` 参数注入便于单测两条平台分支，与 [`config_dir_from`] 同款）。
-    fn remember_document_on(&mut self, path: &str, opened_at: u64, windows: bool) {
-        let key = recent_key(path, windows);
-        // 归一键相同的旧条目先摘出：保留已入库的原样写法（命令行小写、对话框大写
-        // 不该互相改写显示），只更新打开时刻并移到最前。
-        let existing = self
-            .recent
-            .iter()
-            .find(|item| recent_key(&item.path, windows) == key)
-            .map(|item| item.path.clone());
-        self.recent
-            .retain(|item| recent_key(&item.path, windows) != key);
-        self.recent.insert(
-            0,
-            RecentDocument {
-                path: existing.unwrap_or_else(|| path.to_owned()),
-                opened_at,
-            },
-        );
-        self.recent.truncate(RECENT_LIMIT);
-    }
-
-    /// 最近打开的文档。
-    pub fn last_document(&self) -> Option<&RecentDocument> {
-        self.recent.first()
-    }
-
     /// 侧栏底色的 alpha（`0.40..=1.0`）；关掉毛玻璃时恒为 1。
     pub fn rail_alpha(&self) -> f32 {
         if !self.rail_glass {
@@ -551,33 +509,6 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn recent_merges_same_document_under_different_path_spellings() {
-        // 发现 18c:命令行传小写、对话框回传大写 / 正斜杠,同一文档在 recent 只留一条;
-        // 保留首次入库的原样写法(显示不被后一次打开改写),只更新打开时刻。
-        let mut config = Config::default();
-        config.remember_document_on(r"C:\docs\a.md", 1, true);
-        config.remember_document_on(r"c:\DOCS\a.md", 2, true);
-        assert_eq!(config.recent.len(), 1, "case-only spelling must dedupe");
-        assert_eq!(config.recent[0].path, r"C:\docs\a.md");
-        assert_eq!(config.recent[0].opened_at, 2);
-
-        // 正斜杠写法同样归并。
-        config.remember_document_on("c:/docs/a.md", 3, true);
-        assert_eq!(config.recent.len(), 1);
-
-        // 不同文档照常各占一条。
-        config.remember_document_on(r"C:\docs\b.md", 4, true);
-        assert_eq!(config.recent.len(), 2);
-
-        // 非 Windows 分支保持旧口径:大小写敏感,两条并存。
-        let mut config = Config::default();
-        config.remember_document_on("/docs/a.md", 1, false);
-        config.remember_document_on("/docs/A.md", 2, false);
-        assert_eq!(config.recent.len(), 2);
-        assert_eq!(config.recent[0].path, "/docs/A.md");
-    }
 
     #[test]
     fn load_clamps_an_out_of_range_rail_opacity() {

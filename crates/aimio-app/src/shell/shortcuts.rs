@@ -6,7 +6,6 @@
 
 use aimio_i18n::t;
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use cpui::{Keymap, Ui};
 
@@ -112,6 +111,17 @@ pub(crate) fn keymap(shortcuts: &BTreeMap<String, String>) -> Keymap {
 
 /// 每帧处理动作(`ui.action()` 消费快捷键)。
 pub(crate) fn handle_actions(app: &mut App, ui: &mut Ui<'_>) {
+    // 快速打开弹层打开期间阻断其它全局动作：只允许 Ctrl+P 再按一次关闭（Phase-17）。
+    if app.quick_open_open {
+        if ui.action(Action::QuickOpen) {
+            crate::shell::quick_open::close(app, ui);
+        }
+        return;
+    }
+    if ui.action(Action::QuickOpen) {
+        crate::shell::quick_open::open(app, ui);
+        return;
+    }
     if ui.action(Action::Save) {
         app.save();
     }
@@ -121,15 +131,8 @@ pub(crate) fn handle_actions(app: &mut App, ui: &mut Ui<'_>) {
     if ui.action(Action::OpenFile) {
         app.prompt_open_file(ui);
     }
-    if ui.action(Action::NewDocument)
-        && let Some(dir) = app.active_workspace.clone().or_else(|| {
-            app.document_path
-                .as_deref()
-                .and_then(Path::parent)
-                .map(Path::to_path_buf)
-        })
-    {
-        app.create_document(dir);
+    if ui.action(Action::NewDocument) {
+        app.new_document_flow(ui);
     }
     if ui.action(Action::AddFolder) {
         app.dialogs.open(

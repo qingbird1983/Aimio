@@ -169,6 +169,7 @@ pub const PAGES: &[&str] = &[
     "document+status",
     "gallery",
     "home",
+    "quick-open",
     "library-roots",
     "gallery+formats-empty",
     "settings",

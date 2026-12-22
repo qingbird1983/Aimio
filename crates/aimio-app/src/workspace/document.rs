@@ -183,7 +183,9 @@ impl App {
             .max_by_key(|root| root.components().count())
             .cloned();
         if let Some(root) = workspace_root.clone() {
-            self.active_workspace = Some(root);
+            self.active_workspace = Some(root.clone());
+            // 打开工作区下的文档也刷新该工作区的最近使用（Phase-17；落盘由下方 remember_document 触发）。
+            aimio_workspace::remember_workspace(&mut self.config, &root);
         }
         // 侧栏联动分档(ADR-0018):资料库分组展开时才高亮该文件并展开父链(文件树
         // reveal);收起时打开文档不惊动侧栏,用户手动展开或菜单定位后恢复联动。

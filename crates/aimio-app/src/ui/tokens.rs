@@ -12,9 +12,6 @@ pub(crate) const SPACE_2: f32 = 8.;
 pub(crate) const SPACE_3: f32 = 12.;
 pub(crate) const SPACE_4: f32 = 16.;
 
-/// 自绘列表行(主页最近打开 / 供应商下拉)的高亮圆角(原版 9;卡片走 `theme.radius_lg` = 12)。
-pub(crate) const RADIUS_ITEM: f32 = 9.;
-
 /// 侧栏导航行统一标准（自研侧栏树、设置页左导航与底部入口共用）：
 /// 高亮左右各留 14、行高 30 内高亮 28(上下各 1)、内边距 8、圆角 `theme.radius_sm`;
 /// 图标槽 = 字号 + 5(当前 18,可见墨迹约 13.5)、与文字间隔 4。
