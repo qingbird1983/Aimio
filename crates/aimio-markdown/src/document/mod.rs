@@ -13,6 +13,7 @@ pub mod convert;
 mod edit;
 mod export;
 pub mod flow;
+pub mod footnote;
 mod hash;
 mod history;
 mod import;
@@ -22,6 +23,7 @@ pub mod link;
 pub mod meta;
 mod model;
 mod mutation;
+mod parse_rich;
 mod paste;
 pub mod rules;
 pub mod search;
@@ -42,7 +44,7 @@ pub use edit::{
     insert_cell_break, insert_line_break, insert_text, insert_text_styled, paste, set_link,
     split_block, toggle_format, toggle_task,
 };
-pub use export::{ExportError, serialize_block};
+pub use export::{ExportError, export_markdown, serialize_block};
 pub use history::{History, MAX_HISTORY_BYTES, MAX_HISTORY_STEPS, RichEditor};
 pub use import::{import, import_document};
 pub use inline::inline_markdown;
@@ -53,6 +55,7 @@ pub use model::{
     Align, Block, BlockId, BlockKind, CalloutHead, DocPos, DocSelection, Eol, InlineObject,
     LinkTarget, Marks, OBJECT_CHAR, PlacePath, RichDoc, RichText, Run, semantic_hash,
 };
+pub use parse_rich::parse_rich;
 pub use paste::{looks_structured_markdown, paste_markdown};
 pub use rules::{BlockRule, RuleTrigger, apply_block_rule, detect_block_rule};
 pub use search::{

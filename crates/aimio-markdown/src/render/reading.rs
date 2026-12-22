@@ -43,3 +43,121 @@ mod tests {
         );
     }
 }
+
+/// 单栏正文列宽档（原 app `preview::body_width` 迁入；配置枚举映射见 `aimio-config`）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColumnWidth {
+    Narrow,
+    Standard,
+    Wide,
+    Full,
+}
+
+/// 窄档列宽（ArcMD narrow）。
+pub const NARROW: f32 = 680.;
+/// 标准档列宽（Quiet.md / ArcMD 主题默认 `page.width`）。
+pub const STANDARD: f32 = 820.;
+/// 较宽档列宽。
+pub const WIDE: f32 = 1040.;
+
+/// 单栏视图的正文列宽；`None` = 铺满可用宽度（全宽档）。
+pub fn column_width(width: ColumnWidth) -> Option<f32> {
+    match width {
+        ColumnWidth::Narrow => Some(NARROW),
+        ColumnWidth::Standard => Some(STANDARD),
+        ColumnWidth::Wide => Some(WIDE),
+        ColumnWidth::Full => None,
+    }
+}
+
+/// 阅读区几何：正文列宽与页边空白（单一真源；原 app `workspace/reading_geometry.rs` 迁入）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ReadingGeometry {
+    /// 阅读 pane 的可用宽（已扣侧栏；分栏时是右栏宽）。
+    pub pane: f32,
+    /// 正文列宽。
+    pub column: f32,
+    /// 左右最小页边。
+    pub margin: f32,
+}
+
+impl ReadingGeometry {
+    /// 正文列两侧实际留白：列宽上限生效时大于最小页边。
+    pub fn side_space(self) -> f32 {
+        ((self.pane - self.column) / 2.).max(self.margin)
+    }
+}
+
+/// `capped` 为真时套正文列宽上限（单栏）；分栏不设上限，只保留最小页边。
+pub fn geometry(
+    pane: f32,
+    width: ColumnWidth,
+    capped: bool,
+    typo: &crate::render::typography::Typography,
+) -> ReadingGeometry {
+    let margin = typo.page.margin_x;
+    let available = (pane - margin * 2.).max(1.);
+    let column = match (capped, column_width(width)) {
+        (true, Some(cap)) => cap.min(available),
+        _ => available,
+    };
+    ReadingGeometry {
+        pane,
+        column,
+        margin,
+    }
+}
+
+#[cfg(test)]
+mod geometry_tests {
+    use super::*;
+    use crate::render::typography::Typography;
+
+    fn typo() -> Typography {
+        Typography::from_reading(16, 1.625)
+    }
+
+    #[test]
+    fn standard_column_is_capped_and_centered() {
+        let geo = geometry(1400., ColumnWidth::Standard, true, &typo());
+        assert_eq!(geo.column, STANDARD);
+        assert!((geo.side_space() - 290.).abs() < 0.01);
+    }
+
+    #[test]
+    fn narrow_wide_and_full_columns_follow_the_setting() {
+        assert_eq!(
+            geometry(1400., ColumnWidth::Narrow, true, &typo()).column,
+            NARROW
+        );
+        assert_eq!(
+            geometry(1400., ColumnWidth::Wide, true, &typo()).column,
+            WIDE
+        );
+        assert_eq!(
+            geometry(1400., ColumnWidth::Full, true, &typo()).column,
+            1352.
+        );
+    }
+
+    #[test]
+    fn narrow_pane_keeps_minimal_margins() {
+        let geo = geometry(600., ColumnWidth::Standard, true, &typo());
+        assert_eq!(geo.column, 552.);
+        assert_eq!(geo.side_space(), 24.);
+    }
+
+    #[test]
+    fn split_pane_has_no_column_cap() {
+        let geo = geometry(700., ColumnWidth::Standard, false, &typo());
+        assert_eq!(geo.column, 652.);
+        assert_eq!(geo.side_space(), 24.);
+    }
+
+    #[test]
+    fn pane_smaller_than_margins_clamps_to_one_pixel() {
+        let geo = geometry(30., ColumnWidth::Standard, true, &typo());
+        assert_eq!(geo.column, 1.);
+        assert_eq!(geo.side_space(), 24.);
+    }
+}

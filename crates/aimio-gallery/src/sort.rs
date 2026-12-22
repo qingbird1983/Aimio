@@ -6,10 +6,39 @@
 use std::cmp::Ordering;
 use std::path::Path;
 
+use aimio_config::{GallerySettings, GallerySort};
 use aimio_i18n::Locale;
 use aimio_workspace::Kind;
 
 use crate::index::GalleryEntry;
+
+/// 配置排序 → 共用排序规则（Phase-18 从 app `gallery/data.rs` 迁入）。
+pub fn to_sort_spec(sort: GallerySort) -> SortSpec {
+    SortSpec {
+        field: match sort.field {
+            aimio_config::GallerySortField::Title => SortField::Title,
+            aimio_config::GallerySortField::Created => SortField::Created,
+            aimio_config::GallerySortField::Modified => SortField::Modified,
+            aimio_config::GallerySortField::Accessed => SortField::Accessed,
+        },
+        order: match sort.order {
+            aimio_config::GallerySortOrder::Asc => SortOrder::Asc,
+            aimio_config::GallerySortOrder::Desc => SortOrder::Desc,
+        },
+        folders_first: sort.folders_first,
+    }
+}
+
+/// 当前目录生效的排序（每目录覆盖优先，否则全局；`current_dir` 为空 = 无目录上下文）。
+pub fn effective_sort(
+    current_dir: Option<&Path>,
+    settings: &GallerySettings,
+) -> (GallerySort, bool) {
+    match current_dir {
+        Some(dir) => settings.sort_for(dir),
+        None => (settings.sort, false),
+    }
+}
 
 /// 排序字段。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -259,5 +288,33 @@ mod tests {
         assert_eq!(format_time(Some(t), 2026, Locale::EnUs), "Dec 9 15:34");
         assert_eq!(format_time(None, 2026, Locale::ZhCn), "—");
         assert_eq!(format_time(None, 2026, Locale::EnUs), "—");
+    }
+
+    #[test]
+    fn config_sort_maps_and_directory_override_wins() {
+        let mut settings = GallerySettings::default();
+        let sort = GallerySort {
+            field: aimio_config::GallerySortField::Modified,
+            order: aimio_config::GallerySortOrder::Desc,
+            folders_first: false,
+        };
+        settings.set_sort_folder(Path::new(r"F:\Docs"), sort);
+        let (effective, scoped) = effective_sort(Some(Path::new(r"F:\Docs")), &settings);
+        assert!(scoped);
+        assert_eq!(effective, sort);
+        assert_eq!(
+            to_sort_spec(effective),
+            SortSpec {
+                field: SortField::Modified,
+                order: SortOrder::Desc,
+                folders_first: false,
+            }
+        );
+        let (global, scoped) = effective_sort(Some(Path::new(r"F:\Other")), &settings);
+        assert!(!scoped);
+        assert_eq!(global, settings.sort);
+        let (no_dir, scoped) = effective_sort(None, &settings);
+        assert!(!scoped);
+        assert_eq!(no_dir, settings.sort);
     }
 }

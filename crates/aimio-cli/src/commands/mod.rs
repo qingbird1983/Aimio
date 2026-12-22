@@ -1,0 +1,200 @@
+//! 命令分发与公共 IO/解析错误映射。
+
+pub mod ast;
+pub mod document;
+pub mod render;
+pub mod schema;
+
+use std::fs::File;
+use std::io::Read;
+use std::path::Path;
+
+use aimio_markdown::parse::ParseError;
+use serde_json::{Value, json};
+
+use crate::args::{OptSpec, ParsedArgs, parse_args};
+use crate::error::{CliError, ErrorCode, io_error};
+
+/// 输入文本大小上限（16 MiB）。
+pub const MAX_INPUT_BYTES: usize = 16 * 1024 * 1024;
+
+pub struct Response {
+    pub data: Value,
+    pub warnings: Vec<String>,
+    pub text: String,
+}
+
+impl Response {
+    pub fn json(data: Value) -> Self {
+        let text = serde_json::to_string_pretty(&data).unwrap_or_else(|_| "{}".to_owned());
+        Self {
+            data,
+            warnings: Vec::new(),
+            text,
+        }
+    }
+
+    pub fn with_warnings(mut self, warnings: Vec<String>) -> Self {
+        self.warnings = warnings;
+        self
+    }
+
+    pub fn plain(mut self, text: String) -> Self {
+        self.text = text;
+        self
+    }
+}
+
+pub fn known_command(name: &str) -> bool {
+    schema::COMMAND_DOCS.iter().any(|doc| doc.name == name)
+}
+
+const CAPABILITIES_OPTS: &[OptSpec] = &[];
+const SCHEMA_OPTS: &[OptSpec] = &[crate::args::value_opt("--command")];
+const PARSE_OPTS: &[OptSpec] = &[
+    crate::args::flag("--include-ranges"),
+    crate::args::flag("--math"),
+    crate::args::flag("--frontmatter"),
+];
+const DOCUMENT_OPTS: &[OptSpec] = &[crate::args::flag("--check-roundtrip")];
+const QUERY_OPTS: &[OptSpec] = &[];
+const LAYOUT_OPTS: &[OptSpec] = &[
+    crate::args::value_opt("--width"),
+    crate::args::value_opt("--font-size"),
+    crate::args::value_opt("--line-height"),
+    crate::args::flag("--dark"),
+    crate::args::flag("--editing"),
+    crate::args::value_opt("--metrics"),
+];
+const SCENE_OPTS: &[OptSpec] = &[
+    crate::args::value_opt("--width"),
+    crate::args::value_opt("--font-size"),
+    crate::args::value_opt("--line-height"),
+    crate::args::flag("--dark"),
+    crate::args::flag("--editing"),
+    crate::args::value_opt("--metrics"),
+    crate::args::value_opt("--viewport"),
+];
+const VALIDATE_OPTS: &[OptSpec] = &[crate::args::flag("--strict")];
+const VERSION_OPTS: &[OptSpec] = &[];
+const HELP_OPTS: &[OptSpec] = &[];
+
+pub fn dispatch(command: &str, raw: &[String]) -> Result<(ParsedArgs, Response), CliError> {
+    let (specs, allow_positionals): (&[OptSpec], bool) = match command {
+        "capabilities" => (CAPABILITIES_OPTS, false),
+        "schema" => (SCHEMA_OPTS, true),
+        "parse" => (PARSE_OPTS, false),
+        "document" => (DOCUMENT_OPTS, false),
+        "outline" | "links" | "footnotes" => (QUERY_OPTS, false),
+        "layout" => (LAYOUT_OPTS, false),
+        "scene" => (SCENE_OPTS, false),
+        "validate" => (VALIDATE_OPTS, false),
+        "version" => (VERSION_OPTS, false),
+        "help" => (HELP_OPTS, true),
+        other => {
+            return Err(CliError::invalid_argument(format!(
+                "unknown command `{other}` (run `aimio-core capabilities` for the command list)"
+            )));
+        }
+    };
+    let args = parse_args(command, raw, specs, allow_positionals)?;
+    let response = match command {
+        "capabilities" => schema::capabilities_command(&args)?,
+        "schema" => schema::schema_command(&args)?,
+        "parse" => ast::parse_command(&args)?,
+        "document" => document::document_command(&args)?,
+        "outline" => ast::outline_command(&args)?,
+        "links" => ast::links_command(&args)?,
+        "footnotes" => ast::footnotes_command(&args)?,
+        "layout" => render::layout_command(&args)?,
+        "scene" => render::scene_command(&args)?,
+        "validate" => document::validate_command(&args)?,
+        "version" => schema::version_command(&args)?,
+        "help" => schema::help_command(&args)?,
+        _ => return Err(CliError::internal("unhandled command")),
+    };
+    Ok((args, response))
+}
+
+fn input_too_large(actual: Option<u64>) -> CliError {
+    let mut details = serde_json::Map::new();
+    details.insert("limit_bytes".to_owned(), json!(MAX_INPUT_BYTES));
+    if let Some(actual) = actual {
+        details.insert("actual_bytes".to_owned(), json!(actual));
+    }
+    CliError::new(
+        ErrorCode::InputTooLarge,
+        format!("input exceeds limit of {MAX_INPUT_BYTES} bytes"),
+    )
+    .with_details(Value::Object(details))
+}
+
+fn read_file_limited(path: &Path) -> Result<Vec<u8>, CliError> {
+    let file = File::open(path).map_err(|error| io_error("open input file", &error))?;
+    if let Ok(metadata) = file.metadata()
+        && metadata.len() > MAX_INPUT_BYTES as u64
+    {
+        return Err(input_too_large(Some(metadata.len())));
+    }
+    let mut bytes = Vec::new();
+    file.take((MAX_INPUT_BYTES + 1) as u64)
+        .read_to_end(&mut bytes)
+        .map_err(|error| io_error("read input file", &error))?;
+    if bytes.len() > MAX_INPUT_BYTES {
+        return Err(input_too_large(Some(bytes.len() as u64)));
+    }
+    Ok(bytes)
+}
+
+fn read_stdin_limited() -> Result<Vec<u8>, CliError> {
+    let stdin = std::io::stdin();
+    let mut lock = stdin.lock();
+    let mut bytes = Vec::new();
+    lock.by_ref()
+        .take((MAX_INPUT_BYTES + 1) as u64)
+        .read_to_end(&mut bytes)
+        .map_err(|error| io_error("read stdin", &error))?;
+    if bytes.len() > MAX_INPUT_BYTES {
+        return Err(input_too_large(Some(bytes.len() as u64)));
+    }
+    Ok(bytes)
+}
+
+/// 读取 `--input`（`-` 读 stdin，否则读文件）；强制 UTF-8 与大小上限。
+pub fn read_input(input: &str) -> Result<String, CliError> {
+    let bytes = if input == "-" {
+        read_stdin_limited()?
+    } else {
+        read_file_limited(Path::new(input))?
+    };
+    String::from_utf8(bytes).map_err(|error| {
+        let valid_up_to = error.utf8_error().valid_up_to();
+        CliError::new(
+            ErrorCode::InvalidInput,
+            format!("input is not valid UTF-8: {error}"),
+        )
+        .with_details(json!({ "valid_up_to": valid_up_to }))
+    })
+}
+
+pub fn map_parse_error(error: ParseError) -> CliError {
+    let (kind, reason) = match error {
+        ParseError::Syntax(message) => ("syntax", message),
+        ParseError::Panic(message) => ("panic", message),
+    };
+    CliError::new(
+        ErrorCode::InvalidInput,
+        format!("failed to parse markdown: {reason}"),
+    )
+    .with_details(json!({ "kind": kind, "reason": reason }))
+}
+
+/// 有限浮点转 JSON 数字；非有限值降级为 null（避免序列化 panic）。
+pub fn json_f32(value: f32) -> Value {
+    if !value.is_finite() {
+        return Value::Null;
+    }
+    serde_json::Number::from_f64(value as f64)
+        .map(Value::Number)
+        .unwrap_or(Value::Null)
+}

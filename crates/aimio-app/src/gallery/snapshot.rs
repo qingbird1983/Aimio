@@ -212,8 +212,10 @@ pub(crate) fn capture(
     // 不消耗槽;此前 take 式读取让最后一 pass 拿到空,快照整张白)。
     let now = ui.elapsed();
     let style = app.reading_style(ui.theme().is_dark());
-    let column = crate::preview::body_width::column_width(app.config.body_width)
-        .unwrap_or(crate::preview::body_width::STANDARD);
+    let column = aimio_markdown::render::reading::column_width(aimio_config::ColumnWidth::from(
+        app.config.body_width,
+    ))
+    .unwrap_or(aimio_markdown::render::reading::STANDARD);
     let thumb = crate::gallery::thumb::ThumbParams { style, column };
     // 快照与实时宫格共享同一份常驻缩略状态（克隆 Rc，不 take、不清缓存）。
     let thumbs = std::rc::Rc::clone(&app.gallery_thumbs);

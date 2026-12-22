@@ -11,7 +11,7 @@ mod flow;
 mod graph;
 mod layout;
 mod paint;
-mod parse;
+pub(crate) use aimio_markdown::media::diagram::parse;
 mod pie;
 mod sequence;
 mod state;

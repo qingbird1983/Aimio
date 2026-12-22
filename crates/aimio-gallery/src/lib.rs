@@ -14,7 +14,10 @@ pub use index::{
     entries_from_sorted, entries_under, entries_under_sorted, list_rows, same_path, subtree_for,
 };
 pub use scale::{thumb_content_width, thumb_ratio};
-pub use sort::{LocalTime, RecentLookup, SortField, SortOrder, SortSpec, format_time};
+pub use sort::{
+    LocalTime, RecentLookup, SortField, SortOrder, SortSpec, effective_sort, format_time,
+    to_sort_spec,
+};
 pub use thumb::{
     DOC_ESTIMATE_FACTOR, DOC_FIXED_BYTES, MAX_BYTES, MAX_DOCS, PREFIX_BYTES, REVEAL,
     estimate_doc_bytes, plan_tasks,

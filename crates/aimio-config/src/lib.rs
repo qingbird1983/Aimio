@@ -36,8 +36,8 @@ pub use paths::{cache_dir, config_dir, default_path, ensure_config_dir};
 pub use preset::{ProviderKind, ProviderPreset};
 pub use proxy::{ProxyAddressError, ProxyMode, ProxySettings, normalize_proxy_address};
 pub use reading::{
-    READING_FONT_SIZE_DEFAULT, READING_FONT_SIZE_MAX, READING_FONT_SIZE_MIN,
-    READING_LINE_HEIGHT_DEFAULT, READING_LINE_HEIGHT_MAX, READING_LINE_HEIGHT_MIN,
+    ColumnWidth, NARROW, READING_FONT_SIZE_DEFAULT, READING_FONT_SIZE_MAX, READING_FONT_SIZE_MIN,
+    READING_LINE_HEIGHT_DEFAULT, READING_LINE_HEIGHT_MAX, READING_LINE_HEIGHT_MIN, STANDARD, WIDE,
     clamp_reading_font_size, clamp_reading_line_height,
 };
 pub use recent::{RECENT_LIMIT, RECENT_WORKSPACE_LIMIT, RecentDocument, RecentWorkspace};

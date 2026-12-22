@@ -58,6 +58,17 @@ fn md_base_has_no_second_layout_or_query_implementation() {
 }
 
 #[test]
+fn moved_pure_logic_modules_stay_deleted_from_app() {
+    // Phase-18 M1：脚注索引 / 正文列宽真源已迁入 aimio-markdown，app 不得保留第二份实现。
+    for gone in ["preview/footnote.rs", "preview/body_width.rs"] {
+        assert!(
+            !crate_root().join("src").join(gone).exists(),
+            "moved pure-logic module returned to app: {gone}"
+        );
+    }
+}
+
+#[test]
 fn old_image_layout_and_duplicate_html_parsing_stay_deleted() {
     let core_src = crate_root().join("../aimio-markdown/src");
     for gone in [

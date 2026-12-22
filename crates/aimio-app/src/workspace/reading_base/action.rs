@@ -2,7 +2,7 @@
 //! 翻译入口 / 脚注跳转 / 任务勾选 / 文档内链接记入 [`LinkClick`] 由 App 消费，普通外链直接
 //! 交系统浏览器（先校验协议，文档内容不可信）。
 
-use crate::preview::footnote::{FOOTNOTE_DEF_PREFIX, FOOTNOTE_REF_PREFIX};
+use aimio_markdown::semantic::footnote::{FOOTNOTE_DEF_PREFIX, FOOTNOTE_REF_PREFIX};
 
 /// 行内链接点击的结果：翻译入口、脚注跳转、任务勾选，或文档内链接（锚点 / 相对 `.md`）；
 /// 普通外链已在 [`click_link`] 内直接打开。

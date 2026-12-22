@@ -13,9 +13,9 @@ use cpui::Ui;
 
 use crate::md_base::{self, DisplayOptions, LaidDoc};
 use crate::preview::document_theme::ReadingStyle;
-use crate::preview::footnote::FootnoteIndex;
 use crate::preview::lightbox::Lightbox;
 use crate::preview::md_image::gif::GifPlayer;
+use aimio_markdown::semantic::footnote::FootnoteIndex;
 
 mod action;
 pub(crate) use action::{LinkClick, OutlineMap, click_link};

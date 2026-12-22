@@ -1,0 +1,15 @@
+[package]
+name = "aimio-cli"
+description = "Aimio Markdown 核心无头 CLI（aimio-core；零 UI 依赖）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "aimio-core"
+path = "src/main.rs"
+
+[dependencies]
+aimio-markdown.workspace = true
+serde_json.workspace = true

@@ -5,14 +5,14 @@ use std::collections::HashMap;
 use super::{MermaidError, check_limits, split_relation_head};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Class {
-    pub(crate) name: String,
-    pub(crate) members: Vec<String>,
+pub struct Class {
+    pub name: String,
+    pub members: Vec<String>,
 }
 
 /// 关系两端的标记类型。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ClassMarker {
+pub enum ClassMarker {
     None,
     /// 开放箭头（关联/依赖）。
     Arrow,
@@ -25,24 +25,24 @@ pub(crate) enum ClassMarker {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ClassRelation {
+pub struct ClassRelation {
     /// 布局上层（父/拥有者/源）的类序号。
-    pub(crate) from: usize,
+    pub from: usize,
     /// 布局下层（子/成员/目标）的类序号。
-    pub(crate) to: usize,
-    pub(crate) marker: ClassMarker,
+    pub to: usize,
+    pub marker: ClassMarker,
     /// 标记是否画在 `from` 端（否则在 `to` 端）。
-    pub(crate) marker_at_from: bool,
-    pub(crate) dashed: bool,
-    pub(crate) label: String,
-    pub(crate) from_multiplicity: Option<String>,
-    pub(crate) to_multiplicity: Option<String>,
+    pub marker_at_from: bool,
+    pub dashed: bool,
+    pub label: String,
+    pub from_multiplicity: Option<String>,
+    pub to_multiplicity: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ClassDiagram {
-    pub(crate) classes: Vec<Class>,
-    pub(crate) relations: Vec<ClassRelation>,
+pub struct ClassDiagram {
+    pub classes: Vec<Class>,
+    pub relations: Vec<ClassRelation>,
 }
 
 pub(super) fn class_diagram(lines: &[&str]) -> Result<ClassDiagram, MermaidError> {

@@ -192,8 +192,10 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         let card_w = frame.card_w;
         // 矢量缩略参数：当前阅读偏好 + 当前正文列宽（全宽档按标准 820）。
         let thumb_style = app.reading_style(ui.theme().is_dark());
-        let thumb_column = crate::preview::body_width::column_width(app.config.body_width)
-            .unwrap_or(crate::preview::body_width::STANDARD);
+        let thumb_column = aimio_markdown::render::reading::column_width(
+            aimio_config::ColumnWidth::from(app.config.body_width),
+        )
+        .unwrap_or(aimio_markdown::render::reading::STANDARD);
         let thumb_params = thumb::ThumbParams {
             style: thumb_style,
             column: thumb_column,

@@ -96,9 +96,10 @@ impl App {
         self.source_rich = parsed.rich;
         self.base_reading.reset_doc();
         // 脚注索引随解析落地重建一次(渲染每帧 Rc 共享,不再全树重建——审计 13·21)。
-        self.footnote_index = std::rc::Rc::new(crate::preview::footnote::FootnoteIndex::build(
-            self.source_doc.as_ref().expect("just set"),
-        ));
+        self.footnote_index =
+            std::rc::Rc::new(aimio_markdown::semantic::footnote::FootnoteIndex::build(
+                self.source_doc.as_ref().expect("just set"),
+            ));
         self.units_ready = true;
         // 大纲整体换新:标题纯文本按新 units + 当前缓存直接重建(不走脏标记)。
         crate::workspace::outline::rebuild_titles(self);

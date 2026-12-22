@@ -182,6 +182,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "aimio-cli"
+version = "0.1.0"
+dependencies = [
+ "aimio-markdown",
+ "serde_json",
+]
+
+[[package]]
 name = "aimio-config"
 version = "0.1.0"
 dependencies = [
@@ -202,6 +210,7 @@ dependencies = [
 name = "aimio-gallery"
 version = "0.1.0"
 dependencies = [
+ "aimio-config",
  "aimio-i18n",
  "aimio-workspace",
 ]

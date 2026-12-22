@@ -51,8 +51,10 @@ fn settings_back_label() -> &'static str {
 
 fn gallery_snapshot_state(h: &mut Harness<App>, main_size: (f32, f32)) -> SnapshotState {
     let style = h.app.reading_style(false);
-    let column = crate::preview::body_width::column_width(h.app.config.body_width)
-        .unwrap_or(crate::preview::body_width::STANDARD);
+    let column = aimio_markdown::render::reading::column_width(aimio_config::ColumnWidth::from(
+        h.app.config.body_width,
+    ))
+    .unwrap_or(aimio_markdown::render::reading::STANDARD);
     let thumb = crate::gallery::thumb::ThumbParams { style, column };
     match capture_state(&mut h.app, main_size, thumb, Duration::ZERO) {
         Some(SnapshotView::Gallery(state)) => *state,

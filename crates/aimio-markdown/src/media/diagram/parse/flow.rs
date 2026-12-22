@@ -8,7 +8,7 @@ use super::{MAX_NODES, MermaidError, label};
 
 /// 流程图的方向。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Dir {
+pub enum Dir {
     Down,
     Up,
     Right,
@@ -17,7 +17,7 @@ pub(crate) enum Dir {
 
 /// 节点形状（来源写法 → 绘制形状）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Shape {
+pub enum Shape {
     Rect,
     Round,
     Stadium,
@@ -35,16 +35,16 @@ pub(crate) enum Shape {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Node {
-    pub(crate) id: String,
+pub struct Node {
+    pub id: String,
     /// 显示文字，`\n` 表示换行。
-    pub(crate) label: String,
-    pub(crate) shape: Shape,
+    pub label: String,
+    pub shape: Shape,
 }
 
 /// 连线线型。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Line {
+pub enum Line {
     Solid,
     Dotted,
     Thick,
@@ -53,7 +53,7 @@ pub(crate) enum Line {
 
 /// 线头样式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Head {
+pub enum Head {
     None,
     Arrow,
     Circle,
@@ -61,31 +61,31 @@ pub(crate) enum Head {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Edge {
+pub struct Edge {
     /// 起点在 [`Flow::nodes`] 的序号。
-    pub(crate) from: usize,
+    pub from: usize,
     /// 终点在 [`Flow::nodes`] 的序号。
-    pub(crate) to: usize,
-    pub(crate) label: String,
-    pub(crate) line: Line,
-    pub(crate) head: Head,
-    pub(crate) tail: Head,
-    pub(crate) span: usize,
+    pub to: usize,
+    pub label: String,
+    pub line: Line,
+    pub head: Head,
+    pub tail: Head,
+    pub span: usize,
 }
 
 /// `subgraph` 分组。
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Group {
-    pub(crate) title: String,
-    pub(crate) members: Vec<usize>,
+pub struct Group {
+    pub title: String,
+    pub members: Vec<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Flow {
-    pub(crate) dir: Dir,
-    pub(crate) nodes: Vec<Node>,
-    pub(crate) edges: Vec<Edge>,
-    pub(crate) groups: Vec<Group>,
+pub struct Flow {
+    pub dir: Dir,
+    pub nodes: Vec<Node>,
+    pub edges: Vec<Edge>,
+    pub groups: Vec<Group>,
 }
 
 /// 一张图允许的最大连线数（与 mermaid 默认 `maxEdges` 一致）。

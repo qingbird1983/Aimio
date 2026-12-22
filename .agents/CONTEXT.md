@@ -2,7 +2,7 @@
 
 > 模板文件。每个会话末尾**重写**（不追加式累积），保持 ≤150 行，规则见 `.agents/README.md`。
 
-- 更新：2026-12-23 · 会话主题：**Phase-17 主页重设计与快速打开：所有者验收通过并重建安装版** · 分支 `main`
+- 更新：2026-12-23 · 会话主题：**Phase-18 实施中：全量下沉（M1 已完成）、核心 CLI v1、Mermaid 解析入核心** · 分支 `main`
 
 ## 当前状态（以 roadmap 为准）
 
@@ -10,8 +10,20 @@
 - **Phase-17 已完成并所有者验收通过（2026-12-23）**，含按所有者反馈对照 `briefs/222` 的主页重排版；
   看板 §1.1 已移「已完成 / 已验收」，`pages.md` 主页与快速打开弹层当前等级 L2，阶段报告状态已更新。
 - 验收后已重建安装版：`dist/aimio-md-0.1.0-setup.exe`（未升版本号）。
-- 当前无未决工作项。后续候选在 roadmap §3 backlog：收藏（可复用最近区行几何）、全文搜索/命令面板另立项、
+- 后续候选在 roadmap §3 backlog：收藏（可复用最近区行几何）、全文搜索/命令面板另立项、
   50k 索引优化按需、Phase-8 剩余。
+- **Phase-18 已开工（2026-12-23，所有者定稿；ADR-0019/0020、设计 00/01/02 定稿/生效）**：
+  - 已完成 M1：脚注索引 → `document::footnote`（`semantic::footnote` 公开路径；`document::parse_rich` 组合入口）；
+    阅读列宽/几何 → `render::reading`（`aimio-config` 提供 `BodyWidth → ColumnWidth` 映射）；源码编辑器复用
+    `aimio_editor::normalize_newlines`；宫格排序规则 → `aimio-gallery::{to_sort_spec, effective_sort}`；
+    `preview/footnote.rs`、`preview/body_width.rs` 已删并入 structure_guard；调色板/图表色已是核心真源映射。
+  - 已完成核心 CLI v1：`crates/aimio-cli`（bin `aimio-core`）12 命令、JSON envelope/schema/错误码/退出码、
+    stdin/stdout、确定性度量端口，零 cpui/aimio-app；`footnotes` 用核心 `FootnoteIndex`。
+  - 已完成 Mermaid 纯解析迁移：`aimio-markdown::media::diagram::parse`（原 app `preview/mermaid/parse` 已删）；
+    app 布局/绘制暂留 `preview/mermaid` 并引用核心解析。
+  - 未完成（下一批）：math/Mermaid 布局+绘制、图片解码/SVG/GIF/远程、缓存策略、`MediaProvider`/`MediaHandle`
+    收窄为 `TextEngine`/`RasterCodec`/`Localizer`/`PaintBackend`、`headless_pipeline` 与移植守卫。
+  - 现状依赖与 plinth 旧 Apache-2.0 快照适配代码保留（当前 GPL-3.0 上游只学思路，不复制）；Phase-19 顺延。
 
 ## Phase-17 交付摘要
 
@@ -61,11 +73,31 @@
 
 ## 下一步
 
-- 无紧急项；等所有者指派新任务或从 roadmap §3 backlog 领项。验收后的收尾文档已同步并提交，工作树干净。
+- 下一步：继续 Phase-18 媒体引擎下沉（math/Mermaid 布局+绘制 → `media::math`/`media::diagram`；图片解码/SVG/GIF/
+  远程 → `media::image`；核心缓存策略；`ports` 收窄为四端口；`headless_pipeline` 与移植/结构守卫；
+  app `preview/{math,mermaid,md_image}` 清零）；完成后按合同验收、更新报告/文档并重建安装版。
+  规划依据：[设计 00](../docs/design/specs/phase-18/00-core-extraction-and-portability.md) /
+  [设计 01](../docs/design/specs/phase-18/01-self-built-engines-and-deps.md) /
+  [设计 02](../docs/design/specs/phase-18/02-core-cli-and-agent-groundwork.md) /
+  [调研 29](../docs/design/research/29-core-boundary-dependency-audit.md) /
+  [ADR-0019](../docs/design/adr/ADR-0019-backend-core-portability.md) /
+  [ADR-0020](../docs/design/adr/ADR-0020-self-built-first-minimal-deps.md)。其它候选仍在 roadmap §3 backlog。
 
 ## 本轮收尾修改文件
 
 - 文档：`docs/design/roadmap/00-roadmap.md`、`docs/design/ui/pages.md`、
   `docs/design/specs/phase-17/{report.md,00-home.md,01-quick-open.md}`、
   `docs/design/plans/phase-17-home-and-quick-open.md`、`CHANGELOG.md`、本文件。
-- 安装包：`dist/aimio-md-0.1.0-setup.exe`（重新构建，本地不入库）。
+- 规划（2026-12-23，仅文档）：`docs/design/research/29-core-boundary-dependency-audit.md`、
+  `docs/design/specs/phase-18/{00-core-extraction-and-portability,01-self-built-engines-and-deps,02-core-cli-and-agent-groundwork}.md`、
+  `docs/design/plans/phase-18-backend-core-portability.md`、`docs/design/plans/phase-19-self-built-engines.md`、
+  `docs/design/adr/ADR-0019-backend-core-portability.md`、`docs/design/adr/ADR-0020-self-built-first-minimal-deps.md`、
+  `docs/design/adr/README.md`、`docs/design/README.md`。
+- Phase-18 实施（2026-12-23，已通过 fmt/clippy/全仓测试/check-size/check-secrets）：
+  - 新增 `crates/aimio-cli/`（含 README、`tests/cli.rs`、`tests/dependency_guard.rs`）、`crates/aimio-markdown/src/media/`、
+    `crates/aimio-markdown/src/document/{footnote.rs,parse_rich.rs}`、`crates/aimio-markdown/src/semantic/footnote.rs`、
+    `crates/aimio-markdown/tests/parse_rich.rs`。
+  - 改动 `aimio-markdown`（lib/semantic/document/render::reading/typeset::footnote/export）、`aimio-config`（ColumnWidth 映射）、
+    `aimio-gallery`（排序规则）、`aimio-app`（引用切换/删除 preview footnote/body_width/mermaid parse、structure_guard）、
+    `AGENTS.md`（登记 aimio-cli）、roadmap/CHANGELOG/CONTEXT。
+- 安装包：`dist/aimio-md-0.1.0-setup.exe`（本地不入库；Phase-18 完成后重建）。

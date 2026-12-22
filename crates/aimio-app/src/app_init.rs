@@ -114,7 +114,9 @@ impl App {
             source_doc: None,
             source_rich: None,
             base_reading: Default::default(),
-            footnote_index: std::rc::Rc::new(crate::preview::footnote::FootnoteIndex::default()),
+            footnote_index: std::rc::Rc::new(
+                aimio_markdown::semantic::footnote::FootnoteIndex::default(),
+            ),
             translation_rows: Vec::new(),
             translation_side_by_side: side_by_side,
             image_base: PathBuf::new(),

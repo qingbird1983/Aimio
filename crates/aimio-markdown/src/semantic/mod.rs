@@ -4,6 +4,7 @@
 //! `RawHtml`/`OBJECT_CHAR`/`HtmlBlock.raw` 等源形态不越过本层。不取颜色字号、不算坐标折行、
 //! 不解码/IO；源范围仍留在 `RichDoc`（M1 语义模型不含范围/ID，方便等价断言）。
 
+pub mod footnote;
 pub mod html;
 pub mod image;
 pub mod source;

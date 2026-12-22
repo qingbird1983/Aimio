@@ -1,7 +1,7 @@
 # 路线图：总览
 
 - 状态：维护中（唯一进度看板）
-- 日期：2026-12-22
+- 日期：2026-12-23
 - 关联：[ADR 索引](../adr/README.md) · [standards/08](../standards/08-ai-collaboration.md) · [CHANGELOG](../../../CHANGELOG.md)
 - 何时读：接手工作、领任务、查待办 / 轻量决策 / 活跃风险时——本表是唯一进度看板
 
@@ -146,6 +146,7 @@
 | 治理 | i18n 宏级 CI 消费检查（未消费 key 自动发现） | 未实现；先于远端 CI 评估静态检查方案 |
 | 测试 | `thumbnail_image_area_still_clicks_open_the_document` 并行偶发失败 | 待查：`cargo test --workspace --locked` 偶发失败、单跑通过；查并行共享状态/竞态（2026-12-18 记录） |
 | 代码卫生 | 全仓重复代码 / 长函数与死状态清理（静态扫描） | Q-185 已收死状态纯删与重复提取两批（-476 / -238）；**剩余：** `scene/build.rs build`（~500 行）、`typeset/blocks_table.rs layout_table`（~460 行）与其余 200+ 行函数按「一个函数一提」分批（[调研 28](../research/28-ponytail-audit-2026-12-22.md) §13 勘误后实数）；宫格快照滚动偏移（§5 登记部分）同批 |
+| 架构 | **Phase-18 纯后端内核全量下沉 + 核心 CLI 化/Agent 铺垫**（依赖与 plinth 旧 Apache-2.0 快照适配代码保留） | 进行中（2026-12-23 所有者定稿开工）：M1 小项（脚注/阅读几何/换行/宫格排序/parse_rich）、核心 CLI v1（`aimio-core` 12 命令/JSON 契约）、Mermaid 解析入核心已完成；math/Mermaid 布局绘制、图片引擎、缓存与四端口收窄继续下沉中；[方案 18](../plans/phase-18-backend-core-portability.md) / [设计 00](../specs/phase-18/00-core-extraction-and-portability.md) / [设计 01](../specs/phase-18/01-self-built-engines-and-deps.md) / [设计 02](../specs/phase-18/02-core-cli-and-agent-groundwork.md) / [ADR-0019](../adr/ADR-0019-backend-core-portability.md) / [ADR-0020](../adr/ADR-0020-self-built-first-minimal-deps.md) |
 | 清理 | Phase-1 §10 卸载式清理核验（安装/卸载残留） | 未验证：安装版已落地（Q-155），待安排实机卸载/重装核验 |
 
 ### 3.2 部分实现（已有基础，缺后续）

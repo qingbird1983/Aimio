@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use super::{MermaidError, check_limits, split_relation_head};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Cardinality {
+pub enum Cardinality {
     One,
     ZeroOrOne,
     OneOrMany,
@@ -13,7 +13,7 @@ pub(crate) enum Cardinality {
 }
 
 impl Cardinality {
-    pub(crate) fn text(self) -> &'static str {
+    pub fn text(self) -> &'static str {
         match self {
             Cardinality::One => "1",
             Cardinality::ZeroOrOne => "0..1",
@@ -24,14 +24,14 @@ impl Cardinality {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ErAttribute {
-    pub(crate) ty: String,
-    pub(crate) name: String,
-    pub(crate) keys: Vec<String>,
+pub struct ErAttribute {
+    pub ty: String,
+    pub name: String,
+    pub keys: Vec<String>,
 }
 
 impl ErAttribute {
-    pub(crate) fn text(&self) -> String {
+    pub fn text(&self) -> String {
         let mut out = format!("{} {}", self.ty, self.name);
         for key in &self.keys {
             out.push(' ');
@@ -42,25 +42,25 @@ impl ErAttribute {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ErEntity {
-    pub(crate) name: String,
-    pub(crate) attributes: Vec<ErAttribute>,
+pub struct ErEntity {
+    pub name: String,
+    pub attributes: Vec<ErAttribute>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ErRelation {
-    pub(crate) from: usize,
-    pub(crate) to: usize,
-    pub(crate) from_cardinality: Cardinality,
-    pub(crate) to_cardinality: Cardinality,
-    pub(crate) dashed: bool,
-    pub(crate) label: String,
+pub struct ErRelation {
+    pub from: usize,
+    pub to: usize,
+    pub from_cardinality: Cardinality,
+    pub to_cardinality: Cardinality,
+    pub dashed: bool,
+    pub label: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ErDiagram {
-    pub(crate) entities: Vec<ErEntity>,
-    pub(crate) relations: Vec<ErRelation>,
+pub struct ErDiagram {
+    pub entities: Vec<ErEntity>,
+    pub relations: Vec<ErRelation>,
 }
 
 pub(super) fn er_diagram(lines: &[&str]) -> Result<ErDiagram, MermaidError> {

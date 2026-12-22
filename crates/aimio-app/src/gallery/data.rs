@@ -8,8 +8,8 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use aimio_config::{GallerySort, GallerySortField, GallerySortOrder, GalleryView};
-use aimio_gallery::{SortField, SortOrder, SortSpec};
+use aimio_config::{GallerySort, GalleryView};
+use aimio_gallery::SortSpec;
 
 use crate::app::{ActiveSurface, App};
 use crate::workspace::Kind;
@@ -22,29 +22,11 @@ pub(crate) fn current_dir(app: &App) -> Option<PathBuf> {
     app.gallery_stack.last().cloned()
 }
 
-/// 配置排序 → 共用排序规则。
-pub(crate) fn to_sort_spec(sort: GallerySort) -> SortSpec {
-    SortSpec {
-        field: match sort.field {
-            GallerySortField::Title => SortField::Title,
-            GallerySortField::Created => SortField::Created,
-            GallerySortField::Modified => SortField::Modified,
-            GallerySortField::Accessed => SortField::Accessed,
-        },
-        order: match sort.order {
-            GallerySortOrder::Asc => SortOrder::Asc,
-            GallerySortOrder::Desc => SortOrder::Desc,
-        },
-        folders_first: sort.folders_first,
-    }
-}
+pub(crate) use aimio_gallery::to_sort_spec;
 
-/// 当前目录生效的排序（每目录覆盖优先，否则全局）。
+/// 当前目录生效的排序（规则真源在 aimio-gallery；此处仅取当前目录与配置）。
 pub(crate) fn effective_sort(app: &App) -> (GallerySort, bool) {
-    match current_dir(app) {
-        Some(dir) => app.config.gallery.sort_for(&dir),
-        None => (app.config.gallery.sort, false),
-    }
+    aimio_gallery::effective_sort(current_dir(app).as_deref(), &app.config.gallery)
 }
 
 /// 当前目录生效排序对应的共用排序规则。

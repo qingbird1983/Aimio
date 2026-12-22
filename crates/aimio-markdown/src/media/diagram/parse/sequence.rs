@@ -6,16 +6,16 @@ use super::label;
 
 /// 时序图参与者。
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Actor {
-    pub(crate) id: String,
-    pub(crate) label: String,
+pub struct Actor {
+    pub id: String,
+    pub label: String,
     /// `actor` 声明（否则 `participant`）。
-    pub(crate) person: bool,
+    pub person: bool,
 }
 
 /// 消息线头样式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Arrow {
+pub enum Arrow {
     Filled,
     Plain,
     Cross,
@@ -24,7 +24,7 @@ pub(crate) enum Arrow {
 
 /// 注释相对参与者的位置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Side {
+pub enum Side {
     Left,
     Right,
     Over,
@@ -32,7 +32,7 @@ pub(crate) enum Side {
 
 /// 时序图事件（按源码顺序）。
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum Event {
+pub enum Event {
     Message {
         from: usize,
         to: usize,
@@ -54,11 +54,11 @@ pub(crate) enum Event {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Sequence {
-    pub(crate) actors: Vec<Actor>,
-    pub(crate) events: Vec<Event>,
-    pub(crate) numbered: bool,
-    pub(crate) title: Option<String>,
+pub struct Sequence {
+    pub actors: Vec<Actor>,
+    pub events: Vec<Event>,
+    pub numbered: bool,
+    pub title: Option<String>,
 }
 
 /// 解析时序图正文。

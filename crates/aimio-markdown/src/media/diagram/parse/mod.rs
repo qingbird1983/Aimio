@@ -11,16 +11,15 @@ mod flow;
 mod sequence;
 mod state;
 
-pub(crate) use class::{ClassDiagram, ClassMarker};
-#[cfg(test)]
-pub(crate) use er::Cardinality;
-pub(crate) use er::ErDiagram;
-pub(crate) use flow::{Dir, Flow, Head, Line, Shape};
-pub(crate) use sequence::{Arrow, Event, Sequence, Side};
-pub(crate) use state::{StateDiagram, StateKind};
+pub use class::{ClassDiagram, ClassMarker};
+pub use er::Cardinality;
+pub use er::ErDiagram;
+pub use flow::{Dir, Flow, Head, Line, Shape};
+pub use sequence::{Arrow, Event, Sequence, Side};
+pub use state::{StateDiagram, StateKind};
 
 /// 单张图源码上限（字节）。
-pub(crate) const MAX_MERMAID_BYTES: usize = 64 * 1024;
+pub const MAX_MERMAID_BYTES: usize = 64 * 1024;
 /// 新增图类型的节点与连线上限。
 pub(super) const MAX_NODES: usize = 300;
 pub(super) const MAX_EDGES: usize = 500;
@@ -57,7 +56,7 @@ pub(super) fn split_relation_head(
 
 /// 解析/子集失败原因（渲染层显示本地化错误 + 源码）。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum MermaidError {
+pub enum MermaidError {
     /// 空内容。
     Empty,
     /// 源码超过 [`MAX_MERMAID_BYTES`]。
@@ -74,7 +73,7 @@ pub(crate) enum MermaidError {
 
 /// 子集内解析出的图。
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum Diagram {
+pub enum Diagram {
     Flow(Flow),
     Sequence(Sequence),
     Pie(Pie),
@@ -85,14 +84,14 @@ pub(crate) enum Diagram {
 
 /// 饼图结构。
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Pie {
-    pub(crate) title: Option<String>,
-    pub(crate) slices: Vec<(String, f64)>,
-    pub(crate) show_data: bool,
+pub struct Pie {
+    pub title: Option<String>,
+    pub slices: Vec<(String, f64)>,
+    pub show_data: bool,
 }
 
 /// 解析一份 mermaid 源码；首行关键字决定图类型。
-pub(crate) fn parse(source: &str) -> Result<Diagram, MermaidError> {
+pub fn parse(source: &str) -> Result<Diagram, MermaidError> {
     if source.len() > MAX_MERMAID_BYTES {
         return Err(MermaidError::TooLong);
     }

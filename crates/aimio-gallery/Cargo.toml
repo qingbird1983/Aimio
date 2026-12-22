@@ -9,5 +9,7 @@ publish.workspace = true
 [dependencies]
 # 工作区扫描条目树/路径同口径/文件名 stem（既有逻辑 crate）。
 aimio-workspace = { workspace = true }
+# 排序/视图配置枚举（既有逻辑 crate；无环）。
+aimio-config = { workspace = true }
 # 卡片计数文案（Fluent catalog，逻辑 crate，无 UI）。
 aimio-i18n = { workspace = true }

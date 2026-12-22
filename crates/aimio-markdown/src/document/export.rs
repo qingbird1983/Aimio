@@ -95,6 +95,11 @@ fn serialize_blocks(blocks: &[Block], eol: Eol) -> Result<String, ExportError> {
     Ok(out.join(&separator))
 }
 
+/// 把整篇顶层块序列化为规范 Markdown（块间空行分隔）。
+pub fn export_markdown(doc: &RichDoc) -> Result<String, ExportError> {
+    serialize_blocks(&doc.blocks, doc.eol)
+}
+
 fn serialize_blockquote(
     callout: &Option<CalloutHead>,
     children: &[Block],

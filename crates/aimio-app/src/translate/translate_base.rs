@@ -10,11 +10,11 @@ use cpui::{FontSystem, Ui};
 use crate::app::App;
 use crate::md_base::{self, DisplayKey, DisplayOptions};
 use crate::preview::document_theme::ReadingStyle;
-use crate::preview::footnote::FootnoteIndex;
 use crate::workspace::reading_base::{
     LinkClick, ReadingBase, advance_jump, maybe_start_jump, reading_scroll_shell, render_document,
 };
 use crate::workspace::reading_geometry::ReadingGeometry;
+use aimio_markdown::semantic::footnote::FootnoteIndex;
 
 /// 上下预渲染余量（逻辑像素）。
 const OVERSCAN: f32 = 800.0;
@@ -62,12 +62,8 @@ pub(crate) struct TranslateViewState {
 }
 
 fn parse_row(markdown: &str) -> (Option<RichDoc>, Rc<FootnoteIndex>) {
-    match aimio_md::Document::parse(markdown) {
-        Ok(doc) => {
-            let rich = aimio_richtext::import_document(&doc, markdown).ok();
-            let footnotes = Rc::new(FootnoteIndex::build(&doc));
-            (rich, footnotes)
-        }
+    match aimio_markdown::document::parse_rich(markdown) {
+        Ok((rich, footnotes)) => (Some(rich), Rc::new(footnotes)),
         Err(_) => (None, Rc::new(FootnoteIndex::default())),
     }
 }

@@ -5,30 +5,30 @@ use std::collections::HashMap;
 use super::{MAX_EDGES, MAX_NODES, MermaidError, label};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum StateKind {
+pub enum StateKind {
     Normal,
     Start,
     End,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct State {
-    pub(crate) id: String,
-    pub(crate) label: String,
-    pub(crate) kind: StateKind,
+pub struct State {
+    pub id: String,
+    pub label: String,
+    pub kind: StateKind,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct StateTransition {
-    pub(crate) from: usize,
-    pub(crate) to: usize,
-    pub(crate) label: String,
+pub struct StateTransition {
+    pub from: usize,
+    pub to: usize,
+    pub label: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct StateDiagram {
-    pub(crate) states: Vec<State>,
-    pub(crate) transitions: Vec<StateTransition>,
+pub struct StateDiagram {
+    pub states: Vec<State>,
+    pub transitions: Vec<StateTransition>,
 }
 
 pub(super) fn state_diagram(lines: &[&str]) -> Result<StateDiagram, MermaidError> {

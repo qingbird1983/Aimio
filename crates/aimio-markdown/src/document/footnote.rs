@@ -1,14 +1,25 @@
-//! 脚注环节：编号索引（编号、定义/各次引用所在顶层块）。
+//! 脚注环节：编号索引与内部链接常量（Phase-18 从 app `preview/footnote.rs` 迁入核心）。
 //!
 //! 编号按正文引用首次出现顺序分配；未被引用的定义按定义顺序续号。
 //! 点击跳转走内部链接（`aimio://footnote/def/<number>` /
 //! `aimio://footnote/ref/<number>/<index>`），由阅读覆盖层解析成顶层块索引。
 
-use aimio_md::{Document, Node, NodeKind};
+use crate::parse::{Document, Node, NodeKind};
 
-#[cfg(test)]
-pub(crate) use aimio_markdown::typeset::footnote::superscript;
-pub(crate) use aimio_markdown::typeset::footnote::{FOOTNOTE_DEF_PREFIX, FOOTNOTE_REF_PREFIX};
+/// 正文引用点击 → 跳脚注定义的内部 URL 前缀。
+pub const FOOTNOTE_DEF_PREFIX: &str = "aimio://footnote/def/";
+/// 脚注 `↩` 回链点击 → 跳对应引用处的内部 URL 前缀；后接 `<number>/<index>`，index 从 0 起。
+pub const FOOTNOTE_REF_PREFIX: &str = "aimio://footnote/ref/";
+
+/// 上标数字（Unicode 上标字符拼接，支持多位数；行内公式源码层沿用）。
+pub fn superscript(number: u32) -> String {
+    const DIGITS: [char; 10] = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
+    number
+        .to_string()
+        .chars()
+        .map(|ch| DIGITS[ch.to_digit(10).unwrap_or(0) as usize])
+        .collect()
+}
 
 struct Entry {
     /// 规范化后的标识符（小写 + 空白折叠）：查询时只 normalize 查询词一次，不再对
@@ -22,13 +33,13 @@ struct Entry {
 
 /// 文档脚注索引（编号、定义/各次引用所在顶层块）。
 #[derive(Default)]
-pub(crate) struct FootnoteIndex {
+pub struct FootnoteIndex {
     entries: Vec<Entry>,
 }
 
 impl FootnoteIndex {
     /// 扫描文档构建索引；不含 `[^` 的文档直接返回空索引（10 万字长文零成本）。
-    pub(crate) fn build(doc: &Document) -> Self {
+    pub fn build(doc: &Document) -> Self {
         if !doc.source().contains("[^") {
             return Self::default();
         }
@@ -57,9 +68,8 @@ impl FootnoteIndex {
         index
     }
 
-    /// 标识符对应的脚注编号（无定义/未出现均返回 `None`；测试辅助）。
-    #[cfg(test)]
-    pub(crate) fn number(&self, identifier: &str) -> Option<u32> {
+    /// 标识符对应的脚注编号（无定义/未出现均返回 `None`）。
+    pub fn number(&self, identifier: &str) -> Option<u32> {
         let key = normalize(identifier);
         self.entries
             .iter()
@@ -67,9 +77,8 @@ impl FootnoteIndex {
             .map(|entry| entry.number)
     }
 
-    /// 定义行用：(编号, 引用次数)（测试辅助）。
-    #[cfg(test)]
-    pub(crate) fn definition_info(&self, identifier: &str) -> Option<(u32, usize)> {
+    /// 定义行用：(编号, 引用次数)。
+    pub fn definition_info(&self, identifier: &str) -> Option<(u32, usize)> {
         let key = normalize(identifier);
         self.entries
             .iter()
@@ -78,21 +87,35 @@ impl FootnoteIndex {
     }
 
     /// 编号对应的脚注定义所在顶层块索引。
-    pub(crate) fn def_block(&self, number: u32) -> Option<usize> {
+    pub fn def_block(&self, number: u32) -> Option<usize> {
         self.entry(number).and_then(|entry| entry.def_block)
     }
 
     /// 编号对应的全部引用所在顶层块索引（按出现顺序）。
-    #[cfg(test)]
-    pub(crate) fn ref_blocks(&self, number: u32) -> &[usize] {
+    pub fn ref_blocks(&self, number: u32) -> &[usize] {
         self.entry(number)
             .map_or(&[], |entry| entry.ref_blocks.as_slice())
     }
 
     /// 编号对应的第 `index` 次引用所在顶层块索引（`index` 从 0 起）。
-    pub(crate) fn ref_block(&self, number: u32, index: usize) -> Option<usize> {
+    pub fn ref_block(&self, number: u32, index: usize) -> Option<usize> {
         self.entry(number)
             .and_then(|entry| entry.ref_blocks.get(index).copied())
+    }
+
+    /// 索引是否为空（无脚注时快速判断）。
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// 已登记脚注条目数（定义或引用任一出现即计一条）。
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// 按编号查标识符（测试/CLI 摘要辅助）。
+    pub fn identifier(&self, number: u32) -> Option<&str> {
+        self.entry(number).map(|entry| entry.key.as_str())
     }
 
     fn entry(&self, number: u32) -> Option<&Entry> {
@@ -169,6 +192,6 @@ mod tests {
     #[test]
     fn documents_without_footnotes_build_empty_index() {
         let doc = Document::parse("普通正文").expect("parses");
-        assert!(FootnoteIndex::build(&doc).entries.is_empty());
+        assert!(FootnoteIndex::build(&doc).is_empty());
     }
 }

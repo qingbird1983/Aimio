@@ -7,6 +7,16 @@
 
 ### Added
 
+- **Phase-18 实施中（2026-12-23，所有者定稿开工）**：
+  - 核心 CLI v1：新增 `crates/aimio-cli`（bin `aimio-core`，只依赖 `aimio-markdown`/`serde_json`，零 cpui/aimio-app）：`capabilities`/`schema`/`parse`/`document`/`outline`/`links`/`footnotes`/`layout`/`scene`/`validate`/`version`/`help`；统一 JSON envelope、版本化 schema、结构化错误码/退出码、stdin/stdout、确定性 `FixedMetrics` 无头端口；测试与零 UI 守卫通过。[README](crates/aimio-cli/README.md)
+  - 纯逻辑下沉 M1：脚注索引 → `aimio_markdown::document::footnote`（`semantic::footnote` 公开路径）并新增 `document::parse_rich`；阅读列宽/几何 → `render::reading`（`aimio-config` 提供 `BodyWidth → ColumnWidth`）；源码编辑器复用 `aimio_editor::normalize_newlines`；宫格排序规则 → `aimio-gallery::{to_sort_spec, effective_sort}`；删除 app `preview/footnote.rs` 与 `preview/body_width.rs` 并加入 structure_guard。Mermaid 纯解析迁入 `aimio_markdown::media::diagram::parse`（app 原 `preview/mermaid/parse` 已删）。app 全量测试通过。
+  - 规划状态：ADR-0019/0020 生效；设计 00/01/02 与 Phase-18 合同定稿，Phase-19 顺延定稿；文档同步 roadmap/CONTEXT。剩余媒体引擎（math/Mermaid 布局绘制、图片/SVG/GIF/远程、缓存策略、端口收窄、headless_pipeline）继续实施。
+- **规划文档（2026-12-23，只写文档未动代码）**：纯后端内核全量下沉、核心 CLI 化与 Agent 铺垫规划完成，待所有者定稿开工——
+  - 调研 29 审计：`preview/{math,mermaid,md_image}` 约 1.4 万行纯逻辑与脚注索引等仍在 app；高亮/公式/Mermaid 解析/布局部分适配自 plinth（Apache-2.0 旧快照），Markdown 解析用 `markdown-rs`。
+  - 设计 00/01/02 + 方案 18/19：Phase-18 把 math/Mermaid/图片/脚注/阅读几何/缓存/调色板等**所有 UI 无关纯逻辑全量沉入** `aimio-markdown`（自有类型 + `VectorAsset` + 仅 `TextEngine`/`RasterCodec`/`Localizer`/`PaintBackend` 端口，headless 管线与守卫证明内核不挑 UI 栈，行为不变），并新增无 UI 的 `aimio-core` CLI（JSON/JSONL、版本化 schema、结构化错误/退出码、`capabilities`/`schema` 自描述、默认只读无网络）为后续 Agent 接入写文档/契约铺垫。**现状依赖全部保留**（继续 `markdown-rs`，不换 `pulldown-cmark`、不删 `gif`/`roxmltree`/`fluent-*`/`sha2`/`trash` 等）；**plinth 旧 Apache-2.0 快照适配代码保留**并在现有文件上继续完善，当前 GPL-3.0 上游只学思路不复制；Phase-19 改为后续在现有适配代码上改进 Mermaid/公式/高亮覆盖与观感、扩 CLI 域命令（顺延，非本轮强制）。[设计 00](docs/design/specs/phase-18/00-core-extraction-and-portability.md) / [设计 01](docs/design/specs/phase-18/01-self-built-engines-and-deps.md) / [设计 02](docs/design/specs/phase-18/02-core-cli-and-agent-groundwork.md) / [方案 18](docs/design/plans/phase-18-backend-core-portability.md) / [方案 19](docs/design/plans/phase-19-self-built-engines.md)
+  - ADR-0019（内核全量下沉/UI 可替换契约 + 核心 CLI 化）/ ADR-0020（现状依赖与旧快照适配代码保留）状态：提议，待所有者确认。[ADR-0019](docs/design/adr/ADR-0019-backend-core-portability.md) / [ADR-0020](docs/design/adr/ADR-0020-self-built-first-minimal-deps.md)
+- **调研 30：plinth 当前版本 Markdown 链路调研（2026-12-23，只写文档未动代码）**：plinth 自 v0.1.0 起改 GPL-3.0-or-later（v0.0.8 及更早为 Apache-2.0），只学思路禁止复制；其 Markdown 解析用 `pulldown-cmark`（+`serde_yaml` 等少量依赖），领域逻辑全自研（`plinth-markdown` 2.87 万行/`plinth-typeset` 2.19 万行/`plinth-syntax` 0.82 万行/`plinth-preview` 2.16 万行）：Mermaid 16 类解析+布局、TeX 解析+排版、68 语言高亮、SVG 子集、排版/增量编辑/导入导出；可借鉴共享图布局内核、实时编辑与测试语料思路。[调研 30](docs/design/research/30-plinth-markdown-research.md)
+
 - **Phase-17 主页重设计与快速打开（2026-12-23，所有者验收通过；验收后已重建安装版，未升版本号）**：
   - **主页重做**（含 2026-12-23 按所有者反馈对照 `briefs/222` 重排版）：窄列 420 左对齐居偏上；标识区应用图标 logo 44 + `Aimio-MD` 20 + 版本 11 灰；「开始」分组四行动作（新建文档 / 打开文件 / 添加文件夹 / 设置，行高 32、图标 16 居中 x=18、文字 x=36、右侧快捷键胶囊）；「最近」分组文档与工作区混排（最多 8 条、行高 32、图标区分、路径 11 灰紧随名称、组头「清空」即时清空两类最近、空态文案），失效文档与已移除工作区自动过滤；快速打开入口行放在**最近区下方**（Search 图标 + 「快速打开…」+ `Ctrl+P` 胶囊）；点击最近工作区进入该工作区宫格、点击文档沿用原打开链路；亮暗同口径，页面转场与主页快照同步。
   - **新建文档无目录兜底**：主页动作与 `Ctrl+N` 共用解析（活动工作区 → 当前文档所在目录 → 最近使用的工作区 → 弹选文件夹并自动加入资料库再创建 `未命名.md`），修复无工作区时 `Ctrl+N` 静默无动作。

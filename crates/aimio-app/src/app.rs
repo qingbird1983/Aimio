@@ -128,7 +128,7 @@ pub(crate) struct App {
     pub(crate) source_rich: Option<aimio_richtext::RichDoc>,
     pub(crate) base_reading: crate::workspace::reading_base::ReadingBase,
     /// 整篇预览的脚注索引(解析落地时构建一次,Rc 共享给渲染;每帧全树重建是审计 13·21 的 CPU 空烧源)。
-    pub(crate) footnote_index: std::rc::Rc<crate::preview::footnote::FootnoteIndex>,
+    pub(crate) footnote_index: std::rc::Rc<aimio_markdown::semantic::footnote::FootnoteIndex>,
     /// 每个顶层块的译文行(对照/仅译文视图;缓存或单元变化时重建)。
     pub(crate) translation_rows: Vec<String>,
     /// 译文呈现方式:替换(仅译文)或上下对照(与配置 default_translation 对应,设置页可改)。

@@ -1,7 +1,7 @@
 //! 源码编辑器输入处理：IME/文本提交、编辑与移动键、剪贴板、鼠标选区、Tab 缩进（4 空格）、
 //! 只读短路与光标滚动跟随。文字真源仍 `App.editor`，改动经 `editor::model`（可撤销）。
 
-use std::borrow::Cow;
+use aimio_editor::normalize_newlines;
 use std::ops::Range;
 
 use cpui::{CursorIcon, Key, Rect, Response, Ui};
@@ -65,14 +65,6 @@ fn word_range_at(text: &str, pos: usize) -> Range<usize> {
         end += ch.len_utf8();
     }
     start..end
-}
-
-fn normalize_newlines(raw: &str) -> Cow<'_, str> {
-    if raw.contains('\r') {
-        Cow::Owned(raw.replace("\r\n", "\n").replace('\r', "\n"))
-    } else {
-        Cow::Borrowed(raw)
-    }
 }
 
 fn move_caret(app: &mut App, pos: usize, shift: bool) {
