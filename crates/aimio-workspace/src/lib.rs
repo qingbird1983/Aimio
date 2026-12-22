@@ -8,6 +8,7 @@ mod filter;
 mod links;
 mod outline;
 mod path;
+mod save;
 mod scan;
 mod sidebar;
 mod trail;
@@ -30,6 +31,7 @@ pub use path::{
     absolute, native, normalize_config_paths, plain, same_path, strip_path_prefix,
     workspace_root_for,
 };
+pub use save::{SaveAsError, plan_save_as, write_document};
 pub use scan::{
     Entry, Kind, SCAN_MAX_DEPTH, SCAN_MAX_ENTRIES, ScanOutcome, is_markdown, markdown_stem,
     root_label, scan,

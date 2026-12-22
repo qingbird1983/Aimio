@@ -9,13 +9,8 @@ use std::path::{Path, PathBuf};
 use crate::app::App;
 use crate::workspace::document::Document;
 
-/// 把 `text` 写到 `path`。保存原文与导出译文共用。
-///
-/// 走 `aimio_config::write_atomic`(同目录唯一临时文件 → fsync → 改名覆盖):
-/// 保存是唯一写原文的路径,不能先截断再写,也不能多窗口共用固定临时名。
-pub(crate) fn write_document(path: &Path, text: &str) -> std::io::Result<()> {
-    aimio_config::write_atomic(path, text.as_bytes())
-}
+/// 把 `text` 写到 `path`（实现与原子写规则在 `aimio-workspace::save`；导出译文共用）。
+pub(crate) use aimio_workspace::write_document;
 
 impl App {
     /// 「另存为」的系统保存对话框(结果在顶栏 `collect_dialogs` 收割)。
@@ -77,16 +72,14 @@ impl App {
     ///
     /// 内容取编辑器当前值;扩展名不是 markdown 时补 `.md`。
     pub(crate) fn save_as(&mut self, path: PathBuf) {
-        let mut path = path;
-        if !crate::workspace::is_markdown(&path) {
-            let chosen = path.clone();
-            path.set_extension("md");
-            // 对话框只为用户选中的路径做过覆盖确认；自动改写扩展名后的目标若已存在，不能静默覆盖。
-            if path != chosen && path.exists() {
+        // 另存目标规整（非 Markdown 自动补 `.md`；改写后目标已存在则拒绝，不静默覆盖）。
+        let path = match aimio_workspace::plan_save_as(path) {
+            Ok(path) => path,
+            Err(_) => {
                 self.message = Some(t!("common-save-target-exists").to_string());
                 return;
             }
-        }
+        };
         let text = self.editor.clone();
         match write_document(&path, &text) {
             Ok(()) => {
