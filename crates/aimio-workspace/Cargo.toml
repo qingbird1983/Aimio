@@ -9,5 +9,7 @@ publish.workspace = true
 [dependencies]
 # 配置结构/内容格式枚举/原子写与缓存目录（既有逻辑 crate）。
 aimio-config = { workspace = true }
+# Markdown 解析公开入口（大纲/标题纯文本；不读私有层）。
+aimio-markdown = { workspace = true }
 # 译文缓存路径/载入规则（既有逻辑 crate；workspace 不使用网络）。
 aimio-translate = { workspace = true }

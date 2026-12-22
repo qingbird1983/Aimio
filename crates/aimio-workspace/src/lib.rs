@@ -5,6 +5,7 @@
 mod document;
 mod files;
 mod filter;
+mod links;
 mod path;
 mod scan;
 mod sidebar;
@@ -16,6 +17,10 @@ pub use files::{
     valid_component,
 };
 pub use filter::{WorkspaceFilter, filter_outcome, format_of, is_selected};
+pub use links::{
+    LinkTarget, heading_slugs, is_markdown_link, normalize_anchor, percent_decode, resolve_link,
+    same_file,
+};
 pub use path::{
     absolute, native, normalize_config_paths, plain, same_path, strip_path_prefix,
     workspace_root_for,

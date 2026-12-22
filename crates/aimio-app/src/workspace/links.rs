@@ -1,9 +1,8 @@
 //! 文内链接动作（Phase-6 W3）：任务勾选等长回写、`#slug` 标题锚点跳转、相对 `.md` 链接打开。
+//!
+//! 链接解析与标题 slug 纯逻辑在 `aimio-workspace::links`；这里只执行打开/跳转/确认框。
 
-use std::collections::{HashMap, HashSet};
-use std::path::Path;
-
-use aimio_md::Heading;
+use aimio_workspace::LinkTarget;
 
 use crate::app::App;
 use crate::workspace::reading_base::LinkClick;
@@ -51,53 +50,31 @@ impl App {
 
     /// `#slug` 标题锚点 / 相对路径 `.md`（可带 `#anchor`）链接。
     fn follow_document_link(&mut self, raw: &str) {
-        let raw = raw.trim();
-        if raw.is_empty() {
-            return;
-        }
-        let (path_part, fragment) = match raw.split_once('#') {
-            Some((path, anchor)) => (path, Some(anchor)),
-            None => (raw, None),
-        };
-        let anchor = fragment.map(percent_decode).filter(|a| !a.is_empty());
-        if path_part.is_empty() {
-            if let Some(anchor) = anchor {
-                self.jump_to_anchor(&anchor);
-            }
-            return;
-        }
-        let path_part = percent_decode(path_part);
-        if !is_markdown_link(&path_part) {
-            return;
-        }
         let Some(current) = self.document_path.clone() else {
             return;
         };
-        let base = current.parent().map(Path::to_path_buf).unwrap_or_default();
-        let target = base.join(&path_part);
-        if !target.is_file() {
-            return;
-        }
-        if same_file(&target, &current) {
-            if let Some(anchor) = anchor {
+        match aimio_workspace::resolve_link(raw, &current) {
+            LinkTarget::Anchor(anchor) => {
                 self.jump_to_anchor(&anchor);
             }
-            return;
-        }
-        self.open_document(target);
-        // 有未保存改动时先弹确认（同步切换未发生）：确认后再打开时不带锚点，避免误跳。
-        if self.unsaved.is_none() {
-            self.pending_anchor = anchor;
+            LinkTarget::Document { path, anchor } => {
+                self.open_document(path);
+                // 有未保存改动时先弹确认（同步切换未发生）：确认后再打开时不带锚点，避免误跳。
+                if self.unsaved.is_none() {
+                    self.pending_anchor = anchor;
+                }
+            }
+            LinkTarget::Unsupported => {}
         }
     }
 
     /// 按 GitHub 标题 slug 跳到对应大纲项（复用目录的平滑跳转）。
     pub(crate) fn jump_to_anchor(&mut self, anchor: &str) -> bool {
-        let anchor = anchor.trim().trim_start_matches('#').to_lowercase();
+        let anchor = aimio_workspace::normalize_anchor(anchor);
         if anchor.is_empty() {
             return false;
         }
-        let Some(index) = heading_slugs(&self.outline)
+        let Some(index) = aimio_workspace::heading_slugs(&self.outline)
             .iter()
             .position(|slug| slug == &anchor)
         else {
@@ -115,72 +92,6 @@ impl App {
     }
 }
 
-/// 大纲标题 → GitHub 风格 slug（小写、去标点、空白换 `-`、重复加 `-1`/`-2`…）。
-pub(crate) fn heading_slugs(outline: &[Heading]) -> Vec<String> {
-    let mut counts: HashMap<String, usize> = HashMap::new();
-    let mut used: HashSet<String> = HashSet::new();
-    let mut slugs = Vec::with_capacity(outline.len());
-    for heading in outline {
-        let base = github_slug(&heading.text);
-        let mut suffix = *counts.get(&base).unwrap_or(&0);
-        let mut candidate = if suffix == 0 {
-            base.clone()
-        } else {
-            format!("{base}-{suffix}")
-        };
-        while used.contains(&candidate) {
-            suffix += 1;
-            candidate = format!("{base}-{suffix}");
-        }
-        counts.insert(base, suffix + 1);
-        used.insert(candidate.clone());
-        slugs.push(candidate);
-    }
-    slugs
-}
-
-fn github_slug(text: &str) -> String {
-    let mut slug = String::new();
-    for ch in text.trim().chars() {
-        if ch.is_alphanumeric() || ch == '_' || ch == '-' {
-            slug.extend(ch.to_lowercase());
-        } else if ch.is_whitespace() {
-            slug.push('-');
-        }
-    }
-    slug
-}
-
-fn is_markdown_link(path: &str) -> bool {
-    crate::workspace::is_markdown(Path::new(path))
-}
-
-fn percent_decode(input: &str) -> String {
-    let bytes = input.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%' && index + 2 < bytes.len() {
-            let hex = std::str::from_utf8(&bytes[index + 1..index + 3]).ok();
-            if let Some(value) = hex.and_then(|hex| u8::from_str_radix(hex, 16).ok()) {
-                out.push(value);
-                index += 3;
-                continue;
-            }
-        }
-        out.push(bytes[index]);
-        index += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-fn same_file(a: &Path, b: &Path) -> bool {
-    match (a.canonicalize(), b.canonicalize()) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => a == b,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::time::{Duration, Instant};
@@ -189,17 +100,6 @@ mod tests {
 
     use super::*;
     use crate::workspace::reading_base::LinkClick;
-
-    fn outline(titles: &[&str]) -> Vec<Heading> {
-        titles
-            .iter()
-            .map(|title| Heading {
-                depth: 1,
-                text: (*title).to_owned(),
-                range: 0..0,
-            })
-            .collect()
-    }
 
     #[test]
     fn task_toggle_waits_for_fresh_parse() {
@@ -217,28 +117,6 @@ mod tests {
         app.units_ready = false;
         app.handle_link_click(LinkClick::Task { start: 0 });
         assert_eq!(app.source, "[ ] item");
-    }
-
-    #[test]
-    fn slugs_follow_github_rules_and_dedupe() {
-        let slugs = heading_slugs(&outline(&[
-            "Hello, World!",
-            "中文 标题",
-            "Hello, World!",
-            "A  B",
-            "snake_case-name",
-        ]));
-        assert_eq!(
-            slugs,
-            vec![
-                "hello-world",
-                "中文-标题",
-                "hello-world-1",
-                "a--b",
-                "snake_case-name"
-            ]
-        );
-        assert_eq!(percent_decode("%E4%B8%AD%E6%96%87"), "中文");
     }
 
     /// W2 起阅读页默认锁住（只读）：任务勾选点击忽略，不改原文、不标脏。
