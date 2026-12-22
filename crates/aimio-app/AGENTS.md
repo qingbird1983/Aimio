@@ -26,14 +26,14 @@ cpui 接触面**全仓唯一**在本 crate。改本区域前先读根 `AGENTS.md
 |---|---|
 | `shell/` | 顶栏、菜单、快捷键、文件对话框、toast |
 | `ui/` | token、通用控件、动效原语与预设 |
-| `workspace/` | 侧栏、文档、正文区容器、大纲、状态栏、扫描 |
+| `workspace/` | 侧栏、文档、正文区容器、大纲、状态栏、扫描；Phase-14 起扫描/路径/侧栏行模型/面包屑/过滤/文档会话规则/链接解析/大纲提取纯逻辑归 `aimio-workspace`，此处重导出入口并保留 UI 适配 |
 | `preview/` | 阅读/译文/编辑/缩略共用的支撑适配：阅读主题与排版门面（`document_theme`/`typography`/`diagram_theme`）、字体（`fonts`）、图片解码/SVG/GIF/远程会话（`md_image`；旧 `ImageCache` 已删）、公式与 Mermaid 引擎/布局缓存（`math`/`mermaid`）、脚注索引（`footnote`）、高亮门面（`highlight`）、图片 lightbox（`lightbox`）、正文列宽（`body_width`）；旧渲染/窗口化/旧表格/旧 HTML/旧行内富文本已于 Phase-12 M4c-2 删除 |
 | `md_base/` | Phase-12 Markdown 基座门面（M2c 后薄适配：核心负责排版/Scene/查询；本目录保留 `LayoutCache` 端口适配、`PaintBackend`（`CpuiPaint`）cpui 绘制与图片/GIF/SVG 元素、`paint_ops`/`paint_media`、本地化门面/类型重导出、远程媒体需求从核心结果派生；**M4c-2** 删除旧预览回退，阅读/译文/缩略无条件走基座；**M4d** 编辑页显示统一走 `LayoutCache`/`scene`/`paint_ops`/`paint_media` 与阅读一比一（见 [设计稿](../../docs/design/specs/phase-12/00-unified-markdown-base.md)、[M4c 报告](../../docs/design/specs/phase-12/m4c-report.md)、[M4d 报告](../../docs/design/specs/phase-12/m4d-report.md)） |
 | `editor/` | 选区命令、查找替换（共享查找条外壳与源码命中状态） |
 | `richtext/` | 所见即所得编辑页（Phase-10/11 交互能力；**Phase-12 M4d 起只保留编辑覆盖层**）：显示层统一走基座 `LayoutCache`（`editing=true`）→ `scene` → `md_base::{paint_ops, paint_media}`，与阅读页一比一（图片/网络图/徽标/代码/表格/callout 等按预览渲染；仅公式/Mermaid 保留源码+渲染同显）；本组只含 `mod`/`bridge`/`overlay`（选区/光标/IME）/`input`（基础文本输入/导航）/`input_source`（公式/Mermaid 源码框）/`clipboard`/`command`（格式/块转换）/`find`（查找替换，复用共享查找条与核心 query）/`links`（M1b 链接面板，核心 `link_context` + `apply_link`）/`inline_edit`（M1b 行内公式浮层与图片/引用图面板，命中来自 `Scene.hits` 锚点）/`selection_toolbar`+`popup_list`+`command_choices`（M1c 选区工具栏/弹层列表/转换·插入候选）/`context_menu`+`lang_bar`（M1c 右键菜单/代码语言条）/`slash_menu`（M1c 斜杠命令）/`blocks`（M2a 编辑页交互态 `UiState` + `Scene.hits` 操作按钮/复制反馈/横滚/表格菜单执行）/`callout_bar`（M2b callout 类型/标题顶部面板）/`tests*`；第一轮基础文本类编辑，属性块只读后期重设计；可编辑判定与导航在核心 `query::caret`（见 [ADR-0017](../../docs/design/adr/ADR-0017-editor-display-uses-base.md) / [M4d 报告](../../docs/design/specs/phase-12/m4d-report.md)） |
 | `translate/` | 翻译会话、视图、导出 |
 | `settings/` | 设置页、探测、配置写回 |
-| `files/` | 文件动作、fs 辅助、保存 |
+| `files/` | 文件动作、保存编排与确认（纯磁盘动作/路径映射/原子写与另存规则归 `aimio-workspace`） |
 | `gallery/` | 宫格、卡片、转场、离开宫格后的空闲工作集回收（Q-166） |
 
 入口层:`lib.rs` / `app.rs` / `boot.rs` / `i18n.rs` / `single_instance.rs` / `paint_layer.rs`（`custom_area` 位图分发）。界面文案在

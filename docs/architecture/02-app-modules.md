@@ -91,17 +91,17 @@ crates/aimio-app/src/
 │       ├── spring.rs       Spring 物理弹簧 + spring_curve
 │       ├── presence.rs     Presence 出现/消失状态机
 │       └── layout.rs       布局过渡原语：LayoutSpec / hysteresis_cols / Slide
-├── workspace/              分组侧栏、工作区扫描、文档与正文区（Phase-14 起扫描/路径/侧栏行模型/面包屑/文件辅助等纯逻辑归 `aimio-workspace`，此处重导出入口并保留适配）
+├── workspace/              分组侧栏、工作区扫描、文档与正文区（Phase-14 起扫描/路径/侧栏行模型/面包屑/过滤/文档会话规则/链接解析/大纲提取纯逻辑归 `aimio-workspace`，此处重导出入口并保留 UI 适配与 App 编排）
 │   ├── mod.rs              重导出 `aimio-workspace` 公开入口（扫描/路径/面包屑/条目类型）+ 适配模块声明
-│   ├── filter.rs           显示格式过滤（M2 下沉）：可见树缓存 / 目录剪枝 / 新建与当前目录例外（Q-156）
+│   ├── filter.rs           显示格式过滤的 App 适配：收集 epoch/格式/定位目录并写回 `WorkspaceFilter` 句柄（Q-156；剪枝纯逻辑在 `aimio-workspace::filter`）
 │   ├── section.rs          侧栏分组 UI 映射（标题/图标）与右栏表面切换（纯枚举 `SectionId` 在 `aimio-workspace`）
 │   ├── home.rs · library_overview.rs  主页简单页 · 资料库概览占位
 │   ├── sidebar/            侧栏（自研虚拟树行）
 │   │   ├── mod.rs          扫描调度、拖宽、同步 sync_to、底部设置
 │   │   ├── model.rs        重导出 `aimio-workspace::sidebar` 行模型（纯逻辑）
 │   │   └── paint.rs · tree.rs  截断文本/折叠箭头原语 · `ui.list`+canvas 行/命中/菜单
-│   ├── document.rs · links.rs  文档会话适配/切换编排/未保存事务 · 任务/锚点/相对文档动作（加载/缓存目录已归 `aimio-workspace`）
-│   ├── outline.rs · panes.rs · status_bar.rs  目录面板 · 正文区容器 · 阅读状态栏
+│   ├── document.rs · links.rs  文档切换/清空编排/未保存事务/窗口标题文案 · 任务勾选与链接动作执行（加载/缓存/作用域/链接解析归 `aimio-workspace`）
+│   ├── outline.rs · panes.rs · status_bar.rs  目录面板/滚动跟随 · 正文区容器 · 阅读状态栏
 ├── md_base/                Phase-12 统一 Markdown 基座门面（M2c 后薄适配）：核心负责 RichDoc→Scene/DrawOp/HitRegion/A11yNode 与查询；此处仅 LayoutCache 端口适配（cpui 测量/媒体/文案）、PaintBackend（CpuiPaint：cpui 画布+图片/GIF/SVG 元素）、`paint_ops`/`paint_media`、本地化门面与类型重导出、远程媒体需求从核心排版结果派生；M4d 起编辑页显示统一走 `LayoutCache`/`scene`/`paint_ops`/`paint_media`（与预览一比一）；阅读/译文/缩略/编辑均只消费核心 Scene/query；禁止自算排版
 ├── preview/                共享支撑区（Phase-12 M4c-2 后旧渲染外壳/窗口化/旧表格/旧 HTML/行内富文本已删除）：基座/编辑页/覆盖层共用的主题、字体、图片解码、公式图表引擎与查看器适配
 │   ├── mod.rs
@@ -147,11 +147,11 @@ crates/aimio-app/src/
 │   ├── settings_shortcuts.rs
 │   ├── settings_translation.rs；reading.rs W2 字号/行距/四档正文宽
 │   └── config_store.rs     配置写回 + provider 重建
-├── files/                  文件动作与保存
+├── files/                  文件动作与保存（磁盘动作/路径映射/写盘与另存规则归 `aimio-workspace::{files,save}`，此处保留状态刷新与提示编排）
 │   ├── mod.rs
-│   ├── file_ops.rs         重命名/移动/删除/新建
-│   ├── file_ops_fs.rs      文件名与 fs 辅助（零 UI）
-│   └── save.rs             原子写、关窗保存确认
+│   ├── file_ops.rs         文件动作编排（确认后状态迁移/刷新/toast；纯磁盘动作在 `aimio-workspace`）
+│   ├── file_ops_fs.rs      重导出 `aimio-workspace::files` 仍在用的入口（目标枚举/缓存迁移）
+│   └── save.rs             保存/另存编排与关窗保存确认（原子写/另存规划/外部修改判定在 `aimio-workspace`）
 └── gallery/                文档库宫格
     ├── mod.rs              网格渲染与交互（绝对定位槽位）
     ├── data.rs             卡片数据与纸源/快照状态

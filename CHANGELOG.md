@@ -38,6 +38,12 @@
 
 ### Added
 
+- **Phase-14 后端域下沉 P1：`aimio-workspace`（2026-12-22，AI 自测门禁全过，待所有者验收）**：
+  - 新建零 UI 逻辑 crate `crates/aimio-workspace`（ADR-0016 P1）：承接工作区扫描/路径规范化/侧栏行模型/文档面包屑/显示格式过滤（`WorkspaceFilter`）/文档加载与译文缓存目录·作用域·外部修改判定/文件动作（新建·副本·重命名·移动·删除到回收站·缓存迁移）/保存写盘与另存规划/链接解析与 GitHub 标题 slug/大纲标题提取，`lib.rs` 为唯一公开入口；零 `cpui`/零 `aimio-app`（`tests/dependency_guard.rs`）。
+  - `aimio-app` 对应实现删除或收薄为适配：`workspace/{mod,filter,document,section,sidebar/model,links,outline}.rs`、`files/{file_ops,file_ops_fs,save}.rs` 只保留状态收集、结果应用、确认框/toast/刷新与 UI 映射；`trash` 依赖移入 workspace，用户可见行为不变。
+  - 结构守卫：`crates/aimio-app/tests/structure_guard.rs` 新增 `workspace_domain_logic_lives_in_aimio_workspace`（app 不得再定义扫描/过滤/写盘/链接/大纲/文件动作实现与 `trash::`，必须经 `aimio_workspace::` 入口，依赖不含 trash）。
+  - 文档：新增 [方案](docs/design/plans/phase-14-workspace-backend.md)、[设计稿](docs/design/specs/phase-14/00-workspace-backend.md)、[阶段报告](docs/design/specs/phase-14/report.md)、[crate README](crates/aimio-workspace/README.md)；同步架构模块文档、根 `AGENTS.md`、`standards/01 §2`、03 清单、roadmap。
+  - 证据：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline`（75 个测试二进制全绿，0 失败）、`scripts/check-size`、`scripts/check-secrets`、`cargo xtask selfcheck --perf --shots`（性能与 9 页离屏图全 PASS）全绿；默认不重建安装版。
 - **Phase-13 M4 收尾与阶段报告（2026-12-22，AI 自测门禁全过，所有者验收通过并重建安装版）**：
   - 结构守卫扩展（M3/M4）：app `richtext/` 全域新增禁止自造规则/高亮/剪贴板解析函数断言（`detect_block_rule`/`apply_block_rule`/`highlight_source`/`highlight_line`/`looks_structured_markdown`/`paste_markdown`/`selection_markdown` 只归核心），并断言 `blocks::render_hits` 先于 `context_menu::render`（操作按钮 overlay 不盖右键菜单）。
   - 阶段报告 [docs/design/specs/phase-13/report.md](docs/design/specs/phase-13/report.md)（交付概览、A1~A7 逐条、证据与提交、性能实测、体量/规范复查、UI 走查、已知风险、对下阶段影响）。

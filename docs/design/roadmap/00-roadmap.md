@@ -30,7 +30,7 @@
 
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
-| Phase-14 后端域下沉 P1 `aimio-workspace` | 新建零 UI 逻辑 crate 承接工作区/文件/文档域纯逻辑并暴露唯一公开入口，App 只留 UI 适配；用户可见行为不变 | 未开始（2026-12-22 方案/设计稿草稿待所有者定稿；[方案](../plans/phase-14-workspace-backend.md) / [设计稿](../specs/phase-14/00-workspace-backend.md)） |
+| Phase-14 后端域下沉 P1 `aimio-workspace` | 新建零 UI 逻辑 crate 承接工作区/文件/文档域纯逻辑并暴露唯一公开入口，App 只留 UI 适配；用户可见行为不变 | 进行中（2026-12-22 实现与自测完成，待所有者验收；[方案](../plans/phase-14-workspace-backend.md) / [设计稿](../specs/phase-14/00-workspace-backend.md) / [报告](../specs/phase-14/report.md)） |
 | Phase-8 侧栏分组与右栏强绑定 | 主页/资料库内置分组、自研侧栏树、分组↔右栏强绑定与入口显隐 | 进行中（2026-12-17 首切片验收通过；剩余布局精修/键盘无障碍/展开动画/50k 实测/阶段报告待所有者安排；只读模式与权限门禁按裁决延后至知识库阶段；[方案](../plans/phase-8-sidebar-sections.md) / [设计稿](../specs/phase-8/00-sidebar-sections.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿/阶段报告与 git 历史）
@@ -133,7 +133,7 @@
 | 性能 | **远程图与 data URL 后台解码** | 未实现：Q-154 只覆盖本地位图；远程下载/磁盘命中后的解码与 data URL 仍在 UI 线程同步 |
 | 图片 | **非本地/动图 lightbox 高清补解码** | 未实现：Q-154 lightbox 高清只对本地路径位图生效；远程/data URL/GIF 放大可能发虚 |
 | 权限 | **两仓库类分组的权限与 Git 管理** | 未开始；Phase-8 仅预留权限扩展位，不预埋 Git 能力 |
-| 架构 | **ADR-0016 后端域下沉其余批次**：P2 `aimio-editor`、P3 扩展 translate/config/update、P4 `aimio-gallery`/`aimio-platform` | 未开始；P1 `aimio-workspace` 已立项 Phase-14（规划中）；清单见 [03 清单](../specs/phase-12/03-app-backend-extraction-inventory.md) |
+| 架构 | **ADR-0016 后端域下沉其余批次**：P2 `aimio-editor`、P3 扩展 translate/config/update、P4 `aimio-gallery`/`aimio-platform` | 未开始；P1 `aimio-workspace` 已落地 Phase-14（待所有者验收）；清单见 [03 清单](../specs/phase-12/03-app-backend-extraction-inventory.md) |
 | 治理 | i18n 宏级 CI 消费检查（未消费 key 自动发现） | 未实现；先于远端 CI 评估静态检查方案 |
 | 测试 | `thumbnail_image_area_still_clicks_open_the_document` 并行偶发失败 | 待查：`cargo test --workspace --locked` 偶发失败、单跑通过；查并行共享状态/竞态（2026-12-18 记录） |
 | 代码卫生 | 全仓重复代码 / 长函数与死状态清理（静态扫描） | 未开始；2026-12-18 静态扫描发现滚动状态机/解析样板/过长函数/未用字段多处，建议分批 Q 任务提取共享 helper 并评估删字段 |

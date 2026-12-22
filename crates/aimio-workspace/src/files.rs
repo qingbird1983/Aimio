@@ -522,10 +522,11 @@ mod tests {
                 truncated: false,
             },
         )];
-        assert_eq!(dir_count(&[root.clone()], &scanned), 3);
-        let targets = move_targets(&[root.clone()], &scanned, None);
+        let roots = std::slice::from_ref(&root);
+        assert_eq!(dir_count(roots, &scanned), 3);
+        let targets = move_targets(roots, &scanned, None);
         assert_eq!(targets.len(), 3);
-        let excluded = move_targets(&[root.clone()], &scanned, Some(&root.join("sub")));
+        let excluded = move_targets(roots, &scanned, Some(&root.join("sub")));
         assert_eq!(excluded, vec![root]);
     }
 }

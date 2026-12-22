@@ -1,6 +1,6 @@
 # Phase 14 设计稿：`aimio-workspace` 后端域（P1 工作区/文件/文档域下沉）
 
-- 状态：已定稿（2026-12-22 所有者按默认定稿，含 §8 三项待决按默认执行）
+- 状态：已定稿（2026-12-22 所有者按默认定稿，含 §8 三项待决按默认执行）；M1/M2/M3 已落地，AI 自测门禁全过，待所有者验收（[阶段报告](report.md)）
 - 日期：2026-12-22
 - 关联：[Phase-14 方案](../../plans/phase-14-workspace-backend.md) ·
   [ADR-0016 UI 层零纯逻辑](../../adr/ADR-0016-ui-only-app-backend-core.md) ·
@@ -197,11 +197,11 @@ pub use save::{plan_save_as, write_document};
   不改变原子写与回收站语义。
 - 依赖图：若 `aimio-workspace → aimio-translate` 被否决，按 §8 待决 1 调整后再开工。
 
-## 8. 待决问题
+## 8. 待决问题（2026-12-22 已按默认定稿执行）
 
-1. **D3 依赖取舍（默认按直接依赖）**：workspace 直接依赖 `aimio-translate` 公开的缓存 API；
+1. **D3 依赖取舍（按默认直接依赖）**：workspace 直接依赖 `aimio-translate` 公开的缓存 API；
    若所有者希望文件/文档域不依赖翻译域，改为把缓存路径/载入规则上移到 `aimio-config` 并让
    translate 重导出（涉及 translate 公开 API 调整，需在 M2 前定）。
-2. **安装版**：本轮用户可见行为不变，默认不重建安装版；是否仍按惯例验收后重建由所有者决定。
-3. **提交粒度**：默认 M1 一个提交、M2 按 filter/links/outline/document/save/files 分提交、
+2. **安装版（按默认不重建）**：本轮用户可见行为不变，默认不重建安装版；是否仍按惯例验收后重建由所有者决定。
+3. **提交粒度（按默认执行）**：M1 一个提交、M2 按 filter/links/outline/document/save/files 分提交、
    M3 收尾一个提交；如需合并/拆分按所有者意见调整。

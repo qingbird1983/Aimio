@@ -1,6 +1,6 @@
 # Phase 14：后端域下沉 P1——`aimio-workspace`（工作区/文件/文档域）
 
-- 状态：已定稿（2026-12-22 规划；所有者按默认定稿：完整 P1、workspace 直接依赖 `aimio-translate` 缓存 API、默认不重建安装版、按 M1/M2 子域/M3 分提交）
+- 状态：已定稿（2026-12-22 规划；所有者按默认定稿：完整 P1、workspace 直接依赖 `aimio-translate` 缓存 API、默认不重建安装版、按 M1/M2 子域/M3 分提交）；M1/M2/M3 已落地，待所有者验收（[阶段报告](../specs/phase-14/report.md)）
 - 日期：2026-12-22
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3 ·
   [ADR-0016 UI 层零纯逻辑](../adr/ADR-0016-ui-only-app-backend-core.md) ·

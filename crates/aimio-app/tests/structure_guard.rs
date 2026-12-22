@@ -507,3 +507,79 @@ fn legacy_preview_fallback_and_second_layout_stay_deleted() {
     let app = read("app.rs");
     assert!(!app.contains("base_reading.enabled"));
 }
+
+/// Phase-14 结构守卫：工作区/文件/文档域纯逻辑只经 `aimio-workspace` 公开入口调用，
+/// app 不得再定义扫描/过滤/写盘/链接/大纲/文件动作实现，也不得直接依赖回收站 crate。
+#[test]
+fn workspace_domain_logic_lives_in_aimio_workspace() {
+    let src = crate_root().join("src");
+    let mut files = Vec::new();
+    collect_rs(&src, &mut files);
+    for file in files {
+        let rel = file
+            .strip_prefix(&src)
+            .expect("relative")
+            .display()
+            .to_string();
+        let text = fs::read_to_string(&file).expect("source");
+        let code: String = text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for needle in [
+            "fn scan(",
+            "fn read_dir(",
+            "fn normalize_config_paths(",
+            "fn document_trail(",
+            "fn build_rows(",
+            "fn format_of(",
+            "fn filter_outcome(",
+            "fn heading_slugs(",
+            "fn github_slug(",
+            "fn same_file(",
+            "fn resolve_link(",
+            "fn heading_plain(",
+            "fn plain_titles(",
+            "fn extract_outline(",
+            "fn write_document(",
+            "fn plan_save_as(",
+            "fn modified_since(",
+            "fn migrate_caches_in(",
+            "fn markdown_targets(",
+            "fn next_path(",
+            "fn valid_component(",
+            "fn rename_case_only_with(",
+            "fn is_cross_device(",
+            "fn map_path(",
+            "fn count_dirs(",
+            "fn collect_dirs(",
+            "fn move_targets(",
+            "fn move_to(",
+            "fn delete_with(",
+            "trash::",
+        ] {
+            assert!(
+                !code.contains(needle),
+                "app src/{rel} contains workspace-domain implementation `{needle}` (Phase-14 structure guard)"
+            );
+        }
+    }
+    let workspace_mod = read("workspace/mod.rs");
+    assert!(
+        workspace_mod.contains("aimio_workspace::"),
+        "app workspace module must call aimio-workspace public entries"
+    );
+    let manifest = fs::read_to_string(crate_root().join("Cargo.toml")).expect("manifest");
+    assert!(manifest.contains("aimio-workspace"));
+    let deps = manifest
+        .split("[dependencies]")
+        .nth(1)
+        .expect("[dependencies] section");
+    assert!(
+        !deps
+            .lines()
+            .any(|line| line.trim_start().starts_with("trash")),
+        "trash dependency belongs to aimio-workspace"
+    );
+}
