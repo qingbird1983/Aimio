@@ -1,6 +1,6 @@
 # Phase 15 设计稿：ADR-0016 剩余批次 P2~P4 后端域下沉
 
-- 状态：已完成、待所有者验收（2026-12-22；P2 `aimio-editor`、P3 `aimio-translate` 扩展、P4 `aimio-gallery`/`aimio-platform` 均已落地；[阶段报告](report.md)）
+- 状态：已完成并验收（2026-12-22 所有者验收通过；P2 `aimio-editor`、P3 `aimio-translate` 扩展、P4 `aimio-gallery`/`aimio-platform` 均已落地；[阶段报告](report.md)）
 - 日期：2026-12-22
 - 关联：[Phase-15 方案](../../plans/phase-15-backend-remaining.md) ·
   [ADR-0016 UI 层零纯逻辑](../../adr/ADR-0016-ui-only-app-backend-core.md) ·

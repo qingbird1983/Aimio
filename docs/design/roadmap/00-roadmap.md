@@ -31,12 +31,12 @@
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
 | Phase-8 侧栏分组与右栏强绑定 | 主页/资料库内置分组、自研侧栏树、分组↔右栏强绑定与入口显隐 | 进行中（2026-12-17 首切片验收通过；剩余布局精修/键盘无障碍/展开动画/50k 实测/阶段报告待所有者安排；只读模式与权限门禁按裁决延后至知识库阶段；[方案](../plans/phase-8-sidebar-sections.md) / [设计稿](../specs/phase-8/00-sidebar-sections.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
-| Phase-15 后端域下沉 P2~P4 | `aimio-editor`、扩展 `aimio-translate`（会话/窗口/导出/探测/解析）、`aimio-gallery`、`aimio-platform` | 已完成待验收（2026-12-22，P2/P3/P4 已落地并分提交；App 只留 UI 适配；[方案](../plans/phase-15-backend-remaining.md) / [设计稿](../specs/phase-15/00-backend-remaining.md) / [报告](../specs/phase-15/report.md)） |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿/阶段报告与 git 历史）
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Phase-15 后端域下沉 P2~P4（ADR-0016 收口） | ✅ 2026-12-22 所有者验收通过：新建 `aimio-editor`/`aimio-gallery`/`aimio-platform` 并扩展 `aimio-translate` 承接编辑/翻译/宫格/平台纯逻辑，App 只留 UI 适配，用户可见行为不变；[方案](../plans/phase-15-backend-remaining.md) / [设计稿](../specs/phase-15/00-backend-remaining.md) / [报告](../specs/phase-15/report.md) |
 | Phase-14 后端域下沉 P1 `aimio-workspace` | ✅ 2026-12-22 所有者验收通过：新建零 UI 逻辑 crate 承接工作区/文件/文档域纯逻辑并暴露唯一公开入口，App 只留 UI 适配，用户可见行为不变；[方案](../plans/phase-14-workspace-backend.md) / [设计稿](../specs/phase-14/00-workspace-backend.md) / [报告](../specs/phase-14/report.md) |
 | Phase-13 统一基座上的编辑页体验回归 | ✅ 2026-12-22 所有者验收通过并重建安装版（逐批验收 Q-172~Q-179）：在基座 `typeset`/`scene`/`query` 上恢复编辑页写作闭环、属性块编辑重设计（代码块/表格/callout/源块）与性能收口；图片类编辑暂缓另开版；[方案](../plans/phase-13-editor-experience-restore.md) / [设计稿 00](../specs/phase-13/00-editor-experience.md) / [设计稿 01](../specs/phase-13/01-attribute-block-editing.md) / [报告](../specs/phase-13/report.md) |
 | Q-179 M3 交互细节与回归 | ✅ 2026-12-22 所有者验收通过：块输入规则/跨叶格式/剪贴板回归、空段落编辑态锚点修复、大代码块编辑重排优化；[设计稿 00 §6](../specs/phase-13/00-editor-experience.md) / [报告](../specs/phase-13/report.md) |

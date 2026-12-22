@@ -2,21 +2,21 @@
 
 > 模板文件。每个会话末尾**重写**（不追加式累积），保持 ≤150 行，规则见 `.agents/README.md`。
 
-- 更新：2026-12-22 · 会话主题：**Phase-15 后端域下沉 P2~P4 完成、待所有者验收** · 分支 `main`
+- 更新：2026-12-22 · 会话主题：**Phase-15 后端域下沉 P2~P4 验收通过（ADR-0016 收口）** · 分支 `main`
 
 ## 当前状态（以 roadmap 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送、未打 tag。
-- **Phase-15 已完成待验收（2026-12-22）**：ADR-0016 剩余批次全部落地——
+- **Phase-15 已验收通过（2026-12-22 所有者验收）**：ADR-0016 剩余批次全部落地——
   - P2 新 crate `crates/aimio-editor`（源码模型/布局/高亮/查找、命令计划、源码框纯计算、富文本查找状态）；
   - P3 扩展 `crates/aimio-translate`（`window`/`export`/`session`/`probe`/`parse` 公开入口）；
   - P4 新 crate `crates/aimio-gallery`（卡片模型/目录装配/前纸、缩略预算与任务规划、缩放规格）与
     `crates/aimio-platform`（单实例互斥/命名管道 IPC/路径转发、唤醒端口注入，零外部依赖）。
   - App 只留 UI 适配/渲染会话/事件循环/`MessageBoxW`/路径落工作区；结构守卫新增
     `crates/aimio-app/tests/phase15_structure_guard.rs`（app 结构守卫合计 7 条）。
-  - 文档：`docs/design/plans/phase-15-backend-remaining.md`、`docs/design/specs/phase-15/00-backend-remaining.md`、
-    `docs/design/specs/phase-15/report.md`；roadmap §1.1 进行中列 Phase-15 待验收。
-- 按默认**未重建安装版**；现有安装版 `dist/aimio-md-0.1.0-setup.exe` 对应 `c50a10e`（0.1.0 未升）。
+  - 阶段报告 `docs/design/specs/phase-15/report.md`；roadmap 已移入已完成表。
+- 按默认**未重建安装版**；如所有者要求可按惯例构建；现有安装版 `dist/aimio-md-0.1.0-setup.exe`
+  对应 `c50a10e`（0.1.0 未升）。
 - Phase-14 已验收归档；Phase-13 已验收；图片类编辑暂全部跳过（所有者口径）。
 
 ## 上一轮完成了什么（3~5 条）
@@ -26,22 +26,25 @@
 2. P3 扩展 `aimio-translate`：窗口/导出/会话线程/探测/解析五模块；App 翻译/设置探测接线；102 lib +
    既有集成测试全绿；提交 `b241e89`。
 3. P4 `aimio-gallery` + `aimio-platform`：卡片装配/预算规划/缩放规格与单实例 IPC/互斥；App 接线；
-   gallery 6 lib + platform 2 lib，各 2 依赖守卫。
+   gallery 6 lib + platform 2 lib，各 2 依赖守卫；提交 `8a954dd`。
 4. 结构守卫与文档同步：`phase15_structure_guard.rs` 新增 1 条（app 共 7 条）；Phase-15 方案/设计稿/报告、
-   crate README、架构 02、根 AGENTS、app AGENTS、standards/01、03 清单、roadmap、CHANGELOG。
+   crate README、架构 02、根 AGENTS、app AGENTS、standards/01、03 清单、roadmap、CHANGELOG；
+   收尾提交 `64fcaf2`，验收收尾见 git log 最新。
 5. 门禁全绿：fmt、clippy `-D warnings`、全 workspace 测试（72 运行二进制 + 12 doctest，0 失败）、
-   check-size（仅既有 briefs/tmp 2 WARN）、check-secrets、`cargo xtask selfcheck --perf --shots`（PASS）。
+   check-size（仅既有 briefs/tmp 2 WARN）、check-secrets、`cargo xtask selfcheck --perf --shots`（PASS）；
+   所有者 2026-12-22 实机验收通过。
 
 ## 下一步（按优先级，注明阻塞项）
 
-1. **等所有者验收 Phase-15**（A8 实机走查）：编辑器输入/查找替换/源码框、翻译启动/流式/取消/导出、
-   设置探测、宫格缩略/进入目录、单实例转发；验收通过后将 roadmap §1.1 Phase-15 行移入已完成表并
-   更新本文件。如需安装版按默认命令重建（不升版本号）。
-2. 后续 backlog 见 roadmap §3：宫格缩略缓存状态机/预取线程去 App 字段（`ThumbStore`/`PrefetchState`）、
-   Phase-8 剩余（W4）、roundtrip 长尾、1MB 编辑性能、i18n CI 消费检查等。
-3. 图片类编辑另开版：等所有者给出单独要求再立项，不按旧 Q-178 草案直接开工。
+1. **等所有者安排下一阶段**（Phase-15 已归档，roadmap 进行中仅 Phase-8 剩余）：
+   - Phase-8 剩余（W4：布局精修/键盘无障碍/展开动画/50k 实测/阶段报告）；
+   - 宫格缩略缓存状态机/预取线程去 App 字段（`ThumbStore`/`PrefetchState`，roadmap §3.2）；
+   - roundtrip 长尾 / 1MB 编辑性能 / i18n CI 消费检查等 backlog 单独立项。
+2. **图片类编辑另开版**：等所有者给出单独实现要求再立项；不要按旧 Q-178 草案直接开工。
+3. 其余 backlog 见 roadmap §3；fuzz 探测器 `cargo test -p aimio-richtext --test fuzz -- --ignored`；
+   research 下一份从 `28` 起。
 4. 若后续改动需重建安装版：`cargo build --release -p aimio --locked` → ISCC →
-   `dist\aimio-md-0.1.0-setup.exe`（ISCC 路径见 `local/paths.md`）。
+   `dist\aimio-md-0.1.0-setup.exe`（ISCC 路径见 `local/paths.md`）；默认不升版本号。
 
 ## 已确认口径（红线，不重议）
 

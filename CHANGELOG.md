@@ -38,7 +38,7 @@
 
 ### Added
 
-- **Phase-15 后端域下沉 P2~P4：ADR-0016 收口（2026-12-22，AI 自测门禁全过，待所有者验收）**：
+- **Phase-15 后端域下沉 P2~P4：ADR-0016 收口（2026-12-22，AI 自测门禁全过，所有者验收通过）**：
   - P2 新建零 UI `crates/aimio-editor`（ADR-0016 P2）：承接源码编辑器模型/行布局/高亮、查找状态与全部替换计划、选区包裹/链接命令计划、富文本源码框纯计算、富文本查找状态；`lib.rs` 唯一公开入口；`aimio-app` 对应实现删除或收薄为适配，`preview/highlight` 只重导出 `Token`/`TokenKind`；42 lib + 2 依赖守卫。
   - P3 扩展 `crates/aimio-translate`：新增 `window`（目标/可见源块/窗口泵）、`export`（导出判定/缓存清理）、`session`（`TranslateEvent`/`spawn_session` 注入唤醒端口/缓存节流）、`probe`（探测/目录/models.dev）、`parse`（`Parsed`/`parse_units`）；`aimio-app` 翻译/设置探测只留事件循环、线程适配与文案映射；102 lib + 既有集成测试全绿。
   - P4 新建零 UI `crates/aimio-gallery`（卡片模型/目录装配/文件夹前纸/路径归一、缩略预算与任务规划、缩放规格）与 `crates/aimio-platform`（单实例互斥/命名管道 IPC/路径转发、注入唤醒端口，零外部依赖）；`aimio-app` 保留渲染会话/预取线程/`MessageBoxW`/路径落工作区适配。

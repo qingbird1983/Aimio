@@ -1,6 +1,6 @@
 # Phase 15：后端域下沉 P2~P4——`aimio-editor` / 翻译扩展 / `aimio-gallery` / `aimio-platform`
 
-- 状态：已完成、待所有者验收（2026-12-22；P2/P3/P4 已落地并分提交，[阶段报告](../specs/phase-15/report.md)）
+- 状态：已完成并验收（2026-12-22 所有者验收通过；P2/P3/P4 已落地并分提交，[阶段报告](../specs/phase-15/report.md)）
 - 日期：2026-12-22
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3 ·
   [ADR-0016 UI 层零纯逻辑](../adr/ADR-0016-ui-only-app-backend-core.md) ·
