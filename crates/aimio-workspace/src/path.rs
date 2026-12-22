@@ -70,6 +70,22 @@ pub fn same_path(a: &Path, b: &Path) -> bool {
     a == b || strip_path_prefix(a, b).is_some_and(|rest| rest.as_os_str().is_empty())
 }
 
+/// 路径改名 / 移动后的映射:`from` 前缀换 `to`,不命中时返回 `None`。
+///
+/// `path == from` 时 relative 为空,`to.join("")` 会带出尾部分隔符
+/// (`b.md\`)——组件相等但字符串不同,缓存按路径字符串哈希就会分叉,
+/// 所以空 relative 直接返回 `to` 本身。Windows 大小写写法差异经
+/// [`strip_path_prefix`] 按分量忽略。
+pub fn map_path(path: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
+    strip_path_prefix(path, from).map(|relative| {
+        if relative.as_os_str().is_empty() {
+            to.to_path_buf()
+        } else {
+            to.join(relative)
+        }
+    })
+}
+
 /// 配置路径的纯字符串规范化（无文件系统调用）：统一原生分隔符、去 `\\?\`，
 /// 相对路径按当前工作目录补绝对路径。
 fn normalize_path_text(raw: &str) -> String {

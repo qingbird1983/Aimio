@@ -2,6 +2,215 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::scan::{Entry, Kind, ScanOutcome};
+
+/// 文件动作失败原因（文案由 App 映射，不在这里本地化）。
+#[derive(Debug)]
+pub enum FileError {
+    EmptyName,
+    InvalidName,
+    AlreadyExists,
+    CrossDevice,
+    Delete(String),
+    Io(std::io::Error),
+}
+
+impl std::fmt::Display for FileError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::EmptyName => write!(f, "name is empty"),
+            Self::InvalidName => write!(f, "invalid file name"),
+            Self::AlreadyExists => write!(f, "target already exists"),
+            Self::CrossDevice => write!(f, "cross-device move is not supported"),
+            Self::Delete(error) => write!(f, "delete failed: {error}"),
+            Self::Io(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+impl From<std::io::Error> for FileError {
+    fn from(error: std::io::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
+/// 工作区根 + 所有子目录的数量(菜单据此决定「移动到…」是否出现)。
+pub fn dir_count(workspaces: &[PathBuf], scanned: &[(PathBuf, ScanOutcome)]) -> usize {
+    let mut count = workspaces.len();
+    for (_, outcome) in scanned {
+        count += count_dirs(&outcome.entries);
+    }
+    count
+}
+
+/// 可移动到的目录:工作区根 + 扫描到的所有子目录;排除自身与自身子孙(文件夹)。
+pub fn move_targets(
+    workspaces: &[PathBuf],
+    scanned: &[(PathBuf, ScanOutcome)],
+    exclude: Option<&Path>,
+) -> Vec<PathBuf> {
+    let mut dirs = workspaces.to_vec();
+    for (_, outcome) in scanned {
+        collect_dirs(&outcome.entries, &mut dirs);
+    }
+    dirs.sort();
+    dirs.dedup();
+    dirs.retain(|dir| match exclude {
+        Some(excluded) => dir != excluded && !dir.starts_with(excluded),
+        None => true,
+    });
+    dirs
+}
+
+fn count_dirs(entries: &[Entry]) -> usize {
+    entries
+        .iter()
+        .filter(|entry| entry.kind == Kind::Directory)
+        .map(|entry| 1 + count_dirs(&entry.children))
+        .sum()
+}
+
+fn collect_dirs(entries: &[Entry], out: &mut Vec<PathBuf>) {
+    for entry in entries {
+        if entry.kind == Kind::Directory {
+            out.push(entry.path.clone());
+            collect_dirs(&entry.children, out);
+        }
+    }
+}
+
+/// 新建空文档（`base`、`base 2`… 加 `.md`），返回创建的路径。
+pub fn create_document(dir: &Path, base: &str) -> Result<PathBuf, FileError> {
+    let path = next_path(dir, base, Some("md"));
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)?;
+    Ok(path)
+}
+
+/// 新建文件夹（`base`、`base 2`…），返回创建的路径。
+pub fn create_folder(dir: &Path, base: &str) -> Result<PathBuf, FileError> {
+    let path = next_path(dir, base, None);
+    std::fs::create_dir(&path)?;
+    Ok(path)
+}
+
+/// 创建副本：`主名 {suffix}.ext`、`主名 {suffix} 2.ext`…；只复制磁盘字节，不含译文缓存。
+pub fn duplicate(path: &Path, suffix: &str) -> Result<PathBuf, FileError> {
+    let Some(parent) = path.parent() else {
+        return Err(FileError::Io(std::io::Error::other("path has no parent")));
+    };
+    let stem = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or_default();
+    let base = format!("{stem} {suffix}");
+    let ext = path.extension().and_then(|ext| ext.to_str());
+    let target = next_path(parent, &base, ext);
+    std::fs::copy(path, &target)?;
+    Ok(target)
+}
+
+/// 校验并执行重命名。文档保留原扩展名（已带扩展名不重复追加）；仅大小写变化时走
+/// 两步 rename（Windows 大小写不敏感，失败自动回滚）；`target == path` 返回原路径（无操作）。
+pub fn rename(path: &Path, name: &str) -> Result<PathBuf, FileError> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(FileError::EmptyName);
+    }
+    if !valid_component(name) {
+        return Err(FileError::InvalidName);
+    }
+    let is_document = path.is_file();
+    let file_name = if is_document {
+        let ext = path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or("md");
+        // 预填是 stem，但粘贴/手输可能带扩展名——已以 `.{ext}` 结尾时不再追加，
+        // 否则 `notes.md` 会变成 `notes.md.md`（审计 16·19）。
+        let dotted = format!(".{ext}");
+        if name
+            .to_ascii_lowercase()
+            .ends_with(&dotted.to_ascii_lowercase())
+        {
+            name.to_owned()
+        } else {
+            format!("{name}.{ext}")
+        }
+    } else {
+        name.to_owned()
+    };
+    let Some(parent) = path.parent() else {
+        return Err(FileError::Io(std::io::Error::other("path has no parent")));
+    };
+    let target = parent.join(file_name);
+    if target == path {
+        return Ok(target);
+    }
+    let same_ignore_case = target
+        .to_string_lossy()
+        .eq_ignore_ascii_case(&path.to_string_lossy());
+    if target.exists() && !same_ignore_case {
+        return Err(FileError::AlreadyExists);
+    }
+    if same_ignore_case {
+        // Windows 不区分大小写:先改到空闲临时名,第二步失败自动回滚到原名。
+        let temp = next_path(
+            parent,
+            &format!(".aimio-rename-{}", std::process::id()),
+            None,
+        );
+        rename_case_only_with(path, &target, &temp, |from, to| std::fs::rename(from, to))?;
+    } else {
+        std::fs::rename(path, &target)?;
+    }
+    Ok(target)
+}
+
+/// 执行移动:同名不覆盖;跨盘返回 [`FileError::CrossDevice`]（不做「复制 + 删除」的半成品）。
+pub fn move_to(path: &Path, target_dir: &Path) -> Result<PathBuf, FileError> {
+    let Some(name) = path.file_name() else {
+        return Err(FileError::Io(std::io::Error::other(
+            "path has no file name",
+        )));
+    };
+    let target = target_dir.join(name);
+    if target.exists() {
+        return Err(FileError::AlreadyExists);
+    }
+    match std::fs::rename(path, &target) {
+        Ok(()) => Ok(target),
+        Err(error) if is_cross_device(&error) => Err(FileError::CrossDevice),
+        Err(error) => Err(FileError::Io(error)),
+    }
+}
+
+/// 删除到系统回收站（可注入删除函数用于测试）。
+pub fn delete_with<F>(path: &Path, mut delete_fn: F) -> Result<(), FileError>
+where
+    F: FnMut(&Path) -> Result<(), String>,
+{
+    delete_fn(path).map_err(FileError::Delete)
+}
+
+/// 删除到系统回收站（`trash`，Windows 上是 `IFileOperation`）——没有版本历史，
+/// `fs::remove_file` 不可恢复。
+pub fn delete(path: &Path) -> Result<(), FileError> {
+    delete_with(path, |path| {
+        trash::delete(path).map_err(|error| error.to_string())
+    })
+}
+
+/// 删除指定文档列表对应的译文缓存文件(不读取缓存 JSON)。
+pub fn drop_cache_files(docs: &[PathBuf]) {
+    for doc in docs {
+        let file = aimio_translate::cache_path(&crate::document::cache_dir_for(doc), doc);
+        let _ = std::fs::remove_file(&file);
+    }
+}
+
 /// 文件名上限：Windows 组件上限 255 字节，中文 3 字节/字，这里按字符数给一个保守值。
 const NAME_MAX_CHARS: usize = 100;
 
@@ -201,5 +410,122 @@ mod tests {
         assert!(src.exists(), "original file must be restored");
         assert!(!tmp.exists(), "temp file must not remain");
         std::fs::remove_dir_all(&base).ok();
+    }
+
+    fn scratch(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("aimio-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn rename_validates_names_keeps_extension_and_avoids_double_extension() {
+        let dir = scratch("rename-rules");
+        let doc = dir.join("notes.md");
+        std::fs::write(&doc, "hi").unwrap();
+
+        assert!(matches!(rename(&doc, "  "), Err(FileError::EmptyName)));
+        assert!(matches!(rename(&doc, "a/b"), Err(FileError::InvalidName)));
+
+        // 输入已带扩展名不重复追加；输入无扩展名保留原扩展名。
+        let same = rename(&doc, "notes.md").unwrap();
+        assert_eq!(same, doc, "unchanged name is a no-op");
+        let renamed = rename(&doc, "Memo").unwrap();
+        assert_eq!(renamed.file_name().unwrap(), "Memo.md");
+        let kept = rename(&renamed, "Memo.md").unwrap();
+        assert_eq!(kept.file_name().unwrap(), "Memo.md");
+
+        // 目标已存在时拒绝，原文件不动。
+        let other = dir.join("other.md");
+        std::fs::write(&other, "x").unwrap();
+        assert!(matches!(
+            rename(&kept, "other"),
+            Err(FileError::AlreadyExists)
+        ));
+        assert!(kept.exists());
+
+        // 目录重命名不追加扩展名。
+        let folder = dir.join("old");
+        std::fs::create_dir(&folder).unwrap();
+        let moved = rename(&folder, "new").unwrap();
+        assert_eq!(moved.file_name().unwrap(), "new");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn create_duplicate_and_move_pick_free_names_and_refuse_overwrite() {
+        let dir = scratch("file-actions");
+        let created = create_document(&dir, "untitled").unwrap();
+        assert_eq!(created.file_name().unwrap(), "untitled.md");
+        let second = create_document(&dir, "untitled").unwrap();
+        assert_eq!(second.file_name().unwrap(), "untitled 2.md");
+
+        let folder = create_folder(&dir, "new folder").unwrap();
+        assert!(folder.is_dir());
+        let folder2 = create_folder(&dir, "new folder").unwrap();
+        assert_eq!(folder2.file_name().unwrap(), "new folder 2");
+
+        std::fs::write(&created, "body").unwrap();
+        let copy = duplicate(&created, "copy").unwrap();
+        assert_eq!(copy.file_name().unwrap(), "untitled copy.md");
+        assert_eq!(std::fs::read_to_string(&copy).unwrap(), "body");
+
+        let moved = move_to(&copy, &folder).unwrap();
+        assert_eq!(moved, folder.join("untitled copy.md"));
+        assert!(moved.exists());
+        assert!(!copy.exists());
+
+        // 目标目录已有同名文件：拒绝覆盖。
+        std::fs::write(folder.join("untitled.md"), "old").unwrap();
+        assert!(matches!(
+            move_to(&created, &folder),
+            Err(FileError::AlreadyExists)
+        ));
+        assert!(created.exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn delete_with_maps_success_and_failure_without_touching_trash() {
+        let dir = scratch("delete-with");
+        let target = dir.join("a.md");
+        std::fs::write(&target, "x").unwrap();
+        delete_with(&target, |_| Ok(())).unwrap();
+        assert!(
+            target.exists(),
+            "injected delete keeps the file for the test"
+        );
+        let err = delete_with(&target, |_| Err("boom".into())).unwrap_err();
+        assert!(matches!(err, FileError::Delete(message) if message == "boom"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn dir_count_and_move_targets_cover_workspaces_and_subdirectories() {
+        let root = PathBuf::from("ws");
+        let sub = Entry {
+            path: root.join("sub"),
+            name: "sub".into(),
+            kind: Kind::Directory,
+            children: vec![Entry {
+                path: root.join("sub").join("deep"),
+                name: "deep".into(),
+                kind: Kind::Directory,
+                children: Vec::new(),
+            }],
+        };
+        let scanned = vec![(
+            root.clone(),
+            ScanOutcome {
+                entries: vec![sub],
+                truncated: false,
+            },
+        )];
+        assert_eq!(dir_count(&[root.clone()], &scanned), 3);
+        let targets = move_targets(&[root.clone()], &scanned, None);
+        assert_eq!(targets.len(), 3);
+        let excluded = move_targets(&[root.clone()], &scanned, Some(&root.join("sub")));
+        assert_eq!(excluded, vec![root]);
     }
 }

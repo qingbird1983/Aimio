@@ -175,7 +175,6 @@ dependencies = [
  "icu_segmenter",
  "rfd",
  "roxmltree",
- "trash",
  "unicode-segmentation",
 ]
 
@@ -253,6 +252,7 @@ dependencies = [
  "aimio-config",
  "aimio-markdown",
  "aimio-translate",
+ "trash",
 ]
 
 [[package]]

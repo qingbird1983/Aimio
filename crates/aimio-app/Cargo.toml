@@ -21,8 +21,6 @@ aimio-workspace = { workspace = true }
 aimio-config = { workspace = true }
 aimio-i18n = { workspace = true }
 aimio-update = { workspace = true }
-# Q-052：删除只走系统回收站（Windows = IFileOperation），不做不可恢复的硬删除。
-trash = "5"
 # Phase-3 W3：GIF 首帧（gif）与 SVG XML 解析（roxmltree），W0 已准入并锁 Cargo.lock。
 gif = { workspace = true }
 roxmltree = { workspace = true }

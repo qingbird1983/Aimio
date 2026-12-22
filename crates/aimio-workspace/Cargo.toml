@@ -13,3 +13,5 @@ aimio-config = { workspace = true }
 aimio-markdown = { workspace = true }
 # 译文缓存路径/载入规则（既有逻辑 crate；workspace 不使用网络）。
 aimio-translate = { workspace = true }
+# 删除到系统回收站（既有依赖，自 UI 层移入）。
+trash = "5"

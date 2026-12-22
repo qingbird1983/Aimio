@@ -18,8 +18,9 @@ pub use document::{
     modified_since, remember_document, save_target,
 };
 pub use files::{
-    is_cross_device, markdown_targets, migrate_caches_in, next_path, rename_case_only_with,
-    valid_component,
+    FileError, create_document, create_folder, delete, delete_with, dir_count, drop_cache_files,
+    duplicate, is_cross_device, markdown_targets, migrate_caches_in, move_targets, move_to,
+    next_path, rename, rename_case_only_with, valid_component,
 };
 pub use filter::{WorkspaceFilter, filter_outcome, format_of, is_selected};
 pub use links::{
@@ -28,7 +29,7 @@ pub use links::{
 };
 pub use outline::{extract_outline, heading_plain, plain_titles};
 pub use path::{
-    absolute, native, normalize_config_paths, plain, same_path, strip_path_prefix,
+    absolute, map_path, native, normalize_config_paths, plain, same_path, strip_path_prefix,
     workspace_root_for,
 };
 pub use save::{SaveAsError, plan_save_as, write_document};

@@ -7,45 +7,29 @@
 //!    recent、`expanded` 都要跟着走,漏一处就是「侧栏还是旧路径」。
 //! 3. 失败不静默:磁盘错误一律落到顶栏 `message`,原文件不动。
 //!
-//! 与原版的差异:译文缓存迁移(`migrate_caches_in`)照常调用(纯函数);
-//! 宫格/悬浮面板/折叠动效状态在 M6 落位时补进 rewrite/drop。
+//! 磁盘动作/命名校验/路径映射纯逻辑在 `aimio-workspace::files`；这里保留确认框之外的
+//! 状态刷新、toast 文案与配置写回编排。
 
 use aimio_i18n::t;
 use std::path::{Path, PathBuf};
 
+use aimio_workspace::FileError;
+
 use crate::app::App;
-use crate::files::file_ops_fs::{
-    is_cross_device, markdown_targets, migrate_caches_in, next_path, rename_case_only_with,
-    valid_component,
-};
+use crate::files::file_ops_fs::{markdown_targets, migrate_caches_in};
 use crate::settings::config_store::save_config;
 use crate::shell::menu::map_path;
 use crate::workspace::sidebar;
-use crate::workspace::{Entry, Kind};
 
 impl App {
     /// 工作区根 + 所有子目录的数量(菜单据此决定「移动到…」是否出现)。
     pub(crate) fn dir_count(&self) -> usize {
-        let mut count = self.workspaces.len();
-        for (_, outcome) in &self.scanned {
-            count += count_dirs(&outcome.entries);
-        }
-        count
+        aimio_workspace::dir_count(&self.workspaces, &self.scanned)
     }
 
     /// 可移动到的目录:工作区根 + 扫描到的所有子目录;排除自身与自身子孙(文件夹)。
     pub(crate) fn move_targets_for(&self, exclude: Option<&Path>) -> Vec<PathBuf> {
-        let mut dirs = self.workspaces.clone();
-        for (_, outcome) in &self.scanned {
-            collect_dirs(&outcome.entries, &mut dirs);
-        }
-        dirs.sort();
-        dirs.dedup();
-        dirs.retain(|dir| match exclude {
-            Some(excluded) => dir != excluded && !dir.starts_with(excluded),
-            None => true,
-        });
-        dirs
+        aimio_workspace::move_targets(&self.workspaces, &self.scanned, exclude)
     }
 
     // ── 新建 / 副本 ────────────────────────────────────────────────────────────
@@ -53,13 +37,8 @@ impl App {
     /// 新建文档:`未命名.md`、`未命名 2.md`…,创建后打开并聚焦编辑器。
     pub(crate) fn create_document(&mut self, dir: PathBuf) {
         let base = t!("workspace-untitled-document").to_string();
-        let path = next_path(&dir, &base, Some("md"));
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-        {
-            Ok(_) => {
+        match aimio_workspace::create_document(&dir, &base) {
+            Ok(path) => {
                 sidebar::rescan(self);
                 // open_document 自带未保存确认挂起(对话框落点切换)。
                 self.open_document(path);
@@ -71,9 +50,8 @@ impl App {
     /// 新建文件夹:`新建文件夹`、`新建文件夹 2`…。
     pub(crate) fn create_folder(&mut self, dir: PathBuf) {
         let base = t!("workspace-new-folder-default").to_string();
-        let path = next_path(&dir, &base, None);
-        match std::fs::create_dir(&path) {
-            Ok(()) => {
+        match aimio_workspace::create_folder(&dir, &base) {
+            Ok(path) => {
                 self.expanded
                     .insert(path.parent().map(Path::to_path_buf).unwrap_or(dir));
                 // 新建的空目录先保持可见（Q-156 例外），否则会被显示过滤立刻隐藏。
@@ -86,18 +64,8 @@ impl App {
 
     /// 创建副本:`主名 副本.md`、`主名 副本 2.md`…;只复制磁盘字节,不含译文缓存。
     pub(crate) fn duplicate(&mut self, path: PathBuf) {
-        let Some(parent) = path.parent() else {
-            return;
-        };
-        let stem = path
-            .file_stem()
-            .and_then(|stem| stem.to_str())
-            .unwrap_or_default();
         let suffix = t!("workspace-duplicate-suffix");
-        let base = format!("{stem} {suffix}");
-        let ext = path.extension().and_then(|ext| ext.to_str());
-        let target = next_path(parent, &base, ext);
-        match std::fs::copy(&path, &target) {
+        match aimio_workspace::duplicate(&path, suffix) {
             Ok(_) => sidebar::rescan(self),
             Err(error) => {
                 self.message =
@@ -110,73 +78,17 @@ impl App {
 
     /// 校验并执行重命名。文档保留原扩展名;仅大小写变化时走两步 rename(Windows 大小写不敏感)。
     pub(crate) fn commit_rename(&mut self, path: PathBuf, name: String) {
-        let name = name.trim();
-        if name.is_empty() {
-            self.warn("workspace-rename-empty");
-            return;
-        }
-        if !valid_component(name) {
-            self.warn("workspace-rename-invalid");
-            return;
-        }
-        let is_document = path.is_file();
-        let file_name = if is_document {
-            let ext = path
-                .extension()
-                .and_then(|ext| ext.to_str())
-                .unwrap_or("md");
-            // 预填是 stem，但粘贴/手输可能带扩展名——已以 `.{ext}` 结尾时不再追加，
-            // 否则 `notes.md` 会变成 `notes.md.md`（审计 16·19）。
-            let dotted = format!(".{ext}");
-            if name
-                .to_ascii_lowercase()
-                .ends_with(&dotted.to_ascii_lowercase())
-            {
-                name.to_owned()
-            } else {
-                format!("{name}.{ext}")
-            }
-        } else {
-            name.to_owned()
-        };
-        let Some(parent) = path.parent() else {
-            return;
-        };
-        let target = parent.join(file_name);
-        if target == path {
-            return;
-        }
-        let same_ignore_case = target
-            .to_string_lossy()
-            .eq_ignore_ascii_case(&path.to_string_lossy());
-        if target.exists() && !same_ignore_case {
-            self.warn("workspace-rename-exists");
-            return;
-        }
         // 磁盘迁移前先把 2s 节流内未落盘的译文写进当前缓存文件:迁移是整文件
         // 改名,内存里没落盘的段不先写就会留在旧文件名下。
         self.flush_current_cache_before_migration(&path);
-        let renamed = if same_ignore_case {
-            // Windows 不区分大小写:先改到空闲临时名,第二步失败自动回滚到原名。
-            let temp = next_path(
-                parent,
-                &format!(".aimio-rename-{}", std::process::id()),
-                None,
-            );
-            rename_case_only_with(&path, &target, &temp, |from, to| std::fs::rename(from, to))
-        } else {
-            std::fs::rename(&path, &target)
-        };
-        match renamed {
-            Ok(()) => {
+        match aimio_workspace::rename(&path, &name) {
+            Ok(target) if target == path => {}
+            Ok(target) => {
                 self.rewrite_path_prefix(&path, &target);
                 self.migrate_caches(&path, &target);
                 sidebar::rescan(self);
             }
-            Err(error) => {
-                self.message =
-                    Some(t!("workspace-rename-failed", error = error.to_string()).to_string());
-            }
+            Err(error) => self.warn_rename(error),
         }
     }
 
@@ -184,27 +96,15 @@ impl App {
 
     /// 执行移动:同名不覆盖;跨盘给出明确提示(不做「复制 + 删除」的半成品)。
     pub(crate) fn commit_move(&mut self, path: PathBuf, target_dir: PathBuf) {
-        let Some(name) = path.file_name() else {
-            return;
-        };
-        let target = target_dir.join(name);
-        if target.exists() {
-            self.warn("workspace-move-exists");
-            return;
-        }
         // 同 `commit_rename`:先落盘再迁移,内存里的新译文才跟着文件走。
         self.flush_current_cache_before_migration(&path);
-        match std::fs::rename(&path, &target) {
-            Ok(()) => {
+        match aimio_workspace::move_to(&path, &target_dir) {
+            Ok(target) => {
                 self.rewrite_path_prefix(&path, &target);
                 self.migrate_caches(&path, &target);
                 sidebar::rescan(self);
             }
-            Err(error) if is_cross_device(&error) => self.warn("workspace-move-cross-device"),
-            Err(error) => {
-                self.message =
-                    Some(t!("workspace-move-failed", error = error.to_string()).to_string());
-            }
+            Err(error) => self.warn_move(error),
         }
     }
 
@@ -226,7 +126,7 @@ impl App {
     pub(crate) fn perform_delete(&mut self, path: PathBuf) {
         // 目录进回收站前先收集子文档路径,成功后再清理对应缓存。
         let docs = markdown_targets(&path);
-        match trash::delete(&path) {
+        match aimio_workspace::delete(&path) {
             Ok(()) => {
                 // drop_path_prefix 会把被删的当前文档清空到空态(原版回宫格,随 M6)。
                 self.drop_path_prefix(&path);
@@ -362,43 +262,44 @@ impl App {
         }
     }
 
-    /// 改名 / 移动后迁移文档或目录内全部子文档的译文缓存(M3 缓存接入后生效;
-    /// 纯文件 IO 现在就跑无副作用)。
+    /// 改名 / 移动后迁移文档或目录内全部子文档的译文缓存。
     fn migrate_caches(&self, from: &Path, to: &Path) {
         migrate_caches_in(None, from, to);
     }
 
     /// 删除指定文档列表对应的译文缓存文件(不读取缓存 JSON)。
     pub(crate) fn drop_cache_files(&self, docs: &[PathBuf]) {
-        for doc in docs {
-            let file =
-                aimio_translate::cache_path(&crate::workspace::document::cache_dir_for(doc), doc);
-            let _ = std::fs::remove_file(&file);
-        }
+        aimio_workspace::drop_cache_files(docs);
     }
 
     pub(crate) fn warn(&mut self, text: &'static str) {
         self.message = Some(aimio_i18n::tr(text).to_string());
     }
 
-    fn warn_new_failed(&mut self, error: std::io::Error) {
+    fn warn_new_failed(&mut self, error: FileError) {
         self.message = Some(t!("workspace-new-failed", error = error.to_string()).to_string());
     }
-}
 
-fn count_dirs(entries: &[Entry]) -> usize {
-    entries
-        .iter()
-        .filter(|entry| entry.kind == Kind::Directory)
-        .map(|entry| 1 + count_dirs(&entry.children))
-        .sum()
-}
+    fn warn_rename(&mut self, error: FileError) {
+        match error {
+            FileError::EmptyName => self.warn("workspace-rename-empty"),
+            FileError::InvalidName => self.warn("workspace-rename-invalid"),
+            FileError::AlreadyExists => self.warn("workspace-rename-exists"),
+            other => {
+                self.message =
+                    Some(t!("workspace-rename-failed", error = other.to_string()).to_string());
+            }
+        }
+    }
 
-fn collect_dirs(entries: &[Entry], out: &mut Vec<PathBuf>) {
-    for entry in entries {
-        if entry.kind == Kind::Directory {
-            out.push(entry.path.clone());
-            collect_dirs(&entry.children, out);
+    fn warn_move(&mut self, error: FileError) {
+        match error {
+            FileError::AlreadyExists => self.warn("workspace-move-exists"),
+            FileError::CrossDevice => self.warn("workspace-move-cross-device"),
+            other => {
+                self.message =
+                    Some(t!("workspace-move-failed", error = other.to_string()).to_string());
+            }
         }
     }
 }
@@ -483,18 +384,6 @@ mod tests {
             "unrelated rename must not touch cache_file"
         );
         std::fs::remove_dir_all(&dir).ok();
-    }
-
-    /// 审计 16·19：重命名输入已带扩展名的完整名不再追加——`notes.md` 不得变成
-    /// `notes.md.md`。这里断言拼接逻辑：`format!("{name}.{ext}")` 的守卫分支。
-    #[test]
-    fn rename_does_not_double_the_extension() {
-        let ext = "md";
-        let dotted = format!(".{ext}");
-        for name in ["notes.md", "NOTES.MD"] {
-            assert!(name.to_ascii_lowercase().ends_with(&dotted), "{name}");
-        }
-        assert!(!"notes".to_ascii_lowercase().ends_with(&dotted));
     }
 
     #[test]

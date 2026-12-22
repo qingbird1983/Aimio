@@ -7,7 +7,7 @@
 //! 与原版的差异:`TranslateCurrent` / `ExportTranslationTo` / `SaveAs` 随 M3(翻译)与
 //! M6(宫格)落位再加,避免生成画灰项;「在宫格中打开」已移除(宫格用侧栏树与面包屑进入)。
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use cpui::IconName;
 
@@ -235,18 +235,5 @@ pub(crate) fn fill_entries(
     }
 }
 
-/// 路径改名 / 移动后的映射:`from` 前缀换 `to`,不命中时返回 `None`(纯函数,迁自原版)。
-///
-/// `path == from` 时 relative 为空,`to.join("")` 会带出尾部分隔符
-/// (`b.md\`)——组件相等但字符串不同,缓存按路径字符串哈希就会分叉,
-/// 所以空 relative 直接返回 `to` 本身。Windows 大小写写法差异经
-/// `workspace::strip_path_prefix` 按分量忽略。
-pub(crate) fn map_path(path: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
-    crate::workspace::strip_path_prefix(path, from).map(|relative| {
-        if relative.as_os_str().is_empty() {
-            to.to_path_buf()
-        } else {
-            to.join(relative)
-        }
-    })
-}
+/// 路径改名 / 移动后的映射（实现已迁入 `aimio-workspace::path`，此处重导出供菜单/文件动作调用）。
+pub(crate) use aimio_workspace::map_path;
