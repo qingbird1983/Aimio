@@ -4,6 +4,7 @@
 
 mod document;
 mod files;
+mod filter;
 mod path;
 mod scan;
 mod sidebar;
@@ -14,6 +15,7 @@ pub use files::{
     is_cross_device, markdown_targets, migrate_caches_in, next_path, rename_case_only_with,
     valid_component,
 };
+pub use filter::{WorkspaceFilter, filter_outcome, format_of, is_selected};
 pub use path::{
     absolute, native, normalize_config_paths, plain, same_path, strip_path_prefix,
     workspace_root_for,
