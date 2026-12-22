@@ -445,6 +445,66 @@ impl Scene {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ports::{DiagramAsset, Localizer, MediaHandle};
+    use crate::typeset::types::{DisplayKey, Item, LaidBlock, LaidDoc, UiState};
+    use crate::typeset::{DisplayOptions, RenderStyle};
+    use std::rc::Rc;
+
+    struct EmptyLocalizer;
+    impl Localizer for EmptyLocalizer {
+        fn text(&self, key: &str) -> String {
+            key.to_owned()
+        }
+    }
+
+    #[test]
+    fn diagram_ops_stay_visible_while_any_part_touches_the_viewport() {
+        let layout = Rc::new(DiagramAsset {
+            handle: MediaHandle::new(Rc::new(1u8)),
+            width: 120.0,
+            height: 200.0,
+        });
+        let block = LaidBlock {
+            id: 7,
+            height: 260.0,
+            items: vec![Item::Mermaid {
+                layout,
+                x: 10.0,
+                y: 20.0,
+                label: "mermaid: test".to_owned(),
+            }],
+            text: String::new(),
+            spans: Vec::new(),
+            lines: Vec::new(),
+            leaves: Vec::new(),
+            anchors: Vec::new(),
+            scrolls: Vec::new(),
+            media_requests: Vec::new(),
+        };
+        let laid = LaidDoc {
+            blocks: vec![Rc::new(block)],
+            tops: vec![0.0],
+            sources: vec![0],
+            estimated: vec![false],
+            total_height: 260.0,
+            key: DisplayKey::new(
+                800.0,
+                &RenderStyle::new(false, 16, 1.625, Color::hex(0x1f2329)),
+                DisplayOptions::default(),
+            ),
+        };
+        let has_diagram = |viewport: (f32, f32)| {
+            crate::scene::build(&laid, viewport, &UiState::default(), &EmptyLocalizer)
+                .ops
+                .iter()
+                .any(|op| matches!(op, DrawOp::Diagram(_)))
+        };
+        // 图表纵向范围 20..220：顶边已滚出视口但下部仍可见时不能整块剔除。
+        assert!(has_diagram((60.0, 400.0)));
+        assert!(has_diagram((-100.0, 219.0)));
+        assert!(!has_diagram((221.0, 400.0)));
+        assert!(!has_diagram((-100.0, 19.0)));
+    }
 
     #[test]
     fn rect_intersection_and_hit_test() {

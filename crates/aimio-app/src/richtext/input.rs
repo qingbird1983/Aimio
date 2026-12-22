@@ -572,6 +572,7 @@ pub(crate) fn scroll_caret_into_view(
         offset
     };
     if (target - offset).abs() > 0.5 {
+        state.scroll_to = None;
         ui.set_scroll_offset(scroll, target);
     }
 }

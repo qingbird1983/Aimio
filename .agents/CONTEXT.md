@@ -18,8 +18,15 @@
     图片/徽标保持渲染；HTML 源码框平时渲染、光标落入块时显源码（点击渲染态落块首）。
   - 单击误框选修复：`RichEditorState.drag_origin` 记录按下位置，指针移动超过 3px 前不进入
     拖选（标记显现引起文本重排时，按住未动不会用新命中重算选区）。
-- 验收后已重建安装版 `dist/aimio-md-0.1.0-setup.exe`（7,159,143 B，0.1.0 未升；对应提交
-  `96efbb0`）。
+- 第二轮（2026-12-22，AI 自测通过，待所有者验收）：
+  - 滚动到中部/底部点选区工具栏或右键菜单命令跳回文首：cpui `ui.focus` 对超大画布按首端
+    对齐 reveal；工具栏/菜单关闭帧记录 `scroll_to` 并在下一趟布局恢复，follow 滚动时清除；
+    记录 pitfall P-058，回归 `tests_regressions::toolbar_click_keeps_scroll_offset_when_document_scrolled`。
+  - Mermaid 从上边缘滚出时整块消失：`scene::build` 剔除条件改用 `top_y + layout.height < viewport.0`
+    的矩形相交（原 `top_y + 24` 误用行内公式口径）；核心场景单测锁定。
+  - 新开文档首次解锁编辑提前显示标题 `#`：智能 caret 注入仅限编辑页聚焦（`focused`）；
+    未聚焦默认选区不显示标记。
+- 安装版尚未重建（等本轮所有者验收后按惯例重建；上一版 7,159,143 B 对应 `96efbb0`）。
 
 ## 上一轮完成了什么（3~5 条）
 
@@ -64,6 +71,10 @@
   不引用外部渲染库；Winc(GPL) 只读不抄；不升版本号、不推送。
 - **显示标记口径**：设置开关 = `Smart` 智能识别（默认渲染外观，仅光标落处显示标记）；`Shown`
   仅核心显式全显；阅读/译文/缩略图固定 `Hidden`。
+- **P-058 回焦滚动纪律**：任何菜单/工具栏/浮层关闭后 `ui.focus(&canvas)`（整篇高的超大画布）
+  会被 cpui 按首端对齐滚到顶部；要在回焦**同帧**记录 `scroll_to` 并在下一趟布局恢复，
+  `scroll_caret_into_view` 真正滚动时清除恢复值。新增任何回焦路径都要在滚动到底部的页面测
+  `view_offset` 不变（[P-058](pitfalls/P-058-cpui-focus-scrolls-tall-editor-to-top.md)）。
 - **看板强制限制**：严禁路线图总览记流水账（roadmap 顶部规则第 6 条 + standards/06 §4）。
 
 ## 关键证据 / 注意

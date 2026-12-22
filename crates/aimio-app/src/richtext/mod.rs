@@ -273,7 +273,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             .selection
             .clone(),
     };
-    if app.config.show_markup {
+    // 智能标记只在聚焦编辑时跟随光标显现；未聚焦时保留的默认/旧选区不提前显示标记。
+    if app.config.show_markup && app.rich_editor.focused {
         let caret = display_selection.caret.clone();
         let block = caret.block;
         ui_state.block_mut(block).caret = Some(caret);
@@ -518,6 +519,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     inline_edit::render_math_panel(app, ui, &scene, &canvas);
     input::handle_input(app, ui, &canvas, &scroll_resp, &laid, &fonts, &scene);
     if app.rich_editor.refocus {
+        // 程序回焦画布会让 cpui 把整块画布滚入视口（视作超大目标对齐顶部）；用 scroll_to
+        // 在下一趟排版恢复当前滚动位置，避免菜单/工具栏命令把文档拉回文首。
+        app.rich_editor.scroll_to = Some(offset);
         ui.focus(&canvas);
         app.rich_editor.focused = true;
         app.rich_editor.refocus = false;

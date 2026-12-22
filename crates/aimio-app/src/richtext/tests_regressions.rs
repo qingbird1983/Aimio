@@ -3,9 +3,10 @@
 use std::time::Duration;
 
 use aimio_i18n::tr;
+use aimio_richtext::{DocPos, DocSelection, PlacePath};
 use cpui_test::Role;
 
-use super::{open_document, paragraph_screen_point, unlock};
+use super::{editor_rect, open_document, paragraph_screen_point, unlock};
 
 #[test]
 fn ime_preedit_is_typeset_and_shifts_following_text() {
@@ -63,6 +64,92 @@ fn ime_preedit_is_typeset_and_shifts_following_text() {
             .iter()
             .any(|block| block.text.contains("A中lpha omega.") && !block.text.contains("zhong")),
         "commit lays out the real document again"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn toolbar_click_keeps_scroll_offset_when_document_scrolled() {
+    let mut markdown = String::new();
+    for i in 0..80 {
+        markdown.push_str(&format!("Paragraph {i} filler text.\n\n"));
+    }
+    markdown.push_str("Target beta\n\nTail\n");
+    let (mut harness, root) = open_document("m1c-scroll-keep", &markdown);
+    unlock(&mut harness);
+    harness.app.rich_editor.scroll_to = Some(100_000.0);
+    harness.settle();
+    let before = harness.app.rich_editor.view_offset;
+    assert!(before > 100.0, "document scrolled down: {before}");
+    let id = harness
+        .app
+        .rich_editor
+        .editor
+        .as_ref()
+        .expect("editor")
+        .doc
+        .blocks
+        .iter()
+        .find(|block| block.text.text.contains("Target"))
+        .expect("target block")
+        .id;
+    let start = DocPos {
+        block: id,
+        path: PlacePath::Text,
+        offset: 0,
+    };
+    let end = DocPos {
+        offset: 6,
+        ..start.clone()
+    };
+    harness.click_at((650.0, 420.0));
+    harness.settle();
+    harness
+        .app
+        .rich_editor
+        .editor
+        .as_mut()
+        .expect("editor")
+        .set_selection(DocSelection::new(start, end));
+    harness.settle();
+    let before = harness.app.rich_editor.view_offset;
+    assert!(before > 100.0, "still scrolled after selection: {before}");
+    harness.click(Role::Button, tr("settings-editor-selection-bold"));
+    harness.settle();
+    let after = harness.app.rich_editor.view_offset;
+    assert!(
+        (after - before).abs() < 2.0,
+        "toolbar command keeps scroll offset: before={before} after={after}"
+    );
+
+    // 右键菜单命令（复制）同样不回跳文首。
+    let laid = harness.app.rich_editor.laid.as_ref().expect("laid").clone();
+    let (bi, line) = laid
+        .blocks
+        .iter()
+        .enumerate()
+        .find_map(|(index, block)| {
+            block
+                .text
+                .contains("Target")
+                .then(|| (index, block.lines.first().cloned()))
+        })
+        .expect("target line");
+    let line = line.expect("line");
+    let rect = editor_rect(&harness);
+    let point = (
+        rect.x + line.left + 6.0,
+        rect.y + laid.tops[bi] + line.top + line.line_h * 0.5,
+    );
+    harness.secondary_click_at(point);
+    harness.settle();
+    harness.get(Role::MenuItem, tr("menu-copy"));
+    harness.click(Role::MenuItem, tr("menu-copy"));
+    harness.settle();
+    let after_menu = harness.app.rich_editor.view_offset;
+    assert!(
+        (after_menu - before).abs() < 2.0,
+        "context menu command keeps scroll offset: before={before} after={after_menu}"
     );
     let _ = std::fs::remove_dir_all(&root);
 }

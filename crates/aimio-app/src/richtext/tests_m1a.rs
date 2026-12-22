@@ -323,8 +323,9 @@ fn show_markup_config_controls_editing_layout_markers() {
 
     harness.app.config.show_markup = true;
     harness.settle();
-    // 智能识别：默认按渲染外观，只有光标落处显示标记。初始光标在标题首位置 → 只显标题 `#`。
-    assert_eq!(block_text(&harness, "Title"), "# Title");
+    // 智能识别：默认按渲染外观，只有聚焦编辑且光标落处显示标记。刚解锁未聚焦时
+    // 不因默认选区停在标题首就提前显示 `#`。
+    assert_eq!(block_text(&harness, "Title"), "Title");
     assert_eq!(block_text(&harness, "Alpha"), "Alpha bold omega.");
 
     // 光标进入正文普通文本（段首）：标题前缀隐藏，粗体未接触也不显示标记。

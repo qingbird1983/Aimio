@@ -7,6 +7,20 @@
 
 ### Fixed
 
+- **编辑页滚动跳顶 + Mermaid 上缘裁切 + 首开智能标记提前显 `#`（2026-12-22，AI 自测）**：
+  - 滚动到中部/底部后点选区工具栏或右键菜单命令跳回文首：根因是 `ui.focus(&canvas)` 对超大
+    画布按首端对齐触发 reveal，且右键菜单 `close_menu` 在同帧回焦先于下一帧 `refocus`。
+    工具栏/菜单关闭帧记录 `scroll_to` 并在下一趟布局恢复，`scroll_caret_into_view` 真正滚动
+    时清除恢复值让位给 follow；核心记录 [P-058](../../.agents/pitfalls/P-058-cpui-focus-scrolls-tall-editor-to-top.md)，
+    回归 `tests_regressions::toolbar_click_keeps_scroll_offset_when_document_scrolled`（工具栏加粗 +
+    右键复制，断言滚动偏移不变）。
+  - 预览/编辑 Mermaid 从下进入视口正常、上边缘接触即整块消失：`scene::build` 的 `Item::Mermaid`
+    按 `top + 24 < viewport.0` 剔除（套用行内公式短目标口径），改为 `top + layout.height < viewport.0`
+    的矩形相交判断；核心单测 `scene::tests::diagram_ops_stay_visible_while_any_part_touches_the_viewport`。
+  - 新开文档开启 Markdown 标记后首次解锁编辑，默认选区停在标题首位置导致 `#` 提前显示：
+    智能标记注入 `BlockUiState.caret` 限定 `rich_editor.focused`；未聚焦的默认/旧选区不显示标记。
+    核心 `m1a_show_markup` 与 app `m1a` 既有断言同步（未聚焦标题保持无 `#`）。
+  - 证据：全量测试、fmt、clippy `-D warnings`、check-size、check-secrets、selfcheck 全绿。
 - **编辑页表格末字命中 + 代码块扁平同色 + Markdown 标记智能识别（2026-12-22，所有者验收通过）**：
   - 表格内文字点击不到末字之后：`inline_query::model_at` 增加叶末尾/起点回落（多叶拼接块
     如表格单元格，点击落在末字之后返回该叶末尾）；核心 `m2_code_table` 补回归。

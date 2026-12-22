@@ -278,7 +278,8 @@ pub fn build(
                     label,
                 } => {
                     let top_y = top + *y;
-                    if paint_visible && !(top_y + 24.0 < viewport.0 || top_y > viewport.1) {
+                    let bottom_y = top_y + layout.height;
+                    if paint_visible && !(bottom_y < viewport.0 || top_y > viewport.1) {
                         let asset = media_asset(&mut scene.assets, &layout.handle);
                         scene.ops.push(DrawOp::Diagram(DiagramOp {
                             asset,
