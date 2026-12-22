@@ -7,7 +7,7 @@
 
 ### Fixed
 
-- **审计 28 修复批次（Q-185，2026-12-22，修复完成待所有者验收）**：全仓健康审计 [调研 28](docs/design/research/28-ponytail-audit-2026-12-22.md) 的 18 条发现修复 16 条（另 2 条经实测勘误为误报），全程门禁全绿（fmt / clippy `-D warnings` / 全量测试 86 target 975 通过 0 失败 / check-size / check-secrets）：
+- **审计 28 修复批次（Q-185，2026-12-22，所有者验收通过）**：全仓健康审计 [调研 28](docs/design/research/28-ponytail-audit-2026-12-22.md) 的 18 条发现修复 16 条（另 2 条经实测勘误为误报），全程门禁全绿（fmt / clippy `-D warnings` / 全量测试 86 target 975 通过 0 失败 / check-size / check-secrets）：
   - **列表行缓存每帧失效（Must）**：列表渲染帧末漏 `store_rows` 写回（宫格有）→ 列表模式每帧全量克隆 + 排序重建，Phase-16 的行缓存形同虚设；补帧末写回后帧间复用，千项目录不再每帧 O(N log N)。测试 `list_rows_stay_cached_and_recent_sort_refreshes_after_opening_a_document`。
   - **「最近访问」排序打开文档后不更新（Must）**：卡片/行缓存键不含 recent 状态，打开文档（`remember_document`）与进目录（`remember_access`）更新访问记录后不清缓存 → 打开 → 返回后顺序与时间列纹丝不动；两处统一失效缓存（`invalidate_recent_cache`）。失败即红测试同上。
   - **进入/返回目录每步同步全量写盘**：导航改为只改内存 + 帧首 0.3s 防抖落盘（同阅读设置口径），慢盘/网络盘上连续下钻不再每步一次 fsync；退出路径既有 `save_config` 兜底。
@@ -23,7 +23,7 @@
   - **`folder_key` 大小写敏感共享限制**：文档注释登记（Samba/ext4 上两个真实目录折叠同 key）。
   - **死状态纯删 -476 行**：不参与编译的孤儿测试副本 201 行、`inline_html` 死模块 57 行、3 个死函数、3 个死 getter、5 个只写不读死字段（构造链同步简化）、测试像素统计 helper 三份本地复制统一到 `tests/common`、`import.rs` callout 头解析内联副本改调权威 `parse_head`（重复 3→1）、`Failed(String)` 死载荷简化；另登记 `image_meta` 预期消费方与 `folder_key` 限制注释。
   - **重复代码提取净 -238 行**：mermaid class/er 成员块排版共享、原文/译文阅读列脚手架合并（`reading_base/shell.rs`）、richtext 两个浮层条骨架共享（`richtext/bar.rs`）、`aimio-markdown` 测试 Mock 提炼 `tests/common`（9 个测试文件接入）、mermaid parse 上限校验共享；刻意镜像（document_theme/colors 等）按审计豁免不动。
-  - **长函数批次（部分）**：`app.rs` 600 贴顶拆出 `app_init.rs`（448 行）；`sequence.rs` 535 行 `layout_sequence` 拆为 182 行 + `sequence_parts.rs`（文本预排/列位/消息行/注释框/参与者框/背景层各一函数，顶部与底部参与者框顺带消重）；审计报告勘误：caret.rs / input.rs 两条长函数为滑窗误报（实测 14/55 行），`scene/build.rs`（~500）与 `blocks_table.rs`（~460）登记后续批次。
+  - **长函数批次（部分）**：`app.rs` 600 贴顶拆出 `app_init.rs`（448 行）；`sequence.rs` 535 行 `layout_sequence` 拆为 182 行 + `sequence_parts.rs`（文本预排/列位/消息行/注释框/参与者框/背景层各一函数，顶部与底部参与者框顺带消重）；审计报告勘误：caret.rs / input.rs 两条长函数为滑窗误报（实测 14/55 行），`scene/build.rs`（~500）与 `blocks_table.rs`（~460）登记后续批次。所有者实机走查通过，验收后重建安装版 `dist\aimio-md-0.1.0-setup.exe`（7,252,330 B，0.1.0 未升）。
 - **侧栏展开/折叠当前目录时右栏重建闪一下（2026-12-22，所有者反馈）**：点击侧栏目录行原先无条件调用 `gallery::open`（即使右栏已是该目录的宫格/列表）→ 重置滚动、登记/触发转场、缩略图与布局重建。现在当前右栏已是该目录宫格/列表时，点该目录行只切换侧栏展开/折叠，不重开右栏、不重置滚动、不触发转场（按下帧也不登记转场意图）；其他目录仍按既有语义进入宫格。测试 `clicking_the_current_gallery_folder_in_sidebar_only_toggles_the_tree`；Phase-8 设计稿 §2.3 第 4 条同步修订。
 - **宫格面包屑样式与文档面包屑统一（2026-12-22，所有者验收反馈）**：宫格/列表页顶栏面包屑原先用 `ui.button(...).ghost().small()`（字号缩小 + 悬停背景高亮），与文档页面包屑（无背景、悬停字体颜色由 muted 变墨色、字号 `font_size_sm + 1`）不一致；现改为同款 `row + text` 悬停变墨色（`hover_shown/hover_commit`），保留点击返回与退出转场意图；集成测试改点 `Role::Label`。
 - **从文档返回宫格/列表时闪一下才稳定（2026-12-22，所有者验收通过）**：

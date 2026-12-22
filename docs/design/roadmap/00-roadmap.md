@@ -31,12 +31,12 @@
 | 范围 | 要实现什么 | 状态 / 一句话结论 |
 |---|---|---|
 | Phase-8 侧栏分组与右栏强绑定 | 主页/资料库内置分组、自研侧栏树、分组↔右栏强绑定与入口显隐 | 进行中（2026-12-17 首切片验收通过；剩余布局精修/键盘无障碍/展开动画/50k 实测/阶段报告待所有者安排；只读模式与权限门禁按裁决延后至知识库阶段；[方案](../plans/phase-8-sidebar-sections.md) / [设计稿](../specs/phase-8/00-sidebar-sections.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
-| Q-185 修复审计 28（含代码卫生批次） | 修复 [调研 28](../research/28-ponytail-audit-2026-12-22.md) 全部 18 条发现：Must 2 条先行并各补回归测试，Should 3~12（导航写盘/快照滚动/键盘子菜单/死状态纯删/重复提取等），Nice 13~18（长函数收 app.rs 外移与 sequence 拆分，余项登记后续批次） | ✅ 2026-12-22 修复完成待所有者实机验收（16/18 条修复 + 勘误 2 条误报；死状态 -476、重复提取 -238；遗留：scene/blocks_table 长函数拆分与宫格快照滚动登记后续批次；[调研 28](../research/28-ponytail-audit-2026-12-22.md) 实施注记） |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿/阶段报告与 git 历史）
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Q-185 修复审计 28（含代码卫生批次） | ✅ 2026-12-22 所有者验收通过：[调研 28](../research/28-ponytail-audit-2026-12-22.md) 16/18 条修复 + 勘误 2 条滑窗误报，含死状态纯删与重复提取两代码卫生批次；遗留长函数拆分与宫格快照滚动见 backlog §3.1 |
 | Phase-16 宫格 / 列表视图与排序 | ✅ 2026-12-22 所有者验收通过：顶栏显示方式切换（宫格/列表）、列表视图（不加载缩略图）与排序（字段/方向/文件夹优先/全局或仅此文件夹）；[方案](../plans/phase-16-gallery-list-view.md) / [设计稿](../specs/phase-16/00-gallery-list-view.md) / [报告](../specs/phase-16/report.md) |
 | Phase-15 后端域下沉 P2~P4（ADR-0016 收口） | ✅ 2026-12-22 所有者验收通过：新建 `aimio-editor`/`aimio-gallery`/`aimio-platform` 并扩展 `aimio-translate` 承接编辑/翻译/宫格/平台纯逻辑，App 只留 UI 适配，用户可见行为不变；[方案](../plans/phase-15-backend-remaining.md) / [设计稿](../specs/phase-15/00-backend-remaining.md) / [报告](../specs/phase-15/report.md) |
 | Phase-14 后端域下沉 P1 `aimio-workspace` | ✅ 2026-12-22 所有者验收通过：新建零 UI 逻辑 crate 承接工作区/文件/文档域纯逻辑并暴露唯一公开入口，App 只留 UI 适配，用户可见行为不变；[方案](../plans/phase-14-workspace-backend.md) / [设计稿](../specs/phase-14/00-workspace-backend.md) / [报告](../specs/phase-14/report.md) |
@@ -143,7 +143,6 @@
 | 权限 | **两仓库类分组的权限与 Git 管理** | 未开始；Phase-8 仅预留权限扩展位，不预埋 Git 能力 |
 | 治理 | i18n 宏级 CI 消费检查（未消费 key 自动发现） | 未实现；先于远端 CI 评估静态检查方案 |
 | 测试 | `thumbnail_image_area_still_clicks_open_the_document` 并行偶发失败 | 待查：`cargo test --workspace --locked` 偶发失败、单跑通过；查并行共享状态/竞态（2026-12-18 记录） |
-| 修复 | **修复审计 28**（列表行缓存每帧失效、「最近访问」排序打开文档后不更新等 18 条：Must 2 / Should 10 / Nice 6） | → Q-185 修复完成，待所有者验收（2026-12-22）；验收后移出本表 |
 | 代码卫生 | 全仓重复代码 / 长函数与死状态清理（静态扫描） | Q-185 已收死状态纯删与重复提取两批（-476 / -238）；**剩余：** `scene/build.rs build`（~500 行）、`typeset/blocks_table.rs layout_table`（~460 行）与其余 200+ 行函数按「一个函数一提」分批（[调研 28](../research/28-ponytail-audit-2026-12-22.md) §13 勘误后实数）；宫格快照滚动偏移（§5 登记部分）同批 |
 | 清理 | Phase-1 §10 卸载式清理核验（安装/卸载残留） | 未验证：安装版已落地（Q-155），待安排实机卸载/重装核验 |
 
