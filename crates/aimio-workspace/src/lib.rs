@@ -6,6 +6,7 @@ mod document;
 mod files;
 mod filter;
 mod links;
+mod outline;
 mod path;
 mod scan;
 mod sidebar;
@@ -21,6 +22,7 @@ pub use links::{
     LinkTarget, heading_slugs, is_markdown_link, normalize_anchor, percent_decode, resolve_link,
     same_file,
 };
+pub use outline::{extract_outline, heading_plain, plain_titles};
 pub use path::{
     absolute, native, normalize_config_paths, plain, same_path, strip_path_prefix,
     workspace_root_for,

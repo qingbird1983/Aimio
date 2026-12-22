@@ -261,21 +261,11 @@ fn outline_title(app: &App, index: usize, heading: &aimio_md::Heading) -> String
         .unwrap_or_else(|| heading.text.clone())
 }
 
-/// 重建标题纯文本缓存:每条大纲找命中译文的标题单元,译文按 [`heading_plain`]
-/// 转纯文本。消费 `units` / `outline` / `cache` 三个来源,任一变化的失效点都
-/// 必须调用 [`invalidate_titles`](或解析落地时直接重建)。
+/// 重建标题纯文本缓存:每条大纲找命中译文的标题单元,译文转纯文本(逻辑在
+/// `aimio-workspace::outline::plain_titles`)。消费 `units` / `outline` / `cache` 三个来源,
+/// 任一变化的失效点都必须调用 [`invalidate_titles`](或解析落地时直接重建)。
 pub(crate) fn rebuild_titles(app: &mut App) {
-    app.outline_titles = app
-        .outline
-        .iter()
-        .map(|heading| {
-            let unit = app.units.iter().find(|unit| {
-                unit.kind() == aimio_translate::UnitKind::Heading && unit.range() == heading.range
-            });
-            unit.and_then(|unit| app.cache.get(unit.key()))
-                .and_then(heading_plain)
-        })
-        .collect();
+    app.outline_titles = aimio_workspace::plain_titles(&app.outline, &app.units, &app.cache);
     app.outline_titles_dirty = false;
 }
 
@@ -283,20 +273,6 @@ pub(crate) fn rebuild_titles(app: &mut App) {
 /// (面板关着时零成本;重建一次即可跟上全部变化,漏标才会显示过期标题)。
 pub(crate) fn invalidate_titles(app: &mut App) {
     app.outline_titles_dirty = true;
-}
-
-/// 标题译文转纯文本:取第一行,去掉前导 `#`,再按行内 Markdown 解析去标记。
-fn heading_plain(markdown: &str) -> Option<String> {
-    let line = markdown.lines().find(|line| !line.trim().is_empty())?;
-    let source = line.trim_start().trim_start_matches('#').trim();
-    if source.is_empty() {
-        return None;
-    }
-    aimio_md::Document::parse(&format!("# {source}"))
-        .ok()
-        .and_then(|doc| aimio_md::outline(&doc).into_iter().next())
-        .map(|heading| heading.text)
-        .filter(|text| !text.is_empty())
 }
 
 /// 滚动跟随:按阅读栏当前滚动位置算当前标题，交给 `sync_active_block`。
@@ -324,19 +300,5 @@ pub(crate) fn sync_active_block(app: &mut App, block: usize) {
     if active != app.outline_active {
         app.outline_active = active;
         app.outline_reveal = true;
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn heading_plain_strips_prefix_and_inline_markup() {
-        assert_eq!(
-            heading_plain("## 中文**标题**").as_deref(),
-            Some("中文标题")
-        );
-        assert_eq!(heading_plain("###   "), None);
     }
 }
