@@ -235,6 +235,7 @@ name = "aimio-translate"
 version = "0.1.0"
 dependencies = [
  "aimio-config",
+ "aimio-markdown",
  "aimio-md",
  "aimio-update",
  "serde",

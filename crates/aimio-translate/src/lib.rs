@@ -26,14 +26,19 @@
 mod cache;
 mod catalog;
 mod commit;
+mod export;
 mod free;
 mod key;
 mod mock;
 mod openai;
+mod parse;
 mod plan;
+mod probe;
 mod provider;
+mod session;
 mod unit;
 mod view;
+mod window;
 
 pub use cache::{CacheError, MAX_CACHE_ENTRIES_PER_SCOPE, TranslationCache};
 pub use catalog::{
@@ -42,22 +47,35 @@ pub use catalog::{
     vendor_models as catalog_models_for,
 };
 pub use commit::OrderedCommitter;
+pub use export::{clear_cache_directory, export_is_expected, is_source_target};
 pub use free::{FREE_FORMAT_VERSION, FreeSource, build as build_free};
 pub use key::content_key;
 pub use mock::EchoProvider;
 pub use openai::{
     ENV_API_KEY, ENV_BASE_URL, ENV_MODEL, OpenAiCompatible, env_overrides, is_local_endpoint,
 };
+pub use parse::{Parsed, parse_units};
 pub use plan::{Plan, plan};
+pub use probe::{
+    catalog_age_days, catalog_path, fetch_models, load_catalog, refresh_catalog, test_connection,
+    test_free_source, test_model,
+};
 pub use provider::{
     CancelToken, PROMPT_VERSION, ProviderError, SYSTEM_PROMPT, TranslationProvider,
     TranslationRequest,
+};
+pub use session::{
+    CACHE_SAVE_INTERVAL, STREAM_REFRESH, TranslateEvent, UnitResult, should_flush_cache,
+    spawn_session,
 };
 pub use unit::{TranslationUnit, UnitKind, split_units};
 pub use view::{
     TRANSLATE_LINK_PREFIX, TRANSLATE_THIS_TOKEN, UNTRANSLATED_TOKEN, ViewMode, cache_path,
     export_path, export_translation, legacy_cache_path, load_cache, render_blocks,
     render_blocks_for_key, render_view,
+};
+pub use window::{
+    select_window_targets, should_pump_window, translation_targets, visible_source_blocks,
 };
 
 // 代理应用与 `aimio-update` 共用单一实现（审计 16·20）：Q-064 的代理基础设施

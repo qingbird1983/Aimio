@@ -1,7 +1,7 @@
 //! 译文导出与译文缓存清除:覆盖确认弹窗、落盘与用户缓存目录清理。
 
 use aimio_i18n::t;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use aimio_translate::{TranslationCache, export_path, export_translation};
 
@@ -40,24 +40,13 @@ impl App {
             return;
         }
         let target = export_path(&document_path);
-        if target.exists() && !self.export_is_expected(&target) {
+        if target.exists()
+            && !aimio_translate::export_is_expected(&target, self.last_export.as_ref())
+        {
             self.export_overwrite = Some(target);
             return;
         }
         self.export_now(target);
-    }
-
-    /// 目标是不是本次会话刚导出、且之后没被外部改过的文件(是则不重复确认)。
-    fn export_is_expected(&self, target: &Path) -> bool {
-        let Some((path, stamp)) = &self.last_export else {
-            return false;
-        };
-        path == target
-            && std::fs::metadata(target)
-                .and_then(|meta| meta.modified())
-                .ok()
-                .as_ref()
-                == Some(stamp)
     }
 
     /// 删除用户数据目录里的全部译文缓存,并清空内存缓存(当前视图回到未翻译)。
@@ -77,7 +66,7 @@ impl App {
             None => Ok(()),
         };
         let result = match aimio_config::cache_dir() {
-            Some(dir) if dir.exists() => clear_cache_directory(&dir).and(legacy),
+            Some(dir) if dir.exists() => aimio_translate::clear_cache_directory(&dir).and(legacy),
             Some(_) => legacy,
             None => legacy,
         };
@@ -106,7 +95,7 @@ impl App {
         // 「导出到」的对话框结果直通落地：目标是当前文档本身时拒绝——导出只
         // 产出派生文件，原文仅由「保存」写回；静默覆盖还会绕过未保存提示
         // （editor/saved_text 均不变，审计 16·3）。
-        if Some(&target) == self.document_path.as_ref() {
+        if aimio_translate::is_source_target(&target, self.document_path.as_deref()) {
             self.message = Some(t!("commands-export-target-is-source").to_string());
             return;
         }
@@ -126,57 +115,9 @@ impl App {
     }
 }
 
-/// 删除缓存目录里的译文缓存：根下散落的历史 `*.json`（Q-076 之前的布局）与
-/// `translation/` 子目录（Q-076 起的真实位置）都清；`models-dev.json` 与其他
-/// 子目录（缩略图 / 远程图片等）不动。
-fn clear_cache_directory(dir: &Path) -> std::io::Result<()> {
-    for entry in std::fs::read_dir(dir)? {
-        let path = entry?.path();
-        if path.is_dir() {
-            if path.file_name() == Some(std::ffi::OsStr::new("translation")) {
-                clear_cache_directory(&path)?;
-            }
-            continue;
-        }
-        if path.file_name() == Some(std::ffi::OsStr::new("models-dev.json")) {
-            continue;
-        }
-        if path.extension().and_then(|extension| extension.to_str()) == Some("json") {
-            std::fs::remove_file(path)?;
-        }
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn clear_cache_removes_translation_subdir_and_stray_json() {
-        let dir = std::env::temp_dir().join(format!(
-            "aimio-clear-cache-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("time")
-                .as_nanos()
-        ));
-        // Q-076 真实布局:译文缓存在 translation/ 子目录;根下另放一份历史散落文件。
-        std::fs::create_dir_all(dir.join("translation")).expect("layout");
-        std::fs::write(dir.join("translation").join("doc-hash.json"), "{}").expect("real cache");
-        std::fs::write(dir.join("doc-hash.json"), "{}").expect("stray legacy cache");
-        std::fs::write(dir.join("models-dev.json"), "{}").expect("catalog");
-        clear_cache_directory(&dir).expect("clear");
-
-        assert!(dir.join("models-dev.json").exists(), "catalog must survive");
-        assert!(
-            !dir.join("translation").join("doc-hash.json").exists(),
-            "real cache (translation/) must go"
-        );
-        assert!(!dir.join("doc-hash.json").exists(), "stray cache must go");
-        std::fs::remove_dir_all(&dir).ok();
-    }
 
     /// 审计 16·3：「导出到」指向当前文档本身必须拒绝——原文只由「保存」写回，
     /// 静默覆盖还会绕过未保存提示（editor/saved_text 均不变）。

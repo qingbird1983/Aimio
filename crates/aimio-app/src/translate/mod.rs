@@ -9,47 +9,13 @@ pub(crate) mod translate_view;
 pub(crate) mod translate_window;
 
 use aimio_i18n::t;
-use std::collections::HashSet;
-use std::ops::Range;
-
-use aimio_md::Document;
-use aimio_translate::{TranslationCache, TranslationUnit, plan, split_units};
 
 use crate::app::App;
 
-/// 翻译目标:`Some(keys)` 只取这些单元(「翻译此段」/「重试失败段」),
-/// `None` 取全部缓存未命中的待译单元。原文改动后失效的 key 自然被过滤掉。
-pub(crate) fn translation_targets(
-    units: &[TranslationUnit],
-    cache: &TranslationCache,
-    only_keys: Option<&[String]>,
-) -> Vec<TranslationUnit> {
-    match only_keys {
-        Some(keys) => {
-            let mut seen = HashSet::new();
-            units
-                .iter()
-                .filter(|unit| {
-                    unit.is_translatable()
-                        && keys.iter().any(|key| key == unit.key())
-                        && seen.insert(unit.key())
-                })
-                .cloned()
-                .collect()
-        }
-        None => {
-            let round = plan(units, cache);
-            round
-                .missing
-                .iter()
-                .map(|index| units[*index].clone())
-                .collect()
-        }
-    }
-}
+pub(crate) use aimio_translate::{Parsed, parse_units, translation_targets};
 
-/// 一次后台解析的全部产物(文档本体供预览/对照渲染)。
-/// Provider / 缓存作用域相关配置快照：只改排版等无关设置时不重建 provider。
+/// 一次后台解析的产物（类型在 `aimio_translate::Parsed`；解析/切分/目标选择已归后端）。
+/// Provider / 翻译引擎指纹：只有排版无关的字段变化时才重建 provider。
 #[derive(PartialEq)]
 pub(crate) struct EngineFingerprint {
     mock: bool,
@@ -57,57 +23,6 @@ pub(crate) struct EngineFingerprint {
     translation: aimio_config::TranslationSettings,
     providers: Vec<aimio_config::ProviderProfile>,
     detected_proxy: Option<String>,
-}
-
-pub(crate) struct Parsed {
-    pub(crate) doc: Document,
-    /// 统一富文档模型（Phase-12 基座排版输入；导入失败为 None，基座按原文显示）。
-    pub(crate) rich: Option<aimio_richtext::RichDoc>,
-    pub(crate) units: Vec<TranslationUnit>,
-    pub(crate) outline: Vec<aimio_md::Heading>,
-    /// 每个大纲标题所在的顶层块索引(与 `outline` 平行;目录跳转与滚动跟随用)。
-    pub(crate) outline_blocks: Vec<usize>,
-    pub(crate) block_ranges: Vec<Range<usize>>,
-}
-
-/// 解析原文:文档、富文档模型、翻译单元、大纲与顶层块范围;解析失败时派生数据都为空。
-pub(crate) fn parse_units(source: &str) -> Parsed {
-    match Document::parse(source) {
-        Ok(doc) => {
-            let rich = aimio_richtext::import_document(&doc, source).ok();
-            let units = split_units(&doc);
-            let outline = aimio_md::outline(&doc);
-            let block_ranges: Vec<Range<usize>> =
-                doc.blocks().iter().map(|block| block.range()).collect();
-            let outline_blocks = outline
-                .iter()
-                .map(|heading| {
-                    block_ranges
-                        .iter()
-                        .position(|range| {
-                            range.start <= heading.range.start && heading.range.start < range.end
-                        })
-                        .unwrap_or(0)
-                })
-                .collect();
-            Parsed {
-                doc,
-                rich,
-                units,
-                outline,
-                outline_blocks,
-                block_ranges,
-            }
-        }
-        Err(_) => Parsed {
-            doc: Document::parse("").expect("empty source parses"),
-            rich: None,
-            units: Vec::new(),
-            outline: Vec::new(),
-            outline_blocks: Vec::new(),
-            block_ranges: Vec::new(),
-        },
-    }
 }
 
 impl App {
@@ -376,6 +291,8 @@ fn localize_row(markdown: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use aimio_md::Document;
+    use aimio_translate::{TranslationCache, TranslationUnit, split_units};
 
     #[test]
     fn outline_maps_headings_to_top_level_blocks() {

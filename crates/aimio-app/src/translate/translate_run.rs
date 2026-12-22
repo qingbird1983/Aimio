@@ -15,49 +15,17 @@
 //! `session_generation` 不匹配的结果整体作废。
 
 use aimio_i18n::t;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use aimio_translate::{
-    CancelToken, MAX_CACHE_ENTRIES_PER_SCOPE, OrderedCommitter, ProviderError, TranslationRequest,
-    TranslationUnit,
+    CancelToken, MAX_CACHE_ENTRIES_PER_SCOPE, OrderedCommitter, ProviderError, TranslationUnit,
 };
 
 use crate::app::App;
 use crate::translate::translate_view::StreamingBlock;
 
-/// 一段已完成的翻译,等待按序提交:内容键 + provider 结论(取消段在提交时跳过)。
-pub(crate) type UnitResult = (String, Result<String, ProviderError>);
-
-/// worker 线程 → UI 线程的翻译事件。
-pub(crate) enum TranslateEvent {
-    /// worker 领到一段:注册在飞段(流式缓冲开始累积)。
-    BeginUnit {
-        index: usize,
-        key: String,
-        partial: Arc<Mutex<String>>,
-    },
-    /// 一段完成:交按序提交缓冲。
-    UnitDone {
-        index: usize,
-        key: String,
-        result: Result<String, ProviderError>,
-    },
-    /// 全部 worker 退出:收尾落盘并续窗。
-    Finished,
-}
-
-/// 流式刷新节拍(150ms;原版 STREAM_REFRESH 口径)。
-const STREAM_REFRESH: Duration = Duration::from_millis(150);
-
-/// 译文缓存落盘节流(秒):窗口化翻译每批约 8 段,整份缓存不能跟着每批重写。
-const CACHE_SAVE_INTERVAL: f64 = 2.0;
-
-/// 本批结束后是否立即落盘:停止 / 没有后续窗口时立即写,否则按间隔节流。
-fn should_flush_cache(cancelled: bool, has_more: bool, last_saved: Option<f64>, now: f64) -> bool {
-    cancelled || !has_more || last_saved.is_none_or(|last| now - last >= CACHE_SAVE_INTERVAL)
-}
+pub(crate) use aimio_translate::{STREAM_REFRESH, TranslateEvent, UnitResult, should_flush_cache};
 
 impl App {
     /// 真正启动一批翻译(窗口批次 / 重试 / 单段共用):N 路并发领取,按块序回填。
@@ -98,73 +66,19 @@ impl App {
         let (tx, rx) = std::sync::mpsc::channel();
         self.translate_rx = Some(rx);
 
-        // 主控线程:N 个 worker 并行,全部退出后发 Finished。
+        // 后台会话:N 个 worker 动态领取,全部退出发 Finished 并唤醒 UI 线程。
         let workers = self.config.translation_concurrency() as usize;
-        let units = Arc::new(targets);
-        let cursor = Arc::new(AtomicUsize::new(0));
         let streamed = self.streamed.clone();
         let waker = ui.waker();
-        std::thread::spawn(move || {
-            std::thread::scope(|scope| {
-                for _ in 0..workers {
-                    let provider = provider.clone();
-                    let cancel = cancel.clone();
-                    let streamed = streamed.clone();
-                    let units = units.clone();
-                    let cursor = cursor.clone();
-                    let tx = tx.clone();
-                    scope.spawn(move || {
-                        loop {
-                            if cancel.is_cancelled() {
-                                break;
-                            }
-                            let index = cursor.fetch_add(1, Ordering::Relaxed);
-                            if index >= units.len() {
-                                break;
-                            }
-                            let unit = &units[index];
-                            let key = unit.key().to_owned();
-                            let source = unit.source().to_owned();
-                            // 本段的部分译文:后台只追加;UI 线程 150ms 节流合入流式块。
-                            let partial = Arc::new(Mutex::new(String::new()));
-                            let _ = tx.send(TranslateEvent::BeginUnit {
-                                index,
-                                key: key.clone(),
-                                partial: partial.clone(),
-                            });
-                            // provider 内 panic（第三方故障）不能让 UnitDone 缺号：按序
-                            // 提交器会永远卡在该序号，其后已成功译文全部滞留、收尾丢弃
-                            // （审计 16·6）。兜底转 Err 走失败路径，本 worker 继续领段。
-                            let result =
-                                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                    provider.translate(
-                                        &TranslationRequest::to_chinese(source),
-                                        &cancel,
-                                        &mut |chunk| {
-                                            // 顶栏计数取全批合计:增量只进本段缓冲区。
-                                            streamed.fetch_add(
-                                                chunk.chars().count(),
-                                                Ordering::Relaxed,
-                                            );
-                                            if let Ok(mut buffer) = partial.lock() {
-                                                buffer.push_str(chunk);
-                                            }
-                                        },
-                                    )
-                                }))
-                                .unwrap_or_else(|_| {
-                                    Err(aimio_translate::ProviderError::Http(
-                                        "translation worker panicked".into(),
-                                    ))
-                                });
-                            let _ = tx.send(TranslateEvent::UnitDone { index, key, result });
-                        }
-                    });
-                }
-            });
-            let _ = tx.send(TranslateEvent::Finished);
-            waker.wake();
-        });
+        aimio_translate::spawn_session(
+            provider,
+            targets,
+            workers,
+            cancel,
+            streamed,
+            tx,
+            move || waker.wake(),
+        );
     }
 
     /// 每帧收割翻译事件;批次进行中同时挂 150ms 节拍(流式视图刷新)。
@@ -350,20 +264,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::{TranslateEvent, should_flush_cache};
-
-    #[test]
-    fn cache_flushes_on_stop_and_on_the_last_batch() {
-        assert!(should_flush_cache(true, true, Some(9.9), 10.0));
-        assert!(should_flush_cache(false, false, Some(9.9), 10.0));
-    }
-
-    #[test]
-    fn cache_is_throttled_while_more_batches_follow() {
-        assert!(!should_flush_cache(false, true, Some(10.0), 11.9));
-        assert!(should_flush_cache(false, true, Some(10.0), 12.0));
-        assert!(should_flush_cache(false, true, None, 10.0));
-    }
+    use super::TranslateEvent;
 
     #[test]
     fn a_dropped_controller_channel_reports_disconnected_and_cleans_up() {
@@ -444,7 +345,7 @@ mod tests {
                 if !self.started {
                     self.started = true;
                     let doc = aimio_md::Document::parse("One.\n\nTwo.\n").expect("parse");
-                    let units = crate::translate::split_units(&doc);
+                    let units = aimio_translate::split_units(&doc);
                     assert_eq!(units.len(), 2);
                     self.app.provider = Some(std::sync::Arc::new(PanicProvider));
                     self.app.spawn_translation(units, ui);

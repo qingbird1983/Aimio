@@ -5,8 +5,6 @@
 //! (`App::poll_scroll_window`)。没有滚动信息(刚进入)时按首屏若干块起步。
 
 use aimio_i18n::t;
-use std::collections::HashSet;
-use std::ops::Range;
 use std::time::Duration;
 
 use aimio_translate::{CancelToken, TranslationUnit};
@@ -162,59 +160,9 @@ impl App {
     }
 }
 
-/// 选出窗口范围内未命中缓存的待译单元(按内容键去重,同段不重复送译)。
-pub(crate) fn select_window_targets(
-    units: &[TranslationUnit],
-    cache: &aimio_translate::TranslationCache,
-    span: Range<usize>,
-) -> Vec<TranslationUnit> {
-    let mut seen = HashSet::new();
-    units
-        .iter()
-        .filter(|unit| {
-            unit.is_translatable()
-                && cache.get(unit.key()).is_none()
-                && span.contains(&unit.range().start)
-                && seen.insert(unit.key())
-        })
-        .cloned()
-        .collect()
-}
-
-/// 是否允许自动续译当前窗口(停止或有失败段时必须暂停,等用户显式重开)。
-fn should_pump_window(
-    translation_on: bool,
-    running: bool,
-    units_ready: bool,
-    has_failures: bool,
-    cancelled: bool,
-) -> bool {
-    translation_on && !running && units_ready && !has_failures && !cancelled
-}
-
-/// 可见渲染块范围 → 顶层块范围(含前后各一块预取)。
-///
-/// 原文预览与译文列表的渲染块都与顶层块一一对应,比例通常是 1:1;这里保留比例换算
-/// 作为总数不一致时的兜底,预取一块覆盖误差。
-pub(crate) fn visible_source_blocks(
-    render_total: usize,
-    source_total: usize,
-    visible: Option<&Range<usize>>,
-) -> Range<usize> {
-    if source_total == 0 {
-        return 0..0;
-    }
-    let (lo, hi) = match visible {
-        Some(range) if render_total > 0 => {
-            let start = range.start.min(render_total) * source_total / render_total;
-            let end = range.end.min(render_total) * source_total / render_total;
-            (start.saturating_sub(1), (end + 1).min(source_total))
-        }
-        // 还没有滚动事件(刚打开 / 刚进入译文):按首屏若干块起步。
-        _ => (0, 8.min(source_total)),
-    };
-    lo.min(hi)..hi
-}
+pub(crate) use aimio_translate::{
+    select_window_targets, should_pump_window, visible_source_blocks,
+};
 
 #[cfg(test)]
 mod tests {

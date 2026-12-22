@@ -3,12 +3,11 @@
 //! 网络只在后台线程(禁 tokio);结果走 mpsc,`ui.waker()` 唤醒,每帧收割。
 
 use aimio_i18n::t;
-use std::time::Instant;
-
-use aimio_translate::{OpenAiCompatible, TranslationProvider};
 
 use crate::app::{App, MainView};
 use crate::settings::Section;
+
+pub(crate) use aimio_translate::{catalog_age_days, catalog_path};
 
 /// 编辑草稿的探测目标名(与已存基座 id 区分)。
 pub(crate) const DRAFT: &str = "draft";
@@ -30,22 +29,7 @@ pub(crate) enum ProbeEvent {
     Free(Result<String, String>),
 }
 
-/// 目录缓存文件:`{cache_dir}/models-dev.json`(清除译文缓存时保留)。
-pub(crate) fn catalog_path() -> Option<std::path::PathBuf> {
-    aimio_config::cache_dir().map(|dir| dir.join("models-dev.json"))
-}
-
-/// 目录距今的天数(无时间戳时 None)。
-pub(crate) fn catalog_age_days(catalog: &aimio_translate::Catalog) -> Option<u64> {
-    let fetched = catalog.fetched_at?;
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()?
-        .as_secs();
-    Some(now.saturating_sub(fetched) / 86_400)
-}
-
-/// 起一个后台探测线程并登记结果通道(旧的在途结果由 target 校验丢弃)。
+/// 起一个后台探测线程并登记结果通道(可注入用途;按 target 校验丢弃)。
 pub(crate) fn spawn(
     app: &mut App,
     ui: &mut cpui::Ui<'_>,
@@ -54,7 +38,7 @@ pub(crate) fn spawn(
     spawn_on(app, ui, Slot::Probe, work);
 }
 
-/// 结果通道落点(审计 18·9):目录更新与普通探测分流,互不覆盖。
+/// 两种结果通道(审计 18·9):目录缓存与普通探测分开,互不覆盖。
 pub(crate) enum Slot {
     Probe,
     Catalog,
@@ -79,7 +63,7 @@ fn spawn_on(
     });
 }
 
-/// 拉取服务端模型列表(编辑对话框「拉取模型」)。
+/// 拉取可用模型列表(编辑对话框「获取模型」)。
 pub(crate) fn fetch_models(
     app: &mut App,
     ui: &mut cpui::Ui<'_>,
@@ -90,18 +74,13 @@ pub(crate) fn fetch_models(
     let target = target.to_owned();
     let proxy = crate::settings::settings_proxy::effective_proxy(app);
     spawn(app, ui, move || {
-        let provider =
-            OpenAiCompatible::new(base_url, api_key, "test").with_proxy(proxy.as_deref());
-        ProbeEvent::Models {
-            target,
-            result: provider
-                .list_models()
-                .map_err(|error| crate::i18n::provider_error(&error)),
-        }
+        let result = aimio_translate::fetch_models(base_url, api_key, proxy.as_deref())
+            .map_err(|error| crate::i18n::provider_error(&error));
+        ProbeEvent::Models { target, result }
     });
 }
 
-/// 测试连接(服务行菜单 / 编辑对话框);结果只写通知行。
+/// 连接测试(设置行菜单 / 编辑对话框);成功只写通知栏。
 pub(crate) fn test_connection(
     app: &mut App,
     ui: &mut cpui::Ui<'_>,
@@ -112,19 +91,11 @@ pub(crate) fn test_connection(
     let target = target.to_owned();
     let proxy = crate::settings::settings_proxy::effective_proxy(app);
     spawn(app, ui, move || {
-        let provider =
-            OpenAiCompatible::new(base_url, api_key, "test").with_proxy(proxy.as_deref());
-        let started = Instant::now();
-        ProbeEvent::Test {
-            target,
-            result: provider
-                .list_models()
-                .map(|models| (models.len(), started.elapsed().as_millis()))
-                .map_err(|error| crate::i18n::provider_error(&error)),
-        }
+        let result = aimio_translate::test_connection(base_url, api_key, proxy.as_deref())
+            .map_err(|error| crate::i18n::provider_error(&error));
+        ProbeEvent::Test { target, result }
     });
 }
-
 /// 目录缓存是否处于使用现场（设置 → 模型页）；离开即释放（Q-158 懒加载）。
 fn catalog_active(app: &App) -> bool {
     app.main_view == MainView::Settings && app.settings_section == Section::Models
@@ -139,10 +110,7 @@ pub(crate) fn ensure_catalog_loaded(app: &mut App, ui: &mut cpui::Ui<'_>) {
     app.catalog_error = None;
     let path = catalog_path();
     spawn_on(app, ui, Slot::Catalog, move || {
-        let catalog = path
-            .map(|path| aimio_translate::load_catalog_cache(&path))
-            .unwrap_or_default();
-        ProbeEvent::Catalog(Ok(catalog))
+        ProbeEvent::Catalog(Ok(aimio_translate::load_catalog(path.as_deref())))
     });
 }
 
@@ -157,23 +125,12 @@ pub(crate) fn refresh_catalog(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let path = catalog_path();
     // 独立通道(审计 18·9):更新目录期间点「测试连接」不再覆盖本探测——
     // 旧实现里目录结果会发进已被接管的通道,静默失败且按钮错误禁用。
-    spawn_on(
-        app,
-        ui,
-        Slot::Catalog,
-        move || match aimio_translate::fetch_catalog(proxy.as_deref()) {
-            Ok((catalog, raw, _)) => {
-                if let Some(path) = &path {
-                    if let Some(dir) = path.parent() {
-                        let _ = std::fs::create_dir_all(dir);
-                    }
-                    let _ = aimio_translate::save_catalog_cache(path, &catalog, &raw);
-                }
-                ProbeEvent::Catalog(Ok(catalog))
-            }
-            Err(error) => ProbeEvent::Catalog(Err(error.to_string())),
-        },
-    );
+    spawn_on(app, ui, Slot::Catalog, move || {
+        ProbeEvent::Catalog(
+            aimio_translate::refresh_catalog(proxy.as_deref(), path.as_deref())
+                .map_err(|error| error.to_string()),
+        )
+    });
 }
 
 /// 测试免费源(翻译页):发一句短翻译,结果写通知行(不写译文缓存)。
@@ -184,13 +141,8 @@ pub(crate) fn test_free_source(
 ) {
     let proxy = crate::settings::settings_proxy::effective_proxy(app);
     spawn(app, ui, move || {
-        let provider = aimio_translate::build_free(source, proxy.as_deref());
-        let request = aimio_translate::TranslationRequest::to_chinese("Hello, world.");
-        let cancel = aimio_translate::CancelToken::new();
         ProbeEvent::Free(
-            provider
-                .translate(&request, &cancel, &mut |_| {})
-                .map(|text| text.trim().to_owned())
+            aimio_translate::test_free_source(source, proxy.as_deref())
                 .map_err(|error| crate::i18n::provider_error(&error)),
         )
     });
@@ -208,16 +160,15 @@ pub(crate) fn test_model(
 ) {
     let proxy = crate::settings::settings_proxy::effective_proxy(app);
     spawn(app, ui, move || {
-        let provider = OpenAiCompatible::new(base_url, api_key, model)
-            .with_proxy(proxy.as_deref())
-            .disable_reasoning(disable_reasoning);
-        let request = aimio_translate::TranslationRequest::to_chinese("Hello, world.");
-        let cancel = aimio_translate::CancelToken::new();
         ProbeEvent::Free(
-            provider
-                .translate(&request, &cancel, &mut |_| {})
-                .map(|text| text.trim().to_owned())
-                .map_err(|error| crate::i18n::provider_error(&error)),
+            aimio_translate::test_model(
+                base_url,
+                api_key,
+                model,
+                disable_reasoning,
+                proxy.as_deref(),
+            )
+            .map_err(|error| crate::i18n::provider_error(&error)),
         )
     });
 }
