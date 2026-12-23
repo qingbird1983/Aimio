@@ -2,34 +2,32 @@
 
 > 模板文件。每个会话末尾**重写**（不追加式累积），保持 ≤150 行，规则见 `.agents/README.md`。
 
-- 更新：2026-12-23 · 会话主题：**最小化后双击打开另一份 .md 窗口不弹出修复** · 分支 `main`
+- 更新：2026-12-23 · 会话主题：**关窗后后台残留占单实例锁修复** · 分支 `main`
 
 ## 当前状态（以 roadmap 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送、未打 tag；本地提交见 `git log`。
-- **Phase-18 已完成并所有者验收通过（2026-12-23）**；上一轮（`a6fcf3b`/`5c9c164`）主页转场下移一跳已验收。
-- **本轮修复已所有者验收通过（2026-12-23）**，安装包已重建：`dist/aimio-md-0.1.0-setup.exe`
-  （7,310,733 B，2026-12-23 15:37，0.1.0 未升）。
-- **本轮修复：应用已开文档、最小化后双击另一份 .md，窗口不自动弹出**。
-  - 根因：Windows 上窗口最小化时 cpui 不再执行 `App::ui`（`View::frame` 直接返回，`cpui` 文档 `is_window_minimized` 亦注明）；外部打开路径原在 `boot::apply_startup`（ui 帧内）经 `poll_incoming` 收取，waker 唤醒后只跑 `App::update`，路径滞留管道队列、窗口无动作。
-  - 修复：`single_instance::poll_incoming` 改挂 `App::update`（最小化时仍随 waker 运行），签名改用 `AppControl` 注册 waker；收到路径并交给工作区/文档后调 `control.focus_window(cpui::Window::MAIN)`（恢复最小化 + 置前）；`apply_startup` 移除该调用。
-  - 回归守卫：`tests/phase15_structure_guard.rs` 新增 `external_open_requests_are_polled_in_update_not_ui`（update 收、ui/启动路径不收、single_instance 调 focus_window）。
-  - 实机自动验证（真 exe，临时改独立互斥/管道名与隔离 APPDATA，以免干扰正在运行的安装版）：最小化后第二实例打开 b.md → 窗口恢复（iconic=False）、成为前台（GetForegroundWindow=hwnd）、标题切到 b.md。
+- **Phase-18 已完成并所有者验收通过（2026-12-23）**；Phase-8 已验收移入已完成表；「设置改为独立窗口」已从 backlog 移除（`f7405b6`）。
+- 修复链：`650a92e`（最小化后双击文档恢复窗口，已验收；安装包 `dist/aimio-md-0.1.0-setup.exe` 15:37 重建）→
+  **本轮修复所有者反馈的回归**（待验收，未重建安装包）。
+- **本轮修复：关窗后后台残留占着单实例锁（双击文档不弹窗、双击图标提示已在运行但无窗口）**。
+  - 根因：`650a92e` 自定义 `cpui::App::update` 时覆盖了 cpui 默认实现，漏掉「无窗口即 `quit`」；关窗后进程留在后台持有互斥锁，后续启动一律被当作第二实例：双击文档路径被转发给无窗口进程（不弹窗），双击桌面图标只弹「已在运行」；强退释放锁后恢复。
+  - 修复：`App::update` 先 `poll_incoming`，再保留 `if app.windows().is_empty() { app.quit(); }`；结构守卫补断言。
+  - 实机自动验证（隔离 APPDATA，debug exe）：关窗进程退出（反复 4 次）、最小化后第二实例打开 b.md 窗口恢复并置前、再次关窗退出。
 
 ## 证据 / 门禁
 
-- 代码提交 `650a92e`；`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings`、
+- `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings`、
   `cargo test --workspace --locked` 全通过；`check-size`、`check-secrets` 通过。
-- 安装版已重建：`cargo build --release -p aimio --locked` + `ISCC.exe installer\aimio-md.iss` →
-  `dist\aimio-md-0.1.0-setup.exe`（7,310,733 B，2026-12-23 15:37，0.1.0 未升）；所有者已验收通过。
-- 本轮改动均已本地提交（未推送）。
+- 本轮改动已在本地提交（未推送）；待所有者验收，验收后重建安装版 `dist\aimio-md-0.1.0-setup.exe`（0.1.0 未升）。
 
 ## 下一步
 
+- 所有者在修复构建上验收；验收后重建安装版。
 - 后续按 roadmap §3 backlog 排期；Phase-19 顺延（需所有者明确安排）。
 
 ## 风险 / 待留意
 
 - incoming 处理必须在 `App::update`，不可挪回 `App::ui` 或启动恢复——最小化窗口不会跑 ui 帧。
-- 工作区另有未提交的 `.agents/skills/cpui-docs/` 与 `AGENTS.md`/`.agents/skills/README.md` 改动（非本轮产生，未动）。
+- 自定义 `cpui::App::update` 必须保留默认语义（无窗口 → `app.quit()`），否则关窗后进程残留占单实例锁。
 - 根 `aimio-md/` 目录名与已删除的 `crates/aimio-md` 不同，勿混淆。

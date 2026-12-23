@@ -402,8 +402,13 @@ impl App {
 
 impl cpui::App for App {
     /// 窗口最小化时 `ui` 不运行，外部打开请求只在 `update` 里收得到。
+    /// 覆盖默认实现必须保留「最后一个窗口关闭即退出」：否则关窗后进程留在后台，
+    /// 继续持有单实例互斥锁，之后双击文档/图标只会被转发给无窗口的僵尸进程。
     fn update(&mut self, app: &mut cpui::AppControl<'_>) {
         crate::single_instance::poll_incoming(self, app);
+        if app.windows().is_empty() {
+            app.quit();
+        }
     }
 
     fn ui(&mut self, ui: &mut cpui::Ui<'_>) {

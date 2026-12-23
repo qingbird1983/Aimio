@@ -136,6 +136,12 @@ fn external_open_requests_are_polled_in_update_not_ui() {
         after[..body_end].contains("single_instance::poll_incoming"),
         "App::update must poll incoming external-open requests"
     );
+    // 覆盖 cpui 默认 update 时必须保留「无窗口即退出」，否则关窗后留僵尸进程占着单实例锁。
+    assert!(
+        after[..body_end].contains("app.windows().is_empty()")
+            && after[..body_end].contains("app.quit()"),
+        "App::update must keep cpui's default quit when no window remains"
+    );
     let boot = fs::read_to_string(src.join("boot.rs")).expect("boot.rs");
     let startup = boot
         .find("pub(crate) fn apply_startup")
