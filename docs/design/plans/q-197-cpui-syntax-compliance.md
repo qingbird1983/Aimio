@@ -2,7 +2,12 @@
 
 - 状态：进行中（清单先定，侧栏文件树为样板）
 - 日期：2026-12-23
-- 口径（所有者确认）：**不是把所有组件换成官方组件**。基础原子层严格对齐官方语法；表面复杂组件官方组件做不了要求的，保持自研，但按 `widgets.md` 的官方自定义组件写法实现。视觉尽量不变（基础原子件自身默认观感允许轻微偏差）。
+- 口径（所有者确认，2026-12-24 复述定稿）：**不是把所有组件换成官方组件**。按以下优先级链逐级取用，能停在前一级就不往下走：
+  1. **基础原子层**严格对齐官方语法；原子件尽量用官方（`ui.button`/`ui.icon`/`ui.segmented`/`ui.dropdown_menu` 等）。
+  2. **表面复杂组件**首选官方组件；官方在功能要求上达不到定制化，才选择自研组件。
+  3. **自研组件**首选官方原子件搭配组合；官方原子件匹配不到的局部，最后才自研实现。
+  4. **自研实现**也首选官方语法或官方示例参照（`widgets.md` §1~§6：函数/组合 Widget/局部 canvas/focusable/keys/key_pressed_on/aria/ime/`animate_with`/`spring_with` 等）。
+  5. 视觉尽量不变（基础原子件自身默认观感允许轻微偏差）；每项改完必须过全量测试 + 截图/像素核查，再交所有者验收。
 
 ## 分层原则（依据 `widgets.md` §1~§6）
 
@@ -17,7 +22,7 @@
 
 | 编号 | 现状 | 官方写法 | 视觉/行为影响 | 优先级 |
 |---|---|---|---|---|
-| A1 按钮/图标 | `ui/buttons.rs` 自造 `ButtonResponse`/canvas 悬停/手写键盘与 Role；`ui/icons.rs` 自绘图标/More/侧栏开关 | `ui.button("").icon(IconName::X).icon_only().ghost().small()/.tooltip/.aria_label/.disabled`；`ui.icon`；`Painter::icon`；`Sidebar`/`SidebarCollapsed`/`More` | 官方笔画/尺寸/图标几何轻微变化 | P0 |
+| A1 按钮/图标 | `ui/buttons.rs` 自造 `ButtonResponse`/canvas 悬停/手写键盘与 Role；`ui/icons.rs` 自绘图标/More/侧栏开关 | `ui.button("").icon(IconName::X).icon_only().ghost().small()/.tooltip/.aria_label/.disabled`；`ui.icon`；`Painter::icon`；`Sidebar`/`SidebarCollapsed`/`More` | 官方笔画/尺寸/图标几何轻微变化 | **已完成（2026-12-24）** |
 | A2 分段 | `ui/segmented.rs` 468 行自造轨道/键盘/aria | `ui.segmented(&mut value).aria_label(...).w_fill().children(|g| g.item(...))` | 官方分段默认间距/圆角 | P0 |
 | A3 菜单 | `ui/menu_system.rs` + `menu_panel.rs` + `menu_row.rs` 自造菜单/子菜单/遮罩/键盘 | `ui.dropdown_menu`/`ui.context_menu`/`ui.popover`/`ui.menu_item`/`ui.submenu`/`ui.menu_separator`；条目可绑定 `Action` | 官方菜单外观/动画；保留调用处视觉尽量靠主题 | P0 |
 | A4 悬停/按下 | `hover_shown`/`hover_commit` + 手动 `request_repaint` | 官方容器 `.hover/.active/.focus_within` + `children_with_response`；自绘局部读 `p.response().hovered()`/`ui.animate` | 过渡改按 `theme.motion` 缓动 | P0 |
@@ -55,6 +60,12 @@
 1. **本轮**：B1 侧栏文件树样板（只改写法，视觉尽量不变）→ 编译 + `cargo test --workspace --locked` + 截图对照 → 所有者目测确认样板。
 2. 确认样板后按 A1→A4→A6→A12→A13 基础层，再 B2~B12 逐项推进；每项单独提交、跑测试与截图对照；不改视觉（原子层仅允许官方默认小偏差）。
 3. 每项完成后更新本清单状态与 CHANGELOG；收尾统一 `fmt`/`clippy`/`check-size`/`check-secrets`，验收后重建安装版。
+
+## F. A1 实现记录：按钮/图标（2026-12-24）
+
+- `ui/buttons.rs`：删自研 `ButtonResponse`/canvas 悬停气泡/手写 Enter+Space 激活；`icon_button` → 官方 `ui.button(tooltip).icon(icon).icon_only().ghost().small().tooltip(...)`（24×24）；`toolbar_button` → 官方 ghost medium（32×32，`.disabled(!enabled)`）；`sidebar_toggle_button` → 官方 `Sidebar`/`SidebarCollapsed` 图标按钮；返回 `Response`（官方 `clicked()` 已含键盘激活）。
+- `ui/icons.rs`：删自研 `shapes_path`/笔画封顶/`paint_doc`；`paint` → 官方 `Painter::icon`，`icon` → 官方 `ui.icon(name).size(size).text_color(color)`；`md_base/paint.rs` 的 `DrawOp::Icon` 统一走 `p.icon`。
+- 验收：`cargo test --workspace --locked` 全通过；截图 `tmp/shots/q197-a1-{doc-light,doc-dark,settings,gallery}.png` 目测正常（官方图标笔画略细、ghost 悬停为官方默认，属基础原子层允许的小偏差）。
 
 ## E. 样板实现记录：侧栏文件树（2026-12-23）
 

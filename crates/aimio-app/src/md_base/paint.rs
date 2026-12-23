@@ -253,13 +253,7 @@ fn paint_ops_list(p: &mut Painter<'_>, fonts: &FontSystem, scene: &Scene, ops: &
             }
             DrawOp::Vector(vector) => paint_vector(p, vector),
             DrawOp::Icon(icon) => {
-                let abs = cpui_rect(&icon.rect);
-                let color = cpui_color(icon.color);
-                if icon.native {
-                    p.icon(cpui_icon(icon.name), abs, color);
-                } else {
-                    crate::ui::icons::paint_doc(p, cpui_icon(icon.name), abs, color, 1.0);
-                }
+                p.icon(cpui_icon(icon.name), cpui_rect(&icon.rect), cpui_color(icon.color));
             }
             DrawOp::Math(math) => {
                 paint_vector_op(p, fonts, scene, math.asset, math.x, math.baseline, true)

@@ -7,6 +7,7 @@
 
 ### Added
 
+- **Q-197 A1 按钮/图标对齐官方（2026-12-24）**：`ui/buttons.rs` 全部委托官方 `ui.button`（`icon_button`=ghost small 24、`toolbar_button`=ghost medium 32、`sidebar_toggle_button`=官方 `Sidebar`/`SidebarCollapsed`），删自研 `ButtonResponse`/canvas 悬停/手写键盘；`ui/icons.rs` 改官方 `ui.icon`/`Painter::icon`，删自研路径构造与笔画封顶，`md_base` 文档图标统一 `p.icon`。全量测试与截图自检通过。
 - **Q-197 cpui 官方语法对齐（口径：基础原子层官方语法；复杂组件保留自研但按 `widgets.md` 自定义组件写法；2026-12-23）**：
   - 先整理清单 [Q-197](docs/design/plans/q-197-cpui-syntax-compliance.md)（基础层 A1~A24 / 自研复杂组件 B1~B12 / 待确认 C）；此前 R1~R4 全量替换官方组件已整体回滚（`81c40a4` 回到基线 `6b47bfd`）。
   - 样板 B1 侧栏文件树：`paint.rs::render_row` 用官方原子件组合行（`row`+`icon`+`text().truncate()`+`icon_button`）；局部 canvas 只画悬停旋转箭头与 1px 缩进竖线；透明命中 canvas 补 `.focusable().keys(Enter/Space).aria_role(TreeItem).aria_label` 与 `key_pressed_on`；折叠进度改 `ui.animate_with`（删树内 `Presence` 与手写补帧）；保留行高 30/高亮盒/缩进/竖线/+/右键/空态视觉；全量测试与截图对照通过。补：图标槽补 `justify_center` 修正图标与文字垂直错位，并新增像素对齐回归测试 `sidebar_tree::tree_row_icons_and_labels_align_vertically`（亮/暗，差 ≤1.5px）。
