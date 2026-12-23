@@ -40,7 +40,7 @@ pub(crate) fn select(
         .px(10.)
         .gap(6.)
         .items_center()
-        .rounded(8.)
+        .rounded(theme.radius)
         .border(1, border)
         .children_with_response(|ui| {
             if let Some(option) = selected {
@@ -70,7 +70,7 @@ pub(crate) fn select(
                     .px(10.)
                     .gap(8.)
                     .items_center()
-                    .rounded(6.)
+                    .rounded(crate::ui::tokens::RADIUS_ROW)
                     .hover(|style| style.bg(hover))
                     .children_with_response(|ui| {
                         provider_logo::show(

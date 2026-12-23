@@ -187,7 +187,8 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
                 let summary = summary(model);
                 // 已添加模型行底色:微弱浅灰(业主口径:比原 0.35 降 2~3 档);展开的参数面板同底色。
                 let bg = muted.alpha(0.12);
-                ui.column().w_fill().rounded(8.).bg(bg).children(|ui| {
+                let radius = ui.theme().radius;
+                ui.column().w_fill().rounded(radius).bg(bg).children(|ui| {
                     ui.row()
                         .w_fill()
                         .min_h(42.)

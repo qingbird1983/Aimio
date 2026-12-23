@@ -297,7 +297,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             .justify_center()
                             .children(|ui| {
                                 ui.text(empty_text.clone())
-                                    .text_size(11.)
+                                    .text_size(theme.font_size_sm)
                                     .text_color(theme.muted_foreground);
                             });
                     } else {
@@ -353,12 +353,12 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 .pr(14.)
                 .children(|ui| {
                     ui.text(t!("quick-open-footer"))
-                        .text_size(11.)
+                        .text_size(theme.font_size_sm)
                         .text_color(theme.muted_foreground);
                     ui.spacer();
                     if truncated {
                         ui.text(t!("quick-open-limit"))
-                            .text_size(11.)
+                            .text_size(theme.font_size_sm)
                             .text_color(theme.muted_foreground);
                     }
                 });

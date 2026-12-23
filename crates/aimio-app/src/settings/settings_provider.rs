@@ -337,7 +337,8 @@ fn render_add_dialog(app: &mut App, ui: &mut Ui<'_>) {
         // 与编辑模型商同一套:自绘上楣、内容区滚动、页脚固定、左右边距 24(pl4/pr20)。
         ui.column().w_fill().children(|ui| {
             ui.row().w_fill().px(4.).pb(8.).children(|ui| {
-                ui.text(title).text_size(15.).font_medium();
+                let title_size = ui.theme().font_size + 2.;
+                ui.text(title).text_size(title_size).font_medium();
             });
             let max_content = (ui.window_size().1 - 220.).max(240.);
             ui.scroll()

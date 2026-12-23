@@ -38,7 +38,7 @@ pub(crate) fn render(app: &App, ui: &mut cpui::Ui<'_>) {
                 t!("workspace-status-lines", count = lines),
             );
             ui.text(text)
-                .text_size(10.)
+                .text_size(theme.font_size_sm - 1.)
                 .text_color(theme.muted_foreground);
         });
 }

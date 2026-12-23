@@ -279,7 +279,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         // 上楣自绘(左右与内容同边距)、页脚固定,只有内容区滚动。
         ui.column().w_fill().children(|ui| {
             ui.row().w_fill().px(4.).pb(8.).children(|ui| {
-                ui.text(title).text_size(15.).font_medium();
+                let title_size = ui.theme().font_size + 2.;
+                ui.text(title).text_size(title_size).font_medium();
             });
             // 内容区最高 = 窗口高减去面板边距、标题、页脚与内边距;小窗口保底 240。
             let max_content = (ui.window_size().1 - 220.).max(240.);

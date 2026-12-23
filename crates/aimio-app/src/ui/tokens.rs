@@ -35,6 +35,9 @@ pub(crate) fn nav_icon_slot(theme: &Theme) -> f32 {
     theme.font_size + 5.
 }
 
+/// 下拉/浮层小行圆角（6；介于 `theme.radius_sm` 4 与 `theme.radius` 8 之间，视觉精修口径）。
+pub(crate) const RADIUS_ROW: f32 = 6.;
+
 /// 图标尺寸两档(界面图标标准,见 `docs/design/ui/icon-system.md`):
 /// 12 行内指示 / 16 按钮与行图标。
 pub(crate) const ICON_SM: f32 = 12.;

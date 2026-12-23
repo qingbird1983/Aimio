@@ -287,7 +287,7 @@ fn panel(app: &mut App, ui: &mut Ui<'_>) {
                             .h(row_h)
                             .items_center()
                             .px(OUTLINE_ROW_PAD_X)
-                            .rounded(6.)
+                            .rounded(crate::ui::tokens::RADIUS_ROW)
                             .when(active, |this| this.bg(active_bg))
                             .children_with_response(|ui| {
                                 ui.text(text).text_size(size).text_color(color).truncate();

@@ -29,7 +29,7 @@
 | A5 文件对话框 | `shell/dialogs.rs` + `rfd`（ADR-0012） | **待确认**：回官方 `ui.show_file_dialog`/`file_dialog_outcome` 并删 `rfd`（Windows 观感变旧），或保留 rfd | 官方传统对话框观感 | 待确认 |
 | A6 窗口按钮/标题栏拖拽 | `title_bar.rs` 自造窗口按钮（`hover_shown` + canvas 图标）；侧栏拖宽自造 grab | 窗口按钮 `ui.button("").icon(...).icon_only().ghost()` + `.maximize_button()`；空白 `ui.show_window_menu`/`ui.window_focused()`；侧栏拖宽保留自研布局但用 `ui.grab`/cursor/键盘 | 窗口按钮官方尺寸 32×32；布局不变 | P0 |
 | A12 折叠/提示/反馈 | `fold_vertical` 手测高度；自造文本胶囊/空态 | `ui.collapsible`/`ui.accordion`；`ui.tooltip`/`ui.badge`/`ui.alert`/`ui.progress`/`ui.spinner`/`ui.empty` | 折叠动画由官方驱动；视觉微调 | P1 |
-| A13 主题 token | 裸 `Color::hex`/`text_size(11/13/15/20)`/手写阴影；`ui/tokens.rs` 并行刻度 | theme 语义色/`.text_sm/.muted/.rounded_*/shadow_*`；品牌色/ArcMD 文档色板集中为常量；搜索高亮入 `document_theme` | 颜色/字号轻微收敛 | P1 |
+| A13 主题 token | 裸 `Color::hex`/`text_size(11/13/15/20)`/手写阴影；`ui/tokens.rs` 并行刻度 | theme 语义色/`.text_sm/.muted/.rounded_*/shadow_*`；品牌色/ArcMD 文档色板集中为常量；搜索高亮入 `document_theme` | 颜色/字号轻微收敛 | **进行中（2026-12-24）**：组件/设置/状态栏/lightbox/quick_open 的裸字号改 `theme.font_size(_sm)` 派生；`rounded(8)` 改 `theme.radius`；`rounded(6)` 收进 `tokens::RADIUS_ROW`；剩余 `Color::hex` 集中在 lightbox 覆盖层常量/provider_logo 品牌色/document_theme，`Font::ui` 在文档排版层 |
 | A24 快捷键文本 | `shortcuts.rs` 自造 `beautify`/`shortcut_text` | 官方 `Shortcut` 显示/`to_text()` | 文本格式轻微变化 | P2 |
 
 ## B. 复杂自研组件（保留自研视觉与交互；按 `widgets.md` 写法重写）
@@ -96,3 +96,4 @@
   - 宫格卡片「⋯」点击中心无反应：内层自绘三点画布未设 `pointer_events_none`，点击中心被画布吃掉、只有容器边缘命中；已加 `pointer_events_none`，新增回归测试 `layout::card_more_button_opens_menu_from_its_center`（反向验证去掉该属性会失败）。
   - 锁按钮两态图标大小不一：官方 `Lock`/`Unlock` 外接尺寸不一致；新增 `ui::buttons::lock_button` 按官方 §5 自绘锁体+锁梁（解锁只去掉右腿），两态墨迹宽高一致；新增像素测试 `ui::buttons::lock_states_share_the_same_icon_size`。
 - 运行期隐患快扫：app 非测试代码的 `unwrap/expect` 主要在测试模块；`unsafe` 仅 Win32 FFI（单实例/剪贴板/快照）；`command_choices::convert_spec` 的 `unreachable!` 为穷举分支，无新增运行期漏洞。
+- A13 主题 token 首批（同日）：`ui/components.rs`、`ui/provider_select.rs`、`settings/{settings_editor,settings_editor_models,settings_provider}.rs`、`preview/lightbox.rs`、`shell/quick_open.rs`、`workspace/{outline,status_bar}.rs`：裸字号 10/11/13/14/15 改 `theme.font_size(_sm)` 派生；`rounded(8)` 改 `theme.radius`；`rounded(6)` 收进 `tokens::RADIUS_ROW`；视觉数值不变。

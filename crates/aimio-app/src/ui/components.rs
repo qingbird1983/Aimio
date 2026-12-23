@@ -62,7 +62,7 @@ pub(crate) fn icon_select<T: Copy + PartialEq>(
         .px(10.)
         .gap(6.)
         .items_center()
-        .rounded(8.)
+        .rounded(theme.radius)
         .border(1, border)
         .children_with_response(|ui| {
             let muted = ui.theme().muted_foreground;
@@ -96,7 +96,7 @@ pub(crate) fn icon_select<T: Copy + PartialEq>(
                     .px(10.)
                     .gap(8.)
                     .items_center()
-                    .rounded(6.)
+                    .rounded(crate::ui::tokens::RADIUS_ROW)
                     .hover(|style| style.bg(hover))
                     .children_with_response(|ui| {
                         icons::icon(ui, *icon, crate::ui::tokens::ICON_MD, ink);
@@ -194,8 +194,11 @@ pub(crate) fn nav_row(ui: &mut Ui<'_>, icon: cpui::IconName, label: &str, select
 
 /// 分组标题:卡片上方的标题(原版 15px,前景 80%,不是小号灰字)。
 pub(crate) fn group_label(ui: &mut Ui<'_>, label: impl std::fmt::Display) {
-    let color = ui.theme().foreground;
-    ui.text(label).text_size(13.).text_color(color);
+    let (color, size) = {
+        let theme = ui.theme();
+        (theme.foreground, theme.font_size)
+    };
+    ui.text(label).text_size(size).text_color(color);
 }
 
 /// 分组卡片:页面底色 + 1px 边框 + 16 圆角;内容是一串 [`setting_row`] 与 [`row_divider`]。

@@ -219,9 +219,10 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                 .justify_center()
                                 .items_center()
                                 .children(|ui| {
+                                    let size = ui.theme().font_size;
                                     ui.text(format!("{:.0}%", item.zoom * 100.0))
                                         .text_color(Color::hex(OVERLAY_FG))
-                                        .text_size(13.);
+                                        .text_size(size);
                                 });
                             if overlay_button(ui, zoom_in_hint, 32.0, |ui| {
                                 glyph(ui, "+");
@@ -246,9 +247,10 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
 }
 
 fn glyph(ui: &mut Ui<'_>, text: &str) {
+    let size = ui.theme().font_size + 1.;
     ui.text(text.to_owned())
         .text_color(Color::hex(OVERLAY_FG))
-        .text_size(14.);
+        .text_size(size);
 }
 
 fn overlay_button(
