@@ -28,14 +28,13 @@
 
 **进行中**
 
-| 任务 | 状态 |
-|---|---|
-| Q-194 宫格即时布局（窗口拉伸/侧栏拖动跟手） | 进行中：移除布局平滑过渡、改即时重排（参照 quiet-md），待所有者实机验收；变更见 [CHANGELOG](../../../CHANGELOG.md) |
+（无）
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿/阶段报告与 git 历史）
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Q-194 宫格即时布局（窗口拉伸/侧栏拖动跟手） | ✅ 2026-12-23 所有者实机验收通过：移除布局平滑过渡、改即时重排；已重建安装版（0.1.0 未升），变更见 [CHANGELOG](../../../CHANGELOG.md) |
 | Phase-8 侧栏分组与右栏强绑定 | ✅ 2026-12-23 所有者验收通过：主页/资料库内置分组、自研侧栏树、分组↔右栏强绑定与入口显隐；[方案](../plans/phase-8-sidebar-sections.md) / [设计稿](../specs/phase-8/00-sidebar-sections.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md) |
 | 迁移期门面 crate 退役删除 | ✅ 2026-12-23 删除 `crates/aimio-md`/`crates/aimio-richtext` 及 workspace 依赖，调用方与测试统一改用 `aimio-markdown::{parse,document}`，守卫固化不得重建；根 `aimio-md/` exe 薄壳保留 |
 | Phase-18 纯后端内核全量下沉 + 核心 CLI 化/Agent 铺垫 | ✅ 2026-12-23 所有者验收通过并重建安装版（未升版本号）：公式/Mermaid/图片（SVG/GIF/远程状态机）引擎与缓存全部下沉 `aimio-markdown::media`，端口收窄为 `TextEngine`/`RasterCodec`/`Localizer`/`PaintBackend`，`VectorAsset`/类型化 `SceneAsset` 取代句柄 downcast，新增无 UI 的 `aimio-core` CLI v1、`headless_pipeline` 与零 UI/结构守卫，app `preview/{math,mermaid,md_image}` 清零；依赖与 plinth 旧 Apache-2.0 快照适配代码全部保留；[报告](../specs/phase-18/report.md) / [方案 18](../plans/phase-18-backend-core-portability.md) / [设计 00](../specs/phase-18/00-core-extraction-and-portability.md) / [设计 01](../specs/phase-18/01-self-built-engines-and-deps.md) / [设计 02](../specs/phase-18/02-core-cli-and-agent-groundwork.md) / [ADR-0019](../adr/ADR-0019-backend-core-portability.md) / [ADR-0020](../adr/ADR-0020-self-built-first-minimal-deps.md) |
