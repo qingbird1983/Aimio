@@ -322,7 +322,7 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
     card(ui, |ui| {
         setting_row(ui, t!("settings-theme"), t!("settings-theme-desc"), |ui| {
             let mut theme = app.config.theme;
-            crate::ui::segmented::segmented(ui, &mut theme)
+            ui.segmented(&mut theme)
                 .aria_label(t!("settings-theme"))
                 .children(|group| {
                     group.item(
@@ -368,7 +368,7 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
             t!("settings-outline-side-desc"),
             |ui| {
                 let mut side = app.config.outline_side;
-                crate::ui::segmented::segmented(ui, &mut side)
+                ui.segmented(&mut side)
                     .aria_label(t!("settings-outline-side"))
                     .children(|group| {
                         group.item(
@@ -393,7 +393,7 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
             t!("settings-default-layout-desc"),
             |ui| {
                 let mut layout = app.config.default_layout;
-                crate::ui::segmented::segmented(ui, &mut layout)
+                ui.segmented(&mut layout)
                     .aria_label(t!("settings-default-layout"))
                     .children(|group| {
                         group.item(

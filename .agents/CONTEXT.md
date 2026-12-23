@@ -39,7 +39,7 @@
 
 ## 下一步
 
-- 下一步：按 [Q-197](plans/q-197-cpui-syntax-compliance.md) 清单推进；**A1 按钮/图标已完成（2026-12-24）**，接着 A2 分段（`ui/segmented.rs` → 官方 `ui.segmented`）→ A3 菜单 → A4 悬停/按下 → A6 窗口按钮/标题栏拖拽 → A12 → A13，再 B2~B12；每项单独提交 + 全量测试 + 截图/像素核查。
+- 下一步：按 [Q-197](plans/q-197-cpui-syntax-compliance.md) 清单推进；**A1 按钮/图标、A2 分段已完成（2026-12-24）**，接着 A3 菜单（`ui/menu_system.rs`/`menu_panel.rs`/`menu_row.rs` → 官方 dropdown/context menu/popover）→ A4 悬停/按下 → A6 窗口按钮/标题栏拖拽 → A12 → A13，再 B2~B12；每项单独提交 + 全量测试 + 截图/像素核查。
   口径优先级链：基础原子层官方语法、原子件尽量官方 → 复杂组件首选官方 → 官方达不到定制才自研 → 自研首选官方原子件组合 → 仍匹配不到才局部自研且首选官方语法/示例（已写入 Q-197 顶部）。
   待所有者确认项（C）：文件对话框（rfd vs 官方 `FileDialog`）、转场（快照+`ui.image` vs 淡入淡出）、
   面包屑（保留自研+官方语法 vs 官方 `ui.breadcrumb`）。

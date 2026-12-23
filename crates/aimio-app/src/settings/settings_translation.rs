@@ -52,7 +52,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             t!("settings-default-translation-desc"),
             |ui| {
                 let mut mode = app.config.default_translation;
-                crate::ui::segmented::segmented(ui, &mut mode)
+                ui.segmented(&mut mode)
                     .aria_label(t!("settings-default-translation"))
                     .children(|group| {
                         group.item(DefaultTranslation::Replace, t!("menu-translation-view"));
@@ -91,7 +91,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                     })
                     .collect();
                 let mut value = app.config.translation_concurrency();
-                crate::ui::segmented::segmented(ui, &mut value)
+                ui.segmented(&mut value)
                     .aria_label(t!("settings-concurrency"))
                     .children(|group| {
                         for (choice, label) in &labels {
@@ -129,7 +129,7 @@ fn engine_row(app: &mut App, ui: &mut Ui<'_>, engine: TranslationEngine) {
     let desc = t!("settings-translation-service-desc");
     setting_row(ui, label, desc, |ui| {
         let mut value = engine;
-        crate::ui::segmented::segmented(ui, &mut value)
+        ui.segmented(&mut value)
             .aria_label(t!("settings-translation-service"))
             .children(|group| {
                 group.item(TranslationEngine::Free, free_label);

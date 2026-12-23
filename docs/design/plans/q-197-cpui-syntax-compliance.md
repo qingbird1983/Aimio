@@ -23,7 +23,7 @@
 | 编号 | 现状 | 官方写法 | 视觉/行为影响 | 优先级 |
 |---|---|---|---|---|
 | A1 按钮/图标 | `ui/buttons.rs` 自造 `ButtonResponse`/canvas 悬停/手写键盘与 Role；`ui/icons.rs` 自绘图标/More/侧栏开关 | `ui.button("").icon(IconName::X).icon_only().ghost().small()/.tooltip/.aria_label/.disabled`；`ui.icon`；`Painter::icon`；`Sidebar`/`SidebarCollapsed`/`More` | 官方笔画/尺寸/图标几何轻微变化 | **已完成（2026-12-24）** |
-| A2 分段 | `ui/segmented.rs` 468 行自造轨道/键盘/aria | `ui.segmented(&mut value).aria_label(...).w_fill().children(|g| g.item(...))` | 官方分段默认间距/圆角 | P0 |
+| A2 分段 | `ui/segmented.rs` 468 行自造轨道/键盘/aria | `ui.segmented(&mut value).aria_label(...).w_fill().children(|g| g.item(...))` | 官方分段默认间距/圆角 | **已完成（2026-12-24）** |
 | A3 菜单 | `ui/menu_system.rs` + `menu_panel.rs` + `menu_row.rs` 自造菜单/子菜单/遮罩/键盘 | `ui.dropdown_menu`/`ui.context_menu`/`ui.popover`/`ui.menu_item`/`ui.submenu`/`ui.menu_separator`；条目可绑定 `Action` | 官方菜单外观/动画；保留调用处视觉尽量靠主题 | P0 |
 | A4 悬停/按下 | `hover_shown`/`hover_commit` + 手动 `request_repaint` | 官方容器 `.hover/.active/.focus_within` + `children_with_response`；自绘局部读 `p.response().hovered()`/`ui.animate` | 过渡改按 `theme.motion` 缓动 | P0 |
 | A5 文件对话框 | `shell/dialogs.rs` + `rfd`（ADR-0012） | **待确认**：回官方 `ui.show_file_dialog`/`file_dialog_outcome` 并删 `rfd`（Windows 观感变旧），或保留 rfd | 官方传统对话框观感 | 待确认 |
@@ -66,6 +66,7 @@
 - `ui/buttons.rs`：删自研 `ButtonResponse`/canvas 悬停气泡/手写 Enter+Space 激活；`icon_button` → 官方 `ui.button(tooltip).icon(icon).icon_only().ghost().small().tooltip(...)`（24×24）；`toolbar_button` → 官方 ghost medium（32×32，`.disabled(!enabled)`）；`sidebar_toggle_button` → 官方 `Sidebar`/`SidebarCollapsed` 图标按钮；返回 `Response`（官方 `clicked()` 已含键盘激活）。
 - `ui/icons.rs`：删自研 `shapes_path`/笔画封顶/`paint_doc`；`paint` → 官方 `Painter::icon`，`icon` → 官方 `ui.icon(name).size(size).text_color(color)`；`md_base/paint.rs` 的 `DrawOp::Icon` 统一走 `p.icon`。
 - 验收：`cargo test --workspace --locked` 全通过；截图 `tmp/shots/q197-a1-{doc-light,doc-dark,settings,gallery}.png` 目测正常（官方图标笔画略细、ghost 悬停为官方默认，属基础原子层允许的小偏差）。
+- **A2 分段（同日）**：删除 `ui/segmented.rs`（468 行）与 `SEGMENT_INSET`；8 处调用点改官方 `ui.segmented(&mut value).aria_label(...).w_fill().children(|g| g.item(...))`。全量测试通过；截图 `tmp/shots/q197-a2-{appearance,translation}.png` 目测正常。
 
 ## E. 样板实现记录：侧栏文件树（2026-12-23）
 

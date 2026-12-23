@@ -100,7 +100,7 @@ pub(crate) fn rows(app: &mut App, ui: &mut Ui<'_>) {
         t!("settings-body-width-desc"),
         |ui| {
             let mut width = app.config.body_width;
-            crate::ui::segmented::segmented(ui, &mut width)
+            ui.segmented(&mut width)
                 .aria_label(t!("settings-body-width"))
                 .children(|group| {
                     group.item(BodyWidth::Narrow, t!("settings-width-narrow"));

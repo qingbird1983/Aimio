@@ -106,7 +106,7 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 });
             // 分段底色左右各留 8:左缘贴图标左缘,右缘留同样的边距;四段等分。
             ui.column().w_fill().px(8.).children(|ui| {
-                crate::ui::segmented::segmented(ui, &mut width)
+                ui.segmented(&mut width)
                     .w_fill()
                     .aria_label(t!("settings-body-width"))
                     .children(|group| {

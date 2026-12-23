@@ -11,5 +11,4 @@ pub(crate) mod menu_system;
 pub(crate) mod motion;
 pub(crate) mod provider_logo;
 pub(crate) mod provider_select;
-pub(crate) mod segmented;
 pub(crate) mod tokens;
