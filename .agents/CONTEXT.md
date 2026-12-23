@@ -27,7 +27,7 @@
     官方 API 能**无视觉与交互变化**替代的才替换。逐项改动、逐项跑测试与截图对照，不做成批替换。
   - 清单：[Q-197](plans/q-197-cpui-syntax-compliance.md)（基础原子层 A1~A24 / 复杂自研组件 B1~B12 / 待确认 C）。
   - **B1 侧栏文件树样板已完成（待所有者目测）**：`paint.rs::render_row` 用官方原子件组合行内容（`row`+`icon`+
-    `text().truncate()`+`icon_button`）+ 局部 canvas 旋转箭头/1px 竖线；透明命中 canvas 补 `focusable/keys/aria_role(TreeItem)/aria_label` 与 `key_pressed_on(Enter/Space)`；折叠改 `ui.animate_with`（删树内 `Presence`）；视觉保持（截图 `tmp/shots/q197-tree-{light,dark}.png`）；全量测试与 check-size/check-secrets 通过。
+    `text().truncate()`+`icon_button`）+ 局部 canvas 旋转箭头/1px 竖线；透明命中 canvas 补 `focusable/keys/aria_role(TreeItem)/aria_label` 与 `key_pressed_on(Enter/Space)`；折叠改 `ui.animate_with`（删树内 `Presence`）；视觉保持（截图 `tmp/shots/q197-tree-{light,dark}.png`）；全量测试与 check-size/check-secrets 通过。图标槽补 `justify_center` 修错位，新增像素对齐回归测试 `sidebar_tree::tree_row_icons_and_labels_align_vertically`。
 
 ## 证据 / 门禁
 

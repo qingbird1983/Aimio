@@ -9,7 +9,7 @@
 
 - **Q-197 cpui 官方语法对齐（口径：基础原子层官方语法；复杂组件保留自研但按 `widgets.md` 自定义组件写法；2026-12-23）**：
   - 先整理清单 [Q-197](docs/design/plans/q-197-cpui-syntax-compliance.md)（基础层 A1~A24 / 自研复杂组件 B1~B12 / 待确认 C）；此前 R1~R4 全量替换官方组件已整体回滚（`81c40a4` 回到基线 `6b47bfd`）。
-  - 样板 B1 侧栏文件树：`paint.rs::render_row` 用官方原子件组合行（`row`+`icon`+`text().truncate()`+`icon_button`）；局部 canvas 只画悬停旋转箭头与 1px 缩进竖线；透明命中 canvas 补 `.focusable().keys(Enter/Space).aria_role(TreeItem).aria_label` 与 `key_pressed_on`；折叠进度改 `ui.animate_with`（删树内 `Presence` 与手写补帧）；保留行高 30/高亮盒/缩进/竖线/+/右键/空态视觉；全量测试与截图对照通过。
+  - 样板 B1 侧栏文件树：`paint.rs::render_row` 用官方原子件组合行（`row`+`icon`+`text().truncate()`+`icon_button`）；局部 canvas 只画悬停旋转箭头与 1px 缩进竖线；透明命中 canvas 补 `.focusable().keys(Enter/Space).aria_role(TreeItem).aria_label` 与 `key_pressed_on`；折叠进度改 `ui.animate_with`（删树内 `Presence` 与手写补帧）；保留行高 30/高亮盒/缩进/竖线/+/右键/空态视觉；全量测试与截图对照通过。补：图标槽补 `justify_center` 修正图标与文字垂直错位，并新增像素对齐回归测试 `sidebar_tree::tree_row_icons_and_labels_align_vertically`（亮/暗，差 ≤1.5px）。
 - **Q-196 图片渲染四项问题修复（2026-12-23，所有者实机验收通过；已重建安装版，未升版本号）**：
   - 图片改扁平显示：移除 cpui 元素 `.shadow` 与 App 自绘阴影层，不再给图片铺底色/投影（视觉基准图片规范同步改为无阴影/无底色）；阅读/编辑/缩略图/lightbox 共用路径。
   - SVG 改用 `resvg 0.49` 完整解码并后台光栅为 RGBA 位图，经既有一比一渲染管线以官方 `ui.image` 显示：支持渐变、clipPath/mask、滤镜、内嵌 data URL 位图、`@media`/`display` 样式与 `tspan`/`textLength`/旋转文本；删除自研 SVG 子集（9 文件约 1.9k 行）、app `preview/svg_paint.rs` 与 `SceneAsset::Svg`/`ImageContent::Svg`，直接依赖移除 `roxmltree`；系统字体一次性加载并对未知字体族回退无衬线 UI 字体。安全：不读本地文件、不联网，仅允许 data URL 内嵌位图。新增 `media::image::svg` 单测与坏 SVG 占位测试；离线样本（shields/Awesome/GitRanks/Star History）探针渲染正确；详见 [ADR-0021](docs/design/adr/ADR-0021-resvg-svg-rendering.md) / [调研 31](docs/design/research/31-svg-rendering-gap.md)，依赖与许可证登记见 `standards/02` 附录 A、`THIRD-PARTY-NOTICES.md`、`licenses/resvg/`。

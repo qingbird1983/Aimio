@@ -294,6 +294,7 @@ pub(crate) fn render_row(
                             ui.text(&row.label)
                                 .text_sm()
                                 .text_color(theme.muted_foreground)
+                                .line_height(theme.font_size_sm + 3.)
                                 .w_fill()
                                 .truncate();
                         });
@@ -309,6 +310,7 @@ pub(crate) fn render_row(
                             ui.column()
                                 .w(icon_slot)
                                 .h_fill()
+                                .justify_center()
                                 .items_center()
                                 .children(|ui| {
                                     if hovered && let Some(turn) = row.merge_turn {
@@ -329,12 +331,14 @@ pub(crate) fn render_row(
                             ui.column().w(NAV_GAP).children(|_| {});
                             ui.text(&row.label)
                                 .text_color(theme.foreground)
+                                .line_height(theme.font_size + 3.)
                                 .w_fill()
                                 .truncate();
                             if row.truncated {
                                 ui.text(t!("workspace-scan-truncated"))
                                     .text_sm()
-                                    .text_color(theme.muted_foreground);
+                                    .text_color(theme.muted_foreground)
+                                    .line_height(theme.font_size_sm + 3.);
                             }
                             if row.plus
                                 && crate::ui::components::icon_button(ui, IconName::Plus, plus_hint)

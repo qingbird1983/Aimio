@@ -67,3 +67,5 @@
 - 保留视觉：行高 30、高亮盒左右 14/内高 28/圆角 `radius_sm`、缩进（depth 2 起每级 +16）、图标槽 18 + 间距 4、hover 图标换旋转箭头、分组头/空态、行尾 `+` 位置、竖线位置与颜色、行高折叠裁剪。
 - 验收：`cargo test --workspace --locked` 全通过；`scripts/check-size` / `check-secrets` 通过；截图对照
   `tmp/shots/q197-tree-light.png`、`tmp/shots/q197-tree-dark.png`（亮/暗侧栏树外观与基线一致）。测试适配：树行文本成为官方 Label 后与主区/面包屑同名 Label 重名，相关断言改按区域过滤（`layout.rs`、`gallery_list_view.rs`、`roots_tests.rs`、`phase17_home_quick_open.rs`）。
+- 自检补强（同日）：首次提交只做目测未做像素核查，图标槽缺 `justify_center` 导致图标贴顶、与文字错位约 4.5px。已修 `paint.rs` 图标槽垂直居中，并新增像素回归测试
+  `sidebar_tree::tree_row_icons_and_labels_align_vertically`（亮/暗两主题、主页/资料库/子目录/文件 4 行，按行背景差测图标与文字墨迹中心，断言差 ≤1.5px；已反向验证移除 `justify_center` 时测试失败）。

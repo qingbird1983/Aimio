@@ -6,7 +6,7 @@ mod common;
 use std::time::Duration;
 
 use cpui::Rect;
-use cpui_test::Role;
+use cpui_test::{Harness, Role};
 
 fn pixel(snapshot: &cpui_render::Snapshot, width: f32, x: f32, y: f32) -> u32 {
     let scale = snapshot.width as f32 / width;
@@ -133,4 +133,60 @@ fn tree_expands_with_animation_guides_and_level_indentation() {
         harness.find(Role::TreeItem, "b.md").is_none(),
         "collapsed children disappear after the animation"
     );
+}
+
+fn color_diff(a: u32, b: u32) -> i32 {
+    let channel = |c: u32, shift: u32| ((c >> shift) & 0xff) as i32;
+    (channel(a, 16) - channel(b, 16)).abs()
+        + (channel(a, 8) - channel(b, 8)).abs()
+        + (channel(a, 0) - channel(b, 0)).abs()
+}
+
+/// 像素自检：树行图标槽与文字在同一行内垂直居中对齐（亮/暗主题；选中/未选中行）。
+#[test]
+fn tree_row_icons_and_labels_align_vertically() {
+    let width = 1100.;
+    let (fixture, doc) = common::workspace("tree-align");
+    for dark in [false, true] {
+        let setup = cpui_test::Setup::new()
+            .size(1100, 760)
+            .theme(aimio_app::theme(dark));
+        let mut harness = Harness::with(
+            setup,
+            aimio_app::offscreen("document", Some(doc.clone()), Some(fixture.root.clone()), dark),
+        );
+        harness.ctx.set_keymap(aimio_app::default_keymap());
+        harness.settle();
+        let snapshot = harness.snapshot();
+        for (name, slot_left) in [
+            (common::label("sidebar-section-home"), 22.),
+            (common::label("sidebar-section-library"), 22.),
+            ("sub", 38.),
+            ("a.md", 38.),
+        ] {
+            let row = harness.get(Role::TreeItem, name).rect();
+            let bg = pixel(snapshot, width, row.x + 200., row.y + row.h / 2.);
+            let ink_mid = |x0: f32, x1: f32| -> f32 {
+                let ys: Vec<f32> = ((row.y as i32)..(row.y + row.h) as i32)
+                    .map(|y| y as f32)
+                    .filter(|&y| {
+                        (x0 as i32..x1 as i32)
+                            .filter(|&x| {
+                                color_diff(pixel(snapshot, width, x as f32, y), bg) > 60
+                            })
+                            .count()
+                            >= 2
+                    })
+                    .collect();
+                assert!(!ys.is_empty(), "dark={dark} {name}: no ink in {x0}..{x1}");
+                (ys[0] + ys[ys.len() - 1]) / 2.
+            };
+            let icon = ink_mid(row.x + slot_left, row.x + slot_left + 18.);
+            let text = ink_mid(row.x + slot_left + 22., row.x + slot_left + 120.);
+            assert!(
+                (icon - text).abs() <= 1.5,
+                "dark={dark} {name}: icon mid={icon} label mid={text}"
+            );
+        }
+    }
 }
