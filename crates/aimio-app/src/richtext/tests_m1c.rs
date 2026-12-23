@@ -496,7 +496,6 @@ fn context_menu_commands_code_language_and_inline_object_edit() {
     harness.settle();
     harness.get(Role::MenuItem, tr("richtext-code-language-action"));
     harness.get(Role::MenuItem, tr("richtext-code-copy-action"));
-    harness.hover(Role::MenuItem, tr("richtext-code-language-action"));
     harness.click(Role::MenuItem, tr("richtext-code-language-action"));
     harness.settle();
     assert!(harness.app.rich_editor.lang_edit.is_some());

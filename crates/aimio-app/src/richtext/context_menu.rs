@@ -14,8 +14,15 @@ use crate::md_base::LaidDoc;
 use crate::ui::menu_system::Item;
 
 use super::command::{after_edit, apply_format, run_block_target, run_insert, with_editor};
-use super::command_choices;
+use super::command_choices::{self, Choice};
 use super::{inline_edit, lang_bar, links};
+
+/// 编辑页右键菜单内可展开分组。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MenuGroup {
+    Convert,
+    Insert,
+}
 
 #[derive(Clone, Copy)]
 enum RichCommand {
@@ -51,6 +58,7 @@ fn code_block_at(app: &App, laid: &LaidDoc, x: f32, y: f32) -> Option<BlockId> {
 /// 打开时记录右键上下文（对象/只读代码块/剪贴板），避免菜单打开期间光标变化丢上下文。
 fn open_context(app: &mut App, ui: &mut Ui<'_>, canvas: &Response, laid: &LaidDoc, scene: &Scene) {
     app.rich_editor.menu_clipboard = ui.clipboard_text();
+    app.rich_editor.menu_expand = None;
     app.rich_editor.menu_code = None;
     app.rich_editor.menu_object = None;
     let Some((px, py)) = ui.pointer() else {
@@ -69,6 +77,41 @@ fn open_context(app: &mut App, ui: &mut Ui<'_>, canvas: &Response, laid: &LaidDo
     super::blocks::open_context(app);
 }
 
+fn render_group<T: Copy>(
+    ui: &mut Ui<'_>,
+    expand: &mut Option<MenuGroup>,
+    group: MenuGroup,
+    label: &str,
+    choices: &[Choice<T>],
+) -> Option<T> {
+    let expanded = *expand == Some(group);
+    let width = ui.available_width();
+    let header = Item::new(label)
+        .icon(if expanded {
+            IconName::ChevronDown
+        } else {
+            IconName::ChevronRight
+        })
+        .disabled(choices.iter().all(|choice| choice.disabled));
+    if crate::ui::menu_system::custom_item(ui, header, width, true) {
+        *expand = if expanded { None } else { Some(group) };
+        ui.request_repaint();
+    }
+    if !expanded {
+        return None;
+    }
+    for choice in choices {
+        let item = Item::new(choice.label.as_str())
+            .icon(choice.icon)
+            .shortcut_if(choice.shortcut.clone())
+            .disabled(choice.disabled);
+        if crate::ui::menu_system::custom_item(ui, item, width, true) {
+            return Some(choice.value);
+        }
+    }
+    None
+}
+
 /// 编辑页右键菜单（在输入处理与回焦之后调用，保证同帧右键落点已生效）。
 pub(crate) fn render(
     app: &mut App,
@@ -77,11 +120,12 @@ pub(crate) fn render(
     laid: &LaidDoc,
     scene: &Scene,
 ) {
-    let opening = canvas.secondary_clicked();
-    let was_open = app.rich_editor.menu_was_open;
-    if !was_open && !opening {
+    let is_open = app.menu.is_open_on(canvas);
+    let opening = !is_open && canvas.secondary_clicked();
+    if !is_open && !opening {
         app.rich_editor.menu_clipboard = None;
-            app.rich_editor.menu_code = None;
+        app.rich_editor.menu_expand = None;
+        app.rich_editor.menu_code = None;
         app.rich_editor.menu_object = None;
         app.rich_editor.menu_table = None;
         app.rich_editor.menu_callout = None;
@@ -133,18 +177,19 @@ pub(crate) fn render(
     let insert_label = t!("richtext-menu-insert");
     let convert_choices = command_choices::convert_choices(app);
     let insert_choices = command_choices::insert_choices(app);
-    let undo_hint = Some(cpui::Shortcut::command('z'));
-    let redo_hint = Some(cpui::Shortcut::command('z').shift());
-    let cut_hint = Some(cpui::Shortcut::command('x'));
-    let copy_hint = Some(cpui::Shortcut::command('c'));
-    let paste_hint = Some(cpui::Shortcut::command('v'));
-    let select_hint = Some(cpui::Shortcut::command('a'));
-    let bold_hint = crate::shell::shortcuts::hint(&app.config, "bold");
-    let italic_hint = crate::shell::shortcuts::hint(&app.config, "italic");
-    let strike_hint = crate::shell::shortcuts::hint(&app.config, "strikethrough");
-    let highlight_hint = crate::shell::shortcuts::hint(&app.config, "highlight");
-    let code_hint = crate::shell::shortcuts::hint(&app.config, "inline_code");
-    let link_hint = crate::shell::shortcuts::hint(&app.config, "link");
+    let mut expand = app.rich_editor.menu_expand;
+    let undo_hint = Some(cpui::Shortcut::command('z').to_string());
+    let redo_hint = Some(cpui::Shortcut::command('z').shift().to_string());
+    let cut_hint = Some(cpui::Shortcut::command('x').to_string());
+    let copy_hint = Some(cpui::Shortcut::command('c').to_string());
+    let paste_hint = Some(cpui::Shortcut::command('v').to_string());
+    let select_hint = Some(cpui::Shortcut::command('a').to_string());
+    let bold_hint = crate::shell::menu::shortcut_text(&app.config, "bold");
+    let italic_hint = crate::shell::menu::shortcut_text(&app.config, "italic");
+    let strike_hint = crate::shell::menu::shortcut_text(&app.config, "strikethrough");
+    let highlight_hint = crate::shell::menu::shortcut_text(&app.config, "highlight");
+    let code_hint = crate::shell::menu::shortcut_text(&app.config, "inline_code");
+    let link_hint = crate::shell::menu::shortcut_text(&app.config, "link");
 
     let code_ctx = app.rich_editor.menu_code.and_then(|id| {
         let editor = app.rich_editor.editor.as_ref()?;
@@ -181,7 +226,7 @@ pub(crate) fn render(
     let callout_ctx = app.rich_editor.menu_callout;
     let callout_label = t!("richtext-callout-edit");
 
-    let (shown, chosen) = crate::ui::menu_system::context_open(ui, canvas, |m| {
+    let chosen = crate::ui::menu_system::context(ui, &mut app.menu, canvas, |m| {
         m.item(
             Item::new(undo)
                 .icon(IconName::Undo)
@@ -280,23 +325,24 @@ pub(crate) fn render(
             );
         }
         m.separator();
-        m.submenu(convert_label, |m| {
-            for choice in &convert_choices {
-                let item = Item::new(choice.label.as_str())
-                    .icon(choice.icon)
-                    .shortcut_if(choice.shortcut.clone())
-                    .disabled(choice.disabled);
-                m.item(item, RichCommand::Convert(choice.value));
+        m.custom(|ui| {
+            if let Some(target) = render_group(
+                ui,
+                &mut expand,
+                MenuGroup::Convert,
+                convert_label,
+                &convert_choices,
+            ) {
+                return Some(RichCommand::Convert(target));
             }
-        });
-        m.submenu(insert_label, |m| {
-            for choice in &insert_choices {
-                let item = Item::new(choice.label.as_str())
-                    .icon(choice.icon)
-                    .shortcut_if(choice.shortcut.clone())
-                    .disabled(choice.disabled);
-                m.item(item, RichCommand::Insert(choice.value));
-            }
+            render_group(
+                ui,
+                &mut expand,
+                MenuGroup::Insert,
+                insert_label,
+                &insert_choices,
+            )
+            .map(RichCommand::Insert)
         });
         if let Some(table) = table_ctx {
             m.separator();
@@ -375,23 +421,21 @@ pub(crate) fn render(
             }
         }
     });
-    if was_open && !shown {
+    if is_open && !app.menu.is_open_on(canvas) {
         // 菜单关闭时会把焦点还给编辑画布；cpui 聚焦超大画布会滚动对齐顶部，
         // 用 scroll_to 在下一趟排版恢复当前滚动偏移。
         app.rich_editor.scroll_to = Some(app.rich_editor.view_offset);
     }
-    app.rich_editor.menu_was_open = shown || opening;
-    if !shown && !opening {
-        app.rich_editor.menu_clipboard = None;
-        app.rich_editor.menu_code = None;
-        app.rich_editor.menu_object = None;
-        app.rich_editor.menu_table = None;
-        app.rich_editor.menu_callout = None;
-    }
+    app.rich_editor.menu_expand = if app.menu.is_open_on(canvas) {
+        expand
+    } else {
+        None
+    };
     let Some(command) = chosen else {
         return;
     };
     app.rich_editor.menu_clipboard = None;
+    app.rich_editor.menu_expand = None;
     app.rich_editor.menu_code = None;
     app.rich_editor.menu_object = None;
     app.rich_editor.menu_table = None;

@@ -169,6 +169,7 @@ fn free_source_row(app: &mut App, ui: &mut Ui<'_>) {
     setting_row(ui, label, desc, |ui| {
         if let Some(value) = crate::ui::provider_select::select(
             ui,
+            &mut app.menu,
             200.,
             Some(current.as_str()),
             &options,
@@ -211,7 +212,7 @@ fn provider_row(app: &mut App, ui: &mut Ui<'_>) {
             Some(current.as_str())
         };
         if let Some(value) =
-            crate::ui::provider_select::select(ui, 220., selection, &options, "")
+            crate::ui::provider_select::select(ui, &mut app.menu, 220., selection, &options, "")
         {
             let first = app
                 .config

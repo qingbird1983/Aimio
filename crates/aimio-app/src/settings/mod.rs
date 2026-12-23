@@ -143,7 +143,7 @@ fn back_entry(app: &mut App, ui: &mut Ui<'_>) {
 /// 左导航 rail(宽度取进入设置页时的主侧栏宽度快照):顶部 48 区两个按钮 + 「设置」标题 + 8 行。
 /// 外层按 fold 进度收窄并裁剪,内层保持快照宽度,动画期间内容不被挤扁。
 fn nav_column(app: &mut App, ui: &mut Ui<'_>, progress: f32) {
-    let panel = ui.theme().background;
+    let panel = ui.theme().muted;
     let nav_width = app.settings_nav_width;
     ui.column()
         .w(nav_width * progress)
@@ -286,8 +286,10 @@ fn render_general(app: &mut App, ui: &mut Ui<'_>) {
                 ];
                 let startup = crate::ui::components::icon_select(
                     ui,
+                    &mut app.menu,
                     200.,
                     app.config.startup,
+                    "startup",
                     &options,
                 );
                 if let Some(startup) = startup {

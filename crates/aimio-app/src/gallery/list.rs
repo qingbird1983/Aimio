@@ -9,11 +9,11 @@ use std::path::PathBuf;
 use aimio_config::{Config, GallerySortField};
 use aimio_gallery::{ListRow, SortField, SortOrder, SortSpec, format_time};
 use aimio_i18n::t;
-use cpui::{IconName, Theme, Ui};
+use cpui::{Font, IconName, Rect, Sizing, Theme, Ui};
 
 use crate::app::{ActiveSurface, App};
 use crate::shell::menu::{MenuAction, MenuState, MenuTarget};
-use crate::ui::tokens::nav_fill;
+use crate::ui::tokens::{ICON_SM, nav_fill};
 
 use super::list_snapshot::{current_year, local_time};
 
@@ -102,27 +102,49 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             ui.column().w_fill().h(1.).bg(border).children(|_| {});
         });
 
+        let offset = if reset_scroll { 0. } else { app.gallery_scroll };
+        let viewport_h =
+            (window.1 - crate::shell::title_bar::BAR_HEIGHT - HEADER_HEIGHT - 1.).max(1.);
+        let first = (offset.max(0.) / ROW_HEIGHT).floor() as usize;
+        let visible = (viewport_h / ROW_HEIGHT).ceil() as usize + 1;
+        let start = first.saturating_sub(2);
+        let end = (first + visible + 2).min(rows.len());
         let config = &app.config;
-        let list_response = ui.list(rows.len()).row_height(ROW_HEIGHT).fill().show(
-            |ui, index| {
-                let row = &rows[index];
-                let outcome = row_view(
-                    ui, row, &cols, locale, current_year, config, dir_count, at_roots,
-                    &mut actions,
-                );
-                if outcome.open.is_some() {
-                    open = outcome.open;
-                }
-                if outcome.press.is_some() {
-                    pressed = outcome.press;
-                }
-            },
-        );
+        let menus = &mut app.menu;
+        let (_, scroll_area) = ui.scroll().w_fill().h_fill().children_with_response(|ui| {
+            ui.column()
+                .w(width)
+                .h((rows.len() as f32 * ROW_HEIGHT).max(1.))
+                .children(|ui| {
+                    for (index, row) in rows.iter().enumerate().take(end).skip(start) {
+                        let outcome = row_view(
+                            ui,
+                            row,
+                            index,
+                            width,
+                            &cols,
+                            locale,
+                            current_year,
+                            config,
+                            menus,
+                            dir_count,
+                            at_roots,
+                            &mut actions,
+                        );
+                        if outcome.open.is_some() {
+                            open = outcome.open;
+                        }
+                        if outcome.press.is_some() {
+                            pressed = outcome.press;
+                        }
+                    }
+                });
+        });
         if reset_scroll {
-            ui.set_scroll_offset(&list_response, 0.);
+            ui.set_scroll_offset(&scroll_area, 0.);
             app.gallery_scroll = 0.;
         } else {
-            app.gallery_scroll = ui.scroll_offset(&list_response);
+            app.gallery_scroll = ui.scroll_offset(&scroll_area);
         }
         // 帧末把行放回缓存（`rows_for` 命中时 take 走、渲染方放回；与宫格 store_cards
         // 对称。缺这行曾导致列表每帧全量重建排序，审计 28·1）。根视图缓存走 gallery_roots。
@@ -165,6 +187,8 @@ fn header_row(
     cols: &Columns,
     sort: SortSpec,
 ) -> Option<GallerySortField> {
+    let theme = ui.theme();
+    let size = theme.font_size_sm + 1.;
     let mut clicked = None;
     // 窄窗隐藏当前排序列时，标题列头代为显示激活箭头（审计 28·17），
     // 否则用户看不到当前排序依据。
@@ -180,7 +204,17 @@ fn header_row(
             .items_center()
             .children(|ui| {
                 let label = t!("workspace-gallery-sort-title");
-                if header_cell(ui, cols.title_w, label, title_active, sort.order).clicked() {
+                if header_cell(
+                    ui,
+                    cols.title_w,
+                    label,
+                    title_active,
+                    sort.order,
+                    size,
+                    &theme,
+                )
+                .clicked()
+                {
                     clicked = Some(GallerySortField::Title);
                 }
                 let label = t!("workspace-gallery-col-modified");
@@ -190,6 +224,8 @@ fn header_row(
                     label,
                     sort.field == SortField::Modified,
                     sort.order,
+                    size,
+                    &theme,
                 )
                 .clicked()
                 {
@@ -203,6 +239,8 @@ fn header_row(
                         label,
                         sort.field == SortField::Created,
                         sort.order,
+                        size,
+                        &theme,
                     )
                     .clicked()
                     {
@@ -217,6 +255,8 @@ fn header_row(
                         label,
                         sort.field == SortField::Accessed,
                         sort.order,
+                        size,
+                        &theme,
                     )
                     .clicked()
                     {
@@ -235,16 +275,44 @@ fn header_cell(
     label: &str,
     active: bool,
     order: SortOrder,
+    size: f32,
+    theme: &Theme,
 ) -> cpui::Response {
-    let mut button = ui.button(label).ghost().small().w(width);
-    if active {
-        let icon = match order {
-            SortOrder::Asc => IconName::ChevronUp,
-            SortOrder::Desc => IconName::ChevronDown,
-        };
-        button = button.icon_end(icon);
+    let key = ("gallery-list-header", label);
+    let hovered = crate::ui::components::hover_shown(ui, key);
+    let color = if active || hovered {
+        theme.foreground
+    } else {
+        theme.muted_foreground
+    };
+    let font = Font::ui(size);
+    let metrics = ui.font_system().metrics(font);
+    let text_w = ui.font_system().measure(font, label);
+    let scale = ui.scale_factor();
+    let label_owned = label.to_owned();
+    let active_icon = active.then_some(match order {
+        SortOrder::Asc => IconName::ChevronUp,
+        SortOrder::Desc => IconName::ChevronDown,
+    });
+    let response = ui
+        .canvas(width, HEADER_HEIGHT)
+        .aria_role(cpui::accesskit::Role::Button)
+        .aria_label(label_owned.clone())
+        .paint(move |p| {
+            let (w, h) = p.size();
+            let text_y = (h - (metrics.ascent + metrics.descent)) / 2.0;
+            p.text(font, (0.0, text_y), label_owned.as_str(), color);
+            if let Some(icon) = active_icon {
+                let x = (text_w + 4.0).min((w - ICON_SM).max(0.0));
+                let y = (h - ICON_SM) / 2.0;
+                crate::ui::icons::paint(p, icon, Rect::new(x, y, ICON_SM, ICON_SM), color, scale);
+            }
+        });
+    crate::ui::components::hover_commit(ui, key, response.hovered());
+    if response.hovered() {
+        ui.set_cursor(cpui::CursorIcon::Pointer);
     }
-    button.response()
+    response
 }
 
 /// 一行的交互结果：点击打开/进入与按下转场锚点。
@@ -259,67 +327,73 @@ struct RowOutcome {
 fn row_view(
     ui: &mut Ui<'_>,
     row: &ListRow,
+    index: usize,
+    width: f32,
     cols: &Columns,
     locale: aimio_i18n::Locale,
     current_year: u16,
     config: &Config,
+    menus: &mut crate::ui::menu_system::MenuSystem,
     dir_count: usize,
     workspace_root: bool,
     actions: &mut Vec<MenuAction>,
 ) -> RowOutcome {
     let theme = ui.theme();
+    let key = ("gallery-list-row", row.path.clone());
+    let hovered = crate::ui::components::hover_shown(ui, &key);
+    let hover_bg = nav_fill(&theme, 1.0);
     let radius = theme.radius_sm;
     let border = theme.border.alpha(0.6);
-    let mut more: Option<cpui::Response> = None;
-    let row_w = ui.available_width();
-    let hit = ui
+    let mut more_clicked = false;
+    let mut more_rect = Rect::new(0., 0., 0., 0.);
+    let (hit, _) = ui
         .column()
-        .w_fill()
+        .absolute()
+        .left(0.)
+        .top(index as f32 * ROW_HEIGHT)
+        .w(width)
         .h(ROW_HEIGHT)
-        .children(|ui| {
-            // 无障碍节点：透明满行 canvas 暴露 ListItem 角色与名称（不接收指针）。
-            ui.column()
+        .children_with_response(|ui| {
+            let hit = ui
+                .canvas(Sizing::FILL, Sizing::FILL)
+                .aria_role(cpui::accesskit::Role::ListItem)
+                .aria_label(row.name.clone())
+                .paint(move |p| {
+                    let (w, h) = p.size();
+                    if hovered {
+                        // 悬停高亮左右缩进与内容对齐；上边与分隔线各留 1px 不粘连。
+                        p.rounded(
+                            Rect::new(ROW_PAD, 1., (w - ROW_PAD * 2.).max(1.), (h - 3.).max(1.)),
+                            radius,
+                            hover_bg,
+                        );
+                    }
+                    // 行分隔线：左右缩进与内容对齐，两头不到头。
+                    p.rounded(
+                        Rect::new(ROW_PAD, h - 1., (w - ROW_PAD * 2.).max(1.), 1.),
+                        0.,
+                        border,
+                    );
+                });
+            ui.row()
                 .absolute()
                 .left(0.)
                 .top(0.)
-                .w(row_w)
+                .w(width)
                 .h(ROW_HEIGHT)
+                .pl(CONTENT_LEFT)
+                .pr(ROW_PAD)
+                .py(1.)
+                .items_center()
                 .children(|ui| {
-                    ui.canvas(row_w, ROW_HEIGHT)
-                        .pointer_events_none()
-                        .aria_role(cpui::accesskit::Role::ListItem)
-                        .aria_label(row.name.clone())
-                        .paint(|_| {});
+                    let (clicked, rect) =
+                        row_content(ui, row, cols, locale, current_year, &theme, true);
+                    more_clicked = clicked;
+                    more_rect = rect;
                 });
-            // 行分隔线：左右缩进与内容对齐，两头不到头。
-            ui.column()
-                .absolute()
-                .left(ROW_PAD)
-                .bottom(0.)
-                .w((row_w - ROW_PAD * 2.).max(1.))
-                .h(1.)
-                .bg(border)
-                .children(|_| {});
-            ui.row()
-                .w_fill()
-                .h(ROW_HEIGHT - 2.)
-                .my(1.)
-                .mx(ROW_PAD)
-                .rounded(radius)
-                .hover(|s| s.bg(nav_fill(&theme, 1.0)))
-                .children_with_response(|ui| {
-                    ui.row()
-                        .w_fill()
-                        .h_fill()
-                        .pl(CONTENT_LEFT - ROW_PAD)
-                        .items_center()
-                        .children(|ui| {
-                            more = row_content(ui, row, cols, locale, current_year, &theme, true);
-                        });
-                })
-                .1
+            hit
         });
-    let more_clicked = more.as_ref().is_some_and(|response| response.clicked());
+    crate::ui::components::hover_commit(ui, &key, hit.hovered());
 
     let target = if workspace_root {
         MenuTarget::Workspace(row.path.clone())
@@ -328,13 +402,17 @@ fn row_view(
     } else {
         MenuTarget::Document(row.path.clone())
     };
+    if more_clicked {
+        // 菜单锚定在三点按钮下方、右缘对齐（不盖住按钮）。
+        menus.open_anchored(&hit, more_rect, cpui::Align::End);
+    }
     crate::gallery::show_card_menu(
         ui,
         config,
         target,
         MenuState { dir_count },
         &hit,
-        more.as_ref(),
+        menus,
         actions,
         crate::shell::menu::MenuOrigin::List,
     );
@@ -352,6 +430,14 @@ fn row_view(
     RowOutcome { open, press }
 }
 
+/// 被动图标（不抢行命中层的点击）。
+fn passive_icon(ui: &mut Ui<'_>, name: IconName, size: f32, color: cpui::Color) {
+    let scale = ui.scale_factor();
+    ui.canvas(size, size).pointer_events_none().paint(move |p| {
+        crate::ui::icons::paint(p, name, Rect::new(0., 0., size, size), color, scale);
+    });
+}
+
 /// 行内容（图标 + 标题 + 时间列 + 「⋯」）：实时行与转场快照共用同一份渲染
 /// （审计 28·9——此前快照是手写近似版，图标 16px/字号 font_size 与实时行
 /// 18px/`font_size + 1` 漂移，转场首帧肉眼可见轻微「缩一下」）。
@@ -365,14 +451,14 @@ pub(super) fn row_content(
     current_year: u16,
     theme: &Theme,
     interactive: bool,
-) -> Option<cpui::Response> {
+) -> (bool, Rect) {
     ui.row()
         .w(cols.title_w)
         .h_fill()
         .items_center()
         .gap(8.)
         .children(|ui| {
-            crate::ui::icons::icon(
+            passive_icon(
                 ui,
                 if row.dir {
                     IconName::Folder
@@ -394,7 +480,8 @@ pub(super) fn row_content(
     if cols.show_accessed {
         time_cell(ui, row.accessed, current_year, locale, theme);
     }
-    let mut more_response = None;
+    let mut clicked = false;
+    let mut rect = Rect::new(0., 0., 0., 0.);
     ui.row()
         .w(MORE_COL)
         .h_fill()
@@ -402,13 +489,14 @@ pub(super) fn row_content(
         .justify_center()
         .children(|ui| {
             if interactive {
-                more_response =
-                    Some(crate::ui::components::icon_button(ui, IconName::More, t!("menu-more")));
+                let more = crate::ui::components::icon_button(ui, IconName::More, t!("menu-more"));
+                rect = more.rect();
+                clicked = more.clicked();
             } else {
-                crate::ui::icons::icon(ui, IconName::More, 18., theme.muted_foreground);
+                passive_icon(ui, IconName::More, 18., theme.muted_foreground);
             }
         });
-    more_response
+    (clicked, rect)
 }
 
 pub(super) fn time_cell(

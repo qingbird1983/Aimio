@@ -5,7 +5,7 @@
 //! 「该服务的模型」(勾选 / 拉取 / 手动添加)、「已添加模型」(开关 / 移除 / 参数)、取消 / 保存。
 
 use aimio_i18n::t;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use aimio_config::{
     Attachments, ModelParams, ModelProfile, Protocol, ProviderKind, ProviderProfile,
@@ -13,7 +13,7 @@ use aimio_config::{
 use cpui::{IconName, Ui};
 
 use crate::app::App;
-use crate::ui::tokens::{SPACE_2, SPACE_3};
+use crate::ui::tokens::{SPACE_1, SPACE_2, SPACE_3};
 
 /// 编辑草稿:打开对话框时构造,保存或取消即丢弃(原版 `ProviderEditor`)。
 pub(crate) struct ProviderEdit {
@@ -39,8 +39,14 @@ pub(crate) struct ProviderEdit {
     pub(crate) attempted: bool,
     /// 正在进行的探测:拉取模型或测试连接(两者各用自己的反馈,不再共用一个行内提示)。
     pub(crate) busy: Option<Busy>,
+    /// 高级设置展开内容上次测得的高度(垂直折叠动效用)。
+    pub(crate) advanced_h: f32,
     /// 「该服务的模型」折叠是否展开(默认折叠,每次打开重置;内容:搜索框 + 计数行 + 模型列表)。
     pub(crate) available_open: bool,
+    /// 「该服务的模型」折叠内容上次测得的高度(垂直折叠动效用)。
+    pub(crate) available_h: f32,
+    /// 已添加模型参数面板各自上次测得的高度(垂直折叠动效用)。
+    pub(crate) expanded_heights: HashMap<String, f32>,
 }
 
 /// 编辑器里正在进行的探测。
@@ -81,7 +87,10 @@ impl ProviderEdit {
                     advanced: false,
                     attempted: false,
                     busy: None,
+                    advanced_h: 0.,
                     available_open: false,
+                    available_h: 0.,
+                    expanded_heights: HashMap::new(),
                 }
             }
             None => Self {
@@ -100,7 +109,10 @@ impl ProviderEdit {
                 advanced: false,
                 attempted: false,
                 busy: None,
+                advanced_h: 0.,
                 available_open: false,
+                available_h: 0.,
+                expanded_heights: HashMap::new(),
             },
         };
         edit.available = available_for(app, &edit.name, &edit.base_url, &edit.models);
@@ -294,6 +306,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             };
                             let heading_url = edit.base_url.trim().to_owned();
                             let small = ui.theme().font_size_sm;
+                            let size = ui.theme().font_size;
                             let title_size = ui.theme().font_size + 2.;
                             let muted = ui.theme().muted_foreground;
                             let logo_hint = edit.models.first().map(|model| model.id.clone());
@@ -342,24 +355,53 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                     .truncate();
                             });
 
+                            // 高级设置:折叠名称 / 地址 / 环境变量名 / 协议。
                             let advanced_label = t!("settings-advanced");
                             let key_error = edit.attempted
                                 && edit.resolved_key().is_empty()
                                 && !aimio_translate::is_local_endpoint(edit.base_url.trim());
                             let key_hint = key_error.then(|| t!("settings-provider-key-missing"));
-                            let mut advanced = edit.advanced;
-                            ui.collapsible(advanced_label)
-                                .open(&mut advanced)
+                            let advanced_open = edit.advanced;
+                            ui.row()
+                                .w_fill()
+                                .items_center()
+                                .gap(SPACE_1)
                                 .children(|ui| {
+                                    let chevron = if advanced_open {
+                                        IconName::ChevronDown
+                                    } else {
+                                        IconName::ChevronRight
+                                    };
+                                    if crate::ui::components::icon_button(
+                                        ui,
+                                        chevron,
+                                        advanced_label,
+                                    )
+                                    .clicked()
+                                    {
+                                        edit.advanced = !edit.advanced;
+                                    }
+                                    ui.text(advanced_label).text_size(size);
                                     if let Some(hint) = key_hint {
                                         let danger = ui.theme().danger;
                                         ui.text(hint).text_size(small).text_color(danger);
                                     }
+                                });
+                            let advanced = edit.advanced;
+                            let advanced_h = edit.advanced_h;
+                            let next_h = crate::ui::motion::fold_vertical(
+                                ui,
+                                "provider-advanced",
+                                advanced,
+                                advanced_h,
+                                SPACE_3,
+                                |ui| {
                                     crate::settings::settings_editor_advanced::fields(
                                         app, ui, &mut edit,
-                                    );
-                                });
-                            edit.advanced = advanced;
+                                    )
+                                },
+                            );
+                            edit.advanced_h = next_h;
 
                             hairline(ui);
                             crate::settings::settings_editor_models::available(

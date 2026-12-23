@@ -29,6 +29,11 @@ gif = { workspace = true }
 icu_segmenter = { workspace = true }
 unicode-segmentation = { workspace = true }
 
+[target.'cfg(windows)'.dependencies]
+# ADR-0012：系统文件对话框走应用层 rfd（现代 IFileOpenDialog/IFileSaveDialog，含选文件夹）；
+# 与 Winc/plinth 同线并关闭 Linux 默认特性。仅 Windows 目标需要。
+rfd = { version = "0.15", default-features = false }
+
 [dev-dependencies]
 # examples/shot.rs：离屏渲染自检（ADR-0002）。只进 dev target，正式产物零新增依赖。
 cpui-test = { workspace = true }

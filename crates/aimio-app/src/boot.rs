@@ -398,7 +398,7 @@ pub(crate) fn offscreen(
         _ => None,
     };
     let mut app = App::new(startup, true, config, None, None, provider);
-    // 离屏/自检不弹真实系统文件对话框；测试经公开钩子注入选择（ADR-0022）。
+    // 离屏/自检不弹真实系统文件对话框；测试经公开钩子注入选择（ADR-0012）。
     app.dialogs.enable_mock();
     app.offscreen_unlock = page == "wysiwyg";
     // Q-158：离屏自检不读取真实用户缓存（测试稳定/不把个人目录带进截图）；目录视为已处理=空。

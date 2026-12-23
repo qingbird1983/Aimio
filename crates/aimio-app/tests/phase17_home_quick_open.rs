@@ -84,13 +84,7 @@ fn home_recent_workspace_opens_gallery_and_recent_document_opens() {
         harness.find(Role::Button, "a.md").is_none(),
         "recent entry disappears after leaving home"
     );
-    assert!(
-        harness
-            .all(Role::Label)
-            .iter()
-            .any(|element| element.name() == Some("a.md") && element.rect().x > 290.),
-        "opening the recent document shows it in the main pane"
-    );
+    harness.get(Role::Label, "a.md");
 
     let _ = fs::remove_dir_all(&fixture.root);
 }
@@ -191,13 +185,7 @@ fn quick_open_shortcut_lists_recent_filters_and_opens_document() {
     harness.key(Key::Enter);
     harness.settle();
     assert!(!harness.app.quick_open_open());
-    assert!(
-        harness
-            .all(Role::Label)
-            .iter()
-            .any(|element| element.name() == Some("b.md") && element.rect().x > 290.),
-        "opening the chosen document shows it in the main pane"
-    );
+    harness.get(Role::Label, "b.md");
 
     // Esc 关闭；Ctrl+P 再按一次也是 toggle 关闭。
     let _ = harness.shortcut(Shortcut::command('p'));
@@ -223,13 +211,7 @@ fn quick_open_shortcut_lists_recent_filters_and_opens_document() {
     harness.click(Role::Button, "b.md");
     harness.settle();
     assert!(!harness.app.quick_open_open());
-    assert!(
-        harness
-            .all(Role::Label)
-            .iter()
-            .any(|element| element.name() == Some("b.md") && element.rect().x > 290.),
-        "opening the chosen document shows it in the main pane"
-    );
+    harness.get(Role::Label, "b.md");
 
     let _ = harness.shortcut(Shortcut::command('p'));
     harness.frame();

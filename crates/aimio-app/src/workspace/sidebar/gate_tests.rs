@@ -55,7 +55,7 @@ fn right_pane_navigation_leaves_sidebar_alone_while_group_is_collapsed() {
     harness.app.sidebar_selected = None;
     harness.settle();
     // 面包屑回退到根(gallery::breadcrumb → sync_tree)。
-    harness.click(Role::Link, &root_name);
+    harness.click(Role::Label, &root_name);
     harness.settle();
     assert!(
         harness.app.expanded.is_empty(),

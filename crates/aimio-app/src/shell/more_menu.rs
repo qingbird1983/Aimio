@@ -67,18 +67,18 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let dirty = app.dirty;
     let can_save_as = app.document_path.is_some();
     let can_export = can_save_as && app.units_ready;
-    let translation_hint = crate::shell::shortcuts::hint(&app.config, "translation_replace");
-    let side_hint = crate::shell::shortcuts::hint(&app.config, "translation_side_by_side");
-    let source_hint = crate::shell::shortcuts::hint(&app.config, "layout_source");
-    let split_hint = crate::shell::shortcuts::hint(&app.config, "layout_split");
-    let layout_hint = crate::shell::shortcuts::hint(&app.config, "layout_preview");
-    let open_hint = crate::shell::shortcuts::hint(&app.config, "open_file");
-    let save_hint = crate::shell::shortcuts::hint(&app.config, "save");
-    let save_as_hint = crate::shell::shortcuts::hint(&app.config, "save_as");
+    let translation_hint = crate::shell::menu::shortcut_text(&app.config, "translation_replace");
+    let side_hint = crate::shell::menu::shortcut_text(&app.config, "translation_side_by_side");
+    let source_hint = crate::shell::menu::shortcut_text(&app.config, "layout_source");
+    let split_hint = crate::shell::menu::shortcut_text(&app.config, "layout_split");
+    let layout_hint = crate::shell::menu::shortcut_text(&app.config, "layout_preview");
+    let open_hint = crate::shell::menu::shortcut_text(&app.config, "open_file");
+    let save_hint = crate::shell::menu::shortcut_text(&app.config, "save");
+    let save_as_hint = crate::shell::menu::shortcut_text(&app.config, "save_as");
     // 页宽四档:与设置 › 文档 › 正文宽度同一份配置。
     let mut width = app.config.body_width;
 
-    let chosen = menu_system::dropdown(ui, &trigger, align, |m| {
+    let chosen = menu_system::dropdown(ui, &mut app.menu, &trigger, align, |m| {
         // 四段宽度分段需要容纳中文标签与内边距；固定 216 与官方面板的自适应宽度观感一致。
         m.width(216.);
         // 文档页宽:标题行 + 分段选择,嵌在一级菜单里(不再有二级面板)。

@@ -411,7 +411,6 @@ fn table_cells_navigation_hard_break_and_context_menu() {
     ] {
         harness.get(Role::MenuItem, tr(key));
     }
-    harness.hover(Role::MenuItem, tr("richtext-table-col-right"));
     harness.click(Role::MenuItem, tr("richtext-table-col-right"));
     harness.settle();
     assert!(
@@ -430,7 +429,6 @@ fn table_cells_navigation_hard_break_and_context_menu() {
     let (x, y) = paragraph_screen_point(&harness, "alpha");
     harness.secondary_click_at((x, y));
     harness.settle();
-    harness.hover(Role::MenuItem, tr("richtext-table-align-center"));
     harness.click(Role::MenuItem, tr("richtext-table-align-center"));
     harness.settle();
     assert!(

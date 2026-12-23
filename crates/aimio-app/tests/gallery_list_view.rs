@@ -26,28 +26,9 @@ fn open_list(fixture: &common::Fixture) -> Harness<aimio_app::Offscreen> {
     );
     harness.click(Role::Button, common::label("workspace-gallery-display"));
     harness.settle();
-    pick_menu(&mut harness, common::label("workspace-gallery-view-list"));
+    harness.click(Role::MenuItem, common::label("workspace-gallery-view-list"));
     harness.settle();
     harness
-}
-
-fn pick_menu(harness: &mut Harness<aimio_app::Offscreen>, name: &str) {
-    let role = if harness.find(Role::MenuItem, name).is_some() {
-        Role::MenuItem
-    } else {
-        Role::MenuItemCheckBox
-    };
-    harness.hover(role, name);
-    harness.click(role, name);
-    harness.settle();
-    // 官方 checked 项是切换开关、点击后菜单保持打开；子菜单父项也要保持打开。
-    let submenu_parent = name == common::label("workspace-gallery-this-folder");
-    let still_open = harness.find(Role::MenuItem, name).is_some()
-        || harness.find(Role::MenuItemCheckBox, name).is_some();
-    if still_open && !submenu_parent {
-        harness.key(Key::Escape);
-        harness.settle();
-    }
 }
 
 fn row_names(harness: &Harness<impl cpui::App>) -> Vec<String> {
@@ -82,10 +63,10 @@ fn list_view_clicks_enter_folders_return_via_breadcrumb_and_open_documents() {
     harness.settle();
     harness.get(Role::ListItem, "inner");
     // 面包屑逐级返回：nested → sub → 根。
-    harness.click(Role::Link, "sub");
+    harness.click(Role::Label, "sub");
     harness.settle();
     harness.get(Role::ListItem, "one");
-    harness.click(Role::Link, &root_name);
+    harness.click(Role::Label, &root_name);
     harness.settle();
     harness.get(Role::ListItem, "a");
 
@@ -127,14 +108,17 @@ fn header_click_sorts_and_folders_first_applies_to_both_views() {
     // 菜单关掉「文件夹优先」：混合排序（升序标题）→ a, b, c, sub。
     harness.click(Role::Button, common::label("workspace-gallery-display"));
     harness.settle();
-    pick_menu(&mut harness, common::label("workspace-gallery-folders-first"));
+    harness.click(
+        Role::MenuItem,
+        common::label("workspace-gallery-folders-first"),
+    );
     harness.settle();
     assert_eq!(row_names(&harness), vec!["a", "b", "c", "sub"]);
 
     // 切回宫格：排序对宫格同样生效（卡片顺序与列表一致）。
     harness.click(Role::Button, common::label("workspace-gallery-display"));
     harness.settle();
-    pick_menu(&mut harness, common::label("workspace-gallery-view-grid"));
+    harness.click(Role::MenuItem, common::label("workspace-gallery-view-grid"));
     harness.settle();
     let mut cards: Vec<(f32, String)> = harness
         .all(Role::Button)
@@ -165,33 +149,36 @@ fn this_folder_only_override_is_scoped_and_follow_global_clears_it() {
     // 菜单「仅此文件夹」→ 子菜单选「标题」：建立当前目录覆盖。
     harness.click(Role::Button, common::label("workspace-gallery-display"));
     harness.settle();
-    pick_menu(&mut harness, common::label("workspace-gallery-this-folder"));
+    harness.click(
+        Role::MenuItem,
+        common::label("workspace-gallery-this-folder"),
+    );
     harness.settle();
-    // 子菜单项在主菜单之后声明：同名「标题」取最后一个（顶层勾选项为 CheckBox，子菜单为 MenuItem）。
+    // 子菜单项在主菜单之后声明：同名「标题」取最后一个。
     let title_items: Vec<_> = harness
         .all(Role::MenuItem)
         .into_iter()
         .filter(|item| item.name() == Some(common::label("workspace-gallery-sort-title")))
         .collect();
     assert!(
-        !title_items.is_empty(),
+        title_items.len() >= 2,
         "submenu must expose its field shortcuts"
     );
     let rect = title_items.last().unwrap().rect();
-    let center = (rect.x + rect.w / 2., rect.y + rect.h / 2.);
-    harness.move_to(center);
-    harness.settle();
-    harness.click_at(center);
+    harness.click_at((rect.x + rect.w / 2., rect.y + rect.h / 2.));
     harness.settle();
 
     // 覆盖生效后改方向「降序」+ 关「文件夹优先」：只改当前目录 → two, one, nested。
     harness.click(Role::Button, common::label("workspace-gallery-display"));
     harness.settle();
-    pick_menu(&mut harness, common::label("workspace-gallery-sort-desc"));
+    harness.click(Role::MenuItem, common::label("workspace-gallery-sort-desc"));
     harness.settle();
     harness.click(Role::Button, common::label("workspace-gallery-display"));
     harness.settle();
-    pick_menu(&mut harness, common::label("workspace-gallery-folders-first"));
+    harness.click(
+        Role::MenuItem,
+        common::label("workspace-gallery-folders-first"),
+    );
     harness.settle();
     assert_eq!(
         row_names(&harness),
@@ -206,7 +193,7 @@ fn this_folder_only_override_is_scoped_and_follow_global_clears_it() {
         .unwrap()
         .to_string_lossy()
         .into_owned();
-    harness.click(Role::Link, &root_name);
+    harness.click(Role::Label, &root_name);
     harness.settle();
     assert_eq!(
         row_names(&harness),
@@ -220,9 +207,15 @@ fn this_folder_only_override_is_scoped_and_follow_global_clears_it() {
     assert_eq!(row_names(&harness), vec!["two", "one", "nested"]);
     harness.click(Role::Button, common::label("workspace-gallery-display"));
     harness.settle();
-    pick_menu(&mut harness, common::label("workspace-gallery-this-folder"));
+    harness.click(
+        Role::MenuItem,
+        common::label("workspace-gallery-this-folder"),
+    );
     harness.settle();
-    pick_menu(&mut harness, common::label("workspace-gallery-follow-global"));
+    harness.click(
+        Role::MenuItem,
+        common::label("workspace-gallery-follow-global"),
+    );
     harness.settle();
     assert_eq!(
         row_names(&harness),
@@ -250,7 +243,7 @@ fn list_rows_stay_cached_and_recent_sort_refreshes_after_opening_a_document() {
     ] {
         harness.click(Role::Button, common::label("workspace-gallery-display"));
         harness.settle();
-        pick_menu(&mut harness, common::label(choice));
+        harness.click(Role::MenuItem, common::label(choice));
         harness.settle();
     }
     harness.key(Key::Escape);
@@ -311,7 +304,7 @@ fn scrolling_down_and_returning_via_breadcrumb_reopens_parent_from_top() {
     assert!(scrolled > 100., "fixture must scroll, got {scrolled}");
 
     // 面包屑点根段返回（栈深 >1 时根段才可点）：从顶部打开，不带上一个目录的滚动位置。
-    harness.click(Role::Link, &root_name);
+    harness.click(Role::Label, &root_name);
     harness.settle();
     assert_eq!(
         harness.app.gallery_scroll(),

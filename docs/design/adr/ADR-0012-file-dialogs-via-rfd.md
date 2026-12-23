@@ -1,8 +1,6 @@
 # ADR-0012：系统文件对话框改由应用层 `rfd` 提供
 
-> **已被 ADR-0022 取代（2026-12-23）：文件对话框回到 cpui 官方 `FileDialog`，删除 `rfd`。**
-
-- 状态：已被 ADR-0022 取代
+- 状态：生效
 - 日期：2026-12-18
 - 关联：[Q-161 方案 §4](../plans/q-161-cpui-official-alignment.md) ·
   [research/22 §3.2](../research/22-cpui-official-alignment.md) · [ADR-0007](ADR-0007-cpui-dependency-for-remote.md) ·

@@ -10,10 +10,6 @@ common-unsaved-title = Save changes?
 common-unsaved-description = { $name } has unsaved changes.
 common-unsaved-discard = Don't save
 common-unsaved-cancel = Cancel
-common-window-minimize = Minimize
-common-window-maximize = Maximize
-common-window-restore = Restore
-common-window-close = Close
 
 ## Trash
 

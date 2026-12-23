@@ -10,7 +10,7 @@ pub(crate) struct Choice<T> {
     pub(crate) value: T,
     pub(crate) label: String,
     pub(crate) icon: IconName,
-    pub(crate) shortcut: Option<cpui::Shortcut>,
+    pub(crate) shortcut: Option<String>,
     pub(crate) disabled: bool,
 }
 
@@ -107,7 +107,8 @@ pub(crate) fn convert_choices(app: &App) -> Vec<Choice<BlockTarget>> {
                 value: target,
                 label,
                 icon,
-                shortcut: shortcut_id.and_then(|id| crate::shell::shortcuts::hint(&app.config, id)),
+                shortcut: shortcut_id
+                    .and_then(|id| crate::shell::menu::shortcut_text(&app.config, id)),
                 disabled: !editor.is_some_and(|editor| {
                     can_convert_target(&editor.doc, &editor.selection, target)
                 }),

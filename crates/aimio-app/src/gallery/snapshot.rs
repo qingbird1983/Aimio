@@ -324,7 +324,8 @@ impl cpui::App for SnapshotApp {
                                 );
                             } else {
                                 SNAPSHOT_THUMBS.with(|slot| {
-                                    // 转场快照只画静态外观，不接菜单。
+                                    // 转场快照只画静态外观，不接菜单；用临时菜单状态满足卡片签名。
+                                    let mut menus = crate::ui::menu_system::MenuSystem::default();
                                     let thumbs = slot.borrow().clone();
                                     if let Some(thumbs) = thumbs {
                                         let mut store = thumbs.borrow_mut();
@@ -341,6 +342,7 @@ impl cpui::App for SnapshotApp {
                                             state.scroll_off,
                                             Some(state.main_h),
                                             Some(&mut layer),
+                                            &mut menus,
                                         );
                                     } else {
                                         crate::gallery::render_grid(
@@ -350,6 +352,7 @@ impl cpui::App for SnapshotApp {
                                             state.scroll_off,
                                             Some(state.main_h),
                                             None,
+                                            &mut menus,
                                         );
                                     }
                                 });

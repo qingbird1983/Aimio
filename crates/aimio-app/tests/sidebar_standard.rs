@@ -13,8 +13,8 @@ fn pixel(snapshot: &cpui_render::Snapshot, width: f32, x: f32, y: f32) -> u32 {
 
 /// 在 `y` 这一行上找非底色的水平范围（x0, x1，右开）。
 fn horizontal_span(snapshot: &cpui_render::Snapshot, width: f32, y: f32, bg: u32) -> (f32, f32) {
-    // 扫到 274 为止：275 起是官方 resizable 的 5px 把手（含 1px 发丝线），不参与高亮范围。
-    let xs: Vec<f32> = (0..275)
+    // 扫到 278 为止：279 起是侧栏右缘发丝线 / 主区，不参与高亮范围。
+    let xs: Vec<f32> = (0..279)
         .map(|x| x as f32)
         .filter(|&x| pixel(snapshot, width, x, y) != bg)
         .collect();
@@ -79,7 +79,7 @@ fn sidebar_rows_footer_and_back_follow_settings_nav_standard() {
 
         // 链接盒是高亮整行：左缘 14；主侧栏内容宽 279、设置页 rail 宽 280。
         assert_eq!(footer.x, 14., "dark={dark}: footer row left");
-        assert_eq!(footer.w, 247., "dark={dark}: footer row width");
+        assert_eq!(footer.w, 251., "dark={dark}: footer row width");
         assert_eq!(back.x, 14., "dark={dark}: back row left");
         assert_eq!(back.w, 252., "dark={dark}: back row width");
 
@@ -126,7 +126,7 @@ fn sidebar_rows_footer_and_back_follow_settings_nav_standard() {
         let current_v = vertical_span(settings_snapshot, width, 41., current_y, current_bg);
         assert_eq!(
             current_v.1 - current_v.0,
-            30.,
+            28.,
             "dark={dark}: nav highlight height"
         );
 
@@ -145,7 +145,7 @@ fn sidebar_rows_footer_and_back_follow_settings_nav_standard() {
         let footer_v = vertical_span(rail_snapshot, width, 41., footer_y, footer_bg);
         assert_eq!(
             footer_v.1 - footer_v.0,
-            30.,
+            28.,
             "dark={dark}: footer highlight height"
         );
         let footer_fill = pixel(rail_snapshot, width, footer.x + 4., footer_y);
@@ -174,7 +174,7 @@ fn sidebar_rows_footer_and_back_follow_settings_nav_standard() {
         let other_v = vertical_span(snapshot, width, 41., other_y, other_bg);
         assert_eq!(
             other_v.1 - other_v.0,
-            30.,
+            28.,
             "dark={dark}: nav hover highlight height"
         );
 
@@ -197,7 +197,7 @@ fn sidebar_rows_footer_and_back_follow_settings_nav_standard() {
         let back_v = vertical_span(snapshot, width, 41., back_y, back_bg);
         assert_eq!(
             back_v.1 - back_v.0,
-            30.,
+            28.,
             "dark={dark}: back highlight height"
         );
     }

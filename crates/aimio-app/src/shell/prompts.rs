@@ -138,15 +138,24 @@ fn render_prompt(app: &mut App, ui: &mut Ui<'_>, prompt: Prompt) -> Option<Promp
                 description
                     .push_str(&t!("workspace-delete-unsaved-warning", name = &name).to_string());
             }
-            let confirmed = ui
-                .alert_dialog(KEY, t!("workspace-delete"))
-                .description(description)
-                .cancel(cancel_label)
-                .confirm(t!("workspace-delete-confirm"))
-                .danger()
-                .confirmed();
+            let (mut confirmed, mut cancel) = (false, false);
+            ui.dialog(KEY).title(t!("workspace-delete")).children(|ui| {
+                ui.text(description).muted();
+                ui.row().justify_end().gap(8).children(|ui| {
+                    if ui.button(cancel_label).ghost().clicked() {
+                        cancel = true;
+                    }
+                    if ui.button(t!("workspace-delete-confirm")).danger().clicked() {
+                        confirmed = true;
+                    }
+                });
+            });
             if confirmed {
+                ui.close_dialog(KEY);
                 app.perform_delete(path);
+                None
+            } else if cancel {
+                ui.close_dialog(KEY);
                 None
             } else {
                 Some(Prompt::Delete { path })
@@ -156,8 +165,8 @@ fn render_prompt(app: &mut App, ui: &mut Ui<'_>, prompt: Prompt) -> Option<Promp
 }
 
 /// 系统文件对话框结果收割:打开文件 / 添加文件夹 / 另存为 / 导出到(「更多」菜单里触发)。
-pub(crate) fn collect_results(app: &mut App, ui: &Ui<'_>) {
-    let Some((action, picked)) = app.dialogs.take(ui) else {
+pub(crate) fn collect_results(app: &mut App) {
+    let Some((action, picked)) = app.dialogs.take() else {
         return;
     };
     let Some(path) = picked else {

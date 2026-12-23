@@ -63,8 +63,6 @@ plinth：询问 520、默认 `DIALOG_W` 460 等），并统一按窗口裁剪。
   `set_parent` 并等待结果回传事件。
 - 结论：cpui 内置文件对话框不是唯一道路；我们应改为应用层 `rfd`（可直接对齐 plinth 的 Apache-2.0 做法，
   Winc 的窗口/COM 经验只学习思路不抄代码），删掉 cpui 的 `folder → IFileDialog` 补丁。
-- **2026-12-23 修订（ADR-0022，取代 ADR-0012）**：R1~R6 严格对齐 cpui 官方默认实现，所有者确认接受
-  官方传统对话框观感；文件对话框回到 `ui.show_file_dialog` + `file_dialog_outcome`，删除 `rfd`。上述结论作废。
 
 ## 4. 本地补丁归因（按“先查官方”重排）
 

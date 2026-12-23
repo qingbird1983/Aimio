@@ -20,63 +20,39 @@ pub(crate) const BAR_HEIGHT: f32 = 48.;
 /// 侧栏拖宽落盘防抖(350ms 无变化即写配置;原版 rail 口径)。
 const SIDEBAR_SAVE_DEBOUNCE: f64 = 0.35;
 
-/// 根界面:官方 `ui.resizable` 分栏(侧栏 + 主区);设置页满窗覆盖(Q-189):
-/// 脱离侧栏占位,进入/返回由页面转场呈现。
+/// 根界面:侧栏 = 流内占位 + 左侧浮层面板 + 边界外侧拖拽把手;
+/// 设置页满窗覆盖(Q-189):脱离侧栏占位,进入/返回由页面转场呈现。
 pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let (width, height) = ui.window_size();
+    // 主侧栏 Presence 只随用户开关/窄窗收放,不再随 Settings 翻 false(Q-189:
+    // 返回后侧栏在原位,不播旧占位滑入;Settings 期间不渲染占位/面板但保持状态)。
     let sidebar = app.sidebar_visible(width);
+    // 统一开关动效:出现/消失状态机给进度(关闭途中仍渲染到 0;reduce_motion 直接到终态)。
+    let presence = crate::ui::motion::presence(ui, "sidebar", sidebar, app.config.reduce_motion);
+    let panel_progress = presence.share;
+    let showing = sidebar || panel_progress > 0.001;
     let settings_open = app.main_view == MainView::Settings;
-    let visible = sidebar && !settings_open;
     let settings_opacity = if settings_open {
         crate::gallery::transition::live_content_opacity(app, ui.elapsed())
     } else {
         1.
     };
     ui.column().w_fill().h_fill().children(|ui| {
-        // 官方 resizable 的把手另占 5px；应用层 `sidebar_width` 含把手，主区左缘与各处几何一致。
-        const HANDLE: f32 = 5.0;
-        let mut size = if visible {
-            app.sidebar_width - HANDLE
-        } else {
-            0.0
-        };
-        let (min, max, min_rest) = if visible {
-            (
-                crate::workspace::sidebar::SIDEBAR_WIDTH_MIN - HANDLE,
-                crate::workspace::sidebar::SIDEBAR_WIDTH_MAX - HANDLE,
-                crate::app::SIDEBAR_MIN_MAIN,
-            )
-        } else {
-            (0.0, 0.0, 0.0)
-        };
-        ui.resizable(&mut size)
-            .min(min)
-            .max(max)
-            .min_rest(min_rest)
-            .first(|ui| {
-                if visible {
-                    let background = ui.theme().background;
-                    ui.column().w_fill().h_fill().bg(background).children(|ui| {
-                        crate::workspace::sidebar::render(app, ui);
-                    });
-                }
-            })
-            .second(|ui| main_column(app, ui));
-        if visible && (size + HANDLE - app.sidebar_width).abs() > 0.01 {
-            app.sidebar_width = crate::workspace::sidebar::clamp_width(size + HANDLE);
-            app.sidebar_width_changed_at = Some(ui.elapsed().as_secs_f64());
-        }
-        // 拖宽落盘防抖(350ms 无变化即写配置)。
-        if let Some(changed_at) = app.sidebar_width_changed_at
-            && ui.elapsed().as_secs_f64() - changed_at > SIDEBAR_SAVE_DEBOUNCE
-        {
-            app.sidebar_width_changed_at = None;
-            let width = crate::workspace::sidebar::clamp_width(app.sidebar_width);
-            if (app.config.sidebar_width as f32) != width {
-                app.config.sidebar_width = width as u32;
-                crate::settings::config_store::save_config(app);
-            }
-        }
+        // 主区(占位让位,宽度随开合动画伸缩)。
+        // 占位容器始终声明(隐藏时宽 0):收起动画结束若移除它,主区容器隐式 id 会前移,
+        // 阅读滚动等局部状态整棵子树重置(页面跳回顶部)。
+        ui.row().w_fill().h_fill().children(|ui| {
+            let placeholder = if showing && !settings_open {
+                app.sidebar_width * panel_progress
+            } else {
+                0.0
+            };
+            ui.column().w(placeholder).h_fill().children(|_| {});
+            ui.column()
+                .w_fill()
+                .h_fill()
+                .children(|ui| main_column(app, ui));
+        });
         // 设置页满窗覆盖层(Q-189):位置独立于侧栏占位;进入转场旧画面位图由 render_over 叠在上方。
         ui.column()
             .absolute()
@@ -107,13 +83,75 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
             .w(width)
             .h(height)
             .children(|ui| crate::gallery::transition::render_over(app, ui));
+        // 浮层面板包在始终声明的绝对容器里，避免收起后条件子节点消失导致后续
+        // 兄弟容器（左上动作等）隐式 id 前移、局部状态重置。
+        ui.column()
+            .absolute()
+            .left(0.)
+            .top(0.)
+            .bottom(0.)
+            .w(width)
+            .children(|ui| {
+                if showing && !settings_open {
+                    // 浮层面板:底色 + 右缘 1px 线;收起时整体滑出到窗口左缘之外。
+                    let panel_width = app.sidebar_width;
+                    let offset = -panel_width * (1. - panel_progress);
+                    let panel_background = ui.theme().muted;
+                    let border = ui.theme().border;
+                    ui.row()
+                        .absolute()
+                        .left(offset)
+                        .top(0.)
+                        .bottom(0.)
+                        .w(panel_width)
+                        .children(|ui| {
+                            ui.column()
+                                .w_fill()
+                                .h_fill()
+                                .bg(panel_background)
+                                .children(|ui| crate::workspace::sidebar::render(app, ui));
+                            ui.column().w(1.).h_fill().bg(border).children(|_| {});
+                        });
+                    // 与 cpui 分栏把手同一套(ui/resizable.rs):5px 热区 = 1px 发丝线 + 两侧各 2px;
+                    // 悬停或拖动时线渐变到 accent,指针离开即退出,拖动全程保持。
+                    let grab = ui
+                        .column()
+                        .absolute()
+                        .left(offset + panel_width - 3.)
+                        .top(0.)
+                        .bottom(0.)
+                        .w(SPLIT_GRAB)
+                        .children_with_response(|_| {})
+                        .1;
+                    // 悬停走 hover_shown/hover_commit(Q-168 口径;审计 27·15):
+                    // grab 是普通 column 的 response,hot 变化不会自动补帧——
+                    // 绘制读上一帧提交的悬停态,本帧读到的值在帧尾提交并请求补帧。
+                    let active_shown = crate::ui::components::hover_shown(ui, "sidebar-grab-hover");
+                    let glow = crate::ui::motion::hover(ui, "sidebar-grab", active_shown);
+                    let theme = ui.theme();
+                    ui.column()
+                        .absolute()
+                        .left(offset + panel_width - 1.)
+                        .top(0.)
+                        .bottom(0.)
+                        .w(1.)
+                        .bg(theme.border.mix(theme.accent, glow))
+                        .children(|_| {});
+                    let active_now = grab.hovered() || grab.pressed();
+                    crate::ui::components::hover_commit(ui, "sidebar-grab-hover", active_now);
+                    if active_now {
+                        ui.set_cursor(cpui::CursorIcon::ResizeHorizontal);
+                    }
+                    sidebar_drag(app, ui, &grab);
+                }
+            });
         // 左上固定动作:覆盖在侧栏 / 主区之上,位置不随开合移动(放在最后保证最上层)。
         left_actions(app, ui);
     });
     // 快速打开弹层（Phase-17）：根层最上层遮罩+浮层，盖过侧栏/设置页/转场位图。
     crate::shell::quick_open::render(app, ui);
     // 系统文件对话框结果每帧在根层收割：不再依赖「更多」菜单是否渲染（空态/窄窗也生效）。
-    crate::shell::prompts::collect_results(app, ui);
+    crate::shell::prompts::collect_results(app);
     crate::workspace::document::render_unsaved(app, ui);
     crate::shell::prompts::render(app, ui);
     crate::workspace::document::render_translate_prompts(app, ui);
@@ -158,6 +196,42 @@ fn main_column(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 ActiveSurface::Settings => {}
             });
     });
+}
+
+/// 侧栏分隔抓取区:与 cpui 分栏把手同宽(1px 线 + 两侧各 2px)。
+const SPLIT_GRAB: f32 = 5.;
+
+/// 侧栏拖宽:按下抓取区后以指针 x 定宽,释放后 350ms 落盘。
+fn sidebar_drag(app: &mut App, ui: &mut cpui::Ui<'_>, response: &cpui::Response) {
+    let input = ui.input();
+    // `pressed()` 跟随按压起点(active),指针移出把手后拖动仍继续。
+    if response.pressed() {
+        app.sidebar_dragging = true;
+    }
+    if !input.down {
+        app.sidebar_dragging = false;
+    }
+    if app.sidebar_dragging
+        && let Some((x, _)) = ui.pointer()
+    {
+        // 把手左缘在 `width - 1`,指针落在 x 上对应宽 x + 1。
+        let width = crate::workspace::sidebar::clamp_width(x + 1.);
+        if width != app.sidebar_width {
+            app.sidebar_width = width;
+            app.sidebar_width_changed_at = Some(ui.elapsed().as_secs_f64());
+        }
+    }
+    if !app.sidebar_dragging
+        && let Some(changed_at) = app.sidebar_width_changed_at
+        && ui.elapsed().as_secs_f64() - changed_at > SIDEBAR_SAVE_DEBOUNCE
+    {
+        app.sidebar_width_changed_at = None;
+        let width = crate::workspace::sidebar::clamp_width(app.sidebar_width);
+        if (app.config.sidebar_width as f32) != width {
+            app.config.sidebar_width = width as u32;
+            crate::settings::config_store::save_config(app);
+        }
+    }
 }
 
 /// 窗口左上固定动作(覆盖侧栏,不随开合移动):只留侧栏开关。
@@ -271,7 +345,7 @@ fn gallery_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let items =
         crate::shell::menu::menu_items(&target, &state, crate::shell::menu::MenuOrigin::TitleBar);
     let config = &app.config;
-    let chosen = crate::ui::menu_system::dropdown(ui, &trigger, align, |m| {
+    let chosen = crate::ui::menu_system::dropdown(ui, &mut app.menu, &trigger, align, |m| {
         crate::shell::menu::fill_entries(m, &items, config);
     });
     if let Some(action) = chosen {
@@ -334,32 +408,58 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>, max_width: f32) {
         app.trail_cache = Some((path.clone(), app.workspaces.clone(), trail.clone()));
         trail
     };
+    let theme = ui.theme();
+    let (ink, muted) = (theme.foreground, theme.muted_foreground);
+    let chevron = theme.border_strong;
     let last = trail.len().saturating_sub(1);
     let mut open_dir: Option<PathBuf> = None;
-    let mut pressed_dir = false;
-    ui.row().max_w(max_width).children(|ui| {
-        ui.breadcrumb().children(|path| {
+    ui.row()
+        .max_w(max_width)
+        .gap(6.)
+        .items_center()
+        .text_size(size)
+        .children(|ui| {
             for (index, (label, dir)) in trail.iter().enumerate() {
+                if index > 0 {
+                    crate::ui::icons::icon(
+                        ui,
+                        IconName::ChevronRight,
+                        crate::ui::tokens::ICON_SM,
+                        chevron,
+                    );
+                }
                 if index == last {
-                    path.current(label.clone());
+                    // 当前文件名:加深但不高亮、不加粗。
+                    ui.text(label.clone()).text_color(ink).truncate();
                 } else if let Some(dir) = dir {
-                    let response = path.item(label.clone()).response();
+                    // 中间目录段:可点进宫格;默认浅灰,悬停加深,无背景。
+                    let key = ("crumb", dir.clone());
+                    let hovered = crate::ui::components::hover_shown(ui, &key);
+                    let color = if hovered { ink } else { muted };
+                    let response = ui
+                        .row()
+                        .children_with_response(|ui| {
+                            ui.text(label.clone()).text_color(color).truncate();
+                        })
+                        .1;
+                    crate::ui::components::hover_commit(ui, &key, response.hovered());
                     // 面包屑回退:按住登记 Exit 意图(旧文档不可快照→新宫格单向下场)。
                     if response.pressed() {
-                        pressed_dir = true;
+                        crate::gallery::snapshot::press_nav(
+                            app,
+                            ui,
+                            crate::gallery::transition::Dir::Exit,
+                            true,
+                        );
                     }
                     if response.clicked() {
                         open_dir = Some(dir.clone());
                     }
                 } else {
-                    path.item(label.clone()).disabled(true).response();
+                    ui.text(label.clone()).text_color(muted).truncate();
                 }
             }
         });
-    });
-    if pressed_dir {
-        crate::gallery::snapshot::press_nav(app, ui, crate::gallery::transition::Dir::Exit, true);
-    }
     if let Some(dir) = open_dir {
         crate::gallery::open(app, dir);
     }
@@ -385,50 +485,23 @@ fn lock_button(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
 }
 
-/// 窗口控制：官方 ghost 图标按钮（最小化 / 最大化还原 / 关闭）；关闭仍走 close_requested 拦截。
+/// 窗口控制:最小化 / 最大化还原 / 关闭。44×48 满高按钮(原版),悬停铺满,
+/// 关闭悬停用危险色;关闭仍走 close_requested 拦截。
 pub(crate) fn window_controls(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let maximized = ui.window_maximized();
     ui.row().items_center().gap(0.).children(|ui| {
-        if ui
-            .button("")
-            .icon(IconName::Minus)
-            .icon_only()
-            .ghost()
-            .w(44.)
-            .tooltip(t!("common-window-minimize"))
-            .aria_label(t!("common-window-minimize"))
-            .clicked()
-        {
+        if control_button(ui, "win-min", IconName::Minus, false) {
             ui.minimize_window();
         }
-        let (icon, label) = if maximized {
-            (IconName::Shrink, t!("common-window-restore"))
+        let icon = if maximized {
+            IconName::Shrink
         } else {
-            (IconName::WindowMaximize, t!("common-window-maximize"))
+            IconName::WindowMaximize
         };
-        if ui
-            .button("")
-            .icon(icon)
-            .icon_only()
-            .ghost()
-            .w(44.)
-            .maximize_button()
-            .tooltip(label)
-            .aria_label(label)
-            .clicked()
-        {
+        if control_button(ui, "win-max", icon, false) {
             ui.set_window_maximized(!maximized);
         }
-        if ui
-            .button("")
-            .icon(IconName::Close)
-            .icon_only()
-            .ghost()
-            .w(44.)
-            .tooltip(t!("common-window-close"))
-            .aria_label(t!("common-window-close"))
-            .clicked()
-        {
+        if control_button(ui, "win-close", IconName::Close, true) {
             crate::files::save::handle_close_request(app);
             // 拦下时挂起三选确认;放行时真正关窗。
             if !app.dirty && app.unsaved.is_none() {
@@ -436,4 +509,39 @@ pub(crate) fn window_controls(app: &mut App, ui: &mut cpui::Ui<'_>) {
             }
         }
     });
+}
+
+/// 一个窗口控制按钮:44 宽、48 高(占满顶栏)、图标 14 居中;悬停背景铺满。
+fn control_button(ui: &mut cpui::Ui<'_>, key: &'static str, icon: IconName, danger: bool) -> bool {
+    const BUTTON_W: f32 = 44.;
+    const ICON: f32 = 14.;
+    let theme = ui.theme();
+    let hovered = crate::ui::components::hover_shown(ui, ("win-control", key));
+    let background = if hovered {
+        if danger {
+            theme.danger
+        } else {
+            theme.secondary
+        }
+    } else {
+        theme.surface
+    };
+    let color = if hovered && danger {
+        theme.danger_foreground
+    } else {
+        theme.foreground
+    };
+    let response = ui
+        .row()
+        .w(BUTTON_W)
+        .h(BAR_HEIGHT)
+        .items_center()
+        .justify_center()
+        .bg(background)
+        .children_with_response(|ui| {
+            crate::ui::icons::icon(ui, icon, ICON, color);
+        })
+        .1;
+    crate::ui::components::hover_commit(ui, ("win-control", key), response.hovered());
+    response.clicked()
 }

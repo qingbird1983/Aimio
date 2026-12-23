@@ -11,11 +11,6 @@ use cpui_test::{Harness, Role, Setup};
 /// 转场快照走进程级 static，多个 harness 不能并行跑转场测试。
 static TRANSITION_LOCK: Mutex<()> = Mutex::new(());
 
-/// 官方窗口控制按钮（最小化 / 最大化·还原 / 关闭）按 aria 名过滤，不参与顶栏工具按钮统计。
-fn is_window_control(name: Option<&str>) -> bool {
-    matches!(name, Some("最小化" | "最大化" | "还原" | "关闭"))
-}
-
 /// 临时工作区:workspace/a.md、c.md、d.md、sub/b.md。
 ///
 /// 每个测试用独立目录(并发跑时同进程共享 pid,不能只靠 pid 区分)。
@@ -281,17 +276,17 @@ fn file_prompts_close_on_cancel_and_scrim() {
         "choosing a folder in the move prompt must move the file"
     );
 
-    // 删除：官方 alert_dialog 外部点击不关闭，取消按钮关闭；目录未被动。
+    // 删除:点遮罩关闭,目录未被动。
     harness.secondary_click(Role::TreeItem, "sub");
     harness.settle();
     harness.click(Role::MenuItem, "删除");
     harness.settle();
     harness.get(Role::Button, "移入回收站");
-    harness.click(Role::Button, "取消");
+    harness.click_at((10., 400.));
     harness.settle();
     assert!(
         harness.find(Role::Button, "移入回收站").is_none(),
-        "cancel must close the delete prompt"
+        "a click on the scrim must close the delete prompt"
     );
     harness.get(Role::TreeItem, "sub");
 
@@ -357,11 +352,11 @@ fn dragging_the_sidebar_edge_resizes_the_rail() {
             .rect()
             .x
     };
-    let before = crumb_x(harness.all(Role::Link));
-    // 抓住官方 resizable 把手(第一 pane 右侧 5px)向右拖 100px。
-    harness.drag_at((278., 400.), (378., 400.));
+    let before = crumb_x(harness.all(Role::Label));
+    // 抓取区压侧栏右缘 1px、外探 8px:在 281 按下,右拖 100px。
+    harness.drag_at((281., 400.), (381., 400.));
     harness.settle();
-    let after = crumb_x(harness.all(Role::Link));
+    let after = crumb_x(harness.all(Role::Label));
     assert!(
         after - before >= 90.,
         "rail drag should widen the sidebar: {before} -> {after}"
@@ -387,46 +382,30 @@ fn the_sidebar_grab_indicator_follows_hover_and_drag() {
         let (r, _, b) = rgb;
         r < 120 && b > 150
     };
-    let splitter = |harness: &Harness<aimio_app::Offscreen>| {
-        harness
-            .all(Role::Splitter)
-            .into_iter()
-            .map(|element| element.rect())
-            .min_by(|a, b| a.x.total_cmp(&b.x))
-            .expect("sidebar splitter")
-            .x
-            + 2.
-    };
-    let x = splitter(&harness);
 
-    // 悬停官方 resizable 把手(5px 热区,1px 线在左侧 2px 内):亮。
-    harness.move_to((x, 400.));
-    harness.advance(std::time::Duration::from_millis(200));
+    // 悬停边界(线在 279):亮。
+    harness.move_to((279., 400.));
     harness.settle();
-    let rgb = pixel_at(harness.snapshot(), 1300., x, 400.);
+    let rgb = pixel_at(harness.snapshot(), 1300., 279., 400.);
     assert!(lit(rgb), "hover should light the line: {rgb:?}");
 
-    // 按住拖动,指针已离开线:仍亮。
-    harness.press_at((x, 400.));
-    harness.move_to((x + 100., 400.));
-    harness.advance(std::time::Duration::from_millis(200));
+    // 按住拖动,指针已离开线(线跟到 379):仍亮。
+    harness.press_at((279., 400.));
+    harness.move_to((379., 400.));
     harness.settle();
-    let x = splitter(&harness);
-    let rgb = pixel_at(harness.snapshot(), 1300., x, 400.);
+    let rgb = pixel_at(harness.snapshot(), 1300., 379., 400.);
     assert!(lit(rgb), "dragging should keep the line lit: {rgb:?}");
 
     // 释放后指针仍停在线上:亮。
-    harness.release_at((x, 400.));
-    harness.advance(std::time::Duration::from_millis(200));
+    harness.release_at((379., 400.));
     harness.settle();
-    let rgb = pixel_at(harness.snapshot(), 1300., x, 400.);
+    let rgb = pixel_at(harness.snapshot(), 1300., 379., 400.);
     assert!(lit(rgb), "released over the line stays lit: {rgb:?}");
 
     // 移走:退出高亮。
     harness.move_to((600., 400.));
-    harness.advance(std::time::Duration::from_millis(200));
     harness.settle();
-    let rgb = pixel_at(harness.snapshot(), 1300., x, 400.);
+    let rgb = pixel_at(harness.snapshot(), 1300., 379., 400.);
     assert!(!lit(rgb), "moving away should dim the line: {rgb:?}");
 
     let _ = fs::remove_dir_all(&root);
@@ -454,18 +433,15 @@ fn the_settings_row_in_the_rail_lights_up() {
     );
     harness.settle();
     let row = harness.get(Role::Link, "设置").rect();
-    // 官方 sidebar_item 悬停底色取行内右侧空白（避开文字与圆角）。
-    let at = (row.x + row.w - 16., row.y + row.h / 2.);
+    // 链接盒是整行高亮；取左侧 8px 内边距内、图标外的点作底色。
+    let at = (row.x + 4., row.y + row.h / 2.);
     let before = pixel_at(harness.snapshot(), 1300., at.0, at.1);
     harness.move_to(at);
-    harness.advance(std::time::Duration::from_millis(200));
     harness.settle();
     let after = pixel_at(harness.snapshot(), 1300., at.0, at.1);
-    // 官方 sidebar_item 悬停底色是 theme.muted.alpha(0.5)，在 muted 侧栏上浅色主题不变亮；
-    // 这里只锁定悬停不会让行内底色变亮（视觉偏差按官方默认接受）。
     assert!(
-        after.0 <= before.0,
-        "settings row hover must not lighten: {before:?} -> {after:?}"
+        after.0 < before.0.saturating_sub(3),
+        "settings row should darken on hover: {before:?} -> {after:?}"
     );
     let _ = fs::remove_dir_all(&root);
 }
@@ -541,18 +517,17 @@ fn full_width_keeps_the_body_inside_the_document_area() {
         "full width body ends at {}",
         body.x + body.w
     );
-    // 顶栏最右的工具按钮(更多)必须留在窗口控制区左边。
-    let window_left = harness.get(Role::Button, "最小化").rect().x;
+    // 顶栏最右的工具按钮(更多)必须留在窗口控制区(132)左边。
     let more = harness
         .all(Role::Button)
         .into_iter()
-        .filter(|element| element.rect().y < 48. && !is_window_control(element.name()))
+        .filter(|element| element.rect().y < 48.)
         .map(|element| element.rect())
         .max_by(|a, b| a.x.total_cmp(&b.x))
         .expect("title bar button");
     assert!(
-        more.x + more.w <= window_left,
-        "title bar buttons pushed into the window controls: {more:?} vs {window_left}"
+        more.x + more.w <= 1200. - 132.,
+        "title bar buttons pushed into the window controls: {more:?}"
     );
     let _ = fs::remove_dir_all(&root);
 }
@@ -673,8 +648,8 @@ fn more_menu_has_document_width_views_and_document_actions() {
         aimio_app::offscreen("document", Some(file), Some(root.clone()), false),
     );
     harness.settle();
-    // 顶栏「更多」按钮按 aria 名点击（官方图标按钮）。
-    harness.click(Role::Button, "更多");
+    // 顶栏「更多」是图标按钮(没有可见文字),按位置点开。
+    harness.click_at((1139., 23.));
     harness.settle();
     for label in ["打开文件…", "保存", "另存为…", "导出译文", "导出到…"] {
         harness.get(Role::MenuItem, label);
@@ -731,14 +706,8 @@ fn empty_document_page_keeps_only_the_window_controls() {
         harness.find(Role::MenuItem, "页面设置").is_none(),
         "empty document page should not open the more menu"
     );
-    // 最小化按钮仍在（官方 ghost 图标按钮，中心是深色横线）。
-    let min = harness.get(Role::Button, "最小化").rect();
-    let (r, g, b) = pixel_at(
-        harness.snapshot(),
-        1300.,
-        min.x + min.w / 2.,
-        min.y + min.h / 2.,
-    );
+    // 最小化仍是一道深色横线(窗控中心 x=1190)。
+    let (r, g, b) = pixel_at(harness.snapshot(), 1300., 1190., 23.);
     assert!(
         r < 170 && g < 170 && b < 170,
         "window controls should stay on the empty page: {r},{g},{b}"
@@ -1282,9 +1251,9 @@ fn gallery_layout_follows_resize_and_sidebar_drag_within_one_frame() {
 
     harness.resize(1440, 900);
     harness.frame();
-    // 拖动官方 resizable 把手到宽 382：下一帧渲染即按新可用宽 4 列卡宽 234 排布。
-    harness.press_at((278., 400.));
-    harness.move_to((380., 400.));
+    // 拖动侧栏右缘到宽 382（指针 381 + 1）：下一帧渲染即按新可用宽 4 列卡宽 234 排布。
+    harness.press_at((281., 400.));
+    harness.move_to((381., 400.));
     harness.frame();
     let dragged = harness.get(Role::Button, "a").rect().w;
     assert!(
@@ -1747,7 +1716,7 @@ fn document_breadcrumb_back_plays_incoming_transition_and_settles() {
     );
     harness.settle();
     let crumb = harness
-        .all(Role::Link)
+        .all(Role::Label)
         .into_iter()
         .filter(|element| element.name() == Some(root_name.as_str()) && element.rect().y < 48.)
         .min_by(|a, b| a.rect().x.total_cmp(&b.rect().x))
@@ -1865,7 +1834,7 @@ fn gallery_breadcrumb_back_plays_exit_transition() {
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .expect("workspace root name");
-    let crumb = harness.get(Role::Link, &root_name).rect();
+    let crumb = harness.get(Role::Label, &root_name).rect();
     let center = (crumb.x + crumb.w / 2., crumb.y + crumb.h / 2.);
     harness.press_at(center);
     harness.frame();
@@ -1946,13 +1915,7 @@ fn home_page_shows_recent_and_opens_document_back_in_library() {
         harness.find(Role::Button, "a.md").is_none(),
         "recent entry should disappear after leaving home"
     );
-    assert!(
-        harness
-            .all(Role::Label)
-            .iter()
-            .any(|element| element.name() == Some("a.md") && element.rect().x > 290.),
-        "opening the recent entry shows the document in the main pane"
-    );
+    harness.get(Role::Label, "a.md");
 
     let _ = fs::remove_dir_all(&root);
 }
@@ -2067,7 +2030,7 @@ fn library_startup_opens_roots_view_with_collapsed_tree() {
     let top_buttons = harness
         .all(Role::Button)
         .into_iter()
-        .filter(|button| button.rect().y < 48. && !is_window_control(button.name()))
+        .filter(|button| button.rect().y < 48.)
         .count();
     assert_eq!(
         top_buttons, 2,
@@ -2085,12 +2048,12 @@ fn settings_startup_select_lists_home_and_library() {
     );
     harness.settle();
 
-    // 触发框是官方 button（带当前值文字）；展开下拉后能看到「主页」「资料库」两项。
-    let trigger = harness.get(Role::Button, "主页").rect();
+    // 触发框显示当前值「主页」；展开下拉后能看到「主页」「资料库」两项。
+    let trigger = harness.get(Role::Label, "主页").rect();
     harness.click_at((trigger.x + 12., trigger.y + trigger.h / 2.));
     harness.settle();
     let option = harness
-        .all(Role::MenuItem)
+        .all(Role::Label)
         .into_iter()
         .filter(|element| {
             element.name() == Some("资料库") && element.rect().y > trigger.y + trigger.h
@@ -2100,13 +2063,10 @@ fn settings_startup_select_lists_home_and_library() {
         .expect("library option in the startup dropdown");
 
     // 选「资料库」后下拉关闭，触发框改显示「资料库」。
-    let option_at = (option.x + 12., option.y + option.h / 2.);
-    harness.move_to(option_at);
-    harness.settle();
-    harness.click_at(option_at);
+    harness.click_at((option.x + 12., option.y + option.h / 2.));
     harness.settle();
     let selected = harness
-        .all(Role::Button)
+        .all(Role::Label)
         .into_iter()
         .find(|element| {
             element.name() == Some("资料库") && (element.rect().y - trigger.y).abs() < 8.
@@ -2164,7 +2124,7 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
     let top_buttons = harness
         .all(Role::Button)
         .into_iter()
-        .filter(|button| button.rect().y < 48. && !is_window_control(button.name()))
+        .filter(|button| button.rect().y < 48.)
         .count();
     assert_eq!(top_buttons, 1, "home top bar keeps only the sidebar toggle");
 
@@ -2183,7 +2143,7 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
     let top_buttons = harness
         .all(Role::Button)
         .into_iter()
-        .filter(|button| button.rect().y < 48. && !is_window_control(button.name()))
+        .filter(|button| button.rect().y < 48.)
         .count();
     assert_eq!(
         top_buttons, 2,
@@ -2209,13 +2169,7 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
     harness.settle();
     harness.click(Role::TreeItem, &root_name);
     harness.settle();
-    assert!(
-        harness
-            .all(Role::Label)
-            .iter()
-            .any(|element| element.name() == Some(root_name.as_str()) && element.rect().x > 290.),
-        "selecting a library item shows its gallery in the main pane"
-    );
+    harness.get(Role::Label, &root_name);
     assert!(
         harness.find(Role::Button, &root_name).is_none(),
         "selecting a library item leaves the roots view"

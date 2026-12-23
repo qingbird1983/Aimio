@@ -1,9 +1,8 @@
 //! 图片 lightbox（W5）：全窗遮罩居中显示图片，Esc / 点遮罩 / 关闭按钮退出，
 //! 滚轮与按钮 1x~3x 缩放，放大后拖动平移（不新开窗口）。
-//! 浮层走官方 `ui.overlay` + `theme.scrim`；按钮走官方 `button`；捏合/拖动走 `pinch_on`/`grab`。
 
 use aimio_i18n::t;
-use cpui::{Color, CursorIcon, IconName, Key, Place, Style, Theme, Ui};
+use cpui::{Color, CursorIcon, IconName, Key, Ui};
 
 use std::path::PathBuf;
 
@@ -13,6 +12,9 @@ use aimio_markdown::media::image::{ImageContent, ImageError};
 
 use crate::md_base::{CpuiCodec, cpui_bitmap};
 
+const MASK: u32 = 0x000000;
+const MASK_ALPHA: f32 = 0.78;
+const OVERLAY_FG: u32 = 0xffffff;
 const MIN_ZOOM: f32 = 1.0;
 const MAX_ZOOM: f32 = 3.0;
 const ZOOM_STEP: f32 = 0.25;
@@ -21,15 +23,6 @@ const WHEEL_ZOOM: f32 = 0.002;
 const FIT_MARGIN: f32 = 48.0;
 /// lightbox 按需补解码的高清上限（长边像素）：3× 放大仍清晰，单张 ≤ 约 26 MB。
 const HI_RES_MAX_EDGE: u32 = 2560;
-
-/// 遮罩上的前景色（深色主题用前景，浅色主题用表面色，均取自主题 token）。
-fn overlay_fg(theme: &Theme) -> Color {
-    if theme.is_dark() {
-        theme.foreground
-    } else {
-        theme.surface
-    }
-}
 
 struct Item {
     content: ImageContent,
@@ -145,12 +138,15 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     item.pan = clamp_pan(item.pan, (draw_w, draw_h), (ww, wh));
     let left = (ww - draw_w) / 2.0 + item.pan.0;
     let top = (wh - draw_h) / 2.0 + item.pan.1;
-    let theme = ui.theme();
-    let fg = overlay_fg(&theme);
     let mut close = false;
     let ((), overlay) = ui
-        .overlay(Place::Fill)
-        .style(Style::column().w(ww).h(wh).bg(theme.scrim))
+        .column()
+        .absolute()
+        .left(0.)
+        .top(0.)
+        .w(ww)
+        .h(wh)
+        .bg(Color::hex(MASK).alpha(MASK_ALPHA))
         .children_with_response(|ui| {
             let ((), image) = ui
                 .column()
@@ -160,18 +156,11 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 .w(draw_w)
                 .h(draw_h)
                 .children_with_response(|ui| draw_item(ui, &item, draw_w, draw_h));
-            if let Some(pinch) = ui.pinch_on(&image) {
-                let next = item.zoom * pinch.factor;
-                apply_zoom(&mut item.zoom, &mut item.pan, next);
-            }
             if image.pressed()
                 && item.drag.is_none()
                 && let Some(pointer) = ui.pointer()
             {
                 item.drag = Some((pointer, item.pan));
-            }
-            if item.drag.is_some() {
-                ui.grab(&image);
             }
             if !ui.input().down {
                 item.drag = None;
@@ -189,23 +178,17 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 ui.set_cursor(CursorIcon::Pointer);
             }
 
-            // 右上关闭按钮（官方图标按钮）。
+            // 右上关闭按钮。
             let close_hint = t!("preview-lightbox-close");
             ui.column().absolute().right(20.).top(20.).children(|ui| {
-                if ui
-                    .button("")
-                    .icon(IconName::Close)
-                    .icon_only()
-                    .ghost()
-                    .tooltip(close_hint)
-                    .aria_label(close_hint)
-                    .clicked()
-                {
+                if overlay_button(ui, ("lb", 0), close_hint, 36.0, |ui| {
+                    crate::ui::icons::icon(ui, IconName::Close, 16., Color::hex(OVERLAY_FG));
+                }) {
                     close = true;
                 }
             });
 
-            // 底部居中缩放控制条（官方按钮 + 主题色）。
+            // 底部居中缩放控制条。
             let zoom_in_hint = t!("preview-lightbox-zoom-in");
             let zoom_out_hint = t!("preview-lightbox-zoom-out");
             let reset_hint = t!("preview-lightbox-zoom-reset");
@@ -217,20 +200,16 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 .justify_center()
                 .children(|ui| {
                     ui.row()
-                        .rounded_full()
-                        .bg(fg.alpha(0.12))
+                        .rounded(18.)
+                        .bg(Color::hex(OVERLAY_FG).alpha(0.12))
                         .px(8.)
                         .py(6.)
                         .gap(4.)
                         .items_center()
                         .children(|ui| {
-                            if ui
-                                .button("−")
-                                .ghost()
-                                .tooltip(zoom_out_hint)
-                                .aria_label(zoom_out_hint)
-                                .clicked()
-                            {
+                            if overlay_button(ui, ("lb", 1), zoom_out_hint, 32.0, |ui| {
+                                glyph(ui, "−");
+                            }) {
                                 let next = item.zoom - ZOOM_STEP;
                                 apply_zoom(&mut item.zoom, &mut item.pan, next);
                             }
@@ -241,26 +220,18 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                 .items_center()
                                 .children(|ui| {
                                     ui.text(format!("{:.0}%", item.zoom * 100.0))
-                                        .text_color(fg)
+                                        .text_color(Color::hex(OVERLAY_FG))
                                         .text_size(13.);
                                 });
-                            if ui
-                                .button("+")
-                                .ghost()
-                                .tooltip(zoom_in_hint)
-                                .aria_label(zoom_in_hint)
-                                .clicked()
-                            {
+                            if overlay_button(ui, ("lb", 2), zoom_in_hint, 32.0, |ui| {
+                                glyph(ui, "+");
+                            }) {
                                 let next = item.zoom + ZOOM_STEP;
                                 apply_zoom(&mut item.zoom, &mut item.pan, next);
                             }
-                            if ui
-                                .button("1x")
-                                .ghost()
-                                .tooltip(reset_hint)
-                                .aria_label(reset_hint)
-                                .clicked()
-                            {
+                            if overlay_button(ui, ("lb", 3), reset_hint, 32.0, |ui| {
+                                glyph(ui, "1x");
+                            }) {
                                 apply_zoom(&mut item.zoom, &mut item.pan, MIN_ZOOM);
                             }
                         });
@@ -272,6 +243,35 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     if !close {
         app.lightbox.open = Some(item);
     }
+}
+
+fn glyph(ui: &mut Ui<'_>, text: &str) {
+    ui.text(text.to_owned())
+        .text_color(Color::hex(OVERLAY_FG))
+        .text_size(14.);
+}
+
+fn overlay_button(
+    ui: &mut Ui<'_>,
+    key: (&'static str, u8),
+    hint: impl std::fmt::Display,
+    size: f32,
+    draw: impl FnOnce(&mut Ui<'_>),
+) -> bool {
+    let hovered = crate::ui::components::hover_shown(ui, key);
+    let fill = if hovered { 0.24 } else { 0.12 };
+    let ((), response) = ui
+        .row()
+        .w(size)
+        .h(size)
+        .rounded(size / 2.0)
+        .justify_center()
+        .items_center()
+        .bg(Color::hex(OVERLAY_FG).alpha(fill))
+        .children_with_response(draw);
+    crate::ui::components::hover_commit(ui, key, response.hovered());
+    ui.tooltip(&response, hint);
+    response.clicked()
 }
 
 fn poll_hi_res(item: &mut Item) {

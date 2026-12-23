@@ -61,6 +61,7 @@ fn render_providers(app: &mut App, ui: &mut Ui<'_>) {
                 card(ui, |ui| {
                     row(
                         ui,
+                        &mut app.menu,
                         provider,
                         &mut edit,
                         &mut remove,
@@ -97,6 +98,7 @@ fn render_providers(app: &mut App, ui: &mut Ui<'_>) {
 /// 一个服务卡:logo 24 / 名称 + 摘要 / 开关 / ⋯(原版 h_flex:min_h 62、gap 12、px 16)。
 fn row(
     ui: &mut Ui<'_>,
+    menus: &mut crate::ui::menu_system::MenuSystem,
     provider: &ProviderProfile,
     edit: &mut Option<String>,
     remove: &mut Option<String>,
@@ -168,11 +170,8 @@ fn row(
                 Test,
                 Delete,
             }
-            let chosen = crate::ui::menu_system::dropdown(
-                ui,
-                &trigger,
-                cpui::Align::Start,
-                |m| {
+            let chosen =
+                crate::ui::menu_system::dropdown(ui, menus, &trigger, cpui::Align::Start, |m| {
                     use crate::ui::menu_system::Item;
                     m.item(
                         Item::new(edit_label).icon(IconName::Edit),

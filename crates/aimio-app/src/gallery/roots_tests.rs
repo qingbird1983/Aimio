@@ -106,7 +106,7 @@ fn list_roots_view_navigates_and_breadcrumb_returns_to_roots() {
         Some(root.clone())
     );
     // 面包屑「资料库」段回根视图。
-    harness.click(Role::Link, "资料库");
+    harness.click(Role::Label, "资料库");
     harness.settle();
     assert!(
         harness.app.library_roots,

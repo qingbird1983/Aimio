@@ -52,7 +52,7 @@ pub(crate) fn button(app: &mut App, ui: &mut Ui<'_>) {
             t!("workspace-gallery-sort-accessed"),
         ),
     ];
-    let chosen = menu_system::dropdown(ui, &trigger, align, |m| {
+    let chosen = menu_system::dropdown(ui, &mut app.menu, &trigger, align, |m| {
         m.header(t!("workspace-gallery-section-view"));
         m.item(
             Item::new(t!("workspace-gallery-view-grid")).checked(view == GalleryView::Grid),

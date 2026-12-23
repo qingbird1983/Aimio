@@ -1,6 +1,5 @@
 use super::*;
 use aimio_workspace::{Row, RowKey, RowKind};
-use cpui::IconName;
 
 #[test]
 fn folder_icons_switch_to_open_when_expanded() {

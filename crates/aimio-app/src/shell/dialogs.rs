@@ -1,11 +1,15 @@
-//! 系统文件对话框：官方 `ui.show_file_dialog` / `ui.file_dialog_result`（无阻塞、平台原生）。
+//! 系统文件对话框：应用层 `rfd`（ADR-0012，对齐 Winc/plinth 先例）。
 //!
-//! 结果在每帧 `prompts::collect_results` 收割；offscreen/测试模式由公开钩子注入选择结果。
+//! Windows 上用 `rfd` 的现代 COM 对话框（含选文件夹），取代 cpui 内置旧式对话框；
+//! 后台 `std::thread` 同步弹窗 + `mpsc` + `ui.waker()`（禁 tokio），同一时刻只允许一个。
+//! `offscreen` 模式不弹真实系统窗，由测试通过公开钩子注入选择结果。
 
+#[cfg(windows)]
 use aimio_i18n::t;
 use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, Sender};
 
-use cpui::{FileDialog, FileDialogOutcome, Ui};
+use cpui::Ui;
 
 /// 文件对话框动作（结果收割路由与测试钩子 key 共用）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,7 +23,7 @@ pub(crate) enum FileAction {
 }
 
 impl FileAction {
-    /// 稳定 key（官方对话框 key，同时供测试断言）。
+    /// 稳定 key（与原 cpui 对话框 key 一致，供测试断言）。
     pub(crate) fn key(self) -> &'static str {
         match self {
             Self::OpenFile => "open-file",
@@ -30,6 +34,7 @@ impl FileAction {
         }
     }
 
+    #[cfg(windows)]
     fn title(self) -> String {
         let title = match self {
             Self::OpenFile => t!("menu-open-file"),
@@ -54,8 +59,10 @@ pub(crate) enum FileRequest {
 pub(crate) struct Dialogs {
     /// 在途动作：同一时刻只允许一个系统对话框。
     active: Option<FileAction>,
-    /// offscreen/测试模式：由测试钩子注入的选择（取消为 None）。
-    mock_result: Option<Option<PathBuf>>,
+    /// 后台线程 / mock 回传的结果（取消为 None）。
+    rx: Option<Receiver<(FileAction, Option<PathBuf>)>>,
+    /// offscreen/测试模式：由测试钩子注入选择。
+    mock_tx: Option<Sender<(FileAction, Option<PathBuf>)>>,
     mock: bool,
 }
 
@@ -72,8 +79,8 @@ impl Dialogs {
 
     /// 测试钩子：向在途 mock 对话框提交选择（下一帧收割）。
     pub(crate) fn answer(&mut self, path: Option<PathBuf>) {
-        if self.mock && self.active.is_some() {
-            self.mock_result = Some(path);
+        if let (Some(tx), Some(action)) = (self.mock_tx.take(), self.active) {
+            let _ = tx.send((action, path));
         }
     }
 
@@ -82,33 +89,69 @@ impl Dialogs {
         if self.active.is_some() {
             return;
         }
-        let dialog = match &request {
-            FileRequest::OpenMarkdown => FileDialog::open_file()
-                .title(action.title())
-                .filter("Markdown", &["md", "markdown"]),
-            FileRequest::Folder => FileDialog::open_folder().title(action.title()),
-            FileRequest::SaveMarkdown { name } => FileDialog::save_file()
-                .title(action.title())
-                .filter("Markdown", &["md", "markdown"])
-                .file_name(name.clone()),
-        };
-        ui.show_file_dialog(action.key(), dialog);
+        let (tx, rx) = mpsc::channel();
         self.active = Some(action);
+        self.rx = Some(rx);
+        if self.mock {
+            self.mock_tx = Some(tx);
+            return;
+        }
+        #[cfg(windows)]
+        {
+            enum PickKind {
+                File,
+                Folder,
+                Save,
+            }
+            let mut dialog = rfd::FileDialog::new().set_title(action.title());
+            let kind = match &request {
+                FileRequest::OpenMarkdown => {
+                    dialog = dialog.add_filter("Markdown", &["md", "markdown"]);
+                    PickKind::File
+                }
+                FileRequest::Folder => PickKind::Folder,
+                FileRequest::SaveMarkdown { name } => {
+                    dialog = dialog
+                        .add_filter("Markdown", &["md", "markdown"])
+                        .set_file_name(name);
+                    PickKind::Save
+                }
+            };
+            // rfd 经 IFileDialog::Show(owner) 模态禁用主窗；取不到窗口句柄时忽略 parent。
+            let dialog = if cpui::raw_window_handle::HasWindowHandle::window_handle(ui).is_ok() {
+                dialog.set_parent(&*ui)
+            } else {
+                dialog
+            };
+            let waker = ui.waker();
+            std::thread::spawn(move || {
+                let picked = match kind {
+                    PickKind::File => dialog.pick_file(),
+                    PickKind::Folder => dialog.pick_folder(),
+                    PickKind::Save => dialog.save_file(),
+                };
+                let _ = tx.send((action, picked));
+                waker.wake();
+            });
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = (tx, request);
+            self.active = None;
+            self.rx = None;
+        }
     }
 
     /// 每帧收割一次结果；有结果时清除在途状态并返回 (动作, 选中路径)。
-    pub(crate) fn take(&mut self, ui: &Ui<'_>) -> Option<(FileAction, Option<PathBuf>)> {
-        let action = self.active?;
-        if let Some(result) = self.mock_result.take() {
-            self.active = None;
-            return Some((action, result));
-        }
-        let picked = match ui.file_dialog_outcome(action.key())? {
-            FileDialogOutcome::Chosen(paths) => paths.first().cloned(),
-            FileDialogOutcome::Cancelled | FileDialogOutcome::Unavailable => None,
-            _ => None,
+    pub(crate) fn take(&mut self) -> Option<(FileAction, Option<PathBuf>)> {
+        let result = match self.rx.as_ref()?.try_recv() {
+            Ok(pair) => Some(pair),
+            Err(mpsc::TryRecvError::Empty) => return None,
+            Err(mpsc::TryRecvError::Disconnected) => self.active.map(|a| (a, None)),
         };
         self.active = None;
-        Some((action, picked))
+        self.rx = None;
+        self.mock_tx = None;
+        result
     }
 }

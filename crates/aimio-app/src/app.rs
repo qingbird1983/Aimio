@@ -23,7 +23,7 @@ use crate::workspace::document::{self, Document};
 mod init;
 
 /// 侧栏可见所需的最小主区宽(原版 WINDOW_MIN_WIDTH = 480)。
-pub(crate) const SIDEBAR_MIN_MAIN: f32 = 480.;
+const SIDEBAR_MIN_MAIN: f32 = 480.;
 
 /// 主视图:文档 / 宫格 / 设置(文档与宫格属于资料库内容层;设置页覆盖主区)。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -108,8 +108,10 @@ pub(crate) struct App {
     pub(crate) dirty: bool,
     /// 未保存确认挂起的动作(切换目标 / 关窗),对话框确认后执行(`UnsavedProceed` 见 document.rs)。
     pub(crate) unsaved: Option<crate::workspace::document::UnsavedProceed>,
-    /// 系统文件对话框（ADR-0022，官方 `ui.show_file_dialog` 非阻塞 API）。
+    /// 系统文件对话框（ADR-0012，应用层 rfd + 线程回传）。
     pub(crate) dialogs: crate::shell::dialogs::Dialogs,
+    /// 应用层菜单/下拉面板状态（同一时刻只开一个；`ui/menu_system.rs`）。
+    pub(crate) menu: crate::ui::menu_system::MenuSystem,
     /// 文件操作对话框(重命名 / 移动 / 删除确认),prompts.rs 每帧渲染。
     pub(crate) prompt: Option<crate::shell::prompts::Prompt>,
     /// 查找替换状态(编辑器渲染处消费)。
@@ -337,6 +339,8 @@ pub(crate) struct App {
     pub(crate) sidebar_width_changed_at: Option<f64>,
     /// 阅读排版滑杆最近一次变化的时间(elapsed 秒);防抖落盘配置。
     pub(crate) reading_changed_at: Option<f64>,
+    /// 正在拖动侧栏分隔条。
+    pub(crate) sidebar_dragging: bool,
     // ===== 消息与通知(原版 notice 的单条镜像;toast 在 M6 接入) =====
     pub(crate) message: Option<String>,
     // ===== 性能(预览窗口化状态) =====
@@ -410,6 +414,7 @@ impl cpui::App for App {
     }
 
     fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
+        self.menu.begin_frame();
         // 聚焦态只反映本帧渲染出的源码编辑器；切到预览/主页/设置/宫格后不能残留
         // 旧焦点让全局快捷键改到看不见的编辑器（审计 20·3 / 25·1）。
         self.source_editor.focused = false;
@@ -484,6 +489,7 @@ impl cpui::App for App {
             crate::shell::shortcuts::handle_actions(self, ui);
         }
         crate::shell::shortcuts::handle_capture(self, ui);
+        self.menu.end_frame();
     }
 
     /// 位图层（转场 / 编辑页图片）：`App::paint` 直通渲染器画像素（`custom_area` 的 tag 分发）。
