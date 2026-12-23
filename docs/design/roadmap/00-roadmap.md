@@ -149,6 +149,7 @@
 | 测试 | `thumbnail_image_area_still_clicks_open_the_document` / `list_page_snapshots_stay_list_for_workspace_and_roots` 并行偶发失败 | 待查：`cargo test --workspace --locked` 并行偶发失败、单跑/复跑通过（前者 2026-12-18 记录；后者 2026-12-23 Phase-18 selfcheck 首跑记录，diff=6000px）；查并行共享状态/竞态 |
 | 代码卫生 | 全仓重复代码 / 长函数与死状态清理（静态扫描） | Q-185 已收死状态纯删与重复提取两批（-476 / -238）；**剩余：** `scene/build.rs build`（~500 行）、`typeset/blocks_table.rs layout_table`（~460 行）与其余 200+ 行函数按「一个函数一提」分批（[调研 28](../research/28-ponytail-audit-2026-12-22.md) §13 勘误后实数）；宫格快照滚动偏移（§5 登记部分）同批 |
 | 清理 | Phase-1 §10 卸载式清理核验（安装/卸载残留） | 未验证：安装版已落地（Q-155），待安排实机卸载/重装核验 |
+| UI | **cpui 官方语法对齐（报告 32）** | 方向已纠正（2026-12-23）：不是全部换官方组件，而是自研组件按官方语法写、保留现有外观与交互；R1~R4 全量替换已回滚（`81c40a4` 回到基线 `6b47bfd`）；待按“只改写法不改外观”重新列清单逐项做 |
 
 ### 3.2 部分实现（已有基础，缺后续）
 

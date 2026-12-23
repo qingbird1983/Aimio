@@ -15,6 +15,16 @@
   - 所有者实机验收通过（四项显示正确、宫格缩略图基本流畅）；安装版已重建
     `dist\aimio-md-0.1.0-setup.exe`（8,032,853 B，2026-12-23 20:30，0.1.0 未升）。
 - 既有 Q-195 目录栏已验收（提交 `7c6b1d5` → `7d2e2c0`）。
+- **官方语法对齐（方向已纠正，进行中）**：
+  - 2026-12-23 所有者纠正：**不是把所有组件替换成官方组件**，而是**自研组件按官方语法来写**；
+    保留现有视觉与交互，不得改得面目全非。R1~R4（全量替换官方组件）已整体回滚（提交 `81c40a4`，
+    代码回到基线 `6b47bfd`；排查报告 32 与登记保留）。
+  - 正确口径：保留自研 canvas / 自定义组件 / 现有布局与观感（侧栏树、面包屑、窗口按钮、菜单、quick_open、
+    lightbox、列表/卡片、文件对话框 rfd 等均不整体换官方组件）；只把**写法**对齐官方语法：
+    自定义控件补 `.focusable().keys(&[...])` / `aria_role` / `aria_label` / 焦点环 / `ui.key_pressed_on` /
+    `ui.ime_on` / `p.ime()`；自管时钟改 `ui.animate_with` / `spring_with` / `reveal`；图标走 `Painter::icon` / `ui.icon`；
+    浮层走官方 `ui.overlay` / `overlay_for`；阴影走 `.shadow_*`；提示走 `ui.tooltip`；颜色/字号走 theme token；
+    官方 API 能**无视觉与交互变化**替代的才替换。逐项改动、逐项跑测试与截图对照，不做成批替换。
 
 ## 证据 / 门禁
 
@@ -26,7 +36,10 @@
 
 ## 下一步
 
-- 无进行中任务；后续按 roadmap §3 backlog 排期。
+- 待办：按 `docs/design/research/32-cpui-official-syntax-audit.md` 重新梳理**官方语法合规清单**（只改写法、
+  不改外观/交互）：自定义 canvas 的无障碍/键盘/IME 补齐、`key_pressed_on`/`ime_on`、自管动效改官方动画 API、
+  浮层/阴影/提示/图标调用规范化；先与所有者确认保留范围与首批项，再逐项实施并截图对照。
+- 后续按 roadmap §3 backlog 排期。
 - 遗留边界（ADR-0021）：SVG 按显示宽度/2× 光栅（lightbox 3× 可能略糊）、`@media` 按亮色、CSS `@font-face`
   不加载（未知字体回退无衬线 UI 字体）。
 
