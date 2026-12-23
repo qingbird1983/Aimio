@@ -2,7 +2,7 @@
 
 > 模板文件。每个会话末尾**重写**（不追加式累积），保持 ≤150 行，规则见 `.agents/README.md`。
 
-- 更新：2026-12-23 · 会话主题：**Phase-18 实现完成待验收：全量下沉 + 核心 CLI + 守卫/无头管线全绿** · 分支 `main`
+- 更新：2026-12-23 · 会话主题：**Phase-18 实现完成待验收：全量下沉 + 核心 CLI + 守卫/无头管线/自检图/安装包就绪** · 分支 `main`
 
 ## 当前状态（以 roadmap 为准）
 
@@ -41,11 +41,11 @@
 
 - `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace --locked` 全绿。
 - `bash scripts/check-size` 通过（仅既有 `briefs/`、`tmp/` 提醒）；`bash scripts/check-secrets` 通过。
-- 行为等价：核心既有测试（m1a/m1b/m3_image/m4/scene_query/typeset_flow 等）与 app 既有测试全部通过（真实引擎+固定桩）。
+- 行为等价：核心既有测试（m1a/m1b/m3_image/m4/scene_query/typeset_flow 等）与 app 既有测试全部通过（真实引擎+固定桩）。\n- `cargo xtask selfcheck --shots` 通过：生成 `tmp/shots/selfcheck/*.png` 10 张；另截 `preview-formula.png`/`preview-media.png`/`preview-images.png` 目测公式/图表/SVG/提示块正常。\n- 安装包已重建：`dist/aimio-md-0.1.0-setup.exe`（7,311,677 B，2026-12-23 09:01，未升版本号），供所有者实机验收。\n- 偶发：首跑 selfcheck 时 app lib 的 `list_page_snapshots_stay_list_for_workspace_and_roots` 并行失败一次（diff=6000px），单跑/全量复跑与二次 selfcheck 通过；已登记 roadmap 测试待查项。
 
 ## 下一步（待所有者验收）
 
-- 所有者验收 Phase-18（可按需 `shot` 目测公式/图表/图片/SVG/GIF/lightbox 与编辑态源块）；通过后：
+- 所有者实机验收 Phase-18（安装包已就绪；自检图在 `tmp/shots/selfcheck/`）；通过后：
   - 将 roadmap §3 Phase-18 行移入已完成/已验收表；更新报告/设计状态（如需要）。
   - 按约定重建安装版：`cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio-md.iss` →
     `dist\aimio-md-{版本}-setup.exe`（默认不升版本号）。
