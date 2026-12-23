@@ -11,6 +11,11 @@ use cpui_test::{Harness, Role, Setup};
 /// 转场快照走进程级 static，多个 harness 不能并行跑转场测试。
 static TRANSITION_LOCK: Mutex<()> = Mutex::new(());
 
+/// 官方窗口控制按钮（最小化 / 最大化·还原 / 关闭）按 aria 名过滤，不参与顶栏工具按钮统计。
+fn is_window_control(name: Option<&str>) -> bool {
+    matches!(name, Some("最小化" | "最大化" | "还原" | "关闭"))
+}
+
 /// 临时工作区:workspace/a.md、c.md、d.md、sub/b.md。
 ///
 /// 每个测试用独立目录(并发跑时同进程共享 pid,不能只靠 pid 区分)。
@@ -352,11 +357,11 @@ fn dragging_the_sidebar_edge_resizes_the_rail() {
             .rect()
             .x
     };
-    let before = crumb_x(harness.all(Role::Label));
+    let before = crumb_x(harness.all(Role::Link));
     // 抓取区压侧栏右缘 1px、外探 8px:在 281 按下,右拖 100px。
     harness.drag_at((281., 400.), (381., 400.));
     harness.settle();
-    let after = crumb_x(harness.all(Role::Label));
+    let after = crumb_x(harness.all(Role::Link));
     assert!(
         after - before >= 90.,
         "rail drag should widen the sidebar: {before} -> {after}"
@@ -520,17 +525,18 @@ fn full_width_keeps_the_body_inside_the_document_area() {
         "full width body ends at {}",
         body.x + body.w
     );
-    // 顶栏最右的工具按钮(更多)必须留在窗口控制区(132)左边。
+    // 顶栏最右的工具按钮(更多)必须留在窗口控制区左边。
+    let window_left = harness.get(Role::Button, "最小化").rect().x;
     let more = harness
         .all(Role::Button)
         .into_iter()
-        .filter(|element| element.rect().y < 48.)
+        .filter(|element| element.rect().y < 48. && !is_window_control(element.name()))
         .map(|element| element.rect())
         .max_by(|a, b| a.x.total_cmp(&b.x))
         .expect("title bar button");
     assert!(
-        more.x + more.w <= 1200. - 132.,
-        "title bar buttons pushed into the window controls: {more:?}"
+        more.x + more.w <= window_left,
+        "title bar buttons pushed into the window controls: {more:?} vs {window_left}"
     );
     let _ = fs::remove_dir_all(&root);
 }
@@ -651,8 +657,8 @@ fn more_menu_has_document_width_views_and_document_actions() {
         aimio_app::offscreen("document", Some(file), Some(root.clone()), false),
     );
     harness.settle();
-    // 顶栏「更多」是图标按钮(没有可见文字),按位置点开。
-    harness.click_at((1139., 23.));
+    // 顶栏「更多」按钮按 aria 名点击（官方图标按钮）。
+    harness.click(Role::Button, "更多");
     harness.settle();
     for label in ["打开文件…", "保存", "另存为…", "导出译文", "导出到…"] {
         harness.get(Role::MenuItem, label);
@@ -709,8 +715,14 @@ fn empty_document_page_keeps_only_the_window_controls() {
         harness.find(Role::MenuItem, "页面设置").is_none(),
         "empty document page should not open the more menu"
     );
-    // 最小化仍是一道深色横线(窗控中心 x=1190)。
-    let (r, g, b) = pixel_at(harness.snapshot(), 1300., 1190., 23.);
+    // 最小化按钮仍在（官方 ghost 图标按钮，中心是深色横线）。
+    let min = harness.get(Role::Button, "最小化").rect();
+    let (r, g, b) = pixel_at(
+        harness.snapshot(),
+        1300.,
+        min.x + min.w / 2.,
+        min.y + min.h / 2.,
+    );
     assert!(
         r < 170 && g < 170 && b < 170,
         "window controls should stay on the empty page: {r},{g},{b}"
@@ -1719,7 +1731,7 @@ fn document_breadcrumb_back_plays_incoming_transition_and_settles() {
     );
     harness.settle();
     let crumb = harness
-        .all(Role::Label)
+        .all(Role::Link)
         .into_iter()
         .filter(|element| element.name() == Some(root_name.as_str()) && element.rect().y < 48.)
         .min_by(|a, b| a.rect().x.total_cmp(&b.rect().x))
@@ -1837,7 +1849,7 @@ fn gallery_breadcrumb_back_plays_exit_transition() {
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .expect("workspace root name");
-    let crumb = harness.get(Role::Label, &root_name).rect();
+    let crumb = harness.get(Role::Link, &root_name).rect();
     let center = (crumb.x + crumb.w / 2., crumb.y + crumb.h / 2.);
     harness.press_at(center);
     harness.frame();
@@ -2033,7 +2045,7 @@ fn library_startup_opens_roots_view_with_collapsed_tree() {
     let top_buttons = harness
         .all(Role::Button)
         .into_iter()
-        .filter(|button| button.rect().y < 48.)
+        .filter(|button| button.rect().y < 48. && !is_window_control(button.name()))
         .count();
     assert_eq!(
         top_buttons, 2,
@@ -2130,7 +2142,7 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
     let top_buttons = harness
         .all(Role::Button)
         .into_iter()
-        .filter(|button| button.rect().y < 48.)
+        .filter(|button| button.rect().y < 48. && !is_window_control(button.name()))
         .count();
     assert_eq!(top_buttons, 1, "home top bar keeps only the sidebar toggle");
 
@@ -2149,7 +2161,7 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
     let top_buttons = harness
         .all(Role::Button)
         .into_iter()
-        .filter(|button| button.rect().y < 48.)
+        .filter(|button| button.rect().y < 48. && !is_window_control(button.name()))
         .count();
     assert_eq!(
         top_buttons, 2,

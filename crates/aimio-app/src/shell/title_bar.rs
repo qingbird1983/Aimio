@@ -408,58 +408,32 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>, max_width: f32) {
         app.trail_cache = Some((path.clone(), app.workspaces.clone(), trail.clone()));
         trail
     };
-    let theme = ui.theme();
-    let (ink, muted) = (theme.foreground, theme.muted_foreground);
-    let chevron = theme.border_strong;
     let last = trail.len().saturating_sub(1);
     let mut open_dir: Option<PathBuf> = None;
-    ui.row()
-        .max_w(max_width)
-        .gap(6.)
-        .items_center()
-        .text_size(size)
-        .children(|ui| {
+    let mut pressed_dir = false;
+    ui.row().max_w(max_width).children(|ui| {
+        ui.breadcrumb().children(|path| {
             for (index, (label, dir)) in trail.iter().enumerate() {
-                if index > 0 {
-                    crate::ui::icons::icon(
-                        ui,
-                        IconName::ChevronRight,
-                        crate::ui::tokens::ICON_SM,
-                        chevron,
-                    );
-                }
                 if index == last {
-                    // 当前文件名:加深但不高亮、不加粗。
-                    ui.text(label.clone()).text_color(ink).truncate();
+                    path.current(label.clone());
                 } else if let Some(dir) = dir {
-                    // 中间目录段:可点进宫格;默认浅灰,悬停加深,无背景。
-                    let key = ("crumb", dir.clone());
-                    let hovered = crate::ui::components::hover_shown(ui, &key);
-                    let color = if hovered { ink } else { muted };
-                    let response = ui
-                        .row()
-                        .children_with_response(|ui| {
-                            ui.text(label.clone()).text_color(color).truncate();
-                        })
-                        .1;
-                    crate::ui::components::hover_commit(ui, &key, response.hovered());
+                    let response = path.item(label.clone()).response();
                     // 面包屑回退:按住登记 Exit 意图(旧文档不可快照→新宫格单向下场)。
                     if response.pressed() {
-                        crate::gallery::snapshot::press_nav(
-                            app,
-                            ui,
-                            crate::gallery::transition::Dir::Exit,
-                            true,
-                        );
+                        pressed_dir = true;
                     }
                     if response.clicked() {
                         open_dir = Some(dir.clone());
                     }
                 } else {
-                    ui.text(label.clone()).text_color(muted).truncate();
+                    path.item(label.clone()).disabled(true).response();
                 }
             }
         });
+    });
+    if pressed_dir {
+        crate::gallery::snapshot::press_nav(app, ui, crate::gallery::transition::Dir::Exit, true);
+    }
     if let Some(dir) = open_dir {
         crate::gallery::open(app, dir);
     }
@@ -485,23 +459,50 @@ fn lock_button(app: &mut App, ui: &mut cpui::Ui<'_>) {
     }
 }
 
-/// 窗口控制:最小化 / 最大化还原 / 关闭。44×48 满高按钮(原版),悬停铺满,
-/// 关闭悬停用危险色;关闭仍走 close_requested 拦截。
+/// 窗口控制：官方 ghost 图标按钮（最小化 / 最大化还原 / 关闭）；关闭仍走 close_requested 拦截。
 pub(crate) fn window_controls(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let maximized = ui.window_maximized();
     ui.row().items_center().gap(0.).children(|ui| {
-        if control_button(ui, "win-min", IconName::Minus, false) {
+        if ui
+            .button("")
+            .icon(IconName::Minus)
+            .icon_only()
+            .ghost()
+            .w(44.)
+            .tooltip(t!("common-window-minimize"))
+            .aria_label(t!("common-window-minimize"))
+            .clicked()
+        {
             ui.minimize_window();
         }
-        let icon = if maximized {
-            IconName::Shrink
+        let (icon, label) = if maximized {
+            (IconName::Shrink, t!("common-window-restore"))
         } else {
-            IconName::WindowMaximize
+            (IconName::WindowMaximize, t!("common-window-maximize"))
         };
-        if control_button(ui, "win-max", icon, false) {
+        if ui
+            .button("")
+            .icon(icon)
+            .icon_only()
+            .ghost()
+            .w(44.)
+            .maximize_button()
+            .tooltip(label)
+            .aria_label(label)
+            .clicked()
+        {
             ui.set_window_maximized(!maximized);
         }
-        if control_button(ui, "win-close", IconName::Close, true) {
+        if ui
+            .button("")
+            .icon(IconName::Close)
+            .icon_only()
+            .ghost()
+            .w(44.)
+            .tooltip(t!("common-window-close"))
+            .aria_label(t!("common-window-close"))
+            .clicked()
+        {
             crate::files::save::handle_close_request(app);
             // 拦下时挂起三选确认;放行时真正关窗。
             if !app.dirty && app.unsaved.is_none() {
@@ -509,39 +510,4 @@ pub(crate) fn window_controls(app: &mut App, ui: &mut cpui::Ui<'_>) {
             }
         }
     });
-}
-
-/// 一个窗口控制按钮:44 宽、48 高(占满顶栏)、图标 14 居中;悬停背景铺满。
-fn control_button(ui: &mut cpui::Ui<'_>, key: &'static str, icon: IconName, danger: bool) -> bool {
-    const BUTTON_W: f32 = 44.;
-    const ICON: f32 = 14.;
-    let theme = ui.theme();
-    let hovered = crate::ui::components::hover_shown(ui, ("win-control", key));
-    let background = if hovered {
-        if danger {
-            theme.danger
-        } else {
-            theme.secondary
-        }
-    } else {
-        theme.surface
-    };
-    let color = if hovered && danger {
-        theme.danger_foreground
-    } else {
-        theme.foreground
-    };
-    let response = ui
-        .row()
-        .w(BUTTON_W)
-        .h(BAR_HEIGHT)
-        .items_center()
-        .justify_center()
-        .bg(background)
-        .children_with_response(|ui| {
-            crate::ui::icons::icon(ui, icon, ICON, color);
-        })
-        .1;
-    crate::ui::components::hover_commit(ui, ("win-control", key), response.hovered());
-    response.clicked()
 }

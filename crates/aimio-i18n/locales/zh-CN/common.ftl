@@ -10,6 +10,10 @@ common-unsaved-title = 保存改动？
 common-unsaved-description = 「{ $name }」有未保存的改动。
 common-unsaved-discard = 不保存
 common-unsaved-cancel = 取消
+common-window-minimize = 最小化
+common-window-maximize = 最大化
+common-window-restore = 还原
+common-window-close = 关闭
 
 ## Trash
 

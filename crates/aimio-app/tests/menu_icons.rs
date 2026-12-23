@@ -48,8 +48,8 @@ fn menu_icons_are_ink_for_contrast() {
             dark,
             (1300, 820),
         );
-        // 顶栏「更多」三点按钮（无名图标按钮，按既有测试位置点）。
-        harness.click_at((1139., 23.));
+        // 顶栏「更多」图标按钮（官方 aria 名）。
+        harness.click(Role::Button, common::label("menu-more"));
         harness.settle();
         let label = common::label("menu-open-file");
         let row = harness.get(Role::MenuItem, label).rect();

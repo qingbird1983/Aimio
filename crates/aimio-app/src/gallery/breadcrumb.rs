@@ -1,7 +1,7 @@
 //! 宫格 / 列表顶栏面包屑与返回转场锚点（自 `mod.rs` 拆出守 600 行，审计 28·13）。
 
 use aimio_i18n::t;
-use cpui::{IconName, Ui};
+use cpui::Ui;
 
 use crate::app::App;
 
@@ -10,17 +10,11 @@ use super::{GRID_PAD_Y, ROW_PAD, grid_geometry, remember_access, sync_tree};
 
 /// 宫格面包屑(顶栏):「资料库」段(回根视图,Q-187)+ 目录栈链,点某一级回到该目录。
 pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
-    let size = ui.theme().font_size_sm + 1.;
     if app.gallery_stack.is_empty() {
+        let size = ui.theme().font_size_sm + 1.;
         ui.text(t!("settings-library")).text_size(size);
         return;
     }
-    let theme = ui.theme();
-    let (ink, muted, chevron) = (
-        theme.foreground,
-        theme.muted_foreground,
-        theme.border_strong,
-    );
     // 按可用宽度截断(与原版同一规则:≥1260 全显 / ≥900 两段 / 否则一段)。
     let sidebar = app.sidebar_visible(ui.window_size().0);
     let available = ui.window_size().0 - if sidebar { app.sidebar_width } else { 0. };
@@ -35,116 +29,45 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
     let last = app.gallery_stack.len() - 1;
     let mut back_to: Option<usize> = None;
     let mut back_to_roots = false;
-    ui.row().gap(6.).items_center().children(|ui| {
-        // 「资料库」段(Q-187):点回根视图(工作区卡片列表);Exit 转场旧画面回缩到
-        // 根视图中该工作区的卡片(锚点见 [`roots_exit_anchor`])。
-        let roots_key = "crumb-roots";
-        let roots_hovered = crate::ui::components::hover_shown(ui, roots_key);
-        let roots_color = if roots_hovered { ink } else { muted };
-        let roots = ui
-            .row()
-            .children_with_response(|ui| {
-                ui.text(t!("sidebar-section-library"))
-                    .text_size(size)
-                    .text_color(roots_color)
-                    .truncate();
-            })
-            .1;
-        crate::ui::components::hover_commit(ui, roots_key, roots.hovered());
+    let mut pressed_roots = false;
+    let mut pressed_back: Option<usize> = None;
+    // 预克隆 (index, label):循环体内要可变借 app(转场意图),不能悬着栈的迭代。
+    let crumbs: Vec<(usize, String)> = app
+        .gallery_stack
+        .iter()
+        .enumerate()
+        .skip(start)
+        .map(|(index, dir)| {
+            let label = if index == 0 {
+                crate::workspace::root_label(dir)
+            } else {
+                dir.file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("")
+                    .to_owned()
+            };
+            (index, label)
+        })
+        .collect();
+    ui.breadcrumb().children(|path| {
+        // 「资料库」段(Q-187):点回根视图(工作区卡片列表)。
+        let roots = path.item(t!("sidebar-section-library")).response();
         if roots.pressed() {
-            let root = app.gallery_stack.first().cloned();
-            let anchor = root
-                .as_deref()
-                .map(|root| roots_exit_anchor(app, ui, root))
-                .unwrap_or_else(|| main_center(app, ui));
-            let view_key = crate::gallery::snapshot::view_key(app);
-            crate::gallery::transition::press(
-                app,
-                view_key,
-                crate::gallery::transition::Dir::Exit,
-                anchor,
-                crate::gallery::transition::Target::Live,
-            );
+            pressed_roots = true;
         }
         if roots.clicked() {
             back_to_roots = true;
         }
-        crate::ui::icons::icon(
-            ui,
-            IconName::ChevronRight,
-            crate::ui::tokens::ICON_SM,
-            chevron,
-        );
         if start > 0 {
-            ui.text("…").muted().text_size(size);
-            crate::ui::icons::icon(
-                ui,
-                IconName::ChevronRight,
-                crate::ui::tokens::ICON_SM,
-                chevron,
-            );
+            path.item("…").disabled(true).response();
         }
-        // 预克隆 (index, label):循环体内要可变借 app(转场意图),不能悬着栈的迭代。
-        let crumbs: Vec<(usize, String)> = app
-            .gallery_stack
-            .iter()
-            .enumerate()
-            .skip(start)
-            .map(|(index, dir)| {
-                let label = if index == 0 {
-                    crate::workspace::root_label(dir)
-                } else {
-                    dir.file_name()
-                        .and_then(|name| name.to_str())
-                        .unwrap_or("")
-                        .to_owned()
-                };
-                (index, label)
-            })
-            .collect();
         for (index, label) in crumbs {
-            if index > start {
-                crate::ui::icons::icon(
-                    ui,
-                    IconName::ChevronRight,
-                    crate::ui::tokens::ICON_SM,
-                    chevron,
-                );
-            }
             if index == last {
-                ui.text(label).text_size(size).text_color(ink).truncate();
+                path.current(label);
             } else {
-                // 与文档面包屑同款：无背景，悬停字体颜色加重（muted → ink），字号一致。
-                let dir = app.gallery_stack[index].clone();
-                let key = ("crumb", dir);
-                let hovered = crate::ui::components::hover_shown(ui, &key);
-                let color = if hovered { ink } else { muted };
-                let back = ui
-                    .row()
-                    .children_with_response(|ui| {
-                        ui.text(label).text_size(size).text_color(color).truncate();
-                    })
-                    .1;
-                crate::ui::components::hover_commit(ui, &key, back.hovered());
-                // 转场意图:按住面包屑登记返回(帧首先捕获子目录画面;§7.1)。
-                // 锚点 = 目标目录中离开第一级的文件夹卡(plinth Exit 口径);
-                // index < last 才有按钮,`index + 1` 必在栈内。
+                let back = path.item(label).response();
                 if back.pressed() {
-                    crate::workspace::filter::ensure_visible(app);
-                    let anchor = exit_anchor(
-                        app,
-                        ui,
-                        &app.gallery_stack[index],
-                        &app.gallery_stack[index + 1],
-                    );
-                    let view_key = crate::gallery::snapshot::view_key(app);
-                    crate::gallery::transition::press(
-                        app,
-                        view_key,
-                        crate::gallery::transition::Dir::Exit,
-                        anchor,
-                        crate::gallery::transition::Target::Live,
-                    );
+                    pressed_back = Some(index);
                 }
                 if back.clicked() {
                     back_to = Some(index);
@@ -152,6 +75,35 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
             }
         }
     });
+    if pressed_roots {
+        let root = app.gallery_stack.first().cloned();
+        let anchor = root
+            .as_deref()
+            .map(|root| roots_exit_anchor(app, ui, root))
+            .unwrap_or_else(|| main_center(app, ui));
+        let view_key = crate::gallery::snapshot::view_key(app);
+        crate::gallery::transition::press(
+            app,
+            view_key,
+            crate::gallery::transition::Dir::Exit,
+            anchor,
+            crate::gallery::transition::Target::Live,
+        );
+    }
+    if let Some(index) = pressed_back {
+        crate::workspace::filter::ensure_visible(app);
+        let parent = app.gallery_stack[index].clone();
+        let folder = app.gallery_stack[index + 1].clone();
+        let anchor = exit_anchor(app, ui, &parent, &folder);
+        let view_key = crate::gallery::snapshot::view_key(app);
+        crate::gallery::transition::press(
+            app,
+            view_key,
+            crate::gallery::transition::Dir::Exit,
+            anchor,
+            crate::gallery::transition::Target::Live,
+        );
+    }
     if let Some(index) = back_to {
         app.gallery_stack.truncate(index + 1);
         app.gallery_scroll_reset = true;
