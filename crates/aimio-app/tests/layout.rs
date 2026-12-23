@@ -937,6 +937,59 @@ fn translation_table_uses_the_reading_column() {
     let _ = fs::remove_dir_all(&root);
 }
 
+/// 目录条目统一左对齐、左右留白(Q-195):层级不同也同左缘,文字距面板左 18+8。
+#[test]
+fn outline_items_are_left_aligned_with_side_padding() {
+    let root = workspace("outline-align");
+    let file = root.join("levels.md");
+    fs::write(
+        &file,
+        "# 一级\n\n正文一。\n\n## 二级\n\n正文二。\n\n### 三级\n\n正文三。\n\n#### 四级\n\n正文四。\n",
+    )
+    .unwrap();
+    let mut harness = Harness::with(
+        Setup::new().size(1300, 820),
+        aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
+    );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !harness
+        .all(Role::Label)
+        .iter()
+        .any(|element| element.name() == Some("一级"))
+    {
+        assert!(std::time::Instant::now() < deadline, "文档未落地");
+        harness.frame();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    harness.settle();
+    harness.click_at((310., 81.));
+    harness.settle();
+    // 面板左缘 = 侧栏 280 + inset 4 = 284;内容留白 18 + 行内 8 → 文字左缘 310。
+    let mut lefts = Vec::new();
+    for name in ["一级", "二级", "三级", "四级"] {
+        let entry = harness
+            .all(Role::Label)
+            .into_iter()
+            .find(|element| element.name() == Some(name) && element.rect().x < 360.)
+            .unwrap_or_else(|| panic!("panel entry {name}"));
+        let rect = entry.rect();
+        assert!(
+            (rect.x - 310.).abs() < 1.5,
+            "{name} should align at x=310, got {rect:?}"
+        );
+        assert!(
+            rect.x + rect.w <= 524. - 18.,
+            "{name} crosses right padding: {rect:?}"
+        );
+        lefts.push(rect.x);
+    }
+    assert!(
+        lefts.windows(2).all(|pair| (pair[0] - pair[1]).abs() < 0.5),
+        "outline levels must share one left edge: {lefts:?}"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
 /// 长目录:正文滚到后段时,当前目录项被滚进面板视口。
 #[test]
 fn long_outline_reveals_the_active_item() {
@@ -970,7 +1023,7 @@ fn long_outline_reveals_the_active_item() {
         harness.scroll_at((700., 400.), 0., 20_000.);
         harness.settle();
     }
-    // 目录已按当前正文位置滚过：首项被推出面板视口，说明 scroll_into_view 生效。
+    // 目录已按当前正文位置滚过：首项被推出面板视口，说明目录跟随生效。
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     loop {
         let entry = harness
@@ -990,6 +1043,78 @@ fn long_outline_reveals_the_active_item() {
         harness.frame();
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// 目录跟随改平滑滚动(Q-195):正文跳到后段时目录不是一帧瞬移入视口,而是多帧渐进入位。
+#[test]
+fn long_outline_follows_the_active_item_smoothly() {
+    let root = workspace("outline-smooth");
+    let mut markdown = String::new();
+    for index in 0..60 {
+        markdown.push_str(&format!(
+            "# 标题 {index}\n\n这是用于撑开页面的正文段落。\n\n"
+        ));
+    }
+    let path = root.join("smooth-outline.md");
+    fs::write(&path, markdown).unwrap();
+    let mut harness = Harness::with(
+        Setup::new().size(1400, 800).motion(true),
+        aimio_app::offscreen("preview", Some(path), Some(root.clone()), false),
+    );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !harness
+        .all(Role::Label)
+        .iter()
+        .any(|element| element.name() == Some("标题 0"))
+    {
+        assert!(std::time::Instant::now() < deadline, "文档未落地");
+        harness.frame();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    harness.settle();
+    harness.click_at((310., 74.));
+    harness.settle();
+    let panel_first_y = |harness: &Harness<_>| {
+        harness
+            .all(Role::Label)
+            .into_iter()
+            .find(|element| element.name() == Some("标题 0") && element.rect().x < 420.)
+            .map(|element| element.rect().y)
+    };
+    let first = panel_first_y(&harness).expect("first outline entry");
+    harness.scroll_at((700., 400.), 0., 20_000.);
+    let mut positions = vec![first];
+    for _ in 0..180 {
+        harness.advance(std::time::Duration::from_millis(16));
+        if let Some(y) = panel_first_y(&harness)
+            && positions.last().is_none_or(|last| (last - y).abs() > 0.01)
+        {
+            positions.push(y);
+        }
+    }
+    let last = *positions.last().unwrap();
+    assert!(
+        positions.len() > 3,
+        "outline should travel through intermediate positions, not jump: {positions:?}"
+    );
+    assert!(
+        positions.windows(2).all(|pair| pair[1] <= pair[0] + 0.5),
+        "outline should move monotonically upward: {positions:?}"
+    );
+    assert!(
+        last < 40.,
+        "first item should leave the panel: {positions:?}"
+    );
+    let total = first - last;
+    let max_step = positions
+        .windows(2)
+        .map(|pair| pair[0] - pair[1])
+        .fold(0f32, f32::max);
+    assert!(
+        max_step < total * 0.9,
+        "one frame should not cover the whole trip: total {total}, max step {max_step}, {positions:?}"
+    );
     let _ = fs::remove_dir_all(&root);
 }
 

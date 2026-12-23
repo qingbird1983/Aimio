@@ -191,6 +191,7 @@ impl App {
             scroll_jump: None,
             reading_scroll_response: None,
             outline_reveal: false,
+            outline_follow: None,
             scroll_sync_anchor: crate::workspace::scroll_sync::ScrollSyncAnchor::default(),
         }
     }

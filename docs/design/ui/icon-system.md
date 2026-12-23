@@ -40,7 +40,7 @@
 
 | 入口 | 盒 | 位置 |
 |---|---|---|
-| `components::toolbar_button`（实现 `ui/buttons.rs`） | 32×32（medium） | 文档 / 宫格 / 设置顶栏、侧栏头部 |
+| `components::toolbar_button`（实现 `ui/buttons.rs`） | 32×32（medium） | 文档 / 宫格 / 设置顶栏、侧栏头部、目录面板头部（收起 / 左右切换 / 开目录） |
 | `components::icon_button`（实现 `ui/buttons.rs`） | 24×24（small） | 列表行尾、面板头部、查找条、密集工具条 |
 | `buttons::pill_button` | 高 24 胶囊（代码块规格） | 代码块标题栏：折行 / 复制胶囊（自绘底色、图标、文字） |
 | `components::sidebar_toggle_button`（实现 `ui/buttons.rs`） | 32×32（自绘图标） | 窗口左上侧栏开关：圆角框 + 竖线 + 方向三角（按 18px 外框档绘制，墨迹约 13.5px）；展开 ◀ / 收起 ▶，框与竖线固定 |
@@ -69,6 +69,7 @@
 | 顶栏 | `toolbar_button`（32 按钮 / 「更多」三点自绘） | 外框 18（字号 + 5）、描边 1.25 | 默认 `muted_foreground`，悬停 `foreground` |
 | 侧栏 | 自研树行 / `nav_row`（设置导航/返回/底部入口） | 外框 18（字号 + 5）、与文字间隔 4、描边 1.25 | 默认 `muted_foreground`，悬停 / 当前 / 选中 `foreground` |
 | 菜单面板 | 自研 `ui/menu_system.rs` + `ui/menu_row.rs`（右键菜单、卡片三点菜单、顶栏「更多」、下拉选择等） | 外框 18（字号 + 5）、描边 1.25 | 图标默认 `muted_foreground`，悬停 / 聚焦 / 选中（checked、`icon_lit`）`foreground`；文字保持前景色；危险项文字与图标用 `danger`；勾选标记 `accent` |
+| 目录面板头部 | `toolbar_button`（收起 / 左右切换 / 开目录，32 按钮） | 外框 18（字号 + 5）、描边 1.25 | 默认 `muted_foreground`，悬停 `foreground`（Q-195） |
 
 - 菜单面板里的自绘例外：`more_menu` 的「文档页宽」标题行图标用 `muted_foreground`；供应商下拉的品牌 logo
   按品牌尺寸规则（16），不属于线性图标。

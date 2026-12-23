@@ -368,6 +368,8 @@ pub(crate) struct App {
     /// 阅读滚动容器的 response(目录跟随/分栏同步读取 offset)与目录当前项入视口标记。
     pub(crate) reading_scroll_response: Option<cpui::Response>,
     pub(crate) outline_reveal: bool,
+    /// 目录面板当前项跟随的平滑滚动动画(瞬态)。
+    pub(crate) outline_follow: Option<crate::workspace::outline::OutlineFollow>,
     /// 分栏同步的防回弹锚点。
     pub(crate) scroll_sync_anchor: crate::workspace::scroll_sync::ScrollSyncAnchor,
 }

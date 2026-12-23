@@ -170,6 +170,8 @@ impl App {
         // 不清会把上一篇文档的索引带到新文档。
         self.outline_target = None;
         self.outline_active = None;
+        self.outline_reveal = false;
+        self.outline_follow = None;
         self.outline_tops.clear();
         self.units_ready = false;
         self.units_generation += 1;
@@ -260,6 +262,8 @@ impl App {
         // 大纲消费状态随文档释放(审计 27·17)。
         self.outline_target = None;
         self.outline_active = None;
+        self.outline_reveal = false;
+        self.outline_follow = None;
         self.outline_tops.clear();
         self.visible_blocks = None;
         self.pumped_window = None;
