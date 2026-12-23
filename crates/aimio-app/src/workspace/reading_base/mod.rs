@@ -59,6 +59,12 @@ pub(crate) struct ReadingBase {
 }
 
 impl ReadingBase {
+    /// 清空注入的远程图片（切文档/清文档时调用；审计 33·2——注入条目无预算，
+    /// 跨文档存活会让会话内存随浏览无界增长；磁盘缓存 LRU 保留）。
+    pub(crate) fn clear_remote_images(&mut self) {
+        self.cache.clear_remote_images();
+    }
+
     /// 翻译行整行排版（Phase-12 W3）：全量排版并写入块缓存，返回该行 `LaidDoc`。
     pub(crate) fn layout_row(
         &mut self,

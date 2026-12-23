@@ -39,6 +39,9 @@ impl App {
     /// 切到主页分组(不破坏资料库内容状态;转场由调用方的 press/start 驱动)。
     pub(crate) fn enter_home(&mut self) {
         self.active_section = SectionId::Home;
+        // 目录跟随动画挂在 App 上跨帧存在,离开文档表面后 cpui 动画条目会被
+        // prune——带着残留状态切回来会瞬跳过期目标(审计 33·9)。
+        self.outline_follow = None;
         self.rich_editor.blur();
     }
 
@@ -49,6 +52,7 @@ impl App {
         self.library_roots = true;
         // 根视图与工作区宫格共用 gallery_scroll:进入/返回根视图时滚动复位。
         self.gallery_scroll_reset = true;
+        self.outline_follow = None;
         self.rich_editor.blur();
     }
 
@@ -64,6 +68,7 @@ impl App {
             self.settings_return = self.main_view;
             self.settings_nav_width = crate::workspace::sidebar::clamp_width(self.sidebar_width);
             self.main_view = MainView::Settings;
+            self.outline_follow = None;
             self.rich_editor.blur();
         }
     }

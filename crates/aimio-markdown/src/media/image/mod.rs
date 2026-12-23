@@ -138,6 +138,23 @@ impl ImageContent {
         }
     }
 
+    /// 实际存储位图宽（像素）：位图 = 解码后存储宽（可已按显示上限缩小），
+    /// GIF = 画布宽（按画布解码不缩放）。缓存复用判定与「是否满足更大上限」
+    /// 都必须用它，而不是 [`Self::size`] 的原图逻辑尺寸（审计 33·3）。
+    pub fn stored_width(&self) -> f32 {
+        match self {
+            Self::Bitmap(raster) => raster.pixel_size().0 as f32,
+            Self::Gif(animation) => animation.width as f32,
+        }
+    }
+
+    /// 存储位图是否已满足请求宽：达到请求宽，或已是原图全尺寸（存储宽 ≥ 逻辑宽，
+    /// 重解码不可能更清晰）（审计 33·2/33·3 的统一判定）。
+    pub fn covers(&self, max_px: u32) -> bool {
+        let stored = self.stored_width();
+        stored >= max_px as f32 || stored >= self.size().0
+    }
+
     pub fn bytes(&self) -> usize {
         match self {
             Self::Bitmap(raster) => raster.byte_len(),

@@ -98,9 +98,13 @@ pub(crate) fn advance_jump(
             let mut finish = false;
             if t >= 1.0 {
                 // 到达后按实测位置校正；目标块未渲染则接受估计值（进入窗口后再校准）。
+                // 校正值同样钳到可滚动范围（审计 33·7，与启动目标同口径）。
                 if let Some(rect_y) = measured_y {
                     let delta = rect_y - scroll.rect().y - page_top;
                     let corrected = (offset + delta).max(0.);
+                    let corrected = ui
+                        .scroll_metrics(scroll)
+                        .map_or(corrected, |metrics| corrected.min(metrics.max_offset()));
                     if (corrected - state.target).abs() > 0.5
                         && state.corrections < scroll_motion::MAX_CORRECTIONS
                     {

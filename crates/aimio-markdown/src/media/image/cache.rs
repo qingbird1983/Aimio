@@ -28,6 +28,11 @@ pub struct ImageCache {
     /// 上一代本地图片解码（宽度/缩放 reset 时移入）：拖拽窗口期间两级查找复用，
     /// 避免逐帧磁盘重读重解码；最多两代，内存仍有界（审计 27·8）。
     previous: HashMap<(u64, u32), Option<Rc<ImageContent>>>,
+    /// 解码失败原因负缓存（审计 33·4）：失败图重排时不重复读盘解码，只取文案。
+    errors: HashMap<(u64, u32), ImageError>,
+    /// 外部注入的远程图片内容（url → 内容）。
+    /// 预算与生命周期跟随会话：跨文档时由调用方 [`ImageCache::clear_remote`] 置换
+    /// （审计 33·2——此前只增不删，内存随浏览无界增长且挡住变宽升级链路）。
     remote: HashMap<String, Rc<ImageContent>>,
     remote_service: RemoteImageService,
 }
@@ -37,45 +42,41 @@ impl ImageCache {
     pub fn clear_local(&mut self) {
         self.images.clear();
         self.previous.clear();
+        self.errors.clear();
     }
 
     /// 宽度/缩放变化：当前代移入上一代供按需复用，清空当前代。
     pub fn reset_for_width(&mut self) {
         let current = std::mem::take(&mut self.images);
         self.previous = current;
+        self.errors.clear();
+    }
+
+    /// 清空注入的远程图片（切文档/清文档时调用；磁盘缓存 LRU 保留）。
+    /// 与 [`RemoteImageService::clear`] 同口径：会话内条目丢弃，同 URL 再次出现
+    /// 时从磁盘缓存或重新下载恢复。
+    pub fn clear_remote(&mut self) {
+        self.remote.clear();
     }
 
     /// 清空全部缓存（含远程会话）。
     pub fn clear(&mut self) {
         self.images.clear();
         self.previous.clear();
+        self.errors.clear();
         self.remote.clear();
         self.remote_service.clear();
     }
 
-    /// 注入远程图片内容；首次出现返回 true（调用方据此清块缓存以便重排）。
+    /// 注入远程图片内容（覆盖式）：同 URL 的新内容（如变宽升级的高清重解码）
+    /// 替换旧条目；返回 `true` 表示内容为首次出现或升级（存储位图更大），调用方
+    /// 据此清块缓存以便下帧重排；同宽度重复注入返回 `false` 免去无谓重排（审计 33·2）。
     pub fn set_remote_image(&mut self, url: String, content: Rc<ImageContent>) -> bool {
-        if self.remote.contains_key(&url) {
-            return false;
-        }
+        let upgraded = self.remote.get(&url).is_none_or(|existing| {
+            existing.stored_width() < content.stored_width()
+        });
         self.remote.insert(url, content);
-        true
-    }
-
-    pub fn remote_service(&self) -> &RemoteImageService {
-        &self.remote_service
-    }
-
-    pub fn remote_service_mut(&mut self) -> &mut RemoteImageService {
-        &mut self.remote_service
-    }
-
-    /// 读取远程图片（外部注入缓存或会话就绪缓存）。
-    pub fn remote_image(&self, url: &str) -> Option<Rc<ImageContent>> {
-        self.remote
-            .get(url)
-            .cloned()
-            .or_else(|| self.remote_service.ready_content(url))
+        upgraded
     }
 
     /// 加载图片：远程只读缓存（未就绪返回 None，由调用方登记 `media_requests`）；
@@ -90,21 +91,35 @@ impl ImageCache {
             return None;
         }
         if url.starts_with("http://") || url.starts_with("https://") {
-            return self.remote_image(url);
+            // 注入条目按**存储位图宽**判可用（审计 33·2）：不足以满足本次请求
+            // （拉宽后的更大 max_px）或尚未就绪时返回 None，调用方登记
+            // media_request 走会话升级/下载链路；升级内容经 `set_remote_image`
+            // 覆盖注入后下帧生效。
+            if let Some(content) = self.remote.get(url)
+                && content.covers(request.max_px)
+            {
+                return Some(content.clone());
+            }
+            return match self.remote_service.ready_content(url) {
+                Some(ready) if ready.covers(request.max_px) => Some(ready),
+                _ => None,
+            };
         }
         let key = local_image_key(url, request.max_px);
         if let Some(cached) = self.images.get(&key).cloned() {
             return cached;
         }
-        // 上一代复用（审计 27·8）：位图宽度已满足新上限，或解码未受旧上限
+        // 上一代复用（审计 27·8）：**存储位图宽**已满足新上限，或解码未受旧上限
         // 约束（位图宽小于旧上限 = 已是原图全宽）时，重解码不会更清晰。
+        // 比较对象是位图像素宽而非原图逻辑尺寸——逻辑尺寸恒满足，会错复用过小的
+        // 旧位图（审计 33·3）。
         let carried = self
             .previous
             .iter()
             .find(|((previous_url, old_px), content)| {
                 *previous_url == key.0
                     && content.as_ref().is_some_and(|content| {
-                        let (content_w, _) = content.size();
+                        let content_w = content.stored_width();
                         content_w >= request.max_px as f32 || content_w < *old_px as f32
                     })
             })
@@ -113,25 +128,46 @@ impl ImageCache {
             self.images.insert(key, carried.clone());
             return carried;
         }
-        let result: Option<Rc<ImageContent>> = if url.starts_with("data:") {
-            decode::decode_data_url_scaled(url, Some(ScaleTo::Width(request.max_px)), codec)
-                .ok()
-                .map(Rc::new)
+        // Option 外层 = 相对路径解析失败（引用悬空）：按原口径不产错误文案；
+        // Result 内层 = 已定位文件但解码失败（进错误负缓存）。
+        let outcome = if url.starts_with("data:") {
+            Some(decode::decode_data_url_scaled(
+                url,
+                Some(ScaleTo::Width(request.max_px)),
+                codec,
+            ))
         } else {
             request
                 .base_path
                 .and_then(|base| resolve_image(base, url))
-                .and_then(|path| {
+                .map(|path| {
                     decode::load_file_scaled_raw(&path, Some(ScaleTo::Width(request.max_px)), codec)
-                        .ok()
-                        .map(|image| Rc::new(image.into_content()))
+                        .map(|image| image.into_content())
                 })
         };
-        self.images.insert(key, result.clone());
-        result
+        match outcome {
+            None => {
+                self.images.insert(key, None);
+                None
+            }
+            Some(Ok(content)) => {
+                self.errors.remove(&key);
+                let content = Rc::new(content);
+                self.images.insert(key, Some(content.clone()));
+                Some(content)
+            }
+            Some(Err(error)) => {
+                self.errors.insert(key, error);
+                self.images.insert(key, None);
+                None
+            }
+        }
     }
 
     /// 图片加载失败原因（仅本地/data 解码失败返回；远程/未解析为 None）。
+    ///
+    /// 走负缓存（审计 33·4）：失败结果在 [`Self::load_image`] 已记录，本函数不再
+    /// 重复读盘解码，宽度变化清缓存时一并失效。
     pub fn image_error(
         &mut self,
         request: &ImageRequest<'_>,
@@ -141,18 +177,31 @@ impl ImageCache {
         if url.starts_with("http://") || url.starts_with("https://") {
             return None;
         }
-        if url.starts_with("data:") {
-            return decode::decode_data_url_scaled(
-                url,
-                Some(ScaleTo::Width(request.max_px)),
-                codec,
-            )
-            .err();
+        let key = local_image_key(url, request.max_px);
+        if let Some(error) = self.errors.get(&key) {
+            return Some(error.clone());
         }
-        let path = request
-            .base_path
-            .and_then(|base| resolve_image(base, url))?;
-        decode::load_file_scaled_raw(&path, Some(ScaleTo::Width(request.max_px)), codec).err()
+        let result = if url.starts_with("data:") {
+            decode::decode_data_url_scaled(url, Some(ScaleTo::Width(request.max_px)), codec)
+        } else {
+            let path = request
+                .base_path
+                .and_then(|base| resolve_image(base, url))?;
+            decode::load_file_scaled_raw(&path, Some(ScaleTo::Width(request.max_px)), codec)
+                .map(|image| image.into_content())
+        };
+        match result {
+            Err(error) => {
+                self.errors.insert(key, error.clone());
+                Some(error)
+            }
+            Ok(content) => {
+                // load_image 失败后此处又能成功：环境已变化（如文件被修复）。
+                self.images.insert(key, Some(Rc::new(content)));
+                self.errors.remove(&key);
+                None
+            }
+        }
     }
 
     /// 当前代本地缓存条数（测试/诊断）。
@@ -168,5 +217,133 @@ impl ImageCache {
     /// 当前代中某源已解码条目（测试/诊断）。
     pub fn local_entry(&self, url: &str, max_px: u32) -> Option<Option<Rc<ImageContent>>> {
         self.images.get(&local_image_key(url, max_px)).cloned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn svg_url(width: u32, height: u32) -> String {
+        format!(
+            "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22{width}%22%20height%3D%22{height}%22%3E%3Crect%20width%3D%22{width}%22%20height%3D%22{height}%22%20fill%3D%22red%22%2F%3E%3C%2Fsvg%3E"
+        )
+    }
+
+    fn stored_of(content: Option<Rc<ImageContent>>) -> f32 {
+        content.expect("content").stored_width()
+    }
+
+    fn request<'a>(url: &'a str, max_px: u32) -> ImageRequest<'a> {
+        ImageRequest {
+            url,
+            max_px,
+            base_path: None,
+        }
+    }
+
+    /// 审计 33·3：上一代复用判定必须比较**存储位图宽**。逻辑宽 200 的 SVG 先按
+    /// 50px 解码，拉宽到 150px 请求时不得复用 50px 旧位图（逻辑宽恒 ≥ 请求宽，
+    /// 旧判定 `content.size()` 会永远误判「已满足」）。
+    #[test]
+    fn width_reset_redecodes_when_previous_bitmap_is_smaller_than_new_request() {
+        let mut cache = ImageCache::default();
+        let url = svg_url(200, 100);
+        let codec = crate::media::image::decode::tests::NoCodec;
+
+        let first = cache.load_image(&request(&url, 50), &codec);
+        assert_eq!(stored_of(first), 50.0, "decodes at the requested width");
+        cache.reset_for_width();
+        assert_eq!(cache.previous_len(), 1, "first decode moved to previous");
+
+        let second = cache.load_image(&request(&url, 150), &codec);
+        assert_eq!(
+            stored_of(second),
+            150.0,
+            "smaller previous bitmap must not satisfy a wider request"
+        );
+
+        // 反向（拉窄）：大位图满足小请求，直接复用不重解码。
+        cache.reset_for_width();
+        let third = cache.load_image(&request(&url, 100), &codec);
+        assert_eq!(
+            stored_of(third),
+            150.0,
+            "wider bitmap is reused for a narrower request"
+        );
+    }
+
+    /// 审计 33·4：解码失败的错误进负缓存，`image_error` 不再重复读盘解码。
+    #[test]
+    fn image_error_is_served_from_the_negative_cache() {
+        let mut cache = ImageCache::default();
+        let codec = crate::media::image::decode::tests::NoCodec;
+        let url = "data:image/png;base64,notValidBase64!";
+
+        assert!(
+            cache.load_image(&request(url, 16), &codec).is_none(),
+            "broken data url fails to load"
+        );
+        let first = cache.image_error(&request(url, 16), &codec);
+        assert!(first.is_some(), "failure reason is reported");
+        // 文件不存在/内容变化都无法再影响已负缓存的错误：这里换一个必然成功
+        // 解码的同键场景不可构造（键含 max_px），改为直接验证负缓存命中路径
+        // ——errors 里有条目时即使 codec 全部失败也返回同一错误。
+        let second = cache.image_error(&request(url, 16), &codec);
+        let text = |error: Option<ImageError>| match error {
+            Some(ImageError::Decode(text)) | Some(ImageError::SvgUnsupported(text)) => text,
+            None => String::new(),
+        };
+        assert_eq!(
+            text(first),
+            text(second),
+            "same cached failure reason on repeat"
+        );
+    }
+
+    /// 审计 33·2：注入条目按存储位图宽判可用；升级覆盖返回 true；清空后回到
+    /// 未就绪（让调用方登记 media_request 走下载/升级链路）。
+    #[test]
+    fn injected_remote_images_cover_upgrades_and_clear() {
+        let mut cache = ImageCache::default();
+        let codec = crate::media::image::decode::tests::NoCodec;
+        let url = "https://example.com/pic.svg";
+
+        let small = Rc::new(
+            decode::decode_data_url_scaled(&svg_url(200, 100), Some(ScaleTo::Width(50)), &codec)
+                .unwrap(),
+        );
+        let large = Rc::new(
+            decode::decode_data_url_scaled(&svg_url(200, 100), Some(ScaleTo::Width(150)), &codec)
+                .unwrap(),
+        );
+
+        assert!(cache.set_remote_image(url.to_owned(), small.clone()));
+        assert!(
+            cache.load_image(&request(url, 30), &codec).is_some(),
+            "small request is covered by the injected bitmap"
+        );
+        assert!(
+            cache.load_image(&request(url, 150), &codec).is_none(),
+            "wider request is not covered: upgrade path must be triggered"
+        );
+        assert!(
+            !cache.set_remote_image(url.to_owned(), small),
+            "same-size re-injection is not an upgrade"
+        );
+        assert!(
+            cache.set_remote_image(url.to_owned(), large.clone()),
+            "larger injection counts as an upgrade"
+        );
+        assert!(
+            cache.load_image(&request(url, 150), &codec).is_some(),
+            "upgraded injection satisfies the wider request"
+        );
+
+        cache.clear_remote();
+        assert!(
+            cache.load_image(&request(url, 30), &codec).is_none(),
+            "cleared injections fall back to the session (empty) service"
+        );
     }
 }

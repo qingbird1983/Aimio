@@ -80,9 +80,15 @@ impl LayoutCache {
         )
     }
 
-    /// 注入远程图片内容；首次出现时清块缓存以便下帧按真实尺寸重排。
+    /// 注入远程图片内容（覆盖式）；首次出现或升级时清块缓存以便下帧按真实尺寸重排。
     pub(crate) fn set_remote_image(&mut self, url: String, content: Rc<ImageContent>) -> bool {
         self.core.set_remote_image(url, content)
+    }
+
+    /// 清空注入的远程图片（切文档/清文档时调用；审计 33·2——注入条目无预算，
+    /// 跨文档存活会让会话内存随浏览无界增长）。
+    pub(crate) fn clear_remote_images(&mut self) {
+        self.core.clear_remote_images();
     }
 
     /// 设置显示缩放因子（图片解码上限按物理像素换算；默认 1.0）。

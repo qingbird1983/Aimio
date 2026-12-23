@@ -1,7 +1,12 @@
 //! 远程图片会话状态机（Phase-18；从 app `preview/md_image/remote.rs` 下沉）：
 //! 就绪条目 LRU 预算（16MiB）、单张超预算 oversized（64MiB LRU）、下载中/失败状态、
 //! 显示变宽升级判定。网络与线程/waker 由 app 适配器提供，核心不联网。
+//!
+//! LRU 的「最近使用」经 `lookup` touch（审计 33·10——此前 tick 只在插入时更新，
+//! 淘汰退化为插入序 FIFO，长期驻留但不再显示的条目会挤掉仍在屏的旧条目）。
+//! 单线程 UI 数据结构，tick 用 `Cell` 让 `lookup(&self)` 也能更新。
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -18,7 +23,7 @@ pub const REMOTE_IMAGE_MAX_INFLIGHT: usize = 4;
 struct ReadyEntry {
     content: Rc<ImageContent>,
     bytes: usize,
-    tick: u64,
+    tick: Cell<u64>,
     /// 解码时使用的目标显示宽度；显示变宽且磁盘缓存还在时据此升级重解码（审计 20·4）。
     px: u32,
 }
@@ -27,7 +32,7 @@ struct OversizedEntry {
     content: Rc<ImageContent>,
     bytes: usize,
     px: u32,
-    tick: u64,
+    tick: Cell<u64>,
 }
 
 enum Entry {
@@ -50,7 +55,7 @@ pub enum RemoteLookup {
 pub struct RemoteImageService {
     entries: HashMap<String, Entry>,
     bytes: usize,
-    tick: u64,
+    tick: Cell<u64>,
     oversized: HashMap<String, OversizedEntry>,
     oversized_bytes: usize,
     budget: usize,
@@ -61,7 +66,7 @@ impl Default for RemoteImageService {
         Self {
             entries: HashMap::new(),
             bytes: 0,
-            tick: 0,
+            tick: Cell::new(0),
             oversized: HashMap::new(),
             oversized_bytes: 0,
             budget: REMOTE_IMAGE_CACHE_BYTES,
@@ -77,13 +82,25 @@ impl RemoteImageService {
         self.oversized_bytes = 0;
     }
 
-    /// 查询某 URL 当前状态。
+    /// bump 全局时钟并写到条目 tick（`lookup(&self)` 的 touch 也走这里）。
+    fn stamp(&self, entry_tick: &Cell<u64>) -> u64 {
+        let next = self.tick.get().wrapping_add(1);
+        self.tick.set(next);
+        entry_tick.set(next);
+        next
+    }
+
+    /// 查询某 URL 当前状态；就绪命中即刷新「最近使用」（审计 33·10）。
     pub fn lookup(&self, url: &str) -> RemoteLookup {
         if let Some(oversized) = self.oversized.get(url) {
+            self.stamp(&oversized.tick);
             return RemoteLookup::Ready(Rc::clone(&oversized.content), oversized.px);
         }
         match self.entries.get(url) {
-            Some(Entry::Ready(ready)) => RemoteLookup::Ready(Rc::clone(&ready.content), ready.px),
+            Some(Entry::Ready(ready)) => {
+                self.stamp(&ready.tick);
+                RemoteLookup::Ready(Rc::clone(&ready.content), ready.px)
+            }
             Some(Entry::Pending) => RemoteLookup::Pending,
             Some(Entry::Failed) => RemoteLookup::Failed,
             None => RemoteLookup::Missing,
@@ -157,8 +174,11 @@ impl RemoteImageService {
             self.oversized_bytes = self.oversized_bytes.saturating_sub(old.bytes);
         }
         let size = content.bytes();
-        self.tick = self.tick.wrapping_add(1);
-        let tick = self.tick;
+        let tick = {
+            let next = self.tick.get().wrapping_add(1);
+            self.tick.set(next);
+            next
+        };
         if size > budget {
             self.oversized_bytes = self.oversized_bytes.saturating_add(size);
             self.oversized.insert(
@@ -167,7 +187,7 @@ impl RemoteImageService {
                     content,
                     bytes: size,
                     px,
-                    tick,
+                    tick: Cell::new(tick),
                 },
             );
             self.enforce_oversized_bounds();
@@ -178,7 +198,7 @@ impl RemoteImageService {
                 .entries
                 .iter()
                 .filter_map(|(key, entry)| match entry {
-                    Entry::Ready(ready) => Some((key.clone(), ready.tick)),
+                    Entry::Ready(ready) => Some((key.clone(), ready.tick.get())),
                     _ => None,
                 })
                 .min_by_key(|(_, tick)| *tick)
@@ -194,7 +214,7 @@ impl RemoteImageService {
             Entry::Ready(ReadyEntry {
                 content,
                 bytes: size,
-                tick,
+                tick: Cell::new(tick),
                 px,
             }),
         );
@@ -206,7 +226,7 @@ impl RemoteImageService {
             let Some(oldest) = self
                 .oversized
                 .iter()
-                .min_by_key(|(_, entry)| entry.tick)
+                .min_by_key(|(_, entry)| entry.tick.get())
                 .map(|(key, _)| key.clone())
             else {
                 break;
@@ -281,5 +301,30 @@ mod tests {
         assert!(!service.needs_upgrade("x", 80));
         service.clear();
         assert!(matches!(service.lookup("x"), RemoteLookup::Missing));
+    }
+
+    /// 审计 33·10：lookup 刷新「最近使用」——被查询过的条目比同批插入但未被
+    /// 查询的条目更晚被淘汰，不再是插入序 FIFO。
+    #[test]
+    fn lookup_touches_recent_use_before_eviction() {
+        let mut service = RemoteImageService {
+            budget: 150,
+            ..RemoteImageService::default()
+        };
+        service.insert_ready_with_budget("a", Rc::new(content(60)), 10, 150);
+        service.insert_ready_with_budget("b", Rc::new(content(60)), 10, 150);
+        assert_eq!(service.ready_count(), 2);
+        // 查询 a:a 成为最近使用;b 变成最久未用。
+        assert!(matches!(service.lookup("a"), RemoteLookup::Ready(_, 10)));
+        service.insert_ready_with_budget("c", Rc::new(content(60)), 10, 150);
+        assert!(
+            matches!(service.lookup("a"), RemoteLookup::Ready(_, 10)),
+            "touched entry survives the eviction"
+        );
+        assert!(
+            matches!(service.lookup("b"), RemoteLookup::Missing),
+            "untouched entry is evicted instead"
+        );
+        assert!(matches!(service.lookup("c"), RemoteLookup::Ready(_, 10)));
     }
 }

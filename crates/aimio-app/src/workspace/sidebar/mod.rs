@@ -74,15 +74,15 @@ pub(crate) fn remove_workspace(app: &mut App, root: &PathBuf) {
     crate::gallery::data::invalidate_recent_cache(app);
     // 每目录排序覆盖与访问记录按该工作区前缀清理（审计 28·3：键是 folder_key 归一
     // 写法，无界堆积会让 config.json 膨胀、已移除工作区的目录结构永久残留）。
-    let root_key = aimio_config::folder_key(root);
-    app.config
-        .gallery
-        .folder_sorts
-        .retain(|key, _| !key.starts_with(&root_key));
+    // 前缀判定必须逐组件（审计 33·1）：folder_key 末尾无分隔符，纯字符串 starts_with
+    // 会把兄弟目录 `d:\database` 当成 `d:\data` 的一部分连带删掉。
+    let hit =
+        |key: &String| crate::workspace::strip_path_prefix(Path::new(key.as_str()), root).is_some();
+    app.config.gallery.folder_sorts.retain(|key, _| !hit(key));
     app.config
         .gallery
         .folder_accessed
-        .retain(|key, _| !key.starts_with(&root_key));
+        .retain(|key, _| !hit(key));
     // 已移除工作区不再出现在最近使用里（含其下嵌套路径）。
     app.config
         .recent_workspaces
@@ -317,6 +317,68 @@ mod tests {
         assert!(app.scan_rx.is_none());
         assert_eq!(app.scanned.len(), 1);
         assert_eq!(app.scanned[0].0, kept);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// 审计 33·1：移除 `data` 不得误删字符串前缀重叠的兄弟工作区 `database` 的
+    /// 目录排序覆盖与访问记录（folder_key 末尾无分隔符，starts_with 是错误口径）。
+    #[test]
+    fn removing_workspace_keeps_sibling_workspaces_with_overlapping_prefix() {
+        let base = std::env::temp_dir().join(format!(
+            "aimio-prefix-sibling-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        let data = base.join("data");
+        let database = base.join("database");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::create_dir_all(&database).unwrap();
+        let mut app = App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        app.workspaces = vec![data.clone(), database.clone()];
+        let data_sub = aimio_config::folder_key(&data.join("notes"));
+        let database_sub = aimio_config::folder_key(&database.join("notes"));
+        app.config
+            .gallery
+            .folder_sorts
+            .insert(database_sub.clone(), Default::default());
+        app.config.gallery.folder_accessed.insert(database_sub, 42);
+        app.config
+            .gallery
+            .folder_sorts
+            .insert(data_sub.clone(), Default::default());
+        app.config
+            .gallery
+            .folder_accessed
+            .insert(data_sub.clone(), 7);
+
+        remove_workspace(&mut app, &data);
+
+        let kept_sorts = &app.config.gallery.folder_sorts;
+        let kept_accessed = &app.config.gallery.folder_accessed;
+        assert!(
+            kept_sorts.contains_key(&aimio_config::folder_key(&database.join("notes"))),
+            "sibling workspace `database` must keep its sort overrides"
+        );
+        assert_eq!(
+            kept_accessed.get(&aimio_config::folder_key(&database.join("notes"))),
+            Some(&42),
+            "sibling workspace `database` must keep its access records"
+        );
+        assert!(
+            !kept_sorts.contains_key(&data_sub),
+            "removed root's own keys go"
+        );
+        assert!(!kept_accessed.contains_key(&data_sub));
         let _ = std::fs::remove_dir_all(&base);
     }
 }

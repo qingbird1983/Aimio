@@ -201,6 +201,15 @@ fn reading_body(
         app.outline_tops = tops;
     }
     // 本帧高度表给出目标块的内容坐标后启动动画；目标块可能在窗口外，只用估计值。
+    // 目标钳到可滚动范围（审计 33·7，与下方恢复偏移同口径）：文档末尾块的内容
+    // 坐标超出 max_offset，不钳的话动画尾段写入值被 cpui 钳制后与 last_written
+    // 偏差超容差，会被误判为用户滚动而中途丢弃（outline 跟随同场景已钳）。
+    let jump_offset = jump_offset.map(|target| {
+        let max_offset = ui
+            .scroll_metrics(&scroll)
+            .map_or(target, |metrics| metrics.max_offset());
+        target.clamp(0., max_offset)
+    });
     crate::workspace::reading_base::maybe_start_jump(app, jump_row, jump_offset, offset);
     let mut restored = None;
     if std::mem::take(&mut app.preview_scroll_reset) {

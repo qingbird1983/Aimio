@@ -162,7 +162,8 @@ impl LayoutCache {
             .layout(source, display, size, color, engine)
     }
 
-    /// 注入远程图片内容；首次出现清块缓存以便按真实尺寸重排。
+    /// 注入远程图片内容（覆盖式，审计 33·2）：首次出现或升级（位图更大）时清块
+    /// 缓存以便按真实尺寸重排，返回 `true`；同宽度重复注入返回 `false`。
     pub fn set_remote_image(
         &mut self,
         url: String,
@@ -174,6 +175,11 @@ impl LayoutCache {
         } else {
             false
         }
+    }
+
+    /// 清空注入的远程图片（切文档/清文档时调用；审计 33·2）。
+    pub fn clear_remote_images(&mut self) {
+        self.images.borrow_mut().clear_remote();
     }
 
     pub fn images(&self) -> &RefCell<crate::media::image::ImageCache> {

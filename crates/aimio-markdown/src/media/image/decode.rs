@@ -294,17 +294,21 @@ fn decode_gif(bytes: &[u8], limit: Option<ScaleTo>) -> Result<DecodedImage, Imag
         {
             break;
         }
-        let left = usize::from(frame.left);
-        let top = usize::from(frame.top);
-        let fw = usize::from(frame.width);
-        let fh = usize::from(frame.height);
+        // 帧矩形钳到逻辑屏幕（审计 33·5）：损坏/构造文件可声明超界矩形，钳后
+        // disposal 清除与合成写入都落在画布内；`frame_w` 保留原始行宽作 buffer
+        // 源步长（钳制只影响绘制范围，不改变帧数据的行组织）。
+        let frame_w = usize::from(frame.width);
+        let left = usize::from(frame.left).min(width_usize);
+        let top = usize::from(frame.top).min(height as usize);
+        let fw = frame_w.min(width_usize.saturating_sub(left));
+        let fh = usize::from(frame.height).min(height as usize - top);
         if frame.dispose == gif::DisposalMethod::Previous {
             previous = Some(canvas.clone());
         }
         let buffer = &frame.buffer;
         for row in 0..fh {
             for col in 0..fw {
-                let source = (row * fw + col) * 4;
+                let source = (row * frame_w + col) * 4;
                 let target = ((top + row) * width_usize + (left + col)) * 4;
                 if source + 3 < buffer.len() && target + 3 < canvas.len() && buffer[source + 3] != 0
                 {
@@ -353,13 +357,20 @@ fn decode_gif(bytes: &[u8], limit: Option<ScaleTo>) -> Result<DecodedImage, Imag
     })
 }
 
+/// 帧矩形清透明（Background disposal）。列范围钳到画布行内：损坏/构造的 GIF 可
+/// 声明越出逻辑屏幕的帧矩形，不钳的话 `end` 会跨过行边界，把下一行开头一并清掉
+/// （审计 33·5）；行范围同样钳到画布高。
 fn clear_rect(canvas: &mut [u8], width: usize, left: usize, top: usize, fw: usize, fh: usize) {
-    for row in top..top.saturating_add(fh) {
-        let start = (row * width + left) * 4;
-        let end = ((row * width + left + fw) * 4).min(canvas.len());
-        if start < end {
-            canvas[start..end].fill(0);
-        }
+    let x0 = left.min(width);
+    let x1 = left.saturating_add(fw).min(width);
+    if x0 >= x1 {
+        return;
+    }
+    let rows = canvas.len() / (width * 4);
+    for row in top.min(rows)..top.saturating_add(fh).min(rows) {
+        let start = (row * width + x0) * 4;
+        let end = (row * width + x1) * 4;
+        canvas[start..end].fill(0);
     }
 }
 
@@ -414,11 +425,13 @@ pub fn load_file_scaled_raw(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::ports::RasterCodec;
 
-    struct NoCodec;
+    /// 恒定失败的解码器：SVG 路径不经 codec,可测 data URL/缓存逻辑；位图路径
+    /// 用来制造「解码失败」(供 cache.rs 错误负缓存测试引用)。
+    pub(crate) struct NoCodec;
     impl RasterCodec for NoCodec {
         fn decode(&self, _bytes: &[u8], _format: RasterFormat) -> Result<RasterImage, String> {
             Err("no codec".into())
@@ -475,6 +488,63 @@ mod tests {
         assert!(
             width > 0.0 && height > 0.0,
             "decoded gif size: {width}x{height}"
+        );
+    }
+
+    /// 审计 33·5：帧矩形声明超出逻辑屏幕（left=2 + width=4 > 画布 4）时必须钳到
+    /// 画布内——旧代码的合成把越界列绕写到下一行开头（帧 1 的 (row,0) 出现红色），
+    /// disposal 清除也会污染下一行。钳后越界列被丢弃，行首保持透明。
+    #[test]
+    fn gif_frames_declared_past_the_canvas_are_clamped() {
+        let mut data = Vec::new();
+        {
+            let mut encoder = gif::Encoder::new(&mut data, 4, 4, &[]).expect("encoder");
+            encoder.set_repeat(gif::Repeat::Infinite).ok();
+            let mut red = vec![0u8; 64];
+            for px in red.as_chunks_mut::<4>().0 {
+                px.copy_from_slice(&[255, 0, 0, 255]);
+            }
+            let mut blue = vec![0u8; 64];
+            for px in blue.as_chunks_mut::<4>().0 {
+                px.copy_from_slice(&[0, 0, 255, 255]);
+            }
+            let mut first = gif::Frame::from_rgba_speed(4, 4, &mut red, 1);
+            first.left = 2;
+            first.dispose = gif::DisposalMethod::Keep;
+            encoder.write_frame(&first).expect("frame 1");
+            let mut second = gif::Frame::from_rgba_speed(4, 4, &mut blue, 1);
+            second.left = 2;
+            second.dispose = gif::DisposalMethod::Keep;
+            encoder.write_frame(&second).expect("frame 2");
+        }
+        let DecodedImage::Gif { frames, .. } = decode_gif(&data, None).expect("gif") else {
+            panic!("expected animation");
+        };
+        assert_eq!(frames.len(), 2);
+        let at = |frame: &GifFrame, x: u32, y: u32| -> [u8; 4] {
+            let (w, _) = frame.pixels.pixel_size();
+            let offset = ((y * w + x) * 4) as usize;
+            frame.pixels.pixels()[offset..offset + 4]
+                .try_into()
+                .expect("rgba")
+        };
+        // 帧 1：像素只落在钳制后的列 2、3；行首列 0 不得被越界列绕写污染。
+        assert_eq!(at(&frames[0], 0, 1)[3], 0, "row start stays transparent");
+        assert_eq!(
+            at(&frames[0], 2, 1),
+            [255, 0, 0, 255],
+            "in-range column painted"
+        );
+        // 帧 2：Keep disposal 保住帧 1 画布，蓝色覆盖钳制后的列 2、3。
+        assert_eq!(
+            at(&frames[1], 2, 1),
+            [0, 0, 255, 255],
+            "frame 2 paints in range"
+        );
+        assert_eq!(
+            at(&frames[1], 0, 1)[3],
+            0,
+            "row start stays transparent in frame 2"
         );
     }
 }

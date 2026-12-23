@@ -97,7 +97,9 @@ impl App {
         self.selection_rx = None;
         // 远程图片的会话缓存(解码位图)同属上一篇:切文档即释放,内存不随浏览单调增长
         // (审计 13·22);磁盘缓存还在,重新打开同一文档不费网络。
+        // 注入式缓存一并置换(审计 33·2):它无预算,跨文档存活会随浏览无界增长。
         self.remote_images.clear();
+        self.base_reading.clear_remote_images();
         self.lightbox.close();
         // 收尾的 `finish_translation` 认 session,切换后不会再替上一篇落盘:
         // 已译段落必须在换缓存之前自己存下来。
@@ -227,8 +229,9 @@ impl App {
         self.translate_rx = None;
         // 与 `switch_to` 同款:选区翻译的在途结果不能再落地(没有文档可插)。
         self.selection_rx = None;
-        // 远程图片会话缓存随文档释放(审计 13·22)。
+        // 远程图片会话缓存随文档释放(审计 13·22);注入式缓存一并置换(审计 33·2)。
         self.remote_images.clear();
+        self.base_reading.clear_remote_images();
         self.lightbox.close();
         self.document = Document::None;
         self.document_path = None;
