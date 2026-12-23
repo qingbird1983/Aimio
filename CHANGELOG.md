@@ -42,7 +42,7 @@
 
 ### Fixed
 
-- **主页返回转场后内容下移一跳（2026-12-23）**：主页→设置→返回时，离屏快照直接渲染主区（`mw × mh`），`home::view` 却用 `窗口高 − 顶栏高` 再扣一次顶栏来算可用视口，垂直居中弹性留白少约 17px；转场结束切回实时主页后内容整体「噔」一下下移。修复：主页视口高度改为显式入参，实时传 `窗口高 − 顶栏高`、快照状态携带 `main_size.1`（主区高），两端口径统一；新增回归测试 `home_snapshot_height_matches_live_main_area` 与 `returning_home_snapshot_keeps_live_content_position`（旧算法下实测快照内容行 142 vs 实时 159，修复后一致）。
+- **主页返回转场后内容下移一跳（2026-12-23，所有者验收通过；验收后重建安装版 `dist/aimio-md-0.1.0-setup.exe`，7,312,355 B，0.1.0 未升）**：主页→设置→返回时，离屏快照直接渲染主区（`mw × mh`），`home::view` 却用 `窗口高 − 顶栏高` 再扣一次顶栏来算可用视口，垂直居中弹性留白少约 17px；转场结束切回实时主页后内容整体「噔」一下下移。修复：主页视口高度改为显式入参，实时传 `窗口高 − 顶栏高`、快照状态携带 `main_size.1`（主区高），两端口径统一；新增回归测试 `home_snapshot_height_matches_live_main_area` 与 `returning_home_snapshot_keeps_live_content_position`（旧算法下实测快照内容行 142 vs 实时 159，修复后一致）。
 - **审计 28 修复批次（Q-185，2026-12-22，所有者验收通过）**：全仓健康审计 [调研 28](docs/design/research/28-ponytail-audit-2026-12-22.md) 的 18 条发现修复 16 条（另 2 条经实测勘误为误报），全程门禁全绿（fmt / clippy `-D warnings` / 全量测试 86 target 975 通过 0 失败 / check-size / check-secrets）：
   - **列表行缓存每帧失效（Must）**：列表渲染帧末漏 `store_rows` 写回（宫格有）→ 列表模式每帧全量克隆 + 排序重建，Phase-16 的行缓存形同虚设；补帧末写回后帧间复用，千项目录不再每帧 O(N log N)。测试 `list_rows_stay_cached_and_recent_sort_refreshes_after_opening_a_document`。
   - **「最近访问」排序打开文档后不更新（Must）**：卡片/行缓存键不含 recent 状态，打开文档（`remember_document`）与进目录（`remember_access`）更新访问记录后不清缓存 → 打开 → 返回后顺序与时间列纹丝不动；两处统一失效缓存（`invalidate_recent_cache`）。失败即红测试同上。

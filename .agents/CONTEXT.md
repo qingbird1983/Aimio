@@ -23,11 +23,11 @@
 
 - `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings` 通过。
 - `cargo test --workspace --locked` 全通过；`check-size`（仅既有 `briefs/`、`tmp/` 提醒）、`check-secrets` 通过。
-- 本轮改动已本地提交（未推送）；尚未实机验收、未重建安装版。
+- 本轮改动已在本地提交（未推送），所有者已实机验收通过；安装版已重建：`dist/aimio-md-0.1.0-setup.exe`
+  （7,312,355 B，2026-12-23 12:37，0.1.0 未升）。
 
 ## 下一步
 
-- 等所有者实机验收主页返回转场；验收通过后按约定重建安装版（默认不升版本号）。
 - 后续按 roadmap §3 backlog 排期；Phase-19 顺延（需所有者明确安排）。
 
 ## 风险 / 待留意
