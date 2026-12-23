@@ -7,6 +7,10 @@
 
 ### Added
 
+- **Q-198 修复审计 33 全部编号发现（2026-12-24，两批提交，未升版本号）**：
+  - **批次 A 行为修复（`4a32afe`）**：移除工作区改组件级前缀判定，不再误删路径互为前缀的兄弟工作区（如 `D:\data` 与 `D:\database`）的排序覆盖/访问记录（Q-185 引入的回归，补失败即红测试）；注入式远程图片缓存切文档即置换并改覆盖式注入（首次/升级返回 true 触发重排），注入与服务条目按**存储位图宽**判可用（`covers`），恢复远程图「变宽升级」链路——会话内存不再随浏览无界增长（补升级/覆盖/清空回归测试）；上一代图片缓存复用判定改比较位图宽而非原图逻辑宽，拉宽窗口后本地图/SVG 正确重解码不再永久糊（补回归测试）；解码失败错误进负缓存，`image_error` 不再每次重排重复读盘解码；GIF 帧矩形钳到逻辑屏幕，损坏文件的 disposal 清除/合成不再越行写像素（补超界帧回归测试）；根视图 Exit 转场锚点与真实渲染同 lookup（「最近访问」排序下锚点不再指错卡片）；正文跳转目标钳到 `max_offset`（末段动画不再被误判用户滚动而硬着陆，与 outline 同口径）；离开文档表面（主页/根视图/设置）即清目录跟随动画状态；`RemoteImageService` 的 lookup 刷新「最近使用」，淘汰从插入序 FIFO 修正为真 LRU（补 touch 回归测试）。批次内新增回归测试 6 条，全量测试 998 通过。
+  - **批次 B 代码卫生（`f027f6e`，纯重构不改行为）**：贴顶文件全部拆分——`boot.rs` 593→338+`boot_offscreen.rs`、`gallery/transition.rs` 599→446+`transition_render.rs`、`editor/model.rs` 599→536+`word_nav.rs`、`scene/build.rs` 596→106+`build_items.rs`+`build_hits.rs`（505 行 `build` 变分类分发器）、`media/diagram/flow/graph.rs` 544→93+`graph_layout.rs`（448 行 `build` 拆装配/主轴几何/交叉轴定位/收尾四阶段）；`tex/table.rs lookup`（488 行纯查表）按「split by job」登记豁免；全部门禁复验通过。
+
 - **Q-197 剩余基础语法对齐收口（2026-12-24，所有者验收通过；C 三项确认保留现状：rfd 文件对话框 / 快照转场 / 自研面包屑+官方语法；验收后重建安装版 `dist\aimio-md-0.1.0-setup.exe`，8,064,470 B，0.1.0 未升）**：列表行、阅读区图片命中、lightbox 覆盖按钮、设置页 provider 身份块与对话框选择卡片、编辑页 `blocks` 操作按钮补 `focusable/keys/aria` + `activated`；lightbox 遮罩/前景色集中 `scrim()/overlay_fg()`；Q-197 清单 A/B 项全部标完成或记录保留自研理由（自研菜单、卡片纸张与目录 popover 阴影、quick_open 自绘行、编辑浮层非聚焦 canvas、自绘截断、快捷键文本、卡片弹簧、转场）；`cargo fmt --check`、`clippy -D warnings`、全量测试、`check-size`、`check-secrets` 通过。
 - **组合控件键盘/无障碍补全（2026-12-24）**：目录条目、文档/宫格面包屑、`icon_select`、`provider_select` 的触发与选项统一补透明覆盖层 canvas（`focusable/keys(Enter,Space)/aria_role/aria_label` + `activated`，视觉不变）；`menu_system::dropdown` 支持画布触发器键盘打开；新增键盘下拉回归测试；全量测试通过。
 - **正文/译文跳转动画改官方 animate_with（2026-12-24）**：进度 0→1 归一化映射 offset（参数三次贝塞尔等价 easeOutCubic），删 `ScrollJump::started`/`Instant` 与 `ease_out_cubic`/`jump_offset`；校正/打断/完成时用 `Motion::new(0.0)` 对齐进度；架构文档同步移除 `Presence` 旧描述；全量测试通过。

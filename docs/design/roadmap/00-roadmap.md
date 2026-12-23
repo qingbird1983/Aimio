@@ -28,14 +28,13 @@
 
 **进行中**
 
-| 范围 | 状态 / 一句话结论 |
-|---|---|
-| Q-198 修复审计 33 全部编号发现（Must 3 / Should 5 / Nice 2 + 代码卫生批次：贴顶文件外移与 450+ 长函数拆分） | 🔧 进行中：[调研 33](../research/33-ponytail-audit-2026-12-24.md) |
+（无）
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿/阶段报告与 git 历史）
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Q-198 修复审计 33 全部编号发现（Must 3 / Should 5 / Nice 2 + 代码卫生批次） | ✅ 2026-12-24 两批完成（批次 A `4a32afe` 行为修复含 6 条新回归测试；批次 B `f027f6e` 贴顶文件与 450+ 长函数拆分、查表豁免登记，纯重构）；全量测试 998 通过、门禁全绿；待所有者验收；[调研 33](../research/33-ponytail-audit-2026-12-24.md) / [CHANGELOG](../../../CHANGELOG.md) |
 | Q-196 图片渲染四项问题修复（扁平无阴影 + SVG 完整解码 + 缩略图性能） | ✅ 2026-12-23 所有者实机验收通过（四项显示正确、宫格缩略图与拖拽改宽恢复流畅）并重建安装版（0.1.0 未升）；[ADR-0021](../adr/ADR-0021-resvg-svg-rendering.md) / [调研 31](../research/31-svg-rendering-gap.md) / [CHANGELOG](../../../CHANGELOG.md) |
 | Q-195 目录栏内容与交互精修 | ✅ 2026-12-23 所有者实机验收通过并重建安装版（0.1.0 未升）：头部按钮升档、左右留白、取消层级缩进左对齐、文字降淡/当前加深、跟随平滑、字号行距随正文偏好缩放、悬浮面板微影去方角残影；[方案](../plans/q-195-outline-panel-polish.md) / [CHANGELOG](../../../CHANGELOG.md) |
 | Q-194 宫格即时布局（窗口拉伸/侧栏拖动跟手） | ✅ 2026-12-23 所有者实机验收通过：移除布局平滑过渡、改即时重排；已重建安装版（0.1.0 未升），变更见 [CHANGELOG](../../../CHANGELOG.md) |
@@ -149,7 +148,7 @@
 | 权限 | **两仓库类分组的权限与 Git 管理** | 未开始；Phase-8 仅预留权限扩展位，不预埋 Git 能力 |
 | 治理 | i18n 宏级 CI 消费检查（未消费 key 自动发现） | 未实现；先于远端 CI 评估静态检查方案 |
 | 测试 | `thumbnail_image_area_still_clicks_open_the_document` / `list_page_snapshots_stay_list_for_workspace_and_roots` 并行偶发失败 | 待查：`cargo test --workspace --locked` 并行偶发失败、单跑/复跑通过（前者 2026-12-18 记录；后者 2026-12-23 Phase-18 selfcheck 首跑记录，diff=6000px）；查并行共享状态/竞态 |
-| 代码卫生 | 全仓重复代码 / 长函数与死状态清理（静态扫描） | Q-185 已收死状态纯删与重复提取两批（-476 / -238）；**剩余：** 非测试 200+ 行函数 28 个，优先 450+ 三个（`scene/build.rs build` 505、`media/math/tex/table.rs lookup` 488、`media/diagram/flow/graph.rs build` 448）与 4 个贴 600 门禁顶文件（`gallery/transition.rs`/`editor/model.rs` 599、`scene/build.rs` 596、`boot.rs` 593）按「一个函数一提」分批（[调研 33](../research/33-ponytail-audit-2026-12-24.md) 发现 8；`layout_table` 已缩 265，原 ~460 记录作废）；宫格快照滚动偏移已随 Q-197 修复销项 |
+| 代码卫生 | 全仓重复代码 / 长函数与死状态清理（静态扫描） | Q-185 两批（-476/-238）+ Q-198 批次 B（`f027f6e`）已收 450+ 长函数三个与全部贴 600 顶文件（`lookup` 查表豁免登记；`layout_table` 原 ~460 记录作废，实为 265）；**剩余：** 非测试 200~450 行函数约 22 个（Top：`richtext/context_menu.rs render` 416、`reading_base/overlay.rs layers` 374、`richtext/input.rs handle_input` 365 等，[调研 33](../research/33-ponytail-audit-2026-12-24.md) 发现 8 清单）按「一个函数一提」分批；宫格快照滚动偏移已随 Q-197 修复销项 |
 | 清理 | Phase-1 §10 卸载式清理核验（安装/卸载残留） | 未验证：安装版已落地（Q-155），待安排实机卸载/重装核验 |
 | UI | **cpui 官方语法对齐（报告 32 / Q-197）** | 口径已纠正（2026-12-23）：基础原子层严格官方语法；复杂组件保持自研但按 `widgets.md` 自定义组件写法重写，视觉尽量不变；清单见 [Q-197](../plans/q-197-cpui-syntax-compliance.md)；先做侧栏文件树样板（B1）待所有者目测 |
 
