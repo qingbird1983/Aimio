@@ -28,12 +28,13 @@
 
 **进行中**
 
-- Q-196 图片渲染四项问题修复：图片改扁平无阴影/无底色，SVG 改用 resvg 完整解码光栅化交 `ui.image`（含缩略图按显示宽度缓存/后台预热性能修复）；已实现待所有者实机验收，详见 [调研 31](../research/31-svg-rendering-gap.md) / [ADR-0021](../adr/ADR-0021-resvg-svg-rendering.md)。
+（无）
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿/阶段报告与 git 历史）
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Q-196 图片渲染四项问题修复（扁平无阴影 + SVG 完整解码 + 缩略图性能） | ✅ 2026-12-23 所有者实机验收通过（四项显示正确、宫格缩略图与拖拽改宽恢复流畅）并重建安装版（0.1.0 未升）；[ADR-0021](../adr/ADR-0021-resvg-svg-rendering.md) / [调研 31](../research/31-svg-rendering-gap.md) / [CHANGELOG](../../../CHANGELOG.md) |
 | Q-195 目录栏内容与交互精修 | ✅ 2026-12-23 所有者实机验收通过并重建安装版（0.1.0 未升）：头部按钮升档、左右留白、取消层级缩进左对齐、文字降淡/当前加深、跟随平滑、字号行距随正文偏好缩放、悬浮面板微影去方角残影；[方案](../plans/q-195-outline-panel-polish.md) / [CHANGELOG](../../../CHANGELOG.md) |
 | Q-194 宫格即时布局（窗口拉伸/侧栏拖动跟手） | ✅ 2026-12-23 所有者实机验收通过：移除布局平滑过渡、改即时重排；已重建安装版（0.1.0 未升），变更见 [CHANGELOG](../../../CHANGELOG.md) |
 | Phase-8 侧栏分组与右栏强绑定 | ✅ 2026-12-23 所有者验收通过：主页/资料库内置分组、自研侧栏树、分组↔右栏强绑定与入口显隐；[方案](../plans/phase-8-sidebar-sections.md) / [设计稿](../specs/phase-8/00-sidebar-sections.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md) |
