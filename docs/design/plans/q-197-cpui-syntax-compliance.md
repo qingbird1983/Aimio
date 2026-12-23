@@ -103,4 +103,6 @@
   - `workspace/home.rs` 主页动作/最近/快速打开行画布补 `.focusable().keys(&[Enter, Space])` 并改用 `activated`；
   - `shell/title_bar.rs` 窗口控制按钮画布补 `.focusable().keys(&[Enter, Space]).aria_role(Button).aria_label(...)` 与键盘激活，新增 `window-minimize/maximize/restore/close` 中英文案；
   - `ui/menu_system.rs` Esc 改 `ui.take_key(Key::Escape)`；`shell/quick_open.rs` 分组标题画布补 `pointer_events_none` 且字号改 `theme.font_size_sm`；
+  - `shell/quick_open.rs` 入场淡入改官方 `ui.animate_with("quick-open-fade", ...)`（key 常驻：关闭时目标 0、打开时从 0 过渡，自动补帧；删 `quick_open_just_opened`/`quick_open_opened_at` 字段与手算 `ui.elapsed` 时钟）；
+  - 容器/布局审计：`Style::` 直接构造仅见于官方 `ui.overlay(...).style(...)` API 与文档基座绘制；未发现绕过官方容器/布局语法的自造容器；
   - 测试适配：`tests/layout.rs` 统计顶栏应用按钮时排除窗口控制按钮（Role::Button 新增）。

@@ -25,7 +25,6 @@ const FOOTER_HEIGHT: f32 = 28.;
 const CARD_MAX_WIDTH: f32 = 640.;
 const CARD_MAX_HEIGHT: f32 = 480.;
 const CARD_MARGIN: f32 = 24.;
-const FADE_SECONDS: f64 = 0.12;
 
 /// 当前上下文是否允许呼出快速打开（设置页/未保存确认/文件操作 prompt/系统对话框/图片 lightbox
 /// 挂起时不响应；Phase-17 设计稿 01 §2.1）。
@@ -44,8 +43,6 @@ fn reset_state(app: &mut App) {
     app.quick_open_query.clear();
     app.quick_open_selected = 0;
     app.quick_open_scroll = 0.;
-    app.quick_open_just_opened = false;
-    app.quick_open_opened_at = None;
     app.quick_open_dirty = false;
     app.quick_open_hits.clear();
     app.quick_open_truncated = false;
@@ -68,7 +65,6 @@ pub(crate) fn open(app: &mut App, ui: &mut Ui<'_>) {
 pub(crate) fn open_state(app: &mut App) {
     reset_state(app);
     app.quick_open_open = true;
-    app.quick_open_just_opened = true;
     app.quick_open_dirty = true;
 }
 
@@ -114,9 +110,16 @@ fn activate(app: &mut App, entry: QuickOpenEntry) {
 
 /// 根层渲染入口（`title_bar::root` 末尾调用；弹层未打开时直接返回）。
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
+    // 入场淡入走官方 animate_with（key 常驻：关闭时目标 0，打开时从当前值过渡；自动补帧）。
+    let fade = ui.animate_with(
+        "quick-open-fade",
+        if app.quick_open_open { 1. } else { 0. },
+        cpui::Motion::new(crate::ui::motion::quick_seconds(ui.theme().motion)),
+    );
     if !app.quick_open_open {
         return;
     }
+    let opacity = fade;
 
     // 1. 按键：在声明输入框/遮罩之前消费，避免输入框或下层响应；IME 组合期间不拦。
     let composing = !ui.input().preedit.is_empty();
@@ -164,24 +167,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         return;
     }
 
-    // 4. 入场淡入（120ms ease-out；reduce_motion 直显）。
-    let now = ui.elapsed().as_secs_f64();
-    if app.quick_open_just_opened {
-        app.quick_open_opened_at = Some(now);
-        app.quick_open_just_opened = false;
-    }
-    let opacity = if app.config.reduce_motion {
-        1.0
-    } else {
-        let started = app.quick_open_opened_at.unwrap_or(now);
-        let t = ((now - started) / FADE_SECONDS).clamp(0., 1.) as f32;
-        t * (2. - t)
-    };
-    if opacity < 1.0 {
-        ui.request_repaint();
-    }
-
-    // 5. 取局部数据（避免闭包双借 App）。
+    // 4. 取局部数据（避免闭包双借 App）。
     let theme = ui.theme();
     let (win_w, win_h) = ui.window_size();
     let panel_w = CARD_MAX_WIDTH.min((win_w - 2. * CARD_MARGIN).max(200.));

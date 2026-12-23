@@ -89,8 +89,6 @@ impl App {
             quick_open_query: String::new(),
             quick_open_selected: 0,
             quick_open_scroll: 0.,
-            quick_open_just_opened: false,
-            quick_open_opened_at: None,
             quick_open_dirty: false,
             quick_open_entries: Vec::new(),
             quick_open_entries_gen: u64::MAX,

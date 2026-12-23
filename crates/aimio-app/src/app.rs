@@ -243,10 +243,6 @@ pub(crate) struct App {
     pub(crate) quick_open_selected: usize,
     /// 结果列表滚动偏移（上一帧读取）。
     pub(crate) quick_open_scroll: f32,
-    /// 打开首帧：置入场时间并触发一次淡入。
-    pub(crate) quick_open_just_opened: bool,
-    /// 入场动画起始时刻（`ui.elapsed` 秒；`reduce_motion` 时不用）。
-    pub(crate) quick_open_opened_at: Option<f64>,
     /// 首次渲染需强制重算命中（打开后查询为空且缓存查询也为空）。
     pub(crate) quick_open_dirty: bool,
     /// 已收集的当前条目表（打开或扫描代次变化时重建）。
