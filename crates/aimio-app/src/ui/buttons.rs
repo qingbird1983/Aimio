@@ -114,14 +114,15 @@ pub(crate) fn sidebar_toggle_button(
         .row()
         .w(TOOLBAR_BOX)
         .h(TOOLBAR_BOX)
-        .rounded(TOOLBAR_BOX / 2.0)
-        .hover(|style| style.bg(theme.muted))
-        .active(|style| style.bg(theme.muted.mix(theme.foreground, 0.06)))
+        .rounded(theme.radius)
+        // 侧栏底色本身就是 muted，官方 ghost 的 bg(muted) 会不可见；沿用原精修透明度叠加。
+        .hover(|style| style.bg(theme.foreground.alpha(0.06)))
+        .active(|style| style.bg(theme.foreground.alpha(0.10)))
         .children_with_response(|ui| {
             ui.canvas(TOOLBAR_BOX, TOOLBAR_BOX)
                 .focusable()
                 .keys(ACTIVATE)
-                .rounded(TOOLBAR_BOX / 2.0)
+                .rounded(theme.radius)
                 .aria_role(Role::Button)
                 .aria_label(tooltip.as_str())
                 .paint(move |p| {
@@ -152,13 +153,13 @@ fn icon_button_in(
         .row()
         .w(box_size)
         .h(box_size)
-        .rounded(box_size / 2.0)
+        .rounded(theme.radius)
         .hover(|style| style.bg(theme.muted))
         .active(|style| style.bg(theme.muted.mix(theme.foreground, 0.06)))
         .children_with_response(|ui| {
             let mut canvas = ui
                 .canvas(box_size, box_size)
-                .rounded(box_size / 2.0)
+                .rounded(theme.radius)
                 .aria_role(Role::Button)
                 .aria_label(tooltip.as_str());
             if enabled {
@@ -201,15 +202,16 @@ fn paint_more(p: &mut Painter<'_>, w: f32, h: f32, icon_size: f32, ink: Color) {
     }
 }
 
-/// 侧栏开关图标：圆角矩形框 + 框内左侧竖线 + 方向三角（24 网格，外框随机型字号 + 5）。
+/// 侧栏开关图标：上下压扁的圆角矩形框（宽 18 / 高 14，24 网格）+ 框内左侧竖线 + 方向三角，
+/// 两态共用圆心；外框宽高不等与其它窗口/面板图标比例一致。
 fn paint_sidebar_toggle(p: &mut Painter<'_>, collapsed: bool, color: Color) {
     let (w, h) = p.size();
     let (cx, cy) = (w / 2.0, h / 2.0);
     let u = nav_icon_slot(p.theme()) / 24.0;
     let at = |x: f32, y: f32| (cx + (x - 12.0) * u, cy + (y - 12.0) * u);
-    let half = 9.0 * u;
+    let (half_w, half_h) = (9.0 * u, 7.0 * u);
     let radius = 2.0 * u;
-    let (l, t, r, b) = (cx - half, cy - half, cx + half, cy + half);
+    let (l, t, r, b) = (cx - half_w, cy - half_h, cx + half_w, cy + half_h);
     let mut outline = cpui::Path::new();
     outline
         .move_to(l + radius, t)
@@ -229,9 +231,9 @@ fn paint_sidebar_toggle(p: &mut Painter<'_>, collapsed: bool, color: Color) {
             .join(cpui::LineJoin::Round),
         color,
     );
-    // 框内左侧竖线（侧栏边界，x = 9/24）；两态不动。
-    let (sx, sy0) = at(9.0, 3.0);
-    let (_, sy1) = at(9.0, 21.0);
+    // 框内左侧竖线（侧栏边界，x = 9/24）；两态不动，与外框等高。
+    let (sx, sy0) = at(9.0, 5.0);
+    let (_, sy1) = at(9.0, 19.0);
     p.line((sx, sy0), (sx, sy1), 1.25, color);
     // 三角：展开朝左（尖 12.5 / 底 16.5），收起朝右（尖 17.5 / 底 13.5）。
     let (tip_x, base_x) = if collapsed {
@@ -240,8 +242,8 @@ fn paint_sidebar_toggle(p: &mut Painter<'_>, collapsed: bool, color: Color) {
         (12.5, 16.5)
     };
     let (tx, ty) = at(tip_x, 12.0);
-    let (bx, by0) = at(base_x, 8.0);
-    let (_, by1) = at(base_x, 16.0);
+    let (bx, by0) = at(base_x, 9.0);
+    let (_, by1) = at(base_x, 15.0);
     let mut arrow = cpui::Path::new();
     arrow
         .move_to(bx, by0)
@@ -334,7 +336,7 @@ mod tests {
                 sidebar_toggle_button(ui, self.0, "Toggle sidebar");
             }
         }
-        let ink_center = |collapsed: bool| -> (f32, f32) {
+        let ink_box = |collapsed: bool| -> (f32, f32, f32, f32) {
             let mut harness =
                 Harness::with(Setup::new().size(60, 60), Toggle(collapsed));
             harness.settle();
@@ -342,7 +344,6 @@ mod tests {
             let bg = snapshot.pixels[0] & 0x00ff_ffff;
             let (mut min_x, mut max_x, mut min_y, mut max_y) =
                 (f32::MAX, 0.0f32, f32::MAX, 0.0f32);
-            let width = snapshot.width as f32;
             let (w, h) = (snapshot.width as usize, snapshot.height as usize);
             for y in 0..h {
                 for x in 0..w {
@@ -356,9 +357,17 @@ mod tests {
                 }
             }
             assert!(max_x > min_x && max_y > min_y, "toggle paints ink");
-            ((min_x + max_x) / 2. / width, (min_y + max_y) / 2. / width)
+            (min_x, max_x, min_y, max_y)
         };
-        let (open, closed) = (ink_center(false), ink_center(true));
+        let (open, closed) = (ink_box(false), ink_box(true));
+        // 外框上下压扁成矩形（宽 > 高）。
+        assert!(
+            (open.1 - open.0) > (open.3 - open.2),
+            "toggle frame should be wider than tall: {open:?}"
+        );
+        // 两态共用圆心。
+        let center = |b: (f32, f32, f32, f32)| ((b.0 + b.1) / 2., (b.2 + b.3) / 2.);
+        let (open, closed) = (center(open), center(closed));
         assert!((open.0 - closed.0).abs() <= 1.5, "x center {open:?} vs {closed:?}");
         assert!((open.1 - closed.1).abs() <= 1.5, "y center {open:?} vs {closed:?}");
     }

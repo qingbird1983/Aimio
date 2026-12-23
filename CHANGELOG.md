@@ -7,7 +7,7 @@
 
 ### Added
 
-- **Q-197 A4 基础层悬停/按下对齐官方（2026-12-24）**：悬停高亮统一走官方容器 `.hover/.active` 或自绘 canvas 官方 `p.response().hovered()`（按钮/下拉行/列表行/表头/卡片悬停按钮/lightbox/侧栏拖宽/窗口按钮），删多处 `hover_shown`/`hover_commit` 自管状态；面包屑文本变色因官方容器 hover 不支持文本色暂留。恢复两处因官方图标缺陷而自绘的图标并按 `widgets.md` §5 写（More 大三点、侧栏开关两态共用圆心，新增像素中心测试），其悬停高亮改用官方容器。全量测试与截图自检通过。
+- **Q-197 A4 基础层悬停/按下对齐官方（2026-12-24）**：侧栏开关自绘外框上下压扁成矩形（18×14）并加宽高像素断言；自绘按钮悬停/焦点高亮改官方按钮同款圆角 `theme.radius`（非正圆），侧栏开关悬停色保留前景低透明度（侧栏底色=muted，ghost 官方 hover 不可见）；全量测试通过。悬停高亮统一走官方容器 `.hover/.active` 或自绘 canvas 官方 `p.response().hovered()`（按钮/下拉行/列表行/表头/卡片悬停按钮/lightbox/侧栏拖宽/窗口按钮），删多处 `hover_shown`/`hover_commit` 自管状态；面包屑文本变色因官方容器 hover 不支持文本色暂留。恢复两处因官方图标缺陷而自绘的图标并按 `widgets.md` §5 写（More 大三点、侧栏开关两态共用圆心，新增像素中心测试），其悬停高亮改用官方容器。全量测试与截图自检通过。
 - **Q-197 A2 分段对齐官方（2026-12-24）**：删除自研 `ui/segmented.rs`（468 行）与 `SEGMENT_INSET`，8 处调用点改官方 `ui.segmented(&mut value)`（外观/显示/翻译/代理/正文宽度/更多菜单）；全量测试与截图自检通过。
 - **Q-197 A1 按钮/图标对齐官方（2026-12-24）**：`ui/buttons.rs` 全部委托官方 `ui.button`（`icon_button`=ghost small 24、`toolbar_button`=ghost medium 32、`sidebar_toggle_button`=官方 `Sidebar`/`SidebarCollapsed`），删自研 `ButtonResponse`/canvas 悬停/手写键盘；`ui/icons.rs` 改官方 `ui.icon`/`Painter::icon`，删自研路径构造与笔画封顶，`md_base` 文档图标统一 `p.icon`。全量测试与截图自检通过。
 - **Q-197 cpui 官方语法对齐（口径：基础原子层官方语法；复杂组件保留自研但按 `widgets.md` 自定义组件写法；2026-12-23）**：

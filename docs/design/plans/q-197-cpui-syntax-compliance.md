@@ -91,3 +91,4 @@
   - 「更多」三点：官方 More 在 13~15px 下点太小几乎不可见，恢复自绘大三点。
   - 侧栏展开/收起按钮：官方 `Sidebar`/`SidebarCollapsed` 两态图标中心不齐，恢复自绘共用圆心；新增像素回归测试 `ui::buttons::sidebar_toggle_states_share_the_same_center`。
 - 验收：`cargo test --workspace --locked` 全通过；截图 `tmp/shots/q197-a4-doc-{light,dark}.png` 目测正常。
+- 后续微调（同日）：侧栏开关自绘外框上下压扁成矩形（宽 18 / 高 14，24 网格；竖线与三角同步收高），像素测试新增「宽 > 高」断言；自绘图标按钮的悬停/焦点高亮圆角由正圆改官方按钮同款 `theme.radius`（圆角矩形）；侧栏开关悬停色沿用原前景 0.06/0.10 叠加（侧栏底色即 `theme.muted`，官方 ghost `bg(muted)` 会不可见）。
