@@ -31,7 +31,7 @@
 | 悬停反馈 | `motion::hover`（`theme.motion`） | 顶栏拖拽条 | 1 场景、语义通用 | 预设 `hover` |
 | 物理弹簧 | `motion::Spring`（一维、4 子步、收敛 snap） | 宫格卡片 | 任意可打断交互 | 原语 `Spring` |
 | 解析弹簧曲线 | `transition::spring_curve`（ω = 7.5） | 宫格转场 | 任意进出转场 | 原语 `spring_curve` |
-| 出现 / 消失状态机 | `motion::presence`（`Presence` 自管时钟 + EaseOut；`reduce_motion` 直接到终态） | 侧栏、目录面板、设置导航 | 多场景 | 原语 `Presence`（W1 已交付） |
+| 出现 / 消失、折叠、淡入淡出 | 官方 `ui.animate_with`（`motion::fold` / `motion::quick_seconds` / `motion::reveal`）；`reduce_motion` 由 `theme.motion = 0` 到终态 | 侧栏、目录面板、设置导航、quick_open、目录跟随、正文跳转 | 框架内建 | 已统一官方（原 `Presence` 自管时钟已删） |
 | 页面转场骨架 | `transition.rs`：意图 + 双位图合成 + 降级（视图键 + 快照渲染函数由场景给） | 宫格（来源在 `snapshot.rs`） | 骨架多场景 | 保持 `gallery/transition.rs`（场景无关） |
 | 快照来源 | `gallery::render_grid` + 窄状态克隆 | 宫格 | 场景定制（第二个宫格可复用） | 留 `gallery` |
 | 卡片姿态组合 | `CardSpring` + `GALLERY_*` 常数 | 宫格卡片（浏览 + 待实现的宫格选择器） | **多场景**：动效相同 | `gallery` 卡片组件 |
@@ -46,7 +46,6 @@
 ui/motion/
 ├── mod.rs        规格表（时长档位）+ 预设 fold / hover / reveal / fold_vertical
 ├── spring.rs     Spring（一维物理，含 snap / step_tol）+ spring_curve
-├── presence.rs   Presence（出现 / 消失状态机）+ presence() 场景入口
 
 examples/motion_lab.rs   已撤销的 W3 布局过渡原型（历史留档，不接真实宫格）
 
@@ -57,18 +56,20 @@ gallery/
 └── transition.rs 页面转场骨架（场景无关：意图 / 位图合成 / 降级）
 ```
 
-W1 已完成 `mod` / `spring` / `presence` 拆分、宫格常数与 `CardSpring` 归位、`Presence` 接入与
+W1 已完成 `mod` / `spring` 拆分、宫格常数与 `CardSpring` 归位、`Presence` 接入与
 `reduce_motion`；W2 已完成卡片悬停按钮 `CardButtons` 参数化（空集不画按钮）与转场骨架解耦
 （`ViewKey` + `ViewSource { key, main, capture }`）；W3 原布局过渡（`ui/motion/layout.rs` 原语 +
 `gallery/layout.rs` 槽位状态机）已于 2026-12-23 按所有者反馈移除（Q-194），`gallery/layout.rs`
-改为即时布局。
+改为即时布局。2026-12-24 按 Q-197 基础层语法对齐：删除 `presence.rs` 自管时钟，侧栏/目录/设置导航/
+quick_open/目录跟随/正文跳转统一走官方 `ui.animate_with`（进度 0→1，像素值先归一化再映射）。
 
 ## 关键设计与约束
 
 1. **两类驱动，不混用**：
-   - 时长类（cpui `animate_with`）：首帧直接从目标值开始（离屏截图与布局测试天然稳定）、
+   - 时长类（cpui `animate_with`）：新 key 首帧直接从目标值开始（离屏截图与布局测试天然稳定）、
      未收敛自动 `request_repaint`、`theme.motion == 0` 时时长为 0（等于关闭动效）。
-     适合展开、悬停、淡入淡出、页面转场。
+     需要从当前值过渡时先用 `Motion::new(0.0)` 对齐起始值；**时长按数值跨度缩放**
+     （0→1 才是 `motion.seconds`），像素动画必须先归一化 0→1 再映射。适合展开、悬停、淡入淡出、页面转场。
    - 物理类（`Spring`）：保留速度，可中途 retarget / impulse；需自管状态、dt clamp
      （`0.001..0.032`），未收敛时 `request_repaint`。适合悬停姿态、按压回弹等可打断交互。
 2. **规格单一真源**：时长档位集中在 `ui/motion/mod.rs`——quick = `theme.motion`、
@@ -76,15 +77,14 @@ W1 已完成 `mod` / `spring` / `presence` 拆分、宫格常数与 `CardSpring`
    不在调用点写裸秒数。
 3. **动效开关（W1 已交付）**：配置项 `reduce_motion` + 设置·外观页可见开关（2026-12-15 所有者拍板；
    Windows 系统偏好读取留 backlog）。开启时所有标准组件直接到终态——时长类靠 `theme.motion = 0`
-   （`app_theme` 统一设置），`Spring::snap` / `Presence`（`reduced`）/ 转场（跳过快照与时钟）显式跳到目标。
-4. **状态归属**：时长动画状态由 cpui 按 `(key, slot)` 管理；弹簧、转场、Presence 用
-   `ui.local_mut` 或 `App` 字段，禁放全局 `static`（转场快照槽是受 `App: 'static` 约束的例外）。
+   （`app_theme` 统一设置），`Spring::snap` / 转场（跳过快照与时钟）显式跳到目标。
+4. **状态归属**：时长动画状态由 cpui 按 `(key, slot)` 管理；弹簧、转场用 `App` 字段，
+   禁放全局 `static`（转场快照槽是受 `App: 'static` 约束的例外）。
 5. **key 命名**：`(场景, 实体)` 组合，例如 `("sidebar",)`、`("gallery-spring", &path)`；
    同一 key 被两处复用会串值。
 6. **重绘协议**：标准组件负责「未收敛即请求重绘」，调用方不需要记；弹簧类若由场景手动 `step`，
    场景必须把 `moving` 汇总后请求一次重绘。
-7. **中途反向与连点**：时长类从当前值继续（cpui 原生支持）；Presence 需支持出现/消失中途反向；
-   转场连点走降级路径（已有）。
+7. **中途反向与连点**：时长类从当前值继续（cpui 原生支持）；转场连点走降级路径（已有）。
 8. **测试**：原语纯数学单测（现有 4 个弹簧测试）；手感特性用守门测试（宫格过冲 < -0.15）；
    布局测试锁终态数值（`tests/layout.rs`）。
 
@@ -111,17 +111,6 @@ impl Spring {
     pub(crate) fn step_tol(&mut self, dt: f32, eps_p: f32, eps_v: f32) -> bool; // 像素量布局弹簧
 }
 pub(crate) fn spring_curve(t: f32, omega: f32) -> f32;
-
-// ui/motion/presence.rs —— 出现 / 消失（自管时钟 ui.elapsed，EaseOut）
-pub(crate) struct Presence { /* from, to, progress, shown, last */ }
-impl Presence {
-    pub(crate) fn update(
-        &mut self, now: Duration, motion: f32, reduced: bool, present: bool,
-    ) -> PresenceValue;
-}
-pub(crate) struct PresenceValue { pub share: f32, pub opacity: f32, pub animating: bool }
-// 场景入口（用法同 fold；动画中自动 request_repaint）：
-pub(crate) fn presence(ui, key, present: bool, reduced: bool) -> PresenceValue;
 ```
 
 `reduced` 由调用场景从 `App.config.reduce_motion` 传入（`ui/` 不读 `App`）；`gallery/motion.rs`
@@ -193,8 +182,8 @@ State::update(dir, body, cards, has_folders, scroll_offset, viewport_h)
 
 1. ✅ `motion.rs` → `ui/motion.rs`（Q-100 目录分区）。
 2. ✅ W1：拆 `spring.rs`、`presence.rs`；规格表进 `mod.rs`；宫格常数与 `CardSpring` 归 `gallery/motion.rs`。
-3. ✅ W1：侧栏、目录面板、设置导航改用 `Presence`，删手拼逻辑。
-4. ✅ W1：接入 `reduce_motion`（配置 + 外观页开关 + `Spring::snap` / `Presence` / 转场显式判断）。
+3. ✅ W1：侧栏、目录面板、设置导航改用 `Presence`，删手拼逻辑；2026-12-24 删除 `Presence`，统一改官方 `animate_with`（Q-197）。
+4. ✅ W1：接入 `reduce_motion`（配置 + 外观页开关 + `Spring::snap` / 转场显式判断；时长类靠 `theme.motion = 0`）。
 5. ✅ W2：卡片悬停按钮参数化（`CardButtons { new, more }`，空集不画按钮），再复用 `card_view`。
 6. ✅ W2：转场骨架与快照来源解耦（`ViewKey` + `ViewSource`「视图键 + 主区矩形 + 快照渲染函数」）。
 7. ✅（历史）W3：`examples/motion_lab.rs` 原型与 `ui/motion/layout.rs` + `gallery/layout.rs` 槽位状态机
@@ -205,8 +194,8 @@ State::update(dir, body, cards, has_folders, scroll_offset, viewport_h)
 
 - **动效开关**：已拍板（2026-12-15）做应用内可见开关并随 W1 交付；系统偏好读取（Win32
   `SPI_GETCLIENTAREAANIMATION`）记 backlog 顺延。
-- **两套进度源**：Presence 自管时钟（`ui.elapsed`）与 cpui `animate_with` 的进度可能不同步；
-  W1 实现统一以 `ui.elapsed` 为准（EaseOut 同款曲线），边缘场景若出现抖动再归一。
+- **进度源已统一**：自管 `Presence` 时钟已删除（2026-12-24），折叠/淡入/目录跟随/正文跳转统一由
+  cpui `animate_with` 持有进度；仅卡片弹簧（`gallery/motion.rs`）与页面转场仍用帧时钟/快照。
 - **布局过渡已撤销**：W3 网格布局弹簧 / 槽位滑入滑出 / 交叉淡化 / 滞后带已于 2026-12-23 移除
   （Q-194），宫格改即时布局；旧参数与原型 `motion_lab` 仅作历史留档，不再回归。
 - **滚动锚定**：网格总高度随可用宽即时变化，滚动偏移由 cpui scroll 持有、窗口化按上一帧偏移维护

@@ -110,4 +110,5 @@
   - `shell/quick_open.rs` 入场淡入改官方 `ui.animate_with("quick-open-fade", ...)`（key 常驻：关闭时目标 0、打开时从 0 过渡，自动补帧；删 `quick_open_just_opened`/`quick_open_opened_at` 字段与手算 `ui.elapsed` 时钟）；
   - 容器/布局审计：`Style::` 直接构造仅见于官方 `ui.overlay(...).style(...)` API 与文档基座绘制；未发现绕过官方容器/布局语法的自造容器；
   - `workspace/outline.rs` 目录滚动跟随改官方 `ui.animate_with` 驱动进度（0→1 归一化后映射 offset；`from + (target-from)*t`，不把像素值直接喂给 `animate_with`——官方时长按数值跨度缩放）；打断/完成时用 `Motion::new(0.0)` 对齐进度；删 `scroll_motion::{FOLLOW_DURATION,follow_offset}`，`OutlineFollow` 只留 `from/target/last_written`；缓动用参数三次贝塞尔 `(1/3,1,2/3,1)` 精确等价 easeOutCubic；
+  - `workspace/reading_base/shell.rs` 正文/译文跳转改官方 `ui.animate_with` 归一化进度（`JUMP_KEY`，0→1 映射 offset；校正/打断/完成时对齐进度；删 `ScrollJump::started`/`Instant`、`ease_out_cubic`/`jump_offset`）；`docs/architecture/{02-app-modules,03-motion-library}.md` 同步删除 `Presence`/`presence.rs` 旧描述；
   - 测试适配：`tests/layout.rs` 统计顶栏应用按钮时排除窗口控制按钮（Role::Button 新增）。

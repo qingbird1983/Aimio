@@ -88,8 +88,7 @@ crates/aimio-app/src/
 │   ├── buttons.rs · icons.rs · menu_system.rs · menu_panel.rs  自研按钮族 · 图标绘制 · 菜单/下拉面板（overlay + 遮罩；分组标题/勾选/二级子菜单，面板绘制拆 menu_panel）
 │   └── motion/             动效标准库（不读 App）
 │       ├── mod.rs          时长规格表 + 预设 fold / hover / reveal / fold_vertical
-│       ├── spring.rs       Spring 物理弹簧 + spring_curve
-│       └── presence.rs     Presence 出现/消失状态机
+│       └── spring.rs       Spring 物理弹簧 + spring_curve
 ├── workspace/              分组侧栏、工作区扫描、文档与正文区（Phase-14 起扫描/路径/侧栏行模型/面包屑/过滤/文档会话规则/链接解析/大纲提取纯逻辑归 `aimio-workspace`，此处重导出入口并保留 UI 适配与 App 编排）
 │   ├── mod.rs              重导出 `aimio-workspace` 公开入口（扫描/路径/面包屑/条目类型）+ 适配模块声明
 │   ├── filter.rs           显示格式过滤的 App 适配：收集 epoch/格式/定位目录并写回 `WorkspaceFilter` 句柄（Q-156；剪枝纯逻辑在 `aimio-workspace::filter`）
@@ -187,14 +186,14 @@ crates/aimio-app/src/
 
 ### 动效层（组件化边界）
 
-动效按三层组织：**驱动原语**（`Spring` / `Tween` / `Presence`）、**预设**（`fold` / `hover` /
+动效按三层组织：**驱动原语**（`Spring` / `spring_curve`；时长类直接用 cpui `animate_with`）、**预设**（`fold` / `hover` /
 `reveal` / `lift` / `dip` 与时长档位表）、**场景**（卡片姿态、页面转场）。只有前两层是
 「可直接调取」的组件；场景定制留在业务组。
 
-- 原语不带业务参数；物理驱动与时长驱动分开；出现/消失统一走 `Presence`；不预造抽象。
+- 原语不带业务参数；物理驱动与时长驱动分开；展开/收起与出现/消失统一走官方 `animate_with`（原 `Presence` 已删）；不预造抽象。
 - 完整盘点、接口草案、`reduce_motion` 开关与迁移顺序见 [03-motion-library](03-motion-library.md)。
 
-Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSpring` 归 `gallery/motion.rs`、
+Phase-2 W1 已拆 `ui/motion/{mod,spring}`、宫格常数与 `CardSpring` 归 `gallery/motion.rs`、
 接入 `reduce_motion`；W2 卡片按钮参数化、转场骨架按「视图键 + 快照渲染函数」解耦（宫格来源在
 `gallery/snapshot.rs`）；W3 原布局过渡（`ui/motion/layout.rs` 原语 + `gallery/layout.rs` 槽位状态机）
 已于 2026-12-23 按所有者反馈移除（Q-194），宫格改即时布局（`gallery/layout.rs` 每帧即时算几何 +
