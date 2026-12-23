@@ -1,8 +1,6 @@
 //! 编辑显示态源码框与预览（Phase-12 M4a/M4d）：仅保留公式与 Mermaid 的「源码 + 渲染同显」
 //! （编辑页暂定保留）；图片/HTML/frontmatter 与其余块族一律走阅读态唯一排版路径。
 
-use std::rc::Rc;
-
 use crate::document::PlacePath;
 use crate::scene::{Align, FontSpec as Font, Rect};
 use crate::semantic::source::{LayoutBlock, LayoutFamily};
@@ -96,20 +94,23 @@ pub(super) fn layout_math_source(
     let card_w = width.max(40.0);
     let card_h = append_source_card(ctx, out, path, tex, origin_x, origin_y, card_w);
     let math_spec = ctx.style.typo.math;
-    let Some(math) =
-        ctx.media
-            .layout_math(tex, true, math_spec.display_size, ctx.style.colors.text)
-    else {
+    let Some(math) = ctx.media.layout_math(
+        tex,
+        true,
+        math_spec.display_size,
+        ctx.style.colors.text,
+        ctx.engine,
+    ) else {
         return card_h;
     };
-    let preview_h = math.ascent + math.descent + math_spec.pad_y * 2.0;
-    let math_w = math.width.ceil().max(1.0);
+    let preview_h = math.asc + math.desc + math_spec.pad_y * 2.0;
+    let math_w = math.w.ceil().max(1.0);
     let x = origin_x + ((card_w - math_w) * 0.5).max(0.0);
-    let baseline_y = origin_y + card_h + math_spec.pad_y + math.ascent;
+    let baseline_y = origin_y + card_h + math_spec.pad_y + math.asc;
     let rect = Rect::new(x, origin_y + card_h, math_w, preview_h);
     let label = format!("formula: {}", quoted_head(tex));
     out.items.push(Item::Math {
-        math: Rc::new(math),
+        vector: std::rc::Rc::new(crate::media::math::to_vector_asset(&math)),
         x,
         baseline_y,
         rect,
@@ -182,16 +183,24 @@ pub(super) fn layout_mermaid_code(
     } else {
         crate::scene::Color::hex(0xffffff)
     };
-    match ctx
-        .media
-        .layout_mermaid(source, card_w, background, ctx.style.colors.is_dark)
-    {
+    let style = crate::render::diagram::DiagramStyle::new(ctx.style.colors, ctx.style.typo);
+    match ctx.media.layout_mermaid(
+        source,
+        &style,
+        card_w,
+        background,
+        ctx.engine,
+        ctx.localizer,
+    ) {
         Ok(layout) => {
+            let (layout_w, layout_h) = layout.canvas_size();
             let pad = 18.0 * z;
-            let x = origin_x + ((card_w - layout.width) * 0.5).max(0.0);
-            let preview_h = layout.height + pad * 2.0;
+            let x = origin_x + ((card_w - layout_w) * 0.5).max(0.0);
+            let preview_h = layout_h + pad * 2.0;
             out.items.push(Item::Mermaid {
-                layout: Rc::new(layout),
+                vector: std::rc::Rc::new(crate::media::diagram::to_vector_asset(
+                    &layout, ctx.engine,
+                )),
                 x,
                 y: origin_y + card_h + pad,
                 label: format!("mermaid: {}", quoted_head(source)),

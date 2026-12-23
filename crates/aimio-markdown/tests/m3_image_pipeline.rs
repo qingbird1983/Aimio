@@ -2,13 +2,11 @@
 //! 分类轴归一、等价写法几何一致性、唯一段落图片流、统一占位/无障碍名、
 //! 表格单元图片与 `Scene.media_requests` 输出（仅经端口，零 app/cpui）。
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use std::path::PathBuf;
 
 use aimio_markdown::document::{import, meta::doc_meta};
-use aimio_markdown::ports::{
-    DiagramAsset, ImageAsset, ImageRequest, MathAsset, MediaHandle, MediaProvider,
-};
+use aimio_markdown::media::image::{RasterFormat, RasterImage};
+use aimio_markdown::ports::RasterCodec;
 use aimio_markdown::scene::{A11yRole, Color, Rect};
 use aimio_markdown::semantic::image::*;
 use aimio_markdown::semantic::{
@@ -21,73 +19,66 @@ use aimio_markdown::typeset::{
 mod common;
 
 // 固定宽度测量（ASCII 0.6em、非 ASCII 1.2em）与 key 回显本地化桩来自共享模块；
-// 本文件的 MockMedia（记录请求的确定性媒体端口）仍为特有口径，保留在本地。
+// 本文件用真实核心图片管线 + 临时目录夹具 + 固定尺寸位图解码桩（记录口径改由
+// 布局几何与像素尺寸断言）。
 use common::{KeyLocalizer, MockTextWide as MockText};
 
-/// 确定性媒体端口：记录每次图片加载请求；`remote`/`missing`/`bad` 不加载。
+const DATA_PNG: &str = "data:image/png;base64,iVBORw0KGgo=";
+
+/// 确定性位图解码桩：字节含 `bad` 失败，含 `dark` 给 100×200，含 `light` 给 400×100，
+/// 其余 200×100；本地图片夹具目录下按 URL 文件名写入带 PNG 魔数的假文件。
 struct MockMedia {
-    requests: RefCell<Vec<(String, u32)>>,
+    dir: PathBuf,
 }
 
 impl MockMedia {
     fn new() -> Self {
-        Self {
-            requests: RefCell::new(Vec::new()),
-        }
-    }
-
-    fn asset(w: f32, h: f32) -> ImageAsset {
-        ImageAsset {
-            handle: MediaHandle::new(Rc::new((w as u32, h as u32))),
-            width: w,
-            height: h,
-        }
+        Self { dir: media_dir() }
     }
 }
 
-impl MediaProvider for MockMedia {
-    fn load_image(&self, request: &ImageRequest<'_>) -> Option<ImageAsset> {
-        let url = request.url.trim();
-        self.requests
-            .borrow_mut()
-            .push((url.to_owned(), request.max_px));
-        if url.contains("remote") || url.contains("missing") || url.contains("bad") {
-            return None;
+fn media_dir() -> PathBuf {
+    use std::sync::OnceLock;
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let dir = std::env::temp_dir().join(format!("aimio-m3-media-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("create media dir");
+        let mut names = vec![
+            "ok.png",
+            "ok2.png",
+            "ok-a.png",
+            "ok-c.png",
+            "ok-x.png",
+            "ok-y.png",
+            "light.png",
+            "dark.png",
+        ];
+        names.push("bad.png");
+        for name in names {
+            let mut bytes = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+            bytes.extend_from_slice(format!("marker {name}").as_bytes());
+            std::fs::write(dir.join(name), bytes).expect("write fixture image");
         }
-        if url.contains("dark") {
-            return Some(Self::asset(100.0, 200.0));
+        dir
+    })
+    .clone()
+}
+
+impl RasterCodec for MockMedia {
+    fn decode(&self, bytes: &[u8], _format: RasterFormat) -> Result<RasterImage, String> {
+        let contains = |needle: &[u8]| bytes.windows(needle.len()).any(|part| part == needle);
+        if contains(b"bad") {
+            return Err("bad image".to_owned());
         }
-        if url.contains("light") {
-            return Some(Self::asset(400.0, 100.0));
-        }
-        Some(Self::asset(200.0, 100.0))
-    }
-
-    fn image_error(&self, request: &ImageRequest<'_>) -> Option<String> {
-        request
-            .url
-            .contains("bad")
-            .then(|| "图片解码失败".to_owned())
-    }
-
-    fn layout_math(
-        &self,
-        _source: &str,
-        _display: bool,
-        _size: f32,
-        _color: Color,
-    ) -> Option<MathAsset> {
-        None
-    }
-
-    fn layout_mermaid(
-        &self,
-        _source: &str,
-        _width: f32,
-        _background: Color,
-        _dark: bool,
-    ) -> Result<DiagramAsset, String> {
-        Err("unsupported".to_owned())
+        let (width, height) = if contains(b"dark") {
+            (100, 200)
+        } else if contains(b"light") {
+            (400, 100)
+        } else {
+            (200, 100)
+        };
+        RasterImage::from_rgba(width, height, vec![255u8; (width * height * 4) as usize])
+            .ok_or_else(|| "size mismatch".to_owned())
     }
 }
 
@@ -104,11 +95,11 @@ fn env<'a>(
     LayoutEnv {
         style,
         text: &MockText,
-        media,
+        codec: media,
         localizer: &KeyLocalizer,
         width,
         options: DisplayOptions::default(),
-        base_path: None,
+        base_path: Some(media.dir.as_path()),
         scale_factor,
     }
 }
@@ -217,9 +208,9 @@ fn image_semantics_cover_origin_format_sizing_and_picture_dark() {
 #[test]
 fn markdown_and_html_image_spellings_share_layout_geometry() {
     let media = MockMedia::new();
-    let block_md = layout("![alt](https://example.com/a.png)\n", false, 400.0, &media);
+    let block_md = layout(&format!("![alt]({DATA_PNG})\n"), false, 400.0, &media);
     let block_html = layout(
-        "<img src=\"https://example.com/a.png\" alt=\"alt\">\n",
+        &format!("<img src=\"{DATA_PNG}\" alt=\"alt\">\n"),
         false,
         400.0,
         &media,
@@ -232,20 +223,15 @@ fn markdown_and_html_image_spellings_share_layout_geometry() {
     // 语义等价：块图尺寸/位置一致；Markdown 独立块图保留 alt 题注，HTML `<img>` 无题注（旧路径口径）。
 
     let media = MockMedia::new();
-    let inline_md = layout(
-        "前 ![a](https://example.com/a.png) 后\n",
-        false,
-        400.0,
-        &media,
-    );
+    let inline_md = layout(&format!("前 ![a]({DATA_PNG}) 后\n"), false, 400.0, &media);
     let inline_html = layout(
-        "前 <img src=\"https://example.com/a.png\" alt=\"a\"> 后\n",
+        &format!("前 <img src=\"{DATA_PNG}\" alt=\"a\"> 后\n"),
         false,
         400.0,
         &media,
     );
     let linked = layout(
-        "前 [![a](https://example.com/a.png)](https://example.com/go) 后\n",
+        &format!("前 [![a]({DATA_PNG})](https://example.com/go) 后\n"),
         false,
         400.0,
         &media,
@@ -333,7 +319,7 @@ fn block_placeholder_and_empty_alt_a11y_names_are_unified() {
         matches!(item, Item::Text { text, .. } if text.contains("bad.png") || text.contains("图片"))
     }));
     assert!(items.iter().any(|item| {
-        matches!(item, Item::Text { text, .. } if text.contains("图片解码失败"))
+        matches!(item, Item::Text { text, .. } if text.contains("preview-image-load-failed"))
     }));
     // 行内空 alt 加载成功：无障碍名回退源 URL 而非空串。
     assert!(images(&laid).iter().any(|(_, alt)| alt == "ok2.png"));
@@ -378,13 +364,20 @@ fn table_cell_images_use_declared_sizing_and_unified_table() {
     assert_eq!(html_images[0].1, "cell");
     assert!((html_images[0].0.width - 120.0).abs() < 0.5);
     assert!((html_images[0].0.height - 60.0).abs() < 0.5);
-    assert!(
-        media
-            .requests
-            .borrow()
-            .iter()
-            .any(|(url, px)| url == "ok.png" && *px == 120)
-    );
+    // 表格单元按显示宽解码（200×100 × 120/200 → 120×60 像素）。
+    let cell_pixels = html
+        .blocks
+        .iter()
+        .flat_map(|block| block.items.iter())
+        .find_map(|item| match item {
+            Item::Image {
+                content: aimio_markdown::media::image::ImageContent::Bitmap(raster),
+                ..
+            } => Some(raster.pixel_size()),
+            _ => None,
+        })
+        .expect("cell bitmap");
+    assert_eq!(cell_pixels, (120, 60));
 
     let media = MockMedia::new();
     let gfm = layout(
@@ -426,14 +419,6 @@ fn pending_media_requests_surface_in_scene_with_max_target_width() {
     assert_eq!(remote[0].origin, ImageOrigin::Remote);
     assert_eq!(remote[0].format, ImageFormat::Bitmap);
     assert_eq!(remote[0].target_px_width, Some(600.0));
-    assert!(
-        media
-            .requests
-            .borrow()
-            .iter()
-            .filter(|(url, _)| url == "https://example.com/remote.png")
-            .any(|(_, px)| *px == 120)
-    );
 
     // 缩放因子影响期望像素宽（加载请求与场景需求同口径）。
     let media = MockMedia::new();

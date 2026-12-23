@@ -353,9 +353,9 @@ pub(crate) struct App {
     /// 上一帧生效的阅读偏好键 `(字号, 行高比 bits)`；变化时清基座交互态。
     pub(crate) reading_style_key: Option<(u8, u32)>,
     /// GIF 播放状态（阅读/译文共享，按解码内容实例键控）。
-    pub(crate) gifs: crate::preview::md_image::gif::GifPlayer,
+    pub(crate) gifs: aimio_markdown::media::image::GifPlayer,
     /// 远程图片会话(后台下载 + 磁盘缓存 + 失败去重;W3)。
-    pub(crate) remote_images: crate::preview::md_image::remote::RemoteImages,
+    pub(crate) remote_images: crate::md_base::remote::RemoteImages,
     /// 图片 lightbox 会话(遮罩/缩放/平移;W5)。
     pub(crate) lightbox: crate::preview::lightbox::Lightbox,
     /// 面包屑链缓存(审计 16·7):键 = (文档路径, 工作区列表)——顶栏每帧渲染

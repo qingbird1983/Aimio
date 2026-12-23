@@ -1,9 +1,11 @@
 //! L4 场景生成：`LaidDoc + 视口 + UiState + Localizer → Scene`（零 UI/零 cpui）。
 //!
 //! 块外观统一映射为 `DrawOp`、交互区映射为 `HitRegion`、无障碍映射为 `A11yNode`；
-//! 媒体项只以 `AssetId` 引用 `Scene.assets` 中的不透明资产句柄，由适配器解释绘制。
+//! 媒体项只以 `AssetId` 引用 `Scene.assets` 中的类型化核心资产，由适配器绘制。
+use std::rc::Rc;
 
-use crate::ports::{Localizer, MediaHandle};
+use crate::ports::Localizer;
+use crate::scene::SceneAsset;
 use crate::scene::{
     A11yNode, A11yRole, ActionKind, BorderSpec, CircleOp, Color, Corners, DiagramOp, DrawOp,
     HitPayload, HitRegion, IconOp, ImageOp, LinkUnderline, MathOp, PathCommand, Point, Rect,
@@ -11,7 +13,6 @@ use crate::scene::{
 };
 use crate::semantic::image::{AssetId, MediaRequest};
 use crate::typeset::types::{BlockUiState, Item, LaidDoc, UiState};
-
 fn merge_media_requests(requests: &mut Vec<MediaRequest>, incoming: &[MediaRequest]) {
     for request in incoming {
         if let Some(existing) = requests
@@ -28,7 +29,6 @@ fn merge_media_requests(requests: &mut Vec<MediaRequest>, incoming: &[MediaReque
         requests.push(request.clone());
     }
 }
-
 /// 覆盖层交互区/无障碍节点的视口外余量（与旧阅读覆盖层 240px 预声明口径一致）。
 pub const VIEWPORT_OVERSCAN: f32 = 240.0;
 
@@ -39,16 +39,18 @@ fn abs_rect(rect: Rect, top: f32) -> Rect {
 fn rect_culled(y: f32, height: f32, viewport: (f32, f32)) -> bool {
     y + height < viewport.0 || y > viewport.1
 }
-
-fn media_asset(assets: &mut Vec<MediaHandle>, handle: &MediaHandle) -> AssetId {
-    if let Some(index) = assets.iter().position(|existing| existing == handle) {
-        return AssetId(index as u64);
+fn image_asset(content: &crate::media::image::ImageContent) -> SceneAsset {
+    match content {
+        crate::media::image::ImageContent::Bitmap(raster) => SceneAsset::Raster(raster.clone()),
+        crate::media::image::ImageContent::Gif(animation) => SceneAsset::Gif(animation.clone()),
+        crate::media::image::ImageContent::Svg(doc) => SceneAsset::Svg(doc.clone()),
     }
+}
+fn push_asset(assets: &mut Vec<SceneAsset>, asset: SceneAsset) -> AssetId {
     let id = AssetId(assets.len() as u64);
-    assets.push(handle.clone());
+    assets.push(asset);
     id
 }
-
 fn action_label_key(kind: ActionKind, state: &BlockUiState) -> &'static str {
     match kind {
         ActionKind::CodeWrap => {
@@ -234,7 +236,7 @@ pub fn build(
                     }));
                 }
                 Item::Math {
-                    math,
+                    vector,
                     x,
                     baseline_y,
                     rect,
@@ -245,7 +247,8 @@ pub fn build(
                     if paint_visible
                         && !(baseline + 24.0 < viewport.0 || baseline - 64.0 > viewport.1)
                     {
-                        let asset = media_asset(&mut scene.assets, &math.handle);
+                        let asset =
+                            push_asset(&mut scene.assets, SceneAsset::Vector(Rc::clone(vector)));
                         scene.ops.push(DrawOp::Math(MathOp {
                             asset,
                             x: *x,
@@ -272,25 +275,27 @@ pub fn build(
                     }
                 }
                 Item::Mermaid {
-                    layout,
+                    vector,
                     x,
                     y,
                     label,
                 } => {
+                    let (layout_w, layout_h) = (vector.width, vector.height);
                     let top_y = top + *y;
-                    let bottom_y = top_y + layout.height;
+                    let bottom_y = top_y + layout_h;
                     if paint_visible && !(bottom_y < viewport.0 || top_y > viewport.1) {
-                        let asset = media_asset(&mut scene.assets, &layout.handle);
+                        let asset =
+                            push_asset(&mut scene.assets, SceneAsset::Vector(Rc::clone(vector)));
                         scene.ops.push(DrawOp::Diagram(DiagramOp {
                             asset,
-                            rect: Rect::new(*x, top_y, layout.width, layout.height),
+                            rect: Rect::new(*x, top_y, layout_w, layout_h),
                         }));
                     }
                     if hit_visible {
                         scene.a11y.push(A11yNode {
                             role: A11yRole::Image,
                             name: label.clone(),
-                            rect: Rect::new(*x, top_y, layout.width, layout.height),
+                            rect: Rect::new(*x, top_y, layout_w, layout_h),
                             children: Vec::new(),
                         });
                     }
@@ -306,7 +311,8 @@ pub fn build(
                     if !hit_visible {
                         continue;
                     }
-                    let asset = media_asset(&mut scene.assets, content);
+                    let asset = push_asset(&mut scene.assets, image_asset(content));
+
                     let abs = abs_rect(*rect, top);
                     // rect 级视口剔除（审计 27·9）：高图片流块只要一角在余量内，
                     // 视口外的图不再逐帧入队 DrawOp（cpui absolute 元素）；

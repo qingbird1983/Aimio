@@ -1,12 +1,7 @@
 //! Phase-13 M1a：显示 Markdown 标记（`MarkVisibility::Shown`）在基座 inline 中合成规范标记，
 //! 模型偏移不变，光标/选区/导航只作用在正文文本上。
 
-use std::rc::Rc;
-
 use aimio_markdown::document::{BlockKind, DocPos, DocSelection, PlacePath, import};
-use aimio_markdown::ports::{
-    DiagramAsset, ImageAsset, ImageRequest, MathAsset, MediaHandle, MediaProvider,
-};
 use aimio_markdown::query;
 use aimio_markdown::scene::Color;
 use aimio_markdown::typeset::{
@@ -19,47 +14,6 @@ mod common;
 // MockMedia（任意非空 url 给固定图）仍为特有口径，保留在本地。
 use common::{KeyLocalizer, MockTextWide as MockText};
 
-struct MockMedia;
-
-impl MediaProvider for MockMedia {
-    fn load_image(&self, request: &ImageRequest<'_>) -> Option<ImageAsset> {
-        (!request.url.is_empty()).then(|| ImageAsset {
-            handle: MediaHandle::new(Rc::new(1u32)),
-            width: 200.0,
-            height: 100.0,
-        })
-    }
-
-    fn image_error(&self, _request: &ImageRequest<'_>) -> Option<String> {
-        None
-    }
-
-    fn layout_math(
-        &self,
-        _source: &str,
-        _display: bool,
-        _size: f32,
-        _color: Color,
-    ) -> Option<MathAsset> {
-        Some(MathAsset {
-            handle: MediaHandle::new(Rc::new(2u32)),
-            width: 24.0,
-            ascent: 12.0,
-            descent: 4.0,
-        })
-    }
-
-    fn layout_mermaid(
-        &self,
-        _source: &str,
-        _width: f32,
-        _background: Color,
-        _dark: bool,
-    ) -> Result<DiagramAsset, String> {
-        Err("no diagram".to_owned())
-    }
-}
-
 fn lay_with(
     cache: &mut LayoutCache,
     doc: &aimio_markdown::document::RichDoc,
@@ -67,12 +21,12 @@ fn lay_with(
 ) -> LaidDoc {
     let style = RenderStyle::new(false, 16, 1.625, Color::hex(0x1f2329));
     let text = MockText;
-    let media = MockMedia;
+    let codec = common::EmptyCodec;
     let localizer = KeyLocalizer;
     let env = LayoutEnv {
         style: &style,
         text: &text,
-        media: &media,
+        codec: &codec,
         localizer: &localizer,
         width: 800.0,
         options: DisplayOptions {
@@ -97,7 +51,7 @@ fn lay_smart(
 ) -> LaidDoc {
     let style = RenderStyle::new(false, 16, 1.625, Color::hex(0x1f2329));
     let text = MockText;
-    let media = MockMedia;
+    let codec = common::EmptyCodec;
     let localizer = KeyLocalizer;
     let mut ui = UiState::default();
     if let Some(caret) = caret {
@@ -107,7 +61,7 @@ fn lay_smart(
     let env = LayoutEnv {
         style: &style,
         text: &text,
-        media: &media,
+        codec: &codec,
         localizer: &localizer,
         width: 800.0,
         options: DisplayOptions {

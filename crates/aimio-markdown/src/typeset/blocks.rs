@@ -131,16 +131,24 @@ pub(super) fn layout_mermaid(
     } else {
         crate::scene::Color::hex(0xffffff)
     };
-    let result =
-        ctx.media
-            .layout_mermaid(source, width.max(1.0), background, ctx.style.colors.is_dark);
+    let style = crate::render::diagram::DiagramStyle::new(ctx.style.colors, ctx.style.typo);
+    let result = ctx.media.layout_mermaid(
+        source,
+        &style,
+        width.max(1.0),
+        background,
+        ctx.engine,
+        ctx.localizer,
+    );
     match result {
         Ok(layout) => {
+            let (layout_w, canvas_h) = layout.canvas_size();
             let pad = 18.0 * z;
-            let x = origin_x + ((width - layout.width) * 0.5).max(0.0);
-            let canvas_h = layout.height;
+            let x = origin_x + ((width - layout_w) * 0.5).max(0.0);
             out.items.push(Item::Mermaid {
-                layout: std::rc::Rc::new(layout),
+                vector: std::rc::Rc::new(crate::media::diagram::to_vector_asset(
+                    &layout, ctx.engine,
+                )),
                 x,
                 y: origin_y + pad,
                 label: format!("mermaid: {}", super::quote::quoted_head(source)),
@@ -192,18 +200,21 @@ pub(super) fn layout_math(
 ) -> f32 {
     let typo = &ctx.style.typo;
     let spec = typo.math;
-    let Some(math) = ctx
-        .media
-        .layout_math(tex, true, spec.display_size, ctx.style.colors.text)
-    else {
+    let Some(math) = ctx.media.layout_math(
+        tex,
+        true,
+        spec.display_size,
+        ctx.style.colors.text,
+        ctx.engine,
+    ) else {
         return layout_fallback_source(ctx, out, path, tex, origin_x, origin_y, width);
     };
-    let math_w = math.width.ceil().max(1.0);
-    let height = math.ascent + math.descent + spec.pad_y * 2.0;
-    let baseline = spec.pad_y + math.ascent;
+    let math_w = math.w.ceil().max(1.0);
+    let height = math.asc + math.desc + spec.pad_y * 2.0;
+    let baseline = spec.pad_y + math.asc;
     let x = origin_x + ((width - math_w) * 0.5).max(0.0);
     out.items.push(Item::Math {
-        math: std::rc::Rc::new(math),
+        vector: std::rc::Rc::new(crate::media::math::to_vector_asset(&math)),
         x,
         baseline_y: origin_y + baseline,
         rect: Rect::new(x, origin_y, math_w, height),

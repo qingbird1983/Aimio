@@ -14,7 +14,7 @@ use cpui::Ui;
 use crate::md_base::{self, DisplayOptions, LaidDoc};
 use crate::preview::document_theme::ReadingStyle;
 use crate::preview::lightbox::Lightbox;
-use crate::preview::md_image::gif::GifPlayer;
+use aimio_markdown::media::image::GifPlayer;
 use aimio_markdown::semantic::footnote::FootnoteIndex;
 
 mod action;
@@ -130,7 +130,7 @@ pub(crate) fn render_document(
     top: f32,
     scroll_view: (f32, f32),
     footnotes: &FootnoteIndex,
-    remote: &mut crate::preview::md_image::remote::RemoteImages,
+    remote: &mut crate::md_base::remote::RemoteImages,
     lightbox: &mut Lightbox,
     gifs: &mut GifPlayer,
 ) -> OutlineMap {
@@ -221,8 +221,8 @@ pub(crate) fn render_document(
         .map(|(url, px)| (url.clone(), *px))
         .collect();
     for (url, px) in watch {
-        match crate::preview::md_image::remote::poll(ui, &url, px, style.still, remote) {
-            crate::preview::md_image::remote::RemoteState::Ready(content) => {
+        match crate::md_base::remote::poll(ui, &url, px, style.still, remote) {
+            crate::md_base::remote::RemoteState::Ready(content) => {
                 if state
                     .cache
                     .set_remote_image(url.clone(), std::rc::Rc::new(content))
@@ -231,10 +231,10 @@ pub(crate) fn render_document(
                 }
                 state.remote_watch.remove(&url);
             }
-            crate::preview::md_image::remote::RemoteState::Failed => {
+            crate::md_base::remote::RemoteState::Failed => {
                 state.remote_watch.remove(&url);
             }
-            crate::preview::md_image::remote::RemoteState::Pending => {}
+            crate::md_base::remote::RemoteState::Pending => {}
         }
     }
     state.scroll_anchor = query::scroll_anchor(&laid, offset - page_top);

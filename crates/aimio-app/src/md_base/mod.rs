@@ -5,8 +5,11 @@
 mod adapters;
 mod cache;
 mod paint;
+pub(crate) mod remote;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_remote_images;
 pub(crate) mod types;
 
 // `Item` 仅 reading_base 测试按 `crate::md_base::Item` 消费（门禁 all-targets 下计入）。
@@ -15,10 +18,10 @@ pub(crate) use aimio_markdown::typeset::{
     ActionKind, DisplayKey, DisplayOptions, Item, LaidDoc, UiState, row_spacing,
 };
 
-pub(crate) use adapters::{CpuiText, build_scene as scene};
+pub(crate) use adapters::{CpuiCodec, CpuiText, build_scene as scene, cpui_bitmap};
 pub(crate) use cache::LayoutCache;
 pub(crate) use paint::{
-    CpuiPaint, PaintConfig, a11y_role, open_image_lightbox, paint_media, paint_ops,
+    CpuiPaint, PaintConfig, a11y_role, open_image_lightbox, paint_math_box, paint_media, paint_ops,
 };
 
 use crate::preview::document_theme::ReadingStyle;

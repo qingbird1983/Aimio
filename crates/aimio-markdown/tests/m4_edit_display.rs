@@ -2,86 +2,27 @@
 //! 「源码 + 渲染同显」；M2b 起 HTML 编辑态为源码框、frontmatter 展开编辑态为源码框；
 //! 图片及其他块族与阅读态一比一一致。
 
-use std::rc::Rc;
-
 use aimio_markdown::document::import;
-use aimio_markdown::ports::{
-    DiagramAsset, ImageAsset, ImageRequest, Localizer, MathAsset, MediaHandle, MediaProvider,
-};
+use aimio_markdown::media::image::{RasterFormat, RasterImage};
+use aimio_markdown::ports::{Localizer, RasterCodec};
 use aimio_markdown::scene::Color;
 use aimio_markdown::typeset::{DisplayOptions, Item, LayoutCache, LayoutEnv, RenderStyle, UiState};
 
 mod common;
 
-// 固定宽度测量（ASCII 0.6em、非 ASCII 1.2em）来自共享桩；本文件的
-// MockMedia（math/图片失败/mermaid 开关）与特制 KeyLocalizer 仍为本地口径。
+// 固定宽度测量（ASCII 0.6em、非 ASCII 1.2em）来自共享桩；本文件用固定 200×100
+// 位图解码桩与特制 KeyLocalizer。
 use common::MockTextWide as MockText;
 
-struct MockMedia {
-    math: bool,
-    loaded_image: bool,
-    failed_image: bool,
-    mermaid: bool,
-}
+const DATA_PNG: &str = "data:image/png;base64,iVBORw0KGgo=";
 
-impl Default for MockMedia {
-    fn default() -> Self {
-        Self {
-            math: true,
-            loaded_image: true,
-            failed_image: false,
-            mermaid: true,
-        }
-    }
-}
+/// 固定 200×100 位图解码桩（PNG/JPEG/WebP 字节一律返回同尺寸 RGBA）。
+struct SizedCodec;
 
-impl MediaProvider for MockMedia {
-    fn load_image(&self, request: &ImageRequest<'_>) -> Option<ImageAsset> {
-        if request.url.starts_with("http://") || request.url.starts_with("https://") {
-            return None;
-        }
-        self.loaded_image.then(|| ImageAsset {
-            handle: MediaHandle::new(Rc::new(1u32)),
-            width: 200.0,
-            height: 100.0,
-        })
-    }
-
-    fn image_error(&self, _request: &ImageRequest<'_>) -> Option<String> {
-        self.failed_image.then(|| "decode failed".to_owned())
-    }
-
-    fn layout_math(
-        &self,
-        _source: &str,
-        _display: bool,
-        _size: f32,
-        _color: Color,
-    ) -> Option<MathAsset> {
-        self.math.then(|| MathAsset {
-            handle: MediaHandle::new(Rc::new(7u32)),
-            width: 24.0,
-            ascent: 12.0,
-            descent: 4.0,
-        })
-    }
-
-    fn layout_mermaid(
-        &self,
-        _source: &str,
-        _width: f32,
-        _background: Color,
-        _dark: bool,
-    ) -> Result<DiagramAsset, String> {
-        if self.mermaid {
-            Ok(DiagramAsset {
-                handle: MediaHandle::new(Rc::new(9u32)),
-                width: 80.0,
-                height: 40.0,
-            })
-        } else {
-            Err("boom".to_owned())
-        }
+impl RasterCodec for SizedCodec {
+    fn decode(&self, _bytes: &[u8], _format: RasterFormat) -> Result<RasterImage, String> {
+        RasterImage::from_rgba(200, 100, vec![255u8; 200 * 100 * 4])
+            .ok_or_else(|| "size mismatch".to_owned())
     }
 }
 
@@ -104,14 +45,14 @@ fn style() -> RenderStyle {
 
 fn env<'a>(
     style: &'a RenderStyle,
-    media: &'a MockMedia,
+    codec: &'a dyn RasterCodec,
     width: f32,
     editing: bool,
 ) -> LayoutEnv<'a> {
     LayoutEnv {
         style,
         text: &MockText,
-        media,
+        codec,
         localizer: &KeyLocalizer,
         width,
         options: DisplayOptions {
@@ -145,17 +86,17 @@ fn text_items(block: &aimio_markdown::typeset::LaidBlock) -> Vec<&str> {
 fn math_block_edit_shows_source_box_and_preview() {
     let doc = import("$$\nE = mc^2\n$$\n").expect("import");
     let style = style();
-    let media = MockMedia::default();
+    let codec = SizedCodec;
     let mut cache = LayoutCache::default();
     let read = cache.layout(
         &doc,
-        &env(&style, &media, 400.0, false),
+        &env(&style, &codec, 400.0, false),
         None,
         &UiState::default(),
     );
     let edit = cache.layout(
         &doc,
-        &env(&style, &media, 400.0, true),
+        &env(&style, &codec, 400.0, true),
         None,
         &UiState::default(),
     );
@@ -204,14 +145,11 @@ fn math_block_edit_shows_source_box_and_preview() {
         aimio_markdown::typeset::ModelMap::Consecutive(_)
     )));
 
-    // 无公式结果时只有源码框（换媒体后端需清缓存：媒体状态不入块缓存键）。
-    let no_math = MockMedia {
-        math: false,
-        ..MockMedia::default()
-    };
+    // 无公式结果时只有源码框：用核心拒绝的未知命令触发回退（不走公式盒）。
+    let bad_doc = import("$$\n\\unknowncmd{x}\n$$\n").expect("import");
     let only_box = LayoutCache::default().layout(
-        &doc,
-        &env(&style, &no_math, 400.0, true),
+        &bad_doc,
+        &env(&style, &SizedCodec, 400.0, true),
         None,
         &UiState::default(),
     );
@@ -222,26 +160,35 @@ fn math_block_edit_shows_source_box_and_preview() {
             .iter()
             .any(|item| matches!(item, Item::Math { .. }))
     );
-    assert!((only_box.blocks[0].height - card_h).abs() < 0.01);
+    let fallback_card_h = only_box.blocks[0]
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Border { rect, .. } => Some(rect.height),
+            _ => None,
+        })
+        .expect("fallback source box border");
+    assert!((only_box.blocks[0].height - fallback_card_h).abs() < 0.01);
 }
 
 #[test]
 fn image_stays_preview_and_html_frontmatter_sources_in_editing() {
     let style = style();
-    let media = MockMedia::default();
+    let codec = SizedCodec;
 
     // 图片：编辑态与阅读态同一图片块（不再显示源码框/隐藏成源码）。
-    let image_doc = import("![Alt text](pic.png)\n").expect("import");
+    let image_md = format!("![Alt text]({DATA_PNG})\n");
+    let image_doc = import(&image_md).expect("import");
     let mut cache = LayoutCache::default();
     let read = cache.layout(
         &image_doc,
-        &env(&style, &media, 400.0, false),
+        &env(&style, &codec, 400.0, false),
         None,
         &UiState::default(),
     );
     let edit = cache.layout(
         &image_doc,
-        &env(&style, &media, 400.0, true),
+        &env(&style, &codec, 400.0, true),
         None,
         &UiState::default(),
     );
@@ -253,14 +200,18 @@ fn image_stays_preview_and_html_frontmatter_sources_in_editing() {
             .iter()
             .any(|item| matches!(item, Item::Image { .. }))
     );
-    assert!(!text_items(edit_block).contains(&"![Alt text](pic.png)"));
+    assert!(
+        !text_items(edit_block)
+            .iter()
+            .any(|text| text.contains("![Alt text]"))
+    );
     assert!((edit_block.height - read.blocks[0].height).abs() < 0.01);
 
     // 远程图片在编辑态同样走远程占位（不渲染成源码框）。
     let remote = import("![Remote logo](https://example.com/logo.png)\n").expect("import");
     let remote_edit = LayoutCache::default().layout(
         &remote,
-        &env(&style, &media, 400.0, true),
+        &env(&style, &codec, 400.0, true),
         None,
         &UiState::default(),
     );
@@ -281,13 +232,13 @@ fn image_stays_preview_and_html_frontmatter_sources_in_editing() {
     let mut cache = LayoutCache::default();
     let read = cache.layout(
         &html_doc,
-        &env(&style, &media, 400.0, false),
+        &env(&style, &codec, 400.0, false),
         None,
         &UiState::default(),
     );
     let edit = cache.layout(
         &html_doc,
-        &env(&style, &media, 400.0, true),
+        &env(&style, &codec, 400.0, true),
         None,
         &UiState::default(),
     );
@@ -305,13 +256,13 @@ fn image_stays_preview_and_html_frontmatter_sources_in_editing() {
     let mut cache = LayoutCache::default();
     let read = cache.layout(
         &fm_doc,
-        &env(&style, &media, 400.0, false),
+        &env(&style, &codec, 400.0, false),
         None,
         &UiState::default(),
     );
     let edit = cache.layout(
         &fm_doc,
-        &env(&style, &media, 400.0, true),
+        &env(&style, &codec, 400.0, true),
         None,
         &UiState::default(),
     );
@@ -322,14 +273,14 @@ fn image_stays_preview_and_html_frontmatter_sources_in_editing() {
     let mut open = UiState::default();
     open.block_mut(fm_id).frontmatter_open = true;
     let edit_open =
-        LayoutCache::default().layout(&fm_doc, &env(&style, &media, 400.0, true), None, &open);
+        LayoutCache::default().layout(&fm_doc, &env(&style, &codec, 400.0, true), None, &open);
     assert!(
         edit_open.blocks[0].text.contains("title: Hello"),
         "expanded editing frontmatter is an editable source box"
     );
     assert!(has_border(&edit_open.blocks[0]));
     let read_open =
-        LayoutCache::default().layout(&fm_doc, &env(&style, &media, 400.0, false), None, &open);
+        LayoutCache::default().layout(&fm_doc, &env(&style, &codec, 400.0, false), None, &open);
     assert!(text_items(&read_open.blocks[0]).contains(&"title"));
     assert!(text_items(&read_open.blocks[0]).contains(&"Hello"));
     assert!(
@@ -343,17 +294,17 @@ fn mermaid_code_block_edit_shows_card_and_preview() {
     let source = "graph TD\nA-->B";
     let doc = import(&format!("```mermaid\n{source}\n```\n")).expect("import");
     let style = style();
-    let media = MockMedia::default();
+    let codec = SizedCodec;
     let mut cache = LayoutCache::default();
     let read = cache.layout(
         &doc,
-        &env(&style, &media, 400.0, false),
+        &env(&style, &codec, 400.0, false),
         None,
         &UiState::default(),
     );
     let edit = cache.layout(
         &doc,
-        &env(&style, &media, 400.0, true),
+        &env(&style, &codec, 400.0, true),
         None,
         &UiState::default(),
     );
@@ -404,14 +355,11 @@ fn mermaid_code_block_edit_shows_card_and_preview() {
     assert!(diagram_y >= card_h);
     assert!(edit_block.height > read_block.height);
 
-    // 失败：代码卡 + 错误行，无图表盒（换媒体后端需清缓存）。
-    let failing = MockMedia {
-        mermaid: false,
-        ..MockMedia::default()
-    };
+    // 失败：代码卡 + 错误行，无图表盒（核心拒绝非法图表源码）。
+    let bad_mermaid = import("```mermaid\nnot a diagram\n```\n").expect("import");
     let failed = LayoutCache::default().layout(
-        &doc,
-        &env(&style, &failing, 400.0, true),
+        &bad_mermaid,
+        &env(&style, &SizedCodec, 400.0, true),
         None,
         &UiState::default(),
     );
@@ -423,7 +371,11 @@ fn mermaid_code_block_edit_shows_card_and_preview() {
             .iter()
             .any(|item| matches!(item, Item::Mermaid { .. }))
     );
-    assert!(text_items(block).contains(&"⚠ boom"));
+    assert!(
+        text_items(block).iter().any(|text| text.starts_with("⚠ ")),
+        "error line shown: {:?}",
+        text_items(block)
+    );
 }
 
 #[test]
@@ -434,10 +386,10 @@ fn editable_scope_and_basic_caret_navigation() {
     let markdown = "# Title\n\nFirst line.\n\nSecond **para**.\n\n```rust\ncode here\n```\n\nThird para.\n\n> quote\n\n> [!NOTE]\n> note body\n\n$$\nE = mc^2\n$$\n\n```mermaid\ngraph TD\nA-->B\n```\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n![Alt](pic.png)\n";
     let doc = import(markdown).expect("import");
     let style = style();
-    let media = MockMedia::default();
+    let codec = SizedCodec;
     let laid = LayoutCache::default().layout(
         &doc,
-        &env(&style, &media, 400.0, true),
+        &env(&style, &codec, 400.0, true),
         None,
         &UiState::default(),
     );

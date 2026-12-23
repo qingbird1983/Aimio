@@ -7,9 +7,10 @@ use cpui::{Color, CursorIcon, IconName, Key, Ui};
 use std::path::PathBuf;
 
 use crate::app::App;
-use crate::preview::md_image::decode::{self, DecodedImage, ScaleTo};
-use crate::preview::md_image::svg;
-use crate::preview::md_image::{ImageContent, ImageError};
+use aimio_markdown::media::image::decode::{self, DecodedImage, ScaleTo};
+use aimio_markdown::media::image::{ImageContent, ImageError};
+
+use crate::md_base::{CpuiCodec, cpui_bitmap};
 
 const MASK: u32 = 0x000000;
 const MASK_ALPHA: f32 = 0.78;
@@ -112,8 +113,12 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             let (tx, rx) = std::sync::mpsc::channel();
             let waker = ui.waker();
             std::thread::spawn(move || {
-                let result =
-                    decode::load_file_scaled_raw(&path, Some(ScaleTo::Edge(HI_RES_MAX_EDGE)));
+                let codec = CpuiCodec;
+                let result = decode::load_file_scaled_raw(
+                    &path,
+                    Some(ScaleTo::Edge(HI_RES_MAX_EDGE)),
+                    &codec,
+                );
                 let _ = tx.send(result);
                 waker.wake();
             });
@@ -286,15 +291,15 @@ fn poll_hi_res(item: &mut Item) {
 fn draw_item(ui: &mut Ui<'_>, item: &Item, draw_w: f32, draw_h: f32, scale: f32) {
     match &item.content {
         ImageContent::Bitmap(raster) => {
-            ui.image(raster.bitmap())
-                .size(draw_w, draw_h)
-                .alt(item.alt.clone());
+            if let Some(bitmap) = cpui_bitmap(raster) {
+                ui.image(&bitmap).size(draw_w, draw_h).alt(item.alt.clone());
+            }
         }
         ImageContent::Gif(animation) => {
-            if let Some(frame) = animation.frames.first() {
-                ui.image(&frame.bitmap)
-                    .size(draw_w, draw_h)
-                    .alt(item.alt.clone());
+            if let Some(frame) = animation.frames.first()
+                && let Some(bitmap) = cpui_bitmap(&frame.pixels)
+            {
+                ui.image(&bitmap).size(draw_w, draw_h).alt(item.alt.clone());
             }
         }
         ImageContent::Svg(doc) => {
@@ -306,7 +311,7 @@ fn draw_item(ui: &mut Ui<'_>, item: &Item, draw_w: f32, draw_h: f32, scale: f32)
                 item.alt.clone()
             };
             let _ = ui.canvas(draw_w, draw_h).aria_label(label).paint(move |p| {
-                svg::paint(p, &doc, (0.0, 0.0), scale, &system);
+                crate::preview::svg_paint::paint(p, &doc, (0.0, 0.0), scale, &system);
             });
         }
     }

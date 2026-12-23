@@ -16,7 +16,8 @@ use std::rc::Rc;
 
 use crate::document::meta::{DocMeta, doc_meta};
 use crate::document::{BlockId, RichDoc, semantic_hash};
-use crate::ports::{Localizer, MediaProvider, TextEngine};
+use crate::media::MediaEnv;
+use crate::ports::{Localizer, RasterCodec, TextEngine};
 use crate::render::highlight::HighlightCache;
 use crate::scene::Align;
 use crate::semantic::source::{LayoutFamily, LayoutGroup};
@@ -34,7 +35,8 @@ const WINDOW_OVERSCAN: f32 = 800.0;
 pub struct LayoutEnv<'a> {
     pub style: &'a RenderStyle,
     pub text: &'a dyn TextEngine,
-    pub media: &'a dyn MediaProvider,
+    /// 位图字节解码端口（PNG/JPEG/WebP → 核心 RGBA）；公式/图表/图片缓存由 `LayoutCache` 持有。
+    pub codec: &'a dyn RasterCodec,
     pub localizer: &'a dyn Localizer,
     pub width: f32,
     pub options: DisplayOptions,
@@ -93,6 +95,9 @@ pub struct LayoutCache {
     entries: HashMap<BlockCacheKey, CachedBlock>,
     estimates: HashMap<BlockCacheKey, EstimateEntry>,
     highlight: RefCell<HighlightCache>,
+    math: RefCell<crate::media::math::MathCache>,
+    diagram: RefCell<crate::media::diagram::DiagramCache>,
+    images: RefCell<crate::media::image::ImageCache>,
     pub last_hits: usize,
     pub last_misses: usize,
     pub last_estimated: usize,
@@ -104,6 +109,9 @@ impl Default for LayoutCache {
             entries: HashMap::new(),
             estimates: HashMap::new(),
             highlight: RefCell::new(HighlightCache::default()),
+            math: RefCell::new(crate::media::math::MathCache::default()),
+            diagram: RefCell::new(crate::media::diagram::DiagramCache::default()),
+            images: RefCell::new(crate::media::image::ImageCache::default()),
             last_hits: 0,
             last_misses: 0,
             last_estimated: 0,
@@ -116,6 +124,68 @@ impl LayoutCache {
     pub fn clear(&mut self) {
         self.entries.clear();
         self.estimates.clear();
+    }
+
+    /// 清空全部缓存（块 + 公式 + 图表 + 图片 + 远程会话）。
+    pub fn clear_all(&mut self) {
+        self.clear();
+        self.math.borrow_mut().clear();
+        self.diagram.borrow_mut().clear();
+        self.images.borrow_mut().clear();
+    }
+
+    /// 宽度/缩放变化：块缓存 + 公式/图表清空，图片当前代移入上一代。
+    pub fn reset_for_width(&mut self) {
+        self.clear();
+        self.math.borrow_mut().clear();
+        self.diagram.borrow_mut().clear();
+        self.images.borrow_mut().reset_for_width();
+    }
+
+    /// 文档目录变化：本地图片两代解码作废 + 块缓存清空。
+    pub fn set_base_path_changed(&mut self) {
+        self.images.borrow_mut().clear_local();
+        self.clear();
+    }
+
+    /// 浮层预览用行内公式布局（与基座共用同一公式缓存）。
+    pub fn layout_math(
+        &self,
+        source: &str,
+        display: bool,
+        size: f32,
+        color: crate::scene::Color,
+        engine: &dyn TextEngine,
+    ) -> Option<Rc<crate::media::math::MathBox>> {
+        self.math
+            .borrow_mut()
+            .layout(source, display, size, color, engine)
+    }
+
+    /// 注入远程图片内容；首次出现清块缓存以便按真实尺寸重排。
+    pub fn set_remote_image(
+        &mut self,
+        url: String,
+        content: Rc<crate::media::image::ImageContent>,
+    ) -> bool {
+        if self.images.borrow_mut().set_remote_image(url, content) {
+            self.clear();
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn images(&self) -> &RefCell<crate::media::image::ImageCache> {
+        &self.images
+    }
+
+    pub fn math_cache(&self) -> &RefCell<crate::media::math::MathCache> {
+        &self.math
+    }
+
+    pub fn diagram_cache(&self) -> &RefCell<crate::media::diagram::DiagramCache> {
+        &self.diagram
     }
 
     /// 整篇/窗口化排版：`viewport=None` 全部实排；`Some((v0, v1))` 时视口外未命中块估算占位。
@@ -131,10 +201,16 @@ impl LayoutCache {
         self.last_estimated = 0;
         let width = env.width.max(1.0);
         let meta: DocMeta = doc_meta(doc);
+        let media = MediaEnv {
+            codec: env.codec,
+            math: &self.math,
+            diagram: &self.diagram,
+            images: &self.images,
+        };
         let ctx = Ctx {
             style: env.style,
             engine: env.text,
-            media: env.media,
+            media: &media,
             localizer: env.localizer,
             width,
             options: env.options,

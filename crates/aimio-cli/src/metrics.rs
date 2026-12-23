@@ -1,13 +1,12 @@
-//! 无头端口实现：确定性 FixedMetrics（`TextEngine`）、媒体桩（`MediaProvider`）与占位文案。
+//! 无头端口实现：确定性 FixedMetrics（`TextEngine`）、位图解码桩（`RasterCodec`）与占位文案。
 
 use std::collections::HashMap;
 use std::fs;
 use std::io::Read;
 
-use aimio_markdown::ports::{
-    DiagramAsset, ImageAsset, ImageRequest, Localizer, MathAsset, MediaProvider, TextEngine,
-};
-use aimio_markdown::scene::{Color, FontMetrics, FontSpec};
+use aimio_markdown::media::image::{RasterFormat, RasterImage};
+use aimio_markdown::ports::{Localizer, RasterCodec, TextEngine};
+use aimio_markdown::scene::{FontMetrics, FontSpec};
 use serde_json::Value;
 
 use crate::error::{CliError, ErrorCode, io_error};
@@ -199,36 +198,12 @@ impl TextEngine for FixedMetrics {
     }
 }
 
-/// 无头媒体桩：不解码图片、不排版公式/图表（后续由独立适配器接入）。
-pub struct HeadlessMedia;
+/// 无头位图解码桩：不解码 PNG/JPEG/WebP（无头默认不依赖图片解码）。
+pub struct HeadlessCodec;
 
-impl MediaProvider for HeadlessMedia {
-    fn load_image(&self, _request: &ImageRequest<'_>) -> Option<ImageAsset> {
-        None
-    }
-
-    fn image_error(&self, _request: &ImageRequest<'_>) -> Option<String> {
-        None
-    }
-
-    fn layout_math(
-        &self,
-        _source: &str,
-        _display: bool,
-        _size: f32,
-        _color: Color,
-    ) -> Option<MathAsset> {
-        None
-    }
-
-    fn layout_mermaid(
-        &self,
-        _source: &str,
-        _width: f32,
-        _background: Color,
-        _dark: bool,
-    ) -> Result<DiagramAsset, String> {
-        Err("mermaid layout unavailable in headless core".to_owned())
+impl RasterCodec for HeadlessCodec {
+    fn decode(&self, _bytes: &[u8], _format: RasterFormat) -> Result<RasterImage, String> {
+        Err("raster decoding unavailable in headless core".to_owned())
     }
 }
 

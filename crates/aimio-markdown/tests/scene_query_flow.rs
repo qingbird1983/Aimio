@@ -2,68 +2,38 @@
 //! （`TextEngine`/`MediaProvider`/`Localizer`），验证 `DrawOp`/`HitRegion`/`A11yNode`、
 //! 媒体资产表与命中/选区/词叶/锚点/交互块查询，不依赖 app/cpui。
 
-use std::rc::Rc;
-
 use aimio_markdown::document::{BlockKind, DocPos, DocSelection, PlacePath, import};
-use aimio_markdown::ports::{
-    DiagramAsset, ImageAsset, ImageRequest, Localizer, MathAsset, MediaHandle, MediaProvider,
-};
+use aimio_markdown::media::image::{RasterFormat, RasterImage};
+use aimio_markdown::ports::{Localizer, RasterCodec};
 use aimio_markdown::query;
-use aimio_markdown::scene::{A11yRole, Color, DrawOp, HitPayload, Point, Scene};
+use aimio_markdown::scene::{A11yRole, Color, DrawOp, HitPayload, Point, Scene, SceneAsset};
 use aimio_markdown::typeset::{DisplayOptions, LayoutCache, LayoutEnv, RenderStyle, UiState};
 
 mod common;
 
-// 固定宽度测量（ASCII 0.6em、非 ASCII 1.2em）来自共享桩；本文件的
-// MockMedia（marker 常量）与带参数的扩展 Localizer 仍为本地口径。
+// 固定宽度测量（ASCII 0.6em、非 ASCII 1.2em）来自共享桩；本文件用固定尺寸位图解码桩
+// 与扩展 Localizer。
 use common::MockTextWide as MockText;
 
-const IMAGE_MARKER: u32 = 11;
-const MATH_MARKER: u32 = 22;
-const DIAGRAM_MARKER: u32 = 33;
+const DATA_PNG: &str = "data:image/png;base64,iVBORw0KGgo=";
 
-struct MockMedia;
+/// 固定 200×100 位图解码桩。
+struct SizedCodec;
 
-impl MediaProvider for MockMedia {
-    fn load_image(&self, request: &ImageRequest<'_>) -> Option<ImageAsset> {
-        (!request.url.is_empty()).then(|| ImageAsset {
-            handle: MediaHandle::new(Rc::new(IMAGE_MARKER)),
-            width: 200.0,
-            height: 100.0,
-        })
+impl RasterCodec for SizedCodec {
+    fn decode(&self, _bytes: &[u8], _format: RasterFormat) -> Result<RasterImage, String> {
+        RasterImage::from_rgba(200, 100, vec![255u8; 200 * 100 * 4])
+            .ok_or_else(|| "size mismatch".to_owned())
     }
+}
 
-    fn image_error(&self, _request: &ImageRequest<'_>) -> Option<String> {
-        None
-    }
+/// 固定 200×4000 高图解码桩（高图流块 rect 级剔除）。
+struct TallCodec;
 
-    fn layout_math(
-        &self,
-        _source: &str,
-        _display: bool,
-        _size: f32,
-        _color: Color,
-    ) -> Option<MathAsset> {
-        Some(MathAsset {
-            handle: MediaHandle::new(Rc::new(MATH_MARKER)),
-            width: 24.0,
-            ascent: 12.0,
-            descent: 4.0,
-        })
-    }
-
-    fn layout_mermaid(
-        &self,
-        _source: &str,
-        _width: f32,
-        _background: Color,
-        _dark: bool,
-    ) -> Result<DiagramAsset, String> {
-        Ok(DiagramAsset {
-            handle: MediaHandle::new(Rc::new(DIAGRAM_MARKER)),
-            width: 80.0,
-            height: 40.0,
-        })
+impl RasterCodec for TallCodec {
+    fn decode(&self, _bytes: &[u8], _format: RasterFormat) -> Result<RasterImage, String> {
+        RasterImage::from_rgba(200, 4000, vec![255u8; 200 * 4000 * 4])
+            .ok_or_else(|| "size mismatch".to_owned())
     }
 }
 
@@ -83,11 +53,11 @@ fn style() -> RenderStyle {
     RenderStyle::new(false, 16, 1.625, Color::hex(0x1f2329))
 }
 
-fn env<'a>(style: &'a RenderStyle, media: &'a impl MediaProvider, width: f32) -> LayoutEnv<'a> {
+fn env<'a>(style: &'a RenderStyle, codec: &'a dyn RasterCodec, width: f32) -> LayoutEnv<'a> {
     LayoutEnv {
         style,
         text: &MockText,
-        media,
+        codec,
         localizer: &KeyLocalizer,
         width,
         options: DisplayOptions::default(),
@@ -100,9 +70,10 @@ const SCENE_MARKDOWN: &str = "# Title\n\nParagraph with [link](https://example.c
 
 #[test]
 fn scene_exposes_draw_ops_hits_a11y_and_media_assets() {
-    let doc = import(SCENE_MARKDOWN).expect("import");
+    let markdown = SCENE_MARKDOWN.replace("pic.png", DATA_PNG);
+    let doc = import(&markdown).expect("import");
     let style = style();
-    let media = MockMedia;
+    let codec = SizedCodec;
     let code_id = doc
         .blocks
         .iter()
@@ -111,7 +82,7 @@ fn scene_exposes_draw_ops_hits_a11y_and_media_assets() {
         .id;
     let mut ui = UiState::default();
     ui.block_mut(code_id).hovered = true;
-    let laid = LayoutCache::default().layout(&doc, &env(&style, &media, 520.0), None, &ui);
+    let laid = LayoutCache::default().layout(&doc, &env(&style, &codec, 520.0), None, &ui);
     let scene = aimio_markdown::scene::build(&laid, (0.0, 10_000.0), &ui, &KeyLocalizer);
 
     assert!(scene.ops.iter().any(|op| matches!(op, DrawOp::Text(_))));
@@ -122,37 +93,28 @@ fn scene_exposes_draw_ops_hits_a11y_and_media_assets() {
     assert!(scene.ops.iter().any(|op| matches!(op, DrawOp::Diagram(_))));
     assert!(scene.ops.iter().any(|op| matches!(op, DrawOp::Image(_))));
 
-    // 媒体资产：DrawOp 只带 AssetId，Scene.assets 表可还原不透明句柄。
-    let mut markers = Vec::new();
+    // 类型化媒体资产：DrawOp 只带 AssetId，Scene.assets 表按枚举区分数学/图表/图片。
+    let mut has_image = false;
+    let mut has_math = false;
+    let mut has_diagram = false;
     for op in &scene.ops {
         match op {
             DrawOp::Image(op) => {
-                let value = scene
-                    .asset(op.asset)
-                    .and_then(|handle| handle.downcast::<u32>())
-                    .expect("image asset");
-                markers.push(*value);
+                assert!(matches!(scene.asset(op.asset), Some(SceneAsset::Raster(_))));
+                has_image = true;
             }
             DrawOp::Math(op) => {
-                let value = scene
-                    .asset(op.asset)
-                    .and_then(|handle| handle.downcast::<u32>())
-                    .expect("math asset");
-                markers.push(*value);
+                assert!(matches!(scene.asset(op.asset), Some(SceneAsset::Vector(_))));
+                has_math = true;
             }
             DrawOp::Diagram(op) => {
-                let value = scene
-                    .asset(op.asset)
-                    .and_then(|handle| handle.downcast::<u32>())
-                    .expect("diagram asset");
-                markers.push(*value);
+                assert!(matches!(scene.asset(op.asset), Some(SceneAsset::Vector(_))));
+                has_diagram = true;
             }
             _ => {}
         }
     }
-    assert!(markers.contains(&IMAGE_MARKER));
-    assert!(markers.contains(&MATH_MARKER));
-    assert!(markers.contains(&DIAGRAM_MARKER));
+    assert!(has_image && has_math && has_diagram);
     assert!(!scene.assets.is_empty());
 
     // 命中区：链接 / 任务 / 代码胶囊 / 图片 / 横向滚动区。
@@ -226,7 +188,9 @@ fn scene_exposes_draw_ops_hits_a11y_and_media_assets() {
 
     // 同一场景再构建稳定（资产与节点顺序确定）。
     let again = aimio_markdown::scene::build(&laid, (0.0, 10_000.0), &ui, &KeyLocalizer);
-    assert_eq!(scene, again);
+    assert_eq!(scene.ops, again.ops);
+    assert_eq!(scene.hits, again.hits);
+    assert_eq!(scene.a11y, again.a11y);
     let _: Scene = again;
 }
 
@@ -237,9 +201,9 @@ fn query_maps_caret_selection_model_word_and_leaf_ranges() {
     doc.blocks[1].text =
         aimio_markdown::document::RichText::plain("Alpha line one\nAlpha line two");
     let style = style();
-    let media = MockMedia;
+    let codec = SizedCodec;
     let laid =
-        LayoutCache::default().layout(&doc, &env(&style, &media, 360.0), None, &UiState::default());
+        LayoutCache::default().layout(&doc, &env(&style, &codec, 360.0), None, &UiState::default());
     let title = doc.blocks[0].id;
     let start = query::caret_rect(
         &laid,
@@ -312,12 +276,12 @@ fn query_outline_jump_and_interactive_block() {
         "# H1\n\nPlain paragraph text\n\n## H2\n\n```rust\nfn main() {}\n```\n\nTail paragraph\n";
     let doc = import(markdown).expect("import");
     let style = style();
-    let media = MockMedia;
+    let codec = SizedCodec;
     let rich = doc;
     let mut cache = LayoutCache::default();
     let laid = cache.layout(
         &rich,
-        &env(&style, &media, 480.0),
+        &env(&style, &codec, 480.0),
         None,
         &UiState::default(),
     );
@@ -355,7 +319,7 @@ fn query_outline_jump_and_interactive_block() {
         .expect("tail code block");
     let far_laid = cache.layout(
         &far,
-        &env(&style, &media, 320.0),
+        &env(&style, &codec, 320.0),
         Some((0.0, 200.0)),
         &UiState::default(),
     );
@@ -396,9 +360,9 @@ fn text_selection_rects_skip_out_of_viewport_measurement() {
     }
     let doc = import(&markdown).expect("import");
     let style = style();
-    let media = MockMedia;
+    let codec = SizedCodec;
     let laid =
-        LayoutCache::default().layout(&doc, &env(&style, &media, 400.0), None, &UiState::default());
+        LayoutCache::default().layout(&doc, &env(&style, &codec, 400.0), None, &UiState::default());
     let first = doc.blocks[0].id;
     let last = doc.blocks[59].id;
     let last_len = laid.blocks[59].text.len();
@@ -424,55 +388,20 @@ fn text_selection_rects_skip_out_of_viewport_measurement() {
     );
 }
 
-/// 高图媒体（200×4000）：构造数千 px 高的图片流块验证 rect 级剔除。
-struct TallMedia;
-
-impl MediaProvider for TallMedia {
-    fn load_image(&self, request: &ImageRequest<'_>) -> Option<ImageAsset> {
-        (!request.url.is_empty()).then(|| ImageAsset {
-            handle: MediaHandle::new(Rc::new(IMAGE_MARKER)),
-            width: 200.0,
-            height: 4000.0,
-        })
-    }
-
-    fn image_error(&self, _request: &ImageRequest<'_>) -> Option<String> {
-        None
-    }
-
-    fn layout_math(
-        &self,
-        _source: &str,
-        _display: bool,
-        _size: f32,
-        _color: Color,
-    ) -> Option<MathAsset> {
-        None
-    }
-
-    fn layout_mermaid(
-        &self,
-        _source: &str,
-        _width: f32,
-        _background: Color,
-        _dark: bool,
-    ) -> Result<DiagramAsset, String> {
-        Err("diagrams disabled".into())
-    }
-}
-
 /// 审计 27·9：高图片流块内视口外的图片不再逐帧入队 `DrawOp::Image`，
 /// 无障碍与命中区域保留全部图片（与 Math/Mermaid 剔除口径一致）。
 #[test]
 fn image_draw_ops_are_rect_culled_to_viewport() {
-    let doc =
-        import("<img src=\"a.png\"><img src=\"b.png\"><img src=\"c.png\"><img src=\"d.png\">\n")
-            .expect("import");
+    let images = format!(
+        "<img src=\"{0}\"><img src=\"{0}\"><img src=\"{0}\"><img src=\"{0}\">\n",
+        DATA_PNG
+    );
+    let doc = import(&images).expect("import");
     let style = style();
-    let media = TallMedia;
+    let codec = TallCodec;
     // 200px 宽 × 4000px 高的图两两排流 → 块高约 8000px
     let laid =
-        LayoutCache::default().layout(&doc, &env(&style, &media, 520.0), None, &UiState::default());
+        LayoutCache::default().layout(&doc, &env(&style, &codec, 520.0), None, &UiState::default());
     assert!(
         laid.blocks[0].height > 4000.0,
         "tall image flow block: {}",

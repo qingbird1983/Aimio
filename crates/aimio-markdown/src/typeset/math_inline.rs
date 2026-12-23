@@ -12,7 +12,7 @@ use crate::scene::{Align, Color, FontSpec as Font};
 
 use super::style::RenderStyle;
 use super::text::TextEngineExt;
-use crate::ports::MathAsset;
+use crate::media::math::MathBox;
 use crate::render::colors::DocumentColors;
 
 use super::inline::{InlineLayout, InlineLine, Leaf, font_box};
@@ -32,7 +32,7 @@ pub(super) enum Kind {
         strike: bool,
     },
     Formula {
-        math: Rc<MathAsset>,
+        math: Rc<MathBox>,
         label: String,
     },
 }
@@ -124,8 +124,8 @@ pub(crate) fn layout(
         for line in &lines {
             for (_, tok) in line {
                 if let Kind::Formula { math, .. } = &tok.kind {
-                    let top = 2.0 * (math.ascent - base.ascent) + text_h + 1.0;
-                    let bottom = 2.0 * (base.ascent + math.descent) - text_h + 1.0;
+                    let top = 2.0 * (math.asc - base.ascent) + text_h + 1.0;
+                    let bottom = 2.0 * (base.ascent + math.desc) - text_h + 1.0;
                     line_height = line_height.max(top).max(bottom);
                 }
             }

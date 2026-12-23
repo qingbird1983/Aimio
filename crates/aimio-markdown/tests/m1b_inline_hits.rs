@@ -1,14 +1,11 @@
 //! Phase-13 M1b：行内对象锚点与场景命中、链接面板上下文查询与行内公式事务。
 
-use std::rc::Rc;
-
 use aimio_markdown::document::{
     BlockKind, DocPos, DocSelection, InlineObject, LinkContextMode, OBJECT_CHAR, PlacePath,
     RichEditor, import, link_context,
 };
-use aimio_markdown::ports::{
-    DiagramAsset, ImageAsset, ImageRequest, MathAsset, MediaHandle, MediaProvider,
-};
+use aimio_markdown::media::image::{RasterFormat, RasterImage};
+use aimio_markdown::ports::RasterCodec;
 use aimio_markdown::scene::{Color, HitPayload, Scene};
 use aimio_markdown::typeset::{
     DisplayOptions, Item, LaidDoc, LayoutCache, LayoutEnv, RenderStyle, UiState,
@@ -18,62 +15,26 @@ mod common;
 
 use common::MockText;
 
-struct MockMedia;
+const DATA_PNG: &str = "data:image/png;base64,iVBORw0KGgo=";
 
-impl MediaProvider for MockMedia {
-    fn load_image(&self, request: &ImageRequest<'_>) -> Option<ImageAsset> {
-        if request.url.is_empty()
-            || request.url.starts_with("http://")
-            || request.url.starts_with("https://")
-        {
-            return None;
-        }
-        Some(ImageAsset {
-            handle: MediaHandle::new(Rc::new(1u32)),
-            width: 120.0,
-            height: 60.0,
-        })
-    }
+struct SizedCodec;
 
-    fn image_error(&self, _request: &ImageRequest<'_>) -> Option<String> {
-        None
-    }
-
-    fn layout_math(
-        &self,
-        _source: &str,
-        _display: bool,
-        _size: f32,
-        _color: Color,
-    ) -> Option<MathAsset> {
-        Some(MathAsset {
-            handle: MediaHandle::new(Rc::new(2u32)),
-            width: 30.0,
-            ascent: 12.0,
-            descent: 4.0,
-        })
-    }
-
-    fn layout_mermaid(
-        &self,
-        _source: &str,
-        _width: f32,
-        _background: Color,
-        _dark: bool,
-    ) -> Result<DiagramAsset, String> {
-        Err("no diagram".to_owned())
+impl RasterCodec for SizedCodec {
+    fn decode(&self, _bytes: &[u8], _format: RasterFormat) -> Result<RasterImage, String> {
+        RasterImage::from_rgba(120, 60, vec![255u8; 120 * 60 * 4])
+            .ok_or_else(|| "size mismatch".to_owned())
     }
 }
 
 fn lay(doc: &aimio_markdown::document::RichDoc) -> LaidDoc {
     let style = RenderStyle::new(false, 16, 1.625, Color::hex(0x1f2329));
     let text = MockText;
-    let media = MockMedia;
+    let codec = SizedCodec;
     let localizer = common::KeyLocalizer;
     let env = LayoutEnv {
         style: &style,
         text: &text,
-        media: &media,
+        codec: &codec,
         localizer: &localizer,
         width: 800.0,
         options: DisplayOptions {
@@ -113,8 +74,11 @@ fn positions(
 
 #[test]
 fn inline_objects_produce_anchored_scene_hits() {
-    let markdown = "Use $x^2$ and ![alt](pic.png) and ![r][ref].\n\n![block](pic2.png)\n\n| A |\n|---|\n| ![t](pic3.png) |\n\n$$\nE = mc^2\n$$\n\n[ref]: https://e.test/pic.png\n";
-    let doc = import(markdown).unwrap();
+    let markdown = format!(
+        "Use $x^2$ and ![alt]({img}) and ![r][ref].\n\n![block]({img})\n\n| A |\n|---|\n| ![t]({img}) |\n\n$$\nE = mc^2\n$$\n\n[ref]: https://e.test/pic.png\n",
+        img = DATA_PNG
+    );
+    let doc = import(&markdown).unwrap();
     let laid = lay(&doc);
     let scene = scene_of(&laid);
 
@@ -128,7 +92,7 @@ fn inline_objects_produce_anchored_scene_hits() {
         .find(|hit| matches!(&hit.payload, HitPayload::InlineObject { pos } if *pos == math_pos))
         .expect("inline math hit");
     assert!(
-        math_hit.rect.width >= 30.0,
+        math_hit.rect.width >= 10.0,
         "math hit rect={:?}",
         math_hit.rect
     );
@@ -148,7 +112,7 @@ fn inline_objects_produce_anchored_scene_hits() {
 
     let image_pos = positions(
         &doc,
-        |object| matches!(object, InlineObject::Image { url, .. } if url == "pic.png"),
+        |object| matches!(object, InlineObject::Image { url, .. } if url == DATA_PNG),
     )
     .into_iter()
     .next()

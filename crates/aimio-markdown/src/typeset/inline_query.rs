@@ -94,7 +94,7 @@ pub(crate) fn items_into(
                     _ => None,
                 };
                 out.push(Item::Math {
-                    math: math.clone(),
+                    vector: std::rc::Rc::new(crate::media::math::to_vector_asset(math)),
                     x: x + lead,
                     baseline_y: baseline_y + span.shift,
                     rect: crate::scene::Rect::new(x + lead, line_y, w, layout.line_h),

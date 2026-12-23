@@ -41,7 +41,7 @@
 |---|---|
 | `aimio-md/`:Windows 可执行入口(薄壳)、图标/版本资源 | [docs/architecture/overview.md](docs/architecture/overview.md) |
 | `crates/aimio-app/`:UI 层(cpui 窗口/侧栏/宫格/预览/所见即所得编辑页/译文/设置/菜单/快捷键) | [crates/aimio-app/AGENTS.md](crates/aimio-app/AGENTS.md) |
-| `crates/aimio-markdown/`:Markdown 总后端(`parse` 解析/`document` 富文档与编辑事务/`semantic` L1 语义归一·HTML 唯一解析缓存·L1 源投影/`render` L2 排版规格·调色板·高亮/`typeset` L3 唯一行内·块流排版与缓存(编辑态仅公式·Mermaid 保留源码+渲染同显)/`scene` L4 场景生成(DrawOp/HitRegion/A11yNode)/`query` 命中·选区·锚点·编辑光标导航(`caret`)/`ports` 端口) | [crates/aimio-markdown/README.md](crates/aimio-markdown/README.md) |
+| `crates/aimio-markdown/`:Markdown 总后端(`parse` 解析/`document` 富文档与编辑事务/`semantic` L1 语义归一·HTML 唯一解析缓存·L1 源投影/`render` L2 排版规格·调色板·高亮/`typeset` L3 唯一行内·块流排版与缓存(编辑态仅公式·Mermaid 保留源码+渲染同显)/`media` 公式·Mermaid·图片引擎与缓存(TeX/Mermaid/SVG/GIF/远程状态机；零 UI)/`scene` L4 场景生成(DrawOp/HitRegion/A11yNode/类型化 SceneAsset·VectorAsset)/`query` 命中·选区·锚点·编辑光标导航(`caret`)/`ports` 最小端口 TextEngine·RasterCodec·Localizer·PaintBackend) | [crates/aimio-markdown/README.md](crates/aimio-markdown/README.md) |
 | `crates/aimio-md/`:迁移期门面(重导出 `aimio-markdown::parse`) | [crates/aimio-md/README.md](crates/aimio-md/README.md) |
 | `crates/aimio-cli/`:核心无头 CLI `aimio-core`(解析/文档/查询/排版/场景/校验;JSON envelope;零 UI 依赖) | [crates/aimio-cli/README.md](crates/aimio-cli/README.md) |
 | `crates/aimio-richtext/`:迁移期门面(重导出 `aimio-markdown::document`) | [crates/aimio-richtext/README.md](crates/aimio-richtext/README.md) |

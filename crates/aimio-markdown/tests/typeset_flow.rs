@@ -1,69 +1,25 @@
 //! Phase-12 M2b 核心 L3 独立测试：`aimio-markdown::typeset` 仅经端口
 //! （`TextEngine`/`MediaProvider`/`Localizer`）完成排版、缓存与窗口化，不依赖 app/cpui。
 
-use std::rc::Rc;
-
 use aimio_markdown::document::import;
-use aimio_markdown::ports::{
-    DiagramAsset, ImageAsset, ImageRequest, MathAsset, MediaHandle, MediaProvider,
-};
+use aimio_markdown::media::image::{RasterFormat, RasterImage};
+use aimio_markdown::ports::RasterCodec;
 use aimio_markdown::scene::Color;
 use aimio_markdown::typeset::{DisplayOptions, Item, LayoutCache, LayoutEnv, RenderStyle, UiState};
 
 mod common;
 
-// 固定宽度测量（ASCII 0.6em、非 ASCII 1.2em）来自共享桩；本文件的
-// MockMedia（math/image 开关参数化）仍为特有口径，保留在本地。
-use common::{KeyLocalizer, MockTextWide as MockText};
+// 固定宽度测量（ASCII 0.6em、非 ASCII 1.2em）来自共享桩；本文件的固定尺寸位图解码桩
+// （200×400 RGBA）用于锁定图片已排高度与估算差异。
+use common::{EmptyCodec, KeyLocalizer, MockTextWide as MockText};
 
-/// 无媒体：图片占位、公式/图表回退源码卡片；`math` 开关可让公式返回固定盒，
-/// `image` 提供固定尺寸图片资产（宽,高）。
-struct MockMedia {
-    math: bool,
-    image: Option<(f32, f32)>,
-}
+/// 固定 200×400 位图解码桩（bytes 只需匹配 PNG 魔数，不解真实像素）。
+struct SizedCodec;
 
-impl MediaProvider for MockMedia {
-    fn load_image(&self, request: &ImageRequest<'_>) -> Option<ImageAsset> {
-        let (width, height) = self.image?;
-        (!request.url.is_empty()).then(|| ImageAsset {
-            handle: MediaHandle::new(Rc::new(11u32)),
-            width,
-            height,
-        })
-    }
-
-    fn image_error(&self, _request: &ImageRequest<'_>) -> Option<String> {
-        None
-    }
-
-    fn layout_math(
-        &self,
-        _source: &str,
-        _display: bool,
-        _size: f32,
-        _color: Color,
-    ) -> Option<MathAsset> {
-        self.math.then(|| MathAsset {
-            handle: MediaHandle::new(Rc::new(7u32)),
-            width: 24.0,
-            ascent: 12.0,
-            descent: 4.0,
-        })
-    }
-
-    fn layout_mermaid(
-        &self,
-        _source: &str,
-        _width: f32,
-        _background: Color,
-        _dark: bool,
-    ) -> Result<DiagramAsset, String> {
-        Ok(DiagramAsset {
-            handle: MediaHandle::new(Rc::new(9u32)),
-            width: 80.0,
-            height: 40.0,
-        })
+impl RasterCodec for SizedCodec {
+    fn decode(&self, _bytes: &[u8], _format: RasterFormat) -> Result<RasterImage, String> {
+        RasterImage::from_rgba(200, 400, vec![255u8; 200 * 400 * 4])
+            .ok_or_else(|| "size mismatch".to_owned())
     }
 }
 
@@ -71,11 +27,11 @@ fn style() -> RenderStyle {
     RenderStyle::new(false, 16, 1.625, Color::hex(0x1f2329))
 }
 
-fn env<'a>(style: &'a RenderStyle, media: &'a MockMedia, width: f32) -> LayoutEnv<'a> {
+fn env<'a>(style: &'a RenderStyle, codec: &'a dyn RasterCodec, width: f32) -> LayoutEnv<'a> {
     LayoutEnv {
         style,
         text: &MockText,
-        media,
+        codec,
         localizer: &KeyLocalizer,
         width,
         options: DisplayOptions::default(),
@@ -83,18 +39,14 @@ fn env<'a>(style: &'a RenderStyle, media: &'a MockMedia, width: f32) -> LayoutEn
         scale_factor: 1.0,
     }
 }
-
 #[test]
 fn inline_flow_wraps_maps_model_and_caches_by_width() {
     let doc = import("Alpha **beta** gamma delta epsilon zeta eta theta iota kappa lambda\n")
         .expect("import");
     let style = style();
-    let media = MockMedia {
-        math: false,
-        image: None,
-    };
+    let codec = EmptyCodec;
     let mut cache = LayoutCache::default();
-    let narrow = cache.layout(&doc, &env(&style, &media, 180.0), None, &UiState::default());
+    let narrow = cache.layout(&doc, &env(&style, &codec, 180.0), None, &UiState::default());
     assert_eq!(narrow.blocks.len(), 1);
     let block = &narrow.blocks[0];
     assert_eq!(
@@ -115,12 +67,12 @@ fn inline_flow_wraps_maps_model_and_caches_by_width() {
                 && span.model != aimio_markdown::typeset::ModelMap::Synthetic)
     );
 
-    let again = cache.layout(&doc, &env(&style, &media, 180.0), None, &UiState::default());
+    let again = cache.layout(&doc, &env(&style, &codec, 180.0), None, &UiState::default());
     assert_eq!(cache.last_hits, 1);
     assert_eq!(cache.last_misses, 0);
     assert_eq!(again.tops, narrow.tops);
 
-    let wide = cache.layout(&doc, &env(&style, &media, 900.0), None, &UiState::default());
+    let wide = cache.layout(&doc, &env(&style, &codec, 900.0), None, &UiState::default());
     assert_eq!(cache.last_hits, 0);
     assert_eq!(
         wide.blocks[0].lines.len(),
@@ -134,12 +86,9 @@ fn block_flow_covers_mixed_families_with_ports_only() {
     let markdown = "# Title\n\n- item one\n- [x] done\n\n| A | B |\n| - | - |\n| x | yy |\n\n```rust\nfn main() {}\n```\n\n$$\nE = mc^2\n$$\n\n```mermaid\ngraph TD\nA-->B\n```\n\n---\n\n> [!NOTE]\n> body\n\n![alt](missing.png)\n\n[^a]: footnote body\n";
     let doc = import(markdown).expect("import");
     let style = style();
-    let media = MockMedia {
-        math: true,
-        image: None,
-    };
+    let codec = EmptyCodec;
     let laid =
-        LayoutCache::default().layout(&doc, &env(&style, &media, 420.0), None, &UiState::default());
+        LayoutCache::default().layout(&doc, &env(&style, &codec, 420.0), None, &UiState::default());
     assert!(laid.blocks.len() >= 8);
     assert!(laid.blocks.iter().all(|block| block.height > 0.0));
     let items: Vec<&Item> = laid
@@ -189,13 +138,10 @@ fn windowed_layout_estimates_offscreen_and_relays_after_scroll() {
     }
     let doc = import(&markdown).expect("import");
     let style = style();
-    let media = MockMedia {
-        math: false,
-        image: None,
-    };
+    let codec = EmptyCodec;
     let mut cache = LayoutCache::default();
     let ui = UiState::default();
-    let top = cache.layout(&doc, &env(&style, &media, 400.0), Some((0.0, 400.0)), &ui);
+    let top = cache.layout(&doc, &env(&style, &codec, 400.0), Some((0.0, 400.0)), &ui);
     assert_eq!(top.blocks.len(), 120);
     assert!(cache.last_estimated > 40, "offscreen blocks are estimated");
     assert!(
@@ -207,7 +153,7 @@ fn windowed_layout_estimates_offscreen_and_relays_after_scroll() {
 
     let scrolled = cache.layout(
         &doc,
-        &env(&style, &media, 400.0),
+        &env(&style, &codec, 400.0),
         Some((5000.0, 5400.0)),
         &ui,
     );
@@ -225,21 +171,18 @@ fn laid_out_block_replaces_stale_estimate_height() {
     for index in 0..40 {
         markdown.push_str(&format!("Paragraph {index} filler text to pad.\n\n"));
     }
-    markdown.push_str("![](chart.png)\n\n");
+    markdown.push_str("![](data:image/png;base64,iVBORw0KGgo=)\n\n");
     for index in 40..80 {
         markdown.push_str(&format!("Tail {index} filler text to pad.\n\n"));
     }
     let doc = import(&markdown).expect("import");
     let style = style();
-    let media = MockMedia {
-        math: false,
-        image: Some((200.0, 400.0)),
-    };
+    let codec = SizedCodec;
     let mut cache = LayoutCache::default();
     let ui = UiState::default();
 
     // 第一遍：图片块在视口外 → 固定估算占位
-    let first = cache.layout(&doc, &env(&style, &media, 400.0), Some((0.0, 300.0)), &ui);
+    let first = cache.layout(&doc, &env(&style, &codec, 400.0), Some((0.0, 300.0)), &ui);
     assert!(
         first.blocks[40].items.is_empty(),
         "offscreen image block is estimated"
@@ -250,7 +193,7 @@ fn laid_out_block_replaces_stale_estimate_height() {
     let img_top = first.tops[40];
     let second = cache.layout(
         &doc,
-        &env(&style, &media, 400.0),
+        &env(&style, &codec, 400.0),
         Some((img_top - 100.0, img_top + 500.0)),
         &ui,
     );
@@ -265,7 +208,7 @@ fn laid_out_block_replaces_stale_estimate_height() {
     );
 
     // 第三遍：回到顶部（估算表仍存活）→ 图片块占位高度应等于实排高度
-    let third = cache.layout(&doc, &env(&style, &media, 400.0), Some((0.0, 300.0)), &ui);
+    let third = cache.layout(&doc, &env(&style, &codec, 400.0), Some((0.0, 300.0)), &ui);
     assert_eq!(
         third.blocks[40].height, laid_height,
         "estimate updated to laid-out height after viewport layout"

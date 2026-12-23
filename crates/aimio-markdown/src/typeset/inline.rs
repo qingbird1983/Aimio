@@ -42,7 +42,7 @@ pub(crate) struct Leaf<'a> {
     pub(crate) block: BlockId,
     pub(crate) path: &'a PlacePath,
     pub(crate) atoms: &'a [FlatInline],
-    pub(crate) media: &'a dyn crate::ports::MediaProvider,
+    pub(crate) media: &'a crate::media::MediaEnv<'a>,
     pub(crate) cell: bool,
     pub(crate) mark_visibility: MarkVisibility,
     /// 智能标记显示：光标位置（仅 `MarkVisibility::Smart` 传入其所在块的 caret）。

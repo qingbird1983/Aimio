@@ -7,7 +7,8 @@ use std::cell::RefCell;
 
 use crate::document::meta::DocMeta;
 use crate::document::{BlockId, PlacePath, RichDoc};
-use crate::ports::{Localizer, MediaProvider, TextEngine};
+use crate::media::MediaEnv;
+use crate::ports::{Localizer, TextEngine};
 use crate::render::highlight::HighlightCache;
 use crate::render::typography::Typography;
 use crate::scene::{Align, Color, FontSpec as Font, Rect};
@@ -41,7 +42,7 @@ pub fn layout_doc(
 pub(super) struct Ctx<'a> {
     pub(super) style: &'a RenderStyle,
     pub(super) engine: &'a dyn TextEngine,
-    pub(super) media: &'a dyn MediaProvider,
+    pub(super) media: &'a MediaEnv<'a>,
     pub(super) localizer: &'a dyn Localizer,
     pub(super) width: f32,
     pub(super) options: DisplayOptions,

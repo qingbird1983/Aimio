@@ -70,6 +70,55 @@ fn source_never_imports_ui_or_app_modules() {
     }
 }
 
+/// Phase-18：所有逻辑 crate（后端 + CLI）manifest 与源码不得依赖/引用 UI 栈（cpui/aimio-app）。
+#[test]
+fn logical_crates_never_depend_on_ui_stack() {
+    let crates_path = crate_root();
+    let crates_dir = crates_path.parent().expect("crates dir");
+    let logical = [
+        "aimio-markdown",
+        "aimio-workspace",
+        "aimio-editor",
+        "aimio-gallery",
+        "aimio-platform",
+        "aimio-translate",
+        "aimio-config",
+        "aimio-i18n",
+        "aimio-update",
+        "aimio-md",
+        "aimio-richtext",
+        "aimio-cli",
+    ];
+    for name in logical {
+        let dir = crates_dir.join(name);
+        let manifest = fs::read_to_string(dir.join("Cargo.toml"))
+            .unwrap_or_else(|error| panic!("read {name}/Cargo.toml: {error}"));
+        for line in manifest.lines() {
+            let trimmed = line.trim_start();
+            assert!(
+                !trimmed.starts_with("cpui") && !trimmed.starts_with("aimio-app"),
+                "{name}/Cargo.toml depends on UI stack: `{line}`"
+            );
+        }
+        let mut files = Vec::new();
+        collect_rs(&dir.join("src"), &mut files);
+        for file in files {
+            let text = fs::read_to_string(&file).expect("source");
+            let rel = file
+                .strip_prefix(crates_dir)
+                .expect("relative")
+                .display()
+                .to_string();
+            for forbidden in ["cpui::", "use cpui", "aimio_app", "crate::preview"] {
+                assert!(
+                    !text.contains(forbidden),
+                    "logical crate source {rel} contains forbidden `{forbidden}`"
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn semantic_scene_and_ports_do_not_read_parse_ast() {
     let root = crate_root().join("src");

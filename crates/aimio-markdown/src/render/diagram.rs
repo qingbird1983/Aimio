@@ -1,6 +1,31 @@
 //! 图表主题（Phase-3 W3）：Mermaid 规格与亮/暗配色，从 `document_theme` 拆出守单文件行数。
 
+use crate::render::colors::DocumentColors;
+use crate::render::typography::Typography;
 use crate::scene::Color;
+
+/// 图表排版样式（核心真源）：文字/题注色、亮暗、图表配色/规格与排版规格。
+/// 字段沿用旧 app `ReadingStyle` 访问方式（`colors.text`/`colors.diagram`/`colors.typo`）。
+#[derive(Clone, Copy, Debug)]
+pub struct DiagramStyle {
+    pub text: Color,
+    pub caption: Color,
+    pub is_dark: bool,
+    pub diagram: DiagramColors,
+    pub typo: Typography,
+}
+
+impl DiagramStyle {
+    pub fn new(colors: DocumentColors, typo: Typography) -> Self {
+        Self {
+            text: colors.text,
+            caption: colors.caption,
+            is_dark: colors.is_dark,
+            diagram: diagram_colors(colors.is_dark),
+            typo,
+        }
+    }
+}
 
 /// 图表规格（Phase-3 W3：Mermaid 三图的字号、间距与几何常量）。
 #[derive(Debug, Clone, Copy)]

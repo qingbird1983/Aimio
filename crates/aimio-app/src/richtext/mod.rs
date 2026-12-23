@@ -336,8 +336,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         aimio_config::cache_dir(),
     );
     for (url, px) in watch {
-        match crate::preview::md_image::remote::poll(ui, &url, px, style.still, &mut remote) {
-            crate::preview::md_image::remote::RemoteState::Ready(content) => {
+        match crate::md_base::remote::poll(ui, &url, px, style.still, &mut remote) {
+            crate::md_base::remote::RemoteState::Ready(content) => {
                 if app
                     .rich_editor
                     .cache
@@ -347,10 +347,10 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 }
                 app.rich_editor.remote_watch.remove(&url);
             }
-            crate::preview::md_image::remote::RemoteState::Failed => {
+            crate::md_base::remote::RemoteState::Failed => {
                 app.rich_editor.remote_watch.remove(&url);
             }
-            crate::preview::md_image::remote::RemoteState::Pending => {}
+            crate::md_base::remote::RemoteState::Pending => {}
         }
     }
     app.remote_images = remote;

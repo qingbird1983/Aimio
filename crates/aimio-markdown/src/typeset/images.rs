@@ -6,7 +6,8 @@
 use std::path::PathBuf;
 
 use crate::document::{DocPos, PlacePath};
-use crate::ports::{ImageRequest, MediaHandle};
+use crate::media::image::ImageContent;
+use crate::ports::ImageRequest;
 use crate::scene::{Align, FontSpec as Font, Rect};
 use crate::semantic::image::{ImageNode, ImageOrigin, ImageSizing, MediaRequest, MediaState};
 
@@ -18,7 +19,7 @@ use super::text::TextEngineExt;
 use super::types::Item;
 
 struct LoadedImage {
-    handle: MediaHandle,
+    content: ImageContent,
     display: (f32, f32),
     radius: f32,
     source: Option<PathBuf>,
@@ -77,7 +78,8 @@ fn resolve_image_node(ctx: &Ctx<'_>, image: &ImageNode, available: f32) -> Resol
         base_path: ctx.base_path,
     };
     if let Some(content) = ctx.media.load_image(&request) {
-        let natural = (content.width * display_z, content.height * display_z);
+        let (content_w, content_h) = content.size();
+        let natural = (content_w * display_z, content_h * display_z);
         let scale = if natural.0 > 0.0 {
             if explicit {
                 max / natural.0
@@ -91,7 +93,7 @@ fn resolve_image_node(ctx: &Ctx<'_>, image: &ImageNode, available: f32) -> Resol
         let radius = image_corner_radius(z, display.0, display.1);
         return ResolvedImage {
             loaded: Some(LoadedImage {
-                handle: content.handle,
+                content: (*content).clone(),
                 display,
                 radius,
                 source: local_source(ctx, url),
@@ -100,7 +102,7 @@ fn resolve_image_node(ctx: &Ctx<'_>, image: &ImageNode, available: f32) -> Resol
             request: None,
         };
     }
-    let message = ctx.media.image_error(&request);
+    let message = ctx.media.image_error(&request, ctx.localizer);
     let request = media_request(image, max_px);
     ResolvedImage {
         loaded: None,
@@ -184,7 +186,7 @@ pub(super) fn layout_image_block(
         };
         let label = image_a11y_name(image);
         out.items.push(Item::Image {
-            content: loaded.handle,
+            content: loaded.content,
             rect: Rect::new(x, origin_y, loaded.display.0, loaded.display.1),
             radius: loaded.radius,
             alt: label,
@@ -267,7 +269,7 @@ struct RowEntry {
 
 enum RowKind {
     Image {
-        handle: MediaHandle,
+        content: ImageContent,
         radius: f32,
         source: Option<PathBuf>,
         label: String,
@@ -312,7 +314,7 @@ pub(super) fn layout_image_row(
                 height: loaded.display.1,
                 anchor,
                 kind: RowKind::Image {
-                    handle: loaded.handle,
+                    content: loaded.content,
                     radius: loaded.radius,
                     source: loaded.source,
                     label: image_a11y_name(image),
@@ -381,13 +383,13 @@ pub(super) fn layout_image_row(
             };
             match &entry.kind {
                 RowKind::Image {
-                    handle,
+                    content,
                     radius,
                     source,
                     label,
                 } => {
                     out.items.push(Item::Image {
-                        content: handle.clone(),
+                        content: content.clone(),
                         rect: Rect::new(x, top, entry.width, entry.height),
                         radius: *radius,
                         alt: label.clone(),

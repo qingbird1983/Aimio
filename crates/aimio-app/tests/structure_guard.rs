@@ -60,11 +60,72 @@ fn md_base_has_no_second_layout_or_query_implementation() {
 #[test]
 fn moved_pure_logic_modules_stay_deleted_from_app() {
     // Phase-18 M1：脚注索引 / 正文列宽真源已迁入 aimio-markdown，app 不得保留第二份实现。
-    for gone in ["preview/footnote.rs", "preview/body_width.rs"] {
+    // Phase-18 M2/M3/M4：公式/Mermaid/图片引擎迁入 `aimio_markdown::media`，app 整目录删除。
+    for gone in [
+        "preview/footnote.rs",
+        "preview/body_width.rs",
+        "preview/math",
+        "preview/mermaid",
+        "preview/md_image",
+        "preview/math.rs",
+        "preview/mermaid.rs",
+        "preview/md_image.rs",
+    ] {
         assert!(
             !crate_root().join("src").join(gone).exists(),
             "moved pure-logic module returned to app: {gone}"
         );
+    }
+}
+
+#[test]
+fn media_engines_stay_in_core_without_engine_code_in_app() {
+    // Phase-18：端口收窄为四端口、场景资产类型化；app 只保留 cpui 适配/绘制。
+    let core_src = crate_root().join("../aimio-markdown/src");
+    for kept in [
+        "media/math",
+        "media/diagram",
+        "media/image",
+        "media/image/svg",
+        "ports.rs",
+    ] {
+        assert!(
+            core_src.join(kept).exists(),
+            "core media engine/port missing: {kept}"
+        );
+    }
+    let mut files = Vec::new();
+    collect_rs(&crate_root().join("src"), &mut files);
+    for file in files {
+        let rel = file
+            .strip_prefix(crate_root())
+            .expect("relative")
+            .display()
+            .to_string();
+        let text = fs::read_to_string(&file).expect("source");
+        let code: String = text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for needle in [
+            "MediaProvider",
+            "MediaHandle",
+            "downcast::<",
+            "crate::preview::math",
+            "crate::preview::mermaid",
+            "crate::preview::md_image",
+            "fn decode_base64(",
+            "fn decode_gif(",
+            "fn decode_bytes_scaled_raw(",
+            "roxmltree::",
+            "gif::DecodeOptions",
+        ] {
+            assert!(
+                !code.contains(needle),
+                "app src/{rel} contains moved media-engine symbol `{needle}` (Phase-18 guard)"
+            );
+        }
     }
 }
 

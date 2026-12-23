@@ -1,32 +1,23 @@
-//! app 侧 `LayoutCache`：核心块缓存与窗口化状态管理（端口适配在 `adapters.rs`）。
-//! 排版几何全部来自 `aimio_markdown::typeset`。
+//! app 侧 `LayoutCache`：转发核心块/媒体缓存（公式/图表/图片/远程会话状态机）与窗口化状态。
+//! 排版几何与缓存策略全部来自 `aimio_markdown::typeset`/`media`；本模块只剩胶水。
 
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use aimio_markdown::media::image::ImageContent;
+use aimio_markdown::media::math::MathBox;
 use aimio_markdown::typeset::{
     DisplayOptions, LaidDoc, LayoutCache as CoreLayoutCache, LayoutEnv, UiState,
 };
 
 use crate::preview::document_theme::ReadingStyle;
-use crate::preview::math::MathCache;
-use crate::preview::md_image::ImageContent;
-use crate::preview::mermaid::MermaidCache;
 
-use super::adapters::{CpuiText, Host, LayoutImageCache, LayoutRemoteCache, Strings, render_style};
+use super::adapters::{CpuiCodec, CpuiText, Strings, render_style, to_core_color};
 
 /// 基座排版缓存与统计（跨帧保留；覆盖层不持有第二份高度表）。
 pub(crate) struct LayoutCache {
     core: CoreLayoutCache,
-    math: RefCell<MathCache>,
-    mermaid: RefCell<MermaidCache>,
-    images: RefCell<LayoutImageCache>,
-    /// 上一代本地图片解码（宽度/缩放 reset 时移入）：拖拽窗口期间两级查找复用，
-    /// 避免逐帧磁盘重读重解码；最多两代，内存仍有界（审计 27·8）。
-    previous_images: RefCell<LayoutImageCache>,
-    remote: RefCell<LayoutRemoteCache>,
     remote_wanted: RefCell<Vec<(String, u32)>>,
     base_path: Option<PathBuf>,
     scale_factor: f32,
@@ -43,11 +34,6 @@ impl Default for LayoutCache {
     fn default() -> Self {
         Self {
             core: CoreLayoutCache::default(),
-            math: RefCell::new(MathCache::default()),
-            mermaid: RefCell::new(MermaidCache::default()),
-            images: RefCell::new(HashMap::new()),
-            previous_images: RefCell::new(HashMap::new()),
-            remote: RefCell::new(HashMap::new()),
             remote_wanted: RefCell::new(Vec::new()),
             base_path: None,
             scale_factor: 1.0,
@@ -66,10 +52,8 @@ impl LayoutCache {
     pub(crate) fn set_base_path(&mut self, base: Option<PathBuf>) {
         if self.base_path != base {
             self.base_path = base;
-            // 路径基准变了：两代解码都指向旧文档目录，全部作废。
-            self.images.borrow_mut().clear();
-            self.previous_images.borrow_mut().clear();
-            self.core.clear();
+            // 路径基准变了：本地图片两代解码全部作废（核心 `set_base_path_changed`）。
+            self.core.set_base_path_changed();
         }
     }
 
@@ -78,7 +62,7 @@ impl LayoutCache {
         self.remote_wanted.borrow().clone()
     }
 
-    /// 浮层预览用行内公式布局（与基座共用同一 `MathCache`；`None` 表示渲染失败）。
+    /// 浮层预览用行内公式布局（与基座共用同一核心公式缓存；`None` 表示渲染失败）。
     pub(crate) fn layout_math(
         &self,
         source: &str,
@@ -86,20 +70,19 @@ impl LayoutCache {
         size: f32,
         color: cpui::Color,
         fonts: &cpui::FontSystem,
-    ) -> Option<Rc<crate::preview::math::MathBox>> {
-        self.math
-            .borrow_mut()
-            .layout(source, display, size, color, fonts)
+    ) -> Option<Rc<MathBox>> {
+        self.core.layout_math(
+            source,
+            display,
+            size,
+            to_core_color(color),
+            &CpuiText(fonts),
+        )
     }
 
     /// 注入远程图片内容；首次出现时清块缓存以便下帧按真实尺寸重排。
     pub(crate) fn set_remote_image(&mut self, url: String, content: Rc<ImageContent>) -> bool {
-        if self.remote.borrow().contains_key(&url) {
-            return false;
-        }
-        self.remote.borrow_mut().insert(url, content);
-        self.core.clear();
-        true
+        self.core.set_remote_image(url, content)
     }
 
     /// 设置显示缩放因子（图片解码上限按物理像素换算；默认 1.0）。
@@ -111,18 +94,9 @@ impl LayoutCache {
         }
     }
 
-    /// 丢弃与当前宽度/缩放绑定的缓存（核心块、公式/图表布局、本地图片解码）。
-    /// 远端图片按 URL 复用且不随宽度增长，保留。
-    ///
-    /// 本地图片解码保留最近一代（审计 27·8）：解码（磁盘读 + 解码）是最贵的
-    /// 一步，不必随宽度作废——当前代移入 `previous_images` 供两级查找复用；
-    /// 位图清晰度不再提升（见 `load_image`）时才换代重解码，最多两代。
+    /// 丢弃与当前宽度/缩放绑定的缓存（核心块/公式/图表清空、本地图片移入上一代，远程保留）。
     fn reset_layout_caches(&mut self) {
-        self.core.clear();
-        *self.math.borrow_mut() = MathCache::default();
-        *self.mermaid.borrow_mut() = MermaidCache::default();
-        let current = std::mem::take(&mut *self.images.borrow_mut());
-        *self.previous_images.borrow_mut() = current;
+        self.core.reset_for_width();
         #[cfg(test)]
         {
             self.width_clears += 1;
@@ -205,43 +179,18 @@ impl LayoutCache {
         self.remote_wanted.borrow_mut().clear();
         let render_style = render_style(style);
         let text = CpuiText(fonts);
-        let Self {
-            core,
-            math,
-            mermaid,
-            images,
-            previous_images,
-            remote,
-            remote_wanted,
-            base_path,
-            scale_factor,
-            last_width: _,
-            #[cfg(test)]
-                width_clears: _,
-            last_hits,
-            last_misses,
-            last_estimated,
-        } = self;
-        let host = Host {
-            fonts,
-            style,
-            math,
-            mermaid,
-            images,
-            previous: previous_images,
-            remote,
-        };
+        let codec = CpuiCodec;
         let env = LayoutEnv {
             style: &render_style,
             text: &text,
-            media: &host,
+            codec: &codec,
             localizer: &Strings,
             width,
             options,
-            base_path: base_path.as_deref(),
-            scale_factor: *scale_factor,
+            base_path: self.base_path.as_deref(),
+            scale_factor: self.scale_factor,
         };
-        let laid = core.layout(doc, &env, viewport, ui);
+        let laid = self.core.layout(doc, &env, viewport, ui);
         let mut wanted: Vec<(String, u32)> = Vec::new();
         for block in &laid.blocks {
             for request in &block.media_requests {
@@ -262,10 +211,10 @@ impl LayoutCache {
                 }
             }
         }
-        *remote_wanted.borrow_mut() = wanted;
-        *last_hits = core.last_hits;
-        *last_misses = core.last_misses;
-        *last_estimated = core.last_estimated;
+        *self.remote_wanted.borrow_mut() = wanted;
+        self.last_hits = self.core.last_hits;
+        self.last_misses = self.core.last_misses;
+        self.last_estimated = self.core.last_estimated;
         laid
     }
 }
@@ -297,7 +246,7 @@ mod tests {
     }
 
     /// 审计 27·8：宽度 reset 把本地图片解码移入上一代并按需复用——宽度变小时
-    /// 上一代位图清晰度已满足新上限，同一 `Rc` 直接跨代搬移，不再磁盘重读重解码。
+    /// 上一代位图清晰度已满足新上限，同一像素共享直接跨代搬移，不再磁盘重读重解码。
     #[test]
     fn width_reset_keeps_previous_generation_of_local_image_decodes() {
         let doc = import("![](assets/brand/aimio-md.png)\n").unwrap();
@@ -316,18 +265,16 @@ mod tests {
             "local image decodes on first layout"
         );
         assert!(
-            !cache.images.borrow().is_empty(),
+            cache.core.images().borrow().local_len() > 0,
             "current generation has the decode"
         );
 
-        let image_content = |laid: &LaidDoc| -> std::rc::Rc<ImageContent> {
+        let image_content = |laid: &LaidDoc| -> ImageContent {
             laid.blocks[0]
                 .items
                 .iter()
                 .find_map(|item| match item {
-                    crate::md_base::types::Item::Image { content, .. } => {
-                        content.downcast::<ImageContent>()
-                    }
+                    crate::md_base::types::Item::Image { content, .. } => Some(content.clone()),
                     _ => None,
                 })
                 .expect("image item")
@@ -341,22 +288,27 @@ mod tests {
             "width change still resets layout caches"
         );
         assert!(
-            !cache.previous_images.borrow().is_empty(),
+            cache.core.images().borrow().previous_len() > 0,
             "decode survives the reset as the previous generation"
         );
         assert!(
-            !cache.images.borrow().is_empty(),
+            cache.core.images().borrow().local_len() > 0,
             "carried decode fills the current generation"
         );
         let second_content = image_content(&second);
-        assert!(
-            std::rc::Rc::ptr_eq(&first_content, &second_content),
+        let pixel_ptr = |content: &ImageContent| match content {
+            ImageContent::Bitmap(raster) => raster.pixels().as_ptr(),
+            _ => panic!("expected bitmap"),
+        };
+        assert_eq!(
+            pixel_ptr(&first_content),
+            pixel_ptr(&second_content),
             "width change must not re-decode local images (audit 27·8)"
         );
 
         // base_path 变化：两代全部作废（url 解析目标变了，旧解码不可复用）
         cache.set_base_path(None);
-        assert!(cache.images.borrow().is_empty());
-        assert!(cache.previous_images.borrow().is_empty());
+        assert_eq!(cache.core.images().borrow().local_len(), 0);
+        assert_eq!(cache.core.images().borrow().previous_len(), 0);
     }
 }

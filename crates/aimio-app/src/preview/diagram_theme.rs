@@ -1,9 +1,8 @@
 //! 图表主题适配层（Phase-12 M2a）：规格/调色板单一真源在 `aimio-markdown::render::diagram`，
-//! 本模块把核心自有 Color 映射为 cpui 颜色，供基座绘制/测试调用方使用。
+//! 本模块把核心自有 Color 映射为 cpui 颜色，供调色板等价测试/后续图表 UI 适配复用。
+#![allow(dead_code)]
 
 use cpui::Color;
-
-pub(crate) use aimio_markdown::render::diagram::DiagramSpec;
 
 /// 图表（Mermaid）配色（cpui 适配副本，来源 `aimio-markdown::render::diagram::DiagramColors`）。
 #[derive(Debug, Clone, Copy)]

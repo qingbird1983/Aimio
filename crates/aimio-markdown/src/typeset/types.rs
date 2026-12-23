@@ -8,7 +8,6 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use crate::document::{BlockId, DocPos};
-use crate::ports::{DiagramAsset, MathAsset, MediaHandle};
 use crate::scene::{Color, Corners, FontSpec as Font, IconName, Rect};
 
 use super::style::RenderStyle;
@@ -126,9 +125,9 @@ pub enum Item {
         thickness: f32,
         color: Color,
     },
-    /// 公式盒（app `MediaProvider` 布局结果的不透明句柄）。
+    /// 公式盒矢量资产（核心公式引擎布局结果；坐标相对所在块）。
     Math {
-        math: Rc<MathAsset>,
+        vector: Rc<crate::scene::VectorAsset>,
         x: f32,
         baseline_y: f32,
         /// 无障碍/墨迹界（行内为段落行盒，块公式为带上下留白的公式盒）。
@@ -138,17 +137,17 @@ pub enum Item {
         /// 行内公式模型锚点（块级公式为 `None`）。
         anchor: Option<DocPos>,
     },
-    /// Mermaid 图表布局（app `MediaProvider` 布局结果的不透明句柄）。
+    /// Mermaid 图表矢量资产（核心图表引擎布局结果）。
     Mermaid {
-        layout: Rc<DiagramAsset>,
+        vector: Rc<crate::scene::VectorAsset>,
         x: f32,
         y: f32,
         /// 无障碍名（`mermaid: "…"`）。
         label: String,
     },
-    /// 块级图片（已解码内容句柄 + 显示矩形）。
+    /// 块级图片（核心已解码内容 + 显示矩形）。
     Image {
-        content: MediaHandle,
+        content: crate::media::image::ImageContent,
         rect: Rect,
         radius: f32,
         alt: String,
@@ -353,7 +352,7 @@ pub struct Span {
     /// 原子对象宽度（行内公式）：折行/命中按该宽度占位，不 measure 文本。
     pub atom_w: Option<f32>,
     /// 行内公式盒（绘制交由基座 `Item::Math`）。
-    pub math: Option<Rc<MathAsset>>,
+    pub math: Option<Rc<crate::media::math::MathBox>>,
     /// 行内公式无障碍名（`$tex$`）。
     pub math_label: Option<String>,
 }

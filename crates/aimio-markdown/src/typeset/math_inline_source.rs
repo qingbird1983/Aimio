@@ -103,15 +103,15 @@ fn collect_atom(
         }
         FlatNode::Math(tex) => {
             let anchor = anchor_model(leaf, atom);
-            match leaf.media.layout_math(tex, false, size, base_color) {
+            match leaf.media.layout_math(tex, false, size, base_color, engine) {
                 Some(math) => {
-                    let width = math.width;
+                    let width = math.w;
                     out.push(Tok {
                         display: FORMULA_SLOT.to_string(),
                         model: anchor,
                         width,
                         kind: Kind::Formula {
-                            math: std::rc::Rc::new(math),
+                            math,
                             label: format!("${tex}$"),
                         },
                     });

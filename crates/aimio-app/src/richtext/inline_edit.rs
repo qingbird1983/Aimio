@@ -409,7 +409,7 @@ pub(crate) fn render_math_panel(
                     let ox = ((inner_w - math.w) * 0.5).max(0.0);
                     let baseline =
                         pad + (preview_h - pad * 2.0 - math.asc - math.desc) * 0.5 + math.asc;
-                    crate::preview::math::draw_box(p, math, ox, baseline, &fonts_for_paint);
+                    crate::md_base::paint_math_box(p, math, ox, baseline, &fonts_for_paint);
                 });
             ui.row().gap(6).children(|ui| {
                 if ui.button(apply_label).small().clicked() {

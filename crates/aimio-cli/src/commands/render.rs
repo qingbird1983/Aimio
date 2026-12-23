@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use super::{Response, json_f32, map_parse_error, read_input};
 use crate::args::ParsedArgs;
 use crate::error::CliError;
-use crate::metrics::{FixedMetrics, HeadlessMedia, MetricsConfig, PlainLocalizer};
+use crate::metrics::{FixedMetrics, HeadlessCodec, MetricsConfig, PlainLocalizer};
 
 const DEFAULT_WIDTH: f32 = 800.0;
 
@@ -97,7 +97,7 @@ fn with_layout<T>(
     let doc: RichDoc = import(&source).map_err(map_parse_error)?;
     let options = render_options(args)?;
     let metrics = FixedMetrics::new(options.metrics.clone());
-    let media = HeadlessMedia;
+    let codec = HeadlessCodec;
     let localizer = PlainLocalizer;
     let foreground = aimio_markdown::render::colors::colors(options.dark).text;
     let style = RenderStyle::new(
@@ -119,7 +119,7 @@ fn with_layout<T>(
     let env = LayoutEnv {
         style: &style,
         text: &metrics,
-        media: &media,
+        codec: &codec,
         localizer: &localizer,
         width: options.width,
         options: display,

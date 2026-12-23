@@ -1,14 +1,13 @@
-//! 集成测试共享桩（审计 28·11⑤）：`TextEngine`/`MediaProvider`/`Localizer`
-//! 的统一 Mock 与常用 `lay` 构造，替代各测试文件逐份复制。
-//! 语义有差异的变体（带参数/带记录的 MockMedia、扩展 Localizer 等）仍留在各自文件。
+//! 集成测试共享桩（审计 28·11⑤）：`TextEngine`/`RasterCodec`/`Localizer`
+//! 的统一桩与常用 `lay` 构造，替代各测试文件逐份复制。
+//! 语义有差异的变体（记录请求的 Codec、扩展 Localizer 等）仍留在各自文件。
 //! 纯测试代码，不进正式产物；各测试 crate 只用到共享桩的一个子集。
 
 #![allow(dead_code)]
 
 use aimio_markdown::document::RichDoc;
-use aimio_markdown::ports::{
-    DiagramAsset, ImageAsset, ImageRequest, Localizer, MathAsset, MediaProvider, TextEngine,
-};
+use aimio_markdown::media::image::{RasterFormat, RasterImage};
+use aimio_markdown::ports::{Localizer, RasterCodec, TextEngine};
 use aimio_markdown::scene::{Color, FontMetrics, FontSpec, Scene};
 use aimio_markdown::typeset::{
     DisplayOptions, LaidDoc, LayoutCache, LayoutEnv, RenderStyle, UiState,
@@ -56,36 +55,12 @@ impl TextEngine for MockTextWide {
     }
 }
 
-/// 无媒体桩：图片/公式一律不加载，图表回退源码卡片（原 m2 系 / m3_editing_flow 口径）。
-pub struct EmptyMedia;
+/// 无解码桩：PNG/JPEG/WebP 一律解码失败（图片走失败占位；公式/图表仍由核心真实引擎排版）。
+pub struct EmptyCodec;
 
-impl MediaProvider for EmptyMedia {
-    fn load_image(&self, _request: &ImageRequest<'_>) -> Option<ImageAsset> {
-        None
-    }
-
-    fn image_error(&self, _request: &ImageRequest<'_>) -> Option<String> {
-        None
-    }
-
-    fn layout_math(
-        &self,
-        _source: &str,
-        _display: bool,
-        _size: f32,
-        _color: Color,
-    ) -> Option<MathAsset> {
-        None
-    }
-
-    fn layout_mermaid(
-        &self,
-        _source: &str,
-        _width: f32,
-        _background: Color,
-        _dark: bool,
-    ) -> Result<DiagramAsset, String> {
-        Err("no diagram".to_owned())
+impl RasterCodec for EmptyCodec {
+    fn decode(&self, _bytes: &[u8], _format: RasterFormat) -> Result<RasterImage, String> {
+        Err("no codec".to_owned())
     }
 }
 
@@ -108,12 +83,12 @@ fn style() -> RenderStyle {
 pub fn lay(doc: &RichDoc, width: f32, editing: bool, ui: &UiState) -> LaidDoc {
     let style = style();
     let text = MockText;
-    let media = EmptyMedia;
+    let codec = EmptyCodec;
     let localizer = KeyLocalizer;
     let env = LayoutEnv {
         style: &style,
         text: &text,
-        media: &media,
+        codec: &codec,
         localizer: &localizer,
         width,
         options: DisplayOptions {

@@ -3,7 +3,6 @@
 
 use cpui::Color;
 
-pub(crate) use crate::preview::diagram_theme::{DiagramColors, DiagramSpec};
 pub(crate) use crate::preview::typography::{ReadingStyle, Typography};
 pub(crate) use aimio_markdown::document::callout::CalloutKind;
 
@@ -137,7 +136,7 @@ pub(crate) struct DocumentColors {
     pub(crate) table_header: Color,
     pub(crate) highlight_bg: Color,
     pub(crate) syntax: SyntaxColors,
-    pub(crate) diagram: DiagramColors,
+    pub(crate) diagram: crate::preview::diagram_theme::DiagramColors,
 }
 
 impl DocumentColors {

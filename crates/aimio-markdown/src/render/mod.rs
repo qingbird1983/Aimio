@@ -10,7 +10,7 @@ pub mod reading;
 pub mod typography;
 
 pub use colors::{CalloutKind, CalloutTone, DocumentColors, SyntaxColors, callout_tone, colors};
-pub use diagram::{DiagramColors, DiagramSpec, diagram_colors};
+pub use diagram::{DiagramColors, DiagramSpec, DiagramStyle, diagram_colors};
 pub use reading::{
     READING_FONT_SIZE_DEFAULT, READING_FONT_SIZE_MAX, READING_FONT_SIZE_MIN,
     READING_LINE_HEIGHT_DEFAULT, READING_LINE_HEIGHT_MAX, READING_LINE_HEIGHT_MIN,

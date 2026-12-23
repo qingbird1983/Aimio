@@ -3,7 +3,6 @@
 //! 不依赖 cpui：app 的 `PaintBackend` 逐原语映射到 cpui 画布；M2 起由
 //! `LaidDoc + 视口 + UiState` 生成 `Scene`。
 
-use crate::ports::MediaHandle;
 pub use crate::semantic::image::AssetId;
 use crate::semantic::image::MediaRequest;
 
@@ -122,6 +121,15 @@ pub enum FontRole {
     Kbd,
     Math,
     Caption,
+    /// 公式 KaTeX 字体栈角色（Phase-18；适配器映射到随包字体）。
+    MathMain,
+    MathItalic,
+    MathBold,
+    MathBoldItalic,
+    MathDoubleStruck,
+    MathScript,
+    MathFraktur,
+    MathTypewriter,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -422,21 +430,24 @@ pub struct A11yNode {
     pub children: Vec<A11yNode>,
 }
 
+mod asset;
+pub use asset::{SceneAsset, VectorAsset, VectorItem};
+
 /// 唯一面向 UI 的输出场景（核心 `DrawOp` 描述块外观；覆盖层只画自己的叠加物）。
 ///
-/// `assets` 为本场景引用的媒体资产表（`DrawOp` 只携带 `AssetId`，由适配器按需解释）。
-#[derive(Clone, Debug, Default, PartialEq)]
+/// `assets` 为本场景引用的类型化媒体资产表（`DrawOp` 只携带 `AssetId`）。
+#[derive(Clone, Debug, Default)]
 pub struct Scene {
     pub ops: Vec<DrawOp>,
     pub hits: Vec<HitRegion>,
     pub a11y: Vec<A11yNode>,
     pub media_requests: Vec<MediaRequest>,
-    pub assets: Vec<MediaHandle>,
+    pub assets: Vec<SceneAsset>,
 }
 
 impl Scene {
-    /// 场景内资产句柄（`AssetId` 即 `assets` 索引）。
-    pub fn asset(&self, id: AssetId) -> Option<&MediaHandle> {
+    /// 场景内资产（`AssetId` 即 `assets` 索引）。
+    pub fn asset(&self, id: AssetId) -> Option<&SceneAsset> {
         self.assets.get(id.0 as usize)
     }
 }
@@ -444,7 +455,7 @@ impl Scene {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ports::{DiagramAsset, Localizer, MediaHandle};
+    use crate::ports::Localizer;
     use crate::typeset::types::{DisplayKey, Item, LaidBlock, LaidDoc, UiState};
     use crate::typeset::{DisplayOptions, RenderStyle};
     use std::rc::Rc;
@@ -458,16 +469,17 @@ mod tests {
 
     #[test]
     fn diagram_ops_stay_visible_while_any_part_touches_the_viewport() {
-        let layout = Rc::new(DiagramAsset {
-            handle: MediaHandle::new(Rc::new(1u8)),
+        let layout = Rc::new(VectorAsset {
             width: 120.0,
             height: 200.0,
+            baseline: 0.0,
+            ops: Vec::new(),
         });
         let block = LaidBlock {
             id: 7,
             height: 260.0,
             items: vec![Item::Mermaid {
-                layout,
+                vector: layout,
                 x: 10.0,
                 y: 20.0,
                 label: "mermaid: test".to_owned(),
