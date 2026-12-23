@@ -239,7 +239,7 @@ pub fn decode_bytes_scaled_raw(
         || trimmed.starts_with("<!--")
         || trimmed.starts_with("<!DOCTYPE svg")
     {
-        return svg::render(bytes)
+        return svg::render(bytes, limit)
             .map(DecodedImage::Bitmap)
             .map_err(ImageError::from_svg);
     }

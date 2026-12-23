@@ -122,16 +122,7 @@ impl ImageCache {
                 .base_path
                 .and_then(|base| resolve_image(base, url))
                 .and_then(|path| {
-                    let svg = path
-                        .extension()
-                        .and_then(|ext| ext.to_str())
-                        .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"));
-                    let limit = if svg {
-                        None
-                    } else {
-                        Some(ScaleTo::Width(request.max_px))
-                    };
-                    decode::load_file_scaled_raw(&path, limit, codec)
+                    decode::load_file_scaled_raw(&path, Some(ScaleTo::Width(request.max_px)), codec)
                         .ok()
                         .map(|image| Rc::new(image.into_content()))
                 })
@@ -161,16 +152,7 @@ impl ImageCache {
         let path = request
             .base_path
             .and_then(|base| resolve_image(base, url))?;
-        let svg = path
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"));
-        let limit = if svg {
-            None
-        } else {
-            Some(ScaleTo::Width(request.max_px))
-        };
-        decode::load_file_scaled_raw(&path, limit, codec).err()
+        decode::load_file_scaled_raw(&path, Some(ScaleTo::Width(request.max_px)), codec).err()
     }
 
     /// 当前代本地缓存条数（测试/诊断）。

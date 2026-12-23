@@ -10,6 +10,8 @@
   - SVG 改 `resvg 0.49` 后台光栅为 RGBA 位图，走 `SceneAsset::Raster` + 官方 `ui.image`；删除自研
     SVG 子集、`preview/svg_paint.rs`、`SceneAsset::Svg`/`ImageContent::Svg` 与直接 `roxmltree` 依赖；
     原语样本（shields/Awesome/GitRanks/Star History）离线探针渲染通过。
+  - 缩略图/拖拽性能回归已修：SVG 按显示宽度（`ScaleTo`）光栅、进程级内容哈希位图缓存、
+    宫格后台预取线程预热本地 SVG（512px），不在 UI 线程重复解析/光栅大 SVG；待实机确认宫格入场与拖宽流畅。
   - 安全边界：`usvg` `resolve_string` 置空（不读本地/不联网），仅 data URL 内嵌位图；未知字体回退无衬线 UI 字体。
   - 待所有者实机打开 ArcMD README 目测四项；验收后按授权重建安装版。
 - 既有 Q-195 目录栏已验收（提交 `7c6b1d5` → `7d2e2c0`），安装版 `dist\aimio-md-0.1.0-setup.exe` 为 2026-12-23 18:07 构建。

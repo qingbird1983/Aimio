@@ -24,6 +24,10 @@ use super::state::{ThumbStore, parse_document};
 
 /// 后台线程每批回传的文档数（解析结果由 UI 帧首收割写入缓存）。
 const BATCH: usize = 4;
+/// 缩略图 SVG 后台预热目标宽度（像素；覆盖卡片缩略显示与 1.25~1.5× DPI）。
+const THUMB_SVG_WARM_WIDTH: u32 = 512;
+/// 单文档预热 SVG 数量上限（防长文大量图标拖慢预取）。
+const MAX_WARM_SVGS: usize = 16;
 /// mtime 校验节流（审计 16·14）；校验本身在后台线程做（审计 20·5）。
 const STAT_INTERVAL: Duration = Duration::from_secs(1);
 
@@ -275,6 +279,9 @@ fn start_prefetch(store: &mut ThumbStore, tasks: Vec<PathBuf>, waker: cpui::Wake
             if generation.load(Ordering::Relaxed) != token {
                 return;
             }
+            if let Some((doc, base)) = &parsed {
+                warm_thumbnail_svgs(doc.source(), base);
+            }
             batch.push(PrefetchedDoc {
                 path,
                 modified,
@@ -302,6 +309,67 @@ fn flush(tx: &Sender<PrefetchUpdate>, waker: &cpui::Waker, batch: &mut Vec<Prefe
     }
     waker.wake();
     true
+}
+
+/// 缩略图预取在后台线程预热本地 SVG：把位图放进进程级缓存，卡片首次渲染与拖宽时不再在 UI 线程
+/// 解析/光栅化（resvg 对带滤镜的大图可达百毫秒级；见 ADR-0021 / 调研 31 更新）。
+fn warm_thumbnail_svgs(source: &str, base: &Path) {
+    let mut seen = HashSet::new();
+    for path in scan_local_svg_paths(source, base) {
+        if seen.len() >= MAX_WARM_SVGS {
+            break;
+        }
+        if !seen.insert(path.clone()) {
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        let _ = aimio_markdown::media::image::svg::warm(&bytes, THUMB_SVG_WARM_WIDTH);
+    }
+}
+
+/// 从 Markdown/HTML 源文本中粗扫本地 `.svg` 路径（仅用于预热缓存；误判只会多做一次存在性检查）。
+fn scan_local_svg_paths(source: &str, base: &Path) -> Vec<PathBuf> {
+    let lower = source.to_ascii_lowercase();
+    let mut paths = Vec::new();
+    let mut at = 0;
+    while let Some(rel) = lower[at..].find(".svg") {
+        let end = at + rel + 4;
+        at = end;
+        let after_ok = source[end..].chars().next().is_none_or(|c| {
+            matches!(
+                c,
+                ')' | '"' | '\'' | '>' | '?' | '#' | ' ' | '\t' | '\r' | '\n'
+            )
+        });
+        if !after_ok {
+            continue;
+        }
+        let before = &source[..end];
+        let Some(start) = before.rfind(['(', '"', '\'', '<', '=', ':', ' ', '\t', '\r', '\n'])
+        else {
+            continue;
+        };
+        let raw = before[start + 1..].trim_matches(['(', '"', '\'', '<', ' ']);
+        if raw.is_empty()
+            || raw.starts_with("http:")
+            || raw.starts_with("https:")
+            || raw.starts_with("//")
+            || raw.starts_with("data:")
+        {
+            continue;
+        }
+        let candidate = Path::new(raw);
+        if candidate.is_absolute() {
+            continue;
+        }
+        let path = base.join(candidate);
+        if path.is_file() {
+            paths.push(path);
+        }
+    }
+    paths
 }
 
 #[cfg(test)]

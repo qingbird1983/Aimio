@@ -28,7 +28,7 @@
 
 **进行中**
 
-- Q-196 图片渲染四项问题修复：图片改扁平无阴影/无底色，SVG 改用 resvg 完整解码光栅化交 `ui.image`；已实现待所有者实机验收，详见 [调研 31](../research/31-svg-rendering-gap.md) / [ADR-0021](../adr/ADR-0021-resvg-svg-rendering.md)。
+- Q-196 图片渲染四项问题修复：图片改扁平无阴影/无底色，SVG 改用 resvg 完整解码光栅化交 `ui.image`（含缩略图按显示宽度缓存/后台预热性能修复）；已实现待所有者实机验收，详见 [调研 31](../research/31-svg-rendering-gap.md) / [ADR-0021](../adr/ADR-0021-resvg-svg-rendering.md)。
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿/阶段报告与 git 历史）
 
