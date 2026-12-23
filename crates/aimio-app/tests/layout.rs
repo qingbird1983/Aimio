@@ -1834,7 +1834,13 @@ fn gallery_breadcrumb_back_plays_exit_transition() {
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .expect("workspace root name");
-    let crumb = harness.get(Role::Label, &root_name).rect();
+    let crumb = harness
+        .all(Role::Label)
+        .into_iter()
+        .filter(|element| element.name() == Some(root_name.as_str()) && element.rect().y < 48.)
+        .min_by(|a, b| a.rect().x.total_cmp(&b.rect().x))
+        .expect("gallery breadcrumb workspace label")
+        .rect();
     let center = (crumb.x + crumb.w / 2., crumb.y + crumb.h / 2.);
     harness.press_at(center);
     harness.frame();
@@ -1915,7 +1921,13 @@ fn home_page_shows_recent_and_opens_document_back_in_library() {
         harness.find(Role::Button, "a.md").is_none(),
         "recent entry should disappear after leaving home"
     );
-    harness.get(Role::Label, "a.md");
+    assert!(
+        harness
+            .all(Role::Label)
+            .iter()
+            .any(|element| element.name() == Some("a.md") && element.rect().x > 290.),
+        "opening the recent entry shows the document in the main pane"
+    );
 
     let _ = fs::remove_dir_all(&root);
 }
@@ -2169,7 +2181,13 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
     harness.settle();
     harness.click(Role::TreeItem, &root_name);
     harness.settle();
-    harness.get(Role::Label, &root_name);
+    assert!(
+        harness
+            .all(Role::Label)
+            .iter()
+            .any(|element| element.name() == Some(root_name.as_str()) && element.rect().x > 290.),
+        "selecting a library item shows its gallery in the main pane"
+    );
     assert!(
         harness.find(Role::Button, &root_name).is_none(),
         "selecting a library item leaves the roots view"

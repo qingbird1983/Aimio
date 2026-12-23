@@ -20,7 +20,7 @@
 mod presence;
 mod spring;
 
-pub(crate) use presence::{Presence, presence};
+pub(crate) use presence::presence;
 pub(crate) use spring::{Spring, spring_curve};
 
 use std::hash::Hash;

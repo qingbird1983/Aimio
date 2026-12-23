@@ -5,6 +5,17 @@ mod common;
 use cpui::Key;
 use cpui_test::{Harness, Role};
 
+/// 点顶栏面包屑段（侧栏树行同名 Label 在 y>48，面包屑在 y<48）。
+fn click_breadcrumb<A: cpui::App>(harness: &mut Harness<A>, name: &str) {
+    let rect = harness
+        .all(Role::Label)
+        .into_iter()
+        .filter(|element| element.name() == Some(name) && element.rect().y < 48.)
+        .min_by(|a, b| a.rect().x.total_cmp(&b.rect().x))
+        .unwrap_or_else(|| panic!("no breadcrumb label {name}"))
+        .rect();
+    harness.click_at((rect.x + rect.w / 2., rect.y + rect.h / 2.));
+}
 fn gallery_fixture(tag: &str) -> common::Fixture {
     let fixture = common::Fixture::new(tag);
     fixture.write("a.md", "# A\n\nbody\n");
@@ -63,10 +74,10 @@ fn list_view_clicks_enter_folders_return_via_breadcrumb_and_open_documents() {
     harness.settle();
     harness.get(Role::ListItem, "inner");
     // 面包屑逐级返回：nested → sub → 根。
-    harness.click(Role::Label, "sub");
+    click_breadcrumb(&mut harness, "sub");
     harness.settle();
     harness.get(Role::ListItem, "one");
-    harness.click(Role::Label, &root_name);
+    click_breadcrumb(&mut harness, &root_name);
     harness.settle();
     harness.get(Role::ListItem, "a");
 
@@ -193,7 +204,7 @@ fn this_folder_only_override_is_scoped_and_follow_global_clears_it() {
         .unwrap()
         .to_string_lossy()
         .into_owned();
-    harness.click(Role::Label, &root_name);
+    click_breadcrumb(&mut harness, &root_name);
     harness.settle();
     assert_eq!(
         row_names(&harness),
@@ -304,7 +315,7 @@ fn scrolling_down_and_returning_via_breadcrumb_reopens_parent_from_top() {
     assert!(scrolled > 100., "fixture must scroll, got {scrolled}");
 
     // 面包屑点根段返回（栈深 >1 时根段才可点）：从顶部打开，不带上一个目录的滚动位置。
-    harness.click(Role::Label, &root_name);
+    click_breadcrumb(&mut harness, &root_name);
     harness.settle();
     assert_eq!(
         harness.app.gallery_scroll(),

@@ -25,6 +25,9 @@
     `ui.ime_on` / `p.ime()`；自管时钟改 `ui.animate_with` / `spring_with` / `reveal`；图标走 `Painter::icon` / `ui.icon`；
     浮层走官方 `ui.overlay` / `overlay_for`；阴影走 `.shadow_*`；提示走 `ui.tooltip`；颜色/字号走 theme token；
     官方 API 能**无视觉与交互变化**替代的才替换。逐项改动、逐项跑测试与截图对照，不做成批替换。
+  - 清单：[Q-197](plans/q-197-cpui-syntax-compliance.md)（基础原子层 A1~A24 / 复杂自研组件 B1~B12 / 待确认 C）。
+  - **B1 侧栏文件树样板已完成（待所有者目测）**：`paint.rs::render_row` 用官方原子件组合行内容（`row`+`icon`+
+    `text().truncate()`+`icon_button`）+ 局部 canvas 旋转箭头/1px 竖线；透明命中 canvas 补 `focusable/keys/aria_role(TreeItem)/aria_label` 与 `key_pressed_on(Enter/Space)`；折叠改 `ui.animate_with`（删树内 `Presence`）；视觉保持（截图 `tmp/shots/q197-tree-{light,dark}.png`）；全量测试与 check-size/check-secrets 通过。
 
 ## 证据 / 门禁
 
@@ -36,9 +39,10 @@
 
 ## 下一步
 
-- 待办：按 `docs/design/research/32-cpui-official-syntax-audit.md` 重新梳理**官方语法合规清单**（只改写法、
-  不改外观/交互）：自定义 canvas 的无障碍/键盘/IME 补齐、`key_pressed_on`/`ime_on`、自管动效改官方动画 API、
-  浮层/阴影/提示/图标调用规范化；先与所有者确认保留范围与首批项，再逐项实施并截图对照。
+- 下一步：等所有者目测侧栏文件树样板（B1）；确认后按 [Q-197](plans/q-197-cpui-syntax-compliance.md) 清单
+  先基础原子层 A1→A4→A6→A12→A13，再 B2~B12 逐项推进；每项单独提交 + 全量测试 + 截图对照。
+  待所有者确认项（C）：文件对话框（rfd vs 官方 `FileDialog`）、转场（快照+`ui.image` vs 淡入淡出）、
+  面包屑（保留自研+官方语法 vs 官方 `ui.breadcrumb`）。
 - 后续按 roadmap §3 backlog 排期。
 - 遗留边界（ADR-0021）：SVG 按显示宽度/2× 光栅（lightbox 3× 可能略糊）、`@media` 按亮色、CSS `@font-face`
   不加载（未知字体回退无衬线 UI 字体）。

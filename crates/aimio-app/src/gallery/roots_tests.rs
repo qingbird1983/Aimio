@@ -105,8 +105,15 @@ fn list_roots_view_navigates_and_breadcrumb_returns_to_roots() {
         harness.app.gallery_stack.last().cloned(),
         Some(root.clone())
     );
-    // 面包屑「资料库」段回根视图。
-    harness.click(Role::Label, "资料库");
+    // 面包屑「资料库」段回根视图（侧栏树行同名 Label 在 y>48，顶栏面包屑取 y<48）。
+    let crumb = harness
+        .all(Role::Label)
+        .into_iter()
+        .filter(|element| element.name() == Some("资料库") && element.rect().y < 48.)
+        .min_by(|a, b| a.rect().x.total_cmp(&b.rect().x))
+        .expect("breadcrumb library segment")
+        .rect();
+    harness.click_at((crumb.x + crumb.w / 2., crumb.y + crumb.h / 2.));
     harness.settle();
     assert!(
         harness.app.library_roots,
