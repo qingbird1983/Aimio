@@ -42,7 +42,7 @@
 - 下一步：**首要 = 基础层语法对齐**（容器/布局/主题/状态/动效/键盘无障碍/界面画法）；组件官方替换非首要，只查运行期隐患漏洞。口径已更新到 [Q-197](plans/q-197-cpui-syntax-compliance.md) 顶部。
   已完成：A1 按钮/图标（More/侧栏开关因官方图标缺陷保留自绘按 §5，悬停用官方容器）、A2 分段、A4 悬停/按下大部分（仅面包屑文本变色保留 `hover_shown`）；A3 菜单组件改造试做后已回滚（组件换官方非首要）。
   下一步：基础层主题语法（裸 `Color::hex`/`text_size`/`rounded`/阴影收敛）→ 容器/布局写法审计（`Style::` 直接构造、手写布局）→ 状态/动效（`Presence`/自管时钟→`animate_with`/`spring_with`）→ 组件运行隐患排查；每项单独提交 + 全量测试 + 截图/像素核查。
-  已修 bug（2026-12-24）：卡片「⋯」点击中心无反应（内层画布缺 `pointer_events_none`）；锁按钮两态图标大小不一（改自绘锁体/锁梁，两态同尺寸）；锁按钮解锁态锁梁在右上 315° 提前收尾、缺口更大更明显。
+  已修 bug（2026-12-24）：卡片「⋯」点击中心无反应（内层画布缺 `pointer_events_none`）；锁按钮两态图标大小不一（改自绘锁体/锁梁，两态同尺寸）；锁按钮解锁态锁梁在右上 315° 提前收尾、缺口更大更明显（所有者验收通过，缺口大小定稿不能再大）；验收后已重建安装版 `dist\aimio-md-0.1.0-setup.exe`（8,053,486 B，0.1.0 未升）。
   主题 token 首批已完成（裸字号→theme 派生、rounded(8)→theme.radius、rounded(6)→RADIUS_ROW）；自管 `Presence` 已删，三处折叠改用官方 `animate_with`。
   下一步：容器/布局写法审计（`Style::` 直接构造/overlay 写法、手写布局）→ 剩余动效（卡片弹簧/转场/quick_open 手算时钟评估）→ 运行期隐患排查。
   已补：主页行/窗口控制按钮画布 focusable+keys+aria+键盘激活；菜单 Esc 改 `take_key`；quick_open 分组画布被动化+主题字号；quick_open 淡入改官方 `animate_with`（删手算时钟字段）；容器/布局审计完成（`Style::` 仅官方 overlay API 与文档基座）；目录滚动跟随进度改官方 `animate_with`（0→1 归一化，避免像素跨度放大时长；删 `FOLLOW_DURATION`/`follow_offset`）。
