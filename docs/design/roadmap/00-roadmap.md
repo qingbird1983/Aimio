@@ -147,7 +147,7 @@
 | 权限 | **两仓库类分组的权限与 Git 管理** | 未开始；Phase-8 仅预留权限扩展位，不预埋 Git 能力 |
 | 治理 | i18n 宏级 CI 消费检查（未消费 key 自动发现） | 未实现；先于远端 CI 评估静态检查方案 |
 | 测试 | `thumbnail_image_area_still_clicks_open_the_document` / `list_page_snapshots_stay_list_for_workspace_and_roots` 并行偶发失败 | 待查：`cargo test --workspace --locked` 并行偶发失败、单跑/复跑通过（前者 2026-12-18 记录；后者 2026-12-23 Phase-18 selfcheck 首跑记录，diff=6000px）；查并行共享状态/竞态 |
-| 代码卫生 | 全仓重复代码 / 长函数与死状态清理（静态扫描） | Q-185 已收死状态纯删与重复提取两批（-476 / -238）；**剩余：** `scene/build.rs build`（~500 行）、`typeset/blocks_table.rs layout_table`（~460 行）与其余 200+ 行函数按「一个函数一提」分批（[调研 28](../research/28-ponytail-audit-2026-12-22.md) §13 勘误后实数）；宫格快照滚动偏移（§5 登记部分）同批 |
+| 代码卫生 | 全仓重复代码 / 长函数与死状态清理（静态扫描） | Q-185 已收死状态纯删与重复提取两批（-476 / -238）；**剩余：** 非测试 200+ 行函数 28 个，优先 450+ 三个（`scene/build.rs build` 505、`media/math/tex/table.rs lookup` 488、`media/diagram/flow/graph.rs build` 448）与 4 个贴 600 门禁顶文件（`gallery/transition.rs`/`editor/model.rs` 599、`scene/build.rs` 596、`boot.rs` 593）按「一个函数一提」分批（[调研 33](../research/33-ponytail-audit-2026-12-24.md) 发现 8；`layout_table` 已缩 265，原 ~460 记录作废）；宫格快照滚动偏移已随 Q-197 修复销项 |
 | 清理 | Phase-1 §10 卸载式清理核验（安装/卸载残留） | 未验证：安装版已落地（Q-155），待安排实机卸载/重装核验 |
 | UI | **cpui 官方语法对齐（报告 32 / Q-197）** | 口径已纠正（2026-12-23）：基础原子层严格官方语法；复杂组件保持自研但按 `widgets.md` 自定义组件写法重写，视觉尽量不变；清单见 [Q-197](../plans/q-197-cpui-syntax-compliance.md)；先做侧栏文件树样板（B1）待所有者目测 |
 
