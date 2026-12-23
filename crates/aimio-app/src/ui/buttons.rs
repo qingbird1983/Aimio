@@ -102,6 +102,81 @@ pub(crate) fn toolbar_button(
     }
 }
 
+/// 锁切换按钮（32×32）：自绘锁体 + 锁梁，锁住/解锁两态同尺寸同基线
+/// （官方 `Lock`/`Unlock` 两态图标大小不一致）；悬停/焦点走官方容器与圆角。
+pub(crate) fn lock_button(ui: &mut Ui<'_>, locked: bool, tooltip: impl Display) -> ButtonResponse {
+    let tooltip = tooltip.to_string();
+    let theme = ui.theme();
+    let icon_size = theme.font_size + 2.0;
+    let response = ui
+        .row()
+        .w(TOOLBAR_BOX)
+        .h(TOOLBAR_BOX)
+        .rounded(theme.radius)
+        .hover(|style| style.bg(theme.muted))
+        .active(|style| style.bg(theme.muted.mix(theme.foreground, 0.06)))
+        .children_with_response(|ui| {
+            ui.canvas(TOOLBAR_BOX, TOOLBAR_BOX)
+                .focusable()
+                .keys(ACTIVATE)
+                .rounded(theme.radius)
+                .aria_role(Role::Button)
+                .aria_label(tooltip.as_str())
+                .paint(move |p| paint_lock(p, locked, theme.foreground, icon_size))
+        })
+        .0;
+    ui.tooltip(&response, tooltip.as_str());
+    finish(response, ui, true)
+}
+
+/// 自绘锁图标（24 网格）：锁体圆角矩形 + 锁梁半圆；解锁只去掉右侧竖腿，
+/// 两态外接墨迹宽高完全一致。
+fn paint_lock(p: &mut Painter<'_>, locked: bool, color: Color, icon_size: f32) {
+    let (w, h) = p.size();
+    let (cx, cy) = (w / 2.0, h / 2.0);
+    let u = icon_size / 24.0;
+    let at = |x: f32, y: f32| (cx + (x - 12.0) * u, cy + (y - 12.0) * u);
+    let stroke = 2.0 * u;
+    let style = cpui::StrokeStyle::new(stroke)
+        .cap(cpui::LineCap::Round)
+        .join(cpui::LineJoin::Round);
+    // 锁体：x 5..19、y 11..20、圆角 2。
+    let (l, t, r, b) = (5.0, 11.0, 19.0, 20.0);
+    let radius = 2.0;
+    let (pl, pt) = at(l, t);
+    let (pr, pb) = at(r, b);
+    let rr = radius * u;
+    let mut body = cpui::Path::new();
+    body.move_to(pl + rr, pt)
+        .line_to(pr - rr, pt)
+        .quad_to(pr, pt, pr, pt + rr)
+        .line_to(pr, pb - rr)
+        .quad_to(pr, pb, pr - rr, pb)
+        .line_to(pl + rr, pb)
+        .quad_to(pl, pb, pl, pb - rr)
+        .line_to(pl, pt + rr)
+        .quad_to(pl, pt, pl + rr, pt)
+        .close();
+    p.stroke_path(&body, style, color);
+    // 锁梁：左腿 (8,11)→(8,8)，上半圆到 (16,8)；锁住再接右腿到 (16,11)。
+    let (sx, sy) = at(8.0, 11.0);
+    let (tx, ty) = at(8.0, 8.0);
+    let (arc_cx, arc_cy) = at(12.0, 8.0);
+    let (ex, ey) = at(16.0, 8.0);
+    let mut shackle = cpui::Path::new();
+    shackle
+        .move_to(sx, sy)
+        .line_to(tx, ty)
+        .arc((arc_cx, arc_cy), 4.0 * u, std::f32::consts::PI, std::f32::consts::TAU);
+    if locked {
+        let (rx, ry) = at(16.0, 11.0);
+        shackle.line_to(rx, ry);
+    } else {
+        shackle.line_to(ex, ey);
+    }
+    p.stroke_path(&shackle, style, color);
+}
+
 /// 侧栏开关按钮（32×32）：圆角框 + 竖线 + 方向三角，两态共用圆心（官方两态图标中心不齐）。
 pub(crate) fn sidebar_toggle_button(
     ui: &mut Ui<'_>,
@@ -370,5 +445,43 @@ mod tests {
         let (open, closed) = (center(open), center(closed));
         assert!((open.0 - closed.0).abs() <= 1.5, "x center {open:?} vs {closed:?}");
         assert!((open.1 - closed.1).abs() <= 1.5, "y center {open:?} vs {closed:?}");
+    }
+
+    /// 锁住/解锁两态自绘图标外接墨迹宽高一致（官方 Lock/Unlock 两态大小不一才自绘）。
+    #[test]
+    fn lock_states_share_the_same_icon_size() {
+        struct Lock(bool);
+        impl App for Lock {
+            fn ui(&mut self, ui: &mut Ui<'_>) {
+                lock_button(ui, self.0, "Lock");
+            }
+        }
+        let ink_size = |locked: bool| -> (f32, f32) {
+            let mut harness = Harness::with(Setup::new().size(60, 60), Lock(locked));
+            harness.settle();
+            let snapshot = harness.snapshot();
+            let bg = snapshot.pixels[0] & 0x00ff_ffff;
+            let (mut min_x, mut max_x, mut min_y, mut max_y) =
+                (f32::MAX, 0.0f32, f32::MAX, 0.0f32);
+            let (w, h) = (snapshot.width as usize, snapshot.height as usize);
+            for y in 0..h {
+                for x in 0..w {
+                    if snapshot.pixels[y * w + x] & 0x00ff_ffff != bg {
+                        let (x, y) = (x as f32, y as f32);
+                        min_x = min_x.min(x);
+                        max_x = max_x.max(x);
+                        min_y = min_y.min(y);
+                        max_y = max_y.max(y);
+                    }
+                }
+            }
+            assert!(max_x > min_x && max_y > min_y, "lock paints ink");
+            (max_x - min_x, max_y - min_y)
+        };
+        let (locked, unlocked) = (ink_size(true), ink_size(false));
+        assert!(
+            (locked.0 - unlocked.0).abs() <= 1.5 && (locked.1 - unlocked.1).abs() <= 1.5,
+            "lock/unlock icon sizes differ: locked={locked:?} unlocked={unlocked:?}"
+        );
     }
 }

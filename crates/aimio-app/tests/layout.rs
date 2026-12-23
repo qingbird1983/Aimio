@@ -148,6 +148,29 @@ fn card_menu_stays_open_when_pointer_leaves_the_card() {
     let _ = fs::remove_dir_all(&root);
 }
 
+/// 卡片「⋯」按钮点击中心必须能打开菜单（内层图标画布不能吃掉命中）。
+#[test]
+fn card_more_button_opens_menu_from_its_center() {
+    let root = workspace("card-more-center");
+    let mut harness = Harness::with(
+        Setup::new().size(1440, 900),
+        aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+    );
+    harness.settle();
+
+    harness.hover(Role::Button, "a");
+    for _ in 0..40 {
+        harness.frame();
+    }
+    let card = harness.get(Role::Button, "a").rect();
+    // 文档卡「⋯」在右上：圆心 = 卡右缘 - 16、卡顶 + (6 - 4) + 10。
+    harness.click_at((card.x + card.w - 16., card.y + 12.));
+    harness.settle();
+    harness.get(Role::MenuItem, "复制路径");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
 #[test]
 fn add_service_picker_lists_presets_and_opens_editor() {
     let root = workspace("settings");

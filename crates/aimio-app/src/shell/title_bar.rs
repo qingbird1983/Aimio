@@ -465,17 +465,12 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>, max_width: f32) {
 fn lock_button(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let locked_reading = app.layout == Layout::Preview && app.page_locked;
     let editing = app.layout == Layout::Preview && !app.page_locked;
-    let icon = if locked_reading {
-        IconName::Lock
-    } else {
-        IconName::Unlock
-    };
     let label = if editing {
         t!("richtext-lock-editing")
     } else {
         t!("richtext-lock-locked")
     };
-    if crate::ui::components::toolbar_button(ui, icon, label, true).clicked() {
+    if crate::ui::buttons::lock_button(ui, locked_reading, label).clicked() {
         app.toggle_lock();
     }
 }

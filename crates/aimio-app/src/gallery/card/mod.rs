@@ -246,8 +246,9 @@ pub(super) fn card_view(
                     reveal,
                     |ui| {
                         // 官方 More 在 11px 图标下点半径不足 1px;按图标尺寸自绘三个实心点。
+                        // 内层画布必须被动，否则点击中心被它吃掉，只有容器边缘能触发按钮。
                         let ink = theme.foreground;
-                        ui.canvas(icon, icon).paint(move |p| {
+                        ui.canvas(icon, icon).pointer_events_none().paint(move |p| {
                             let (w, h) = p.size();
                             let (cx, cy) = (w / 2., h / 2.);
                             let gap = (icon * 0.30).max(2.2);

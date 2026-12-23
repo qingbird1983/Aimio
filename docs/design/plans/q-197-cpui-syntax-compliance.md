@@ -92,3 +92,7 @@
   - 侧栏展开/收起按钮：官方 `Sidebar`/`SidebarCollapsed` 两态图标中心不齐，恢复自绘共用圆心；新增像素回归测试 `ui::buttons::sidebar_toggle_states_share_the_same_center`。
 - 验收：`cargo test --workspace --locked` 全通过；截图 `tmp/shots/q197-a4-doc-{light,dark}.png` 目测正常。
 - 后续微调（同日）：侧栏开关自绘外框上下压扁成矩形（宽 18 / 高 14，24 网格；竖线与三角同步收高），像素测试新增「宽 > 高」断言；自绘图标按钮的悬停/焦点高亮圆角由正圆改官方按钮同款 `theme.radius`（圆角矩形）；侧栏开关悬停色沿用原前景 0.06/0.10 叠加（侧栏底色即 `theme.muted`，官方 ghost `bg(muted)` 会不可见）。
+- Bug 修复（同日，`gallery/card/mod.rs`、`ui/buttons.rs`、`shell/title_bar.rs`）：
+  - 宫格卡片「⋯」点击中心无反应：内层自绘三点画布未设 `pointer_events_none`，点击中心被画布吃掉、只有容器边缘命中；已加 `pointer_events_none`，新增回归测试 `layout::card_more_button_opens_menu_from_its_center`（反向验证去掉该属性会失败）。
+  - 锁按钮两态图标大小不一：官方 `Lock`/`Unlock` 外接尺寸不一致；新增 `ui::buttons::lock_button` 按官方 §5 自绘锁体+锁梁（解锁只去掉右腿），两态墨迹宽高一致；新增像素测试 `ui::buttons::lock_states_share_the_same_icon_size`。
+- 运行期隐患快扫：app 非测试代码的 `unwrap/expect` 主要在测试模块；`unsafe` 仅 Win32 FFI（单实例/剪贴板/快照）；`command_choices::convert_spec` 的 `unreachable!` 为穷举分支，无新增运行期漏洞。
