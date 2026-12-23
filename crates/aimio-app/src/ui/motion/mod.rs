@@ -11,8 +11,8 @@
 //!
 //! 规范:凡「展开 / 收起」都走 [`fold`]（`ui.animate_with` 官方过渡进度，自动补帧/中途反向/
 //! `theme.motion=0` 到终态）；悬停抬升等小反馈走 [`hover`]；宫格卡片的姿态动效走
-//! [`Spring`](物理积分,§gallery-cards)；不要把像素值直接喂给 `ui.animate`——它的时长按数值
-//! 跨度缩放(0→240 会慢 240 倍)。
+//! [`Spring`](物理积分,§gallery-cards)；不要把像素值直接喂给 `ui.animate` / `ui.animate_with`——
+//! 它们的时长按数值跨度缩放(0→240 会慢 240 倍)，像素动画先归一化 0→1 再映射。
 //!
 //! 驱动分工:时长类走 cpui `animate_with`(`theme.motion == 0` 即到终态);物理类 [`Spring`]、
 //! 转场时钟(`ui.elapsed`)按配置 `reduce_motion` 显式跳到目标(由场景传入;`ui/` 不读 `App`)。

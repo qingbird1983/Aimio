@@ -38,7 +38,7 @@
 |---|---|---|---|---|
 | B1 侧栏文件树（A7/A19） | `workspace/sidebar/{tree,paint}.rs` | 行高 30/高亮盒/缩进竖线/分组头/行尾 +/hover 换旋转箭头/单击展开折叠/行高折叠动画/右键菜单/空态 | 行内容改官方原子件组合（`row`+`icon`+`text().truncate()`+`icon_button`）；局部 canvas 只画旋转箭头；折叠进度改 `ui.animate_with`；行响应用透明命中 canvas 补 `.focusable().keys(&[Enter,Space]).aria_role(TreeItem).aria_label` + `ui.key_pressed_on`；删整行 canvas 手绘与树内 `Presence` | **样板已完成（待所有者目测）** |
 | B2 宫格卡片（A16） | `gallery/card/*`、`gallery/motion.rs` | 纸张/文件夹造型自绘、悬停上浮/纸张弹跳/按压回弹、按钮位置 | 保留造型 canvas；命中/悬停/按钮用官方容器/`button`；弹簧改 `ui.spring_with`/`snap_spring`；颜色走 theme/集中常量 | P1 |
-| B3 目录面板（A14） | `workspace/outline.rs` | 页边停靠/悬浮布局、条目视觉、滚动跟随 | 宽度/透明度改 `ui.animate_with`/`ui.reveal`；条目用官方原子件组合；滚动跟随 `animate_with` + `ui.set_scroll_offset`；删 `OutlineFollow`/`Presence` 自管时钟；阴影按官方 `.shadow_lg()`（残影则保留自绘并记录） | P1 |
+| B3 目录面板（A14） | `workspace/outline.rs` | 页边停靠/悬浮布局、条目视觉、滚动跟随 | 宽度/透明度改 `ui.animate_with`/`ui.reveal`；条目用官方原子件组合；滚动跟随进度改官方 `animate_with`（0→1 归一化，避免像素跨度放大时长）+ `ui.set_scroll_offset`；`OutlineFollow` 只留目标与打断检测；阴影按官方 `.shadow_lg()`（残影则保留自绘并记录） | **进行中**：宽度/透明度、滚动跟随已改；条目原子件/阴影待做 |
 | B4 快速打开（A9/A17/A25） | `shell/quick_open.rs` | 640 宽/顶部 10% 卡片、行两行文本+命中高亮、空态/截断提示 | 遮罩/卡片用官方 `overlay`/`animate`；输入 `text_input`；列表 `ui.list`+`scroll_to_row`；行用官方原子件组合 + `rich_text` 高亮；删手算滚动/淡入时钟/手绘行 | P1 |
 | B5 图片 lightbox（A20） | `preview/lightbox.rs` | 全窗遮罩/居中图片/底部缩放条/拖动平移 | 遮罩用官方 `overlay` + `theme.scrim`；按钮官方 `button`（或局部自绘按 §3/§5）；`ui.pinch_on`/`ui.grab`；覆盖层前景色集中常量，不散落裸 hex | P1 |
 | B6 编辑页浮层（A18/A9） | `richtext/{selection_toolbar,slash_menu,inline_edit,popup_list,blocks}.rs` | 选区工具栏/斜杠菜单/行内公式/链接/代码语言条的位置与视觉 | 遮罩用官方 overlay 响应；按钮用官方 `button`（保持编辑器焦点用 `.tab_stop(false)`/回焦或 canvas §5 补齐）；列表行用官方原子件组合；阴影 `.shadow_*`；键盘 `take_key`/`key_pressed_on` | P1 |
@@ -105,4 +105,5 @@
   - `ui/menu_system.rs` Esc 改 `ui.take_key(Key::Escape)`；`shell/quick_open.rs` 分组标题画布补 `pointer_events_none` 且字号改 `theme.font_size_sm`；
   - `shell/quick_open.rs` 入场淡入改官方 `ui.animate_with("quick-open-fade", ...)`（key 常驻：关闭时目标 0、打开时从 0 过渡，自动补帧；删 `quick_open_just_opened`/`quick_open_opened_at` 字段与手算 `ui.elapsed` 时钟）；
   - 容器/布局审计：`Style::` 直接构造仅见于官方 `ui.overlay(...).style(...)` API 与文档基座绘制；未发现绕过官方容器/布局语法的自造容器；
+  - `workspace/outline.rs` 目录滚动跟随改官方 `ui.animate_with` 驱动进度（0→1 归一化后映射 offset；`from + (target-from)*t`，不把像素值直接喂给 `animate_with`——官方时长按数值跨度缩放）；打断/完成时用 `Motion::new(0.0)` 对齐进度；删 `scroll_motion::{FOLLOW_DURATION,follow_offset}`，`OutlineFollow` 只留 `from/target/last_written`；缓动用参数三次贝塞尔 `(1/3,1,2/3,1)` 精确等价 easeOutCubic；
   - 测试适配：`tests/layout.rs` 统计顶栏应用按钮时排除窗口控制按钮（Role::Button 新增）。

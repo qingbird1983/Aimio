@@ -4,11 +4,9 @@
 //! 点击条目只记目标项(`App::outline_target`),预览渲染下一帧滚动到对应顶层块。
 //! 条目字号/行高随阅读偏好(q-195);当前项跟随正文滚动并平滑入视口。
 
-use std::time::Duration;
-
 use aimio_config::{OutlineSide, READING_FONT_SIZE_DEFAULT, READING_LINE_HEIGHT_DEFAULT};
 use aimio_i18n::t;
-use cpui::{IconName, Painter, Rect, Ui};
+use cpui::{IconName, Motion, Painter, Rect, Ui};
 
 use crate::app::App;
 use crate::ui::components::toolbar_button;
@@ -45,12 +43,22 @@ const POPOVER_RADIUS: f32 = 10.;
 /// 自绘阴影画布相对面板四周的外扩(含最大 grow 3 + 下移 2 的余量)。
 const SHADOW_PAD: f32 = 8.;
 
-/// 目录面板跟随当前项的平滑滚动状态(cpui 帧时钟驱动,离线 harness 可快进)。
+/// 目录跟随动画 key（官方 `ui.animate_with` 状态存框架内，本结构只记业务目标与打断检测）。
+const FOLLOW_KEY: &str = "outline-follow";
+/// 跟随时长（秒；比正文跳转短，跟手为主）。
+const FOLLOW_SECONDS: f32 = 0.20;
+
+/// 目录跟随的缓动：与正文跳转同一条 easeOutCubic（参数三次贝塞尔精确等价）。
+fn follow_motion() -> Motion {
+    Motion::new(FOLLOW_SECONDS).cubic_bezier(1.0 / 3.0, 1.0, 2.0 / 3.0, 1.0)
+}
+
+/// 目录面板跟随当前项的平滑滚动状态（进度 0→1 由官方 `animate_with` 持有，
+/// 不直接把像素值喂给它——那会按数值跨度放大时长）。
 pub(crate) struct OutlineFollow {
     from: f32,
     target: f32,
-    started: Duration,
-    /// 上一帧写入的 offset;用于区分「动画自己移动」和「用户滚动」。
+    /// 上一帧写入的 offset；用于区分「动画自己移动」和「用户滚动」。
     last_written: Option<f32>,
 }
 
@@ -337,7 +345,6 @@ fn advance_follow(
                     app.outline_follow = Some(OutlineFollow {
                         from: metrics.offset,
                         target,
-                        started: ui.elapsed(),
                         last_written: None,
                     });
                 }
@@ -349,23 +356,27 @@ fn advance_follow(
     };
     if reduce {
         ui.set_scroll_offset(scroll, state.target);
+        // 官方进度对齐到终态，下一段跟随不会从旧值起跳。
+        ui.animate_with(FOLLOW_KEY, 1.0, Motion::new(0.0));
         app.outline_follow = None;
         return;
     }
     if scroll_motion::interrupted(metrics.offset, state.last_written) {
-        // 用户滚轮/拖动滚动条:立即让位。
+        // 用户滚轮/拖动滚动条:立即让位，官方进度对齐到终态。
+        ui.animate_with(FOLLOW_KEY, 1.0, Motion::new(0.0));
         app.outline_follow = None;
         return;
     }
-    let elapsed = ui.elapsed().saturating_sub(state.started).as_secs_f64();
-    if elapsed >= scroll_motion::FOLLOW_DURATION {
-        ui.set_scroll_offset(scroll, state.target);
+    if state.last_written.is_none() {
+        // 新一段跟随：进度从 0 起算（首帧不瞬跳）。
+        ui.animate_with(FOLLOW_KEY, 0.0, Motion::new(0.0));
+    }
+    let t = ui.animate_with(FOLLOW_KEY, 1.0, follow_motion());
+    let next = state.from + (state.target - state.from) * t;
+    ui.set_scroll_offset(scroll, next);
+    state.last_written = Some(next);
+    if t >= 1.0 {
         app.outline_follow = None;
-    } else {
-        let next = scroll_motion::follow_offset(state.from, state.target, elapsed);
-        ui.set_scroll_offset(scroll, next);
-        state.last_written = Some(next);
-        ui.request_repaint();
     }
 }
 

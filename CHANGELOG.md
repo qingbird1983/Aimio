@@ -7,6 +7,7 @@
 
 ### Added
 
+- **目录滚动跟随改官方 animate_with（2026-12-24）**：进度 0→1 由官方 `ui.animate_with` 驱动并映射到 offset（`from + (target-from)*t`），参数三次贝塞尔等价 easeOutCubic；打断/完成用 `Motion::new(0.0)` 对齐进度；删 `FOLLOW_DURATION`/`follow_offset`；全量测试通过。
 - **quick_open 入场淡入改官方 animate_with（2026-12-24）**：key 常驻（关闭时目标 0、打开从 0 过渡），删除 `quick_open_just_opened`/`quick_open_opened_at` 字段与手算时钟；容器/布局审计确认 `Style::` 仅用于官方 overlay API 与文档基座；全量测试通过。
 - **基础层键盘/无障碍/容器语法补齐（2026-12-24）**：新增 `components::activated`；主页行与窗口控制按钮画布补 `focusable/keys/aria` 与 Enter/Space 激活（新增窗口控制文案中英文）；菜单 Esc 改 `ui.take_key`；quick_open 分组标题画布补 `pointer_events_none` 与主题字号；全量测试通过。
 - **状态/动效官方化（2026-12-24）**：删除自管时钟 `Presence`（`ui.local` + 手写补帧），设置页左导航/主侧栏/目录面板三处折叠改用官方 `ui.animate_with`（`motion::fold` + `motion::reveal`）；全量测试通过（已知偶发转场测试单跑通过）。

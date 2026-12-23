@@ -8,8 +8,6 @@ use std::time::Instant;
 
 /// 跳转动画总时长（秒）。
 pub(crate) const JUMP_DURATION: f64 = 0.32;
-/// 目录面板跟随当前项的动画时长（秒；比正文跳转短，跟手为主）。
-pub(crate) const FOLLOW_DURATION: f64 = 0.20;
 /// 用户滚动打断容差（逻辑像素）。
 pub(crate) const INTERRUPT_PX: f32 = 24.;
 /// 终点实测后的最大校正次数，避免高度表抖动导致无限补帧。
@@ -54,11 +52,6 @@ pub(crate) fn jump_offset(from: f32, target: f32, elapsed: f64) -> f32 {
     from + (target - from) * ease_out_cubic(elapsed / JUMP_DURATION) as f32
 }
 
-/// 目录面板跟随的当前 offset：同一 easeOutCubic，时长 [`FOLLOW_DURATION`]。
-pub(crate) fn follow_offset(from: f32, target: f32, elapsed: f64) -> f32 {
-    from + (target - from) * ease_out_cubic(elapsed / FOLLOW_DURATION) as f32
-}
-
 /// 动画期间用户是否已经滚动：与本帧计划写入值偏差超过容差。
 pub(crate) fn interrupted(offset: f32, last_written: Option<f32>) -> bool {
     last_written.is_some_and(|last| (offset - last).abs() > INTERRUPT_PX)
@@ -94,16 +87,5 @@ mod tests {
         assert!(!interrupted(48., Some(50.)));
         assert!(interrupted(80., Some(50.)));
         assert!(!interrupted(80., None));
-    }
-
-    #[test]
-    fn follow_reaches_target_in_its_duration() {
-        assert!((follow_offset(0., 200., 0.) - 0.).abs() < 0.01);
-        assert!((follow_offset(0., 200., FOLLOW_DURATION) - 200.).abs() < 0.01);
-        let mid = follow_offset(0., 200., FOLLOW_DURATION / 2.);
-        assert!(
-            mid > 100. && mid < 200.,
-            "ease-out lands past halfway: {mid}"
-        );
     }
 }
