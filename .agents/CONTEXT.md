@@ -48,6 +48,7 @@
   已补：主页行/窗口控制按钮画布 focusable+keys+aria+键盘激活；菜单 Esc 改 `take_key`；quick_open 分组画布被动化+主题字号；quick_open 淡入改官方 `animate_with`（删手算时钟字段）；容器/布局审计完成（`Style::` 仅官方 overlay API 与文档基座）；目录滚动跟随进度改官方 `animate_with`（0→1 归一化，避免像素跨度放大时长；删 `FOLLOW_DURATION`/`follow_offset`）。
   剩余手算时钟：卡片弹簧（官方 spring 无冲量接口）、正文跳转 `scroll_jump`（含实测校正，可同法归一化评估）、页面转场（B9 待确认）、lightbox 直接读 `ui.input()`。
   关键坑：官方 `animate_with`/`animate` 的时长按数值跨度缩放（0→1 才是 `motion.seconds`），像素值必须先归一化再映射。
+  运行期隐患专项：修 `gallery/data.rs` 宫格快照窗口下溢（start 钳到条目总数 + `grid_window` 回归测试）；复核非测试 panic 源/字符串切片/下标/除零均安全；补 lightbox 滚轮不穿透背后正文的回归测试。
   口径优先级链：基础原子层官方语法、原子件尽量官方 → 复杂组件首选官方 → 官方达不到定制才自研 → 自研首选官方原子件组合 → 仍匹配不到才局部自研且首选官方语法/示例（已写入 Q-197 顶部）。
   待所有者确认项（C）：文件对话框（rfd vs 官方 `FileDialog`）、转场（快照+`ui.image` vs 淡入淡出）、
   面包屑（保留自研+官方语法 vs 官方 `ui.breadcrumb`）。

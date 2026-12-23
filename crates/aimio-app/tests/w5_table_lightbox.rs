@@ -296,3 +296,49 @@ fn lightbox_opens_zooms_pans_and_closes() {
     assert_eq!(zoom_percent(&harness), None, "close button closes lightbox");
     let _ = fs::remove_dir_all(&root);
 }
+
+/// 打开 lightbox 后滚轮只缩放图片，不能把遮罩背后的阅读正文一起滚走。
+#[test]
+fn lightbox_wheel_does_not_scroll_document_behind_it() {
+    let mut markdown = String::from("![大图](pic.svg)\n\n");
+    for index in 0..120 {
+        markdown.push_str(&format!("长文档段落 {index}，用于撑开可滚动的阅读区。\n\n"));
+    }
+    let (root, file) = write_doc("lightbox-wheel", &markdown);
+    write_svg(&root);
+    let (ww, wh) = (800.0f32, 600.0f32);
+    let mut harness = Harness::with(
+        Setup::new().size(ww as u32, wh as u32),
+        aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
+    );
+    harness.settle();
+    let target = images(&harness, "大图")[0];
+    harness.click_at((target.x + target.w / 2.0, target.y + target.h / 2.0));
+    harness.settle();
+    assert_eq!(zoom_percent(&harness), Some(100), "lightbox opens");
+    let first = "长文档段落 0，用于撑开可滚动的阅读区。";
+    let y_before = harness
+        .find(Role::Label, first)
+        .expect("first paragraph visible before wheel")
+        .rect()
+        .y;
+    harness.scroll_at((ww / 2.0, wh / 2.0), 0.0, -600.0);
+    harness.settle();
+    assert_eq!(
+        zoom_percent(&harness),
+        Some(300),
+        "wheel zooms the lightbox image"
+    );
+    harness.key(Key::Escape);
+    harness.settle();
+    let y_after = harness
+        .find(Role::Label, first)
+        .expect("first paragraph still visible after wheel")
+        .rect()
+        .y;
+    assert!(
+        (y_after - y_before).abs() < 0.5,
+        "wheel over the lightbox must not scroll the document behind it: {y_before} -> {y_after}"
+    );
+    let _ = fs::remove_dir_all(&root);
+}

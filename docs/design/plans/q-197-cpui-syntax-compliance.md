@@ -96,6 +96,10 @@
   - 宫格卡片「⋯」点击中心无反应：内层自绘三点画布未设 `pointer_events_none`，点击中心被画布吃掉、只有容器边缘命中；已加 `pointer_events_none`，新增回归测试 `layout::card_more_button_opens_menu_from_its_center`（反向验证去掉该属性会失败）。
   - 锁按钮两态图标大小不一：官方 `Lock`/`Unlock` 外接尺寸不一致；新增 `ui::buttons::lock_button` 按官方 §5 自绘锁体+锁梁（解锁只去掉右腿），两态墨迹宽高一致；新增像素测试 `ui::buttons::lock_states_share_the_same_icon_size`。
 - 运行期隐患快扫：app 非测试代码的 `unwrap/expect` 主要在测试模块；`unsafe` 仅 Win32 FFI（单实例/剪贴板/快照）；`command_choices::convert_spec` 的 `unreachable!` 为穷举分支，无新增运行期漏洞。
+- 运行期隐患专项（同日）：
+  - 修 `gallery/data.rs` 宫格快照窗口下溢：`first_row` 被钳到 `row_count` 且条目数不整除列数时 `entries.len() - start` 下溢（debug panic / release 切片越界）；新增 `grid_window` 钳制 start 到 len，回归测试 `gallery::data::tests::grid_window_clamps_past_last_row_without_underflow`；
+  - 非测试 panic 源逐项复核（`transition`/`selection_toolbar`/`title_bar`/`translate`/`richtext` 的 expect 均有前置保证），字符串切片/下标/除零/下溢扫描其余均安全；
+  - 新增回归测试 `tests/w5_table_lightbox.rs::lightbox_wheel_does_not_scroll_document_behind_it` 锁定 lightbox 打开时滚轮只缩放、不滚动背后正文。
 - A13 主题 token 首批（同日）：`ui/components.rs`、`ui/provider_select.rs`、`settings/{settings_editor,settings_editor_models,settings_provider}.rs`、`preview/lightbox.rs`、`shell/quick_open.rs`、`workspace/{outline,status_bar}.rs`：裸字号 10/11/13/14/15 改 `theme.font_size(_sm)` 派生；`rounded(8)` 改 `theme.radius`；`rounded(6)` 收进 `tokens::RADIUS_ROW`；视觉数值不变。
 - 状态/动效官方化（同日）：删除自管时钟 `ui/motion/presence.rs`（`Presence` + `ui.local` + 手写 `request_repaint`）；设置页左导航、主侧栏折叠、目录面板三处改用官方 `ui.animate_with`（`motion::fold`），目录面板透明度用 `motion::reveal(share)`；自动补帧/中途反向/`theme.motion=0` 到终态由框架处理。
 - 键盘/无障碍/容器语法（同日）：

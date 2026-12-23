@@ -158,6 +158,19 @@ pub(crate) struct SnapshotState {
     pub(crate) scroll_off: f32,
 }
 
+/// 宫格快照窗口 `(start, take)`：首行被钳到末行之后且条目数不整除列数时，
+/// `first_row * cols` 会越过条目总数；start 必须钳到 len，避免 `len - start` 下溢。
+fn grid_window(
+    entries_len: usize,
+    cols: usize,
+    first_row: usize,
+    visible_rows: usize,
+) -> (usize, usize) {
+    let start = (first_row * cols).min(entries_len);
+    let take = (visible_rows * cols).min(entries_len - start);
+    (start, take)
+}
+
 /// 克隆当前宫格/列表页的窄渲染状态(转场快照用;gallery-cards §7.1)。
 /// 资料库根视图与工作区同口径:当前是列表就取列表行,是宫格才取卡片。
 pub(crate) fn snapshot_state(
@@ -218,9 +231,8 @@ pub(crate) fn snapshot_state(
     let row_count = entries.len().div_ceil(grid.cols);
     let first_row = (((scroll - crate::gallery::GRID_PAD_Y).max(0.)) / row_stride).floor() as usize;
     let first_row = first_row.min(row_count);
-    let start = first_row * grid.cols;
     let visible_rows = (main_size.1 / row_stride).ceil() as usize + 2;
-    let take = (visible_rows * grid.cols).min(entries.len() - start);
+    let (start, take) = grid_window(entries.len(), grid.cols, first_row, visible_rows);
     let cards: Vec<Card> = entries[start..start + take].iter().map(card_data).collect();
     SnapshotState {
         cards,
@@ -259,4 +271,19 @@ pub(crate) fn entries_under(app: &App, dir: &Path) -> Option<Vec<GalleryEntry>> 
     };
     let (sort, _) = app.config.gallery.sort_for(dir);
     aimio_gallery::entries_under_sorted(&app.visibility.visible, dir, to_sort_spec(sort), &lookup)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::grid_window;
+
+    #[test]
+    fn grid_window_clamps_past_last_row_without_underflow() {
+        // 5 条、3 列：末行索引 1；first_row 被钳到 row_count=2 时旧式 len - start 会下溢。
+        assert_eq!(grid_window(5, 3, 2, 10), (5, 0));
+        assert_eq!(grid_window(6, 3, 2, 10), (6, 0));
+        assert_eq!(grid_window(5, 3, 1, 10), (3, 2));
+        assert_eq!(grid_window(0, 3, 0, 10), (0, 0));
+        assert_eq!(grid_window(5, 3, 0, 1), (0, 3));
+    }
 }
