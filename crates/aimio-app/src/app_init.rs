@@ -175,7 +175,6 @@ impl App {
             scan_pending: false,
             sidebar_width_changed_at: None,
             reading_changed_at: None,
-            sidebar_dragging: false,
             message: None,
             preview_scroll: 0.,
             preview_scroll_reset: false,

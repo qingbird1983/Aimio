@@ -358,8 +358,8 @@ fn dragging_the_sidebar_edge_resizes_the_rail() {
             .x
     };
     let before = crumb_x(harness.all(Role::Link));
-    // 抓取区压侧栏右缘 1px、外探 8px:在 281 按下,右拖 100px。
-    harness.drag_at((281., 400.), (381., 400.));
+    // 抓住官方 resizable 把手(第一 pane 右侧 5px)向右拖 100px。
+    harness.drag_at((278., 400.), (378., 400.));
     harness.settle();
     let after = crumb_x(harness.all(Role::Link));
     assert!(
@@ -387,30 +387,46 @@ fn the_sidebar_grab_indicator_follows_hover_and_drag() {
         let (r, _, b) = rgb;
         r < 120 && b > 150
     };
+    let splitter = |harness: &Harness<aimio_app::Offscreen>| {
+        harness
+            .all(Role::Splitter)
+            .into_iter()
+            .map(|element| element.rect())
+            .min_by(|a, b| a.x.total_cmp(&b.x))
+            .expect("sidebar splitter")
+            .x
+            + 2.
+    };
+    let x = splitter(&harness);
 
-    // 悬停边界(线在 279):亮。
-    harness.move_to((279., 400.));
+    // 悬停官方 resizable 把手(5px 热区,1px 线在左侧 2px 内):亮。
+    harness.move_to((x, 400.));
+    harness.advance(std::time::Duration::from_millis(200));
     harness.settle();
-    let rgb = pixel_at(harness.snapshot(), 1300., 279., 400.);
+    let rgb = pixel_at(harness.snapshot(), 1300., x, 400.);
     assert!(lit(rgb), "hover should light the line: {rgb:?}");
 
-    // 按住拖动,指针已离开线(线跟到 379):仍亮。
-    harness.press_at((279., 400.));
-    harness.move_to((379., 400.));
+    // 按住拖动,指针已离开线:仍亮。
+    harness.press_at((x, 400.));
+    harness.move_to((x + 100., 400.));
+    harness.advance(std::time::Duration::from_millis(200));
     harness.settle();
-    let rgb = pixel_at(harness.snapshot(), 1300., 379., 400.);
+    let x = splitter(&harness);
+    let rgb = pixel_at(harness.snapshot(), 1300., x, 400.);
     assert!(lit(rgb), "dragging should keep the line lit: {rgb:?}");
 
     // 释放后指针仍停在线上:亮。
-    harness.release_at((379., 400.));
+    harness.release_at((x, 400.));
+    harness.advance(std::time::Duration::from_millis(200));
     harness.settle();
-    let rgb = pixel_at(harness.snapshot(), 1300., 379., 400.);
+    let rgb = pixel_at(harness.snapshot(), 1300., x, 400.);
     assert!(lit(rgb), "released over the line stays lit: {rgb:?}");
 
     // 移走:退出高亮。
     harness.move_to((600., 400.));
+    harness.advance(std::time::Duration::from_millis(200));
     harness.settle();
-    let rgb = pixel_at(harness.snapshot(), 1300., 379., 400.);
+    let rgb = pixel_at(harness.snapshot(), 1300., x, 400.);
     assert!(!lit(rgb), "moving away should dim the line: {rgb:?}");
 
     let _ = fs::remove_dir_all(&root);
@@ -1266,9 +1282,9 @@ fn gallery_layout_follows_resize_and_sidebar_drag_within_one_frame() {
 
     harness.resize(1440, 900);
     harness.frame();
-    // 拖动侧栏右缘到宽 382（指针 381 + 1）：下一帧渲染即按新可用宽 4 列卡宽 234 排布。
-    harness.press_at((281., 400.));
-    harness.move_to((381., 400.));
+    // 拖动官方 resizable 把手到宽 382：下一帧渲染即按新可用宽 4 列卡宽 234 排布。
+    harness.press_at((278., 400.));
+    harness.move_to((380., 400.));
     harness.frame();
     let dragged = harness.get(Role::Button, "a").rect().w;
     assert!(
@@ -1930,7 +1946,13 @@ fn home_page_shows_recent_and_opens_document_back_in_library() {
         harness.find(Role::Button, "a.md").is_none(),
         "recent entry should disappear after leaving home"
     );
-    harness.get(Role::Label, "a.md");
+    assert!(
+        harness
+            .all(Role::Label)
+            .iter()
+            .any(|element| element.name() == Some("a.md") && element.rect().x > 290.),
+        "opening the recent entry shows the document in the main pane"
+    );
 
     let _ = fs::remove_dir_all(&root);
 }
@@ -2187,7 +2209,13 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
     harness.settle();
     harness.click(Role::TreeItem, &root_name);
     harness.settle();
-    harness.get(Role::Label, &root_name);
+    assert!(
+        harness
+            .all(Role::Label)
+            .iter()
+            .any(|element| element.name() == Some(root_name.as_str()) && element.rect().x > 290.),
+        "selecting a library item shows its gallery in the main pane"
+    );
     assert!(
         harness.find(Role::Button, &root_name).is_none(),
         "selecting a library item leaves the roots view"

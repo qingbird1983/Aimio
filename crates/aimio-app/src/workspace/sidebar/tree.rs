@@ -4,22 +4,23 @@
 //! 带无障碍 TreeItem 名称的 canvas，点击与右键语义按行类型分派。
 
 use aimio_i18n::t;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
-use cpui::{IconName, Sizing, Ui, accesskit::Role};
+use cpui::{Motion, Ui};
 
 use crate::app::{ActiveSurface, App};
 use crate::shell::menu::{self, MenuAction, MenuState, MenuTarget};
-use crate::ui::motion::Presence;
 use crate::workspace::Kind;
 use crate::workspace::sidebar::model::{self, RowKey, RowKind};
-use crate::workspace::sidebar::paint::{NAV_RIGHT_INSET, PaintContext, draw_row, paint_row};
+use crate::workspace::sidebar::paint::{
+    NAV_RIGHT_INSET, PaintContext, paint_row, render_row,
+};
 
 /// 行尾 `+` 点击热区宽度(从右缘算起,覆盖 24 图标盒与右侧内边距)。
 const PLUS_HIT_FROM_RIGHT: f32 = NAV_RIGHT_INSET + 24.;
-/// 侧栏展开/折叠进度状态（按路径持久化在 ui.local）。
-const FOLD_KEY: &str = "sidebar-fold";
+/// 可展开路径候选集合（上一帧；驱动官方 `animate_with` 折叠进度）。
+const FOLD_PATHS_KEY: &str = "sidebar-fold-paths";
 
 enum RowClick {
     Home,
@@ -32,23 +33,13 @@ enum RowClick {
 }
 
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
-    let now = ui.elapsed();
     let motion = ui.theme().motion;
-    let reduced = app.config.reduce_motion;
     // 菜单「定位到侧栏」(Q-188 / ADR-0018):手风琴聚焦——分组置展开后直接走
     // `sync_to`(展开目标祖先链 + 收起本工作区其他展开项 + 选中);行号在
     // build_rows 后算,滚动在列表 Response 就绪后执行。
     let mut reveal_target = app.sidebar_reveal.take();
-    let mut reveal_fast: Vec<PathBuf> = Vec::new();
     if let Some(target) = &reveal_target {
         let chain = crate::workspace::sidebar::chain_to_root(app, target);
-        if let Some((_, chain)) = &chain {
-            // 链上目录(reveal 快进用;文件目标不进 expanded)。
-            reveal_fast = chain[1..].to_vec();
-            if target.is_dir() {
-                reveal_fast.push(chain[0].clone());
-            }
-        }
         if chain.is_some() {
             app.library_expanded = true;
             crate::workspace::sidebar::sync_to(app, target);
@@ -58,58 +49,31 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         }
     }
     let expanded_target = app.expanded.clone();
-    let (shown, fold_animating) =
-        ui.local_mut(FOLD_KEY, HashMap::<PathBuf, Presence>::new, |states| {
-            // 定位帧全部变化直接终态(展开链落 1、被收起项落 0;行高稳定,滚动才准)。
-            if reveal_target.is_some() {
-                for path in states.keys().cloned().collect::<Vec<_>>() {
-                    if !expanded_target.contains(&path)
-                        && let Some(state) = states.get_mut(&path)
-                    {
-                        *state = Presence::default();
-                        state.update(now, motion, reduced, false);
-                    }
-                }
-                for path in &reveal_fast {
-                    if let Some(state) = states.get_mut(path) {
-                        *state = Presence::default();
-                        state.update(now, motion, reduced, true);
-                    }
-                }
-            }
-            let mut animating = false;
-            let mut shown = HashMap::new();
-            for path in &expanded_target {
-                let state = states.entry(path.clone()).or_default();
-                let value = state.update(now, motion, reduced, true);
-                animating |= value.animating;
-                shown.insert(path.clone(), value.share);
-            }
-            for (path, state) in states.iter_mut() {
-                if expanded_target.contains(path) {
-                    continue;
-                }
-                let value = state.update(now, motion, reduced, false);
-                animating |= value.animating;
-                if value.share > 0.001 {
-                    shown.insert(path.clone(), value.share);
-                }
-            }
-            (shown, animating)
-        });
-    if fold_animating {
-        ui.request_repaint();
-    }
-    let library = ui.local_mut("sidebar-library-fold", Presence::default, |state| {
-        if reveal_target.is_some() {
-            // 定位展开资料库分组也直接终态(首次声明本就落终态;已存在状态则重建)。
-            *state = Presence::default();
+    // 折叠进度走官方 `animate_with`(新 key 直接到目标;theme.motion=0 即终态)。
+    let fold_motion = Motion::new(crate::ui::motion::fold_seconds(motion));
+    let mut candidates =
+        ui.local_mut(FOLD_PATHS_KEY, BTreeSet::<PathBuf>::new, |paths| paths.clone());
+    candidates.extend(expanded_target.iter().cloned());
+    candidates.extend(app.workspaces.iter().cloned());
+    let mut shown: HashMap<PathBuf, f32> = HashMap::new();
+    let mut next_paths: BTreeSet<PathBuf> = BTreeSet::new();
+    for path in &candidates {
+        let open = expanded_target.contains(path);
+        let share = ui.animate_with(
+            ("sidebar-fold", path),
+            if open { 1. } else { 0. },
+            fold_motion,
+        );
+        if open || share > 0.001 {
+            shown.insert(path.clone(), share);
+            next_paths.insert(path.clone());
         }
-        state.update(now, motion, reduced, app.library_expanded)
-    });
-    if library.animating {
-        ui.request_repaint();
     }
+    let library_share = ui.animate_with(
+        "sidebar-library-fold",
+        if app.library_expanded { 1. } else { 0. },
+        fold_motion,
+    );
     crate::workspace::filter::ensure_visible(app);
     let formats_empty = app.config.display.library.formats.is_empty();
     let rows = model::build_rows(
@@ -117,7 +81,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         &app.visibility.visible,
         &app.expanded,
         app.library_expanded,
-        library.share,
+        library_share,
         &shown,
         formats_empty,
     );
@@ -157,7 +121,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         home_selected,
         library_roots_selected,
         library_current,
-        library_turn: library.share,
+        library_turn: library_share,
     };
     let row_height = ui.theme().row_height;
     // 定位目标在可见行序列中的行号(滚动用;目标行在链展开后必在 rows 里)。
@@ -180,42 +144,18 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         let row = &rows[index];
         let row_h = (row_height * row.scale).clamp(0., row_height);
         let paint = paint_row(row, &paint_ctx);
-        let label = paint.label.clone();
         let is_library = matches!(&row.kind, RowKind::SectionLibrary);
-        let (response, _) = ui
-            .column()
-            .w_fill()
-            .h(row_h)
-            .overflow_hidden()
-            .children_with_response(|ui| {
-                let scale = ui.scale_factor();
-                let response = ui
-                    .canvas(Sizing::FILL, Sizing::FILL)
-                    .aria_role(Role::TreeItem)
-                    .aria_label(label)
-                    .paint(move |p| draw_row(p, paint, row_height, scale));
-                if is_library {
-                    ui.column()
-                        .absolute()
-                        .right(NAV_RIGHT_INSET)
-                        .top((row_height - 24.) / 2.)
-                        .w(24.)
-                        .h(24.)
-                        .children(|ui| {
-                            if crate::ui::components::icon_button(ui, IconName::Plus, &add_hint)
-                                .clicked()
-                            {
-                                clicks.push(RowClick::AddFolder);
-                            }
-                        });
-                }
-                response
-            });
+        let view = render_row(ui, &paint, row_height, row_h, &add_hint);
+        let response = view.response;
+        if view.plus_clicked {
+            clicks.push(RowClick::AddFolder);
+        }
         let pointer = ui.pointer();
         let rect = response.rect();
         let local_x = pointer.map(|(x, _)| x - rect.x);
         // 资料库行尾的 + 由独立按钮处理（悬停气泡/点击打开文件夹），行按下/点击不重复触发。
-        let on_plus = is_library && local_x.is_some_and(|x| x >= rect.w - PLUS_HIT_FROM_RIGHT);
+        let on_plus = view.plus_clicked
+            || (is_library && local_x.is_some_and(|x| x >= rect.w - PLUS_HIT_FROM_RIGHT));
         if !on_plus && response.pressed() {
             // 按下登记转场意图（帧首 poll 捕获旧画面）；点击导航后 start。
             let snapshotable = match &row.kind {
@@ -282,27 +222,22 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             snapshotable,
         );
     }
-    // 可见的可展开行登记进进度表（初始为收起），点击展开时才有 0 → 1 的过渡。
-    ui.local_mut(FOLD_KEY, HashMap::<PathBuf, Presence>::new, |states| {
-        for row in &rows {
-            let path = match &row.kind {
-                RowKind::Workspace { root, .. } => Some(root),
-                RowKind::Entry {
-                    path,
-                    kind: Kind::Directory,
-                    ..
-                } => Some(path),
-                _ => None,
-            };
-            if let Some(path) = path
-                && !states.contains_key(path)
-            {
-                let mut presence = Presence::default();
-                presence.update(now, motion, reduced, expanded_target.contains(path));
-                states.insert(path.clone(), presence);
-            }
+    // 下一帧候选：当前可见的可展开行 + 仍在动画中的路径（收起完成即退出候选）。
+    for row in &rows {
+        let path = match &row.kind {
+            RowKind::Workspace { root, .. } => Some(root),
+            RowKind::Entry {
+                path,
+                kind: Kind::Directory,
+                ..
+            } => Some(path),
+            _ => None,
+        };
+        if let Some(path) = path {
+            next_paths.insert(path.clone());
         }
-    });
+    }
+    ui.local_mut(FOLD_PATHS_KEY, BTreeSet::new, |paths| *paths = next_paths);
 
     for click in clicks {
         match click {

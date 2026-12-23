@@ -23,7 +23,7 @@ use crate::workspace::document::{self, Document};
 mod init;
 
 /// 侧栏可见所需的最小主区宽(原版 WINDOW_MIN_WIDTH = 480)。
-const SIDEBAR_MIN_MAIN: f32 = 480.;
+pub(crate) const SIDEBAR_MIN_MAIN: f32 = 480.;
 
 /// 主视图:文档 / 宫格 / 设置(文档与宫格属于资料库内容层;设置页覆盖主区)。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -337,8 +337,6 @@ pub(crate) struct App {
     pub(crate) sidebar_width_changed_at: Option<f64>,
     /// 阅读排版滑杆最近一次变化的时间(elapsed 秒);防抖落盘配置。
     pub(crate) reading_changed_at: Option<f64>,
-    /// 正在拖动侧栏分隔条。
-    pub(crate) sidebar_dragging: bool,
     // ===== 消息与通知(原版 notice 的单条镜像;toast 在 M6 接入) =====
     pub(crate) message: Option<String>,
     // ===== 性能(预览窗口化状态) =====

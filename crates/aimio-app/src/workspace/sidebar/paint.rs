@@ -1,11 +1,10 @@
-//! 侧栏自研行的绘制层：行内几何（缩进/图标槽/发丝竖线）、共享绘制原语与逐行绘制。
-//! 行模型与点击分派在 `tree.rs`（交互层），这里只做「Row → 描述 → 画」。
+//! 侧栏行：行模型 → 行描述 → 官方基础控件组合行（图标/文字/折叠箭头/按钮/引导线）。
 
 use aimio_i18n::t;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use cpui::{Color, Font, IconName, Painter, Rect};
+use cpui::{Color, Font, IconName, Painter, Response, Ui, accesskit::Role};
 
 use crate::ui::tokens::{NAV_GAP, NAV_PAD_INNER, NAV_PAD_X, nav_icon_slot};
 use crate::workspace::Kind;
@@ -13,11 +12,11 @@ use crate::workspace::section::{self, SectionId};
 use crate::workspace::sidebar::model::{Row, RowKind};
 
 pub(crate) const ROW_DEPTH_INDENT: f32 = 16.;
-/// 首列内容左缘 = 高亮左缘 14 + 内边距 8(与设置页左导航同列)。
-pub(crate) const NAV_ICON_LEFT: f32 = NAV_PAD_X + NAV_PAD_INNER;
 pub(crate) const NAV_RIGHT_INSET: f32 = NAV_PAD_X + NAV_PAD_INNER;
+/// 折叠箭头槽宽(官方 tree 同款:叶子也留槽使图标对齐)。
+const ARROW: f32 = 14.;
 
-/// 单行尾部省略截断：按实测宽度二分字符数，避免半个字溢出。
+/// 单行尾部省略截断（仍被 home / quick_open 的手绘画布复用）。
 pub(crate) fn truncate_text(p: &Painter<'_>, font: Font, text: &str, max_width: f32) -> String {
     if text.is_empty() || max_width <= 0. {
         return String::new();
@@ -47,31 +46,15 @@ pub(crate) fn truncate_text(p: &Painter<'_>, font: Font, text: &str, max_width: 
     out
 }
 
-/// 折叠箭头：收起朝右（turn=0），展开转过 90° 朝下（turn=1）。
-pub(crate) fn paint_chevron(p: &mut Painter<'_>, center: (f32, f32), turn: f32, color: Color) {
-    let (sin, cos) = (turn * std::f32::consts::FRAC_PI_2).sin_cos();
-    let at = |x: f32, y: f32| (center.0 + x * cos - y * sin, center.1 + x * sin + y * cos);
-    let scaled = |x: f32, y: f32| at(x * 0.85, y * 0.85);
-    let top = scaled(-1.7, -3.2);
-    let tip = scaled(1.7, 0.0);
-    let bottom = scaled(-1.7, 3.2);
-    p.line(top, tip, 1.25, color);
-    p.line(tip, bottom, 1.25, color);
-}
-
 /// 缩进档位：顶部「资料库」分组（depth 0）与二级目录/资料库（depth 1）不缩进，
 /// 三级（depth 2）起每级 +16。
 fn level_shift(depth: usize) -> usize {
     depth.saturating_sub(1)
 }
 
-fn slot_left(depth: usize) -> f32 {
-    NAV_ICON_LEFT + level_shift(depth) as f32 * ROW_DEPTH_INDENT
-}
-
-/// 展开目录的发丝竖线：淡蓝主色低透明度，叠在悬停/选中高亮上仍连续可辨；比图标槽中线左偏 1px。
-fn guide_x(depth: usize, icon_slot: f32) -> f32 {
-    slot_left(depth) + icon_slot / 2. - 1.
+/// 引导线相对高亮盒左缘的 x：与图标槽中线对齐、左偏 1px。
+fn guide_rel(depth: usize, icon_slot: f32) -> f32 {
+    NAV_PAD_INNER + level_shift(depth) as f32 * ROW_DEPTH_INDENT + ARROW + icon_slot / 2. - 1.
 }
 
 fn guide_color(theme: &cpui::Theme, alpha: f32) -> Color {
@@ -95,9 +78,7 @@ pub(crate) struct PaintRow {
     pub(crate) truncated: bool,
     pub(crate) icon: Option<IconName>,
     pub(crate) depth: usize,
-    /// 顶级分组（资料库）固定的左侧箭头。
-    pub(crate) leading_chevron: Option<f32>,
-    /// 一级资料库 / 目录：常态显示 icon，悬停换成旋转 turn 的三角。
+    /// 可展开行（资料库/工作区/目录）：展开进度 turn（0 收起、1 展开）。
     pub(crate) merge_turn: Option<f32>,
     /// 祖先展开的二级及更深目录：(depth, 展开进度)，画左侧发丝竖线。
     pub(crate) guides: Vec<(usize, f32)>,
@@ -122,7 +103,6 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
             truncated: false,
             icon: Some(section::icon(SectionId::Home)),
             depth: 0,
-            leading_chevron: None,
             merge_turn: None,
             guides: row.guides.clone(),
             selected: ctx.home_selected,
@@ -135,7 +115,6 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
             truncated: false,
             icon: Some(IconName::ShoppingBag),
             depth: 0,
-            leading_chevron: None,
             merge_turn: Some(ctx.library_turn),
             guides: row.guides.clone(),
             selected: ctx.library_roots_selected,
@@ -148,7 +127,6 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
             truncated: false,
             icon: None,
             depth: row.depth,
-            leading_chevron: None,
             merge_turn: None,
             guides: row.guides.clone(),
             selected: false,
@@ -161,7 +139,6 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
             truncated: false,
             icon: None,
             depth: row.depth,
-            leading_chevron: None,
             merge_turn: None,
             guides: row.guides.clone(),
             selected: false,
@@ -183,7 +160,6 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
                 IconName::Folder
             }),
             depth: row.depth,
-            leading_chevron: None,
             merge_turn: Some(turn_of(ctx.shown, root, *expanded)),
             guides: row.guides.clone(),
             selected: ctx.library_context && ctx.selected_path.as_ref() == Some(root),
@@ -209,7 +185,6 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
                 IconName::FileText
             }),
             depth: row.depth,
-            leading_chevron: None,
             merge_turn: (*kind == Kind::Directory).then(|| turn_of(ctx.shown, path, *expanded)),
             guides: row.guides.clone(),
             selected: ctx.library_context && ctx.selected_path.as_ref() == Some(path),
@@ -220,117 +195,164 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
     }
 }
 
-pub(crate) fn draw_row(p: &mut Painter<'_>, row: PaintRow, full_height: f32, scale: f32) {
-    // 行高由外层裁剪容器控制（展开/折叠动画）；内容按完整行高布局，从顶部露出。
-    let w = p.size().0;
-    let h = full_height;
-    let theme = *p.theme();
-    let hovered = p.response().hovered();
-    // 高亮与设置页左导航同口径:左右各 14、内高 28(上下各 1)、圆角 radius_sm,
-    // 悬停 = 前景 0.036,选中 = 前景 0.072(亮暗一致)。
-    if row.selected || hovered {
-        let lit = if row.selected { 1. } else { 0.5 };
-        p.rounded(
-            Rect::new(
-                NAV_PAD_X,
-                1.,
-                (w - NAV_PAD_X * 2.).max(0.),
-                (h - 2.).max(0.),
-            ),
-            theme.radius_sm,
-            theme.muted.alpha(lit),
-        );
-    }
+/// 一行渲染结果：外层满宽行的响应（TreeItem 角色/名称）与行尾 `+` 是否被点击。
+pub(crate) struct RowView {
+    pub(crate) response: Response,
+    pub(crate) plus_clicked: bool,
+}
+
+/// 用官方基础控件组合一行：外层裁剪/响应，内层高亮盒（官方 hover 过渡）+ 图标/文字/
+/// 箭头/`+` 按钮，展开引导线用绝对定位的 1px 色条。
+pub(crate) fn render_row(
+    ui: &mut Ui<'_>,
+    row: &PaintRow,
+    full_height: f32,
+    row_h: f32,
+    plus_hint: &str,
+) -> RowView {
+    let theme = ui.theme();
     let icon_slot = nav_icon_slot(&theme);
-    // 展开目录左侧的发丝竖线画在高亮之后（悬停/选中底不会盖断它）：祖先连续画满行高；
-    // 父行自己不顶到图标下方，只从高亮盒下边接到行底，子行线从行顶接上。
-    for &(depth, alpha) in &row.guides {
-        let x = guide_x(depth, icon_slot);
-        p.rect(Rect::new(x, 0., 1., h), guide_color(&theme, alpha));
-    }
-    if row.depth >= 1
-        && let Some(turn) = row.merge_turn
-        && turn > 0.001
-    {
-        let x = guide_x(row.depth, icon_slot);
-        let top = (h - 1.).max(0.);
-        p.rect(
-            Rect::new(x, top, 1., (h - top).max(0.)),
-            guide_color(&theme, turn),
-        );
-    }
-    if row.empty {
-        let font = Font::ui(theme.font_size_sm);
-        let icon_left = slot_left(row.depth);
-        let x = icon_left + icon_slot + NAV_GAP;
-        let text = truncate_text(p, font, &row.label, (w - x - NAV_RIGHT_INSET).max(0.));
-        p.text(
-            font,
-            (x, (h - theme.font_size_sm - 3.) / 2.),
-            text,
-            theme.muted_foreground,
-        );
-        return;
-    }
-    let icon_left = slot_left(row.depth);
-    let icon_color = if row.selected || hovered || row.current_section {
-        theme.foreground
-    } else {
-        theme.muted_foreground
-    };
-    if let Some(turn) = row.leading_chevron {
-        paint_chevron(p, (icon_left - 6., h / 2.), turn, icon_color);
-    }
-    if let Some(turn) = row.merge_turn {
-        if hovered {
-            paint_chevron(p, (icon_left + icon_slot / 2., h / 2.), turn, icon_color);
-        } else if let Some(icon) = row.icon {
-            crate::ui::icons::paint(
-                p,
-                icon,
-                Rect::new(icon_left, (h - icon_slot) / 2., icon_slot, icon_slot),
-                icon_color,
-                scale,
-            );
-        }
-    } else if let Some(icon) = row.icon {
-        crate::ui::icons::paint(
-            p,
-            icon,
-            Rect::new(icon_left, (h - icon_slot) / 2., icon_slot, icon_slot),
-            icon_color,
-            scale,
-        );
-    }
-    let label_font = Font::ui(theme.font_size);
-    let label_x = icon_left + icon_slot + NAV_GAP;
-    let reserve_right = if row.plus {
-        NAV_RIGHT_INSET + 24. + NAV_GAP
-    } else {
-        NAV_RIGHT_INSET
-    };
-    let max_width = (w - reserve_right - label_x).max(0.);
-    let suffix = if row.truncated {
-        t!("workspace-scan-truncated")
-    } else {
-        ""
-    };
-    let label_y = (h - theme.font_size - 3.) / 2.;
-    if suffix.is_empty() {
-        let text = truncate_text(p, label_font, &row.label, max_width);
-        p.text(label_font, (label_x, label_y), text, theme.foreground);
-    } else {
-        let suffix_font = Font::ui(theme.font_size_sm);
-        let suffix_w = p.measure(suffix_font, suffix);
-        let label_max = (max_width - suffix_w - 2.).max(0.);
-        let text = truncate_text(p, label_font, &row.label, label_max);
-        let drawn_w = p.measure(label_font, &text);
-        p.text(label_font, (label_x, label_y), &text, theme.foreground);
-        p.text(
-            suffix_font,
-            (label_x + drawn_w + 2., (h - theme.font_size_sm - 3.) / 2.),
-            suffix,
-            theme.muted_foreground,
-        );
+    let row_h = row_h.clamp(0., full_height);
+    let label = row.label.clone();
+    let width = ui.available_width();
+    let (plus_clicked, response) = ui
+        .column()
+        .w_fill()
+        .h(row_h)
+        .overflow_hidden()
+        .children(|ui| {
+            let mut plus = false;
+            // 无障碍节点：透明满行 canvas 暴露 TreeItem 角色与名称（不接收指针）。
+            ui.column()
+                .absolute()
+                .left(0.)
+                .top(0.)
+                .w(width)
+                .h(row_h)
+                .children(|ui| {
+                    ui.canvas(width, row_h)
+                        .pointer_events_none()
+                        .aria_role(Role::TreeItem)
+                        .aria_label(label)
+                        .paint(|_| {});
+                });
+            let fill = if row.selected {
+                theme.muted
+            } else {
+                theme.muted.alpha(0.)
+            };
+            let mut highlight = ui
+                .column()
+                .w_fill()
+                .h((full_height - 2.).max(0.))
+                .my(1.)
+                .mx(NAV_PAD_X)
+                .rounded(theme.radius_sm)
+                .bg(fill);
+            if !row.selected {
+                highlight = highlight.hover(|s| s.bg(theme.muted.alpha(0.5)));
+            }
+            let (plus, response) = highlight.children_with_response(|ui| {
+                let icon_color = if row.selected || row.current_section {
+                    theme.foreground
+                } else {
+                    theme.muted_foreground
+                };
+                let shift = level_shift(row.depth) as f32 * ROW_DEPTH_INDENT;
+                if row.empty {
+                    ui.row()
+                        .w_fill()
+                        .h_fill()
+                        .items_center()
+                        .pl(NAV_PAD_INNER + shift + icon_slot + NAV_GAP)
+                        .pr(NAV_PAD_INNER)
+                        .children(|ui| {
+                            ui.text(&row.label)
+                                .text_sm()
+                                .text_color(theme.muted_foreground)
+                                .w_fill()
+                                .truncate();
+                        });
+                } else {
+                    ui.row()
+                        .w_fill()
+                        .h_fill()
+                        .items_center()
+                        .pl(NAV_PAD_INNER + shift)
+                        .pr(NAV_PAD_INNER)
+                        .children(|ui| {
+                            if let Some(turn) = row.merge_turn {
+                                let arrow = if turn > 0.5 {
+                                    IconName::ChevronDown
+                                } else {
+                                    IconName::ChevronRight
+                                };
+                                ui.column().w(ARROW).h_fill().items_center().children(|ui| {
+                                    crate::ui::icons::icon(ui, arrow, ARROW, icon_color);
+                                });
+                            } else {
+                                ui.column().w(ARROW).children(|_| {});
+                            }
+                            ui.column()
+                                .w(icon_slot)
+                                .h_fill()
+                                .items_center()
+                                .children(|ui| {
+                                    if let Some(icon) = row.icon {
+                                        crate::ui::icons::icon(ui, icon, icon_slot, icon_color);
+                                    }
+                                });
+                            ui.column().w(NAV_GAP).children(|_| {});
+                            ui.text(&row.label)
+                                .text_color(theme.foreground)
+                                .w_fill()
+                                .truncate();
+                            if row.truncated {
+                                ui.text(t!("workspace-scan-truncated"))
+                                    .text_sm()
+                                    .text_color(theme.muted_foreground);
+                            }
+                            if row.plus
+                                && crate::ui::buttons::icon_button(ui, IconName::Plus, plus_hint)
+                                    .clicked()
+                            {
+                                plus = true;
+                            }
+                        });
+                }
+                // 展开目录的发丝竖线：祖先连续画满行高；父行只从行底接 1px 到子行。
+                for &(depth, alpha) in &row.guides {
+                    let x = guide_rel(depth, icon_slot);
+                    ui.column()
+                        .absolute()
+                        .left(x)
+                        .top(0.)
+                        .bottom(0.)
+                        .w(1.)
+                        .bg(guide_color(&theme, alpha))
+                        .children(|_| {});
+                }
+                if row.depth >= 1
+                    && let Some(turn) = row.merge_turn
+                    && turn > 0.001
+                {
+                    let x = guide_rel(row.depth, icon_slot);
+                    let top = (full_height - 1.).max(0.);
+                    ui.column()
+                        .absolute()
+                        .left(x)
+                        .top(top)
+                        .w(1.)
+                        .h((full_height - top).max(0.))
+                        .bg(guide_color(&theme, turn))
+                        .children(|_| {});
+                }
+                plus
+            });
+            (plus, response)
+        });
+    RowView {
+        response,
+        plus_clicked,
     }
 }
