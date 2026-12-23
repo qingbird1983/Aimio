@@ -278,13 +278,7 @@ fn header_cell(
     size: f32,
     theme: &Theme,
 ) -> cpui::Response {
-    let key = ("gallery-list-header", label);
-    let hovered = crate::ui::components::hover_shown(ui, key);
-    let color = if active || hovered {
-        theme.foreground
-    } else {
-        theme.muted_foreground
-    };
+    let (ink, muted) = (theme.foreground, theme.muted_foreground);
     let font = Font::ui(size);
     let metrics = ui.font_system().metrics(font);
     let text_w = ui.font_system().measure(font, label);
@@ -300,6 +294,11 @@ fn header_cell(
         .aria_label(label_owned.clone())
         .paint(move |p| {
             let (w, h) = p.size();
+            let color = if active || p.response().hovered() {
+                ink
+            } else {
+                muted
+            };
             let text_y = (h - (metrics.ascent + metrics.descent)) / 2.0;
             p.text(font, (0.0, text_y), label_owned.as_str(), color);
             if let Some(icon) = active_icon {
@@ -308,7 +307,6 @@ fn header_cell(
                 crate::ui::icons::paint(p, icon, Rect::new(x, y, ICON_SM, ICON_SM), color, scale);
             }
         });
-    crate::ui::components::hover_commit(ui, key, response.hovered());
     if response.hovered() {
         ui.set_cursor(cpui::CursorIcon::Pointer);
     }
@@ -339,8 +337,6 @@ fn row_view(
     actions: &mut Vec<MenuAction>,
 ) -> RowOutcome {
     let theme = ui.theme();
-    let key = ("gallery-list-row", row.path.clone());
-    let hovered = crate::ui::components::hover_shown(ui, &key);
     let hover_bg = nav_fill(&theme, 1.0);
     let radius = theme.radius_sm;
     let border = theme.border.alpha(0.6);
@@ -360,7 +356,7 @@ fn row_view(
                 .aria_label(row.name.clone())
                 .paint(move |p| {
                     let (w, h) = p.size();
-                    if hovered {
+                    if p.response().hovered() {
                         // 悬停高亮左右缩进与内容对齐；上边与分隔线各留 1px 不粘连。
                         p.rounded(
                             Rect::new(ROW_PAD, 1., (w - ROW_PAD * 2.).max(1.), (h - 3.).max(1.)),
@@ -393,7 +389,6 @@ fn row_view(
                 });
             hit
         });
-    crate::ui::components::hover_commit(ui, &key, hit.hovered());
 
     let target = if workspace_root {
         MenuTarget::Workspace(row.path.clone())

@@ -2,12 +2,12 @@
 
 - 状态：进行中（清单先定，侧栏文件树为样板）
 - 日期：2026-12-23
-- 口径（所有者确认，2026-12-24 复述定稿）：**不是把所有组件换成官方组件**。按以下优先级链逐级取用，能停在前一级就不往下走：
-  1. **基础原子层**严格对齐官方语法；原子件尽量用官方（`ui.button`/`ui.icon`/`ui.segmented`/`ui.dropdown_menu` 等）。
-  2. **表面复杂组件**首选官方组件；官方在功能要求上达不到定制化，才选择自研组件。
-  3. **自研组件**首选官方原子件搭配组合；官方原子件匹配不到的局部，最后才自研实现。
-  4. **自研实现**也首选官方语法或官方示例参照（`widgets.md` §1~§6：函数/组合 Widget/局部 canvas/focusable/keys/key_pressed_on/aria/ime/`animate_with`/`spring_with` 等）。
-  5. 视觉尽量不变（基础原子件自身默认观感允许轻微偏差）；每项改完必须过全量测试 + 截图/像素核查，再交所有者验收。
+- 口径（所有者确认，2026-12-24 再次明确）：**首要目标是对齐官方基础层语法**（视觉看不见的写法），不是把组件换成官方：
+  1. **基础层语法（P0，首要）**：界面画法、容器用法（`row/column/stack/scroll/overlay` + `.hover/.active/.focus_within`/`children_with_response`）、布局语法（`.w/.h/.w_fill/.h_fill/.gap/.px/.py/.items_center/.justify_center/.absolute/.inset` 等）、主题语法（`theme` 语义色 + `.muted()/.text_sm()/.rounded_*/.shadow_*`，裸色/裸字号收敛）、状态/动效（`ui.local`/`animate_with`/`spring_with`）、键盘/无障碍/IME（`focusable/keys/key_pressed_on/aria/ime`）。
+  2. **组件官方替换非首要**：视觉层已精修，组件换不换官方不是大问题；组件只检查**运行期隐患/漏洞/交互边界**（panic、越界、焦点丢失、性能、错误处理）。
+  3. **官方达不到现有精修要求的地方保留自研**（如 More 三点官方太小、侧栏开关官方两态图标中心不齐），但自研实现按官方语法/示例写；不因"官方优先"退回有问题的视觉。
+  4. 官方 API 能无视觉与交互变化替代的才替换（如按钮/分段/悬停高亮）；不能无感替代的留待确认或保留自研。
+  5. 每项改完必须全量测试 + 截图/像素核查，再交所有者验收。
 
 ## 分层原则（依据 `widgets.md` §1~§6）
 
@@ -22,10 +22,10 @@
 
 | 编号 | 现状 | 官方写法 | 视觉/行为影响 | 优先级 |
 |---|---|---|---|---|
-| A1 按钮/图标 | `ui/buttons.rs` 自造 `ButtonResponse`/canvas 悬停/手写键盘与 Role；`ui/icons.rs` 自绘图标/More/侧栏开关 | `ui.button("").icon(IconName::X).icon_only().ghost().small()/.tooltip/.aria_label/.disabled`；`ui.icon`；`Painter::icon`；`Sidebar`/`SidebarCollapsed`/`More` | 官方笔画/尺寸/图标几何轻微变化 | **已完成（2026-12-24）** |
+| A1 按钮/图标 | `ui/buttons.rs` 自造 `ButtonResponse`/canvas 悬停/手写键盘与 Role；`ui/icons.rs` 自绘图标/More/侧栏开关 | `ui.button("").icon(IconName::X).icon_only().ghost().small()/.tooltip/.aria_label/.disabled`；`ui.icon`；`Painter::icon`；`Sidebar`/`SidebarCollapsed`/`More` | 官方笔画/尺寸/图标几何轻微变化 | **已完成（2026-12-24）**；More/侧栏开关因官方图标缺陷保留自绘（按 §5 语法，悬停高亮用官方容器 `.hover/.active`） |
 | A2 分段 | `ui/segmented.rs` 468 行自造轨道/键盘/aria | `ui.segmented(&mut value).aria_label(...).w_fill().children(|g| g.item(...))` | 官方分段默认间距/圆角 | **已完成（2026-12-24）** |
 | A3 菜单 | `ui/menu_system.rs` + `menu_panel.rs` + `menu_row.rs` 自造菜单/子菜单/遮罩/键盘 | `ui.dropdown_menu`/`ui.context_menu`/`ui.popover`/`ui.menu_item`/`ui.submenu`/`ui.menu_separator`；条目可绑定 `Action` | 官方菜单外观/动画；保留调用处视觉尽量靠主题 | P0 |
-| A4 悬停/按下 | `hover_shown`/`hover_commit` + 手动 `request_repaint` | 官方容器 `.hover/.active/.focus_within` + `children_with_response`；自绘局部读 `p.response().hovered()`/`ui.animate` | 过渡改按 `theme.motion` 缓动 | P0 |
+| A4 悬停/按下 | `hover_shown`/`hover_commit` + 手动 `request_repaint` | 官方容器 `.hover/.active/.focus_within` + `children_with_response`；自绘局部读 `p.response().hovered()`/`ui.animate` | 过渡改按 `theme.motion` 缓动 | **大部分完成（2026-12-24）**：图标/分段按钮、卡片悬停按钮、列表行/表头、lightbox 按钮、下拉选项行、侧栏拖宽、窗口按钮已改官方 `.hover`/`p.response().hovered()`；仅面包屑文本变色（官方容器 hover 不能改文本色）暂留 `hover_shown` |
 | A5 文件对话框 | `shell/dialogs.rs` + `rfd`（ADR-0012） | **待确认**：回官方 `ui.show_file_dialog`/`file_dialog_outcome` 并删 `rfd`（Windows 观感变旧），或保留 rfd | 官方传统对话框观感 | 待确认 |
 | A6 窗口按钮/标题栏拖拽 | `title_bar.rs` 自造窗口按钮（`hover_shown` + canvas 图标）；侧栏拖宽自造 grab | 窗口按钮 `ui.button("").icon(...).icon_only().ghost()` + `.maximize_button()`；空白 `ui.show_window_menu`/`ui.window_focused()`；侧栏拖宽保留自研布局但用 `ui.grab`/cursor/键盘 | 窗口按钮官方尺寸 32×32；布局不变 | P0 |
 | A12 折叠/提示/反馈 | `fold_vertical` 手测高度；自造文本胶囊/空态 | `ui.collapsible`/`ui.accordion`；`ui.tooltip`/`ui.badge`/`ui.alert`/`ui.progress`/`ui.spinner`/`ui.empty` | 折叠动画由官方驱动；视觉微调 | P1 |
@@ -81,3 +81,13 @@
   `tmp/shots/q197-tree-light.png`、`tmp/shots/q197-tree-dark.png`（亮/暗侧栏树外观与基线一致）。测试适配：树行文本成为官方 Label 后与主区/面包屑同名 Label 重名，相关断言改按区域过滤（`layout.rs`、`gallery_list_view.rs`、`roots_tests.rs`、`phase17_home_quick_open.rs`）。
 - 自检补强（同日）：首次提交只做目测未做像素核查，图标槽缺 `justify_center` 导致图标贴顶、与文字错位约 4.5px。已修 `paint.rs` 图标槽垂直居中，并新增像素回归测试
   `sidebar_tree::tree_row_icons_and_labels_align_vertically`（亮/暗两主题、主页/资料库/子目录/文件 4 行，按行背景差测图标与文字墨迹中心，断言差 ≤1.5px；已反向验证移除 `justify_center` 时测试失败）。
+
+## G. A4 基础层悬停/按下 + 自绘图标恢复（2026-12-24）
+
+- 悬停/按下统一官方语法（所有者确认换官方）：按钮类用官方 `ui.button` ghost 或官方容器 `.hover(|s| s.bg(theme.muted)).active(...)`；自绘 canvas 读 `p.response().hovered()`（官方 §3 示例），不再自管 `hover_shown`/`hover_commit` + `request_repaint`。
+  - 落点：`ui/buttons.rs`（自绘 More/侧栏开关外层官方容器 hover/active）、`ui/components.rs`（下拉选项行 `.hover`）、`ui/provider_select.rs`、`gallery/list.rs`（行/表头 canvas `p.response().hovered()`）、`gallery/card/mod.rs`（悬停按钮 `.hover`）、`preview/lightbox.rs`（遮罩按钮 `.hover`）、`shell/title_bar.rs`（侧栏拖宽改 `motion::hover` 直接读 `grab.hovered()`；窗口控制按钮改 canvas `p.response().hovered()`）。
+  - 仅剩 `gallery/breadcrumb.rs`、`shell/title_bar.rs` 面包屑文本变色保留 `hover_shown/commit`：官方容器 `.hover` 只能改 `Style`，不能改文本颜色（无视觉无感替代方案）。
+- 恢复两处官方达不到精修要求的自绘图标（按官方 §5 语法：`canvas + focusable + keys + rounded + aria_role/aria_label + key_pressed_on + tooltip`；悬停高亮走官方容器 `.hover/.active`）：
+  - 「更多」三点：官方 More 在 13~15px 下点太小几乎不可见，恢复自绘大三点。
+  - 侧栏展开/收起按钮：官方 `Sidebar`/`SidebarCollapsed` 两态图标中心不齐，恢复自绘共用圆心；新增像素回归测试 `ui::buttons::sidebar_toggle_states_share_the_same_center`。
+- 验收：`cargo test --workspace --locked` 全通过；截图 `tmp/shots/q197-a4-doc-{light,dark}.png` 目测正常。

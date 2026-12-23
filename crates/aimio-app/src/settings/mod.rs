@@ -289,7 +289,6 @@ fn render_general(app: &mut App, ui: &mut Ui<'_>) {
                     &mut app.menu,
                     200.,
                     app.config.startup,
-                    "startup",
                     &options,
                 );
                 if let Some(startup) = startup {

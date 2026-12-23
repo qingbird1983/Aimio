@@ -20,14 +20,13 @@ use crate::ui::tokens::{
 pub(crate) use crate::ui::buttons::{icon_button, sidebar_toggle_button, toolbar_button};
 
 /// 读取组合控件上一帧的悬停态（本帧绘制用；本帧结束时用 [`hover_commit`] 提交）。
+/// 官方容器 `.hover` 只能改 `Style`（背景/边框等），不能改文本/图标颜色；需要悬停变色且
+/// 保留现有视觉的文本段（面包屑/窗口按钮）暂用此口径，待官方补齐或改自绘 canvas。
 pub(crate) fn hover_shown(ui: &mut Ui<'_>, key: impl Hash) -> bool {
     ui.local_mut(key, || false, |state| *state)
 }
 
-/// 提交本帧悬停态；变化时请求再画一帧。
-///
-/// cpui 普通容器（row/column）的 hot 变化不会让窗口自动重绘，若只用 `ui.local` 缓存悬停态，
-/// 指针移到相邻按钮后画面会一直停在上一个按钮的高亮上（Q-168）。
+/// 提交本帧悬停态；变化时请求再画一帧（cpui 普通容器 hot 变化不自动补帧，Q-168）。
 pub(crate) fn hover_commit(ui: &mut Ui<'_>, key: impl Hash, hovered: bool) {
     let changed = ui.local_mut(
         key,
@@ -44,13 +43,12 @@ pub(crate) fn hover_commit(ui: &mut Ui<'_>, key: impl Hash, hovered: bool) {
 }
 
 /// 带前置图标的设置下拉(如「启动时打开」):触发按钮高 32 与设置页其它控件同行,
-/// 选项行 = 图标 + 文字,当前项行尾打勾;`key` 用于行悬停状态去重。
+/// 选项行 = 图标 + 文字,当前项行尾打勾。
 pub(crate) fn icon_select<T: Copy + PartialEq>(
     ui: &mut Ui<'_>,
     menus: &mut crate::ui::menu_system::MenuSystem,
     width: f32,
     current: T,
-    key: &'static str,
     options: &[(T, &str, cpui::IconName)],
 ) -> Option<T> {
     let theme = ui.theme();
@@ -84,36 +82,31 @@ pub(crate) fn icon_select<T: Copy + PartialEq>(
     crate::ui::menu_system::dropdown(ui, menus, &trigger, cpui::Align::Start, |m| {
         m.width(width);
         m.custom(move |ui| {
-            for (index, (value, label, icon)) in options.iter().enumerate() {
-                let row_key = ("icon-select", key, index);
-                let lit = hover_shown(ui, row_key);
+            for (value, label, icon) in options {
                 let is_current = *value == current;
-                let row = ui
+                let ink = if is_current {
+                    theme.foreground
+                } else {
+                    theme.muted_foreground
+                };
+                let response = ui
                     .row()
                     .w_fill()
                     .min_h(30.)
                     .px(10.)
                     .gap(8.)
                     .items_center()
-                    .rounded(6.);
-                let row = if lit { row.bg(hover) } else { row };
-                let response = row
+                    .rounded(6.)
+                    .hover(|style| style.bg(hover))
                     .children_with_response(|ui| {
-                        let ink = if lit || is_current {
-                            ui.theme().foreground
-                        } else {
-                            ui.theme().muted_foreground
-                        };
                         icons::icon(ui, *icon, crate::ui::tokens::ICON_MD, ink);
                         ui.text(*label).text_size(size).truncate();
                         ui.spacer();
                         if is_current {
-                            let ink = ui.theme().foreground;
                             icons::icon(ui, cpui::IconName::Check, crate::ui::tokens::ICON_SM, ink);
                         }
                     })
                     .1;
-                hover_commit(ui, row_key, response.hovered());
                 if response.clicked() {
                     return Some(*value);
                 }

@@ -123,11 +123,8 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
                         .w(SPLIT_GRAB)
                         .children_with_response(|_| {})
                         .1;
-                    // 悬停走 hover_shown/hover_commit(Q-168 口径;审计 27·15):
-                    // grab 是普通 column 的 response,hot 变化不会自动补帧——
-                    // 绘制读上一帧提交的悬停态,本帧读到的值在帧尾提交并请求补帧。
-                    let active_shown = crate::ui::components::hover_shown(ui, "sidebar-grab-hover");
-                    let glow = crate::ui::motion::hover(ui, "sidebar-grab", active_shown);
+                    let active_now = grab.hovered() || grab.pressed();
+                    let glow = crate::ui::motion::hover(ui, "sidebar-grab", active_now);
                     let theme = ui.theme();
                     ui.column()
                         .absolute()
@@ -137,8 +134,6 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
                         .w(1.)
                         .bg(theme.border.mix(theme.accent, glow))
                         .children(|_| {});
-                    let active_now = grab.hovered() || grab.pressed();
-                    crate::ui::components::hover_commit(ui, "sidebar-grab-hover", active_now);
                     if active_now {
                         ui.set_cursor(cpui::CursorIcon::ResizeHorizontal);
                     }
@@ -490,7 +485,7 @@ fn lock_button(app: &mut App, ui: &mut cpui::Ui<'_>) {
 pub(crate) fn window_controls(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let maximized = ui.window_maximized();
     ui.row().items_center().gap(0.).children(|ui| {
-        if control_button(ui, "win-min", IconName::Minus, false) {
+        if control_button(ui, IconName::Minus, false) {
             ui.minimize_window();
         }
         let icon = if maximized {
@@ -498,10 +493,10 @@ pub(crate) fn window_controls(app: &mut App, ui: &mut cpui::Ui<'_>) {
         } else {
             IconName::WindowMaximize
         };
-        if control_button(ui, "win-max", icon, false) {
+        if control_button(ui, icon, false) {
             ui.set_window_maximized(!maximized);
         }
-        if control_button(ui, "win-close", IconName::Close, true) {
+        if control_button(ui, IconName::Close, true) {
             crate::files::save::handle_close_request(app);
             // 拦下时挂起三选确认;放行时真正关窗。
             if !app.dirty && app.unsaved.is_none() {
@@ -512,36 +507,41 @@ pub(crate) fn window_controls(app: &mut App, ui: &mut cpui::Ui<'_>) {
 }
 
 /// 一个窗口控制按钮:44 宽、48 高(占满顶栏)、图标 14 居中;悬停背景铺满。
-fn control_button(ui: &mut cpui::Ui<'_>, key: &'static str, icon: IconName, danger: bool) -> bool {
+/// 悬停/按压读画布官方响应 `p.response().hovered()`，不再自管悬停态。
+fn control_button(ui: &mut cpui::Ui<'_>, icon: IconName, danger: bool) -> bool {
     const BUTTON_W: f32 = 44.;
     const ICON: f32 = 14.;
     let theme = ui.theme();
-    let hovered = crate::ui::components::hover_shown(ui, ("win-control", key));
-    let background = if hovered {
-        if danger {
-            theme.danger
+    let response = ui.canvas(BUTTON_W, BAR_HEIGHT).paint(move |p| {
+        let hovered = p.response().hovered();
+        let background = if hovered {
+            if danger {
+                theme.danger
+            } else {
+                theme.secondary
+            }
         } else {
-            theme.secondary
-        }
-    } else {
-        theme.surface
-    };
-    let color = if hovered && danger {
-        theme.danger_foreground
-    } else {
-        theme.foreground
-    };
-    let response = ui
-        .row()
-        .w(BUTTON_W)
-        .h(BAR_HEIGHT)
-        .items_center()
-        .justify_center()
-        .bg(background)
-        .children_with_response(|ui| {
-            crate::ui::icons::icon(ui, icon, ICON, color);
-        })
-        .1;
-    crate::ui::components::hover_commit(ui, ("win-control", key), response.hovered());
+            theme.surface
+        };
+        p.rect(
+            cpui::Rect::new(0.0, 0.0, BUTTON_W, BAR_HEIGHT),
+            background,
+        );
+        let color = if hovered && danger {
+            theme.danger_foreground
+        } else {
+            theme.foreground
+        };
+        p.icon(
+            icon,
+            cpui::Rect::new(
+                (BUTTON_W - ICON) / 2.0,
+                (BAR_HEIGHT - ICON) / 2.0,
+                ICON,
+                ICON,
+            ),
+            color,
+        );
+    });
     response.clicked()
 }

@@ -241,7 +241,6 @@ pub(super) fn card_view(
             let more = buttons.more.then(|| {
                 hover_button(
                     ui,
-                    ("gallery-btn-more", &card.path),
                     (BUTTON_INSET, edge),
                     from_top,
                     reveal,
@@ -272,7 +271,6 @@ pub(super) fn card_view(
             let new_doc = buttons.new.then(|| {
                 hover_button(
                     ui,
-                    ("gallery-btn-new", &card.path),
                     (BUTTON_INSET + BUTTON + BUTTON_GAP, edge),
                     from_top,
                     reveal,
@@ -315,14 +313,12 @@ pub(super) fn card_view(
 /// `at` = (距卡右, 距卡顶或底) 的边距;`from_top` 选择右上还是右下,圆心与圆角圆心对齐(§6)。
 fn hover_button(
     ui: &mut Ui<'_>,
-    key: (&'static str, &std::path::PathBuf),
     at: (f32, f32),
     from_top: bool,
     reveal: f32,
     icon: impl FnOnce(&mut Ui<'_>),
 ) -> cpui::Response {
     let theme = ui.theme();
-    let hovered = crate::ui::components::hover_shown(ui, key);
     let row = ui.row().absolute().right(at.0);
     let row = if from_top {
         row.top(at.1)
@@ -333,11 +329,8 @@ fn hover_button(
         .w(BUTTON)
         .h(BUTTON)
         .rounded(BUTTON / 2.)
-        .bg(if hovered {
-            theme.secondary
-        } else {
-            theme.surface
-        })
+        .bg(theme.surface)
+        .hover(|style| style.bg(theme.secondary))
         .shadow(3., 1., Color::hex(0).alpha(0.22))
         .opacity(reveal)
         .items_center()
@@ -345,7 +338,6 @@ fn hover_button(
         .children_with_response(|ui| {
             icon(ui);
         });
-    crate::ui::components::hover_commit(ui, key, response.hovered());
     if response.hovered() {
         ui.set_cursor(cpui::CursorIcon::Pointer);
     }

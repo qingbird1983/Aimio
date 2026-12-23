@@ -181,7 +181,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             // 右上关闭按钮。
             let close_hint = t!("preview-lightbox-close");
             ui.column().absolute().right(20.).top(20.).children(|ui| {
-                if overlay_button(ui, ("lb", 0), close_hint, 36.0, |ui| {
+                if overlay_button(ui, close_hint, 36.0, |ui| {
                     crate::ui::icons::icon(ui, IconName::Close, 16., Color::hex(OVERLAY_FG));
                 }) {
                     close = true;
@@ -207,7 +207,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                         .gap(4.)
                         .items_center()
                         .children(|ui| {
-                            if overlay_button(ui, ("lb", 1), zoom_out_hint, 32.0, |ui| {
+                            if overlay_button(ui, zoom_out_hint, 32.0, |ui| {
                                 glyph(ui, "−");
                             }) {
                                 let next = item.zoom - ZOOM_STEP;
@@ -223,13 +223,13 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                         .text_color(Color::hex(OVERLAY_FG))
                                         .text_size(13.);
                                 });
-                            if overlay_button(ui, ("lb", 2), zoom_in_hint, 32.0, |ui| {
+                            if overlay_button(ui, zoom_in_hint, 32.0, |ui| {
                                 glyph(ui, "+");
                             }) {
                                 let next = item.zoom + ZOOM_STEP;
                                 apply_zoom(&mut item.zoom, &mut item.pan, next);
                             }
-                            if overlay_button(ui, ("lb", 3), reset_hint, 32.0, |ui| {
+                            if overlay_button(ui, reset_hint, 32.0, |ui| {
                                 glyph(ui, "1x");
                             }) {
                                 apply_zoom(&mut item.zoom, &mut item.pan, MIN_ZOOM);
@@ -253,13 +253,11 @@ fn glyph(ui: &mut Ui<'_>, text: &str) {
 
 fn overlay_button(
     ui: &mut Ui<'_>,
-    key: (&'static str, u8),
     hint: impl std::fmt::Display,
     size: f32,
     draw: impl FnOnce(&mut Ui<'_>),
 ) -> bool {
-    let hovered = crate::ui::components::hover_shown(ui, key);
-    let fill = if hovered { 0.24 } else { 0.12 };
+    let fg = Color::hex(OVERLAY_FG);
     let ((), response) = ui
         .row()
         .w(size)
@@ -267,9 +265,9 @@ fn overlay_button(
         .rounded(size / 2.0)
         .justify_center()
         .items_center()
-        .bg(Color::hex(OVERLAY_FG).alpha(fill))
+        .bg(fg.alpha(0.12))
+        .hover(|style| style.bg(fg.alpha(0.24)))
         .children_with_response(draw);
-    crate::ui::components::hover_commit(ui, key, response.hovered());
     ui.tooltip(&response, hint);
     response.clicked()
 }

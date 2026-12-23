@@ -63,18 +63,15 @@ pub(crate) fn select(
         m.width(width);
         m.custom(move |ui| {
             for option in options {
-                let key = ("provider-select", option.value.clone());
-                let lit = crate::ui::components::hover_shown(ui, &key);
-                let row = ui
+                let response = ui
                     .row()
                     .w_fill()
                     .min_h(30.)
                     .px(10.)
                     .gap(8.)
                     .items_center()
-                    .rounded(6.);
-                let row = if lit { row.bg(hover) } else { row };
-                let response = row
+                    .rounded(6.)
+                    .hover(|style| style.bg(hover))
                     .children_with_response(|ui| {
                         provider_logo::show(
                             ui,
@@ -96,7 +93,6 @@ pub(crate) fn select(
                         }
                     })
                     .1;
-                crate::ui::components::hover_commit(ui, &key, response.hovered());
                 if response.clicked() {
                     return Some(option.value.clone());
                 }

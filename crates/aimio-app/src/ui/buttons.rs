@@ -1,68 +1,260 @@
-//! 应用层按钮封装（Q-197 A1）：全部委托官方 `ui.button`，只保留调用处惯用的
-//! 尺寸档位与 tooltip/aria 口径，不再自绘 canvas 或手写键盘激活。
+//! 应用层按钮封装（Q-197 A1）：
+//! - 常规图标按钮委托官方 `ui.button`（ghost small 24 / medium 32）。
+//! - 官方图标达不到现有精修要求的两处保留自绘，但按官方 `widgets.md` §5 语法写：
+//!   「更多」三点（官方 More 在 13~15px 下点太小几乎不可见）；
+//!   侧栏开关（官方 `Sidebar`/`SidebarCollapsed` 两态图标中心不对齐，自绘共用圆心）。
 //!
-//! - [`icon_button`]：官方 ghost small 图标按钮（24×24）。
-//! - [`toolbar_button`]：官方 ghost 图标按钮（32×32，`enabled=false` 时禁用）。
-//! - [`sidebar_toggle_button`]：官方 `Sidebar`/`SidebarCollapsed` 图标按钮（32×32）。
+//! 自绘按钮 = `ui.canvas` + `.focusable().keys(&[Enter, Space]).rounded(半径)`
+//! + `.aria_role(Button).aria_label(...)` + `p.response().hovered()/pressed()`
+//! + `ui.key_pressed_on` + `ui.tooltip`。
 
 use std::fmt::Display;
+use std::ops::Deref;
 
-use cpui::{IconName, Response, Ui};
+use cpui::accesskit::Role;
+use cpui::{Color, IconName, Key, Painter, Rect, Response, Ui};
 
-/// 图标按钮（24×24，官方 small 档）。
-pub(crate) fn icon_button(ui: &mut Ui<'_>, icon: IconName, tooltip: impl Display) -> Response {
+use crate::ui::tokens::nav_icon_slot;
+
+const ACTIVATE: &[Key] = &[Key::Enter, Key::Space];
+const SMALL_BOX: f32 = 24.0;
+const TOOLBAR_BOX: f32 = 32.0;
+
+/// 自绘按钮的返回：`Deref<Target = Response>` 供锚定菜单/布局，`clicked()` 同时包含
+/// 指针点击与聚焦后的 Enter/Space 键盘激活。
+pub(crate) struct ButtonResponse {
+    response: Response,
+    activated: bool,
+}
+
+impl ButtonResponse {
+    pub(crate) fn clicked(&self) -> bool {
+        self.activated
+    }
+}
+
+impl Deref for ButtonResponse {
+    type Target = Response;
+
+    fn deref(&self) -> &Response {
+        &self.response
+    }
+}
+
+fn finish(response: Response, ui: &mut Ui<'_>, enabled: bool) -> ButtonResponse {
+    let keyboard = enabled
+        && response.focused()
+        && (ui.key_pressed_on(&response, Key::Enter) || ui.key_pressed_on(&response, Key::Space));
+    ButtonResponse {
+        activated: enabled && (response.clicked() || keyboard),
+        response,
+    }
+}
+
+/// 图标按钮（24×24，small 档）；「更多」走自绘三点。
+pub(crate) fn icon_button(
+    ui: &mut Ui<'_>,
+    icon: IconName,
+    tooltip: impl Display,
+) -> ButtonResponse {
+    let icon_size = ui.theme().font_size_sm + 2.0;
+    if icon == IconName::More {
+        return icon_button_in(ui, icon, SMALL_BOX, icon_size, tooltip, true);
+    }
     let tooltip = tooltip.to_string();
-    ui.button(tooltip.as_str())
+    let response = ui
+        .button(tooltip.as_str())
         .icon(icon)
         .icon_only()
         .ghost()
         .small()
         .tooltip(tooltip.as_str())
-        .response()
+        .response();
+    ButtonResponse {
+        activated: response.clicked(),
+        response,
+    }
 }
 
-/// 主工具条图标按钮（32×32，官方 medium 档）；`enabled=false` 时禁用。
+/// 主工具条图标按钮（32×32，medium 档）；`enabled=false` 时禁用；「更多」走自绘三点。
 pub(crate) fn toolbar_button(
     ui: &mut Ui<'_>,
     icon: IconName,
     tooltip: impl Display,
     enabled: bool,
-) -> Response {
+) -> ButtonResponse {
+    if icon == IconName::More {
+        let icon_size = nav_icon_slot(&ui.theme());
+        return icon_button_in(ui, icon, TOOLBAR_BOX, icon_size, tooltip, enabled);
+    }
     let tooltip = tooltip.to_string();
-    ui.button(tooltip.as_str())
+    let response = ui
+        .button(tooltip.as_str())
         .icon(icon)
         .icon_only()
         .ghost()
         .tooltip(tooltip.as_str())
         .disabled(!enabled)
-        .response()
+        .response();
+    ButtonResponse {
+        activated: response.clicked(),
+        response,
+    }
 }
 
-/// 侧栏开关按钮（32×32）：官方 Sidebar / SidebarCollapsed 图标。
+/// 侧栏开关按钮（32×32）：圆角框 + 竖线 + 方向三角，两态共用圆心（官方两态图标中心不齐）。
 pub(crate) fn sidebar_toggle_button(
     ui: &mut Ui<'_>,
     collapsed: bool,
     tooltip: impl Display,
-) -> Response {
+) -> ButtonResponse {
     let tooltip = tooltip.to_string();
-    let icon = if collapsed {
-        IconName::SidebarCollapsed
+    let theme = ui.theme();
+    let response = ui
+        .row()
+        .w(TOOLBAR_BOX)
+        .h(TOOLBAR_BOX)
+        .rounded(TOOLBAR_BOX / 2.0)
+        .hover(|style| style.bg(theme.muted))
+        .active(|style| style.bg(theme.muted.mix(theme.foreground, 0.06)))
+        .children_with_response(|ui| {
+            ui.canvas(TOOLBAR_BOX, TOOLBAR_BOX)
+                .focusable()
+                .keys(ACTIVATE)
+                .rounded(TOOLBAR_BOX / 2.0)
+                .aria_role(Role::Button)
+                .aria_label(tooltip.as_str())
+                .paint(move |p| {
+                    paint_sidebar_toggle(p, collapsed, theme.foreground);
+                })
+        })
+        .0;
+    ui.tooltip(&response, tooltip.as_str());
+    finish(response, ui, true)
+}
+
+fn icon_button_in(
+    ui: &mut Ui<'_>,
+    icon: IconName,
+    box_size: f32,
+    icon_size: f32,
+    tooltip: impl Display,
+    enabled: bool,
+) -> ButtonResponse {
+    let tooltip = tooltip.to_string();
+    let theme = ui.theme();
+    let ink = if enabled {
+        theme.foreground
     } else {
-        IconName::Sidebar
+        theme.muted_foreground.alpha(theme.disabled_opacity)
     };
-    ui.button(tooltip.as_str())
-        .icon(icon)
-        .icon_only()
-        .ghost()
-        .tooltip(tooltip.as_str())
-        .response()
+    let response = ui
+        .row()
+        .w(box_size)
+        .h(box_size)
+        .rounded(box_size / 2.0)
+        .hover(|style| style.bg(theme.muted))
+        .active(|style| style.bg(theme.muted.mix(theme.foreground, 0.06)))
+        .children_with_response(|ui| {
+            let mut canvas = ui
+                .canvas(box_size, box_size)
+                .rounded(box_size / 2.0)
+                .aria_role(Role::Button)
+                .aria_label(tooltip.as_str());
+            if enabled {
+                canvas = canvas.focusable().keys(ACTIVATE);
+            }
+            canvas.paint(move |p| {
+                if icon == IconName::More {
+                    paint_more(p, box_size, box_size, icon_size, ink);
+                } else {
+                    p.icon(
+                        icon,
+                        Rect::new(
+                            (box_size - icon_size) / 2.0,
+                            (box_size - icon_size) / 2.0,
+                            icon_size,
+                            icon_size,
+                        ),
+                        ink,
+                    );
+                }
+            })
+        })
+        .0;
+    ui.tooltip(&response, tooltip.as_str());
+    finish(response, ui, enabled)
+}
+
+/// 「更多」三点：官方 More 在 13~15px 图标下点半径不足 1px，这里按盒尺寸自绘
+/// （24 网格 x = 5/12/19、半径 1.5，半径下限 1.1）。
+fn paint_more(p: &mut Painter<'_>, w: f32, h: f32, icon_size: f32, ink: Color) {
+    let (cx, cy) = (w / 2.0, h / 2.0);
+    let gap = icon_size * 7.0 / 24.0;
+    let radius = (icon_size * 1.5 / 24.0).max(1.1);
+    for dx in [-gap, 0.0, gap] {
+        p.rounded(
+            Rect::new(cx + dx - radius, cy - radius, radius * 2.0, radius * 2.0),
+            radius,
+            ink,
+        );
+    }
+}
+
+/// 侧栏开关图标：圆角矩形框 + 框内左侧竖线 + 方向三角（24 网格，外框随机型字号 + 5）。
+fn paint_sidebar_toggle(p: &mut Painter<'_>, collapsed: bool, color: Color) {
+    let (w, h) = p.size();
+    let (cx, cy) = (w / 2.0, h / 2.0);
+    let u = nav_icon_slot(p.theme()) / 24.0;
+    let at = |x: f32, y: f32| (cx + (x - 12.0) * u, cy + (y - 12.0) * u);
+    let half = 9.0 * u;
+    let radius = 2.0 * u;
+    let (l, t, r, b) = (cx - half, cy - half, cx + half, cy + half);
+    let mut outline = cpui::Path::new();
+    outline
+        .move_to(l + radius, t)
+        .line_to(r - radius, t)
+        .quad_to(r, t, r, t + radius)
+        .line_to(r, b - radius)
+        .quad_to(r, b, r - radius, b)
+        .line_to(l + radius, b)
+        .quad_to(l, b, l, b - radius)
+        .line_to(l, t + radius)
+        .quad_to(l, t, l + radius, t)
+        .close();
+    p.stroke_path(
+        &outline,
+        cpui::StrokeStyle::new(1.25)
+            .cap(cpui::LineCap::Round)
+            .join(cpui::LineJoin::Round),
+        color,
+    );
+    // 框内左侧竖线（侧栏边界，x = 9/24）；两态不动。
+    let (sx, sy0) = at(9.0, 3.0);
+    let (_, sy1) = at(9.0, 21.0);
+    p.line((sx, sy0), (sx, sy1), 1.25, color);
+    // 三角：展开朝左（尖 12.5 / 底 16.5），收起朝右（尖 17.5 / 底 13.5）。
+    let (tip_x, base_x) = if collapsed {
+        (17.5, 13.5)
+    } else {
+        (12.5, 16.5)
+    };
+    let (tx, ty) = at(tip_x, 12.0);
+    let (bx, by0) = at(base_x, 8.0);
+    let (_, by1) = at(base_x, 16.0);
+    let mut arrow = cpui::Path::new();
+    arrow
+        .move_to(bx, by0)
+        .line_to(tx, ty)
+        .line_to(bx, by1)
+        .close();
+    p.fill_path(&arrow, cpui::FillRule::NonZero, color);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use cpui::App;
-    use cpui::Key;
     use cpui_test::{Harness, Role as TestRole, Setup};
 
     struct Buttons {
@@ -85,6 +277,9 @@ mod tests {
                 if sidebar_toggle_button(ui, false, "Toggle sidebar").clicked() {
                     self.clicks += 1;
                 }
+                if icon_button(ui, IconName::More, "More").clicked() {
+                    self.clicks += 1;
+                }
             });
         }
     }
@@ -103,6 +298,7 @@ mod tests {
         harness.get(TestRole::Button, "New");
         harness.get(TestRole::Button, "Frozen");
         harness.get(TestRole::Button, "Toggle sidebar");
+        harness.get(TestRole::Button, "More");
 
         harness.click(TestRole::Button, "Close");
         harness.settle();
@@ -127,5 +323,43 @@ mod tests {
             harness.app.frozen_clicks, 0,
             "disabled button ignores clicks"
         );
+    }
+
+    /// 侧栏开关两态自绘图标共用圆心（官方两态图标中心不齐才自绘）。
+    #[test]
+    fn sidebar_toggle_states_share_the_same_center() {
+        struct Toggle(bool);
+        impl App for Toggle {
+            fn ui(&mut self, ui: &mut Ui<'_>) {
+                sidebar_toggle_button(ui, self.0, "Toggle sidebar");
+            }
+        }
+        let ink_center = |collapsed: bool| -> (f32, f32) {
+            let mut harness =
+                Harness::with(Setup::new().size(60, 60), Toggle(collapsed));
+            harness.settle();
+            let snapshot = harness.snapshot();
+            let bg = snapshot.pixels[0] & 0x00ff_ffff;
+            let (mut min_x, mut max_x, mut min_y, mut max_y) =
+                (f32::MAX, 0.0f32, f32::MAX, 0.0f32);
+            let width = snapshot.width as f32;
+            let (w, h) = (snapshot.width as usize, snapshot.height as usize);
+            for y in 0..h {
+                for x in 0..w {
+                    if snapshot.pixels[y * w + x] & 0x00ff_ffff != bg {
+                        let (x, y) = (x as f32, y as f32);
+                        min_x = min_x.min(x);
+                        max_x = max_x.max(x);
+                        min_y = min_y.min(y);
+                        max_y = max_y.max(y);
+                    }
+                }
+            }
+            assert!(max_x > min_x && max_y > min_y, "toggle paints ink");
+            ((min_x + max_x) / 2. / width, (min_y + max_y) / 2. / width)
+        };
+        let (open, closed) = (ink_center(false), ink_center(true));
+        assert!((open.0 - closed.0).abs() <= 1.5, "x center {open:?} vs {closed:?}");
+        assert!((open.1 - closed.1).abs() <= 1.5, "y center {open:?} vs {closed:?}");
     }
 }
