@@ -20,7 +20,6 @@ pub(crate) fn available(
     request: &mut Option<Request>,
 ) {
     let small = ui.theme().font_size_sm;
-    let size = ui.theme().font_size;
     let muted = ui.theme().muted_foreground;
     let query = edit.query.to_lowercase();
     let visible: Vec<String> = edit
@@ -32,26 +31,14 @@ pub(crate) fn available(
     let mut toggles: Vec<(String, bool)> = Vec::new();
     let mut bulk: Option<bool> = None;
 
-    ui.column().w_fill().gap(SPACE_2).children(|ui| {
-        let label = t!("settings-service-models");
-        let fetch_label = t!("settings-fetch-models");
-        let fetching = edit.busy == Some(Busy::Fetch);
-        let open = edit.available_open;
-        ui.row()
-            .w_fill()
-            .items_center()
-            .gap(SPACE_1)
-            .children(|ui| {
-                let chevron = if open {
-                    IconName::ChevronDown
-                } else {
-                    IconName::ChevronRight
-                };
-                if crate::ui::components::icon_button(ui, chevron, label).clicked() {
-                    edit.available_open = !edit.available_open;
-                }
-                ui.text(label).text_size(size);
-                ui.spacer();
+    let label = t!("settings-service-models");
+    let fetch_label = t!("settings-fetch-models");
+    let fetching = edit.busy == Some(Busy::Fetch);
+    let mut available_open = edit.available_open;
+    ui.collapsible(label)
+        .open(&mut available_open)
+        .children(|ui| {
+            ui.row().w_fill().justify_end().children(|ui| {
                 if ui
                     .button(fetch_label)
                     .outline()
@@ -64,12 +51,9 @@ pub(crate) fn available(
                     *request = Some(Request::Fetch);
                 }
             });
-        let known = edit.available_h;
-        let measured =
-            crate::ui::motion::fold_vertical(ui, "available-models", open, known, SPACE_2, |ui| {
-                ui.text_input(&mut edit.query)
-                    .placeholder(t!("settings-search-models"))
-                    .w_fill();
+            ui.text_input(&mut edit.query)
+                .placeholder(t!("settings-search-models"))
+                .w_fill();
 
                 let count = selected_count(edit);
                 let all = t!("settings-select-all");
@@ -124,9 +108,8 @@ pub(crate) fn available(
                         ui.text(empty).text_size(small).text_color(muted);
                     }
                 });
-            });
-        edit.available_h = measured;
-    });
+        });
+    edit.available_open = available_open;
 
     for (id, checked) in toggles {
         edit.toggle(&id, checked, &app.catalog);
@@ -157,7 +140,6 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
     let mut enable: Option<(String, bool)> = None;
     let mut remove: Option<String> = None;
     let mut sizes: Vec<(String, u32, u32)> = Vec::new();
-    let mut heights: Vec<(String, f32)> = Vec::new();
     let mut manual_added = false;
     let expanded = edit.expanded.clone();
 
@@ -226,22 +208,13 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
                         });
                     let mut context = model.context_window.unwrap_or(0);
                     let mut output = model.max_output.unwrap_or(0);
-                    let known = edit.expanded_heights.get(&id).copied().unwrap_or(0.);
-                    let measured = crate::ui::motion::fold_vertical(
-                        ui,
-                        ("model-params", id.as_str()),
-                        open,
-                        known,
-                        0.,
-                        |ui| params(ui, model, &mut context, &mut output),
-                    );
+                    if open {
+                        params(ui, model, &mut context, &mut output);
+                    }
                     if context != model.context_window.unwrap_or(0)
                         || output != model.max_output.unwrap_or(0)
                     {
                         sizes.push((id.clone(), context, output));
-                    }
-                    if measured != known {
-                        heights.push((id.clone(), measured));
                     }
                 });
             }
@@ -282,9 +255,6 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
             model.context_window = (context > 0).then_some(context);
             model.max_output = (output > 0).then_some(output);
         }
-    }
-    for (id, height) in heights {
-        edit.expanded_heights.insert(id, height);
     }
     if manual_added {
         let id = edit.manual.trim().to_owned();

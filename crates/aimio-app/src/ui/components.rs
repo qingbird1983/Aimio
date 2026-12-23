@@ -1,32 +1,9 @@
 //! 基础组件薄包装：被多页复用的容器与行控件（官方组件组合，不再自绘）。
 
-use std::hash::Hash;
-
 use cpui::{Align, IconName, Side, Ui};
 
 // 按钮族在 `ui::buttons` 薄包装官方 button；这里保留原入口路径。
 pub(crate) use crate::ui::buttons::{icon_button, sidebar_toggle_button, toolbar_button};
-
-/// 读取组合控件上一帧的悬停态（本帧绘制用；本帧结束时用 [`hover_commit`] 提交）。
-pub(crate) fn hover_shown(ui: &mut Ui<'_>, key: impl Hash) -> bool {
-    ui.local_mut(key, || false, |state| *state)
-}
-
-/// 提交本帧悬停态；变化时请求再画一帧。
-pub(crate) fn hover_commit(ui: &mut Ui<'_>, key: impl Hash, hovered: bool) {
-    let changed = ui.local_mut(
-        key,
-        || false,
-        |state| {
-            let changed = *state != hovered;
-            *state = hovered;
-            changed
-        },
-    );
-    if changed {
-        ui.request_repaint();
-    }
-}
 
 /// 带前置图标的下拉（官方 `button` 触发 + `popover` 面板 + `menu_item` 行）。
 pub(crate) fn icon_select<T: Copy + PartialEq>(

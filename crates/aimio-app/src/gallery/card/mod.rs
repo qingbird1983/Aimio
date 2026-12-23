@@ -15,7 +15,10 @@ use aimio_i18n::t;
 
 use self::paper::{PAPER_H, PAPER_POSE, PAPER_W, PAPER_X};
 use super::Card;
-use super::motion::{CardSpring, GALLERY_DIP_IMPULSE};
+use super::motion::{
+    GALLERY_DIP, GALLERY_DIP_IMPULSE, GALLERY_DOCUMENT_FLAP, GALLERY_FLAP, GALLERY_PAPERS,
+    spring_of,
+};
 use super::thumb as gallery_thumb;
 mod folder;
 mod paper;
@@ -75,23 +78,6 @@ pub(super) struct CardHit {
     pub(crate) more: Option<cpui::Response>,
 }
 
-/// 一张卡的姿态(绘制层消费;从弹簧组提取,过冲原样保留)。
-fn card_pose(state: &CardSpring) -> FolderPose {
-    FolderPose {
-        flap: state.flap.p,
-        papers: {
-            let mut values = [0.; 3];
-            if let Some(papers) = &state.papers {
-                for (index, paper) in papers.iter().enumerate() {
-                    values[index] = paper.p;
-                }
-            }
-            values
-        },
-        dip: state.dip.as_ref().map(|spring| spring.p).unwrap_or(0.),
-    }
-}
-
 /// 一张卡:命中区 = 卡界;绘制层扩出 [`OVERHANG`] 且被动(指针穿透);悬停按钮浮在卡内。
 ///
 /// 悬停判定 = **几何包含**(指针是否在卡矩形内),不取框架的 `Response::hovered()`:
@@ -110,13 +96,7 @@ pub(super) fn card_view(
     buttons: CardButtons,
     thumbs: Option<&mut gallery_thumb::ThumbLayer<'_>>,
 ) -> CardHit {
-    let mut pose = FolderPose {
-        flap: 0.,
-        papers: [0.; 3],
-        dip: 0.,
-    };
-
-    let ((hit, hover, moving), r) = ui.column().w(width).h(height).children_with_response(|ui| {
+    let ((hit, hover), r) = ui.column().w(width).h(height).children_with_response(|ui| {
         // 1) 命中层(可访问名也在它上)。绘制层随后声明,画在其上但不抢命中(passive)。
         let hit = ui
             .canvas(Sizing::FILL, Sizing::FILL)
@@ -127,59 +107,49 @@ pub(super) fn card_view(
         // 2) 几何悬停(本帧;rect 是上一帧布局值,布局静态时逐帧相同)。
         let hovered = ui.pointer().is_some_and(|(x, y)| hit.rect().contains(x, y));
 
-        // 3) 弹簧组(§5.1):目标 = 本帧几何悬停,同帧 advance;按下边沿给 dip 冲量(§5.2)。
-        let now = ui.elapsed();
-        let (moving, pose_now) = ui.local_mut(
-            ("gallery-spring", &card.path),
-            || {
-                super::debug_log(&format!("{}: spring REINIT (hovered={hovered})", card.name));
-                CardSpring::new(card.dir, hovered)
-            },
-            |state| {
-                let pressed = hit.pressed();
-                // reduce_motion:弹簧直接到目标姿态,不积分也不播按下回弹。
-                if reduced {
-                    state.last = Some(now);
-                    state.snap(hovered, pressed);
-                    return (false, card_pose(state));
-                }
-                let dt = state
-                    .last
-                    .map(|last| now.saturating_sub(last).as_secs_f32().clamp(0.001, 0.032))
-                    .unwrap_or(1. / 120.);
-                state.last = Some(now);
-                let target = if hovered { 1. } else { 0. };
-                if state.flap.to != target {
-                    super::debug_log(&format!("{}: hover target -> {target}", card.name));
-                }
-                state.flap.retarget(target);
-                let mut moving = state.flap.step(dt);
-                if let Some(papers) = &mut state.papers {
-                    for paper in papers {
-                        paper.retarget(target);
-                        moving |= paper.step(dt);
-                    }
-                }
-                if let Some(dip) = &mut state.dip {
-                    moving |= dip.step(dt);
-                }
-                if card.dir
-                    && pressed
-                    && !state.pressed_prev
-                    && let Some(dip) = &mut state.dip
-                {
-                    dip.impulse(GALLERY_DIP_IMPULSE);
-                    moving = true;
-                }
-                state.pressed_prev = pressed;
-                // 姿态直接取原始弹簧值,不 clamp:欠阻尼弹簧的过冲(尤其回落时
-                // 越过目标的反向过冲)就是「纸张弹跳」的来源,plinth 的 paper() /
-                // lift / lean 同样不 clamp;只有 alpha 类消费处在各自绘制处 clamp。
-                (moving, card_pose(state))
-            },
-        );
-        // pose 供绘制闭包借用(渲染期执行,此时已是本帧值)。
-        pose = pose_now;
+        // 3) 弹簧组(§5.1):目标 = 本帧几何悬停;官方 `spring_with` 自动推进并请求重绘;
+        //    按下边沿给 dip 冲量(§5.2);reduce_motion 下直接到目标姿态。
+        let target = if hovered { 1. } else { 0. };
+        let pressed = hit.pressed();
+        let flap_constants = if card.dir {
+            GALLERY_FLAP
+        } else {
+            GALLERY_DOCUMENT_FLAP
+        };
+        let flap = if reduced {
+            ui.snap_spring(("gallery-flap", &card.path), target)
+        } else {
+            ui.spring_with(("gallery-flap", &card.path), target, spring_of(flap_constants))
+        };
+        let mut papers = [0.; 3];
+        if card.dir {
+            for (index, constants) in GALLERY_PAPERS.iter().enumerate() {
+                papers[index] = if reduced {
+                    ui.snap_spring(("gallery-paper", &card.path, index), target)
+                } else {
+                    ui.spring_with(
+                        ("gallery-paper", &card.path, index),
+                        target,
+                        spring_of(*constants),
+                    )
+                };
+            }
+        }
+        let dip = if card.dir && !reduced {
+            let edge = ui.local_mut(("gallery-pressed", &card.path), || false, |prev| {
+                let edge = pressed && !*prev;
+                *prev = pressed;
+                edge
+            });
+            if edge {
+                ui.snap_spring(("gallery-dip", &card.path), GALLERY_DIP_IMPULSE)
+            } else {
+                ui.spring_with(("gallery-dip", &card.path), 0., spring_of(GALLERY_DIP))
+            }
+        } else {
+            0.
+        };
+        let pose = FolderPose { flap, papers, dip };
 
         // 4) 绘制层:四周扩 OVERHANG 的被动 canvas,不被裁、不抢命中。
         ui.column()
@@ -261,12 +231,9 @@ pub(super) fn card_view(
         } else {
             (None, None)
         };
-        (hit, hover, moving)
+        (hit, hover)
     });
     let (new_doc, more) = hover;
-    if moving {
-        ui.request_repaint();
-    }
     CardHit {
         clicked: hit.clicked() || r.clicked(),
         pressed: hit.pressed() || r.pressed(),
