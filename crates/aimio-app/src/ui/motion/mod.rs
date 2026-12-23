@@ -9,18 +9,16 @@
 //! - fold  = `theme.motion × 5/3`(展开 / 收起,cpui 内建同款)
 //! - enter 0.36s / exit 0.34s / switch 0.28s(页面转场)
 //!
-//! 规范:凡「展开 / 收起」都走 [`fold`](出现/消失状态机见 [`Presence`]);悬停抬升等小反馈走
-//! [`hover`];宫格卡片的姿态动效走 [`Spring`](物理积分,§gallery-cards);不要把像素值直接喂给
-//! `ui.animate`——它的时长按数值跨度缩放(0→240 会慢 240 倍)。
+//! 规范:凡「展开 / 收起」都走 [`fold`]（`ui.animate_with` 官方过渡进度，自动补帧/中途反向/
+//! `theme.motion=0` 到终态）；悬停抬升等小反馈走 [`hover`]；宫格卡片的姿态动效走
+//! [`Spring`](物理积分,§gallery-cards)；不要把像素值直接喂给 `ui.animate`——它的时长按数值
+//! 跨度缩放(0→240 会慢 240 倍)。
 //!
 //! 驱动分工:时长类走 cpui `animate_with`(`theme.motion == 0` 即到终态);物理类 [`Spring`]、
-//! 出现/消失状态机 [`Presence`] 与转场时钟(`ui.elapsed`)按配置 `reduce_motion` 显式跳到目标
-//! (由场景传入;`ui/` 不读 `App`)。
+//! 转场时钟(`ui.elapsed`)按配置 `reduce_motion` 显式跳到目标(由场景传入;`ui/` 不读 `App`)。
 
-mod presence;
 mod spring;
 
-pub(crate) use presence::presence;
 pub(crate) use spring::{Spring, spring_curve};
 
 use std::hash::Hash;

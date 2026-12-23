@@ -74,7 +74,7 @@ pub(crate) fn app_theme(dark: bool, reduce_motion: bool) -> Theme {
     // 小字/标题/控制高度按比例跟着走。文档正文用 document_theme,不受这里影响。
     let base = base.with_font_size(13.0);
     // reduce_motion 走 theme.motion = 0：cpui 内建动画与本仓时长类预设都直接到终态
-    // （弹簧 / Presence / 转场另由配置显式判断）。
+    // （弹簧 / 转场另由配置显式判断）。
     let motion = if reduce_motion { 0.0 } else { base.motion };
     Theme {
         secondary: Color::hex(if dark { 0x2a2a2e } else { 0xf4f4f5 }),

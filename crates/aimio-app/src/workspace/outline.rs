@@ -88,14 +88,10 @@ pub(crate) fn docked(app: &App, window_width: f32) -> bool {
 pub(crate) fn layer(app: &mut App, ui: &mut Ui<'_>, capped: bool, left_offset: f32) {
     let dock = capped && docked(app, ui.window_size().0);
     let side = app.config.outline_side;
-    // 统一展开/收起动效:Presence 给进度(乘面板宽度)与展开途中透明度(reduce 直接到终态)。
-    let presence = crate::ui::motion::presence(
-        ui,
-        ("outline-panel", 0u8),
-        app.outline_open,
-        app.config.reduce_motion,
-    );
-    let width = presence.share * PANEL_WIDTH;
+    // 统一展开/收起动效:官方 `animate_with` 折叠进度(乘面板宽度)与展开途中透明度。
+    let share = crate::ui::motion::fold(ui, ("outline-panel", 0u8), app.outline_open);
+    let width = share * PANEL_WIDTH;
+    let opacity = crate::ui::motion::reveal(share);
     // 平铺与悬浮共用同一个左/右与顶部坐标:打开面板前后、两种形态之间,头部按钮(以及
     // 关闭时的目录触发按钮)都在原地,不随形态跳动。与文档区边缘统一留 4px。
     let top = PANEL_INSET;
@@ -128,7 +124,7 @@ pub(crate) fn layer(app: &mut App, ui: &mut Ui<'_>, capped: bool, left_offset: f
         })
         .when(side == OutlineSide::Right, |this| this.right(PANEL_INSET))
         .w(width)
-        .opacity(presence.opacity)
+        .opacity(opacity)
         .children(|ui| {
             // 悬浮阴影垫在内容层下面自绘(元素 shadow 在圆角底部留方形残影,q-195 D7)。
             if popover && width > 0.5 {

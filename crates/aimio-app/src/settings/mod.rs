@@ -93,9 +93,8 @@ impl Section {
 /// 内容列在滚动区内水平居中,页面自带顶栏(不画文档顶栏)。
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let nav = app.settings_nav_visible(ui.window_size().0);
-    // 与文档侧栏同一条 Presence 口径:占位宽度随进度伸缩,关闭途中仍渲染到 0。
-    let presence = crate::ui::motion::presence(ui, "settings-nav", nav, app.config.reduce_motion);
-    let progress = presence.share;
+    // 与文档侧栏同一套官方 `animate_with` 折叠进度:占位宽度随进度伸缩,关闭途中仍渲染到 0。
+    let progress = crate::ui::motion::fold(ui, "settings-nav", nav);
     let showing = nav || progress > 0.001;
     let background = ui.theme().background;
     ui.column().w_fill().h_fill().bg(background).children(|ui| {

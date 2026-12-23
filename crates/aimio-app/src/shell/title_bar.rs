@@ -24,12 +24,11 @@ const SIDEBAR_SAVE_DEBOUNCE: f64 = 0.35;
 /// 设置页满窗覆盖(Q-189):脱离侧栏占位,进入/返回由页面转场呈现。
 pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let (width, height) = ui.window_size();
-    // 主侧栏 Presence 只随用户开关/窄窗收放,不再随 Settings 翻 false(Q-189:
+    // 主侧栏折叠进度只随用户开关/窄窗收放,不再随 Settings 翻 false(Q-189:
     // 返回后侧栏在原位,不播旧占位滑入;Settings 期间不渲染占位/面板但保持状态)。
     let sidebar = app.sidebar_visible(width);
-    // 统一开关动效:出现/消失状态机给进度(关闭途中仍渲染到 0;reduce_motion 直接到终态)。
-    let presence = crate::ui::motion::presence(ui, "sidebar", sidebar, app.config.reduce_motion);
-    let panel_progress = presence.share;
+    // 统一开关动效:官方 `animate_with` 折叠进度(关闭途中仍渲染到 0;theme.motion=0 直接到终态)。
+    let panel_progress = crate::ui::motion::fold(ui, "sidebar", sidebar);
     let showing = sidebar || panel_progress > 0.001;
     let settings_open = app.main_view == MainView::Settings;
     let settings_opacity = if settings_open {

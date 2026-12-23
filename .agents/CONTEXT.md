@@ -43,7 +43,8 @@
   已完成：A1 按钮/图标（More/侧栏开关因官方图标缺陷保留自绘按 §5，悬停用官方容器）、A2 分段、A4 悬停/按下大部分（仅面包屑文本变色保留 `hover_shown`）；A3 菜单组件改造试做后已回滚（组件换官方非首要）。
   下一步：基础层主题语法（裸 `Color::hex`/`text_size`/`rounded`/阴影收敛）→ 容器/布局写法审计（`Style::` 直接构造、手写布局）→ 状态/动效（`Presence`/自管时钟→`animate_with`/`spring_with`）→ 组件运行隐患排查；每项单独提交 + 全量测试 + 截图/像素核查。
   已修 bug（2026-12-24）：卡片「⋯」点击中心无反应（内层画布缺 `pointer_events_none`）；锁按钮两态图标大小不一（改自绘锁体/锁梁，两态同尺寸）。
-  主题 token 首批已完成（裸字号→theme 派生、rounded(8)→theme.radius、rounded(6)→RADIUS_ROW）；下一步继续容器/布局写法审计与状态/动效官方化。
+  主题 token 首批已完成（裸字号→theme 派生、rounded(8)→theme.radius、rounded(6)→RADIUS_ROW）；自管 `Presence` 已删，三处折叠改用官方 `animate_with`。
+  下一步：容器/布局写法审计（`Style::` 直接构造/overlay 写法、手写布局）→ 剩余动效（卡片弹簧/转场/quick_open 手算时钟评估）→ 运行期隐患排查。
   口径优先级链：基础原子层官方语法、原子件尽量官方 → 复杂组件首选官方 → 官方达不到定制才自研 → 自研首选官方原子件组合 → 仍匹配不到才局部自研且首选官方语法/示例（已写入 Q-197 顶部）。
   待所有者确认项（C）：文件对话框（rfd vs 官方 `FileDialog`）、转场（快照+`ui.image` vs 淡入淡出）、
   面包屑（保留自研+官方语法 vs 官方 `ui.breadcrumb`）。
