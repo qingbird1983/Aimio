@@ -168,6 +168,7 @@ fn capture_state(
     match app.active_surface() {
         ActiveSurface::Home => Some(SnapshotView::Home(crate::workspace::home::snapshot_state(
             app,
+            main_size.1,
         ))),
         // 资料库根视图与工作区宫格/列表共用同一份快照状态(当前视图模式决定卡片或列表行)。
         ActiveSurface::LibraryRoots => Some(SnapshotView::Gallery(Box::new(

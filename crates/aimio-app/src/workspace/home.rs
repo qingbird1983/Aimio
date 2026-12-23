@@ -62,6 +62,9 @@ pub(crate) struct HomeShortcuts {
 pub(crate) struct SnapshotState {
     pub(crate) entries: Vec<RecentEntry>,
     pub(crate) shortcuts: HomeShortcuts,
+    /// 主页可用高度（主区高度 = 窗口高 − 顶栏）；实时与快照同口径，否则垂直居中位
+    /// 置会差一个顶栏高度，转场结束切回实时内容时「噔」地跳一下。
+    pub(crate) viewport_h: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -107,11 +110,12 @@ pub(crate) fn recent_entries(app: &App) -> Vec<RecentEntry> {
     )
 }
 
-/// 快照用窄状态：进入快照前在帧首取一次。
-pub(crate) fn snapshot_state(app: &App) -> SnapshotState {
+/// 快照用窄状态：进入快照前在帧首取一次；`viewport_h` 传主区高度（离屏 target 即主区）。
+pub(crate) fn snapshot_state(app: &App, viewport_h: f32) -> SnapshotState {
     SnapshotState {
         entries: recent_entries(app),
         shortcuts: shortcuts(app),
+        viewport_h,
     }
 }
 
@@ -119,7 +123,9 @@ pub(crate) fn snapshot_state(app: &App) -> SnapshotState {
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let entries = recent_entries(app);
     let shortcuts = shortcuts(app);
-    let (pressed_recent, event) = view(&entries, &shortcuts, ui);
+    let window_h = ui.window_size().1;
+    let viewport_h = (window_h - crate::shell::title_bar::BAR_HEIGHT).max(0.);
+    let (pressed_recent, event) = view(&entries, &shortcuts, viewport_h, ui);
     if pressed_recent {
         // 旧画面快照由帧首 poll 捕获；新页为文档/宫格。
         crate::gallery::snapshot::press_nav(
@@ -174,7 +180,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
 
 /// 离屏快照渲染主页（与实时同一视觉函数，忽略交互结果）。
 pub(crate) fn snapshot(state: &SnapshotState, ui: &mut Ui<'_>) {
-    let _ = view(&state.entries, &state.shortcuts, ui);
+    let _ = view(&state.entries, &state.shortcuts, state.viewport_h, ui);
 }
 
 /// 应用图标（`assets/brand/aimio-md.png`，128×128 透明圆角，解码一次）。
@@ -188,12 +194,11 @@ fn logo() -> Option<&'static Bitmap> {
 fn view(
     entries: &[RecentEntry],
     shortcuts: &HomeShortcuts,
+    viewport_h: f32,
     ui: &mut Ui<'_>,
 ) -> (bool, Option<HomeEvent>) {
     let mut pressed_recent = false;
     let mut event: Option<HomeEvent> = None;
-    let window_h = ui.window_size().1;
-    let viewport_h = (window_h - crate::shell::title_bar::BAR_HEIGHT).max(0.);
     let theme = ui.theme();
     let ink = theme.foreground;
     let muted = theme.muted_foreground;

@@ -394,3 +394,93 @@ fn list_page_snapshots_stay_list_for_workspace_and_roots() {
         let _ = fs::remove_dir_all(&root);
     }
 }
+
+/// 主页快照的可用高度必须与实时同口径（主区高），否则弹性留白少算一个顶栏高度，
+/// 返回动效结束切到实时主页时内容整体「噔」一下下移。
+#[test]
+fn home_snapshot_height_matches_live_main_area() {
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (root, _) = fixture("home-snapshot-height");
+    let mut h = open("fresh", None, &root, false);
+    let rail = if h.app.sidebar_visible(1200.) {
+        h.app.sidebar_width
+    } else {
+        0.
+    };
+    let (mw, mh) = (1200. - rail, 820. - crate::shell::title_bar::BAR_HEIGHT);
+    let style = h.app.reading_style(false);
+    let column = aimio_markdown::render::reading::column_width(aimio_config::ColumnWidth::from(
+        h.app.config.body_width,
+    ))
+    .unwrap_or(aimio_markdown::render::reading::STANDARD);
+    let thumb = crate::gallery::thumb::ThumbParams { style, column };
+    match capture_state(&mut h.app, (mw, mh), thumb, Duration::ZERO) {
+        Some(SnapshotView::Home(state)) => assert_eq!(state.viewport_h, mh),
+        _ => panic!("expected home snapshot state"),
+    }
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// 返回主页时转场快照画出的内容起始行，应与动效结束后的实时主页一致（不跳位）。
+#[test]
+fn returning_home_snapshot_keeps_live_content_position() {
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (root, _) = fixture("home-return-position");
+    let mut h = open("fresh", None, &root, false);
+    let rail = if h.app.sidebar_visible(1200.) {
+        h.app.sidebar_width
+    } else {
+        0.
+    };
+    let top = crate::shell::title_bar::BAR_HEIGHT;
+    let (mw, mh) = (
+        (1200. - rail).round() as usize,
+        (820. - top).round() as usize,
+    );
+
+    click(&mut h, Role::Link, settings_label());
+    h.settle();
+    click(&mut h, Role::Link, settings_back_label());
+    h.frame();
+    let snap = h
+        .app
+        .transition
+        .running
+        .as_ref()
+        .and_then(|t| t.new.as_ref())
+        .expect("returning home captures a snapshot")
+        .rgba()
+        .to_vec();
+    assert_eq!(snap.len(), mw * mh * 4, "snapshot covers the main area");
+    h.settle();
+
+    let live = h.snapshot();
+    let stride = live.width as usize;
+    let mut live_main = Vec::with_capacity(mw * mh * 4);
+    for y in 0..mh {
+        for x in 0..mw {
+            let p = live.pixels[(y + top.round() as usize) * stride + (x + rail.round() as usize)];
+            live_main.extend_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, p as u8, 255]);
+        }
+    }
+    let snap_row = first_content_row(&snap, mw, mh);
+    let live_row = first_content_row(&live_main, mw, mh);
+    assert!(
+        (snap_row as i32 - live_row as i32).abs() <= 2,
+        "home snapshot content row {snap_row} must match live row {live_row}"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+fn first_content_row(rgba: &[u8], width: usize, height: usize) -> usize {
+    let bg = &rgba[0..3];
+    (0..height)
+        .find(|&y| {
+            (0..width).any(|x| {
+                let i = (y * width + x) * 4;
+                (0..3).any(|c| rgba[i + c].abs_diff(bg[c]) > 3)
+            })
+        })
+        .unwrap_or(height)
+}
