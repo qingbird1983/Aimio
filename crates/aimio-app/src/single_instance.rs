@@ -62,12 +62,20 @@ pub(crate) fn start_incoming() {
 }
 
 /// 每帧收走转发过来的路径（外部文件/外部文件夹打开，文件管理器重开）。
-pub(crate) fn poll_incoming(app: &mut App, ui: &mut cpui::Ui<'_>) {
+///
+/// 必须挂在 `App::update`（不是 `App::ui`）：Windows 上窗口最小化时 cpui 不再跑 `ui`，
+/// 只有 `update` 仍随 waker 运行；收到路径后恢复并置前窗口，否则第二实例打开文档时
+/// 窗口不会自动弹出（且路径要等用户手动还原后才处理）。
+pub(crate) fn poll_incoming(app: &mut App, control: &mut cpui::AppControl<'_>) {
     if !aimio_platform::waker_registered() {
-        let waker = ui.waker();
+        let waker = control.waker();
         aimio_platform::set_waker(Box::new(move || waker.wake()));
     }
-    for path in aimio_platform::take_incoming() {
+    let paths = aimio_platform::take_incoming();
+    if paths.is_empty() {
+        return;
+    }
+    for path in paths {
         let path = crate::workspace::absolute(&crate::workspace::native(&path));
         if path.is_dir() {
             crate::workspace::sidebar::add_workspace(app, path);
@@ -75,4 +83,5 @@ pub(crate) fn poll_incoming(app: &mut App, ui: &mut cpui::Ui<'_>) {
             app.open_external_file(path);
         }
     }
+    control.focus_window(cpui::Window::MAIN);
 }

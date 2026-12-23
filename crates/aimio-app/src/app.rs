@@ -401,6 +401,11 @@ impl App {
 }
 
 impl cpui::App for App {
+    /// 窗口最小化时 `ui` 不运行，外部打开请求只在 `update` 里收得到。
+    fn update(&mut self, app: &mut cpui::AppControl<'_>) {
+        crate::single_instance::poll_incoming(self, app);
+    }
+
     fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
         self.menu.begin_frame();
         // 聚焦态只反映本帧渲染出的源码编辑器；切到预览/主页/设置/宫格后不能残留
@@ -418,7 +423,7 @@ impl cpui::App for App {
         self.sync_sidebar_auto_hide(ui.window_size().0);
 
         // 启动恢复 / 命令行打开:只跑一次(用 startup_path 是否已清空判定)。
-        crate::boot::apply_startup(self, ui);
+        crate::boot::apply_startup(self);
 
         // 侧栏扫描结果落地(每帧收割一次后台扫描)。
         crate::workspace::sidebar::poll_scan(self);

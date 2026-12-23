@@ -211,8 +211,7 @@ pub(crate) fn build_provider(
 
 /// 首帧启动恢复:命令行路径 → 文件夹加工作区 / 文档直接打开;无效路径与无参数走
 /// `config.startup` 的「启动时打开」。只跑一次(`startup_done` 置位)。
-pub(crate) fn apply_startup(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    crate::single_instance::poll_incoming(app, ui);
+pub(crate) fn apply_startup(app: &mut App) {
     if app.startup_done {
         return;
     }

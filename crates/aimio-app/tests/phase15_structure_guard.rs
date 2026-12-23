@@ -120,3 +120,37 @@ fn backend_domain_logic_lives_in_extracted_crates() {
     assert!(single.contains("MessageBoxW"));
     assert!(single.contains("aimio_platform::"));
 }
+
+/// 外部打开请求必须在 `App::update` 收取：Windows 上最小化时 cpui 不跑 `ui`，
+/// 放回 `ui`（或启动恢复）会让最小化后的双击打开既不恢复窗口也不处理路径。
+#[test]
+fn external_open_requests_are_polled_in_update_not_ui() {
+    let src = crate_root().join("src");
+    let app = fs::read_to_string(src.join("app.rs")).expect("app.rs");
+    let update = app
+        .find("fn update(&mut self, app: &mut cpui::AppControl<'_>)")
+        .expect("App::update must exist");
+    let after = &app[update..];
+    let body_end = after.find("\n    }\n").expect("update body end");
+    assert!(
+        after[..body_end].contains("single_instance::poll_incoming"),
+        "App::update must poll incoming external-open requests"
+    );
+    let boot = fs::read_to_string(src.join("boot.rs")).expect("boot.rs");
+    let startup = boot
+        .find("pub(crate) fn apply_startup")
+        .expect("apply_startup must exist");
+    let startup_end = boot[startup..]
+        .find("\n}\n")
+        .map(|offset| startup + offset)
+        .expect("apply_startup body end");
+    assert!(
+        !boot[startup..startup_end].contains("poll_incoming"),
+        "apply_startup (ui path) must not poll incoming: minimized windows never run ui"
+    );
+    let single = fs::read_to_string(src.join("single_instance.rs")).expect("single_instance.rs");
+    assert!(
+        single.contains("control.focus_window(cpui::Window::MAIN)"),
+        "incoming paths must focus (restore + raise) the main window"
+    );
+}
