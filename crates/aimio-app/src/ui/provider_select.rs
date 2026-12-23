@@ -56,14 +56,30 @@ pub(crate) fn select(
             ui.spacer();
             let muted = ui.theme().muted_foreground;
             crate::ui::icons::icon(ui, IconName::ChevronDown, crate::ui::tokens::ICON_SM, muted);
+            ui.column()
+                .absolute()
+                .left(0.)
+                .top(0.)
+                .w_fill()
+                .h_fill()
+                .children_with_response(|ui| {
+                    ui.canvas(cpui::Sizing::FILL, cpui::Sizing::FILL)
+                        .rounded(theme.radius)
+                        .focusable()
+                        .keys(&[cpui::Key::Enter, cpui::Key::Space])
+                        .aria_role(cpui::accesskit::Role::Button)
+                        .aria_label(label.clone())
+                        .paint(|_| {})
+                })
+                .0
         })
-        .1;
+        .0;
     // 面板与触发框同宽、左缘对齐(需求:下拉面板向左加宽到和上面框一样长)。
     crate::ui::menu_system::dropdown(ui, menus, &trigger, cpui::Align::Start, |m| {
         m.width(width);
         m.custom(move |ui| {
             for option in options {
-                let response = ui
+                let (response, _) = ui
                     .row()
                     .w_fill()
                     .min_h(30.)
@@ -91,9 +107,24 @@ pub(crate) fn select(
                                 ink,
                             );
                         }
-                    })
-                    .1;
-                if response.clicked() {
+                        ui.column()
+                            .absolute()
+                            .left(0.)
+                            .top(0.)
+                            .w_fill()
+                            .h_fill()
+                            .children_with_response(|ui| {
+                                ui.canvas(cpui::Sizing::FILL, cpui::Sizing::FILL)
+                                    .rounded(crate::ui::tokens::RADIUS_ROW)
+                                    .focusable()
+                                    .keys(&[cpui::Key::Enter, cpui::Key::Space])
+                                    .aria_role(cpui::accesskit::Role::ListBoxOption)
+                                    .aria_label(option.label.clone())
+                                    .paint(|_| {})
+                            })
+                            .0
+                    });
+                if crate::ui::components::activated(ui, &response) {
                     return Some(option.value.clone());
                 }
             }

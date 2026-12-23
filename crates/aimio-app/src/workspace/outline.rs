@@ -6,7 +6,7 @@
 
 use aimio_config::{OutlineSide, READING_FONT_SIZE_DEFAULT, READING_LINE_HEIGHT_DEFAULT};
 use aimio_i18n::t;
-use cpui::{IconName, Motion, Painter, Rect, Ui};
+use cpui::{IconName, Key, Motion, Painter, Rect, Sizing, Ui, accesskit::Role};
 
 use crate::app::App;
 use crate::ui::components::toolbar_button;
@@ -285,7 +285,9 @@ fn panel(app: &mut App, ui: &mut Ui<'_>) {
                 .children(|ui| {
                     for (index, text, active) in rows {
                         let color = if active { ink } else { muted };
-                        let response = ui
+                        let label = text.clone();
+                        // 整行视觉走官方容器，透明画布覆盖整行承载点击/焦点/读屏语义。
+                        let (hit, _) = ui
                             .row()
                             .w_fill()
                             .h(row_h)
@@ -295,9 +297,25 @@ fn panel(app: &mut App, ui: &mut Ui<'_>) {
                             .when(active, |this| this.bg(active_bg))
                             .children_with_response(|ui| {
                                 ui.text(text).text_size(size).text_color(color).truncate();
-                            })
-                            .1;
-                        if response.clicked() {
+                                // 透明覆盖层：整行可点击/聚焦/读屏，视觉仍由外层容器与文本承担。
+                                ui.column()
+                                    .absolute()
+                                    .left(0.)
+                                    .top(0.)
+                                    .w_fill()
+                                    .h_fill()
+                                    .children_with_response(|ui| {
+                                        ui.canvas(Sizing::FILL, Sizing::FILL)
+                                            .rounded(crate::ui::tokens::RADIUS_ROW)
+                                            .focusable()
+                                            .keys(&[Key::Enter, Key::Space])
+                                            .aria_role(Role::Link)
+                                            .aria_label(label)
+                                            .paint(|_| {})
+                                    })
+                                    .0
+                            });
+                        if crate::ui::components::activated(ui, &hit) {
                             app.outline_target = Some(index);
                             app.outline_active = Some(index);
                         }

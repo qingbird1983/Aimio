@@ -1,7 +1,7 @@
 //! 宫格 / 列表顶栏面包屑与返回转场锚点（自 `mod.rs` 拆出守 600 行，审计 28·13）。
 
 use aimio_i18n::t;
-use cpui::{IconName, Ui};
+use cpui::{IconName, Key, Sizing, Ui, accesskit::Role};
 
 use crate::app::App;
 
@@ -41,15 +41,32 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
         let roots_key = "crumb-roots";
         let roots_hovered = crate::ui::components::hover_shown(ui, roots_key);
         let roots_color = if roots_hovered { ink } else { muted };
+        let roots_label = t!("sidebar-section-library").to_string();
         let roots = ui
             .row()
             .children_with_response(|ui| {
-                ui.text(t!("sidebar-section-library"))
+                ui.text(roots_label.clone())
                     .text_size(size)
                     .text_color(roots_color)
                     .truncate();
+                ui.column()
+                    .absolute()
+                    .left(0.)
+                    .top(0.)
+                    .w_fill()
+                    .h_fill()
+                    .children_with_response(|ui| {
+                        ui.canvas(Sizing::FILL, Sizing::FILL)
+                            .rounded(crate::ui::tokens::RADIUS_ROW)
+                            .focusable()
+                            .keys(&[Key::Enter, Key::Space])
+                            .aria_role(Role::Link)
+                            .aria_label(roots_label)
+                            .paint(|_| {})
+                    })
+                    .0
             })
-            .1;
+            .0;
         crate::ui::components::hover_commit(ui, roots_key, roots.hovered());
         if roots.pressed() {
             let root = app.gallery_stack.first().cloned();
@@ -66,7 +83,7 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
                 crate::gallery::transition::Target::Live,
             );
         }
-        if roots.clicked() {
+        if crate::ui::components::activated(ui, &roots) {
             back_to_roots = true;
         }
         crate::ui::icons::icon(
@@ -119,12 +136,29 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
                 let key = ("crumb", dir);
                 let hovered = crate::ui::components::hover_shown(ui, &key);
                 let color = if hovered { ink } else { muted };
+                let label_text = label.clone();
                 let back = ui
                     .row()
                     .children_with_response(|ui| {
                         ui.text(label).text_size(size).text_color(color).truncate();
+                        ui.column()
+                            .absolute()
+                            .left(0.)
+                            .top(0.)
+                            .w_fill()
+                            .h_fill()
+                            .children_with_response(|ui| {
+                                ui.canvas(Sizing::FILL, Sizing::FILL)
+                                    .rounded(crate::ui::tokens::RADIUS_ROW)
+                                    .focusable()
+                                    .keys(&[Key::Enter, Key::Space])
+                                    .aria_role(Role::Link)
+                                    .aria_label(label_text)
+                                    .paint(|_| {})
+                            })
+                            .0
                     })
-                    .1;
+                    .0;
                 crate::ui::components::hover_commit(ui, &key, back.hovered());
                 // 转场意图:按住面包屑登记返回(帧首先捕获子目录画面;§7.1)。
                 // 锚点 = 目标目录中离开第一级的文件夹卡(plinth Exit 口径);
@@ -146,7 +180,7 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
                         crate::gallery::transition::Target::Live,
                     );
                 }
-                if back.clicked() {
+                if crate::ui::components::activated(ui, &back) {
                     back_to = Some(index);
                 }
             }

@@ -63,6 +63,7 @@ pub(crate) fn icon_select<T: Copy + PartialEq>(
     let (border, size) = (theme.border, theme.font_size);
     let hover = crate::ui::tokens::row_fills(&theme).0;
     let selected = options.iter().find(|(value, _, _)| *value == current);
+    let trigger_label = selected.map(|(_, label, _)| (*label).to_owned()).unwrap_or_default();
     let trigger = ui
         .row()
         .w(width)
@@ -85,8 +86,24 @@ pub(crate) fn icon_select<T: Copy + PartialEq>(
                 crate::ui::tokens::ICON_SM,
                 muted,
             );
+            ui.column()
+                .absolute()
+                .left(0.)
+                .top(0.)
+                .w_fill()
+                .h_fill()
+                .children_with_response(|ui| {
+                    ui.canvas(cpui::Sizing::FILL, cpui::Sizing::FILL)
+                        .rounded(theme.radius)
+                        .focusable()
+                        .keys(&[cpui::Key::Enter, cpui::Key::Space])
+                        .aria_role(cpui::accesskit::Role::Button)
+                        .aria_label(trigger_label)
+                        .paint(|_| {})
+                })
+                .0
         })
-        .1;
+        .0;
     crate::ui::menu_system::dropdown(ui, menus, &trigger, cpui::Align::Start, |m| {
         m.width(width);
         m.custom(move |ui| {
@@ -97,7 +114,7 @@ pub(crate) fn icon_select<T: Copy + PartialEq>(
                 } else {
                     theme.muted_foreground
                 };
-                let response = ui
+                let (response, _) = ui
                     .row()
                     .w_fill()
                     .min_h(30.)
@@ -113,9 +130,24 @@ pub(crate) fn icon_select<T: Copy + PartialEq>(
                         if is_current {
                             icons::icon(ui, cpui::IconName::Check, crate::ui::tokens::ICON_SM, ink);
                         }
-                    })
-                    .1;
-                if response.clicked() {
+                        ui.column()
+                            .absolute()
+                            .left(0.)
+                            .top(0.)
+                            .w_fill()
+                            .h_fill()
+                            .children_with_response(|ui| {
+                                ui.canvas(cpui::Sizing::FILL, cpui::Sizing::FILL)
+                                    .rounded(crate::ui::tokens::RADIUS_ROW)
+                                    .focusable()
+                                    .keys(&[cpui::Key::Enter, cpui::Key::Space])
+                                    .aria_role(cpui::accesskit::Role::ListBoxOption)
+                                    .aria_label(*label)
+                                    .paint(|_| {})
+                            })
+                            .0
+                    });
+                if crate::ui::components::activated(ui, &response) {
                     return Some(*value);
                 }
             }

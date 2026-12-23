@@ -8,7 +8,7 @@
 //! 更多(…，含源码/分栏/阅读编辑页布局入口)+ 窗口控制；打开文件/文件夹、宫格、设置收进侧栏/更多。
 
 use aimio_i18n::t;
-use cpui::IconName;
+use cpui::{IconName, Key, Sizing, accesskit::Role};
 use std::path::PathBuf;
 
 use crate::app::{ActiveSurface, App, Layout, MainView};
@@ -430,15 +430,32 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>, max_width: f32) {
                     let key = ("crumb", dir.clone());
                     let hovered = crate::ui::components::hover_shown(ui, &key);
                     let color = if hovered { ink } else { muted };
-                    let response = ui
+                    let label_text = label.clone();
+                    // 透明覆盖层：文本视觉不变，整段可点击/聚焦/读屏。
+                    let (hit, _) = ui
                         .row()
                         .children_with_response(|ui| {
                             ui.text(label.clone()).text_color(color).truncate();
-                        })
-                        .1;
-                    crate::ui::components::hover_commit(ui, &key, response.hovered());
+                            ui.column()
+                                .absolute()
+                                .left(0.)
+                                .top(0.)
+                                .w_fill()
+                                .h_fill()
+                                .children_with_response(|ui| {
+                                    ui.canvas(Sizing::FILL, Sizing::FILL)
+                                        .rounded(crate::ui::tokens::RADIUS_ROW)
+                                        .focusable()
+                                        .keys(&[Key::Enter, Key::Space])
+                                        .aria_role(Role::Link)
+                                        .aria_label(label_text)
+                                        .paint(|_| {})
+                                })
+                                .0
+                        });
+                    crate::ui::components::hover_commit(ui, &key, hit.hovered());
                     // 面包屑回退:按住登记 Exit 意图(旧文档不可快照→新宫格单向下场)。
-                    if response.pressed() {
+                    if hit.pressed() {
                         crate::gallery::snapshot::press_nav(
                             app,
                             ui,
@@ -446,7 +463,7 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>, max_width: f32) {
                             true,
                         );
                     }
-                    if response.clicked() {
+                    if crate::ui::components::activated(ui, &hit) {
                         open_dir = Some(dir.clone());
                     }
                 } else {

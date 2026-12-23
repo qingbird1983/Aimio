@@ -308,7 +308,7 @@ fn base_footnote_jump_task_lock_and_image_lightbox() {
     let link = harness
         .all(Role::Link)
         .into_iter()
-        .next()
+        .find(|link| link.rect().y >= 48.)
         .expect("footnote link");
     let r = link.rect();
     harness.click_at((r.x + r.w * 0.5, r.y + r.h * 0.5));

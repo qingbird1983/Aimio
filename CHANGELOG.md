@@ -7,6 +7,7 @@
 
 ### Added
 
+- **组合控件键盘/无障碍补全（2026-12-24）**：目录条目、文档/宫格面包屑、`icon_select`、`provider_select` 的触发与选项统一补透明覆盖层 canvas（`focusable/keys(Enter,Space)/aria_role/aria_label` + `activated`，视觉不变）；`menu_system::dropdown` 支持画布触发器键盘打开；新增键盘下拉回归测试；全量测试通过。
 - **正文/译文跳转动画改官方 animate_with（2026-12-24）**：进度 0→1 归一化映射 offset（参数三次贝塞尔等价 easeOutCubic），删 `ScrollJump::started`/`Instant` 与 `ease_out_cubic`/`jump_offset`；校正/打断/完成时用 `Motion::new(0.0)` 对齐进度；架构文档同步移除 `Presence` 旧描述；全量测试通过。
 - **目录滚动跟随改官方 animate_with（2026-12-24）**：进度 0→1 由官方 `ui.animate_with` 驱动并映射到 offset（`from + (target-from)*t`），参数三次贝塞尔等价 easeOutCubic；打断/完成用 `Motion::new(0.0)` 对齐进度；删 `FOLLOW_DURATION`/`follow_offset`；全量测试通过。
 - **quick_open 入场淡入改官方 animate_with（2026-12-24）**：key 常驻（关闭时目标 0、打开从 0 过渡），删除 `quick_open_just_opened`/`quick_open_opened_at` 字段与手算时钟；容器/布局审计确认 `Style::` 仅用于官方 overlay API 与文档基座；全量测试通过。

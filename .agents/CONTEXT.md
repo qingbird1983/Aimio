@@ -50,6 +50,8 @@
   正文/译文跳转已改官方 `animate_with`（归一化进度，删 `Instant` 与 `scroll_motion` 旧纯函数）；`docs/architecture/{02,03}` 已同步删 `Presence` 旧描述。
   关键坑：官方 `animate_with`/`animate` 的时长按数值跨度缩放（0→1 才是 `motion.seconds`），像素值必须先归一化再映射。
   运行期隐患专项：修 `gallery/data.rs` 宫格快照窗口下溢（start 钳到条目总数 + `grid_window` 回归测试）；复核非测试 panic 源/字符串切片/下标/除零均安全；补 lightbox 滚轮不穿透背后正文的回归测试。
+  组合控件键盘/无障碍补全：目录条目、文档/宫格面包屑、`icon_select`/`provider_select` 触发与选项用透明覆盖层 canvas 承载 focusable/keys/aria + activated；`menu_system::dropdown` 支持画布触发器键盘打开（新增回归测试）。
+  剩余键盘缺口待评估：`settings_provider.rs` provider 身份块/对话框选择卡片、`gallery/list.rs` 列表行（无 focusable/keys，键盘导航路径待查）、`quick_open` 结果行（已有输入框上下+Enter 主流程）。
   口径优先级链：基础原子层官方语法、原子件尽量官方 → 复杂组件首选官方 → 官方达不到定制才自研 → 自研首选官方原子件组合 → 仍匹配不到才局部自研且首选官方语法/示例（已写入 Q-197 顶部）。
   待所有者确认项（C）：文件对话框（rfd vs 官方 `FileDialog`）、转场（快照+`ui.image` vs 淡入淡出）、
   面包屑（保留自研+官方语法 vs 官方 `ui.breadcrumb`）。

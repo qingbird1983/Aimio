@@ -230,3 +230,67 @@ fn submenu_pointer_protocol_keeps_open_over_secondary_panel() {
         "hovering a plain item collapses the submenu"
     );
 }
+
+/// 自绘画布触发器（provider_select / icon_select 同款透明覆盖层）：键盘聚焦后 Enter 打开下拉。
+struct CanvasTriggerApp {
+    menus: MenuSystem,
+    last: Option<&'static str>,
+}
+
+impl App for CanvasTriggerApp {
+    fn ui(&mut self, ui: &mut Ui<'_>) {
+        self.menus.begin_frame();
+        let trigger = ui
+            .row()
+            .w(120.)
+            .h(32.)
+            .children_with_response(|ui| {
+                ui.text("Choose");
+                ui.column()
+                    .absolute()
+                    .left(0.)
+                    .top(0.)
+                    .w_fill()
+                    .h_fill()
+                    .children_with_response(|ui| {
+                        ui.canvas(cpui::Sizing::FILL, cpui::Sizing::FILL)
+                            .focusable()
+                            .keys(&[Key::Enter, Key::Space])
+                            .aria_role(Role::Button)
+                            .aria_label("Choose")
+                            .paint(|_| {})
+                    })
+                    .0
+            })
+            .0;
+        if let Some(value) =
+            crate::ui::menu_system::dropdown(ui, &mut self.menus, &trigger, Align::Start, |m| {
+                m.item(Item::new("Alpha"), "alpha");
+                m.item(Item::new("Beta"), "beta");
+            })
+        {
+            self.last = Some(value);
+        }
+        self.menus.end_frame();
+    }
+}
+
+#[test]
+fn canvas_dropdown_opens_with_keyboard_and_selects() {
+    let mut harness = Harness::with(
+        Setup::new().size(420, 320),
+        CanvasTriggerApp {
+            menus: MenuSystem::default(),
+            last: None,
+        },
+    );
+    harness.settle();
+    harness.key(Key::Tab);
+    harness.settle();
+    harness.key(Key::Enter);
+    harness.settle();
+    harness.get(TestRole::MenuItem, "Alpha");
+    harness.key(Key::Enter);
+    harness.settle();
+    assert_eq!(harness.app.last, Some("alpha"));
+}

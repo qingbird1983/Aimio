@@ -269,7 +269,7 @@ pub(crate) fn dropdown<'c, T>(
             open.anchor = trigger.rect();
             open.align = align;
         }
-    } else if menus.open.is_none() && trigger.clicked() {
+    } else if menus.open.is_none() && crate::ui::components::activated(ui, trigger) {
         menus.open_dropdown(trigger, align);
     } else {
         return None;
