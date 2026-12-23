@@ -129,8 +129,8 @@ pub(crate) fn lock_button(ui: &mut Ui<'_>, locked: bool, tooltip: impl Display) 
     finish(response, ui, true)
 }
 
-/// 自绘锁图标（24 网格）：锁体圆角矩形 + 锁梁半圆；解锁只去掉右侧竖腿，
-/// 两态外接墨迹宽高完全一致。
+/// 自绘锁图标（24 网格）：锁体圆角矩形 + 锁梁半圆；解锁时锁梁在右上提前收尾
+/// （缺口上沿抬高、不再垂到右腿根部），两态外接墨迹宽高完全一致。
 fn paint_lock(p: &mut Painter<'_>, locked: bool, color: Color, icon_size: f32) {
     let (w, h) = p.size();
     let (cx, cy) = (w / 2.0, h / 2.0);
@@ -158,21 +158,24 @@ fn paint_lock(p: &mut Painter<'_>, locked: bool, color: Color, icon_size: f32) {
         .quad_to(pl, pt, pl + rr, pt)
         .close();
     p.stroke_path(&body, style, color);
-    // 锁梁：左腿 (8,11)→(8,8)，上半圆到 (16,8)；锁住再接右腿到 (16,11)。
+    // 锁梁：左腿 (8,11)→(8,8)，上半圆到 (16,8)；锁住再接右腿到 (16,11)，
+    // 解锁在右上 315° 处提前收尾，让右侧缺口从弧顶附近一直开到锁体顶。
     let (sx, sy) = at(8.0, 11.0);
     let (tx, ty) = at(8.0, 8.0);
     let (arc_cx, arc_cy) = at(12.0, 8.0);
-    let (ex, ey) = at(16.0, 8.0);
+    let arc_end = if locked {
+        std::f32::consts::TAU
+    } else {
+        std::f32::consts::PI * 1.75
+    };
     let mut shackle = cpui::Path::new();
     shackle
         .move_to(sx, sy)
         .line_to(tx, ty)
-        .arc((arc_cx, arc_cy), 4.0 * u, std::f32::consts::PI, std::f32::consts::TAU);
+        .arc((arc_cx, arc_cy), 4.0 * u, std::f32::consts::PI, arc_end);
     if locked {
         let (rx, ry) = at(16.0, 11.0);
         shackle.line_to(rx, ry);
-    } else {
-        shackle.line_to(ex, ey);
     }
     p.stroke_path(&shackle, style, color);
 }
