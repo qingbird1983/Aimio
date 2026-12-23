@@ -38,6 +38,9 @@ pub fn run() -> Result<(), cpui::Error> {
                 {
                     return Ok(());
                 }
+            } else if crate::single_instance::send_focus_to_running() {
+                // 双击桌面图标：已有实例把窗口恢复并置前，不再弹「已在运行」提示框。
+                return Ok(());
             }
             crate::single_instance::notify_running();
             return Ok(());

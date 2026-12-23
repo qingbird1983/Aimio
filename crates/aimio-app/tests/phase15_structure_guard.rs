@@ -159,4 +159,8 @@ fn external_open_requests_are_polled_in_update_not_ui() {
         single.contains("control.focus_window(cpui::Window::MAIN)"),
         "incoming paths must focus (restore + raise) the main window"
     );
+    assert!(
+        boot.contains("send_focus_to_running()"),
+        "second launch without a path must ask the running instance to focus its window"
+    );
 }

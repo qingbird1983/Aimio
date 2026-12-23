@@ -74,6 +74,9 @@ mod windows {
     const SEND_ATTEMPTS: u32 = 20;
     const SEND_RETRY: Duration = Duration::from_millis(25);
     const IPC_PIPE: &str = r"\\.\pipe\Aimio-MD-single-instance";
+    /// 无路径重新启动（双击桌面图标）：只请求已有实例把窗口恢复到前面。
+    /// 控制字符开头，Windows 路径不可能以它开头。
+    const FOCUS_MESSAGE: &str = "\u{1}focus";
 
     /// 单实例互斥句柄：Drop 时关闭；获取失败时返回空句柄，应用照常运行（不拦用户）。
     pub struct Guard(Handle);
@@ -122,11 +125,32 @@ mod windows {
         Launch::First(Guard(handle))
     }
 
-    static INCOMING: Mutex<Option<Receiver<PathBuf>>> = Mutex::new(None);
+    enum IncomingMessage {
+        Path(PathBuf),
+        Focus,
+    }
+
+    /// 本实例启动以来收到的外部请求（非阻塞取出）。
+    #[derive(Debug, Default)]
+    pub struct Incoming {
+        pub paths: Vec<PathBuf>,
+        /// 第二个无路径实例启动（如双击桌面图标）请求把已有窗口恢复到前面。
+        pub focus: bool,
+    }
+
+    static INCOMING: Mutex<Option<Receiver<IncomingMessage>>> = Mutex::new(None);
     static INCOMING_WAKE: Mutex<Option<Box<dyn Fn() + Send>>> = Mutex::new(None);
 
     fn wide(text: &str) -> Vec<u16> {
         text.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    fn classify(message: String) -> IncomingMessage {
+        if message == FOCUS_MESSAGE {
+            IncomingMessage::Focus
+        } else {
+            IncomingMessage::Path(PathBuf::from(message))
+        }
     }
 
     /// 本实例启动时的接收钩子：后台线程监听命名管道，收到的路径转给 UI 线程。
@@ -141,7 +165,7 @@ mod windows {
         *slot = Some(rx);
         std::thread::spawn(move || {
             listen_loop(IPC_PIPE, |message| {
-                let _ = tx.send(PathBuf::from(message));
+                let _ = tx.send(classify(message));
                 if let Ok(slot) = INCOMING_WAKE.lock()
                     && let Some(waker) = slot.as_ref()
                 {
@@ -168,24 +192,32 @@ mod windows {
             .unwrap_or(false)
     }
 
-    /// 取走当前待处理的外部打开路径（非阻塞）。
-    pub fn take_incoming() -> Vec<PathBuf> {
+    /// 取走当前待处理的外部请求（非阻塞）。
+    pub fn take_incoming() -> Incoming {
+        let mut incoming = Incoming::default();
         let Ok(mut slot) = INCOMING.lock() else {
-            return Vec::new();
+            return incoming;
         };
         let Some(rx) = slot.as_mut() else {
-            return Vec::new();
+            return incoming;
         };
-        let mut paths = Vec::new();
-        while let Ok(path) = rx.try_recv() {
-            paths.push(path);
+        while let Ok(message) = rx.try_recv() {
+            match message {
+                IncomingMessage::Path(path) => incoming.paths.push(path),
+                IncomingMessage::Focus => incoming.focus = true,
+            }
         }
-        paths
+        incoming
     }
 
     /// 第二实例把文件路径/文件夹路径发给第一个实例（管道尚未就绪时重试）。
     pub fn send_to_running(message: &str) -> bool {
         send_message(IPC_PIPE, message)
+    }
+
+    /// 无路径第二实例请求已有实例恢复并置前窗口。
+    pub fn send_focus_to_running() -> bool {
+        send_message(IPC_PIPE, FOCUS_MESSAGE)
     }
 
     fn send_message(pipe: &str, message: &str) -> bool {
@@ -299,6 +331,18 @@ mod windows {
         use super::*;
 
         #[test]
+        fn a_focus_message_is_distinguished_from_file_paths() {
+            assert!(matches!(
+                classify(FOCUS_MESSAGE.to_owned()),
+                IncomingMessage::Focus
+            ));
+            assert!(matches!(
+                classify(r"C:\tmp\笔记.md".to_owned()),
+                IncomingMessage::Path(path) if path.as_path() == std::path::Path::new(r"C:\tmp\笔记.md")
+            ));
+        }
+
+        #[test]
         fn a_second_acquire_reports_already_running() {
             let name = format!("Local\\Aimio-MD-test-{}", std::process::id());
             let first = acquire_named(&name);
@@ -370,6 +414,12 @@ mod windows {
 mod windows {
     use std::path::PathBuf;
 
+    #[derive(Debug, Default)]
+    pub struct Incoming {
+        pub paths: Vec<PathBuf>,
+        pub focus: bool,
+    }
+
     pub struct Guard;
 
     pub enum Launch {
@@ -389,16 +439,20 @@ mod windows {
         true
     }
 
-    pub fn take_incoming() -> Vec<PathBuf> {
-        Vec::new()
+    pub fn take_incoming() -> Incoming {
+        Incoming::default()
     }
 
     pub fn send_to_running(_message: &str) -> bool {
         false
     }
+
+    pub fn send_focus_to_running() -> bool {
+        false
+    }
 }
 
 pub use windows::{
-    Guard, Launch, acquire, send_to_running, set_waker, start_incoming, take_incoming,
-    waker_registered,
+    Guard, Incoming, Launch, acquire, send_focus_to_running, send_to_running, set_waker,
+    start_incoming, take_incoming, waker_registered,
 };

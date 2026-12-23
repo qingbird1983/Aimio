@@ -5,7 +5,7 @@
 
 use crate::app::App;
 
-pub(crate) use aimio_platform::{Launch, acquire, send_to_running};
+pub(crate) use aimio_platform::{Launch, acquire, send_focus_to_running, send_to_running};
 
 #[cfg(windows)]
 pub(crate) fn message_box(text: &str, warning: bool) {
@@ -71,11 +71,11 @@ pub(crate) fn poll_incoming(app: &mut App, control: &mut cpui::AppControl<'_>) {
         let waker = control.waker();
         aimio_platform::set_waker(Box::new(move || waker.wake()));
     }
-    let paths = aimio_platform::take_incoming();
-    if paths.is_empty() {
+    let incoming = aimio_platform::take_incoming();
+    if incoming.paths.is_empty() && !incoming.focus {
         return;
     }
-    for path in paths {
+    for path in incoming.paths {
         let path = crate::workspace::absolute(&crate::workspace::native(&path));
         if path.is_dir() {
             crate::workspace::sidebar::add_workspace(app, path);
@@ -83,5 +83,6 @@ pub(crate) fn poll_incoming(app: &mut App, control: &mut cpui::AppControl<'_>) {
             app.open_external_file(path);
         }
     }
+    // 路径转发与无路径重新启动（双击桌面图标）都恢复并置前已有主窗口。
     control.focus_window(cpui::Window::MAIN);
 }
