@@ -28,14 +28,13 @@
 
 **进行中**
 
-| 范围 | 要实现什么 | 状态 / 一句话结论 |
-|---|---|---|
-| Phase-8 侧栏分组与右栏强绑定 | 主页/资料库内置分组、自研侧栏树、分组↔右栏强绑定与入口显隐 | 进行中（2026-12-17 首切片验收通过；剩余布局精修/键盘无障碍/展开动画/50k 实测/阶段报告待所有者安排；只读模式与权限门禁按裁决延后至知识库阶段；[方案](../plans/phase-8-sidebar-sections.md) / [设计稿](../specs/phase-8/00-sidebar-sections.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md)） |
+（无）
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿/阶段报告与 git 历史）
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Phase-8 侧栏分组与右栏强绑定 | ✅ 2026-12-23 所有者验收通过：主页/资料库内置分组、自研侧栏树、分组↔右栏强绑定与入口显隐；[方案](../plans/phase-8-sidebar-sections.md) / [设计稿](../specs/phase-8/00-sidebar-sections.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md) |
 | 迁移期门面 crate 退役删除 | ✅ 2026-12-23 删除 `crates/aimio-md`/`crates/aimio-richtext` 及 workspace 依赖，调用方与测试统一改用 `aimio-markdown::{parse,document}`，守卫固化不得重建；根 `aimio-md/` exe 薄壳保留 |
 | Phase-18 纯后端内核全量下沉 + 核心 CLI 化/Agent 铺垫 | ✅ 2026-12-23 所有者验收通过并重建安装版（未升版本号）：公式/Mermaid/图片（SVG/GIF/远程状态机）引擎与缓存全部下沉 `aimio-markdown::media`，端口收窄为 `TextEngine`/`RasterCodec`/`Localizer`/`PaintBackend`，`VectorAsset`/类型化 `SceneAsset` 取代句柄 downcast，新增无 UI 的 `aimio-core` CLI v1、`headless_pipeline` 与零 UI/结构守卫，app `preview/{math,mermaid,md_image}` 清零；依赖与 plinth 旧 Apache-2.0 快照适配代码全部保留；[报告](../specs/phase-18/report.md) / [方案 18](../plans/phase-18-backend-core-portability.md) / [设计 00](../specs/phase-18/00-core-extraction-and-portability.md) / [设计 01](../specs/phase-18/01-self-built-engines-and-deps.md) / [设计 02](../specs/phase-18/02-core-cli-and-agent-groundwork.md) / [ADR-0019](../adr/ADR-0019-backend-core-portability.md) / [ADR-0020](../adr/ADR-0020-self-built-first-minimal-deps.md) |
 | Phase-17 主页重设计与快速打开 | ✅ 2026-12-23 所有者验收通过并重建安装版：主页重排（logo+标识/开始动作/最近混排+清空/最近区下方快速打开入口）与 `Ctrl+P` 快速打开弹层（搜索已添加资料库的文档与工作区、最近分组、键盘/IME 边界）；[方案](../plans/phase-17-home-and-quick-open.md) / [设计稿 00](../specs/phase-17/00-home.md) / [设计稿 01](../specs/phase-17/01-quick-open.md) / [报告](../specs/phase-17/report.md) |
@@ -125,7 +124,6 @@
 
 | 领域 | 条目（要做什么） | 现状 / 触发条件 |
 |---|---|---|
-| 视图 | **设置改为独立窗口**（原版口径，自绘顶栏） | 当前仍是主区页面；涉多窗口架构，须所有者先批准、写 ADR 后动代码 |
 | 编辑器 | **roundtrip 长尾：特定编辑态后「空行 + 缩进子列表」导出↔重导入失真** | Q-171 fuzz 探测器发现；触发条件：parse 列表续块规则对齐 CommonMark 内容列时一并立项（动解析核心，须先设计） |
 | 排版 | **行内公式段落 CJK Tok 合并与全角挤压对齐**（审计 27·18） | 审计修法与折行机制冲突（合并整段会让长中文段不可折、偏离预览）；需定「合并测量 + 保断点」或「预览 wrap 对齐」方案后再做 |
 | 宫格 | 卡片拖拽、40+ 卡压测 | 未实现（列表视图归 Phase-16） |
@@ -157,7 +155,6 @@
 | 宫格 | 缩略缓存状态机/预取线程去 App 字段（`ThumbStore`/`PrefetchState`） | Phase-15 P4 已下沉卡片装配/预算/规划/缩放；渲染会话与预取线程仍持 `App`/`RichDoc`/`LayoutCache` 句柄，后续再拆 |
 | 宫格 | 快照管线精修（预取策略 / 多页快照 / 缩放过场动效） | 初版已交付（首屏单页 + 哈希缓存）；精修未做 |
 | 宫格 | 转场三向一致（Switch 硬切） | Enter/Exit 有离屏快照；树行 press 不可达，Switch 降级硬切 |
-| 视图 | 侧栏分组与自研树行（Phase-8） | 首切片已验收；剩余见 §1.1 进行中行 |
 | 性能 | 窗口化滚动锚定 | 折行宽度已固定并消除高度回填振荡；剩余：核心 `typeset` 离屏块估算对 HTML/表格/图片粗估，编辑/跳转时的锚定未做 |
 | 发布 | 应用内更新 UI（检查/提示/下载入口） | `aimio-update` 逻辑层与代理检测已就位；自动检查开关暂隐藏，更新 UI 与更新源地址未接（Q-098） |
 
