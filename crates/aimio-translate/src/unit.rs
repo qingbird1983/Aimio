@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use aimio_md::{Document, Node, NodeKind};
+use aimio_markdown::parse::{Document, Node, NodeKind};
 
 use crate::key::content_key;
 

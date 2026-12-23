@@ -1,7 +1,7 @@
 //! 富文档模型与 Markdown 往返编解码（Phase-10 设计稿 §4；Phase-11 扩展结构规则/查找/剪贴板）。
 //!
-//! - 零 UI、零网络、零新外部依赖（仅依赖 workspace 内 `aimio-md`）。
-//! - 导入复用 `aimio-md`/markdown-rs AST 与原文偏移，不自建第二解析器。
+//! - 零 UI、零网络、零新外部依赖（解析复用同 crate `parse`）。
+//! - 导入复用 `parse`/markdown-rs AST 与原文偏移，不自建第二解析器。
 //! - 未编辑顶层块按原文范围保留字节；编辑过的顶层块规范化重序列化，经源区间补丁写回。
 //! - 纯函数编辑规划（`edit` / `flow` / `convert` / `rules` / `search` / `clipboard`）
 //!   + 统一 apply / 快照撤销（`history`）+ 不变量检查（`invariants`）。

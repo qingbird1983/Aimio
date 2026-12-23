@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use aimio_i18n::tr;
-use aimio_richtext::{DocPos, DocSelection, PlacePath};
+use aimio_markdown::document::{DocPos, DocSelection, PlacePath};
 use cpui_test::Role;
 
 use super::{editor_rect, open_document, paragraph_screen_point, unlock};

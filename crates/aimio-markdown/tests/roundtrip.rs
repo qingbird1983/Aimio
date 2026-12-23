@@ -1,7 +1,7 @@
 //! W0 往返保真测试：语料「导入 → 不编辑 → 导出」字节一致；代表块编辑/拆分后重序列化
 //! → 补丁写回邻块字节不变 → 重导入语义一致（规范序列化稳定）。
 
-use aimio_richtext::{
+use aimio_markdown::document::{
     Align, Block, BlockKind, Eol, InlineObject, LinkTarget, Marks, OBJECT_CHAR, RichDoc, RichText,
     check_invariants, import, inline_markdown, semantic_hash, serialize_block,
 };

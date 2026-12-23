@@ -187,35 +187,35 @@ pub(crate) fn handle_actions(app: &mut App, ui: &mut Ui<'_>) {
     }
     if ui.action(Action::Bold) {
         if app.is_editing_page() {
-            app.rich_toggle_format(aimio_richtext::FormatMark::Bold);
+            app.rich_toggle_format(aimio_markdown::document::FormatMark::Bold);
         } else {
             app.toggle_selection_wrap("**");
         }
     }
     if ui.action(Action::Italic) {
         if app.is_editing_page() {
-            app.rich_toggle_format(aimio_richtext::FormatMark::Italic);
+            app.rich_toggle_format(aimio_markdown::document::FormatMark::Italic);
         } else {
             app.toggle_selection_wrap("*");
         }
     }
     if ui.action(Action::Strikethrough) {
         if app.is_editing_page() {
-            app.rich_toggle_format(aimio_richtext::FormatMark::Delete);
+            app.rich_toggle_format(aimio_markdown::document::FormatMark::Delete);
         } else {
             app.toggle_selection_wrap("~~");
         }
     }
     if ui.action(Action::Highlight) {
         if app.is_editing_page() {
-            app.rich_toggle_format(aimio_richtext::FormatMark::Highlight);
+            app.rich_toggle_format(aimio_markdown::document::FormatMark::Highlight);
         } else {
             app.toggle_selection_wrap("==");
         }
     }
     if ui.action(Action::InlineCode) {
         if app.is_editing_page() {
-            app.rich_toggle_format(aimio_richtext::FormatMark::Code);
+            app.rich_toggle_format(aimio_markdown::document::FormatMark::Code);
         } else {
             app.toggle_selection_wrap("`");
         }
@@ -230,31 +230,31 @@ pub(crate) fn handle_actions(app: &mut App, ui: &mut Ui<'_>) {
     for (action, target) in [
         (
             Action::BlockParagraph,
-            aimio_richtext::BlockTarget::Paragraph,
+            aimio_markdown::document::BlockTarget::Paragraph,
         ),
         (
             Action::BlockHeading1,
-            aimio_richtext::BlockTarget::Heading(1),
+            aimio_markdown::document::BlockTarget::Heading(1),
         ),
         (
             Action::BlockHeading2,
-            aimio_richtext::BlockTarget::Heading(2),
+            aimio_markdown::document::BlockTarget::Heading(2),
         ),
         (
             Action::BlockHeading3,
-            aimio_richtext::BlockTarget::Heading(3),
+            aimio_markdown::document::BlockTarget::Heading(3),
         ),
         (
             Action::BlockHeading4,
-            aimio_richtext::BlockTarget::Heading(4),
+            aimio_markdown::document::BlockTarget::Heading(4),
         ),
         (
             Action::BlockHeading5,
-            aimio_richtext::BlockTarget::Heading(5),
+            aimio_markdown::document::BlockTarget::Heading(5),
         ),
         (
             Action::BlockHeading6,
-            aimio_richtext::BlockTarget::Heading(6),
+            aimio_markdown::document::BlockTarget::Heading(6),
         ),
     ] {
         if ui.action(action) {

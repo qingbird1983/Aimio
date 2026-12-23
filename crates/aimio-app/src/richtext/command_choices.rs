@@ -1,7 +1,7 @@
 //! 编辑页菜单/工具栏的「转换为 / 插入」候选目录：i18n 标签 + 图标 + 核心可用性查询。
 
 use aimio_i18n::t;
-use aimio_richtext::{BlockTarget, InsertBlock, can_convert_target, can_insert_block};
+use aimio_markdown::document::{BlockTarget, InsertBlock, can_convert_target, can_insert_block};
 use cpui::IconName;
 
 use crate::app::App;

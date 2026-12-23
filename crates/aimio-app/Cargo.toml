@@ -11,10 +11,7 @@ publish.workspace = true
 cpui = { workspace = true }
 cpui-icons = { workspace = true }
 # 逻辑层：文档解析与块模型 / 翻译闭环 / 配置读写 / 界面文案 / 代理检测与连通测试。
-# Phase-12 M1/M2a 起 Markdown 总后端在 aimio-markdown（旧 aimio-md/aimio-richtext 为迁移期门面）。
 aimio-markdown = { workspace = true }
-aimio-md = { workspace = true }
-aimio-richtext = { workspace = true }
 aimio-translate = { workspace = true }
 # 工作区/文件/文档域后端（Phase-14 P1）。
 aimio-workspace = { workspace = true }

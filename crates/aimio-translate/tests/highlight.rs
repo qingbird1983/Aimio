@@ -1,6 +1,6 @@
 //! W4 回归：`==高亮==` / 脚注 / 引用式链接的解析扩展不改变块切分与缓存键。
 
-use aimio_md::Document;
+use aimio_markdown::parse::Document;
 use aimio_translate::{TranslationCache, ViewMode, content_key, render_view, split_units};
 
 const SOURCE: &str = "\

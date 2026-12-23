@@ -1,8 +1,8 @@
 //! 编辑页剪贴板：复制走模型 `selection_markdown`；粘贴优先结构化 Markdown（失败回退纯文本）；
 //! 公式/图表源码框内粘贴/剪切走源字符串事务，只读属性块禁止剪切/粘贴修改。
 
+use aimio_markdown::document::{EditKind, looks_structured_markdown};
 use aimio_markdown::query;
-use aimio_richtext::{EditKind, looks_structured_markdown};
 use cpui::Ui;
 
 use crate::app::App;
@@ -55,7 +55,7 @@ pub(crate) fn copy_selection(app: &mut App, ui: &mut Ui<'_>, cut: bool) -> bool 
         .rich_editor
         .editor
         .as_ref()
-        .map(|editor| aimio_richtext::selection_markdown(&editor.doc, &editor.selection))
+        .map(|editor| aimio_markdown::document::selection_markdown(&editor.doc, &editor.selection))
         .unwrap_or_default();
     if text.is_empty() {
         return false;

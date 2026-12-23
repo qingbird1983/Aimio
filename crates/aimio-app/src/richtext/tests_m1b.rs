@@ -2,8 +2,8 @@
 //! 行内公式浮层与行内图片/引用图面板（命中来自基座 `Scene.hits`）。
 
 use aimio_i18n::tr;
+use aimio_markdown::document::{DocPos, DocSelection, InlineObject, LinkContextMode, OBJECT_CHAR};
 use aimio_markdown::scene::HitPayload;
-use aimio_richtext::{DocPos, DocSelection, InlineObject, LinkContextMode, OBJECT_CHAR};
 use cpui::{Key, Shortcut};
 use cpui_test::{Harness, Role};
 

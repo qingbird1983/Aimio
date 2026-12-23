@@ -9,8 +9,7 @@
 ## 定位与职责
 
 `aimio-app` 是全仓唯一接触 cpui 的 crate，只做窗口、组件组装与界面编排；逻辑行为在零 UI 依赖的逻辑 crate
-（Phase-12 M1/M2a/M2b/M2c 起 Markdown 后端总 crate `aimio-markdown`（`parse`/`document`/`semantic`/`render`/`typeset`/`scene`/`query`/`ports`），旧
-`aimio-md` / `aimio-richtext` 为迁移期重导出门面；Phase-14 起工作区/文件/文档域后端 `aimio-workspace`；
+（Phase-12 M1/M2a/M2b/M2c 起 Markdown 后端总 crate `aimio-markdown`（`parse`/`document`/`semantic`/`render`/`typeset`/`scene`/`query`/`ports`）；Phase-14 起工作区/文件/文档域后端 `aimio-workspace`；
 Phase-15 起编辑器后端 `aimio-editor`、宫格后端 `aimio-gallery`、平台无头能力 `aimio-platform`，并扩展
 `aimio-translate` 承接翻译会话/窗口/导出/探测/解析；另 `aimio-config` / `aimio-i18n` / `aimio-update`）。
 
@@ -173,7 +172,7 @@ crates/aimio-app/src/
 
 | 环节 | 交换的数据 | 现状 | 落点 | 不动 |
 |---|---|---|---|---|
-| Markdown 解析 | `aimio_md::Document`（块/行内 + 原文偏移 + 大纲；门面重导出 `aimio-markdown::parse`） | `markdown` crate → 自有 `Node` 映射 | `crates/aimio-markdown/src/parse/` | 全部 UI |
+| Markdown 解析 | `aimio_markdown::parse::Document`（块/行内 + 原文偏移 + 大纲） | `markdown` crate → 自有 `Node` 映射 | `crates/aimio-markdown/src/parse/` | 全部 UI |
 | 语义/样式/排版/场景 | `RichDoc`/`SemanticDoc`/`RenderStyle`/`LaidDoc`/`Scene`/`HitRegion`/`A11yNode` | `aimio-markdown` 核心单源（L1 `semantic` → L2 `render` → L3 `typeset`（编辑态仅公式/Mermaid 源码+渲染同显）→ L4 `scene`/`query`；无编辑专用排版层） | 核心各层；app 仅 `md_base` 端口/`CpuiPaint` 适配 | 核心零 cpui/零 app |
 | 翻译源 | `aimio_translate::TranslationProvider` | OpenAI 兼容 / 免费源 / mock | 新 provider 实现 | 翻译会话与视图 |
 | 阅读/译文/缩略覆盖层 | `md_base::LayoutCache`/`Scene`/`query` + `preview` 共享支撑 | 唯一基座路径（M4c-2 删除回退开关与旧渲染外壳；`reading_base`/`translate_base`/`thumb/base_render` 消费） | 覆盖层只做交互/命中转发/命中区消费 | 核心排版/场景 |
@@ -211,8 +210,8 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
 | workspace | 分组侧栏与自研树行、主页简单页、资料库概览占位、文档打开/切换、正文区容器、大纲、状态栏、工作区扫描 | 不放 Markdown 渲染 |
 | preview | 块级/行内渲染、窗口化、图片、阅读主题、列宽 | 不改文档状态 |
 | editor | 自研源码编辑器（模型/排版/着色/视图）、选区命令、查找替换（共享查找条外壳 + 源码命中状态） | 不渲染预览正文（在 preview） |
-| richtext | 解锁编辑页编辑覆盖层（M4d/ADR-0017）：基础文本类输入/IME/选区/光标/剪贴板/撤销/格式与块转换命令/查找替换/链接面板/行内公式与图片浮层/选区工具栏/右键菜单/斜杠命令/公式·Mermaid 源码框输入/代码块与表格编辑（M2a）/滚动跟随；显示层全部复用基座 `typeset`/`scene`/`md_base::paint`（与阅读一比一，图片/网络图/徽标按预览渲染）；第一轮属性块只读，属性块编辑后期重设计 | 不做 Markdown 往返/事务（在 `aimio-richtext`）、不自算排版/几何/绘制/场景、不改预览渲染 |
-| translate | 翻译会话、译文视图、导出、对照窗口化 | 不做 Markdown 解析（在 `aimio-md`） |
+| richtext | 解锁编辑页编辑覆盖层（M4d/ADR-0017）：基础文本类输入/IME/选区/光标/剪贴板/撤销/格式与块转换命令/查找替换/链接面板/行内公式与图片浮层/选区工具栏/右键菜单/斜杠命令/公式·Mermaid 源码框输入/代码块与表格编辑（M2a）/滚动跟随；显示层全部复用基座 `typeset`/`scene`/`md_base::paint`（与阅读一比一，图片/网络图/徽标按预览渲染）；第一轮属性块只读，属性块编辑后期重设计 | 不做 Markdown 往返/事务（在 `aimio-markdown::document`）、不自算排版/几何/绘制/场景、不改预览渲染 |
+| translate | 翻译会话、译文视图、导出、对照窗口化 | 不做 Markdown 解析（在 `aimio-markdown::parse`） |
 | settings | 设置八页（含显示，Q-156）、模型编辑、后台探测、配置写回 | 不碰文档内容 |
 | files | 文件动作、fs 辅助、保存与关窗确认 | 不做界面布局 |
 | gallery | 宫格网格、卡片绘制与动效、转场 | 不改侧栏树与文档正文；第二场景复用同一卡片组件 |
@@ -246,7 +245,7 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
 
 ## 与其他模块的关系
 
-- 依赖：`aimio-markdown`（Phase-12 总后端：`parse`/`document`/`semantic`/`render`/`typeset`/`edit`/`scene`/`query` 已迁入；app `md_base` 仅余端口适配/场景生成门面/绘制适配；旧 `aimio-md`/`aimio-richtext` 为迁移期门面）、`aimio-translate`（切分/缓存/provider）、`aimio-config`（配置）、界面文案（`.ftl`）与 cpui；cpui 只在本 crate。
+- 依赖：`aimio-markdown`（Phase-12 总后端：`parse`/`document`/`semantic`/`render`/`typeset`/`edit`/`scene`/`query` 已迁入；app `md_base` 仅余端口适配/场景生成门面/绘制适配）、`aimio-translate`（切分/缓存/provider）、`aimio-config`（配置）、界面文案（`.ftl`）与 cpui；cpui 只在本 crate。
 - 新 crate 边界：Phase-12 ADR-0015/0016 起允许独立逻辑 crate 收拢后端（`aimio-markdown` 已落；app 内其它纯逻辑按 `docs/design/specs/phase-12/03-app-backend-extraction-inventory.md` 排期分批下沉）。
 
 ## 风险与待决

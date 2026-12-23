@@ -292,7 +292,7 @@ fn localize_row(markdown: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aimio_md::Document;
+    use aimio_markdown::parse::Document;
     use aimio_translate::{TranslationCache, TranslationUnit, split_units};
 
     #[test]

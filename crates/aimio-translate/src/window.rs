@@ -124,7 +124,7 @@ mod tests {
     #[test]
     fn window_targets_deduplicate_identical_units() {
         let source = "Repeated.\n\nRepeated.\n";
-        let doc = aimio_md::Document::parse(source).expect("parse");
+        let doc = aimio_markdown::parse::Document::parse(source).expect("parse");
         let units = crate::split_units(&doc);
         let targets = select_window_targets(&units, &TranslationCache::new(), 0..source.len());
         assert_eq!(targets.len(), 1);
@@ -133,7 +133,7 @@ mod tests {
     #[test]
     fn translation_targets_narrow_to_keys_or_plan_missing() {
         let source = "One.\n\nTwo.\n";
-        let doc = aimio_md::Document::parse(source).expect("parse");
+        let doc = aimio_markdown::parse::Document::parse(source).expect("parse");
         let units = crate::split_units(&doc);
         let mut cache = TranslationCache::new();
         let all = translation_targets(&units, &cache, None);

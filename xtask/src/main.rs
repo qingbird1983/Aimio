@@ -6,7 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use aimio_md::Document;
+use aimio_markdown::parse::Document;
 use aimio_translate::{TranslationCache, ViewMode, plan, render_view, split_units};
 
 mod sample;

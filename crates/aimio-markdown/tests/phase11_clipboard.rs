@@ -1,7 +1,7 @@
 //! Phase-11 W0 选区 Markdown 复制切片测试。
 
-use aimio_richtext::clipboard::{rich_text_slice_markdown, selection_markdown};
-use aimio_richtext::{
+use aimio_markdown::document::clipboard::{rich_text_slice_markdown, selection_markdown};
+use aimio_markdown::document::{
     BlockKind, DocPos, DocSelection, Eol, InlineObject, Marks, PlacePath, RichDoc, RichEditor,
     RichText, check_invariants, import, serialize_block,
 };
@@ -351,7 +351,7 @@ fn selection_markdown_table_cells_gfm_and_tsv() {
         },
     );
     let table = BlockKind::Table {
-        align: vec![aimio_richtext::Align::None; 2],
+        align: vec![aimio_markdown::document::Align::None; 2],
         header: vec![rich, RichText::plain("z")],
         rows: vec![vec![RichText::plain("1"), RichText::plain("2")]],
     };

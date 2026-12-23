@@ -2,8 +2,8 @@
 //! 链接/查找替换等属性块或高级面板暂提示后期实现，不再依赖自造渲染层。
 
 use aimio_i18n::t;
+use aimio_markdown::document::{BlockTarget, FormatMark, RichEditor};
 use aimio_markdown::query;
-use aimio_richtext::{BlockTarget, FormatMark, RichEditor};
 
 use crate::app::App;
 
@@ -90,7 +90,7 @@ pub(crate) fn run_block_target(app: &mut App, target: BlockTarget) -> bool {
 }
 
 /// 插入新块（表格/代码块/公式块/提示块/分隔线/图片；空选区/选区清理由核心事务）。
-pub(crate) fn run_insert(app: &mut App, block: aimio_richtext::InsertBlock) -> bool {
+pub(crate) fn run_insert(app: &mut App, block: aimio_markdown::document::InsertBlock) -> bool {
     if !can_edit_selection(app) {
         toast_unsupported(app);
         return false;

@@ -5,10 +5,10 @@
 //! - 语义往返：导出 Markdown 重新导入后语义哈希一致
 //! - 撤销/重做：单步 undo→redo 还原当前态；undo 全部回到初始文档；redo 全部回到最终态
 
-use aimio_richtext::convert::BlockTarget;
-use aimio_richtext::convert::InsertBlock;
-use aimio_richtext::search::find;
-use aimio_richtext::{
+use aimio_markdown::document::convert::BlockTarget;
+use aimio_markdown::document::convert::InsertBlock;
+use aimio_markdown::document::search::find;
+use aimio_markdown::document::{
     Align, BlockKind, DocPos, DocSelection, EditError, EditKind, EditPlan, FormatMark, RichDoc,
     RichEditor, TableEdit, apply_link, check_invariants, delete_selection, edit_table, flow,
     import, insert_block, insert_line_break, insert_text, paste_markdown, replace_all,
@@ -48,11 +48,11 @@ fn valid_state(doc: &RichDoc, context: &str) {
     let reimported = import(text).unwrap_or_else(|error| panic!("{context}: reimport: {error}"));
     if reimported.semantic_hash() != doc.semantic_hash() {
         // 逐块语义哈希（不含 id/source）定位差异；PartialEq 含 id 会掩盖真差异。
-        use aimio_richtext::semantic_hash;
+        use aimio_markdown::document::semantic_hash;
         let before: Vec<_> = doc.blocks.iter().map(semantic_hash).collect();
         let after: Vec<_> = reimported.blocks.iter().map(semantic_hash).collect();
         // 空段无投影（semantic 序列两边都过滤 blank），zip 按语义序列对齐。
-        let is_blank = |block: &&aimio_richtext::Block| {
+        let is_blank = |block: &&aimio_markdown::document::Block| {
             matches!(block.kind, BlockKind::Paragraph) && block.text.is_empty()
         };
         let doc_sema: Vec<_> = doc.blocks.iter().filter(|b| !is_blank(b)).collect();
@@ -76,7 +76,7 @@ REIMPORTED={:#?}",
     }
 }
 
-fn all_task_items(blocks: &[aimio_richtext::Block], out: &mut Vec<u64>) {
+fn all_task_items(blocks: &[aimio_markdown::document::Block], out: &mut Vec<u64>) {
     for block in blocks {
         if matches!(block.kind, BlockKind::ListItem { checked: Some(_) }) {
             out.push(block.id);
@@ -134,7 +134,7 @@ fn fuzz_seed(seed: u64, initial_source: &str, iterations: usize) {
             continue;
         }
         let choice = rng.below(25);
-        let result: Result<(), aimio_richtext::EditError> = match choice {
+        let result: Result<(), aimio_markdown::document::EditError> = match choice {
             0..=3 => {
                 // 随机插入
                 let (leaf_start, leaf_end) = &leaves[rng.below(leaves.len())];
@@ -296,7 +296,7 @@ fn fuzz_seed(seed: u64, initial_source: &str, iterations: usize) {
                 for _ in 0..count {
                     paste_text.push_str(chunks[rng.below(chunks.len())]);
                 }
-                let plan = aimio_richtext::paste(&editor.doc, &selection, &paste_text);
+                let plan = aimio_markdown::document::paste(&editor.doc, &selection, &paste_text);
                 match plan {
                     Ok(plan) => {
                         editor.selection = selection;

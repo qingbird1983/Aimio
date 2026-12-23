@@ -4,9 +4,9 @@
 use std::time::Duration;
 
 use aimio_i18n::tr;
+use aimio_markdown::document::{BlockKind, PlacePath};
 use aimio_markdown::scene::HitPayload;
 use aimio_markdown::typeset::ModelMap;
-use aimio_richtext::{BlockKind, PlacePath};
 use cpui::{Key, Shortcut};
 use cpui_test::{Harness, Role};
 

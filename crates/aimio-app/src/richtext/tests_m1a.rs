@@ -2,7 +2,7 @@
 //! 与显示 Markdown 标记开关在编辑页的接线。
 
 use aimio_i18n::tr;
-use aimio_richtext::{BlockKind, DocPos, PlacePath};
+use aimio_markdown::document::{BlockKind, DocPos, PlacePath};
 use cpui::{Key, Shortcut};
 use cpui_test::{Harness, Role};
 

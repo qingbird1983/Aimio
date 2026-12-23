@@ -8,8 +8,7 @@ publish.workspace = true
 
 [dependencies]
 # Q-004：块切分的输入；依赖边界见 standards/01 §2（零 UI，网络只在本 crate 的 provider 层）。
-aimio-md = { workspace = true }
-# Markdown 总后端公开入口（Phase-15 P3：翻译单元解析/大纲映射用 parse/document 公开 API）。
+# Markdown 总后端公开入口（parse 块切分输入 / document 解析成单元与 RichDoc 公开 API）。
 aimio-markdown = { workspace = true }
 # Q-082：缓存落盘共用 aimio-config 的原子写（同目录唯一临时文件 → fsync → 改名），
 # 避免第二份必须同步演化的拷贝；config 零依赖、不构成环。

@@ -88,7 +88,7 @@ impl App {
         if synced {
             return Ok(());
         }
-        let editor = aimio_richtext::RichEditor::from_source(&self.editor)
+        let editor = aimio_markdown::document::RichEditor::from_source(&self.editor)
             .map_err(|error| error.to_string())?;
         self.rich_editor.editor = Some(editor);
         self.rich_editor.synced_text = self.editor.clone();

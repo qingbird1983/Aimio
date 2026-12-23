@@ -456,7 +456,7 @@ mod tests {
     #[test]
     fn table_translation_is_rendered_as_a_table_not_a_quote() {
         let source = "| Name | Value |\n|---|---|\n| a | 1 |\n";
-        let doc = aimio_md::Document::parse(source).expect("parse table");
+        let doc = aimio_markdown::parse::Document::parse(source).expect("parse table");
         let units = crate::unit::split_units(&doc);
         let mut cache = TranslationCache::new();
         for unit in &units {
@@ -476,7 +476,7 @@ mod tests {
     #[test]
     fn render_blocks_keeps_one_row_per_top_level_block() {
         let source = "# 标题\n\n第一段。\n\n第二段。\n";
-        let doc = aimio_md::Document::parse(source).expect("parse");
+        let doc = aimio_markdown::parse::Document::parse(source).expect("parse");
         let units = crate::unit::split_units(&doc);
         let blocks: Vec<Range<usize>> = doc.blocks().iter().map(|block| block.range()).collect();
         let rows = render_blocks(
@@ -496,7 +496,7 @@ mod tests {
     #[test]
     fn render_blocks_replaces_only_the_streaming_unit() {
         let source = "第一段。\n\n第二段。\n";
-        let doc = aimio_md::Document::parse(source).expect("parse");
+        let doc = aimio_markdown::parse::Document::parse(source).expect("parse");
         let units = crate::unit::split_units(&doc);
         let blocks: Vec<Range<usize>> = doc.blocks().iter().map(|block| block.range()).collect();
         let mut cache = TranslationCache::new();
@@ -530,7 +530,7 @@ mod tests {
     #[test]
     fn partial_none_renders_from_the_cache() {
         let source = "第一段。\n\n第二段。\n";
-        let doc = aimio_md::Document::parse(source).expect("parse");
+        let doc = aimio_markdown::parse::Document::parse(source).expect("parse");
         let units = crate::unit::split_units(&doc);
         let blocks: Vec<Range<usize>> = doc.blocks().iter().map(|block| block.range()).collect();
         let mut cache = TranslationCache::new();

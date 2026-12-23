@@ -2,7 +2,7 @@
 //! （surface 容器 + 标签 + 单行输入 + 应用/取消按钮 + Esc/Enter 按键协议），
 //! 本模块只收敛共同的骨架与收尾协议，条内特有内容经回调/事务闭包注入。
 
-use aimio_richtext::RichEditor;
+use aimio_markdown::document::RichEditor;
 use cpui::{Key, Ui};
 
 use crate::app::App;

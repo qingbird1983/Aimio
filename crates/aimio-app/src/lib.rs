@@ -1,6 +1,6 @@
 //! Aimio-MD 的 UI 层——整个工程唯一接触 cpui 的 crate(分层红线,standards/01 §2)。
 //!
-//! 逻辑层(`aimio-md` / `aimio-translate` / `aimio-config` /
+//! 逻辑层(`aimio-markdown` / `aimio-translate` / `aimio-config` /
 //! `aimio-update`)全部零 UI 依赖;本 crate 只做窗口、组件组装与界面编排。
 //! UI 框架是 immediate-mode:状态直接放在 [`app::App`] 结构体上,
 //! 每帧由 [`cpui::App::ui`] 重新声明整个界面。

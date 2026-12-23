@@ -344,7 +344,8 @@ mod tests {
             fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
                 if !self.started {
                     self.started = true;
-                    let doc = aimio_md::Document::parse("One.\n\nTwo.\n").expect("parse");
+                    let doc =
+                        aimio_markdown::parse::Document::parse("One.\n\nTwo.\n").expect("parse");
                     let units = aimio_translate::split_units(&doc);
                     assert_eq!(units.len(), 2);
                     self.app.provider = Some(std::sync::Arc::new(PanicProvider));

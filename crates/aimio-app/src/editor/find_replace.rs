@@ -1,6 +1,6 @@
 //! 查找替换条(源码编辑器与富编辑页共享外壳;cpui textarea 无内置,自做面板)。
 //!
-//! 基础版口径:ASCII 大小写不敏感的子串搜索(算法单一真源在 `aimio_richtext::search::find_ranges`);
+//! 基础版口径:ASCII 大小写不敏感的子串搜索(算法单一真源在 `aimio_markdown::document::search::find_ranges`);
 //! Enter / 按钮跳命中;单处替换独立撤销步、全部替换一组一步撤销(P9 自研编辑器统一走模型)。
 //! 匹配高亮由各视图绘制(全部命中淡色 + 当前命中实色)。
 

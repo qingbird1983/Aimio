@@ -1,6 +1,6 @@
 //! md_base 远程图片注入/行内图片流测试（Phase-18 自 tests.rs 拆出守单文件上限）。
 
-use aimio_richtext::import;
+use aimio_markdown::document::import;
 use cpui::FontSystem;
 
 use super::types::DisplayOptions;

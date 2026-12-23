@@ -2,11 +2,11 @@
 //! 复用共享 `ui::menu_system::context`，命令统一经命令层与模型事务，几何/块定位来自核心 query。
 
 use aimio_i18n::t;
-use aimio_markdown::query;
-use aimio_markdown::scene::{Point, Scene};
-use aimio_richtext::{
+use aimio_markdown::document::{
     Align, BlockId, BlockKind, BlockTarget, FormatMark, InlineObject, InsertBlock, TableEdit,
 };
+use aimio_markdown::query;
+use aimio_markdown::scene::{Point, Scene};
 use cpui::{IconName, Response, Ui};
 
 use crate::app::App;

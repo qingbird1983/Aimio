@@ -2,7 +2,7 @@
 //! `RichEditor::set_code_language` 事务写入（一步撤销）。
 
 use aimio_i18n::t;
-use aimio_richtext::BlockId;
+use aimio_markdown::document::BlockId;
 use cpui::Ui;
 
 use crate::app::App;

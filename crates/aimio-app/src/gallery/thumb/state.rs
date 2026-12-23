@@ -27,15 +27,17 @@ struct CachedDoc {
 
 struct ThumbDoc {
     /// 统一富文档模型（只保留它；原 `Document`/AST 导入后即丢弃，Q-166）。
-    rich: Option<aimio_richtext::RichDoc>,
+    rich: Option<aimio_markdown::document::RichDoc>,
     /// 基座排版缓存（每文档独立持有：base_path 固定，跨卡片互不清空）。
     cache: std::cell::RefCell<crate::md_base::LayoutCache>,
 }
 
 /// 统一模型导入 + 缩略跳过文首 H1（卡片已用文件名作标题，避免两层重复）。
-fn build_thumb_rich(doc: &aimio_md::Document) -> Option<aimio_richtext::RichDoc> {
-    use aimio_richtext::BlockKind;
-    let mut rich = aimio_richtext::import_document(doc, doc.source()).ok()?;
+fn build_thumb_rich(
+    doc: &aimio_markdown::parse::Document,
+) -> Option<aimio_markdown::document::RichDoc> {
+    use aimio_markdown::document::BlockKind;
+    let mut rich = aimio_markdown::document::import_document(doc, doc.source()).ok()?;
     let mut skip = None;
     for (index, block) in rich.blocks.iter().enumerate() {
         match &block.kind {
@@ -135,7 +137,7 @@ impl ThumbStore {
         &mut self,
         path: PathBuf,
         modified: Option<SystemTime>,
-        parsed: Option<(aimio_md::Document, PathBuf)>,
+        parsed: Option<(aimio_markdown::parse::Document, PathBuf)>,
         now: Duration,
     ) {
         if let Some(cached) = self.docs.get(&path) {
@@ -289,7 +291,7 @@ pub(crate) fn render_placeholder(ui: &mut Ui<'_>, area: Rect) {
 /// 只读前 64KiB：缩略只画页首一屏，长文档不再每次缓存未命中都整篇解析。
 /// 截断可能切在 UTF-8 多字节字符中，只接受「末尾不完整字符」并丢弃之；
 /// 正文中的非法 UTF-8 仍按不可读文档处理（返回 None 走占位卡）。
-pub(crate) fn parse_document(path: &Path) -> Option<(aimio_md::Document, PathBuf)> {
+pub(crate) fn parse_document(path: &Path) -> Option<(aimio_markdown::parse::Document, PathBuf)> {
     use std::io::Read;
     let file = std::fs::File::open(path).ok()?;
     let mut bytes = Vec::new();
@@ -311,7 +313,7 @@ pub(crate) fn parse_document(path: &Path) -> Option<(aimio_md::Document, PathBuf
         Err(_) => return None,
     };
     let text = text.trim_start_matches('\u{feff}');
-    let doc = aimio_md::Document::parse(text).ok()?;
+    let doc = aimio_markdown::parse::Document::parse(text).ok()?;
     let base = path.parent().unwrap_or(Path::new(".")).to_path_buf();
     Some((doc, base))
 }

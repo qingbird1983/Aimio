@@ -5,7 +5,7 @@
 //! 典型流程（Q-007 翻译闭环在此之上组装）：
 //!
 //! ```
-//! use aimio_md::Document;
+//! use aimio_markdown::parse::Document;
 //! use aimio_translate::{TranslationCache, plan, split_units};
 //!
 //! let doc = Document::parse("# 标题\n\n正文").unwrap();

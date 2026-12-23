@@ -4,7 +4,7 @@
 
 ## 用途
 
-- **块切分**（`split_units`）：把 `aimio-md` 的文档切成翻译单元——可翻译叶子块（段落 / 标题 / 整张表格）
+- **块切分**（`split_units`）：把 `aimio-markdown::parse` 的文档切成翻译单元——可翻译叶子块（段落 / 标题 / 整张表格）
   与原样保留块（代码块、数学、HTML、分隔线、链接定义），按原文顺序覆盖全文。
 - **内容哈希键**（`content_key`）：单元原文归一化（CRLF / CR → LF、去首尾空白）后的 SHA-256 hex。
 - **失效判定**（`plan`）：对照缓存给出 `hits`（直接用译文）与 `missing`（需送译，同内容键只出现一次）。
@@ -27,7 +27,7 @@
 workspace 内依赖：`aimio-translate = { workspace = true }`；单独构建 `cargo build -p aimio-translate`。
 
 ```rust
-use aimio_md::Document;
+use aimio_markdown::parse::Document;
 use aimio_translate::{TranslationCache, plan, split_units};
 
 let doc = Document::parse("# 标题\n\n正文").unwrap();
@@ -59,7 +59,7 @@ cargo test -p aimio-translate
 
 ## 依赖边界
 
-依赖 `aimio-md`（块切分的输入，迁移期门面）+ `aimio-markdown`（`parse`/`document` 解析成单元与 `RichDoc`）+
+依赖 `aimio-markdown`（`parse`/`document` 解析成单元与 `RichDoc`，块切分输入）+
 `aimio-config`（缓存目录）+ `aimio-update`（代理复用）+ serde / serde_json（缓存落盘）+ sha2（稳定内容键）+
 ureq（provider）；零 UI；**网络只在本 crate 的 provider 层**。
 设计决策见 roadmap §4 决策日志；解析库偏移语义见 `.agents/pitfalls/P-002-markdown-rs-解析行为与偏移语义.md`；

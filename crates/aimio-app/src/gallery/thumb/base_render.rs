@@ -3,9 +3,9 @@
 
 use std::cell::RefCell;
 
+use aimio_markdown::document::RichDoc;
 use aimio_markdown::ports::PaintBackend;
 use aimio_markdown::scene::{A11yNode, A11yRole, Rect as CoreRect};
-use aimio_richtext::RichDoc;
 use cpui::Ui;
 
 use super::scale::ThumbScale;

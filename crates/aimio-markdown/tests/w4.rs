@@ -1,6 +1,6 @@
 //! W4 规则测试：表格行列/对齐、源码框编辑与代码块语言。
 
-use aimio_richtext::{
+use aimio_markdown::document::{
     Align, BlockKind, DocPos, DocSelection, EditError, EditKind, InlineObject, PlacePath, RichDoc,
     RichEditor, TableEdit, check_invariants, edit_table, import, set_code_language,
     set_inline_image, set_inline_math, set_source_block,
@@ -502,11 +502,11 @@ fn multi_line_paste_into_table_cell_is_rejected_and_single_line_roundtrips() {
         offset: 1,
     });
     assert!(matches!(
-        aimio_richtext::paste(&doc, &selection, "x\ny"),
+        aimio_markdown::document::paste(&doc, &selection, "x\ny"),
         Err(EditError::Unsupported(_))
     ));
     assert!(matches!(
-        aimio_richtext::paste(&doc, &selection, "x\n\ny"),
+        aimio_markdown::document::paste(&doc, &selection, "x\n\ny"),
         Err(EditError::Unsupported(_))
     ));
     assert_eq!(
@@ -514,7 +514,7 @@ fn multi_line_paste_into_table_cell_is_rejected_and_single_line_roundtrips() {
         source,
         "rejected paste leaves model untouched"
     );
-    let plan = aimio_richtext::paste(&doc, &selection, "x").unwrap();
+    let plan = aimio_markdown::document::paste(&doc, &selection, "x").unwrap();
     assert_eq!(
         plan.doc_after.export(),
         "| A | B |\n| --- | --- |\n| 1x | 2 |\n"

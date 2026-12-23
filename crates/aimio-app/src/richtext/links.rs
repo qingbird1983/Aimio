@@ -2,7 +2,7 @@
 //! `document::link_context`，写入经 `RichEditor::apply_link`。
 
 use aimio_i18n::t;
-use aimio_richtext::{LinkContext, LinkContextMode};
+use aimio_markdown::document::{LinkContext, LinkContextMode};
 use cpui::{Key, Ui};
 
 use crate::app::App;
@@ -57,7 +57,7 @@ pub(crate) fn open_panel(app: &mut App) {
         .rich_editor
         .editor
         .as_ref()
-        .map(|editor| aimio_richtext::link_context(&editor.doc, &editor.selection));
+        .map(|editor| aimio_markdown::document::link_context(&editor.doc, &editor.selection));
     let Some(result) = context else {
         toast_unsupported(app);
         return;
@@ -85,7 +85,7 @@ pub(crate) fn caret_in_link(app: &App) -> bool {
         return false;
     }
     matches!(
-        aimio_richtext::link_context(&editor.doc, &editor.selection),
+        aimio_markdown::document::link_context(&editor.doc, &editor.selection),
         Ok(context) if context.mode == LinkContextMode::EditExisting
     )
 }

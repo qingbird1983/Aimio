@@ -4,9 +4,9 @@
 
 use std::time::Duration;
 
+use aimio_markdown::document::{BlockId, BlockKind};
 use aimio_markdown::query;
 use aimio_markdown::scene::{ActionKind, HitPayload, Point, Scene};
-use aimio_richtext::{BlockId, BlockKind};
 use cpui::accesskit::Role;
 use cpui::{CursorIcon, Key, Place, Style, Ui};
 
@@ -286,7 +286,7 @@ pub(crate) fn render_hits(
 pub(crate) fn open_context(app: &mut App) {
     let (table, callout) = match app.rich_editor.editor.as_ref() {
         Some(editor) => (
-            aimio_richtext::table_context(&editor.doc, &editor.selection.caret),
+            aimio_markdown::document::table_context(&editor.doc, &editor.selection.caret),
             callout_block(&editor.doc, &editor.selection.caret),
         ),
         None => (None, None),
@@ -295,11 +295,14 @@ pub(crate) fn open_context(app: &mut App) {
     app.rich_editor.menu_callout = callout;
 }
 
-fn callout_block(doc: &aimio_richtext::RichDoc, pos: &aimio_richtext::DocPos) -> Option<BlockId> {
+fn callout_block(
+    doc: &aimio_markdown::document::RichDoc,
+    pos: &aimio_markdown::document::DocPos,
+) -> Option<BlockId> {
     let block = doc.find_block(pos.block)?;
     matches!(
         block.kind,
-        aimio_richtext::BlockKind::Blockquote { callout: Some(_) }
+        aimio_markdown::document::BlockKind::Blockquote { callout: Some(_) }
     )
     .then_some(block.id)
 }
@@ -307,8 +310,8 @@ fn callout_block(doc: &aimio_richtext::RichDoc, pos: &aimio_richtext::DocPos) ->
 /// 执行表格结构/对齐菜单命令（一步撤销）。
 pub(crate) fn run_table_edit(
     app: &mut App,
-    ctx: aimio_richtext::TableContext,
-    op: aimio_richtext::TableEdit,
+    ctx: aimio_markdown::document::TableContext,
+    op: aimio_markdown::document::TableEdit,
 ) -> bool {
     let ok = with_editor(app, |editor| {
         editor.edit_table(ctx.block, ctx.row, ctx.col, op).is_ok()

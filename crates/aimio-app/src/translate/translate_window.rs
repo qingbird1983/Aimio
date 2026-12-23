@@ -195,7 +195,7 @@ mod tests {
     #[test]
     fn window_targets_deduplicates_identical_units() {
         let source = "Repeated.\n\nRepeated.\n";
-        let doc = aimio_md::Document::parse(source).expect("parse");
+        let doc = aimio_markdown::parse::Document::parse(source).expect("parse");
         let units = aimio_translate::split_units(&doc);
         let targets = select_window_targets(
             &units,

@@ -1,8 +1,8 @@
 //! Phase-13 M1c Harness 行为测试：选区浮动工具栏、斜杠命令菜单、右键菜单与代码语言条。
 
 use aimio_i18n::tr;
+use aimio_markdown::document::InlineObject;
 use aimio_markdown::scene::HitPayload;
-use aimio_richtext::InlineObject;
 use cpui::{Key, Shortcut};
 use cpui_test::{Harness, Role};
 

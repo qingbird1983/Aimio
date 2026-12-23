@@ -250,7 +250,7 @@ pub(crate) fn trigger(app: &mut App, ui: &mut Ui<'_>, left_offset: f32) {
 ///
 /// 译文纯文本来自 [`rebuild_titles`] 维护的缓存(与 `outline` 平行),每帧不再
 /// 逐条查找单元 + 解析 Markdown;缓存未覆盖时回落原文标题。
-fn outline_title(app: &App, index: usize, heading: &aimio_md::Heading) -> String {
+fn outline_title(app: &App, index: usize, heading: &aimio_markdown::parse::Heading) -> String {
     if !app.translation_on {
         return heading.text.clone();
     }

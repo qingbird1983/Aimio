@@ -1,8 +1,8 @@
 //! 编辑页查找/替换（M1a）：状态、按 `(query, revision)` 重算缓存、命中高亮矩形、
 //! 底部查找条与当前命中滚动定位（不改变编辑器选区）。
 
+use aimio_markdown::document::{DocPos, DocSelection};
 use aimio_markdown::query;
-use aimio_richtext::{DocPos, DocSelection};
 use cpui::{Color, FontSystem, Response, Ui};
 
 use crate::app::App;

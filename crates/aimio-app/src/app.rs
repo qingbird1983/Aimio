@@ -124,8 +124,8 @@ pub(crate) struct App {
     /// 状态栏字数/行数缓存(非空白字符数, 行数):随 `source` 在内容变更点更新(apply_source / 切文档 / 清文档)。
     pub(crate) source_counts: (usize, usize),
     /// 镜像的解析结果(预览与对照视图共用;原文一变就由后台重解析)。
-    pub(crate) source_doc: Option<aimio_md::Document>,
-    pub(crate) source_rich: Option<aimio_richtext::RichDoc>,
+    pub(crate) source_doc: Option<aimio_markdown::parse::Document>,
+    pub(crate) source_rich: Option<aimio_markdown::document::RichDoc>,
     pub(crate) base_reading: crate::workspace::reading_base::ReadingBase,
     /// 整篇预览的脚注索引(解析落地时构建一次,Rc 共享给渲染;每帧全树重建是审计 13·21 的 CPU 空烧源)。
     pub(crate) footnote_index: std::rc::Rc<aimio_markdown::semantic::footnote::FootnoteIndex>,
@@ -145,7 +145,7 @@ pub(crate) struct App {
     /// 翻译单元(带 range + key)、顶层块范围、标题大纲(后台解析落地)。
     pub(crate) units: Vec<TranslationUnit>,
     pub(crate) block_ranges: Vec<Range<usize>>,
-    pub(crate) outline: Vec<aimio_md::Heading>,
+    pub(crate) outline: Vec<aimio_markdown::parse::Heading>,
     /// 每个大纲标题所在的顶层块索引(与 `outline` 平行;目录跳转与滚动跟随用)。
     pub(crate) outline_blocks: Vec<usize>,
     /// 目录条目的显示纯文本(与 `outline` 平行;`None` = 该项显示原文标题);失效点全量重建。

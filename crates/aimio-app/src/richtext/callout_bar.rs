@@ -2,7 +2,7 @@
 //! `RichEditor::set_callout_head` 写入（一步撤销）。无类型应用即转为普通引用。
 
 use aimio_i18n::t;
-use aimio_richtext::{BlockId, BlockKind, CalloutKind, parse_head};
+use aimio_markdown::document::{BlockId, BlockKind, CalloutKind, parse_head};
 use cpui::Ui;
 
 use crate::app::App;

@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use aimio_md::Document;
+use aimio_markdown::parse::Document;
 use aimio_translate::{CacheError, TranslationCache, UnitKind, content_key, plan, split_units};
 
 const DOC: &str = "\

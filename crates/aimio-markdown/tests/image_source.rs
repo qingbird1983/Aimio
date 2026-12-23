@@ -1,8 +1,10 @@
 //! 独占图片块源码编辑：导入/导出保真、源字符串事务编辑、撤销重做与语义往返。
 
-use aimio_richtext::{BlockKind, EditKind, RichEditor, check_invariants, import, set_source_block};
+use aimio_markdown::document::{
+    BlockKind, EditKind, RichEditor, check_invariants, import, set_source_block,
+};
 
-fn roundtrip(doc: &aimio_richtext::RichDoc, context: &str) {
+fn roundtrip(doc: &aimio_markdown::document::RichDoc, context: &str) {
     check_invariants(doc).unwrap_or_else(|error| panic!("{context}: invariants: {error}"));
     let text = doc.export();
     let reimported = import(text).unwrap_or_else(|error| panic!("{context}: reimport: {error}"));

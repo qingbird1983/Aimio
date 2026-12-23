@@ -11,7 +11,8 @@ use cpui_test::{Harness, Role, Setup};
 use crate::app::{App, Layout};
 
 pub(super) fn open_document(tag: &str, markdown: &str) -> (Harness<App>, PathBuf) {
-    let root = std::env::temp_dir().join(format!("aimio-richtext-{tag}-{}", std::process::id()));
+    let root =
+        std::env::temp_dir().join(format!("aimio-markdown-doc-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     let path = root.join("doc.md");

@@ -67,12 +67,11 @@ xtask/           开发自动化(samples / bench),不进入发布产物
 根 Cargo.toml    workspace 成员(`aimio-md` + `crates/*` + `xtask`)与共享依赖版本
 ```
 
-crate 划分(逻辑层自原 Aimio v0.1.4 迁入,crate 名不变;UI 层唯一 cpui 接触面):
+crate 划分（逻辑层自原 Aimio v0.1.4 迁入并收敛至后端 crate；UI 层唯一 cpui 接触面 `aimio-app`）:
 
 | crate | 职责 | 依赖边界 |
 |---|---|---|
-| `aimio-md` | Markdown → AST(块/行内/样式段 + 原文偏移 + 大纲) | 只依赖 markdown |
-| `aimio-richtext` | 富文档模型(块/行内 runs/BlockId)+ Markdown 往返编解码(Phase-10) | 零 UI;只依赖 `aimio-md` |
+| `aimio-markdown` | Markdown 总后端（Phase-12/ADR-0015）：`parse` 解析/`document` 富文档/`semantic`/`render`/`typeset`/`media`/`scene`/`query`/`ports` | 零 UI、零 cpui/`aimio-app`；零网络 |
 | `aimio-translate` | 块切分与哈希键、provider 抽象(OpenAI 兼容/免费源/mock)、译文缓存、无头翻译会话/窗口/导出/探测/目录、文档解析成单元（Phase-15 P3） | 零 UI;**翻译网络只在此 crate**;不产出界面文案（错误结构化，由 UI 取 `.ftl`）；不依赖 cpui/`aimio-app` |
 | `aimio-i18n` | 界面文案(Fluent catalog，`t!` / `tr`) | 零 UI、零网络；文案在 `locales/<tag>/<区域>.ftl` |
 | `aimio-config` | 配置结构(v6)、路径与缓存目录(`%APPDATA%\Aimio-MD`)、原子写 | 零 UI;只依赖 serde/serde_json |

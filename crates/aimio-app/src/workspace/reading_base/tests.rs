@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use aimio_richtext::BlockKind;
+use aimio_markdown::document::BlockKind;
 use cpui::Shortcut;
 use cpui::accesskit::Role;
 use cpui_test::{Harness, Setup};

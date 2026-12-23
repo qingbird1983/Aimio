@@ -1,6 +1,6 @@
 //! 对照视图与导出的对外契约。
 
-use aimio_md::Document;
+use aimio_markdown::parse::Document;
 use aimio_translate::{
     TRANSLATE_LINK_PREFIX, TranslationCache, ViewMode, export_translation, render_view, split_units,
 };

@@ -29,7 +29,7 @@ use crate::preview::document_theme::ReadingStyle;
 /// 整篇排版（一次性创建缓存；测试/一次性场景用）。
 #[cfg(test)]
 pub(crate) fn layout_doc(
-    doc: &aimio_richtext::RichDoc,
+    doc: &aimio_markdown::document::RichDoc,
     style: &ReadingStyle,
     fonts: &cpui::FontSystem,
     width: f32,

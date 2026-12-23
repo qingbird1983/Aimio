@@ -36,6 +36,7 @@
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| 迁移期门面 crate 退役删除 | ✅ 2026-12-23 删除 `crates/aimio-md`/`crates/aimio-richtext` 及 workspace 依赖，调用方与测试统一改用 `aimio-markdown::{parse,document}`，守卫固化不得重建；根 `aimio-md/` exe 薄壳保留 |
 | Phase-18 纯后端内核全量下沉 + 核心 CLI 化/Agent 铺垫 | ✅ 2026-12-23 所有者验收通过并重建安装版（未升版本号）：公式/Mermaid/图片（SVG/GIF/远程状态机）引擎与缓存全部下沉 `aimio-markdown::media`，端口收窄为 `TextEngine`/`RasterCodec`/`Localizer`/`PaintBackend`，`VectorAsset`/类型化 `SceneAsset` 取代句柄 downcast，新增无 UI 的 `aimio-core` CLI v1、`headless_pipeline` 与零 UI/结构守卫，app `preview/{math,mermaid,md_image}` 清零；依赖与 plinth 旧 Apache-2.0 快照适配代码全部保留；[报告](../specs/phase-18/report.md) / [方案 18](../plans/phase-18-backend-core-portability.md) / [设计 00](../specs/phase-18/00-core-extraction-and-portability.md) / [设计 01](../specs/phase-18/01-self-built-engines-and-deps.md) / [设计 02](../specs/phase-18/02-core-cli-and-agent-groundwork.md) / [ADR-0019](../adr/ADR-0019-backend-core-portability.md) / [ADR-0020](../adr/ADR-0020-self-built-first-minimal-deps.md) |
 | Phase-17 主页重设计与快速打开 | ✅ 2026-12-23 所有者验收通过并重建安装版：主页重排（logo+标识/开始动作/最近混排+清空/最近区下方快速打开入口）与 `Ctrl+P` 快速打开弹层（搜索已添加资料库的文档与工作区、最近分组、键盘/IME 边界）；[方案](../plans/phase-17-home-and-quick-open.md) / [设计稿 00](../specs/phase-17/00-home.md) / [设计稿 01](../specs/phase-17/01-quick-open.md) / [报告](../specs/phase-17/report.md) |
 | Q-186~Q-188 资料库根视图 + 联动分档 + 定位到侧栏 | ✅ 2026-12-23 所有者验收通过：根视图（工作区文件夹卡片宫格/列表，与工作区宫格/列表同一渲染管线：前纸缩略/表头排序/真实时间全量继承）+ 联动按分组展开状态分档 + 菜单「在侧栏中显示」手风琴聚焦定位；[ADR-0018](../adr/ADR-0018-gated-sidebar-sync-and-library-roots.md) / [设计稿 01](../specs/phase-8/01-library-roots-and-reveal.md) |
@@ -172,7 +173,6 @@
 | 编辑器 | 所见即所得内容增强：行内定界符自动转换/自动配对/智能标点、图片宽度拖拽缩放与独立题注、HTML 块样式预览、编辑页远程图加载/GIF 播放、`Definition` 编辑入口、嵌套容器内斜杠与块转换 | ⏳ 顺延：Phase-11 范围外（2026-12-19 所有者确认）；实际需要时再评（脚注正文与 Raw 源码框已可编辑） |
 | 编辑器 | 1MB 编辑页性能优化：块级增量 `rebuild`、导入复用后台 `source_doc`、每帧 O(n) 布局/表格扫描 | ⏳ 顺延：可打开/可滚动已达标；Phase-11（2026-12-19）再次确认单独立项；常编辑大文档时再做 |
 | 设置 | 模型配置 / 添加模型商面板大尺寸重构 | ⏳ 顺延：面板已精修且满足需要，2026-12-18 所有者裁决暂不重构；有需要再立项，备选见 [Q-161 方案](../plans/q-161-cpui-official-alignment.md) §3 |
-| 架构 | 迁移期门面 crate `crates/aimio-md`/`crates/aimio-richtext` 退役删除（实现已在 `aimio-markdown::{parse,document}`） | ⏳ 顺延：所有者 2026-12-21 确认当前先保留；触发：调用方改经 `aimio_markdown::{parse,document}` 且测试迁入核心或确认退役后，删除两目录/依赖并同步文档；根 `aimio-md/` 是 exe 薄壳不在范围 |
 | 编辑器 | 源码编辑器增强：列表/引用续行、自动配对、查找增强（正则/大小写/全词/计数）、软折行开关 | ⏳ 顺延：2026-12-18 Phase-9 grilling 所有者未选；实际需要时再立项 |
 | 编辑器 | 超 1MB 大文件输入帧耗优化（layout 增量重排） | ⏳ 顺延：Phase-9 实测 1.27MB 输入 p95 9.5ms 达标；文档常超 1MB 且连续输入时再做 |
 | 视图 | 每个工作区独立的滚动容器 | ⏳ 顺延：工作区多到一棵树滚动不够用时实现 |

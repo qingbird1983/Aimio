@@ -1,12 +1,12 @@
 //! Phase-11 W0 查找/替换测试（模型层）。
 
-use aimio_richtext::search::{FIND_MATCH_LIMIT, FindMatch, find, find_ranges};
-use aimio_richtext::{
+use aimio_markdown::document::search::{FIND_MATCH_LIMIT, FindMatch, find, find_ranges};
+use aimio_markdown::document::{
     BlockKind, DocSelection, EditError, EditKind, PlacePath, RichEditor, check_invariants, import,
     replace_all, replace_match,
 };
 
-fn roundtrip(doc: &aimio_richtext::RichDoc, context: &str) {
+fn roundtrip(doc: &aimio_markdown::document::RichDoc, context: &str) {
     check_invariants(doc).unwrap_or_else(|error| panic!("{context}: invariants: {error}"));
     let exported = doc.export();
     let reimported = import(exported).unwrap_or_else(|error| panic!("{context}: {error}"));

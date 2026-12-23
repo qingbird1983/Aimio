@@ -31,8 +31,8 @@ mod tests;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
+use aimio_markdown::document::{BlockId, DocPos, PlacePath};
 use aimio_markdown::query;
-use aimio_richtext::{BlockId, DocPos, PlacePath};
 use cpui::{Sizing, Ui};
 
 use crate::app::App;
@@ -42,7 +42,7 @@ pub(crate) use bridge::poll_offscreen_unlock;
 /// 富编辑会话状态（平铺在 `App.rich_editor`）。
 #[derive(Default)]
 pub(crate) struct RichEditorState {
-    pub(crate) editor: Option<aimio_richtext::RichEditor>,
+    pub(crate) editor: Option<aimio_markdown::document::RichEditor>,
     /// 最近一次与 `App.editor` 同步时的投影文本（不一致 = 外部修改，重新导入清历史）。
     pub(crate) synced_text: String,
     /// 无障碍值缓存（审计 27·13）：随 `synced_text` 变化才重建，编辑页每帧只
@@ -110,7 +110,7 @@ pub(crate) struct RichEditorState {
     /// 右键点中的行内对象锚点（编辑公式/图片项上下文）。
     pub(crate) menu_object: Option<DocPos>,
     /// 右键菜单打开时的表格单元格上下文（行列/对齐菜单项）。
-    pub(crate) menu_table: Option<aimio_richtext::TableContext>,
+    pub(crate) menu_table: Option<aimio_markdown::document::TableContext>,
     /// 右键菜单打开时的 callout 顶层块上下文。
     pub(crate) menu_callout: Option<BlockId>,
 }
@@ -242,21 +242,21 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
 
     // IME 预编辑占位：组合文本作为临时文档交给基座排版，光标后的文字与折行随预编辑
     // 增长正确让位；不进入真实文档与历史。预编辑区间留给覆盖层画下划线。
-    let mut composed: Option<aimio_richtext::RichEditor> = None;
-    let mut preedit_underline: Option<aimio_richtext::DocSelection> = None;
+    let mut composed: Option<aimio_markdown::document::RichEditor> = None;
+    let mut preedit_underline: Option<aimio_markdown::document::DocSelection> = None;
     if app.rich_editor.focused && !ui.input().preedit.is_empty() {
         let preedit = ui.input().preedit.replace("\r\n", "\n").replace('\r', "\n");
         if !preedit.is_empty() {
             let editor = app.rich_editor.editor.as_ref().expect("rich session");
-            let mut temp = aimio_richtext::RichEditor::new(editor.doc.clone());
+            let mut temp = aimio_markdown::document::RichEditor::new(editor.doc.clone());
             temp.set_selection(editor.selection.clone());
             temp.pending_marks = editor.pending_marks.clone();
             if temp
-                .insert_text(&preedit, aimio_richtext::EditKind::Ime)
+                .insert_text(&preedit, aimio_markdown::document::EditKind::Ime)
                 .is_ok()
             {
                 let start = editor.doc.ordered_selection(&editor.selection).0;
-                preedit_underline = Some(aimio_richtext::DocSelection::new(
+                preedit_underline = Some(aimio_markdown::document::DocSelection::new(
                     start,
                     temp.selection.caret.clone(),
                 ));
@@ -560,7 +560,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
 
 impl App {
     /// 格式快捷键入口（快捷键层调用；门控在 command 内）。
-    pub(crate) fn rich_toggle_format(&mut self, mark: aimio_richtext::FormatMark) {
+    pub(crate) fn rich_toggle_format(&mut self, mark: aimio_markdown::document::FormatMark) {
         command::toggle_format_shortcut(self, mark);
     }
 
@@ -570,7 +570,7 @@ impl App {
     }
 
     /// 块转换快捷键入口（默认未绑定；录制后由快捷键层调用）。
-    pub(crate) fn rich_convert_block(&mut self, target: aimio_richtext::BlockTarget) {
+    pub(crate) fn rich_convert_block(&mut self, target: aimio_markdown::document::BlockTarget) {
         command::convert_block_shortcut(self, target);
     }
 }

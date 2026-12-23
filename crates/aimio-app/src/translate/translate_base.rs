@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use aimio_richtext::RichDoc;
+use aimio_markdown::document::RichDoc;
 use cpui::{FontSystem, Ui};
 
 use crate::app::App;

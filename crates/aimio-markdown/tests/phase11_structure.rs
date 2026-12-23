@@ -1,10 +1,10 @@
 //! Phase-11 W0 模型规则测试：结构编辑 / 转换插入 / 输入规则 / pending 与链接 / 行内对象 / `<br>`。
 
-use aimio_richtext::callout::{CalloutKind, format_head, parse_head};
-use aimio_richtext::convert::{BlockTarget, InsertBlock};
-use aimio_richtext::flow;
-use aimio_richtext::rules::{RuleTrigger, apply_block_rule, detect_block_rule};
-use aimio_richtext::{
+use aimio_markdown::document::callout::{CalloutKind, format_head, parse_head};
+use aimio_markdown::document::convert::{BlockTarget, InsertBlock};
+use aimio_markdown::document::flow;
+use aimio_markdown::document::rules::{RuleTrigger, apply_block_rule, detect_block_rule};
+use aimio_markdown::document::{
     BlockKind, DocPos, DocSelection, EditError, EditKind, FormatMark, InlineObject, PlacePath,
     RichDoc, RichEditor, apply_link, check_invariants, detect_block_rule as detect, import,
     insert_block, set_block_kind, set_callout_head, set_inline_image_full, set_inline_image_ref,
@@ -40,7 +40,7 @@ fn caret(pos: DocPos) -> DocSelection {
     DocSelection::caret(pos)
 }
 
-fn apply(_doc: &RichDoc, plan: &aimio_richtext::EditPlan) -> RichDoc {
+fn apply(_doc: &RichDoc, plan: &aimio_markdown::document::EditPlan) -> RichDoc {
     plan.doc_after.clone()
 }
 
@@ -1406,7 +1406,7 @@ fn apply_link_selection_caret_new_and_errors() {
     let text = after.text_at(&after.start_pos()).unwrap();
     assert!(matches!(
         text.runs.iter().find(|r| r.range.start == 0).unwrap().marks.link,
-        Some(aimio_richtext::LinkTarget::Inline { ref url, title: None }) if url == "https://new.test"
+        Some(aimio_markdown::document::LinkTarget::Inline { ref url, title: None }) if url == "https://new.test"
     ));
     roundtrip(&after, "ref link to inline");
 

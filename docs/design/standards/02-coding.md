@@ -71,7 +71,7 @@
 | 依赖 | 版本线 | 用途 | 为何必须 | 维护方 | 备选与否决理由 |
 |---|---|---|---|---|---|
 | cpui / cpui-icons / cpui-render / cpui-test | 0.4(**固定快照** `third_party/cpui/`，上游 0.4.3 原样、本地补丁 0；来源见 [AIMIO-MD-SNAPSHOT](../../../third_party/cpui/AIMIO-MD-SNAPSHOT.md) 与 [ADR-0007](../adr/ADR-0007-cpui-dependency-for-remote.md)；后续升级 = 替换快照 + 跑门禁) | UI 框架(CPU 渲染 immediate-mode)、图标、渲染器与离屏测试 | 项目指定技术栈(ADR-0001) | Apache-2.0;上游 0.x minor 可能破坏 API |
-| markdown | 1.0.0 | `aimio-md`:CommonMark+GFM → mdast,AST+原文偏移 | 与原版同源;MIT;已知 panic(#275)→ 调用方 `catch_unwind` | 否决 pulldown-cmark(事件流不同源) |
+| markdown | 1.0.0 | `aimio-markdown::parse`:CommonMark+GFM → mdast,AST+原文偏移 | 与原版同源;MIT;已知 panic(#275)→ 调用方 `catch_unwind` | 否决 pulldown-cmark(事件流不同源) |
 | serde / serde_json | 1 / 1 | 配置与译文缓存序列化 | 事实标准;MIT OR Apache-2.0 | 开 derive;不为配置另引 TOML |
 | sha2 | 0.10 | 块内容哈希键(SHA-256) | `DefaultHasher` 不跨版本稳定;RustCrypto | MIT OR Apache-2.0 |
 | ureq | 3.5(json + socks-proxy) | 翻译 provider HTTP(OpenAI 兼容+SSE)与更新通道 | 同步客户端贴 thread+mpsc+Waker 模型;**禁 tokio,HTTP 全仓唯一** | MIT OR Apache-2.0;否决 reqwest |

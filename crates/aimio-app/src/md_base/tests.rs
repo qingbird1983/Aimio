@@ -3,9 +3,9 @@
 
 use std::time::Instant;
 
+use aimio_markdown::document::{DocPos, DocSelection, PlacePath, RichText, import};
 use aimio_markdown::query;
 use aimio_markdown::scene::Point;
-use aimio_richtext::{DocPos, DocSelection, PlacePath, RichText, import};
 use cpui::{Color, FontSystem, Rect, Sizing, Ui};
 use cpui_test::{Harness, Setup};
 

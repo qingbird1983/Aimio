@@ -30,7 +30,7 @@ const STAT_INTERVAL: Duration = Duration::from_secs(1);
 pub(super) struct PrefetchedDoc {
     pub(super) path: PathBuf,
     pub(super) modified: Option<SystemTime>,
-    pub(super) parsed: Option<(aimio_md::Document, PathBuf)>,
+    pub(super) parsed: Option<(aimio_markdown::parse::Document, PathBuf)>,
 }
 
 pub(super) enum PrefetchUpdate {

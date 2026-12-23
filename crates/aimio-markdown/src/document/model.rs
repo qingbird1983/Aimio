@@ -77,7 +77,7 @@ pub struct CalloutHead {
     pub raw: String,
 }
 
-/// 表格列对齐（模型自有，与 aimio-md 对齐语义一致）。
+/// 表格列对齐（模型自有，与 `parse` 对齐语义一致）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Align {
     None,

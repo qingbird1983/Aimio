@@ -164,9 +164,7 @@ dependencies = [
  "aimio-gallery",
  "aimio-i18n",
  "aimio-markdown",
- "aimio-md",
  "aimio-platform",
- "aimio-richtext",
  "aimio-translate",
  "aimio-update",
  "aimio-workspace",
@@ -238,22 +236,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "aimio-md"
-version = "0.1.0"
-dependencies = [
- "aimio-markdown",
-]
-
-[[package]]
 name = "aimio-platform"
 version = "0.1.0"
-
-[[package]]
-name = "aimio-richtext"
-version = "0.1.0"
-dependencies = [
- "aimio-markdown",
-]
 
 [[package]]
 name = "aimio-translate"
@@ -261,7 +245,6 @@ version = "0.1.0"
 dependencies = [
  "aimio-config",
  "aimio-markdown",
- "aimio-md",
  "aimio-update",
  "serde",
  "serde_json",
@@ -3902,7 +3885,7 @@ checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
 name = "xtask"
 version = "0.1.0"
 dependencies = [
- "aimio-md",
+ "aimio-markdown",
  "aimio-translate",
  "markdown",
 ]

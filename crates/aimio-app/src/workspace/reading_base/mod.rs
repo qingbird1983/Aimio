@@ -5,10 +5,10 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::Duration;
 
+use aimio_markdown::document::{BlockId, RichDoc};
 use aimio_markdown::ports::PaintBackend;
 use aimio_markdown::query;
 use aimio_markdown::scene::Point;
-use aimio_richtext::{BlockId, RichDoc};
 use cpui::Ui;
 
 use crate::md_base::{self, DisplayOptions, LaidDoc};

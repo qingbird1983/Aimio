@@ -1,6 +1,6 @@
 //! Phase-11 W0 结构化粘贴测试（Markdown / TSV）。
 
-use aimio_richtext::{
+use aimio_markdown::document::{
     Align, BlockKind, DocPos, DocSelection, EditError, EditKind, PlacePath, RichDoc, RichEditor,
     check_invariants, import, looks_structured_markdown, paste_markdown,
 };
@@ -227,7 +227,7 @@ fn paste_markdown_preserves_inline_marks_and_definitions_and_rejects_non_structu
     assert!(para.runs.iter().any(|run| run.marks.link.is_some()));
     assert!(para.runs.iter().any(|run| matches!(
         run.marks.inline,
-        Some(aimio_richtext::InlineObject::Math(_))
+        Some(aimio_markdown::document::InlineObject::Math(_))
     )));
     roundtrip(after, "paste markdown inline + definition");
 

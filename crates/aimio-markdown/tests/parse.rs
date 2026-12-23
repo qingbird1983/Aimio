@@ -1,6 +1,6 @@
-//! `aimio-md` 对外契约：CommonMark + GFM 解析、AST 结构与节点 ↔ 原文偏移（slice 方向）。
+//! `parse` 对外契约：CommonMark + GFM 解析、AST 结构与节点 ↔ 原文偏移（slice 方向）。
 
-use aimio_md::{Align, Document, Node, NodeKind};
+use aimio_markdown::parse::{Align, Document, Node, NodeKind};
 
 fn walk<'a>(node: &'a Node, out: &mut Vec<&'a Node>) {
     out.push(node);
@@ -388,7 +388,7 @@ fn reference_definitions_resolve() {
 }
 
 /// 递归数树深(修复后树深有界,此递归安全)。
-fn tree_depth(node: &aimio_md::Node) -> usize {
+fn tree_depth(node: &aimio_markdown::parse::Node) -> usize {
     1 + node.children().iter().map(tree_depth).max().unwrap_or(0)
 }
 

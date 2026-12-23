@@ -106,7 +106,7 @@ impl LayoutCache {
     /// 整篇排版（所有块实排，未变块命中缓存）。
     pub(crate) fn layout(
         &mut self,
-        doc: &aimio_richtext::RichDoc,
+        doc: &aimio_markdown::document::RichDoc,
         style: &ReadingStyle,
         fonts: &cpui::FontSystem,
         width: f32,
@@ -120,7 +120,7 @@ impl LayoutCache {
     #[cfg(test)]
     pub(crate) fn layout_with_ui(
         &mut self,
-        doc: &aimio_richtext::RichDoc,
+        doc: &aimio_markdown::document::RichDoc,
         style: &ReadingStyle,
         fonts: &cpui::FontSystem,
         width: f32,
@@ -134,7 +134,7 @@ impl LayoutCache {
     #[cfg(test)]
     pub(crate) fn layout_windowed(
         &mut self,
-        doc: &aimio_richtext::RichDoc,
+        doc: &aimio_markdown::document::RichDoc,
         style: &ReadingStyle,
         fonts: &cpui::FontSystem,
         width: f32,
@@ -149,7 +149,7 @@ impl LayoutCache {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn layout_windowed_with_ui(
         &mut self,
-        doc: &aimio_richtext::RichDoc,
+        doc: &aimio_markdown::document::RichDoc,
         style: &ReadingStyle,
         fonts: &cpui::FontSystem,
         width: f32,
@@ -163,7 +163,7 @@ impl LayoutCache {
     #[allow(clippy::too_many_arguments)]
     fn run(
         &mut self,
-        doc: &aimio_richtext::RichDoc,
+        doc: &aimio_markdown::document::RichDoc,
         style: &ReadingStyle,
         fonts: &cpui::FontSystem,
         width: f32,
@@ -222,7 +222,7 @@ impl LayoutCache {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aimio_richtext::import;
+    use aimio_markdown::document::import;
 
     #[test]
     fn width_change_drops_layout_caches_instead_of_accumulating() {

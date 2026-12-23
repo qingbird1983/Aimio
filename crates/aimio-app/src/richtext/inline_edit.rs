@@ -3,9 +3,9 @@
 //! 写入经 `RichEditor::set_inline_image_full`/`set_inline_image_ref`/`set_inline_math`。
 
 use aimio_i18n::t;
+use aimio_markdown::document::{BlockId, DocPos, InlineObject, PlacePath, RichDoc};
 use aimio_markdown::query;
 use aimio_markdown::scene::{HitPayload, Point, Scene};
-use aimio_richtext::{BlockId, DocPos, InlineObject, PlacePath, RichDoc};
 use cpui::accesskit::Role;
 use cpui::{Font, Key, Place, Style, Ui};
 
@@ -105,7 +105,7 @@ pub(crate) fn selected_object_pos(app: &App) -> Option<DocPos> {
     if start.block != end.block || start.path != end.path {
         return None;
     }
-    if end.offset != start.offset + aimio_richtext::OBJECT_CHAR.len_utf8() {
+    if end.offset != start.offset + aimio_markdown::document::OBJECT_CHAR.len_utf8() {
         return None;
     }
     if !query::caret::editable_pos(&editor.doc, &start) {

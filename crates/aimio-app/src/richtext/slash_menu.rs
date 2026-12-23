@@ -3,10 +3,10 @@
 //! 定位只消费核心 `query::caret_rect` 与滚动视口矩形。
 
 use aimio_i18n::t;
-use aimio_markdown::query;
-use aimio_richtext::{
+use aimio_markdown::document::{
     BlockId, BlockKind, BlockTarget, DocPos, DocSelection, InsertBlock, PlacePath,
 };
+use aimio_markdown::query;
 use cpui::{IconName, Key, Place, Sizing, Style, Ui};
 
 use crate::app::App;
@@ -242,7 +242,7 @@ fn filtered_count(query: &str) -> usize {
 }
 
 /// 顶层 Paragraph/Heading（`path == Text` 即非嵌套容器/表格/源码框）。
-fn is_top_text_block(doc: &aimio_richtext::RichDoc, pos: &DocPos) -> bool {
+fn is_top_text_block(doc: &aimio_markdown::document::RichDoc, pos: &DocPos) -> bool {
     pos.path == PlacePath::Text
         && doc
             .blocks

@@ -1,4 +1,4 @@
-//! 富模型导入：复用 `aimio_md` 的 AST（markdown-rs）与原文字节范围，不自建解析器。
+//! 富模型导入：复用 `parse` 的 AST（markdown-rs）与原文字节范围，不自建解析器。
 //!
 //! 每个顶层块记录原文范围；嵌套子块也按 AST 递归转换。callout 引用按现有预览同一口径
 //! 拆出首行头与正文（正文重新解析为子块），callout 头原样保存在 `CalloutHead::raw`。

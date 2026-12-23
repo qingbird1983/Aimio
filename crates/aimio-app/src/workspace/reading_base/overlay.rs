@@ -4,11 +4,11 @@
 //! 块外观绘制与图片/GIF/SVG 元素全部由 `md_base::CpuiPaint`（`PaintBackend`）完成。
 
 use crate::md_base::{self, CpuiText, LaidDoc};
+use aimio_markdown::document::BlockId;
 use aimio_markdown::query;
 use aimio_markdown::scene::{
     A11yNode, A11yRole, ActionKind, HitPayload, Point, Rect as CoreRect, Scene,
 };
-use aimio_richtext::BlockId;
 use cpui::accesskit::Role;
 use cpui::{CursorIcon, Key, Rect, Ui};
 

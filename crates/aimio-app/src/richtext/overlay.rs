@@ -1,9 +1,9 @@
 //! 编辑页覆盖层绘制：选区高亮（文本之下）与光标/IME 预编辑（文本之上）。
 //! 几何全部来自核心 `query`（`selection_rects`/`caret_rect`），不自行排版。
 
+use aimio_markdown::document::DocSelection;
 use aimio_markdown::query;
 use aimio_markdown::scene::Rect as CoreRect;
-use aimio_richtext::DocSelection;
 use cpui::{Color, Painter, Rect};
 
 use crate::md_base::CpuiText;

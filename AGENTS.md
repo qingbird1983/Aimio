@@ -42,9 +42,7 @@
 | `aimio-md/`:Windows 可执行入口(薄壳)、图标/版本资源 | [docs/architecture/overview.md](docs/architecture/overview.md) |
 | `crates/aimio-app/`:UI 层(cpui 窗口/侧栏/宫格/预览/所见即所得编辑页/译文/设置/菜单/快捷键) | [crates/aimio-app/AGENTS.md](crates/aimio-app/AGENTS.md) |
 | `crates/aimio-markdown/`:Markdown 总后端(`parse` 解析/`document` 富文档与编辑事务/`semantic` L1 语义归一·HTML 唯一解析缓存·L1 源投影/`render` L2 排版规格·调色板·高亮/`typeset` L3 唯一行内·块流排版与缓存(编辑态仅公式·Mermaid 保留源码+渲染同显)/`media` 公式·Mermaid·图片引擎与缓存(TeX/Mermaid/SVG/GIF/远程状态机；零 UI)/`scene` L4 场景生成(DrawOp/HitRegion/A11yNode/类型化 SceneAsset·VectorAsset)/`query` 命中·选区·锚点·编辑光标导航(`caret`)/`ports` 最小端口 TextEngine·RasterCodec·Localizer·PaintBackend) | [crates/aimio-markdown/README.md](crates/aimio-markdown/README.md) |
-| `crates/aimio-md/`:迁移期门面(重导出 `aimio-markdown::parse`) | [crates/aimio-md/README.md](crates/aimio-md/README.md) |
 | `crates/aimio-cli/`:核心无头 CLI `aimio-core`(解析/文档/查询/排版/场景/校验;JSON envelope;零 UI 依赖) | [crates/aimio-cli/README.md](crates/aimio-cli/README.md) |
-| `crates/aimio-richtext/`:迁移期门面(重导出 `aimio-markdown::document`) | [crates/aimio-richtext/README.md](crates/aimio-richtext/README.md) |
 | `crates/aimio-translate/`:块切分、哈希缓存、LLM/免费翻译源、无头翻译会话/窗口/导出/探测/models.dev 目录/文档解析成单元 | [crates/aimio-translate/README.md](crates/aimio-translate/README.md) |
 | `crates/aimio-workspace/`:工作区/文件/文档域后端(扫描、路径、侧栏行模型、面包屑、过滤、文档会话、文件动作、保存、链接/大纲;零 UI) | [crates/aimio-workspace/README.md](crates/aimio-workspace/README.md) |
 | `crates/aimio-editor/`:编辑器后端(源码文本模型/行布局/高亮/查找、选区包裹与链接命令计划、富文本源码框纯计算、富文本查找状态;零 UI) | [crates/aimio-editor/README.md](crates/aimio-editor/README.md) |
@@ -60,7 +58,7 @@
 
 ## 项目红线(全区域生效;细节见架构总览)
 
-1. **分层**:cpui 只允许出现在 `crates/aimio-app`;逻辑层 crate(`aimio-markdown` 总后端、旧 `aimio-md`/`aimio-richtext` 迁移期门面、
+1. **分层**:cpui 只允许出现在 `crates/aimio-app`;逻辑层 crate(`aimio-markdown` 总后端、
    `aimio-workspace` / `aimio-editor` / `aimio-gallery` / `aimio-platform` / `aimio-translate` / `aimio-config` / `aimio-i18n` / `aimio-update`)零 UI 依赖;网络只出现在 translate 与 update;HTTP 全仓唯一 ureq;
    `aimio-markdown` 零 cpui/零 app、`semantic`~`scene`/`query`/`render`/`typeset` 不直接读 `parse` AST(核心 `tests/dependency_guard.rs` 与 app `tests/structure_guard.rs`,ADR-0015/0016)。
 2. **异步**:禁 tokio 运行时。后台工作 = `std::thread` + `mpsc` + `ui.waker()`(cpui 官方后台模式)。

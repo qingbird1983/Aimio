@@ -28,7 +28,7 @@ fn manifest_has_no_ui_dependencies() {
         .split("[dependencies]")
         .nth(1)
         .expect("[dependencies] section");
-    for forbidden in ["cpui", "aimio-app", "aimio-md", "aimio-richtext"] {
+    for forbidden in ["cpui", "aimio-app"] {
         assert!(
             !deps.contains(forbidden),
             "forbidden dependency `{forbidden}` in aimio-workspace"

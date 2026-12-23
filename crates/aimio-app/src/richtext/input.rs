@@ -1,13 +1,13 @@
 //! 编辑页基础文本输入（第一轮）：鼠标点击/拖选/选词选块、键盘移动与编辑、IME 预编辑/提交、
-//! 块级输入规则、撤销/重做、剪贴板与滚动跟随；所有修改经 `aimio_richtext::RichEditor` 事务。
+//! 块级输入规则、撤销/重做、剪贴板与滚动跟随；所有修改经 `aimio_markdown::document::RichEditor` 事务。
 //! 只读属性块点击/导航自动跳过，编辑操作仅作用于基础文本与公式/图表源码框。
 
-use aimio_markdown::query;
-use aimio_markdown::scene::{Point, Scene};
-use aimio_richtext::{
+use aimio_markdown::document::{
     BlockKind, DocPos, DocSelection, EditError, EditKind, PlacePath, RichDoc, RichEditor,
     RuleTrigger, apply_block_rule, detect_block_rule,
 };
+use aimio_markdown::query;
+use aimio_markdown::scene::{Point, Scene};
 use cpui::{CursorIcon, FontSystem, Key, Response, Ui};
 
 use crate::app::App;

@@ -28,13 +28,7 @@ fn manifest_has_no_ui_dependencies() {
         .split("[dependencies]")
         .nth(1)
         .expect("[dependencies] section");
-    for forbidden in [
-        "cpui",
-        "aimio-app",
-        "aimio-md",
-        "aimio-richtext",
-        "aimio-translate",
-    ] {
+    for forbidden in ["cpui", "aimio-app", "aimio-translate"] {
         assert!(
             !deps.contains(forbidden),
             "forbidden dependency `{forbidden}` in aimio-markdown"
@@ -70,6 +64,19 @@ fn source_never_imports_ui_or_app_modules() {
     }
 }
 
+/// 迁移期门面 crate（`aimio-md` / `aimio-richtext`）已迁入 `parse`/`document` 并删除，不得重建。
+#[test]
+fn migrated_facade_crates_stay_deleted() {
+    let crates_path = crate_root();
+    let crates_dir = crates_path.parent().expect("crates dir");
+    for gone in ["aimio-md", "aimio-richtext"] {
+        assert!(
+            !crates_dir.join(gone).exists(),
+            "migrated facade crate returned to workspace: crates/{gone}"
+        );
+    }
+}
+
 /// Phase-18：所有逻辑 crate（后端 + CLI）manifest 与源码不得依赖/引用 UI 栈（cpui/aimio-app）。
 #[test]
 fn logical_crates_never_depend_on_ui_stack() {
@@ -85,8 +92,6 @@ fn logical_crates_never_depend_on_ui_stack() {
         "aimio-config",
         "aimio-i18n",
         "aimio-update",
-        "aimio-md",
-        "aimio-richtext",
         "aimio-cli",
     ];
     for name in logical {

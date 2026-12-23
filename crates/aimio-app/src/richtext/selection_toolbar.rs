@@ -3,8 +3,8 @@
 //! `selection_activity`；按钮为非聚焦 canvas（按下时保持编辑器焦点与选区）。
 
 use aimio_i18n::t;
+use aimio_markdown::document::{BlockKind, DocSelection, FormatMark};
 use aimio_markdown::query;
-use aimio_richtext::{BlockKind, DocSelection, FormatMark};
 use cpui::accesskit::Role;
 use cpui::{Font, IconName, Place, Rect, Sizing, Style, Ui};
 
@@ -146,7 +146,7 @@ pub(crate) fn render(
         let state = &app.rich_editor;
         let editor = state.editor.as_ref().expect("rich editor");
         (
-            aimio_richtext::selection_activity(&editor.doc, &editor.selection),
+            aimio_markdown::document::selection_activity(&editor.doc, &editor.selection),
             state.col_x,
             state.col_w,
             editor.selection.clone(),

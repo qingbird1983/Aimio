@@ -17,13 +17,11 @@ aimio (exe 薄壳,产物 aimio-md.exe)
                 │    · semantic (L1 语义归一/HTML 唯一解析与缓存/投影) · render (L2 规格/调色板/高亮)
                 │    · typeset (L3 唯一行内/块流排版、统一图片流/表格与缓存) · edit (顶层：编辑显示态
                 │      排版/几何/绘制项/场景/显示标记) · scene/query (L4 场景/媒体请求/查询) · ports
-                ├─ aimio-md          迁移期门面 → 重导出 aimio-markdown::parse
-                ├─ aimio-richtext    迁移期门面 → 重导出 aimio-markdown::document
                 ├─ aimio-translate   切分/哈希键/失效计划/缓存/provider/免费源/视图导出(网络)
                 ├─ aimio-config      配置 v6/读写/原子写/代理
                 ├─ aimio-i18n        界面文案(Fluent catalog + t!)，语言选择
                 ├─ aimio-update      GitHub Releases 更新 + 本机代理检测/连通测试(网络)
-xtask ── aimio-md(门面) / aimio-translate(纯逻辑,无 UI)
+xtask ── aimio-markdown / aimio-translate(纯逻辑,无 UI)
 ```
 
 红线:cpui 只在 `aimio-app`;网络只在 `aimio-translate` / `aimio-update`;禁 tokio;

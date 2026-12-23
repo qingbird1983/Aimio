@@ -1,6 +1,6 @@
 //! W3 结构编辑规则测试：段尾/空段回车、跨块退格合并、多行粘贴与链接命令。
 
-use aimio_richtext::{
+use aimio_markdown::document::{
     BlockKind, DocPos, DocSelection, EditError, EditKind, FormatMark, InlineObject, PlacePath,
     RichDoc, RichEditor, check_invariants, import, paste, set_link, split_block,
 };
@@ -34,7 +34,7 @@ fn leaf_sel(doc: &RichDoc, top: usize, range: std::ops::Range<usize>) -> DocSele
     )
 }
 
-fn is_blank(block: &aimio_richtext::Block) -> bool {
+fn is_blank(block: &aimio_markdown::document::Block) -> bool {
     matches!(block.kind, BlockKind::Paragraph) && block.text.is_empty()
 }
 
@@ -235,7 +235,12 @@ fn paste_single_and_soft_multiline_inserts_break_marks() {
     editor.paste("x\r\ny\n").unwrap();
     assert_eq!(editor.selection.caret, text_pos(&editor.doc, 0, 6));
     let block = &editor.doc.blocks[0];
-    assert!(block.text.text.contains(aimio_richtext::OBJECT_CHAR));
+    assert!(
+        block
+            .text
+            .text
+            .contains(aimio_markdown::document::OBJECT_CHAR)
+    );
     let marks = block.text.marks_at(2);
     assert!(matches!(
         marks.inline,
@@ -293,7 +298,7 @@ fn paste_code_keeps_newlines_and_unsupported_forms_are_rejected() {
         !editor.doc.blocks[0]
             .text
             .text
-            .contains(aimio_richtext::OBJECT_CHAR)
+            .contains(aimio_markdown::document::OBJECT_CHAR)
     );
     roundtrip(&editor.doc, "paste in code block");
     assert!(editor.undo());
@@ -335,7 +340,7 @@ fn set_link_marks_roundtrip_and_rejects_invalid_ranges() {
     let marks = editor.doc.blocks[0].text.marks_at(5);
     assert!(matches!(
         marks.link,
-        Some(aimio_richtext::LinkTarget::Inline { ref url, .. }) if url == "https://example.com"
+        Some(aimio_markdown::document::LinkTarget::Inline { ref url, .. }) if url == "https://example.com"
     ));
     roundtrip(&editor.doc, "set link");
     assert!(editor.undo());
@@ -405,7 +410,8 @@ fn cross_leaf_selection_edits_lists_quotes_and_select_all() {
         },
     );
     let plan =
-        aimio_richtext::delete_selection(&editor.doc, &selection, EditKind::Deleting).unwrap();
+        aimio_markdown::document::delete_selection(&editor.doc, &selection, EditKind::Deleting)
+            .unwrap();
     assert_eq!(plan.doc_after.export(), "- itm two\n");
     roundtrip(&plan.doc_after, "cross-leaf list delete");
     editor.set_selection(selection.clone());
@@ -431,7 +437,8 @@ fn cross_leaf_selection_edits_lists_quotes_and_select_all() {
         },
     );
     let plan =
-        aimio_richtext::delete_selection(&editor.doc, &selection, EditKind::Deleting).unwrap();
+        aimio_markdown::document::delete_selection(&editor.doc, &selection, EditKind::Deleting)
+            .unwrap();
     assert_eq!(plan.doc_after.export(), "> fiond para\n");
     roundtrip(&plan.doc_after, "cross-leaf quote delete");
 

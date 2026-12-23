@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use aimio_richtext::{
+use aimio_markdown::document::{
     BlockKind, DocPos, DocSelection, EditError, EditKind, FormatMark, InlineObject, PlacePath,
     RichDoc, RichEditor, check_invariants, delete_selection, import, insert_text, split_block,
     toggle_format, toggle_task,
@@ -350,7 +350,7 @@ fn format_toggle_marks_roundtrip_and_mixed_selection_normalizes() {
 
 #[test]
 fn all_mark_combinations_roundtrip_across_run_boundaries() {
-    use aimio_richtext::{Block, Eol, Marks, RichText, semantic_hash, serialize_block};
+    use aimio_markdown::document::{Block, Eol, Marks, RichText, semantic_hash, serialize_block};
     let bits = [
         FormatMark::Bold,
         FormatMark::Italic,
@@ -399,7 +399,7 @@ fn all_mark_combinations_roundtrip_across_run_boundaries() {
     assert_eq!(checked, 256);
 }
 
-fn set_test_mark(marks: &mut aimio_richtext::Marks, mark: FormatMark) {
+fn set_test_mark(marks: &mut aimio_markdown::document::Marks, mark: FormatMark) {
     match mark {
         FormatMark::Bold => marks.bold = true,
         FormatMark::Italic => marks.italic = true,
@@ -464,7 +464,7 @@ fn html_formatting_tags_import_as_marks_and_fallback_roundtrips() {
     assert_eq!(editor.export(), "a<del>!</del>b");
     roundtrip(&editor.doc, "delete punctuation fallback");
 
-    // 转义文本节点旁的 == 高亮会被 aimio-md 自定义高亮拆分漏掉 → 退回 <mark>。
+    // 转义文本节点旁的 == 高亮会被自定义高亮拆分漏掉 → 退回 <mark>。
     let mut editor = RichEditor::from_source("!*k>bd>\n").unwrap();
     editor.select(
         leaf_sel(&editor.doc, 0, 2..7).anchor,
