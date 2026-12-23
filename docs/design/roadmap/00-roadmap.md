@@ -36,6 +36,7 @@
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Phase-18 纯后端内核全量下沉 + 核心 CLI 化/Agent 铺垫 | ✅ 2026-12-23 所有者验收通过并重建安装版（未升版本号）：公式/Mermaid/图片（SVG/GIF/远程状态机）引擎与缓存全部下沉 `aimio-markdown::media`，端口收窄为 `TextEngine`/`RasterCodec`/`Localizer`/`PaintBackend`，`VectorAsset`/类型化 `SceneAsset` 取代句柄 downcast，新增无 UI 的 `aimio-core` CLI v1、`headless_pipeline` 与零 UI/结构守卫，app `preview/{math,mermaid,md_image}` 清零；依赖与 plinth 旧 Apache-2.0 快照适配代码全部保留；[报告](../specs/phase-18/report.md) / [方案 18](../plans/phase-18-backend-core-portability.md) / [设计 00](../specs/phase-18/00-core-extraction-and-portability.md) / [设计 01](../specs/phase-18/01-self-built-engines-and-deps.md) / [设计 02](../specs/phase-18/02-core-cli-and-agent-groundwork.md) / [ADR-0019](../adr/ADR-0019-backend-core-portability.md) / [ADR-0020](../adr/ADR-0020-self-built-first-minimal-deps.md) |
 | Phase-17 主页重设计与快速打开 | ✅ 2026-12-23 所有者验收通过并重建安装版：主页重排（logo+标识/开始动作/最近混排+清空/最近区下方快速打开入口）与 `Ctrl+P` 快速打开弹层（搜索已添加资料库的文档与工作区、最近分组、键盘/IME 边界）；[方案](../plans/phase-17-home-and-quick-open.md) / [设计稿 00](../specs/phase-17/00-home.md) / [设计稿 01](../specs/phase-17/01-quick-open.md) / [报告](../specs/phase-17/report.md) |
 | Q-186~Q-188 资料库根视图 + 联动分档 + 定位到侧栏 | ✅ 2026-12-23 所有者验收通过：根视图（工作区文件夹卡片宫格/列表，与工作区宫格/列表同一渲染管线：前纸缩略/表头排序/真实时间全量继承）+ 联动按分组展开状态分档 + 菜单「在侧栏中显示」手风琴聚焦定位；[ADR-0018](../adr/ADR-0018-gated-sidebar-sync-and-library-roots.md) / [设计稿 01](../specs/phase-8/01-library-roots-and-reveal.md) |
 | Q-189 设置页进出场动效与导航宽度快照 | ✅ 2026-12-23 所有者实机验收通过：设置页进入/返回接入页面转场（Enter/Exit，设置页不快照走既有 Live/Snapshot 降级，`reduce_motion` 直切），左导航/返回入口宽度取进入时主侧栏宽度快照；列表/根视图/宫格快照按当前页面视图与滚动窗口取样；[方案](../plans/q-189-settings-motion-and-nav-width.md) |
@@ -146,7 +147,6 @@
 | 治理 | i18n 宏级 CI 消费检查（未消费 key 自动发现） | 未实现；先于远端 CI 评估静态检查方案 |
 | 测试 | `thumbnail_image_area_still_clicks_open_the_document` / `list_page_snapshots_stay_list_for_workspace_and_roots` 并行偶发失败 | 待查：`cargo test --workspace --locked` 并行偶发失败、单跑/复跑通过（前者 2026-12-18 记录；后者 2026-12-23 Phase-18 selfcheck 首跑记录，diff=6000px）；查并行共享状态/竞态 |
 | 代码卫生 | 全仓重复代码 / 长函数与死状态清理（静态扫描） | Q-185 已收死状态纯删与重复提取两批（-476 / -238）；**剩余：** `scene/build.rs build`（~500 行）、`typeset/blocks_table.rs layout_table`（~460 行）与其余 200+ 行函数按「一个函数一提」分批（[调研 28](../research/28-ponytail-audit-2026-12-22.md) §13 勘误后实数）；宫格快照滚动偏移（§5 登记部分）同批 |
-| 架构 | **Phase-18 纯后端内核全量下沉 + 核心 CLI 化/Agent 铺垫**（依赖与 plinth 旧 Apache-2.0 快照适配代码保留） | 实现完成待验收（2026-12-23）：M1 小项、核心 CLI v1（`aimio-core` 12 命令/JSON 契约）、公式/Mermaid/图片（SVG/GIF/远程状态机）引擎与缓存下沉 `media`、四端口收窄、`VectorAsset`/类型化 `SceneAsset`、`headless_pipeline` 与零 UI/结构守卫全部完成，app `preview/{math,mermaid,md_image}` 清零；fmt/clippy/全仓测试/check-size/check-secrets/selfcheck --shots 全绿；安装包已重建 `dist/aimio-md-0.1.0-setup.exe`（未升版本号，待验收）；[报告](../specs/phase-18/report.md) / [方案 18](../plans/phase-18-backend-core-portability.md) / [设计 00](../specs/phase-18/00-core-extraction-and-portability.md) / [设计 01](../specs/phase-18/01-self-built-engines-and-deps.md) / [设计 02](../specs/phase-18/02-core-cli-and-agent-groundwork.md) / [ADR-0019](../adr/ADR-0019-backend-core-portability.md) / [ADR-0020](../adr/ADR-0020-self-built-first-minimal-deps.md) |
 | 清理 | Phase-1 §10 卸载式清理核验（安装/卸载残留） | 未验证：安装版已落地（Q-155），待安排实机卸载/重装核验 |
 
 ### 3.2 部分实现（已有基础，缺后续）

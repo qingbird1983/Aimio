@@ -2,7 +2,7 @@
 
 - 日期：2026-12-23
 - 本阶段目标（一句话）：把 `aimio-app` 中与 UI 无关的公式/Mermaid/图片引擎、缓存与纯逻辑全部下沉到后端，端口收窄为四个最小能力，同时交付无 UI 的 `aimio-core` CLI 与零 UI 守卫证明内核不挑 UI 栈。
-- 状态：实现完成待验收（2026-12-23：M1~M4/CLI/守卫/无头管线/门禁/自检图/安装包全部就绪，待所有者验收）。
+- 状态：已完成，所有者验收通过（2026-12-23）；安装包已重建（未升版本号）。
 
 ## 完成了什么（3~5 条，无行话）
 
@@ -21,9 +21,9 @@
 | A3 逻辑 crate 零 UI | 通过 | `dependency_guard` 7 条（含 12 个逻辑 crate manifest/源码扫描）；CLI `dependency_guard` 通过 |
 | A4 app 引擎清零/不回潮 | 通过 | `structure_guard` 8 条 + `phase15_structure_guard` 1 条；`preview/{math,mermaid,md_image}` 不存在 |
 | A5 视觉自查 | 通过（AI 自测） | `cargo xtask selfcheck --shots` 通过并生成 `tmp/shots/selfcheck/*.png` 10 张；另截公式/图表/图片区域 `preview-formula.png`、`preview-media.png`、`preview-images.png` 目测：行内公式/块公式/失败回退、Mermaid 各图、SVG 图片、引用/提示块正常 |
-| A6 安装包 | 已重建（待验收） | `cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio-md.iss` → `dist/aimio-md-0.1.0-setup.exe`（7,311,677 B，2026-12-23 09:01，未升版本号） |
+| A6 安装包 | 通过 | `cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio-md.iss` → `dist/aimio-md-0.1.0-setup.exe`（7,311,677 B，2026-12-23 09:01，未升版本号） |
 | A7 文档同步 | 通过 | 设计 00/01/02 与报告、方案 18/19、ADR-0019/0020、roadmap、CHANGELOG、CONTEXT、根/app AGENTS、crate README 同步 |
-| 所有者验收 | 待验收 | 2026-12-23 实现完成；待所有者实机验收（安装包已就绪） |
+| 所有者验收 | 通过 | 2026-12-23 所有者验收通过；安装包已重建（0.1.0 未升） |
 
 ### 自检偶发记录
 
@@ -54,5 +54,5 @@
 ## 已知问题与风险
 
 - 首次 `selfcheck --shots` 并行偶发 `list_page_snapshots_stay_list_for_workspace_and_roots` 失败，复跑通过；未定位根因，已登记 roadmap 测试待查项。
-- 未做真实机窗口/安装版实机走查（离屏 Harness + `shot` 自检已过）；待所有者实机验收。
-- 安装包 `dist/aimio-md-0.1.0-setup.exe` 已重建（7,311,677 B，0.1.0 未升，待验收）；未推送。
+- 未做真实机窗口/安装版实机走查（离屏 Harness + `shot` 自检已过；2026-12-23 所有者验收通过）。
+- 已重建并验收安装包 `dist/aimio-md-0.1.0-setup.exe`（7,311,677 B，0.1.0 未升）；未推送。
