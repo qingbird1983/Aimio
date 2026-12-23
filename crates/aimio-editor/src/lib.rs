@@ -10,6 +10,7 @@ mod highlight;
 mod layout;
 mod model;
 mod source_box;
+mod word_nav;
 
 pub use commands::{SelectionPayload, SelectionReceiver, link_plan, wrap_plan};
 pub use find::{FindState, replacement_edits, step, sync_matches};

@@ -10,6 +10,7 @@
 
 mod app;
 mod boot;
+mod boot_offscreen;
 mod i18n;
 mod paint_layer;
 mod single_instance;

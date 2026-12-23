@@ -2,6 +2,8 @@
 
 use super::*;
 use crate::app::App;
+use crate::gallery::transition_render::stage;
+use crate::ui::motion::spring_curve;
 
 #[test]
 fn curves_hit_their_endpoints() {

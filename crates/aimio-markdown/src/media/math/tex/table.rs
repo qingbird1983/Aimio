@@ -1,6 +1,10 @@
 //! 命令表：`\alpha`、`\sum`、`\to` 这类 LaTeX 命令对应的字符和类别。
 //!
 //! Adapted from plinth-markdown/src/math/table.rs (Apache-2.0, see licenses/plinth/).
+//!
+//! 长度豁免（审计 33·8）：`lookup` 是约 490 行的纯字面查表 match——每行一条
+//! 独立数据（命令 → 字符/类别），没有可拆的子任务；按「split by job, never by
+//! line count」原则登记豁免，不拆分。
 
 use super::{Class, Font};
 

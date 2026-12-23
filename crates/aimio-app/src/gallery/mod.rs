@@ -450,6 +450,7 @@ pub(crate) mod rebuild;
 pub(crate) mod snapshot;
 pub(crate) mod thumb;
 pub(crate) mod transition;
+mod transition_render;
 
 pub(crate) use breadcrumb::breadcrumb;
 use card::{CardButtons, card_view};

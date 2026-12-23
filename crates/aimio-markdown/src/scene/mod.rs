@@ -8,6 +8,8 @@ use crate::semantic::image::MediaRequest;
 
 pub use crate::semantic::Align;
 pub mod build;
+mod build_hits;
+mod build_items;
 pub use build::build;
 
 /// 块级操作命中类型（`Item::Action`/`HitPayload::Action` 与覆盖层交互状态共用）。

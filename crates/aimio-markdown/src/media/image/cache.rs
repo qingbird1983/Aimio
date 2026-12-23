@@ -72,9 +72,10 @@ impl ImageCache {
     /// 替换旧条目；返回 `true` 表示内容为首次出现或升级（存储位图更大），调用方
     /// 据此清块缓存以便下帧重排；同宽度重复注入返回 `false` 免去无谓重排（审计 33·2）。
     pub fn set_remote_image(&mut self, url: String, content: Rc<ImageContent>) -> bool {
-        let upgraded = self.remote.get(&url).is_none_or(|existing| {
-            existing.stored_width() < content.stored_width()
-        });
+        let upgraded = self
+            .remote
+            .get(&url)
+            .is_none_or(|existing| existing.stored_width() < content.stored_width());
         self.remote.insert(url, content);
         upgraded
     }

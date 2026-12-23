@@ -4,6 +4,7 @@
 
 mod graph;
 mod graph_algo;
+mod graph_layout;
 mod node;
 mod route;
 use crate::media::diagram::Rect;
