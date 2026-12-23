@@ -1,6 +1,6 @@
 # Q-195 方案：目录栏内容与交互精修
 
-- 状态：已实施（2026-12-23，待所有者实机验收）
+- 状态：已实施（2026-12-23 所有者实机验收通过）
 - 日期：2026-12-23
 - 关联：[visual-baseline](../ui/visual-baseline.md) §4 · [icon-system](../ui/icon-system.md) ·
   [layout-standards](../ui/layout-standards.md) · [typography](../ui/typography.md) ·

@@ -7,7 +7,8 @@
 
 ### Added
 
-- **Q-195 目录栏内容与交互精修（2026-12-23，待所有者实机验收）**：头部开目录 / 收起 / 左右切换三按钮升 `toolbar_button` 32 档（图标外框 18）；内容列左右留白 18、取消标题层级缩进统一左对齐；条目默认浅灰 `muted_foreground`、仅当前项加深 `foreground`（保留选中底色）；滚动跟随改 200ms easeOutCubic 逐帧平滑（当前项已可见不滚、用户滚动让位、`reduce_motion` 直落）；条目字号/行高随正文字号 `z` 与行距比缩放（默认 13/28，悬浮高度同口径）；悬浮面板阴影改应用层圆角自绘柔影，消除 cpui 元素 shadow 在底部两角的方形残影。新增单测 + Harness 几何/平滑跟随测试；shot 自查通过；方案见 [q-195](docs/design/plans/q-195-outline-panel-polish.md)、规格同步 visual-baseline §4 / icon-system / pages.md。
+- **Q-195 目录栏内容与交互精修（2026-12-23，所有者实机验收通过；验收后已重建安装版，未升版本号）**：
+  - 目录头部开目录 / 收起 / 左右切换三按钮升 `toolbar_button` 32 档（图标外框 18）；内容列左右留白 18、取消标题层级缩进统一左对齐；条目默认浅灰 `muted_foreground`、仅当前项加深 `foreground`（保留选中底色）；滚动跟随改 200ms easeOutCubic 逐帧平滑（当前项已可见不滚、用户滚动让位、`reduce_motion` 直落）；条目字号/行高随正文字号 `z` 与行距比缩放（默认 13/28，悬浮高度同口径）；悬浮面板阴影改应用层紧贴圆角自绘微影（实机反馈后收紧为 2 层），消除 cpui 元素 shadow 在底部两角的方形残影。新增单测 + Harness 几何/平滑跟随测试；shot 自查通过；所有者实机验收通过，验收后重建 `dist\aimio-md-0.1.0-setup.exe`（7,304,298 B，2026-12-23 18:07，0.1.0 未升）；方案见 [q-195](docs/design/plans/q-195-outline-panel-polish.md)、规格同步 visual-baseline §4 / icon-system / pages.md。
 
 - **Phase-18 已完成并所有者验收通过（2026-12-23；已重建安装版，未升版本号）**：
   - 核心 CLI v1：新增 `crates/aimio-cli`（bin `aimio-core`，只依赖 `aimio-markdown`/`serde_json`，零 cpui/aimio-app）：`capabilities`/`schema`/`parse`/`document`/`outline`/`links`/`footnotes`/`layout`/`scene`/`validate`/`version`/`help`；统一 JSON envelope、版本化 schema、结构化错误码/退出码、stdin/stdout、确定性 `FixedMetrics` 无头端口；测试与零 UI 守卫通过。[README](crates/aimio-cli/README.md)
