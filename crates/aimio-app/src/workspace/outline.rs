@@ -42,8 +42,8 @@ const HEADER_PAD: f32 = 10.;
 const HEADER_BUTTON_TOP: f32 = (HEADER_HEIGHT - HEADER_BUTTON) / 2.;
 /// 悬浮面板圆角。
 const POPOVER_RADIUS: f32 = 10.;
-/// 自绘阴影画布相对面板四周的外扩(含最大 grow 10 + 下移 4 的余量)。
-const SHADOW_PAD: f32 = 16.;
+/// 自绘阴影画布相对面板四周的外扩(含最大 grow 3 + 下移 2 的余量)。
+const SHADOW_PAD: f32 = 8.;
 
 /// 目录面板跟随当前项的平滑滚动状态(cpui 帧时钟驱动,离线 harness 可快进)。
 pub(crate) struct OutlineFollow {
@@ -147,9 +147,10 @@ pub(crate) fn layer(app: &mut App, ui: &mut Ui<'_>, capped: bool, left_offset: f
         });
 }
 
-/// 悬浮面板的自绘圆角柔影:近似 `shadow_lg`(blur 16 / 向下 4)、不拦截指针。
+/// 悬浮面板的自绘圆角柔影:紧贴面板的微弱悬浮感(2 层圆角外扩 3/1、下移 2)、不拦截指针。
 ///
-/// 不用元素 `shadow`:cpui 的 `Covered` 按整块角方块跳过阴影,底部两角会露出方形残影。
+/// 不用元素 `shadow`:cpui 的 `Covered` 按整块角方块跳过阴影,底部两角会露出方形残影;
+/// 也不用大扩散多层:层数多且外扩大时会看到一圈圈影子(2026-12-23 实机反馈)。
 fn popover_shadow_layer(ui: &mut Ui<'_>, width: f32, height: f32, shadow: cpui::Color) {
     let (cw, ch) = (width + SHADOW_PAD * 2., height + SHADOW_PAD * 2.);
     ui.column()
@@ -161,11 +162,11 @@ fn popover_shadow_layer(ui: &mut Ui<'_>, width: f32, height: f32, shadow: cpui::
                 .pointer_events_none()
                 .paint(move |p: &mut Painter<'_>| {
                     let panel = Rect::new(SHADOW_PAD, SHADOW_PAD, width, height);
-                    for (grow, weight) in [(10., 0.40), (5., 0.35), (1., 0.30)] {
+                    for (grow, weight) in [(3., 0.25), (1., 0.40)] {
                         p.rounded(
                             Rect::new(
                                 panel.x - grow,
-                                panel.y + 4. - grow,
+                                panel.y + 2. - grow,
                                 panel.w + grow * 2.,
                                 panel.h + grow * 2.,
                             ),

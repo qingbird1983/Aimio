@@ -18,7 +18,7 @@
     `shadow_lg()`；根因 cpui 元素 shadow 的 `Covered` 在圆角行按整块角方块跳过，底部两角留方形残影。
   - 测试：单测 `outline::tests::metrics_*` + `scroll_motion::tests::follow_reaches_target*`；Harness
     `outline_items_are_left_aligned_with_side_padding`、`long_outline_follows_the_active_item_smoothly`，
-    既有 outline 测试全绿；shot 截图 `tmp/shots/outline-q195-float.png` + 底部角放大自查通过。
+    既有 outline 测试全绿；shot 截图 `tmp/shots/outline-q195-float-soft.png` + 底部角放大自查通过。
   - 文档已同步：visual-baseline §4、icon-system、pages.md 状态行、roadmap（进行中 + 决策日志）、
     CHANGELOG、本文件。
 - **安装版**：Q-195 尚未验收，未重建安装包；当前 `dist\aimio-md-0.1.0-setup.exe` 仍是 Q-194 后的版本。
@@ -40,7 +40,8 @@
 
 ## 风险 / 待留意
 
-- 自绘柔影是 3 层圆角近似 `shadow_lg`，亮/暗观感与旧元素 shadow 有细微差异，实机若偏重调权重/grow。
+- 自绘柔影是 2 层紧贴圆角微影(grow 3/1、下移 2、权重 0.25/0.40);已按 2026-12-23 实机反馈收紧,
+  若仍嫌可见可再减外层或调权重。
 - 目录跟随用固定 200ms；正文快速连续跨节时每节会重启动画段（当前显示位置为起点，无跳变）。
 - 阴影层 canvas 用 `pointer_events_none`（不挡正文指针）；若后续改面板结构勿丢该属性。
 - incoming 处理必须在 `App::update`（最小化不跑 ui 帧）；自定义 `App::update` 保留

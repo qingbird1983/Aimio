@@ -120,8 +120,9 @@
 - 应用层方案（与宫格纸形阴影同先例）：
   - 悬浮态去掉外层 `.shadow_lg()`；
   - 面板内容层之前加一层绝对定位的**阴影垫片**：自绘 canvas（`pointer_events_none()`），按
-    `theme.shadow`（亮 0.07 / 暗 0.35）用 2 层外扩圆角（`radius + grow`，外扩覆盖 blur 16、下移 4）
-    近似 `shadow_lg`，canvas 尺寸包含外扩区，位于内容下方；`presence.opacity` 同时作用于它；
+    `theme.shadow`（亮 0.07 / 暗 0.35）用 2 层**紧贴**圆角外扩（grow 3/1、下移 2、权重 0.25/0.40）
+    只做一点微弱悬浮感（2026-12-23 实机反馈：不照 `shadow_lg` 大扩散/多层，避免看到一圈圈影子）；
+    canvas 尺寸包含外扩区，位于内容下方；`presence.opacity` 同时作用于它；
   - 圆角底色 `surface.alpha(0.95)`、1px 边框、内容圆角裁剪继续由内容层的
     `.rounded(10).border(...).bg(...).overflow_hidden()` 承担（无元素 shadow 时 `paint_rounded_clip`
     的圆角底/边框/裁剪均正常）；
@@ -150,8 +151,8 @@
   - `long_outline_reveals_the_active_item`（默认无动效档）覆盖 `theme.motion == 0` 直接落位；
   - 既有 `outline_panel_opens_and_lists_headings` / `outline_trigger_keeps_its_place_between_docked_and_floating`
     通过（32 档按钮中心与旧点击坐标仍兼容）。
-  - 悬浮面板底部两角无方角阴影：shot 离屏图 `tmp/shots/outline-q195-float.png` 放大自查通过
-    （自绘圆角柔影，无方形残影）。
+  - 悬浮面板底部两角无方角阴影：shot 离屏图 `tmp/shots/outline-q195-float-soft.png` 放大自查通过
+    （自绘紧贴圆角微影，无方形残影、无明显分层扩散）。
 - **实机目测（standards/10 交付循环）**：亮/暗两套，单栏预览/分栏/译文；字号 12/16/28 × 行距
   1.2/1.625/2.2 各看一眼；逐条核对 7 项；`reduce_motion` 开关；悬浮与停靠两种形态。
 - 门禁：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings`、
