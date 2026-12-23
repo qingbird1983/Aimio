@@ -113,7 +113,7 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
     // 快速打开弹层（Phase-17）：根层最上层遮罩+浮层，盖过侧栏/设置页/转场位图。
     crate::shell::quick_open::render(app, ui);
     // 系统文件对话框结果每帧在根层收割：不再依赖「更多」菜单是否渲染（空态/窄窗也生效）。
-    crate::shell::prompts::collect_results(app);
+    crate::shell::prompts::collect_results(app, ui);
     crate::workspace::document::render_unsaved(app, ui);
     crate::shell::prompts::render(app, ui);
     crate::workspace::document::render_translate_prompts(app, ui);

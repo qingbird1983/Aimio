@@ -75,7 +75,7 @@ crates/aimio-app/src/
 ├── single_instance.rs     进程单实例（Phase-15 P4 起互斥/命名管道 IPC/路径转发归 `aimio-platform`，此处保留 MessageBoxW 与路径落工作区适配）
 ├── paint_layer.rs         custom_area 位图分发（转场/编辑页图片，App::paint 委托）
 ├── shell/                  窗口壳
-│   ├── mod.rs · dialogs.rs 组入口 · 系统文件对话框（ADR-0012：rfd + 线程 + mpsc + Waker；mock 测试缝）
+│   ├── mod.rs · dialogs.rs 组入口 · 系统文件对话框（ADR-0022：官方 `show_file_dialog` 非阻塞；mock 测试缝）
 │   ├── title_bar.rs        顶栏与根布局编排
 │   ├── menu.rs             菜单卡片与右键菜单
 │   ├── menu_actions.rs     菜单动作分发

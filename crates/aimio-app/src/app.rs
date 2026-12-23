@@ -108,7 +108,7 @@ pub(crate) struct App {
     pub(crate) dirty: bool,
     /// 未保存确认挂起的动作(切换目标 / 关窗),对话框确认后执行(`UnsavedProceed` 见 document.rs)。
     pub(crate) unsaved: Option<crate::workspace::document::UnsavedProceed>,
-    /// 系统文件对话框（ADR-0012，应用层 rfd + 线程回传）。
+    /// 系统文件对话框（ADR-0022，官方 `ui.show_file_dialog` 非阻塞 API）。
     pub(crate) dialogs: crate::shell::dialogs::Dialogs,
     /// 文件操作对话框(重命名 / 移动 / 删除确认),prompts.rs 每帧渲染。
     pub(crate) prompt: Option<crate::shell::prompts::Prompt>,

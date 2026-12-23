@@ -7,6 +7,10 @@
 
 ### Added
 
+- **cpui 官方对齐重构进行中（2026-12-23，R1~R6；按 [research/32](docs/design/research/32-cpui-official-syntax-audit.md) 顺序）**：
+  - R1 基础组件：按钮/图标/分段/菜单改官方 `button`/`icon`/`segmented`/`dropdown_menu`/`context_menu`/`popover`/`menu_item`/`submenu` 薄包装；`nav_row` 改官方 `sidebar_item`；删除自造菜单面板/行与死代码。
+  - R2 窗口壳/导航/布局：窗口按钮改官方图标按钮 + `maximize_button`；文档/宫格面包屑改官方 `ui.breadcrumb`；侧栏改官方 `ui.resizable`（删自造 grab/hover）；侧栏树行改官方基础控件组合（`row`+`icon`+`text().truncate()`+`button`，折叠进度改 `ui.animate_with`，删 canvas 手绘整行）。
+  - R3 文件对话框：回官方 `ui.show_file_dialog` + `file_dialog_outcome` 非阻塞收割，删除 `rfd` 及传递依赖；测试 mock 钩子保留；见 [ADR-0022](docs/design/adr/ADR-0022-file-dialogs-via-cpui-official.md)（取代 ADR-0012）。
 - **Q-196 图片渲染四项问题修复（2026-12-23，所有者实机验收通过；已重建安装版，未升版本号）**：
   - 图片改扁平显示：移除 cpui 元素 `.shadow` 与 App 自绘阴影层，不再给图片铺底色/投影（视觉基准图片规范同步改为无阴影/无底色）；阅读/编辑/缩略图/lightbox 共用路径。
   - SVG 改用 `resvg 0.49` 完整解码并后台光栅为 RGBA 位图，经既有一比一渲染管线以官方 `ui.image` 显示：支持渐变、clipPath/mask、滤镜、内嵌 data URL 位图、`@media`/`display` 样式与 `tspan`/`textLength`/旋转文本；删除自研 SVG 子集（9 文件约 1.9k 行）、app `preview/svg_paint.rs` 与 `SceneAsset::Svg`/`ImageContent::Svg`，直接依赖移除 `roxmltree`；系统字体一次性加载并对未知字体族回退无衬线 UI 字体。安全：不读本地文件、不联网，仅允许 data URL 内嵌位图。新增 `media::image::svg` 单测与坏 SVG 占位测试；离线样本（shields/Awesome/GitRanks/Star History）探针渲染正确；详见 [ADR-0021](docs/design/adr/ADR-0021-resvg-svg-rendering.md) / [调研 31](docs/design/research/31-svg-rendering-gap.md)，依赖与许可证登记见 `standards/02` 附录 A、`THIRD-PARTY-NOTICES.md`、`licenses/resvg/`。

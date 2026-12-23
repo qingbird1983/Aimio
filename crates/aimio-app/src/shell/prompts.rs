@@ -165,8 +165,8 @@ fn render_prompt(app: &mut App, ui: &mut Ui<'_>, prompt: Prompt) -> Option<Promp
 }
 
 /// 系统文件对话框结果收割:打开文件 / 添加文件夹 / 另存为 / 导出到(「更多」菜单里触发)。
-pub(crate) fn collect_results(app: &mut App) {
-    let Some((action, picked)) = app.dialogs.take() else {
+pub(crate) fn collect_results(app: &mut App, ui: &Ui<'_>) {
+    let Some((action, picked)) = app.dialogs.take(ui) else {
         return;
     };
     let Some(path) = picked else {
