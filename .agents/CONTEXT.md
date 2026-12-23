@@ -24,7 +24,8 @@
 
 - `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings`、
   `cargo test --workspace --locked` 全通过；`check-size`、`check-secrets` 通过。
-- 本轮改动已在本地提交（未推送）；安装版按所有者要求重建供实测，待验收。
+- 本轮改动已在本地提交（未推送）；安装版按所有者要求重建供实测：`dist\aimio-md-0.1.0-setup.exe`
+  （7,312,123 B，2026-12-23 16:17，0.1.0 未升）；待验收。
 
 ## 下一步
 
