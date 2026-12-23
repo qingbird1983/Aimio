@@ -73,6 +73,7 @@ impl<'a, 'b> CpuiPaint<'a, 'b> {
         let z = self.config.z;
         let still = self.config.still;
         let gifs = self.config.gifs.as_deref_mut();
+        let pad = IMAGE_SHADOW_PAD * z;
         self.ui
             .column()
             .absolute()
@@ -80,48 +81,83 @@ impl<'a, 'b> CpuiPaint<'a, 'b> {
             .top(y)
             .w(w.max(1.0))
             .h(h.max(1.0))
-            .rounded(radius)
-            .overflow_hidden()
-            .shadow(10.0 * z, 2.0 * z, shadow)
-            .children(|ui| match asset {
-                SceneAsset::Raster(raster) => {
-                    if let Some(bitmap) = cpui_bitmap(raster) {
-                        let _ = ui.image(&bitmap).size(w, h);
-                    }
-                }
-                SceneAsset::Gif(animation) => {
-                    let index = if still {
-                        0
-                    } else {
-                        let key = std::rc::Rc::as_ptr(animation) as *const () as usize;
-                        let now = ui.elapsed().as_secs_f64();
-                        let reduce = ui.theme().motion <= 0.0;
-                        let (index, wait) = match gifs {
-                            Some(player) => player.advance(animation, key, now, reduce),
-                            None => (0, None),
-                        };
-                        if let Some(wait) = wait {
-                            ui.request_repaint_after(wait);
-                        }
-                        index
-                    };
-                    if let Some(frame) = animation.frames.get(index)
-                        && let Some(bitmap) = cpui_bitmap(&frame.pixels)
-                    {
-                        let _ = ui.image(&bitmap).size(w, h);
-                    }
-                }
-                SceneAsset::Svg(doc) => {
-                    let system = ui.font_system().clone();
-                    let scale = (w / doc.width.max(1.0)).min(h / doc.height.max(1.0));
-                    let doc = doc.clone();
-                    ui.canvas(w.max(1.0), h.max(1.0))
-                        .pointer_events_none()
-                        .paint(move |p| {
-                            crate::preview::svg_paint::paint(p, &doc, (0.0, 0.0), scale, &system);
+            .children(|ui| {
+                // 图片阴影自绘圆角层：cpui 元素 shadow 会在圆角四角留下方形残影。
+                if shadow.a > 0.0 {
+                    ui.column()
+                        .absolute()
+                        .left(-pad)
+                        .top(-pad)
+                        .w(w + pad * 2.0)
+                        .h(h + pad * 2.0)
+                        .children(|ui| {
+                            ui.canvas(w + pad * 2.0, h + pad * 2.0)
+                                .pointer_events_none()
+                                .paint(move |p| {
+                                    paint_image_shadow(
+                                        p,
+                                        Rect::new(pad, pad, w, h),
+                                        radius,
+                                        shadow,
+                                        z,
+                                    );
+                                });
                         });
                 }
-                SceneAsset::Vector(_) => {}
+                ui.column()
+                    .absolute()
+                    .left(0.0)
+                    .top(0.0)
+                    .w(w.max(1.0))
+                    .h(h.max(1.0))
+                    .rounded(radius)
+                    .overflow_hidden()
+                    .children(|ui| match asset {
+                        SceneAsset::Raster(raster) => {
+                            if let Some(bitmap) = cpui_bitmap(raster) {
+                                let _ = ui.image(&bitmap).size(w, h);
+                            }
+                        }
+                        SceneAsset::Gif(animation) => {
+                            let index = if still {
+                                0
+                            } else {
+                                let key = std::rc::Rc::as_ptr(animation) as *const () as usize;
+                                let now = ui.elapsed().as_secs_f64();
+                                let reduce = ui.theme().motion <= 0.0;
+                                let (index, wait) = match gifs {
+                                    Some(player) => player.advance(animation, key, now, reduce),
+                                    None => (0, None),
+                                };
+                                if let Some(wait) = wait {
+                                    ui.request_repaint_after(wait);
+                                }
+                                index
+                            };
+                            if let Some(frame) = animation.frames.get(index)
+                                && let Some(bitmap) = cpui_bitmap(&frame.pixels)
+                            {
+                                let _ = ui.image(&bitmap).size(w, h);
+                            }
+                        }
+                        SceneAsset::Svg(doc) => {
+                            let system = ui.font_system().clone();
+                            let scale = (w / doc.width.max(1.0)).min(h / doc.height.max(1.0));
+                            let doc = doc.clone();
+                            ui.canvas(w.max(1.0), h.max(1.0))
+                                .pointer_events_none()
+                                .paint(move |p| {
+                                    crate::preview::svg_paint::paint(
+                                        p,
+                                        &doc,
+                                        (0.0, 0.0),
+                                        scale,
+                                        &system,
+                                    );
+                                });
+                        }
+                        SceneAsset::Vector(_) => {}
+                    });
             });
     }
 
@@ -129,6 +165,29 @@ impl<'a, 'b> CpuiPaint<'a, 'b> {
         for op in &scene.ops {
             paint_image_ops(self, scene, std::slice::from_ref(op));
         }
+    }
+}
+
+/// 图片自绘阴影层相对图片的外扩余量(含 grow 3 + 下移 2 的余量,×z)。
+const IMAGE_SHADOW_PAD: f32 = 6.0;
+/// 图片自绘阴影下移与两层扩散(与目录浮层同一口径,随 z 缩放)。
+const IMAGE_SHADOW_DROP: f32 = 2.0;
+const IMAGE_SHADOW_LAYERS: [(f32, f32); 2] = [(3.0, 0.28), (1.0, 0.42)];
+
+fn paint_image_shadow(p: &mut Painter<'_>, image: Rect, radius: f32, shadow: cpui::Color, z: f32) {
+    let drop = IMAGE_SHADOW_DROP * z;
+    for (grow, weight) in IMAGE_SHADOW_LAYERS {
+        let grow = grow * z;
+        p.rounded(
+            Rect::new(
+                image.x - grow,
+                image.y + drop - grow,
+                image.w + grow * 2.0,
+                image.h + grow * 2.0,
+            ),
+            radius + grow,
+            shadow.alpha(shadow.a * weight),
+        );
     }
 }
 

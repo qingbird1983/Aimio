@@ -7,6 +7,10 @@
 
 ### Added
 
+- **Q-196 图片渲染四项问题排查（2026-12-23，进行中：阴影修复待验收；SVG 引擎升级待立项）**：
+  - 图片四角方点暗影：`CpuiPaint` 图片容器不再用 cpui 元素 `.shadow`（圆角处会留方形残影），改应用层自绘圆角微影层（2 层，随排版缩放），阅读/编辑/缩略图共用绘制路径；新增待实机目测确认。
+  - SVG 渲染缺口：以 ArcMD README 涉及的 shields.io / Awesome MyGo / GitRanks / Star History 等 SVG 采样，定位当前 SVG 引擎为纯色路径 + 定位文字窄子集（渐变首色近似、`<image>`/`clipPath`/`mask`/`filter` 忽略、CSS 主题与 `display` 未支持、`textLength`/tspan/旋转文字缺失），plinth 同为自研但为完整引擎 + 离屏位图合成；当前 GPL 上游只读思路不复制。根因、样本与升级方向见 [调研 31](docs/design/research/31-svg-rendering-gap.md)。
+
 - **Q-195 目录栏内容与交互精修（2026-12-23，所有者实机验收通过；验收后已重建安装版，未升版本号）**：
   - 目录头部开目录 / 收起 / 左右切换三按钮升 `toolbar_button` 32 档（图标外框 18）；内容列左右留白 18、取消标题层级缩进统一左对齐；条目默认浅灰 `muted_foreground`、仅当前项加深 `foreground`（保留选中底色）；滚动跟随改 200ms easeOutCubic 逐帧平滑（当前项已可见不滚、用户滚动让位、`reduce_motion` 直落）；条目字号/行高随正文字号 `z` 与行距比缩放（默认 13/28，悬浮高度同口径）；悬浮面板阴影改应用层紧贴圆角自绘微影（实机反馈后收紧为 2 层），消除 cpui 元素 shadow 在底部两角的方形残影。新增单测 + Harness 几何/平滑跟随测试；shot 自查通过；所有者实机验收通过，验收后重建 `dist\aimio-md-0.1.0-setup.exe`（7,304,298 B，2026-12-23 18:07，0.1.0 未升）；方案见 [q-195](docs/design/plans/q-195-outline-panel-polish.md)、规格同步 visual-baseline §4 / icon-system / pages.md。
 
