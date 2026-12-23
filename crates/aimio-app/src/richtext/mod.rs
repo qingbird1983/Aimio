@@ -410,9 +410,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     // 无障碍值走缓存（审计 27·13）：每帧只 clone Arc（原子计数），不再每帧
     // 分配 + memcpy 最多 256KB 文本；缓存随 synced_text 变化重建。
     let aria_value = std::sync::Arc::clone(&app.rich_editor.aria_value);
-    let shadow = crate::preview::document_theme::to_cpui(
-        aimio_markdown::render::colors::colors(style.colors.is_dark).image_shadow,
-    );
     let total_h = if laid.blocks.is_empty() {
         (style.typo.body.line_height * 3.0).max(100.0)
     } else {
@@ -422,7 +419,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let engine = crate::md_base::CpuiText(&fonts);
     let find_highlights = find::highlight_rects(&laid, &engine, &app.rich_editor.find, viewport);
     let mut gifs = std::mem::take(&mut app.gifs);
-    let z = style.typo.body.size / 16.0;
 
     let (canvas, scroll_resp) = ui.scroll().w_fill().h_fill().children_with_response(|ui| {
         ui.column().w_fill().items_center().children(|ui| {
@@ -472,8 +468,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             width: geo.column,
                             height: total_h,
                             offset: (0.0, page_top),
-                            z,
-                            shadow,
                             still: style.still,
                             passive: false,
                             gifs: Some(&mut gifs),

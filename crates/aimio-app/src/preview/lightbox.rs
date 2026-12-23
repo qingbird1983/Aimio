@@ -155,7 +155,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 .top(top)
                 .w(draw_w)
                 .h(draw_h)
-                .children_with_response(|ui| draw_item(ui, &item, draw_w, draw_h, scale));
+                .children_with_response(|ui| draw_item(ui, &item, draw_w, draw_h));
             if image.pressed()
                 && item.drag.is_none()
                 && let Some(pointer) = ui.pointer()
@@ -288,7 +288,7 @@ fn poll_hi_res(item: &mut Item) {
     }
 }
 
-fn draw_item(ui: &mut Ui<'_>, item: &Item, draw_w: f32, draw_h: f32, scale: f32) {
+fn draw_item(ui: &mut Ui<'_>, item: &Item, draw_w: f32, draw_h: f32) {
     match &item.content {
         ImageContent::Bitmap(raster) => {
             if let Some(bitmap) = cpui_bitmap(raster) {
@@ -301,18 +301,6 @@ fn draw_item(ui: &mut Ui<'_>, item: &Item, draw_w: f32, draw_h: f32, scale: f32)
             {
                 ui.image(&bitmap).size(draw_w, draw_h).alt(item.alt.clone());
             }
-        }
-        ImageContent::Svg(doc) => {
-            let system = ui.font_system().clone();
-            let doc = doc.clone();
-            let label = if item.alt.is_empty() {
-                "SVG".to_owned()
-            } else {
-                item.alt.clone()
-            };
-            let _ = ui.canvas(draw_w, draw_h).aria_label(label).paint(move |p| {
-                crate::preview::svg_paint::paint(p, &doc, (0.0, 0.0), scale, &system);
-            });
         }
     }
 }

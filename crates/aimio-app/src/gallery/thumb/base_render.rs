@@ -65,9 +65,6 @@ fn paint_static(
     viewport: (f32, f32),
 ) {
     let height = (laid.total_height.min(viewport.1 + 400.0)).max(1.0);
-    let shadow = crate::preview::document_theme::to_cpui(
-        aimio_markdown::render::colors::colors(scale.style.colors.is_dark).image_shadow,
-    );
     {
         let mut painter = md_base::CpuiPaint::new(
             ui,
@@ -76,8 +73,6 @@ fn paint_static(
                 width: scale.content_w,
                 height,
                 offset: (scale.margin, scale.top),
-                z: scale.style.typo.body.size / 16.0,
-                shadow,
                 still: true,
                 passive: true,
                 gifs: None,

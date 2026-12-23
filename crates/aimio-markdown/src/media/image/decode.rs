@@ -1,5 +1,5 @@
 //! 图片字节解码（Phase-18 从 app `preview/md_image/decode.rs` 迁入）：PNG/JPEG/WebP 经
-//! `RasterCodec`（UI 适配器实现）、GIF 首帧/多帧（`gif`）、SVG 子集（`svg::parse`）、
+//! `RasterCodec`（UI 适配器实现）、GIF 首帧/多帧（`gif`）、SVG 完整光栅（`resvg`）、
 //! data URL 与本地文件读取。零 UI/零 cpui。
 
 use std::path::Path;
@@ -82,7 +82,6 @@ pub enum DecodedImage {
         frames: Vec<GifFrame>,
         total_bytes: usize,
     },
-    Svg(svg::SvgDoc),
 }
 
 impl DecodedImage {
@@ -100,7 +99,6 @@ impl DecodedImage {
                 frames,
                 total_bytes,
             })),
-            Self::Svg(doc) => ImageContent::Svg(Rc::new(doc)),
         }
     }
 }
@@ -241,8 +239,8 @@ pub fn decode_bytes_scaled_raw(
         || trimmed.starts_with("<!--")
         || trimmed.starts_with("<!DOCTYPE svg")
     {
-        return svg::parse(bytes)
-            .map(DecodedImage::Svg)
+        return svg::render(bytes)
+            .map(DecodedImage::Bitmap)
             .map_err(ImageError::from_svg);
     }
     Err(ImageError::Decode("unknown image format".into()))
@@ -442,11 +440,17 @@ mod tests {
     }
 
     #[test]
-    fn svg_data_url_parses_into_svg_doc() {
+    fn svg_data_url_decodes_into_raster_bitmap() {
         let base64 = "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMCIgaGVpZ2h0PSIxMCI+PHJlY3Qgd2lkdGg9IjEwIiBoZWlnaHQ9IjUiIGZpbGw9InJlZCIvPjwvc3ZnPg==";
         let url = format!("data:image/svg+xml;base64,{base64}");
         let content = decode_data_url_scaled(&url, None, &NoCodec).expect("svg");
-        assert!(matches!(content, ImageContent::Svg(_)));
+        match content {
+            ImageContent::Bitmap(raster) => {
+                assert_eq!(raster.size(), (20.0, 10.0));
+                assert!(raster.is_downscaled() || raster.pixel_size().0 >= 20);
+            }
+            _ => panic!("SVG should decode into a raster bitmap"),
+        }
     }
 
     #[test]

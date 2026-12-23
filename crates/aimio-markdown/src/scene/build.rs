@@ -43,7 +43,6 @@ fn image_asset(content: &crate::media::image::ImageContent) -> SceneAsset {
     match content {
         crate::media::image::ImageContent::Bitmap(raster) => SceneAsset::Raster(raster.clone()),
         crate::media::image::ImageContent::Gif(animation) => SceneAsset::Gif(animation.clone()),
-        crate::media::image::ImageContent::Svg(doc) => SceneAsset::Svg(doc.clone()),
     }
 }
 fn push_asset(assets: &mut Vec<SceneAsset>, asset: SceneAsset) -> AssetId {

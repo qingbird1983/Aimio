@@ -30,10 +30,17 @@
   上游 0.4.3 原样、0 本地源码补丁；来源、快照形态与同步方式见
   `third_party/cpui/AIMIO-MD-SNAPSHOT.md`（决策见 ADR-0007）。
 
+## resvg / usvg（Apache-2.0 OR MIT）
+
+- 来源：https://github.com/linebender/resvg ，`resvg 0.49.0` / `usvg 0.49.0`（crates.io）。
+- 许可：Apache-2.0 OR MIT；完整文本见 `licenses/resvg/`（LICENSE-APACHE / LICENSE-MIT）。
+- 使用方式：`crates/aimio-markdown/src/media/image/svg/` 在后台把 SVG 解码并光栅化为 RGBA 位图，
+  作为普通图片交给 cpui `ui.image` 显示（ADR-0021 / Q-196）；未修改其源码。
+
 ## crates.io 依赖
 
 - `gif` 0.14（MIT OR Apache-2.0）— GIF 首帧解码。
-- `roxmltree` 0.20（MIT OR Apache-2.0）— 本地 SVG 图片 XML 解析。
+- `resvg` 0.49（Apache-2.0 OR MIT）— SVG 图片完整解码（替代旧自研子集与 `roxmltree` 直接依赖）。
 - `rfd` 0.15.4（MIT）— 应用层系统文件对话框（打开/另存/选文件夹；ADR-0012）。源码与许可证见 crates.io 包。仅 Windows 目标启用，`default-features = false`。
 - 其余既有依赖见 `Cargo.lock` 与 `docs/design/standards/02-coding.md` 附录 A。
 

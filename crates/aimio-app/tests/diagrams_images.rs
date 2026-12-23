@@ -106,7 +106,7 @@ fn svg_and_gif_images_render_and_unsupported_svg_shows_placeholder() {
     </svg>"##;
     fs::write(root.join("pic.svg"), svg).unwrap();
     let gif_url = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
-    let bad_svg = "data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%2010%2010%22%3E%3Cuse%20href%3D%22%23a%22/%3E%3C/svg%3E";
+    let bad_svg = "data:image/svg+xml,%3Csvg%3E";
     let markdown = format!(
         "# 图片\n\n![本地 SVG](pic.svg)\n\n![GIF 首帧]({gif_url})\n\n![坏 SVG]({bad_svg})\n"
     );
@@ -132,8 +132,8 @@ fn svg_and_gif_images_render_and_unsupported_svg_shows_placeholder() {
     assert!(
         texts
             .iter()
-            .any(|label| label.contains("SVG 暂不支持: <use>")),
-        "unsupported SVG shows placeholder reason: {texts:?}"
+            .any(|label| label.contains("图片加载失败") || label.contains("Image failed to load")),
+        "malformed SVG shows failure placeholder: {texts:?}"
     );
     let _ = fs::remove_dir_all(&root);
 }

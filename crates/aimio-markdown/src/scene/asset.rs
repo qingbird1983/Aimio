@@ -4,7 +4,6 @@ use std::rc::Rc;
 
 use crate::media::image::RasterImage;
 use crate::media::image::gif::GifAnimation;
-use crate::media::image::svg::SvgDoc;
 
 use super::{Color, FontSpec, Point, Rect};
 /// 矢量资产图元（核心自有；坐标相对资产左上，`baseline` 为资产顶到基线距离）。
@@ -62,7 +61,6 @@ pub enum SceneAsset {
     Vector(Rc<VectorAsset>),
     Raster(RasterImage),
     Gif(Rc<GifAnimation>),
-    Svg(Rc<SvgDoc>),
 }
 
 impl std::fmt::Debug for SceneAsset {
@@ -71,7 +69,6 @@ impl std::fmt::Debug for SceneAsset {
             Self::Vector(_) => f.write_str("SceneAsset::Vector"),
             Self::Raster(_) => f.write_str("SceneAsset::Raster"),
             Self::Gif(_) => f.write_str("SceneAsset::Gif"),
-            Self::Svg(_) => f.write_str("SceneAsset::Svg"),
         }
     }
 }

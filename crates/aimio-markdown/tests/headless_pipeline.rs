@@ -178,8 +178,11 @@ fn headless_pipeline_covers_media_blocks_scene_and_query() {
     let has_svg_asset = scene
         .assets
         .iter()
-        .any(|asset| matches!(asset, SceneAsset::Svg(_)));
-    assert!(has_svg_asset, "SVG decoded into typed scene asset");
+        .any(|asset| matches!(asset, SceneAsset::Raster(raster) if raster.size() == (20.0, 10.0)));
+    assert!(
+        has_svg_asset,
+        "SVG decoded into a raster scene asset (logical 20x10)"
+    );
     assert!(scene.media_requests.iter().any(|req| req.source == REMOTE));
 
     // 远程桩：注入解码结果后重排，远程图片由占位变为真实资产。

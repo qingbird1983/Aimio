@@ -242,9 +242,6 @@ pub(crate) fn render_document(
     let scene = md_base::scene(&laid, viewport, &ui_state);
 
     // 主绘制面（DrawOp + 媒体元素唯一绘制来源由 PaintBackend 适配）。
-    let shadow = crate::preview::document_theme::to_cpui(
-        aimio_markdown::render::colors::colors(style.colors.is_dark).image_shadow,
-    );
     let canvas_response = {
         let mut painter = md_base::CpuiPaint::new(
             ui,
@@ -253,8 +250,6 @@ pub(crate) fn render_document(
                 width,
                 height: total_h,
                 offset: (0.0, page_top),
-                z: style.typo.body.size / 16.0,
-                shadow,
                 still: style.still,
                 passive: false,
                 gifs: Some(gifs),

@@ -1,36 +1,35 @@
 # 会话交接接口
 
-- 更新：2026-12-23 · 会话主题：**Q-196 图片渲染四项问题排查（阴影修复待验收；SVG 引擎升级待立项）** · 分支 `main`
+- 更新：2026-12-23 · 会话主题：**Q-196 图片四项问题修复（扁平无阴影 + resvg 完整 SVG 解码，待实机验收）** · 分支 `main`
 
 ## 当前状态（以 roadmap 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送、未打 tag；本地提交见 `git log`。
-- **Q-196 进行中**（已提交，见 `git log`）：
-  - 四项问题根因已定位并写入 [调研 31](docs/design/research/31-svg-rendering-gap.md)：四角方点是图片容器用 cpui
-    元素 `.shadow` 在圆角处留方形残影；徽章/贡献墙/Star History 是 SVG 引擎窄子集（渐变近似纯色、`<image>`/
-    `clipPath`/`mask`/`filter` 忽略、CSS `@media`/`display` 未支持、`textLength`/tspan/旋转文字缺失）。
-  - 阴影修复已实现：`crates/aimio-app/src/md_base/paint.rs` 图片容器改自绘 2 层圆角微影，去元素 shadow；
-    待所有者实机验收。
-  - SVG 引擎补齐建议按 Phase 立项（解析→离屏光栅 RGBA→缓存；字形端口；真实 SVG 样本回归），待所有者确认范围。
+- **Q-196 已实现待验收**（见 [ADR-0021](docs/design/adr/ADR-0021-resvg-svg-rendering.md) / [调研 31](docs/design/research/31-svg-rendering-gap.md)）：
+  - 图片扁平化：移除 cpui 元素 `.shadow` 与自绘阴影层，无底色/无投影；visual-baseline 已同步。
+  - SVG 改 `resvg 0.49` 后台光栅为 RGBA 位图，走 `SceneAsset::Raster` + 官方 `ui.image`；删除自研
+    SVG 子集、`preview/svg_paint.rs`、`SceneAsset::Svg`/`ImageContent::Svg` 与直接 `roxmltree` 依赖；
+    原语样本（shields/Awesome/GitRanks/Star History）离线探针渲染通过。
+  - 安全边界：`usvg` `resolve_string` 置空（不读本地/不联网），仅 data URL 内嵌位图；未知字体回退无衬线 UI 字体。
+  - 待所有者实机打开 ArcMD README 目测四项；验收后按授权重建安装版。
 - 既有 Q-195 目录栏已验收（提交 `7c6b1d5` → `7d2e2c0`），安装版 `dist\aimio-md-0.1.0-setup.exe` 为 2026-12-23 18:07 构建。
 
 ## 证据 / 门禁
 
-- 本轮：`cargo fmt --all -- --check`、`cargo clippy -p aimio-app --all-targets --locked -- -D warnings`、
-  `cargo test --workspace --locked`、Git Bash 版 `scripts/check-size` / `scripts/check-secrets` 全通过
-  （check-size 仅 briefs 82>30 与 tmp 191>20 两项既有提醒）。
-- 未跑：视觉 shot 自查（阴影改动较小，等待所有者实机目测）；未重建安装版（未到验收）。
+- 本轮：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings`、
+  `cargo test --workspace --locked`、Git Bash 版 `scripts/check-size` / `scripts/check-secrets`（以最终复跑为准）。
+- 未跑：应用内视觉 shot（离线探针目测样本通过；实机待所有者）；未重建安装版（未到验收）。
 - 注：本机 `bash` 是 WSL 占位，须用 `C:\Program Files\Git\bin\bash.exe` 跑脚本。
 
 ## 下一步
 
-- 所有者实机确认图片四角阴影修复；决定 SVG 引擎完整升级（建议 Phase）是否立项及优先级。
-- 采样 SVG 在临时目录（可重下）：shields / Awesome / GitRanks / Star History 等，URL 见调研 31。
+- 所有者实机验收四项（重点：图片无阴影/无底色、徽章 logo/渐变完整、GitRanks 亮底头像、Star History 文字不重叠）。
+- 验收通过后：重建安装版、提交状态更新 roadmap Q-196 到已完成、CHANGELOG 标记验收。
+- 遗留边界（已写 ADR-0021）：SVG 2× 光栅（lightbox 3× 可能略糊）、`@media` 按亮色、CSS `@font-face` 不加载。
 
 ## 风险 / 待留意
 
-- 当前 plinth 仓库为 GPL-3.0-or-later，只能读思路，禁止复制/翻译/结构性照搬；本仓 plinth 适配仅限旧
-  Apache-2.0 快照（高亮/公式/Mermaid），不含 SVG。
-- 图片自绘阴影为 2 层紧贴圆角微影（weights 0.28/0.42，grow 3/1，下移 2，×z）；若观感不合适只调
-  `paint.rs` 的 `IMAGE_SHADOW_LAYERS` / `IMAGE_SHADOW_DROP`。
-- 现有 SVG 引擎在补齐前仍会错误渲染复杂远程 SVG（未回退占位），报告与截图归因已记录，勿再零散打补丁冒充完整支持。
+- `resvg 0.49` 带第二套 `harfrust/skrifa`（编译时长/二进制增量），已登记 standards/02 附录 A、`licenses/resvg/`、
+  `THIRD-PARTY-NOTICES.md`。
+- 本机 plinth 当前仓库 GPL-3.0-or-later，只读思路，禁止复制代码；本仓 plinth 适配仅旧 Apache 快照。
+- 图片阴影规范已改扁平；不要再加回 cpui 元素 `shadow`（圆角方角残影）或自绘实心阴影层（透明图透底）。

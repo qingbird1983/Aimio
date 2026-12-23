@@ -1,6 +1,6 @@
-//! 图片引擎（Phase-18 从 app `preview/md_image` 迁入）：解码编排、SVG 子集、GIF 动画、
+//! 图片引擎（Phase-18 从 app `preview/md_image` 迁入）：解码编排、SVG 完整解码、GIF 动画、
 //! 本地/data/远程缓存与远程状态机。零 UI/零 cpui：位图用自有 RGBA `RasterImage`，
-//! PNG/JPEG/WebP 字节解码经 `ports::RasterCodec`，SVG 绘制由 UI 适配器完成。
+//! PNG/JPEG/WebP 字节解码经 `ports::RasterCodec`，SVG 在后台经 resvg 光栅为位图。
 
 pub mod cache;
 pub mod decode;
@@ -17,7 +17,7 @@ pub use cache::ImageCache;
 pub use decode::{DecodedImage, ScaleTo};
 pub use gif::{GifAnimation, GifFrame, GifPlayer};
 pub use remote::{RemoteImageService, RemoteLookup};
-pub use svg::{Anchor as SvgAnchor, SvgDoc, SvgError, SvgItem};
+pub use svg::SvgError;
 
 /// 解码错误（占位提示由 `Localizer` 映射文案）。
 #[derive(Debug, Clone)]
@@ -123,12 +123,11 @@ impl RasterImage {
     }
 }
 
-/// 已解码图片内容（`Clone` 廉价；像素 Arc 共享，GIF/SVG 走 `Rc`）。
+/// 已解码图片内容（`Clone` 廉价；像素 Arc 共享，GIF 走 `Rc`）。
 #[derive(Clone)]
 pub enum ImageContent {
     Bitmap(RasterImage),
     Gif(Rc<GifAnimation>),
-    Svg(Rc<SvgDoc>),
 }
 
 impl ImageContent {
@@ -136,7 +135,6 @@ impl ImageContent {
         match self {
             Self::Bitmap(raster) => raster.size(),
             Self::Gif(animation) => (animation.width as f32, animation.height as f32),
-            Self::Svg(doc) => (doc.width, doc.height),
         }
     }
 
@@ -144,7 +142,6 @@ impl ImageContent {
         match self {
             Self::Bitmap(raster) => raster.byte_len(),
             Self::Gif(animation) => animation.total_bytes,
-            Self::Svg(_) => 4096,
         }
     }
 }

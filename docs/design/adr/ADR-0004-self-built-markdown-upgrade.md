@@ -1,5 +1,7 @@
 # ADR-0004:Markdown 能力升级改走自研/适配路线(取代 ADR-0003 的依赖路线)
 
+> **2026-12-23 修订：决策 5/6 的“SVG 用子集自绘、不引 resvg”部分已被 [ADR-0021](ADR-0021-resvg-svg-rendering.md) 取代。**
+
 - 状态:生效
 - 日期:2026-12-15
 - 关联:取代 [ADR-0003](ADR-0003-markdown-rendering-upgrade.md) ·

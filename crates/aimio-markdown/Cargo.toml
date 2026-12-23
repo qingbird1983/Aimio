@@ -12,6 +12,6 @@ markdown.workspace = true
 # L3 行内折行：UAX#14 断行与字素切分（纯算法，无 UI 依赖）。
 icu_segmenter.workspace = true
 unicode-segmentation.workspace = true
-# Phase-18 媒体引擎：GIF 解码 / SVG XML 解析（原 app preview/md_image 使用）。
+# Phase-18 媒体引擎：GIF 解码 / SVG 完整解码（resvg 光栅成位图，Q-196）。
 gif = { workspace = true }
-roxmltree = { workspace = true }
+resvg = { workspace = true }

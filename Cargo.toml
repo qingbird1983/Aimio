@@ -52,9 +52,10 @@ markdown = "1.0.0"
 # Q-161 P4 行内富文本：折行（UAX#14）与字素切分沿用 cpui 同版本传递依赖（已在 Cargo.lock，不新增 crate）。
 icu_segmenter = { version = "2", default-features = false, features = ["compiled_data"] }
 unicode-segmentation = "1"
-# Phase-3 W0 准入小库（W3 使用）：GIF 首帧解码、SVG 图片 XML 解析。
+# Phase-3 W0 准入小库（W3 使用）：GIF 首帧解码与若干图片格式。
 gif = "0.14"
-roxmltree = "0.20"
+# Q-196 / ADR-0021：完整 SVG 解码（渐变/裁剪/蒙版/滤镜/内嵌位图/文本布局），后台光栅成 Bitmap 交 cpui。
+resvg = { version = "0.49", default-features = false, features = ["text", "system-fonts", "raster-images"] }
 
 # 调试构建也要能用：cpui 的文本整形、布局、CPU 像素合成都在依赖里；本工程 O1 保留可读栈帧。
 [profile.dev]
