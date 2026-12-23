@@ -151,7 +151,8 @@ pub(crate) fn poll_scan(app: &mut App) {
 /// 侧栏:全高、纯色底分层;头部 + 工作区区(滚动)+ 底部设置。
 /// 右侧发丝线由 `title_bar::sidebar_split` 画在侧栏边界上(不在这里画,避免错位)。
 pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    ui.column().w_fill().h_fill().bg_muted().children(|ui| {
+    let background = ui.theme().background;
+    ui.column().w_fill().h_fill().bg(background).children(|ui| {
         render_header(ui);
         tree::render(app, ui);
         render_footer(app, ui);

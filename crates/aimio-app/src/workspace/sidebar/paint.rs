@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use cpui::{Color, Font, IconName, Painter, Rect};
 
-use crate::ui::tokens::{NAV_GAP, NAV_PAD_INNER, NAV_PAD_X, nav_fill, nav_icon_slot};
+use crate::ui::tokens::{NAV_GAP, NAV_PAD_INNER, NAV_PAD_X, nav_icon_slot};
 use crate::workspace::Kind;
 use crate::workspace::section::{self, SectionId};
 use crate::workspace::sidebar::model::{Row, RowKind};
@@ -238,7 +238,7 @@ pub(crate) fn draw_row(p: &mut Painter<'_>, row: PaintRow, full_height: f32, sca
                 (h - 2.).max(0.),
             ),
             theme.radius_sm,
-            nav_fill(&theme, lit),
+            theme.muted.alpha(lit),
         );
     }
     let icon_slot = nav_icon_slot(&theme);

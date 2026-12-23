@@ -192,6 +192,15 @@ fn initial_of(name: &str) -> String {
 }
 
 /// 品牌匹配:名称 → 基址 → 首个模型 id。
+/// 品牌标识位图（供官方 `menu_item(...).icon(&bitmap)` 使用）。
+pub(crate) fn bitmap_for(
+    name: &str,
+    base_url: &str,
+    model_hint: Option<&str>,
+) -> Option<&'static Bitmap> {
+    bitmap(slug(name, base_url, model_hint)?)
+}
+
 pub(crate) fn slug(name: &str, base_url: &str, model_hint: Option<&str>) -> Option<&'static str> {
     by_name(name)
         .or_else(|| by_name(base_url))

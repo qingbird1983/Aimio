@@ -9,7 +9,9 @@
 //! 动效:姿态由 [`super::motion::CardSpring`] 物理积分驱动(每卡独立弹簧组,§5.1);
 //! 悬停按钮是元素树(§6),点击动作交回外层 `gallery::render` 处理。
 
-use cpui::{Color, Painter, Rect, Sizing, Ui};
+use cpui::{Painter, Rect, Sizing, Ui};
+
+use aimio_i18n::t;
 
 use self::paper::{PAPER_H, PAPER_POSE, PAPER_W, PAPER_X};
 use super::Card;
@@ -107,9 +109,7 @@ pub(super) fn card_view(
     reduced: bool,
     buttons: CardButtons,
     thumbs: Option<&mut gallery_thumb::ThumbLayer<'_>>,
-    menus: &mut crate::ui::menu_system::MenuSystem,
 ) -> CardHit {
-    let theme = ui.theme();
     let mut pose = FolderPose {
         flap: 0.,
         papers: [0.; 3],
@@ -227,8 +227,6 @@ pub(super) fn card_view(
         //    渲染阈值 0.01、命中阈值 0.2。
         let hover = if pose.flap > 0.01 && (buttons.new || buttons.more) {
             let reveal = pose.flap.clamp(0., 1.);
-            let scale = 0.7 + 0.3 * reveal;
-            let icon = 11. * scale;
             // 纸张/整卡随悬停上浮,按钮跟着移动,圆心始终与圆角圆心对齐(§6)。
             let lift = if card.dir { HOVER_RISE } else { DOCUMENT_RISE } * pose.flap;
             // 文件夹卡在下端:bottom 边距随上浮增加;文档卡在上端:top 边距随上浮减少。
@@ -239,45 +237,22 @@ pub(super) fn card_view(
             };
             let from_top = !card.dir;
             let more = buttons.more.then(|| {
-                hover_button(
-                    ui,
-                    ("gallery-btn-more", &card.path),
-                    (BUTTON_INSET, edge),
-                    from_top,
-                    reveal,
-                    |ui| {
-                        // 官方 More 在 11px 图标下点半径不足 1px;按图标尺寸自绘三个实心点。
-                        let ink = theme.foreground;
-                        ui.canvas(icon, icon).paint(move |p| {
-                            let (w, h) = p.size();
-                            let (cx, cy) = (w / 2., h / 2.);
-                            let gap = (icon * 0.30).max(2.2);
-                            let radius = (icon * 0.11).max(1.15);
-                            for dx in [-gap, 0., gap] {
-                                p.rounded(
-                                    Rect::new(
-                                        cx + dx - radius,
-                                        cy - radius,
-                                        radius * 2.,
-                                        radius * 2.,
-                                    ),
-                                    radius,
-                                    ink,
-                                );
-                            }
-                        });
-                    },
-                )
+                hover_button(ui, (BUTTON_INSET, edge), from_top, reveal, |ui| {
+                    crate::ui::components::icon_button(ui, cpui::IconName::More, t!("menu-more"))
+                })
             });
             let new_doc = buttons.new.then(|| {
                 hover_button(
                     ui,
-                    ("gallery-btn-new", &card.path),
                     (BUTTON_INSET + BUTTON + BUTTON_GAP, edge),
                     from_top,
                     reveal,
                     |ui| {
-                        crate::ui::icons::icon(ui, cpui::IconName::Plus, icon, theme.foreground);
+                        crate::ui::components::icon_button(
+                            ui,
+                            cpui::IconName::Plus,
+                            t!("workspace-new-document"),
+                        )
                     },
                 )
             });
@@ -292,15 +267,6 @@ pub(super) fn card_view(
     if moving {
         ui.request_repaint();
     }
-    // 缩略内图片是 cpui decoration，点击会穿透到所属祖先容器（`r`）。命中层画布 id
-    // 保持稳定（转场/菜单挂其上）；容器收到的右键点击手动以画布为目标开菜单。
-    if r.secondary_clicked() {
-        let at = ui.pointer().unwrap_or_else(|| {
-            let rect = hit.rect();
-            (rect.x + rect.w / 2., rect.y + rect.h / 2.)
-        });
-        menus.open_at(&hit, at);
-    }
     CardHit {
         clicked: hit.clicked() || r.clicked(),
         pressed: hit.pressed() || r.pressed(),
@@ -310,46 +276,21 @@ pub(super) fn card_view(
     }
 }
 
-/// 一颗悬停按钮:圆形 + 阴影 + 图标;透明度 = reveal,底色悬停时叠一层 hover 色。
-///
-/// `at` = (距卡右, 距卡顶或底) 的边距;`from_top` 选择右上还是右下,圆心与圆角圆心对齐(§6)。
+/// 悬停按钮容器：官方图标按钮 + 绝对定位/淡入包装（随卡片 reveal 显隐）。
 fn hover_button(
     ui: &mut Ui<'_>,
-    key: (&'static str, &std::path::PathBuf),
     at: (f32, f32),
     from_top: bool,
     reveal: f32,
-    icon: impl FnOnce(&mut Ui<'_>),
+    button: impl FnOnce(&mut Ui<'_>) -> cpui::Response,
 ) -> cpui::Response {
-    let theme = ui.theme();
-    let hovered = crate::ui::components::hover_shown(ui, key);
-    let row = ui.row().absolute().right(at.0);
-    let row = if from_top {
-        row.top(at.1)
-    } else {
-        row.bottom(at.1)
-    };
-    let (_, response) = row
-        .w(BUTTON)
-        .h(BUTTON)
-        .rounded(BUTTON / 2.)
-        .bg(if hovered {
-            theme.secondary
-        } else {
-            theme.surface
-        })
-        .shadow(3., 1., Color::hex(0).alpha(0.22))
-        .opacity(reveal)
-        .items_center()
-        .justify_center()
-        .children_with_response(|ui| {
-            icon(ui);
-        });
-    crate::ui::components::hover_commit(ui, key, response.hovered());
-    if response.hovered() {
-        ui.set_cursor(cpui::CursorIcon::Pointer);
-    }
-    response
+    let row = ui.column().absolute().right(at.0);
+    let row = if from_top { row.top(at.1) } else { row.bottom(at.1) };
+    let mut response = None;
+    row.w(BUTTON).h(BUTTON).opacity(reveal).children(|ui| {
+        response = Some(button(ui));
+    });
+    response.expect("button declared")
 }
 
 /// 文档卡的缩略区（卡界坐标，与 `paint_document` 的缩略区同几何；随悬停上浮）。
@@ -421,7 +362,6 @@ mod tests {
                     front: None,
                     layers: 0,
                 };
-                let mut menus = crate::ui::menu_system::MenuSystem::default();
                 let hit = card_view(
                     ui,
                     &card,
@@ -430,7 +370,6 @@ mod tests {
                     true,
                     CardButtons::default(),
                     None,
-                    &mut menus,
                 );
                 assert!(hit.new_doc.is_none() && hit.more.is_none());
                 if hit.clicked {

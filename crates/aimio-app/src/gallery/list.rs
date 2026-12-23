@@ -110,7 +110,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         let start = first.saturating_sub(2);
         let end = (first + visible + 2).min(rows.len());
         let config = &app.config;
-        let menus = &mut app.menu;
         let (_, scroll_area) = ui.scroll().w_fill().h_fill().children_with_response(|ui| {
             ui.column()
                 .w(width)
@@ -126,7 +125,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             locale,
                             current_year,
                             config,
-                            menus,
                             dir_count,
                             at_roots,
                             &mut actions,
@@ -333,7 +331,6 @@ fn row_view(
     locale: aimio_i18n::Locale,
     current_year: u16,
     config: &Config,
-    menus: &mut crate::ui::menu_system::MenuSystem,
     dir_count: usize,
     workspace_root: bool,
     actions: &mut Vec<MenuAction>,
@@ -344,8 +341,7 @@ fn row_view(
     let hover_bg = nav_fill(&theme, 1.0);
     let radius = theme.radius_sm;
     let border = theme.border.alpha(0.6);
-    let mut more_clicked = false;
-    let mut more_rect = Rect::new(0., 0., 0., 0.);
+    let mut more: Option<cpui::Response> = None;
     let (hit, _) = ui
         .column()
         .absolute()
@@ -386,14 +382,12 @@ fn row_view(
                 .py(1.)
                 .items_center()
                 .children(|ui| {
-                    let (clicked, rect) =
-                        row_content(ui, row, cols, locale, current_year, &theme, true);
-                    more_clicked = clicked;
-                    more_rect = rect;
+                    more = row_content(ui, row, cols, locale, current_year, &theme, true);
                 });
             hit
         });
     crate::ui::components::hover_commit(ui, &key, hit.hovered());
+    let more_clicked = more.as_ref().is_some_and(|response| response.clicked());
 
     let target = if workspace_root {
         MenuTarget::Workspace(row.path.clone())
@@ -402,17 +396,13 @@ fn row_view(
     } else {
         MenuTarget::Document(row.path.clone())
     };
-    if more_clicked {
-        // 菜单锚定在三点按钮下方、右缘对齐（不盖住按钮）。
-        menus.open_anchored(&hit, more_rect, cpui::Align::End);
-    }
     crate::gallery::show_card_menu(
         ui,
         config,
         target,
         MenuState { dir_count },
         &hit,
-        menus,
+        more.as_ref(),
         actions,
         crate::shell::menu::MenuOrigin::List,
     );
@@ -451,7 +441,7 @@ pub(super) fn row_content(
     current_year: u16,
     theme: &Theme,
     interactive: bool,
-) -> (bool, Rect) {
+) -> Option<cpui::Response> {
     ui.row()
         .w(cols.title_w)
         .h_fill()
@@ -480,8 +470,7 @@ pub(super) fn row_content(
     if cols.show_accessed {
         time_cell(ui, row.accessed, current_year, locale, theme);
     }
-    let mut clicked = false;
-    let mut rect = Rect::new(0., 0., 0., 0.);
+    let mut more_response = None;
     ui.row()
         .w(MORE_COL)
         .h_fill()
@@ -489,14 +478,13 @@ pub(super) fn row_content(
         .justify_center()
         .children(|ui| {
             if interactive {
-                let more = crate::ui::components::icon_button(ui, IconName::More, t!("menu-more"));
-                rect = more.rect();
-                clicked = more.clicked();
+                more_response =
+                    Some(crate::ui::components::icon_button(ui, IconName::More, t!("menu-more")));
             } else {
                 passive_icon(ui, IconName::More, 18., theme.muted_foreground);
             }
         });
-    (clicked, rect)
+    more_response
 }
 
 pub(super) fn time_cell(

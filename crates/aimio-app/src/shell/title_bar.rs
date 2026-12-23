@@ -96,7 +96,7 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
                     // 浮层面板:底色 + 右缘 1px 线;收起时整体滑出到窗口左缘之外。
                     let panel_width = app.sidebar_width;
                     let offset = -panel_width * (1. - panel_progress);
-                    let panel_background = ui.theme().muted;
+                    let panel_background = ui.theme().background;
                     let border = ui.theme().border;
                     ui.row()
                         .absolute()
@@ -345,7 +345,7 @@ fn gallery_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let items =
         crate::shell::menu::menu_items(&target, &state, crate::shell::menu::MenuOrigin::TitleBar);
     let config = &app.config;
-    let chosen = crate::ui::menu_system::dropdown(ui, &mut app.menu, &trigger, align, |m| {
+    let chosen = crate::ui::menu_system::dropdown(ui, &trigger, align, |m| {
         crate::shell::menu::fill_entries(m, &items, config);
     });
     if let Some(action) = chosen {

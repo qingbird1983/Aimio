@@ -103,8 +103,8 @@ pub(crate) struct RichEditorState {
     pub(crate) slash: Option<slash_menu::SlashMenu>,
     /// 右键菜单打开时缓存的剪贴板文本（仅菜单存活帧）。
     pub(crate) menu_clipboard: Option<String>,
-    /// 右键菜单展开的转换/插入分组。
-    pub(crate) menu_expand: Option<context_menu::MenuGroup>,
+    /// 右键菜单上一帧是否可见（官方 context_menu 淡出收尾用）。
+    pub(crate) menu_was_open: bool,
     /// 右键点中的只读/源码代码块（语言与复制项上下文）。
     pub(crate) menu_code: Option<BlockId>,
     /// 右键点中的行内对象锚点（编辑公式/图片项上下文）。
@@ -153,7 +153,7 @@ impl RichEditorState {
         self.toolbar = Default::default();
         self.slash = None;
         self.menu_clipboard = None;
-        self.menu_expand = None;
+        self.menu_was_open = false;
         self.menu_code = None;
         self.menu_object = None;
         self.menu_table = None;

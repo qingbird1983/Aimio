@@ -160,16 +160,16 @@ fn context_menu(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) {
         t!("settings-editor-selection-link"),
         t!("settings-translate-selection"),
     );
-    let undo_hint = Some(cpui::Shortcut::command('z').to_string());
-    let redo_hint = Some(cpui::Shortcut::command('z').shift().to_string());
-    let cut_hint = Some(cpui::Shortcut::command('x').to_string());
-    let copy_hint = Some(cpui::Shortcut::command('c').to_string());
-    let paste_hint = Some(cpui::Shortcut::command('v').to_string());
-    let select_hint = Some(cpui::Shortcut::command('a').to_string());
-    let bold_hint = crate::shell::menu::shortcut_text(&app.config, "bold");
-    let code_hint = crate::shell::menu::shortcut_text(&app.config, "inline_code");
-    let link_hint = crate::shell::menu::shortcut_text(&app.config, "link");
-    let translate_hint = crate::shell::menu::shortcut_text(&app.config, "translate_selection");
+    let undo_hint = Some(cpui::Shortcut::command('z'));
+    let redo_hint = Some(cpui::Shortcut::command('z').shift());
+    let cut_hint = Some(cpui::Shortcut::command('x'));
+    let copy_hint = Some(cpui::Shortcut::command('c'));
+    let paste_hint = Some(cpui::Shortcut::command('v'));
+    let select_hint = Some(cpui::Shortcut::command('a'));
+    let bold_hint = crate::shell::shortcuts::hint(&app.config, "bold");
+    let code_hint = crate::shell::shortcuts::hint(&app.config, "inline_code");
+    let link_hint = crate::shell::shortcuts::hint(&app.config, "link");
+    let translate_hint = crate::shell::shortcuts::hint(&app.config, "translate_selection");
     let (can_undo, can_redo) = (
         EditorCommand::Undo.available(app),
         EditorCommand::Redo.available(app),
@@ -181,7 +181,7 @@ fn context_menu(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) {
     );
     let can_edit = EditorCommand::Bold.available(app);
     let can_translate = EditorCommand::Translate.available(app);
-    let chosen = crate::ui::menu_system::context(ui, &mut app.menu, canvas, |m| {
+    let (visible, chosen) = crate::ui::menu_system::context_open(ui, canvas, |m| {
         m.item(
             Item::new(undo)
                 .icon(IconName::Undo)
@@ -255,6 +255,15 @@ fn context_menu(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) {
             EditorCommand::Translate,
         );
     });
+    // 官方 context_menu 关闭时清焦点；编辑器菜单关闭/选完命令后把焦点还给画布。
+    let closed = ui.local_mut(("source-context-menu",), || false, |was| {
+        let closed = *was && !visible;
+        *was = visible;
+        closed
+    });
+    if closed || chosen.is_some() {
+        ui.focus(canvas);
+    }
     if let Some(command) = chosen {
         app.run_editor_command(ui, command, None);
     }

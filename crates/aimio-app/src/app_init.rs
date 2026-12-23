@@ -59,7 +59,6 @@ impl App {
             loaded_mtime,
             unsaved: None,
             dialogs: Default::default(),
-            menu: Default::default(),
             prompt: None,
             main_view: MainView::default(),
             active_section: crate::workspace::section::SectionId::Home,

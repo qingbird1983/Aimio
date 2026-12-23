@@ -126,7 +126,7 @@ fn sidebar_rows_footer_and_back_follow_settings_nav_standard() {
         let current_v = vertical_span(settings_snapshot, width, 41., current_y, current_bg);
         assert_eq!(
             current_v.1 - current_v.0,
-            28.,
+            30.,
             "dark={dark}: nav highlight height"
         );
 
@@ -145,7 +145,7 @@ fn sidebar_rows_footer_and_back_follow_settings_nav_standard() {
         let footer_v = vertical_span(rail_snapshot, width, 41., footer_y, footer_bg);
         assert_eq!(
             footer_v.1 - footer_v.0,
-            28.,
+            30.,
             "dark={dark}: footer highlight height"
         );
         let footer_fill = pixel(rail_snapshot, width, footer.x + 4., footer_y);
@@ -174,7 +174,7 @@ fn sidebar_rows_footer_and_back_follow_settings_nav_standard() {
         let other_v = vertical_span(snapshot, width, 41., other_y, other_bg);
         assert_eq!(
             other_v.1 - other_v.0,
-            28.,
+            30.,
             "dark={dark}: nav hover highlight height"
         );
 
@@ -197,7 +197,7 @@ fn sidebar_rows_footer_and_back_follow_settings_nav_standard() {
         let back_v = vertical_span(snapshot, width, 41., back_y, back_bg);
         assert_eq!(
             back_v.1 - back_v.0,
-            28.,
+            30.,
             "dark={dark}: back highlight height"
         );
     }

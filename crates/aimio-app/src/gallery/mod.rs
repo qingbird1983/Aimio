@@ -234,7 +234,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                     reduced,
                                     CardButtons::for_card(slot.card.dir),
                                     Some(&mut layer),
-                                    &mut app.menu,
                                 );
                                 // 转场意图：按住卡片登记（帧首先捕获旧画面；§7.1）。
                                 // 文件夹导航与文档打开统一只旧画面淡出（目标页实时渲染）。
@@ -270,17 +269,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                 {
                                     actions.push(MenuAction::NewDocument(slot.card.path.clone()));
                                 }
-                                if let Some(more) = &hit.more
-                                    && more.clicked()
-                                {
-                                    let rect = more.rect();
-                                    app.menu.open_at(
-                                        &hit.hit,
-                                        (rect.x + rect.w / 2., rect.y + rect.h / 2.),
-                                    );
-                                }
                                 // 菜单挂在卡本体上、每帧声明：鼠标移到菜单时按钮随悬停回落
-                                // 或消失，菜单仍可操作；右键/「⋯」打开由卡片命中层登记。
+                                // 或消失，菜单仍可操作；右键/「⋯」打开由官方菜单处理。
                                 // 根视图卡片 = 工作区（Workspace）菜单；目录卡片 = 文件夹/文档菜单。
                                 let target = if at_roots {
                                     MenuTarget::Workspace(slot.card.path.clone())
@@ -293,7 +283,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                     target,
                                     MenuState { dir_count },
                                     &hit.hit,
-                                    &mut app.menu,
+                                    hit.more.as_ref(),
                                     &mut actions,
                                     menu::MenuOrigin::Gallery,
                                 );
@@ -418,14 +408,21 @@ pub(crate) fn show_card_menu(
     target: MenuTarget,
     state: MenuState,
     response: &cpui::Response,
-    menus: &mut crate::ui::menu_system::MenuSystem,
+    more: Option<&cpui::Response>,
     actions: &mut Vec<MenuAction>,
     origin: menu::MenuOrigin,
 ) {
     let items = menu::menu_items(&target, &state, origin);
-    if let Some(action) = crate::ui::menu_system::context(ui, menus, response, |m| {
+    if let Some(action) = crate::ui::menu_system::context(ui, response, |m| {
         crate::shell::menu::fill_entries(m, &items, config);
     }) {
+        actions.push(action);
+    }
+    if let Some(more) = more
+        && let Some(action) = crate::ui::menu_system::dropdown(ui, more, cpui::Align::Start, |m| {
+            crate::shell::menu::fill_entries(m, &items, config);
+        })
+    {
         actions.push(action);
     }
 }

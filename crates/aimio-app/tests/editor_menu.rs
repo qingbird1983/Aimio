@@ -37,6 +37,8 @@ fn open_editor_menu(harness: &mut Harness<impl cpui::App>) {
 }
 
 fn pick(harness: &mut Harness<impl cpui::App>, id: &'static str) -> cpui::FrameOutput {
+    // 官方菜单按真实指针路径关闭外部按压：先把指针移到菜单项再点击。
+    harness.hover(Role::MenuItem, common::label(id));
     let frame = harness.click(Role::MenuItem, common::label(id));
     harness.settle();
     frame

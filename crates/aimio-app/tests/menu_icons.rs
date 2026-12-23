@@ -32,7 +32,7 @@ fn icon_contrast(snapshot: &cpui_render::Snapshot, width: f32, row: Rect) -> i32
 }
 
 #[test]
-fn menu_icons_rest_muted_and_darken_on_hover() {
+fn menu_icons_are_ink_for_contrast() {
     let width = 1300.;
     for dark in [false, true] {
         let tag = if dark {
@@ -53,14 +53,18 @@ fn menu_icons_rest_muted_and_darken_on_hover() {
         harness.settle();
         let label = common::label("menu-open-file");
         let row = harness.get(Role::MenuItem, label).rect();
-        let before = icon_contrast(harness.snapshot(), width, row);
-
+        // 官方菜单项图标始终用前景墨色（无 muted→ink 的 hover 变色）。
+        let contrast = icon_contrast(harness.snapshot(), width, row);
+        assert!(
+            contrast >= 30,
+            "dark={dark}: menu icon should keep ink contrast: {contrast}"
+        );
         harness.move_to((row.x + row.w / 2., row.y + row.h / 2.));
         harness.settle();
         let after = icon_contrast(harness.snapshot(), width, row);
         assert!(
-            after >= before + 30,
-            "dark={dark}: menu icon should turn from muted to ink on hover: {before} -> {after}"
+            after >= 30,
+            "dark={dark}: hovered menu icon keeps ink contrast: {after}"
         );
     }
 }

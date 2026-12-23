@@ -243,6 +243,7 @@ pub(crate) fn menu_items(
 }
 
 /// 菜单项右侧的快捷键文本（动作 id → 配置键位的人类可读文本，如 `Ctrl+S`）。
+#[allow(dead_code)]
 pub(crate) fn shortcut_text(config: &aimio_config::Config, id: &str) -> Option<String> {
     crate::shell::shortcuts::hint(config, id).map(|shortcut| shortcut.to_string())
 }
@@ -261,7 +262,7 @@ pub(crate) fn fill_entries(
         if entry.danger {
             item = item.danger();
         }
-        item = item.shortcut_if(entry.shortcut.and_then(|id| shortcut_text(config, id)));
+        item = item.shortcut_if(entry.shortcut.and_then(|id| crate::shell::shortcuts::hint(config, id)));
         builder.item(item, entry.action.clone());
         if entry.divider_after {
             builder.separator();

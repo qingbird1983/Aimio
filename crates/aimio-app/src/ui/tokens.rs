@@ -20,9 +20,6 @@ pub(crate) const NAV_PAD_X: f32 = 14.;
 pub(crate) const NAV_PAD_INNER: f32 = 8.;
 pub(crate) const NAV_GAP: f32 = 4.;
 
-/// 分段控件轨道内边距（与 cpui toggle/segmented 的 INSET 同值：轨道 32 内高亮 26）。
-pub(crate) const SEGMENT_INSET: f32 = 3.;
-
 /// 导航行悬停 / 选中底色:lit 0.5 = 悬停,1 = 选中;亮暗同口径(对齐设置页左导航)。
 pub(crate) fn nav_fill(theme: &Theme, lit: f32) -> Color {
     theme.foreground.alpha(0.072 * lit)
@@ -47,8 +44,7 @@ pub(crate) const SETTINGS_PAD_X: f32 = 24.;
 pub(crate) const SETTINGS_PAD_TOP: f32 = 40.;
 pub(crate) const SETTINGS_PAD_BOTTOM: f32 = 60.;
 
-/// 设置卡片 / 行(原版:圆角 16,行内边距 18/17,行最小高 62)。
-pub(crate) const SETTINGS_CARD_RADIUS: f32 = 16.;
+/// 设置卡片 / 行(原版:行内边距 18/17,行最小高 62)。
 pub(crate) const SETTINGS_ROW_PAD_X: f32 = 18.;
 pub(crate) const SETTINGS_ROW_PAD_Y: f32 = 17.;
 pub(crate) const SETTINGS_ROW_MIN_H: f32 = 62.;

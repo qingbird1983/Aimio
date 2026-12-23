@@ -139,7 +139,7 @@ pub(crate) fn render(
     scroll_rect: cpui::Rect,
 ) {
     sync(&mut app.rich_editor);
-    if app.menu.is_open_on(canvas) || !toolbar_visible(&app.rich_editor) {
+    if app.rich_editor.menu_was_open || !toolbar_visible(&app.rich_editor) {
         return;
     }
     let (activity, col_x, col_w, selection) = {
