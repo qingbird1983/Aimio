@@ -7,7 +7,7 @@
 
 ### Added
 
-- **Q-197 剩余基础语法对齐收口（2026-12-24，仅语法对齐、不改视觉）**：列表行、阅读区图片命中、lightbox 覆盖按钮、设置页 provider 身份块与对话框选择卡片、编辑页 `blocks` 操作按钮补 `focusable/keys/aria` + `activated`；lightbox 遮罩/前景色集中 `scrim()/overlay_fg()`；Q-197 清单 A/B 项全部标完成或记录保留自研理由（自研菜单、卡片纸张与目录 popover 阴影、quick_open 自绘行、编辑浮层非聚焦 canvas、自绘截断、快捷键文本、卡片弹簧、转场）；`cargo fmt --check`、`clippy -D warnings`、全量测试、`check-size`、`check-secrets` 通过。
+- **Q-197 剩余基础语法对齐收口（2026-12-24，所有者验收通过；C 三项确认保留现状：rfd 文件对话框 / 快照转场 / 自研面包屑+官方语法；验收后重建安装版 `dist\aimio-md-0.1.0-setup.exe`，8,064,470 B，0.1.0 未升）**：列表行、阅读区图片命中、lightbox 覆盖按钮、设置页 provider 身份块与对话框选择卡片、编辑页 `blocks` 操作按钮补 `focusable/keys/aria` + `activated`；lightbox 遮罩/前景色集中 `scrim()/overlay_fg()`；Q-197 清单 A/B 项全部标完成或记录保留自研理由（自研菜单、卡片纸张与目录 popover 阴影、quick_open 自绘行、编辑浮层非聚焦 canvas、自绘截断、快捷键文本、卡片弹簧、转场）；`cargo fmt --check`、`clippy -D warnings`、全量测试、`check-size`、`check-secrets` 通过。
 - **组合控件键盘/无障碍补全（2026-12-24）**：目录条目、文档/宫格面包屑、`icon_select`、`provider_select` 的触发与选项统一补透明覆盖层 canvas（`focusable/keys(Enter,Space)/aria_role/aria_label` + `activated`，视觉不变）；`menu_system::dropdown` 支持画布触发器键盘打开；新增键盘下拉回归测试；全量测试通过。
 - **正文/译文跳转动画改官方 animate_with（2026-12-24）**：进度 0→1 归一化映射 offset（参数三次贝塞尔等价 easeOutCubic），删 `ScrollJump::started`/`Instant` 与 `ease_out_cubic`/`jump_offset`；校正/打断/完成时用 `Motion::new(0.0)` 对齐进度；架构文档同步移除 `Presence` 旧描述；全量测试通过。
 - **目录滚动跟随改官方 animate_with（2026-12-24）**：进度 0→1 由官方 `ui.animate_with` 驱动并映射到 offset（`from + (target-from)*t`），参数三次贝塞尔等价 easeOutCubic；打断/完成用 `Motion::new(0.0)` 对齐进度；删 `FOLLOW_DURATION`/`follow_offset`；全量测试通过。

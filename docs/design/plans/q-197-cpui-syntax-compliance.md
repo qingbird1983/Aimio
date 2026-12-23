@@ -49,11 +49,11 @@
 | B11 阅读区命中层/大纲（A19/A14） | `workspace/reading_base/overlay.rs`、`outline.rs` | 自绘链接/任务/操作命中层与大纲 | 补 `.focusable().keys()`/aria/`ui.key_pressed_on`；大纲见 B3 | **已完成（仅语法对齐，2026-12-24）**：链接/任务/操作命中已 `focusable/keys/aria/key_pressed_on`；图片命中补 `focusable/keys/activated`；大纲条目见 B3 |
 | B12 首页（A17） | `workspace/home.rs` | 现有窄列布局/最近列表视觉 | 行改官方原子件组合或 canvas 按 §5 补齐；`truncate_text` 改 `.truncate()` | **已完成（仅语法对齐，2026-12-24）**：主页行 canvas 已 `focusable/keys/aria/activated`；`truncate_text` 自绘截断保留（换官方 text truncate 会改视觉） |
 
-## C. 待所有者确认（涉及观感变化）
+## C. 待所有者确认（涉及观感变化）——已确认保留现状（2026-12-24，所有者验收通过）
 
-1. 文件对话框（A5）：回官方 `FileDialog` 删 `rfd`（Windows 传统对话框） vs 保留 `rfd`。
-2. 转场（B9）：保留快照但改官方 `ui.image`+动画 vs 改官方淡入淡出。
-3. 面包屑（B7）：保留自研布局+官方语法 vs 官方 `ui.breadcrumb`。
+1. 文件对话框（A5）：保留 `rfd`（不回官方 `FileDialog`）。
+2. 转场（B9）：保留现有快照转场（不改官方淡入淡出 / `ui.image` 合成）。
+3. 面包屑（B7）：保留自研布局 + 官方语法（不换官方 `ui.breadcrumb`）。
 
 ## D. 实施顺序与验收
 
