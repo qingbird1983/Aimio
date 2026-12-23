@@ -432,27 +432,25 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>, max_width: f32) {
                     let color = if hovered { ink } else { muted };
                     let label_text = label.clone();
                     // 透明覆盖层：文本视觉不变，整段可点击/聚焦/读屏。
-                    let (hit, _) = ui
-                        .row()
-                        .children_with_response(|ui| {
-                            ui.text(label.clone()).text_color(color).truncate();
-                            ui.column()
-                                .absolute()
-                                .left(0.)
-                                .top(0.)
-                                .w_fill()
-                                .h_fill()
-                                .children_with_response(|ui| {
-                                    ui.canvas(Sizing::FILL, Sizing::FILL)
-                                        .rounded(crate::ui::tokens::RADIUS_ROW)
-                                        .focusable()
-                                        .keys(&[Key::Enter, Key::Space])
-                                        .aria_role(Role::Link)
-                                        .aria_label(label_text)
-                                        .paint(|_| {})
-                                })
-                                .0
-                        });
+                    let (hit, _) = ui.row().children_with_response(|ui| {
+                        ui.text(label.clone()).text_color(color).truncate();
+                        ui.column()
+                            .absolute()
+                            .left(0.)
+                            .top(0.)
+                            .w_fill()
+                            .h_fill()
+                            .children_with_response(|ui| {
+                                ui.canvas(Sizing::FILL, Sizing::FILL)
+                                    .rounded(crate::ui::tokens::RADIUS_ROW)
+                                    .focusable()
+                                    .keys(&[Key::Enter, Key::Space])
+                                    .aria_role(Role::Link)
+                                    .aria_label(label_text)
+                                    .paint(|_| {})
+                            })
+                            .0
+                    });
                     crate::ui::components::hover_commit(ui, &key, hit.hovered());
                     // 面包屑回退:按住登记 Exit 意图(旧文档不可快照→新宫格单向下场)。
                     if hit.pressed() {
@@ -520,12 +518,7 @@ pub(crate) fn window_controls(app: &mut App, ui: &mut cpui::Ui<'_>) {
 /// 一个窗口控制按钮:44 宽、48 高(占满顶栏)、图标 14 居中;悬停背景铺满。
 /// 悬停/按压读画布官方响应 `p.response().hovered()`，不再自管悬停态；
 /// 按官方 §5 补 `focusable/keys/aria_role/aria_label` 与 Enter/Space 激活。
-fn control_button(
-    ui: &mut cpui::Ui<'_>,
-    icon: IconName,
-    label: &str,
-    danger: bool,
-) -> bool {
+fn control_button(ui: &mut cpui::Ui<'_>, icon: IconName, label: &str, danger: bool) -> bool {
     const BUTTON_W: f32 = 44.;
     const ICON: f32 = 14.;
     let theme = ui.theme();
@@ -546,10 +539,7 @@ fn control_button(
             } else {
                 theme.surface
             };
-            p.rect(
-                cpui::Rect::new(0.0, 0.0, BUTTON_W, BAR_HEIGHT),
-                background,
-            );
+            p.rect(cpui::Rect::new(0.0, 0.0, BUTTON_W, BAR_HEIGHT), background);
             let color = if hovered && danger {
                 theme.danger_foreground
             } else {

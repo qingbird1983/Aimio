@@ -63,7 +63,9 @@ pub(crate) fn icon_select<T: Copy + PartialEq>(
     let (border, size) = (theme.border, theme.font_size);
     let hover = crate::ui::tokens::row_fills(&theme).0;
     let selected = options.iter().find(|(value, _, _)| *value == current);
-    let trigger_label = selected.map(|(_, label, _)| (*label).to_owned()).unwrap_or_default();
+    let trigger_label = selected
+        .map(|(_, label, _)| (*label).to_owned())
+        .unwrap_or_default();
     let trigger = ui
         .row()
         .w(width)

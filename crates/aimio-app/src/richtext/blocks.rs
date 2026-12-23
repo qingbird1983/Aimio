@@ -183,6 +183,8 @@ pub(crate) fn render_hits(
                         let aria = name.clone();
                         let resp = ui
                             .canvas(w, h)
+                            .focusable()
+                            .keys(&[Key::Enter, Key::Space])
                             .aria_role(Role::Button)
                             .aria_label(aria)
                             .paint(|_| {});
@@ -193,11 +195,7 @@ pub(crate) fn render_hits(
                         if resp.pressed() {
                             pressed = true;
                         }
-                        if resp.clicked()
-                            || (resp.focused()
-                                && (ui.key_pressed_on(&resp, Key::Enter)
-                                    || ui.key_pressed_on(&resp, Key::Space)))
-                        {
+                        if crate::ui::components::activated(ui, &resp) {
                             clicked = true;
                         }
                         ui.tooltip(&resp, name.as_str());

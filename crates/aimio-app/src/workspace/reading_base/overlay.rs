@@ -290,13 +290,15 @@ pub(super) fn layers(
                     .children(|ui| {
                         let image = ui
                             .canvas(rect.width.max(1.0), rect.height.max(1.0))
+                            .focusable()
+                            .keys(&[Key::Enter, Key::Space])
                             .aria_role(role)
                             .aria_label(name)
                             .paint(|_| {});
                         if image.hovered() {
                             ui.set_cursor(CursorIcon::Pointer);
                         }
-                        if image.clicked() {
+                        if crate::ui::components::activated(ui, &image) {
                             clicked = true;
                         }
                     });

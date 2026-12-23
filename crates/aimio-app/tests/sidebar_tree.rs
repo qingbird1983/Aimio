@@ -153,7 +153,12 @@ fn tree_row_icons_and_labels_align_vertically() {
             .theme(aimio_app::theme(dark));
         let mut harness = Harness::with(
             setup,
-            aimio_app::offscreen("document", Some(doc.clone()), Some(fixture.root.clone()), dark),
+            aimio_app::offscreen(
+                "document",
+                Some(doc.clone()),
+                Some(fixture.root.clone()),
+                dark,
+            ),
         );
         harness.ctx.set_keymap(aimio_app::default_keymap());
         harness.settle();
@@ -171,9 +176,7 @@ fn tree_row_icons_and_labels_align_vertically() {
                     .map(|y| y as f32)
                     .filter(|&y| {
                         (x0 as i32..x1 as i32)
-                            .filter(|&x| {
-                                color_diff(pixel(snapshot, width, x as f32, y), bg) > 60
-                            })
+                            .filter(|&x| color_diff(pixel(snapshot, width, x as f32, y), bg) > 60)
                             .count()
                             >= 2
                     })

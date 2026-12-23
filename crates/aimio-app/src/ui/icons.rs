@@ -4,13 +4,7 @@
 use cpui::{Color, IconName, Painter, Rect, Response, Ui};
 
 /// 在 `p` 上绘制 `name`（官方 `Painter::icon`；`_scale` 仅为兼容既有调用点保留）。
-pub(crate) fn paint(
-    p: &mut Painter<'_>,
-    name: IconName,
-    rect: Rect,
-    color: Color,
-    _scale: f32,
-) {
+pub(crate) fn paint(p: &mut Painter<'_>, name: IconName, rect: Rect, color: Color, _scale: f32) {
     p.icon(name, rect, color);
 }
 

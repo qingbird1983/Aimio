@@ -4,7 +4,7 @@
 
 use aimio_config::{ProviderKind, ProviderProfile};
 use aimio_i18n::t;
-use cpui::{IconName, Ui};
+use cpui::{IconName, Key, Sizing, Ui, accesskit::Role};
 
 use crate::app::App;
 use crate::settings::config_store::save_config;
@@ -140,19 +140,31 @@ fn row(
                 24.,
             );
             // 名称 + 摘要:整块可点,进编辑对话框(原版 identity 块)。
-            let identity = ui
-                .column()
-                .w_fill()
-                .gap(2.)
-                .children_with_response(|ui| {
-                    ui.text(title.clone()).text_size(size).truncate();
-                    ui.text(summary.clone())
-                        .text_size(small)
-                        .text_color(muted)
-                        .truncate();
-                })
-                .1;
-            if identity.clicked() {
+            let identity_label = title.clone();
+            let (identity, _) = ui.column().w_fill().gap(2.).children_with_response(|ui| {
+                ui.text(title.clone()).text_size(size).truncate();
+                ui.text(summary.clone())
+                    .text_size(small)
+                    .text_color(muted)
+                    .truncate();
+                ui.column()
+                    .absolute()
+                    .left(0.)
+                    .top(0.)
+                    .w_fill()
+                    .h_fill()
+                    .children_with_response(|ui| {
+                        ui.canvas(Sizing::FILL, Sizing::FILL)
+                            .rounded(crate::ui::tokens::RADIUS_ROW)
+                            .focusable()
+                            .keys(&[Key::Enter, Key::Space])
+                            .aria_role(Role::Button)
+                            .aria_label(identity_label)
+                            .paint(|_| {})
+                    })
+                    .0
+            });
+            if crate::ui::components::activated(ui, &identity) {
                 *edit = Some(id.clone());
             }
             let mut checked = enabled;
@@ -379,7 +391,8 @@ fn render_add_dialog(app: &mut App, ui: &mut Ui<'_>) {
                                             .trim_start_matches("http://")
                                             .to_owned()
                                     };
-                                    let response = ui
+                                    let label = name.clone();
+                                    let (response, _) = ui
                                         .column()
                                         .w_fill()
                                         .min_h(58.)
@@ -402,9 +415,24 @@ fn render_add_dialog(app: &mut App, ui: &mut Ui<'_>) {
                                                     });
                                                 },
                                             );
-                                        })
-                                        .1;
-                                    if response.clicked() {
+                                            ui.column()
+                                                .absolute()
+                                                .left(0.)
+                                                .top(0.)
+                                                .w_fill()
+                                                .h_fill()
+                                                .children_with_response(|ui| {
+                                                    ui.canvas(Sizing::FILL, Sizing::FILL)
+                                                        .rounded(10.)
+                                                        .focusable()
+                                                        .keys(&[Key::Enter, Key::Space])
+                                                        .aria_role(Role::Button)
+                                                        .aria_label(label)
+                                                        .paint(|_| {})
+                                                })
+                                                .0
+                                        });
+                                    if crate::ui::components::activated(ui, &response) {
                                         chosen = Some((name.clone(), base_url, kind));
                                     }
                                 }

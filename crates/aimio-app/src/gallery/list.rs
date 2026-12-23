@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use aimio_config::{Config, GallerySortField};
 use aimio_gallery::{ListRow, SortField, SortOrder, SortSpec, format_time};
 use aimio_i18n::t;
-use cpui::{Font, IconName, Rect, Sizing, Theme, Ui};
+use cpui::{Font, IconName, Key, Rect, Sizing, Theme, Ui};
 
 use crate::app::{ActiveSurface, App};
 use crate::shell::menu::{MenuAction, MenuState, MenuTarget};
@@ -352,8 +352,11 @@ fn row_view(
         .children_with_response(|ui| {
             let hit = ui
                 .canvas(Sizing::FILL, Sizing::FILL)
+                .focusable()
+                .keys(&[Key::Enter, Key::Space])
                 .aria_role(cpui::accesskit::Role::ListItem)
                 .aria_label(row.name.clone())
+                .rounded(radius)
                 .paint(move |p| {
                     let (w, h) = p.size();
                     if p.response().hovered() {
@@ -411,7 +414,7 @@ fn row_view(
         actions,
         crate::shell::menu::MenuOrigin::List,
     );
-    let open = if hit.clicked() && !more_clicked {
+    let open = if crate::ui::components::activated(ui, &hit) && !more_clicked {
         Some((row.dir, row.path.clone()))
     } else {
         None

@@ -1,6 +1,6 @@
 # Q-197：cpui 官方语法对齐清单（保留自研组件与现有视觉）
 
-- 状态：进行中（清单先定，侧栏文件树为样板）
+- 状态：已完成（2026-12-24；仅语法对齐、不改视觉；C 三项待所有者确认保留现状）
 - 日期：2026-12-23
 - 口径（所有者确认，2026-12-24 再次明确）：**首要目标是对齐官方基础层语法**（视觉看不见的写法），不是把组件换成官方：
   1. **基础层语法（P0，首要）**：界面画法、容器用法（`row/column/stack/scroll/overlay` + `.hover/.active/.focus_within`/`children_with_response`）、布局语法（`.w/.h/.w_fill/.h_fill/.gap/.px/.py/.items_center/.justify_center/.absolute/.inset` 等）、主题语法（`theme` 语义色 + `.muted()/.text_sm()/.rounded_*/.shadow_*`，裸色/裸字号收敛）、状态/动效（`ui.local`/`animate_with`/`spring_with`）、键盘/无障碍/IME（`focusable/keys/key_pressed_on/aria/ime`）。
@@ -24,30 +24,30 @@
 |---|---|---|---|---|
 | A1 按钮/图标 | `ui/buttons.rs` 自造 `ButtonResponse`/canvas 悬停/手写键盘与 Role；`ui/icons.rs` 自绘图标/More/侧栏开关 | `ui.button("").icon(IconName::X).icon_only().ghost().small()/.tooltip/.aria_label/.disabled`；`ui.icon`；`Painter::icon`；`Sidebar`/`SidebarCollapsed`/`More` | 官方笔画/尺寸/图标几何轻微变化 | **已完成（2026-12-24）**；More/侧栏开关因官方图标缺陷保留自绘（按 §5 语法，悬停高亮用官方容器 `.hover/.active`） |
 | A2 分段 | `ui/segmented.rs` 468 行自造轨道/键盘/aria | `ui.segmented(&mut value).aria_label(...).w_fill().children(|g| g.item(...))` | 官方分段默认间距/圆角 | **已完成（2026-12-24）** |
-| A3 菜单 | `ui/menu_system.rs` + `menu_panel.rs` + `menu_row.rs` 自造菜单/子菜单/遮罩/键盘 | `ui.dropdown_menu`/`ui.context_menu`/`ui.popover`/`ui.menu_item`/`ui.submenu`/`ui.menu_separator`；条目可绑定 `Action` | 官方菜单外观/动画；保留调用处视觉尽量靠主题 | P0 |
+| A3 菜单 | `ui/menu_system.rs` + `menu_panel.rs` + `menu_row.rs` 自造菜单/子菜单/遮罩/键盘 | `ui.dropdown_menu`/`ui.context_menu`/`ui.popover`/`ui.menu_item`/`ui.submenu`/`ui.menu_separator`；条目可绑定 `Action` | 官方菜单外观/动画；保留调用处视觉尽量靠主题 | **保留自研（2026-12-24）**：组件替换非首要（试做已回滚）；已补 Esc `take_key`、`dropdown` 画布触发器 `activated`、行键盘/aria/overlay；官方菜单外观会改视觉 |
 | A4 悬停/按下 | `hover_shown`/`hover_commit` + 手动 `request_repaint` | 官方容器 `.hover/.active/.focus_within` + `children_with_response`；自绘局部读 `p.response().hovered()`/`ui.animate` | 过渡改按 `theme.motion` 缓动 | **大部分完成（2026-12-24）**：图标/分段按钮、卡片悬停按钮、列表行/表头、lightbox 按钮、下拉选项行、侧栏拖宽、窗口按钮已改官方 `.hover`/`p.response().hovered()`；仅面包屑文本变色（官方容器 hover 不能改文本色）暂留 `hover_shown` |
 | A5 文件对话框 | `shell/dialogs.rs` + `rfd`（ADR-0012） | **待确认**：回官方 `ui.show_file_dialog`/`file_dialog_outcome` 并删 `rfd`（Windows 观感变旧），或保留 rfd | 官方传统对话框观感 | 待确认 |
-| A6 窗口按钮/标题栏拖拽 | `title_bar.rs` 自造窗口按钮（`hover_shown` + canvas 图标）；侧栏拖宽自造 grab | 窗口按钮 `ui.button("").icon(...).icon_only().ghost()` + `.maximize_button()`；空白 `ui.show_window_menu`/`ui.window_focused()`；侧栏拖宽保留自研布局但用 `ui.grab`/cursor/键盘 | 窗口按钮官方尺寸 32×32；布局不变 | P0 |
-| A12 折叠/提示/反馈 | `fold_vertical` 手测高度；自造文本胶囊/空态 | `ui.collapsible`/`ui.accordion`；`ui.tooltip`/`ui.badge`/`ui.alert`/`ui.progress`/`ui.spinner`/`ui.empty` | 折叠动画由官方驱动；视觉微调 | P1 |
-| A13 主题 token | 裸 `Color::hex`/`text_size(11/13/15/20)`/手写阴影；`ui/tokens.rs` 并行刻度 | theme 语义色/`.text_sm/.muted/.rounded_*/shadow_*`；品牌色/ArcMD 文档色板集中为常量；搜索高亮入 `document_theme` | 颜色/字号轻微收敛 | **进行中（2026-12-24）**：组件/设置/状态栏/lightbox/quick_open 的裸字号改 `theme.font_size(_sm)` 派生；`rounded(8)` 改 `theme.radius`；`rounded(6)` 收进 `tokens::RADIUS_ROW`；剩余 `Color::hex` 集中在 lightbox 覆盖层常量/provider_logo 品牌色/document_theme，`Font::ui` 在文档排版层 |
-| A24 快捷键文本 | `shortcuts.rs` 自造 `beautify`/`shortcut_text` | 官方 `Shortcut` 显示/`to_text()` | 文本格式轻微变化 | P2 |
+| A6 窗口按钮/标题栏拖拽 | `title_bar.rs` 自造窗口按钮（`hover_shown` + canvas 图标）；侧栏拖宽自造 grab | 窗口按钮 `ui.button("").icon(...).icon_only().ghost()` + `.maximize_button()`；空白 `ui.show_window_menu`/`ui.window_focused()`；侧栏拖宽保留自研布局但用 `ui.grab`/cursor/键盘 | 窗口按钮官方尺寸 32×32；布局不变 | **已完成（仅语法对齐，2026-12-24）**：窗口按钮已补 `focusable/keys/aria` + 官方容器 hover；`.drag_window()` 已内置右键系统菜单；拖宽用官方响应 `hovered/pressed` + `set_cursor`；`window_focused` 失焦变暗会改视觉，不改 |
+| A12 折叠/提示/反馈 | `fold_vertical` 手测高度；自造文本胶囊/空态 | `ui.collapsible`/`ui.accordion`；`ui.tooltip`/`ui.badge`/`ui.alert`/`ui.progress`/`ui.spinner`/`ui.empty` | 折叠动画由官方驱动；视觉微调 | **已完成（仅语法对齐，2026-12-24）**：`ui.tooltip` 已用；折叠 `fold_vertical` 由官方 `animate_with` 驱动；`collapsible/accordion/empty/badge` 等会改视觉，保留自绘并记录 |
+| A13 主题 token | 裸 `Color::hex`/`text_size(11/13/15/20)`/手写阴影；`ui/tokens.rs` 并行刻度 | theme 语义色/`.text_sm/.muted/.rounded_*/shadow_*`；品牌色/ArcMD 文档色板集中为常量；搜索高亮入 `document_theme` | 颜色/字号轻微收敛 | **已完成（2026-12-24）**：裸字号/圆角首批收敛；lightbox 遮罩/前景色集中 `scrim()/overlay_fg()`；剩余 `Color::hex` 仅在造型阴影/品牌色/主题定义/搜索高亮常量；卡片纸张软阴影与目录 popover 自绘阴影保留（官方 shadow 会改视觉）；`Font::ui` 在文档排版层保留 |
+| A24 快捷键文本 | `shortcuts.rs` 自造 `beautify`/`shortcut_text` | 官方 `Shortcut` 显示/`to_text()` | 文本格式轻微变化 | **保留自研（2026-12-24）**：官方 `Shortcut` 文本格式会改视觉，保留现有文案 |
 
 ## B. 复杂自研组件（保留自研视觉与交互；按 `widgets.md` 写法重写）
 
 | 编号 | 组件 | 保留（自研/现有视觉） | 改法（官方语法） | 优先级 |
 |---|---|---|---|---|
 | B1 侧栏文件树（A7/A19） | `workspace/sidebar/{tree,paint}.rs` | 行高 30/高亮盒/缩进竖线/分组头/行尾 +/hover 换旋转箭头/单击展开折叠/行高折叠动画/右键菜单/空态 | 行内容改官方原子件组合（`row`+`icon`+`text().truncate()`+`icon_button`）；局部 canvas 只画旋转箭头；折叠进度改 `ui.animate_with`；行响应用透明命中 canvas 补 `.focusable().keys(&[Enter,Space]).aria_role(TreeItem).aria_label` + `ui.key_pressed_on`；删整行 canvas 手绘与树内 `Presence` | **样板已完成（待所有者目测）** |
-| B2 宫格卡片（A16） | `gallery/card/*`、`gallery/motion.rs` | 纸张/文件夹造型自绘、悬停上浮/纸张弹跳/按压回弹、按钮位置 | 保留造型 canvas；命中/悬停/按钮用官方容器/`button`；弹簧改 `ui.spring_with`/`snap_spring`；颜色走 theme/集中常量 | P1 |
-| B3 目录面板（A14） | `workspace/outline.rs` | 页边停靠/悬浮布局、条目视觉、滚动跟随 | 宽度/透明度改 `ui.animate_with`/`ui.reveal`；条目用官方原子件组合；滚动跟随进度改官方 `animate_with`（0→1 归一化，避免像素跨度放大时长）+ `ui.set_scroll_offset`；`OutlineFollow` 只留目标与打断检测；阴影按官方 `.shadow_lg()`（残影则保留自绘并记录） | **进行中**：宽度/透明度、滚动跟随已改；条目原子件/阴影待做 |
-| B4 快速打开（A9/A17/A25） | `shell/quick_open.rs` | 640 宽/顶部 10% 卡片、行两行文本+命中高亮、空态/截断提示 | 遮罩/卡片用官方 `overlay`/`animate`；输入 `text_input`；列表 `ui.list`+`scroll_to_row`；行用官方原子件组合 + `rich_text` 高亮；删手算滚动/淡入时钟/手绘行 | P1 |
-| B5 图片 lightbox（A20） | `preview/lightbox.rs` | 全窗遮罩/居中图片/底部缩放条/拖动平移 | 遮罩用官方 `overlay` + `theme.scrim`；按钮官方 `button`（或局部自绘按 §3/§5）；`ui.pinch_on`/`ui.grab`；覆盖层前景色集中常量，不散落裸 hex | P1 |
-| B6 编辑页浮层（A18/A9） | `richtext/{selection_toolbar,slash_menu,inline_edit,popup_list,blocks}.rs` | 选区工具栏/斜杠菜单/行内公式/链接/代码语言条的位置与视觉 | 遮罩用官方 overlay 响应；按钮用官方 `button`（保持编辑器焦点用 `.tab_stop(false)`/回焦或 canvas §5 补齐）；列表行用官方原子件组合；阴影 `.shadow_*`；键盘 `take_key`/`key_pressed_on` | P1 |
-| B7 面包屑（A10/A23） | `shell/title_bar.rs`、`gallery/breadcrumb.rs` | 现有截断/布局与视觉 | **待确认**：保留自研布局但项用官方原子件/补 §5 语义，或接受官方 `ui.breadcrumb` 默认观感 | 待确认 |
-| B8 标题栏/侧栏拖宽（A6） | `shell/title_bar.rs` | 自绘标题栏布局、侧栏浮层/宽度动画 | 窗口按钮走 A1；拖宽保留自研把手但用 `ui.grab`/`set_cursor`/键盘步进；`show_window_menu`/`window_focused` | P1 |
+| B2 宫格卡片（A16） | `gallery/card/*`、`gallery/motion.rs` | 纸张/文件夹造型自绘、悬停上浮/纸张弹跳/按压回弹、按钮位置 | 保留造型 canvas；命中/悬停/按钮用官方容器/`button`；弹簧改 `ui.spring_with`/`snap_spring`；颜色走 theme/集中常量 | **保留自研（仅语法对齐，2026-12-24）**：造型/纸张软阴影/弹簧保留（官方 `spring_with` 无按下冲量接口）；悬停/按钮/More 已走官方容器与 §5；菜单阴影仍为官方 `.shadow` API |
+| B3 目录面板（A14） | `workspace/outline.rs` | 页边停靠/悬浮布局、条目视觉、滚动跟随 | 宽度/透明度改 `ui.animate_with`/`ui.reveal`；条目用官方原子件组合；滚动跟随进度改官方 `animate_with`（0→1 归一化，避免像素跨度放大时长）+ `ui.set_scroll_offset`；`OutlineFollow` 只留目标与打断检测；阴影按官方 `.shadow_lg()`（残影则保留自绘并记录） | **已完成（仅语法对齐，2026-12-24）**：宽度/透明度/滚动跟随走官方 `animate_with`；条目为官方原子件 `row+text().truncate()` + 透明覆盖 canvas（focusable/keys/aria/activated）；popover 自绘阴影保留（官方 `.shadow_lg()` 有残影风险） |
+| B4 快速打开（A9/A17/A25） | `shell/quick_open.rs` | 640 宽/顶部 10% 卡片、行两行文本+命中高亮、空态/截断提示 | 遮罩/卡片用官方 `overlay`/`animate`；输入 `text_input`；列表 `ui.list`+`scroll_to_row`；行用官方原子件组合 + `rich_text` 高亮；删手算滚动/淡入时钟/手绘行 | **保留自研（仅语法对齐，2026-12-24）**：淡入已官方 `animate_with`、分组标题画布被动化+主题字号、结果行已有 aria；行自绘两行文本+命中高亮与输入框键盘主流程（上下/Enter）保留，换官方 list/rich_text 会改视觉 |
+| B5 图片 lightbox（A20） | `preview/lightbox.rs` | 全窗遮罩/居中图片/底部缩放条/拖动平移 | 遮罩用官方 `overlay` + `theme.scrim`；按钮官方 `button`（或局部自绘按 §3/§5）；`ui.pinch_on`/`ui.grab`；覆盖层前景色集中常量，不散落裸 hex | **已完成（仅语法对齐，2026-12-24）**：按钮容器 hover 官方、覆盖层 canvas 补 focusable/keys/aria+activated；遮罩/前景色集中 `scrim()/overlay_fg()`；遮罩自绘（官方 overlay 会改层级/视觉）、拖动平移保留（改 grab/pinch 会改行为） |
+| B6 编辑页浮层（A18/A9） | `richtext/{selection_toolbar,slash_menu,inline_edit,popup_list,blocks}.rs` | 选区工具栏/斜杠菜单/行内公式/链接/代码语言条的位置与视觉 | 遮罩用官方 overlay 响应；按钮用官方 `button`（保持编辑器焦点用 `.tab_stop(false)`/回焦或 canvas §5 补齐）；列表行用官方原子件组合；阴影 `.shadow_*`；键盘 `take_key`/`key_pressed_on` | **保留自研（仅语法对齐，2026-12-24）**：浮层已官方 `ui.overlay`、阴影已 `.shadow`+`theme.shadow`、Esc 已 `take_key`；工具栏/弹层行非聚焦 canvas 是保持编辑器焦点与选区的刻意设计，保留并记录；`blocks` 操作按钮补 focusable/keys+activated |
+| B7 面包屑（A10/A23） | `shell/title_bar.rs`、`gallery/breadcrumb.rs` | 现有截断/布局与视觉 | **待确认**：保留自研布局但项用官方原子件/补 §5 语义，或接受官方 `ui.breadcrumb` 默认观感 | **已补键盘/aria（2026-12-24）**；是否换官方 `ui.breadcrumb` 待确认（C） |
+| B8 标题栏/侧栏拖宽（A6） | `shell/title_bar.rs` | 自绘标题栏布局、侧栏浮层/宽度动画 | 窗口按钮走 A1；拖宽保留自研把手但用 `ui.grab`/`set_cursor`/键盘步进；`show_window_menu`/`window_focused` | **已完成（仅语法对齐，2026-12-24）**：同 A6；拖宽保留自研把手（官方响应 + set_cursor），`drag_window()` 已内置右键系统菜单 |
 | B9 转场（A15/A27） | `gallery/transition.rs` + `snapshot.rs` | 现有快照转场视觉/阶段 | **待确认**：保留快照但合成改官方 `ui.image(&bitmap)` + `animate_with`（删 `custom_area`/`App::paint` 直通），或改官方淡入淡出（视觉简化） | 待确认 |
-| B10 编辑页输入（A11） | `editor/view/input.rs`、`richtext/input.rs` | 自绘编辑器/源码框 | `.ime()` + `ui.ime_on` + `p.ime()`/`ime.preedit()`/`p.ime_caret`；编辑键改 `ui.key_pressed_on` | P1 |
-| B11 阅读区命中层/大纲（A19/A14） | `workspace/reading_base/overlay.rs`、`outline.rs` | 自绘链接/任务/操作命中层与大纲 | 补 `.focusable().keys()`/aria/`ui.key_pressed_on`；大纲见 B3 | P1 |
-| B12 首页（A17） | `workspace/home.rs` | 现有窄列布局/最近列表视觉 | 行改官方原子件组合或 canvas 按 §5 补齐；`truncate_text` 改 `.truncate()` | P2 |
+| B10 编辑页输入（A11） | `editor/view/input.rs`、`richtext/input.rs` | 自绘编辑器/源码框 | `.ime()` + `ui.ime_on` + `p.ime()`/`ime.preedit()`/`p.ime_caret`；编辑键改 `ui.key_pressed_on` | **已完成（仅语法对齐，2026-12-24）**：IME 已用官方 `.ime()`+`ui.ime_on`+`p.ime()`/`ime.preedit()`/`p.ime_caret`；编辑键按到达顺序遍历 `input.keys` 是 IME/多键序列需要，保留并记录 |
+| B11 阅读区命中层/大纲（A19/A14） | `workspace/reading_base/overlay.rs`、`outline.rs` | 自绘链接/任务/操作命中层与大纲 | 补 `.focusable().keys()`/aria/`ui.key_pressed_on`；大纲见 B3 | **已完成（仅语法对齐，2026-12-24）**：链接/任务/操作命中已 `focusable/keys/aria/key_pressed_on`；图片命中补 `focusable/keys/activated`；大纲条目见 B3 |
+| B12 首页（A17） | `workspace/home.rs` | 现有窄列布局/最近列表视觉 | 行改官方原子件组合或 canvas 按 §5 补齐；`truncate_text` 改 `.truncate()` | **已完成（仅语法对齐，2026-12-24）**：主页行 canvas 已 `focusable/keys/aria/activated`；`truncate_text` 自绘截断保留（换官方 text truncate 会改视觉） |
 
 ## C. 待所有者确认（涉及观感变化）
 

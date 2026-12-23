@@ -13,9 +13,7 @@ use crate::app::{ActiveSurface, App};
 use crate::shell::menu::{self, MenuAction, MenuState, MenuTarget};
 use crate::workspace::Kind;
 use crate::workspace::sidebar::model::{self, RowKey, RowKind};
-use crate::workspace::sidebar::paint::{
-    NAV_RIGHT_INSET, PaintContext, paint_row, render_row,
-};
+use crate::workspace::sidebar::paint::{NAV_RIGHT_INSET, PaintContext, paint_row, render_row};
 
 /// 行尾 `+` 点击热区宽度(从右缘算起,覆盖 24 图标盒与右侧内边距)。
 const PLUS_HIT_FROM_RIGHT: f32 = NAV_RIGHT_INSET + 24.;
@@ -51,8 +49,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let expanded_target = app.expanded.clone();
     // 折叠进度走官方 `animate_with`(新 key 直接到目标;theme.motion=0 即终态)。
     let fold_motion = Motion::new(crate::ui::motion::fold_seconds(motion));
-    let mut candidates =
-        ui.local_mut(FOLD_PATHS_KEY, BTreeSet::<PathBuf>::new, |paths| paths.clone());
+    let mut candidates = ui.local_mut(FOLD_PATHS_KEY, BTreeSet::<PathBuf>::new, |paths| {
+        paths.clone()
+    });
     candidates.extend(expanded_target.iter().cloned());
     candidates.extend(app.workspaces.iter().cloned());
     let mut shown: HashMap<PathBuf, f32> = HashMap::new();

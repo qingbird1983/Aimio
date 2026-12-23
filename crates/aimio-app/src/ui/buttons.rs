@@ -169,10 +169,12 @@ fn paint_lock(p: &mut Painter<'_>, locked: bool, color: Color, icon_size: f32) {
         std::f32::consts::PI * 1.75
     };
     let mut shackle = cpui::Path::new();
-    shackle
-        .move_to(sx, sy)
-        .line_to(tx, ty)
-        .arc((arc_cx, arc_cy), 4.0 * u, std::f32::consts::PI, arc_end);
+    shackle.move_to(sx, sy).line_to(tx, ty).arc(
+        (arc_cx, arc_cy),
+        4.0 * u,
+        std::f32::consts::PI,
+        arc_end,
+    );
     if locked {
         let (rx, ry) = at(16.0, 11.0);
         shackle.line_to(rx, ry);
@@ -415,13 +417,11 @@ mod tests {
             }
         }
         let ink_box = |collapsed: bool| -> (f32, f32, f32, f32) {
-            let mut harness =
-                Harness::with(Setup::new().size(60, 60), Toggle(collapsed));
+            let mut harness = Harness::with(Setup::new().size(60, 60), Toggle(collapsed));
             harness.settle();
             let snapshot = harness.snapshot();
             let bg = snapshot.pixels[0] & 0x00ff_ffff;
-            let (mut min_x, mut max_x, mut min_y, mut max_y) =
-                (f32::MAX, 0.0f32, f32::MAX, 0.0f32);
+            let (mut min_x, mut max_x, mut min_y, mut max_y) = (f32::MAX, 0.0f32, f32::MAX, 0.0f32);
             let (w, h) = (snapshot.width as usize, snapshot.height as usize);
             for y in 0..h {
                 for x in 0..w {
@@ -446,8 +446,14 @@ mod tests {
         // 两态共用圆心。
         let center = |b: (f32, f32, f32, f32)| ((b.0 + b.1) / 2., (b.2 + b.3) / 2.);
         let (open, closed) = (center(open), center(closed));
-        assert!((open.0 - closed.0).abs() <= 1.5, "x center {open:?} vs {closed:?}");
-        assert!((open.1 - closed.1).abs() <= 1.5, "y center {open:?} vs {closed:?}");
+        assert!(
+            (open.0 - closed.0).abs() <= 1.5,
+            "x center {open:?} vs {closed:?}"
+        );
+        assert!(
+            (open.1 - closed.1).abs() <= 1.5,
+            "y center {open:?} vs {closed:?}"
+        );
     }
 
     /// 锁住/解锁两态自绘图标外接墨迹宽高一致（官方 Lock/Unlock 两态大小不一才自绘）。
@@ -464,8 +470,7 @@ mod tests {
             harness.settle();
             let snapshot = harness.snapshot();
             let bg = snapshot.pixels[0] & 0x00ff_ffff;
-            let (mut min_x, mut max_x, mut min_y, mut max_y) =
-                (f32::MAX, 0.0f32, f32::MAX, 0.0f32);
+            let (mut min_x, mut max_x, mut min_y, mut max_y) = (f32::MAX, 0.0f32, f32::MAX, 0.0f32);
             let (w, h) = (snapshot.width as usize, snapshot.height as usize);
             for y in 0..h {
                 for x in 0..w {
