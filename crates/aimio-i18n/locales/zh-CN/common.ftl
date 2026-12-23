@@ -17,3 +17,10 @@ common-trash = { $platform ->
     [windows] 回收站
    *[other] 废纸篓
 }
+
+## Window controls
+
+window-minimize = 最小化
+window-maximize = 最大化
+window-restore = 还原
+window-close = 关闭

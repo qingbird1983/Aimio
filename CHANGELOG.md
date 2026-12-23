@@ -7,6 +7,7 @@
 
 ### Added
 
+- **基础层键盘/无障碍/容器语法补齐（2026-12-24）**：新增 `components::activated`；主页行与窗口控制按钮画布补 `focusable/keys/aria` 与 Enter/Space 激活（新增窗口控制文案中英文）；菜单 Esc 改 `ui.take_key`；quick_open 分组标题画布补 `pointer_events_none` 与主题字号；全量测试通过。
 - **状态/动效官方化（2026-12-24）**：删除自管时钟 `Presence`（`ui.local` + 手写补帧），设置页左导航/主侧栏/目录面板三处折叠改用官方 `ui.animate_with`（`motion::fold` + `motion::reveal`）；全量测试通过（已知偶发转场测试单跑通过）。
 - **Q-197 A13 主题 token 首批（2026-12-24）**：界面裸字号改 `theme.font_size(_sm)` 派生、`rounded(8)` 改 `theme.radius`、`rounded(6)` 收进 `tokens::RADIUS_ROW`（视觉数值不变）；全量测试通过。
 - **卡片「⋯」点击中心无反应 & 锁按钮两态图标大小不一（2026-12-24）**：卡片「⋯」内层画布补 `pointer_events_none`（新增回归测试并反向验证）；锁按钮改官方 §5 自绘锁体/锁梁（两态墨迹宽高一致，新增像素测试）；全量测试通过。

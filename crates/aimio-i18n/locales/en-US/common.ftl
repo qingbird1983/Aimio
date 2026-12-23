@@ -17,3 +17,10 @@ common-trash = { $platform ->
     [windows] Recycle Bin
    *[other] Trash
 }
+
+## Window controls
+
+window-minimize = Minimize
+window-maximize = Maximize
+window-restore = Restore
+window-close = Close

@@ -304,9 +304,11 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                         if group {
                             let label = t!("quick-open-recent").to_string();
                             let muted = theme.muted_foreground;
+                            let small = theme.font_size_sm;
                             ui.canvas(Sizing::FILL, GROUP_HEADER_HEIGHT)
+                                .pointer_events_none()
                                 .paint(move |p| {
-                                    p.text(Font::ui(11.), (20., 7.5), &label, muted);
+                                    p.text(Font::ui(small), (20., 7.5), &label, muted);
                                 });
                         }
                         for (index, hit) in hits.iter().enumerate() {

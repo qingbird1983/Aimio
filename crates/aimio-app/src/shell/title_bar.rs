@@ -479,18 +479,18 @@ fn lock_button(app: &mut App, ui: &mut cpui::Ui<'_>) {
 pub(crate) fn window_controls(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let maximized = ui.window_maximized();
     ui.row().items_center().gap(0.).children(|ui| {
-        if control_button(ui, IconName::Minus, false) {
+        if control_button(ui, IconName::Minus, t!("window-minimize"), false) {
             ui.minimize_window();
         }
-        let icon = if maximized {
-            IconName::Shrink
+        let (icon, label) = if maximized {
+            (IconName::Shrink, t!("window-restore"))
         } else {
-            IconName::WindowMaximize
+            (IconName::WindowMaximize, t!("window-maximize"))
         };
-        if control_button(ui, icon, false) {
+        if control_button(ui, icon, label, false) {
             ui.set_window_maximized(!maximized);
         }
-        if control_button(ui, IconName::Close, true) {
+        if control_button(ui, IconName::Close, t!("window-close"), true) {
             crate::files::save::handle_close_request(app);
             // 拦下时挂起三选确认;放行时真正关窗。
             if !app.dirty && app.unsaved.is_none() {
@@ -501,41 +501,53 @@ pub(crate) fn window_controls(app: &mut App, ui: &mut cpui::Ui<'_>) {
 }
 
 /// 一个窗口控制按钮:44 宽、48 高(占满顶栏)、图标 14 居中;悬停背景铺满。
-/// 悬停/按压读画布官方响应 `p.response().hovered()`，不再自管悬停态。
-fn control_button(ui: &mut cpui::Ui<'_>, icon: IconName, danger: bool) -> bool {
+/// 悬停/按压读画布官方响应 `p.response().hovered()`，不再自管悬停态；
+/// 按官方 §5 补 `focusable/keys/aria_role/aria_label` 与 Enter/Space 激活。
+fn control_button(
+    ui: &mut cpui::Ui<'_>,
+    icon: IconName,
+    label: &str,
+    danger: bool,
+) -> bool {
     const BUTTON_W: f32 = 44.;
     const ICON: f32 = 14.;
     let theme = ui.theme();
-    let response = ui.canvas(BUTTON_W, BAR_HEIGHT).paint(move |p| {
-        let hovered = p.response().hovered();
-        let background = if hovered {
-            if danger {
-                theme.danger
+    let response = ui
+        .canvas(BUTTON_W, BAR_HEIGHT)
+        .focusable()
+        .keys(&[cpui::Key::Enter, cpui::Key::Space])
+        .aria_role(cpui::accesskit::Role::Button)
+        .aria_label(label)
+        .paint(move |p| {
+            let hovered = p.response().hovered();
+            let background = if hovered {
+                if danger {
+                    theme.danger
+                } else {
+                    theme.secondary
+                }
             } else {
-                theme.secondary
-            }
-        } else {
-            theme.surface
-        };
-        p.rect(
-            cpui::Rect::new(0.0, 0.0, BUTTON_W, BAR_HEIGHT),
-            background,
-        );
-        let color = if hovered && danger {
-            theme.danger_foreground
-        } else {
-            theme.foreground
-        };
-        p.icon(
-            icon,
-            cpui::Rect::new(
-                (BUTTON_W - ICON) / 2.0,
-                (BAR_HEIGHT - ICON) / 2.0,
-                ICON,
-                ICON,
-            ),
-            color,
-        );
-    });
-    response.clicked()
+                theme.surface
+            };
+            p.rect(
+                cpui::Rect::new(0.0, 0.0, BUTTON_W, BAR_HEIGHT),
+                background,
+            );
+            let color = if hovered && danger {
+                theme.danger_foreground
+            } else {
+                theme.foreground
+            };
+            p.icon(
+                icon,
+                cpui::Rect::new(
+                    (BUTTON_W - ICON) / 2.0,
+                    (BAR_HEIGHT - ICON) / 2.0,
+                    ICON,
+                    ICON,
+                ),
+                color,
+            );
+        });
+    crate::ui::components::activated(ui, &response)
 }

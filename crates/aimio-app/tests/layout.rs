@@ -11,6 +11,19 @@ use cpui_test::{Harness, Role, Setup};
 /// 转场快照走进程级 static，多个 harness 不能并行跑转场测试。
 static TRANSITION_LOCK: Mutex<()> = Mutex::new(());
 
+/// 窗口控制按钮（最小化/最大化/还原/关闭）也是 Role::Button；统计应用顶栏按钮时排除。
+fn is_window_control(name: Option<&str>) -> bool {
+    name.is_some_and(|name| {
+        [
+            aimio_i18n::tr("window-minimize"),
+            aimio_i18n::tr("window-maximize"),
+            aimio_i18n::tr("window-restore"),
+            aimio_i18n::tr("window-close"),
+        ]
+        .contains(&name)
+    })
+}
+
 /// 临时工作区:workspace/a.md、c.md、d.md、sub/b.md。
 ///
 /// 每个测试用独立目录(并发跑时同进程共享 pid,不能只靠 pid 区分)。
@@ -544,7 +557,7 @@ fn full_width_keeps_the_body_inside_the_document_area() {
     let more = harness
         .all(Role::Button)
         .into_iter()
-        .filter(|element| element.rect().y < 48.)
+        .filter(|element| element.rect().y < 48. && !is_window_control(element.name()))
         .map(|element| element.rect())
         .max_by(|a, b| a.x.total_cmp(&b.x))
         .expect("title bar button");
@@ -2065,7 +2078,7 @@ fn library_startup_opens_roots_view_with_collapsed_tree() {
     let top_buttons = harness
         .all(Role::Button)
         .into_iter()
-        .filter(|button| button.rect().y < 48.)
+        .filter(|button| button.rect().y < 48. && !is_window_control(button.name()))
         .count();
     assert_eq!(
         top_buttons, 2,
@@ -2159,7 +2172,7 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
     let top_buttons = harness
         .all(Role::Button)
         .into_iter()
-        .filter(|button| button.rect().y < 48.)
+        .filter(|button| button.rect().y < 48. && !is_window_control(button.name()))
         .count();
     assert_eq!(top_buttons, 1, "home top bar keeps only the sidebar toggle");
 
@@ -2178,7 +2191,7 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
     let top_buttons = harness
         .all(Role::Button)
         .into_iter()
-        .filter(|button| button.rect().y < 48.)
+        .filter(|button| button.rect().y < 48. && !is_window_control(button.name()))
         .count();
     assert_eq!(
         top_buttons, 2,

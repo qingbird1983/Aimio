@@ -260,7 +260,7 @@ fn view(
                         ui.column().w_fill().mt(SECTION_GAP).children(|ui| {
                             section_title(ui, &start_title, muted);
                             for (action, icon, label, hint) in &actions {
-                                let clicked = home_row(
+                                let row = home_row(
                                     ui,
                                     *icon,
                                     label,
@@ -268,9 +268,8 @@ fn view(
                                     hint.map(|hint| (hint, TrailingKind::Keycap)),
                                     false,
                                     scale,
-                                )
-                                .clicked();
-                                if clicked && event.is_none() {
+                                );
+                                if crate::ui::components::activated(ui, &row) && event.is_none() {
                                     event = Some(HomeEvent::Start(*action));
                                 }
                             }
@@ -317,7 +316,7 @@ fn view(
                                 if row.pressed() {
                                     pressed_recent = true;
                                 }
-                                if row.clicked() && event.is_none() {
+                                if crate::ui::components::activated(ui, &row) && event.is_none() {
                                     event = Some(HomeEvent::Jump(entry.clone()));
                                 }
                             }
@@ -334,7 +333,7 @@ fn view(
                                 true,
                                 scale,
                             );
-                            if quick.clicked() && event.is_none() {
+                            if crate::ui::components::activated(ui, &quick) && event.is_none() {
                                 event = Some(HomeEvent::Start(StartAction::QuickOpen));
                             }
                         });
@@ -460,6 +459,8 @@ fn home_row(
         .aria_label(aria_owned)
         .aria_description(aria_desc)
         .rounded(theme.radius_sm)
+        .focusable()
+        .keys(&[cpui::Key::Enter, cpui::Key::Space])
         .paint(move |p| {
             let (w, h) = p.size();
             let theme = *p.theme();

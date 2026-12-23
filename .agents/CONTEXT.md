@@ -45,6 +45,7 @@
   已修 bug（2026-12-24）：卡片「⋯」点击中心无反应（内层画布缺 `pointer_events_none`）；锁按钮两态图标大小不一（改自绘锁体/锁梁，两态同尺寸）。
   主题 token 首批已完成（裸字号→theme 派生、rounded(8)→theme.radius、rounded(6)→RADIUS_ROW）；自管 `Presence` 已删，三处折叠改用官方 `animate_with`。
   下一步：容器/布局写法审计（`Style::` 直接构造/overlay 写法、手写布局）→ 剩余动效（卡片弹簧/转场/quick_open 手算时钟评估）→ 运行期隐患排查。
+  已补：主页行/窗口控制按钮画布 focusable+keys+aria+键盘激活；菜单 Esc 改 `take_key`；quick_open 分组画布被动化+主题字号。
   口径优先级链：基础原子层官方语法、原子件尽量官方 → 复杂组件首选官方 → 官方达不到定制才自研 → 自研首选官方原子件组合 → 仍匹配不到才局部自研且首选官方语法/示例（已写入 Q-197 顶部）。
   待所有者确认项（C）：文件对话框（rfd vs 官方 `FileDialog`）、转场（快照+`ui.image` vs 淡入淡出）、
   面包屑（保留自研+官方语法 vs 官方 `ui.breadcrumb`）。

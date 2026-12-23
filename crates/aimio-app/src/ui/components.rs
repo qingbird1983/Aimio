@@ -19,6 +19,14 @@ use crate::ui::tokens::{
 // 这里保留原入口路径，调用点不变。
 pub(crate) use crate::ui::buttons::{icon_button, sidebar_toggle_button, toolbar_button};
 
+/// 官方 §5：可聚焦控件的激活判定 = 指针点击或聚焦时 Enter/Space。
+pub(crate) fn activated(ui: &mut Ui<'_>, response: &cpui::Response) -> bool {
+    response.clicked()
+        || (response.focused()
+            && (ui.key_pressed_on(response, cpui::Key::Enter)
+                || ui.key_pressed_on(response, cpui::Key::Space)))
+}
+
 /// 读取组合控件上一帧的悬停态（本帧绘制用；本帧结束时用 [`hover_commit`] 提交）。
 /// 官方容器 `.hover` 只能改 `Style`（背景/边框等），不能改文本/图标颜色；需要悬停变色且
 /// 保留现有视觉的文本段（面包屑/窗口按钮）暂用此口径，待官方补齐或改自绘 canvas。

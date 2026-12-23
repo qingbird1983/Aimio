@@ -98,3 +98,9 @@
 - 运行期隐患快扫：app 非测试代码的 `unwrap/expect` 主要在测试模块；`unsafe` 仅 Win32 FFI（单实例/剪贴板/快照）；`command_choices::convert_spec` 的 `unreachable!` 为穷举分支，无新增运行期漏洞。
 - A13 主题 token 首批（同日）：`ui/components.rs`、`ui/provider_select.rs`、`settings/{settings_editor,settings_editor_models,settings_provider}.rs`、`preview/lightbox.rs`、`shell/quick_open.rs`、`workspace/{outline,status_bar}.rs`：裸字号 10/11/13/14/15 改 `theme.font_size(_sm)` 派生；`rounded(8)` 改 `theme.radius`；`rounded(6)` 收进 `tokens::RADIUS_ROW`；视觉数值不变。
 - 状态/动效官方化（同日）：删除自管时钟 `ui/motion/presence.rs`（`Presence` + `ui.local` + 手写 `request_repaint`）；设置页左导航、主侧栏折叠、目录面板三处改用官方 `ui.animate_with`（`motion::fold`），目录面板透明度用 `motion::reveal(share)`；自动补帧/中途反向/`theme.motion=0` 到终态由框架处理。
+- 键盘/无障碍/容器语法（同日）：
+  - `ui/components.rs` 新增 `activated(ui, &response)`（官方 §5：点击或聚焦 Enter/Space）；
+  - `workspace/home.rs` 主页动作/最近/快速打开行画布补 `.focusable().keys(&[Enter, Space])` 并改用 `activated`；
+  - `shell/title_bar.rs` 窗口控制按钮画布补 `.focusable().keys(&[Enter, Space]).aria_role(Button).aria_label(...)` 与键盘激活，新增 `window-minimize/maximize/restore/close` 中英文案；
+  - `ui/menu_system.rs` Esc 改 `ui.take_key(Key::Escape)`；`shell/quick_open.rs` 分组标题画布补 `pointer_events_none` 且字号改 `theme.font_size_sm`；
+  - 测试适配：`tests/layout.rs` 统计顶栏应用按钮时排除窗口控制按钮（Role::Button 新增）。

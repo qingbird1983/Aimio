@@ -361,8 +361,7 @@ fn render_open<'c, T>(
     let point = open.point;
     let align = open.align;
 
-    if ui.input().keys.contains(&Key::Escape) {
-        ui.take_key(Key::Escape);
+    if ui.take_key(Key::Escape) {
         // Windows 菜单惯例（审计 28·18）：子菜单展开时 Esc 先收子菜单，再按才关整个菜单。
         if menus
             .open
