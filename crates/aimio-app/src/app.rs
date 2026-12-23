@@ -296,7 +296,7 @@ pub(crate) struct App {
     pub(crate) gallery_scroll: f32,
     /// 目录访问记录待落盘时刻（审计 28·4：导航只改内存，帧首防抖落盘）。
     pub(crate) gallery_access_dirty_at: Option<std::time::Instant>,
-    /// 宫格槽位布局过渡状态(W3:无限画布式槽位模型;切目录自动重置)。
+    /// 宫格槽位布局状态（即时几何 + 可见行窗口化；切目录自动重置）。
     pub(crate) gallery_layout: crate::gallery::layout::State,
     /// 工作区扫描代次:每次扫描落地 +1(卡片/缩略失效键)。
     pub(crate) scan_epoch: u64,

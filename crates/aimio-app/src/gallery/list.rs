@@ -1,7 +1,7 @@
 //! 列表视图（Phase-16）：表头四列（标题 / 修改时间 / 创建时间 / 最近访问）+ 行。
 //!
 //! 与宫格共用目录栈/面包屑、排序后的条目、点击动作、右键/「⋯」菜单与转场骨架；
-//! 只跳过两处：弹簧布局动效（不调 `gallery_layout.update`）与缩略图（不触碰 `ThumbStore`）。
+//! 只跳过两处：宫格布局状态（不调 `gallery_layout.update`）与缩略图（不触碰 `ThumbStore`）。
 //! 点击文件夹逐级进入、点击文档打开，与宫格一致（`gallery::activate_item`）。
 
 use std::path::PathBuf;

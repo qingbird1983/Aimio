@@ -34,7 +34,7 @@ cpui 接触面**全仓唯一**在本 crate。改本区域前先读根 `AGENTS.md
 | `translate/` | 翻译会话、视图、导出；Phase-15 P3 起窗口/目标选择、导出/缓存清理判定、会话线程调度与缓存节流、探测/目录、文档解析成单元归 `aimio-translate`，此处保留视图、事件循环与通知适配 |
 | `settings/` | 设置页、探测、配置写回 |
 | `files/` | 文件动作、保存编排与确认（纯磁盘动作/路径映射/原子写与另存规则归 `aimio-workspace`） |
-| `gallery/` | 宫格、列表视图（Phase-16，不加载缩略图/不跑弹簧）、显示菜单与排序、卡片、转场、离开宫格后的空闲工作集回收（Q-166）；Phase-15 P4 起卡片模型/目录装配/前纸、缩略预算与任务规划、缩放规格归 `aimio-gallery`，Phase-16 起排序规则/列表行模型/时间格式同归 `aimio-gallery`，此处保留渲染/转场/缩略缓存与预取会话 |
+| `gallery/` | 宫格、列表视图（Phase-16，不加载缩略图/不跑宫格布局状态）、显示菜单与排序、卡片、转场、离开宫格后的空闲工作集回收（Q-166）；Phase-15 P4 起卡片模型/目录装配/前纸、缩略预算与任务规划、缩放规格归 `aimio-gallery`，Phase-16 起排序规则/列表行模型/时间格式同归 `aimio-gallery`，此处保留渲染/转场/缩略缓存与预取会话 |
 
 入口层:`lib.rs` / `app.rs` / `boot.rs` / `i18n.rs` / `single_instance.rs`（Phase-15 P4 起互斥/命名管道 IPC/路径转发归 `aimio-platform`，此处保留 `MessageBoxW` 与路径落工作区适配） / `paint_layer.rs`（`custom_area` 位图分发）。界面文案在
 `crates/aimio-i18n/locales/<tag>/*.ftl`（`t!` / `tr`），`i18n.rs` 只做语言应用与

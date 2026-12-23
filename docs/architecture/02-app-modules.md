@@ -89,8 +89,7 @@ crates/aimio-app/src/
 │   └── motion/             动效标准库（不读 App）
 │       ├── mod.rs          时长规格表 + 预设 fold / hover / reveal / fold_vertical
 │       ├── spring.rs       Spring 物理弹簧 + spring_curve
-│       ├── presence.rs     Presence 出现/消失状态机
-│       └── layout.rs       布局过渡原语：LayoutSpec / hysteresis_cols / Slide
+│       └── presence.rs     Presence 出现/消失状态机
 ├── workspace/              分组侧栏、工作区扫描、文档与正文区（Phase-14 起扫描/路径/侧栏行模型/面包屑/过滤/文档会话规则/链接解析/大纲提取纯逻辑归 `aimio-workspace`，此处重导出入口并保留 UI 适配与 App 编排）
 │   ├── mod.rs              重导出 `aimio-workspace` 公开入口（扫描/路径/面包屑/条目类型）+ 适配模块声明
 │   ├── filter.rs           显示格式过滤的 App 适配：收集 epoch/格式/定位目录并写回 `WorkspaceFilter` 句柄（Q-156；剪枝纯逻辑在 `aimio-workspace::filter`）
@@ -153,12 +152,12 @@ crates/aimio-app/src/
 │   ├── file_ops_fs.rs      重导出 `aimio-workspace::files` 仍在用的入口（目标枚举/缓存迁移）
 │   └── save.rs             保存/另存编排与关窗保存确认（原子写/另存规划/外部修改判定在 `aimio-workspace`）
 └── gallery/                文档库宫格（Phase-15 P4 起卡片模型/目录装配/前纸、缩略预算与任务规划、缩放规格归 `aimio-gallery`，此处保留渲染/转场/缩略缓存与预取会话）
-    ├── mod.rs              网格渲染与交互（绝对定位槽位）
+    ├── mod.rs              网格渲染与交互（绝对定位槽位，按即时几何每帧重排）
     ├── data.rs             卡片/列表数据重导出与 App 数据入口/快照状态（卡片模型/装配/排序在 `aimio-gallery::index`/`sort`）
     ├── display_menu.rs     顶栏显示菜单（Phase-16：视图 宫格/列表、排序字段/方向/文件夹优先/仅此文件夹，写配置并落盘）
     ├── list.rs             列表视图（Phase-16：表头四列 + 行 + 可见行窗口化；与宫格共用点击/菜单/转场）
     ├── list_snapshot.rs    列表转场快照与本地时间换算（Windows FileTime 平台适配）
-    ├── layout.rs           槽位布局过渡状态机（(col,row) 槽位 / 网格弹簧 / 类型淡化）
+    ├── layout.rs           宫格即时布局（列数/卡宽/行高当帧计算 + 可见行窗口化）
     ├── memory.rs           离开宫格后的空闲工作集回收（Q-166）
     ├── motion.rs           卡片弹簧常数与 CardSpring（业务）
     ├── rebuild.rs          宫格周期后台重建（卡片列表 stale-while-revalidate）
@@ -189,7 +188,7 @@ crates/aimio-app/src/
 ### 动效层（组件化边界）
 
 动效按三层组织：**驱动原语**（`Spring` / `Tween` / `Presence`）、**预设**（`fold` / `hover` /
-`reveal` / `lift` / `dip` / 布局过渡与时长档位表）、**场景**（卡片姿态、页面转场）。只有前两层是
+`reveal` / `lift` / `dip` 与时长档位表）、**场景**（卡片姿态、页面转场）。只有前两层是
 「可直接调取」的组件；场景定制留在业务组。
 
 - 原语不带业务参数；物理驱动与时长驱动分开；出现/消失统一走 `Presence`；不预造抽象。
@@ -197,8 +196,9 @@ crates/aimio-app/src/
 
 Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSpring` 归 `gallery/motion.rs`、
 接入 `reduce_motion`；W2 卡片按钮参数化、转场骨架按「视图键 + 快照渲染函数」解耦（宫格来源在
-`gallery/snapshot.rs`）；W3 布局过渡落 `ui/motion/layout.rs` 原语 + `gallery/layout.rs` 槽位状态机并
-接入真实宫格（2026-12-15 已通过所有者实机验收）。
+`gallery/snapshot.rs`）；W3 原布局过渡（`ui/motion/layout.rs` 原语 + `gallery/layout.rs` 槽位状态机）
+已于 2026-12-23 按所有者反馈移除（Q-194），宫格改即时布局（`gallery/layout.rs` 每帧即时算几何 +
+可见行窗口化）。
 
 ### 组职责与负范围
 
@@ -264,10 +264,10 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring,presence}`、宫格常数与 `CardSprin
 - **第二场景（项目仓库管理，后期规划）**：文件夹卡 = 仓库，点击进入简介 / Git / 代码；完整动效与
   浏览宫格相同，复用卡片、弹簧与 Enter / Exit 转场。业务文件未来可独立成 `repo/` 组（Git 集成先走
   ADR），卡片/动效/转场仍属 `gallery` 组件层。实现前：卡片按钮参数化、转场与「视图键 + 快照来源」解耦。
-- **布局过渡（Phase-2 W3）**：窗口拉伸 / 列数断点的槽位重排已实现（`ui/motion/layout.rs` 通用原语
-  + `gallery/layout.rs` 槽位状态机 + `gallery/mod.rs` 绝对定位渲染）；槽位按 `(col,row)` 存活，
-  不做按卡片 id 的飞行或卡片排序/增删动画（详见 [03-motion-library](03-motion-library.md)）。
-  2026-12-15 所有者实机验收通过（手感很好；滚动锚定无跳动）。
+- **布局过渡（Phase-2 W3，已撤销）**：原 `ui/motion/layout.rs` 原语 + `gallery/layout.rs` 槽位弹簧/
+  滑入滑出/交叉淡化已于 2026-12-23 按所有者反馈移除（Q-194）；`gallery/layout.rs` 现为即时布局
+  （每帧按可用宽即时算列数/卡宽/行高 + 可见行窗口化），`gallery/mod.rs` 绝对定位渲染不变，
+  卡片悬停/按压弹簧与页面转场保留（详见 [03-motion-library](03-motion-library.md)）。
 - **动效组件化**：W1（`ui/motion` 子模块拆分、宫格常数归位、`reduce_motion`）、W2（卡片按钮
   参数化、转场骨架与快照来源解耦）已完成；W3 实现完成待目测，按
   [phase-2 合同](../design/plans/phase-2-motion-kit.md) 收尾。

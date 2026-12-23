@@ -1069,7 +1069,7 @@ fn translation_page_switches_branches_and_links_to_models() {
     let _ = fs::remove_dir_all(&root);
 }
 
-/// W3 槽位布局过渡:真实宫格随窗口拉伸跨列重排,反向能回到原布局。
+/// 宫格随窗口拉伸跨列即时重排，反向能回到原布局。
 #[test]
 fn gallery_resize_across_columns_reflows_and_returns() {
     let root = workspace("resize");
@@ -1099,6 +1099,43 @@ fn gallery_resize_across_columns_reflows_and_returns() {
         "widening back restores the 4-column row"
     );
     assert!((wide_c.x - back_c.x).abs() < 1.0);
+}
+
+/// 跟手：窗口拉伸与侧栏拖宽都在当帧到达目标几何（无布局弹簧逐帧追赶）。
+#[test]
+fn gallery_layout_follows_resize_and_sidebar_drag_within_one_frame() {
+    let root = workspace("follow");
+    let mut harness = Harness::with(
+        Setup::new().size(1440, 900),
+        aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+    );
+    harness.settle();
+    let before = harness.get(Role::Button, "a").rect().w;
+    assert!(
+        (before - 260.0).abs() <= 1.0,
+        "1440 window / 280 rail / 4 columns -> 260, got {before}"
+    );
+
+    // 窗口拉窄到 1000：一帧后（不 settle）卡宽即 3 列几何 208。
+    harness.resize(1000, 900);
+    let resized = harness.get(Role::Button, "a").rect().w;
+    assert!(
+        (resized - 208.0).abs() <= 1.0,
+        "resize must land on the target card width in one frame, got {resized}"
+    );
+
+    harness.resize(1440, 900);
+    harness.frame();
+    // 拖动侧栏右缘到宽 382（指针 381 + 1）：下一帧渲染即按新可用宽 4 列卡宽 234 排布。
+    harness.press_at((281., 400.));
+    harness.move_to((381., 400.));
+    harness.frame();
+    let dragged = harness.get(Role::Button, "a").rect().w;
+    assert!(
+        (dragged - 234.0).abs() <= 1.0,
+        "sidebar drag must reflow cards on the next frame, got {dragged}"
+    );
+    let _ = fs::remove_dir_all(&root);
 }
 
 /// 进文件夹的转场(gallery-cards §7.2):按住卡登记意图 → 帧首捕获旧画面 → 松开导航

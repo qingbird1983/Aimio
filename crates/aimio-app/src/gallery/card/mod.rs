@@ -352,42 +352,6 @@ fn hover_button(
     response
 }
 
-/// 类型切换交叉淡化用的旧卡外观覆盖层(非交互;整体透明度 `alpha`,不占命中)。
-pub(super) fn card_ghost(ui: &mut Ui<'_>, card: &Card, width: f32, height: f32, alpha: f32) {
-    let alpha = alpha.clamp(0., 1.);
-    if alpha <= 0.001 || width <= 2. || height <= 2. {
-        return;
-    }
-    ui.column()
-        .w(width)
-        .h(height)
-        .opacity(alpha)
-        .children(|ui| {
-            ui.column()
-                .absolute()
-                .left(-OVERHANG)
-                .top(-OVERHANG)
-                .w(width + OVERHANG * 2.)
-                .h(height + OVERHANG * 2.)
-                .children(|ui| {
-                    ui.canvas(Sizing::FILL, Sizing::FILL)
-                        .pointer_events_none()
-                        .paint(|p| {
-                            if card.dir {
-                                let pose = FolderPose {
-                                    flap: 0.,
-                                    papers: [0.; 3],
-                                    dip: 0.,
-                                };
-                                paint_folder(p, card, &pose);
-                            } else {
-                                paint_document(p, card, 0.);
-                            }
-                        });
-                });
-        });
-}
-
 /// 文档卡的缩略区（卡界坐标，与 `paint_document` 的缩略区同几何；随悬停上浮）。
 fn document_thumb_area(width: f32, height: f32, flap: f32) -> Rect {
     let y = -DOCUMENT_RISE * flap;
