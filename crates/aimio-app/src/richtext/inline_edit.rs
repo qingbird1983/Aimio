@@ -353,18 +353,15 @@ pub(crate) fn render_math_panel(
     let error_label = t!("richtext-inline-math-error");
     let mut submit = false;
     let mut cancel = escape;
-    // 全屏透明遮罩接住外部点击（按取消处理，不误提交）。
+    // 全屏透明遮罩接住外部点击（官方 overlay；按取消处理，不误提交）。
     let mut outside = false;
-    ui.overlay(Place::Fill)
+    let (_, mask) = ui
+        .overlay(Place::Fill)
         .style(Style::column().w(win_w).h(win_h))
-        .children(|ui| {
-            let mask = ui
-                .canvas(cpui::Sizing::FILL, cpui::Sizing::FILL)
-                .paint(|_| {});
-            if mask.pressed() || mask.secondary_clicked() {
-                outside = true;
-            }
-        });
+        .children_with_response(|_| {});
+    if mask.pressed() || mask.secondary_clicked() {
+        outside = true;
+    }
     if outside {
         app.rich_editor.refocus = true;
         return;

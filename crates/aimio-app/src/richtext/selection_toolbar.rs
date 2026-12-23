@@ -6,7 +6,7 @@ use aimio_i18n::t;
 use aimio_markdown::document::{BlockKind, DocSelection, FormatMark};
 use aimio_markdown::query;
 use cpui::accesskit::Role;
-use cpui::{Font, IconName, Place, Rect, Sizing, Style, Ui};
+use cpui::{Font, IconName, Place, Rect, Style, Ui};
 
 use crate::app::App;
 use crate::md_base::{CpuiText, LaidDoc};
@@ -368,17 +368,16 @@ pub(crate) fn render(
         ui.focus(canvas);
         app.rich_editor.refocus = true;
     }
-    // 全屏透明遮罩接住外部点击（关闭下拉不穿透）。
+    // 全屏透明遮罩接住外部点击（官方 overlay；关闭下拉不穿透）。
     let (win_w, win_h) = ui.window_size();
     let mut outside = false;
-    ui.overlay(Place::Fill)
+    let (_, mask) = ui
+        .overlay(Place::Fill)
         .style(Style::column().w(win_w).h(win_h))
-        .children(|ui| {
-            let mask = ui.canvas(Sizing::FILL, Sizing::FILL).paint(|_| {});
-            if mask.pressed() || mask.secondary_clicked() {
-                outside = true;
-            }
-        });
+        .children_with_response(|_| {});
+    if mask.pressed() || mask.secondary_clicked() {
+        outside = true;
+    }
     if outside {
         app.rich_editor.toolbar.convert_open = false;
         app.rich_editor.toolbar.first = 0;

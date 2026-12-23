@@ -2,18 +2,16 @@
 //!
 //! 视觉/交互规格见 `docs/design/specs/phase-17/01-quick-open.md`；匹配排序纯逻辑在
 //! `aimio_workspace::quick_open`。本模块只做弹层状态、渲染与键盘/鼠标编排。
-
-use std::ops::Range;
+//! 浮层走官方 `ui.overlay`，列表走官方 `ui.list` + `scroll_to_row`，行内容用官方控件组合。
 
 use aimio_i18n::t;
 use aimio_workspace::{QuickOpenEntry, QuickOpenKind};
 use cpui::accesskit::Role;
-use cpui::{Color, Font, IconName, Key, Painter, Place, Rect, Sizing, Style, Ui};
+use cpui::{IconName, Key, Place, Response, Style, Ui};
 
 use crate::app::{App, MainView};
 use crate::ui::icons;
-use crate::ui::tokens::{ICON_MD, nav_icon_slot, row_fills};
-use crate::workspace::sidebar::paint::truncate_text;
+use crate::ui::tokens::ICON_MD;
 
 const RECENT_LIMIT: usize = 8;
 const LIMIT: usize = 50;
@@ -25,7 +23,6 @@ const FOOTER_HEIGHT: f32 = 28.;
 const CARD_MAX_WIDTH: f32 = 640.;
 const CARD_MAX_HEIGHT: f32 = 480.;
 const CARD_MARGIN: f32 = 24.;
-const FADE_SECONDS: f64 = 0.12;
 
 /// 当前上下文是否允许呼出快速打开（设置页/未保存确认/文件操作 prompt/系统对话框/图片 lightbox
 /// 挂起时不响应；Phase-17 设计稿 01 §2.1）。
@@ -56,12 +53,11 @@ fn reset_state(app: &mut App) {
 }
 
 /// 打开弹层（主页入口/快捷键共用；不满足条件时忽略）。
-pub(crate) fn open(app: &mut App, ui: &mut Ui<'_>) {
+pub(crate) fn open(app: &mut App, _ui: &mut Ui<'_>) {
     if !allowed(app) {
         return;
     }
     open_state(app);
-    ui.request_repaint();
 }
 
 /// 无 ui 的打开入口（离屏样本用）；实际交互走 [`open`]。
@@ -77,7 +73,6 @@ pub(crate) fn close(app: &mut App, ui: &mut Ui<'_>) {
     reset_state(app);
     app.quick_open_open = false;
     ui.clear_focus();
-    ui.request_repaint();
 }
 
 fn recompute(app: &mut App) {
@@ -164,24 +159,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         return;
     }
 
-    // 4. 入场淡入（120ms ease-out；reduce_motion 直显）。
-    let now = ui.elapsed().as_secs_f64();
-    if app.quick_open_just_opened {
-        app.quick_open_opened_at = Some(now);
-        app.quick_open_just_opened = false;
-    }
-    let opacity = if app.config.reduce_motion {
-        1.0
-    } else {
-        let started = app.quick_open_opened_at.unwrap_or(now);
-        let t = ((now - started) / FADE_SECONDS).clamp(0., 1.) as f32;
-        t * (2. - t)
-    };
-    if opacity < 1.0 {
-        ui.request_repaint();
-    }
-
-    // 5. 取局部数据（避免闭包双借 App）。
+    // 4. 取局部数据（避免闭包双借 App）。
     let theme = ui.theme();
     let (win_w, win_h) = ui.window_size();
     let panel_w = CARD_MAX_WIDTH.min((win_w - 2. * CARD_MARGIN).max(200.));
@@ -192,8 +170,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         .max(48.)
         .min((win_h - max_card_h - CARD_MARGIN).max(CARD_MARGIN));
     let left = ((win_w - panel_w) / 2.).max(0.);
-    let scale = ui.scale_factor();
-    let slot = nav_icon_slot(&theme);
 
     let mut query = std::mem::take(&mut app.quick_open_query);
     let hits = std::mem::take(&mut app.quick_open_hits);
@@ -201,7 +177,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let truncated = app.quick_open_truncated;
     let has_workspaces = !app.quick_open_entries.is_empty();
     let selected = app.quick_open_selected;
-    let scroll = app.quick_open_scroll;
     let empty_text = if group {
         if has_workspaces {
             t!("home-recent-empty").to_string()
@@ -212,7 +187,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         t!("quick-open-empty").to_string()
     };
 
-    // 6. 结果区高度与选中行滚动目标。
     let header_h = if group && !hits.is_empty() {
         GROUP_HEADER_HEIGHT
     } else {
@@ -224,39 +198,21 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         header_h + hits.len() as f32 * RESULT_ROW_HEIGHT
     };
     let viewport = content_h.min(results_max_h);
-    let mut scroll_target = scroll;
-    if !hits.is_empty() && viewport > 0. {
-        let row_top = header_h + selected as f32 * RESULT_ROW_HEIGHT;
-        let row_bottom = row_top + RESULT_ROW_HEIGHT;
-        if row_top < scroll_target {
-            scroll_target = row_top;
-        } else if row_bottom > scroll_target + viewport {
-            scroll_target = row_bottom - viewport;
-        }
-        scroll_target = scroll_target.clamp(0., (content_h - viewport).max(0.));
-    }
 
     let mut open_entry: Option<QuickOpenEntry> = None;
     let mut outside = false;
-    let mut scroll_area: Option<cpui::Response> = None;
+    let mut list_response: Option<Response> = None;
 
-    // 7. 遮罩（theme.scrim，与对话框同口径；点击/右键关闭且不穿透）。
-    ui.overlay(Place::Fill)
-        .style(
-            Style::column()
-                .w(win_w)
-                .h(win_h)
-                .bg(theme.scrim)
-                .opacity(opacity),
-        )
-        .children(|ui| {
-            let mask = ui.canvas(Sizing::FILL, Sizing::FILL).paint(|_| {});
-            if mask.pressed() || mask.secondary_clicked() {
-                outside = true;
-            }
-        });
+    // 5. 遮罩（官方 overlay，theme.scrim；点击/右键关闭且不穿透）。
+    let (_, scrim) = ui
+        .overlay(Place::Fill)
+        .style(Style::column().w(win_w).h(win_h).bg(theme.scrim))
+        .children_with_response(|_| {});
+    if scrim.pressed() || scrim.secondary_clicked() {
+        outside = true;
+    }
 
-    // 8. 弹层卡片：输入行 + 分隔线 + 结果区 + 分隔线 + 脚注。
+    // 6. 弹层卡片：输入行 + 分隔线 + 结果区（官方 list）+ 分隔线 + 脚注。
     ui.overlay(Place::At(left, top))
         .style(
             Style::column()
@@ -264,8 +220,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 .bg(theme.surface)
                 .border(1, theme.border)
                 .rounded(theme.radius_lg)
-                .shadow(16, 4, theme.shadow)
-                .opacity(opacity),
+                .shadow(16, 4, theme.shadow),
         )
         .children(|ui| {
             ui.row()
@@ -284,66 +239,142 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                         .w_fill();
                 });
             ui.column().w_fill().h(1.).bg(theme.border).children(|_| {});
-            let (_, area) = ui
-                .scroll()
-                .w_fill()
-                .max_h(viewport)
-                .children_with_response(|ui| {
-                    if hits.is_empty() {
-                        ui.column()
-                            .w_fill()
-                            .h(EMPTY_HEIGHT)
-                            .items_center()
-                            .justify_center()
-                            .children(|ui| {
-                                ui.text(empty_text.clone())
-                                    .text_size(11.)
-                                    .text_color(theme.muted_foreground);
-                            });
+            if hits.is_empty() {
+                ui.column()
+                    .w_fill()
+                    .h(EMPTY_HEIGHT)
+                    .items_center()
+                    .justify_center()
+                    .children(|ui| {
+                        ui.text(empty_text.clone())
+                            .text_sm()
+                            .text_color(theme.muted_foreground);
+                    });
+            } else {
+                if group {
+                    ui.row()
+                        .w_fill()
+                        .h(GROUP_HEADER_HEIGHT)
+                        .items_center()
+                        .pl(20.)
+                        .children(|ui| {
+                            ui.text(t!("quick-open-recent"))
+                                .text_sm()
+                                .text_color(theme.muted_foreground);
+                        });
+                }
+                let list = ui
+                    .list(hits.len())
+                    .row_height(RESULT_ROW_HEIGHT)
+                    .h(viewport - header_h);
+                list_response = Some(list.show(|ui, index| {
+                    let hit = &hits[index];
+                    let is_selected = index == selected;
+                    let name = hit.entry.name.clone();
+                    let location = hit.entry.location.clone();
+                    let ranges = hit.name_ranges.clone();
+                    let icon = match hit.entry.kind {
+                        QuickOpenKind::Document => IconName::FileText,
+                        QuickOpenKind::Workspace => IconName::Folder,
+                    };
+                    let width = ui.available_width();
+                    let fill = if is_selected {
+                        theme.muted
                     } else {
-                        if group {
-                            let label = t!("quick-open-recent").to_string();
-                            let muted = theme.muted_foreground;
-                            ui.canvas(Sizing::FILL, GROUP_HEADER_HEIGHT)
-                                .paint(move |p| {
-                                    p.text(Font::ui(11.), (20., 7.5), &label, muted);
+                        theme.muted.alpha(0.)
+                    };
+                    let response = ui
+                        .column()
+                        .w_fill()
+                        .h(RESULT_ROW_HEIGHT)
+                        .children(|ui| {
+                            // 无障碍节点：透明满行 canvas 暴露 Button 角色/名称/位置（不接收指针）。
+                            ui.column()
+                                .absolute()
+                                .left(0.)
+                                .top(0.)
+                                .w(width)
+                                .h(RESULT_ROW_HEIGHT)
+                                .children(|ui| {
+                                    ui.canvas(width, RESULT_ROW_HEIGHT)
+                                        .pointer_events_none()
+                                        .aria_role(Role::Button)
+                                        .aria_label(name.clone())
+                                        .aria_description(location.clone())
+                                        .paint(|_| {});
                                 });
-                        }
-                        for (index, hit) in hits.iter().enumerate() {
-                            let is_selected = index == selected;
-                            let name = hit.entry.name.clone();
-                            let location = hit.entry.location.clone();
-                            let ranges = hit.name_ranges.clone();
-                            let icon = match hit.entry.kind {
-                                QuickOpenKind::Document => IconName::FileText,
-                                QuickOpenKind::Workspace => IconName::Folder,
-                            };
-                            let aria_desc = location.clone();
-                            let row = ui
-                                .canvas(Sizing::FILL, RESULT_ROW_HEIGHT)
-                                .aria_role(Role::Button)
-                                .aria_label(name.clone())
-                                .aria_description(aria_desc)
+                            let mut row = ui
+                                .row()
+                                .w_fill()
+                                .h(RESULT_ROW_HEIGHT - 2.)
+                                .my(1.)
+                                .mx(6.)
                                 .rounded(theme.radius_sm)
-                                .paint(move |p| {
-                                    paint_hit_row(
-                                        p,
-                                        icon,
-                                        &name,
-                                        &location,
-                                        &ranges,
-                                        is_selected,
-                                        slot,
-                                        scale,
-                                    );
-                                });
-                            if row.clicked() && open_entry.is_none() {
-                                open_entry = Some(hit.entry.clone());
+                                .bg(fill);
+                            if !is_selected {
+                                row = row.hover(|s| s.bg(theme.muted.alpha(0.5)));
                             }
-                        }
+                            row.children_with_response(|ui| {
+                                ui.row()
+                                    .w_fill()
+                                    .h_fill()
+                                    .items_center()
+                                    .pl(14.)
+                                    .pr(14.)
+                                    .children(|ui| {
+                                        let icon_color = if is_selected {
+                                            theme.foreground
+                                        } else {
+                                            theme.muted_foreground
+                                        };
+                                        icons::icon(ui, icon, ICON_MD, icon_color);
+                                        ui.column().w(4.).children(|_| {});
+                                        ui.column().w_fill().children(|ui| {
+                                            ui.rich_text::<()>(|t| {
+                                                let clamp_boundary = |mut at: usize| {
+                                                    at = at.min(name.len());
+                                                    while at > 0 && !name.is_char_boundary(at) {
+                                                        at -= 1;
+                                                    }
+                                                    at
+                                                };
+                                                let mut cursor = 0usize;
+                                                for range in &ranges {
+                                                    let start = clamp_boundary(range.start);
+                                                    let end = clamp_boundary(range.end);
+                                                    if end <= start || start < cursor {
+                                                        continue;
+                                                    }
+                                                    if start > cursor {
+                                                        t.text(&name[cursor..start]);
+                                                    }
+                                                    t.text(&name[start..end])
+                                                        .text_color(theme.accent);
+                                                    cursor = end;
+                                                }
+                                                if cursor < name.len() {
+                                                    t.text(&name[cursor..]);
+                                                }
+                                            })
+                                            .truncate()
+                                            .w_fill();
+                                            if !location.is_empty() {
+                                                ui.text(&location)
+                                                    .text_sm()
+                                                    .text_color(theme.muted_foreground)
+                                                    .truncate()
+                                                    .w_fill();
+                                            }
+                                        });
+                                    });
+                            })
+                            .1
+                        });
+                    if response.clicked() && open_entry.is_none() {
+                        open_entry = Some(hit.entry.clone());
                     }
-                });
-            scroll_area = Some(area);
+                }));
+            }
             ui.column().w_fill().h(1.).bg(theme.border).children(|_| {});
             ui.row()
                 .w_fill()
@@ -353,18 +384,18 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 .pr(14.)
                 .children(|ui| {
                     ui.text(t!("quick-open-footer"))
-                        .text_size(11.)
+                        .text_sm()
                         .text_color(theme.muted_foreground);
                     ui.spacer();
                     if truncated {
                         ui.text(t!("quick-open-limit"))
-                            .text_size(11.)
+                            .text_sm()
                             .text_color(theme.muted_foreground);
                     }
                 });
         });
 
-    // 9. 收尾：恢复状态、打开结果或关闭。
+    // 7. 收尾：恢复状态、打开结果或关闭。
     app.quick_open_query = query;
     if let Some(entry) = open_entry {
         close(app, ui);
@@ -378,127 +409,19 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     app.quick_open_hits = hits;
     let query_changed = app.quick_open_query != app.quick_open_cache_query;
     if query_changed {
-        // 输入变化后下一帧重算命中并回到顶部（请求重绘保证追上最后输入的字符）。
+        // 输入变化后下一帧重算命中并回到顶部。
         app.quick_open_selected = 0;
         app.quick_open_scroll = 0.;
-        if let Some(area) = scroll_area.as_ref() {
-            ui.set_scroll_offset(area, 0.);
+        if let Some(list) = list_response.as_ref() {
+            ui.set_scroll_offset(list, 0.);
         }
-        ui.request_repaint();
     } else {
         app.quick_open_selected = selected;
-        if let Some(area) = scroll_area.as_ref() {
+        if let Some(list) = list_response.as_ref() {
             if ensure_visible {
-                ui.set_scroll_offset(area, scroll_target);
-                app.quick_open_scroll = scroll_target;
-            } else {
-                app.quick_open_scroll = ui.scroll_offset(area);
+                ui.scroll_to_row(list, selected);
             }
+            app.quick_open_scroll = ui.scroll_offset(list);
         }
-    }
-}
-
-/// 结果行绘制（44 高、两行文字、命中字符 accent 着色不加粗）。
-#[allow(clippy::too_many_arguments)]
-fn paint_hit_row(
-    p: &mut Painter<'_>,
-    icon: IconName,
-    name: &str,
-    location: &str,
-    ranges: &[Range<usize>],
-    selected: bool,
-    slot: f32,
-    scale: f32,
-) {
-    let (w, h) = p.size();
-    let theme = *p.theme();
-    let hovered = p.response().hovered();
-    let (hover_fill, selected_fill) = row_fills(&theme);
-    if selected || hovered {
-        p.rounded(
-            Rect::new(6., 1., (w - 12.).max(0.), h - 2.),
-            theme.radius_sm,
-            if selected { selected_fill } else { hover_fill },
-        );
-    }
-    let icon_color = if selected || hovered {
-        theme.foreground
-    } else {
-        theme.muted_foreground
-    };
-    let slot_x = 20.;
-    let glyph_off = (slot - ICON_MD) / 2.;
-    icons::paint(
-        p,
-        icon,
-        Rect::new(slot_x + glyph_off, (h - ICON_MD) / 2., ICON_MD, ICON_MD),
-        icon_color,
-        scale,
-    );
-    let text_x = 40.;
-    let right_edge = w - 14.;
-    let max_w = (right_edge - text_x).max(0.);
-    let name_font = Font::ui(13.);
-    let path_font = Font::ui(11.);
-    let display_name = truncate_text(p, name_font, name, max_w);
-    let name_y = (h - 35.) / 2.;
-    paint_highlighted(
-        p,
-        name_font,
-        (text_x, name_y),
-        &display_name,
-        ranges,
-        theme.foreground,
-        theme.accent,
-    );
-    if !location.is_empty() {
-        let display_path = truncate_text(p, path_font, location, max_w);
-        p.text(
-            path_font,
-            (text_x, name_y + 19.),
-            &display_path,
-            theme.muted_foreground,
-        );
-    }
-}
-
-/// 分段绘制名称：命中区间（原文字节，可能超出截断后的显示文本）用 accent 色，其余前景色。
-fn paint_highlighted(
-    p: &mut Painter<'_>,
-    font: Font,
-    pos: (f32, f32),
-    text: &str,
-    ranges: &[Range<usize>],
-    base: Color,
-    accent: Color,
-) {
-    let clamp_boundary = |mut at: usize| {
-        at = at.min(text.len());
-        while at > 0 && !text.is_char_boundary(at) {
-            at -= 1;
-        }
-        at
-    };
-    let mut x = pos.0;
-    let mut cursor = 0usize;
-    for range in ranges {
-        let start = clamp_boundary(range.start);
-        let end = clamp_boundary(range.end);
-        if end <= start || start < cursor {
-            continue;
-        }
-        if start > cursor {
-            let seg = &text[cursor..start];
-            p.text(font, (x, pos.1), seg, base);
-            x += p.measure(font, seg);
-        }
-        let seg = &text[start..end];
-        p.text(font, (x, pos.1), seg, accent);
-        x += p.measure(font, seg);
-        cursor = end;
-    }
-    if cursor < text.len() {
-        let seg = &text[cursor..];
-        p.text(font, (x, pos.1), seg, base);
     }
 }

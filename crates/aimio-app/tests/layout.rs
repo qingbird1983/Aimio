@@ -281,17 +281,17 @@ fn file_prompts_close_on_cancel_and_scrim() {
         "choosing a folder in the move prompt must move the file"
     );
 
-    // 删除:点遮罩关闭,目录未被动。
+    // 删除：官方 alert_dialog 外部点击不关闭，取消按钮关闭；目录未被动。
     harness.secondary_click(Role::TreeItem, "sub");
     harness.settle();
     harness.click(Role::MenuItem, "删除");
     harness.settle();
     harness.get(Role::Button, "移入回收站");
-    harness.click_at((10., 400.));
+    harness.click(Role::Button, "取消");
     harness.settle();
     assert!(
         harness.find(Role::Button, "移入回收站").is_none(),
-        "a click on the scrim must close the delete prompt"
+        "cancel must close the delete prompt"
     );
     harness.get(Role::TreeItem, "sub");
 
