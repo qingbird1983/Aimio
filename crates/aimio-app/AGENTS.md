@@ -16,8 +16,11 @@ cpui 接触面**全仓唯一**在本 crate。改本区域前先读根 `AGENTS.md
 3. **后台模式**:后台工作 = `std::thread` + `mpsc` + `ui.waker()`;切换文档清事件通道(代次失效);禁 tokio。
 4. **体量**:单文件 ≤ 600 行(scripts/check-size 硬卡);超限先拆模块再提交。
 5. **视觉纪律**:颜色/字号/间距走 cpui theme 与本仓 document_theme 常量,禁裸值;四态(空/载/错/禁用)齐备才算 L2。
-   **输入框一律走 `ui::input::TextField`（复合输入框 `frame` + `frameless`）**：聚焦只有 1px accent 发丝线，
-   严禁 cpui 原生 3px 蓝色粗焦点环；禁止页面直接调用 `ui.text_input` / `ui.textarea`（`tests/structure_guard.rs` 卡住）。
+   **全局焦点环统一 1px accent 蓝色发丝线**（原生/自定义/自研一样；指针焦点不显环，输入框保留 1px accent 边框），
+   禁止页面手写 `Style::ring`；**组件选型按阶梯**：原生 → 微调评估 → 自定义（原生原子件组合）→ 自研，
+   全部遵守统一属性/动作/状态（[component-standards](../../docs/design/ui/component-standards.md) / ADR-0022）。
+   **输入框一律走 `ui::input::TextField`（复合输入框 `frame` + `frameless`）**；禁止页面直接调用
+   `ui.text_input` / `ui.textarea`（`tests/structure_guard.rs` 双守卫卡住）。
 
 ## 目录分区(2026-12-14,Q-100)
 

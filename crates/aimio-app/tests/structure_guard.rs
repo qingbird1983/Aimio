@@ -662,6 +662,34 @@ fn raw_text_inputs_go_through_design_system() {
     }
 }
 
+/// ADR-0022：焦点环全局统一 1px accent 发丝线（由 theme.focus_ring_width + ring 驱动，
+/// 原生与 `.focusable()` 自绘组件自动生效）；禁止页面手写 `Style::ring` 另搞一套粗细/颜色。
+#[test]
+fn manual_focus_rings_are_forbidden() {
+    let src = crate_root().join("src");
+    let mut files = Vec::new();
+    collect_rs(&src, &mut files);
+    for file in files {
+        let rel = file
+            .strip_prefix(&src)
+            .expect("relative")
+            .display()
+            .to_string()
+            .replace('\\', "/");
+        let text = fs::read_to_string(&file).expect("source");
+        let code: String = text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            !code.contains(".ring("),
+            "app src/{rel} hand-writes `Style::ring(...)`; the focus ring is standardized at \
+             1px accent via theme (ADR-0022), use `.focusable()` / `focus_within` instead"
+        );
+    }
+}
+
 /// Phase-14 结构守卫：工作区/文件/文档域纯逻辑只经 `aimio-workspace` 公开入口调用，
 /// app 不得再定义扫描/过滤/写盘/链接/大纲/文件动作实现，也不得直接依赖回收站 crate。
 #[test]

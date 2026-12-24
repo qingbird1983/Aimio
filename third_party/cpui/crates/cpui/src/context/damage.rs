@@ -493,7 +493,8 @@ impl Context {
         }
         // The focus ring of a link inside text reaches past it.
         if let Content::Rich { .. } = self.elements[i] {
-            out += crate::style::FOCUS_RING + crate::rich::RING_GAP;
+            let ring = self.scoped_ink(i).map_or(3.0, |ink| ink.focus_ring_width);
+            out += ring + crate::rich::RING_GAP;
         }
         let mut reach = t.rect(r.inset(-out, -out));
         if let Some(ink) = self.shadow_ink(i) {

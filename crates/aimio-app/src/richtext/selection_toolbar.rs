@@ -99,6 +99,9 @@ fn icon_button(
     let aria = label.to_owned();
     let response = ui
         .canvas(BTN, BTN)
+        .rounded(6.0)
+        .focusable()
+        .keys(&[cpui::Key::Enter, cpui::Key::Space])
         .aria_role(Role::Button)
         .aria_label(aria)
         .paint(move |p| {
@@ -252,7 +255,7 @@ pub(crate) fn render(
         .children(|ui| {
             for (icon, label, mark, active) in &format_items {
                 let resp = icon_button(ui, *icon, label.as_str(), *active, scale);
-                if resp.clicked() {
+                if crate::ui::components::activated(ui, &resp) {
                     clicked_mark = Some(*mark);
                 }
             }
@@ -263,7 +266,7 @@ pub(crate) fn render(
                 activity.link,
                 scale,
             );
-            if link.clicked() {
+            if crate::ui::components::activated(ui, &link) {
                 clicked_link = true;
             }
             ui.column()
@@ -278,6 +281,9 @@ pub(crate) fn render(
             let cw = convert_w;
             let resp = ui
                 .canvas(cw, BTN)
+                .rounded(6.0)
+                .focusable()
+                .keys(&[cpui::Key::Enter, cpui::Key::Space])
                 .aria_role(Role::Button)
                 .aria_label(aria)
                 .paint(move |p| {
@@ -311,7 +317,7 @@ pub(crate) fn render(
                     );
                 });
             ui.tooltip(&resp, convert_label.as_str());
-            if resp.clicked() {
+            if crate::ui::components::activated(ui, &resp) {
                 clicked_convert = true;
             }
             convert_rect = Some(resp.rect());

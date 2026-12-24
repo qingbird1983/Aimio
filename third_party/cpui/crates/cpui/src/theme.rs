@@ -71,6 +71,8 @@ pub struct Theme {
     pub warning_foreground: Color,
     /// Focus ring.
     pub ring: Color,
+    /// Width of the focus ring in logical pixels (default 3; Aimio-MD sets 1 for a hairline ring).
+    pub focus_ring_width: f32,
     /// Shadow.
     pub shadow: Color,
     /// Dims the window under a dialog.
@@ -237,6 +239,7 @@ impl Theme {
             warning: none,
             warning_foreground: none,
             ring: none,
+            focus_ring_width: 3.0,
             shadow: none,
             scrim: none,
             tooltip: none,

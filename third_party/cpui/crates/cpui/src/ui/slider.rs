@@ -652,7 +652,8 @@ fn thumb(p: &mut Painter<'_>, x: f32, accent: Color, ring: f32, hover: f32) {
     let theme = *p.theme();
     let thumb = Rect::new(x - THUMB / 2.0, (h - THUMB) / 2.0, THUMB, THUMB);
     if ring > 0.0 {
-        let halo = Rect::new(thumb.x - 3.0, thumb.y - 3.0, THUMB + 6.0, THUMB + 6.0);
+        let w = theme.focus_ring_width;
+        let halo = Rect::new(thumb.x - w, thumb.y - w, THUMB + 2.0 * w, THUMB + 2.0 * w);
         p.rounded(halo, halo.w / 2.0, theme.ring.alpha(theme.ring.a * ring));
     }
     p.rounded(thumb, THUMB / 2.0, accent);

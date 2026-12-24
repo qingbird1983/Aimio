@@ -2223,7 +2223,6 @@ impl Look {
 }
 
 /// Width of the focus ring, in logical pixels.
-pub(crate) const FOCUS_RING: f32 = 3.0;
 
 /// Horizontal padding of a row, in logical pixels.
 pub(crate) const ITEM_PADDING: f32 = 8.0;
@@ -2248,7 +2247,7 @@ impl Style {
         if t <= 0.0 {
             return self;
         }
-        self.ring(FOCUS_RING, theme.ring.alpha(theme.ring.a * t))
+        self.ring(theme.focus_ring_width, theme.ring.alpha(theme.ring.a * t))
     }
 
     /// The border and focus ring of a control that takes a value: the border strengthens under
@@ -2266,7 +2265,10 @@ impl Style {
         }
         let style = self.border(1, theme.danger);
         match ring > 0.0 {
-            true => style.ring(FOCUS_RING, theme.danger.alpha(theme.ring.a * ring)),
+            true => style.ring(
+                theme.focus_ring_width,
+                theme.danger.alpha(theme.ring.a * ring),
+            ),
             false => style,
         }
     }

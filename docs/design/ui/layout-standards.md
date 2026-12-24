@@ -50,15 +50,23 @@ cpui 升级后此值可能变，**变了就按 §2 公式重算**并在本表更
 - 左右边距由内容列自己给（`pl` / `pr`），滚动条 overlay 在外侧。
 - 固定上楣 / 页脚时，它们与内容列使用同一左右边距，保证垂直对齐。
 
-## 5. 输入框与焦点环标准（2026-12-24，Q-202）
+## 5. 全局焦点环与输入框标准（2026-12-24 ADR-0022 / Q-202 / Q-203）
 
-- 输入框一律经 `crates/aimio-app/src/ui/input.rs` 的 `TextField`（复合输入框用 `frame` +
+- **全局焦点环统一**：所有可聚焦控件（原生按钮/开关/分段/下拉/滑块/复选/对话框按钮、原生原子件组合的自定义组件、
+  自研 canvas 组件）键盘焦点一律显示 **1px `theme.accent` 蓝色发丝线**，圆角跟随控件；自定义没有焦点环的必须补上
+  （`canvas().focusable()` 或容器 `focus_within`）。实现：`Theme::focus_ring_width = 1.0` + `ring = accent`
+  （cpui 快照最小补丁见 `third_party/cpui/AIMIO-MD-SNAPSHOT.md`，上游候选）。禁止 3px 粗环与页面手写
+  `Style::ring`（守卫 `structure_guard::manual_focus_rings_are_forbidden`）。
+- 指针点击不显示键盘焦点环（cpui `focus_visible` 语义）；输入框聚焦时保留 1px accent 边框（点击或键盘均可见），
+  与发丝线环同色同宽。
+- **输入框**一律经 `crates/aimio-app/src/ui/input.rs` 的 `TextField`（复合输入框用 `frame` +
   `TextField::frameless`）：圆角 `theme.radius`、高 `theme.control_height`、左右内边距 8、底色
-  `surface`、常态 1px `border`、悬停 1px `border_strong`、聚焦 `focus_within` 转 1px `accent` 发丝线。
-- **严禁 cpui 原生 3px 焦点环**（蓝色粗环）：内层输入必须 `unframed()`；禁止页面直接调用
-  `ui.text_input` / `ui.textarea`，守卫测试 `tests/structure_guard.rs::raw_text_inputs_go_through_design_system` 卡住回潮。
+  `surface`、常态 1px `border`、悬停 1px `border_strong`、聚焦 `focus_within` 转 1px `accent`。
+  内层输入必须 `unframed()`；禁止页面直接调用 `ui.text_input` / `ui.textarea`，守卫
+  `tests/structure_guard.rs::raw_text_inputs_go_through_design_system` 卡住回潮。
   cpui 0.4.3 的 `text_input` 没有 `focus_ring(false)` 开关（旧 Q-108 记录已失效），统一组件是唯一正解。
-- 裸态判定：界面出现 3px 粗焦点环 = 直接用了原生控件（裸态），必须迁到统一组件（当前仅输入框已定案；
-  其它控件见 Q-201 标准缺口）。
-- 运行态验证：`tests/input_focus_style.rs` 聚焦输入框后断言外壳外 2px 无蓝色、外壳内 1px 是 accent 发丝线。
+- 裸态判定：界面出现 3px 粗焦点环 = 直接用了原生控件（裸态）；组件选型与统一属性/动作/状态见
+  [component-standards](component-standards.md)。
+- 运行态验证：`tests/input_focus_style.rs` 断言输入框外壳外 2px 无蓝色、外壳内 1px 是 accent 发丝线；
+  原生按钮与自定义导航行键盘焦点均为 1px accent 环（环外 2px 无蓝色）。
 - 光标每 **0.5s** 闪烁；有输入时重置为可见。编辑器正文用 `unframed()`，本就没有边框，光标同样闪烁。

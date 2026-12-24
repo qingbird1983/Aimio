@@ -21,9 +21,10 @@
    layout-standards，亮暗双主题与焦点态），否则视为裸态，不得保留入口。尤其不允许占用正文流、把正文
    顶下去的顶部/底部裸条；编辑辅助面板统一为浮层/弹层（遮罩/外点/Esc 关闭、回焦、键盘可操作、
    一步撤销、无障碍、Harness 截图/几何测试）。**排查口径**：逐个功能入口走一遍，确认真实上屏组件来自
-   项目设计系统而非原生默认；未闭环的隐藏面板不露出入口。**输入框专项标准**：一律用
-   `ui::input::TextField`（1px accent 发丝线焦点，无 3px 粗焦点环），见
-   [layout-standards §5](layout-standards.md)；出现粗焦点环即判定裸态。
+   项目设计系统而非原生默认；未闭环的隐藏面板不露出入口。**焦点环与组件归一标准（ADR-0022）**：全局所有可聚焦
+   控件（原生/自定义/自研）统一 1px accent 蓝色发丝焦点环；组件选型按「原生→微调评估→自定义（原生原子件组合）
+   →自研」阶梯并登记归属表；同属性/动作/状态归一化见 [component-standards](component-standards.md)。
+   输入框一律 `ui::input::TextField`（见 [layout-standards §5](layout-standards.md)）；出现 3px 粗焦点环即裸态。
 6. **证据口径**：核心测试、编辑页 Harness、实机验收分开记录；构建绿 ≠ 闭环，UI 需所有者目测。
 
 ## 1. 基础输入与光标（A）
@@ -114,12 +115,17 @@
 | G01 | 几何一致 | 文本/空格/选区/caret/hit/滚动同一排版真源 | 🟠 | Q-200 修尾随空格；继续按块族核 | `tests/editing_trailing_space` |
 | G02 | 性能 | 200KB 输入/滚动 p95 预算；1MB 打开/滚动 | 🟠 | Q-200 后补跑 `selfcheck --perf` | 待跑 |
 | G03 | 键盘与无障碍 | 所有面板焦点顺序/aria/关闭回焦/Tab 不丢 | 🟠 | 随 F03 一起逐面板兜底 | — |
-| G04 | 亮暗与视觉 | 亮/暗截图与视觉基准，无裸态控件；输入框聚焦只留 1px accent 发丝线、无原生 3px 粗环 | 🟡 Q-202 输入框已统一 | 其余控件裸态排查顺延 Q-201 统一走查 | `tests/input_focus_style.rs`、`structure_guard::raw_text_inputs_go_through_design_system` |
+| G04 | 亮暗与视觉 | 亮/暗截图与视觉基准，无裸态控件；全局焦点环统一 1px accent 发丝线（原生/自定义/自研）；输入框、原生按钮、自定义行已像素验收 | 🟡 Q-203 焦点环已统一（待验收） | 其余控件按组件阶梯与归一标准收口（Q-201/G-02~G-07） | `tests/input_focus_style.rs`、`tokens::focus_ring_is_accent_hairline`、`structure_guard` 双守卫 |
 
 ## 8. 轮次去向（滚动更新）
 
 - **Q-199 / Q-200（2026-12-24，已提交待验收）**：A01/A03/A06、B01/B03/B04、E01/E02、F03 中行内图片/链接功能面；
   提交 `5eb5e91`、`0e26d4e`；待所有者实机验收 + 安装版重建。
+- **Q-203（2026-12-24，待所有者实机验收）**：全局焦点环统一 1px accent 蓝色发丝线（原生 + 自定义 + 自研；
+  指针焦点不显环，输入框保留 1px accent 边框）；组件选型阶梯与统一属性/动作/状态标准见
+  [ADR-0022](../adr/ADR-0022-ui-component-ladder-and-focus-ring.md) /
+  [component-standards §1~§6](component-standards.md)；cpui 快照最小补丁（`Theme::focus_ring_width`，默认 3 / 应用 1，
+  登记快照文档与上游候选）。
 - **Q-202（2026-12-24，待所有者实机验收）**：输入框统一设计组件 `ui::input::TextField`（发丝线焦点、
   无原生 3px 焦点环），全仓 `ui.text_input` 调用清零 + 结构守卫 + 像素测试；标准见
   [layout-standards §5](layout-standards.md)。**下一轮 Q-201（待立项）**：F03/F05/F01/F02 隐藏面板统一弹层化——统一浮层宿主（遮罩/定位/翻转/外点/Esc/回焦/

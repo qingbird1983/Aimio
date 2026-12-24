@@ -25,6 +25,7 @@ pub(crate) struct Ink {
     accent_hover: Color,
     accent_foreground: Color,
     pub(crate) ring: Color,
+    pub(crate) focus_ring_width: f32,
     pub(crate) selection: Color,
     radius_sm: f32,
 }
@@ -40,6 +41,7 @@ impl Ink {
             accent_hover: theme.accent_hover,
             accent_foreground: theme.accent_foreground,
             ring: theme.ring,
+            focus_ring_width: theme.focus_ring_width,
             selection: theme.selection,
             radius_sm: theme.radius_sm,
         }
@@ -63,6 +65,7 @@ impl Hash for Ink {
             [c.r, c.g, c.b, c.a].map(f32::to_bits).hash(h);
         }
         self.radius_sm.to_bits().hash(h);
+        self.focus_ring_width.to_bits().hash(h);
     }
 }
 

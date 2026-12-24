@@ -655,7 +655,7 @@ pub(crate) fn paint(
             // A link has no padding of its own: leave a little room beside its text.
             let gap = if run.look.pad > 0.0 { 0.0 } else { RING_GAP };
             let rect = box_of(piece).inset(-gap, 0.0);
-            let w = crate::style::FOCUS_RING;
+            let w = p.theme.focus_ring_width;
             let ring = p.theme.ring.alpha(p.theme.ring.a * run.ring);
             let radius = run.look.radius.min(rect.h / 2.0) + w / 2.0;
             let path = Stroke::rounded_rect(rect.inset(-w / 2.0, -w / 2.0), radius);

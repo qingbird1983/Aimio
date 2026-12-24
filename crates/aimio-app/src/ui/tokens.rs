@@ -74,6 +74,7 @@ pub(crate) fn app_theme(dark: bool, reduce_motion: bool) -> Theme {
     // reduce_motion 走 theme.motion = 0：cpui 内建动画与本仓时长类预设都直接到终态
     // （弹簧 / 转场另由配置显式判断）。
     let motion = if reduce_motion { 0.0 } else { base.motion };
+    let accent = base.accent;
     Theme {
         secondary: Color::hex(if dark { 0x2a2a2e } else { 0xf4f4f5 }),
         // 原版:控件 8、卡片 12、小控件与行内码 4(飞书行内码圆角 4)。
@@ -81,6 +82,9 @@ pub(crate) fn app_theme(dark: bool, reduce_motion: bool) -> Theme {
         radius: 8.,
         radius_lg: 12.,
         row_height: 30.,
+        // 全局焦点环：所有原生/自绘 focusable 统一为 1px accent 蓝色发丝线（ADR-0022）。
+        ring: accent,
+        focus_ring_width: 1.0,
         motion,
         ..base
     }
@@ -117,6 +121,15 @@ mod tests {
             appearance(aimio_config::Theme::Dark),
             cpui::Appearance::Dark
         );
+    }
+
+    #[test]
+    fn focus_ring_is_accent_hairline() {
+        for dark in [false, true] {
+            let theme = app_theme(dark, false);
+            assert_eq!(theme.focus_ring_width, 1.0);
+            assert_eq!(theme.ring, theme.accent);
+        }
     }
 
     #[test]

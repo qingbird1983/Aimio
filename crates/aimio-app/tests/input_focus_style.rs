@@ -4,6 +4,7 @@
 mod common;
 
 use common::Fixture;
+use cpui::Key;
 use cpui::accesskit::Role;
 
 fn is_blue(rgb: (u8, u8, u8)) -> bool {
@@ -60,4 +61,74 @@ fn focused_text_field_has_hairline_not_native_focus_ring() {
 
     drop(harness);
     let _ = std::fs::remove_dir_all(&fixture.root);
+}
+
+fn tab_to(
+    harness: &mut cpui_test::Harness<aimio_app::Offscreen>,
+    mut pick: impl FnMut(&cpui_test::Element) -> bool,
+) -> cpui_test::Element {
+    for _ in 0..80 {
+        harness.key(Key::Tab);
+        harness.settle();
+        if let Some(element) = harness.focused()
+            && pick(&element)
+        {
+            return element;
+        }
+    }
+    panic!("could not reach the target control with Tab");
+}
+
+fn assert_hairline_ring(
+    harness: &cpui_test::Harness<aimio_app::Offscreen>,
+    width: f32,
+    rect: cpui::Rect,
+) {
+    let cy = rect.y + rect.h / 2.0;
+    for dx in -5..=-2 {
+        let rgb = common::rgb_at(harness, width, rect.x + dx as f32, cy);
+        assert!(
+            !is_blue(rgb),
+            "ring must be a 1px hairline, found blue {dx}px outside the left edge: rgb={rgb:?}"
+        );
+    }
+    let ring = common::rgb_at(harness, width, rect.x - 1.0, cy);
+    assert!(
+        is_blue(ring),
+        "keyboard focus shows the accent hairline outside the left edge: rgb={ring:?}"
+    );
+}
+
+#[test]
+fn native_button_keyboard_focus_uses_blue_hairline() {
+    let fixture = Fixture::new("focus-ring-native");
+    let width = 1200.0;
+    let mut harness = common::open(
+        "settings/shortcuts",
+        None,
+        Some(fixture.root.clone()),
+        false,
+        (width as u32, 800),
+    );
+    let button = tab_to(&mut harness, |el| {
+        el.node.role() == Role::Button && el.name() == Some("Ctrl+N")
+    });
+    assert_hairline_ring(&harness, width, button.rect());
+}
+
+#[test]
+fn custom_nav_keyboard_focus_uses_blue_hairline() {
+    let fixture = Fixture::new("focus-ring-custom");
+    let width = 1200.0;
+    let mut harness = common::open(
+        "settings",
+        None,
+        Some(fixture.root.clone()),
+        false,
+        (width as u32, 800),
+    );
+    let row = tab_to(&mut harness, |el| {
+        el.node.role() == Role::Link && el.name() == Some("通用")
+    });
+    assert_hairline_ring(&harness, width, row.rect());
 }
