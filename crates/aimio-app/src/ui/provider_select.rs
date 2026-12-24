@@ -6,7 +6,7 @@
 
 use cpui::Ui;
 
-use crate::ui::components::{SELECT_WIDTH, select_check, select_trigger};
+use crate::ui::components::{select_check, select_trigger};
 use crate::ui::provider_logo;
 
 /// 一个选项:配置值 + 显示名 + logo 识别信息(名称 / 基址 / 模型提示)。
@@ -18,12 +18,13 @@ pub(crate) struct Choice {
     pub logo_hint: Option<String>,
 }
 
-/// 下拉:返回新选中的值(没选时为 `None`)。宽度统一 [`SELECT_WIDTH`]。
+/// 下拉:返回新选中的值(没选时为 `None`)。宽度由调用方按同页选项统一计算。
 /// 面板由应用层 `ui/menu_system.rs` 自绘（同宽、左侧对齐）。
 pub(crate) fn select(
     ui: &mut Ui<'_>,
     menus: &mut crate::ui::menu_system::MenuSystem,
     key: &'static str,
+    width: f32,
     current: Option<&str>,
     options: &[Choice],
     placeholder: &str,
@@ -34,7 +35,7 @@ pub(crate) fn select(
     let label = selected
         .map(|option| option.label.clone())
         .unwrap_or_else(|| placeholder.to_owned());
-    let trigger = select_trigger(ui, menus, key, label.clone(), |ui| {
+    let trigger = select_trigger(ui, menus, key, width, label.clone(), |ui| {
         if let Some(option) = selected {
             provider_logo::show(
                 ui,
@@ -48,7 +49,7 @@ pub(crate) fn select(
     });
     // 面板与触发框同宽、左缘对齐(需求:下拉面板向左加宽到和上面框一样长)。
     crate::ui::menu_system::dropdown(ui, menus, &trigger, cpui::Align::Start, |m| {
-        m.width(SELECT_WIDTH);
+        m.width(width);
         m.custom(move |ui| {
             for option in options {
                 let (response, _) = ui

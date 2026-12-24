@@ -50,8 +50,45 @@ pub(crate) fn hover_commit(ui: &mut Ui<'_>, key: impl Hash, hovered: bool) {
     }
 }
 
-/// 设置页下拉框统一宽度（含原生 `ui.select` 与自研图标/品牌下拉，槽位见 layout-standards §6）。
-pub(crate) const SELECT_WIDTH: f32 = 160.;
+/// 设置页下拉统一最小宽度；实际宽度由 [`uniform_select_width`] 按同页选项内容取最大值。
+pub(crate) const SELECT_MIN_WIDTH: f32 = 160.;
+
+const SELECT_GAP: f32 = 8.;
+const SELECT_CHEVRON_W: f32 = 10.;
+
+/// 与 cpui 原生 `Size::Medium::padding` 同公式的水平内边距。
+fn select_padding(theme: &cpui::Theme) -> f32 {
+    theme.spacing * 1.75 * 12. / 14.
+}
+
+/// 同页同组下拉统一宽度：`options` 为（显示文本，是否带 16px 前置图标/logo）。
+/// 原生 `ui.select`（无前置图标）与自研下拉（带图标/logo）各按自身最小框架测所需宽度
+/// （文本 + 内边距/间距 + 三角；自定义再加图标与对勾），取最大且不低于
+/// [`SELECT_MIN_WIDTH`]。同页原生与自定义都传同一个结果给 `.w(width)` / 自研下拉，
+/// 保证同宽同高同右缘、长选项不截断对勾不挤边。
+pub(crate) fn uniform_select_width<'a>(
+    ui: &Ui<'_>,
+    options: impl IntoIterator<Item = (&'a str, bool)>,
+) -> f32 {
+    let theme = ui.theme();
+    let font = cpui::Font::ui(theme.font_size);
+    let padding = select_padding(&theme);
+    let icon = crate::ui::tokens::ICON_MD;
+    options
+        .into_iter()
+        .map(|(label, leading)| {
+            // 与 cpui `Ui::measure` 同口径：单段文本宽度先向上取整，再叠加框架尺寸。
+            let text = ui.font_system().measure(font, label).ceil();
+            let overhead = if leading {
+                2.0 * padding + icon + 3.0 * SELECT_GAP + SELECT_CHEVRON_W
+            } else {
+                2.0 * padding + 2.0 * SELECT_GAP + SELECT_CHEVRON_W
+            };
+            text + overhead + 2.0
+        })
+        .fold(SELECT_MIN_WIDTH, f32::max)
+        .ceil()
+}
 
 /// cpui 原生 `ui.select` 同款下拉三角：10×6 外框、1.5 笔画、`muted_foreground`。
 pub(crate) fn select_chevron(ui: &mut Ui<'_>) {
@@ -74,28 +111,29 @@ pub(crate) fn select_check(ui: &mut Ui<'_>) {
 }
 
 /// 自研下拉触发器公共外壳（图标下拉 / 品牌下拉共用），对齐原生 `ui.select`：
-/// 宽 [`SELECT_WIDTH`]、高 `control_height`、水平内边距与间距同原生 Medium、`surface` 底、
-/// 1px 边框（悬停 `border_strong`；展开时变 `accent`、去掉焦点环）、圆角 `theme.radius`；
-/// 内部透明画布聚焦时由 cpui 自动画 1px accent 发丝焦点环。
+/// 宽 `width`（由 [`uniform_select_width`] 按页给出）、高 `control_height`、水平内边距与间距
+/// 同原生 Medium、`surface` 底、1px 边框（悬停 `border_strong`；展开时变 `accent`、去掉焦点环）、
+/// 圆角 `theme.radius`；内部透明画布聚焦时由 cpui 自动画 1px accent 发丝焦点环。
 pub(crate) fn select_trigger(
     ui: &mut Ui<'_>,
     menus: &crate::ui::menu_system::MenuSystem,
     key: &'static str,
+    width: f32,
     aria_label: String,
     content: impl FnOnce(&mut Ui<'_>),
 ) -> cpui::Response {
     let last_id: Option<cpui::Id> = ui.local(("select-trigger", key), || None);
     let open = last_id.is_some_and(|id| menus.is_open(id));
     let theme = ui.theme();
-    let (height, padding) = (theme.control_height, theme.spacing * 1.75 * 12. / 14.);
+    let (height, padding) = (theme.control_height, select_padding(&theme));
     let (surface, radius, strong) = (theme.surface, theme.radius, theme.border_strong);
     let edge = if open { theme.accent } else { theme.border };
     let trigger = ui
         .row()
-        .w(SELECT_WIDTH)
+        .w(width)
         .h(height)
         .px(padding)
-        .gap(8.)
+        .gap(SELECT_GAP)
         .items_center()
         .rounded(radius)
         .bg(surface)
@@ -137,6 +175,7 @@ pub(crate) fn icon_select<T: Copy + PartialEq>(
     ui: &mut Ui<'_>,
     menus: &mut crate::ui::menu_system::MenuSystem,
     key: &'static str,
+    width: f32,
     current: T,
     options: &[(T, &str, cpui::IconName)],
 ) -> Option<T> {
@@ -146,7 +185,7 @@ pub(crate) fn icon_select<T: Copy + PartialEq>(
     let trigger_label = selected
         .map(|(_, label, _)| (*label).to_owned())
         .unwrap_or_default();
-    let trigger = select_trigger(ui, menus, key, trigger_label, |ui| {
+    let trigger = select_trigger(ui, menus, key, width, trigger_label, |ui| {
         let muted = ui.theme().muted_foreground;
         if let Some((_, label, icon)) = selected {
             icons::icon(ui, *icon, crate::ui::tokens::ICON_MD, muted);
@@ -154,7 +193,7 @@ pub(crate) fn icon_select<T: Copy + PartialEq>(
         }
     });
     crate::ui::menu_system::dropdown(ui, menus, &trigger, cpui::Align::Start, |m| {
-        m.width(SELECT_WIDTH);
+        m.width(width);
         m.custom(move |ui| {
             for (value, label, icon) in options {
                 let is_current = *value == current;
@@ -353,6 +392,51 @@ mod tests {
                 select_check(ui);
             });
         }
+    }
+
+    struct Widths {
+        short_custom: f32,
+        long_native: f32,
+        long_custom: f32,
+    }
+
+    impl Default for Widths {
+        fn default() -> Self {
+            Self {
+                short_custom: 0.,
+                long_native: 0.,
+                long_custom: 0.,
+            }
+        }
+    }
+
+    impl cpui::App for Widths {
+        fn ui(&mut self, ui: &mut Ui<'_>) {
+            self.short_custom = uniform_select_width(ui, [("DeepSeek", true)]);
+            self.long_native = uniform_select_width(ui, [("DeepSeek V4.1 Flash", false)]);
+            self.long_custom = uniform_select_width(ui, [("DeepSeek V4.1 Flash", true)]);
+        }
+    }
+
+    /// 同页统一宽度：短选项下限 160；长模型名会把原生模型下拉与自研模型商下拉一起撑宽，
+    /// 带图标/logo 的自研框架另加图标与对勾空间。
+    #[test]
+    fn uniform_select_width_grows_for_long_labels_and_keeps_the_floor() {
+        let mut harness =
+            cpui_test::Harness::with(cpui_test::Setup::new().size(420, 120), Widths::default());
+        harness.settle();
+        assert_eq!(harness.app.short_custom, SELECT_MIN_WIDTH);
+        assert!(
+            harness.app.long_native > SELECT_MIN_WIDTH,
+            "a long model name widens the native select beyond the 160 floor: {}",
+            harness.app.long_native
+        );
+        assert!(
+            harness.app.long_custom > harness.app.long_native,
+            "self-built select keeps the leading icon and check space: {} vs {}",
+            harness.app.long_custom,
+            harness.app.long_native
+        );
     }
 
     /// 下拉三角 = 原生同款 muted 灰；当前项对勾 = 原生同款 accent 蓝（不再是黑色图标）。

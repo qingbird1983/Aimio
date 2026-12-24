@@ -2160,6 +2160,39 @@ fn settings_translation_free_source_dropdown_matches_select_width() {
     );
 }
 
+/// 翻译页「大模型」分支：自研模型商下拉与原生模型下拉同页统一宽度（同宽、同右缘）。
+#[test]
+fn settings_translation_provider_and_model_selects_share_uniform_width() {
+    let root = workspace("settings-translation-width");
+    let mut harness = Harness::with(
+        Setup::new().size(1300, 820),
+        aimio_app::offscreen(
+            "settings/translation-model",
+            None,
+            Some(root.clone()),
+            false,
+        ),
+    );
+    harness.settle();
+    let provider = harness.get(Role::Button, "本地 Ollama").rect();
+    let model = harness.only(Role::ComboBox).rect();
+    assert_eq!(
+        provider.w, model.w,
+        "provider (self-built) and model (native) dropdowns share one width"
+    );
+    assert_eq!(
+        provider.x + provider.w,
+        model.x + model.w,
+        "provider and model dropdowns share the same right edge"
+    );
+    assert!(
+        provider.w >= 160.,
+        "the page keeps the select minimum width: {}",
+        provider.w
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
 #[test]
 fn library_row_plus_opens_add_folder_dialog_without_toggling_the_row() {
     let root = workspace("library-plus");

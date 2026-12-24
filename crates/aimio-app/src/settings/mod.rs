@@ -246,6 +246,26 @@ fn language_label(choice: LocaleChoice) -> &'static str {
 
 /// 通用:界面语言 / 启动时打开 / 打开文档时收起侧栏(+ 网络代理分组)。
 fn render_general(app: &mut App, ui: &mut Ui<'_>) {
+    // 同页两个下拉（原生界面语言 + 自研启动时打开）同宽：按两组选项内容取统一宽度。
+    let languages: Vec<(LocaleChoice, &'static str)> = LocaleChoice::ALL
+        .into_iter()
+        .map(|choice| (choice, language_label(choice)))
+        .collect();
+    let startup_options = [
+        (Startup::Home, t!("settings-startup-home"), IconName::Home),
+        (
+            Startup::Library,
+            t!("settings-startup-library"),
+            IconName::ShoppingBag,
+        ),
+    ];
+    let dropdown_width = crate::ui::components::uniform_select_width(
+        ui,
+        languages
+            .iter()
+            .map(|(_, label)| (*label, false))
+            .chain(startup_options.iter().map(|(_, label, _)| (*label, true))),
+    );
     group_label(ui, t!("settings-group-interface"));
     card(ui, |ui| {
         setting_row(
@@ -254,13 +274,7 @@ fn render_general(app: &mut App, ui: &mut Ui<'_>) {
             t!("settings-language-desc"),
             |ui| {
                 let mut choice = app.config.language;
-                // 列表来自已支持语言（Auto 在前），显示名用各语言自己的写法。
-                let languages: Vec<(LocaleChoice, &str)> = LocaleChoice::ALL
-                    .into_iter()
-                    .map(|choice| (choice, language_label(choice)))
-                    .collect();
-                ui.select(&mut choice, &languages)
-                    .w(crate::ui::components::SELECT_WIDTH);
+                ui.select(&mut choice, &languages).w(dropdown_width);
                 if choice != app.config.language {
                     app.config.language = choice;
                     let locale = crate::i18n::apply(choice);
@@ -279,20 +293,13 @@ fn render_general(app: &mut App, ui: &mut Ui<'_>) {
             t!("settings-startup-desc"),
             |ui| {
                 // 选项与侧栏顶级分组一一对应；新增分组时在这里补一项（图标同侧栏分组头）。
-                let options = [
-                    (Startup::Home, t!("settings-startup-home"), IconName::Home),
-                    (
-                        Startup::Library,
-                        t!("settings-startup-library"),
-                        IconName::ShoppingBag,
-                    ),
-                ];
                 let startup = crate::ui::components::icon_select(
                     ui,
                     &mut app.menu,
                     "settings-startup",
+                    dropdown_width,
                     app.config.startup,
-                    &options,
+                    &startup_options,
                 );
                 if let Some(startup) = startup {
                     app.config.startup = startup;

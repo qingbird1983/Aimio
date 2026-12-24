@@ -20,6 +20,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         provider.is_enabled() && provider.models.iter().any(|model| model.is_enabled())
     });
     let testing = app.probe_rx.is_some();
+    // 同页下拉（免费源/模型商/模型，自研与原生）统一宽度：按全部可选内容取最大需求，
+    // 长模型名不截断、行尾对勾不挤边；切换引擎/模型商不跳宽。
+    let width = select_width(app, ui);
 
     group_label(ui, t!("settings-group-translation-engine"));
     card(ui, |ui| {
@@ -27,14 +30,14 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         row_divider(ui);
         match engine {
             TranslationEngine::Free => {
-                free_source_row(app, ui);
+                free_source_row(app, ui, width);
                 row_divider(ui);
                 test_row(app, ui, testing, "settings-test-free-desc");
             }
             TranslationEngine::Model if has_models => {
-                provider_row(app, ui);
+                provider_row(app, ui, width);
                 row_divider(ui);
-                model_row(app, ui);
+                model_row(app, ui, width);
                 row_divider(ui);
                 test_row(app, ui, testing, "settings-test-model-desc");
                 row_divider(ui);
@@ -122,6 +125,34 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     });
 }
 
+/// 本页下拉统一宽度：测量免费源、启用模型商及其全部启用模型的显示名，
+/// 原生模型下拉（无图标）与自研免费源/模型商下拉（带 logo）取共同最大值。
+fn select_width(app: &App, ui: &Ui<'_>) -> f32 {
+    let mut texts: Vec<(String, bool)> = aimio_translate::FreeSource::ALL
+        .iter()
+        .map(|source| (source.display_name().to_owned(), true))
+        .collect();
+    for provider in app.config.providers.iter().filter(|provider| {
+        provider.is_enabled() && provider.models.iter().any(|model| model.is_enabled())
+    }) {
+        texts.push((provider.name.clone(), true));
+        for model in provider.models.iter().filter(|model| model.is_enabled()) {
+            let name = if model.name.is_empty() {
+                model.id.clone()
+            } else {
+                model.name.clone()
+            };
+            texts.push((name, false));
+        }
+    }
+    crate::ui::components::uniform_select_width(
+        ui,
+        texts
+            .iter()
+            .map(|(label, leading)| (label.as_str(), *leading)),
+    )
+}
+
 /// 第一行:免费源 / 大模型分段。
 fn engine_row(app: &mut App, ui: &mut Ui<'_>, engine: TranslationEngine) {
     let (free_label, model_label) = (t!("settings-engine-free"), t!("settings-engine-model"));
@@ -143,7 +174,7 @@ fn engine_row(app: &mut App, ui: &mut Ui<'_>, engine: TranslationEngine) {
 }
 
 /// 免费源分支:服务商下拉(内建两种,无需 key),选项与触发都带官方彩色 logo。
-fn free_source_row(app: &mut App, ui: &mut Ui<'_>) {
+fn free_source_row(app: &mut App, ui: &mut Ui<'_>, width: f32) {
     let current = app
         .config
         .features
@@ -171,6 +202,7 @@ fn free_source_row(app: &mut App, ui: &mut Ui<'_>) {
             ui,
             &mut app.menu,
             "settings-free-source",
+            width,
             Some(current.as_str()),
             &options,
             "",
@@ -182,7 +214,7 @@ fn free_source_row(app: &mut App, ui: &mut Ui<'_>) {
 }
 
 /// 大模型分支:模型商下拉(只列启用且含启用模型的)。
-fn provider_row(app: &mut App, ui: &mut Ui<'_>) {
+fn provider_row(app: &mut App, ui: &mut Ui<'_>, width: f32) {
     let current = app
         .config
         .translation_selection()
@@ -215,6 +247,7 @@ fn provider_row(app: &mut App, ui: &mut Ui<'_>) {
             ui,
             &mut app.menu,
             "settings-provider",
+            width,
             selection,
             &options,
             "",
@@ -234,7 +267,7 @@ fn provider_row(app: &mut App, ui: &mut Ui<'_>) {
 }
 
 /// 大模型分支:模型下拉(当前模型商里启用的模型)。
-fn model_row(app: &mut App, ui: &mut Ui<'_>) {
+fn model_row(app: &mut App, ui: &mut Ui<'_>, width: f32) {
     let selection = app
         .config
         .translation_selection()
@@ -267,8 +300,7 @@ fn model_row(app: &mut App, ui: &mut Ui<'_>) {
     let desc = t!("settings-model-desc");
     setting_row(ui, label, desc, |ui| {
         let mut value = current.clone();
-        ui.select(&mut value, &options)
-            .w(crate::ui::components::SELECT_WIDTH);
+        ui.select(&mut value, &options).w(width);
         if value != current
             && let Some(provider) = provider.clone()
         {

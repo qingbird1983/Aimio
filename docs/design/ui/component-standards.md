@@ -51,7 +51,7 @@
 | 滚动安全边距 | 按 [layout-standards](layout-standards.md) §2：最小 18 / 推荐 22–24；面板内滚动条距边框 6 |
 | 截断 | 可截断文本保留完整信息通道：承载决策/校验/路径的截断必须 tooltip 或可展开（待补 helper 与守卫） |
 | 图标 | 尺寸/颜色/按钮盒按 [icon-system](icon-system.md)；不照抄第三方图标尺寸 |
-| 下拉框 | 原生 `ui.select` 与自研图标/品牌下拉（`settings` 全部下拉）统一：宽 `SELECT_WIDTH` 160、高 `control_height`、内边距/间距同原生 Medium（12/8）、`surface` 底圆角 `theme.radius`；键盘焦点 1px accent 发丝环、展开态 1px accent 边框、悬停 `border_strong`；三角 10×6 / 1.5 笔画 `muted_foreground`、当前项对勾 10×8 / 1.5 笔画 `accent`（实现 `ui::components::{select_trigger, select_chevron, select_check}`） |
+| 下拉框 | 原生 `ui.select` 与自研图标/品牌下拉（`settings` 全部下拉）统一：**同页同组下拉统一宽**（`uniform_select_width` 按该页全部选项文本测量：原生按 cpui `ui.select` 框架、自研带图标另加图标/对勾空间，取最大需求且不低于 `SELECT_MIN_WIDTH` 160；不跨页硬套固定值，长模型名时原生模型下拉与自研模型商/免费源下拉一起加长）；高 `control_height`、内边距/间距同原生 Medium（12/8）、`surface` 底圆角 `theme.radius`；键盘焦点 1px accent 发丝环、展开态 1px accent 边框、悬停 `border_strong`；三角 10×6 / 1.5 笔画 `muted_foreground`、当前项对勾 10×8 / 1.5 笔画 `accent`（实现 `ui::components::{select_trigger, select_chevron, select_check, uniform_select_width}`） |
 
 ## 3. 统一动作标准（同动作同表现）
 

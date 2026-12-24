@@ -8,8 +8,8 @@
 - **所有者 2026-12-24 已验收通过 Q-199 / Q-200 / Q-202 / Q-203 / Q-204**；安装版尚未重建（本轮细节修订待复验后一起重建；其它视觉微调/组件选用问题所有者明确以后再单独调）。
 - **本轮细节修订（提交待补，待复验）**：
   - 资料库顶栏进入目录后的面包屑字号 12→13，与根视图标题「资料库」一致（`gallery/breadcrumb.rs`）。
-  - 设置页下拉统一宽 160 `SELECT_WIDTH`（界面语言/模型原生 `ui.select`、启动时打开/免费源/模型商自研下拉）；自研公共外壳 `ui::components::select_trigger` 对齐原生：`surface` 底、Medium 内边距 12/gap 8、悬停 `border_strong`、键盘焦点 1px accent 发丝环、展开态 1px accent 边框（`menu_system::dropdown` 打开补重绘）；三角 `select_chevron`（10×6/1.5 笔画 muted_foreground）与对勾 `select_check`（10×8/1.5 笔画 accent）按原生几何；自研菜单行 `menu_row` 勾选改 accent；选项行 px 8 / radius_sm。
-  - 新增测试：`ui::components::tests::select_marks_use_muted_chevron_and_accent_check`、`input_focus_style::self_built_dropdown_focus_and_open_border_match_native_select`、`gallery::roots_tests::gallery_breadcrumb_keeps_the_library_title_font_size`、`layout` 旧测试加同宽/同高/右缘断言 + `settings_translation_free_source_dropdown_matches_select_width`。
+  - 设置页下拉改为同页统一宽 `uniform_select_width`（最小 160；按本页全部选项文本取最大需求，原生与自研同宽；通用页语言+启动时打开；翻译页免费源/模型商/模型按最长模型名一起加长，不截断/不挤对勾、切分支不跳宽）；自研公共外壳 `select_trigger` 对齐原生：`surface` 底、Medium 内边距 12/gap 8、悬停 `border_strong`、键盘焦点 1px accent 发丝环、展开态 1px accent 边框（`menu_system::dropdown` 打开补重绘）；三角 `select_chevron`（10×6/1.5 笔画 muted_foreground）与对勾 `select_check`（10×8/1.5 笔画 accent）按原生几何；自研菜单行 `menu_row` 勾选改 accent；选项行 px 8 / radius_sm。
+  - 新增测试：`ui::components::tests::{uniform_select_width_grows_for_long_labels_and_keeps_the_floor, select_marks_use_muted_chevron_and_accent_check}`、`input_focus_style::self_built_dropdown_focus_and_open_border_match_native_select`、`gallery::roots_tests::gallery_breadcrumb_keeps_the_library_title_font_size`、`layout` 旧测试加同宽/同高/右缘断言 + `settings_translation_free_source_dropdown_matches_select_width` + `settings_translation_provider_and_model_selects_share_uniform_width`。
 - **Q-199 / Q-200 基础编辑与编辑会话闭环：已提交（`5eb5e91`、`0e26d4e`、`1ccd597`），待实机验收**：
   - 编辑态保留行尾空白（光标逐格前进，阅读态仍 trim）；定界符转换后退出新格式、闭字符跳过、转换后 Backspace 还原字面、空配对退格整对删、Tab 跳出配对（代码块除外）。
   - 编辑→阅读立即同源刷新；新建文档为内存草稿（直接编辑态聚焦、不写盘/不进最近），首次保存才写盘并登记。
