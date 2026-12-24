@@ -93,6 +93,11 @@
 
 ### Fixed
 
+- **输入框统一设计标准与原生粗焦点环清零（Q-202，2026-12-24，待所有者实机验收）**：
+  - 新增 `crates/aimio-app/src/ui/input.rs`：`TextField` 统一输入框（圆角 + 1px 边框，悬停 `border_strong`，聚焦 `focus_within` 转 1px `accent` 蓝色发丝线；内层 `unframed()`，彻底不带 cpui 原生 3px 焦点环）；复合输入框（API key + 测试按钮、手动添加模型 + 加号）改用同一 `frame` 外壳。
+  - 全仓 `ui.text_input` 调用清零并迁到 `TextField`：设置页（编辑模型商：API key / 名称 / 接口地址 / 环境变量名、模型搜索、手动添加、供应商筛选、代理地址、快捷键搜索）、重命名对话框、快捷打开、富编辑页链接/行内图片/行内公式/callout/代码语言顶部条与富编辑/源码查找替换条。原生粗焦点环不再出现在任何文本输入框（含「编辑模型商」名称框与链接地址框）。
+  - 从源头堵死：`tests/structure_guard.rs::raw_text_inputs_go_through_design_system` 禁止页面直接调用 `ui.text_input` / `ui.textarea`；`tests/input_focus_style.rs` 聚焦设置页输入框后像素断言外壳外 2px 无蓝色、外壳内 1px 为 accent 发丝线。标准写入 `docs/design/ui/layout-standards.md` §5 与 `crates/aimio-app/AGENTS.md` 视觉纪律。
+  - 改动提交 `94fc8f1`；fmt / clippy `-D warnings` / 全仓测试 / `cargo xtask selfcheck --shots` 全绿。
 - **基础编辑与编辑会话闭环（Q-200，2026-12-24，待所有者实机验收；含 Q-199 一并复验）**：
   - 编辑态行尾空白计入行宽：键入空格（含连续空格/软折行/行内公式后/代码块/表格单元格/公式与 Definition 源码框）光标逐格前进，再输入文字顺序正确；阅读态仍不把行尾空白计入行宽。
   - 编辑辅助闭环（对照 ArcMD 编辑流程）：定界符/智能标点转换后紧接退格还原字面原文；空配对 `()` `[]` `""` `''` 退格一次删整对；Tab 在配对内跳到闭合符后（代码块除外）；Q-199 的转换后退出格式/闭字符跳过保留。
