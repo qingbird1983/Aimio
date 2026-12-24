@@ -85,7 +85,8 @@ impl<'c, T> Widget for MenuPanelWidget<'c, '_, T> {
                     .gap(0.0)
                     .bg(theme.surface)
                     .border(1, theme.border)
-                    .rounded(theme.radius_lg)
+                    // 与原生 cpui `menu_panel` 同圆角（theme.radius 8；不用 radius_lg）。
+                    .rounded(theme.radius)
                     .shadow(16, 4, theme.shadow),
             )
             .children_with_response(|ui| {

@@ -7,10 +7,12 @@
 
 ### Added
 
-- **设置页下拉与资料库面包屑视觉对齐（2026-12-24，所有者验收后细节修订；待所有者复验，安装版待复验后重建）**：
+- **设置页下拉与资料库面包屑视觉对齐（2026-12-24，所有者验收通过；已重建安装版 `dist\aimio-md-0.1.0-setup.exe`，8,111,954 B，2026-12-24 17:58，0.1.0 未升）**：
   - 资料库顶栏进入目录后的面包屑字号由 12 改为与根视图标题「资料库」一致的 13（`gallery/breadcrumb.rs`）；新增字号回归测试 `gallery::roots_tests::gallery_breadcrumb_keeps_the_library_title_font_size`。
   - 设置页下拉统一为**同页同组统一宽**（`ui::components::uniform_select_width`，最小 160）：按本页全部选项文本测量（原生 `ui.select` 按自身框架，自研带图标/logo 另加图标与对勾空间），取最大值应用到同页原生与自研下拉——同宽同高同右缘，长选项不截断、对勾不挤边、切换分支不跳宽。通用页界面语言（原生）与启动时打开（自研）同宽；翻译页免费源/模型商/模型三个下拉按最长模型名一起加长（所有者反馈：模型名长时面板被挤/对勾贴边）。自研触发器经公共 `select_trigger` 对齐原生：`surface` 底、Medium 内边距 12/间距 8、悬停 `border_strong`、键盘焦点 1px accent 发丝环、展开态 1px accent 边框（`menu_system::dropdown` 打开时补重绘）；三角改原生同款 10×6 / 1.5 笔画 `muted_foreground`（`select_chevron`），当前项对勾改原生同款 10×8 / 1.5 笔画 `accent`（`select_check`；自研菜单行 `menu_row.rs` 勾选也由黑改 accent）；选项行左右内边距 8、圆角 `radius_sm` 对齐原生。
   - 测试：`ui::components` 下拉记号像素测试（三角灰/对勾蓝）与 `uniform_select_width_grows_for_long_labels_and_keeps_the_floor`（长模型名撑宽、带图标框架另加空间、短选项保底 160）、`input_focus_style::self_built_dropdown_focus_and_open_border_match_native_select`（原生与自研焦点环/展开边框像素一致）、`layout` 启动时下拉与语言框同宽同高同右缘、翻译页免费源宽度与「大模型」分支模型商/模型同宽同右缘断言；fmt / clippy `-D warnings` / 全仓测试（95 target，0 失败）/ check-size / check-secrets / `cargo xtask selfcheck --shots`（全 PASS）通过。
+  - 所有者复验后修订：自研菜单/下拉/三点/右键面板（`ui/menu_panel.rs` 共用）圆角由 `radius_lg` 12 改为 `theme.radius` 8，与原生 cpui `menu_panel` 对齐；下拉多选项高亮“平滑游走”（原生 `indicator` 同款）按所有者决定**现在先这样、暂缓**，后续与自研三点/右键菜单面板一起统一接入（见 roadmap backlog Q-204 迁移项）。
+  - 安装版：`cargo build --release -p aimio --locked`（212s）→ `ISCC.exe installer\aimio-md.iss`（4.03s）→ `dist\aimio-md-0.1.0-setup.exe` **8,111,954 B**（2026-12-24 17:58，版本 0.1.0 未升；未推送）。
 - **Q-204 UI 统一标准体系与动效库补齐（2026-12-24；标准已落、硬编码归一已做，面板/游动接线与 CLI 动作命令列 backlog；待所有者实机验收）**：
   - 标准文档：`docs/design/ui/component-standards.md` 扩为 UI 标准体系唯一入口（§0 地图、§5 面板五型规格：锚定浮层/模态弹窗/侧滑抽屉/内嵌卡/Toast，§6 颜色使用与装饰色例外、§7 悬停/选中唯一真源、§8 引用权威文档、§10 守卫）；新增 `motion-standards.md`（时长档唯一真源 + 效果→预设表 + 禁止清单 + 迁移清单）与 `action-standards.md`（一个动作一套注册、CLI 分层 T0~T3、快捷键口径、现状覆盖矩阵）；`typography.md` 收敛字号四档 {11,13,17,20} 与界面字重仅 400（明示例外品牌首字块/文档正文）；`layout-standards.md` 新增 §6 间距刻度/行距/对齐通则（含截断与可交互最小尺寸）；`icon-system.md` 对齐自研菜单面板 1.25 描边与关联文档。
   - 动效库：`ui/motion` 新增 `panel(ui,key,open)`（下拉/弹窗/侧滑进入退出，≈0.2s，与 cpui/fold 同档）、`slot(progress,distance)`（归一化位移）、`glide(ui,key,target)`（高亮/光标游走，走 `ui.spring`）与 `SCROLL_SECONDS=0.32` / `panel_seconds`；`quick_open` 入场改用 `panel`；`scroll_motion::JUMP_DURATION` 改引用 `SCROLL_SECONDS`（不再各写 0.32）。
